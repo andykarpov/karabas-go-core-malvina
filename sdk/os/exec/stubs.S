@@ -28,6 +28,24 @@
 	KC	mv_mem_info, K_MEMINFO
 	KC	mv_os_info, K_OSINFO
 	KC	__mv_kdebug, K_DEBUG
+	KC	mv_port_create, K_PORT_CREATE
+	KC	mv_port_delete, K_PORT_DELETE
+	KC	mv_port_find, K_PORT_FIND
+	KC	mv_port_signal, K_PORT_SIGNAL
+	KC	mv_msg_put, K_MSG_PUT
+	KC	mv_msg_get, K_MSG_GET
+	KC	mv_msg_reply, K_MSG_REPLY
+	KC	mv_sem_create, K_SEM_CREATE
+	KC	mv_sem_delete, K_SEM_DELETE
+	KC	mv_sem_obtain, K_SEM_OBTAIN
+	KC	mv_sem_try, K_SEM_TRY
+	KC	mv_sem_release, K_SEM_RELEASE
+	KC	mv_vram_alloc, K_VALLOC
+	KC	mv_vram_free, K_VFREE
+	KC	mv_timer_start, K_TIMER_START
+	KC	mv_timer_stop, K_TIMER_STOP
+	KC	mv_clock, K_CLOCK
+	KC	mv_clock_set, K_CLOCKSET
 
 | every task starts here in user mode: a0 = entry, d1 = its argument
 	.global	__mv_task_start

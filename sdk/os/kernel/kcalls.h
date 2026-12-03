@@ -22,5 +22,23 @@
 #define K_MEMINFO   17
 #define K_OSINFO    18
 #define K_DEBUG     19
-#define K_NCALLS    20
+#define K_PORT_CREATE 20
+#define K_PORT_DELETE 21
+#define K_PORT_FIND 22
+#define K_PORT_SIGNAL 23
+#define K_MSG_PUT   24
+#define K_MSG_GET   25
+#define K_MSG_REPLY 26
+#define K_SEM_CREATE 27
+#define K_SEM_DELETE 28
+#define K_SEM_OBTAIN 29
+#define K_SEM_TRY   30
+#define K_SEM_RELEASE 31
+#define K_VALLOC    32
+#define K_VFREE     33
+#define K_TIMER_START 34
+#define K_TIMER_STOP 35
+#define K_CLOCK     36
+#define K_CLOCKSET  37
+#define K_NCALLS    38
 #endif

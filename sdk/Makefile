@@ -295,7 +295,7 @@ templatetest: $(LIBMV) $(LIBMVFS) $(LIBGCC) $(B)/crt0.o $(EMU)
 # os/kernel (supervisor) + os/exec (the exec library, user mode; its header from os/lib/exec.def),
 # linked with a test as the first task (k_init_task) into one .mvx: the MVX2 loader comes in О2.
 KB      := $(B)/os
-KSRC    := os/kernel/entry.S os/kernel/task.c os/kernel/mem.c os/kernel/kdebug.c os/exec/stubs.S os/exec/exec.c
+KSRC    := os/kernel/entry.S os/kernel/task.c os/kernel/mem.c os/kernel/obj.c os/kernel/kdebug.c os/exec/stubs.S os/exec/exec.c
 KHDR    := os/kernel/kernel.h os/kernel/kcalls.h $(wildcard os/include/os/*.h)
 KCFLAGS := $(CFLAGS) -O2 -Werror -Wno-missing-field-initializers --param=min-pagesize=0 -Ios/include -Ios/kernel -I$(KB)   # min-pagesize: struct k_pub at 0x400 is not a null pointer
 $(KB)/exec.h: os/lib/exec.def tools/mklib.py
@@ -309,12 +309,12 @@ $(KB)/exec_c.o: os/exec/exec.c $(KHDR) $(KB)/exec.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
 $(KB)/exec_s.o: os/exec/stubs.S os/kernel/kcalls.h $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $<
-KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o
+KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o
 $(KB)/ktest.mvx: tests/ktest/ktest.c $(KOBJ) $(KHDR) $(LIBGCC) ld/mvx.ld
 	$(CC) $(KCFLAGS) -c -o $(KB)/ktest.o $<
 	$(LD) $(LDFLAGS) -o $(KB)/ktest.elf $(KOBJ) $(KB)/ktest.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(KB)/ktest.elf $@ --cross $(CROSS) >/dev/null
 ktest: $(KB)/ktest.mvx $(EMU)
 	@tests/ktest/run.sh $(KB) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
-		"$(filter-out $(KB)/task.o,$(KOBJ)) $(KB)/ktest.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+		"$(KOBJ) $(KB)/ktest.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: ktest

@@ -2,8 +2,6 @@
 #include "kernel.h"
 #include "mv/hw.h"
 
-#define K_BLOCKED ((int32_t)0x80000001)  /* a call result: the task waits, its d0 is written later */
-#define K_GONE    ((int32_t)0x80000002)  /* a call result: the calling task has ended */
 
 static struct k_task tasks[K_TASKS];
 static struct k_task *ready;            /* by priority, FIFO among equals; the running task is not in it */
@@ -61,12 +59,13 @@ static void timed_del(struct k_task *t)
 static void wake(struct k_task *t, uint32_t result)
 {
 	if (t->deadline) { timed_del(t); t->deadline = 0; }
+	t->wait_obj = 0;
 	t->ctx.d[0] = result;
 	t->ctx.a[0] = result;
 	ready_add(t);
 }
 
-static struct k_task *find(mv_tid_t id)
+struct k_task *k_find(mv_tid_t id)
 {
 	if (id <= 0 || (id & 0xFF) >= K_TASKS) return 0;
 	struct k_task *t = &tasks[id & 0xFF];
@@ -74,7 +73,7 @@ static struct k_task *find(mv_tid_t id)
 }
 
 /* ---- signals */
-static void signal_task(struct k_task *t, uint32_t mask)
+void k_signal_task(struct k_task *t, uint32_t mask)
 {
 	uint16_t s = k_lock();
 	t->sig_recv |= mask;
@@ -93,13 +92,15 @@ static void task_end(struct k_task *t, int32_t code)
 	uint16_t s = k_lock();
 	if (t->state == T_READY) ready_del(t);
 	if (t->state == T_WAIT && t->deadline) { timed_del(t); t->deadline = 0; }
+	if (t->wait_obj) k_obj_unwait(t);
 	t->state = T_DONE;
 	t->exit_code = code;
 	k_unlock(s);
+	k_obj_task_end(t);
 	k_mem_free_owner(t->id);        /* its stack too: the kernel does not run on it */
 	t->stack = 0;
-	struct k_task *j = find(t->joiner);
-	if (j) signal_task(j, MV_SIG_CHILD);
+	struct k_task *j = k_find(t->joiner);
+	if (j) k_signal_task(j, MV_SIG_CHILD);
 	if (t->id == t->process) {      /* a process ends with its first task: the others are stopped and forgotten */
 		for (int i = 0; i < K_TASKS; i++) {
 			struct k_task *u = &tasks[i];
@@ -108,8 +109,8 @@ static void task_end(struct k_task *t, int32_t code)
 				u->state = T_FREE;
 			}
 		}
-		struct k_task *p = find(t->parent);
-		if (p) signal_task(p, MV_SIG_CHILD);
+		struct k_task *p = k_find(t->parent);
+		if (p) k_signal_task(p, MV_SIG_CHILD);
 	}
 	if (t == CUR) need = 1;
 }
@@ -131,7 +132,7 @@ static void crash(struct k_task *t, uint32_t vector, const char *why)
 	        t->ctx.a[3], t->ctx.a[4], t->ctx.a[5], t->ctx.a[6], t->ctx.usp);
 	int32_t code = MV_EXIT_CRASHED | (int32_t)(vector << 16);
 	t->crash_pc = t->ctx.pc;
-	struct k_task *p = find(t->process);
+	struct k_task *p = k_find(t->process);
 	task_end(t, code);
 	if (p && p != t) { p->crash_pc = t->crash_pc; task_end(p, code); }   /* the whole process goes */
 }
@@ -194,8 +195,10 @@ static void tick(void)
 		timed = t->tnext;
 		t->deadline = 0;
 		t->sig_wait = 0;
-		wake(t, 0);                     /* timeout: no signal came */
+		if (t->wait_obj) k_obj_unwait(t);
+		wake(t, (uint32_t)t->timeout_result);   /* timeout: no signal came / the object did not come */
 	}
+	k_obj_tick(now);
 	struct k_task *c = CUR;
 	if (c && c->slice && !--c->slice) need = 1;
 	if (c && !guards_ok(c)) need = 1;    /* k_schedule ends it */
@@ -303,7 +306,6 @@ static void put_sized(void *dst, const void *src, uint32_t ours)
 }
 
 /* ---- kernel calls: a = the arguments on the user stack */
-typedef int32_t (*k_fn)(uint32_t *a, struct k_task *c);
 
 static int32_t c_yield(uint32_t *a, struct k_task *c) { (void)a; c->slice = 0; need = 1; return 0; }
 
@@ -329,7 +331,7 @@ static int32_t c_exit(uint32_t *a, struct k_task *c)
 
 static int32_t c_reap(uint32_t *a, struct k_task *c)       /* (id, int32_t *code): MV_EAGAIN = not yet */
 {
-	struct k_task *t = find((mv_tid_t)a[0]);
+	struct k_task *t = k_find((mv_tid_t)a[0]);
 	if (!t) return MV_ESRCH;
 	if (t == c) return MV_EINVAL;
 	if (t->process != c->process && t->parent != c->id) return MV_EPERM;
@@ -344,7 +346,7 @@ static int32_t c_reap(uint32_t *a, struct k_task *c)       /* (id, int32_t *code
 
 static int32_t c_kill(uint32_t *a, struct k_task *c)
 {
-	struct k_task *t = find((mv_tid_t)a[0]);
+	struct k_task *t = k_find((mv_tid_t)a[0]);
 	if (!t || t->state == T_DONE) return MV_ESRCH;
 	task_end(t, MV_EXIT_KILLED);
 	return c->state == T_DONE ? K_GONE : 0;
@@ -352,7 +354,7 @@ static int32_t c_kill(uint32_t *a, struct k_task *c)
 
 static int32_t c_info(uint32_t *a, struct k_task *c)
 {
-	struct k_task *t = a[0] ? find((mv_tid_t)a[0]) : c;
+	struct k_task *t = a[0] ? k_find((mv_tid_t)a[0]) : c;
 	if (!t) return MV_ESRCH;
 	struct mv_task_info in = { 0 };
 	in.size = sizeof in;
@@ -364,6 +366,7 @@ static int32_t c_info(uint32_t *a, struct k_task *c)
 	in.stack_used = stack_used(t);
 	in.cpu_us = t->cpu_us + (t == c ? SYS_US - switch_us : 0);
 	in.mem_bytes = t->state == T_DONE ? 0 : k_mem_owned(t->id);
+	in.vram_bytes = t->state == T_DONE ? 0 : k_vram_owned(t->id);
 	in.exit_code = t->exit_code;
 	in.crash_pc = t->crash_pc;
 	for (int i = 0; i < 32; i++) in.name[i] = t->name[i];
@@ -386,7 +389,7 @@ static int32_t c_list(uint32_t *a, struct k_task *c)
 static int32_t c_priority(uint32_t *a, struct k_task *c)
 {
 	(void)c;
-	struct k_task *t = find((mv_tid_t)a[0]);
+	struct k_task *t = k_find((mv_tid_t)a[0]);
 	if (!t || t->state == T_DONE) return MV_ESRCH;
 	int32_t p = (int32_t)a[1];
 	uint16_t s = k_lock();
@@ -397,9 +400,10 @@ static int32_t c_priority(uint32_t *a, struct k_task *c)
 	return 0;
 }
 
-static int32_t c_sigalloc(uint32_t *a, struct k_task *c)
+static int32_t c_sigalloc(uint32_t *a, struct k_task *c) { (void)a; return k_sig_alloc(c); }
+
+int32_t k_sig_alloc(struct k_task *c)
 {
-	(void)a;
 	for (int b = MV_SIG_USER_FIRST; b < 32; b++)
 		if (!(c->sig_alloc & (1u << b))) {
 			c->sig_alloc |= 1u << b;
@@ -419,9 +423,9 @@ static int32_t c_sigfree(uint32_t *a, struct k_task *c)
 static int32_t c_signal(uint32_t *a, struct k_task *c)
 {
 	(void)c;
-	struct k_task *t = find((mv_tid_t)a[0]);
+	struct k_task *t = k_find((mv_tid_t)a[0]);
 	if (!t || t->state == T_DONE) return MV_ESRCH;
-	signal_task(t, a[1]);
+	k_signal_task(t, a[1]);
 	return 0;
 }
 
@@ -436,14 +440,31 @@ static int32_t c_wait(uint32_t *a, struct k_task *c)        /* (mask, timeout_us
 		return (int32_t)got;
 	}
 	c->sig_wait = mask;
+	k_unlock(s);
+	return k_block(c, to, 0, 0);
+}
+
+/* the caller waits: for signals (sig_wait), or on an object; the deadline gives timeout_result */
+int32_t k_block(struct k_task *c, uint32_t timeout_us, int32_t timeout_result, void *obj)
+{
+	uint16_t s = k_lock();
 	c->state = T_WAIT;
-	if (to != MV_FOREVER) {
-		c->deadline = k_time() + to;
+	c->wait_obj = obj;
+	c->timeout_result = timeout_result;
+	if (timeout_us != MV_FOREVER) {
+		c->deadline = k_time() + timeout_us;
 		timed_add(c);
 	}
 	need = 1;
 	k_unlock(s);
 	return K_BLOCKED;
+}
+
+void k_unblock(struct k_task *t, int32_t result)
+{
+	uint16_t s = k_lock();
+	if (t->state == T_WAIT) { t->sig_wait = 0; wake(t, (uint32_t)result); }
+	k_unlock(s);
 }
 
 static int32_t c_sigcheck(uint32_t *a, struct k_task *c)
@@ -465,7 +486,7 @@ static int32_t c_free(uint32_t *a, struct k_task *c)
 	if (!a[0]) return 0;
 	mv_tid_t o = k_mem_owner((void *)a[0]);
 	if (o < 0) { kprintf("mv_free: task %d: %08x is not a block\n", c->id, a[0]); return MV_EINVAL; }
-	if (o && o != c->id && find(o) && find(o)->process != c->process) {
+	if (o && o != c->id && k_find(o) && k_find(o)->process != c->process) {
 		kprintf("mv_free: task %d: %08x belongs to task %d\n", c->id, a[0], o);
 		return MV_EPERM;
 	}
@@ -481,7 +502,7 @@ static int32_t c_realloc(uint32_t *a, struct k_task *c)
 static int32_t c_memgive(uint32_t *a, struct k_task *c)
 {
 	mv_tid_t to = (mv_tid_t)a[1];
-	if (to && (!find(to) || find(to)->state == T_DONE)) return MV_ESRCH;
+	if (to && (!k_find(to) || k_find(to)->state == T_DONE)) return MV_ESRCH;
 	return k_mem_give((void *)a[0], to, c->id);
 }
 
@@ -491,6 +512,7 @@ static int32_t c_meminfo(uint32_t *a, struct k_task *c)
 	struct mv_mem_info mi = { 0 };
 	mi.size = sizeof mi;
 	k_mem_info(&mi);
+	k_vram_info(&mi);
 	put_sized((void *)a[0], &mi, sizeof mi);
 	return 0;
 }
@@ -515,7 +537,7 @@ static int32_t c_debug(uint32_t *a, struct k_task *c)       /* (const char *): a
 	return 0;
 }
 
-static const k_fn calls[K_NCALLS] = {
+static const k_fn calls[K_PORT_CREATE] = {
 	[K_YIELD] = c_yield, [K_SPAWN] = c_spawn, [K_EXIT] = c_exit, [K_REAP] = c_reap, [K_KILL] = c_kill,
 	[K_INFO] = c_info, [K_LIST] = c_list, [K_PRIORITY] = c_priority,
 	[K_SIGALLOC] = c_sigalloc, [K_SIGFREE] = c_sigfree, [K_SIGNAL] = c_signal, [K_WAIT] = c_wait,
@@ -529,7 +551,8 @@ int32_t k_call(void)
 	struct k_task *c = CUR;
 	uint32_t n = c->ctx.d[0];
 	uint32_t *a = (uint32_t *)(c->ctx.usp + 4);    /* above the return address of the exec stub */
-	int32_t r = n < K_NCALLS && calls[n] ? calls[n](a, c) : MV_ENOSYS;
+	k_fn f = n < K_PORT_CREATE ? calls[n] : n < K_NCALLS ? k_obj_calls[n - K_PORT_CREATE] : 0;
+	int32_t r = f ? f(a, c) : MV_ENOSYS;
 	if (r != K_BLOCKED && r != K_GONE) {
 		c->ctx.d[0] = (uint32_t)r;
 		c->ctx.a[0] = (uint32_t)r;
@@ -551,6 +574,7 @@ void k_main(void)
 	p->ntasks = K_TASKS;
 	p->time_lo_last = SYS_US;
 	k_mem_init(((uint32_t)__bss_end + 15) & ~15u, 0x400000);
+	k_obj_init();
 	kprintf("Malvina OS kernel 0.1: %d tasks, heap %d KB\n", K_TASKS, (0x400000 - (uint32_t)__bss_end) / 1024);
 	spawn(k_init_task, 0, 0, MV_PRI_NORMAL, "init", 0, 0);
 	SYS_IRQ_STAT = 0x3F;

@@ -94,6 +94,15 @@ mv_tid_t k_mem_owner(void *p)
 	return h ? h->owner : -1;
 }
 
+/* the owner of the used block an address falls in (a message inside a block or on a stack); -1: none */
+mv_tid_t k_mem_owner_at(const void *a)
+{
+	for (struct blk *b = heap; b < heap_end; b = NEXT(b))
+		if ((const uint8_t *)a >= (uint8_t *)b + HDR && (const uint8_t *)a < (uint8_t *)NEXT(b))
+			return (b->size & USED) ? b->owner : -1;
+	return -1;
+}
+
 void k_free(void *p)
 {
 	struct blk *h = hdr_of(p);

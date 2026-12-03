@@ -132,6 +132,68 @@ static int32_t waker(void *arg) { (void)arg; slept_at = mv_time_us(); mv_sleep_u
 /* ---- errno per task */
 static int32_t errno9(void *arg) { (void)arg; *__mv_errno() = 9; mv_yield(); return *__mv_errno(); }
 
+/* ---- ports */
+struct num_msg { struct mv_msg h; int32_t v; };
+static int32_t echo_server(void *arg)
+{
+	(void)arg;
+	mv_port_t *p = mv_port_create("echo");
+	if (!p) return -1;
+	int32_t n = 0;
+	for (;;) {
+		struct num_msg *m = (struct num_msg *)mv_msg_wait(p, MV_FOREVER);
+		if (!m) return -2;
+		if (m->h.type == 0) { mv_msg_reply(&m->h); return n; }
+		m->v *= 2;
+		n++;
+		mv_msg_reply(&m->h);
+	}
+}
+static mv_port_t *dead_port_target;
+static int32_t leaves_messages(void *arg)
+{
+	struct num_msg *m = mv_alloc(sizeof *m, MV_MEM_CLEAR);          /* in a block of its own */
+	struct num_msg sm = { { sizeof sm, 0, 1, 0, 0 }, 5 };          /* on its stack */
+	m->h.size = sizeof *m;
+	m->h.type = 1;
+	mv_msg_put(dead_port_target, &m->h);
+	mv_msg_put(dead_port_target, &sm.h);
+	return (int32_t)arg;
+}
+
+/* ---- semaphores */
+static mv_sem_t *sem;
+static volatile int32_t shared;
+static int32_t sem_worker(void *arg)
+{
+	for (int i = 0; i < (int)arg; i++) {
+		if (mv_sem_obtain(sem, MV_FOREVER) < 0) return -1;
+		int32_t v = shared;
+		mv_yield();                     /* the others run here: only the lock keeps the count right */
+		shared = v + 1;
+		mv_sem_release(sem);
+	}
+	return 0;
+}
+static int32_t sem_holder_dies(void *arg) { (void)arg; mv_sem_obtain(sem, MV_FOREVER); mv_sleep_us(5000); return 0; }
+static char sem_order[4];
+static volatile int nsem;
+static int32_t sem_waiter(void *arg)
+{
+	if (mv_sem_obtain(sem, MV_FOREVER) < 0) return -1;
+	sem_order[nsem++] = (char)(int)arg;
+	mv_sem_release(sem);
+	return 0;
+}
+
+/* ---- timers, video memory of a task that ends */
+static int32_t leaves_timers(void *arg)
+{
+	(void)arg;
+	for (int i = 0; i < 5; i++) mv_timer_start(1000000, 1000000, 0);
+	return mv_vram_alloc(65536, 0) == 0xFFFFFFFFu ? -1 : 0;
+}
+
 static uint32_t sram_free(void)
 {
 	struct mv_mem_info mi = { sizeof mi };
@@ -268,6 +330,100 @@ int32_t k_init_task(void *arg)
 	int32_t nt = mv_task_list(ids, K_TASKS);
 	check("task_list: only init left", nt == 1 && (mv_tid_t)ids[0] == mv_task_self(), 1);
 	check("memory: nothing leaked", sram_free(), free0);
+
+	/* ports and messages */
+	mv_tid_t es = spawn(echo_server, 0, 1, "echo", 0, 0);   /* higher: its port exists when spawn returns */
+	mv_port_t *echo = mv_port_find("echo"), *rp = mv_port_create(0);
+	check("port_find a public port", echo != 0 && rp != 0, 1);
+	check("public names are unique", mv_port_create("echo") == 0, 1);
+	struct num_msg m = { { sizeof m, rp, 1, 0, 0 }, 0 };
+	int good = 0;
+	for (int i = 1; i <= 100; i++) {
+		m.v = i;
+		mv_msg_put(echo, &m.h);
+		struct mv_msg *back = mv_msg_wait(rp, 100000);
+		if (back == &m.h && m.v == 2 * i && m.h.sender == mv_task_self()) good++;
+	}
+	check("100 messages there and back", good, 100);
+	t0 = mv_time_us();
+	check("msg_wait 5 ms: nothing", mv_msg_wait(rp, 5000) == 0, 1);
+	check_range("msg_wait 5 ms (us)", (long)(mv_time_us() - t0), 5000, 7000);
+	m.h.type = 0;
+	mv_msg_put(echo, &m.h);
+	check("echo server: messages served", join(es), 100);
+	check("its port went with it", mv_port_find("echo") == 0, 1);
+	check("a stale port: no signal", mv_port_signal(echo), 0);
+	check("the quit message came back", mv_msg_get(rp) == &m.h, 1);
+	dead_port_target = rp;
+	check("messages of an ended task", join(spawn(leaves_messages, (void *)3, 0, "leaver", 1, 0)), 3);
+	check("... are taken out of the port", mv_msg_get(rp) == 0, 1);
+	mv_port_delete(rp);
+
+	/* semaphores */
+	sem = mv_sem_create();
+	shared = 0;
+	mv_tid_t w1 = spawn(sem_worker, (void *)100, 0, "w1", 0, 0), w2 = spawn(sem_worker, (void *)100, 0, "w2", 0, 0),
+		 w3 = spawn(sem_worker, (void *)100, 0, "w3", 0, 0);
+	join(w1); join(w2); join(w3);
+	check("semaphore: 3 x 100 increments", shared, 300);
+	check("obtain", mv_sem_obtain(sem, 0), 0);
+	check("obtain again (nested)", mv_sem_obtain(sem, 0), 0);
+	mv_sem_release(sem);
+	mv_tid_t tw = spawn(sem_holder_dies, 0, 1, "tryer", 0, 0);   /* waits: we still hold it once */
+	check("held: another task waits", (mv_task_info(tw, &in), in.state), MV_TASK_WAITING);
+	mv_sem_release(sem);                    /* now it gets it, holds it 5 ms and ends */
+	t0 = mv_time_us();
+	check("obtain 1 ms while held: timeout", mv_sem_obtain(sem, 1000), MV_ETIMEDOUT);
+	check("a holder that ends lets it go", mv_sem_obtain(sem, MV_FOREVER), 0);
+	join(tw);
+	nsem = 0;
+	mv_tid_t lo = spawn(sem_waiter, (void *)'l', 1, "low", 0, 0), hi = spawn(sem_waiter, (void *)'h', 2, "high", 0, 0);
+	mv_sem_release(sem);                    /* both wait: the higher one first */
+	join(lo); join(hi);
+	check("waiters by priority", sem_order[0] == 'h' && sem_order[1] == 'l', 1);
+	mv_sem_delete(sem);
+	check("a deleted semaphore", mv_sem_try(sem), MV_EINVAL);
+
+	/* timers */
+	t0 = mv_time_us();
+	int32_t tm = mv_timer_start(10000, 0, 0);
+	check("timer: one shot", mv_wait(MV_SIG_TIMER, 50000), MV_SIG_TIMER);
+	check_range("timer 10 ms (us)", (long)(mv_time_us() - t0), 10000, 12000);
+	tm = mv_timer_start(5000, 5000, 1u << 18);
+	int ticks = 0;
+	t0 = mv_time_us();
+	for (uint64_t now2; (now2 = mv_time_us()) < t0 + 52000; )     /* due at 5, 10 .. 50 ms */
+		if (mv_wait(1u << 18, (uint32_t)(t0 + 52000 - now2))) ticks++;
+	mv_timer_stop(tm);
+	check("timer every 5 ms in 52 ms", ticks, 10);
+	check("stopped: no more", mv_wait(1u << 18, 12000), 0);
+	join(spawn(leaves_timers, 0, 0, "timers", 1, 0));
+	int32_t ids_t[64], nt2 = 0;
+	while (nt2 < 64 && (ids_t[nt2] = mv_timer_start(1000000, 0, 1u << 19)) > 0) nt2++;
+	check("timers of an ended task are free", nt2, 64);
+	for (int i = 0; i < nt2; i++) mv_timer_stop(ids_t[i]);
+
+	/* video memory */
+	struct mv_mem_info vm0 = { sizeof vm0 }, vm1 = { sizeof vm1 };
+	mv_mem_info(&vm0);
+	uint32_t va = mv_vram_alloc(2000000, 0),   /* the next 3 MB would cross 4 MB */
+		 vs1 = mv_vram_alloc(3 << 20, MV_VRAM_SURFACE), vs2 = mv_vram_alloc(3 << 20, MV_VRAM_SURFACE);
+	check("vram: 32-byte aligned", ((va | vs1 | vs2) & 31) == 0 && va != 0xFFFFFFFFu, 1);
+	check("vram: a surface in one 4 MB bank", vs1 >> 22 == (vs1 + (3 << 20) - 1) >> 22 && vs2 >> 22 == (vs2 + (3 << 20) - 1) >> 22, 1);
+	mv_task_info(0, &in);
+	check("vram: owned by the task", in.vram_bytes, (2000000 + 31) / 32 * 32 + 2 * (3 << 20));
+	mv_vram_free(va); mv_vram_free(vs1); mv_vram_free(vs2);
+	mv_mem_info(&vm1);
+	check("vram: all free again", vm1.vram_free, vm0.vram_free);
+	check("vram: 32 MB", vm1.vram_total, 32 << 20);
+
+	/* the wall clock */
+	int64_t now = mv_clock();
+	check("clock: after 2026-01-01", now >= 1767225600LL, 1);
+	check("clock_set", mv_clock_set(1800000000LL), 0);
+	check_range("clock after the set", (long)(mv_clock() - 1800000000LL), 0, 1);
+	check("clock_set before 2000: refused", mv_clock_set(100), MV_EINVAL);
+	check("memory: nothing leaked (objects)", sram_free(), free0);
 
 	/* costs (printed, not checked) */
 	t0 = mv_time_us();

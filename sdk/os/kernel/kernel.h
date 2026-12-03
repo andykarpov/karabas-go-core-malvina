@@ -63,6 +63,8 @@ struct k_task {
 	uint64_t deadline;              /* T_WAIT with a timeout: when (k_time); else 0 */
 	struct k_task *next;            /* the ready list */
 	struct k_task *tnext;           /* the list of timed waits, by deadline */
+	void *wait_obj;                 /* T_WAIT on a kernel object (a semaphore): obj.c unlinks it */
+	int32_t timeout_result;         /* T_WAIT: d0 when the deadline comes (k_wait: 0) */
 	mv_tid_t parent;                /* the task that spawned it */
 	mv_tid_t joiner;                /* the task in mv_task_wait for this one (signalled MV_SIG_CHILD) */
 	int32_t exit_code;
@@ -103,6 +105,22 @@ void k_fill(uint32_t *p, uint32_t v, uint32_t words);    /* entry.S: movem, 48 b
 void kprintf(const char *fmt, ...);
 void kputs(const char *s);
 
+/* for obj.c: blocking on an object, tasks by id, signals */
+#define K_BLOCKED ((int32_t)0x80000001)  /* a call result: the task waits, its d0 is written later */
+#define K_GONE    ((int32_t)0x80000002)  /* a call result: the calling task has ended */
+int32_t k_block(struct k_task *c, uint32_t timeout_us, int32_t timeout_result, void *obj);
+void k_unblock(struct k_task *t, int32_t result);
+struct k_task *k_find(mv_tid_t id);
+void k_signal_task(struct k_task *t, uint32_t mask);
+int32_t k_sig_alloc(struct k_task *t);
+typedef int32_t (*k_fn)(uint32_t *a, struct k_task *c);
+extern const k_fn k_obj_calls[];        /* K_PORT_CREATE .. K_CLOCKSET */
+void k_obj_init(void);
+void k_obj_task_end(struct k_task *t);  /* its ports, semaphores, timers, video memory */
+void k_obj_unwait(struct k_task *t);    /* a task leaves the object it waits on (timeout, end) */
+void k_obj_tick(uint64_t now);          /* timers */
+void k_vram_info(struct mv_mem_info *mi);
+
 /* memory (mem.c): runs with interrupts on, never from an interrupt handler */
 void k_mem_init(uint32_t start, uint32_t end);
 void *k_alloc(uint32_t size, uint32_t flags, mv_tid_t owner);
@@ -113,6 +131,8 @@ void k_mem_free_owner(mv_tid_t owner);
 uint32_t k_mem_owned(mv_tid_t owner);
 void k_mem_info(struct mv_mem_info *mi);
 mv_tid_t k_mem_owner(void *p);
+mv_tid_t k_mem_owner_at(const void *a);
+uint32_t k_vram_owned(mv_tid_t owner);
 
 /* the system's first task: the image linked with the kernel gives it (О1: a test; later: Startup) */
 int32_t k_init_task(void *arg);
