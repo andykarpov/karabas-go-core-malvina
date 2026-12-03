@@ -212,6 +212,18 @@ abitest: $(B)/crt0.o $(LIBMV) $(LIBGCC) ld/mvx.ld $(EMU) tests/abitest/abitest.c
 	python3 tools/mkmvx.py $(B)/abitest.elf $(B)/abitest.mvx --cross $(CROSS) >/dev/null; \
 	$(EMU) --load $(B)/abitest.mvx --frames 100 --quiet
 .PHONY: abitest
+# О0: one libc for all tasks (picolibc with TLS, its own build in build/o0)
+TLSPICO := $(ROOT)/build/o0/picolibc-tls
+tlstest: $(B)/crt0.o $(LIBMV) $(LIBGCC) $(EMU) tests/tlstest/tlstest.c tests/tlstest/exc_print.c tests/tlstest/tls.ld
+	@[ -f $(TLSPICO)/lib/libc.a ] || tests/tlstest/build_picolibc_tls.sh
+	@$(CC) -m68000 -O2 -nostdinc -isystem /usr/lib/gcc-cross/m68k-linux-gnu/13/include -I$(TLSPICO)/include -Iinclude \
+		-ffreestanding -fno-pic -fno-stack-protector -c -o $(B)/tlstest.o tests/tlstest/tlstest.c
+	@$(CC) $(CFLAGS) -c -o $(B)/tls_exc.o tests/tlstest/exc_print.c
+	@$(LD) -T tests/tlstest/tls.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack -o $(B)/tlstest.elf \
+		$(B)/crt0.o $(B)/tls_exc.o $(B)/tlstest.o -L$(B)/lib -L$(TLSPICO)/lib --start-group -lmv -lc -lgcc --end-group
+	@python3 tools/mkmvx.py $(B)/tlstest.elf $(B)/tlstest.mvx --cross $(CROSS) >/dev/null
+	@$(EMU) --load $(B)/tlstest.mvx --frames 60 --quiet
+.PHONY: tlstest
 loadertest: $(B)/loader.rom $(B)/exit7.mvx all $(EMU)
 	@../tests/loader/run_loader.sh
 .PHONY: loader loadertest
