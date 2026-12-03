@@ -1,7 +1,8 @@
 /* Malvina emulator: headless, frames to PNG. Never opens a window.
  *
  *   malvina-emu --rom boot.bin [--disk img] [--frames N] [--mhz F] [--shot N:file.png]...
- *               [--script file] [--stats] [--quiet]
+ *               [--script file] [--stats] [--quiet] [--wav out.wav] [--midi out.txt]
+ * --wav      the SND output (48 kHz stereo 16 bit, after VOL); --midi  the MIDI bytes sent, one hex per line
  *
  * --mhz      68000-equivalent clock: Musashi counts 68000 cycles; TG68K on the SRAM (2 clocks per
  *            word) does a 68000 cycle budget about 2.1x faster per clock (docs/PLAN.md Ф0.2), so
@@ -66,7 +67,7 @@ static int stop_requested;
 
 int main(int argc, char **argv)
 {
-	const char *rom = NULL, *disk = NULL, *final_shot = NULL;
+	const char *rom = NULL, *disk = NULL, *final_shot = NULL, *wav = NULL, *midi = NULL;
 	int frames = 60, stats = 0;
 	M = calloc(1, sizeof *M);
 	M->mhz = 58.0;
@@ -88,6 +89,8 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--final-shot") && v) { final_shot = v; i++; }
 		else if (!strcmp(a, "--stats")) stats = 1;
 		else if (!strcmp(a, "--quiet")) M->quiet = 1;
+		else if (!strcmp(a, "--wav") && v) { wav = v; i++; }
+		else if (!strcmp(a, "--midi") && v) { midi = v; i++; }
 		else { fprintf(stderr, "usage: see the head of src/emu/main.c\n"); return 1; }
 	}
 	if (!rom) { fprintf(stderr, "--rom is required\n"); return 1; }
@@ -104,6 +107,9 @@ int main(int argc, char **argv)
 		M->disk_sectors = (uint32_t)(ftell(M->disk) / 512);
 	}
 
+	if (wav) snd_open_wav(wav);
+	if (midi) M->midi_out = fopen(midi, "w");
+	rtc_init();
 	m68k_init();
 	m68k_set_cpu_type(M68K_CPU_TYPE_68000);
 	machine_reset();
@@ -147,6 +153,8 @@ int main(int argc, char **argv)
 		video_render(rgb, &w, &h);
 		if (png_write(final_shot, rgb, w, h)) { perror(final_shot); return 1; }
 	}
+	snd_update();
+	snd_close();
 	if (stats) {
 		fprintf(stderr, "malvina: %u frames, %.1f MHz 68000-eq, %.3f s emulated\n",
 		        M->frame, M->mhz, (double)M->cycle_base / M->mhz / 1e6);

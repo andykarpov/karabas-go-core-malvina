@@ -16,7 +16,15 @@
 #define N_WIN 8           /* windows (docs/HW.md: 0-7; registers of 8-15 ignored) */
 #define N_SPR 4
 
-enum { IRQ_INPUT = 1, IRQ_BLK = 2, IRQ_VBL = 4, IRQ_BLIT = 8, IRQ_TIMER = 16 };
+enum { IRQ_INPUT = 1, IRQ_BLK = 2, IRQ_VBL = 4, IRQ_BLIT = 8, IRQ_TIMER = 16, IRQ_SND = 32 };
+
+#define SND_FIFO 1024
+typedef struct {
+	uint32_t fifo[SND_FIFO];
+	int head, count;
+	uint16_t thresh, underrun, hi;      /* hi: DATA high word until the low word comes */
+	uint8_t vol, play;
+} snd_t;
 
 typedef struct {
 	uint16_t ctrl;
@@ -63,12 +71,21 @@ typedef struct {
 	uint16_t blk_count, blk_status;
 	uint64_t blk_done_us;
 
+	/* SND, MIDI, RTC */
+	snd_t snd;
+	uint64_t snd_pos, wav_frames;
+	FILE *wav, *midi_out;
+	uint8_t midi_fifo[16];
+	int midi_head, midi_count;
+	double midi_done_us;
+	uint8_t rtc[256];
+	uint16_t us_lo, frame_lo, timer_hi;   /* long registers: low words latched by the high-word read / write */
+
 	/* VIDEO */
 	uint16_t mode;
 	uint32_t backcol;
 	uint16_t vram_bank;
 	uint32_t palette[256];
-	uint16_t us_lo, frame_lo;          /* low words latched by a read of the high word */
 	win_t win[N_WIN], win_live[N_WIN];   /* registers / latched at vblank */
 	spr_t spr[N_SPR], spr_live[N_SPR];
 	uint32_t backcol_live;
@@ -95,6 +112,18 @@ void machine_update_irq(void);
 void machine_poll_events(void);
 void input_key(int hid, int up);
 void input_mouse(int dx, int dy, int buttons, int wheel);
+
+/* snd.c */
+void snd_model_reset(snd_t *s);
+void snd_push(snd_t *s, uint32_t frame);
+void snd_ctrl(snd_t *s, uint16_t v);
+uint32_t snd_frame(snd_t *s, int *irq);
+void snd_open_wav(const char *path);
+void snd_close(void);
+void snd_update(void);
+void midi_write(uint8_t b);
+void rtc_init(void);
+uint8_t rtc_read(int n);
 
 /* main.c */
 void malvina_stop(void);

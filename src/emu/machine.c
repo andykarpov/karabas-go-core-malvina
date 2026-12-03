@@ -15,6 +15,8 @@ void machine_reset(void)
 	M->ctrl = 1;                 /* OVL */
 	M->irq_stat = M->irq_mask = 0;
 	M->timer_us = 0;
+	snd_model_reset(&M->snd);
+	M->midi_head = M->midi_count = 0;
 	M->kbd_head = M->kbd_count = 0;
 	M->blk_status = M->disk ? 4 : 0;
 	M->blit_busy = 0;
@@ -27,13 +29,13 @@ void machine_reset(void)
 
 /* ---------------------------------------------------------------- interrupts */
 
-static const int irq_level[5] = { 2, 3, 4, 5, 6 };
+static const int irq_level[6] = { 2, 3, 4, 5, 6, 6 };
 
 void machine_update_irq(void)
 {
 	uint16_t p = M->irq_stat & M->irq_mask;
 	int lvl = 0;
-	for (int i = 0; i < 5; i++)
+	for (int i = 0; i < 6; i++)
 		if ((p >> i) & 1 && irq_level[i] > lvl)
 			lvl = irq_level[i];
 	m68k_set_irq(lvl);
@@ -54,6 +56,7 @@ static void raise(uint16_t bits)
 /* timers / DMA ends; called between slices and after register writes */
 void machine_poll_events(void)
 {
+	snd_update();
 	double now = machine_now_us();
 	if (M->timer_us && now >= (double)M->timer_next) {
 		raise(IRQ_TIMER);
@@ -157,6 +160,16 @@ static uint16_t io_read(uint32_t a)
 		case 0x0A: return M->mouse_wheel;
 		}
 		break;
+	case 0xE03000:
+		snd_update();
+		switch (off) {
+		case 0x04: return (uint16_t)M->snd.count;
+		case 0x0C: return M->snd.underrun;
+		case 0x12: return (uint16_t)M->midi_count;
+		}
+		return 0;                           /* write-only registers */
+	case 0xE04000:
+		return off < 0x200 ? rtc_read(off >> 1) : 0xFFFF;
 	case 0xE02000:
 		switch (off) {
 		case 0x00: return (uint16_t)(M->blk_lba >> 16);
@@ -199,10 +212,10 @@ static void io_write(uint32_t a, uint16_t v)
 		switch (off) {
 		case 0x04: M->ctrl = v & 1; break;
 		case 0x08: M->irq_stat &= ~v; machine_update_irq(); break;
-		case 0x0A: M->irq_mask = v & 0x1F; machine_update_irq(); break;
-		case 0x0C: set_hi(&M->timer_us, v); break;
+		case 0x0A: M->irq_mask = v & 0x3F; machine_update_irq(); break;
+		case 0x0C: M->timer_hi = v; break;             /* takes effect with the low word */
 		case 0x0E:
-			set_lo(&M->timer_us, v);
+			M->timer_us = (uint32_t)M->timer_hi << 16 | v;
 			M->timer_next = (uint64_t)machine_now_us() + M->timer_us;
 			break;
 		case 0x18: case 0x19:
@@ -214,6 +227,20 @@ static void io_write(uint32_t a, uint16_t v)
 			fflush(stdout);
 			break;
 		}
+		break;
+	case 0xE03000:
+		snd_update();
+		switch (off) {
+		case 0x00: M->snd.hi = v; break;
+		case 0x02: snd_push(&M->snd, (uint32_t)M->snd.hi << 16 | v); break;
+		case 0x06: M->snd.thresh = v; break;
+		case 0x08: snd_ctrl(&M->snd, v); break;
+		case 0x0A: M->snd.vol = (uint8_t)v; break;
+		case 0x10: midi_write((uint8_t)v); break;
+		}
+		break;
+	case 0xE04000:
+		if (off < 0x200) M->rtc[off >> 1] = (uint8_t)v;
 		break;
 	case 0xE02000:
 		switch (off) {
