@@ -42,3 +42,4 @@
 /src/roms/
 build_map_timing.twx
 webtalk.log
+src/sim/snd/build/
