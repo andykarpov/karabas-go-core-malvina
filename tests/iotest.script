@@ -1,0 +1,4 @@
+# Ф1 iotest: keyboard + mouse events for test_input()
+1 key down 4
+1 key up 4
+1 mouse 5 -3 1 -1

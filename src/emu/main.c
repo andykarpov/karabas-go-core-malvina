@@ -6,6 +6,7 @@
  * --mhz      68000-equivalent clock: Musashi counts 68000 cycles; TG68K on the SRAM (2 clocks per
  *            word) does a 68000 cycle budget about 2.1x faster per clock (docs/PLAN.md Ф0.2), so
  *            28 MHz TG68K ~ 58 MHz here (default).
+ * --final-shot file.png   the frame on screen when the run ends (frames or EOT)
  * --script   lines "<frame> key down|up <hid>", "<frame> mouse <dx> <dy> <buttons> [wheel]",
  *            "<frame> shot <file.png>"; '#' comments. Events are applied at the start of the frame.
  * Exit code: 0; the ROM may stop the run early by writing 0x04 (EOT) to SYS.DEBUG.
@@ -65,7 +66,7 @@ static int stop_requested;
 
 int main(int argc, char **argv)
 {
-	const char *rom = NULL, *disk = NULL;
+	const char *rom = NULL, *disk = NULL, *final_shot = NULL;
 	int frames = 60, stats = 0;
 	M = calloc(1, sizeof *M);
 	M->mhz = 58.0;
@@ -84,6 +85,7 @@ int main(int argc, char **argv)
 			add_ev(e);
 			i++;
 		}
+		else if (!strcmp(a, "--final-shot") && v) { final_shot = v; i++; }
 		else if (!strcmp(a, "--stats")) stats = 1;
 		else if (!strcmp(a, "--quiet")) M->quiet = 1;
 		else { fprintf(stderr, "usage: see the head of src/emu/main.c\n"); return 1; }
@@ -118,8 +120,7 @@ int main(int argc, char **argv)
 		video_timing(M->mode_live, &H, &V, &lt, &lu);
 		double cyc_line = lu * M->mhz, carry = 0;
 		for (M->line = 0; M->line < lt; M->line++) {
-			if (M->line == V) {               /* start of vblank: latch, IRQ, frame shots */
-				video_latch();
+			if (M->line == V) {               /* start of vblank: shots of the frame just shown, IRQ */
 				for (int i = 0; i < n_evs; i++)
 					if (evs[i].kind == 's' && evs[i].frame == (int)M->frame) {
 						int w, h;
@@ -137,8 +138,14 @@ int main(int argc, char **argv)
 			busy_cycles += (uint64_t)ran;
 			machine_poll_events();
 		}
+		video_latch();                        /* end of vblank: registers written in VBL show next frame */
 		M->frame++;
 		if (stop_requested) break;
+	}
+	if (final_shot) {                         /* the frame shown at the stop (latched registers) */
+		int w, h;
+		video_render(rgb, &w, &h);
+		if (png_write(final_shot, rgb, w, h)) { perror(final_shot); return 1; }
 	}
 	if (stats) {
 		fprintf(stderr, "malvina: %u frames, %.1f MHz 68000-eq, %.3f s emulated\n",

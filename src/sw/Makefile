@@ -3,23 +3,25 @@ CROSS ?= m68k-linux-gnu-
 CC := $(CROSS)gcc
 OBJCOPY := $(CROSS)objcopy
 CFLAGS := -m68000 -Os -ffreestanding -fno-pic -fomit-frame-pointer -Wall -Wextra -I. -Ibuild
-LDFLAGS := -m68000 -nostdlib -static -T link.ld -Wl,--gc-sections -Wl,-Map=build/demo.map -Wl,--build-id=none
+LDFLAGS := -m68000 -nostdlib -static -T link.ld -Wl,--gc-sections -Wl,-Map=$@.map -Wl,--build-id=none
 FONT_UI := /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 FONT_BOLD := /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
 B := build
 OBJS := $(B)/crt0.o $(B)/libgcc68k.o $(B)/lib.o $(B)/gfx.o $(B)/font_ui.o $(B)/font_bold.o $(B)/demo.o
 
-all: $(B)/demo.rom $(B)/divtest.rom
+all: $(B)/demo.rom $(B)/divtest.rom $(B)/iotest.rom
 
 LIBOBJS := $(B)/crt0.o $(B)/libgcc68k.o $(B)/lib.o
 
+# test ROMs: src/sw/test/<name>.c -> build/<name>.rom
 $(B)/divcases.h: test/mkdivcases.py | $(B)
 	python3 $< $@
-$(B)/divtest.o: test/divtest.c $(B)/divcases.h hw.h lib.h | $(B)
+$(B)/divtest.o: $(B)/divcases.h
+$(B)/%test.o: test/%test.c hw.h lib.h | $(B)
 	$(CC) $(CFLAGS) -c -o $@ $<
-$(B)/divtest.elf: $(LIBOBJS) $(B)/divtest.o link.ld
-	$(CC) $(LDFLAGS) -o $@ $(LIBOBJS) $(B)/divtest.o
-$(B)/divtest.rom: $(B)/divtest.elf
+$(B)/%test.elf: $(LIBOBJS) $(B)/%test.o link.ld
+	$(CC) $(LDFLAGS) -o $@ $(LIBOBJS) $(B)/$*test.o
+$(B)/%test.rom: $(B)/%test.elf
 	$(OBJCOPY) -O binary $< $@
 
 $(B)/demo.rom: $(B)/demo.elf
@@ -29,16 +31,16 @@ $(B)/demo.rom: $(B)/demo.elf
 $(B)/demo.elf: $(OBJS) link.ld
 	$(CC) $(LDFLAGS) -o $@ $(OBJS)
 
-$(B)/font_ui.c: ../tools/mkfont.py | $(B)
-	python3 ../tools/mkfont.py $(FONT_UI) 13 font_ui $@
-$(B)/font_bold.c: ../tools/mkfont.py | $(B)
-	python3 ../tools/mkfont.py $(FONT_BOLD) 13 font_bold $@
+# fonts/*.c are generated but committed (frames must not change with the host FreeType): make fonts
+fonts:
+	python3 ../tools/mkfont.py $(FONT_UI) 13 font_ui fonts/font_ui.c
+	python3 ../tools/mkfont.py $(FONT_BOLD) 13 font_bold fonts/font_bold.c
+$(B)/font_%.o: fonts/font_%.c font.h | $(B)
+	$(CC) $(CFLAGS) -c -o $@ $<
 
 $(B)/%.o: %.S | $(B)
 	$(CC) -m68000 -c -o $@ $<
 $(B)/%.o: %.c hw.h lib.h gfx.h font.h | $(B)
-	$(CC) $(CFLAGS) -c -o $@ $<
-$(B)/%.o: $(B)/%.c font.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 $(B)/demo.o: demo/demo.c hw.h lib.h gfx.h font.h | $(B)
 	$(CC) $(CFLAGS) -c -o $@ $<
@@ -49,4 +51,4 @@ $(B):
 clean:
 	rm -rf build
 
-.PHONY: all clean
+.PHONY: all clean fonts

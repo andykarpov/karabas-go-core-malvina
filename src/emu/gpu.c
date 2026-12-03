@@ -1,5 +1,4 @@
 /* Malvina emulator: window compositor, sprites, blitter, PNG frames. See docs/HW.md (VIDEO, BLIT). */
-#include <math.h>
 #include <string.h>
 #include <png.h>
 #include "malvina.h"
@@ -52,7 +51,12 @@ static inline uint16_t to565(int r, int g, int b)
 	return (uint16_t)((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3));
 }
 
-/* window pixel -> rgb + alpha 0..255 */
+/* integer pixel math shared with the RTL (docs/HW.md "Пиксельная арифметика") */
+static inline int a256(int a) { return a + (a >> 7); }                       /* 0..255 -> 0..256 */
+static inline int mix(int s, int d, int a) { int k = a256(a); return (s * k + d * (256 - k)) >> 8; }
+static inline int darken(int c, int st) { return c - ((c * st) >> 8); }      /* st 0..256 */
+
+/* window pixel -> rgb + alpha 0..255 (global ALPHA x pixel alpha) */
 static void win_pixel(const win_t *w, int x, int y, int *r, int *g, int *b, int *a)
 {
 	int fmt = (w->ctrl >> 1) & 3;
@@ -63,7 +67,7 @@ static void win_pixel(const win_t *w, int x, int y, int *r, int *g, int *b, int 
 		*r = (p >> 16) & 255; *g = (p >> 8) & 255; *b = p & 255; *a = ga;
 	} else if (fmt == 2) {  /* ARGB4444 */
 		uint16_t p = vr16(row + 2u * (uint32_t)x);
-		*a = ga * ((p >> 12) * 17) / 255;
+		*a = (a256(ga) * ((p >> 12) * 17)) >> 8;
 		*r = ((p >> 8) & 15) * 17; *g = ((p >> 4) & 15) * 17; *b = (p & 15) * 17;
 	} else {
 		rgb565(vr16(row + 2u * (uint32_t)x), r, g, b);
@@ -71,52 +75,73 @@ static void win_pixel(const win_t *w, int x, int y, int *r, int *g, int *b, int 
 	}
 }
 
-/* soft shadow strength (0..1) of window w at screen pixel (x, y); 0 inside the window */
+static inline int inside(const win_t *w, int x, int y)
+{
+	return (w->ctrl & 1) && w->w && w->h && x >= w->x && x < w->x + w->w && y >= w->y && y < w->y + w->h;
+}
+
+/* soft shadow strength 0..256 of window w at (x, y): offset rectangle, falloff table by distance */
 #define SH_DX 4
 #define SH_DY 6
-#define SH_R 10.0
-#define SH_MAX 0.40
-static double shadow_at(const win_t *w, int x, int y)
+#define SH_IN 4     /* the falloff starts this far inside the offset rectangle: softer edge */
+static const int sh_tab[10] = { 256, 230, 198, 164, 130, 98, 70, 45, 25, 10 };
+static int shadow_at(const win_t *w, int x, int y)
 {
-	if (x >= w->x && x < w->x + w->w && y >= w->y && y < w->y + w->h)
+	if (!(w->ctrl & 1) || !(w->ctrl & 8) || !w->w || !w->h)
 		return 0;
-	double x0 = w->x + SH_DX, x1 = w->x + SH_DX + w->w, y0 = w->y + SH_DY, y1 = w->y + SH_DY + w->h;
-	/* separable soft edges: coverage of a box blur of the offset rectangle */
-	double cx = fmin(fmax((x + 0.5 - (x0 - SH_R / 2)) / SH_R, 0), 1) * fmin(fmax(((x1 + SH_R / 2) - (x + 0.5)) / SH_R, 0), 1);
-	double cy = fmin(fmax((y + 0.5 - (y0 - SH_R / 2)) / SH_R, 0), 1) * fmin(fmax(((y1 + SH_R / 2) - (y + 0.5)) / SH_R, 0), 1);
-	double c = cx * cy;
-	return SH_MAX * c * c * (3 - 2 * c);   /* smoothstep */
+	int x0 = w->x + SH_DX + SH_IN, x1 = w->x + SH_DX + w->w - 1 - SH_IN;
+	int y0 = w->y + SH_DY + SH_IN, y1 = w->y + SH_DY + w->h - 1 - SH_IN;
+	int dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0;
+	int dy = y < y0 ? y0 - y : y > y1 ? y - y1 : 0;
+	if (dx >= 10 || dy >= 10)
+		return 0;
+	int st = (sh_tab[dx] * sh_tab[dy]) >> 8;
+	st = (st * 102) >> 8;                       /* at most 40 % */
+	return (st * a256(w->ctrl >> 8)) >> 8;
 }
+
+static int warned_layers;
 
 void video_render(uint8_t *rgb, int *pw, int *ph)
 {
 	int H, V, lt; double lu;
 	video_timing(M->mode_live, &H, &V, &lt, &lu);
 	*pw = H; *ph = V;
+	const win_t *W = M->win_live;
 	for (int y = 0; y < V; y++) {
 		for (int x = 0; x < H; x++) {
-			int r = (M->backcol_live >> 16) & 255, g = (M->backcol_live >> 8) & 255, b = M->backcol_live & 255;
-			/* bottom-up painter; hardware fetches top-down only the visible spans, same result */
-			for (int i = N_WIN - 1; i >= 0; i--) {
-				const win_t *w = &M->win_live[i];
-				if (!(w->ctrl & 1) || !w->w || !w->h)
-					continue;
-				int lx = x - w->x, ly = y - w->y;
-				if (lx >= 0 && lx < w->w && ly >= 0 && ly < w->h) {
-					int sr, sg, sb, a;
-					win_pixel(w, lx, ly, &sr, &sg, &sb, &a);
-					r = (sr * a + r * (255 - a) + 127) / 255;
-					g = (sg * a + g * (255 - a) + 127) / 255;
-					b = (sb * a + b * (255 - a) + 127) / 255;
-				} else if (w->ctrl & 8) {
-					double s = shadow_at(w, x, y) * (w->ctrl >> 8) / 255.0;
-					if (s > 0) {
-						r = (int)(r * (1 - s) + 0.5);
-						g = (int)(g * (1 - s) + 0.5);
-						b = (int)(b * (1 - s) + 0.5);
+			/* top-down: shadows of the windows above the first covering layer L1 (max), L1;
+			 * a translucent L1 shows the next covering layer L2 as opaque (one translucent layer) */
+			int sh1 = 0, l1 = -1;
+			for (int i = 0; i < N_WIN && l1 < 0; i++) {
+				if (inside(&W[i], x, y)) l1 = i;
+				else { int s = shadow_at(&W[i], x, y); if (s > sh1) sh1 = s; }
+			}
+			int r, g, b;
+			int br = (M->backcol_live >> 16) & 255, bg = (M->backcol_live >> 8) & 255, bb = M->backcol_live & 255;
+			if (l1 < 0) {
+				r = br; g = bg; b = bb;
+			} else {
+				int a;
+				win_pixel(&W[l1], x - W[l1].x, y - W[l1].y, &r, &g, &b, &a);
+				if (a < 255) {
+					int sh2 = 0, l2 = -1;
+					for (int i = l1 + 1; i < N_WIN && l2 < 0; i++) {
+						if (inside(&W[i], x, y)) l2 = i;
+						else { int s = shadow_at(&W[i], x, y); if (s > sh2) sh2 = s; }
 					}
+					int r2 = br, g2 = bg, b2 = bb, a2;
+					if (l2 >= 0) {
+						win_pixel(&W[l2], x - W[l2].x, y - W[l2].y, &r2, &g2, &b2, &a2);
+						if (a2 < 255 && !warned_layers++ && !M->quiet)
+							fprintf(stderr, "malvina: two translucent layers at (%d,%d): the lower one is shown opaque\n", x, y);
+					}
+					r = mix(r, darken(r2, sh2), a);
+					g = mix(g, darken(g2, sh2), a);
+					b = mix(b, darken(b2, sh2), a);
 				}
 			}
+			r = darken(r, sh1); g = darken(g, sh1); b = darken(b, sh1);
 			for (int i = N_SPR - 1; i >= 0; i--) {
 				const spr_t *s = &M->spr_live[i];
 				int lx = x - s->x, ly = y - s->y;
@@ -124,9 +149,9 @@ void video_render(uint8_t *rgb, int *pw, int *ph)
 					continue;
 				uint16_t p = vr16(s->base + (uint32_t)ly * 64 + 2u * (uint32_t)lx);
 				int a = (p >> 12) * 17;
-				r = (((p >> 8) & 15) * 17 * a + r * (255 - a) + 127) / 255;
-				g = (((p >> 4) & 15) * 17 * a + g * (255 - a) + 127) / 255;
-				b = ((p & 15) * 17 * a + b * (255 - a) + 127) / 255;
+				r = mix(((p >> 8) & 15) * 17, r, a);
+				g = mix(((p >> 4) & 15) * 17, g, a);
+				b = mix((p & 15) * 17, b, a);
 			}
 			uint8_t *o = rgb + 3 * (y * H + x);
 			o[0] = (uint8_t)r; o[1] = (uint8_t)g; o[2] = (uint8_t)b;
@@ -166,21 +191,16 @@ static void blend_px(uint32_t a, int sr, int sg, int sb, int al)
 {
 	int r, g, b;
 	rgb565(vr16(a), &r, &g, &b);
-	r = (sr * al + r * (255 - al) + 127) / 255;
-	g = (sg * al + g * (255 - al) + 127) / 255;
-	b = (sb * al + b * (255 - al) + 127) / 255;
-	vw16(a, to565(r, g, b));
+	vw16(a, to565(mix(sr, r, al), mix(sg, g, al), mix(sb, b, al)));
 }
 
 static const int bayer4[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
 
+/* ordered dither: add d/16 of one output step below the kept bits, clamp, truncate in to565 */
 static inline int dith(int v, int bits, int d)
 {
-	/* add ordered dither below the kept bits, then truncate */
-	int step = 1 << (8 - bits);
-	int t = v + (d * step) / 16;
-	if (t > 255) t = 255;
-	return t;
+	int t = v + ((d << (8 - bits)) >> 4);
+	return t > 255 ? 255 : t;
 }
 
 static void blit_run(int op)
@@ -226,18 +246,21 @@ static void blit_run(int op)
 				uint8_t q = M->vram[(src + (uint32_t)y * M->b_sstride + (uint32_t)x / 2) & (VRAM_SIZE - 1)];
 				int a4 = (x & 1) ? (q & 15) : (q >> 4);
 				if (!a4) continue;
-				blend_px(dst + (uint32_t)y * M->b_dstride + 2u * x, cr, cg, cb, a4 * 17 * ca / 255);
+				blend_px(dst + (uint32_t)y * M->b_dstride + 2u * x, cr, cg, cb, (a4 * 17 * a256(ca)) >> 8);
 			}
 		break;
-	case 6: {  /* GRADV with 4x4 ordered dither */
-		int a2 = M->b_color2 >> 24, r2 = (M->b_color2 >> 16) & 255, g2 = (M->b_color2 >> 8) & 255, b2 = M->b_color2 & 255;
-		(void)a2;
+	case 6: {  /* GRADV: 16.16 step per line, 4x4 ordered dither */
+		int c1[3] = { cr, cg, cb }, c2[3] = { (M->b_color2 >> 16) & 255, (M->b_color2 >> 8) & 255, M->b_color2 & 255 };
+		int32_t step[3];
+		for (int k = 0; k < 3; k++)
+			step[k] = (int32_t)(((c2[k] - c1[k]) * 65536) / (Hh > 1 ? Hh - 1 : 1));
 		for (int y = 0; y < Hh; y++) {
-			double t = Hh > 1 ? (double)y / (Hh - 1) : 0;
-			int r = (int)(cr + (r2 - cr) * t + .5), g = (int)(cg + (g2 - cg) * t + .5), b = (int)(cb + (b2 - cb) * t + .5);
+			int v[3];
+			for (int k = 0; k < 3; k++)
+				v[k] = (int)(((int32_t)c1[k] * 65536 + step[k] * y) >> 16);
 			for (int x = 0; x < W; x++) {
 				int d = bayer4[y & 3][x & 3];
-				vw16(dst + (uint32_t)y * M->b_dstride + 2u * x, to565(dith(r, 5, d), dith(g, 6, d), dith(b, 5, d)));
+				vw16(dst + (uint32_t)y * M->b_dstride + 2u * x, to565(dith(v[0], 5, d), dith(v[1], 6, d), dith(v[2], 5, d)));
 			}
 		}
 		break;

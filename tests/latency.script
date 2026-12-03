@@ -1,0 +1,5 @@
+# a mouse move in frame 70 must be on screen in frame 71 (registers written in VBL, latched at the end of vblank)
+70 mouse 30 0 0
+70 shot build/lat70.png
+71 shot build/lat71.png
+72 shot build/lat72.png
