@@ -196,7 +196,8 @@ reg        c3_v;
 reg  [9:0] c3_px;
 reg  [3:0] c3_l1, c3_l2;
 reg        c3_l1v, c3_l2v, c3_s1v, c3_s2v;
-reg  [8:0] c3_t1, c3_t2, c3_k1, c3_k2;
+reg  [3:0] c3_d1, c3_d2;     // distance to the shadow core (the table is read in C3: 100 MHz)
+reg  [8:0] c3_k1, c3_k2;
 // C4
 reg        c4_v;
 reg  [9:0] c4_px;
@@ -230,8 +231,8 @@ reg         c1b_v, c1b_last, c1b_tr;
 reg   [9:0] c1b_px;
 reg  [15:0] c1b_cov, c1b_cov2, c1b_s1m, c1b_s2m;
 
-wire [17:0] st1_w = c3_t1 * c3_k1;
-wire [17:0] st2_w = c3_t2 * c3_k2;
+wire [17:0] st1_w = shtab(c3_d1) * c3_k1;
+wire [17:0] st2_w = shtab(c3_d2) * c3_k2;
 // C2 -> C3: distance to the shadow core [wx + 8, wend - 1]
 wire signed [13:0] c2_pxs = {4'd0, c2_px};
 wire signed [13:0] x0a = $signed(wx_r[c2_s1]) + 14'sd8, x1a = $signed(wend_r[c2_s1]) - 14'sd1;
@@ -647,8 +648,8 @@ always @(posedge clk) begin
 		c3_v <= c2_v; c3_px <= c2_px;
 		c3_l1 <= c2_l1; c3_l1v <= c2_l1v; c3_l2 <= c2_l2; c3_l2v <= c2_l2v;
 		c3_s1v <= c2_s1v; c3_s2v <= c2_s2v;
-		c3_t1 <= shtab(dxa[3:0]); c3_k1 <= k_r[c2_s1];
-		c3_t2 <= shtab(dxb[3:0]); c3_k2 <= k_r[c2_s2];
+		c3_d1 <= dxa[3:0]; c3_k1 <= k_r[c2_s1];
+		c3_d2 <= dxb[3:0]; c3_k2 <= k_r[c2_s2];
 		// C3 -> C4 -> RAM
 		c4_v <= c3_v; c4_px <= c3_px;
 		c4_word <= {c3_l1v, c3_l1, c3_l2v, c3_l2,
