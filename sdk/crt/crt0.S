@@ -2,7 +2,8 @@
 | with the interrupts masked; the program takes over the machine:
 |  - stack at __stack_top (the top of SRAM);
 |  - its own vector table copied to 000000 (the ROM overlay is switched off);
-|  - .bss cleared, then main(); the return value goes to _exit().
+|  - .bss cleared, constructors (__libc_init_array), then main(); its return value goes to exit()
+|    (atexit, destructors, open FILEs flushed; then libmv's _exit closes the files, back to the ROM).
 | Autovector IRQs 1..7 call mv_irq_dispatch(level), the other exceptions mv_exception(vector, pc)
 | (both weak: libmv or the program gives the real ones).
 	.section .text.start, "ax"
@@ -24,12 +25,13 @@ _start:
 	bra.s	2b
 3:	move.l	#__stack_top,(0).w	| vector 0 (SSP after a reset) is not used, keep it sane
 	move.w	#0x2000,%sr		| supervisor, interrupts on (masked by SYS.IRQ_MASK)
+	jsr	__libc_init_array
 	clr.l	-(%sp)			| argv
 	clr.l	-(%sp)			| argc
 	jsr	main
 	addq.l	#8,%sp
 	move.l	%d0,-(%sp)
-	jsr	_exit
+	jsr	exit
 4:	bra.s	4b
 
 | the table copied to 000000

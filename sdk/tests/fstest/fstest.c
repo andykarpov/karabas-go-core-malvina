@@ -14,6 +14,9 @@ static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
 static uint8_t big[4097];
+static int ctor_ran;
+__attribute__((constructor)) static void ctor(void) { ctor_ran = 1; }
+static void at_end(void) { printf("atexit ran\n"); }
 
 int main(void)
 {
@@ -65,7 +68,12 @@ int main(void)
 	f = fopen("Документы/Привет.txt", "w");
 	CHECK(f, "open cyrillic: errno %d", errno);
 	if (f) { fputs("Привет, Malvina!\n", f); fclose(f); }
+	/* rename over an existing file; a missing source and rename(a, a) must not lose anything */
+	f = fopen("Документы/notes2.txt", "w"); fputs("old target\n", f); fclose(f);
 	CHECK(!rename("notes.txt", "Документы/notes2.txt"), "rename: errno %d", errno);
+	CHECK(rename("nothere.txt", "Документы/notes2.txt") && errno == ENOENT, "rename of a missing file: errno %d", errno);
+	CHECK(!rename("Документы/notes2.txt", "Документы/notes2.txt"), "rename(a, a): errno %d", errno);
+	CHECK(!stat("Документы/notes2.txt", &st) && st.st_size == size, "after rename(a, a): size %ld", (long)st.st_size);
 	CHECK(stat("notes.txt", &st) && errno == ENOENT, "notes.txt still there");
 	f = fopen("tmp.del", "w"); fputs("x", f); fclose(f);
 	CHECK(!remove("tmp.del"), "remove: errno %d", errno);
@@ -84,6 +92,11 @@ int main(void)
 		f_closedir(&d);
 	}
 	CHECK(count == 2, "%d entries", count);
+	CHECK(ctor_ran, "constructor not run");
+	atexit(at_end);
 	printf("FSTEST %s\n", fails ? "FAIL" : "OK");
+	/* left open: exit() flushes the FILE, _exit closes the file (the host must see the bytes) */
+	FILE *keep = fopen("unclosed.txt", "w");
+	fputs("not closed\n", keep);
 	return 0;
 }

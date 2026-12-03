@@ -82,9 +82,10 @@ check: all $(EMU)
 .PHONY: all check
 
 # ---------------------------------------------------------------- libgcc test: host output = target output
-$(B)/rttest.mvx: tests/rttest/rttest.c $(B)/crt0.o $(LIBGCC) ld/mvx.ld
+# (crt0 needs libc + libmv for the start and the end: __libc_init_array, exit, _exit)
+$(B)/rttest.mvx: tests/rttest/rttest.c $(B)/crt0.o $(LIBGCC) $(LIBMV) ld/mvx.ld
 	$(CC) $(CFLAGS) -O2 -c -o $(B)/rttest.o $<
-	$(LD) $(LDFLAGS) -o $(B)/rttest.elf $(B)/crt0.o $(B)/rttest.o -L$(B)/lib -lgcc
+	$(LD) $(LDFLAGS) -o $(B)/rttest.elf $(B)/crt0.o $(B)/rttest.o -L$(PICO)/lib -L$(B)/lib --start-group -lmv -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(B)/rttest.elf $@ --cross $(CROSS)
 $(B)/rttest_host: tests/rttest/rttest.c | $(B)
 	gcc -DHOST -O2 -ffp-contract=off -fno-builtin -o $@ $<
@@ -174,7 +175,18 @@ $(B)/loader.rom: $(LDROBJ) $(LDR)/loader.ld $(LIBMV) $(LIBGCC)
 	  -Map=$(B)/loader.map -o $(B)/loader.elf $(LDROBJ) -L$(PICO)/lib -L$(B)/lib --start-group -lmv -lc -lgcc --end-group
 	$(CROSS)objcopy -O binary $(B)/loader.elf $@
 	@s=$$(stat -c %s $@); echo "loader.rom: $$s bytes of 32768"; test $$s -le 32768
-loader: $(B)/loader.rom
-loadertest: $(B)/loader.rom all $(EMU)
+# the same for the RTL SoC simulation (~150k clocks/s): 20 ms to press Esc instead of a second
+$(B)/loader/loader_soc.o: $(LDR)/loader.c $(LDR)/ffconf.h include/mv.h include/mv/hw.h $(PICO)/lib/libc.a | $(B)/loader
+	$(CC) -I$(LDR) $(CFLAGS) -DAUTORUN_US=20000 -ffunction-sections -fdata-sections -c -o $@ $<
+$(B)/loader_soc.rom: $(subst loader.o,loader_soc.o,$(LDROBJ)) $(LDR)/loader.ld $(LIBMV) $(LIBGCC)
+	$(LD) -T $(LDR)/loader.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack --gc-sections \
+	  -o $(B)/loader_soc.elf $(subst loader.o,loader_soc.o,$(LDROBJ)) -L$(PICO)/lib -L$(B)/lib --start-group -lmv -lc -lgcc --end-group
+	$(CROSS)objcopy -O binary $(B)/loader_soc.elf $@
+loader: $(B)/loader.rom $(B)/loader_soc.rom
+$(B)/exit7.mvx: ../tests/loader/exit7.c $(B)/crt0.o $(LIBMV) $(LIBMVFS) $(LIBGCC) ld/mvx.ld
+	$(CC) $(CFLAGS) -c -o $(B)/exit7.o $<
+	$(LD) $(LDFLAGS) -o $(B)/exit7.elf $(B)/crt0.o $(B)/exit7.o $(LIBS)
+	python3 tools/mkmvx.py $(B)/exit7.elf $@ --cross $(CROSS) >/dev/null
+loadertest: $(B)/loader.rom $(B)/exit7.mvx all $(EMU)
 	@../tests/loader/run_loader.sh
 .PHONY: loader loadertest

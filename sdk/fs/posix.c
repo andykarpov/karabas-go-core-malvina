@@ -41,8 +41,14 @@ static int mount(void)
 	return 0;
 }
 
+/* libmv's _exit: the files left open are closed (FatFs writes their size to the directory only then) */
+void mvfs_close_all(void)
+{
+	for (int i = 0; i < NFILE; i++) if (used[i]) { f_close(&files[i]); used[i] = 0; }
+}
+
 /* for programs that change the disk (a new image mounted in the OSD): forget the old one */
-void mvfs_unmount(void) { if (mounted) f_mount(0, "", 0); mounted = 0; }
+void mvfs_unmount(void) { mvfs_close_all(); if (mounted) f_mount(0, "", 0); mounted = 0; }
 
 static FIL *file(int fd)
 {
@@ -133,12 +139,25 @@ int rmdir(const char *path) { return unlink(path); }
 int mkdir(const char *path, mode_t mode) { (void)mode; if (mount()) return -1; FRESULT r = f_mkdir(path); return r ? fail(r) : 0; }
 int chdir(const char *path) { if (mount()) return -1; FRESULT r = f_chdir(path); return r ? fail(r) : 0; }
 
+/* POSIX: an existing target is replaced. FatFs refuses (FR_EXIST), so: from -> a temporary name next to
+ * the target, the target removed, the temporary -> to. A missing from fails before anything is touched;
+ * rename(a, a) ends where it began; a target that cannot be removed (a directory with files) puts from back. */
 int rename(const char *from, const char *to)
 {
 	if (mount()) return -1;
-	f_unlink(to);                                       /* POSIX: an existing target is replaced */
 	FRESULT r = f_rename(from, to);
-	return r ? fail(r) : 0;
+	if (r != FR_EXIST) return r ? fail(r) : 0;
+	static char tmp[FF_MAX_LFN + 16];
+	size_t n = strlen(to);
+	while (n && to[n - 1] != '/') n--;
+	if (n + 12 > sizeof tmp) { errno = ENAMETOOLONG; return -1; }
+	memcpy(tmp, to, n);
+	strcpy(tmp + n, "~mvren~.tmp");
+	if ((r = f_rename(from, tmp))) return fail(r);
+	r = f_unlink(to);
+	if (r && r != FR_NO_FILE) { f_rename(tmp, from); return fail(r); }
+	if ((r = f_rename(tmp, to))) return fail(r);
+	return 0;
 }
 
 char *getcwd(char *buf, size_t n)

@@ -2,7 +2,7 @@
 // registers, VRAM and the frames come from the emulator's C model (src/emu machine.c / gpu.c), the disk
 // from a model of kg_l2_img (slot 0). Frame timing as the emulator: VBL at the first blank line, the
 // registers latched at the end of the frame.
-//   tb_soc --rom f.rom | --load prog.mvx [--disk img] [--frames N] [--script s] [--final-shot f.png] [--mhz 25] [--frame-div N]
+//   tb_soc --rom f.rom | --load prog.mvx [--disk img] [--frames N] [--script s] [--final-shot f.png] [--mhz 25] [--frame-div N] [--no-eot]
 // Prints SYS.DEBUG; stops on EOT (0x04) or after the frames.
 // --load: the .mvx image (sdk/tools/mkmvx.py) put into the SRAM, the ROM = a stub: SSP = the program's
 // stack top, PC = F00008: jmp <entry> (what the ROM loader does after reading the file).
@@ -31,7 +31,7 @@ static uint8_t *sram;
 static double mhz = 25.0;
 static FILE *disk;
 static uint32_t disk_sectors;
-static int stopped;
+static int stopped, no_eot;   // --no-eot: a program returning to the boot ROM loader
 static int frame_div = 1;      // shorter frames (lines) for faster runs: the ROMs only wait for frames
 
 // kg_l2_img model: a request is taken after a few clocks, the data come after LAT clocks
@@ -130,7 +130,7 @@ static void tick()
 	if (rtc_w) rtc_ram[rtc_a] = (uint8_t)rtc_d;
 	t->rtc_do = rtc_ram[rtc_a];
 	if (t->dbg_wr) {
-		if (t->dbg_data == 4) stopped = 1;
+		if (t->dbg_data == 4 && !no_eot) stopped = 1;
 		else { putchar(t->dbg_data); fflush(stdout); }
 	}
 	clocks++;
@@ -143,7 +143,9 @@ int main(int argc, char **argv)
 {
 	const char *rom = 0, *dpath = 0, *script = 0, *shot = 0, *prog = 0;
 	int frames = 60;
-	for (int i = 1; i + 1 < argc; i += 2) {
+	for (int i = 1; i < argc; i += 2) {
+		if (!strcmp(argv[i], "--no-eot")) { no_eot = 1; i--; continue; }   // a flag without a value
+		if (i + 1 >= argc) break;
 		if (!strcmp(argv[i], "--rom")) rom = argv[i + 1];
 		else if (!strcmp(argv[i], "--load")) prog = argv[i + 1];
 		else if (!strcmp(argv[i], "--disk")) dpath = argv[i + 1];

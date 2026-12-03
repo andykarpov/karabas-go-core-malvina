@@ -46,4 +46,19 @@ out=$($EMU --rom "$ROM" --disk "$T/fat.img" --no-eot --frames 120 --quiet --scri
 nocheck "Esc: autorun skipped" "$out" "Hello from Malvina!"
 check "Esc: menu" "$out" "loader: programs"
 
+# FAT32, 14 programs + one with a Cyrillic name longer than the 63 bytes shown (it opens by its short
+# name), the list scrolls: 14 x Down + Enter runs the last one, it ends with status 7
+LONG="Очень длинное имя программы для проверки обрезки по символу UTF-8.mvx"
+rm -f "$T/fat.img"; mkfs.fat -C -F 32 "$T/fat.img" 65536 >/dev/null
+for i in $(seq -w 1 14); do mcopy -i "$T/fat.img" "$B/hello.mvx" "::prog$i.mvx"; done
+mcopy -i "$T/fat.img" "$B/exit7.mvx" "::$LONG"
+: > "$T/scroll.script"
+for k in $(seq 0 13); do echo "$((40 + 4 * k)) key down 81" >> "$T/scroll.script"; echo "$((41 + 4 * k)) key up 81" >> "$T/scroll.script"; done
+printf '120 key down 40\n121 key up 40\n' >> "$T/scroll.script"
+out=$($EMU --rom "$ROM" --disk "$T/fat.img" --no-eot --frames 200 --quiet --script "$T/scroll.script" --shot 100:"$T/scroll.png" --final-shot "$T/back.png")
+check "FAT32: listed last, cut at 63 bytes" "$out" $'  prog14.mvx\n  Очень длинное имя программы для пр\n'
+check "long name runs" "$out" "exit7 runs"
+check "status 7" "$out" "loader: the program returned, status 00000007"
+nocheck "no autorun" "$out" "Hello from Malvina!"
+
 [ $fail = 0 ] && echo "loader OK" || exit 1

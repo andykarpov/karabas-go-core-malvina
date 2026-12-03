@@ -1,5 +1,6 @@
 /* FatFs configuration of the boot ROM loader (Ф6.6): the SDK's sdk/fs/ffconf.h made small for 32 KB of
- * ROM: read-only, no mkfs / find / labels / relative paths / locks; long names (UTF-8) kept. */
+ * ROM: read-only, no mkfs / find / labels / relative paths / locks; long names (UTF-8) kept; the short
+ * name buffer 24 bytes (8.3 in CP866 is up to 24 bytes of UTF-8: the loader opens files by it). */
 /*---------------------------------------------------------------------------/
 /  Configurations of FatFs Module
 /---------------------------------------------------------------------------*/
@@ -148,7 +149,7 @@
 
 
 #define FF_LFN_BUF		255
-#define FF_SFN_BUF		12
+#define FF_SFN_BUF		24
 /* This set of options defines size of file name members in the FILINFO structure
 /  which is used to read out directory items. These values should be suffcient for
 /  the file names to read. The maximum possible length of the read file name depends

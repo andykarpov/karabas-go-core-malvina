@@ -62,11 +62,15 @@ void mv_irq_dispatch(int level)
 
 void mv_debug_putc(int c) { SYS_DEBUG = (uint8_t)c; }
 
-/* the end of a program (return from main, exit, abort): what it started is stopped, the MIDI bytes
+/* the end of a program (return from main, exit, abort): files libmvfs still has open are closed (their
+ * size and time written to the directory; stdio buffers were flushed by exit()), what it started is stopped, the MIDI bytes
  * still queued go out (a note-off must not be lost; up to 20 ms), then EOT to the debug console (the
  * emulator stops) and back to the boot ROM. Replaces the weak _exit of crt0. */
+void mvfs_close_all(void) __attribute__((weak));   /* libmvfs, when linked: the files still open */
+
 void _exit(int status)
 {
+	if (mvfs_close_all) mvfs_close_all();       /* before the interrupts go: the disk works by polling, still */
 	mv_irq_disable();
 	SYS_TIMER = 0;
 	SYS_IRQ_MASK = 0;

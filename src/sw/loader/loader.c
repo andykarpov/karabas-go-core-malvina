@@ -13,7 +13,11 @@
 #include "ff.h"
 
 #define VERSION "Malvina ROM 1.0"
-#define MAXP 24
+#ifndef AUTORUN_US
+#define AUTORUN_US 1000000                 /* the second to press Esc (run_soc.sh: shorter) */
+#endif
+#define MAXP 64
+#define ROWS ((UI_H - 28 - LIST_Y) / ROW_H)       /* rows on screen; the list scrolls */
 #define UI_W 440
 #define UI_H 360
 #define ROW_H 22
@@ -21,8 +25,9 @@
 
 static FATFS fs;
 static FIL fil;
-static char names[MAXP][64];
-static int count, sel;
+static char names[MAXP][64];             /* shown: the long name, cut at a UTF-8 character */
+static char paths[MAXP][FF_SFN_BUF + 1];  /* opened: the short name (a cut long name would not open) */
+static int count, sel, top;
 static mv_surf_t ui;
 
 /* the ROM crt0's names; libmv's dispatcher (the SDK crt0 calls it directly) */
@@ -64,9 +69,10 @@ static void frame(const char *status)
 static void draw_list(void)
 {
 	mv_fill(&ui, 0, LIST_Y, UI_W, UI_H - LIST_Y - 28, 0xFFF4F1EC);
-	for (int i = 0; i < count; i++) {
-		int y = LIST_Y + i * ROW_H;
-		if (y + ROW_H > UI_H - 28) break;
+	if (sel < top) top = sel;
+	if (sel >= top + ROWS) top = sel - ROWS + 1;
+	for (int i = top; i < count && i < top + ROWS; i++) {
+		int y = LIST_Y + (i - top) * ROW_H;
 		if (i == sel) mv_fill(&ui, 8, y, UI_W - 16, ROW_H, 0xFF3A7BD5);
 		char num[4] = { (char)(i < 9 ? '1' + i : ' '), ' ', ' ', 0 };
 		mv_text(&ui, &mv_font_ui, 18, y + 4, num, i == sel ? 0xFFFFFFFF : 0xFF808080);
@@ -108,16 +114,26 @@ static void scan(void)
 	if (f_opendir(&d, "/") != FR_OK) return;
 	while (count < MAXP && f_readdir(&d, &fi) == FR_OK && fi.fname[0]) {
 		if ((fi.fattrib & (AM_DIR | AM_HID | AM_SYS)) || !ends_mvx(fi.fname)) continue;
-		strncpy(names[count], fi.fname, sizeof names[0] - 1);
+		size_t n = strlen(fi.fname);
+		if (n > sizeof names[0] - 1) {          /* cut before a UTF-8 continuation byte */
+			n = sizeof names[0] - 1;
+			while (n && (fi.fname[n] & 0xC0) == 0x80) n--;
+		}
+		memcpy(names[count], fi.fname, n);
+		names[count][n] = 0;
+		const char *p = fi.altname[0] ? fi.altname : fi.fname;   /* altname empty: fname is the short name */
+		strncpy(paths[count], p, sizeof paths[0] - 1);
+		paths[count][sizeof paths[0] - 1] = 0;
 		/* sorted insert, case-insensitive */
 		int i = count++;
 		while (i > 0) {
-			const char *a = names[i - 1], *b = names[i];
+			const unsigned char *a = (const unsigned char *)names[i - 1], *b = (const unsigned char *)names[i];   /* UTF-8 after ASCII */
 			int c = 0;
 			for (int k = 0; !c && (a[k] || b[k]); k++) c = (a[k] | 32) - (b[k] | 32);
 			if (c <= 0) break;
 			char t[64];
 			memcpy(t, names[i], 64); memcpy(names[i], names[i - 1], 64); memcpy(names[i - 1], t, 64);
+			memcpy(t, paths[i], sizeof paths[0]); memcpy(paths[i], paths[i - 1], sizeof paths[0]); memcpy(paths[i - 1], t, sizeof paths[0]);
 			i--;
 		}
 	}
@@ -133,7 +149,7 @@ static const char *run(int idx)
 	static uint8_t h[32];
 	UINT got;
 	dputs("loader: "); dputs(name); dputs("\n");
-	if (f_open(&fil, name, FA_READ) != FR_OK) return failed(name, "\xd0\xbd\xd0\xb5 \xd0\xbe\xd1\x82\xd0\xba\xd1\x80\xd1\x8b\xd0\xb2\xd0\xb0\xd0\xb5\xd1\x82\xd1\x81\xd1\x8f");   /* не открывается */
+	if (f_open(&fil, paths[idx], FA_READ) != FR_OK) return failed(name, "\xd0\xbd\xd0\xb5 \xd0\xbe\xd1\x82\xd0\xba\xd1\x80\xd1\x8b\xd0\xb2\xd0\xb0\xd0\xb5\xd1\x82\xd1\x81\xd1\x8f");   /* не открывается */
 	if (f_read(&fil, h, 32, &got) != FR_OK || got != 32 || memcmp(h, "MVX1", 4)) { f_close(&fil); return failed(name, "\xd0\xbd\xd0\xb5 .mvx"); }
 	uint32_t load = be32(h + 4), entry = be32(h + 8), size = be32(h + 12), bss = be32(h + 16), stack = be32(h + 20);
 	if (load < 0x10000 || load + size + bss > stack || stack > 0x400000 || entry < load || entry >= load + size) {
@@ -144,12 +160,16 @@ static const char *run(int idx)
 	f_close(&fil);
 	MV_BOOT_PROG = (uint32_t)idx;
 	/* a clean machine for the program */
+	mv_blit_wait();                          /* no blits of the menu into video memory it will reuse */
 	mv_irq_disable();
 	SYS_IRQ_MASK = 0; SYS_TIMER = 0; SYS_IRQ_STAT = 0x3F;
 	for (int i = 0; i < MV_NWIN; i++) VID_WIN[i].ctrl = 0;
 	for (int i = 0; i < MV_NSPR; i++) VID_SPR[i].ctrl = 0;
 	VID_BACKCOL = 0;
-	__asm__ volatile("move.l %0,%%sp\n\tmove.l %1,%%a0\n\tjmp (%%a0)" : : "g"(stack), "g"(entry) : "a0", "memory");
+	/* both in registers: a stack slot would be read after %sp changed */
+	register uint32_t a_sp __asm__("a1") = stack;
+	register uint32_t a_pc __asm__("a0") = entry;
+	__asm__ volatile("move.l %0,%%sp\n\tjmp (%1)" : : "a"(a_sp), "a"(a_pc) : "memory");
 	return 0;
 }
 
@@ -205,7 +225,7 @@ int main(void)
 			frame("AUTORUN.MVX \xe2\x80\x94 Esc: \xd0\xbc\xd0\xb5\xd0\xbd\xd1\x8e");   /* — Esc: меню */
 			show();
 			int esc = 0;
-			for (uint32_t t = mv_us(); !esc && mv_us() - t < 1000000;) esc = key() == MV_KEY_ESC;
+			for (uint32_t t = mv_us(); !esc && mv_us() - t < AUTORUN_US;) esc = key() == MV_KEY_ESC;
 			if (!esc) {
 				const char *err = run(autorun);
 				frame(err);
