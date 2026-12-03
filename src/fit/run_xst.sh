@@ -12,6 +12,7 @@ declare -A GEN=(
   [comp]=""
   [blit]=""
   [soc]=""
+  [sdram]=""
   [bare68000]="{SR_Read=0 VBR_Stackframe=0 extAddr_Mode=0 MUL_Mode=0 DIV_Mode=0 BitField=0 BarrelShifter=0}"
 )
 # bare* = the kernel itself as top (no I/O registers): its offset in / out paths = can one SRAM access fit one clock
@@ -20,7 +21,7 @@ VARS="${ARGS:-k68000 k68020 k68020nobf}"
 for v in $VARS; do
   d=build/$v; mkdir -p $d/xst/tmp
   top=tg68_fit; [[ $v == bare* ]] && top=TG68KdotC_Kernel
-  case $v in comp) top=mv_comp ;; blit) top=mv_blit ;; soc) top=mv_soc ;; esac
+  case $v in comp) top=mv_comp ;; blit) top=mv_blit ;; soc) top=mv_soc ;; sdram) top=mv_sdram ;; esac
   GLINE="-read_cores YES"; [[ -n ${GEN[$v]} ]] && GLINE="-generics ${GEN[$v]}"
   ( cd $d
     if [[ $top == mv_soc ]]; then
