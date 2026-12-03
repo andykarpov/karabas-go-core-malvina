@@ -197,6 +197,21 @@ $(B)/exctest.mvx: tests/exctest/exctest.c tests/exctest/exc.S $(B)/crt0.o $(LIBM
 exctest: $(B)/exctest.mvx $(EMU)
 	@$(EMU) --load $< --frames 100 --quiet
 .PHONY: exctest
+# О0: gcc <-> vbcc calls (vbcc: build/vbcc-dl, see docs/OS-PLAN.md 3.3); skipped without vbcc
+VBCC ?= $(ROOT)/build/vbcc-dl/src/vbcc/bin/vbccm68k
+abitest: $(B)/crt0.o $(LIBMV) $(LIBGCC) ld/mvx.ld $(EMU) tests/abitest/abitest.c tests/abitest/abi_v.c tests/abitest/abi_regs.S
+	@if [ ! -x $(VBCC) ]; then echo "abitest: no vbcc ($(VBCC)), skipped"; exit 0; fi; \
+	set -e; \
+	$(VBCC) -quiet -cpu=68000 -gas -elf -O=1 tests/abitest/abi_v.c -o=$(B)/abi_v.s; \
+	$(VBCC) -quiet -cpu=68000 -gas -elf -O=1 -Itests/abitest/vbcc -I$(PICO)/include tests/abitest/hdr.c -o=$(B)/abi_hdr.s; \
+	echo "vbcc + picolibc headers: compiled"; \
+	$(CC) $(ARCH) -c -o $(B)/abi_v.o $(B)/abi_v.s; \
+	$(CC) $(ARCH) -c -o $(B)/abi_regs.o tests/abitest/abi_regs.S; \
+	$(CC) $(CFLAGS) -c -o $(B)/abitest.o tests/abitest/abitest.c; \
+	$(LD) $(LDFLAGS) -o $(B)/abitest.elf $(B)/crt0.o $(B)/abitest.o $(B)/abi_v.o $(B)/abi_regs.o $(LIBS); \
+	python3 tools/mkmvx.py $(B)/abitest.elf $(B)/abitest.mvx --cross $(CROSS) >/dev/null; \
+	$(EMU) --load $(B)/abitest.mvx --frames 100 --quiet
+.PHONY: abitest
 loadertest: $(B)/loader.rom $(B)/exit7.mvx all $(EMU)
 	@../tests/loader/run_loader.sh
 .PHONY: loader loadertest
