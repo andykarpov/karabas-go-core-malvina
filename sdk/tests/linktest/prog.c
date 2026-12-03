@@ -6,6 +6,9 @@
 long v_side(void);                     /* prog_v.c, built by vbcc */
 long v_times3(long x);                 /* a vbcc callback */
 static long g_times2(long x) { return x * 2; }
+/* imports with addends that the old encoding broke: -1 and > 4095 (relocations of data words) */
+static const char *const pm1 = demo_table - 1;
+static const char *const pbig = demo_big + 5000;
 
 static int bad;
 static void check(const char *what, long got, long want)
@@ -25,6 +28,10 @@ int main(void)
 	check("gcc: data + offset", *(demo_table + 11), 'B');
 	check("gcc: demo_copy (pointer)", demo_copy(buf, "xyz", 4) == buf && !strcmp(buf, "xyz"), 1);
 	check("gcc: long long result", (long)(demo_mul64(100000, 300000) / 1000000), 30000);
+	check("gcc: addend -1 (data reloc)", pm1[4], '3');
+	check("gcc: addend 5000", *pbig, 'd');
+	check("gcc: addend 8191", demo_big[8191], 'e');
+	check("gcc: slot 300", demo_far(5), 305);
 	check("vbcc: all", v_side(), 1);
 	printf("LINKTEST END %d WRONG\n", bad);
 	return 0;

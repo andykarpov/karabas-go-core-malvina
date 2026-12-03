@@ -1,74 +1,120 @@
 #!/usr/bin/env python3
-"""О0 prototype of load-time binding (docs/OS-PLAN.md 3.3): what the MVX2 loader will do.
-The program is linked with --emit-relocs against import symbols (mklib.py: 0xF0000000 | lib << 20 |
-slot << 12 | offset). Each R_68K_32 whose value falls there is an import: the address of the slot in
-the library's table (__lib_table) plus the offset goes into the image. Any other kind of reference to an
-import (PC-relative, 16 bit) is an error. The output is an .mvx with the program and, after it, the library.
-usage: bind.py prog.elf lib.elf out.mvx [--cross m68k-linux-gnu-]"""
+"""О0 prototype of the MVX2 loader (os/include/os/mvx2.h, docs/OS-PLAN.md 3.3): relocation + load-time
+binding, done on the PC so the result runs in the emulator.
+The program and the library are linked at address 0 with --emit-relocs. For every relocation of the
+loaded image:
+  R_68K_32 to an import symbol (mklib.py .imp list)  -> an import: the word keeps the addend; bound to
+                                                        the address in the library's slot + the addend
+  R_68K_32 to an absolute symbol (e.g. __stack_top)  -> left as it is
+  R_68K_32 to an undefined weak symbol (0)           -> left as it is (the code tests it for 0)
+  R_68K_32 to anything else                          -> relocated: word += base
+  R_68K_PC* inside the image                         -> nothing to do
+  anything else (PC-relative to an import, 8 / 16-bit absolute inside the image) -> an error
+The output is an MVX1 file (what the emulator loads) with the program at --base and the library after it.
+usage: bind.py prog.elf lib.elf lib.imp out.mvx --base 0x10000 [--cross m68k-linux-gnu-]"""
 import struct, subprocess, sys, tempfile, os
 
 def run(*a):
     return subprocess.run(a, capture_output=True, text=True, check=True).stdout
 
-def syms_of(cross, elf):
-    s = {}
-    for line in run(cross + 'nm', elf).splitlines():
-        p = line.split()
-        if len(p) == 3: s[p[2]] = int(p[0], 16)
-    return s
+def arg(name, default=None):
+    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
 
-def image(cross, elf):
+def elf_info(cross, elf):
+    """symbols {name: (value, ndx)}, relocations [(offset, type, symbol name, addend)], image bytes"""
+    # symbols by name (globals: _start, __bss_end ...) and by index (relocations: local names repeat,
+    # vbcc's .l<n> labels are absolute in one object and code in another)
+    syms, byidx, tab = {}, {}, None
+    for line in run(cross + 'readelf', '-sW', elf).splitlines():
+        if line.startswith('Symbol table'):
+            tab = line.split("'")[1]
+            continue
+        p = line.split()
+        if tab == '.symtab' and len(p) >= 7 and p[0].endswith(':') and p[0][:-1].isdigit():
+            name = p[7] if len(p) >= 8 else ''
+            byidx[int(p[0][:-1])] = (name, int(p[1], 16), p[6])
+            if p[4] == 'GLOBAL' or name not in syms:
+                syms[name] = (int(p[1], 16), p[6])
+    relocs, loaded = [], False
+    for line in run(cross + 'readelf', '-rW', elf).splitlines():
+        if line.startswith('Relocation section'):
+            sec = line.split("'")[1]              # .rela.text: only those of loaded sections count
+            loaded = not sec.startswith(('.rela.debug', '.rela.comment', '.rela.note', '.rela.eh_frame'))
+            continue
+        p = line.split()
+        if not loaded or len(p) < 4 or not all(c in '0123456789abcdef' for c in p[0]) or not p[2].startswith('R_68K'):
+            continue
+        add = 0
+        rest = line.split(None, 4)[4] if len(line.split(None, 4)) > 4 else ''
+        if ' + ' in rest: add = int(rest.rsplit(' + ', 1)[1], 16)
+        elif ' - ' in rest: add = -int(rest.rsplit(' - ', 1)[1], 16)
+        name, _, ndx = byidx.get(int(p[1], 16) >> 8, ('', 0, ''))
+        relocs.append((int(p[0], 16), p[2], name, ndx, add))
     with tempfile.TemporaryDirectory() as d:
         f = os.path.join(d, 'img.bin')
         subprocess.run([cross + 'objcopy', '-O', 'binary', '-R', '.bss', elf, f], check=True)
-        return bytearray(open(f, 'rb').read())
+        img = bytearray(open(f, 'rb').read())
+    return syms, relocs, img
+
+def relocate(what, relocs, img, base, imports, errs):
+    """relocate img to base; returns the import sites [(offset, lib, slot)]"""
+    sites, n = [], 0
+    for off, typ, name, ndx, add in relocs:
+        if off >= len(img):
+            continue                              # a relocation of .bss or of debug sections: not loaded
+        imp = imports.get(name)
+        if typ == 'R_68K_32':
+            if imp:
+                if struct.unpack_from('>i', img, off)[0] != add:
+                    errs.append(f'{what} {off:06X}: import {name}: the word is not the addend {add}')
+                sites.append((off, imp[0], imp[1]))
+            elif ndx in ('ABS', 'UND'):
+                pass                              # an absolute value, or a weak symbol nobody defined (0)
+            else:
+                struct.pack_into('>I', img, off, (struct.unpack_from('>I', img, off)[0] + base) & 0xFFFFFFFF)
+                n += 1
+        elif imp:
+            errs.append(f'{what} {off:06X}: {typ} to the import {name} (only 32-bit absolute references can be bound)')
+        elif typ.startswith('R_68K_PC'):
+            pass
+        elif ndx not in ('ABS', 'UND'):
+            errs.append(f'{what} {off:06X}: {typ} to {name or "?"} cannot be relocated')
+    return sites, n
 
 def main():
-    cross = sys.argv[sys.argv.index('--cross') + 1] if '--cross' in sys.argv else 'm68k-linux-gnu-'
     if sys.argv[1] == '--libbase':          # where the library goes: after the bss of the program
-        end = syms_of(cross, sys.argv[2])['__bss_end']
-        print('0x%X' % ((end + 0x1FF) // 0x100 * 0x100))
+        cross = arg('--cross', 'm68k-linux-gnu-')
+        syms = elf_info(cross, sys.argv[2])[0]
+        print('0x%X' % ((int(arg('--base'), 0) + syms['__bss_end'][0] + 0x1FF) // 0x100 * 0x100))
         return
-    prog, lib, out = sys.argv[1:4]
-    ps, ls = syms_of(cross, prog), syms_of(cross, lib)
-    load = 0x010000
-    pimg, limg = image(cross, prog), image(cross, lib)
-    lbase = ls['__lib_table']
-    nslots = struct.unpack_from('>I', limg, 0)[0]
-    # relocations kept by --emit-relocs: "offset info type value name + addend"
-    n, errs = 0, []
-    sec = None
-    for line in run(cross + 'readelf', '-rW', prog).splitlines():
-        if line.startswith('Relocation section'):
-            sec = line.split("'")[1]
-            continue
-        p = line.split()
-        if len(p) < 5 or not all(c in '0123456789abcdef' for c in p[0]): continue
-        off, typ, val = int(p[0], 16), p[2], int(p[3], 16)
-        add = int(line.rsplit('+', 1)[1], 16) if '+' in line else 0
-        v = (val + add) & 0xFFFFFFFF
-        if v < 0xF0000000: continue
-        lid, slot, ofs = v >> 20 & 0xFF, v >> 12 & 0xFF, v & 0xFFF
-        if typ != 'R_68K_32':
-            errs.append(f'{sec} {off:06X}: {typ} to an import (only 32-bit absolute references can be bound)')
-            continue
+    prog, lib, impf, out = sys.argv[1:5]
+    cross, base = arg('--cross', 'm68k-linux-gnu-'), int(arg('--base'), 0)
+    imports = {}
+    for line in open(impf):
+        name, lid, slot = line.split()
+        imports[name] = (int(lid), int(slot))
+    ps, pr, pimg = elf_info(cross, prog)
+    ls, lr, limg = elf_info(cross, lib)
+    lbase = (base + ps['__bss_end'][0] + 0x1FF) // 0x100 * 0x100
+    errs = []
+    sites, pn = relocate('program', pr, pimg, base, imports, errs)
+    lsites, ln = relocate('library', lr, limg, lbase, {}, errs)
+    t = ls['__lib_table'][0]
+    nslots = struct.unpack_from('>I', limg, t)[0]
+    for off, lid, slot in sites:
         if not 1 <= slot <= nslots:
-            errs.append(f'{sec} {off:06X}: import lib {lid} slot {slot}: no such slot'); continue
-        target = struct.unpack_from('>I', limg, 4 * slot)[0] + ofs
-        i = off - load
-        if struct.unpack_from('>I', pimg, i)[0] != v:
-            errs.append(f'{off:06X}: image holds {struct.unpack_from(">I", pimg, i)[0]:08X}, not {v:08X}'); continue
-        struct.pack_into('>I', pimg, i, target)
-        n += 1
+            errs.append(f'program {off:06X}: library {lid} slot {slot}: the library has {nslots}'); continue
+        target = struct.unpack_from('>I', limg, t + 4 * slot)[0]
+        if target == 0:
+            errs.append(f'program {off:06X}: library {lid} slot {slot} is empty'); continue
+        struct.pack_into('>I', pimg, off, (target + struct.unpack_from('>i', pimg, off)[0]) & 0xFFFFFFFF)
     if errs:
         for e in errs: print('bind:', e, file=sys.stderr)
         sys.exit(1)
-    # the program up to its bss end, then the library at its own address
-    pend = ps['__bss_end'] - load
-    if lbase - load < pend: sys.exit('bind: the library overlaps the program')
-    img = pimg.ljust(lbase - load, b'\0') + limg
-    hdr = struct.pack('>4s7I', b'MVX1', load, ps['_start'], len(img), 0, ps['__stack_top'], 0, 0)
+    img = pimg.ljust(lbase - base, b'\0') + limg
+    entry = base + ps['_start'][0]
+    hdr = struct.pack('>4s7I', b'MVX1', base, entry, len(img), 0, ps['__stack_top'][0], 0, 0)
     open(out, 'wb').write(hdr + img)
-    print(f'bind: {n} import references bound, library at {lbase:06X} ({nslots} slots)')
+    print(f'bind: program at {base:06X} ({pn} relocations), library at {lbase:06X} ({ln} relocations, {nslots} slots), {len(sites)} imports bound')
 
 main()

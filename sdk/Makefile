@@ -249,13 +249,16 @@ linktest: $(B)/crt0.o $(LIBMV) $(LIBGCC) $(EMU) tools/mklib.py tools/bind.py $(w
 	@$(CC) $(CFLAGS) -I$(LT) -c -o $(LT)/prog.o tests/linktest/prog.c
 	@$(VBCC) -quiet -cpu=68000 -gas -elf -O=1 -I$(LT) tests/linktest/prog_v.c -o=$(LT)/prog_v.s
 	@$(CC) $(ARCH) -c -o $(LT)/prog_v.o $(LT)/prog_v.s
-	@$(LD) $(LDFLAGS) --emit-relocs -o $(LT)/prog.elf $(B)/crt0.o $(LT)/prog.o $(LT)/prog_v.o $(LT)/demo_imports.ld $(LIBS)
+	@$(LD) -T tests/linktest/prog0.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack --emit-relocs \
+		-o $(LT)/prog.elf $(B)/crt0.o $(LT)/prog.o $(LT)/prog_v.o $(LT)/demo_imports.ld $(LIBS)
 	@$(CC) $(CFLAGS) -I$(LT) -c -o $(LT)/demo_lib.o tests/linktest/demo_lib.c
 	@$(CC) $(ARCH) -c -o $(LT)/demo_table.o $(LT)/demo_table.S
-	@$(LD) -T tests/linktest/lib.ld --defsym LIBBASE=$$(python3 tools/bind.py --libbase $(LT)/prog.elf --cross $(CROSS)) \
+	@$(LD) -T tests/linktest/lib.ld --defsym LIBBASE=0 --emit-relocs \
 		--build-id=none --no-warn-rwx-segments -z noexecstack -o $(LT)/demo_lib.elf $(LT)/demo_table.o $(LT)/demo_lib.o $(LIBGCC)
-	@python3 tools/bind.py $(LT)/prog.elf $(LT)/demo_lib.elf $(LT)/linktest.mvx --cross $(CROSS)
-	@$(EMU) --load $(LT)/linktest.mvx --frames 60 --quiet
+	@for base in 0x10000 0x23400; do \
+		python3 tools/bind.py $(LT)/prog.elf $(LT)/demo_lib.elf $(LT)/demo.imp $(LT)/linktest.mvx --base $$base --cross $(CROSS) && \
+		$(EMU) --load $(LT)/linktest.mvx --frames 60 --quiet | grep -E "WRONG|LINKTEST" || exit 1; \
+	done
 	@tests/linktest/lockcheck.sh
 .PHONY: linktest
 # О0: a vbcc half using picolibc (printf, varargs on the draft stdarg.h) and the vbcc runtime helpers

@@ -3,18 +3,23 @@
  * machine by the same converter after vlink.
  *
  *   header (struct mvx2_header) | image (code + data, image_size) | relocations (uint32_t each) |
- *   requires (struct mvx2_require each) | strings
+ *   imports (struct mvx2_import each) | requires (struct mvx2_require each) | strings
  *
- * The loader: allocates image_size + bss_size (+ stack for a program) in one block, copies the image,
- * clears the bss, then for every relocation offset R (sorted ascending, R < image_size, even):
- *   v = the 32-bit word at image + R;
- *   v <  0xF0000000: v += base                      (an address inside the image)
- *   v >= 0xF0000000: an import: library (v >> 20 & 0xFF), slot (v >> 12 & 0xFF), offset (v & 0xFFF);
- *                    v = the address in that slot of the library + offset.
+ * The loader: allocates image_size + bss_size (+ stack for a program) in one block at some base,
+ * copies the image, clears the bss, then
+ *   - for every relocation offset R (sorted ascending, R < image_size, even): the 32-bit word at
+ *     image + R += base (the file was linked at 0);
+ *   - for every import (site, lib, slot): the 32-bit word at image + site holds the addend (any value:
+ *     'table - 1', 'big + 5000'); it becomes the address in that slot of that library + the addend.
+ * The converter knows an import by its symbol (the import symbols of a library, mklib.py), so the
+ * addend is free and slots go up to 65535. References to absolute symbols and to undefined weak
+ * symbols (0, tested by the code) are neither relocated nor imports. Any other reference that is not
+ * a 32-bit absolute word (an 8 / 16-bit absolute address inside the image, a PC-relative reference to
+ * an import) is refused by the converter. Prototype: tools/bind.py, tests/linktest (two bases).
  * Every library an import uses is listed in 'requires' with the number of slots the program needs
  * (= the slots of the version it was built against); a library with fewer slots: the program does not start.
- * A library file also has a slot table (lib_table: number of slots, then one address per slot, as
- * offsets in the image; relocated like any other word). */
+ * A library file also has a slot table (lib_table: number of slots, then one address per slot, 0 =
+ * an empty slot, as offsets in the image; relocated like any other word). */
 #ifndef OS_MVX2_H
 #define OS_MVX2_H
 #include <stdint.h>
@@ -35,14 +40,22 @@ struct mvx2_header {                    /* fixed: a new version of the format ge
 	uint32_t stack_size;            /* a program: the stack of its first task (0 = the default, 16 KB) */
 	uint32_t entry;                 /* offset in the image: a program's start, a library's init (0 = none) */
 	uint32_t reloc_count;           /* uint32_t offsets after the image */
-	uint32_t require_count;         /* struct mvx2_require after the relocations */
+	uint32_t import_count;          /* struct mvx2_import after the relocations */
+	uint32_t require_count;         /* struct mvx2_require after the imports */
 	uint32_t strings_size;          /* after the requires: name, then version text, zero-terminated */
 	uint16_t os_version;            /* the oldest OS that runs it: major << 8 | minor */
 	uint8_t  lib_id;                /* a library: its id (1..255) */
 	uint8_t  reserved0;
 	uint32_t lib_table;             /* a library: offset of its slot table in the image */
 	uint32_t tls_size;              /* reserved for TLS of the file itself (0; libc's TLS is the OS's) */
-	uint32_t reserved[4];           /* 0 */
+	uint32_t reserved[2];           /* 0 */
+};
+
+struct mvx2_import {                    /* fixed */
+	uint32_t site;                  /* offset in the image of the word to bind */
+	uint8_t  lib_id;
+	uint8_t  reserved;
+	uint16_t slot;                  /* 1..65535 */
 };
 
 struct mvx2_require {                   /* fixed */

@@ -11,3 +11,5 @@ void *demo_copy(void *dst, const void *src, unsigned long n)
 	return dst;
 }
 long long demo_mul64(long a, long b) { return (long long)a * b; }
+const char demo_big[8192] = { [0] = 'b', [4095] = 'c', [5000] = 'd', [8191] = 'e' };
+long demo_far(long x) { return x + 300; }
