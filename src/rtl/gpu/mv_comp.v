@@ -205,8 +205,7 @@ reg [27:0] c4_word;
 
 // per-pixel coverage (combinational from px)
 wire signed [13:0] px_s  = {4'd0, px};
-wire signed [13:0] px_p1 = px_s + 14'sd1;
-wire signed [13:0] px_m8 = px_s - 14'sd8;
+reg  signed [13:0] px_p1, px_m8;   // px + 1, px - 8 kept with px (100 MHz)
 reg  [15:0] cov_c, shx_c;
 integer ci;
 always @* begin
@@ -262,7 +261,9 @@ reg [27:0] ctl_ram [0:2047];
 
 // ------------------------------------------------------------------ fetch engine
 
-reg  [1:0] fe;               // 0 idle, 1 address, 2 request, 3 data
+reg  [2:0] fe;               // 0 idle, 1 address, 4 length, 2 request, 3 data
+reg [24:0] fe_byte_r;
+reg  [1:0] fe_fmt;
 reg  [1:0] fe_tag;           // 0 L1, 1 L2, 2 sprite
 reg  [3:0] fe_win;
 reg  [1:0] fe_spr;
@@ -294,25 +295,25 @@ always @(posedge clk) begin
 	fq1_pop <= 1'b0;
 	fq2_pop <= 1'b0;
 	if (rst) begin
-		fe <= 2'd0;
+		fe <= 3'd0;
 		mem_req <= 1'b0;
 	end else case (fe)
-	2'd0: if (spr_pend != 4'd0) begin
+	3'd0: if (spr_pend != 4'd0) begin
 			fe_tag <= 2'd2;
 			fe_spr <= spr_pend[0] ? 2'd0 : spr_pend[1] ? 2'd1 : spr_pend[2] ? 2'd2 : 2'd3;
-			fe <= 2'd1;
+			fe <= 3'd1;
 		end else if (fq1_n != 5'd0 && !fq1_pop) begin
 			{fe_win, fe_xs, fe_n} <= fq1[fq1_r];
 			fq1_pop <= 1'b1;
 			fe_tag <= 2'd0;
-			fe <= 2'd1;
+			fe <= 3'd1;
 		end else if (fq2_n != 5'd0 && !fq2_pop) begin
 			{fe_win, fe_xs, fe_n} <= fq2[fq2_r];
 			fq2_pop <= 1'b1;
 			fe_tag <= 2'd1;
-			fe <= 2'd1;
+			fe <= 3'd1;
 		end
-	2'd1: begin
+	3'd1: begin
 		fe_k <= 10'd0;
 		if (fe_tag == 2'd2) begin
 			mem_addr <= spr_base[fe_spr] + {15'd0, spr_dy[fe_spr], 6'd0};
@@ -320,37 +321,45 @@ always @(posedge clk) begin
 			fe_words <= 10'd32;
 			fe_clut <= 1'b0;
 			spr_pend[fe_spr] <= 1'b0;
+			mem_req <= 1'b1;
+			fe <= 3'd2;
 		end else begin
-			fe_clut <= fmt_r[fe_win] == 2'd1;
-			fe_odd <= fmt_r[fe_win] == 2'd1 && fe_byte[0];
-			mem_addr <= {fe_byte[24:1], 1'b0};
-			if (fmt_r[fe_win] == 2'd1) begin
-				mem_len <= ({1'b0, fe_n} + {10'd0, fe_byte[0]} + 11'd1) >> 1;
-				fe_words <= ({1'b0, fe_n} + {10'd0, fe_byte[0]} + 11'd1) >> 1;
-			end else begin
-				mem_len <= fe_n;
-				fe_words <= fe_n;
-			end
+			fe_byte_r <= fe_byte;               // the address first, the length a clock later (100 MHz)
+			fe_fmt <= fmt_r[fe_win];
+			fe <= 3'd4;
+		end
+	end
+	3'd4: begin
+		fe_clut <= fe_fmt == 2'd1;
+		fe_odd <= fe_fmt == 2'd1 && fe_byte_r[0];
+		mem_addr <= {fe_byte_r[24:1], 1'b0};
+		if (fe_fmt == 2'd1) begin
+			mem_len <= ({1'b0, fe_n} + {10'd0, fe_byte_r[0]} + 11'd1) >> 1;
+			fe_words <= ({1'b0, fe_n} + {10'd0, fe_byte_r[0]} + 11'd1) >> 1;
+		end else begin
+			mem_len <= fe_n;
+			fe_words <= fe_n;
 		end
 		mem_req <= 1'b1;
-		fe <= 2'd2;
+		fe <= 3'd2;
 	end
-	2'd2: if (mem_ack) begin
+	3'd2: if (mem_ack) begin
 		mem_req <= 1'b0;
-		fe <= 2'd3;
+		fe <= 3'd3;
 	end
-	2'd3: if (mem_rvalid) begin
+	3'd3: if (mem_rvalid) begin
 		fe_k <= fe_k + 10'd1;
-		if (fe_words == 10'd1) fe <= 2'd0;
+		if (fe_words == 10'd1) fe <= 3'd0;
 		fe_words <= fe_words - 10'd1;
 	end
+	default: fe <= 3'd0;
 	endcase
 	if (line_start && st == S_IDLE) spr_pend <= 4'd0;
 	if (spr_load) spr_pend <= spr_on;
 end
 
 // source RAM writes
-wire        wr_on = fe == 2'd3 && mem_rvalid;
+wire        wr_on = fe == 3'd3 && mem_rvalid;
 wire        w_l1 = wr_on && fe_tag == 2'd0, w_l2 = wr_on && fe_tag == 2'd1;
 // bank 0 / bank 1 write: CLUT high / low byte go to the banks of their pixel parity
 wire        hi_b = p_hi[0], lo_b = p_lo[0];
@@ -602,11 +611,11 @@ always @(posedge clk) begin
 				spr_dy[wi] <= y[4:0] - spr_y[wi][4:0];
 			end
 			st <= S_CLASS;
-			px <= 10'd0;
+			px <= 10'd0; px_p1 <= 14'sd1; px_m8 <= -14'sd8;
 			cls_run <= 1'b1;
 		end
 		// line classified and fetched: hand it to the blend side (when that is free) and take the next line
-		S_CLASS: if (!spr_load && !cls_run && !c1_v && !c1b_v && !c2_v && !c3_v && !c4_v && cls_flush == 1'b0 && fe == 2'd0 &&
+		S_CLASS: if (!spr_load && !cls_run && !c1_v && !c1b_v && !c2_v && !c3_v && !c4_v && cls_flush == 1'b0 && fe == 3'd0 &&
 		             fq1_n == 5'd0 && fq2_n == 5'd0 && spr_pend == 4'd0 && !fq1_pop && !fq2_pop && !b_busy) begin
 			st <= S_IDLE;
 			line_busy <= 1'b0;
@@ -632,7 +641,7 @@ always @(posedge clk) begin
 		c1_shx <= shx_c;
 		if (cls_run && fq_room) begin
 			if (px == hmax) begin cls_run <= 1'b0; end
-			px <= px + 10'd1;
+			px <= px + 10'd1; px_p1 <= px_p1 + 14'sd1; px_m8 <= px_m8 + 14'sd1;
 		end
 		// C1 -> C1b
 		c1b_v <= c1_v; c1b_last <= c1_v && c1_last; c1b_px <= c1_px;
@@ -700,7 +709,7 @@ parameter DBG_Y = 0;
 always @(posedge clk) begin
 	if (y == DBG_Y && c4_v && c4_px < 3)
 		$display("C4 px %0d l1v %b l1 %0d l2v %b l2 %0d st1 %0d st2 %0d", c4_px, c4_word[27], c4_word[26:23], c4_word[22], c4_word[21:18], c4_word[17:9], c4_word[8:0]);
-	if (y == DBG_Y && fe == 2'd1)
+	if (y == DBG_Y && fe == 3'd4)
 		$display("FE tag %0d win %0d xs %0d n %0d byte %h clut %b", fe_tag, fe_win, fe_xs, fe_n, fe_byte, fmt_r[fe_win] == 2'd1);
 	if (y == DBG_Y && b3_v && b3_x < 3)
 		$display("B3 x %0d c1 %h%h%h a %0d c2 %h%h%h st %0d %0d", b3_x, b3_r1, b3_g1, b3_b1, b3_a, b3_r2, b3_g2, b3_b2, b3_st1, b3_st2);
