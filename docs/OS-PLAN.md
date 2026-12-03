@@ -271,3 +271,9 @@
 - ~~SD2 вариант Б или А (3.6)~~ — Б, по коду; на плате — `sd2test` с Malvina.
 
 О0 даёт спецификации заголовками. Перед кодом О1 они утверждаются вами.
+
+**Итог О0 (2026-12-04, ветка `o0-spec`):**
+- проверки: `exctest`, `swtest` (TG68K), `abitest`, `vlibctest`, `tlstest`, `linktest` + `lockcheck`, `apicheck` в `make check`;
+- спецификация интерфейса: `docs/OS-API.md` (обзор) и `sdk/os` (файлы определений и типы);
+- для vbcc в О9: патч picolibc `sys/cdefs.h` (её `__offsetof` перекрывает встроенный оператор vbcc — `#ifndef __VBCC__`), конфиг vbcc из `sdk/tests/abitest/vbcc`, переходник `vbcc_rt.S` на все 112 функций;
+- на плате с вашего разрешения: `sd2test` при загруженной Malvina.
