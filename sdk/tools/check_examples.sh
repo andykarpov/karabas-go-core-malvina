@@ -1,6 +1,7 @@
 #!/bin/bash
 # sdk make check: every examples/<name> run in the emulator; its debug output must equal expect.txt.
-# Optional files: args.txt (more emulator arguments; $DISK = a fresh 32 KB zero image), expect.sha256
+# Optional files: args.txt (more emulator arguments; $DISK = a fresh 32 KB zero image, $FATDISK = a
+# fresh empty FAT16 image of 32 MB), expect.sha256
 # (sha256 of the final frame PNG), expect.midi (the MIDI bytes sent, one hex byte a line). The final frames are left in build/sdk/check/<name>.png.
 set -u
 SDK=$(cd "$(dirname "$0")/.." && pwd)
@@ -12,8 +13,12 @@ for d in "$SDK"/examples/*/; do
 	e=$(basename "$d")
 	DISK=$B/check/$e.img
 	head -c 32768 /dev/zero > "$DISK"
+	FATDISK=$B/check/$e.fat.img
 	args=""
-	[ -f "$d/args.txt" ] && args=$(sed "s|\$DISK|$DISK|g" "$d/args.txt")
+	if [ -f "$d/args.txt" ]; then
+		grep -q FATDISK "$d/args.txt" && { rm -f "$FATDISK"; mkfs.fat -C -F 16 "$FATDISK" 32768 >/dev/null; }
+		args=$(sed "s|\$FATDISK|$FATDISK|g; s|\$DISK|$DISK|g" "$d/args.txt")
+	fi
 	out=$(cd "$SDK" && timeout 120 "$EMU" --load "$B/$e.mvx" --frames 3000 --quiet --final-shot "$B/check/$e.png" \
 		--midi "$B/check/$e.midi" --wav "$B/check/$e.wav" $args)
 	ok=1

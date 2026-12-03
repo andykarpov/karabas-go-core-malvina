@@ -9,13 +9,15 @@ EMU     := $(ROOT)/src/emu/build/malvina-emu
 # plain 68000 code, no host (glibc / Linux) defaults
 ARCH    := -m68000 -fno-pic -fno-pie -fno-stack-protector -fno-builtin -ffreestanding -U_FORTIFY_SOURCE -U__linux__ -Ulinux
 PICO    := $(B)/picolibc
-CFLAGS  := $(ARCH) -Os -Wall -Wextra -Iinclude -nostdinc -isystem $(PICO)/include -isystem $(shell $(CC) -print-file-name=include)
+CFLAGS  := $(ARCH) -Os -Wall -Wextra -Iinclude -Ifs -Ithird_party/fatfs-R0.16 -nostdinc -isystem $(PICO)/include -isystem $(shell $(CC) -print-file-name=include)
 LDFLAGS := -T ld/mvx.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack
 
 .DEFAULT_GOAL := all
 MVSRC   := sys video gfx input snd blk rtc stdio
 MVOBJ   := $(patsubst %,$(B)/mv/%.o,$(MVSRC)) $(B)/mv/font_ui.o $(B)/mv/font_bold.o
 LIBMV   := $(B)/lib/libmv.a
+LIBMVFS := $(B)/lib/libmvfs.a
+FSOBJ   := $(B)/fs/posix.o $(B)/fs/diskio.o $(B)/fs/ff.o $(B)/fs/ffunicode.o
 LIBGCC  := $(B)/lib/libgcc.a
 EXAMPLES := $(notdir $(wildcard examples/*))
 
@@ -54,7 +56,7 @@ $(LIBGCC): $(RTOBJ) | $(B)/lib
 	$(CROSS)ar rcs $@ $^
 
 
-all: $(LIBGCC) $(LIBMV) $(patsubst %,$(B)/%.mvx,$(EXAMPLES))
+all: $(LIBGCC) $(LIBMV) $(LIBMVFS) $(patsubst %,$(B)/%.mvx,$(EXAMPLES))
 
 $(B):
 	mkdir -p $@
@@ -64,7 +66,7 @@ $(B)/crt0.o: crt/crt0.S | $(B)
 
 # one example = examples/<name>/*.c
 .SECONDEXPANSION:
-$(B)/%.elf: $(B)/crt0.o $$(wildcard examples/%/*.c) ld/mvx.ld $(LIBMV) $(LIBGCC) | $(B)
+$(B)/%.elf: $(B)/crt0.o $$(wildcard examples/%/*.c) ld/mvx.ld $(LIBMV) $(LIBMVFS) $(LIBGCC) | $(B)
 	$(CC) $(CFLAGS) -c -o $(B)/$*.o $(wildcard examples/$*/*.c)
 	$(LD) $(LDFLAGS) -o $@ $(B)/crt0.o $(B)/$*.o $(LIBS)
 
@@ -107,8 +109,20 @@ $(B)/mv/font_%.o: $(ROOT)/src/sw/fonts/font_%.c libmv/font.h | $(B)/mv
 $(LIBMV): $(MVOBJ) | $(B)/lib
 	rm -f $@
 	$(CROSS)ar rcs $@ $^
-# a program: crt0, its objects, then libmv, libc, libgcc
-LIBS    = -L$(PICO)/lib -L$(B)/lib --start-group -lmv -lc -lgcc --end-group
+# ---------------------------------------------------------------- libmvfs: FAT files (Ф6.5), FatFs + POSIX calls
+FATFS   := third_party/fatfs-R0.16
+FSFLAGS := $(CFLAGS) -O2 -Ifs -I$(FATFS) -w
+$(B)/fs:
+	mkdir -p $@
+$(B)/fs/%.o: fs/%.c fs/ffconf.h include/mv.h $(PICO)/lib/libc.a | $(B)/fs
+	$(CC) $(FSFLAGS) -c -o $@ $<
+$(B)/fs/%.o: $(FATFS)/%.c fs/ffconf.h | $(B)/fs
+	$(CC) $(FSFLAGS) -c -o $@ $<
+$(LIBMVFS): $(FSOBJ) | $(B)/lib
+	rm -f $@
+	$(CROSS)ar rcs $@ $^
+# a program: crt0, its objects, then libmvfs, libmv, libc, libgcc
+LIBS    = -L$(PICO)/lib -L$(B)/lib --start-group -lmvfs -lmv -lc -lgcc --end-group
 
 $(B)/libctest.mvx: tests/libctest/libctest.c $(B)/crt0.o $(LIBMV) $(LIBGCC) ld/mvx.ld
 	$(CC) $(CFLAGS) -fno-builtin -c -o $(B)/libctest.o $<
@@ -130,3 +144,13 @@ $(B)/cliptest.mvx: tests/cliptest/cliptest.c $(B)/crt0.o $(LIBMV) $(LIBGCC) ld/m
 cliptest: $(B)/cliptest.mvx $(EMU)
 	@timeout 120 $(EMU) --load $< --frames 3000 --quiet | tee $(B)/cliptest.txt; grep -q "CLIPTEST OK" $(B)/cliptest.txt
 .PHONY: cliptest
+
+# ---------------------------------------------------------------- files (tests/fstest): Malvina writes, the host reads
+$(B)/fstest.mvx: tests/fstest/fstest.c $(B)/crt0.o $(LIBMV) $(LIBMVFS) $(LIBGCC) ld/mvx.ld
+	$(CC) $(CFLAGS) -Ifs -I$(FATFS) -c -o $(B)/fstest.o $<
+	$(LD) $(LDFLAGS) -o $(B)/fstest.elf $(B)/crt0.o $(B)/fstest.o $(LIBS)
+	python3 tools/mkmvx.py $(B)/fstest.elf $@ --cross $(CROSS)
+fstest: $(B)/fstest.mvx $(EMU)
+	@for fat in 16 32; do tests/fstest/run_fstest.sh $$fat > $(B)/fstest$$fat.txt || { cat $(B)/fstest$$fat.txt; exit 1; }; \
+	  tail -1 $(B)/fstest$$fat.txt; done
+.PHONY: fstest
