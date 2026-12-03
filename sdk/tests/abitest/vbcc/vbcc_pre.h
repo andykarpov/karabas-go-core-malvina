@@ -34,6 +34,7 @@
 #define __restrict
 #define __asm__(x)
 #undef __restrict
+#define restrict   /* vbcc reads restrict inside array brackets (picolibc time.h asctime_r) as a name; no ABI meaning */
 #define __UINT_LEAST16_MAX__ 0xffff
 #define __UINT_LEAST8_TYPE__ unsigned char
 #define __INTMAX_C(c) c ## LL
