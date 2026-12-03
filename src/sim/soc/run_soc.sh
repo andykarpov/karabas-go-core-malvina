@@ -1,6 +1,7 @@
 #!/bin/bash
 # Ф2.1: the SoC (Verilator, TG68K netlist) with the ROMs of src/sw; checks like tests/run_f1.sh.
 #   run_soc.sh            divtest + iotest_soc (output, disk image and frame vs the emulator); ~150k clocks/s
+#   run_soc.sh exc        exceptions + user mode: TG68K vs emulator (report)
 #   run_soc.sh loader     the boot ROM loader on TG68K: AUTORUN.MVX runs from a FAT image and returns
 #   run_soc.sh sdk        only the SDK runtime tests (sdk/tests/rttest N=20, libctest 5 round trips, ~0.5 s
 #                         of the machine): TG68K output = host output, bit for bit
@@ -52,6 +53,14 @@ if [ "$1" = sdk ]; then
 	exit 0
 fi
 
+if [ "$1" = exc ]; then           # О0: exceptions and user mode, TG68K vs the emulator (a report, not pass / fail)
+	make -s -C $R/../sdk $R/../build/sdk/exctest.mvx >/dev/null
+	SB=$R/../build/sdk
+	nice -n 10 $SOC --load $SB/exctest.mvx --frames 200 | grep -v '^tb_soc' > $B/exc_soc.txt
+	$EMU --load $SB/exctest.mvx --frames 200 --quiet > $B/exc_emu.txt
+	diff $B/exc_emu.txt $B/exc_soc.txt > $B/exc.diff && echo "exctest: TG68K = emulator" || { echo "exctest: TG68K (>) differs from the emulator (<):"; cat $B/exc.diff; }
+	exit 0
+fi
 if [ "$1" = loader ]; then        # Ф6.6: boot ROM loader -> FAT -> AUTORUN.MVX (hello) -> _exit -> the loader again
 	make -s -C $R/../sdk loader all >/dev/null
 	SB=$R/../build/sdk

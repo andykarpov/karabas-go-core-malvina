@@ -188,6 +188,15 @@ $(B)/exit7.mvx: ../tests/loader/exit7.c $(B)/crt0.o $(LIBMV) $(LIBMVFS) $(LIBGCC
 	$(CC) $(CFLAGS) -c -o $(B)/exit7.o $<
 	$(LD) $(LDFLAGS) -o $(B)/exit7.elf $(B)/crt0.o $(B)/exit7.o $(LIBS)
 	python3 tools/mkmvx.py $(B)/exit7.elf $@ --cross $(CROSS) >/dev/null
+# О0: exceptions and user mode (emulator here; run_soc.sh exc compares TG68K)
+$(B)/exctest.mvx: tests/exctest/exctest.c tests/exctest/exc.S $(B)/crt0.o $(LIBMV) $(LIBGCC) ld/mvx.ld
+	$(CC) $(CFLAGS) -c -o $(B)/exctest.o tests/exctest/exctest.c
+	$(CC) $(ARCH) -c -o $(B)/exc.o tests/exctest/exc.S
+	$(LD) $(LDFLAGS) -o $(B)/exctest.elf $(B)/crt0.o $(B)/exctest.o $(B)/exc.o $(LIBS)
+	python3 tools/mkmvx.py $(B)/exctest.elf $@ --cross $(CROSS) >/dev/null
+exctest: $(B)/exctest.mvx $(EMU)
+	@$(EMU) --load $< --frames 100 --quiet
+.PHONY: exctest
 loadertest: $(B)/loader.rom $(B)/exit7.mvx all $(EMU)
 	@../tests/loader/run_loader.sh
 .PHONY: loader loadertest
