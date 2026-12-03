@@ -3,7 +3,7 @@
  * names may be long and in UTF-8 (Cyrillic too). The directory listing uses FatFs (ff.h) itself. */
 #include <stdio.h>
 #include <sys/stat.h>
-#include "ff.h"
+#include "mvfs.h"     /* FatFs (ff.h) for the directory listing */
 
 int main(void)
 {

@@ -61,4 +61,10 @@ check "long name runs" "$out" "exit7 runs"
 check "status 7" "$out" "loader: the program returned, status 00000007"
 nocheck "no autorun" "$out" "Hello from Malvina!"
 
+# F5: the disk read again, the menu again with the same list
+printf '60 key down 62\n61 key up 62\n' > "$T/f5.script"
+out=$($EMU --rom "$ROM" --disk "$T/fat.img" --no-eot --frames 120 --quiet --script "$T/f5.script")
+n=$(grep -c "^loader: programs" <<<"$out" || true)
+[ "$n" = 2 ] && echo "ok   F5 reads the disk again" || { echo "FAIL F5: menu shown $n times"; fail=1; }
+
 [ $fail = 0 ] && echo "loader OK" || exit 1

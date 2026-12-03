@@ -3,7 +3,8 @@
  *  - /AUTORUN.MVX runs by itself after a second (Esc: the menu instead);
  *  - else a menu of the .mvx files of the root: arrows + Enter, or the number keys; the same list goes to
  *    the debug console;
- *  - no disk / no FAT: a message, and the loader waits for one.
+ *  - no disk / no FAT: a message, and the loader waits for one; F5 reads the disk again (another image of
+ *    the same size is not noticed by itself: BLK has no media-change flag).
  * A program returns here when it ends: its _exit leaves MV_BOOT_EXIT in the boot mailbox and jumps to the
  * reset vector of the ROM; then the menu shows with the program selected (AUTORUN runs after a reset only).
  * The loader lives below 010000 (data, bss, stack: loader.ld); the programs load at 010000 and up. */
@@ -79,7 +80,7 @@ static void draw_list(void)
 		mv_text(&ui, &mv_font_ui, 40, y + 4, names[i], i == sel ? 0xFFFFFFFF : 0xFF202020);
 	}
 	mv_fill(&ui, 0, UI_H - 28, UI_W, 28, 0xFFE6E2DA);
-	mv_text(&ui, &mv_font_ui, 16, UI_H - 22, "\xe2\x86\x91\xe2\x86\x93  Enter \xe2\x80\x94 \xd0\xb7\xd0\xb0\xd0\xbf\xd1\x83\xd1\x81\xd0\xba", 0xFF606060);
+	mv_text(&ui, &mv_font_ui, 16, UI_H - 22, "\xe2\x86\x91\xe2\x86\x93  Enter \xe2\x80\x94 \xd0\xb7\xd0\xb0\xd0\xbf\xd1\x83\xd1\x81\xd0\xba    F5 \xe2\x80\x94 \xd0\xbe\xd0\xb1\xd0\xbd\xd0\xbe\xd0\xb2\xd0\xb8\xd1\x82\xd1\x8c", 0xFF606060);
 }
 
 static void show(void)
@@ -253,6 +254,7 @@ int main(void)
 			if (k == MV_KEY_UP && sel > 0) sel--;
 			else if (k == MV_KEY_DOWN && sel + 1 < count) sel++;
 			else if (k == MV_KEY_ENTER && count) go = sel;
+			else if (k == MV_KEY_F1 + 4) break;   /* F5: read the disk again (BLK cannot tell a new image of the same size) */
 			else if (k >= MV_KEY_1 && k < MV_KEY_1 + 9 && k - MV_KEY_1 < count) go = sel = k - MV_KEY_1;
 			else continue;
 			draw_list();
