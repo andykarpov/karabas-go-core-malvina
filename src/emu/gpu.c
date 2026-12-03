@@ -100,6 +100,13 @@ static int shadow_at(const win_t *w, int x, int y)
 	return (st * a256(w->ctrl >> 8)) >> 8;
 }
 
+/* the shadow of w reaches (x, y): enabled, SHADOW, outside w, both distances < 10 (strength may be 0) */
+static int shadow_cov(const win_t *w, int x, int y)
+{
+	return (w->ctrl & 9) == 9 && w->w && w->h && !inside(w, x, y) &&
+	       x >= w->x - 1 && x <= w->x + w->w + 8 && y >= w->y + 1 && y <= w->y + w->h + 10;
+}
+
 static int warned_layers;
 
 void video_render(uint8_t *rgb, int *pw, int *ph)
@@ -112,11 +119,12 @@ void video_render(uint8_t *rgb, int *pw, int *ph)
 		for (int x = 0; x < H; x++) {
 			/* top-down: shadows of the windows above the first covering layer L1 (max), L1;
 			 * a translucent L1 shows the next covering layer L2 as opaque (one translucent layer) */
-			int sh1 = 0, l1 = -1;
+			int sh1 = -1, l1 = -1;
 			for (int i = 0; i < N_WIN && l1 < 0; i++) {
 				if (inside(&W[i], x, y)) l1 = i;
-				else { int s = shadow_at(&W[i], x, y); if (s > sh1) sh1 = s; }
+				else if (sh1 < 0 && shadow_cov(&W[i], x, y)) sh1 = shadow_at(&W[i], x, y);
 			}
+			if (sh1 < 0) sh1 = 0;
 			int r, g, b;
 			int br = (M->backcol_live >> 16) & 255, bg = (M->backcol_live >> 8) & 255, bb = M->backcol_live & 255;
 			if (l1 < 0) {
@@ -125,11 +133,12 @@ void video_render(uint8_t *rgb, int *pw, int *ph)
 				int a;
 				win_pixel(&W[l1], x - W[l1].x, y - W[l1].y, &r, &g, &b, &a);
 				if (a < 255) {
-					int sh2 = 0, l2 = -1;
+					int sh2 = -1, l2 = -1;
 					for (int i = l1 + 1; i < N_WIN && l2 < 0; i++) {
 						if (inside(&W[i], x, y)) l2 = i;
-						else { int s = shadow_at(&W[i], x, y); if (s > sh2) sh2 = s; }
+						else if (sh2 < 0 && shadow_cov(&W[i], x, y)) sh2 = shadow_at(&W[i], x, y);
 					}
+					if (sh2 < 0) sh2 = 0;
 					int r2 = br, g2 = bg, b2 = bb, a2;
 					if (l2 >= 0) {
 						win_pixel(&W[l2], x - W[l2].x, y - W[l2].y, &r2, &g2, &b2, &a2);
@@ -142,16 +151,19 @@ void video_render(uint8_t *rgb, int *pw, int *ph)
 				}
 			}
 			r = darken(r, sh1); g = darken(g, sh1); b = darken(b, sh1);
-			for (int i = N_SPR - 1; i >= 0; i--) {
+			for (int i = 0; i < N_SPR; i++) {   /* only the topmost sprite pixel with alpha > 0 */
 				const spr_t *s = &M->spr_live[i];
 				int lx = x - s->x, ly = y - s->y;
 				if (!(s->ctrl & 1) || lx < 0 || lx >= 32 || ly < 0 || ly >= 32)
 					continue;
 				uint16_t p = vr16(s->base + (uint32_t)ly * 64 + 2u * (uint32_t)lx);
+				if (!(p >> 12))
+					continue;
 				int a = (p >> 12) * 17;
 				r = mix(((p >> 8) & 15) * 17, r, a);
 				g = mix(((p >> 4) & 15) * 17, g, a);
 				b = mix((p & 15) * 17, b, a);
+				break;
 			}
 			uint8_t *o = rgb + 3 * (y * H + x);
 			o[0] = (uint8_t)r; o[1] = (uint8_t)g; o[2] = (uint8_t)b;
