@@ -155,10 +155,10 @@ static void scene(int n)
 	M->mode = 0;                          // 800x600: the line budget that counts
 	M->backcol = rnd() & 0xFFFFFF;
 	for (int i = 0; i < 256; i++) M->palette[i] = rnd() & 0xFFFFFF;
-	int nw = 1 + rnd() % 16;
-	for (int i = 0; i < 16; i++) {
+	int nw = 1 + rnd() % N_WIN;
+	for (int i = 0; i < N_WIN; i++) {
 		win_t *w = &M->win[i];
-		if ((int)(rnd() % 16) >= nw) continue;
+		if ((int)(rnd() % N_WIN) >= nw) continue;
 		int fmt = rnd() % 3;
 		int alpha = rnd() % 4 == 0 ? (int)(rnd() % 256) : 255;
 		w->ctrl = (uint16_t)(1 | fmt << 1 | (rnd() % 2 ? 8 : 0) | alpha << 8);
@@ -171,13 +171,13 @@ static void scene(int n)
 		if (fmt == 1 && rnd() % 2) w->base |= 1;
 	}
 	if (heavy) {
-		for (int i = 0; i < 16; i++) M->win[i].ctrl = 0;
-		for (int i = 0; i < 12; i++) {
+		for (int i = 0; i < N_WIN; i++) M->win[i].ctrl = 0;
+		for (int i = 0; i < N_WIN - 2; i++) {
 			win_t *w = &M->win[i];
 			w->ctrl = (uint16_t)(1 | 1 << 1 | 8 | 200 << 8);
-			w->x = (int16_t)(20 + i * 66); w->y = 0; w->w = 9; w->h = 600; w->stride = 16; w->base = (16u << 20) + 0x10000u * i + 1;
+			w->x = (int16_t)(20 + i * (800 / (N_WIN - 2))); w->y = 0; w->w = 9; w->h = 600; w->stride = 16; w->base = (16u << 20) + 0x10000u * i + 1;
 		}
-		win_t *a = &M->win[12], *b = &M->win[13];
+		win_t *a = &M->win[N_WIN - 2], *b = &M->win[N_WIN - 1];
 		a->ctrl = (uint16_t)(1 | 2 << 1 | 8 | 255 << 8); a->x = 0; a->y = 0; a->w = 800; a->h = 600; a->stride = 1600; a->base = 20u << 20;
 		b->ctrl = (uint16_t)(1 | 255 << 8); b->x = 0; b->y = 0; b->w = 800; b->h = 600; b->stride = 1600; b->base = 24u << 20;
 	}
@@ -191,7 +191,7 @@ static void scene(int n)
 	creg(0x00, M->mode);
 	creg(0x04, (uint16_t)(M->backcol >> 16)); creg(0x06, (uint16_t)M->backcol);
 	for (int i = 0; i < 256; i++) { creg(0x400 + 4 * i, (uint16_t)(M->palette[i] >> 16)); creg(0x402 + 4 * i, (uint16_t)M->palette[i]); }
-	for (int i = 0; i < 16; i++) {
+	for (int i = 0; i < N_WIN; i++) {
 		win_t *w = &M->win[i];
 		uint32_t b = 0x1000 + 0x20 * i;
 		creg(b + 0, w->ctrl); creg(b + 2, (uint16_t)w->x); creg(b + 4, (uint16_t)w->y); creg(b + 6, w->w); creg(b + 8, w->h);
@@ -264,7 +264,7 @@ static void check_line(int y, int W)
 		uint32_t want = (uint32_t)(e[0] << 16 | e[1] << 8 | e[2]);
 		if (got != want && bad_px == 0) {
 			printf("backcol %06X\n", M->backcol);
-			for (int i = 0; i < 16; i++) { win_t *w = &M->win[i]; if (w->ctrl & 1) printf("win %d ctrl %04X x %d y %d w %d h %d stride %d base %X\n", i, w->ctrl, w->x, w->y, w->w, w->h, w->stride, w->base); }
+			for (int i = 0; i < N_WIN; i++) { win_t *w = &M->win[i]; if (w->ctrl & 1) printf("win %d ctrl %04X x %d y %d w %d h %d stride %d base %X\n", i, w->ctrl, w->x, w->y, w->w, w->h, w->stride, w->base); }
 		}
 		if (got != want && bad_px++ < 8) printf("line %d x %d: rtl %06X emu %06X\n", y, x, got, want);
 	}

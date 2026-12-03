@@ -233,7 +233,7 @@ static void io_write(uint32_t a, uint16_t v)
 		else if (o >= 0x400 && o < 0x800) {
 			uint32_t *p = &M->palette[(o - 0x400) >> 2];
 			if (o & 2) set_lo(p, v); else set_hi(p, v);
-		} else if (o >= 0x1000 && o < 0x1200) {
+		} else if (o >= 0x1000 && o < 0x1000 + 0x20 * N_WIN) {
 			win_t *w = &M->win[(o - 0x1000) >> 5];
 			switch (o & 0x1F) {
 			case 0x00: w->ctrl = v; break;

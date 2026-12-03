@@ -66,10 +66,10 @@ static void scene(int n)
 	M->mode = rnd() % 3 == 0;
 	M->backcol = rnd() & 0xFFFFFF;
 	for (int i = 0; i < 256; i++) M->palette[i] = rnd() & 0xFFFFFF;
-	int nw = 1 + rnd() % 16;
-	for (int i = 0; i < 16; i++) {
+	int nw = 1 + rnd() % N_WIN;
+	for (int i = 0; i < N_WIN; i++) {
 		win_t *w = &M->win[i];
-		if ((int)(rnd() % 16) >= nw) continue;
+		if ((int)(rnd() % N_WIN) >= nw) continue;
 		int fmt = rnd() % 3;
 		int alpha = rnd() % 4 == 0 ? (int)(rnd() % 256) : 255;
 		w->ctrl = (uint16_t)(1 | fmt << 1 | (rnd() % 2 ? 8 : 0) | alpha << 8);
@@ -93,7 +93,7 @@ static void scene(int n)
 	wr(0x00, M->mode);
 	wr(0x04, (uint16_t)(M->backcol >> 16)); wr(0x06, (uint16_t)M->backcol);
 	for (int i = 0; i < 256; i++) { wr(0x400 + 4 * i, (uint16_t)(M->palette[i] >> 16)); wr(0x402 + 4 * i, (uint16_t)M->palette[i]); }
-	for (int i = 0; i < 16; i++) {
+	for (int i = 0; i < N_WIN; i++) {
 		win_t *w = &M->win[i];
 		uint32_t b = 0x1000 + 0x20 * i;
 		wr(b + 0, w->ctrl); wr(b + 2, (uint16_t)w->x); wr(b + 4, (uint16_t)w->y); wr(b + 6, w->w); wr(b + 8, w->h);
@@ -105,22 +105,22 @@ static void scene(int n)
 		wr(b + 0, s->ctrl); wr(b + 2, (uint16_t)s->x); wr(b + 4, (uint16_t)s->y);
 		wr(b + 8, (uint16_t)(s->base >> 16)); wr(b + 0xA, (uint16_t)s->base);
 	}
-	if (heavy) {   // worst line: 12 narrow translucent shadowed stripes, full-screen translucent ARGB, full-screen 565, 4 sprites
+	if (heavy) {   // worst line: N_WIN - 2 narrow translucent shadowed stripes, full-screen translucent ARGB, full-screen 565, 4 sprites
 		int Wd = M->mode ? 640 : 800, Hd = M->mode ? 480 : 600;
-		for (int i = 0; i < 16; i++) M->win[i].ctrl = 0;
-		for (int i = 0; i < 12; i++) {
+		for (int i = 0; i < N_WIN; i++) M->win[i].ctrl = 0;
+		for (int i = 0; i < N_WIN - 2; i++) {
 			win_t *w = &M->win[i];
 			w->ctrl = (uint16_t)(1 | 1 << 1 | 8 | 200 << 8);    /* CLUT8 alpha 200, shadow */
-			w->x = (int16_t)(20 + i * (Wd / 12)); w->y = 0; w->w = 9; w->h = (uint16_t)Hd;
+			w->x = (int16_t)(20 + i * (Wd / (N_WIN - 2))); w->y = 0; w->w = 9; w->h = (uint16_t)Hd;
 			w->stride = 16; w->base = 0x100000u + 0x10000u * i + 1;
 		}
-		win_t *a = &M->win[12], *b = &M->win[13];
+		win_t *a = &M->win[N_WIN - 2], *b = &M->win[N_WIN - 1];
 		a->ctrl = (uint16_t)(1 | 2 << 1 | 8 | 255 << 8); a->x = 0; a->y = 0; a->w = (uint16_t)Wd; a->h = (uint16_t)Hd;
 		a->stride = (uint16_t)(2 * Wd); a->base = 0x400000;
 		b->ctrl = (uint16_t)(1 | 255 << 8); b->x = 0; b->y = 0; b->w = (uint16_t)Wd; b->h = (uint16_t)Hd;
 		b->stride = (uint16_t)(2 * Wd); b->base = 0x800001u & ~1u;
 		for (int i = 0; i < 4; i++) { spr_t *q = &M->spr[i]; q->ctrl = 1; q->x = (int16_t)(100 + 150 * i); q->y = (int16_t)(n * 7 % (Hd - 40)); }
-		for (int i = 0; i < 16; i++) {
+		for (int i = 0; i < N_WIN; i++) {
 			win_t *w = &M->win[i];
 			uint32_t bb = 0x1000 + 0x20 * i;
 			wr(bb + 0, w->ctrl); wr(bb + 2, (uint16_t)w->x); wr(bb + 4, (uint16_t)w->y); wr(bb + 6, w->w); wr(bb + 8, w->h);

@@ -176,7 +176,7 @@ static void frame_640(void)
 			if (++c == 10) { c = 0; a++; }
 		}
 	volatile hw_win_t *w = VID_WIN;
-	for (int i = 0; i < 16; i++) w[i].ctrl = 0;
+	for (int i = 0; i < VID_NWIN; i++) w[i].ctrl = 0;
 	w[0].x = 150; w[0].y = 120; w[0].w = 160; w[0].h = 80; w[0].base = 0x1200000; w[0].stride = 320;
 	w[0].ctrl = WIN_EN | WIN_ARGB4444 | WIN_SHADOW | WIN_ALPHA(255);
 	w[1].x = 60; w[1].y = 60; w[1].w = 200; w[1].h = 100; w[1].base = 0x1100000; w[1].stride = 200;

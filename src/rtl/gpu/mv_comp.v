@@ -8,7 +8,9 @@
 //            line_done = line N is in the output buffer)
 // One clock domain (clk = memory clock, ~100 MHz); the output buffer has its own read clock.
 // Verilog-2001 for XST.
-module mv_comp (
+module mv_comp #(
+	parameter NWIN = 8            // windows 0 .. NWIN - 1 (registers of the others written, never shown)
+) (
 	input             clk,
 	input             rst,
 	// CPU registers of the VIDEO block: word index = (byte offset from E10000) >> 1
@@ -90,7 +92,7 @@ always @(posedge clk) begin
 	end
 end
 
-// latch: copy the window RAM (128 clocks) and the small registers
+// latch: copy the window RAM (NWIN x 8 clocks) and the small registers
 reg [7:0] lcnt;              // 1..128 while copying word lcnt - 1
 assign latch_busy = lcnt != 8'd0 || latch;
 integer si;
@@ -109,7 +111,7 @@ always @(posedge clk) begin
 			spr_base[si] <= {spr_bh_c[si][8:0], spr_bl_c[si]};
 		end
 	end else if (lcnt != 8'd0)
-		lcnt <= lcnt == 8'd128 ? 8'd0 : lcnt + 8'd1;
+		lcnt <= lcnt == NWIN * 8 ? 8'd0 : lcnt + 8'd1;
 	if (lcnt != 8'd0)
 		wram_live[lcnt_m1] <= wram_cpu[lcnt_m1];
 end
@@ -208,8 +210,8 @@ reg  [15:0] cov_c, shx_c;
 integer ci;
 always @* begin
 	for (ci = 0; ci < 16; ci = ci + 1) begin
-		cov_c[ci] = covy_f[ci] && px_s >= wx_f[ci] && px_s < wend_f[ci];
-		shx_c[ci] = shy_f[ci] && px_p1 >= wx_f[ci] && px_m8 <= wend_f[ci];  // x in [wx-1, wend+8]
+		cov_c[ci] = ci < NWIN && covy_f[ci] && px_s >= wx_f[ci] && px_s < wend_f[ci];
+		shx_c[ci] = ci < NWIN && shy_f[ci] && px_p1 >= wx_f[ci] && px_m8 <= wend_f[ci];  // x in [wx-1, wend+8]
 	end
 end
 
@@ -587,7 +589,7 @@ always @(posedge clk) begin
 				alpha_r[sw] <= f_ctrl[15:8];
 				sstep <= 4'd0;
 				sw <= sw + 4'd1;
-				if (sw == 4'd15) st <= S_SETS;
+				if (sw == NWIN - 1) st <= S_SETS;
 			end
 			default: ;
 			endcase
