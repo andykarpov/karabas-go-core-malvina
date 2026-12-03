@@ -141,10 +141,10 @@ void k_schedule(void)
 {
 	struct k_task *c = CUR;
 	if (c && c->state == T_RUN) {
+		if (!need) return;              /* the fast way back: the guards are checked at switches and ticks */
 		if (!guards_ok(c)) {
 			crash(c, 0, "stack overflow");
 		} else {
-			if (!need) return;
 			struct k_task *h = ready;
 			if (!h || h->priority < c->priority || (h->priority == c->priority && c->slice)) { need = 0; return; }
 			if (K_PUB->forbid > 0) { K_PUB->resched = 1; need = 0; return; }
@@ -198,15 +198,19 @@ static void tick(void)
 	}
 	struct k_task *c = CUR;
 	if (c && c->slice && !--c->slice) need = 1;
+	if (c && !guards_ok(c)) need = 1;    /* k_schedule ends it */
 }
 
 void k_irq(uint32_t level)
 {
 	(void)level;
+	uint32_t t0 = SYS_US;
 	uint16_t st = SYS_IRQ_STAT & SYS_IRQ_MASK;
 	SYS_IRQ_STAT = st;
 	if (st & IRQ_TIMER) tick();
 	/* drivers (О3+): input, disk, VBL, blitter, sound */
+	K_PUB->irqs++;
+	K_PUB->irq_us += SYS_US - t0;
 }
 
 /* ---- exceptions */

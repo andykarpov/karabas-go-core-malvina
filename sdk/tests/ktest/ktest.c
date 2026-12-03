@@ -269,6 +269,20 @@ int32_t k_init_task(void *arg)
 	check("task_list: only init left", nt == 1 && (mv_tid_t)ids[0] == mv_task_self(), 1);
 	check("memory: nothing leaked", sram_free(), free0);
 
+	/* costs (printed, not checked) */
+	t0 = mv_time_us();
+	for (int i = 0; i < 1000; i++) mv_signal_check(0);
+	uint32_t call_us = (uint32_t)(mv_time_us() - t0);
+	uint32_t i0 = K_PUB->irqs, u0 = K_PUB->irq_us;
+	t0 = mv_time_us();
+	while (mv_time_us() - t0 < 100000) ;
+	uint32_t ni = K_PUB->irqs - i0, nu = K_PUB->irq_us - u0;
+	t0 = mv_time_us();
+	mv_tid_t sp = spawn(ret42, 0, 0, "cost", 0, 0);
+	uint32_t spawn_us = (uint32_t)(mv_time_us() - t0);
+	join(sp);
+	say("COST kernel call %u.%u us, tick %u us (%u ticks in 100 ms: %u.%u %% of the CPU), spawn 16 KB %u us\n",
+	    call_us / 1000, call_us % 1000 / 100, ni ? nu / ni : 0, ni, nu / 1000, nu % 1000 / 100, spawn_us);
 	say("KTEST END %d WRONG\n", wrong);
 	return 0;
 }

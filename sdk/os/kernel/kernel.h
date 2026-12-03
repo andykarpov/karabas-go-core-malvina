@@ -86,6 +86,8 @@ struct k_pub {                          /* at 0x000400, fixed layout: exec and d
 	uint32_t ntasks;
 	volatile uint32_t time_hi;      /* the high word of the 64-bit microsecond time (SYS.US is the low) */
 	volatile uint32_t time_lo_last; /* SYS.US when time_hi was last checked */
+	volatile uint32_t irqs;         /* interrupts handled */
+	volatile uint32_t irq_us;       /* microseconds spent in them (the load of the system, a task monitor) */
 };
 #define K_PUB ((struct k_pub *)0x400)
 
