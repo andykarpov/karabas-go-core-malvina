@@ -78,6 +78,7 @@ $(EMU):
 
 check: all $(EMU)
 	tools/check_examples.sh
+	python3 tools/docsync.py ../docs/SDK.md && echo "docs/SDK.md: code = the files"
 
 .PHONY: all check
 
