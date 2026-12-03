@@ -1,0 +1,40 @@
+{
+    "id": "malvina",
+    "name": "Malvina",
+    "build": "26120301",
+    "visible": true,
+    "type": "osd",
+    "order": 90,
+    "eeprom_bank": 255,
+    "roms": [
+        {
+            "filename": "roms/boot.rom",
+            "address": 0
+        }
+    ],
+    "boards": {
+        "minig": {
+            "link": 2,
+            "build": "26120301",
+            "bitstream": "karabas_minig.bin"
+        }
+    },
+    "osd": [
+        {
+            "type": "T",
+            "name": "Reset",
+            "hotkey": "F12",
+            "index": 0
+        },
+        {
+            "type": "F",
+            "name": "Disk",
+            "slot": 0,
+            "exts": [
+                "img"
+            ],
+            "dir": "/malvina",
+            "file": "/malvina/disk.img"
+        }
+    ]
+}

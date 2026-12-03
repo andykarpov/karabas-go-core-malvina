@@ -290,21 +290,8 @@ uint16_t blit_reg_read(uint32_t off)
 	machine_poll_events();
 	switch (off) {
 	case 0x02: return (uint16_t)M->blit_busy;
-	case 0x04: return (uint16_t)(M->b_src >> 16);
-	case 0x06: return (uint16_t)M->b_src;
-	case 0x08: return (uint16_t)(M->b_dst >> 16);
-	case 0x0A: return (uint16_t)M->b_dst;
-	case 0x0C: return M->b_sstride;
-	case 0x0E: return M->b_dstride;
-	case 0x10: return M->b_w;
-	case 0x12: return M->b_h;
-	case 0x14: return (uint16_t)(M->b_color >> 16);
-	case 0x16: return (uint16_t)M->b_color;
-	case 0x18: return (uint16_t)(M->b_color2 >> 16);
-	case 0x1A: return (uint16_t)M->b_color2;
-	case 0x1C: return M->b_key;
 	}
-	return 0xFFFF;
+	return 0;                               /* the parameters are write-only (docs/HW.md) */
 }
 
 void blit_reg_write(uint32_t off, uint16_t v)
