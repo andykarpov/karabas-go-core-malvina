@@ -41,6 +41,11 @@ static int check_sector(const uint8_t *s, uint32_t lba)
 
 static void test_disk(void)
 {
+	if (!(BLK_STATUS & 4)) {             /* a mount comes as a pulse: wait up to 60 s for one */
+		dbg_puts("disk: waiting for a mount (60 s)\n");
+		uint32_t t = SYS_US;
+		while (!(BLK_STATUS & 4) && SYS_US - t < 60000000u) ;
+	}
 	uint16_t st = BLK_STATUS;
 	uint32_t n = BLK_SECTORS;
 	dbg_puts("disk: status "); dbg_hex(st); dbg_puts(", sectors "); dbg_dec(n); dbg_puts("\n");

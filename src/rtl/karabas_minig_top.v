@@ -226,7 +226,7 @@ kg_mcu2 #(
 	.CAPS(16'h0000),
 	.ENABLE_OSD(1),
 	.ENABLE_IMG(1),      // slot 0: the disk of BLK
-	.IMG_OUT_LATENCY(2), // the sector buffer of mv_soc
+	.IMG_OUT_LATENCY(3), // the sector buffer of mv_soc: address registered here, byte sampled 3 edges later
 	.ENABLE_RTC(0),
 	.ENABLE_PORTS(4'b0001), // port 0: the USB serial = SYS.DEBUG
 	.PORT_IN_AW(8),      // 256 bytes to the host
@@ -330,7 +330,7 @@ wire [16:0] gio_addr;
 
 mv_soc #(.CLK_MHZ(25), .WAIT(2)) soc (
 	.clk(clk_cpu),
-	.rst(areset_cpu | sw_reset | rom_loading),
+	.rst(areset_cpu | sw_reset | rom_loading), .rst_img(areset_cpu),
 	.sram_addr(sram_addr), .sram_wdata(sram_wdata), .sram_rdata(MD), .sram_we(sram_we), .sram_be(sram_be),
 	.sram_cyc(sram_cyc), .sram_last(sram_last),
 	.rom_we(rom_we), .rom_addr(rom_wa), .rom_data(rom_wd),

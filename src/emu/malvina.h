@@ -68,6 +68,7 @@ typedef struct {
 	uint32_t backcol;
 	uint16_t vram_bank;
 	uint32_t palette[256];
+	uint16_t us_lo, frame_lo;          /* low words latched by a read of the high word */
 	win_t win[N_WIN], win_live[N_WIN];   /* registers / latched at vblank */
 	spr_t spr[N_SPR], spr_live[N_SPR];
 	uint32_t backcol_live;

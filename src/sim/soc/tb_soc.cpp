@@ -67,7 +67,8 @@ static void sd_edge(int wout_valid, uint8_t wout)
 		if (sd_wait > 0) { sd_wait--; break; }
 		if (!sd_we) { if (++sd_k == 512) sd_state = 3; }
 		else {
-			// OUT_LATENCY 2: the byte of address k comes 2 clocks later
+			// the byte of address k is read 2 edges after the address is driven here = kg_l2_img
+			// OUT_LATENCY 3 (it registers the address first): IMG_OUT_LATENCY(3) of the Mini G top
 			if (wout_valid) sd_buf[sd_k - 2] = wout;
 			if (++sd_k == 514) { fseek(disk, (long)sd_lba * 512, SEEK_SET); fwrite(sd_buf, 512, 1, disk); fflush(disk); sd_state = 3; }
 		}
@@ -161,7 +162,7 @@ int main(int argc, char **argv)
 		fclose(f);
 	}
 	t = new Vmv_soc;
-	t->rst = 1;
+	t->rst = 1; t->rst_img = 1;
 	// the boot ROM through the loader port
 	FILE *f = fopen(rom, "rb");
 	uint8_t rb[32768] = { 0 };
@@ -174,7 +175,7 @@ int main(int argc, char **argv)
 	t->rom_we = 0;
 	memcpy(M->rom, rb, sizeof rb);
 	tick(); tick();
-	t->rst = 0;
+	t->rst = 0; t->rst_img = 0;
 	if (dpath) {
 		disk = fopen(dpath, "r+b");
 		fseek(disk, 0, SEEK_END);

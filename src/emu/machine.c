@@ -133,10 +133,11 @@ static uint16_t io_read(uint32_t a)
 		case 0x0A: return M->irq_mask;
 		case 0x0C: return (uint16_t)(M->timer_us >> 16);
 		case 0x0E: return (uint16_t)M->timer_us;
-		case 0x10: return (uint16_t)((uint32_t)machine_now_us() >> 16);
-		case 0x12: return (uint16_t)(uint32_t)machine_now_us();
-		case 0x14: return (uint16_t)(M->frame >> 16);
-		case 0x16: return (uint16_t)M->frame;
+		/* a read of the high word latches the low word (docs/HW.md: long counters) */
+		case 0x10: { uint32_t u = (uint32_t)machine_now_us(); M->us_lo = (uint16_t)u; return (uint16_t)(u >> 16); }
+		case 0x12: return M->us_lo;
+		case 0x14: M->frame_lo = (uint16_t)M->frame; return (uint16_t)(M->frame >> 16);
+		case 0x16: return M->frame_lo;
 		}
 		break;
 	case 0xE01000:
