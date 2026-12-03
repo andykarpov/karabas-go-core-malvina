@@ -87,7 +87,11 @@ void mv_upload(const mv_surf_t *s, int x, int y, int w, int h, const uint16_t *p
 
 /* ---------------------------------------------------------------- text */
 
-static uint32_t font_vram[2];
+/* fonts go to the SDK's area of the video memory on first use, one after the other; only the fonts a
+ * program uses are linked into it */
+#define NFONT 8
+static const mv_font_t *font_list[NFONT];
+static uint32_t font_at[NFONT], font_next = FONT_VRAM;
 
 static uint32_t font_bytes(const mv_font_t *f)
 {
@@ -101,14 +105,14 @@ static uint32_t font_bytes(const mv_font_t *f)
 
 static uint32_t font_addr(const mv_font_t *f)
 {
-	if (!font_vram[0]) {                     /* the glyph alphas go to the video memory on first use */
-		font_vram[0] = FONT_VRAM;
-		uint32_t n = font_bytes(&mv_font_ui);
-		mv_vram_write(font_vram[0], mv_font_ui.data, n);
-		font_vram[1] = (FONT_VRAM + n + 15) & ~15u;
-		mv_vram_write(font_vram[1], mv_font_bold.data, font_bytes(&mv_font_bold));
-	}
-	return f == &mv_font_bold ? font_vram[1] : font_vram[0];
+	int i;
+	for (i = 0; i < NFONT && font_list[i]; i++) if (font_list[i] == f) return font_at[i];
+	if (i == NFONT) i = NFONT - 1;               /* more fonts than slots: the last one is reused */
+	uint32_t n = font_bytes(f);
+	font_list[i] = f; font_at[i] = font_next;
+	mv_vram_write(font_next, f->data, n);
+	font_next = (font_next + n + 15) & ~15u;
+	return font_at[i];
 }
 
 static uint32_t utf8_next(const char **ps)

@@ -42,11 +42,3 @@ DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void *buff)
 	}
 	return RES_PARERR;
 }
-
-DWORD get_fattime(void)
-{
-	mv_time_t t;
-	mv_rtc_get(&t);
-	return (DWORD)(t.year - 1980) << 25 | (DWORD)t.month << 21 | (DWORD)t.day << 16 |
-	       (DWORD)t.hour << 11 | (DWORD)t.min << 5 | (DWORD)(t.sec / 2);
-}
