@@ -1,5 +1,5 @@
 #!/bin/bash
-# Ф0: XST of TG68K variants alone on xc6slx25-2 (-iobuf NO). Usage: ./run_xst.sh [variant...]
+# Ф0 / Ф1.5: XST of TG68K variants and GPU blocks alone on xc6slx25-2 (-iobuf NO). Usage: ./run_xst.sh [variant...]
 # Results: build/<variant>/fit.syr; summary line printed per variant.
 set -e
 cd "$(dirname "$0")"
@@ -9,6 +9,8 @@ declare -A GEN=(
   [k68000]="{CPU_T=0 SR_R=0 VBR_S=0 EXT_A=0 MUL_M=0 DIV_M=0 BF=0 BARREL=0}"
   [k68020]="{CPU_T=3 SR_R=1 VBR_S=1 EXT_A=1 MUL_M=1 DIV_M=1 BF=1 BARREL=1}"
   [k68020nobf]="{CPU_T=3 SR_R=1 VBR_S=1 EXT_A=1 MUL_M=1 DIV_M=1 BF=0 BARREL=1}"
+  [comp]=""
+  [blit]=""
   [bare68000]="{SR_Read=0 VBR_Stackframe=0 extAddr_Mode=0 MUL_Mode=0 DIV_Mode=0 BitField=0 BarrelShifter=0}"
 )
 # bare* = the kernel itself as top (no I/O registers): its offset in / out paths = can one SRAM access fit one clock
@@ -17,9 +19,15 @@ VARS="${ARGS:-k68000 k68020 k68020nobf}"
 for v in $VARS; do
   d=build/$v; mkdir -p $d/xst/tmp
   top=tg68_fit; [[ $v == bare* ]] && top=TG68KdotC_Kernel
+  case $v in comp) top=mv_comp ;; blit) top=mv_blit ;; esac
+  GLINE="-read_cores YES"; [[ -n ${GEN[$v]} ]] && GLINE="-generics ${GEN[$v]}"
   ( cd $d
-    { for f in TG68K_Pack TG68K_ALU TG68KdotC_Kernel; do echo "vhdl work ../../../rtl/tg68k/$f.vhd"; done
-      echo "vhdl work ../../tg68_fit.vhd"; } > fit.prj
+    if [[ $top == mv_* ]]; then
+      echo "verilog work ../../../rtl/gpu/$top.v" > fit.prj
+    else
+      { for f in TG68K_Pack TG68K_ALU TG68KdotC_Kernel; do echo "vhdl work ../../../rtl/tg68k/$f.vhd"; done
+        echo "vhdl work ../../tg68_fit.vhd"; } > fit.prj
+    fi
     cat > fit.xst <<X
 set -tmpdir xst/tmp
 set -xsthdpdir xst
@@ -30,7 +38,7 @@ run
 -ofmt NGC
 -p xc6slx25-2-ftg256
 -top $top
--generics ${GEN[$v]}
+$GLINE
 -opt_mode Speed
 -opt_level 1
 -iobuf NO
