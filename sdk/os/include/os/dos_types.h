@@ -10,12 +10,12 @@
 #define MV_O_RDONLY   0x0000
 #define MV_O_WRONLY   0x0001
 #define MV_O_RDWR     0x0002
-#define MV_O_APPEND   0x0008
-#define MV_O_CREAT    0x0200
-#define MV_O_TRUNC    0x0400
+#define MV_O_APPEND   0x0400
+#define MV_O_CREAT    0x0040
+#define MV_O_TRUNC    0x0200
 #define MV_O_EXCL     0x0800
-#define MV_O_NONBLOCK 0x4000            /* pipes, terminals: MV_EAGAIN-like 0-byte reads */
-#define MV_O_CLOEXEC  0x40000           /* not inherited by mv_exec */
+#define MV_O_NONBLOCK 0x4000            /* pipes, terminals: a read with nothing ready gives MV_EAGAIN */
+#define MV_O_CLOEXEC  0x40000           /* not inherited by mv_exec (picolibc _FNOINHERIT) */
 
 #define MV_SEEK_SET 0
 #define MV_SEEK_CUR 1

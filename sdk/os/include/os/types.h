@@ -39,8 +39,9 @@ typedef int32_t mv_err_t;               /* >= 0 ok, < 0 MV_E* */
 #define MV_ENOSYS   -88                 /* not in this version of the OS */
 #define MV_ENOTEMPTY -90
 #define MV_ETIMEDOUT -116               /* a wait with a timeout ended without the event */
-#define MV_ENOMEDIUM -123               /* no card / no image */
-#define MV_EMEDIUMCHANGED -124          /* the medium was changed under an open file */
+#define MV_EAGAIN   -11                 /* nothing ready (MV_O_NONBLOCK) */
+#define MV_ENOMEDIUM -135               /* no card / no image */
+#define MV_ESTALE   -133                /* the medium was changed under an open file / directory */
 
 #define MV_FOREVER   0xFFFFFFFFu        /* a timeout that never ends */
 
