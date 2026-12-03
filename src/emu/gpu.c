@@ -95,9 +95,9 @@ static int shadow_at(const win_t *w, int x, int y)
 	int dy = y < y0 ? y0 - y : y > y1 ? y - y1 : 0;
 	if (dx >= 10 || dy >= 10)
 		return 0;
-	int st = (sh_tab[dx] * sh_tab[dy]) >> 8;
-	st = (st * 102) >> 8;                       /* at most 40 % */
-	return (st * a256(w->ctrl >> 8)) >> 8;
+	/* K: the per-line part (dy, 40 %, window ALPHA), then one multiply per pixel */
+	int k = (((sh_tab[dy] * 102) >> 8) * a256(w->ctrl >> 8)) >> 8;
+	return (sh_tab[dx] * k) >> 8;
 }
 
 /* the shadow of w reaches (x, y): enabled, SHADOW, outside w, both distances < 10 (strength may be 0) */
