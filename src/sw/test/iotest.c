@@ -129,14 +129,17 @@ static void test_blk(void)
 	check("blk range error", BLK_STATUS & 2, 2);
 }
 
+#ifndef TIMER_MS
+#define TIMER_MS 100        /* the window of the timer test (10 in iotest_soc: RTL simulation time) */
+#endif
 static void test_timer(void)
 {
 	SYS_TIMER = 1000;
 	uint32_t n0 = timer_irqs, t0 = SYS_US;
-	while (SYS_US - t0 < 100000) ;
+	while (SYS_US - t0 < TIMER_MS * 1000u) ;
 	uint32_t n = timer_irqs - n0;
 	SYS_TIMER = 0;
-	if (n < 99 || n > 101) check("timer 100 ms / 1 ms", n, 100);
+	if (n < TIMER_MS - 1 || n > TIMER_MS + 1) check("timer irqs at 1 ms", n, TIMER_MS);
 }
 
 static void test_input(void)
@@ -160,13 +163,18 @@ static void frame_640(void)
 	VID_BACKCOL = 0x103050;
 	for (int i = 0; i < 256; i++) VID_PALETTE[i] = (uint32_t)(i << 16 | (255 - i) << 8 | (i * 3 & 255));
 	/* CLUT8 200x100 at 0x1100000: diagonal ramp */
-	for (int y = 0; y < 100; y++)
+	/* (row addresses by addition: no software multiply per pixel, the RTL simulation runs this too) */
+	uint32_t row = 0x1100000u;
+	for (int y = 0; y < 100; y++, row += 200)
 		for (int x = 0; x < 200; x += 2)
-			vset(0x1100000u + (uint32_t)y * 200 + (uint32_t)x, (uint16_t)(((x + y) & 255) << 8 | ((x + 1 + y) & 255)));
+			vset(row + (uint32_t)x, (uint16_t)(((x + y) & 255) << 8 | ((x + 1 + y) & 255)));
 	/* ARGB4444 160x80 at 0x1200000: alpha ramp left to right, white */
-	for (int y = 0; y < 80; y++)
-		for (int x = 0; x < 160; x++)
-			vset(0x1200000u + (uint32_t)y * 320 + 2u * (uint32_t)x, (uint16_t)((x / 10) << 12 | 0x0FFF));
+	row = 0x1200000u;
+	for (int y = 0; y < 80; y++, row += 320)
+		for (int x = 0, a = 0, c = 0; x < 160; x++) {       /* a = x / 10 */
+			vset(row + 2u * (uint32_t)x, (uint16_t)(a << 12 | 0x0FFF));
+			if (++c == 10) { c = 0; a++; }
+		}
 	volatile hw_win_t *w = VID_WIN;
 	for (int i = 0; i < 16; i++) w[i].ctrl = 0;
 	w[0].x = 150; w[0].y = 120; w[0].w = 160; w[0].h = 80; w[0].base = 0x1200000; w[0].stride = 320;

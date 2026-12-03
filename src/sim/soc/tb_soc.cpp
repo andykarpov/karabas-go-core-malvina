@@ -1,0 +1,222 @@
+// Ф2.1: mv_soc (TG68K netlist, SYS / INPUT / BLK in RTL) runs the ROMs of src/sw; the VIDEO / BLIT
+// registers, VRAM and the frames come from the emulator's C model (src/emu machine.c / gpu.c), the disk
+// from a model of kg_l2_img (slot 0). Frame timing as the emulator: VBL at the first blank line, the
+// registers latched at the end of the frame.
+//   tb_soc --rom f.rom [--disk img] [--frames N] [--script s] [--final-shot f.png] [--mhz 25] [--frame-div N]
+// Prints SYS.DEBUG; stops on EOT (0x04) or after the frames.
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <cstdint>
+#include <vector>
+#include "Vmv_soc.h"
+#include "Vmv_soc___024root.h"
+#include "verilated.h"
+extern "C" {
+#include "malvina.h"
+unsigned int m68k_read_memory_16(unsigned int a);
+void m68k_write_memory_16(unsigned int a, unsigned int v);
+}
+
+machine_t *M;
+extern "C" void malvina_stop(void) {}
+
+static Vmv_soc *t;
+static uint64_t clocks;
+static uint8_t *sram;
+static double mhz = 25.0;
+static FILE *disk;
+static uint32_t disk_sectors;
+static int stopped;
+static int frame_div = 1;      // shorter frames (lines) for faster runs: the ROMs only wait for frames
+
+// kg_l2_img model: a request is taken after a few clocks, the data come after LAT clocks
+static int sd_state, sd_wait, sd_k, sd_we;
+static uint32_t sd_lba;
+static uint8_t sd_buf[512];
+enum { SD_LAT = 3000 };
+
+static void sd_comb()       // inputs that depend on the state before the edge
+{
+	t->sdc_byte_in_strobe = 0;
+	t->sdc_done = 0;
+	t->sdc_error = 0;
+	t->sdc_busy = sd_state != 0;
+	if (sd_state == 2 && !sd_we && sd_wait == 0) {
+		t->sdc_byte_in_strobe = 1; t->sdc_byte_addr = sd_k; t->sdc_byte_in_data = sd_buf[sd_k];
+	}
+	if (sd_state == 2 && sd_we && sd_wait == 0) t->sdc_byte_addr = sd_k < 512 ? sd_k : 511;
+	if (sd_state == 3) { t->sdc_done = 1; t->sdc_error = 0; }
+}
+
+static void sd_edge(int wout_valid, uint8_t wout)
+{
+	switch (sd_state) {
+	case 0:
+		if (t->sdc_rd || t->sdc_wr) {
+			sd_we = t->sdc_wr; sd_lba = t->sdc_sector; sd_state = 1; sd_wait = 20;
+		}
+		break;
+	case 1:
+		if (--sd_wait == 0) {
+			if (!sd_we) { fseek(disk, (long)sd_lba * 512, SEEK_SET); if (fread(sd_buf, 512, 1, disk) != 1) memset(sd_buf, 0, 512); }
+			sd_state = 2; sd_wait = SD_LAT; sd_k = 0;
+		}
+		break;
+	case 2:
+		if (sd_wait > 0) { sd_wait--; break; }
+		if (!sd_we) { if (++sd_k == 512) sd_state = 3; }
+		else {
+			// OUT_LATENCY 2: the byte of address k comes 2 clocks later
+			if (wout_valid) sd_buf[sd_k - 2] = wout;
+			if (++sd_k == 514) { fseek(disk, (long)sd_lba * 512, SEEK_SET); fwrite(sd_buf, 512, 1, disk); fflush(disk); sd_state = 3; }
+		}
+		break;
+	case 3:
+		sd_state = 0;
+		break;
+	}
+}
+
+// external request ports: answered after a few clocks
+static int vr_wait, gr_wait;
+
+static FILE *prof;
+static void tick()
+{
+	// combinational inputs from the outputs before the edge (registers only: valid after the last edge)
+	t->sram_rdata = (uint16_t)(sram[(t->sram_addr * 2) & (SRAM_SIZE - 2)] << 8 | sram[(t->sram_addr * 2 + 1) & (SRAM_SIZE - 1)]);
+	sd_comb();
+	t->vram_ack = 0; t->gio_ack = 0;
+	if (t->vram_req) {
+		if (vr_wait == 0) vr_wait = 4;
+		else if (--vr_wait == 0) {
+			uint32_t a = t->vram_addr & (VRAM_SIZE - 2);
+			if (t->vram_we) {
+				if (t->vram_be & 2) M->vram[a] = (uint8_t)(t->vram_wdata >> 8);
+				if (t->vram_be & 1) M->vram[a + 1] = (uint8_t)t->vram_wdata;
+			} else t->vram_rdata = (uint16_t)(M->vram[a] << 8 | M->vram[a + 1]);
+			t->vram_ack = 1;
+		}
+	}
+	if (t->gio_req) {
+		if (gr_wait == 0) gr_wait = 3;
+		else if (--gr_wait == 0) {
+			uint32_t a = 0xE10000u + t->gio_addr;
+			M->cycle_base = (uint64_t)((double)clocks * M->mhz / mhz);
+			if (t->gio_we) m68k_write_memory_16(a, t->gio_wdata);
+			else t->gio_rdata = (uint16_t)m68k_read_memory_16(a);
+			t->gio_ack = 1;
+		}
+	}
+	t->clk = 0; t->eval();
+	int wout_valid = sd_state == 2 && sd_we && sd_wait == 0 && sd_k >= 2;
+	uint8_t wout = t->sdc_byte_out_data;
+	// SRAM write at the end of its access
+	if (t->sram_cyc && t->sram_we && t->sram_last) {
+		uint32_t a = (t->sram_addr * 2) & (SRAM_SIZE - 2);
+		if (t->sram_be & 2) sram[a] = (uint8_t)(t->sram_wdata >> 8);
+		if (t->sram_be & 1) sram[a + 1] = (uint8_t)t->sram_wdata;
+	}
+	t->clk = 1; t->eval();
+	sd_edge(wout_valid, wout);
+	if (t->dbg_wr) {
+		if (t->dbg_data == 4) stopped = 1;
+		else { putchar(t->dbg_data); fflush(stdout); }
+	}
+	clocks++;
+	if (prof && (clocks & 63) == 0) fprintf(prof, "%x\n", t->rootp->mv_soc__DOT__prof_pc);
+}
+
+struct ev_t { int frame; char kind; int a, b, c, d; };
+
+int main(int argc, char **argv)
+{
+	const char *rom = 0, *dpath = 0, *script = 0, *shot = 0;
+	int frames = 60;
+	for (int i = 1; i + 1 < argc; i += 2) {
+		if (!strcmp(argv[i], "--rom")) rom = argv[i + 1];
+		else if (!strcmp(argv[i], "--disk")) dpath = argv[i + 1];
+		else if (!strcmp(argv[i], "--frames")) frames = atoi(argv[i + 1]);
+		else if (!strcmp(argv[i], "--script")) script = argv[i + 1];
+		else if (!strcmp(argv[i], "--final-shot")) shot = argv[i + 1];
+		else if (!strcmp(argv[i], "--mhz")) mhz = atof(argv[i + 1]);
+		else if (!strcmp(argv[i], "--frame-div")) frame_div = atoi(argv[i + 1]);
+	}
+	if (getenv("TB_PROF")) prof = fopen(getenv("TB_PROF"), "w");
+	M = (machine_t *)calloc(1, sizeof *M);
+	M->mhz = mhz; M->quiet = 1;
+	sram = (uint8_t *)calloc(1, SRAM_SIZE);
+	std::vector<ev_t> evs;
+	if (script) {
+		FILE *f = fopen(script, "r");
+		char l[256];
+		while (fgets(l, sizeof l, f)) {
+			ev_t e = {}; char w[16], u[16];
+			if (l[0] == '#') continue;
+			if (sscanf(l, "%d key %15s %d", &e.frame, u, &e.a) == 3) { e.kind = 'k'; e.b = !strcmp(u, "up"); evs.push_back(e); }
+			else if (sscanf(l, "%d mouse %d %d %d %d", &e.frame, &e.a, &e.b, &e.c, &e.d) >= 4) { e.kind = 'm'; evs.push_back(e); }
+			(void)w;
+		}
+		fclose(f);
+	}
+	t = new Vmv_soc;
+	t->rst = 1;
+	// the boot ROM through the loader port
+	FILE *f = fopen(rom, "rb");
+	uint8_t rb[32768] = { 0 };
+	size_t rn = fread(rb, 1, sizeof rb, f);
+	fclose(f);
+	for (size_t i = 0; i < (rn + 1) / 2; i++) {
+		t->rom_we = 1; t->rom_addr = (uint16_t)i; t->rom_data = (uint16_t)(rb[2 * i] << 8 | rb[2 * i + 1]);
+		tick();
+	}
+	t->rom_we = 0;
+	memcpy(M->rom, rb, sizeof rb);
+	tick(); tick();
+	t->rst = 0;
+	if (dpath) {
+		disk = fopen(dpath, "r+b");
+		fseek(disk, 0, SEEK_END);
+		disk_sectors = (uint32_t)(ftell(disk) / 512);
+		t->img_mounted = 1; t->img_size = (uint64_t)disk_sectors * 512; tick(); t->img_mounted = 0;
+	}
+	static uint8_t rgb[1024 * 768 * 3];
+	uint32_t frame;
+	for (frame = 0; frame < (uint32_t)frames && !stopped; frame++) {
+		for (auto &e : evs) {
+			if (e.frame != (int)frame) continue;
+			if (e.kind == 'k') { t->kbd_wr = 1; t->kbd_code = e.a; t->kbd_up = e.b; tick(); t->kbd_wr = 0; }
+			if (e.kind == 'm') {
+				t->ms_wr = 1; t->ms_dx = (uint16_t)e.a; t->ms_dy = (uint16_t)e.b; t->ms_btn = e.c; t->ms_wheel = (uint16_t)e.d;
+				tick(); t->ms_wr = 0;
+			}
+		}
+		int H, V, lt; double lu;
+		video_timing(M->mode_live, &H, &V, &lt, &lu);
+		double carry = 0;
+		for (M->line = 0; M->line < lt && !stopped; M->line++) {
+			if (M->line == V) { t->vbl = 1; tick(); t->vbl = 0; }
+			carry += lu * mhz / frame_div;
+			int c = (int)carry; carry -= c;
+			for (int k = 0; k < c && !stopped; k++) {
+				tick();
+				if ((k & 255) == 0) {           // blitter end from the model
+					int was = M->blit_busy;
+					M->cycle_base = (uint64_t)((double)clocks * M->mhz / mhz);
+					machine_poll_events();
+					if (was && !M->blit_busy) { t->blit_done = 1; tick(); t->blit_done = 0; }
+				}
+			}
+		}
+		video_latch();
+	}
+	if (shot) {
+		int w, h;
+		video_render(rgb, &w, &h);
+		png_write(shot, rgb, w, h);
+	}
+	fprintf(stderr, "tb_soc: %u frames, %llu clocks (%.3f s at %.0f MHz)%s\n", frame, (unsigned long long)clocks,
+	        clocks / mhz / 1e6, mhz, stopped ? ", EOT" : "");
+	return 0;
+}

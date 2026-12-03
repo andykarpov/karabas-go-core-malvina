@@ -4,3 +4,4 @@
 /src/sim/cpu/build/
 /src/sim/gpu/build/
 /src/sw/build/
+/src/sim/soc/build/
