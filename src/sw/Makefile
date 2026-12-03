@@ -3,7 +3,7 @@ CROSS ?= m68k-linux-gnu-
 CC := $(CROSS)gcc
 OBJCOPY := $(CROSS)objcopy
 CFLAGS := -m68000 -Os -ffreestanding -fno-pic -fomit-frame-pointer -Wall -Wextra -I. -Ibuild
-LDFLAGS := -m68000 -nostdlib -static -T link.ld -Wl,--gc-sections -Wl,-Map=$@.map -Wl,--build-id=none
+LDFLAGS = -m68000 -nostdlib -static -T link.ld -Wl,--gc-sections -Wl,-Map=$@.map -Wl,--build-id=none
 FONT_UI := /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 FONT_BOLD := /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
 B := build
