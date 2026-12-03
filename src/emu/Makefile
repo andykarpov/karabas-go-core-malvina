@@ -16,9 +16,10 @@ $(B)/m68kmake: $(MUS)/m68kmake.c | $(B)
 $(B)/m68kops.c $(B)/m68kops.h: $(B)/m68kmake $(MUS)/m68k_in.c
 	$(B)/m68kmake $(B) $(MUS)/m68k_in.c >/dev/null
 
-MUSFLAGS := -O2 -g -w -I$(MUS) -I$(B)
+MUSFLAGS := -O2 -g -w -I$(MUS) -I$(B) -include prof_hook.h -DM68K_INSTRUCTION_HOOK=M68K_OPT_SPECIFY_HANDLER \
+            '-DM68K_INSTRUCTION_CALLBACK(pc)=malvina_instr_hook(pc)'
 
-$(B)/m68kcpu.o: $(MUS)/m68kcpu.c $(B)/m68kops.h $(MUS)/m68kconf.h $(MUS)/m68kfpu.c
+$(B)/m68kcpu.o: $(MUS)/m68kcpu.c $(B)/m68kops.h $(MUS)/m68kconf.h $(MUS)/m68kfpu.c prof_hook.h
 	$(CC) $(MUSFLAGS) -c -o $@ $<
 $(B)/m68kops.o: $(B)/m68kops.c $(MUS)/m68kconf.h
 	$(CC) $(MUSFLAGS) -c -o $@ $<

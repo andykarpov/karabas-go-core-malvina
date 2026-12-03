@@ -1,0 +1,161 @@
+
+Malvina ROM 1.0
+loader: no disk
+loader: AUTORUN.MVX
+notes.txt: 1359 bytes
+big.bin: 600000 bytes, sum b03daf66
+  Привет.txt 23
+  notes2.txt 1359
+FSTEST OK
+atexit ran
+
+Malvina ROM 1.0
+loader: the program returned, status 00000000
+loader: programs
+1 AUTORUN.MVX
+2 clock.mvx
+3 exit7.mvx
+4 files.mvx
+5 hello.mvx
+6 midi.mvx
+7 sound.mvx
+8 timer.mvx
+9 window.mvx
+  Привет, Мальвина.mvx
+--- keys 3 2 4 6 (USB reset of the board at 21:48:06 cut this log; the programs ran: the cursor stood where they leave it)
+loader: exit7.mvx
+exit7 runs
+
+Malvina ROM 1.0
+loader: the program returned, status 00000007
+loader: programs
+1 AUTORUN.MVX
+2 clock.mvx
+3 exit7.mvx
+4 files.mvx
+5 hello.mvx
+6 midi.mvx
+7 sound.mvx
+8 timer.mvx
+9 window.mvx
+  Привет, Мальвина.mvx
+loader: clock.mvx
+rtc and time() agree: yes
+year plausible: yes
+
+Malvina ROM 1.0
+loader: the program returned, status 00000000
+loader: programs
+1 AUTORUN.MVX
+2 clock.mvx
+3 exit7.mvx
+4 files.mvx
+5 hello.mvx
+6 midi.mvx
+7 sound.mvx
+8 timer.mvx
+9 window.mvx
+  Привет, Мальвина.mvx
+loader: files.mvx
+read: Привет из Malvina!
+read: line 1
+read: line 2
+read: line 3
+Музыка/привет.txt: 48 bytes
+
+Malvina ROM 1.0
+loader: the program returned, status 00000000
+loader: programs
+1 AUTORUN.MVX
+2 clock.mvx
+3 exit7.mvx
+4 files.mvx
+5 hello.mvx
+6 midi.mvx
+7 sound.mvx
+8 timer.mvx
+9 window.mvx
+  Привет, Мальвина.mvx
+loader: midi.mvx
+4 notes sent
+
+Malvina ROM 1.0
+loader: the program returned, status 00000000
+loader: programs
+1 AUTORUN.MVX
+2 clock.mvx
+3 exit7.mvx
+4 files.mvx
+5 hello.mvx
+6 midi.mvx
+7 sound.mvx
+8 timer.mvx
+9 window.mvx
+  Привет, Мальвина.mvx
+--- keys 7 6 8 9 1
+loader: sound.mvx
+played 1 s, underruns 0
+
+Malvina ROM 1.0
+loader: the program returned, status 00000000
+loader: programs
+1 AUTORUN.MVX
+2 clock.mvx
+3 exit7.mvx
+4 files.mvx
+5 hello.mvx
+6 midi.mvx
+7 sound.mvx
+8 timer.mvx
+9 window.mvx
+  Привет, Мальвина.mvx
+loader: midi.mvx
+4 notes sent
+
+Malvina ROM 1.0
+loader: the program returned, status 00000000
+loader: programs
+1 AUTORUN.MVX
+2 clock.mvx
+3 exit7.mvx
+4 files.mvx
+5 hello.mvx
+6 midi.mvx
+7 sound.mvx
+8 timer.mvx
+9 window.mvx
+  Привет, Мальвина.mvx
+loader: timer.mvx
+1 s: timer ~1000, frames ~60
+
+Malvina ROM 1.0
+loader: the program returned, status 00000000
+loader: programs
+1 AUTORUN.MVX
+2 clock.mvx
+3 exit7.mvx
+4 files.mvx
+5 hello.mvx
+6 midi.mvx
+7 sound.mvx
+8 timer.mvx
+9 window.mvx
+  Привет, Мальвина.mvx
+loader: window.mvx
+window at 335,178
+
+Malvina ROM 1.0
+loader: the program returned, status 00000000
+loader: programs
+1 AUTORUN.MVX
+2 clock.mvx
+3 exit7.mvx
+4 files.mvx
+5 hello.mvx
+6 midi.mvx
+7 sound.mvx
+8 timer.mvx
+9 window.mvx
+  Привет, Мальвина.mvx
+loader: AUTORUN.MVX
+notes.txt: 1359 bytes

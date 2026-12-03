@@ -1,0 +1,11 @@
+# frame key down|up <hid> / frame mouse dx dy buttons [wheel]
+5 key down 11
+6 key up 11
+7 key down 225
+8 key down 4
+9 key up 4
+10 key up 225
+12 mouse 10 -5 0
+13 mouse 0 0 1
+14 mouse -3 2 0 1
+16 key down 41

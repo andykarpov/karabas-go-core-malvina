@@ -1,0 +1,204 @@
+# Malvina SDK (Ф6). make          -> build/sdk/*.mvx of the examples
+#                   make check    -> every example run in the emulator, its DEBUG output = examples/*/expect.txt
+CROSS   ?= m68k-linux-gnu-
+CC      := $(CROSS)gcc
+LD      := $(CROSS)ld
+ROOT    := $(abspath ..)
+B       := $(ROOT)/build/sdk
+EMU     := $(ROOT)/src/emu/build/malvina-emu
+# plain 68000 code, no host (glibc / Linux) defaults
+ARCH    := -m68000 -fno-pic -fno-pie -fno-stack-protector -fno-builtin -ffreestanding -U_FORTIFY_SOURCE -U__linux__ -Ulinux
+PICO    := $(B)/picolibc
+CFLAGS  := $(ARCH) -Os -Wall -Wextra -Iinclude -Ifs -Ithird_party/fatfs-R0.16 -nostdinc -isystem $(PICO)/include -isystem $(shell $(CC) -print-file-name=include)
+LDFLAGS := -T ld/mvx.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack
+
+.DEFAULT_GOAL := all
+MVSRC   := sys video gfx input snd blk rtc stdio
+MVOBJ   := $(patsubst %,$(B)/mv/%.o,$(MVSRC)) $(B)/mv/font_ui.o $(B)/mv/font_bold.o
+LIBMV   := $(B)/lib/libmv.a
+LIBMVFS := $(B)/lib/libmvfs.a
+FSOBJ   := $(B)/fs/posix.o $(B)/fs/diskio.o $(B)/fs/fattime.o $(B)/fs/ff.o $(B)/fs/ffunicode.o
+LIBGCC  := $(B)/lib/libgcc.a
+EXAMPLES := $(notdir $(wildcard examples/*))
+
+# ---------------------------------------------------------------- libgcc for the plain 68000 (Ф6.2)
+# Ubuntu's m68k libgcc is 68020+: ours = 32-bit mul / div from gcc 13.3.0 lb1sf68.S (asm), long double
+# (96-bit, through double) from its fpgnulib.c with EXTFLOAT, and compiler-rt 18.1.8 for the 64-bit
+# integers and float / double except division (rt/divdf3.c, divsf3.c, bit by bit: compiler-rt's is
+# 4-8x slower on the 68000) (exact IEEE: lb1sf68's own soft float loses the sign of zero, gives
+# NaN for inf / x and for float overflow, and fpgnulib turns inf into finite numbers: tests/rttest).
+# Linked as -lgcc from $(B)/lib.
+GCCRT   := third_party/gcc-13.3.0
+CRT     := third_party/compiler-rt-18.1.8
+LB1     := mulsi3 udivsi3 divsi3 umodsi3 modsi3
+CRTSRC  := udivmoddi4 divmoddi4 ashldi3 ashrdi3 lshrdi3 negdi2 cmpdi2 \
+           ucmpdi2 ctzdi2 popcountsi2 popcountdi2 ffsdi2 floatdidf floatdisf floatundidf \
+           floatundisf fixdfdi fixsfdi fixunsdfdi fixunssfdi fixunsdfsi fixunssfsi bswapsi2 bswapdi2 \
+           adddf3 addsf3 subdf3 subsf3 muldf3 mulsf3 comparedf2 comparesf2 extendsfdf2 \
+           truncdfsf2 floatsidf floatsisf floatunsidf floatunsisf fixdfsi fixsfsi negdf2 negsf2 fp_mode
+RTOBJ   := $(patsubst %,$(B)/rt/lb1_%.o,$(LB1)) $(B)/rt/xfgnulib.o $(B)/rt/mv_divdf3.o $(B)/rt/mv_divsf3.o $(B)/rt/mv_divdi3.o $(B)/rt/mv_muldi3.o \
+           $(patsubst %,$(B)/rt/crt_%.o,$(CRTSRC))
+RTFLAGS := $(ARCH) -O2 -nostdinc -D_LIBC_LIMITS_H_ -isystem $(shell $(CC) -print-file-name=include) \
+           -isystem $(shell $(CC) -print-file-name=include-fixed)
+
+$(B)/rt $(B)/lib:
+	mkdir -p $@
+$(B)/rt/lb1_%.o: $(GCCRT)/lb1sf68.S | $(B)/rt
+	$(CC) $(ARCH) -DL_$* -c -o $@ $<
+$(B)/rt/xfgnulib.o: $(GCCRT)/fpgnulib.c | $(B)/rt
+	$(CC) $(RTFLAGS) -DEXTFLOAT -c -o $@ $<
+$(B)/rt/mv_%.o: rt/%.c | $(B)/rt
+	$(CC) $(RTFLAGS) -Wall -Wextra -c -o $@ $<
+$(B)/rt/crt_%.o: $(CRT)/%.c | $(B)/rt
+	$(CC) $(RTFLAGS) -w -c -o $@ $<
+$(LIBGCC): $(RTOBJ) | $(B)/lib
+	rm -f $@
+	$(CROSS)ar rcs $@ $^
+
+
+all: $(LIBGCC) $(LIBMV) $(LIBMVFS) $(patsubst %,$(B)/%.mvx,$(EXAMPLES))
+
+$(B):
+	mkdir -p $@
+
+$(B)/crt0.o: crt/crt0.S | $(B)
+	$(CC) $(ARCH) -c -o $@ $<
+
+# one example = examples/<name>/*.c
+.SECONDEXPANSION:
+$(B)/%.elf: $(B)/crt0.o $$(wildcard examples/%/*.c) ld/mvx.ld $(LIBMV) $(LIBMVFS) $(LIBGCC) | $(B)
+	$(CC) $(CFLAGS) -c -o $(B)/$*.o $(wildcard examples/$*/*.c)
+	$(LD) $(LDFLAGS) -o $@ $(B)/crt0.o $(B)/$*.o $(LIBS)
+
+$(B)/%.mvx: $(B)/%.elf tools/mkmvx.py
+	python3 tools/mkmvx.py $< $@ --cross $(CROSS)
+
+$(EMU):
+	$(MAKE) -C $(ROOT)/src/emu
+
+check: all $(EMU)
+	tools/check_examples.sh
+	python3 tools/docsync.py ../docs/SDK.md && echo "docs/SDK.md: code = the files"
+
+.PHONY: all check
+
+# ---------------------------------------------------------------- libgcc test: host output = target output
+# (crt0 needs libc + libmv for the start and the end: __libc_init_array, exit, _exit)
+$(B)/rttest.mvx: tests/rttest/rttest.c $(B)/crt0.o $(LIBGCC) $(LIBMV) ld/mvx.ld
+	$(CC) $(CFLAGS) -O2 -c -o $(B)/rttest.o $<
+	$(LD) $(LDFLAGS) -o $(B)/rttest.elf $(B)/crt0.o $(B)/rttest.o -L$(PICO)/lib -L$(B)/lib --start-group -lmv -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(B)/rttest.elf $@ --cross $(CROSS)
+$(B)/rttest_host: tests/rttest/rttest.c | $(B)
+	gcc -DHOST -O2 -ffp-contract=off -fno-builtin -o $@ $<
+rttest: $(B)/rttest.mvx $(B)/rttest_host $(EMU)
+	@$(B)/rttest_host > $(B)/rttest_host.txt
+	@timeout 300 $(EMU) --load $(B)/rttest.mvx --frames 100000 --quiet > $(B)/rttest_emu.txt
+	@if cmp -s $(B)/rttest_host.txt $(B)/rttest_emu.txt; then echo "rttest OK (emulator = host)"; \
+	 else echo "rttest FAIL"; diff $(B)/rttest_host.txt $(B)/rttest_emu.txt; exit 1; fi
+.PHONY: rttest
+
+# ---------------------------------------------------------------- picolibc (Ф6.3)
+$(PICO)/lib/libc.a: picolibc/build.sh picolibc/cross-malvina.txt
+	picolibc/build.sh
+
+# ---------------------------------------------------------------- libmv, the hardware layer (Ф6.4)
+$(B)/mv:
+	mkdir -p $@
+$(B)/mv/%.o: libmv/%.c include/mv.h include/mv/hw.h $(PICO)/lib/libc.a | $(B)/mv
+	$(CC) $(CFLAGS) -O2 -c -o $@ $<
+$(B)/mv/font_%.o: $(ROOT)/src/sw/fonts/font_%.c libmv/font.h | $(B)/mv
+	$(CC) $(CFLAGS) -Ilibmv -c -o $@ $<
+$(LIBMV): $(MVOBJ) | $(B)/lib
+	rm -f $@
+	$(CROSS)ar rcs $@ $^
+# ---------------------------------------------------------------- libmvfs: FAT files (Ф6.5), FatFs + POSIX calls
+FATFS   := third_party/fatfs-R0.16
+FSFLAGS := $(CFLAGS) -O2 -Ifs -I$(FATFS) -w
+$(B)/fs:
+	mkdir -p $@
+$(B)/fs/%.o: fs/%.c fs/ffconf.h include/mv.h $(PICO)/lib/libc.a | $(B)/fs
+	$(CC) $(FSFLAGS) -c -o $@ $<
+$(B)/fs/%.o: $(FATFS)/%.c fs/ffconf.h | $(B)/fs
+	$(CC) $(FSFLAGS) -c -o $@ $<
+$(LIBMVFS): $(FSOBJ) | $(B)/lib
+	rm -f $@
+	$(CROSS)ar rcs $@ $^
+# a program: crt0, its objects, then libmvfs, libmv, libc, libgcc
+LIBS    = -L$(PICO)/lib -L$(B)/lib --start-group -lmvfs -lmv -lc -lgcc --end-group
+
+$(B)/libctest.mvx: tests/libctest/libctest.c $(B)/crt0.o $(LIBMV) $(LIBGCC) ld/mvx.ld
+	$(CC) $(CFLAGS) -fno-builtin -c -o $(B)/libctest.o $<
+	$(LD) $(LDFLAGS) -o $(B)/libctest.elf $(B)/crt0.o $(B)/libctest.o $(LIBS)
+	python3 tools/mkmvx.py $(B)/libctest.elf $@ --cross $(CROSS)
+libctest: $(B)/libctest.mvx $(EMU)
+	@gcc -O2 -fno-builtin -o $(B)/libctest_host tests/libctest/libctest.c -lm
+	@$(B)/libctest_host > $(B)/libctest_host.txt
+	@timeout 300 $(EMU) --load $(B)/libctest.mvx --frames 100000 --quiet > $(B)/libctest_emu.txt
+	@if cmp -s $(B)/libctest_host.txt $(B)/libctest_emu.txt; then echo "libctest OK (emulator = host)"; \
+	 else echo "libctest FAIL"; diff $(B)/libctest_host.txt $(B)/libctest_emu.txt; exit 1; fi
+.PHONY: libctest
+
+# ---------------------------------------------------------------- libmv clipping (tests/cliptest)
+$(B)/cliptest.mvx: tests/cliptest/cliptest.c $(B)/crt0.o $(LIBMV) $(LIBGCC) ld/mvx.ld
+	$(CC) $(CFLAGS) -c -o $(B)/cliptest.o $<
+	$(LD) $(LDFLAGS) -o $(B)/cliptest.elf $(B)/crt0.o $(B)/cliptest.o $(LIBS)
+	python3 tools/mkmvx.py $(B)/cliptest.elf $@ --cross $(CROSS)
+cliptest: $(B)/cliptest.mvx $(EMU)
+	@timeout 120 $(EMU) --load $< --frames 3000 --quiet | tee $(B)/cliptest.txt; grep -q "CLIPTEST OK" $(B)/cliptest.txt
+.PHONY: cliptest
+
+# ---------------------------------------------------------------- files (tests/fstest): Malvina writes, the host reads
+$(B)/fstest.mvx: tests/fstest/fstest.c $(B)/crt0.o $(LIBMV) $(LIBMVFS) $(LIBGCC) ld/mvx.ld
+	$(CC) $(CFLAGS) -Ifs -I$(FATFS) -c -o $(B)/fstest.o $<
+	$(LD) $(LDFLAGS) -o $(B)/fstest.elf $(B)/crt0.o $(B)/fstest.o $(LIBS)
+	python3 tools/mkmvx.py $(B)/fstest.elf $@ --cross $(CROSS)
+fstest: $(B)/fstest.mvx $(EMU)
+	@for fat in 16 32; do tests/fstest/run_fstest.sh $$fat > $(B)/fstest$$fat.txt || { cat $(B)/fstest$$fat.txt; exit 1; }; \
+	  tail -1 $(B)/fstest$$fat.txt; done
+.PHONY: fstest
+
+# ---------------------------------------------------------------- the boot ROM: the program loader (Ф6.6)
+# src/sw/loader: loader.c + a read-only FatFs (its own ffconf.h) + libmv, in 32 KB of ROM
+LDR     := ../src/sw/loader
+LDROBJ  := $(B)/loader/crt0.o $(B)/loader/loader.o $(B)/loader/ff.o $(B)/loader/ffunicode.o $(B)/loader/diskio.o
+$(B)/loader:
+	mkdir -p $@
+$(B)/loader/crt0.o: ../src/sw/crt0.S | $(B)/loader
+	$(CC) $(ARCH) -c -o $@ $<
+$(B)/loader/loader.o: $(LDR)/loader.c $(LDR)/ffconf.h include/mv.h include/mv/hw.h $(PICO)/lib/libc.a | $(B)/loader
+	$(CC) -I$(LDR) $(CFLAGS) -ffunction-sections -fdata-sections -c -o $@ $<
+$(B)/loader/diskio.o: fs/diskio.c $(LDR)/ffconf.h | $(B)/loader
+	$(CC) -I$(LDR) $(CFLAGS) -ffunction-sections -fdata-sections -c -o $@ $<
+$(B)/loader/%.o: $(FATFS)/%.c $(LDR)/ffconf.h | $(B)/loader
+	$(CC) -I$(LDR) $(CFLAGS) -ffunction-sections -fdata-sections -w -c -o $@ $<
+$(B)/loader.rom: $(LDROBJ) $(LDR)/loader.ld $(LIBMV) $(LIBGCC)
+	$(LD) -T $(LDR)/loader.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack --gc-sections \
+	  -Map=$(B)/loader.map -o $(B)/loader.elf $(LDROBJ) -L$(PICO)/lib -L$(B)/lib --start-group -lmv -lc -lgcc --end-group
+	$(CROSS)objcopy -O binary $(B)/loader.elf $@
+	@s=$$(stat -c %s $@); echo "loader.rom: $$s bytes of 32768"; test $$s -le 32768
+# the same for the RTL SoC simulation (~150k clocks/s): 20 ms to press Esc instead of a second
+$(B)/loader/loader_soc.o: $(LDR)/loader.c $(LDR)/ffconf.h include/mv.h include/mv/hw.h $(PICO)/lib/libc.a | $(B)/loader
+	$(CC) -I$(LDR) $(CFLAGS) -DAUTORUN_US=20000 -ffunction-sections -fdata-sections -c -o $@ $<
+$(B)/loader_soc.rom: $(subst loader.o,loader_soc.o,$(LDROBJ)) $(LDR)/loader.ld $(LIBMV) $(LIBGCC)
+	$(LD) -T $(LDR)/loader.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack --gc-sections \
+	  -o $(B)/loader_soc.elf $(subst loader.o,loader_soc.o,$(LDROBJ)) -L$(PICO)/lib -L$(B)/lib --start-group -lmv -lc -lgcc --end-group
+	$(CROSS)objcopy -O binary $(B)/loader_soc.elf $@
+loader: $(B)/loader.rom $(B)/loader_soc.rom
+$(B)/exit7.mvx: ../tests/loader/exit7.c $(B)/crt0.o $(LIBMV) $(LIBMVFS) $(LIBGCC) ld/mvx.ld
+	$(CC) $(CFLAGS) -c -o $(B)/exit7.o $<
+	$(LD) $(LDFLAGS) -o $(B)/exit7.elf $(B)/crt0.o $(B)/exit7.o $(LIBS)
+	python3 tools/mkmvx.py $(B)/exit7.elf $@ --cross $(CROSS) >/dev/null
+loadertest: $(B)/loader.rom $(B)/exit7.mvx all $(EMU)
+	@../tests/loader/run_loader.sh
+.PHONY: loader loadertest
+
+# ---------------------------------------------------------------- the project template (Ф6.7), built outside the SDK tree
+templatetest: $(LIBMV) $(LIBMVFS) $(LIBGCC) $(B)/crt0.o $(EMU)
+	@rm -rf $(B)/tpl && mkdir -p $(B)/tpl && cp template/* $(B)/tpl/
+	@printf '30 key down 4\n31 key up 4\n' > $(B)/tpl/key.script
+	@$(MAKE) -s -C $(B)/tpl SDK=$(CURDIR) >/dev/null
+	@out=$$($(EMU) --load $(B)/tpl/build/myprog.mvx --frames 100 --quiet --script $(B)/tpl/key.script --final-shot $(B)/tpl/frame.png); \
+	 if [ "$$out" = "$$(printf 'myprog: waiting for a key\nmyprog: key '"'"'a'"'"', bye')" ]; then echo "template OK"; \
+	 else echo "template FAIL:"; echo "$$out"; exit 1; fi
+	@$(MAKE) -s -C $(B)/tpl SDK=$(CURDIR) disk >/dev/null && MTOOLS_SKIP_CHECK=1 mdir -b -i $(B)/tpl/build/disk.img :: | grep -q AUTORUN.MVX && echo "template disk OK"
+.PHONY: templatetest

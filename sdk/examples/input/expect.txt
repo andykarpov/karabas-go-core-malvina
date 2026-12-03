@@ -1,0 +1,11 @@
+press keys, move the mouse; Esc ends
+key 0b down 'h'
+key 0b up
+key e1 down shift
+key 04 down 'A' shift
+key 04 up
+key e1 up
+mouse +10 -5 -> 410,295 buttons 0 wheel 0
+mouse +0 +0 -> 410,295 buttons 1 wheel 0
+mouse -3 +2 -> 407,297 buttons 0 wheel 1
+key 29 down

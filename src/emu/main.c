@@ -10,6 +10,11 @@
  * --final-shot file.png   the frame on screen when the run ends (frames or EOT)
  * --script   lines "<frame> key down|up <hid>", "<frame> mouse <dx> <dy> <buttons> [wheel]",
  *            "<frame> shot <file.png>"; '#' comments. Events are applied at the start of the frame.
+ * --load prog.mvx   a program (sdk/tools/mkmvx.py) copied into SRAM; the CPU starts at its entry
+ *            (no loader run; --rom is then optional). As the ROM loader does it: SR 2700, SP = its stack top.
+ * --prof file   instructions executed per address (SRAM and ROM), written at the end as lines
+ *            "<hex address> <count>"; sdk/tools/prof.py turns it into a table per function.
+ * --no-eot                EOT does not stop the run (a program returning to the boot ROM loader)
  * Exit code: 0; the ROM may stop the run early by writing 0x04 (EOT) to SYS.DEBUG.
  */
 #include <stdlib.h>
@@ -65,9 +70,43 @@ static void load_script(const char *path)
 
 static int stop_requested;
 
+/* --prof: executed instructions per word address (SRAM 0..4 MB, ROM F00000..) */
+static uint32_t *prof_sram, *prof_rom;
+void malvina_instr_hook(unsigned int pc)
+{
+	if (!prof_sram) return;
+	if (pc < SRAM_SIZE) prof_sram[pc >> 1]++;
+	else if ((pc & 0xFF8000) == 0xF00000) prof_rom[(pc & (ROM_SIZE - 1)) >> 1]++;
+}
+static void prof_write(const char *path)
+{
+	FILE *f = fopen(path, "w");
+	if (!f) { perror(path); return; }
+	for (uint32_t i = 0; i < SRAM_SIZE / 2; i++) if (prof_sram[i]) fprintf(f, "%06x %u\n", i * 2, prof_sram[i]);
+	for (uint32_t i = 0; i < ROM_SIZE / 2; i++) if (prof_rom[i]) fprintf(f, "%06x %u\n", 0xF00000 + i * 2, prof_rom[i]);
+	fclose(f);
+}
+
+static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+
+/* .mvx: 32-byte header ('MVX1', load, entry, size, bss, stack top), then the image */
+static int load_mvx(const char *path, uint32_t *entry, uint32_t *stack)
+{
+	FILE *f = fopen(path, "rb");
+	if (!f) { perror(path); return 1; }
+	uint8_t h[32];
+	if (fread(h, 1, 32, f) != 32 || memcmp(h, "MVX1", 4)) { fprintf(stderr, "%s: not a .mvx\n", path); fclose(f); return 1; }
+	uint32_t load = be32(h + 4), size = be32(h + 12), bss = be32(h + 16);
+	if (load < 0x400 || (uint64_t)load + size + bss > SRAM_SIZE) { fprintf(stderr, "%s: does not fit the SRAM\n", path); fclose(f); return 1; }
+	if (fread(M->sram + load, 1, size, f) != size) { fprintf(stderr, "%s: short\n", path); fclose(f); return 1; }
+	fclose(f);
+	*entry = be32(h + 8); *stack = be32(h + 20);
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
-	const char *rom = NULL, *disk = NULL, *final_shot = NULL, *wav = NULL, *midi = NULL;
+	const char *rom = NULL, *disk = NULL, *final_shot = NULL, *wav = NULL, *midi = NULL, *prog = NULL, *prof = NULL;
 	int frames = 60, stats = 0;
 	M = calloc(1, sizeof *M);
 	M->mhz = 58.0;
@@ -89,17 +128,25 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--final-shot") && v) { final_shot = v; i++; }
 		else if (!strcmp(a, "--stats")) stats = 1;
 		else if (!strcmp(a, "--quiet")) M->quiet = 1;
+		else if (!strcmp(a, "--no-eot")) M->no_eot = 1;
 		else if (!strcmp(a, "--wav") && v) { wav = v; i++; }
 		else if (!strcmp(a, "--midi") && v) { midi = v; i++; }
+		else if (!strcmp(a, "--load") && v) { prog = v; i++; }
+		else if (!strcmp(a, "--prof") && v) { prof = v; i++; }
 		else { fprintf(stderr, "usage: see the head of src/emu/main.c\n"); return 1; }
 	}
-	if (!rom) { fprintf(stderr, "--rom is required\n"); return 1; }
-	FILE *f = fopen(rom, "rb");
-	if (!f) { perror(rom); return 1; }
-	size_t rn = fread(M->rom, 1, ROM_SIZE, f);
-	if (!feof(f) && fgetc(f) != EOF) { fprintf(stderr, "%s: larger than %u bytes\n", rom, ROM_SIZE); return 1; }
-	fclose(f);
-	(void)rn;
+	if (!rom && !prog) { fprintf(stderr, "--rom or --load is required\n"); return 1; }
+	FILE *f;
+	if (rom) {
+		f = fopen(rom, "rb");
+		if (!f) { perror(rom); return 1; }
+		size_t rn = fread(M->rom, 1, ROM_SIZE, f);
+		if (!feof(f) && fgetc(f) != EOF) { fprintf(stderr, "%s: larger than %u bytes\n", rom, ROM_SIZE); return 1; }
+		fclose(f);
+		(void)rn;
+	}
+	uint32_t prog_entry = 0, prog_stack = 0;
+	if (prog && load_mvx(prog, &prog_entry, &prog_stack)) return 1;
 	if (disk) {
 		M->disk = fopen(disk, "r+b");
 		if (!M->disk) { perror(disk); return 1; }
@@ -107,12 +154,18 @@ int main(int argc, char **argv)
 		M->disk_sectors = (uint32_t)(ftell(M->disk) / 512);
 	}
 
+	if (prof) { prof_sram = calloc(SRAM_SIZE / 2, 4); prof_rom = calloc(ROM_SIZE / 2, 4); }
 	if (wav) snd_open_wav(wav);
 	if (midi) M->midi_out = fopen(midi, "w");
 	rtc_init();
 	m68k_init();
 	m68k_set_cpu_type(M68K_CPU_TYPE_68000);
 	machine_reset();
+	if (prog) {
+		m68k_set_reg(M68K_REG_SR, 0x2700);
+		m68k_set_reg(M68K_REG_SP, prog_stack);
+		m68k_set_reg(M68K_REG_PC, prog_entry);
+	}
 
 	static uint8_t rgb[1024 * 768 * 3];
 	uint64_t busy_cycles = 0;
@@ -143,6 +196,7 @@ int main(int argc, char **argv)
 			M->cycle_base += (uint64_t)ran;
 			busy_cycles += (uint64_t)ran;
 			machine_poll_events();
+			if (stop_requested) break;        /* EOT: not one more instruction (the code after it may restart) */
 		}
 		video_latch();                        /* end of vblank: registers written in VBL show next frame */
 		M->frame++;
@@ -155,6 +209,7 @@ int main(int argc, char **argv)
 	}
 	snd_update();
 	snd_close();
+	if (prof) prof_write(prof);
 	if (stats) {
 		fprintf(stderr, "malvina: %u frames, %.1f MHz 68000-eq, %.3f s emulated\n",
 		        M->frame, M->mhz, (double)M->cycle_base / M->mhz / 1e6);

@@ -2,7 +2,7 @@
 #
 #   make minig           a board: <board>-xst (.ngc), <board>-impl (.bin), <board>-core (.kg)
 #   make minig-report    LUTs, slices, block RAMs and the timing result of the last build
-#   make rom             the boot ROM of the .kg (roms/boot.rom = sw/build/demo.rom)
+#   make rom             the boot ROM of the .kg (roms/boot.rom = build/sdk/loader.rom, the program loader)
 #   Ф2: Mini G only
 #   make clean           the intermediate files (not the .bin / .kg files)
 #
@@ -30,17 +30,18 @@ PAR = -ol high -xe c -mt 4
 
 INCLUDES = $(wildcard ../modules/rtl/mcu/*.vh)
 
-.PHONY: all clean rom $(BOARDS) $(BOARDS:=-xst) $(BOARDS:=-impl) $(BOARDS:=-core) $(BOARDS:=-report)
+.PHONY: all clean rom FORCE $(BOARDS) $(BOARDS:=-xst) $(BOARDS:=-impl) $(BOARDS:=-core) $(BOARDS:=-report)
 
 all: $(BOARDS)
 
 prj_src = $(shell sed -n 's/^[a-z]* work "\(.*\)"/\1/p' $(1) 2>/dev/null)
 
-rom roms/boot.rom: sw/build/demo.rom
+# Ф6.6: the boot ROM is the program loader (sdk/, src/sw/loader); the Ф1 demo stays a test ROM (src/sw)
+rom roms/boot.rom: FORCE
+	$(MAKE) -C ../sdk loader
 	mkdir -p roms
-	cp sw/build/demo.rom roms/boot.rom
-sw/build/demo.rom:
-	$(MAKE) -C sw
+	cmp -s ../build/sdk/loader.rom roms/boot.rom || cp ../build/sdk/loader.rom roms/boot.rom
+FORCE:
 
 define board
 SRC_$(1) := $$(call prj_src,karabas_$(1).prj)

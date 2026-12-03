@@ -1,0 +1,5 @@
+Hello from Malvina!
+1 x 1 = 1
+2 x 2 = 4
+3 x 3 = 9
+pi = 3.141593

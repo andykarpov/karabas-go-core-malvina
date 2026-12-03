@@ -220,7 +220,7 @@ static void io_write(uint32_t a, uint16_t v)
 			break;
 		case 0x18: case 0x19:
 			if ((v & 0xFF) == 0x04) {        /* EOT: the emulator stops (no effect on the board) */
-				malvina_stop();
+				if (!M->no_eot) malvina_stop();
 				break;
 			}
 			fputc(v & 0xFF, stdout);

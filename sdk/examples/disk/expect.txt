@@ -1,0 +1,4 @@
+disk: 64 sectors (32 KB)
+sector 0: 00 00 00 00 ...
+write + read back: ok
+past the end: -1
