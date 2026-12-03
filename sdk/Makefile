@@ -224,6 +224,15 @@ tlstest: $(B)/crt0.o $(LIBMV) $(LIBGCC) $(EMU) tests/tlstest/tlstest.c tests/tls
 	@python3 tools/mkmvx.py $(B)/tlstest.elf $(B)/tlstest.mvx --cross $(CROSS) >/dev/null
 	@$(EMU) --load $(B)/tlstest.mvx --frames 60 --quiet
 .PHONY: tlstest
+# О0: two user-mode tasks switched by the timer (run_soc.sh sw: the same on TG68K)
+$(B)/swtest.mvx: tests/swtest/swtest.c tests/swtest/sw.S $(B)/crt0.o $(LIBMV) $(LIBGCC) ld/mvx.ld
+	$(CC) $(CFLAGS) -c -o $(B)/swtest.o tests/swtest/swtest.c
+	$(CC) $(ARCH) -c -o $(B)/sw.o tests/swtest/sw.S
+	$(LD) $(LDFLAGS) -o $(B)/swtest.elf $(B)/crt0.o $(B)/swtest.o $(B)/sw.o $(LIBS)
+	python3 tools/mkmvx.py $(B)/swtest.elf $@ --cross $(CROSS) >/dev/null
+swtest: $(B)/swtest.mvx $(EMU)
+	@$(EMU) --load $< --frames 100 --quiet
+.PHONY: swtest
 loadertest: $(B)/loader.rom $(B)/exit7.mvx all $(EMU)
 	@../tests/loader/run_loader.sh
 .PHONY: loader loadertest

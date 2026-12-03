@@ -1,6 +1,7 @@
 #!/bin/bash
 # Ф2.1: the SoC (Verilator, TG68K netlist) with the ROMs of src/sw; checks like tests/run_f1.sh.
 #   run_soc.sh            divtest + iotest_soc (output, disk image and frame vs the emulator); ~150k clocks/s
+#   run_soc.sh sw         two user tasks switched by the timer interrupt (TG68K)
 #   run_soc.sh exc        exceptions + user mode: TG68K vs emulator (report)
 #   run_soc.sh loader     the boot ROM loader on TG68K: AUTORUN.MVX runs from a FAT image and returns
 #   run_soc.sh sdk        only the SDK runtime tests (sdk/tests/rttest N=20, libctest 5 round trips, ~0.5 s
@@ -53,6 +54,12 @@ if [ "$1" = sdk ]; then
 	exit 0
 fi
 
+if [ "$1" = sw ]; then            # О0: two user-mode tasks switched by the timer, on TG68K
+	make -s -C $R/../sdk $R/../build/sdk/swtest.mvx >/dev/null
+	nice -n 10 $SOC --load $R/../build/sdk/swtest.mvx --frames 200 | grep -v '^tb_soc' | tee $B/sw_soc.txt
+	grep -q "SWTEST OK" $B/sw_soc.txt
+	exit $?
+fi
 if [ "$1" = exc ]; then           # О0: exceptions and user mode, TG68K vs the emulator (a report, not pass / fail)
 	make -s -C $R/../sdk $R/../build/sdk/exctest.mvx >/dev/null
 	SB=$R/../build/sdk
