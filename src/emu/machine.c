@@ -1,0 +1,377 @@
+/* Malvina emulator: memory map, SYS / INPUT / BLK / VIDEO registers, interrupts. See docs/HW.md. */
+#include <string.h>
+#include "malvina.h"
+#include "musashi/m68k.h"
+
+extern int m68ki_remaining_cycles;   /* musashi/m68kcpu.c: VRAM wait cycles are taken from the slice */
+
+double machine_now_us(void)
+{
+	return (double)(M->cycle_base + (uint64_t)m68k_cycles_run()) / M->mhz;
+}
+
+void machine_reset(void)
+{
+	M->ctrl = 1;                 /* OVL */
+	M->irq_stat = M->irq_mask = 0;
+	M->timer_us = 0;
+	M->kbd_head = M->kbd_count = 0;
+	M->blk_status = M->disk ? 4 : 0;
+	M->blit_busy = 0;
+	M->vram_bank = 0;
+	M->mode = M->mode_live = 0;
+	memset(M->win, 0, sizeof M->win);
+	memset(M->spr, 0, sizeof M->spr);
+	m68k_pulse_reset();
+}
+
+/* ---------------------------------------------------------------- interrupts */
+
+static const int irq_level[5] = { 2, 3, 4, 5, 6 };
+
+void machine_update_irq(void)
+{
+	uint16_t p = M->irq_stat & M->irq_mask;
+	int lvl = 0;
+	for (int i = 0; i < 5; i++)
+		if ((p >> i) & 1 && irq_level[i] > lvl)
+			lvl = irq_level[i];
+	m68k_set_irq(lvl);
+}
+
+int malvina_int_ack(int level)
+{
+	(void)level;
+	return M68K_INT_ACK_AUTOVECTOR;     /* level stays until the handler clears IRQ_STAT */
+}
+
+static void raise(uint16_t bits)
+{
+	M->irq_stat |= bits;
+	machine_update_irq();
+}
+
+/* timers / DMA ends; called between slices and after register writes */
+void machine_poll_events(void)
+{
+	double now = machine_now_us();
+	if (M->timer_us && now >= (double)M->timer_next) {
+		raise(IRQ_TIMER);
+		while ((double)M->timer_next <= now)
+			M->timer_next += M->timer_us;
+	}
+	if ((M->blk_status & 1) && now >= (double)M->blk_done_us) {
+		M->blk_status &= ~1;
+		raise(IRQ_BLK);
+	}
+	if (M->blit_busy && now >= (double)M->blit_done_us) {
+		M->blit_busy = 0;
+		raise(IRQ_BLIT);
+	}
+}
+
+/* ---------------------------------------------------------------- input */
+
+void input_key(int hid, int up)
+{
+	if (M->kbd_count < 16) {
+		M->kbd_fifo[(M->kbd_head + M->kbd_count) % 16] = (uint16_t)((hid & 0xFF) | (up ? 0x8000 : 0));
+		M->kbd_count++;
+	}
+	raise(IRQ_INPUT);
+}
+
+void input_mouse(int dx, int dy, int buttons, int wheel)
+{
+	M->mouse_x += (uint16_t)dx;
+	M->mouse_y += (uint16_t)dy;
+	M->mouse_btn = (uint16_t)buttons;
+	M->mouse_wheel += (uint16_t)wheel;
+	raise(IRQ_INPUT);
+}
+
+/* ---------------------------------------------------------------- BLK */
+
+static void blk_cmd(int cmd)
+{
+	uint32_t n = M->blk_count;
+	M->blk_status &= ~2;
+	if (!M->disk || (cmd != 1 && cmd != 2) || M->blk_lba + n > M->disk_sectors ||
+	    M->blk_addr + n * 512u > SRAM_SIZE || (M->blk_addr & 1)) {
+		M->blk_status |= 2;
+		raise(IRQ_BLK);
+		return;
+	}
+	fseek(M->disk, (long)M->blk_lba * 512, SEEK_SET);
+	size_t r;
+	if (cmd == 1)
+		r = fread(M->sram + M->blk_addr, 512, n, M->disk);
+	else {
+		r = fwrite(M->sram + M->blk_addr, 512, n, M->disk);
+		fflush(M->disk);
+	}
+	if (r != n)
+		M->blk_status |= 2;
+	/* board: SD1 image through the MCU, ~1 MB/s read (core-ft2 measured), 0.5 MB/s write */
+	double us = 200.0 + n * 512.0 / (cmd == 1 ? 1.0 : 0.5);
+	M->blk_status |= 1;
+	M->blk_done_us = (uint64_t)(machine_now_us() + us);
+}
+
+/* ---------------------------------------------------------------- registers */
+
+static uint16_t io_read(uint32_t a)
+{
+	uint32_t blk = a & 0xFFF000, off = a & 0xFFF;
+	switch (blk) {
+	case 0xE00000:
+		switch (off) {
+		case 0x00: return 0x4D56;
+		case 0x02: return 0x0001;
+		case 0x04: return M->ctrl;
+		case 0x08: return M->irq_stat;
+		case 0x0A: return M->irq_mask;
+		case 0x0C: return (uint16_t)(M->timer_us >> 16);
+		case 0x0E: return (uint16_t)M->timer_us;
+		case 0x10: return (uint16_t)((uint32_t)machine_now_us() >> 16);
+		case 0x12: return (uint16_t)(uint32_t)machine_now_us();
+		case 0x14: return (uint16_t)(M->frame >> 16);
+		case 0x16: return (uint16_t)M->frame;
+		}
+		break;
+	case 0xE01000:
+		switch (off) {
+		case 0x00: return (uint16_t)M->kbd_count;
+		case 0x02:
+			if (!M->kbd_count) return 0;
+			{
+				uint16_t v = M->kbd_fifo[M->kbd_head];
+				M->kbd_head = (M->kbd_head + 1) % 16;
+				M->kbd_count--;
+				return v;
+			}
+		case 0x04: return M->mouse_x;
+		case 0x06: return M->mouse_y;
+		case 0x08: return M->mouse_btn;
+		case 0x0A: return M->mouse_wheel;
+		}
+		break;
+	case 0xE02000:
+		switch (off) {
+		case 0x00: return (uint16_t)(M->blk_lba >> 16);
+		case 0x02: return (uint16_t)M->blk_lba;
+		case 0x04: return (uint16_t)(M->blk_addr >> 16);
+		case 0x06: return (uint16_t)M->blk_addr;
+		case 0x08: return M->blk_count;
+		case 0x0C: return M->blk_status;
+		case 0x10: return (uint16_t)(M->disk_sectors >> 16);
+		case 0x12: return (uint16_t)M->disk_sectors;
+		}
+		break;
+	case 0xE10000: case 0xE11000: {
+		uint32_t o = a & 0xFFFF;
+		if (o == 0x00) return M->mode;
+		if (o == 0x02) {
+			int h, v, lt; double lu;
+			video_timing(M->mode_live, &h, &v, &lt, &lu);
+			return (uint16_t)(M->line | (M->line >= v ? 0x8000 : 0));
+		}
+		if (o == 0x04) return (uint16_t)(M->backcol >> 16);
+		if (o == 0x06) return (uint16_t)M->backcol;
+		if (o == 0x08) return M->vram_bank;
+		if (o >= 0x400 && o < 0x800) {
+			uint32_t p = M->palette[(o - 0x400) >> 2];
+			return (o & 2) ? (uint16_t)p : (uint16_t)(p >> 16);
+		}
+		if (o >= 0x1000 && o < 0x1200) {
+			win_t *w = &M->win[(o - 0x1000) >> 5];
+			switch (o & 0x1F) {
+			case 0x00: return w->ctrl;
+			case 0x02: return (uint16_t)w->x;
+			case 0x04: return (uint16_t)w->y;
+			case 0x06: return w->w;
+			case 0x08: return w->h;
+			case 0x0C: return (uint16_t)(w->base >> 16);
+			case 0x0E: return (uint16_t)w->base;
+			case 0x10: return w->stride;
+			}
+			return 0;
+		}
+		if (o >= 0x1200 && o < 0x1240) {
+			spr_t *s = &M->spr[(o - 0x1200) >> 4];
+			switch (o & 0xF) {
+			case 0x0: return s->ctrl;
+			case 0x2: return (uint16_t)s->x;
+			case 0x4: return (uint16_t)s->y;
+			case 0x8: return (uint16_t)(s->base >> 16);
+			case 0xA: return (uint16_t)s->base;
+			}
+			return 0;
+		}
+		break;
+	}
+	case 0xE20000:
+		return blit_reg_read(off);
+	}
+	return 0xFFFF;
+}
+
+static void set_hi(uint32_t *r, uint16_t v) { *r = (*r & 0xFFFF) | ((uint32_t)v << 16); }
+static void set_lo(uint32_t *r, uint16_t v) { *r = (*r & 0xFFFF0000u) | v; }
+
+static void io_write(uint32_t a, uint16_t v)
+{
+	uint32_t blk = a & 0xFFF000, off = a & 0xFFF;
+	switch (blk) {
+	case 0xE00000:
+		switch (off) {
+		case 0x04: M->ctrl = v & 1; break;
+		case 0x08: M->irq_stat &= ~v; machine_update_irq(); break;
+		case 0x0A: M->irq_mask = v & 0x1F; machine_update_irq(); break;
+		case 0x0C: set_hi(&M->timer_us, v); break;
+		case 0x0E:
+			set_lo(&M->timer_us, v);
+			M->timer_next = (uint64_t)machine_now_us() + M->timer_us;
+			break;
+		case 0x18: case 0x19:
+			if ((v & 0xFF) == 0x04) {        /* EOT: the emulator stops (no effect on the board) */
+				malvina_stop();
+				break;
+			}
+			fputc(v & 0xFF, stdout);
+			fflush(stdout);
+			break;
+		}
+		break;
+	case 0xE02000:
+		switch (off) {
+		case 0x00: set_hi(&M->blk_lba, v); break;
+		case 0x02: set_lo(&M->blk_lba, v); break;
+		case 0x04: set_hi(&M->blk_addr, v); break;
+		case 0x06: set_lo(&M->blk_addr, v); break;
+		case 0x08: M->blk_count = v; break;
+		case 0x0A: if (!(M->blk_status & 1)) blk_cmd(v); break;
+		}
+		break;
+	case 0xE10000: case 0xE11000: {
+		uint32_t o = a & 0xFFFF;
+		if (o == 0x00) M->mode = v & 1;
+		else if (o == 0x04) set_hi(&M->backcol, v);
+		else if (o == 0x06) set_lo(&M->backcol, v);
+		else if (o == 0x08) M->vram_bank = v & 7;
+		else if (o >= 0x400 && o < 0x800) {
+			uint32_t *p = &M->palette[(o - 0x400) >> 2];
+			if (o & 2) set_lo(p, v); else set_hi(p, v);
+		} else if (o >= 0x1000 && o < 0x1200) {
+			win_t *w = &M->win[(o - 0x1000) >> 5];
+			switch (o & 0x1F) {
+			case 0x00: w->ctrl = v; break;
+			case 0x02: w->x = (int16_t)v; break;
+			case 0x04: w->y = (int16_t)v; break;
+			case 0x06: w->w = v; break;
+			case 0x08: w->h = v; break;
+			case 0x0C: set_hi(&w->base, v); break;
+			case 0x0E: set_lo(&w->base, v); break;
+			case 0x10: w->stride = v; break;
+			}
+		} else if (o >= 0x1200 && o < 0x1240) {
+			spr_t *s = &M->spr[(o - 0x1200) >> 4];
+			switch (o & 0xF) {
+			case 0x0: s->ctrl = v; break;
+			case 0x2: s->x = (int16_t)v; break;
+			case 0x4: s->y = (int16_t)v; break;
+			case 0x8: set_hi(&s->base, v); break;
+			case 0xA: set_lo(&s->base, v); break;
+			}
+		}
+		break;
+	}
+	case 0xE20000:
+		blit_reg_write(off, v);
+		break;
+	}
+}
+
+/* ---------------------------------------------------------------- bus */
+
+static void bad(uint32_t a, const char *what)
+{
+	if (M->bad_access_reported < 8) {
+		fprintf(stderr, "malvina: %s at unmapped %06X (pc %06X)\n", what, a, m68k_get_reg(NULL, M68K_REG_PPC));
+		M->bad_access_reported++;
+	}
+}
+
+static inline uint32_t vaddr(uint32_t a)
+{
+	m68ki_remaining_cycles -= M->vram_penalty;
+	return ((uint32_t)M->vram_bank << 22) | (a - VWIN_BASE);
+}
+
+unsigned int m68k_read_memory_16(unsigned int a)
+{
+	a &= 0xFFFFFF;
+	if (a < SRAM_SIZE) {
+		if (M->ctrl & 1 && a < ROM_SIZE)
+			return (unsigned)(M->rom[a] << 8 | M->rom[a + 1]);
+		return (unsigned)(M->sram[a] << 8 | M->sram[a + 1]);
+	}
+	if (a >= ROM_BASE && a < ROM_BASE + ROM_SIZE)
+		return (unsigned)(M->rom[a - ROM_BASE] << 8 | M->rom[a - ROM_BASE + 1]);
+	if (a >= VWIN_BASE && a < VWIN_BASE + VWIN_SIZE) {
+		uint32_t v = vaddr(a);
+		return (unsigned)(M->vram[v] << 8 | M->vram[v + 1]);
+	}
+	if ((a & 0xF00000) == IO_BASE)
+		return io_read(a & ~1u);
+	bad(a, "read");
+	return 0xFFFF;
+}
+
+unsigned int m68k_read_memory_8(unsigned int a)
+{
+	unsigned w = m68k_read_memory_16(a & ~1u);
+	return (a & 1) ? (w & 0xFF) : (w >> 8);
+}
+
+unsigned int m68k_read_memory_32(unsigned int a)
+{
+	unsigned hi = m68k_read_memory_16(a);
+	return hi << 16 | m68k_read_memory_16(a + 2);
+}
+
+void m68k_write_memory_8(unsigned int a, unsigned int v)
+{
+	a &= 0xFFFFFF;
+	if (a < SRAM_SIZE) { M->sram[a] = (uint8_t)v; return; }
+	if (a >= VWIN_BASE && a < VWIN_BASE + VWIN_SIZE) { M->vram[vaddr(a)] = (uint8_t)v; return; }
+	if ((a & 0xFFFFFE) == 0xE00018) { io_write(a, (uint16_t)v); return; }   /* DEBUG takes bytes */
+	if ((a & 0xF00000) == IO_BASE) return;   /* other registers: words only */
+	if (a >= ROM_BASE && a < ROM_BASE + ROM_SIZE) return;
+	bad(a, "write");
+}
+
+void m68k_write_memory_16(unsigned int a, unsigned int v)
+{
+	a &= 0xFFFFFF;
+	if (a < SRAM_SIZE) { M->sram[a] = (uint8_t)(v >> 8); M->sram[a + 1] = (uint8_t)v; return; }
+	if (a >= VWIN_BASE && a < VWIN_BASE + VWIN_SIZE) {
+		uint32_t p = vaddr(a);
+		M->vram[p] = (uint8_t)(v >> 8);
+		M->vram[p + 1] = (uint8_t)v;
+		return;
+	}
+	if ((a & 0xF00000) == IO_BASE) { io_write(a & ~1u, (uint16_t)v); machine_poll_events(); return; }
+	if (a >= ROM_BASE && a < ROM_BASE + ROM_SIZE) return;
+	bad(a, "write");
+}
+
+void m68k_write_memory_32(unsigned int a, unsigned int v)
+{
+	m68k_write_memory_16(a, v >> 16);
+	m68k_write_memory_16(a + 2, v & 0xFFFF);
+}
+
+unsigned int m68k_read_disassembler_8(unsigned int a) { return m68k_read_memory_8(a); }
+unsigned int m68k_read_disassembler_16(unsigned int a) { return m68k_read_memory_16(a); }
+unsigned int m68k_read_disassembler_32(unsigned int a) { return m68k_read_memory_32(a); }

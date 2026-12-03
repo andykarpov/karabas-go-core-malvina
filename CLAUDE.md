@@ -18,6 +18,10 @@ The rules of the other karabas-go cores apply: standard video timing with syncs 
 - `src/fit/run_xst.sh` — XST of TG68K variants alone.
 - `src/sim/cpu/run_cpu.sh` — GHDL: TG68K clocks per loop on a memory with N wait clocks (needs `m68k-linux-gnu-as`).
 - `src/model/sdram_bw.py` — SDRAM bandwidth model of the compositor + blitter.
+- `docs/HW.md` — hardware contract (memory map, registers); emulator, RTL and OS follow it, change them together.
+- `src/emu` — headless emulator (Musashi 68000 + compositor + blitter), frames to PNG; never opens a window. `make -C src/emu`.
+- `src/sw` — 68000 software: crt0, link.ld, libgcc68k.S (Ubuntu's libgcc is 68020-only: never `-lgcc`), lib, gfx, demo boot ROM. `make -C src/sw`.
+- `tests/run_f1.sh` — Ф1 checks (divtest + demo frames by hash; `--update` after a look check).
 
 ## Memory
 

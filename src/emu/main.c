@@ -1,0 +1,155 @@
+/* Malvina emulator: headless, frames to PNG. Never opens a window.
+ *
+ *   malvina-emu --rom boot.bin [--disk img] [--frames N] [--mhz F] [--shot N:file.png]...
+ *               [--script file] [--stats] [--quiet]
+ *
+ * --mhz      68000-equivalent clock: Musashi counts 68000 cycles; TG68K on the SRAM (2 clocks per
+ *            word) does a 68000 cycle budget about 2.1x faster per clock (docs/PLAN.md Ф0.2), so
+ *            28 MHz TG68K ~ 58 MHz here (default).
+ * --script   lines "<frame> key down|up <hid>", "<frame> mouse <dx> <dy> <buttons> [wheel]",
+ *            "<frame> shot <file.png>"; '#' comments. Events are applied at the start of the frame.
+ * Exit code: 0; the ROM may stop the run early by writing 0x04 (EOT) to SYS.DEBUG.
+ */
+#include <stdlib.h>
+#include <string.h>
+#include "malvina.h"
+#include "musashi/m68k.h"
+
+machine_t *M;
+
+typedef struct { int frame; char kind; int a, b, c, d; char file[256]; } ev_t;
+static ev_t *evs; static int n_evs, cap_evs;
+
+static void add_ev(ev_t e)
+{
+	if (n_evs == cap_evs) {
+		cap_evs = cap_evs ? cap_evs * 2 : 64;
+		evs = realloc(evs, (size_t)cap_evs * sizeof *evs);
+	}
+	evs[n_evs++] = e;
+}
+
+static void load_script(const char *path)
+{
+	FILE *f = fopen(path, "r");
+	if (!f) { perror(path); exit(1); }
+	char line[512];
+	while (fgets(line, sizeof line, f)) {
+		char *h = strchr(line, '#');
+		if (h) *h = 0;
+		ev_t e; memset(&e, 0, sizeof e);
+		char kind[16], arg[256];
+		int n = sscanf(line, "%d %15s %255s", &e.frame, kind, arg);
+		if (n < 2) continue;
+		if (!strcmp(kind, "key")) {
+			e.kind = 'k';
+			sscanf(line, "%*d %*s %255s %i", arg, &e.a);
+			e.b = !strcmp(arg, "up");
+		} else if (!strcmp(kind, "mouse")) {
+			e.kind = 'm';
+			e.d = 0;
+			sscanf(line, "%*d %*s %d %d %i %d", &e.a, &e.b, &e.c, &e.d);
+		} else if (!strcmp(kind, "shot")) {
+			e.kind = 's';
+			snprintf(e.file, sizeof e.file, "%s", arg);
+		} else {
+			fprintf(stderr, "script: unknown '%s'\n", kind);
+			exit(1);
+		}
+		add_ev(e);
+	}
+	fclose(f);
+}
+
+static int stop_requested;
+
+int main(int argc, char **argv)
+{
+	const char *rom = NULL, *disk = NULL;
+	int frames = 60, stats = 0;
+	M = calloc(1, sizeof *M);
+	M->mhz = 58.0;
+	M->vram_penalty = 8;
+	for (int i = 1; i < argc; i++) {
+		const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
+		if (!strcmp(a, "--rom") && v) { rom = v; i++; }
+		else if (!strcmp(a, "--disk") && v) { disk = v; i++; }
+		else if (!strcmp(a, "--frames") && v) { frames = atoi(v); i++; }
+		else if (!strcmp(a, "--mhz") && v) { M->mhz = atof(v); i++; }
+		else if (!strcmp(a, "--script") && v) { load_script(v); i++; }
+		else if (!strcmp(a, "--shot") && v) {
+			ev_t e; memset(&e, 0, sizeof e);
+			if (sscanf(v, "%d:%255s", &e.frame, e.file) != 2) { fprintf(stderr, "--shot N:file.png\n"); return 1; }
+			e.kind = 's';
+			add_ev(e);
+			i++;
+		}
+		else if (!strcmp(a, "--stats")) stats = 1;
+		else if (!strcmp(a, "--quiet")) M->quiet = 1;
+		else { fprintf(stderr, "usage: see the head of src/emu/main.c\n"); return 1; }
+	}
+	if (!rom) { fprintf(stderr, "--rom is required\n"); return 1; }
+	FILE *f = fopen(rom, "rb");
+	if (!f) { perror(rom); return 1; }
+	size_t rn = fread(M->rom, 1, ROM_SIZE, f);
+	if (!feof(f) && fgetc(f) != EOF) { fprintf(stderr, "%s: larger than %u bytes\n", rom, ROM_SIZE); return 1; }
+	fclose(f);
+	(void)rn;
+	if (disk) {
+		M->disk = fopen(disk, "r+b");
+		if (!M->disk) { perror(disk); return 1; }
+		fseek(M->disk, 0, SEEK_END);
+		M->disk_sectors = (uint32_t)(ftell(M->disk) / 512);
+	}
+
+	m68k_init();
+	m68k_set_cpu_type(M68K_CPU_TYPE_68000);
+	machine_reset();
+
+	static uint8_t rgb[1024 * 768 * 3];
+	uint64_t busy_cycles = 0;
+	for (M->frame = 0; M->frame < (uint32_t)frames && !stop_requested; ) {
+		for (int i = 0; i < n_evs; i++) {
+			if (evs[i].frame != (int)M->frame) continue;
+			if (evs[i].kind == 'k') input_key(evs[i].a, evs[i].b);
+			if (evs[i].kind == 'm') input_mouse(evs[i].a, evs[i].b, evs[i].c, evs[i].d);
+		}
+		int H, V, lt; double lu;
+		video_timing(M->mode_live, &H, &V, &lt, &lu);
+		double cyc_line = lu * M->mhz, carry = 0;
+		for (M->line = 0; M->line < lt; M->line++) {
+			if (M->line == V) {               /* start of vblank: latch, IRQ, frame shots */
+				video_latch();
+				for (int i = 0; i < n_evs; i++)
+					if (evs[i].kind == 's' && evs[i].frame == (int)M->frame) {
+						int w, h;
+						video_render(rgb, &w, &h);
+						if (png_write(evs[i].file, rgb, w, h)) { perror(evs[i].file); return 1; }
+					}
+				M->irq_stat |= IRQ_VBL;
+				machine_update_irq();
+			}
+			carry += cyc_line;
+			int c = (int)carry;
+			carry -= c;
+			int ran = m68k_execute(c);
+			M->cycle_base += (uint64_t)ran;
+			busy_cycles += (uint64_t)ran;
+			machine_poll_events();
+		}
+		M->frame++;
+		if (stop_requested) break;
+	}
+	if (stats) {
+		fprintf(stderr, "malvina: %u frames, %.1f MHz 68000-eq, %.3f s emulated\n",
+		        M->frame, M->mhz, (double)M->cycle_base / M->mhz / 1e6);
+		static const char *names[7] = { "", "fill", "copy", "copy_key", "blend", "glyph", "gradv" };
+		for (int i = 1; i < 7; i++)
+			if (M->blit_px[i])
+				fprintf(stderr, "  blit %-8s %10llu px\n", names[i], (unsigned long long)M->blit_px[i]);
+	}
+	return 0;
+}
+
+/* SYS.DEBUG 0x04 = stop (called from machine.c through stdout hook) */
+void malvina_stop(void) { stop_requested = 1; m68k_end_timeslice(); }

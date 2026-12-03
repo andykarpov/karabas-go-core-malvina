@@ -1,0 +1,46 @@
+# Ф1 demo: move to the title of 'Файлы' (visible part right of 'Malvina'), drag it left-down, release
+10 mouse 20 -9 0
+11 mouse 20 -9 0
+12 mouse 20 -9 0
+13 mouse 20 -9 0
+14 mouse 20 -9 0
+15 mouse 20 -9 0
+16 mouse 20 -9 0
+17 mouse 20 -9 0
+18 mouse 20 -9 0
+19 mouse 20 -7 0
+30 mouse 0 0 1
+31 mouse -8 6 1
+32 mouse -8 6 1
+33 mouse -8 6 1
+34 mouse -8 6 1
+35 mouse -8 6 1
+36 mouse -8 6 1
+37 mouse -8 6 1
+38 mouse -8 6 1
+39 mouse -8 6 1
+40 mouse -8 6 1
+41 mouse -8 6 1
+42 mouse -8 6 1
+43 mouse -8 6 1
+44 mouse -8 6 1
+45 mouse -8 6 1
+46 mouse -8 6 1
+47 mouse -8 6 1
+48 mouse -8 6 1
+49 mouse -8 6 1
+50 mouse -8 6 1
+51 mouse -8 6 1
+52 mouse -8 6 1
+53 mouse -8 6 1
+54 mouse -8 6 1
+55 mouse -8 6 1
+56 mouse -8 6 1
+57 mouse -8 6 1
+58 mouse -8 6 1
+59 mouse -8 6 1
+60 mouse -8 6 1
+62 mouse 0 0 0
+5 shot build/f1-start.png
+45 shot build/f1-drag.png
+90 shot build/f1-end.png

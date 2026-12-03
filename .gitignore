@@ -1,2 +1,5 @@
+/build/
 /src/fit/build/
 /src/sim/cpu/build/
+/src/emu/build/
+/src/sw/build/
