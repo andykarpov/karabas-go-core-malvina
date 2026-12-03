@@ -15,8 +15,8 @@ include "os/exec_types.h"
 3 mv_tid_t mv_task_self(void)
 4 void mv_task_exit(int32_t code)  # does not return
 5 mv_err_t mv_task_wait(mv_tid_t t, int32_t *code, uint32_t timeout_us)  # a task of this process
-6 mv_err_t mv_task_kill(uint32_t id)  # stops a task (a process: all of it); not one of the system's
-7 mv_err_t mv_task_info(uint32_t id, struct mv_task_info *info)  # id 0: the caller
+6 mv_err_t mv_task_kill(mv_tid_t id)  # stops a task (a process: all of it); not one of the system's
+7 mv_err_t mv_task_info(mv_tid_t id, struct mv_task_info *info)  # id 0: the caller
 8 int32_t mv_task_list(uint32_t *ids, uint32_t max)  # the ids of all tasks; the number of them
 9 mv_err_t mv_task_priority(mv_tid_t t, int32_t priority)
 

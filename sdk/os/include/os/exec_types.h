@@ -28,7 +28,7 @@ struct mv_spawn {                       /* a new task in the calling process (a 
 
 struct mv_task_info {
 	uint32_t size;
-	uint32_t id;                    /* unique since boot */
+	mv_tid_t id;                    /* the task id (mv_tid_t) */
 	mv_tid_t process;               /* the id of the process (its first task) */
 	uint8_t state;                  /* MV_TASK_* */
 	int8_t priority;

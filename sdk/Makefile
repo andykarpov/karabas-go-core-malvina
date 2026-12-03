@@ -257,8 +257,12 @@ linktest: $(B)/crt0.o $(LIBMV) $(LIBGCC) $(EMU) tools/mklib.py tools/bind.py $(w
 		--build-id=none --no-warn-rwx-segments -z noexecstack -o $(LT)/demo_lib.elf $(LT)/demo_table.o $(LT)/demo_lib.o $(LIBGCC)
 	@for base in 0x10000 0x23400; do \
 		python3 tools/bind.py $(LT)/prog.elf $(LT)/demo_lib.elf $(LT)/demo.imp $(LT)/linktest.mvx --base $$base --cross $(CROSS) && \
-		$(EMU) --load $(LT)/linktest.mvx --frames 60 --quiet | grep -E "WRONG|LINKTEST" || exit 1; \
+		$(EMU) --load $(LT)/linktest.mvx --frames 60 --quiet > $(LT)/out.txt; \
+		grep -E "WRONG$$" $(LT)/out.txt; \
+		[ "$$(grep -c . $(LT)/out.txt)" = 14 ] && [ "$$(grep -cx 'LINKTEST END 0 WRONG' $(LT)/out.txt)" = 1 ] || \
+			{ echo "linktest: FAILED at base $$base"; cat $(LT)/out.txt; exit 1; }; \
 	done
+	@tests/linktest/bindcheck.sh $(LT) $(CROSS)
 	@tests/linktest/lockcheck.sh
 .PHONY: linktest
 # О0: a vbcc half using picolibc (printf, varargs on the draft stdarg.h) and the vbcc runtime helpers

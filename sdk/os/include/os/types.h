@@ -56,7 +56,11 @@ typedef uint32_t mv_color_t;            /* 0xAARRGGBB; AA = 255 opaque */
 #define MV_ARGB(a, r, g, b) ((uint32_t)(a) << 24 | (uint32_t)(r) << 16 | (uint32_t)(g) << 8 | (uint32_t)(b))
 
 /* Tasks and processes are named by ids (> 0, like a POSIX pid): an id of a task that has ended gives
- * MV_ESRCH, never a crash. A process id is the id of its first task. 0 = "the system" where it fits. */
+ * MV_ESRCH, never a crash. A process id is the id of its first task. 0 = "the system" where it fits.
+ * An id = slot in the task table (low 8 bits) + a generation (the bits above, 1..0x7FFFFF): a freed
+ * slot comes back with the next generation, so an old id names no new task until the generation wraps
+ * (8 million starts of that slot). The lookup is a table index + compare: no lock, so mv_signal works
+ * from an interrupt handler. */
 typedef int32_t mv_tid_t;
 
 /* Other handles are pointers to objects of the OS; their insides are not part of the ABI. They live

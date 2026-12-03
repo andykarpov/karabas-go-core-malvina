@@ -9,6 +9,7 @@ loaded image:
   R_68K_32 to an undefined weak symbol (0)           -> left as it is (the code tests it for 0)
   R_68K_32 to anything else                          -> relocated: word += base
   R_68K_PC* inside the image                         -> nothing to do
+  R_68K_TLS_LE32 / LDO32 (picolibc with TLS)         -> nothing to do: offsets in the TLS block
   anything else (PC-relative to an import, 8 / 16-bit absolute inside the image) -> an error
 The output is an MVX1 file (what the emulator loads) with the program at --base and the library after it.
 usage: bind.py prog.elf lib.elf lib.imp out.mvx --base 0x10000 [--cross m68k-linux-gnu-]"""
@@ -63,7 +64,9 @@ def relocate(what, relocs, img, base, imports, errs):
         if off >= len(img):
             continue                              # a relocation of .bss or of debug sections: not loaded
         imp = imports.get(name)
-        if typ == 'R_68K_32':
+        if typ == 'R_68K_32' and off & 1:
+            errs.append(f'{what} {off:06X}: a 32-bit word at an odd offset (MVX2 needs even ones)')
+        elif typ == 'R_68K_32':
             if imp:
                 if struct.unpack_from('>i', img, off)[0] != add:
                     errs.append(f'{what} {off:06X}: import {name}: the word is not the addend {add}')
@@ -75,18 +78,14 @@ def relocate(what, relocs, img, base, imports, errs):
                 n += 1
         elif imp:
             errs.append(f'{what} {off:06X}: {typ} to the import {name} (only 32-bit absolute references can be bound)')
-        elif typ.startswith('R_68K_PC'):
-            pass
+        elif typ.startswith('R_68K_PC') or typ in ('R_68K_TLS_LE32', 'R_68K_TLS_LDO32'):
+            pass                                  # PC-relative inside the image; TLS: offsets in the task's
+                                                  # TLS block, fixed by the static link
         elif ndx not in ('ABS', 'UND'):
             errs.append(f'{what} {off:06X}: {typ} to {name or "?"} cannot be relocated')
     return sites, n
 
 def main():
-    if sys.argv[1] == '--libbase':          # where the library goes: after the bss of the program
-        cross = arg('--cross', 'm68k-linux-gnu-')
-        syms = elf_info(cross, sys.argv[2])[0]
-        print('0x%X' % ((int(arg('--base'), 0) + syms['__bss_end'][0] + 0x1FF) // 0x100 * 0x100))
-        return
     prog, lib, impf, out = sys.argv[1:5]
     cross, base = arg('--cross', 'm68k-linux-gnu-'), int(arg('--base'), 0)
     imports = {}
