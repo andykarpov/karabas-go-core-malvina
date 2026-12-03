@@ -9,11 +9,48 @@ EMU     := $(ROOT)/src/emu/build/malvina-emu
 # plain 68000 code, no host (glibc / Linux) defaults
 ARCH    := -m68000 -fno-pic -fno-pie -fno-stack-protector -fno-builtin -ffreestanding -U_FORTIFY_SOURCE -U__linux__ -Ulinux
 CFLAGS  := $(ARCH) -Os -Wall -Wextra -nostdinc -isystem $(shell $(CC) -print-file-name=include)
-LDFLAGS := -T ld/mvx.ld -no-pie --build-id=none --no-warn-rwx-segments
+LDFLAGS := -T ld/mvx.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack
 
+.DEFAULT_GOAL := all
 EXAMPLES := $(notdir $(wildcard examples/*))
 
-all: $(patsubst %,$(B)/%.mvx,$(EXAMPLES))
+# ---------------------------------------------------------------- libgcc for the plain 68000 (Ф6.2)
+# Ubuntu's m68k libgcc is 68020+: ours = 32-bit mul / div from gcc 13.3.0 lb1sf68.S (asm), long double
+# (96-bit, through double) from its fpgnulib.c with EXTFLOAT, and compiler-rt 18.1.8 for the 64-bit
+# integers and float / double except division (rt/divdf3.c, divsf3.c, bit by bit: compiler-rt's is
+# 4-8x slower on the 68000) (exact IEEE: lb1sf68's own soft float loses the sign of zero, gives
+# NaN for inf / x and for float overflow, and fpgnulib turns inf into finite numbers: tests/rttest).
+# Linked as -lgcc from $(B)/lib.
+GCCRT   := third_party/gcc-13.3.0
+CRT     := third_party/compiler-rt-18.1.8
+LB1     := mulsi3 udivsi3 divsi3 umodsi3 modsi3
+CRTSRC  := muldi3 divdi3 udivdi3 moddi3 umoddi3 udivmoddi4 divmoddi4 ashldi3 ashrdi3 lshrdi3 negdi2 cmpdi2 \
+           ucmpdi2 clzsi2 ctzsi2 clzdi2 ctzdi2 popcountsi2 popcountdi2 ffsdi2 floatdidf floatdisf floatundidf \
+           floatundisf fixdfdi fixsfdi fixunsdfdi fixunssfdi fixunsdfsi fixunssfsi bswapsi2 bswapdi2 \
+           adddf3 addsf3 subdf3 subsf3 muldf3 mulsf3 comparedf2 comparesf2 extendsfdf2 \
+           truncdfsf2 floatsidf floatsisf floatunsidf floatunsisf fixdfsi fixsfsi negdf2 negsf2 fp_mode
+RTOBJ   := $(patsubst %,$(B)/rt/lb1_%.o,$(LB1)) $(B)/rt/xfgnulib.o $(B)/rt/mv_divdf3.o $(B)/rt/mv_divsf3.o \
+           $(patsubst %,$(B)/rt/crt_%.o,$(CRTSRC))
+LIBGCC  := $(B)/lib/libgcc.a
+RTFLAGS := $(ARCH) -O2 -nostdinc -D_LIBC_LIMITS_H_ -isystem $(shell $(CC) -print-file-name=include) \
+           -isystem $(shell $(CC) -print-file-name=include-fixed)
+
+$(B)/rt $(B)/lib:
+	mkdir -p $@
+$(B)/rt/lb1_%.o: $(GCCRT)/lb1sf68.S | $(B)/rt
+	$(CC) $(ARCH) -DL_$* -c -o $@ $<
+$(B)/rt/xfgnulib.o: $(GCCRT)/fpgnulib.c | $(B)/rt
+	$(CC) $(RTFLAGS) -DEXTFLOAT -c -o $@ $<
+$(B)/rt/mv_%.o: rt/%.c | $(B)/rt
+	$(CC) $(RTFLAGS) -Wall -Wextra -c -o $@ $<
+$(B)/rt/crt_%.o: $(CRT)/%.c | $(B)/rt
+	$(CC) $(RTFLAGS) -w -c -o $@ $<
+$(LIBGCC): $(RTOBJ) | $(B)/lib
+	rm -f $@
+	$(CROSS)ar rcs $@ $^
+
+
+all: $(LIBGCC) $(patsubst %,$(B)/%.mvx,$(EXAMPLES))
 
 $(B):
 	mkdir -p $@
@@ -40,3 +77,17 @@ check: all $(EMU)
 	done; exit $$fail
 
 .PHONY: all check
+
+# ---------------------------------------------------------------- libgcc test: host output = target output
+$(B)/rttest.mvx: tests/rttest/rttest.c $(B)/crt0.o $(LIBGCC) ld/mvx.ld
+	$(CC) $(CFLAGS) -O2 -c -o $(B)/rttest.o $<
+	$(LD) $(LDFLAGS) -o $(B)/rttest.elf $(B)/crt0.o $(B)/rttest.o -L$(B)/lib -lgcc
+	python3 tools/mkmvx.py $(B)/rttest.elf $@ --cross $(CROSS)
+$(B)/rttest_host: tests/rttest/rttest.c | $(B)
+	gcc -DHOST -O2 -ffp-contract=off -fno-builtin -o $@ $<
+rttest: $(B)/rttest.mvx $(B)/rttest_host $(EMU)
+	@$(B)/rttest_host > $(B)/rttest_host.txt
+	@timeout 300 $(EMU) --load $(B)/rttest.mvx --frames 100000 --quiet > $(B)/rttest_emu.txt
+	@if cmp -s $(B)/rttest_host.txt $(B)/rttest_emu.txt; then echo "rttest OK (emulator = host)"; \
+	 else echo "rttest FAIL"; diff $(B)/rttest_host.txt $(B)/rttest_emu.txt; exit 1; fi
+.PHONY: rttest
