@@ -144,8 +144,42 @@ done:	move.l	#0,0xE0000C		| timer off
 	move.l	sw_count,%d0
 	rts
 
+| stop_run(n): supervisor idle as the kernel will do it - stop #$2000 until the TIMER interrupt,
+| n times; returns the number of wake-ups (each wake-up must come from the interrupt: the handler
+| counts, the loop checks the count moved)
+	.global	stop_run, stop_irqs, stop_bad
+stop_run:
+	move.l	4(%sp),%d1
+	move.w	#0x2700,%sr
+	move.l	(30*4).w,old_vec
+	move.l	#irq6s,(30*4).w
+	clr.l	stop_irqs
+	clr.l	stop_bad
+	move.w	#0x3F,0xE00008
+	move.w	#0x10,0xE0000A
+	move.l	#200,0xE0000C
+	moveq	#0,%d0
+1:	move.l	stop_irqs,%d2
+	stop	#0x2000			| supervisor, all levels on: sleeps until an interrupt
+	cmp.l	stop_irqs,%d2
+	bne.s	2f
+	addq.l	#1,stop_bad		| woke up without the handler running
+2:	addq.l	#1,%d0
+	cmp.l	%d1,%d0
+	bne.s	1b
+	move.w	#0x2700,%sr
+	move.l	#0,0xE0000C
+	move.w	#0,0xE0000A
+	move.l	old_vec,(30*4).w
+	rts
+irq6s:	move.w	#0x10,0xE00008
+	addq.l	#1,stop_irqs
+	rte
+
 	.bss
 	.align	2
+stop_irqs:	.space	4
+stop_bad:	.space	4
 task_rec:	.space	16		| per task: counter, errors
 sw_count:	.space	4
 sw_limit:	.space	4
