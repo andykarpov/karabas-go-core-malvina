@@ -190,3 +190,14 @@ $(B)/exit7.mvx: ../tests/loader/exit7.c $(B)/crt0.o $(LIBMV) $(LIBMVFS) $(LIBGCC
 loadertest: $(B)/loader.rom $(B)/exit7.mvx all $(EMU)
 	@../tests/loader/run_loader.sh
 .PHONY: loader loadertest
+
+# ---------------------------------------------------------------- the project template (Ф6.7), built outside the SDK tree
+templatetest: $(LIBMV) $(LIBMVFS) $(LIBGCC) $(B)/crt0.o $(EMU)
+	@rm -rf $(B)/tpl && mkdir -p $(B)/tpl && cp template/* $(B)/tpl/
+	@printf '30 key down 4\n31 key up 4\n' > $(B)/tpl/key.script
+	@$(MAKE) -s -C $(B)/tpl SDK=$(CURDIR) >/dev/null
+	@out=$$($(EMU) --load $(B)/tpl/build/myprog.mvx --frames 100 --quiet --script $(B)/tpl/key.script --final-shot $(B)/tpl/frame.png); \
+	 if [ "$$out" = "$$(printf 'myprog: waiting for a key\nmyprog: key '"'"'a'"'"', bye')" ]; then echo "template OK"; \
+	 else echo "template FAIL:"; echo "$$out"; exit 1; fi
+	@$(MAKE) -s -C $(B)/tpl SDK=$(CURDIR) disk >/dev/null && MTOOLS_SKIP_CHECK=1 mdir -b -i $(B)/tpl/build/disk.img :: | grep -q AUTORUN.MVX && echo "template disk OK"
+.PHONY: templatetest
