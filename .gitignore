@@ -40,3 +40,5 @@
 /src/*.html
 /src/kg_*.stamp
 /src/roms/
+build_map_timing.twx
+webtalk.log
