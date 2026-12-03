@@ -1,0 +1,67 @@
+/* Malvina OS: types shared by all OS libraries (О0 specification, docs/OS-PLAN.md).
+ *
+ * ABI rules (docs/OS-PLAN.md 3.3, checked by tools/apicheck.py and tools/mklib.py):
+ *  - every structure that crosses the OS boundary uses fixed-width types only: no int / long / short,
+ *    no enum, no bool, no bitfields (gcc and vbcc agree on these; the rest may drift);
+ *  - an extensible structure starts with  uint32_t size;  = sizeof as the caller knows it. The OS reads
+ *    only that many bytes and fills only that many: old programs keep working when a field is added at
+ *    the end. Structures that will never grow say  / * fixed * /  on their first line;
+ *  - no structure by value in arguments or results; callbacks return integers only;
+ *  - results: >= 0 success (a value or 0), < 0 an error, MV_E* below (= minus the errno of picolibc);
+ *  - strings are UTF-8, zero-terminated; sizes in bytes unless the name says otherwise;
+ *  - time: microseconds since boot (uint64_t), wall clock: seconds since 1970-01-01 UTC (int64_t). */
+#ifndef OS_TYPES_H
+#define OS_TYPES_H
+#include <stdint.h>
+#include <stddef.h>
+
+typedef int32_t mv_err_t;               /* >= 0 ok, < 0 MV_E* */
+
+#define MV_OK         0
+#define MV_EPERM     -1                 /* not allowed (not the owner, a system object) */
+#define MV_ENOENT    -2                 /* no such file / name */
+#define MV_EINTR     -4                 /* a wait ended by a signal or a break */
+#define MV_EIO       -5                 /* device error */
+#define MV_EBADF     -9                 /* not an open descriptor / handle */
+#define MV_ENOMEM   -12                 /* no memory */
+#define MV_EACCES   -13                 /* read-only, protected */
+#define MV_EFAULT   -14                 /* a bad pointer (best effort: no MMU) */
+#define MV_EBUSY    -16                 /* in use (a layer, a sprite, a volume) */
+#define MV_EEXIST   -17                 /* already exists */
+#define MV_ENOTDIR  -20
+#define MV_EISDIR   -21
+#define MV_EINVAL   -22                 /* a bad argument */
+#define MV_ENFILE   -23                 /* the system table is full */
+#define MV_EMFILE   -24                 /* too many open descriptors in this process */
+#define MV_ENOSPC   -28                 /* no space on the volume */
+#define MV_EPIPE    -32                 /* the other end of a pipe is closed */
+#define MV_ERANGE   -34                 /* a value / buffer too small */
+#define MV_ENOSYS   -88                 /* not in this version of the OS */
+#define MV_ENOTEMPTY -90
+#define MV_ETIMEDOUT -116               /* a wait with a timeout ended without the event */
+#define MV_ENOMEDIUM -123               /* no card / no image */
+#define MV_EMEDIUMCHANGED -124          /* the medium was changed under an open file */
+
+#define MV_FOREVER   0xFFFFFFFFu        /* a timeout that never ends */
+
+typedef struct mv_rect {                /* fixed */
+	int16_t x, y;
+	int16_t w, h;
+} mv_rect_t;
+
+typedef uint32_t mv_color_t;            /* 0xAARRGGBB; AA = 255 opaque */
+#define MV_RGB(r, g, b)     (0xFF000000u | (uint32_t)(r) << 16 | (uint32_t)(g) << 8 | (uint32_t)(b))
+#define MV_ARGB(a, r, g, b) ((uint32_t)(a) << 24 | (uint32_t)(r) << 16 | (uint32_t)(g) << 8 | (uint32_t)(b))
+
+/* Handles are pointers to objects of the OS; their insides are not part of the ABI. */
+typedef struct mv_task mv_task_t;
+typedef struct mv_port mv_port_t;
+typedef struct mv_sem mv_sem_t;
+typedef struct mv_lib mv_lib_t;
+typedef struct mv_surface mv_surface_t;
+typedef struct mv_font mv_font_t;
+typedef struct mv_win mv_win_t;
+typedef struct mv_stream mv_stream_t;
+typedef struct mv_catalog mv_catalog_t;
+
+#endif

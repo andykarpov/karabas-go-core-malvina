@@ -1,5 +1,5 @@
 # О0 linktest: a library as an OS library will be declared
-lib demo 1
+lib demo 250
 1 long demo_add(long a, long b)
 2 const char *demo_name(void)
 3 long demo_apply(long (*fn)(long), long x)

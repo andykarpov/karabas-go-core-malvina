@@ -79,6 +79,13 @@ $(EMU):
 check: all $(EMU)
 	tools/check_examples.sh
 	python3 tools/docsync.py ../docs/SDK.md && echo "docs/SDK.md: code = the files"
+	@$(MAKE) -s apicheck
+
+# О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
+apicheck: $(PICO)/lib/libc.a
+	@if [ ! -x $(VBCC) ]; then echo "apicheck: no vbcc ($(VBCC)), skipped"; exit 0; fi; \
+	python3 tools/apicheck.py $(ROOT)/build/o0/os $(VBCC) $(PICO)/include tests/abitest/vbcc
+.PHONY: apicheck
 
 .PHONY: all check
 

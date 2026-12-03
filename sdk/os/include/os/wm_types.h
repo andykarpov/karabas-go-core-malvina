@@ -1,0 +1,87 @@
+/* Malvina OS: types of the wm library (windows, events, screen, sprites, clipboard). О0 specification.
+ * The window server owns the hardware windows, sprites and the palette; programs ask it by calls that
+ * become messages. Each window has its own surface, so moving or covering windows never asks the
+ * program to redraw. The server keeps the active window and the one being dragged on hardware layers;
+ * the others it bakes into the desktop (with their shadows) when they change (mv_win_update). */
+#ifndef OS_WM_TYPES_H
+#define OS_WM_TYPES_H
+#include "os/gfx_types.h"
+
+#define MV_WIN_DECOR      0x0001        /* title bar, frame, close / minimise by the server */
+#define MV_WIN_RESIZE     0x0002        /* the user may resize it */
+#define MV_WIN_SHADOW     0x0004
+#define MV_WIN_TOPMOST    0x0008        /* above normal windows (panels, notifications) */
+#define MV_WIN_NOFOCUS    0x0010        /* never takes the keyboard (tooltips, menus of the toolkit) */
+#define MV_WIN_FULLSCREEN 0x0020        /* the whole screen, no desktop behind (games, players) */
+#define MV_WIN_LAYER      0x0040        /* always on its own hardware layer (video): MV_EBUSY if none is free */
+#define MV_WIN_HIDDEN     0x0080        /* opened hidden: mv_win_show later */
+
+struct mv_win_new {
+	uint32_t size;
+	const char *title;              /* UTF-8 */
+	int32_t x, y;                   /* MV_WIN_CENTER: centred */
+	int32_t w, h;                   /* the content area */
+	uint32_t flags;                 /* MV_WIN_* */
+	uint32_t format;                /* of the content: MV_FMT_RGB565 (usual), MV_FMT_ARGB4444 (shaped), MV_FMT_CLUT8 */
+	uint32_t alpha;                 /* 255 opaque */
+	int32_t min_w, min_h;           /* MV_WIN_RESIZE limits */
+};
+#define MV_WIN_CENTER   (-32768)
+
+#define MV_EV_KEY_DOWN    1             /* key: HID usage, mods; repeats come as more KEY_DOWN */
+#define MV_EV_KEY_UP      2
+#define MV_EV_CHAR        3             /* ch: a Unicode character from the current keymap */
+#define MV_EV_MOUSE_MOVE  4             /* x, y in the content; buttons */
+#define MV_EV_BUTTON_DOWN 5             /* button: 1 left, 2 right, 3 middle */
+#define MV_EV_BUTTON_UP   6
+#define MV_EV_WHEEL       7             /* dy (+ away from the user), dx */
+#define MV_EV_ENTER       8
+#define MV_EV_LEAVE       9
+#define MV_EV_FOCUS_IN    10
+#define MV_EV_FOCUS_OUT   11
+#define MV_EV_CLOSE       12            /* the user asked to close it; the program decides */
+#define MV_EV_RESIZE      13            /* w, h: the new size; mv_win_surface gives the new surface */
+#define MV_EV_MOVE        14
+#define MV_EV_DROP        15            /* text: a path dropped on the window */
+#define MV_EV_SCREEN      16            /* the screen mode changed */
+
+#define MV_MOD_SHIFT  0x0001
+#define MV_MOD_CTRL   0x0002
+#define MV_MOD_ALT    0x0004
+#define MV_MOD_GUI    0x0008
+#define MV_MOD_CAPS   0x0010
+
+struct mv_event {
+	uint32_t size;
+	uint32_t type;                  /* MV_EV_* */
+	mv_win_t *win;
+	uint32_t time_ms;               /* since boot */
+	uint32_t mods;                  /* MV_MOD_* */
+	int32_t x, y;
+	int32_t dx, dy;
+	int32_t w, h;
+	uint32_t key;                   /* HID usage */
+	uint32_t ch;                    /* Unicode */
+	uint32_t button, buttons;
+	char text[256];                 /* MV_EV_DROP */
+};
+
+#define MV_CURSOR_ARROW 0
+#define MV_CURSOR_TEXT  1
+#define MV_CURSOR_WAIT  2
+#define MV_CURSOR_HAND  3
+#define MV_CURSOR_MOVE  4
+#define MV_CURSOR_SIZE_H 5
+#define MV_CURSOR_SIZE_V 6
+#define MV_CURSOR_NONE  255
+
+struct mv_screen_info {
+	uint32_t size;
+	uint32_t w, h;                  /* 800 x 600 or 640 x 480 */
+	uint32_t hz;
+	uint32_t layers, layers_free;   /* hardware windows: 8 */
+	uint32_t sprites, sprites_free; /* 4; sprite 0 is the cursor */
+	mv_rect_t work;                 /* the screen without the panel */
+};
+
+#endif

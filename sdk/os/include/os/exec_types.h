@@ -1,0 +1,84 @@
+/* Malvina OS: types of the exec library (tasks, signals, ports, semaphores, memory). О0 specification. */
+#ifndef OS_EXEC_TYPES_H
+#define OS_EXEC_TYPES_H
+#include "os/types.h"
+
+/* Priorities: -128..127, higher runs first; equal ones share the CPU in 5 ms slices. */
+#define MV_PRI_IDLE    -128
+#define MV_PRI_NORMAL     0
+#define MV_PRI_UI        10             /* the window server, the terminal */
+#define MV_PRI_AUDIO     20             /* the mixer */
+
+struct mv_spawn {                       /* a new task in the calling process (a thread) */
+	uint32_t size;                  /* sizeof(struct mv_spawn) */
+	int32_t (*entry)(void *arg);    /* its result is the exit code of the task */
+	void *arg;
+	uint32_t stack_size;            /* 0 = 16 KB; the OS adds guard words and checks them */
+	int8_t priority;
+	uint8_t reserved[3];
+	const char *name;               /* copied; up to 31 bytes shown */
+};
+
+#define MV_TASK_RUNNING  1
+#define MV_TASK_READY    2
+#define MV_TASK_WAITING  3
+#define MV_TASK_DONE     4
+
+#define MV_EXIT_CRASHED  0x40000000     /* bit in an exit code: the task was stopped by an exception */
+
+struct mv_task_info {
+	uint32_t size;
+	uint32_t id;                    /* unique since boot */
+	uint32_t process;               /* the id of the process (its first task) */
+	uint8_t state;                  /* MV_TASK_* */
+	int8_t priority;
+	uint8_t reserved[2];
+	uint32_t stack_size, stack_used;    /* the deepest the guard words show */
+	uint64_t cpu_us;                /* time on the CPU */
+	uint32_t mem_bytes;             /* SRAM it owns */
+	uint32_t vram_bytes;            /* video memory it owns */
+	int32_t exit_code;              /* MV_TASK_DONE: the code; crashed: MV_EXIT_CRASHED | vector << 16 */
+	uint32_t crash_pc;              /* crashed: where */
+	char name[32];
+};
+
+/* Signals: 32 bits per task. 0-15 belong to the OS (below), 16-31 are allocated by mv_signal_alloc. */
+#define MV_SIG_BREAK    (1u << 0)       /* Ctrl+C in its terminal / "stop" in the task list */
+#define MV_SIG_CHILD    (1u << 1)       /* a child process ended */
+#define MV_SIG_TIMER    (1u << 2)       /* mv_timer_* */
+#define MV_SIG_WINDOW   (1u << 3)       /* an event for one of its windows (wm) */
+#define MV_SIG_IO       (1u << 4)       /* a descriptor became ready (dos: mv_poll) */
+#define MV_SIG_USER_FIRST 16
+
+/* A message: the header of anything sent to a port; the payload follows it. */
+struct mv_msg {
+	uint32_t size;                  /* of the whole message, header included */
+	mv_port_t *reply;               /* where mv_msg_reply sends it back (NULL: no reply) */
+	uint32_t type;                  /* chosen by the protocol of the port */
+	uint32_t sender;                /* task id, filled by the OS */
+	struct mv_msg *next;            /* the OS's: a message is in one port at a time */
+};
+
+/* Memory flags */
+#define MV_MEM_CLEAR    0x0001          /* zero the block */
+#define MV_MEM_SHARED   0x0002          /* owned by the system: not freed when the task ends (mv_mem_give to hand it over) */
+#define MV_MEM_ALIGN16  0x0004          /* 16-byte aligned (default: 4) */
+#define MV_VRAM_SURFACE 0x0100          /* video memory for a surface: 32-byte aligned, kept in one 4 MB bank */
+
+struct mv_mem_info {
+	uint32_t size;
+	uint32_t sram_total, sram_free, sram_largest;
+	uint32_t vram_total, vram_free, vram_largest;
+};
+
+struct mv_os_info {
+	uint32_t size;
+	uint16_t version;               /* major << 8 | minor */
+	uint16_t build;
+	uint32_t cpu_hz;                /* 68000-equivalent */
+	uint32_t boot_flags;            /* MV_BOOT_* */
+	char name[16];                  /* "Malvina OS" */
+};
+#define MV_BOOT_SAFE    0x0001          /* safe mode: no autostart, default settings */
+
+#endif

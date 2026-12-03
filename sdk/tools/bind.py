@@ -52,7 +52,7 @@ def main():
         if typ != 'R_68K_32':
             errs.append(f'{sec} {off:06X}: {typ} to an import (only 32-bit absolute references can be bound)')
             continue
-        if lid != 1 or not 1 <= slot <= nslots:
+        if not 1 <= slot <= nslots:
             errs.append(f'{sec} {off:06X}: import lib {lid} slot {slot}: no such slot'); continue
         target = struct.unpack_from('>I', limg, 4 * slot)[0] + ofs
         i = off - load
