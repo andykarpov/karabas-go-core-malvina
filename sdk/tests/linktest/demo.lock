@@ -1,0 +1,6 @@
+1 func long demo_add(long a, long b)
+2 func const char *demo_name(void)
+3 func long demo_apply(long (*fn)(long), long x)
+4 data const char demo_table[16]
+5 func void *demo_copy(void *dst, const void *src, unsigned long n)
+6 func long long demo_mul64(long a, long b)

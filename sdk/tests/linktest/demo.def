@@ -1,0 +1,8 @@
+# О0 linktest: a library as an OS library will be declared
+lib demo 1
+1 long demo_add(long a, long b)
+2 const char *demo_name(void)
+3 long demo_apply(long (*fn)(long), long x)
+4 data const char demo_table[16]
+5 void *demo_copy(void *dst, const void *src, unsigned long n)
+6 long long demo_mul64(long a, long b)

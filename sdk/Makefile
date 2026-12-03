@@ -233,6 +233,24 @@ $(B)/swtest.mvx: tests/swtest/swtest.c tests/swtest/sw.S $(B)/crt0.o $(LIBMV) $(
 swtest: $(B)/swtest.mvx $(EMU)
 	@$(EMU) --load $< --frames 100 --quiet
 .PHONY: swtest
+# О0: OS libraries through load-time binding: def -> header / table / import symbols (mklib.py),
+# a program of gcc + vbcc halves, bind.py does what the MVX2 loader will do
+LT := $(ROOT)/build/o0/linktest
+linktest: $(B)/crt0.o $(LIBMV) $(LIBGCC) $(EMU) tools/mklib.py tools/bind.py $(wildcard tests/linktest/*)
+	@[ -x $(VBCC) ] || { echo "linktest: no vbcc ($(VBCC))"; exit 1; }
+	@python3 tools/mklib.py tests/linktest/demo.def $(LT) >/dev/null
+	@$(CC) $(CFLAGS) -I$(LT) -c -o $(LT)/prog.o tests/linktest/prog.c
+	@$(VBCC) -quiet -cpu=68000 -gas -elf -O=1 -I$(LT) tests/linktest/prog_v.c -o=$(LT)/prog_v.s
+	@$(CC) $(ARCH) -c -o $(LT)/prog_v.o $(LT)/prog_v.s
+	@$(LD) $(LDFLAGS) --emit-relocs -o $(LT)/prog.elf $(B)/crt0.o $(LT)/prog.o $(LT)/prog_v.o $(LT)/demo_imports.ld $(LIBS)
+	@$(CC) $(CFLAGS) -I$(LT) -c -o $(LT)/demo_lib.o tests/linktest/demo_lib.c
+	@$(CC) $(ARCH) -c -o $(LT)/demo_table.o $(LT)/demo_table.S
+	@$(LD) -T tests/linktest/lib.ld --defsym LIBBASE=$$(python3 tools/bind.py --libbase $(LT)/prog.elf --cross $(CROSS)) \
+		--build-id=none --no-warn-rwx-segments -z noexecstack -o $(LT)/demo_lib.elf $(LT)/demo_table.o $(LT)/demo_lib.o $(LIBGCC)
+	@python3 tools/bind.py $(LT)/prog.elf $(LT)/demo_lib.elf $(LT)/linktest.mvx --cross $(CROSS)
+	@$(EMU) --load $(LT)/linktest.mvx --frames 60 --quiet
+	@tests/linktest/lockcheck.sh
+.PHONY: linktest
 loadertest: $(B)/loader.rom $(B)/exit7.mvx all $(EMU)
 	@../tests/loader/run_loader.sh
 .PHONY: loader loadertest
