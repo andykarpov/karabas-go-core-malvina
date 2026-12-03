@@ -13,7 +13,7 @@
 #define VWIN_SIZE   (4u << 20)
 #define IO_BASE     0xE00000u
 
-#define N_WIN 16
+#define N_WIN 8           /* windows (docs/HW.md: 0-7; registers of 8-15 ignored) */
 #define N_SPR 4
 
 enum { IRQ_INPUT = 1, IRQ_BLK = 2, IRQ_VBL = 4, IRQ_BLIT = 8, IRQ_TIMER = 16 };

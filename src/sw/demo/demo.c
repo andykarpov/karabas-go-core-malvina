@@ -133,8 +133,8 @@ static void set_regs(void)
 	/* dock under the windows, wallpaper last */
 	hw[n].x = (int16_t)dock.x; hw[n].y = (int16_t)dock.y; hw[n].w = dock.s.w; hw[n].h = dock.s.h;
 	hw[n].base = dock.s.base; hw[n].stride = dock.s.stride; hw[n].ctrl = WIN_EN | dock.flags; n++;
-	hw[15].x = 0; hw[15].y = 0; hw[15].w = SCR_W; hw[15].h = SCR_H;
-	hw[15].base = wall.s.base; hw[15].stride = wall.s.stride; hw[15].ctrl = WIN_EN | WIN_ALPHA(255);
+	hw[VID_NWIN - 1].x = 0; hw[VID_NWIN - 1].y = 0; hw[VID_NWIN - 1].w = SCR_W; hw[VID_NWIN - 1].h = SCR_H;
+	hw[VID_NWIN - 1].base = wall.s.base; hw[VID_NWIN - 1].stride = wall.s.stride; hw[VID_NWIN - 1].ctrl = WIN_EN | WIN_ALPHA(255);
 	VID_SPR[0].x = (int16_t)cur_x; VID_SPR[0].y = (int16_t)cur_y;
 	VID_SPR[0].base = CURSOR_VRAM; VID_SPR[0].ctrl = 1;
 }

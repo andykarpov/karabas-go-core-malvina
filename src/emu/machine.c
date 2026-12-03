@@ -179,36 +179,7 @@ static uint16_t io_read(uint32_t a)
 		if (o == 0x04) return (uint16_t)(M->backcol >> 16);
 		if (o == 0x06) return (uint16_t)M->backcol;
 		if (o == 0x08) return M->vram_bank;
-		if (o >= 0x400 && o < 0x800) {
-			uint32_t p = M->palette[(o - 0x400) >> 2];
-			return (o & 2) ? (uint16_t)p : (uint16_t)(p >> 16);
-		}
-		if (o >= 0x1000 && o < 0x1200) {
-			win_t *w = &M->win[(o - 0x1000) >> 5];
-			switch (o & 0x1F) {
-			case 0x00: return w->ctrl;
-			case 0x02: return (uint16_t)w->x;
-			case 0x04: return (uint16_t)w->y;
-			case 0x06: return w->w;
-			case 0x08: return w->h;
-			case 0x0C: return (uint16_t)(w->base >> 16);
-			case 0x0E: return (uint16_t)w->base;
-			case 0x10: return w->stride;
-			}
-			return 0;
-		}
-		if (o >= 0x1200 && o < 0x1240) {
-			spr_t *s = &M->spr[(o - 0x1200) >> 4];
-			switch (o & 0xF) {
-			case 0x0: return s->ctrl;
-			case 0x2: return (uint16_t)s->x;
-			case 0x4: return (uint16_t)s->y;
-			case 0x8: return (uint16_t)(s->base >> 16);
-			case 0xA: return (uint16_t)s->base;
-			}
-			return 0;
-		}
-		break;
+		return 0;                           /* PALETTE, windows, sprites: write-only (docs/HW.md) */
 	}
 	case 0xE20000:
 		return blit_reg_read(off);
@@ -262,7 +233,7 @@ static void io_write(uint32_t a, uint16_t v)
 		else if (o >= 0x400 && o < 0x800) {
 			uint32_t *p = &M->palette[(o - 0x400) >> 2];
 			if (o & 2) set_lo(p, v); else set_hi(p, v);
-		} else if (o >= 0x1000 && o < 0x1200) {
+		} else if (o >= 0x1000 && o < 0x1000 + 0x20 * N_WIN) {
 			win_t *w = &M->win[(o - 0x1000) >> 5];
 			switch (o & 0x1F) {
 			case 0x00: w->ctrl = v; break;

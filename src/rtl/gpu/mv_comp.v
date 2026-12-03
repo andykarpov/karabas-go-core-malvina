@@ -8,7 +8,9 @@
 //            line_done = line N is in the output buffer)
 // One clock domain (clk = memory clock, ~100 MHz); the output buffer has its own read clock.
 // Verilog-2001 for XST.
-module mv_comp (
+module mv_comp #(
+	parameter NWIN = 8            // windows 0 .. NWIN - 1 (registers of the others written, never shown)
+) (
 	input             clk,
 	input             rst,
 	// CPU registers of the VIDEO block: word index = (byte offset from E10000) >> 1
@@ -90,7 +92,7 @@ always @(posedge clk) begin
 	end
 end
 
-// latch: copy the window RAM (128 clocks) and the small registers
+// latch: copy the window RAM (NWIN x 8 clocks) and the small registers
 reg [7:0] lcnt;              // 1..128 while copying word lcnt - 1
 assign latch_busy = lcnt != 8'd0 || latch;
 integer si;
@@ -109,7 +111,7 @@ always @(posedge clk) begin
 			spr_base[si] <= {spr_bh_c[si][8:0], spr_bl_c[si]};
 		end
 	end else if (lcnt != 8'd0)
-		lcnt <= lcnt == 8'd128 ? 8'd0 : lcnt + 8'd1;
+		lcnt <= lcnt == NWIN * 8 ? 8'd0 : lcnt + 8'd1;
 	if (lcnt != 8'd0)
 		wram_live[lcnt_m1] <= wram_cpu[lcnt_m1];
 end
@@ -194,7 +196,8 @@ reg        c3_v;
 reg  [9:0] c3_px;
 reg  [3:0] c3_l1, c3_l2;
 reg        c3_l1v, c3_l2v, c3_s1v, c3_s2v;
-reg  [8:0] c3_t1, c3_t2, c3_k1, c3_k2;
+reg  [3:0] c3_d1, c3_d2;     // distance to the shadow core (the table is read in C3: 100 MHz)
+reg  [8:0] c3_k1, c3_k2;
 // C4
 reg        c4_v;
 reg  [9:0] c4_px;
@@ -208,8 +211,8 @@ reg  [15:0] cov_c, shx_c;
 integer ci;
 always @* begin
 	for (ci = 0; ci < 16; ci = ci + 1) begin
-		cov_c[ci] = covy_f[ci] && px_s >= wx_f[ci] && px_s < wend_f[ci];
-		shx_c[ci] = shy_f[ci] && px_p1 >= wx_f[ci] && px_m8 <= wend_f[ci];  // x in [wx-1, wend+8]
+		cov_c[ci] = ci < NWIN && covy_f[ci] && px_s >= wx_f[ci] && px_s < wend_f[ci];
+		shx_c[ci] = ci < NWIN && shy_f[ci] && px_p1 >= wx_f[ci] && px_m8 <= wend_f[ci];  // x in [wx-1, wend+8]
 	end
 end
 
@@ -228,8 +231,8 @@ reg         c1b_v, c1b_last, c1b_tr;
 reg   [9:0] c1b_px;
 reg  [15:0] c1b_cov, c1b_cov2, c1b_s1m, c1b_s2m;
 
-wire [17:0] st1_w = c3_t1 * c3_k1;
-wire [17:0] st2_w = c3_t2 * c3_k2;
+wire [17:0] st1_w = shtab(c3_d1) * c3_k1;
+wire [17:0] st2_w = shtab(c3_d2) * c3_k2;
 // C2 -> C3: distance to the shadow core [wx + 8, wend - 1]
 wire signed [13:0] c2_pxs = {4'd0, c2_px};
 wire signed [13:0] x0a = $signed(wx_r[c2_s1]) + 14'sd8, x1a = $signed(wend_r[c2_s1]) - 14'sd1;
@@ -587,7 +590,7 @@ always @(posedge clk) begin
 				alpha_r[sw] <= f_ctrl[15:8];
 				sstep <= 4'd0;
 				sw <= sw + 4'd1;
-				if (sw == 4'd15) st <= S_SETS;
+				if (sw == NWIN - 1) st <= S_SETS;
 			end
 			default: ;
 			endcase
@@ -645,8 +648,8 @@ always @(posedge clk) begin
 		c3_v <= c2_v; c3_px <= c2_px;
 		c3_l1 <= c2_l1; c3_l1v <= c2_l1v; c3_l2 <= c2_l2; c3_l2v <= c2_l2v;
 		c3_s1v <= c2_s1v; c3_s2v <= c2_s2v;
-		c3_t1 <= shtab(dxa[3:0]); c3_k1 <= k_r[c2_s1];
-		c3_t2 <= shtab(dxb[3:0]); c3_k2 <= k_r[c2_s2];
+		c3_d1 <= dxa[3:0]; c3_k1 <= k_r[c2_s1];
+		c3_d2 <= dxb[3:0]; c3_k2 <= k_r[c2_s2];
 		// C3 -> C4 -> RAM
 		c4_v <= c3_v; c4_px <= c3_px;
 		c4_word <= {c3_l1v, c3_l1, c3_l2v, c3_l2,

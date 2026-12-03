@@ -9,7 +9,7 @@ FONT_BOLD := /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
 B := build
 OBJS := $(B)/crt0.o $(B)/libgcc68k.o $(B)/lib.o $(B)/gfx.o $(B)/font_ui.o $(B)/font_bold.o $(B)/demo.o
 
-all: $(B)/demo.rom $(B)/divtest.rom $(B)/iotest.rom
+all: $(B)/demo.rom $(B)/divtest.rom $(B)/iotest.rom $(B)/iotest_soc.rom
 
 LIBOBJS := $(B)/crt0.o $(B)/libgcc68k.o $(B)/lib.o
 
@@ -22,6 +22,14 @@ $(B)/%test.o: test/%test.c hw.h lib.h | $(B)
 $(B)/%test.elf: $(LIBOBJS) $(B)/%test.o link.ld
 	$(CC) $(LDFLAGS) -o $@ $(LIBOBJS) $(B)/$*test.o
 $(B)/%test.rom: $(B)/%test.elf
+	$(OBJCOPY) -O binary $< $@
+
+# iotest for the RTL SoC simulation (src/sim/soc, ~150k clocks/s): a 10 ms timer window instead of 100
+$(B)/iotest_soc.o: test/iotest.c hw.h lib.h | $(B)
+	$(CC) $(CFLAGS) -DTIMER_MS=10 -c -o $@ $<
+$(B)/iotest_soc.elf: $(LIBOBJS) $(B)/iotest_soc.o link.ld
+	$(CC) $(LDFLAGS) -o $@ $(LIBOBJS) $(B)/iotest_soc.o
+$(B)/iotest_soc.rom: $(B)/iotest_soc.elf
 	$(OBJCOPY) -O binary $< $@
 
 $(B)/demo.rom: $(B)/demo.elf

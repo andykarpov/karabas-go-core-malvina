@@ -53,6 +53,7 @@ typedef struct {
 	uint16_t stride, pad1[7];
 } hw_win_t;
 #define VID_WIN       ((volatile hw_win_t *)0xE11000)
+#define VID_NWIN      8      /* windows 0 (top) .. 7 */
 #define WIN_EN        1
 #define WIN_RGB565    0
 #define WIN_CLUT8     2

@@ -1,0 +1,3 @@
+[submodule "modules"]
+	path = modules
+	url = /home/andy/Documents/Projects/Retrocomp/ZX-Spectrum/karabas-go/karabas-go-modules

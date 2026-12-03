@@ -126,7 +126,11 @@ wire  [8:0] kk = a256(p2_a);
 wire signed [19:0] mmr = mdr * $signed({1'b0, kk});
 wire signed [19:0] mmg = mdg * $signed({1'b0, kk});
 wire signed [19:0] mmb = mdb * $signed({1'b0, kk});
-wire  [7:0] xr = p2_dr + mmr[15:8], xg = p2_dg + mmg[15:8], xb = p2_db + mmb[15:8];
+// stage 3 registers the products (100 MHz: sub + multiply, then add + write in stage 4)
+reg  [7:0] p3_mr, p3_mg, p3_mb, p3_dr, p3_dg, p3_db, p3_r, p3_g, p3_b;
+reg        p3_skip;
+reg [15:0] p3_raw;
+wire [7:0] xr = p3_dr + p3_mr, xg = p3_dg + p3_mg, xb = p3_db + p3_mb;
 
 // GRADV dither for the pixel (row grow_y, column cx + k)
 reg  [3:0] bay;
@@ -168,13 +172,18 @@ always @(posedge clk) begin
 	OP_GRAD: begin p2_r <= dr_c; p2_g <= dg_c; p2_b <= db_c; p2_a <= 8'hFF; end
 	default: ;
 	endcase
-	// stage 2 -> 3: output word
+	// stage 2 -> 3: the products
 	p3_v <= p2_v; p3_k <= p2_k;
-	if (p2_v) case (op)
-	OP_COPY, OP_KEY: obuf[p2_k[7:0]] <= {p2_skip, p2_raw};
-	OP_GRAD: obuf[p2_k[7:0]] <= {1'b0, p2_r[7:3], p2_g[7:2], p2_b[7:3]};
-	OP_FILL: obuf[p2_k[7:0]] <= ca == 8'hFF ? {1'b0, cr[7:3], cg[7:2], cb[7:3]} : {1'b0, xr[7:3], xg[7:2], xb[7:3]};
-	default: obuf[p2_k[7:0]] <= {p2_skip, xr[7:3], xg[7:2], xb[7:3]};
+	p3_mr <= mmr[15:8]; p3_mg <= mmg[15:8]; p3_mb <= mmb[15:8];
+	p3_dr <= p2_dr; p3_dg <= p2_dg; p3_db <= p2_db;
+	p3_r <= p2_r; p3_g <= p2_g; p3_b <= p2_b;
+	p3_skip <= p2_skip; p3_raw <= p2_raw;
+	// stage 3 -> 4: output word
+	if (p3_v) case (op)
+	OP_COPY, OP_KEY: obuf[p3_k[7:0]] <= {p3_skip, p3_raw};
+	OP_GRAD: obuf[p3_k[7:0]] <= {1'b0, p3_r[7:3], p3_g[7:2], p3_b[7:3]};
+	OP_FILL: obuf[p3_k[7:0]] <= ca == 8'hFF ? {1'b0, cr[7:3], cg[7:2], cb[7:3]} : {1'b0, xr[7:3], xg[7:2], xb[7:3]};
+	default: obuf[p3_k[7:0]] <= {p3_skip, xr[7:3], xg[7:2], xb[7:3]};
 	endcase
 end
 
@@ -301,7 +310,7 @@ always @(posedge clk) begin
 			end
 		end
 		S_CALC: begin
-			if (!c_run && !p1_v && !p2_v) begin
+			if (!c_run && !p1_v && !p2_v && !p3_v) begin
 				wk <= 9'd0;
 				mem_we <= 1'b1;
 				mem_addr <= drow + {8'd0, cx, 1'b0};
