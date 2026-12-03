@@ -39,11 +39,17 @@ static long g_heavy(long *p)
 	return a + b + c + d + e + f + g + h + *q + *r + *s + *t + *u;
 }
 
-static int bad;
+static int bad, known;
 static void check(const char *what, long got, long want)
 {
 	printf("%-28s %10ld %10ld  %s\n", what, got, want, got == want ? "ok" : "DIFF");
 	if (got != want) bad++;
+}
+/* a difference the OS ABI rules exist for (docs/OS-PLAN.md 3.3): expected, not counted */
+static void known_diff(const char *what, long got, long want, const char *rule)
+{
+	printf("%-28s %10ld %10ld  %s\n", what, got, want, got == want ? "ok (was a known DIFF?)" : rule);
+	if (got == want) bad++; else known++;
 }
 
 int main(void)
@@ -53,14 +59,14 @@ int main(void)
 	tbl[2] = buf + 2;
 	printf("%-28s %10s %10s\n", "gcc calls vbcc", "got", "want");
 	check("pointer result (retp)", (long)((char *)v_retp(buf) - buf), 1);
-	check("pointer result (pick)", (long)(v_pick(2) - buf), 2);
+	known_diff("pointer result (pick)", (long)(v_pick(2) - buf), 2, "known DIFF: rule 1, 3");
 	check("3 longs", v_add3(1, 2, 3), 14);
 	check("short, char args", v_sh(-300, 5), -305);
 	check("unsigned / signed char", v_uc(250, -3), 247);
 	struct two t = v_mk(7);
 	check("struct 8 bytes result", t.a * 100 + t.b, 708);
 	struct big b = v_mkb(4);
-	check("struct 12 bytes result", b.a * 100 + b.b * 10 + b.c, 456);
+	known_diff("struct 12 bytes result", b.a * 100 + b.b * 10 + b.c, 456, "known DIFF: rule 2");
 	check("long long", (long)(v_add64(0x100000000LL + 5, 0x2FFFFFFFFLL) >> 32), 4);
 	check("long long low", (long)v_add64(0x100000000LL + 5, 0x2FFFFFFFFLL), 4);
 	check("struct layout", v_layout(), sizeof(struct cl) * 100 + (long)__builtin_offsetof(struct cl, l) * 10 + (long)__builtin_offsetof(struct cl, s));
@@ -69,6 +75,6 @@ int main(void)
 	printf("%-28s\n", "registers");
 	check("many live values", v_heavy(h1), g_heavy(h3));
 	check("d2-d7/a2-a6 kept", heavy_regs_ok(h2), 1);
-	printf("ABITEST END %d DIFF\n", bad);
+	printf("ABITEST END %d DIFF (%d known)\n", bad, known);
 	return 0;
 }
