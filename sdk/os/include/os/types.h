@@ -20,6 +20,7 @@ typedef int32_t mv_err_t;               /* >= 0 ok, < 0 MV_E* */
 #define MV_OK         0
 #define MV_EPERM     -1                 /* not allowed (not the owner, a system object) */
 #define MV_ENOENT    -2                 /* no such file / name */
+#define MV_ESRCH     -3                 /* no such task / process (it has ended) */
 #define MV_EINTR     -4                 /* a wait ended by a signal or a break */
 #define MV_EIO       -5                 /* device error */
 #define MV_EBADF     -9                 /* not an open descriptor / handle */
@@ -54,8 +55,12 @@ typedef uint32_t mv_color_t;            /* 0xAARRGGBB; AA = 255 opaque */
 #define MV_RGB(r, g, b)     (0xFF000000u | (uint32_t)(r) << 16 | (uint32_t)(g) << 8 | (uint32_t)(b))
 #define MV_ARGB(a, r, g, b) ((uint32_t)(a) << 24 | (uint32_t)(r) << 16 | (uint32_t)(g) << 8 | (uint32_t)(b))
 
-/* Handles are pointers to objects of the OS; their insides are not part of the ABI. */
-typedef struct mv_task mv_task_t;
+/* Tasks and processes are named by ids (> 0, like a POSIX pid): an id of a task that has ended gives
+ * MV_ESRCH, never a crash. A process id is the id of its first task. 0 = "the system" where it fits. */
+typedef int32_t mv_tid_t;
+
+/* Other handles are pointers to objects of the OS; their insides are not part of the ABI. They live
+ * until closed / deleted by their owner, or until the owning process ends. */
 typedef struct mv_port mv_port_t;
 typedef struct mv_sem mv_sem_t;
 typedef struct mv_lib mv_lib_t;

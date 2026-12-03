@@ -11,14 +11,14 @@ include "os/exec_types.h"
 # its tasks share them. A task ends when its entry returns or calls mv_task_exit; the process ends
 # with its first task, the others are stopped then. Everything a task owns (memory, ports, semaphores,
 # signals, windows, streams) is freed when it ends, crashed or not.
-2 mv_task_t *mv_task_spawn(const struct mv_spawn *sp)  # NULL: no memory
-3 mv_task_t *mv_task_self(void)
+2 mv_tid_t mv_task_spawn(const struct mv_spawn *sp)  # the id, or MV_ENOMEM
+3 mv_tid_t mv_task_self(void)
 4 void mv_task_exit(int32_t code)  # does not return
-5 mv_err_t mv_task_wait(mv_task_t *t, int32_t *code, uint32_t timeout_us)  # a task of this process
+5 mv_err_t mv_task_wait(mv_tid_t t, int32_t *code, uint32_t timeout_us)  # a task of this process
 6 mv_err_t mv_task_kill(uint32_t id)  # stops a task (a process: all of it); not one of the system's
 7 mv_err_t mv_task_info(uint32_t id, struct mv_task_info *info)  # id 0: the caller
 8 int32_t mv_task_list(uint32_t *ids, uint32_t max)  # the ids of all tasks; the number of them
-9 mv_err_t mv_task_priority(mv_task_t *t, int32_t priority)
+9 mv_err_t mv_task_priority(mv_tid_t t, int32_t priority)
 
 # --- scheduling and time
 10 void mv_yield(void)
@@ -30,7 +30,7 @@ include "os/exec_types.h"
 # --- signals
 15 int32_t mv_signal_alloc(void)  # a free bit 16..31 of the caller, or MV_EBUSY
 16 void mv_signal_free(int32_t bit)
-17 void mv_signal(mv_task_t *t, uint32_t mask)  # also from an interrupt handler of a driver
+17 mv_err_t mv_signal(mv_tid_t t, uint32_t mask)  # MV_ESRCH: no such task; also from an interrupt handler of a driver
 18 uint32_t mv_wait(uint32_t mask, uint32_t timeout_us)  # the bits of mask that came (cleared); 0 = timeout
 19 uint32_t mv_signal_check(uint32_t mask)  # the bits of mask that came (cleared), no waiting
 
@@ -55,7 +55,7 @@ include "os/exec_types.h"
 33 void *mv_alloc(uint32_t size, uint32_t flags)  # MV_MEM_*; NULL: no memory
 34 void mv_free(void *p)  # NULL is fine
 35 void *mv_realloc(void *p, uint32_t size)
-36 mv_err_t mv_mem_give(void *p, mv_task_t *to)  # hand a block over (a message payload); to NULL = the system
+36 mv_err_t mv_mem_give(void *p, mv_tid_t to)  # hand a block over (a message payload); to 0 = the system
 37 void mv_mem_info(struct mv_mem_info *info)
 # Video memory: 32 MB, not addressed by the CPU directly (gfx maps it); a VRAM address is a byte
 # offset 0..1FFFFFF. Owned like SRAM blocks.

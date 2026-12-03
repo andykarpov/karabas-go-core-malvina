@@ -29,7 +29,7 @@ struct mv_spawn {                       /* a new task in the calling process (a 
 struct mv_task_info {
 	uint32_t size;
 	uint32_t id;                    /* unique since boot */
-	uint32_t process;               /* the id of the process (its first task) */
+	mv_tid_t process;               /* the id of the process (its first task) */
 	uint8_t state;                  /* MV_TASK_* */
 	int8_t priority;
 	uint8_t reserved[2];
@@ -55,7 +55,7 @@ struct mv_msg {
 	uint32_t size;                  /* of the whole message, header included */
 	mv_port_t *reply;               /* where mv_msg_reply sends it back (NULL: no reply) */
 	uint32_t type;                  /* chosen by the protocol of the port */
-	uint32_t sender;                /* task id, filled by the OS */
+	mv_tid_t sender;                /* task id, filled by the OS */
 	struct mv_msg *next;            /* the OS's: a message is in one port at a time */
 };
 
