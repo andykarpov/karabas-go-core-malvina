@@ -251,6 +251,17 @@ linktest: $(B)/crt0.o $(LIBMV) $(LIBGCC) $(EMU) tools/mklib.py tools/bind.py $(w
 	@$(EMU) --load $(LT)/linktest.mvx --frames 60 --quiet
 	@tests/linktest/lockcheck.sh
 .PHONY: linktest
+# О0: a vbcc half using picolibc (printf, varargs on the draft stdarg.h) and the vbcc runtime helpers
+vlibctest: $(B)/crt0.o $(LIBMV) $(LIBGCC) $(EMU) tests/abitest/vlibc.c tests/abitest/vlibc_main.c tests/abitest/vbcc_rt.S
+	@[ -x $(VBCC) ] || { echo "vlibctest: no vbcc ($(VBCC))"; exit 1; }
+	@$(VBCC) -quiet -cpu=68000 -gas -elf -O=1 -Itests/abitest/vbcc -I$(PICO)/include tests/abitest/vlibc.c -o=$(B)/vlibc.s
+	@$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(B)/vlibc.o $(B)/vlibc.s
+	@$(CC) $(ARCH) -c -o $(B)/vbcc_rt.o tests/abitest/vbcc_rt.S
+	@$(CC) $(CFLAGS) -c -o $(B)/vlibc_main.o tests/abitest/vlibc_main.c
+	@$(LD) $(LDFLAGS) -o $(B)/vlibctest.elf $(B)/crt0.o $(B)/vlibc_main.o $(B)/vlibc.o $(B)/vbcc_rt.o $(LIBS)
+	@python3 tools/mkmvx.py $(B)/vlibctest.elf $(B)/vlibctest.mvx --cross $(CROSS) >/dev/null
+	@$(EMU) --load $(B)/vlibctest.mvx --frames 60 --quiet
+.PHONY: vlibctest
 loadertest: $(B)/loader.rom $(B)/exit7.mvx all $(EMU)
 	@../tests/loader/run_loader.sh
 .PHONY: loader loadertest
