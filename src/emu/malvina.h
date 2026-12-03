@@ -100,6 +100,7 @@ typedef struct {
 	/* stats */
 	uint64_t blit_px[8];
 	int quiet;
+	int no_eot;                 /* --no-eot */
 	int bad_access_reported;
 } machine_t;
 

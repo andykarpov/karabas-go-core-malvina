@@ -14,6 +14,7 @@
  *            (no loader run; --rom is then optional). As the ROM loader does it: SR 2700, SP = its stack top.
  * --prof file   instructions executed per address (SRAM and ROM), written at the end as lines
  *            "<hex address> <count>"; sdk/tools/prof.py turns it into a table per function.
+ * --no-eot                EOT does not stop the run (a program returning to the boot ROM loader)
  * Exit code: 0; the ROM may stop the run early by writing 0x04 (EOT) to SYS.DEBUG.
  */
 #include <stdlib.h>
@@ -127,6 +128,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--final-shot") && v) { final_shot = v; i++; }
 		else if (!strcmp(a, "--stats")) stats = 1;
 		else if (!strcmp(a, "--quiet")) M->quiet = 1;
+		else if (!strcmp(a, "--no-eot")) M->no_eot = 1;
 		else if (!strcmp(a, "--wav") && v) { wav = v; i++; }
 		else if (!strcmp(a, "--midi") && v) { midi = v; i++; }
 		else if (!strcmp(a, "--load") && v) { prog = v; i++; }

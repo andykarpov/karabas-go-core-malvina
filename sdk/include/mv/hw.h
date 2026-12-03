@@ -16,6 +16,14 @@
 #define SYS_US        REG32(0xE00010)
 #define SYS_FRAME     REG32(0xE00014)
 #define SYS_DEBUG     (*(volatile uint8_t *)0xE00019)
+
+/* The boot mailbox in SRAM (above the loader's stack, below the programs): a program's _exit writes
+ * MV_BOOT_EXIT and its status before it jumps back to the ROM, so the loader knows a return from a
+ * reset (after a reset AUTORUN.MVX runs, after a return the menu shows). */
+#define MV_BOOT_MAGIC   (*(volatile uint32_t *)0x00FFE0)
+#define MV_BOOT_STATUS  (*(volatile uint32_t *)0x00FFE4)
+#define MV_BOOT_PROG    (*(volatile uint32_t *)0x00FFE8)   /* the loader's: menu row of the program */
+#define MV_BOOT_EXIT    0x45584954u                          /* 'EXIT' */
 #define CTRL_OVL      1
 #define IRQ_INPUT 1
 #define IRQ_BLK   2

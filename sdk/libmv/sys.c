@@ -67,7 +67,6 @@ void mv_debug_putc(int c) { SYS_DEBUG = (uint8_t)c; }
  * emulator stops) and back to the boot ROM. Replaces the weak _exit of crt0. */
 void _exit(int status)
 {
-	(void)status;
 	mv_irq_disable();
 	SYS_TIMER = 0;
 	SYS_IRQ_MASK = 0;
@@ -75,6 +74,8 @@ void _exit(int status)
 	SND_CTRL = SND_FLUSH;
 	uint32_t t0 = SYS_US;
 	while ((MIDI_STATUS & 31) && SYS_US - t0 < 20000) ;
+	MV_BOOT_STATUS = (uint32_t)status;
+	MV_BOOT_MAGIC = MV_BOOT_EXIT;
 	SYS_DEBUG = 4;
 	void (*rom)(void) = *(void (**)(void))0xF00004;
 	rom();

@@ -16,6 +16,7 @@
 	.global	_start
 _start:
 	move.w	#0x2700,%sr
+	lea	__stack_top,%sp		| also when a program jumps back here (its _exit)
 	lea	0xF00000,%a0		| vector table -> SRAM 0 (seen there once OVL is off)
 	suba.l	%a1,%a1
 	move.w	#255,%d0

@@ -17,7 +17,7 @@ MVSRC   := sys video gfx input snd blk rtc stdio
 MVOBJ   := $(patsubst %,$(B)/mv/%.o,$(MVSRC)) $(B)/mv/font_ui.o $(B)/mv/font_bold.o
 LIBMV   := $(B)/lib/libmv.a
 LIBMVFS := $(B)/lib/libmvfs.a
-FSOBJ   := $(B)/fs/posix.o $(B)/fs/diskio.o $(B)/fs/ff.o $(B)/fs/ffunicode.o
+FSOBJ   := $(B)/fs/posix.o $(B)/fs/diskio.o $(B)/fs/fattime.o $(B)/fs/ff.o $(B)/fs/ffunicode.o
 LIBGCC  := $(B)/lib/libgcc.a
 EXAMPLES := $(notdir $(wildcard examples/*))
 
@@ -154,3 +154,27 @@ fstest: $(B)/fstest.mvx $(EMU)
 	@for fat in 16 32; do tests/fstest/run_fstest.sh $$fat > $(B)/fstest$$fat.txt || { cat $(B)/fstest$$fat.txt; exit 1; }; \
 	  tail -1 $(B)/fstest$$fat.txt; done
 .PHONY: fstest
+
+# ---------------------------------------------------------------- the boot ROM: the program loader (Ф6.6)
+# src/sw/loader: loader.c + a read-only FatFs (its own ffconf.h) + libmv, in 32 KB of ROM
+LDR     := ../src/sw/loader
+LDROBJ  := $(B)/loader/crt0.o $(B)/loader/loader.o $(B)/loader/ff.o $(B)/loader/ffunicode.o $(B)/loader/diskio.o
+$(B)/loader:
+	mkdir -p $@
+$(B)/loader/crt0.o: ../src/sw/crt0.S | $(B)/loader
+	$(CC) $(ARCH) -c -o $@ $<
+$(B)/loader/loader.o: $(LDR)/loader.c $(LDR)/ffconf.h include/mv.h include/mv/hw.h $(PICO)/lib/libc.a | $(B)/loader
+	$(CC) -I$(LDR) $(CFLAGS) -ffunction-sections -fdata-sections -c -o $@ $<
+$(B)/loader/diskio.o: fs/diskio.c $(LDR)/ffconf.h | $(B)/loader
+	$(CC) -I$(LDR) $(CFLAGS) -ffunction-sections -fdata-sections -c -o $@ $<
+$(B)/loader/%.o: $(FATFS)/%.c $(LDR)/ffconf.h | $(B)/loader
+	$(CC) -I$(LDR) $(CFLAGS) -ffunction-sections -fdata-sections -w -c -o $@ $<
+$(B)/loader.rom: $(LDROBJ) $(LDR)/loader.ld $(LIBMV) $(LIBGCC)
+	$(LD) -T $(LDR)/loader.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack --gc-sections \
+	  -Map=$(B)/loader.map -o $(B)/loader.elf $(LDROBJ) -L$(PICO)/lib -L$(B)/lib --start-group -lmv -lc -lgcc --end-group
+	$(CROSS)objcopy -O binary $(B)/loader.elf $@
+	@s=$$(stat -c %s $@); echo "loader.rom: $$s bytes of 32768"; test $$s -le 32768
+loader: $(B)/loader.rom
+loadertest: $(B)/loader.rom all $(EMU)
+	@../tests/loader/run_loader.sh
+.PHONY: loader loadertest
