@@ -3,7 +3,9 @@
  * 2. disk (BLK, image on SD through the MCU): sectors, read speed of 1 MB in 64 KB requests, the
  *    pattern of tools/mkdiskimg.py (sector n: long n, then bytes (n + i) & 255), a write + read back of
  *    the last sector;
- * 3. keyboard / mouse echo forever: "key 04 down", "mouse x y btn".
+ * 3. the clock (RTC registers), a 440 Hz tone of 2 s through SND (left louder than right), a MIDI note
+ *    (C4, piano, 1 s) to the SAM2695;
+ * 4. keyboard / mouse echo forever: "key 04 down", "mouse x y btn"; a key press beeps (0.2 s).
  * The screen: no windows, BACKCOL green = all checks passed, red = a failure; a key press changes it. */
 #include "../hw.h"
 #include "../lib.h"
@@ -77,6 +79,35 @@ static void test_disk(void)
 	if (blk(2, n, buf, 1) == 0) fail("write past the end", 0, 1);
 }
 
+static void hex2(uint8_t v) { static const char h[] = "0123456789ABCDEF"; char b[3] = { h[v >> 4], h[v & 15], 0 }; dbg_puts(b); }
+
+static void show_clock(void)
+{
+	dbg_puts("rtc: 20"); hex2(RTC_REG(9)); dbg_puts("-"); hex2(RTC_REG(8)); dbg_puts("-"); hex2(RTC_REG(7));
+	dbg_puts(" "); hex2(RTC_REG(4)); dbg_puts(":"); hex2(RTC_REG(2)); dbg_puts(":"); hex2(RTC_REG(0));
+	dbg_puts(", B "); hex2(RTC_REG(0x0B)); dbg_puts("\n");
+}
+
+/* sine by the "magic circle" (x -= k y; y += k x), k = 2 pi f / 48000 in Q15 */
+static int16_t ox = 0, oy = 12000;
+static void tone(uint32_t ms, int k)
+{
+	uint32_t frames = ms * 48, t0 = SYS_US;
+	while (frames) {
+		while (frames && SND_LEVEL < 1000) {
+			ox -= (int16_t)((k * oy) >> 15); oy += (int16_t)((k * ox) >> 15);
+			SND_DATA = (uint32_t)(uint16_t)oy << 16 | (uint16_t)(oy >> 2);
+			frames--;
+		}
+		SND_CTRL = SND_PLAY;                /* after the first fill: no underrun at the start */
+		if (SYS_US - t0 > ms * 1000 + 500000) { dbg_puts("FAIL tone: the FIFO does not drain\n"); fails++; break; }
+	}
+	while (SND_LEVEL) ;
+	SND_CTRL = 0;                           /* (one underrun may come between the two lines) */
+}
+
+static void midi(uint8_t a, uint8_t b, uint8_t c) { MIDI_DATA = a; MIDI_DATA = b; if (c != 0xFF) MIDI_DATA = c; }
+
 int main(void)
 {
 	VID_BACKCOL = 0x404040;
@@ -85,6 +116,18 @@ int main(void)
 	while (SYS_US - t0 < 1000000u) ;
 	dbg_puts("frames in 1 s: "); dbg_dec(SYS_FRAME - f0); dbg_puts("\n");
 	test_disk();
+	show_clock();
+	uint32_t t1 = SYS_US;
+	uint16_t u0 = SND_UNDERRUN;
+	dbg_puts("snd: 440 Hz, 2 s\n");
+	tone(2000, 1887);
+	dbg_puts("snd: took "); dbg_dec((SYS_US - t1) / 1000); dbg_puts(" ms, underruns "); dbg_dec((uint16_t)(SND_UNDERRUN - u0)); dbg_puts("\n");
+	dbg_puts("midi: C4 piano 1 s\n");
+	midi(0xC0, 0, 0xFF); midi(0x90, 60, 100);
+	t1 = SYS_US; while (SYS_US - t1 < 1000000u) ;
+	midi(0x80, 60, 0);
+	while (MIDI_STATUS & 31) ;
+	show_clock();
 	dbg_puts(fails ? "BOARDTEST FAIL\n" : "BOARDTEST OK\n");
 	uint32_t col = fails ? 0xC02020 : 0x20A040;
 	VID_BACKCOL = col;
@@ -94,7 +137,7 @@ int main(void)
 		while (KBD_COUNT) {
 			uint16_t e = KBD_DATA;
 			dbg_puts("key "); dbg_hex(e & 0xFF); dbg_puts(e & 0x8000 ? " up\n" : " down\n");
-			if (!(e & 0x8000)) { col = (col << 8 | col >> 16) & 0xFFFFFF; VID_BACKCOL = col; }
+			if (!(e & 0x8000)) { col = (col << 8 | col >> 16) & 0xFFFFFF; VID_BACKCOL = col; tone(200, 1000 + 40 * (e & 0x3F)); }
 		}
 		uint16_t x = MOUSE_X, y = MOUSE_Y, b = MOUSE_BTN;
 		if (x != mx || y != my || b != mb) {
