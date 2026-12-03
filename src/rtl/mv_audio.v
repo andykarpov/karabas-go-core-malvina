@@ -43,3 +43,4 @@ always @(posedge clk_a) begin
 end
 
 endmodule
+`default_nettype wire
