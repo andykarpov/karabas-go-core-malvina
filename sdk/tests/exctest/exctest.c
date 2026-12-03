@@ -86,6 +86,9 @@ int main(void)
 	printf(" long ");
 	for (int k = 0; k < 8; k++) printf("%02x ", m[k]);
 	printf("\n");
+	/* an unmapped address: what a read gives (the OS has no bus error to catch it) */
+	printf("unmapped read    400000: %04x  500000: %08lx  E0F000: %04x\n", *(volatile uint16_t *)0x400000,
+	       (unsigned long)*(volatile uint32_t *)0x500000, *(volatile uint16_t *)0xE0F000);
 	/* an interrupt taken in user mode: frame SR has S = 0, RTE goes back to user mode */
 	irq_count = 0;
 	SYS_IRQ_STAT = 0x3F;
