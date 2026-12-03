@@ -229,7 +229,7 @@ kg_mcu2 #(
 	.IMG_OUT_LATENCY(2), // the sector buffer of mv_soc
 	.ENABLE_RTC(0),
 	.ENABLE_PORTS(4'b0001), // port 0: the USB serial = SYS.DEBUG
-	.PORT_IN_AW(10),     // 1 KB to the host
+	.PORT_IN_AW(8),      // 256 bytes to the host
 	.ENABLE_AUX(1),      // MATRIX_CMD: the audio peaks; DEBUG_*: the state of the core
 	.ENABLE_FT(1),
 	.ENABLE_SD2(1)
