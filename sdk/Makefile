@@ -8,7 +8,8 @@ B       := $(ROOT)/build/sdk
 EMU     := $(ROOT)/src/emu/build/malvina-emu
 # plain 68000 code, no host (glibc / Linux) defaults
 ARCH    := -m68000 -fno-pic -fno-pie -fno-stack-protector -fno-builtin -ffreestanding -U_FORTIFY_SOURCE -U__linux__ -Ulinux
-CFLAGS  := $(ARCH) -Os -Wall -Wextra -nostdinc -isystem $(shell $(CC) -print-file-name=include)
+PICO    := $(B)/picolibc
+CFLAGS  := $(ARCH) -Os -Wall -Wextra -nostdinc -isystem $(PICO)/include -isystem $(shell $(CC) -print-file-name=include)
 LDFLAGS := -T ld/mvx.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack
 
 .DEFAULT_GOAL := all
@@ -24,12 +25,12 @@ EXAMPLES := $(notdir $(wildcard examples/*))
 GCCRT   := third_party/gcc-13.3.0
 CRT     := third_party/compiler-rt-18.1.8
 LB1     := mulsi3 udivsi3 divsi3 umodsi3 modsi3
-CRTSRC  := muldi3 divdi3 udivdi3 moddi3 umoddi3 udivmoddi4 divmoddi4 ashldi3 ashrdi3 lshrdi3 negdi2 cmpdi2 \
-           ucmpdi2 clzsi2 ctzsi2 clzdi2 ctzdi2 popcountsi2 popcountdi2 ffsdi2 floatdidf floatdisf floatundidf \
+CRTSRC  := udivmoddi4 divmoddi4 ashldi3 ashrdi3 lshrdi3 negdi2 cmpdi2 \
+           ucmpdi2 ctzdi2 popcountsi2 popcountdi2 ffsdi2 floatdidf floatdisf floatundidf \
            floatundisf fixdfdi fixsfdi fixunsdfdi fixunssfdi fixunsdfsi fixunssfsi bswapsi2 bswapdi2 \
            adddf3 addsf3 subdf3 subsf3 muldf3 mulsf3 comparedf2 comparesf2 extendsfdf2 \
            truncdfsf2 floatsidf floatsisf floatunsidf floatunsisf fixdfsi fixsfsi negdf2 negsf2 fp_mode
-RTOBJ   := $(patsubst %,$(B)/rt/lb1_%.o,$(LB1)) $(B)/rt/xfgnulib.o $(B)/rt/mv_divdf3.o $(B)/rt/mv_divsf3.o \
+RTOBJ   := $(patsubst %,$(B)/rt/lb1_%.o,$(LB1)) $(B)/rt/xfgnulib.o $(B)/rt/mv_divdf3.o $(B)/rt/mv_divsf3.o $(B)/rt/mv_divdi3.o $(B)/rt/mv_muldi3.o \
            $(patsubst %,$(B)/rt/crt_%.o,$(CRTSRC))
 LIBGCC  := $(B)/lib/libgcc.a
 RTFLAGS := $(ARCH) -O2 -nostdinc -D_LIBC_LIMITS_H_ -isystem $(shell $(CC) -print-file-name=include) \
@@ -91,3 +92,23 @@ rttest: $(B)/rttest.mvx $(B)/rttest_host $(EMU)
 	@if cmp -s $(B)/rttest_host.txt $(B)/rttest_emu.txt; then echo "rttest OK (emulator = host)"; \
 	 else echo "rttest FAIL"; diff $(B)/rttest_host.txt $(B)/rttest_emu.txt; exit 1; fi
 .PHONY: rttest
+
+# ---------------------------------------------------------------- picolibc (Ф6.3)
+$(PICO)/lib/libc.a: picolibc/build.sh picolibc/cross-malvina.txt
+	picolibc/build.sh
+$(B)/sys.o: sys/sys.c $(PICO)/lib/libc.a
+	$(CC) $(CFLAGS) -c -o $@ $<
+# a program with libc: crt0, the objects, sys.o, libc, libgcc
+LIBS    = $(B)/sys.o -L$(PICO)/lib -L$(B)/lib --start-group -lc -lgcc --end-group
+
+$(B)/libctest.mvx: tests/libctest/libctest.c $(B)/crt0.o $(B)/sys.o $(LIBGCC) ld/mvx.ld
+	$(CC) $(CFLAGS) -fno-builtin -c -o $(B)/libctest.o $<
+	$(LD) $(LDFLAGS) -o $(B)/libctest.elf $(B)/crt0.o $(B)/libctest.o $(LIBS)
+	python3 tools/mkmvx.py $(B)/libctest.elf $@ --cross $(CROSS)
+libctest: $(B)/libctest.mvx $(EMU)
+	@gcc -O2 -fno-builtin -o $(B)/libctest_host tests/libctest/libctest.c -lm
+	@$(B)/libctest_host > $(B)/libctest_host.txt
+	@timeout 300 $(EMU) --load $(B)/libctest.mvx --frames 100000 --quiet > $(B)/libctest_emu.txt
+	@if cmp -s $(B)/libctest_host.txt $(B)/libctest_emu.txt; then echo "libctest OK (emulator = host)"; \
+	 else echo "libctest FAIL"; diff $(B)/libctest_host.txt $(B)/libctest_emu.txt; exit 1; fi
+.PHONY: libctest

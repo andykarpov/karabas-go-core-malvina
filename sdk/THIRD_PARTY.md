@@ -3,10 +3,15 @@
 | Directory | What | Source, version | Licence |
 |---|---|---|---|
 | `third_party/gcc-13.3.0/` | `lb1sf68.S` (only the 32-bit `__mulsi3` / `__divsi3` / `__udivsi3` / `__modsi3` / `__umodsi3` are built), `fpgnulib.c` (built with `EXTFLOAT`: 96-bit `long double` through `double`) | GCC, tag `releases/gcc-13.3.0`, `libgcc/config/m68k/` (github.com/gcc-mirror/gcc) | GPL 3 with the GCC Runtime Library Exception (`COPYING.RUNTIME`): programs linked with it may use any licence |
+| picolibc (fetched by `picolibc/build.sh` into `build/sdk/picolibc-src`, not kept in the repo) | C library: stdio, strings, malloc, math, setjmp | github.com/picolibc/picolibc, tag `1.8.12` (commit `2ae376c`, checked by the script) | BSD-style licences (`COPYING.picolibc` of the release) |
 | `third_party/compiler-rt-18.1.8/` | 64-bit integer helpers, soft float (`float` / `double`: add, sub, mul, compare, conversions) | LLVM, tag `llvmorg-18.1.8`, `compiler-rt/lib/builtins/` | Apache 2.0 with LLVM exception (`LICENSE.TXT`) |
 
-Files are unchanged copies. Our own runtime code: `rt/divdf3.c`, `rt/divsf3.c` (division, bit by bit, faster on the
-68000 than compiler-rt's).
+Files are unchanged copies. Our own runtime code (68000-specific, faster than compiler-rt's generic C):
+`rt/divdf3.c`, `rt/divsf3.c` (float division bit by bit), `rt/divdi3.c` (64-bit division: divu.w for divisors
+under 65536, `__clzsi2` by table), `rt/muldi3.c` (64-bit multiply from mulu.w).
+
+picolibc prints floats with the shortest digits that read back exactly, then zeros (`%.17g` of 0.1 = `0.1`; glibc
+prints the exact decimal `0.10000000000000001`).
 
 Why not all of `lb1sf68.S`: its soft float is not exact at the edges (sign of zero after an underflow, `-inf / 1 =
 +inf`, `inf / x = NaN`, float overflow = NaN), and `fpgnulib.c` converts inf / NaN between float and double into

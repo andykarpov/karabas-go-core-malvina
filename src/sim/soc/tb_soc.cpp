@@ -22,6 +22,7 @@ void m68k_write_memory_16(unsigned int a, unsigned int v);
 
 machine_t *M;
 extern "C" void malvina_stop(void) {}
+extern "C" void malvina_instr_hook(unsigned int) {}     // the emulator's --prof hook (Musashi calls it)
 
 static Vmv_soc *t;
 static uint8_t rtc_ram[256] = { 0x37, 0, 0x45, 0, 0x12, 0, 4, 3, 0x12, 0x26, 0x20, 0x02, 0, 0x80 };  // MCU-set: BCD 24 h

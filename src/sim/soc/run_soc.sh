@@ -1,8 +1,8 @@
 #!/bin/bash
 # Ф2.1: the SoC (Verilator, TG68K netlist) with the ROMs of src/sw; checks like tests/run_f1.sh.
 #   run_soc.sh            divtest + iotest_soc (output, disk image and frame vs the emulator); ~150k clocks/s
-#   run_soc.sh sdk        only the SDK runtime test (sdk/tests/rttest, N=20 per operation, ~0.2 s of the
-#                         machine): TG68K output = host output, bit for bit
+#   run_soc.sh sdk        only the SDK runtime tests (sdk/tests/rttest N=20, libctest 5 round trips, ~0.5 s
+#                         of the machine): TG68K output = host output, bit for bit
 set -e
 cd "$(dirname "$0")"
 R=$PWD/../..
@@ -36,6 +36,18 @@ if [ "$1" = sdk ]; then
 	echo "$out"
 	[[ $(echo "$out" | grep -v '^tb_soc') == "$want" ]] && echo "rttest: TG68K = host" || fail "rttest: TG68K differs from the host"
 	[[ $($EMU --load $B/rttest20.mvx --frames 2000 --quiet) == "$want" ]] && echo "rttest: emulator = host" || fail "rttest: emulator differs"
+	# picolibc: printf / scanf / heap / setjmp / libm (5 %.17g round trips)
+	m68k-linux-gnu-gcc -m68000 -fno-pic -fno-pie -fno-stack-protector -fno-builtin -ffreestanding -Os -DRT=5 \
+		-nostdinc -isystem $SB/picolibc/include -isystem $(m68k-linux-gnu-gcc -print-file-name=include) \
+		-c -o $B/libctest5.o $R/../sdk/tests/libctest/libctest.c 2>/dev/null
+	m68k-linux-gnu-ld -T $R/../sdk/ld/mvx.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack \
+		-o $B/libctest5.elf $SB/crt0.o $B/libctest5.o $SB/sys.o -L$SB/picolibc/lib -L$SB/lib --start-group -lc -lgcc --end-group
+	python3 $R/../sdk/tools/mkmvx.py $B/libctest5.elf $B/libctest5.mvx >/dev/null
+	gcc -O2 -fno-builtin -DRT=5 -o $B/libctest5_host $R/../sdk/tests/libctest/libctest.c -lm 2>/dev/null
+	want=$($B/libctest5_host)
+	out=$(nice -n 10 $SOC --load $B/libctest5.mvx --frames 2000)
+	echo "$out" | tail -2
+	[[ $(echo "$out" | grep -v '^tb_soc') == "$want" ]] && echo "libctest: TG68K = host" || { echo "$out" | diff - <(echo "$want"); fail "libctest: TG68K differs from the host"; }
 	exit 0
 fi
 

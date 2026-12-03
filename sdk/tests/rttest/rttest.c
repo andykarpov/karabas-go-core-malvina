@@ -76,6 +76,14 @@ int main(void)
 		if (!b || (a == INT64_MIN && b == -1)) continue;
 		mix64((uint64_t)(a / b)); mix64((uint64_t)(a % b)); mix64((uint64_t)a / (uint64_t)b); mix64((uint64_t)a % (uint64_t)b);
 	}
+	for (int i = 0; i < N; i++) {          /* small divisors (16 / 32 bits) and 32-bit dividends */
+		uint64_t a = rnd64() >> (rnd() % 64), b = (uint64_t)(rnd() % 65535 + 1);
+		uint64_t c = rnd() >> (rnd() % 32), d = (rnd() >> (rnd() % 32)) | 1;
+		mix64(a / b); mix64(a % b); mix64(a / c ? a / (c | 1) : 0); mix64(c / d); mix64(c % d);
+		int64_t sa = (int64_t)a * ((rnd() & 1) ? -1 : 1), sb = (int64_t)b * ((rnd() & 1) ? -1 : 1);
+		mix64((uint64_t)(sa / sb)); mix64((uint64_t)(sa % sb));
+		mix((uint32_t)__builtin_clz((uint32_t)a | 1)); mix((uint32_t)__builtin_ctz((uint32_t)a | 0x80000000u));
+	}
 	REPORT("divdi3");
 	for (int i = 0; i < N; i++) {
 		uint64_t a = rnd64(); int s = (int)(rnd() % 64);
