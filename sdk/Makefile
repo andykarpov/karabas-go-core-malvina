@@ -9,10 +9,14 @@ EMU     := $(ROOT)/src/emu/build/malvina-emu
 # plain 68000 code, no host (glibc / Linux) defaults
 ARCH    := -m68000 -fno-pic -fno-pie -fno-stack-protector -fno-builtin -ffreestanding -U_FORTIFY_SOURCE -U__linux__ -Ulinux
 PICO    := $(B)/picolibc
-CFLAGS  := $(ARCH) -Os -Wall -Wextra -nostdinc -isystem $(PICO)/include -isystem $(shell $(CC) -print-file-name=include)
+CFLAGS  := $(ARCH) -Os -Wall -Wextra -Iinclude -nostdinc -isystem $(PICO)/include -isystem $(shell $(CC) -print-file-name=include)
 LDFLAGS := -T ld/mvx.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack
 
 .DEFAULT_GOAL := all
+MVSRC   := sys video gfx input snd blk rtc stdio
+MVOBJ   := $(patsubst %,$(B)/mv/%.o,$(MVSRC)) $(B)/mv/font_ui.o $(B)/mv/font_bold.o
+LIBMV   := $(B)/lib/libmv.a
+LIBGCC  := $(B)/lib/libgcc.a
 EXAMPLES := $(notdir $(wildcard examples/*))
 
 # ---------------------------------------------------------------- libgcc for the plain 68000 (Ф6.2)
@@ -32,7 +36,6 @@ CRTSRC  := udivmoddi4 divmoddi4 ashldi3 ashrdi3 lshrdi3 negdi2 cmpdi2 \
            truncdfsf2 floatsidf floatsisf floatunsidf floatunsisf fixdfsi fixsfsi negdf2 negsf2 fp_mode
 RTOBJ   := $(patsubst %,$(B)/rt/lb1_%.o,$(LB1)) $(B)/rt/xfgnulib.o $(B)/rt/mv_divdf3.o $(B)/rt/mv_divsf3.o $(B)/rt/mv_divdi3.o $(B)/rt/mv_muldi3.o \
            $(patsubst %,$(B)/rt/crt_%.o,$(CRTSRC))
-LIBGCC  := $(B)/lib/libgcc.a
 RTFLAGS := $(ARCH) -O2 -nostdinc -D_LIBC_LIMITS_H_ -isystem $(shell $(CC) -print-file-name=include) \
            -isystem $(shell $(CC) -print-file-name=include-fixed)
 
@@ -51,7 +54,7 @@ $(LIBGCC): $(RTOBJ) | $(B)/lib
 	$(CROSS)ar rcs $@ $^
 
 
-all: $(LIBGCC) $(patsubst %,$(B)/%.mvx,$(EXAMPLES))
+all: $(LIBGCC) $(LIBMV) $(patsubst %,$(B)/%.mvx,$(EXAMPLES))
 
 $(B):
 	mkdir -p $@
@@ -61,9 +64,9 @@ $(B)/crt0.o: crt/crt0.S | $(B)
 
 # one example = examples/<name>/*.c
 .SECONDEXPANSION:
-$(B)/%.elf: $(B)/crt0.o $$(wildcard examples/%/*.c) ld/mvx.ld | $(B)
+$(B)/%.elf: $(B)/crt0.o $$(wildcard examples/%/*.c) ld/mvx.ld $(LIBMV) $(LIBGCC) | $(B)
 	$(CC) $(CFLAGS) -c -o $(B)/$*.o $(wildcard examples/$*/*.c)
-	$(LD) $(LDFLAGS) -o $@ $(B)/crt0.o $(B)/$*.o
+	$(LD) $(LDFLAGS) -o $@ $(B)/crt0.o $(B)/$*.o $(LIBS)
 
 $(B)/%.mvx: $(B)/%.elf tools/mkmvx.py
 	python3 tools/mkmvx.py $< $@ --cross $(CROSS)
@@ -72,10 +75,7 @@ $(EMU):
 	$(MAKE) -C $(ROOT)/src/emu
 
 check: all $(EMU)
-	@fail=0; for e in $(EXAMPLES); do \
-	  out=$$(timeout 60 $(EMU) --load $(B)/$$e.mvx --frames 600 --quiet); \
-	  if [ "$$out" = "$$(cat examples/$$e/expect.txt)" ]; then echo "ok   $$e"; else echo "FAIL $$e"; echo "$$out" | head -20; fail=1; fi; \
-	done; exit $$fail
+	tools/check_examples.sh
 
 .PHONY: all check
 
@@ -96,12 +96,21 @@ rttest: $(B)/rttest.mvx $(B)/rttest_host $(EMU)
 # ---------------------------------------------------------------- picolibc (Ф6.3)
 $(PICO)/lib/libc.a: picolibc/build.sh picolibc/cross-malvina.txt
 	picolibc/build.sh
-$(B)/sys.o: sys/sys.c $(PICO)/lib/libc.a
-	$(CC) $(CFLAGS) -c -o $@ $<
-# a program with libc: crt0, the objects, sys.o, libc, libgcc
-LIBS    = $(B)/sys.o -L$(PICO)/lib -L$(B)/lib --start-group -lc -lgcc --end-group
 
-$(B)/libctest.mvx: tests/libctest/libctest.c $(B)/crt0.o $(B)/sys.o $(LIBGCC) ld/mvx.ld
+# ---------------------------------------------------------------- libmv, the hardware layer (Ф6.4)
+$(B)/mv:
+	mkdir -p $@
+$(B)/mv/%.o: libmv/%.c include/mv.h include/mv/hw.h $(PICO)/lib/libc.a | $(B)/mv
+	$(CC) $(CFLAGS) -O2 -c -o $@ $<
+$(B)/mv/font_%.o: $(ROOT)/src/sw/fonts/font_%.c libmv/font.h | $(B)/mv
+	$(CC) $(CFLAGS) -Ilibmv -c -o $@ $<
+$(LIBMV): $(MVOBJ) | $(B)/lib
+	rm -f $@
+	$(CROSS)ar rcs $@ $^
+# a program: crt0, its objects, then libmv, libc, libgcc
+LIBS    = -L$(PICO)/lib -L$(B)/lib --start-group -lmv -lc -lgcc --end-group
+
+$(B)/libctest.mvx: tests/libctest/libctest.c $(B)/crt0.o $(LIBMV) $(LIBGCC) ld/mvx.ld
 	$(CC) $(CFLAGS) -fno-builtin -c -o $(B)/libctest.o $<
 	$(LD) $(LDFLAGS) -o $(B)/libctest.elf $(B)/crt0.o $(B)/libctest.o $(LIBS)
 	python3 tools/mkmvx.py $(B)/libctest.elf $@ --cross $(CROSS)
@@ -112,3 +121,12 @@ libctest: $(B)/libctest.mvx $(EMU)
 	@if cmp -s $(B)/libctest_host.txt $(B)/libctest_emu.txt; then echo "libctest OK (emulator = host)"; \
 	 else echo "libctest FAIL"; diff $(B)/libctest_host.txt $(B)/libctest_emu.txt; exit 1; fi
 .PHONY: libctest
+
+# ---------------------------------------------------------------- libmv clipping (tests/cliptest)
+$(B)/cliptest.mvx: tests/cliptest/cliptest.c $(B)/crt0.o $(LIBMV) $(LIBGCC) ld/mvx.ld
+	$(CC) $(CFLAGS) -c -o $(B)/cliptest.o $<
+	$(LD) $(LDFLAGS) -o $(B)/cliptest.elf $(B)/crt0.o $(B)/cliptest.o $(LIBS)
+	python3 tools/mkmvx.py $(B)/cliptest.elf $@ --cross $(CROSS)
+cliptest: $(B)/cliptest.mvx $(EMU)
+	@timeout 120 $(EMU) --load $< --frames 3000 --quiet | tee $(B)/cliptest.txt; grep -q "CLIPTEST OK" $(B)/cliptest.txt
+.PHONY: cliptest

@@ -1,11 +1,11 @@
-/* the smallest Malvina program: text to SYS.DEBUG, then back */
-#define DEBUG (*(volatile unsigned char *)0xE00019)
-static void puts_dbg(const char *s) { while (*s) DEBUG = *s++; }
-int counter = 3;                     /* .data */
-static char buf[16];                 /* .bss */
+/* The smallest program: printf goes to the debug console (USB serial on the board, the terminal in
+ * the emulator); returning from main goes back to the loader. */
+#include <stdio.h>
+
 int main(void)
 {
-	puts_dbg("hello from a .mvx program\n");
-	for (int i = 0; i < counter; i++) { buf[0] = '0' + i; buf[1] = '\n'; buf[2] = 0; puts_dbg(buf); }
+	printf("Hello from Malvina!\n");
+	for (int i = 1; i <= 3; i++) printf("%d x %d = %d\n", i, i, i * i);
+	printf("pi = %.6f\n", 3.14159265358979);
 	return 0;
 }

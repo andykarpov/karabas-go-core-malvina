@@ -1,0 +1,2 @@
+rtc and time() agree: yes
+year plausible: yes

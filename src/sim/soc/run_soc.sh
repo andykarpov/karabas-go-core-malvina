@@ -41,7 +41,7 @@ if [ "$1" = sdk ]; then
 		-nostdinc -isystem $SB/picolibc/include -isystem $(m68k-linux-gnu-gcc -print-file-name=include) \
 		-c -o $B/libctest5.o $R/../sdk/tests/libctest/libctest.c 2>/dev/null
 	m68k-linux-gnu-ld -T $R/../sdk/ld/mvx.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack \
-		-o $B/libctest5.elf $SB/crt0.o $B/libctest5.o $SB/sys.o -L$SB/picolibc/lib -L$SB/lib --start-group -lc -lgcc --end-group
+		-o $B/libctest5.elf $SB/crt0.o $B/libctest5.o -L$SB/picolibc/lib -L$SB/lib --start-group -lmv -lc -lgcc --end-group
 	python3 $R/../sdk/tools/mkmvx.py $B/libctest5.elf $B/libctest5.mvx >/dev/null
 	gcc -O2 -fno-builtin -DRT=5 -o $B/libctest5_host $R/../sdk/tests/libctest/libctest.c -lm 2>/dev/null
 	want=$($B/libctest5_host)
