@@ -1,7 +1,7 @@
 {
     "id": "malvina",
     "name": "Malvina",
-    "build": "26120302",
+    "build": "26120303",
     "visible": true,
     "type": "osd",
     "order": 90,
@@ -15,7 +15,7 @@
     "boards": {
         "minig": {
             "link": 2,
-            "build": "26120302",
+            "build": "26120303",
             "bitstream": "karabas_minig.bin"
         }
     },
