@@ -1,5 +1,5 @@
 // mv_comp against the emulator's compositor (src/emu/gpu.c video_render), line by line.
-//   tb_comp [scenes] [seed] [gap%]   random scenes: windows (all formats, alpha, shadows, off-screen),
+//   tb_comp [scenes] [seed] [gap%] [heavy]   random scenes: windows (all formats, alpha, shadows, off-screen),
 //                                     sprites, palette, both modes; memory with random wait gaps
 #include <cstdio>
 #include <cstdlib>
@@ -58,6 +58,7 @@ static void wr(uint32_t byte_off, uint16_t v)
 	t->reg_we = 0;
 }
 
+static int heavy;
 static void scene(int n)
 {
 	memset(M->win, 0, sizeof M->win);
@@ -104,6 +105,33 @@ static void scene(int n)
 		wr(b + 0, s->ctrl); wr(b + 2, (uint16_t)s->x); wr(b + 4, (uint16_t)s->y);
 		wr(b + 8, (uint16_t)(s->base >> 16)); wr(b + 0xA, (uint16_t)s->base);
 	}
+	if (heavy) {   // worst line: 12 narrow translucent shadowed stripes, full-screen translucent ARGB, full-screen 565, 4 sprites
+		int Wd = M->mode ? 640 : 800, Hd = M->mode ? 480 : 600;
+		for (int i = 0; i < 16; i++) M->win[i].ctrl = 0;
+		for (int i = 0; i < 12; i++) {
+			win_t *w = &M->win[i];
+			w->ctrl = (uint16_t)(1 | 1 << 1 | 8 | 200 << 8);    /* CLUT8 alpha 200, shadow */
+			w->x = (int16_t)(20 + i * (Wd / 12)); w->y = 0; w->w = 9; w->h = (uint16_t)Hd;
+			w->stride = 16; w->base = 0x100000u + 0x10000u * i + 1;
+		}
+		win_t *a = &M->win[12], *b = &M->win[13];
+		a->ctrl = (uint16_t)(1 | 2 << 1 | 8 | 255 << 8); a->x = 0; a->y = 0; a->w = (uint16_t)Wd; a->h = (uint16_t)Hd;
+		a->stride = (uint16_t)(2 * Wd); a->base = 0x400000;
+		b->ctrl = (uint16_t)(1 | 255 << 8); b->x = 0; b->y = 0; b->w = (uint16_t)Wd; b->h = (uint16_t)Hd;
+		b->stride = (uint16_t)(2 * Wd); b->base = 0x800001u & ~1u;
+		for (int i = 0; i < 4; i++) { spr_t *q = &M->spr[i]; q->ctrl = 1; q->x = (int16_t)(100 + 150 * i); q->y = (int16_t)(n * 7 % (Hd - 40)); }
+		for (int i = 0; i < 16; i++) {
+			win_t *w = &M->win[i];
+			uint32_t bb = 0x1000 + 0x20 * i;
+			wr(bb + 0, w->ctrl); wr(bb + 2, (uint16_t)w->x); wr(bb + 4, (uint16_t)w->y); wr(bb + 6, w->w); wr(bb + 8, w->h);
+			wr(bb + 0xC, (uint16_t)(w->base >> 16)); wr(bb + 0xE, (uint16_t)w->base); wr(bb + 0x10, w->stride);
+		}
+		for (int i = 0; i < 4; i++) {
+			spr_t *q = &M->spr[i];
+			uint32_t bb = 0x1200 + 0x10 * i;
+			wr(bb + 0, q->ctrl); wr(bb + 2, (uint16_t)q->x); wr(bb + 4, (uint16_t)q->y);
+		}
+	}
 	t->latch = 1; tick(); t->latch = 0;
 	while (t->latch_busy) tick();
 	video_latch();
@@ -114,6 +142,7 @@ int main(int argc, char **argv)
 	int scenes = argc > 1 ? atoi(argv[1]) : 20;
 	rng = argc > 2 ? (uint32_t)atoi(argv[2]) : 1;
 	gap_pct = argc > 3 ? atoi(argv[3]) : 10;
+	heavy = argc > 4 && !strcmp(argv[4], "heavy");
 	M = (machine_t *)calloc(1, sizeof *M);
 	for (uint32_t i = 0; i < VRAM_SIZE; i += 4) { uint32_t r = rnd(); memcpy(M->vram + i, &r, 4); }
 	t = new Vmv_comp;
@@ -155,8 +184,8 @@ int main(int argc, char **argv)
 		}
 		(void)c0;
 	}
-	printf("%s: %d scenes, %ld lines, %ld bad pixels; clocks between lines avg %.0f, worst %llu (gaps %d%%)\n",
-	       bad ? "FAIL" : "OK", scenes, lines, bad, (double)total / lines, (unsigned long long)worst, gap_pct);
+	printf("%s: %d scenes, %ld lines, %ld bad pixels; clocks between lines avg %.0f, worst %llu (gaps %d%%%s)\n",
+	       bad ? "FAIL" : "OK", scenes, lines, bad, (double)total / lines, (unsigned long long)worst, gap_pct, heavy ? ", heavy" : "");
 	delete t;
 	return bad ? 1 : 0;
 }

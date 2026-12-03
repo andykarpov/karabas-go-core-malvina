@@ -71,9 +71,13 @@ int main(int argc, char **argv)
 	uint64_t px_tot[7] = { 0 }, clk_tot[7] = { 0 };
 	static const char *nm[7] = { "-", "FILL", "COPY", "KEY", "BLEND", "GLYPH", "GRADV" };
 	for (int n = 0; n < ops; n++) {
+		static const uint16_t edge_w[] = { 255, 256, 257, 511, 512, 513, 768, 1 };
 		int op = 1 + rnd() % 6;
 		int small = rnd() % 3 == 0;
 		uint16_t W = (uint16_t)(small ? rnd() % 8 : 1 + rnd() % 700), H = (uint16_t)(small ? rnd() % 6 : 1 + rnd() % 120);
+		if (n < 96) {                       // first: every chunk-edge width for every op (COPY / KEY both directions)
+			op = 1 + (n / 8) % 6; W = edge_w[n % 8]; H = (uint16_t)(1 + rnd() % 5);
+		}
 		uint16_t sstr = (uint16_t)((op == 5 ? (W + 1) / 2 : 2 * W) + 2 * (rnd() % 20));
 		uint16_t dstr = (uint16_t)(2 * W + 2 * (rnd() % 20));
 		uint32_t src = (rnd() % (AREA - 300000)) & ~1u, dst = (rnd() % (AREA - 300000)) & ~1u;
@@ -82,9 +86,10 @@ int main(int argc, char **argv)
 			dst = (AREA / 2 + rnd() % (AREA / 2 - 300000)) & ~1u;
 		}
 		if (op == 5 && rnd() % 2) src |= 1;                      // A4 rows may start at odd bytes
-		if ((op == 2 || op == 3) && rnd() % 2) {                  // overlapping scroll / shift
+		if ((op == 2 || op == 3) && (n < 96 || rnd() % 2)) {                  // overlapping scroll / shift
 			dstr = sstr = (uint16_t)(2 * W + 2 * (rnd() % 20));
 			int d = (int)(rnd() % 4000) - 2000;
+			if (n < 96) d = n >= 48 ? 3 : -3;   // short shifts, backward in the second half
 			dst = (uint32_t)((int)src + 2 * d);
 		}
 		uint32_t col = rnd(), col2 = rnd();
