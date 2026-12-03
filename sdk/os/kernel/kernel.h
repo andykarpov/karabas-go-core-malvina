@@ -1,0 +1,127 @@
+/* Malvina OS kernel (О1): tasks, scheduler, signals, time, memory with owners, exceptions.
+ *
+ * The kernel runs in supervisor mode on one stack (k_sstack); tasks run in user mode, each on its own
+ * stack. Every entry from user mode (TRAP #0, an interrupt, an exception) saves the task's registers
+ * into its struct k_task (entry.S); the way back goes through k_schedule(), which may pick another
+ * task. An interrupt that comes while the kernel runs (or the idle stop) is handled on the kernel stack
+ * and never switches: the kernel is not preemptive, task switches happen only on the way to user mode.
+ *
+ * A kernel call: TRAP #0 with the call number (K_*) in d0, the arguments where the C caller of the
+ * exec stub left them (the user stack: return address, then the arguments). The result goes back in
+ * d0, and in a0 too (gcc reads a pointer result there, vbcc d0); 64-bit results d0:d1. The numbers
+ * are private to exec and the kernel: programs call the exec library (docs/OS-API.md).
+ *
+ * A call that waits (k_wait) leaves the task WAITING; whoever wakes it (k_signal, the tick at the
+ * deadline) writes the result into its saved d0. Everything else that waits (mv_sleep_us,
+ * mv_task_wait, ports, semaphores) is built in exec on k_wait.
+ *
+ * struct k_pub at 0x000400 is the contract with exec (user mode reads it directly: the current task,
+ * the forbid count) and with debuggers (the emulator's gdb stub finds the task table through it). */
+#ifndef MV_KERNEL_H
+#define MV_KERNEL_H
+#include "os/exec_types.h"
+
+#define K_TASKS        64               /* task table; an id = slot | generation << 8 */
+#define K_SLICE_TICKS   5               /* equal priorities share the CPU in 5 ms slices */
+#define K_TICK_US    1000               /* TIMER period: the resolution of timeouts and sleeps */
+#define K_STACK_DEFAULT (16 * 1024)
+#define K_GUARD_WORDS   4               /* at the bottom of every task stack, checked at each switch */
+#define K_GUARD      0x4D564753u        /* 'MVGS' */
+#define K_STACK_FILL 0x5A5A5A5Au        /* the rest of a new stack: stack_used = what is not 5A any more */
+
+#include "kcalls.h"                     /* call numbers (TRAP #0, d0) */
+
+/* task states (the MV_TASK_* of the API where they match) */
+#define T_FREE    0
+#define T_RUN     MV_TASK_RUNNING
+#define T_READY   MV_TASK_READY
+#define T_WAIT    MV_TASK_WAITING
+#define T_DONE    MV_TASK_DONE          /* ended, exit code kept until mv_task_wait / the process ends */
+
+struct k_ctx {                          /* entry.S knows these offsets */
+	uint32_t d[8];                  /*  0 */
+	uint32_t a[7];                  /* 32 */
+	uint32_t usp;                   /* 60 */
+	uint32_t pc;                    /* 64 */
+	uint16_t sr;                    /* 68 */
+	uint16_t pad;
+};
+
+struct k_task {
+	struct k_ctx ctx;               /* first: entry.S saves into k_pub.cur directly */
+	int32_t forbid;                 /* the forbid count while it is not running */
+	int32_t errno_;                 /* errno of the task (__mv_errno) */
+	mv_tid_t id;
+	mv_tid_t process;               /* the id of its first task */
+	uint8_t state;                  /* T_* */
+	int8_t priority;
+	uint8_t slice;                  /* ticks left of its slice */
+	uint8_t pad;
+	uint32_t sig_alloc;             /* allocated signal bits (0-15 always) */
+	uint32_t sig_recv;
+	uint32_t sig_wait;              /* T_WAIT: the mask it waits for */
+	uint64_t deadline;              /* T_WAIT with a timeout: when (k_time); else 0 */
+	struct k_task *next;            /* the ready list */
+	struct k_task *tnext;           /* the list of timed waits, by deadline */
+	mv_tid_t parent;                /* the task that spawned it */
+	mv_tid_t joiner;                /* the task in mv_task_wait for this one (signalled MV_SIG_CHILD) */
+	int32_t exit_code;
+	uint32_t crash_pc;
+	uint32_t *stack;                /* the lowest word (guards), K_GUARD_WORDS of them */
+	uint32_t stack_size;
+	uint64_t cpu_us;
+	char name[32];
+};
+
+#define K_PUB_MAGIC   0x4D564B50u       /* 'MVKP' */
+#define K_PUB_VERSION 1
+struct k_pub {                          /* at 0x000400, fixed layout: exec and debuggers read it */
+	uint32_t magic;                 /* K_PUB_MAGIC once the kernel runs */
+	uint16_t version;               /* K_PUB_VERSION */
+	uint16_t task_size;             /* sizeof(struct k_task) */
+	struct k_task *cur;             /* the running task (NULL inside the idle) */
+	volatile int32_t forbid;        /* > 0: no task switch (mv_forbid / mv_permit, in user mode) */
+	volatile int32_t resched;       /* a switch was held back by forbid: mv_permit yields */
+	struct k_task *tasks;           /* the table, K_TASKS entries */
+	uint32_t ntasks;
+	volatile uint32_t time_hi;      /* the high word of the 64-bit microsecond time (SYS.US is the low) */
+	volatile uint32_t time_lo_last; /* SYS.US when time_hi was last checked */
+};
+#define K_PUB ((struct k_pub *)0x400)
+
+/* kernel internals */
+void k_schedule(void);                  /* entry.S, with interrupts masked */
+void k_idle(void);                      /* entry.S: stop until an interrupt, masked again after it */
+int32_t k_call(void);                   /* entry.S: TRAP #0 from user mode */
+void k_irq(uint32_t level);             /* entry.S: an interrupt (user mode or nested) */
+void k_exception(uint32_t vector);      /* entry.S: an exception in user mode */
+void k_panic(uint32_t vector, uint32_t pc, uint32_t sr);  /* in supervisor mode: halts */
+uint64_t k_time(void);
+void k_fill(uint32_t *p, uint32_t v, uint32_t words);    /* entry.S: movem, 48 bytes a step */
+void kprintf(const char *fmt, ...);
+void kputs(const char *s);
+
+/* memory (mem.c): runs with interrupts on, never from an interrupt handler */
+void k_mem_init(uint32_t start, uint32_t end);
+void *k_alloc(uint32_t size, uint32_t flags, mv_tid_t owner);
+void k_free(void *p);
+void *k_realloc(void *p, uint32_t size, mv_tid_t owner);
+int32_t k_mem_give(void *p, mv_tid_t to, mv_tid_t from);
+void k_mem_free_owner(mv_tid_t owner);
+uint32_t k_mem_owned(mv_tid_t owner);
+void k_mem_info(struct mv_mem_info *mi);
+mv_tid_t k_mem_owner(void *p);
+
+/* the system's first task: the image linked with the kernel gives it (О1: a test; later: Startup) */
+int32_t k_init_task(void *arg);
+/* exec: where every task starts (user mode): entry in a0, arg in d1; calls mv_task_exit(entry(arg)) */
+void __mv_task_start(void);
+
+static inline uint16_t k_lock(void)
+{
+	uint16_t sr;
+	__asm__ volatile("move.w %%sr,%0\n\tori.w #0x0700,%%sr" : "=d"(sr) : : "memory", "cc");
+	return sr;
+}
+static inline void k_unlock(uint16_t sr) { __asm__ volatile("move.w %0,%%sr" : : "d"(sr) : "memory", "cc"); }
+#endif

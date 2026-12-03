@@ -24,7 +24,9 @@ struct mv_spawn {                       /* a new task in the calling process (a 
 #define MV_TASK_WAITING  3
 #define MV_TASK_DONE     4
 
-#define MV_EXIT_CRASHED  0x40000000     /* bit in an exit code: the task was stopped by an exception */
+#define MV_EXIT_CRASHED  0x40000000     /* bit in an exit code: the task was stopped by an exception;
+                                         * bits 16-23: the vector (0: its stack overflowed) */
+#define MV_EXIT_KILLED   0x20000000     /* the exit code of a task stopped by mv_task_kill or by the end of its process */
 
 struct mv_task_info {
 	uint32_t size;
