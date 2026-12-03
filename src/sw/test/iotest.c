@@ -5,13 +5,14 @@
 #include "../hw.h"
 #include "../lib.h"
 
-static volatile uint32_t timer_irqs, blk_irqs, input_irqs, vbls;
+static volatile uint32_t timer_irqs, blk_irqs, input_irqs, vbls, snd_irqs;
 static int fails;
 
 void irq_dispatch(int level)
 {
 	uint16_t st = SYS_IRQ_STAT;
 	if (level == 6 && (st & IRQ_TIMER)) { SYS_IRQ_STAT = IRQ_TIMER; timer_irqs++; }
+	if (level == 6 && (st & IRQ_SND)) { SYS_IRQ_STAT = IRQ_SND; snd_irqs++; }
 	if (level == 3 && (st & IRQ_BLK)) { SYS_IRQ_STAT = IRQ_BLK; blk_irqs++; }
 	if (level == 2 && (st & IRQ_INPUT)) { SYS_IRQ_STAT = IRQ_INPUT; input_irqs++; }
 	if (level == 4 && (st & IRQ_VBL)) { SYS_IRQ_STAT = IRQ_VBL; vbls++; }
@@ -142,6 +143,44 @@ static void test_timer(void)
 	if (n < TIMER_MS - 1 || n > TIMER_MS + 1) check("timer irqs at 1 ms", n, TIMER_MS);
 }
 
+/* SND: FIFO fill / overflow / flush, the threshold IRQ once, underruns; MIDI drains at 320 us a byte;
+ * RTC: register B = 02 (BCD, 24 h) and BCD seconds */
+static void wait_us(uint32_t us) { uint32_t t = SYS_US; while (SYS_US - t < us) ; }
+static void test_snd(void)
+{
+	SND_CTRL = SND_FLUSH;
+	check("snd empty", SND_LEVEL, 0);
+	for (int i = 0; i < 10; i++) SND_DATA = 0x10000u * i + i;
+	check("snd level 10", SND_LEVEL, 10);
+	for (int i = 0; i < 1100; i++) SND_DATA = 0;
+	check("snd full", SND_LEVEL, 1024);
+	SND_CTRL = SND_FLUSH;
+	check("snd flushed", SND_LEVEL, 0);
+	uint16_t u0 = SND_UNDERRUN;
+	SND_THRESH = 512;
+	for (int i = 0; i < 600; i++) SND_DATA = 0x01000100u;
+	uint32_t n0 = snd_irqs;
+	SND_CTRL = SND_PLAY;
+	wait_us(4000);                          /* 192 frames out: below 512 after ~89 */
+	check("snd irq once", snd_irqs - n0, 1);
+	uint16_t l = SND_LEVEL;
+	if (l < 400 || l > 420) check("snd level after 4 ms", l, 408);
+	wait_us(10000);                         /* empty after 12.5 ms: underruns */
+	check("snd drained", SND_LEVEL, 0);
+	uint16_t du = SND_UNDERRUN - u0;
+	if (du < 40 || du > 120) check("snd underruns", du, 72);
+	check("snd irq still once", snd_irqs - n0, 1);
+	SND_CTRL = 0; SND_THRESH = 0;
+	for (int i = 0; i < 3; i++) MIDI_DATA = 0x90 + i;
+	uint16_t m = MIDI_STATUS & 31;
+	if (m < 2 || m > 3) check("midi queued", m, 3);
+	wait_us(1100);
+	check("midi sent", MIDI_STATUS & 31, 0);
+	check("rtc 24 h, BCD", RTC_REG(0x0B) & 0x06, 0x02);
+	uint16_t sec = RTC_REG(0) & 0xFF;
+	if ((sec & 15) > 9 || sec > 0x59) check("rtc seconds bcd", sec, 0);
+}
+
 static void test_input(void)
 {
 	wait_frames(3);                         /* script: keys + mouse at frame 1 */
@@ -189,11 +228,12 @@ static void frame_640(void)
 
 int main(void)
 {
-	SYS_IRQ_MASK = IRQ_TIMER | IRQ_BLK | IRQ_INPUT | IRQ_VBL;
+	SYS_IRQ_MASK = IRQ_TIMER | IRQ_BLK | IRQ_INPUT | IRQ_VBL | IRQ_SND;
 	__asm__ volatile("move.w #0x2000,%%sr" ::: "cc");
 	test_timer();
 	test_input();
 	test_blk();
+	test_snd();
 	test_blitter();
 	frame_640();
 	wait_frames(2);

@@ -22,6 +22,7 @@ machine_t *M;
 extern "C" void malvina_stop(void) {}
 
 static Vmv_soc *t;
+static uint8_t rtc_ram[256] = { 0x37, 0, 0x45, 0, 0x12, 0, 4, 3, 0x12, 0x26, 0x20, 0x02, 0, 0x80 };  // MCU-set: BCD 24 h
 static uint64_t clocks;
 static uint8_t *sram;
 static double mhz = 25.0;
@@ -67,7 +68,8 @@ static void sd_edge(int wout_valid, uint8_t wout)
 		if (sd_wait > 0) { sd_wait--; break; }
 		if (!sd_we) { if (++sd_k == 512) sd_state = 3; }
 		else {
-			// OUT_LATENCY 2: the byte of address k comes 2 clocks later
+			// the byte of address k is read 2 edges after the address is driven here = kg_l2_img
+			// OUT_LATENCY 3 (it registers the address first): IMG_OUT_LATENCY(3) of the Mini G top
 			if (wout_valid) sd_buf[sd_k - 2] = wout;
 			if (++sd_k == 514) { fseek(disk, (long)sd_lba * 512, SEEK_SET); fwrite(sd_buf, 512, 1, disk); fflush(disk); sd_state = 3; }
 		}
@@ -118,8 +120,12 @@ static void tick()
 		if (t->sram_be & 2) sram[a] = (uint8_t)(t->sram_wdata >> 8);
 		if (t->sram_be & 1) sram[a + 1] = (uint8_t)t->sram_wdata;
 	}
+	int rtc_a = t->rtc_a, rtc_w = !t->rtc_wr_n, rtc_d = t->rtc_di;
 	t->clk = 1; t->eval();
 	sd_edge(wout_valid, wout);
+	// kg_mcu_rtc: 256 x 8, the core writes with rtc_wr_n low, rtc_do a clock after rtc_a
+	if (rtc_w) rtc_ram[rtc_a] = (uint8_t)rtc_d;
+	t->rtc_do = rtc_ram[rtc_a];
 	if (t->dbg_wr) {
 		if (t->dbg_data == 4) stopped = 1;
 		else { putchar(t->dbg_data); fflush(stdout); }
@@ -161,7 +167,7 @@ int main(int argc, char **argv)
 		fclose(f);
 	}
 	t = new Vmv_soc;
-	t->rst = 1;
+	t->rst = 1; t->rst_img = 1;
 	// the boot ROM through the loader port
 	FILE *f = fopen(rom, "rb");
 	uint8_t rb[32768] = { 0 };
@@ -174,7 +180,7 @@ int main(int argc, char **argv)
 	t->rom_we = 0;
 	memcpy(M->rom, rb, sizeof rb);
 	tick(); tick();
-	t->rst = 0;
+	t->rst = 0; t->rst_img = 0;
 	if (dpath) {
 		disk = fopen(dpath, "r+b");
 		fseek(disk, 0, SEEK_END);

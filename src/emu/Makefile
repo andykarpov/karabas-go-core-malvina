@@ -3,7 +3,7 @@ CC ?= gcc
 CFLAGS ?= -O2 -g -Wall -Wextra
 B := build
 MUS := musashi
-OBJS := $(B)/main.o $(B)/machine.o $(B)/gpu.o $(B)/m68kcpu.o $(B)/m68kops.o $(B)/m68kdasm.o $(B)/softfloat.o
+OBJS := $(B)/main.o $(B)/machine.o $(B)/gpu.o $(B)/snd.o $(B)/m68kcpu.o $(B)/m68kops.o $(B)/m68kdasm.o $(B)/softfloat.o
 
 all: $(B)/malvina-emu
 

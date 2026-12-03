@@ -1,0 +1,13 @@
+
+Malvina board test: ID 00004D56 version 00000001
+frames in 1 s: 61
+disk: status 00000004, sectors 8192
+disk: read 1024 KB in 2299 ms = 445 KB/s
+disk: write of 1 sector 1 ms
+rtc: 2026-12-03 20:02:26, B 02
+snd: 440 Hz, 2 s
+snd: took 2010 ms, underruns 0
+midi: C4 piano 1 s
+rtc: 2026-12-03 20:02:29, B 02
+BOARDTEST OK
+keys / mouse:

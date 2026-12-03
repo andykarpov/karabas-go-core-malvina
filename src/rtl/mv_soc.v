@@ -14,6 +14,7 @@ module mv_soc #(
 ) (
 	input             clk,
 	input             rst,
+	input             rst_img,       // power-on reset only: the mounted disk outlives a reset of the machine
 
 	// SRAM (4 MB x 16): address / write data valid for the whole access, sram_rdata registered here
 	output     [20:0] sram_addr,     // word address
@@ -72,9 +73,19 @@ module mv_soc #(
 	input             sdc_byte_in_strobe,
 	input       [8:0] sdc_byte_addr,
 	input       [7:0] sdc_byte_in_data,
-	output      [7:0] sdc_byte_out_data,   // 2 clocks after sdc_byte_addr
+	output      [7:0] sdc_byte_out_data,   // kg_l2_img OUT_LATENCY 3 (two registers after sdc_byte_addr)
 
 	// debug console (SYS.DEBUG)
+	// SND / MIDI (mv_snd inside), RTC (kg_mcu2 / kg_mcu_rtc: the MC146818 registers; rtc_do a clock after rtc_a)
+	output signed [15:0] snd_l,
+	output signed [15:0] snd_r,
+	output            midi_tx,
+	output      [7:0] rtc_a,
+	output      [7:0] rtc_di,
+	output            rtc_cs,
+	output            rtc_wr_n,
+	input       [7:0] rtc_do,
+
 	output reg        dbg_wr,
 	output reg  [7:0] dbg_data
 );
@@ -121,6 +132,8 @@ wire r_gio   = a[23:20] == 4'hE && (a[19:16] == 4'h1 || a[19:16] == 4'h2);
 wire r_sys   = a[23:12] == 12'hE00;
 wire r_inp   = a[23:12] == 12'hE01;
 wire r_blk   = a[23:12] == 12'hE02;
+wire r_snd   = a[23:12] == 12'hE03;
+wire r_rtc   = a[23:12] == 12'hE04;
 wire r_ext   = r_vram || r_gio;
 wire r_sramw = r_sram && !r_rom;               // SRAM proper (OVL reads go to the ROM)
 
@@ -129,7 +142,7 @@ reg  [1:0] cnt;
 reg        dma_own;
 reg        ext_issued, ext_done;
 reg [15:0] ext_q;
-wire       fixed_end = cnt == WAIT - 1;
+wire       fixed_end = cnt == (r_rtc ? WAIT : WAIT - 1);   // RTC: + 1 clock (rtc_do a clock after rtc_a)
 
 always @* begin
 	if (dma_own) ce = 1'b0;
@@ -167,9 +180,10 @@ assign sram_cyc   = dma_own ? dma_cyc : acc && r_sramw;
 assign sram_last  = dma_own ? dma_ph : fixed_end;
 
 // ------------------------------------------------------------------ SYS
-localparam IRQ_INPUT = 0, IRQ_BLK = 1, IRQ_VBL = 2, IRQ_BLIT = 3, IRQ_TIMER = 4;
-reg  [4:0] irq_stat, irq_mask;
+localparam IRQ_INPUT = 0, IRQ_BLK = 1, IRQ_VBL = 2, IRQ_BLIT = 3, IRQ_TIMER = 4, IRQ_SND = 5;
+reg  [5:0] irq_stat, irq_mask;
 reg [31:0] timer_us, timer_left, us, frame;
+reg [15:0] us_lo, frame_lo, timer_hi;   // long registers: low words latched by the high-word read / write
 reg  [7:0] us_pre;
 reg  [2:0] vram_bank;
 wire       us_tick = us_pre == CLK_MHZ - 1;
@@ -178,14 +192,27 @@ wire       io_wr = at_end && wr;
 wire       io_rd = at_end && !wr;
 wire       timer_ev = us_tick && timer_us != 32'd0 && timer_left <= 32'd1;
 reg        raise_blk;
-wire [4:0] irq_set = {timer_ev, blit_done, vbl, raise_blk, kbd_wr || ms_wr};
-wire [4:0] irq_clr = io_wr && r_sys && a[11:0] == 12'h008 && !n_uds && !n_lds ? dw[4:0] : 5'd0;
+wire       snd_irq;
+wire [5:0] irq_set = {snd_irq, timer_ev, blit_done, vbl, raise_blk, kbd_wr || ms_wr};
+wire [5:0] irq_clr = io_wr && r_sys && a[11:0] == 12'h008 && !n_uds && !n_lds ? dw[5:0] : 6'd0;
 
 // interrupt level: the highest pending source
-wire [4:0] pend = irq_stat & irq_mask;
+wire [5:0] pend = irq_stat & irq_mask;
 always @(posedge clk)
-	ipl_n <= ~(pend[IRQ_TIMER] ? 3'd6 : pend[IRQ_BLIT] ? 3'd5 : pend[IRQ_VBL] ? 3'd4 :
+	ipl_n <= ~(pend[IRQ_TIMER] || pend[IRQ_SND] ? 3'd6 : pend[IRQ_BLIT] ? 3'd5 : pend[IRQ_VBL] ? 3'd4 :
 	           pend[IRQ_BLK] ? 3'd3 : pend[IRQ_INPUT] ? 3'd2 : 3'd0);
+
+// ------------------------------------------------------------------ SND / MIDI, RTC
+wire [15:0] snd_q;
+mv_snd snd (
+	.clk(clk), .rst(rst),
+	.reg_we(io_wr && r_snd && !n_uds && !n_lds && a[11:5] == 7'd0), .reg_a(a[4:1]), .reg_d(dw), .reg_q(snd_q),
+	.irq(snd_irq), .out_l(snd_l), .out_r(snd_r), .midi_tx(midi_tx)
+);
+assign rtc_a = a[8:1];
+assign rtc_di = dw[7:0];
+assign rtc_cs = r_rtc && acc;
+assign rtc_wr_n = !(io_wr && r_rtc && !n_lds);
 
 // ------------------------------------------------------------------ INPUT
 reg [15:0] kfifo [0:15];
@@ -200,6 +227,16 @@ reg [31:0] b_lba, b_addr, b_sectors;
 reg [15:0] b_count;
 reg        b_busy, b_err, b_disk;
 
+// the disk of the MCU (a mount comes as a one-clock pulse): kept over a reset of the machine
+always @(posedge clk) begin
+	if (rst_img) begin
+		b_disk <= 1'b0; b_sectors <= 32'd0;
+	end else if (img_mounted) begin
+		b_disk <= img_size != 41'd0;
+		b_sectors <= img_size[40:9];
+	end
+end
+
 // register reads (decoded in the access, registered at the end of each clock)
 reg [15:0] io_mux;
 always @* begin
@@ -208,16 +245,18 @@ always @* begin
 		12'h000: io_mux = 16'h4D56;
 		12'h002: io_mux = 16'h0001;
 		12'h004: io_mux = {15'd0, ovl};
-		12'h008: io_mux = {11'd0, irq_stat};
-		12'h00A: io_mux = {11'd0, irq_mask};
+		12'h008: io_mux = {10'd0, irq_stat};
+		12'h00A: io_mux = {10'd0, irq_mask};
 		12'h00C: io_mux = timer_us[31:16];
 		12'h00E: io_mux = timer_us[15:0];
-		12'h010: io_mux = us[31:16];
-		12'h012: io_mux = us[15:0];
+		12'h010: io_mux = us[31:16];          // the high word latches the low word (us_lo)
+		12'h012: io_mux = us_lo;
 		12'h014: io_mux = frame[31:16];
-		12'h016: io_mux = frame[15:0];
+		12'h016: io_mux = frame_lo;
 		default: ;
 	endcase
+	if (r_snd) io_mux = a[11:5] == 7'd0 ? snd_q : 16'd0;
+	if (r_rtc) io_mux = a[11:9] == 3'd0 ? {8'd0, rtc_do} : 16'hFFFF;
 	if (r_inp) case (a[11:0])
 		12'h000: io_mux = {11'd0, k_count};
 		12'h002: io_mux = k_count != 5'd0 ? kfifo[k_head] : 16'd0;
@@ -283,7 +322,7 @@ always @(posedge clk) begin
 	if (rst) begin
 		ovl <= 1'b1;
 		dbg_data <= 8'd0;
-		irq_stat <= 5'd0; irq_mask <= 5'd0;
+		irq_stat <= 6'd0; irq_mask <= 6'd0;
 		timer_us <= 32'd0; timer_left <= 32'd0;
 		us <= 32'd0; us_pre <= 8'd0; frame <= 32'd0;
 		k_head <= 4'd0; k_count <= 5'd0;
@@ -297,6 +336,8 @@ always @(posedge clk) begin
 			if (timer_us != 32'd0) timer_left <= timer_ev ? timer_us : timer_left - 32'd1;
 		end
 		if (vbl) frame <= frame + 32'd1;
+		if (io_rd && r_sys && a[11:0] == 12'h010) us_lo <= us[15:0];
+		if (io_rd && r_sys && a[11:0] == 12'h014) frame_lo <= frame[15:0];
 		irq_stat <= (irq_stat & ~irq_clr) | irq_set;
 		// input
 		if (kbd_pop) begin k_head <= k_head + 4'd1; end
@@ -316,9 +357,9 @@ always @(posedge clk) begin
 			end
 			if (!n_uds && !n_lds) case (a[11:0])
 				12'h004: ovl <= dw[0];
-				12'h00A: irq_mask <= dw[4:0];
-				12'h00C: timer_us[31:16] <= dw;
-				12'h00E: begin timer_us[15:0] <= dw; timer_left <= {timer_us[31:16], dw}; end
+				12'h00A: irq_mask <= dw[5:0];
+				12'h00C: timer_hi <= dw;                      // takes effect with the low word
+				12'h00E: begin timer_us <= {timer_hi, dw}; timer_left <= {timer_hi, dw}; end
 				default: ;
 			endcase
 		end
@@ -360,12 +401,7 @@ always @(posedge clk) begin
 		b_busy <= 1'b0; b_err <= 1'b0;
 		dma_st <= D_IDLE; dma_own <= 1'b0; dma_cyc <= 1'b0; dma_ph <= 1'b0; dma_we <= 1'b0;
 		sdc_rd <= 1'b0; sdc_wr <= 1'b0;
-		b_disk <= 1'b0; b_sectors <= 32'd0;
 	end else begin
-		if (img_mounted) begin
-			b_disk <= img_size != 41'd0;
-			b_sectors <= img_size[40:9];
-		end
 		if (io_wr && r_blk && !n_uds && !n_lds) case (a[11:0])
 			12'h000: b_lba[31:16] <= dw;
 			12'h002: b_lba[15:0] <= dw;

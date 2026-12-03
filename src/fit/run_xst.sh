@@ -26,7 +26,7 @@ for v in $VARS; do
   ( cd $d
     if [[ $top == mv_soc ]]; then
       { for f in TG68K_Pack TG68K_ALU TG68KdotC_Kernel; do echo "vhdl work ../../../rtl/tg68k/$f.vhd"; done
-        echo "verilog work ../../../rtl/mv_soc.v"; } > fit.prj
+        echo "verilog work ../../../rtl/mv_soc.v"; echo "verilog work ../../../rtl/mv_snd.v"; } > fit.prj
     elif [[ $top == mv_* ]]; then
       echo "verilog work ../../../rtl/gpu/$top.v" > fit.prj
     else

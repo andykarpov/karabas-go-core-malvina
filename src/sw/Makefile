@@ -9,7 +9,7 @@ FONT_BOLD := /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
 B := build
 OBJS := $(B)/crt0.o $(B)/libgcc68k.o $(B)/lib.o $(B)/gfx.o $(B)/font_ui.o $(B)/font_bold.o $(B)/demo.o
 
-all: $(B)/demo.rom $(B)/divtest.rom $(B)/iotest.rom $(B)/iotest_soc.rom
+all: $(B)/demo.rom $(B)/divtest.rom $(B)/iotest.rom $(B)/iotest_soc.rom $(B)/boardtest.rom
 
 LIBOBJS := $(B)/crt0.o $(B)/libgcc68k.o $(B)/lib.o
 

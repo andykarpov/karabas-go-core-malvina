@@ -22,6 +22,20 @@
 #define IRQ_BLIT  8
 #define IRQ_TIMER 16
 
+/* SND, MIDI, RTC (Ф5) */
+#define SND_DATA      REG32(0xE03000)
+#define SND_LEVEL     REG16(0xE03004)
+#define SND_THRESH    REG16(0xE03006)
+#define SND_CTRL      REG16(0xE03008)
+#define SND_VOL       REG16(0xE0300A)
+#define SND_UNDERRUN  REG16(0xE0300C)
+#define SND_PLAY      1
+#define SND_FLUSH     2
+#define MIDI_DATA     REG16(0xE03010)
+#define MIDI_STATUS   REG16(0xE03012)
+#define RTC_REG(n)    REG16(0xE04000 + 2 * (n))
+#define IRQ_SND   32
+
 /* INPUT */
 #define KBD_COUNT     REG16(0xE01000)
 #define KBD_DATA      REG16(0xE01002)
