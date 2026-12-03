@@ -2,8 +2,10 @@
 // registers, VRAM and the frames come from the emulator's C model (src/emu machine.c / gpu.c), the disk
 // from a model of kg_l2_img (slot 0). Frame timing as the emulator: VBL at the first blank line, the
 // registers latched at the end of the frame.
-//   tb_soc --rom f.rom [--disk img] [--frames N] [--script s] [--final-shot f.png] [--mhz 25] [--frame-div N]
+//   tb_soc --rom f.rom | --load prog.mvx [--disk img] [--frames N] [--script s] [--final-shot f.png] [--mhz 25] [--frame-div N]
 // Prints SYS.DEBUG; stops on EOT (0x04) or after the frames.
+// --load: the .mvx image (sdk/tools/mkmvx.py) put into the SRAM, the ROM = a stub: SSP = the program's
+// stack top, PC = F00008: jmp <entry> (what the ROM loader does after reading the file).
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -138,10 +140,11 @@ struct ev_t { int frame; char kind; int a, b, c, d; };
 
 int main(int argc, char **argv)
 {
-	const char *rom = 0, *dpath = 0, *script = 0, *shot = 0;
+	const char *rom = 0, *dpath = 0, *script = 0, *shot = 0, *prog = 0;
 	int frames = 60;
 	for (int i = 1; i + 1 < argc; i += 2) {
 		if (!strcmp(argv[i], "--rom")) rom = argv[i + 1];
+		else if (!strcmp(argv[i], "--load")) prog = argv[i + 1];
 		else if (!strcmp(argv[i], "--disk")) dpath = argv[i + 1];
 		else if (!strcmp(argv[i], "--frames")) frames = atoi(argv[i + 1]);
 		else if (!strcmp(argv[i], "--script")) script = argv[i + 1];
@@ -169,10 +172,26 @@ int main(int argc, char **argv)
 	t = new Vmv_soc;
 	t->rst = 1; t->rst_img = 1;
 	// the boot ROM through the loader port
-	FILE *f = fopen(rom, "rb");
 	uint8_t rb[32768] = { 0 };
-	size_t rn = fread(rb, 1, sizeof rb, f);
-	fclose(f);
+	size_t rn = 0;
+	if (rom) {
+		FILE *f = fopen(rom, "rb");
+		if (!f) { perror(rom); return 1; }
+		rn = fread(rb, 1, sizeof rb, f);
+		fclose(f);
+	} else if (prog) {
+		FILE *f = fopen(prog, "rb");
+		uint8_t h[32];
+		if (!f || fread(h, 1, 32, f) != 32 || memcmp(h, "MVX1", 4)) { fprintf(stderr, "%s: not a .mvx\n", prog); return 1; }
+		auto be = [&](int o) { return (uint32_t)h[o] << 24 | (uint32_t)h[o + 1] << 16 | (uint32_t)h[o + 2] << 8 | h[o + 3]; };
+		uint32_t load = be(4), entry = be(8), size = be(12), stack = be(20);
+		if (load + size > SRAM_SIZE || fread(sram + load, 1, size, f) != size) { fprintf(stderr, "%s: bad image\n", prog); return 1; }
+		fclose(f);
+		const uint8_t stub[14] = { (uint8_t)(stack >> 24), (uint8_t)(stack >> 16), (uint8_t)(stack >> 8), (uint8_t)stack,
+			0x00, 0xF0, 0x00, 0x08, 0x4E, 0xF9, (uint8_t)(entry >> 24), (uint8_t)(entry >> 16), (uint8_t)(entry >> 8), (uint8_t)entry };
+		memcpy(rb, stub, sizeof stub);
+		rn = sizeof stub;
+	} else { fprintf(stderr, "--rom or --load\n"); return 1; }
 	for (size_t i = 0; i < (rn + 1) / 2; i++) {
 		t->rom_we = 1; t->rom_addr = (uint16_t)i; t->rom_data = (uint16_t)(rb[2 * i] << 8 | rb[2 * i + 1]);
 		tick();

@@ -53,7 +53,9 @@ static float rf(void)
 	return F((uint32_t)(0x60 + rnd() % 0x40) << 23 ^ (rnd() & 0x807fffffu));
 }
 
-#define N 3000
+#ifndef N
+#define N 3000                         /* cases per operation (the TG68K bench: -DN=100) */
+#endif
 #define REPORT(name) do { puts_(name); out(' '); hex(h); out('\n'); h = 2166136261u; } while (0)
 
 int main(void)

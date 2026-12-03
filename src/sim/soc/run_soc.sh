@@ -1,6 +1,8 @@
 #!/bin/bash
 # Ф2.1: the SoC (Verilator, TG68K netlist) with the ROMs of src/sw; checks like tests/run_f1.sh.
 #   run_soc.sh            divtest + iotest_soc (output, disk image and frame vs the emulator); ~150k clocks/s
+#   run_soc.sh sdk        only the SDK runtime test (sdk/tests/rttest, N=20 per operation, ~0.2 s of the
+#                         machine): TG68K output = host output, bit for bit
 set -e
 cd "$(dirname "$0")"
 R=$PWD/../..
@@ -18,6 +20,24 @@ SOC=$B/obj/tb_soc
 EMU=$E/malvina-emu
 SW=$R/sw/build
 fail() { echo "FAIL: $*"; exit 1; }
+
+if [ "$1" = sdk ]; then
+	make -s -C $R/../sdk $R/../build/sdk/crt0.o >/dev/null
+	make -s -C $R/../sdk all >/dev/null
+	SB=$R/../build/sdk
+	m68k-linux-gnu-gcc -m68000 -fno-pic -fno-pie -fno-stack-protector -fno-builtin -ffreestanding -O2 -DN=20 \
+		-nostdinc -isystem $(m68k-linux-gnu-gcc -print-file-name=include) -c -o $B/rttest20.o $R/../sdk/tests/rttest/rttest.c
+	m68k-linux-gnu-ld -T $R/../sdk/ld/mvx.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack \
+		-o $B/rttest20.elf $SB/crt0.o $B/rttest20.o -L$SB/lib -lgcc
+	python3 $R/../sdk/tools/mkmvx.py $B/rttest20.elf $B/rttest20.mvx >/dev/null
+	gcc -DHOST -DN=20 -O2 -ffp-contract=off -fno-builtin -o $B/rttest20_host $R/../sdk/tests/rttest/rttest.c
+	want=$($B/rttest20_host)
+	out=$(nice -n 10 $SOC --load $B/rttest20.mvx --frames 2000)
+	echo "$out"
+	[[ $(echo "$out" | grep -v '^tb_soc') == "$want" ]] && echo "rttest: TG68K = host" || fail "rttest: TG68K differs from the host"
+	[[ $($EMU --load $B/rttest20.mvx --frames 2000 --quiet) == "$want" ]] && echo "rttest: emulator = host" || fail "rttest: emulator differs"
+	exit 0
+fi
 
 out=$(nice -n 10 $SOC --rom $SW/divtest.rom --frames 50)
 echo "$out"; [[ $out == *"DIVTEST OK"* ]] || fail divtest
