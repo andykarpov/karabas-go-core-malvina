@@ -15,7 +15,8 @@
  Boot ROM: the "roms" of core.json (kind 0) into the ROM of mv_soc (bytes, big-endian words); the CPU is
  held in reset while it loads.
  The base set of the board: the ADC (PCM1808: the line in and the SAM2695) -> PCM5102 and HDMI (48 kHz),
- the peaks of the mix to the mcu (AUX), MIDI_TX idle (1: no MIDI of its own), FT_CLK_OUT 8 MHz; no tape
+ + the SND of the machine (mv_snd), the peaks of the mix to the mcu (AUX), MIDI_TX = the MIDI out of the
+ machine (31250 baud, to the SAM2695), RTC = kg_mcu_rtc (E04000), FT_CLK_OUT 8 MHz; no tape
  (TAPE_OUT 0, no monitor); T3 (FLASH_CS_N) = 0.
 
  Soft switches (the index of the item in the osd of core.json): 0 Reset.
@@ -122,7 +123,8 @@ assign UART_TX = 1'bz;
 assign UART_CTS = 1'bz;
 
 assign TAPE_OUT = 1'b0;
-assign MIDI_TX = 1'b1;
+wire soc_midi_tx;
+assign MIDI_TX = soc_midi_tx;     // MIDI out of the machine (mv_snd, 31250 baud) -> the SAM2695
 
 // FLASH_CS_N (T3) is the SDRAM /CS of Mini G2 (rev G: tied low on the board): always selected
 assign FLASH_CS_N = 1'b0;
@@ -211,6 +213,9 @@ wire [5:0] osd_pw;
 wire [3:0] port_in_full;
 wire [23:0] matrix_cmd;
 wire matrix_cmd_wr;
+wire [7:0] rtc_a, rtc_di, rtc_do;
+wire rtc_cs, rtc_wr_n;
+wire signed [15:0] pcm_l, pcm_r;
 wire [7:0] sdc_img_mounted, sdc_byte_in_data, sdc_byte_out_data;
 wire [63:0] sdc_img_size;
 wire [8:0] sdc_byte_addr;
@@ -227,7 +232,7 @@ kg_mcu2 #(
 	.ENABLE_OSD(1),
 	.ENABLE_IMG(1),      // slot 0: the disk of BLK
 	.IMG_OUT_LATENCY(3), // the sector buffer of mv_soc: address registered here, byte sampled 3 edges later
-	.ENABLE_RTC(0),
+	.ENABLE_RTC(1),      // the MC146818 registers of kg_mcu_rtc (rtc_mode 0): RTC E04000
 	.ENABLE_PORTS(4'b0001), // port 0: the USB serial = SYS.DEBUG
 	.PORT_IN_AW(8),      // 256 bytes to the host
 	.ENABLE_AUX(1),      // MATRIX_CMD: the audio peaks; DEBUG_*: the state of the core
@@ -271,8 +276,8 @@ kg_mcu2 #(
 	.PORT_OUT_DATA(), .PORT_OUT_WR(), .PORT_OUT_READY(4'b1111),
 	.PORT_IN_DATA({ 24'd0, dbg_byte }), .PORT_IN_WR({ 3'd0, dbg_wr }),
 	.PORT_CFG(128'd0), .PORT_IN_FULL(port_in_full), .PORT_STAT(), .PORT_STAT_WR(),
-	.RTC_A(8'd0), .RTC_DI(8'd0), .RTC_CS(1'b0), .RTC_WR_N(1'b1), .MATRIX_CMD(matrix_cmd), .MATRIX_CMD_WR(matrix_cmd_wr),
-	.DEBUG_ADDR(dbg_addr), .DEBUG_DATA(dbg_data), .RTC_DO(),
+	.RTC_A(rtc_a), .RTC_DI(rtc_di), .RTC_CS(rtc_cs), .RTC_WR_N(rtc_wr_n), .MATRIX_CMD(matrix_cmd), .MATRIX_CMD_WR(matrix_cmd_wr),
+	.DEBUG_ADDR(dbg_addr), .DEBUG_DATA(dbg_data), .RTC_DO(rtc_do),
 
 	.FT_SPI_ON(ft_spi_on), .FT_VGA_ON(), .FT_RESET(), .FT_SCK(), .FT_MOSI(ft_mosi), .FT_MISO(FT_SPI_MISO),
 	.FT_CS_N(ft_cs_n),
@@ -345,6 +350,8 @@ mv_soc #(.CLK_MHZ(25), .WAIT(2)) soc (
 	.sdc_busy(sdc_busy), .sdc_done(sdc_done), .sdc_error(sdc_error),
 	.sdc_byte_in_strobe(sdc_byte_in_strobe), .sdc_byte_addr(sdc_byte_addr), .sdc_byte_in_data(sdc_byte_in_data),
 	.sdc_byte_out_data(sdc_byte_out_data),
+	.snd_l(pcm_l), .snd_r(pcm_r), .midi_tx(soc_midi_tx),
+	.rtc_a(rtc_a), .rtc_di(rtc_di), .rtc_cs(rtc_cs), .rtc_wr_n(rtc_wr_n), .rtc_do(rtc_do),
 	.dbg_wr(dbg_wr), .dbg_data(dbg_byte)
 );
 
@@ -405,6 +412,8 @@ mv_audio audio (
 	.adc_lrck(ADC_LRCK),
 	.adc_dout(ADC_DOUT),
 	.adc_gain(3'd4),
+	.pcm_l(pcm_l),
+	.pcm_r(pcm_r),
 	.snd_l(snd_l),
 	.snd_r(snd_r)
 );

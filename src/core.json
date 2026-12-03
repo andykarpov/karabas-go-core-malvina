@@ -36,5 +36,6 @@
             "dir": "/malvina",
             "file": "/malvina/disk.img"
         }
-    ]
+    ],
+    "rtc_mode": 0
 }

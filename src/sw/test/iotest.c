@@ -176,7 +176,7 @@ static void test_snd(void)
 	if (m < 2 || m > 3) check("midi queued", m, 3);
 	wait_us(1100);
 	check("midi sent", MIDI_STATUS & 31, 0);
-	check("rtc register b", RTC_REG(0x0B) & 0xFF, 0x02);
+	check("rtc 24 h, BCD", RTC_REG(0x0B) & 0x06, 0x02);
 	uint16_t sec = RTC_REG(0) & 0xFF;
 	if ((sec & 15) > 9 || sec > 0x59) check("rtc seconds bcd", sec, 0);
 }

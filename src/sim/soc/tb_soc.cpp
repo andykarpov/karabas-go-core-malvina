@@ -22,6 +22,7 @@ machine_t *M;
 extern "C" void malvina_stop(void) {}
 
 static Vmv_soc *t;
+static uint8_t rtc_ram[256] = { 0x37, 0, 0x45, 0, 0x12, 0, 4, 3, 0x12, 0x26, 0x20, 0x02, 0, 0x80 };  // MCU-set: BCD 24 h
 static uint64_t clocks;
 static uint8_t *sram;
 static double mhz = 25.0;
@@ -119,8 +120,12 @@ static void tick()
 		if (t->sram_be & 2) sram[a] = (uint8_t)(t->sram_wdata >> 8);
 		if (t->sram_be & 1) sram[a + 1] = (uint8_t)t->sram_wdata;
 	}
+	int rtc_a = t->rtc_a, rtc_w = !t->rtc_wr_n, rtc_d = t->rtc_di;
 	t->clk = 1; t->eval();
 	sd_edge(wout_valid, wout);
+	// kg_mcu_rtc: 256 x 8, the core writes with rtc_wr_n low, rtc_do a clock after rtc_a
+	if (rtc_w) rtc_ram[rtc_a] = (uint8_t)rtc_d;
+	t->rtc_do = rtc_ram[rtc_a];
 	if (t->dbg_wr) {
 		if (t->dbg_data == 4) stopped = 1;
 		else { putchar(t->dbg_data); fflush(stdout); }
