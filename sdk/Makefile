@@ -81,6 +81,7 @@ check: all $(EMU)
 	python3 tools/docsync.py ../docs/SDK.md && echo "docs/SDK.md: code = the files"
 	@$(MAKE) -s apicheck
 	@$(MAKE) -s ktest
+	@$(MAKE) -s gdbtest
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
 apicheck: $(PICO)/lib/libc.a
@@ -298,7 +299,7 @@ templatetest: $(LIBMV) $(LIBMVFS) $(LIBGCC) $(B)/crt0.o $(EMU)
 KB      := $(B)/os
 KSRC    := os/kernel/entry.S os/kernel/task.c os/kernel/mem.c os/kernel/obj.c os/kernel/kdebug.c os/exec/stubs.S os/exec/exec.c
 KHDR    := os/kernel/kernel.h os/kernel/kcalls.h $(wildcard os/include/os/*.h)
-KCFLAGS := $(CFLAGS) -O2 -Werror -Wno-missing-field-initializers --param=min-pagesize=0 -Ios/include -Ios/kernel -I$(KB)   # min-pagesize: struct k_pub at 0x400 is not a null pointer
+KCFLAGS := $(CFLAGS) -O2 -g -Werror -Wno-missing-field-initializers --param=min-pagesize=0 -Ios/include -Ios/kernel -I$(KB)   # min-pagesize: struct k_pub at 0x400 is not a null pointer
 $(KB)/exec.h: os/lib/exec.def tools/mklib.py
 	@mkdir -p $(KB)
 	@python3 tools/mklib.py $< $(KB) >/dev/null
@@ -333,3 +334,7 @@ ktest: $(KB)/ktest.mvx $(EMU)
 	@tests/ktest/run.sh $(KB) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(KB)/ktest.o $(KB)/kv.o $(KB)/vbcc_rt.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: ktest
+# О1.2: a live gdb-multiarch session against the emulator's gdb stub, on the kernel test
+gdbtest: $(KB)/ktest.mvx $(EMU)
+	@tests/gdbtest/run.sh $(EMU) $(KB)/ktest.elf $(KB)/ktest.mvx $(KB)
+.PHONY: gdbtest

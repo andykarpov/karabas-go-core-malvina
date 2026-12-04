@@ -12,6 +12,7 @@
  *            "<frame> shot <file.png>"; '#' comments. Events are applied at the start of the frame.
  * --load prog.mvx   a program (sdk/tools/mkmvx.py) copied into SRAM; the CPU starts at its entry
  *            (no loader run; --rom is then optional). As the ROM loader does it: SR 2700, SP = its stack top.
+ * --gdb PORT    gdb remote stub on 127.0.0.1:PORT (gdb.c): starts stopped, waits for gdb-multiarch
  * --prof file   instructions executed per address (SRAM and ROM), written at the end as lines
  *            "<hex address> <count>"; sdk/tools/prof.py turns it into a table per function.
  * --no-eot                EOT does not stop the run (a program returning to the boot ROM loader)
@@ -20,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "malvina.h"
+#include "gdb.h"
 #include "musashi/m68k.h"
 
 machine_t *M;
@@ -107,7 +109,7 @@ static int load_mvx(const char *path, uint32_t *entry, uint32_t *stack)
 int main(int argc, char **argv)
 {
 	const char *rom = NULL, *disk = NULL, *final_shot = NULL, *wav = NULL, *midi = NULL, *prog = NULL, *prof = NULL;
-	int frames = 60, stats = 0;
+	int frames = 60, stats = 0, gdb_port = 0;
 	M = calloc(1, sizeof *M);
 	M->mhz = 58.0;
 	M->vram_penalty = 8;
@@ -133,6 +135,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--midi") && v) { midi = v; i++; }
 		else if (!strcmp(a, "--load") && v) { prog = v; i++; }
 		else if (!strcmp(a, "--prof") && v) { prof = v; i++; }
+		else if (!strcmp(a, "--gdb") && v) { gdb_port = atoi(v); i++; }
 		else { fprintf(stderr, "usage: see the head of src/emu/main.c\n"); return 1; }
 	}
 	if (!rom && !prog) { fprintf(stderr, "--rom or --load is required\n"); return 1; }
@@ -167,6 +170,7 @@ int main(int argc, char **argv)
 		m68k_set_reg(M68K_REG_PC, prog_entry);
 	}
 
+	if (gdb_port && gdb_listen(gdb_port)) return 1;
 	static uint8_t rgb[1024 * 768 * 3];
 	uint64_t busy_cycles = 0;
 	for (M->frame = 0; M->frame < (uint32_t)frames && !stop_requested; ) {
@@ -192,7 +196,7 @@ int main(int argc, char **argv)
 			carry += cyc_line;
 			int c = (int)carry;
 			carry -= c;
-			int ran = m68k_execute(c);
+			int ran = gdb_port ? gdb_execute(c) : m68k_execute(c);
 			M->cycle_base += (uint64_t)ran;
 			busy_cycles += (uint64_t)ran;
 			machine_poll_events();
@@ -207,6 +211,7 @@ int main(int argc, char **argv)
 		video_render(rgb, &w, &h);
 		if (png_write(final_shot, rgb, w, h)) { perror(final_shot); return 1; }
 	}
+	gdb_finish();
 	snd_update();
 	snd_close();
 	if (prof) prof_write(prof);
