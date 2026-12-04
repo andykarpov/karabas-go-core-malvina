@@ -24,8 +24,9 @@
 #define K_TASKS        64               /* task table; an id = slot | generation << 8 */
 #define K_SLICE_TICKS   5               /* equal priorities share the CPU in 5 ms slices */
 #define K_TICK_US    1000               /* TIMER period: the resolution of timeouts and sleeps */
-#define K_DEBUG_PER_TICK 16             /* console bytes sent per tick (kdebug.c): 16 KB/s; the MCU's real
-                                         * pace is to be measured on the board */
+#define K_DEBUG_PER_TICK 24             /* console bytes sent per tick (kdebug.c): 24 KB/s; the board takes
+                                         * ~33 KB/s (32 B/ms whole, 64 B/ms half lost: tests/dbgrate,
+                                         * docs/img/o2_board_dbgrate.txt) */
 #define K_STACK_DEFAULT (16 * 1024)
 #define K_GUARD_WORDS   4               /* at the bottom of every task stack, checked at each switch */
 #define K_GUARD      0x4D564753u        /* 'MVGS' */
