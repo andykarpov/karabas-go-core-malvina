@@ -246,25 +246,6 @@ def main():
             need.extend(allm[key][1])
         return seen, miss, wdata
 
-    # the helpers compilers call (libgcc's __mulsi3, __adddf3 ...; vbcc's _divs ... in os/libc/vbcc_rt.S):
-    # every function of theirs is a slot, after the functions of the headers (no prototype: no ABI
-    # check; a program links no copy of them)
-    helpers, herr = {}, []
-    for p in o['--helpers']:
-        g = re.sub(r'^libc_', '', os.path.splitext(os.path.basename(p))[0])
-        for v in members(p, cross).values():
-            for n in sorted(v[3]):
-                if prov.get(n, '').startswith('libc:'): herr.append('%s (%s): libc.a defines it too' % (n, g))
-                helpers.setdefault(n, g)
-    for n in helpers:
-        if n not in prov: herr.append('%s (%s): not in c (its object is not --own / --libgcc)' % (n, helpers[n]))
-        else:
-            seen, miss, wd = closure(n)
-            if miss: herr.append('%s (%s): needs %s' % (n, helpers[n], ' '.join(sorted(miss))))
-            if wd: herr.append('%s (%s): writable data shared by processes: %s' % (n, helpers[n], ' '.join(sorted(wd))))
-    for e in herr: print('libcsort: helper ' + e, file=sys.stderr)
-    if herr: sys.exit(1)
-
     if o['--why']:
         for w in o['--why']:
             seen, miss, wd = closure(w)
@@ -279,6 +260,26 @@ def main():
                   (pat.startswith('decl:') and n in decl and pat[5:].replace('_', ' ') in decl[n][2]) or pat == n
             if hit: used[0] += 1; return why
         return None
+
+    # the helpers compilers call (libgcc's __mulsi3, __adddf3 ...; vbcc's _divs ... in os/libc/vbcc_rt.S):
+    # every function of theirs is a slot, after the functions of the headers (no prototype: no ABI
+    # check; a program links no copy of them)
+    helpers, herr = {}, []
+    for p in o['--helpers']:
+        g = re.sub(r'^libc_', '', os.path.splitext(os.path.basename(p))[0])
+        for v in members(p, cross).values():
+            for n in sorted(v[3]):
+                if rule(n): continue               # a label inside, a hook libgcc calls: not for programs
+                if prov.get(n, '').startswith('libc:'): herr.append('%s (%s): libc.a defines it too' % (n, g))
+                helpers.setdefault(n, g)
+    for n in helpers:
+        if n not in prov: herr.append('%s (%s): not in c (its object is not --own / --libgcc)' % (n, helpers[n]))
+        else:
+            seen, miss, wd = closure(n)
+            if miss: herr.append('%s (%s): needs %s' % (n, helpers[n], ' '.join(sorted(miss))))
+            if wd: herr.append('%s (%s): writable data shared by processes: %s' % (n, helpers[n], ' '.join(sorted(wd))))
+    for e in herr: print('libcsort: helper ' + e, file=sys.stderr)
+    if herr: sys.exit(1)
 
     pub = {s_ for k, v in allm.items() if k.startswith('libc:') for s_ in v[3] if not s_.startswith('_')}
     names = sorted((set(decl) | pub) - imports - set(helpers))

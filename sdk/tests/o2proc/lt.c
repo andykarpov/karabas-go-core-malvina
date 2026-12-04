@@ -88,6 +88,32 @@ int main(int argc, char **argv)
 	ok("u64 / % << >> *", ua / ub == 0x100005b0020ULL && ua % ub == 0x654fULL && (ua << 5) == 0x2468acf13579bde0ULL &&
 	   (ua >> 3) == 0x2468acf13579bdULL && ua * ub == 0x6666666666652e6bULL);
 	ok("s64 / % >>", sa / sb == -1099517591584LL && sa % sb == -25935LL && (unsigned long long)(sa >> 4) == 0xffedcba987654321ULL);
+	/* 32-bit * / % (gcc: __mulsi3 __divsi3 ...; vbcc: _divs, _divu, _mods, _modu - arguments in d0 / d1)
+	 * and double / float arithmetic and conversions (gcc: __adddf3 ...; vbcc: _ieeeaddd, _ieeefixdsl ...) */
+	volatile long sl = -1000003L, sm = 97L;
+	volatile unsigned long ul = 4000000007UL, um = 97UL;
+	ok("s32 * / %", sl * sm == -97000291L && sl / sm == -10309L && sl % sm == -30L);
+	ok("u32 * / %", ul * um == 1452944039UL && ul / um == 41237113UL && ul % um == 46UL);
+	volatile double da = 1.5, db = -0.25;
+	volatile long li = -7;
+	volatile unsigned long lu = 3000000000UL;
+	volatile float g1 = 1.5f, g2 = 0.25f;
+	ok("double + - * /", da + db == 1.25 && da - db == 1.75 && da * db == -0.375 && da / db == -6.0);
+	ok("float + - * /", g1 + g2 == 1.75f && g1 - g2 == 1.25f && g1 * g2 == 0.375f && g1 / g2 == 6.0f);
+	ok("double <-> long", (long)(da * 10.0) == 15 && (double)li == -7.0 && (long)-2.75 == -2 && (double)lu == 3000000000.0);
+	ok("float <-> double <-> u32", (double)g1 == 1.5 && (float)db == -0.25f && (unsigned long)(double)lu == 3000000000UL);
+	volatile short sh = -300;
+	volatile unsigned char uc = 200;
+	volatile long long ll = -5000000000LL;
+	volatile unsigned long long ull = 10000000000ULL;
+	ok("float <-> long / short / char", (long)g1 == 1 && (float)li == -7.0f && (float)lu == 3000000000.0f &&
+	   (unsigned long)(g1 * 4.0f) == 6UL && (short)(da * -200.0) == sh && (unsigned char)(da * 133.4) == uc &&
+	   (short)(g1 * -200.0f) == sh && (unsigned char)(g1 * 133.4f) == uc && (signed char)(db * 400.0) == -100 &&
+	   (unsigned short)(da * 1000.0) == 1500 && (unsigned short)(g1 * 1000.0f) == 1500 && (signed char)(g2 * -400.0f) == -100);
+	ok("- double / float", -da == -1.5 && -g1 == -1.5f);
+	ok("long long <-> double / float", (double)ll == -5e9 && (float)ll == -5e9f && (double)ull == 1e10 && (float)ull == 1e10f &&
+	   (long long)(da * -4e9) == -6000000000LL && (unsigned long long)(da * 4e9) == 6000000000ULL &&
+	   (long long)(g1 * -4e9f) == -6000000000LL && (unsigned long long)(g1 * 4e9f) == 6000000000ULL);
 	/* getopt: the static part, the program's own optind */
 	char *av[] = { "lt", "-a", "-b", "val", "rest", 0 };
 	int fa = 0, c;

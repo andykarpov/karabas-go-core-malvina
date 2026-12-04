@@ -2,6 +2,7 @@
 # The rest it decides from picolibc: a function declared in the headers is a slot unless a rule
 # below puts it out, it pulls writable data shared by processes, or it needs a call the OS lacks.
 # Functions of the static part (os/libc/static.c, getopt) are linked into the program.
+# The helpers compilers call (libgcc, os/libc/vbcc_rt.S) are slots too; an out rule takes one out.
 #   out <name | /regex/ | decl:text_with_underscores_for_spaces> <why>   (a rule must match something)
 #   data <name>...    data a program reaches directly (header macros): a slot
 #   struct8 <name>... a struct result of 8 bytes: d0:d1 at gcc and vbcc (o2proc checks it)
@@ -23,3 +24,5 @@ out /^(_drand48_r|_erand48_r|_jrand48_r|_lcong48_r|_lrand48_r|_mrand48_r|_nrand4
 out hsearch_r takes struct entry by value (rule 2)
 out /^__mv_libc_(un)?lock$/ os/libc's inside: picolibc's short sections (sys/lock.h)
 out /^(mallinfo|malloc_stats)$/ nano-malloc's statistics
+out /_internal$/ labels inside libgcc's lb1sf68 functions (__mulsi3_internal ...): no compiler calls them
+out /^__fe_(getround|raise_inexact)$/ compiler-rt's soft-float hooks to fenv: libgcc calls them inside c
