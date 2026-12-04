@@ -112,9 +112,9 @@ int32_t k_init_task(void *arg)
 
 	/* the volumes; no card yet */
 	uint32_t ids[4] = { 0 };
-	check("mv_volumes: /disk and /sd2", mv_volumes(ids, 4), 2);
-	check("  ids 1, 2", ids[0] * 10 + ids[1], 12);
-	check("mv_volumes(NULL, 0): the count only", mv_volumes(0, 0), 2);
+	check("mv_volumes: /disk, /sd2, /ram", mv_volumes(ids, 4), 3);
+	check("  ids 1, 2, 3", ids[0] * 100 + ids[1] * 10 + ids[2], 123);
+	check("mv_volumes(NULL, 0): the count only", mv_volumes(0, 0), 3);
 	check("/disk: info", vinfo(1), 0);
 	check_s("  mount", vi.mount, "/disk");
 	check_s("  file system", vi.fs, "FAT16");
@@ -126,15 +126,15 @@ int32_t k_init_task(void *arg)
 	check_s("  mount", vi.mount, "/sd2");
 	check("  flags: not present", vi.flags, MV_VOL_REMOVABLE);
 	check("  no file system", vi.fs[0], 0);
-	check("volume 3: MV_ENOENT", vinfo(3), MV_ENOENT);
-	check_s("/ lists /disk only", list("/"), "disk");
+	check("volume 4: MV_ENOENT", vinfo(4), MV_ENOENT);
+	check_s("/ lists /disk, /ram", list("/"), "disk ram");
 	st.size = sizeof st;
 	check("stat /sd2: MV_ENOMEDIUM", mv_stat("/sd2", &st), MV_ENOMEDIUM);
 	check("open /sd2/a.txt: MV_ENOMEDIUM", mv_open("/sd2/a.txt", MV_O_RDONLY, 0), MV_ENOMEDIUM);
 
 	/* card A goes in */
 	card(1, 1);
-	check_s("card A in: / lists both", list("/"), "disk sd2");
+	check_s("card A in: / lists all three", list("/"), "disk sd2 ram");
 	check_s("  /sd2/a.txt", cat("/sd2/a.txt"), "card A");
 	check("  info", vinfo(2), 0);
 	check_s("  file system (MBR, a partition)", vi.fs, "FAT32");
@@ -216,7 +216,7 @@ int32_t k_init_task(void *arg)
 	/* the card is pulled out, then put back */
 	media_seen("sd2 eject");
 	check("card out: stat /sd2/a.txt: MV_ENOMEDIUM", mv_stat("/sd2/a.txt", &st), MV_ENOMEDIUM);
-	check_s("  / lists /disk only", list("/"), "disk");
+	check_s("  / lists /disk, /ram", list("/"), "disk ram");
 	check("  info: not present, changes 6", vinfo(2) == 0 && vi.flags == MV_VOL_REMOVABLE && vi.changes == 6, 1);
 	check("  mkdir /sd2/e: MV_ENOMEDIUM", mv_mkdir("/sd2/e", 0755), MV_ENOMEDIUM);
 	media_seen("sd2 insert");

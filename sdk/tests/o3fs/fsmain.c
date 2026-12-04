@@ -8,6 +8,7 @@
 #include "dos.h"
 #include "libs.h"
 #include "fs.h"
+#include "mv/hw.h"
 
 void __mv_kdebug(const char *s);
 mv_err_t __mv_fs_quit(void);
@@ -292,7 +293,8 @@ int32_t k_init_task(void *arg)
 	check("readdir of a file: MV_ENOTDIR", mv_readdir(fd, &de), MV_ENOTDIR);
 	mv_close(fd);
 	dd = mv_opendir("/");
-	check("opendir /: the volumes", dd >= 3 && (de.size = sizeof de, mv_readdir(dd, &de)) == 0 && !strcmp(de.name, "disk") && (de.mode & MV_S_IFMT) == MV_S_IFDIR && mv_readdir(dd, &de) == MV_ENOENT, 1);
+	check("opendir /: the volumes (disk, ram)", dd >= 3 && (de.size = sizeof de, mv_readdir(dd, &de)) == 0 && !strcmp(de.name, "disk") && (de.mode & MV_S_IFMT) == MV_S_IFDIR &&
+	      mv_readdir(dd, &de) == 0 && !strcmp(de.name, "ram") && mv_readdir(dd, &de) == MV_ENOENT, 1);
 	mv_close(dd);
 	check("stat /: a directory", (st.size = sizeof st, mv_stat("/", &st)) == 0 && (st.mode & MV_S_IFMT) == MV_S_IFDIR, 1);
 	check("open /: MV_EISDIR", mv_open("/", MV_O_RDONLY, 0), MV_EISDIR);
@@ -634,6 +636,70 @@ int32_t k_init_task(void *arg)
 	check("  ended: its task slot freed", ntasks(), t0 + 1);
 	mv_unlink("/disk/o.txt");
 	check("  memory back", sram_free(), m0);
+
+	/* /ram (О3.7): 4 MB of video memory at its first use; the machine's VRAM_BANK is put back */
+	struct mv_mem_info mi = { sizeof mi };
+	mv_mem_info(&mi);
+	uint32_t vfree0 = mi.vram_free;
+	struct mv_volume rv = { sizeof rv };
+	check("/ram before its first use: info", mv_volume_info(3, &rv), 0);
+	check("  present, 4 MB free, no file system yet", rv.flags == MV_VOL_PRESENT && rv.free_bytes == 0x400000 && !rv.fs[0], 1);
+	mv_mem_info(&mi);
+	check("  no video memory taken for asking", mi.vram_free, vfree0);
+	uint32_t vtest = mv_vram_alloc(0x300020, 0);    /* video memory in use before /ram: not at a bank's start */
+	check("a program's 3 MB + 32 of video memory", vtest != 0xFFFFFFFFu, 1);
+	VID_VRAM_BANK = 5;                      /* a program's own: its bank and its bytes there stay */
+	volatile uint32_t *win = (volatile uint32_t *)0x800000;
+	win[0] = 0x12345678u;
+	win[1] = 0x9ABCDEF0u;
+	check("read big.bin for /ram", read_all("/disk/big.bin", big, BIG, BIG), BIG);
+	int32_t rf = mv_open("/ram/big.bin", MV_O_WRONLY | MV_O_CREAT, 0644);
+	uint64_t r0 = mv_time_us();
+	check("/ram: write 100000 bytes", rf >= 3 ? mv_write(rf, big, BIG) : rf, BIG);
+	uint64_t r1 = mv_time_us();
+	mv_close(rf);
+	memset(big2, 0, BIG);
+	uint64_t r2 = mv_time_us();
+	int32_t rn = read_all("/ram/big.bin", big2, BIG, BIG);
+	uint64_t r3 = mv_time_us();
+	check("  read back", rn == BIG && big_same(big2, 0, BIG), 1);
+	rf = mv_open("/ram/big.bin", MV_O_WRONLY, 0);
+	uint64_t r4 = mv_time_us();
+	mv_write(rf, big, BIG);                 /* again: the clusters are there */
+	mv_close(rf);
+	uint64_t r5 = mv_time_us();
+	say("cost: /ram: write 100000 bytes %lu us (the first: VRAM + mkfs), again %lu us, read %lu us\n", (unsigned long)(r1 - r0), (unsigned long)(r5 - r4), (unsigned long)(r3 - r2));
+	rf = mv_open("/ram/huge.bin", MV_O_RDWR | MV_O_CREAT, 0644);   /* 1.1 MB: past the first 4 MB bank's end if /ram were not in one */
+	int hok = rf >= 3;
+	for (int i = 0; i < 11 && hok; i++) hok = mv_write(rf, big, BIG) == BIG;
+	hok = hok && mv_seek(rf, 0, MV_SEEK_SET, 0) == 0;
+	for (int i = 0; i < 11 && hok; i++) hok = mv_read(rf, big2, BIG) == BIG && !memcmp(big, big2, BIG);
+	mv_close(rf);
+	check("  1.1 MB written and read back", hok, 1);
+	check("  unlink it", mv_unlink("/ram/huge.bin"), 0);
+	check("  VRAM_BANK still the program's", VID_VRAM_BANK, 5);
+	check("  its bytes in the window untouched", win[0] == 0x12345678u && win[1] == 0x9ABCDEF0u, 1);
+	mv_mem_info(&mi);
+	check("  4 MB of video memory taken", vfree0 - mi.vram_free, 0x400000 + 0x300020);
+	check("  mkdir /ram/d, a file in it", mv_mkdir("/ram/d", 0755) == 0 && (rf = mv_open("/ram/d/Привет.txt", MV_O_WRONLY | MV_O_CREAT, 0644)) >= 3 &&
+	      mv_write(rf, "ram", 3) == 3 && mv_close(rf) == 0, 1);
+	check("  stat: 3 bytes, volume 3", (st.size = sizeof st, mv_stat("/ram/d/привет.txt", &st)) == 0 && st.bytes == 3 && st.volume == 3, 1);
+	check("  rename /ram -> /disk: MV_EXDEV", mv_rename("/ram/big.bin", "/disk/big2.bin"), MV_EXDEV);
+	rv.size = sizeof rv;
+	check("  info", mv_volume_info(3, &rv), 0);
+	check_s("    mount", rv.mount, "/ram");
+	check_s("    file system", rv.fs, "FAT16");
+	check_s("    label", rv.label, "RAM");
+	check("    flags: present only", rv.flags, MV_VOL_PRESENT);
+	check("    total: 4 MB less FAT", rv.total_bytes > 4000000 && rv.total_bytes < 0x400000, 1);
+	check("    free: less the files", rv.total_bytes - rv.free_bytes >= BIG + 3, 1);
+	check("  unlink", mv_unlink("/ram/big.bin"), 0);
+	mv_vram_free(vtest);
+	mv_mem_info(&mi);
+	check("  the video memory kept (the disk lives on)", vfree0 - mi.vram_free, 0x400000);
+	check_s("  /ram", (read_all("/ram/d/Привет.txt", (uint8_t *)ob, 3, 3), ob[3] = 0, ob), "ram");
+	VID_VRAM_BANK = 0;
+	check("memory back", sram_free(), m0);
 
 	/* costs (not checks): the emulator models the board's BLK (~1 MB/s read, 0.5 MB/s write) */
 	uint32_t h0 = __mv_fs_cache_hits, m0c = __mv_fs_cache_misses;

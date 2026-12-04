@@ -61,7 +61,9 @@ static int blk_io(uint16_t cmd, uint32_t lba, void *buf, uint32_t n)
  * refuses writes to a changed medium until the service sector is read: what fs held for the old medium
  * never reaches the new one. Without the two-disk mode (older firmware): the image only; a change of
  * SECTORS counts as a change of the medium. */
-#define NV 2
+#define NV 3                            /* /disk, /sd2 (BLK), /ram (video memory, О3.7) */
+#define NBLK 2                          /* the ones behind BLK */
+#define RAMV 2
 static struct vol {
 	FATFS fs;
 	const char *name;               /* the mount point under "/" */
@@ -70,15 +72,16 @@ static struct vol {
 	uint32_t seen;                  /* the service sector's counter of it, last seen */
 	uint32_t changes;               /* mv_volume.changes */
 	uint8_t wp;
-} vols[NV] __attribute__((aligned(4))) = { { .name = "disk" }, { .name = "sd2", .base = SD2SVC_SD2_BASE } };
+} vols[NV] __attribute__((aligned(4))) = { { .name = "disk" }, { .name = "sd2", .base = SD2SVC_SD2_BASE }, { .name = "ram" } };
 static int two_disks;                   /* the firmware's two-disk mode */
 static uint32_t media_pending;          /* changed volumes (bits), not yet dealt with */
 static uint64_t media_at;               /* when the service sector was last read */
 uint32_t __mv_fs_media_poll_us = 100000;   /* the tests may stop it */
 
-static int vol_known(uint32_t d) { return d < NV && (d == 0 || two_disks); }
+static int vol_known(uint32_t d) { return d < NV && (d != 1 || two_disks); }
 DSTATUS disk_status(BYTE pdrv)
 {
+	if (pdrv == RAMV) return 0;             /* always there: made at its first use (ram_ready) */
 	if (!vol_known(pdrv) || !vols[pdrv].sectors) return STA_NOINIT | STA_NODISK;
 	return vols[pdrv].wp ? STA_PROTECT : 0;
 }
@@ -89,7 +92,7 @@ static int media_poll(void)
 {
 	static struct sd2svc sv __attribute__((aligned(4)));
 	media_at = mv_time_us();
-	uint32_t sec[NV] = { 0, 0 }, cnt[NV] = { 0, 0 }, wp[NV] = { 0, 0 };
+	uint32_t sec[NBLK] = { 0, 0 }, cnt[NBLK] = { 0, 0 }, wp[NBLK] = { 0, 0 };
 	if (!two_disks) {
 		sec[0] = (BLK_STATUS & 4) ? BLK_SECTORS : 0;
 		cnt[0] = vols[0].seen + (sec[0] != vols[0].sectors);
@@ -98,7 +101,7 @@ static int media_poll(void)
 		sec[0] = sv.img_sectors; cnt[0] = sv.img_changes; wp[0] = sv.img_wp;
 		sec[1] = sv.sd2_sectors; cnt[1] = sv.sd2_changes; wp[1] = sv.sd2_wp;
 	}
-	for (int d = 0; d < NV; d++) {
+	for (int d = 0; d < NBLK; d++) {
 		if (!vol_known(d)) continue;
 		if (cnt[d] != vols[d].seen || sec[d] != vols[d].sectors) media_pending |= 1u << d;
 		vols[d].seen = cnt[d];
@@ -113,6 +116,26 @@ static void media_start(void)
 	if (two_disks && !media_poll()) two_disks = 0;  /* no service sector: one disk that big */
 	if (!two_disks) media_poll();
 	media_pending = 0;                      /* what is there at the start is no change */
+}
+
+/* ---- /ram (О3.7): a FAT disk in video memory, RAM_BYTES taken at its first use and kept. The CPU copies
+ * through the window at 800000; VIDEO.VRAM_BANK is the machine's one (gfx, programs), so it is switched
+ * only inside mv_forbid, one sector at a time, and put back before anyone else runs. */
+#define RAM_BYTES 0x400000u
+#define NO_VRAM 0xFFFFFFFFu
+static uint32_t ram_vram = NO_VRAM;     /* its address in video memory */
+static void ram_copy(uint32_t sector, BYTE *buf, UINT count, int wr)
+{
+	for (UINT i = 0; i < count; i++, buf += 512) {
+		uint32_t a = ram_vram + (sector + i) * 512u;    /* in its one bank */
+		void *w = (void *)(0x800000u + (a & 0x3FFFFFu));
+		mv_forbid();
+		uint16_t bank = VID_VRAM_BANK;
+		VID_VRAM_BANK = (uint16_t)(a >> 22);
+		if (wr) memcpy(w, buf, 512); else memcpy(buf, w, 512);
+		VID_VRAM_BANK = bank;
+		mv_permit();
+	}
 }
 
 /* the sector cache: single sectors only (what FatFs reads one at a time: the FAT, directories), write-
@@ -170,6 +193,7 @@ static DRESULT blk_failed(void)
 DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count)
 {
 	if (!vol_known(pdrv)) return RES_PARERR;
+	if (pdrv == RAMV) { ram_copy((uint32_t)sector, buff, count, 0); return RES_OK; }
 	if (media_pending & (1u << pdrv)) return RES_ERROR;
 	uint32_t lba = vols[pdrv].base + (uint32_t)sector;
 	if (count != 1) return blk_read(buff, lba, count) ? blk_failed() : RES_OK;
@@ -197,6 +221,7 @@ static DRESULT blk_write(const BYTE *buff, LBA_t sector, UINT count)
 DRESULT disk_write(BYTE pdrv, const BYTE *buff, LBA_t sector, UINT count)
 {
 	if (!vol_known(pdrv)) return RES_PARERR;
+	if (pdrv == RAMV) { ram_copy((uint32_t)sector, (BYTE *)buff, count, 1); return RES_OK; }
 	if (media_pending & (1u << pdrv)) return RES_ERROR;
 	uint32_t lba = vols[pdrv].base + (uint32_t)sector;
 	DRESULT r = blk_write(buff, lba, count);
@@ -262,7 +287,7 @@ DWORD get_fattime(void) { return fat_pack(mv_clock()); }
 
 /* ---- volumes */
 _Static_assert(offsetof(struct vol, fs) == 0 && offsetof(FATFS, win) % 2 == 0, "BLK writes to an even address");
-_Static_assert(FF_VOLUMES >= NV && FF_FS_EXFAT && !FF_FS_RPATH, "os/dos/ffconf.h, not the SDK's (-Ios/dos first)");
+_Static_assert(FF_VOLUMES >= NV && FF_FS_EXFAT && !FF_FS_RPATH && FF_USE_MKFS, "os/dos/ffconf.h, not the SDK's (-Ios/dos first)");
 _Static_assert(offsetof(FIL, buf) % 2 == 0, "BLK writes to an even address");
 
 static int32_t fr_err(FRESULT r)
@@ -282,6 +307,25 @@ static int32_t fr_err(FRESULT r)
 	}
 }
 
+static uint8_t xfer[4096] __attribute__((aligned(4)));
+
+/* /ram made at its first use: video memory, then an empty FAT16 (1 sector a cluster) labelled RAM */
+static int32_t ram_ready(void)
+{
+	if (ram_vram != NO_VRAM) return 0;
+	/* a whole 4 MB bank (a "surface" of 4 MB starts at a bank): a sector never runs past the window.
+	 * fs's (a system task's): never freed */
+	uint32_t a = mv_vram_alloc(RAM_BYTES, MV_VRAM_SURFACE);
+	if (a == NO_VRAM) return MV_ENOMEM;
+	ram_vram = a;
+	vols[RAMV].sectors = RAM_BYTES / 512;
+	static const MKFS_PARM p = { FM_FAT | FM_SFD, 1, 0, 512, 512 };
+	FRESULT fr = f_mkfs("2:", &p, xfer, sizeof xfer);
+	if (fr == FR_OK) fr = f_setlabel("2:RAM");
+	if (fr != FR_OK) { mv_vram_free(a); ram_vram = NO_VRAM; vols[RAMV].sectors = 0; return fr_err(fr); }
+	return 0;
+}
+
 /* a path of the caller -> a FatFs path ("0:/..."); 1: "/", the root of the names (the volumes);
  * MV_ENOENT: not on a volume fs knows */
 #define PATH_MAX_ 512
@@ -297,6 +341,7 @@ static int32_t fat_path(const char *p, char *out)
 		if (vol_known(d) && p[0] == '/' && !strncmp(p + 1, vols[d].name, l) && (!p[l + 1] || p[l + 1] == '/')) break;
 	}
 	if (d == NV) return MV_ENOENT;
+	if (d == RAMV) { int32_t r = ram_ready(); if (r < 0) return r; }
 	p += l + 1;
 	out[0] = (char)('0' + d); out[1] = ':'; out[2] = '/';
 	while (*p == '/') p++;
@@ -496,7 +541,6 @@ static void stat_fill(struct mv_stat *st, uint32_t mode, uint64_t bytes, int64_t
 }
 static uint32_t mode_of(uint8_t attr) { return attr & AM_DIR ? MV_S_IFDIR | 0755 : MV_S_IFREG | (attr & AM_RDO ? 0444 : 0644); }
 
-static uint8_t xfer[4096] __attribute__((aligned(4)));
 static int32_t st_out(const struct fs_req *q, mv_tid_t t, struct mv_stat *st);
 
 /* a new object for the lowest free descriptor of the process (MV_EMFILE / MV_ENFILE); it counts once
@@ -877,16 +921,20 @@ static int32_t do_volinfo(const struct fs_req *q, mv_tid_t t)
 	uint32_t d = (uint32_t)q->fd - 1;
 	if (q->n < 8 || !in_ram(q->buf, q->n)) return MV_EINVAL;
 	if (!vol_known(d)) return MV_ENOENT;
-	media_poll();
+	if (d != RAMV) media_poll();
 	if (media_pending) media_apply();
 	static struct mv_volume v;
 	memset(&v, 0, sizeof v);
 	v.id = d + 1;
-	v.flags = MV_VOL_REMOVABLE | (vols[d].wp ? MV_VOL_READONLY : 0) | (d == 0 ? MV_VOL_SYSTEM : 0);
+	v.flags = (d != RAMV ? MV_VOL_REMOVABLE : 0) | (vols[d].wp ? MV_VOL_READONLY : 0) | (d == 0 ? MV_VOL_SYSTEM : 0);
 	v.changes = vols[d].changes;
 	v.mount[0] = '/';
 	strcpy(v.mount + 1, vols[d].name);
-	if (vols[d].sectors) {
+	if (d == RAMV && ram_vram == NO_VRAM) {   /* not made yet: what it will be, nothing taken for asking */
+		v.flags |= MV_VOL_PRESENT;
+		v.total_bytes = v.free_bytes = RAM_BYTES;
+		strcpy(v.label, "RAM");
+	} else if (vols[d].sectors) {
 		v.flags |= MV_VOL_PRESENT;
 		char dr[3] = { (char)('0' + d), ':', 0 };
 		DWORD nfree;
@@ -943,6 +991,7 @@ static int32_t fs_main(void *arg)
 	media_start();
 	f_mount(&vols[0].fs, "0:", 0);          /* mounted at the first use */
 	f_mount(&vols[1].fs, "1:", 0);
+	f_mount(&vols[2].fs, "2:", 0);
 	mv_forbid();
 	__mv_fs_port = port;
 	mv_permit();

@@ -11,7 +11,7 @@ trap 'rm -r -- "${T:?}"' EXIT
 
 passes() {   # $1 = .mvx [$2 = more emulator options]: exactly one "O3FS END 0 WRONG", the kernel halts, nothing lost, no panic; the image still clean
 	cp "$O3/disk.img" "$T/disk.img"
-	timeout 120 "$EMU" --load "$1" --disk "$T/disk.img" $2 --frames 900 --quiet --debug-fifo 8 > "$O3/run_out.txt" 2>&1 || true
+	timeout 120 "$EMU" --load "$1" --disk "$T/disk.img" $2 --frames 1500 --quiet --debug-fifo 8 > "$O3/run_out.txt" 2>&1 || true
 	local o=$O3/run_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:' "$o" && [ "$(grep -c '^O3FS END' "$o")" = 1 ] \
 		&& grep -qx 'O3FS END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" && fsck.fat -n "$T/disk.img" > /dev/null 2>&1 \
@@ -98,4 +98,8 @@ mutant "PATH: the first directory only"       exec/proc.c 's/while (cand \&\& \*
 mutant "FAT times: no zone on reading"        dos/fs.c 's/return local - tz_at(local - tz_at(local));/return local;/'
 mutant "FAT times: no zone on writing"        dos/fs.c 's/^\tt += tz_at(t);/\t(void)0;/'
 mutant "PATH: a directory stops the search"   exec/proc.c 's/if (r == MV_ENOTDIR || r == MV_EISDIR) r = MV_ENOENT;/if (r == MV_ENOTDIR) r = MV_ENOENT;/'
+mutant "/ram: VRAM_BANK not put back"         dos/fs.c 's/^\t\tVID_VRAM_BANK = bank;/\t\t(void)bank;/'
+mutant "/ram: VRAM_BANK not set"              dos/fs.c 's/^\t\tVID_VRAM_BANK = (uint16_t)(a >> 22);/\t\t(void)0;/'
+mutant "/ram: not in one bank"                dos/fs.c 's/mv_vram_alloc(RAM_BYTES, MV_VRAM_SURFACE)/mv_vram_alloc(RAM_BYTES, 0)/'
+mutant "/ram: info takes the memory"          dos/fs.c 's/if (d != RAMV) media_poll();/if (d != RAMV) media_poll(); else ram_ready();/'
 echo "o3fs: $n mutations of dos / exec / the kernel caught"
