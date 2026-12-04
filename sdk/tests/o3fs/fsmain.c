@@ -162,6 +162,34 @@ static long size_of(const char *path)
 }
 
 static const char *const env[] = { "HOME=/home/andy", "LANG=ru", 0 };
+
+void __mv_con_set(mv_tid_t proc, uint32_t mask);
+uint32_t __mv_con_of(mv_tid_t proc);
+
+/* О3.5: /disk/dir/child.mvx (tests/o3fs/child.c) with argv[1..2], its 0-2 = fd[], its directory = dir */
+static int32_t child_go(const char *cmd, const char *arg, int32_t f0, int32_t f1, int32_t f2, const char *dir)
+{
+	const char *av[] = { "child", cmd, arg, 0 };
+	struct mv_exec x = { sizeof x, "/disk/dir/child.mvx", av, env, dir, { f0, f1, f2 }, 0, MV_PRI_NORMAL, { 0 } };
+	return mv_exec(&x);
+}
+static int32_t child_run(const char *cmd, const char *arg, int32_t f0, int32_t f1, int32_t f2, const char *dir)
+{
+	int32_t c = child_go(cmd, arg, f0, f1, f2, dir), code = -1000;
+	if (c < 0) return c;
+	return mv_proc_wait(c, &code, 2000000) == c ? code : -1000;
+}
+/* the child's stdout into a new /disk/o.txt; what it holds after */
+static char ob[600];
+static const char *child_out(const char *cmd, const char *arg, int32_t f0, const char *dir, int32_t *code)
+{
+	int32_t o = mv_open("/disk/o.txt", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	*code = child_run(cmd, arg, f0, o, -1, dir);
+	mv_close(o);
+	memset(ob, 0, sizeof ob);
+	if (read_all("/disk/o.txt", (uint8_t *)ob, sizeof ob - 1, 64) < 0) strcpy(ob, "?");
+	return ob;
+}
 static char out[200];
 
 int32_t k_init_task(void *arg)
@@ -454,6 +482,78 @@ int32_t k_init_task(void *arg)
 	check("exec of a text: MV_ENOEXEC", mv_exec(&e), MV_ENOEXEC);
 	check("  memory back", sram_free(), m0);
 
+	/* О3.5: the descriptors of a child, the working directory */
+	int32_t cc;
+	check_s("a child's stdout to a file", child_out("out", "hi", -1, 0, &cc), "hi");
+	check("  its code", cc, 0);
+	check_s("  stdin from a file too (cat)", (fd = mv_open("/disk/hello.txt", MV_O_RDONLY, 0), child_out("cat", "", fd, 0, &cc)), "hello from the fs task :)\n");
+	mv_close(fd);
+	check_s("  isatty of its 0, 1, 2", child_out("tty", "", -1, 0, &cc), "101");
+	fd = mv_open("/disk/o.txt", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	mv_write(fd, "A", 1);
+	cc = child_run("out", "B", -1, fd, -1, 0);
+	mv_write(fd, "C", 1);
+	mv_close(fd);
+	memset(ob, 0, sizeof ob);
+	read_all("/disk/o.txt", (uint8_t *)ob, sizeof ob - 1, 64);
+	check_s("parent A, child B, parent C: one position", ob, "ABC");
+	fd = mv_open("/disk/o.txt", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	int32_t ch = child_go("slow", "late", -1, fd, -1, 0);
+	check("the parent closes its copy at once: 0", mv_close(fd), 0);
+	mv_proc_wait(ch, &code, 2000000);
+	memset(ob, 0, sizeof ob);
+	read_all("/disk/o.txt", (uint8_t *)ob, sizeof ob - 1, 64);
+	check_s("  the child still wrote", ob, "late");
+	check("a descriptor not open: MV_EBADF", child_run("out", "x", -1, 17, -1, 0), MV_EBADF);
+	check("  a negative one: MV_EBADF", child_run("out", "x", -1, -5, -1, 0), MV_EBADF);
+	fd = mv_open("/disk/o.txt", MV_O_RDWR, 0);
+	ch = child_go("hold", "", fd, fd, fd, 0);
+	mv_close(fd);
+	check("one file as a child's 0, 1, 2: unlink while it holds: MV_EBUSY", mv_unlink("/disk/o.txt"), MV_EBUSY);
+	mv_proc_wait(ch, &code, 2000000);
+	check("  after its end: 0", mv_unlink("/disk/o.txt"), 0);
+	int enf = 0;
+	for (int i = 0; i < 100 && !enf; i++) {
+		fd = mv_open("/disk/hello.txt", MV_O_RDONLY, 0);
+		int32_t r = child_run("hold0", "", fd, -1, -1, 0);   /* an unknown command: code 2 */
+		mv_close(fd);
+		if (r != 2) { enf = 1; say("    run %d: %ld\n", i, (long)r); }
+	}
+	check("100 children given a file: no descriptor left behind", enf, 0);
+	check("  memory back", sram_free(), m0);
+	mv_tid_t me = mv_task_self();
+	check("its own stdin closed: the next open takes 0", mv_close(0) == 0 && (fd = mv_open("/disk/hello.txt", MV_O_RDONLY, 0)) == 0, 1);
+	check("  and reads the file there", mv_read(0, b, 5) == 5 && !memcmp(b, "hello", 5), 1);
+	mv_close(0);
+	__mv_con_set(me, __mv_con_of(me) | 1);
+	check("  0 the console again: isatty", mv_isatty(0), 1);
+
+	char cw[64];
+	check_s("cwd at the start", mv_getcwd(cw, sizeof cw) > 0 ? cw : "?", "/");
+	check("chdir /disk/dir", mv_chdir("/disk/dir"), 0);
+	check_s("  getcwd", mv_getcwd(cw, sizeof cw) > 0 ? cw : "?", "/disk/dir");
+	check("  its length", mv_getcwd(cw, sizeof cw), 9);
+	check("  a buffer too small: MV_ERANGE", mv_getcwd(cw, 9), MV_ERANGE);
+	check("  open sub/deep.txt", read_all("sub/deep.txt", (uint8_t *)b, sizeof b, 64), 5);
+	check("  stat ../hello.txt", size_of("../hello.txt"), 26);
+	check("  stat ./sub/../../dir//sub/./deep.txt", size_of("./sub/../../dir//sub/./deep.txt"), 5);
+	check("  stat /../disk/hello.txt (.. of / is /)", size_of("/../disk/hello.txt"), 26);
+	check_s("a child gets it", child_out("cwd", "", -1, 0, &cc), "/disk/dir");
+	check_s("  or the given one (relative)", child_out("cwd", "", -1, "sub/", &cc), "/disk/dir/sub");
+	check_s("  and opens relative to it", child_out("rel", "deep.txt", -1, "sub", &cc), "deep\n");
+	check("  a given one that is not there: MV_ENOENT", child_run("cwd", "", -1, -1, -1, "nothere"), MV_ENOENT);
+	check("  a file: MV_ENOTDIR", child_run("cwd", "", -1, -1, -1, "/disk/hello.txt"), MV_ENOTDIR);
+	check("exec of a relative path", child_run("out", "", -1, -1, -1, 0) == 0 && ({ const char *av[] = { "c", "out", "", 0 };
+	      struct mv_exec x = { sizeof x, "./child.mvx", av, env, 0, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
+	      int32_t y = mv_exec(&x); y > 0 && mv_proc_wait(y, &code, 2000000) == y && code == 0; }), 1);
+	check("chdir to a file: MV_ENOTDIR", mv_chdir("../hello.txt"), MV_ENOTDIR);
+	check("chdir to nothing: MV_ENOENT", mv_chdir("nothere"), MV_ENOENT);
+	check("chdir ..", mv_chdir(".."), 0);
+	check_s("  getcwd", mv_getcwd(cw, sizeof cw) > 0 ? cw : "?", "/disk");
+	check("chdir /", mv_chdir("/") == 0 && mv_getcwd(cw, sizeof cw) == 1, 1);
+	check("  stat disk/hello.txt from /", size_of("disk/hello.txt"), 26);
+	check("  memory back", sram_free(), m0);
+
 	/* costs (not checks): the emulator models the board's BLK (~1 MB/s read, 0.5 MB/s write) */
 	uint32_t h0 = __mv_fs_cache_hits, m0c = __mv_fs_cache_misses;
 	uint64_t u0 = mv_time_us();
@@ -463,7 +563,7 @@ int32_t k_init_task(void *arg)
 	say("cost: 20 opens: %lu hits, %lu misses\n", (unsigned long)(__mv_fs_cache_hits - h0), (unsigned long)miss20);
 	check("the sector cache: 20 opens of one file read at most 3 sectors", miss20 <= 3, 1);
 	u0 = mv_time_us();
-	for (int i = 0; i < 20; i++) { st.size = sizeof st; mv_fstat(1, &st); }
+	for (int i = 0; i < 20; i++) { st.size = sizeof st; mv_fstat(9, &st); }
 	say("cost: a call that fs answers at once (fstat of a bad fd) %lu us\n", (unsigned long)((mv_time_us() - u0) / 20));
 	u0 = mv_time_us();
 	for (int i = 0; i < 20; i++) { st.size = sizeof st; mv_stat("/disk", &st); }

@@ -22,6 +22,11 @@
 #include "libs.h"
 
 int32_t __mv_reap(mv_tid_t t, int32_t *code);
+uint32_t __mv_con_of(mv_tid_t proc);
+void __mv_con_set(mv_tid_t proc, uint32_t mask);
+int32_t __mv_fs_realdir(const char *path, char *buf, uint32_t size);
+mv_err_t __mv_fs_inherit(const int32_t *map, const char *dir);
+mv_err_t __mv_fs_fstat(int32_t fd, struct mv_stat *st);
 
 #define PB_MAGIC 0x4D565042u            /* 'MVPB' */
 struct pblk {                           /* owned by the process's first task */
@@ -33,6 +38,9 @@ struct pblk {                           /* owned by the process's first task */
 	const char *path;
 	uint8_t *file;                  /* the program read from a volume (the child's, freed once loaded), or NULL: the pack */
 	uint32_t file_len;
+	uint32_t con;                   /* which of the child's 0-2 are the console */
+	int32_t map[3];                 /* the parent's descriptors (of fs) the child's 0-2 name, -1: none */
+	const char *cwd;                /* the child's directory (absolute, plain), NULL: "/" (no fs) */
 };
 
 /* the processes started by mv_exec, by task slot; an entry counts only while its id is the task's.
@@ -85,6 +93,12 @@ static uint32_t p_addr(const void *p, void *ctx) { (void)ctx; return (uint32_t)p
 static int32_t __mv_proc_start(void *arg)
 {
 	struct pblk *b = arg;
+	mv_tid_t me0 = K_PUB->cur->process;
+	__mv_con_set(me0, b->con);              /* before its program runs: a parent may close its own at once */
+	if (b->map[0] >= 0 || b->map[1] >= 0 || b->map[2] >= 0 || b->cwd) {
+		int32_t r = __mv_fs_inherit(b->map, b->cwd);
+		if (r && !(r == MV_ENOSYS && b->map[0] < 0 && b->map[1] < 0 && b->map[2] < 0)) return r;
+	}
 	uint32_t len = b->file_len;
 	const uint8_t *f = b->file ? b->file : __mv_file(b->path, &len);
 	if (!f) return MV_ENOENT;
@@ -113,9 +127,28 @@ int32_t mv_exec(const struct mv_exec *ue)
 	uint32_t n = ue->size < sizeof e ? ue->size : sizeof e;
 	for (uint32_t i = 0; i < n; i++) ((uint8_t *)&e)[i] = ((const uint8_t *)ue)[i];
 	if (!e.path) return MV_EINVAL;
-	if (e.cwd || (e.flags & MV_EXEC_DETACH)) return MV_ENOSYS;
-	for (int i = 0; i < 3; i++)
-		if (n >= offsetof(struct mv_exec, flags) && e.fd[i] != -1 && e.fd[i] != i) return MV_ENOSYS;
+	if (n < offsetof(struct mv_exec, flags)) e.fd[0] = e.fd[1] = e.fd[2] = -1;   /* an older structure: the same numbers */
+	if (e.flags & MV_EXEC_DETACH) return MV_ENOSYS;
+	/* the child's 0-2: the console, or a descriptor of fs it will name too (the caller's, checked now) */
+	mv_tid_t self = K_PUB->cur->process;
+	uint32_t ccon = 0, mycon = __mv_con_of(self);
+	int32_t map[3];
+	for (int i = 0; i < 3; i++) {
+		int32_t src = e.fd[i] == -1 ? i : e.fd[i];
+		map[i] = -1;
+		if (src < 0 || src >= 32) return MV_EBADF;
+		if (mycon >> src & 1) { ccon |= 1u << i; continue; }
+		struct mv_stat st = { 8 };
+		int32_t r = __mv_fs_fstat(src, &st);
+		if (r == 0) map[i] = src;
+		else if (e.fd[i] != -1) return r == MV_ENOSYS ? MV_EBADF : r;   /* given, but not open */
+	}
+	/* its directory: the given one (checked) or the caller's */
+	char *dir = mv_alloc(512, 0);
+	if (!dir) return MV_ENOMEM;
+	int32_t dl = e.cwd ? __mv_fs_realdir(e.cwd, dir, 512) : mv_getcwd(dir, 512);
+	if (dl == MV_ENOSYS && !e.cwd) dl = -1;  /* no fs: no directories */
+	else if (dl < 0) { mv_free(dir); return dl; }
 	uint32_t len, stack;
 	uint16_t fl;
 	uint8_t lid;
@@ -123,10 +156,10 @@ int32_t mv_exec(const struct mv_exec *ue)
 	const uint8_t *f;
 	if (has_slash(e.path)) {
 		int32_t r = __mv_file_read(e.path, &own, &len);
-		if (r) return r;
+		if (r) { mv_free(dir); return r; }
 		f = own;
-	} else if (!(f = __mv_file(e.path, &len))) return MV_ENOENT;
-	if (mvx2_peek(f, len, &stack, &fl, &lid) || (fl & MVX2_F_LIBRARY)) { mv_free(own); return MV_ENOEXEC; }
+	} else if (!(f = __mv_file(e.path, &len))) { mv_free(dir); return MV_ENOENT; }
+	if (mvx2_peek(f, len, &stack, &fl, &lid) || (fl & MVX2_F_LIBRARY)) { mv_free(own); mv_free(dir); return MV_ENOEXEC; }
 	if (stack && stack < MIN_STACK) stack = MIN_STACK;
 
 	/* the block: header, argv[], envp[], the strings */
@@ -139,8 +172,9 @@ int32_t mv_exec(const struct mv_exec *ue)
 	while (envp[envc]) sz += slen(envp[envc++]) + 1;
 	if (!argc) sz += slen(e.path) + 1;      /* no argv: argv[0] = the path */
 	sz += 4 * (argc + 1 + 1 + envc + 1);
+	if (dl >= 0) sz += (uint32_t)dl + 1;
 	struct pblk *b = mv_alloc(sz, 0);
-	if (!b) { mv_free(own); return MV_ENOMEM; }
+	if (!b) { mv_free(own); mv_free(dir); return MV_ENOMEM; }
 	b->magic = PB_MAGIC;
 	b->file = own;
 	b->file_len = len;
@@ -159,6 +193,11 @@ int32_t mv_exec(const struct mv_exec *ue)
 	b->envp[envc] = 0;
 	b->path = s;
 	for (uint32_t k = 0; (*s++ = e.path[k]); k++) ;
+	b->cwd = 0;
+	if (dl >= 0) { b->cwd = s; for (uint32_t k = 0; (*s++ = dir[k]); k++) ; }
+	mv_free(dir);
+	b->con = ccon;
+	for (int i = 0; i < 3; i++) b->map[i] = map[i];
 	const char *name = e.path;
 	for (const char *p = e.path; *p; p++) if (*p == '/') name = p + 1;
 

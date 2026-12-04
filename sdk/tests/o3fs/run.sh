@@ -72,4 +72,13 @@ mutant "a dead writer's file not closed"      dos/fs.c 's/if (o->kind == O_FILE)
 mutant "write access not checked"             dos/fs.c 's/else if (o \&\& ((wr_op \&\& !o->wr) ||/else if (o \&\& ((0) ||/'
 mutant "the sector cache never hits"          dos/fs.c 's/int i = cache_find(sector);$/int i = -1;/'
 mutant "a write does not refresh the cache"   dos/fs.c 's/if (r == RES_OK) memcpy(cache_data\[i\], buff + 512 \* k, 512);/if (r == RES_OK) (void)0;/'
+mutant "a child's console mask not set"       exec/proc.c 's/__mv_con_set(me0, b->con);/(void)me0;/'
+mutant "inherit ignores the parent's files"   dos/fs.c 's/if (!pe) continue;/continue;/'
+mutant "a file gets a console number"         dos/fs.c 's/((c >> fd \& 1) || fd_of(proc, fd))/(fd_of(proc, fd))/'
+mutant "relative paths from /, not the cwd"   dos/fs.c 's/norm_path(cwd_get(cur_proc), tmp, norm)/norm_path("\/", tmp, norm)/'
+mutant ".. does not go up"                    dos/fs.c 's/\t\t\tif (o) o--;/\t\t\t(void)0;/'
+mutant "a child's directory not set"          dos/fs.c 's/return r < 0 ? r : cwd_put(proc, norm);/return r < 0 ? r : 0;/'
+mutant "mv_exec takes a closed descriptor"    exec/proc.c 's/else if (e.fd\[i\] != -1) return r == MV_ENOSYS ? MV_EBADF : r;/else if (0) return r;/'
+mutant "closing the console not recorded"     exec/fd.c 's/__mv_con_set(p, __mv_con_of(p) \& ~(1u << fd));/(void)p;/'
+mutant "the child does not inherit"           exec/proc.c 's/int32_t r = __mv_fs_inherit(b->map, b->cwd);/int32_t r = 0;/'
 echo "o3fs: $n mutations of dos / exec / the kernel caught"

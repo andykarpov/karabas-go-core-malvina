@@ -1,9 +1,9 @@
 #!/bin/bash
 # О3 o3fs: the FAT16 image the emulator mounts as BLK. FAT keeps local time: mtools writes it in UTC here
 # (TZ=UTC), so a file's time reads back as 2026-12-04 12:34:56 while the RTC zone is not used (О3.5).
-#   mkimg.sh <image> <args.mvx>
+#   mkimg.sh <image> <args.mvx> <child.mvx>
 set -e
-IMG=$1; ARGS=$2
+IMG=$1; ARGS=$2; CHILD=$3
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
 export MTOOLS_SKIP_CHECK=1 TZ=UTC
@@ -25,4 +25,5 @@ mcopy -m -i "$IMG" "$T/privet.txt" "::Привет, Мальвина.txt"
 mmd -i "$IMG" ::dir ::dir/sub
 mcopy -m -i "$IMG" "$T/deep.txt" ::dir/sub/deep.txt
 mcopy -i "$IMG" "$ARGS" ::args.mvx
+mcopy -i "$IMG" "$CHILD" ::dir/child.mvx
 fsck.fat -n "$IMG" >/dev/null

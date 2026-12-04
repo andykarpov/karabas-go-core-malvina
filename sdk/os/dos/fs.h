@@ -16,18 +16,20 @@ enum {
 	FS_OPENDIR, FS_READDIR, FS_REWINDDIR,
 	FS_WRITE, FS_TRUNCATE, FS_FSYNC, FS_UNLINK, FS_RENAME, FS_MKDIR, FS_RMDIR, FS_UTIME, FS_CHATTR,
 	FS_QUIT,                        /* the tests: fs ends (the kernel halts when nothing can run) */
+	FS_CHDIR, FS_GETCWD, FS_INHERIT, /* О3.5; from FS_CHDIR on: no descriptor */
 };
 
 struct fs_req {
 	struct mv_msg m;                /* type = FS_* */
 	volatile int32_t done;          /* fs sets it last, then signals */
 	int32_t result;                 /* >= 0 or MV_E* */
-	const char *path;               /* the calls on names */
+	const char *path;               /* the calls on names (relative: to the process's directory); FS_INHERIT: the directory */
 	const char *path2;              /* FS_RENAME: the new name */
-	void *buf;                      /* FS_READ: where to; FS_STAT / FS_FSTAT: struct mv_stat; FS_READDIR: struct mv_dirent */
+	void *buf;                      /* FS_READ: where to; FS_STAT / FS_FSTAT: struct mv_stat; FS_READDIR: struct mv_dirent;
+	                                 * FS_GETCWD / FS_CHDIR: the path; FS_INHERIT: int32_t[3] */
 	uint32_t n;                     /* FS_READ: bytes; else the caller's size of the structure */
 	int32_t fd;
-	uint32_t flags;                 /* FS_OPEN: MV_O_*; FS_SEEK: whence; FS_CHATTR: the bits to set */
+	uint32_t flags;                 /* FS_OPEN: MV_O_*; FS_SEEK: whence; FS_CHATTR: the bits to set; FS_CHDIR: 1 set, 0 only check */
 	uint32_t clear;                 /* FS_CHATTR: the bits to clear */
 	int64_t pos;                    /* FS_SEEK: in: the offset, out: the new position; FS_TRUNCATE: bytes; FS_UTIME: mtime */
 };

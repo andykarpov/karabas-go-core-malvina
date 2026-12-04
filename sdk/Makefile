@@ -562,9 +562,14 @@ O3S := tests/o3fs
 $(O3)/pack.pak: $(O2)/c.mvx $(OP)/args.mvx tools/mkpack.py
 	@mkdir -p $(O3)
 	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx args=$(OP)/args.mvx >/dev/null
-$(O3)/disk.img: $(O3S)/mkimg.sh $(OP)/args.mvx
+$(O3)/child.mvx: $(O3S)/child.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O3)
-	$(O3S)/mkimg.sh $@ $(OP)/args.mvx
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O3)/child.o $<
+	$(O2LD) -o $(O3)/child.elf $(OP)/crt0.o $(O3)/child.o $(OPIMP)
+	python3 tools/mkmvx2.py $(O3)/child.elf $@ --name child --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
+$(O3)/disk.img: $(O3S)/mkimg.sh $(OP)/args.mvx $(O3)/child.mvx
+	@mkdir -p $(O3)
+	$(O3S)/mkimg.sh $@ $(OP)/args.mvx $(O3)/child.mvx
 $(O3)/o3fs.mvx: $(O3S)/fsmain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O3)/fsmain.o $(O3S)/fsmain.c
 	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(O3)/blobs.o $(O3S)/blobs.S

@@ -32,7 +32,7 @@ mv_err_t mv_stat(const char *path, struct mv_stat *st)
 	return __mv_fs_call(&r, FS_STAT);
 }
 
-mv_err_t mv_fstat(int32_t fd, struct mv_stat *st)
+mv_err_t __mv_fs_fstat(int32_t fd, struct mv_stat *st)
 {
 	struct fs_req r = { .fd = fd, .buf = st, .n = st ? st->size : 0 };
 	return __mv_fs_call(&r, FS_FSTAT);
@@ -84,15 +84,14 @@ int32_t __mv_fs_write(int32_t fd, const void *buf, uint32_t n)
 	struct fs_req r = { .fd = fd, .buf = (void *)buf, .n = n };
 	return __mv_fs_call(&r, FS_WRITE);
 }
-mv_err_t mv_ftruncate(int32_t fd, uint64_t bytes)
+mv_err_t __mv_fs_ftruncate(int32_t fd, uint64_t bytes)
 {
 	if (bytes > 0xFFFFFFFFu) return MV_EINVAL;
 	struct fs_req r = { .fd = fd, .pos = (int64_t)bytes };
 	return __mv_fs_call(&r, FS_TRUNCATE);
 }
-mv_err_t mv_fsync(int32_t fd)
+mv_err_t __mv_fs_fsync(int32_t fd)
 {
-	if (fd >= 0 && fd <= 2) return 0;       /* the console: nothing held */
 	struct fs_req r = { .fd = fd };
 	return __mv_fs_call(&r, FS_FSYNC);
 }
@@ -118,4 +117,28 @@ mv_err_t mv_chattr(const char *path, uint32_t set, uint32_t clear)
 {
 	struct fs_req r = { .path = path, .flags = set, .clear = clear };
 	return __mv_fs_call(&r, FS_CHATTR);
+}
+
+/* the working directory (О3.5) */
+mv_err_t mv_chdir(const char *path)
+{
+	struct fs_req r = { .path = path, .flags = 1 };
+	return __mv_fs_call(&r, FS_CHDIR);
+}
+int32_t mv_getcwd(char *buf, uint32_t size)
+{
+	struct fs_req r = { .buf = buf, .n = size };
+	return __mv_fs_call(&r, FS_GETCWD);
+}
+/* mv_exec: a directory made absolute and plain into buf (its length), or MV_ENOENT / MV_ENOTDIR */
+int32_t __mv_fs_realdir(const char *path, char *buf, uint32_t size)
+{
+	struct fs_req r = { .path = path, .buf = buf, .n = size };
+	return __mv_fs_call(&r, FS_CHDIR);
+}
+/* the child of mv_exec, before its program: its 0-2 from the parent's map[3], its directory */
+mv_err_t __mv_fs_inherit(const int32_t *map, const char *dir)
+{
+	struct fs_req r = { .buf = (void *)map, .path = dir };
+	return __mv_fs_call(&r, FS_INHERIT);
 }

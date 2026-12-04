@@ -242,9 +242,63 @@ static int from_caller(mv_tid_t t, void *to, const void *from, uint32_t n)
 	mv_permit();
 	return ok;
 }
+/* ---- the working directory of a process (О3.5): fs's block, set by FS_CHDIR / FS_INHERIT, "/" when none */
+static struct { mv_tid_t proc; char *path; } cwd[K_TASKS];
+static const char *cwd_get(mv_tid_t p) { return cwd[p & 0xFF].proc == p && cwd[p & 0xFF].path ? cwd[p & 0xFF].path : "/"; }
+static int32_t cwd_put(mv_tid_t p, const char *s)
+{
+	size_t n = strlen(s) + 1;
+	char *b = 0;
+	if (strcmp(s, "/")) {                   /* "/" is the default: no block */
+		if (!(b = mv_alloc(n, 0))) return MV_ENOMEM;
+		memcpy(b, s, n);
+	}
+	mv_free(cwd[p & 0xFF].path);            /* this process's old one, or a dead one's */
+	cwd[p & 0xFF].path = b;
+	cwd[p & 0xFF].proc = p;
+	return 0;
+}
+
+/* a path of the caller made absolute (from the directory of its process) and plain: no "." / ".." / "//" */
+static int32_t norm_path(const char *dir, const char *p, char *out)
+{
+	static char tmp[PATH_MAX_];
+	size_t n = 0, m = strlen(p), o = 0;
+	if (*p != '/') {
+		n = strlen(dir);
+		if (n + 1 >= PATH_MAX_) return MV_EINVAL;
+		memcpy(tmp, dir, n);
+		tmp[n++] = '/';
+	}
+	if (n + m + 1 > PATH_MAX_) return MV_EINVAL;
+	memcpy(tmp + n, p, m + 1);
+	for (const char *s = tmp; *s; ) {
+		while (*s == '/') s++;
+		if (!*s) break;
+		const char *e = s;
+		while (*e && *e != '/') e++;
+		size_t l = (size_t)(e - s);
+		if (l == 2 && s[0] == '.' && s[1] == '.') {   /* up: "/" stays "/" */
+			while (o && out[o - 1] != '/') o--;
+			if (o) o--;
+		} else if (!(l == 1 && s[0] == '.')) {
+			if (o + 1 + l + 1 > PATH_MAX_) return MV_EINVAL;
+			out[o++] = '/';
+			memcpy(out + o, s, l);
+			o += l;
+		}
+		s = e;
+	}
+	if (!o) out[o++] = '/';
+	out[o] = 0;
+	return 0;
+}
+
+static mv_tid_t cur_proc;               /* the process of the request being served */
+static char norm[PATH_MAX_];            /* the last path path_of made plain */
 static int32_t path_of(mv_tid_t t, const char *p, char *out)
 {
-	char tmp[PATH_MAX_];
+	static char tmp[PATH_MAX_];
 	if (!in_ram(p, 1)) return MV_EFAULT;
 	mv_forbid();
 	int ok = __mv_alive(t);
@@ -254,14 +308,16 @@ static int32_t path_of(mv_tid_t t, const char *p, char *out)
 	mv_permit();
 	if (!ok) return MV_ESRCH;
 	if (i == sizeof tmp || (uint32_t)p + i >= 0x400000) return MV_EINVAL;
-	return fat_path(tmp, out);
+	if (!tmp[0]) return MV_ENOENT;
+	int32_t r = norm_path(cwd_get(cur_proc), tmp, norm);
+	return r ? r : fat_path(norm, out);
 }
 
 /* ---- open files: an object (a FatFs file or directory, fs's memory) and the descriptors naming it
  * (one per process and number; several may name one object - О3.5 inheritance - sharing its position) */
 #define NOBJS 64
 #define NFDS 128
-#define FD_FIRST 3                      /* 0-2: the console (os/exec/fd.c) until О3.5 */
+uint32_t __mv_con_of(mv_tid_t proc);   /* os/exec/fd.c: the descriptors of a process that are the console */
 #define FD_MAX 32
 enum { O_FILE = 1, O_DIR, O_ROOT };     /* a file, a directory of a volume, "/" (the volumes) */
 static struct fobj {
@@ -304,6 +360,8 @@ static void reap_files(void)
 {
 	for (int i = 0; i < NFDS; i++)
 		if (fde[i].proc && !__mv_alive(fde[i].proc)) drop_fd(&fde[i]);
+	for (int i = 0; i < K_TASKS; i++)
+		if (cwd[i].path && !__mv_alive(cwd[i].proc)) { mv_free(cwd[i].path); cwd[i].path = 0; cwd[i].proc = 0; }
 }
 static struct fdent *fd_of(mv_tid_t proc, int32_t fd)
 {
@@ -331,8 +389,9 @@ static int32_t st_out(const struct fs_req *q, mv_tid_t t, struct mv_stat *st);
  * new_fd() has named it */
 static int32_t new_obj(mv_tid_t proc, struct fobj **out)
 {
-	int fd = FD_FIRST;
-	while (fd < FD_MAX && fd_of(proc, fd)) fd++;
+	int fd = 0;
+	uint32_t c = __mv_con_of(proc);
+	while (fd < FD_MAX && ((c >> fd & 1) || fd_of(proc, fd))) fd++;
 	if (fd == FD_MAX) return MV_EMFILE;
 	struct fobj *o = 0;
 	for (int i = 0; i < NOBJS && !o; i++) if (!obj[i].refs) o = &obj[i];
@@ -343,10 +402,11 @@ static int32_t new_obj(mv_tid_t proc, struct fobj **out)
 	*out = o;
 	return fd;
 }
-static void new_fd(mv_tid_t proc, int32_t fd, struct fobj *o)
+static int new_fd(mv_tid_t proc, int32_t fd, struct fobj *o)
 {
 	for (int i = 0; i < NFDS; i++)
-		if (!fde[i].proc) { fde[i].proc = proc; fde[i].fd = fd; fde[i].o = o; o->refs++; return; }
+		if (!fde[i].proc) { fde[i].proc = proc; fde[i].fd = fd; fde[i].o = o; o->refs++; return 1; }
+	return 0;
 }
 
 static int32_t do_open(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
@@ -604,6 +664,58 @@ static int32_t do_seek(struct fs_req *q, struct fobj *o)
 	return 0;
 }
 
+/* a string to the caller's buffer: its length, MV_ERANGE if it does not fit */
+static int32_t str_out(const struct fs_req *q, mv_tid_t t, const char *str)
+{
+	uint32_t n = (uint32_t)strlen(str) + 1;
+	if (!in_ram(q->buf, q->n ? q->n : 1)) return MV_EFAULT;
+	if (q->n < n) return MV_ERANGE;
+	return to_caller(t, q->buf, str, n) ? (int32_t)n - 1 : MV_ESRCH;
+}
+
+/* FS_CHDIR: flags 1: the process's directory; 0: only the plain path into buf (mv_exec checks cwd) */
+static int32_t do_chdir(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
+{
+	static char path[PATH_MAX_];
+	int32_t r = path_of(t, q->path, path);
+	if (r < 0) return r;
+	if (r == 0) {
+		static FILINFO fi;
+		static DIR d;
+		if (path[3]) {
+			FRESULT fr = f_stat(path, &fi);
+			if (fr != FR_OK) return fr_err(fr);
+			if (!(fi.fattrib & AM_DIR)) return MV_ENOTDIR;
+		} else {                        /* the root of a volume: is it there? */
+			FRESULT fr = f_opendir(&d, path);
+			if (fr != FR_OK) return fr_err(fr);
+			f_closedir(&d);
+		}
+	}
+	return q->flags ? cwd_put(proc, norm) : str_out(q, t, norm);
+}
+
+/* FS_INHERIT: the first request of a process started by mv_exec, before its program runs: its 0-2 name
+ * what the given descriptors of the parent process name (buf: int32_t[3], -1: none), path: its directory */
+static int32_t do_inherit(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
+{
+	int32_t map[3];
+	if (!in_ram(q->buf, sizeof map)) return MV_EFAULT;
+	if (!from_caller(t, map, q->buf, sizeof map)) return MV_ESRCH;
+	mv_tid_t parent = K_PUB->tasks[proc & 0xFF].pproc;
+	if (!parent || !__mv_alive(parent)) return MV_ESRCH;
+	for (int i = 0; i < 3; i++) {
+		struct fdent *pe = map[i] >= 0 ? fd_of(parent, map[i]) : 0, *old = fd_of(proc, i);
+		if (!pe) continue;
+		if (old) drop_fd(old);
+		if (!new_fd(proc, i, pe->o)) return MV_ENFILE;
+	}
+	if (!q->path) return 0;
+	static char path[PATH_MAX_];
+	int32_t r = path_of(t, q->path, path);
+	return r < 0 ? r : cwd_put(proc, norm);
+}
+
 /* the answer: inside forbid, only while the caller is alive (its request is on its stack) */
 static void answer(struct fs_req *r, mv_tid_t t, int32_t result, const struct fs_req *q)
 {
@@ -659,7 +771,8 @@ static int32_t fs_main(void *arg)
 			struct fobj *o = 0;
 			struct fdent *e = 0;
 			int named = q.m.type == FS_OPEN || q.m.type == FS_STAT || q.m.type == FS_OPENDIR || q.m.type == FS_QUIT ||
-			            (q.m.type >= FS_UNLINK && q.m.type <= FS_CHATTR);
+			            (q.m.type >= FS_UNLINK && q.m.type <= FS_CHATTR) || q.m.type >= FS_CHDIR;
+			cur_proc = proc;
 			int wr_op = q.m.type == FS_WRITE || q.m.type == FS_TRUNCATE;
 			int dir_op = q.m.type == FS_READDIR || q.m.type == FS_REWINDDIR;
 			if (!named && !(e = fd_of(proc, q.fd))) res = MV_EBADF;
@@ -668,6 +781,9 @@ static int32_t fs_main(void *arg)
 			else if (o && ((wr_op && !o->wr) || (q.m.type == FS_READ && !o->rd))) res = MV_EBADF;   /* not open for it */
 			else switch (q.m.type) {
 			case FS_OPEN: res = do_open(&q, t, proc); break;
+			case FS_CHDIR: res = do_chdir(&q, t, proc); break;
+			case FS_GETCWD: res = str_out(&q, t, cwd_get(proc)); break;
+			case FS_INHERIT: res = do_inherit(&q, t, proc); break;
 			case FS_OPENDIR: res = do_opendir(&q, t, proc); break;
 			case FS_STAT: res = do_stat(&q, t); break;
 			case FS_READ: res = do_read(&q, t, o); break;
