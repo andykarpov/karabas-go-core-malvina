@@ -82,6 +82,7 @@ check: all $(EMU)
 	@$(MAKE) -s apicheck
 	@$(MAKE) -s ktest
 	@$(MAKE) -s gdbtest
+	@$(MAKE) -s loadtest
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -339,3 +340,7 @@ ktest: $(KB)/ktest.mvx $(EMU)
 gdbtest: $(KB)/ktest.mvx $(EMU)
 	@tests/gdbtest/run.sh $(EMU) $(KB)/ktest.elf $(KB)/ktest.mvx $(KB)
 .PHONY: gdbtest
+# О2: the MVX2 converter + loader on the PC (golden = bind.py, damaged files under ASan)
+loadtest: linktest tools/mkmvx2.py tools/mvxelf.py os/exec/mvx2load.c os/exec/mvx2load.h tests/o2/loadhost.c tests/o2/loadtest.sh
+	@tests/o2/loadtest.sh $(LT) $(ROOT)/build/o2/loadtest $(CROSS) $(LIBGCC)
+.PHONY: loadtest

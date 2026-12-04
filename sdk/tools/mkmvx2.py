@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""О2: ELF (linked at 0 with --emit-relocs, ld/os_mvx2.ld) -> MVX2 (os/include/os/mvx2.h).
+Every relocation of the image is classified as bind.py does (mvxelf.relocate): a 32-bit word to an
+import symbol of an OS library (the .imp files of mklib.py) -> an import (site, library, slot; the word
+keeps the addend); to an absolute or undefined weak symbol -> left; to the image -> a relocation
+(word += base); anything else -> an error. 'requires' lists every library an import uses, with the
+highest slot of that library in its .imp (the version it was built against).
+usage: mkmvx2.py in.elf out.mvx [--imp lib.imp ...] [--lib ID] [--stack BYTES] [--os MAJ.MIN]
+                 [--name TEXT] [--version TEXT] [--gui] [--resident] [--cross m68k-linux-gnu-]
+A library (--lib ID): its slot table is __lib_table, its init (if any) __lib_init; a program: _start."""
+import struct, sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mvxelf import arg, elf_info, relocate
+
+def args(name):
+    return [sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == name]
+
+def main():
+    src, out = sys.argv[1:3]
+    cross = arg('--cross', 'm68k-linux-gnu-')
+    lib_id = int(arg('--lib', '0'))
+    imports, top = {}, {}
+    for f in args('--imp'):
+        for line in open(f):
+            name, lid, slot = line.split()
+            imports[name] = (int(lid), int(slot))
+            top[int(lid)] = max(top.get(int(lid), 0), int(slot))
+    syms, relocs, img = elf_info(cross, src)
+    errs, offs = [], []
+    sites, n = relocate(os.path.basename(src), relocs, img, 0, imports, errs, offs)
+    def sym(name, need=True):
+        if name in syms and syms[name][1] not in ('UND',): return syms[name][0]
+        if need: errs.append(f'no symbol {name}')
+        return 0
+    bss_start, bss_end = sym('__bss_start'), sym('__bss_end')
+    if bss_start != len(img):
+        errs.append(f'the bss starts at {bss_start:X}, the image ends at {len(img):X} (ld/os_mvx2.ld?)')
+    if lib_id:
+        entry, table = sym('__lib_init', False), sym('__lib_table')
+        if not 1 <= lib_id <= 255: errs.append('--lib: 1..255')
+    else:
+        entry, table = sym('_start'), 0
+    if errs:
+        for e in errs: print('mkmvx2:', e, file=sys.stderr)
+        sys.exit(1)
+    flags = (1 if lib_id else 0) | (2 if '--gui' in sys.argv else 0) | (4 if '--resident' in sys.argv else 0)
+    maj, mnr = (int(x) for x in arg('--os', '0.1').split('.'))
+    strings = (arg('--name', os.path.splitext(os.path.basename(out))[0]).encode() + b'\0'
+               + arg('--version', '').encode() + b'\0')
+    strings = strings.ljust((len(strings) + 3) & ~3, b'\0')
+    img = bytes(img).ljust((len(img) + 3) & ~3, b'\0')    # the relocations after it stay aligned
+    req = sorted({lid for _, lid, _ in sites})
+    hdr = struct.pack('>IHHIIIIIIIIIHBBII2I', 0x4D565832, 1, flags, 64, len(img), bss_end - bss_start,
+                      int(arg('--stack', '0'), 0), entry, len(offs), len(sites), len(req), len(strings),
+                      maj << 8 | mnr, lib_id, 0, table, 0, 0, 0)
+    assert len(hdr) == 64
+    body = b''.join(struct.pack('>I', o) for o in sorted(offs))
+    body += b''.join(struct.pack('>IBBH', s, lid, 0, slot) for s, lid, slot in sorted(sites))
+    body += b''.join(struct.pack('>BBH', lid, 0, top[lid]) for lid in req)
+    open(out, 'wb').write(hdr + img + body + strings)
+    print(f'mkmvx2: {out}: {len(img)} bytes + bss {bss_end - bss_start}, {len(offs)} relocations, '
+          f'{len(sites)} imports from {len(req)} libraries')
+
+main()
