@@ -167,10 +167,13 @@ void __mv_con_set(mv_tid_t proc, uint32_t mask);
 uint32_t __mv_con_of(mv_tid_t proc);
 
 /* О3.5: /disk/dir/child.mvx (tests/o3fs/child.c) with argv[1..2], its 0-2 = fd[], its directory = dir */
+static const char *const *child_env = env;   /* NULL: the caller's */
+static const char *child_path = "/disk/dir/child.mvx";
+static uint32_t child_flags;
 static int32_t child_go(const char *cmd, const char *arg, int32_t f0, int32_t f1, int32_t f2, const char *dir)
 {
 	const char *av[] = { "child", cmd, arg, 0 };
-	struct mv_exec x = { sizeof x, "/disk/dir/child.mvx", av, env, dir, { f0, f1, f2 }, 0, MV_PRI_NORMAL, { 0 } };
+	struct mv_exec x = { sizeof x, child_path, av, child_env, dir, { f0, f1, f2 }, child_flags, MV_PRI_NORMAL, { 0 } };
 	return mv_exec(&x);
 }
 static int32_t child_run(const char *cmd, const char *arg, int32_t f0, int32_t f1, int32_t f2, const char *dir)
@@ -552,6 +555,54 @@ int32_t k_init_task(void *arg)
 	check_s("  getcwd", mv_getcwd(cw, sizeof cw) > 0 ? cw : "?", "/disk");
 	check("chdir /", mv_chdir("/") == 0 && mv_getcwd(cw, sizeof cw) == 1, 1);
 	check("  stat disk/hello.txt from /", size_of("disk/hello.txt"), 26);
+	check("  memory back", sram_free(), m0);
+
+	/* О3.5: the environment, PATH, MV_EXEC_DETACH */
+	check("getenv of nothing: NULL", mv_getenv("A") == 0, 1);
+	check("setenv A=1", mv_setenv("A", "1") == 0 && mv_getenv("A") && !strcmp(mv_getenv("A"), "1"), 1);
+	check("  A=22", mv_setenv("A", "22") == 0 && !strcmp(mv_getenv("A"), "22"), 1);
+	check("  AB=3: A is still 22", mv_setenv("AB", "3") == 0 && !strcmp(mv_getenv("A"), "22") && !strcmp(mv_getenv("AB"), "3"), 1);
+	check("  a name with '=': MV_EINVAL", mv_setenv("A=B", "x"), MV_EINVAL);
+	check("  an empty name: MV_EINVAL", mv_setenv("", "x"), MV_EINVAL);
+	child_env = 0;
+	check_s("  a child gets them (envp NULL)", child_out("env", "AB", -1, 0, &cc), "3");
+	child_env = env;
+	check_s("  not when envp is given", child_out("env", "AB", -1, 0, &cc), "-");
+	check("  unset A", mv_setenv("A", 0) == 0 && mv_getenv("A") == 0 && !strcmp(mv_getenv("AB"), "3"), 1);
+	mv_setenv("AB", 0);
+	mv_setenv("X", "a long value of the variable"); mv_setenv("Y", "y"); mv_setenv("X", 0); mv_setenv("Y", 0);
+	uint32_t me0 = sram_free();
+	for (int i = 0; i < 50; i++) { mv_setenv("X", "a long value of the variable"); mv_setenv("Y", "y"); mv_setenv("X", 0); mv_setenv("Y", 0); }
+	check("  50 sets and unsets: no memory lost", sram_free(), me0);
+	m0 = me0;                               /* the process keeps its (empty) table */
+	child_path = "child";
+	check("PATH not set: a name not in the pack: MV_ENOENT", child_run("out", "", -1, -1, -1, 0), MV_ENOENT);
+	mv_setenv("PATH", "/disk/nothere:/disk/hello.txt::/disk/dir");
+	child_env = 0;
+	check_s("PATH=/disk/nothere:/disk/hello.txt::/disk/dir: \"child\" found", child_out("out", "via PATH", -1, 0, &cc), "via PATH");
+	child_path = "child.mvx";
+	check_s("  \"child.mvx\" too", child_out("out", "ext", -1, 0, &cc), "ext");
+	child_path = "nosuch";
+	check("  \"nosuch\": MV_ENOENT", child_run("out", "", -1, -1, -1, 0), MV_ENOENT);
+	child_path = "args";
+	check("  a name of the pack: the pack's (args' code 40 + argc)", child_run("x", "y", -1, -1, -1, 0) >= 40, 1);
+	mv_setenv("PATH", 0);
+	child_env = env;
+	child_path = "/disk/dir/child.mvx";
+	fd = mv_open("/disk/o.txt", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	child_flags = MV_EXEC_DETACH;
+	ch = child_go("slow", "detached", -1, fd, -1, 0);
+	child_flags = 0;
+	mv_close(fd);
+	check("MV_EXEC_DETACH: it runs", ch > 0, 1);
+	check("  mv_proc_wait for it: MV_ESRCH", mv_proc_wait(ch, &code, 0), MV_ESRCH);
+	check("  mv_proc_wait for any: MV_ESRCH", mv_proc_wait(-1, &code, 0), MV_ESRCH);
+	mv_sleep_us(100000);
+	memset(ob, 0, sizeof ob);
+	read_all("/disk/o.txt", (uint8_t *)ob, sizeof ob - 1, 64);
+	check_s("  it wrote", ob, "detached");
+	check("  ended: its task slot freed", ntasks(), t0 + 1);
+	mv_unlink("/disk/o.txt");
 	check("  memory back", sram_free(), m0);
 
 	/* costs (not checks): the emulator models the board's BLK (~1 MB/s read, 0.5 MB/s write) */

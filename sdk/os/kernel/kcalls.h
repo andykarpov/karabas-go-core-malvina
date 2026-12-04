@@ -41,5 +41,6 @@
 #define K_CLOCK     36
 #define K_CLOCKSET  37
 #define K_PEXIT     38
-#define K_NCALLS    39
+#define K_DETACH    39              /* exec: a child process nobody will wait for (MV_EXEC_DETACH) */
+#define K_NCALLS    40
 #endif

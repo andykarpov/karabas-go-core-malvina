@@ -137,8 +137,8 @@ int32_t k_init_task(void *arg)
 	char want[200];
 	const uint32_t *dos = (const uint32_t *)__lib_table_dos;
 	check("dos: slots of the table", dos[0], 38);
-	check("dos: mv_exec / proc_wait / getenv / args there", dos[29] && dos[30] && dos[31] && dos[33], 1);
-	check("dos: slots not written yet are empty", dos[32] || dos[34], 0);   /* mv_setenv, mv_pipe */
+	check("dos: mv_exec / proc_wait / getenv / setenv / args there", dos[29] && dos[30] && dos[31] && dos[32] && dos[33], 1);
+	check("dos: slots not written yet are empty", dos[34], 0);   /* mv_pipe (О5) */
 	check("built-in libraries (exec, dos)", nlibs(), 2);
 	/* the start of the OS: c is resident, loaded once, never unloaded (spec correction 35) */
 	check("the OS's start loads c", __mv_lib_preload("c"), 0);
@@ -290,8 +290,11 @@ int32_t k_init_task(void *arg)
 	check("library missing: MV_ELIBBAD", exec_err("neednolib", 0, 0), MV_ELIBBAD);
 	check("library init crashes the child: MV_ENOEXEC", exec_err("needbad", 0, 0), MV_ENOEXEC);
 	check("libraries in a cycle: MV_ELIBBAD", exec_err("needcyc", 0, 0), MV_ELIBBAD);
-	check("cwd: MV_ENOSYS until О3", exec_err("args", "/disk", 0), MV_ENOSYS);
-	check("MV_EXEC_DETACH: MV_ENOSYS until О3", exec_err("args", 0, MV_EXEC_DETACH), MV_ENOSYS);
+	check("cwd without the fs task: MV_ENOSYS", exec_err("args", "/disk", 0), MV_ENOSYS);
+	int32_t det = exec_err("args", 0, MV_EXEC_DETACH);
+	check("MV_EXEC_DETACH: it runs (О3.5)", det > 0, 1);
+	mv_sleep_us(50000);
+	check("  ended, nobody to reap it: mv_proc_wait MV_ESRCH", mv_proc_wait(det, 0, 0), MV_ESRCH);
 	check("  nothing loaded or loading", nlibs(), 3);
 
 	/* the libc state of a process (os/libc), sio of gcc and of vbcc; the console lines: run.sh */

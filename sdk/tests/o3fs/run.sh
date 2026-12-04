@@ -81,4 +81,11 @@ mutant "a child's directory not set"          dos/fs.c 's/return r < 0 ? r : cwd
 mutant "mv_exec takes a closed descriptor"    exec/proc.c 's/else if (e.fd\[i\] != -1) return r == MV_ENOSYS ? MV_EBADF : r;/else if (0) return r;/'
 mutant "closing the console not recorded"     exec/fd.c 's/__mv_con_set(p, __mv_con_of(p) \& ~(1u << fd));/(void)p;/'
 mutant "the child does not inherit"           exec/proc.c 's/int32_t r = __mv_fs_inherit(b->map, b->cwd);/int32_t r = 0;/'
+mutant "detach leaves a zombie"               kernel/task.c 's/^\tt->pproc = 0;\n//; /^static int32_t c_detach/,/^}/ s/^\tt->pproc = 0;/\t(void)0;/'
+mutant "a detached child can be waited for"   exec/proc.c 's/if (procs\[t \& 0xFF\].id == t) procs\[t \& 0xFF\].pproc = 0;/(void)0;/'
+mutant "getenv ignores what setenv set"       exec/proc.c 's/if (envs\[p \& 0xFF\].proc == p \&\& envs\[p \& 0xFF\].env) return/if (0) return/'
+mutant "setenv keeps the replaced string"     exec/proc.c 's/if (gone \&\& !(b \&\& gone >= (const char \*)b \&\& gone < b->end)) mv_free((void \*)gone);/(void)gone;/'
+mutant "a child gets the envp of its block"   exec/proc.c 's/const char \*const \*envp = e.envp ? e.envp : env_of(self);/const char *const *envp = e.envp ? e.envp : none;/'
+mutant "PATH: no .mvx tried"                  exec/proc.c 's/if ((r == MV_ENOENT || r == MV_ENOTDIR) \&\& !ext) {/if (0) {/'
+mutant "PATH: the first directory only"       exec/proc.c 's/while (cand \&\& \*pp \&\& r == MV_ENOENT) {/while (cand \&\& *pp \&\& r == MV_ENOENT \&\& pp == mv_getenv("PATH")) {/'
 echo "o3fs: $n mutations of dos / exec / the kernel caught"

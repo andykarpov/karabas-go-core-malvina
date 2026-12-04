@@ -389,6 +389,20 @@ static int32_t c_reap(uint32_t *a, struct k_task *c)       /* (id, int32_t *code
 	return MV_EAGAIN;
 }
 
+/* (id): a child process of the caller's process is no longer its: nobody reaps it, nobody gets
+ * MV_SIG_CHILD; it is freed at its end, like an orphan (one that has ended already: at once) */
+static int32_t c_detach(uint32_t *a, struct k_task *c)
+{
+	struct k_task *t = k_find((mv_tid_t)a[0]);
+	if (!t || t->id != t->process) return MV_ESRCH;
+	if (t->pproc != c->process) return MV_EPERM;
+	if (t->state == T_DONE) { t->state = T_FREE; return 0; }
+	t->pproc = 0;
+	t->parent = 0;
+	t->joiner = 0;
+	return 0;
+}
+
 static int32_t c_kill(uint32_t *a, struct k_task *c)
 {
 	struct k_task *t = k_find((mv_tid_t)a[0]);
@@ -598,7 +612,7 @@ int32_t k_call(void)
 	struct k_task *c = CUR;
 	uint32_t n = c->ctx.d[0];
 	uint32_t *a = (uint32_t *)(c->ctx.usp + 4);    /* above the return address of the exec stub */
-	k_fn f = n < K_PORT_CREATE ? calls[n] : n <= K_CLOCKSET ? k_obj_calls[n - K_PORT_CREATE] : n == K_PEXIT ? c_pexit : 0;
+	k_fn f = n < K_PORT_CREATE ? calls[n] : n <= K_CLOCKSET ? k_obj_calls[n - K_PORT_CREATE] : n == K_PEXIT ? c_pexit : n == K_DETACH ? c_detach : 0;
 	int32_t r = f ? f(a, c) : MV_ENOSYS;
 	if (c->state == T_RUN) {                /* waiting: whoever wakes it writes d0; ended: nothing */
 		c->ctx.d[0] = (uint32_t)r;

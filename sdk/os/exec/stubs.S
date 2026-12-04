@@ -13,6 +13,7 @@
 	KC	mv_task_exit, K_EXIT
 	KC	mv_proc_exit, K_PEXIT
 	KC	__mv_reap, K_REAP
+	KC	__mv_detach, K_DETACH
 	KC	mv_task_kill, K_KILL
 	KC	mv_task_info, K_INFO
 	KC	mv_task_list, K_LIST
