@@ -41,7 +41,7 @@ include "os/dos_types.h"
 
 # --- processes
 29 int32_t mv_exec(const struct mv_exec *e)  # the id of the new process, or MV_E*
-30 mv_err_t mv_proc_wait(mv_tid_t id, int32_t *code, uint32_t timeout_us)  # a child; id -1: any
+30 mv_err_t mv_proc_wait(mv_tid_t id, int32_t *code, uint32_t timeout_us)  # a child (any task of the parent process may wait); id -1: any; the id of the reaped child or MV_E*
 31 const char *mv_getenv(const char *name)  # NULL: not set
 32 mv_err_t mv_setenv(const char *name, const char *value)  # value NULL: unset
 33 int32_t mv_proc_args(const char *const **argv)  # argc; the startup code of a program uses it

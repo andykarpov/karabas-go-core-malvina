@@ -63,7 +63,11 @@ int main(void)
 	while ((n = fread(rb + 1, 1, 3000, f)) > 0) { for (size_t i = 0; i < n; i++) sum = sum * 31 + rb[1 + i]; got += n; }
 	fclose(f);
 	printf("big.bin: %lu bytes, sum %08lx\n", (unsigned long)got, (unsigned long)sum);
-	/* directories, Cyrillic name, rename, remove */
+	/* directories, Cyrillic name, rename, remove; what a run before left (a persistent disk: the
+	 * AUTORUN of the board's SD image runs after every reset) goes first */
+	remove("Документы/Привет.txt");
+	remove("Документы/notes2.txt");
+	rmdir("Документы");
 	CHECK(!mkdir("Документы", 0), "mkdir: errno %d", errno);
 	f = fopen("Документы/Привет.txt", "w");
 	CHECK(f, "open cyrillic: errno %d", errno);
