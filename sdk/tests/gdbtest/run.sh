@@ -7,7 +7,7 @@ set -e
 EMU=$1; ELF=$2; MVX=$3; OUT=$4
 command -v gdb-multiarch >/dev/null || { echo "gdbtest: no gdb-multiarch"; exit 1; }
 PORT=$((20000 + $$ % 10000))
-"$EMU" --load "$MVX" --frames 600 --quiet --gdb $PORT > "$OUT/gdb_emu.txt" 2> "$OUT/gdb_emu_err.txt" &
+timeout 120 "$EMU" --load "$MVX" --frames 600 --quiet --gdb $PORT > "$OUT/gdb_emu.txt" 2> "$OUT/gdb_emu_err.txt" &
 EP=$!
 for i in $(seq 50); do grep -q waiting "$OUT/gdb_emu_err.txt" 2>/dev/null && break; sleep 0.1; done
 timeout 60 gdb-multiarch -nx -batch "$ELF" \
@@ -25,6 +25,7 @@ ok=1
 grep -q "hit Breakpoint 1, .*k_init_task" "$S" || { echo "gdbtest: no stop in k_init_task"; ok=0; }
 grep -q "hit Breakpoint 2, .*pong" "$S" || { echo "gdbtest: no stop in pong"; ok=0; }
 [ "$(grep -c '^[ *] *[0-9]\+ \+Thread ' "$S")" -ge 2 ] || { echo "gdbtest: fewer than 2 threads"; ok=0; }
+python3 "$(dirname "$0")/ctrlc.py" "$EMU" "$MVX" $((PORT + 1)) "$OUT" || ok=0
 grep -q "init, \(ready\|waiting\)" "$S" || { echo "gdbtest: init not shown as a task"; ok=0; }
 grep -q "pong, running (on the CPU)" "$S" || { echo "gdbtest: pong not on the CPU"; ok=0; }
 grep -q "^#0 .*pong" "$S" || { echo "gdbtest: no backtrace"; ok=0; }
@@ -34,4 +35,4 @@ grep -q "^OTHER 1[0-9a-f]*" "$S" && ! grep -A1 "^OTHER" "$S" | grep -q "pong +" 
 grep -q "exited normally" "$S" || { echo "gdbtest: the program did not run to its end"; ok=0; }
 grep -qx 'KTEST END 0 WRONG' "$OUT/gdb_emu.txt" || { echo "gdbtest: ktest under gdb failed"; ok=0; }
 [ $ok = 1 ] || { cat "$S"; exit 1; }
-echo "gdbtest: breakpoints in two tasks, threads, backtrace, step, run to the end: ok"
+echo "gdbtest: breakpoints in two tasks, threads, backtrace, step, Ctrl+C in the idle, run to the end: ok"

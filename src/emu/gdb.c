@@ -4,7 +4,8 @@
  *     (device registers are not read: reading them has side effects);
  *   - breakpoints (Z0 / Z1: the code is not changed), single steps, continue, Ctrl+C;
  *   - threads = the tasks of Malvina OS (struct k_pub at 0x000400, sdk/os/kernel/kernel.h): the
- *     running task gets the CPU's registers, the others those saved in their struct k_task.
+ *     running task gets the CPU's registers, the others those saved in their struct k_task;
+ *     thread 1 = "kernel": the CPU when no task is on it (boot, the idle stop, a kernel panic).
  * Without --gdb nothing here runs: the CPU loop of main.c calls m68k_execute as before. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,6 +52,7 @@ static uint32_t task_by_id(int32_t id)
 	}
 	return 0;
 }
+/* task ids are slot | generation << 8 with generation >= 1: id 1 is never a task */
 static int32_t cur_id(void) { uint32_t t = cur_task(); return t ? (int32_t)rd32(t + T_ID) : 1; }
 
 /* ---- packets */
@@ -175,15 +177,15 @@ static void stop_reply(void)
 
 static void thread_list(char *o)
 {
-	o[0] = 'm';
-	int n = 1;
-	if (!kernel_up()) { strcpy(o, "m1"); return; }
+	strcpy(o, "m1");                /* thread 1 only while no task is on the CPU */
+	int n = 2;
+	if (!kernel_up()) return;
+	if (cur_task()) n = 1;
 	for (int i = 0; i < ntasks(); i++) {
 		uint32_t t = task_addr(i);
 		if (!M->sram[t + T_STATE]) continue;
 		n += sprintf(o + n, "%s%x", n > 1 ? "," : "", (unsigned)rd32(t + T_ID));
 	}
-	if (n == 1) strcpy(o, "m1");
 }
 
 /* serve gdb while stopped; returns when it says continue / step (or goes away) */
@@ -276,7 +278,8 @@ static void serve(void)
 			else if (!strncmp(in, "qThreadExtraInfo,", 17)) {
 				p = in + 17;
 				uint32_t t = task_by_id((int32_t)unhex(&p));
-				char txt[96] = "";
+				char txt[96] = "kernel";
+				if (!t && !cur_task()) strcpy(txt, kernel_up() ? "kernel (idle, on the CPU)" : "boot (on the CPU)");
 				if (t) {
 					static const char *st[] = { "free", "running", "ready", "waiting", "done" };
 					uint8_t s = M->sram[t + T_STATE];
