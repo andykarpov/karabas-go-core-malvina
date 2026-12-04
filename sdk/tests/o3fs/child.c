@@ -77,6 +77,11 @@ int main(int argc, char **argv)
 		snprintf(b + strlen(b), 40, " ex%d", open("pd/h.txt", O_WRONLY | O_CREAT | O_EXCL, 0644) < 0 && errno == EEXIST);
 		snprintf(b + strlen(b), 40, " fs%d", fstat(fd, &st) == 0 && st.st_size == 0);
 		snprintf(b + strlen(b), 40, " ft%d", write(fd, "abcdef", 6) == 6 && ftruncate(fd, 2) == 0 && fsync(fd) == 0 && fstat(fd, &st) == 0 && st.st_size == 2);
+		{
+			int d = dup(fd), d2 = dup2(fd, 20);
+			snprintf(b + strlen(b), 40, " dup%d", d > fd && d2 == 20 && lseek(d, 0, SEEK_CUR) == 2 &&
+			         dup(40) < 0 && errno == EBADF && close(d) == 0 && close(d2) == 0);
+		}
 		close(fd);
 		snprintf(b + strlen(b), 40, " ls%d", lstat("pd/h.txt", &st) == 0 && st.st_size == 2);
 		mv_chattr("pd/h.txt", 1, 0);

@@ -19,6 +19,8 @@ ssize_t read(int fd, void *buf, size_t n) { int32_t r = mv_read(fd, buf, n); ret
 ssize_t write(int fd, const void *buf, size_t n) { int32_t r = mv_write(fd, buf, n); return r < 0 ? fail(r) : r; }
 int close(int fd) { int32_t r = mv_close(fd); return r < 0 ? fail(r) : 0; }
 int isatty(int fd) { return mv_isatty(fd) == 1; }
+int dup(int fd) { int32_t r = mv_dup(fd); return r < 0 ? fail(r) : r; }
+int dup2(int fd, int to) { int32_t r = mv_dup2(fd, to); return r < 0 ? fail(r) : r; }
 
 off_t lseek(int fd, off_t offset, int whence)
 {

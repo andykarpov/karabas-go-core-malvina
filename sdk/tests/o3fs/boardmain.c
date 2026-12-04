@@ -3,6 +3,7 @@
  * slot holds the user's files). The host changes the image when the console asks ("BOARD <step>"):
  *   SWAP B     mount disk /malvina_o3b.img      SWAP A   mount disk /malvina_o3a.img
  *   EJECT      eject disk                        INSERT   mount disk /malvina_o3a.img
+ *   SWAP B UNSEEN  mount disk /malvina_o3b.img (fs does not look: the firmware's latch refuses the write)
  * Each change must reach fs as a new medium WITHOUT a reset of the machine (a reset would start the loader
  * on image B, which has no AUTORUN): this program goes on through all of them. */
 #include <stdarg.h>
@@ -14,7 +15,7 @@
 
 void __mv_kdebug(const char *s);
 mv_err_t __mv_fs_quit(void);
-extern uint32_t __mv_fs_blk_timeouts;
+extern uint32_t __mv_fs_blk_timeouts, __mv_fs_media_poll_us;
 
 static int bad;
 static void say(const char *f, ...)
@@ -170,6 +171,33 @@ int32_t k_init_task(void *arg)
 	check_s("  /disk/A.TXT again", cat("/disk/A.TXT"), "A");
 	check("  write after the insert", put("/disk/W.TXT", "on A"), 0);
 	check_s("  read back", cat("/disk/W.TXT"), "on A");
+
+	/* a change fs has not looked for: the firmware refuses the first write (the latch, an error answer that
+	 * kg_l2_img asks again 3 times, then sdc_error); fs reads the service sector, sees image B, writes there */
+	__mv_fs_media_poll_us = 0xFFFFFFFFu;
+	check_s("unseen: /disk/A.TXT in the cache", cat("/disk/A.TXT"), "A");
+	vinfo(1);
+	uint32_t c0 = vi.changes;
+	say("BOARD SWAP B UNSEEN\n");
+#ifdef O3BOARD_EMU
+	say("EMU MEDIA disk swap\n");
+#else
+	mv_sleep_us(15000000);      /* the host's swap took 1.4-1.7 s */
+#endif
+	vinfo(1);
+	check("  fs has not looked", vi.changes, c0);
+	uint64_t tw = mv_time_us();
+	check("  mkdir /disk/U: refused, fs finds image B, makes it there", mv_mkdir("/disk/U", 0755), 0);
+	say("  the refused write and the call again: %lu ms\n", (unsigned long)((mv_time_us() - tw) / 1000));
+	vinfo(1);
+	check("  the change counted", vi.changes, c0 + 1);
+	check_s("  /disk/B.TXT: image B", cat("/disk/B.TXT"), "B");
+	struct mv_stat su = { sizeof su };
+	check("  /disk/U on B, a directory", mv_stat("/disk/U", &su) == 0 && (su.mode & MV_S_IFMT) == MV_S_IFDIR, 1);
+	check_s("  no A.TXT", cat("/disk/A.TXT"), "(-2)");
+	__mv_fs_media_poll_us = 100000;
+	check("SWAP A (the end on image A)", step("SWAP A"), 1);
+	check_s("  /disk/A.TXT", cat("/disk/A.TXT"), "A");
 
 	check("every BLK transfer ended by its interrupt", (long)__mv_fs_blk_timeouts, 0);
 	check("fs ends", __mv_fs_quit(), 0);

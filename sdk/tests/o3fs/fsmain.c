@@ -556,7 +556,7 @@ int32_t k_init_task(void *arg)
 	check("  a given one that is not there: MV_ENOENT", child_run("cwd", "", -1, -1, -1, "nothere"), MV_ENOENT);
 	check("  a file: MV_ENOTDIR", child_run("cwd", "", -1, -1, -1, "/disk/hello.txt"), MV_ENOTDIR);
 	check_s("libc's POSIX calls in a child", child_out("posix", "", -1, 0, &cc),
-	        "mk0 w5 reg1 a0 rn0 ls:sd/,g.txt,rw1 rd:x=42 tr0 s1 op1 ex1 fs1 ft1 ls1 ro1 rmne1 ul0 rm0 ne1 cwd:/disk/dir cd0 /disk/dir/sub sh1 env:w,u,-");
+	        "mk0 w5 reg1 a0 rn0 ls:sd/,g.txt,rw1 rd:x=42 tr0 s1 op1 ex1 fs1 ft1 dup1 ls1 ro1 rmne1 ul0 rm0 ne1 cwd:/disk/dir cd0 /disk/dir/sub sh1 env:w,u,-");
 	check_s("libc's stdio on a redirected stdin / stdout, flushed by exit()",
 	        (fd = mv_open("/disk/hello.txt", MV_O_RDONLY, 0), child_out("stdio", "", fd, 0, &cc)), "p=7|hello from the fs task :)\n");
 	mv_close(fd);
