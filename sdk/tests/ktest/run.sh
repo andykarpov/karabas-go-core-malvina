@@ -2,7 +2,8 @@
 # О1 ktest: the kernel tests in the emulator, then the same tests against broken kernels (each must fail).
 #   run.sh <build dir> <emulator> <cross> "<cflags>" "<ld + flags>" "<objects>" "<libraries>"
 #   (the Makefile gives them)
-# A pass: exactly one "KTEST END 0 WRONG", then "KERNEL HALT 0", the two CRASH reports, no PANIC.
+# A pass: exactly one "KTEST END 0 WRONG", then "KERNEL HALT 0", no check line WRONG (a broken memcpy may
+# clobber the counter itself), the two CRASH reports, no PANIC.
 set -e
 KB=$1; EMU=$2; CROSS=$3; KCFLAGS=$4; LDCMD=$5; OBJS=$6; LIBS=$7
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -13,6 +14,7 @@ passes() {   # $1 = .mvx; prints why when it does not pass
 	local o=$KB/ktest_out.txt
 	[ "$(grep -c '^flood [0-9]* \.*$' "$o")" = 150 ] && ! grep -q 'DEBUG FIFO\|\[DEBUG:' "$o" \
 		&& [ "$(grep -c '^KTEST END' "$o")" = 1 ] && grep -qx 'KTEST END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
+		&& ! grep -q '  WRONG$' "$o" \
 		&& grep -q "^CRASH task .* 'illegal': illegal instruction (vector 4)" "$o" \
 		&& grep -q "^CRASH task .* 'overflow': stack overflow (vector 0)" "$o" && ! grep -q PANIC "$o"
 }
@@ -39,6 +41,8 @@ mutant() {   # $1 = what, $2 = source under os/ (kernel/task.c, exec/stubs.S ...
 	if passes "$T/m.mvx"; then echo "ktest: mutation '$1' PASSED the tests"; exit 1; fi
 	n=$((n + 1))
 }
+mutant "VRAM_BANK not kept per task"     kernel/entry.S 's/^\tmove.w\tCTX_BANK(%a0),VRAM_BANK$/\tnop/'
+mutant "vram freed under the blitter"    kernel/obj.c 's/if (BLT_STATUS \& 1) vb\[i\].owner = VDEAD;/if (0) vb[i].owner = VDEAD;/'
 mutant "memcpy: odd start not counted" kernel/string.S '/both odd: one byte, then both even/{n;s/^\tsubq.l\t#1,%d0$/\tnop/}'
 mutant "memmove: overlap forward"  kernel/string.S 's/^\tbls.s\t1f\t\t\t| src + n <= dst: no overlap/\tbra.s\t1f/'
 mutant "memset: no tail"           kernel/string.S 's/^\tand.l\t#3,%d1$/\tmoveq\t#0,%d1/'

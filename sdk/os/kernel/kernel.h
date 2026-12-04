@@ -47,7 +47,7 @@ struct k_ctx {                          /* entry.S knows these offsets */
 	uint32_t usp;                   /* 60 */
 	uint32_t pc;                    /* 64 */
 	uint16_t sr;                    /* 68 */
-	uint16_t pad;
+	uint16_t bank;                  /* 70: VIDEO.VRAM_BANK of the task (О4: saved / set by entry.S) */
 };
 
 struct k_task {
@@ -106,6 +106,7 @@ struct k_pub {                          /* at 0x000400, fixed layout: exec and d
 	volatile mv_tid_t blk_task;     /* dos's fs task (О3): the BLK interrupt signals it blk_mask */
 	volatile uint32_t blk_mask;
 	volatile uint32_t ended;        /* + 1 at the end of every task: fs looks for dead owners only after one */
+	void *blit_sem;                 /* О4: the blitter's lock, a semaphore of the system (gfx); never deleted */
 };
 #define K_PUB ((struct k_pub *)0x400)
 

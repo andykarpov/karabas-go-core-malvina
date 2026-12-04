@@ -325,12 +325,28 @@ static int32_t c_timer_stop(uint32_t *a, struct k_task *c)
 struct vblk { uint32_t addr, size; mv_tid_t owner; };
 static struct vblk vb[K_VBLOCKS];       /* by address */
 static int nvb;
+/* О4: a block freed (or its owner gone) while the blitter runs may be the one it writes: it stays taken
+ * (owner VDEAD) until the blitter is idle, so no new owner sees the old operation land in it */
+#define VDEAD ((mv_tid_t)-1)
+static void vremove(int i);
+static void vpurge(void)
+{
+	if (BLT_STATUS & 1) return;
+	for (int i = nvb - 1; i >= 0; i--)
+		if (vb[i].owner == VDEAD) vremove(i);
+}
+static void vdrop(int i)
+{
+	if (BLT_STATUS & 1) vb[i].owner = VDEAD;
+	else vremove(i);
+}
 
 static int32_t c_valloc(uint32_t *a, struct k_task *c)       /* (size, flags) */
 {
 	uint32_t size = (a[0] + 31) & ~31u;
 	if (!size || size > VRAM_SIZE || nvb == K_VBLOCKS) return -1;
 	if ((a[1] & MV_VRAM_SURFACE) && size > VRAM_BANK) return -1;
+	vpurge();
 	uint32_t start = 0;
 	for (int i = 0; i <= nvb; i++) {
 		uint32_t end = i < nvb ? vb[i].addr : VRAM_SIZE;
@@ -361,7 +377,7 @@ static int32_t c_vfree(uint32_t *a, struct k_task *c)
 	for (int i = 0; i < nvb; i++)
 		if (vb[i].addr == a[0]) {
 			if (vb[i].owner != c->id) return MV_EPERM;
-			vremove(i);
+			vdrop(i);
 			return 0;
 		}
 	return MV_EINVAL;
@@ -370,6 +386,7 @@ static int32_t c_vfree(uint32_t *a, struct k_task *c)
 void k_vram_info(struct mv_mem_info *mi)
 {
 	uint32_t used = 0, start = 0, largest = 0;
+	vpurge();
 	for (int i = 0; i <= nvb; i++) {
 		uint32_t end = i < nvb ? vb[i].addr : VRAM_SIZE;
 		if (end - start > largest) largest = end - start;
@@ -464,7 +481,13 @@ static int32_t c_clockset(uint32_t *a, struct k_task *c)   /* (int64 t: high wor
 }
 
 /* ---------------------------------------------------------------- the kernel's side */
-void k_obj_init(void) { rtc_read(); }
+void k_obj_init(void)
+{
+	rtc_read();
+	struct k_sem *s = k_alloc(sizeof *s, MV_MEM_CLEAR, 0);   /* the blitter's lock: creator 0, no task ends it */
+	if (s) { s->next = sems; sems = s; }
+	K_PUB->blit_sem = s;
+}
 
 void k_obj_unwait(struct k_task *t)
 {
@@ -499,7 +522,7 @@ void k_obj_task_end(struct k_task *t)
 		if (timers[i].id && timers[i].owner == id) timer_remove(&timers[i]);
 	k_unlock(l);
 	for (int i = nvb - 1; i >= 0; i--)
-		if (vb[i].owner == id) vremove(i);
+		if (vb[i].owner == id) vdrop(i);
 }
 
 const k_fn k_obj_calls[K_CLOCKSET + 1 - K_PORT_CREATE] = {

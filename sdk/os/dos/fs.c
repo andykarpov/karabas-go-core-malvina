@@ -120,8 +120,8 @@ static void media_start(void)
 }
 
 /* ---- /ram (О3.7): a FAT disk in video memory, RAM_BYTES taken at its first use and kept. The CPU copies
- * through the window at 800000; VIDEO.VRAM_BANK is the machine's one (gfx, programs), so it is switched
- * only inside mv_forbid, one sector at a time, and put back before anyone else runs. */
+ * through the window at 800000; VIDEO.VRAM_BANK belongs to the task (the kernel keeps it per task, О4),
+ * so fs sets its own and nobody else sees it. */
 #define RAM_BYTES 0x400000u
 #define NO_VRAM 0xFFFFFFFFu
 static uint32_t ram_vram = NO_VRAM;     /* its address in video memory */
@@ -130,12 +130,8 @@ static void ram_copy(uint32_t sector, BYTE *buf, UINT count, int wr)
 	for (UINT i = 0; i < count; i++, buf += 512) {
 		uint32_t a = ram_vram + (sector + i) * 512u;    /* in its one bank */
 		void *w = (void *)(0x800000u + (a & 0x3FFFFFu));
-		mv_forbid();
-		uint16_t bank = VID_VRAM_BANK;
 		VID_VRAM_BANK = (uint16_t)(a >> 22);
 		if (wr) memcpy(w, buf, 512); else memcpy(buf, w, 512);
-		VID_VRAM_BANK = bank;
-		mv_permit();
 	}
 }
 
