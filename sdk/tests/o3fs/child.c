@@ -5,8 +5,16 @@
  *   rel PATH     the file PATH (relative: to its directory) to stdout
  *   tty          mv_isatty of 0, 1, 2: "1" / "0" each     hold        keeps its descriptors 60 ms
  *   env NAME     the value of NAME, "-" if not set
+ *   posix        libc's POSIX calls on files, directories, the environment (a line of results)
  * The exit code: 0, or 1 + an error. */
 #include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <errno.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <dirent.h>
+#include <sys/stat.h>
 #include "exec.h"
 #include "dos.h"
 
@@ -34,6 +42,48 @@ int main(int argc, char **argv)
 	} else if (!strcmp(c, "env")) {
 		const char *v = mv_getenv(a);
 		out(v ? v : "-");
+	} else if (!strcmp(c, "posix")) {
+		struct stat st;
+		char line[64];
+		int r = mkdir("pd", 0755);
+		snprintf(b, sizeof b, "mk%d", r);
+		FILE *f = fopen("pd/f.txt", "w");
+		if (f) { fprintf(f, "x=%d\n", 42); fclose(f); }
+		snprintf(b + strlen(b), 40, " w%ld", stat("pd/f.txt", &st) ? -1L : (long)st.st_size);
+		snprintf(b + strlen(b), 40, " reg%d", S_ISREG(st.st_mode));
+		snprintf(b + strlen(b), 40, " a%d", access("pd/f.txt", W_OK));
+		snprintf(b + strlen(b), 40, " rn%d", rename("pd/f.txt", "pd/g.txt"));
+		DIR *d = opendir("pd");
+		strcat(b, " ls:");
+		struct dirent *e;
+		while (d && (e = readdir(d))) { strcat(b, e->d_name); strcat(b, e->d_type == DT_REG ? "," : "/,"); }
+		if (d) closedir(d);
+		f = fopen("pd/g.txt", "r");
+		strcat(b, " rd:");
+		if (f && fgets(line, sizeof line, f)) { line[strcspn(line, "\n")] = 0; strcat(b, line); }
+		if (f) fclose(f);
+		snprintf(b + strlen(b), 40, " tr%d", truncate("pd/g.txt", 1));
+		snprintf(b + strlen(b), 40, " s%ld", stat("pd/g.txt", &st) ? -1L : (long)st.st_size);
+		int fd = open("pd/h.txt", O_WRONLY | O_CREAT | O_EXCL, 0644);
+		snprintf(b + strlen(b), 40, " op%d", fd >= 0);
+		snprintf(b + strlen(b), 40, " ex%d", open("pd/h.txt", O_WRONLY | O_CREAT | O_EXCL, 0644) < 0 && errno == EEXIST);
+		snprintf(b + strlen(b), 40, " fs%d", fstat(fd, &st) == 0 && st.st_size == 0);
+		close(fd);
+		snprintf(b + strlen(b), 40, " rmne%d", rmdir("pd") < 0 && errno == ENOTEMPTY);
+		snprintf(b + strlen(b), 40, " ul%d", unlink("pd/g.txt") + remove("pd/h.txt"));
+		snprintf(b + strlen(b), 40, " rm%d", rmdir("pd"));
+		snprintf(b + strlen(b), 40, " ne%d", stat("pd", &st) < 0 && errno == ENOENT);
+		char *cw = getcwd(0, 0);
+		snprintf(b + strlen(b), 80, " cwd:%s", cw ? cw : "?");
+		free(cw);
+		snprintf(b + strlen(b), 40, " cd%d", chdir("sub"));
+		snprintf(b + strlen(b), 40, " %s", getcwd(line, sizeof line) ? line : "?");
+		setenv("Q", "w", 0);
+		setenv("Q", "v", 0);
+		snprintf(b + strlen(b), 40, " env:%s", getenv("Q") ? getenv("Q") : "-");
+		unsetenv("Q");
+		snprintf(b + strlen(b), 40, ",%s", getenv("Q") ? getenv("Q") : "-");
+		out(b);
 	} else return 2;
 	return 0;
 }

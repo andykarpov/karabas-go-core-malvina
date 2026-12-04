@@ -312,6 +312,7 @@ int32_t k_init_task(void *arg)
 	check("  seek and read what was written", mv_seek(fd, 0, MV_SEEK_SET, 0) == 0 && mv_read(fd, b, 2) == 2 && !memcmp(b, "Xb", 2), 1);
 	check("  fsync", mv_fsync(fd), 0);
 	check("  unlink while open: MV_EBUSY", mv_unlink("/disk/new.txt"), MV_EBUSY);
+	check("  O_CREAT | O_EXCL while open: MV_EEXIST", mv_open("/disk/new.txt", MV_O_WRONLY | MV_O_CREAT | MV_O_EXCL, 0644), MV_EEXIST);
 	mv_close(fd);
 	fd = mv_open("/disk/new.txt", MV_O_RDONLY, 0);
 	check("write to a descriptor opened read only: MV_EBADF", mv_write(fd, "x", 1), MV_EBADF);
@@ -546,6 +547,8 @@ int32_t k_init_task(void *arg)
 	check_s("  and opens relative to it", child_out("rel", "deep.txt", -1, "sub", &cc), "deep\n");
 	check("  a given one that is not there: MV_ENOENT", child_run("cwd", "", -1, -1, -1, "nothere"), MV_ENOENT);
 	check("  a file: MV_ENOTDIR", child_run("cwd", "", -1, -1, -1, "/disk/hello.txt"), MV_ENOTDIR);
+	check_s("libc's POSIX calls in a child", child_out("posix", "", -1, 0, &cc),
+	        "mk0 w5 reg1 a0 rn0 ls:g.txt, rd:x=42 tr0 s1 op1 ex1 fs1 rmne1 ul0 rm0 ne1 cwd:/disk/dir cd0 /disk/dir/sub env:w,-");
 	check("exec of a relative path", child_run("out", "", -1, -1, -1, 0) == 0 && ({ const char *av[] = { "c", "out", "", 0 };
 	      struct mv_exec x = { sizeof x, "./child.mvx", av, env, 0, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
 	      int32_t y = mv_exec(&x); y > 0 && mv_proc_wait(y, &code, 2000000) == y && code == 0; }), 1);

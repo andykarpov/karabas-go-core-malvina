@@ -428,6 +428,7 @@ static int32_t do_open(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
 	static FILINFO fi;
 	if (!path[3]) return MV_EISDIR;         /* the root of the volume */
 	FRESULT fr = f_stat(path, &fi);
+	if (fr == FR_OK && (q->flags & MV_O_CREAT) && (q->flags & MV_O_EXCL)) return MV_EEXIST;   /* before FatFs's lock check */
 	if (fr == FR_OK && (fi.fattrib & AM_DIR)) return MV_EISDIR;
 	if (fr == FR_OK && (fi.fattrib & AM_RDO) && (mode & FA_WRITE)) return MV_EACCES;
 	FIL *f = mv_alloc(sizeof *f, 0);
