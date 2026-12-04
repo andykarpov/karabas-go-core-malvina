@@ -117,8 +117,10 @@ static void task_end(struct k_task *t, int32_t code)
 			if (u->state == T_DONE) u->state = T_FREE;
 			else u->parent = 0;
 		}
-		struct k_task *p = k_find(t->parent);
-		if (p) k_signal_task(p, MV_SIG_CHILD);
+		/* kept for a reap while the parent PROCESS runs (any of its tasks may reap, the one that
+		 * started it may be gone); MV_SIG_CHILD to that task, or else to the parent process */
+		struct k_task *pp = k_find(t->pproc), *p = k_find(t->parent);
+		if (pp && pp->state != T_DONE) k_signal_task(p && p->state != T_DONE ? p : pp, MV_SIG_CHILD);
 		else t->state = T_FREE;         /* an orphan: nobody will reap it */
 	}
 	if (t == CUR) need = 1;

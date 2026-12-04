@@ -30,8 +30,11 @@ struct pblk {                           /* owned by the process's first task */
 	const char *path;
 };
 
-/* the processes started by mv_exec, by task slot; an entry counts only while its id is the task's */
-static struct { mv_tid_t id, pproc; struct pblk *b; volatile int32_t started; } procs[K_TASKS];
+/* the processes started by mv_exec, by task slot; an entry counts only while its id is the task's.
+ * `given`: mv_exec has returned its id; until then mv_proc_wait leaves it alone (mv_exec reaps a
+ * child that fails, and must not lose one that ran and ended quickly to a waiting sibling task) */
+static struct { mv_tid_t id, pproc; struct pblk *b; volatile int32_t started, given; } procs[K_TASKS];
+#define MIN_STACK 4096                  /* the child loads itself on its program's stack first */
 
 static uint32_t slen(const char *s) { uint32_t n = 0; while (s[n]) n++; return n; }
 
@@ -90,6 +93,7 @@ int32_t mv_exec(const struct mv_exec *ue)
 	const uint8_t *f = __mv_file(e.path, &len);
 	if (!f) return MV_ENOENT;
 	if (mvx2_peek(f, len, &stack, &fl, &lid) || (fl & MVX2_F_LIBRARY)) return MV_ENOEXEC;
+	if (stack && stack < MIN_STACK) stack = MIN_STACK;
 
 	/* the block: header, argv[], envp[], the strings */
 	static const char *const none[1] = { 0 };
@@ -131,6 +135,7 @@ int32_t mv_exec(const struct mv_exec *ue)
 	procs[t & 0xFF].pproc = K_PUB->cur->process;
 	procs[t & 0xFF].b = b;
 	procs[t & 0xFF].started = 0;
+	procs[t & 0xFF].given = 0;
 	mv_permit();
 
 	/* its report: `started` in its block, or its end */
@@ -152,6 +157,7 @@ int32_t mv_exec(const struct mv_exec *ue)
 	}
 	/* the MV_SIG_CHILD it took may have been another child's end too: give it back (a spurious wake
 	 * is harmless, mv_proc_wait reaps before it waits) */
+	procs[t & 0xFF].given = 1;
 	if (got) mv_signal(mv_task_self(), MV_SIG_CHILD);
 	return t;
 }
@@ -161,31 +167,33 @@ mv_err_t mv_proc_wait(mv_tid_t id, int32_t *code, uint32_t timeout_us)
 {
 	mv_tid_t me = K_PUB->cur->process;
 	if (id != -1) {
-		if (id <= 0 || procs[id & 0xFF].id != id || procs[id & 0xFF].pproc != me) return MV_ESRCH;
+		if (id <= 0 || procs[id & 0xFF].id != id || procs[id & 0xFF].pproc != me || !procs[id & 0xFF].given) return MV_ESRCH;
 		int32_t r = mv_task_wait(id, code, timeout_us);
 		if (r == 0 || r == MV_ESRCH) { procs[id & 0xFF].id = 0; __mv_lib_gc(); }
 		return r ? r : id;
 	}
 	uint64_t end = timeout_us == MV_FOREVER ? 0 : mv_time_us() + timeout_us;
 	for (;;) {
-		int living = 0;
+		int living = 0, starting = 0;
 		mv_tid_t done = 0;
 		mv_forbid();
 		for (int i = 0; i < K_TASKS && !done; i++) {
 			if (!procs[i].id || procs[i].pproc != me) continue;
+			if (!procs[i].given) { starting = 1; continue; }   /* still in mv_exec: not ours to reap */
 			int32_t r = __mv_reap(procs[i].id, code);   /* not yet: it signals us at its end (joiner) */
 			if (r == MV_EAGAIN) living = 1;
 			else { if (!r) done = procs[i].id; procs[i].id = 0; }
 		}
 		mv_permit();
 		if (done) { __mv_lib_gc(); return done; }
-		if (!living) return MV_ESRCH;
+		if (!living && !starting) return MV_ESRCH;
 		uint32_t left = MV_FOREVER;
 		if (timeout_us != MV_FOREVER) {
 			uint64_t now = mv_time_us();
 			if (now >= end) return MV_ETIMEDOUT;
 			left = (uint32_t)(end - now);
 		}
+		if (starting && left > 10000) left = 10000;   /* nobody signals us when mv_exec gives it: look again */
 		if (mv_wait(MV_SIG_CHILD | MV_SIG_BREAK, left) & MV_SIG_BREAK) return MV_EINTR;
 	}
 }

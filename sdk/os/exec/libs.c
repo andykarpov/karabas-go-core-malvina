@@ -158,7 +158,7 @@ static int32_t hold(int i, int32_t holder)
 /* forbidden: does the loader of entry e wait, through others, for an entry this task loads? */
 static int cycle(int e)
 {
-	for (int step = 0; step < L_MAX && e >= 0; step++) {
+	for (int step = 0; step < L_MAX && e >= 0 && libs[e].state == L_LOADING; step++) {
 		mv_tid_t l = libs[e].loader;
 		if (l == self()) return 1;
 		int next = -1;

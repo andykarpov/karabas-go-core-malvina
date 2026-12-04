@@ -426,25 +426,28 @@ $(OP)/needbad.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/bad.imp $(KB)/dos.h $(LIBGCC
 	$(call OPNEED,needbad,bad_fn,bad)
 $(OP)/needcyc.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/cyca.imp $(KB)/dos.h $(LIBGCC) tools/mkmvx2.py
 	$(call OPNEED,needcyc,cyca,cyca)
-# libraries: bad (10, its init crashes), cyca (11) and cycb (12) require each other
+# libraries: slow (8, its init sleeps 20 ms), bad (10, its init crashes), cyca (11) and cycb (12) require
+# slow, then each other. OPLIB name,id,stems of the libraries it imports from
 OPLIB = $(CC) $(ARCH) -c -o $(OP)/$(1)_table.o $(OP)/$(1)_table.S && \
 	$(CC) $(CFLAGS) -c -o $(OP)/$(1).o $(OPS)/$(1).c && \
-	$(O2LD) -e 0 -o $(OP)/$(1).elf $(OP)/$(1)_table.o $(OP)/$(1).o $(if $(3),$(OP)/$(3)_imports.ld) && \
-	python3 tools/mkmvx2.py $(OP)/$(1).elf $(OP)/$(1).mvx --lib $(2) --name $(1) --cross $(CROSS) $(if $(3),--imp $(OP)/$(3).imp) >/dev/null
+	$(O2LD) -e 0 -o $(OP)/$(1).elf $(OP)/$(1)_table.o $(OP)/$(1).o $(foreach x,$(3),$(x)_imports.ld) && \
+	python3 tools/mkmvx2.py $(OP)/$(1).elf $(OP)/$(1).mvx --lib $(2) --name $(1) --cross $(CROSS) $(foreach x,$(3),--imp $(x).imp) >/dev/null
+$(OP)/slow.mvx: $(OPS)/slow.c $(OP)/slow.imp $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	$(call OPLIB,slow,8,$(KB)/exec)
 $(OP)/bad.mvx: $(OPS)/bad.c $(OP)/bad.imp tools/mkmvx2.py ld/os_mvx2.ld
 	$(call OPLIB,bad,10,)
-$(OP)/cyca.mvx: $(OPS)/cyca.c $(OP)/cyca.imp $(OP)/cycb.imp tools/mkmvx2.py ld/os_mvx2.ld
-	$(call OPLIB,cyca,11,cycb)
-$(OP)/cycb.mvx: $(OPS)/cycb.c $(OP)/cyca.imp $(OP)/cycb.imp tools/mkmvx2.py ld/os_mvx2.ld
-	$(call OPLIB,cycb,12,cyca)
+$(OP)/cyca.mvx: $(OPS)/cyca.c $(OP)/cyca.imp $(OP)/cycb.imp $(OP)/slow.imp tools/mkmvx2.py ld/os_mvx2.ld
+	$(call OPLIB,cyca,11,$(OP)/cycb $(OP)/slow)
+$(OP)/cycb.mvx: $(OPS)/cycb.c $(OP)/cyca.imp $(OP)/cycb.imp $(OP)/slow.imp tools/mkmvx2.py ld/os_mvx2.ld
+	$(call OPLIB,cycb,12,$(OP)/cyca $(OP)/slow)
 # trunc: args with its first relocation made odd (the parent's peek passes, the child's loader refuses)
 $(OP)/trunc.mvx: $(OP)/args.mvx
 	python3 -c "import struct,sys; b=bytearray(open(sys.argv[1],'rb').read()); o=64+struct.unpack('>I',b[12:16])[0]; b[o+3]|=1; open(sys.argv[2],'wb').write(b)" $< $@
 $(OP)/pack.pak: $(O2)/c.mvx $(OP)/args.mvx $(OP)/argsv.mvx $(OP)/trunc.mvx $(OP)/neednolib.mvx $(OP)/needbad.mvx \
-		$(OP)/needcyc.mvx $(OP)/bad.mvx $(OP)/cyca.mvx $(OP)/cycb.mvx tools/mkpack.py
+		$(OP)/needcyc.mvx $(OP)/bad.mvx $(OP)/cyca.mvx $(OP)/cycb.mvx $(OP)/slow.mvx tools/mkpack.py
 	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx args=$(OP)/args.mvx argsv=$(OP)/argsv.mvx trunc=$(OP)/trunc.mvx \
 		neednolib=$(OP)/neednolib.mvx needbad=$(OP)/needbad.mvx needcyc=$(OP)/needcyc.mvx bad.lib=$(OP)/bad.mvx \
-		cyca.lib=$(OP)/cyca.mvx cycb.lib=$(OP)/cycb.mvx junk=$(OPS)/need.c >/dev/null
+		cyca.lib=$(OP)/cyca.mvx cycb.lib=$(OP)/cycb.mvx slow.lib=$(OP)/slow.mvx junk=$(OPS)/need.c >/dev/null
 $(OP)/o2proc.mvx: $(OPS)/procmain.c $(OPS)/blobs.S $(OP)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
 	$(CC) $(KCFLAGS) -Ios/exec -c -o $(OP)/procmain.o $(OPS)/procmain.c
 	$(CC) $(ARCH) -DO2_PACK='"$(OP)/pack.pak"' -c -o $(OP)/blobs.o $(OPS)/blobs.S

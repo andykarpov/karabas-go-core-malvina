@@ -50,4 +50,8 @@ mutant "mv_exec ignores the child's end"  exec/proc.c 's/^\t\tif (!alive) {$/\t\
 mutant "the child never marks its start"  exec/proc.c 's/procs\[id \& 0xFF\].started = 1;/(void)0;/'
 mutant "libraries stay until the next call after a reap" exec/proc.c 's/{ procs\[id \& 0xFF\].id = 0; __mv_lib_gc(); }/{ procs[id \& 0xFF].id = 0; }/'
 mutant "only the spawning task reaps a child process" kernel/task.c 's/if (t->process != c->process \&\& t->pproc != c->process) return MV_EPERM;/if (t->process != c->process \&\& t->parent != c->id) return MV_EPERM;/'
+mutant "an orphan by its starting task, not the process" kernel/task.c 's/if (pp \&\& pp->state != T_DONE) k_signal_task(p \&\& p->state != T_DONE ? p : pp, MV_SIG_CHILD);/if (p) k_signal_task(p, MV_SIG_CHILD);/'
+mutant "mv_proc_wait takes a child mv_exec waits for" exec/proc.c 's/if (!procs\[i\].given) { starting = 1; continue; }/(void)0;/'
+mutant "waiters do not wait for a loading library" exec/libs.c 's/set_waits((int8_t)i);/mv_permit(); return MV_ELIBBAD;/'
+mutant "a cycle seen only within one task" exec/libs.c 's/^\t\te = next;$/\t\te = -1;/'
 echo "o2proc: $n mutations of exec / the kernel caught"

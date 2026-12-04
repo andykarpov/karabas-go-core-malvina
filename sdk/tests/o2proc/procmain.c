@@ -69,6 +69,49 @@ static int32_t waiter(void *arg)                /* another task of this process 
 	return r;
 }
 
+static mv_tid_t th_child;
+static int32_t starter(void *arg)               /* starts a child and ends before it */
+{
+	(void)arg;
+	th_child = start("args", 3, "~", MV_PRI_NORMAL);
+	return 0;
+}
+
+static mv_tid_t polled;
+static int32_t polled_code;
+static int32_t poller(void *arg)                /* a sibling that keeps asking for any ended child */
+{
+	(void)arg;
+	for (int i = 0; i < 2000; i++) {
+		int32_t c;
+		mv_tid_t r = mv_proc_wait(-1, &c, 1000);
+		if (r > 0) { polled = r; polled_code = c; break; }
+		if (r == MV_ESRCH) mv_sleep_us(500);
+	}
+	return 0;
+}
+
+/* a task that opens a library and holds it until `release`: the result of its slot 1 (slow: 8), 100
+ * (opened, not called), -1 (not opened) */
+struct op { const char *name; int32_t result; };
+static volatile int release;
+static int32_t opener(void *arg)
+{
+	struct op *o = arg;
+	mv_lib_t *l = mv_lib_open(o->name, 1);
+	o->result = !l ? -1 : strcmp(o->name, "slow") ? 100 : ((int (*)(void))mv_lib_slot(l, 1))();
+	while (!release) mv_sleep_us(1000);
+	mv_lib_close(l);
+	return 0;
+}
+static mv_tid_t run_opener(struct op *o, const char *name)
+{
+	o->name = name;
+	o->result = -2;
+	struct mv_spawn sp = { sizeof sp, opener, o, 0, MV_PRI_NORMAL, { 0 }, name };
+	return mv_task_spawn(&sp);
+}
+
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
@@ -144,6 +187,59 @@ int32_t k_init_task(void *arg)
 	mv_tid_t wt = mv_task_spawn(&sp);
 	check("a thread waits for the child: its result", mv_task_wait(wt, &wr, 2000000) == 0 && wr == waited, 1);
 	check("  the child's code", wcode, 43);
+
+	/* the task that started a child is gone (reaped): the process still gets the child's code */
+	struct mv_spawn s1 = { sizeof s1, starter, 0, 0, MV_PRI_NORMAL, { 0 }, "starter" };
+	mv_task_wait(mv_task_spawn(&s1), &wr, 2000000);
+	check("child of a thread that ended: started", th_child > 0, 1);
+	check("  the process reaps it with its code", mv_proc_wait(th_child, &code, 2000000) == th_child && code == 43, 1);
+
+	/* a sibling polls mv_proc_wait(-1) while mv_exec waits for a quick child */
+	struct mv_spawn s2 = { sizeof s2, poller, 0, 0, MV_PRI_NORMAL + 1, { 0 }, "poller" };
+	mv_tid_t pt = mv_task_spawn(&s2);
+	a = start("args", 2, "quick", MV_PRI_NORMAL);
+	check("a sibling polls: mv_exec still gives the id", a > 0, 1);
+	mv_task_wait(pt, &wr, 3000000);
+	check("  then the sibling reaps it", polled == a && polled_code == 43, 1);
+
+	/* two tasks need the same library at once: one loads it, the other waits; one load */
+	struct op o1, o2;
+	uint32_t l1 = loads();
+	release = 0;
+	mv_tid_t ta = run_opener(&o1, "slow"), tb = run_opener(&o2, "slow");
+	mv_sleep_us(60000);
+	check("two tasks open a loading library: one load", loads() - l1, 1);
+	release = 1;
+	mv_task_wait(ta, &wr, 2000000);
+	mv_task_wait(tb, &wr, 2000000);
+	check("  both got it", o1.result == 8 && o2.result == 8, 1);
+	check("  unloaded after both closed", nlibs(), 2);
+
+	/* its loader is killed while another task waits: the waiter loads it */
+	l1 = loads();
+	release = 0;
+	ta = run_opener(&o1, "slow");
+	mv_sleep_us(5000);                      /* in its init now */
+	tb = run_opener(&o2, "slow");
+	mv_sleep_us(5000);
+	check("loader killed: kill", mv_task_kill(ta), 0);
+	mv_task_wait(ta, &wr, 2000000);
+	mv_sleep_us(60000);
+	check("  the waiter loaded it (one load done)", loads() - l1, 1);
+	release = 1;
+	mv_task_wait(tb, &wr, 2000000);
+	check("  the waiter got it", o2.result, 8);
+	check("  unloaded", nlibs(), 2);
+	check("  memory back (the killed load too)", sram_free(), m0);
+
+	/* two tasks load the two halves of a cycle: both refused, nobody hangs */
+	release = 1;
+	ta = run_opener(&o1, "cyca");
+	tb = run_opener(&o2, "cycb");
+	check("cycle across two loaders: both end", mv_task_wait(ta, &wr, 2000000) == 0 && mv_task_wait(tb, &wr, 2000000) == 0, 1);
+	check("  both refused", o1.result == -1 && o2.result == -1, 1);
+	check("  nothing loaded or loading", nlibs(), 2);
+	check("  memory back", sram_free(), m0);
 
 	/* a crash: the code says so; everything goes */
 	a = start("argsv", 0, "!", MV_PRI_NORMAL);
