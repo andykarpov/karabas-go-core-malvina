@@ -93,6 +93,7 @@ check: all $(EMU)
 	@$(MAKE) -s o3cut
 	@$(MAKE) -s o3sd2
 	@$(MAKE) -s o3board
+	@$(MAKE) -s o4gfx
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -342,6 +343,14 @@ $(KB)/%.o: os/exec/%.c os/exec/libs.h os/exec/mvx2load.h os/exec/pack.h $(KHDR) 
 	$(CC) $(KCFLAGS) -Ios/exec -c -o $@ $<
 $(KB)/dos_table.o: $(KB)/dos.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/dos_table.S
+# gfx (О4.1): a built-in library, every slot written (fonts / images answer "none" until О4.6)
+$(KB)/gfx.h: os/lib/gfx.def tools/mklib.py
+	@mkdir -p $(KB)
+	@python3 tools/mklib.py $< $(KB) >/dev/null
+$(KB)/gfx_table.o: $(KB)/gfx.h
+	$(CC) $(ARCH) -c -o $@ $(KB)/gfx_table.S
+$(KB)/gfx.o: os/gfx/gfx.c $(KHDR) $(KB)/exec.h $(KB)/gfx.h
+	$(CC) $(KCFLAGS) -c -o $@ $<
 # dos's fs task (О3): FatFs with the OS's own ffconf.h (os/dos), in the kernel image
 DOSHDR  := os/dos/fs.h os/dos/ffconf.h $(FATFS)/ff.h $(FATFS)/diskio.h
 # (-Ios/dos first: CFLAGS has -Ifs, the SDK's own ffconf.h - one volume, 8 locks, no exFAT)
@@ -353,7 +362,7 @@ $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
            $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/dos_table.o \
-           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o
+           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
 # the vbcc half of ktest: exec from vbcc code (+ the helper shim of tests/abitest)
@@ -623,6 +632,18 @@ O3CUT_STEP ?= 3
 o3cut: $(O3)/o3cut.mvx $(O3)/disk.img $(EMU) tests/o3fs/cut.sh tests/o3fs/cutcheck.py
 	@tests/o3fs/cut.sh $(O3) $(EMU) $(O3CUT_STEP)
 .PHONY: o3cut
+# О4.1 o4gfx: gfx under preemption and death (tests/o4gfx)
+O4      := $(B)/o4
+O4S     := tests/o4gfx
+$(O4)/o4gfx.mvx: $(O4S)/gfxmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O4)/gfxmain.o $(O4S)/gfxmain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o4gfx.elf $(KOBJ) $(O4)/gfxmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4gfx.elf $@ --cross $(CROSS) >/dev/null
+o4gfx: $(O4)/o4gfx.mvx $(EMU)
+	@tests/o4gfx/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/gfxmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o4gfx
 o3fs: $(O3)/o3fs.mvx $(O3)/disk.img $(EMU)
 	@chmod +x tests/o3fs/run.sh
 	@tests/o3fs/run.sh $(O3) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \

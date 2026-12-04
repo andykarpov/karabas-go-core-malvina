@@ -298,7 +298,7 @@ void blit_reg_write(uint32_t off, uint16_t v)
 {
 	switch (off) {
 	case 0x00:
-		if (M->blit_busy && !M->quiet)
+		if (M->blit_busy)       /* a bug of the software on the machine: said even with --quiet (the tests look for it) */
 			fprintf(stderr, "malvina: blit started while busy (frame %u)\n", M->frame);
 		blit_run(v);
 		break;
