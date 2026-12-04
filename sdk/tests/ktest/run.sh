@@ -63,6 +63,7 @@ mutant "clearing inside the kernel" exec/exec.c 's/__mv_k_alloc(size, flags \& ~
 mutant "free blocks not merged"  kernel/mem.c 's/^\twhile ((n = NEXT(b)) < heap_end \&\& !(n->size \& USED)) b->size += n->size;/\t(void)n;/'
 mutant "ended orphans kept"      kernel/task.c 's/^\t\telse t->state = T_FREE;         \/\* an orphan/\t\telse (void)0;         \/* an orphan/'
 mutant "console not paced"       kernel/kdebug.c 's/^static void out(char c) { if (!lost) put(c); else lost++; }.*/static void out(char c) { SYS_DEBUG = (uint8_t)c; }/'
-mutant "task lines dropped when full" kernel/kdebug.c 's/if (n > room \&\& n <= RING \/ 2) { k_unlock(sr); return MV_EAGAIN; }//'
+mutant "console waits take MV_SIG_BREAK" exec/exec.c 's/__mv_pause_us(1000);$/mv_sleep_us(1000);/'
+mutant "task lines dropped when full" kernel/kdebug.c 's/if ((n > room || lost) \&\& n <= RING \/ 2) { k_unlock(sr); return MV_EAGAIN; }//'
 mutant "ended children kept"     kernel/task.c 's/^\t\t\tif (u->state == T_DONE) u->state = T_FREE;/\t\t\tif (0) u->state = T_FREE;/'
 echo "ktest: $n mutations of the kernel caught"

@@ -55,10 +55,22 @@ int32_t k_debug_line(const char *s)
 	while (s[n]) n++;
 	uint16_t sr = k_lock();
 	uint32_t room = (tail - head - 1) & (RING - 1);
-	if (n > room && n <= RING / 2) { k_unlock(sr); return MV_EAGAIN; }
+	if ((n > room || lost) && n <= RING / 2) { k_unlock(sr); return MV_EAGAIN; }   /* lost: the ring drops until it tells */
 	while (*s) out(*s++);
 	k_unlock(sr);
 	return 0;
+}
+
+/* room for n bytes of the kernel's own report: sent now at the console's pace if needed */
+void k_debug_room(uint32_t n)
+{
+	uint16_t sr = k_lock();
+	while (((tail - head - 1) & (RING - 1)) < n || lost) {
+		k_debug_drain(K_DEBUG_PER_TICK);
+		uint32_t t = SYS_US;
+		while (SYS_US - t < K_TICK_US) ;
+	}
+	k_unlock(sr);
 }
 
 /* a halt, a panic (interrupts masked): everything, at the pace of the tick */

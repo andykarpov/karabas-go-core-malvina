@@ -136,6 +136,7 @@ static int guards_ok(struct k_task *t)
 
 static void crash(struct k_task *t, uint32_t vector, const char *why)
 {
+	k_debug_room(400);              /* a crash report must not be the text that is dropped */
 	kprintf("CRASH task %d '%s': %s (vector %d) at %08x\n", t->id, t->name, why, vector, t->ctx.pc);
 	kprintf("  d0-d7 %08x %08x %08x %08x %08x %08x %08x %08x\n", t->ctx.d[0], t->ctx.d[1], t->ctx.d[2],
 	        t->ctx.d[3], t->ctx.d[4], t->ctx.d[5], t->ctx.d[6], t->ctx.d[7]);
@@ -183,6 +184,7 @@ void k_schedule(void)
 		for (int i = 0; i < K_TASKS; i++)
 			if (tasks[i].state == T_READY || tasks[i].state == T_WAIT) live = 1;
 		if (!live) {                            /* nothing can ever run again */
+			k_debug_room(64);
 			kprintf("KERNEL HALT %d\n", halt_code);
 			SYS_TIMER = 0;
 			SYS_IRQ_MASK = 0;
@@ -269,6 +271,7 @@ void k_exception(uint32_t vector)
 
 void k_panic(uint32_t vector, uint32_t pc, uint32_t sr)
 {
+	k_debug_room(128);
 	kprintf("KERNEL PANIC: %s (vector %d) at %08x, SR %04x\n", exc_name(vector), vector, pc, sr);
 	SYS_TIMER = 0;
 	SYS_IRQ_MASK = 0;

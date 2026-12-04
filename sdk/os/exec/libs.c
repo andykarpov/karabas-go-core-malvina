@@ -21,6 +21,7 @@
 #include "pack.h"
 
 extern const uint8_t __lib_table_exec[], __lib_table_dos[];
+void __mv_pause_us(uint32_t us);
 
 #define L_MAX 16
 #define R_MAX 64
@@ -248,7 +249,7 @@ static int32_t get(uint8_t id, uint16_t slots, int32_t holder)
 			if (cycle(i)) { mv_permit(); return MV_ELIBBAD; }
 			set_waits((int8_t)i);
 			mv_permit();
-			mv_sleep_us(1000);
+			__mv_pause_us(1000);
 			mv_forbid();
 			set_waits(-1);
 			mv_permit();

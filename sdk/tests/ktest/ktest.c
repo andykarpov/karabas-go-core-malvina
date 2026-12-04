@@ -604,7 +604,9 @@ int32_t k_init_task(void *arg)
 	    call_us / 1000, call_us % 1000 / 100, ni ? nu / ni : 0, ni, nu / 1000, nu % 1000 / 100, spawn_us);
 	/* О2: 150 lines (6 KB, more than the kernel's console ring) at once: each must get out whole, at
 	 * the console's pace (run.sh counts them and runs the emulator with the board's FIFO) */
+	mv_signal(mv_task_self(), MV_SIG_BREAK);       /* a Ctrl+C pending while the lines wait for room */
 	for (int i = 0; i < 150; i++) say("flood %03d .................................\n", i);
+	check("console waits keep MV_SIG_BREAK", mv_signal_check(MV_SIG_BREAK), MV_SIG_BREAK);
 	say("KTEST END %d WRONG\n", wrong);
 	return 0;
 }

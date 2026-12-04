@@ -119,6 +119,7 @@ void kprintf(const char *fmt, ...);
 void kputs(const char *s);
 void k_debug_drain(uint32_t n);          /* the tick: send up to n console bytes */
 void k_debug_flush(void);               /* a halt / panic: send them all now */
+void k_debug_room(uint32_t n);          /* make room for n bytes now (a crash report, the halt) */
 int32_t k_debug_line(const char *s);    /* a task's line, whole or not at all (MV_EAGAIN) */
 
 /* for obj.c: blocking on an object, tasks by id, signals */
