@@ -37,6 +37,8 @@ def main():
     if not tls_ok and sym('__tls_size', False):
         errs.append(f'a TLS template of {sym("__tls_size", False)} bytes (__thread data): only the c library (--tls) may have one')
     bss_start, bss_end = sym('__bss_start'), sym('__bss_end')
+    if len(img) < bss_start < len(img) + 16:     # an aligned bss (vbcc: 16): the gap goes into the image
+        img = img + bytes(bss_start - len(img))
     if bss_start != len(img):
         errs.append(f'the bss starts at {bss_start:X}, the image ends at {len(img):X} (ld/os_mvx2.ld?)')
     if lib_id:

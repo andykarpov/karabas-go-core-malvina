@@ -48,6 +48,7 @@ FILE **__mv_stdio(void)
 {
 	struct libc_proc *p = proc();
 	if (p->std[2]) return p->std;
+	int e = errno;                    /* the first touch of stdout leaves errno alone (perror) */
 	mv_forbid();                      /* fdopen / setvbuf only allocate: no task switch wanted here */
 	if (!p->std[2]) {
 		FILE *in = fdopen(0, "r"), *out = fdopen(1, "w"), *err = fdopen(2, "w");
@@ -57,6 +58,7 @@ FILE **__mv_stdio(void)
 		p->std[0] = in; p->std[1] = out; p->std[2] = err;
 	}
 	mv_permit();
+	errno = e;
 	return p->std;
 }
 

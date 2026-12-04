@@ -3,7 +3,9 @@
 library), so writable data outside TLS is shared by all processes. Every such symbol of the linked
 module must be in ALLOW below, with the reason it may be shared; anything else (a picolibc file
 pulled in by a new slot: nano-malloc's free list, the atexit array, getopt's optind ...) fails the
-build. stdin / stdout / stderr must not exist at all (stdio.h makes them __mv_stdio() under
+build. Labels of assembler data have no size: so the bytes of every writable section outside TLS
+must also add up to the sizes of its allowed symbols (anything else there is data nobody named).
+stdin / stdout / stderr must not exist at all (stdio.h makes them __mv_stdio() under
 __MALVINA_OS: a reference that went around the macro is a bug).
 usage: libcguard.py c.elf [--cross PREFIX]"""
 import subprocess, sys
@@ -28,8 +30,9 @@ def main():
         except ValueError:
             continue
         flags = f[7] if len(f) > 7 and not f[7].isdigit() else ''
-        secs[idx] = (f[1], flags)
-    bad, seen = [], set()
+        size = int(f[5], 16) if len(f) > 5 else 0
+        secs[idx] = (f[1], flags, size)
+    bad, seen, named = [], set(), {}
     for l in subprocess.run([cross + 'readelf', '-sW', elf], capture_output=True, text=True, check=True).stdout.splitlines():
         f = l.split()
         if len(f) < 8 or not f[0].endswith(':') or f[6] in ('UND', 'ABS', 'Ndx'):
@@ -38,14 +41,21 @@ def main():
         if name in FORBIDDEN:
             bad.append('%s: defined (stdio.h of __MALVINA_OS makes it __mv_stdio())' % name)
             continue
-        sname, flags = secs.get(ndx, ('?', ''))
+        sname, flags, _ = secs.get(ndx, ('?', '', 0))
         if 'W' not in flags or 'T' in flags or typ in ('SECTION', 'FILE', 'TLS', 'FUNC'):
             continue
         if int(f[2]) == 0 and typ != 'OBJECT':
             continue                       # linker symbols (__bss_start ...)
+        if name in seen:
+            continue
         seen.add(name)
         if name not in ALLOW:
             bad.append('%s (%s, %s bytes): writable, not TLS: one for all processes' % (name, sname, f[2]))
+        else:
+            named[ndx] = named.get(ndx, 0) + int(f[2])
+    for ndx, (sname, flags, size) in secs.items():
+        if 'W' in flags and 'T' not in flags and 'A' in flags and size > named.get(ndx, 0) and sname not in ('.got', '.got.plt'):
+            bad.append('%s: %d bytes, %d of them allowed symbols: data with no name' % (sname, size, named.get(ndx, 0)))
     for b in bad:
         print('libcguard: ' + b, file=sys.stderr)
     if bad:

@@ -6,17 +6,65 @@
  *   thread T  a thread mallocs 1000 bytes (from a chunk of the heap) and 6000 (a block of the OS of its
  *             own) and ends; both stay (the process owns them): a new 20000 bytes do not overlap them,
  *             their bytes are kept; realloc keeps the bytes; code 0 = ok
- *   texit T   a thread calls exit(57): the whole process ends with 57 (main would return 1) */
+ *   texit T   a thread calls exit(57): the whole process ends with 57 (main would return 1)
+ *   errno T   the first touch of stderr keeps errno: code 0
+ *   heap T    200 random malloc / calloc / realloc / free, every byte checked (the 68000's sizes): 0 */
 #ifdef __VBCC__
 #include "vbcc_pre.h"                    /* what gcc predefines and picolibc headers need */
 #endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 #include "exec.h"
 
 static const char *tag;
-static void bye(void) { fprintf(stderr, "\n[atexit %s]\n", tag); }    /* unbuffered: before the flush */
+static mv_tid_t me;                       /* the first task of this process (main) */
+static void bye(void)                     /* unbuffered: before the flush */
+{
+	if (mv_task_self() != me) fprintf(stderr, "\n[atexit %s run by a foreign task]\n", tag);
+	else fprintf(stderr, "\n[atexit %s]\n", tag);
+}
+
+#define N 64
+static unsigned char *hp[N];
+static unsigned long hl[N];
+static unsigned char ht[N];
+static unsigned long seed = 4321;
+static unsigned long rnd(void) { seed = seed * 1103515245ul + 12345ul; return (seed >> 8) & 0xFFFFFF; }
+static int hok(int i, unsigned long n)
+{
+	unsigned long k;
+	for (k = 0; k < n; k++) if (hp[i][k] != (unsigned char)(ht[i] + k * 13)) return 0;
+	return 1;
+}
+static void hfill(int i) { unsigned long k; for (k = 0; k < hl[i]; k++) hp[i][k] = (unsigned char)(ht[i] + k * 13); }
+static int heap(void)
+{
+	int step, i;
+	for (step = 0; step < 200; step++) {
+		unsigned long n = (rnd() % 8 == 0) ? rnd() % 6000 : rnd() % 200;
+		unsigned char *q;
+		i = (int)(rnd() % N);
+		if (!hp[i]) {
+			hp[i] = (rnd() & 1) ? malloc(n) : calloc(1, n);
+			if (!hp[i] || ((unsigned long)hp[i] & 3)) return 10;
+			hl[i] = n; ht[i] = (unsigned char)rnd(); hfill(i);
+		} else if (rnd() % 3 == 0) {
+			if (!hok(i, hl[i])) return 11;
+			q = realloc(hp[i], n);
+			if (!q) return 12;
+			hp[i] = q;
+			if (!hok(i, hl[i] < n ? hl[i] : n)) return 13;
+			hl[i] = n; hfill(i);
+		} else {
+			if (!hok(i, hl[i])) return 14;
+			free(hp[i]); hp[i] = 0;
+		}
+	}
+	for (i = 0; i < N; i++) if (hp[i]) { if (!hok(i, hl[i])) return 15; free(hp[i]); }
+	return 0;
+}
 
 static unsigned char *volatile block[2];
 static const int bsize[2] = { 1000, 6000 };
@@ -55,6 +103,13 @@ int main(int argc, char **argv)
 	int i;
 	if (argc < 3) return 1;
 	tag = argv[2];
+	me = mv_task_self();
+	if (!strcmp(argv[1], "errno")) {
+		errno = 5;
+		fputs("", stderr);                 /* makes the three FILEs of the process */
+		return errno == 5 ? 0 : 1;
+	}
+	if (!strcmp(argv[1], "heap")) return heap();
 	if (!strcmp(argv[1], "line")) {
 		printf("%s1 ", tag);
 		mv_sleep_us(30000);

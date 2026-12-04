@@ -18,23 +18,25 @@
 	DIV	_divu, __udivsi3
 	DIV	_mods, __modsi3
 	DIV	_modu, __umodsi3
-| __divs / __divu (vbcc's inline % : jsr __divs, move.l d1,d0): quotient in d0, remainder in d1
-__divs:	movem.l	%d0-%d1/%a0-%a1,-(%sp)
-	jsr	__modsi3			| (a, b) on the stack: a = 0(sp), b = 4(sp) after the return address
-	move.l	%d0,4(%sp)			| the remainder in place of d1
-	jsr	__divsi3
-	addq.l	#4,%sp				| the saved d0 (a)
+| __divs / __divu (vbcc's inline % : jsr __divs, move.l d1,d0): quotient in d0, remainder in d1.
+| The stack after the movem / pushes: a, b, then the saved a0 / a1; libgcc takes (a, b) above its return address.
+	.macro	DIVMOD name, mod, div
+\name:	movem.l	%a0-%a1,-(%sp)
+	move.l	%d1,-(%sp)			| b
+	move.l	%d0,-(%sp)			| a
+	jsr	\mod				| d0 = a % b
+	move.l	%d0,-(%sp)			| r; now r, a, b
+	move.l	8(%sp),-(%sp)			| b; now b, r, a, b
+	move.l	8(%sp),-(%sp)			| a; now a, b, r, a, b
+	jsr	\div				| d0 = a / b
+	addq.l	#8,%sp
 	move.l	(%sp)+,%d1			| the remainder
+	addq.l	#8,%sp
 	movem.l	(%sp)+,%a0-%a1
 	rts
-__divu:	movem.l	%d0-%d1/%a0-%a1,-(%sp)
-	jsr	__umodsi3
-	move.l	%d0,4(%sp)
-	jsr	__udivsi3
-	addq.l	#4,%sp
-	move.l	(%sp)+,%d1
-	movem.l	(%sp)+,%a0-%a1
-	rts
+	.endm
+	DIVMOD	__divs, __modsi3, __divsi3
+	DIVMOD	__divu, __umodsi3, __udivsi3
 | 64-bit shifts: (long long, int) on the stack, result d0:d1 - as libgcc
 _lshint64:	jmp	__ashldi3
 _rshsint64:	jmp	__ashrdi3

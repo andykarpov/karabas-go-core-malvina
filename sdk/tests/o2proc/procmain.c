@@ -62,7 +62,7 @@ static mv_tid_t run2(const char *path, const char *what, const char *tag)
 static int32_t code_of(mv_tid_t t)
 {
 	int32_t code = -1000;
-	return t > 0 && mv_proc_wait(t, &code, 2000000) == t ? code : -1000;
+	return t > 0 && mv_proc_wait(t, &code, 10000000) == t ? code : -1000;
 }
 static int32_t exec_err(const char *path, const char *cwd, uint32_t flags)
 {
@@ -283,6 +283,8 @@ int32_t k_init_task(void *arg)
 		check("  exit flushes, its own atexit: codes 7", code_of(x) == 7 && code_of(y) == 7, 1);
 		check("  a thread's malloc outlives the thread", code_of(run2(sio[i], "thread", "T")), 0);
 		check("  exit() in a thread ends the process", code_of(run2(sio[i], "texit", "X")), 57);
+		check("  the first touch of stderr keeps errno", code_of(run2(sio[i], "errno", "E")), 0);
+		check("  heap: 200 random calls, bytes checked", code_of(run2(sio[i], "heap", "H")), 0);
 		check("  memory back", sram_free(), m0);
 		check("  tasks back", ntasks(), t0);
 	}

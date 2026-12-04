@@ -7,7 +7,7 @@ passes() {   # $1 = .mvx
 	! grep -q 'DEBUG FIFO\|\[DEBUG:' "$o" && [ "$(grep -c '^O2PROC END' "$o")" = 1 ] && grep -qx 'O2PROC END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
 		&& grep -q "^CRASH task .* 'argsv': illegal instruction (vector 4)" "$o" \
 		&& grep -q "^CRASH task .* 'needbad': illegal instruction (vector 4)" "$o" && ! grep -q 'PANIC\|mv_free:' "$o" \
-		&& sio_lines "$o"
+		&& ! grep -q 'foreign task' "$o" && sio_lines "$o"
 }
 sio_lines() {   # the console lines of tests/o2proc/sio.c (gcc: A B P R, vbcc: C D Q S): whole, each once
 	local t

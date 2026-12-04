@@ -28,6 +28,8 @@ mutant() {   # $1 = what, $2 = file of os/libc, $3 = sed script
 mutant "one stdout for all processes"    proc.c '/^FILE \*\*__mv_stdio(void)$/,/^}/s/^\tstruct libc_proc \*p = proc();$/\tstatic struct libc_proc one; struct libc_proc *p = \&one;/'
 mutant "exit does not flush"             proc.c 's/^\t__mv_flush_all();$//'
 mutant "the atexit list not the process's" proc.c '/^static int add(/,/^}/s/^\tstruct libc_proc \*p = proc();$/\tstatic struct libc_proc one; struct libc_proc *p = \&one;/'
+mutant "one atexit list for all processes" proc.c '/^static int add(/,/^}/s/^\tstruct libc_proc \*p = proc();$/\tstruct libc_proc *p = __mv_one();/; /^void exit(int code)$/,/^}/s/^\tstruct libc_proc \*p = proc();$/\tstruct libc_proc *p = __mv_one();/; s/^static int add(/struct libc_proc *__mv_one(void) { static struct libc_proc one; return \&one; }\n&/'
+mutant "the first stdout touch changes errno" proc.c 's/^\terrno = e;$/\t(void)e;/; s/^\tif (!p->std\[2\]) {$/\tif (!p->std[2]) { errno = 88;/'
 mutant "one libc block for the system"   proc.c 's/^\tvoid \*\*pp = __mv_proc_libc();$/\tstatic void *one; void **pp = \&one;/'
 mutant "heap chunks owned by the calling task" malloc.c 's/mv_alloc(CHUNK, MV_MEM_PROCESS)/mv_alloc(CHUNK, 0)/'
 mutant "big blocks owned by the calling task" malloc.c 's/mv_alloc((uint32_t)n + pre, flags | MV_MEM_PROCESS)/mv_alloc((uint32_t)n + pre, flags)/'
@@ -46,5 +48,6 @@ refused() {   # $1 = what, $2 = file of os/libc, $3 = sed script, $4 = the symbo
 }
 refused "getopt's data" malloc.c '$a #include <unistd.h>\nint *__guard_test(void) { return \&optind; }' optind
 refused "a static stdout" proc.c '/^FILE \*\*__mv_stdio(void)$/,/^}/s/^\tstruct libc_proc \*p = proc();$/\tstatic struct libc_proc one; struct libc_proc *p = \&one;/' one.0
-echo "libc mutants: the guard refuses writable data shared by processes (2 cases)"
+refused "unnamed data in assembler" tp.S '$a .data\n.long 0' '.data:'
+echo "libc mutants: the guard refuses writable data shared by processes (3 cases)"
 rm -rf -- "${T:?}"

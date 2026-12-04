@@ -4,6 +4,8 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+#include <errno.h>
 #include "exec.h"
 #include "mvx2load.h"
 
@@ -58,6 +60,22 @@ static mv_tid_t run(struct mvx2_loaded *p, struct job *j, const char *name)
 	return mv_task_spawn(&sp);
 }
 
+/* jobprog.c's job, by the libc linked into this image */
+static void ref(struct job *j)
+{
+	size_t len;
+	srand((unsigned int)j->seed);
+	snprintf(j->out, sizeof j->out, "r%d", rand());
+	for (char *t = strtok(j->text, " "); t; t = strtok(0, " ")) {
+		len = strlen(j->out);
+		snprintf(j->out + len, sizeof j->out - len, " %s/%d", t, rand() % 1000);
+	}
+	errno = 0;
+	strtol(j->seed & 1 ? "99999999999" : "12", 0, 10);
+	len = strlen(j->out);
+	snprintf(j->out + len, sizeof j->out - len, " e%d", errno);
+}
+
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
@@ -84,6 +102,16 @@ int32_t k_init_task(void *arg)
 		mv_tid_t t = run(prog[i], &solo[i], "solo");
 		mv_task_wait(t, &code, 1000000);
 		say("solo %d (%s): %s\n", i, i & 1 ? "vbcc" : "gcc", solo[i].out);
+	}
+	/* each alone = the same job by this image's own libc (the same picolibc, no TLS): a program whose
+	 * libc state is lost between calls (a new TLS block each time) gives other numbers */
+	for (int i = 0; i < 4; i++) {
+		struct job r = { i + 1, "", "", 0 };
+		strcpy(r.text, texts[i]);
+		ref(&r);
+		char what[48];
+		snprintf(what, sizeof what, "alone: task %d (%s) = this libc", i, i & 1 ? "vbcc" : "gcc");
+		check(what, solo[i].done && !strcmp(solo[i].out, r.out), 1);
 	}
 	/* four at once, every libc call followed by a yield */
 	mv_tid_t t[4];
