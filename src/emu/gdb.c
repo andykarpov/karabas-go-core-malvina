@@ -29,7 +29,8 @@ static int nbp;
 static int32_t gthread;                 /* Hg: the task whose registers g / G / p / P use (0 = the CPU) */
 
 /* ---- struct k_pub / struct k_task, read from SRAM (big-endian) */
-#define KPUB 0x400
+#include "../../sdk/os/include/os/kabi.h"
+#define KPUB MV_KPUB
 #define KPUB_MAGIC 0x4D564B50u
 static uint32_t rd32(uint32_t a) { return a + 3 < SRAM_SIZE ? (uint32_t)M->sram[a] << 24 | M->sram[a + 1] << 16 | M->sram[a + 2] << 8 | M->sram[a + 3] : 0; }
 static uint16_t rd16(uint32_t a) { return a + 1 < SRAM_SIZE ? (uint16_t)(M->sram[a] << 8 | M->sram[a + 1]) : 0; }
@@ -40,8 +41,8 @@ static uint32_t task_size(void) { return rd16(KPUB + 6); }
 static uint32_t task_addr(int i) { return rd32(KPUB + 20) + (uint32_t)i * task_size(); }
 static int ntasks(void) { uint32_t n = rd32(KPUB + 24); return n > 255 ? 0 : (int)n; }
 /* k_task: ctx (d 0, a 32, usp 60, pc 64, sr 68), forbid 72, errno 76, id 80, process 84, state 88 ... name: last 32 bytes */
-#define T_ID 80
-#define T_STATE 88
+#define T_ID MV_KTASK_ID
+#define T_STATE MV_KTASK_STATE
 static uint32_t cur_task(void) { return kernel_up() ? rd32(KPUB + 8) : 0; }
 static uint32_t task_by_id(int32_t id)
 {

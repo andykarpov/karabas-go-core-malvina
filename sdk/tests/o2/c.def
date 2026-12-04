@@ -1,0 +1,9 @@
+# О2.1 slice: the c library (picolibc, TLS build) as an OS library, a few slots; the full table comes later
+lib c 7
+1 char *strtok(char *s, const char *delim)  # state in TLS
+2 int rand(void)  # state in TLS
+3 void srand(unsigned int seed)
+4 int snprintf(char *s, unsigned long n, const char *fmt, ...)
+5 long strtol(const char *s, char **end, int base)  # errno
+6 unsigned long strlen(const char *s)
+7 int strcmp(const char *a, const char *b)

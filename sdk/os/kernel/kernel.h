@@ -72,8 +72,15 @@ struct k_task {
 	uint32_t *stack;                /* the lowest word (guards), K_GUARD_WORDS of them */
 	uint32_t stack_size;
 	uint64_t cpu_us;
-	char name[32];
+	void *tls;                      /* TLS pointer of libc (block + 0x7000), set by libc in user mode (О2) */
+	char name[32];                  /* last: gdb.c finds it at task_size - 32 */
 };
+#include <stddef.h>
+#include "os/kabi.h"
+_Static_assert(offsetof(struct k_task, id) == MV_KTASK_ID, "kabi.h");
+_Static_assert(offsetof(struct k_task, state) == MV_KTASK_STATE, "kabi.h");
+_Static_assert(offsetof(struct k_task, tls) == MV_KTASK_TLS, "kabi.h");
+_Static_assert(offsetof(struct k_task, name) + 32 == sizeof(struct k_task), "gdb.c: the name is last");
 
 #define K_PUB_MAGIC   0x4D564B50u       /* 'MVKP' */
 #define K_PUB_VERSION 1

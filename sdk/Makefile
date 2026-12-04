@@ -83,6 +83,7 @@ check: all $(EMU)
 	@$(MAKE) -s ktest
 	@$(MAKE) -s gdbtest
 	@$(MAKE) -s loadtest
+	@$(MAKE) -s o2mutants
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -344,3 +345,43 @@ gdbtest: $(KB)/ktest.mvx $(EMU)
 loadtest: linktest tools/mkmvx2.py tools/mvxelf.py os/exec/mvx2load.c os/exec/mvx2load.h tests/o2/loadhost.c tests/o2/loadtest.sh
 	@tests/o2/loadtest.sh $(LT) $(ROOT)/build/o2/loadtest $(CROSS) $(LIBGCC)
 .PHONY: loadtest
+# О2.1 slice: the libc module (TLS picolibc as MVX2) + programs of gcc and vbcc loaded by mvx2load.c
+# inside the kernel image; four tasks at once must keep their own libc state
+O2 := $(ROOT)/build/o2
+# tests/o2/mutants.sh builds mutated copies (O2SRC=...)
+O2SRC ?= tests/o2
+TLSLIBC := $(ROOT)/build/o0/picolibc-tls
+O2LD := $(LD) -T ld/os_mvx2.ld --emit-relocs --build-id=none --no-warn-rwx-segments -z noexecstack
+$(TLSLIBC)/lib/libc.a:
+	tests/tlstest/build_picolibc_tls.sh
+$(O2)/c.imp: $(O2SRC)/c.def tools/mklib.py
+	@mkdir -p $(O2)
+	@python3 tools/mklib.py $< $(O2) >/dev/null
+$(O2)/c.mvx: $(O2)/c.imp $(TLSLIBC)/lib/libc.a $(O2SRC)/libc_tls.S $(O2SRC)/libc_tls.c $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	$(CC) $(ARCH) -Ios/include -c -o $(O2)/c_table.o $(O2)/c_table.S
+	$(CC) $(ARCH) -Ios/include -c -o $(O2)/libc_tls_s.o $(O2SRC)/libc_tls.S
+	$(CC) $(CFLAGS) --param=min-pagesize=0 -Ios/include -c -o $(O2)/libc_tls.o $(O2SRC)/libc_tls.c
+	$(O2LD) -e 0 -o $(O2)/c.elf $(O2)/c_table.o $(O2)/libc_tls_s.o $(O2)/libc_tls.o $(KB)/exec_imports.ld --start-group $(TLSLIBC)/lib/libc.a $(LIBGCC) --end-group
+	python3 tools/mkmvx2.py $(O2)/c.elf $@ --lib 7 --imp $(KB)/exec.imp --name c --cross $(CROSS) >/dev/null
+$(O2)/pg.mvx: $(O2SRC)/jobprog.c $(O2)/c.imp $(KB)/exec.h $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld
+	$(CC) $(CFLAGS) -c -o $(O2)/pg.o $<
+	$(O2LD) -o $(O2)/pg.elf $(O2)/pg.o $(O2)/c_imports.ld $(KB)/exec_imports.ld $(LIBGCC)
+	python3 tools/mkmvx2.py $(O2)/pg.elf $@ --imp $(O2)/c.imp --imp $(KB)/exec.imp --name jobprog-gcc --cross $(CROSS) >/dev/null
+$(O2)/pv.mvx: $(O2SRC)/jobprog.c $(O2)/c.imp $(KB)/exec.h $(KB)/vbcc_rt.o $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld
+	@[ -x $(VBCC) ] || { echo "o2test: no vbcc ($(VBCC))"; exit 1; }
+	$(VBCC) -quiet -c99 -cpu=68000 -gas -elf -O=1 $< -o=$(O2)/pv.s
+	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(O2)/pv.o $(O2)/pv.s
+	$(O2LD) -o $(O2)/pv.elf $(O2)/pv.o $(KB)/vbcc_rt.o $(O2)/c_imports.ld $(KB)/exec_imports.ld $(LIBGCC)
+	python3 tools/mkmvx2.py $(O2)/pv.elf $@ --imp $(O2)/c.imp --imp $(KB)/exec.imp --name jobprog-vbcc --cross $(CROSS) >/dev/null
+$(O2)/o2test.mvx: $(O2SRC)/o2main.c $(O2SRC)/blobs.S os/exec/mvx2load.c $(O2)/c.mvx $(O2)/pg.mvx $(O2)/pv.mvx $(KOBJ) $(KHDR) ld/mvx.ld
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O2)/o2main.o $(O2SRC)/o2main.c
+	$(CC) $(KCFLAGS) -c -o $(O2)/mvx2load.o os/exec/mvx2load.c
+	$(CC) $(ARCH) -DO2_LIBC='"$(O2)/c.mvx"' -DO2_PG='"$(O2)/pg.mvx"' -DO2_PV='"$(O2)/pv.mvx"' -c -o $(O2)/blobs.o $(O2SRC)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O2)/o2test.elf $(KOBJ) $(O2)/o2main.o $(O2)/mvx2load.o $(O2)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O2)/o2test.elf $@ --cross $(CROSS) >/dev/null
+o2test: $(O2)/o2test.mvx $(EMU)
+	@timeout 120 $(EMU) --load $< --frames 600 --quiet > $(O2)/o2test.txt; grep -v ' ok$$' $(O2)/o2test.txt | grep -v '^solo\|^libc:\|^Malvina OS' || true
+	@grep -qx 'O2TEST END 0 WRONG' $(O2)/o2test.txt && echo "o2test: $$(grep -c ' ok$$' $(O2)/o2test.txt) checks ok"
+o2mutants: o2test
+	@tests/o2/mutants.sh
+.PHONY: o2test o2mutants
