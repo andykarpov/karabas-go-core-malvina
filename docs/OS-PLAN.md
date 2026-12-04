@@ -275,6 +275,7 @@
 - Ядро на TG68K: `run_soc.sh kernel` (короткий тест `kshort.c`, 23 с) — вывод совпадает с эмулятором.
 - О1.2: gdb-заглушка `malvina-emu --gdb PORT` (точки останова, шаги, Ctrl+C, задачи ОС = потоки gdb); `make gdbtest` — живой сеанс gdb-multiarch на ktest, входит в `make check`.
 - О1.1: окно (`make -C src/emu win`, нужен libsdl2-dev) `build/malvina-emu-win --window [--scale N]` (SDL2: кадр, клавиатура HID, мышь по щелчку / Ctrl+Alt, звук 48 кГц, темп платы); `malvina-emu` без SDL, кадры run_f1 не изменились.
+- Правки спецификации утверждены 2026-12-04, слоты exec опубликованы (`exec.lock`).
 - О1.5: на плате — с вашего разрешения.
 
 ## 6. Что осталось решить по ходу
