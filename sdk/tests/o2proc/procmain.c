@@ -7,6 +7,7 @@
 #include "exec.h"
 #include "dos.h"
 #include "libs.h"
+#include "c.h"                          /* the slots of c (C_SLOT_*, made by tools/libcsort.py) */
 
 mv_tid_t k_mem_owner_at(const void *a);        /* kernel/mem.c (the test is linked with the kernel) */
 
@@ -57,6 +58,12 @@ static mv_tid_t run2(const char *path, const char *what, const char *tag)
 {
 	const char *argv[] = { path, what, tag, 0 };
 	struct mv_exec e = { sizeof e, path, argv, 0, 0, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
+	return mv_exec(&e);
+}
+static mv_tid_t run_env(const char *path, const char *const *envp)
+{
+	const char *argv[] = { path, 0 };
+	struct mv_exec e = { sizeof e, path, argv, envp, 0, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
 	return mv_exec(&e);
 }
 static int32_t code_of(mv_tid_t t)
@@ -290,12 +297,18 @@ int32_t k_init_task(void *arg)
 		check("  tasks back", ntasks(), t0);
 	}
 
+	/* the full table of c (lt.c: the code is the number of failed checks) */
+	static const char *const lt_env[] = { "TZ=MSK-3", "LT=hello", 0 };
+	check("lt (gcc): the table of c, failed checks", code_of(run_env("lt", lt_env)), 0);
+	check("ltv (vbcc): the table of c, failed checks", code_of(run_env("ltv", lt_env)), 0);
+	check("  memory back", sram_free(), m0);
+
 	/* mv_lib_open by this (the first) process */
 	mv_lib_t *l = mv_lib_open("c", 7);
 	check("mv_lib_open(c, 7)", l != 0, 1);
-	unsigned long (*len)(const char *) = l ? (unsigned long (*)(const char *))mv_lib_slot(l, 6) : 0;
-	check("  slot 6 = strlen", len ? (long)len("Malvina") : -1, 7);
-	check("  a slot past the end: NULL", l && !mv_lib_slot(l, 100), 1);
+	unsigned long (*len)(const char *) = l ? (unsigned long (*)(const char *))mv_lib_slot(l, C_SLOT_strlen) : 0;
+	check("  slot C_SLOT_strlen = strlen", len ? (long)len("Malvina") : -1, 7);
+	check("  a slot past the end: NULL", l && !mv_lib_slot(l, C_NSLOTS + 1), 1);
 	check("  mv_lib_open(c, 1000): too old, NULL", mv_lib_open("c", 1000) == 0, 1);
 	check("  mv_lib_open(nothere): NULL", mv_lib_open("nothere", 1) == 0, 1);
 	mv_lib_t *l2 = mv_lib_open("c", 1);

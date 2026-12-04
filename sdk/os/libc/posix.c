@@ -1,6 +1,7 @@
 /* Malvina OS libc (О2): the POSIX calls picolibc's stdio makes (bufio: read / write / lseek / close),
  * on the descriptors of dos. errno = -MV_E* (the codes are POSIX numbers). */
 #include <unistd.h>
+#include <stdlib.h>
 #include <errno.h>
 #include <sys/stat.h>
 #include "exec.h"
@@ -21,3 +22,14 @@ off_t lseek(int fd, off_t offset, int whence)
 }
 
 int fstat(int fd, struct stat *st) { (void)fd; (void)st; return fail(MV_ENOSYS); }   /* О3 (mv_fstat) */
+
+/* the process's id (its first task) */
+pid_t getpid(void)
+{
+	struct mv_task_info ti;
+	ti.size = sizeof ti;
+	return mv_task_info(mv_task_self(), &ti) < 0 ? -1 : (pid_t)ti.process;
+}
+
+/* the environment of the process is the OS's (mv_exec's envp): picolibc's own environ is not linked */
+char *getenv(const char *name) { return (char *)mv_getenv(name); }

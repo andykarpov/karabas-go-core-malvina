@@ -111,3 +111,7 @@ void exit(int code)
 void _exit(int code) { mv_proc_exit(code & 0xFF); __builtin_unreachable(); }
 void _Exit(int code) { mv_proc_exit(code & 0xFF); __builtin_unreachable(); }
 void abort(void) { mv_proc_exit(128 + 6); __builtin_unreachable(); }      /* as a shell shows SIGABRT; no signals in libc yet */
+
+/* picolibc's __LIBC_LOCK (the 0002 patch): its short sections (the time zone, a list of FILEs) */
+void __mv_libc_lock(void) { mv_forbid(); }
+void __mv_libc_unlock(void) { mv_permit(); }

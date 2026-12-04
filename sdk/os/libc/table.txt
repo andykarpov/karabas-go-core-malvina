@@ -1,0 +1,24 @@
+# Malvina OS: the table of the c library - what tools/libcsort.py cannot see by itself.
+# The rest it decides from picolibc: a function declared in the headers is a slot unless a rule
+# below puts it out, it pulls writable data shared by processes, or it needs a call the OS lacks.
+# Functions of the static part (os/libc/static.c, getopt) are linked into the program.
+#   out <name | /regex/ | decl:text_with_underscores_for_spaces> <why>   (a rule must match something)
+#   data <name>...    data a program reaches directly (header macros): a slot
+#   struct8 <name>... a struct result of 8 bytes: d0:d1 at gcc and vbcc (o2proc checks it)
+
+data _ctype_b _ctype_wide __unctrl __unctrllen _fe_dfl_env tzname timezone daylight
+struct8 div ldiv
+
+out decl:long_double long double: 12 bytes at gcc, 8 at vbcc; libgcc68k lacks part of the xf helpers
+out decl:complex complex by value (rule 2: returned in memory); vbcc has no _Complex
+out fopencookie takes cookie_io_functions_t by value (rule 2); funopen takes the same functions one by one
+out /^(flockfile|ftrylockfile|funlockfile)$/ stdio of a process is not thread-safe (correction 24): a lock held across writes would be a forbid
+out /^(mallopt|valloc|pvalloc|getpagesize)$/ nano-malloc's and pages: os/libc/malloc.c aligns up to 16, no MMU
+out /^(sysconf|pathconf|fpathconf)$/ picolibc's fallback answers nothing (О3)
+out setlocale the locale of the system stays C (correction 26)
+out /^__[dfilm]_/ the printf / scanf variants PICOLIBC_*_PRINTF_SCANF choose: only the default (double)
+out /^__fallback_/ picolibc's stand-ins for calls of an OS
+out /^(__eprintf|__sigjmp_getsigs|__sigjmp_setsigs)$/ old gcc assert helper; sigsetjmp: no signals
+out /^(_drand48_r|_erand48_r|_jrand48_r|_lcong48_r|_lrand48_r|_mrand48_r|_nrand48_r|_seed48_r|_srand48_r)$/ picolibc's inside of rand48
+out hsearch_r takes struct entry by value (rule 2)
+out /^(mallinfo|malloc_stats)$/ nano-malloc's statistics

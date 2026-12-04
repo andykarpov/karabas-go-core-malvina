@@ -12,7 +12,9 @@ The c library of Malvina OS (О2) is the same picolibc release, exported by `pic
 patches change nothing): `0001-malvina-os-stdio.patch` makes `stdin` / `stdout` / `stderr` the three FILEs of the
 calling process (`__mv_stdio()`, `stdio.h`), the list of open FILEs per process (`__mv_file_list()`,
 `local-stdio.h`), `fflush(NULL)` every FILE of the process without closing them (`__mv_flush_all()`), no exit
-flush registered by picolibc (the OS's `exit` does it), no global streams in `libos/dummyhost`.
+flush registered by picolibc (the OS's `exit` does it), no global streams in `libos/dummyhost`.; `0002-malvina-os-lock-fenv.patch`
+makes picolibc's `__LIBC_LOCK` the OS's forbid (`sys/lock.h`: the time zone, a list of FILEs) and `_fe_dfl_env`
+constant (`fenv.h`, `fe_dfl_env.c`: one copy for every process, so not writable).
 
 Other files are unchanged copies. Our own runtime code (68000-specific, faster than compiler-rt's generic C):
 `rt/divdf3.c`, `rt/divsf3.c` (float division bit by bit), `rt/divdi3.c` (64-bit division: divu.w for divisors

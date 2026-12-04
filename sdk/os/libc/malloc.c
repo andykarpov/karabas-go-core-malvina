@@ -113,6 +113,8 @@ static size_t room(void *p)
 	return (h & OWN) ? ((uint32_t *)p)[-2] : SIZE(h) - 4;
 }
 
+size_t malloc_usable_size(void *p) { return p ? room(p) : 0; }
+
 void *realloc(void *p, size_t n)
 {
 	if (!p) return malloc(n);

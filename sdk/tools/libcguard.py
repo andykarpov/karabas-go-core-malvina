@@ -11,7 +11,13 @@ usage: libcguard.py c.elf [--cross PREFIX]"""
 import subprocess, sys
 
 ALLOW = {
-    # name: why it may be one for the whole system
+    # name: (why it may be one for the whole system, the functions that must not be in c for that)
+    '__global_locale': ('the locale of the system: C; only setlocale writes it', ['setlocale']),
+    '__tzinfo': ('the time zone of the system (docs/OS-PLAN.md): tzset writes it under __LIBC_LOCK (forbid)', []),
+    '__tzname_std': ('the time zone of the system: its names, tzset under __LIBC_LOCK', []),
+    '__tzname_dst': ('the time zone of the system: its names, tzset under __LIBC_LOCK', []),
+    'timezone': ('the time zone of the system (time.h: programs read it), tzset under __LIBC_LOCK', []),
+    'daylight': ('the time zone of the system (time.h: programs read it), tzset under __LIBC_LOCK', []),
 }
 FORBIDDEN = {'stdin', 'stdout', 'stderr'}
 
@@ -32,12 +38,13 @@ def main():
         flags = f[7] if len(f) > 7 and not f[7].isdigit() else ''
         size = int(f[5], 16) if len(f) > 5 else 0
         secs[idx] = (f[1], flags, size)
-    bad, seen, named = [], set(), {}
+    bad, seen, named, funcs = [], set(), {}, set()
     for l in subprocess.run([cross + 'readelf', '-sW', elf], capture_output=True, text=True, check=True).stdout.splitlines():
         f = l.split()
         if len(f) < 8 or not f[0].endswith(':') or f[6] in ('UND', 'ABS', 'Ndx'):
             continue
         name, typ, ndx = f[7], f[3], int(f[6])
+        if typ == 'FUNC': funcs.add(name)
         if name in FORBIDDEN:
             bad.append('%s: defined (stdio.h of __MALVINA_OS makes it __mv_stdio())' % name)
             continue
@@ -56,6 +63,9 @@ def main():
     for ndx, (sname, flags, size) in secs.items():
         if 'W' in flags and 'T' not in flags and 'A' in flags and size > named.get(ndx, 0) and sname not in ('.got', '.got.plt'):
             bad.append('%s: %d bytes, %d of them allowed symbols: data with no name' % (sname, size, named.get(ndx, 0)))
+    for name in seen:
+        for f in ALLOW[name][1] if name in ALLOW else []:
+            if f in funcs: bad.append('%s: allowed only while %s is not in c, and it is' % (name, f))
     for b in bad:
         print('libcguard: ' + b, file=sys.stderr)
     if bad:
@@ -64,4 +74,5 @@ def main():
     print('libcguard: %d shared writable symbols, all allowed' % len(seen))
 
 
-main()
+if __name__ == '__main__':
+    main()

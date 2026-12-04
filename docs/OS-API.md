@@ -95,3 +95,27 @@
 25. Дескрипторы dos до О3: 0 — `stdin` (читать нечего: сразу конец файла), 1 и 2 — консоль отладки (`stdout` строками, `stderr` без буфера). `mv_read` / `mv_write` / `mv_close` / `mv_seek` / `mv_isatty` есть только для них; у консоли нет позиции (`mv_seek` — `MV_EINVAL`).
 26. Сторож libc (`sdk/tools/libcguard.py`, в `make check`): записываемые данные модуля `c` вне TLS — только из списка разрешённых; символов `stdin` / `stdout` / `stderr` нет вовсе. Части libc со своим общим состоянием (`getopt`, `environ` / `setenv`, `passwd` / `group`, `hsearch`, `tmpnam`, `arc4random`, `setlocale`, `signal`, `quick_exit`) в таблицу не входят, пока для них нет места в процессе: программа, которая их зовёт, не слинкуется.
 27. Коды конца — как в POSIX: `exit()` / `_exit()` / возврат из `main` отдают `code & 0xFF` (так код никогда не похож на `MV_EXIT_CRASHED` / `MV_EXIT_KILLED`), `abort()` — 134, отказ libc внутри (нет памяти под блок процесса) — 127. `mv_task_exit` / `mv_proc_exit` передают код как есть.
+
+## Правки по ходу О2, полная таблица libc (на утверждение)
+
+28. Таблица `c` не пишется руками, а делается из picolibc: `sdk/tools/libcsort.py` по решениям `sdk/os/libc/table.txt`. Каждая функция, объявленная в заголовках picolibc, попадает ровно в одно место: слот, статическая часть программы или «вне таблицы» с причиной (отчёт — `build/o2/c.def.txt`). Правила ABI проверяются на настоящих типах (gcc раскрывает `typedef`). Сейчас: 640 слотов функций + 8 слотов данных (`_ctype_b`, `_ctype_wide`, `__unctrl`, `__unctrllen`, `_fe_dfl_env`, `tzname`, `timezone`, `daylight`), 10 функций в статической части, 276 вне. Модуль `c` — 245 КБ, TLS задачи — 536 байт. Номер слота по имени — `C_SLOT_<имя>` в `c.h` (`mklib`, строки «только имя»). `c.lock` — после настоящих программ.
+29. Вне таблицы, сверх правки 26:
+    - `long double` (функции `*l`, 109 штук): у gcc он 12 байт, у vbcc 8, в libgcc68k нет части функций для него; с ним TLS задачи вырос бы до 5,5 КБ (буфер `fcvtl`);
+    - `complex.h` (46): комплексные числа по значению (правило 2), у vbcc их нет;
+    - `fopencookie`, `hsearch_r`: структура по значению;
+    - `flockfile` / `funlockfile` / `ftrylockfile`: `stdio` процесса не потокобезопасен (правка 24), а замок на `forbid` держался бы через запись;
+    - `mallopt`, `mallinfo`, `malloc_stats`, `valloc`, `pvalloc`, `getpagesize`: это про nano-malloc и страницы;
+    - `sysconf` / `pathconf` / `fpathconf`: заглушки picolibc, до О3;
+    - `setenv` / `unsetenv` / `putenv` / `environ`: окружение процесса держит ОС (`mv_getenv`), менять его — позже;
+    - `c16rtomb` / `mbrtoc16` и родня: своё общее состояние; `kill` / `raise` / `sigprocmask` — вместе с `signal`;
+    - всё, что ждёт файлов и процессов О3: `fopen`, `freopen`, `remove`, `tmpfile`, `mkstemp`, `system`, `popen`, `exec*`, `getpw*` / `getgr*`, `dbm_*`, `getdate`.
+30. Статическая часть программы (`libcstatic.a`, линкуется рядом с `crt0`): `getopt`, `getopt_long`, `getopt_long_only` (с `optarg` / `optind` …), `getsubopt`, `lgamma` / `lgammaf` / `gamma` / `gammaf` (с `signgam`; в таблице — `lgamma_r`), `lldiv`, `imaxdiv`. Структуру в 16 байт gcc и vbcc возвращают по-разному (проверено: `lldiv` из части gcc у программы vbcc дал неверный ответ), поэтому у программ vbcc своя сборка части (`libcstaticv.a`). `div` / `ldiv` (8 байт, `d0:d1`) — в таблице у обоих.
+31. Часовой пояс — один на систему (как в плане): `tzset` пишет его под `forbid` из `TZ` вызвавшего процесса. Два процесса с разными `TZ` мешают друг другу (каждый `localtime` перечитывает `TZ`). Локаль — C на всю систему. Это шесть разрешённых общих переменных сторожа; `__global_locale` разрешена, только пока `setlocale` нет в `c` (сторож это проверяет).
+32. Свои функции libc поверх ОС:
+    - `getenv` — окружение процесса (`mv_getenv`); `getpid` — id процесса;
+    - `time` / `gettimeofday` / `CLOCK_REALTIME` — RTC, целые секунды; `CLOCK_MONOTONIC` — время с загрузки, микросекунды;
+    - `clock` / `times` — время процессора всех задач процесса (`CLOCKS_PER_SEC` = 1000000);
+    - `nanosleep` / `sleep` — `mv_sleep_us`, прерываются `MV_SIG_BREAK` (`EINTR`);
+    - `ffs`, `malloc_usable_size` (своя куча).
+33. Короткие участки picolibc (`__LIBC_LOCK`: часовой пояс, список `FILE` процесса) — это `forbid` ОС (патч `0002`).
+34. Переходник vbcc (`vbcc_rt.S`, черновик О9): добавлены сравнение `double` / `float` (`_ieeecmpd`, `_ieeetstd` …) и 64-битная арифметика с именами vbcc для 68000 (`__divsint64` …) — без них программа vbcc с `double` или `long long` не собиралась.

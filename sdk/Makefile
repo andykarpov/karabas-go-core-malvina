@@ -3,6 +3,7 @@
 CROSS   ?= m68k-linux-gnu-
 CC      := $(CROSS)gcc
 LD      := $(CROSS)ld
+AR      := $(CROSS)ar
 ROOT    := $(abspath ..)
 B       := $(ROOT)/build/sdk
 EMU     := $(ROOT)/src/emu/build/malvina-emu
@@ -84,6 +85,7 @@ check: all $(EMU)
 	@$(MAKE) -s gdbtest
 	@$(MAKE) -s loadtest
 	@$(MAKE) -s heaptest
+	@$(MAKE) -s libctable
 	@$(MAKE) -s o2mutants
 	@$(MAKE) -s o2proc
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
@@ -385,14 +387,46 @@ OSCFLAGS := $(ARCH) -Os -Wall -Wextra -nostdinc -isystem $(OSPICO)/include -isys
 O2LD := $(LD) -T ld/os_mvx2.ld --emit-relocs --build-id=none --no-warn-rwx-segments -z noexecstack
 $(OSPICO)/lib/libc.a: picolibc/build_os.sh picolibc/cross-malvina.txt $(wildcard picolibc/patches/*.patch)
 	picolibc/build_os.sh
-$(O2)/c.imp: $(O2SRC)/c.def tools/mklib.py
+# os/libc: its own objects (the glue, the heap, the clock calls) and the static part of programs
+# (libcstatic.a: static.c + picolibc's getopt / getsubopt, linked next to crt0)
+LIBCOWN := tp tls proc posix malloc time
+LIBCOBJ := $(foreach f,$(LIBCOWN),$(O2)/libc_$(f).o)
+$(O2)/libc_tp.o: $(LIBCSRC)/tp.S
 	@mkdir -p $(O2)
-	@python3 tools/mklib.py $< $(O2) >/dev/null
-$(O2)/c.mvx: $(O2)/c.imp $(OSPICO)/lib/libc.a $(wildcard $(LIBCSRC)/*) $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py tools/libcguard.py ld/os_mvx2.ld
+	$(CC) $(ARCH) -Ios/include -c -o $@ $<
+$(O2)/libc_%.o: $(LIBCSRC)/%.c $(OSPICO)/lib/libc.a $(KB)/exec.h $(KB)/dos.h
+	@mkdir -p $(O2)
+	$(CC) $(OSCFLAGS) -Werror -D_LIBC --param=min-pagesize=0 -I$(B)/picolibc-os-src/libc/stdio -Ios/include -I$(KB) -c -o $@ $<
+$(O2)/libcstatic.a: $(O2)/libc_static.o $(OSPICO)/lib/libc.a
+	rm -f $@ && cd $(O2) && $(AR) x $(OSPICO)/lib/libc.a libc_stdlib_getopt.c.o libc_stdlib_getsubopt.c.o
+	$(AR) rcs $@ $< $(O2)/libc_stdlib_getopt.c.o $(O2)/libc_stdlib_getsubopt.c.o
+# the same for programs of vbcc: static.c by vbcc (a struct of 16 bytes comes back another way than
+# at gcc: lldiv, imaxdiv), getopt as it is
+$(O2)/libcstaticv.a: $(LIBCSRC)/static.c $(O2)/libcstatic.a $(KB)/vbcc_rt.o
+	$(VBCC) -quiet -c99 -cpu=68000 -gas -elf -O=1 -D__MALVINA_OS -Itests/abitest/vbcc -I$(OSPICO)/include $< -o=$(O2)/libc_staticv.s
+	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(O2)/libc_staticv.o $(O2)/libc_staticv.s
+	rm -f $@ && $(AR) rcs $@ $(O2)/libc_staticv.o $(O2)/libc_stdlib_getopt.c.o $(O2)/libc_stdlib_getsubopt.c.o
+# the table of c, made from picolibc (tools/libcsort.py: every function of the headers is a slot, in
+# the static part or out with a reason; the ABI rules on the real types); report: c.def.txt
+LIBCSORTARGS = --lock os/lib/c.lock --libc $(OSPICO)/lib/libc.a --libgcc $(LIBGCC) --own $(LIBCOBJ) \
+	--static $(O2)/libcstatic.a --imp $(KB)/exec_imports.ld $(KB)/dos_imports.ld --ld ld/os_mvx2.ld \
+	--inc $(OSPICO)/include --cross $(CROSS)
+# CDEF_FROM=<c.def>: that table instead (the mutants of os/libc keep the real one)
+$(O2)/c.def: $(LIBCOBJ) $(O2)/libcstatic.a $(LIBCSRC)/table.txt $(OSPICO)/lib/libc.a $(KB)/exec.h $(KB)/dos.h tools/libcsort.py tools/libcguard.py
+ifdef CDEF_FROM
+	cp $(CDEF_FROM) $@
+else
+	python3 tools/libcsort.py --def $@ --rules $(LIBCSRC)/table.txt $(LIBCSORTARGS)
+endif
+# tools/libcsort.py refuses broken tables (no struct8, no complex rule ...)
+libctable: $(O2)/c.def tests/o2/libcsort_check.sh
+	@tests/o2/libcsort_check.sh $(LIBCSORTARGS)
+.PHONY: libctable
+$(O2)/c.imp: $(O2)/c.def tools/mklib.py
+	@python3 tools/mklib.py $< $(O2) --lock os/lib/c.lock >/dev/null
+$(O2)/c.mvx: $(O2)/c.imp $(LIBCOBJ) $(OSPICO)/lib/libc.a tools/mkmvx2.py tools/libcguard.py ld/os_mvx2.ld
 	$(CC) $(ARCH) -Ios/include -c -o $(O2)/c_table.o $(O2)/c_table.S
-	$(CC) $(ARCH) -Ios/include -c -o $(O2)/libc_tp.o $(LIBCSRC)/tp.S
-	for f in tls proc posix malloc; do $(CC) $(OSCFLAGS) -Werror -D_LIBC --param=min-pagesize=0 -I$(B)/picolibc-os-src/libc/stdio -Ios/include -I$(KB) -c -o $(O2)/libc_$$f.o $(LIBCSRC)/$$f.c || exit 1; done
-	$(O2LD) -e 0 -o $(O2)/c.elf $(O2)/c_table.o $(O2)/libc_tp.o $(O2)/libc_tls.o $(O2)/libc_proc.o $(O2)/libc_posix.o $(O2)/libc_malloc.o \
+	$(O2LD) -e 0 -o $(O2)/c.elf $(O2)/c_table.o $(LIBCOBJ) \
 	  $(KB)/exec_imports.ld $(KB)/dos_imports.ld --start-group $(OSPICO)/lib/libc.a $(LIBGCC) --end-group
 	$(LIBCGUARD) $(O2)/c.elf --cross $(CROSS)
 	python3 tools/mkmvx2.py $(O2)/c.elf $@ --lib 7 --tls --imp $(KB)/exec.imp --imp $(KB)/dos.imp --name c --cross $(CROSS) >/dev/null
@@ -422,7 +456,8 @@ o2mutants: o2test
 # a missing library, a library whose init crashes, libraries in a cycle
 OP := $(ROOT)/build/o2proc
 OPS := tests/o2proc
-OPIMP := $(O2)/c_imports.ld $(KB)/exec_imports.ld $(KB)/dos_imports.ld
+OPIMP := $(O2)/libcstatic.a $(O2)/c_imports.ld $(KB)/exec_imports.ld $(KB)/dos_imports.ld
+OPIMPV := $(O2)/libcstaticv.a $(O2)/c_imports.ld $(KB)/exec_imports.ld $(KB)/dos_imports.ld   # vbcc
 $(OP)/crt0.o: os/crt/crt0.S
 	@mkdir -p $(OP)
 	$(CC) $(ARCH) -c -o $@ $<
@@ -433,22 +468,32 @@ $(OP)/args.mvx: $(OPS)/args.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(LIBGCC) too
 	$(CC) $(CFLAGS) -c -o $(OP)/args.o $<
 	$(O2LD) -o $(OP)/args.elf $(OP)/crt0.o $(OP)/args.o $(OPIMP) $(LIBGCC)
 	python3 tools/mkmvx2.py $(OP)/args.elf $@ --name args --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
-$(OP)/argsv.mvx: $(OPS)/args.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(KB)/vbcc_rt.o $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld
+$(OP)/argsv.mvx: $(OPS)/args.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(KB)/vbcc_rt.o $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld $(O2)/libcstaticv.a
 	@[ -x $(VBCC) ] || { echo "o2proc: no vbcc ($(VBCC))"; exit 1; }
 	$(VBCC) -quiet -c99 -cpu=68000 -gas -elf -O=1 $< -o=$(OP)/argsv.s
 	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(OP)/argsv.o $(OP)/argsv.s
-	$(O2LD) -o $(OP)/argsv.elf $(OP)/crt0.o $(OP)/argsv.o $(KB)/vbcc_rt.o $(OPIMP) $(LIBGCC)
+	$(O2LD) -o $(OP)/argsv.elf $(OP)/crt0.o $(OP)/argsv.o $(KB)/vbcc_rt.o $(OPIMPV) $(LIBGCC)
 	python3 tools/mkmvx2.py $(OP)/argsv.elf $@ --name argsv --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
 # sio: the libc state of a process (stdio, atexit, exit, the heap) with the headers of the OS's libc
 $(OP)/sio.mvx: $(OPS)/sio.c $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(OSPICO)/lib/libc.a $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(OP)/sio.o $<
 	$(O2LD) -o $(OP)/sio.elf $(OP)/crt0.o $(OP)/sio.o $(OPIMP) $(LIBGCC)
 	python3 tools/mkmvx2.py $(OP)/sio.elf $@ --name sio --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
-$(OP)/siov.mvx: $(OPS)/sio.c $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(OSPICO)/lib/libc.a $(KB)/vbcc_rt.o $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld
+$(OP)/siov.mvx: $(OPS)/sio.c $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(OSPICO)/lib/libc.a $(KB)/vbcc_rt.o $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld $(O2)/libcstaticv.a
 	$(VBCC) -quiet -c99 -cpu=68000 -gas -elf -O=1 -D__MALVINA_OS -Itests/abitest/vbcc -I$(OSPICO)/include -Ios/include -I$(KB) $< -o=$(OP)/siov.s
 	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(OP)/siov.o $(OP)/siov.s
-	$(O2LD) -o $(OP)/siov.elf $(OP)/crt0.o $(OP)/siov.o $(KB)/vbcc_rt.o $(OPIMP) $(LIBGCC)
+	$(O2LD) -o $(OP)/siov.elf $(OP)/crt0.o $(OP)/siov.o $(KB)/vbcc_rt.o $(OPIMPV) $(LIBGCC)
 	python3 tools/mkmvx2.py $(OP)/siov.elf $@ --name siov --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
+# lt: the full table of c from a program (tests/o2proc/lt.c), gcc and vbcc
+$(OP)/lt.mvx: $(OPS)/lt.c $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(OSPICO)/lib/libc.a $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(OP)/lt.o $<
+	$(O2LD) -o $(OP)/lt.elf $(OP)/crt0.o $(OP)/lt.o $(OPIMP) $(LIBGCC)
+	python3 tools/mkmvx2.py $(OP)/lt.elf $@ --name lt --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
+$(OP)/ltv.mvx: $(OPS)/lt.c $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(OSPICO)/lib/libc.a $(KB)/vbcc_rt.o $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld $(O2)/libcstaticv.a
+	$(VBCC) -quiet -c99 -cpu=68000 -gas -elf -O=1 -D__MALVINA_OS -Itests/abitest/vbcc -I$(OSPICO)/include -Ios/include -I$(KB) $< -o=$(OP)/ltv.s
+	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(OP)/ltv.o $(OP)/ltv.s
+	$(O2LD) -o $(OP)/ltv.elf $(OP)/crt0.o $(OP)/ltv.o $(KB)/vbcc_rt.o $(OPIMPV) $(LIBGCC)
+	python3 tools/mkmvx2.py $(OP)/ltv.elf $@ --name ltv --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
 # programs that need a library that cannot load (need.c calling its function)
 OPNEED = $(CC) $(CFLAGS) -DFN=$(2) -c -o $(OP)/$(1).o $(OPS)/need.c && \
 	$(O2LD) -o $(OP)/$(1).elf $(OP)/crt0.o $(OP)/$(1).o $(OP)/$(3)_imports.ld $(OPIMP) $(LIBGCC) && \
@@ -477,18 +522,18 @@ $(OP)/cycb.mvx: $(OPS)/cycb.c $(OP)/cyca.imp $(OP)/cycb.imp $(OP)/slow.imp tools
 $(OP)/trunc.mvx: $(OP)/args.mvx
 	python3 -c "import struct,sys; b=bytearray(open(sys.argv[1],'rb').read()); o=64+struct.unpack('>I',b[12:16])[0]; b[o+3]|=1; open(sys.argv[2],'wb').write(b)" $< $@
 $(OP)/pack.pak: $(O2)/c.mvx $(OP)/args.mvx $(OP)/argsv.mvx $(OP)/trunc.mvx $(OP)/neednolib.mvx $(OP)/needbad.mvx \
-		$(OP)/needcyc.mvx $(OP)/bad.mvx $(OP)/cyca.mvx $(OP)/cycb.mvx $(OP)/slow.mvx $(OP)/sio.mvx $(OP)/siov.mvx tools/mkpack.py
+		$(OP)/needcyc.mvx $(OP)/bad.mvx $(OP)/cyca.mvx $(OP)/cycb.mvx $(OP)/slow.mvx $(OP)/sio.mvx $(OP)/siov.mvx $(OP)/lt.mvx $(OP)/ltv.mvx tools/mkpack.py
 	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx args=$(OP)/args.mvx argsv=$(OP)/argsv.mvx trunc=$(OP)/trunc.mvx \
 		neednolib=$(OP)/neednolib.mvx needbad=$(OP)/needbad.mvx needcyc=$(OP)/needcyc.mvx bad.lib=$(OP)/bad.mvx \
-		cyca.lib=$(OP)/cyca.mvx cycb.lib=$(OP)/cycb.mvx slow.lib=$(OP)/slow.mvx sio=$(OP)/sio.mvx siov=$(OP)/siov.mvx junk=$(OPS)/need.c >/dev/null
+		cyca.lib=$(OP)/cyca.mvx cycb.lib=$(OP)/cycb.mvx slow.lib=$(OP)/slow.mvx sio=$(OP)/sio.mvx siov=$(OP)/siov.mvx lt=$(OP)/lt.mvx ltv=$(OP)/ltv.mvx junk=$(OPS)/need.c >/dev/null
 $(OP)/o2proc.mvx: $(OPS)/procmain.c $(OPS)/blobs.S $(OP)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
-	$(CC) $(KCFLAGS) -Ios/exec -c -o $(OP)/procmain.o $(OPS)/procmain.c
+	$(CC) $(KCFLAGS) -Ios/exec -I$(O2) -c -o $(OP)/procmain.o $(OPS)/procmain.c
 	$(CC) $(ARCH) -DO2_PACK='"$(OP)/pack.pak"' -c -o $(OP)/blobs.o $(OPS)/blobs.S
 	$(LD) $(LDFLAGS) -o $(OP)/o2proc.elf $(KOBJ) $(OP)/procmain.o $(OP)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(OP)/o2proc.elf $@ --cross $(CROSS) >/dev/null
 o2proc: $(OP)/o2proc.mvx $(EMU)
 	@chmod +x tests/o2proc/run.sh
-	@tests/o2proc/run.sh $(OP) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
+	@tests/o2proc/run.sh $(OP) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -I$(O2)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(OP)/procmain.o $(OP)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 	@tests/o2proc/libc_mutants.sh $(EMU)
 .PHONY: o2proc
