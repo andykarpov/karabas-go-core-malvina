@@ -12,6 +12,8 @@
  *            "<frame> shot <file.png>"; '#' comments. Events are applied at the start of the frame.
  * --load prog.mvx   a program (sdk/tools/mkmvx.py) copied into SRAM; the CPU starts at its entry
  *            (no loader run; --rom is then optional). As the ROM loader does it: SR 2700, SP = its stack top.
+ * --window [--scale N]   (build/malvina-emu-win) the screen in a window at the board's speed, live
+ *            keyboard / mouse / sound (win.c); runs until the window is closed unless --frames is given
  * --gdb PORT    gdb remote stub on 127.0.0.1:PORT (gdb.c): starts stopped, waits for gdb-multiarch
  * --prof file   instructions executed per address (SRAM and ROM), written at the end as lines
  *            "<hex address> <count>"; sdk/tools/prof.py turns it into a table per function.
@@ -22,6 +24,9 @@
 #include <string.h>
 #include "malvina.h"
 #include "gdb.h"
+#ifdef WITH_SDL
+#include "win.h"
+#endif
 #include "musashi/m68k.h"
 
 machine_t *M;
@@ -109,7 +114,7 @@ static int load_mvx(const char *path, uint32_t *entry, uint32_t *stack)
 int main(int argc, char **argv)
 {
 	const char *rom = NULL, *disk = NULL, *final_shot = NULL, *wav = NULL, *midi = NULL, *prog = NULL, *prof = NULL;
-	int frames = 60, stats = 0, gdb_port = 0;
+	int frames = 60, stats = 0, gdb_port = 0, window = 0, scale = 1, frames_given = 0;
 	M = calloc(1, sizeof *M);
 	M->mhz = 58.0;
 	M->vram_penalty = 8;
@@ -117,7 +122,11 @@ int main(int argc, char **argv)
 		const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
 		if (!strcmp(a, "--rom") && v) { rom = v; i++; }
 		else if (!strcmp(a, "--disk") && v) { disk = v; i++; }
-		else if (!strcmp(a, "--frames") && v) { frames = atoi(v); i++; }
+		else if (!strcmp(a, "--frames") && v) { frames = atoi(v); frames_given = 1; i++; }
+#ifdef WITH_SDL
+		else if (!strcmp(a, "--window")) window = 1;
+		else if (!strcmp(a, "--scale") && v) { scale = atoi(v) < 1 ? 1 : atoi(v); i++; }
+#endif
 		else if (!strcmp(a, "--mhz") && v) { M->mhz = atof(v); i++; }
 		else if (!strcmp(a, "--script") && v) { load_script(v); i++; }
 		else if (!strcmp(a, "--shot") && v) {
@@ -171,6 +180,12 @@ int main(int argc, char **argv)
 	}
 
 	if (gdb_port && gdb_listen(gdb_port)) return 1;
+#ifdef WITH_SDL
+	if (window && win_open(scale)) return 1;
+	if (window && !frames_given) frames = 0x7FFFFFFF;
+#else
+	(void)window; (void)scale; (void)frames_given;
+#endif
 	static uint8_t rgb[1024 * 768 * 3];
 	uint64_t busy_cycles = 0;
 	for (M->frame = 0; M->frame < (uint32_t)frames && !stop_requested; ) {
@@ -204,6 +219,14 @@ int main(int argc, char **argv)
 		}
 		video_latch();                        /* end of vblank: registers written in VBL show next frame */
 		M->frame++;
+#ifdef WITH_SDL
+		if (window) {
+			int w, h;
+			snd_update();
+			video_render(rgb, &w, &h);
+			if (!win_frame(rgb, w, h, lt * lu)) break;
+		}
+#endif
 		if (stop_requested) break;
 	}
 	if (final_shot) {                         /* the frame shown at the stop (latched registers) */
@@ -212,6 +235,9 @@ int main(int argc, char **argv)
 		if (png_write(final_shot, rgb, w, h)) { perror(final_shot); return 1; }
 	}
 	gdb_finish();
+#ifdef WITH_SDL
+	if (window) win_close();
+#endif
 	snd_update();
 	snd_close();
 	if (prof) prof_write(prof);

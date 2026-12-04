@@ -5,7 +5,17 @@ B := build
 MUS := musashi
 OBJS := $(B)/main.o $(B)/gdb.o $(B)/machine.o $(B)/gpu.o $(B)/snd.o $(B)/m68kcpu.o $(B)/m68kops.o $(B)/m68kdasm.o $(B)/softfloat.o
 
-all: $(B)/malvina-emu
+all: $(B)/malvina-emu $(B)/malvina-emu-win
+
+# the window build (О1.1): main.c with WITH_SDL + win.c, linked with SDL2; the headless one has no SDL
+SDLCF := $(shell pkg-config --cflags sdl2)
+SDLLIB := $(shell pkg-config --libs sdl2)
+$(B)/malvina-emu-win: $(B)/main_win.o $(B)/win.o $(filter-out $(B)/main.o,$(OBJS))
+	$(CC) -o $@ $^ -lpng -lm $(SDLLIB)
+$(B)/main_win.o: main.c malvina.h gdb.h win.h | $(B)
+	$(CC) $(CFLAGS) -DWITH_SDL -I$(MUS) -I$(B) -c -o $@ $<
+$(B)/win.o: win.c malvina.h win.h | $(B)
+	$(CC) $(CFLAGS) $(SDLCF) -I$(MUS) -I$(B) -c -o $@ $<
 
 $(B)/malvina-emu: $(OBJS)
 	$(CC) -o $@ $^ -lpng -lm

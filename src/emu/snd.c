@@ -56,6 +56,8 @@ static void wav_header(FILE *f, uint32_t frames)
 	fseek(f, 0, SEEK_END);
 }
 
+void (*snd_sink)(uint32_t lr);
+
 void snd_open_wav(const char *path)
 {
 	M->wav = fopen(path, "wb");
@@ -77,6 +79,7 @@ void snd_update(void)
 		int irq;
 		uint32_t o = snd_frame(&M->snd, &irq);
 		if (irq) { M->irq_stat |= IRQ_SND; machine_update_irq(); }
+		if (snd_sink) snd_sink(o);
 		if (M->wav) {
 			uint8_t b[4] = { (uint8_t)(o >> 16), (uint8_t)(o >> 24), (uint8_t)o, (uint8_t)(o >> 8) };
 			fwrite(b, 1, 4, M->wav);
