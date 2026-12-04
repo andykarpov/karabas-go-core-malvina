@@ -1,5 +1,5 @@
 /* Malvina OS kernel (О1): output to the debug console (SYS.DEBUG: the emulator's stdout, the board's
- * UART through the MCU). %d %u %x %08x %s %c only; no libc in the kernel. */
+ * UART through the MCU), %d %u %x %08x %s %c only; memset / memcpy. No libc in the kernel. */
 #include <stdarg.h>
 #include "kernel.h"
 #include "mv/hw.h"
@@ -46,4 +46,20 @@ void kprintf(const char *f, ...)
 	}
 	k_unlock(sr);
 	va_end(ap);
+}
+
+/* gcc calls these for struct copies and = { 0 }: the kernel links no libc */
+void *memset(void *d, int c, size_t n)
+{
+	uint8_t *p = d;
+	while (n--) *p++ = (uint8_t)c;
+	return d;
+}
+
+void *memcpy(void *d, const void *s, size_t n)
+{
+	uint8_t *p = d;
+	const uint8_t *q = s;
+	while (n--) *p++ = *q++;
+	return d;
 }

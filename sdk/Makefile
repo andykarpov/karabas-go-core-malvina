@@ -325,6 +325,10 @@ $(KB)/ktest.mvx: tests/ktest/ktest.c $(KOBJ) $(KB)/kv.o $(KB)/vbcc_rt.o $(KHDR) 
 	$(CC) $(KCFLAGS) -c -o $(KB)/ktest.o $<
 	$(LD) $(LDFLAGS) -o $(KB)/ktest.elf $(KOBJ) $(KB)/ktest.o $(KB)/kv.o $(KB)/vbcc_rt.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(KB)/ktest.elf $@ --cross $(CROSS) >/dev/null
+$(KB)/kshort.mvx: tests/ktest/kshort.c $(KOBJ) $(KHDR) $(LIBGCC) ld/mvx.ld
+	$(CC) $(KCFLAGS) -c -o $(KB)/kshort.o $<
+	$(LD) $(LDFLAGS) -o $(KB)/kshort.elf $(KOBJ) $(KB)/kshort.o -L$(B)/lib --start-group -lgcc --end-group
+	python3 tools/mkmvx.py $(KB)/kshort.elf $@ --cross $(CROSS) >/dev/null
 ktest: $(KB)/ktest.mvx $(EMU)
 	@tests/ktest/run.sh $(KB) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(KB)/ktest.o $(KB)/kv.o $(KB)/vbcc_rt.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"

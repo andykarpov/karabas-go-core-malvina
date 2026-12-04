@@ -3,6 +3,7 @@
 #   run_soc.sh            divtest + iotest_soc (output, disk image and frame vs the emulator); ~150k clocks/s
 #   run_soc.sh sw         two user tasks switched by the timer interrupt (TG68K)
 #   run_soc.sh exc        exceptions + user mode: TG68K vs emulator (report)
+#   run_soc.sh kernel     the OS kernel's short test (О1): TG68K = emulator
 #   run_soc.sh loader     the boot ROM loader on TG68K: AUTORUN.MVX runs from a FAT image and returns
 #   run_soc.sh sdk        only the SDK runtime tests (sdk/tests/rttest N=20, libctest 5 round trips, ~0.5 s
 #                         of the machine): TG68K output = host output, bit for bit
@@ -60,6 +61,17 @@ if [ "$1" = sw ]; then            # О0: two user-mode tasks switched by the tim
 	grep -q "SWTEST OK" $B/sw_soc.txt
 	exit $?
 fi
+if [ "$1" = kernel ]; then        # О1: the OS kernel (sdk/tests/ktest/kshort.c) on TG68K = the emulator
+	K=$R/../build/sdk/os/kshort.mvx
+	make -s -C $R/../sdk $K >/dev/null
+	nice -n 10 $SOC --load $K --frames 60 | grep -v '^tb_soc' | grep -v '^Malvina OS kernel' > $B/kernel_soc.txt
+	$EMU --load $K --frames 60 --quiet | grep -v '^Malvina OS kernel' > $B/kernel_emu.txt
+	cat $B/kernel_soc.txt
+	grep -qx 'KSHORT END 0 WRONG' $B/kernel_soc.txt && grep -qx 'KERNEL HALT 0' $B/kernel_soc.txt || { echo "kernel: FAILED on TG68K"; exit 1; }
+	diff $B/kernel_emu.txt $B/kernel_soc.txt > /dev/null && echo "kernel: TG68K = emulator" || { echo "kernel: TG68K differs from the emulator:"; diff $B/kernel_emu.txt $B/kernel_soc.txt; exit 1; }
+	exit 0
+fi
+
 if [ "$1" = exc ]; then           # О0: exceptions and user mode, TG68K vs the emulator (a report, not pass / fail)
 	make -s -C $R/../sdk $R/../build/sdk/exctest.mvx >/dev/null
 	SB=$R/../build/sdk
