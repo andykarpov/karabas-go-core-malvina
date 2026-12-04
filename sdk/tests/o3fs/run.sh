@@ -68,4 +68,6 @@ mutant "O_APPEND ignored"                     dos/fs.c 's/if (o->append) f_lseek
 mutant "rename does not replace"              dos/fs.c 's/FRESULT u = f_unlink(path2);/FRESULT u = FR_OK;/'
 mutant "a dead writer's file not closed"      dos/fs.c 's/if (o->kind == O_FILE) { f_close(o->f); mv_free(o->f); }/if (o->kind == O_FILE) mv_free(o->f);/'
 mutant "write access not checked"             dos/fs.c 's/else if (o \&\& ((wr_op \&\& !o->wr) ||/else if (o \&\& ((0) ||/'
+mutant "the sector cache never hits"          dos/fs.c 's/int i = cache_find(sector);$/int i = -1;/'
+mutant "a write does not refresh the cache"   dos/fs.c 's/if (r == RES_OK) memcpy(cache_data\[i\], buff + 512 \* k, 512);/if (r == RES_OK) (void)0;/'
 echo "o3fs: $n mutations of dos / exec / the kernel caught"

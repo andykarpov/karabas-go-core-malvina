@@ -54,12 +54,43 @@ static int blk_io(uint16_t cmd, uint32_t lba, void *buf, uint32_t n)
 
 DSTATUS disk_status(BYTE pdrv) { return pdrv || !(BLK_STATUS & 4) ? STA_NOINIT | STA_NODISK : 0; }
 DSTATUS disk_initialize(BYTE pdrv) { return disk_status(pdrv); }
+/* the sector cache: single sectors only (what FatFs reads one at a time: the FAT, directories), write-
+ * through (a write goes to the disk at once and refreshes a cached copy), so the order of writes on the
+ * disk stays FatFs's own. Whole runs of data go past it. Dropped when the medium may have changed. */
+#define CACHE_N 32
+static struct { uint32_t lba, age; uint8_t used; } cache[CACHE_N];
+static uint8_t cache_data[CACHE_N][512] __attribute__((aligned(4)));
+static uint32_t cache_clock, cache_sectors;
+uint32_t __mv_fs_cache_hits, __mv_fs_cache_misses;     /* the tests */
+
+static void cache_check(void)            /* another image in the OSD: the size changes (О3.6: the service sector's counters) */
+{
+	uint32_t n = (BLK_STATUS & 4) ? BLK_SECTORS : 0;
+	if (n != cache_sectors) { memset(cache, 0, sizeof cache); cache_sectors = n; }
+}
+static int cache_find(uint32_t lba)
+{
+	for (int i = 0; i < CACHE_N; i++) if (cache[i].used && cache[i].lba == lba) return i;
+	return -1;
+}
+static void cache_put(uint32_t lba, const uint8_t *b)
+{
+	int i = cache_find(lba);
+	if (i < 0) {                            /* the oldest */
+		i = 0;
+		for (int k = 1; k < CACHE_N; k++) if (!cache[k].used || (cache[i].used && cache[k].age < cache[i].age)) i = k;
+	}
+	cache[i].lba = lba;
+	cache[i].used = 1;
+	cache[i].age = ++cache_clock;
+	memcpy(cache_data[i], b, 512);
+}
+
 /* BLK needs an even address: FatFs reads / writes whole sectors straight into a caller's buffer at any
  * offset (xfer + an odd count of bytes already done): those go through one sector at a time */
 static uint8_t bounce[512] __attribute__((aligned(4)));
-DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count)
+static DRESULT blk_read(BYTE *buff, LBA_t sector, UINT count)
 {
-	if (pdrv) return RES_PARERR;
 	if (!((uint32_t)buff & 1)) return blk_io(1, sector, buff, count) ? RES_ERROR : RES_OK;
 	for (UINT i = 0; i < count; i++, buff += 512) {
 		if (blk_io(1, sector + i, bounce, 1)) return RES_ERROR;
@@ -67,15 +98,44 @@ DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count)
 	}
 	return RES_OK;
 }
-DRESULT disk_write(BYTE pdrv, const BYTE *buff, LBA_t sector, UINT count)
+DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count)
 {
 	if (pdrv) return RES_PARERR;
+	cache_check();
+	if (count != 1) return blk_read(buff, sector, count);
+	int i = cache_find(sector);
+	if (i >= 0) {
+		memcpy(buff, cache_data[i], 512);
+		cache[i].age = ++cache_clock;
+		__mv_fs_cache_hits++;
+		return RES_OK;
+	}
+	__mv_fs_cache_misses++;
+	DRESULT r = blk_read(buff, sector, 1);
+	if (r == RES_OK) cache_put(sector, buff);
+	return r;
+}
+static DRESULT blk_write(const BYTE *buff, LBA_t sector, UINT count)
+{
 	if (!((uint32_t)buff & 1)) return blk_io(2, sector, (void *)buff, count) ? RES_ERROR : RES_OK;
 	for (UINT i = 0; i < count; i++, buff += 512) {
 		memcpy(bounce, buff, 512);
 		if (blk_io(2, sector + i, bounce, 1)) return RES_ERROR;
 	}
 	return RES_OK;
+}
+DRESULT disk_write(BYTE pdrv, const BYTE *buff, LBA_t sector, UINT count)
+{
+	if (pdrv) return RES_PARERR;
+	cache_check();
+	DRESULT r = blk_write(buff, sector, count);
+	for (UINT k = 0; k < count; k++) {    /* cached copies: the new data, or gone if the write failed */
+		int i = cache_find(sector + k);
+		if (i < 0) continue;
+		if (r == RES_OK) memcpy(cache_data[i], buff + 512 * k, 512);
+		else cache[i].used = 0;
+	}
+	return r;
 }
 DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void *buff)
 {

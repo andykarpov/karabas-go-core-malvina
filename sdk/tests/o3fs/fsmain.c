@@ -11,7 +11,7 @@
 
 void __mv_kdebug(const char *s);
 mv_err_t __mv_fs_quit(void);
-extern uint32_t __mv_fs_blk_timeouts;
+extern uint32_t __mv_fs_blk_timeouts, __mv_fs_cache_hits, __mv_fs_cache_misses;
 
 static int bad;
 static void say(const char *f, ...)
@@ -441,6 +441,29 @@ int32_t k_init_task(void *arg)
 	check("exec of a text: MV_ENOEXEC", mv_exec(&e), MV_ENOEXEC);
 	check("  memory back", sram_free(), m0);
 
+	/* costs (not checks): the emulator models the board's BLK (~1 MB/s read, 0.5 MB/s write) */
+	uint32_t h0 = __mv_fs_cache_hits, m0c = __mv_fs_cache_misses;
+	uint64_t u0 = mv_time_us();
+	for (int i = 0; i < 20; i++) { int32_t q = mv_open("/disk/dir/sub/deep.txt", MV_O_RDONLY, 0); mv_close(q); }
+	uint64_t u1 = mv_time_us();
+	uint32_t miss20 = __mv_fs_cache_misses - m0c;
+	say("cost: 20 opens: %lu hits, %lu misses\n", (unsigned long)(__mv_fs_cache_hits - h0), (unsigned long)miss20);
+	check("the sector cache: 20 opens of one file read at most 3 sectors", miss20 <= 3, 1);
+	u0 = mv_time_us();
+	for (int i = 0; i < 20; i++) { st.size = sizeof st; mv_fstat(1, &st); }
+	say("cost: a call that fs answers at once (fstat of a bad fd) %lu us\n", (unsigned long)((mv_time_us() - u0) / 20));
+	u0 = mv_time_us();
+	for (int i = 0; i < 20; i++) { st.size = sizeof st; mv_stat("/disk", &st); }
+	say("cost: stat /disk (no FatFs) %lu us\n", (unsigned long)((mv_time_us() - u0) / 20));
+	u0 = mv_time_us();
+	for (int i = 0; i < 20; i++) { int32_t q = mv_open("/disk/dir/sub/deep.txt", MV_O_RDONLY, 0); mv_close(q); }
+	u1 = mv_time_us();
+	read_all("/disk/big.bin", big, BIG, BIG);
+	uint64_t u2 = mv_time_us();
+	for (int i = 0; i < 20; i++) { st.size = sizeof st; mv_stat("/disk/hello.txt", &st); }
+	uint64_t u3 = mv_time_us();
+	say("cost: open + close two down %lu us, read 100000 bytes %lu us, stat %lu us; cache %lu hits, %lu misses\n", (unsigned long)((u1 - u0) / 20),
+	    (unsigned long)(u2 - u1), (unsigned long)((u3 - u2) / 20), (unsigned long)__mv_fs_cache_hits, (unsigned long)__mv_fs_cache_misses);
 	check("every BLK transfer ended by its interrupt", (long)__mv_fs_blk_timeouts, 0);
 	check("tasks: fs and this one", ntasks(), t0 + 1);
 	check("fs ends", __mv_fs_quit(), 0);
