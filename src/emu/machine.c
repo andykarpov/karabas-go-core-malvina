@@ -272,6 +272,18 @@ static void dbg_line_byte(int c)
 	char d[8], w[8];
 	if (sscanf(M->dbg_line, "EMU MEDIA %7s %7s", d, w) == 2 && (!strcmp(d, "disk") || !strcmp(d, "sd2")))
 		blk_media(!strcmp(d, "sd2"), w);
+	/* the tests' input (no effect on the board): "EMU KEYS 4 4u 225 ..." - HID codes, "u" released, all
+	 * in the FIFO before the CPU sees the interrupt; "EMU MOUSE dx dy buttons wheel" */
+	if (!strncmp(M->dbg_line, "EMU KEYS ", 9)) {
+		char *p = M->dbg_line + 9, *e;
+		for (long k; (k = strtol(p, &e, 0)), e != p; p = e) {
+			int up = *e == 'u';
+			if (up) e++;
+			input_key((int)k, up);
+		}
+	}
+	int mdx, mdy, mbt, mwh;
+	if (sscanf(M->dbg_line, "EMU MOUSE %d %d %d %d", &mdx, &mdy, &mbt, &mwh) == 4) input_mouse(mdx, mdy, mbt, mwh);
 }
 
 static void io_write(uint32_t a, uint16_t v)

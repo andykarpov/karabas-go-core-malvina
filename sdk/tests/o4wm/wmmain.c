@@ -247,7 +247,7 @@ int32_t k_init_task(void *arg)
 	for (int k = 0; k < 100 && layers_on() < 3; k++) mv_sleep_us(5000);
 	check("the scene: three windows, winprog's on top", layers_on() == 3 && __mv_wm_hw[0].x == 440, 1);
 	F.go = 3; B.go = 3;
-	frames(2);
+	frames(10);                     /* winprog has a window before it has drawn it: 200 ms for its drawing (~ms) */
 	say("O4WM END %d WRONG\n", bad);
 	__mv_wm_quit(1);                /* the screen stays as it is for the frame */
 	mv_task_kill(tb); mv_task_kill(tf); mv_task_kill(tg);

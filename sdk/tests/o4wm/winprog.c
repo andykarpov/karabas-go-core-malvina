@@ -1,6 +1,7 @@
 /* О4.2 o4wm: a real program (MVX2, from the pack via mv_exec) with a window: gfx and wm through their
- * slot tables. argv: x y colour (hex) end|stay. end: returns with its window open; stay: keeps it until
- * killed. The exit code: 0, or what went wrong. */
+ * slot tables. argv: x y colour (hex) end|stay|key. end: returns with its window open; stay: keeps it
+ * until killed; key (О4.3, from /disk): waits for a key, its HID code is the exit code. Else the exit
+ * code: 0, or what went wrong. */
 #include <stdlib.h>
 #include "exec.h"
 #include "gfx.h"
@@ -24,5 +25,11 @@ int main(int argc, char **argv)
 	mv_rect_t r;
 	if (mv_win_rect(w, &r, 0) || r.x != x || r.y != y || r.w != 180) return 4;
 	if (argv[4][0] == 's') for (;;) mv_sleep_us(1000000);
+	if (argv[4][0] == 'k') {
+		struct mv_event e = { .size = sizeof e };
+		while (mv_event(&e, MV_FOREVER) == 1)
+			if (e.type == MV_EV_KEY_DOWN) return e.win == w ? (int)e.key : 5;
+		return 6;
+	}
 	return 0;
 }

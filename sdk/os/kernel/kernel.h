@@ -107,8 +107,32 @@ struct k_pub {                          /* at 0x000400, fixed layout: exec and d
 	volatile uint32_t blk_mask;
 	volatile uint32_t ended;        /* + 1 at the end of every task: fs looks for dead owners only after one */
 	void *blit_sem;                 /* О4: the blitter's lock, a semaphore of the system (gfx); never deleted */
+	volatile mv_tid_t input_task;   /* О4.3: wm's task; the INPUT interrupt signals it input_mask */
+	volatile uint32_t input_mask;
+	struct k_input *input;          /* the ring the INPUT interrupt fills (drv.c) */
+};
+
+/* О4.3: input as the interrupt saw it. One producer (the INPUT interrupt: it writes an entry, then head),
+ * one consumer (wm: it reads an entry, then tail). Full: a key is lost (lost + 1); the mouse waits - its
+ * counters are absolute, the next entry carries the whole motion and the buttons as they are then. */
+#define K_INPUT_N 64
+struct k_input_ev {
+	uint8_t type;                   /* K_IN_KEY, K_IN_MOUSE */
+	uint8_t buttons;                /* MOUSE: the buttons now */
+	uint16_t key;                   /* KEY: KBD_DATA (bit 15 = released) */
+	int16_t dx, dy, wheel;          /* MOUSE: since the previous entry */
+	uint16_t pad;
+	uint32_t us;                    /* SYS.US when the interrupt saw it */
+};
+#define K_IN_KEY 1
+#define K_IN_MOUSE 2
+struct k_input {
+	volatile uint16_t head, tail;
+	volatile uint32_t lost;
+	struct k_input_ev ev[K_INPUT_N];
 };
 #define K_PUB ((struct k_pub *)0x400)
+void k_input_init(void);
 
 /* kernel internals */
 void k_schedule(void);                  /* entry.S, with interrupts masked */

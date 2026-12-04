@@ -95,6 +95,7 @@ check: all $(EMU)
 	@$(MAKE) -s o3board
 	@$(MAKE) -s o4gfx
 	@$(MAKE) -s o4wm
+	@$(MAKE) -s o4ev
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -657,6 +658,20 @@ $(O4)/o4wm.mvx: $(O4WS)/wmmain.c tests/o3fs/blobs.S $(O4)/pack.pak $(KOBJ) $(KHD
 	$(CC) $(ARCH) -DO2_PACK='"$(O4)/pack.pak"' -c -o $(O4)/blobs.o tests/o3fs/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o4wm.elf $(KOBJ) $(O4)/wmmain.o $(O4)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o4wm.elf $@ --cross $(CROSS) >/dev/null
+$(O4)/ev.img: $(O4)/winprog.mvx
+	@rm -f -- $@
+	@mkfs.fat -C -F 16 -n O4EV $@ 16384 >/dev/null
+	@MTOOLS_SKIP_CHECK=1 mcopy -i $@ $< ::winprog.mvx
+$(O4)/o4ev.mvx: $(O4WS)/evmain.c tests/o3fs/blobs.S $(O4)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/evmain.o $(O4WS)/evmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/pack.pak"' -c -o $(O4)/blobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o4ev.elf $(KOBJ) $(O4)/evmain.o $(O4)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4ev.elf $@ --cross $(CROSS) >/dev/null
+o4ev: $(O4)/o4ev.mvx $(O4)/o4wm.mvx $(O4)/ev.img $(EMU)
+	@tests/o4wm/ev.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/evmain.o $(O4)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o4ev
 o4wm: $(O4)/o4wm.mvx $(EMU)
 	@tests/o4wm/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/wmmain.o $(O4)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(UPDATE)

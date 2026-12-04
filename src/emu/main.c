@@ -25,6 +25,8 @@
  *            on stderr at the end (О3: tests/o3fs/cut.sh)
  * --sd2 file|none        the two-disk mode of BLK (docs/HW.md, О3.6): SD2 behind the image at 80000000,
  *            the service sector at FFFFFFFE, SECTORS = FFFFFFFF; "none": no card
+ * debug console lines "EMU KEYS 4 4u ..." (HID codes, u = released, all in the FIFO at once) and
+ *            "EMU MOUSE dx dy buttons wheel": the tests' input (О4.3)
  * --disk-alt / --sd2-alt file   another medium (up to 3 each): the debug console line "EMU MEDIA disk|sd2
  *            swap|eject|insert" puts in the next one / takes the medium out / puts it back (its counter + 1,
  *            its writes refused until the service sector is read, docs/HW.md)
