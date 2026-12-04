@@ -1,0 +1,141 @@
+
+Malvina ROM 1.0
+loader: AUTORUN.MVX
+Malvina OS kernel 0.1: 64 tasks, heap 3662 KB
+dos: slots of the table                                  38         38  ok
+dos: mv_exec / proc_wait / getenv / args there            1          1  ok
+dos: slots not written yet are empty                      0          0  ok
+built-in libraries (exec, dos)                            2          2  ok
+the OS's start loads c                                    0          0  ok
+  exec, dos and c                                         3          3  ok
+  a library that is not resident: refused               -22        -22  ok
+  and not kept                                            3          3  ok
+  nothing there: MV_ENOENT                               -2         -2  ok
+args: mv_exec gives a process                             1          1  ok
+  libc loaded for it while it runs                        3          3  ok
+  its block belongs to the system                         0          0  ok
+args: mv_proc_wait gives its id                         257        257  ok
+  exit code 40 + argc                                    43         43  ok
+  argv and environment                           3|args|6c170|~|/home/andy|ru  ok
+  memory back at the reap (libc too)                3500468    3500468  ok
+  c stays (resident)                                      3          3  ok
+argsv: mv_exec gives a process                            1          1  ok
+  libc loaded for it while it runs                        3          3  ok
+  its block belongs to the system                         0          0  ok
+argsv: mv_proc_wait gives its id                        513        513  ok
+  exit code 40 + argc                                    43         43  ok
+  argv and environment                           3|argsv|6c238|~|/home/andy|ru  ok
+  memory back at the reap (libc too)                3500468    3500468  ok
+  c stays (resident)                                      3          3  ok
+c not loaded again by programs                            2          2  ok
+a program needing slow: its code (slow_fn)                8          8  ok
+  slow gone at the reap (memory)                    3500468    3500468  ok
+  registry: exec, dos, c                                  3          3  ok
+CRASH task 1025 'needslow': illegal instruction (vector 4) at 000ad760
+  d0-d7 00000002 00000004 0005d218 00000000 00000000 00000000 00000000 00000000
+  a0-a7 000a968f 000a964c 000ad768 00000000 00000000 00000000 000ad6b4 000ad638
+a program needing slow crashes                   1074003968 1074003968  ok
+  slow gone at the reap of the crashed one (memory)    3500468    3500468  ok
+  registry: exec, dos, c                                  3          3  ok
+ended, not reaped: state DONE                             4          4  ok
+  nothing else loaded                                     3          3  ok
+  reaped                                               1281       1281  ok
+  memory back at the reap                           3500468    3500468  ok
+two at once: both start                                   1          1  ok
+  c already there for both (no load)                      0          0  ok
+  mv_proc_wait(-1): one of them                           1          1  ok
+  its code                                               43         43  ok
+  mv_proc_wait(-1): the other                             1          1  ok
+  its code                                               43         43  ok
+  output of the gcc one                          3|args|6c170|~|/home/andy|ru  ok
+  output of the vbcc one                         3|argsv|6c238|~|/home/andy|ru  ok
+  no child left: MV_ESRCH                                -3         -3  ok
+higher priority child: started                            1          1  ok
+  ended with its code                                     1          1  ok
+  its output                                     3|args|6c300|two words|/home/andy|ru  ok
+  memory back                                       3500468    3500468  ok
+a thread waits for the child: its result                  1          1  ok
+  the child's code                                       43         43  ok
+child of a thread that ended: started                     1          1  ok
+  the process reaps it with its code                      1          1  ok
+a sibling polls: mv_exec still gives the id               1          1  ok
+  then the sibling reaps it                               1          1  ok
+two tasks open a loading library: one load                1          1  ok
+  both got it                                             1          1  ok
+  unloaded after both closed                              3          3  ok
+loader killed: kill                                       0          0  ok
+  the waiter loaded it (one load done)                    1          1  ok
+  the waiter got it                                       8          8  ok
+  unloaded                                                3          3  ok
+  memory back (the killed load too)                 3500468    3500468  ok
+cycle across two loaders: both end                        1          1  ok
+  both refused                                            1          1  ok
+  nothing loaded or loading                               3          3  ok
+  memory back                                       3500468    3500468  ok
+CRASH task 3585 'argsv': illegal instruction (vector 4) at 000ad87c
+  d0-d7 00000000 00000000 0005c9f8 00000000 00000003 00000000 00000000 00000000
+  a0-a7 000a968d 000ad851 0006c170 000a9664 00000000 00000000 000ad6ac 000ad610
+crashing child: started                                   1          1  ok
+  crashed, illegal instruction                   1074003968 1074003968  ok
+no file: MV_ENOENT                                       -2         -2  ok
+not MVX2: MV_ENOEXEC                                     -8         -8  ok
+a library: MV_ENOEXEC                                    -8         -8  ok
+damaged (found by the child): MV_ENOEXEC                 -8         -8  ok
+library missing: MV_ELIBBAD                             -84        -84  ok
+CRASH task 4353 'needbad': illegal instruction (vector 4) at 000ad698
+  d0-d7 000ad698 00000008 00000000 00000003 00000018 0005d320 000ad590 00014d0a
+  a0-a7 000ad698 000ad5b3 00014774 00014768 000ad57c 00016190 000ad5d0 000ad538
+library init crashes the child: MV_ENOEXEC               -8         -8  ok
+libraries in a cycle: MV_ELIBBAD                        -84        -84  ok
+cwd: MV_ENOSYS until О3                                -88        -88  ok
+MV_EXEC_DETACH: MV_ENOSYS until О3                     -88        -88  ok
+  nothing loaded or loading                               3          3  ok
+dos: read / write / close / seek of the console           1          1  ok
+A1 A2
+B1 B2
+sio: two print half lines at once                         1          1  ok
+
+[atexit P]
+P: no newline
+[atexit R]
+R: no newline  exit flushes, its own atexit: codes 7                   1          1  ok
+  a thread's malloc outlives the thread                   0          0  ok
+  exit() in a thread ends the process                    57         57  ok
+  main returns -1: code 255 (POSIX)                     255        255  ok
+  the first touch of stderr keeps errno                   0          0  ok
+  heap: 200 random calls, bytes checked                   0          0  ok
+  memory back                                       3500468    3500468  ok
+  tasks back                                              1          1  ok
+C1 C2
+D1 D2
+siov: two print half lines at once                        1          1  ok
+
+[atexit Q]
+Q: no newline
+[atexit S]
+S: no newline  exit flushes, its own atexit: codes 7                   1          1  ok
+  a thread's malloc outlives the thread                   0          0  ok
+  exit() in a thread ends the process                    57         57  ok
+  main returns -1: code 255 (POSIX)                     255        255  ok
+  the first touch of stderr keeps errno                   0          0  ok
+  heap: 200 random calls, bytes checked                   0          0  ok
+  memory back                                       3500468    3500468  ok
+  tasks back                                              1          1  ok
+lt: 0 failed
+lt (gcc): the table of c, failed checks                   0          0  ok
+lt: 0 failed
+ltv (vbcc): the table of c, failed checks                 0          0  ok
+  memory back                                       3500468    3500468  ok
+exec of args with c resident (805 slots): 4613 us
+a program starts and ends in under 20 ms                  1          1  ok
+mv_lib_open(c, 7)                                         1          1  ok
+  slot C_SLOT_strlen = strlen                             7          7  ok
+  a slot past the end: NULL                               1          1  ok
+  mv_lib_open(c, 1000): too old, NULL                     1          1  ok
+  mv_lib_open(nothere): NULL                              1          1  ok
+  opened twice: the same                                  1          1  ok
+  closed twice: c stays (resident)                        3          3  ok
+tasks: none left                                          1          1  ok
+memory: all back                                    3500468    3500468  ok
+O2PROC END 0 WRONG
+KERNEL HALT 0
