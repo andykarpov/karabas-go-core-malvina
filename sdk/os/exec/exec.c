@@ -32,6 +32,9 @@ void *mv_alloc(uint32_t size, uint32_t flags)
 }
 int32_t *__mv_errno(void) { return &K_PUB->cur->errno_; }
 
+/* libc's block of the calling task's process: a field of the process's first task (os/libc/proc.c) */
+void **__mv_proc_libc(void) { return &K_PUB->tasks[K_PUB->cur->process & 0xFF].libc; }
+
 /* 64-bit time without the kernel: the kernel keeps the high word (every tick) */
 uint64_t mv_time_us(void)
 {

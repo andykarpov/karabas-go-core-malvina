@@ -11,6 +11,7 @@
 	KC	mv_yield, K_YIELD
 	KC	mv_task_spawn, K_SPAWN
 	KC	mv_task_exit, K_EXIT
+	KC	mv_proc_exit, K_PEXIT
 	KC	__mv_reap, K_REAP
 	KC	mv_task_kill, K_KILL
 	KC	mv_task_info, K_INFO

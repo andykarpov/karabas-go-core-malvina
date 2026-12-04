@@ -1,10 +1,9 @@
-/* О2: the TLS block of a task, made at its first libc call (libc_tls.S): mv_alloc (owned by the task,
+/* О2: the TLS block of a task, made at its first libc call (tp.S): mv_alloc (owned by the task,
  * so it goes when the task ends), filled from the module's template by picolibc's _init_tls. */
 #include <stdint.h>
 #include "os/kabi.h"
 
-void *mv_alloc(uint32_t size, uint32_t flags);   /* exec slots (imports) */
-void mv_task_exit(int32_t code);
+#include "exec.h"
 void _init_tls(void *tls);
 extern char __tls_size[];
 #define TP_OFFSET 0x7000                           /* as picolibc's _set_tls (m68k) */

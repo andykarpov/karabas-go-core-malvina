@@ -53,6 +53,17 @@ static mv_tid_t start(const char *path, int k, const char *more, int8_t prio)
 	struct mv_exec e = { sizeof e, path, argv, env, 0, { -1, -1, -1 }, 0, prio, { 0 } };
 	return mv_exec(&e);
 }
+static mv_tid_t run2(const char *path, const char *what, const char *tag)
+{
+	const char *argv[] = { path, what, tag, 0 };
+	struct mv_exec e = { sizeof e, path, argv, 0, 0, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
+	return mv_exec(&e);
+}
+static int32_t code_of(mv_tid_t t)
+{
+	int32_t code = -1000;
+	return t > 0 && mv_proc_wait(t, &code, 2000000) == t ? code : -1000;
+}
 static int32_t exec_err(const char *path, const char *cwd, uint32_t flags)
 {
 	const char *argv[] = { path, 0 };
@@ -260,12 +271,28 @@ int32_t k_init_task(void *arg)
 	check("MV_EXEC_DETACH: MV_ENOSYS until О3", exec_err("args", 0, MV_EXEC_DETACH), MV_ENOSYS);
 	check("  nothing loaded or loading", nlibs(), 2);
 
+	/* the libc state of a process (os/libc), sio of gcc and of vbcc; the console lines: run.sh */
+	check("dos: read / write / close / seek of the console", dos[3] && dos[4] && dos[2] && dos[5], 1);
+	const char *sio[2] = { "sio", "siov" };
+	for (int i = 0; i < 2; i++) {
+		char what[64];
+		mv_tid_t x = run2(sio[i], "line", i ? "C" : "A"), y = run2(sio[i], "line", i ? "D" : "B");
+		snprintf(what, sizeof what, "%s: two print half lines at once", sio[i]);
+		check(what, code_of(x) == 0 && code_of(y) == 0, 1);
+		x = run2(sio[i], "nonl", i ? "Q" : "P"), y = run2(sio[i], "nonl", i ? "S" : "R");
+		check("  exit flushes, its own atexit: codes 7", code_of(x) == 7 && code_of(y) == 7, 1);
+		check("  a thread's malloc outlives the thread", code_of(run2(sio[i], "thread", "T")), 0);
+		check("  exit() in a thread ends the process", code_of(run2(sio[i], "texit", "X")), 57);
+		check("  memory back", sram_free(), m0);
+		check("  tasks back", ntasks(), t0);
+	}
+
 	/* mv_lib_open by this (the first) process */
 	mv_lib_t *l = mv_lib_open("c", 7);
 	check("mv_lib_open(c, 7)", l != 0, 1);
 	unsigned long (*len)(const char *) = l ? (unsigned long (*)(const char *))mv_lib_slot(l, 6) : 0;
 	check("  slot 6 = strlen", len ? (long)len("Malvina") : -1, 7);
-	check("  a slot past the end: NULL", l && !mv_lib_slot(l, 8), 1);
+	check("  a slot past the end: NULL", l && !mv_lib_slot(l, 100), 1);
 	check("  mv_lib_open(c, 1000): too old, NULL", mv_lib_open("c", 1000) == 0, 1);
 	check("  mv_lib_open(nothere): NULL", mv_lib_open("nothere", 1) == 0, 1);
 	mv_lib_t *l2 = mv_lib_open("c", 1);

@@ -77,3 +77,7 @@ include "os/exec_types.h"
 # --- wall clock (the RTC), libc's time() / settimeofday()
 46 int64_t mv_clock(void)  # seconds since 1970 UTC
 47 mv_err_t mv_clock_set(int64_t t)
+
+# --- processes (О2): the end of the whole process from any of its tasks; libc's state of the process
+48 void mv_proc_exit(int32_t code)  # the process ends with this code (libc's exit); does not return
+49 void **__mv_proc_libc(void)  # the address of the process's libc pointer (NULL until libc sets it)

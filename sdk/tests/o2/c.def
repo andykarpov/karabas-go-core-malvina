@@ -7,3 +7,24 @@ lib c 7
 5 long strtol(const char *s, char **end, int base)  # errno
 6 unsigned long strlen(const char *s)
 7 int strcmp(const char *a, const char *b)
+# О2: stdio and exit of a process (os/libc), the heap
+8 int printf(const char *fmt, ...)  # stdout of the process
+9 int fprintf(FILE *f, const char *fmt, ...)
+10 int puts(const char *s)
+11 int fputs(const char *s, FILE *f)
+12 int fputc(int c, FILE *f)
+13 int putchar(int c)
+14 int fflush(FILE *f)  # NULL: every FILE of the process
+15 int setvbuf(FILE *f, char *buf, int mode, unsigned long size)
+16 FILE **__mv_stdio(void)  # stdin / stdout / stderr of the process (the macros of stdio.h)
+17 void exit(int code)  # atexit functions, FILEs flushed, the process ends (from any task)
+18 int atexit(void (*fn)(void))
+19 void _exit(int code)
+20 void *malloc(unsigned long n)  # owned by the process
+21 void free(void *p)
+22 void *calloc(unsigned long n, unsigned long size)
+23 void *realloc(void *p, unsigned long n)
+24 int fgetc(FILE *f)
+25 int vfprintf(FILE *f, const char *fmt, va_list ap)
+26 void *memset(void *d, int c, unsigned long n)
+27 void *memcpy(void *d, const void *s, unsigned long n)

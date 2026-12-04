@@ -3,19 +3,13 @@
 # exec / kernel sources (each must fail).
 #   run.sh <build dir> <emulator> <cross> "<cflags>" "<ld + flags>" "<objects>" "<libraries>"
 #   (the Makefile gives them; <objects> = the kernel image's objects, the os/ ones replaceable by name)
-# A pass: exactly one "O2PROC END 0 WRONG", "KERNEL HALT 0", the two crashes the test makes, no PANIC.
+# A pass: passes.sh.
 set -e
 OP=$1; EMU=$2; CROSS=$3; KCFLAGS=$4; LDCMD=$5; OBJS=$6; LIBS=$7
 HERE=$(cd "$(dirname "$0")" && pwd)
 OS=$HERE/../../os
 
-passes() {   # $1 = .mvx
-	timeout 120 "$EMU" --load "$1" --frames 900 --quiet --debug-fifo 8 > "$OP/run_out.txt" 2>&1 || true
-	local o=$OP/run_out.txt
-	! grep -q 'DEBUG FIFO\|\[DEBUG:' "$o" && [ "$(grep -c '^O2PROC END' "$o")" = 1 ] && grep -qx 'O2PROC END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
-		&& grep -q "^CRASH task .* 'argsv': illegal instruction (vector 4)" "$o" \
-		&& grep -q "^CRASH task .* 'needbad': illegal instruction (vector 4)" "$o" && ! grep -q PANIC "$o"
-}
+. "$HERE/passes.sh"
 
 passes "$OP/o2proc.mvx" || { grep -v ' ok$' "$OP/run_out.txt"; echo "o2proc: FAILED"; exit 1; }
 grep -c ' ok$' "$OP/run_out.txt" | sed 's/^/o2proc: /; s/$/ checks ok/'
@@ -53,5 +47,6 @@ mutant "only the spawning task reaps a child process" kernel/task.c 's/if (t->pr
 mutant "an orphan by its starting task, not the process" kernel/task.c 's/if (pp \&\& pp->state != T_DONE) k_signal_task(p \&\& p->state != T_DONE ? p : pp, MV_SIG_CHILD);/if (p) k_signal_task(p, MV_SIG_CHILD);/'
 mutant "mv_proc_wait takes a child mv_exec waits for" exec/proc.c 's/if (!procs\[i\].given) { starting = 1; continue; }/(void)0;/'
 mutant "waiters do not wait for a loading library" exec/libs.c 's/set_waits((int8_t)i);/mv_permit(); return MV_ELIBBAD;/'
+mutant "exit() of a thread ends only the thread" kernel/task.c 's/^\ttask_end(p, (int32_t)a\[0\]);/\ttask_end(c, (int32_t)a[0]);/'
 mutant "a cycle seen only within one task" exec/libs.c 's/^\t\te = next;$/\t\te = -1;/'
 echo "o2proc: $n mutations of exec / the kernel caught"

@@ -363,6 +363,15 @@ static int32_t c_exit(uint32_t *a, struct k_task *c)
 	return K_GONE;
 }
 
+static int32_t c_pexit(uint32_t *a, struct k_task *c)      /* the caller's process ends with this code */
+{
+	struct k_task *p = k_find(c->process);
+	if (!p || p->state == T_DONE) p = c;
+	halt_code = (int32_t)a[0];
+	task_end(p, (int32_t)a[0]);     /* the caller (one of its tasks) with it */
+	return K_GONE;
+}
+
 static int32_t c_reap(uint32_t *a, struct k_task *c)       /* (id, int32_t *code): MV_EAGAIN = not yet */
 {
 	struct k_task *t = k_find((mv_tid_t)a[0]);
@@ -515,7 +524,7 @@ static int32_t c_sigcheck(uint32_t *a, struct k_task *c)
 
 static int32_t c_alloc(uint32_t *a, struct k_task *c)
 {
-	return (int32_t)k_alloc(a[0], a[1], (a[1] & MV_MEM_SHARED) ? 0 : c->id);
+	return (int32_t)k_alloc(a[0], a[1], (a[1] & MV_MEM_SHARED) ? 0 : (a[1] & MV_MEM_PROCESS) ? c->process : c->id);
 }
 
 static int32_t c_free(uint32_t *a, struct k_task *c)
@@ -587,7 +596,7 @@ int32_t k_call(void)
 	struct k_task *c = CUR;
 	uint32_t n = c->ctx.d[0];
 	uint32_t *a = (uint32_t *)(c->ctx.usp + 4);    /* above the return address of the exec stub */
-	k_fn f = n < K_PORT_CREATE ? calls[n] : n < K_NCALLS ? k_obj_calls[n - K_PORT_CREATE] : 0;
+	k_fn f = n < K_PORT_CREATE ? calls[n] : n <= K_CLOCKSET ? k_obj_calls[n - K_PORT_CREATE] : n == K_PEXIT ? c_pexit : 0;
 	int32_t r = f ? f(a, c) : MV_ENOSYS;
 	if (c->state == T_RUN) {                /* waiting: whoever wakes it writes d0; ended: nothing */
 		c->ctx.d[0] = (uint32_t)r;

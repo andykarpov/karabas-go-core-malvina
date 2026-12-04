@@ -9,7 +9,7 @@
 
 void __mv_kdebug(const char *s);
 extern const uint8_t o2_libc[], o2_libc_end[], o2_pg[], o2_pg_end[], o2_pv[], o2_pv_end[];
-extern const uint8_t __lib_table_exec[];         /* exec's slot table (exec_table.S) */
+extern const uint8_t __lib_table_exec[], __lib_table_dos[];   /* exec's / dos's slot tables */
 
 static int bad;
 static void say(const char *f, ...)
@@ -28,7 +28,7 @@ static void check(const char *what, long got, long want)
 }
 
 /* the libraries in memory (the registry of О2.4 comes later) */
-static struct mvx2_lib libs[2];
+static struct mvx2_lib libs[3];
 static int nlibs;
 static int give_system;                         /* a library's block belongs to the system */
 static void *e_alloc(uint32_t size, void *c)
@@ -62,13 +62,14 @@ int32_t k_init_task(void *arg)
 {
 	(void)arg;
 	struct mvx2_loaded C, PG, PV;
-	libs[0].id = 1; libs[0].nslots = *(const uint32_t *)__lib_table_exec; libs[0].table = __lib_table_exec; nlibs = 1;
+	libs[0].id = 1; libs[0].nslots = *(const uint32_t *)__lib_table_exec; libs[0].table = __lib_table_exec;
+	libs[1].id = 2; libs[1].nslots = *(const uint32_t *)__lib_table_dos; libs[1].table = __lib_table_dos; nlibs = 2;
 	give_system = 1;
 	int32_t r = mvx2_load(o2_libc, (uint32_t)(o2_libc_end - o2_libc), &env, &C);
 	check("libc module loads", r, 0);
 	if (r) goto end;
 	say("libc: %s at %06lx, %lu bytes, %lu slots\n", C.name, (unsigned long)C.mem, (unsigned long)C.size, (unsigned long)C.nslots);
-	libs[1].id = C.lib_id; libs[1].nslots = C.nslots; libs[1].table = (const uint8_t *)C.table; nlibs = 2;
+	libs[2].id = C.lib_id; libs[2].nslots = C.nslots; libs[2].table = (const uint8_t *)C.table; nlibs = 3;
 	give_system = 0;
 	check("gcc program loads", mvx2_load(o2_pg, (uint32_t)(o2_pg_end - o2_pg), &env, &PG), 0);
 	check("vbcc program loads", mvx2_load(o2_pv, (uint32_t)(o2_pv_end - o2_pv), &env, &PV), 0);

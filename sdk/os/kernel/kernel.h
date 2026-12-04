@@ -77,6 +77,7 @@ struct k_task {
 	uint64_t cpu_us;
 	void *tls;                      /* TLS pointer of libc (block + 0x7000), set by libc in user mode (О2) */
 	mv_tid_t pproc;                 /* the process of the task that spawned it (a child process ends as an orphan with it) */
+	void *libc;                     /* the first task of a process: libc's block of the process (exec __mv_proc_libc) */
 	char name[32];                  /* last: gdb.c finds it at task_size - 32 */
 };
 #include <stddef.h>

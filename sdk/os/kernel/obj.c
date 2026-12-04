@@ -502,7 +502,7 @@ void k_obj_task_end(struct k_task *t)
 		if (vb[i].owner == id) vremove(i);
 }
 
-const k_fn k_obj_calls[K_NCALLS - K_PORT_CREATE] = {
+const k_fn k_obj_calls[K_CLOCKSET + 1 - K_PORT_CREATE] = {
 	c_port_create, c_port_delete, c_port_find, c_port_signal, c_msg_put, c_msg_get, c_msg_reply,
 	c_sem_create, c_sem_delete, c_sem_obtain, c_sem_try, c_sem_release,
 	c_valloc, c_vfree, c_timer_start, c_timer_stop, c_clock, c_clockset,
