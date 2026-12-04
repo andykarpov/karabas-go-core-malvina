@@ -23,6 +23,7 @@ typedef int32_t mv_err_t;               /* >= 0 ok, < 0 MV_E* */
 #define MV_ESRCH     -3                 /* no such task / process (it has ended) */
 #define MV_EINTR     -4                 /* a wait ended by a signal or a break */
 #define MV_EIO       -5                 /* device error */
+#define MV_ENOEXEC   -8                 /* not an MVX2 file of this OS, or a damaged one (О2) */
 #define MV_EBADF     -9                 /* not an open descriptor / handle */
 #define MV_ENOMEM   -12                 /* no memory */
 #define MV_EACCES   -13                 /* read-only, protected */
@@ -37,6 +38,7 @@ typedef int32_t mv_err_t;               /* >= 0 ok, < 0 MV_E* */
 #define MV_ENOSPC   -28                 /* no space on the volume */
 #define MV_EPIPE    -32                 /* the other end of a pipe is closed */
 #define MV_ERANGE   -34                 /* a value / buffer too small */
+#define MV_ELIBBAD  -84                 /* a library it needs: none, too old (few slots), or an empty slot (О2) */
 #define MV_ENOSYS   -88                 /* not in this version of the OS */
 #define MV_ENOTEMPTY -90
 #define MV_ETIMEDOUT -116               /* a wait with a timeout ended without the event */

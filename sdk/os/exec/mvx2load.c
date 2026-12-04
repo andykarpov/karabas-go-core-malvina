@@ -14,6 +14,41 @@ static uint32_t slot_of(const struct mvx2_lib *l, uint32_t slot)
 	return be32(l->table + 4 * slot);
 }
 
+/* the header's counts fit the file: the offset of the requires, or 0 */
+static uint32_t req_offset(const uint8_t *f, uint32_t len)
+{
+	if (len < 64 || be32(f) != 0x4D565832u || be16(f + 4) != 1 || be32(f + 8) != 64) return 0;
+	uint32_t isz = be32(f + 12), nrel = be32(f + 28), nimp = be32(f + 32), nreq = be32(f + 36), room = len - 64;
+	if ((isz & 3) || isz > room) return 0;
+	room -= isz;
+	if (nrel > room / 4) return 0;
+	room -= 4 * nrel;
+	if (nimp > room / 8) return 0;
+	room -= 8 * nimp;
+	if (nreq > room / 4) return 0;
+	return 64 + isz + 4 * nrel + 8 * nimp;
+}
+
+int32_t mvx2_peek(const uint8_t *f, uint32_t len, uint32_t *stack_size, uint16_t *flags, uint8_t *lib_id)
+{
+	if (!req_offset(f, len)) return MVX2_EFORMAT;
+	*stack_size = be32(f + 20);
+	*flags = be16(f + 6);
+	*lib_id = (be16(f + 6) & 1) ? f[46] : 0;
+	return 0;
+}
+
+int32_t mvx2_requires(const uint8_t *f, uint32_t len, int32_t (*need)(uint8_t id, uint16_t slots, void *ctx), void *ctx)
+{
+	uint32_t q = req_offset(f, len);
+	if (!q) return MVX2_EFORMAT;
+	for (uint32_t i = 0, n = be32(f + 36); i < n; i++) {
+		int32_t r = need(f[q + 4 * i], be16(f + q + 4 * i + 2), ctx);
+		if (r) return r;
+	}
+	return 0;
+}
+
 int32_t mvx2_load(const uint8_t *f, uint32_t len, const struct mvx2_env *env, struct mvx2_loaded *out)
 {
 	if (len < 64 || be32(f) != 0x4D565832u || be16(f + 4) != 1 || be32(f + 8) != 64) return MVX2_EFORMAT;

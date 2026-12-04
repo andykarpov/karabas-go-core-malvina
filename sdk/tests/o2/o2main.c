@@ -9,7 +9,7 @@
 
 void __mv_kdebug(const char *s);
 extern const uint8_t o2_libc[], o2_libc_end[], o2_pg[], o2_pg_end[], o2_pv[], o2_pv_end[];
-extern const uint8_t __lib_table[];              /* exec's slot table (exec_table.S) */
+extern const uint8_t __lib_table_exec[];         /* exec's slot table (exec_table.S) */
 
 static int bad;
 static void say(const char *f, ...)
@@ -62,7 +62,7 @@ int32_t k_init_task(void *arg)
 {
 	(void)arg;
 	struct mvx2_loaded C, PG, PV;
-	libs[0].id = 1; libs[0].nslots = *(const uint32_t *)__lib_table; libs[0].table = __lib_table; nlibs = 1;
+	libs[0].id = 1; libs[0].nslots = *(const uint32_t *)__lib_table_exec; libs[0].table = __lib_table_exec; nlibs = 1;
 	give_system = 1;
 	int32_t r = mvx2_load(o2_libc, (uint32_t)(o2_libc_end - o2_libc), &env, &C);
 	check("libc module loads", r, 0);

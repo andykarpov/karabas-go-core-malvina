@@ -32,9 +32,16 @@ struct mvx2_loaded {
 	char name[32];
 };
 
-#define MVX2_EFORMAT  -20               /* not MVX2, or a count / offset outside the file */
-#define MVX2_ENOLIB   -21               /* a required library is not loaded, or has too few slots */
+#define MVX2_EFORMAT  -8                /* = MV_ENOEXEC: not MVX2, or a count / offset outside the file */
+#define MVX2_ENOLIB   -84               /* = MV_ELIBBAD: a required library is not loaded, too few slots, an empty slot */
 #define MVX2_ENOMEM   -2                /* = MV_ENOMEM */
+
+/* the libraries a file needs: calls need(id, slots, ctx) for each; 0, MVX2_EFORMAT, or the first
+ * nonzero result of need (the caller loads / references them before mvx2_load) */
+int32_t mvx2_requires(const uint8_t *f, uint32_t len, int32_t (*need)(uint8_t id, uint16_t slots, void *ctx), void *ctx);
+
+/* the stack and flags of a file before loading it (the size of the first task's stack); 0 or MVX2_EFORMAT */
+int32_t mvx2_peek(const uint8_t *f, uint32_t len, uint32_t *stack_size, uint16_t *flags, uint8_t *lib_id);
 
 /* load the file f (len bytes): check it all, allocate, copy, clear the bss, relocate, bind. 0 or MVX2_E*;
  * on an error nothing stays allocated. */
