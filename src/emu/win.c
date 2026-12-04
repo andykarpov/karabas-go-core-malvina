@@ -9,6 +9,7 @@
  * The headless build (build/malvina-emu) has none of this and does not link SDL. */
 #include <SDL2/SDL.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include "malvina.h"
 #include "win.h"
 
@@ -59,9 +60,19 @@ static void capture(int on)
 /* show a frame, take the input, keep the pace; 0: the window was closed */
 int win_frame(const uint8_t *rgb, int w, int h, double frame_us)
 {
-	SDL_UpdateTexture(tex, &(SDL_Rect){ 0, 0, w, h }, rgb, 1024 * 3);
+	SDL_UpdateTexture(tex, &(SDL_Rect){ 0, 0, w, h }, rgb, w * 3);   /* video_render: rows of w pixels, packed */
 	SDL_RenderClear(ren);
 	SDL_RenderCopy(ren, tex, &(SDL_Rect){ 0, 0, w, h }, 0);
+	if (getenv("MALVINA_WIN_SHOT")) {        /* test: what the window drew, read back (src/emu/wintest.sh) */
+		static uint8_t back[1024 * 768 * 3];
+		SDL_Texture *t = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_TARGET, w, h);
+		SDL_SetRenderTarget(ren, t);
+		SDL_RenderCopy(ren, tex, &(SDL_Rect){ 0, 0, w, h }, 0);
+		SDL_RenderReadPixels(ren, 0, SDL_PIXELFORMAT_RGB24, back, w * 3);
+		SDL_SetRenderTarget(ren, 0);
+		SDL_DestroyTexture(t);
+		png_write(getenv("MALVINA_WIN_SHOT"), back, w, h);
+	}
 	SDL_RenderPresent(ren);
 	if (audio && an) {
 		if (SDL_GetQueuedAudioSize(audio) < 48000 * 4 / 5)   /* keep under 200 ms of lag */

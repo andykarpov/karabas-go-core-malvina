@@ -82,6 +82,7 @@ check: all $(EMU)
 	@$(MAKE) -s apicheck
 	@$(MAKE) -s ktest
 	@$(MAKE) -s gdbtest
+	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
 apicheck: $(PICO)/lib/libc.a
