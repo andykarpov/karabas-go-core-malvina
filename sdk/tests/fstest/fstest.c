@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include "ff.h"
+#include "mv.h"
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -21,6 +22,7 @@ static void at_end(void) { printf("atexit ran\n"); }
 int main(void)
 {
 	char line[128];
+	printf("disk: %lu sectors\n", (unsigned long)mv_blk_sectors());   /* the two-disk mode too: the image's own size */
 	/* the host's file */
 	FILE *f = fopen("HOST.TXT", "r");
 	CHECK(f, "open HOST.TXT: errno %d", errno);

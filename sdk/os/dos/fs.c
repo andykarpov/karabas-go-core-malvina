@@ -25,6 +25,7 @@
 #include "libs.h"
 #include "../kernel/kernel.h"
 #include "mv/hw.h"
+#include "os/sd2svc.h"
 
 mv_port_t *__mv_fs_port;
 void __mv_pause_us(uint32_t us);
@@ -52,21 +53,82 @@ static int blk_io(uint16_t cmd, uint32_t lba, void *buf, uint32_t n)
 	return 0;
 }
 
-DSTATUS disk_status(BYTE pdrv) { return pdrv || !(BLK_STATUS & 4) ? STA_NOINIT | STA_NODISK : 0; }
+/* ---- the disks (О3.6): pdrv 0 = the image (/disk); 1 = the SD2 card (/sd2) in the two-disk mode of BLK
+ * (docs/HW.md: SECTORS = FFFFFFFF, SD2 from sector 80000000, the service sector FFFFFFFE). A medium may
+ * change under fs (the OSD, the card slot): the service sector's counters say so. fs reads it at a BLK
+ * error and before a request when 100 ms have passed; a change makes the volume's open files stale (their
+ * FatFs blocks freed unflushed, MV_ESTALE), drops its cached sectors and mounts it anew. The firmware
+ * refuses writes to a changed medium until the service sector is read: what fs held for the old medium
+ * never reaches the new one. Without the two-disk mode (older firmware): the image only; a change of
+ * SECTORS counts as a change of the medium. */
+#define NV 2
+static struct vol {
+	FATFS fs;
+	const char *name;               /* the mount point under "/" */
+	uint32_t base;                  /* its first sector in BLK */
+	uint32_t sectors;               /* 0: no medium */
+	uint32_t seen;                  /* the service sector's counter of it, last seen */
+	uint32_t changes;               /* mv_volume.changes */
+	uint8_t wp;
+} vols[NV] __attribute__((aligned(4))) = { { .name = "disk" }, { .name = "sd2", .base = SD2SVC_SD2_BASE } };
+static int two_disks;                   /* the firmware's two-disk mode */
+static uint32_t media_pending;          /* changed volumes (bits), not yet dealt with */
+static uint64_t media_at;               /* when the service sector was last read */
+uint32_t __mv_fs_media_poll_us = 100000;   /* the tests may stop it */
+
+static int vol_known(uint32_t d) { return d < NV && (d == 0 || two_disks); }
+DSTATUS disk_status(BYTE pdrv)
+{
+	if (!vol_known(pdrv) || !vols[pdrv].sectors) return STA_NOINIT | STA_NODISK;
+	return vols[pdrv].wp ? STA_PROTECT : 0;
+}
 DSTATUS disk_initialize(BYTE pdrv) { return disk_status(pdrv); }
+
+/* the service sector -> the volumes; changed ones go into media_pending. 0: not read */
+static int media_poll(void)
+{
+	static struct sd2svc sv __attribute__((aligned(4)));
+	media_at = mv_time_us();
+	uint32_t sec[NV] = { 0, 0 }, cnt[NV] = { 0, 0 }, wp[NV] = { 0, 0 };
+	if (!two_disks) {
+		sec[0] = (BLK_STATUS & 4) ? BLK_SECTORS : 0;
+		cnt[0] = vols[0].seen + (sec[0] != vols[0].sectors);
+	} else {
+		if (blk_io(1, SD2SVC_SECTOR, &sv, 1) || sv.magic != SD2SVC_MAGIC) return 0;
+		sec[0] = sv.img_sectors; cnt[0] = sv.img_changes; wp[0] = sv.img_wp;
+		sec[1] = sv.sd2_sectors; cnt[1] = sv.sd2_changes; wp[1] = sv.sd2_wp;
+	}
+	for (int d = 0; d < NV; d++) {
+		if (!vol_known(d)) continue;
+		if (cnt[d] != vols[d].seen || sec[d] != vols[d].sectors) media_pending |= 1u << d;
+		vols[d].seen = cnt[d];
+		vols[d].sectors = sec[d];
+		vols[d].wp = (uint8_t)wp[d];
+	}
+	return 1;
+}
+static void media_start(void)
+{
+	two_disks = (BLK_STATUS & 4) && BLK_SECTORS == 0xFFFFFFFFu;
+	if (two_disks && !media_poll()) two_disks = 0;  /* no service sector: one disk that big */
+	if (!two_disks) media_poll();
+	media_pending = 0;                      /* what is there at the start is no change */
+}
+
 /* the sector cache: single sectors only (what FatFs reads one at a time: the FAT, directories), write-
  * through (a write goes to the disk at once and refreshes a cached copy), so the order of writes on the
- * disk stays FatFs's own. Whole runs of data go past it. Dropped when the medium may have changed. */
+ * disk stays FatFs's own. Whole runs of data go past it. Keyed by the BLK sector; a volume's sectors are
+ * dropped when its medium changes. */
 #define CACHE_N 32
 static struct { uint32_t lba, age; uint8_t used; } cache[CACHE_N];
 static uint8_t cache_data[CACHE_N][512] __attribute__((aligned(4)));
-static uint32_t cache_clock, cache_sectors;
+static uint32_t cache_clock;
 uint32_t __mv_fs_cache_hits, __mv_fs_cache_misses;     /* the tests */
 
-static void cache_check(void)            /* another image in the OSD: the size changes (О3.6: the service sector's counters) */
+static void cache_drop(uint32_t d)
 {
-	uint32_t n = (BLK_STATUS & 4) ? BLK_SECTORS : 0;
-	if (n != cache_sectors) { memset(cache, 0, sizeof cache); cache_sectors = n; }
+	for (int i = 0; i < CACHE_N; i++)
+		if (cache[i].used && (cache[i].lba >= SD2SVC_SD2_BASE) == (d == 1)) cache[i].used = 0;
 }
 static int cache_find(uint32_t lba)
 {
@@ -98,12 +160,20 @@ static DRESULT blk_read(BYTE *buff, LBA_t sector, UINT count)
 	}
 	return RES_OK;
 }
+/* a BLK error: was it a change of the medium? Until fs has dealt with it (media_apply, after the FatFs
+ * call), nothing more goes to that volume */
+static DRESULT blk_failed(void)
+{
+	media_poll();
+	return RES_ERROR;
+}
 DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count)
 {
-	if (pdrv) return RES_PARERR;
-	cache_check();
-	if (count != 1) return blk_read(buff, sector, count);
-	int i = cache_find(sector);
+	if (!vol_known(pdrv)) return RES_PARERR;
+	if (media_pending & (1u << pdrv)) return RES_ERROR;
+	uint32_t lba = vols[pdrv].base + (uint32_t)sector;
+	if (count != 1) return blk_read(buff, lba, count) ? blk_failed() : RES_OK;
+	int i = cache_find(lba);
 	if (i >= 0) {
 		memcpy(buff, cache_data[i], 512);
 		cache[i].age = ++cache_clock;
@@ -111,9 +181,9 @@ DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count)
 		return RES_OK;
 	}
 	__mv_fs_cache_misses++;
-	DRESULT r = blk_read(buff, sector, 1);
-	if (r == RES_OK) cache_put(sector, buff);
-	return r;
+	if (blk_read(buff, lba, 1)) return blk_failed();
+	cache_put(lba, buff);
+	return RES_OK;
 }
 static DRESULT blk_write(const BYTE *buff, LBA_t sector, UINT count)
 {
@@ -126,23 +196,24 @@ static DRESULT blk_write(const BYTE *buff, LBA_t sector, UINT count)
 }
 DRESULT disk_write(BYTE pdrv, const BYTE *buff, LBA_t sector, UINT count)
 {
-	if (pdrv) return RES_PARERR;
-	cache_check();
-	DRESULT r = blk_write(buff, sector, count);
+	if (!vol_known(pdrv)) return RES_PARERR;
+	if (media_pending & (1u << pdrv)) return RES_ERROR;
+	uint32_t lba = vols[pdrv].base + (uint32_t)sector;
+	DRESULT r = blk_write(buff, lba, count);
 	for (UINT k = 0; k < count; k++) {    /* cached copies: the new data, or gone if the write failed */
-		int i = cache_find(sector + k);
+		int i = cache_find(lba + k);
 		if (i < 0) continue;
 		if (r == RES_OK) memcpy(cache_data[i], buff + 512 * k, 512);
 		else cache[i].used = 0;
 	}
-	return r;
+	return r == RES_OK ? r : blk_failed();
 }
 DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void *buff)
 {
-	if (pdrv) return RES_PARERR;
+	if (!vol_known(pdrv)) return RES_PARERR;
 	switch (cmd) {
 	case CTRL_SYNC: return RES_OK;
-	case GET_SECTOR_COUNT: *(LBA_t *)buff = BLK_SECTORS; return RES_OK;
+	case GET_SECTOR_COUNT: *(LBA_t *)buff = vols[pdrv].sectors; return RES_OK;
 	case GET_SECTOR_SIZE: *(WORD *)buff = 512; return RES_OK;
 	case GET_BLOCK_SIZE: *(DWORD *)buff = 1; return RES_OK;
 	}
@@ -190,8 +261,7 @@ static DWORD fat_pack(int64_t t)                 /* UTC -> local */
 DWORD get_fattime(void) { return fat_pack(mv_clock()); }
 
 /* ---- volumes */
-static FATFS vol_disk __attribute__((aligned(4)));
-_Static_assert(offsetof(FATFS, win) % 2 == 0, "BLK writes to an even address");
+_Static_assert(offsetof(struct vol, fs) == 0 && offsetof(FATFS, win) % 2 == 0, "BLK writes to an even address");
 _Static_assert(offsetof(FIL, buf) % 2 == 0, "BLK writes to an even address");
 
 static int32_t fr_err(FRESULT r)
@@ -219,9 +289,15 @@ static int32_t fat_path(const char *p, char *out)
 	const char *q = p;
 	while (*q == '/') q++;
 	if (*p == '/' && !*q) return 1;
-	if (strncmp(p, "/disk", 5) || (p[5] && p[5] != '/')) return MV_ENOENT;
-	p += 5;
-	out[0] = '0'; out[1] = ':'; out[2] = '/';
+	int d = 0;
+	size_t l = 0;
+	for (; d < NV; d++) {
+		l = strlen(vols[d].name);
+		if (vol_known(d) && p[0] == '/' && !strncmp(p + 1, vols[d].name, l) && (!p[l + 1] || p[l + 1] == '/')) break;
+	}
+	if (d == NV) return MV_ENOENT;
+	p += l + 1;
+	out[0] = (char)('0' + d); out[1] = ':'; out[2] = '/';
 	while (*p == '/') p++;
 	size_t n = strlen(p);
 	if (n + 4 > PATH_MAX_) return MV_EINVAL;
@@ -330,6 +406,8 @@ static struct fobj {
 	uint8_t refs;                   /* descriptors naming it; 0: free */
 	uint8_t kind, attr;
 	uint8_t rd, wr, append;         /* O_FILE: open for reading, for writing; MV_O_APPEND */
+	uint8_t vol;                    /* O_FILE / O_DIR: its volume (pdrv) */
+	uint8_t stale;                  /* its medium changed: f / d freed, every call MV_ESTALE but close */
 	uint32_t next;                  /* O_ROOT: the next volume to list */
 	FIL *f;                         /* O_FILE: fs's block */
 	DIR *d;                         /* O_DIR: fs's block */
@@ -344,11 +422,12 @@ static struct fdent {
 static void put_obj(struct fobj *o)    /* one descriptor less; the last one closes it */
 {
 	if (--o->refs) return;
-	if (o->kind == O_FILE) { f_close(o->f); mv_free(o->f); }
-	if (o->kind == O_DIR) { f_closedir(o->d); mv_free(o->d); }
+	if (o->kind == O_FILE && !o->stale) { f_close(o->f); mv_free(o->f); }
+	if (o->kind == O_DIR && !o->stale) { f_closedir(o->d); mv_free(o->d); }
 	o->f = 0;
 	o->d = 0;
 	o->kind = 0;
+	o->stale = 0;
 }
 static void drop_fd(struct fdent *e)
 {
@@ -359,7 +438,35 @@ static void drop_fd(struct fdent *e)
 static void sync_all(void)
 {
 	for (int i = 0; i < NOBJS; i++)
-		if (obj[i].refs && obj[i].kind == O_FILE && obj[i].wr) f_sync(obj[i].f);
+		if (obj[i].refs && obj[i].kind == O_FILE && obj[i].wr && !obj[i].stale) f_sync(obj[i].f);
+}
+/* the changed volumes (media_pending): their open files stale, their sectors out of the cache, mounted
+ * anew at the next use. Never inside a FatFs call. */
+static void media_apply(void)
+{
+	uint32_t m = media_pending;
+	media_pending = 0;
+	for (int d = 0; d < NV; d++) {
+		if (!(m >> d & 1)) continue;
+		vols[d].changes++;
+		cache_drop((uint32_t)d);
+		for (int i = 0; i < NOBJS; i++) {
+			struct fobj *o = &obj[i];
+			if (!o->refs || o->stale || o->vol != d || (o->kind != O_FILE && o->kind != O_DIR)) continue;
+			mv_free(o->f);          /* unflushed: its data was for the old medium */
+			mv_free(o->d);
+			o->f = 0;
+			o->d = 0;
+			o->stale = 1;
+		}
+		char dr[3] = { (char)('0' + d), ':', 0 };
+		f_mount(&vols[d].fs, dr, 0);    /* forgets the old medium (its file locks too) without a write */
+	}
+}
+static void media_due(void)             /* before a request: the service sector at most every MEDIA_POLL_US */
+{
+	if (mv_time_us() - media_at >= __mv_fs_media_poll_us) media_poll();
+	if (media_pending) media_apply();
 }
 static void reap_files(void)
 {
@@ -375,14 +482,14 @@ static struct fdent *fd_of(mv_tid_t proc, int32_t fd)
 	return 0;
 }
 
-static void stat_fill(struct mv_stat *st, uint32_t mode, uint64_t bytes, int64_t mtime, uint8_t attr)
+static void stat_fill(struct mv_stat *st, uint32_t mode, uint64_t bytes, int64_t mtime, uint8_t attr, uint32_t vol)
 {
 	memset(st, 0, sizeof *st);
 	st->size = sizeof *st;
 	st->mode = mode;
 	st->bytes = bytes;
 	st->mtime = mtime;
-	st->volume = 1;
+	st->volume = vol;                /* the id of mv_volumes: pdrv + 1; "/": 0 */
 	st->attr = attr & (AM_RDO | AM_HID | AM_SYS | AM_ARC);
 }
 static uint32_t mode_of(uint8_t attr) { return attr & AM_DIR ? MV_S_IFDIR | 0755 : MV_S_IFREG | (attr & AM_RDO ? 0444 : 0644); }
@@ -443,6 +550,7 @@ static int32_t do_open(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
 	if (fr != FR_OK) { mv_free(f); return fr_err(fr); }
 	if (f_stat(path, &fi) != FR_OK) fi.fdate = fi.ftime = fi.fattrib = 0;
 	o->kind = O_FILE;
+	o->vol = (uint8_t)(path[0] - '0');
 	o->f = f;
 	o->mtime = fat_time(fi.fdate, fi.ftime);
 	o->attr = fi.fattrib;
@@ -474,6 +582,7 @@ static int32_t do_opendir(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
 		if (fr != FR_OK) { mv_free(d); return fr_err(fr); }
 	}
 	o->kind = r == 1 ? O_ROOT : O_DIR;
+	o->vol = (uint8_t)(r == 1 ? 0 : path[0] - '0');
 	o->d = d;
 	o->next = 0;
 	new_fd(proc, fd, o);
@@ -481,9 +590,7 @@ static int32_t do_opendir(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
 }
 
 /* the volumes listed in "/" */
-static const char *const vol_names[] = { "disk" };
-#define NVOLS 1
-static int vol_present(uint32_t i) { return i == 0 && !disk_status(0); }
+static int vol_present(uint32_t d) { return !(disk_status((BYTE)d) & STA_NODISK); }
 
 static int32_t do_readdir(const struct fs_req *q, mv_tid_t t, struct fobj *o)
 {
@@ -491,11 +598,11 @@ static int32_t do_readdir(const struct fs_req *q, mv_tid_t t, struct fobj *o)
 	static struct mv_dirent e;
 	memset(&e, 0, sizeof e);
 	if (o->kind == O_ROOT) {
-		while (o->next < NVOLS && !vol_present(o->next)) o->next++;   /* only the present ones */
-		if (o->next >= NVOLS) return MV_ENOENT;
+		while (o->next < NV && !vol_present(o->next)) o->next++;   /* only the present ones */
+		if (o->next >= NV) return MV_ENOENT;
 		e.mode = MV_S_IFDIR | 0755;
 		e.attr = AM_DIR;
-		strcpy(e.name, vol_names[o->next++]);
+		strcpy(e.name, vols[o->next++].name);
 	} else {
 		static FILINFO fi;
 		FRESULT fr = f_readdir(o->d, &fi);
@@ -622,6 +729,7 @@ static int32_t do_names(const struct fs_req *q, mv_tid_t t)
 		int32_t r2 = path_of(t, q->path2, path2);
 		if (r2 < 0) return r2;
 		if (r2 == 1 || !path2[3]) return MV_EBUSY;
+		if (path[0] != path2[0]) return MV_EXDEV;   /* FatFs would take the new name on the old one's volume */
 		if ((fi.fattrib & AM_DIR) && in_subtree(path, path2)) return MV_EINVAL;   /* a directory into itself */
 		/* FatFs first: it refuses an open source (FR_LOCKED) and takes the same object under another
 		 * case as free; only FR_EXIST means another file is there, which then goes first (a cut between
@@ -658,12 +766,16 @@ static int32_t do_stat(const struct fs_req *q, mv_tid_t t)
 	int32_t r = path_of(t, q->path, path);
 	if (r < 0) return r;
 	struct mv_stat st;
-	if (r == 1 || !path[3]) stat_fill(&st, MV_S_IFDIR | 0755, 0, 0, AM_DIR);   /* "/", /disk itself */
+	if (r == 1) stat_fill(&st, MV_S_IFDIR | 0755, 0, 0, AM_DIR, 0);   /* "/" */
+	else if (!path[3]) {                    /* a volume itself: its medium there? */
+		if (disk_status((BYTE)(path[0] - '0')) & STA_NODISK) return MV_ENOMEDIUM;
+		stat_fill(&st, MV_S_IFDIR | 0755, 0, 0, AM_DIR, (uint32_t)(path[0] - '0' + 1));
+	}
 	else {
 		FILINFO fi;
 		FRESULT fr = f_stat(path, &fi);
 		if (fr != FR_OK) return fr_err(fr);
-		stat_fill(&st, mode_of(fi.fattrib), fi.fsize, fat_time(fi.fdate, fi.ftime), fi.fattrib);
+		stat_fill(&st, mode_of(fi.fattrib), fi.fsize, fat_time(fi.fdate, fi.ftime), fi.fattrib, (uint32_t)(path[0] - '0' + 1));
 	}
 	return st_out(q, t, &st);
 }
@@ -741,6 +853,57 @@ static int32_t do_inherit(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
 	return r < 0 ? r : cwd_put(proc, norm);
 }
 
+/* FS_VOLUMES: the ids of the volumes fs knows (present or not), up to n of them; their number */
+static int32_t do_volumes(const struct fs_req *q, mv_tid_t t)
+{
+	uint32_t ids[NV], n = 0;
+	for (uint32_t d = 0; d < NV; d++) if (vol_known(d)) ids[n++] = d + 1;
+	uint32_t k = q->n < n ? q->n : n;
+	if (k && (!in_ram(q->buf, k * 4) || !to_caller(t, q->buf, ids, k * 4))) return MV_EFAULT;
+	return (int32_t)n;
+}
+
+/* FS_VOLINFO: the volume as it is now (the service sector read first) */
+static int32_t do_volinfo(const struct fs_req *q, mv_tid_t t)
+{
+	uint32_t d = (uint32_t)q->fd - 1;
+	if (q->n < 8 || !in_ram(q->buf, q->n)) return MV_EINVAL;
+	if (!vol_known(d)) return MV_ENOENT;
+	media_poll();
+	if (media_pending) media_apply();
+	static struct mv_volume v;
+	memset(&v, 0, sizeof v);
+	v.id = d + 1;
+	v.flags = MV_VOL_REMOVABLE | (vols[d].wp ? MV_VOL_READONLY : 0) | (d == 0 ? MV_VOL_SYSTEM : 0);
+	v.changes = vols[d].changes;
+	v.mount[0] = '/';
+	strcpy(v.mount + 1, vols[d].name);
+	if (vols[d].sectors) {
+		v.flags |= MV_VOL_PRESENT;
+		char dr[3] = { (char)('0' + d), ':', 0 };
+		DWORD nfree;
+		FATFS *fs;
+		if (f_getfree(dr, &nfree, &fs) == FR_OK) {      /* not FAT: present, no file system */
+			uint64_t cl = (uint64_t)fs->csize * 512;
+			v.total_bytes = (fs->n_fatent - 2) * cl;
+			v.free_bytes = nfree * cl;
+			strcpy(v.fs, fs->fs_type == FS_FAT12 ? "FAT12" : fs->fs_type == FS_FAT16 ? "FAT16" : fs->fs_type == FS_FAT32 ? "FAT32" : "exFAT");
+			static char lb[40];
+			if (f_getlabel(dr, lb, 0) == FR_OK) {
+				size_t l = strlen(lb);
+				if (l > sizeof v.label - 1) {       /* cut on a whole UTF-8 character */
+					l = sizeof v.label - 1;
+					while (l && ((uint8_t)lb[l] & 0xC0) == 0x80) l--;
+				}
+				memcpy(v.label, lb, l);
+			}
+		}
+	}
+	uint32_t n = q->n < sizeof v ? q->n : sizeof v;
+	v.size = n;
+	return to_caller(t, q->buf, &v, n) ? 0 : MV_ESRCH;
+}
+
 /* the answer: inside forbid, only while the caller is alive (its request is on its stack) */
 static void answer(struct fs_req *r, mv_tid_t t, int32_t result, const struct fs_req *q)
 {
@@ -765,16 +928,22 @@ static int32_t fs_main(void *arg)
 	int32_t bit = mv_signal_alloc();
 	if (!port || bit < 0) return MV_ENOMEM;
 	blk_mask = 1u << bit;
-	f_mount(&vol_disk, "0:", 0);            /* mounted at the first use */
 	mv_forbid();
-	K_PUB->blk_task = mv_task_self();
+	K_PUB->blk_task = mv_task_self();       /* BLK's interrupt signals fs from here on */
 	K_PUB->blk_mask = blk_mask;
+	mv_permit();
+	media_start();
+	f_mount(&vols[0].fs, "0:", 0);          /* mounted at the first use */
+	f_mount(&vols[1].fs, "1:", 0);
+	mv_forbid();
 	__mv_fs_port = port;
 	mv_permit();
 	uint32_t pm = mv_port_signal(port);
 	while (!quit) {
 		if (!mv_wait(pm, FS_IDLE_US)) {         /* no request for a while: what FatFs holds goes to the disk */
+			media_due();
 			sync_all();
+			if (media_pending) media_apply();
 			continue;
 		}
 		for (;;) {
@@ -789,61 +958,74 @@ static int32_t fs_main(void *arg)
 			}
 			mv_permit();
 			if (!r) { if (t) continue; break; }
+			media_due();
 			reap_files();
 			if (q.m.type == FS_STAT || q.m.type == FS_OPENDIR || q.m.type == FS_OPEN || (q.m.type >= FS_UNLINK && q.m.type <= FS_CHATTR))
 				sync_all();             /* a name sees what the open files have written (size, time) */
+			if (media_pending) media_apply();
 			int32_t res;
 			struct fobj *o = 0;
 			struct fdent *e = 0;
 			int named = q.m.type == FS_OPEN || q.m.type == FS_STAT || q.m.type == FS_OPENDIR || q.m.type == FS_QUIT ||
 			            (q.m.type >= FS_UNLINK && q.m.type <= FS_CHATTR) || q.m.type >= FS_CHDIR;
 			cur_proc = proc;
-			int wr_op = q.m.type == FS_WRITE || q.m.type == FS_TRUNCATE;
-			int dir_op = q.m.type == FS_READDIR || q.m.type == FS_REWINDDIR;
-			if (!named && !(e = fd_of(proc, q.fd))) res = MV_EBADF;
-			else if ((o = e ? e->o : 0), o && dir_op && o->kind == O_FILE) res = MV_ENOTDIR;
-			else if (o && (q.m.type == FS_READ || q.m.type == FS_SEEK || wr_op || q.m.type == FS_FSYNC) && o->kind != O_FILE) res = MV_EISDIR;
-			else if (o && ((wr_op && !o->wr) || (q.m.type == FS_READ && !o->rd))) res = MV_EBADF;   /* not open for it */
-			else switch (q.m.type) {
-			case FS_OPEN: res = do_open(&q, t, proc); break;
-			case FS_CHDIR: res = do_chdir(&q, t, proc); break;
-			case FS_GETCWD: res = str_out(&q, t, cwd_get(proc)); break;
-			case FS_INHERIT: res = do_inherit(&q, t, proc); break;
-			case FS_OPENDIR: res = do_opendir(&q, t, proc); break;
-			case FS_STAT: res = do_stat(&q, t); break;
-			case FS_READ: res = do_read(&q, t, o); break;
-			case FS_SEEK: res = do_seek(&q, o); break;
-			case FS_READDIR: res = do_readdir(&q, t, o); break;
-			case FS_WRITE: res = do_write(&q, t, o); break;
-			case FS_TRUNCATE: res = do_truncate(&q, o); break;
-			case FS_FSYNC: res = fr_err(f_sync(o->f)); break;
-			case FS_UNLINK: case FS_RENAME: case FS_MKDIR: case FS_RMDIR: case FS_UTIME: case FS_CHATTR:
-				res = do_names(&q, t);
-				break;
-			case FS_REWINDDIR:
-				if (o->kind == O_DIR) res = fr_err(f_rewinddir(o->d));
-				else { o->next = 0; res = 0; }
-				break;
-			case FS_FSTAT: {
-				struct mv_stat st;
-				if (o->kind == O_FILE) stat_fill(&st, mode_of(o->attr), f_size(o->f), o->mtime, o->attr);
-				else stat_fill(&st, MV_S_IFDIR | 0755, 0, 0, AM_DIR);
-				res = st_out(&q, t, &st);
-				break;
-			}
-			case FS_QUIT:                   /* the tests: the kernel halts when nothing can run */
-				mv_forbid();
-				__mv_fs_port = 0;
-				K_PUB->blk_task = 0;
-				mv_permit();
-				quit = 1;
-				res = 0;
-				break;
-			case FS_CLOSE:
-				drop_fd(e);
-				res = 0;
-				break;
-			default: res = MV_ENOSYS;
+			for (int pass = 0;; pass++) {
+				o = 0;
+				e = 0;
+				int wr_op = q.m.type == FS_WRITE || q.m.type == FS_TRUNCATE;
+				int dir_op = q.m.type == FS_READDIR || q.m.type == FS_REWINDDIR;
+				if (!named && !(e = fd_of(proc, q.fd))) res = MV_EBADF;
+				else if ((o = e ? e->o : 0), o && o->stale && q.m.type != FS_CLOSE) res = MV_ESTALE;
+				else if ((o = e ? e->o : 0), o && dir_op && o->kind == O_FILE) res = MV_ENOTDIR;
+				else if (o && (q.m.type == FS_READ || q.m.type == FS_SEEK || wr_op || q.m.type == FS_FSYNC) && o->kind != O_FILE) res = MV_EISDIR;
+				else if (o && ((wr_op && !o->wr) || (q.m.type == FS_READ && !o->rd))) res = MV_EBADF;   /* not open for it */
+				else switch (q.m.type) {
+				case FS_OPEN: res = do_open(&q, t, proc); break;
+				case FS_CHDIR: res = do_chdir(&q, t, proc); break;
+				case FS_GETCWD: res = str_out(&q, t, cwd_get(proc)); break;
+				case FS_INHERIT: res = do_inherit(&q, t, proc); break;
+				case FS_VOLUMES: res = do_volumes(&q, t); break;
+				case FS_VOLINFO: res = do_volinfo(&q, t); break;
+				case FS_OPENDIR: res = do_opendir(&q, t, proc); break;
+				case FS_STAT: res = do_stat(&q, t); break;
+				case FS_READ: res = do_read(&q, t, o); break;
+				case FS_SEEK: res = do_seek(&q, o); break;
+				case FS_READDIR: res = do_readdir(&q, t, o); break;
+				case FS_WRITE: res = do_write(&q, t, o); break;
+				case FS_TRUNCATE: res = do_truncate(&q, o); break;
+				case FS_FSYNC: res = fr_err(f_sync(o->f)); break;
+				case FS_UNLINK: case FS_RENAME: case FS_MKDIR: case FS_RMDIR: case FS_UTIME: case FS_CHATTR:
+					res = do_names(&q, t);
+					break;
+				case FS_REWINDDIR:
+					if (o->kind == O_DIR) res = fr_err(f_rewinddir(o->d));
+					else { o->next = 0; res = 0; }
+					break;
+				case FS_FSTAT: {
+					struct mv_stat st;
+					if (o->kind == O_FILE) stat_fill(&st, mode_of(o->attr), f_size(o->f), o->mtime, o->attr, o->vol + 1u);
+					else stat_fill(&st, MV_S_IFDIR | 0755, 0, 0, AM_DIR, o->kind == O_DIR ? o->vol + 1u : 0);
+					res = st_out(&q, t, &st);
+					break;
+				}
+				case FS_QUIT:                   /* the tests: the kernel halts when nothing can run */
+					mv_forbid();
+					__mv_fs_port = 0;
+					K_PUB->blk_task = 0;
+					mv_permit();
+					quit = 1;
+					res = 0;
+					break;
+				case FS_CLOSE:
+					drop_fd(e);
+					res = 0;
+					break;
+				default: res = MV_ENOSYS;
+				}
+				if (!media_pending) break;
+				media_apply();          /* the medium changed under this call */
+				if (o && o->stale && q.m.type != FS_CLOSE) { res = MV_ESTALE; break; }
+				if (!named || pass) break;   /* a call on names met the old medium: once more, on the new one */
 			}
 			answer(r, t, res, &q);
 			if (quit) break;

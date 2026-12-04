@@ -142,3 +142,15 @@ mv_err_t __mv_fs_inherit(const int32_t *map, const char *dir)
 	struct fs_req r = { .buf = (void *)map, .path = dir };
 	return __mv_fs_call(&r, FS_INHERIT);
 }
+
+/* the volumes (О3.6): ids 1 = /disk, 2 = /sd2 (the two-disk mode of the firmware) */
+int32_t mv_volumes(uint32_t *ids, uint32_t max)
+{
+	struct fs_req r = { .buf = ids, .n = ids ? max : 0 };
+	return __mv_fs_call(&r, FS_VOLUMES);
+}
+mv_err_t mv_volume_info(uint32_t id, struct mv_volume *v)
+{
+	struct fs_req r = { .fd = (int32_t)id, .buf = v, .n = v ? v->size : 0 };
+	return __mv_fs_call(&r, FS_VOLINFO);
+}

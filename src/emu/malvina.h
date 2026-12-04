@@ -64,9 +64,16 @@ typedef struct {
 	int kbd_head, kbd_count;
 	uint16_t mouse_x, mouse_y, mouse_btn, mouse_wheel;
 
-	/* BLK */
-	FILE *disk;
-	uint32_t disk_sectors;
+	/* BLK: the image (med[0]) and, in the two-disk mode (--sd2, docs/HW.md), the SD2 card (med[1]) */
+	struct medium {
+		FILE *f[4];          /* the file (NULL: --sd2 none), the --*-alt ones ("swap": the next one) */
+		int cur, present;
+		uint32_t sectors, changes;
+		int latch;           /* writes refused until the service sector is read */
+	} med[2];
+	int two_disks, svc_armed;
+	char dbg_line[64];
+	int dbg_len;
 	uint32_t blk_lba, blk_addr;
 	uint16_t blk_count, blk_status;
 	uint64_t blk_done_us;

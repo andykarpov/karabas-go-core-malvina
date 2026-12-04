@@ -41,7 +41,7 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	case "$2" in exec/exec.c) obj=exec_c.o ;; exec/stubs.S) obj=exec_s.o ;; *) obj=${base%.*}.o ;; esac
 	sed "$3" "$src" > "$T/$base"
 	cmp -s "$src" "$T/$base" && { echo "o3fs: mutation '$1' changed nothing"; exit 1; }
-	${CROSS}gcc $KCFLAGS -Wno-error -w -I"$OS/kernel" -I"$(dirname "$src")" -c -o "$T/$obj" "$T/$base"
+	${CROSS}gcc -I"$(dirname "$src")" $KCFLAGS -Wno-error -w -I"$OS/kernel" -c -o "$T/$obj" "$T/$base"
 	local objs="" o found=0
 	for o in $OBJS; do
 		if [ "$(basename "$o")" = "$obj" ]; then objs="$objs $T/$obj"; found=1; else objs="$objs $o"; fi
@@ -62,7 +62,7 @@ mutant "a program from a volume not freed"    exec/proc.c 's/if (b->file) { mv_f
 mutant "fs copies to a dead caller"           dos/fs.c 's/int ok = __mv_alive(t);\n\tif (ok) memcpy/XX/; /^static int to_caller/,/^}/ s/\tint ok = __mv_alive(t);/\tint ok = 1;/'
 mutant "a system task can be killed"          kernel/task.c 's/if (t->flags \& K_TF_SYSTEM) return MV_EPERM;//'
 mutant "a closed slot never used again"       dos/fs.c 's/if (!fde\[i\].proc) { fde\[i\].proc = proc;/if (!fde[i].proc \&\& !fde[i].fd) { fde[i].proc = proc;/'
-mutant "a directory left open by a dead process"  dos/fs.c 's/if (o->kind == O_DIR) { f_closedir(o->d); mv_free(o->d); }/if (o->kind == O_DIR) f_closedir(o->d);/'
+mutant "a directory left open by a dead process"  dos/fs.c 's/if (o->kind == O_DIR \&\& !o->stale) { f_closedir(o->d); mv_free(o->d); }/if (o->kind == O_DIR \&\& !o->stale) f_closedir(o->d);/'
 mutant "rewinddir does nothing"               dos/fs.c 's/if (o->kind == O_DIR) res = fr_err(f_rewinddir(o->d));/if (o->kind == O_DIR) res = 0;/'
 mutant "an odd address straight to BLK"       dos/fs.c 's/if (!((uint32_t)buff \& 1)) return blk_io(2/if (1) return blk_io(2/'
 mutant "a name does not see open writes"      dos/fs.c 's/^\t\t\t\tsync_all();             \/\* a name sees/\t\t\t\t(void)0; \/* a name sees/'
@@ -70,9 +70,9 @@ mutant "O_APPEND ignored"                     dos/fs.c 's/if (o->append) f_lseek
 mutant "rename does not replace"              dos/fs.c 's/FRESULT u = f_unlink(path2);/FRESULT u = FR_OK;/'
 mutant "rename: the target goes before the source is checked" dos/fs.c 's/if (r != FR_EXIST) return fr_err(r);/if (r != FR_EXIST \&\& r != FR_LOCKED) return fr_err(r);/'
 mutant "rename: a directory into its own subtree" dos/fs.c 's/if (c == cl) return 1;/(void)c;/'
-mutant "a dead writer's file not closed"      dos/fs.c 's/if (o->kind == O_FILE) { f_close(o->f); mv_free(o->f); }/if (o->kind == O_FILE) mv_free(o->f);/'
+mutant "a dead writer's file not closed"      dos/fs.c 's/if (o->kind == O_FILE \&\& !o->stale) { f_close(o->f); mv_free(o->f); }/if (o->kind == O_FILE \&\& !o->stale) mv_free(o->f);/'
 mutant "write access not checked"             dos/fs.c 's/else if (o \&\& ((wr_op \&\& !o->wr) ||/else if (o \&\& ((0) ||/'
-mutant "the sector cache never hits"          dos/fs.c 's/int i = cache_find(sector);$/int i = -1;/'
+mutant "the sector cache never hits"          dos/fs.c 's/int i = cache_find(lba);$/int i = -1;/'
 mutant "a write does not refresh the cache"   dos/fs.c 's/if (r == RES_OK) memcpy(cache_data\[i\], buff + 512 \* k, 512);/if (r == RES_OK) (void)0;/'
 mutant "a child's console mask not set"       exec/proc.c 's/__mv_con_set(me0, b->con);/(void)me0;/'
 mutant "inherit ignores the parent's files"   dos/fs.c 's/if (!pe) continue;/continue;/'

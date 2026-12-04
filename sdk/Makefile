@@ -91,6 +91,7 @@ check: all $(EMU)
 	@$(MAKE) -s importcheck
 	@$(MAKE) -s o3fs
 	@$(MAKE) -s o3cut
+	@$(MAKE) -s o3sd2
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -342,12 +343,13 @@ $(KB)/dos_table.o: $(KB)/dos.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/dos_table.S
 # dos's fs task (О3): FatFs with the OS's own ffconf.h (os/dos), in the kernel image
 DOSHDR  := os/dos/fs.h os/dos/ffconf.h $(FATFS)/ff.h $(FATFS)/diskio.h
+# (-Ios/dos first: CFLAGS has -Ifs, the SDK's own ffconf.h - one volume, 8 locks, no exFAT)
 $(KB)/%.o: os/dos/%.c $(DOSHDR) os/exec/libs.h $(KHDR) $(KB)/exec.h $(KB)/dos.h
-	$(CC) $(KCFLAGS) -Ios/dos -Ios/exec -I$(FATFS) -c -o $@ $<
+	$(CC) -Ios/dos $(KCFLAGS) -Ios/exec -I$(FATFS) -c -o $@ $<
 $(KB)/ff.o: $(FATFS)/ff.c $(DOSHDR)
-	$(CC) $(KCFLAGS) -Ios/dos -I$(FATFS) -w -c -o $@ $<
+	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
-	$(CC) $(KCFLAGS) -Ios/dos -I$(FATFS) -w -c -o $@ $<
+	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
            $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/dos_table.o \
            $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o
@@ -580,6 +582,19 @@ $(O3)/o3cut.mvx: $(O3S)/cutmain.c $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O3)/cutmain.o $(O3S)/cutmain.c
 	$(LD) $(LDFLAGS) -o $(O3)/o3cut.elf $(KOBJ) $(O3)/cutmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O3)/o3cut.elf $@ --cross $(CROSS) >/dev/null
+$(O3)/o3sd2.mvx: $(O3S)/sd2main.c $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
+	@mkdir -p $(O3)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O3)/sd2main.o $(O3S)/sd2main.c
+	$(LD) $(LDFLAGS) -o $(O3)/o3sd2.elf $(KOBJ) $(O3)/sd2main.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O3)/o3sd2.elf $@ --cross $(CROSS) >/dev/null
+$(O3)/sd2a.img: $(O3S)/mksd2.sh
+	@mkdir -p $(O3)
+	$(O3S)/mksd2.sh $(O3)
+# o3sd2: the two-disk mode of BLK (/disk, /sd2), media changed under open files (О3.6)
+o3sd2: $(O3)/o3sd2.mvx $(O3)/disk.img $(O3)/sd2a.img $(EMU) tests/o3fs/sd2.sh
+	@tests/o3fs/sd2.sh $(O3) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O3)/sd2main.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o3sd2
 # o3cut: a power cut after every STEP-th sector write of a fixed sequence of writes (STEP=1: all, ~15 s)
 O3CUT_STEP ?= 3
 o3cut: $(O3)/o3cut.mvx $(O3)/disk.img $(EMU) tests/o3fs/cut.sh tests/o3fs/cutcheck.py
