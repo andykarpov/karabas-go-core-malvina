@@ -644,14 +644,22 @@ o3cut: $(O3)/o3cut.mvx $(O3)/disk.img $(EMU) tests/o3fs/cut.sh tests/o3fs/cutche
 # О4.2 o4wm: the window server's slice (tests/o4wm); the last scene's frame by hash
 O4      := $(B)/o4
 O4WS    := tests/o4wm
-$(O4)/o4wm.mvx: $(O4WS)/wmmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
+$(O4)/winprog.mvx: $(O4WS)/winprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O4)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/winprog.o $<
+	$(O2LD) -o $(O4)/winprog.elf $(OP)/crt0.o $(O4)/winprog.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld
+	python3 tools/mkmvx2.py $(O4)/winprog.elf $@ --name winprog --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp >/dev/null
+$(O4)/pack.pak: $(O2)/c.mvx $(O4)/winprog.mvx tools/mkpack.py
+	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx winprog=$(O4)/winprog.mvx >/dev/null
+$(O4)/o4wm.mvx: $(O4WS)/wmmain.c tests/o3fs/blobs.S $(O4)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
 	@mkdir -p $(O4)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/wmmain.o $(O4WS)/wmmain.c
-	$(LD) $(LDFLAGS) -o $(O4)/o4wm.elf $(KOBJ) $(O4)/wmmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/pack.pak"' -c -o $(O4)/blobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o4wm.elf $(KOBJ) $(O4)/wmmain.o $(O4)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o4wm.elf $@ --cross $(CROSS) >/dev/null
 o4wm: $(O4)/o4wm.mvx $(EMU)
 	@tests/o4wm/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
-		"$(KOBJ) $(O4)/wmmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(UPDATE)
+		"$(KOBJ) $(O4)/wmmain.o $(O4)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(UPDATE)
 .PHONY: o4wm
 # О4.1 o4gfx: gfx under preemption and death (tests/o4gfx)
 O4S     := tests/o4gfx

@@ -46,4 +46,10 @@ mutant "a new window not on top"           wm/wm.c '/^static int32_t do_open/,/^
 mutant "8 shown windows allowed"           wm/wm.c 's/^\tif (show \&\& shown_count() >= LAYERS) return MV_EBUSY;/\tif (show \&\& shown_count() > LAYERS) return MV_EBUSY;/'
 mutant "the surface not freed"             wm/wm.c '/^static void drop/,/^}/s/^\tfree_later(s);/\t(void)s;/'
 mutant "the shadow flag lost"              wm/wm.c 's/(w->flags \& MV_WIN_SHADOW ? WIN_SHADOW : 0)/0/'
+mutant "move ignored"                      wm/wm.c 's/case WM_MOVE: w->x = q->a; w->y = q->b; apply();/case WM_MOVE: apply();/'
+mutant "resize: the old surface kept"      wm/wm.c '/^\tcase WM_RESIZE/,/^\t}/s/^\t\tfree_later(old);/\t\t(void)old;/'
+mutant "show 2 does not raise"             wm/wm.c 's/^\t\tif (q->a == 2) z_top(i);/\t\t(void)0;/'
+mutant "hide ignored"                      wm/wm.c 's/^\t\tw->shown = q->a != 0;/\t\tw->shown = 1;/'
+mutant "alpha ignored"                     wm/wm.c 's/case WM_ALPHA: w->alpha = q->a > 255 ? 255 : (uint32_t)q->a;/case WM_ALPHA:/'
+mutant "a window's surface freed by its program" gfx/gfx.c 's/^\tif (s->proc != K_PUB->cur->process) return;/\t(void)0;/'
 echo "o4wm: $n mutations of wm caught"

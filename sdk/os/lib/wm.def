@@ -2,8 +2,8 @@ lib wm 4
 # Malvina OS wm: windows, input events, screen, sprites, clipboard (О0 specification).
 include "os/wm_types.h"
 
-# --- windows (owned by the task that opened them)
-1 mv_win_t *mv_win_open(const struct mv_win_new *n)  # NULL + errno (MV_EBUSY: MV_WIN_LAYER with no layer free)
+# --- windows (owned by the process that opened them; OS-API correction 43)
+1 mv_win_t *mv_win_open(const struct mv_win_new *n)  # NULL + errno (MV_EBUSY: no layer free; until О4.4 every shown window takes one)
 2 void mv_win_close(mv_win_t *w)
 3 mv_surface_t *mv_win_surface(mv_win_t *w)  # the content; draw, then mv_win_update
 4 void mv_win_update(mv_win_t *w, const mv_rect_t *r)  # what changed (NULL: all)

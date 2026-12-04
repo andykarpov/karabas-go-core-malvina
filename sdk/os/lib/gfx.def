@@ -5,7 +5,7 @@ include "os/gfx_types.h"
 
 # --- surfaces (owned by the task like memory)
 1 mv_surface_t *mv_surface_new(uint32_t w, uint32_t h, uint32_t format, uint32_t flags)  # NULL: no video memory
-2 void mv_surface_free(mv_surface_t *s)
+2 void mv_surface_free(mv_surface_t *s)  # only one this process made (a window's is the server's: left whole)
 3 mv_err_t mv_surface_info(mv_surface_t *s, struct mv_surface_info *info)
 4 void *mv_surface_lock(mv_surface_t *s)  # a CPU pointer to the top-left pixel (stride from info); waits for the blitter; keep it short
 5 void mv_surface_unlock(mv_surface_t *s)

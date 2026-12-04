@@ -10,6 +10,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "wmsrv.h"
+#include "dos.h"
 #include "../kernel/kernel.h"
 #include "mv/hw.h"
 
@@ -45,7 +46,10 @@ struct prog {
 	volatile int32_t err, step, go;   /* go: 1 close and end, 2 end with it open, 3 stay */
 	mv_win_t *other;                  /* a window of another program to try */
 	volatile int32_t other_res;
+	volatile int32_t cmd, ca, cb, res; /* a call on its window, done in the program */
+	mv_rect_t rc;
 };
+enum { C_MOVE = 1, C_RESIZE, C_SHOW, C_ALPHA, C_RECT, C_SFREE };
 static int32_t program(void *arg)
 {
 	struct prog *p = arg;
@@ -62,10 +66,34 @@ static int32_t program(void *arg)
 	p->win = w;
 	if (p->other) p->other_res = mv_win_move(p->other, 0, 0);
 	p->step = 1;
-	while (!p->go) mv_sleep_us(5000);
+	while (!p->go) {
+		switch (p->cmd) {
+		case C_MOVE: p->res = mv_win_move(w, p->ca, p->cb); break;
+		case C_RESIZE: p->res = mv_win_resize(w, p->ca, p->cb); break;
+		case C_SHOW: p->res = mv_win_show(w, p->ca); break;
+		case C_ALPHA: p->res = mv_win_alpha(w, (uint32_t)p->ca); break;
+		case C_RECT: p->res = mv_win_rect(w, &p->rc, 0); break;
+		case C_SFREE: {           /* its window's surface is the server's: mv_surface_free leaves it whole */
+			mv_surface_t *s2 = mv_win_surface(w);
+			struct mv_surface_info in = { sizeof in };
+			mv_surface_free(s2);
+			mv_fill(s2, 0, 0xFF000000u | p->colour);
+			p->res = mv_surface_info(s2, &in) == 0 && mv_win_surface(w) == s2;
+			break;
+		}
+		}
+		if (p->cmd) p->cmd = 0;
+		mv_sleep_us(2000);
+	}
 	if (p->go == 1) mv_win_close(w);
 	while (p->go == 3) mv_sleep_us(100000);
 	return 0;
+}
+static int32_t call(struct prog *p, int32_t cmd, int32_t a, int32_t b)
+{
+	p->ca = a; p->cb = b; p->cmd = cmd;
+	while (p->cmd) mv_sleep_us(2000);
+	return p->res;
 }
 static mv_tid_t start(struct prog *p)
 {
@@ -124,12 +152,31 @@ int32_t k_init_task(void *arg)
 	check("  opaque RGB565", __mv_wm_hw[1].ctrl, 1 | WIN_ALPHA(255));
 	check("video memory taken: the two surfaces", v0 - vram_free(), 600 * 200 + 640 * 220);
 
+	/* A's calls on its window */
+	check("A moves its window", call(&A, C_MOVE, 70, 55), 0);
+	check("  the layer moved", __mv_wm_hw[1].x == 70 && __mv_wm_hw[1].y == 55, 1);
+	check("  mv_win_rect says so", call(&A, C_RECT, 0, 0) == 0 && A.rc.x == 70 && A.rc.y == 55 && A.rc.w == 300 && A.rc.h == 200, 1);
+	check("A resizes it to 200 x 100", call(&A, C_RESIZE, 200, 100), 0);
+	check("  the layer: 200 x 100, stride 400", __mv_wm_hw[1].w == 200 && __mv_wm_hw[1].h == 100 && __mv_wm_hw[1].stride == 400, 1);
+	frames(3);
+	check("  the old surface's video memory back", v0 - vram_free(), 400 * 100 + 640 * 220);
+	check("A hides it", call(&A, C_SHOW, 0, 0) == 0 && layers_on() == 1 && __mv_wm_hw[0].x == 250, 1);
+	check("A shows it (1): back under B", call(&A, C_SHOW, 1, 0) == 0 && layers_on() == 2 && __mv_wm_hw[1].x == 70, 1);
+	check("A shows and raises it (2): on top", call(&A, C_SHOW, 2, 0) == 0 && __mv_wm_hw[0].x == 70 && __mv_wm_hw[1].x == 250, 1);
+	check("A makes it translucent (128)", call(&A, C_ALPHA, 128, 0) == 0 && (__mv_wm_hw[0].ctrl >> 8) == 128, 1);
+	check("A frees its window's surface: refused, the surface whole", call(&A, C_SFREE, 0, 0), 1);
+	check("  video memory as before", v0 - vram_free(), 400 * 100 + 640 * 220);
+	call(&A, C_ALPHA, 255, 0);
+	call(&A, C_SHOW, 1, 0);
+	call(&B, C_SHOW, 2, 0);
+	check("B raised again", __mv_wm_hw[0].x == 250 && __mv_wm_hw[1].x == 70, 1);
+
 	/* a third program tries A's window */
 	static struct prog C = { 400, 400, 100, 80, MV_FMT_RGB565, 0, 0xFF20A040u, "C" };
 	C.other = (mv_win_t *)A.win;
 	mv_tid_t tc = start(&C);
 	check("C cannot move A's window", C.other_res, MV_EINVAL);
-	check("  A's stays where it was", __mv_wm_hw[2].x, 60);
+	check("  A's stays where it was", __mv_wm_hw[2].x, 70);
 	check("C's window on top", __mv_wm_hw[0].x, 400);
 	end(&C, tc, 1);
 	frames(3);
@@ -154,7 +201,7 @@ int32_t k_init_task(void *arg)
 	for (int i = 0; i < 6; i++) end(&D[i], td[i], i & 1 ? 1 : 2);   /* half close, half just end */
 	frames(3);
 	check("their programs ended: two layers", layers_on(), 2);
-	check("  B, A", __mv_wm_hw[0].x == 250 && __mv_wm_hw[1].x == 60, 1);
+	check("  B, A", __mv_wm_hw[0].x == 250 && __mv_wm_hw[1].x == 70, 1);
 
 	/* a program ends with its window open */
 	end(&A, ta, 2);
@@ -180,12 +227,26 @@ int32_t k_init_task(void *arg)
 	mv_screen_info(&s2);
 	check("the server still answers", s2.layers_free, 6);
 
-	/* the scene for the frame: B and two more, moved, one translucent */
+	/* a real program (MVX2 from the pack, mv_exec): gfx and wm through the slot tables */
+	{
+		const char *av[] = { "winprog", "500", "300", "6040C0", "end", 0 };
+		struct mv_exec x = { sizeof x, "winprog", av, 0, 0, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
+		mv_tid_t p = mv_exec(&x);
+		int32_t code = -1;
+		check("winprog (mv_exec): opens, draws, ends with code 0", (mv_proc_wait(p, &code, 5000000) == p) ? code : -100 + p, 0);
+		frames(3);
+		check("  its window went with it", layers_on(), 1);
+	}
+
+	/* the scene for the frame: B, a program's window and a real program's, raised in turn */
 	static struct prog F = { 100, 80, 260, 180, MV_FMT_RGB565, MV_WIN_SHADOW, 0xFF30A070u, "F" };
-	static struct prog G = { 420, 60, 200, 300, MV_FMT_RGB565, 0, 0xFFE0D040u, "G" };
-	mv_tid_t tf = start(&F), tg = start(&G);
-	(void)tf; (void)tg;
-	F.go = 3; G.go = 3; B.go = 3;
+	mv_tid_t tf = start(&F);
+	const char *av[] = { "winprog", "440", "60", "E0D040", "stay", 0 };
+	struct mv_exec x = { sizeof x, "winprog", av, 0, 0, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
+	mv_tid_t tg = mv_exec(&x);
+	for (int k = 0; k < 100 && layers_on() < 3; k++) mv_sleep_us(5000);
+	check("the scene: three windows, winprog's on top", layers_on() == 3 && __mv_wm_hw[0].x == 440, 1);
+	F.go = 3; B.go = 3;
 	frames(2);
 	say("O4WM END %d WRONG\n", bad);
 	__mv_wm_quit(1);                /* the screen stays as it is for the frame */

@@ -23,6 +23,7 @@ struct mv_surface {
 	uint32_t vram;                  /* the top-left pixel */
 	uint32_t w, h, stride, format;
 	mv_rect_t clip;                 /* inside the surface */
+	mv_tid_t proc;                  /* the process that made it: only it frees it (a window's is the server's) */
 };
 
 enum { B_FILL = 1, B_COPY, B_COPY_KEY, B_BLEND, B_GLYPH, B_GRADV };
@@ -62,6 +63,7 @@ mv_surface_t *mv_surface_new(uint32_t w, uint32_t h, uint32_t format, uint32_t f
 	s->vram = mv_vram_alloc(bytes, MV_VRAM_SURFACE);
 	if (s->vram == 0xFFFFFFFFu) { mv_free(s); return 0; }
 	s->magic = SURF_MAGIC;
+	s->proc = K_PUB->cur->process;
 	s->w = w; s->h = h; s->stride = stride; s->format = format;
 	s->clip = (mv_rect_t){ 0, 0, (int16_t)w, (int16_t)h };
 	if (flags & MV_SURF_CLEAR) {    /* any format: the rows as RGB565 pixels of 0 */
@@ -76,6 +78,7 @@ mv_surface_t *mv_surface_new(uint32_t w, uint32_t h, uint32_t format, uint32_t f
 void mv_surface_free(mv_surface_t *s)
 {
 	if (!ok(s)) return;
+	if (s->proc != K_PUB->cur->process) return;   /* not this process's (a window's, the server's): stays whole */
 	s->magic = 0;
 	mv_vram_free(s->vram);          /* the kernel keeps it while the blitter runs */
 	mv_free(s);
