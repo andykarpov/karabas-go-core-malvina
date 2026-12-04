@@ -1,0 +1,54 @@
+lib dos 2
+# Malvina OS dos: files, directories, volumes, processes, pipes, terminals (О0 specification).
+# Descriptors belong to the process; 0, 1, 2 = stdin, stdout, stderr.
+include "os/dos_types.h"
+
+# --- files
+1 int32_t mv_open(const char *path, uint32_t flags, uint32_t mode)  # a descriptor or MV_E*
+2 mv_err_t mv_close(int32_t fd)
+3 int32_t mv_read(int32_t fd, void *buf, uint32_t n)  # bytes read, 0 = end, MV_E*
+4 int32_t mv_write(int32_t fd, const void *buf, uint32_t n)
+5 mv_err_t mv_seek(int32_t fd, int64_t offset, int32_t whence, int64_t *pos)  # pos may be NULL
+6 mv_err_t mv_fstat(int32_t fd, struct mv_stat *st)
+7 mv_err_t mv_ftruncate(int32_t fd, uint64_t bytes)
+8 mv_err_t mv_fsync(int32_t fd)
+9 int32_t mv_dup(int32_t fd)
+10 int32_t mv_dup2(int32_t fd, int32_t to)
+11 int32_t mv_fcntl(int32_t fd, int32_t cmd, int32_t arg)  # F_GETFL / F_SETFL (MV_O_NONBLOCK), F_GETFD / F_SETFD
+12 mv_err_t mv_ioctl(int32_t fd, uint32_t cmd, void *arg)  # devices; terminals: see mv_tty_*
+13 int32_t mv_poll(struct mv_pollfd *fds, uint32_t n, uint32_t timeout_us)  # ready ones; 0 = timeout
+
+# --- names
+14 mv_err_t mv_stat(const char *path, struct mv_stat *st)
+15 mv_err_t mv_unlink(const char *path)
+16 mv_err_t mv_rename(const char *from, const char *to)  # replaces an existing file safely
+17 mv_err_t mv_mkdir(const char *path, uint32_t mode)
+18 mv_err_t mv_rmdir(const char *path)
+19 mv_err_t mv_chdir(const char *path)  # the process's directory
+20 int32_t mv_getcwd(char *buf, uint32_t size)  # length, MV_ERANGE
+21 mv_err_t mv_utime(const char *path, int64_t mtime)
+22 mv_err_t mv_chattr(const char *path, uint32_t set, uint32_t clear)  # FAT attributes
+
+# --- directories
+23 int32_t mv_opendir(const char *path)  # a descriptor
+24 mv_err_t mv_readdir(int32_t dd, struct mv_dirent *e)  # MV_ENOENT at the end
+25 mv_err_t mv_rewinddir(int32_t dd)
+
+# --- volumes
+26 int32_t mv_volumes(uint32_t *ids, uint32_t max)  # the number of volumes
+27 mv_err_t mv_volume_info(uint32_t id, struct mv_volume *v)
+28 mv_err_t mv_volume_watch(mv_port_t *p, uint32_t type)  # a message of this type to p at every medium change; p NULL: stop
+
+# --- processes
+29 int32_t mv_exec(const struct mv_exec *e)  # the id of the new process, or MV_E*
+30 mv_err_t mv_proc_wait(mv_tid_t id, int32_t *code, uint32_t timeout_us)  # a child; id -1: any
+31 const char *mv_getenv(const char *name)  # NULL: not set
+32 mv_err_t mv_setenv(const char *name, const char *value)  # value NULL: unset
+33 int32_t mv_proc_args(const char *const **argv)  # argc; the startup code of a program uses it
+
+# --- pipes and terminals
+34 mv_err_t mv_pipe(int32_t fd[2])  # 4 KB buffer
+35 mv_err_t mv_pty_open(int32_t *master, int32_t *slave)  # the terminal program holds master
+36 mv_err_t mv_tty_get(int32_t fd, struct mv_tty *t)
+37 mv_err_t mv_tty_set(int32_t fd, const struct mv_tty *t)
+38 int32_t mv_isatty(int32_t fd)  # 1 / 0

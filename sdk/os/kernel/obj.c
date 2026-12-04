@@ -1,0 +1,509 @@
+/* Malvina OS kernel (О1.4): message ports, semaphores, timers, video memory, the wall clock.
+ * Kernel objects belong to the task that created them and go when it ends (k_obj_task_end).
+ * Handles given by tasks are checked against the kernel's lists: a stale or wrong pointer is
+ * MV_EINVAL (or NULL), never a crash of the kernel. */
+#include "kernel.h"
+#include "mv/hw.h"
+
+/* ---------------------------------------------------------------- ports and messages */
+struct k_port {
+	struct k_port *next;            /* every port */
+	mv_tid_t owner;
+	uint32_t mask;                  /* the owner's signal bit for "a message came" */
+	struct mv_msg *head, *tail;
+	char name[32];                  /* "" = private */
+};
+static struct k_port *ports;
+
+static struct k_port *port_ok(const void *p)
+{
+	for (struct k_port *q = ports; q; q = q->next)
+		if (q == p) return q;
+	return 0;
+}
+
+static int same_name(const char *a, const char *b)
+{
+	int i;
+	for (i = 0; i < 31 && a[i] && a[i] == b[i]; i++) ;
+	return i == 31 || a[i] == b[i];
+}
+
+static void put(struct k_port *p, struct mv_msg *m)
+{
+	m->next = 0;
+	if (p->tail) p->tail->next = m; else p->head = m;
+	p->tail = m;
+	struct k_task *o = k_find(p->owner);
+	if (o) k_signal_task(o, p->mask);
+}
+
+static void port_free(struct k_port *p)
+{
+	for (struct k_port **q = &ports; *q; q = &(*q)->next)
+		if (*q == p) { *q = p->next; break; }
+	for (struct mv_msg *m = p->head, *n; m; m = n) {   /* back to their reply ports */
+		n = m->next;
+		struct k_port *r = port_ok(m->reply);
+		if (r) put(r, m);
+	}
+	struct k_task *o = k_find(p->owner);
+	if (o) o->sig_alloc &= ~p->mask;
+	k_free(p);
+}
+
+static int32_t c_port_create(uint32_t *a, struct k_task *c)
+{
+	const char *name = (const char *)a[0];
+	if (name && name[0])
+		for (struct k_port *q = ports; q; q = q->next)
+			if (q->name[0] && same_name(q->name, name)) return 0;
+	int32_t bit = k_sig_alloc(c);
+	if (bit < 0) return 0;
+	struct k_port *p = k_alloc(sizeof *p, MV_MEM_CLEAR, c->id);
+	if (!p) { c->sig_alloc &= ~(1u << bit); return 0; }
+	p->owner = c->id;
+	p->mask = 1u << bit;
+	for (int i = 0; name && name[i] && i < 31; i++) p->name[i] = name[i];
+	p->next = ports;
+	ports = p;
+	return (int32_t)p;
+}
+
+static int32_t c_port_delete(uint32_t *a, struct k_task *c)
+{
+	struct k_port *p = port_ok((void *)a[0]);
+	if (!p) return MV_EINVAL;
+	if (p->owner != c->id) return MV_EPERM;
+	port_free(p);
+	return 0;
+}
+
+static int32_t c_port_find(uint32_t *a, struct k_task *c)
+{
+	(void)c;
+	const char *name = (const char *)a[0];
+	if (!name || !name[0]) return 0;
+	for (struct k_port *q = ports; q; q = q->next)
+		if (q->name[0] && same_name(q->name, name)) return (int32_t)q;
+	return 0;
+}
+
+static int32_t c_port_signal(uint32_t *a, struct k_task *c)
+{
+	(void)c;
+	struct k_port *p = port_ok((void *)a[0]);
+	return p ? (int32_t)p->mask : 0;
+}
+
+static int32_t c_msg_put(uint32_t *a, struct k_task *c)
+{
+	struct k_port *p = port_ok((void *)a[0]);
+	struct mv_msg *m = (struct mv_msg *)a[1];
+	if (!p || !m) return MV_EINVAL;
+	m->sender = c->id;
+	put(p, m);
+	return 0;
+}
+
+static int32_t c_msg_get(uint32_t *a, struct k_task *c)
+{
+	(void)c;
+	struct k_port *p = port_ok((void *)a[0]);
+	if (!p || !p->head) return 0;
+	struct mv_msg *m = p->head;
+	p->head = m->next;
+	if (!p->head) p->tail = 0;
+	m->next = 0;
+	return (int32_t)m;
+}
+
+static int32_t c_msg_reply(uint32_t *a, struct k_task *c)
+{
+	(void)c;
+	struct mv_msg *m = (struct mv_msg *)a[0];
+	if (!m) return MV_EINVAL;
+	struct k_port *r = port_ok(m->reply);
+	if (r) put(r, m);
+	return 0;
+}
+
+/* ---------------------------------------------------------------- semaphores */
+struct k_sem {
+	struct k_sem *next;             /* every semaphore */
+	mv_tid_t creator;
+	mv_tid_t holder;                /* 0: free */
+	int32_t count;                  /* nested obtains of the holder */
+	struct k_task *waiters;         /* by priority, linked through k_task.next */
+};
+static struct k_sem *sems;
+
+static struct k_sem *sem_ok(const void *s)
+{
+	for (struct k_sem *q = sems; q; q = q->next)
+		if (q == s) return q;
+	return 0;
+}
+
+static struct k_sem *sem_of_waiter(struct k_task *t)
+{
+	for (struct k_sem *q = sems; q; q = q->next)
+		if (q == t->wait_obj) return q;
+	return 0;
+}
+
+static void sem_handover(struct k_sem *s)   /* the holder let go: the first waiter takes it */
+{
+	uint16_t l = k_lock();
+	struct k_task *w = s->waiters;
+	if (w) {
+		s->waiters = w->next;
+		s->holder = w->id;
+		s->count = 1;
+		k_unblock(w, 0);
+	} else {
+		s->holder = 0;
+		s->count = 0;
+	}
+	k_unlock(l);
+}
+
+static void sem_free(struct k_sem *s)
+{
+	for (struct k_sem **q = &sems; *q; q = &(*q)->next)
+		if (*q == s) { *q = s->next; break; }
+	while (s->waiters) {
+		struct k_task *w = s->waiters;
+		s->waiters = w->next;
+		k_unblock(w, MV_EINVAL);
+	}
+	k_free(s);
+}
+
+static int32_t c_sem_create(uint32_t *a, struct k_task *c)
+{
+	(void)a;
+	struct k_sem *s = k_alloc(sizeof *s, MV_MEM_CLEAR, c->id);
+	if (!s) return 0;
+	s->creator = c->id;
+	s->next = sems;
+	sems = s;
+	return (int32_t)s;
+}
+
+static int32_t c_sem_delete(uint32_t *a, struct k_task *c)
+{
+	struct k_sem *s = sem_ok((void *)a[0]);
+	if (!s) return MV_EINVAL;
+	if (s->creator != c->id) return MV_EPERM;
+	sem_free(s);
+	return 0;
+}
+
+static int32_t sem_take(struct k_sem *s, struct k_task *c)
+{
+	if (!s->holder) { s->holder = c->id; s->count = 1; return 0; }
+	if (s->holder == c->id) { s->count++; return 0; }
+	return MV_EBUSY;
+}
+
+static int32_t c_sem_obtain(uint32_t *a, struct k_task *c)   /* (s, timeout_us) */
+{
+	struct k_sem *s = sem_ok((void *)a[0]);
+	if (!s) return MV_EINVAL;
+	uint16_t l = k_lock();
+	int32_t r = sem_take(s, c);
+	if (r == 0 || !a[1]) { k_unlock(l); return r ? MV_ETIMEDOUT : 0; }
+	struct k_task **p = &s->waiters;
+	while (*p && (*p)->priority >= c->priority) p = &(*p)->next;
+	c->next = *p;
+	*p = c;
+	r = k_block(c, a[1], MV_ETIMEDOUT, s);    /* still masked while it joins the waiters */
+	k_unlock(l);
+	return r;
+}
+
+static int32_t c_sem_try(uint32_t *a, struct k_task *c)
+{
+	struct k_sem *s = sem_ok((void *)a[0]);
+	if (!s) return MV_EINVAL;
+	uint16_t l = k_lock();
+	int32_t r = sem_take(s, c);
+	k_unlock(l);
+	return r;
+}
+
+static int32_t c_sem_release(uint32_t *a, struct k_task *c)
+{
+	struct k_sem *s = sem_ok((void *)a[0]);
+	if (!s) return MV_EINVAL;
+	if (s->holder != c->id) return MV_EPERM;
+	if (--s->count > 0) return 0;
+	sem_handover(s);
+	return 0;
+}
+
+/* ---------------------------------------------------------------- timers */
+#define K_TIMERS 64
+struct k_timer {
+	struct k_timer *next;           /* the running ones, by due time */
+	int32_t id;                     /* slot | generation << 8; 0 = free */
+	mv_tid_t owner;
+	uint64_t due;
+	uint32_t period, mask;
+};
+static struct k_timer timers[K_TIMERS], *running;
+
+static void timer_insert(struct k_timer *t)
+{
+	struct k_timer **p = &running;
+	while (*p && (*p)->due <= t->due) p = &(*p)->next;
+	t->next = *p;
+	*p = t;
+}
+
+static void timer_remove(struct k_timer *t)
+{
+	for (struct k_timer **p = &running; *p; p = &(*p)->next)
+		if (*p == t) { *p = t->next; break; }
+	t->id = 0;
+}
+
+void k_obj_tick(uint64_t now)
+{
+	while (running && running->due <= now) {
+		struct k_timer *t = running;
+		running = t->next;
+		struct k_task *o = k_find(t->owner);
+		if (o) k_signal_task(o, t->mask);
+		if (t->period && o) {
+			t->due += t->period;
+			if (t->due <= now) t->due = now + t->period;   /* fell behind: no burst of signals */
+			timer_insert(t);
+		} else {
+			t->id = 0;
+		}
+	}
+}
+
+static int32_t c_timer_start(uint32_t *a, struct k_task *c)  /* (us, repeat_us, mask) */
+{
+	int i;
+	for (i = 0; i < K_TIMERS && timers[i].id; i++) ;
+	if (i == K_TIMERS) return MV_EBUSY;
+	struct k_timer *t = &timers[i];
+	static uint32_t gen[K_TIMERS];
+	if (++gen[i] > 0x7FFFFF) gen[i] = 1;
+	uint16_t l = k_lock();
+	t->id = (int32_t)(gen[i] << 8 | (uint32_t)i);
+	t->owner = c->id;
+	t->period = a[1];
+	t->mask = a[2] ? a[2] : MV_SIG_TIMER;
+	t->due = k_time() + a[0];
+	timer_insert(t);
+	k_unlock(l);
+	return t->id;
+}
+
+static int32_t c_timer_stop(uint32_t *a, struct k_task *c)
+{
+	int32_t id = (int32_t)a[0];
+	if (id <= 0 || (id & 0xFF) >= K_TIMERS) return MV_EINVAL;
+	struct k_timer *t = &timers[id & 0xFF];
+	if (t->id != id) return MV_EINVAL;
+	if (t->owner != c->id) return MV_EPERM;
+	uint16_t l = k_lock();
+	timer_remove(t);
+	k_unlock(l);
+	return 0;
+}
+
+/* ---------------------------------------------------------------- video memory */
+#define VRAM_SIZE  0x2000000u
+#define VRAM_BANK  0x400000u
+#define K_VBLOCKS  256
+struct vblk { uint32_t addr, size; mv_tid_t owner; };
+static struct vblk vb[K_VBLOCKS];       /* by address */
+static int nvb;
+
+static int32_t c_valloc(uint32_t *a, struct k_task *c)       /* (size, flags) */
+{
+	uint32_t size = (a[0] + 31) & ~31u;
+	if (!size || size > VRAM_SIZE || nvb == K_VBLOCKS) return -1;
+	if ((a[1] & MV_VRAM_SURFACE) && size > VRAM_BANK) return -1;
+	uint32_t start = 0;
+	for (int i = 0; i <= nvb; i++) {
+		uint32_t end = i < nvb ? vb[i].addr : VRAM_SIZE;
+		uint32_t x = start;
+		if ((a[1] & MV_VRAM_SURFACE) && x / VRAM_BANK != (x + size - 1) / VRAM_BANK)
+			x = (x / VRAM_BANK + 1) * VRAM_BANK;      /* a surface stays in one 4 MB bank */
+		if (x + size <= end) {
+			for (int j = nvb; j > i; j--) vb[j] = vb[j - 1];
+			vb[i].addr = x;
+			vb[i].size = size;
+			vb[i].owner = c->id;
+			nvb++;
+			return (int32_t)x;
+		}
+		if (i < nvb) start = vb[i].addr + vb[i].size;
+	}
+	return -1;
+}
+
+static void vremove(int i)
+{
+	for (int j = i; j < nvb - 1; j++) vb[j] = vb[j + 1];
+	nvb--;
+}
+
+static int32_t c_vfree(uint32_t *a, struct k_task *c)
+{
+	for (int i = 0; i < nvb; i++)
+		if (vb[i].addr == a[0]) {
+			if (vb[i].owner != c->id) return MV_EPERM;
+			vremove(i);
+			return 0;
+		}
+	return MV_EINVAL;
+}
+
+void k_vram_info(struct mv_mem_info *mi)
+{
+	uint32_t used = 0, start = 0, largest = 0;
+	for (int i = 0; i <= nvb; i++) {
+		uint32_t end = i < nvb ? vb[i].addr : VRAM_SIZE;
+		if (end - start > largest) largest = end - start;
+		if (i < nvb) { used += vb[i].size; start = vb[i].addr + vb[i].size; }
+	}
+	mi->vram_total = VRAM_SIZE;
+	mi->vram_free = VRAM_SIZE - used;
+	mi->vram_largest = largest;
+}
+
+uint32_t k_vram_owned(mv_tid_t owner)
+{
+	uint32_t n = 0;
+	for (int i = 0; i < nvb; i++)
+		if (vb[i].owner == owner) n += vb[i].size;
+	return n;
+}
+
+/* ---------------------------------------------------------------- the wall clock (the RTC) */
+static int64_t clock_base_s;            /* the clock at clock_base_us */
+static uint64_t clock_base_us;
+
+static int from_reg(uint8_t v, int bin) { return bin ? v : (v >> 4) * 10 + (v & 15); }
+static uint8_t to_reg(int v, int bin) { return (uint8_t)(bin ? v : (v / 10) << 4 | v % 10); }
+
+static int64_t days_from_civil(int y, int m, int d)
+{
+	y -= m <= 2;
+	int era = (y >= 0 ? y : y - 399) / 400;
+	int yoe = y - era * 400;
+	int doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+	int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+	return (int64_t)era * 146097 + doe - 719468;
+}
+
+static void rtc_read(void)
+{
+	uint8_t r[10], s2;
+	do {
+		for (int i = 0; i < 10; i++) r[i] = (uint8_t)RTC_REG(i);
+		s2 = (uint8_t)RTC_REG(0);
+	} while (s2 != r[0]);
+	uint8_t b = (uint8_t)RTC_REG(0x0B);
+	int bin = (b & 4) != 0;
+	int h = from_reg(r[4] & 0x7F, bin);
+	if (!(b & 2)) { if (h == 12) h = 0; if (r[4] & 0x80) h += 12; }
+	int y = 2000 + from_reg(r[9], bin), mo = from_reg(r[8], bin), d = from_reg(r[7], bin);
+	if (mo < 1 || mo > 12 || d < 1 || d > 31) { y = 2026; mo = 1; d = 1; }   /* no clock: a sane date */
+	clock_base_s = days_from_civil(y, mo, d) * 86400 + h * 3600 + from_reg(r[2], bin) * 60 + from_reg(r[0], bin);
+	clock_base_us = k_time();
+}
+
+static int32_t c_clock(uint32_t *a, struct k_task *c)      /* int64: d0 high, d1 low */
+{
+	(void)a;
+	int64_t t = clock_base_s + (int64_t)((k_time() - clock_base_us) / 1000000u);
+	c->ctx.d[1] = (uint32_t)t;
+	return (int32_t)(t >> 32);
+}
+
+static int32_t c_clockset(uint32_t *a, struct k_task *c)   /* (int64 t: high word first) */
+{
+	(void)c;
+	int64_t t = (int64_t)((uint64_t)a[0] << 32 | a[1]);
+	if (t < 946684800 || t >= 4102444800LL) return MV_EINVAL;   /* the RTC keeps 2000..2099 */
+	int64_t days = t / 86400;
+	int32_t sec = (int32_t)(t % 86400);
+	/* civil from days (H. Hinnant) */
+	int64_t z = days + 719468;
+	int64_t era = z / 146097;
+	int32_t doe = (int32_t)(z - era * 146097);
+	int32_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+	int32_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+	int32_t mp = (5 * doy + 2) / 153;
+	int32_t d = doy - (153 * mp + 2) / 5 + 1;
+	int32_t m = mp + (mp < 10 ? 3 : -9);
+	int32_t y = (int32_t)(yoe + era * 400) + (m <= 2);
+	uint8_t b = (uint8_t)RTC_REG(0x0B);
+	int bin = (b & 4) != 0;
+	RTC_REG(0x0B) = (uint16_t)(b | 0x82);
+	RTC_REG(0) = to_reg(sec % 60, bin);
+	RTC_REG(2) = to_reg(sec / 60 % 60, bin);
+	RTC_REG(4) = to_reg(sec / 3600, bin);
+	RTC_REG(6) = (uint16_t)((days + 4) % 7 + 1);       /* 1970-01-01 was a Thursday; 1 = Sunday */
+	RTC_REG(7) = to_reg(d, bin);
+	RTC_REG(8) = to_reg(m, bin);
+	RTC_REG(9) = to_reg(y - 2000, bin);
+	RTC_REG(0x0B) = (uint16_t)((b | 0x02) & 0x7F);
+	clock_base_s = t;
+	clock_base_us = k_time();
+	return 0;
+}
+
+/* ---------------------------------------------------------------- the kernel's side */
+void k_obj_init(void) { rtc_read(); }
+
+void k_obj_unwait(struct k_task *t)
+{
+	struct k_sem *s = sem_of_waiter(t);
+	if (s)
+		for (struct k_task **p = &s->waiters; *p; p = &(*p)->next)
+			if (*p == t) { *p = t->next; break; }
+	t->wait_obj = 0;
+}
+
+void k_obj_task_end(struct k_task *t)
+{
+	mv_tid_t id = t->id;
+	for (struct k_sem *s = sems, *n; s; s = n) {
+		n = s->next;
+		if (s->creator == id) sem_free(s);
+		else if (s->holder == id) sem_handover(s);
+	}
+	for (struct k_port *p = ports, *n; p; p = n) {
+		n = p->next;
+		if (p->owner == id) { port_free(p); continue; }
+		/* its messages waiting in other ports: their memory is about to go */
+		struct mv_msg **m = &p->head;
+		p->tail = 0;
+		while (*m) {
+			if (k_mem_owner_at(*m) == id) *m = (*m)->next;
+			else { p->tail = *m; m = &(*m)->next; }
+		}
+	}
+	uint16_t l = k_lock();
+	for (int i = 0; i < K_TIMERS; i++)
+		if (timers[i].id && timers[i].owner == id) timer_remove(&timers[i]);
+	k_unlock(l);
+	for (int i = nvb - 1; i >= 0; i--)
+		if (vb[i].owner == id) vremove(i);
+}
+
+const k_fn k_obj_calls[K_NCALLS - K_PORT_CREATE] = {
+	c_port_create, c_port_delete, c_port_find, c_port_signal, c_msg_put, c_msg_get, c_msg_reply,
+	c_sem_create, c_sem_delete, c_sem_obtain, c_sem_try, c_sem_release,
+	c_valloc, c_vfree, c_timer_start, c_timer_stop, c_clock, c_clockset,
+};

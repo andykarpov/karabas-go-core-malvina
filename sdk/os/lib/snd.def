@@ -1,0 +1,18 @@
+lib snd 5
+# Malvina OS snd: sound streams, volume, MIDI out, system sounds (О0 specification).
+include "os/snd_types.h"
+
+1 mv_stream_t *mv_snd_open(const struct mv_stream_new *n)  # NULL + errno
+2 void mv_snd_close(mv_stream_t *s)  # what is queued still plays (mv_snd_drop to cut it)
+3 int32_t mv_snd_write(mv_stream_t *s, const void *frames, uint32_t n, uint32_t timeout_us)  # frames taken
+4 int32_t mv_snd_space(mv_stream_t *s)  # frames that fit now
+5 void mv_snd_drop(mv_stream_t *s)  # forget what is queued
+6 mv_err_t mv_snd_volume(mv_stream_t *s, uint32_t left, uint32_t right)  # 0..256
+7 mv_err_t mv_snd_pause(mv_stream_t *s, int32_t pause)
+8 uint64_t mv_snd_played(mv_stream_t *s)  # frames played so far: audio / video sync
+9 void mv_snd_info(struct mv_snd_info *i)
+10 mv_err_t mv_snd_master(uint32_t volume)  # a system setting
+# MIDI out: shared; whole messages of one task are never mixed with another's. A task that ends gets
+# "all notes off" on the channels it used.
+11 mv_err_t mv_midi_write(const void *bytes, uint32_t n)
+12 void mv_beep(uint32_t kind)  # MV_BEEP_*

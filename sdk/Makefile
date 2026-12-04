@@ -79,6 +79,16 @@ $(EMU):
 check: all $(EMU)
 	tools/check_examples.sh
 	python3 tools/docsync.py ../docs/SDK.md && echo "docs/SDK.md: code = the files"
+	@$(MAKE) -s apicheck
+	@$(MAKE) -s ktest
+	@$(MAKE) -s gdbtest
+	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
+
+# О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
+apicheck: $(PICO)/lib/libc.a
+	@if [ ! -x $(VBCC) ]; then echo "apicheck: no vbcc ($(VBCC)), skipped"; exit 0; fi; \
+	python3 tools/apicheck.py $(ROOT)/build/o0/os $(VBCC) $(PICO)/include tests/abitest/vbcc
+.PHONY: apicheck
 
 .PHONY: all check
 
@@ -188,6 +198,87 @@ $(B)/exit7.mvx: ../tests/loader/exit7.c $(B)/crt0.o $(LIBMV) $(LIBMVFS) $(LIBGCC
 	$(CC) $(CFLAGS) -c -o $(B)/exit7.o $<
 	$(LD) $(LDFLAGS) -o $(B)/exit7.elf $(B)/crt0.o $(B)/exit7.o $(LIBS)
 	python3 tools/mkmvx.py $(B)/exit7.elf $@ --cross $(CROSS) >/dev/null
+# О0: exceptions and user mode (emulator here; run_soc.sh exc compares TG68K)
+$(B)/exctest.mvx: tests/exctest/exctest.c tests/exctest/exc.S $(B)/crt0.o $(LIBMV) $(LIBGCC) ld/mvx.ld
+	$(CC) $(CFLAGS) -c -o $(B)/exctest.o tests/exctest/exctest.c
+	$(CC) $(ARCH) -c -o $(B)/exc.o tests/exctest/exc.S
+	$(LD) $(LDFLAGS) -o $(B)/exctest.elf $(B)/crt0.o $(B)/exctest.o $(B)/exc.o $(LIBS)
+	python3 tools/mkmvx.py $(B)/exctest.elf $@ --cross $(CROSS) >/dev/null
+exctest: $(B)/exctest.mvx $(EMU)
+	@$(EMU) --load $< --frames 100 --quiet
+.PHONY: exctest
+# О0: gcc <-> vbcc calls (vbcc: build/vbcc-dl, see docs/OS-PLAN.md 3.3); skipped without vbcc
+VBCC ?= $(ROOT)/build/vbcc-dl/src/vbcc/bin/vbccm68k
+abitest: $(B)/crt0.o $(LIBMV) $(LIBGCC) ld/mvx.ld $(EMU) tests/abitest/abitest.c tests/abitest/abi_v.c tests/abitest/abi_regs.S
+	@if [ ! -x $(VBCC) ]; then echo "abitest: no vbcc ($(VBCC)), skipped"; exit 0; fi; \
+	set -e; \
+	$(VBCC) -quiet -cpu=68000 -gas -elf -O=1 tests/abitest/abi_v.c -o=$(B)/abi_v.s; \
+	$(VBCC) -quiet -cpu=68000 -gas -elf -O=1 -Itests/abitest/vbcc -I$(PICO)/include tests/abitest/hdr.c -o=$(B)/abi_hdr.s; \
+	echo "vbcc + picolibc headers: compiled"; \
+	$(CC) $(ARCH) -c -o $(B)/abi_v.o $(B)/abi_v.s; \
+	$(CC) $(ARCH) -c -o $(B)/abi_regs.o tests/abitest/abi_regs.S; \
+	$(CC) $(CFLAGS) -c -o $(B)/abitest.o tests/abitest/abitest.c; \
+	$(LD) $(LDFLAGS) -o $(B)/abitest.elf $(B)/crt0.o $(B)/abitest.o $(B)/abi_v.o $(B)/abi_regs.o $(LIBS); \
+	python3 tools/mkmvx.py $(B)/abitest.elf $(B)/abitest.mvx --cross $(CROSS) >/dev/null; \
+	$(EMU) --load $(B)/abitest.mvx --frames 100 --quiet
+.PHONY: abitest
+# О0: one libc for all tasks (picolibc with TLS, its own build in build/o0)
+TLSPICO := $(ROOT)/build/o0/picolibc-tls
+tlstest: $(B)/crt0.o $(LIBMV) $(LIBGCC) $(EMU) tests/tlstest/tlstest.c tests/tlstest/exc_print.c tests/tlstest/tls.ld
+	@[ -f $(TLSPICO)/lib/libc.a ] || tests/tlstest/build_picolibc_tls.sh
+	@$(CC) -m68000 -O2 -nostdinc -isystem /usr/lib/gcc-cross/m68k-linux-gnu/13/include -I$(TLSPICO)/include -Iinclude \
+		-ffreestanding -fno-pic -fno-stack-protector -c -o $(B)/tlstest.o tests/tlstest/tlstest.c
+	@$(CC) $(CFLAGS) -c -o $(B)/tls_exc.o tests/tlstest/exc_print.c
+	@$(LD) -T tests/tlstest/tls.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack -o $(B)/tlstest.elf \
+		$(B)/crt0.o $(B)/tls_exc.o $(B)/tlstest.o -L$(B)/lib -L$(TLSPICO)/lib --start-group -lmv -lc -lgcc --end-group
+	@python3 tools/mkmvx.py $(B)/tlstest.elf $(B)/tlstest.mvx --cross $(CROSS) >/dev/null
+	@$(EMU) --load $(B)/tlstest.mvx --frames 60 --quiet
+.PHONY: tlstest
+# О0: two user-mode tasks switched by the timer (run_soc.sh sw: the same on TG68K)
+$(B)/swtest.mvx: tests/swtest/swtest.c tests/swtest/sw.S $(B)/crt0.o $(LIBMV) $(LIBGCC) ld/mvx.ld
+	$(CC) $(CFLAGS) -c -o $(B)/swtest.o tests/swtest/swtest.c
+	$(CC) $(ARCH) -c -o $(B)/sw.o tests/swtest/sw.S
+	$(LD) $(LDFLAGS) -o $(B)/swtest.elf $(B)/crt0.o $(B)/swtest.o $(B)/sw.o $(LIBS)
+	python3 tools/mkmvx.py $(B)/swtest.elf $@ --cross $(CROSS) >/dev/null
+swtest: $(B)/swtest.mvx $(EMU)
+	@$(EMU) --load $< --frames 100 --quiet
+.PHONY: swtest
+# О0: OS libraries through load-time binding: def -> header / table / import symbols (mklib.py),
+# a program of gcc + vbcc halves, bind.py does what the MVX2 loader will do
+LT := $(ROOT)/build/o0/linktest
+linktest: $(B)/crt0.o $(LIBMV) $(LIBGCC) $(EMU) tools/mklib.py tools/bind.py $(wildcard tests/linktest/*)
+	@[ -x $(VBCC) ] || { echo "linktest: no vbcc ($(VBCC))"; exit 1; }
+	@python3 tools/mklib.py tests/linktest/demo.def $(LT) >/dev/null
+	@$(CC) $(CFLAGS) -I$(LT) -c -o $(LT)/prog.o tests/linktest/prog.c
+	@$(VBCC) -quiet -cpu=68000 -gas -elf -O=1 -I$(LT) tests/linktest/prog_v.c -o=$(LT)/prog_v.s
+	@$(CC) $(ARCH) -c -o $(LT)/prog_v.o $(LT)/prog_v.s
+	@$(LD) -T tests/linktest/prog0.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack --emit-relocs \
+		-o $(LT)/prog.elf $(B)/crt0.o $(LT)/prog.o $(LT)/prog_v.o $(LT)/demo_imports.ld $(LIBS)
+	@$(CC) $(CFLAGS) -I$(LT) -c -o $(LT)/demo_lib.o tests/linktest/demo_lib.c
+	@$(CC) $(ARCH) -c -o $(LT)/demo_table.o $(LT)/demo_table.S
+	@$(LD) -T tests/linktest/lib.ld --defsym LIBBASE=0 --emit-relocs \
+		--build-id=none --no-warn-rwx-segments -z noexecstack -o $(LT)/demo_lib.elf $(LT)/demo_table.o $(LT)/demo_lib.o $(LIBGCC)
+	@for base in 0x10000 0x23400; do \
+		python3 tools/bind.py $(LT)/prog.elf $(LT)/demo_lib.elf $(LT)/demo.imp $(LT)/linktest.mvx --base $$base --cross $(CROSS) && \
+		$(EMU) --load $(LT)/linktest.mvx --frames 60 --quiet > $(LT)/out.txt; \
+		grep -E "WRONG$$" $(LT)/out.txt; \
+		[ "$$(grep -c . $(LT)/out.txt)" = 14 ] && [ "$$(grep -cx 'LINKTEST END 0 WRONG' $(LT)/out.txt)" = 1 ] || \
+			{ echo "linktest: FAILED at base $$base"; cat $(LT)/out.txt; exit 1; }; \
+	done
+	@tests/linktest/bindcheck.sh $(LT) $(CROSS)
+	@tests/linktest/lockcheck.sh
+.PHONY: linktest
+# О0: a vbcc half using picolibc (printf, varargs on the draft stdarg.h) and the vbcc runtime helpers
+vlibctest: $(B)/crt0.o $(LIBMV) $(LIBGCC) $(EMU) tests/abitest/vlibc.c tests/abitest/vlibc_main.c tests/abitest/vbcc_rt.S
+	@[ -x $(VBCC) ] || { echo "vlibctest: no vbcc ($(VBCC))"; exit 1; }
+	@$(VBCC) -quiet -cpu=68000 -gas -elf -O=1 -Itests/abitest/vbcc -I$(PICO)/include tests/abitest/vlibc.c -o=$(B)/vlibc.s
+	@$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(B)/vlibc.o $(B)/vlibc.s
+	@$(CC) $(ARCH) -c -o $(B)/vbcc_rt.o tests/abitest/vbcc_rt.S
+	@$(CC) $(CFLAGS) -c -o $(B)/vlibc_main.o tests/abitest/vlibc_main.c
+	@$(LD) $(LDFLAGS) -o $(B)/vlibctest.elf $(B)/crt0.o $(B)/vlibc_main.o $(B)/vlibc.o $(B)/vbcc_rt.o $(LIBS)
+	@python3 tools/mkmvx.py $(B)/vlibctest.elf $(B)/vlibctest.mvx --cross $(CROSS) >/dev/null
+	@$(EMU) --load $(B)/vlibctest.mvx --frames 60 --quiet
+.PHONY: vlibctest
 loadertest: $(B)/loader.rom $(B)/exit7.mvx all $(EMU)
 	@../tests/loader/run_loader.sh
 .PHONY: loader loadertest
@@ -202,3 +293,49 @@ templatetest: $(LIBMV) $(LIBMVFS) $(LIBGCC) $(B)/crt0.o $(EMU)
 	 else echo "template FAIL:"; echo "$$out"; exit 1; fi
 	@$(MAKE) -s -C $(B)/tpl SDK=$(CURDIR) disk >/dev/null && MTOOLS_SKIP_CHECK=1 mdir -b -i $(B)/tpl/build/disk.img :: | grep -q AUTORUN.MVX && echo "template disk OK"
 .PHONY: templatetest
+
+# ---------------------------------------------------------------- О1: the kernel of Malvina OS
+# os/kernel (supervisor) + os/exec (the exec library, user mode; its header from os/lib/exec.def),
+# linked with a test as the first task (k_init_task) into one .mvx: the MVX2 loader comes in О2.
+KB      := $(B)/os
+KSRC    := os/kernel/entry.S os/kernel/task.c os/kernel/mem.c os/kernel/obj.c os/kernel/kdebug.c os/exec/stubs.S os/exec/exec.c
+KHDR    := os/kernel/kernel.h os/kernel/kcalls.h $(wildcard os/include/os/*.h)
+KCFLAGS := $(CFLAGS) -O2 -g -Werror -Wno-missing-field-initializers --param=min-pagesize=0 -Ios/include -Ios/kernel -I$(KB)   # min-pagesize: struct k_pub at 0x400 is not a null pointer
+$(KB)/exec.h: os/lib/exec.def tools/mklib.py
+	@mkdir -p $(KB)
+	@python3 tools/mklib.py $< $(KB) >/dev/null
+$(KB)/%.o: os/kernel/%.c $(KHDR) $(KB)/exec.h
+	$(CC) $(KCFLAGS) -c -o $@ $<
+$(KB)/%.o: os/kernel/%.S os/kernel/kcalls.h $(KB)/exec.h
+	$(CC) $(ARCH) -c -o $@ $<
+$(KB)/exec_c.o: os/exec/exec.c $(KHDR) $(KB)/exec.h
+	$(CC) $(KCFLAGS) -c -o $@ $<
+$(KB)/exec_s.o: os/exec/stubs.S os/kernel/kcalls.h $(KB)/exec.h
+	$(CC) $(ARCH) -c -o $@ $<
+KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
+           $(KB)/exec_table.o
+$(KB)/exec_table.o: $(KB)/exec.h
+	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
+# the vbcc half of ktest: exec from vbcc code (+ the helper shim of tests/abitest)
+$(KB)/kv.o: tests/ktest/kv.c $(KB)/exec.h $(KHDR)
+	@[ -x $(VBCC) ] || { echo "ktest: no vbcc ($(VBCC))"; exit 1; }
+	$(VBCC) -quiet -c99 -cpu=68000 -gas -elf -O=1 -Itests/abitest/vbcc -I$(PICO)/include -Ios/include -I$(KB) $< -o=$(KB)/kv.s
+	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $@ $(KB)/kv.s
+$(KB)/vbcc_rt.o: tests/abitest/vbcc_rt.S
+	$(CC) $(ARCH) -c -o $@ $<
+$(KB)/ktest.mvx: tests/ktest/ktest.c $(KOBJ) $(KB)/kv.o $(KB)/vbcc_rt.o $(KHDR) $(LIBGCC) ld/mvx.ld
+	$(CC) $(KCFLAGS) -c -o $(KB)/ktest.o $<
+	$(LD) $(LDFLAGS) -o $(KB)/ktest.elf $(KOBJ) $(KB)/ktest.o $(KB)/kv.o $(KB)/vbcc_rt.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(KB)/ktest.elf $@ --cross $(CROSS) >/dev/null
+$(KB)/kshort.mvx: tests/ktest/kshort.c $(KOBJ) $(KHDR) $(LIBGCC) ld/mvx.ld
+	$(CC) $(KCFLAGS) -c -o $(KB)/kshort.o $<
+	$(LD) $(LDFLAGS) -o $(KB)/kshort.elf $(KOBJ) $(KB)/kshort.o -L$(B)/lib --start-group -lgcc --end-group
+	python3 tools/mkmvx.py $(KB)/kshort.elf $@ --cross $(CROSS) >/dev/null
+ktest: $(KB)/ktest.mvx $(EMU)
+	@tests/ktest/run.sh $(KB) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(KB)/ktest.o $(KB)/kv.o $(KB)/vbcc_rt.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: ktest
+# О1.2: a live gdb-multiarch session against the emulator's gdb stub, on the kernel test
+gdbtest: $(KB)/ktest.mvx $(EMU)
+	@tests/gdbtest/run.sh $(EMU) $(KB)/ktest.elf $(KB)/ktest.mvx $(KB)
+.PHONY: gdbtest

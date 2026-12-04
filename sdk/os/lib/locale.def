@@ -1,0 +1,16 @@
+lib locale 6
+# Malvina OS locale: UI language, message catalogs, keyboard layouts, date / number formats (О0).
+include "os/locale_types.h"
+
+1 const char *mv_lang(void)  # "en", "ru"
+2 mv_catalog_t *mv_cat_open(const char *name)  # the program's catalog in the current language; NULL: none (the defaults are used)
+3 void mv_cat_close(mv_catalog_t *c)
+4 const char *mv_str(mv_catalog_t *c, uint32_t id, const char *def)  # c may be NULL: def
+5 int32_t mv_keymap_count(void)
+6 mv_err_t mv_keymap_name(uint32_t i, char *buf, uint32_t size)  # "EN", "RU"
+7 int32_t mv_keymap_current(void)
+8 mv_err_t mv_keymap_select(uint32_t i)
+9 uint32_t mv_key_char(uint32_t key, uint32_t mods)  # HID usage + MV_MOD_* -> Unicode in the current keymap (0: none)
+10 int32_t mv_fmt_time(char *buf, uint32_t size, int64_t t, uint32_t style)  # MV_TIME_*; its length
+11 int32_t mv_fmt_number(char *buf, uint32_t size, int64_t value, uint32_t decimals)  # 1 234,56 / 1,234.56
+12 int32_t mv_tz_offset(int64_t t)  # seconds east of UTC at t (a setting)

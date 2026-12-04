@@ -1,0 +1,100 @@
+
+Malvina ROM 1.0
+loader: AUTORUN.MVX
+Malvina OS kernel 0.1: 64 tasks, heap 3956 KB
+init: id = process                          1          1  ok
+init: running                               1          1  ok
+signal_alloc: first user bit               16         16  ok
+ping-pong rounds                          500        500  ok
+ping-pong: pong's count                   500        500  ok
+wait: a pending signal at once         131072     131072  ok
+signal_check: nothing                       0          0  ok
+wait: bit 31 + BREAK come back     -2147483647 -2147483647  ok
+priority: high first, low last              1          1  ok
+round robin: switches seen by 0             5  3..100  ok
+round robin: switches seen by 1             5  3..100  ok
+sleep 20 ms (us)                        20180  20000..22500  ok
+wait with timeout: no signal                0          0  ok
+wait 5 ms (us)                           6485  5000..7500  ok
+task_wait: exit code                       42         42  ok
+task_wait again: gone                      -3         -3  ok
+task_wait 10 ms: timeout                 -116       -116  ok
+task_wait: then the code                    7          7  ok
+signal to an ended task                    -3         -3  ok
+ids: a slot again, a new id                 1          1  ok
+kill                                        0          0  ok
+killed: exit code                   536870912  536870912  ok
+CRASH task 2049 'illegal': illegal instruction (vector 4) at 000148c2
+  d0-d7 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+  a0-a7 00000000 00000000 00000000 00000000 00000000 00000000 0002ade4 0002adc8
+crash illegal: code                1074003968 1074003968  ok
+crash: its thread is gone                  -3         -3  ok
+CRASH task 2305 'div0': division by zero (vector 5) at 0001a802
+  d0-d7 00000005 00000000 00000000 00000000 00000000 00000000 00000000CRASH task 2561 'overflow': stack overflow (vector 0) at 000141c4
+  d0-d7 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+  a0-a7 00000000 00000000 00000000 00000000 00000000 00000000 00000000 000271e4
+stack guard: code            memory: owned by the task               74428  74396..74460  ok
+memory: all back after its end        4035088    4035088  ok
+mem_give                                    0          0  ok
+memory: a given block goes with the taker    4035088    4035088  ok
+forbid: no other task ran                   0          0  ok
+permit: it runs again                       1          1  ok
+wake-up latency (us)                     5118  5000..7000  ok
+woke while init was busy                    1          1  ok
+errno: the other task's                     9          9  ok
+errno: ours                                 5          5  ok
+task_list: only init left                   1          1  ok
+memory: nothing leaked                4035088    4035088  ok
+port_find a public port                     1          1  ok
+public names are unique                     1          1  ok
+100 messages there and back               100        100  ok
+msg_wait 5 ms: nothing                      1          1  ok
+msg_wait 5 ms (us)                       6090  5000..7000  ok
+echo server: messages served              100        100  ok
+its port went with it                       1          1  ok
+a stale port: no signal                     0          0  ok
+the quit message came back                  1          1  ok
+messages of an ended task                   3          3  ok
+... are taken out of the port               1          1  ok
+semaphore: 3 x 100 increments             300        300  ok
+obtain                                      0          0  ok
+obtain again (nested)                       0          0  ok
+held: another task waits                    3          3  ok
+obtain 1 ms while held: timeout          -116       -116  ok
+a holder that ends lets it go               0          0  ok
+waiters by priority                         1          1  ok
+a deleted semaphore                       -22        -22  ok
+timer: one shot                             4          4  ok
+timer 10 ms (us)                        11138  10000..12000  ok
+timer every 5 ms in 52 ms                  10         10  ok
+stopped: no more                            0          0  ok
+timers of an ended task are free           64         64  ok
+vram: 32-byte aligned                       1          1  ok
+vram: a surface in one 4 MB bank            1          1  ok
+vram: owned by the task               8291456    8291456  ok
+vram: all free again                 33554432   33554432  ok
+vram: 32 MB                          33554432   33554432  ok
+clock: after 2026-01-01                     1          1  ok
+clock_set                                   0          0  ok
+clock after the set                         0  0..1  ok
+clock_set before 2000: refused            -22        -22  ok
+memory: nothing leaked (objects)      4035088    4035088  ok
+no lost wake-ups (60 phases)                0          0  ok
+signal while on a semaphore: still waits          3          3  ok
+... then gets the semaphore                 0          0  ok
+equal priority runs within a slice (us)      14938  10000..16500  ok
+mv_signal from an interrupt handler    2097152    2097152  ok
+free: neighbours merge (first fit)          1          1  ok
+realloc: grows in place                     1          1  ok
+realloc: shrinks in place                   1          1  ok
+realloc: moves, keeps the bytes             1          1  ok
+free: all back, one piece again             1          1  ok
+task_priority: runs at once                 1          1  ok
+signal_free: the bit comes back             1          1  ok
+os_info                                     1          1  ok
+wake-up late while 512 KB are cleared (us)        997  0..1500  ok
+exec from vbcc                              0          0  ok
+COST kernel call 27.6 us, tick 19 us (100 ticks in 100 ms: 1.9 % of the CPU), spawn 16 KB 1253 us
+KTEST END 0 WRONG
+KERNEL HALT 0
+

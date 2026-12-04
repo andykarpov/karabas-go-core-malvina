@@ -1,0 +1,39 @@
+lib wm 4
+# Malvina OS wm: windows, input events, screen, sprites, clipboard (О0 specification).
+include "os/wm_types.h"
+
+# --- windows (owned by the task that opened them)
+1 mv_win_t *mv_win_open(const struct mv_win_new *n)  # NULL + errno (MV_EBUSY: MV_WIN_LAYER with no layer free)
+2 void mv_win_close(mv_win_t *w)
+3 mv_surface_t *mv_win_surface(mv_win_t *w)  # the content; draw, then mv_win_update
+4 void mv_win_update(mv_win_t *w, const mv_rect_t *r)  # what changed (NULL: all)
+5 mv_err_t mv_win_move(mv_win_t *w, int32_t x, int32_t y)
+6 mv_err_t mv_win_resize(mv_win_t *w, int32_t width, int32_t height)  # MV_EV_RESIZE follows
+7 mv_err_t mv_win_show(mv_win_t *w, int32_t show)  # 0 hide, 1 show, 2 show and focus
+8 mv_err_t mv_win_title(mv_win_t *w, const char *title)
+9 mv_err_t mv_win_rect(mv_win_t *w, mv_rect_t *content, mv_rect_t *outer)  # screen coordinates; either may be NULL
+10 mv_err_t mv_win_alpha(mv_win_t *w, uint32_t alpha)
+11 mv_err_t mv_win_palette(mv_win_t *w, uint32_t first, uint32_t n, const mv_color_t *colors)  # CLUT8 windows: the hardware palette shows the palette of the focused one
+
+# --- events: one queue per task; MV_SIG_WINDOW tells there is something (for mv_wait with other bits)
+12 int32_t mv_event(struct mv_event *e, uint32_t timeout_us)  # 1: an event, 0: timeout, MV_EINTR
+13 int32_t mv_event_peek(struct mv_event *e)  # 1 / 0, not taken
+14 uint32_t mv_key_down(uint32_t key)  # 1 if the HID key is held now
+15 uint32_t mv_mods(void)
+
+# --- cursor
+16 mv_err_t mv_win_cursor(mv_win_t *w, uint32_t shape)  # MV_CURSOR_* while over this window
+17 mv_err_t mv_win_cursor_image(mv_win_t *w, mv_surface_t *argb4444_32x32, int32_t hot_x, int32_t hot_y)
+
+# --- screen
+18 void mv_screen_info(struct mv_screen_info *i)
+19 mv_err_t mv_screen_mode(uint32_t w, uint32_t h)  # a system setting; MV_EV_SCREEN to all
+
+# --- sprites (1..3; 0 is the cursor) for full-screen programs and games
+20 int32_t mv_sprite_get(void)  # an id or MV_EBUSY
+21 void mv_sprite_free(int32_t id)
+22 mv_err_t mv_sprite_set(int32_t id, mv_surface_t *argb4444_32x32, int32_t x, int32_t y, int32_t show)
+
+# --- clipboard: typed data ("text/plain;charset=utf-8", "image/png" ...)
+23 mv_err_t mv_clip_put(const char *type, const void *data, uint32_t bytes)
+24 int32_t mv_clip_get(const char *type, void *buf, uint32_t size)  # its length (may be > size), MV_ENOENT

@@ -122,6 +122,7 @@ uint32_t snd_frame(snd_t *s, int *irq);
 void snd_open_wav(const char *path);
 void snd_close(void);
 void snd_update(void);
+extern void (*snd_sink)(uint32_t lr);   /* the window's audio (win.c): every 48 kHz frame, L << 16 | R */
 void midi_write(uint8_t b);
 void rtc_init(void);
 uint8_t rtc_read(int n);
