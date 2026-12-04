@@ -1,5 +1,5 @@
-| Malvina OS image: memcpy, memmove, memset for the 68000 (О3.7). picolibc is built for size
-| (--buildtype minsize): its own copy one byte a loop, ~28 clocks a byte, and fs copies every byte of a
+| Malvina OS image: memcpy, memmove, memset for the 68000 (О3.7). The kernel links no libc; its own
+| were byte loops in kdebug.c (17 % + 6.5 % of o3fs's instructions), and fs copies every byte of a
 | file at least twice (BLK / the video window -> xfer -> the caller). These move longs, 32 bytes a loop,
 | when both ends have the same parity (one byte first if odd); otherwise bytes. Plain 68000: no unaligned
 | word or long (TG68K would take them, the 68000 traps). They take precedence over libc.a in the OS image;
