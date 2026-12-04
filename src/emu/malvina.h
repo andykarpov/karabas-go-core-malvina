@@ -71,7 +71,7 @@ typedef struct {
 		uint32_t sectors, changes;
 		int latch;           /* writes refused until the service sector is read */
 	} med[2];
-	int two_disks, svc_armed;
+	int two_disks;
 	char dbg_line[64];
 	int dbg_len;
 	uint32_t blk_lba, blk_addr;

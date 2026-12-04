@@ -126,7 +126,7 @@ static void blk_media(int d, const char *what)
 	else { fprintf(stderr, "EMU MEDIA: cannot %s %s\n", what, d ? "sd2" : "disk"); return; }
 	if (m->present) m->sectors = file_sectors(m->f[m->cur]);
 	m->changes++;
-	if (M->svc_armed) m->latch = 1;
+	m->latch = 1;           /* every change after the load (the firmware: all but a medium's first mount) */
 }
 
 static void blk_cmd(int cmd)
@@ -139,7 +139,6 @@ static void blk_cmd(int cmd)
 		if (cmd != 1) bad = 1;
 		else {
 			svc_sector(M->sram + M->blk_addr);
-			M->svc_armed = 1;
 			M->med[0].latch = M->med[1].latch = 0;
 			M->blk_status |= 1;
 			M->blk_done_us = (uint64_t)(machine_now_us() + 300.0);

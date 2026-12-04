@@ -28,7 +28,7 @@
  * --disk-alt / --sd2-alt file   another medium (up to 3 each): the debug console line "EMU MEDIA disk|sd2
  *            swap|eject|insert" puts in the next one / takes the medium out / puts it back (its counter + 1,
  *            its writes refused until the service sector is read, docs/HW.md)
- * --blk-latched           start with the write latch armed and set on both disks, as an OS leaves it
+ * --blk-latched           start with the write latch set on both disks, as an OS leaves it
  *            when a medium changed before a machine reset (the latch outlives the reset)
  * Exit code: 0; the ROM may stop the run early by writing 0x04 (EOT) to SYS.DEBUG.
  */
@@ -142,7 +142,7 @@ int main(int argc, char **argv)
 			i++;
 		}
 		else if (!strcmp(a, "--sd2") && v) { sd2 = v; i++; }
-		else if (!strcmp(a, "--blk-latched")) { M->svc_armed = 1; M->med[0].latch = M->med[1].latch = 1; }
+		else if (!strcmp(a, "--blk-latched")) M->med[0].latch = M->med[1].latch = 1;
 		else if (!strcmp(a, "--frames") && v) { frames = atoi(v); frames_given = 1; i++; }
 #ifdef WITH_SDL
 		else if (!strcmp(a, "--window")) window = 1;
