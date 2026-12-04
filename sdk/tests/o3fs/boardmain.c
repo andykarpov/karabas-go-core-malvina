@@ -15,7 +15,7 @@
 
 void __mv_kdebug(const char *s);
 mv_err_t __mv_fs_quit(void);
-extern uint32_t __mv_fs_blk_timeouts, __mv_fs_media_poll_us;
+extern uint32_t __mv_fs_blk_timeouts, __mv_fs_blk_errors, __mv_fs_media_poll_us;
 
 static int bad;
 static void say(const char *f, ...)
@@ -173,7 +173,8 @@ int32_t k_init_task(void *arg)
 	check_s("  read back", cat("/disk/W.TXT"), "on A");
 
 	/* a change fs has not looked for: the firmware refuses the first write (the latch, an error answer that
-	 * kg_l2_img asks again 3 times, then sdc_error); fs reads the service sector, sees image B, writes there */
+	 * kg_l2_img asks again 3 times, then sdc_error); fs reads the service sector, sees image B, writes there.
+	 * Nothing may read the service sector between the change and the write (mv_volume_info does) */
 	__mv_fs_media_poll_us = 0xFFFFFFFFu;
 	check_s("unseen: /disk/A.TXT in the cache", cat("/disk/A.TXT"), "A");
 	vinfo(1);
@@ -181,14 +182,15 @@ int32_t k_init_task(void *arg)
 	say("BOARD SWAP B UNSEEN\n");
 #ifdef O3BOARD_EMU
 	say("EMU MEDIA disk swap\n");
+	mv_sleep_us(200000);        /* the emulator acts on the line when the console drains it */
 #else
-	mv_sleep_us(15000000);      /* the host's swap took 1.4-1.7 s */
+	mv_sleep_us(15000000);      /* the host's swap took 1.3-1.7 s */
 #endif
-	vinfo(1);
-	check("  fs has not looked", vi.changes, c0);
+	uint32_t e0 = __mv_fs_blk_errors;
 	uint64_t tw = mv_time_us();
 	check("  mkdir /disk/U: refused, fs finds image B, makes it there", mv_mkdir("/disk/U", 0755), 0);
 	say("  the refused write and the call again: %lu ms\n", (unsigned long)((mv_time_us() - tw) / 1000));
+	check("  the write was refused (a BLK error)", __mv_fs_blk_errors - e0 >= 1, 1);
 	vinfo(1);
 	check("  the change counted", vi.changes, c0 + 1);
 	check_s("  /disk/B.TXT: image B", cat("/disk/B.TXT"), "B");

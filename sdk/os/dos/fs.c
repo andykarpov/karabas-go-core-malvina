@@ -33,6 +33,7 @@ void __mv_pause_us(uint32_t us);
 /* ---- BLK: one request at a time (only fs uses it), done = its interrupt (kernel k_driver_irq) */
 static uint32_t blk_mask;
 uint32_t __mv_fs_blk_timeouts;          /* waits for BLK that ended without its interrupt (the tests: 0) */
+uint32_t __mv_fs_blk_errors;            /* BLK requests that ended with an error (the tests: a refused write) */
 
 static int blk_io(uint16_t cmd, uint32_t lba, void *buf, uint32_t n)
 {
@@ -187,6 +188,7 @@ static DRESULT blk_read(BYTE *buff, LBA_t sector, UINT count)
  * call), nothing more goes to that volume */
 static DRESULT blk_failed(void)
 {
+	__mv_fs_blk_errors++;
 	media_poll();
 	return RES_ERROR;
 }
