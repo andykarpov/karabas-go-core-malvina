@@ -326,6 +326,8 @@ static int32_t ram_ready(void)
 	return 0;
 }
 
+static int bare_stat;                   /* do_stat asks: "/ram" itself needs no disk made */
+
 /* a path of the caller -> a FatFs path ("0:/..."); 1: "/", the root of the names (the volumes);
  * MV_ENOENT: not on a volume fs knows */
 #define PATH_MAX_ 512
@@ -341,10 +343,10 @@ static int32_t fat_path(const char *p, char *out)
 		if (vol_known(d) && p[0] == '/' && !strncmp(p + 1, vols[d].name, l) && (!p[l + 1] || p[l + 1] == '/')) break;
 	}
 	if (d == NV) return MV_ENOENT;
-	if (d == RAMV) { int32_t r = ram_ready(); if (r < 0) return r; }
 	p += l + 1;
-	out[0] = (char)('0' + d); out[1] = ':'; out[2] = '/';
 	while (*p == '/') p++;
+	if (d == RAMV && (*p || !bare_stat)) { int32_t r = ram_ready(); if (r < 0) return r; }   /* a stat of /ram itself takes nothing */
+	out[0] = (char)('0' + d); out[1] = ':'; out[2] = '/';
 	size_t n = strlen(p);
 	if (n + 4 > PATH_MAX_) return MV_EINVAL;
 	memcpy(out + 3, p, n + 1);
@@ -815,7 +817,9 @@ static int32_t do_names(const struct fs_req *q, mv_tid_t t)
 static int32_t do_stat(const struct fs_req *q, mv_tid_t t)
 {
 	static char path[PATH_MAX_];
+	bare_stat = 1;
 	int32_t r = path_of(t, q->path, path);
+	bare_stat = 0;
 	if (r < 0) return r;
 	struct mv_stat st;
 	if (r == 1) stat_fill(&st, MV_S_IFDIR | 0755, 0, 0, AM_DIR, 0);   /* "/" */

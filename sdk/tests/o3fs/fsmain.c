@@ -645,6 +645,8 @@ int32_t k_init_task(void *arg)
 	check("/ram before its first use: info", mv_volume_info(3, &rv), 0);
 	check("  present, 4 MB free, no file system yet", rv.flags == MV_VOL_PRESENT && rv.free_bytes == 0x400000 && !rv.fs[0], 1);
 	mv_mem_info(&mi);
+	check("  stat /ram: a directory", (st.size = sizeof st, mv_stat("/ram", &st)) == 0 && (st.mode & MV_S_IFMT) == MV_S_IFDIR && st.volume == 3, 1);
+	mv_mem_info(&mi);
 	check("  no video memory taken for asking", mi.vram_free, vfree0);
 	uint32_t vtest = mv_vram_alloc(0x300020, 0);    /* video memory in use before /ram: not at a bank's start */
 	check("a program's 3 MB + 32 of video memory", vtest != 0xFFFFFFFFu, 1);
