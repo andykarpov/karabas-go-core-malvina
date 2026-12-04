@@ -169,6 +169,16 @@ fstest: $(B)/fstest.mvx $(EMU)
 	@for fat in 16 32; do tests/fstest/run_fstest.sh $$fat > $(B)/fstest$$fat.txt || { cat $(B)/fstest$$fat.txt; exit 1; }; \
 	  tail -1 $(B)/fstest$$fat.txt; done
 .PHONY: fstest
+# О2: the pace of the board's console (tests/dbgrate); in the emulator with its FIFO model the analyzer
+# must see the paced phases up to 32 B/ms whole and the faster ones lose (a check of the program itself)
+$(B)/dbgrate.mvx: tests/dbgrate/dbgrate.c $(B)/crt0.o $(LIBMV) $(LIBGCC) ld/mvx.ld
+	$(CC) $(CFLAGS) -c -o $(B)/dbgrate.o $<
+	$(LD) $(LDFLAGS) -o $(B)/dbgrate.elf $(B)/crt0.o $(B)/dbgrate.o $(LIBS)
+	python3 tools/mkmvx.py $(B)/dbgrate.elf $@ --cross $(CROSS) >/dev/null
+dbgrate: $(B)/dbgrate.mvx $(EMU)
+	@$(EMU) --load $< --frames 900 --quiet --debug-fifo 8 > $(B)/dbgrate.txt 2>/dev/null
+	@python3 tests/dbgrate/analyze.py $(B)/dbgrate.txt
+.PHONY: dbgrate
 
 # ---------------------------------------------------------------- the boot ROM: the program loader (Ф6.6)
 # src/sw/loader: loader.c + a read-only FatFs (its own ffconf.h) + libmv, in 32 KB of ROM
