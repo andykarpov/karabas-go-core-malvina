@@ -59,7 +59,7 @@ struct k_task {
 	uint8_t state;                  /* T_* */
 	int8_t priority;
 	uint8_t slice;                  /* ticks left of its slice */
-	uint8_t pad;
+	uint8_t flags;                  /* K_TF_* */
 	uint32_t sig_alloc;             /* allocated signal bits (0-15 always) */
 	uint32_t sig_recv;
 	uint32_t sig_wait;              /* T_WAIT: the mask it waits for */
@@ -80,6 +80,7 @@ struct k_task {
 	void *libc;                     /* the first task of a process: libc's block of the process (exec __mv_proc_libc) */
 	char name[32];                  /* last: gdb.c finds it at task_size - 32 */
 };
+#define K_TF_SYSTEM 0x01                /* a task of the system (dos's fs): mv_task_kill refuses it */
 #include <stddef.h>
 #include "os/kabi.h"
 _Static_assert(offsetof(struct k_task, id) == MV_KTASK_ID, "kabi.h");

@@ -349,9 +349,12 @@ static int32_t c_spawn(uint32_t *a, struct k_task *c)
 	const uint8_t *s = (const uint8_t *)u;
 	for (uint32_t i = 0; i < n; i++) ((uint8_t *)&sp)[i] = s[i];
 	if (!sp.entry) return MV_EINVAL;
-	/* reserved[0] bit 0: a new process (dos's mv_exec, О2; the kernel tests) */
+	/* reserved[0] bit 0: a new process (dos's mv_exec, О2; the kernel tests); bit 1: a task of the
+	 * system (dos's fs task, О3): mv_task_kill refuses it */
 	mv_tid_t process = (sp.reserved[0] & 1) ? 0 : c->process;
-	return spawn(sp.entry, sp.arg, sp.stack_size, sp.priority, sp.name, process, c->id);
+	mv_tid_t id = spawn(sp.entry, sp.arg, sp.stack_size, sp.priority, sp.name, process, c->id);
+	if (id > 0 && (sp.reserved[0] & 2)) k_find(id)->flags |= K_TF_SYSTEM;
+	return id;
 }
 
 static int32_t c_exit(uint32_t *a, struct k_task *c)
@@ -390,6 +393,7 @@ static int32_t c_kill(uint32_t *a, struct k_task *c)
 {
 	struct k_task *t = k_find((mv_tid_t)a[0]);
 	if (!t || t->state == T_DONE) return MV_ESRCH;
+	if (t->flags & K_TF_SYSTEM) return MV_EPERM;
 	task_end(t, MV_EXIT_KILLED);
 	return c->state == T_DONE ? K_GONE : 0;
 }

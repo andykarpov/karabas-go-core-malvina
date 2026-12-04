@@ -44,4 +44,7 @@ mutant "a read past 4 KB stops"               dos/fs.c 's/if (got < want) break;
 mutant "no pointer check"                     dos/fs.c 's/static int in_ram(const void \*p, uint32_t n) { return/static int in_ram(const void *p, uint32_t n) { return 1 || /'
 mutant "the BLK interrupt signals nobody"     kernel/drv.c 's/if (t) k_signal_task(t, K_PUB->blk_mask);/(void)t;/'
 mutant "a program from a volume not freed"    exec/proc.c 's/if (b->file) { mv_free(b->file); b->file = 0; }/(void)0;/'
+mutant "fs copies to a dead caller"           dos/fs.c 's/int ok = __mv_alive(t);\n\tif (ok) memcpy/XX/; /^static int to_caller/,/^}/ s/\tint ok = __mv_alive(t);/\tint ok = 1;/'
+mutant "a system task can be killed"          kernel/task.c 's/if (t->flags \& K_TF_SYSTEM) return MV_EPERM;//'
+mutant "a closed slot never used again"       dos/fs.c 's/if (!of\[i\].proc) o = \&of\[i\];/if (!of[i].proc \&\& !of[i].fd) o = \&of[i];/'
 echo "o3fs: $n mutations of dos / exec / the kernel caught"

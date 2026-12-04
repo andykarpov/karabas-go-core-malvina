@@ -216,7 +216,8 @@ static int32_t do_open(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
 	int fd = FD_FIRST;
 	while (fd < FD_MAX && file_of(proc, fd)) fd++;
 	if (fd == FD_MAX) return MV_EMFILE;
-	struct ofile *o = file_of(0, 0);
+	struct ofile *o = 0;
+	for (int i = 0; i < NFILES && !o; i++) if (!of[i].proc) o = &of[i];
 	if (!o) return MV_ENFILE;
 	FILINFO fi;
 	FRESULT fr = f_stat(path, &fi);
@@ -372,7 +373,7 @@ static int32_t fs_main(void *arg)
 int32_t __mv_fs_start(void)
 {
 	if (__mv_fs_port) return 0;
-	struct mv_spawn sp = { sizeof sp, fs_main, 0, 8192, FS_PRI, { 1, 0, 0 }, "fs" };   /* its own process: the system's */
+	struct mv_spawn sp = { sizeof sp, fs_main, 0, 8192, FS_PRI, { 3, 0, 0 }, "fs" };   /* its own process, of the system (not killed) */
 	mv_tid_t t = mv_task_spawn(&sp);
 	if (t < 0) return t;
 	while (!__mv_fs_port && __mv_alive(t)) __mv_pause_us(1000);

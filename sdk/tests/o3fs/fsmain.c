@@ -80,6 +80,48 @@ static int32_t leaver(void *arg)
 	return 0;
 }
 
+/* a process that dies (a thread crashes, or it is killed) while fs reads big.bin into its buffer */
+static uint8_t *volatile victim_buf;
+static volatile uint32_t victim_delay;
+static int32_t victim_reader(void *arg)
+{
+	(void)arg;
+	for (;;) read_all("/disk/big.bin", victim_buf, BIG, BIG);
+	return 0;
+}
+static int32_t victim(void *arg)
+{
+	victim_buf = mv_alloc(BIG, 0);          /* the process's memory: freed when it dies */
+	struct mv_spawn sp = { sizeof sp, victim_reader, 0, 0, MV_PRI_NORMAL, { 0 }, "victim_reader" };
+	mv_task_spawn(&sp);
+	mv_sleep_us(victim_delay);
+	if (arg) __asm__ volatile ("illegal");  /* the whole process goes, its reader inside fs */
+	for (;;) mv_sleep_us(100000);           /* killed from outside */
+	return 0;
+}
+static mv_tid_t fs_tid(void)
+{
+	uint32_t ids[64];
+	int32_t n = mv_task_list(ids, 64);
+	for (int32_t i = 0; i < n; i++) {
+		struct mv_task_info ti = { sizeof ti };
+		if (mv_task_info(ids[i], &ti) == 0 && !strcmp(ti.name, "fs")) return ids[i];
+	}
+	return 0;
+}
+
+/* another process while the first task has descriptors 3 and 4 open: its own 3, not their 4 */
+static int32_t own_fds(void *arg)
+{
+	(void)arg;
+	uint8_t x[4];
+	int32_t fd = mv_open("/disk/big.bin", MV_O_RDONLY, 0);
+	if (fd != 3) return 1;
+	if (mv_read(fd, x, 4) != 4 || !big_same(x, 0, 4)) return 2;
+	if (mv_read(4, x, 4) != MV_EBADF) return 3;
+	return mv_close(fd) ? 4 : 0;
+}
+
 static const char *const env[] = { "HOME=/home/andy", "LANG=ru", 0 };
 static char out[200];
 
@@ -155,6 +197,17 @@ int32_t k_init_task(void *arg)
 	while (n < 40 && (fds[n] = mv_open("/disk/hello.txt", MV_O_RDONLY, 0)) >= 0) n++;
 	check("29 open at once (3 .. 31), then MV_EMFILE", n == 29 && fds[n] == MV_EMFILE, 1);
 	while (n) mv_close(fds[--n]);
+	int again = 0;
+	for (int i = 0; i < 200; i++) { int32_t q = mv_open("/disk/hello.txt", MV_O_RDONLY, 0); if (q == 3 && mv_close(q) == 0) again++; }
+	check("200 opens and closes: the slots are used again", again, 200);
+	int32_t f3 = mv_open("/disk/hello.txt", MV_O_RDONLY, 0), f4 = mv_open("/disk/hello.txt", MV_O_RDONLY, 0);
+	struct mv_spawn op = { sizeof op, own_fds, 0, 0, MV_PRI_NORMAL, { 1, 0, 0 }, "own_fds" };
+	mv_tid_t of = mv_task_spawn(&op);
+	check("descriptors per process: another one gets its own 3", f3 == 3 && f4 == 4 && mv_task_wait(of, &code, 2000000) == 0 ? code : -1, 0);
+	memset(b, 0, sizeof b);
+	check("  and ours still read hello", mv_read(f3, b, 5) == 5 && !strcmp(b, "hello"), 1);
+	mv_close(f3);
+	mv_close(f4);
 	check("memory back", sram_free(), m0);
 
 	/* two tasks of the process at once */
@@ -175,6 +228,35 @@ int32_t k_init_task(void *arg)
 	st.size = sizeof st;
 	mv_stat("/disk", &st);
 	check("  closed by fs: memory back", sram_free(), m0);
+
+	/* О3.2: a process dies while fs reads into its memory. The memory is taken again at once (with a
+	 * pattern); fs must not write a byte more into it, and goes on serving others. */
+	check("fs is a task of the system: mv_task_kill refuses", mv_task_kill(fs_tid()), MV_EPERM);
+	static const uint32_t delays[] = { 3000, 9000, 17000, 41000, 3000, 23000 };
+	int clean = 1, reused = 0;
+	for (int k = 0; k < 6; k++) {
+		victim_delay = delays[k];
+		victim_buf = 0;
+		int crash = k < 4;
+		struct mv_spawn vp = { sizeof vp, victim, crash ? (void *)1 : 0, 0, MV_PRI_NORMAL, { 1, 0, 0 }, "victim" };
+		mv_tid_t v = mv_task_spawn(&vp);
+		if (!crash) { mv_sleep_us(victim_delay + 2000); mv_task_kill(v); }
+		mv_task_wait(v, &code, 2000000);
+		uint8_t *old = victim_buf, *p = mv_alloc(BIG, 0);
+		if (!p) { clean = 0; break; }
+		memset(p, 0x5A, BIG);
+		if (old && p < old + BIG && old < p + BIG) reused++;
+		mv_sleep_us(150000);            /* fs would have finished that read by now */
+		for (uint32_t i = 0; i < BIG; i++) if (p[i] != 0x5A) { clean = 0; break; }
+		mv_free(p);
+	}
+	check("a process dies mid-read (4 crashes, 2 kills): its memory, taken again, untouched", clean, 1);
+	check("  the memory was taken again where its buffer was", reused >= 4, 1);
+	memset(b, 0, sizeof b);
+	check("  fs goes on", read_all("/disk/hello.txt", (uint8_t *)b, sizeof b - 1, 64) == 26 && !strcmp(b, "hello from the fs task :)\n"), 1);
+	st.size = sizeof st;
+	mv_stat("/disk", &st);
+	check("  memory back", sram_free(), m0);
 
 	/* programs from the volume */
 	snprintf(hex, sizeof hex, "%lx", (unsigned long)out);
