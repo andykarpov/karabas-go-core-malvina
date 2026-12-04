@@ -21,7 +21,7 @@ include "os/dos_types.h"
 # --- names
 14 mv_err_t mv_stat(const char *path, struct mv_stat *st)
 15 mv_err_t mv_unlink(const char *path)
-16 mv_err_t mv_rename(const char *from, const char *to)  # replaces an existing file safely
+16 mv_err_t mv_rename(const char *from, const char *to)  # replaces an existing file (not atomic: the old one goes first)
 17 mv_err_t mv_mkdir(const char *path, uint32_t mode)
 18 mv_err_t mv_rmdir(const char *path)
 19 mv_err_t mv_chdir(const char *path)  # the process's directory
