@@ -5,7 +5,9 @@
  *   sector  FFFFFFFE              this service sector (read only)
  * BLK.SECTORS then reads FFFFFFFF; the real sizes come from here. Big-endian.
  * The write latch (О3.6, correction 39): after a change of a medium, writes to that disk fail until this
- * sector is read; armed by the first read of it since the core was loaded (the ROM loader never meets it). */
+ * sector is read; armed by the first read of it since the core was loaded. It outlives a machine reset (F12
+ * is the core's, the MCU does not see it): a program that writes reads this sector first (the SDK's FatFs
+ * disk init does); the ROM loader only reads. */
 #ifndef OS_SD2SVC_H
 #define OS_SD2SVC_H
 #include <stdint.h>

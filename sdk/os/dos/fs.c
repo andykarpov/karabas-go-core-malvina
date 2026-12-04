@@ -262,6 +262,7 @@ DWORD get_fattime(void) { return fat_pack(mv_clock()); }
 
 /* ---- volumes */
 _Static_assert(offsetof(struct vol, fs) == 0 && offsetof(FATFS, win) % 2 == 0, "BLK writes to an even address");
+_Static_assert(FF_VOLUMES >= NV && FF_FS_EXFAT && !FF_FS_RPATH, "os/dos/ffconf.h, not the SDK's (-Ios/dos first)");
 _Static_assert(offsetof(FIL, buf) % 2 == 0, "BLK writes to an even address");
 
 static int32_t fr_err(FRESULT r)
@@ -398,6 +399,7 @@ static int32_t path_of(mv_tid_t t, const char *p, char *out)
 /* ---- open files: an object (a FatFs file or directory, fs's memory) and the descriptors naming it
  * (one per process and number; several may name one object - О3.5 inheritance - sharing its position) */
 #define NOBJS 64
+_Static_assert(FF_FS_LOCK >= NOBJS, "a FatFs lock for every open object");
 #define NFDS 128
 uint32_t __mv_con_of(mv_tid_t proc);   /* os/exec/fd.c: the descriptors of a process that are the console */
 #define FD_MAX 32
@@ -465,7 +467,7 @@ static void media_apply(void)
 }
 static void media_due(void)             /* before a request: the service sector at most every MEDIA_POLL_US */
 {
-	if (mv_time_us() - media_at >= __mv_fs_media_poll_us) media_poll();
+	if (!two_disks || mv_time_us() - media_at >= __mv_fs_media_poll_us) media_poll();   /* one disk: SECTORS, a register */
 	if (media_pending) media_apply();
 }
 static void reap_files(void)
@@ -675,12 +677,13 @@ static int32_t do_truncate(const struct fs_req *q, struct fobj *o)
 
 /* is the new place of a directory inside it? Compared as objects (the start cluster of every directory on
  * the way to the new place), not as strings: FatFs finds names in any case (Cyrillic too) and by their
- * short alias. 1 / 0. */
-static int in_subtree(const char *dir, const char *to)
+ * short alias. 1 / 0; MV_E*: cannot tell (a directory open takes one of FatFs's locks: all taken) */
+static int32_t in_subtree(const char *dir, const char *to)
 {
 	static DIR a, b;
 	static char pre[PATH_MAX_];
-	if (f_opendir(&a, dir) != FR_OK) return 0;
+	FRESULT fr = f_opendir(&a, dir);
+	if (fr != FR_OK) return fr_err(fr);
 	DWORD cl = a.obj.sclust;
 	f_closedir(&a);
 	size_t n = strlen(to);
@@ -688,7 +691,9 @@ static int in_subtree(const char *dir, const char *to)
 		if (to[i] != '/') continue;
 		memcpy(pre, to, i);
 		pre[i] = 0;
-		if (f_opendir(&b, pre) != FR_OK) return 0;
+		fr = f_opendir(&b, pre);
+		if (fr == FR_NO_PATH || fr == FR_NO_FILE) return 0;   /* not there: rename says so */
+		if (fr != FR_OK) return fr_err(fr);
 		DWORD c = b.obj.sclust;
 		f_closedir(&b);
 		if (c == cl) return 1;
@@ -730,7 +735,10 @@ static int32_t do_names(const struct fs_req *q, mv_tid_t t)
 		if (r2 < 0) return r2;
 		if (r2 == 1 || !path2[3]) return MV_EBUSY;
 		if (path[0] != path2[0]) return MV_EXDEV;   /* FatFs would take the new name on the old one's volume */
-		if ((fi.fattrib & AM_DIR) && in_subtree(path, path2)) return MV_EINVAL;   /* a directory into itself */
+		if (fi.fattrib & AM_DIR) {
+			int32_t in = in_subtree(path, path2);
+			if (in) return in < 0 ? in : MV_EINVAL;   /* a directory into itself */
+		}
 		/* FatFs first: it refuses an open source (FR_LOCKED) and takes the same object under another
 		 * case as free; only FR_EXIST means another file is there, which then goes first (a cut between
 		 * the two steps leaves the new one under its old name) */

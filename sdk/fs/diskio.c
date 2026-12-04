@@ -7,7 +7,15 @@
 static BYTE bounce[MV_SECTOR] __attribute__((aligned(4)));
 
 DSTATUS disk_status(BYTE pdrv) { return pdrv || !mv_blk_present() ? STA_NOINIT | STA_NODISK : 0; }
-DSTATUS disk_initialize(BYTE pdrv) { return disk_status(pdrv); }
+DSTATUS disk_initialize(BYTE pdrv)
+{
+#if !FF_FS_READONLY
+	/* the two-disk mode of the firmware (docs/HW.md): mv_blk_sectors() reads the service sector, which lifts
+	 * the write latch an OS may have left armed (it outlives a machine reset); not in the ROM loader */
+	if (!pdrv) (void)mv_blk_sectors();
+#endif
+	return disk_status(pdrv);
+}
 
 DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count)
 {

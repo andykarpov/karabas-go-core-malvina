@@ -22,7 +22,6 @@ static void at_end(void) { printf("atexit ran\n"); }
 int main(void)
 {
 	char line[128];
-	printf("disk: %lu sectors\n", (unsigned long)mv_blk_sectors());   /* the two-disk mode too: the image's own size */
 	/* the host's file */
 	FILE *f = fopen("HOST.TXT", "r");
 	CHECK(f, "open HOST.TXT: errno %d", errno);
@@ -100,6 +99,7 @@ int main(void)
 	CHECK(count == 2, "%d entries", count);
 	CHECK(ctor_ran, "constructor not run");
 	atexit(at_end);
+	printf("disk: %lu sectors\n", (unsigned long)mv_blk_sectors());   /* the two-disk mode too: the image's own size */
 	printf("FSTEST %s\n", fails ? "FAIL" : "OK");
 	/* left open: exit() flushes the FILE, _exit closes the file (the host must see the bytes) */
 	FILE *keep = fopen("unclosed.txt", "w");

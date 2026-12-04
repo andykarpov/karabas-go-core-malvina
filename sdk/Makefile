@@ -587,7 +587,7 @@ $(O3)/o3sd2.mvx: $(O3S)/sd2main.c $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O3)/sd2main.o $(O3S)/sd2main.c
 	$(LD) $(LDFLAGS) -o $(O3)/o3sd2.elf $(KOBJ) $(O3)/sd2main.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O3)/o3sd2.elf $@ --cross $(CROSS) >/dev/null
-$(O3)/sd2a.img: $(O3S)/mksd2.sh
+$(O3)/sd2a.img $(O3)/sd2c.img: $(O3S)/mksd2.sh
 	@mkdir -p $(O3)
 	$(O3S)/mksd2.sh $(O3)
 # o3sd2: the two-disk mode of BLK (/disk, /sd2), media changed under open files (О3.6)

@@ -9,9 +9,9 @@ OS=$HERE/../../os
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
 
-passes() {   # $1 = .mvx: exactly one "O3FS END 0 WRONG", the kernel halts, nothing lost, no panic; the image still clean
+passes() {   # $1 = .mvx [$2 = more emulator options]: exactly one "O3FS END 0 WRONG", the kernel halts, nothing lost, no panic; the image still clean
 	cp "$O3/disk.img" "$T/disk.img"
-	timeout 120 "$EMU" --load "$1" --disk "$T/disk.img" --frames 900 --quiet --debug-fifo 8 > "$O3/run_out.txt" 2>&1 || true
+	timeout 120 "$EMU" --load "$1" --disk "$T/disk.img" $2 --frames 900 --quiet --debug-fifo 8 > "$O3/run_out.txt" 2>&1 || true
 	local o=$O3/run_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:' "$o" && [ "$(grep -c '^O3FS END' "$o")" = 1 ] \
 		&& grep -qx 'O3FS END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" && fsck.fat -n "$T/disk.img" > /dev/null 2>&1 \
@@ -32,8 +32,13 @@ sys.exit(0 if open(sys.argv[1], 'rb').read() == bytes(b[1:]) else 1)" "$T/keep.b
 	MTOOLS_SKIP_CHECK=1 mdir -i "$img" ::tz.txt 2>/dev/null | grep -q '2020-01-02 *6:04'
 }
 
+# BLK in the two-disk mode of the firmware (О3.6, no SD2 card): the service sector, the 100 ms look at it
+passes "$O3/o3fs.mvx" "--sd2 none" || { grep -v ' ok$' "$O3/run_out.txt"; echo "o3fs: FAILED in the two-disk mode"; exit 1; }
+grep -c ' ok$' "$O3/run_out.txt" | sed 's/^/o3fs: /; s/$/ checks ok in the two-disk mode/'
+grep '^cost: open' "$O3/run_out.txt" | sed 's/^/o3fs: two disks: /'
 passes "$O3/o3fs.mvx" || { grep -v ' ok$' "$O3/run_out.txt"; echo "o3fs: FAILED"; exit 1; }
 grep -c ' ok$' "$O3/run_out.txt" | sed 's/^/o3fs: /; s/$/ checks ok/'
+grep '^cost: open' "$O3/run_out.txt" | sed 's/^/o3fs: one disk:  /'
 
 n=0
 mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it

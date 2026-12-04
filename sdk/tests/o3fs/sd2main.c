@@ -45,6 +45,13 @@ static void media(const char *what)
 	mv_sleep_us(20000);
 }
 static void media_seen(const char *what) { media(what); mv_sleep_us(110000); }
+/* the SD2 slot takes the cards in turn: A (1), B (2), C (3), A ...; seen: fs is let look */
+static int card_in;
+static void card(int n, int seen)
+{
+	while (card_in != n) { media("sd2 swap"); card_in = card_in % 3 + 1; }
+	if (seen) mv_sleep_us(110000);
+}
 
 static char txt[256];
 static const char *cat(const char *path)
@@ -126,7 +133,7 @@ int32_t k_init_task(void *arg)
 	check("open /sd2/a.txt: MV_ENOMEDIUM", mv_open("/sd2/a.txt", MV_O_RDONLY, 0), MV_ENOMEDIUM);
 
 	/* card A goes in */
-	media_seen("sd2 swap");
+	card(1, 1);
 	check_s("card A in: / lists both", list("/"), "disk sd2");
 	check_s("  /sd2/a.txt", cat("/sd2/a.txt"), "card A");
 	check("  info", vinfo(2), 0);
@@ -160,7 +167,7 @@ int32_t k_init_task(void *arg)
 	check("open files on /sd2 and /disk", fa >= 0 && fw >= 0 && dd >= 0 && fd >= 0, 1);
 	check("  write 100 bytes to /sd2/w.txt (held by FatFs)", mv_write(fw, buf, 100), 100);
 	check("  read 1000 of /disk/big.bin", mv_read(fd, buf, 1000), 1000);
-	media_seen("sd2 swap");
+	card(2, 1);
 	check("card B in: write to the old card's file: MV_ESTALE", mv_write(fw, buf, 10), MV_ESTALE);
 	check("  read: MV_ESTALE", mv_read(fa, buf, 10), MV_ESTALE);
 	st.size = sizeof st;
@@ -187,17 +194,30 @@ int32_t k_init_task(void *arg)
 	__mv_fs_media_poll_us = 0xFFFFFFFFu;
 	st.size = sizeof st;
 	mv_stat("/sd2/b.txt", &st);             /* card B's directory and FAT in the cache */
-	media("sd2 swap");                      /* B -> A (the empty slot is not in the round) */
+	card(1, 0);                             /* B -> (C) -> A, unseen */
 	check("card A back unseen: mkdir /sd2/d", mv_mkdir("/sd2/d", 0755), 0);
 	check_s("  /sd2 is card A, with d", list("/sd2"), "a.txt new.txt w.txt d");
 	check("  info: changes 3", vinfo(2) == 0 && vi.changes == 3, 1);
 	__mv_fs_media_poll_us = 100000;
 
+	/* the same through an open file: its write that reaches the disk is refused, the file goes stale, card B
+	 * gets nothing of it */
+	int32_t fl = mv_open("/sd2/l.txt", MV_O_WRONLY | MV_O_CREAT, 0644);
+	check("card A: open /sd2/l.txt, write 100 bytes (held)", fl >= 0 && mv_write(fl, buf, 100) == 100, 1);
+	__mv_fs_media_poll_us = 0xFFFFFFFFu;
+	card(2, 0);                             /* A -> B, unseen */
+	check("card B unseen: write 1900 more: MV_ESTALE", mv_write(fl, buf, 1900), MV_ESTALE);
+	check("  close: 0", mv_close(fl), 0);
+	check("  info: changes 4", vinfo(2) == 0 && vi.changes == 4, 1);
+	__mv_fs_media_poll_us = 100000;
+	card(1, 1);
+	check_s("card A again", cat("/sd2/a.txt"), "card A");
+
 	/* the card is pulled out, then put back */
 	media_seen("sd2 eject");
 	check("card out: stat /sd2/a.txt: MV_ENOMEDIUM", mv_stat("/sd2/a.txt", &st), MV_ENOMEDIUM);
 	check_s("  / lists /disk only", list("/"), "disk");
-	check("  info: not present, changes 4", vinfo(2) == 0 && vi.flags == MV_VOL_REMOVABLE && vi.changes == 4, 1);
+	check("  info: not present, changes 6", vinfo(2) == 0 && vi.flags == MV_VOL_REMOVABLE && vi.changes == 6, 1);
 	check("  mkdir /sd2/e: MV_ENOMEDIUM", mv_mkdir("/sd2/e", 0755), MV_ENOMEDIUM);
 	media_seen("sd2 insert");
 	check_s("card back: /sd2/a.txt", cat("/sd2/a.txt"), "card A");
@@ -215,6 +235,21 @@ int32_t k_init_task(void *arg)
 	check_s("the first image back: /disk/hello.txt", cat("/disk/hello.txt"), "hello from the fs task :)\n");
 	check("  no /disk/o.txt", mv_stat("/disk/o.txt", &st), MV_ENOENT);
 	check_s("/sd2 untouched by it", cat("/sd2/a.txt"), "card A");
+
+	/* card C: exFAT */
+	card(3, 1);
+	check("card C in: info", vinfo(2), 0);
+	check_s("  file system", vi.fs, "exFAT");
+	check_s("  label", vi.label, "SD2C");
+	check("  mkdir /sd2/Папка", mv_mkdir("/sd2/Папка", 0755), 0);
+	check("  write /sd2/Папка/x.txt", put("/sd2/Папка/x.txt", "on exFAT"), 0);
+	check_s("  read back", cat("/sd2/Папка/x.txt"), "on exFAT");
+	st.size = sizeof st;
+	check("  stat: 8 bytes", mv_stat("/sd2/ПАПКА/X.TXT", &st) == 0 && st.bytes == 8, 1);
+	check("  rename into itself: MV_EINVAL", mv_rename("/sd2/Папка", "/sd2/пАПКА/в"), MV_EINVAL);
+	check("  unlink", mv_unlink("/sd2/Папка/x.txt"), 0);
+	check("  put it back", put("/sd2/Папка/y.txt", "y"), 0);
+	check_s("  /sd2", list("/sd2"), "Папка");
 
 	check("every BLK transfer ended by its interrupt", (long)__mv_fs_blk_timeouts, 0);
 	check("memory back", sram_free(), m0);
