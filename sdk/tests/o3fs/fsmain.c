@@ -316,6 +316,19 @@ int32_t k_init_task(void *arg)
 	      size_of("/disk/a.txt") == MV_ENOENT && size_of("/disk/renamed.txt") == 4, 1);
 	check("rename onto a directory: MV_EISDIR", mv_rename("/disk/renamed.txt", "/disk/dir"), MV_EISDIR);
 	check("rename of nothing: MV_ENOENT", mv_rename("/disk/nothere", "/disk/x"), MV_ENOENT);
+	/* a failed rename leaves the target where it was */
+	check("rename of nothing onto hello.txt: MV_ENOENT, hello.txt stays", mv_rename("/disk/nothere", "/disk/hello.txt") == MV_ENOENT && size_of("/disk/hello.txt") == 26, 1);
+	check("rename onto itself: the file stays", write_all("/disk/same.txt", WR, "same", 4, 4) == 4 && mv_rename("/disk/same.txt", "/disk/same.txt") == 0 &&
+	      size_of("/disk/same.txt") == 4, 1);
+	check("  onto itself in another case: renamed, not lost", mv_rename("/disk/same.txt", "/disk/SAME.TXT") == 0 && size_of("/disk/same.txt") == 4, 1);
+	fd = mv_open("/disk/same.txt", MV_O_RDONLY, 0);
+	check("rename of an open file onto another: MV_EBUSY, both stay", mv_rename("/disk/same.txt", "/disk/hello.txt") == MV_EBUSY &&
+	      size_of("/disk/hello.txt") == 26 && size_of("/disk/same.txt") == 4, 1);
+	mv_close(fd);
+	check("rename of a directory onto a file: MV_ENOTDIR, the file stays", mv_rename("/disk/dir", "/disk/same.txt") == MV_ENOTDIR && size_of("/disk/same.txt") == 4, 1);
+	check("rename of a directory into itself: MV_EINVAL", mv_rename("/disk/dir", "/disk/DIR/sub/x"), MV_EINVAL);
+	check("  dir/sub still there", size_of("/disk/dir/sub/deep.txt") > 0, 1);
+	mv_unlink("/disk/same.txt");
 	check("utime 2020-01-02 03:04:06", mv_utime("/disk/renamed.txt", 1577934246) == 0 && (st.size = sizeof st, mv_stat("/disk/renamed.txt", &st)) == 0 ? (long)st.mtime : -1, 1577934246);
 	check("chattr read-only", mv_chattr("/disk/renamed.txt", 1, 0) == 0 && (st.size = sizeof st, mv_stat("/disk/renamed.txt", &st)) == 0 && (st.attr & 1) && (st.mode & 0777) == 0444, 1);
 	check("  open for writing: MV_EACCES", mv_open("/disk/renamed.txt", MV_O_WRONLY, 0), MV_EACCES);

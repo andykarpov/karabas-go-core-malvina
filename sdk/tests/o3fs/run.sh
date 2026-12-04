@@ -66,6 +66,8 @@ mutant "an odd address straight to BLK"       dos/fs.c 's/if (!((uint32_t)buff \
 mutant "a name does not see open writes"      dos/fs.c 's/^\t\t\t\tsync_all();             \/\* a name sees/\t\t\t\t(void)0; \/* a name sees/'
 mutant "O_APPEND ignored"                     dos/fs.c 's/if (o->append) f_lseek/if (0) f_lseek/'
 mutant "rename does not replace"              dos/fs.c 's/FRESULT u = f_unlink(path2);/FRESULT u = FR_OK;/'
+mutant "rename: the target goes before the source is checked" dos/fs.c 's/if (r != FR_EXIST) return fr_err(r);/if (r != FR_EXIST \&\& r != FR_LOCKED) return fr_err(r);/'
+mutant "rename: a directory into its own subtree" dos/fs.c 's/if (i == n \&\& path2\[n\] == .\/.) return MV_EINVAL;/(void)i;/'
 mutant "a dead writer's file not closed"      dos/fs.c 's/if (o->kind == O_FILE) { f_close(o->f); mv_free(o->f); }/if (o->kind == O_FILE) mv_free(o->f);/'
 mutant "write access not checked"             dos/fs.c 's/else if (o \&\& ((wr_op \&\& !o->wr) ||/else if (o \&\& ((0) ||/'
 mutant "the sector cache never hits"          dos/fs.c 's/int i = cache_find(sector);$/int i = -1;/'

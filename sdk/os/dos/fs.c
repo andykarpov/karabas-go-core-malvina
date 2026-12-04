@@ -281,6 +281,7 @@ static void close_obj(struct ofile *o)
 	o->d = 0;
 	o->proc = 0;
 }
+static char fold(char c) { return c >= 'a' && c <= 'z' ? (char)(c - 32) : c; }
 static void sync_all(void)
 {
 	for (int i = 0; i < NFILES; i++)
@@ -512,13 +513,21 @@ static int32_t do_names(const struct fs_req *q, mv_tid_t t)
 		int32_t r2 = path_of(t, q->path2, path2);
 		if (r2 < 0) return r2;
 		if (r2 == 1 || !path2[3]) return MV_EBUSY;
-		static FILINFO fi2;
-		if (f_stat(path2, &fi2) == FR_OK) {  /* it replaces a file: the old one goes first (a cut then leaves the new one under its old name) */
-			if ((fi2.fattrib & AM_DIR) || (fi.fattrib & AM_DIR)) return (fi2.fattrib & AM_DIR) ? MV_EISDIR : MV_ENOTDIR;
-			if (!strcmp(path, path2)) return 0;
-			FRESULT u = f_unlink(path2);
-			if (u != FR_OK) return fr_err(u);
+		if (fi.fattrib & AM_DIR) {          /* a directory into its own subtree: MV_EINVAL */
+			size_t n = strlen(path), i = 0;
+			while (i < n && fold(path[i]) == fold(path2[i])) i++;
+			if (i == n && path2[n] == '/') return MV_EINVAL;
 		}
+		/* FatFs first: it refuses an open source (FR_LOCKED) and takes the same object under another
+		 * case as free; only FR_EXIST means another file is there, which then goes first (a cut between
+		 * the two steps leaves the new one under its old name) */
+		FRESULT r = f_rename(path, path2);
+		if (r != FR_EXIST) return fr_err(r);
+		static FILINFO fi2;
+		if (f_stat(path2, &fi2) != FR_OK) return MV_EIO;
+		if ((fi2.fattrib & AM_DIR) || (fi.fattrib & AM_DIR)) return (fi2.fattrib & AM_DIR) ? MV_EISDIR : MV_ENOTDIR;
+		FRESULT u = f_unlink(path2);
+		if (u != FR_OK) return fr_err(u);
 		return fr_err(f_rename(path, path2));
 	}
 	case FS_UTIME: {
