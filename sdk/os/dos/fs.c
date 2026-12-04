@@ -257,45 +257,58 @@ static int32_t path_of(mv_tid_t t, const char *p, char *out)
 	return fat_path(tmp, out);
 }
 
-/* ---- open files */
-#define NFILES 64
+/* ---- open files: an object (a FatFs file or directory, fs's memory) and the descriptors naming it
+ * (one per process and number; several may name one object - О3.5 inheritance - sharing its position) */
+#define NOBJS 64
+#define NFDS 128
 #define FD_FIRST 3                      /* 0-2: the console (os/exec/fd.c) until О3.5 */
 #define FD_MAX 32
 enum { O_FILE = 1, O_DIR, O_ROOT };     /* a file, a directory of a volume, "/" (the volumes) */
-static struct ofile {
-	mv_tid_t proc;                  /* 0: free */
-	int32_t fd;
+static struct fobj {
+	uint8_t refs;                   /* descriptors naming it; 0: free */
 	uint8_t kind, attr;
 	uint8_t rd, wr, append;         /* O_FILE: open for reading, for writing; MV_O_APPEND */
 	uint32_t next;                  /* O_ROOT: the next volume to list */
 	FIL *f;                         /* O_FILE: fs's block */
 	DIR *d;                         /* O_DIR: fs's block */
 	int64_t mtime;
-} of[NFILES];
+} obj[NOBJS];
+static struct fdent {
+	mv_tid_t proc;                  /* 0: free */
+	int32_t fd;
+	struct fobj *o;
+} fde[NFDS];
 
-static void close_obj(struct ofile *o)
+static void put_obj(struct fobj *o)    /* one descriptor less; the last one closes it */
 {
+	if (--o->refs) return;
 	if (o->kind == O_FILE) { f_close(o->f); mv_free(o->f); }
 	if (o->kind == O_DIR) { f_closedir(o->d); mv_free(o->d); }
 	o->f = 0;
 	o->d = 0;
-	o->proc = 0;
+	o->kind = 0;
+}
+static void drop_fd(struct fdent *e)
+{
+	put_obj(e->o);
+	e->o = 0;
+	e->proc = 0;
 }
 static char fold(char c) { return c >= 'a' && c <= 'z' ? (char)(c - 32) : c; }
 static void sync_all(void)
 {
-	for (int i = 0; i < NFILES; i++)
-		if (of[i].proc && of[i].kind == O_FILE && of[i].wr) f_sync(of[i].f);
+	for (int i = 0; i < NOBJS; i++)
+		if (obj[i].refs && obj[i].kind == O_FILE && obj[i].wr) f_sync(obj[i].f);
 }
 static void reap_files(void)
 {
-	for (int i = 0; i < NFILES; i++)
-		if (of[i].proc && !__mv_alive(of[i].proc)) close_obj(&of[i]);
+	for (int i = 0; i < NFDS; i++)
+		if (fde[i].proc && !__mv_alive(fde[i].proc)) drop_fd(&fde[i]);
 }
-static struct ofile *file_of(mv_tid_t proc, int32_t fd)
+static struct fdent *fd_of(mv_tid_t proc, int32_t fd)
 {
-	for (int i = 0; i < NFILES; i++)
-		if (of[i].proc == proc && of[i].fd == fd) return &of[i];
+	for (int i = 0; i < NFDS; i++)
+		if (fde[i].proc == proc && fde[i].fd == fd) return &fde[i];
 	return 0;
 }
 
@@ -314,17 +327,26 @@ static uint32_t mode_of(uint8_t attr) { return attr & AM_DIR ? MV_S_IFDIR | 0755
 static uint8_t xfer[4096] __attribute__((aligned(4)));
 static int32_t st_out(const struct fs_req *q, mv_tid_t t, struct mv_stat *st);
 
-/* a free entry and the lowest free descriptor of the process (MV_EMFILE / MV_ENFILE) */
-static int32_t new_obj(mv_tid_t proc, struct ofile **out)
+/* a new object for the lowest free descriptor of the process (MV_EMFILE / MV_ENFILE); it counts once
+ * new_fd() has named it */
+static int32_t new_obj(mv_tid_t proc, struct fobj **out)
 {
 	int fd = FD_FIRST;
-	while (fd < FD_MAX && file_of(proc, fd)) fd++;
+	while (fd < FD_MAX && fd_of(proc, fd)) fd++;
 	if (fd == FD_MAX) return MV_EMFILE;
-	struct ofile *o = 0;
-	for (int i = 0; i < NFILES && !o; i++) if (!of[i].proc) o = &of[i];
-	if (!o) return MV_ENFILE;
+	struct fobj *o = 0;
+	for (int i = 0; i < NOBJS && !o; i++) if (!obj[i].refs) o = &obj[i];
+	int any = 0;
+	for (int i = 0; i < NFDS && !any; i++) any = !fde[i].proc;
+	if (!o || !any) return MV_ENFILE;
+	memset(o, 0, sizeof *o);
 	*out = o;
 	return fd;
+}
+static void new_fd(mv_tid_t proc, int32_t fd, struct fobj *o)
+{
+	for (int i = 0; i < NFDS; i++)
+		if (!fde[i].proc) { fde[i].proc = proc; fde[i].fd = fd; fde[i].o = o; o->refs++; return; }
 }
 
 static int32_t do_open(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
@@ -340,7 +362,7 @@ static int32_t do_open(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
 		if (acc == MV_O_RDONLY) mode |= FA_WRITE;   /* FatFs creates only with write access; reads stay refused below */
 		mode |= q->flags & MV_O_EXCL ? FA_CREATE_NEW : q->flags & MV_O_TRUNC ? FA_CREATE_ALWAYS : FA_OPEN_ALWAYS;
 	}
-	struct ofile *o;
+	struct fobj *o;
 	int32_t fd = new_obj(proc, &o);
 	if (fd < 0) return fd;
 	static FILINFO fi;
@@ -354,8 +376,6 @@ static int32_t do_open(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
 	if (fr == FR_OK && (q->flags & MV_O_TRUNC) && !(mode & FA_CREATE_ALWAYS) && acc != MV_O_RDONLY) fr = f_truncate(f);
 	if (fr != FR_OK) { mv_free(f); return fr_err(fr); }
 	if (f_stat(path, &fi) != FR_OK) fi.fdate = fi.ftime = fi.fattrib = 0;
-	o->proc = proc;
-	o->fd = fd;
 	o->kind = O_FILE;
 	o->f = f;
 	o->mtime = fat_time(fi.fdate, fi.ftime);
@@ -363,6 +383,7 @@ static int32_t do_open(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
 	o->wr = acc != MV_O_RDONLY;
 	o->rd = acc != MV_O_WRONLY;
 	o->append = (q->flags & MV_O_APPEND) != 0;
+	new_fd(proc, fd, o);
 	return fd;
 }
 
@@ -371,7 +392,7 @@ static int32_t do_opendir(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
 	static char path[PATH_MAX_];
 	int32_t r = path_of(t, q->path, path);
 	if (r < 0) return r;
-	struct ofile *o;
+	struct fobj *o;
 	int32_t fd = new_obj(proc, &o);
 	if (fd < 0) return fd;
 	DIR *d = 0;
@@ -386,11 +407,10 @@ static int32_t do_opendir(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
 		FRESULT fr = f_opendir(d, path);
 		if (fr != FR_OK) { mv_free(d); return fr_err(fr); }
 	}
-	o->proc = proc;
-	o->fd = fd;
 	o->kind = r == 1 ? O_ROOT : O_DIR;
 	o->d = d;
 	o->next = 0;
+	new_fd(proc, fd, o);
 	return fd;
 }
 
@@ -399,7 +419,7 @@ static const char *const vol_names[] = { "disk" };
 #define NVOLS 1
 static int vol_present(uint32_t i) { return i == 0 && !disk_status(0); }
 
-static int32_t do_readdir(const struct fs_req *q, mv_tid_t t, struct ofile *o)
+static int32_t do_readdir(const struct fs_req *q, mv_tid_t t, struct fobj *o)
 {
 	if (q->n < 8 || !in_ram(q->buf, q->n)) return MV_EINVAL;
 	static struct mv_dirent e;
@@ -426,7 +446,7 @@ static int32_t do_readdir(const struct fs_req *q, mv_tid_t t, struct ofile *o)
 	return to_caller(t, q->buf, &e, n) ? 0 : MV_ESRCH;
 }
 
-static int32_t do_read(const struct fs_req *q, mv_tid_t t, struct ofile *o)
+static int32_t do_read(const struct fs_req *q, mv_tid_t t, struct fobj *o)
 {
 	if (!in_ram(q->buf, q->n)) return MV_EFAULT;
 	uint32_t done = 0;
@@ -441,7 +461,7 @@ static int32_t do_read(const struct fs_req *q, mv_tid_t t, struct ofile *o)
 	return (int32_t)done;
 }
 
-static int32_t do_write(const struct fs_req *q, mv_tid_t t, struct ofile *o)
+static int32_t do_write(const struct fs_req *q, mv_tid_t t, struct fobj *o)
 {
 	if (!in_ram(q->buf, q->n)) return MV_EFAULT;
 	if (o->append) f_lseek(o->f, f_size(o->f));
@@ -457,7 +477,7 @@ static int32_t do_write(const struct fs_req *q, mv_tid_t t, struct ofile *o)
 	return (int32_t)done;
 }
 
-static int32_t do_truncate(const struct fs_req *q, struct ofile *o)
+static int32_t do_truncate(const struct fs_req *q, struct fobj *o)
 {
 	if (q->pos < 0 || q->pos > 0xFFFFFFFFLL) return MV_EINVAL;
 	FSIZE_t at = f_tell(o->f), to = (FSIZE_t)q->pos, size = f_size(o->f);
@@ -571,7 +591,7 @@ static int32_t st_out(const struct fs_req *q, mv_tid_t t, struct mv_stat *st)
 	return to_caller(t, q->buf, st, n) ? 0 : MV_ESRCH;
 }
 
-static int32_t do_seek(struct fs_req *q, struct ofile *o)
+static int32_t do_seek(struct fs_req *q, struct fobj *o)
 {
 	int64_t base = q->flags == MV_SEEK_SET ? 0 : q->flags == MV_SEEK_CUR ? (int64_t)f_tell(o->f) :
 	               q->flags == MV_SEEK_END ? (int64_t)f_size(o->f) : -1;
@@ -636,13 +656,14 @@ static int32_t fs_main(void *arg)
 			if (q.m.type == FS_STAT || q.m.type == FS_OPENDIR || q.m.type == FS_OPEN || (q.m.type >= FS_UNLINK && q.m.type <= FS_CHATTR))
 				sync_all();             /* a name sees what the open files have written (size, time) */
 			int32_t res;
-			struct ofile *o = 0;
+			struct fobj *o = 0;
+			struct fdent *e = 0;
 			int named = q.m.type == FS_OPEN || q.m.type == FS_STAT || q.m.type == FS_OPENDIR || q.m.type == FS_QUIT ||
 			            (q.m.type >= FS_UNLINK && q.m.type <= FS_CHATTR);
 			int wr_op = q.m.type == FS_WRITE || q.m.type == FS_TRUNCATE;
 			int dir_op = q.m.type == FS_READDIR || q.m.type == FS_REWINDDIR;
-			if (!named && !(o = file_of(proc, q.fd))) res = MV_EBADF;
-			else if (o && dir_op && o->kind == O_FILE) res = MV_ENOTDIR;
+			if (!named && !(e = fd_of(proc, q.fd))) res = MV_EBADF;
+			else if ((o = e ? e->o : 0), o && dir_op && o->kind == O_FILE) res = MV_ENOTDIR;
 			else if (o && (q.m.type == FS_READ || q.m.type == FS_SEEK || wr_op || q.m.type == FS_FSYNC) && o->kind != O_FILE) res = MV_EISDIR;
 			else if (o && ((wr_op && !o->wr) || (q.m.type == FS_READ && !o->rd))) res = MV_EBADF;   /* not open for it */
 			else switch (q.m.type) {
@@ -678,7 +699,7 @@ static int32_t fs_main(void *arg)
 				res = 0;
 				break;
 			case FS_CLOSE:
-				close_obj(o);
+				drop_fd(e);
 				res = 0;
 				break;
 			default: res = MV_ENOSYS;
