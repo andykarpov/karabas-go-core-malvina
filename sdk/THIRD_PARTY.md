@@ -7,7 +7,16 @@
 | `third_party/fatfs-R0.16/` | FAT file system (`ff.c`, `ff.h`, `ffunicode.c`, `diskio.h`); our configuration is `fs/ffconf.h` (the original `ffconf.h` is not kept: `ff.h` would pick it from its own directory) | elm-chan.org/fsw/ff, `ff16.zip`, sha256 `99f7dc1f7e095356e4a9e3dbe29959090d8b948afe2bbc5441e52fdf4b85449e` | FatFs licence (1-clause BSD style, `LICENSE.txt`) |
 | `third_party/compiler-rt-18.1.8/` | 64-bit integer helpers, soft float (`float` / `double`: add, sub, mul, compare, conversions) | LLVM, tag `llvmorg-18.1.8`, `compiler-rt/lib/builtins/` | Apache 2.0 with LLVM exception (`LICENSE.TXT`) |
 
-Files are unchanged copies. Our own runtime code (68000-specific, faster than compiler-rt's generic C):
+The c library of Malvina OS (О2) is the same picolibc release, exported by `picolibc/build_os.sh` into
+`build/sdk/picolibc-os-src` with `picolibc/patches/*.patch` applied and built with `__MALVINA_OS` (without it the
+patches change nothing): `0001-malvina-os-stdio.patch` makes `stdin` / `stdout` / `stderr` the three FILEs of the
+calling process (`__mv_stdio()`, `stdio.h`), the list of open FILEs per process (`__mv_file_list()`,
+`local-stdio.h`), `fflush(NULL)` every FILE of the process without closing them (`__mv_flush_all()`), no exit
+flush registered by picolibc (the OS's `exit` does it), no global streams in `libos/dummyhost`.; `0002-malvina-os-lock-fenv.patch`
+makes picolibc's `__LIBC_LOCK` the OS's forbid (`sys/lock.h`: the time zone, a list of FILEs) and `_fe_dfl_env`
+constant (`fenv.h`, `fe_dfl_env.c`: one copy for every process, so not writable).
+
+Other files are unchanged copies. Our own runtime code (68000-specific, faster than compiler-rt's generic C):
 `rt/divdf3.c`, `rt/divsf3.c` (float division bit by bit), `rt/divdi3.c` (64-bit division: divu.w for divisors
 under 65536, `__clzsi2` by table), `rt/muldi3.c` (64-bit multiply from mulu.w).
 

@@ -20,5 +20,11 @@ int32_t kv_check(void)
 	if (!port || mv_msg_get(port)) return 5;
 	mv_port_delete(port);
 	if (mv_clock() < 1767225600LL) return 6;
+	/* vbcc's division helpers (vbcc_rt.S: % is jsr __divs / __divu, the remainder in d1) */
+	volatile unsigned long ua = 6000, ub = 8, uc = 9876543;
+	volatile long sa = -9876543, sb = 1000;
+	if (ua % ub != 0 || ua / ub != 750) return 7;           /* a remainder of 0 */
+	if (uc % 1000 != 543 || uc / 1000 != 9876) return 8;
+	if (sa % sb != -543 || sa / sb != -9876) return 9;
 	return 0;
 }

@@ -243,6 +243,25 @@ static uint32_t sram_free(void)
 	return mi.sram_free;
 }
 
+/* ---- orphans: child processes of an ended process */
+static int used_slots(void)
+{
+	int n = 0;
+	for (int i = 0; i < K_TASKS; i++) if (K_PUB->tasks[i].state != 0) n++;
+	return n;
+}
+static int32_t sleeper5(void *arg) { (void)arg; mv_sleep_us(5000); return 0; }
+static int32_t orphan_maker(void *arg)
+{
+	(void)arg;
+	spawn(sleeper5, 0, 0, "osleep", 1, 0);   /* still running when this process ends */
+	spawn(sleeper5, 0, 0, "osleep", 1, 0);
+	mv_tid_t q = spawn(ret42, 0, 0, "oquick", 1, 0);
+	struct mv_task_info in = { sizeof in };
+	while (mv_task_info(q, &in) == 0 && in.state != MV_TASK_DONE) mv_yield();   /* ended, never reaped */
+	return 0;
+}
+
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
@@ -558,11 +577,22 @@ int32_t k_init_task(void *arg)
 	/* the exec slots from vbcc code (pointer results in d0 / a0, 64 bits in d0:d1) */
 	check("exec from vbcc", kv_check(), 0);
 
+	/* orphans (О2): a process that ends without waiting for its child processes leaves no task slot behind */
+	int base_used = used_slots();
+	for (int r = 0; r < 50; r++) {
+		mv_tid_t a = spawn(orphan_maker, 0, 0, "omaker", 1, 0);
+		if (a < 0) { check("orphans: spawn failed in round", r, -1); break; }
+		join(a);
+	}
+	mv_sleep_us(20000);                     /* the last sleepers end */
+	check("orphans: no task slot left behind (50 rounds)", used_slots(), base_used);
+
 	/* costs (printed, not checked) */
 	t0 = mv_time_us();
 	for (int i = 0; i < 1000; i++) mv_signal_check(0);
 	uint32_t call_us = (uint32_t)(mv_time_us() - t0);
 	uint32_t i0 = K_PUB->irqs, u0 = K_PUB->irq_us;
+	mv_sleep_us(300000);                    /* the console ring empty: the tick only ticks */
 	t0 = mv_time_us();
 	while (mv_time_us() - t0 < 100000) ;
 	uint32_t ni = K_PUB->irqs - i0, nu = K_PUB->irq_us - u0;
@@ -572,6 +602,11 @@ int32_t k_init_task(void *arg)
 	join(sp);
 	say("COST kernel call %u.%u us, tick %u us (%u ticks in 100 ms: %u.%u %% of the CPU), spawn 16 KB %u us\n",
 	    call_us / 1000, call_us % 1000 / 100, ni ? nu / ni : 0, ni, nu / 1000, nu % 1000 / 100, spawn_us);
+	/* О2: 150 lines (6 KB, more than the kernel's console ring) at once: each must get out whole, at
+	 * the console's pace (run.sh counts them and runs the emulator with the board's FIFO) */
+	mv_signal(mv_task_self(), MV_SIG_BREAK);       /* a Ctrl+C pending while the lines wait for room */
+	for (int i = 0; i < 150; i++) say("flood %03d .................................\n", i);
+	check("console waits keep MV_SIG_BREAK", mv_signal_check(MV_SIG_BREAK), MV_SIG_BREAK);
 	say("KTEST END %d WRONG\n", wrong);
 	return 0;
 }

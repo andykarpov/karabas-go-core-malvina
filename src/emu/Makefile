@@ -43,7 +43,7 @@ $(B)/m68kdasm.o: $(MUS)/m68kdasm.c $(MUS)/m68kconf.h
 $(B)/softfloat.o: $(MUS)/softfloat/softfloat.c
 	$(CC) $(MUSFLAGS) -c -o $@ $<
 
-$(B)/%.o: %.c malvina.h gdb.h | $(B)
+$(B)/%.o: %.c malvina.h gdb.h ../../sdk/os/include/os/kabi.h | $(B)
 	$(CC) $(CFLAGS) -I$(MUS) -I$(B) -c -o $@ $<
 
 $(B):

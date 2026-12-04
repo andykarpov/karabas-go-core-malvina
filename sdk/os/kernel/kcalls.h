@@ -40,5 +40,6 @@
 #define K_TIMER_STOP 35
 #define K_CLOCK     36
 #define K_CLOCKSET  37
-#define K_NCALLS    38
+#define K_PEXIT     38
+#define K_NCALLS    39
 #endif

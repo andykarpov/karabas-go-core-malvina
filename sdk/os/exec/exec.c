@@ -1,5 +1,5 @@
 /* Malvina OS exec (О1): the slots that run in user mode without entering the kernel, and the waits
- * built on mv_wait (kernel/kernel.h). mv_lib_* come with the MVX2 loader (О2). */
+ * built on mv_wait (kernel/kernel.h). mv_lib_*: libs.c, the dos part of processes: proc.c (О2). */
 #include "exec.h"
 #include "../kernel/kernel.h"
 #include "mv/hw.h"
@@ -11,6 +11,19 @@ void __mv_fill(void *p, uint32_t value, uint32_t words);
 
 mv_tid_t mv_task_self(void) { return K_PUB->cur->id; }
 
+void __mv_pause_us(uint32_t us);
+/* a line to the debug console; waits while the kernel's ring is full (kernel/kdebug.c) */
+int32_t __mv_kdebug_try(const char *s);
+void __mv_kdebug(const char *s)
+{
+	while (__mv_kdebug_try(s) == MV_EAGAIN) __mv_pause_us(1000);
+}
+
+/* exec's own short waits (the console ring, a library being loaded): a sleep that leaves every signal
+ * alone, MV_SIG_BREAK included (mv_sleep_us would take it: a Ctrl+C lost inside printf). Bit 15 of
+ * the OS's signals is never sent by the OS; if a program sends it, the pause just ends early. */
+void __mv_pause_us(uint32_t us) { mv_wait(1u << 15, us); }
+
 void *mv_alloc(uint32_t size, uint32_t flags)
 {
 	void *p = __mv_k_alloc(size, flags & ~MV_MEM_CLEAR);
@@ -18,6 +31,9 @@ void *mv_alloc(uint32_t size, uint32_t flags)
 	return p;
 }
 int32_t *__mv_errno(void) { return &K_PUB->cur->errno_; }
+
+/* libc's block of the calling task's process: a field of the process's first task (os/libc/proc.c) */
+void **__mv_proc_libc(void) { return &K_PUB->tasks[K_PUB->cur->process & 0xFF].libc; }
 
 /* 64-bit time without the kernel: the kernel keeps the high word (every tick) */
 uint64_t mv_time_us(void)
@@ -80,8 +96,3 @@ struct mv_msg *mv_msg_wait(mv_port_t *p, uint32_t timeout_us)
 		if (mv_wait(mask | MV_SIG_BREAK, left) & MV_SIG_BREAK) return 0;
 	}
 }
-
-/* --- О2: libraries not bound at load */
-mv_lib_t *mv_lib_open(const char *name, uint32_t slots) { (void)name; (void)slots; return 0; }
-void *mv_lib_slot(mv_lib_t *l, uint32_t slot) { (void)l; (void)slot; return 0; }
-void mv_lib_close(mv_lib_t *l) { (void)l; }

@@ -65,6 +65,8 @@ struct mv_msg {
 #define MV_MEM_CLEAR    0x0001          /* zero the block */
 #define MV_MEM_SHARED   0x0002          /* owned by the system: not freed when the task ends (mv_mem_give to hand it over) */
 #define MV_MEM_ALIGN16  0x0004          /* 16-byte aligned (default: 4) */
+#define MV_MEM_PROCESS  0x0008          /* owned by the process (its first task): freed when the process ends, not
+                                         * when the task that got it does (libc's malloc) */
 #define MV_VRAM_SURFACE 0x0100          /* video memory for a surface: 32-byte aligned, kept in one 4 MB bank */
 
 struct mv_mem_info {

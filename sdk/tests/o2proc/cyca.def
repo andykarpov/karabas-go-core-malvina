@@ -1,0 +1,4 @@
+# О2 o2proc: libraries 11 and 12 require each other (and slow, 8, first): a cycle, also across two
+# loading tasks: MV_ELIBBAD, nothing left loading
+lib cyca 11
+1 int cyca(void)

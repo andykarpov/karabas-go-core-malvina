@@ -11,6 +11,7 @@
 	KC	mv_yield, K_YIELD
 	KC	mv_task_spawn, K_SPAWN
 	KC	mv_task_exit, K_EXIT
+	KC	mv_proc_exit, K_PEXIT
 	KC	__mv_reap, K_REAP
 	KC	mv_task_kill, K_KILL
 	KC	mv_task_info, K_INFO
@@ -27,7 +28,7 @@
 	KC	mv_mem_give, K_MEMGIVE
 	KC	mv_mem_info, K_MEMINFO
 	KC	mv_os_info, K_OSINFO
-	KC	__mv_kdebug, K_DEBUG
+	KC	__mv_kdebug_try, K_DEBUG
 	KC	mv_port_create, K_PORT_CREATE
 	KC	mv_port_delete, K_PORT_DELETE
 	KC	mv_port_find, K_PORT_FIND

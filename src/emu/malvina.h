@@ -101,6 +101,11 @@ typedef struct {
 	uint64_t blit_px[8];
 	int quiet;
 	int no_eot;                 /* --no-eot */
+	double dbg_period_us;       /* --debug-fifo MS: the board's console FIFO (256 bytes, emptied by the MCU
+	                             * every MS); 0: off, every byte gets out */
+	double dbg_next_us;
+	int dbg_level;
+	unsigned long long dbg_lost;
 	int bad_access_reported;
 } machine_t;
 

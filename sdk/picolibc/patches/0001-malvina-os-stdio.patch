@@ -1,0 +1,135 @@
+diff -ruN a/libc/include/stdio.h b/libc/include/stdio.h
+--- a/libc/include/stdio.h	2026-12-04 12:45:52.094951306 +0100
++++ b/libc/include/stdio.h	2026-12-04 12:46:06.064083221 +0100
+@@ -161,6 +161,13 @@
+ */
+ #define __PICOLIBC_STDIO_GLOBALS
+ 
++#ifdef __MALVINA_OS
++/* Malvina OS: one libc for all programs (an OS library), each process has its own three FILEs */
++extern FILE **__mv_stdio(void);
++#define stdin             (__mv_stdio()[0])
++#define stdout            (__mv_stdio()[1])
++#define stderr            (__mv_stdio()[2])
++#else
+ extern __picolibc_export FILE * const stdin;
+ extern __picolibc_export FILE * const stdout;
+ extern __picolibc_export FILE * const stderr;
+@@ -170,6 +177,7 @@
+ #define stdin             stdin
+ #define stdout            stdout
+ #define stderr            stderr
++#endif
+ 
+ #define EOF               (-1)
+ 
+diff -ruN a/libc/stdio/bufio.c b/libc/stdio/bufio.c
+--- a/libc/stdio/bufio.c	2026-12-04 12:45:52.097961769 +0100
++++ b/libc/stdio/bufio.c	2026-12-04 12:46:06.064190209 +0100
+@@ -159,8 +159,10 @@
+     return ret;
+ }
+ 
++#ifndef __MALVINA_OS
+ extern FILE * const stdin __weak;
+ extern FILE * const stdout __weak;
++#endif
+ 
+ int
+ __bufio_get(FILE *f)
+diff -ruN a/libc/stdio/bufio_exit_flush.c b/libc/stdio/bufio_exit_flush.c
+--- a/libc/stdio/bufio_exit_flush.c	2026-12-04 12:45:52.110988827 +0100
++++ b/libc/stdio/bufio_exit_flush.c	2026-12-04 12:46:06.064402512 +0100
+@@ -37,7 +37,9 @@
+ 
+ #ifdef __STDIO_EXIT_FLUSH
+ 
++#ifndef __MALVINA_OS
+ FILE *__stdio_file_list;
++#endif
+ 
+ void
+ _bufio_exit_flush(void)
+@@ -55,10 +57,12 @@
+     }
+ }
+ 
++#ifndef __MALVINA_OS                   /* Malvina OS: exit() of the process flushes (os/libc) */
+ __attribute__((constructor)) static void
+ _bufio_exit_register(void)
+ {
+     atexit(_bufio_exit_flush);
+ }
++#endif
+ 
+ #endif
+diff -ruN a/libc/stdio/fflush.c b/libc/stdio/fflush.c
+--- a/libc/stdio/fflush.c	2026-12-04 12:45:52.104848458 +0100
++++ b/libc/stdio/fflush.c	2026-12-04 12:46:58.394152907 +0100
+@@ -49,6 +49,12 @@
+ {
+ #ifdef __STDIO_EXIT_FLUSH
+     if (stream == NULL) {
++#ifdef __MALVINA_OS
++        /* the process's open FILEs (stdin / stdout / stderr among them), all kept open */
++        void __mv_flush_all(void);
++        __mv_flush_all();
++        return 0;
++#else
+         extern FILE * const stdout __weak;
+         extern FILE * const stderr __weak;
+         if (_bufio_exit_flush)
+@@ -58,6 +64,7 @@
+         if (&stderr)
+             fflush_unlocked(stderr);
+         return 0;
++#endif
+     }
+ #endif
+     return fflush_unlocked(stream);
+diff -ruN a/libc/stdio/fread.c b/libc/stdio/fread.c
+--- a/libc/stdio/fread.c	2026-12-04 12:45:52.101126171 +0100
++++ b/libc/stdio/fread.c	2026-12-04 12:46:06.064242255 +0100
+@@ -35,8 +35,10 @@
+ #include "../stdlib/mul_overflow.h"
+ #endif
+ 
++#ifndef __MALVINA_OS
+ extern FILE * const stdin __weak;
+ extern FILE * const stdout __weak;
++#endif
+ 
+ size_t
+ fread(void *ptr, size_t size, size_t nmemb, FILE *stream)
+diff -ruN a/libc/stdio/local-stdio.h b/libc/stdio/local-stdio.h
+--- a/libc/stdio/local-stdio.h	2026-12-04 12:45:52.107647060 +0100
++++ b/libc/stdio/local-stdio.h	2026-12-04 12:46:06.064345331 +0100
+@@ -229,7 +229,12 @@
+ #endif
+ 
+ #ifdef __STDIO_EXIT_FLUSH
++#ifdef __MALVINA_OS
++FILE **__mv_file_list(void);           /* the list of the process (an OS library: per process) */
++#define __stdio_file_list (*__mv_file_list())
++#else
+ extern FILE *__stdio_file_list;
++#endif
+ 
+ static inline void
+ bufio_add_file(FILE *f)
+diff -ruN a/libos/dummyhost/iob.c b/libos/dummyhost/iob.c
+--- a/libos/dummyhost/iob.c	2026-12-04 12:46:42.932876615 +0100
++++ b/libos/dummyhost/iob.c	2026-12-04 12:46:47.667463552 +0100
+@@ -34,6 +34,7 @@
+  */
+ 
+ #include <stdio.h>
++#ifndef __MALVINA_OS                   /* Malvina OS: no global stdin / stdout / stderr */
+ 
+ static int
+ dummy_putc(char c, FILE *file)
+@@ -52,3 +53,4 @@
+ 
+ FILE * const stdout = &__stdio;
+ STDIO_ALIAS(stderr);
++#endif

@@ -1,0 +1,219 @@
+/* Malvina OS (О2): processes, the dos slots mv_exec / mv_proc_wait / mv_proc_args / mv_getenv. They
+ * live in the OS image next to exec (a partial dos table: the other dos slots come with О3).
+ *
+ * mv_exec checks the file, builds the block of the new process (path, argv, envp: one mv_alloc), then
+ * in one forbid spawns the process's first task and hands the block over to it: from then on it is
+ * the child's and goes when the child ends. The child loads itself (__mv_proc_start: its libraries,
+ * referenced by its process, then the program into its own memory), sets `started` in its entry of
+ * exec's process table (static: it outlives the child, which may end before the parent looks),
+ * signals the parent (MV_SIG_CHILD) and jumps to the program. A child that ends without that mark
+ * (its file is bad, a library is missing, it crashed while loading) is reaped by mv_exec and its exit
+ * code (MV_E*) is mv_exec's result. Neither side touches the other's memory.
+ *
+ * Until О3 the files are the pack of the OS image; cwd, the descriptors and MV_EXEC_DETACH: MV_ENOSYS. */
+#include <stddef.h>
+#include "exec.h"
+#include "dos.h"
+#include "../kernel/kernel.h"
+#include "os/mvx2.h"
+#include "libs.h"
+
+int32_t __mv_reap(mv_tid_t t, int32_t *code);
+
+#define PB_MAGIC 0x4D565042u            /* 'MVPB' */
+struct pblk {                           /* owned by the process's first task */
+	uint32_t magic;
+	mv_tid_t parent;                /* the task in mv_exec */
+	int32_t argc;
+	const char **argv;              /* argc + 1 pointers */
+	const char **envp;              /* NULL-terminated */
+	const char *path;
+};
+
+/* the processes started by mv_exec, by task slot; an entry counts only while its id is the task's.
+ * `given`: mv_exec has returned its id; until then mv_proc_wait leaves it alone (mv_exec reaps a
+ * child that fails, and must not lose one that ran and ended quickly to a waiting sibling task) */
+static struct { mv_tid_t id, pproc; struct pblk *b; volatile int32_t started, given; } procs[K_TASKS];
+#define MIN_STACK 4096                  /* the child loads itself on its program's stack first */
+
+static uint32_t slen(const char *s) { uint32_t n = 0; while (s[n]) n++; return n; }
+
+static struct pblk *mine(void)
+{
+	mv_tid_t p = K_PUB->cur->process;
+	return procs[p & 0xFF].id == p ? procs[p & 0xFF].b : 0;
+}
+
+/* ---- the child's side: the first task of the new process */
+static int32_t p_need(uint8_t id, uint16_t slots, void *ctx)
+{
+	int32_t r = __mv_lib_get(id, slots, *(mv_tid_t *)ctx);
+	return r < 0 ? r : 0;
+}
+static void *p_alloc(uint32_t size, void *ctx) { (void)ctx; return mv_alloc(size, 0); }   /* goes with the process */
+static void p_free(void *p, void *ctx) { (void)ctx; mv_free(p); }
+static uint32_t p_addr(const void *p, void *ctx) { (void)ctx; return (uint32_t)p; }
+
+static int32_t __mv_proc_start(void *arg)
+{
+	struct pblk *b = arg;
+	uint32_t len;
+	const uint8_t *f = __mv_file(b->path, &len);
+	if (!f) return MV_ENOENT;
+	mv_tid_t me = K_PUB->cur->process;
+	int32_t r = mvx2_requires(f, len, p_need, &me);
+	if (r) return r;
+	struct mvx2_env env = { p_alloc, p_free, __mv_lib_find, p_addr, 0 };
+	struct mvx2_loaded L;
+	r = mvx2_load(f, len, &env, &L);
+	if (r) return r;
+	if ((L.flags & MVX2_F_LIBRARY) || !L.entry) return MV_ENOEXEC;
+	mv_forbid();
+	mv_tid_t id = mv_task_self();
+	if (procs[id & 0xFF].id == id) procs[id & 0xFF].started = 1;   /* the program runs: mv_exec may return */
+	mv_signal(b->parent, MV_SIG_CHILD);     /* MV_ESRCH if it is gone: nobody waits */
+	mv_permit();
+	return ((int32_t (*)(void))L.entry)();  /* crt0: argv from mv_proc_args, main */
+}
+
+/* ---- the parent's side */
+int32_t mv_exec(const struct mv_exec *ue)
+{
+	struct mv_exec e = { 0 };
+	if (!ue || ue->size < offsetof(struct mv_exec, envp)) return MV_EINVAL;
+	uint32_t n = ue->size < sizeof e ? ue->size : sizeof e;
+	for (uint32_t i = 0; i < n; i++) ((uint8_t *)&e)[i] = ((const uint8_t *)ue)[i];
+	if (!e.path) return MV_EINVAL;
+	if (e.cwd || (e.flags & MV_EXEC_DETACH)) return MV_ENOSYS;
+	for (int i = 0; i < 3; i++)
+		if (n >= offsetof(struct mv_exec, flags) && e.fd[i] != -1 && e.fd[i] != i) return MV_ENOSYS;
+	uint32_t len, stack;
+	uint16_t fl;
+	uint8_t lid;
+	const uint8_t *f = __mv_file(e.path, &len);
+	if (!f) return MV_ENOENT;
+	if (mvx2_peek(f, len, &stack, &fl, &lid) || (fl & MVX2_F_LIBRARY)) return MV_ENOEXEC;
+	if (stack && stack < MIN_STACK) stack = MIN_STACK;
+
+	/* the block: header, argv[], envp[], the strings */
+	static const char *const none[1] = { 0 };
+	const char *const *argv = e.argv ? e.argv : none;
+	struct pblk *me = mine();
+	const char *const *envp = e.envp ? e.envp : me ? me->envp : none;
+	uint32_t argc = 0, envc = 0, sz = sizeof(struct pblk) + slen(e.path) + 1;
+	while (argv[argc]) sz += slen(argv[argc++]) + 1;
+	while (envp[envc]) sz += slen(envp[envc++]) + 1;
+	if (!argc) sz += slen(e.path) + 1;      /* no argv: argv[0] = the path */
+	sz += 4 * (argc + 1 + 1 + envc + 1);
+	struct pblk *b = mv_alloc(sz, 0);
+	if (!b) return MV_ENOMEM;
+	b->magic = PB_MAGIC;
+	b->parent = mv_task_self();
+	b->argv = (const char **)(b + 1);
+	b->envp = b->argv + (argc ? argc : 1) + 1;
+	char *s = (char *)(b->envp + envc + 1);
+	b->argc = (int32_t)(argc ? argc : 1);
+	for (uint32_t i = 0; i < (argc ? argc : 1) + envc; i++) {
+		const char *from = i < argc ? argv[i] : !argc && !i ? e.path : envp[i - (argc ? argc : 1)];
+		const char **to = i < (argc ? argc : 1) ? &b->argv[i] : &b->envp[i - (argc ? argc : 1)];
+		*to = s;
+		for (uint32_t k = 0; (*s++ = from[k]); k++) ;
+	}
+	b->argv[b->argc] = 0;
+	b->envp[envc] = 0;
+	b->path = s;
+	for (uint32_t k = 0; (*s++ = e.path[k]); k++) ;
+	const char *name = e.path;
+	for (const char *p = e.path; *p; p++) if (*p == '/') name = p + 1;
+
+	struct mv_spawn sp = { sizeof sp, __mv_proc_start, b, stack, e.priority, { 1, 0, 0 }, name };   /* reserved[0] 1: a new process */
+	mv_forbid();                            /* the child does not run before it owns its block */
+	mv_tid_t t = mv_task_spawn(&sp);
+	if (t < 0) { mv_permit(); mv_free(b); return t; }
+	mv_mem_give(b, t);
+	procs[t & 0xFF].id = t;
+	procs[t & 0xFF].pproc = K_PUB->cur->process;
+	procs[t & 0xFF].b = b;
+	procs[t & 0xFF].started = 0;
+	procs[t & 0xFF].given = 0;
+	mv_permit();
+
+	/* its report: `started` in its block, or its end */
+	uint32_t got = 0;
+	for (;;) {
+		mv_forbid();
+		int alive = __mv_alive(t), started = procs[t & 0xFF].id == t && procs[t & 0xFF].started;
+		mv_permit();
+		if (started) break;
+		if (!alive) {
+			int32_t code = MV_ENOEXEC;
+			__mv_reap(t, &code);
+			procs[t & 0xFF].id = 0;
+			__mv_lib_gc();
+			if (got) mv_signal(mv_task_self(), MV_SIG_CHILD);
+			return code < 0 ? code : MV_ENOEXEC;   /* a crash or a kill while loading: MV_ENOEXEC */
+		}
+		got |= mv_wait(MV_SIG_CHILD, MV_FOREVER);
+	}
+	/* the MV_SIG_CHILD it took may have been another child's end too: give it back (a spurious wake
+	 * is harmless, mv_proc_wait reaps before it waits) */
+	procs[t & 0xFF].given = 1;
+	if (got) mv_signal(mv_task_self(), MV_SIG_CHILD);
+	return t;
+}
+
+/* id > 0: that child process; -1: any. The id of the reaped child, or MV_E* */
+mv_err_t mv_proc_wait(mv_tid_t id, int32_t *code, uint32_t timeout_us)
+{
+	mv_tid_t me = K_PUB->cur->process;
+	if (id != -1) {
+		if (id <= 0 || procs[id & 0xFF].id != id || procs[id & 0xFF].pproc != me || !procs[id & 0xFF].given) return MV_ESRCH;
+		int32_t r = mv_task_wait(id, code, timeout_us);
+		if (r == 0 || r == MV_ESRCH) { procs[id & 0xFF].id = 0; __mv_lib_gc(); }
+		return r ? r : id;
+	}
+	uint64_t end = timeout_us == MV_FOREVER ? 0 : mv_time_us() + timeout_us;
+	for (;;) {
+		int living = 0, starting = 0;
+		mv_tid_t done = 0;
+		mv_forbid();
+		for (int i = 0; i < K_TASKS && !done; i++) {
+			if (!procs[i].id || procs[i].pproc != me) continue;
+			if (!procs[i].given) { starting = 1; continue; }   /* still in mv_exec: not ours to reap */
+			int32_t r = __mv_reap(procs[i].id, code);   /* not yet: it signals us at its end (joiner) */
+			if (r == MV_EAGAIN) living = 1;
+			else { if (!r) done = procs[i].id; procs[i].id = 0; }
+		}
+		mv_permit();
+		if (done) { __mv_lib_gc(); return done; }
+		if (!living && !starting) return MV_ESRCH;
+		uint32_t left = MV_FOREVER;
+		if (timeout_us != MV_FOREVER) {
+			uint64_t now = mv_time_us();
+			if (now >= end) return MV_ETIMEDOUT;
+			left = (uint32_t)(end - now);
+		}
+		if (starting && left > 10000) left = 10000;   /* nobody signals us when mv_exec gives it: look again */
+		if (mv_wait(MV_SIG_CHILD | MV_SIG_BREAK, left) & MV_SIG_BREAK) return MV_EINTR;
+	}
+}
+
+int32_t mv_proc_args(const char *const **argv)
+{
+	static const char *const none[1] = { 0 };
+	struct pblk *b = mine();
+	*argv = b ? b->argv : none;
+	return b ? b->argc : 0;
+}
+
+const char *mv_getenv(const char *name)
+{
+	struct pblk *b = mine();
+	if (!b || !name) return 0;
+	for (const char **e = b->envp; *e; e++) {
+		uint32_t k = 0;
+		while (name[k] && (*e)[k] == name[k]) k++;
+		if (!name[k] && (*e)[k] == '=') return *e + k + 1;
+	}
+	return 0;
+}

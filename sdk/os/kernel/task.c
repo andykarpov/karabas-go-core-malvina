@@ -110,8 +110,18 @@ static void task_end(struct k_task *t, int32_t code)
 				u->state = T_FREE;
 			}
 		}
-		struct k_task *p = k_find(t->parent);
-		if (p) k_signal_task(p, MV_SIG_CHILD);
+		/* its child processes: ended ones are forgotten, living ones become orphans (freed at their end) */
+		for (int i = 0; i < K_TASKS; i++) {
+			struct k_task *u = &tasks[i];
+			if (u->state == T_FREE || u->id != u->process || u == t || u->pproc != t->id) continue;
+			if (u->state == T_DONE) u->state = T_FREE;
+			else u->parent = 0;
+		}
+		/* kept for a reap while the parent PROCESS runs (any of its tasks may reap, the one that
+		 * started it may be gone); MV_SIG_CHILD to that task, or else to the parent process */
+		struct k_task *pp = k_find(t->pproc), *p = k_find(t->parent);
+		if (pp && pp->state != T_DONE) k_signal_task(p && p->state != T_DONE ? p : pp, MV_SIG_CHILD);
+		else t->state = T_FREE;         /* an orphan: nobody will reap it */
 	}
 	if (t == CUR) need = 1;
 }
@@ -126,6 +136,7 @@ static int guards_ok(struct k_task *t)
 
 static void crash(struct k_task *t, uint32_t vector, const char *why)
 {
+	k_debug_room(400);              /* a crash report must not be the text that is dropped */
 	kprintf("CRASH task %d '%s': %s (vector %d) at %08x\n", t->id, t->name, why, vector, t->ctx.pc);
 	kprintf("  d0-d7 %08x %08x %08x %08x %08x %08x %08x %08x\n", t->ctx.d[0], t->ctx.d[1], t->ctx.d[2],
 	        t->ctx.d[3], t->ctx.d[4], t->ctx.d[5], t->ctx.d[6], t->ctx.d[7]);
@@ -173,9 +184,11 @@ void k_schedule(void)
 		for (int i = 0; i < K_TASKS; i++)
 			if (tasks[i].state == T_READY || tasks[i].state == T_WAIT) live = 1;
 		if (!live) {                            /* nothing can ever run again */
+			k_debug_room(64);
 			kprintf("KERNEL HALT %d\n", halt_code);
 			SYS_TIMER = 0;
 			SYS_IRQ_MASK = 0;
+			k_debug_flush();
 			SYS_DEBUG = 4;                  /* EOT: the emulator stops */
 			for (;;) __asm__ volatile("stop #0x2700");
 		}
@@ -204,6 +217,7 @@ static void tick(void)
 		wake(t, (uint32_t)t->timeout_result);   /* timeout: no signal came / the object did not come */
 	}
 	k_obj_tick(now);
+	k_debug_drain(K_DEBUG_PER_TICK);
 	struct k_task *c = CUR;
 	if (c && c->slice && !--c->slice) need = 1;
 	if (c && !guards_ok(c)) need = 1;    /* k_schedule ends it */
@@ -257,9 +271,11 @@ void k_exception(uint32_t vector)
 
 void k_panic(uint32_t vector, uint32_t pc, uint32_t sr)
 {
+	k_debug_room(128);
 	kprintf("KERNEL PANIC: %s (vector %d) at %08x, SR %04x\n", exc_name(vector), vector, pc, sr);
 	SYS_TIMER = 0;
 	SYS_IRQ_MASK = 0;
+	k_debug_flush();
 	SYS_DEBUG = 4;
 	for (;;) __asm__ volatile("stop #0x2700");
 }
@@ -286,6 +302,8 @@ static mv_tid_t spawn(int32_t (*entry)(void *), void *arg, uint32_t stack_size, 
 	for (uint32_t b = 0; b < sizeof *t; b++) p[b] = 0;
 	t->id = id;
 	t->process = process ? process : id;
+	struct k_task *pt = k_find(parent);
+	t->pproc = pt ? pt->process : 0;
 	t->parent = parent;
 	t->priority = (int8_t)(priority < -128 ? -128 : priority > 127 ? 127 : priority);
 	t->sig_alloc = 0xFFFF;
@@ -345,12 +363,22 @@ static int32_t c_exit(uint32_t *a, struct k_task *c)
 	return K_GONE;
 }
 
+static int32_t c_pexit(uint32_t *a, struct k_task *c)      /* the caller's process ends with this code */
+{
+	struct k_task *p = k_find(c->process);
+	if (!p || p->state == T_DONE) p = c;
+	halt_code = (int32_t)a[0];
+	task_end(p, (int32_t)a[0]);     /* the caller (one of its tasks) with it */
+	return K_GONE;
+}
+
 static int32_t c_reap(uint32_t *a, struct k_task *c)       /* (id, int32_t *code): MV_EAGAIN = not yet */
 {
 	struct k_task *t = k_find((mv_tid_t)a[0]);
 	if (!t) return MV_ESRCH;
 	if (t == c) return MV_EINVAL;
-	if (t->process != c->process && t->parent != c->id) return MV_EPERM;
+	/* a task of its own process, or a process started from it (any task of the parent process may wait) */
+	if (t->process != c->process && t->pproc != c->process) return MV_EPERM;
 	if (t->state == T_DONE) {
 		if (a[1]) *(int32_t *)a[1] = t->exit_code;
 		t->state = T_FREE;
@@ -496,7 +524,7 @@ static int32_t c_sigcheck(uint32_t *a, struct k_task *c)
 
 static int32_t c_alloc(uint32_t *a, struct k_task *c)
 {
-	return (int32_t)k_alloc(a[0], a[1], (a[1] & MV_MEM_SHARED) ? 0 : c->id);
+	return (int32_t)k_alloc(a[0], a[1], (a[1] & MV_MEM_SHARED) ? 0 : (a[1] & MV_MEM_PROCESS) ? c->process : c->id);
 }
 
 static int32_t c_free(uint32_t *a, struct k_task *c)
@@ -551,8 +579,7 @@ static int32_t c_osinfo(uint32_t *a, struct k_task *c)
 static int32_t c_debug(uint32_t *a, struct k_task *c)       /* (const char *): a line that does not tear */
 {
 	(void)c;
-	kputs((const char *)a[0]);
-	return 0;
+	return k_debug_line((const char *)a[0]);       /* MV_EAGAIN: no room yet, exec waits a tick */
 }
 
 static const k_fn calls[K_PORT_CREATE] = {
@@ -569,7 +596,7 @@ int32_t k_call(void)
 	struct k_task *c = CUR;
 	uint32_t n = c->ctx.d[0];
 	uint32_t *a = (uint32_t *)(c->ctx.usp + 4);    /* above the return address of the exec stub */
-	k_fn f = n < K_PORT_CREATE ? calls[n] : n < K_NCALLS ? k_obj_calls[n - K_PORT_CREATE] : 0;
+	k_fn f = n < K_PORT_CREATE ? calls[n] : n <= K_CLOCKSET ? k_obj_calls[n - K_PORT_CREATE] : n == K_PEXIT ? c_pexit : 0;
 	int32_t r = f ? f(a, c) : MV_ENOSYS;
 	if (c->state == T_RUN) {                /* waiting: whoever wakes it writes d0; ended: nothing */
 		c->ctx.d[0] = (uint32_t)r;

@@ -1,0 +1,48 @@
+diff -ruN a/libc/include/fenv.h b/libc/include/fenv.h
+--- a/libc/include/fenv.h	2026-12-04 13:48:31.353901776 +0100
++++ b/libc/include/fenv.h	2026-12-04 13:48:31.365300607 +0100
+@@ -61,7 +61,11 @@
+  *       fenv_t with the default fenv_t. The format of fenv_t and where
+  *       FE_DFL_ENV is are implementation specific.
+  */
++#ifdef __MALVINA_OS
++extern __picolibc_export const fenv_t _fe_dfl_env;   /* one copy for all processes: constant */
++#else
+ extern __picolibc_export fenv_t _fe_dfl_env;
++#endif
+ #define FE_DFL_ENV ((const fenv_t *)&_fe_dfl_env)
+ 
+ #ifdef __STDC_WANT_IEC_60559_BFP_EXT__
+diff -ruN a/libc/include/sys/lock.h b/libc/include/sys/lock.h
+--- a/libc/include/sys/lock.h	2026-12-04 13:48:31.350552198 +0100
++++ b/libc/include/sys/lock.h	2026-12-04 13:48:31.365224423 +0100
+@@ -53,8 +53,17 @@
+ 
+ #endif /* !defined(__SINGLE_THREAD) */
+ 
++#ifdef __MALVINA_OS
++/* Malvina OS: libc's own short sections (the time zone of the system, the list of FILEs of a
++ * process) are the OS's forbid (os/libc), nested: one picolibc for every task of every process */
++void __mv_libc_lock(void);
++void __mv_libc_unlock(void);
++#define __LIBC_LOCK()   __mv_libc_lock()
++#define __LIBC_UNLOCK() __mv_libc_unlock()
++#else
+ #define __LIBC_LOCK()   __lock_acquire_recursive(&__lock___libc_recursive_mutex)
+ #define __LIBC_UNLOCK() __lock_release_recursive(&__lock___libc_recursive_mutex)
++#endif
+ __LOCK_INIT_RECURSIVE(__libc_recursive_mutex)
+ 
+ #endif /* __SYS_LOCK_H__ */
+diff -ruN a/libm/fenv/fe_dfl_env.c b/libm/fenv/fe_dfl_env.c
+--- a/libm/fenv/fe_dfl_env.c	2026-12-04 13:48:31.357082534 +0100
++++ b/libm/fenv/fe_dfl_env.c	2026-12-04 13:48:31.365343442 +0100
+@@ -37,4 +37,8 @@
+  */
+ 
+ /* Non-static and writable to allow initialization at startup.  */
++#ifdef __MALVINA_OS
++const fenv_t _fe_dfl_env = { 0 };      /* in .rodata, not .bss */
++#else
+ fenv_t _fe_dfl_env;
++#endif

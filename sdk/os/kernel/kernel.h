@@ -24,6 +24,9 @@
 #define K_TASKS        64               /* task table; an id = slot | generation << 8 */
 #define K_SLICE_TICKS   5               /* equal priorities share the CPU in 5 ms slices */
 #define K_TICK_US    1000               /* TIMER period: the resolution of timeouts and sleeps */
+#define K_DEBUG_PER_TICK 24             /* console bytes sent per tick (kdebug.c): 24 KB/s; the board takes
+                                         * ~33 KB/s (32 B/ms whole, 64 B/ms half lost: tests/dbgrate,
+                                         * docs/img/o2_board_dbgrate.txt) */
 #define K_STACK_DEFAULT (16 * 1024)
 #define K_GUARD_WORDS   4               /* at the bottom of every task stack, checked at each switch */
 #define K_GUARD      0x4D564753u        /* 'MVGS' */
@@ -72,8 +75,17 @@ struct k_task {
 	uint32_t *stack;                /* the lowest word (guards), K_GUARD_WORDS of them */
 	uint32_t stack_size;
 	uint64_t cpu_us;
-	char name[32];
+	void *tls;                      /* TLS pointer of libc (block + 0x7000), set by libc in user mode (О2) */
+	mv_tid_t pproc;                 /* the process of the task that spawned it (a child process ends as an orphan with it) */
+	void *libc;                     /* the first task of a process: libc's block of the process (exec __mv_proc_libc) */
+	char name[32];                  /* last: gdb.c finds it at task_size - 32 */
 };
+#include <stddef.h>
+#include "os/kabi.h"
+_Static_assert(offsetof(struct k_task, id) == MV_KTASK_ID, "kabi.h");
+_Static_assert(offsetof(struct k_task, state) == MV_KTASK_STATE, "kabi.h");
+_Static_assert(offsetof(struct k_task, tls) == MV_KTASK_TLS, "kabi.h");
+_Static_assert(offsetof(struct k_task, name) + 32 == sizeof(struct k_task), "gdb.c: the name is last");
 
 #define K_PUB_MAGIC   0x4D564B50u       /* 'MVKP' */
 #define K_PUB_VERSION 1
@@ -106,6 +118,10 @@ uint64_t k_time(void);
 void k_fill(uint32_t *p, uint32_t v, uint32_t words);    /* entry.S: movem, 48 bytes a step */
 void kprintf(const char *fmt, ...);
 void kputs(const char *s);
+void k_debug_drain(uint32_t n);          /* the tick: send up to n console bytes */
+void k_debug_flush(void);               /* a halt / panic: send them all now */
+void k_debug_room(uint32_t n);          /* make room for n bytes now (a crash report, the halt) */
+int32_t k_debug_line(const char *s);    /* a task's line, whole or not at all (MV_EAGAIN) */
 
 /* for obj.c: blocking on an object, tasks by id, signals */
 /* what a call that does not finish returns; k_call writes d0 only while the caller is still running,

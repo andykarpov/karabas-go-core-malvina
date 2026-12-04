@@ -14,6 +14,10 @@ MTOOLS_SKIP_CHECK=1 mcopy -i "$IMG" "$B/host.txt" ::HOST.TXT
 out=$(timeout 300 "$EMU" --load "$B/fstest.mvx" --disk "$IMG" --frames 20000 --quiet)
 echo "$out"
 [[ $out == *"FSTEST OK"* ]] || { echo "fstest: FAIL on Malvina"; exit 1; }
+# again on the same disk (the board's AUTORUN runs it after every reset): what the first run left
+out=$(timeout 300 "$EMU" --load "$B/fstest.mvx" --disk "$IMG" --frames 20000 --quiet)
+[[ $out == *"FSTEST OK"* ]] || { echo "$out"; echo "fstest: a second run on the same disk FAILs"; exit 1; }
+echo "fstest: a second run on the same disk: OK"
 [[ $out == *"atexit ran"* ]] || { echo "fstest: atexit handler not run"; exit 1; }
 export MTOOLS_SKIP_CHECK=1
 fail=0

@@ -1,0 +1,4 @@
+# О2 o2proc: a library that takes 20 ms to load (its init sleeps): other tasks that need it meanwhile
+# wait for its loader; a loader killed meanwhile leaves the load to them
+lib slow 8
+1 int slow_fn(void)

@@ -1,0 +1,45 @@
+О2 2026-12-04, Mini G 26120303 + loader, dbgrate.mvx as AUTORUN of /malvina_dbg.img; console log from if02 (stty raw + cat).
+run 1 (whole):
+BEGIN / END
+paced 16 B/ms                      512 /   512 lines whole
+paced 32 B/ms                      512 /   512 lines whole
+paced 64 B/ms                      264 /   512 lines whole   LOST 248
+paced 128 B/ms                     225 /   512 lines whole   LOST 287
+paced 256 B/ms                     225 /   512 lines whole   LOST 287
+paced 512 B/ms                     226 /   512 lines whole   LOST 286
+unpaced                             66 /   512 lines whole   LOST 446
+bursts of 256 B, gap 1 ms           37 /   128 lines whole   LOST 91
+bursts of 256 B, gap 2 ms           54 /   128 lines whole   LOST 74
+bursts of 256 B, gap 5 ms          101 /   128 lines whole   LOST 27
+bursts of 256 B, gap 10 ms         128 /   128 lines whole
+bursts of 256 B, gap 20 ms         128 /   128 lines whole
+bursts of 256 B, gap 50 ms         128 /   128 lines whole
+bursts of 512 B, gap 1 ms           52 /   256 lines whole   LOST 204
+bursts of 512 B, gap 2 ms           65 /   256 lines whole   LOST 191
+bursts of 512 B, gap 5 ms          110 /   256 lines whole   LOST 146
+bursts of 512 B, gap 10 ms         155 /   256 lines whole   LOST 101
+bursts of 512 B, gap 20 ms         156 /   256 lines whole   LOST 100
+bursts of 512 B, gap 50 ms         161 /   256 lines whole   LOST 95
+bursts of 1024 B, gap 1 ms          74 /   512 lines whole   LOST 438
+bursts of 1024 B, gap 2 ms          92 /   512 lines whole   LOST 420
+bursts of 1024 B, gap 5 ms         136 /   512 lines whole   LOST 376
+bursts of 1024 B, gap 10 ms        197 /   512 lines whole   LOST 315
+bursts of 1024 B, gap 20 ms        244 /   512 lines whole   LOST 268
+bursts of 1024 B, gap 50 ms        247 /   512 lines whole   LOST 265
+run 2 (cut by the log read, the phases it reached):
+paced 16 B/ms                      512 /   512 lines whole
+paced 32 B/ms                      512 /   512 lines whole
+paced 64 B/ms                      268 /   512 lines whole   LOST 244
+paced 128 B/ms                     228 /   512 lines whole   LOST 284
+paced 256 B/ms                     231 /   512 lines whole   LOST 281
+paced 512 B/ms                     227 /   512 lines whole   LOST 285
+unpaced                             64 /   512 lines whole   LOST 448
+bursts of 256 B, gap 1 ms           38 /   128 lines whole   LOST 90
+bursts of 256 B, gap 2 ms           52 /   128 lines whole   LOST 76
+bursts of 256 B, gap 5 ms          101 /   128 lines whole   LOST 27
+bursts of 256 B, gap 10 ms         128 /   128 lines whole
+bursts of 256 B, gap 20 ms         128 /   128 lines whole
+bursts of 256 B, gap 50 ms         128 /   128 lines whole
+bursts of 512 B, gap 1 ms           54 /   256 lines whole   LOST 202
+bursts of 512 B, gap 2 ms           65 /   256 lines whole   LOST 191
+bursts of 512 B, gap 5 ms          108 /   256 lines whole   LOST 148
