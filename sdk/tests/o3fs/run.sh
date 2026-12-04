@@ -37,7 +37,7 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	if passes "$T/m.mvx"; then echo "o3fs: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
-mutant "files of an ended process stay open"  dos/fs.c 's/if (of\[i\].proc \&\& !__mv_alive(of\[i\].proc)) {/if (0) {/'
+mutant "files of an ended process stay open"  dos/fs.c 's/if (of\[i\].proc \&\& !__mv_alive(of\[i\].proc)) close_obj/if (0) close_obj/'
 mutant "descriptors not per process"          dos/fs.c 's/if (of\[i\].proc == proc \&\& of\[i\].fd == fd) return/if (of[i].proc \&\& of[i].fd == fd) return/'
 mutant "BLK done before its interrupt"        dos/fs.c 's/while (BLK_STATUS \& 1) /if (0) /'
 mutant "a read past 4 KB stops"               dos/fs.c 's/if (got < want) break;/break;/'
@@ -47,4 +47,6 @@ mutant "a program from a volume not freed"    exec/proc.c 's/if (b->file) { mv_f
 mutant "fs copies to a dead caller"           dos/fs.c 's/int ok = __mv_alive(t);\n\tif (ok) memcpy/XX/; /^static int to_caller/,/^}/ s/\tint ok = __mv_alive(t);/\tint ok = 1;/'
 mutant "a system task can be killed"          kernel/task.c 's/if (t->flags \& K_TF_SYSTEM) return MV_EPERM;//'
 mutant "a closed slot never used again"       dos/fs.c 's/if (!of\[i\].proc) o = \&of\[i\];/if (!of[i].proc \&\& !of[i].fd) o = \&of[i];/'
+mutant "a directory left open by a dead process"  dos/fs.c 's/if (o->kind == O_DIR) { f_closedir(o->d); mv_free(o->d); }/if (o->kind == O_DIR) f_closedir(o->d);/'
+mutant "rewinddir does nothing"               dos/fs.c 's/if (o->kind == O_DIR) res = fr_err(f_rewinddir(o->d));/if (o->kind == O_DIR) res = 0;/'
 echo "o3fs: $n mutations of dos / exec / the kernel caught"

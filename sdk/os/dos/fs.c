@@ -10,7 +10,8 @@
  * Open files belong to fs (their FIL blocks are fs's memory); a descriptor names one for a process.
  * The files of a process that has ended are closed at the next request.
  *
- * О3.1: /disk (BLK, the image on SD1), read only: open, read, seek, close, stat, fstat. */
+ * О3.1: /disk (BLK, the image on SD1), read only: open, read, seek, close, stat, fstat; directories
+ * (О3.3): opendir / readdir / rewinddir, "/" lists the volumes present. */
 #include <string.h>
 #include "ff.h"
 #include "diskio.h"
@@ -124,10 +125,14 @@ static int32_t fr_err(FRESULT r)
 	}
 }
 
-/* a path of the caller -> a FatFs path ("0:/..."); MV_ENOENT: not on a volume fs knows */
+/* a path of the caller -> a FatFs path ("0:/..."); 1: "/", the root of the names (the volumes);
+ * MV_ENOENT: not on a volume fs knows */
 #define PATH_MAX_ 512
 static int32_t fat_path(const char *p, char *out)
 {
+	const char *q = p;
+	while (*q == '/') q++;
+	if (*p == '/' && !*q) return 1;
 	if (strncmp(p, "/disk", 5) || (p[5] && p[5] != '/')) return MV_ENOENT;
 	p += 5;
 	out[0] = '0'; out[1] = ':'; out[2] = '/';
@@ -168,22 +173,29 @@ static int32_t path_of(mv_tid_t t, const char *p, char *out)
 #define NFILES 64
 #define FD_FIRST 3                      /* 0-2: the console (os/exec/fd.c) until О3.5 */
 #define FD_MAX 32
+enum { O_FILE = 1, O_DIR, O_ROOT };     /* a file, a directory of a volume, "/" (the volumes) */
 static struct ofile {
 	mv_tid_t proc;                  /* 0: free */
 	int32_t fd;
-	FIL *f;
+	uint8_t kind, attr;
+	uint32_t next;                  /* O_ROOT: the next volume to list */
+	FIL *f;                         /* O_FILE: fs's block */
+	DIR *d;                         /* O_DIR: fs's block */
 	int64_t mtime;
-	uint8_t attr;
 } of[NFILES];
 
+static void close_obj(struct ofile *o)
+{
+	if (o->kind == O_FILE) { f_close(o->f); mv_free(o->f); }
+	if (o->kind == O_DIR) { f_closedir(o->d); mv_free(o->d); }
+	o->f = 0;
+	o->d = 0;
+	o->proc = 0;
+}
 static void reap_files(void)
 {
 	for (int i = 0; i < NFILES; i++)
-		if (of[i].proc && !__mv_alive(of[i].proc)) {
-			f_close(of[i].f);
-			mv_free(of[i].f);
-			of[i].proc = 0;
-		}
+		if (of[i].proc && !__mv_alive(of[i].proc)) close_obj(&of[i]);
 }
 static struct ofile *file_of(mv_tid_t proc, int32_t fd)
 {
@@ -207,18 +219,29 @@ static uint32_t mode_of(uint8_t attr) { return attr & AM_DIR ? MV_S_IFDIR | 0755
 static uint8_t xfer[4096] __attribute__((aligned(4)));
 static int32_t st_out(const struct fs_req *q, mv_tid_t t, struct mv_stat *st);
 
-static int32_t do_open(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
+/* a free entry and the lowest free descriptor of the process (MV_EMFILE / MV_ENFILE) */
+static int32_t new_obj(mv_tid_t proc, struct ofile **out)
 {
-	static char path[PATH_MAX_];
-	int32_t r = path_of(t, q->path, path);
-	if (r) return r;
-	if ((q->flags & 3) != MV_O_RDONLY || (q->flags & (MV_O_CREAT | MV_O_TRUNC | MV_O_APPEND))) return MV_EACCES;   /* О3.1: read only */
 	int fd = FD_FIRST;
 	while (fd < FD_MAX && file_of(proc, fd)) fd++;
 	if (fd == FD_MAX) return MV_EMFILE;
 	struct ofile *o = 0;
 	for (int i = 0; i < NFILES && !o; i++) if (!of[i].proc) o = &of[i];
 	if (!o) return MV_ENFILE;
+	*out = o;
+	return fd;
+}
+
+static int32_t do_open(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
+{
+	static char path[PATH_MAX_];
+	int32_t r = path_of(t, q->path, path);
+	if (r < 0) return r;
+	if (r == 1) return MV_EISDIR;           /* "/" */
+	if ((q->flags & 3) != MV_O_RDONLY || (q->flags & (MV_O_CREAT | MV_O_TRUNC | MV_O_APPEND))) return MV_EACCES;   /* О3.1: read only */
+	struct ofile *o;
+	int32_t fd = new_obj(proc, &o);
+	if (fd < 0) return fd;
 	FILINFO fi;
 	FRESULT fr = f_stat(path, &fi);
 	if (fr == FR_OK && (fi.fattrib & AM_DIR)) return MV_EISDIR;
@@ -229,10 +252,71 @@ static int32_t do_open(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
 	if (fr != FR_OK) { mv_free(f); return fr_err(fr); }
 	o->proc = proc;
 	o->fd = fd;
+	o->kind = O_FILE;
 	o->f = f;
 	o->mtime = fat_time(fi.fdate, fi.ftime);
 	o->attr = fi.fattrib;
 	return fd;
+}
+
+static int32_t do_opendir(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
+{
+	static char path[PATH_MAX_];
+	int32_t r = path_of(t, q->path, path);
+	if (r < 0) return r;
+	struct ofile *o;
+	int32_t fd = new_obj(proc, &o);
+	if (fd < 0) return fd;
+	DIR *d = 0;
+	if (r != 1) {
+		if (path[3]) {                  /* not the root of the volume: a directory? */
+			FILINFO fi;
+			FRESULT fr = f_stat(path, &fi);
+			if (fr != FR_OK) return fr_err(fr);
+			if (!(fi.fattrib & AM_DIR)) return MV_ENOTDIR;
+		}
+		if (!(d = mv_alloc(sizeof *d, 0))) return MV_ENOMEM;
+		FRESULT fr = f_opendir(d, path);
+		if (fr != FR_OK) { mv_free(d); return fr_err(fr); }
+	}
+	o->proc = proc;
+	o->fd = fd;
+	o->kind = r == 1 ? O_ROOT : O_DIR;
+	o->d = d;
+	o->next = 0;
+	return fd;
+}
+
+/* the volumes listed in "/" */
+static const char *const vol_names[] = { "disk" };
+#define NVOLS 1
+static int vol_present(uint32_t i) { return i == 0 && !disk_status(0); }
+
+static int32_t do_readdir(const struct fs_req *q, mv_tid_t t, struct ofile *o)
+{
+	if (q->n < 8 || !in_ram(q->buf, q->n)) return MV_EINVAL;
+	static struct mv_dirent e;
+	memset(&e, 0, sizeof e);
+	if (o->kind == O_ROOT) {
+		while (o->next < NVOLS && !vol_present(o->next)) o->next++;   /* only the present ones */
+		if (o->next >= NVOLS) return MV_ENOENT;
+		e.mode = MV_S_IFDIR | 0755;
+		e.attr = AM_DIR;
+		strcpy(e.name, vol_names[o->next++]);
+	} else {
+		static FILINFO fi;
+		FRESULT fr = f_readdir(o->d, &fi);
+		if (fr != FR_OK) return fr_err(fr);
+		if (!fi.fname[0]) return MV_ENOENT;
+		e.mode = mode_of(fi.fattrib);
+		e.bytes = fi.fattrib & AM_DIR ? 0 : fi.fsize;
+		e.mtime = fat_time(fi.fdate, fi.ftime);
+		e.attr = fi.fattrib & (AM_RDO | AM_HID | AM_SYS | AM_ARC);
+		strncpy(e.name, fi.fname, sizeof e.name - 1);
+	}
+	uint32_t n = q->n < sizeof e ? q->n : sizeof e;
+	e.size = n;
+	return to_caller(t, q->buf, &e, n) ? 0 : MV_ESRCH;
 }
 
 static int32_t do_read(const struct fs_req *q, mv_tid_t t, struct ofile *o)
@@ -254,9 +338,9 @@ static int32_t do_stat(const struct fs_req *q, mv_tid_t t)
 {
 	static char path[PATH_MAX_];
 	int32_t r = path_of(t, q->path, path);
-	if (r) return r;
+	if (r < 0) return r;
 	struct mv_stat st;
-	if (!path[3]) stat_fill(&st, MV_S_IFDIR | 0755, 0, 0, AM_DIR);   /* /disk itself */
+	if (r == 1 || !path[3]) stat_fill(&st, MV_S_IFDIR | 0755, 0, 0, AM_DIR);   /* "/", /disk itself */
 	else {
 		FILINFO fi;
 		FRESULT fr = f_stat(path, &fi);
@@ -334,15 +418,26 @@ static int32_t fs_main(void *arg)
 			reap_files();
 			int32_t res;
 			struct ofile *o = 0;
-			if (q.m.type != FS_OPEN && q.m.type != FS_STAT && q.m.type != FS_QUIT && !(o = file_of(proc, q.fd))) res = MV_EBADF;
+			int named = q.m.type == FS_OPEN || q.m.type == FS_STAT || q.m.type == FS_OPENDIR || q.m.type == FS_QUIT;
+			int dir_op = q.m.type == FS_READDIR || q.m.type == FS_REWINDDIR;
+			if (!named && !(o = file_of(proc, q.fd))) res = MV_EBADF;
+			else if (o && dir_op && o->kind == O_FILE) res = MV_ENOTDIR;
+			else if (o && (q.m.type == FS_READ || q.m.type == FS_SEEK) && o->kind != O_FILE) res = MV_EISDIR;
 			else switch (q.m.type) {
 			case FS_OPEN: res = do_open(&q, t, proc); break;
+			case FS_OPENDIR: res = do_opendir(&q, t, proc); break;
 			case FS_STAT: res = do_stat(&q, t); break;
 			case FS_READ: res = do_read(&q, t, o); break;
 			case FS_SEEK: res = do_seek(&q, o); break;
+			case FS_READDIR: res = do_readdir(&q, t, o); break;
+			case FS_REWINDDIR:
+				if (o->kind == O_DIR) res = fr_err(f_rewinddir(o->d));
+				else { o->next = 0; res = 0; }
+				break;
 			case FS_FSTAT: {
 				struct mv_stat st;
-				stat_fill(&st, mode_of(o->attr), f_size(o->f), o->mtime, o->attr);
+				if (o->kind == O_FILE) stat_fill(&st, mode_of(o->attr), f_size(o->f), o->mtime, o->attr);
+				else stat_fill(&st, MV_S_IFDIR | 0755, 0, 0, AM_DIR);
 				res = st_out(&q, t, &st);
 				break;
 			}
@@ -355,9 +450,7 @@ static int32_t fs_main(void *arg)
 				res = 0;
 				break;
 			case FS_CLOSE:
-				f_close(o->f);
-				mv_free(o->f);
-				o->proc = 0;
+				close_obj(o);
 				res = 0;
 				break;
 			default: res = MV_ENOSYS;

@@ -13,6 +13,7 @@
 
 enum {
 	FS_OPEN = 1, FS_CLOSE, FS_READ, FS_STAT, FS_FSTAT, FS_SEEK,
+	FS_OPENDIR, FS_READDIR, FS_REWINDDIR,
 	FS_QUIT,                        /* the tests: fs ends (the kernel halts when nothing can run) */
 };
 
@@ -20,9 +21,9 @@ struct fs_req {
 	struct mv_msg m;                /* type = FS_* */
 	volatile int32_t done;          /* fs sets it last, then signals */
 	int32_t result;                 /* >= 0 or MV_E* */
-	const char *path;               /* FS_OPEN, FS_STAT */
-	void *buf;                      /* FS_READ: where to; FS_STAT / FS_FSTAT: struct mv_stat */
-	uint32_t n;                     /* FS_READ: bytes; FS_STAT / FS_FSTAT: the caller's sizeof(struct mv_stat) */
+	const char *path;               /* FS_OPEN, FS_STAT, FS_OPENDIR */
+	void *buf;                      /* FS_READ: where to; FS_STAT / FS_FSTAT: struct mv_stat; FS_READDIR: struct mv_dirent */
+	uint32_t n;                     /* FS_READ: bytes; else the caller's size of the structure */
 	int32_t fd;
 	uint32_t flags;                 /* FS_OPEN: MV_O_*; FS_SEEK: whence */
 	int64_t pos;                    /* FS_SEEK: in: the offset, out: the new position */

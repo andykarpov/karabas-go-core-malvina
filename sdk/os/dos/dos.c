@@ -38,6 +38,22 @@ mv_err_t mv_fstat(int32_t fd, struct mv_stat *st)
 	return __mv_fs_call(&r, FS_FSTAT);
 }
 
+int32_t mv_opendir(const char *path)
+{
+	struct fs_req r = { .path = path };
+	return __mv_fs_call(&r, FS_OPENDIR);
+}
+mv_err_t mv_readdir(int32_t dd, struct mv_dirent *e)
+{
+	struct fs_req r = { .fd = dd, .buf = e, .n = e ? e->size : 0 };
+	return __mv_fs_call(&r, FS_READDIR);
+}
+mv_err_t mv_rewinddir(int32_t dd)
+{
+	struct fs_req r = { .fd = dd };
+	return __mv_fs_call(&r, FS_REWINDDIR);
+}
+
 /* the file part of mv_read / mv_close / mv_seek (os/exec/fd.c keeps the console's 0-2) */
 int32_t __mv_fs_read(int32_t fd, void *buf, uint32_t n)
 {

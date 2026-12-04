@@ -77,7 +77,7 @@ static int32_t leaver(void *arg)
 {
 	(void)arg;
 	for (int i = 0; i < 3; i++) if (mv_open("/disk/hello.txt", MV_O_RDONLY, 0) < 0) return 1;
-	return 0;
+	return mv_opendir("/disk/dir") < 0 ? 2 : 0;
 }
 
 /* a process that dies (a thread crashes, or it is killed) while fs reads big.bin into its buffer */
@@ -184,6 +184,48 @@ int32_t k_init_task(void *arg)
 	check("a file two directories down", read_all("/disk/dir/sub/deep.txt", (uint8_t *)b, sizeof b - 1, 64), 5);
 	check("case is not significant (FAT)", read_all("/disk/DIR/Sub/DEEP.TXT", (uint8_t *)b, sizeof b - 1, 64), 5);
 
+	/* directories (О3.3) */
+	struct mv_dirent de = { sizeof de };
+	int32_t dd = mv_opendir("/disk");
+	check("opendir /disk", dd >= 3, 1);
+	char names[512] = "";
+	int found = 0, nent = 0;
+	while (de.size = sizeof de, mv_readdir(dd, &de) == 0) {
+		nent++;
+		strncat(names, de.name, sizeof names - strlen(names) - 2);
+		strcat(names, ";");
+		if (!strcmp(de.name, "hello.txt") && (de.mode & MV_S_IFMT) == MV_S_IFREG && de.bytes == 26 && de.mtime == 1796387696) found |= 1;
+		if (!strcmp(de.name, "big.bin") && de.bytes == BIG) found |= 2;
+		if (!strcmp(de.name, "Привет, Мальвина.txt")) found |= 4;
+		if (!strcmp(de.name, "dir") && (de.mode & MV_S_IFMT) == MV_S_IFDIR) found |= 8;
+		if (!strcmp(de.name, "args.mvx")) found |= 16;
+	}
+	say("    /disk: %s\n", names);
+	check("  5 entries: hello.txt, big.bin, the long name, dir, args.mvx", nent == 5 ? found : -nent, 31);
+	check("  then MV_ENOENT again", mv_readdir(dd, &de), MV_ENOENT);
+	check("  rewinddir: the first again", mv_rewinddir(dd) == 0 && (de.size = sizeof de, mv_readdir(dd, &de)) == 0 && !strcmp(de.name, names[0] ? strtok(names, ";") : "?"), 1);
+	check("  read of a directory: MV_EISDIR", mv_read(dd, b, 1), MV_EISDIR);
+	check("  fstat: a directory", (st.size = sizeof st, mv_fstat(dd, &st)) == 0 && (st.mode & MV_S_IFMT) == MV_S_IFDIR, 1);
+	check("  close", mv_close(dd), 0);
+	dd = mv_opendir("/disk/dir/sub");
+	check("opendir two down: deep.txt only", dd >= 3 && (de.size = sizeof de, mv_readdir(dd, &de)) == 0 && !strcmp(de.name, "deep.txt") && de.bytes == 5 && mv_readdir(dd, &de) == MV_ENOENT, 1);
+	mv_close(dd);
+	struct { uint32_t size, mode; uint64_t bytes; int64_t mtime; uint32_t attr; char name[8]; } small = { 8 };
+	dd = mv_opendir("/disk/dir");
+	check("readdir with an old, short mv_dirent: size + mode", mv_readdir(dd, (struct mv_dirent *)&small) == 0 && small.size == 8 && (small.mode & MV_S_IFMT) == MV_S_IFDIR && !small.name[0], 1);
+	mv_close(dd);
+	check("opendir of a file: MV_ENOTDIR", mv_opendir("/disk/hello.txt"), MV_ENOTDIR);
+	check("opendir of nothing: MV_ENOENT", mv_opendir("/disk/nothere"), MV_ENOENT);
+	fd = mv_open("/disk/hello.txt", MV_O_RDONLY, 0);
+	check("readdir of a file: MV_ENOTDIR", mv_readdir(fd, &de), MV_ENOTDIR);
+	mv_close(fd);
+	dd = mv_opendir("/");
+	check("opendir /: the volumes", dd >= 3 && (de.size = sizeof de, mv_readdir(dd, &de)) == 0 && !strcmp(de.name, "disk") && (de.mode & MV_S_IFMT) == MV_S_IFDIR && mv_readdir(dd, &de) == MV_ENOENT, 1);
+	mv_close(dd);
+	check("stat /: a directory", (st.size = sizeof st, mv_stat("/", &st)) == 0 && (st.mode & MV_S_IFMT) == MV_S_IFDIR, 1);
+	check("open /: MV_EISDIR", mv_open("/", MV_O_RDONLY, 0), MV_EISDIR);
+	check("memory back", sram_free(), m0);
+
 	/* refusals */
 	check("open a directory: MV_EISDIR", mv_open("/disk/dir", MV_O_RDONLY, 0), MV_EISDIR);
 	check("open /disk: MV_EISDIR", mv_open("/disk", MV_O_RDONLY, 0), MV_EISDIR);
@@ -224,7 +266,7 @@ int32_t k_init_task(void *arg)
 	/* a process that ends with files open: fs closes them at its next request */
 	struct mv_spawn lp = { sizeof lp, leaver, 0, 0, MV_PRI_NORMAL, { 1, 0, 0 }, "leaver" };
 	mv_tid_t l = mv_task_spawn(&lp);
-	check("a process ends with 3 files open", mv_task_wait(l, &code, 2000000) == 0 && code == 0, 1);
+	check("a process ends with 3 files and a directory open", mv_task_wait(l, &code, 2000000) == 0 && code == 0, 1);
 	st.size = sizeof st;
 	mv_stat("/disk", &st);
 	check("  closed by fs: memory back", sram_free(), m0);
