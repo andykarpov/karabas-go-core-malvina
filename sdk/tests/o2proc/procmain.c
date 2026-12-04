@@ -303,11 +303,21 @@ int32_t k_init_task(void *arg)
 	check("ltv (vbcc): the table of c, failed checks", code_of(run_env("ltv", lt_env)), 0);
 	check("  memory back", sram_free(), m0);
 
+	/* the price of c at a program's start: args with c not loaded, then with c held by this process */
+	uint64_t us0 = mv_time_us();
+	int32_t ca = code_of(run2("args", "x", "y"));
+	us0 = mv_time_us() - us0;
+
 	/* mv_lib_open by this (the first) process */
 	mv_lib_t *l = mv_lib_open("c", 7);
 	check("mv_lib_open(c, 7)", l != 0, 1);
 	unsigned long (*len)(const char *) = l ? (unsigned long (*)(const char *))mv_lib_slot(l, C_SLOT_strlen) : 0;
 	check("  slot C_SLOT_strlen = strlen", len ? (long)len("Malvina") : -1, 7);
+	uint64_t us1 = mv_time_us();
+	int32_t cb = code_of(run2("args", "x", "y"));
+	us1 = mv_time_us() - us1;
+	say("exec of args: %lu us loading c (%lu slots), %lu us with c loaded\n", (unsigned long)us0, (unsigned long)C_NSLOTS, (unsigned long)us1);
+	check("  args runs with c loaded and not", ca == cb && ca >= 0, 1);
 	check("  a slot past the end: NULL", l && !mv_lib_slot(l, C_NSLOTS + 1), 1);
 	check("  mv_lib_open(c, 1000): too old, NULL", mv_lib_open("c", 1000) == 0, 1);
 	check("  mv_lib_open(nothere): NULL", mv_lib_open("nothere", 1) == 0, 1);

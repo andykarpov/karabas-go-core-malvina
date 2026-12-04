@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Malvina OS (О2): the table of the c library, made from picolibc itself.
-Every function declared in picolibc's headers (-aux-info of all of them) and defined by the c module
-(os/libc objects, picolibc's libc.a) or by the static part of a program (libcstatic.a) lands in
-exactly one bin:
+The names: every symbol a program reaches through picolibc's headers (-aux-info of all of them, under
+four sets of feature macros; the symbol a reference really links to, so asm names count: string.h's
+GNU basename is __gnu_basename) and every public function of libc.a. Each lands in exactly one bin:
   table   a slot of c: its link alone (as ld does it: os/libc first, then the exec / dos imports,
           libc.a, libgcc) needs nothing missing and no writable data outside TLS beyond the guard's
           ALLOW (tools/libcguard.py), and its prototype keeps the ABI rules (no struct by value,
           callbacks return no pointer and no struct; checked by gcc on the real types, typedefs too)
   static  defined by libcstatic.a: linked into the program (its data is the program's, one per process)
-  out     a rule of os/libc/table.txt says why, or it pulls shared writable data, or it needs a call
-          the OS does not give yet (open, execve ...)
+  out     a rule of os/libc/table.txt says why; or it is defined nowhere (a call of an OS), needs such a
+          call, pulls shared writable data, or no header declares it
 Data a program reaches directly ('data' lines of table.txt) is a slot too (constant, or allowed).
 Writes the c.def (mklib.py, name-only slots: '<slot> = <name>'), grouped by header in the order of
 the headers; with c.lock the published slots keep their numbers, new ones come after. The report
@@ -23,9 +23,9 @@ from collections import defaultdict
 sys.dont_write_bytecode = True          # no __pycache__ in the tree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 DATA = set('BbDdCGgSsVv')
-SKIP_HDR = re.compile(r'^(sys/|machine/|bits/|ssp/|rpc/|regdef|picotls|newlib|stdio-bufio|stdio-posix|stdnoreturn|utmp)')
+SKIP_HDR = re.compile(r'^(sys/|machine/|bits/|ssp/|regdef|picotls|newlib|stdio-bufio|stdio-posix|stdnoreturn|utmp)')
 SYS_HDR = ['sys/stat.h', 'sys/time.h', 'sys/times.h', 'sys/types.h', 'sys/wait.h', 'sys/select.h',
-           'sys/resource.h', 'sys/utsname.h', 'sys/file.h']
+           'sys/resource.h', 'sys/utsname.h', 'sys/file.h', 'sys/auxv.h']
 
 
 def opts():
@@ -40,8 +40,8 @@ def opts():
 
 
 def members(path, cross):
-    """{member: [defined, undefined, writable data outside TLS]} of an archive or an object"""
-    m = defaultdict(lambda: [set(), set(), set()])
+    """{member: [defined, undefined, writable data outside TLS, functions]} of an archive or an object"""
+    m = defaultdict(lambda: [set(), set(), set(), set()])
     tls, cur = defaultdict(set), path
     for l in subprocess.run([cross + 'readelf', '-sW', path], capture_output=True, text=True).stdout.splitlines():
         h = re.match(r'^File: .*\((.*)\)$', l)
@@ -59,13 +59,28 @@ def members(path, cross):
         elif typ in 'vw': pass                 # weak undefined: 0 when nobody gives it
         else:
             if typ.isupper(): e[0].add(name)
+            if typ in 'TW': e[3].add(name)
             if typ in DATA and name not in tls[mem]: e[2].add(name)
     for e in m.values(): e[1] -= e[0]
     return m
 
 
-def headers(inc, cross, tmp):
-    """{name: (header, line, declaration)} of every function the headers declare (-aux-info)"""
+# what a program may define before the headers: each set shows other declarations, and a few names
+# reach another symbol (string.h's GNU basename is __gnu_basename, strerror_r of POSIX __xpg_strerror_r)
+FEATURES = [[], ['-D_GNU_SOURCE'], ['-D_POSIX_C_SOURCE=200809L'], ['-D_BSD_SOURCE']]
+COMMON = ['-D__MALVINA_OS', '-D__STDC_WANT_LIB_EXT1__=1', '-D__STDC_WANT_IEC_60559_BFP_EXT__']
+
+
+def gcc(src, inc, cross, feat, extra=()):
+    gccinc = subprocess.run([cross + 'gcc', '-print-file-name=include'], capture_output=True, text=True).stdout.strip()
+    return subprocess.run([cross + 'gcc', '-m68000', '-nostdinc', '-isystem', inc, '-isystem', gccinc] + COMMON + feat +
+                          ['-fmax-errors=0', '-fno-diagnostics-show-caret', '-c'] + list(extra) + [src],
+                          capture_output=True, text=True, env=dict(os.environ, LC_ALL='C'))
+
+
+def headers(inc, cross, tmp, feat):
+    """under one set of feature macros: {name: (header, line, declaration)} of every function the
+    headers declare (-aux-info), and {name: the symbol a program's reference to it links to}"""
     hs = []
     for d, _, fs in os.walk(inc):
         for f in fs:
@@ -74,21 +89,40 @@ def headers(inc, cross, tmp):
     hs = sorted(hs) + [h for h in SYS_HDR if os.path.exists(os.path.join(inc, h))]
     src = os.path.join(tmp, 'all.c')
     open(src, 'w').write(''.join('#include <%s>\n' % h for h in hs))
+    if gcc(src, inc, cross, feat, ['-o', os.devnull]).returncode:   # a header this set cannot use (rpc/xdr.h
+        ok = []                                                    # wants BSD's u_int): left out of it
+        for h in hs:
+            open(src, 'w').write('#include <%s>\n' % h)
+            if not gcc(src, inc, cross, feat, ['-o', os.devnull]).returncode: ok.append(h)
+        hs = ok
+        open(src, 'w').write(''.join('#include <%s>\n' % h for h in hs))
     aux = os.path.join(tmp, 'aux.txt')
-    gccinc = subprocess.run([cross + 'gcc', '-print-file-name=include'], capture_output=True, text=True).stdout.strip()
-    r = subprocess.run([cross + 'gcc', '-m68000', '-nostdinc', '-isystem', inc, '-isystem', gccinc, '-D__MALVINA_OS',
-                        '-D_GNU_SOURCE', '-D_DEFAULT_SOURCE', '-c', '-o', os.devnull, '-aux-info', aux, src],
-                       capture_output=True, text=True)
-    if r.returncode: sys.exit('libcsort: the headers do not compile:\n' + r.stderr[-2000:])
-    out = {}
+    r = gcc(src, inc, cross, feat, ['-o', os.devnull, '-aux-info', aux])
+    if r.returncode: sys.exit('libcsort: the headers do not compile (%s):\n%s' % (' '.join(feat), r.stderr[-2000:]))
+    decl = {}
     for l in open(aux):
         m = re.match(r'^/\* (.*?):(\d+):\w+ \*/ extern (.*?);( /\*.*\*/)?$', l.strip())   # NF: an inline definition
         if not m: continue
-        decl = m.group(3)
-        n = re.search(r'\b(\w+) \(', decl)
-        if n and n.group(1) not in out:
-            out[n.group(1)] = (os.path.relpath(m.group(1), inc), int(m.group(2)), decl)
-    return out, hs
+        n = re.search(r'\b(\w+) \(', m.group(3))
+        if n and n.group(1) not in decl:
+            decl[n.group(1)] = (os.path.relpath(m.group(1), inc), int(m.group(2)), m.group(3))
+    # each name referenced from a variable of its own section: the relocation there names the symbol
+    names = sorted(decl)
+    with open(src, 'w') as f:
+        f.write(''.join('#include <%s>\n' % h for h in hs))
+        for i, n in enumerate(names): f.write('void *__ref_%d = (void *)(%s);\n' % (i, n))
+    obj = os.path.join(tmp, 'refs.o')
+    r = gcc(src, inc, cross, feat, ['-fdata-sections', '-w', '-o', obj])
+    if r.returncode: sys.exit('libcsort: the reference probe does not compile:\n' + r.stderr[-2000:])
+    link, cur = {}, None
+    for l in subprocess.run([cross + 'readelf', '-rW', obj], capture_output=True, text=True).stdout.splitlines():
+        m = re.match(r"^Relocation section '\.rela\.data\.__ref_(\d+)'", l)
+        if m: cur = names[int(m.group(1))]; continue
+        f = l.split()
+        if cur and len(f) >= 5 and re.match(r'^[0-9a-f]{8}$', f[0]):
+            link[cur] = f[4]; cur = None
+    for n in names: link.setdefault(n, n)     # inline in the header for gcc: vbcc still calls the name
+    return decl, link, hs
 
 
 def split_top(s):
@@ -112,14 +146,7 @@ def fnptr(t):
     return (m.group(1), m.group(2)) if m and m.group(2).count('(') == m.group(2).count(')') else None
 
 
-def gcc(src, inc, cross):
-    gccinc = subprocess.run([cross + 'gcc', '-print-file-name=include'], capture_output=True, text=True).stdout.strip()
-    return subprocess.run([cross + 'gcc', '-m68000', '-nostdinc', '-isystem', inc, '-isystem', gccinc, '-D__MALVINA_OS',
-                           '-D_GNU_SOURCE', '-D_DEFAULT_SOURCE', '-fmax-errors=0', '-fno-diagnostics-show-caret',
-                           '-c', '-o', os.devnull, src], capture_output=True, text=True, env=dict(os.environ, LC_ALL='C')).stderr
-
-
-def abi(names, hs, inc, cross, tmp, struct8):
+def abi(names, hs, inc, cross, tmp, struct8, feat):
     """the ABI rules on the types as gcc sees them (typedefs too): {name: error}. gcc names the type of
     each function (assigning it to a struct fails), then classifies every result, argument and
     callback result (__builtin_classify_type: 5 pointer, 9 complex, 12 struct, 13 union)"""
@@ -130,7 +157,7 @@ def abi(names, hs, inc, cross, tmp, struct8):
         for n in names: f.write('#line 1 "%s"\n\tp = %s;\n' % (n, n))
         f.write('}\n')
     types, errs, checks = {}, {}, []
-    for l in gcc(src, inc, cross).splitlines():
+    for l in gcc(src, inc, cross, feat, ['-o', os.devnull]).stderr.splitlines():
         m = re.match(r"^(\w+):\d+:\d+: error: incompatible types when assigning to type 'struct __abi_probe' from type '(.*?)'( \{aka '(.*)'\})?$", l)
         if m: types[m.group(1)] = m.group(4) or m.group(2)
     for n in names:
@@ -153,7 +180,7 @@ def abi(names, hs, inc, cross, tmp, struct8):
             if t in ('void', '...', ''): continue
             cond = ' && '.join('__builtin_classify_type(*(__typeof__(%s) *)0) != %d' % (t, b) for b in bad)
             f.write('#line 1 "%d"\n_Static_assert(%s, "");\n' % (i, cond))
-    for l in gcc(src, inc, cross).splitlines():
+    for l in gcc(src, inc, cross, feat, ['-o', os.devnull]).stderr.splitlines():
         m = re.match(r'^(\d+):\d+:\d+: error: (.*)$', l)
         if m:
             n, what, t, _ = checks[int(m.group(1))]
@@ -180,7 +207,15 @@ def main():
         elif k == 'data': data += rest.split()
         elif k == 'struct8': struct8 |= set(rest.split())
         else: sys.exit('libcsort: %s: cannot read "%s"' % (o['--rules'], l))
-    decl, hs = headers(o['--inc'], cross, tmp)
+    # every symbol a program can reach through the headers, under each set of feature macros; its
+    # declaration (the first set that shows it) for the ABI check and the order of the slots
+    decl, seen_as, sets = {}, defaultdict(set), []
+    for feat in FEATURES:
+        d, link, hs = headers(o['--inc'], cross, tmp, feat)
+        sets.append((feat, d, link, hs))
+        for n, sym in link.items():
+            seen_as[sym].add(n)
+            decl.setdefault(sym, d[n])
     imports = set()
     for f in o['--imp']: imports |= set(re.findall(r'^(\w+) = 0;', open(f).read(), re.M))
     for f in o['--ld']: imports |= set(re.findall(r'^\s*(\w+)\s*=', open(f).read(), re.M))
@@ -220,16 +255,19 @@ def main():
         for r in out_rules:
             pat, why, used = r
             hit = (pat.startswith('/') and re.search(pat.strip('/'), n)) or \
-                  (pat.startswith('decl:') and pat[5:].replace('_', ' ') in decl[n][2]) or pat == n
+                  (pat.startswith('decl:') and n in decl and pat[5:].replace('_', ' ') in decl[n][2]) or pat == n
             if hit: used[0] += 1; return why
         return None
 
-    names = sorted(n for n in decl if n in prov or n in static)
-    bins, report = {}, []
+    pub = {s_ for k, v in allm.items() if k.startswith('libc:') for s_ in v[3] if not s_.startswith('_')}
+    names = sorted((set(decl) | pub) - imports)
+    bins = {}
     for n in names:
         why = rule(n)
-        if n in static and not why: bins[n] = ('static', '')
-        elif why: bins[n] = ('out', why)
+        if why: bins[n] = ('out', why)
+        elif n not in decl: bins[n] = ('out', 'declared in no header (picolibc inside, or a header of no program)')
+        elif n not in prov and n not in static: bins[n] = ('out', 'nobody defines it (a call of an OS: О3 or later)')
+        elif n in static: bins[n] = ('static', '')
         else:
             seen, miss, wd = closure(n)
             if miss: bins[n] = ('out', 'needs ' + ' '.join(sorted(miss)) + ' (no such call in the OS yet)')
@@ -238,7 +276,11 @@ def main():
     for d in data:
         if d not in prov: sys.exit('libcsort: data %s: nobody defines it' % d)
     table = [n for n in names if bins[n][0] == 'table']
-    errs = abi(table, hs, o['--inc'], cross, tmp, struct8)
+    errs = {}
+    for feat, d, link, hs in sets:                # the declaration each set gives, for its symbol
+        vis = sorted(n for n in d if link[n] in table)
+        for n, e in abi(vis, hs, o['--inc'], cross, tmp, struct8, feat).items():
+            errs.setdefault(link[n], e if link[n] == n else '%s (as %s)' % (e, n))
     for n, e in sorted(errs.items()): print('libcsort: %s: %s (os/libc/table.txt: out, or a rule)' % (n, e), file=sys.stderr)
     unused = [p for p, w, u in out_rules if not u[0]]
     for p in unused: print('libcsort: rule "out %s" matches nothing' % p, file=sys.stderr)

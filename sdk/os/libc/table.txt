@@ -21,4 +21,5 @@ out /^__fallback_/ picolibc's stand-ins for calls of an OS
 out /^(__eprintf|__sigjmp_getsigs|__sigjmp_setsigs)$/ old gcc assert helper; sigsetjmp: no signals
 out /^(_drand48_r|_erand48_r|_jrand48_r|_lcong48_r|_lrand48_r|_mrand48_r|_nrand48_r|_seed48_r|_srand48_r)$/ picolibc's inside of rand48
 out hsearch_r takes struct entry by value (rule 2)
+out /^__mv_libc_(un)?lock$/ os/libc's inside: picolibc's short sections (sys/lock.h)
 out /^(mallinfo|malloc_stats)$/ nano-malloc's statistics

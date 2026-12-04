@@ -498,11 +498,11 @@ $(OP)/ltv.mvx: $(OPS)/lt.c $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(OSPICO)/lib/l
 OPNEED = $(CC) $(CFLAGS) -DFN=$(2) -c -o $(OP)/$(1).o $(OPS)/need.c && \
 	$(O2LD) -o $(OP)/$(1).elf $(OP)/crt0.o $(OP)/$(1).o $(OP)/$(3)_imports.ld $(OPIMP) $(LIBGCC) && \
 	python3 tools/mkmvx2.py $(OP)/$(1).elf $(OP)/$(1).mvx --name $(1) --cross $(CROSS) --imp $(OP)/$(3).imp --imp $(O2)/c.imp --imp $(KB)/dos.imp --imp $(KB)/exec.imp >/dev/null
-$(OP)/neednolib.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/nolib.imp $(KB)/dos.h $(LIBGCC) tools/mkmvx2.py
+$(OP)/neednolib.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/nolib.imp $(O2)/c.imp $(KB)/dos.h $(LIBGCC) tools/mkmvx2.py
 	$(call OPNEED,neednolib,nolib_fn,nolib)
-$(OP)/needbad.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/bad.imp $(KB)/dos.h $(LIBGCC) tools/mkmvx2.py
+$(OP)/needbad.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/bad.imp $(O2)/c.imp $(KB)/dos.h $(LIBGCC) tools/mkmvx2.py
 	$(call OPNEED,needbad,bad_fn,bad)
-$(OP)/needcyc.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/cyca.imp $(KB)/dos.h $(LIBGCC) tools/mkmvx2.py
+$(OP)/needcyc.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/cyca.imp $(O2)/c.imp $(KB)/dos.h $(LIBGCC) tools/mkmvx2.py
 	$(call OPNEED,needcyc,cyca,cyca)
 # libraries: slow (8, its init sleeps 20 ms), bad (10, its init crashes), cyca (11) and cycb (12) require
 # slow, then each other. OPLIB name,id,stems of the libraries it imports from

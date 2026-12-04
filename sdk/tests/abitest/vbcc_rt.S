@@ -5,7 +5,7 @@
 	.text
 	.global	_divs, _divu, _mods, _modu, __divs, __divu, _lshint64, _rshsint64, _rshuint64, _ieeeaddd, _ieeesubd, _ieeemuld, _ieeedivd, _ieeefixdsl, _ieeefltsd
 	.global	_ieeecmpd, _ieeecmpl, _ieeetstd, _ieeetstl
-	.global	__mulint64, __divsint64, __divuint64, __modsint64, __moduint64, __lshint64, __rshsint64, __rshuint64
+	.global	__mulint64, __divsint64, __divuint64, __modsint64, __moduint64
 	.macro	DIV name, fn
 \name:	movem.l	%a0-%a1,-(%sp)		| libgcc may change a0 / a1; kept, d1 too (only d0 is the result)
 	move.l	%d1,-(%sp)
@@ -43,16 +43,13 @@
 _lshint64:	jmp	__ashldi3
 _rshsint64:	jmp	__ashrdi3
 _rshuint64:	jmp	__lshrdi3
-| long long arithmetic as vbcc names it for the 68000 (machine.c: the operands pushed, the first on top,
-| scratch registers given up): libgcc's own order and result in d0:d1
+| long long multiply / divide as vbcc names them for the 68000 (machine.c: the operands pushed, the first
+| on top, scratch registers given up): libgcc's own order and result in d0:d1 (its shifts: _lshint64 ...)
 __mulint64:	jmp	__muldi3
 __divsint64:	jmp	__divdi3
 __divuint64:	jmp	__udivdi3
 __modsint64:	jmp	__moddi3
 __moduint64:	jmp	__umoddi3
-__lshint64:	jmp	__ashldi3
-__rshsint64:	jmp	__ashrdi3
-__rshuint64:	jmp	__lshrdi3
 _ieeeaddd:	jmp	__adddf3
 _ieeesubd:	jmp	__subdf3
 _ieeemuld:	jmp	__muldf3

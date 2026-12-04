@@ -7,6 +7,7 @@
 #include <strings.h>
 #include <sys/time.h>
 #include <sys/times.h>
+#include <unistd.h>
 #include "exec.h"
 
 int clock_gettime(clockid_t id, struct timespec *tp)
@@ -82,3 +83,9 @@ int ffs(int i)
 }
 
 int ffsl(long i) { return ffs((int)i); }
+
+int usleep(useconds_t us)
+{
+	struct timespec ts = { (time_t)(us / 1000000u), (long)(us % 1000000u) * 1000 };
+	return nanosleep(&ts, 0);
+}

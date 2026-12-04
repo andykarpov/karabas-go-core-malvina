@@ -77,6 +77,17 @@ int main(int argc, char **argv)
 	ok("lgamma + signgam", fabs(lgamma(5.0) - log(24.0)) < 1e-9 && signgam == 1);
 	lgamma(-0.5);
 	ok("signgam -1", signgam == -1);
+	/* float and the tests of a double / float (vbcc: _ieeecmpl, _ieeetstd, _ieeetstl) */
+	volatile float f4 = 4.0f, fz = 0.0f, fh = 0.5f;
+	volatile double dz = 0.0, dh = 0.5;
+	ok("sqrtf / strtof", sqrtf(f4) == 2.0f && strtof("1.5", 0) == 1.5f && f4 > fh && !(f4 < fh));
+	ok("if (double) / if (float)", !dz && dh && !fz && fh);
+	/* 64-bit arithmetic (vbcc: __mulint64, __divuint64 ... through libgcc) */
+	volatile unsigned long long ua = 0x0123456789ABCDEFULL, ub = 0x12345ULL;
+	volatile long long sa = -0x0123456789ABCDEFLL, sb = 0x12345LL;
+	ok("u64 / % << >> *", ua / ub == 0x100005b0020ULL && ua % ub == 0x654fULL && (ua << 5) == 0x2468acf13579bde0ULL &&
+	   (ua >> 3) == 0x2468acf13579bdULL && ua * ub == 0x6666666666652e6bULL);
+	ok("s64 / % >>", sa / sb == -1099517591584LL && sa % sb == -25935LL && (unsigned long long)(sa >> 4) == 0xffedcba987654321ULL);
 	/* getopt: the static part, the program's own optind */
 	char *av[] = { "lt", "-a", "-b", "val", "rest", 0 };
 	int fa = 0, c;
