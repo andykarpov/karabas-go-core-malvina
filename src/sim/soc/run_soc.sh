@@ -4,6 +4,7 @@
 #   run_soc.sh sw         two user tasks switched by the timer interrupt (TG68K)
 #   run_soc.sh exc        exceptions + user mode: TG68K vs emulator (report)
 #   run_soc.sh kernel     the OS kernel's short test (О1): TG68K = emulator
+#   run_soc.sh ktest      the kernel's full test (О3.7: string.S): all ok on TG68K, the differences shown
 #   run_soc.sh o2         the libc module + MVX2 programs (О2): TG68K = emulator
 #   run_soc.sh o2proc     processes + the library registry (О2, sdk/tests/o2proc): TG68K = emulator, ~2.5 min
 #   run_soc.sh loader     the boot ROM loader on TG68K: AUTORUN.MVX runs from a FAT image and returns
@@ -84,6 +85,18 @@ if [ "$1" = o2proc ]; then        # О2: processes + library registry (sdk/tests
 	grep -v ' ok$' $B/o2proc_soc.txt | grep -v '^CRASH\|^  [ad]0-' || true
 	grep -qx 'O2PROC END 0 WRONG' $B/o2proc_soc.txt || { echo "o2proc: FAILED on TG68K"; exit 1; }
 	diff <(grep -v '^exec of args' $B/o2proc_emu.txt) <(grep -v '^exec of args' $B/o2proc_soc.txt) > /dev/null && echo "o2proc: TG68K = emulator ($(grep -c ' ok$' $B/o2proc_soc.txt) checks)" || { echo "o2proc: TG68K differs from the emulator:"; diff <(grep -v '^exec of args' $B/o2proc_emu.txt) <(grep -v '^exec of args' $B/o2proc_soc.txt); exit 1; }
+	exit 0
+fi
+if [ "$1" = ktest ]; then        # О3.7: the kernel's full test (sdk/tests/ktest, incl. string.S) on TG68K
+	K=$R/../build/sdk/os/ktest.mvx
+	make -s -C $R/../sdk $K >/dev/null
+	# 400 frames: the emulator ends at ~240; COST and time-measured lines differ by the CPU's speed
+	nice -n 10 $SOC --load $K --frames 400 | grep -v '^tb_soc' | grep -v '^Malvina OS kernel' > $B/ktest_soc.txt
+	$EMU --load $K --frames 400 --quiet | grep -v '^Malvina OS kernel' > $B/ktest_emu.txt
+	grep -v ' ok$' $B/ktest_soc.txt | grep -v '^flood' || true
+	grep -qx 'KTEST END 0 WRONG' $B/ktest_soc.txt || { echo "ktest: FAILED on TG68K"; exit 1; }
+	echo "ktest: TG68K $(grep -c ' ok$' $B/ktest_soc.txt) checks ok; lines that differ from the emulator:"
+	diff <(grep -v '^COST' $B/ktest_emu.txt) <(grep -v '^COST' $B/ktest_soc.txt) || true
 	exit 0
 fi
 if [ "$1" = kernel ]; then       # О1: the OS kernel (sdk/tests/ktest/kshort.c) on TG68K = the emulator
