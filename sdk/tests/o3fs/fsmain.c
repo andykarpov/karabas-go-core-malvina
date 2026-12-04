@@ -122,6 +122,45 @@ static int32_t own_fds(void *arg)
 	return mv_close(fd) ? 4 : 0;
 }
 
+/* a process that dies while it writes: one thread appends 1000 bytes at a time, another crashes it */
+static volatile uint32_t writer_delay;
+static int32_t writer_thread(void *arg)
+{
+	(void)arg;
+	int32_t fd = mv_open("/disk/dying.bin", MV_O_WRONLY | MV_O_CREAT | MV_O_APPEND, 0644);
+	for (;;) mv_write(fd, big, 1000);
+	return 0;
+}
+static int32_t writer(void *arg)
+{
+	(void)arg;
+	struct mv_spawn sp = { sizeof sp, writer_thread, 0, 0, MV_PRI_NORMAL, { 0 }, "writer_thread" };
+	mv_task_spawn(&sp);
+	mv_sleep_us(writer_delay);
+	__asm__ volatile ("illegal");
+	return 0;
+}
+
+static int32_t write_all(const char *path, uint32_t flags, const void *b, uint32_t n, uint32_t step)
+{
+	int32_t fd = mv_open(path, flags, 0644);
+	if (fd < 0) return fd;
+	uint32_t done = 0;
+	while (done < n) {
+		int32_t put = mv_write(fd, (const uint8_t *)b + done, n - done < step ? n - done : step);
+		if (put <= 0) { mv_close(fd); return put ? put : MV_EIO; }
+		done += (uint32_t)put;
+	}
+	int32_t e = mv_close(fd);
+	return e ? e : (int32_t)done;
+}
+static long size_of(const char *path)
+{
+	struct mv_stat st = { sizeof st };
+	int32_t e = mv_stat(path, &st);
+	return e ? e : (long)st.bytes;
+}
+
 static const char *const env[] = { "HOME=/home/andy", "LANG=ru", 0 };
 static char out[200];
 
@@ -167,7 +206,7 @@ int32_t k_init_task(void *arg)
 	st.size = sizeof st;
 	check("  fstat: 26 bytes, its time", mv_fstat(fd, &st) == 0 && st.bytes == 26 && st.mtime == 1796387696, 1);
 	check("  isatty: 0", mv_isatty(fd), 0);
-	check("  write: MV_EACCES (read only in О3.1)", mv_write(fd, "x", 1), MV_EACCES);
+	check("  write: MV_EBADF (opened read only)", mv_write(fd, "x", 1), MV_EBADF);
 	check("  close", mv_close(fd), 0);
 	check("  closed twice: MV_EBADF", mv_close(fd), MV_EBADF);
 	check("  read after close: MV_EBADF", mv_read(fd, b, 1), MV_EBADF);
@@ -226,10 +265,73 @@ int32_t k_init_task(void *arg)
 	check("open /: MV_EISDIR", mv_open("/", MV_O_RDONLY, 0), MV_EISDIR);
 	check("memory back", sram_free(), m0);
 
+	/* writes (О3.4) */
+	const uint32_t WR = MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC;
+	check("create new.txt, write 4 bytes", write_all("/disk/new.txt", WR, "abc\n", 4, 4), 4);
+	check("  its size", size_of("/disk/new.txt"), 4);
+	check("  its time: the RTC's (within 5 s)", (st.size = sizeof st, mv_stat("/disk/new.txt", &st)) == 0 && st.mtime >= mv_clock() - 5 && st.mtime <= mv_clock() + 1, 1);
+	memset(b, 0, sizeof b);
+	check_s("  read back", read_all("/disk/new.txt", (uint8_t *)b, sizeof b - 1, 64) == 4 ? b : "?", "abc\n");
+	check("O_EXCL on it: MV_EEXIST", mv_open("/disk/new.txt", WR | MV_O_EXCL, 0644), MV_EEXIST);
+	check("O_APPEND: 4 more at the end", write_all("/disk/new.txt", MV_O_WRONLY | MV_O_APPEND, "def\n", 4, 4) == 4 && size_of("/disk/new.txt") == 8, 1);
+	memset(b, 0, sizeof b);
+	check_s("  read back", read_all("/disk/new.txt", (uint8_t *)b, sizeof b - 1, 3) == 8 ? b : "?", "abc\ndef\n");
+	fd = mv_open("/disk/new.txt", MV_O_RDWR, 0);
+	check("O_RDWR: write over the start, read on", fd >= 3 && mv_write(fd, "X", 1) == 1 && mv_read(fd, b, 3) == 3 && !memcmp(b, "bc\n", 3), 1);
+	check("  seek and read what was written", mv_seek(fd, 0, MV_SEEK_SET, 0) == 0 && mv_read(fd, b, 2) == 2 && !memcmp(b, "Xb", 2), 1);
+	check("  fsync", mv_fsync(fd), 0);
+	check("  unlink while open: MV_EBUSY", mv_unlink("/disk/new.txt"), MV_EBUSY);
+	mv_close(fd);
+	fd = mv_open("/disk/new.txt", MV_O_RDONLY, 0);
+	check("write to a descriptor opened read only: MV_EBADF", mv_write(fd, "x", 1), MV_EBADF);
+	mv_close(fd);
+	fd = mv_open("/disk/new.txt", MV_O_WRONLY, 0);
+	check("read from one opened write only: MV_EBADF", mv_read(fd, b, 1), MV_EBADF);
+	check("ftruncate to 2, then to 3000 (grows)", mv_ftruncate(fd, 2) == 0 && size_of("/disk/new.txt") == 2 && mv_ftruncate(fd, 3000) == 0, 1);
+	mv_close(fd);
+	check("  size 3000", size_of("/disk/new.txt"), 3000);
+	check("O_TRUNC: size 0", write_all("/disk/new.txt", MV_O_WRONLY | MV_O_TRUNC, "", 0, 1) == 0 && size_of("/disk/new.txt") == 0, 1);
+	for (uint32_t i = 0, x = 1; i < 50000; i++) big[i] = big_at(i, &x);
+	check("50000 bytes in steps of 999, from an odd address", write_all("/disk/keep.bin", WR, big + 1, 49999, 999), 49999);
+	check("  read back", read_all("/disk/keep.bin", big2, BIG, 4096) == 49999 && big_same(big2, 1, 49999), 1);
+	check("a long UTF-8 name", write_all("/disk/Новый файл.txt", WR, "новый\n", 11, 11), 11);
+	check("mkdir", mv_mkdir("/disk/newdir", 0755), 0);
+	check("  again: MV_EEXIST", mv_mkdir("/disk/newdir", 0755), MV_EEXIST);
+	check("  a file in it", write_all("/disk/newdir/in.txt", WR, "in\n", 3, 3), 3);
+	check("  rmdir while not empty: MV_ENOTEMPTY", mv_rmdir("/disk/newdir"), MV_ENOTEMPTY);
+	check("  unlink of a directory: MV_EISDIR", mv_unlink("/disk/newdir"), MV_EISDIR);
+	check("  rmdir of a file: MV_ENOTDIR", mv_rmdir("/disk/newdir/in.txt"), MV_ENOTDIR);
+	check("  unlink the file, rmdir", mv_unlink("/disk/newdir/in.txt") == 0 && mv_rmdir("/disk/newdir") == 0 && size_of("/disk/newdir") == MV_ENOENT, 1);
+	check("rmdir of nothing: MV_ENOENT", mv_rmdir("/disk/newdir"), MV_ENOENT);
+	check("rename new.txt -> renamed.txt", mv_rename("/disk/new.txt", "/disk/renamed.txt") == 0 && size_of("/disk/new.txt") == MV_ENOENT && size_of("/disk/renamed.txt") == 0, 1);
+	check("rename onto an existing file: replaces it", write_all("/disk/a.txt", WR, "AAAA", 4, 4) == 4 && mv_rename("/disk/a.txt", "/disk/renamed.txt") == 0 &&
+	      size_of("/disk/a.txt") == MV_ENOENT && size_of("/disk/renamed.txt") == 4, 1);
+	check("rename onto a directory: MV_EISDIR", mv_rename("/disk/renamed.txt", "/disk/dir"), MV_EISDIR);
+	check("rename of nothing: MV_ENOENT", mv_rename("/disk/nothere", "/disk/x"), MV_ENOENT);
+	check("utime 2020-01-02 03:04:06", mv_utime("/disk/renamed.txt", 1577934246) == 0 && (st.size = sizeof st, mv_stat("/disk/renamed.txt", &st)) == 0 ? (long)st.mtime : -1, 1577934246);
+	check("chattr read-only", mv_chattr("/disk/renamed.txt", 1, 0) == 0 && (st.size = sizeof st, mv_stat("/disk/renamed.txt", &st)) == 0 && (st.attr & 1) && (st.mode & 0777) == 0444, 1);
+	check("  open for writing: MV_EACCES", mv_open("/disk/renamed.txt", MV_O_WRONLY, 0), MV_EACCES);
+	check("  unlink: MV_EACCES", mv_unlink("/disk/renamed.txt"), MV_EACCES);
+	check("  cleared: unlink", mv_chattr("/disk/renamed.txt", 0, 1) == 0 && mv_unlink("/disk/renamed.txt") == 0, 1);
+	check("unlink of /disk: MV_EBUSY", mv_unlink("/disk"), MV_EBUSY);
+	check("memory back", sram_free(), m0);
+
+	/* a process dies while it writes: its file is closed by fs, the volume stays clean (run.sh: fsck) */
+	static const uint32_t wdelays[] = { 5000, 13000, 31000 };
+	for (int k = 0; k < 3; k++) {
+		writer_delay = wdelays[k];
+		struct mv_spawn wp = { sizeof wp, writer, 0, 0, MV_PRI_NORMAL, { 1, 0, 0 }, "writer" };
+		mv_task_wait(mv_task_spawn(&wp), &code, 2000000);
+	}
+	long dsz = size_of("/disk/dying.bin");
+	say("    dying.bin: %ld bytes\n", dsz);
+	check("a writer crashed 3 times: its file is whole thousands", dsz > 0 && dsz % 1000 == 0, 1);
+	check("  memory back", sram_free(), m0);
+
 	/* refusals */
 	check("open a directory: MV_EISDIR", mv_open("/disk/dir", MV_O_RDONLY, 0), MV_EISDIR);
 	check("open /disk: MV_EISDIR", mv_open("/disk", MV_O_RDONLY, 0), MV_EISDIR);
-	check("open for writing: MV_EACCES (О3.1)", mv_open("/disk/hello.txt", MV_O_WRONLY, 0), MV_EACCES);
+	check("open with both O_WRONLY and O_RDWR bits: MV_EINVAL", mv_open("/disk/hello.txt", 3, 0), MV_EINVAL);
 	check("open of nothing: MV_ENOENT", mv_open("/disk/no/such.txt", MV_O_RDONLY, 0), MV_ENOENT);
 	check("a path NULL: MV_EFAULT", mv_open(0, MV_O_RDONLY, 0), MV_EFAULT);
 	fd = mv_open("/disk/hello.txt", MV_O_RDONLY, 0);

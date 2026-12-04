@@ -10,8 +10,14 @@
  * Open files belong to fs (their FIL blocks are fs's memory); a descriptor names one for a process.
  * The files of a process that has ended are closed at the next request.
  *
- * О3.1: /disk (BLK, the image on SD1), read only: open, read, seek, close, stat, fstat; directories
- * (О3.3): opendir / readdir / rewinddir, "/" lists the volumes present. */
+ * О3.1: /disk (BLK, the image on SD1): open, read, seek, close, stat, fstat; directories (О3.3):
+ * opendir / readdir / rewinddir, "/" lists the volumes present; writes (О3.4): write, truncate, fsync,
+ * unlink, rename, mkdir, rmdir, utime, chattr.
+ *
+ * Writes: BLK writes every sector at once (no write-back cache below FatFs). FatFs keeps one sector of
+ * the volume (FAT / a directory) and one of each file until it moves on; fs flushes them at close,
+ * fsync, and when it has had no request for FS_IDLE_US. Order on the disk: data, then the FAT, then the
+ * directory entry - a cut anywhere leaves at most clusters no file owns (fsck: "lost"). */
 #include <string.h>
 #include "ff.h"
 #include "diskio.h"
@@ -48,15 +54,28 @@ static int blk_io(uint16_t cmd, uint32_t lba, void *buf, uint32_t n)
 
 DSTATUS disk_status(BYTE pdrv) { return pdrv || !(BLK_STATUS & 4) ? STA_NOINIT | STA_NODISK : 0; }
 DSTATUS disk_initialize(BYTE pdrv) { return disk_status(pdrv); }
+/* BLK needs an even address: FatFs reads / writes whole sectors straight into a caller's buffer at any
+ * offset (xfer + an odd count of bytes already done): those go through one sector at a time */
+static uint8_t bounce[512] __attribute__((aligned(4)));
 DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count)
 {
 	if (pdrv) return RES_PARERR;
-	return blk_io(1, sector, buff, count) ? RES_ERROR : RES_OK;
+	if (!((uint32_t)buff & 1)) return blk_io(1, sector, buff, count) ? RES_ERROR : RES_OK;
+	for (UINT i = 0; i < count; i++, buff += 512) {
+		if (blk_io(1, sector + i, bounce, 1)) return RES_ERROR;
+		memcpy(buff, bounce, 512);
+	}
+	return RES_OK;
 }
 DRESULT disk_write(BYTE pdrv, const BYTE *buff, LBA_t sector, UINT count)
 {
 	if (pdrv) return RES_PARERR;
-	return blk_io(2, sector, (void *)buff, count) ? RES_ERROR : RES_OK;
+	if (!((uint32_t)buff & 1)) return blk_io(2, sector, (void *)buff, count) ? RES_ERROR : RES_OK;
+	for (UINT i = 0; i < count; i++, buff += 512) {
+		memcpy(bounce, buff, 512);
+		if (blk_io(2, sector + i, bounce, 1)) return RES_ERROR;
+	}
+	return RES_OK;
 }
 DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void *buff)
 {
@@ -86,9 +105,8 @@ static int64_t fat_time(WORD date, WORD time)
 	int64_t d = days_from_civil(1980 + (date >> 9), (date >> 5) & 15, date & 31);
 	return d * 86400 + (time >> 11) * 3600 + ((time >> 5) & 63) * 60 + (time & 31) * 2;
 }
-DWORD get_fattime(void)
+static DWORD fat_pack(int64_t t)
 {
-	int64_t t = mv_clock();
 	int64_t days = t / 86400, s = t % 86400;
 	/* civil_from_days */
 	days += 719468;
@@ -103,6 +121,7 @@ DWORD get_fattime(void)
 	if (y < 1980) return (DWORD)(1 << 21 | 1 << 16);
 	return (DWORD)(y - 1980) << 25 | (DWORD)m << 21 | (DWORD)d << 16 | (DWORD)(s / 3600) << 11 | (DWORD)(s / 60 % 60) << 5 | (DWORD)(s % 60 / 2);
 }
+DWORD get_fattime(void) { return fat_pack(mv_clock()); }
 
 /* ---- volumes */
 static FATFS vol_disk __attribute__((aligned(4)));
@@ -116,6 +135,7 @@ static int32_t fr_err(FRESULT r)
 	case FR_NO_FILE: case FR_NO_PATH: return MV_ENOENT;
 	case FR_INVALID_NAME: case FR_INVALID_PARAMETER: case FR_INVALID_OBJECT: return MV_EINVAL;
 	case FR_DENIED: case FR_WRITE_PROTECTED: return MV_EACCES;
+	case FR_DISK_ERR: return MV_EIO;
 	case FR_EXIST: return MV_EEXIST;
 	case FR_NOT_READY: case FR_INVALID_DRIVE: case FR_NOT_ENABLED: return MV_ENOMEDIUM;
 	case FR_NOT_ENOUGH_CORE: return MV_ENOMEM;
@@ -154,6 +174,14 @@ static int to_caller(mv_tid_t t, void *to, const void *from, uint32_t n)
 	mv_permit();
 	return ok;
 }
+static int from_caller(mv_tid_t t, void *to, const void *from, uint32_t n)
+{
+	mv_forbid();
+	int ok = __mv_alive(t);
+	if (ok) memcpy(to, from, n);
+	mv_permit();
+	return ok;
+}
 static int32_t path_of(mv_tid_t t, const char *p, char *out)
 {
 	char tmp[PATH_MAX_];
@@ -178,6 +206,7 @@ static struct ofile {
 	mv_tid_t proc;                  /* 0: free */
 	int32_t fd;
 	uint8_t kind, attr;
+	uint8_t rd, wr, append;         /* O_FILE: open for reading, for writing; MV_O_APPEND */
 	uint32_t next;                  /* O_ROOT: the next volume to list */
 	FIL *f;                         /* O_FILE: fs's block */
 	DIR *d;                         /* O_DIR: fs's block */
@@ -191,6 +220,11 @@ static void close_obj(struct ofile *o)
 	o->f = 0;
 	o->d = 0;
 	o->proc = 0;
+}
+static void sync_all(void)
+{
+	for (int i = 0; i < NFILES; i++)
+		if (of[i].proc && of[i].kind == O_FILE && of[i].wr) f_sync(of[i].f);
 }
 static void reap_files(void)
 {
@@ -238,24 +272,36 @@ static int32_t do_open(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
 	int32_t r = path_of(t, q->path, path);
 	if (r < 0) return r;
 	if (r == 1) return MV_EISDIR;           /* "/" */
-	if ((q->flags & 3) != MV_O_RDONLY || (q->flags & (MV_O_CREAT | MV_O_TRUNC | MV_O_APPEND))) return MV_EACCES;   /* О3.1: read only */
+	uint32_t acc = q->flags & 3;
+	if (acc == 3) return MV_EINVAL;
+	BYTE mode = acc == MV_O_RDONLY ? FA_READ : acc == MV_O_WRONLY ? FA_WRITE : FA_READ | FA_WRITE;
+	if (q->flags & MV_O_CREAT) {
+		if (acc == MV_O_RDONLY) mode |= FA_WRITE;   /* FatFs creates only with write access; reads stay refused below */
+		mode |= q->flags & MV_O_EXCL ? FA_CREATE_NEW : q->flags & MV_O_TRUNC ? FA_CREATE_ALWAYS : FA_OPEN_ALWAYS;
+	}
 	struct ofile *o;
 	int32_t fd = new_obj(proc, &o);
 	if (fd < 0) return fd;
-	FILINFO fi;
+	static FILINFO fi;
+	if (!path[3]) return MV_EISDIR;         /* the root of the volume */
 	FRESULT fr = f_stat(path, &fi);
 	if (fr == FR_OK && (fi.fattrib & AM_DIR)) return MV_EISDIR;
-	if (fr == FR_INVALID_NAME && !path[3]) return MV_EISDIR;   /* the root */
+	if (fr == FR_OK && (fi.fattrib & AM_RDO) && (mode & FA_WRITE)) return MV_EACCES;
 	FIL *f = mv_alloc(sizeof *f, 0);
 	if (!f) return MV_ENOMEM;
-	fr = f_open(f, path, FA_READ);
+	fr = f_open(f, path, mode);
+	if (fr == FR_OK && (q->flags & MV_O_TRUNC) && !(mode & FA_CREATE_ALWAYS) && acc != MV_O_RDONLY) fr = f_truncate(f);
 	if (fr != FR_OK) { mv_free(f); return fr_err(fr); }
+	if (f_stat(path, &fi) != FR_OK) fi.fdate = fi.ftime = fi.fattrib = 0;
 	o->proc = proc;
 	o->fd = fd;
 	o->kind = O_FILE;
 	o->f = f;
 	o->mtime = fat_time(fi.fdate, fi.ftime);
 	o->attr = fi.fattrib;
+	o->wr = acc != MV_O_RDONLY;
+	o->rd = acc != MV_O_WRONLY;
+	o->append = (q->flags & MV_O_APPEND) != 0;
 	return fd;
 }
 
@@ -334,6 +380,92 @@ static int32_t do_read(const struct fs_req *q, mv_tid_t t, struct ofile *o)
 	return (int32_t)done;
 }
 
+static int32_t do_write(const struct fs_req *q, mv_tid_t t, struct ofile *o)
+{
+	if (!in_ram(q->buf, q->n)) return MV_EFAULT;
+	if (o->append) f_lseek(o->f, f_size(o->f));
+	uint32_t done = 0;
+	while (done < q->n) {
+		UINT want = q->n - done > sizeof xfer ? sizeof xfer : q->n - done, put = 0;
+		if (!from_caller(t, xfer, (const uint8_t *)q->buf + done, want)) return MV_ESRCH;
+		FRESULT fr = f_write(o->f, xfer, want, &put);
+		done += put;
+		if (fr != FR_OK) return done ? (int32_t)done : fr_err(fr);
+		if (put < want) return done ? (int32_t)done : MV_ENOSPC;   /* the volume is full */
+	}
+	return (int32_t)done;
+}
+
+static int32_t do_truncate(const struct fs_req *q, struct ofile *o)
+{
+	if (q->pos < 0 || q->pos > 0xFFFFFFFFLL) return MV_EINVAL;
+	FSIZE_t at = f_tell(o->f), to = (FSIZE_t)q->pos;
+	FRESULT fr = f_lseek(o->f, to);         /* past the end: the file grows (FatFs fills with what the clusters hold) */
+	if (fr == FR_OK && to < f_size(o->f)) fr = f_truncate(o->f);
+	if (fr == FR_OK && f_tell(o->f) != to) fr = FR_DENIED;   /* the volume is full */
+	if (fr == FR_OK) fr = f_lseek(o->f, at);
+	return fr == FR_DENIED ? MV_ENOSPC : fr_err(fr);
+}
+
+/* the calls on names: one path (two for rename) */
+static int32_t do_names(const struct fs_req *q, mv_tid_t t)
+{
+	static char path[PATH_MAX_], path2[PATH_MAX_];
+	static FILINFO fi;
+	int32_t r = path_of(t, q->path, path);
+	if (r < 0) return r;
+	if (r == 1 || !path[3]) return q->m.type == FS_MKDIR ? MV_EEXIST : MV_EBUSY;   /* "/", the root of a volume */
+	FRESULT fr = f_stat(path, &fi);
+	switch (q->m.type) {
+	case FS_MKDIR:
+		return fr == FR_OK ? MV_EEXIST : fr_err(f_mkdir(path));
+	case FS_UNLINK:
+		if (fr != FR_OK) return fr_err(fr);
+		if (fi.fattrib & AM_DIR) return MV_EISDIR;
+		return fr_err(f_unlink(path));  /* open: FR_LOCKED -> MV_EBUSY; read-only: MV_EACCES */
+	case FS_RMDIR: {
+		if (fr != FR_OK) return fr_err(fr);
+		if (!(fi.fattrib & AM_DIR)) return MV_ENOTDIR;
+		static DIR d;
+		static FILINFO e;
+		fr = f_opendir(&d, path);
+		if (fr == FR_OK) fr = f_readdir(&d, &e);
+		f_closedir(&d);
+		if (fr != FR_OK) return fr_err(fr);
+		if (e.fname[0]) return MV_ENOTEMPTY;
+		return fr_err(f_unlink(path));
+	}
+	case FS_RENAME: {
+		if (fr != FR_OK) return fr_err(fr);
+		int32_t r2 = path_of(t, q->path2, path2);
+		if (r2 < 0) return r2;
+		if (r2 == 1 || !path2[3]) return MV_EBUSY;
+		static FILINFO fi2;
+		if (f_stat(path2, &fi2) == FR_OK) {  /* it replaces a file: the old one goes first (a cut then leaves the new one under its old name) */
+			if ((fi2.fattrib & AM_DIR) || (fi.fattrib & AM_DIR)) return (fi2.fattrib & AM_DIR) ? MV_EISDIR : MV_ENOTDIR;
+			if (!strcmp(path, path2)) return 0;
+			FRESULT u = f_unlink(path2);
+			if (u != FR_OK) return fr_err(u);
+		}
+		return fr_err(f_rename(path, path2));
+	}
+	case FS_UTIME: {
+		if (fr != FR_OK) return fr_err(fr);
+		DWORD p = fat_pack(q->pos);
+		fi.fdate = (WORD)(p >> 16);
+		fi.ftime = (WORD)p;
+		return fr_err(f_utime(path, &fi));
+	}
+	case FS_CHATTR: {
+		if (fr != FR_OK) return fr_err(fr);
+		BYTE m = AM_RDO | AM_HID | AM_SYS | AM_ARC;
+		BYTE set = (BYTE)(q->flags & m), clr = (BYTE)(q->clear & m);
+		return fr_err(f_chmod(path, set, set | clr));
+	}
+	}
+	return MV_ENOSYS;
+}
+
 static int32_t do_stat(const struct fs_req *q, mv_tid_t t)
 {
 	static char path[PATH_MAX_];
@@ -385,6 +517,7 @@ static void answer(struct fs_req *r, mv_tid_t t, int32_t result, const struct fs
 }
 
 #define FS_PRI 15                       /* above programs and the UI: it mostly waits for BLK */
+#define FS_IDLE_US 300000               /* idle this long: files open for writing are synced */
 static volatile int quit;
 
 static int32_t fs_main(void *arg)
@@ -402,7 +535,10 @@ static int32_t fs_main(void *arg)
 	mv_permit();
 	uint32_t pm = mv_port_signal(port);
 	while (!quit) {
-		mv_wait(pm, MV_FOREVER);
+		if (!mv_wait(pm, FS_IDLE_US)) {         /* no request for a while: what FatFs holds goes to the disk */
+			sync_all();
+			continue;
+		}
 		for (;;) {
 			struct fs_req q, *r;
 			mv_tid_t t = 0, proc = 0;
@@ -416,13 +552,18 @@ static int32_t fs_main(void *arg)
 			mv_permit();
 			if (!r) { if (t) continue; break; }
 			reap_files();
+			if (q.m.type == FS_STAT || q.m.type == FS_OPENDIR || q.m.type == FS_OPEN || (q.m.type >= FS_UNLINK && q.m.type <= FS_CHATTR))
+				sync_all();             /* a name sees what the open files have written (size, time) */
 			int32_t res;
 			struct ofile *o = 0;
-			int named = q.m.type == FS_OPEN || q.m.type == FS_STAT || q.m.type == FS_OPENDIR || q.m.type == FS_QUIT;
+			int named = q.m.type == FS_OPEN || q.m.type == FS_STAT || q.m.type == FS_OPENDIR || q.m.type == FS_QUIT ||
+			            (q.m.type >= FS_UNLINK && q.m.type <= FS_CHATTR);
+			int wr_op = q.m.type == FS_WRITE || q.m.type == FS_TRUNCATE;
 			int dir_op = q.m.type == FS_READDIR || q.m.type == FS_REWINDDIR;
 			if (!named && !(o = file_of(proc, q.fd))) res = MV_EBADF;
 			else if (o && dir_op && o->kind == O_FILE) res = MV_ENOTDIR;
-			else if (o && (q.m.type == FS_READ || q.m.type == FS_SEEK) && o->kind != O_FILE) res = MV_EISDIR;
+			else if (o && (q.m.type == FS_READ || q.m.type == FS_SEEK || wr_op || q.m.type == FS_FSYNC) && o->kind != O_FILE) res = MV_EISDIR;
+			else if (o && ((wr_op && !o->wr) || (q.m.type == FS_READ && !o->rd))) res = MV_EBADF;   /* not open for it */
 			else switch (q.m.type) {
 			case FS_OPEN: res = do_open(&q, t, proc); break;
 			case FS_OPENDIR: res = do_opendir(&q, t, proc); break;
@@ -430,6 +571,12 @@ static int32_t fs_main(void *arg)
 			case FS_READ: res = do_read(&q, t, o); break;
 			case FS_SEEK: res = do_seek(&q, o); break;
 			case FS_READDIR: res = do_readdir(&q, t, o); break;
+			case FS_WRITE: res = do_write(&q, t, o); break;
+			case FS_TRUNCATE: res = do_truncate(&q, o); break;
+			case FS_FSYNC: res = fr_err(f_sync(o->f)); break;
+			case FS_UNLINK: case FS_RENAME: case FS_MKDIR: case FS_RMDIR: case FS_UTIME: case FS_CHATTR:
+				res = do_names(&q, t);
+				break;
 			case FS_REWINDDIR:
 				if (o->kind == O_DIR) res = fr_err(f_rewinddir(o->d));
 				else { o->next = 0; res = 0; }

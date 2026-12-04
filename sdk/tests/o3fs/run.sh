@@ -14,7 +14,20 @@ passes() {   # $1 = .mvx: exactly one "O3FS END 0 WRONG", the kernel halts, noth
 	timeout 120 "$EMU" --load "$1" --disk "$T/disk.img" --frames 900 --quiet --debug-fifo 8 > "$O3/run_out.txt" 2>&1 || true
 	local o=$O3/run_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:' "$o" && [ "$(grep -c '^O3FS END' "$o")" = 1 ] \
-		&& grep -qx 'O3FS END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" && fsck.fat -n "$T/disk.img" > /dev/null 2>&1
+		&& grep -qx 'O3FS END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" && fsck.fat -n "$T/disk.img" > /dev/null 2>&1 \
+		&& host_sees "$T/disk.img"
+}
+host_sees() {   # what the machine wrote, read on the host (mtools)
+	local img=$1
+	MTOOLS_SKIP_CHECK=1 mcopy -n -i "$img" ::keep.bin "$T/keep.bin" 2>/dev/null || return 1
+	python3 -c "
+import sys
+x = 1; b = bytearray()
+for i in range(50000):
+    x = (x * 1103515245 + 12345) & 0xFFFFFFFF; b.append((x >> 16) & 0xFF)
+sys.exit(0 if open(sys.argv[1], 'rb').read() == bytes(b[1:]) else 1)" "$T/keep.bin" || return 1
+	[ "$(MTOOLS_SKIP_CHECK=1 mtype -i "$img" '::Новый файл.txt' 2>/dev/null)" = "новый" ] || return 1
+	! MTOOLS_SKIP_CHECK=1 mdir -b -i "$img" ::renamed.txt > /dev/null 2>&1
 }
 
 passes "$O3/o3fs.mvx" || { grep -v ' ok$' "$O3/run_out.txt"; echo "o3fs: FAILED"; exit 1; }
@@ -49,4 +62,10 @@ mutant "a system task can be killed"          kernel/task.c 's/if (t->flags \& K
 mutant "a closed slot never used again"       dos/fs.c 's/if (!of\[i\].proc) o = \&of\[i\];/if (!of[i].proc \&\& !of[i].fd) o = \&of[i];/'
 mutant "a directory left open by a dead process"  dos/fs.c 's/if (o->kind == O_DIR) { f_closedir(o->d); mv_free(o->d); }/if (o->kind == O_DIR) f_closedir(o->d);/'
 mutant "rewinddir does nothing"               dos/fs.c 's/if (o->kind == O_DIR) res = fr_err(f_rewinddir(o->d));/if (o->kind == O_DIR) res = 0;/'
+mutant "an odd address straight to BLK"       dos/fs.c 's/if (!((uint32_t)buff \& 1)) return blk_io(2/if (1) return blk_io(2/'
+mutant "a name does not see open writes"      dos/fs.c 's/^\t\t\t\tsync_all();             \/\* a name sees/\t\t\t\t(void)0; \/* a name sees/'
+mutant "O_APPEND ignored"                     dos/fs.c 's/if (o->append) f_lseek/if (0) f_lseek/'
+mutant "rename does not replace"              dos/fs.c 's/FRESULT u = f_unlink(path2);/FRESULT u = FR_OK;/'
+mutant "a dead writer's file not closed"      dos/fs.c 's/if (o->kind == O_FILE) { f_close(o->f); mv_free(o->f); }/if (o->kind == O_FILE) mv_free(o->f);/'
+mutant "write access not checked"             dos/fs.c 's/else if (o \&\& ((wr_op \&\& !o->wr) ||/else if (o \&\& ((0) ||/'
 echo "o3fs: $n mutations of dos / exec / the kernel caught"

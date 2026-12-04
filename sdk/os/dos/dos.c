@@ -77,3 +77,45 @@ mv_err_t __mv_fs_quit(void)
 	struct fs_req r = { 0 };
 	return __mv_fs_call(&r, FS_QUIT);
 }
+
+/* writes (О3.4) */
+int32_t __mv_fs_write(int32_t fd, const void *buf, uint32_t n)
+{
+	struct fs_req r = { .fd = fd, .buf = (void *)buf, .n = n };
+	return __mv_fs_call(&r, FS_WRITE);
+}
+mv_err_t mv_ftruncate(int32_t fd, uint64_t bytes)
+{
+	if (bytes > 0xFFFFFFFFu) return MV_EINVAL;
+	struct fs_req r = { .fd = fd, .pos = (int64_t)bytes };
+	return __mv_fs_call(&r, FS_TRUNCATE);
+}
+mv_err_t mv_fsync(int32_t fd)
+{
+	if (fd >= 0 && fd <= 2) return 0;       /* the console: nothing held */
+	struct fs_req r = { .fd = fd };
+	return __mv_fs_call(&r, FS_FSYNC);
+}
+static mv_err_t named(const char *path, uint32_t type)
+{
+	struct fs_req r = { .path = path };
+	return __mv_fs_call(&r, type);
+}
+mv_err_t mv_unlink(const char *path) { return named(path, FS_UNLINK); }
+mv_err_t mv_mkdir(const char *path, uint32_t mode) { (void)mode; return named(path, FS_MKDIR); }
+mv_err_t mv_rmdir(const char *path) { return named(path, FS_RMDIR); }
+mv_err_t mv_rename(const char *from, const char *to)
+{
+	struct fs_req r = { .path = from, .path2 = to };
+	return __mv_fs_call(&r, FS_RENAME);
+}
+mv_err_t mv_utime(const char *path, int64_t mtime)
+{
+	struct fs_req r = { .path = path, .pos = mtime };
+	return __mv_fs_call(&r, FS_UTIME);
+}
+mv_err_t mv_chattr(const char *path, uint32_t set, uint32_t clear)
+{
+	struct fs_req r = { .path = path, .flags = set, .clear = clear };
+	return __mv_fs_call(&r, FS_CHATTR);
+}

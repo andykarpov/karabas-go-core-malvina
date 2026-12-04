@@ -6,12 +6,14 @@
 
 void __mv_kdebug(const char *s);
 int32_t __mv_fs_read(int32_t fd, void *buf, uint32_t n);
+int32_t __mv_fs_write(int32_t fd, const void *buf, uint32_t n);
 mv_err_t __mv_fs_close(int32_t fd);
 mv_err_t __mv_fs_seek(int32_t fd, int64_t offset, int32_t whence, int64_t *pos);
 
 int32_t mv_write(int32_t fd, const void *buf, uint32_t n)
 {
-	if (fd != 1 && fd != 2) return fd > 2 ? MV_EACCES : MV_EBADF;   /* files: read only in О3.1 */
+	if (fd > 2) return __mv_fs_write(fd, buf, n);
+	if (fd != 1 && fd != 2) return MV_EBADF;
 	const uint8_t *b = buf;
 	char line[129];
 	uint32_t k = 0;
