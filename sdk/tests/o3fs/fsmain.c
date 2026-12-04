@@ -688,7 +688,7 @@ int32_t k_init_task(void *arg)
 	rv.size = sizeof rv;
 	check("  info", mv_volume_info(3, &rv), 0);
 	check_s("    mount", rv.mount, "/ram");
-	check_s("    file system", rv.fs, "FAT16");
+	check_s("    file system", rv.fs, "FAT12");
 	check_s("    label", rv.label, "RAM");
 	check("    flags: present only", rv.flags, MV_VOL_PRESENT);
 	check("    total: 4 MB less FAT", rv.total_bytes > 4000000 && rv.total_bytes < 0x400000, 1);

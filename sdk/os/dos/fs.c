@@ -309,7 +309,7 @@ static int32_t fr_err(FRESULT r)
 
 static uint8_t xfer[4096] __attribute__((aligned(4)));
 
-/* /ram made at its first use: video memory, then an empty FAT16 (1 sector a cluster) labelled RAM */
+/* /ram made at its first use: video memory, then an empty FAT (4 KB clusters: FAT12, ~1000 files) labelled RAM */
 static int32_t ram_ready(void)
 {
 	if (ram_vram != NO_VRAM) return 0;
@@ -319,7 +319,7 @@ static int32_t ram_ready(void)
 	if (a == NO_VRAM) return MV_ENOMEM;
 	ram_vram = a;
 	vols[RAMV].sectors = RAM_BYTES / 512;
-	static const MKFS_PARM p = { FM_FAT | FM_SFD, 1, 0, 512, 512 };
+	static const MKFS_PARM p = { FM_FAT | FM_SFD, 1, 0, 512, 4096 };   /* FAT12, 4 KB clusters: ~20 % faster than 512 */
 	FRESULT fr = f_mkfs("2:", &p, xfer, sizeof xfer);
 	if (fr == FR_OK) fr = f_setlabel("2:RAM");
 	if (fr != FR_OK) { mv_vram_free(a); ram_vram = NO_VRAM; vols[RAMV].sectors = 0; return fr_err(fr); }

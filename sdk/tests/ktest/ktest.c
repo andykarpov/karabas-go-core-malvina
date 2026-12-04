@@ -262,6 +262,47 @@ static int32_t orphan_maker(void *arg)
 	return 0;
 }
 
+/* О3.7: the OS image's memcpy / memmove / memset (os/kernel/string.S) against byte loops, every parity of
+ * both ends, lengths 0-70 and large, guard bytes on both sides, the result; memmove over itself both ways */
+#include <string.h>
+static uint8_t sa[3000], sb[3000], sr[3000];
+static void ref_move(volatile uint8_t *d, const volatile uint8_t *s, uint32_t n)
+{
+	if (d < s) for (uint32_t i = 0; i < n; i++) d[i] = s[i];
+	else for (uint32_t i = n; i--; ) d[i] = s[i];
+}
+static void fill_pat(uint8_t *b, uint32_t n, uint32_t k) { for (uint32_t i = 0; i < n; i++) b[i] = (uint8_t)(i * 7 + k * 13 + 1); }
+static int same(const uint8_t *a, const uint8_t *b, uint32_t n) { for (uint32_t i = 0; i < n; i++) if (a[i] != b[i]) return 0; return 1; }
+static int string_tests(void)
+{
+	static const uint32_t lens[] = { 0, 1, 2, 3, 4, 5, 7, 15, 16, 17, 31, 32, 33, 47, 63, 64, 65, 70, 255, 1000, 2500 };
+	int bad = 0;
+	for (unsigned li = 0; li < sizeof lens / sizeof lens[0]; li++)
+		for (uint32_t so = 0; so < 4; so++)
+			for (uint32_t d0 = 0; d0 < 4; d0++) {
+				uint32_t n = lens[li], k = li * 16 + so * 4 + d0, m = n + 128;   /* the bytes looked at */
+				/* memcpy: sb gets sa's bytes at d0 .. d0 + n, nothing else changes */
+				fill_pat(sa, m, k);
+				fill_pat(sb, m, k + 99);
+				for (uint32_t i = 0; i < m; i++) sr[i] = sb[i];
+				ref_move(sr + 8 + d0, sa + 8 + so, n);
+				if (memcpy(sb + 8 + d0, sa + 8 + so, n) != sb + 8 + d0 || !same(sb, sr, m)) bad |= 1;
+				/* memset */
+				for (uint32_t i = 0; i < m; i++) sr[i] = sb[i];
+				for (uint32_t i = 0; i < n; i++) sr[8 + d0 + i] = (uint8_t)(0xA5 + k);
+				if (memset(sb + 8 + d0, 0x1A5 + (int)k, n) != sb + 8 + d0 || !same(sb, sr, m)) bad |= 2;
+				/* memmove inside one buffer, both ways */
+				for (int dir = 0; dir < 2; dir++) {
+					uint32_t from = 100 + (dir ? so : d0 + 5), to = 100 + (dir ? d0 + 5 : so);
+					fill_pat(sa, m, k + 7);
+					for (uint32_t i = 0; i < m; i++) sr[i] = sa[i];
+					ref_move(sr + to, sr + from, n);
+					if (memmove(sa + to, sa + from, n) != sa + to || !same(sa, sr, m)) bad |= 4;
+				}
+			}
+	return bad;
+}
+
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
@@ -602,6 +643,7 @@ int32_t k_init_task(void *arg)
 	join(sp);
 	say("COST kernel call %u.%u us, tick %u us (%u ticks in 100 ms: %u.%u %% of the CPU), spawn 16 KB %u us\n",
 	    call_us / 1000, call_us % 1000 / 100, ni ? nu / ni : 0, ni, nu / 1000, nu % 1000 / 100, spawn_us);
+	check("memcpy / memset / memmove of the OS image (string.S): 0 = all right", string_tests(), 0);
 	/* О2: 150 lines (6 KB, more than the kernel's console ring) at once: each must get out whole, at
 	 * the console's pace (run.sh counts them and runs the emulator with the board's FIFO) */
 	mv_signal(mv_task_self(), MV_SIG_BREAK);       /* a Ctrl+C pending while the lines wait for room */
