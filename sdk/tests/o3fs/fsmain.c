@@ -701,6 +701,40 @@ int32_t k_init_task(void *arg)
 	check("  the video memory kept (the disk lives on)", vfree0 - mi.vram_free, 0x400000);
 	check_s("  /ram", (read_all("/ram/d/Привет.txt", (uint8_t *)ob, 3, 3), ob[3] = 0, ob), "ram");
 	VID_VRAM_BANK = 0;
+
+	/* mv_dup / mv_dup2: a file's copy shares its position (POSIX); the console's numbers too */
+	{
+		struct mv_stat s2;
+		char b[4] = { 0 };
+		int32_t a = mv_open("/disk/hello.txt", MV_O_RDONLY, 0);
+		check("dup: a file", a >= 0 && mv_read(a, b, 3) == 3, 1);
+		int32_t d = mv_dup(a);
+		check("  the lowest free number", d, a + 1);
+		check_s("  the copy reads on from the same position", (mv_read(d, b, 3), b), "lo ");
+		check_s("  the first closed, the copy goes on", (mv_close(a), mv_read(d, b, 3), b), "fro");
+		check("  the first number is free again: dup takes it", mv_dup(d), a);
+		check("  close it", mv_close(a), 0);
+		check("dup2 onto itself", mv_dup2(d, d), d);
+		check("dup of a closed number: MV_EBADF", mv_dup(a), MV_EBADF);
+		check("dup2 to 32: MV_EBADF", mv_dup2(d, 32), MV_EBADF);
+		check("dup2 to -1: MV_EBADF", mv_dup2(d, -1), MV_EBADF);
+		int32_t c = mv_dup(1);
+		s2.size = sizeof s2;
+		check("dup of the console (1)", c >= 0 && mv_fstat(c, &s2) == 0 && (s2.mode & MV_S_IFMT) == MV_S_IFCHR, 1);
+		check("dup2: the file onto 1", mv_dup2(d, 1), 1);
+		s2.size = sizeof s2;
+		check("  1 is the file", mv_fstat(1, &s2) == 0 && (s2.mode & MV_S_IFMT) == MV_S_IFREG, 1);
+		check_s("  and reads on from the shared position", (mv_read(1, b, 3), b), "m t");
+		check("dup2: the console back onto 1", mv_dup2(c, 1), 1);
+		s2.size = sizeof s2;
+		check("  1 is the console", mv_fstat(1, &s2) == 0 && (s2.mode & MV_S_IFMT) == MV_S_IFCHR, 1);
+		check("0 closed: dup takes 0", (mv_close(0), mv_dup(d)), 0);
+		check("  the console back onto 0", mv_dup2(c, 0), 0);
+		s2.size = sizeof s2;
+		check("  0 is the console", mv_fstat(0, &s2) == 0 && (s2.mode & MV_S_IFMT) == MV_S_IFCHR, 1);
+		check("close the copies", mv_close(c) == 0 && mv_close(d) == 0, 1);
+		check("  the file is closed", mv_read(d, b, 1), MV_EBADF);
+	}
 	check("memory back", sram_free(), m0);
 
 	/* costs (not checks): the emulator models the board's BLK (~1 MB/s read, 0.5 MB/s write) */

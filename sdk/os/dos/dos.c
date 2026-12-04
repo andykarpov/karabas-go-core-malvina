@@ -26,6 +26,19 @@ int32_t mv_open(const char *path, uint32_t flags, uint32_t mode)
 	return __mv_fs_call(&r, FS_OPEN);
 }
 
+int32_t mv_dup(int32_t fd)
+{
+	struct fs_req r = { .fd = fd, .pos = -1 };
+	return __mv_fs_call(&r, FS_DUP);
+}
+
+int32_t mv_dup2(int32_t fd, int32_t to)
+{
+	if (to < 0) return MV_EBADF;
+	struct fs_req r = { .fd = fd, .pos = to };
+	return __mv_fs_call(&r, FS_DUP);
+}
+
 mv_err_t mv_stat(const char *path, struct mv_stat *st)
 {
 	struct fs_req r = { .path = path, .buf = st, .n = st ? st->size : 0 };
@@ -154,3 +167,14 @@ mv_err_t mv_volume_info(uint32_t id, struct mv_volume *v)
 	struct fs_req r = { .fd = (int32_t)id, .buf = v, .n = v ? v->size : 0 };
 	return __mv_fs_call(&r, FS_VOLINFO);
 }
+
+/* Published slots done in a later phase (pipes, terminals, devices: О5; volume events: with the shell):
+ * MV_ENOSYS until then, so a program that calls one gets an error, not a jump to 0 */
+int32_t mv_fcntl(int32_t fd, int32_t cmd, int32_t arg) { (void)fd; (void)cmd; (void)arg; return MV_ENOSYS; }
+mv_err_t mv_ioctl(int32_t fd, uint32_t cmd, void *arg) { (void)fd; (void)cmd; (void)arg; return MV_ENOSYS; }
+int32_t mv_poll(struct mv_pollfd *fds, uint32_t n, uint32_t timeout_us) { (void)fds; (void)n; (void)timeout_us; return MV_ENOSYS; }
+mv_err_t mv_volume_watch(mv_port_t *p, uint32_t type) { (void)p; (void)type; return MV_ENOSYS; }
+mv_err_t mv_pipe(int32_t fd[2]) { (void)fd; return MV_ENOSYS; }
+mv_err_t mv_pty_open(int32_t *master, int32_t *slave) { (void)master; (void)slave; return MV_ENOSYS; }
+mv_err_t mv_tty_get(int32_t fd, struct mv_tty *t) { (void)fd; (void)t; return MV_ENOSYS; }
+mv_err_t mv_tty_set(int32_t fd, const struct mv_tty *t) { (void)fd; (void)t; return MV_ENOSYS; }

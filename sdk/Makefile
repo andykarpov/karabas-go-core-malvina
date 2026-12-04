@@ -326,10 +326,10 @@ KCFLAGS := $(CFLAGS) -O2 -g -Werror -Wno-missing-field-initializers --param=min-
 $(KB)/exec.h: os/lib/exec.def tools/mklib.py
 	@mkdir -p $(KB)
 	@python3 tools/mklib.py $< $(KB) >/dev/null
-# dos: only the process slots so far (proc.c), the others are empty (--partial) until О3
-$(KB)/dos.h: os/lib/dos.def tools/mklib.py
+# dos: published (os/lib/dos.lock, О3); every slot has its function (the later ones: MV_ENOSYS, os/dos/dos.c)
+$(KB)/dos.h: os/lib/dos.def os/lib/dos.lock tools/mklib.py
 	@mkdir -p $(KB)
-	@python3 tools/mklib.py $< $(KB) --partial >/dev/null
+	@python3 tools/mklib.py $< $(KB) >/dev/null
 $(KB)/%.o: os/kernel/%.c $(KHDR) $(KB)/exec.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
 $(KB)/%.o: os/kernel/%.S os/kernel/kcalls.h $(KB)/exec.h

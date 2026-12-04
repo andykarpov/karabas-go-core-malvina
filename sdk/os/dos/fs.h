@@ -18,6 +18,7 @@ enum {
 	FS_QUIT,                        /* the tests: fs ends (the kernel halts when nothing can run) */
 	FS_CHDIR, FS_GETCWD, FS_INHERIT, /* О3.5; from FS_CHDIR on: no descriptor */
 	FS_VOLUMES, FS_VOLINFO,         /* О3.6 */
+	FS_DUP,                         /* О3: mv_dup / mv_dup2 (fd -> pos, -1: the lowest free number) */
 };
 
 struct fs_req {
@@ -33,7 +34,8 @@ struct fs_req {
 	int32_t fd;                     /* FS_VOLINFO: the volume id */
 	uint32_t flags;                 /* FS_OPEN: MV_O_*; FS_SEEK: whence; FS_CHATTR: the bits to set; FS_CHDIR: 1 set, 0 only check */
 	uint32_t clear;                 /* FS_CHATTR: the bits to clear */
-	int64_t pos;                    /* FS_SEEK: in: the offset, out: the new position; FS_TRUNCATE: bytes; FS_UTIME: mtime */
+	int64_t pos;                    /* FS_SEEK: in: the offset, out: the new position; FS_TRUNCATE: bytes; FS_UTIME: mtime;
+	                                 * FS_DUP: the new number, -1: the lowest free one */
 };
 
 int32_t __mv_fs_call(struct fs_req *r, uint32_t type);   /* dos.c: send, wait, the result */

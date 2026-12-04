@@ -449,6 +449,7 @@ static int32_t path_of(mv_tid_t t, const char *p, char *out)
 _Static_assert(FF_FS_LOCK >= NOBJS, "a FatFs lock for every open object");
 #define NFDS 128
 uint32_t __mv_con_of(mv_tid_t proc);   /* os/exec/fd.c: the descriptors of a process that are the console */
+void __mv_con_set(mv_tid_t proc, uint32_t mask);
 #define FD_MAX 32
 enum { O_FILE = 1, O_DIR, O_ROOT };     /* a file, a directory of a volume, "/" (the volumes) */
 static struct fobj {
@@ -901,6 +902,33 @@ static int32_t do_chdir(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
 	return q->flags ? cwd_put(proc, norm) : str_out(q, t, norm);
 }
 
+/* FS_DUP: mv_dup (pos -1: the lowest free number) / mv_dup2 (pos: that number, closed first). A file's copy
+ * names the same object: one position, one open file (POSIX); a console's copy is a bit of exec's mask. */
+static int32_t do_dup(const struct fs_req *q, mv_tid_t proc)
+{
+	int32_t fd = q->fd, to = (int32_t)q->pos;
+	if (fd < 0 || fd >= FD_MAX) return MV_EBADF;
+	uint32_t con = __mv_con_of(proc);
+	int console = con >> fd & 1;
+	struct fdent *e = console ? 0 : fd_of(proc, fd);
+	if (!console && !e) return MV_EBADF;
+	if (q->pos == -1) {
+		for (to = 0; to < FD_MAX && ((con >> to & 1) || fd_of(proc, to)); to++) ;
+		if (to == FD_MAX) return MV_EMFILE;
+		if (!console && !new_fd(proc, to, e->o)) return MV_ENFILE;
+	} else {
+		if (to < 0 || to >= FD_MAX || q->pos != to) return MV_EBADF;
+		if (to == fd) return to;
+		struct fdent *old = fd_of(proc, to);
+		if (old) drop_fd(old);  /* its entry is free now: new_fd finds one */
+		con &= ~(1u << to);
+		if (!console) new_fd(proc, to, e->o);
+	}
+	if (console) con |= 1u << to;
+	if (con != __mv_con_of(proc)) __mv_con_set(proc, con);
+	return to;
+}
+
 /* FS_INHERIT: the first request of a process started by mv_exec, before its program runs: its 0-2 name
  * what the given descriptors of the parent process name (buf: int32_t[3], -1: none), path: its directory */
 static int32_t do_inherit(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
@@ -1058,6 +1086,7 @@ static int32_t fs_main(void *arg)
 				case FS_CHDIR: res = do_chdir(&q, t, proc); break;
 				case FS_GETCWD: res = str_out(&q, t, cwd_get(proc)); break;
 				case FS_INHERIT: res = do_inherit(&q, t, proc); break;
+				case FS_DUP: res = do_dup(&q, proc); break;
 				case FS_VOLUMES: res = do_volumes(&q, t); break;
 				case FS_VOLINFO: res = do_volinfo(&q, t); break;
 				case FS_OPENDIR: res = do_opendir(&q, t, proc); break;
