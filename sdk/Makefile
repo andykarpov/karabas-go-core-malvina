@@ -92,6 +92,7 @@ check: all $(EMU)
 	@$(MAKE) -s o3fs
 	@$(MAKE) -s o3cut
 	@$(MAKE) -s o3sd2
+	@$(MAKE) -s o3board
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -587,6 +588,28 @@ $(O3)/o3sd2.mvx: $(O3S)/sd2main.c $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O3)/sd2main.o $(O3S)/sd2main.c
 	$(LD) $(LDFLAGS) -o $(O3)/o3sd2.elf $(KOBJ) $(O3)/sd2main.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O3)/o3sd2.elf $@ --cross $(CROSS) >/dev/null
+$(O3)/o3board.mvx: $(O3S)/boardmain.c $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
+	@mkdir -p $(O3)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O3)/boardmain.o $(O3S)/boardmain.c
+	$(LD) $(LDFLAGS) -o $(O3)/o3board.elf $(KOBJ) $(O3)/boardmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O3)/o3board.elf $@ --cross $(CROSS) >/dev/null
+$(O3)/o3board_emu.mvx: $(O3S)/boardmain.c $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
+	@mkdir -p $(O3)
+	$(CC) $(KCFLAGS) -DO3BOARD_EMU -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O3)/boardmain_emu.o $(O3S)/boardmain.c
+	$(LD) $(LDFLAGS) -o $(O3)/o3board_emu.elf $(KOBJ) $(O3)/boardmain_emu.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O3)/o3board_emu.elf $@ --cross $(CROSS) >/dev/null
+# o3board: the board's test of the two-disk mode (tests/o3fs/boardmain.c) rehearsed in the emulator, which
+# changes the image itself; copies of the board's images (tests/o3fs/mk_board_img.sh) in $(O3)/board
+o3board: $(O3)/o3board_emu.mvx $(O3)/o3board.mvx $(O3)/sd2a.img $(EMU)
+	@tests/o3fs/mk_board_img.sh >/dev/null
+	@mkdir -p $(O3)/board
+	@cp $(O3)/../malvina_o3a.img $(O3)/../malvina_o3b.img $(O3)/sd2a.img $(O3)/board/
+	@$(EMU) --load $(O3)/o3board_emu.mvx --disk $(O3)/board/malvina_o3a.img --disk-alt $(O3)/board/malvina_o3b.img \
+		--sd2 $(O3)/board/sd2a.img --frames 1500 --quiet --debug-fifo 8 > $(O3)/o3board_out.txt 2>&1 || true
+	@grep -qx 'O3BOARD END 0 WRONG' $(O3)/o3board_out.txt && cmp -s $(O3)/sd2a.img $(O3)/board/sd2a.img \
+		&& echo "o3board: $$(grep -c ' ok$$' $(O3)/o3board_out.txt) checks ok in the emulator, the card not written" \
+		|| { grep -v ' ok$$' $(O3)/o3board_out.txt; echo "o3board: FAILED"; exit 1; }
+.PHONY: o3board
 $(O3)/sd2a.img $(O3)/sd2c.img: $(O3S)/mksd2.sh
 	@mkdir -p $(O3)
 	$(O3S)/mksd2.sh $(O3)
