@@ -46,7 +46,7 @@ static int32_t bad(void *arg) { (void)arg; __asm__ volatile("illegal"); return 0
 
 static volatile mv_tid_t drv_target;
 static volatile int drv_ticks;
-void k_driver_irq(uint16_t st)
+void k_test_irq(uint16_t st)
 {
 	if (drv_target && (st & IRQ_TIMER) && --drv_ticks == 0) {
 		mv_signal(drv_target, 1u << 21);

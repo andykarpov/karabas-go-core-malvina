@@ -14,8 +14,14 @@ MTOOLS_SKIP_CHECK=1 mcopy -i "$IMG" "$B/host.txt" ::HOST.TXT
 out=$(timeout 300 "$EMU" --load "$B/fstest.mvx" --disk "$IMG" --frames 20000 --quiet)
 echo "$out"
 [[ $out == *"FSTEST OK"* ]] || { echo "fstest: FAIL on Malvina"; exit 1; }
-# again on the same disk (the board's AUTORUN runs it after every reset): what the first run left
-out=$(timeout 300 "$EMU" --load "$B/fstest.mvx" --disk "$IMG" --frames 20000 --quiet)
+SECTORS=$(( $(stat -c %s "$IMG") / 512 ))
+[[ $out == *"disk: $SECTORS sectors"* ]] || { echo "fstest: mv_blk_sectors() is not the image's size"; exit 1; }
+# again on the same disk (the board's AUTORUN runs it after every reset): what the first run left; BLK in the
+# two-disk mode of the firmware (О3.6, no SD2 card): the image's size from the service sector
+# --blk-latched: the write latch as an OS left it before a reset (armed, the image changed): FatFs's disk
+# init must lift it (fs/diskio.c)
+out=$(timeout 300 "$EMU" --load "$B/fstest.mvx" --disk "$IMG" --sd2 none --blk-latched --frames 20000 --quiet)
+[[ $out == *"disk: $SECTORS sectors"* ]] || { echo "$out"; echo "fstest: two-disk mode: mv_blk_sectors() is not the image's size"; exit 1; }
 [[ $out == *"FSTEST OK"* ]] || { echo "$out"; echo "fstest: a second run on the same disk FAILs"; exit 1; }
 echo "fstest: a second run on the same disk: OK"
 [[ $out == *"atexit ran"* ]] || { echo "fstest: atexit handler not run"; exit 1; }

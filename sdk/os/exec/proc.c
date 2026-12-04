@@ -10,7 +10,10 @@
  * (its file is bad, a library is missing, it crashed while loading) is reaped by mv_exec and its exit
  * code (MV_E*) is mv_exec's result. Neither side touches the other's memory.
  *
- * Until О3 the files are the pack of the OS image; cwd, the descriptors and MV_EXEC_DETACH: MV_ENOSYS. */
+ * Files: a path with '/' is read through dos (the fs task, О3) by the parent into a block of its own,
+ * handed to the child with its process block (the child frees it once loaded); a name without '/' is
+ * looked up in the pack of the OS image (until PATH, О3.5). cwd, the descriptors and MV_EXEC_DETACH:
+ * MV_ENOSYS until О3.5. */
 #include <stddef.h>
 #include "exec.h"
 #include "dos.h"
@@ -19,6 +22,12 @@
 #include "libs.h"
 
 int32_t __mv_reap(mv_tid_t t, int32_t *code);
+int32_t __mv_detach(mv_tid_t t);
+uint32_t __mv_con_of(mv_tid_t proc);
+void __mv_con_set(mv_tid_t proc, uint32_t mask);
+int32_t __mv_fs_realdir(const char *path, char *buf, uint32_t size);
+mv_err_t __mv_fs_inherit(const int32_t *map, const char *dir);
+mv_err_t __mv_fs_fstat(int32_t fd, struct mv_stat *st);
 
 #define PB_MAGIC 0x4D565042u            /* 'MVPB' */
 struct pblk {                           /* owned by the process's first task */
@@ -28,6 +37,12 @@ struct pblk {                           /* owned by the process's first task */
 	const char **argv;              /* argc + 1 pointers */
 	const char **envp;              /* NULL-terminated */
 	const char *path;
+	uint8_t *file;                  /* the program read from a volume (the child's, freed once loaded), or NULL: the pack */
+	uint32_t file_len;
+	uint32_t con;                   /* which of the child's 0-2 are the console */
+	int32_t map[3];                 /* the parent's descriptors (of fs) the child's 0-2 name, -1: none */
+	const char *cwd;                /* the child's directory (absolute, plain), NULL: "/" (no fs) */
+	const char *end;                /* the block's end: its strings are not mv_setenv's blocks */
 };
 
 /* the processes started by mv_exec, by task slot; an entry counts only while its id is the task's.
@@ -38,10 +53,91 @@ static struct { mv_tid_t id, pproc; struct pblk *b; volatile int32_t started, gi
 
 static uint32_t slen(const char *s) { uint32_t n = 0; while (s[n]) n++; return n; }
 
+/* a whole file of a volume into a new block of the caller (MV_E*: none, too big, no memory) */
+int32_t __mv_file_read(const char *path, uint8_t **out, uint32_t *len)
+{
+	int32_t fd = mv_open(path, MV_O_RDONLY, 0);
+	if (fd < 0) return fd;
+	struct mv_stat st = { sizeof st };
+	int32_t r = mv_fstat(fd, &st);
+	uint8_t *b = 0;
+	if (!r && st.bytes > 0x200000) r = MV_ENOMEM;
+	if (!r && !(b = mv_alloc(st.bytes ? (uint32_t)st.bytes : 1, 0))) r = MV_ENOMEM;
+	if (!r) {
+		int32_t got = mv_read(fd, b, (uint32_t)st.bytes);
+		if (got < 0) r = got;
+		else if ((uint32_t)got != st.bytes) r = MV_EIO;
+	}
+	mv_close(fd);
+	if (r) { mv_free(b); return r; }
+	*out = b;
+	*len = (uint32_t)st.bytes;
+	return 0;
+}
+static int has_slash(const char *s) { for (; *s; s++) if (*s == '/') return 1; return 0; }
+
 static struct pblk *mine(void)
 {
 	mv_tid_t p = K_PUB->cur->process;
 	return procs[p & 0xFF].id == p ? procs[p & 0xFF].b : 0;
+}
+
+/* ---- the environment of a process: its block's envp until mv_setenv makes it a table of its own (the
+ * array and every string set: blocks given to the process's first task, so they go with the process) */
+static struct { mv_tid_t proc; const char **env; } envs[K_TASKS];
+
+static const char *const *env_of(mv_tid_t p)
+{
+	static const char *const none[1] = { 0 };
+	if (envs[p & 0xFF].proc == p && envs[p & 0xFF].env) return envs[p & 0xFF].env;
+	struct pblk *b = procs[p & 0xFF].id == p ? procs[p & 0xFF].b : 0;
+	return b ? b->envp : none;
+}
+static int env_match(const char *e, const char *name)    /* "NAME=..." */
+{
+	uint32_t k = 0;
+	while (name[k] && e[k] == name[k]) k++;
+	return !name[k] && e[k] == '=';
+}
+
+mv_err_t mv_setenv(const char *name, const char *value)
+{
+	if (!name || !*name) return MV_EINVAL;
+	for (const char *q = name; *q; q++) if (*q == '=') return MV_EINVAL;
+	mv_tid_t p = K_PUB->cur->process;
+	char *str = 0;
+	if (value) {                            /* "NAME=value", the process's */
+		uint32_t nl = slen(name), vl = slen(value);
+		if (!(str = mv_alloc(nl + vl + 2, 0))) return MV_ENOMEM;
+		for (uint32_t i = 0; i < nl; i++) str[i] = name[i];
+		str[nl] = '=';
+		for (uint32_t i = 0; i <= vl; i++) str[nl + 1 + i] = value[i];
+		mv_mem_give(str, p);
+	}
+	mv_forbid();                            /* one table at a time per process */
+	const char *const *old = env_of(p);
+	struct pblk *b = procs[p & 0xFF].id == p ? procs[p & 0xFF].b : 0;
+	uint32_t n = 0;
+	while (old[n]) n++;
+	const char **t = mv_alloc(4 * (n + 2), 0);
+	if (!t) { mv_permit(); mv_free(str); return MV_ENOMEM; }
+	uint32_t k = 0;
+	const char *gone = 0;
+	for (uint32_t i = 0; i < n; i++) {
+		if (env_match(old[i], name)) { gone = old[i]; continue; }
+		t[k++] = old[i];
+	}
+	if (str) t[k++] = str;
+	t[k] = 0;
+	if (!k && !b) { mv_free(t); t = 0; }   /* empty, and no block to fall back to: no table at all */
+	else mv_mem_give(t, p);
+	const char **was = envs[p & 0xFF].proc == p ? envs[p & 0xFF].env : 0;
+	envs[p & 0xFF].proc = p;
+	envs[p & 0xFF].env = t;
+	mv_permit();
+	mv_free(was);                           /* the old table, and the old string if it was a set one */
+	if (gone && !(b && gone >= (const char *)b && gone < b->end)) mv_free((void *)gone);
+	return 0;
 }
 
 /* ---- the child's side: the first task of the new process */
@@ -57,8 +153,14 @@ static uint32_t p_addr(const void *p, void *ctx) { (void)ctx; return (uint32_t)p
 static int32_t __mv_proc_start(void *arg)
 {
 	struct pblk *b = arg;
-	uint32_t len;
-	const uint8_t *f = __mv_file(b->path, &len);
+	mv_tid_t me0 = K_PUB->cur->process;
+	__mv_con_set(me0, b->con);              /* before its program runs: a parent may close its own at once */
+	if (b->map[0] >= 0 || b->map[1] >= 0 || b->map[2] >= 0 || b->cwd) {
+		int32_t r = __mv_fs_inherit(b->map, b->cwd);
+		if (r && !(r == MV_ENOSYS && b->map[0] < 0 && b->map[1] < 0 && b->map[2] < 0)) return r;
+	}
+	uint32_t len = b->file_len;
+	const uint8_t *f = b->file ? b->file : __mv_file(b->path, &len);
 	if (!f) return MV_ENOENT;
 	mv_tid_t me = K_PUB->cur->process;
 	int32_t r = mvx2_requires(f, len, p_need, &me);
@@ -66,6 +168,7 @@ static int32_t __mv_proc_start(void *arg)
 	struct mvx2_env env = { p_alloc, p_free, __mv_lib_find, p_addr, 0 };
 	struct mvx2_loaded L;
 	r = mvx2_load(f, len, &env, &L);
+	if (b->file) { mv_free(b->file); b->file = 0; }   /* loaded: the program is in its own blocks now */
 	if (r) return r;
 	if ((L.flags & MVX2_F_LIBRARY) || !L.entry) return MV_ENOEXEC;
 	mv_forbid();
@@ -84,37 +187,94 @@ int32_t mv_exec(const struct mv_exec *ue)
 	uint32_t n = ue->size < sizeof e ? ue->size : sizeof e;
 	for (uint32_t i = 0; i < n; i++) ((uint8_t *)&e)[i] = ((const uint8_t *)ue)[i];
 	if (!e.path) return MV_EINVAL;
-	if (e.cwd || (e.flags & MV_EXEC_DETACH)) return MV_ENOSYS;
-	for (int i = 0; i < 3; i++)
-		if (n >= offsetof(struct mv_exec, flags) && e.fd[i] != -1 && e.fd[i] != i) return MV_ENOSYS;
+	if (n < offsetof(struct mv_exec, flags)) e.fd[0] = e.fd[1] = e.fd[2] = -1;   /* an older structure: the same numbers */
+	if (e.flags & ~MV_EXEC_DETACH) return MV_EINVAL;
+	__mv_lib_gc();                          /* libraries of children nobody reaped (detached ones) */
+	/* the child's 0-2: the console, or a descriptor of fs it will name too (the caller's, checked now) */
+	mv_tid_t self = K_PUB->cur->process;
+	uint32_t ccon = 0, mycon = __mv_con_of(self);
+	int32_t map[3];
+	for (int i = 0; i < 3; i++) {
+		int32_t src = e.fd[i] == -1 ? i : e.fd[i];
+		map[i] = -1;
+		if (src < 0 || src >= 32) return MV_EBADF;
+		if (mycon >> src & 1) { ccon |= 1u << i; continue; }
+		struct mv_stat st = { 8 };
+		int32_t r = __mv_fs_fstat(src, &st);
+		if (r == 0) map[i] = src;
+		else if (e.fd[i] != -1) return r == MV_ENOSYS ? MV_EBADF : r;   /* given, but not open */
+	}
+	/* its directory: the given one (checked) or the caller's */
+	char *dir = mv_alloc(512, 0);
+	if (!dir) return MV_ENOMEM;
+	int32_t dl = e.cwd ? __mv_fs_realdir(e.cwd, dir, 512) : mv_getcwd(dir, 512);
+	if (dl == MV_ENOSYS && !e.cwd) dl = -1;  /* no fs: no directories */
+	else if (dl < 0) { mv_free(dir); return dl; }
 	uint32_t len, stack;
 	uint16_t fl;
 	uint8_t lid;
-	const uint8_t *f = __mv_file(e.path, &len);
-	if (!f) return MV_ENOENT;
-	if (mvx2_peek(f, len, &stack, &fl, &lid) || (fl & MVX2_F_LIBRARY)) return MV_ENOEXEC;
+	uint8_t *own = 0;
+	const uint8_t *f;
+	const char *path = e.path;
+	char *cand = 0;                         /* the file PATH found */
+	if (has_slash(path)) {
+		int32_t r = __mv_file_read(path, &own, &len);
+		if (r) { mv_free(dir); return r; }
+		f = own;
+	} else if (!(f = __mv_file(path, &len))) {
+		/* not in the pack of the OS image: the directories of PATH, the name as it is, then with .mvx */
+		int32_t r = MV_ENOENT;
+		const char *pp = mv_getenv("PATH");
+		uint32_t nl = slen(path);
+		int ext = nl > 4 && path[nl - 4] == '.' && path[nl - 3] == 'm' && path[nl - 2] == 'v' && path[nl - 1] == 'x';
+		if (pp && !(cand = mv_alloc(512, 0))) r = MV_ENOMEM;
+		while (cand && *pp && r == MV_ENOENT) {
+			uint32_t dl2 = 0;
+			while (pp[dl2] && pp[dl2] != ':') dl2++;
+			if (dl2 && dl2 + 1 + nl + 5 <= 512) {
+				for (uint32_t i = 0; i < dl2; i++) cand[i] = pp[i];
+				cand[dl2] = '/';
+				for (uint32_t i = 0; i <= nl; i++) cand[dl2 + 1 + i] = path[i];
+				r = __mv_file_read(cand, &own, &len);
+				if ((r == MV_ENOENT || r == MV_ENOTDIR || r == MV_EISDIR) && !ext) {
+					const char *x = ".mvx";
+					for (uint32_t i = 0; i < 5; i++) cand[dl2 + 1 + nl + i] = x[i];
+					r = __mv_file_read(cand, &own, &len);
+				}
+				if (r == MV_ENOTDIR || r == MV_EISDIR) r = MV_ENOENT;   /* not a program here: on */
+			}
+			pp += dl2;
+			if (*pp) pp++;
+		}
+		if (r) { mv_free(cand); mv_free(dir); return r; }
+		f = own;
+		path = cand;
+	}
+	if (mvx2_peek(f, len, &stack, &fl, &lid) || (fl & MVX2_F_LIBRARY)) { mv_free(own); mv_free(cand); mv_free(dir); return MV_ENOEXEC; }
 	if (stack && stack < MIN_STACK) stack = MIN_STACK;
 
 	/* the block: header, argv[], envp[], the strings */
 	static const char *const none[1] = { 0 };
 	const char *const *argv = e.argv ? e.argv : none;
-	struct pblk *me = mine();
-	const char *const *envp = e.envp ? e.envp : me ? me->envp : none;
-	uint32_t argc = 0, envc = 0, sz = sizeof(struct pblk) + slen(e.path) + 1;
+	const char *const *envp = e.envp ? e.envp : env_of(self);
+	uint32_t argc = 0, envc = 0, sz = sizeof(struct pblk) + slen(path) + 1;
 	while (argv[argc]) sz += slen(argv[argc++]) + 1;
 	while (envp[envc]) sz += slen(envp[envc++]) + 1;
-	if (!argc) sz += slen(e.path) + 1;      /* no argv: argv[0] = the path */
+	if (!argc) sz += slen(path) + 1;        /* no argv: argv[0] = the path */
 	sz += 4 * (argc + 1 + 1 + envc + 1);
+	if (dl >= 0) sz += (uint32_t)dl + 1;
 	struct pblk *b = mv_alloc(sz, 0);
-	if (!b) return MV_ENOMEM;
+	if (!b) { mv_free(own); mv_free(cand); mv_free(dir); return MV_ENOMEM; }
 	b->magic = PB_MAGIC;
+	b->file = own;
+	b->file_len = len;
 	b->parent = mv_task_self();
 	b->argv = (const char **)(b + 1);
 	b->envp = b->argv + (argc ? argc : 1) + 1;
 	char *s = (char *)(b->envp + envc + 1);
 	b->argc = (int32_t)(argc ? argc : 1);
 	for (uint32_t i = 0; i < (argc ? argc : 1) + envc; i++) {
-		const char *from = i < argc ? argv[i] : !argc && !i ? e.path : envp[i - (argc ? argc : 1)];
+		const char *from = i < argc ? argv[i] : !argc && !i ? path : envp[i - (argc ? argc : 1)];
 		const char **to = i < (argc ? argc : 1) ? &b->argv[i] : &b->envp[i - (argc ? argc : 1)];
 		*to = s;
 		for (uint32_t k = 0; (*s++ = from[k]); k++) ;
@@ -122,15 +282,24 @@ int32_t mv_exec(const struct mv_exec *ue)
 	b->argv[b->argc] = 0;
 	b->envp[envc] = 0;
 	b->path = s;
-	for (uint32_t k = 0; (*s++ = e.path[k]); k++) ;
-	const char *name = e.path;
-	for (const char *p = e.path; *p; p++) if (*p == '/') name = p + 1;
+	for (uint32_t k = 0; (*s++ = path[k]); k++) ;
+	b->cwd = 0;
+	if (dl >= 0) { b->cwd = s; for (uint32_t k = 0; (*s++ = dir[k]); k++) ; }
+	b->end = s;
+	mv_free(dir);
+	mv_free(cand);
+	path = b->path;
+	b->con = ccon;
+	for (int i = 0; i < 3; i++) b->map[i] = map[i];
+	const char *name = path;
+	for (const char *p = path; *p; p++) if (*p == '/') name = p + 1;
 
 	struct mv_spawn sp = { sizeof sp, __mv_proc_start, b, stack, e.priority, { 1, 0, 0 }, name };   /* reserved[0] 1: a new process */
 	mv_forbid();                            /* the child does not run before it owns its block */
 	mv_tid_t t = mv_task_spawn(&sp);
-	if (t < 0) { mv_permit(); mv_free(b); return t; }
+	if (t < 0) { mv_permit(); mv_free(own); mv_free(b); return t; }
 	mv_mem_give(b, t);
+	if (own) mv_mem_give(own, t);
 	procs[t & 0xFF].id = t;
 	procs[t & 0xFF].pproc = K_PUB->cur->process;
 	procs[t & 0xFF].b = b;
@@ -157,6 +326,12 @@ int32_t mv_exec(const struct mv_exec *ue)
 	}
 	/* the MV_SIG_CHILD it took may have been another child's end too: give it back (a spurious wake
 	 * is harmless, mv_proc_wait reaps before it waits) */
+	if (e.flags & MV_EXEC_DETACH) {         /* nobody waits for it: the kernel frees it at its end */
+		mv_forbid();
+		if (procs[t & 0xFF].id == t) procs[t & 0xFF].pproc = 0;   /* its entry stays: its block, its environment */
+		__mv_detach(t);
+		mv_permit();
+	}
 	procs[t & 0xFF].given = 1;
 	if (got) mv_signal(mv_task_self(), MV_SIG_CHILD);
 	return t;
@@ -208,12 +383,8 @@ int32_t mv_proc_args(const char *const **argv)
 
 const char *mv_getenv(const char *name)
 {
-	struct pblk *b = mine();
-	if (!b || !name) return 0;
-	for (const char **e = b->envp; *e; e++) {
-		uint32_t k = 0;
-		while (name[k] && (*e)[k] == name[k]) k++;
-		if (!name[k] && (*e)[k] == '=') return *e + k + 1;
-	}
+	if (!name || !*name) return 0;
+	for (const char *const *e = env_of(K_PUB->cur->process); *e; e++)
+		if (env_match(*e, name)) return *e + slen(name) + 1;
 	return 0;
 }

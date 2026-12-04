@@ -96,6 +96,7 @@ static void task_end(struct k_task *t, int32_t code)
 	if (t->wait_obj) k_obj_unwait(t);
 	t->state = T_DONE;
 	t->exit_code = code;
+	K_PUB->ended++;
 	k_unlock(s);
 	k_obj_task_end(t);
 	k_mem_free_owner(t->id);        /* its stack too: the kernel does not run on it */
@@ -223,8 +224,6 @@ static void tick(void)
 	if (c && !guards_ok(c)) need = 1;    /* k_schedule ends it */
 }
 
-__attribute__((weak)) void k_driver_irq(uint16_t st) { (void)st; }
-
 /* mv_signal from supervisor mode (entry.S k_super_trap): a driver's interrupt handler */
 int32_t k_super_signal(uint32_t *a)
 {
@@ -351,9 +350,12 @@ static int32_t c_spawn(uint32_t *a, struct k_task *c)
 	const uint8_t *s = (const uint8_t *)u;
 	for (uint32_t i = 0; i < n; i++) ((uint8_t *)&sp)[i] = s[i];
 	if (!sp.entry) return MV_EINVAL;
-	/* reserved[0] bit 0: a new process (dos's mv_exec, О2; the kernel tests) */
+	/* reserved[0] bit 0: a new process (dos's mv_exec, О2; the kernel tests); bit 1: a task of the
+	 * system (dos's fs task, О3): mv_task_kill refuses it */
 	mv_tid_t process = (sp.reserved[0] & 1) ? 0 : c->process;
-	return spawn(sp.entry, sp.arg, sp.stack_size, sp.priority, sp.name, process, c->id);
+	mv_tid_t id = spawn(sp.entry, sp.arg, sp.stack_size, sp.priority, sp.name, process, c->id);
+	if (id > 0 && (sp.reserved[0] & 2)) k_find(id)->flags |= K_TF_SYSTEM;
+	return id;
 }
 
 static int32_t c_exit(uint32_t *a, struct k_task *c)
@@ -388,10 +390,25 @@ static int32_t c_reap(uint32_t *a, struct k_task *c)       /* (id, int32_t *code
 	return MV_EAGAIN;
 }
 
+/* (id): a child process of the caller's process is no longer its: nobody reaps it, nobody gets
+ * MV_SIG_CHILD; it is freed at its end, like an orphan (one that has ended already: at once) */
+static int32_t c_detach(uint32_t *a, struct k_task *c)
+{
+	struct k_task *t = k_find((mv_tid_t)a[0]);
+	if (!t || t->id != t->process) return MV_ESRCH;
+	if (t->pproc != c->process) return MV_EPERM;
+	if (t->state == T_DONE) { t->state = T_FREE; return 0; }
+	t->pproc = 0;
+	t->parent = 0;
+	t->joiner = 0;
+	return 0;
+}
+
 static int32_t c_kill(uint32_t *a, struct k_task *c)
 {
 	struct k_task *t = k_find((mv_tid_t)a[0]);
 	if (!t || t->state == T_DONE) return MV_ESRCH;
+	if (t->flags & K_TF_SYSTEM) return MV_EPERM;
 	task_end(t, MV_EXIT_KILLED);
 	return c->state == T_DONE ? K_GONE : 0;
 }
@@ -596,7 +613,7 @@ int32_t k_call(void)
 	struct k_task *c = CUR;
 	uint32_t n = c->ctx.d[0];
 	uint32_t *a = (uint32_t *)(c->ctx.usp + 4);    /* above the return address of the exec stub */
-	k_fn f = n < K_PORT_CREATE ? calls[n] : n <= K_CLOCKSET ? k_obj_calls[n - K_PORT_CREATE] : n == K_PEXIT ? c_pexit : 0;
+	k_fn f = n < K_PORT_CREATE ? calls[n] : n <= K_CLOCKSET ? k_obj_calls[n - K_PORT_CREATE] : n == K_PEXIT ? c_pexit : n == K_DETACH ? c_detach : 0;
 	int32_t r = f ? f(a, c) : MV_ENOSYS;
 	if (c->state == T_RUN) {                /* waiting: whoever wakes it writes d0; ended: nothing */
 		c->ctx.d[0] = (uint32_t)r;
@@ -623,7 +640,7 @@ void k_main(void)
 	kprintf("Malvina OS kernel 0.1: %d tasks, heap %d KB\n", K_TASKS, (0x400000 - (uint32_t)__bss_end) / 1024);
 	spawn(k_init_task, 0, 0, MV_PRI_NORMAL, "init", 0, 0);
 	SYS_IRQ_STAT = 0x3F;
-	SYS_IRQ_MASK = IRQ_TIMER;
+	SYS_IRQ_MASK = IRQ_TIMER | IRQ_BLK;      /* BLK: drv.c, for dos's fs task (О3) */
 	SYS_TIMER = K_TICK_US;
 	p->magic = K_PUB_MAGIC;
 }

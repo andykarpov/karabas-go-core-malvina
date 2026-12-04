@@ -1,4 +1,5 @@
 /* Malvina emulator: memory map, SYS / INPUT / BLK / VIDEO registers, interrupts. See docs/HW.md. */
+#include <stdlib.h>
 #include <string.h>
 #include "malvina.h"
 #include "musashi/m68k.h"
@@ -18,7 +19,7 @@ void machine_reset(void)
 	snd_model_reset(&M->snd);
 	M->midi_head = M->midi_count = 0;
 	M->kbd_head = M->kbd_count = 0;
-	M->blk_status = M->disk ? 4 : 0;
+	M->blk_status = 0;
 	M->blit_busy = 0;
 	M->vram_bank = 0;
 	M->mode = M->mode_live = 0;
@@ -95,23 +96,81 @@ void input_mouse(int dx, int dy, int buttons, int wheel)
 
 /* ---------------------------------------------------------------- BLK */
 
+static int disk_there(void) { return M->two_disks || M->med[0].present; }   /* STATUS bit 2 */
+
+/* the service sector of the two-disk mode (sdk/os/include/os/sd2svc.h): big-endian */
+static void put32(uint8_t *p, uint32_t v) { p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v; }
+static void svc_sector(uint8_t *p)
+{
+	memset(p, 0, 512);
+	put32(p, 0x4D564432);                   /* 'MVD2' */
+	p[4] = 0; p[5] = 1;                     /* version */
+	p[6] = 0; p[7] = 26;                    /* bytes valid */
+	put32(p + 8, M->med[0].present ? M->med[0].sectors : 0);
+	put32(p + 12, M->med[0].changes);
+	put32(p + 16, M->med[1].present ? M->med[1].sectors : 0);
+	put32(p + 20, M->med[1].changes);
+}
+
+static uint32_t file_sectors(FILE *f) { fseeko(f, 0, SEEK_END); return (uint32_t)(ftello(f) / 512); }
+
+/* "swap" (the other file), "eject", "insert": what the OSD / a card slot does on the board */
+static void blk_media(int d, const char *what)
+{
+	struct medium *m = &M->med[d];
+	int k = m->cur;
+	if (!strcmp(what, "swap")) do k = (k + 1) % 4; while (!m->f[k] && k != m->cur);
+	if (!strcmp(what, "swap") && k != m->cur) { m->cur = k; m->present = 1; }
+	else if (!strcmp(what, "eject")) m->present = 0;
+	else if (!strcmp(what, "insert") && m->f[m->cur]) m->present = 1;
+	else { fprintf(stderr, "EMU MEDIA: cannot %s %s\n", what, d ? "sd2" : "disk"); return; }
+	if (m->present) m->sectors = file_sectors(m->f[m->cur]);
+	m->changes++;
+	m->latch = 1;           /* every change after the load (the firmware: all but a medium's first mount) */
+}
+
 static void blk_cmd(int cmd)
 {
-	uint32_t n = M->blk_count;
+	uint32_t n = M->blk_count, lba = M->blk_lba;
 	M->blk_status &= ~2;
-	if (!M->disk || (cmd != 1 && cmd != 2) || M->blk_lba + n > M->disk_sectors ||
-	    M->blk_addr + n * 512u > SRAM_SIZE || (M->blk_addr & 1)) {
+	struct medium *m = &M->med[0];
+	int bad = !disk_there() || (cmd != 1 && cmd != 2) || M->blk_addr + n * 512u > SRAM_SIZE || (M->blk_addr & 1);
+	if (!bad && M->two_disks && lba == 0xFFFFFFFEu && n == 1) {     /* the service sector */
+		if (cmd != 1) bad = 1;
+		else {
+			svc_sector(M->sram + M->blk_addr);
+			M->med[0].latch = M->med[1].latch = 0;
+			M->blk_status |= 1;
+			M->blk_done_us = (uint64_t)(machine_now_us() + 300.0);
+			return;
+		}
+	}
+	if (!bad && M->two_disks && lba >= 0x80000000u) { m = &M->med[1]; lba -= 0x80000000u; }
+	if (!bad && ((uint64_t)lba + n > (m->present ? m->sectors : 0) || (M->two_disks && lba + (uint64_t)n > 0x80000000u)))
+		bad = 1;
+	if (!bad && cmd == 2 && m->latch) bad = 1;      /* the medium changed: no write until the service sector is read */
+	if (bad) {
 		M->blk_status |= 2;
 		raise(IRQ_BLK);
 		return;
 	}
-	fseek(M->disk, (long)M->blk_lba * 512, SEEK_SET);
+	FILE *f = m->f[m->cur];
+	fseeko(f, (off_t)lba * 512, SEEK_SET);
 	size_t r;
 	if (cmd == 1)
-		r = fread(M->sram + M->blk_addr, 512, n, M->disk);
-	else {
-		r = fwrite(M->sram + M->blk_addr, 512, n, M->disk);
-		fflush(M->disk);
+		r = fread(M->sram + M->blk_addr, 512, n, f);
+	else if (M->blk_cut > 0 && M->blk_written + (long)n >= M->blk_cut) {
+		/* a power cut: the sectors up to the N-th reach the disk, then the machine is gone */
+		size_t k = (size_t)(M->blk_cut - M->blk_written);
+		r = fwrite(M->sram + M->blk_addr, 512, k, f);
+		fflush(f);
+		fflush(stdout);
+		fprintf(stderr, "BLK CUT after %ld sector writes\n", M->blk_cut);
+		exit(3);
+	} else {
+		r = fwrite(M->sram + M->blk_addr, 512, n, f);
+		fflush(f);
+		M->blk_written += n;
 	}
 	if (r != n)
 		M->blk_status |= 2;
@@ -177,9 +236,9 @@ static uint16_t io_read(uint32_t a)
 		case 0x04: return (uint16_t)(M->blk_addr >> 16);
 		case 0x06: return (uint16_t)M->blk_addr;
 		case 0x08: return M->blk_count;
-		case 0x0C: return M->blk_status;
-		case 0x10: return (uint16_t)(M->disk_sectors >> 16);
-		case 0x12: return (uint16_t)M->disk_sectors;
+		case 0x0C: return (uint16_t)(M->blk_status | (disk_there() ? 4 : 0));
+		case 0x10: return (uint16_t)((M->two_disks ? 0xFFFFFFFFu : M->med[0].present ? M->med[0].sectors : 0) >> 16);
+		case 0x12: return (uint16_t)(M->two_disks ? 0xFFFFFFFFu : M->med[0].present ? M->med[0].sectors : 0);
 		}
 		break;
 	case 0xE10000: case 0xE11000: {
@@ -203,6 +262,17 @@ static uint16_t io_read(uint32_t a)
 
 static void set_hi(uint32_t *r, uint16_t v) { *r = (*r & 0xFFFF) | ((uint32_t)v << 16); }
 static void set_lo(uint32_t *r, uint16_t v) { *r = (*r & 0xFFFF0000u) | v; }
+
+/* the debug console's lines: "EMU MEDIA disk|sd2 swap|eject|insert" changes a medium (the tests) */
+static void dbg_line_byte(int c)
+{
+	if (c != '\n') { if (M->dbg_len < (int)sizeof M->dbg_line - 1) M->dbg_line[M->dbg_len++] = (char)c; return; }
+	M->dbg_line[M->dbg_len] = 0;
+	M->dbg_len = 0;
+	char d[8], w[8];
+	if (sscanf(M->dbg_line, "EMU MEDIA %7s %7s", d, w) == 2 && (!strcmp(d, "disk") || !strcmp(d, "sd2")))
+		blk_media(!strcmp(d, "sd2"), w);
+}
 
 static void io_write(uint32_t a, uint16_t v)
 {
@@ -231,6 +301,7 @@ static void io_write(uint32_t a, uint16_t v)
 			}
 			fputc(v & 0xFF, stdout);
 			fflush(stdout);
+			dbg_line_byte(v & 0xFF);
 			break;
 		}
 		break;

@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include "ff.h"
+#include "mv.h"
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -98,6 +99,7 @@ int main(void)
 	CHECK(count == 2, "%d entries", count);
 	CHECK(ctor_ran, "constructor not run");
 	atexit(at_end);
+	printf("disk: %lu sectors\n", (unsigned long)mv_blk_sectors());   /* the two-disk mode too: the image's own size */
 	printf("FSTEST %s\n", fails ? "FAIL" : "OK");
 	/* left open: exit() flushes the FILE, _exit closes the file (the host must see the bytes) */
 	FILE *keep = fopen("unclosed.txt", "w");

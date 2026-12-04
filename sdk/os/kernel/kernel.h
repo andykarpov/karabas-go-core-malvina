@@ -59,7 +59,7 @@ struct k_task {
 	uint8_t state;                  /* T_* */
 	int8_t priority;
 	uint8_t slice;                  /* ticks left of its slice */
-	uint8_t pad;
+	uint8_t flags;                  /* K_TF_* */
 	uint32_t sig_alloc;             /* allocated signal bits (0-15 always) */
 	uint32_t sig_recv;
 	uint32_t sig_wait;              /* T_WAIT: the mask it waits for */
@@ -80,6 +80,7 @@ struct k_task {
 	void *libc;                     /* the first task of a process: libc's block of the process (exec __mv_proc_libc) */
 	char name[32];                  /* last: gdb.c finds it at task_size - 32 */
 };
+#define K_TF_SYSTEM 0x01                /* a task of the system (dos's fs): mv_task_kill refuses it */
 #include <stddef.h>
 #include "os/kabi.h"
 _Static_assert(offsetof(struct k_task, id) == MV_KTASK_ID, "kabi.h");
@@ -102,6 +103,9 @@ struct k_pub {                          /* at 0x000400, fixed layout: exec and d
 	volatile uint32_t time_lo_last; /* SYS.US when time_hi was last checked */
 	volatile uint32_t irqs;         /* interrupts handled */
 	volatile uint32_t irq_us;       /* microseconds spent in them (the load of the system, a task monitor) */
+	volatile mv_tid_t blk_task;     /* dos's fs task (О3): the BLK interrupt signals it blk_mask */
+	volatile uint32_t blk_mask;
+	volatile uint32_t ended;        /* + 1 at the end of every task: fs looks for dead owners only after one */
 };
 #define K_PUB ((struct k_pub *)0x400)
 
@@ -110,7 +114,7 @@ void k_schedule(void);                  /* entry.S, with interrupts masked */
 void k_idle(void);                      /* entry.S: stop until an interrupt, masked again after it */
 int32_t k_call(void);                   /* entry.S: TRAP #0 from user mode */
 void k_irq(uint32_t level);             /* entry.S: an interrupt (user mode or nested) */
-void k_driver_irq(uint16_t st);         /* the drivers' part of an interrupt (weak; О3: input, disk ...) */
+void k_driver_irq(uint16_t st);         /* the drivers' part of an interrupt (drv.c: disk; О4: input ...) */
 int32_t k_super_signal(uint32_t *a);    /* entry.S: mv_signal from supervisor mode */
 void k_exception(uint32_t vector);      /* entry.S: an exception in user mode */
 void k_panic(uint32_t vector, uint32_t pc, uint32_t sr);  /* in supervisor mode: halts */

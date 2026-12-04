@@ -20,6 +20,16 @@
  * --no-eot                EOT does not stop the run (a program returning to the boot ROM loader)
  * --debug-fifo MS         SYS.DEBUG as on the board: a 256-byte FIFO the MCU empties every MS ms; a byte
  *            written into a full one is lost, "DEBUG FIFO: N bytes lost" on stderr at the end (О2)
+ * --blk-cut N            a power cut after N sector writes to the disk (those reach it, the next do not):
+ *            "BLK CUT after N sector writes" on stderr, exit code 3. N = -1: no cut, "BLK WRITES <count>"
+ *            on stderr at the end (О3: tests/o3fs/cut.sh)
+ * --sd2 file|none        the two-disk mode of BLK (docs/HW.md, О3.6): SD2 behind the image at 80000000,
+ *            the service sector at FFFFFFFE, SECTORS = FFFFFFFF; "none": no card
+ * --disk-alt / --sd2-alt file   another medium (up to 3 each): the debug console line "EMU MEDIA disk|sd2
+ *            swap|eject|insert" puts in the next one / takes the medium out / puts it back (its counter + 1,
+ *            its writes refused until the service sector is read, docs/HW.md)
+ * --blk-latched           start with the write latch set on both disks, as an OS leaves it
+ *            when a medium changed before a machine reset (the latch outlives the reset)
  * Exit code: 0; the ROM may stop the run early by writing 0x04 (EOT) to SYS.DEBUG.
  */
 #include <stdlib.h>
@@ -115,7 +125,7 @@ static int load_mvx(const char *path, uint32_t *entry, uint32_t *stack)
 
 int main(int argc, char **argv)
 {
-	const char *rom = NULL, *disk = NULL, *final_shot = NULL, *wav = NULL, *midi = NULL, *prog = NULL, *prof = NULL;
+	const char *rom = NULL, *disk = NULL, *sd2 = NULL, *media[2][4] = { { 0 } }, *final_shot = NULL, *wav = NULL, *midi = NULL, *prog = NULL, *prof = NULL;
 	int frames = 60, stats = 0, gdb_port = 0, window = 0, scale = 1, frames_given = 0;
 	M = calloc(1, sizeof *M);
 	M->mhz = 58.0;
@@ -124,6 +134,15 @@ int main(int argc, char **argv)
 		const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
 		if (!strcmp(a, "--rom") && v) { rom = v; i++; }
 		else if (!strcmp(a, "--disk") && v) { disk = v; i++; }
+		else if ((!strcmp(a, "--disk-alt") || !strcmp(a, "--sd2-alt")) && v) {
+			int d = a[2] == 's', k = 1;
+			while (k < 4 && media[d][k]) k++;
+			if (k == 4) { fprintf(stderr, "%s: at most 3\n", a); return 1; }
+			media[d][k] = v;
+			i++;
+		}
+		else if (!strcmp(a, "--sd2") && v) { sd2 = v; i++; }
+		else if (!strcmp(a, "--blk-latched")) M->med[0].latch = M->med[1].latch = 1;
 		else if (!strcmp(a, "--frames") && v) { frames = atoi(v); frames_given = 1; i++; }
 #ifdef WITH_SDL
 		else if (!strcmp(a, "--window")) window = 1;
@@ -143,6 +162,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--quiet")) M->quiet = 1;
 		else if (!strcmp(a, "--no-eot")) M->no_eot = 1;
 		else if (!strcmp(a, "--debug-fifo") && v) { M->dbg_period_us = atof(v) * 1000; i++; }
+		else if (!strcmp(a, "--blk-cut") && v) { M->blk_cut = atol(v); i++; }
 		else if (!strcmp(a, "--wav") && v) { wav = v; i++; }
 		else if (!strcmp(a, "--midi") && v) { midi = v; i++; }
 		else if (!strcmp(a, "--load") && v) { prog = v; i++; }
@@ -162,12 +182,15 @@ int main(int argc, char **argv)
 	}
 	uint32_t prog_entry = 0, prog_stack = 0;
 	if (prog && load_mvx(prog, &prog_entry, &prog_stack)) return 1;
-	if (disk) {
-		M->disk = fopen(disk, "r+b");
-		if (!M->disk) { perror(disk); return 1; }
-		fseek(M->disk, 0, SEEK_END);
-		M->disk_sectors = (uint32_t)(ftell(M->disk) / 512);
-	}
+	media[0][0] = disk;
+	media[1][0] = sd2 && strcmp(sd2, "none") ? sd2 : NULL;
+	M->two_disks = sd2 != NULL;
+	for (int d = 0; d < 2; d++)
+		for (int k = 0; k < 4; k++) {
+			if (!media[d][k]) continue;
+			if (!(M->med[d].f[k] = fopen(media[d][k], "r+b"))) { perror(media[d][k]); return 1; }
+			if (!k) { M->med[d].present = 1; fseeko(M->med[d].f[0], 0, SEEK_END); M->med[d].sectors = (uint32_t)(ftello(M->med[d].f[0]) / 512); }
+		}
 
 	if (prof) { prof_sram = calloc(SRAM_SIZE / 2, 4); prof_rom = calloc(ROM_SIZE / 2, 4); }
 	if (wav) snd_open_wav(wav);
@@ -260,6 +283,7 @@ int main(int argc, char **argv)
 				fprintf(stderr, "  blit %-8s %10llu px\n", names[i], (unsigned long long)M->blit_px[i]);
 	}
 	if (M->dbg_lost) fprintf(stderr, "DEBUG FIFO: %llu bytes lost\n", M->dbg_lost);
+	if (M->blk_cut < 0) fprintf(stderr, "BLK WRITES %ld\n", M->blk_written);
 	return 0;
 }
 

@@ -565,21 +565,20 @@ def kg2_loader(cfg, strings):
             return None
         loader = { k2: cfg[k1] for k1, k2 in (("dir", "dir"), ("extensions", "exts"), ("filename", "file"),
                                                ("save_dir", "save_dir")) if k1 in cfg }
-    unknown = set(loader) - { "dir", "exts", "extensions", "file", "filename", "autoload", "save_dir", "save_name" }
+    unknown = set(loader) - { "dir", "exts", "extensions", "file", "filename", "autoload", "save_dir",
+                              "save_name" }
     if unknown:
         fail("loader: unknown keys %s" % ", ".join(sorted(unknown)))
     files = kg2_files("loader file", loader.get("file", loader.get("filename")))
-    # karabas (ocean240): "save_name" -> the 14-byte record (firmware kg2_format.h KG2_LOADER_SIZE_NAME): the name
-    # of the backup RAM files of the core (<save dir>/<save_name>.sav), whatever file was loaded
-    save_name = loader.get("save_name")
-    size = 14 if save_name else 12
-    head = struct.pack('<HHHHBBH', size, strings.ref(kg2_path("loader dir", loader.get("dir", ""))),
+    # save_name: the backup RAM file of every game (<save_name>.sav), not named by the game
+    save_name = loader.get("save_name", "")
+    kg2_ascii("loader save_name", save_name, 32)
+    if "/" in save_name or "\\" in save_name or save_name.strip() != save_name:
+        fail("loader save_name: '%s' must be a file name, without a dir" % save_name)
+    head = struct.pack('<HHHHBBHH', 14, strings.ref(kg2_path("loader dir", loader.get("dir", ""))),
                        strings.ref(kg2_exts("loader", loader.get("exts", loader.get("extensions")))),
                        strings.ref(kg2_path("loader save_dir", loader.get("save_dir", ""))),
-                       1 if loader.get("autoload", True) else 0, len(files), size)
-    if save_name:
-        kg2_ascii("loader save_name", save_name, 32)
-        head += struct.pack('<H', strings.ref(save_name))
+                       1 if loader.get("autoload", True) else 0, len(files), 14, strings.ref(save_name))
     return head + b''.join(struct.pack('<H', strings.ref(f)) for f in files)
 
 def kg2_option_list(where, item):
@@ -729,10 +728,14 @@ def kg2_osd(cfg, board, strings):
                 if t != 'F':
                     fail("%s: only F items can be read-only" % where)
                 flags |= 2
+            if item.get("sd2"):
+                if t != 'F' or item.get("physical"):
+                    fail("%s: only F items without \"physical\" can have \"sd2\"" % where)
+                flags |= 16
             if item.get("autoload"):
                 flags |= 4
         else:
-            for k in ("slot", "exts", "extensions", "dir", "file", "filename", "physical", "readonly", "autoload"):
+            for k in ("slot", "exts", "extensions", "dir", "file", "filename", "physical", "readonly", "sd2", "autoload"):
                 if k in item:
                     fail("%s: \"%s\" is for F / FL items" % (where, k))
         p["flags"] = flags

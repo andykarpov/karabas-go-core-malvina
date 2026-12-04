@@ -30,6 +30,7 @@ typedef int32_t mv_err_t;               /* >= 0 ok, < 0 MV_E* */
 #define MV_EFAULT   -14                 /* a bad pointer (best effort: no MMU) */
 #define MV_EBUSY    -16                 /* in use (a layer, a sprite, a volume) */
 #define MV_EEXIST   -17                 /* already exists */
+#define MV_EXDEV    -18                 /* a rename across volumes (О3.6) */
 #define MV_ENOTDIR  -20
 #define MV_EISDIR   -21
 #define MV_EINVAL   -22                 /* a bad argument */

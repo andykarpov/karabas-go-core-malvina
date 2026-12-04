@@ -1,8 +1,14 @@
-/* Malvina OS libc (О2): the POSIX calls picolibc's stdio makes (bufio: read / write / lseek / close),
- * on the descriptors of dos. errno = -MV_E* (the codes are POSIX numbers). */
+/* Malvina OS libc (О2, О3.5): the POSIX calls on the descriptors, names and environment of dos: those
+ * picolibc's stdio makes (bufio: read / write / lseek / close; fopen: open; remove: unlink) and those a
+ * program calls itself (stat, mkdir, opendir ...). errno = -MV_E* (the codes are POSIX numbers). The
+ * environment is the OS's (mv_getenv / mv_setenv): no environ, no putenv. */
 #include <unistd.h>
 #include <stdlib.h>
+#include <stdarg.h>
+#include <string.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <dirent.h>
 #include <sys/stat.h>
 #include "exec.h"
 #include "dos.h"
@@ -13,6 +19,8 @@ ssize_t read(int fd, void *buf, size_t n) { int32_t r = mv_read(fd, buf, n); ret
 ssize_t write(int fd, const void *buf, size_t n) { int32_t r = mv_write(fd, buf, n); return r < 0 ? fail(r) : r; }
 int close(int fd) { int32_t r = mv_close(fd); return r < 0 ? fail(r) : 0; }
 int isatty(int fd) { return mv_isatty(fd) == 1; }
+int dup(int fd) { int32_t r = mv_dup(fd); return r < 0 ? fail(r) : r; }
+int dup2(int fd, int to) { int32_t r = mv_dup2(fd, to); return r < 0 ? fail(r) : r; }
 
 off_t lseek(int fd, off_t offset, int whence)
 {
@@ -21,7 +29,116 @@ off_t lseek(int fd, off_t offset, int whence)
 	return r < 0 ? fail(r) : (off_t)pos;
 }
 
-int fstat(int fd, struct stat *st) { (void)fd; (void)st; return fail(MV_ENOSYS); }   /* О3 (mv_fstat) */
+static int ok(int32_t r) { return r < 0 ? fail(r) : 0; }
+
+int open(const char *path, int flags, ...)
+{
+	va_list ap;
+	va_start(ap, flags);
+	unsigned mode = (flags & O_CREAT) ? va_arg(ap, unsigned) : 0;
+	va_end(ap);
+	int32_t r = mv_open(path, (uint32_t)flags, mode);
+	return r < 0 ? fail(r) : r;
+}
+
+static int st_from(int32_t r, const struct mv_stat *m, struct stat *st)
+{
+	if (r < 0) return fail(r);
+	memset(st, 0, sizeof *st);
+	st->st_dev = m->volume;
+	st->st_mode = m->mode;
+	st->st_nlink = 1;
+	st->st_size = (off_t)m->bytes;
+	st->st_blksize = 512;
+	st->st_blocks = (blkcnt_t)((m->bytes + 511) / 512);
+	st->st_mtim.tv_sec = st->st_atim.tv_sec = st->st_ctim.tv_sec = m->mtime;
+	return 0;
+}
+int stat(const char *path, struct stat *st)
+{
+	struct mv_stat m; m.size = sizeof m;
+	return st_from(mv_stat(path, &m), &m, st);
+}
+int lstat(const char *path, struct stat *st) { return stat(path, st); }    /* FAT: no links */
+int fstat(int fd, struct stat *st)
+{
+	struct mv_stat m; m.size = sizeof m;
+	return st_from(mv_fstat(fd, &m), &m, st);
+}
+int mkdir(const char *path, mode_t mode) { return ok(mv_mkdir(path, mode)); }
+int rmdir(const char *path) { return ok(mv_rmdir(path)); }
+int unlink(const char *path) { return ok(mv_unlink(path)); }
+int rename(const char *from, const char *to) { return ok(mv_rename(from, to)); }
+int chdir(const char *path) { return ok(mv_chdir(path)); }
+int fsync(int fd) { return ok(mv_fsync(fd)); }
+int ftruncate(int fd, off_t n) { return n < 0 ? fail(MV_EINVAL) : ok(mv_ftruncate(fd, (uint64_t)n)); }
+int truncate(const char *path, off_t n)
+{
+	int32_t fd = mv_open(path, MV_O_WRONLY, 0);
+	if (fd < 0) return fail(fd);
+	int32_t r = n < 0 ? MV_EINVAL : mv_ftruncate(fd, (uint64_t)n);
+	mv_close(fd);
+	return ok(r);
+}
+/* buf NULL: a new one (size 0: as long as needed), as glibc does */
+char *getcwd(char *buf, size_t size)
+{
+	char *own = 0;
+	if (!buf) {
+		if (!size) size = 512;
+		if (!(buf = own = malloc(size))) { errno = ENOMEM; return 0; }
+	}
+	int32_t r = size ? mv_getcwd(buf, (uint32_t)size) : MV_EINVAL;
+	if (r < 0) { free(own); fail(r); return 0; }
+	return buf;
+}
+int access(const char *path, int mode)
+{
+	struct mv_stat m; m.size = sizeof m;
+	int32_t r = mv_stat(path, &m);
+	if (r < 0) return fail(r);
+	if ((mode & W_OK) && (m.attr & 1)) return fail(MV_EACCES);   /* FAT read-only */
+	return 0;
+}
+
+int setenv(const char *name, const char *value, int overwrite)
+{
+	if (!value) return fail(MV_EINVAL);
+	if (!overwrite && mv_getenv(name)) return 0;
+	return ok(mv_setenv(name, value));
+}
+int unsetenv(const char *name) { return ok(mv_setenv(name, 0)); }
+
+/* directories: DIR of picolibc's dirent.h, its fd a directory descriptor of dos */
+DIR *opendir(const char *path)
+{
+	int32_t dd = mv_opendir(path);
+	if (dd < 0) { fail(dd); return 0; }
+	DIR *d = malloc(sizeof *d);
+	if (!d) { mv_close(dd); errno = ENOMEM; return 0; }
+	d->fd = dd;
+	return d;
+}
+struct dirent *readdir(DIR *d)
+{
+	struct mv_dirent e; e.size = sizeof e;
+	int32_t r = mv_readdir(d->fd, &e);
+	if (r == MV_ENOENT) return 0;           /* the end: errno unchanged */
+	if (r < 0) { fail(r); return 0; }
+	d->dirent.d_ino = 0;
+	d->dirent.d_type = (e.mode & MV_S_IFMT) == MV_S_IFDIR ? DT_DIR : DT_REG;
+	strncpy(d->dirent.d_name, e.name, sizeof d->dirent.d_name - 1);
+	d->dirent.d_name[sizeof d->dirent.d_name - 1] = 0;
+	return &d->dirent;
+}
+void rewinddir(DIR *d) { mv_rewinddir(d->fd); }
+int closedir(DIR *d)
+{
+	int32_t r = mv_close(d->fd);
+	free(d);
+	return ok(r);
+}
+int dirfd(DIR *d) { return d->fd; }
 
 /* the process's id (its first task) */
 pid_t getpid(void)

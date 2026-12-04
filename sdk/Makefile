@@ -89,6 +89,10 @@ check: all $(EMU)
 	@$(MAKE) -s o2mutants
 	@$(MAKE) -s o2proc
 	@$(MAKE) -s importcheck
+	@$(MAKE) -s o3fs
+	@$(MAKE) -s o3cut
+	@$(MAKE) -s o3sd2
+	@$(MAKE) -s o3board
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -315,17 +319,17 @@ templatetest: $(LIBMV) $(LIBMVFS) $(LIBGCC) $(B)/crt0.o $(EMU)
 # os/kernel (supervisor) + os/exec (the exec library, user mode; its header from os/lib/exec.def),
 # linked with a test as the first task (k_init_task) into one .mvx: the MVX2 loader comes in О2.
 KB      := $(B)/os
-KSRC    := os/kernel/entry.S os/kernel/task.c os/kernel/mem.c os/kernel/obj.c os/kernel/kdebug.c os/exec/stubs.S os/exec/exec.c \
-           os/exec/libs.c os/exec/proc.c os/exec/pack.c os/exec/mvx2load.c
+KSRC    := os/kernel/entry.S os/kernel/task.c os/kernel/mem.c os/kernel/obj.c os/kernel/kdebug.c os/kernel/drv.c os/kernel/string.S os/exec/stubs.S os/exec/exec.c \
+           os/exec/libs.c os/exec/proc.c os/exec/pack.c os/exec/mvx2load.c os/dos/fs.c os/dos/dos.c
 KHDR    := os/kernel/kernel.h os/kernel/kcalls.h $(wildcard os/include/os/*.h)
 KCFLAGS := $(CFLAGS) -O2 -g -Werror -Wno-missing-field-initializers --param=min-pagesize=0 -Ios/include -Ios/kernel -I$(KB)   # min-pagesize: struct k_pub at 0x400 is not a null pointer
 $(KB)/exec.h: os/lib/exec.def tools/mklib.py
 	@mkdir -p $(KB)
 	@python3 tools/mklib.py $< $(KB) >/dev/null
-# dos: only the process slots so far (proc.c), the others are empty (--partial) until О3
-$(KB)/dos.h: os/lib/dos.def tools/mklib.py
+# dos: published (os/lib/dos.lock, О3); every slot has its function (the later ones: MV_ENOSYS, os/dos/dos.c)
+$(KB)/dos.h: os/lib/dos.def os/lib/dos.lock tools/mklib.py
 	@mkdir -p $(KB)
-	@python3 tools/mklib.py $< $(KB) --partial >/dev/null
+	@python3 tools/mklib.py $< $(KB) >/dev/null
 $(KB)/%.o: os/kernel/%.c $(KHDR) $(KB)/exec.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
 $(KB)/%.o: os/kernel/%.S os/kernel/kcalls.h $(KB)/exec.h
@@ -338,8 +342,18 @@ $(KB)/%.o: os/exec/%.c os/exec/libs.h os/exec/mvx2load.h os/exec/pack.h $(KHDR) 
 	$(CC) $(KCFLAGS) -Ios/exec -c -o $@ $<
 $(KB)/dos_table.o: $(KB)/dos.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/dos_table.S
+# dos's fs task (О3): FatFs with the OS's own ffconf.h (os/dos), in the kernel image
+DOSHDR  := os/dos/fs.h os/dos/ffconf.h $(FATFS)/ff.h $(FATFS)/diskio.h
+# (-Ios/dos first: CFLAGS has -Ifs, the SDK's own ffconf.h - one volume, 8 locks, no exFAT)
+$(KB)/%.o: os/dos/%.c $(DOSHDR) os/exec/libs.h $(KHDR) $(KB)/exec.h $(KB)/dos.h
+	$(CC) -Ios/dos $(KCFLAGS) -Ios/exec -I$(FATFS) -c -o $@ $<
+$(KB)/ff.o: $(FATFS)/ff.c $(DOSHDR)
+	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
+$(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
+	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
-           $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/dos_table.o
+           $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/dos_table.o \
+           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
 # the vbcc half of ktest: exec from vbcc code (+ the helper shim of tests/abitest)
@@ -544,6 +558,76 @@ o2proc: $(OP)/o2proc.mvx $(EMU)
 	@tests/o2proc/run.sh $(OP) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -I$(O2)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(OP)/procmain.o $(OP)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 	@tests/o2proc/libc_mutants.sh $(EMU)
+# ---------------------------------------------------------------- О3: dos's files (the fs task, os/dos)
+# o3fs: the first task of an OS image reads the FAT image the emulator mounts as BLK, runs a program from it
+O3 := $(ROOT)/build/o3fs
+O3S := tests/o3fs
+$(O3)/pack.pak: $(O2)/c.mvx $(OP)/args.mvx tools/mkpack.py
+	@mkdir -p $(O3)
+	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx args=$(OP)/args.mvx >/dev/null
+$(O3)/child.mvx: $(O3S)/child.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O3)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O3)/child.o $<
+	$(O2LD) -o $(O3)/child.elf $(OP)/crt0.o $(O3)/child.o $(OPIMP)
+	python3 tools/mkmvx2.py $(O3)/child.elf $@ --name child --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
+$(O3)/disk.img: $(O3S)/mkimg.sh $(OP)/args.mvx $(O3)/child.mvx
+	@mkdir -p $(O3)
+	$(O3S)/mkimg.sh $@ $(OP)/args.mvx $(O3)/child.mvx
+$(O3)/o3fs.mvx: $(O3S)/fsmain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O3)/fsmain.o $(O3S)/fsmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(O3)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O3)/o3fs.elf $(KOBJ) $(O3)/fsmain.o $(O3)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O3)/o3fs.elf $@ --cross $(CROSS) >/dev/null
+$(O3)/o3cut.mvx: $(O3S)/cutmain.c $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
+	@mkdir -p $(O3)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O3)/cutmain.o $(O3S)/cutmain.c
+	$(LD) $(LDFLAGS) -o $(O3)/o3cut.elf $(KOBJ) $(O3)/cutmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O3)/o3cut.elf $@ --cross $(CROSS) >/dev/null
+$(O3)/o3sd2.mvx: $(O3S)/sd2main.c $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
+	@mkdir -p $(O3)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O3)/sd2main.o $(O3S)/sd2main.c
+	$(LD) $(LDFLAGS) -o $(O3)/o3sd2.elf $(KOBJ) $(O3)/sd2main.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O3)/o3sd2.elf $@ --cross $(CROSS) >/dev/null
+$(O3)/o3board.mvx: $(O3S)/boardmain.c $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
+	@mkdir -p $(O3)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O3)/boardmain.o $(O3S)/boardmain.c
+	$(LD) $(LDFLAGS) -o $(O3)/o3board.elf $(KOBJ) $(O3)/boardmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O3)/o3board.elf $@ --cross $(CROSS) >/dev/null
+$(O3)/o3board_emu.mvx: $(O3S)/boardmain.c $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
+	@mkdir -p $(O3)
+	$(CC) $(KCFLAGS) -DO3BOARD_EMU -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O3)/boardmain_emu.o $(O3S)/boardmain.c
+	$(LD) $(LDFLAGS) -o $(O3)/o3board_emu.elf $(KOBJ) $(O3)/boardmain_emu.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O3)/o3board_emu.elf $@ --cross $(CROSS) >/dev/null
+# o3board: the board's test of the two-disk mode (tests/o3fs/boardmain.c) rehearsed in the emulator, which
+# changes the image itself; copies of the board's images (tests/o3fs/mk_board_img.sh) in $(O3)/board
+o3board: $(O3)/o3board_emu.mvx $(O3)/o3board.mvx $(O3)/sd2a.img $(EMU)
+	@tests/o3fs/mk_board_img.sh >/dev/null
+	@mkdir -p $(O3)/board
+	@cp $(O3)/../malvina_o3a.img $(O3)/../malvina_o3b.img $(O3)/sd2a.img $(O3)/board/
+	@$(EMU) --load $(O3)/o3board_emu.mvx --disk $(O3)/board/malvina_o3a.img --disk-alt $(O3)/board/malvina_o3b.img \
+		--sd2 $(O3)/board/sd2a.img --frames 1500 --quiet --debug-fifo 8 > $(O3)/o3board_out.txt 2>&1 || true
+	@grep -qx 'O3BOARD END 0 WRONG' $(O3)/o3board_out.txt && cmp -s $(O3)/sd2a.img $(O3)/board/sd2a.img \
+		&& echo "o3board: $$(grep -c ' ok$$' $(O3)/o3board_out.txt) checks ok in the emulator, the card not written" \
+		|| { grep -v ' ok$$' $(O3)/o3board_out.txt; echo "o3board: FAILED"; exit 1; }
+.PHONY: o3board
+$(O3)/sd2a.img $(O3)/sd2c.img: $(O3S)/mksd2.sh
+	@mkdir -p $(O3)
+	$(O3S)/mksd2.sh $(O3)
+# o3sd2: the two-disk mode of BLK (/disk, /sd2), media changed under open files (О3.6)
+o3sd2: $(O3)/o3sd2.mvx $(O3)/disk.img $(O3)/sd2a.img $(EMU) tests/o3fs/sd2.sh
+	@tests/o3fs/sd2.sh $(O3) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O3)/sd2main.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o3sd2
+# o3cut: a power cut after every STEP-th sector write of a fixed sequence of writes (STEP=1: all, ~15 s)
+O3CUT_STEP ?= 3
+o3cut: $(O3)/o3cut.mvx $(O3)/disk.img $(EMU) tests/o3fs/cut.sh tests/o3fs/cutcheck.py
+	@tests/o3fs/cut.sh $(O3) $(EMU) $(O3CUT_STEP)
+.PHONY: o3cut
+o3fs: $(O3)/o3fs.mvx $(O3)/disk.img $(EMU)
+	@chmod +x tests/o3fs/run.sh
+	@tests/o3fs/run.sh $(O3) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O3)/fsmain.o $(O3)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o3fs
 # programs link no helper of their own (libgcc, vbcc_rt: slots of c); PC-relative imports refused
 importcheck: $(OP)/lt.mvx $(OP)/ltv.mvx tests/o2/importcheck.sh
 	@tests/o2/importcheck.sh "$(O2LD)" $(OP) $(O2) $(KB) $(CROSS)

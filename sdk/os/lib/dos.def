@@ -21,7 +21,7 @@ include "os/dos_types.h"
 # --- names
 14 mv_err_t mv_stat(const char *path, struct mv_stat *st)
 15 mv_err_t mv_unlink(const char *path)
-16 mv_err_t mv_rename(const char *from, const char *to)  # replaces an existing file safely
+16 mv_err_t mv_rename(const char *from, const char *to)  # replaces an existing file (not atomic: the old one goes first); MV_EXDEV across volumes
 17 mv_err_t mv_mkdir(const char *path, uint32_t mode)
 18 mv_err_t mv_rmdir(const char *path)
 19 mv_err_t mv_chdir(const char *path)  # the process's directory
@@ -35,7 +35,7 @@ include "os/dos_types.h"
 25 mv_err_t mv_rewinddir(int32_t dd)
 
 # --- volumes
-26 int32_t mv_volumes(uint32_t *ids, uint32_t max)  # the number of volumes
+26 int32_t mv_volumes(uint32_t *ids, uint32_t max)  # the number of volumes (with a medium or not); 1 /disk, 2 /sd2, 3 /ram
 27 mv_err_t mv_volume_info(uint32_t id, struct mv_volume *v)
 28 mv_err_t mv_volume_watch(mv_port_t *p, uint32_t type)  # a message of this type to p at every medium change; p NULL: stop
 
