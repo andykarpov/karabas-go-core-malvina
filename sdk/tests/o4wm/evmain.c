@@ -39,12 +39,19 @@ static void check(const char *what, long got, long want)
 static int layers_on(void) { int n = 0; for (int i = 0; i < 8; i++) n += __mv_wm_hw[i].ctrl & 1; return n; }
 
 /* ---------------------------------------------------------------- clients */
-enum { READ = 1, NOREAD, BUSY, ONEPERWAKE };
+enum { READ = 1, NOREAD, BUSY, ONEPERWAKE, CMD };
+enum { C_EVENT = 1, C_PEEK, C_SHORT, C_MOVE, C_RESIZE, C_HIDE, C_SHOW2 };
 #define LOGN 160
 struct rec { uint8_t type, button; uint16_t key, mods; uint32_t ch; int16_t x, y, dx, dy; uint32_t us; };
 struct cli {
 	int mode;
 	int32_t x, y, w, h;
+	uint32_t flags;
+	volatile int cmd;               /* CMD: a call in the client's task */
+	int32_t ca, cb;
+	volatile int32_t res;
+	uint32_t took_us;
+	struct mv_event got;
 	volatile mv_win_t *win;
 	volatile int ready, drain;      /* NOREAD: drain = 1 takes what is queued, then 2 */
 	volatile int n;
@@ -62,7 +69,7 @@ static void note(struct cli *c, const struct mv_event *e)
 static int32_t client(void *arg)
 {
 	struct cli *c = arg;
-	struct mv_win_new n = { sizeof n, "client", c->x, c->y, c->w, c->h, 0, MV_FMT_RGB565, 255, 0, 0 };
+	struct mv_win_new n = { sizeof n, "client", c->x, c->y, c->w, c->h, c->flags, MV_FMT_RGB565, 255, 0, 0 };
 	mv_win_t *w = mv_win_open(&n);
 	if (!w) { c->ready = -1; return 1; }
 	mv_fill(mv_win_surface(w), 0, 0xFF406080u);
@@ -80,6 +87,31 @@ static int32_t client(void *arg)
 		}
 	case BUSY:
 		for (;;) c->drain++;
+	case CMD:
+		for (;;) {
+			while (!c->cmd) mv_sleep_us(1000);
+			uint32_t t0 = (uint32_t)mv_time_us();
+			switch (c->cmd) {
+			case C_EVENT: c->got.size = sizeof c->got; c->res = mv_event(&c->got, (uint32_t)c->ca); break;
+			case C_PEEK: c->got.size = sizeof c->got; c->res = mv_event_peek(&c->got); break;
+			case C_SHORT: {         /* a struct mv_event of 12 bytes: nothing written past them */
+				static union { struct mv_event e; uint8_t b[sizeof(struct mv_event)]; } u;
+				memset(u.b, 0xAA, sizeof u.b);
+				u.e.size = 12;
+				int32_t r = mv_event(&u.e, 0);
+				int clean = 1;
+				for (uint32_t k = 12; k < sizeof u.b; k++) clean &= u.b[k] == 0xAA;
+				c->res = r == 1 && clean && u.e.size == 12 && u.e.type != 0;
+				break;
+			}
+			case C_MOVE: c->res = mv_win_move(w, c->ca, c->cb); break;
+			case C_RESIZE: c->res = mv_win_resize(w, c->ca, c->cb); break;
+			case C_HIDE: c->res = mv_win_show(w, 0); break;
+			case C_SHOW2: c->res = mv_win_show(w, 2); break;
+			}
+			c->took_us = (uint32_t)mv_time_us() - t0;
+			c->cmd = 0;
+		}
 	case ONEPERWAKE:                /* its own wait with other bits, one event per wake */
 		for (;;) {
 			mv_wait(MV_SIG_WINDOW | MV_SIG_TIMER, MV_FOREVER);
@@ -117,6 +149,17 @@ static void drain(struct cli *c)
 	c->drain = 0;
 }
 static void quiet(int ms) { mv_sleep_us((uint32_t)ms * 1000); }
+static int32_t cmd(struct cli *c, int what, int32_t a, int32_t b)
+{
+	c->ca = a; c->cb = b; c->cmd = what;
+	while (c->cmd) mv_sleep_us(1000);
+	return c->res;
+}
+static int next_type(struct cli *c)     /* CMD: the next event's type, 0 none */
+{
+	return cmd(c, C_EVENT, 0, 0) == 1 ? (int)c->got.type : 0;
+}
+static void empty(struct cli *c) { while (next_type(c)) ; }
 
 static volatile uint32_t victim_got;
 static int32_t victim(void *arg)        /* opens a window, reads events until killed */
@@ -134,13 +177,31 @@ int32_t k_init_task(void *arg)
 	(void)arg;
 	struct mv_event e0 = { sizeof e0 };
 	check("mv_event without a window: nothing (timeout 0)", mv_event(&e0, 0), 0);
+	/* the kernel's ring with nobody reading (wm not started): 64 keys, a mouse move */
+	struct k_input *ring = K_PUB->input;
+	uint16_t mx0 = MOUSE_X;
+	for (int k = 0; k < 4; k++) { emu("EMU KEYS 4 4u 4 4u 4 4u 4 4u 4 4u 4 4u 4 4u 4 4u\n"); quiet(5); }
+	emu("EMU MOUSE 5 2 0 0\n");
+	for (int k = 0; k < 1000 && MOUSE_X == mx0; k++) quiet(1);   /* its interrupt came right after */
+	quiet(2);
+	check("ring: 64 keys, nobody reads: 63 kept, 1 lost", (ring->head - ring->tail + K_INPUT_N) % K_INPUT_N == 63 && ring->lost == 1, 1);
+	ring->tail = ring->head;        /* the test reads them */
+	emu("EMU MOUSE 0 1 0 0\n");
+	for (int k = 0; k < 500 && ring->tail == ring->head; k++) quiet(1);
+	struct k_input_ev *me = &ring->ev[ring->tail];
+	check("  the mouse waited: its next entry has all the motion (5, 3)", me->type == K_IN_MOUSE && me->dx == 5 && me->dy == 3, 1);
+	emu("EMU KEYS 4 4u\n");        /* wm drops what came before it: this motion too */
+	for (int k = 0; k < 1000 && (ring->head - ring->tail + K_INPUT_N) % K_INPUT_N < 3; k++) quiet(1);
 	check("the wm task starts", __mv_wm_start(), 0);
+	quiet(20);
+	check("  the motion from before it dropped: the pointer in the middle", __mv_wm_pointer[0] == 400 && __mv_wm_pointer[1] == 300, 1);
 
 	static struct cli A = { READ, 100, 100, 200, 150 }, B = { READ, 400, 100, 200, 150 };
 	start(&A);
 	start(&B);
 	check("A: the focus came, then went to B (newest)", find(&A, 0, MV_EV_FOCUS_IN, -1, 200) >= 0 && find(&A, 0, MV_EV_FOCUS_OUT, -1, 200) >= 0, 1);
 	check("B has the focus", find(&B, 0, MV_EV_FOCUS_IN, -1, 200) >= 0, 1);
+	check("  no key from before wm came to anyone", count(&A, 0, MV_EV_KEY_DOWN, -1) + count(&B, 0, MV_EV_KEY_DOWN, -1), 0);
 
 	/* keys go to the focused window */
 	int a0 = A.n, b0 = B.n;
@@ -196,6 +257,87 @@ int32_t k_init_task(void *arg)
 	emu("EMU KEYS 7 7u 8 8u 9 9u\n");
 	find(&A, a0, MV_EV_KEY_UP, 9, 500);
 	check("three keys in one interrupt: all three", count(&A, a0, MV_EV_KEY_DOWN, -1), 3);
+
+	/* the second button keeps the mouse with A until both are up: pointer (0, 0) -> A (150, 150) */
+	emu("EMU MOUSE 150 150 1 0\n");
+	a0 = A.n;
+	emu("EMU MOUSE 0 0 3 0\n");
+	for (int k = 0; k < 500; k++) { i = find(&A, a0, MV_EV_BUTTON_DOWN, -1, 0); if (i >= 0 && A.log[A.n - 1].button == 2) break; quiet(1); }
+	a0 = A.n;                       /* both down (the lines can come in one interrupt: one at a time here) */
+	emu("EMU MOUSE 0 0 2 0\n");
+	find(&A, a0, MV_EV_BUTTON_UP, -1, 500);   /* the left one */
+	a0 = A.n;
+	emu("EMU MOUSE 400 0 2 0\n");     /* over B, the right button still held */
+	i = find(&A, a0, MV_EV_MOUSE_MOVE, -1, 500);
+	check("left up, right held: A keeps the mouse (x 450)", i >= 0 && A.log[i].x == 450, 1);
+	emu("EMU MOUSE -400 0 0 0\n");
+	i = find(&A, a0, MV_EV_BUTTON_UP, -1, 500);
+	check("  then BUTTON_UP 2", i >= 0 ? A.log[i].button : 0, 2);
+	emu("EMU KEYS 224\n");
+	for (int k = 0; k < 500 && !(mv_mods() & MV_MOD_CTRL); k++) quiet(1);
+	check("mv_mods: Ctrl held", mv_mods() & MV_MOD_CTRL, MV_MOD_CTRL);
+	a0 = A.n;
+	emu("EMU KEYS 4 4u 224u\n");
+	find(&A, a0, MV_EV_KEY_UP, 224, 500);
+	check("  Ctrl + a: no CHAR", count(&A, a0, MV_EV_CHAR, -1), 0);
+
+	/* a client calling mv_event itself */
+	static struct cli G = { CMD, 650, 450, 100, 100 };
+	start(&G);
+	quiet(20);
+	empty(&G);
+	check("mv_event, 50 ms, nothing: 0 after 50 ms", cmd(&G, C_EVENT, 50000, 0) == 0 && G.took_us >= 50000 && G.took_us < 70000, 1);
+	G.ca = (int32_t)MV_FOREVER; G.cmd = C_EVENT;
+	quiet(20);
+	mv_signal(G.t, MV_SIG_BREAK);
+	while (G.cmd) quiet(1);
+	check("  Break while it waits: MV_EINTR", G.res, MV_EINTR);
+	emu("EMU KEYS 20 20u\n");
+	quiet(30);
+	check("mv_event_peek: KEY_DOWN, not taken", cmd(&G, C_PEEK, 0, 0) == 1 && G.got.type == MV_EV_KEY_DOWN && G.got.key == 20, 1);
+	check("  mv_event then gives it", next_type(&G) == MV_EV_KEY_DOWN && G.got.key == 20, 1);
+	check("a struct mv_event of 12 bytes: 12 written", cmd(&G, C_SHORT, 0, 0), 1);
+	empty(&G);
+	check("mv_win_move: MV_EV_MOVE (640, 440)", cmd(&G, C_MOVE, 640, 440) == 0 && next_type(&G) == MV_EV_MOVE && G.got.x == 640 && G.got.y == 440, 1);
+	check("mv_win_resize: MV_EV_RESIZE 110 x 90", cmd(&G, C_RESIZE, 110, 90) == 0 && next_type(&G) == MV_EV_RESIZE && G.got.w == 110 && G.got.h == 90, 1);
+	empty(&G);
+	a0 = A.n;
+	check("G hides its window: it hears FOCUS_OUT", cmd(&G, C_HIDE, 0, 0) == 0 && next_type(&G) == MV_EV_FOCUS_OUT, 1);
+	check("  the focus goes to A (topmost)", find(&A, a0, MV_EV_FOCUS_IN, -1, 500) >= 0, 1);
+	check("  shown with 2: FOCUS_IN again", cmd(&G, C_SHOW2, 0, 0) == 0 && next_type(&G) == MV_EV_FOCUS_IN, 1);
+	static struct cli H = { READ, 680, 20, 100, 60, MV_WIN_NOFOCUS };
+	b0 = G.n;
+	start(&H);
+	quiet(20);
+	check("a MV_WIN_NOFOCUS window: G keeps the focus", next_type(&G), 0);
+	emu("EMU MOUSE 580 -100 1 0\n");   /* (730, 50): H */
+	emu("EMU MOUSE 0 0 0 0\n");
+	check("  a click in it: its BUTTON_DOWN, no focus for it", find(&H, 0, MV_EV_BUTTON_UP, -1, 500) >= 0 && count(&H, 0, MV_EV_FOCUS_IN, -1) == 0, 1);
+	check("  G still has it", next_type(&G) == 0, 1);
+	emu("EMU MOUSE 0 500 1 0\n");     /* (730, 550): the desktop */
+	emu("EMU MOUSE 0 0 0 0\n");
+	quiet(30);
+	check("a click on the desktop: G loses the focus", next_type(&G), MV_EV_FOCUS_OUT);
+	a0 = A.n; b0 = B.n;
+	int g0 = G.n, h0 = H.n;
+	(void)g0; (void)h0;
+	emu("EMU KEYS 21 21u\n");
+	quiet(30);
+	check("  a key then goes to nobody", count(&A, a0, MV_EV_KEY_DOWN, -1) + count(&B, b0, MV_EV_KEY_DOWN, -1) + count(&H, h0, MV_EV_KEY_DOWN, -1) + (next_type(&G) == MV_EV_KEY_DOWN), 0);
+	mv_task_kill(G.t); mv_task_kill(H.t);
+	while (__mv_alive(G.t) || __mv_alive(H.t)) quiet(1);
+	emu("EMU MOUSE -630 -450 1 0\n");  /* (100, 100): A, focused again */
+	emu("EMU MOUSE 0 0 0 0\n");
+	a0 = A.n;
+	emu("EMU KEYS 57\n");             /* Caps held 0.8 s */
+	quiet(800);
+	emu("EMU KEYS 57u\n");
+	find(&A, a0, MV_EV_KEY_UP, 57, 500);
+	check("Caps held 0.8 s: on, once (no repeat)", (mv_mods() & MV_MOD_CAPS) && count(&A, a0, MV_EV_KEY_DOWN, 57) == 1, 1);
+	emu("EMU KEYS 57 57u\n");
+	for (int k = 0; k < 500 && (mv_mods() & MV_MOD_CAPS); k++) quiet(1);
+	emu("EMU MOUSE -5000 -5000 0 0\n");   /* back to (0, 0) as before */
+	for (int k = 0; k < 500 && __mv_wm_pointer[0]; k++) quiet(1);
 
 	/* a client that never reads: mouse moves merge, its queue is bounded */
 	static struct cli C = { NOREAD, 100, 400, 200, 150 };

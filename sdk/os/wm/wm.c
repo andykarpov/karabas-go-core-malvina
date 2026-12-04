@@ -116,6 +116,7 @@ static void free_due(int all)
 		if (dead[k].s && (all || now >= dead[k].due)) { mv_surface_free(dead[k].s); dead[k].s = 0; }
 }
 
+static int focus = -1, hover = -1, grab = -1;   /* windows (slots): the keyboard's, under the pointer, holding the mouse */
 static void gone(int i);
 static void pointer_check(void);
 static void set_focus(int i);
@@ -218,7 +219,11 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 		w->shown = q->a != 0;
 		if (q->a == 2) z_top(i);
 		apply();
-		if (!w->shown) gone(i);
+		if (!w->shown) {          /* still there: it is told it lost the keyboard and the mouse */
+			if (focus == i) push(i, MV_EV_FOCUS_OUT, 0, 0);
+			if (hover == i) push(i, MV_EV_LEAVE, 0, 0);
+			gone(i);
+		}
 		else if (q->a == 2 && !(w->flags & MV_WIN_NOFOCUS)) set_focus(i);
 		pointer_check();
 		return 0;
@@ -254,7 +259,6 @@ static uint8_t keys[32];                /* HID keys held now */
 static volatile uint32_t mods;
 static int32_t cx = 400, cy = 300;      /* the pointer */
 static uint32_t cbuttons;
-static int focus = -1, hover = -1, grab = -1;
 static uint16_t rep_key;
 static uint64_t rep_due;
 int32_t __mv_wm_pointer[2];             /* where the server has the pointer (the tests; the cursor is О4.5) */
@@ -273,9 +277,10 @@ static struct evq *queue_of(mv_tid_t t, int make)
 	return f;
 }
 
+static uint32_t in_ms;                  /* != 0: the time of the input entry being handled */
 static void push_ev(mv_tid_t t, struct wev *e)
 {
-	e->time_ms = (uint32_t)(mv_time_us() / 1000);
+	e->time_ms = in_ms ? in_ms : (uint32_t)(mv_time_us() / 1000);
 	mv_forbid();                    /* mv_event takes from the queue under mv_forbid */
 	struct evq *q = __mv_alive(t) ? queue_of(t, 1) : 0;
 	if (!q) { if (__mv_alive(t)) __mv_wm_lost++; mv_permit(); return; }
@@ -380,7 +385,14 @@ static void key_event(uint16_t v)
 	if (up) { if (k == rep_key) rep_key = 0; return; }
 	uint32_t ch = key_char(k, mods);
 	if (ch) { e.type = MV_EV_CHAR; e.ch = ch; push_ev(wins[focus].task, &e); }
-	if (k < 0xE0) { rep_key = (uint16_t)k; rep_due = mv_time_us() + REPEAT_DELAY_US; }
+	if (k < 0xE0 && k != 0x39) { rep_key = (uint16_t)k; rep_due = mv_time_us() + REPEAT_DELAY_US; }
+}
+static void key_again(uint32_t k)       /* a repeat: KEY_DOWN (and CHAR), the state as it is */
+{
+	struct wev e = { MV_EV_KEY_DOWN, 0, (uint8_t)cbuttons, 0, (uint16_t)mods, (uint16_t)k, handle(focus), 0, 0, 0, 0, 0, 0, 0, 0 };
+	push_ev(wins[focus].task, &e);
+	uint32_t ch = key_char(k, mods);
+	if (ch) { e.type = MV_EV_CHAR; e.ch = ch; push_ev(wins[focus].task, &e); }
 }
 
 static int unread_key(mv_tid_t t, uint32_t k)   /* a KEY_DOWN of k still in t's queue */
@@ -400,8 +412,7 @@ static void repeat(void)
 	if (!rep_key || focus < 0 || mv_time_us() < rep_due) return;
 	rep_due = mv_time_us() + REPEAT_US;
 	if (unread_key(wins[focus].task, rep_key)) return;
-	key_event(rep_key);
-	rep_due = mv_time_us() + REPEAT_US;
+	key_again(rep_key);
 }
 
 static void mouse_event(const struct k_input_ev *m)
@@ -428,7 +439,7 @@ static void mouse_event(const struct k_input_ev *m)
 		if (down) {
 			if (!cbuttons) {        /* the first button: the window under the pointer gets the focus and the mouse */
 				int u = win_at(cx, cy);
-				if (u >= 0 && !(wins[u].flags & MV_WIN_NOFOCUS)) { z_top(u); apply(); set_focus(u); }
+				if (u >= 0 && !(wins[u].flags & MV_WIN_NOFOCUS)) { if (zorder[0] != u) { z_top(u); apply(); } set_focus(u); }
 				else if (u < 0) set_focus(-1);
 				grab = u;
 			}
@@ -457,9 +468,12 @@ static void input(void)
 	while (r->tail != r->head) {
 		struct k_input_ev e = r->ev[r->tail];
 		r->tail = (uint16_t)((r->tail + 1) % K_INPUT_N);
+		uint64_t now = mv_time_us();
+		in_ms = (uint32_t)((now - (uint32_t)((uint32_t)now - e.us)) / 1000) | 1;
 		if (e.type == K_IN_KEY) key_event(e.key);
 		else mouse_event(&e);
 	}
+	in_ms = 0;
 	repeat();
 	__mv_wm_pointer[0] = cx; __mv_wm_pointer[1] = cy;
 }
@@ -487,6 +501,7 @@ static int32_t wm_main(void *arg)
 	mv_forbid();
 	K_PUB->input_task = mv_task_self();     /* INPUT's interrupt signals wm from here on */
 	K_PUB->input_mask = im;
+	K_PUB->input->tail = K_PUB->input->head;   /* what came before wm (the boot) is nobody's */
 	mv_permit();
 	static struct copy c;
 	while (!quit) {
