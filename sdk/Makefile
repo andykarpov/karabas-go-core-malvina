@@ -88,6 +88,7 @@ check: all $(EMU)
 	@$(MAKE) -s libctable
 	@$(MAKE) -s o2mutants
 	@$(MAKE) -s o2proc
+	@$(MAKE) -s importcheck
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -285,11 +286,11 @@ linktest: $(B)/crt0.o $(LIBMV) $(LIBGCC) $(EMU) tools/mklib.py tools/bind.py $(w
 	@tests/linktest/lockcheck.sh
 .PHONY: linktest
 # О0: a vbcc half using picolibc (printf, varargs on the draft stdarg.h) and the vbcc runtime helpers
-vlibctest: $(B)/crt0.o $(LIBMV) $(LIBGCC) $(EMU) tests/abitest/vlibc.c tests/abitest/vlibc_main.c tests/abitest/vbcc_rt.S
+vlibctest: $(B)/crt0.o $(LIBMV) $(LIBGCC) $(EMU) tests/abitest/vlibc.c tests/abitest/vlibc_main.c os/libc/vbcc_rt.S
 	@[ -x $(VBCC) ] || { echo "vlibctest: no vbcc ($(VBCC))"; exit 1; }
 	@$(VBCC) -quiet -cpu=68000 -gas -elf -O=1 -Itests/abitest/vbcc -I$(PICO)/include tests/abitest/vlibc.c -o=$(B)/vlibc.s
 	@$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(B)/vlibc.o $(B)/vlibc.s
-	@$(CC) $(ARCH) -c -o $(B)/vbcc_rt.o tests/abitest/vbcc_rt.S
+	@$(CC) $(ARCH) -c -o $(B)/vbcc_rt.o os/libc/vbcc_rt.S
 	@$(CC) $(CFLAGS) -c -o $(B)/vlibc_main.o tests/abitest/vlibc_main.c
 	@$(LD) $(LDFLAGS) -o $(B)/vlibctest.elf $(B)/crt0.o $(B)/vlibc_main.o $(B)/vlibc.o $(B)/vbcc_rt.o $(LIBS)
 	@python3 tools/mkmvx.py $(B)/vlibctest.elf $(B)/vlibctest.mvx --cross $(CROSS) >/dev/null
@@ -346,7 +347,7 @@ $(KB)/kv.o: tests/ktest/kv.c $(KB)/exec.h $(KHDR)
 	@[ -x $(VBCC) ] || { echo "ktest: no vbcc ($(VBCC))"; exit 1; }
 	$(VBCC) -quiet -c99 -cpu=68000 -gas -elf -O=1 -Itests/abitest/vbcc -I$(PICO)/include -Ios/include -I$(KB) $< -o=$(KB)/kv.s
 	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $@ $(KB)/kv.s
-$(KB)/vbcc_rt.o: tests/abitest/vbcc_rt.S
+$(KB)/vbcc_rt.o: os/libc/vbcc_rt.S
 	$(CC) $(ARCH) -c -o $@ $<
 $(KB)/ktest.mvx: tests/ktest/ktest.c $(KOBJ) $(KB)/kv.o $(KB)/vbcc_rt.o $(KHDR) $(LIBGCC) ld/mvx.ld
 	$(CC) $(KCFLAGS) -c -o $(KB)/ktest.o $<
@@ -390,10 +391,14 @@ $(OSPICO)/lib/libc.a: picolibc/build_os.sh picolibc/cross-malvina.txt $(wildcard
 # os/libc: its own objects (the glue, the heap, the clock calls) and the static part of programs
 # (libcstatic.a: static.c + picolibc's getopt / getsubopt, linked next to crt0)
 LIBCOWN := tp tls proc posix malloc time
-LIBCOBJ := $(foreach f,$(LIBCOWN),$(O2)/libc_$(f).o)
+LIBCOBJ := $(foreach f,$(LIBCOWN),$(O2)/libc_$(f).o) $(O2)/libc_vbcc_rt.o
 $(O2)/libc_tp.o: $(LIBCSRC)/tp.S
 	@mkdir -p $(O2)
 	$(CC) $(ARCH) -Ios/include -c -o $@ $<
+# vbcc's helpers (_divs, _ieeeaddd ...) on libgcc: slots of c, as libgcc's own (programs link neither)
+$(O2)/libc_vbcc_rt.o: $(LIBCSRC)/vbcc_rt.S
+	@mkdir -p $(O2)
+	$(CC) $(ARCH) -c -o $@ $<
 $(O2)/libc_%.o: $(LIBCSRC)/%.c $(OSPICO)/lib/libc.a $(KB)/exec.h $(KB)/dos.h
 	@mkdir -p $(O2)
 	$(CC) $(OSCFLAGS) -Werror -D_LIBC --param=min-pagesize=0 -I$(B)/picolibc-os-src/libc/stdio -Ios/include -I$(KB) -c -o $@ $<
@@ -402,17 +407,18 @@ $(O2)/libcstatic.a: $(O2)/libc_static.o $(OSPICO)/lib/libc.a
 	$(AR) rcs $@ $< $(O2)/libc_stdlib_getopt.c.o $(O2)/libc_stdlib_getsubopt.c.o
 # the same for programs of vbcc: static.c by vbcc (a struct of 16 bytes comes back another way than
 # at gcc: lldiv, imaxdiv), getopt as it is
-$(O2)/libcstaticv.a: $(LIBCSRC)/static.c $(O2)/libcstatic.a $(KB)/vbcc_rt.o
+$(O2)/libcstaticv.a: $(LIBCSRC)/static.c $(O2)/libcstatic.a
 	$(VBCC) -quiet -c99 -cpu=68000 -gas -elf -O=1 -D__MALVINA_OS -Itests/abitest/vbcc -I$(OSPICO)/include $< -o=$(O2)/libc_staticv.s
 	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(O2)/libc_staticv.o $(O2)/libc_staticv.s
 	rm -f $@ && $(AR) rcs $@ $(O2)/libc_staticv.o $(O2)/libc_stdlib_getopt.c.o $(O2)/libc_stdlib_getsubopt.c.o
 # the table of c, made from picolibc (tools/libcsort.py: every function of the headers is a slot, in
 # the static part or out with a reason; the ABI rules on the real types); report: c.def.txt
 LIBCSORTARGS = --lock os/lib/c.lock --libc $(OSPICO)/lib/libc.a --libgcc $(LIBGCC) --own $(LIBCOBJ) \
+	--helpers $(LIBGCC) $(O2)/libc_vbcc_rt.o \
 	--static $(O2)/libcstatic.a --imp $(KB)/exec_imports.ld $(KB)/dos_imports.ld --ld ld/os_mvx2.ld \
 	--inc $(OSPICO)/include --cross $(CROSS)
 # CDEF_FROM=<c.def>: that table instead (the mutants of os/libc keep the real one)
-$(O2)/c.def: $(LIBCOBJ) $(O2)/libcstatic.a $(LIBCSRC)/table.txt $(OSPICO)/lib/libc.a $(KB)/exec.h $(KB)/dos.h tools/libcsort.py tools/libcguard.py
+$(O2)/c.def: $(LIBCOBJ) $(LIBGCC) $(O2)/libcstatic.a $(LIBCSRC)/table.txt $(OSPICO)/lib/libc.a $(KB)/exec.h $(KB)/dos.h tools/libcsort.py tools/libcguard.py
 ifdef CDEF_FROM
 	cp $(CDEF_FROM) $@
 else
@@ -430,15 +436,15 @@ $(O2)/c.mvx: $(O2)/c.imp $(LIBCOBJ) $(OSPICO)/lib/libc.a tools/mkmvx2.py tools/l
 	  $(KB)/exec_imports.ld $(KB)/dos_imports.ld --start-group $(OSPICO)/lib/libc.a $(LIBGCC) --end-group
 	$(LIBCGUARD) $(O2)/c.elf --cross $(CROSS)
 	python3 tools/mkmvx2.py $(O2)/c.elf $@ --lib 7 --tls --resident --imp $(KB)/exec.imp --imp $(KB)/dos.imp --name c --cross $(CROSS) >/dev/null
-$(O2)/pg.mvx: $(O2SRC)/jobprog.c $(O2)/c.imp $(KB)/exec.h $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld
+$(O2)/pg.mvx: $(O2SRC)/jobprog.c $(O2)/c.imp $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
 	$(CC) $(CFLAGS) -c -o $(O2)/pg.o $<
-	$(O2LD) -o $(O2)/pg.elf $(O2)/pg.o $(O2)/c_imports.ld $(KB)/exec_imports.ld $(LIBGCC)
+	$(O2LD) -o $(O2)/pg.elf $(O2)/pg.o $(O2)/c_imports.ld $(KB)/exec_imports.ld
 	python3 tools/mkmvx2.py $(O2)/pg.elf $@ --imp $(O2)/c.imp --imp $(KB)/exec.imp --name jobprog-gcc --cross $(CROSS) >/dev/null
-$(O2)/pv.mvx: $(O2SRC)/jobprog.c $(O2)/c.imp $(KB)/exec.h $(KB)/vbcc_rt.o $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld
+$(O2)/pv.mvx: $(O2SRC)/jobprog.c $(O2)/c.imp $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
 	@[ -x $(VBCC) ] || { echo "o2test: no vbcc ($(VBCC))"; exit 1; }
 	$(VBCC) -quiet -c99 -cpu=68000 -gas -elf -O=1 $< -o=$(O2)/pv.s
 	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(O2)/pv.o $(O2)/pv.s
-	$(O2LD) -o $(O2)/pv.elf $(O2)/pv.o $(KB)/vbcc_rt.o $(O2)/c_imports.ld $(KB)/exec_imports.ld $(LIBGCC)
+	$(O2LD) -o $(O2)/pv.elf $(O2)/pv.o $(O2)/c_imports.ld $(KB)/exec_imports.ld
 	python3 tools/mkmvx2.py $(O2)/pv.elf $@ --imp $(O2)/c.imp --imp $(KB)/exec.imp --name jobprog-vbcc --cross $(CROSS) >/dev/null
 $(O2)/o2test.mvx: $(O2SRC)/o2main.c $(O2SRC)/blobs.S $(O2)/c.mvx $(O2)/pg.mvx $(O2)/pv.mvx $(KOBJ) $(KHDR) ld/mvx.ld
 	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O2)/o2main.o $(O2SRC)/o2main.c
@@ -464,47 +470,47 @@ $(OP)/crt0.o: os/crt/crt0.S
 $(OP)/%.imp: $(OPS)/%.def tools/mklib.py
 	@mkdir -p $(OP)
 	@python3 tools/mklib.py $< $(OP) >/dev/null
-$(OP)/args.mvx: $(OPS)/args.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld
+$(OP)/args.mvx: $(OPS)/args.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
 	$(CC) $(CFLAGS) -c -o $(OP)/args.o $<
-	$(O2LD) -o $(OP)/args.elf $(OP)/crt0.o $(OP)/args.o $(OPIMP) $(LIBGCC)
+	$(O2LD) -o $(OP)/args.elf $(OP)/crt0.o $(OP)/args.o $(OPIMP)
 	python3 tools/mkmvx2.py $(OP)/args.elf $@ --name args --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
-$(OP)/argsv.mvx: $(OPS)/args.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(KB)/vbcc_rt.o $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld $(O2)/libcstaticv.a
+$(OP)/argsv.mvx: $(OPS)/args.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld $(O2)/libcstaticv.a
 	@[ -x $(VBCC) ] || { echo "o2proc: no vbcc ($(VBCC))"; exit 1; }
 	$(VBCC) -quiet -c99 -cpu=68000 -gas -elf -O=1 $< -o=$(OP)/argsv.s
 	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(OP)/argsv.o $(OP)/argsv.s
-	$(O2LD) -o $(OP)/argsv.elf $(OP)/crt0.o $(OP)/argsv.o $(KB)/vbcc_rt.o $(OPIMPV) $(LIBGCC)
+	$(O2LD) -o $(OP)/argsv.elf $(OP)/crt0.o $(OP)/argsv.o $(OPIMPV)
 	python3 tools/mkmvx2.py $(OP)/argsv.elf $@ --name argsv --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
 # sio: the libc state of a process (stdio, atexit, exit, the heap) with the headers of the OS's libc
-$(OP)/sio.mvx: $(OPS)/sio.c $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(OSPICO)/lib/libc.a $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld
+$(OP)/sio.mvx: $(OPS)/sio.c $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(OSPICO)/lib/libc.a tools/mkmvx2.py ld/os_mvx2.ld
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(OP)/sio.o $<
-	$(O2LD) -o $(OP)/sio.elf $(OP)/crt0.o $(OP)/sio.o $(OPIMP) $(LIBGCC)
+	$(O2LD) -o $(OP)/sio.elf $(OP)/crt0.o $(OP)/sio.o $(OPIMP)
 	python3 tools/mkmvx2.py $(OP)/sio.elf $@ --name sio --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
-$(OP)/siov.mvx: $(OPS)/sio.c $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(OSPICO)/lib/libc.a $(KB)/vbcc_rt.o $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld $(O2)/libcstaticv.a
+$(OP)/siov.mvx: $(OPS)/sio.c $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(OSPICO)/lib/libc.a tools/mkmvx2.py ld/os_mvx2.ld $(O2)/libcstaticv.a
 	$(VBCC) -quiet -c99 -cpu=68000 -gas -elf -O=1 -D__MALVINA_OS -Itests/abitest/vbcc -I$(OSPICO)/include -Ios/include -I$(KB) $< -o=$(OP)/siov.s
 	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(OP)/siov.o $(OP)/siov.s
-	$(O2LD) -o $(OP)/siov.elf $(OP)/crt0.o $(OP)/siov.o $(KB)/vbcc_rt.o $(OPIMPV) $(LIBGCC)
+	$(O2LD) -o $(OP)/siov.elf $(OP)/crt0.o $(OP)/siov.o $(OPIMPV)
 	python3 tools/mkmvx2.py $(OP)/siov.elf $@ --name siov --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
 # lt: the full table of c from a program (tests/o2proc/lt.c), gcc and vbcc
-$(OP)/lt.mvx: $(OPS)/lt.c $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(OSPICO)/lib/libc.a $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld
+$(OP)/lt.mvx: $(OPS)/lt.c $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(OSPICO)/lib/libc.a tools/mkmvx2.py ld/os_mvx2.ld
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(OP)/lt.o $<
-	$(O2LD) -o $(OP)/lt.elf $(OP)/crt0.o $(OP)/lt.o $(OPIMP) $(LIBGCC)
+	$(O2LD) -o $(OP)/lt.elf $(OP)/crt0.o $(OP)/lt.o $(OPIMP)
 	python3 tools/mkmvx2.py $(OP)/lt.elf $@ --name lt --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
-$(OP)/ltv.mvx: $(OPS)/lt.c $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(OSPICO)/lib/libc.a $(KB)/vbcc_rt.o $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld $(O2)/libcstaticv.a
+$(OP)/ltv.mvx: $(OPS)/lt.c $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(OSPICO)/lib/libc.a tools/mkmvx2.py ld/os_mvx2.ld $(O2)/libcstaticv.a
 	$(VBCC) -quiet -c99 -cpu=68000 -gas -elf -O=1 -D__MALVINA_OS -Itests/abitest/vbcc -I$(OSPICO)/include -Ios/include -I$(KB) $< -o=$(OP)/ltv.s
 	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(OP)/ltv.o $(OP)/ltv.s
-	$(O2LD) -o $(OP)/ltv.elf $(OP)/crt0.o $(OP)/ltv.o $(KB)/vbcc_rt.o $(OPIMPV) $(LIBGCC)
+	$(O2LD) -o $(OP)/ltv.elf $(OP)/crt0.o $(OP)/ltv.o $(OPIMPV)
 	python3 tools/mkmvx2.py $(OP)/ltv.elf $@ --name ltv --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
 # programs that need a library that cannot load (need.c calling its function)
 OPNEED = $(CC) $(CFLAGS) -DFN=$(2) -c -o $(OP)/$(1).o $(OPS)/need.c && \
-	$(O2LD) -o $(OP)/$(1).elf $(OP)/crt0.o $(OP)/$(1).o $(OP)/$(3)_imports.ld $(OPIMP) $(LIBGCC) && \
+	$(O2LD) -o $(OP)/$(1).elf $(OP)/crt0.o $(OP)/$(1).o $(OP)/$(3)_imports.ld $(OPIMP) && \
 	python3 tools/mkmvx2.py $(OP)/$(1).elf $(OP)/$(1).mvx --name $(1) --cross $(CROSS) --imp $(OP)/$(3).imp --imp $(O2)/c.imp --imp $(KB)/dos.imp --imp $(KB)/exec.imp >/dev/null
-$(OP)/neednolib.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/nolib.imp $(O2)/c.imp $(KB)/dos.h $(LIBGCC) tools/mkmvx2.py
+$(OP)/neednolib.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/nolib.imp $(O2)/c.imp $(KB)/dos.h tools/mkmvx2.py
 	$(call OPNEED,neednolib,nolib_fn,nolib)
-$(OP)/needbad.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/bad.imp $(O2)/c.imp $(KB)/dos.h $(LIBGCC) tools/mkmvx2.py
+$(OP)/needbad.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/bad.imp $(O2)/c.imp $(KB)/dos.h tools/mkmvx2.py
 	$(call OPNEED,needbad,bad_fn,bad)
-$(OP)/needcyc.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/cyca.imp $(O2)/c.imp $(KB)/dos.h $(LIBGCC) tools/mkmvx2.py
+$(OP)/needcyc.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/cyca.imp $(O2)/c.imp $(KB)/dos.h tools/mkmvx2.py
 	$(call OPNEED,needcyc,cyca,cyca)
-$(OP)/needslow.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/slow.imp $(O2)/c.imp $(KB)/dos.h $(LIBGCC) tools/mkmvx2.py
+$(OP)/needslow.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/slow.imp $(O2)/c.imp $(KB)/dos.h tools/mkmvx2.py
 	$(call OPNEED,needslow,slow_fn,slow)
 # libraries: slow (8, its init sleeps 20 ms), bad (10, its init crashes), cyca (11) and cycb (12) require
 # slow, then each other. OPLIB name,id,stems of the libraries it imports from
@@ -538,4 +544,8 @@ o2proc: $(OP)/o2proc.mvx $(EMU)
 	@tests/o2proc/run.sh $(OP) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -I$(O2)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(OP)/procmain.o $(OP)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 	@tests/o2proc/libc_mutants.sh $(EMU)
+# programs link no helper of their own (libgcc, vbcc_rt: slots of c); PC-relative imports refused
+importcheck: $(OP)/lt.mvx $(OP)/ltv.mvx tests/o2/importcheck.sh
+	@tests/o2/importcheck.sh "$(O2LD)" $(OP) $(O2) $(KB) $(CROSS)
+.PHONY: importcheck
 .PHONY: o2proc

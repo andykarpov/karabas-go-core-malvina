@@ -1,5 +1,7 @@
-| О0 draft of the vbcc runtime for Malvina: the helpers vbcc calls, mapped to libgcc (О9 completes it:
-| vbcc declares 112 of them, machines/m68k/machine.c declare_builtin).
+| Malvina OS: the helpers vbcc calls, mapped to libgcc. Slots of the c library, as libgcc's own
+| (tools/libcsort.py --helpers): a program of vbcc links none of them (spec correction 36). 24 of the
+| 112 vbcc declares (machines/m68k/machine.c declare_builtin) so far; О9 completes it. The kernel's
+| tests (ktest, vlibctest) link this object directly.
 | Integer division: arguments in d0, d1, result in d0. Double: arguments on the stack, result in
 | d0:d1 - the same as libgcc, so a jump is enough.
 	.text
