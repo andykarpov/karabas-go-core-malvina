@@ -6,7 +6,8 @@ keeps the addend); to an absolute or undefined weak symbol -> left; to the image
 (word += base); anything else -> an error. 'requires' lists every library an import uses, with the
 highest slot of that library in its .imp (the version it was built against).
 usage: mkmvx2.py in.elf out.mvx [--imp lib.imp ...] [--lib ID] [--stack BYTES] [--os MAJ.MIN]
-                 [--name TEXT] [--version TEXT] [--gui] [--resident] [--cross m68k-linux-gnu-]
+                 [--name TEXT] [--version TEXT] [--gui] [--resident] [--tls] [--cross m68k-linux-gnu-]
+--tls: the file may have TLS data (the c library: its template is the TLS block of every task).
 A library (--lib ID): its slot table is __lib_table, its init (if any) __lib_init; a program: _start."""
 import struct, sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -27,11 +28,14 @@ def main():
             top[int(lid)] = max(top.get(int(lid), 0), int(slot))
     syms, relocs, img = elf_info(cross, src)
     errs, offs = [], []
-    sites, n = relocate(os.path.basename(src), relocs, img, 0, imports, errs, offs)
     def sym(name, need=True):
         if name in syms and syms[name][1] not in ('UND',): return syms[name][0]
         if need: errs.append(f'no symbol {name}')
         return 0
+    tls_ok = '--tls' in sys.argv                 # the c library only: its block is every task's TLS
+    sites, n = relocate(os.path.basename(src), relocs, img, 0, imports, errs, offs, tls_ok)
+    if not tls_ok and sym('__tls_size', False):
+        errs.append(f'a TLS template of {sym("__tls_size", False)} bytes (__thread data): only the c library (--tls) may have one')
     bss_start, bss_end = sym('__bss_start'), sym('__bss_end')
     if bss_start != len(img):
         errs.append(f'the bss starts at {bss_start:X}, the image ends at {len(img):X} (ld/os_mvx2.ld?)')

@@ -44,7 +44,7 @@ def elf_info(cross, elf):
         img = bytearray(open(f, 'rb').read())
     return syms, relocs, img
 
-def relocate(what, relocs, img, base, imports, errs, offs=None):
+def relocate(what, relocs, img, base, imports, errs, offs=None, tls_ok=True):
     """relocate img to base; returns the import sites [(offset, lib, slot)] and the number of words
     relocated (their offsets go to offs, when given)"""
     sites, n = [], 0
@@ -67,6 +67,8 @@ def relocate(what, relocs, img, base, imports, errs, offs=None):
                 if offs is not None: offs.append(off)
         elif imp:
             errs.append(f'{what} {off:06X}: {typ} to the import {name} (only 32-bit absolute references can be bound)')
+        elif typ in ('R_68K_TLS_LE32', 'R_68K_TLS_LDO32') and not tls_ok:
+            errs.append(f'{what} {off:06X}: {typ}: TLS data of its own (only the c library has a TLS block)')
         elif typ.startswith('R_68K_PC') or typ in ('R_68K_TLS_LE32', 'R_68K_TLS_LDO32'):
             pass                                  # PC-relative inside the image; TLS: offsets in the task's
                                                   # TLS block, fixed by the static link

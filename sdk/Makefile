@@ -362,7 +362,7 @@ $(O2)/c.mvx: $(O2)/c.imp $(TLSLIBC)/lib/libc.a $(O2SRC)/libc_tls.S $(O2SRC)/libc
 	$(CC) $(ARCH) -Ios/include -c -o $(O2)/libc_tls_s.o $(O2SRC)/libc_tls.S
 	$(CC) $(CFLAGS) --param=min-pagesize=0 -Ios/include -c -o $(O2)/libc_tls.o $(O2SRC)/libc_tls.c
 	$(O2LD) -e 0 -o $(O2)/c.elf $(O2)/c_table.o $(O2)/libc_tls_s.o $(O2)/libc_tls.o $(KB)/exec_imports.ld --start-group $(TLSLIBC)/lib/libc.a $(LIBGCC) --end-group
-	python3 tools/mkmvx2.py $(O2)/c.elf $@ --lib 7 --imp $(KB)/exec.imp --name c --cross $(CROSS) >/dev/null
+	python3 tools/mkmvx2.py $(O2)/c.elf $@ --lib 7 --tls --imp $(KB)/exec.imp --name c --cross $(CROSS) >/dev/null
 $(O2)/pg.mvx: $(O2SRC)/jobprog.c $(O2)/c.imp $(KB)/exec.h $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld
 	$(CC) $(CFLAGS) -c -o $(O2)/pg.o $<
 	$(O2LD) -o $(O2)/pg.elf $(O2)/pg.o $(O2)/c_imports.ld $(KB)/exec_imports.ld $(LIBGCC)

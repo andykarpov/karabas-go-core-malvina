@@ -17,6 +17,13 @@ ${CROSS}ld -T "$SDK/ld/os_mvx2.ld" --emit-relocs --build-id=none --no-warn-rwx-s
 python3 "$SDK/tools/mkmvx2.py" "$O/demo_lib.elf" "$O/demo.mvx" --lib 250 --cross "$CROSS" >/dev/null
 python3 "$SDK/tools/mkmvx2.py" "$LT/prog.elf" "$O/prog.mvx" --imp "$LT/demo.imp" --cross "$CROSS" >/dev/null
 fail() { echo "loadtest: $*"; exit 1; }
+# 0. TLS data of its own: refused (only the c library has a TLS block, --tls)
+printf '__thread int own_tls = 5;\nint get(void) { return own_tls; }\nint _start(void) { return get(); }\n' > "$O/tls_prog.c"
+${CROSS}gcc -m68000 -O1 -ftls-model=local-exec -c -o "$O/tls_prog.o" "$O/tls_prog.c"
+${CROSS}ld -T "$SDK/ld/os_mvx2.ld" --emit-relocs --build-id=none --no-warn-rwx-segments -z noexecstack -o "$O/tls_prog.elf" "$O/tls_prog.o" --defsym __m68k_read_tp=0 2>/dev/null \
+	|| fail "the TLS program does not link"
+python3 "$SDK/tools/mkmvx2.py" "$O/tls_prog.elf" "$O/tls_prog.mvx" --cross "$CROSS" >/dev/null 2>&1 && fail "a program with TLS data of its own was accepted"
+python3 "$SDK/tools/mkmvx2.py" "$O/tls_prog.elf" "$O/tls_prog.mvx" --tls --cross "$CROSS" >/dev/null || fail "--tls refused"
 # 1. golden
 for base in 0x10000 0x23400; do
 	msg=$(python3 "$SDK/tools/bind.py" "$LT/prog.elf" "$O/demo_lib.elf" "$LT/demo.imp" "$O/ref.mvx" --base $base --cross "$CROSS")
