@@ -94,6 +94,7 @@ check: all $(EMU)
 	@$(MAKE) -s o3sd2
 	@$(MAKE) -s o3board
 	@$(MAKE) -s o4gfx
+	@$(MAKE) -s o4wm
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -351,6 +352,14 @@ $(KB)/gfx_table.o: $(KB)/gfx.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/gfx_table.S
 $(KB)/gfx.o: os/gfx/gfx.c $(KHDR) $(KB)/exec.h $(KB)/gfx.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
+# wm (О4.2): the window server task and a built-in library (events, cursor, sprites, clipboard: later)
+$(KB)/wm.h: os/lib/wm.def tools/mklib.py
+	@mkdir -p $(KB)
+	@python3 tools/mklib.py $< $(KB) >/dev/null
+$(KB)/wm_table.o: $(KB)/wm.h
+	$(CC) $(ARCH) -c -o $@ $(KB)/wm_table.S
+$(KB)/wm.o: os/wm/wm.c os/wm/wmsrv.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h
+	$(CC) $(KCFLAGS) -Ios/wm -c -o $@ $<
 # dos's fs task (О3): FatFs with the OS's own ffconf.h (os/dos), in the kernel image
 DOSHDR  := os/dos/fs.h os/dos/ffconf.h $(FATFS)/ff.h $(FATFS)/diskio.h
 # (-Ios/dos first: CFLAGS has -Ifs, the SDK's own ffconf.h - one volume, 8 locks, no exFAT)
@@ -362,7 +371,7 @@ $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
            $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/dos_table.o \
-           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o
+           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/wm_table.o $(KB)/wm.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
 # the vbcc half of ktest: exec from vbcc code (+ the helper shim of tests/abitest)
@@ -632,8 +641,19 @@ O3CUT_STEP ?= 3
 o3cut: $(O3)/o3cut.mvx $(O3)/disk.img $(EMU) tests/o3fs/cut.sh tests/o3fs/cutcheck.py
 	@tests/o3fs/cut.sh $(O3) $(EMU) $(O3CUT_STEP)
 .PHONY: o3cut
-# О4.1 o4gfx: gfx under preemption and death (tests/o4gfx)
+# О4.2 o4wm: the window server's slice (tests/o4wm); the last scene's frame by hash
 O4      := $(B)/o4
+O4WS    := tests/o4wm
+$(O4)/o4wm.mvx: $(O4WS)/wmmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/wmmain.o $(O4WS)/wmmain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o4wm.elf $(KOBJ) $(O4)/wmmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4wm.elf $@ --cross $(CROSS) >/dev/null
+o4wm: $(O4)/o4wm.mvx $(EMU)
+	@tests/o4wm/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/wmmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(UPDATE)
+.PHONY: o4wm
+# О4.1 o4gfx: gfx under preemption and death (tests/o4gfx)
 O4S     := tests/o4gfx
 $(O4)/o4gfx.mvx: $(O4S)/gfxmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h ld/mvx.ld
 	@mkdir -p $(O4)
