@@ -5,7 +5,7 @@
  *   - mouse: a click into the window captures it (relative moves to MOUSE_X / Y, buttons, wheel);
  *     Ctrl+Alt lets it go;
  *   - sound: the SND output, 48 kHz stereo, queued to the audio device;
- *   - closing the window ends the run.
+ *   - closing the window ends the run; when the program ends, its last frame stays until then.
  * The headless build (build/malvina-emu) has none of this and does not link SDL. */
 #include <SDL2/SDL.h>
 #include <stdio.h>
@@ -98,6 +98,13 @@ int win_frame(const uint8_t *rgb, int w, int h, double frame_us)
 	if (next_frame > now) SDL_Delay((Uint32)((next_frame - now) * 1000 / f));
 	else if (now - next_frame > f / 4) next_frame = now;   /* far behind (a breakpoint, a slow host): start again */
 	return 1;
+}
+
+void win_ended(void)
+{
+	if (captured) capture(0);
+	snd_sink = 0;
+	SDL_SetWindowTitle(win, "Malvina: the program ended (close the window)");
 }
 
 void win_close(void)

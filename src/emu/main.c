@@ -236,7 +236,14 @@ int main(int argc, char **argv)
 	}
 	gdb_finish();
 #ifdef WITH_SDL
-	if (window) win_close();
+	if (window) {                             /* the program ended: its last frame stays until the window is closed */
+		int w, h, H, V, lt; double lu;
+		video_render(rgb, &w, &h);
+		video_timing(M->mode_live, &H, &V, &lt, &lu);
+		win_ended();
+		while (stop_requested && win_frame(rgb, w, h, lt * lu)) { }
+		win_close();
+	}
 #endif
 	snd_update();
 	snd_close();
