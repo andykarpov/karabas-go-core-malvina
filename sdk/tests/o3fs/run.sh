@@ -58,7 +58,7 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	n=$((n + 1))
 }
 mutant "files of an ended process stay open"  dos/fs.c 's/if (fde\[i\].proc \&\& !__mv_alive(fde\[i\].proc)) drop_fd/if (0) drop_fd/'
-mutant "descriptors not per process"          dos/fs.c 's/if (fde\[i\].proc == proc \&\& fde\[i\].fd == fd) return/if (fde[i].proc \&\& fde[i].fd == fd) return/'
+mutant "descriptors not per process"          dos/fs.c 's/int i = fdix\[proc \& 0xFF\]\[fd\];/int i = fdix[0][fd];/; s/fdix\[proc \& 0xFF\]\[fd\] = /fdix[0][fd] = /; s/if (i \&\& fde\[i - 1\].proc == proc \&\& /if (i \&\& fde[i - 1].proc \&\& /'
 mutant "BLK done before its interrupt"        dos/fs.c 's/while (BLK_STATUS \& 1) /if (0) /'
 mutant "a read past 4 KB stops"               dos/fs.c 's/if (got < want) break;/break;/'
 mutant "no pointer check"                     dos/fs.c 's/static int in_ram(const void \*p, uint32_t n) { return/static int in_ram(const void *p, uint32_t n) { return 1 || /'
@@ -66,7 +66,7 @@ mutant "the BLK interrupt signals nobody"     kernel/drv.c 's/if (t) k_signal_ta
 mutant "a program from a volume not freed"    exec/proc.c 's/if (b->file) { mv_free(b->file); b->file = 0; }/(void)0;/'
 mutant "fs copies to a dead caller"           dos/fs.c 's/int ok = __mv_alive(t);\n\tif (ok) memcpy/XX/; /^static int to_caller/,/^}/ s/\tint ok = __mv_alive(t);/\tint ok = 1;/'
 mutant "a system task can be killed"          kernel/task.c 's/if (t->flags \& K_TF_SYSTEM) return MV_EPERM;//'
-mutant "a closed slot never used again"       dos/fs.c 's/if (!fde\[i\].proc) { fde\[i\].proc = proc;/if (!fde[i].proc \&\& !fde[i].fd) { fde[i].proc = proc;/'
+mutant "a closed slot never used again"       dos/fs.c 's/^\t\tif (!fde\[i\].proc) {$/\t\tif (!fde[i].proc \&\& !fde[i].fd) {/'
 mutant "a directory left open by a dead process"  dos/fs.c 's/if (o->kind == O_DIR \&\& !o->stale) { f_closedir(o->d); mv_free(o->d); }/if (o->kind == O_DIR \&\& !o->stale) f_closedir(o->d);/'
 mutant "rewinddir does nothing"               dos/fs.c 's/if (o->kind == O_DIR) res = fr_err(f_rewinddir(o->d));/if (o->kind == O_DIR) res = 0;/'
 mutant "an odd address straight to BLK"       dos/fs.c 's/if (!((uint32_t)buff \& 1)) return blk_io(2/if (1) return blk_io(2/'
@@ -88,6 +88,9 @@ mutant "a child's directory not set"          dos/fs.c 's/return r < 0 ? r : cwd
 mutant "mv_exec takes a closed descriptor"    exec/proc.c 's/else if (e.fd\[i\] != -1) return r == MV_ENOSYS ? MV_EBADF : r;/else if (0) return r;/'
 mutant "closing the console not recorded"     exec/fd.c 's/__mv_con_set(p, __mv_con_of(p) \& ~(1u << fd));/(void)p;/'
 mutant "the child does not inherit"           exec/proc.c 's/int32_t r = __mv_fs_inherit(b->map, b->cwd);/int32_t r = 0;/'
+mutant "fs never looks for dead owners"       dos/fs.c 's/if (e == reaped_at) return;/return;/'
+mutant "the kernel does not count ended tasks"  kernel/task.c 's/^\tK_PUB->ended++;$/\t(void)0;/'
+mutant "fd_of: no owner check"                 dos/fs.c 's/if (i \&\& fde\[i - 1\].proc == proc \&\& fde\[i - 1\].fd == fd) return/if (i) return/'
 mutant "detach leaves a zombie"               kernel/task.c 's/^\tt->pproc = 0;\n//; /^static int32_t c_detach/,/^}/ s/^\tt->pproc = 0;/\t(void)0;/'
 mutant "a detached child can be waited for"   exec/proc.c 's/if (procs\[t \& 0xFF\].id == t) procs\[t \& 0xFF\].pproc = 0;/(void)0;/'
 mutant "getenv ignores what setenv set"       exec/proc.c 's/if (envs\[p \& 0xFF\].proc == p \&\& envs\[p \& 0xFF\].env) return/if (0) return/'

@@ -105,6 +105,7 @@ struct k_pub {                          /* at 0x000400, fixed layout: exec and d
 	volatile uint32_t irq_us;       /* microseconds spent in them (the load of the system, a task monitor) */
 	volatile mv_tid_t blk_task;     /* dos's fs task (О3): the BLK interrupt signals it blk_mask */
 	volatile uint32_t blk_mask;
+	volatile uint32_t ended;        /* + 1 at the end of every task: fs looks for dead owners only after one */
 };
 #define K_PUB ((struct k_pub *)0x400)
 

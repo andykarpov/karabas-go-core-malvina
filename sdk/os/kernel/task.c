@@ -96,6 +96,7 @@ static void task_end(struct k_task *t, int32_t code)
 	if (t->wait_obj) k_obj_unwait(t);
 	t->state = T_DONE;
 	t->exit_code = code;
+	K_PUB->ended++;
 	k_unlock(s);
 	k_obj_task_end(t);
 	k_mem_free_owner(t->id);        /* its stack too: the kernel does not run on it */

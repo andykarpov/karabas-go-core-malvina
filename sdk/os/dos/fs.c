@@ -467,6 +467,10 @@ static struct fdent {
 	int32_t fd;
 	struct fobj *o;
 } fde[NFDS];
+/* a descriptor's entry by its process's task slot and number (+ 1; 0: none): fd_of without a scan of fde.
+ * It is not cleared: an entry closed or reused since has another proc / fd, which fd_of checks. */
+static uint8_t fdix[K_TASKS][FD_MAX];
+_Static_assert(NFDS < 256, "fdix holds an index + 1 in a byte");
 
 static void put_obj(struct fobj *o)    /* one descriptor less; the last one closes it */
 {
@@ -517,8 +521,12 @@ static void media_due(void)             /* before a request: the service sector 
 	if (!two_disks || mv_time_us() - media_at >= __mv_fs_media_poll_us) media_poll();   /* one disk: SECTORS, a register */
 	if (media_pending) media_apply();
 }
-static void reap_files(void)
+static uint32_t reaped_at = ~0u;
+static void reap_files(void)            /* the descriptors and directories of dead processes: only after a task ended */
 {
+	uint32_t e = K_PUB->ended;      /* read first: a task that ends during the scan makes the next request look again */
+	if (e == reaped_at) return;
+	reaped_at = e;
 	for (int i = 0; i < NFDS; i++)
 		if (fde[i].proc && !__mv_alive(fde[i].proc)) drop_fd(&fde[i]);
 	for (int i = 0; i < K_TASKS; i++)
@@ -526,8 +534,9 @@ static void reap_files(void)
 }
 static struct fdent *fd_of(mv_tid_t proc, int32_t fd)
 {
-	for (int i = 0; i < NFDS; i++)
-		if (fde[i].proc == proc && fde[i].fd == fd) return &fde[i];
+	if (fd < 0 || fd >= FD_MAX || (proc & 0xFF) >= K_TASKS) return 0;
+	int i = fdix[proc & 0xFF][fd];
+	if (i && fde[i - 1].proc == proc && fde[i - 1].fd == fd) return &fde[i - 1];
 	return 0;
 }
 
@@ -565,7 +574,11 @@ static int32_t new_obj(mv_tid_t proc, struct fobj **out)
 static int new_fd(mv_tid_t proc, int32_t fd, struct fobj *o)
 {
 	for (int i = 0; i < NFDS; i++)
-		if (!fde[i].proc) { fde[i].proc = proc; fde[i].fd = fd; fde[i].o = o; o->refs++; return 1; }
+		if (!fde[i].proc) {
+			fde[i].proc = proc; fde[i].fd = fd; fde[i].o = o; o->refs++;
+			fdix[proc & 0xFF][fd] = (uint8_t)(i + 1);
+			return 1;
+		}
 	return 0;
 }
 
