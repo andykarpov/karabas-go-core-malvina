@@ -24,6 +24,8 @@
 #define K_TASKS        64               /* task table; an id = slot | generation << 8 */
 #define K_SLICE_TICKS   5               /* equal priorities share the CPU in 5 ms slices */
 #define K_TICK_US    1000               /* TIMER period: the resolution of timeouts and sleeps */
+#define K_DEBUG_PER_TICK 16             /* console bytes sent per tick (kdebug.c): 16 KB/s; the MCU's real
+                                         * pace is to be measured on the board */
 #define K_STACK_DEFAULT (16 * 1024)
 #define K_GUARD_WORDS   4               /* at the bottom of every task stack, checked at each switch */
 #define K_GUARD      0x4D564753u        /* 'MVGS' */
@@ -114,6 +116,9 @@ uint64_t k_time(void);
 void k_fill(uint32_t *p, uint32_t v, uint32_t words);    /* entry.S: movem, 48 bytes a step */
 void kprintf(const char *fmt, ...);
 void kputs(const char *s);
+void k_debug_drain(uint32_t n);          /* the tick: send up to n console bytes */
+void k_debug_flush(void);               /* a halt / panic: send them all now */
+int32_t k_debug_line(const char *s);    /* a task's line, whole or not at all (MV_EAGAIN) */
 
 /* for obj.c: blocking on an object, tasks by id, signals */
 /* what a call that does not finish returns; k_call writes d0 only while the caller is still running,

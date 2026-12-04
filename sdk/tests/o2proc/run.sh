@@ -10,9 +10,9 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 OS=$HERE/../../os
 
 passes() {   # $1 = .mvx
-	timeout 120 "$EMU" --load "$1" --frames 900 --quiet > "$OP/run_out.txt" 2>&1 || true
+	timeout 120 "$EMU" --load "$1" --frames 900 --quiet --debug-fifo 8 > "$OP/run_out.txt" 2>&1 || true
 	local o=$OP/run_out.txt
-	[ "$(grep -c '^O2PROC END' "$o")" = 1 ] && grep -qx 'O2PROC END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
+	! grep -q 'DEBUG FIFO\|\[DEBUG:' "$o" && [ "$(grep -c '^O2PROC END' "$o")" = 1 ] && grep -qx 'O2PROC END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
 		&& grep -q "^CRASH task .* 'argsv': illegal instruction (vector 4)" "$o" \
 		&& grep -q "^CRASH task .* 'needbad': illegal instruction (vector 4)" "$o" && ! grep -q PANIC "$o"
 }

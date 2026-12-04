@@ -223,6 +223,12 @@ static void io_write(uint32_t a, uint16_t v)
 				if (!M->no_eot) malvina_stop();
 				break;
 			}
+			if (M->dbg_period_us > 0) {      /* the board: kg_mcu2 port 0, 256 bytes, no FULL for the CPU */
+				double now = machine_now_us();
+				if (now >= M->dbg_next_us) { M->dbg_level = 0; M->dbg_next_us = now + M->dbg_period_us; }
+				if (M->dbg_level >= 256) { M->dbg_lost++; break; }
+				M->dbg_level++;
+			}
 			fputc(v & 0xFF, stdout);
 			fflush(stdout);
 			break;

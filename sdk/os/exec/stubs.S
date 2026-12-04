@@ -27,7 +27,7 @@
 	KC	mv_mem_give, K_MEMGIVE
 	KC	mv_mem_info, K_MEMINFO
 	KC	mv_os_info, K_OSINFO
-	KC	__mv_kdebug, K_DEBUG
+	KC	__mv_kdebug_try, K_DEBUG
 	KC	mv_port_create, K_PORT_CREATE
 	KC	mv_port_delete, K_PORT_DELETE
 	KC	mv_port_find, K_PORT_FIND

@@ -77,8 +77,8 @@ fi
 if [ "$1" = o2proc ]; then        # О2: processes + library registry (sdk/tests/o2proc) on TG68K = the emulator
 	K=$R/../build/o2proc/o2proc.mvx
 	make -s -C $R/../sdk $K >/dev/null
-	nice -n 10 $SOC --load $K --frames 60 | grep -v '^tb_soc' | grep -v '^Malvina OS kernel' > $B/o2proc_soc.txt
-	$EMU --load $K --frames 60 --quiet | grep -v '^Malvina OS kernel' > $B/o2proc_emu.txt
+	nice -n 10 $SOC --load $K --frames 80 | grep -v '^tb_soc' | grep -v '^Malvina OS kernel' > $B/o2proc_soc.txt
+	$EMU --load $K --frames 80 --quiet | grep -v '^Malvina OS kernel' > $B/o2proc_emu.txt
 	grep -v ' ok$' $B/o2proc_soc.txt | grep -v '^CRASH\|^  [ad]0-' || true
 	grep -qx 'O2PROC END 0 WRONG' $B/o2proc_soc.txt || { echo "o2proc: FAILED on TG68K"; exit 1; }
 	diff $B/o2proc_emu.txt $B/o2proc_soc.txt > /dev/null && echo "o2proc: TG68K = emulator ($(grep -c ' ok$' $B/o2proc_soc.txt) checks)" || { echo "o2proc: TG68K differs from the emulator:"; diff $B/o2proc_emu.txt $B/o2proc_soc.txt; exit 1; }

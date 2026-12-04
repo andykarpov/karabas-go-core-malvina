@@ -186,6 +186,7 @@ void k_schedule(void)
 			kprintf("KERNEL HALT %d\n", halt_code);
 			SYS_TIMER = 0;
 			SYS_IRQ_MASK = 0;
+			k_debug_flush();
 			SYS_DEBUG = 4;                  /* EOT: the emulator stops */
 			for (;;) __asm__ volatile("stop #0x2700");
 		}
@@ -214,6 +215,7 @@ static void tick(void)
 		wake(t, (uint32_t)t->timeout_result);   /* timeout: no signal came / the object did not come */
 	}
 	k_obj_tick(now);
+	k_debug_drain(K_DEBUG_PER_TICK);
 	struct k_task *c = CUR;
 	if (c && c->slice && !--c->slice) need = 1;
 	if (c && !guards_ok(c)) need = 1;    /* k_schedule ends it */
@@ -270,6 +272,7 @@ void k_panic(uint32_t vector, uint32_t pc, uint32_t sr)
 	kprintf("KERNEL PANIC: %s (vector %d) at %08x, SR %04x\n", exc_name(vector), vector, pc, sr);
 	SYS_TIMER = 0;
 	SYS_IRQ_MASK = 0;
+	k_debug_flush();
 	SYS_DEBUG = 4;
 	for (;;) __asm__ volatile("stop #0x2700");
 }
@@ -564,8 +567,7 @@ static int32_t c_osinfo(uint32_t *a, struct k_task *c)
 static int32_t c_debug(uint32_t *a, struct k_task *c)       /* (const char *): a line that does not tear */
 {
 	(void)c;
-	kputs((const char *)a[0]);
-	return 0;
+	return k_debug_line((const char *)a[0]);       /* MV_EAGAIN: no room yet, exec waits a tick */
 }
 
 static const k_fn calls[K_PORT_CREATE] = {

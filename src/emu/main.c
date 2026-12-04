@@ -18,6 +18,8 @@
  * --prof file   instructions executed per address (SRAM and ROM), written at the end as lines
  *            "<hex address> <count>"; sdk/tools/prof.py turns it into a table per function.
  * --no-eot                EOT does not stop the run (a program returning to the boot ROM loader)
+ * --debug-fifo MS         SYS.DEBUG as on the board: a 256-byte FIFO the MCU empties every MS ms; a byte
+ *            written into a full one is lost, "DEBUG FIFO: N bytes lost" on stderr at the end (О2)
  * Exit code: 0; the ROM may stop the run early by writing 0x04 (EOT) to SYS.DEBUG.
  */
 #include <stdlib.h>
@@ -140,6 +142,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--stats")) stats = 1;
 		else if (!strcmp(a, "--quiet")) M->quiet = 1;
 		else if (!strcmp(a, "--no-eot")) M->no_eot = 1;
+		else if (!strcmp(a, "--debug-fifo") && v) { M->dbg_period_us = atof(v) * 1000; i++; }
 		else if (!strcmp(a, "--wav") && v) { wav = v; i++; }
 		else if (!strcmp(a, "--midi") && v) { midi = v; i++; }
 		else if (!strcmp(a, "--load") && v) { prog = v; i++; }
@@ -256,6 +259,7 @@ int main(int argc, char **argv)
 			if (M->blit_px[i])
 				fprintf(stderr, "  blit %-8s %10llu px\n", names[i], (unsigned long long)M->blit_px[i]);
 	}
+	if (M->dbg_lost) fprintf(stderr, "DEBUG FIFO: %llu bytes lost\n", M->dbg_lost);
 	return 0;
 }
 

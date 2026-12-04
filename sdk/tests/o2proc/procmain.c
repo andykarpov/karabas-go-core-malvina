@@ -194,10 +194,11 @@ int32_t k_init_task(void *arg)
 	check("child of a thread that ended: started", th_child > 0, 1);
 	check("  the process reaps it with its code", mv_proc_wait(th_child, &code, 2000000) == th_child && code == 43, 1);
 
-	/* a sibling polls mv_proc_wait(-1) while mv_exec waits for a quick child */
-	struct mv_spawn s2 = { sizeof s2, poller, 0, 0, MV_PRI_NORMAL + 1, { 0 }, "poller" };
+	/* a sibling polls mv_proc_wait(-1) while mv_exec waits for a quick child: the child (priority 5)
+	 * ends before mv_exec runs again, the sibling (6) would reap it first */
+	struct mv_spawn s2 = { sizeof s2, poller, 0, 0, 6, { 0 }, "poller" };
 	mv_tid_t pt = mv_task_spawn(&s2);
-	a = start("args", 2, "quick", MV_PRI_NORMAL);
+	a = start("args", 2, "quick", 5);
 	check("a sibling polls: mv_exec still gives the id", a > 0, 1);
 	mv_task_wait(pt, &wr, 3000000);
 	check("  then the sibling reaps it", polled == a && polled_code == 43, 1);

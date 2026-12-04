@@ -1,10 +1,75 @@
 /* Malvina OS kernel (О1): output to the debug console (SYS.DEBUG: the emulator's stdout, the board's
- * UART through the MCU), %d %u %x %08x %s %c only; memset / memcpy. No libc in the kernel. */
+ * USB serial through the MCU), %d %u %x %08x %s %c only; memset / memcpy. No libc in the kernel.
+ *
+ * О2: on the board SYS.DEBUG fills a 256-byte FIFO of kg_mcu2 (port 0) that the MCU empties when it
+ * gets to it, and the CPU cannot see it full (PORT_IN_FULL is not wired: the hardware is frozen). A
+ * burst (a crash dump) lost bytes. So the text goes into a ring here, and the tick sends at most
+ * K_DEBUG_PER_TICK bytes of it; only a halt or a panic empties it at once (at the same pace, waiting
+ * on SYS.US). A full ring drops the new text and says how much later. The emulator models the FIFO
+ * with --debug-fifo MS (the OS tests run with it). */
 #include <stdarg.h>
 #include "kernel.h"
 #include "mv/hw.h"
 
-static void out(char c) { SYS_DEBUG = (uint8_t)c; }
+#define RING 4096
+static char ring[RING];
+static uint32_t head, tail, lost;       /* head: next write, tail: next out; interrupts masked */
+
+static void put(char c)
+{
+	if (((head + 1) & (RING - 1)) == tail) { lost++; return; }
+	ring[head] = c;
+	head = (head + 1) & (RING - 1);
+}
+static void out(char c) { if (!lost) put(c); else lost++; }   /* after a loss: drop until it is told */
+
+static void puts_raw(const char *s) { while (*s) put(*s++); }
+
+/* the tick (interrupts masked): send up to n bytes */
+void k_debug_drain(uint32_t n)
+{
+	while (n--) {
+		if (head == tail) {
+			if (!lost) return;
+			char b[12];                     /* the ring is empty: tell the loss */
+			int k = 0;
+			uint32_t v = lost;
+			do { b[k++] = (char)('0' + v % 10); v /= 10; } while (v);
+			puts_raw("\n[DEBUG: ");
+			while (k) put(b[--k]);
+			puts_raw(" bytes lost]\n");
+			lost = 0;
+			continue;
+		}
+		SYS_DEBUG = (uint8_t)ring[tail];
+		tail = (tail + 1) & (RING - 1);
+	}
+}
+
+/* a task's line (__mv_kdebug): whole, or MV_EAGAIN while the ring has no room for it (exec waits
+ * a tick and asks again: the text of tasks is never dropped); a line longer than half the ring goes
+ * as it can */
+int32_t k_debug_line(const char *s)
+{
+	uint32_t n = 0;
+	while (s[n]) n++;
+	uint16_t sr = k_lock();
+	uint32_t room = (tail - head - 1) & (RING - 1);
+	if (n > room && n <= RING / 2) { k_unlock(sr); return MV_EAGAIN; }
+	while (*s) out(*s++);
+	k_unlock(sr);
+	return 0;
+}
+
+/* a halt, a panic (interrupts masked): everything, at the pace of the tick */
+void k_debug_flush(void)
+{
+	while (head != tail || lost) {
+		k_debug_drain(K_DEBUG_PER_TICK);
+		uint32_t t = SYS_US;
+		while (SYS_US - t < K_TICK_US) ;
+	}
+}
 
 void kputs(const char *s)
 {

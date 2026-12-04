@@ -592,6 +592,7 @@ int32_t k_init_task(void *arg)
 	for (int i = 0; i < 1000; i++) mv_signal_check(0);
 	uint32_t call_us = (uint32_t)(mv_time_us() - t0);
 	uint32_t i0 = K_PUB->irqs, u0 = K_PUB->irq_us;
+	mv_sleep_us(300000);                    /* the console ring empty: the tick only ticks */
 	t0 = mv_time_us();
 	while (mv_time_us() - t0 < 100000) ;
 	uint32_t ni = K_PUB->irqs - i0, nu = K_PUB->irq_us - u0;
@@ -601,6 +602,9 @@ int32_t k_init_task(void *arg)
 	join(sp);
 	say("COST kernel call %u.%u us, tick %u us (%u ticks in 100 ms: %u.%u %% of the CPU), spawn 16 KB %u us\n",
 	    call_us / 1000, call_us % 1000 / 100, ni ? nu / ni : 0, ni, nu / 1000, nu % 1000 / 100, spawn_us);
+	/* О2: 150 lines (6 KB, more than the kernel's console ring) at once: each must get out whole, at
+	 * the console's pace (run.sh counts them and runs the emulator with the board's FIFO) */
+	for (int i = 0; i < 150; i++) say("flood %03d .................................\n", i);
 	say("KTEST END %d WRONG\n", wrong);
 	return 0;
 }

@@ -389,8 +389,8 @@ $(O2)/o2test.mvx: $(O2SRC)/o2main.c $(O2SRC)/blobs.S $(O2)/c.mvx $(O2)/pg.mvx $(
 	$(LD) $(LDFLAGS) -o $(O2)/o2test.elf $(KOBJ) $(O2)/o2main.o $(O2)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O2)/o2test.elf $@ --cross $(CROSS) >/dev/null
 o2test: $(O2)/o2test.mvx $(EMU)
-	@timeout 120 $(EMU) --load $< --frames 600 --quiet > $(O2)/o2test.txt; grep -v ' ok$$' $(O2)/o2test.txt | grep -v '^solo\|^libc:\|^Malvina OS' || true
-	@grep -qx 'O2TEST END 0 WRONG' $(O2)/o2test.txt && echo "o2test: $$(grep -c ' ok$$' $(O2)/o2test.txt) checks ok"
+	@timeout 120 $(EMU) --load $< --frames 600 --quiet --debug-fifo 8 > $(O2)/o2test.txt 2>&1; grep -v ' ok$$' $(O2)/o2test.txt | grep -v '^solo\|^libc:\|^Malvina OS' || true
+	@! grep -q 'DEBUG FIFO\|\[DEBUG:' $(O2)/o2test.txt && grep -qx 'O2TEST END 0 WRONG' $(O2)/o2test.txt && echo "o2test: $$(grep -c ' ok$$' $(O2)/o2test.txt) checks ok"
 o2mutants: o2test
 	@tests/o2/mutants.sh
 .PHONY: o2test o2mutants

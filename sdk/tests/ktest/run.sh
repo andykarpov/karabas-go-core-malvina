@@ -9,9 +9,10 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 OS=$HERE/../../os
 
 passes() {   # $1 = .mvx; prints why when it does not pass
-	"$EMU" --load "$1" --frames 120 --quiet > "$KB/ktest_out.txt" 2>&1 || true
+	"$EMU" --load "$1" --frames 180 --quiet --debug-fifo 8 > "$KB/ktest_out.txt" 2>&1 || true
 	local o=$KB/ktest_out.txt
-	[ "$(grep -c '^KTEST END' "$o")" = 1 ] && grep -qx 'KTEST END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
+	[ "$(grep -c '^flood [0-9]* \.*$' "$o")" = 150 ] && ! grep -q 'DEBUG FIFO\|\[DEBUG:' "$o" \
+		&& [ "$(grep -c '^KTEST END' "$o")" = 1 ] && grep -qx 'KTEST END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
 		&& grep -q "^CRASH task .* 'illegal': illegal instruction (vector 4)" "$o" \
 		&& grep -q "^CRASH task .* 'overflow': stack overflow (vector 0)" "$o" && ! grep -q PANIC "$o"
 }
@@ -61,5 +62,7 @@ mutant "no mv_signal in supervisor" kernel/entry.S 's/^\tcmp.l\t#K_SIGNAL,%d0$/\
 mutant "clearing inside the kernel" exec/exec.c 's/__mv_k_alloc(size, flags \& ~MV_MEM_CLEAR)/__mv_k_alloc(size, flags)/'
 mutant "free blocks not merged"  kernel/mem.c 's/^\twhile ((n = NEXT(b)) < heap_end \&\& !(n->size \& USED)) b->size += n->size;/\t(void)n;/'
 mutant "ended orphans kept"      kernel/task.c 's/^\t\telse t->state = T_FREE;         \/\* an orphan/\t\telse (void)0;         \/* an orphan/'
+mutant "console not paced"       kernel/kdebug.c 's/^static void out(char c) { if (!lost) put(c); else lost++; }.*/static void out(char c) { SYS_DEBUG = (uint8_t)c; }/'
+mutant "task lines dropped when full" kernel/kdebug.c 's/if (n > room \&\& n <= RING \/ 2) { k_unlock(sr); return MV_EAGAIN; }//'
 mutant "ended children kept"     kernel/task.c 's/^\t\t\tif (u->state == T_DONE) u->state = T_FREE;/\t\t\tif (0) u->state = T_FREE;/'
 echo "ktest: $n mutations of the kernel caught"

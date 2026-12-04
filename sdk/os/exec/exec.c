@@ -11,6 +11,13 @@ void __mv_fill(void *p, uint32_t value, uint32_t words);
 
 mv_tid_t mv_task_self(void) { return K_PUB->cur->id; }
 
+/* a line to the debug console; waits while the kernel's ring is full (kernel/kdebug.c) */
+int32_t __mv_kdebug_try(const char *s);
+void __mv_kdebug(const char *s)
+{
+	while (__mv_kdebug_try(s) == MV_EAGAIN) mv_sleep_us(1000);
+}
+
 void *mv_alloc(uint32_t size, uint32_t flags)
 {
 	void *p = __mv_k_alloc(size, flags & ~MV_MEM_CLEAR);
