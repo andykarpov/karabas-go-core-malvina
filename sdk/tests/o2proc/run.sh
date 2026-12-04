@@ -1,0 +1,53 @@
+#!/bin/bash
+# О2 o2proc: processes and the library registry in the emulator, then the same test against broken
+# exec / kernel sources (each must fail).
+#   run.sh <build dir> <emulator> <cross> "<cflags>" "<ld + flags>" "<objects>" "<libraries>"
+#   (the Makefile gives them; <objects> = the kernel image's objects, the os/ ones replaceable by name)
+# A pass: exactly one "O2PROC END 0 WRONG", "KERNEL HALT 0", the two crashes the test makes, no PANIC.
+set -e
+OP=$1; EMU=$2; CROSS=$3; KCFLAGS=$4; LDCMD=$5; OBJS=$6; LIBS=$7
+HERE=$(cd "$(dirname "$0")" && pwd)
+OS=$HERE/../../os
+
+passes() {   # $1 = .mvx
+	timeout 120 "$EMU" --load "$1" --frames 900 --quiet > "$OP/run_out.txt" 2>&1 || true
+	local o=$OP/run_out.txt
+	[ "$(grep -c '^O2PROC END' "$o")" = 1 ] && grep -qx 'O2PROC END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
+		&& grep -q "^CRASH task .* 'argsv': illegal instruction (vector 4)" "$o" \
+		&& grep -q "^CRASH task .* 'needbad': illegal instruction (vector 4)" "$o" && ! grep -q PANIC "$o"
+}
+
+passes "$OP/o2proc.mvx" || { grep -v ' ok$' "$OP/run_out.txt"; echo "o2proc: FAILED"; exit 1; }
+grep -c ' ok$' "$OP/run_out.txt" | sed 's/^/o2proc: /; s/$/ checks ok/'
+
+T=$(mktemp -d)
+trap 'rm -r -- "$T"' EXIT
+n=0
+mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
+	local src=$OS/$2 base=$(basename "$2") obj
+	case "$2" in exec/exec.c) obj=exec_c.o ;; exec/stubs.S) obj=exec_s.o ;; *) obj=${base%.*}.o ;; esac
+	sed "$3" "$src" > "$T/$base"
+	cmp -s "$src" "$T/$base" && { echo "o2proc: mutation '$1' changed nothing"; exit 1; }
+	${CROSS}gcc $KCFLAGS -Wno-error -w -I"$OS/kernel" -I"$(dirname "$src")" -c -o "$T/$obj" "$T/$base"
+	local objs="" o found=0
+	for o in $OBJS; do
+		if [ "$(basename "$o")" = "$obj" ]; then objs="$objs $T/$obj"; found=1; else objs="$objs $o"; fi
+	done
+	[ $found = 1 ] || { echo "o2proc: mutation '$1': no $obj in the image"; exit 1; }
+	$LDCMD -o "$T/m.elf" $objs $LIBS
+	python3 "$HERE/../../tools/mkmvx.py" "$T/m.elf" "$T/m.mvx" --cross "$CROSS" >/dev/null
+	if passes "$T/m.mvx"; then echo "o2proc: mutation '$1' PASSED the tests"; exit 1; fi
+	n=$((n + 1))
+}
+mutant "an ended process holds its libraries" exec/libs.c 's/return t->id == id \&\& (t->state == T_RUN/return t->id == id \&\& (t->state == T_DONE || t->state == T_RUN/'
+mutant "a process does not hold its libraries" exec/libs.c 's/^\tint f = -1;$/\tif (holder > 0) return 0;\n\tint f = -1;/'
+mutant "libraries never unloaded"         exec/libs.c 's/else if (l->state == L_READY \&\& l->mem/else if (0 \&\& l->mem/'
+mutant "a dead loader's entry kept"       exec/libs.c 's/if (l->state == L_LOADING \&\& !__mv_alive(l->loader)) {/if (0) {/'
+mutant "no cycle check"                   exec/libs.c 's/if (cycle(i)) {/if (0) {/'
+mutant "a library's block stays the loader's" exec/libs.c 's/if (libs\[i\].mem) mv_mem_give(libs\[i\].mem, 0);/(void)0;/'
+mutant "the child runs before it owns its block" exec/proc.c 's/^\tmv_mem_give(b, t);$//; s/^\tprocs\[t \& 0xFF\].started = 0;$/&\n\tmv_permit(); mv_mem_give(b, t); mv_forbid();/'
+mutant "mv_exec ignores the child's end"  exec/proc.c 's/^\t\tif (!alive) {$/\t\tif (0) {/'
+mutant "the child never marks its start"  exec/proc.c 's/procs\[id \& 0xFF\].started = 1;/(void)0;/'
+mutant "libraries stay until the next call after a reap" exec/proc.c 's/{ procs\[id \& 0xFF\].id = 0; __mv_lib_gc(); }/{ procs[id \& 0xFF].id = 0; }/'
+mutant "only the spawning task reaps a child process" kernel/task.c 's/if (t->process != c->process \&\& t->pproc != c->process) return MV_EPERM;/if (t->process != c->process \&\& t->parent != c->id) return MV_EPERM;/'
+echo "o2proc: $n mutations of exec / the kernel caught"

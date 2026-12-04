@@ -84,6 +84,7 @@ check: all $(EMU)
 	@$(MAKE) -s gdbtest
 	@$(MAKE) -s loadtest
 	@$(MAKE) -s o2mutants
+	@$(MAKE) -s o2proc
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -300,12 +301,17 @@ templatetest: $(LIBMV) $(LIBMVFS) $(LIBGCC) $(B)/crt0.o $(EMU)
 # os/kernel (supervisor) + os/exec (the exec library, user mode; its header from os/lib/exec.def),
 # linked with a test as the first task (k_init_task) into one .mvx: the MVX2 loader comes in О2.
 KB      := $(B)/os
-KSRC    := os/kernel/entry.S os/kernel/task.c os/kernel/mem.c os/kernel/obj.c os/kernel/kdebug.c os/exec/stubs.S os/exec/exec.c
+KSRC    := os/kernel/entry.S os/kernel/task.c os/kernel/mem.c os/kernel/obj.c os/kernel/kdebug.c os/exec/stubs.S os/exec/exec.c \
+           os/exec/libs.c os/exec/proc.c os/exec/pack.c os/exec/mvx2load.c
 KHDR    := os/kernel/kernel.h os/kernel/kcalls.h $(wildcard os/include/os/*.h)
 KCFLAGS := $(CFLAGS) -O2 -g -Werror -Wno-missing-field-initializers --param=min-pagesize=0 -Ios/include -Ios/kernel -I$(KB)   # min-pagesize: struct k_pub at 0x400 is not a null pointer
 $(KB)/exec.h: os/lib/exec.def tools/mklib.py
 	@mkdir -p $(KB)
 	@python3 tools/mklib.py $< $(KB) >/dev/null
+# dos: only the process slots so far (proc.c), the others are empty (--partial) until О3
+$(KB)/dos.h: os/lib/dos.def tools/mklib.py
+	@mkdir -p $(KB)
+	@python3 tools/mklib.py $< $(KB) --partial >/dev/null
 $(KB)/%.o: os/kernel/%.c $(KHDR) $(KB)/exec.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
 $(KB)/%.o: os/kernel/%.S os/kernel/kcalls.h $(KB)/exec.h
@@ -314,8 +320,12 @@ $(KB)/exec_c.o: os/exec/exec.c $(KHDR) $(KB)/exec.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
 $(KB)/exec_s.o: os/exec/stubs.S os/kernel/kcalls.h $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $<
+$(KB)/%.o: os/exec/%.c os/exec/libs.h os/exec/mvx2load.h os/exec/pack.h $(KHDR) $(KB)/exec.h $(KB)/dos.h
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $@ $<
+$(KB)/dos_table.o: $(KB)/dos.h
+	$(CC) $(ARCH) -c -o $@ $(KB)/dos_table.S
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
-           $(KB)/exec_table.o
+           $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/dos_table.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
 # the vbcc half of ktest: exec from vbcc code (+ the helper shim of tests/abitest)
@@ -373,11 +383,10 @@ $(O2)/pv.mvx: $(O2SRC)/jobprog.c $(O2)/c.imp $(KB)/exec.h $(KB)/vbcc_rt.o $(LIBG
 	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(O2)/pv.o $(O2)/pv.s
 	$(O2LD) -o $(O2)/pv.elf $(O2)/pv.o $(KB)/vbcc_rt.o $(O2)/c_imports.ld $(KB)/exec_imports.ld $(LIBGCC)
 	python3 tools/mkmvx2.py $(O2)/pv.elf $@ --imp $(O2)/c.imp --imp $(KB)/exec.imp --name jobprog-vbcc --cross $(CROSS) >/dev/null
-$(O2)/o2test.mvx: $(O2SRC)/o2main.c $(O2SRC)/blobs.S os/exec/mvx2load.c $(O2)/c.mvx $(O2)/pg.mvx $(O2)/pv.mvx $(KOBJ) $(KHDR) ld/mvx.ld
+$(O2)/o2test.mvx: $(O2SRC)/o2main.c $(O2SRC)/blobs.S $(O2)/c.mvx $(O2)/pg.mvx $(O2)/pv.mvx $(KOBJ) $(KHDR) ld/mvx.ld
 	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O2)/o2main.o $(O2SRC)/o2main.c
-	$(CC) $(KCFLAGS) -c -o $(O2)/mvx2load.o os/exec/mvx2load.c
 	$(CC) $(ARCH) -DO2_LIBC='"$(O2)/c.mvx"' -DO2_PG='"$(O2)/pg.mvx"' -DO2_PV='"$(O2)/pv.mvx"' -c -o $(O2)/blobs.o $(O2SRC)/blobs.S
-	$(LD) $(LDFLAGS) -o $(O2)/o2test.elf $(KOBJ) $(O2)/o2main.o $(O2)/mvx2load.o $(O2)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	$(LD) $(LDFLAGS) -o $(O2)/o2test.elf $(KOBJ) $(O2)/o2main.o $(O2)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O2)/o2test.elf $@ --cross $(CROSS) >/dev/null
 o2test: $(O2)/o2test.mvx $(EMU)
 	@timeout 120 $(EMU) --load $< --frames 600 --quiet > $(O2)/o2test.txt; grep -v ' ok$$' $(O2)/o2test.txt | grep -v '^solo\|^libc:\|^Malvina OS' || true
@@ -385,3 +394,64 @@ o2test: $(O2)/o2test.mvx $(EMU)
 o2mutants: o2test
 	@tests/o2/mutants.sh
 .PHONY: o2test o2mutants
+# О2 o2proc: processes and the library registry of exec, with programs (gcc, vbcc, os/crt/crt0.S) and
+# libraries from a file pack in the OS image; refusals: no file, not MVX2, a library, a damaged file,
+# a missing library, a library whose init crashes, libraries in a cycle
+OP := $(ROOT)/build/o2proc
+OPS := tests/o2proc
+OPIMP := $(O2)/c_imports.ld $(KB)/exec_imports.ld $(KB)/dos_imports.ld
+$(OP)/crt0.o: os/crt/crt0.S
+	@mkdir -p $(OP)
+	$(CC) $(ARCH) -c -o $@ $<
+$(OP)/%.imp: $(OPS)/%.def tools/mklib.py
+	@mkdir -p $(OP)
+	@python3 tools/mklib.py $< $(OP) >/dev/null
+$(OP)/args.mvx: $(OPS)/args.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld
+	$(CC) $(CFLAGS) -c -o $(OP)/args.o $<
+	$(O2LD) -o $(OP)/args.elf $(OP)/crt0.o $(OP)/args.o $(OPIMP) $(LIBGCC)
+	python3 tools/mkmvx2.py $(OP)/args.elf $@ --name args --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
+$(OP)/argsv.mvx: $(OPS)/args.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(KB)/vbcc_rt.o $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld
+	@[ -x $(VBCC) ] || { echo "o2proc: no vbcc ($(VBCC))"; exit 1; }
+	$(VBCC) -quiet -c99 -cpu=68000 -gas -elf -O=1 $< -o=$(OP)/argsv.s
+	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(OP)/argsv.o $(OP)/argsv.s
+	$(O2LD) -o $(OP)/argsv.elf $(OP)/crt0.o $(OP)/argsv.o $(KB)/vbcc_rt.o $(OPIMP) $(LIBGCC)
+	python3 tools/mkmvx2.py $(OP)/argsv.elf $@ --name argsv --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
+# programs that need a library that cannot load (need.c calling its function)
+OPNEED = $(CC) $(CFLAGS) -DFN=$(2) -c -o $(OP)/$(1).o $(OPS)/need.c && \
+	$(O2LD) -o $(OP)/$(1).elf $(OP)/crt0.o $(OP)/$(1).o $(OP)/$(3)_imports.ld $(KB)/dos_imports.ld $(KB)/exec_imports.ld $(LIBGCC) && \
+	python3 tools/mkmvx2.py $(OP)/$(1).elf $(OP)/$(1).mvx --name $(1) --cross $(CROSS) --imp $(OP)/$(3).imp --imp $(KB)/dos.imp --imp $(KB)/exec.imp >/dev/null
+$(OP)/neednolib.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/nolib.imp $(KB)/dos.h $(LIBGCC) tools/mkmvx2.py
+	$(call OPNEED,neednolib,nolib_fn,nolib)
+$(OP)/needbad.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/bad.imp $(KB)/dos.h $(LIBGCC) tools/mkmvx2.py
+	$(call OPNEED,needbad,bad_fn,bad)
+$(OP)/needcyc.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/cyca.imp $(KB)/dos.h $(LIBGCC) tools/mkmvx2.py
+	$(call OPNEED,needcyc,cyca,cyca)
+# libraries: bad (10, its init crashes), cyca (11) and cycb (12) require each other
+OPLIB = $(CC) $(ARCH) -c -o $(OP)/$(1)_table.o $(OP)/$(1)_table.S && \
+	$(CC) $(CFLAGS) -c -o $(OP)/$(1).o $(OPS)/$(1).c && \
+	$(O2LD) -e 0 -o $(OP)/$(1).elf $(OP)/$(1)_table.o $(OP)/$(1).o $(if $(3),$(OP)/$(3)_imports.ld) && \
+	python3 tools/mkmvx2.py $(OP)/$(1).elf $(OP)/$(1).mvx --lib $(2) --name $(1) --cross $(CROSS) $(if $(3),--imp $(OP)/$(3).imp) >/dev/null
+$(OP)/bad.mvx: $(OPS)/bad.c $(OP)/bad.imp tools/mkmvx2.py ld/os_mvx2.ld
+	$(call OPLIB,bad,10,)
+$(OP)/cyca.mvx: $(OPS)/cyca.c $(OP)/cyca.imp $(OP)/cycb.imp tools/mkmvx2.py ld/os_mvx2.ld
+	$(call OPLIB,cyca,11,cycb)
+$(OP)/cycb.mvx: $(OPS)/cycb.c $(OP)/cyca.imp $(OP)/cycb.imp tools/mkmvx2.py ld/os_mvx2.ld
+	$(call OPLIB,cycb,12,cyca)
+# trunc: args with its first relocation made odd (the parent's peek passes, the child's loader refuses)
+$(OP)/trunc.mvx: $(OP)/args.mvx
+	python3 -c "import struct,sys; b=bytearray(open(sys.argv[1],'rb').read()); o=64+struct.unpack('>I',b[12:16])[0]; b[o+3]|=1; open(sys.argv[2],'wb').write(b)" $< $@
+$(OP)/pack.pak: $(O2)/c.mvx $(OP)/args.mvx $(OP)/argsv.mvx $(OP)/trunc.mvx $(OP)/neednolib.mvx $(OP)/needbad.mvx \
+		$(OP)/needcyc.mvx $(OP)/bad.mvx $(OP)/cyca.mvx $(OP)/cycb.mvx tools/mkpack.py
+	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx args=$(OP)/args.mvx argsv=$(OP)/argsv.mvx trunc=$(OP)/trunc.mvx \
+		neednolib=$(OP)/neednolib.mvx needbad=$(OP)/needbad.mvx needcyc=$(OP)/needcyc.mvx bad.lib=$(OP)/bad.mvx \
+		cyca.lib=$(OP)/cyca.mvx cycb.lib=$(OP)/cycb.mvx junk=$(OPS)/need.c >/dev/null
+$(OP)/o2proc.mvx: $(OPS)/procmain.c $(OPS)/blobs.S $(OP)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(OP)/procmain.o $(OPS)/procmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(OP)/pack.pak"' -c -o $(OP)/blobs.o $(OPS)/blobs.S
+	$(LD) $(LDFLAGS) -o $(OP)/o2proc.elf $(KOBJ) $(OP)/procmain.o $(OP)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(OP)/o2proc.elf $@ --cross $(CROSS) >/dev/null
+o2proc: $(OP)/o2proc.mvx $(EMU)
+	@chmod +x tests/o2proc/run.sh
+	@tests/o2proc/run.sh $(OP) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(OP)/procmain.o $(OP)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o2proc

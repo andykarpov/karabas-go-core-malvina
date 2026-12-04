@@ -1,0 +1,3 @@
+# О2 o2proc: libraries 11 and 12 require each other (a cycle: MV_ELIBBAD, nothing left loading)
+lib cyca 11
+1 int cyca(void)

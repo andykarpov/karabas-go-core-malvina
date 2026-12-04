@@ -1,0 +1,3 @@
+# О2 o2proc: see cyca.def
+lib cycb 12
+1 int cycb(void)

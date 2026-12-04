@@ -1,5 +1,5 @@
 /* Malvina OS exec (О1): the slots that run in user mode without entering the kernel, and the waits
- * built on mv_wait (kernel/kernel.h). mv_lib_* come with the MVX2 loader (О2). */
+ * built on mv_wait (kernel/kernel.h). mv_lib_*: libs.c, the dos part of processes: proc.c (О2). */
 #include "exec.h"
 #include "../kernel/kernel.h"
 #include "mv/hw.h"
@@ -80,8 +80,3 @@ struct mv_msg *mv_msg_wait(mv_port_t *p, uint32_t timeout_us)
 		if (mv_wait(mask | MV_SIG_BREAK, left) & MV_SIG_BREAK) return 0;
 	}
 }
-
-/* --- О2: libraries not bound at load */
-mv_lib_t *mv_lib_open(const char *name, uint32_t slots) { (void)name; (void)slots; return 0; }
-void *mv_lib_slot(mv_lib_t *l, uint32_t slot) { (void)l; (void)slot; return 0; }
-void mv_lib_close(mv_lib_t *l) { (void)l; }

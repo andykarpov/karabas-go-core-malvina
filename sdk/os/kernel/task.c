@@ -360,7 +360,8 @@ static int32_t c_reap(uint32_t *a, struct k_task *c)       /* (id, int32_t *code
 	struct k_task *t = k_find((mv_tid_t)a[0]);
 	if (!t) return MV_ESRCH;
 	if (t == c) return MV_EINVAL;
-	if (t->process != c->process && t->parent != c->id) return MV_EPERM;
+	/* a task of its own process, or a process started from it (any task of the parent process may wait) */
+	if (t->process != c->process && t->pproc != c->process) return MV_EPERM;
 	if (t->state == T_DONE) {
 		if (a[1]) *(int32_t *)a[1] = t->exit_code;
 		t->state = T_FREE;
