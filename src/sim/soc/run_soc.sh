@@ -5,6 +5,7 @@
 #   run_soc.sh exc        exceptions + user mode: TG68K vs emulator (report)
 #   run_soc.sh kernel     the OS kernel's short test (О1): TG68K = emulator
 #   run_soc.sh o2         the libc module + MVX2 programs (О2): TG68K = emulator
+#   run_soc.sh o2proc     processes + the library registry (О2, sdk/tests/o2proc): TG68K = emulator, 35 s
 #   run_soc.sh loader     the boot ROM loader on TG68K: AUTORUN.MVX runs from a FAT image and returns
 #   run_soc.sh sdk        only the SDK runtime tests (sdk/tests/rttest N=20, libctest 5 round trips, ~0.5 s
 #                         of the machine): TG68K output = host output, bit for bit
@@ -73,7 +74,17 @@ if [ "$1" = o2 ]; then            # О2: libc module + MVX2 programs (sdk/tests/
 	exit 0
 fi
 
-if [ "$1" = kernel ]; then        # О1: the OS kernel (sdk/tests/ktest/kshort.c) on TG68K = the emulator
+if [ "$1" = o2proc ]; then        # О2: processes + library registry (sdk/tests/o2proc) on TG68K = the emulator
+	K=$R/../build/o2proc/o2proc.mvx
+	make -s -C $R/../sdk $K >/dev/null
+	nice -n 10 $SOC --load $K --frames 40 | grep -v '^tb_soc' | grep -v '^Malvina OS kernel' > $B/o2proc_soc.txt
+	$EMU --load $K --frames 40 --quiet | grep -v '^Malvina OS kernel' > $B/o2proc_emu.txt
+	grep -v ' ok$' $B/o2proc_soc.txt | grep -v '^CRASH\|^  [ad]0-' || true
+	grep -qx 'O2PROC END 0 WRONG' $B/o2proc_soc.txt || { echo "o2proc: FAILED on TG68K"; exit 1; }
+	diff $B/o2proc_emu.txt $B/o2proc_soc.txt > /dev/null && echo "o2proc: TG68K = emulator ($(grep -c ' ok$' $B/o2proc_soc.txt) checks)" || { echo "o2proc: TG68K differs from the emulator:"; diff $B/o2proc_emu.txt $B/o2proc_soc.txt; exit 1; }
+	exit 0
+fi
+if [ "$1" = kernel ]; then       # О1: the OS kernel (sdk/tests/ktest/kshort.c) on TG68K = the emulator
 	K=$R/../build/sdk/os/kshort.mvx
 	make -s -C $R/../sdk $K >/dev/null
 	nice -n 10 $SOC --load $K --frames 60 | grep -v '^tb_soc' | grep -v '^Malvina OS kernel' > $B/kernel_soc.txt
