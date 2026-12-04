@@ -13,7 +13,9 @@
  * holds the libraries it requires. A process that ended (DONE included: memory gone, only the exit code
  * kept) holds nothing: gc drops its counts, then unloads every library nobody holds, unless it is
  * resident (MVX2_F_RESIDENT) or built in (exec, dos: in the OS image). gc runs at every registry call
- * and after a child process is reaped (proc.c), so a library goes at a known point. */
+ * and after a child process is reaped (proc.c), so a library goes at a known point.
+ * c is resident (spec correction 35): the first task of the OS loads it at the start
+ * (__mv_lib_preload), so no program start pays its load (137 ms in the emulator, 4 ms with it loaded). */
 #include "exec.h"
 #include "../kernel/kernel.h"
 #include "os/mvx2.h"
@@ -136,9 +138,11 @@ int32_t __mv_lib_loaded(uint32_t *n)
 	return c;
 }
 
-/* forbidden: `holder` (> 0 a process, < 0 the entry -holder - 1) holds the ready library i */
+/* forbidden: `holder` (> 0 a process, < 0 the entry -holder - 1, 0 nobody: a preload) holds the ready
+ * library i */
 static int32_t hold(int i, int32_t holder)
 {
+	if (!holder) return 0;
 	if (holder < 0) {
 		struct lib *d = &libs[-holder - 1];
 		if (!(d->deps & (1u << i))) { d->deps |= 1u << i; libs[i].users++; }
@@ -275,20 +279,38 @@ static int32_t get(uint8_t id, uint16_t slots, int32_t holder)
 
 int32_t __mv_lib_get(uint8_t id, uint16_t slots, mv_tid_t proc) { return get(id, slots, proc); }
 
-/* --- the exec slots */
-mv_lib_t *mv_lib_open(const char *name, uint32_t slots)
+/* the id of the library file <name>.lib, or MV_E* */
+static int32_t lib_id(const char *name)
 {
 	char path[24];
 	int n = 0;
 	while (name && name[n] && n < 19) { path[n] = name[n]; n++; }
-	if (!name || !n || name[n]) return 0;
+	if (!name || !n || name[n]) return MV_EINVAL;
 	path[n] = '.'; path[n + 1] = 'l'; path[n + 2] = 'i'; path[n + 3] = 'b'; path[n + 4] = 0;
 	uint32_t len, st;
 	uint16_t fl;
 	uint8_t id;
 	const uint8_t *f = __mv_file(path, &len);
-	if (!f || mvx2_peek(f, len, &st, &fl, &id) || !(fl & MVX2_F_LIBRARY) || slots > 65535) return 0;
-	int32_t i = get(id, (uint16_t)slots, K_PUB->cur->process);
+	if (!f) return MV_ENOENT;
+	if (mvx2_peek(f, len, &st, &fl, &id) || !(fl & MVX2_F_LIBRARY)) return MV_ENOEXEC;
+	return id;
+}
+
+int32_t __mv_lib_preload(const char *name)
+{
+	int32_t id = lib_id(name);
+	if (id < 0) return id;
+	int32_t i = get((uint8_t)id, 0, 0);
+	if (i < 0) return i;
+	return (libs[i].flags & MVX2_F_RESIDENT) ? 0 : MV_EINVAL;   /* gc would take it again */
+}
+
+/* --- the exec slots */
+mv_lib_t *mv_lib_open(const char *name, uint32_t slots)
+{
+	int32_t id = lib_id(name);
+	if (id < 0 || slots > 65535) return 0;
+	int32_t i = get((uint8_t)id, (uint16_t)slots, K_PUB->cur->process);
 	return i < 0 ? 0 : (mv_lib_t *)&libs[i];
 }
 

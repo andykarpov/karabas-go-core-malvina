@@ -140,10 +140,17 @@ int32_t k_init_task(void *arg)
 	check("dos: mv_exec / proc_wait / getenv / args there", dos[29] && dos[30] && dos[31] && dos[33], 1);
 	check("dos: slots not written yet are empty", dos[1] || dos[32], 0);
 	check("built-in libraries (exec, dos)", nlibs(), 2);
+	/* the start of the OS: c is resident, loaded once, never unloaded (spec correction 35) */
+	check("the OS's start loads c", __mv_lib_preload("c"), 0);
+	check("  exec, dos and c", nlibs(), 3);
+	check("  a library that is not resident: refused", __mv_lib_preload("slow"), MV_EINVAL);
+	check("  and not kept", nlibs(), 3);
+	check("  nothing there: MV_ENOENT", __mv_lib_preload("nothere"), MV_ENOENT);
+	uint32_t L0 = loads();
 	uint32_t m0 = sram_free();
 	int32_t t0 = ntasks();
 
-	/* a program of each compiler: argv, envp, the exit code; libc comes and goes */
+	/* a program of each compiler: argv, envp, the exit code; c stays */
 	const char *prog[2] = { "args", "argsv" };
 	for (int i = 0; i < 2; i++) {
 		char what[64];
@@ -160,16 +167,21 @@ int32_t k_init_task(void *arg)
 		snprintf(want, sizeof want, "3|%s|%s|~|/home/andy|ru", prog[i], hex[i]);
 		check_s("  argv and environment", buf[i], want);
 		check("  memory back at the reap (libc too)", sram_free(), m0);   /* before nlibs(): its gc */
-		check("  libc unloaded", nlibs(), 2);
+		check("  c stays (resident)", nlibs(), 3);
 	}
-	check("libc loaded once per program", loads(), 2);
+	check("c not loaded again by programs", loads(), L0);
+	/* a library that is not resident goes at the reap of its last user (before any registry call) */
+	mv_tid_t ns = start("needslow", 0, "~", MV_PRI_NORMAL);
+	check("a program needing slow: its code (slow_fn)", ns > 0 && mv_proc_wait(ns, &code, 2000000) == ns ? code : -1, 8);
+	check("  slow gone at the reap (memory)", sram_free(), m0);
+	check("  registry: exec, dos, c", nlibs(), 3);
 
 	/* a child that ended but is not reaped yet holds nothing any more */
 	mv_tid_t z = start("args", 0, "quick", MV_PRI_NORMAL);
 	struct mv_task_info ti = { sizeof ti };
 	for (int i = 0; i < 100 && !mv_task_info(z, &ti) && ti.state != MV_TASK_DONE; i++) mv_sleep_us(1000);
 	check("ended, not reaped: state DONE", ti.state, MV_TASK_DONE);
-	check("  libc unloaded already", nlibs(), 2);
+	check("  nothing else loaded", nlibs(), 3);
 	check("  reaped", mv_proc_wait(z, &code, 0), z);
 	check("  memory back at the reap", sram_free(), m0);
 
@@ -177,7 +189,7 @@ int32_t k_init_task(void *arg)
 	uint32_t l0 = loads();
 	mv_tid_t a = start("args", 0, "~", MV_PRI_NORMAL), b = start("argsv", 1, "~", MV_PRI_NORMAL);
 	check("two at once: both start", a > 0 && b > 0, 1);
-	check("  one libc for both (loads)", loads() - l0, 1);
+	check("  c already there for both (no load)", loads() - l0, 0);
 	mv_tid_t w1 = mv_proc_wait(-1, &code, 2000000);
 	check("  mv_proc_wait(-1): one of them", w1 == a || w1 == b, 1);
 	check("  its code", code, 43);
@@ -232,7 +244,7 @@ int32_t k_init_task(void *arg)
 	mv_task_wait(ta, &wr, 2000000);
 	mv_task_wait(tb, &wr, 2000000);
 	check("  both got it", o1.result == 8 && o2.result == 8, 1);
-	check("  unloaded after both closed", nlibs(), 2);
+	check("  unloaded after both closed", nlibs(), 3);
 
 	/* its loader is killed while another task waits: the waiter loads it */
 	l1 = loads();
@@ -248,7 +260,7 @@ int32_t k_init_task(void *arg)
 	release = 1;
 	mv_task_wait(tb, &wr, 2000000);
 	check("  the waiter got it", o2.result, 8);
-	check("  unloaded", nlibs(), 2);
+	check("  unloaded", nlibs(), 3);
 	check("  memory back (the killed load too)", sram_free(), m0);
 
 	/* two tasks load the two halves of a cycle: both refused, nobody hangs */
@@ -257,7 +269,7 @@ int32_t k_init_task(void *arg)
 	tb = run_opener(&o2, "cycb");
 	check("cycle across two loaders: both end", mv_task_wait(ta, &wr, 2000000) == 0 && mv_task_wait(tb, &wr, 2000000) == 0, 1);
 	check("  both refused", o1.result == -1 && o2.result == -1, 1);
-	check("  nothing loaded or loading", nlibs(), 2);
+	check("  nothing loaded or loading", nlibs(), 3);
 	check("  memory back", sram_free(), m0);
 
 	/* a crash: the code says so; everything goes */
@@ -276,7 +288,7 @@ int32_t k_init_task(void *arg)
 	check("libraries in a cycle: MV_ELIBBAD", exec_err("needcyc", 0, 0), MV_ELIBBAD);
 	check("cwd: MV_ENOSYS until О3", exec_err("args", "/disk", 0), MV_ENOSYS);
 	check("MV_EXEC_DETACH: MV_ENOSYS until О3", exec_err("args", 0, MV_EXEC_DETACH), MV_ENOSYS);
-	check("  nothing loaded or loading", nlibs(), 2);
+	check("  nothing loaded or loading", nlibs(), 3);
 
 	/* the libc state of a process (os/libc), sio of gcc and of vbcc; the console lines: run.sh */
 	check("dos: read / write / close / seek of the console", dos[3] && dos[4] && dos[2] && dos[5], 1);
@@ -303,30 +315,26 @@ int32_t k_init_task(void *arg)
 	check("ltv (vbcc): the table of c, failed checks", code_of(run_env("ltv", lt_env)), 0);
 	check("  memory back", sram_free(), m0);
 
-	/* the price of c at a program's start: args with c not loaded, then with c held by this process */
+	/* the start of a program with c resident (137 ms in the emulator when it was loaded each time) */
 	uint64_t us0 = mv_time_us();
 	int32_t ca = code_of(run2("args", "x", "y"));
 	us0 = mv_time_us() - us0;
+	say("exec of args with c resident (%lu slots): %lu us\n", (unsigned long)C_NSLOTS, (unsigned long)us0);
+	check("a program starts and ends in under 20 ms", ca >= 0 && us0 < 20000, 1);
 
 	/* mv_lib_open by this (the first) process */
 	mv_lib_t *l = mv_lib_open("c", 7);
 	check("mv_lib_open(c, 7)", l != 0, 1);
 	unsigned long (*len)(const char *) = l ? (unsigned long (*)(const char *))mv_lib_slot(l, C_SLOT_strlen) : 0;
 	check("  slot C_SLOT_strlen = strlen", len ? (long)len("Malvina") : -1, 7);
-	uint64_t us1 = mv_time_us();
-	int32_t cb = code_of(run2("args", "x", "y"));
-	us1 = mv_time_us() - us1;
-	say("exec of args: %lu us loading c (%lu slots), %lu us with c loaded\n", (unsigned long)us0, (unsigned long)C_NSLOTS, (unsigned long)us1);
-	check("  args runs with c loaded and not", ca == cb && ca >= 0, 1);
 	check("  a slot past the end: NULL", l && !mv_lib_slot(l, C_NSLOTS + 1), 1);
 	check("  mv_lib_open(c, 1000): too old, NULL", mv_lib_open("c", 1000) == 0, 1);
 	check("  mv_lib_open(nothere): NULL", mv_lib_open("nothere", 1) == 0, 1);
 	mv_lib_t *l2 = mv_lib_open("c", 1);
 	check("  opened twice: the same", l2 == l, 1);
 	mv_lib_close(l2);
-	check("  closed once: still loaded", nlibs(), 3);
 	mv_lib_close(l);
-	check("  closed twice: unloaded", nlibs(), 2);
+	check("  closed twice: c stays (resident)", nlibs(), 3);
 
 	check("tasks: none left", ntasks(), t0);
 	check("memory: all back", sram_free(), m0);

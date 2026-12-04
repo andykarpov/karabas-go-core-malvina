@@ -429,7 +429,7 @@ $(O2)/c.mvx: $(O2)/c.imp $(LIBCOBJ) $(OSPICO)/lib/libc.a tools/mkmvx2.py tools/l
 	$(O2LD) -e 0 -o $(O2)/c.elf $(O2)/c_table.o $(LIBCOBJ) \
 	  $(KB)/exec_imports.ld $(KB)/dos_imports.ld --start-group $(OSPICO)/lib/libc.a $(LIBGCC) --end-group
 	$(LIBCGUARD) $(O2)/c.elf --cross $(CROSS)
-	python3 tools/mkmvx2.py $(O2)/c.elf $@ --lib 7 --tls --imp $(KB)/exec.imp --imp $(KB)/dos.imp --name c --cross $(CROSS) >/dev/null
+	python3 tools/mkmvx2.py $(O2)/c.elf $@ --lib 7 --tls --resident --imp $(KB)/exec.imp --imp $(KB)/dos.imp --name c --cross $(CROSS) >/dev/null
 $(O2)/pg.mvx: $(O2SRC)/jobprog.c $(O2)/c.imp $(KB)/exec.h $(LIBGCC) tools/mkmvx2.py ld/os_mvx2.ld
 	$(CC) $(CFLAGS) -c -o $(O2)/pg.o $<
 	$(O2LD) -o $(O2)/pg.elf $(O2)/pg.o $(O2)/c_imports.ld $(KB)/exec_imports.ld $(LIBGCC)
@@ -504,6 +504,8 @@ $(OP)/needbad.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/bad.imp $(O2)/c.imp $(KB)/do
 	$(call OPNEED,needbad,bad_fn,bad)
 $(OP)/needcyc.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/cyca.imp $(O2)/c.imp $(KB)/dos.h $(LIBGCC) tools/mkmvx2.py
 	$(call OPNEED,needcyc,cyca,cyca)
+$(OP)/needslow.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/slow.imp $(O2)/c.imp $(KB)/dos.h $(LIBGCC) tools/mkmvx2.py
+	$(call OPNEED,needslow,slow_fn,slow)
 # libraries: slow (8, its init sleeps 20 ms), bad (10, its init crashes), cyca (11) and cycb (12) require
 # slow, then each other. OPLIB name,id,stems of the libraries it imports from
 OPLIB = $(CC) $(ARCH) -c -o $(OP)/$(1)_table.o $(OP)/$(1)_table.S && \
@@ -522,9 +524,9 @@ $(OP)/cycb.mvx: $(OPS)/cycb.c $(OP)/cyca.imp $(OP)/cycb.imp $(OP)/slow.imp tools
 $(OP)/trunc.mvx: $(OP)/args.mvx
 	python3 -c "import struct,sys; b=bytearray(open(sys.argv[1],'rb').read()); o=64+struct.unpack('>I',b[12:16])[0]; b[o+3]|=1; open(sys.argv[2],'wb').write(b)" $< $@
 $(OP)/pack.pak: $(O2)/c.mvx $(OP)/args.mvx $(OP)/argsv.mvx $(OP)/trunc.mvx $(OP)/neednolib.mvx $(OP)/needbad.mvx \
-		$(OP)/needcyc.mvx $(OP)/bad.mvx $(OP)/cyca.mvx $(OP)/cycb.mvx $(OP)/slow.mvx $(OP)/sio.mvx $(OP)/siov.mvx $(OP)/lt.mvx $(OP)/ltv.mvx tools/mkpack.py
+		$(OP)/needcyc.mvx $(OP)/needslow.mvx $(OP)/bad.mvx $(OP)/cyca.mvx $(OP)/cycb.mvx $(OP)/slow.mvx $(OP)/sio.mvx $(OP)/siov.mvx $(OP)/lt.mvx $(OP)/ltv.mvx tools/mkpack.py
 	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx args=$(OP)/args.mvx argsv=$(OP)/argsv.mvx trunc=$(OP)/trunc.mvx \
-		neednolib=$(OP)/neednolib.mvx needbad=$(OP)/needbad.mvx needcyc=$(OP)/needcyc.mvx bad.lib=$(OP)/bad.mvx \
+		neednolib=$(OP)/neednolib.mvx needbad=$(OP)/needbad.mvx needcyc=$(OP)/needcyc.mvx needslow=$(OP)/needslow.mvx bad.lib=$(OP)/bad.mvx \
 		cyca.lib=$(OP)/cyca.mvx cycb.lib=$(OP)/cycb.mvx slow.lib=$(OP)/slow.mvx sio=$(OP)/sio.mvx siov=$(OP)/siov.mvx lt=$(OP)/lt.mvx ltv=$(OP)/ltv.mvx junk=$(OPS)/need.c >/dev/null
 $(OP)/o2proc.mvx: $(OPS)/procmain.c $(OPS)/blobs.S $(OP)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
 	$(CC) $(KCFLAGS) -Ios/exec -I$(O2) -c -o $(OP)/procmain.o $(OPS)/procmain.c

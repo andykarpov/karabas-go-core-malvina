@@ -35,6 +35,7 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 }
 mutant "an ended process holds its libraries" exec/libs.c 's/return t->id == id \&\& (t->state == T_RUN/return t->id == id \&\& (t->state == T_DONE || t->state == T_RUN/'
 mutant "a process does not hold its libraries" exec/libs.c 's/^\tint f = -1;$/\tif (holder > 0) return 0;\n\tint f = -1;/'
+mutant "resident libraries unloaded too"  exec/libs.c 's/ \&\& !(l->flags \& MVX2_F_RESIDENT) \&\& !held(i)/ \&\& !held(i)/'
 mutant "libraries never unloaded"         exec/libs.c 's/else if (l->state == L_READY \&\& l->mem/else if (0 \&\& l->mem/'
 mutant "a dead loader's entry kept"       exec/libs.c 's/if (l->state == L_LOADING \&\& !__mv_alive(l->loader)) {/if (0) {/'
 mutant "no cycle check"                   exec/libs.c 's/if (cycle(i)) {/if (0) {/'

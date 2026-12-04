@@ -15,6 +15,9 @@ int __mv_alive(mv_tid_t id);
  * task, preemptible), referenced by proc. The registry index, or MV_ELIBBAD / MV_ENOEXEC / MV_ENOMEM. */
 int32_t __mv_lib_get(uint8_t id, uint16_t slots, mv_tid_t proc);
 const struct mvx2_lib *__mv_lib_find(uint8_t id, void *ctx);   /* a loaded library (mvx2_env.find) */
+/* the OS's start: load the resident library <name>.lib (c) with no holder; 0, or MV_E* (MV_EINVAL: not
+ * resident, it would go at the next gc) */
+int32_t __mv_lib_preload(const char *name);
 /* drop the references of ended processes, unload what nobody uses (also after a reap: proc.c) */
 void __mv_lib_gc(void);
 /* for tests: libraries in the registry (built-in, loaded and being loaded) and loads done so far */
