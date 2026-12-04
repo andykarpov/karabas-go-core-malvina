@@ -179,6 +179,19 @@ int32_t k_init_task(void *arg)
 	check("a program needing slow crashes", ns > 0 && mv_proc_wait(ns, &code, 2000000) == ns ? code : -1, (long)(MV_EXIT_CRASHED | 4 << 16));
 	check("  slow gone at the reap of the crashed one (memory)", sram_free(), m0);
 	check("  registry: exec, dos, c", nlibs(), 3);
+	/* a detached one is never reaped: its library goes at the next mv_exec of anyone */
+	snprintf(hex[0], sizeof hex[0], "%lx", (unsigned long)buf[0]);
+	{
+		const char *av[] = { "needslow", hex[0], "~", 0 };
+		struct mv_exec dx = { sizeof dx, "needslow", av, env, 0, { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+		ns = mv_exec(&dx);
+	}
+	check("a detached program needing slow runs", ns > 0, 1);
+	struct mv_task_info dti = { sizeof dti };
+	for (int i = 0; i < 300 && mv_task_info(ns, &dti) == 0; i++) mv_sleep_us(1000);
+	check("  it ended and is gone (no reap)", mv_task_info(ns, &dti), MV_ESRCH);
+	check("  slow gone at the next registry call", nlibs(), 3);
+	check("  memory back", sram_free(), m0);
 
 	/* a child that ended but is not reaped yet holds nothing any more */
 	mv_tid_t z = start("args", 0, "quick", MV_PRI_NORMAL);

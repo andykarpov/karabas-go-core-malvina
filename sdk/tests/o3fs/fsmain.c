@@ -362,6 +362,10 @@ int32_t k_init_task(void *arg)
 	check("rename of a directory onto a file: MV_ENOTDIR, the file stays", mv_rename("/disk/dir", "/disk/same.txt") == MV_ENOTDIR && size_of("/disk/same.txt") == 4, 1);
 	check("rename of a directory into itself: MV_EINVAL", mv_rename("/disk/dir", "/disk/DIR/sub/x"), MV_EINVAL);
 	check("  dir/sub still there", size_of("/disk/dir/sub/deep.txt") > 0, 1);
+	check("rename of a directory into itself, another case of Cyrillic: MV_EINVAL", mv_mkdir("/disk/Папка", 0755) == 0 &&
+	      write_all("/disk/Папка/ф.txt", WR, "ф", 2, 2) == 2 ? mv_rename("/disk/Папка", "/disk/пАПКА/x") : -1, MV_EINVAL);
+	check("  by its short name: MV_EINVAL", mv_rename("/disk/Папка", "/disk/ПАПКА/x"), MV_EINVAL);
+	check("  its file still there", size_of("/disk/Папка/ф.txt"), 2);
 	mv_unlink("/disk/same.txt");
 	check("utime 2020-01-02 03:04:06", mv_utime("/disk/renamed.txt", 1577934246) == 0 && (st.size = sizeof st, mv_stat("/disk/renamed.txt", &st)) == 0 ? (long)st.mtime : -1, 1577934246);
 	check("chattr read-only", mv_chattr("/disk/renamed.txt", 1, 0) == 0 && (st.size = sizeof st, mv_stat("/disk/renamed.txt", &st)) == 0 && (st.attr & 1) && (st.mode & 0777) == 0444, 1);
@@ -550,7 +554,10 @@ int32_t k_init_task(void *arg)
 	check("  a given one that is not there: MV_ENOENT", child_run("cwd", "", -1, -1, -1, "nothere"), MV_ENOENT);
 	check("  a file: MV_ENOTDIR", child_run("cwd", "", -1, -1, -1, "/disk/hello.txt"), MV_ENOTDIR);
 	check_s("libc's POSIX calls in a child", child_out("posix", "", -1, 0, &cc),
-	        "mk0 w5 reg1 a0 rn0 ls:g.txt, rd:x=42 tr0 s1 op1 ex1 fs1 rmne1 ul0 rm0 ne1 cwd:/disk/dir cd0 /disk/dir/sub env:w,-");
+	        "mk0 w5 reg1 a0 rn0 ls:sd/,g.txt,rw1 rd:x=42 tr0 s1 op1 ex1 fs1 ft1 ls1 ro1 rmne1 ul0 rm0 ne1 cwd:/disk/dir cd0 /disk/dir/sub sh1 env:w,u,-");
+	check_s("libc's stdio on a redirected stdin / stdout, flushed by exit()",
+	        (fd = mv_open("/disk/hello.txt", MV_O_RDONLY, 0), child_out("stdio", "", fd, 0, &cc)), "p=7|hello from the fs task :)\n");
+	mv_close(fd);
 	check("exec of a relative path", child_run("out", "", -1, -1, -1, 0) == 0 && ({ const char *av[] = { "c", "out", "", 0 };
 	      struct mv_exec x = { sizeof x, "./child.mvx", av, env, 0, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
 	      int32_t y = mv_exec(&x); y > 0 && mv_proc_wait(y, &code, 2000000) == y && code == 0; }), 1);
@@ -592,7 +599,7 @@ int32_t k_init_task(void *arg)
 	uint32_t me0 = sram_free();
 	for (int i = 0; i < 50; i++) { mv_setenv("X", "a long value of the variable"); mv_setenv("Y", "y"); mv_setenv("X", 0); mv_setenv("Y", 0); }
 	check("  50 sets and unsets: no memory lost", sram_free(), me0);
-	m0 = me0;                               /* the process keeps its (empty) table */
+	check("  all unset: the table gone too", sram_free(), m0);
 	child_path = "child";
 	check("PATH not set: a name not in the pack: MV_ENOENT", child_run("out", "", -1, -1, -1, 0), MV_ENOENT);
 	mv_setenv("PATH", "/disk/nothere:/disk/hello.txt::/disk/dir");
@@ -600,6 +607,11 @@ int32_t k_init_task(void *arg)
 	check_s("PATH=/disk/nothere:/disk/hello.txt::/disk/dir: \"child\" found", child_out("out", "via PATH", -1, 0, &cc), "via PATH");
 	child_path = "child.mvx";
 	check_s("  \"child.mvx\" too", child_out("out", "ext", -1, 0, &cc), "ext");
+	mv_setenv("PATH", "/disk:/disk/dir");
+	check_s("  a directory /disk/child.mvx earlier in PATH: on to the program", mv_mkdir("/disk/child.mvx", 0755) == 0 ? child_out("out", "past", -1, 0, &cc) : "?", "past");
+	child_path = "child";
+	check_s("  the same for \"child\"", child_out("out", "past2", -1, 0, &cc), "past2");
+	mv_rmdir("/disk/child.mvx");
 	child_path = "nosuch";
 	check("  \"nosuch\": MV_ENOENT", child_run("out", "", -1, -1, -1, 0), MV_ENOENT);
 	child_path = "args";

@@ -129,7 +129,8 @@ mv_err_t mv_setenv(const char *name, const char *value)
 	}
 	if (str) t[k++] = str;
 	t[k] = 0;
-	mv_mem_give(t, p);
+	if (!k && !b) { mv_free(t); t = 0; }   /* empty, and no block to fall back to: no table at all */
+	else mv_mem_give(t, p);
 	const char **was = envs[p & 0xFF].proc == p ? envs[p & 0xFF].env : 0;
 	envs[p & 0xFF].proc = p;
 	envs[p & 0xFF].env = t;
@@ -235,12 +236,12 @@ int32_t mv_exec(const struct mv_exec *ue)
 				cand[dl2] = '/';
 				for (uint32_t i = 0; i <= nl; i++) cand[dl2 + 1 + i] = path[i];
 				r = __mv_file_read(cand, &own, &len);
-				if ((r == MV_ENOENT || r == MV_ENOTDIR) && !ext) {
+				if ((r == MV_ENOENT || r == MV_ENOTDIR || r == MV_EISDIR) && !ext) {
 					const char *x = ".mvx";
 					for (uint32_t i = 0; i < 5; i++) cand[dl2 + 1 + nl + i] = x[i];
 					r = __mv_file_read(cand, &own, &len);
 				}
-				if (r == MV_ENOTDIR) r = MV_ENOENT;
+				if (r == MV_ENOTDIR || r == MV_EISDIR) r = MV_ENOENT;   /* not a program here: on */
 			}
 			pp += dl2;
 			if (*pp) pp++;

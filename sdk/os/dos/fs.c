@@ -356,7 +356,6 @@ static void drop_fd(struct fdent *e)
 	e->o = 0;
 	e->proc = 0;
 }
-static char fold(char c) { return c >= 'a' && c <= 'z' ? (char)(c - 32) : c; }
 static void sync_all(void)
 {
 	for (int i = 0; i < NOBJS; i++)
@@ -567,6 +566,29 @@ static int32_t do_truncate(const struct fs_req *q, struct fobj *o)
 	return fr_err(fr);
 }
 
+/* is the new place of a directory inside it? Compared as objects (the start cluster of every directory on
+ * the way to the new place), not as strings: FatFs finds names in any case (Cyrillic too) and by their
+ * short alias. 1 / 0. */
+static int in_subtree(const char *dir, const char *to)
+{
+	static DIR a, b;
+	static char pre[PATH_MAX_];
+	if (f_opendir(&a, dir) != FR_OK) return 0;
+	DWORD cl = a.obj.sclust;
+	f_closedir(&a);
+	size_t n = strlen(to);
+	for (size_t i = 3; i <= n; i++) {       /* "0:/a", "0:/a/b" ... up to the new place's parent */
+		if (to[i] != '/') continue;
+		memcpy(pre, to, i);
+		pre[i] = 0;
+		if (f_opendir(&b, pre) != FR_OK) return 0;
+		DWORD c = b.obj.sclust;
+		f_closedir(&b);
+		if (c == cl) return 1;
+	}
+	return 0;
+}
+
 /* the calls on names: one path (two for rename) */
 static int32_t do_names(const struct fs_req *q, mv_tid_t t)
 {
@@ -600,11 +622,7 @@ static int32_t do_names(const struct fs_req *q, mv_tid_t t)
 		int32_t r2 = path_of(t, q->path2, path2);
 		if (r2 < 0) return r2;
 		if (r2 == 1 || !path2[3]) return MV_EBUSY;
-		if (fi.fattrib & AM_DIR) {          /* a directory into its own subtree: MV_EINVAL */
-			size_t n = strlen(path), i = 0;
-			while (i < n && fold(path[i]) == fold(path2[i])) i++;
-			if (i == n && path2[n] == '/') return MV_EINVAL;
-		}
+		if ((fi.fattrib & AM_DIR) && in_subtree(path, path2)) return MV_EINVAL;   /* a directory into itself */
 		/* FatFs first: it refuses an open source (FR_LOCKED) and takes the same object under another
 		 * case as free; only FR_EXIST means another file is there, which then goes first (a cut between
 		 * the two steps leaves the new one under its old name) */
