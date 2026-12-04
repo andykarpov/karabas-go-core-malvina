@@ -7,6 +7,7 @@
  *             own) and ends; both stay (the process owns them): a new 20000 bytes do not overlap them,
  *             their bytes are kept; realloc keeps the bytes; code 0 = ok
  *   texit T   a thread calls exit(57): the whole process ends with 57 (main would return 1)
+ *   neg T     main returns -1: exit() gives the code as POSIX, -1 & 0xFF = 255 (not a crash)
  *   errno T   the first touch of stderr keeps errno: code 0
  *   heap T    200 random malloc / calloc / realloc / free, every byte checked (the 68000's sizes): 0 */
 #ifdef __VBCC__
@@ -142,6 +143,7 @@ int main(int argc, char **argv)
 		free(q);
 		return 0;
 	}
+	if (!strcmp(argv[1], "neg")) return -1;
 	if (!strcmp(argv[1], "texit")) {
 		thread(quit);
 		mv_sleep_us(500000);

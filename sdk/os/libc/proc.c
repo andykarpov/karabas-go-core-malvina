@@ -16,6 +16,9 @@
 
 #define ATEXIT_MAX 32                     /* ISO C asks for 32 at least */
 enum { EX_ATEXIT = 1, EX_ONEXIT, EX_CXA };
+/* exit codes as POSIX (spec correction 27): exit() gives code & 0xFF, so a code never looks like
+ * MV_EXIT_CRASHED / MV_EXIT_KILLED; libc failing inside (no memory for its block) ends with 127 */
+#define LIBC_FAIL 127
 struct exitfn { int kind; void *fn; void *arg; };
 struct libc_proc {
 	void *heap;                       /* malloc.c: the free blocks of the process (first, its own) */
@@ -34,7 +37,7 @@ static struct libc_proc *proc(void)
 	p = *pp;
 	if (!p) {
 		p = mv_alloc(sizeof *p, MV_MEM_CLEAR | MV_MEM_PROCESS);
-		if (!p) { mv_permit(); mv_proc_exit(MV_ENOMEM); }
+		if (!p) { mv_permit(); mv_proc_exit(LIBC_FAIL); }
 		*pp = p;
 	}
 	mv_permit();
@@ -52,7 +55,7 @@ FILE **__mv_stdio(void)
 	mv_forbid();                      /* fdopen / setvbuf only allocate: no task switch wanted here */
 	if (!p->std[2]) {
 		FILE *in = fdopen(0, "r"), *out = fdopen(1, "w"), *err = fdopen(2, "w");
-		if (!in || !out || !err) { mv_permit(); mv_proc_exit(MV_ENOMEM); }
+		if (!in || !out || !err) { mv_permit(); mv_proc_exit(LIBC_FAIL); }
 		setvbuf(out, NULL, _IOLBF, BUFSIZ);       /* the console: whole lines */
 		setvbuf(err, NULL, _IONBF, 0);
 		p->std[0] = in; p->std[1] = out; p->std[2] = err;
@@ -101,10 +104,10 @@ void exit(int code)
 		else ((void (*)(void *))e.fn)(e.arg);
 	}
 	__mv_flush_all();
-	mv_proc_exit(code);
+	mv_proc_exit(code & 0xFF);
 	__builtin_unreachable();
 }
 
-void _exit(int code) { mv_proc_exit(code); __builtin_unreachable(); }
-void _Exit(int code) { mv_proc_exit(code); __builtin_unreachable(); }
+void _exit(int code) { mv_proc_exit(code & 0xFF); __builtin_unreachable(); }
+void _Exit(int code) { mv_proc_exit(code & 0xFF); __builtin_unreachable(); }
 void abort(void) { mv_proc_exit(128 + 6); __builtin_unreachable(); }      /* as a shell shows SIGABRT; no signals in libc yet */

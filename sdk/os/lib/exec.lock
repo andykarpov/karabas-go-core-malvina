@@ -45,3 +45,5 @@
 45 func int32_t *__mv_errno(void)
 46 func int64_t mv_clock(void)
 47 func mv_err_t mv_clock_set(int64_t t)
+48 func void mv_proc_exit(int32_t code)
+49 func void **__mv_proc_libc(void)

@@ -31,6 +31,7 @@ mutant "the atexit list not the process's" proc.c '/^static int add(/,/^}/s/^\ts
 mutant "one atexit list for all processes" proc.c '/^static int add(/,/^}/s/^\tstruct libc_proc \*p = proc();$/\tstruct libc_proc *p = __mv_one();/; /^void exit(int code)$/,/^}/s/^\tstruct libc_proc \*p = proc();$/\tstruct libc_proc *p = __mv_one();/; s/^static int add(/struct libc_proc *__mv_one(void) { static struct libc_proc one; return \&one; }\n&/'
 mutant "the first stdout touch changes errno" proc.c 's/^\terrno = e;$/\t(void)e;/; s/^\tif (!p->std\[2\]) {$/\tif (!p->std[2]) { errno = 88;/'
 mutant "one libc block for the system"   proc.c 's/^\tvoid \*\*pp = __mv_proc_libc();$/\tstatic void *one; void **pp = \&one;/'
+mutant "exit gives all 32 bits of the code" proc.c 's/^\tmv_proc_exit(code \& 0xFF);$/\tmv_proc_exit(code);/'
 mutant "heap chunks owned by the calling task" malloc.c 's/mv_alloc(CHUNK, MV_MEM_PROCESS)/mv_alloc(CHUNK, 0)/'
 mutant "big blocks owned by the calling task" malloc.c 's/mv_alloc((uint32_t)n + pre, flags | MV_MEM_PROCESS)/mv_alloc((uint32_t)n + pre, flags)/'
 echo "libc mutants: $n mutations of os/libc caught"

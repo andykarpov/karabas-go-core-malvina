@@ -283,6 +283,7 @@ int32_t k_init_task(void *arg)
 		check("  exit flushes, its own atexit: codes 7", code_of(x) == 7 && code_of(y) == 7, 1);
 		check("  a thread's malloc outlives the thread", code_of(run2(sio[i], "thread", "T")), 0);
 		check("  exit() in a thread ends the process", code_of(run2(sio[i], "texit", "X")), 57);
+		check("  main returns -1: code 255 (POSIX)", code_of(run2(sio[i], "neg", "N")), 255);
 		check("  the first touch of stderr keeps errno", code_of(run2(sio[i], "errno", "E")), 0);
 		check("  heap: 200 random calls, bytes checked", code_of(run2(sio[i], "heap", "H")), 0);
 		check("  memory back", sram_free(), m0);
