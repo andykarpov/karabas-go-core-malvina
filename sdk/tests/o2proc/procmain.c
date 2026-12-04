@@ -175,6 +175,10 @@ int32_t k_init_task(void *arg)
 	check("a program needing slow: its code (slow_fn)", ns > 0 && mv_proc_wait(ns, &code, 2000000) == ns ? code : -1, 8);
 	check("  slow gone at the reap (memory)", sram_free(), m0);
 	check("  registry: exec, dos, c", nlibs(), 3);
+	ns = start("needslow", 0, "!", MV_PRI_NORMAL);
+	check("a program needing slow crashes", ns > 0 && mv_proc_wait(ns, &code, 2000000) == ns ? code : -1, (long)(MV_EXIT_CRASHED | 4 << 16));
+	check("  slow gone at the reap of the crashed one (memory)", sram_free(), m0);
+	check("  registry: exec, dos, c", nlibs(), 3);
 
 	/* a child that ended but is not reaped yet holds nothing any more */
 	mv_tid_t z = start("args", 0, "quick", MV_PRI_NORMAL);
