@@ -60,6 +60,7 @@ static void wake(struct k_task *t, uint32_t result)
 {
 	if (t->deadline) { timed_del(t); t->deadline = 0; }
 	t->wait_obj = 0;
+	t->sig_wait = 0;
 	t->ctx.d[0] = result;
 	t->ctx.a[0] = result;
 	ready_add(t);
@@ -147,7 +148,11 @@ void k_schedule(void)
 			crash(c, 0, "stack overflow");
 		} else {
 			struct k_task *h = ready;
-			if (!h || h->priority < c->priority || (h->priority == c->priority && c->slice)) { need = 0; return; }
+			if (!h || h->priority < c->priority || (h->priority == c->priority && c->slice)) {
+				if (!c->slice) c->slice = K_SLICE_TICKS;   /* nobody to share with: a new slice */
+				need = 0;
+				return;
+			}
 			if (K_PUB->forbid > 0) { K_PUB->resched = 1; need = 0; return; }
 			ready_add(c);
 		}
@@ -204,6 +209,17 @@ static void tick(void)
 	if (c && !guards_ok(c)) need = 1;    /* k_schedule ends it */
 }
 
+__attribute__((weak)) void k_driver_irq(uint16_t st) { (void)st; }
+
+/* mv_signal from supervisor mode (entry.S k_super_trap): a driver's interrupt handler */
+int32_t k_super_signal(uint32_t *a)
+{
+	struct k_task *t = k_find((mv_tid_t)a[0]);
+	if (!t || t->state == T_DONE) return MV_ESRCH;
+	k_signal_task(t, a[1]);                 /* a switch, if any, on the way back to user mode */
+	return 0;
+}
+
 void k_irq(uint32_t level)
 {
 	(void)level;
@@ -211,7 +227,7 @@ void k_irq(uint32_t level)
 	uint16_t st = SYS_IRQ_STAT & SYS_IRQ_MASK;
 	SYS_IRQ_STAT = st;
 	if (st & IRQ_TIMER) tick();
-	/* drivers (О3+): input, disk, VBL, blitter, sound */
+	k_driver_irq(st);                       /* drivers (О3+): input, disk, VBL, blitter, sound */
 	K_PUB->irqs++;
 	K_PUB->irq_us += SYS_US - t0;
 }
@@ -440,8 +456,9 @@ static int32_t c_wait(uint32_t *a, struct k_task *c)        /* (mask, timeout_us
 		return (int32_t)got;
 	}
 	c->sig_wait = mask;
+	int32_t r = k_block(c, to, 0, 0);       /* still masked: a signal from an interrupt cannot slip in between */
 	k_unlock(s);
-	return k_block(c, to, 0, 0);
+	return r;
 }
 
 /* the caller waits: for signals (sig_wait), or on an object; the deadline gives timeout_result */
@@ -450,6 +467,7 @@ int32_t k_block(struct k_task *c, uint32_t timeout_us, int32_t timeout_result, v
 	uint16_t s = k_lock();
 	c->state = T_WAIT;
 	c->wait_obj = obj;
+	if (obj) c->sig_wait = 0;               /* on an object: signals stay pending, they do not wake it */
 	c->timeout_result = timeout_result;
 	if (timeout_us != MV_FOREVER) {
 		c->deadline = k_time() + timeout_us;
@@ -553,7 +571,7 @@ int32_t k_call(void)
 	uint32_t *a = (uint32_t *)(c->ctx.usp + 4);    /* above the return address of the exec stub */
 	k_fn f = n < K_PORT_CREATE ? calls[n] : n < K_NCALLS ? k_obj_calls[n - K_PORT_CREATE] : 0;
 	int32_t r = f ? f(a, c) : MV_ENOSYS;
-	if (r != K_BLOCKED && r != K_GONE) {
+	if (c->state == T_RUN) {                /* waiting: whoever wakes it writes d0; ended: nothing */
 		c->ctx.d[0] = (uint32_t)r;
 		c->ctx.a[0] = (uint32_t)r;
 	}

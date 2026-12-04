@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include "exec.h"
 #include "kernel.h"
+#include "mv/hw.h"
 
 void __mv_kdebug(const char *s);
 static int wrong;
@@ -194,6 +195,47 @@ static int32_t leaves_timers(void *arg)
 	return mv_vram_alloc(65536, 0) == 0xFFFFFFFFu ? -1 : 0;
 }
 
+/* ---- a "driver": the kernel calls k_driver_irq in every interrupt; this one signals a task from
+ * supervisor mode (mv_signal through TRAP #0 in supervisor) after a number of ticks */
+static volatile mv_tid_t drv_target;
+static volatile int drv_ticks;
+void k_driver_irq(uint16_t st)
+{
+	if (drv_target && (st & IRQ_TIMER) && --drv_ticks == 0) {
+		mv_signal(drv_target, 1u << 21);
+		drv_target = 0;
+	}
+}
+
+/* ---- a task waiting on a semaphore is not woken by a signal */
+static int32_t sem_then_signal(void *arg)
+{
+	(void)arg;
+	mv_wait(1u << 22, MV_FOREVER);          /* an earlier wait for the same bit, ended by the signal */
+	return mv_sem_obtain(sem, MV_FOREVER);  /* 0: it got the semaphore (not the signal) */
+}
+
+/* ---- an equal-priority task wakes up while init has run alone for a while */
+static volatile uint64_t eq_woke;
+static int32_t eq_sleeper(void *arg) { (void)arg; mv_sleep_us(10000); eq_woke = mv_time_us(); return 0; }
+
+/* ---- a high-priority task's wake-ups while another one allocates cleared megabytes */
+static volatile uint32_t lat_max;
+static volatile int lat_stop;
+static int32_t lat_probe(void *arg)
+{
+	(void)arg;
+	while (!lat_stop) {
+		uint64_t t = mv_time_us();
+		mv_sleep_us(2000);
+		uint32_t late = (uint32_t)(mv_time_us() - t) - 2000;
+		if (late > lat_max) lat_max = late;
+	}
+	return 0;
+}
+
+int32_t kv_check(void);                 /* kv.c, built by vbcc */
+
 static uint32_t sram_free(void)
 {
 	struct mv_mem_info mi = { sizeof mi };
@@ -225,6 +267,10 @@ int32_t k_init_task(void *arg)
 	check("ping-pong: pong's count", join(p), ROUNDS);
 	check("wait: a pending signal at once", (mv_signal(mv_task_self(), 1u << 17), mv_wait(1u << 17, 0)), 1 << 17);
 	check("signal_check: nothing", mv_signal_check(0xFFFF0000u), 0);
+	for (int i = 0; i < 15; i++) mv_signal_alloc();      /* up to bit 31 */
+	mv_signal(mv_task_self(), 0x80000001u);
+	check("wait: bit 31 + BREAK come back", (long)mv_wait(0x80000001u, 0), (long)0x80000001u);
+	for (int i = 17; i < 32; i++) mv_signal_free(i);
 
 	/* priorities */
 	nord = 0;
@@ -424,6 +470,93 @@ int32_t k_init_task(void *arg)
 	check_range("clock after the set", (long)(mv_clock() - 1800000000LL), 0, 1);
 	check("clock_set before 2000: refused", mv_clock_set(100), MV_EINVAL);
 	check("memory: nothing leaked (objects)", sram_free(), free0);
+
+	/* no lost wake-up: the signal (a timer, set in the tick) lands at every phase of mv_wait's call */
+	int lost = 0;
+	for (int d = 0; d < 60; d++) {
+		uint32_t i1 = K_PUB->irqs;
+		while (K_PUB->irqs == i1) ;      /* a tick just came: the next is 1000 us away */
+		uint32_t tt = SYS_US;
+		mv_timer_start(500, 0, 1u << 23);    /* due at the next tick */
+		while (SYS_US - tt < 1000u - 70 + (uint32_t)d) ;
+		if (!mv_wait(1u << 23, 3000)) lost++;
+	}
+	check("no lost wake-ups (60 phases)", lost, 0);
+
+	/* a signal does not wake a task that waits on a semaphore */
+	sem = mv_sem_create();
+	mv_sem_obtain(sem, 0);
+	mv_tid_t ss = spawn(sem_then_signal, 0, 1, "semsig", 0, 0);   /* runs at once, waits for the bit */
+	mv_signal(ss, 1u << 22);                /* it wakes (higher), then waits on the semaphore */
+	mv_signal(ss, 1u << 22);                /* the same bit again: must not wake it now */
+	mv_yield();
+	check("signal while on a semaphore: still waits", (mv_task_info(ss, &in), in.state), MV_TASK_WAITING);
+	mv_sem_release(sem);
+	check("... then gets the semaphore", join(ss), 0);
+	mv_sem_delete(sem);
+
+	/* time slices after running alone */
+	eq_woke = 0;
+	mv_tid_t eq = spawn(eq_sleeper, 0, 0, "eq", 0, 0);
+	mv_yield();                             /* it sleeps now */
+	t0 = mv_time_us();
+	while (mv_time_us() - t0 < 30000) ;     /* alone for 10 ms (slices run out), then shared */
+	check_range("equal priority runs within a slice (us)", (long)(eq_woke - t0), 10000, 16500);
+	join(eq);
+
+	/* mv_signal from an interrupt handler (supervisor mode) */
+	drv_ticks = 3;
+	drv_target = mv_task_self();
+	check("mv_signal from an interrupt handler", mv_wait(1u << 21, 20000), 1 << 21);
+
+	/* explicit free, merging, realloc */
+	struct mv_mem_info m0 = { sizeof m0 }, m1 = { sizeof m1 };
+	mv_mem_info(&m0);
+	char *b1 = mv_alloc(10000, 0), *b2 = mv_alloc(10000, 0), *b3 = mv_alloc(10000, 0);
+	mv_free(b2);
+	mv_free(b1);
+	char *b4 = mv_alloc(19000, 0);          /* fits only where b1 + b2 were merged */
+	check("free: neighbours merge (first fit)", b4 == b1, 1);
+	mv_free(b4);
+	char *x = mv_alloc(1000, 0), *y = mv_alloc(1000, 0), *z;
+	for (int i = 0; i < 1000; i++) x[i] = (char)(i * 7);
+	mv_free(y);
+	check("realloc: grows in place", mv_realloc(x, 1800) == x, 1);
+	check("realloc: shrinks in place", mv_realloc(x, 100) == x, 1);
+	z = mv_alloc(100000, 0);
+	char *x2 = mv_realloc(x, 200000);
+	int same = x2 && x2 != x;
+	for (int i = 0; i < 100 && same; i++) same = x2[i] == (char)(i * 7);
+	check("realloc: moves, keeps the bytes", same, 1);
+	mv_free(x2); mv_free(z); mv_free(b3);
+	mv_mem_info(&m1);
+	check("free: all back, one piece again", m1.sram_free == m0.sram_free && m1.sram_largest == m0.sram_largest, 1);
+
+	/* priority change, signal bits, os info */
+	nord = 0;
+	mv_tid_t pl = spawn(mark, (void *)'P', -5, "prio", 0, 0);
+	order[nord++] = 'I';
+	mv_task_priority(pl, 5);                /* now above init: runs at once */
+	order[nord++] = 'I';
+	join(pl);
+	check("task_priority: runs at once", order[0] == 'I' && order[1] == 'P' && order[2] == 'I', 1);
+	int32_t b17 = mv_signal_alloc();
+	mv_signal_free(b17);
+	check("signal_free: the bit comes back", mv_signal_alloc() == b17, 1);
+	struct mv_os_info oi = { sizeof oi };
+	mv_os_info(&oi);
+	check("os_info", oi.name[0] == 'M' && oi.name[8] == 'O' && oi.version == 1, 1);
+
+	/* long work of one task does not hold a higher one (MV_MEM_CLEAR is done in user mode) */
+	lat_max = 0; lat_stop = 0;
+	mv_tid_t lp = spawn(lat_probe, 0, 10, "probe", 0, 0);
+	for (int i = 0; i < 6; i++) { void *big = mv_alloc(512 * 1024, MV_MEM_CLEAR); mv_free(big); }
+	lat_stop = 1;
+	join(lp);
+	check_range("wake-up late while 512 KB are cleared (us)", (long)lat_max, 0, 1500);
+
+	/* the exec slots from vbcc code (pointer results in d0 / a0, 64 bits in d0:d1) */
+	check("exec from vbcc", kv_check(), 0);
 
 	/* costs (printed, not checked) */
 	t0 = mv_time_us();

@@ -21,7 +21,7 @@
 	KC	mv_signal, K_SIGNAL
 	KC	mv_wait, K_WAIT
 	KC	mv_signal_check, K_SIGCHECK
-	KC	mv_alloc, K_ALLOC
+	KC	__mv_k_alloc, K_ALLOC
 	KC	mv_free, K_FREE
 	KC	mv_realloc, K_REALLOC
 	KC	mv_mem_give, K_MEMGIVE
@@ -46,6 +46,40 @@
 	KC	mv_timer_stop, K_TIMER_STOP
 	KC	mv_clock, K_CLOCK
 	KC	mv_clock_set, K_CLOCKSET
+
+| __mv_fill(p, value, words): fast fill in user mode (MV_MEM_CLEAR: not inside the kernel, which is
+| not preempted - clearing a megabyte there would hold every task for tens of milliseconds)
+	.global	__mv_fill
+__mv_fill:
+	movem.l	%d2-%d7/%a2-%a6,-(%sp)
+	move.l	48(%sp),%a0
+	move.l	52(%sp),%d0
+	move.l	56(%sp),%d1
+	move.l	%d0,%d2
+	move.l	%d0,%d3
+	move.l	%d0,%d4
+	move.l	%d0,%d5
+	move.l	%d0,%d6
+	move.l	%d0,%d7
+	move.l	%d0,%a1
+	move.l	%d0,%a2
+	move.l	%d0,%a3
+	move.l	%d0,%a4
+	move.l	%d0,%a5
+	lsl.l	#2,%d1
+	lea	(%a0,%d1.l),%a6
+1:	cmp.l	#48,%d1
+	bcs.s	2f
+	movem.l	%d0/%d2-%d7/%a1-%a5,-(%a6)
+	sub.l	#48,%d1
+	bra.s	1b
+2:	tst.l	%d1
+	beq.s	3f
+	move.l	%d0,-(%a6)
+	subq.l	#4,%d1
+	bra.s	2b
+3:	movem.l	(%sp)+,%d2-%d7/%a2-%a6
+	rts
 
 | every task starts here in user mode: a0 = entry, d1 = its argument
 	.global	__mv_task_start

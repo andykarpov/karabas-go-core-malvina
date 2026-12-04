@@ -98,6 +98,8 @@ void k_schedule(void);                  /* entry.S, with interrupts masked */
 void k_idle(void);                      /* entry.S: stop until an interrupt, masked again after it */
 int32_t k_call(void);                   /* entry.S: TRAP #0 from user mode */
 void k_irq(uint32_t level);             /* entry.S: an interrupt (user mode or nested) */
+void k_driver_irq(uint16_t st);         /* the drivers' part of an interrupt (weak; О3: input, disk ...) */
+int32_t k_super_signal(uint32_t *a);    /* entry.S: mv_signal from supervisor mode */
 void k_exception(uint32_t vector);      /* entry.S: an exception in user mode */
 void k_panic(uint32_t vector, uint32_t pc, uint32_t sr);  /* in supervisor mode: halts */
 uint64_t k_time(void);
@@ -106,8 +108,10 @@ void kprintf(const char *fmt, ...);
 void kputs(const char *s);
 
 /* for obj.c: blocking on an object, tasks by id, signals */
-#define K_BLOCKED ((int32_t)0x80000001)  /* a call result: the task waits, its d0 is written later */
-#define K_GONE    ((int32_t)0x80000002)  /* a call result: the calling task has ended */
+/* what a call that does not finish returns; k_call writes d0 only while the caller is still running,
+ * so these are just names (any value would do: a signal mask may look the same) */
+#define K_BLOCKED 0
+#define K_GONE    0
 int32_t k_block(struct k_task *c, uint32_t timeout_us, int32_t timeout_result, void *obj);
 void k_unblock(struct k_task *t, int32_t result);
 struct k_task *k_find(mv_tid_t id);

@@ -6,7 +6,17 @@
 
 int32_t __mv_reap(mv_tid_t t, int32_t *code);
 
+void *__mv_k_alloc(uint32_t size, uint32_t flags);
+void __mv_fill(void *p, uint32_t value, uint32_t words);
+
 mv_tid_t mv_task_self(void) { return K_PUB->cur->id; }
+
+void *mv_alloc(uint32_t size, uint32_t flags)
+{
+	void *p = __mv_k_alloc(size, flags & ~MV_MEM_CLEAR);
+	if (p && (flags & MV_MEM_CLEAR)) __mv_fill(p, 0, (size + 3) / 4);   /* here, preemptible */
+	return p;
+}
 int32_t *__mv_errno(void) { return &K_PUB->cur->errno_; }
 
 /* 64-bit time without the kernel: the kernel keeps the high word (every tick) */

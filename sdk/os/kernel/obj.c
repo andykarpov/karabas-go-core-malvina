@@ -218,8 +218,9 @@ static int32_t c_sem_obtain(uint32_t *a, struct k_task *c)   /* (s, timeout_us) 
 	while (*p && (*p)->priority >= c->priority) p = &(*p)->next;
 	c->next = *p;
 	*p = c;
+	r = k_block(c, a[1], MV_ETIMEDOUT, s);    /* still masked while it joins the waiters */
 	k_unlock(l);
-	return k_block(c, a[1], MV_ETIMEDOUT, s);
+	return r;
 }
 
 static int32_t c_sem_try(uint32_t *a, struct k_task *c)

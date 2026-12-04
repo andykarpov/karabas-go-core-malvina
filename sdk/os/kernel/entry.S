@@ -9,6 +9,7 @@
 	.equ	CTX_PC, 64
 	.equ	CTX_SR, 68
 	.equ	K_CUR, 0x408		| k_pub.cur (kernel.h: struct k_pub at 0x400)
+#include "kcalls.h"
 
 	.section .text.start, "ax"
 	.global	_start
@@ -69,8 +70,19 @@ k_trap0:
 	move.w	#0x2000,%sr
 	jsr	k_call
 	bra	k_resume
+| TRAP #0 in supervisor mode: a driver's interrupt handler (or the kernel) may only signal a task
+| (mv_signal: it never waits); anything else is a panic. The arguments: above the frame (6 bytes) and
+| the return address of the exec stub (4).
 k_super_trap:
-	move.w	#32,k_vec
+	cmp.l	#K_SIGNAL,%d0
+	bne.s	1f
+	movem.l	%d1/%a0-%a1,-(%sp)
+	pea	22(%sp)
+	jsr	k_super_signal
+	addq.l	#4,%sp
+	movem.l	(%sp)+,%d1/%a0-%a1
+	rte
+1:	move.w	#32,k_vec
 	bra	k_exc_common
 
 | autovector interrupts

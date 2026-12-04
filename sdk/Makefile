@@ -80,6 +80,7 @@ check: all $(EMU)
 	tools/check_examples.sh
 	python3 tools/docsync.py ../docs/SDK.md && echo "docs/SDK.md: code = the files"
 	@$(MAKE) -s apicheck
+	@$(MAKE) -s ktest
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
 apicheck: $(PICO)/lib/libc.a
@@ -309,12 +310,22 @@ $(KB)/exec_c.o: os/exec/exec.c $(KHDR) $(KB)/exec.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
 $(KB)/exec_s.o: os/exec/stubs.S os/kernel/kcalls.h $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $<
-KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o
-$(KB)/ktest.mvx: tests/ktest/ktest.c $(KOBJ) $(KHDR) $(LIBGCC) ld/mvx.ld
+KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
+           $(KB)/exec_table.o
+$(KB)/exec_table.o: $(KB)/exec.h
+	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
+# the vbcc half of ktest: exec from vbcc code (+ the helper shim of tests/abitest)
+$(KB)/kv.o: tests/ktest/kv.c $(KB)/exec.h $(KHDR)
+	@[ -x $(VBCC) ] || { echo "ktest: no vbcc ($(VBCC))"; exit 1; }
+	$(VBCC) -quiet -c99 -cpu=68000 -gas -elf -O=1 -Itests/abitest/vbcc -I$(PICO)/include -Ios/include -I$(KB) $< -o=$(KB)/kv.s
+	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $@ $(KB)/kv.s
+$(KB)/vbcc_rt.o: tests/abitest/vbcc_rt.S
+	$(CC) $(ARCH) -c -o $@ $<
+$(KB)/ktest.mvx: tests/ktest/ktest.c $(KOBJ) $(KB)/kv.o $(KB)/vbcc_rt.o $(KHDR) $(LIBGCC) ld/mvx.ld
 	$(CC) $(KCFLAGS) -c -o $(KB)/ktest.o $<
-	$(LD) $(LDFLAGS) -o $(KB)/ktest.elf $(KOBJ) $(KB)/ktest.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	$(LD) $(LDFLAGS) -o $(KB)/ktest.elf $(KOBJ) $(KB)/ktest.o $(KB)/kv.o $(KB)/vbcc_rt.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(KB)/ktest.elf $@ --cross $(CROSS) >/dev/null
 ktest: $(KB)/ktest.mvx $(EMU)
 	@tests/ktest/run.sh $(KB) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
-		"$(KOBJ) $(KB)/ktest.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+		"$(KOBJ) $(KB)/ktest.o $(KB)/kv.o $(KB)/vbcc_rt.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: ktest
