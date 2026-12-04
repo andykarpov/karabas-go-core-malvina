@@ -243,6 +243,25 @@ static uint32_t sram_free(void)
 	return mi.sram_free;
 }
 
+/* ---- orphans: child processes of an ended process */
+static int used_slots(void)
+{
+	int n = 0;
+	for (int i = 0; i < K_TASKS; i++) if (K_PUB->tasks[i].state != 0) n++;
+	return n;
+}
+static int32_t sleeper5(void *arg) { (void)arg; mv_sleep_us(5000); return 0; }
+static int32_t orphan_maker(void *arg)
+{
+	(void)arg;
+	spawn(sleeper5, 0, 0, "osleep", 1, 0);   /* still running when this process ends */
+	spawn(sleeper5, 0, 0, "osleep", 1, 0);
+	mv_tid_t q = spawn(ret42, 0, 0, "oquick", 1, 0);
+	struct mv_task_info in = { sizeof in };
+	while (mv_task_info(q, &in) == 0 && in.state != MV_TASK_DONE) mv_yield();   /* ended, never reaped */
+	return 0;
+}
+
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
@@ -557,6 +576,16 @@ int32_t k_init_task(void *arg)
 
 	/* the exec slots from vbcc code (pointer results in d0 / a0, 64 bits in d0:d1) */
 	check("exec from vbcc", kv_check(), 0);
+
+	/* orphans (О2): a process that ends without waiting for its child processes leaves no task slot behind */
+	int base_used = used_slots();
+	for (int r = 0; r < 50; r++) {
+		mv_tid_t a = spawn(orphan_maker, 0, 0, "omaker", 1, 0);
+		if (a < 0) { check("orphans: spawn failed in round", r, -1); break; }
+		join(a);
+	}
+	mv_sleep_us(20000);                     /* the last sleepers end */
+	check("orphans: no task slot left behind (50 rounds)", used_slots(), base_used);
 
 	/* costs (printed, not checked) */
 	t0 = mv_time_us();

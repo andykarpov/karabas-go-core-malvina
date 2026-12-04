@@ -110,8 +110,16 @@ static void task_end(struct k_task *t, int32_t code)
 				u->state = T_FREE;
 			}
 		}
+		/* its child processes: ended ones are forgotten, living ones become orphans (freed at their end) */
+		for (int i = 0; i < K_TASKS; i++) {
+			struct k_task *u = &tasks[i];
+			if (u->state == T_FREE || u->id != u->process || u == t || u->pproc != t->id) continue;
+			if (u->state == T_DONE) u->state = T_FREE;
+			else u->parent = 0;
+		}
 		struct k_task *p = k_find(t->parent);
 		if (p) k_signal_task(p, MV_SIG_CHILD);
+		else t->state = T_FREE;         /* an orphan: nobody will reap it */
 	}
 	if (t == CUR) need = 1;
 }
@@ -286,6 +294,8 @@ static mv_tid_t spawn(int32_t (*entry)(void *), void *arg, uint32_t stack_size, 
 	for (uint32_t b = 0; b < sizeof *t; b++) p[b] = 0;
 	t->id = id;
 	t->process = process ? process : id;
+	struct k_task *pt = k_find(parent);
+	t->pproc = pt ? pt->process : 0;
 	t->parent = parent;
 	t->priority = (int8_t)(priority < -128 ? -128 : priority > 127 ? 127 : priority);
 	t->sig_alloc = 0xFFFF;

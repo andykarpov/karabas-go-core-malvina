@@ -60,4 +60,6 @@ mutant "result marks clash with masks" kernel/task.c 's/^\tif (c->state == T_RUN
 mutant "no mv_signal in supervisor" kernel/entry.S 's/^\tcmp.l\t#K_SIGNAL,%d0$/\tcmp.l\t#999,%d0/'
 mutant "clearing inside the kernel" exec/exec.c 's/__mv_k_alloc(size, flags \& ~MV_MEM_CLEAR)/__mv_k_alloc(size, flags)/'
 mutant "free blocks not merged"  kernel/mem.c 's/^\twhile ((n = NEXT(b)) < heap_end \&\& !(n->size \& USED)) b->size += n->size;/\t(void)n;/'
+mutant "ended orphans kept"      kernel/task.c 's/^\t\telse t->state = T_FREE;         \/\* an orphan/\t\telse (void)0;         \/* an orphan/'
+mutant "ended children kept"     kernel/task.c 's/^\t\t\tif (u->state == T_DONE) u->state = T_FREE;/\t\t\tif (0) u->state = T_FREE;/'
 echo "ktest: $n mutations of the kernel caught"
