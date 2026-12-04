@@ -290,6 +290,14 @@ int32_t k_init_task(void *arg)
 	check("ftruncate to 2, then to 3000 (grows)", mv_ftruncate(fd, 2) == 0 && size_of("/disk/new.txt") == 2 && mv_ftruncate(fd, 3000) == 0, 1);
 	mv_close(fd);
 	check("  size 3000", size_of("/disk/new.txt"), 3000);
+	memset(big2, 0xEE, 3000);
+	check("  what it grew by reads as zeros", read_all("/disk/new.txt", big2, 3000, 3000) == 3000 && big2[0] == 'X' && big2[1] == 'b' && !big2[2] && !big2[2999], 1);
+	fd = mv_open("/disk/new.txt", MV_O_RDWR, 0);
+	int64_t at = 0;
+	check("ftruncate below the position: the position goes to the end", mv_seek(fd, 2500, MV_SEEK_SET, 0) == 0 && mv_ftruncate(fd, 1000) == 0 &&
+	      mv_seek(fd, 0, MV_SEEK_CUR, &at) == 0 && at == 1000, 1);
+	mv_close(fd);
+	check("  size 1000 after close", size_of("/disk/new.txt"), 1000);
 	check("O_TRUNC: size 0", write_all("/disk/new.txt", MV_O_WRONLY | MV_O_TRUNC, "", 0, 1) == 0 && size_of("/disk/new.txt") == 0, 1);
 	for (uint32_t i = 0, x = 1; i < 50000; i++) big[i] = big_at(i, &x);
 	check("50000 bytes in steps of 999, from an odd address", write_all("/disk/keep.bin", WR, big + 1, 49999, 999), 49999);

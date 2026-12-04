@@ -1,4 +1,5 @@
 /* Malvina emulator: memory map, SYS / INPUT / BLK / VIDEO registers, interrupts. See docs/HW.md. */
+#include <stdlib.h>
 #include <string.h>
 #include "malvina.h"
 #include "musashi/m68k.h"
@@ -109,9 +110,18 @@ static void blk_cmd(int cmd)
 	size_t r;
 	if (cmd == 1)
 		r = fread(M->sram + M->blk_addr, 512, n, M->disk);
-	else {
+	else if (M->blk_cut > 0 && M->blk_written + (long)n >= M->blk_cut) {
+		/* a power cut: the sectors up to the N-th reach the disk, then the machine is gone */
+		size_t k = (size_t)(M->blk_cut - M->blk_written);
+		r = fwrite(M->sram + M->blk_addr, 512, k, M->disk);
+		fflush(M->disk);
+		fflush(stdout);
+		fprintf(stderr, "BLK CUT after %ld sector writes\n", M->blk_cut);
+		exit(3);
+	} else {
 		r = fwrite(M->sram + M->blk_addr, 512, n, M->disk);
 		fflush(M->disk);
+		M->blk_written += n;
 	}
 	if (r != n)
 		M->blk_status |= 2;

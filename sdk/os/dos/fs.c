@@ -399,12 +399,24 @@ static int32_t do_write(const struct fs_req *q, mv_tid_t t, struct ofile *o)
 static int32_t do_truncate(const struct fs_req *q, struct ofile *o)
 {
 	if (q->pos < 0 || q->pos > 0xFFFFFFFFLL) return MV_EINVAL;
-	FSIZE_t at = f_tell(o->f), to = (FSIZE_t)q->pos;
-	FRESULT fr = f_lseek(o->f, to);         /* past the end: the file grows (FatFs fills with what the clusters hold) */
-	if (fr == FR_OK && to < f_size(o->f)) fr = f_truncate(o->f);
-	if (fr == FR_OK && f_tell(o->f) != to) fr = FR_DENIED;   /* the volume is full */
-	if (fr == FR_OK) fr = f_lseek(o->f, at);
-	return fr == FR_DENIED ? MV_ENOSPC : fr_err(fr);
+	FSIZE_t at = f_tell(o->f), to = (FSIZE_t)q->pos, size = f_size(o->f);
+	FRESULT fr = FR_OK;
+	if (to < size) {
+		fr = f_lseek(o->f, to);
+		if (fr == FR_OK) fr = f_truncate(o->f);
+	} else if (to > size) {                 /* grows with zeros (FatFs would leave what the clusters held) */
+		fr = f_lseek(o->f, size);
+		memset(xfer, 0, sizeof xfer);
+		while (fr == FR_OK && size < to) {
+			UINT n = to - size > sizeof xfer ? sizeof xfer : (UINT)(to - size), put = 0;
+			fr = f_write(o->f, xfer, n, &put);
+			if (fr == FR_OK && put < n) return MV_ENOSPC;
+			size += put;
+		}
+	}
+	/* the position stays, but not past the new end: FatFs cannot keep one there without growing the file */
+	if (fr == FR_OK) fr = f_lseek(o->f, at < f_size(o->f) ? at : f_size(o->f));
+	return fr_err(fr);
 }
 
 /* the calls on names: one path (two for rename) */

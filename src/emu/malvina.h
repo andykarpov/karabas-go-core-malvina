@@ -70,6 +70,8 @@ typedef struct {
 	uint32_t blk_lba, blk_addr;
 	uint16_t blk_count, blk_status;
 	uint64_t blk_done_us;
+	long blk_cut;                /* --blk-cut N: the power goes after N sector writes (0: never) */
+	long blk_written;            /* sectors written so far */
 
 	/* SND, MIDI, RTC */
 	snd_t snd;

@@ -90,6 +90,7 @@ check: all $(EMU)
 	@$(MAKE) -s o2proc
 	@$(MAKE) -s importcheck
 	@$(MAKE) -s o3fs
+	@$(MAKE) -s o3cut
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -569,6 +570,16 @@ $(O3)/o3fs.mvx: $(O3S)/fsmain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR) $(
 	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(O3)/blobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(O3)/o3fs.elf $(KOBJ) $(O3)/fsmain.o $(O3)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O3)/o3fs.elf $@ --cross $(CROSS) >/dev/null
+$(O3)/o3cut.mvx: $(O3S)/cutmain.c $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
+	@mkdir -p $(O3)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O3)/cutmain.o $(O3S)/cutmain.c
+	$(LD) $(LDFLAGS) -o $(O3)/o3cut.elf $(KOBJ) $(O3)/cutmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O3)/o3cut.elf $@ --cross $(CROSS) >/dev/null
+# o3cut: a power cut after every STEP-th sector write of a fixed sequence of writes (STEP=1: all, ~15 s)
+O3CUT_STEP ?= 3
+o3cut: $(O3)/o3cut.mvx $(O3)/disk.img $(EMU) tests/o3fs/cut.sh tests/o3fs/cutcheck.py
+	@tests/o3fs/cut.sh $(O3) $(EMU) $(O3CUT_STEP)
+.PHONY: o3cut
 o3fs: $(O3)/o3fs.mvx $(O3)/disk.img $(EMU)
 	@chmod +x tests/o3fs/run.sh
 	@tests/o3fs/run.sh $(O3) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
