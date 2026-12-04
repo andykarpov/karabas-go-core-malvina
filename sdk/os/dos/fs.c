@@ -149,7 +149,10 @@ DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void *buff)
 	return RES_PARERR;
 }
 
-/* ---- time: FAT keeps local time; О3.1 takes the RTC as it is (the zone: О3.5) */
+/* ---- time: FAT keeps local time, dos gives UTC (mv_stat, mv_utime, the RTC). The offset of the zone at a
+ * time comes from __mv_tz_offset_fn (the locale library's setting, mv_tz_offset); none set: UTC. */
+int32_t (*__mv_tz_offset_fn)(int64_t t);   /* seconds east of UTC at t */
+static int32_t tz_at(int64_t t) { int32_t (*f)(int64_t) = __mv_tz_offset_fn; return f ? f(t) : 0; }
 static int64_t days_from_civil(int y, unsigned m, unsigned d)
 {
 	y -= m <= 2;
@@ -159,14 +162,17 @@ static int64_t days_from_civil(int y, unsigned m, unsigned d)
 	const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
 	return (int64_t)era * 146097 + (int64_t)doe - 719468;
 }
-static int64_t fat_time(WORD date, WORD time)
+static int64_t fat_time(WORD date, WORD time)    /* local -> UTC */
 {
 	if (!date) return 0;
 	int64_t d = days_from_civil(1980 + (date >> 9), (date >> 5) & 15, date & 31);
-	return d * 86400 + (time >> 11) * 3600 + ((time >> 5) & 63) * 60 + (time & 31) * 2;
+	int64_t local = d * 86400 + (time >> 11) * 3600 + ((time >> 5) & 63) * 60 + (time & 31) * 2;
+	return local - tz_at(local - tz_at(local));   /* the offset at the UTC time, found from the local one */
 }
-static DWORD fat_pack(int64_t t)
+static DWORD fat_pack(int64_t t)                 /* UTC -> local */
 {
+	t += tz_at(t);
+	if (t < 0) t = 0;
 	int64_t days = t / 86400, s = t % 86400;
 	/* civil_from_days */
 	days += 719468;

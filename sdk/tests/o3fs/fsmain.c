@@ -164,6 +164,8 @@ static long size_of(const char *path)
 static const char *const env[] = { "HOME=/home/andy", "LANG=ru", 0 };
 
 void __mv_con_set(mv_tid_t proc, uint32_t mask);
+extern int32_t (*__mv_tz_offset_fn)(int64_t t);
+static int32_t tz_test(int64_t t) { return t < 946684800 ? 7200 : 10800; }   /* +2 h before 2000, +3 h after */
 uint32_t __mv_con_of(mv_tid_t proc);
 
 /* О3.5: /disk/dir/child.mvx (tests/o3fs/child.c) with argv[1..2], its 0-2 = fd[], its directory = dir */
@@ -558,6 +560,19 @@ int32_t k_init_task(void *arg)
 	check_s("  getcwd", mv_getcwd(cw, sizeof cw) > 0 ? cw : "?", "/disk");
 	check("chdir /", mv_chdir("/") == 0 && mv_getcwd(cw, sizeof cw) == 1, 1);
 	check("  stat disk/hello.txt from /", size_of("disk/hello.txt"), 26);
+	check("  memory back", sram_free(), m0);
+
+	/* О3.5: the zone of FAT times (the locale's setting; here +3 h, and +2 h before 2000) */
+	check("the zone UTC: hello.txt's time as mkimg.sh wrote it", (st.size = sizeof st, mv_stat("/disk/hello.txt", &st)) == 0 ? (long)st.mtime : -1, 1796387696);
+	__mv_tz_offset_fn = tz_test;
+	check("  +3 h: 3 hours earlier in UTC", (st.size = sizeof st, mv_stat("/disk/hello.txt", &st)) == 0 ? (long)st.mtime : -1, 1796387696 - 10800);
+	check("  utime and stat agree", write_all("/disk/tz.txt", WR, "z", 1, 1) == 1 && mv_utime("/disk/tz.txt", 1577934246) == 0 &&
+	      (st.size = sizeof st, mv_stat("/disk/tz.txt", &st)) == 0 ? (long)st.mtime : -1, 1577934246);
+	check("  a new file: its time is the RTC's (within 5 s)", write_all("/disk/tz2.txt", WR, "z", 1, 1) == 1 &&
+	      (st.size = sizeof st, mv_stat("/disk/tz2.txt", &st)) == 0 && st.mtime >= mv_clock() - 5 && st.mtime <= mv_clock() + 1, 1);
+	check("  1999 (+2 h then)", mv_utime("/disk/tz2.txt", 946000000) == 0 && (st.size = sizeof st, mv_stat("/disk/tz2.txt", &st)) == 0 ? (long)st.mtime : -1, 946000000);
+	__mv_tz_offset_fn = 0;
+	check("  UTC again: tz.txt's FAT time was 3 h ahead", (st.size = sizeof st, mv_stat("/disk/tz.txt", &st)) == 0 ? (long)st.mtime : -1, 1577934246 + 10800);
 	check("  memory back", sram_free(), m0);
 
 	/* О3.5: the environment, PATH, MV_EXEC_DETACH */

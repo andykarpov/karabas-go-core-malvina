@@ -27,7 +27,9 @@ for i in range(50000):
     x = (x * 1103515245 + 12345) & 0xFFFFFFFF; b.append((x >> 16) & 0xFF)
 sys.exit(0 if open(sys.argv[1], 'rb').read() == bytes(b[1:]) else 1)" "$T/keep.bin" || return 1
 	[ "$(MTOOLS_SKIP_CHECK=1 mtype -i "$img" '::Новый файл.txt' 2>/dev/null)" = "новый" ] || return 1
-	! MTOOLS_SKIP_CHECK=1 mdir -b -i "$img" ::renamed.txt > /dev/null 2>&1
+	! MTOOLS_SKIP_CHECK=1 mdir -b -i "$img" ::renamed.txt > /dev/null 2>&1 || return 1
+	# utime 2020-01-02 03:04:06 UTC in the zone +3 h: FAT holds 06:04
+	MTOOLS_SKIP_CHECK=1 mdir -i "$img" ::tz.txt 2>/dev/null | grep -q '2020-01-02 *6:04'
 }
 
 passes "$O3/o3fs.mvx" || { grep -v ' ok$' "$O3/run_out.txt"; echo "o3fs: FAILED"; exit 1; }
@@ -88,4 +90,6 @@ mutant "setenv keeps the replaced string"     exec/proc.c 's/if (gone \&\& !(b \
 mutant "a child gets the envp of its block"   exec/proc.c 's/const char \*const \*envp = e.envp ? e.envp : env_of(self);/const char *const *envp = e.envp ? e.envp : none;/'
 mutant "PATH: no .mvx tried"                  exec/proc.c 's/if ((r == MV_ENOENT || r == MV_ENOTDIR) \&\& !ext) {/if (0) {/'
 mutant "PATH: the first directory only"       exec/proc.c 's/while (cand \&\& \*pp \&\& r == MV_ENOENT) {/while (cand \&\& *pp \&\& r == MV_ENOENT \&\& pp == mv_getenv("PATH")) {/'
+mutant "FAT times: no zone on reading"        dos/fs.c 's/return local - tz_at(local - tz_at(local));/return local;/'
+mutant "FAT times: no zone on writing"        dos/fs.c 's/^\tt += tz_at(t);/\t(void)0;/'
 echo "o3fs: $n mutations of dos / exec / the kernel caught"
