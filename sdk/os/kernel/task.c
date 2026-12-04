@@ -223,8 +223,6 @@ static void tick(void)
 	if (c && !guards_ok(c)) need = 1;    /* k_schedule ends it */
 }
 
-__attribute__((weak)) void k_driver_irq(uint16_t st) { (void)st; }
-
 /* mv_signal from supervisor mode (entry.S k_super_trap): a driver's interrupt handler */
 int32_t k_super_signal(uint32_t *a)
 {
@@ -623,7 +621,7 @@ void k_main(void)
 	kprintf("Malvina OS kernel 0.1: %d tasks, heap %d KB\n", K_TASKS, (0x400000 - (uint32_t)__bss_end) / 1024);
 	spawn(k_init_task, 0, 0, MV_PRI_NORMAL, "init", 0, 0);
 	SYS_IRQ_STAT = 0x3F;
-	SYS_IRQ_MASK = IRQ_TIMER;
+	SYS_IRQ_MASK = IRQ_TIMER | IRQ_BLK;      /* BLK: drv.c, for dos's fs task (О3) */
 	SYS_TIMER = K_TICK_US;
 	p->magic = K_PUB_MAGIC;
 }

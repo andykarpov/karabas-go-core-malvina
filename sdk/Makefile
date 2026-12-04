@@ -89,6 +89,7 @@ check: all $(EMU)
 	@$(MAKE) -s o2mutants
 	@$(MAKE) -s o2proc
 	@$(MAKE) -s importcheck
+	@$(MAKE) -s o3fs
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -315,8 +316,8 @@ templatetest: $(LIBMV) $(LIBMVFS) $(LIBGCC) $(B)/crt0.o $(EMU)
 # os/kernel (supervisor) + os/exec (the exec library, user mode; its header from os/lib/exec.def),
 # linked with a test as the first task (k_init_task) into one .mvx: the MVX2 loader comes in О2.
 KB      := $(B)/os
-KSRC    := os/kernel/entry.S os/kernel/task.c os/kernel/mem.c os/kernel/obj.c os/kernel/kdebug.c os/exec/stubs.S os/exec/exec.c \
-           os/exec/libs.c os/exec/proc.c os/exec/pack.c os/exec/mvx2load.c
+KSRC    := os/kernel/entry.S os/kernel/task.c os/kernel/mem.c os/kernel/obj.c os/kernel/kdebug.c os/kernel/drv.c os/exec/stubs.S os/exec/exec.c \
+           os/exec/libs.c os/exec/proc.c os/exec/pack.c os/exec/mvx2load.c os/dos/fs.c os/dos/dos.c
 KHDR    := os/kernel/kernel.h os/kernel/kcalls.h $(wildcard os/include/os/*.h)
 KCFLAGS := $(CFLAGS) -O2 -g -Werror -Wno-missing-field-initializers --param=min-pagesize=0 -Ios/include -Ios/kernel -I$(KB)   # min-pagesize: struct k_pub at 0x400 is not a null pointer
 $(KB)/exec.h: os/lib/exec.def tools/mklib.py
@@ -338,8 +339,17 @@ $(KB)/%.o: os/exec/%.c os/exec/libs.h os/exec/mvx2load.h os/exec/pack.h $(KHDR) 
 	$(CC) $(KCFLAGS) -Ios/exec -c -o $@ $<
 $(KB)/dos_table.o: $(KB)/dos.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/dos_table.S
+# dos's fs task (О3): FatFs with the OS's own ffconf.h (os/dos), in the kernel image
+DOSHDR  := os/dos/fs.h os/dos/ffconf.h $(FATFS)/ff.h $(FATFS)/diskio.h
+$(KB)/%.o: os/dos/%.c $(DOSHDR) os/exec/libs.h $(KHDR) $(KB)/exec.h $(KB)/dos.h
+	$(CC) $(KCFLAGS) -Ios/dos -Ios/exec -I$(FATFS) -c -o $@ $<
+$(KB)/ff.o: $(FATFS)/ff.c $(DOSHDR)
+	$(CC) $(KCFLAGS) -Ios/dos -I$(FATFS) -w -c -o $@ $<
+$(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
+	$(CC) $(KCFLAGS) -Ios/dos -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
-           $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/dos_table.o
+           $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/dos_table.o \
+           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
 # the vbcc half of ktest: exec from vbcc code (+ the helper shim of tests/abitest)
@@ -544,6 +554,26 @@ o2proc: $(OP)/o2proc.mvx $(EMU)
 	@tests/o2proc/run.sh $(OP) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -I$(O2)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(OP)/procmain.o $(OP)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 	@tests/o2proc/libc_mutants.sh $(EMU)
+# ---------------------------------------------------------------- О3: dos's files (the fs task, os/dos)
+# o3fs: the first task of an OS image reads the FAT image the emulator mounts as BLK, runs a program from it
+O3 := $(ROOT)/build/o3fs
+O3S := tests/o3fs
+$(O3)/pack.pak: $(O2)/c.mvx $(OP)/args.mvx tools/mkpack.py
+	@mkdir -p $(O3)
+	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx args=$(OP)/args.mvx >/dev/null
+$(O3)/disk.img: $(O3S)/mkimg.sh $(OP)/args.mvx
+	@mkdir -p $(O3)
+	$(O3S)/mkimg.sh $@ $(OP)/args.mvx
+$(O3)/o3fs.mvx: $(O3S)/fsmain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O3)/fsmain.o $(O3S)/fsmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(O3)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O3)/o3fs.elf $(KOBJ) $(O3)/fsmain.o $(O3)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O3)/o3fs.elf $@ --cross $(CROSS) >/dev/null
+o3fs: $(O3)/o3fs.mvx $(O3)/disk.img $(EMU)
+	@chmod +x tests/o3fs/run.sh
+	@tests/o3fs/run.sh $(O3) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O3)/fsmain.o $(O3)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o3fs
 # programs link no helper of their own (libgcc, vbcc_rt: slots of c); PC-relative imports refused
 importcheck: $(OP)/lt.mvx $(OP)/ltv.mvx tests/o2/importcheck.sh
 	@tests/o2/importcheck.sh "$(O2LD)" $(OP) $(O2) $(KB) $(CROSS)

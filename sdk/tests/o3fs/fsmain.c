@@ -1,0 +1,216 @@
+/* О3 o3fs, the first task of the OS image: dos's files through the fs task (os/dos/fs.c), on the FAT
+ * image the emulator mounts as BLK (tests/o3fs/mkimg.sh), and programs run from it. c comes from the
+ * pack in the image. Every case also checks that nothing stays behind: free SRAM, task slots. */
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+#include "exec.h"
+#include "dos.h"
+#include "libs.h"
+#include "fs.h"
+
+void __mv_kdebug(const char *s);
+mv_err_t __mv_fs_quit(void);
+extern uint32_t __mv_fs_blk_timeouts;
+
+static int bad;
+static void say(const char *f, ...)
+{
+	char b[256];
+	va_list ap;
+	va_start(ap, f);
+	vsnprintf(b, sizeof b, f, ap);
+	va_end(ap);
+	__mv_kdebug(b);
+}
+static void check(const char *what, long got, long want)
+{
+	say("%-48s %10ld %10ld  %s\n", what, got, want, got == want ? "ok" : "WRONG");
+	if (got != want) bad++;
+}
+static void check_s(const char *what, const char *got, const char *want)
+{
+	int ok = !strcmp(got, want);
+	say("%-48s %s  %s\n", what, got, ok ? "ok" : "WRONG");
+	if (!ok) { say("    want %s\n", want); bad++; }
+}
+static uint32_t sram_free(void) { struct mv_mem_info m = { sizeof m }; mv_mem_info(&m); return m.sram_free; }
+static int32_t ntasks(void) { uint32_t ids[64]; return mv_task_list(ids, 64); }
+
+/* big.bin: BIG bytes of this generator (tests/o3fs/mkimg.sh makes the same) */
+#define BIG 100000
+static uint8_t big_at(uint32_t i, uint32_t *x) { (void)i; *x = *x * 1103515245u + 12345u; return (uint8_t)(*x >> 16); }
+static uint8_t big[BIG];
+static int big_same(const uint8_t *b, uint32_t from, uint32_t n)
+{
+	uint32_t x = 1;
+	for (uint32_t i = 0; i < from; i++) big_at(i, &x);
+	for (uint32_t i = 0; i < n; i++) if (b[i] != big_at(from + i, &x)) return 0;
+	return 1;
+}
+
+static int32_t read_all(const char *path, uint8_t *to, uint32_t max, uint32_t step)
+{
+	int32_t fd = mv_open(path, MV_O_RDONLY, 0);
+	if (fd < 0) return fd;
+	uint32_t n = 0;
+	for (;;) {
+		int32_t got = mv_read(fd, to + n, n + step > max ? max - n : step);
+		if (got < 0) { mv_close(fd); return got; }
+		if (!got) break;
+		n += (uint32_t)got;
+	}
+	mv_close(fd);
+	return (int32_t)n;
+}
+
+/* a thread that reads big.bin while the first task reads other files */
+static uint8_t big2[BIG];
+static int32_t reader(void *arg)
+{
+	(void)arg;
+	return read_all("/disk/big.bin", big2, BIG, 3000) == BIG && big_same(big2, 0, BIG) ? 0 : 1;
+}
+
+/* another process that opens files and ends without closing them */
+static int32_t leaver(void *arg)
+{
+	(void)arg;
+	for (int i = 0; i < 3; i++) if (mv_open("/disk/hello.txt", MV_O_RDONLY, 0) < 0) return 1;
+	return 0;
+}
+
+static const char *const env[] = { "HOME=/home/andy", "LANG=ru", 0 };
+static char out[200];
+
+int32_t k_init_task(void *arg)
+{
+	(void)arg;
+	int32_t code;
+	char hex[12];
+	check("before fs: mv_open MV_ENOSYS", mv_open("/disk/hello.txt", MV_O_RDONLY, 0), MV_ENOSYS);
+	check("c (from the pack)", __mv_lib_preload("c"), 0);
+	int32_t t0 = ntasks();
+	check("the fs task starts", __mv_fs_start(), 0);
+	check("  one task more", ntasks(), t0 + 1);
+	uint32_t m0 = sram_free();
+
+	/* stat */
+	struct mv_stat st = { sizeof st };
+	check("stat /disk: a directory", mv_stat("/disk", &st) == 0 && (st.mode & MV_S_IFMT) == MV_S_IFDIR, 1);
+	st.size = sizeof st;
+	check("stat hello.txt", mv_stat("/disk/hello.txt", &st), 0);
+	check("  a file of 26 bytes", (st.mode & MV_S_IFMT) == MV_S_IFREG && st.bytes == 26, 1);
+	check("  its time (2026-12-04 12:34:56 in the image)", (long)st.mtime, 1796387696);
+	check("stat of nothing: MV_ENOENT", mv_stat("/disk/nothere.txt", &st), MV_ENOENT);
+	check("stat outside the volumes: MV_ENOENT", mv_stat("/nothere/x", &st), MV_ENOENT);
+	st.size = 8;
+	st.mode = 0x1234;
+	check("stat with an old, short mv_stat: size + mode only", mv_stat("/disk/hello.txt", &st) == 0 && st.size == 8 && (st.mode & MV_S_IFMT) == MV_S_IFREG, 1);
+
+	/* read */
+	char b[64];
+	int32_t fd = mv_open("/disk/hello.txt", MV_O_RDONLY, 0);
+	check("open hello.txt: descriptor 3", fd, 3);
+	memset(b, 0, sizeof b);
+	check("  read 64: 26", mv_read(fd, b, sizeof b), 26);
+	check_s("  its text", b, "hello from the fs task :)\n");
+	check("  read at the end: 0", mv_read(fd, b, sizeof b), 0);
+	int64_t pos = -1;
+	check("  seek to 6", mv_seek(fd, 6, MV_SEEK_SET, &pos) == 0 && pos == 6, 1);
+	memset(b, 0, sizeof b);
+	check("  read 4 at an odd address", mv_read(fd, b + 1, 4), 4);
+	check_s("  the 4 bytes", b + 1, "from");
+	check("  seek -3 from the end", mv_seek(fd, -3, MV_SEEK_END, &pos) == 0 && pos == 23, 1);
+	st.size = sizeof st;
+	check("  fstat: 26 bytes, its time", mv_fstat(fd, &st) == 0 && st.bytes == 26 && st.mtime == 1796387696, 1);
+	check("  isatty: 0", mv_isatty(fd), 0);
+	check("  write: MV_EACCES (read only in О3.1)", mv_write(fd, "x", 1), MV_EACCES);
+	check("  close", mv_close(fd), 0);
+	check("  closed twice: MV_EBADF", mv_close(fd), MV_EBADF);
+	check("  read after close: MV_EBADF", mv_read(fd, b, 1), MV_EBADF);
+	check("read of a descriptor never opened: MV_EBADF", mv_read(17, b, 1), MV_EBADF);
+
+	check("big.bin in steps of 1000", read_all("/disk/big.bin", big, BIG, 1000), BIG);
+	check("  its bytes", big_same(big, 0, BIG), 1);
+	check("  in one read", read_all("/disk/big.bin", big, BIG, BIG) == BIG && big_same(big, 0, BIG), 1);
+	fd = mv_open("/disk/big.bin", MV_O_RDONLY, 0);
+	check("  from the middle (seek 54321)", mv_seek(fd, 54321, MV_SEEK_SET, 0) == 0 && mv_read(fd, big, 777) == 777 && big_same(big, 54321, 777), 1);
+	check("  one read of 10000 gives 10000 (a file: no short reads)", mv_seek(fd, 0, MV_SEEK_SET, 0) == 0 ? mv_read(fd, big, 10000) : -1, 10000);
+	mv_close(fd);
+	check("a long UTF-8 name (12 bytes of UTF-8)", read_all("/disk/Привет, Мальвина.txt", (uint8_t *)b, sizeof b - 1, 64), 12);
+	check("a file two directories down", read_all("/disk/dir/sub/deep.txt", (uint8_t *)b, sizeof b - 1, 64), 5);
+	check("case is not significant (FAT)", read_all("/disk/DIR/Sub/DEEP.TXT", (uint8_t *)b, sizeof b - 1, 64), 5);
+
+	/* refusals */
+	check("open a directory: MV_EISDIR", mv_open("/disk/dir", MV_O_RDONLY, 0), MV_EISDIR);
+	check("open /disk: MV_EISDIR", mv_open("/disk", MV_O_RDONLY, 0), MV_EISDIR);
+	check("open for writing: MV_EACCES (О3.1)", mv_open("/disk/hello.txt", MV_O_WRONLY, 0), MV_EACCES);
+	check("open of nothing: MV_ENOENT", mv_open("/disk/no/such.txt", MV_O_RDONLY, 0), MV_ENOENT);
+	check("a path NULL: MV_EFAULT", mv_open(0, MV_O_RDONLY, 0), MV_EFAULT);
+	fd = mv_open("/disk/hello.txt", MV_O_RDONLY, 0);
+	check("read into I/O space: MV_EFAULT", mv_read(fd, (void *)0xE00000, 4), MV_EFAULT);
+	mv_close(fd);
+	int fds[40], n = 0;
+	while (n < 40 && (fds[n] = mv_open("/disk/hello.txt", MV_O_RDONLY, 0)) >= 0) n++;
+	check("29 open at once (3 .. 31), then MV_EMFILE", n == 29 && fds[n] == MV_EMFILE, 1);
+	while (n) mv_close(fds[--n]);
+	check("memory back", sram_free(), m0);
+
+	/* two tasks of the process at once */
+	struct mv_spawn sp = { sizeof sp, reader, 0, 0, MV_PRI_NORMAL, { 0 }, "reader" };
+	mv_tid_t r = mv_task_spawn(&sp);
+	int same = 1;
+	for (int i = 0; i < 20; i++) {
+		memset(b, 0, sizeof b);
+		if (read_all("/disk/hello.txt", (uint8_t *)b, sizeof b - 1, 7) != 26 || strcmp(b, "hello from the fs task :)\n")) same = 0;
+	}
+	check("a thread reads big.bin meanwhile: both right", mv_task_wait(r, &code, 5000000) == 0 && code == 0 && same, 1);
+	check("  memory back", sram_free(), m0);
+
+	/* a process that ends with files open: fs closes them at its next request */
+	struct mv_spawn lp = { sizeof lp, leaver, 0, 0, MV_PRI_NORMAL, { 1, 0, 0 }, "leaver" };
+	mv_tid_t l = mv_task_spawn(&lp);
+	check("a process ends with 3 files open", mv_task_wait(l, &code, 2000000) == 0 && code == 0, 1);
+	st.size = sizeof st;
+	mv_stat("/disk", &st);
+	check("  closed by fs: memory back", sram_free(), m0);
+
+	/* programs from the volume */
+	snprintf(hex, sizeof hex, "%lx", (unsigned long)out);
+	const char *argv[] = { "/disk/args.mvx", hex, "x", 0 };
+	struct mv_exec e = { sizeof e, "/disk/args.mvx", argv, env, 0, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
+	mv_tid_t c = mv_exec(&e);
+	check("exec /disk/args.mvx", c > 0, 1);
+	check("  its code", mv_proc_wait(c, &code, 2000000) == c ? code : -1, 43);
+	char want[200];
+	snprintf(want, sizeof want, "3|/disk/args.mvx|%s|x|/home/andy|ru", hex);
+	check_s("  its output", out, want);
+	check("  memory back", sram_free(), m0);
+	/* while it runs, a program from the volume holds no more than one from the pack (its file is freed once loaded) */
+	uint32_t held[2];
+	for (int k = 0; k < 2; k++) {
+		const char *p = k ? "/disk/args.mvx" : "args";
+		const char *av[] = { p, hex, "~", 0 };   /* "~": it sleeps 50 ms first */
+		struct mv_exec x = { sizeof x, p, av, env, 0, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
+		mv_tid_t y = mv_exec(&x);
+		struct mv_task_info ti = { sizeof ti };
+		mv_sleep_us(10000);
+		held[k] = y > 0 && mv_task_info(y, &ti) == 0 ? ti.mem_bytes : 0;
+		mv_proc_wait(y, &code, 2000000);
+	}
+	say("    held: pack %lu, volume %lu\n", (unsigned long)held[0], (unsigned long)held[1]);
+	check("  running, it holds what one from the pack holds", held[0] && held[1] >= held[0] && held[1] - held[0] < 64, 1);
+	e.path = "/disk/nothere.mvx";
+	check("exec of nothing: MV_ENOENT", mv_exec(&e), MV_ENOENT);
+	e.path = "/disk/hello.txt";
+	check("exec of a text: MV_ENOEXEC", mv_exec(&e), MV_ENOEXEC);
+	check("  memory back", sram_free(), m0);
+
+	check("every BLK transfer ended by its interrupt", (long)__mv_fs_blk_timeouts, 0);
+	check("tasks: fs and this one", ntasks(), t0 + 1);
+	check("fs ends", __mv_fs_quit(), 0);
+	check("  then mv_open: MV_ENOSYS", mv_open("/disk/hello.txt", MV_O_RDONLY, 0), MV_ENOSYS);
+	say("O3FS END %d WRONG\n", bad);
+	return bad;
+}

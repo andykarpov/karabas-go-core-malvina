@@ -1,0 +1,380 @@
+/* Malvina OS dos (О3): the fs task, the one task that runs FatFs and drives BLK (spec correction 37).
+ *
+ * Every dos call on a file is a request (os/dos/fs.h) on the caller's stack, put into the fs port. fs
+ * takes it, copies it and the caller's data only inside mv_forbid and only while the caller is alive, so
+ * a caller that dies mid-call (its process crashed or was killed, its memory freed at once) never makes
+ * fs write into memory that is no longer its. BLK writes only into fs's own buffers (the volumes'
+ * windows, the files' buffers, xfer), never into a program's. FatFs's deep stack is fs's, not the 4 KB
+ * of a child's.
+ *
+ * Open files belong to fs (their FIL blocks are fs's memory); a descriptor names one for a process.
+ * The files of a process that has ended are closed at the next request.
+ *
+ * О3.1: /disk (BLK, the image on SD1), read only: open, read, seek, close, stat, fstat. */
+#include <string.h>
+#include "ff.h"
+#include "diskio.h"
+#include "fs.h"
+#include "libs.h"
+#include "../kernel/kernel.h"
+#include "mv/hw.h"
+
+mv_port_t *__mv_fs_port;
+void __mv_pause_us(uint32_t us);
+
+/* ---- BLK: one request at a time (only fs uses it), done = its interrupt (kernel k_driver_irq) */
+static uint32_t blk_mask;
+uint32_t __mv_fs_blk_timeouts;          /* waits for BLK that ended without its interrupt (the tests: 0) */
+
+static int blk_io(uint16_t cmd, uint32_t lba, void *buf, uint32_t n)
+{
+	while (n) {
+		uint16_t k = n > 64 ? 64 : (uint16_t)n;
+		mv_signal_check(blk_mask);
+		BLK_LBA = lba;
+		BLK_ADDR = (uint32_t)buf;
+		BLK_COUNT = k;
+		BLK_CMD = cmd;
+		while (BLK_STATUS & 1)          /* the timeout: a lost interrupt only slows it */
+			if (!mv_wait(blk_mask, 20000)) __mv_fs_blk_timeouts++;
+		if (BLK_STATUS & 2) return -1;
+		lba += k;
+		buf = (uint8_t *)buf + 512u * k;
+		n -= k;
+	}
+	return 0;
+}
+
+DSTATUS disk_status(BYTE pdrv) { return pdrv || !(BLK_STATUS & 4) ? STA_NOINIT | STA_NODISK : 0; }
+DSTATUS disk_initialize(BYTE pdrv) { return disk_status(pdrv); }
+DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count)
+{
+	if (pdrv) return RES_PARERR;
+	return blk_io(1, sector, buff, count) ? RES_ERROR : RES_OK;
+}
+DRESULT disk_write(BYTE pdrv, const BYTE *buff, LBA_t sector, UINT count)
+{
+	if (pdrv) return RES_PARERR;
+	return blk_io(2, sector, (void *)buff, count) ? RES_ERROR : RES_OK;
+}
+DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void *buff)
+{
+	if (pdrv) return RES_PARERR;
+	switch (cmd) {
+	case CTRL_SYNC: return RES_OK;
+	case GET_SECTOR_COUNT: *(LBA_t *)buff = BLK_SECTORS; return RES_OK;
+	case GET_SECTOR_SIZE: *(WORD *)buff = 512; return RES_OK;
+	case GET_BLOCK_SIZE: *(DWORD *)buff = 1; return RES_OK;
+	}
+	return RES_PARERR;
+}
+
+/* ---- time: FAT keeps local time; О3.1 takes the RTC as it is (the zone: О3.5) */
+static int64_t days_from_civil(int y, unsigned m, unsigned d)
+{
+	y -= m <= 2;
+	const int era = (y >= 0 ? y : y - 399) / 400;
+	const unsigned yoe = (unsigned)(y - era * 400);
+	const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+	const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+	return (int64_t)era * 146097 + (int64_t)doe - 719468;
+}
+static int64_t fat_time(WORD date, WORD time)
+{
+	if (!date) return 0;
+	int64_t d = days_from_civil(1980 + (date >> 9), (date >> 5) & 15, date & 31);
+	return d * 86400 + (time >> 11) * 3600 + ((time >> 5) & 63) * 60 + (time & 31) * 2;
+}
+DWORD get_fattime(void)
+{
+	int64_t t = mv_clock();
+	int64_t days = t / 86400, s = t % 86400;
+	/* civil_from_days */
+	days += 719468;
+	int64_t era = (days >= 0 ? days : days - 146096) / 146097;
+	unsigned doe = (unsigned)(days - era * 146097);
+	unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+	int y = (int)yoe + (int)era * 400;
+	unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+	unsigned mp = (5 * doy + 2) / 153;
+	unsigned d = doy - (153 * mp + 2) / 5 + 1, m = mp + (mp < 10 ? 3 : -9);
+	y += m <= 2;
+	if (y < 1980) return (DWORD)(1 << 21 | 1 << 16);
+	return (DWORD)(y - 1980) << 25 | (DWORD)m << 21 | (DWORD)d << 16 | (DWORD)(s / 3600) << 11 | (DWORD)(s / 60 % 60) << 5 | (DWORD)(s % 60 / 2);
+}
+
+/* ---- volumes */
+static FATFS vol_disk __attribute__((aligned(4)));
+_Static_assert(offsetof(FATFS, win) % 2 == 0, "BLK writes to an even address");
+_Static_assert(offsetof(FIL, buf) % 2 == 0, "BLK writes to an even address");
+
+static int32_t fr_err(FRESULT r)
+{
+	switch (r) {
+	case FR_OK: return 0;
+	case FR_NO_FILE: case FR_NO_PATH: return MV_ENOENT;
+	case FR_INVALID_NAME: case FR_INVALID_PARAMETER: case FR_INVALID_OBJECT: return MV_EINVAL;
+	case FR_DENIED: case FR_WRITE_PROTECTED: return MV_EACCES;
+	case FR_EXIST: return MV_EEXIST;
+	case FR_NOT_READY: case FR_INVALID_DRIVE: case FR_NOT_ENABLED: return MV_ENOMEDIUM;
+	case FR_NOT_ENOUGH_CORE: return MV_ENOMEM;
+	case FR_TOO_MANY_OPEN_FILES: return MV_ENFILE;
+	case FR_LOCKED: return MV_EBUSY;
+	default: return MV_EIO;            /* FR_DISK_ERR, FR_INT_ERR, FR_NO_FILESYSTEM, FR_MKFS_ABORTED, FR_TIMEOUT */
+	}
+}
+
+/* a path of the caller -> a FatFs path ("0:/..."); MV_ENOENT: not on a volume fs knows */
+#define PATH_MAX_ 512
+static int32_t fat_path(const char *p, char *out)
+{
+	if (strncmp(p, "/disk", 5) || (p[5] && p[5] != '/')) return MV_ENOENT;
+	p += 5;
+	out[0] = '0'; out[1] = ':'; out[2] = '/';
+	while (*p == '/') p++;
+	size_t n = strlen(p);
+	if (n + 4 > PATH_MAX_) return MV_EINVAL;
+	memcpy(out + 3, p, n + 1);
+	return 0;
+}
+
+/* ---- the caller's memory: only inside forbid, only while it is alive */
+static int in_ram(const void *p, uint32_t n) { return (uint32_t)p >= 0x1000 && (uint32_t)p + n <= 0x400000 && (uint32_t)p + n >= (uint32_t)p; }
+
+static int to_caller(mv_tid_t t, void *to, const void *from, uint32_t n)
+{
+	mv_forbid();
+	int ok = __mv_alive(t);
+	if (ok) memcpy(to, from, n);
+	mv_permit();
+	return ok;
+}
+static int32_t path_of(mv_tid_t t, const char *p, char *out)
+{
+	char tmp[PATH_MAX_];
+	if (!in_ram(p, 1)) return MV_EFAULT;
+	mv_forbid();
+	int ok = __mv_alive(t);
+	uint32_t i = 0;
+	if (ok)
+		for (; i < sizeof tmp && (uint32_t)p + i < 0x400000 && (tmp[i] = p[i]); i++) ;
+	mv_permit();
+	if (!ok) return MV_ESRCH;
+	if (i == sizeof tmp || (uint32_t)p + i >= 0x400000) return MV_EINVAL;
+	return fat_path(tmp, out);
+}
+
+/* ---- open files */
+#define NFILES 64
+#define FD_FIRST 3                      /* 0-2: the console (os/exec/fd.c) until О3.5 */
+#define FD_MAX 32
+static struct ofile {
+	mv_tid_t proc;                  /* 0: free */
+	int32_t fd;
+	FIL *f;
+	int64_t mtime;
+	uint8_t attr;
+} of[NFILES];
+
+static void reap_files(void)
+{
+	for (int i = 0; i < NFILES; i++)
+		if (of[i].proc && !__mv_alive(of[i].proc)) {
+			f_close(of[i].f);
+			mv_free(of[i].f);
+			of[i].proc = 0;
+		}
+}
+static struct ofile *file_of(mv_tid_t proc, int32_t fd)
+{
+	for (int i = 0; i < NFILES; i++)
+		if (of[i].proc == proc && of[i].fd == fd) return &of[i];
+	return 0;
+}
+
+static void stat_fill(struct mv_stat *st, uint32_t mode, uint64_t bytes, int64_t mtime, uint8_t attr)
+{
+	memset(st, 0, sizeof *st);
+	st->size = sizeof *st;
+	st->mode = mode;
+	st->bytes = bytes;
+	st->mtime = mtime;
+	st->volume = 1;
+	st->attr = attr & (AM_RDO | AM_HID | AM_SYS | AM_ARC);
+}
+static uint32_t mode_of(uint8_t attr) { return attr & AM_DIR ? MV_S_IFDIR | 0755 : MV_S_IFREG | (attr & AM_RDO ? 0444 : 0644); }
+
+static uint8_t xfer[4096] __attribute__((aligned(4)));
+static int32_t st_out(const struct fs_req *q, mv_tid_t t, struct mv_stat *st);
+
+static int32_t do_open(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
+{
+	static char path[PATH_MAX_];
+	int32_t r = path_of(t, q->path, path);
+	if (r) return r;
+	if ((q->flags & 3) != MV_O_RDONLY || (q->flags & (MV_O_CREAT | MV_O_TRUNC | MV_O_APPEND))) return MV_EACCES;   /* О3.1: read only */
+	int fd = FD_FIRST;
+	while (fd < FD_MAX && file_of(proc, fd)) fd++;
+	if (fd == FD_MAX) return MV_EMFILE;
+	struct ofile *o = file_of(0, 0);
+	if (!o) return MV_ENFILE;
+	FILINFO fi;
+	FRESULT fr = f_stat(path, &fi);
+	if (fr == FR_OK && (fi.fattrib & AM_DIR)) return MV_EISDIR;
+	if (fr == FR_INVALID_NAME && !path[3]) return MV_EISDIR;   /* the root */
+	FIL *f = mv_alloc(sizeof *f, 0);
+	if (!f) return MV_ENOMEM;
+	fr = f_open(f, path, FA_READ);
+	if (fr != FR_OK) { mv_free(f); return fr_err(fr); }
+	o->proc = proc;
+	o->fd = fd;
+	o->f = f;
+	o->mtime = fat_time(fi.fdate, fi.ftime);
+	o->attr = fi.fattrib;
+	return fd;
+}
+
+static int32_t do_read(const struct fs_req *q, mv_tid_t t, struct ofile *o)
+{
+	if (!in_ram(q->buf, q->n)) return MV_EFAULT;
+	uint32_t done = 0;
+	while (done < q->n) {
+		UINT want = q->n - done > sizeof xfer ? sizeof xfer : q->n - done, got = 0;
+		FRESULT fr = f_read(o->f, xfer, want, &got);
+		if (fr != FR_OK) return done ? (int32_t)done : fr_err(fr);
+		if (got && !to_caller(t, (uint8_t *)q->buf + done, xfer, got)) return MV_ESRCH;
+		done += got;
+		if (got < want) break;
+	}
+	return (int32_t)done;
+}
+
+static int32_t do_stat(const struct fs_req *q, mv_tid_t t)
+{
+	static char path[PATH_MAX_];
+	int32_t r = path_of(t, q->path, path);
+	if (r) return r;
+	struct mv_stat st;
+	if (!path[3]) stat_fill(&st, MV_S_IFDIR | 0755, 0, 0, AM_DIR);   /* /disk itself */
+	else {
+		FILINFO fi;
+		FRESULT fr = f_stat(path, &fi);
+		if (fr != FR_OK) return fr_err(fr);
+		stat_fill(&st, mode_of(fi.fattrib), fi.fsize, fat_time(fi.fdate, fi.ftime), fi.fattrib);
+	}
+	return st_out(q, t, &st);
+}
+
+static int32_t st_out(const struct fs_req *q, mv_tid_t t, struct mv_stat *st)
+{
+	if (q->n < 8 || !in_ram(q->buf, q->n)) return MV_EINVAL;
+	uint32_t n = q->n < sizeof *st ? q->n : sizeof *st;
+	st->size = n;
+	return to_caller(t, q->buf, st, n) ? 0 : MV_ESRCH;
+}
+
+static int32_t do_seek(struct fs_req *q, struct ofile *o)
+{
+	int64_t base = q->flags == MV_SEEK_SET ? 0 : q->flags == MV_SEEK_CUR ? (int64_t)f_tell(o->f) :
+	               q->flags == MV_SEEK_END ? (int64_t)f_size(o->f) : -1;
+	if (base < 0) return MV_EINVAL;
+	int64_t p = base + q->pos;
+	if (p < 0 || p > 0xFFFFFFFFLL) return MV_EINVAL;
+	FRESULT fr = f_lseek(o->f, (FSIZE_t)p);
+	if (fr != FR_OK) return fr_err(fr);
+	q->pos = p;
+	return 0;
+}
+
+/* the answer: inside forbid, only while the caller is alive (its request is on its stack) */
+static void answer(struct fs_req *r, mv_tid_t t, int32_t result, const struct fs_req *q)
+{
+	mv_forbid();
+	if (__mv_alive(t)) {
+		r->result = result;
+		r->pos = q->pos;
+		r->done = 1;
+		mv_signal(t, MV_SIG_DOS);
+	}
+	mv_permit();
+}
+
+#define FS_PRI 15                       /* above programs and the UI: it mostly waits for BLK */
+static volatile int quit;
+
+static int32_t fs_main(void *arg)
+{
+	(void)arg;
+	mv_port_t *port = mv_port_create(0);    /* fs's own: a port and a signal belong to their task */
+	int32_t bit = mv_signal_alloc();
+	if (!port || bit < 0) return MV_ENOMEM;
+	blk_mask = 1u << bit;
+	f_mount(&vol_disk, "0:", 0);            /* mounted at the first use */
+	mv_forbid();
+	K_PUB->blk_task = mv_task_self();
+	K_PUB->blk_mask = blk_mask;
+	__mv_fs_port = port;
+	mv_permit();
+	uint32_t pm = mv_port_signal(port);
+	while (!quit) {
+		mv_wait(pm, MV_FOREVER);
+		for (;;) {
+			struct fs_req q, *r;
+			mv_tid_t t = 0, proc = 0;
+			mv_forbid();                    /* a message of a task that died has left the port with it */
+			r = (struct fs_req *)mv_msg_get(__mv_fs_port);
+			if (r) {
+				t = r->m.sender;
+				if (__mv_alive(t)) { q = *r; proc = K_PUB->tasks[t & 0xFF].process; }
+				else r = 0;
+			}
+			mv_permit();
+			if (!r) { if (t) continue; break; }
+			reap_files();
+			int32_t res;
+			struct ofile *o = 0;
+			if (q.m.type != FS_OPEN && q.m.type != FS_STAT && q.m.type != FS_QUIT && !(o = file_of(proc, q.fd))) res = MV_EBADF;
+			else switch (q.m.type) {
+			case FS_OPEN: res = do_open(&q, t, proc); break;
+			case FS_STAT: res = do_stat(&q, t); break;
+			case FS_READ: res = do_read(&q, t, o); break;
+			case FS_SEEK: res = do_seek(&q, o); break;
+			case FS_FSTAT: {
+				struct mv_stat st;
+				stat_fill(&st, mode_of(o->attr), f_size(o->f), o->mtime, o->attr);
+				res = st_out(&q, t, &st);
+				break;
+			}
+			case FS_QUIT:                   /* the tests: the kernel halts when nothing can run */
+				mv_forbid();
+				__mv_fs_port = 0;
+				K_PUB->blk_task = 0;
+				mv_permit();
+				quit = 1;
+				res = 0;
+				break;
+			case FS_CLOSE:
+				f_close(o->f);
+				mv_free(o->f);
+				o->proc = 0;
+				res = 0;
+				break;
+			default: res = MV_ENOSYS;
+			}
+			answer(r, t, res, &q);
+			if (quit) break;
+		}
+	}
+	mv_port_delete(port);
+	return 0;
+}
+
+int32_t __mv_fs_start(void)
+{
+	if (__mv_fs_port) return 0;
+	struct mv_spawn sp = { sizeof sp, fs_main, 0, 8192, FS_PRI, { 1, 0, 0 }, "fs" };   /* its own process: the system's */
+	mv_tid_t t = mv_task_spawn(&sp);
+	if (t < 0) return t;
+	while (!__mv_fs_port && __mv_alive(t)) __mv_pause_us(1000);
+	return __mv_fs_port ? 0 : MV_ENOMEM;
+}

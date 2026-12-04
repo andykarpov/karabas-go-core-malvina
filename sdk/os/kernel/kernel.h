@@ -102,6 +102,8 @@ struct k_pub {                          /* at 0x000400, fixed layout: exec and d
 	volatile uint32_t time_lo_last; /* SYS.US when time_hi was last checked */
 	volatile uint32_t irqs;         /* interrupts handled */
 	volatile uint32_t irq_us;       /* microseconds spent in them (the load of the system, a task monitor) */
+	volatile mv_tid_t blk_task;     /* dos's fs task (О3): the BLK interrupt signals it blk_mask */
+	volatile uint32_t blk_mask;
 };
 #define K_PUB ((struct k_pub *)0x400)
 
@@ -110,7 +112,7 @@ void k_schedule(void);                  /* entry.S, with interrupts masked */
 void k_idle(void);                      /* entry.S: stop until an interrupt, masked again after it */
 int32_t k_call(void);                   /* entry.S: TRAP #0 from user mode */
 void k_irq(uint32_t level);             /* entry.S: an interrupt (user mode or nested) */
-void k_driver_irq(uint16_t st);         /* the drivers' part of an interrupt (weak; О3: input, disk ...) */
+void k_driver_irq(uint16_t st);         /* the drivers' part of an interrupt (drv.c: disk; О4: input ...) */
 int32_t k_super_signal(uint32_t *a);    /* entry.S: mv_signal from supervisor mode */
 void k_exception(uint32_t vector);      /* entry.S: an exception in user mode */
 void k_panic(uint32_t vector, uint32_t pc, uint32_t sr);  /* in supervisor mode: halts */

@@ -1,0 +1,47 @@
+#!/bin/bash
+# О3 o3fs: dos's files through the fs task in the emulator (a fresh copy of the FAT image as BLK), then
+# the same test against broken os/dos / exec / kernel sources (each must fail).
+#   run.sh <build dir> <emulator> <cross> "<cflags>" "<ld + flags>" "<objects>" "<libraries>"
+set -e
+O3=$1; EMU=$2; CROSS=$3; KCFLAGS=$4; LDCMD=$5; OBJS=$6; LIBS=$7
+HERE=$(cd "$(dirname "$0")" && pwd)
+OS=$HERE/../../os
+T=$(mktemp -d)
+trap 'rm -r -- "${T:?}"' EXIT
+
+passes() {   # $1 = .mvx: exactly one "O3FS END 0 WRONG", the kernel halts, nothing lost, no panic; the image still clean
+	cp "$O3/disk.img" "$T/disk.img"
+	timeout 120 "$EMU" --load "$1" --disk "$T/disk.img" --frames 900 --quiet --debug-fifo 8 > "$O3/run_out.txt" 2>&1 || true
+	local o=$O3/run_out.txt
+	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:' "$o" && [ "$(grep -c '^O3FS END' "$o")" = 1 ] \
+		&& grep -qx 'O3FS END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" && fsck.fat -n "$T/disk.img" > /dev/null 2>&1
+}
+
+passes "$O3/o3fs.mvx" || { grep -v ' ok$' "$O3/run_out.txt"; echo "o3fs: FAILED"; exit 1; }
+grep -c ' ok$' "$O3/run_out.txt" | sed 's/^/o3fs: /; s/$/ checks ok/'
+
+n=0
+mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
+	local src=$OS/$2 base=$(basename "$2") obj
+	case "$2" in exec/exec.c) obj=exec_c.o ;; exec/stubs.S) obj=exec_s.o ;; *) obj=${base%.*}.o ;; esac
+	sed "$3" "$src" > "$T/$base"
+	cmp -s "$src" "$T/$base" && { echo "o3fs: mutation '$1' changed nothing"; exit 1; }
+	${CROSS}gcc $KCFLAGS -Wno-error -w -I"$OS/kernel" -I"$(dirname "$src")" -c -o "$T/$obj" "$T/$base"
+	local objs="" o found=0
+	for o in $OBJS; do
+		if [ "$(basename "$o")" = "$obj" ]; then objs="$objs $T/$obj"; found=1; else objs="$objs $o"; fi
+	done
+	[ $found = 1 ] || { echo "o3fs: mutation '$1': no $obj in the image"; exit 1; }
+	$LDCMD -o "$T/m.elf" $objs $LIBS
+	python3 "$HERE/../../tools/mkmvx.py" "$T/m.elf" "$T/m.mvx" --cross "$CROSS" > /dev/null
+	if passes "$T/m.mvx"; then echo "o3fs: mutation '$1' NOT caught"; exit 1; fi
+	n=$((n + 1))
+}
+mutant "files of an ended process stay open"  dos/fs.c 's/if (of\[i\].proc \&\& !__mv_alive(of\[i\].proc)) {/if (0) {/'
+mutant "descriptors not per process"          dos/fs.c 's/if (of\[i\].proc == proc \&\& of\[i\].fd == fd) return/if (of[i].proc \&\& of[i].fd == fd) return/'
+mutant "BLK done before its interrupt"        dos/fs.c 's/while (BLK_STATUS \& 1) /if (0) /'
+mutant "a read past 4 KB stops"               dos/fs.c 's/if (got < want) break;/break;/'
+mutant "no pointer check"                     dos/fs.c 's/static int in_ram(const void \*p, uint32_t n) { return/static int in_ram(const void *p, uint32_t n) { return 1 || /'
+mutant "the BLK interrupt signals nobody"     kernel/drv.c 's/if (t) k_signal_task(t, K_PUB->blk_mask);/(void)t;/'
+mutant "a program from a volume not freed"    exec/proc.c 's/if (b->file) { mv_free(b->file); b->file = 0; }/(void)0;/'
+echo "o3fs: $n mutations of dos / exec / the kernel caught"

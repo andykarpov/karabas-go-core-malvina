@@ -138,7 +138,7 @@ int32_t k_init_task(void *arg)
 	const uint32_t *dos = (const uint32_t *)__lib_table_dos;
 	check("dos: slots of the table", dos[0], 38);
 	check("dos: mv_exec / proc_wait / getenv / args there", dos[29] && dos[30] && dos[31] && dos[33], 1);
-	check("dos: slots not written yet are empty", dos[1] || dos[32], 0);
+	check("dos: slots not written yet are empty", dos[32] || dos[34], 0);   /* mv_setenv, mv_pipe */
 	check("built-in libraries (exec, dos)", nlibs(), 2);
 	/* the start of the OS: c is resident, loaded once, never unloaded (spec correction 35) */
 	check("the OS's start loads c", __mv_lib_preload("c"), 0);
