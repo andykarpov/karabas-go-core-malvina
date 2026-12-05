@@ -38,6 +38,7 @@
 #include "wmsrv.h"
 #include "cursors.h"
 #include "frame.h"
+#include "desk.h"
 
 mv_surface_t *__mv_surface_view(mv_surface_t *s, int32_t x, int32_t y, int32_t w, int32_t h);   /* gfx.c */
 
@@ -66,6 +67,7 @@ struct win {
 	int32_t ox, oy;                 /* where the content starts in the outer rectangle */
 	int32_t min_w, min_h;           /* MV_WIN_RESIZE limits of the content */
 	uint8_t hot, press;             /* the frame's button under the pointer, pressed (Z_MIN ..), 0 */
+	uint8_t mini;                   /* minimised: not shown, in the Dock */
 	uint8_t maxed;                  /* maximised: where it was, outer x, y and content w, h */
 	int32_t rx, ry, rw, rh;
 };
@@ -101,6 +103,11 @@ static int32_t drag_x0, drag_y0;        /* where it was: MV_EV_MOVE only if it m
 static int rsz = -1, rsz_e;             /* О4.7: the window resized by its frame, the edges */
 static int32_t rsz_px, rsz_py;
 static int press_win = -1;              /* a frame's button pressed in it */
+static mv_surface_t *base;              /* О4.7: the desktop drawn (the desktop's section below) */
+static int desk_on;
+static void mini_out(int i);
+static void desk_draw_all(void);
+static void minimise(int i);
 static int32_t cx = 400, cy = 300;      /* the pointer */
 static int alive_win(int i) { return i >= 0 && wins[i].owner && wins[i].shown; }
 
@@ -287,7 +294,9 @@ static void bake(mv_surface_t *d, struct brect r)
 	if (r.x1 > SW) r.x1 = SW;
 	if (r.y1 > SH) r.y1 = SH;
 	if (empty_r(&r)) return;
-	mv_fill(d, &(mv_rect_t){ (int16_t)r.x0, (int16_t)r.y0, (int16_t)(r.x1 - r.x0), (int16_t)(r.y1 - r.y0) }, desk_bg);
+	mv_rect_t rr = { (int16_t)r.x0, (int16_t)r.y0, (int16_t)(r.x1 - r.x0), (int16_t)(r.y1 - r.y0) };
+	if (base) mv_copy(d, r.x0, r.y0, base, &rr);   /* О4.7: the desktop drawn */
+	else mv_fill(d, &rr, desk_bg);
 	for (int k = nz - 1; k >= 0; k--) {
 		struct win *w = &wins[zorder[k]];
 		if (!w->shown || w->layered) continue;
@@ -350,8 +359,10 @@ static void write_regs(void)
 
 /* after every change: which windows are layered, what of the desktop to draw again, then the hidden
  * buffer drawn and shown with the layers in one write */
+static void desk_refresh(void);
 static void update(void)
 {
+	desk_refresh();
 	cursor_pick();
 	plan_layers();
 	uint8_t now[WMAX];
@@ -443,6 +454,7 @@ static void drop(int i)
 	w->owner = 0;
 	rect_add(&dmg, &w->bk);         /* the desktop under it is drawn again */
 	w->bk = (struct brect){ 0, 0, 0, 0 };
+	if (w->mini) { mini_out(i); w->mini = 0; }
 	free_surfaces(w);
 	if (w->cimg) { free_later(w->cimg); w->cimg = 0; }   /* a frame later: the cursor shown is changed first */
 	gone(i);
@@ -635,6 +647,7 @@ static void text_later(void)            /* no font when a title was drawn: tried
 	if (!need_text || mv_time_us() < tfont_try) return;
 	need_text = 0;
 	for (int i = 0; i < WMAX; i++) deco_paint(i);
+	if (desk_on) desk_draw_all();
 }
 
 /* maximise: a resizable decorated window over the whole field; again: back where it was */
@@ -656,7 +669,7 @@ static void deco_action(int i, int z)
 {
 	if (z == Z_CLOSE) push(i, MV_EV_CLOSE, 0, 0);
 	else if (z == Z_MAX) maximise(i);
-	/* Z_MIN: nothing until the Dock */
+	else if (z == Z_MIN) minimise(i);   /* no desktop: nothing */
 }
 
 /* the frame button under the pointer lit (a pressed one only while the pointer is on it) */
@@ -669,6 +682,244 @@ static void deco_hot(void)
 	if (hot_win >= 0 && wins[hot_win].owner && wins[hot_win].hot) { int k = wins[hot_win].hot - Z_MIN; wins[hot_win].hot = 0; deco_cell(hot_win, k, 1); }
 	hot_win = i;
 	if (i >= 0) { wins[i].hot = (uint8_t)h; deco_cell(i, h - Z_MIN, 1); }
+}
+
+/* ---------------------------------------------------------------- О4.7 the desktop (sketches o4-desk.png B, o4-dock.png A) */
+/* Off until __mv_wm_desktop(1) (the system's start; the tests): then the background, the top bar and the
+ * Dock are drawn once into 'base', and the desktop is baked from it instead of one colour. The windows'
+ * field becomes the rows between the bar and the Dock. A change (focus, the clock, the Dock's items)
+ * draws its part of 'base' again and marks it damaged. */
+#define TOPH 24
+#define DOCK_Y (SH - 60)
+#define DOCK_H 56
+#define ITEM 48
+#define FIELD_Y1 (DOCK_Y - 4)           /* the field: TOPH .. 536, 800 x 512 */
+#define DISK_X (SW - 44)                /* the volume's icon: its middle; its top at y 40 */
+static int desk_on;
+static mv_surface_t *base, *strip, *icons;   /* strip: the gradient under the Dock, kept; icons: ARGB4444 */
+enum { IC_LOGO = 0, IC_DISK = 20, IC_WIN = 52, IC_TRASH = 92 };   /* rows of 'icons' (40 wide) */
+static mv_font_t *f_r13, *f_b12, *f_r12;
+static int bar_dirty, dock_dirty;
+static int32_t bar_minute = -1;
+struct dapp { mv_tid_t proc; char name[32]; };
+static struct dapp apps[WMAX];          /* the Dock's programs, in the order their first window came */
+static int napps;
+static uint8_t minis[WMAX];             /* minimised windows, in the order they were */
+static int nmini;
+static int32_t dock_x0, dock_w, dock_n; /* as drawn: its left, width, items drawn (apps, minimised, the trash) */
+uint32_t __mv_wm_desk_us;               /* the last redraw of the bar / the Dock into base (the tests) */
+int32_t __mv_wm_clock_delta;            /* the tests: added to mv_clock (a fixed time on the frame) */
+
+static int dockable(const struct win *w) { return w->owner && !(w->flags & MV_WIN_NOFOCUS) && (w->shown || w->mini); }
+static void dock_update(void)           /* the programs with windows: new ones at the end, gone ones out */
+{
+	int n = 0;
+	for (int k = 0; k < napps; k++) {
+		int has = 0;
+		for (int i = 0; i < WMAX && !has; i++) has = dockable(&wins[i]) && wins[i].owner == apps[k].proc;
+		if (has) apps[n++] = apps[k];
+	}
+	if (n != napps) dock_dirty = 1;
+	napps = n;
+	for (int i = 0; i < WMAX; i++) {
+		if (!dockable(&wins[i])) continue;
+		int k;
+		for (k = 0; k < napps && apps[k].proc != wins[i].owner; k++) ;
+		if (k < napps) continue;
+		apps[napps].proc = wins[i].owner;
+		mv_forbid();
+		strncpy(apps[napps].name, __mv_alive(wins[i].owner) ? K_PUB->tasks[wins[i].owner & 0xFF].name : "", sizeof apps[0].name - 1);
+		mv_permit();
+		apps[napps].name[sizeof apps[0].name - 1] = 0;
+		napps++;
+		dock_dirty = 1;
+	}
+}
+static void mini_out(int i)             /* no longer in the Dock's minimised windows */
+{
+	for (int k = 0; k < nmini; k++)
+		if (minis[k] == i) { memmove(&minis[k], &minis[k + 1], (size_t)(nmini - k - 1)); nmini--; dock_dirty = 1; return; }
+}
+
+static void fonts_desk(void)
+{
+	if (f_r13 && f_b12 && f_r12) return;
+	if (mv_time_us() < tfont_try) { need_text = 1; return; }
+	if (!f_r13) f_r13 = mv_font_open(0, 13, 0);
+	if (!f_b12) f_b12 = mv_font_open(0, 12, MV_FONT_BOLD);
+	if (!f_r12) f_r12 = mv_font_open(0, 12, 0);
+	if (!tfont) tfont = mv_font_open(0, 13, MV_FONT_BOLD);
+	if (!(f_r13 && f_b12 && f_r12 && tfont)) { tfont_try = mv_time_us() + 1000000; need_text = 1; }
+}
+static void text_at(mv_font_t *f, int32_t x, int32_t y, const char *s, mv_color_t c) { if (f) mv_text(base, f, x, y, s, -1, c); }
+static void icon_at(int row, int n, int32_t x, int32_t y) { mv_blend(base, x, y, icons, &(mv_rect_t){ 0, (int16_t)row, (int16_t)n, (int16_t)n }); }
+
+static int64_t now_s(void) { return mv_clock() + __mv_wm_clock_delta; }
+static void bar_draw(void)              /* the top bar: the sign, the focused program's name, the layout, the clock */
+{
+	fonts_desk();
+	mv_fill(base, &(mv_rect_t){ 0, 0, SW, TOPH - 1 }, DESK_BAR);
+	mv_fill(base, &(mv_rect_t){ 0, TOPH - 1, SW, 1 }, DESK_BAR_LINE);
+	icon_at(IC_LOGO, DESK_LOGO_N, 6, 2);
+	const char *name = "";
+	if (focus >= 0 && wins[focus].owner)
+		for (int k = 0; k < napps; k++) if (apps[k].proc == wins[focus].owner) name = apps[k].name;
+	text_at(tfont, 32, 17, name, DESK_BAR_TEXT);
+	text_at(f_b12, SW - 88, 17, "EN", DESK_BAR_LAYOUT);   /* the built-in keymap (О6: locale's) */
+	int64_t t = now_s();
+	int32_t m = (int32_t)((t / 60) % (24 * 60));
+	if (m < 0) m += 24 * 60;
+	char hm[6] = { (char)('0' + m / 600), (char)('0' + m / 60 % 10), ':', (char)('0' + m % 60 / 10), (char)('0' + m % 10), 0 };
+	text_at(f_r13, SW - 56, 17, hm, DESK_BAR_TEXT);
+	bar_minute = (int32_t)(t / 60);
+	rect_add(&dmg, &(struct brect){ 0, 0, SW, TOPH });
+}
+static void label_at(int32_t cx, int32_t y, const char *s)   /* an icon's name: white on a soft dark box */
+{
+	if (!f_r12) return;
+	int32_t tw = mv_text_width(f_r12, s, -1);
+	mv_fill(base, &(mv_rect_t){ (int16_t)(cx - tw / 2 - 3), (int16_t)(y - 11), (int16_t)(tw + 6), 15 }, (mv_color_t)DESK_LABEL_A << 24);
+	text_at(f_r12, cx - tw / 2, y, s, DESK_LABEL);
+}
+static void dock_draw(void)             /* the Dock: a program each (a dot: running), a line, minimised windows, the trash */
+{
+	mv_copy(base, 0, DOCK_Y, strip, &(mv_rect_t){ 0, 0, SW, DOCK_H });
+	int32_t n = napps + nmini + 1, max = (SW - 30) / ITEM;   /* more than fit: the last ones not shown (later: scrolled) */
+	if (n > max) n = max;
+	dock_n = n;
+	dock_w = 12 + ITEM * n + 6 + 12;
+	dock_x0 = (SW - dock_w) / 2;
+	int32_t x0 = dock_x0, y = DOCK_Y, w = dock_w;
+	mv_color_t a = (mv_color_t)DESK_DOCK_A << 24 | (DESK_DOCK & 0xFFFFFFu);
+	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)(y + 1), (int16_t)(w - 2), DOCK_H - 2 }, a);
+	mv_fill(base, &(mv_rect_t){ (int16_t)x0, (int16_t)(y + 1), 1, DOCK_H - 2 }, a);
+	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + w - 1), (int16_t)(y + 1), 1, DOCK_H - 2 }, a);
+	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)(y + DOCK_H - 1), (int16_t)(w - 2), 1 }, a);
+	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)y, (int16_t)(w - 2), 1 }, DESK_DOCK_LINE);
+	int32_t x = x0 + 12;
+	for (int k = 0; k < napps && k < n - 1; k++, x += ITEM) {
+		icon_at(IC_WIN, DESK_WIN_N, x + 4, y + 6);
+		mv_fill(base, &(mv_rect_t){ (int16_t)(x + 22), (int16_t)(y + 50), 4, 3 }, DESK_DOCK_DOT);
+	}
+	mv_fill(base, &(mv_rect_t){ (int16_t)(x + 1), (int16_t)(y + 10), 1, 36 }, DESK_DOCK_LINE);
+	x += 6;
+	for (int k = 0; k < nmini && napps + k < n - 1; k++, x += ITEM) icon_at(IC_WIN, DESK_WIN_N, x + 4, y + 6);
+	icon_at(IC_TRASH, DESK_TRASH_N, x + 4, y + 6);
+	rect_add(&dmg, &(struct brect){ 0, DOCK_Y, SW, DOCK_Y + DOCK_H });
+}
+/* the Dock's item at (x, y): 0 .. napps - 1 a program, 100 + k a minimised window, 200 the trash, -1 none */
+static int dock_at(int32_t x, int32_t y)
+{
+	if (!desk_on || y < DOCK_Y || y >= DOCK_Y + DOCK_H || x < dock_x0 + 12 || x >= dock_x0 + dock_w - 12) return -1;
+	int32_t k = (x - dock_x0 - 12) / ITEM, shown_apps = napps < dock_n - 1 ? napps : dock_n - 1;
+	if (k < shown_apps) return (int)k;
+	int32_t x1 = x - dock_x0 - 12 - shown_apps * ITEM - 6;
+	if (x1 < 0) return -1;
+	k = x1 / ITEM;
+	if (k < dock_n - 1 - shown_apps) return 100 + (int)k;
+	return k == dock_n - 1 - shown_apps ? 200 : -1;
+}
+
+static void desk_draw_all(void)
+{
+	mv_gradient(base, &(mv_rect_t){ 0, TOPH, SW, SH - TOPH }, DESK_TOP, DESK_BOT);
+	mv_copy(strip, 0, 0, base, &(mv_rect_t){ 0, DOCK_Y, SW, DOCK_H });
+	fonts_desk();
+	icon_at(IC_DISK, DESK_DISK_N, DISK_X - 16, 40);
+	label_at(DISK_X, 40 + 46, "Диск");     /* /disk (SD1's image); SD2: when fs publishes what is mounted */
+	bar_draw();
+	dock_draw();
+	bar_dirty = dock_dirty = 0;
+	rect_add(&dmg, &(struct brect){ 0, 0, SW, SH });
+}
+static void desk_refresh(void)          /* from update(): what changed, drawn into base */
+{
+	if (!desk_on) return;
+	dock_update();
+	if (now_s() / 60 != bar_minute) bar_dirty = 1;
+	if (!bar_dirty && !dock_dirty) return;
+	uint32_t t0 = SYS_US;
+	if (bar_dirty) bar_draw();
+	if (dock_dirty) dock_draw();
+	bar_dirty = dock_dirty = 0;
+	__mv_wm_desk_us = SYS_US - t0;
+}
+static int32_t desk_set(int on)
+{
+	if (on == desk_on) return 0;
+	if (on) {
+		base = mv_surface_new(SW, SH, MV_FMT_RGB565, 0);
+		strip = mv_surface_new(SW, DOCK_H, MV_FMT_RGB565, 0);
+		icons = mv_surface_new(40, IC_TRASH + 40, MV_FMT_ARGB4444, MV_SURF_CLEAR);
+		if (!base || !strip || !icons) {
+			if (base) mv_surface_free(base);
+			if (strip) mv_surface_free(strip);
+			if (icons) mv_surface_free(icons);
+			base = strip = icons = 0;
+			return MV_ENOMEM;
+		}
+		mv_put(icons, 0, IC_LOGO, desk_logo, DESK_LOGO_N, DESK_LOGO_N, DESK_LOGO_N * 2, MV_FMT_ARGB4444);
+		mv_put(icons, 0, IC_DISK, desk_disk, DESK_DISK_N, DESK_DISK_N, DESK_DISK_N * 2, MV_FMT_ARGB4444);
+		mv_put(icons, 0, IC_WIN, desk_win, DESK_WIN_N, DESK_WIN_N, DESK_WIN_N * 2, MV_FMT_ARGB4444);
+		mv_put(icons, 0, IC_TRASH, desk_trash, DESK_TRASH_N, DESK_TRASH_N, DESK_TRASH_N * 2, MV_FMT_ARGB4444);
+		desk_on = 1;
+		fy0 = TOPH; fy1 = FIELD_Y1;
+		dock_update();
+		desk_draw_all();
+	} else {
+		desk_on = 0;
+		fy0 = 0; fy1 = SH;
+		while (nmini) { struct win *w = &wins[minis[0]]; w->mini = 0; w->shown = 1; mini_out(minis[0]); }   /* no Dock: shown again */
+		update();                       /* the desktop no longer read from base */
+		free_later(base); free_later(strip); free_later(icons);
+		base = strip = icons = 0;
+		rect_add(&dmg, &(struct brect){ 0, 0, SW, SH });
+	}
+	return 0;
+}
+
+/* minimise: hidden, into the Dock; restore: shown, raised, focused (MV_EBUSY: no layer for it, still minimised) */
+static void minimise(int i)
+{
+	struct win *w = &wins[i];
+	if (!desk_on || !w->shown || w->mini) return;
+	w->mini = 1;
+	w->shown = 0;
+	if (focus == i) push(i, MV_EV_FOCUS_OUT, 0, 0);
+	if (hover == i) push(i, MV_EV_LEAVE, 0, 0);
+	minis[nmini++] = (uint8_t)i;
+	dock_dirty = 1;
+	gone(i);
+}
+static int32_t restore(int i)
+{
+	struct win *w = &wins[i];
+	if (!w->mini) return 0;
+	if (!bakeable(w) && need_layer_count() >= LAYERS) return MV_EBUSY;
+	w->mini = 0;
+	w->shown = 1;
+	mini_out(i);
+	z_top(i);
+	if (!(w->flags & MV_WIN_NOFOCUS)) set_focus(i);
+	pointer_check();
+	return 0;
+}
+static void dock_click(int it)
+{
+	if (it >= 100 && it < 200) { int k = it - 100; if (k < nmini) restore(minis[k]); return; }
+	if (it < 0 || it >= napps) return;      /* the trash: nothing yet (the files' program) */
+	mv_tid_t p = apps[it].proc;
+	uint8_t l[WMAX];
+	int n = 0, top = -1;
+	for (int k = nz - 1; k >= 0; k--) if (wins[zorder[k]].owner == p && wins[zorder[k]].shown) l[n++] = zorder[k];
+	for (int j = 0; j < n; j++) z_top(l[j]);   /* its shown windows raised, as they lay; the topmost focused */
+	if (n) top = l[n - 1];
+	if (top < 0) {                          /* all minimised: the last one back */
+		for (int k = nmini - 1; k >= 0; k--) if (wins[minis[k]].owner == p) { restore(minis[k]); return; }
+		return;
+	}
+	if (!(wins[top].flags & MV_WIN_NOFOCUS)) set_focus(top);
+	pointer_check();
 }
 
 /* a title: at most 63 bytes, whole UTF-8 characters (one cut at the end is dropped) */
@@ -703,7 +954,7 @@ static int32_t do_open(const struct mv_win_new *n, const char *title, mv_tid_t p
 	w->w = outer_w(n->flags, n->w); w->h = outer_h(n->flags, n->h);
 	w->ox = n->flags & MV_WIN_DECOR ? 1 : 0; w->oy = n->flags & MV_WIN_DECOR ? 1 + DECO_TB : 0;
 	w->min_w = n->min_w; w->min_h = n->min_h;
-	w->hot = w->press = 0; w->maxed = 0;
+	w->hot = w->press = 0; w->maxed = 0; w->mini = 0;
 	w->x = n->x == MV_WIN_CENTER ? (SW - w->w) / 2 : n->x;
 	w->y = n->y == MV_WIN_CENTER ? (fy1 - fy0 - w->h > 0 ? fy0 + (fy1 - fy0 - w->h) / 2 : fy0) : n->y;
 	w->flags = n->flags; w->format = n->format;
@@ -727,16 +978,18 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 {
 	if (q->m.type == WM_OPEN) return do_open(&c->n, c->text, proc, t);
 	if (q->m.type == WM_QUIT) {
+		desk_set(0);
 		if (!q->a) for (int i = 0; i < WMAX; i++) if (wins[i].owner) drop(i);
 		quit = 1;
 		keep_screen = q->a != 0;
 		return 0;
 	}
 	if (q->m.type >= WM_SPR_GET && q->m.type <= WM_SPR_SET) return serve_sprite(q, proc);
+	if (q->m.type == WM_DESK) return desk_set(q->a != 0);
 	if (q->m.type == WM_SCREEN) {
 		uint32_t sf = 0;
 		for (int k = 1; k < 4; k++) sf += !spr_owner[k];
-		struct mv_screen_info si = { sizeof si, 800, 600, 60, 8, (uint32_t)(LAYERS - layered_count()), 4, sf, { 0, 0, 800, 600 } };
+		struct mv_screen_info si = { sizeof si, 800, 600, 60, 8, (uint32_t)(LAYERS - layered_count()), 4, sf, { 0, (int16_t)fy0, 800, (int16_t)(fy1 - fy0) } };
 		mv_forbid();
 		if (__mv_alive(t)) { struct mv_screen_info *o = q->out; uint32_t n = o->size < sizeof si ? o->size : sizeof si; si.size = n; memcpy(o, &si, n); }
 		mv_permit();
@@ -785,6 +1038,12 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 		w->maxed = 0;
 		return place(i, w->x, w->y, q->a, q->b, 1);
 	case WM_SHOW:
+		if (w->mini) {                /* minimised: hidden by its program, or back */
+			if (q->a) return restore(i);
+			w->mini = 0;
+			mini_out(i);
+			return 0;
+		}
 		if (q->a && !w->shown && !bakeable(w) && need_layer_count() >= LAYERS) return MV_EBUSY;
 		w->shown = q->a != 0;
 		if (q->a == 2) z_top(i);
@@ -901,6 +1160,7 @@ static void set_focus(int i)
 	if (alive_win(old)) push(old, MV_EV_FOCUS_OUT, 0, 0);
 	if (i >= 0) push(i, MV_EV_FOCUS_IN, 0, 0);
 	if (old >= 0 && wins[old].owner) deco_paint(old);   /* the title bars' colours */
+	bar_dirty = 1;                  /* the top bar's name */
 	if (i >= 0) deco_paint(i);
 }
 
@@ -1018,6 +1278,12 @@ static void mouse_event(const struct k_input_ev *m)
 			if (!cbuttons) {        /* the first button: the window under the pointer gets the focus and the mouse */
 				__mv_wm_click_us = SYS_US;
 				int z, u = hit(cx, cy, &z);
+				if (u < 0 && desk_on && (cy < TOPH || dock_at(cx, cy) >= 0 || (cy >= DOCK_Y && cy < DOCK_Y + DOCK_H && cx >= dock_x0 && cx < dock_x0 + dock_w))) {
+					if (b == 0) dock_click(dock_at(cx, cy));   /* the bar, the Dock: the server's; the focus stays */
+					grab = -1;
+					cbuttons |= 1u << b;
+					continue;
+				}
 				if (u >= 0 && !(wins[u].flags & MV_WIN_NOFOCUS)) { if (zorder[0] != u) z_top(u); set_focus(u); }
 				else if (u < 0) set_focus(-1);
 				grab = z == Z_CONTENT ? u : -1;   /* the frame is the server's */
@@ -1297,6 +1563,7 @@ static int32_t call(struct wm_req *r, uint32_t type)
 static void set_errno(int32_t e) { K_PUB->cur->errno_ = -e; }
 
 mv_err_t __mv_wm_quit(int32_t keep) { struct wm_req r = { .a = keep }; return call(&r, WM_QUIT); }
+mv_err_t __mv_wm_desktop(int32_t on) { struct wm_req r = { .a = on }; return call(&r, WM_DESK); }
 
 mv_win_t *mv_win_open(const struct mv_win_new *n)
 {

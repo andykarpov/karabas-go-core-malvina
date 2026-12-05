@@ -10,6 +10,7 @@
 enum {
 	WM_OPEN = 1, WM_CLOSE, WM_SURFACE, WM_UPDATE, WM_MOVE, WM_RESIZE, WM_SHOW, WM_TITLE, WM_RECT,
 	WM_ALPHA, WM_PALETTE, WM_SCREEN, WM_QUIT, WM_CURSOR, WM_CURSOR_IMG, WM_SPR_GET, WM_SPR_FREE, WM_SPR_SET,
+	WM_DESK,
 };
 struct wm_req {
 	struct mv_msg m;                /* type = WM_* */
@@ -24,5 +25,6 @@ struct wm_req {
 	void *out, *out2;               /* RECT: content, outer; SCREEN: struct mv_screen_info */
 };
 int32_t __mv_wm_start(void);            /* the window server task; 0 or MV_E* */
-mv_err_t __mv_wm_quit(int32_t keep);    /* the tests: the server closes every window and ends; keep: leaves the screen as it is */
+mv_err_t __mv_wm_quit(int32_t keep);
+mv_err_t __mv_wm_desktop(int32_t on);   /* О4.7: the desktop (background, top bar, Dock) on / off; the system's start, the tests */    /* the tests: the server closes every window and ends; keep: leaves the screen as it is */
 #endif

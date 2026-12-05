@@ -61,10 +61,51 @@ def content(ref, x, y, w, h, c):
     fill(ref, x + w - 10, y + h - 10, 10, 10, 0xFF2060C0)
 
 
+def window(ref, D, icons, bold, p):
+    """a "DECOWIN" line's window"""
+    TB = D['TB']
+    x, y, w, h, deco, foc, hot = map(int, p[1:8])
+    col = int(p[8], 16)
+    raw = cut63(bytes.fromhex(p[9]) if p[9] != '-' else b'')
+    if not deco:
+        content(ref, x, y, w, h, col)
+        return
+    g = lambda k: D[k] if foc else D[k + '_OFF']
+    outline(ref, x, y, w, h, g('BORDER'))
+    fill(ref, x + 1, y + 1, w - 2, TB, g('BAR'))
+    content(ref, x + 1, y + 1 + TB, w - 2, h - TB - 2, col)
+    bx = w - 1 - 3 * TB
+    clip = (max(x, 0), max(y, 0), min(x + w, 800) - max(x, 0), min(y + h, 600) - max(y, 0))
+    for k in range(3):
+        lit = hot == k + 1
+        if lit:
+            fill(ref, x + bx + k * TB, y + 1, TB, TB, D['CLOSE_HOVER'] if k == 2 else D['HOVER'])
+        mask(ref, icons[k], x + bx + k * TB + 4, y + 5, 0xFFFFFFFF if lit and k == 2 else g('ICON'), clip)
+    n = fit(bold, raw, bx - 18)
+    text(ref, bold, x + 10, y + 18, raw[:n], g('TEXT'), clip)
+
+
+def glide(lines, i, p):
+    """"DECOGLIDE n [lo hi]": in the next n + 3 latches every window layer's y in lo .. hi (0 .. 4095)"""
+    want = int(p[1]) + 3
+    lo, hi = (int(p[2]), int(p[3])) if len(p) > 3 else (0, 4095)
+    got = [l.split() for l in lines[i + 1:] if l.startswith('GLIDE ')][:want]
+    bad = 0
+    if len(got) < want:
+        print('decocheck: DECOGLIDE: %d latches of %d' % (len(got), want))
+        bad += 1
+    for f in got:
+        for L in range(7):
+            k = f.index('W%d' % L)
+            if f[k + 1] == '1' and not lo <= int(f[k + 3]) <= hi:
+                print('decocheck: latch %s: layer %d at y %s, not in %d .. %d (dragged by the title out of the field)' % (f[1], L, f[k + 3], lo, hi))
+                bad += 1
+    return bad
+
+
 def main():
     shot, run, fh, fdir = sys.argv[1:5]
     D, icons = frame_h(fh)
-    TB = D['TB']
     bold = font(fdir, 'LiberationSans', 'Bold', 13)
     ref = np.zeros((600, 800, 3), np.int32)
     lines = open(run, encoding='utf-8', errors='replace').read().split('\n')
@@ -77,38 +118,10 @@ def main():
             fill(ref, 0, 0, 800, 600, int(p[1], 16))
         elif p[0] == 'DECOWIN':
             nwin += 1
-            x, y, w, h, deco, foc, hot = map(int, p[1:8])
-            col = int(p[8], 16)
-            raw = cut63(bytes.fromhex(p[9]) if p[9] != '-' else b'')
-            if not deco:
-                content(ref, x, y, w, h, col)
-                continue
-            g = lambda k: D[k] if foc else D[k + '_OFF']
-            outline(ref, x, y, w, h, g('BORDER'))
-            fill(ref, x + 1, y + 1, w - 2, TB, g('BAR'))
-            content(ref, x + 1, y + 1 + TB, w - 2, h - TB - 2, col)
-            bx = w - 1 - 3 * TB
-            clip = (max(x, 0), max(y, 0), min(x + w, 800) - max(x, 0), min(y + h, 600) - max(y, 0))
-            for k in range(3):
-                lit = hot == k + 1
-                if lit:
-                    fill(ref, x + bx + k * TB, y + 1, TB, TB, D['CLOSE_HOVER'] if k == 2 else D['HOVER'])
-                mask(ref, icons[k], x + bx + k * TB + 4, y + 5, 0xFFFFFFFF if lit and k == 2 else g('ICON'), clip)
-            n = fit(bold, raw, bx - 18)
-            text(ref, bold, x + 10, y + 18, raw[:n], g('TEXT'), clip)
+            window(ref, D, icons, bold, p)
         elif p[0] == 'DECOGLIDE':
-            want = int(p[1]) + 3
-            got = [l.split() for l in lines[i + 1:] if l.startswith('GLIDE ')][:want]
             glides += 1
-            if len(got) < want:
-                print('decocheck: DECOGLIDE: %d latches of %d' % (len(got), want))
-                bad += 1
-            for f in got:
-                for L in range(7):
-                    k = f.index('W%d' % L)
-                    if f[k + 1] == '1' and int(f[k + 3]) < 0:
-                        print('decocheck: latch %s: layer %d at y %s (dragged by the title above the screen)' % (f[1], L, f[k + 3]))
-                        bad += 1
+            bad += glide(lines, i, p)
     if not nwin or not glides:
         print('decocheck: no DECOWIN / DECOGLIDE lines')
         sys.exit(1)
