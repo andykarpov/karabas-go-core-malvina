@@ -781,6 +781,15 @@ o4tab: $(O4)/o4tab.mvx $(O4)/font.img $(EMU) $(O4TS)/tabcheck.py $(O4MS)/menuche
 	@$(O4TS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/tabmain.o $(O4)/tabblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o4tab
+# О4.8 o4demo: the desktop to use on the board (no checks); tests/o4demo/mk_o4_img.sh makes the SD images
+$(O4)/o4demo.mvx: tests/o4demo/demomain.c tests/o3fs/blobs.S $(O4)/tabpack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/demomain.o tests/o4demo/demomain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/tabpack.pak"' -c -o $(O4)/demoblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o4demo.elf $(KOBJ) $(O4)/demomain.o $(O4)/demoblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4demo.elf $@ --cross $(CROSS) >/dev/null
+o4demo: $(O4)/o4demo.mvx
+.PHONY: o4demo
 # О4.7 o4ui: the ui library (tests/o4ui)
 O4US    := tests/o4ui
 $(O4)/uiprog.mvx: $(O4US)/uiprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
