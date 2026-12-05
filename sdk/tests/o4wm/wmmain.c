@@ -137,7 +137,7 @@ int32_t k_init_task(void *arg)
 	check("the desktop on layer 7: 800 x 600, opaque", __mv_wm_hw[7].ctrl == (1 | WIN_ALPHA(255)) && __mv_wm_hw[7].w == 800 && __mv_wm_hw[7].h == 600, 1);
 	struct mv_screen_info si = { sizeof si };
 	mv_screen_info(&si);
-	check("screen: 800 x 600, 8 layers, 7 free", si.w == 800 && si.h == 600 && si.layers == 8 && si.layers_free == 7, 1);
+	check("screen: 800 x 600, 8 layers, 6 free (one the menus', one the desktop's)", si.w == 800 && si.h == 600 && si.layers == 8 && si.layers_free == 6, 1);
 	check("no window: no layer on", layers_on(), 0);
 
 	/* two programs, overlapping windows */
@@ -186,22 +186,22 @@ int32_t k_init_task(void *arg)
 	check("C closed its window: two layers", layers_on(), 2);
 	check("  B on top again", __mv_wm_hw[0].x, 250);
 
-	/* the limit: 7 shown windows */
-	static struct prog D[6];
-	mv_tid_t td[6];
-	for (int i = 0; i < 6; i++) {
-		D[i] = (struct prog){ 10 + i * 20, 400, 80, 60, MV_FMT_RGB565, i == 5 ? MV_WIN_HIDDEN : 0, 0xFF808080u, "D" };
+	/* the limit: 6 shown windows on layers (the 7th layer is the menus', OS-API 48) */
+	static struct prog D[5];
+	mv_tid_t td[5];
+	for (int i = 0; i < 5; i++) {
+		D[i] = (struct prog){ 10 + i * 20, 400, 80, 60, MV_FMT_RGB565, i == 4 ? MV_WIN_HIDDEN : 0, 0xFF808080u, "D" };
 		td[i] = start(&D[i]);
 	}
-	check("7 windows shown, the 8th opened hidden", layers_on(), 7);
+	check("6 windows shown, the 7th opened hidden", layers_on(), 6);
 	static struct prog E = { 0, 0, 50, 50, MV_FMT_RGB565, 0, 0, "E" };
 	struct mv_spawn sp = { sizeof sp, program, &E, 0, MV_PRI_NORMAL, { 1, 0, 0 }, "prog" };
 	mv_tid_t te = mv_task_spawn(&sp);
 	while (!E.step) mv_sleep_us(2000);
-	check("a 9th shown window: refused (no layer)", E.step, -1);
+	check("an 8th, shown: refused (no layer)", E.step, -1);
 	check("  errno MV_EBUSY", E.err, -MV_EBUSY);
 	while (__mv_alive(te)) mv_sleep_us(2000);
-	for (int i = 0; i < 6; i++) end(&D[i], td[i], i & 1 ? 1 : 2);   /* half close, half just end */
+	for (int i = 0; i < 5; i++) end(&D[i], td[i], i & 1 ? 1 : 2);   /* half close, half just end */
 	frames(3);
 	check("their programs ended: two layers", layers_on(), 2);
 	check("  B, A", __mv_wm_hw[0].x == 250 && __mv_wm_hw[1].x == 70, 1);
@@ -232,7 +232,7 @@ int32_t k_init_task(void *arg)
 	check("  it worked between the kills (more than 10 steps)", churn_steps > 10, 1);
 	struct mv_screen_info s2 = { sizeof s2 };
 	mv_screen_info(&s2);
-	check("the server still answers", s2.layers_free, 6);
+	check("the server still answers", s2.layers_free, 5);
 
 	/* a real program (MVX2 from the pack, mv_exec): gfx and wm through the slot tables */
 	{

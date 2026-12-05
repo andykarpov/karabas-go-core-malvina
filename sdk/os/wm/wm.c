@@ -42,7 +42,7 @@
 mv_surface_t *__mv_surface_view(mv_surface_t *s, int32_t x, int32_t y, int32_t w, int32_t h);   /* gfx.c */
 
 #define WMAX 32
-#define LAYERS 7                        /* 0 .. 6 for windows, 7 the desktop's */
+#define LAYERS 6                        /* windows: at most 6 layers; one more for the menus (О4.7), 7 the desktop's */
 #define WIN_TAG 0x40000000u
 #define FRAME_US 20000                  /* a frame and a bit: the registers written are latched by then */
 #define WM_PRI 14                       /* above programs, below fs */
@@ -777,7 +777,7 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 	case WM_TITLE: set_title(w, c->text); deco_paint(i); return 0;
 	case WM_ALPHA: {
 		uint32_t a = q->a > 255 ? 255 : (uint32_t)q->a;
-		if (w->shown && bakeable(w) && a < 255 && need_layer_count() >= LAYERS) return MV_EBUSY;   /* it would need an 8th layer */
+		if (w->shown && bakeable(w) && a < 255 && need_layer_count() >= LAYERS) return MV_EBUSY;   /* it would need a 7th layer */
 		w->alpha = a;
 		return 0;
 	}
