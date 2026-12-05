@@ -111,6 +111,8 @@ static int desk_on;
 static void mini_out(int i);
 static void desk_draw_all(void);
 static void minimise(int i);
+static void app_raise(mv_tid_t p);
+static int sw_on;                       /* О4.7: Alt+Tab shown (layer 0) */
 struct menu;                            /* О4.7: the menus' section below */
 static int mopen;                       /* 0, 1: the bar's menu open, 2: a context menu */
 static int32_t mx, my, mw, mh;          /* layer 0: where, how big */
@@ -932,7 +934,11 @@ static void dock_click(int it)
 {
 	if (it >= 100 && it < 200) { int k = it - 100; if (k < nmini) restore(minis[k]); return; }
 	if (it < 0 || it >= napps) return;      /* the trash: nothing yet (the files' program) */
-	mv_tid_t p = apps[it].proc;
+	app_raise(apps[it].proc);
+}
+/* a program's windows up: its shown ones, as they lay, the topmost focused; all minimised: the last one back */
+static void app_raise(mv_tid_t p)
+{
 	uint8_t l[WMAX];
 	int n = 0, top = -1;
 	for (int k = nz - 1; k >= 0; k--) if (wins[zorder[k]].owner == p && wins[zorder[k]].shown) l[n++] = zorder[k];
@@ -1367,7 +1373,7 @@ static void menu_opened(void)           /* the pointer's window loses it; no too
 static void menu_bar_open(int t, int keys)
 {
 	int s = msrc();
-	if (s < 0 || t >= bar_tn) return;
+	if (s < 0 || t >= bar_tn || sw_on) return;
 	mm = wins[s].menu; mwin = s; mtitle = bar_ti[t]; msub = -1; mhot = -1;
 	mopen = 1;
 	menu_opened();
@@ -1501,7 +1507,7 @@ static void menu_gone(int i)            /* window i closed or hidden: its menu s
 /* the Dock's tooltip: the item's name after 0.5 s under the pointer (sketch o4-dock.png A) */
 static void tip_check(void)
 {
-	int z, it = desk_on && !mopen && !cbuttons && drag < 0 && rsz < 0 && hit(cx, cy, &z) < 0 ? dock_at(cx, cy) : -1;
+	int z, it = desk_on && !mopen && !sw_on && !cbuttons && drag < 0 && rsz < 0 && hit(cx, cy, &z) < 0 ? dock_at(cx, cy) : -1;
 	if (it != tip_item) { tip_item = it; tip_t = mv_time_us(); if (tip_on) layer0_off(); }
 	if (it < 0 || tip_on || mopen || mv_time_us() - tip_t < 500000) return;
 	fonts_desk();
@@ -1565,7 +1571,7 @@ static int32_t serve_menu(const struct wm_req *q, int i, mv_tid_t t)
 		return 0;
 	}
 	/* WM_POPUP */
-	if (mopen || drag >= 0 || rsz >= 0) return MV_EBUSY;   /* a window dragged or resized: not now */
+	if (mopen || sw_on || drag >= 0 || rsz >= 0) return MV_EBUSY;   /* a window dragged or resized: not now */
 	if (!w->shown) return MV_EINVAL;
 	int32_t e = menu_copy(&popm, q, t);
 	if (e) return e;
@@ -1606,6 +1612,99 @@ static int32_t menu_pack(const struct mv_menu_item *items, uint32_t n, struct mi
 	}
 	return 0;
 }
+/* ---------------------------------------------------------------- О4.7 Alt+Tab (OS-API 51; sketch o4-dock.png C) */
+/* The programs with windows by their last focus, on layer 0 in the middle: Tab (with Alt held) the next,
+ * Shift+Tab back, Alt released - its windows up (as its Dock icon), Esc - nothing. */
+#define SW_MAX 7                        /* icons shown (720 pixels) */
+static int sw_n, sw_sel;
+static mv_tid_t sw_proc[WMAX];
+static char sw_name[WMAX][32];
+static mv_surface_t *icon48;            /* the common icon, 48 x 48 ARGB4444 */
+uint32_t __mv_wm_switch_us;             /* the switcher drawn (the tests) */
+
+static void sw_draw(void)
+{
+	uint32_t t0 = SYS_US;
+	fonts_desk();
+	int m = sw_n < SW_MAX ? sw_n : SW_MAX, first = sw_sel < SW_MAX ? 0 : sw_sel - (SW_MAX - 1);
+	int32_t w = 100 * m + 20, h = 110;
+	mv_surface_t *s = mv_surface_new((uint32_t)w, (uint32_t)h, MV_FMT_RGB565, 0);
+	if (!s) return;
+	mv_fill(s, 0, DESK_SW_BG);
+	mv_fill(s, &(mv_rect_t){ 1, 0, (int16_t)(w - 2), 1 }, DESK_SW_LINE);
+	mv_fill(s, &(mv_rect_t){ 1, (int16_t)(h - 1), (int16_t)(w - 2), 1 }, DESK_SW_LINE);
+	mv_fill(s, &(mv_rect_t){ 0, 1, 1, (int16_t)(h - 2) }, DESK_SW_LINE);
+	mv_fill(s, &(mv_rect_t){ (int16_t)(w - 1), 1, 1, (int16_t)(h - 2) }, DESK_SW_LINE);
+	for (int k = 0; k < m; k++) {
+		int32_t x = 24 + k * 100;
+		if (first + k == sw_sel) mv_fill(s, &(mv_rect_t){ (int16_t)(x - 10), 12, 68, 64 }, DESK_SW_SEL);
+		if (icon48) mv_blend(s, x, 18, icon48, 0);
+	}
+	if (tfont) {
+		const char *n = sw_name[sw_sel];
+		mv_text(s, tfont, (w - mv_text_width(tfont, n, -1)) / 2, 96, n, -1, DESK_SW_TEXT);
+	}
+	layer0_off();
+	msurf = s; mshadow = 1;
+	mx = (SW - w) / 2; my = 380; mw = w; mh = h;
+	__mv_wm_switch_us = SYS_US - t0;
+}
+static int sw_start(int back)
+{
+	if (drag >= 0 || rsz >= 0) return 0;
+	if (mopen) menu_close();        /* the switcher instead */
+	uint32_t rec[WMAX];
+	sw_n = 0;
+	for (int i = 0; i < WMAX; i++) {
+		if (!dockable(&wins[i])) continue;
+		int k;
+		for (k = 0; k < sw_n && sw_proc[k] != wins[i].owner; k++) ;
+		if (k == sw_n) { sw_proc[sw_n] = wins[i].owner; rec[sw_n++] = 0; }
+		if (wins[i].fseq > rec[k]) rec[k] = wins[i].fseq;
+	}
+	for (int a = 1; a < sw_n; a++)        /* the last focused first */
+		for (int b = a; b > 0 && rec[b] > rec[b - 1]; b--) {
+			uint32_t r = rec[b]; rec[b] = rec[b - 1]; rec[b - 1] = r;
+			mv_tid_t p = sw_proc[b]; sw_proc[b] = sw_proc[b - 1]; sw_proc[b - 1] = p;
+		}
+	if (!sw_n) return 0;
+	mv_forbid();
+	for (int k = 0; k < sw_n; k++) {
+		strncpy(sw_name[k], __mv_alive(sw_proc[k]) ? K_PUB->tasks[sw_proc[k] & 0xFF].name : "", 31);
+		sw_name[k][31] = 0;
+	}
+	mv_permit();
+	sw_on = 1;
+	tip_item = -1;
+	sw_sel = sw_n > 1 ? (back ? sw_n - 1 : 1) : 0;
+	sw_draw();
+	return 1;
+}
+static void sw_done(int go)
+{
+	if (!sw_on) return;
+	sw_on = 0;
+	layer0_off();
+	if (go && sw_sel < sw_n && __mv_alive(sw_proc[sw_sel])) app_raise(sw_proc[sw_sel]);
+}
+/* a key for the switcher: 1 taken */
+static int sw_key(uint32_t k, int up)
+{
+	if (up) {
+		if (sw_on && (k == 0xE2 || k == 0xE6) && !(mods & MV_MOD_ALT)) sw_done(1);
+		return 0;                       /* the KEY_UPs go on (a taken key's is dropped by eaten[]) */
+	}
+	if (k == 0x2B && (mods & MV_MOD_ALT) && !(mods & (MV_MOD_CTRL | MV_MOD_GUI))) {
+		int back = (mods & MV_MOD_SHIFT) != 0;
+		if (!sw_on) sw_start(back);
+		else if (sw_n) { sw_sel = (sw_sel + (back ? sw_n - 1 : 1)) % sw_n; sw_draw(); }
+	} else if (sw_on && k < 0xE0) {
+		if (k == 0x29) sw_done(0);      /* Esc */
+	} else return 0;
+	eaten[k >> 3] |= (uint8_t)(1u << (k & 7));
+	return 1;
+}
+
 static int hit(int32_t x, int32_t y, int *zone);
 static int win_at(int32_t x, int32_t y)  /* the window whose content is at (x, y) */
 {
@@ -1684,6 +1783,7 @@ static void key_event(uint16_t v)
 		if (!up) mods |= b;
 	}
 	if (k == 0x39 && !up) mods ^= MV_MOD_CAPS;
+	if (sw_key(k, up)) return;      /* О4.7: Alt+Tab */
 	if (up && (eaten[k >> 3] >> (k & 7) & 1)) { eaten[k >> 3] &= (uint8_t)~(1u << (k & 7)); return; }   /* О4.7: a key the menus took */
 	if (!up && k < 0xE0) {          /* the modifiers go on */
 		int taken = 1;
@@ -1946,6 +2046,8 @@ static int32_t wm_main(void *arg)
 	cursor_init();
 	deco_glyphs = mv_surface_new(16, 48, MV_FMT_A4, 0);
 	if (deco_glyphs) mv_put(deco_glyphs, 0, 0, deco_icon, 16, 48, 8, MV_FMT_A4);
+	icon48 = mv_surface_new(DESK_WIN48_N, DESK_WIN48_N, MV_FMT_ARGB4444, 0);
+	if (icon48) mv_put(icon48, 0, 0, desk_win48, DESK_WIN48_N, DESK_WIN48_N, DESK_WIN48_N * 2, MV_FMT_ARGB4444);
 	menu_marks = mv_surface_new(16, 48, MV_FMT_A4, 0);
 	if (menu_marks) mv_put(menu_marks, 0, 0, menu_mark, 16, 48, 8, MV_FMT_A4);
 	update();

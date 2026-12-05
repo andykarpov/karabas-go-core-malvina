@@ -103,6 +103,7 @@ check: all $(EMU)
 	@$(MAKE) -s o4deco
 	@$(MAKE) -s o4desk
 	@$(MAKE) -s o4menu
+	@$(MAKE) -s o4tab
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -747,6 +748,17 @@ o4menu: $(O4)/o4menu.mvx $(O4)/font.img $(EMU) $(O4MS)/menucheck.py $(O4KS)/desk
 	@$(O4MS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/menumain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o4menu
+# О4.7 o4tab: Alt+Tab (tests/o4tab)
+O4TS    := tests/o4tab
+$(O4)/o4tab.mvx: $(O4TS)/tabmain.c $(O4MS)/menudef.h $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(wildcard os/wm/*.h) ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/tabmain.o $(O4TS)/tabmain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o4tab.elf $(KOBJ) $(O4)/tabmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4tab.elf $@ --cross $(CROSS) >/dev/null
+o4tab: $(O4)/o4tab.mvx $(O4)/font.img $(EMU) $(O4TS)/tabcheck.py $(O4MS)/menucheck.py $(O4KS)/deskcheck.py $(O4DS)/decocheck.py $(O4FS)/mvfdraw.py
+	@$(O4TS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/tabmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o4tab
 o4bake: $(O4)/o4bake.mvx $(EMU) tests/o4wm/bakecheck.py
 	@tests/o4wm/bake.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/bakemain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"

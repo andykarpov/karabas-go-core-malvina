@@ -1,0 +1,53 @@
+#!/bin/bash
+# О4.7 o4tab: Alt+Tab (by the last focus, Tab / Shift+Tab, Esc, the Tab not the programs'); the frame compared pixel by pixel (tabcheck.py), then the same test
+# against broken os sources (each must fail).
+#   run.sh <build dir> <emulator> <cross> "<cflags>" "<ld + flags>" "<objects>" "<libraries>"
+set -e
+O4=$1; EMU=$2; CROSS=$3; KCFLAGS=$4; LDCMD=$5; OBJS=$6; LIBS=$7
+HERE=$(cd "$(dirname "$0")" && pwd)
+OS=$HERE/../../os
+T=$(mktemp -d)
+trap 'rm -r -- "${T:?}"' EXIT
+
+passes() {   # $1 = .mvx: exactly one "O4TAB END 0 WRONG", no WRONG line, the kernel halts, no panic; the frame right
+	cp "$O4/font.img" "$T/font.img"
+	rm -f -- "$T"/t1_000.png
+	(cd "$T" && timeout 120 "$EMU" --load "$1" --disk "$T/font.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/tab_out.txt" 2>&1) || true
+	local o=$O4/tab_out.txt
+	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O4TAB END' "$o")" = 1 ] \
+		&& grep -qx 'O4TAB END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
+		&& python3 "$HERE/tabcheck.py" "$T" "$o" "$OS/wm/desk.h" "$OS/wm/frame.h" "$HERE/../../fonts" > "$O4/tab_frame.txt" 2>&1
+}
+
+passes "$O4/o4tab.mvx" || { grep -v ' ok$' "$O4/tab_out.txt" | grep -v '^EMU \|^GLIDE '; cat "$O4/tab_frame.txt"; for k in 1; do cp "$T/t${k}_000.png" "$O4/tab_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o4tab: FAILED"; exit 1; }
+grep -c ' ok$' "$O4/tab_out.txt" | sed 's/^/o4tab: /; s/$/ checks ok/'
+for k in 1; do cp "$T/t${k}_000.png" "$O4/tab_look$k.png"; done; echo "o4tab: frames to look at: $O4/tab_look1.png"
+grep '^cost:\|^memory:' "$O4/tab_out.txt" | sed 's/^/o4tab: /'
+sed 's/^tabcheck/o4tab/' "$O4/tab_frame.txt"
+
+n=0
+mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
+	local src=$OS/$2 base=$(basename "$2") obj
+	case "$2" in exec/exec.c) obj=exec_c.o ;; exec/stubs.S) obj=exec_s.o ;; *) obj=${base%.*}.o ;; esac
+	sed "$3" "$src" > "$T/$base"
+	cmp -s "$src" "$T/$base" && { echo "o4tab: mutation '$1' changed nothing"; exit 1; }
+	${CROSS}gcc -I"$(dirname "$src")" $KCFLAGS -Wno-error -w -I"$OS/kernel" -c -o "$T/$obj" "$T/$base"
+	local objs="" o found=0
+	for o in $OBJS; do
+		if [ "$(basename "$o")" = "$obj" ]; then objs="$objs $T/$obj"; found=1; else objs="$objs $o"; fi
+	done
+	[ $found = 1 ] || { echo "o4tab: mutation '$1': no $obj in the image"; exit 1; }
+	$LDCMD -o "$T/m.elf" $objs $LIBS
+	python3 "$HERE/../../tools/mkmvx.py" "$T/m.elf" "$T/m.mvx" --cross "$CROSS" > /dev/null
+	if passes "$T/m.mvx"; then echo "o4tab: mutation '$1' NOT caught"; exit 1; fi
+	n=$((n + 1))
+}
+mutant "not by the last focus"                  wm/wm.c 's/for (int b = a; b > 0 \&\& rec\[b\] > rec\[b - 1\]; b--)/for (int b = a; b > 0 \&\& rec[b] < rec[b - 1]; b--)/'
+mutant "the first Tab the focused one"           wm/wm.c 's/sw_sel = sw_n > 1 ? (back ? sw_n - 1 : 1) : 0;/sw_sel = 0;/'
+mutant "Shift+Tab forward"                       wm/wm.c 's/sw_sel = (sw_sel + (back ? sw_n - 1 : 1)) % sw_n;/sw_sel = (sw_sel + 1) % sw_n;/'
+mutant "Esc goes too"                            wm/wm.c 's/if (k == 0x29) sw_done(0);      \/\* Esc/if (k == 0x29) sw_done(1);      \/* Esc/'
+mutant "Alt released: nothing"                   wm/wm.c 's/\&\& !(mods \& MV_MOD_ALT)) sw_done(1);/\&\& !(mods \& MV_MOD_ALT)) sw_done(0);/'
+mutant "the Tab to the program too"              wm/wm.c 's/^\tif (sw_key(k, up)) return;      \/\* О4.7: Alt+Tab/\tif (sw_key(k, up) \&\& 0) return;      \/* О4.7/'
+mutant "the menu left open"                      wm/wm.c 's/if (mopen) menu_close();        \/\* the switcher instead/(void)0; \/*/'
+mutant "no shadow"                               wm/wm.c 's/msurf = s; mshadow = 1;/msurf = s; mshadow = 0;/'
+echo "o4tab: $n mutations of Alt+Tab caught"

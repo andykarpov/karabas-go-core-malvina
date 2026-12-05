@@ -60,7 +60,7 @@ mutant "F10 not the menu's"                    wm/wm.c 's/if (k == 0x43 \&\&/if 
 mutant "the arrows stop on a disabled item"    wm/wm.c 's/^\t\t\tif (mon(r)) break;/\t\t\tbreak;/'
 mutant "a focus change keeps it open"          wm/wm.c 's/^\tif (mopen) menu_close();        \/\* О4.7: a menu shuts/\t(void)0; \/*/'
 mutant "a context menu's Esc silent"           wm/wm.c 's/else push_menu(w, 0);           \/\* a context menu/else (void)0; \/*/'
-mutant "two context menus"                     wm/wm.c 's/if (mopen || drag >= 0 || rsz >= 0) return MV_EBUSY;/if (drag >= 0 || rsz >= 0) return MV_EBUSY;/'
+mutant "two context menus"                     wm/wm.c 's/if (mopen || sw_on || drag >= 0 || rsz >= 0) return MV_EBUSY;/if (sw_on || drag >= 0 || rsz >= 0) return MV_EBUSY;/'
 mutant "a context menu under the screen"       wm/wm.c 's/if (mopen == 2 \&\& msub < 0 \&\& y + h > SH)/if (0)/'
 mutant "a menu outlives its window"            wm/wm.c 's/if (mopen \&\& mwin == i) menu_close();/(void)0;/'
 mutant "a window's menu memory kept"           wm/wm.c 's/if (w->menu) { mv_free(w->menu); w->menu = 0; }   \/\* after gone/(void)0; \/*/'
