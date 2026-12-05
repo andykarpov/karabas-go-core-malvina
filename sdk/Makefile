@@ -81,6 +81,7 @@ check: all $(EMU)
 	tools/check_examples.sh
 	python3 tools/docsync.py ../docs/SDK.md && echo "docs/SDK.md: code = the files"
 	@$(MAKE) -s apicheck
+	@python3 tests/mutscan.py
 	@$(MAKE) -s ktest
 	@$(MAKE) -s gdbtest
 	@$(MAKE) -s loadtest

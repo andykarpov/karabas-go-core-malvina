@@ -340,7 +340,7 @@ static void write_regs(void)
 		n[0] = (hw_win_t){ (uint16_t)(1 | (mshadow ? WIN_SHADOW : 0) | WIN_ALPHA(255)), (int16_t)mx, (int16_t)my, (uint16_t)mw, (uint16_t)mh, 0, in.vram, (uint16_t)in.stride, { 0 } };
 		l = 1;
 	}
-	for (int k = 0; k < nz && l < LAYERS + 1; k++) {
+	for (int k = 0; k < nz && l < LAYERS + (msurf ? 1 : 0); k++) {
 		struct win *w = &wins[zorder[k]];
 		if (!w->shown || !w->layered) continue;
 		if (zorder[k] == drag) dl = l;
@@ -1189,10 +1189,10 @@ static int32_t mpx, mpy;                /* a context menu asked here (the screen
 static mv_surface_t *menu_marks;        /* A4: check, right, left */
 static int32_t bar_tx[8], bar_tw[8], bar_ti[8], bar_tn;   /* the bar's titles as drawn: x, width, the item */
 static uint32_t fseq;                   /* focus order (a window's last focus) */
-static uint16_t eaten_key;              /* a shortcut taken as MV_EV_MENU: its KEY_UP dropped too */
+static uint8_t eaten[32];               /* keys the menus took (a shortcut, F10, a key in an open menu): their KEY_UP dropped too */
 static int tip_item = -1, tip_on;
 static uint64_t tip_t;
-uint32_t __mv_wm_menu_us;               /* the last menu drawn (the tests) */
+uint32_t __mv_wm_menu_us, __mv_wm_hover_us;   /* the last menu drawn, the last lit row changed (the tests) */
 
 static int msrc(void)                   /* whose menu the bar shows: the focused window's or its process's */
 {
@@ -1256,35 +1256,48 @@ static void menu_rows(void)
 	for (int k = mopen == 1 ? mtitle + 1 : 0; k < mm->n && mm->it[k].level; k++)
 		if (mm->it[k].level == 1) mrow[mrows++] = (int16_t)k;
 }
+static int32_t row_top(int r) { int32_t y = 4; for (int j = 0; j < r; j++) y += mline(j) ? 8 : 24; return y; }
+static void menu_row(int r)             /* row r drawn on its background */
+{
+	mv_surface_t *s = msurf;
+	int32_t y = row_top(r);
+	if (mline(r)) { mv_fill(s, &(mv_rect_t){ 8, (int16_t)(y + 4), (int16_t)(mw - 16), 1 }, MENU_SEP); return; }
+	int k = mrow[r], hot = r == mhot;
+	if (hot) mv_gradient(s, &(mv_rect_t){ 3, (int16_t)y, (int16_t)(mw - 6), 24 }, MENU_ACC_L, MENU_ACC);
+	else mv_fill(s, &(mv_rect_t){ 3, (int16_t)y, (int16_t)(mw - 6), 24 }, MENU_BG);
+	if (k == -2) {
+		if (menu_marks) mv_mask(s, 8, y + 4, menu_marks, &(mv_rect_t){ 0, 32, 16, 16 }, hot ? 0xFFFFFFFFu : MENU_BACK);
+		if (tfont) mv_text(s, tfont, 28, y + 17, mm->it[msub].text, -1, hot ? 0xFFFFFFFFu : MENU_TEXT);
+		return;
+	}
+	const struct mitem *it = &mm->it[k];
+	mv_color_t tc = hot ? 0xFFFFFFFFu : it->flags & MV_MENU_OFF ? MENU_OFF : MENU_TEXT;
+	if ((it->flags & MV_MENU_CHECKED) && menu_marks) mv_mask(s, 6, y + 4, menu_marks, &(mv_rect_t){ 0, 0, 16, 16 }, tc);
+	if (f_r13) mv_text(s, f_r13, 28, y + 17, it->text, -1, tc);
+	if (it->flags & MV_MENU_SUB) { if (menu_marks) mv_mask(s, mw - 22, y + 4, menu_marks, &(mv_rect_t){ 0, 16, 16, 16 }, tc); }
+	else if (it->key && f_r13) {
+		char ks[32];
+		key_text(it, ks);
+		mv_text(s, f_r13, mw - 12 - mv_text_width(f_r13, ks, -1), y + 17, ks, -1, hot ? MENU_KEY_HOT : MENU_OFF);
+	}
+}
 static void menu_paint(void)
 {
 	uint32_t t0 = SYS_US;
-	mv_surface_t *s = msurf;
-	mv_fill(s, 0, MENU_BG);
-	mv_frame(s, &(mv_rect_t){ 0, 0, (int16_t)mw, (int16_t)mh }, MENU_LINE);
-	int32_t y = 4;
-	for (int r = 0; r < mrows; r++) {
-		if (mline(r)) { mv_fill(s, &(mv_rect_t){ 8, (int16_t)(y + 4), (int16_t)(mw - 16), 1 }, MENU_SEP); y += 8; continue; }
-		int k = mrow[r], hot = r == mhot;
-		if (hot) mv_gradient(s, &(mv_rect_t){ 3, (int16_t)y, (int16_t)(mw - 6), 24 }, MENU_ACC_L, MENU_ACC);
-		if (k == -2) {
-			if (menu_marks) mv_mask(s, 8, y + 4, menu_marks, &(mv_rect_t){ 0, 32, 16, 16 }, hot ? 0xFFFFFFFFu : MENU_BACK);
-			if (tfont) mv_text(s, tfont, 28, y + 17, mm->it[msub].text, -1, hot ? 0xFFFFFFFFu : MENU_TEXT);
-		} else {
-			const struct mitem *it = &mm->it[k];
-			mv_color_t tc = hot ? 0xFFFFFFFFu : it->flags & MV_MENU_OFF ? MENU_OFF : MENU_TEXT;
-			if ((it->flags & MV_MENU_CHECKED) && menu_marks) mv_mask(s, 6, y + 4, menu_marks, &(mv_rect_t){ 0, 0, 16, 16 }, tc);
-			if (f_r13) mv_text(s, f_r13, 28, y + 17, it->text, -1, tc);
-			if (it->flags & MV_MENU_SUB) { if (menu_marks) mv_mask(s, mw - 22, y + 4, menu_marks, &(mv_rect_t){ 0, 16, 16, 16 }, tc); }
-			else if (it->key && f_r13) {
-				char ks[32];
-				key_text(it, ks);
-				mv_text(s, f_r13, mw - 12 - mv_text_width(f_r13, ks, -1), y + 17, ks, -1, hot ? MENU_KEY_HOT : MENU_OFF);
-			}
-		}
-		y += 24;
-	}
+	mv_fill(msurf, 0, MENU_BG);
+	mv_frame(msurf, &(mv_rect_t){ 0, 0, (int16_t)mw, (int16_t)mh }, MENU_LINE);
+	for (int r = 0; r < mrows; r++) menu_row(r);
 	__mv_wm_menu_us = SYS_US - t0;
+}
+static void menu_lit(int r)             /* another row lit: only the two rows drawn again (on screen: no flicker) */
+{
+	if (r == mhot) return;
+	uint32_t t0 = SYS_US;
+	int o = mhot;
+	mhot = r;
+	if (o >= 0) menu_row(o);
+	if (r >= 0) menu_row(r);
+	__mv_wm_hover_us = SYS_US - t0;
 }
 static void layer0_off(void) { if (msurf) free_later(msurf); msurf = 0; tip_on = 0; }
 static int32_t menu_build(void)         /* the rows, the size, the place, a surface, drawn */
@@ -1336,6 +1349,16 @@ static void menu_close(void)
 }
 static void menu_opened(void)           /* the pointer's window loses it; no tooltip */
 {
+	if (grab >= 0 && alive_win(grab))      /* the buttons held in it: released for it now (OS-API 50) */
+		for (uint32_t b = 0; b < 3; b++)
+			if (cbuttons & 1u << b) {
+				struct win *w = &wins[grab];
+				struct wev e = { MV_EV_BUTTON_UP, (uint8_t)(b + 1), 0, 0, (uint16_t)mods, 0, handle(grab), 0, 0,
+				                 (int16_t)(cx - w->x - w->ox), (int16_t)(cy - w->y - w->oy), 0, 0, 0, 0 };
+				push_ev(w->task, &e);
+			}
+	grab = -1;                      /* the menu has the mouse now */
+	if (press_win >= 0) { wins[press_win].press = 0; press_win = -1; }
 	if (alive_win(hover)) push(hover, MV_EV_LEAVE, 0, 0);
 	hover = -1;
 	tip_item = -1;
@@ -1405,7 +1428,7 @@ static void menu_mouse(const struct k_input_ev *m, int moved)
 			mtitle = bar_ti[t]; msub = -1; mhot = -1;
 			if (menu_build()) { menu_close(); return; }
 			bar_dirty = 1;
-		} else if (r != mhot && (r >= 0 || mhot >= 0)) { mhot = r; menu_paint(); }
+		} else menu_lit(r);
 	}
 	uint32_t nb = m->buttons, ch = nb ^ cbuttons;
 	for (uint32_t b = 0; b < 3 && mopen; b++) {
@@ -1434,7 +1457,7 @@ static void menu_key(uint32_t k)
 			r = r < 0 ? (d > 0 ? 0 : mrows - 1) : (r + d + mrows) % mrows;
 			if (mon(r)) break;
 		}
-		if (mon(r) && r != mhot) { mhot = r; menu_paint(); }
+		if (mon(r)) menu_lit(r);
 		return;
 	}
 	if (k == 0x28 || k == 0x58 || k == 0x2C) { if (mhot >= 0) menu_choose(mhot); return; }
@@ -1455,7 +1478,7 @@ static int menu_hotkey(uint32_t k)
 {
 	int s = msrc();
 	if (s < 0) return 0;
-	if (k == 0x43 && !(mods & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_SHIFT | MV_MOD_GUI)) && desk_on && bar_tn && !(wins[focus].flags & MV_WIN_FULLSCREEN)) {
+	if (k == 0x43 && !(mods & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_SHIFT | MV_MOD_GUI)) && desk_on && bar_tn && drag < 0 && rsz < 0 && !(wins[focus].flags & MV_WIN_FULLSCREEN)) {
 		menu_bar_open(0, 1);
 		return 1;
 	}
@@ -1464,7 +1487,6 @@ static int menu_hotkey(uint32_t k)
 		const struct mitem *it = &m->it[j];
 		if (it->level && it->key == k && it->mods == (mods & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_SHIFT | MV_MOD_GUI)) && !(it->flags & (MV_MENU_SEP | MV_MENU_OFF | MV_MENU_SUB))) {
 			push_menu(s, it->id);
-			eaten_key = (uint16_t)k;
 			return 1;
 		}
 	}
@@ -1473,7 +1495,7 @@ static int menu_hotkey(uint32_t k)
 static void menu_gone(int i)            /* window i closed or hidden: its menu shut */
 {
 	if (mopen && mwin == i) menu_close();
-	if (i == focus || (focus >= 0 && wins[i].owner == wins[focus].owner)) bar_dirty = 1;
+	if (i == focus || wins[i].menu || (focus >= 0 && wins[i].owner == wins[focus].owner)) bar_dirty = 1;
 }
 
 /* the Dock's tooltip: the item's name after 0.5 s under the pointer (sketch o4-dock.png A) */
@@ -1543,7 +1565,7 @@ static int32_t serve_menu(const struct wm_req *q, int i, mv_tid_t t)
 		return 0;
 	}
 	/* WM_POPUP */
-	if (mopen) return MV_EBUSY;
+	if (mopen || drag >= 0 || rsz >= 0) return MV_EBUSY;   /* a window dragged or resized: not now */
 	if (!w->shown) return MV_EINVAL;
 	int32_t e = menu_copy(&popm, q, t);
 	if (e) return e;
@@ -1662,9 +1684,13 @@ static void key_event(uint16_t v)
 		if (!up) mods |= b;
 	}
 	if (k == 0x39 && !up) mods ^= MV_MOD_CAPS;
-	if (up && eaten_key == k) { eaten_key = 0; return; }   /* О4.7: a shortcut's KEY_UP */
-	if (mopen && !up) { menu_key(k); return; }           /* an open menu takes the keys (the KEY_UPs go on) */
-	if (!up && focus >= 0 && menu_hotkey(k)) return;
+	if (up && (eaten[k >> 3] >> (k & 7) & 1)) { eaten[k >> 3] &= (uint8_t)~(1u << (k & 7)); return; }   /* О4.7: a key the menus took */
+	if (!up && k < 0xE0) {          /* the modifiers go on */
+		int taken = 1;
+		if (mopen) menu_key(k);
+		else taken = focus >= 0 && menu_hotkey(k);
+		if (taken) { eaten[k >> 3] |= (uint8_t)(1u << (k & 7)); return; }
+	}
 	if (focus < 0) return;
 	struct wev e = { up ? MV_EV_KEY_UP : MV_EV_KEY_DOWN, 0, (uint8_t)cbuttons, 0, (uint16_t)mods, (uint16_t)k, handle(focus), 0, 0, 0, 0, 0, 0, 0, 0 };
 	push_ev(wins[focus].task, &e);

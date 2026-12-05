@@ -1,5 +1,5 @@
 #!/bin/bash
-# О4.7 o4menu: menus (the bar's, context, the submenu, the keys, the Dock's tooltip); four frames compared pixel by pixel (menucheck.py), then the same test
+# О4.7 o4menu: menus (the bar's, context, the submenu, the keys, the Dock's tooltip); five frames compared pixel by pixel (menucheck.py), then the same test
 # against broken os sources (each must fail).
 #   run.sh <build dir> <emulator> <cross> "<cflags>" "<ld + flags>" "<objects>" "<libraries>"
 set -e
@@ -11,7 +11,7 @@ trap 'rm -r -- "${T:?}"' EXIT
 
 passes() {   # $1 = .mvx: exactly one "O4MENU END 0 WRONG", no WRONG line, the kernel halts, no panic; the frame right
 	cp "$O4/font.img" "$T/font.img"
-	rm -f -- "$T"/m[1234]_000.png
+	rm -f -- "$T"/m[12345]_000.png
 	(cd "$T" && timeout 120 "$EMU" --load "$1" --disk "$T/font.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/menu_out.txt" 2>&1) || true
 	local o=$O4/menu_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O4MENU END' "$o")" = 1 ] \
@@ -19,9 +19,9 @@ passes() {   # $1 = .mvx: exactly one "O4MENU END 0 WRONG", no WRONG line, the k
 		&& python3 "$HERE/menucheck.py" "$T" "$o" "$OS/wm/desk.h" "$OS/wm/frame.h" "$OS/wm/menu.h" "$HERE/../../fonts" > "$O4/menu_frame.txt" 2>&1
 }
 
-passes "$O4/o4menu.mvx" || { grep -v ' ok$' "$O4/menu_out.txt" | grep -v '^EMU \|^GLIDE '; cat "$O4/menu_frame.txt"; for k in 1 2 3 4; do cp "$T/m${k}_000.png" "$O4/menu_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o4menu: FAILED"; exit 1; }
+passes "$O4/o4menu.mvx" || { grep -v ' ok$' "$O4/menu_out.txt" | grep -v '^EMU \|^GLIDE '; cat "$O4/menu_frame.txt"; for k in 1 2 3 4 5; do cp "$T/m${k}_000.png" "$O4/menu_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o4menu: FAILED"; exit 1; }
 grep -c ' ok$' "$O4/menu_out.txt" | sed 's/^/o4menu: /; s/$/ checks ok/'
-for k in 1 2 3 4; do cp "$T/m${k}_000.png" "$O4/menu_look$k.png"; done; echo "o4menu: frames to look at: $O4/menu_look1.png .. 4"
+for k in 1 2 3 4 5; do cp "$T/m${k}_000.png" "$O4/menu_look$k.png"; done; echo "o4menu: frames to look at: $O4/menu_look1.png .. 5"
 grep '^cost:\|^memory:' "$O4/menu_out.txt" | sed 's/^/o4menu: /'
 sed 's/^menucheck/o4menu/' "$O4/menu_frame.txt"
 
@@ -42,11 +42,14 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	if passes "$T/m.mvx"; then echo "o4menu: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
+mutant "a grab left after a context menu"     wm/wm.c 's/grab = -1;                      \/\* the menu has the mouse now/(void)0; \/*/'
+mutant "the held button not released"          wm/wm.c 's/if (grab >= 0 \&\& alive_win(grab))      \/\* the buttons held/if (0)      \/* the buttons held/'
+mutant "F10 during a drag"                     wm/wm.c 's/desk_on \&\& bar_tn \&\& drag < 0 \&\& rsz < 0 \&\&/desk_on \&\& bar_tn \&\&/'
 mutant "the menu not on layer 0"               wm/wm.c 's/^\tif (msurf) {                    \/\* О4.7/\tif (0) { \/* О4.7/'
 mutant "the menu without its shadow"           wm/wm.c 's/(mshadow ? WIN_SHADOW : 0)/0/'
 mutant "a disabled item chosen"                wm/wm.c 's/return k == -2 || (k >= 0 \&\& !(mm->it\[k\].flags \& (MV_MENU_SEP | MV_MENU_OFF)));/return k == -2 || (k >= 0 \&\& !(mm->it[k].flags \& MV_MENU_SEP));/'
-mutant "the shortcuts not matched"             wm/wm.c 's/if (!up \&\& focus >= 0 \&\& menu_hotkey(k)) return;/(void)0;/'
-mutant "a shortcut's KEY_UP passed on"         wm/wm.c 's/if (up \&\& eaten_key == k) { eaten_key = 0; return; }/(void)0;/'
+mutant "the shortcuts not matched"             wm/wm.c 's/else taken = focus >= 0 \&\& menu_hotkey(k);/else taken = 0;/'
+mutant "a shortcut's KEY_UP passed on"         wm/wm.c 's/\&= (uint8_t)~(1u << (k \& 7)); return; }/\&= (uint8_t)~(1u << (k \& 7)); }/'
 mutant "a disabled item's shortcut"            wm/wm.c 's/!(it->flags \& (MV_MENU_SEP | MV_MENU_OFF | MV_MENU_SUB))/!(it->flags \& (MV_MENU_SEP | MV_MENU_SUB))/'
 mutant "a dialog hides its program's menu"     wm/wm.c 's/if (wins\[i\].owner == wins\[focus\].owner \&\& wins\[i\].menu/if (0 \&\& wins[i].menu/'
 mutant "a click outside keeps it open"         wm/wm.c 's/if (t < 0) menu_close();   \/\* outside/if (0) menu_close();   \/* outside/'
@@ -57,7 +60,7 @@ mutant "F10 not the menu's"                    wm/wm.c 's/if (k == 0x43 \&\&/if 
 mutant "the arrows stop on a disabled item"    wm/wm.c 's/^\t\t\tif (mon(r)) break;/\t\t\tbreak;/'
 mutant "a focus change keeps it open"          wm/wm.c 's/^\tif (mopen) menu_close();        \/\* О4.7: a menu shuts/\t(void)0; \/*/'
 mutant "a context menu's Esc silent"           wm/wm.c 's/else push_menu(w, 0);           \/\* a context menu/else (void)0; \/*/'
-mutant "two context menus"                     wm/wm.c 's/^\tif (mopen) return MV_EBUSY;/\tif (0) return MV_EBUSY;/'
+mutant "two context menus"                     wm/wm.c 's/if (mopen || drag >= 0 || rsz >= 0) return MV_EBUSY;/if (drag >= 0 || rsz >= 0) return MV_EBUSY;/'
 mutant "a context menu under the screen"       wm/wm.c 's/if (mopen == 2 \&\& msub < 0 \&\& y + h > SH)/if (0)/'
 mutant "a menu outlives its window"            wm/wm.c 's/if (mopen \&\& mwin == i) menu_close();/(void)0;/'
 mutant "a window's menu memory kept"           wm/wm.c 's/if (w->menu) { mv_free(w->menu); w->menu = 0; }   \/\* after gone/(void)0; \/*/'

@@ -22,7 +22,7 @@ mv_err_t __mv_fs_quit(void);
 int __mv_alive(mv_tid_t id);
 extern int32_t __mv_wm_pointer[2];
 extern int __mv_wm_no_cursor;
-extern uint32_t __mv_wm_font_us, __mv_wm_desk_us, __mv_wm_bake_us, __mv_wm_menu_us;
+extern uint32_t __mv_wm_font_us, __mv_wm_desk_us, __mv_wm_bake_us, __mv_wm_menu_us, __mv_wm_hover_us;
 extern hw_win_t __mv_wm_hw[8];
 extern int32_t __mv_wm_clock_delta;
 static int bad;
@@ -61,6 +61,7 @@ struct cli {
 	int32_t x, y, w, h;
 	uint32_t flags, colour;
 	volatile int ready, cmd, n;
+	volatile int rpop;               /* a context menu from its right button's press (as a program does) */
 	int32_t ca, cb;
 	volatile int32_t res;
 	mv_win_t *win, *win2;           /* win2: a dialog of the same process, no menu of its own */
@@ -103,6 +104,7 @@ static int32_t client(void *arg)
 			c->log[c->n] = (struct rec){ (uint8_t)e.type, (uint8_t)e.button, (uint8_t)(e.win == c->win2), (int16_t)e.x, (int16_t)e.y, (int16_t)e.w, (int16_t)e.h, e.key };
 			c->n++;
 			if (e.type == MV_EV_RESIZE) { c->w = e.w; c->h = e.h; paint(c); }
+			if (e.type == MV_EV_BUTTON_DOWN && e.button == 2 && c->rpop) c->res = mv_menu_popup(c->win, ctx, sizeof ctx / sizeof ctx[0], e.x, e.y);
 		}
 		if (!c->cmd) continue;
 		switch (c->cmd) {
@@ -325,6 +327,14 @@ int32_t k_init_task(void *arg)
 	check("  F10, Right, Down x3 (the disabled one skipped), Right (the submenu), Down, Enter: MENU 27",
 	      find_menu(&A, a0, 27, 300) >= 0 && !menu_on(), 1);
 
+	/* F10 while a window is dragged by its title: nothing */
+	point(out.x + 100, out.y + 10, 1);
+	point(out.x + 120, out.y + 20, 1);
+	keys("67 67u");
+	check("F10 while A is dragged: no menu", menu_on(), 0);
+	point(out.x + 100, out.y + 10, 0);
+	cmd(&A, C_MOVE, out.x, out.y);
+
 	/* shortcuts */
 	a0 = A.n;
 	keys("224 29 29u 224u");
@@ -383,6 +393,32 @@ int32_t k_init_task(void *arg)
 	check("  near the screen's bottom: above the point", menu_on() && __mv_wm_hw[0].y == 580 - 88, 1);
 	keys("41 41u");
 
+	/* a context menu from the right button's press: the press released for the window, the mouse the menu's */
+	B.rpop = 1;
+	b0 = B.n;
+	point(in.x + 60, in.y + 30, 2);
+	quiet(60);
+	check("B's right press: its context menu at the pointer", menu_on() && __mv_wm_hw[0].x == in.x + 60 && __mv_wm_hw[0].y == in.y + 30, 1);
+	check("  B got BUTTON_DOWN and BUTTON_UP of it", count(&B, b0, MV_EV_BUTTON_DOWN) == 1 && count(&B, b0, MV_EV_BUTTON_UP) == 1, 1);
+	point(in.x + 60, in.y + 30, 0);
+	check("  released where pressed: still open", menu_on(), 1);
+	b0 = B.n;
+	point(in.x + 100, in.y + 30 + 72, 0);
+	check("  the pointer in it: B gets no MOUSE_MOVE", count(&B, b0, MV_EV_MOUSE_MOVE), 0);
+	click(in.x + 100, in.y + 30 + 72);
+	check("  \"Очистить\" clicked: MENU 43", find_menu(&B, b0, 43, 300) >= 0 && !menu_on(), 1);
+	b0 = B.n;
+	point(in.x + 60, in.y + 30, 2);
+	point(in.x + 100, in.y + 30 + 16, 2);
+	point(in.x + 100, in.y + 30 + 16, 0);
+	check("  pressed, dragged to \"Копировать\", released: MENU 41", find_menu(&B, b0, 41, 300) >= 0 && !menu_on(), 1);
+	B.rpop = 0;
+	rects(&A, &in, 0);
+	a0 = A.n; b0 = B.n;
+	point(in.x + 100, in.y + 100, 0);
+	point(in.x + 110, in.y + 105, 0);
+	check("  then over A: A gets the moves, B none (no grab left)", find(&A, a0, MV_EV_MOUSE_MOVE, 200) >= 0 && count(&B, b0, MV_EV_MOUSE_MOVE) == 0, 1);
+
 	/* the Dock's tooltip */
 	point(400 - 48, 560, 0);
 	quiet(300);
@@ -432,7 +468,14 @@ int32_t k_init_task(void *arg)
 	say("EMU SHOTS 1 m3\n");
 	quiet(100);
 	keys("41 41u");
-	say("cost: a menu drawn: %lu us\n", (unsigned long)__mv_wm_menu_us);
+	point(400 - 48, 560, 0);
+	quiet(700);
+	hex_of(B.pname, h);
+	say("MENUSHOT m5 tip 0 %s\n", h);   /* the Dock's first program: its name over it */
+	say("EMU SHOTS 1 m5\n");
+	quiet(100);
+	point(400, 300, 0);
+	say("cost: a menu drawn: %lu us, a lit row changed: %lu us\n", (unsigned long)__mv_wm_menu_us, (unsigned long)__mv_wm_hover_us);
 
 	/* the end of the process shuts its context menu; the memory back */
 	cmd(&B, C_POPUP, 50, 40);

@@ -169,6 +169,24 @@ class Menu:
             yy += 24
 
 
+def compare(fdir, name, ref):
+    png = os.path.join(fdir, name + '_000.png')
+    if not os.path.exists(png):
+        print('menucheck: no frame', png)
+        return 1
+    im = np.asarray(Image.open(png).convert('RGB')).astype(np.int32)[:H, :W]
+    got = np.dstack([im[..., 0] >> 3, im[..., 1] >> 2, im[..., 2] >> 3])
+    diff = np.any(got != ref, axis=2)
+    nd = int(diff.sum())
+    if not nd:
+        return 0
+    ys, xs = np.nonzero(diff)
+    print('menucheck: %s: %d pixels differ, first at (%d, %d): frame %s, here %s; rows %d..%d, columns %d..%d'
+          % (name, nd, xs[0], ys[0], tuple(got[ys[0], xs[0]]), tuple(ref[ys[0], xs[0]]), ys.min(), ys.max(), xs.min(), xs.max()))
+    Image.fromarray((ref.astype(np.uint8) << np.array([3, 2, 3], np.uint8))).save(os.path.join(fdir, name + '_ref.png'))
+    return 1
+
+
 def main():
     fdir_frames, run, dh, fh, mh, fdir = sys.argv[1:7]
     D, IC = DK.desk_h(dh)
@@ -191,8 +209,8 @@ def main():
             wins.append(p)
         elif p[0] == 'MENUSHOT':
             shots.append(p[1:])
-    if len(val) != 3 or not items or not ctx or not wins or len(shots) < 4:
-        print('menucheck: no MENUITEM / CTXITEM / DESK* / DECOWIN / 4 MENUSHOT lines')
+    if len(val) != 3 or not items or not ctx or not wins or len(shots) < 5:
+        print('menucheck: no MENUITEM / CTXITEM / DESK* / DECOWIN / 5 MENUSHOT lines')
         sys.exit(1)
     name = bytes.fromhex(val['DESKBAR'][0])
     titles = []                     # (x, w, item)
@@ -209,6 +227,22 @@ def main():
     for shot in shots:
         ref = np.zeros((H, W, 3), np.int32)
         bar = shot[1] == 'bar'
+        if shot[1] == 'tip':        # the Dock's tooltip: no menu open
+            DK.desk(ref, D, IC, (r13, b13, b12, r12), val, lambda r: [text(r, r13, tx + 8, 17, items[k][5], D['BAR_TEXT'], (0, 0, W, H)) for tx, tw, k in titles])
+            for p in wins:
+                DC.window(ref, FD, ficons, b13, p)
+            napps, nmini = map(int, val['DESKDOCK'])
+            x0 = (W - (12 + 48 * (napps + nmini + 1) + 6 + 12)) // 2
+            c = x0 + 12 + 48 * int(shot[2]) + 24
+            raw = bytes.fromhex(shot[3])
+            tw = width(r12, raw)
+            tx, ty, w = max(0, min(c - tw // 2 - 6, W - tw - 12)), 540 - 26, tw + 12
+            fill(ref, tx, ty, w, 20, M['TIP'])
+            for rx, ry, rw, rh in ((1, 0, w - 2, 1), (1, 19, w - 2, 1), (0, 1, 1, 18), (w - 1, 1, 1, 18)):
+                fill(ref, tx + rx, ty + ry, rw, rh, M['LINE'])
+            text(ref, r12, tx + 6, ty + 14, raw, M['TIP_TEXT'], (tx, ty, w, 20))
+            bad += compare(fdir_frames, shot[0], ref)
+            continue
         open_t = int(shot[2]) if bar else -1
 
         def draw_titles(r):
@@ -235,24 +269,10 @@ def main():
         mx, my = max(0, min(mx, W - mw)), max(0, min(my, H - mhh))
         shadow(ref, mx, my, mw, mhh)
         mn.draw(ref, mx, my, mw, mhh, rows, sub, hot)
-        png = os.path.join(fdir_frames, shot[0] + '_000.png')
-        if not os.path.exists(png):
-            print('menucheck: no frame', png)
-            bad += 1
-            continue
-        im = np.asarray(Image.open(png).convert('RGB')).astype(np.int32)[:H, :W]
-        got = np.dstack([im[..., 0] >> 3, im[..., 1] >> 2, im[..., 2] >> 3])
-        diff = np.any(got != ref, axis=2)
-        nd = int(diff.sum())
-        if nd:
-            ys, xs = np.nonzero(diff)
-            print('menucheck: %s: %d pixels differ, first at (%d, %d): frame %s, here %s; rows %d..%d, columns %d..%d'
-                  % (shot[0], nd, xs[0], ys[0], tuple(got[ys[0], xs[0]]), tuple(ref[ys[0], xs[0]]), ys.min(), ys.max(), xs.min(), xs.max()))
-            Image.fromarray((ref.astype(np.uint8) << np.array([3, 2, 3], np.uint8))).save(os.path.join(fdir_frames, shot[0] + '_ref.png'))
-            bad += 1
+        bad += compare(fdir_frames, shot[0], ref)
     if bad:
         sys.exit(1)
-    print('menucheck: %d frames (the bar\'s menus, a submenu, a context menu) the same as drawn here by the blitter\'s and '
+    print('menucheck: %d frames (the bar\'s menus, a submenu, a context menu, the Dock\'s tooltip) the same as drawn here by the blitter\'s and '
           'the compositor\'s formulas from desk.h, frame.h, menu.h and the font files, pixel by pixel' % len(shots))
 
 
