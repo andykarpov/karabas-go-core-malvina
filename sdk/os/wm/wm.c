@@ -66,6 +66,8 @@ struct win {
 	int32_t ox, oy;                 /* where the content starts in the outer rectangle */
 	int32_t min_w, min_h;           /* MV_WIN_RESIZE limits of the content */
 	uint8_t hot, press;             /* the frame's button under the pointer, pressed (Z_MIN ..), 0 */
+	uint8_t maxed;                  /* maximised: where it was, outer x, y and content w, h */
+	int32_t rx, ry, rw, rh;
 };
 static struct win wins[WMAX];
 static uint8_t zorder[WMAX];            /* slots, the topmost first */
@@ -92,7 +94,9 @@ static int32_t serve_sprite(const struct wm_req *q, mv_tid_t proc);
 static int sprite_surface(const void *p, uint32_t *base);
 static mv_tid_t spr_owner[4];           /* sprites 1 .. 3: the process that has it */
 static int32_t dox, doy;                /* the pointer in it */
-static int32_t drag_lim = -32768;       /* О4.7: its lowest y (a title dragged stays on the screen) */
+static int32_t drag_lo = -32768, drag_hi = 32767;   /* О4.7: its y kept in the windows' field (dragged by the title) */
+static int32_t fy0 = 0, fy1 = 600;      /* О4.7: the windows' field, rows fy0 .. fy1 - 1 (the desktop: between the top bar and the Dock) */
+static int32_t drag_y(int32_t y) { return y < drag_lo ? drag_lo : y > drag_hi ? drag_hi : y; }
 static int32_t drag_x0, drag_y0;        /* where it was: MV_EV_MOVE only if it moved */
 static int rsz = -1, rsz_e;             /* О4.7: the window resized by its frame, the edges */
 static int32_t rsz_px, rsz_py;
@@ -467,9 +471,9 @@ enum { Z_NONE, Z_CONTENT, Z_TITLE, Z_MIN, Z_MAX, Z_CLOSE, Z_FRAME, Z_EDGE = 0x10
 enum { E_L = 1, E_R = 2, E_T = 4, E_B = 8 };
 #define EDGE_OUT 3                      /* the resize zone outside the border */
 #define CORNER 12                       /* this near a corner along an edge: both edges */
-#define WORK_Y0 0                       /* the top of the windows' field (the top bar comes with the desktop) */
 #define MIN_CW (3 * DECO_TB + 48)       /* a resized content at least: the buttons and some title */
 #define MIN_CH 16
+#define DCLICK_MS 400                   /* a double click on a title: the presses' entries this near in time */
 static int decorated(const struct win *w) { return (w->flags & MV_WIN_DECOR) != 0; }
 static int32_t outer_w(uint32_t flags, int32_t cw) { return flags & MV_WIN_DECOR ? cw + 2 : cw; }
 static int32_t outer_h(uint32_t flags, int32_t ch) { return flags & MV_WIN_DECOR ? ch + DECO_TB + 2 : ch; }
@@ -617,12 +621,13 @@ static void resize_end(void)            /* the edges follow the pointer since th
 	if (rsz_e & E_R) cw += dx;
 	if (rsz_e & E_T) { ch -= dy; y += dy; }
 	if (rsz_e & E_B) ch += dy;
-	if (y < WORK_Y0 && (rsz_e & E_T)) { ch -= WORK_Y0 - y; y = WORK_Y0; }
+	if (y < fy0 && (rsz_e & E_T)) { ch -= fy0 - y; y = fy0; }   /* the edges dragged stay in the field */
+	if ((rsz_e & E_B) && y + outer_h(w->flags, ch) > fy1 && y < fy1) ch -= y + outer_h(w->flags, ch) - fy1;
 	if (cw < mw) { if (rsz_e & E_L) x -= mw - cw; cw = mw; }
 	if (ch < mh) { if (rsz_e & E_T) y -= mh - ch; ch = mh; }
 	if (outer_w(w->flags, cw) > 2047) cw = 2047 - 2;
 	if (outer_h(w->flags, ch) > 2047) ch = 2047 - DECO_TB - 2;
-	place(i, x, y, cw, ch, 0);
+	if (!place(i, x, y, cw, ch, 0)) w->maxed = 0;
 }
 
 static void text_later(void)            /* no font when a title was drawn: tried again every second */
@@ -632,10 +637,26 @@ static void text_later(void)            /* no font when a title was drawn: tried
 	for (int i = 0; i < WMAX; i++) deco_paint(i);
 }
 
+/* maximise: a resizable decorated window over the whole field; again: back where it was */
+static void maximise(int i)
+{
+	struct win *w = &wins[i];
+	if (!decorated(w) || !(w->flags & MV_WIN_RESIZE)) return;
+	if (w->maxed) {
+		if (!place(i, w->rx, w->ry, w->rw, w->rh, 0)) w->maxed = 0;
+		return;
+	}
+	int32_t rx = w->x, ry = w->y, rw = content_w(w), rh = content_h(w);
+	if (place(i, 0, fy0, SW - 2, fy1 - fy0 - DECO_TB - 2, 0)) return;   /* no memory: as it was */
+	w->maxed = 1;
+	w->rx = rx; w->ry = ry; w->rw = rw; w->rh = rh;
+}
+
 static void deco_action(int i, int z)
 {
 	if (z == Z_CLOSE) push(i, MV_EV_CLOSE, 0, 0);
-	/* Z_MIN, Z_MAX: nothing until the dock and the windows' field (the desktop's slice) */
+	else if (z == Z_MAX) maximise(i);
+	/* Z_MIN: nothing until the Dock */
 }
 
 /* the frame button under the pointer lit (a pressed one only while the pointer is on it) */
@@ -682,9 +703,9 @@ static int32_t do_open(const struct mv_win_new *n, const char *title, mv_tid_t p
 	w->w = outer_w(n->flags, n->w); w->h = outer_h(n->flags, n->h);
 	w->ox = n->flags & MV_WIN_DECOR ? 1 : 0; w->oy = n->flags & MV_WIN_DECOR ? 1 + DECO_TB : 0;
 	w->min_w = n->min_w; w->min_h = n->min_h;
-	w->hot = w->press = 0;
-	w->x = n->x == MV_WIN_CENTER ? (800 - w->w) / 2 : n->x;
-	w->y = n->y == MV_WIN_CENTER ? (600 - w->h) / 2 : n->y;
+	w->hot = w->press = 0; w->maxed = 0;
+	w->x = n->x == MV_WIN_CENTER ? (SW - w->w) / 2 : n->x;
+	w->y = n->y == MV_WIN_CENTER ? (fy1 - fy0 - w->h > 0 ? fy0 + (fy1 - fy0 - w->h) / 2 : fy0) : n->y;
 	w->flags = n->flags; w->format = n->format;
 	w->alpha = n->alpha ? (n->alpha > 255 ? 255 : n->alpha) : 255;
 	w->shown = show;
@@ -758,9 +779,10 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 			if (x1 > x0 && y1 > y0) { struct brect b = { x0, y0, x1, y1 }; rect_add(&dmg, &b); }
 		}
 		return 0;
-	case WM_MOVE: w->x = q->a; w->y = q->b; push(i, MV_EV_MOVE, q->a, q->b); pointer_check(); return 0;
+	case WM_MOVE: w->maxed = 0; w->x = q->a; w->y = q->b; push(i, MV_EV_MOVE, q->a, q->b); pointer_check(); return 0;
 	case WM_RESIZE:
 		if (q->a <= 0 || q->b <= 0 || q->a > 2047 || q->b > 2047) return MV_EINVAL;
+		w->maxed = 0;
 		return place(i, w->x, w->y, q->a, q->b, 1);
 	case WM_SHOW:
 		if (q->a && !w->shown && !bakeable(w) && need_layer_count() >= LAYERS) return MV_EBUSY;
@@ -978,7 +1000,7 @@ static void mouse_event(const struct k_input_ev *m)
 	int moved = m->x != cx || m->y != cy;
 	cx = m->x; cy = m->y;                   /* the interrupt's pointer (the cursor shows it), from every entry */
 	if (moved || m->dx || m->dy) {
-		if (drag >= 0) { wins[drag].x = cx - dox; wins[drag].y = cy - doy < drag_lim ? drag_lim : cy - doy; }
+		if (drag >= 0) { wins[drag].x = cx - dox; wins[drag].y = drag_y(cy - doy); }
 		pointer_check();
 		int t = grab >= 0 ? grab : hover;   /* both -1 while a window is dragged */
 		if (t >= 0) {
@@ -1000,13 +1022,21 @@ static void mouse_event(const struct k_input_ev *m)
 				else if (u < 0) set_focus(-1);
 				grab = z == Z_CONTENT ? u : -1;   /* the frame is the server's */
 				int mov = u >= 0 && b == 0 && !(wins[u].flags & MV_WIN_NOFOCUS);
-				if (mov && (((mods & MV_MOD_ALT) && !(z & Z_EDGE)) || z == Z_TITLE)) {
+				static int dc_win = -1;  /* the last press on a title: a second one soon after, near it, maximises */
+				static uint32_t dc_ms;
+				static int32_t dc_x, dc_y;
+				int title = mov && z == Z_TITLE && !(mods & MV_MOD_ALT);
+				if (title && dc_win == u && in_ms - dc_ms < DCLICK_MS && cx - dc_x < 5 && dc_x - cx < 5 && cy - dc_y < 5 && dc_y - cy < 5) {
+					dc_win = -1;
+					maximise(u);
+				} else if (mov && (((mods & MV_MOD_ALT) && !(z & Z_EDGE)) || z == Z_TITLE)) {
 					/* Alt + the left button anywhere in it (OS-API 46) or the title: the window is dragged */
-					int title = z == Z_TITLE && !(mods & MV_MOD_ALT);
+					if (title) { dc_win = u; dc_ms = in_ms; dc_x = cx; dc_y = cy; }
 					if (hover >= 0 && alive_win(hover)) push(hover, MV_EV_LEAVE, 0, 0);
 					hover = -1;
-					drag_lim = title ? WORK_Y0 : -32768;
-					K_PUB->input->dlim = title ? 0x80000000u | (uint16_t)WORK_Y0 : 0;   /* before the drag word */
+					int32_t hi = fy1 - wins[u].h > fy0 ? fy1 - wins[u].h : fy0;   /* all of it in the field; taller: its top at the field's */
+					drag_lo = title ? fy0 : -32768; drag_hi = title ? hi : 32767;
+					K_PUB->input->dlim = title ? 0x80000000u | (uint32_t)hi << 16 | (uint32_t)fy0 : 0;   /* before the drag word */
 					drag = u; dox = cx - wins[u].x; doy = cy - wins[u].y;
 					drag_x0 = wins[u].x; drag_y0 = wins[u].y;
 					grab = -1;
@@ -1023,8 +1053,8 @@ static void mouse_event(const struct k_input_ev *m)
 			if (!cbuttons) {        /* the drag ends where the release was */
 				int i = drag;
 				drag = -1;
-				wins[i].x = cx - dox; wins[i].y = cy - doy < drag_lim ? drag_lim : cy - doy;
-				if (wins[i].x != drag_x0 || wins[i].y != drag_y0) push(i, MV_EV_MOVE, wins[i].x, wins[i].y);
+				wins[i].x = cx - dox; wins[i].y = drag_y(cy - doy);
+				if (wins[i].x != drag_x0 || wins[i].y != drag_y0) { wins[i].maxed = 0; push(i, MV_EV_MOVE, wins[i].x, wins[i].y); }
 				pointer_check();
 			}
 			continue;
