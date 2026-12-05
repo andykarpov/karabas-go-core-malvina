@@ -224,7 +224,7 @@ static void click_title(int k) { int32_t w; int32_t x = title_x(k, &w); click(x 
 static int32_t row_y(int mid) { return __mv_wm_hw[0].y + mid; }   /* a row's middle: its offset in the menu */
 static int32_t row_x(void) { return __mv_wm_hw[0].x + 60; }
 
-static int sw_on_(int w) { return (__mv_wm_hw[0].ctrl & 1) && (__mv_wm_hw[0].ctrl & WIN_SHADOW) && __mv_wm_hw[0].y == 380 && __mv_wm_hw[0].w == w; }
+static int sw_on_(int w) { return (__mv_wm_hw[0].ctrl & 1) && (__mv_wm_hw[0].ctrl & WIN_SHADOW) && __mv_wm_hw[0].y == 245 && __mv_wm_hw[0].w == w; }
 
 int32_t k_init_task(void *arg)
 {
@@ -237,7 +237,7 @@ int32_t k_init_task(void *arg)
 	__mv_wm_clock_delta = (int32_t)(18 * 3600 + 5 * 60 + 2 - t);   /* 18:05 on the frame */
 	r13 = mv_font_open(0, 13, 0); b13 = mv_font_open(0, 13, MV_FONT_BOLD); mv_font_open(0, 12, 0); mv_font_open(0, 12, MV_FONT_BOLD);
 	check("the desktop on", __mv_wm_desktop(1), 0);
-	static struct cli A = { "Отчёт", "Документы", 40, 60, 300, 180, MV_WIN_DECOR, 0xFFF7F7F7u };
+	static struct cli A = { "Отчёт", "Редактор текста", 40, 60, 300, 180, MV_WIN_DECOR, 0xFFF7F7F7u };
 	static struct cli B = { "Терминал", "Терминал", 260, 160, 300, 180, MV_WIN_DECOR, 0xFF283038u };
 	static struct cli C = { "Калькулятор", "Калькулятор", 480, 260, 240, 160, MV_WIN_DECOR, 0xFFE0E4EAu };
 	start(&A);
@@ -248,7 +248,7 @@ int32_t k_init_task(void *arg)
 	/* Alt held, Tab: the previous program lit */
 	int c0 = C.n, b0 = B.n;
 	keys("226 43 43u");
-	check("Alt+Tab: the switcher in the middle, 3 programs (320 x 110 at y 380)", sw_on_(320) && __mv_wm_hw[0].x == 240 && __mv_wm_hw[0].h == 110, 1);
+	check("Alt+Tab: the switcher in the middle of the screen, 3 programs (320 x 110 at 240, 245)", sw_on_(320) && __mv_wm_hw[0].x == 240 && __mv_wm_hw[0].h == 110, 1);
 	check("  the focused program gets no Tab", count_key(&C, c0, MV_EV_KEY_DOWN, 43) + count_key(&C, c0, MV_EV_KEY_UP, 43), 0);
 	char h[130];
 	say("DESKCLOCK 18:05\n");
@@ -258,8 +258,11 @@ int32_t k_init_task(void *arg)
 	win_line(&A, 0, 0);
 	win_line(&B, 0, 0);
 	win_line(&C, 1, 0);
-	hex_of(B.pname, h);
-	say("TABSHOT t1 3 1 %s\n", h);   /* programs, the lit one, its name */
+	char h2[130], h3[130];
+	hex_of(B.pname, h2);
+	hex_of(A.pname, h3);
+	hex_of(C.pname, h);
+	say("TABSHOT t1 1 %s %s %s\n", h, h2, h3);   /* the lit one, the names by the last focus (A's cut: "…") */
 	say("EMU SHOTS 1 t1\n");
 	quiet(100);
 	keys("226u");

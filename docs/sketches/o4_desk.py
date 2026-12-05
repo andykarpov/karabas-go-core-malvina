@@ -201,7 +201,7 @@ def emit_c(path):
            ' * Icons ARGB4444, a pixel a 16-bit word: A R G B nibbles, rows of the icon\'s width. */']
     cols = dict(TOP=TOP, BOT=BOT, BAR=(236, 238, 242), BAR_LINE=(176, 182, 192), BAR_TEXT=(24, 28, 34), BAR_LAYOUT=(60, 66, 74),
                 LABEL=(240, 242, 246), DOCK=(10, 14, 20), DOCK_LINE=(90, 104, 124), DOCK_DOT=(200, 220, 255),
-                SW_BG=(40, 46, 56), SW_LINE=(20, 24, 30), SW_SEL=(60, 90, 140), SW_TEXT=(236, 238, 242))   # SW_: Alt+Tab (o4-dock.png C)
+                SW_BG=(40, 46, 56), SW_LINE=(20, 24, 30), SW_SEL=(60, 90, 140), SW_TEXT=(236, 238, 242), SW_DIM=(176, 184, 196))   # SW_: Alt+Tab (o4-dock.png C)
     for k, v in cols.items():
         out.append('#define DESK_%s 0xFF%02X%02X%02Xu' % ((k,) + tuple(v)))
     out.append('#define DESK_DOCK_A 145                 /* the Dock\'s base over the desktop: mix alpha (A(145) = 146 of 256) */')

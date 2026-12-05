@@ -1665,12 +1665,30 @@ static char sw_name[WMAX][32];
 static mv_surface_t *icon48;            /* the common icon, 48 x 48 ARGB4444 */
 uint32_t __mv_wm_switch_us;             /* the switcher drawn (the tests) */
 
+/* a name under its icon: whole UTF-8 characters, "…" after a cut one, at most SW_NAME pixels */
+#define SW_CELL 100
+#define SW_NAME 92
+static void sw_label(mv_surface_t *s, mv_font_t *f, int32_t cx, const char *n, mv_color_t c)
+{
+	int32_t len = (int32_t)strlen(n), tw = mv_text_width(f, n, len);
+	if (tw > SW_NAME) {
+		int32_t ew = mv_text_width(f, "…", -1);
+		while (len > 0 && tw + ew > SW_NAME) {
+			do len--; while (len > 0 && ((uint8_t)n[len] & 0xC0) == 0x80);
+			tw = mv_text_width(f, n, len);
+		}
+		mv_text(s, f, cx - (tw + ew) / 2, 86, n, len, c);
+		mv_text(s, f, cx - (tw + ew) / 2 + tw, 86, "…", -1, c);
+		return;
+	}
+	mv_text(s, f, cx - tw / 2, 86, n, len, c);
+}
 static void sw_draw(void)
 {
 	uint32_t t0 = SYS_US;
 	fonts_desk();
 	int m = sw_n < SW_MAX ? sw_n : SW_MAX, first = sw_sel < SW_MAX ? 0 : sw_sel - (SW_MAX - 1);
-	int32_t w = 100 * m + 20, h = 110;
+	int32_t w = SW_CELL * m + 20, h = 110;
 	mv_surface_t *s = mv_surface_new((uint32_t)w, (uint32_t)h, MV_FMT_RGB565, 0);
 	if (!s) return;
 	mv_fill(s, 0, DESK_SW_BG);
@@ -1678,18 +1696,17 @@ static void sw_draw(void)
 	mv_fill(s, &(mv_rect_t){ 1, (int16_t)(h - 1), (int16_t)(w - 2), 1 }, DESK_SW_LINE);
 	mv_fill(s, &(mv_rect_t){ 0, 1, 1, (int16_t)(h - 2) }, DESK_SW_LINE);
 	mv_fill(s, &(mv_rect_t){ (int16_t)(w - 1), 1, 1, (int16_t)(h - 2) }, DESK_SW_LINE);
-	for (int k = 0; k < m; k++) {
-		int32_t x = 24 + k * 100;
-		if (first + k == sw_sel) mv_fill(s, &(mv_rect_t){ (int16_t)(x - 10), 12, 68, 64 }, DESK_SW_SEL);
-		if (icon48) mv_blend(s, x, 18, icon48, 0);
-	}
-	if (tfont) {
-		const char *n = sw_name[sw_sel];
-		mv_text(s, tfont, (w - mv_text_width(tfont, n, -1)) / 2, 96, n, -1, DESK_SW_TEXT);
+	for (int k = 0; k < m; k++) {           /* a cell 100 wide: the icon and the name in its middle */
+		int32_t x = 10 + k * SW_CELL;
+		int on = first + k == sw_sel;
+		if (on) mv_fill(s, &(mv_rect_t){ (int16_t)(x + 4), 8, SW_CELL - 8, 94 }, DESK_SW_SEL);
+		if (icon48) mv_blend(s, x + (SW_CELL - DESK_WIN48_N) / 2, 16, icon48, 0);
+		mv_font_t *f = on ? tfont : f_r13;
+		if (f) sw_label(s, f, x + SW_CELL / 2, sw_name[first + k], on ? DESK_SW_TEXT : DESK_SW_DIM);
 	}
 	layer0_off();
 	msurf = s; mshadow = 1;
-	mx = (SW - w) / 2; my = 380; mw = w; mh = h;
+	mx = (SW - w) / 2; my = (SH - h) / 2; mw = w; mh = h;
 	__mv_wm_switch_us = SYS_US - t0;
 }
 static int sw_start(int back)

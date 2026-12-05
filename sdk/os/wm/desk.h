@@ -14,6 +14,7 @@
 #define DESK_SW_LINE 0xFF14181Eu
 #define DESK_SW_SEL 0xFF3C5A8Cu
 #define DESK_SW_TEXT 0xFFECEEF2u
+#define DESK_SW_DIM 0xFFB0B8C4u
 #define DESK_DOCK_A 145                 /* the Dock's base over the desktop: mix alpha (A(145) = 146 of 256) */
 #define DESK_LABEL_A 116                /* an icon name's box: black, A(116) = 116 */
 #define DESK_LOGO_N 20

@@ -5,7 +5,7 @@ BLEND of the 48 x 48 icon, GLYPH) with its hardware shadow (../o4menu/menucheck.
 
   tabcheck.py <frames dir> <run output> <desk.h> <frame.h> <fonts dir>
 
-"TABSHOT name programs lit-index name-hex" before the frame name_000.png."""
+"TABSHOT name lit-index name-hex ..." (the names by the last focus) before the frame name_000.png."""
 import os
 import sys
 import numpy as np
@@ -39,8 +39,9 @@ def main():
         print('tabcheck: no DESK* / DECOWIN / TABSHOT lines')
         sys.exit(1)
     bad = 0
-    for name, n, sel, nh in shots:
-        n, sel = int(n), int(sel)
+    for sh in shots:
+        name, sel, names = sh[0], int(sh[1]), [bytes.fromhex(x) for x in sh[2:]]
+        n = len(names)
         ref = np.zeros((H, W, 3), np.int32)
         DK.desk(ref, D, IC, (r13, b13, b12, r12), val)
         for p in wins:
@@ -48,18 +49,34 @@ def main():
         m = min(n, 7)
         first = 0 if sel < 7 else sel - 6
         w, h = 100 * m + 20, 110
-        x0, y0 = (W - w) // 2, 380
+        x0, y0 = (W - w) // 2, (H - h) // 2
         MC.shadow(ref, x0, y0, w, h)
         fill(ref, x0, y0, w, h, D['SW_BG'])
         for rx, ry, rw, rh in ((1, 0, w - 2, 1), (1, h - 1, w - 2, 1), (0, 1, 1, h - 2), (w - 1, 1, 1, h - 2)):
             fill(ref, x0 + rx, y0 + ry, rw, rh, D['SW_LINE'])
+        clip = (x0, y0, w, h)
         for k in range(m):
-            x = x0 + 24 + k * 100
-            if first + k == sel:
-                fill(ref, x - 10, y0 + 12, 68, 64, D['SW_SEL'])
-            DK.blend(ref, IC['win48'], x, y0 + 18)
-        raw = bytes.fromhex(nh)
-        text(ref, b13, x0 + (w - MC.width(b13, raw)) // 2, y0 + 96, raw, D['SW_TEXT'], (x0, y0, w, h))
+            x = x0 + 10 + k * 100
+            on = first + k == sel
+            if on:
+                fill(ref, x + 4, y0 + 8, 92, 94, D['SW_SEL'])
+            DK.blend(ref, IC['win48'], x + 26, y0 + 16)
+            f, col, raw = (b13 if on else r13), D['SW_TEXT' if on else 'SW_DIM'], names[first + k]
+            cx, tw = x + 50, MC.width(f, raw)
+            if tw > 92:              # whole UTF-8 characters cut, then "…"
+                ell = '…'.encode()
+                ew = MC.width(f, ell)
+                while raw and tw + ew > 92:
+                    k = len(raw) - 1
+                    while k > 0 and (raw[k] & 0xC0) == 0x80:
+                        k -= 1
+                    raw = raw[:k]
+                    tw = MC.width(f, raw)
+                left = cx - (tw + ew) // 2
+                text(ref, f, left, y0 + 86, raw, col, clip)
+                text(ref, f, left + tw, y0 + 86, ell, col, clip)
+            else:
+                text(ref, f, cx - tw // 2, y0 + 86, raw, col, clip)
         bad += MC.compare(fdir_frames, name, ref)
     if bad:
         sys.exit(1)
