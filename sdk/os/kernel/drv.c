@@ -89,6 +89,9 @@ static void vbl_irq(void)
 	}
 	in.vbls++;
 	in.vbl_us += SYS_US - t0;
+	uint16_t l = VID_LINE;                  /* still in the blanking: the writes above are latched at its end */
+	if (!(l & 0x8000)) in.vbl_late++;
+	else if ((l & 0x7FFF) > in.vbl_line_max) in.vbl_line_max = l & 0x7FFF;
 }
 
 void k_driver_irq(uint16_t st)

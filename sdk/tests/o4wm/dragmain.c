@@ -332,6 +332,9 @@ int32_t k_init_task(void *arg)
 	    (unsigned long)((K_PUB->irq_us - u0) / (SYS_FRAME - f0)), (unsigned long)(K_PUB->irqs - i0),
 	    (unsigned long)((in()->vbl_us - vu0) / (in()->vbls - v0)));
 
+	check("every VBL handler of the test (loads too) ended in the blanking", in()->vbl_late, 0);
+	say("cost: %lu VBL handlers, the latest ended on line %u (the blanking: lines 600..627)\n", (unsigned long)in()->vbls, in()->vbl_line_max);
+
 	mv_task_kill(B.t); mv_task_kill(C.t);
 	while (__mv_alive(B.t) || __mv_alive(C.t)) quiet(1);
 	say("O4DRAG END %d WRONG\n", bad);

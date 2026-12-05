@@ -1,0 +1,13 @@
+#!/bin/bash
+# О4.8: the TG68K SoC (tb_soc, build/obj, make it with run_soc.sh build) with the emulator's options, for the
+# О4 tests' run.sh: make -C sdk o4tab EMU=$PWD/socemu O4_NO_MUTANTS=1 O4_TIMEOUT=3600
+# --load, --disk, --frames go on; --quiet, --stats, --debug-fifo N dropped (the DEBUG FIFO is the RTL's).
+a=()
+while [ $# -gt 0 ]; do
+	case $1 in
+	--quiet|--stats) shift ;;
+	--debug-fifo) shift 2 ;;
+	*) a+=("$1"); shift ;;
+	esac
+done
+exec nice -n 19 "$(dirname "$(readlink -f "$0")")/build/obj/tb_soc" "${a[@]}"

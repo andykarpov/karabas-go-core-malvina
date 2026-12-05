@@ -12,7 +12,7 @@ trap 'rm -r -- "${T:?}"' EXIT
 passes() {   # $1 = .mvx: exactly one "O4FONT END 0 WRONG", no WRONG line, the kernel halts, no panic; the frame right
 	cp "$O4/font.img" "$T/font.img"
 	rm -f -- "$T/font_000.png"
-	(cd "$T" && timeout 120 "$EMU" --load "$1" --disk "$T/font.img" --frames 1500 --quiet --debug-fifo 8 > "$O4/font_out.txt" 2>&1) || true
+	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/font.img" --frames 1500 --quiet --debug-fifo 8 > "$O4/font_out.txt" 2>&1) || true
 	local o=$O4/font_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O4FONT END' "$o")" = 1 ] \
 		&& grep -qx 'O4FONT END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
@@ -32,6 +32,7 @@ else
 	echo "o4font: note: tools/mkmvf.py with this host's FreeType makes other files than the committed ones (not an error)"
 fi
 
+[ -n "$O4_NO_MUTANTS" ] && exit 0   # О4.8: the TG68K runs (src/sim/soc/socemu) check the test and the frames only
 n=0
 mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	local src=$OS/$2 base=$(basename "$2") obj

@@ -10,7 +10,7 @@ T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
 
 passes() {   # $1 = .mvx: exactly one "O4GFX END 0 WRONG", no WRONG line, the kernel halts, nothing lost, no panic
-	timeout 120 "$EMU" --load "$1" --frames 1500 --quiet --debug-fifo 8 > "$O4/run_out.txt" 2>&1 || true
+	timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --frames 1500 --quiet --debug-fifo 8 > "$O4/run_out.txt" 2>&1 || true
 	local o=$O4/run_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O4GFX END' "$o")" = 1 ] \
 		&& grep -qx 'O4GFX END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o"
@@ -20,6 +20,7 @@ passes "$O4/o4gfx.mvx" || { grep -v ' ok$' "$O4/run_out.txt"; echo "o4gfx: FAILE
 grep -c ' ok$' "$O4/run_out.txt" | sed 's/^/o4gfx: /; s/$/ checks ok/'
 grep '^cost:' "$O4/run_out.txt" | sed 's/^/o4gfx: /'
 
+[ -n "$O4_NO_MUTANTS" ] && exit 0   # О4.8: the TG68K runs (src/sim/soc/socemu) check the test and the frames only
 n=0
 mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	local src=$OS/$2 base=$(basename "$2") obj
