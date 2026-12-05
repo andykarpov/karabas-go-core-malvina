@@ -11,7 +11,7 @@ trap 'rm -r -- "${T:?}"' EXIT
 
 passes() {   # $1 = .mvx: exactly one "O4DECO END 0 WRONG", no WRONG line, the kernel halts, no panic; the frame right
 	cp "$O4/font.img" "$T/font.img"
-	rm -f -- "$T/deco_000.png"
+	rm -f -- "$T/deco_000.png" "$O4/deco_frame.txt"
 	(cd "$T" && timeout 120 "$EMU" --load "$1" --disk "$T/font.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/deco_out.txt" 2>&1) || true
 	local o=$O4/deco_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O4DECO END' "$o")" = 1 ] \
@@ -64,4 +64,7 @@ mutant "no way back from maximised"             wm/wm.c 's/^\tif (w->maxed) {$/\
 mutant "no double click"                        wm/wm.c 's/dc_win == u \&\& in_ms - dc_ms < DCLICK_MS/0/'
 mutant "the field's bottom not kept"            wm/wm.c 's/int32_t hi = fy1 - wins\[u\].h > fy0 ? fy1 - wins\[u\].h : fy0;/int32_t hi = 4095;/'
 mutant "MV_WIN_DECOR on any format"             wm/wm.c 's/if ((n->flags \& MV_WIN_DECOR) \&\& n->format != MV_FMT_RGB565) return MV_EINVAL;/(void)0;/'
+mutant "a dialog: three buttons"                wm/wm.c 's/return w->flags \& MV_WIN_DIALOG ? 1 : 3;/return 3;/'
+mutant "a dialog: the zones as of three"         wm/wm.c 's/Z_MIN + 3 - nbuttons(w) + (x - bx)/Z_MIN + (x - bx)/'
+mutant "a dialog maximised"                      wm/wm.c 's/ || (w->flags \& MV_WIN_DIALOG)) return;$/) return;/'
 echo "o4deco: $n mutations of the frames caught"

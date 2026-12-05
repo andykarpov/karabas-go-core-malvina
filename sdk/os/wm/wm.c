@@ -514,6 +514,7 @@ enum { E_L = 1, E_R = 2, E_T = 4, E_B = 8 };
 #define MIN_CH 16
 #define DCLICK_MS 400                   /* a double click on a title: the presses' entries this near in time */
 static int decorated(const struct win *w) { return (w->flags & MV_WIN_DECOR) != 0; }
+static int nbuttons(const struct win *w) { return w->flags & MV_WIN_DIALOG ? 1 : 3; }   /* the title's buttons: a dialog only "close" */
 static int32_t outer_w(uint32_t flags, int32_t cw) { return flags & MV_WIN_DECOR ? cw + 2 : cw; }
 static int32_t outer_h(uint32_t flags, int32_t ch) { return flags & MV_WIN_DECOR ? ch + DECO_TB + 2 : ch; }
 static int32_t content_w(const struct win *w) { return decorated(w) ? w->w - 2 : w->w; }
@@ -565,8 +566,8 @@ static void deco_paint(int i)
 	int on = i == focus;
 	mv_frame(s, &(mv_rect_t){ 0, 0, (int16_t)w->w, (int16_t)w->h }, on ? DECO_BORDER : DECO_BORDER_OFF);
 	mv_fill(s, &(mv_rect_t){ 1, 1, (int16_t)(w->w - 2), DECO_TB }, on ? DECO_BAR : DECO_BAR_OFF);
-	int32_t bx = w->w - 1 - 3 * DECO_TB;
-	for (int k = 0; k < 3; k++) deco_cell(i, k, 0);
+	int32_t bx = w->w - 1 - nbuttons(w) * DECO_TB;
+	for (int k = 3 - nbuttons(w); k < 3; k++) deco_cell(i, k, 0);
 	if (!tfont && mv_time_us() >= tfont_try) {
 		uint32_t t0 = SYS_US;
 		tfont = mv_font_open(0, 13, MV_FONT_BOLD);
@@ -604,9 +605,9 @@ static int hit(int32_t x, int32_t y, int *zone)
 			if (e & (E_T | E_B)) { if (x < w->x + CORNER) e |= E_L; if (x >= w->x + w->w - CORNER) e |= E_R; }
 			if (e) { *zone = Z_EDGE | e; return i; }
 		}
-		int32_t bx = w->x + w->w - 1 - 3 * DECO_TB;
+		int32_t bx = w->x + w->w - 1 - nbuttons(w) * DECO_TB;
 		if (y > w->y && y < w->y + 1 + DECO_TB && x > w->x && x < w->x + w->w - 1)
-			*zone = x >= bx ? Z_MIN + (x - bx) / DECO_TB : Z_TITLE;
+			*zone = x >= bx ? Z_MIN + 3 - nbuttons(w) + (x - bx) / DECO_TB : Z_TITLE;
 		else if (x >= w->x + w->ox && x < w->x + w->ox + content_w(w) && y >= w->y + w->oy && y < w->y + w->oy + content_h(w))
 			*zone = Z_CONTENT;
 		else *zone = Z_FRAME;
@@ -681,7 +682,7 @@ static void text_later(void)            /* no font when a title was drawn: tried
 static void maximise(int i)
 {
 	struct win *w = &wins[i];
-	if (!decorated(w) || !(w->flags & MV_WIN_RESIZE)) return;
+	if (!decorated(w) || !(w->flags & MV_WIN_RESIZE) || (w->flags & MV_WIN_DIALOG)) return;
 	if (w->maxed) {
 		if (!place(i, w->rx, w->ry, w->rw, w->rh, 0)) w->maxed = 0;
 		return;
@@ -912,7 +913,7 @@ static int32_t desk_set(int on)
 static void minimise(int i)
 {
 	struct win *w = &wins[i];
-	if (!desk_on || !w->shown || w->mini) return;
+	if (!desk_on || !w->shown || w->mini || (w->flags & MV_WIN_DIALOG)) return;
 	w->mini = 1;
 	w->shown = 0;
 	if (focus == i) push(i, MV_EV_FOCUS_OUT, 0, 0);

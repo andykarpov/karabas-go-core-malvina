@@ -1071,7 +1071,7 @@ int32_t mv_ui_alert(mv_ui_t *u, const char *title, const char *msg, const char *
 	mv_rect_t c;
 	mv_win_rect(u->win, &c, 0);
 	struct mv_win_new wn = { sizeof wn, title ? title : "", c.x + (c.w - AW) / 2, c.y + (c.h - h) / 2, AW, h,
-	                         MV_WIN_DECOR | MV_WIN_SHADOW, MV_FMT_RGB565, 255, 0, 0 };
+	                         MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_SHADOW, MV_FMT_RGB565, 255, 0, 0 };
 	mv_win_t *w = mv_win_open(&wn);
 	if (!w) return K_PUB->cur->errno_ ? -K_PUB->cur->errno_ : MV_EBUSY;
 	mv_ui_t *au = mv_ui_new(w);
