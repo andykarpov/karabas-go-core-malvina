@@ -190,11 +190,14 @@ int32_t k_init_task(void *arg)
 	for (int k = 0; k < 500 && ring->tail == ring->head; k++) quiet(1);
 	struct k_input_ev *me = &ring->ev[ring->tail];
 	check("  the mouse waited: its next entry has all the motion (5, 3)", me->type == K_IN_MOUSE && me->dx == 5 && me->dy == 3, 1);
-	emu("EMU KEYS 4 4u\n");        /* wm drops what came before it: this motion too */
-	for (int k = 0; k < 1000 && (ring->head - ring->tail + K_INPUT_N) % K_INPUT_N < 3; k++) quiet(1);
+	emu("EMU KEYS 225\n");          /* Shift held: wm drops what came before it, this motion too */
+	for (int k = 0; k < 1000 && (ring->head - ring->tail + K_INPUT_N) % K_INPUT_N < 2; k++) quiet(1);
 	check("the wm task starts", __mv_wm_start(), 0);
 	quiet(20);
 	check("  the motion from before it dropped: the pointer in the middle", __mv_wm_pointer[0] == 400 && __mv_wm_pointer[1] == 300, 1);
+	check("  the Shift pressed before it: not held for wm", mv_mods() & MV_MOD_SHIFT, 0);
+	emu("EMU KEYS 225u\n");
+	quiet(20);
 
 	static struct cli A = { READ, 100, 100, 200, 150 }, B = { READ, 400, 100, 200, 150 };
 	start(&A);

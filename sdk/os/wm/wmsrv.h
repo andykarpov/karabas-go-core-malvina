@@ -9,15 +9,18 @@
 #define MV_SIG_WM (1u << 6)             /* a wm request is done (as MV_SIG_DOS for dos) */
 enum {
 	WM_OPEN = 1, WM_CLOSE, WM_SURFACE, WM_UPDATE, WM_MOVE, WM_RESIZE, WM_SHOW, WM_TITLE, WM_RECT,
-	WM_ALPHA, WM_PALETTE, WM_SCREEN, WM_QUIT,
+	WM_ALPHA, WM_PALETTE, WM_SCREEN, WM_QUIT, WM_CURSOR, WM_CURSOR_IMG, WM_SPR_GET, WM_SPR_FREE, WM_SPR_SET,
 };
 struct wm_req {
 	struct mv_msg m;                /* type = WM_* */
 	volatile int32_t done;
 	int32_t result;                 /* >= 0, a handle / a pointer, or MV_E* */
 	uint32_t win;                   /* the window's handle */
-	int32_t a, b;                   /* MOVE: x, y; RESIZE: w, h; SHOW: show; ALPHA: alpha; PALETTE: first, n */
-	const void *p;                  /* OPEN: struct mv_win_new; TITLE: the title; PALETTE: the colours */
+	int32_t a, b;                   /* MOVE: x, y; RESIZE: w, h; SHOW: show; ALPHA: alpha; PALETTE: first, n;
+	                                 * CURSOR: shape; CURSOR_IMG: hot x, y; SPR_*: id, SPR_SET: x, y */
+	int32_t c, d;                   /* SPR_SET: show */
+	const void *p;                  /* OPEN: struct mv_win_new; TITLE: the title; PALETTE: the colours;
+	                                 * CURSOR_IMG, SPR_SET: the surface */
 	void *out, *out2;               /* RECT: content, outer; SCREEN: struct mv_screen_info */
 };
 int32_t __mv_wm_start(void);            /* the window server task; 0 or MV_E* */

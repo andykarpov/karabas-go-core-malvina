@@ -97,6 +97,7 @@ check: all $(EMU)
 	@$(MAKE) -s o4wm
 	@$(MAKE) -s o4ev
 	@$(MAKE) -s o4bake
+	@$(MAKE) -s o4drag
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -673,6 +674,15 @@ o4ev: $(O4)/o4ev.mvx $(O4)/o4wm.mvx $(O4)/ev.img $(EMU)
 	@tests/o4wm/ev.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/evmain.o $(O4)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o4ev
+$(O4)/o4drag.mvx: $(O4WS)/dragmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/dragmain.o $(O4WS)/dragmain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o4drag.elf $(KOBJ) $(O4)/dragmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4drag.elf $@ --cross $(CROSS) >/dev/null
+o4drag: $(O4)/o4drag.mvx $(O4)/ev.img $(EMU) tests/o4wm/dragcheck.py
+	@tests/o4wm/drag.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/dragmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o4drag
 $(O4)/o4bake.mvx: $(O4WS)/bakemain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
 	@mkdir -p $(O4)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/bakemain.o $(O4WS)/bakemain.c

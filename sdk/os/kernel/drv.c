@@ -9,10 +9,13 @@ __attribute__((weak)) void k_test_irq(uint16_t st) { (void)st; }
 /* О4.3 INPUT: the keyboard FIFO (16 deep) is emptied at every interrupt, the mouse's counters are
  * turned into motion since the last entry; wm reads the ring (K_PUB->input). */
 static struct k_input in;
-static uint16_t mx, my, mw, mb;
+static uint16_t mx, my, mw, mb;        /* the counters as the last entry left them */
+static uint16_t pmx, pmy;               /* as the pointer took them (it moves even when the ring is full) */
 void k_input_init(void)
 {
 	mx = MOUSE_X; my = MOUSE_Y; mw = MOUSE_WHEEL; mb = MOUSE_BTN;
+	pmx = mx; pmy = my;
+	in.pos = 400u << 16 | 300;
 	K_PUB->input = &in;
 }
 static struct k_input_ev *slot(void)
@@ -33,11 +36,22 @@ static void input_irq(void)
 		put();
 	}
 	uint16_t x = MOUSE_X, y = MOUSE_Y, w = MOUSE_WHEEL, b = MOUSE_BTN & 7;
+	uint32_t sc = in.screen, p = in.pos;
+	int32_t px = (int32_t)(p >> 16), py = (int32_t)(p & 0xFFFF);
+	if (sc) {                               /* О4.5: the pointer, clamped to the screen */
+		int32_t sw = (int32_t)(sc >> 16), sh = (int32_t)(sc & 0xFFFF);
+		px += (int16_t)(x - pmx); py += (int16_t)(y - pmy);
+		px = px < 0 ? 0 : px >= sw ? sw - 1 : px;
+		py = py < 0 ? 0 : py >= sh ? sh - 1 : py;
+		in.pos = (uint32_t)px << 16 | (uint32_t)py;   /* one long: VBL may read it any time */
+	}
+	pmx = x; pmy = y;
 	if (x != mx || y != my || w != mw || b != mb) {
 		struct k_input_ev *e = slot();
 		if (e) {
 			e->type = K_IN_MOUSE; e->buttons = (uint8_t)b; e->us = us;
 			e->dx = (int16_t)(x - mx); e->dy = (int16_t)(y - my); e->wheel = (int16_t)(w - mw);
+			e->x = (int16_t)px; e->y = (int16_t)py;
 			mx = x; my = y; mw = w; mb = b;
 			put();
 		}
@@ -46,9 +60,31 @@ static void input_irq(void)
 	if (t) k_signal_task(t, K_PUB->input_mask);
 }
 
+/* О4.5 VBL: sprite 0 and the dragged layer from the pointer; written at the start of the blanking, they are
+ * latched at its end and shown in the next frame */
+static void vbl_irq(void)
+{
+	uint32_t p = in.pos, c = in.cur, d = in.drag;
+	int16_t px = (int16_t)(p >> 16), py = (int16_t)(p & 0xFFFF);
+	volatile hw_spr_t *s = &VID_SPR[0];
+	if (c & 0x80000000u) {
+		const struct k_cursor *k = &in.ctab[c & (K_CUR_N - 1)];
+		s->base = k->base;
+		s->x = (int16_t)(px - k->hx);
+		s->y = (int16_t)(py - k->hy);
+		s->ctrl = 1;
+	} else s->ctrl = 0;
+	if (d & 0x80000000u) {
+		volatile hw_win_t *w = &VID_WIN[(d >> 24) & 7];
+		w->x = (int16_t)(px - (int16_t)((d >> 12) & 0xFFF));
+		w->y = (int16_t)(py - (int16_t)(d & 0xFFF));
+	}
+}
+
 void k_driver_irq(uint16_t st)
 {
 	if (st & IRQ_INPUT) input_irq();
+	if (st & IRQ_VBL) vbl_irq();
 	if (st & IRQ_BLK) {
 		struct k_task *t = k_find(K_PUB->blk_task);
 		if (t) k_signal_task(t, K_PUB->blk_mask);

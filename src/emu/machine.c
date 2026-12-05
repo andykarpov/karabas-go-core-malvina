@@ -284,6 +284,10 @@ static void dbg_line_byte(int c)
 	}
 	int sn;
 	if (sscanf(M->dbg_line, "EMU SHOTS %d %199s", &sn, M->shots_prefix) == 2) { M->shots_n = sn; M->shots_k = 0; }
+	int gn, gdx, gdy, gb;
+	if (sscanf(M->dbg_line, "EMU GLIDE %d %d %d %d", &gn, &gdx, &gdy, &gb) == 4) {
+		M->glide_n = gn; M->glide_dx = gdx; M->glide_dy = gdy; M->glide_b = gb; M->glide_k = 0; M->glide_trace = gn + 3;
+	}
 	int mdx, mdy, mbt, mwh;
 	if (sscanf(M->dbg_line, "EMU MOUSE %d %d %d %d", &mdx, &mdy, &mbt, &mwh) == 4) input_mouse(mdx, mdy, mbt, mwh);
 }

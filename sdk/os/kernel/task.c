@@ -641,7 +641,7 @@ void k_main(void)
 	spawn(k_init_task, 0, 0, MV_PRI_NORMAL, "init", 0, 0);
 	SYS_IRQ_STAT = 0x3F;
 	k_input_init();
-	SYS_IRQ_MASK = IRQ_TIMER | IRQ_BLK | IRQ_INPUT;   /* BLK: dos's fs task (О3); INPUT: wm (О4.3); drv.c */
+	SYS_IRQ_MASK = IRQ_TIMER | IRQ_BLK | IRQ_INPUT | IRQ_VBL;   /* BLK: dos's fs task (О3); INPUT: wm (О4.3); VBL: the cursor (О4.5); drv.c */
 	SYS_TIMER = K_TICK_US;
 	p->magic = K_PUB_MAGIC;
 }

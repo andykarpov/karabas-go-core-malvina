@@ -30,6 +30,7 @@
 #include "../exec/libs.h"
 #include "mv/hw.h"
 #include "wmsrv.h"
+#include "cursors.h"
 
 #define WMAX 32
 #define LAYERS 7                        /* 0 .. 6 for windows, 7 the desktop's */
@@ -48,6 +49,9 @@ struct win {
 	mv_tid_t task;                  /* the task that opened it: its events go there */
 	int layered;                    /* on a hardware layer (else baked into the desktop) */
 	struct brect bk;                /* where it is baked now with its shadow (empty: not baked) */
+	uint32_t cursor;                /* MV_CURSOR_* over it */
+	mv_surface_t *cimg;             /* its own cursor (ARGB4444 32 x 32, the server's copy) or 0 */
+	int16_t chx, chy;
 	char title[64];
 };
 static struct win wins[WMAX];
@@ -68,6 +72,13 @@ static int win_of(uint32_t h, mv_tid_t proc)
 }
 
 static int focus = -1, hover = -1, grab = -1;   /* windows (slots): the keyboard's, under the pointer, holding the mouse */
+static int drag = -1;                   /* О4.5: the window dragged (Alt + the left button) */
+static void cursor_pick(void);
+static void cursor_init(void);
+static int32_t serve_sprite(const struct wm_req *q, mv_tid_t proc);
+static int sprite_surface(const void *p, uint32_t *base);
+static mv_tid_t spr_owner[4];           /* sprites 1 .. 3: the process that has it */
+static int32_t dox, doy;                /* the pointer in it */
 
 /* ---------------------------------------------------------------- О4.4 layers and the desktop */
 #define SW 800
@@ -274,10 +285,11 @@ static void write_regs(void)
 {
 	hw_win_t n[8];
 	memset(n, 0, sizeof n);
-	int l = 0;
+	int l = 0, dl = -1;
 	for (int k = 0; k < nz && l < LAYERS; k++) {
 		struct win *w = &wins[zorder[k]];
 		if (!w->shown || !w->layered) continue;
+		if (zorder[k] == drag) dl = l;
 		struct mv_surface_info in = { sizeof in };
 		mv_surface_info(w->surf, &in);
 		n[l++] = (hw_win_t){ (uint16_t)(1 | w->format << 1 | (w->flags & MV_WIN_SHADOW ? WIN_SHADOW : 0) | WIN_ALPHA(w->alpha)),
@@ -288,23 +300,34 @@ static void write_regs(void)
 		mv_surface_info(desk[front], &in);
 		n[7] = (hw_win_t){ (uint16_t)(1 | WIN_ALPHA(255)), 0, 0, SW, SH, 0, in.vram, (uint16_t)in.stride, { 0 } };
 	}
-	if (!memcmp(n, __mv_wm_hw, sizeof n)) return;
+	/* О4.5: the dragged layer's place is VBL's. The same layer as published: its x, y are not written (a
+	 * late write here would be latched over VBL's); another one: the drag off, the registers, then on. */
+	struct k_input *in = K_PUB->input;
+	uint32_t want = drag >= 0 && dl >= 0 ? 0x80000000u | (uint32_t)dl << 24 | (uint32_t)(dox & 0xFFF) << 12 | (uint32_t)(doy & 0xFFF) : 0;
+	uint32_t was = in->drag;
+	int same = want && was == want;
+	if (same) { n[dl].x = __mv_wm_hw[dl].x; n[dl].y = __mv_wm_hw[dl].y; }
+	else if (was) in->drag = 0;
+	if (!memcmp(n, __mv_wm_hw, sizeof n)) { if (!same) in->drag = want; return; }
 	frame_begun();
 	for (int i = 0; i < 8; i++) {   /* CTRL last */
 		volatile hw_win_t *v = &VID_WIN[i];
-		v->x = n[i].x; v->y = n[i].y; v->w = n[i].w ? n[i].w : 1; v->h = n[i].h ? n[i].h : 1;
+		if (!(same && i == dl)) { v->x = n[i].x; v->y = n[i].y; }
+		v->w = n[i].w ? n[i].w : 1; v->h = n[i].h ? n[i].h : 1;
 		v->base = n[i].base; v->stride = n[i].stride;
 		v->ctrl = n[i].ctrl;
 	}
 	flip_frame = SYS_FRAME;
 	__mv_wm_regs_us = SYS_US;
 	memcpy(__mv_wm_hw, n, sizeof n);
+	if (!same) in->drag = want;
 }
 
 /* after every change: which windows are layered, what of the desktop to draw again, then the hidden
  * buffer drawn and shown with the layers in one write */
 static void update(void)
 {
+	cursor_pick();
 	plan_layers();
 	uint8_t now[WMAX];
 	int n = 0;
@@ -391,6 +414,7 @@ static void drop(int i)
 	rect_add(&dmg, &w->bk);         /* the desktop under it is drawn again */
 	w->bk = (struct brect){ 0, 0, 0, 0 };
 	free_later(s);
+	if (w->cimg) { free_later(w->cimg); w->cimg = 0; }   /* a frame later: the cursor shown is changed first */
 	gone(i);
 }
 
@@ -402,6 +426,8 @@ static void reap(void)                  /* the windows of ended processes */
 	reaped_at = e;
 	for (int i = 0; i < WMAX; i++)
 		if (wins[i].owner && !__mv_alive(wins[i].owner)) drop(i);
+	for (int k = 1; k < 4; k++)
+		if (spr_owner[k] && !__mv_alive(spr_owner[k])) { spr_owner[k] = 0; VID_SPR[k].ctrl = 0; }
 }
 
 static int32_t do_open(const struct mv_win_new *n, const char *title, mv_tid_t proc, mv_tid_t task)
@@ -428,6 +454,7 @@ static int32_t do_open(const struct mv_win_new *n, const char *title, mv_tid_t p
 	strncpy(w->title, title, sizeof w->title - 1);
 	w->title[sizeof w->title - 1] = 0;
 	w->bk = (struct brect){ 0, 0, 0, 0 };
+	w->cursor = MV_CURSOR_ARROW; w->cimg = 0;
 	z_top(i);
 	if (show && !(n->flags & MV_WIN_NOFOCUS)) set_focus(i);
 	pointer_check();
@@ -446,8 +473,11 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 		keep_screen = q->a != 0;
 		return 0;
 	}
+	if (q->m.type >= WM_SPR_GET && q->m.type <= WM_SPR_SET) return serve_sprite(q, proc);
 	if (q->m.type == WM_SCREEN) {
-		struct mv_screen_info si = { sizeof si, 800, 600, 60, 8, (uint32_t)(LAYERS - layered_count()), 4, 3, { 0, 0, 800, 600 } };
+		uint32_t sf = 0;
+		for (int k = 1; k < 4; k++) sf += !spr_owner[k];
+		struct mv_screen_info si = { sizeof si, 800, 600, 60, 8, (uint32_t)(LAYERS - layered_count()), 4, sf, { 0, 0, 800, 600 } };
 		mv_forbid();
 		if (__mv_alive(t)) { struct mv_screen_info *o = q->out; uint32_t n = o->size < sizeof si ? o->size : sizeof si; si.size = n; memcpy(o, &si, n); }
 		mv_permit();
@@ -458,6 +488,25 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 	struct win *w = &wins[i];
 	switch (q->m.type) {
 	case WM_CLOSE: drop(i); return 0;
+	case WM_CURSOR:
+		if (q->a >= CURSOR_N && q->a != MV_CURSOR_NONE) return MV_EINVAL;
+		w->cursor = (uint32_t)q->a;
+		return 0;
+	case WM_CURSOR_IMG: {           /* the server's copy: the program may free or change its surface */
+		static uint16_t px[32 * 32];
+		uint32_t base;
+		if (!q->p) { if (w->cimg) free_later(w->cimg); w->cimg = 0; return 0; }
+		if (!sprite_surface(q->p, &base)) return MV_EINVAL;
+		if (mv_get((mv_surface_t *)q->p, &(mv_rect_t){ 0, 0, 32, 32 }, px, 64)) return MV_EINVAL;
+		mv_surface_t *n = mv_surface_new(32, 32, MV_FMT_ARGB4444, 0);
+		if (!n) return MV_ENOMEM;
+		mv_put(n, 0, 0, px, 32, 32, 64, MV_FMT_ARGB4444);
+		if (w->cimg) free_later(w->cimg);   /* a new surface: the record published keeps the old one a frame */
+		w->cimg = n;
+		w->chx = (int16_t)(q->a < 0 ? 0 : q->a > 31 ? 31 : q->a);
+		w->chy = (int16_t)(q->b < 0 ? 0 : q->b > 31 ? 31 : q->b);
+		return 0;
+	}
 	case WM_SURFACE: return (int32_t)w->surf;
 	case WM_UPDATE:                 /* on a layer: what it draws shows at once; baked: drawn again */
 		if (w->bk.x1 > w->bk.x0) {
@@ -603,6 +652,7 @@ static void set_focus(int i)
 
 static void pointer_check(void)        /* ENTER / LEAVE when what is under the pointer changed */
 {
+	if (drag >= 0) return;          /* nobody gets the mouse while a window is dragged */
 	int u = grab >= 0 ? grab : win_at(cx, cy);
 	if (u == hover) return;
 	if (alive_win(hover)) push(hover, MV_EV_LEAVE, 0, 0);
@@ -613,6 +663,7 @@ static void pointer_check(void)        /* ENTER / LEAVE when what is under the p
 /* window i went (closed, its program ended) or was hidden: focus to the topmost one that takes it */
 static void gone(int i)
 {
+	if (drag == i) drag = -1;
 	if (grab == i) grab = -1;
 	if (hover == i) hover = -1;
 	if (focus == i) {
@@ -688,13 +739,10 @@ static void repeat(void)
 static void mouse_event(const struct k_input_ev *m)
 {
 	if (m->dx || m->dy) {
-		cx += m->dx; cy += m->dy;
-		if (cx < 0) cx = 0;
-		if (cx > 799) cx = 799;
-		if (cy < 0) cy = 0;
-		if (cy > 599) cy = 599;
+		cx = m->x; cy = m->y;           /* the interrupt's pointer (the cursor shows it) */
+		if (drag >= 0) { wins[drag].x = cx - dox; wins[drag].y = cy - doy; }
 		pointer_check();
-		int t = grab >= 0 ? grab : hover;
+		int t = grab >= 0 ? grab : hover;   /* both -1 while a window is dragged */
 		if (t >= 0) {
 			struct win *w = &wins[t];
 			struct wev e = { MV_EV_MOUSE_MOVE, 0, (uint8_t)cbuttons, 0, (uint16_t)mods, 0, handle(t), 0, 0,
@@ -713,9 +761,26 @@ static void mouse_event(const struct k_input_ev *m)
 				if (u >= 0 && !(wins[u].flags & MV_WIN_NOFOCUS)) { if (zorder[0] != u) z_top(u); set_focus(u); }
 				else if (u < 0) set_focus(-1);
 				grab = u;
+				if (b == 0 && (mods & MV_MOD_ALT) && u >= 0 && !(wins[u].flags & MV_WIN_NOFOCUS)) {
+					/* Alt + the left button: the window is dragged (until the title bars, OS-API 46) */
+					if (hover >= 0 && alive_win(hover)) push(hover, MV_EV_LEAVE, 0, 0);
+					hover = -1;
+					drag = u; dox = cx - wins[u].x; doy = cy - wins[u].y;
+					grab = -1;
+				}
 			}
 			cbuttons |= 1u << b;
 		} else cbuttons &= ~(1u << b);
+		if (drag >= 0) {
+			if (!cbuttons) {        /* the drag ends where the release was */
+				int i = drag;
+				drag = -1;
+				wins[i].x = cx - dox; wins[i].y = cy - doy;
+				push(i, MV_EV_MOVE, wins[i].x, wins[i].y);
+				pointer_check();
+			}
+			continue;
+		}
 		if (grab >= 0) {
 			struct wev e = { down ? MV_EV_BUTTON_DOWN : MV_EV_BUTTON_UP, (uint8_t)(b + 1), (uint8_t)cbuttons, 0, (uint16_t)mods, 0, handle(grab), 0, 0,
 			                 (int16_t)(cx - wins[grab].x), (int16_t)(cy - wins[grab].y), 0, 0, 0, 0 };
@@ -723,7 +788,7 @@ static void mouse_event(const struct k_input_ev *m)
 		}
 		if (!cbuttons) { grab = -1; pointer_check(); }
 	}
-	if (m->wheel) {
+	if (m->wheel && drag < 0) {
 		int t = grab >= 0 ? grab : win_at(cx, cy);
 		if (t >= 0) {
 			struct wev e = { MV_EV_WHEEL, 0, (uint8_t)cbuttons, 0, (uint16_t)mods, 0, handle(t), 0, 0,
@@ -731,6 +796,80 @@ static void mouse_event(const struct k_input_ev *m)
 			push_ev(wins[t].task, &e);
 		}
 	}
+}
+
+/* ---------------------------------------------------------------- О4.5 the cursor and the sprites */
+static mv_surface_t *cur_surf;          /* the 7 shapes (cursors.h), one under another */
+static int cur_rec = -1;                /* the record of K_PUB->input->ctab published, -1: none */
+static int cur_next = CURSOR_N;         /* the next record for a window's own image */
+int __mv_wm_no_cursor;                  /* the tests: no cursor (their frames are compared without it) */
+
+/* what the cursor is now: dragging - MOVE; over a window - its own image or shape; else the arrow */
+static void cursor_pick(void)
+{
+	struct k_input *in = K_PUB->input;
+	int t = drag >= 0 ? -1 : grab >= 0 ? grab : hover;
+	uint32_t shape = drag >= 0 ? MV_CURSOR_MOVE : t >= 0 ? wins[t].cursor : MV_CURSOR_ARROW;
+	if (!cur_surf || __mv_wm_no_cursor || (shape >= CURSOR_N && !(t >= 0 && wins[t].cimg))) {
+		in->cur = 0;
+		cur_rec = -1;
+		return;
+	}
+	int r;
+	if (t >= 0 && wins[t].cimg) {   /* a record of its own; a published one is never rewritten */
+		struct mv_surface_info si = { sizeof si };
+		mv_surface_info(wins[t].cimg, &si);
+		const struct k_cursor *o = cur_rec >= 0 ? &in->ctab[cur_rec] : 0;
+		if (o && cur_rec >= CURSOR_N && o->base == si.vram && o->hx == wins[t].chx && o->hy == wins[t].chy) r = cur_rec;
+		else {
+			r = cur_next;
+			if (r == cur_rec) r = r + 1 < K_CUR_N ? r + 1 : CURSOR_N;
+			cur_next = r + 1 < K_CUR_N ? r + 1 : CURSOR_N;
+			in->ctab[r] = (struct k_cursor){ si.vram, wins[t].chx, wins[t].chy };
+		}
+	} else r = (int)shape;
+	cur_rec = r;
+	in->cur = 0x80000000u | (uint32_t)r;
+}
+
+static void cursor_init(void)
+{
+	struct k_input *in = K_PUB->input;
+	cur_surf = mv_surface_new(32, 32 * CURSOR_N, MV_FMT_ARGB4444, 0);
+	if (!cur_surf) return;
+	mv_put(cur_surf, 0, 0, cursor_img, 32, 32 * CURSOR_N, 64, MV_FMT_ARGB4444);
+	struct mv_surface_info si = { sizeof si };
+	mv_surface_info(cur_surf, &si);
+	for (int k = 0; k < CURSOR_N; k++)
+		in->ctab[k] = (struct k_cursor){ si.vram + (uint32_t)k * 32 * si.stride, cursor_hot[k][0], cursor_hot[k][1] };
+	in->pos = (uint32_t)cx << 16 | (uint32_t)cy;
+	in->screen = (uint32_t)SW << 16 | SH;   /* the pointer moves from here on */
+}
+
+static int sprite_surface(const void *p, uint32_t *base)   /* an ARGB4444 32 x 32 surface */
+{
+	struct mv_surface_info si = { sizeof si };
+	mv_surface_info((mv_surface_t *)p, &si);
+	if (si.format != MV_FMT_ARGB4444 || si.w != 32 || si.h != 32 || si.stride != 64) return 0;
+	*base = si.vram;
+	return 1;
+}
+
+static int32_t serve_sprite(const struct wm_req *q, mv_tid_t proc)
+{
+	int id = (int)q->a;
+	if (q->m.type == WM_SPR_GET) {
+		for (int k = 1; k < 4; k++) if (!spr_owner[k]) { spr_owner[k] = proc; return k; }
+		return MV_EBUSY;
+	}
+	if (id < 1 || id > 3 || spr_owner[id] != proc) return MV_EINVAL;
+	volatile hw_spr_t *v = &VID_SPR[id];
+	if (q->m.type == WM_SPR_FREE) { spr_owner[id] = 0; v->ctrl = 0; return 0; }
+	uint32_t base = 0;
+	if (q->d && (!q->p || !sprite_surface(q->p, &base))) return MV_EINVAL;
+	if (q->d) { v->base = base; v->x = (int16_t)q->b; v->y = (int16_t)q->c; v->ctrl = 1; }
+	else v->ctrl = 0;
+	return 0;
 }
 
 static void input(void)
@@ -746,6 +885,7 @@ static void input(void)
 	}
 	in_ms = 0;
 	repeat();
+	cursor_pick();
 	__mv_wm_pointer[0] = cx; __mv_wm_pointer[1] = cy;
 }
 
@@ -770,6 +910,7 @@ static int32_t wm_main(void *arg)
 	mv_fill(desk[1], 0, desk_bg);
 	mv_sync();
 	__mv_wm_desk = desk[front];
+	cursor_init();
 	update();
 	mv_forbid();
 	wm_port = port;
@@ -825,6 +966,9 @@ static int32_t wm_main(void *arg)
 	wm_port = 0;
 	K_PUB->input_task = 0;
 	mv_permit();
+	K_PUB->input->cur = 0;          /* VBL takes the cursor off; the pointer stays where it is */
+	K_PUB->input->drag = 0;
+	for (int k = 1; k < 4; k++) { spr_owner[k] = 0; VID_SPR[k].ctrl = 0; }
 	if (!keep_screen) free_due(1);
 	mv_port_delete(port);
 	return 0;
@@ -929,11 +1073,11 @@ int32_t mv_event(struct mv_event *e, uint32_t timeout_us)
 int32_t mv_event_peek(struct mv_event *e) { if (!e || e->size < 8) return MV_EINVAL; return take(e, 0); }
 uint32_t mv_key_down(uint32_t key) { return key < 256 && (keys[key >> 3] >> (key & 7) & 1); }
 uint32_t mv_mods(void) { return mods; }
-mv_err_t mv_win_cursor(mv_win_t *w, uint32_t shape) { (void)w; (void)shape; return MV_ENOSYS; }
-mv_err_t mv_win_cursor_image(mv_win_t *w, mv_surface_t *s, int32_t hx, int32_t hy) { (void)w; (void)s; (void)hx; (void)hy; return MV_ENOSYS; }
+mv_err_t mv_win_cursor(mv_win_t *w, uint32_t shape) { struct wm_req r = { .win = (uint32_t)w, .a = (int32_t)shape }; return call(&r, WM_CURSOR); }
+mv_err_t mv_win_cursor_image(mv_win_t *w, mv_surface_t *s, int32_t hx, int32_t hy) { struct wm_req r = { .win = (uint32_t)w, .a = hx, .b = hy, .p = s }; return call(&r, WM_CURSOR_IMG); }
 mv_err_t mv_screen_mode(uint32_t w, uint32_t h) { (void)w; (void)h; return MV_ENOSYS; }
-int32_t mv_sprite_get(void) { return MV_EBUSY; }
-void mv_sprite_free(int32_t id) { (void)id; }
-mv_err_t mv_sprite_set(int32_t id, mv_surface_t *s, int32_t x, int32_t y, int32_t show) { (void)id; (void)s; (void)x; (void)y; (void)show; return MV_ENOSYS; }
+int32_t mv_sprite_get(void) { struct wm_req r = { 0 }; return call(&r, WM_SPR_GET); }
+void mv_sprite_free(int32_t id) { struct wm_req r = { .a = id }; call(&r, WM_SPR_FREE); }
+mv_err_t mv_sprite_set(int32_t id, mv_surface_t *s, int32_t x, int32_t y, int32_t show) { struct wm_req r = { .a = id, .b = x, .c = y, .d = show, .p = s }; return call(&r, WM_SPR_SET); }
 mv_err_t mv_clip_put(const char *type, const void *data, uint32_t bytes) { (void)type; (void)data; (void)bytes; return MV_ENOSYS; }
 int32_t mv_clip_get(const char *type, void *buf, uint32_t size) { (void)type; (void)buf; (void)size; return MV_ENOSYS; }

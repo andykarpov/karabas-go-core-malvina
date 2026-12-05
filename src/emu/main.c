@@ -27,7 +27,9 @@
  *            the service sector at FFFFFFFE, SECTORS = FFFFFFFF; "none": no card
  * debug console lines "EMU KEYS 4 4u ..." (HID codes, u = released, all in the FIFO at once) and
  *            "EMU MOUSE dx dy buttons wheel": the tests' input (О4.3); "EMU SHOTS n prefix": the next n
- *            frames to prefix_000.png ... (О4.4)
+ *            frames to prefix_000.png ... (О4.4); "EMU GLIDE n dx dy buttons": the mouse moves
+ *            dx, dy with the buttons once a frame, just after each of the next n latches; each latch (n + 3)
+ *            prints "GLIDE k S0 en x y base .. S3 .. W0 en x y .. W7 .." as latched (О4.5)
  * --disk-alt / --sd2-alt file   another medium (up to 3 each): the debug console line "EMU MEDIA disk|sd2
  *            swap|eject|insert" puts in the next one / takes the medium out / puts it back (its counter + 1,
  *            its writes refused until the service sector is read, docs/HW.md)
@@ -255,6 +257,15 @@ int main(int argc, char **argv)
 			if (stop_requested) break;        /* EOT: not one more instruction (the code after it may restart) */
 		}
 		video_latch();                        /* end of vblank: registers written in VBL show next frame */
+		if (M->glide_trace > 0) {             /* "EMU GLIDE": what was latched, then the next step of the mouse */
+			printf("GLIDE %d", M->glide_k++);
+			for (int i = 0; i < N_SPR; i++) printf(" S%d %u %d %d %06X", i, M->spr_live[i].ctrl & 1, M->spr_live[i].x, M->spr_live[i].y, M->spr_live[i].base);
+			for (int i = 0; i < N_WIN; i++) printf(" W%d %u %d %d", i, M->win_live[i].ctrl & 1, M->win_live[i].x, M->win_live[i].y);
+			printf("\n");
+			fflush(stdout);
+			M->glide_trace--;
+		}
+		if (M->glide_n > 0) { input_mouse(M->glide_dx, M->glide_dy, M->glide_b, 0); M->glide_n--; }
 		M->frame++;
 #ifdef WITH_SDL
 		if (window) {

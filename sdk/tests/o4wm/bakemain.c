@@ -17,6 +17,7 @@ void __mv_kdebug(const char *s);
 int __mv_alive(mv_tid_t id);
 extern hw_win_t __mv_wm_hw[8];
 extern mv_surface_t *__mv_wm_desk;
+extern int __mv_wm_no_cursor;
 extern uint32_t __mv_wm_bakes, __mv_wm_click_us, __mv_wm_regs_us, __mv_wm_bake_us, __mv_wm_shadow_us;
 static int bad;
 static void say(const char *f, ...)
@@ -123,6 +124,7 @@ static void click(int x, int y)            /* the pointer is kept at (0, 0) betw
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
+	__mv_wm_no_cursor = 1;          /* the frames are compared without the cursor (o4drag has it) */
 	check("the wm task starts", __mv_wm_start(), 0);
 	uint32_t v0 = vram_free();
 	emu("EMU MOUSE -5000 -5000 0 0\n");

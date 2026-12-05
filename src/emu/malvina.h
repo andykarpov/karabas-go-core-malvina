@@ -110,6 +110,7 @@ typedef struct {
 	uint64_t blit_px[8];
 	int quiet;
 	int no_eot;                 /* --no-eot */
+	int glide_n, glide_dx, glide_dy, glide_b, glide_k, glide_trace;   /* "EMU GLIDE n dx dy buttons" (the tests) */
 	int shots_n, shots_k;       /* "EMU SHOTS n prefix": the next n frames to prefix_NNN.png (the tests) */
 	char shots_prefix[200];
 	double dbg_period_us;       /* --debug-fifo MS: the board's console FIFO (256 bytes, emptied by the MCU
