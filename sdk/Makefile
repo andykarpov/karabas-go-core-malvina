@@ -99,6 +99,7 @@ check: all $(EMU)
 	@$(MAKE) -s o4bake
 	@$(MAKE) -s o4drag
 	@$(MAKE) -s o4font
+	@$(MAKE) -s o4deco
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -710,6 +711,17 @@ o4font: $(O4)/o4font.mvx $(O4)/font.img $(EMU) $(O4FS)/fontcheck.py
 	@$(O4FS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/fontmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o4font
+# О4.7 o4deco: frames and title bars (tests/o4deco)
+O4DS    := tests/o4deco
+$(O4)/o4deco.mvx: $(O4DS)/decomain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h os/wm/frame.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/decomain.o $(O4DS)/decomain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o4deco.elf $(KOBJ) $(O4)/decomain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4deco.elf $@ --cross $(CROSS) >/dev/null
+o4deco: $(O4)/o4deco.mvx $(O4)/font.img $(EMU) $(O4DS)/decocheck.py $(O4FS)/mvfdraw.py
+	@$(O4DS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/decomain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o4deco
 o4bake: $(O4)/o4bake.mvx $(EMU) tests/o4wm/bakecheck.py
 	@tests/o4wm/bake.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/bakemain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"

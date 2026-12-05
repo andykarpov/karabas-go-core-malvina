@@ -77,8 +77,11 @@ static void vbl_irq(void)
 	} else s->ctrl = 0;
 	if (d & 0x80000000u) {
 		volatile hw_win_t *w = &VID_WIN[(d >> 24) & 7];
+		int16_t y = (int16_t)(py - (int16_t)(d & 0xFFF));
+		uint32_t lim = in.dlim;
+		if ((lim & 0x80000000u) && y < (int16_t)lim) y = (int16_t)lim;
 		w->x = (int16_t)(px - (int16_t)((d >> 12) & 0xFFF));
-		w->y = (int16_t)(py - (int16_t)(d & 0xFFF));
+		w->y = y;
 	}
 	in.vbls++;
 	in.vbl_us += SYS_US - t0;

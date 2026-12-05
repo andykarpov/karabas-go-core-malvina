@@ -144,6 +144,7 @@ struct k_input {
 	volatile uint32_t drag;         /* bit 31 on, bits 26-24 the layer, 23-12 / 11-0 the pointer's offset in it */
 	struct k_cursor ctab[K_CUR_N];
 	volatile uint32_t vbls, vbl_us;         /* VBL handlers run, their time (SYS.US) */
+	volatile uint32_t dlim;         /* О4.7: bit 31 on, bits 15-0 the dragged layer's lowest y (a title stays reachable); written before drag */
 };
 #define K_PUB ((struct k_pub *)0x400)
 void k_input_init(void);

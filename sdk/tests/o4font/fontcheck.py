@@ -10,57 +10,11 @@ character the file has not: '?'; the clip with a glyph's first column made even 
 blitter's GLYPH mix (docs/HW.md) into RGB565. The whole 800x600 frame must be the same, pixel by pixel
 (compared as RGB565), and every advance. The files against the host's TrueType: run.sh, apart."""
 import os
-import struct
 import sys
 import numpy as np
 from PIL import Image
-
-fonts = {}
-
-
-def font(dirn, family, style, px):
-    k = (family, style, px)
-    if k not in fonts:
-        d = open(os.path.join(dirn, '%s%s-%d.mvf' % (family, '' if style == 'Regular' else '-' + style, px)), 'rb').read()
-        magic, ver, flags, fpx, asc, desc, line, madv, n, aw, ah, abytes, _, fam = struct.unpack('>4sHHHhhhhHHHII32s', d[:64])
-        assert magic == b'MVF1' and ver == 1 and fpx == px
-        stride = (aw + 1) // 2
-        raw = np.frombuffer(d[64 + 20 * n:64 + 20 * n + abytes], np.uint8).reshape(ah, stride).astype(np.int32)
-        atlas = np.zeros((ah, stride * 2), np.int32)
-        atlas[:, 0::2] = raw >> 4
-        atlas[:, 1::2] = raw & 15
-        glyphs = {}
-        for i in range(n):
-            cp, adv, bx, by, w, h, ax, ay, _ = struct.unpack('>IhhhHHHHH', d[64 + 20 * i:84 + 20 * i])
-            glyphs[cp] = (adv, bx, by, atlas[ay:ay + h, ax:ax + w] if w and h else None)
-        fonts[k] = glyphs
-    return fonts[k]
-
-
-def utf8(b):
-    i, out = 0, []
-    while i < len(b):
-        c = b[i]
-        more = 0 if c < 0x80 else 1 if c & 0xE0 == 0xC0 else 2 if c & 0xF0 == 0xE0 else 3 if c & 0xF8 == 0xF0 else -1
-        if more < 0 or i + 1 + more > len(b) or any(b[i + 1 + k] & 0xC0 != 0x80 for k in range(more)):
-            out.append(0xFFFD)
-            i += 1
-            continue
-        c &= (0x3F >> more) if more else 0x7F
-        for k in range(more):
-            c = c << 6 | b[i + 1 + k] & 0x3F
-        out.append(c)
-        i += 1 + more
-    return out
-
-
-def a256(a):
-    return a + (a >> 7)
-
-
-def ex(v):
-    """RGB565 planes -> 8 bits, as the blitter reads the destination"""
-    return v[..., 0] << 3 | v[..., 0] >> 2, v[..., 1] << 2 | v[..., 1] >> 4, v[..., 2] << 3 | v[..., 2] >> 2
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mvfdraw import font, text  # noqa: E402
 
 
 def main():
@@ -79,52 +33,12 @@ def main():
             n += 1
             fam, style, px, x, y = p[1], p[2], int(p[3]), int(p[4]), int(p[5])
             c = int(p[6], 16)
-            cx, cy, cw, ch = map(int, p[7:11])
+            clip = tuple(map(int, p[7:11]))
             adv_said = int(p[11])
             raw = bytes.fromhex(p[12]) if len(p) > 12 else b''
-            fk = font(fdir, fam, style, px)
-            ca, cr, cg, cb = c >> 24, c >> 16 & 255, c >> 8 & 255, c & 255
-            x0 = x
-            for cp in utf8(raw):
-                if cp not in fk:
-                    cp = ord('?')
-                adv, bx, by, a4 = fk[cp]
-                gx, gy = x + bx, y + by
-                x += adv
-                if a4 is None:
-                    continue
-                h, w = a4.shape
-                dx, dy, sx, sy = gx, gy, 0, 0
-                if dx < cx:
-                    sx = cx - dx
-                    dx = cx
-                if dy < cy:
-                    sy = cy - dy
-                    dy = cy
-                ww = min(w - sx, cx + cw - dx)
-                hh = min(h - sy, cy + ch - dy)
-                if ww <= 0 or hh <= 0:
-                    continue
-                if sx & 1:                                 # a source column must start a byte
-                    sx += 1
-                    dx += 1
-                    ww -= 1
-                    if ww <= 0:
-                        continue
-                a = a4[sy:sy + hh, sx:sx + ww]
-                al = (a * 17 * a256(ca)) >> 8
-                k = a256(al)
-                d = ref[dy:dy + hh, dx:dx + ww]
-                r, g, b = ex(d)
-                m = a > 0
-                nr = (cr * k + r * (256 - k)) >> 8
-                ng = (cg * k + g * (256 - k)) >> 8
-                nb = (cb * k + b * (256 - k)) >> 8
-                d[..., 0] = np.where(m, nr >> 3, d[..., 0])
-                d[..., 1] = np.where(m, ng >> 2, d[..., 1])
-                d[..., 2] = np.where(m, nb >> 3, d[..., 2])
-            if x - x0 != adv_said:
-                wrong_adv.append('%s %s %d "%s": %d, here %d' % (fam, style, px, raw.decode('utf-8', 'replace'), adv_said, x - x0))
+            adv = text(ref, font(fdir, fam, style, px), x, y, raw, c, clip)
+            if adv != adv_said:
+                wrong_adv.append('%s %s %d "%s": %d, here %d' % (fam, style, px, raw.decode('utf-8', 'replace'), adv_said, adv))
     if not n:
         print('fontcheck: no FONTTEXT lines')
         sys.exit(1)

@@ -25,6 +25,7 @@ struct mv_surface {
 	uint32_t w, h, stride, format;
 	mv_rect_t clip;                 /* inside the surface */
 	mv_tid_t proc;                  /* the process that made it: only it frees it (a window's is the server's) */
+	uint32_t view;                  /* О4.7: a part of another surface (a decorated window's content): no memory of its own */
 };
 
 enum { B_FILL = 1, B_COPY, B_COPY_KEY, B_BLEND, B_GLYPH, B_GRADV };
@@ -81,8 +82,24 @@ void mv_surface_free(mv_surface_t *s)
 	if (!ok(s)) return;
 	if (s->proc != K_PUB->cur->process) return;   /* not this process's (a window's, the server's): stays whole */
 	s->magic = 0;
-	mv_vram_free(s->vram);          /* the kernel keeps it while the blitter runs */
+	if (!s->view) mv_vram_free(s->vram);   /* the kernel keeps it while the blitter runs */
 	mv_free(s);
+}
+
+/* О4.7, for wm only (not a slot): a surface showing the rectangle of s - the same video memory and stride;
+ * freeing it frees the record only (s must outlive it) */
+mv_surface_t *__mv_surface_view(mv_surface_t *s, int32_t x, int32_t y, int32_t w, int32_t h)
+{
+	if (!ok(s) || s->view || x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > (int32_t)s->w || y + h > (int32_t)s->h || s->format == MV_FMT_A4) return 0;
+	mv_surface_t *v = mv_alloc(sizeof *v, MV_MEM_CLEAR);
+	if (!v) return 0;
+	*v = *s;
+	v->vram = s->vram + (uint32_t)y * s->stride + (uint32_t)x * (s->format == MV_FMT_CLUT8 ? 1u : 2u);
+	v->w = (uint32_t)w; v->h = (uint32_t)h;
+	v->clip = (mv_rect_t){ 0, 0, (int16_t)w, (int16_t)h };
+	v->view = 1;
+	v->proc = K_PUB->cur->process;
+	return v;
 }
 
 mv_err_t mv_surface_info(mv_surface_t *s, struct mv_surface_info *in)
