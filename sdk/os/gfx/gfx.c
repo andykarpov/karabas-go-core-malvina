@@ -412,11 +412,11 @@ static int glyph_slow(const struct mvf_head *h, const struct mvf_glyph *g, uint3
 	}
 	return -1;
 }
-static struct mv_font *load(const struct fdir *e, mv_err_t *err)
+static struct mv_font *load(int best, mv_err_t *err)
 {
 	char path[80];
 	strcpy(path, FONT_DIR "/");
-	strcat(path, e->file);
+	strcat(path, fdir[best].file);
 	int32_t fd = mv_open(path, MV_O_RDONLY, 0);
 	if (fd < 0) { *err = fd; return 0; }
 	struct mv_font *f = mv_alloc(sizeof *f, MV_MEM_CLEAR);   /* the caller's until whole */
@@ -425,7 +425,7 @@ static struct mv_font *load(const struct fdir *e, mv_err_t *err)
 	uint8_t *buf = 0;
 	uint16_t *fast = 0;
 	*err = MV_EINVAL;
-	if (!f || read_all(fd, &f->h, sizeof f->h) || memcmp(f->h.magic, "MVF1", 4) || f->h.version != 1 || !f->h.n
+	if (!f || read_all(fd, &f->h, sizeof f->h) || memcmp(f->h.magic, "MVF1", 4) || f->h.version != 1 || !f->h.n || f->h.n > 32767
 	    || !f->h.aw || !f->h.ah || f->h.aw > 2047 || f->h.ah > 2047
 	    || f->h.abytes != row_bytes(f->h.aw, MV_FMT_A4) * f->h.ah) goto bad;
 	*err = MV_ENOMEM;
@@ -438,9 +438,11 @@ static struct mv_font *load(const struct fdir *e, mv_err_t *err)
 	uint32_t bytes = (f->h.abytes + 31) & ~31u;
 	if (chunk_used + bytes > chunk_size) {          /* a new piece; the rest of the old one is lost */
 		uint32_t n = bytes > FONT_CHUNK ? bytes : FONT_CHUNK;
+		mv_forbid();            /* taken and remembered as one step: a kill in between would lose it */
 		uint32_t v = mv_vram_alloc(n, MV_VRAM_SURFACE | MV_VRAM_SHARED);
+		if (v != 0xFFFFFFFFu) { chunk = v; chunk_used = 0; chunk_size = n; }
+		mv_permit();
 		if (v == 0xFFFFFFFFu) goto bad;
-		chunk = v; chunk_used = 0; chunk_size = n;
 	}
 	*err = MV_EIO;
 	if (read_all(fd, g, (uint32_t)f->h.n * sizeof *g)) goto bad;
@@ -469,11 +471,14 @@ static struct mv_font *load(const struct fdir *e, mv_err_t *err)
 	f->atlas = a;
 	f->fast = fast;
 	f->magic = FONT_MAGIC;
-	chunk_used += bytes;            /* whole: the system's from here */
+	mv_forbid();                    /* whole: the system's from here, in one step */
+	chunk_used += bytes;
 	mv_mem_give(g, 0);
 	mv_mem_give(fast, 0);
 	mv_mem_give(a, 0);
 	mv_mem_give(f, 0);
+	fonts[best] = f;                /* last: the entry whole */
+	mv_permit();
 	return f;
 bad:
 	mv_close(fd);
@@ -516,7 +521,7 @@ mv_font_t *mv_font_open(const char *name, uint32_t px, uint32_t flags)
 	mv_err_t err = MV_ENOENT;
 	if (best >= 0) {
 		f = fonts[best];
-		if (!f && (f = load(&fdir[best], &err))) fonts[best] = f;   /* last: the entry whole */
+		if (!f) f = load(best, &err);
 	}
 	mv_sem_release(K_PUB->font_sem);
 	if (!f) K_PUB->cur->errno_ = -err;

@@ -185,7 +185,7 @@ int32_t k_init_task(void *arg)
 	check("  their ends leave it in the cache", (long)mv_font_open(0, 18, MV_FONT_BOLD), (long)o1.f);
 
 	/* a task killed while it loads: its memory back, the next one loads the font whole */
-	static const uint32_t delay_us[] = { 300, 1000, 2000, 4000, 7000, 12000 };
+	static const uint32_t delay_us[] = { 300, 8000, 20000, 32000, 44000, 54000 };   /* a load: ~57 ms */
 	static const uint32_t kpx[] = { 10, 11, 12, 14, 16, 24 };
 	int mid = 0, whole = 0;
 	for (int i = 0; i < 6; i++) {
@@ -210,7 +210,7 @@ int32_t k_init_task(void *arg)
 		         && (was_done ? k1.sram_free == k2.sram_free : k0.sram_free - k2.sram_free + 24 - sram_cost < 48)
 		         && (was_done ? f == k.f : 1);
 	}
-	check("killed while loading (of 6 tries)", mid >= 4, 1);
+	check("killed while loading, to the end of the file (of 6 tries)", mid >= 5, 1);
 	check("  after each: the font whole; with the next load, one font's memory", whole, 6);
 
 	/* a load keeps the caller's window into video memory (a locked surface) */

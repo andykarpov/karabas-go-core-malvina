@@ -1,48 +1,40 @@
 #!/usr/bin/env python3
-"""О4.6 o4font: the frame the machine drew, against the same strings drawn here from the TrueType files.
+"""О4.6 o4font: the frame the machine drew, against the same strings drawn here from the font files.
 
-  fontcheck.py <frame.png> <run output>
+  fontcheck.py <frame.png> <run output> <fonts dir>
 
 The run says every fill ("FONTFILL x y w h argb") and every string ("FONTTEXT family style px x y argb
-clip_x clip_y clip_w clip_h advance hex-bytes"). Here: glyphs by PIL as the approved sketch and
-tools/mkmvf.py make them (the .mvf files are not read), UTF-8 read as mv_text reads it (a broken byte:
-U+FFFD), a character the set has not: '?', the clip with a glyph's first column made even (a column more
-cut), the blitter's GLYPH mix (docs/HW.md) into RGB565. The whole 800x600 frame must be the same, pixel by
-pixel (compared as RGB565), and every advance."""
+clip_x clip_y clip_w clip_h advance hex-bytes"). Here: the glyphs from the committed .mvf files, read by
+this script's own parser (not by the C code); UTF-8 read as mv_text reads it (a broken byte: U+FFFD); a
+character the file has not: '?'; the clip with a glyph's first column made even (a column more cut); the
+blitter's GLYPH mix (docs/HW.md) into RGB565. The whole 800x600 frame must be the same, pixel by pixel
+(compared as RGB565), and every advance. The files against the host's TrueType: run.sh, apart."""
 import os
+import struct
 import sys
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))
-import mkmvf  # noqa: E402  (the character list and the cmap reader only)
-
-L = '/usr/share/fonts/truetype/liberation/'
 fonts = {}
 
 
-def font(family, style, px):
+def font(dirn, family, style, px):
     k = (family, style, px)
     if k not in fonts:
-        path = L + '%s-%s.ttf' % (family, style)
-        f = ImageFont.truetype(path, px)
-        fonts[k] = (f, f.getmetrics()[0], set(mkmvf.CHARS) & mkmvf.cmap(path), {})
+        d = open(os.path.join(dirn, '%s%s-%d.mvf' % (family, '' if style == 'Regular' else '-' + style, px)), 'rb').read()
+        magic, ver, flags, fpx, asc, desc, line, madv, n, aw, ah, abytes, _, fam = struct.unpack('>4sHHHhhhhHHHII32s', d[:64])
+        assert magic == b'MVF1' and ver == 1 and fpx == px
+        stride = (aw + 1) // 2
+        raw = np.frombuffer(d[64 + 20 * n:64 + 20 * n + abytes], np.uint8).reshape(ah, stride).astype(np.int32)
+        atlas = np.zeros((ah, stride * 2), np.int32)
+        atlas[:, 0::2] = raw >> 4
+        atlas[:, 1::2] = raw & 15
+        glyphs = {}
+        for i in range(n):
+            cp, adv, bx, by, w, h, ax, ay, _ = struct.unpack('>IhhhHHHHH', d[64 + 20 * i:84 + 20 * i])
+            glyphs[cp] = (adv, bx, by, atlas[ay:ay + h, ax:ax + w] if w and h else None)
+        fonts[k] = glyphs
     return fonts[k]
-
-
-def glyph(fk, cp):
-    f, asc, have, cache = fk
-    if cp not in cache:
-        ch = chr(cp)
-        box = f.getbbox(ch)
-        w, h = max(0, box[2] - box[0]), max(0, box[3] - box[1])
-        a4 = None
-        if w and h:
-            im = Image.new('L', (w, h), 0)
-            ImageDraw.Draw(im).text((-box[0], -box[1]), ch, font=f, fill=255)
-            a4 = (np.asarray(im).astype(np.int32) * 15 + 127) // 255
-        cache[cp] = (round(f.getlength(ch)), box[0], box[1] - asc, a4)
-    return cache[cp]
 
 
 def utf8(b):
@@ -72,7 +64,7 @@ def ex(v):
 
 
 def main():
-    shot, run = sys.argv[1], sys.argv[2]
+    shot, run, fdir = sys.argv[1], sys.argv[2], sys.argv[3]
     ref = np.zeros((600, 800, 3), np.int32)            # RGB565 planes: r5 g6 b5
     wrong_adv, n = [], 0
     for ln in open(run, encoding='utf-8', errors='replace'):
@@ -90,13 +82,13 @@ def main():
             cx, cy, cw, ch = map(int, p[7:11])
             adv_said = int(p[11])
             raw = bytes.fromhex(p[12]) if len(p) > 12 else b''
-            fk = font(fam, style, px)
+            fk = font(fdir, fam, style, px)
             ca, cr, cg, cb = c >> 24, c >> 16 & 255, c >> 8 & 255, c & 255
             x0 = x
             for cp in utf8(raw):
-                if cp not in fk[2]:
+                if cp not in fk:
                     cp = ord('?')
-                adv, bx, by, a4 = glyph(fk, cp)
+                adv, bx, by, a4 = fk[cp]
                 gx, gy = x + bx, y + by
                 x += adv
                 if a4 is None:
@@ -152,7 +144,7 @@ def main():
         Image.fromarray(((ref.astype(np.uint8) << np.array([3, 2, 3], np.uint8)))).save(os.path.join(os.path.dirname(shot), 'font_ref.png'))
     if bad or wrong_adv:
         sys.exit(1)
-    print('fontcheck: %d strings, the frame the same as the TrueType drawing, pixel by pixel; the advances the same' % n)
+    print('fontcheck: %d strings, the frame the same as drawn here from the font files, pixel by pixel; the advances the same' % n)
 
 
 if __name__ == '__main__':

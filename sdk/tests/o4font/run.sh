@@ -16,7 +16,7 @@ passes() {   # $1 = .mvx: exactly one "O4FONT END 0 WRONG", no WRONG line, the k
 	local o=$O4/font_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O4FONT END' "$o")" = 1 ] \
 		&& grep -qx 'O4FONT END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
-		&& python3 "$HERE/fontcheck.py" "$T/font_000.png" "$o" > "$O4/font_frame.txt" 2>&1
+		&& python3 "$HERE/fontcheck.py" "$T/font_000.png" "$o" "$HERE/../../fonts" > "$O4/font_frame.txt" 2>&1
 }
 
 passes "$O4/o4font.mvx" || { grep -v ' ok$' "$O4/font_out.txt" | grep -v '^EMU \|^FONTTEXT '; cat "$O4/font_frame.txt"; echo "o4font: FAILED"; exit 1; }
@@ -24,6 +24,13 @@ grep -c ' ok$' "$O4/font_out.txt" | sed 's/^/o4font: /; s/$/ checks ok/'
 cp "$T/font_000.png" "$O4/font_look.png" && echo "o4font: a frame to look at: $O4/font_look.png"
 grep '^cost:\|^cache:' "$O4/font_out.txt" | sed 's/^/o4font: /'
 sed 's/^fontcheck/o4font/' "$O4/font_frame.txt"
+# the committed files against the host's FreeType: a note, not a failure (frames must not depend on the host)
+mkdir "$T/gen"
+if python3 "$HERE/../../tools/mkmvf.py" --set "$T/gen" > /dev/null 2>&1 && (cd "$T/gen" && for f in *.mvf; do cmp -s "$f" "$HERE/../../fonts/$f" || exit 1; done); then
+	echo "o4font: the committed fonts = tools/mkmvf.py with this host's FreeType"
+else
+	echo "o4font: note: tools/mkmvf.py with this host's FreeType makes other files than the committed ones (not an error)"
+fi
 
 n=0
 mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
@@ -49,7 +56,7 @@ mutant "a failed scan remembered"                gfx/gfx.c 's/if (d < 0) { mv_fr
 mutant "the glyph table not checked"             gfx/gfx.c 's/if (!glyphs_ok(\&f->h, g)) goto bad;/(void)0;/'
 mutant "a failed load keeps its memory"          gfx/gfx.c 's/^\tif (g) mv_free(g);/\tif (g) mv_mem_give(g, 0);/'
 mutant "the load not the caller's until whole"   gfx/gfx.c 's/struct mv_font \*f = mv_alloc(sizeof \*f, MV_MEM_CLEAR);/struct mv_font *f = mv_alloc(sizeof *f, MV_MEM_CLEAR | MV_MEM_SHARED);/'
-mutant "the cache's place never advanced"       gfx/gfx.c 's/^\tchunk_used += bytes; /\tchunk_used += 0; /'
+mutant "the cache's place never advanced"       gfx/gfx.c 's/^\tchunk_used += bytes;$/\tchunk_used += 0;/'
 mutant "a missing glyph not '?'"                 gfx/gfx.c "s/cp = '?';/break;/"
 mutant "UTF-8: a broken byte skipped"            gfx/gfx.c 's/if (more < 0 || s + more > e) { \*p = \*p + 1; return 0xFFFD; }/if (more < 0 || s + more > e) { *p = *p + 1; return 0x20; }/'
 mutant "mv_text_fit counts a half character"     gfx/gfx.c 's/^\t\tp = q;$/\t\tp = q - (q - p > 1);/'
