@@ -436,7 +436,7 @@ int32_t k_init_task(void *arg)
 	say("DESKCLOCK 09:30\n");
 	hex_of(A.pname, h);
 	say("DESKBAR %s\n", h);
-	say("DESKDOCK 2 0\n");
+	say("DESKDOCK 2\n");
 	say("DECOWIN 120 330 222 146 1 0 0 FFE8ECF0 %s\n", "D0A1D0B2D0BED0B9D181D182D0B2D0B0");
 	win_line(&B, 0, 0);
 	win_line(&A, 1, 0);

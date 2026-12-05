@@ -192,10 +192,10 @@ static int shown(struct cli *c)
 	return r;
 }
 #define DOCK_Y 540
-static int32_t dock_item_x(int k, int napps, int nmini, int mini)   /* the middle of a Dock item (the layout of OS-API 49) */
+static int32_t dock_item_x(int k, int napps)   /* the middle of program k's Dock icon (OS-API 49, correction 54) */
 {
-	int32_t n = napps + nmini + 1, w = 12 + 48 * n + 6 + 12, x0 = (800 - w) / 2;
-	return mini < 0 ? x0 + 12 + 48 * k + 24 : x0 + 12 + 48 * napps + 6 + 48 * mini + 24;
+	int32_t n = napps + 1, w = 12 + 48 * n + 6 + 12, x0 = (800 - w) / 2;
+	return x0 + 12 + 48 * k + 24;
 }
 
 int32_t k_init_task(void *arg)
@@ -282,8 +282,8 @@ int32_t k_init_task(void *arg)
 	b0 = B.n;
 	point(400, 10, 1);
 	point(400, 10, 0);
-	point(dock_item_x(3, 3, 0, -1) - 21, 570, 1);   /* on the Dock's line between the programs and the trash */
-	point(dock_item_x(3, 3, 0, -1) - 21, 570, 0);
+	point(dock_item_x(3, 3) - 21, 570, 1);   /* on the Dock's line between the programs and the trash */
+	point(dock_item_x(3, 3) - 21, 570, 0);
 	check("clicks on the top bar, on the Dock (no item): B keeps the focus", count(&B, b0, MV_EV_FOCUS_OUT), 0);
 
 	/* minimise C; back from the Dock; again */
@@ -294,12 +294,12 @@ int32_t k_init_task(void *arg)
 	quiet(40);
 	check("C minimised (the press focused it): FOCUS_OUT, not shown", find(&C, c0, MV_EV_FOCUS_OUT, 300) >= 0 && !shown(&C), 1);
 	c0 = C.n;
-	point(dock_item_x(0, 3, 1, 0), DOCK_Y + 26, 1);
-	point(dock_item_x(0, 3, 1, 0), DOCK_Y + 26, 0);
-	check("  its icon in the Dock clicked: back, focused", find(&C, c0, MV_EV_FOCUS_IN, 300) >= 0 && shown(&C), 1);
+	point(dock_item_x(1, 3), DOCK_Y + 26, 1);    /* A, C, B: in the order their first windows came */
+	point(dock_item_x(1, 3), DOCK_Y + 26, 0);
+	check("  its program's icon in the Dock clicked (correction 54): back, focused", find(&C, c0, MV_EV_FOCUS_IN, 300) >= 0 && shown(&C), 1);
 	a0 = A.n;
-	point(dock_item_x(0, 3, 0, -1), DOCK_Y + 26, 1);
-	point(dock_item_x(0, 3, 0, -1), DOCK_Y + 26, 0);
+	point(dock_item_x(0, 3), DOCK_Y + 26, 1);
+	point(dock_item_x(0, 3), DOCK_Y + 26, 0);
 	check("A's program in the Dock clicked: A focused", find(&A, a0, MV_EV_FOCUS_IN, 300) >= 0, 1);
 	c0 = C.n;
 	check("mv_win_show(C, 0) of a shown one, then minimised by the user", cmd(&C, C_HIDE, 0, 0), 0);
@@ -326,13 +326,13 @@ int32_t k_init_task(void *arg)
 	}
 	check("6 windows on layers (no focus: no Dock icon)", nl, 6);
 	int l0 = L.n;
-	point(dock_item_x(0, 4, 2, 1), DOCK_Y + 26, 1);
-	point(dock_item_x(0, 4, 2, 1), DOCK_Y + 26, 0);
+	point(dock_item_x(3, 4), DOCK_Y + 26, 1);
+	point(dock_item_x(3, 4), DOCK_Y + 26, 0);
 	check("  the layered minimised one clicked: no layer, still minimised", find(&L, l0, MV_EV_FOCUS_IN, 200) < 0 && !shown(&L), 1);
 	for (int k = 0; k < 6; k++) mv_win_close(lw[k]);
 	quiet(40);
-	point(dock_item_x(0, 4, 2, 1), DOCK_Y + 26, 1);
-	point(dock_item_x(0, 4, 2, 1), DOCK_Y + 26, 0);
+	point(dock_item_x(3, 4), DOCK_Y + 26, 1);
+	point(dock_item_x(3, 4), DOCK_Y + 26, 0);
 	check("  their windows closed: back", find(&L, l0, MV_EV_FOCUS_IN, 300) >= 0 && shown(&L), 1);
 	mv_task_kill(L.t);
 	while (__mv_alive(L.t)) quiet(1);
@@ -352,7 +352,7 @@ int32_t k_init_task(void *arg)
 	say("DESKCLOCK 12:45\n");
 	hex_of(B.pname, h);
 	say("DESKBAR %s\n", h);
-	say("DESKDOCK 3 1\n");          /* programs, minimised windows */
+	say("DESKDOCK 3\n");            /* programs (C minimised: in its icon, correction 54) */
 	win_line(&A, 0, 0);
 	win_line(&B, 1, 0);
 	say("EMU SHOTS 1 desk\n");

@@ -512,7 +512,8 @@ static mv_surface_t *deco_glyphs;       /* the three button glyphs, A4, one unde
 static int hot_win = -1;                /* the window whose frame button is under the pointer */
 enum { Z_NONE, Z_CONTENT, Z_TITLE, Z_MIN, Z_MAX, Z_CLOSE, Z_FRAME, Z_EDGE = 0x10 };
 enum { E_L = 1, E_R = 2, E_T = 4, E_B = 8 };
-#define EDGE_OUT 3                      /* the resize zone outside the border */
+#define EDGE_OUT 6                      /* the resize zone outside the border (О4.8: 3 too hard to catch on the board) */
+#define GRIP 10                         /* and inside the bottom right corner: a grip GRIP x GRIP over the content */
 #define CORNER 12                       /* this near a corner along an edge: both edges */
 #define MIN_CW (3 * DECO_TB + 48)       /* a resized content at least: the buttons and some title */
 #define MIN_CH 16
@@ -587,7 +588,8 @@ static void deco_paint(int i)
 }
 
 /* what is at (x, y): the window (topmost first) and the zone - its content, title, a button, its frame, an
- * edge to resize (MV_WIN_RESIZE: the border and EDGE_OUT pixels outside it; near a corner both edges) */
+ * edge to resize (MV_WIN_RESIZE: the border and EDGE_OUT pixels outside it; near a corner both edges; the bottom
+ * right grip inside) */
 static int hit(int32_t x, int32_t y, int *zone)
 {
 	*zone = Z_NONE;
@@ -607,6 +609,7 @@ static int hit(int32_t x, int32_t y, int *zone)
 			if (y >= w->y + w->h - 1) e |= E_B;
 			if (e & (E_L | E_R)) { if (y < w->y + CORNER) e |= E_T; if (y >= w->y + w->h - CORNER) e |= E_B; }
 			if (e & (E_T | E_B)) { if (x < w->x + CORNER) e |= E_L; if (x >= w->x + w->w - CORNER) e |= E_R; }
+			if (!e && x >= w->x + w->w - GRIP && y >= w->y + w->h - GRIP) e = E_R | E_B;
 			if (e) { *zone = Z_EDGE | e; return i; }
 		}
 		int32_t bx = w->x + w->w - 1 - nbuttons(w) * DECO_TB;
@@ -736,9 +739,10 @@ static int32_t bar_minute = -1;
 struct dapp { mv_tid_t proc; char name[32]; };
 static struct dapp apps[WMAX];          /* the Dock's programs, in the order their first window came */
 static int napps;
-static uint8_t minis[WMAX];             /* minimised windows, in the order they were */
+static uint8_t minis[WMAX];             /* minimised windows, in the order they were (correction 54: not in the Dock; its
+                                         * program's icon brings the last one back) */
 static int nmini;
-static int32_t dock_x0, dock_w, dock_n; /* as drawn: its left, width, items drawn (apps, minimised, the trash) */
+static int32_t dock_x0, dock_w, dock_n; /* as drawn: its left, width, items drawn (apps, the trash) */
 uint32_t __mv_wm_desk_us;               /* the last redraw of the bar / the Dock into base (the tests) */
 int32_t __mv_wm_clock_delta;            /* the tests: added to mv_clock (a fixed time on the frame) */
 
@@ -846,10 +850,10 @@ static void label_at(int32_t cx, int32_t y, const char *s)   /* an icon's name: 
 	mv_fill(base, &(mv_rect_t){ (int16_t)(cx - tw / 2 - 3), (int16_t)(y - 11), (int16_t)(tw + 6), 15 }, (mv_color_t)DESK_LABEL_A << 24);
 	text_at(f_r12, cx - tw / 2, y, s, DESK_LABEL);
 }
-static void dock_draw(void)             /* the Dock: a program each (a dot: running), a line, minimised windows, the trash */
+static void dock_draw(void)             /* the Dock: a program each (a dot: running; its windows minimised into it), a line, the trash */
 {
 	mv_copy(base, 0, DOCK_Y, strip, &(mv_rect_t){ 0, 0, SW, DOCK_H });
-	int32_t n = napps + nmini + 1, max = (SW - 30) / ITEM;   /* more than fit: the last ones not shown (later: scrolled) */
+	int32_t n = napps + 1, max = (SW - 30) / ITEM;   /* more than fit: the last ones not shown (later: scrolled) */
 	if (n > max) n = max;
 	dock_n = n;
 	dock_w = 12 + ITEM * n + 6 + 12;
@@ -870,11 +874,10 @@ static void dock_draw(void)             /* the Dock: a program each (a dot: runn
 	}
 	mv_fill(base, &(mv_rect_t){ (int16_t)(x + 1), (int16_t)(y + 10), 1, 36 }, DESK_DOCK_LINE);
 	x += 6;
-	for (int k = 0; k < nmini && napps + k < n - 1; k++, x += ITEM) icon_at(IC_WIN, DESK_WIN_N, x + 4, y + 6);
 	icon_at(IC_TRASH, DESK_TRASH_N, x + 4, y + 6);
 	rect_add(&dmg, &(struct brect){ 0, DOCK_Y, SW, DOCK_Y + DOCK_H });
 }
-/* the Dock's item at (x, y): 0 .. napps - 1 a program, 100 + k a minimised window, 200 the trash, -1 none */
+/* the Dock's item at (x, y): 0 .. napps - 1 a program, 200 the trash, -1 none */
 static int dock_at(int32_t x, int32_t y)
 {
 	if (!desk_on || y < DOCK_Y || y >= DOCK_Y + DOCK_H || x < dock_x0 + 12 || x >= dock_x0 + dock_w - 12) return -1;
@@ -882,9 +885,7 @@ static int dock_at(int32_t x, int32_t y)
 	if (k < shown_apps) return (int)k;
 	int32_t x1 = x - dock_x0 - 12 - shown_apps * ITEM - 6;
 	if (x1 < 0) return -1;
-	k = x1 / ITEM;
-	if (k < dock_n - 1 - shown_apps) return 100 + (int)k;
-	return k == dock_n - 1 - shown_apps ? 200 : -1;
+	return x1 < ITEM ? 200 : -1;
 }
 
 static void desk_draw_all(void)
@@ -947,7 +948,7 @@ static int32_t desk_set(int on)
 	return 0;
 }
 
-/* minimise: hidden, into the Dock; restore: shown, raised, focused (MV_EBUSY: no layer for it, still minimised) */
+/* minimise: hidden, into its program's Dock icon (correction 54); restore: shown, raised, focused (MV_EBUSY: no layer for it, still minimised) */
 static void minimise(int i)
 {
 	struct win *w = &wins[i];
@@ -975,7 +976,6 @@ static int32_t restore(int i)
 }
 static void dock_click(int it)
 {
-	if (it >= 100 && it < 200) { int k = it - 100; if (k < nmini) restore(minis[k]); return; }
 	if (it < 0 || it >= napps) return;      /* the trash: nothing yet (the files' program) */
 	app_raise(apps[it].proc);
 }
@@ -1597,8 +1597,7 @@ static void tip_check(void)
 	int32_t sa = napps < dock_n - 1 ? napps : dock_n - 1, c;
 	const char *name = "Корзина";
 	if (it < 100) { name = apps[it].name; c = dock_x0 + 12 + ITEM * it + ITEM / 2; }
-	else if (it < 200) { name = wins[minis[it - 100]].title; c = dock_x0 + 12 + ITEM * sa + 6 + ITEM * (it - 100) + ITEM / 2; }
-	else c = dock_x0 + 12 + ITEM * sa + 6 + ITEM * (dock_n - 1 - sa) + ITEM / 2;
+	else c = dock_x0 + 12 + ITEM * sa + 6 + ITEM / 2;
 	int32_t tw = mv_text_width(f_r12, name, -1), w = tw + 12, x = c - tw / 2 - 6;
 	if (x + w > SW) x = SW - w;
 	if (x < 0) x = 0;

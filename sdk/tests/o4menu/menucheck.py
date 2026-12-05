@@ -231,8 +231,8 @@ def main():
             DK.desk(ref, D, IC, (r13, b13, b12, r12), val, lambda r: [text(r, r13, tx + 8, 17, items[k][5], D['BAR_TEXT'], (0, 0, W, H)) for tx, tw, k in titles])
             for p in wins:
                 DC.window(ref, FD, ficons, b13, p)
-            napps, nmini = map(int, val['DESKDOCK'])
-            x0 = (W - (12 + 48 * (napps + nmini + 1) + 6 + 12)) // 2
+            napps = int(val['DESKDOCK'][0])
+            x0 = (W - (12 + 48 * (napps + 1) + 6 + 12)) // 2
             c = x0 + 12 + 48 * int(shot[2]) + 24
             raw = bytes.fromhex(shot[3])
             tw = width(r12, raw)

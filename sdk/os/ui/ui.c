@@ -80,6 +80,10 @@ struct mv_ui {
 	uint8_t active;                 /* the window has the keyboard */
 	mv_font_t *r13, *b13;
 	mv_surface_t *marks;            /* A4: check, dot, ring, disc, down (16 each, one column), the alert's 28 */
+	mv_surface_t *d;                /* drawn into now: an element's redraw goes to scr (no half-drawn element on a */
+	int32_t ox, oy;                 /* hardware layer), then one copy; ox, oy: scr's place in the window */
+	mv_surface_t *scr;
+	int32_t scr_w, scr_h;
 	struct alert al[AMAX];
 	int32_t alerts;                 /* ids given */
 };
@@ -106,9 +110,15 @@ static void sfree(char *s) { if (s) mv_free(s); }
 #define M_ALERT 80
 #define M_AR 108                        /* the arrows up, down, left, right: 16 each */
 
+#define DS(u) ((u)->d ? (u)->d : (u)->s)
 static void rect(mv_ui_t *u, int32_t x, int32_t y, int32_t w, int32_t h, mv_color_t c)
 {
-	if (w > 0 && h > 0) mv_fill(u->s, &(mv_rect_t){ (int16_t)x, (int16_t)y, (int16_t)w, (int16_t)h }, c);
+	if (w > 0 && h > 0) mv_fill(DS(u), &(mv_rect_t){ (int16_t)(x - u->ox), (int16_t)(y - u->oy), (int16_t)w, (int16_t)h }, c);
+}
+static void clip(mv_ui_t *u, const mv_rect_t *r)
+{
+	if (!r) { mv_clip(DS(u), 0); return; }
+	mv_clip(DS(u), &(mv_rect_t){ (int16_t)(r->x - u->ox), (int16_t)(r->y - u->oy), r->w, r->h });
 }
 /* a 1-pixel outline, its corners cut (cut 0: whole) */
 static void frame(mv_ui_t *u, int32_t x, int32_t y, int32_t w, int32_t h, mv_color_t c, int cut)
@@ -120,15 +130,15 @@ static void frame(mv_ui_t *u, int32_t x, int32_t y, int32_t w, int32_t h, mv_col
 }
 static void grad(mv_ui_t *u, int32_t x, int32_t y, int32_t w, int32_t h, mv_color_t top, mv_color_t bot)
 {
-	if (w > 0 && h > 0) mv_gradient(u->s, &(mv_rect_t){ (int16_t)x, (int16_t)y, (int16_t)w, (int16_t)h }, top, bot);
+	if (w > 0 && h > 0) mv_gradient(DS(u), &(mv_rect_t){ (int16_t)(x - u->ox), (int16_t)(y - u->oy), (int16_t)w, (int16_t)h }, top, bot);
 }
 static void mark(mv_ui_t *u, int32_t x, int32_t y, int m, int n, mv_color_t c)
 {
-	if (u->marks) mv_mask(u->s, x, y, u->marks, &(mv_rect_t){ 0, (int16_t)m, (int16_t)n, (int16_t)n }, c);
+	if (u->marks) mv_mask(DS(u), x - u->ox, y - u->oy, u->marks, &(mv_rect_t){ 0, (int16_t)m, (int16_t)n, (int16_t)n }, c);
 }
 static int32_t text(mv_ui_t *u, mv_font_t *f, int32_t x, int32_t y, const char *s, int32_t len, mv_color_t c)
 {
-	return f && s ? mv_text(u->s, f, x, y, s, len, c) : 0;
+	return f && s ? mv_text(DS(u), f, x - u->ox, y - u->oy, s, len, c) : 0;
 }
 static int32_t twidth(mv_font_t *f, const char *s, int32_t len) { return f && s ? mv_text_width(f, s, len) : 0; }
 static void halo(mv_ui_t *u, int32_t x, int32_t y, int32_t w, int32_t h) { frame(u, x - 2, y - 2, w + 4, h + 4, UI_HALO, 1); }
@@ -240,7 +250,14 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 	if (!u->s || !shown(u, e)) return;     /* another tab's: its place is the shown one's */
 	mv_rect_t a = area(u, e);
 	int idx = (int)(e - u->e), foc = u->active && u->focus == idx, off = (e->flags & MV_UI_OFF) != 0;
-	mv_clip(u->s, &a);
+	if (update && a.w > 0 && a.h > 0 && (a.w > u->scr_w || a.h > u->scr_h)) {   /* the scratch grows to the largest */
+		int32_t w = a.w > u->scr_w ? a.w : u->scr_w, h = a.h > u->scr_h ? a.h : u->scr_h;
+		if (u->scr) mv_surface_free(u->scr);
+		u->scr = mv_surface_new((uint32_t)w, (uint32_t)h, MV_FMT_RGB565, 0);
+		u->scr_w = u->scr ? w : 0; u->scr_h = u->scr ? h : 0;
+	}
+	if (update && u->scr && a.w > 0 && a.h > 0) { u->d = u->scr; u->ox = a.x; u->oy = a.y; }
+	clip(u, &a);
 	rect(u, a.x, a.y, a.w, a.h, UI_PAGE);
 	switch (e->kind) {
 	case MV_UI_LABEL:
@@ -261,7 +278,7 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 		frame(u, e->x, e->y, e->w, e->h, foc ? UI_ACC : off ? UI_OFF_LINE : UI_LINE, 0);
 		if (foc) frame(u, e->x - 1, e->y - 1, e->w + 2, e->h + 2, UI_HALO, 1);
 		mv_rect_t in = { (int16_t)(e->x + 1), (int16_t)(e->y + 1), (int16_t)(e->w - 2), (int16_t)(e->h - 2) };
-		mv_clip(u->s, &in);
+		clip(u, &in);
 		int32_t tx = e->x + 6 - e->scroll;
 		if (!e->text[0] && e->hint && !foc) text(u, u->r13, tx, e->y + 17, e->hint, -1, UI_OFF);
 		int32_t a0 = e->cur < e->anchor ? e->cur : e->anchor, a1 = e->cur < e->anchor ? e->anchor : e->cur;
@@ -296,14 +313,14 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 		rect(u, e->x, e->y, e->w, e->h, UI_FIELD);
 		frame(u, e->x, e->y, e->w, e->h, UI_LINE, 0);
 		mv_rect_t in = { (int16_t)(e->x + 1), (int16_t)(e->y + 1), (int16_t)rw, (int16_t)(e->h - 2) };
-		mv_clip(u->s, &in);
+		clip(u, &in);
 		for (int32_t k = 0; k < list_rows(e) && e->top + k < e->nrows; k++) {
 			int32_t r = e->top + k, yy = e->y + 1 + ROW * k;
 			int lit = r == e->value;
 			if (lit) rect(u, e->x + 1, yy, rw, ROW, foc ? UI_ACC : UI_LIST_GREY);
 			text(u, u->r13, e->x + 8, yy + 15, e->rows[r], -1, lit && foc ? UI_WHITE : off ? UI_OFF : UI_TEXT);
 		}
-		mv_clip(u->s, &a);
+		clip(u, &a);
 		struct bar b;
 		if (get_bar(e, &b)) bar_draw(u, idx, &b);
 		break;
@@ -341,15 +358,19 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 		grad(u, e->x + 1, e->y + 1, e->w - 2, e->h - 2, top, bot);
 		frame(u, e->x, e->y, e->w, e->h, open ? UI_PR_LINE : off ? UI_OFF_LINE : UI_LINE, 1);
 		mv_rect_t in = { (int16_t)(e->x + 1), (int16_t)(e->y + 1), (int16_t)(e->w - 26), (int16_t)(e->h - 2) };
-		mv_clip(u->s, &in);
+		clip(u, &in);
 		if (e->value >= 0 && e->value < e->nrows) text(u, u->r13, e->x + 8, e->y + 18, e->rows[e->value], -1, off ? UI_OFF : UI_TEXT);
-		mv_clip(u->s, &a);
+		clip(u, &a);
 		mark(u, e->x + e->w - 22, e->y + 5, M_DOWN, 16, off ? UI_OFF : UI_TEXT);
 		if (foc && !open) halo(u, e->x, e->y, e->w, e->h);
 		break;
 	}
 	}
-	mv_clip(u->s, 0);
+	clip(u, 0);
+	if (u->d) {                             /* the element whole, in one copy */
+		mv_copy(u->s, a.x, a.y, u->d, &(mv_rect_t){ 0, 0, a.w, a.h });
+		u->d = 0; u->ox = u->oy = 0;
+	}
 	if (update) mv_win_update(u->win, &a);
 }
 
@@ -421,6 +442,7 @@ void mv_ui_free(mv_ui_t *u)
 	for (int k = 0; k < AMAX; k++) if (u->al[k].win) alert_close(u, k);
 	for (int i = 0; i < u->n; i++) el_free(&u->e[i]);
 	if (u->marks) mv_surface_free(u->marks);
+	if (u->scr) mv_surface_free(u->scr);
 	if (u->r13) mv_font_close(u->r13);
 	if (u->b13) mv_font_close(u->b13);
 	mv_free(u);
