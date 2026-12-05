@@ -232,7 +232,7 @@ int32_t k_init_task(void *arg)
 	/* events in the content */
 	int a0 = A.n;
 	point(41 + 10, 85 + 5, 0);
-	int i = find(&A, a0, MV_EV_MOUSE_MOVE, 300);
+	int j, i = find(&A, a0, MV_EV_MOUSE_MOVE, 300);
 	check("the pointer in A's content: MOUSE_MOVE at (10, 5)", i >= 0 && A.log[i].x == 10 && A.log[i].y == 5, 1);
 	a0 = A.n;
 	point(100, 70, 0);
@@ -278,6 +278,47 @@ int32_t k_init_task(void *arg)
 	rects(&A, &in, &out);
 	check("mv_win_move: the outer corner (40, 60)", out.x == 40 && out.y == 60, 1);
 
+	/* maximise (the field: the whole screen without the desktop), again: back; a double click on the title the same */
+	a0 = A.n;
+	point(button_x(&A, 1), 70, 1);
+	point(button_x(&A, 1), 70, 0);
+	i = find(&A, a0, MV_EV_RESIZE, 300);
+	j = find(&A, a0, MV_EV_MOVE, 300);
+	check("maximise: RESIZE 798 x 574, MOVE (0, 0)", i >= 0 && j >= 0 && A.log[i].w == 798 && A.log[i].h == 574 && A.log[j].x == 0 && A.log[j].y == 0, 1);
+	a0 = A.n;
+	point(button_x(&A, 1), 10, 1);
+	point(button_x(&A, 1), 10, 0);
+	i = find(&A, a0, MV_EV_RESIZE, 300);
+	rects(&A, &in, &out);
+	check("  again: back to 300 x 180 at (40, 60)", i >= 0 && A.log[i].w == 300 && out.x == 40 && out.y == 60, 1);
+	a0 = A.n;
+	point(150, 70, 1);
+	point(150, 70, 0);
+	point(151, 71, 1);
+	point(151, 71, 0);
+	i = find(&A, a0, MV_EV_RESIZE, 300);
+	check("a double click on the title: maximised", i >= 0 ? A.log[i].w : -1, 798);
+	a0 = A.n;
+	point(150, 10, 1);
+	point(150, 10, 0);
+	quiet(450);
+	point(150, 10, 1);
+	point(150, 10, 0);
+	check("  two clicks 450 ms apart: not a double click", count(&A, a0, MV_EV_RESIZE), 0);
+	point(152, 11, 1);
+	point(152, 11, 0);
+	i = find(&A, a0, MV_EV_RESIZE, 300);
+	rects(&A, &in, &out);
+	check("  a double click again: back", i >= 0 && A.log[i].w == 300 && out.x == 40 && out.y == 60, 1);
+	/* dragged down by the title: all of it stays on the screen (the field) */
+	a0 = A.n;
+	point(150, 70, 1);
+	point(150, 590, 1);
+	point(150, 590, 0);
+	rects(&A, &in, &out);
+	check("dragged down by the title: its bottom at the field's (y 394)", out.y, 600 - 206);
+	cmd(&A, C_MOVE, 40, 60);
+
 	/* resizing: the corner, an edge, the limits */
 	a0 = A.n;
 	point(341 + 2, 265 + 2, 0);
@@ -298,7 +339,7 @@ int32_t k_init_task(void *arg)
 	point(39, 150, 1);
 	point(19, 150, 0);
 	i = find(&A, a0, MV_EV_RESIZE, 300);
-	int j = find(&A, a0, MV_EV_MOVE, 300);
+	j = find(&A, a0, MV_EV_MOVE, 300);
 	check("the left edge 20 out: RESIZE 360 x 210, MOVE (20, 60)", i >= 0 && j >= 0 && A.log[i].w == 360 && A.log[j].x == 20 && A.log[j].y == 60, 1);
 	point(20 + 362, 59, 0);
 	check("above the top-right corner: SIZE_D2", cur_shape(), MV_CURSOR_SIZE_D2);

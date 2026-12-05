@@ -210,19 +210,19 @@ int32_t k_init_task(void *arg)
 	}
 	settle();
 	check("10 windows more: the focused on layer 0", __mv_wm_hw[0].x == 290 && (__mv_wm_hw[0].ctrl & 1), 1);
-	check("  a MV_WIN_LAYER window under them: carried up to layer 6", layers_on() == 7 && __mv_wm_hw[6].x == 500 && (__mv_wm_hw[6].ctrl & 1), 1);
+	check("  a MV_WIN_LAYER window under them: carried up to layer 5", layers_on() == 6 && __mv_wm_hw[5].x == 500 && (__mv_wm_hw[5].ctrl & 1), 1);
 	check("    not in the desktop", desk_px(600, 90), bg);
 	check("  the 2nd in the desktop, over the 1st", desk_px(20 + 1 * 30 + 5, 20 + 1 * 25 + 70), c565(0x404040 + 1 * 0x101010));
-	/* 7 windows that need a layer: a baked one made translucent would be the 8th */
-	static struct prog N[6];
-	for (int i = 0; i < 6; i++) { N[i] = (struct prog){ 560 + i * 20, 300 + i * 20, 100, 60, 0xFF336699u, MV_WIN_LAYER }; start(&N[i]); }
+	/* 6 windows that need a layer: a baked one made translucent would be the 7th */
+	static struct prog N[5];
+	for (int i = 0; i < 5; i++) { N[i] = (struct prog){ 560 + i * 20, 300 + i * 20, 100, 60, 0xFF336699u, MV_WIN_LAYER }; start(&N[i]); }
 	settle();
-	check("7 MV_WIN_LAYER windows: all on layers", layers_on(), 7);
+	check("6 MV_WIN_LAYER windows: all on layers", layers_on(), 6);
 	check("  a baked one translucent: MV_EBUSY", cmd(&M[1], C_ALPHA, 128, 0, 0), MV_EBUSY);
-	for (int i = 0; i < 6; i++) mv_task_kill(N[i].t);
-	for (int i = 0; i < 6; i++) while (__mv_alive(N[i].t)) quiet(1);
+	for (int i = 0; i < 5; i++) mv_task_kill(N[i].t);
+	for (int i = 0; i < 5; i++) while (__mv_alive(N[i].t)) quiet(1);
 	settle();
-	check("  6 of them gone: then it is allowed", cmd(&M[1], C_ALPHA, 128, 0, 0), 0);
+	check("  5 of them gone: then it is allowed", cmd(&M[1], C_ALPHA, 128, 0, 0), 0);
 
 	/* a baked window drawing without a pause: another client's request waits for the desktop */
 	M[2].stop = 0;
