@@ -212,12 +212,12 @@ def menu(b, x, y, items, raised):
         yy += 24
 
 
-def topbar(b, open_menu):
+def topbar(b, open_menu, prog='Настройки'):
     BH = 24
     rect(b, 0, 0, W, BH, (236, 238, 242))
     rect(b, 0, BH - 1, W, 1, (176, 182, 192))
     FR.put(b, DK.small(DK.icon('logo'), 20), 6, 2)
-    x = 32 + label(b, 32, 17, 'Настройки', (24, 28, 34), B) + 10
+    x = 32 + label(b, 32, 17, prog, (24, 28, 34), B) + 10
     for m in ('Файл', 'Правка', 'Вид', 'Справка'):
         mw = FR.width(R, 13, m) + 16
         if m == open_menu:
