@@ -317,7 +317,8 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 	if (update) mv_win_update(u->win, &a);
 }
 
-static void redraw(mv_ui_t *u, int i) { if (i >= 0 && i < u->n) draw_el(u, &u->e[i], 1); }
+/* the surface asked again each time: after a resize the old one may be gone before MV_EV_RESIZE is read */
+static void redraw(mv_ui_t *u, int i) { if (i >= 0 && i < u->n) { u->s = mv_win_surface(u->win); draw_el(u, &u->e[i], 1); } }
 
 void mv_ui_draw(mv_ui_t *u)
 {
@@ -645,12 +646,16 @@ mv_err_t mv_ui_edit(mv_ui_t *u, uint32_t op)
 		break;
 	case MV_UI_PASTE: {
 		if (e->flags & MV_UI_OFF) return 0;
-		char buf[256];
-		int32_t n = mv_clip_get(CLIP_T, buf, sizeof buf);
-		if (n < 0) return n;
-		if (n > (int32_t)sizeof buf) n = sizeof buf;
+		uint32_t cap = (uint32_t)e->max + 4;        /* the field's room and a character more: cut whole (insert) */
+		char *buf = zalloc(cap + 1);
+		if (!buf) return MV_ENOMEM;
+		int32_t n = mv_clip_get(CLIP_T, buf, cap);
+		if (n < 0) { mv_free(buf); return n; }
+		if (n > (int32_t)cap) n = (int32_t)cap;
 		keep_undo(e);
-		if (!insert(e, buf, n) && !sel_cut(e)) return 0;
+		int ok = insert(e, buf, n) || sel_cut(e);
+		mv_free(buf);
+		if (!ok) return 0;
 		break;
 	}
 	case MV_UI_ALL:
@@ -861,7 +866,8 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 		int i = at(u, ev->x, ev->y);
 		if (i < 0 || (u->e[i].flags & MV_UI_OFF)) return 0;
 		struct el *e = &u->e[i];
-		if (focusable(u, e)) set_focus(u, i);
+		int32_t hit = e->kind == MV_UI_FIELD ? field_hit(u, e, ev->x) : 0;   /* by the text as shown, before the focus moves it */
+		if (focusable(u, e)) set_focus(u, i);   /* a field: the place clicked below, not all selected */
 		switch (e->kind) {
 		case MV_UI_BUTTON: e->pressed = 1; e->hover = 1; u->press = i; u->hover = i; redraw(u, i); break;
 		case MV_UI_CHECK: e->value = !e->value; redraw(u, i); r = act(a, i, MV_UI_CHANGE, e->value); break;
@@ -870,7 +876,7 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 		case MV_UI_SCROLL: scroll_click(u, e, ev->x, ev->y, a, &r); break;
 		case MV_UI_DROP: key_el(u, e, K_SPACE, 0, a); break;
 		case MV_UI_FIELD:
-			e->cur = field_hit(u, e, ev->x);
+			e->cur = hit;
 			if (!(ev->mods & MV_MOD_SHIFT)) e->anchor = e->cur;
 			u->sel_drag = i;
 			field_scroll(u, e);

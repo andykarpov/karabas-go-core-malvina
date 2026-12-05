@@ -53,7 +53,7 @@ static void point(int x, int y, int buttons)
 
 
 /* ---------------------------------------------------------------- the program: the dialog, its actions logged */
-enum { C_DUMP = 1, C_FOCUS, C_EDIT, C_ALERT, C_RESIZE, C_TEXT, C_GET, C_SET, C_NEWFREE, C_RECT, C_ENABLE, C_ARECT, C_FREE };
+enum { C_DUMP = 1, C_FOCUS, C_EDIT, C_ALERT, C_RESIZE, C_TEXT, C_GET, C_SET, C_NEWFREE, C_RECT, C_ENABLE, C_ARECT, C_FREE, C_SETTEXT, C_SHOW };
 #define LOGN 128
 struct act { int16_t id; uint8_t what; int32_t value; };
 static struct {
@@ -69,7 +69,7 @@ static struct {
 	mv_tid_t t;
 } P;
 enum { TABS = 1, L_NAME, F_NAME, L_FIND, F_FIND, L_TITLE, F_TITLE, L_DIR, F_DIR, CH_SHADOW, CH_SECS, CH_CLICK,
-       R_800, R_640, LIST, B_HELP, B_APPLY, B_CANCEL, B_OK, DROP, G_LABEL, G_CHECK };
+       R_800, R_640, LIST, B_HELP, B_APPLY, B_CANCEL, B_OK, DROP, G_LABEL, G_CHECK, S_H, S_V };
 static const char *tabs4[] = { "Общие", "Экран", "Клавиатура", "Звук" };
 static const char *progs[] = { "Диск", "Терминал", "Документы", "Калькулятор", "Рисовалка", "Часы", "Ещё одна", "Настройки" };
 static const char *depth[] = { "65 536 цветов", "256 цветов" };
@@ -110,12 +110,27 @@ static int build(mv_ui_t *u)
 	bad_ |= add(u, MV_UI_DROP, 0, 273, 293, 170, 2, "", 0) != DROP;
 	bad_ |= add(u, MV_UI_LABEL, 0, 13, 61, 0, 1, "Здесь — общие настройки", 0) != G_LABEL;
 	bad_ |= add(u, MV_UI_CHECK, 0, 13, 91, 0, 1, "Запускать при старте", 0) != G_CHECK;
+	{
+		struct mv_ui_item it = { sizeof it, MV_UI_SCROLL, 0, 363, 210, 182, 14, 2, 0, TABS };
+		it.max = 100; it.page_size = 20; it.value = 30;
+		bad_ |= mv_ui_add(u, &it) != S_H;
+		struct mv_ui_item v = { sizeof v, MV_UI_SCROLL, MV_UI_TALL, 530, 230, 0, 120, 2, 0, TABS };
+		v.max = 50; v.page_size = 10;
+		bad_ |= mv_ui_add(u, &v) != S_V;
+	}
 	bad_ |= mv_ui_items(u, TABS, tabs4, 4) != 0;
 	bad_ |= mv_ui_items(u, LIST, progs, 8) != 0;
 	bad_ |= mv_ui_items(u, DROP, depth, 2) != 0;
 	return bad_;
 }
+static volatile int32_t drop_now = -9;
 static void out_line(const char *l) { __mv_kdebug(l); }
+static void out_set(const char *l)        /* "UISET focus active drop ...": the drop-down open, -1 none */
+{
+	if (strncmp(l, "UISET ", 6)) return;
+	int32_t f, a, d;
+	if (sscanf(l + 6, "%ld %ld %ld", (long *)&f, (long *)&a, (long *)&d) == 3) drop_now = d;
+}
 static int32_t prog(void *arg)
 {
 	(void)arg;
@@ -133,7 +148,7 @@ static int32_t prog(void *arg)
 		}
 		if (!P.cmd) continue;
 		switch (P.cmd) {
-		case C_DUMP: __mv_ui_dump(P.u, out_line); P.res = 0; break;
+		case C_DUMP: __mv_ui_dump(P.u, P.ca ? out_set : out_line); P.res = 0; break;
 		case C_FOCUS: P.res = mv_ui_focus(P.u, P.ca); break;
 		case C_EDIT: P.res = mv_ui_edit(P.u, (uint32_t)P.ca); break;
 		case C_ALERT: {
@@ -146,6 +161,8 @@ static int32_t prog(void *arg)
 		case C_GET: P.res = mv_ui_get(P.u, P.ca); break;
 		case C_SET: P.res = mv_ui_set(P.u, P.ca, P.cb); break;
 		case C_ENABLE: P.res = mv_ui_enable(P.u, P.ca, P.cb); break;
+		case C_SETTEXT: P.res = mv_ui_text(P.u, P.ca, P.buf); break;
+		case C_SHOW: P.res = mv_ui_show(P.u, P.ca, P.cb); break;
 		case C_RECT: P.res = mv_win_rect(P.win, &P.in, 0); break;
 		case C_NEWFREE: {                   /* a set made and freed again: no memory kept */
 			mv_ui_t *v = mv_ui_new(P.win);
@@ -169,6 +186,7 @@ static int32_t cmd(int what, int32_t a, int32_t b)
 static void keys(const char *s) { emu("EMU KEYS %s\n", s); quiet(60); }
 static void click(int x, int y) { point(x, y, 1); point(x, y, 0); quiet(30); }
 static mv_rect_t in_;
+static mv_font_t *r13_;
 static void cl(int x, int y) { click(in_.x + x, in_.y + y); }   /* in the content */
 static int last(int from, int id, int what, int32_t *value)
 {
@@ -193,6 +211,8 @@ static void shot(const char *name)
 {
 	cmd(C_RECT, 0, 0);
 	say("UISHOT %s %d %d %d %d\n", name, P.in.x, P.in.y, P.in.w, P.in.h);
+	if ((__mv_wm_hw[0].ctrl & 1) && (__mv_wm_hw[0].ctrl & WIN_SHADOW))   /* a menu over it: not compared there */
+		say("UIMASK %d %d %d %d\n", __mv_wm_hw[0].x - P.in.x - 1, __mv_wm_hw[0].y - P.in.y - 1, __mv_wm_hw[0].w + 10, __mv_wm_hw[0].h + 12);
 	cmd(C_DUMP, 0, 0);
 	say("EMU SHOTS 1 %s\n", name);
 	quiet(100);
@@ -205,11 +225,12 @@ int32_t k_init_task(void *arg)
 	__mv_wm_no_cursor = 1;
 	check("the wm task starts", __mv_wm_start(), 0);
 	quiet(40);
-	mv_font_open(0, 13, 0); mv_font_open(0, 13, MV_FONT_BOLD);
+	mv_font_open(0, 13, MV_FONT_BOLD);
+	r13_ = mv_font_open(0, 13, 0);
 	struct mv_spawn sp = { sizeof sp, prog, 0, 0, MV_PRI_NORMAL, { 1, 0, 0 }, "Настройки" };
 	P.t = mv_task_spawn(&sp);
 	while (!P.ready) mv_sleep_us(1000);
-	check("the program: its window, mv_ui_new, 22 elements by mv_ui_add (ids 1..22), rows by mv_ui_items", P.ready, 1);
+	check("the program: its window, mv_ui_new, 24 elements by mv_ui_add (ids 1..22), rows by mv_ui_items", P.ready, 1);
 	quiet(60);
 	cmd(C_RECT, 0, 0);
 	in_ = P.in;
@@ -330,6 +351,74 @@ int32_t k_init_task(void *arg)
 	cl(13 + 110, 11 + 14);
 	check("  back on \"Экран\"", cmd(C_GET, TABS, 0), 1);
 
+	/* scroll bars: a page by the track, the thumb dragged, the wheel */
+	f = P.n;
+	cl(363 + 170, 210 + 7);
+	check("a horizontal scroll bar: the track right of the thumb: a page (30 + 20)", last(f, S_H, MV_UI_CHANGE, &v) && v == 50, 1);
+	{
+		int32_t pos = 2 + (182 - 4 - 30) * 50 / 100;      /* the thumb: 178 * 20 / 120 = 29 -> 30? as bar_thumb */
+		int32_t room = 182 - 4, sz = room * 20 / 120; if (sz < 16) sz = 16;
+		pos = 2 + (room - sz) * 50 / 100;
+		f = P.n;
+		point(in_.x + 363 + pos + 5, in_.y + 217, 0);
+		point(in_.x + 363 + pos + 5, in_.y + 217, 1);
+		point(in_.x + 363 + pos + 5 + (room - sz) / 4, in_.y + 230, 1);
+		point(in_.x + 363 + pos + 5 + (room - sz) / 4, in_.y + 230, 0);
+		v = cmd(C_GET, S_H, 0);
+		check("  its thumb dragged a quarter of the way: 75 (+-1: the pixel's rounding)", v >= 74 && v <= 76, 1);
+	}
+	f = P.n;
+	emu("EMU MOUSE %d %d 0 0\n", in_.x + 537 - (int)__mv_wm_pointer[0], in_.y + 300 - (int)__mv_wm_pointer[1]);
+	quiet(60);
+	emu("EMU MOUSE 0 0 0 -2\n");
+	quiet(80);
+	check("a vertical one: the wheel toward the user, 2 steps of page / 4 (2): 4", cmd(C_GET, S_V, 0), 4);
+	cmd(C_SET, S_H, 30);
+	cmd(C_SET, S_V, 0);
+	/* the list's own thumb */
+	{
+		int32_t room = 140 - 4, sz = room * 7 / 8;
+		f = P.n;
+		point(in_.x + 363 + 182 - 8, in_.y + 57 + 1 + 2 + 3, 1);
+		point(in_.x + 363 + 182 - 8, in_.y + 57 + 1 + 2 + 3 + (room - sz), 1);
+		point(in_.x + 363 + 182 - 8, in_.y + 57 + 1 + 2 + 3 + (room - sz), 0);
+		check("the list's thumb dragged down: no action (the rows only scroll)", acts(f), 0);
+	}
+	/* a field by the mouse: the place clicked, a drag selects */
+	cmd(C_FOCUS, CH_SHADOW, 0);
+	cl(133 + 6 + mv_text_width(r13_, "Malv", -1), 57 + 12);   /* just right of "v": before the middle of "i" */
+	keys("42 42u");
+	check("a click in a field (not focused): the cursor there; Backspace: \"Malina\"", cmd(C_TEXT, F_NAME, 0) == 6 && !strcmp(P.buf, "Malina"), 1);
+	point(in_.x + 133 + 7, in_.y + 69, 1);
+	point(in_.x + 133 + 6 + mv_text_width(r13_, "Mal", -1), in_.y + 69, 1);   /* "Malina": the narrow "i" next */
+	point(in_.x + 133 + 6 + mv_text_width(r13_, "Mal", -1), in_.y + 69, 0);
+	typestr("Z");
+	check("  dragged over \"Mal\", a character: \"Zina\"", cmd(C_TEXT, F_NAME, 0) == 4 && !strcmp(P.buf, "Zina"), 1);
+	strcpy(P.buf, "Malvina");
+	cmd(C_SETTEXT, F_NAME, 0);
+	check("  mv_ui_text: \"Malvina\" again", cmd(C_TEXT, F_NAME, 0), 7);
+	strcpy(P.buf, "Часы");
+	cmd(C_SETTEXT, CH_SECS, 0);
+	check("mv_ui_text on a check box's text", cmd(C_TEXT, CH_SECS, 0) == 8 && !strcmp(P.buf, "Часы"), 1);
+	strcpy(P.buf, "Часы с секундами");
+	cmd(C_SETTEXT, CH_SECS, 0);
+	cmd(C_SHOW, CH_SECS, 0);
+	f = P.n;
+	cl(13 + 8, 229 + 8);
+	check("mv_ui_show 0: a click on its place: nothing", acts(f), 0);
+	cmd(C_SHOW, CH_SECS, 1);
+	cl(13 + 8, 229 + 8);
+	check("  shown again: it is there", last(f, CH_SECS, MV_UI_CHANGE, 0), 1);
+	cmd(C_SET, CH_SECS, 0);
+
+	/* a real program through ui's slot table (library 8) */
+	{
+		struct mv_exec x = { sizeof x, "uiprog", 0, 0, 0, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
+		mv_tid_t p = mv_exec(&x);
+		int32_t code = -1;
+		check("uiprog (MVX2, mv_exec): ui through slot table 8, ends with code 0", (mv_proc_wait(p, &code, 5000000) == p) ? code : -100 + p, 0);
+	}
+
 	/* the frame u1: as the sketch - the title field focused, "стол" selected, Применить under the pointer */
 	cmd(C_SET, LIST, 0);                   /* scrolled back to the top */
 	cmd(C_SET, LIST, 1);
@@ -340,6 +429,29 @@ int32_t k_init_task(void *arg)
 	keys("77 77u 225 80 80u 80 80u 80 80u 80 80u 225u");
 	point(in_.x + 250, in_.y + 396, 0);
 	shot("u1");
+
+	/* the focus on each kind (o4-ui.png): frames u4..u8; the drop-down open: u9 (its menu masked) */
+	point(in_.x + 200, in_.y + 420, 0);
+	cmd(C_FOCUS, CH_SHADOW, 0); shot("u4");
+	cmd(C_FOCUS, R_800, 0); shot("u5");
+	cmd(C_FOCUS, TABS, 0); shot("u6");
+	cmd(C_FOCUS, LIST, 0); shot("u7");
+	cmd(C_FOCUS, DROP, 0); shot("u8");
+	keys("44 44u");
+	for (int t = 0; t < 300 && !(__mv_wm_hw[0].ctrl & WIN_SHADOW); t++) quiet(1);
+	quiet(40);
+	shot("u9");
+	keys("41 41u");
+	quiet(40);
+	/* Alt+Tab while the drop-down is open: the menu shut, no row taken */
+	keys("44 44u");
+	for (int t = 0; t < 300 && !(__mv_wm_hw[0].ctrl & WIN_SHADOW); t++) quiet(1);
+	quiet(40);
+	f = P.n;
+	keys("226 43 43u 41 41u 226u");
+	quiet(60);
+	cmd(C_DUMP, 1, 0);
+	check("the drop-down open, Alt+Tab, Esc: the menu shut, ui's drop-down closed (MV_EV_MENU 0)", drop_now == -1 && !(__mv_wm_hw[0].ctrl & WIN_SHADOW) && cmd(C_GET, DROP, 0) == 0, 1);
 
 	/* a resize: the right / bottom buttons follow */
 	check("a resize to 640 x 470", cmd(C_RESIZE, 640, 470), 0);

@@ -11,7 +11,7 @@ trap 'rm -r -- "${T:?}"' EXIT
 
 passes() {   # $1 = .mvx: exactly one "O4UI END 0 WRONG", no WRONG line, the kernel halts, no panic; the frame right
 	cp "$O4/font.img" "$T/font.img"
-	rm -f -- "$T"/u1_000.png "$T"/u2_000.png "$T"/u3_000.png
+	rm -f -- "$T"/u?_000.png
 	(cd "$T" && timeout 120 "$EMU" --load "$1" --disk "$T/font.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/ui_out.txt" 2>&1) || true
 	local o=$O4/ui_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O4UI END' "$o")" = 1 ] \
@@ -19,9 +19,10 @@ passes() {   # $1 = .mvx: exactly one "O4UI END 0 WRONG", no WRONG line, the ker
 		&& python3 "$HERE/uicheck.py" "$T" "$o" "$OS/ui/look.h" "$HERE/../../fonts" > "$O4/ui_frame.txt" 2>&1
 }
 
-passes "$O4/o4ui.mvx" || { grep -v ' ok$' "$O4/ui_out.txt" | grep -v '^EMU \|^GLIDE '; cat "$O4/ui_frame.txt"; for k in 1 2 3; do cp "$T/u${k}_000.png" "$O4/ui_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o4ui: FAILED"; exit 1; }
+rm -f -- "$O4/ui_frame.txt"
+passes "$O4/o4ui.mvx" || { grep -v ' ok$' "$O4/ui_out.txt" | grep -v '^EMU \|^GLIDE '; cat "$O4/ui_frame.txt"; for k in 1 2 3 4 5 6 7 8 9; do cp "$T/u${k}_000.png" "$O4/ui_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o4ui: FAILED"; exit 1; }
 grep -c ' ok$' "$O4/ui_out.txt" | sed 's/^/o4ui: /; s/$/ checks ok/'
-for k in 1 2 3; do cp "$T/u${k}_000.png" "$O4/ui_look$k.png"; done; echo "o4ui: frames to look at: $O4/ui_look1.png .. 3"
+for k in 1 2 3 4 5 6 7 8 9; do cp "$T/u${k}_000.png" "$O4/ui_look$k.png"; done; echo "o4ui: frames to look at: $O4/ui_look1.png .. 9"
 grep '^cost:\|^memory:' "$O4/ui_out.txt" | sed 's/^/o4ui: /'
 sed 's/^uicheck/o4ui/' "$O4/ui_frame.txt"
 
@@ -63,4 +64,10 @@ mutant "the rows' memory kept"                       ui/ui.c 's/^\tif (e->rows) 
 mutant "the marks' surface kept"                     ui/ui.c 's/if (u->marks) mv_surface_free(u->marks);/(void)0;/'
 mutant "a field's text drawn without its shift"      ui/ui.c 's/int32_t tx = e->x + 6 - e->scroll;/int32_t tx = e->x + 6;/'
 mutant "the list's thumb not by its rows"            ui/ui.c 's/if (bar) bar_draw(u, e->x + e->w - 1 - SB, e->y + 1, SB, e->h - 2, e->top, e->nrows - list_rows(e), list_rows(e));/if (bar) bar_draw(u, e->x + e->w - 1 - SB, e->y + 1, SB, e->h - 2, e->top, e->nrows, list_rows(e));/'
+mutant "a scroll track's page the wrong way"         ui/ui.c 's/int32_t v = e->value + (p < 2 + pos ? -e->pg : e->pg);/int32_t v = e->value + (p < 2 + pos ? e->pg : -e->pg);/'
+mutant "a thumb not dragged"                         ui/ui.c 's/if (v != e->value) { e->value = v; redraw(u, u->thumb); return act(a, u->thumb, MV_UI_CHANGE, v); }/(void)v;/'
+mutant "the wheel ignored on a scroll bar"           ui/ui.c 's/int32_t v = clampv(e, e->value - ev->dy \* (e->pg > 3 ? e->pg \/ 4 : 1));/int32_t v = e->value;/'
+mutant "a drop-down left open on MV_EV_MENU 0"       ui/ui.c 's/^\t\t\tu->drop = -1;$/\t\t\t(void)0;/'
+mutant "a field's drag not selecting"                ui/ui.c 's/if (c != e->cur) { e->cur = c; field_scroll(u, e); redraw(u, u->sel_drag); }/(void)c;/'
+mutant "the bottom edge not followed"                ui/ui.c 's/e->y = e->y0 + ((e->flags \& MV_UI_BOTTOM) ? dy : 0);/e->y = e->y0;/'
 echo "o4ui: $n mutations of ui caught"

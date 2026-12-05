@@ -243,7 +243,28 @@ def draw(S, C, MK, r13, b13, els, focus, active, drop, ww, wh):
     S.set_clip(None)
 
 
-def compare(fdir, name, x, y, S, tag):
+RIGHT, BOTTOM, WIDE, TALL = 1, 2, 4, 8
+
+
+def place_check(shots):
+    """the frame after the resize: every element where its flags put it, from its place at the first size"""
+    base = {s['name']: s for s in shots}
+    a, b = base['u1'], base['u2']
+    dw, dh = b['set'][3] - a['set'][3], b['set'][4] - a['set'][4]
+    bad = 0
+    for e0, e1 in zip(a['els'], b['els']):
+        want = (e0.x + (dw if e0.flags & RIGHT else 0), e0.y + (dh if e0.flags & BOTTOM else 0),
+                e0.w + (dw if e0.flags & WIDE else 0), e0.h + (dh if e0.flags & TALL else 0))
+        if (e1.x, e1.y, e1.w, e1.h) != want:
+            print('uicheck: after the resize (+%d, +%d) element %d at %s, its flags say %s' % (dw, dh, e1.i, (e1.x, e1.y, e1.w, e1.h), want))
+            bad += 1
+    if not dw or not dh or len(a['els']) != len(b['els']):
+        print('uicheck: no resize between u1 and u2')
+        bad += 1
+    return bad
+
+
+def compare(fdir, name, x, y, S, tag, m=None):
     png = os.path.join(fdir, name + '_000.png')
     if not os.path.exists(png):
         print('uicheck: no frame', png)
@@ -251,6 +272,9 @@ def compare(fdir, name, x, y, S, tag):
     im = np.asarray(Image.open(png).convert('RGB')).astype(np.int32)[y:y + S.h, x:x + S.w]
     got = np.dstack([im[..., 0] >> 3, im[..., 1] >> 2, im[..., 2] >> 3])
     diff = np.any(got != S.a, axis=2)
+    if m:                            # a menu over it (and its shadow): not compared there
+        mx, my, mw, mh = m
+        diff[max(my, 0):max(my + mh, 0), max(mx, 0):max(mx + mw, 0)] = False
     nd = int(diff.sum())
     if not nd:
         return 0
@@ -271,8 +295,10 @@ def main():
         if not p:
             continue
         if p[0] == 'UISHOT':
-            cur = {'name': p[1], 'at': list(map(int, p[2:6])), 'els': [], 'set': None, 'alert': None}
+            cur = {'name': p[1], 'at': list(map(int, p[2:6])), 'els': [], 'set': None, 'alert': None, 'mask': None}
             shots.append(cur)
+        elif p[0] == 'UIMASK' and cur is not None:
+            cur['mask'] = list(map(int, p[1:5]))
         elif p[0] == 'UIALERT' and cur is not None and len(p) == 5:
             cur['alert'] = {'at': list(map(int, p[1:5])), 'els': [], 'set': None}
         elif p[0] in ('UIEL', 'UISET') and cur is not None:
@@ -281,10 +307,10 @@ def main():
                 tgt['els'].append(El(p))
             else:
                 tgt['set'] = list(map(int, p[1:6]))
-    if len(shots) < 3 or any(s['set'] is None for s in shots) or not shots[2]['alert']:
-        print('uicheck: no 3 UISHOT sections with UISET (the third with an UIALERT)')
+    if len(shots) < 9 or any(s['set'] is None for s in shots) or not any(s['alert'] for s in shots):
+        print('uicheck: no 9 UISHOT sections with UISET (one with an UIALERT)')
         sys.exit(1)
-    bad = 0
+    bad = place_check(shots)
     for s in shots:
         x, y, w, h = s['at']
         focus, active, drop, ww, wh = s['set']
@@ -300,10 +326,10 @@ def main():
             A.text(b13, 28, 34, b'!', C['WHITE'])
             bad += compare(fdir_frames, s['name'], ax, ay, A, 'alert')
         else:
-            bad += compare(fdir_frames, s['name'], x, y, S, 'window')
+            bad += compare(fdir_frames, s['name'], x, y, S, 'window', s['mask'])
     if bad:
         sys.exit(1)
-    print('uicheck: 3 frames (the dialog, after a resize, an alert) the same as drawn here from the library\'s state, '
+    print('uicheck: 9 frames (the dialog, the focus on each kind, the drop-down open, after a resize - each element where its flags put it -, an alert) the same as drawn here from the library\'s state, '
           'look.h and the font files by the blitter\'s formulas, pixel by pixel')
 
 

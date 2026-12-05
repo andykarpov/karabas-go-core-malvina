@@ -563,14 +563,14 @@ $(OP)/needcyc.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/cyca.imp $(O2)/c.imp $(KB)/d
 	$(call OPNEED,needcyc,cyca,cyca)
 $(OP)/needslow.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/slow.imp $(O2)/c.imp $(KB)/dos.h tools/mkmvx2.py
 	$(call OPNEED,needslow,slow_fn,slow)
-# libraries: slow (8, its init sleeps 20 ms), bad (10, its init crashes), cyca (11) and cycb (12) require
+# libraries: slow (9, its init sleeps 20 ms; 8 is ui, nolib 13), bad (10, its init crashes), cyca (11) and cycb (12) require
 # slow, then each other. OPLIB name,id,stems of the libraries it imports from
 OPLIB = $(CC) $(ARCH) -c -o $(OP)/$(1)_table.o $(OP)/$(1)_table.S && \
 	$(CC) $(CFLAGS) -c -o $(OP)/$(1).o $(OPS)/$(1).c && \
 	$(O2LD) -e 0 -o $(OP)/$(1).elf $(OP)/$(1)_table.o $(OP)/$(1).o $(foreach x,$(3),$(x)_imports.ld) && \
 	python3 tools/mkmvx2.py $(OP)/$(1).elf $(OP)/$(1).mvx --lib $(2) --name $(1) --cross $(CROSS) $(foreach x,$(3),--imp $(x).imp) >/dev/null
 $(OP)/slow.mvx: $(OPS)/slow.c $(OP)/slow.imp $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
-	$(call OPLIB,slow,8,$(KB)/exec)
+	$(call OPLIB,slow,9,$(KB)/exec)
 $(OP)/bad.mvx: $(OPS)/bad.c $(OP)/bad.imp tools/mkmvx2.py ld/os_mvx2.ld
 	$(call OPLIB,bad,10,)
 $(OP)/cyca.mvx: $(OPS)/cyca.c $(OP)/cyca.imp $(OP)/cycb.imp $(OP)/slow.imp tools/mkmvx2.py ld/os_mvx2.ld
@@ -771,14 +771,22 @@ o4tab: $(O4)/o4tab.mvx $(O4)/font.img $(EMU) $(O4TS)/tabcheck.py $(O4MS)/menuche
 .PHONY: o4tab
 # О4.7 o4ui: the ui library (tests/o4ui)
 O4US    := tests/o4ui
-$(O4)/o4ui.mvx: $(O4US)/uimain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h ld/mvx.ld
+$(O4)/uiprog.mvx: $(O4US)/uiprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O4)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/uiprog.o $<
+	$(O2LD) -o $(O4)/uiprog.elf $(OP)/crt0.o $(O4)/uiprog.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld
+	python3 tools/mkmvx2.py $(O4)/uiprog.elf $@ --name uiprog --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp >/dev/null
+$(O4)/uipack.pak: $(O2)/c.mvx $(O4)/uiprog.mvx tools/mkpack.py
+	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx uiprog=$(O4)/uiprog.mvx >/dev/null
+$(O4)/o4ui.mvx: $(O4US)/uimain.c tests/o3fs/blobs.S $(O4)/uipack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h ld/mvx.ld
 	@mkdir -p $(O4)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/uimain.o $(O4US)/uimain.c
-	$(LD) $(LDFLAGS) -o $(O4)/o4ui.elf $(KOBJ) $(O4)/uimain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/uipack.pak"' -c -o $(O4)/uiblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o4ui.elf $(KOBJ) $(O4)/uimain.o $(O4)/uiblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o4ui.elf $@ --cross $(CROSS) >/dev/null
 o4ui: $(O4)/o4ui.mvx $(O4)/font.img $(EMU) $(O4US)/uicheck.py $(O4MS)/menucheck.py $(O4KS)/deskcheck.py $(O4FS)/mvfdraw.py
 	@$(O4US)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
-		"$(KOBJ) $(O4)/uimain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+		"$(KOBJ) $(O4)/uimain.o $(O4)/uiblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o4ui
 o4bake: $(O4)/o4bake.mvx $(EMU) tests/o4wm/bakecheck.py
 	@tests/o4wm/bake.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \

@@ -1,3 +1,3 @@
 # О2 o2proc: a library no file has (the loader must refuse the program that needs it)
-lib nolib 9
+lib nolib 13
 1 int nolib_fn(void)
