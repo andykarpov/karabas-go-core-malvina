@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """О4.4 o4bake: the frames the emulator took, by the lines "BAKECASE name same|either" of the run.
 same: every frame of the change is the frame before it, but for the rounding of a baked shadow to
-RGB565 (R, B 7, G 3). either: every frame is the one before or the one after (with that rounding), and
+RGB565 (R, B 7, G 3) inside the shadow bands given on the line, exactly outside them. either: every frame is the one before or the one after (with that rounding), and
 those two differ.   bakecheck.py <shots dir> <run output>"""
 import sys, os
 import numpy as np
@@ -28,16 +28,23 @@ def frames(name):
 
 
 bad = 0
-cases = [l.split()[1:3] for l in open(out, errors='replace') if l.startswith('BAKECASE ')]
+cases = [l.split()[1:] for l in open(out, errors='replace') if l.startswith('BAKECASE ')]
 if not cases:
     print('bakecheck: no BAKECASE lines'); sys.exit(1)
-for name, kind in cases:
+for name, kind, *bands in cases:
+    mask = None
+    if bands:                   # same: exact outside these shadow bands (x0 y0 x1 y1, half open)
+        ref0 = load(name + 'ref_000.png')
+        mask = np.zeros(ref0.shape[:2], bool)
+        b = list(map(int, bands))
+        for i in range(0, len(b), 4):
+            mask[max(0, b[i + 1]):max(0, b[i + 3]), max(0, b[i]):max(0, b[i + 2])] = True
     fr = frames(name)
     ref = load(name + 'ref_000.png')
     if len(fr) < 60:
         print('bakecheck: %s: %d frames' % (name, len(fr))); bad += 1; continue
     if kind == 'same':
-        wrong = [i for i, f in enumerate(fr) if not close(f, ref)]
+        wrong = [i for i, f in enumerate(fr) if not close(f, ref) or (mask is not None and (f != ref)[~mask].any())]
         diff = max(int(np.abs(f - ref).max()) for f in fr)
         print('bakecheck: %s: %d frames of a raise where nothing moves, %s (largest difference %d)' %
               (name, len(fr), 'all as before' if not wrong else 'frames %s differ' % wrong, diff))

@@ -50,6 +50,6 @@ mutant "move ignored"                      wm/wm.c 's/case WM_MOVE: w->x = q->a;
 mutant "resize: the old surface kept"      wm/wm.c '/^\tcase WM_RESIZE/,/^\t}/s/^\t\tfree_later(old);/\t\t(void)old;/'
 mutant "show 2 does not raise"             wm/wm.c 's/^\t\tif (q->a == 2) z_top(i);/\t\t(void)0;/'
 mutant "hide ignored"                      wm/wm.c 's/^\t\tw->shown = q->a != 0;/\t\tw->shown = 1;/'
-mutant "alpha ignored"                     wm/wm.c 's/case WM_ALPHA: w->alpha = q->a > 255 ? 255 : (uint32_t)q->a;/case WM_ALPHA:/'
+mutant "alpha ignored"                     wm/wm.c 's/^\t\tw->alpha = a;/\t\t(void)a;/'
 mutant "a window's surface freed by its program" gfx/gfx.c 's/^\tif (s->proc != K_PUB->cur->process) return;/\t(void)0;/'
 echo "o4wm: $n mutations of wm caught"

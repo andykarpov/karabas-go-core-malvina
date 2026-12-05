@@ -46,10 +46,11 @@ static uint16_t desk_px(int x, int y)
 static uint16_t c565(uint32_t c) { return (uint16_t)(((c >> 19) & 31) << 11 | ((c >> 10) & 63) << 5 | ((c >> 3) & 31)); }
 
 /* a program with a window; it does what it is told in its own task */
-enum { C_DRAW = 1, C_MOVE, C_CLOSE };
+enum { C_DRAW = 1, C_MOVE, C_CLOSE, C_ALPHA, C_SPIN };
 struct prog {
 	int32_t x, y, w, h;
-	uint32_t colour;
+	uint32_t colour, flags;
+	volatile int stop;
 	volatile int ready, cmd;
 	int32_t ca, cb, cc;
 	volatile int32_t res;
@@ -58,7 +59,7 @@ struct prog {
 static int32_t program(void *arg)
 {
 	struct prog *p = arg;
-	struct mv_win_new n = { sizeof n, "p", p->x, p->y, p->w, p->h, MV_WIN_SHADOW | MV_WIN_HIDDEN, MV_FMT_RGB565, 255, 0, 0 };
+	struct mv_win_new n = { sizeof n, "p", p->x, p->y, p->w, p->h, MV_WIN_SHADOW | MV_WIN_HIDDEN | p->flags, MV_FMT_RGB565, 255, 0, 0 };
 	mv_win_t *w = mv_win_open(&n);
 	if (!w) { p->ready = -1; return 1; }
 	mv_surface_t *s = mv_win_surface(w);
@@ -69,7 +70,7 @@ static int32_t program(void *arg)
 	mv_win_show(w, 2);              /* shown once drawn */
 	p->ready = 1;
 	for (;;) {
-		while (!p->cmd) mv_sleep_us(20000);   /* rarely: 12 tasks polling each ms take a third of the CPU */
+		while (!p->cmd) mv_sleep_us(20000);
 		switch (p->cmd) {
 		case C_DRAW: {
 			mv_rect_t r = { (int16_t)p->ca, (int16_t)p->cb, 20, 20 };
@@ -81,6 +82,18 @@ static int32_t program(void *arg)
 		}
 		case C_MOVE: p->res = mv_win_move(w, p->ca, p->cb); break;
 		case C_CLOSE: mv_win_close(w); p->res = 0; break;
+		case C_ALPHA: p->res = mv_win_alpha(w, (uint32_t)p->ca); break;
+		case C_SPIN: {                  /* draws and updates without a pause until told to stop */
+			int k = 0;
+			p->res = 0;
+			while (!p->stop) {
+				mv_fill(s, &(mv_rect_t){ 10, 10, 40, 40 }, (k++ & 1) ? 0xFFFF0000u : 0xFF0000FFu);
+				mv_sync();
+				mv_win_update(w, &(mv_rect_t){ 10, 10, 40, 40 });
+				p->res++;
+			}
+			break;
+		}
 		}
 		p->cmd = 0;
 	}
@@ -140,7 +153,7 @@ int32_t k_init_task(void *arg)
 	/* a raise where nothing moves: A (alone) takes the layer, C is baked */
 	emu("EMU SHOTS 1 s1ref\n");
 	settle();
-	say("BAKECASE s1 same\n");
+	say("BAKECASE s1 same %d %d %d %d %d %d %d %d\n", 40 - 1, 40, 40 + 300 + 9, 40 + 200 + 11, 420 - 1, 340, 420 + 260 + 9, 340 + 200 + 11);   /* the shadow bands of A and C */
 	uint32_t b0 = __mv_wm_bakes;
 	emu("EMU SHOTS 60 s1\n");
 	click(190, 140);
@@ -185,19 +198,51 @@ int32_t k_init_task(void *arg)
 	settle();
 	check("A's program killed: the desktop where A was", desk_px(200, 100), bg);
 
-	/* more windows than layers: all of them, baked */
+	/* more windows than layers: all of them, baked; one that needs a layer, under them, keeps one */
+	static struct prog L = { 500, 30, 200, 120, 0xFF884422u, MV_WIN_LAYER };
+	start(&L);
 	static struct prog M[10];
 	for (int i = 0; i < 10; i++) {
 		M[i] = (struct prog){ 20 + i * 30, 20 + i * 25, 120, 80, 0xFF000000u | (uint32_t)(0x404040 + i * 0x101010) };
 		start(&M[i]);
 	}
 	settle();
-	check("10 windows more: one layer (the focused), the rest baked", layers_on() == 1 && __mv_wm_hw[0].x == 290, 1);
-	check("  the 9th in the desktop, over the 8th", desk_px(20 + 8 * 30 + 5, 20 + 8 * 25 + 70), c565(0x404040 + 8 * 0x101010));
+	check("10 windows more: the focused on layer 0", __mv_wm_hw[0].x == 290 && (__mv_wm_hw[0].ctrl & 1), 1);
+	check("  a MV_WIN_LAYER window under them: carried up to layer 6", layers_on() == 7 && __mv_wm_hw[6].x == 500 && (__mv_wm_hw[6].ctrl & 1), 1);
+	check("    not in the desktop", desk_px(600, 90), bg);
+	check("  the 2nd in the desktop, over the 1st", desk_px(20 + 1 * 30 + 5, 20 + 1 * 25 + 70), c565(0x404040 + 1 * 0x101010));
+	/* 7 windows that need a layer: a baked one made translucent would be the 8th */
+	static struct prog N[6];
+	for (int i = 0; i < 6; i++) { N[i] = (struct prog){ 560 + i * 20, 300 + i * 20, 100, 60, 0xFF336699u, MV_WIN_LAYER }; start(&N[i]); }
+	settle();
+	check("7 MV_WIN_LAYER windows: all on layers", layers_on(), 7);
+	check("  a baked one translucent: MV_EBUSY", cmd(&M[1], C_ALPHA, 128, 0, 0), MV_EBUSY);
+	for (int i = 0; i < 6; i++) mv_task_kill(N[i].t);
+	for (int i = 0; i < 6; i++) while (__mv_alive(N[i].t)) quiet(1);
+	settle();
+	check("  6 of them gone: then it is allowed", cmd(&M[1], C_ALPHA, 128, 0, 0), 0);
+
+	/* a baked window drawing without a pause: another client's request waits for the desktop */
+	M[2].stop = 0;
+	M[2].ca = 0; M[2].cmd = C_SPIN;
+	quiet(200);
+	uint32_t worst = 0;
+	for (int k = 0; k < 30; k++) {
+		struct mv_screen_info sc = { sizeof sc };
+		uint64_t t0 = mv_time_us();
+		mv_screen_info(&sc);
+		uint32_t d = (uint32_t)(mv_time_us() - t0);
+		if (d > worst) worst = d;
+		quiet(7);
+	}
+	M[2].stop = 1;
+	while (M[2].cmd) quiet(1);
+	check("a baked window updating without a pause: updates shown", M[2].res > 5, 1);
+	say("cost: a request (mv_screen_info) beside a baked window updating without a pause: worst %lu ms (%ld updates)\n", (unsigned long)(worst / 1000), (long)M[2].res);
 	for (int i = 0; i < 10; i++) mv_task_kill(M[i].t);
-	mv_task_kill(B.t); mv_task_kill(C.t);
+	mv_task_kill(B.t); mv_task_kill(C.t); mv_task_kill(L.t);
 	for (int i = 0; i < 10; i++) while (__mv_alive(M[i].t)) quiet(1);
-	while (__mv_alive(B.t) || __mv_alive(C.t)) quiet(1);
+	while (__mv_alive(B.t) || __mv_alive(C.t) || __mv_alive(L.t)) quiet(1);
 	settle();
 	check("all gone: the desktop is its colour again", desk_px(100, 100) == bg && desk_px(400, 300) == bg && layers_on() == 0, 1);
 	check("  video memory back", vram_free(), v0);

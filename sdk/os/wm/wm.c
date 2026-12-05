@@ -141,17 +141,38 @@ static struct brect band(const struct win *w)   /* the window and its shadow (th
 
 /* which windows are on layers: from the top down to the deepest that needs one (the focused one, one
  * that cannot be baked); at most 7 (more: the rest is baked as it can be) */
+/* A window that needs a layer is never below the 7th shown window (the desktop is under all layers):
+ * it is carried up to the 7th place. At most 7 need one (MV_EBUSY), so this ends. Layered: the shown
+ * windows from the top down to the deepest that needs a layer, or the focused one if that still fits. */
 static void plan_layers(void)
 {
-	int deep = -1, n = 0;
+	for (int again = 1; again;) {
+		again = 0;
+		int seen = 0, k7 = -1;
+		for (int k = 0; k < nz; k++) {
+			struct win *w = &wins[zorder[k]];
+			if (!w->shown) continue;
+			if (seen == LAYERS - 1) k7 = k;
+			if (seen >= LAYERS && !bakeable(w)) {
+				uint8_t i = zorder[k];
+				memmove(&zorder[k7 + 1], &zorder[k7], (size_t)(k - k7));
+				zorder[k7] = i;
+				again = 1;
+				break;
+			}
+			seen++;
+		}
+	}
+	int deep = -1, seen = 0;
 	for (int k = 0; k < nz; k++) {
 		struct win *w = &wins[zorder[k]];
-		if (w->shown && (zorder[k] == focus || !bakeable(w))) deep = k;
+		if (!w->shown) continue;
+		seen++;
+		if (!bakeable(w) || (zorder[k] == focus && seen <= LAYERS)) deep = k;
 	}
 	for (int k = 0; k < nz; k++) {
 		struct win *w = &wins[zorder[k]];
-		w->layered = w->shown && k <= deep && n < LAYERS;
-		n += w->layered;
+		w->layered = w->shown && k <= deep;
 	}
 }
 
@@ -472,7 +493,12 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 		pointer_check();
 		return 0;
 	case WM_TITLE: strncpy(w->title, c->text, sizeof w->title - 1); return 0;
-	case WM_ALPHA: w->alpha = q->a > 255 ? 255 : (uint32_t)q->a; return 0;
+	case WM_ALPHA: {
+		uint32_t a = q->a > 255 ? 255 : (uint32_t)q->a;
+		if (w->shown && bakeable(w) && a < 255 && need_layer_count() >= LAYERS) return MV_EBUSY;   /* it would need an 8th layer */
+		w->alpha = a;
+		return 0;
+	}
 	case WM_PALETTE: return 0;      /* CLUT8 windows: the palette of the focused one (О4.3, focus) */
 	case WM_RECT: {
 		mv_rect_t r = { (int16_t)w->x, (int16_t)w->y, (int16_t)w->w, (int16_t)w->h };
