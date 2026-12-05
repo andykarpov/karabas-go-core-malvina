@@ -779,7 +779,7 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 			if (x1 > x0 && y1 > y0) { struct brect b = { x0, y0, x1, y1 }; rect_add(&dmg, &b); }
 		}
 		return 0;
-	case WM_MOVE: w->maxed = 0; w->x = q->a; w->y = q->b; push(i, MV_EV_MOVE, q->a, q->b); pointer_check(); return 0;
+	case WM_MOVE: w->x = q->a; w->y = q->b; push(i, MV_EV_MOVE, q->a, q->b); w->maxed = 0; pointer_check(); return 0;
 	case WM_RESIZE:
 		if (q->a <= 0 || q->b <= 0 || q->a > 2047 || q->b > 2047) return MV_EINVAL;
 		w->maxed = 0;
