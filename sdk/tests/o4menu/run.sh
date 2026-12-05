@@ -12,7 +12,7 @@ trap 'rm -r -- "${T:?}"' EXIT
 passes() {   # $1 = .mvx: exactly one "O4MENU END 0 WRONG", no WRONG line, the kernel halts, no panic; the frame right
 	cp "$O4/font.img" "$T/font.img"
 	rm -f -- "$T"/m[12345]_000.png
-	(cd "$T" && timeout 120 "$EMU" --load "$1" --disk "$T/font.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/menu_out.txt" 2>&1) || true
+	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/font.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/menu_out.txt" 2>&1) || true
 	local o=$O4/menu_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O4MENU END' "$o")" = 1 ] \
 		&& grep -qx 'O4MENU END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
@@ -25,6 +25,7 @@ for k in 1 2 3 4 5; do cp "$T/m${k}_000.png" "$O4/menu_look$k.png"; done; echo "
 grep '^cost:\|^memory:' "$O4/menu_out.txt" | sed 's/^/o4menu: /'
 sed 's/^menucheck/o4menu/' "$O4/menu_frame.txt"
 
+[ -n "$O4_NO_MUTANTS" ] && exit 0   # О4.8: the TG68K runs (src/sim/soc/socemu) check the test and the frames only
 n=0
 mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	local src=$OS/$2 base=$(basename "$2") obj
@@ -73,4 +74,6 @@ mutant "a submenu's item after a plain one"    wm/wm.c 's/if (s->level == 2 \&\&
 mutant "a 9th title"                           wm/wm.c 's/++titles > 8/++titles > 9/'
 mutant "an item with no id"                    wm/wm.c 's/\&\& !(s->flags \& MV_MENU_SUB) \&\& !s->id) return MV_EINVAL;/\&\& 0) return MV_EINVAL;/'
 mutant "mv_win_menu_state ignored"             wm/wm.c 's/w->menu->it\[j\].flags = (uint16_t)/(void)(uint16_t)/'
+mutant "the bar kept when the focus goes to none" wm/wm.c 's/^\t\tbar_dirty = 1;                  \/\* no window next/\t\t(void)0; \/* no window next/'
+mutant "the Dock's line with no program"      wm/wm.c 's/^\tif (napps) mv_fill(base, \&(mv_rect_t){ (int16_t)(x + 1)/\tif (1) mv_fill(base, \&(mv_rect_t){ (int16_t)(x + 1)/'
 echo "o4menu: $n mutations of the menus caught"

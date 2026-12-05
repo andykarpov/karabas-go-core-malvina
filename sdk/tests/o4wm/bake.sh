@@ -11,7 +11,7 @@ trap 'rm -r -- "${T:?}"' EXIT
 
 passes() {   # $1 = .mvx: "O4BAKE END 0 WRONG", no WRONG line, the kernel halts, no panic; the frames right
 	rm -rf -- "${T:?}/shots"; mkdir "$T/shots"
-	(cd "$T/shots" && timeout 120 "$EMU" --load "$1" --frames 3000 --quiet --debug-fifo 8 > "$O4/bake_out.txt" 2>&1) || true
+	(cd "$T/shots" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --frames 3000 --quiet --debug-fifo 8 > "$O4/bake_out.txt" 2>&1) || true
 	local o=$O4/bake_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O4BAKE END' "$o")" = 1 ] \
 		&& grep -qx 'O4BAKE END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
@@ -23,6 +23,7 @@ grep -c ' ok$' "$O4/bake_out.txt" | sed 's/^/o4bake: /; s/$/ checks ok/'
 grep '^cost:' "$O4/bake_out.txt" | sed 's/^/o4bake: /'
 sed 's/^bakecheck/o4bake/' "$O4/bake_frames.txt"
 
+[ -n "$O4_NO_MUTANTS" ] && exit 0   # О4.8: the TG68K runs (src/sim/soc/socemu) check the test and the frames only
 n=0
 mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	local src=$OS/$2 base=$(basename "$2") obj

@@ -10,7 +10,7 @@ T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
 
 passes() {   # $1 = .mvx $2 = frame png: exactly one "O4WM END 0 WRONG", no WRONG line, the kernel halts, no panic
-	timeout 120 "$EMU" --load "$1" --frames 3000 --quiet --debug-fifo 8 --final-shot "$2" > "$O4/wm_out.txt" 2>&1 || true
+	timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --frames 3000 --quiet --debug-fifo 8 --final-shot "$2" > "$O4/wm_out.txt" 2>&1 || true
 	local o=$O4/wm_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O4WM END' "$o")" = 1 ] \
 		&& grep -qx 'O4WM END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o"
@@ -23,6 +23,7 @@ if [ "$UPD" = --update ]; then echo "$h" > "$HERE/frame.sha256"; echo "o4wm: fra
 elif [ "$h" = "$(cat "$HERE/frame.sha256" 2>/dev/null)" ]; then echo "o4wm: the frame matches";
 else echo "o4wm: FAILED: the frame differs ($O4/o4wm.png); look, then make o4wm UPDATE=--update"; exit 1; fi
 
+[ -n "$O4_NO_MUTANTS" ] && exit 0   # О4.8: the TG68K runs (src/sim/soc/socemu) check the test and the frames only
 n=0
 mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	local src=$OS/$2 base=$(basename "$2") obj

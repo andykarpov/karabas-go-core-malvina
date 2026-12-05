@@ -83,6 +83,33 @@ static void sd_edge(int wout_valid, uint8_t wout)
 	}
 }
 
+// the tests' console lines, as the emulator takes them (src/emu/machine.c, main.c): "EMU KEYS 4 4u ...",
+// "EMU MOUSE dx dy buttons wheel" - into the RTL INPUT ports, one per clock from the next clock on;
+// "EMU SHOTS n prefix" - the next n frames at the start of the blanking; "EMU GLIDE n dx dy buttons"
+struct pev { char kind; int a, b, c, d; };
+static std::vector<pev> pend;
+static char dline[256];
+static int dlen;
+static int shots_n, shots_k, glide_n, glide_dx, glide_dy, glide_b, glide_k, glide_trace;
+static char shots_prefix[200];
+static void emu_line(const char *l)
+{
+	if (!strncmp(l, "EMU KEYS ", 9)) {
+		const char *p = l + 9;
+		char *e;
+		for (long k; (k = strtol(p, &e, 0)), e != p; p = e) {
+			int up = *e == 'u';
+			if (up) e++;
+			pend.push_back({ 'k', (int)k, up, 0, 0 });
+		}
+	}
+	int n, a, b, c;
+	if (sscanf(l, "EMU SHOTS %d %199s", &n, shots_prefix) == 2) { shots_n = n; shots_k = 0; }
+	if (sscanf(l, "EMU GLIDE %d %d %d %d", &n, &a, &b, &c) == 4) { glide_n = n; glide_dx = a; glide_dy = b; glide_b = c; glide_k = 0; glide_trace = n + 3; }
+	int w;
+	if (sscanf(l, "EMU MOUSE %d %d %d %d", &a, &b, &c, &w) == 4) pend.push_back({ 'm', a, b, c, w });
+}
+
 // external request ports: answered after a few clocks
 static int vr_wait, gr_wait;
 
@@ -131,7 +158,11 @@ static void tick()
 	t->rtc_do = rtc_ram[rtc_a];
 	if (t->dbg_wr) {
 		if (t->dbg_data == 4 && !no_eot) stopped = 1;
-		else { putchar(t->dbg_data); fflush(stdout); }
+		else {
+			putchar(t->dbg_data); fflush(stdout);
+			if (t->dbg_data == '\n') { dline[dlen] = 0; emu_line(dline); dlen = 0; }
+			else if (dlen < (int)sizeof dline - 1) dline[dlen++] = (char)t->dbg_data;
+		}
 	}
 	clocks++;
 	if (prof && (clocks & 63) == 0) fprintf(prof, "%x\n", t->rootp->mv_soc__DOT__prof_pc);
@@ -224,10 +255,29 @@ int main(int argc, char **argv)
 		video_timing(M->mode_live, &H, &V, &lt, &lu);
 		double carry = 0;
 		for (M->line = 0; M->line < lt && !stopped; M->line++) {
-			if (M->line == V) { t->vbl = 1; tick(); t->vbl = 0; }
+			if (M->line == V) {
+				if (shots_n > 0) {      // "EMU SHOTS": this frame as the program left it (as the emulator)
+					int w, h;
+					char f[256];
+					snprintf(f, sizeof f, "%s_%03d.png", shots_prefix, shots_k++);
+					shots_n--;
+					video_render(rgb, &w, &h);
+					png_write(f, rgb, w, h);
+				}
+				t->vbl = 1; tick(); t->vbl = 0;
+			}
 			carry += lu * mhz / frame_div;
 			int c = (int)carry; carry -= c;
 			for (int k = 0; k < c && !stopped; k++) {
+				if (!pend.empty()) {    // the tests' input, one event a clock
+					pev e = pend.front();
+					pend.erase(pend.begin());
+					if (e.kind == 'k') { t->kbd_wr = 1; t->kbd_code = e.a; t->kbd_up = e.b; }
+					else { t->ms_wr = 1; t->ms_dx = (uint16_t)e.a; t->ms_dy = (uint16_t)e.b; t->ms_btn = e.c; t->ms_wheel = (uint16_t)e.d; }
+					tick();
+					t->kbd_wr = 0; t->ms_wr = 0;
+					continue;
+				}
 				tick();
 				if ((k & 255) == 0) {           // blitter end from the model
 					int was = M->blit_busy;
@@ -238,6 +288,15 @@ int main(int argc, char **argv)
 			}
 		}
 		video_latch();
+		if (glide_trace > 0) {          // "EMU GLIDE": what was latched, then the next step of the mouse
+			printf("GLIDE %d", glide_k++);
+			for (int i = 0; i < N_SPR; i++) printf(" S%d %u %d %d %06X", i, M->spr_live[i].ctrl & 1, M->spr_live[i].x, M->spr_live[i].y, M->spr_live[i].base);
+			for (int i = 0; i < N_WIN; i++) printf(" W%d %u %d %d", i, M->win_live[i].ctrl & 1, M->win_live[i].x, M->win_live[i].y);
+			printf("\n");
+			fflush(stdout);
+			glide_trace--;
+		}
+		if (glide_n > 0) { pend.push_back({ 'm', glide_dx, glide_dy, glide_b, 0 }); glide_n--; }
 	}
 	if (shot) {
 		int w, h;

@@ -12,7 +12,7 @@ trap 'rm -r -- "${T:?}"' EXIT
 passes() {   # $1 = .mvx: exactly one "O4DESK END 0 WRONG", no WRONG line, the kernel halts, no panic; the frame right
 	cp "$O4/font.img" "$T/font.img"
 	rm -f -- "$T/desk_000.png"
-	(cd "$T" && timeout 120 "$EMU" --load "$1" --disk "$T/font.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/desk_out.txt" 2>&1) || true
+	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/font.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/desk_out.txt" 2>&1) || true
 	local o=$O4/desk_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O4DESK END' "$o")" = 1 ] \
 		&& grep -qx 'O4DESK END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
@@ -25,6 +25,7 @@ cp "$T/desk_000.png" "$O4/desk_look.png" && echo "o4desk: a frame to look at: $O
 grep '^cost:\|^memory:' "$O4/desk_out.txt" | sed 's/^/o4desk: /'
 sed 's/^deskcheck/o4desk/' "$O4/desk_frame.txt"
 
+[ -n "$O4_NO_MUTANTS" ] && exit 0   # О4.8: the TG68K runs (src/sim/soc/socemu) check the test and the frames only
 n=0
 mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	local src=$OS/$2 base=$(basename "$2") obj
@@ -51,8 +52,9 @@ mutant "the bar's name kept after a focus"      wm/wm.c 's/^\tbar_dirty = 1;    
 mutant "a click on the bar is the desktop's"    wm/wm.c 's/if (u < 0 \&\& desk_on \&\& (cy < TOPH ||/if (u < 0 \&\& desk_on \&\& (0 ||/'
 mutant "minimise does nothing"                  wm/wm.c 's/else if (z == Z_MIN) minimise(i);/else (void)0;/'
 mutant "restored without a layer"               wm/wm.c 's/^\tif (!bakeable(w) \&\& need_layer_count() >= LAYERS) return MV_EBUSY;/\t(void)0;/'
-mutant "no dot under a program"                 wm/wm.c 's/mv_fill(base, \&(mv_rect_t){ (int16_t)(x + 22), (int16_t)(y + 50), 4, 3 }, DESK_DOCK_DOT);/(void)0;/'
-mutant "the minimised not in the Dock"          wm/wm.c 's/minis\[nmini++\] = (uint8_t)i;/(void)0;/'
+mutant "no dot under a program"                 wm/wm.c 's/mv_fill(base, \&(mv_rect_t){ (int16_t)(x + 14), (int16_t)(y + 27), 4, 2 }, DESK_DOCK_DOT);/(void)0;/'
+mutant "the minimised not kept to bring back"    wm/wm.c 's/minis\[nmini++\] = (uint8_t)i;/(void)0;/'
+mutant "the minimised drawn in the Dock again"  wm/wm.c 's/int32_t n = napps + 1, max/int32_t n = napps + nmini + 1, max/'
 mutant "the Dock's ground not restored"         wm/wm.c 's/^\tmv_copy(base, 0, DOCK_Y, strip,/\tif (0) mv_copy(base, 0, DOCK_Y, strip,/'
 mutant "the desktop's memory kept"              wm/wm.c 's/free_later(base); free_later(strip); free_later(icons);/(void)0;/'
 mutant "the clock not the time"                 wm/wm.c 's/int32_t m = (int32_t)((t \/ 60) % (24 \* 60));/int32_t m = 0;/'

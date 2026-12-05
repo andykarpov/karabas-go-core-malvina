@@ -44,7 +44,7 @@ def main():
         if p and p[0] in ('DESKCLOCK', 'DESKBAR', 'DESKDOCK'):
             val[p[0]] = p[1:]
         elif p and p[0] == 'DESKICONS':
-            val[p[0]] = [None if f == '-' else mvx_icon(os.path.join(mdir, f))[1] for f in p[1:]]
+            val[p[0]] = [None if f == '-' else DK.half48(mvx_icon(os.path.join(mdir, f))[0]) for f in p[1:]]
         elif p and p[0] == 'TABICON':
             own[bytes.fromhex(p[1])] = mvx_icon(os.path.join(mdir, p[2]))[0]
         elif p and p[0] == 'WINS2':

@@ -254,7 +254,7 @@ int32_t k_init_task(void *arg)
 	say("DESKCLOCK 18:05\n");
 	hex_of(C.pname, h);
 	say("DESKBAR %s\n", h);
-	say("DESKDOCK 3 0\n");
+	say("DESKDOCK 3\n");
 	win_line(&A, 0, 0);
 	win_line(&B, 0, 0);
 	win_line(&C, 1, 0);
@@ -347,7 +347,7 @@ int32_t k_init_task(void *arg)
 		for (int k = 0; k < 5; k++) hex_of(nm[k], hn[k]);
 		say("DESKCLOCK 18:05\n");
 		say("DESKBAR %s\n", hn[0]);
-		say("DESKDOCK 5 0\n");
+		say("DESKDOCK 5\n");
 		say("DESKICONS - - - icon_paint.mvx icon_clock.mvx\n");   /* the Dock's: in the order the first windows came */
 		say("TABICON %s icon_clock.mvx\n", hn[0]);
 		say("TABICON %s icon_paint.mvx\n", hn[1]);

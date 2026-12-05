@@ -12,7 +12,7 @@ trap 'rm -r -- "${T:?}"' EXIT
 passes() {   # $1 = .mvx: exactly one "O4UI END 0 WRONG", no WRONG line, the kernel halts, no panic; the frame right
 	cp "$O4/font.img" "$T/font.img"
 	rm -f -- "$T"/u*_000.png
-	(cd "$T" && timeout 120 "$EMU" --load "$1" --disk "$T/font.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/ui_out.txt" 2>&1) || true
+	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/font.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/ui_out.txt" 2>&1) || true
 	local o=$O4/ui_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O4UI END' "$o")" = 1 ] \
 		&& grep -qx 'O4UI END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
@@ -26,6 +26,7 @@ for k in 1 2 3 4 5 6 7 8 9 10 11; do cp "$T/u${k}_000.png" "$O4/ui_look$k.png"; 
 grep '^cost:\|^memory:' "$O4/ui_out.txt" | sed 's/^/o4ui: /'
 sed 's/^uicheck/o4ui/' "$O4/ui_frame.txt"
 
+[ -n "$O4_NO_MUTANTS" ] && exit 0   # О4.8: the TG68K runs (src/sim/soc/socemu) check the test and the frames only
 n=0
 mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	local src=$OS/$2 base=$(basename "$2") obj

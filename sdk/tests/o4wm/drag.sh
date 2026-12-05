@@ -11,7 +11,7 @@ trap 'rm -r -- "${T:?}"' EXIT
 
 passes() {   # $1 = .mvx: exactly one "O4DRAG END 0 WRONG", no WRONG line, the kernel halts, no panic; the frames right
 	cp "$O4/ev.img" "$T/ev.img"
-	(cd "$T" && timeout 120 "$EMU" --load "$1" --disk "$T/ev.img" --frames 3000 --quiet --debug-fifo 8 > "$O4/drag_out.txt" 2>&1) || true
+	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/ev.img" --frames 3000 --quiet --debug-fifo 8 > "$O4/drag_out.txt" 2>&1) || true
 	local o=$O4/drag_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O4DRAG END' "$o")" = 1 ] \
 		&& grep -qx 'O4DRAG END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
@@ -24,6 +24,7 @@ cp "$T/look_000.png" "$O4/drag_look.png" && echo "o4drag: a frame to look at: $O
 grep '^cost:\|^load:' "$O4/drag_out.txt" | sed 's/^/o4drag: /'
 sed 's/^dragcheck/o4drag/' "$O4/drag_frames.txt"
 
+[ -n "$O4_NO_MUTANTS" ] && exit 0   # О4.8: the TG68K runs (src/sim/soc/socemu) check the test and the frames only
 n=0
 mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	local src=$OS/$2 base=$(basename "$2") obj
@@ -55,4 +56,5 @@ mutant "the dragged window loses its layer" wm/wm.c 's/((zorder\[k\] == focus ||
 mutant "the drag off before the frame wait" wm/wm.c 's/^\tif (!memcmp(n, __mv_wm_hw, sizeof n)) { if (!same) in->drag = want; return; }/\tif (!same \&\& was) in->drag = 0;\n&/'
 mutant "a 4th sprite"                       wm/wm.c '/^static int32_t serve_sprite/,/^}/s/^\t\treturn MV_EBUSY;/\t\treturn 1;/'
 mutant "the sprites of the dead kept"       wm/wm.c 's/if (spr_owner\[k\] \&\& !__mv_alive(spr_owner\[k\])) {/if (0) {/'
+mutant "the VBL handler past the blanking"   kernel/drv.c 's/^\tuint16_t l = VID_LINE; /\twhile (VID_LINE \& 0x8000) ; uint16_t l = VID_LINE; /'
 echo "o4drag: $n mutations of the cursor / dragging caught"

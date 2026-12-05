@@ -9,6 +9,7 @@
 #   run_soc.sh o2         the libc module + MVX2 programs (О2): TG68K = emulator
 #   run_soc.sh o2proc     processes + the library registry (О2, sdk/tests/o2proc): TG68K = emulator, ~2.5 min
 #   run_soc.sh loader     the boot ROM loader on TG68K: AUTORUN.MVX runs from a FAT image and returns
+#   run_soc.sh build      only the SoC model (tb_soc; socemu runs it with the emulator's options: the О4 tests)
 #   run_soc.sh sdk        only the SDK runtime tests (sdk/tests/rttest N=20, libctest 5 round trips, ~0.5 s
 #                         of the machine): TG68K output = host output, bit for bit
 set -e
@@ -28,6 +29,7 @@ SOC=$B/obj/tb_soc
 EMU=$E/malvina-emu
 SW=$R/sw/build
 fail() { echo "FAIL: $*"; exit 1; }
+[ "$1" = build ] && { echo "tb_soc: $SOC"; exit 0; }
 
 if [ "$1" = sdk ]; then
 	make -s -C $R/../sdk $R/../build/sdk/crt0.o >/dev/null

@@ -146,6 +146,17 @@ static void start(struct cli *c)
 	while (!c->ready) mv_sleep_us(1000);
 	quiet(40);
 }
+extern mv_surface_t *__mv_wm_desk;
+static int bar_plain(void)               /* the top bar from the sign to the layout: its colour only */
+{
+	static uint16_t row[700];
+	uint16_t c = (uint16_t)((0xEC >> 3) << 11 | (0xEE >> 2) << 5 | (0xF2 >> 3));   /* DESK_BAR */
+	for (int y = 6; y < 20; y++) {
+		mv_get(__mv_wm_desk, &(mv_rect_t){ 32, (int16_t)y, 680, 1 }, row, 2 * 680);
+		for (int x = 0; x < 680; x++) if (row[x] != c) return 0;
+	}
+	return 1;
+}
 static int32_t cmd(struct cli *c, int what, int32_t a, int32_t b)
 {
 	c->ca = a; c->cb = b; c->cmd = what;
@@ -420,13 +431,13 @@ int32_t k_init_task(void *arg)
 	check("  then over A: A gets the moves, B none (no grab left)", find(&A, a0, MV_EV_MOUSE_MOVE, 200) >= 0 && count(&B, b0, MV_EV_MOUSE_MOVE) == 0, 1);
 
 	/* the Dock's tooltip */
-	point(400 - 48, 560, 0);
+	point(400 - 35, 580, 0);            /* the first of 2 programs: x0 337 + 12 + 16 */
 	quiet(300);
-	check("the pointer on the Dock: no tooltip at once", (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw[0].y == 514, 0);
+	check("the pointer on the Dock: no tooltip at once", (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw[0].y == 538, 0);
 	quiet(400);
-	check("  after 0.5 s: the tooltip over it (20 high, no shadow)", (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw[0].y == 514 && __mv_wm_hw[0].h == 20 && !(__mv_wm_hw[0].ctrl & WIN_SHADOW), 1);
+	check("  after 0.5 s: the tooltip over it (20 high, no shadow)", (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw[0].y == 538 && __mv_wm_hw[0].h == 20 && !(__mv_wm_hw[0].ctrl & WIN_SHADOW), 1);
 	point(400, 300, 0);
-	check("  the pointer away: gone", (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw[0].y == 514, 0);
+	check("  the pointer away: gone", (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw[0].y == 538, 0);
 
 	/* frames: the bar's menu with the pointer on "Копировать"; the submenu; B's context menu */
 	char h[130];
@@ -436,7 +447,7 @@ int32_t k_init_task(void *arg)
 	say("DESKCLOCK 09:30\n");
 	hex_of(A.pname, h);
 	say("DESKBAR %s\n", h);
-	say("DESKDOCK 2 0\n");
+	say("DESKDOCK 2\n");
 	say("DECOWIN 120 330 222 146 1 0 0 FFE8ECF0 %s\n", "D0A1D0B2D0BED0B9D181D182D0B2D0B0");
 	win_line(&B, 0, 0);
 	win_line(&A, 1, 0);
@@ -468,7 +479,7 @@ int32_t k_init_task(void *arg)
 	say("EMU SHOTS 1 m3\n");
 	quiet(100);
 	keys("41 41u");
-	point(400 - 48, 560, 0);
+	point(400 - 35, 580, 0);
 	quiet(700);
 	hex_of(B.pname, h);
 	say("MENUSHOT m5 tip 0 %s\n", h);   /* the Dock's first program: its name over it */
@@ -483,11 +494,28 @@ int32_t k_init_task(void *arg)
 	while (__mv_alive(B.t)) quiet(1);
 	quiet(80);
 	check("B's process ends with its context menu open: closed", menu_on(), 0);
+
+	/* the board (О4.8): the last focused window closed, no menu of its own (its process's shown): the bar emptied at once */
+	cmd(&A, C_HIDE, 0, 0);
+	cmd(&A, C_RAISE2, 0, 0);
+	quiet(10);
+	check("A's dialog focused, its main window hidden: the process's titles on the bar", bar_plain(), 0);
+	cmd(&A, C_CLOSE2, 0, 0);
+	quiet(10);
+	check("  the dialog closed, no window left: the bar's name and titles gone", bar_plain(), 1);
+	cmd(&A, C_RAISE, 0, 0);
+	quiet(10);
 	click_title(1);
 	mv_task_kill(A.t);
 	while (__mv_alive(A.t)) quiet(1);
 	quiet(80);
 	check("A's process ends with its bar's menu open: closed", menu_on(), 0);
+	{   /* the board (О4.8): no program left: the Dock's line gone, the trash alone (x0 = (800 - 12 - 32 - 6 - 12) / 2) */
+		uint16_t l, r;
+		mv_get(__mv_wm_desk, &(mv_rect_t){ 369 + 12 + 1, 580, 1, 1 }, &l, 2);
+		mv_get(__mv_wm_desk, &(mv_rect_t){ 369 + 12 + 3, 580, 1, 1 }, &r, 2);
+		check("  no program left: no line in the Dock", l == r, 1);
+	}
 	struct mv_mem_info m1 = mem();
 	check("  the memory back (SRAM)", m1.sram_free, m0.sram_free);
 	check("  the video memory back", m1.vram_free, m0.vram_free);

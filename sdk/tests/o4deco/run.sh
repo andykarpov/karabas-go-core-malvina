@@ -12,7 +12,7 @@ trap 'rm -r -- "${T:?}"' EXIT
 passes() {   # $1 = .mvx: exactly one "O4DECO END 0 WRONG", no WRONG line, the kernel halts, no panic; the frame right
 	cp "$O4/font.img" "$T/font.img"
 	rm -f -- "$T/deco_000.png" "$O4/deco_frame.txt"
-	(cd "$T" && timeout 120 "$EMU" --load "$1" --disk "$T/font.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/deco_out.txt" 2>&1) || true
+	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/font.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/deco_out.txt" 2>&1) || true
 	local o=$O4/deco_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O4DECO END' "$o")" = 1 ] \
 		&& grep -qx 'O4DECO END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
@@ -25,6 +25,7 @@ cp "$T/deco_000.png" "$O4/deco_look.png" && echo "o4deco: a frame to look at: $O
 grep '^cost:\|^memory:' "$O4/deco_out.txt" | sed 's/^/o4deco: /'
 sed 's/^decocheck/o4deco/' "$O4/deco_frame.txt"
 
+[ -n "$O4_NO_MUTANTS" ] && exit 0   # О4.8: the TG68K runs (src/sim/soc/socemu) check the test and the frames only
 n=0
 mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	local src=$OS/$2 base=$(basename "$2") obj
@@ -50,7 +51,8 @@ mutant "a hidden window's bar not repainted"    wm/wm.c 's/^\tdeco_paint(i);    
 mutant "VBL: the title dragged above the screen" kernel/drv.c 's/if (y < lo) y = lo;/(void)0;/'
 mutant "wm: the title dragged above the screen" wm/wm.c 's/drag_lo = title ? fy0 : -32768;/drag_lo = -32768;/'
 mutant "a button done released off it"          wm/wm.c 's/if (alive_win(i) \&\& hit(cx, cy, \&z) == i \&\& z == z0) deco_action(i, z);/if (alive_win(i)) deco_action(i, z0);/'
-mutant "no resize zone outside the border"     wm/wm.c 's/^#define EDGE_OUT 3/#define EDGE_OUT 0/'
+mutant "the resize zone outside as before (3)"  wm/wm.c 's/^#define EDGE_OUT 6/#define EDGE_OUT 3/'
+mutant "no grip inside the corner"             wm/wm.c 's/^\t\t\tif (!e \&\& x >= w->x + w->w - GRIP/\t\t\tif (0 \&\& x >= w->x + w->w - GRIP/'
 mutant "RESIZE while resizing"                  wm/wm.c 's/^\t\t\t\t\trsz = u; rsz_e = z \& 15; rsz_px = cx; rsz_py = cy;/\t\t\t\t\trsz = u; rsz_e = z \& 15; rsz_px = cx; rsz_py = cy; push(u, MV_EV_RESIZE, 0, 0);/'
 mutant "no least size"                          wm/wm.c 's/if (ch < mh) {/if (0) {/'
 mutant "the corners' shapes swapped"           wm/wm.c 's/? MV_CURSOR_SIZE_D1 : MV_CURSOR_SIZE_D2;/? MV_CURSOR_SIZE_D2 : MV_CURSOR_SIZE_D1;/'

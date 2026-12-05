@@ -12,7 +12,7 @@ trap 'rm -r -- "${T:?}"' EXIT
 passes() {   # $1 = .mvx: exactly one "O4TAB END 0 WRONG", no WRONG line, the kernel halts, no panic; the frame right
 	cp "$O4/font.img" "$T/font.img"
 	rm -f -- "$T"/t?_000.png "$O4/tab_frame.txt"
-	(cd "$T" && timeout 120 "$EMU" --load "$1" --disk "$T/font.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/tab_out.txt" 2>&1) || true
+	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/font.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/tab_out.txt" 2>&1) || true
 	local o=$O4/tab_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O4TAB END' "$o")" = 1 ] \
 		&& grep -qx 'O4TAB END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
@@ -25,6 +25,7 @@ for k in 1 2; do cp "$T/t${k}_000.png" "$O4/tab_look$k.png"; done; echo "o4tab: 
 grep '^cost:\|^memory:' "$O4/tab_out.txt" | sed 's/^/o4tab: /'
 sed 's/^tabcheck/o4tab/' "$O4/tab_frame.txt"
 
+[ -n "$O4_NO_MUTANTS" ] && exit 0   # О4.8: the TG68K runs (src/sim/soc/socemu) check the test and the frames only
 n=0
 mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	local src=$OS/$2 base=$(basename "$2") obj
@@ -58,9 +59,10 @@ mutant "the clipboard copied past the buffer"  wm/wm.c 's/uint32_t n = clip_len 
 mutant "the old record's memory kept"          wm/wm.c 's/^\t\tif (clip_data) mv_free(clip_data);$/\t\t(void)0;/'
 mutant "no size limit"                         wm/wm.c 's/|| bytes > CLIP_MAX) return MV_EINVAL;/) return MV_EINVAL;/'
 mutant "Alt+Tab: the common icon for all"        wm/wm.c 's/^\t\tif (ic) mv_blend(s, x + (SW_CELL - 48) \/ 2, 16, ic,/\t\tif (0) mv_blend(s, x + (SW_CELL - 48) \/ 2, 16, ic,/'
-mutant "the Dock: the common icon for all"       wm/wm.c 's/^\t\tif (ic) mv_blend(base, x + 4, y + 6, ic,/\t\tif (0) mv_blend(base, x + 4, y + 6, ic,/'
-mutant "no icon: an empty one, not the common"   wm/wm.c 's/if (src \&\& (s = mv_surface_new(48, 88/if ((s = mv_surface_new(48, 88/'
+mutant "the Dock: the common icon for all"       wm/wm.c 's/^\t\tif (ic) mv_blend(base, x + 4, y + 3, ic,/\t\tif (0) mv_blend(base, x + 4, y + 3, ic,/'
+mutant "no icon: an empty one, not the common"   wm/wm.c 's/if (src \&\& (s = mv_surface_new(48, 72/if ((s = mv_surface_new(48, 72/'
 mutant "the icons never freed"                   wm/wm.c 's/if (ics\[k\].proc == p) { if (ics\[k\].s) free_later(ics\[k\].s);/if (ics[k].proc == p) {/'
-mutant "the 40 x 40 from the 48 x 48's bytes"    wm/wm.c 's/mv_put(s, 0, 48, ic_tmp + 48 \* 48 \* 2, 40, 40, 80/mv_put(s, 0, 48, ic_tmp, 40, 40, 80/'
+mutant "the Dock's 24 from one pixel of four"    wm/wm.c 's/^\t\t\t\tfor (int k = 0; k < 4; k++) {/\t\t\t\tfor (int k = 0; k < 1; k++) {/'
+mutant "the Dock's 24: colours not by alpha"     wm/wm.c 's/sc\[0\] += (q\[0\] \& 15) \* a;/sc[0] += (q[0] \& 15) * (a ? 15 : 0);/'
 mutant "the loader's icon not kept"              exec/proc.c 's/procs\[id \& 0xFF\].started = 1; procs\[id \& 0xFF\].icon = icon;/procs[id \& 0xFF].started = 1;/'
 echo "o4tab: $n mutations of Alt+Tab and the clipboard caught"
