@@ -104,7 +104,6 @@ mutant "PATH: the first directory only"       exec/proc.c 's/while (cand \&\& \*
 mutant "FAT times: no zone on reading"        dos/fs.c 's/return local - tz_at(local - tz_at(local));/return local;/'
 mutant "FAT times: no zone on writing"        dos/fs.c 's/^\tt += tz_at(t);/\t(void)0;/'
 mutant "PATH: a directory stops the search"   exec/proc.c 's/if (r == MV_ENOTDIR || r == MV_EISDIR) r = MV_ENOENT;/if (r == MV_ENOTDIR) r = MV_ENOENT;/'
-mutant "/ram: VRAM_BANK not put back"         dos/fs.c 's/^\t\tVID_VRAM_BANK = bank;/\t\t(void)bank;/'
 mutant "/ram: VRAM_BANK not set"              dos/fs.c 's/^\t\tVID_VRAM_BANK = (uint16_t)(a >> 22);/\t\t(void)0;/'
 mutant "/ram: not in one bank"                dos/fs.c 's/mv_vram_alloc(RAM_BYTES, MV_VRAM_SURFACE)/mv_vram_alloc(RAM_BYTES, 0)/'
 mutant "/ram: info takes the memory"          dos/fs.c 's/if (d != RAMV) media_poll();/if (d != RAMV) media_poll(); else ram_ready();/'

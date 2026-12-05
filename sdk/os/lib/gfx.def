@@ -5,7 +5,7 @@ include "os/gfx_types.h"
 
 # --- surfaces (owned by the task like memory)
 1 mv_surface_t *mv_surface_new(uint32_t w, uint32_t h, uint32_t format, uint32_t flags)  # NULL: no video memory
-2 void mv_surface_free(mv_surface_t *s)
+2 void mv_surface_free(mv_surface_t *s)  # only one this process made (a window's is the server's: left whole)
 3 mv_err_t mv_surface_info(mv_surface_t *s, struct mv_surface_info *info)
 4 void *mv_surface_lock(mv_surface_t *s)  # a CPU pointer to the top-left pixel (stride from info); waits for the blitter; keep it short
 5 void mv_surface_unlock(mv_surface_t *s)
@@ -17,7 +17,7 @@ include "os/gfx_types.h"
 9 void mv_copy(mv_surface_t *dst, int32_t x, int32_t y, mv_surface_t *src, const mv_rect_t *from)  # RGB565 -> RGB565, overlap allowed
 10 void mv_copy_key(mv_surface_t *dst, int32_t x, int32_t y, mv_surface_t *src, const mv_rect_t *from, uint32_t key)  # pixels = key (RGB565) skipped
 11 void mv_blend(mv_surface_t *dst, int32_t x, int32_t y, mv_surface_t *src, const mv_rect_t *from)  # src ARGB4444 over dst
-12 void mv_mask(mv_surface_t *dst, int32_t x, int32_t y, mv_surface_t *src, const mv_rect_t *from, mv_color_t c)  # src A4: c through the mask
+12 void mv_mask(mv_surface_t *dst, int32_t x, int32_t y, mv_surface_t *src, const mv_rect_t *from, mv_color_t c)  # src A4: c through the mask; from an odd column (also after clipping) that column is skipped
 13 void mv_sync(void)  # wait until the blitter has done everything this task started
 
 # --- CPU drawing (any format; RGB565 colours are converted, CLUT8 takes the index in the low byte)
@@ -28,8 +28,8 @@ include "os/gfx_types.h"
 18 mv_err_t mv_get(mv_surface_t *src, const mv_rect_t *r, void *pixels, uint32_t stride)  # to SRAM, the surface's format
 
 # --- fonts (files in /disk/System/Fonts; glyphs cached in video memory, shared by all tasks)
-19 mv_font_t *mv_font_open(const char *name, uint32_t px, uint32_t flags)  # "DejaVu Sans", 14, MV_FONT_BOLD; NULL: none
-20 void mv_font_close(mv_font_t *f)
+19 mv_font_t *mv_font_open(const char *name, uint32_t px, uint32_t flags)  # "Liberation Sans", 14, MV_FONT_BOLD; name NULL: the system's; the nearest size; NULL + errno: none
+20 void mv_font_close(mv_font_t *f)  # the font stays in the system's cache (OS-API 47)
 21 void mv_font_metrics(mv_font_t *f, struct mv_font_metrics *m)
 22 int32_t mv_text(mv_surface_t *s, mv_font_t *f, int32_t x, int32_t y, const char *utf8, int32_t bytes, mv_color_t c)  # y = baseline; bytes -1: to the 0; the advance
 23 int32_t mv_text_width(mv_font_t *f, const char *utf8, int32_t bytes)

@@ -73,6 +73,8 @@ struct mv_event {
 #define MV_CURSOR_MOVE  4
 #define MV_CURSOR_SIZE_H 5
 #define MV_CURSOR_SIZE_V 6
+#define MV_CURSOR_SIZE_D1 7            /* О4.7: the diagonal from the top left to the bottom right */
+#define MV_CURSOR_SIZE_D2 8            /* from the top right to the bottom left */
 #define MV_CURSOR_NONE  255
 
 struct mv_screen_info {

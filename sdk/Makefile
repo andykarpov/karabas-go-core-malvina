@@ -93,6 +93,13 @@ check: all $(EMU)
 	@$(MAKE) -s o3cut
 	@$(MAKE) -s o3sd2
 	@$(MAKE) -s o3board
+	@$(MAKE) -s o4gfx
+	@$(MAKE) -s o4wm
+	@$(MAKE) -s o4ev
+	@$(MAKE) -s o4bake
+	@$(MAKE) -s o4drag
+	@$(MAKE) -s o4font
+	@$(MAKE) -s o4deco
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -342,6 +349,22 @@ $(KB)/%.o: os/exec/%.c os/exec/libs.h os/exec/mvx2load.h os/exec/pack.h $(KHDR) 
 	$(CC) $(KCFLAGS) -Ios/exec -c -o $@ $<
 $(KB)/dos_table.o: $(KB)/dos.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/dos_table.S
+# gfx (О4.1): a built-in library, every slot written (fonts / images answer "none" until О4.6)
+$(KB)/gfx.h: os/lib/gfx.def tools/mklib.py
+	@mkdir -p $(KB)
+	@python3 tools/mklib.py $< $(KB) >/dev/null
+$(KB)/gfx_table.o: $(KB)/gfx.h
+	$(CC) $(ARCH) -c -o $@ $(KB)/gfx_table.S
+$(KB)/gfx.o: os/gfx/gfx.c $(KHDR) $(KB)/exec.h $(KB)/gfx.h
+	$(CC) $(KCFLAGS) -c -o $@ $<
+# wm (О4.2): the window server task and a built-in library (events, cursor, sprites, clipboard: later)
+$(KB)/wm.h: os/lib/wm.def tools/mklib.py
+	@mkdir -p $(KB)
+	@python3 tools/mklib.py $< $(KB) >/dev/null
+$(KB)/wm_table.o: $(KB)/wm.h
+	$(CC) $(ARCH) -c -o $@ $(KB)/wm_table.S
+$(KB)/wm.o: os/wm/wm.c os/wm/wmsrv.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h
+	$(CC) $(KCFLAGS) -Ios/wm -c -o $@ $<
 # dos's fs task (О3): FatFs with the OS's own ffconf.h (os/dos), in the kernel image
 DOSHDR  := os/dos/fs.h os/dos/ffconf.h $(FATFS)/ff.h $(FATFS)/diskio.h
 # (-Ios/dos first: CFLAGS has -Ifs, the SDK's own ffconf.h - one volume, 8 locks, no exFAT)
@@ -353,7 +376,7 @@ $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
            $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/dos_table.o \
-           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o
+           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/wm_table.o $(KB)/wm.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
 # the vbcc half of ktest: exec from vbcc code (+ the helper shim of tests/abitest)
@@ -623,6 +646,101 @@ O3CUT_STEP ?= 3
 o3cut: $(O3)/o3cut.mvx $(O3)/disk.img $(EMU) tests/o3fs/cut.sh tests/o3fs/cutcheck.py
 	@tests/o3fs/cut.sh $(O3) $(EMU) $(O3CUT_STEP)
 .PHONY: o3cut
+# О4.2 o4wm: the window server's slice (tests/o4wm); the last scene's frame by hash
+O4      := $(B)/o4
+O4WS    := tests/o4wm
+$(O4)/winprog.mvx: $(O4WS)/winprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O4)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/winprog.o $<
+	$(O2LD) -o $(O4)/winprog.elf $(OP)/crt0.o $(O4)/winprog.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld
+	python3 tools/mkmvx2.py $(O4)/winprog.elf $@ --name winprog --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp >/dev/null
+$(O4)/pack.pak: $(O2)/c.mvx $(O4)/winprog.mvx tools/mkpack.py
+	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx winprog=$(O4)/winprog.mvx >/dev/null
+$(O4)/o4wm.mvx: $(O4WS)/wmmain.c tests/o3fs/blobs.S $(O4)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/wmmain.o $(O4WS)/wmmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/pack.pak"' -c -o $(O4)/blobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o4wm.elf $(KOBJ) $(O4)/wmmain.o $(O4)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4wm.elf $@ --cross $(CROSS) >/dev/null
+$(O4)/ev.img: $(O4)/winprog.mvx
+	@rm -f -- $@
+	@mkfs.fat -C -F 16 -n O4EV $@ 16384 >/dev/null
+	@MTOOLS_SKIP_CHECK=1 mcopy -i $@ $< ::winprog.mvx
+$(O4)/o4ev.mvx: $(O4WS)/evmain.c tests/o3fs/blobs.S $(O4)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/evmain.o $(O4WS)/evmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/pack.pak"' -c -o $(O4)/blobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o4ev.elf $(KOBJ) $(O4)/evmain.o $(O4)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4ev.elf $@ --cross $(CROSS) >/dev/null
+o4ev: $(O4)/o4ev.mvx $(O4)/o4wm.mvx $(O4)/ev.img $(EMU)
+	@tests/o4wm/ev.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/evmain.o $(O4)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o4ev
+$(O4)/o4drag.mvx: $(O4WS)/dragmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/dragmain.o $(O4WS)/dragmain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o4drag.elf $(KOBJ) $(O4)/dragmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4drag.elf $@ --cross $(CROSS) >/dev/null
+o4drag: $(O4)/o4drag.mvx $(O4)/ev.img $(EMU) tests/o4wm/dragcheck.py
+	@tests/o4wm/drag.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/dragmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o4drag
+$(O4)/o4bake.mvx: $(O4WS)/bakemain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/bakemain.o $(O4WS)/bakemain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o4bake.elf $(KOBJ) $(O4)/bakemain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4bake.elf $@ --cross $(CROSS) >/dev/null
+# О4.6 o4font: fonts from disk, the glyph cache (tests/o4font); os-fonts: the system set (fonts/, committed)
+O4FS    := tests/o4font
+os-fonts:
+	python3 tools/mkmvf.py --set fonts
+.PHONY: os-fonts
+$(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py
+	@mkdir -p $(O4)/badfonts
+	@python3 $(O4FS)/badfonts.py fonts/LiberationSans-13.mvf $(O4)/badfonts
+	@rm -f -- $@
+	@mkfs.fat -C -F 16 -n O4FONT $@ 16384 >/dev/null
+	@MTOOLS_SKIP_CHECK=1 mmd -i $@ ::System ::System/Fonts
+	@MTOOLS_SKIP_CHECK=1 mcopy -i $@ fonts/*.mvf $(O4)/badfonts/*.mvf ::System/Fonts
+$(O4)/o4font.mvx: $(O4FS)/fontmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/fontmain.o $(O4FS)/fontmain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o4font.elf $(KOBJ) $(O4)/fontmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4font.elf $@ --cross $(CROSS) >/dev/null
+o4font: $(O4)/o4font.mvx $(O4)/font.img $(EMU) $(O4FS)/fontcheck.py
+	@$(O4FS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/fontmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o4font
+# О4.7 o4deco: frames and title bars (tests/o4deco)
+O4DS    := tests/o4deco
+$(O4)/o4deco.mvx: $(O4DS)/decomain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h os/wm/frame.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/decomain.o $(O4DS)/decomain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o4deco.elf $(KOBJ) $(O4)/decomain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4deco.elf $@ --cross $(CROSS) >/dev/null
+o4deco: $(O4)/o4deco.mvx $(O4)/font.img $(EMU) $(O4DS)/decocheck.py $(O4FS)/mvfdraw.py
+	@$(O4DS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/decomain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o4deco
+o4bake: $(O4)/o4bake.mvx $(EMU) tests/o4wm/bakecheck.py
+	@tests/o4wm/bake.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/bakemain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o4bake
+o4wm: $(O4)/o4wm.mvx $(EMU)
+	@tests/o4wm/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/wmmain.o $(O4)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(UPDATE)
+.PHONY: o4wm
+# О4.1 o4gfx: gfx under preemption and death (tests/o4gfx)
+O4S     := tests/o4gfx
+$(O4)/o4gfx.mvx: $(O4S)/gfxmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O4)/gfxmain.o $(O4S)/gfxmain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o4gfx.elf $(KOBJ) $(O4)/gfxmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4gfx.elf $@ --cross $(CROSS) >/dev/null
+o4gfx: $(O4)/o4gfx.mvx $(EMU)
+	@tests/o4gfx/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/gfxmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o4gfx
 o3fs: $(O3)/o3fs.mvx $(O3)/disk.img $(EMU)
 	@chmod +x tests/o3fs/run.sh
 	@tests/o3fs/run.sh $(O3) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \

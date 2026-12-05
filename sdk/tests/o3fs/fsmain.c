@@ -637,7 +637,7 @@ int32_t k_init_task(void *arg)
 	mv_unlink("/disk/o.txt");
 	check("  memory back", sram_free(), m0);
 
-	/* /ram (О3.7): 4 MB of video memory at its first use; the machine's VRAM_BANK is put back */
+	/* /ram (О3.7): 4 MB of video memory at its first use; the program keeps its own VRAM_BANK (per task, О4) */
 	struct mv_mem_info mi = { sizeof mi };
 	mv_mem_info(&mi);
 	uint32_t vfree0 = mi.vram_free;
@@ -650,8 +650,10 @@ int32_t k_init_task(void *arg)
 	check("  no video memory taken for asking", mi.vram_free, vfree0);
 	uint32_t vtest = mv_vram_alloc(0x300020, 0);    /* video memory in use before /ram: not at a bank's start */
 	check("a program's 3 MB + 32 of video memory", vtest != 0xFFFFFFFFu, 1);
-	VID_VRAM_BANK = 5;                      /* a program's own: its bank and its bytes there stay */
 	volatile uint32_t *win = (volatile uint32_t *)0x800000;
+	VID_VRAM_BANK = (uint16_t)(vtest >> 22);  /* the first 64 KB of its block: a pattern that must stay */
+	for (uint32_t i = 0; i < 16384; i++) win[((vtest & 0x3FFFFFu) >> 2) + i] = i * 2654435761u;
+	VID_VRAM_BANK = 5;                      /* a program's own: its bank and its bytes there stay */
 	win[0] = 0x12345678u;
 	win[1] = 0x9ABCDEF0u;
 	check("read big.bin for /ram", read_all("/disk/big.bin", big, BIG, BIG), BIG);
@@ -681,6 +683,11 @@ int32_t k_init_task(void *arg)
 	check("  unlink it", mv_unlink("/ram/huge.bin"), 0);
 	check("  VRAM_BANK still the program's", VID_VRAM_BANK, 5);
 	check("  its bytes in the window untouched", win[0] == 0x12345678u && win[1] == 0x9ABCDEF0u, 1);
+	VID_VRAM_BANK = (uint16_t)(vtest >> 22);
+	int vok = 1;
+	for (uint32_t i = 0; i < 16384; i++) vok &= win[((vtest & 0x3FFFFFu) >> 2) + i] == i * 2654435761u;
+	VID_VRAM_BANK = 5;
+	check("  its other video memory untouched (fs writes /ram in its own bank)", vok, 1);
 	mv_mem_info(&mi);
 	check("  4 MB of video memory taken", vfree0 - mi.vram_free, 0x400000 + 0x300020);
 	check("  mkdir /ram/d, a file in it", mv_mkdir("/ram/d", 0755) == 0 && (rf = mv_open("/ram/d/Привет.txt", MV_O_WRONLY | MV_O_CREAT, 0644)) >= 3 &&

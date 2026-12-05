@@ -39,6 +39,16 @@ static mv_tid_t spawn(int32_t (*fn)(void *), void *arg, int pri, const char *nam
 	return mv_task_spawn(&sp);
 }
 
+/* О4: VIDEO.VRAM_BANK belongs to the task: set its own, then many switches (0: right) */
+static int32_t own_bank(void *arg)
+{
+	uint16_t b = (uint16_t)(uint32_t)arg;
+	VID_VRAM_BANK = b;
+	int wrong = 0;
+	for (int i = 0; i < 200; i++) { mv_yield(); if (VID_VRAM_BANK != b) wrong++; }
+	return wrong;
+}
+
 static int32_t join(mv_tid_t t)
 {
 	int32_t code = -999;
@@ -522,6 +532,31 @@ int32_t k_init_task(void *arg)
 	mv_mem_info(&vm1);
 	check("vram: all free again", vm1.vram_free, vm0.vram_free);
 	check("vram: 32 MB", vm1.vram_total, 32 << 20);
+
+	/* О4: a block freed while the blitter runs is not given again until the blitter is idle */
+	uint32_t vf = mv_vram_alloc(960000, MV_VRAM_SURFACE);
+	while (BLT_STATUS & 1) ;
+	BLT_DST = vf; BLT_DSTRIDE = 1600; BLT_W = 800; BLT_H = 600; BLT_COLOR = 0xFF123456u; BLT_CMD = 1;
+	int busy = BLT_STATUS & 1;
+	mv_vram_free(vf);
+	uint32_t vg = mv_vram_alloc(960000, MV_VRAM_SURFACE);
+	check("vram freed under a running blitter: not given again", busy && vg != vf, 1);
+	mv_vram_free(vg);
+	while (BLT_STATUS & 1) ;
+	mv_mem_info(&vm1);
+	check("  free once the blitter is idle", vm1.vram_free, vm0.vram_free);
+	check("  then given again", (vg = mv_vram_alloc(960000, MV_VRAM_SURFACE)) == vf, 1);
+	mv_vram_free(vg);
+
+	/* О4: the CPU's window into video memory (VRAM_BANK) is per task */
+	VID_VRAM_BANK = 5;
+	mv_tid_t tb2 = spawn(own_bank, (void *)2, MV_PRI_NORMAL, "bank2", 0, 0), tb6 = spawn(own_bank, (void *)6, MV_PRI_NORMAL, "bank6", 0, 0);
+	int wrong = 0;
+	for (int i = 0; i < 200; i++) { mv_yield(); if (VID_VRAM_BANK != 5) wrong++; }
+	check("VRAM_BANK per task: two tasks with their own, switching", join(tb2) + join(tb6) + wrong, 0);
+	VID_VRAM_BANK = 0;
+	check("  the blitter's lock is there (a system semaphore)", K_PUB->blit_sem != 0 && mv_sem_try(K_PUB->blit_sem) == 0, 1);
+	mv_sem_release(K_PUB->blit_sem);
 
 	/* the wall clock */
 	int64_t now = mv_clock();

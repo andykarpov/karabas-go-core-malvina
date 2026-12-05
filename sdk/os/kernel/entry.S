@@ -8,6 +8,8 @@
 	.equ	CTX_USP, 60
 	.equ	CTX_PC, 64
 	.equ	CTX_SR, 68
+	.equ	CTX_BANK, 70		| the task's VIDEO.VRAM_BANK (О4): the CPU window into video memory is per task
+	.equ	VRAM_BANK, 0xE10008
 	.equ	K_CUR, 0x408		| k_pub.cur (kernel.h: struct k_pub at 0x400)
 #include "kcalls.h"
 
@@ -43,6 +45,7 @@ _start:
 	move.l	%a1,CTX_USP(%a0)
 	move.w	(%sp)+,CTX_SR(%a0)
 	move.l	(%sp)+,CTX_PC(%a0)
+	move.w	VRAM_BANK,CTX_BANK(%a0)
 	.endm
 
 | back to user mode: k_schedule picks k_pub.cur, its registers and a frame for rte
@@ -52,6 +55,7 @@ k_resume:
 	lea	k_sstack_top,%sp
 	jsr	k_schedule
 	move.l	K_CUR,%a0
+	move.w	CTX_BANK(%a0),VRAM_BANK
 	move.l	CTX_PC(%a0),-(%sp)
 	move.w	CTX_SR(%a0),-(%sp)
 	move.l	CTX_USP(%a0),%a1

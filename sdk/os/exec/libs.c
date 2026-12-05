@@ -22,7 +22,7 @@
 #include "libs.h"
 #include "pack.h"
 
-extern const uint8_t __lib_table_exec[], __lib_table_dos[];
+extern const uint8_t __lib_table_exec[], __lib_table_dos[], __lib_table_gfx[], __lib_table_wm[];
 void __mv_pause_us(uint32_t us);
 
 #define L_MAX 16
@@ -62,8 +62,8 @@ static void init(void)
 {
 	if (ready) return;
 	ready = 1;
-	const uint8_t *t[2] = { __lib_table_exec, __lib_table_dos };
-	for (int i = 0; i < 2; i++) {
+	const uint8_t *t[4] = { __lib_table_exec, __lib_table_dos, __lib_table_gfx, __lib_table_wm };
+	for (int i = 0; i < 4; i++) {
 		libs[i].state = L_READY;
 		libs[i].waits = -1;
 		libs[i].flags = MVX2_F_LIBRARY | MVX2_F_RESIDENT;

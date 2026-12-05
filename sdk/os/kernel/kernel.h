@@ -47,7 +47,7 @@ struct k_ctx {                          /* entry.S knows these offsets */
 	uint32_t usp;                   /* 60 */
 	uint32_t pc;                    /* 64 */
 	uint16_t sr;                    /* 68 */
-	uint16_t pad;
+	uint16_t bank;                  /* 70: VIDEO.VRAM_BANK of the task (О4: saved / set by entry.S) */
 };
 
 struct k_task {
@@ -106,8 +106,48 @@ struct k_pub {                          /* at 0x000400, fixed layout: exec and d
 	volatile mv_tid_t blk_task;     /* dos's fs task (О3): the BLK interrupt signals it blk_mask */
 	volatile uint32_t blk_mask;
 	volatile uint32_t ended;        /* + 1 at the end of every task: fs looks for dead owners only after one */
+	void *blit_sem;                 /* О4: the blitter's lock, a semaphore of the system (gfx); never deleted */
+	volatile mv_tid_t input_task;   /* О4.3: wm's task; the INPUT interrupt signals it input_mask */
+	volatile uint32_t input_mask;
+	struct k_input *input;          /* the ring the INPUT interrupt fills (drv.c) */
+	void *font_sem;                 /* О4.6: the font cache's lock (gfx), as blit_sem */
+};
+
+/* О4.3: input as the interrupt saw it. One producer (the INPUT interrupt: it writes an entry, then head),
+ * one consumer (wm: it reads an entry, then tail). Full: a key is lost (lost + 1); the mouse waits - its
+ * counters are absolute, the next entry carries the whole motion and the buttons as they are then. */
+#define K_INPUT_N 64
+struct k_input_ev {
+	uint8_t type;                   /* K_IN_KEY, K_IN_MOUSE */
+	uint8_t buttons;                /* MOUSE: the buttons now */
+	uint16_t key;                   /* KEY: KBD_DATA (bit 15 = released) */
+	int16_t dx, dy, wheel;          /* MOUSE: since the previous entry */
+	int16_t x, y;                   /* MOUSE: the pointer after it (clamped to the screen by the interrupt) */
+	uint16_t pad;
+	uint32_t us;                    /* SYS.US when the interrupt saw it */
+};
+#define K_IN_KEY 1
+#define K_IN_MOUSE 2
+/* О4.5: the pointer, the cursor (sprite 0) and a dragged window are the interrupts' own: INPUT moves the
+ * pointer, VBL writes sprite 0 and the dragged layer every frame, so they follow the mouse however busy
+ * wm is. wm cannot mask interrupts: each state it gives is one long written last (VBL, level 4, may come
+ * inside INPUT, level 2), and a cursor record is never changed while published. */
+#define K_CUR_N 16
+struct k_cursor { uint32_t base; int16_t hx, hy; };
+struct k_input {
+	volatile uint16_t head, tail;
+	volatile uint32_t lost;
+	struct k_input_ev ev[K_INPUT_N];
+	volatile uint32_t screen;       /* w << 16 | h from wm; 0: the pointer stays (before wm) */
+	volatile uint32_t pos;          /* the pointer: x << 16 | y */
+	volatile uint32_t cur;          /* bit 31 shown, bits 3-0 the record in ctab */
+	volatile uint32_t drag;         /* bit 31 on, bits 26-24 the layer, 23-12 / 11-0 the pointer's offset in it */
+	struct k_cursor ctab[K_CUR_N];
+	volatile uint32_t vbls, vbl_us;         /* VBL handlers run, their time (SYS.US) */
+	volatile uint32_t dlim;         /* О4.7: bit 31 on, bits 15-0 the dragged layer's lowest y (a title stays reachable); written before drag */
 };
 #define K_PUB ((struct k_pub *)0x400)
+void k_input_init(void);
 
 /* kernel internals */
 void k_schedule(void);                  /* entry.S, with interrupts masked */
