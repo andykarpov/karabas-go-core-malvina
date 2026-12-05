@@ -139,7 +139,8 @@ int32_t k_init_task(void *arg)
 	check("dos: slots of the table", dos[0], 38);
 	check("dos: mv_exec / proc_wait / getenv / setenv / args there", dos[29] && dos[30] && dos[31] && dos[32] && dos[33], 1);
 	check("dos: every slot has a function (the later ones answer MV_ENOSYS)", dos[11] && dos[28] && dos[34] && dos[37], 1);
-	check("  mv_pipe (О5): MV_ENOSYS", ((mv_err_t (*)(int32_t *))dos[34])(0), MV_ENOSYS);
+	check("  mv_pipe (О5.1) by its slot: NULL MV_EFAULT", ((mv_err_t (*)(int32_t *))dos[34])(0), MV_EFAULT);
+	check("  mv_pty_open (О5.2): MV_ENOSYS", ((mv_err_t (*)(int32_t *, int32_t *))dos[35])(0, 0), MV_ENOSYS);
 	check("built-in libraries (exec, dos, gfx, wm, ui)", nlibs(), 5);
 	/* the start of the OS: c is resident, loaded once, never unloaded (spec correction 35) */
 	check("the OS's start loads c", __mv_lib_preload("c"), 0);

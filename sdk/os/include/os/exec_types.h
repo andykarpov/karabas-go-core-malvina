@@ -50,6 +50,7 @@ struct mv_task_info {
 #define MV_SIG_TIMER    (1u << 2)       /* mv_timer_* */
 #define MV_SIG_WINDOW   (1u << 3)       /* an event for one of its windows (wm) */
 #define MV_SIG_IO       (1u << 4)       /* a descriptor became ready (dos: mv_poll) */
+#define MV_SIG_WINCH    (1u << 7)       /* its terminal changed its size (mv_tty_get; correction 55); inside: 5 dos, 6 wm, 8 pipes */
 #define MV_SIG_USER_FIRST 16
 
 /* A message: the header of anything sent to a port; the payload follows it. */

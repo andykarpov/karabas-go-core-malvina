@@ -17,6 +17,13 @@
 #define MV_O_NONBLOCK 0x4000            /* pipes, terminals: a read with nothing ready gives MV_EAGAIN */
 #define MV_O_CLOEXEC  0x40000           /* not inherited by mv_exec (picolibc _FNOINHERIT) */
 
+/* mv_fcntl (correction 55): picolibc's numbers */
+#define MV_F_GETFD    1
+#define MV_F_SETFD    2
+#define MV_F_GETFL    3
+#define MV_F_SETFL    4                 /* MV_O_NONBLOCK only */
+#define MV_FD_CLOEXEC 1
+
 #define MV_SEEK_SET 0
 #define MV_SEEK_CUR 1
 #define MV_SEEK_END 2

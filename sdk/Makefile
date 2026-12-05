@@ -105,6 +105,7 @@ check: all $(EMU)
 	@$(MAKE) -s o4menu
 	@$(MAKE) -s o4tab
 	@$(MAKE) -s o4ui
+	@$(MAKE) -s o5pipe
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -388,7 +389,7 @@ $(KB)/ff.o: $(FATFS)/ff.c $(DOSHDR)
 $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
-           $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/dos_table.o \
+           $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/stream.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/dos_table.o \
            $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/wm_table.o $(KB)/wm.o \
            $(KB)/ui_table.o $(KB)/ui.o
 $(KB)/exec_table.o: $(KB)/exec.h
@@ -828,6 +829,26 @@ o4gfx: $(O4)/o4gfx.mvx $(EMU)
 	@tests/o4gfx/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/gfxmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o4gfx
+# o5pipe (О5.1): pipes in one process, between threads and the shell's way between programs
+O5P := $(ROOT)/build/o5pipe
+O5PS := tests/o5pipe
+$(O5P)/pipeprog.mvx: $(O5PS)/pipeprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O5P)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O5P)/pipeprog.o $<
+	$(O2LD) -o $(O5P)/pipeprog.elf $(OP)/crt0.o $(O5P)/pipeprog.o $(OPIMP)
+	python3 tools/mkmvx2.py $(O5P)/pipeprog.elf $@ --name pipeprog --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
+$(O5P)/disk.img: $(O5PS)/mkimg.sh $(O5P)/pipeprog.mvx
+	$(O5PS)/mkimg.sh $@ $(O5P)/pipeprog.mvx
+$(O5P)/o5pipe.mvx: $(O5PS)/pipemain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
+	@mkdir -p $(O5P)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O5P)/pipemain.o $(O5PS)/pipemain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(O5P)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O5P)/o5pipe.elf $(KOBJ) $(O5P)/pipemain.o $(O5P)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O5P)/o5pipe.elf $@ --cross $(CROSS) >/dev/null
+o5pipe: $(O5P)/o5pipe.mvx $(O5P)/disk.img $(EMU)
+	@tests/o5pipe/run.sh $(O5P) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O5P)/pipemain.o $(O5P)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o5pipe
 o3fs: $(O3)/o3fs.mvx $(O3)/disk.img $(EMU)
 	@chmod +x tests/o3fs/run.sh
 	@tests/o3fs/run.sh $(O3) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \

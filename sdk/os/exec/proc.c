@@ -25,6 +25,9 @@ int32_t __mv_reap(mv_tid_t t, int32_t *code);
 int32_t __mv_detach(mv_tid_t t);
 uint32_t __mv_con_of(mv_tid_t proc);
 void __mv_con_set(mv_tid_t proc, uint32_t mask);
+uint32_t __mv_loc_of(mv_tid_t proc);
+int __mv_stream_peek(int32_t fd, uint8_t *obj, uint8_t *side, uint8_t *gen);
+mv_err_t __mv_stream_adopt(int32_t i, uint8_t obj, uint8_t side, uint8_t gen);
 int32_t __mv_fs_realdir(const char *path, char *buf, uint32_t size);
 mv_err_t __mv_fs_inherit(const int32_t *map, const char *dir);
 mv_err_t __mv_fs_fstat(int32_t fd, struct mv_stat *st);
@@ -41,6 +44,7 @@ struct pblk {                           /* owned by the process's first task */
 	uint32_t file_len;
 	uint32_t con;                   /* which of the child's 0-2 are the console */
 	int32_t map[3];                 /* the parent's descriptors (of fs) the child's 0-2 name, -1: none */
+	uint8_t sobj[3], sside[3], sgen[3];   /* О5.1: the child's 0-2 that are pipes' ends: the object (sside 0: none) */
 	const char *cwd;                /* the child's directory (absolute, plain), NULL: "/" (no fs) */
 	const char *end;                /* the block's end: its strings are not mv_setenv's blocks */
 };
@@ -162,6 +166,8 @@ static int32_t __mv_proc_start(void *arg)
 	struct pblk *b = arg;
 	mv_tid_t me0 = K_PUB->cur->process;
 	__mv_con_set(me0, b->con);              /* before its program runs: a parent may close its own at once */
+	for (int i = 0; i < 3; i++)             /* pipes' ends: counted before `started` (the parent waits for it) */
+		if (b->sside[i]) { mv_err_t r = __mv_stream_adopt(i, b->sobj[i], b->sside[i], b->sgen[i]); if (r) return r; }
 	if (b->map[0] >= 0 || b->map[1] >= 0 || b->map[2] >= 0 || b->cwd) {
 		int32_t r = __mv_fs_inherit(b->map, b->cwd);
 		if (r && !(r == MV_ENOSYS && b->map[0] < 0 && b->map[1] < 0 && b->map[2] < 0)) return r;
@@ -202,12 +208,17 @@ int32_t mv_exec(const struct mv_exec *ue)
 	__mv_lib_gc();                          /* libraries of children nobody reaped (detached ones) */
 	/* the child's 0-2: the console, or a descriptor of fs it will name too (the caller's, checked now) */
 	mv_tid_t self = K_PUB->cur->process;
-	uint32_t ccon = 0, mycon = __mv_con_of(self);
+	uint32_t ccon = 0, mycon = __mv_con_of(self), mystr = __mv_loc_of(self);
 	int32_t map[3];
+	uint8_t sobj[3] = { 0 }, sside[3] = { 0 }, sgen[3] = { 0 };
 	for (int i = 0; i < 3; i++) {
 		int32_t src = e.fd[i] == -1 ? i : e.fd[i];
 		map[i] = -1;
 		if (src < 0 || src >= 32) return MV_EBADF;
+		if (mystr >> src & 1) {            /* a pipe's end: the child names the same object */
+			if (!__mv_stream_peek(src, &sobj[i], &sside[i], &sgen[i])) { if (e.fd[i] != -1) return MV_EBADF; sside[i] = 0; }
+			continue;
+		}
 		if (mycon >> src & 1) { ccon |= 1u << i; continue; }
 		struct mv_stat st = { 8 };
 		int32_t r = __mv_fs_fstat(src, &st);
@@ -300,7 +311,7 @@ int32_t mv_exec(const struct mv_exec *ue)
 	mv_free(cand);
 	path = b->path;
 	b->con = ccon;
-	for (int i = 0; i < 3; i++) b->map[i] = map[i];
+	for (int i = 0; i < 3; i++) { b->map[i] = map[i]; b->sobj[i] = sobj[i]; b->sside[i] = sside[i]; b->sgen[i] = sgen[i]; }
 	const char *name = path;
 	for (const char *p = path; *p; p++) if (*p == '/') name = p + 1;
 

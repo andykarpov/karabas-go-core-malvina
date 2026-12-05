@@ -88,7 +88,7 @@ def main():
         for st, n in (('mvx2_header', 64), ('mvx2_import', 8), ('mvx2_require', 4), ('sd2svc', 512)):
             f.write(f'_Static_assert(sizeof(struct {st}) == {n}, "struct {st} is not {n} bytes");\n')
         for h in ('types.h', 'dos_types.h'):
-            for name in re.findall(r'^#define MV_(E[A-Z]+|O_[A-Z]+|S_IF[A-Z]+|SEEK_[A-Z]+)\s', open(os.path.join(OS, 'include', 'os', h)).read(), re.M):
+            for name in re.findall(r'^#define MV_(E[A-Z]+|O_[A-Z]+|S_IF[A-Z]+|SEEK_[A-Z]+|F_[A-Z]+|FD_CLOEXEC)\s', open(os.path.join(OS, 'include', 'os', h)).read(), re.M):
                 want = f'-{name}' if name.startswith('E') else {'O_CLOEXEC': '_FNOINHERIT'}.get(name, name)
                 f.write(f'_Static_assert(MV_{name} == {want}, "MV_{name} differs from picolibc {name}");\n')
     subprocess.run(['m68k-linux-gnu-gcc', '-m68000', '-std=c11', '-Wall', '-Werror', '-nostdinc',
