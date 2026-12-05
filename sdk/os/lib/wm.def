@@ -3,7 +3,7 @@ lib wm 4
 include "os/wm_types.h"
 
 # --- windows (owned by the process that opened them; OS-API correction 43)
-1 mv_win_t *mv_win_open(const struct mv_win_new *n)  # NULL + errno (MV_EBUSY: an 8th window that needs a layer, OS-API 45)
+1 mv_win_t *mv_win_open(const struct mv_win_new *n)  # NULL + errno (MV_EBUSY: a 7th window that needs a layer, OS-API 45, 49)
 2 void mv_win_close(mv_win_t *w)
 3 mv_surface_t *mv_win_surface(mv_win_t *w)  # the content; draw, then mv_win_update
 4 void mv_win_update(mv_win_t *w, const mv_rect_t *r)  # what changed (NULL: all)
@@ -37,3 +37,8 @@ include "os/wm_types.h"
 # --- clipboard: typed data ("text/plain;charset=utf-8", "image/png" ...)
 23 mv_err_t mv_clip_put(const char *type, const void *data, uint32_t bytes)
 24 int32_t mv_clip_get(const char *type, void *buf, uint32_t size)  # its length (may be > size), MV_ENOENT
+
+# --- menus (О4.7, OS-API 50): MV_EV_MENU with the chosen id
+25 mv_err_t mv_win_menu(mv_win_t *w, const struct mv_menu_item *items, uint32_t n)  # the window's menu (copied); NULL: none
+26 mv_err_t mv_win_menu_state(mv_win_t *w, uint32_t id, uint32_t flags)  # an item's MV_MENU_OFF / MV_MENU_CHECKED
+27 mv_err_t mv_menu_popup(mv_win_t *w, const struct mv_menu_item *items, uint32_t n, int32_t x, int32_t y)  # a context menu at x, y of its content; MV_EBUSY: one is open

@@ -44,6 +44,7 @@ struct mv_win_new {
 #define MV_EV_MOVE        14
 #define MV_EV_DROP        15            /* text: a path dropped on the window */
 #define MV_EV_SCREEN      16            /* the screen mode changed */
+#define MV_EV_MENU        17            /* О4.7: key = the chosen item's id; 0: a context menu closed with no choice */
 
 #define MV_MOD_SHIFT  0x0001
 #define MV_MOD_CTRL   0x0002
@@ -81,9 +82,26 @@ struct mv_screen_info {
 	uint32_t size;
 	uint32_t w, h;                  /* 800 x 600 or 640 x 480 */
 	uint32_t hz;
-	uint32_t layers, layers_free;   /* hardware windows: 8 */
+	uint32_t layers, layers_free;   /* hardware windows: 8; windows get at most 6 of them (OS-API 49), layers_free of those */
 	uint32_t sprites, sprites_free; /* 4; sprite 0 is the cursor */
 	mv_rect_t work;                 /* the screen without the panel */
+};
+
+/* О4.7 menus (OS-API 50): a window's menu shown in the top bar while it (or, having none, the last focused
+ * window of its process with one) is focused; context menus by mv_menu_popup. The server copies them. */
+#define MV_MENU_SEP     0x0001          /* a line (text ignored) */
+#define MV_MENU_OFF     0x0002          /* shown grey, not chosen */
+#define MV_MENU_CHECKED 0x0004          /* a check mark */
+#define MV_MENU_SUB     0x0008          /* opens the level-2 items after it (in the menu's place) */
+#define MV_MENU_ITEMS   64              /* at most, the titles included */
+struct mv_menu_item {                   /* fixed: an array, the reserved fields for later */
+	const char *text;               /* UTF-8, up to 31 bytes shown (cut at a whole character) */
+	uint32_t id;                    /* MV_EV_MENU's key; not 0 */
+	uint16_t flags;                 /* MV_MENU_* */
+	uint8_t level;                  /* 0: a title in the top bar, 1: an item, 2: an item of the submenu before it */
+	uint8_t reserved;
+	uint32_t key, mods;             /* a shortcut: a HID key with MV_MOD_*, 0: none (the server matches it) */
+	uint32_t reserved2[2];
 };
 
 #endif
