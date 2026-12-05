@@ -254,6 +254,3 @@ int32_t mv_poll(struct mv_pollfd *fds, uint32_t n, uint32_t timeout_us)
 	return __mv_stream_poll(fds, n, timeout_us, other);
 }
 mv_err_t mv_volume_watch(mv_port_t *p, uint32_t type) { (void)p; (void)type; return MV_ENOSYS; }
-mv_err_t mv_pty_open(int32_t *master, int32_t *slave) { (void)master; (void)slave; return MV_ENOSYS; }
-mv_err_t mv_tty_get(int32_t fd, struct mv_tty *t) { (void)fd; (void)t; return MV_ENOSYS; }
-mv_err_t mv_tty_set(int32_t fd, const struct mv_tty *t) { (void)fd; (void)t; return MV_ENOSYS; }

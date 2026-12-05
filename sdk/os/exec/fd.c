@@ -24,6 +24,7 @@ int32_t __mv_stream_read(int32_t fd, void *buf, uint32_t n);
 int32_t __mv_stream_write(int32_t fd, const void *buf, uint32_t n);
 mv_err_t __mv_stream_close(int32_t fd);
 mv_err_t __mv_stream_fstat(int32_t fd, struct mv_stat *st);
+int32_t __mv_stream_isatty(int32_t fd);
 
 /* the console's descriptors of a process, by its slot; an entry counts only while its id is the
  * process's (a process that never changed them: 0, 1, 2) */
@@ -96,7 +97,7 @@ mv_err_t mv_fsync(int32_t fd) { return is_str(fd) ? MV_EINVAL : is_con(fd) ? 0 :
 mv_err_t mv_ftruncate(int32_t fd, uint64_t bytes) { return is_str(fd) ? MV_EINVAL : is_con(fd) ? MV_EINVAL : __mv_fs_ftruncate(fd, bytes); }
 int32_t mv_isatty(int32_t fd)
 {
-	if (is_str(fd)) return 0;
+	if (is_str(fd)) return __mv_stream_isatty(fd);   /* a terminal's slave end: 1; a pipe, a master: 0 */
 	if (is_con(fd)) return 1;
 	struct mv_stat st = { 8 };
 	int32_t r = __mv_fs_fstat(fd, &st);

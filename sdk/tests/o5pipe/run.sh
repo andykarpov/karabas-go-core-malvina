@@ -47,7 +47,7 @@ mutant "an end closed: no wake"                  exec/stream.c 's/^\twake(e->obj
 mutant "a blocked wait never bounded"            exec/stream.c 's/^#define WAIT_US 20000/#define WAIT_US MV_FOREVER/'
 mutant "dead processes' ends kept"               exec/stream.c 's/if (ends\[i\].proc \&\& !__mv_alive(ends\[i\].proc)) end_free(\&ends\[i\]);/(void)0;/'
 mutant "MV_SIG_BREAK eaten"                      exec/stream.c 's/if (s \& MV_SIG_BREAK) { mv_signal(mv_task_self(), MV_SIG_BREAK); return 1; }/if (s \& MV_SIG_BREAK) return 1;/'
-mutant "MV_SIG_BREAK ignored"                    exec/stream.c 's/uint32_t s = mv_wait(MV_SIG_STREAM | MV_SIG_BREAK, us);/uint32_t s = mv_wait(MV_SIG_STREAM, us);/'
+mutant "MV_SIG_BREAK ignored"                    exec/stream.c 's/uint32_t s = mv_wait(MV_SIG_STREAM | MV_SIG_BREAK, us);/uint32_t s = mv_wait(MV_SIG_STREAM, us);/; s/^\tif (!(s \& MV_SIG_BREAK)) s |= mv_wait(MV_SIG_BREAK, 0);/\t(void)0;/'
 mutant "the ring never freed"                    exec/stream.c 's/if (p->buf) mv_free(p->buf);/(void)0;/'
 mutant "nonblock ignored on read"                exec/stream.c 's/if (e->fl \& E_NONBLOCK) { mv_permit(); return MV_EAGAIN; }/(void)0;/'
 mutant "dup keeps cloexec"                       exec/stream.c 's/d->fl \&= (uint8_t)~E_CLOEXEC;/(void)0;/'

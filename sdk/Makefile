@@ -106,6 +106,7 @@ check: all $(EMU)
 	@$(MAKE) -s o4tab
 	@$(MAKE) -s o4ui
 	@$(MAKE) -s o5pipe
+	@$(MAKE) -s o5pty
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -829,6 +830,26 @@ o4gfx: $(O4)/o4gfx.mvx $(EMU)
 	@tests/o4gfx/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/gfxmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o4gfx
+# o5pty (О5.2): terminals: the line discipline in one process, programs on the slave end
+O5T := $(ROOT)/build/o5pty
+O5TS := tests/o5pty
+$(O5T)/ttyprog.mvx: $(O5TS)/ttyprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O5T)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O5T)/ttyprog.o $<
+	$(O2LD) -o $(O5T)/ttyprog.elf $(OP)/crt0.o $(O5T)/ttyprog.o $(OPIMP)
+	python3 tools/mkmvx2.py $(O5T)/ttyprog.elf $@ --name ttyprog --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
+$(O5T)/disk.img: $(O5TS)/mkimg.sh $(O5T)/ttyprog.mvx
+	$(O5TS)/mkimg.sh $@ $(O5T)/ttyprog.mvx
+$(O5T)/o5pty.mvx: $(O5TS)/ptymain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
+	@mkdir -p $(O5T)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O5T)/ptymain.o $(O5TS)/ptymain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(O5T)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O5T)/o5pty.elf $(KOBJ) $(O5T)/ptymain.o $(O5T)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O5T)/o5pty.elf $@ --cross $(CROSS) >/dev/null
+o5pty: $(O5T)/o5pty.mvx $(O5T)/disk.img $(EMU)
+	@tests/o5pty/run.sh $(O5T) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O5T)/ptymain.o $(O5T)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o5pty
 # o5pipe (О5.1): pipes in one process, between threads and the shell's way between programs
 O5P := $(ROOT)/build/o5pipe
 O5PS := tests/o5pipe
