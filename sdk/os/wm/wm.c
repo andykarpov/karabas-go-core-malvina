@@ -46,6 +46,8 @@ mv_surface_t *__mv_surface_view(mv_surface_t *s, int32_t x, int32_t y, int32_t w
 #define WMAX 32
 #define LAYERS 6                        /* windows: at most 6 layers; one more for the menus (О4.7), 7 the desktop's */
 #define WIN_TAG 0x40000000u
+#define CLIP_MAX 65536                  /* О4.7: the clipboard's record at most */
+#define CLIP_TYPE 64
 #define FRAME_US 20000                  /* a frame and a bit: the registers written are latched by then */
 #define WM_PRI 14                       /* above programs, below fs */
 
@@ -124,6 +126,8 @@ static void layer0_off(void);
 static void menu_gone(int i);
 struct wm_req;
 static int32_t serve_menu(const struct wm_req *q, int i, mv_tid_t t);
+static int32_t serve_clip(const struct wm_req *q, mv_tid_t t);
+static void clip_clear(void);
 static int32_t cx = 400, cy = 300;      /* the pointer */
 static int alive_win(int i) { return i >= 0 && wins[i].owner && wins[i].shown; }
 
@@ -1009,6 +1013,7 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 	if (q->m.type == WM_OPEN) return do_open(&c->n, c->text, proc, t);
 	if (q->m.type == WM_QUIT) {
 		desk_set(0);
+		clip_clear();                   /* the server's memory goes with its task */
 		if (!q->a) for (int i = 0; i < WMAX; i++) if (wins[i].owner) drop(i);
 		quit = 1;
 		keep_screen = q->a != 0;
@@ -1016,6 +1021,7 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 	}
 	if (q->m.type >= WM_SPR_GET && q->m.type <= WM_SPR_SET) return serve_sprite(q, proc);
 	if (q->m.type == WM_DESK) return desk_set(q->a != 0);
+	if (q->m.type == WM_CLIP_PUT || q->m.type == WM_CLIP_GET) return serve_clip(q, t);
 	if (q->m.type == WM_SCREEN) {
 		uint32_t sf = 0;
 		for (int k = 1; k < 4; k++) sf += !spr_owner[k];
@@ -1104,6 +1110,43 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 	}
 	}
 	return MV_ENOSYS;
+}
+
+/* ---------------------------------------------------------------- О4.7 the clipboard (OS-API 51) */
+/* One record: a type and up to 64 KB, in the server's memory; a new one replaces it; it outlives the
+ * program that put it. The caller's memory is read and written inside mv_forbid while it is alive. */
+static char clip_type[CLIP_TYPE];
+static uint8_t *clip_data;
+static uint32_t clip_len;
+static void clip_clear(void) { if (clip_data) mv_free(clip_data); clip_data = 0; clip_len = 0; clip_type[0] = 0; }
+static int32_t serve_clip(const struct wm_req *q, mv_tid_t t)
+{
+	if (q->m.type == WM_CLIP_PUT) {
+		uint8_t *d = q->a ? mv_alloc((uint32_t)q->a, 0) : 0;
+		if (q->a && !d) return MV_ENOMEM;
+		int alive;
+		char ty[CLIP_TYPE];
+		mv_forbid();
+		alive = __mv_alive(t);
+		if (alive) { strncpy(ty, q->out2, CLIP_TYPE - 1); ty[CLIP_TYPE - 1] = 0; if (q->a) memcpy(d, q->p, (size_t)q->a); }
+		mv_permit();
+		if (!alive) { if (d) mv_free(d); return MV_EINVAL; }
+		if (clip_data) mv_free(clip_data);
+		clip_data = d; clip_len = (uint32_t)q->a;
+		memcpy(clip_type, ty, CLIP_TYPE);
+		return 0;
+	}
+	int32_t r;
+	mv_forbid();
+	if (!__mv_alive(t)) r = MV_EINVAL;
+	else if (!clip_type[0] || strncmp(clip_type, q->out2, CLIP_TYPE)) r = MV_ENOENT;
+	else {
+		uint32_t n = clip_len < (uint32_t)q->b ? clip_len : (uint32_t)q->b;
+		if (n) memcpy(q->out, clip_data, n);
+		r = (int32_t)clip_len;
+	}
+	mv_permit();
+	return r;
 }
 
 /* ---------------------------------------------------------------- О4.3 input, focus, events */
@@ -2239,8 +2282,18 @@ mv_err_t mv_sprite_set(int32_t id, mv_surface_t *s, int32_t x, int32_t y, int32_
 	struct wm_req r = { .a = id, .b = x, .c = y, .d = show, .p = (const void *)base };
 	return call(&r, WM_SPR_SET);
 }
-mv_err_t mv_clip_put(const char *type, const void *data, uint32_t bytes) { (void)type; (void)data; (void)bytes; return MV_ENOSYS; }
-int32_t mv_clip_get(const char *type, void *buf, uint32_t size) { (void)type; (void)buf; (void)size; return MV_ENOSYS; }
+mv_err_t mv_clip_put(const char *type, const void *data, uint32_t bytes)
+{
+	if (!type || !*type || strlen(type) > CLIP_TYPE - 1 || (bytes && !data) || bytes > CLIP_MAX) return MV_EINVAL;
+	struct wm_req r = { .a = (int32_t)bytes, .p = data, .out2 = (void *)type };
+	return call(&r, WM_CLIP_PUT);
+}
+int32_t mv_clip_get(const char *type, void *buf, uint32_t size)
+{
+	if (!type || (size && !buf)) return MV_EINVAL;
+	struct wm_req r = { .b = (int32_t)size, .out = buf, .out2 = (void *)type };
+	return call(&r, WM_CLIP_GET);
+}
 mv_err_t mv_win_menu(mv_win_t *w, const struct mv_menu_item *items, uint32_t n)
 {
 	struct mitem o[MV_MENU_ITEMS];

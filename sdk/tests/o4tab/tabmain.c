@@ -52,7 +52,7 @@ static void point(int x, int y, int buttons)
 }
 
 /* ---------------------------------------------------------------- clients: one window each, events logged */
-enum { C_HIDE = 1, C_SHOW, C_RAISE, C_MOVE, C_RESIZE, C_RECT, C_PX, C_FREE, C_MENU, C_STATE, C_POPUP, C_OPEN2, C_CLOSE2, C_RAISE2 };   /* in the client's process (its windows) */
+enum { C_HIDE = 1, C_SHOW, C_RAISE, C_MOVE, C_RESIZE, C_RECT, C_PX, C_FREE, C_MENU, C_STATE, C_POPUP, C_OPEN2, C_CLOSE2, C_RAISE2, C_CLIPPUT };   /* in the client's process (its windows) */
 #define LOGN 96
 struct rec { uint8_t type, button, second; int16_t x, y, w, h; uint32_t key; };
 struct cli {
@@ -133,6 +133,7 @@ static int32_t client(void *arg)
 		}
 		case C_CLOSE2: mv_win_close(c->win2); c->win2 = 0; c->res = 0; break;
 		case C_RAISE2: c->res = mv_win_show(c->win2, 2); break;
+		case C_CLIPPUT: c->res = mv_clip_put("text/plain;charset=utf-8", "Привет из A", 20); break;
 		}
 		c->cmd = 0;
 	}
@@ -301,7 +302,33 @@ int32_t k_init_task(void *arg)
 	check("  then a click in A: A's (no menu left open)", count(&A, a0, MV_EV_BUTTON_DOWN), 1);
 	say("cost: the switcher drawn: %lu us\n", (unsigned long)__mv_wm_switch_us);
 
-	mv_task_kill(A.t); mv_task_kill(B.t); mv_task_kill(C.t);
+	/* the clipboard: one record, from one process to another, it outlives the one that put it */
+	static const char T[] = "text/plain;charset=utf-8";
+	char buf[64];
+	check("the clipboard empty: MV_ENOENT", mv_clip_get(T, buf, sizeof buf), MV_ENOENT);
+	check("A puts a text", cmd(&A, C_CLIPPUT, 0, 0), 0);
+	mv_task_kill(A.t);
+	while (__mv_alive(A.t)) quiet(1);
+	quiet(60);
+	memset(buf, 0x55, sizeof buf);
+	check("  A's process ended; another gets it: its length", mv_clip_get(T, buf, sizeof buf), 20);
+	check("  the same bytes", memcmp(buf, "Привет из A", 20), 0);
+	memset(buf, 0x55, sizeof buf);
+	check("  into 6 bytes: the length still, 6 copied", mv_clip_get(T, buf, 6) == 20 && !memcmp(buf, "Привет", 6) && (uint8_t)buf[6] == 0x55, 1);
+	check("  another type: MV_ENOENT", mv_clip_get("image/png", buf, sizeof buf), MV_ENOENT);
+	static char big[65537];
+	check("over 64 KB: MV_EINVAL", mv_clip_put(T, big, sizeof big), MV_EINVAL);
+	check("  the record kept", mv_clip_get(T, buf, sizeof buf), 20);
+	check("64 KB: put", mv_clip_put("application/octet-stream", big, 65536), 0);
+	mv_clip_put("application/octet-stream", big, 65536);   /* the new one taken before the old one goes: two blocks take turns */
+	struct mv_mem_info m1 = mem();
+	for (int k = 0; k < 6; k++) mv_clip_put("application/octet-stream", big, 65536);
+	struct mv_mem_info m2 = mem();
+	check("  put 6 times more: no memory lost", m2.sram_free, m1.sram_free);
+	check("  the new one replaced the text", mv_clip_get(T, buf, sizeof buf), MV_ENOENT);
+	check("an empty one: 0 bytes", mv_clip_put(T, 0, 0) == 0 && mv_clip_get(T, buf, sizeof buf) == 0, 1);
+
+	mv_task_kill(B.t); mv_task_kill(C.t);
 	quiet(80);
 	say("O4TAB END %d WRONG\n", bad);
 	__mv_wm_quit(0);

@@ -1,5 +1,5 @@
 #!/bin/bash
-# О4.7 o4tab: Alt+Tab (by the last focus, Tab / Shift+Tab, Esc, the Tab not the programs'); the frame compared pixel by pixel (tabcheck.py), then the same test
+# О4.7 o4tab: Alt+Tab and the clipboard (Alt+Tab by the last focus, Tab / Shift+Tab, Esc, the Tab not the programs'); the frame compared pixel by pixel (tabcheck.py), then the same test
 # against broken os sources (each must fail).
 #   run.sh <build dir> <emulator> <cross> "<cflags>" "<ld + flags>" "<objects>" "<libraries>"
 set -e
@@ -50,4 +50,8 @@ mutant "Alt released: nothing"                   wm/wm.c 's/\&\& !(mods \& MV_MO
 mutant "the Tab to the program too"              wm/wm.c 's/^\tif (sw_key(k, up)) return;      \/\* О4.7: Alt+Tab/\tif (sw_key(k, up) \&\& 0) return;      \/* О4.7/'
 mutant "the menu left open"                      wm/wm.c 's/if (mopen) menu_close();        \/\* the switcher instead/(void)0; \/*/'
 mutant "no shadow"                               wm/wm.c 's/msurf = s; mshadow = 1;/msurf = s; mshadow = 0;/'
-echo "o4tab: $n mutations of Alt+Tab caught"
+mutant "the clipboard's type not compared"    wm/wm.c 's/!clip_type\[0\] || strncmp(clip_type, q->out2, CLIP_TYPE)/!clip_type[0]/'
+mutant "the clipboard copied past the buffer"  wm/wm.c 's/uint32_t n = clip_len < (uint32_t)q->b ? clip_len : (uint32_t)q->b;/uint32_t n = clip_len;/'
+mutant "the old record's memory kept"          wm/wm.c 's/^\t\tif (clip_data) mv_free(clip_data);$/\t\t(void)0;/'
+mutant "no size limit"                         wm/wm.c 's/|| bytes > CLIP_MAX) return MV_EINVAL;/) return MV_EINVAL;/'
+echo "o4tab: $n mutations of Alt+Tab and the clipboard caught"
