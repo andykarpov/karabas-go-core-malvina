@@ -11,7 +11,7 @@ trap 'rm -r -- "${T:?}"' EXIT
 
 passes() {   # $1 = .mvx: exactly one "O4UI END 0 WRONG", no WRONG line, the kernel halts, no panic; the frame right
 	cp "$O4/font.img" "$T/font.img"
-	rm -f -- "$T"/u?_000.png
+	rm -f -- "$T"/u*_000.png
 	(cd "$T" && timeout 120 "$EMU" --load "$1" --disk "$T/font.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/ui_out.txt" 2>&1) || true
 	local o=$O4/ui_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O4UI END' "$o")" = 1 ] \
@@ -20,9 +20,9 @@ passes() {   # $1 = .mvx: exactly one "O4UI END 0 WRONG", no WRONG line, the ker
 }
 
 rm -f -- "$O4/ui_frame.txt"
-passes "$O4/o4ui.mvx" || { grep -v ' ok$' "$O4/ui_out.txt" | grep -v '^EMU \|^GLIDE '; cat "$O4/ui_frame.txt"; for k in 1 2 3 4 5 6 7 8 9; do cp "$T/u${k}_000.png" "$O4/ui_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o4ui: FAILED"; exit 1; }
+passes "$O4/o4ui.mvx" || { grep -v ' ok$' "$O4/ui_out.txt" | grep -v '^EMU \|^GLIDE '; cat "$O4/ui_frame.txt"; for k in 1 2 3 4 5 6 7 8 9 10 11; do cp "$T/u${k}_000.png" "$O4/ui_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o4ui: FAILED"; exit 1; }
 grep -c ' ok$' "$O4/ui_out.txt" | sed 's/^/o4ui: /; s/$/ checks ok/'
-for k in 1 2 3 4 5 6 7 8 9; do cp "$T/u${k}_000.png" "$O4/ui_look$k.png"; done; echo "o4ui: frames to look at: $O4/ui_look1.png .. 9"
+for k in 1 2 3 4 5 6 7 8 9 10 11; do cp "$T/u${k}_000.png" "$O4/ui_look$k.png"; done; echo "o4ui: frames to look at: $O4/ui_look1.png .. 11"
 grep '^cost:\|^memory:' "$O4/ui_out.txt" | sed 's/^/o4ui: /'
 sed 's/^uicheck/o4ui/' "$O4/ui_frame.txt"
 
@@ -63,11 +63,16 @@ mutant "an alert's Esc: the first button"            ui/ui.c 's/else if (ev->typ
 mutant "the rows' memory kept"                       ui/ui.c 's/^\tif (e->rows) { for (int32_t k = 0; k < e->nrows; k++) sfree(e->rows\[k\]); mv_free(e->rows); }$/\t(void)0;/'
 mutant "the marks' surface kept"                     ui/ui.c 's/if (u->marks) mv_surface_free(u->marks);/(void)0;/'
 mutant "a field's text drawn without its shift"      ui/ui.c 's/int32_t tx = e->x + 6 - e->scroll;/int32_t tx = e->x + 6;/'
-mutant "the list's thumb not by its rows"            ui/ui.c 's/if (bar) bar_draw(u, e->x + e->w - 1 - SB, e->y + 1, SB, e->h - 2, e->top, e->nrows - list_rows(e), list_rows(e));/if (bar) bar_draw(u, e->x + e->w - 1 - SB, e->y + 1, SB, e->h - 2, e->top, e->nrows, list_rows(e));/'
-mutant "a scroll track's page the wrong way"         ui/ui.c 's/int32_t v = e->value + (p < 2 + pos ? -e->pg : e->pg);/int32_t v = e->value + (p < 2 + pos ? e->pg : -e->pg);/'
-mutant "a thumb not dragged"                         ui/ui.c 's/if (v != e->value) { e->value = v; redraw(u, u->thumb); return act(a, u->thumb, MV_UI_CHANGE, v); }/(void)v;/'
-mutant "the wheel ignored on a scroll bar"           ui/ui.c 's/int32_t v = clampv(e, e->value - ev->dy \* (e->pg > 3 ? e->pg \/ 4 : 1));/int32_t v = e->value;/'
+mutant "the list's thumb not by its rows"            ui/ui.c 's/\*b = (struct bar){ e->x + e->w - 1 - SB, e->y + 1, SB, e->h - 2, 1, e->top, e->nrows - list_rows(e), list_rows(e), 1 };/*b = (struct bar){ e->x + e->w - 1 - SB, e->y + 1, SB, e->h - 2, 1, e->top, e->nrows, list_rows(e), 1 };/'
+mutant "a scroll track's page the wrong way"         ui/ui.c 's/\*r = bar_set(u, e, b\.value + (part == 4 ? -b\.pg : b\.pg), a);/*r = bar_set(u, e, b.value + (part == 4 ? b.pg : -b.pg), a);/'
+mutant "a thumb not dragged"                         ui/ui.c 's/return bar_set(u, e, thumb_value(e, ev->x, ev->y, u->thumb_d), a);/return 0;/'
+mutant "the wheel ignored on a scroll bar"           ui/ui.c 's/return bar_set(u, e, b\.value - ev->dy \* (e->kind == MV_UI_LIST ? 3 : b\.pg > 3 ? b\.pg \/ 4 : 1), a);/return 0;/'
 mutant "a drop-down left open on MV_EV_MENU 0"       ui/ui.c 's/^\t\t\tu->drop = -1;$/\t\t\t(void)0;/'
 mutant "a field's drag not selecting"                ui/ui.c 's/if (c != e->cur) { e->cur = c; field_scroll(u, e); redraw(u, u->sel_drag); }/(void)c;/'
 mutant "the bottom edge not followed"                ui/ui.c 's/e->y = e->y0 + ((e->flags \& MV_UI_BOTTOM) ? dy : 0);/e->y = e->y0;/'
+mutant "an arrow: no step"                           ui/ui.c 's/\*r = bar_set(u, e, b\.value + (part == 1 ? -b\.step : b\.step), a);/(void)0;/'
+mutant "no repeat while held"                        ui/ui.c 's/^\treturn bar_set(u, e, b.value + (u->ar_pp == 1 ? -b.step : b.step), a);$/\treturn 0;/'
+mutant "a held arrow repeats off it"                 ui/ui.c 's/if (u->ar_hv != u->ar_pr || u->ar_hp != u->ar_pp) return 0;/(void)0;/'
+mutant "an arrow not lit under the pointer"          ui/ui.c 's/if (pr || hv) {                 \/\* flat (B)/if (pr) {                 \/* flat (B)/'
+mutant "the arrows' marks swapped"                   ui/ui.c 's/mark(u, ax, ay, M_AR + 16 \* ((b->vert ? 0 : 2) + part - 1), 16, UI_ARROW);/mark(u, ax, ay, M_AR + 16 * ((b->vert ? 0 : 2) + 2 - part), 16, UI_ARROW);/'
 echo "o4ui: $n mutations of ui caught"

@@ -20,7 +20,9 @@
 #define BH 26                           /* a button's, a drop-down's height */
 #define FH 24                           /* a field's */
 #define TH 27                           /* the tabs' */
-#define SB 14                           /* a scroll bar's thickness */
+#define SB 16                           /* a scroll bar's thickness, its arrow buttons square (o4-scroll.png B) */
+#define REP_FIRST 400000                /* us: an arrow held: the first repeat, then each */
+#define REP_NEXT 60000
 #define DCLICK 400                      /* ms: a double click on a list row */
 
 #define K_ENTER 0x28
@@ -73,6 +75,8 @@ struct mv_ui {
 	int32_t drop;                   /* a drop-down open by mv_menu_popup: its index, -1 none */
 	int32_t thumb, thumb_d;         /* a scroll thumb dragged: index, the grip's offset */
 	int32_t sel_drag;               /* a field's text selected by the mouse */
+	int32_t ar_hv, ar_hp, ar_pr, ar_pp;   /* a scroll bar's arrow under the pointer, pressed: element, part 1 / 2 */
+	uint32_t ar_due;                /* the pressed arrow's next repeat (mv_time_us) */
 	uint8_t active;                 /* the window has the keyboard */
 	mv_font_t *r13, *b13;
 	mv_surface_t *marks;            /* A4: check, dot, ring, disc, down (16 each, one column), the alert's 28 */
@@ -100,6 +104,7 @@ static void sfree(char *s) { if (s) mv_free(s); }
 #define M_DISC 48
 #define M_DOWN 64
 #define M_ALERT 80
+#define M_AR 108                        /* the arrows up, down, left, right: 16 each */
 
 static void rect(mv_ui_t *u, int32_t x, int32_t y, int32_t w, int32_t h, mv_color_t c)
 {
@@ -160,31 +165,57 @@ static void field_scroll(mv_ui_t *u, struct el *e)
 	if (e->scroll < 0) e->scroll = 0;
 }
 
-/* a vertical or horizontal scroll bar at x, y (a list's own too): its thumb */
-static void bar_thumb(int32_t len, int32_t value, int32_t max, int32_t pg, int32_t *pos, int32_t *size)
+/* a scroll bar (an element's, a list's own): its place, value, range, page, the arrows' step */
+struct bar { int32_t x, y, w, h, vert, value, max, pg, step; };
+static int32_t list_rows(const struct el *e) { return (e->h - 2) / ROW; }
+static int list_bar(const struct el *e) { return e->nrows > list_rows(e); }
+static int get_bar(const struct el *e, struct bar *b)
 {
-	int32_t room = len - 4, sz = max + pg > 0 ? room * pg / (max + pg) : room;
+	if (e->kind == MV_UI_LIST && list_bar(e))
+		*b = (struct bar){ e->x + e->w - 1 - SB, e->y + 1, SB, e->h - 2, 1, e->top, e->nrows - list_rows(e), list_rows(e), 1 };
+	else if (e->kind == MV_UI_SCROLL)
+		*b = (struct bar){ e->x, e->y, e->w, e->h, e->w <= e->h, e->value, e->max, e->pg, e->pg >= 16 ? e->pg / 8 : 1 };
+	else return 0;
+	return 1;
+}
+/* the thumb between the arrows: its offset from the track's start (after the first arrow, + 2) and length */
+static void bar_thumb(const struct bar *b, int32_t *pos, int32_t *size)
+{
+	int32_t room = (b->vert ? b->h : b->w) - 2 * SB - 4, sz = b->max + b->pg > 0 ? room * b->pg / (b->max + b->pg) : room;
 	if (sz < 16) sz = 16;
 	if (sz > room) sz = room;
 	*size = sz;
-	*pos = max > 0 ? (room - sz) * value / max : 0;
+	*pos = b->max > 0 ? (room - sz) * b->value / b->max : 0;
 }
-static void bar_draw(mv_ui_t *u, int32_t x, int32_t y, int32_t w, int32_t h, int32_t value, int32_t max, int32_t pg)
+/* which part of the bar is at p (along it): 1 the first arrow, 2 the second, 3 the thumb, 4 before it, 5 after */
+static int bar_part(const struct bar *b, int32_t px, int32_t py)
+{
+	int32_t p = b->vert ? py - b->y : px - b->x, len = b->vert ? b->h : b->w, pos, sz;
+	if (p < SB) return 1;
+	if (p >= len - SB) return 2;
+	bar_thumb(b, &pos, &sz);
+	p -= SB + 2;
+	return p < pos ? 4 : p < pos + sz ? 3 : 5;
+}
+static void bar_draw(mv_ui_t *u, int idx, const struct bar *b)
 {
 	int32_t pos, sz;
-	rect(u, x, y, w, h, UI_TRACK);
-	if (w <= h) {
-		rect(u, x, y, 1, h, UI_TRACK_EDGE);
-		bar_thumb(h, value, max, pg, &pos, &sz);
-		grad(u, x + 3, y + 2 + pos, 9, sz, UI_THUMB_TOP, UI_THUMB_BOT);
-	} else {
-		rect(u, x, y, w, 1, UI_TRACK_EDGE);
-		bar_thumb(w, value, max, pg, &pos, &sz);
-		grad(u, x + 2 + pos, y + 3, sz, 9, UI_THUMB_TOP, UI_THUMB_BOT);
+	rect(u, b->x, b->y, b->w, b->h, UI_TRACK);
+	for (int part = 1; part <= 2; part++) {
+		int32_t ax = b->x + (!b->vert && part == 2 ? b->w - SB : 0), ay = b->y + (b->vert && part == 2 ? b->h - SB : 0);
+		int pr = u->ar_pr == idx && u->ar_pp == part, hv = u->ar_hv == idx && u->ar_hp == part;
+		if (pr || hv) {                 /* flat (B): a box only under the pointer or pressed */
+			grad(u, ax + 1, ay + 1, SB - 2, SB - 2, pr ? UI_PR_TOP : UI_HV_TOP, pr ? UI_PR_BOT : UI_HV_BOT);
+			frame(u, ax, ay, SB, SB, pr ? UI_PR_LINE : UI_ACC_L, 1);
+		}
+		mark(u, ax, ay, M_AR + 16 * ((b->vert ? 0 : 2) + part - 1), 16, UI_ARROW);
 	}
+	if (b->vert) rect(u, b->x, b->y, 1, b->h, UI_TRACK_EDGE);
+	else rect(u, b->x, b->y, b->w, 1, UI_TRACK_EDGE);
+	bar_thumb(b, &pos, &sz);
+	if (b->vert) grad(u, b->x + 4, b->y + SB + 2 + pos, 9, sz, UI_THUMB_TOP, UI_THUMB_BOT);
+	else grad(u, b->x + SB + 2 + pos, b->y + 4, sz, 9, UI_THUMB_TOP, UI_THUMB_BOT);
 }
-static int32_t list_rows(const struct el *e) { return (e->h - 2) / ROW; }
-static int list_bar(const struct el *e) { return e->nrows > list_rows(e); }
 
 static void button_box(mv_ui_t *u, const struct el *e, int state, int dflt, int32_t *tc)
 {
@@ -271,7 +302,8 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 			text(u, u->r13, e->x + 8, yy + 15, e->rows[r], -1, lit && foc ? UI_WHITE : off ? UI_OFF : UI_TEXT);
 		}
 		mv_clip(u->s, &a);
-		if (bar) bar_draw(u, e->x + e->w - 1 - SB, e->y + 1, SB, e->h - 2, e->top, e->nrows - list_rows(e), list_rows(e));
+		struct bar b;
+		if (get_bar(e, &b)) bar_draw(u, idx, &b);
 		break;
 	}
 	case MV_UI_TABS: {
@@ -296,9 +328,11 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 		rect(u, e->x, e->y + 26, e->w, 1, UI_LINE);
 		break;
 	}
-	case MV_UI_SCROLL:
-		bar_draw(u, e->x, e->y, e->w, e->h, e->value, e->max, e->pg);
+	case MV_UI_SCROLL: {
+		struct bar b;
+		if (get_bar(e, &b)) bar_draw(u, idx, &b);
 		break;
+	}
 	case MV_UI_DROP: {
 		int open = u->drop == idx;
 		mv_color_t top = open ? UI_PR_TOP : off ? UI_OFF_BG : UI_BT_TOP, bot = open ? UI_PR_BOT : off ? UI_OFF_BOT : UI_BT_BOT;
@@ -357,15 +391,17 @@ mv_ui_t *mv_ui_new(mv_win_t *w)
 	if (!u) { set_errno(MV_ENOMEM); return 0; }
 	u->win = w; u->s = s;
 	u->bw = u->ww = (int32_t)si.w; u->bh = u->wh = (int32_t)si.h;
-	u->focus = u->hover = u->press = u->drop = u->thumb = u->sel_drag = -1;
+	u->focus = u->hover = u->press = u->drop = u->thumb = u->sel_drag = u->ar_hv = u->ar_pr = -1;
 	u->active = 1;
 	u->r13 = mv_font_open(0, 13, 0);
 	u->b13 = mv_font_open(0, 13, MV_FONT_BOLD);
-	u->marks = mv_surface_new(28, 108, MV_FMT_A4, 0);
+	u->marks = mv_surface_new(28, 172, MV_FMT_A4, 0);
 	if (u->marks) {
 		const uint8_t *m[5] = { ui_check, ui_dot, ui_ring, ui_disc, ui_down };
 		for (int k = 0; k < 5; k++) mv_put(u->marks, 0, 16 * k, m[k], 16, 16, 8, MV_FMT_A4);
 		mv_put(u->marks, 0, M_ALERT, ui_alert, 28, 28, 14, MV_FMT_A4);
+		const uint8_t *ar[4] = { ui_ar_up, ui_ar_down, ui_ar_left, ui_ar_right };
+		for (int k = 0; k < 4; k++) mv_put(u->marks, 0, M_AR + 16 * k, ar[k], 16, 16, 8, MV_FMT_A4);
 	}
 	return u;
 }
@@ -762,52 +798,98 @@ static int key_el(mv_ui_t *u, struct el *e, uint32_t k, uint32_t mods, struct mv
 	return -1;
 }
 
+static void bar_press(mv_ui_t *u, struct el *e, int32_t x, int32_t y, struct mv_ui_act *a, int *r);
 static void list_click(mv_ui_t *u, struct el *e, int32_t x, int32_t y, uint32_t ms, struct mv_ui_act *a, int *r)
 {
 	int i = (int)(e - u->e);
-	if (list_bar(e) && x >= e->x + e->w - 1 - SB) {   /* its scroll bar: a page */
-		int32_t pos, sz, last = e->nrows - list_rows(e);
-		bar_thumb(e->h - 2, e->top, last, list_rows(e), &pos, &sz);
-		int32_t ty = e->y + 1 + 2 + pos;
-		if (y >= ty && y < ty + sz) { u->thumb = i; u->thumb_d = y - ty; return; }
-		e->top += y < ty ? -list_rows(e) : list_rows(e);
-		if (e->top > last) e->top = last;
-		if (e->top < 0) e->top = 0;
-		redraw(u, i);
-		return;
-	}
+	if (list_bar(e) && x >= e->x + e->w - 1 - SB) { bar_press(u, e, x, y, a, r); return; }   /* its scroll bar */
 	int32_t row = e->top + (y - e->y - 1) / ROW;
 	if (y < e->y + 1 || row >= e->nrows) return;
 	if (row == e->last_row && ms - e->last_ms < DCLICK) { e->last_row = -1; *r = act(a, i, MV_UI_ENTER, row); return; }
 	e->last_row = row; e->last_ms = ms;
 	if (row != e->value) { e->value = row; redraw(u, i); *r = act(a, i, MV_UI_CHANGE, row); }
 }
-static int32_t thumb_value(struct el *e, int32_t y, int32_t d, int list)
+/* the bar's value set: a list's first row, or the element's value (an action) */
+static int bar_set(mv_ui_t *u, struct el *e, int32_t v, struct mv_ui_act *a)
 {
-	int32_t len = list ? e->h - 2 : (e->w <= e->h ? e->h : e->w), pos, sz;
-	int32_t max = list ? e->nrows - list_rows(e) : e->max, pg = list ? list_rows(e) : e->pg;
-	bar_thumb(len, 0, max, pg, &pos, &sz);
-	int32_t room = len - 4 - sz, o = y - d - (list ? e->y + 1 : (e->w <= e->h ? e->y : e->x)) - 2;
-	if (room <= 0) return 0;
-	int32_t v = (o * max + room / 2) / room;
-	return v < 0 ? 0 : v > max ? max : v;
+	struct bar b;
+	if (!get_bar(e, &b)) return 0;
+	v = v < 0 ? 0 : v > b.max ? b.max : v;
+	int i = (int)(e - u->e);
+	if (e->kind == MV_UI_LIST) { if (v != e->top) { e->top = v; redraw(u, i); } return 0; }
+	if (v == e->value) return 0;
+	e->value = v; redraw(u, i);
+	return act(a, i, MV_UI_CHANGE, v);
 }
-static void scroll_click(mv_ui_t *u, struct el *e, int32_t x, int32_t y, struct mv_ui_act *a, int *r)
+static int32_t thumb_value(struct el *e, int32_t x, int32_t y, int32_t d)
 {
-	int i = (int)(e - u->e), vert = e->w <= e->h;
-	int32_t pos, sz, p = vert ? y - e->y : x - e->x;
-	bar_thumb(vert ? e->h : e->w, e->value, e->max, e->pg, &pos, &sz);
-	if (p >= 2 + pos && p < 2 + pos + sz) { u->thumb = i; u->thumb_d = p - 2 - pos; return; }
-	int32_t v = e->value + (p < 2 + pos ? -e->pg : e->pg);
-	v = clampv(e, v);
-	if (v != e->value) { e->value = v; redraw(u, i); *r = act(a, i, MV_UI_CHANGE, v); }
+	struct bar b;
+	int32_t pos, sz;
+	if (!get_bar(e, &b)) return 0;
+	bar_thumb(&b, &pos, &sz);
+	int32_t room = (b.vert ? b.h : b.w) - 2 * SB - 4 - sz, o = (b.vert ? y - b.y : x - b.x) - d - SB - 2;
+	if (room <= 0) return 0;
+	return (o * b.max + room / 2) / room;
+}
+static void bar_press(mv_ui_t *u, struct el *e, int32_t x, int32_t y, struct mv_ui_act *a, int *r)
+{
+	struct bar b;
+	int32_t pos, sz;
+	int i = (int)(e - u->e), part;
+	if (!get_bar(e, &b)) return;
+	bar_thumb(&b, &pos, &sz);
+	part = bar_part(&b, x, y);
+	if (part == 3) { u->thumb = i; u->thumb_d = (b.vert ? y - b.y : x - b.x) - SB - 2 - pos; return; }
+	if (part <= 2) {                        /* an arrow: a step now, again while held (mv_ui_timeout) */
+		u->ar_pr = i; u->ar_pp = part; u->ar_hv = i; u->ar_hp = part;
+		u->ar_due = mv_time_us() + REP_FIRST;
+		redraw(u, i);
+		*r = bar_set(u, e, b.value + (part == 1 ? -b.step : b.step), a);
+		return;
+	}
+	*r = bar_set(u, e, b.value + (part == 4 ? -b.pg : b.pg), a);   /* the track: a page */
+}
+/* the pointer over a bar's arrow: lit (flat B), the element and the part; -1 none */
+static void arrow_hover(mv_ui_t *u, int32_t x, int32_t y)
+{
+	int i = at(u, x, y), part = 0;
+	struct bar b;
+	if (i >= 0 && !(u->e[i].flags & MV_UI_OFF) && get_bar(&u->e[i], &b) && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) {
+		part = bar_part(&b, x, y);
+		if (part > 2) part = 0;
+	}
+	if (!part) i = -1;
+	if (i == u->ar_hv && (i < 0 || part == u->ar_hp)) return;
+	int was = u->ar_hv;
+	u->ar_hv = i; u->ar_hp = part;
+	if (was >= 0) redraw(u, was);
+	if (i >= 0 && i != was) redraw(u, i);
+}
+
+uint32_t mv_ui_timeout(mv_ui_t *u)
+{
+	if (!u || u->ar_pr < 0) return MV_FOREVER;
+	int32_t d = (int32_t)(u->ar_due - mv_time_us());
+	return d > 0 ? (uint32_t)d : 0;
+}
+/* a tick (mv_ui_event with no event): the held arrow repeats while the pointer is on it */
+static int tick(mv_ui_t *u, struct mv_ui_act *a)
+{
+	if (u->ar_pr < 0 || (int32_t)(mv_time_us() - u->ar_due) < 0) return 0;
+	u->ar_due = mv_time_us() + REP_NEXT;
+	if (u->ar_hv != u->ar_pr || u->ar_hp != u->ar_pp) return 0;
+	struct el *e = &u->e[u->ar_pr];
+	struct bar b;
+	if (!get_bar(e, &b)) return 0;
+	return bar_set(u, e, b.value + (u->ar_pp == 1 ? -b.step : b.step), a);
 }
 
 static int alert_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a);
 
 int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 {
-	if (!u || !ev) return 0;
+	if (!u) return 0;
+	if (!ev) return tick(u, a);
 	if (ev->win != u->win) return alert_event(u, ev, a);
 	int r = 0;
 	switch (ev->type) {
@@ -836,15 +918,12 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 		}
 	case MV_EV_LEAVE:
 		if (u->hover >= 0) { u->e[u->hover].hover = 0; redraw(u, u->hover); u->hover = -1; }
+		if (u->ar_hv >= 0) { int w = u->ar_hv; u->ar_hv = -1; redraw(u, w); }
 		return 0;
 	case MV_EV_MOUSE_MOVE: {
 		if (u->thumb >= 0) {
 			struct el *e = &u->e[u->thumb];
-			int list = e->kind == MV_UI_LIST;
-			int32_t v = thumb_value(e, list || e->w <= e->h ? ev->y : ev->x, u->thumb_d, list);
-			if (list) { if (v != e->top) { e->top = v; redraw(u, u->thumb); } return 0; }
-			if (v != e->value) { e->value = v; redraw(u, u->thumb); return act(a, u->thumb, MV_UI_CHANGE, v); }
-			return 0;
+			return bar_set(u, e, thumb_value(e, ev->x, ev->y, u->thumb_d), a);
 		}
 		if (u->sel_drag >= 0) {
 			struct el *e = &u->e[u->sel_drag];
@@ -852,6 +931,8 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 			if (c != e->cur) { e->cur = c; field_scroll(u, e); redraw(u, u->sel_drag); }
 			return 0;
 		}
+		arrow_hover(u, ev->x, ev->y);
+		if (u->ar_pr >= 0) return 0;           /* an arrow held: only it lit */
 		int i = at(u, ev->x, ev->y);
 		if (i >= 0 && (u->e[i].kind != MV_UI_BUTTON || (u->e[i].flags & MV_UI_OFF))) i = -1;
 		if (i != u->hover) {
@@ -873,7 +954,7 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 		case MV_UI_CHECK: e->value = !e->value; redraw(u, i); r = act(a, i, MV_UI_CHANGE, e->value); break;
 		case MV_UI_RADIO: if (!e->value) { radio_on(u, i); redraw(u, i); r = act(a, i, MV_UI_CHANGE, 1); } break;
 		case MV_UI_LIST: list_click(u, e, ev->x, ev->y, ev->time_ms, a, &r); break;
-		case MV_UI_SCROLL: scroll_click(u, e, ev->x, ev->y, a, &r); break;
+		case MV_UI_SCROLL: bar_press(u, e, ev->x, ev->y, a, &r); break;
 		case MV_UI_DROP: key_el(u, e, K_SPACE, 0, a); break;
 		case MV_UI_FIELD:
 			e->cur = hit;
@@ -900,6 +981,7 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 	case MV_EV_BUTTON_UP:
 		if (ev->button != 1) return 0;
 		u->thumb = -1; u->sel_drag = -1;
+		if (u->ar_pr >= 0) { int w = u->ar_pr; u->ar_pr = -1; redraw(u, w); }
 		if (u->press >= 0) {
 			int i = u->press;
 			struct el *e = &u->e[i];
@@ -915,15 +997,9 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 		int i = at(u, ev->x, ev->y);
 		if (i < 0) return 0;
 		struct el *e = &u->e[i];
-		if (e->kind == MV_UI_LIST && list_bar(e)) {
-			int32_t t = e->top - ev->dy * 3, last = e->nrows - list_rows(e);
-			t = t < 0 ? 0 : t > last ? last : t;
-			if (t != e->top) { e->top = t; redraw(u, i); }
-		} else if (e->kind == MV_UI_SCROLL && !(e->flags & MV_UI_OFF)) {
-			int32_t v = clampv(e, e->value - ev->dy * (e->pg > 3 ? e->pg / 4 : 1));
-			if (v != e->value) { e->value = v; redraw(u, i); return act(a, i, MV_UI_CHANGE, v); }
-		}
-		return 0;
+		struct bar b;
+		if (e->flags & MV_UI_OFF || !get_bar(e, &b)) return 0;
+		return bar_set(u, e, b.value - ev->dy * (e->kind == MV_UI_LIST ? 3 : b.pg > 3 ? b.pg / 4 : 1), a);
 	}
 	case MV_EV_CHAR: {
 		if (u->focus < 0) return 0;
@@ -1074,7 +1150,8 @@ void __mv_ui_dump(mv_ui_t *u, void (*out)(const char *line))
 		__builtin_snprintf(b + k, sizeof b - k, "\n");
 		out(b);
 	}
-	__builtin_snprintf(b, sizeof b, "UISET %ld %d %ld %ld %ld\n", (long)u->focus, u->active, (long)u->drop, (long)u->ww, (long)u->wh);
+	__builtin_snprintf(b, sizeof b, "UISET %ld %d %ld %ld %ld %ld %ld %ld %ld\n", (long)u->focus, u->active, (long)u->drop, (long)u->ww,
+	                   (long)u->wh, (long)u->ar_hv, (long)u->ar_hp, (long)u->ar_pr, (long)u->ar_pp);
 	out(b);
 	for (int k = 0; k < AMAX; k++) {       /* its alerts: their content on the screen, their own sets */
 		mv_rect_t c;

@@ -21,7 +21,7 @@ import deskcheck as DK  # noqa: E402
 
 LABEL, BUTTON, FIELD, CHECK, RADIO, LIST, TABS, SCROLL, DROP = range(1, 10)
 OFF, DEFAULT = 0x10, 0x20
-ROW, SB = 20, 14
+ROW, SB = 20, 16
 
 
 def look_h(path):
@@ -93,23 +93,32 @@ class El:
 
 
 def bar_thumb(ln, value, mx, pg):
-    room = ln - 4
+    room = ln - 2 * SB - 4
     sz = room * pg // (mx + pg) if mx + pg > 0 else room
     sz = min(max(sz, 16), room)
     return ((room - sz) * value // mx if mx > 0 else 0), sz
 
 
-def draw(S, C, MK, r13, b13, els, focus, active, drop, ww, wh):
-    def bar(x, y, w, h, value, mx, pg):
+def draw(S, C, MK, r13, b13, els, focus, active, drop, ww, wh, ar_hv=-1, ar_hp=0, ar_pr=-1, ar_pp=0):
+    def bar(idx, x, y, w, h, value, mx, pg):
+        """o4-scroll.png B: flat arrows at the ends (a box under the pointer / pressed), the thumb between"""
+        vert = w <= h
         S.rect(x, y, w, h, C['TRACK'])
-        if w <= h:
+        for part in (1, 2):
+            ax, ay = x + (w - SB if not vert and part == 2 else 0), y + (h - SB if vert and part == 2 else 0)
+            pr, hv = ar_pr == idx and ar_pp == part, ar_hv == idx and ar_hp == part
+            if pr or hv:
+                S.grad(ax + 1, ay + 1, SB - 2, SB - 2, C['PR_TOP' if pr else 'HV_TOP'], C['PR_BOT' if pr else 'HV_BOT'])
+                S.frame(ax, ay, SB, SB, C['PR_LINE' if pr else 'ACC_L'], 1)
+            S.mark(MK['ar_' + (('up', 'down') if vert else ('left', 'right'))[part - 1]], ax, ay, C['ARROW'])
+        if vert:
             S.rect(x, y, 1, h, C['TRACK_EDGE'])
             pos, sz = bar_thumb(h, value, mx, pg)
-            S.grad(x + 3, y + 2 + pos, 9, sz, C['THUMB_TOP'], C['THUMB_BOT'])
+            S.grad(x + 4, y + SB + 2 + pos, 9, sz, C['THUMB_TOP'], C['THUMB_BOT'])
         else:
             S.rect(x, y, w, 1, C['TRACK_EDGE'])
             pos, sz = bar_thumb(w, value, mx, pg)
-            S.grad(x + 2 + pos, y + 3, sz, 9, C['THUMB_TOP'], C['THUMB_BOT'])
+            S.grad(x + SB + 2 + pos, y + 4, sz, 9, C['THUMB_TOP'], C['THUMB_BOT'])
 
     def halo(x, y, w, h):
         S.frame(x - 2, y - 2, w + 4, h + 4, C['HALO'], 1)
@@ -205,7 +214,7 @@ def draw(S, C, MK, r13, b13, els, focus, active, drop, ww, wh):
                 S.text(r13, e.x + 8, yy + 15, e.rows[r], C['WHITE'] if lit and foc else C['OFF'] if off else C['TEXT'])
             S.set_clip(area)
             if hasbar:
-                bar(e.x + e.w - 1 - SB, e.y + 1, SB, e.h - 2, e.top, len(e.rows) - rows, rows)
+                bar(e.i, e.x + e.w - 1 - SB, e.y + 1, SB, e.h - 2, e.top, len(e.rows) - rows, rows)
         elif e.kind == TABS:
             xx = e.x
             for k, n in enumerate(e.rows):
@@ -226,7 +235,7 @@ def draw(S, C, MK, r13, b13, els, focus, active, drop, ww, wh):
                 xx += tw + 2
             S.rect(e.x, e.y + 26, e.w, 1, C['LINE'])
         elif e.kind == SCROLL:
-            bar(e.x, e.y, e.w, e.h, e.value, e.max, e.pg)
+            bar(e.i, e.x, e.y, e.w, e.h, e.value, e.max, e.pg)
         elif e.kind == DROP:
             opn = drop == e.i
             top = C['PR_TOP'] if opn else C['OFF_BG'] if off else C['BT_TOP']
@@ -306,22 +315,20 @@ def main():
             if p[0] == 'UIEL':
                 tgt['els'].append(El(p))
             else:
-                tgt['set'] = list(map(int, p[1:6]))
-    if len(shots) < 9 or any(s['set'] is None for s in shots) or not any(s['alert'] for s in shots):
-        print('uicheck: no 9 UISHOT sections with UISET (one with an UIALERT)')
+                tgt['set'] = list(map(int, p[1:10]))
+    if len(shots) < 11 or any(s['set'] is None for s in shots) or not any(s['alert'] for s in shots):
+        print('uicheck: no 11 UISHOT sections with UISET (one with an UIALERT)')
         sys.exit(1)
     bad = place_check(shots)
     for s in shots:
         x, y, w, h = s['at']
-        focus, active, drop, ww, wh = s['set']
         S = Surf(w, h)
-        draw(S, C, MK, r13, b13, s['els'], focus, active, drop, ww, wh)
+        draw(S, C, MK, r13, b13, s['els'], *s['set'])
         if s['alert']:
             a = s['alert']
             ax, ay, aw, ah = a['at']
             A = Surf(aw, ah)
-            f2, ac2, dr2, aww, awh = a['set']
-            draw(A, C, MK, r13, b13, a['els'], f2, ac2, dr2, aww, awh)
+            draw(A, C, MK, r13, b13, a['els'], *a['set'])
             A.mark(MK['alert'], 16, 15, C['ALERT'])
             A.text(b13, 28, 34, b'!', C['WHITE'])
             bad += compare(fdir_frames, s['name'], ax, ay, A, 'alert')
@@ -329,7 +336,7 @@ def main():
             bad += compare(fdir_frames, s['name'], x, y, S, 'window', s['mask'])
     if bad:
         sys.exit(1)
-    print('uicheck: 9 frames (the dialog, the focus on each kind, the drop-down open, after a resize - each element where its flags put it -, an alert) the same as drawn here from the library\'s state, '
+    print('uicheck: 11 frames (the dialog, the focus on each kind, the drop-down open, a scroll arrow lit and held, after a resize - each element where its flags put it -, an alert) the same as drawn here from the library\'s state, '
           'look.h and the font files by the blitter\'s formulas, pixel by pixel')
 
 

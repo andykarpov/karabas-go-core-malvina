@@ -5,6 +5,7 @@
  * (__mv_ui_dump), look.h and the fonts by the blitter's formulas, pixel by pixel. */
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "exec.h"
 #include "dos.h"
@@ -111,7 +112,7 @@ static int build(mv_ui_t *u)
 	bad_ |= add(u, MV_UI_LABEL, 0, 13, 61, 0, 1, "Здесь — общие настройки", 0) != G_LABEL;
 	bad_ |= add(u, MV_UI_CHECK, 0, 13, 91, 0, 1, "Запускать при старте", 0) != G_CHECK;
 	{
-		struct mv_ui_item it = { sizeof it, MV_UI_SCROLL, 0, 363, 210, 182, 14, 2, 0, TABS };
+		struct mv_ui_item it = { sizeof it, MV_UI_SCROLL, 0, 363, 210, 182, 16, 2, 0, TABS };
 		it.max = 100; it.page_size = 20; it.value = 30;
 		bad_ |= mv_ui_add(u, &it) != S_H;
 		struct mv_ui_item v = { sizeof v, MV_UI_SCROLL, MV_UI_TALL, 530, 230, 0, 120, 2, 0, TABS };
@@ -123,10 +124,16 @@ static int build(mv_ui_t *u)
 	bad_ |= mv_ui_items(u, DROP, depth, 2) != 0;
 	return bad_;
 }
-static volatile int32_t drop_now = -9;
+static volatile int32_t drop_now = -9, list_top = -9;
 static void out_line(const char *l) { __mv_kdebug(l); }
 static void out_set(const char *l)        /* "UISET focus active drop ...": the drop-down open, -1 none */
 {
+	if (!strncmp(l, "UIEL 14 ", 8)) {         /* the list: its first row shown (the 12th number) */
+		const char *p = l;
+		for (int k = 0; k < 12 && p; k++) { p = strchr(p, ' '); if (p) p++; }
+		if (p) list_top = atol(p);
+		return;
+	}
 	if (strncmp(l, "UISET ", 6)) return;
 	int32_t f, a, d;
 	if (sscanf(l + 6, "%ld %ld %ld", (long *)&f, (long *)&a, (long *)&d) == 3) drop_now = d;
@@ -142,13 +149,13 @@ static int32_t prog(void *arg)
 	struct mv_event e = { sizeof e };
 	for (;;) {
 		struct mv_ui_act a;
-		if (mv_event(&e, 5000) == 1 && P.u && mv_ui_event(P.u, &e, &a) == 1 && P.n < LOGN) {
-			P.log[P.n] = (struct act){ (int16_t)a.id, (uint8_t)a.what, a.value };
-			P.n++;
-		}
+		uint32_t to = P.u ? mv_ui_timeout(P.u) : MV_FOREVER;   /* an arrow held: ui's ticks */
+		int got = mv_event(&e, to < 5000 ? to : 5000) == 1;
+		if (P.u && got && mv_ui_event(P.u, &e, &a) == 1 && P.n < LOGN) P.log[P.n++] = (struct act){ (int16_t)a.id, (uint8_t)a.what, a.value };
+		if (P.u && !mv_ui_timeout(P.u) && mv_ui_event(P.u, 0, &a) == 1 && P.n < LOGN) P.log[P.n++] = (struct act){ (int16_t)a.id, (uint8_t)a.what, a.value };
 		if (!P.cmd) continue;
 		switch (P.cmd) {
-		case C_DUMP: __mv_ui_dump(P.u, P.ca ? out_set : out_line); P.res = 0; break;
+		case C_DUMP: __mv_ui_dump(P.u, P.ca ? out_set : out_line); P.res = 0; break;   /* ca: parsed, not printed */
 		case C_FOCUS: P.res = mv_ui_focus(P.u, P.ca); break;
 		case C_EDIT: P.res = mv_ui_edit(P.u, (uint32_t)P.ca); break;
 		case C_ALERT: {
@@ -353,15 +360,14 @@ int32_t k_init_task(void *arg)
 
 	/* scroll bars: a page by the track, the thumb dragged, the wheel */
 	f = P.n;
-	cl(363 + 170, 210 + 7);
+	cl(363 + 140, 210 + 8);
 	check("a horizontal scroll bar: the track right of the thumb: a page (30 + 20)", last(f, S_H, MV_UI_CHANGE, &v) && v == 50, 1);
 	{
-		int32_t pos = 2 + (182 - 4 - 30) * 50 / 100;      /* the thumb: 178 * 20 / 120 = 29 -> 30? as bar_thumb */
-		int32_t room = 182 - 4, sz = room * 20 / 120; if (sz < 16) sz = 16;
-		pos = 2 + (room - sz) * 50 / 100;
+		int32_t room = 182 - 2 * 16 - 4, sz = room * 20 / 120; if (sz < 16) sz = 16;   /* between the arrows, as bar_thumb */
+		int32_t pos = 16 + 2 + (room - sz) * 50 / 100;
 		f = P.n;
-		point(in_.x + 363 + pos + 5, in_.y + 217, 0);
-		point(in_.x + 363 + pos + 5, in_.y + 217, 1);
+		point(in_.x + 363 + pos + 5, in_.y + 218, 0);
+		point(in_.x + 363 + pos + 5, in_.y + 218, 1);
 		point(in_.x + 363 + pos + 5 + (room - sz) / 4, in_.y + 230, 1);
 		point(in_.x + 363 + pos + 5 + (room - sz) / 4, in_.y + 230, 0);
 		v = cmd(C_GET, S_H, 0);
@@ -375,13 +381,38 @@ int32_t k_init_task(void *arg)
 	check("a vertical one: the wheel toward the user, 2 steps of page / 4 (2): 4", cmd(C_GET, S_V, 0), 4);
 	cmd(C_SET, S_H, 30);
 	cmd(C_SET, S_V, 0);
-	/* the list's own thumb */
+	/* the arrows (o4-scroll.png B): a step; held: repeated */
+	f = P.n;
+	cl(530 + 8, 230 + 120 - 8);
+	check("a vertical bar's down arrow: a step (page 10: 1)", last(f, S_V, MV_UI_CHANGE, &v) && v == 1, 1);
+	f = P.n;
+	point(in_.x + 538, in_.y + 342, 1);
+	quiet(1000);
+	point(in_.x + 538, in_.y + 342, 0);
+	v = cmd(C_GET, S_V, 0);
+	check("  held a second: repeated (400 ms, then each 60 ms: ~10 more)", v >= 8 && v <= 16, 1);
 	{
-		int32_t room = 140 - 4, sz = room * 7 / 8;
+		int32_t v2 = v;
+		point(in_.x + 538, in_.y + 342, 1);
+		point(in_.x + 538, in_.y + 300, 1);
+		quiet(600);
+		point(in_.x + 538, in_.y + 300, 0);
+		check("  held, the pointer moved off it: one step only", cmd(C_GET, S_V, 0), v2 + 1);
+	}
+	cmd(C_SET, S_V, 0);
+	/* the list's own: its down arrow a row; its thumb */
+	cl(363 + 182 - 9, 57 + 142 - 9);
+	cmd(C_DUMP, 2, 0);
+	check("the list's down arrow: its rows one down (top 1)", list_top, 1);
+	cl(363 + 182 - 9, 57 + 1 + 8);
+	{
+		int32_t room = 140 - 2 * 16 - 4, sz = room * 7 / 8;
 		f = P.n;
-		point(in_.x + 363 + 182 - 8, in_.y + 57 + 1 + 2 + 3, 1);
-		point(in_.x + 363 + 182 - 8, in_.y + 57 + 1 + 2 + 3 + (room - sz), 1);
-		point(in_.x + 363 + 182 - 8, in_.y + 57 + 1 + 2 + 3 + (room - sz), 0);
+		point(in_.x + 363 + 182 - 8, in_.y + 57 + 1 + 16 + 2 + 3, 1);
+		point(in_.x + 363 + 182 - 8, in_.y + 57 + 1 + 16 + 2 + 3 + (room - sz), 1);
+		point(in_.x + 363 + 182 - 8, in_.y + 57 + 1 + 16 + 2 + 3 + (room - sz), 0);
+		cmd(C_DUMP, 2, 0);
+		check("  its thumb dragged to the end: top 1 (the last), no action", list_top == 1 && acts(f) == 0, 1);
 		check("the list's thumb dragged down: no action (the rows only scroll)", acts(f), 0);
 	}
 	/* a field by the mouse: the place clicked, a drag selects */
@@ -452,6 +483,15 @@ int32_t k_init_task(void *arg)
 	quiet(60);
 	cmd(C_DUMP, 1, 0);
 	check("the drop-down open, Alt+Tab, Esc: the menu shut, ui's drop-down closed (MV_EV_MENU 0)", drop_now == -1 && !(__mv_wm_hw[0].ctrl & WIN_SHADOW) && cmd(C_GET, DROP, 0) == 0, 1);
+
+	/* an arrow under the pointer (u10), one held (u11) */
+	cmd(C_FOCUS, F_TITLE, 0);
+	point(in_.x + 363 + 182 - 8, in_.y + 218, 0);
+	shot("u10");
+	point(in_.x + 363 + 182 - 9, in_.y + 57 + 1 + 8, 1);
+	shot("u11");
+	point(in_.x + 363 + 182 - 9, in_.y + 57 + 1 + 8, 0);
+	point(in_.x + 200, in_.y + 420, 0);
 
 	/* a resize: the right / bottom buttons follow */
 	check("a resize to 640 x 470", cmd(C_RESIZE, 640, 470), 0);

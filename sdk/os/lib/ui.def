@@ -22,3 +22,6 @@ include "os/ui_types.h"
 
 # --- a message: its own window, answered by an MV_UI_ANSWER action; the parent stays usable
 15 int32_t mv_ui_alert(mv_ui_t *u, const char *title, const char *text, const char *const *buttons, uint32_t n)  # its id, MV_EBUSY (no layer)
+
+# --- time (a scroll bar's arrow held repeats): mv_ui_event(u, NULL, a) is a tick
+16 uint32_t mv_ui_timeout(mv_ui_t *u)  # us until ui wants a tick (the program's mv_event timeout), MV_FOREVER: none
