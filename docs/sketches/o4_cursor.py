@@ -63,6 +63,16 @@ def arrows4(d, fill, line, h=True, v=True):
         d.polygon(P(s), fill=fill)
 
 
+def diag(d, fill, line, sgn):
+    """SIZE_H turned by 45 degrees (sgn 1: top-left to bottom-right), a little shorter to stay inside 32"""
+    import math
+    c, k = 16, 0.86
+    pts = [(2, c), (8, c - 6), (8, c - 2), (24, c - 2), (24, c - 6), (30, c), (24, c + 6), (24, c + 2), (8, c + 2), (8, c + 6)]
+    a = math.radians(45 * sgn)
+    rot = [(c + k * ((x - c) * math.cos(a) - (y - c) * math.sin(a)), c + k * ((x - c) * math.sin(a) + (y - c) * math.cos(a))) for x, y in pts]
+    d.polygon(P(rot), fill=fill)
+
+
 SHAPES = [
     ('ARROW', 'стрелка', arrow, (1, 1)),
     ('TEXT', 'текст', text, (16, 16)),
@@ -71,6 +81,8 @@ SHAPES = [
     ('MOVE', 'перемещение', lambda d, f, l: arrows4(d, f, l), (16, 16)),
     ('SIZE_H', 'размер ↔', lambda d, f, l: arrows4(d, f, l, v=False), (16, 16)),
     ('SIZE_V', 'размер ↕', lambda d, f, l: arrows4(d, f, l, h=False), (16, 16)),
+    ('SIZE_D1', 'размер ↖↘', lambda d, f, l: diag(d, f, l, 1), (16, 16)),
+    ('SIZE_D2', 'размер ↗↙', lambda d, f, l: diag(d, f, l, -1), (16, 16)),
 ]
 STYLES = [('A', (255, 255, 255), (0, 0, 0))]   # B (dark, light outline) was offered too; A chosen 2026-12-05
 
@@ -139,25 +151,25 @@ def main():
     here = os.path.dirname(os.path.abspath(__file__))
     font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 14)
     bold = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 17)
-    cw, ch = 1240, 1010
+    cw, ch = 1560, 1010
     canvas = Image.new('RGB', (cw, ch), (255, 255, 255))
     d = ImageDraw.Draw(canvas)
-    d.text((10, 8), 'О4.5, эскиз: курсоры мыши (спрайт 0, 32×32 ARGB4444), стиль A, обводка тоньше', font=bold, fill=(0, 0, 0))
+    d.text((10, 8), 'О4.5 / О4.7, эскиз: курсоры мыши (спрайт 0, 32×32 ARGB4444), стиль A; добавлены диагонали SIZE_D1 / D2', font=bold, fill=(0, 0, 0))
     y0 = 44
     for sname, fill, line in STYLES:
         sprs = [sprite(fn, fill, line) for _, _, fn, _ in SHAPES]
         d.text((10, y0), 'Стиль %s: %s' % (sname, 'светлый с тёмным контуром' if sname == 'A' else 'тёмный со светлым контуром'), font=bold, fill=(0, 0, 0))
         y0 += 26
         # the screen at 1:1 (x2 so the eye sees pixels as on a monitor): a dark desktop strip and a light window
-        W, H = 600, 64
+        W, H = 760, 64
         scr = np.zeros((H, W, 3), np.int32)
         scr[:, :] = q565((0x20, 0x30, 0x40))
-        scr[:, 300:] = q565((240, 242, 245))
+        scr[:, 380:] = q565((240, 242, 245))
         for yy in range(10, H - 6, 9):
-            scr[yy:yy + 3, 312:560] = q565((176, 184, 194))
+            scr[yy:yy + 3, 392:740] = q565((176, 184, 194))
         for k, s in enumerate(sprs):
             show(scr, s, 8 + k * 40, 16)
-            show(scr, s, 310 + k * 40, 16)
+            show(scr, s, 390 + k * 40, 16)
         im = Image.fromarray(scr.astype(np.uint8)).resize((W * 2, H * 2), Image.NEAREST)
         canvas.paste(im, (10, y0))
         d.text((10, y0 + H * 2 + 4), 'на экране (каждый пиксель ×2): слева тёмный стол, справа светлое окно с текстом', font=font, fill=(60, 60, 60))
@@ -181,7 +193,7 @@ def main():
         y0 += N * Z + 52
     notes = ['Красная клетка — горячая точка (куда указывает курсор). ×5 — на шахматке, чтобы видна была альфа (16 уровней).',
              'Контур — 1 пиксель вокруг всей формы. Тень курсора — мягкая, на 1 вправо и 2 вниз, как у окон. Ожидание — неподвижные песочные часы (без анимации).',
-             'Стиль A выбран (2026-12-05). Обводка у часов и пальца — тонкая, как у остальных.']
+             'Стиль A выбран (2026-12-05). Обводка у часов и пальца — тонкая, как у остальных.', 'О4.7: SIZE_D1 (↖↘) и SIZE_D2 (↗↙) — для угла рамки, на утверждение.']
     for i, t in enumerate(notes):
         d.text((10, y0 + i * 20), t, font=font, fill=(40, 40, 40))
     canvas = canvas.crop((0, 0, cw, y0 + len(notes) * 20 + 10))
