@@ -94,8 +94,9 @@ def desk(ref, D, IC, fonts, val, titles=None):
     fill_a(ref, x0 + 1, y + 55, w - 2, 1, D['DOCK'], a)
     fill(ref, x0 + 1, y, w - 2, 1, D['DOCK_LINE'])
     x = x0 + 12
+    own = val.get('DESKICONS')       # a program's own 40 x 40 (correction 52) or None: the common one
     for k in range(napps):
-        blend(ref, IC['win'], x + 4, y + 6)
+        blend(ref, own[k] if own and own[k] is not None else IC['win'], x + 4, y + 6)
         fill(ref, x + 22, y + 50, 4, 3, D['DOCK_DOT'])
         x += 48
     fill(ref, x + 1, y + 10, 1, 36, D['DOCK_LINE'])

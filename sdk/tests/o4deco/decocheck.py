@@ -74,13 +74,17 @@ def window(ref, D, icons, bold, p):
     outline(ref, x, y, w, h, g('BORDER'))
     fill(ref, x + 1, y + 1, w - 2, TB, g('BAR'))
     content(ref, x + 1, y + 1 + TB, w - 2, h - TB - 2, col)
-    bx = w - 1 - 3 * TB
+    dialog = len(p) > 10 and p[10] == '1'      # MV_WIN_DIALOG: only "close"
+    bx = w - 1 - (1 if dialog else 3) * TB
     clip = (max(x, 0), max(y, 0), min(x + w, 800) - max(x, 0), min(y + h, 600) - max(y, 0))
     for k in range(3):
+        if dialog and k < 2:
+            continue
         lit = hot == k + 1
+        cx = w - 1 - (3 - k) * TB
         if lit:
-            fill(ref, x + bx + k * TB, y + 1, TB, TB, D['CLOSE_HOVER'] if k == 2 else D['HOVER'])
-        mask(ref, icons[k], x + bx + k * TB + 4, y + 5, 0xFFFFFFFF if lit and k == 2 else g('ICON'), clip)
+            fill(ref, x + cx, y + 1, TB, TB, D['CLOSE_HOVER'] if k == 2 else D['HOVER'])
+        mask(ref, icons[k], x + cx + 4, y + 5, 0xFFFFFFFF if lit and k == 2 else g('ICON'), clip)
     n = fit(bold, raw, bx - 18)
     text(ref, bold, x + 10, y + 18, raw[:n], g('TEXT'), clip)
 

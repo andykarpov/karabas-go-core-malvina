@@ -15,6 +15,7 @@
 #define MV_WIN_FULLSCREEN 0x0020        /* the whole screen, no desktop behind (games, players) */
 #define MV_WIN_LAYER      0x0040        /* always on its own hardware layer (video): MV_EBUSY if none is free */
 #define MV_WIN_HIDDEN     0x0080        /* opened hidden: mv_win_show later */
+#define MV_WIN_DIALOG     0x0100        /* with MV_WIN_DECOR: only "close" in the title, never minimised or maximised */
 
 struct mv_win_new {
 	uint32_t size;

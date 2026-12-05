@@ -40,6 +40,26 @@ assert ref[:pl] == p[:pl] and p[pl:].strip(b'\0') == b'', 'program'
 assert ref[lo:lo + len(l)] == l, 'library'
 PY
 done
+# 1b. --icon: after the strings, the 48 x 48 of an exact picture as it is (each channel >> 4), the 40 x 40 after it
+python3 - "$O/icon.png" <<'PY'
+import sys
+from PIL import Image
+im = Image.new('RGBA', (48, 48))
+im.putdata([(x * 5, y * 5, (x ^ y) * 4, 255 if (x + y) % 7 else 0x80) for y in range(48) for x in range(48)])
+im.save(sys.argv[1])
+PY
+python3 "$SDK/tools/mkmvx2.py" "$LT/prog.elf" "$O/prog_icon.mvx" --name prog --imp "$LT/demo.imp" --icon "$O/icon.png" --cross "$CROSS" >/dev/null
+"$O/loadhost" --one "$O/demo.mvx" "$O/prog_icon.mvx" | grep -qx 0 || fail "a program with an icon refused"
+python3 - "$O/prog.mvx" "$O/prog_icon.mvx" "$O/icon.png" <<'PY' || fail "--icon: not where / what it should be"
+import struct, sys
+from PIL import Image
+P, Q = open(sys.argv[1], 'rb').read(), open(sys.argv[2], 'rb').read()
+at = struct.unpack_from('>I', Q, 56)[0]
+assert at == len(P) and Q[64:at] == P[64:] and len(Q) == at + 48 * 48 * 2 + 40 * 40 * 2, 'place'
+px = list(Image.open(sys.argv[3]).convert('RGBA').getdata())
+want = b''.join(struct.pack('>H', (a >> 4) << 12 | (r >> 4) << 8 | (g >> 4) << 4 | b >> 4) for r, g, b, a in px)
+assert Q[at:at + 4608] == want, '48 x 48'
+PY
 # 2 + 3. damaged files
 python3 - "$O/prog.mvx" "$O/demo.mvx" "$O/loadhost" "$O" <<'PY' || fail "damaged files"
 import struct, subprocess, sys, random
@@ -48,6 +68,7 @@ P = open(prog, 'rb').read()
 h = list(struct.unpack('>IHHIIIIIIIIIHBBII2I', P[:64]))
 isz, nrel, nimp, nreq = h[4], h[8], h[9], h[10]
 R, I, Q = 64 + isz, 64 + isz + 4 * nrel, 64 + isz + 4 * nrel + 8 * nimp
+ICON = 48 * 48 * 2 + 40 * 40 * 2
 def run(data):
     open(out + '/bad.mvx', 'wb').write(data)
     r = subprocess.run([host, '--one', lib, out + '/bad.mvx'], capture_output=True, text=True)
@@ -83,7 +104,14 @@ cases = {
     'import of a library not required': P[:I + 4] + bytes([7]) + P[I + 5:],
     'required library missing': P[:Q] + bytes([7]) + P[Q + 1:],
     'too few slots in the library': half(P, Q + 2, 9999),
+    # the icon (correction 52): even, after the strings, whole in the file
+    'icon odd': hdr({17: len(P) + 1}) + P[64:] + bytes(1 + ICON),
+    'icon inside the strings': hdr({17: len(P) - 4}) + P[64:] + bytes(ICON),
+    'icon past the end': hdr({17: len(P) + 2}) + P[64:] + bytes(ICON),
+    'icon at 0xFFFFFFFE': hdr({17: 0xFFFFFFFE}) + P[64:] + bytes(ICON),
 }
+assert run(hdr({17: len(P)}) + P[64:] + bytes(ICON)) == 0, 'a right icon refused'
+assert run(hdr({17: len(P) + 2}) + P[64:] + bytes(2 + ICON)) == 0, 'a right icon (2 bytes later) refused'
 bad = [n for n, d in cases.items() if run(d) >= 0]
 if bad: sys.exit('accepted: ' + ', '.join(bad))
 r = subprocess.run([host, '--fuzz', lib, prog, '20000'], capture_output=True, text=True)
@@ -97,7 +125,8 @@ mutant() {   # $1 = what, $2 = sed expression
 	M=$O/mut; mkdir -p "$M"; cp "$SDK/os/exec/mvx2load.h" "$M/"
 	sed "$2" "$SDK/os/exec/mvx2load.c" > "$M/mvx2load.c"
 	cmp -s "$SDK/os/exec/mvx2load.c" "$M/mvx2load.c" && fail "mutation '$1' changed nothing"
-	mkdir -p "$M/sdk/os/exec" "$M/sdk/tests/o2" "$M/sdk/tools" "$M/sdk/ld"
+	mkdir -p "$M/sdk/os/exec" "$M/sdk/os/include/os" "$M/sdk/tests/o2" "$M/sdk/tools" "$M/sdk/ld"
+	cp "$SDK/os/include/os/mvx2.h" "$M/sdk/os/include/os/"
 	cp "$M/mvx2load.c" "$M/mvx2load.h" "$M/sdk/os/exec/"; cp "$HERE"/* "$M/sdk/tests/o2/"
 	cp "$SDK"/tools/*.py "$M/sdk/tools/"; cp "$SDK/ld/os_mvx2.ld" "$M/sdk/ld/"
 	if LOADTEST_MUTANT=1 "$M/sdk/tests/o2/loadtest.sh" "$LT" "$M/out" "$CROSS" "$LIBGCC" > /dev/null 2>&1; then fail "mutation '$1' passed"; fi
@@ -107,4 +136,6 @@ mutant "import site bound" 's/if ((site \& 1) || site > isz - 4) return MVX2_EFO
 mutant "addend dropped" 's/be16(e + 6)) + be32(w));/be16(e + 6)));/'
 mutant "relocation by 0" 's/put32(w, be32(w) + base);/put32(w, be32(w));/'
 mutant "requires not checked" 's/if (!l || l->nslots < be16(req + 4 \* i + 2)) return MVX2_ENOLIB;//'
-echo "loadtest: golden at 2 bases = bind.py; damaged files refused, ASan clean; 5 mutations of the loader caught"
+mutant "icon past the file" 's/icon < end || len < MVX2_ICON_BYTES || icon > len - MVX2_ICON_BYTES/icon < end/'
+mutant "icon in the strings" 's/(icon \& 1) || icon < end ||/(icon \& 1) ||/'
+echo "loadtest: golden at 2 bases = bind.py; damaged files refused (the icon too), ASan clean; 7 mutations of the loader caught"

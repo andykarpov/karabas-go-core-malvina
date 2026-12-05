@@ -39,6 +39,7 @@
 #include "cursors.h"
 #include "frame.h"
 #include "desk.h"
+#include "os/mvx2.h"
 #include "menu.h"
 
 mv_surface_t *__mv_surface_view(mv_surface_t *s, int32_t x, int32_t y, int32_t w, int32_t h);   /* gfx.c */
@@ -46,6 +47,8 @@ mv_surface_t *__mv_surface_view(mv_surface_t *s, int32_t x, int32_t y, int32_t w
 #define WMAX 32
 #define LAYERS 6                        /* windows: at most 6 layers; one more for the menus (О4.7), 7 the desktop's */
 #define WIN_TAG 0x40000000u
+#define CLIP_MAX 65536                  /* О4.7: the clipboard's record at most */
+#define CLIP_TYPE 64
 #define FRAME_US 20000                  /* a frame and a bit: the registers written are latched by then */
 #define WM_PRI 14                       /* above programs, below fs */
 
@@ -111,6 +114,8 @@ static int desk_on;
 static void mini_out(int i);
 static void desk_draw_all(void);
 static void minimise(int i);
+static void app_raise(mv_tid_t p);
+static int sw_on;                       /* О4.7: Alt+Tab shown (layer 0) */
 struct menu;                            /* О4.7: the menus' section below */
 static int mopen;                       /* 0, 1: the bar's menu open, 2: a context menu */
 static int32_t mx, my, mw, mh;          /* layer 0: where, how big */
@@ -122,6 +127,8 @@ static void layer0_off(void);
 static void menu_gone(int i);
 struct wm_req;
 static int32_t serve_menu(const struct wm_req *q, int i, mv_tid_t t);
+static int32_t serve_clip(const struct wm_req *q, mv_tid_t t);
+static void clip_clear(void);
 static int32_t cx = 400, cy = 300;      /* the pointer */
 static int alive_win(int i) { return i >= 0 && wins[i].owner && wins[i].shown; }
 
@@ -455,6 +462,7 @@ static void free_due(int all)
 }
 
 static void gone(int i);
+static void icon_drop(mv_tid_t p);
 static void pointer_check(void);
 static void set_focus(int i);
 static void push(int i, uint8_t type, int32_t a, int32_t b);
@@ -470,8 +478,10 @@ static void free_surfaces(struct win *w)   /* a frame later: the layer may show 
 static void drop(int i)
 {
 	struct win *w = &wins[i];
+	mv_tid_t was = w->owner;
 	z_remove(i);
 	w->owner = 0;
+	icon_drop(was);
 	rect_add(&dmg, &w->bk);         /* the desktop under it is drawn again */
 	w->bk = (struct brect){ 0, 0, 0, 0 };
 	if (w->mini) { mini_out(i); w->mini = 0; }
@@ -508,6 +518,7 @@ enum { E_L = 1, E_R = 2, E_T = 4, E_B = 8 };
 #define MIN_CH 16
 #define DCLICK_MS 400                   /* a double click on a title: the presses' entries this near in time */
 static int decorated(const struct win *w) { return (w->flags & MV_WIN_DECOR) != 0; }
+static int nbuttons(const struct win *w) { return w->flags & MV_WIN_DIALOG ? 1 : 3; }   /* the title's buttons: a dialog only "close" */
 static int32_t outer_w(uint32_t flags, int32_t cw) { return flags & MV_WIN_DECOR ? cw + 2 : cw; }
 static int32_t outer_h(uint32_t flags, int32_t ch) { return flags & MV_WIN_DECOR ? ch + DECO_TB + 2 : ch; }
 static int32_t content_w(const struct win *w) { return decorated(w) ? w->w - 2 : w->w; }
@@ -559,8 +570,8 @@ static void deco_paint(int i)
 	int on = i == focus;
 	mv_frame(s, &(mv_rect_t){ 0, 0, (int16_t)w->w, (int16_t)w->h }, on ? DECO_BORDER : DECO_BORDER_OFF);
 	mv_fill(s, &(mv_rect_t){ 1, 1, (int16_t)(w->w - 2), DECO_TB }, on ? DECO_BAR : DECO_BAR_OFF);
-	int32_t bx = w->w - 1 - 3 * DECO_TB;
-	for (int k = 0; k < 3; k++) deco_cell(i, k, 0);
+	int32_t bx = w->w - 1 - nbuttons(w) * DECO_TB;
+	for (int k = 3 - nbuttons(w); k < 3; k++) deco_cell(i, k, 0);
 	if (!tfont && mv_time_us() >= tfont_try) {
 		uint32_t t0 = SYS_US;
 		tfont = mv_font_open(0, 13, MV_FONT_BOLD);
@@ -598,9 +609,9 @@ static int hit(int32_t x, int32_t y, int *zone)
 			if (e & (E_T | E_B)) { if (x < w->x + CORNER) e |= E_L; if (x >= w->x + w->w - CORNER) e |= E_R; }
 			if (e) { *zone = Z_EDGE | e; return i; }
 		}
-		int32_t bx = w->x + w->w - 1 - 3 * DECO_TB;
+		int32_t bx = w->x + w->w - 1 - nbuttons(w) * DECO_TB;
 		if (y > w->y && y < w->y + 1 + DECO_TB && x > w->x && x < w->x + w->w - 1)
-			*zone = x >= bx ? Z_MIN + (x - bx) / DECO_TB : Z_TITLE;
+			*zone = x >= bx ? Z_MIN + 3 - nbuttons(w) + (x - bx) / DECO_TB : Z_TITLE;
 		else if (x >= w->x + w->ox && x < w->x + w->ox + content_w(w) && y >= w->y + w->oy && y < w->y + w->oy + content_h(w))
 			*zone = Z_CONTENT;
 		else *zone = Z_FRAME;
@@ -675,7 +686,7 @@ static void text_later(void)            /* no font when a title was drawn: tried
 static void maximise(int i)
 {
 	struct win *w = &wins[i];
-	if (!decorated(w) || !(w->flags & MV_WIN_RESIZE)) return;
+	if (!decorated(w) || !(w->flags & MV_WIN_RESIZE) || (w->flags & MV_WIN_DIALOG)) return;
 	if (w->maxed) {
 		if (!place(i, w->rx, w->ry, w->rw, w->rh, 0)) w->maxed = 0;
 		return;
@@ -730,6 +741,38 @@ static int nmini;
 static int32_t dock_x0, dock_w, dock_n; /* as drawn: its left, width, items drawn (apps, minimised, the trash) */
 uint32_t __mv_wm_desk_us;               /* the last redraw of the bar / the Dock into base (the tests) */
 int32_t __mv_wm_clock_delta;            /* the tests: added to mv_clock (a fixed time on the frame) */
+
+/* the programs' own icons (MVX2, correction 52): copied from the program's memory once, kept while it has a
+ * window; a 48 x 88 ARGB4444 surface, the 48 x 48 at row 0, the 40 x 40 at row 48. s 0: the common one. */
+const uint8_t *__mv_proc_icon(mv_tid_t p);
+static struct { mv_tid_t proc; mv_surface_t *s; } ics[WMAX];
+static uint8_t ic_tmp[MVX2_ICON_BYTES];
+static mv_surface_t *app_icon(mv_tid_t p)
+{
+	int free_k = -1;
+	for (int k = 0; k < WMAX; k++) {
+		if (ics[k].proc == p) return ics[k].s;
+		if (!ics[k].proc && free_k < 0) free_k = k;
+	}
+	if (free_k < 0) return 0;
+	mv_forbid();                            /* its block goes with it: read while it cannot end */
+	const uint8_t *src = __mv_proc_icon(p);
+	if (src) for (uint32_t i = 0; i < MVX2_ICON_BYTES; i++) ic_tmp[i] = src[i];
+	mv_permit();
+	mv_surface_t *s = 0;
+	if (src && (s = mv_surface_new(48, 88, MV_FMT_ARGB4444, MV_SURF_CLEAR)) != 0) {
+		mv_put(s, 0, 0, ic_tmp, 48, 48, 96, MV_FMT_ARGB4444);
+		mv_put(s, 0, 48, ic_tmp + 48 * 48 * 2, 40, 40, 80, MV_FMT_ARGB4444);
+	}
+	ics[free_k].proc = p; ics[free_k].s = s;
+	return s;
+}
+static void icon_drop(mv_tid_t p)       /* its last window gone: its icon too */
+{
+	for (int i = 0; i < WMAX; i++) if (wins[i].owner == p) return;
+	for (int k = 0; k < WMAX; k++)
+		if (ics[k].proc == p) { if (ics[k].s) free_later(ics[k].s); ics[k].proc = 0; ics[k].s = 0; }
+}
 
 static int dockable(const struct win *w) { return w->owner && !(w->flags & MV_WIN_NOFOCUS) && (w->shown || w->mini); }
 static void dock_update(void)           /* the programs with windows: new ones at the end, gone ones out */
@@ -820,7 +863,9 @@ static void dock_draw(void)             /* the Dock: a program each (a dot: runn
 	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)y, (int16_t)(w - 2), 1 }, DESK_DOCK_LINE);
 	int32_t x = x0 + 12;
 	for (int k = 0; k < napps && k < n - 1; k++, x += ITEM) {
-		icon_at(IC_WIN, DESK_WIN_N, x + 4, y + 6);
+		mv_surface_t *ic = app_icon(apps[k].proc);
+		if (ic) mv_blend(base, x + 4, y + 6, ic, &(mv_rect_t){ 0, 48, 40, 40 });
+		else icon_at(IC_WIN, DESK_WIN_N, x + 4, y + 6);
 		mv_fill(base, &(mv_rect_t){ (int16_t)(x + 22), (int16_t)(y + 50), 4, 3 }, DESK_DOCK_DOT);
 	}
 	mv_fill(base, &(mv_rect_t){ (int16_t)(x + 1), (int16_t)(y + 10), 1, 36 }, DESK_DOCK_LINE);
@@ -906,7 +951,7 @@ static int32_t desk_set(int on)
 static void minimise(int i)
 {
 	struct win *w = &wins[i];
-	if (!desk_on || !w->shown || w->mini) return;
+	if (!desk_on || !w->shown || w->mini || (w->flags & MV_WIN_DIALOG)) return;
 	w->mini = 1;
 	w->shown = 0;
 	if (focus == i) push(i, MV_EV_FOCUS_OUT, 0, 0);
@@ -932,7 +977,11 @@ static void dock_click(int it)
 {
 	if (it >= 100 && it < 200) { int k = it - 100; if (k < nmini) restore(minis[k]); return; }
 	if (it < 0 || it >= napps) return;      /* the trash: nothing yet (the files' program) */
-	mv_tid_t p = apps[it].proc;
+	app_raise(apps[it].proc);
+}
+/* a program's windows up: its shown ones, as they lay, the topmost focused; all minimised: the last one back */
+static void app_raise(mv_tid_t p)
+{
 	uint8_t l[WMAX];
 	int n = 0, top = -1;
 	for (int k = nz - 1; k >= 0; k--) if (wins[zorder[k]].owner == p && wins[zorder[k]].shown) l[n++] = zorder[k];
@@ -1003,6 +1052,7 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 	if (q->m.type == WM_OPEN) return do_open(&c->n, c->text, proc, t);
 	if (q->m.type == WM_QUIT) {
 		desk_set(0);
+		clip_clear();                   /* the server's memory goes with its task */
 		if (!q->a) for (int i = 0; i < WMAX; i++) if (wins[i].owner) drop(i);
 		quit = 1;
 		keep_screen = q->a != 0;
@@ -1010,6 +1060,7 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 	}
 	if (q->m.type >= WM_SPR_GET && q->m.type <= WM_SPR_SET) return serve_sprite(q, proc);
 	if (q->m.type == WM_DESK) return desk_set(q->a != 0);
+	if (q->m.type == WM_CLIP_PUT || q->m.type == WM_CLIP_GET) return serve_clip(q, t);
 	if (q->m.type == WM_SCREEN) {
 		uint32_t sf = 0;
 		for (int k = 1; k < 4; k++) sf += !spr_owner[k];
@@ -1098,6 +1149,43 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 	}
 	}
 	return MV_ENOSYS;
+}
+
+/* ---------------------------------------------------------------- О4.7 the clipboard (OS-API 51) */
+/* One record: a type and up to 64 KB, in the server's memory; a new one replaces it; it outlives the
+ * program that put it. The caller's memory is read and written inside mv_forbid while it is alive. */
+static char clip_type[CLIP_TYPE];
+static uint8_t *clip_data;
+static uint32_t clip_len;
+static void clip_clear(void) { if (clip_data) mv_free(clip_data); clip_data = 0; clip_len = 0; clip_type[0] = 0; }
+static int32_t serve_clip(const struct wm_req *q, mv_tid_t t)
+{
+	if (q->m.type == WM_CLIP_PUT) {
+		uint8_t *d = q->a ? mv_alloc((uint32_t)q->a, 0) : 0;
+		if (q->a && !d) return MV_ENOMEM;
+		int alive;
+		char ty[CLIP_TYPE];
+		mv_forbid();
+		alive = __mv_alive(t);
+		if (alive) { strncpy(ty, q->out2, CLIP_TYPE - 1); ty[CLIP_TYPE - 1] = 0; if (q->a) memcpy(d, q->p, (size_t)q->a); }
+		mv_permit();
+		if (!alive) { if (d) mv_free(d); return MV_EINVAL; }
+		if (clip_data) mv_free(clip_data);
+		clip_data = d; clip_len = (uint32_t)q->a;
+		memcpy(clip_type, ty, CLIP_TYPE);
+		return 0;
+	}
+	int32_t r;
+	mv_forbid();
+	if (!__mv_alive(t)) r = MV_EINVAL;
+	else if (!clip_type[0] || strncmp(clip_type, q->out2, CLIP_TYPE)) r = MV_ENOENT;
+	else {
+		uint32_t n = clip_len < (uint32_t)q->b ? clip_len : (uint32_t)q->b;
+		if (n) memcpy(q->out, clip_data, n);
+		r = (int32_t)clip_len;
+	}
+	mv_permit();
+	return r;
 }
 
 /* ---------------------------------------------------------------- О4.3 input, focus, events */
@@ -1367,7 +1455,7 @@ static void menu_opened(void)           /* the pointer's window loses it; no too
 static void menu_bar_open(int t, int keys)
 {
 	int s = msrc();
-	if (s < 0 || t >= bar_tn) return;
+	if (s < 0 || t >= bar_tn || sw_on) return;
 	mm = wins[s].menu; mwin = s; mtitle = bar_ti[t]; msub = -1; mhot = -1;
 	mopen = 1;
 	menu_opened();
@@ -1501,7 +1589,7 @@ static void menu_gone(int i)            /* window i closed or hidden: its menu s
 /* the Dock's tooltip: the item's name after 0.5 s under the pointer (sketch o4-dock.png A) */
 static void tip_check(void)
 {
-	int z, it = desk_on && !mopen && !cbuttons && drag < 0 && rsz < 0 && hit(cx, cy, &z) < 0 ? dock_at(cx, cy) : -1;
+	int z, it = desk_on && !mopen && !sw_on && !cbuttons && drag < 0 && rsz < 0 && hit(cx, cy, &z) < 0 ? dock_at(cx, cy) : -1;
 	if (it != tip_item) { tip_item = it; tip_t = mv_time_us(); if (tip_on) layer0_off(); }
 	if (it < 0 || tip_on || mopen || mv_time_us() - tip_t < 500000) return;
 	fonts_desk();
@@ -1565,7 +1653,7 @@ static int32_t serve_menu(const struct wm_req *q, int i, mv_tid_t t)
 		return 0;
 	}
 	/* WM_POPUP */
-	if (mopen || drag >= 0 || rsz >= 0) return MV_EBUSY;   /* a window dragged or resized: not now */
+	if (mopen || sw_on || drag >= 0 || rsz >= 0) return MV_EBUSY;   /* a window dragged or resized: not now */
 	if (!w->shown) return MV_EINVAL;
 	int32_t e = menu_copy(&popm, q, t);
 	if (e) return e;
@@ -1606,6 +1694,118 @@ static int32_t menu_pack(const struct mv_menu_item *items, uint32_t n, struct mi
 	}
 	return 0;
 }
+/* ---------------------------------------------------------------- О4.7 Alt+Tab (OS-API 51; sketch o4-dock.png C) */
+/* The programs with windows by their last focus, on layer 0 in the middle: Tab (with Alt held) the next,
+ * Shift+Tab back, Alt released - its windows up (as its Dock icon), Esc - nothing. */
+#define SW_MAX 7                        /* icons shown (720 pixels) */
+static int sw_n, sw_sel;
+static mv_tid_t sw_proc[WMAX];
+static char sw_name[WMAX][32];
+static mv_surface_t *icon48;            /* the common icon, 48 x 48 ARGB4444 */
+uint32_t __mv_wm_switch_us;             /* the switcher drawn (the tests) */
+
+/* a name under its icon: whole UTF-8 characters, "…" after a cut one, at most SW_NAME pixels */
+#define SW_CELL 100
+#define SW_NAME 92
+static void sw_label(mv_surface_t *s, mv_font_t *f, int32_t cx, const char *n, mv_color_t c)
+{
+	int32_t len = (int32_t)strlen(n), tw = mv_text_width(f, n, len);
+	if (tw > SW_NAME) {
+		int32_t ew = mv_text_width(f, "…", -1);
+		while (len > 0 && tw + ew > SW_NAME) {
+			do len--; while (len > 0 && ((uint8_t)n[len] & 0xC0) == 0x80);
+			tw = mv_text_width(f, n, len);
+		}
+		mv_text(s, f, cx - (tw + ew) / 2, 86, n, len, c);
+		mv_text(s, f, cx - (tw + ew) / 2 + tw, 86, "…", -1, c);
+		return;
+	}
+	mv_text(s, f, cx - tw / 2, 86, n, len, c);
+}
+static void sw_draw(void)
+{
+	uint32_t t0 = SYS_US;
+	fonts_desk();
+	int m = sw_n < SW_MAX ? sw_n : SW_MAX, first = sw_sel < SW_MAX ? 0 : sw_sel - (SW_MAX - 1);
+	int32_t w = SW_CELL * m + 20, h = 110;
+	mv_surface_t *s = mv_surface_new((uint32_t)w, (uint32_t)h, MV_FMT_RGB565, 0);
+	if (!s) return;
+	mv_fill(s, 0, DESK_SW_BG);
+	mv_fill(s, &(mv_rect_t){ 1, 0, (int16_t)(w - 2), 1 }, DESK_SW_LINE);
+	mv_fill(s, &(mv_rect_t){ 1, (int16_t)(h - 1), (int16_t)(w - 2), 1 }, DESK_SW_LINE);
+	mv_fill(s, &(mv_rect_t){ 0, 1, 1, (int16_t)(h - 2) }, DESK_SW_LINE);
+	mv_fill(s, &(mv_rect_t){ (int16_t)(w - 1), 1, 1, (int16_t)(h - 2) }, DESK_SW_LINE);
+	for (int k = 0; k < m; k++) {           /* a cell 100 wide: the icon and the name in its middle */
+		int32_t x = 10 + k * SW_CELL;
+		int on = first + k == sw_sel;
+		if (on) mv_fill(s, &(mv_rect_t){ (int16_t)(x + 4), 8, SW_CELL - 8, 94 }, DESK_SW_SEL);
+		mv_surface_t *ic = app_icon(sw_proc[first + k]);
+		if (ic) mv_blend(s, x + (SW_CELL - 48) / 2, 16, ic, &(mv_rect_t){ 0, 0, 48, 48 });
+		else if (icon48) mv_blend(s, x + (SW_CELL - DESK_WIN48_N) / 2, 16, icon48, 0);
+		mv_font_t *f = on ? tfont : f_r13;
+		if (f) sw_label(s, f, x + SW_CELL / 2, sw_name[first + k], on ? DESK_SW_TEXT : DESK_SW_DIM);
+	}
+	layer0_off();
+	msurf = s; mshadow = 1;
+	mx = (SW - w) / 2; my = (SH - h) / 2; mw = w; mh = h;
+	__mv_wm_switch_us = SYS_US - t0;
+}
+static int sw_start(int back)
+{
+	if (drag >= 0 || rsz >= 0) return 0;
+	if (mopen) menu_close();        /* the switcher instead */
+	uint32_t rec[WMAX];
+	sw_n = 0;
+	for (int i = 0; i < WMAX; i++) {
+		if (!dockable(&wins[i])) continue;
+		int k;
+		for (k = 0; k < sw_n && sw_proc[k] != wins[i].owner; k++) ;
+		if (k == sw_n) { sw_proc[sw_n] = wins[i].owner; rec[sw_n++] = 0; }
+		if (wins[i].fseq > rec[k]) rec[k] = wins[i].fseq;
+	}
+	for (int a = 1; a < sw_n; a++)        /* the last focused first */
+		for (int b = a; b > 0 && rec[b] > rec[b - 1]; b--) {
+			uint32_t r = rec[b]; rec[b] = rec[b - 1]; rec[b - 1] = r;
+			mv_tid_t p = sw_proc[b]; sw_proc[b] = sw_proc[b - 1]; sw_proc[b - 1] = p;
+		}
+	if (!sw_n) return 0;
+	mv_forbid();
+	for (int k = 0; k < sw_n; k++) {
+		strncpy(sw_name[k], __mv_alive(sw_proc[k]) ? K_PUB->tasks[sw_proc[k] & 0xFF].name : "", 31);
+		sw_name[k][31] = 0;
+	}
+	mv_permit();
+	sw_on = 1;
+	tip_item = -1;
+	sw_sel = sw_n > 1 ? (back ? sw_n - 1 : 1) : 0;
+	sw_draw();
+	return 1;
+}
+static void sw_done(int go)
+{
+	if (!sw_on) return;
+	sw_on = 0;
+	layer0_off();
+	if (go && sw_sel < sw_n && __mv_alive(sw_proc[sw_sel])) app_raise(sw_proc[sw_sel]);
+}
+/* a key for the switcher: 1 taken */
+static int sw_key(uint32_t k, int up)
+{
+	if (up) {
+		if (sw_on && (k == 0xE2 || k == 0xE6) && !(mods & MV_MOD_ALT)) sw_done(1);
+		return 0;                       /* the KEY_UPs go on (a taken key's is dropped by eaten[]) */
+	}
+	if (k == 0x2B && (mods & MV_MOD_ALT) && !(mods & (MV_MOD_CTRL | MV_MOD_GUI))) {
+		int back = (mods & MV_MOD_SHIFT) != 0;
+		if (!sw_on) sw_start(back);
+		else if (sw_n) { sw_sel = (sw_sel + (back ? sw_n - 1 : 1)) % sw_n; sw_draw(); }
+	} else if (sw_on && k < 0xE0) {
+		if (k == 0x29) sw_done(0);      /* Esc */
+	} else return 0;
+	eaten[k >> 3] |= (uint8_t)(1u << (k & 7));
+	return 1;
+}
+
 static int hit(int32_t x, int32_t y, int *zone);
 static int win_at(int32_t x, int32_t y)  /* the window whose content is at (x, y) */
 {
@@ -1684,6 +1884,7 @@ static void key_event(uint16_t v)
 		if (!up) mods |= b;
 	}
 	if (k == 0x39 && !up) mods ^= MV_MOD_CAPS;
+	if (sw_key(k, up)) return;      /* О4.7: Alt+Tab */
 	if (up && (eaten[k >> 3] >> (k & 7) & 1)) { eaten[k >> 3] &= (uint8_t)~(1u << (k & 7)); return; }   /* О4.7: a key the menus took */
 	if (!up && k < 0xE0) {          /* the modifiers go on */
 		int taken = 1;
@@ -1750,6 +1951,7 @@ static void mouse_event(const struct k_input_ev *m)
 		if (down) {
 			if (!cbuttons) {        /* the first button: the window under the pointer gets the focus and the mouse */
 				__mv_wm_click_us = SYS_US;
+				sw_done(0);             /* О4.7: a press shuts Alt+Tab, nothing chosen (Alt + it drags as before) */
 				int z, u = hit(cx, cy, &z);
 				if (u < 0 && desk_on && (cy < TOPH || dock_at(cx, cy) >= 0 || (cy >= DOCK_Y && cy < DOCK_Y + DOCK_H && cx >= dock_x0 && cx < dock_x0 + dock_w))) {
 					int t = bar_title_at(cx, cy);
@@ -1946,6 +2148,8 @@ static int32_t wm_main(void *arg)
 	cursor_init();
 	deco_glyphs = mv_surface_new(16, 48, MV_FMT_A4, 0);
 	if (deco_glyphs) mv_put(deco_glyphs, 0, 0, deco_icon, 16, 48, 8, MV_FMT_A4);
+	icon48 = mv_surface_new(DESK_WIN48_N, DESK_WIN48_N, MV_FMT_ARGB4444, 0);
+	if (icon48) mv_put(icon48, 0, 0, desk_win48, DESK_WIN48_N, DESK_WIN48_N, DESK_WIN48_N * 2, MV_FMT_ARGB4444);
 	menu_marks = mv_surface_new(16, 48, MV_FMT_A4, 0);
 	if (menu_marks) mv_put(menu_marks, 0, 0, menu_mark, 16, 48, 8, MV_FMT_A4);
 	update();
@@ -2137,8 +2341,18 @@ mv_err_t mv_sprite_set(int32_t id, mv_surface_t *s, int32_t x, int32_t y, int32_
 	struct wm_req r = { .a = id, .b = x, .c = y, .d = show, .p = (const void *)base };
 	return call(&r, WM_SPR_SET);
 }
-mv_err_t mv_clip_put(const char *type, const void *data, uint32_t bytes) { (void)type; (void)data; (void)bytes; return MV_ENOSYS; }
-int32_t mv_clip_get(const char *type, void *buf, uint32_t size) { (void)type; (void)buf; (void)size; return MV_ENOSYS; }
+mv_err_t mv_clip_put(const char *type, const void *data, uint32_t bytes)
+{
+	if (!type || !*type || strlen(type) > CLIP_TYPE - 1 || (bytes && !data) || bytes > CLIP_MAX) return MV_EINVAL;
+	struct wm_req r = { .a = (int32_t)bytes, .p = data, .out2 = (void *)type };
+	return call(&r, WM_CLIP_PUT);
+}
+int32_t mv_clip_get(const char *type, void *buf, uint32_t size)
+{
+	if (!type || (size && !buf)) return MV_EINVAL;
+	struct wm_req r = { .b = (int32_t)size, .out = buf, .out2 = (void *)type };
+	return call(&r, WM_CLIP_GET);
+}
 mv_err_t mv_win_menu(mv_win_t *w, const struct mv_menu_item *items, uint32_t n)
 {
 	struct mitem o[MV_MENU_ITEMS];

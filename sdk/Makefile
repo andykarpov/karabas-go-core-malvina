@@ -103,6 +103,8 @@ check: all $(EMU)
 	@$(MAKE) -s o4deco
 	@$(MAKE) -s o4desk
 	@$(MAKE) -s o4menu
+	@$(MAKE) -s o4tab
+	@$(MAKE) -s o4ui
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -360,7 +362,7 @@ $(KB)/gfx_table.o: $(KB)/gfx.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/gfx_table.S
 $(KB)/gfx.o: os/gfx/gfx.c $(KHDR) $(KB)/exec.h $(KB)/gfx.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
-# wm (О4.2): the window server task and a built-in library (events, cursor, sprites, clipboard: later)
+# wm (О4.2): the window server task and a built-in library (windows, events, cursor, the desktop, menus, Alt+Tab, the clipboard)
 $(KB)/wm.h: os/lib/wm.def tools/mklib.py
 	@mkdir -p $(KB)
 	@python3 tools/mklib.py $< $(KB) >/dev/null
@@ -368,6 +370,14 @@ $(KB)/wm_table.o: $(KB)/wm.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/wm_table.S
 $(KB)/wm.o: os/wm/wm.c $(wildcard os/wm/*.h) $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h
 	$(CC) $(KCFLAGS) -Ios/wm -c -o $@ $<
+# ui (О4.7, OS-API 51): a built-in library, run in the caller's process (os/ui; look.h from docs/sketches/o4_ui.py --c)
+$(KB)/ui.h: os/lib/ui.def tools/mklib.py
+	@mkdir -p $(KB)
+	@python3 tools/mklib.py $< $(KB) >/dev/null
+$(KB)/ui_table.o: $(KB)/ui.h
+	$(CC) $(ARCH) -c -o $@ $(KB)/ui_table.S
+$(KB)/ui.o: os/ui/ui.c os/ui/look.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h
+	$(CC) $(KCFLAGS) -c -o $@ $<
 # dos's fs task (О3): FatFs with the OS's own ffconf.h (os/dos), in the kernel image
 DOSHDR  := os/dos/fs.h os/dos/ffconf.h $(FATFS)/ff.h $(FATFS)/diskio.h
 # (-Ios/dos first: CFLAGS has -Ifs, the SDK's own ffconf.h - one volume, 8 locks, no exFAT)
@@ -379,7 +389,8 @@ $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
            $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/dos_table.o \
-           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/wm_table.o $(KB)/wm.o
+           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/wm_table.o $(KB)/wm.o \
+           $(KB)/ui_table.o $(KB)/ui.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
 # the vbcc half of ktest: exec from vbcc code (+ the helper shim of tests/abitest)
@@ -552,14 +563,14 @@ $(OP)/needcyc.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/cyca.imp $(O2)/c.imp $(KB)/d
 	$(call OPNEED,needcyc,cyca,cyca)
 $(OP)/needslow.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/slow.imp $(O2)/c.imp $(KB)/dos.h tools/mkmvx2.py
 	$(call OPNEED,needslow,slow_fn,slow)
-# libraries: slow (8, its init sleeps 20 ms), bad (10, its init crashes), cyca (11) and cycb (12) require
+# libraries: slow (9, its init sleeps 20 ms; 8 is ui, nolib 13), bad (10, its init crashes), cyca (11) and cycb (12) require
 # slow, then each other. OPLIB name,id,stems of the libraries it imports from
 OPLIB = $(CC) $(ARCH) -c -o $(OP)/$(1)_table.o $(OP)/$(1)_table.S && \
 	$(CC) $(CFLAGS) -c -o $(OP)/$(1).o $(OPS)/$(1).c && \
 	$(O2LD) -e 0 -o $(OP)/$(1).elf $(OP)/$(1)_table.o $(OP)/$(1).o $(foreach x,$(3),$(x)_imports.ld) && \
 	python3 tools/mkmvx2.py $(OP)/$(1).elf $(OP)/$(1).mvx --lib $(2) --name $(1) --cross $(CROSS) $(foreach x,$(3),--imp $(x).imp) >/dev/null
 $(OP)/slow.mvx: $(OPS)/slow.c $(OP)/slow.imp $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
-	$(call OPLIB,slow,8,$(KB)/exec)
+	$(call OPLIB,slow,9,$(KB)/exec)
 $(OP)/bad.mvx: $(OPS)/bad.c $(OP)/bad.imp tools/mkmvx2.py ld/os_mvx2.ld
 	$(call OPLIB,bad,10,)
 $(OP)/cyca.mvx: $(OPS)/cyca.c $(OP)/cyca.imp $(OP)/cycb.imp $(OP)/slow.imp tools/mkmvx2.py ld/os_mvx2.ld
@@ -747,6 +758,48 @@ o4menu: $(O4)/o4menu.mvx $(O4)/font.img $(EMU) $(O4MS)/menucheck.py $(O4KS)/desk
 	@$(O4MS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/menumain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o4menu
+# О4.7 o4tab: Alt+Tab (tests/o4tab)
+O4TS    := tests/o4tab
+$(O4)/o4tab.mvx: $(O4TS)/tabmain.c $(O4MS)/menudef.h tests/o3fs/blobs.S $(O4)/tabpack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(wildcard os/wm/*.h) ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/tabmain.o $(O4TS)/tabmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/tabpack.pak"' -c -o $(O4)/tabblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o4tab.elf $(KOBJ) $(O4)/tabmain.o $(O4)/tabblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4tab.elf $@ --cross $(CROSS) >/dev/null
+# two programs with their own icons (correction 52): TITLE, X, Y, W, H, COLOUR; the same in tabmain.c
+ICONPROG_paint := '"Рисовалка"' 120 330 220 120 0xFFF4EEDCu
+ICONPROG_clock := '"Часы"' 400 90 160 140 0xFFE4ECF6u
+$(O4)/icon_%.mvx: $(O4TS)/iconprog.c $(O4TS)/%.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O4)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -DTITLE=$(word 1,$(ICONPROG_$*)) -DX=$(word 2,$(ICONPROG_$*)) -DY=$(word 3,$(ICONPROG_$*)) \
+		-DW=$(word 4,$(ICONPROG_$*)) -DH=$(word 5,$(ICONPROG_$*)) -DCOLOUR=$(word 6,$(ICONPROG_$*)) -c -o $(O4)/icon_$*.o $<
+	$(O2LD) -o $(O4)/icon_$*.elf $(OP)/crt0.o $(O4)/icon_$*.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld
+	python3 tools/mkmvx2.py $(O4)/icon_$*.elf $@ --name $* --gui --icon $(O4TS)/$*.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp >/dev/null
+$(O4)/tabpack.pak: $(O2)/c.mvx $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx tools/mkpack.py
+	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx Рисовалка=$(O4)/icon_paint.mvx Часы=$(O4)/icon_clock.mvx >/dev/null
+o4tab: $(O4)/o4tab.mvx $(O4)/font.img $(EMU) $(O4TS)/tabcheck.py $(O4MS)/menucheck.py $(O4KS)/deskcheck.py $(O4DS)/decocheck.py $(O4FS)/mvfdraw.py
+	@$(O4TS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/tabmain.o $(O4)/tabblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o4tab
+# О4.7 o4ui: the ui library (tests/o4ui)
+O4US    := tests/o4ui
+$(O4)/uiprog.mvx: $(O4US)/uiprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O4)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/uiprog.o $<
+	$(O2LD) -o $(O4)/uiprog.elf $(OP)/crt0.o $(O4)/uiprog.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld
+	python3 tools/mkmvx2.py $(O4)/uiprog.elf $@ --name uiprog --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp >/dev/null
+$(O4)/uipack.pak: $(O2)/c.mvx $(O4)/uiprog.mvx tools/mkpack.py
+	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx uiprog=$(O4)/uiprog.mvx >/dev/null
+$(O4)/o4ui.mvx: $(O4US)/uimain.c tests/o3fs/blobs.S $(O4)/uipack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/uimain.o $(O4US)/uimain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/uipack.pak"' -c -o $(O4)/uiblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o4ui.elf $(KOBJ) $(O4)/uimain.o $(O4)/uiblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4ui.elf $@ --cross $(CROSS) >/dev/null
+o4ui: $(O4)/o4ui.mvx $(O4)/font.img $(EMU) $(O4US)/uicheck.py $(O4MS)/menucheck.py $(O4KS)/deskcheck.py $(O4FS)/mvfdraw.py
+	@$(O4US)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/uimain.o $(O4)/uiblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o4ui
 o4bake: $(O4)/o4bake.mvx $(EMU) tests/o4wm/bakecheck.py
 	@tests/o4wm/bake.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/bakemain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"

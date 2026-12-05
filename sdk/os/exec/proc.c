@@ -48,7 +48,14 @@ struct pblk {                           /* owned by the process's first task */
 /* the processes started by mv_exec, by task slot; an entry counts only while its id is the task's.
  * `given`: mv_exec has returned its id; until then mv_proc_wait leaves it alone (mv_exec reaps a
  * child that fails, and must not lose one that ran and ended quickly to a waiting sibling task) */
-static struct { mv_tid_t id, pproc; struct pblk *b; volatile int32_t started, given; } procs[K_TASKS];
+static struct { mv_tid_t id, pproc; struct pblk *b; volatile int32_t started, given; uint8_t *icon; } procs[K_TASKS];
+
+/* the icon of a running program (MVX2_ICON_BYTES, in its memory), 0: none or not running. wm copies it
+ * under mv_forbid: the block goes with the process. */
+const uint8_t *__mv_proc_icon(mv_tid_t p)
+{
+	return p > 0 && procs[p & 0xFF].id == p && __mv_alive(p) ? procs[p & 0xFF].icon : 0;
+}
 #define MIN_STACK 4096                  /* the child loads itself on its program's stack first */
 
 static uint32_t slen(const char *s) { uint32_t n = 0; while (s[n]) n++; return n; }
@@ -168,12 +175,15 @@ static int32_t __mv_proc_start(void *arg)
 	struct mvx2_env env = { p_alloc, p_free, __mv_lib_find, p_addr, 0 };
 	struct mvx2_loaded L;
 	r = mvx2_load(f, len, &env, &L);
+	uint8_t *icon = 0;
+	if (!r && L.icon && (icon = mv_alloc(MVX2_ICON_BYTES, 0)) != 0)   /* goes with the process; none: the common one */
+		for (uint32_t i = 0; i < MVX2_ICON_BYTES; i++) icon[i] = L.icon[i];
 	if (b->file) { mv_free(b->file); b->file = 0; }   /* loaded: the program is in its own blocks now */
 	if (r) return r;
 	if ((L.flags & MVX2_F_LIBRARY) || !L.entry) return MV_ENOEXEC;
 	mv_forbid();
 	mv_tid_t id = mv_task_self();
-	if (procs[id & 0xFF].id == id) procs[id & 0xFF].started = 1;   /* the program runs: mv_exec may return */
+	if (procs[id & 0xFF].id == id) { procs[id & 0xFF].started = 1; procs[id & 0xFF].icon = icon; }   /* the program runs: mv_exec may return */
 	mv_signal(b->parent, MV_SIG_CHILD);     /* MV_ESRCH if it is gone: nobody waits */
 	mv_permit();
 	return ((int32_t (*)(void))L.entry)();  /* crt0: argv from mv_proc_args, main */
@@ -305,6 +315,7 @@ int32_t mv_exec(const struct mv_exec *ue)
 	procs[t & 0xFF].b = b;
 	procs[t & 0xFF].started = 0;
 	procs[t & 0xFF].given = 0;
+	procs[t & 0xFF].icon = 0;
 	mv_permit();
 
 	/* its report: `started` in its block, or its end */

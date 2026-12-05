@@ -143,6 +143,13 @@ static int find(struct cli *c, int from, int type, int ms)
 		mv_sleep_us(1000);
 	}
 }
+static int bar_plain(struct cli *c, int32_t x)
+{
+	uint16_t bar = outer_px(c, 5, 5);
+	for (int y = 3; y < DECO_TB; y += 2)   /* every other pixel: the glyph's strokes are 2 wide */
+		for (int k = 2; k < DECO_TB - 1; k += 2) if (outer_px(c, x + k, y) != bar) return 0;
+	return 1;
+}
 static int count(struct cli *c, int from, int type)
 {
 	int k = 0;
@@ -164,6 +171,10 @@ static int32_t button_x(struct cli *c, int k)   /* screen x of button k's middle
 	return o.x + o.w - 1 - (3 - k) * DECO_TB + DECO_TB / 2;
 }
 
+#define GW_ 202                         /* the dialog's outer width */
+/* the title bar's cell at x (outer) all of the bar's colour: no glyph there */
+static int bar_plain(struct cli *c, int32_t x);
+
 /* hot: the button lit, 1 minimise .. 3 close; 0 none */
 static void win_line(struct cli *c, int focused, int hot)
 {
@@ -173,8 +184,8 @@ static void win_line(struct cli *c, int focused, int hot)
 	int k = 0;
 	for (const char *p = c->title; *p && k < 290; p++) k += snprintf(hex + k, sizeof hex - k, "%02X", (uint8_t)*p);
 	hex[k] = 0;
-	say("DECOWIN %d %d %d %d %d %d %d %08lX %s\n", o.x, o.y, o.w, o.h, (c->flags & MV_WIN_DECOR) != 0, focused, hot,
-	    (unsigned long)c->colour, k ? hex : "-");
+	say("DECOWIN %d %d %d %d %d %d %d %08lX %s %d\n", o.x, o.y, o.w, o.h, (c->flags & MV_WIN_DECOR) != 0, focused, hot,
+	    (unsigned long)c->colour, k ? hex : "-", (c->flags & MV_WIN_DIALOG) != 0);
 }
 
 int32_t k_init_task(void *arg)
@@ -201,6 +212,7 @@ int32_t k_init_task(void *arg)
 
 	/* the view */
 	static struct cli C = { "", 640, 40, 120, 80, 0, 0xFFC8E0D0u };
+	static struct cli G = { "Вопрос", 560, 470, 200, 80, MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_RESIZE, 0xFFE8E8F0u };
 	static struct cli A = { "Документы", 40, 60, 300, 180, MV_WIN_DECOR | MV_WIN_RESIZE, 0xFFF7F7F7u };
 	static struct cli B = { "Терминал: очень длинный заголовок, который не помещается в строку окна", 300, 200, 280, 200,
 	                        MV_WIN_DECOR, 0xFF283038u };
@@ -422,7 +434,35 @@ int32_t k_init_task(void *arg)
 	check("10 times open, resize, close: the memory back", m0.sram_free == m1.sram_free && m0.vram_free == m1.vram_free, 1);
 	say("memory: sram %ld, vram %ld bytes\n", (long)(m0.sram_free - m1.sram_free), (long)(m0.vram_free - m1.vram_free));
 
-	/* the frame: C, A, B bottom first; B focused, its close button lit */
+	/* a dialog (MV_WIN_DIALOG, correction 53): only "close"; never maximised (resizable all the same), nor minimised */
+	start(&G);
+	{
+		int g0 = G.n;
+		mv_rect_t gi, go;
+		point(button_x(&G, 1), 480, 0);
+		check("a dialog: no maximise button (its place not lit)", outer_px(&G, GW_ - 1 - 2 * DECO_TB + 2, 3), rgb565(DECO_BAR));
+		check("  no minimise glyph: the bar's colour across its cell", bar_plain(&G, GW_ - 1 - 3 * DECO_TB), 1);
+		point(button_x(&G, 1), 480, 1);
+		point(button_x(&G, 1), 480, 0);
+		point(button_x(&G, 0), 480, 1);
+		point(button_x(&G, 0), 480, 0);
+		point(620, 480, 1);
+		point(620, 480, 0);
+		point(621, 481, 1);
+		point(621, 481, 0);
+		rects(&G, &gi, &go);
+		check("  presses where they were, a double click on the title: no RESIZE, no CLOSE, in place",
+		      count(&G, g0, MV_EV_RESIZE) + count(&G, g0, MV_EV_CLOSE) + (go.w != 202) + (go.x != 560), 0);
+		point(button_x(&G, 2), 480, 0);
+		check("  its close button lit red", outer_px(&G, GW_ - 1 - DECO_TB + 2, 3), rgb565(DECO_CLOSE_HOVER));
+		point(button_x(&G, 2), 480, 1);
+		point(button_x(&G, 2), 480, 0);
+		check("  pressed: CLOSE", find(&G, g0, MV_EV_CLOSE, 300) >= 0, 1);
+		point(600, 560, 0);
+	}
+
+	/* the frame: G, C, A, B bottom first; B focused, its close button lit */
+	cmd(&G, C_RAISE, 0, 0);
 	cmd(&C, C_RAISE, 0, 0);
 	cmd(&A, C_RAISE, 0, 0);
 	cmd(&B, C_RAISE, 0, 0);
@@ -430,6 +470,7 @@ int32_t k_init_task(void *arg)
 	point(button_x(&B, 2), 210, 0);
 	quiet(60);
 	say("DECODESK FF203040\n");
+	win_line(&G, 0, 0);
 	win_line(&C, 0, 0);
 	win_line(&A, 0, 0);
 	win_line(&B, 1, 3);
@@ -438,7 +479,7 @@ int32_t k_init_task(void *arg)
 
 	say("O4DECO END %d WRONG\n", bad);
 	__mv_wm_quit(0);
-	mv_task_kill(A.t); mv_task_kill(B.t); mv_task_kill(C.t);
+	mv_task_kill(A.t); mv_task_kill(B.t); mv_task_kill(C.t); mv_task_kill(G.t);
 	__mv_fs_quit();
 	quiet(60);
 	return bad;
