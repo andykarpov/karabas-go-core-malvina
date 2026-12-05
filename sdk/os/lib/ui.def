@@ -1,0 +1,24 @@
+lib ui 8
+# Malvina OS ui: the elements of a window (OS-API 51; sketches o4-toolkit.png B, o4-ui.png). Built in.
+include "os/ui_types.h"
+
+# --- a window's set of elements (all in the caller's memory)
+1 mv_ui_t *mv_ui_new(mv_win_t *w)  # NULL + errno
+2 void mv_ui_free(mv_ui_t *u)  # its alerts closed too
+3 int32_t mv_ui_add(mv_ui_t *u, const struct mv_ui_item *it)  # the element's id (1..), MV_EINVAL, MV_ENOMEM
+4 mv_err_t mv_ui_set(mv_ui_t *u, int32_t id, int32_t value)  # checked, selected row, active tab, scroll position
+5 int32_t mv_ui_get(mv_ui_t *u, int32_t id)  # the value
+6 mv_err_t mv_ui_text(mv_ui_t *u, int32_t id, const char *s)  # copied
+7 int32_t mv_ui_text_get(mv_ui_t *u, int32_t id, char *buf, uint32_t size)  # its length in bytes (may be >= size: cut, zero-ended)
+8 mv_err_t mv_ui_enable(mv_ui_t *u, int32_t id, int32_t on)
+9 mv_err_t mv_ui_show(mv_ui_t *u, int32_t id, int32_t on)
+10 mv_err_t mv_ui_focus(mv_ui_t *u, int32_t id)
+11 mv_err_t mv_ui_items(mv_ui_t *u, int32_t id, const char *const *rows, uint32_t n)  # a list's rows, tabs' names, a drop-down's rows (copied)
+
+# --- input and drawing
+12 int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *e, struct mv_ui_act *a)  # 1: an action in a; 0: taken or not ui's
+13 mv_err_t mv_ui_edit(mv_ui_t *u, uint32_t op)  # MV_UI_CUT .. to the focused element (the program's Edit menu)
+14 void mv_ui_draw(mv_ui_t *u)  # all of the window again (after mv_ui_new, the program's own drawing)
+
+# --- a message: its own window, answered by an MV_UI_ANSWER action; the parent stays usable
+15 int32_t mv_ui_alert(mv_ui_t *u, const char *title, const char *text, const char *const *buttons, uint32_t n)  # its id, MV_EBUSY (no layer)

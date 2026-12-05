@@ -104,6 +104,7 @@ check: all $(EMU)
 	@$(MAKE) -s o4desk
 	@$(MAKE) -s o4menu
 	@$(MAKE) -s o4tab
+	@$(MAKE) -s o4ui
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -369,6 +370,14 @@ $(KB)/wm_table.o: $(KB)/wm.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/wm_table.S
 $(KB)/wm.o: os/wm/wm.c $(wildcard os/wm/*.h) $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h
 	$(CC) $(KCFLAGS) -Ios/wm -c -o $@ $<
+# ui (О4.7, OS-API 51): a built-in library, run in the caller's process (os/ui; look.h from docs/sketches/o4_ui.py --c)
+$(KB)/ui.h: os/lib/ui.def tools/mklib.py
+	@mkdir -p $(KB)
+	@python3 tools/mklib.py $< $(KB) >/dev/null
+$(KB)/ui_table.o: $(KB)/ui.h
+	$(CC) $(ARCH) -c -o $@ $(KB)/ui_table.S
+$(KB)/ui.o: os/ui/ui.c os/ui/look.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h
+	$(CC) $(KCFLAGS) -c -o $@ $<
 # dos's fs task (О3): FatFs with the OS's own ffconf.h (os/dos), in the kernel image
 DOSHDR  := os/dos/fs.h os/dos/ffconf.h $(FATFS)/ff.h $(FATFS)/diskio.h
 # (-Ios/dos first: CFLAGS has -Ifs, the SDK's own ffconf.h - one volume, 8 locks, no exFAT)
@@ -380,7 +389,8 @@ $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
            $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/dos_table.o \
-           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/wm_table.o $(KB)/wm.o
+           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/wm_table.o $(KB)/wm.o \
+           $(KB)/ui_table.o $(KB)/ui.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
 # the vbcc half of ktest: exec from vbcc code (+ the helper shim of tests/abitest)
@@ -759,6 +769,17 @@ o4tab: $(O4)/o4tab.mvx $(O4)/font.img $(EMU) $(O4TS)/tabcheck.py $(O4MS)/menuche
 	@$(O4TS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/tabmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o4tab
+# О4.7 o4ui: the ui library (tests/o4ui)
+O4US    := tests/o4ui
+$(O4)/o4ui.mvx: $(O4US)/uimain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/uimain.o $(O4US)/uimain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o4ui.elf $(KOBJ) $(O4)/uimain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4ui.elf $@ --cross $(CROSS) >/dev/null
+o4ui: $(O4)/o4ui.mvx $(O4)/font.img $(EMU) $(O4US)/uicheck.py $(O4MS)/menucheck.py $(O4KS)/deskcheck.py $(O4FS)/mvfdraw.py
+	@$(O4US)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/uimain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o4ui
 o4bake: $(O4)/o4bake.mvx $(EMU) tests/o4wm/bakecheck.py
 	@tests/o4wm/bake.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/bakemain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"

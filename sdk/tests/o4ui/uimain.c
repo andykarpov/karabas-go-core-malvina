@@ -1,0 +1,389 @@
+/* О4.7 o4ui: the ui library (OS-API 51; sketches o4-toolkit.png B, o4-ui.png): the dialog "Настройки" of the
+ * sketch in a program of its own; the elements by the mouse and the keyboard, the actions back, the field's
+ * editing with the clipboard, tabs' pages, a drop-down by mv_menu_popup, the edges followed on a resize, an
+ * alert; memory given back. Frames: uicheck.py draws the window's content again from the library's state
+ * (__mv_ui_dump), look.h and the fonts by the blitter's formulas, pixel by pixel. */
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+#include "exec.h"
+#include "dos.h"
+#include "gfx.h"
+#include "wm.h"
+#include "wmsrv.h"
+#include "../kernel/kernel.h"
+#include "mv/hw.h"
+#include "frame.h"
+#include "ui.h"
+
+void __mv_kdebug(const char *s);
+int32_t __mv_fs_start(void);
+mv_err_t __mv_fs_quit(void);
+int __mv_alive(mv_tid_t id);
+extern int32_t __mv_wm_pointer[2];
+extern int __mv_wm_no_cursor;
+extern hw_win_t __mv_wm_hw[8];
+void __mv_ui_dump(mv_ui_t *u, void (*out)(const char *line));
+static int bad;
+static void say(const char *f, ...)
+{
+	char b[400];
+	va_list ap;
+	va_start(ap, f);
+	vsnprintf(b, sizeof b, f, ap);
+	va_end(ap);
+	__mv_kdebug(b);
+}
+static void check(const char *what, long got, long want)
+{
+	say("%-64s %10ld %10ld  %s\n", what, got, want, got == want ? "ok" : "WRONG");
+	if (got != want) bad++;
+}
+#define emu say
+static void quiet(int ms) { mv_sleep_us((uint32_t)ms * 1000); }
+static struct mv_mem_info mem(void) { struct mv_mem_info m = { sizeof m }; mv_mem_info(&m); return m; }
+
+/* the pointer to (x, y) with the buttons, then a little time for wm */
+static void point(int x, int y, int buttons)
+{
+	emu("EMU MOUSE %d %d %d 0\n", x - (int)__mv_wm_pointer[0], y - (int)__mv_wm_pointer[1], buttons);
+	for (int k = 0; k < 500 && (__mv_wm_pointer[0] != x || __mv_wm_pointer[1] != y); k++) quiet(1);
+	quiet(40);
+}
+
+
+/* ---------------------------------------------------------------- the program: the dialog, its actions logged */
+enum { C_DUMP = 1, C_FOCUS, C_EDIT, C_ALERT, C_RESIZE, C_TEXT, C_GET, C_SET, C_NEWFREE, C_RECT, C_ENABLE, C_ARECT, C_FREE };
+#define LOGN 128
+struct act { int16_t id; uint8_t what; int32_t value; };
+static struct {
+	volatile int ready, cmd, n;
+	int32_t ca, cb;
+	volatile int32_t res;
+	char buf[300];
+	mv_win_t *win;
+	mv_ui_t *u;
+	mv_rect_t in;
+	struct act log[LOGN];
+	int32_t alert;
+	mv_tid_t t;
+} P;
+enum { TABS = 1, L_NAME, F_NAME, L_FIND, F_FIND, L_TITLE, F_TITLE, L_DIR, F_DIR, CH_SHADOW, CH_SECS, CH_CLICK,
+       R_800, R_640, LIST, B_HELP, B_APPLY, B_CANCEL, B_OK, DROP, G_LABEL, G_CHECK };
+static const char *tabs4[] = { "Общие", "Экран", "Клавиатура", "Звук" };
+static const char *progs[] = { "Диск", "Терминал", "Документы", "Калькулятор", "Рисовалка", "Часы", "Ещё одна", "Настройки" };
+static const char *depth[] = { "65 536 цветов", "256 цветов" };
+static int add(mv_ui_t *u, uint16_t kind, uint16_t flags, int x, int y, int w, int page, const char *text, int32_t value)
+{
+	struct mv_ui_item it = { sizeof it, kind, flags, (int16_t)x, (int16_t)y, (int16_t)w, 0, (uint8_t)page, 0, (int16_t)(page ? TABS : 0) };
+	it.text = text; it.value = value;
+	if (kind == MV_UI_RADIO) it.group = 1;
+	if (kind == MV_UI_LIST) it.h = 142;
+	return mv_ui_add(u, &it);
+}
+static int build(mv_ui_t *u)
+{
+	int bad_ = 0;
+	bad_ |= add(u, MV_UI_TABS, MV_UI_WIDE, 13, 11, 532, 0, "", 1) != TABS;
+	bad_ |= add(u, MV_UI_LABEL, 0, 13, 61, 0, 2, "Имя машины:", 0) != L_NAME;
+	bad_ |= add(u, MV_UI_FIELD, 0, 133, 57, 200, 2, "Malvina", 0) != F_NAME;
+	bad_ |= add(u, MV_UI_LABEL, 0, 13, 95, 0, 2, "Поиск:", 0) != L_FIND;
+	{
+		struct mv_ui_item it = { sizeof it, MV_UI_FIELD, 0, 133, 91, 200, 0, 2, 0, TABS };
+		it.text = ""; it.hint = "Введите имя…"; it.max = 40;
+		bad_ |= mv_ui_add(u, &it) != F_FIND;
+	}
+	bad_ |= add(u, MV_UI_LABEL, 0, 13, 129, 0, 2, "Заголовок:", 0) != L_TITLE;
+	bad_ |= add(u, MV_UI_FIELD, 0, 133, 125, 200, 2, "Рабочий стол", 0) != F_TITLE;
+	bad_ |= add(u, MV_UI_LABEL, 0, 13, 163, 0, 2, "Каталог:", 0) != L_DIR;
+	bad_ |= add(u, MV_UI_FIELD, MV_UI_OFF, 133, 159, 200, 2, "/disk/System", 0) != F_DIR;
+	bad_ |= add(u, MV_UI_CHECK, 0, 13, 203, 0, 2, "Тени окон", 1) != CH_SHADOW;
+	bad_ |= add(u, MV_UI_CHECK, 0, 13, 229, 0, 2, "Часы с секундами", 0) != CH_SECS;
+	bad_ |= add(u, MV_UI_CHECK, MV_UI_OFF, 13, 255, 0, 2, "Звук щелчка (нет устройства)", 0) != CH_CLICK;
+	bad_ |= add(u, MV_UI_RADIO, 0, 273, 203, 0, 2, "800 × 600", 1) != R_800;
+	bad_ |= add(u, MV_UI_RADIO, 0, 273, 229, 0, 2, "640 × 480", 0) != R_640;
+	bad_ |= add(u, MV_UI_LIST, 0, 363, 57, 182, 2, "", 1) != LIST;
+	bad_ |= add(u, MV_UI_BUTTON, MV_UI_OFF | MV_UI_BOTTOM, 13, 383, 110, 0, "Справка", 0) != B_HELP;
+	bad_ |= add(u, MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM, 195, 383, 110, 0, "Применить", 0) != B_APPLY;
+	bad_ |= add(u, MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM | MV_UI_CANCEL, 315, 383, 110, 0, "Отмена", 0) != B_CANCEL;
+	bad_ |= add(u, MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM | MV_UI_DEFAULT, 435, 383, 110, 0, "OK", 0) != B_OK;
+	bad_ |= add(u, MV_UI_DROP, 0, 273, 293, 170, 2, "", 0) != DROP;
+	bad_ |= add(u, MV_UI_LABEL, 0, 13, 61, 0, 1, "Здесь — общие настройки", 0) != G_LABEL;
+	bad_ |= add(u, MV_UI_CHECK, 0, 13, 91, 0, 1, "Запускать при старте", 0) != G_CHECK;
+	bad_ |= mv_ui_items(u, TABS, tabs4, 4) != 0;
+	bad_ |= mv_ui_items(u, LIST, progs, 8) != 0;
+	bad_ |= mv_ui_items(u, DROP, depth, 2) != 0;
+	return bad_;
+}
+static void out_line(const char *l) { __mv_kdebug(l); }
+static int32_t prog(void *arg)
+{
+	(void)arg;
+	struct mv_win_new n = { sizeof n, "Настройки", 40, 56, 558, 426, MV_WIN_DECOR | MV_WIN_RESIZE, MV_FMT_RGB565, 255, 300, 200 };
+	P.win = mv_win_open(&n);
+	if (!P.win || !(P.u = mv_ui_new(P.win))) { P.ready = -1; return 1; }
+	P.ready = build(P.u) ? -2 : 1;
+	mv_ui_draw(P.u);
+	struct mv_event e = { sizeof e };
+	for (;;) {
+		struct mv_ui_act a;
+		if (mv_event(&e, 5000) == 1 && P.u && mv_ui_event(P.u, &e, &a) == 1 && P.n < LOGN) {
+			P.log[P.n] = (struct act){ (int16_t)a.id, (uint8_t)a.what, a.value };
+			P.n++;
+		}
+		if (!P.cmd) continue;
+		switch (P.cmd) {
+		case C_DUMP: __mv_ui_dump(P.u, out_line); P.res = 0; break;
+		case C_FOCUS: P.res = mv_ui_focus(P.u, P.ca); break;
+		case C_EDIT: P.res = mv_ui_edit(P.u, (uint32_t)P.ca); break;
+		case C_ALERT: {
+			static const char *b2[] = { "Да", "Нет" };
+			P.res = P.alert = mv_ui_alert(P.u, "Вопрос", "Сохранить изменения перед выходом?", b2, (uint32_t)P.ca);
+			break;
+		}
+		case C_RESIZE: P.res = mv_win_resize(P.win, P.ca, P.cb); break;
+		case C_TEXT: P.res = mv_ui_text_get(P.u, P.ca, P.buf, sizeof P.buf); break;
+		case C_GET: P.res = mv_ui_get(P.u, P.ca); break;
+		case C_SET: P.res = mv_ui_set(P.u, P.ca, P.cb); break;
+		case C_ENABLE: P.res = mv_ui_enable(P.u, P.ca, P.cb); break;
+		case C_RECT: P.res = mv_win_rect(P.win, &P.in, 0); break;
+		case C_NEWFREE: {                   /* a set made and freed again: no memory kept */
+			mv_ui_t *v = mv_ui_new(P.win);
+			P.res = v ? build(v) : -1;
+			mv_ui_free(v);
+			break;
+		}
+		case C_FREE: mv_ui_free(P.u); P.u = 0; P.res = 0; break;
+		}
+		P.cmd = 0;
+	}
+	return 0;
+}
+static int32_t cmd(int what, int32_t a, int32_t b)
+{
+	P.ca = a; P.cb = b; P.cmd = what;
+	while (P.cmd) mv_sleep_us(1000);
+	quiet(30);
+	return P.res;
+}
+static void keys(const char *s) { emu("EMU KEYS %s\n", s); quiet(60); }
+static void click(int x, int y) { point(x, y, 1); point(x, y, 0); quiet(30); }
+static mv_rect_t in_;
+static void cl(int x, int y) { click(in_.x + x, in_.y + y); }   /* in the content */
+static int last(int from, int id, int what, int32_t *value)
+{
+	for (int t = 0; t < 300; t++) {
+		for (int i = from; i < P.n; i++)
+			if (P.log[i].id == id && P.log[i].what == what) { if (value) *value = P.log[i].value; return 1; }
+		mv_sleep_us(1000);
+	}
+	return 0;
+}
+static int acts(int from) { quiet(30); return P.n - from; }
+static void typestr(const char *s)        /* ASCII letters, digits, space as HID keys (the EN keymap) */
+{
+	char b[40];
+	for (; *s; s++) {                       /* one at a time: the emulator's key FIFO is short */
+		int c = *s, up = c >= 'A' && c <= 'Z', h = c == ' ' ? 44 : c == '0' ? 39 : c >= '1' && c <= '9' ? 30 + c - '1' : 4 + ((c | 32) - 'a');
+		snprintf(b, sizeof b, up ? "225 %d %du 225u" : "%d %du", h, h);
+		keys(b);
+	}
+}
+static void shot(const char *name)
+{
+	cmd(C_RECT, 0, 0);
+	say("UISHOT %s %d %d %d %d\n", name, P.in.x, P.in.y, P.in.w, P.in.h);
+	cmd(C_DUMP, 0, 0);
+	say("EMU SHOTS 1 %s\n", name);
+	quiet(100);
+}
+
+int32_t k_init_task(void *arg)
+{
+	(void)arg;
+	check("the fs task starts", __mv_fs_start(), 0);
+	__mv_wm_no_cursor = 1;
+	check("the wm task starts", __mv_wm_start(), 0);
+	quiet(40);
+	mv_font_open(0, 13, 0); mv_font_open(0, 13, MV_FONT_BOLD);
+	struct mv_spawn sp = { sizeof sp, prog, 0, 0, MV_PRI_NORMAL, { 1, 0, 0 }, "Настройки" };
+	P.t = mv_task_spawn(&sp);
+	while (!P.ready) mv_sleep_us(1000);
+	check("the program: its window, mv_ui_new, 22 elements by mv_ui_add (ids 1..22), rows by mv_ui_items", P.ready, 1);
+	quiet(60);
+	cmd(C_RECT, 0, 0);
+	in_ = P.in;
+	int f;
+
+	/* the mouse */
+	f = P.n; cl(13 + 8, 229 + 8);
+	int32_t v = -9;
+	check("a click on a check box: MV_UI_CHANGE 1", last(f, CH_SECS, MV_UI_CHANGE, &v) && v == 1, 1);
+	f = P.n; cl(13 + 40, 229 + 8);
+	check("  on its text: MV_UI_CHANGE 0", last(f, CH_SECS, MV_UI_CHANGE, &v) && v == 0, 1);
+	f = P.n; cl(13 + 30, 255 + 8);
+	check("  a disabled one: nothing", acts(f), 0);
+	f = P.n; cl(273 + 8, 229 + 8);
+	check("a radio button: MV_UI_CHANGE; the other of its group off", last(f, R_640, MV_UI_CHANGE, 0) && cmd(C_GET, R_800, 0) == 0 && cmd(C_GET, R_640, 0) == 1, 1);
+	f = P.n; cl(273 + 8, 203 + 8);
+	check("  back: 800 on, 640 off", cmd(C_GET, R_800, 0) == 1 && cmd(C_GET, R_640, 0) == 0, 1);
+	f = P.n; cl(250, 383 + 13);
+	check("a button: MV_UI_PRESS on the release inside", last(f, B_APPLY, MV_UI_PRESS, 0), 1);
+	f = P.n;
+	point(in_.x + 250, in_.y + 396, 1); point(in_.x + 250, in_.y + 330, 1); point(in_.x + 250, in_.y + 330, 0);
+	check("  released outside: nothing", acts(f), 0);
+	f = P.n; cl(60, 396);
+	check("  a disabled one: nothing", acts(f), 0);
+	f = P.n; cl(363 + 40, 57 + 1 + 20 * 3 + 10);
+	check("a list row: MV_UI_CHANGE 3", last(f, LIST, MV_UI_CHANGE, &v) && v == 3, 1);
+	f = P.n; cl(363 + 40, 57 + 1 + 20 * 3 + 10);
+	check("  the same row again soon: MV_UI_ENTER 3 (a double click)", last(f, LIST, MV_UI_ENTER, &v) && v == 3, 1);
+
+	/* the keyboard: the focus by Tab, keys to the focused one */
+	cmd(C_FOCUS, F_NAME, 0);
+	f = P.n;
+	keys("43 43u");
+	check("Tab: from a field to the next one (an empty field)", acts(f) == 0 && cmd(C_TEXT, F_FIND, 0) == 0, 1);
+	typestr("Malvina 2");
+	check("  typed into it (MV_EV_CHAR): its text", cmd(C_TEXT, F_FIND, 0) == 9 && !strcmp(P.buf, "Malvina 2"), 1);
+	check("  MV_UI_EDIT for each character", last(f, F_FIND, MV_UI_EDIT, 0), 1);
+	keys("42 42u 42 42u");
+	check("  Backspace twice", cmd(C_TEXT, F_FIND, 0) == 7 && !strcmp(P.buf, "Malvina"), 1);
+	keys("74 74u 79 79u 225 79 79u 79 79u 79 79u 225u");
+	check("  Home, Right, Shift+Right x3: \"alv\" selected; copy: the clipboard has it", cmd(C_EDIT, MV_UI_COPY, 0) == 0 && mv_clip_get("text/plain;charset=utf-8", P.buf, sizeof P.buf) == 3 && !memcmp(P.buf, "alv", 3), 1);
+	typestr("X");
+	check("  a character over the selection: \"MXina\"", cmd(C_TEXT, F_FIND, 0) == 5 && !strcmp(P.buf, "MXina"), 1);
+	cmd(C_EDIT, MV_UI_UNDO, 0);
+	check("  undo: \"Malvina\" again", cmd(C_TEXT, F_FIND, 0) == 7 && !strcmp(P.buf, "Malvina"), 1);
+	cmd(C_EDIT, MV_UI_ALL, 0);
+	cmd(C_EDIT, MV_UI_CUT, 0);
+	check("  select all, cut: empty, the clipboard \"Malvina\"", cmd(C_TEXT, F_FIND, 0) == 0 && mv_clip_get("text/plain;charset=utf-8", P.buf, sizeof P.buf) == 7, 1);
+	cmd(C_EDIT, MV_UI_PASTE, 0);
+	cmd(C_EDIT, MV_UI_PASTE, 0);
+	check("  paste twice: \"MalvinaMalvina\"", cmd(C_TEXT, F_FIND, 0) == 14 && !strcmp(P.buf, "MalvinaMalvina"), 1);
+	for (int k = 0; k < 4; k++) cmd(C_EDIT, MV_UI_PASTE, 0);
+	check("  4 more: cut at its 40 bytes", cmd(C_TEXT, F_FIND, 0), 40);
+	keys("77 77u 225 80 80u 80 80u 80 80u 80 80u 225u 76 76u");
+	check("  End, Shift+Left x4, Del: 36 bytes", cmd(C_TEXT, F_FIND, 0), 36);
+	f = P.n;
+	keys("43 43u 44 44u");
+	check("Tab to the next, a field (all selected by Tab): Space types over it", cmd(C_TEXT, F_TITLE, 0) == 1 && !strcmp(P.buf, " "), 1);
+	cmd(C_EDIT, MV_UI_UNDO, 0);
+	f = P.n;
+	keys("225 43 43u 225u 225 43 43u 225u");
+	check("Shift+Tab x2: back over the field to the empty-hint one (focus on F_FIND)", cmd(C_EDIT, MV_UI_ALL, 0) == 0 && cmd(C_TEXT, F_FIND, 0) == 36, 1);
+	cmd(C_FOCUS, CH_SECS, 0);
+	f = P.n;
+	keys("44 44u");
+	check("a check box: Space toggles it", last(f, CH_SECS, MV_UI_CHANGE, &v) && v == 1, 1);
+	keys("43 43u");
+	f = P.n;
+	keys("81 81u");
+	check("Tab over the disabled one to the radio group; Down: 640", last(f, R_640, MV_UI_CHANGE, 0) && cmd(C_GET, R_640, 0) == 1, 1);
+	keys("82 82u");
+	cmd(C_FOCUS, LIST, 0);
+	f = P.n;
+	keys("81 81u 81 81u 81 81u");
+	check("a list: Down x3 from 3: 6", last(f, LIST, MV_UI_CHANGE, &v) && cmd(C_GET, LIST, 0) == 6, 1);
+	keys("77 77u");
+	check("  End: 7 (the last; it scrolls)", cmd(C_GET, LIST, 0), 7);
+	keys("74 74u");
+	check("  Home: 0", cmd(C_GET, LIST, 0), 0);
+	f = P.n;
+	keys("40 40u");
+	check("  Enter: MV_UI_ENTER 0", last(f, LIST, MV_UI_ENTER, &v) && v == 0, 1);
+	cmd(C_FOCUS, CH_SHADOW, 0);
+	f = P.n;
+	keys("40 40u");
+	check("Enter elsewhere: the default button (OK) pressed", last(f, B_OK, MV_UI_PRESS, 0), 1);
+	f = P.n;
+	keys("41 41u");
+	check("Esc: the cancel button (Отмена)", last(f, B_CANCEL, MV_UI_PRESS, 0), 1);
+	f = P.n;
+	keys("224 6 6u 224u");
+	check("Ctrl+C: not the ui's (the program's menu)", acts(f), 0);
+
+	/* the drop-down: mv_menu_popup, the chosen row back */
+	f = P.n;
+	cl(273 + 60, 293 + 13);
+	for (int t = 0; t < 300 && !(__mv_wm_hw[0].ctrl & WIN_SHADOW); t++) quiet(1);   /* the program opens it on the press */
+	quiet(30);
+	check("a drop-down: its rows as a context menu (layer 0)", (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw[0].x == in_.x + 273 && __mv_wm_hw[0].y == in_.y + 293 + 26, 1);
+	click(__mv_wm_hw[0].x + 40, __mv_wm_hw[0].y + 4 + 24 + 12);
+	check("  the second row: MV_UI_CHANGE 1", last(f, DROP, MV_UI_CHANGE, &v) && v == 1, 1);
+	f = P.n;
+	cl(273 + 60, 293 + 13);
+	for (int t = 0; t < 300 && !(__mv_wm_hw[0].ctrl & WIN_SHADOW); t++) quiet(1);
+	quiet(30);
+	keys("41 41u");
+	check("  open, Esc: nothing chosen, no Отмена either", acts(f) == 0 && cmd(C_GET, DROP, 0) == 1, 1);
+
+	/* tabs: pages */
+	f = P.n;
+	cl(13 + 20, 11 + 14);
+	check("tab \"Общие\": MV_UI_CHANGE 0", last(f, TABS, MV_UI_CHANGE, &v) && v == 0, 1);
+	f = P.n;
+	cl(13 + 8, 229 + 8);
+	cl(13 + 8, 91 + 8);
+	check("  another page: \"Часы с секундами\" not there, \"Запускать при старте\" is", acts(f) == 1 && last(f, G_CHECK, MV_UI_CHANGE, 0), 1);
+	cmd(C_SET, G_CHECK, 0);
+	cl(13 + 110, 11 + 14);
+	check("  back on \"Экран\"", cmd(C_GET, TABS, 0), 1);
+
+	/* the frame u1: as the sketch - the title field focused, "стол" selected, Применить under the pointer */
+	cmd(C_SET, LIST, 0);                   /* scrolled back to the top */
+	cmd(C_SET, LIST, 1);
+	cmd(C_SET, CH_SECS, 0);
+	cmd(C_SET, R_800, 1);
+	cmd(C_SET, DROP, 0);
+	cmd(C_FOCUS, F_TITLE, 0);
+	keys("77 77u 225 80 80u 80 80u 80 80u 80 80u 225u");
+	point(in_.x + 250, in_.y + 396, 0);
+	shot("u1");
+
+	/* a resize: the right / bottom buttons follow */
+	check("a resize to 640 x 470", cmd(C_RESIZE, 640, 470), 0);
+	quiet(100);
+	cmd(C_RECT, 0, 0);
+	in_ = P.in;
+	f = P.n;
+	cl(435 + 82 + 50, 383 + 44 + 13);
+	check("  OK at its new place (+82, +44): pressed", last(f, B_OK, MV_UI_PRESS, 0), 1);
+	f = P.n;
+	cl(13 + 50, 383 + 44 + 13);
+	check("  Справка (bottom only, disabled) moved down: still nothing", acts(f), 0);
+	cmd(C_ENABLE, B_HELP, 1);
+	f = P.n;
+	cl(13 + 50, 383 + 44 + 13);
+	check("  enabled: pressed", last(f, B_HELP, MV_UI_PRESS, 0), 1);
+	shot("u2");
+
+	/* an alert: its own window; Enter: the first button, Esc / close: the last */
+	int32_t id = cmd(C_ALERT, 2, 0);
+	check("an alert: its id", id > 0, 1);
+	quiet(60);
+	shot("u3");
+	f = P.n;
+	keys("40 40u");
+	check("  Enter: MV_UI_ANSWER 0 (Да)", last(f, id, MV_UI_ANSWER, &v) && v == 0, 1);
+	id = cmd(C_ALERT, 2, 0);
+	quiet(60);
+	f = P.n;
+	keys("41 41u");
+	check("  another, Esc: MV_UI_ANSWER 1 (Нет), the dialog's Отмена not pressed", last(f, id, MV_UI_ANSWER, &v) && v == 1 && !last(f, B_CANCEL, MV_UI_PRESS, 0), 1);
+
+	/* memory */
+	cmd(C_NEWFREE, 0, 0);
+	struct mv_mem_info m1 = mem();
+	check("a set of 22 made and freed", cmd(C_NEWFREE, 0, 0), 0);
+	struct mv_mem_info m2 = mem();
+	check("  no memory kept (SRAM, video)", m2.sram_free == m1.sram_free && m2.vram_free == m1.vram_free, 1);
+
+	mv_task_kill(P.t);
+	quiet(80);
+	say("O4UI END %d WRONG\n", bad);
+	__mv_wm_quit(0);
+	__mv_fs_quit();
+	quiet(60);
+	return bad;
+}

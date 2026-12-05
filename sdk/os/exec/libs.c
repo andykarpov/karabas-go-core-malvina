@@ -22,7 +22,7 @@
 #include "libs.h"
 #include "pack.h"
 
-extern const uint8_t __lib_table_exec[], __lib_table_dos[], __lib_table_gfx[], __lib_table_wm[];
+extern const uint8_t __lib_table_exec[], __lib_table_dos[], __lib_table_gfx[], __lib_table_wm[], __lib_table_ui[];
 void __mv_pause_us(uint32_t us);
 
 #define L_MAX 16
@@ -62,14 +62,15 @@ static void init(void)
 {
 	if (ready) return;
 	ready = 1;
-	const uint8_t *t[4] = { __lib_table_exec, __lib_table_dos, __lib_table_gfx, __lib_table_wm };
-	for (int i = 0; i < 4; i++) {
+	static const struct { uint8_t id; const uint8_t *t; } b[] = {   /* by number: not in order (ui is 8, OS-API 51) */
+		{ 1, __lib_table_exec }, { 2, __lib_table_dos }, { 3, __lib_table_gfx }, { 4, __lib_table_wm }, { 8, __lib_table_ui } };
+	for (int i = 0; i < (int)(sizeof b / sizeof b[0]); i++) {
 		libs[i].state = L_READY;
 		libs[i].waits = -1;
 		libs[i].flags = MVX2_F_LIBRARY | MVX2_F_RESIDENT;
-		libs[i].ml.id = (uint8_t)(i + 1);
-		libs[i].ml.nslots = be32(t[i]);
-		libs[i].ml.table = t[i];
+		libs[i].ml.id = b[i].id;
+		libs[i].ml.nslots = be32(b[i].t);
+		libs[i].ml.table = b[i].t;
 	}
 }
 
