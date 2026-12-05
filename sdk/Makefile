@@ -361,7 +361,7 @@ $(KB)/gfx_table.o: $(KB)/gfx.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/gfx_table.S
 $(KB)/gfx.o: os/gfx/gfx.c $(KHDR) $(KB)/exec.h $(KB)/gfx.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
-# wm (О4.2): the window server task and a built-in library (events, cursor, sprites, clipboard: later)
+# wm (О4.2): the window server task and a built-in library (windows, events, cursor, the desktop, menus, Alt+Tab, the clipboard)
 $(KB)/wm.h: os/lib/wm.def tools/mklib.py
 	@mkdir -p $(KB)
 	@python3 tools/mklib.py $< $(KB) >/dev/null

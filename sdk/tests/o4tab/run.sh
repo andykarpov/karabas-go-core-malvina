@@ -50,6 +50,7 @@ mutant "Alt released: nothing"                   wm/wm.c 's/\&\& !(mods \& MV_MO
 mutant "the Tab to the program too"              wm/wm.c 's/^\tif (sw_key(k, up)) return;      \/\* О4.7: Alt+Tab/\tif (sw_key(k, up) \&\& 0) return;      \/* О4.7/'
 mutant "the menu left open"                      wm/wm.c 's/if (mopen) menu_close();        \/\* the switcher instead/(void)0; \/*/'
 mutant "no shadow"                               wm/wm.c 's/msurf = s; mshadow = 1;/msurf = s; mshadow = 0;/'
+mutant "a press leaves Alt+Tab shown"         wm/wm.c 's/sw_done(0);             \/\* О4.7: a press/(void)0;             \/* О4.7: a press/'
 mutant "the clipboard's type not compared"    wm/wm.c 's/!clip_type\[0\] || strncmp(clip_type, q->out2, CLIP_TYPE)/!clip_type[0]/'
 mutant "the clipboard copied past the buffer"  wm/wm.c 's/uint32_t n = clip_len < (uint32_t)q->b ? clip_len : (uint32_t)q->b;/uint32_t n = clip_len;/'
 mutant "the old record's memory kept"          wm/wm.c 's/^\t\tif (clip_data) mv_free(clip_data);$/\t\t(void)0;/'

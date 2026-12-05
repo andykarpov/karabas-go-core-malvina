@@ -1893,6 +1893,7 @@ static void mouse_event(const struct k_input_ev *m)
 		if (down) {
 			if (!cbuttons) {        /* the first button: the window under the pointer gets the focus and the mouse */
 				__mv_wm_click_us = SYS_US;
+				sw_done(0);             /* О4.7: a press shuts Alt+Tab, nothing chosen (Alt + it drags as before) */
 				int z, u = hit(cx, cy, &z);
 				if (u < 0 && desk_on && (cy < TOPH || dock_at(cx, cy) >= 0 || (cy >= DOCK_Y && cy < DOCK_Y + DOCK_H && cx >= dock_x0 && cx < dock_x0 + dock_w))) {
 					int t = bar_title_at(cx, cy);

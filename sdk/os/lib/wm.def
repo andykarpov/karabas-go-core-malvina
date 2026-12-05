@@ -35,8 +35,8 @@ include "os/wm_types.h"
 22 mv_err_t mv_sprite_set(int32_t id, mv_surface_t *argb4444_32x32, int32_t x, int32_t y, int32_t show)
 
 # --- clipboard: typed data ("text/plain;charset=utf-8", "image/png" ...)
-23 mv_err_t mv_clip_put(const char *type, const void *data, uint32_t bytes)
-24 int32_t mv_clip_get(const char *type, void *buf, uint32_t size)  # its length (may be > size), MV_ENOENT
+23 mv_err_t mv_clip_put(const char *type, const void *data, uint32_t bytes)  # one record (OS-API 51): type 1..63 bytes, at most 64 KB (else MV_EINVAL), 0 bytes allowed; replaces the old one
+24 int32_t mv_clip_get(const char *type, void *buf, uint32_t size)  # its length (may be > size: size bytes copied), MV_ENOENT (none, or another type)
 
 # --- menus (О4.7, OS-API 50): MV_EV_MENU with the chosen id
 25 mv_err_t mv_win_menu(mv_win_t *w, const struct mv_menu_item *items, uint32_t n)  # the window's menu (copied); NULL: none

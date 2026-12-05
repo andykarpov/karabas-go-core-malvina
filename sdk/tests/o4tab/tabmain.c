@@ -281,6 +281,23 @@ int32_t k_init_task(void *arg)
 	keys("226 43 43u 43 43u 225 43 43u 225u 226u");
 	check("Alt+Tab+Tab+Shift+Tab: one back (A, the previous)", find(&A, a0, MV_EV_FOCUS_IN, 300) >= 0, 1);
 
+	/* a press while it is shown: it goes, nothing chosen; Alt + the press drags as before */
+	{
+		mv_rect_t o;
+		rects(&A, 0, &o);
+		int32_t ax0 = o.x;
+		int b1 = B.n, a1 = A.n;
+		keys("226 43 43u");
+		point(o.x + 100, o.y + 100, 0);
+		point(o.x + 100, o.y + 100, 1);
+		check("Alt+Tab, then a press: the switcher gone", !(__mv_wm_hw[0].ctrl & WIN_SHADOW), 1);
+		point(o.x + 120, o.y + 110, 1);
+		point(o.x + 120, o.y + 110, 0);
+		keys("226u");
+		rects(&A, 0, &o);
+		check("  Alt + the press dragged A; Alt released: no program raised", o.x == ax0 + 20 && count(&B, b1, MV_EV_FOCUS_IN) == 0 && count(&A, a1, MV_EV_FOCUS_IN) <= 1, 1);
+	}
+
 	/* a hidden window is not a program's in it */
 	cmd(&B, C_HIDE, 0, 0);
 	keys("226 43 43u");
