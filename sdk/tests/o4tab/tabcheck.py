@@ -3,11 +3,14 @@
 windows as ../o4desk/deskcheck.py and ../o4deco/decocheck.py draw them; the switcher on layer 0 (FILL,
 BLEND of the 48 x 48 icon, GLYPH) with its hardware shadow (../o4menu/menucheck.py); the layout OS-API 51's.
 
-  tabcheck.py <frames dir> <run output> <desk.h> <frame.h> <fonts dir>
+  tabcheck.py <frames dir> <run output> <desk.h> <frame.h> <fonts dir> <dir of the .mvx files>
 
-"TABSHOT name lit-index name-hex ..." (the names by the last focus) before the frame name_000.png."""
+"TABSHOT name lit-index name-hex ..." (the names by the last focus) before the frame name_000.png; the DESK*,
+DECOWIN lines before it are its (WINS2: the windows anew). A program's own icon (correction 52): "TABICON name-hex
+file.mvx", "DESKICONS file.mvx|- ..." (the Dock's), read from the .mvx as the machine got it."""
 import os
 import sys
+import struct
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 for d in ('o4font', 'o4deco', 'o4desk', 'o4menu'):
@@ -20,26 +23,41 @@ import menucheck as MC  # noqa: E402
 W, H = 800, 600
 
 
+def mvx_icon(path):
+    """the 48 x 48 and the 40 x 40 of an MVX2 file's icon (big-endian ARGB4444 words)"""
+    f = open(path, 'rb').read()
+    at = struct.unpack_from('>I', f, 56)[0]
+    assert at, path + ': no icon'
+    w = np.frombuffer(f[at:at + 7808], '>u2').astype(np.int32)
+    return w[:2304].reshape(48, 48), w[2304:].reshape(40, 40)
+
+
 def main():
-    fdir_frames, run, dh, fh, fdir = sys.argv[1:6]
+    fdir_frames, run, dh, fh, fdir, mdir = sys.argv[1:7]
     D, IC = DK.desk_h(dh)
     FD, ficons = DC.frame_h(fh)
     r13, b13 = font(fdir, 'LiberationSans', 'Regular', 13), font(fdir, 'LiberationSans', 'Bold', 13)
     b12, r12 = font(fdir, 'LiberationSans', 'Bold', 12), font(fdir, 'LiberationSans', 'Regular', 12)
-    val, wins, shots = {}, [], []
+    val, wins, shots, own = {}, [], [], {}
     for ln in open(run, encoding='utf-8', errors='replace').read().split('\n'):
         p = ln.split()
         if p and p[0] in ('DESKCLOCK', 'DESKBAR', 'DESKDOCK'):
             val[p[0]] = p[1:]
+        elif p and p[0] == 'DESKICONS':
+            val[p[0]] = [None if f == '-' else mvx_icon(os.path.join(mdir, f))[1] for f in p[1:]]
+        elif p and p[0] == 'TABICON':
+            own[bytes.fromhex(p[1])] = mvx_icon(os.path.join(mdir, p[2]))[0]
+        elif p and p[0] == 'WINS2':
+            wins = []
         elif p and p[0] == 'DECOWIN':
             wins.append(p)
         elif p and p[0] == 'TABSHOT':
-            shots.append(p[1:])
-    if len(val) != 3 or not wins or not shots:
-        print('tabcheck: no DESK* / DECOWIN / TABSHOT lines')
+            shots.append((p[1:], dict(val), list(wins)))
+    if len(shots) < 2 or any(len([k for k in v if k.startswith('DESK') and k != 'DESKICONS']) != 3 or not w for _, v, w in shots):
+        print('tabcheck: no 2 TABSHOT lines, each after DESK* / DECOWIN lines')
         sys.exit(1)
     bad = 0
-    for sh in shots:
+    for sh, val, wins in shots:
         name, sel, names = sh[0], int(sh[1]), [bytes.fromhex(x) for x in sh[2:]]
         n = len(names)
         ref = np.zeros((H, W, 3), np.int32)
@@ -60,7 +78,7 @@ def main():
             on = first + k == sel
             if on:
                 fill(ref, x + 4, y0 + 8, 92, 94, D['SW_SEL'])
-            DK.blend(ref, IC['win48'], x + 26, y0 + 16)
+            DK.blend(ref, own.get(names[first + k], IC['win48']), x + 26, y0 + 16)
             f, col, raw = (b13 if on else r13), D['SW_TEXT' if on else 'SW_DIM'], names[first + k]
             cx, tw = x + 50, MC.width(f, raw)
             if tw > 92:              # whole UTF-8 characters cut, then "…"

@@ -11,17 +11,17 @@ trap 'rm -r -- "${T:?}"' EXIT
 
 passes() {   # $1 = .mvx: exactly one "O4TAB END 0 WRONG", no WRONG line, the kernel halts, no panic; the frame right
 	cp "$O4/font.img" "$T/font.img"
-	rm -f -- "$T"/t1_000.png
+	rm -f -- "$T"/t?_000.png "$O4/tab_frame.txt"
 	(cd "$T" && timeout 120 "$EMU" --load "$1" --disk "$T/font.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/tab_out.txt" 2>&1) || true
 	local o=$O4/tab_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O4TAB END' "$o")" = 1 ] \
 		&& grep -qx 'O4TAB END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
-		&& python3 "$HERE/tabcheck.py" "$T" "$o" "$OS/wm/desk.h" "$OS/wm/frame.h" "$HERE/../../fonts" > "$O4/tab_frame.txt" 2>&1
+		&& python3 "$HERE/tabcheck.py" "$T" "$o" "$OS/wm/desk.h" "$OS/wm/frame.h" "$HERE/../../fonts" "$O4" > "$O4/tab_frame.txt" 2>&1
 }
 
-passes "$O4/o4tab.mvx" || { grep -v ' ok$' "$O4/tab_out.txt" | grep -v '^EMU \|^GLIDE '; cat "$O4/tab_frame.txt"; for k in 1; do cp "$T/t${k}_000.png" "$O4/tab_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o4tab: FAILED"; exit 1; }
+passes "$O4/o4tab.mvx" || { grep -v ' ok$' "$O4/tab_out.txt" | grep -v '^EMU \|^GLIDE '; cat "$O4/tab_frame.txt"; for k in 1 2; do cp "$T/t${k}_000.png" "$O4/tab_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o4tab: FAILED"; exit 1; }
 grep -c ' ok$' "$O4/tab_out.txt" | sed 's/^/o4tab: /; s/$/ checks ok/'
-for k in 1; do cp "$T/t${k}_000.png" "$O4/tab_look$k.png"; done; echo "o4tab: frames to look at: $O4/tab_look1.png"
+for k in 1 2; do cp "$T/t${k}_000.png" "$O4/tab_look$k.png"; done; echo "o4tab: frames to look at: $O4/tab_look1.png, tab_look2.png"
 grep '^cost:\|^memory:' "$O4/tab_out.txt" | sed 's/^/o4tab: /'
 sed 's/^tabcheck/o4tab/' "$O4/tab_frame.txt"
 
@@ -57,4 +57,10 @@ mutant "the clipboard's type not compared"    wm/wm.c 's/!clip_type\[0\] || strn
 mutant "the clipboard copied past the buffer"  wm/wm.c 's/uint32_t n = clip_len < (uint32_t)q->b ? clip_len : (uint32_t)q->b;/uint32_t n = clip_len;/'
 mutant "the old record's memory kept"          wm/wm.c 's/^\t\tif (clip_data) mv_free(clip_data);$/\t\t(void)0;/'
 mutant "no size limit"                         wm/wm.c 's/|| bytes > CLIP_MAX) return MV_EINVAL;/) return MV_EINVAL;/'
+mutant "Alt+Tab: the common icon for all"        wm/wm.c 's/^\t\tif (ic) mv_blend(s, x + (SW_CELL - 48) \/ 2, 16, ic,/\t\tif (0) mv_blend(s, x + (SW_CELL - 48) \/ 2, 16, ic,/'
+mutant "the Dock: the common icon for all"       wm/wm.c 's/^\t\tif (ic) mv_blend(base, x + 4, y + 6, ic,/\t\tif (0) mv_blend(base, x + 4, y + 6, ic,/'
+mutant "no icon: an empty one, not the common"   wm/wm.c 's/if (src \&\& (s = mv_surface_new(48, 88/if ((s = mv_surface_new(48, 88/'
+mutant "the icons never freed"                   wm/wm.c 's/if (ics\[k\].proc == p) { if (ics\[k\].s) free_later(ics\[k\].s);/if (ics[k].proc == p) {/'
+mutant "the 40 x 40 from the 48 x 48's bytes"    wm/wm.c 's/mv_put(s, 0, 48, ic_tmp + 48 \* 48 \* 2, 40, 40, 80/mv_put(s, 0, 48, ic_tmp, 40, 40, 80/'
+mutant "the loader's icon not kept"              exec/proc.c 's/procs\[id \& 0xFF\].started = 1; procs\[id \& 0xFF\].icon = icon;/procs[id \& 0xFF].started = 1;/'
 echo "o4tab: $n mutations of Alt+Tab and the clipboard caught"

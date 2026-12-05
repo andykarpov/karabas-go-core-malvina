@@ -69,6 +69,9 @@ int32_t mvx2_load(const uint8_t *f, uint32_t len, const struct mvx2_env *env, st
 	room -= 4 * nreq;
 	if (nstr > room || bss > 0x400000 || isz > 0x400000) return MVX2_EFORMAT;
 	const uint8_t *img = f + 64, *rel = img + isz, *imp = rel + 4 * nrel, *req = imp + 8 * nimp, *str = req + 4 * nreq;
+	/* the icon: even, after the strings, whole in the file */
+	uint32_t icon = be32(f + 56), end = (uint32_t)(str - f) + nstr;
+	if (icon && ((icon & 1) || icon < end || len < MVX2_ICON_BYTES || icon > len - MVX2_ICON_BYTES)) return MVX2_EFORMAT;
 	if (isz < 4) return MVX2_EFORMAT;
 	int lib = (flags & 1) != 0;
 	if (lib ? (!lib_id || (entry && (entry & 1 || entry > isz - 2))) : (entry & 1 || entry > isz - 2)) return MVX2_EFORMAT;
@@ -128,5 +131,6 @@ int32_t mvx2_load(const uint8_t *f, uint32_t len, const struct mvx2_env *env, st
 	uint32_t n = 0;
 	while (n < nstr && n < sizeof out->name - 1 && str[n]) { out->name[n] = (char)str[n]; n++; }
 	out->name[n] = 0;
+	out->icon = icon ? f + icon : 0;
 	return 0;
 }

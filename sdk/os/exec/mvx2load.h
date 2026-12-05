@@ -4,6 +4,7 @@
 #ifndef MVX2LOAD_H
 #define MVX2LOAD_H
 #include <stdint.h>
+#include "../include/os/mvx2.h"
 
 struct mvx2_lib {                       /* a library already in memory */
 	uint8_t id;
@@ -30,6 +31,7 @@ struct mvx2_loaded {
 	uint32_t table;                 /* a library: the address of its slot table */
 	uint32_t nslots;
 	char name[32];
+	const uint8_t *icon;            /* in the file (MVX2_ICON_BYTES), 0: none; copy it before the file goes */
 };
 
 #define MVX2_EFORMAT  -8                /* = MV_ENOEXEC: not MVX2, or a count / offset outside the file */

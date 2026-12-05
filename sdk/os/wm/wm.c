@@ -39,6 +39,7 @@
 #include "cursors.h"
 #include "frame.h"
 #include "desk.h"
+#include "os/mvx2.h"
 #include "menu.h"
 
 mv_surface_t *__mv_surface_view(mv_surface_t *s, int32_t x, int32_t y, int32_t w, int32_t h);   /* gfx.c */
@@ -461,6 +462,7 @@ static void free_due(int all)
 }
 
 static void gone(int i);
+static void icon_drop(mv_tid_t p);
 static void pointer_check(void);
 static void set_focus(int i);
 static void push(int i, uint8_t type, int32_t a, int32_t b);
@@ -476,8 +478,10 @@ static void free_surfaces(struct win *w)   /* a frame later: the layer may show 
 static void drop(int i)
 {
 	struct win *w = &wins[i];
+	mv_tid_t was = w->owner;
 	z_remove(i);
 	w->owner = 0;
+	icon_drop(was);
 	rect_add(&dmg, &w->bk);         /* the desktop under it is drawn again */
 	w->bk = (struct brect){ 0, 0, 0, 0 };
 	if (w->mini) { mini_out(i); w->mini = 0; }
@@ -738,6 +742,38 @@ static int32_t dock_x0, dock_w, dock_n; /* as drawn: its left, width, items draw
 uint32_t __mv_wm_desk_us;               /* the last redraw of the bar / the Dock into base (the tests) */
 int32_t __mv_wm_clock_delta;            /* the tests: added to mv_clock (a fixed time on the frame) */
 
+/* the programs' own icons (MVX2, correction 52): copied from the program's memory once, kept while it has a
+ * window; a 48 x 88 ARGB4444 surface, the 48 x 48 at row 0, the 40 x 40 at row 48. s 0: the common one. */
+const uint8_t *__mv_proc_icon(mv_tid_t p);
+static struct { mv_tid_t proc; mv_surface_t *s; } ics[WMAX];
+static uint8_t ic_tmp[MVX2_ICON_BYTES];
+static mv_surface_t *app_icon(mv_tid_t p)
+{
+	int free_k = -1;
+	for (int k = 0; k < WMAX; k++) {
+		if (ics[k].proc == p) return ics[k].s;
+		if (!ics[k].proc && free_k < 0) free_k = k;
+	}
+	if (free_k < 0) return 0;
+	mv_forbid();                            /* its block goes with it: read while it cannot end */
+	const uint8_t *src = __mv_proc_icon(p);
+	if (src) for (uint32_t i = 0; i < MVX2_ICON_BYTES; i++) ic_tmp[i] = src[i];
+	mv_permit();
+	mv_surface_t *s = 0;
+	if (src && (s = mv_surface_new(48, 88, MV_FMT_ARGB4444, MV_SURF_CLEAR)) != 0) {
+		mv_put(s, 0, 0, ic_tmp, 48, 48, 96, MV_FMT_ARGB4444);
+		mv_put(s, 0, 48, ic_tmp + 48 * 48 * 2, 40, 40, 80, MV_FMT_ARGB4444);
+	}
+	ics[free_k].proc = p; ics[free_k].s = s;
+	return s;
+}
+static void icon_drop(mv_tid_t p)       /* its last window gone: its icon too */
+{
+	for (int i = 0; i < WMAX; i++) if (wins[i].owner == p) return;
+	for (int k = 0; k < WMAX; k++)
+		if (ics[k].proc == p) { if (ics[k].s) free_later(ics[k].s); ics[k].proc = 0; ics[k].s = 0; }
+}
+
 static int dockable(const struct win *w) { return w->owner && !(w->flags & MV_WIN_NOFOCUS) && (w->shown || w->mini); }
 static void dock_update(void)           /* the programs with windows: new ones at the end, gone ones out */
 {
@@ -827,7 +863,9 @@ static void dock_draw(void)             /* the Dock: a program each (a dot: runn
 	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)y, (int16_t)(w - 2), 1 }, DESK_DOCK_LINE);
 	int32_t x = x0 + 12;
 	for (int k = 0; k < napps && k < n - 1; k++, x += ITEM) {
-		icon_at(IC_WIN, DESK_WIN_N, x + 4, y + 6);
+		mv_surface_t *ic = app_icon(apps[k].proc);
+		if (ic) mv_blend(base, x + 4, y + 6, ic, &(mv_rect_t){ 0, 48, 40, 40 });
+		else icon_at(IC_WIN, DESK_WIN_N, x + 4, y + 6);
 		mv_fill(base, &(mv_rect_t){ (int16_t)(x + 22), (int16_t)(y + 50), 4, 3 }, DESK_DOCK_DOT);
 	}
 	mv_fill(base, &(mv_rect_t){ (int16_t)(x + 1), (int16_t)(y + 10), 1, 36 }, DESK_DOCK_LINE);
@@ -1701,7 +1739,9 @@ static void sw_draw(void)
 		int32_t x = 10 + k * SW_CELL;
 		int on = first + k == sw_sel;
 		if (on) mv_fill(s, &(mv_rect_t){ (int16_t)(x + 4), 8, SW_CELL - 8, 94 }, DESK_SW_SEL);
-		if (icon48) mv_blend(s, x + (SW_CELL - DESK_WIN48_N) / 2, 16, icon48, 0);
+		mv_surface_t *ic = app_icon(sw_proc[first + k]);
+		if (ic) mv_blend(s, x + (SW_CELL - 48) / 2, 16, ic, &(mv_rect_t){ 0, 0, 48, 48 });
+		else if (icon48) mv_blend(s, x + (SW_CELL - DESK_WIN48_N) / 2, 16, icon48, 0);
 		mv_font_t *f = on ? tfont : f_r13;
 		if (f) sw_label(s, f, x + SW_CELL / 2, sw_name[first + k], on ? DESK_SW_TEXT : DESK_SW_DIM);
 	}

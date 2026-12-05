@@ -322,6 +322,55 @@ int32_t k_init_task(void *arg)
 	check("  then a click in A: A's (no menu left open)", count(&A, a0, MV_EV_BUTTON_DOWN), 1);
 	say("cost: the switcher drawn: %lu us\n", (unsigned long)__mv_wm_switch_us);
 
+	/* programs with their own icons (MVX2, correction 52): Рисовалка and Часы from the pack, beside A, B, C
+	 * (spawned, no file: the common icon); in the switcher (48 x 48) and in the Dock (40 x 40) */
+	{
+		static const struct { const char *name; int32_t x, y, w, h; uint32_t col; } IP[2] = {
+			{ "Рисовалка", 120, 330, 220, 120, 0xFFF4EEDCu }, { "Часы", 400, 90, 160, 140, 0xFFE4ECF6u } };   /* as the Makefile's */
+		struct mv_mem_info m0 = { sizeof m0 }, m1 = { sizeof m1 };
+		quiet(60);
+		mv_mem_info(&m0);
+		cmd(&C, C_RAISE, 0, 0);
+		cmd(&B, C_RAISE, 0, 0);
+		cmd(&A, C_RAISE, 0, 0);
+		mv_tid_t ip[2];
+		for (int k = 0; k < 2; k++) {
+			struct mv_exec x = { sizeof x, IP[k].name, 0, 0, 0, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
+			ip[k] = mv_exec(&x);
+			check(k ? "  Часы started" : "Рисовалка (MVX2 with an icon) started", ip[k] > 0, 1);
+			quiet(300);
+		}
+		keys("226 43 43u");
+		check("Alt+Tab: 5 programs (520 wide)", sw_on_(520), 1);
+		char hn[5][130];
+		const char *nm[5] = { IP[1].name, IP[0].name, A.pname, B.pname, C.pname };   /* by the last focus */
+		for (int k = 0; k < 5; k++) hex_of(nm[k], hn[k]);
+		say("DESKCLOCK 18:05\n");
+		say("DESKBAR %s\n", hn[0]);
+		say("DESKDOCK 5 0\n");
+		say("DESKICONS - - - icon_paint.mvx icon_clock.mvx\n");   /* the Dock's: in the order the first windows came */
+		say("TABICON %s icon_clock.mvx\n", hn[0]);
+		say("TABICON %s icon_paint.mvx\n", hn[1]);
+		say("WINS2\n");                 /* the windows of this frame, bottom first */
+		win_line(&C, 0, 0);
+		win_line(&B, 0, 0);
+		win_line(&A, 0, 0);
+		for (int k = 0; k < 2; k++) {
+			char t[130];
+			hex_of(IP[k].name, t);
+			say("DECOWIN %ld %ld %ld %ld 1 %d 0 %08lX %s\n", (long)IP[k].x, (long)IP[k].y, (long)IP[k].w + 2, (long)IP[k].h + 2 + DECO_TB,
+			    k == 1, (unsigned long)IP[k].col, t);
+		}
+		say("TABSHOT t2 1 %s %s %s %s %s\n", hn[0], hn[1], hn[2], hn[3], hn[4]);
+		say("EMU SHOTS 1 t2\n");
+		quiet(100);
+		keys("41 41u 226u");
+		for (int k = 0; k < 2; k++) { mv_task_kill(ip[k]); int32_t code; mv_proc_wait(ip[k], &code, 2000000); }
+		quiet(100);
+		mv_mem_info(&m1);
+		check("  both ended: the video memory back (their windows, their icons in wm)", m1.vram_free, m0.vram_free);
+	}
+
 	/* the clipboard: one record, from one process to another, it outlives the one that put it */
 	static const char T[] = "text/plain;charset=utf-8";
 	char buf[64];

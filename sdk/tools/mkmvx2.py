@@ -6,7 +6,9 @@ keeps the addend); to an absolute or undefined weak symbol -> left; to the image
 (word += base); anything else -> an error. 'requires' lists every library an import uses, with the
 highest slot of that library in its .imp (the version it was built against).
 usage: mkmvx2.py in.elf out.mvx [--imp lib.imp ...] [--lib ID] [--stack BYTES] [--os MAJ.MIN]
-                 [--name TEXT] [--version TEXT] [--gui] [--resident] [--tls] [--cross m68k-linux-gnu-]
+                 [--name TEXT] [--version TEXT] [--gui] [--resident] [--tls] [--icon PICTURE] [--cross m68k-linux-gnu-]
+--icon: the program's icon (correction 52) from one picture: 48 x 48 and 40 x 40 ARGB4444 (each channel >> 4)
+after the strings; a picture of another size is scaled (Lanczos).
 --tls: the file may have TLS data (the c library: its template is the TLS block of every task).
 A library (--lib ID): its slot table is __lib_table, its init (if any) __lib_init; a program: _start."""
 import struct, sys, os
@@ -15,6 +17,16 @@ from mvxelf import arg, elf_info, relocate
 
 def args(name):
     return [sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == name]
+
+def icon_bytes(path):
+    from PIL import Image
+    im = Image.open(path).convert('RGBA')
+    out = b''
+    for n in (48, 40):
+        a = im if im.size == (n, n) else im.resize((n, n), Image.LANCZOS)
+        out += b''.join(struct.pack('>H', (A >> 4) << 12 | (r >> 4) << 8 | (g >> 4) << 4 | b >> 4) for r, g, b, A in a.getdata())
+    assert len(out) == 48 * 48 * 2 + 40 * 40 * 2
+    return out
 
 def main():
     src, out = sys.argv[1:3]
@@ -56,14 +68,16 @@ def main():
     strings = strings.ljust((len(strings) + 3) & ~3, b'\0')
     img = bytes(img).ljust((len(img) + 3) & ~3, b'\0')    # the relocations after it stay aligned
     req = sorted({lid for _, lid, _ in sites})
+    icon = icon_bytes(arg('--icon', '')) if arg('--icon', '') else b''
+    icon_at = 64 + len(img) + 4 * len(offs) + 8 * len(sites) + 4 * len(req) + len(strings) if icon else 0
     hdr = struct.pack('>IHHIIIIIIIIIHBBII2I', 0x4D565832, 1, flags, 64, len(img), bss_end - bss_start,
                       int(arg('--stack', '0'), 0), entry, len(offs), len(sites), len(req), len(strings),
-                      maj << 8 | mnr, lib_id, 0, table, 0, 0, 0)
+                      maj << 8 | mnr, lib_id, 0, table, 0, icon_at, 0)
     assert len(hdr) == 64
     body = b''.join(struct.pack('>I', o) for o in sorted(offs))
     body += b''.join(struct.pack('>IBBH', s, lid, 0, slot) for s, lid, slot in sorted(sites))
     body += b''.join(struct.pack('>BBH', lid, 0, top[lid]) for lid in req)
-    open(out, 'wb').write(hdr + img + body + strings)
+    open(out, 'wb').write(hdr + img + body + strings + icon)
     print(f'mkmvx2: {out}: {len(img)} bytes + bss {bss_end - bss_start}, {len(offs)} relocations, '
           f'{len(sites)} imports from {len(req)} libraries')
 

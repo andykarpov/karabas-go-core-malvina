@@ -3,7 +3,7 @@
  * machine by the same converter after vlink.
  *
  *   header (struct mvx2_header) | image (code + data, image_size) | relocations (uint32_t each) |
- *   imports (struct mvx2_import each) | requires (struct mvx2_require each) | strings
+ *   imports (struct mvx2_import each) | requires (struct mvx2_require each) | strings | [icon]
  *
  * The loader: allocates image_size + bss_size (+ stack for a program) in one block at some base,
  * copies the image, clears the bss, then
@@ -30,6 +30,9 @@
 #define MVX2_F_GUI      0x0002          /* a program that opens windows (the desktop starts it without a terminal) */
 #define MVX2_F_RESIDENT 0x0004          /* a library that stays loaded when unused */
 
+/* the icon: 48 x 48 (Alt+Tab), then 40 x 40 (the Dock), ARGB4444 big-endian, rows without gaps */
+#define MVX2_ICON_BYTES (48 * 48 * 2 + 40 * 40 * 2)
+
 struct mvx2_header {                    /* fixed: a new version of the format gets a new magic / version */
 	uint32_t magic;                 /* MVX2_MAGIC */
 	uint16_t version;               /* of the format: 1 */
@@ -48,7 +51,8 @@ struct mvx2_header {                    /* fixed: a new version of the format ge
 	uint8_t  reserved0;
 	uint32_t lib_table;             /* a library: offset of its slot table in the image */
 	uint32_t tls_size;              /* reserved for TLS of the file itself (0; libc's TLS is the OS's) */
-	uint32_t reserved[2];           /* 0 */
+	uint32_t icon;                  /* the program's icon (correction 52): its offset in the file, 0 = none */
+	uint32_t reserved;              /* 0 */
 };
 
 struct mvx2_import {                    /* fixed */

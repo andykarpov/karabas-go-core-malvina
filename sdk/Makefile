@@ -760,14 +760,26 @@ o4menu: $(O4)/o4menu.mvx $(O4)/font.img $(EMU) $(O4MS)/menucheck.py $(O4KS)/desk
 .PHONY: o4menu
 # О4.7 o4tab: Alt+Tab (tests/o4tab)
 O4TS    := tests/o4tab
-$(O4)/o4tab.mvx: $(O4TS)/tabmain.c $(O4MS)/menudef.h $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(wildcard os/wm/*.h) ld/mvx.ld
+$(O4)/o4tab.mvx: $(O4TS)/tabmain.c $(O4MS)/menudef.h tests/o3fs/blobs.S $(O4)/tabpack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(wildcard os/wm/*.h) ld/mvx.ld
 	@mkdir -p $(O4)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/tabmain.o $(O4TS)/tabmain.c
-	$(LD) $(LDFLAGS) -o $(O4)/o4tab.elf $(KOBJ) $(O4)/tabmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/tabpack.pak"' -c -o $(O4)/tabblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o4tab.elf $(KOBJ) $(O4)/tabmain.o $(O4)/tabblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o4tab.elf $@ --cross $(CROSS) >/dev/null
+# two programs with their own icons (correction 52): TITLE, X, Y, W, H, COLOUR; the same in tabmain.c
+ICONPROG_paint := '"Рисовалка"' 120 330 220 120 0xFFF4EEDCu
+ICONPROG_clock := '"Часы"' 400 90 160 140 0xFFE4ECF6u
+$(O4)/icon_%.mvx: $(O4TS)/iconprog.c $(O4TS)/%.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O4)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -DTITLE=$(word 1,$(ICONPROG_$*)) -DX=$(word 2,$(ICONPROG_$*)) -DY=$(word 3,$(ICONPROG_$*)) \
+		-DW=$(word 4,$(ICONPROG_$*)) -DH=$(word 5,$(ICONPROG_$*)) -DCOLOUR=$(word 6,$(ICONPROG_$*)) -c -o $(O4)/icon_$*.o $<
+	$(O2LD) -o $(O4)/icon_$*.elf $(OP)/crt0.o $(O4)/icon_$*.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld
+	python3 tools/mkmvx2.py $(O4)/icon_$*.elf $@ --name $* --gui --icon $(O4TS)/$*.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp >/dev/null
+$(O4)/tabpack.pak: $(O2)/c.mvx $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx tools/mkpack.py
+	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx Рисовалка=$(O4)/icon_paint.mvx Часы=$(O4)/icon_clock.mvx >/dev/null
 o4tab: $(O4)/o4tab.mvx $(O4)/font.img $(EMU) $(O4TS)/tabcheck.py $(O4MS)/menucheck.py $(O4KS)/deskcheck.py $(O4DS)/decocheck.py $(O4FS)/mvfdraw.py
 	@$(O4TS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
-		"$(KOBJ) $(O4)/tabmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+		"$(KOBJ) $(O4)/tabmain.o $(O4)/tabblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o4tab
 # О4.7 o4ui: the ui library (tests/o4ui)
 O4US    := tests/o4ui
