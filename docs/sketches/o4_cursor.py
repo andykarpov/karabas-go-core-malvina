@@ -3,7 +3,7 @@
 
 Each shape is drawn 8 times larger, scaled down to 32x32 (smooth edges) and cut to ARGB4444 as the
 sprite will hold it; the screen mixes it as the hardware does (mix by the pixel's alpha a4*17).
-Two styles: A light with a dark outline, B dark with a light outline; both with a soft shadow
+Style A (chosen 2026-12-05): light with a dark outline, one pixel all round, and a soft shadow
 (offset 1, 2, as the window shadow falls: right and down). The red dot is the hot spot.
 
     python3 docs/sketches/o4_cursor.py  ->  docs/sketches/o4-cursors.png
@@ -33,15 +33,15 @@ def text(d, fill, line):
 
 def wait(d, fill, line):
     pts = [(8, 3), (24, 3), (24, 7), (17.5, 16), (24, 25), (24, 29), (8, 29), (8, 25), (14.5, 16), (8, 7)]
-    d.polygon(P(pts), fill=fill, outline=line, width=int(1.3 * S))
+    d.polygon(P(pts), fill=fill)
     d.polygon(P([(11, 8), (21, 8), (16, 14)]), fill=line)          # sand, top
-    d.polygon(P([(16, 20), (21.5, 26.5), (10.5, 26.5)]), fill=line)  # sand, bottom
-    d.rectangle(P([(6.5, 2), (25.5, 4.2)]), fill=line)
-    d.rectangle(P([(6.5, 27.8), (25.5, 30)]), fill=line)
+    d.polygon(P([(16, 20.5), (21, 26), (11, 26)]), fill=line)      # sand, bottom
+    d.rectangle(P([(6.5, 2.2), (25.5, 3.4)]), fill=line)           # the caps: one pixel
+    d.rectangle(P([(6.5, 28.6), (25.5, 29.8)]), fill=line)
 
 
 def hand(d, fill, line):
-    w = int(1.3 * S)
+    w = int(0.75 * S)                  # the lines between the fingers; the outline outside is the common one
     d.rounded_rectangle(P([(10, 2), (14.6, 19)]), radius=2.3 * S, fill=fill, outline=line, width=w)   # the finger
     for x0, y0 in ((14.2, 11.5), (18.2, 12.5), (22.2, 14)):
         d.rounded_rectangle(P([(x0, y0), (x0 + 4.4, 21)]), radius=2.1 * S, fill=fill, outline=line, width=w)
@@ -70,7 +70,7 @@ SHAPES = [
     ('SIZE_H', 'размер ↔', lambda d, f, l: arrows4(d, f, l, v=False), (16, 16)),
     ('SIZE_V', 'размер ↕', lambda d, f, l: arrows4(d, f, l, h=False), (16, 16)),
 ]
-STYLES = [('A', (255, 255, 255), (0, 0, 0)), ('B', (16, 16, 16), (255, 255, 255))]
+STYLES = [('A', (255, 255, 255), (0, 0, 0))]   # B (dark, light outline) was offered too; A chosen 2026-12-05
 
 
 def sprite(fn, fill, line):
@@ -118,7 +118,7 @@ def main():
     cw, ch = 1240, 1010
     canvas = Image.new('RGB', (cw, ch), (255, 255, 255))
     d = ImageDraw.Draw(canvas)
-    d.text((10, 8), 'О4.5, эскиз: курсоры мыши (спрайт 0, 32×32 ARGB4444), два стиля на выбор', font=bold, fill=(0, 0, 0))
+    d.text((10, 8), 'О4.5, эскиз: курсоры мыши (спрайт 0, 32×32 ARGB4444), стиль A, обводка тоньше', font=bold, fill=(0, 0, 0))
     y0 = 44
     for sname, fill, line in STYLES:
         sprs = [sprite(fn, fill, line) for _, _, fn, _ in SHAPES]
@@ -157,7 +157,7 @@ def main():
         y0 += N * Z + 52
     notes = ['Красная клетка — горячая точка (куда указывает курсор). ×5 — на шахматке, чтобы видна была альфа (16 уровней).',
              'Контур — 1 пиксель вокруг всей формы. Тень курсора — мягкая, на 1 вправо и 2 вниз, как у окон. Ожидание — неподвижные песочные часы (без анимации).',
-             'Выбрать: стиль A или B; формы — как есть или что поправить.']
+             'Стиль A выбран (2026-12-05). Обводка у часов и пальца — тонкая, как у остальных.']
     for i, t in enumerate(notes):
         d.text((10, y0 + i * 20), t, font=font, fill=(40, 40, 40))
     canvas = canvas.crop((0, 0, cw, y0 + len(notes) * 20 + 10))
