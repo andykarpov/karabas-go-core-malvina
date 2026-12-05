@@ -191,11 +191,11 @@ static int shown(struct cli *c)
 	point(795, 300, 0);
 	return r;
 }
-#define DOCK_Y 540
+#define DOCK_Y 564                       /* О4.8: 32 high, icons 24 (o4-dock-small.png A) */
 static int32_t dock_item_x(int k, int napps)   /* the middle of program k's Dock icon (OS-API 49, correction 54) */
 {
-	int32_t n = napps + 1, w = 12 + 48 * n + 6 + 12, x0 = (800 - w) / 2;
-	return x0 + 12 + 48 * k + 24;
+	int32_t n = napps + 1, w = 12 + 32 * n + 6 + 12, x0 = (800 - w) / 2;
+	return x0 + 12 + 32 * k + 16;
 }
 
 int32_t k_init_task(void *arg)
@@ -222,7 +222,7 @@ int32_t k_init_task(void *arg)
 	say("cost: the desktop turned on (the fonts loaded, all drawn): %lu ms\n", (unsigned long)(((uint32_t)mv_time_us() - t0) / 1000));
 	struct mv_screen_info si = { sizeof si };
 	mv_screen_info(&si);
-	check("mv_screen_info: the work area 800 x 512 under the top bar", si.work.x == 0 && si.work.y == 24 && si.work.w == 800 && si.work.h == 512, 1);
+	check("mv_screen_info: the work area 800 x 536 under the top bar", si.work.x == 0 && si.work.y == 24 && si.work.w == 800 && si.work.h == 536, 1);
 
 	/* windows of three programs; one centred in the field */
 	static struct cli A = { "Документы — отчёт", "Документы", 40, 60, 340, 200, MV_WIN_DECOR | MV_WIN_RESIZE, 0xFFF7F7F7u };
@@ -233,14 +233,14 @@ int32_t k_init_task(void *arg)
 	start(&B);
 	mv_rect_t in, out;
 	rects(&B, &in, &out);
-	check("MV_WIN_CENTER: in the middle of the field (y 24 + (512 - 266) / 2)", out.x == (800 - 382) / 2 && out.y == 24 + (512 - 266) / 2, 1);
+	check("MV_WIN_CENTER: in the middle of the field (y 24 + (536 - 266) / 2)", out.x == (800 - 382) / 2 && out.y == 24 + (536 - 266) / 2, 1);
 
 	/* maximise: the field */
 	int b0 = B.n;
 	point(button_x(&B, 1), out.y + 10, 1);
 	point(button_x(&B, 1), out.y + 10, 0);
 	int i = find(&B, b0, MV_EV_RESIZE, 300), j = find(&B, b0, MV_EV_MOVE, 300);
-	check("maximised: RESIZE 798 x 486, MOVE (0, 24)", i >= 0 && j >= 0 && B.log[i].w == 798 && B.log[i].h == 486 && B.log[j].x == 0 && B.log[j].y == 24, 1);
+	check("maximised: RESIZE 798 x 510, MOVE (0, 24)", i >= 0 && j >= 0 && B.log[i].w == 798 && B.log[i].h == 510 && B.log[j].x == 0 && B.log[j].y == 24, 1);
 	b0 = B.n;
 	point(button_x(&B, 1), 34, 1);
 	point(button_x(&B, 1), 34, 0);
@@ -258,21 +258,21 @@ int32_t k_init_task(void *arg)
 	point(100, 590, 1);
 	point(100, 590, 0);
 	rects(&A, &in, &out);
-	check("  down: its bottom at the field's (536 - 226)", out.y, 536 - 226);
+	check("  down: its bottom at the field's (560 - 226)", out.y, 560 - 226);
 	point(100, out.y + 10, 1);
-	say("DECOGLIDE 25 24 %d\n", 536 - 226);
+	say("DECOGLIDE 25 24 %d\n", 560 - 226);
 	emu("EMU GLIDE 25 0 -20 1\n");
 	quiet(25 * 17 + 120);
 	point(100, 0, 0);
 	rects(&A, &in, &out);
 	check("  a frame at a time up: at 24", out.y, 24);
 	point(100, 34, 1);
-	say("DECOGLIDE 25 24 %d\n", 536 - 226);
+	say("DECOGLIDE 25 24 %d\n", 560 - 226);
 	emu("EMU GLIDE 25 0 20 1\n");
 	quiet(25 * 17 + 120);
 	point(100, 599, 0);
 	rects(&A, &in, &out);
-	check("  a frame at a time down: its bottom at 536", out.y, 536 - 226);
+	check("  a frame at a time down: its bottom at 560", out.y, 560 - 226);
 	cmd(&A, C_MOVE, 40, 60);
 	(void)a0;
 
@@ -282,8 +282,8 @@ int32_t k_init_task(void *arg)
 	b0 = B.n;
 	point(400, 10, 1);
 	point(400, 10, 0);
-	point(dock_item_x(3, 3) - 21, 570, 1);   /* on the Dock's line between the programs and the trash */
-	point(dock_item_x(3, 3) - 21, 570, 0);
+	point(dock_item_x(3, 3) - 15, 580, 1);   /* on the Dock's line between the programs and the trash */
+	point(dock_item_x(3, 3) - 15, 580, 0);
 	check("clicks on the top bar, on the Dock (no item): B keeps the focus", count(&B, b0, MV_EV_FOCUS_OUT), 0);
 
 	/* minimise C; back from the Dock; again */
@@ -294,12 +294,12 @@ int32_t k_init_task(void *arg)
 	quiet(40);
 	check("C minimised (the press focused it): FOCUS_OUT, not shown", find(&C, c0, MV_EV_FOCUS_OUT, 300) >= 0 && !shown(&C), 1);
 	c0 = C.n;
-	point(dock_item_x(1, 3), DOCK_Y + 26, 1);    /* A, C, B: in the order their first windows came */
-	point(dock_item_x(1, 3), DOCK_Y + 26, 0);
+	point(dock_item_x(1, 3), DOCK_Y + 16, 1);    /* A, C, B: in the order their first windows came */
+	point(dock_item_x(1, 3), DOCK_Y + 16, 0);
 	check("  its program's icon in the Dock clicked (correction 54): back, focused", find(&C, c0, MV_EV_FOCUS_IN, 300) >= 0 && shown(&C), 1);
 	a0 = A.n;
-	point(dock_item_x(0, 3), DOCK_Y + 26, 1);
-	point(dock_item_x(0, 3), DOCK_Y + 26, 0);
+	point(dock_item_x(0, 3), DOCK_Y + 16, 1);
+	point(dock_item_x(0, 3), DOCK_Y + 16, 0);
 	check("A's program in the Dock clicked: A focused", find(&A, a0, MV_EV_FOCUS_IN, 300) >= 0, 1);
 	c0 = C.n;
 	check("mv_win_show(C, 0) of a shown one, then minimised by the user", cmd(&C, C_HIDE, 0, 0), 0);
@@ -326,13 +326,13 @@ int32_t k_init_task(void *arg)
 	}
 	check("6 windows on layers (no focus: no Dock icon)", nl, 6);
 	int l0 = L.n;
-	point(dock_item_x(3, 4), DOCK_Y + 26, 1);
-	point(dock_item_x(3, 4), DOCK_Y + 26, 0);
+	point(dock_item_x(3, 4), DOCK_Y + 16, 1);
+	point(dock_item_x(3, 4), DOCK_Y + 16, 0);
 	check("  the layered minimised one clicked: no layer, still minimised", find(&L, l0, MV_EV_FOCUS_IN, 200) < 0 && !shown(&L), 1);
 	for (int k = 0; k < 6; k++) mv_win_close(lw[k]);
 	quiet(40);
-	point(dock_item_x(3, 4), DOCK_Y + 26, 1);
-	point(dock_item_x(3, 4), DOCK_Y + 26, 0);
+	point(dock_item_x(3, 4), DOCK_Y + 16, 1);
+	point(dock_item_x(3, 4), DOCK_Y + 16, 0);
 	check("  their windows closed: back", find(&L, l0, MV_EV_FOCUS_IN, 300) >= 0 && shown(&L), 1);
 	mv_task_kill(L.t);
 	while (__mv_alive(L.t)) quiet(1);

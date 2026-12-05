@@ -232,11 +232,11 @@ def main():
             for p in wins:
                 DC.window(ref, FD, ficons, b13, p)
             napps = int(val['DESKDOCK'][0])
-            x0 = (W - (12 + 48 * (napps + 1) + 6 + 12)) // 2
-            c = x0 + 12 + 48 * int(shot[2]) + 24
+            x0 = (W - (12 + 32 * (napps + 1) + 6 + 12)) // 2
+            c = x0 + 12 + 32 * int(shot[2]) + 16
             raw = bytes.fromhex(shot[3])
             tw = width(r12, raw)
-            tx, ty, w = max(0, min(c - tw // 2 - 6, W - tw - 12)), 540 - 26, tw + 12
+            tx, ty, w = max(0, min(c - tw // 2 - 6, W - tw - 12)), 564 - 26, tw + 12
             fill(ref, tx, ty, w, 20, M['TIP'])
             for rx, ry, rw, rh in ((1, 0, w - 2, 1), (1, 19, w - 2, 1), (0, 1, 1, 18), (w - 1, 1, 1, 18)):
                 fill(ref, tx + rx, ty + ry, rw, rh, M['LINE'])

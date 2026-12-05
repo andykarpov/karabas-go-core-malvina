@@ -725,14 +725,14 @@ static void deco_hot(void)
  * field becomes the rows between the bar and the Dock. A change (focus, the clock, the Dock's items)
  * draws its part of 'base' again and marks it damaged. */
 #define TOPH 24
-#define DOCK_Y (SH - 60)
-#define DOCK_H 56
-#define ITEM 48
-#define FIELD_Y1 (DOCK_Y - 4)           /* the field: TOPH .. 536, 800 x 512 */
+#define DOCK_Y (SH - 36)                 /* О4.8 (sketch o4-dock-small.png A): 32 high, icons 24 (was 56, 40) */
+#define DOCK_H 32
+#define ITEM 32
+#define FIELD_Y1 (DOCK_Y - 4)           /* the field: TOPH .. 560, 800 x 536 */
 #define DISK_X (SW - 44)                /* the volume's icon: its middle; its top at y 40 */
 static int desk_on;
 static mv_surface_t *base, *strip, *icons;   /* strip: the gradient under the Dock, kept; icons: ARGB4444 */
-enum { IC_LOGO = 0, IC_DISK = 20, IC_WIN = 52, IC_TRASH = 92 };   /* rows of 'icons' (40 wide) */
+enum { IC_LOGO = 0, IC_DISK = 20, IC_WIN = 52, IC_TRASH = 76 };   /* rows of 'icons' (40 wide) */
 static mv_font_t *f_r13, *f_b12, *f_r12;
 static int bar_dirty, dock_dirty;
 static int32_t bar_minute = -1;
@@ -747,7 +747,8 @@ uint32_t __mv_wm_desk_us;               /* the last redraw of the bar / the Dock
 int32_t __mv_wm_clock_delta;            /* the tests: added to mv_clock (a fixed time on the frame) */
 
 /* the programs' own icons (MVX2, correction 52): copied from the program's memory once, kept while it has a
- * window; a 48 x 88 ARGB4444 surface, the 48 x 48 at row 0, the 40 x 40 at row 48. s 0: the common one. */
+ * window; a 48 x 72 ARGB4444 surface, the 48 x 48 at row 0 (Alt+Tab), at row 48 the Dock's 24 x 24: the 48
+ * halved (each 2 x 2: alpha their mean, a colour the alpha-weighted mean, rounded). s 0: the common one. */
 const uint8_t *__mv_proc_icon(mv_tid_t p);
 static struct { mv_tid_t proc; mv_surface_t *s; } ics[WMAX];
 static uint8_t ic_tmp[MVX2_ICON_BYTES];
@@ -764,9 +765,22 @@ static mv_surface_t *app_icon(mv_tid_t p)
 	if (src) for (uint32_t i = 0; i < MVX2_ICON_BYTES; i++) ic_tmp[i] = src[i];
 	mv_permit();
 	mv_surface_t *s = 0;
-	if (src && (s = mv_surface_new(48, 88, MV_FMT_ARGB4444, MV_SURF_CLEAR)) != 0) {
+	if (src && (s = mv_surface_new(48, 72, MV_FMT_ARGB4444, MV_SURF_CLEAR)) != 0) {
 		mv_put(s, 0, 0, ic_tmp, 48, 48, 96, MV_FMT_ARGB4444);
-		mv_put(s, 0, 48, ic_tmp + 48 * 48 * 2, 40, 40, 80, MV_FMT_ARGB4444);
+		uint8_t *h = ic_tmp + 48 * 48 * 2;      /* the 40 x 40's place: the Dock's 24 x 24 made there */
+		for (int y = 0; y < 24; y++)
+			for (int x = 0; x < 24; x++) {
+				uint32_t sa = 0, sc[3] = { 0, 0, 0 };
+				for (int k = 0; k < 4; k++) {
+					const uint8_t *q = ic_tmp + ((2 * y + (k >> 1)) * 48 + 2 * x + (k & 1)) * 2;
+					uint32_t a = q[0] >> 4;
+					sa += a; sc[0] += (q[0] & 15) * a; sc[1] += (q[1] >> 4) * a; sc[2] += (q[1] & 15) * a;
+				}
+				uint32_t v = 0;
+				if (sa) v = (sa + 2) / 4 << 12 | (sc[0] + sa / 2) / sa << 8 | (sc[1] + sa / 2) / sa << 4 | (sc[2] + sa / 2) / sa;
+				h[(y * 24 + x) * 2] = (uint8_t)(v >> 8); h[(y * 24 + x) * 2 + 1] = (uint8_t)v;
+			}
+		mv_put(s, 0, 48, h, 24, 24, 48, MV_FMT_ARGB4444);
 	}
 	ics[free_k].proc = p; ics[free_k].s = s;
 	return s;
@@ -868,13 +882,13 @@ static void dock_draw(void)             /* the Dock: a program each (a dot: runn
 	int32_t x = x0 + 12;
 	for (int k = 0; k < napps && k < n - 1; k++, x += ITEM) {
 		mv_surface_t *ic = app_icon(apps[k].proc);
-		if (ic) mv_blend(base, x + 4, y + 6, ic, &(mv_rect_t){ 0, 48, 40, 40 });
-		else icon_at(IC_WIN, DESK_WIN_N, x + 4, y + 6);
-		mv_fill(base, &(mv_rect_t){ (int16_t)(x + 22), (int16_t)(y + 50), 4, 3 }, DESK_DOCK_DOT);
+		if (ic) mv_blend(base, x + 4, y + 3, ic, &(mv_rect_t){ 0, 48, 24, 24 });
+		else icon_at(IC_WIN, DESK_WIN_N, x + 4, y + 3);
+		mv_fill(base, &(mv_rect_t){ (int16_t)(x + 14), (int16_t)(y + 27), 4, 2 }, DESK_DOCK_DOT);
 	}
-	if (napps) mv_fill(base, &(mv_rect_t){ (int16_t)(x + 1), (int16_t)(y + 10), 1, 36 }, DESK_DOCK_LINE);   /* no programs: only the trash */
+	if (napps) mv_fill(base, &(mv_rect_t){ (int16_t)(x + 1), (int16_t)(y + 6), 1, DOCK_H - 12 }, DESK_DOCK_LINE);   /* no programs: only the trash */
 	x += 6;
-	icon_at(IC_TRASH, DESK_TRASH_N, x + 4, y + 6);
+	icon_at(IC_TRASH, DESK_TRASH_N, x + 4, y + 3);
 	rect_add(&dmg, &(struct brect){ 0, DOCK_Y, SW, DOCK_Y + DOCK_H });
 }
 /* the Dock's item at (x, y): 0 .. napps - 1 a program, 200 the trash, -1 none */
@@ -918,7 +932,7 @@ static int32_t desk_set(int on)
 	if (on) {
 		base = mv_surface_new(SW, SH, MV_FMT_RGB565, 0);
 		strip = mv_surface_new(SW, DOCK_H, MV_FMT_RGB565, 0);
-		icons = mv_surface_new(40, IC_TRASH + 40, MV_FMT_ARGB4444, MV_SURF_CLEAR);
+		icons = mv_surface_new(40, IC_TRASH + DESK_TRASH_N, MV_FMT_ARGB4444, MV_SURF_CLEAR);
 		if (!base || !strip || !icons) {
 			if (base) mv_surface_free(base);
 			if (strip) mv_surface_free(strip);

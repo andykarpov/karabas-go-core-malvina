@@ -59,9 +59,10 @@ mutant "the clipboard copied past the buffer"  wm/wm.c 's/uint32_t n = clip_len 
 mutant "the old record's memory kept"          wm/wm.c 's/^\t\tif (clip_data) mv_free(clip_data);$/\t\t(void)0;/'
 mutant "no size limit"                         wm/wm.c 's/|| bytes > CLIP_MAX) return MV_EINVAL;/) return MV_EINVAL;/'
 mutant "Alt+Tab: the common icon for all"        wm/wm.c 's/^\t\tif (ic) mv_blend(s, x + (SW_CELL - 48) \/ 2, 16, ic,/\t\tif (0) mv_blend(s, x + (SW_CELL - 48) \/ 2, 16, ic,/'
-mutant "the Dock: the common icon for all"       wm/wm.c 's/^\t\tif (ic) mv_blend(base, x + 4, y + 6, ic,/\t\tif (0) mv_blend(base, x + 4, y + 6, ic,/'
-mutant "no icon: an empty one, not the common"   wm/wm.c 's/if (src \&\& (s = mv_surface_new(48, 88/if ((s = mv_surface_new(48, 88/'
+mutant "the Dock: the common icon for all"       wm/wm.c 's/^\t\tif (ic) mv_blend(base, x + 4, y + 3, ic,/\t\tif (0) mv_blend(base, x + 4, y + 3, ic,/'
+mutant "no icon: an empty one, not the common"   wm/wm.c 's/if (src \&\& (s = mv_surface_new(48, 72/if ((s = mv_surface_new(48, 72/'
 mutant "the icons never freed"                   wm/wm.c 's/if (ics\[k\].proc == p) { if (ics\[k\].s) free_later(ics\[k\].s);/if (ics[k].proc == p) {/'
-mutant "the 40 x 40 from the 48 x 48's bytes"    wm/wm.c 's/mv_put(s, 0, 48, ic_tmp + 48 \* 48 \* 2, 40, 40, 80/mv_put(s, 0, 48, ic_tmp, 40, 40, 80/'
+mutant "the Dock's 24 from one pixel of four"    wm/wm.c 's/^\t\t\t\tfor (int k = 0; k < 4; k++) {/\t\t\t\tfor (int k = 0; k < 1; k++) {/'
+mutant "the Dock's 24: colours not by alpha"     wm/wm.c 's/sc\[0\] += (q\[0\] \& 15) \* a;/sc[0] += (q[0] \& 15) * (a ? 15 : 0);/'
 mutant "the loader's icon not kept"              exec/proc.c 's/procs\[id \& 0xFF\].started = 1; procs\[id \& 0xFF\].icon = icon;/procs[id \& 0xFF].started = 1;/'
 echo "o4tab: $n mutations of Alt+Tab and the clipboard caught"

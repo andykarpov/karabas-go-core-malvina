@@ -431,13 +431,13 @@ int32_t k_init_task(void *arg)
 	check("  then over A: A gets the moves, B none (no grab left)", find(&A, a0, MV_EV_MOUSE_MOVE, 200) >= 0 && count(&B, b0, MV_EV_MOUSE_MOVE) == 0, 1);
 
 	/* the Dock's tooltip */
-	point(400 - 48, 560, 0);
+	point(400 - 35, 580, 0);            /* the first of 2 programs: x0 337 + 12 + 16 */
 	quiet(300);
-	check("the pointer on the Dock: no tooltip at once", (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw[0].y == 514, 0);
+	check("the pointer on the Dock: no tooltip at once", (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw[0].y == 538, 0);
 	quiet(400);
-	check("  after 0.5 s: the tooltip over it (20 high, no shadow)", (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw[0].y == 514 && __mv_wm_hw[0].h == 20 && !(__mv_wm_hw[0].ctrl & WIN_SHADOW), 1);
+	check("  after 0.5 s: the tooltip over it (20 high, no shadow)", (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw[0].y == 538 && __mv_wm_hw[0].h == 20 && !(__mv_wm_hw[0].ctrl & WIN_SHADOW), 1);
 	point(400, 300, 0);
-	check("  the pointer away: gone", (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw[0].y == 514, 0);
+	check("  the pointer away: gone", (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw[0].y == 538, 0);
 
 	/* frames: the bar's menu with the pointer on "Копировать"; the submenu; B's context menu */
 	char h[130];
@@ -479,7 +479,7 @@ int32_t k_init_task(void *arg)
 	say("EMU SHOTS 1 m3\n");
 	quiet(100);
 	keys("41 41u");
-	point(400 - 48, 560, 0);
+	point(400 - 35, 580, 0);
 	quiet(700);
 	hex_of(B.pname, h);
 	say("MENUSHOT m5 tip 0 %s\n", h);   /* the Dock's first program: its name over it */
@@ -510,10 +510,10 @@ int32_t k_init_task(void *arg)
 	while (__mv_alive(A.t)) quiet(1);
 	quiet(80);
 	check("A's process ends with its bar's menu open: closed", menu_on(), 0);
-	{   /* the board (О4.8): no program left: the Dock's line gone, the trash alone (x0 = (800 - 12 - 48 - 6 - 12) / 2) */
+	{   /* the board (О4.8): no program left: the Dock's line gone, the trash alone (x0 = (800 - 12 - 32 - 6 - 12) / 2) */
 		uint16_t l, r;
-		mv_get(__mv_wm_desk, &(mv_rect_t){ 361 + 12 + 1, 560, 1, 1 }, &l, 2);
-		mv_get(__mv_wm_desk, &(mv_rect_t){ 361 + 12 + 3, 560, 1, 1 }, &r, 2);
+		mv_get(__mv_wm_desk, &(mv_rect_t){ 369 + 12 + 1, 580, 1, 1 }, &l, 2);
+		mv_get(__mv_wm_desk, &(mv_rect_t){ 369 + 12 + 3, 580, 1, 1 }, &r, 2);
 		check("  no program left: no line in the Dock", l == r, 1);
 	}
 	struct mv_mem_info m1 = mem();
