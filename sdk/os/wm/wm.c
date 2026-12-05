@@ -872,7 +872,7 @@ static void dock_draw(void)             /* the Dock: a program each (a dot: runn
 		else icon_at(IC_WIN, DESK_WIN_N, x + 4, y + 6);
 		mv_fill(base, &(mv_rect_t){ (int16_t)(x + 22), (int16_t)(y + 50), 4, 3 }, DESK_DOCK_DOT);
 	}
-	mv_fill(base, &(mv_rect_t){ (int16_t)(x + 1), (int16_t)(y + 10), 1, 36 }, DESK_DOCK_LINE);
+	if (napps) mv_fill(base, &(mv_rect_t){ (int16_t)(x + 1), (int16_t)(y + 10), 1, 36 }, DESK_DOCK_LINE);   /* no programs: only the trash */
 	x += 6;
 	icon_at(IC_TRASH, DESK_TRASH_N, x + 4, y + 6);
 	rect_add(&dmg, &(struct brect){ 0, DOCK_Y, SW, DOCK_Y + DOCK_H });
@@ -1849,6 +1849,7 @@ static void gone(int i)
 	if (hover == i) hover = -1;
 	if (focus == i) {
 		focus = -1;
+		bar_dirty = 1;                  /* no window next (no set_focus): the bar's name and titles gone (О4.8, the board) */
 		rep_key = 0;
 		for (int k = 0; k < nz; k++) {
 			struct win *w = &wins[zorder[k]];

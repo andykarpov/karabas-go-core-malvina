@@ -74,4 +74,6 @@ mutant "a submenu's item after a plain one"    wm/wm.c 's/if (s->level == 2 \&\&
 mutant "a 9th title"                           wm/wm.c 's/++titles > 8/++titles > 9/'
 mutant "an item with no id"                    wm/wm.c 's/\&\& !(s->flags \& MV_MENU_SUB) \&\& !s->id) return MV_EINVAL;/\&\& 0) return MV_EINVAL;/'
 mutant "mv_win_menu_state ignored"             wm/wm.c 's/w->menu->it\[j\].flags = (uint16_t)/(void)(uint16_t)/'
+mutant "the bar kept when the focus goes to none" wm/wm.c 's/^\t\tbar_dirty = 1;                  \/\* no window next/\t\t(void)0; \/* no window next/'
+mutant "the Dock's line with no program"      wm/wm.c 's/^\tif (napps) mv_fill(base, \&(mv_rect_t){ (int16_t)(x + 1)/\tif (1) mv_fill(base, \&(mv_rect_t){ (int16_t)(x + 1)/'
 echo "o4menu: $n mutations of the menus caught"

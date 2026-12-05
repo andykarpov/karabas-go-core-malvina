@@ -146,6 +146,17 @@ static void start(struct cli *c)
 	while (!c->ready) mv_sleep_us(1000);
 	quiet(40);
 }
+extern mv_surface_t *__mv_wm_desk;
+static int bar_plain(void)               /* the top bar from the sign to the layout: its colour only */
+{
+	static uint16_t row[700];
+	uint16_t c = (uint16_t)((0xEC >> 3) << 11 | (0xEE >> 2) << 5 | (0xF2 >> 3));   /* DESK_BAR */
+	for (int y = 6; y < 20; y++) {
+		mv_get(__mv_wm_desk, &(mv_rect_t){ 32, (int16_t)y, 680, 1 }, row, 2 * 680);
+		for (int x = 0; x < 680; x++) if (row[x] != c) return 0;
+	}
+	return 1;
+}
 static int32_t cmd(struct cli *c, int what, int32_t a, int32_t b)
 {
 	c->ca = a; c->cb = b; c->cmd = what;
@@ -483,11 +494,28 @@ int32_t k_init_task(void *arg)
 	while (__mv_alive(B.t)) quiet(1);
 	quiet(80);
 	check("B's process ends with its context menu open: closed", menu_on(), 0);
+
+	/* the board (О4.8): the last focused window closed, no menu of its own (its process's shown): the bar emptied at once */
+	cmd(&A, C_HIDE, 0, 0);
+	cmd(&A, C_RAISE2, 0, 0);
+	quiet(10);
+	check("A's dialog focused, its main window hidden: the process's titles on the bar", bar_plain(), 0);
+	cmd(&A, C_CLOSE2, 0, 0);
+	quiet(10);
+	check("  the dialog closed, no window left: the bar's name and titles gone", bar_plain(), 1);
+	cmd(&A, C_RAISE, 0, 0);
+	quiet(10);
 	click_title(1);
 	mv_task_kill(A.t);
 	while (__mv_alive(A.t)) quiet(1);
 	quiet(80);
 	check("A's process ends with its bar's menu open: closed", menu_on(), 0);
+	{   /* the board (О4.8): no program left: the Dock's line gone, the trash alone (x0 = (800 - 12 - 48 - 6 - 12) / 2) */
+		uint16_t l, r;
+		mv_get(__mv_wm_desk, &(mv_rect_t){ 361 + 12 + 1, 560, 1, 1 }, &l, 2);
+		mv_get(__mv_wm_desk, &(mv_rect_t){ 361 + 12 + 3, 560, 1, 1 }, &r, 2);
+		check("  no program left: no line in the Dock", l == r, 1);
+	}
 	struct mv_mem_info m1 = mem();
 	check("  the memory back (SRAM)", m1.sram_free, m0.sram_free);
 	check("  the video memory back", m1.vram_free, m0.vram_free);

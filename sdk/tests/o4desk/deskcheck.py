@@ -99,7 +99,8 @@ def desk(ref, D, IC, fonts, val, titles=None):
         blend(ref, own[k] if own and own[k] is not None else IC['win'], x + 4, y + 6)
         fill(ref, x + 22, y + 50, 4, 3, D['DOCK_DOT'])
         x += 48
-    fill(ref, x + 1, y + 10, 1, 36, D['DOCK_LINE'])
+    if napps:                       # no programs: no line, only the trash
+        fill(ref, x + 1, y + 10, 1, 36, D['DOCK_LINE'])
     x += 6
     blend(ref, IC['trash'], x + 4, y + 6)
 
