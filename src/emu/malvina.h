@@ -72,7 +72,7 @@ typedef struct {
 		int latch;           /* writes refused until the service sector is read */
 	} med[2];
 	int two_disks;
-	char dbg_line[64];
+	char dbg_line[256];
 	int dbg_len;
 	uint32_t blk_lba, blk_addr;
 	uint16_t blk_count, blk_status;
@@ -110,6 +110,8 @@ typedef struct {
 	uint64_t blit_px[8];
 	int quiet;
 	int no_eot;                 /* --no-eot */
+	int shots_n, shots_k;       /* "EMU SHOTS n prefix": the next n frames to prefix_NNN.png (the tests) */
+	char shots_prefix[200];
 	double dbg_period_us;       /* --debug-fifo MS: the board's console FIFO (256 bytes, emptied by the MCU
 	                             * every MS); 0: off, every byte gets out */
 	double dbg_next_us;

@@ -26,7 +26,8 @@
  * --sd2 file|none        the two-disk mode of BLK (docs/HW.md, О3.6): SD2 behind the image at 80000000,
  *            the service sector at FFFFFFFE, SECTORS = FFFFFFFF; "none": no card
  * debug console lines "EMU KEYS 4 4u ..." (HID codes, u = released, all in the FIFO at once) and
- *            "EMU MOUSE dx dy buttons wheel": the tests' input (О4.3)
+ *            "EMU MOUSE dx dy buttons wheel": the tests' input (О4.3); "EMU SHOTS n prefix": the next n
+ *            frames to prefix_000.png ... (О4.4)
  * --disk-alt / --sd2-alt file   another medium (up to 3 each): the debug console line "EMU MEDIA disk|sd2
  *            swap|eject|insert" puts in the next one / takes the medium out / puts it back (its counter + 1,
  *            its writes refused until the service sector is read, docs/HW.md)
@@ -233,6 +234,14 @@ int main(int argc, char **argv)
 						video_render(rgb, &w, &h);
 						if (png_write(evs[i].file, rgb, w, h)) { perror(evs[i].file); return 1; }
 					}
+				if (M->shots_n > 0) {         /* "EMU SHOTS": this frame as the program left it */
+					int w, h;
+					char f[256];
+					snprintf(f, sizeof f, "%s_%03d.png", M->shots_prefix, M->shots_k++);
+					M->shots_n--;
+					video_render(rgb, &w, &h);
+					if (png_write(f, rgb, w, h)) { perror(f); return 1; }
+				}
 				M->irq_stat |= IRQ_VBL;
 				machine_update_irq();
 			}

@@ -282,6 +282,8 @@ static void dbg_line_byte(int c)
 			input_key((int)k, up);
 		}
 	}
+	int sn;
+	if (sscanf(M->dbg_line, "EMU SHOTS %d %199s", &sn, M->shots_prefix) == 2) { M->shots_n = sn; M->shots_k = 0; }
 	int mdx, mdy, mbt, mwh;
 	if (sscanf(M->dbg_line, "EMU MOUSE %d %d %d %d", &mdx, &mdy, &mbt, &mwh) == 4) input_mouse(mdx, mdy, mbt, mwh);
 }

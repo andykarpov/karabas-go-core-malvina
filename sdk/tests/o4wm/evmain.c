@@ -232,7 +232,8 @@ int32_t k_init_task(void *arg)
 	i = find(&A, a0, MV_EV_BUTTON_DOWN, -1, 500);
 	check("a click in A: BUTTON_DOWN 1 at (50, 50)", i >= 0 && A.log[i].button == 1 && A.log[i].x == 50, 1);
 	check("  A gets the focus", find(&A, a0, MV_EV_FOCUS_IN, -1, 100) >= 0 && find(&B, b0, MV_EV_FOCUS_OUT, -1, 100) >= 0, 1);
-	check("  and is raised", __mv_wm_hw[0].x, 100);
+	for (int k = 0; k < 100 && __mv_wm_hw[0].x != 100; k++) quiet(1);   /* the registers follow the events */
+	check("  and is raised (on layer 0)", __mv_wm_hw[0].x, 100);
 	a0 = A.n; b0 = B.n;
 	emu("EMU MOUSE 400 0 1 0\n");
 	i = find(&A, a0, MV_EV_MOUSE_MOVE, -1, 500);
@@ -344,8 +345,8 @@ int32_t k_init_task(void *arg)
 	start(&C);
 	emu("EMU MOUSE 150 450 0 0\n");
 	for (int k = 0; k < 50; k++) emu("EMU MOUSE 1 0 0 0\n");
-	emu("EMU KEYS 10 10u\n");
 	for (int k = 0; k < 500 && __mv_wm_pointer[0] != 200; k++) quiet(1);
+	emu("EMU KEYS 10 10u\n");        /* after the moves: in one interrupt the keys come first */
 	quiet(30);
 	drain(&C);
 	check("51 moves while it did not read: one MOUSE_MOVE", count(&C, 0, MV_EV_MOUSE_MOVE, -1), 1);
@@ -420,7 +421,7 @@ int32_t k_init_task(void *arg)
 		struct mv_spawn sp = { sizeof sp, victim, 0, 0, MV_PRI_NORMAL, { 1, 0, 0 }, "victim" };
 		uint32_t g = victim_got;
 		mv_tid_t v = mv_task_spawn(&sp);
-		while (victim_got == g && k % 3 == 0) { emu("EMU KEYS 17 17u\n"); quiet(5); }
+		while (victim_got == g) { emu("EMU KEYS 17 17u\n"); quiet(5); }   /* each has a queue: 40 > 32 */
 		emu("EMU KEYS 18 18u 18 18u\n");
 		quiet(k % 7);
 		mv_task_kill(v);
@@ -430,14 +431,15 @@ int32_t k_init_task(void *arg)
 	start(&F);
 	emu("EMU KEYS 19 19u\n");
 	check("after 40 killed: a new reader gets its keys", find(&F, 0, MV_EV_KEY_DOWN, 19, 500) >= 0, 1);
-	check("  the layers: A, B, C, F", layers_on(), 4);
+	for (int k = 0; k < 100 && __mv_wm_hw[0].x != 600; k++) quiet(1);
+	check("  F (focused) on layer 0, the others baked, the desktop on 7", layers_on() == 2 && __mv_wm_hw[0].x == 600 && (__mv_wm_hw[7].ctrl & 1), 1);
 
 	/* a program from /disk waits for a key; its exit code is the key */
 	check("the fs task starts", __mv_fs_start(), 0);
 	const char *av[] = { "winprog", "250", "250", "8080FF", "key", 0 };
 	struct mv_exec x = { sizeof x, "/disk/winprog.mvx", av, 0, 0, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
 	mv_tid_t p = mv_exec(&x);
-	for (int k = 0; k < 3000 && layers_on() < 5; k++) quiet(1);
+	for (int k = 0; k < 3000 && __mv_wm_hw[0].x != 250; k++) quiet(1);   /* its window (focused) on layer 0 */
 	say("  winprog: mv_exec %ld, layers %d\n", (long)p, layers_on());
 	quiet(20);
 	emu("EMU KEYS 28 28u\n");

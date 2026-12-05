@@ -2,9 +2,14 @@
  *
  * Only the server writes the registers of the hardware windows (they are write-only; it keeps a copy,
  * __mv_wm_hw). Each window has its own surface in video memory, made and owned by the server, drawn by
- * its program directly (gfx). In this slice every shown window is on its own hardware layer, the
- * topmost on layer 0, at most 7 (layer 7 stays for the desktop): the baking into the desktop is О4.4,
- * decorations come after the sketches are approved.
+ * its program directly (gfx). О4.4: the focused window (and those above it, and the ones that cannot be
+ * baked: not opaque RGB565, MV_WIN_LAYER) are on hardware layers 0..6 in z order; all others are baked
+ * into the desktop on layer 7 with their shadows - the hardware's formula done by the CPU, rounded to
+ * RGB565, each over what is under it (shadows stack: user, 2026-12-05). The desktop has two buffers: a
+ * change is drawn into the hidden one from the windows' surfaces (only the damaged rectangle), then the
+ * buffer and the layers change in one write of the registers just after a frame began (they are
+ * latched at its end): a window going to a layer or back never shows half done. Decorations come after
+ * their sketches are approved.
  *
  * A handle is (generation << 8 | slot) | WIN_TAG, checked against the table and the caller's process
  * (as fd_of in fs). Windows belong to the process that opened them. When it ends, the server drops their
@@ -32,6 +37,7 @@
 #define FRAME_US 20000                  /* a frame and a bit: the registers written are latched by then */
 #define WM_PRI 14                       /* above programs, below fs */
 
+struct brect { int32_t x0, y0, x1, y1; };   /* x1, y1 excluded; empty: x1 <= x0 */
 struct win {
 	mv_tid_t owner;                 /* its process; 0: a free slot */
 	uint32_t gen;
@@ -40,6 +46,8 @@ struct win {
 	uint32_t flags, format, alpha;
 	int shown;
 	mv_tid_t task;                  /* the task that opened it: its events go there */
+	int layered;                    /* on a hardware layer (else baked into the desktop) */
+	struct brect bk;                /* where it is baked now with its shadow (empty: not baked) */
 	char title[64];
 };
 static struct win wins[WMAX];
@@ -59,34 +67,264 @@ static int win_of(uint32_t h, mv_tid_t proc)
 	return i;
 }
 
-/* the registers from the table: shown windows in z order on layers 0, 1, ... */
-static void apply(void)
+static int focus = -1, hover = -1, grab = -1;   /* windows (slots): the keyboard's, under the pointer, holding the mouse */
+
+/* ---------------------------------------------------------------- О4.4 layers and the desktop */
+#define SW 800
+#define SH 600
+#define SH_DX 4                         /* the hardware's shadow (src/emu/gpu.c shadow_at = the RTL) */
+#define SH_DY 6
+#define SH_IN 4
+static const uint16_t sh_tab[10] = { 256, 230, 198, 164, 130, 98, 70, 45, 25, 10 };
+static mv_surface_t *desk[2];           /* the desktop's buffers; desk[front] is on layer 7 */
+static int front;
+static uint32_t desk_bg = 0xFF203040u;  /* the desktop until its own sketch */
+static uint32_t flip_frame;             /* SYS.FRAME when the registers were last written */
+#define RSET 8
+struct rset { int n; struct brect r[RSET]; };   /* disjoint rectangles (touching ones merged) */
+static struct rset dmg, stale;          /* to draw again: now; what the hidden buffer still misses */
+static uint8_t baked_order[WMAX];       /* the baked windows as last drawn, bottom first */
+static int nbaked;
+mv_surface_t *__mv_wm_desk;             /* the desktop shown (the tests read it) */
+uint32_t __mv_wm_bakes;                 /* desktop redraws (the tests) */
+uint32_t __mv_wm_click_us, __mv_wm_regs_us, __mv_wm_bake_us, __mv_wm_shadow_us;   /* the last button press handled, the last registers written (SYS.US) */
+
+static int empty_r(const struct brect *r) { return r->x1 <= r->x0 || r->y1 <= r->y0; }
+static void bound(struct brect *a, const struct brect *b)
 {
-	int l = 0;
-	for (int k = 0; k < nz && l < LAYERS; k++) {
-		struct win *w = &wins[zorder[k]];
-		if (!w->shown) continue;
-		struct mv_surface_info in = { sizeof in };
-		mv_surface_info(w->surf, &in);
-		hw_win_t r = { (uint16_t)(1 | w->format << 1 | (w->flags & MV_WIN_SHADOW ? WIN_SHADOW : 0) | WIN_ALPHA(w->alpha)),
-		               (int16_t)w->x, (int16_t)w->y, (uint16_t)w->w, (uint16_t)w->h, 0, in.vram, (uint16_t)in.stride, { 0 } };
-		__mv_wm_hw[l++] = r;
+	if (b->x0 < a->x0) a->x0 = b->x0;
+	if (b->y0 < a->y0) a->y0 = b->y0;
+	if (b->x1 > a->x1) a->x1 = b->x1;
+	if (b->y1 > a->y1) a->y1 = b->y1;
+}
+/* b added to the set: merged with the ones it meets (their bounding box) until it meets none; a full set
+ * becomes one box. Only the baked windows of a few places are drawn again, not the box around them. */
+static void rect_add(struct rset *s, const struct brect *b)
+{
+	if (empty_r(b)) return;
+	struct brect m = *b;
+	for (int k = 0; k < s->n;) {
+		const struct brect *o = &s->r[k];
+		if (o->x0 <= m.x1 && m.x0 <= o->x1 && o->y0 <= m.y1 && m.y0 <= o->y1) {
+			bound(&m, o);
+			s->r[k] = s->r[--s->n];
+			k = 0;
+		} else k++;
 	}
-	for (; l < 8; l++) memset(&__mv_wm_hw[l], 0, sizeof __mv_wm_hw[l]);
-	for (int i = 0; i < 8; i++) {   /* CTRL last: a layer turned on sees its own address */
-		volatile hw_win_t *v = &VID_WIN[i];
-		v->ctrl = 0;
-		v->x = __mv_wm_hw[i].x; v->y = __mv_wm_hw[i].y; v->w = __mv_wm_hw[i].w ? __mv_wm_hw[i].w : 1; v->h = __mv_wm_hw[i].h ? __mv_wm_hw[i].h : 1;
-		v->base = __mv_wm_hw[i].base; v->stride = __mv_wm_hw[i].stride;
-		v->ctrl = __mv_wm_hw[i].ctrl;
+	if (s->n == RSET) {
+		for (int k = 1; k < s->n; k++) bound(&s->r[0], &s->r[k]);
+		bound(&s->r[0], &m);
+		s->n = 1;
+		return;
+	}
+	s->r[s->n++] = m;
+}
+static int bakeable(const struct win *w) { return w->format == MV_FMT_RGB565 && w->alpha == 255 && !(w->flags & MV_WIN_LAYER); }
+static int bakeable_new(const struct mv_win_new *n) { return n->format == MV_FMT_RGB565 && (!n->alpha || n->alpha >= 255) && !(n->flags & MV_WIN_LAYER); }
+static int need_layer_count(void)
+{
+	int n = 0;
+	for (int i = 0; i < WMAX; i++) n += wins[i].owner && wins[i].shown && !bakeable(&wins[i]);
+	return n;
+}
+static int layered_count(void)
+{
+	int n = 0;
+	for (int i = 0; i < WMAX; i++) n += wins[i].owner && wins[i].shown && wins[i].layered;
+	return n;
+}
+static struct brect band(const struct win *w)   /* the window and its shadow (the hardware's reach) */
+{
+	if (w->flags & MV_WIN_SHADOW) return (struct brect){ w->x - 1, w->y, w->x + w->w + 9, w->y + w->h + 11 };
+	return (struct brect){ w->x, w->y, w->x + w->w, w->y + w->h };
+}
+
+/* which windows are on layers: from the top down to the deepest that needs one (the focused one, one
+ * that cannot be baked); at most 7 (more: the rest is baked as it can be) */
+static void plan_layers(void)
+{
+	int deep = -1, n = 0;
+	for (int k = 0; k < nz; k++) {
+		struct win *w = &wins[zorder[k]];
+		if (w->shown && (zorder[k] == focus || !bakeable(w))) deep = k;
+	}
+	for (int k = 0; k < nz; k++) {
+		struct win *w = &wins[zorder[k]];
+		w->layered = w->shown && k <= deep && n < LAYERS;
+		n += w->layered;
 	}
 }
 
-static int shown_count(void)
+/* the shadow of window w baked into d inside r: the hardware's strength, darken, rounded to RGB565.
+ * The strength depends on (dx, dy) only (an opaque window): 100 values, each with its darkening tables
+ * made once (sh5: 5-bit channels, sh6: the green one in place) - no multiply per pixel. */
+static uint8_t sh5[100][32];
+static uint16_t sh6[100][64];
+static uint8_t sh_on[100];
+static inline uint32_t mul16(uint16_t a, uint16_t b)   /* gcc -m68000 calls __mulsi3 even for 16 x 16 */
 {
+	uint32_t r = a;
+	__asm__("mulu.w %1,%0" : "+d"(r) : "dmi"(b));
+	return r;
+}
+static void shadow_tables(void)
+{
+	for (int dy = 0; dy < 10; dy++)
+		for (int dx = 0; dx < 10; dx++) {
+			int i = dy * 10 + dx;
+			uint16_t k = (uint16_t)((mul16(sh_tab[dy], 102) >> 8) * 256 >> 8);   /* window ALPHA 255 -> 256 */
+			uint16_t st = (uint16_t)(mul16(sh_tab[dx], k) >> 8);
+			sh_on[i] = st != 0;
+			for (uint16_t v = 0; v < 64; v++) {
+				uint16_t c = (uint16_t)(v << 2 | v >> 4);
+				sh6[i][v] = (uint16_t)(((c - (mul16(c, st) >> 8)) >> 2) << 5);
+				if (v < 32) { c = (uint16_t)(v << 3 | v >> 2); sh5[i][v] = (uint8_t)((c - (mul16(c, st) >> 8)) >> 3); }
+			}
+		}
+}
+static void bake_shadow(mv_surface_t *d, const struct win *w, const struct brect *r)
+{
+	struct brect b = band(w);
+	if (b.x0 < r->x0) b.x0 = r->x0;
+	if (b.y0 < r->y0) b.y0 = r->y0;
+	if (b.x1 > r->x1) b.x1 = r->x1;
+	if (b.y1 > r->y1) b.y1 = r->y1;
+	if (empty_r(&b)) return;
+	uint32_t t0 = SYS_US;
+	uint16_t *p0 = mv_surface_lock(d);
+	int32_t x0 = w->x + SH_DX + SH_IN, x1 = w->x + SH_DX + w->w - 1 - SH_IN;
+	int32_t y0 = w->y + SH_DY + SH_IN, y1 = w->y + SH_DY + w->h - 1 - SH_IN;
+	for (int32_t y = b.y0; y < b.y1; y++) {
+		if (y < w->y + 1) continue;
+		int32_t dy = y < y0 ? y0 - y : y > y1 ? y - y1 : 0;
+		if (dy >= 10) continue;
+		uint16_t *row = p0 + (uint32_t)y * SW;
+		int in_rows = y < w->y + w->h;
+		for (int32_t x = b.x0; x < b.x1; x++) {
+			if (in_rows && x >= w->x && x < w->x + w->w) { x = w->x + w->w - 1; continue; }
+			int32_t dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0;
+			if (dx >= 10) continue;
+			int i = (int)dy * 10 + (int)dx;
+			if (!sh_on[i]) continue;
+			const uint8_t *t5 = sh5[i];
+			if (!dx) {                /* a run of the same strength: under the window */
+				int32_t e = x1 + 1 < b.x1 ? x1 + 1 : b.x1;
+				const uint16_t *t6 = sh6[i];
+				for (; x < e; x++) { uint16_t v = row[x]; row[x] = (uint16_t)(t5[v >> 11] << 11 | t6[v >> 5 & 63] | t5[v & 31]); }
+				x--;
+				continue;
+			}
+			uint16_t v = row[x];
+			row[x] = (uint16_t)(t5[v >> 11] << 11 | sh6[i][v >> 5 & 63] | t5[v & 31]);
+		}
+	}
+	mv_surface_unlock(d);
+	__mv_wm_shadow_us += SYS_US - t0;
+}
+
+/* the desktop d inside r again: the background, then the baked windows bottom first (shadow, content) */
+static void bake(mv_surface_t *d, struct brect r)
+{
+	if (r.x0 < 0) r.x0 = 0;
+	if (r.y0 < 0) r.y0 = 0;
+	if (r.x1 > SW) r.x1 = SW;
+	if (r.y1 > SH) r.y1 = SH;
+	if (empty_r(&r)) return;
+	mv_fill(d, &(mv_rect_t){ (int16_t)r.x0, (int16_t)r.y0, (int16_t)(r.x1 - r.x0), (int16_t)(r.y1 - r.y0) }, desk_bg);
+	for (int k = nz - 1; k >= 0; k--) {
+		struct win *w = &wins[zorder[k]];
+		if (!w->shown || w->layered) continue;
+		if (w->flags & MV_WIN_SHADOW) bake_shadow(d, w, &r);
+		int32_t x0 = w->x > r.x0 ? w->x : r.x0, y0 = w->y > r.y0 ? w->y : r.y0;
+		int32_t x1 = w->x + w->w < r.x1 ? w->x + w->w : r.x1, y1 = w->y + w->h < r.y1 ? w->y + w->h : r.y1;
+		if (x1 > x0 && y1 > y0)
+			mv_copy(d, x0, y0, w->surf, &(mv_rect_t){ (int16_t)(x0 - w->x), (int16_t)(y0 - w->y), (int16_t)(x1 - x0), (int16_t)(y1 - y0) });
+	}
+}
+
+static void frame_begun(void)           /* right after the registers were latched: a whole frame to write */
+{
+	uint32_t f = SYS_FRAME;
+	while (SYS_FRAME == f) mv_sleep_us(1000);
+}
+
+/* the registers: layered windows in z order on 0, 1, ...; the desktop on 7; written only if changed */
+static void write_regs(void)
+{
+	hw_win_t n[8];
+	memset(n, 0, sizeof n);
+	int l = 0;
+	for (int k = 0; k < nz && l < LAYERS; k++) {
+		struct win *w = &wins[zorder[k]];
+		if (!w->shown || !w->layered) continue;
+		struct mv_surface_info in = { sizeof in };
+		mv_surface_info(w->surf, &in);
+		n[l++] = (hw_win_t){ (uint16_t)(1 | w->format << 1 | (w->flags & MV_WIN_SHADOW ? WIN_SHADOW : 0) | WIN_ALPHA(w->alpha)),
+		                     (int16_t)w->x, (int16_t)w->y, (uint16_t)w->w, (uint16_t)w->h, 0, in.vram, (uint16_t)in.stride, { 0 } };
+	}
+	if (desk[front]) {
+		struct mv_surface_info in = { sizeof in };
+		mv_surface_info(desk[front], &in);
+		n[7] = (hw_win_t){ (uint16_t)(1 | WIN_ALPHA(255)), 0, 0, SW, SH, 0, in.vram, (uint16_t)in.stride, { 0 } };
+	}
+	if (!memcmp(n, __mv_wm_hw, sizeof n)) return;
+	frame_begun();
+	for (int i = 0; i < 8; i++) {   /* CTRL last */
+		volatile hw_win_t *v = &VID_WIN[i];
+		v->x = n[i].x; v->y = n[i].y; v->w = n[i].w ? n[i].w : 1; v->h = n[i].h ? n[i].h : 1;
+		v->base = n[i].base; v->stride = n[i].stride;
+		v->ctrl = n[i].ctrl;
+	}
+	flip_frame = SYS_FRAME;
+	__mv_wm_regs_us = SYS_US;
+	memcpy(__mv_wm_hw, n, sizeof n);
+}
+
+/* after every change: which windows are layered, what of the desktop to draw again, then the hidden
+ * buffer drawn and shown with the layers in one write */
+static void update(void)
+{
+	plan_layers();
+	uint8_t now[WMAX];
 	int n = 0;
-	for (int i = 0; i < WMAX; i++) n += wins[i].owner && wins[i].shown;
-	return n;
+	for (int k = nz - 1; k >= 0; k--) {
+		struct win *w = &wins[zorder[k]];
+		struct brect want = w->shown && !w->layered ? band(w) : (struct brect){ 0, 0, 0, 0 };
+		if (!empty_r(&want)) now[n++] = zorder[k];
+		if (memcmp(&want, &w->bk, sizeof want)) { rect_add(&dmg, &w->bk); rect_add(&dmg, &want); w->bk = want; }
+	}
+	/* two baked windows changed their order (no layer between): all of it again */
+	int a = 0, b = 0;
+	for (;;) {
+		while (a < nbaked && !wins[baked_order[a]].owner) a++;
+		while (a < nbaked && b < n && memchr(now, baked_order[a], (size_t)n) == 0) a++;
+		while (b < n && memchr(baked_order, now[b], (size_t)nbaked) == 0) b++;
+		if (a >= nbaked || b >= n) break;
+		if (baked_order[a] != now[b]) { dmg.n = 0; rect_add(&dmg, &(struct brect){ 0, 0, SW, SH }); break; }
+		a++; b++;
+	}
+	memcpy(baked_order, now, (size_t)n);
+	nbaked = n;
+	if (dmg.n && desk[0]) {
+		while (SYS_FRAME == flip_frame) mv_sleep_us(1000);   /* the hidden buffer was shown until then */
+		__mv_wm_bakes++;
+		uint32_t t0 = SYS_US;
+		__mv_wm_shadow_us = 0;
+		for (int k = 0; k < stale.n; k++) {   /* what the last change drew: copied from the buffer shown */
+			struct brect *o = &stale.r[k];
+			int16_t x0 = (int16_t)(o->x0 < 0 ? 0 : o->x0), y0 = (int16_t)(o->y0 < 0 ? 0 : o->y0);
+			int16_t x1 = (int16_t)(o->x1 > SW ? SW : o->x1), y1 = (int16_t)(o->y1 > SH ? SH : o->y1);
+			if (x1 > x0 && y1 > y0) mv_copy(desk[front ^ 1], x0, y0, desk[front], &(mv_rect_t){ x0, y0, (int16_t)(x1 - x0), (int16_t)(y1 - y0) });
+		}
+		for (int k = 0; k < dmg.n; k++) bake(desk[front ^ 1], dmg.r[k]);
+		mv_sync();
+		__mv_wm_bake_us = SYS_US - t0;
+		stale = dmg;
+		dmg.n = 0;
+		front ^= 1;
+		__mv_wm_desk = desk[front];
+	}
+	write_regs();
 }
 
 static void z_remove(int i)
@@ -116,7 +354,6 @@ static void free_due(int all)
 		if (dead[k].s && (all || now >= dead[k].due)) { mv_surface_free(dead[k].s); dead[k].s = 0; }
 }
 
-static int focus = -1, hover = -1, grab = -1;   /* windows (slots): the keyboard's, under the pointer, holding the mouse */
 static void gone(int i);
 static void pointer_check(void);
 static void set_focus(int i);
@@ -130,7 +367,8 @@ static void drop(int i)
 	z_remove(i);
 	w->owner = 0;
 	w->surf = 0;
-	apply();
+	rect_add(&dmg, &w->bk);         /* the desktop under it is drawn again */
+	w->bk = (struct brect){ 0, 0, 0, 0 };
 	free_later(s);
 	gone(i);
 }
@@ -149,7 +387,7 @@ static int32_t do_open(const struct mv_win_new *n, const char *title, mv_tid_t p
 {
 	if (n->w <= 0 || n->h <= 0 || n->w > 2047 || n->h > 2047 || n->format > MV_FMT_ARGB4444) return MV_EINVAL;
 	int show = !(n->flags & MV_WIN_HIDDEN);
-	if (show && shown_count() >= LAYERS) return MV_EBUSY;
+	if (show && !bakeable_new(n) && need_layer_count() >= LAYERS) return MV_EBUSY;
 	int i;
 	for (i = 0; i < WMAX && wins[i].owner; i++) ;
 	if (i == WMAX) return MV_EMFILE;
@@ -168,15 +406,15 @@ static int32_t do_open(const struct mv_win_new *n, const char *title, mv_tid_t p
 	w->task = task;
 	strncpy(w->title, title, sizeof w->title - 1);
 	w->title[sizeof w->title - 1] = 0;
+	w->bk = (struct brect){ 0, 0, 0, 0 };
 	z_top(i);
-	apply();
 	if (show && !(n->flags & MV_WIN_NOFOCUS)) set_focus(i);
 	pointer_check();
 	return (int32_t)handle(i);
 }
 
 /* copies of what the caller gave, read inside mv_forbid while it is alive */
-struct copy { struct mv_win_new n; char text[64]; mv_color_t pal[256]; };
+struct copy { struct mv_win_new n; char text[64]; mv_color_t pal[256]; mv_rect_t r; int has_r; };
 
 static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t)
 {
@@ -188,7 +426,7 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 		return 0;
 	}
 	if (q->m.type == WM_SCREEN) {
-		struct mv_screen_info si = { sizeof si, 800, 600, 60, 8, (uint32_t)(LAYERS - shown_count()), 4, 3, { 0, 0, 800, 600 } };
+		struct mv_screen_info si = { sizeof si, 800, 600, 60, 8, (uint32_t)(LAYERS - layered_count()), 4, 3, { 0, 0, 800, 600 } };
 		mv_forbid();
 		if (__mv_alive(t)) { struct mv_screen_info *o = q->out; uint32_t n = o->size < sizeof si ? o->size : sizeof si; si.size = n; memcpy(o, &si, n); }
 		mv_permit();
@@ -200,25 +438,31 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 	switch (q->m.type) {
 	case WM_CLOSE: drop(i); return 0;
 	case WM_SURFACE: return (int32_t)w->surf;
-	case WM_UPDATE: return 0;       /* on a layer: what it draws shows at once (baked windows: О4.4) */
-	case WM_MOVE: w->x = q->a; w->y = q->b; apply(); push(i, MV_EV_MOVE, q->a, q->b); pointer_check(); return 0;
+	case WM_UPDATE:                 /* on a layer: what it draws shows at once; baked: drawn again */
+		if (w->bk.x1 > w->bk.x0) {
+			mv_rect_t r = c->has_r ? c->r : (mv_rect_t){ 0, 0, (int16_t)w->w, (int16_t)w->h };
+			int32_t x0 = w->x + (r.x < 0 ? 0 : r.x), y0 = w->y + (r.y < 0 ? 0 : r.y);
+			int32_t x1 = w->x + (r.x + r.w > w->w ? w->w : r.x + r.w), y1 = w->y + (r.y + r.h > w->h ? w->h : r.y + r.h);
+			if (x1 > x0 && y1 > y0) { struct brect b = { x0, y0, x1, y1 }; rect_add(&dmg, &b); }
+		}
+		return 0;
+	case WM_MOVE: w->x = q->a; w->y = q->b; push(i, MV_EV_MOVE, q->a, q->b); pointer_check(); return 0;
 	case WM_RESIZE: {
 		if (q->a <= 0 || q->b <= 0 || q->a > 2047 || q->b > 2047) return MV_EINVAL;
 		mv_surface_t *s = mv_surface_new((uint32_t)q->a, (uint32_t)q->b, w->format, MV_SURF_CLEAR);
 		if (!s) return MV_ENOMEM;
 		mv_surface_t *old = w->surf;
 		w->surf = s; w->w = q->a; w->h = q->b;
-		apply();
+		update();                 /* the desktop no longer reads the old surface */
 		free_later(old);
 		push(i, MV_EV_RESIZE, q->a, q->b);
 		pointer_check();
 		return 0;
 	}
 	case WM_SHOW:
-		if (q->a && !w->shown && shown_count() >= LAYERS) return MV_EBUSY;
+		if (q->a && !w->shown && !bakeable(w) && need_layer_count() >= LAYERS) return MV_EBUSY;
 		w->shown = q->a != 0;
 		if (q->a == 2) z_top(i);
-		apply();
 		if (!w->shown) {          /* still there: it is told it lost the keyboard and the mouse */
 			if (focus == i) push(i, MV_EV_FOCUS_OUT, 0, 0);
 			if (hover == i) push(i, MV_EV_LEAVE, 0, 0);
@@ -228,7 +472,7 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 		pointer_check();
 		return 0;
 	case WM_TITLE: strncpy(w->title, c->text, sizeof w->title - 1); return 0;
-	case WM_ALPHA: w->alpha = q->a > 255 ? 255 : (uint32_t)q->a; apply(); return 0;
+	case WM_ALPHA: w->alpha = q->a > 255 ? 255 : (uint32_t)q->a; return 0;
 	case WM_PALETTE: return 0;      /* CLUT8 windows: the palette of the focused one (О4.3, focus) */
 	case WM_RECT: {
 		mv_rect_t r = { (int16_t)w->x, (int16_t)w->y, (int16_t)w->w, (int16_t)w->h };
@@ -438,8 +682,9 @@ static void mouse_event(const struct k_input_ev *m)
 		int down = (nb >> b) & 1;
 		if (down) {
 			if (!cbuttons) {        /* the first button: the window under the pointer gets the focus and the mouse */
+				__mv_wm_click_us = SYS_US;
 				int u = win_at(cx, cy);
-				if (u >= 0 && !(wins[u].flags & MV_WIN_NOFOCUS)) { if (zorder[0] != u) { z_top(u); apply(); } set_focus(u); }
+				if (u >= 0 && !(wins[u].flags & MV_WIN_NOFOCUS)) { if (zorder[0] != u) z_top(u); set_focus(u); }
 				else if (u < 0) set_focus(-1);
 				grab = u;
 			}
@@ -490,8 +735,16 @@ static int32_t wm_main(void *arg)
 	(void)arg;
 	mv_port_t *port = mv_port_create(0);
 	if (!port) return MV_ENOMEM;
-	VID_BACKCOL = 0x203040;         /* the desktop until О4.4 */
-	apply();
+	VID_BACKCOL = 0x203040;
+	shadow_tables();
+	desk[0] = mv_surface_new(SW, SH, MV_FMT_RGB565, 0);
+	desk[1] = mv_surface_new(SW, SH, MV_FMT_RGB565, 0);
+	if (!desk[0] || !desk[1]) return MV_ENOMEM;
+	mv_fill(desk[0], 0, desk_bg);
+	mv_fill(desk[1], 0, desk_bg);
+	mv_sync();
+	__mv_wm_desk = desk[front];
+	update();
 	mv_forbid();
 	wm_port = port;
 	mv_permit();
@@ -511,6 +764,7 @@ static int32_t wm_main(void *arg)
 		input();
 		free_due(0);
 		reap();
+		update();
 		for (;;) {
 			struct wm_req q, *r;
 			mv_tid_t t = 0, proc = 0;
@@ -527,6 +781,8 @@ static int32_t wm_main(void *arg)
 						if (c.n.title) { strncpy(c.text, c.n.title, sizeof c.text - 1); c.text[sizeof c.text - 1] = 0; }
 					}
 					if (q.m.type == WM_TITLE && q.p) { strncpy(c.text, q.p, sizeof c.text - 1); c.text[sizeof c.text - 1] = 0; }
+					c.has_r = q.m.type == WM_UPDATE && q.p;
+					if (c.has_r) c.r = *(const mv_rect_t *)q.p;
 				} else r = 0;
 			}
 			mv_permit();
@@ -534,6 +790,7 @@ static int32_t wm_main(void *arg)
 			reap();
 			input();
 			int32_t res = (q.m.type == WM_OPEN && !q.p) ? MV_EINVAL : serve(&q, &c, proc, t);
+			if (!quit) update();     /* the registers and the desktop as the answer says */
 			answer(r, t, res);
 			if (quit) break;
 		}
@@ -592,7 +849,7 @@ mv_surface_t *mv_win_surface(mv_win_t *w)
 	int32_t s = call(&r, WM_SURFACE);
 	return s < 0 && s > -256 ? 0 : (mv_surface_t *)s;
 }
-void mv_win_update(mv_win_t *w, const mv_rect_t *rc) { (void)rc; struct wm_req r = { .win = (uint32_t)w }; call(&r, WM_UPDATE); }
+void mv_win_update(mv_win_t *w, const mv_rect_t *rc) { struct wm_req r = { .win = (uint32_t)w, .p = rc }; call(&r, WM_UPDATE); }
 mv_err_t mv_win_move(mv_win_t *w, int32_t x, int32_t y) { struct wm_req r = { .win = (uint32_t)w, .a = x, .b = y }; return call(&r, WM_MOVE); }
 mv_err_t mv_win_resize(mv_win_t *w, int32_t width, int32_t height) { struct wm_req r = { .win = (uint32_t)w, .a = width, .b = height }; return call(&r, WM_RESIZE); }
 mv_err_t mv_win_show(mv_win_t *w, int32_t show) { struct wm_req r = { .win = (uint32_t)w, .a = show }; return call(&r, WM_SHOW); }

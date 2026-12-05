@@ -33,7 +33,7 @@ static void check(const char *what, long got, long want)
 	if (got != want) bad++;
 }
 static uint32_t vram_free(void) { struct mv_mem_info m = { sizeof m }; mv_mem_info(&m); return m.vram_free; }
-static int layers_on(void) { int n = 0; for (int i = 0; i < 8; i++) n += __mv_wm_hw[i].ctrl & 1; return n; }
+static int layers_on(void) { int n = 0; for (int i = 0; i < 7; i++) n += __mv_wm_hw[i].ctrl & 1; return n; }   /* 7: the desktop */
 int __mv_alive(mv_tid_t id);
 static void frames(int n) { mv_sleep_us((uint32_t)n * 20000); }
 
@@ -53,7 +53,7 @@ enum { C_MOVE = 1, C_RESIZE, C_SHOW, C_ALPHA, C_RECT, C_SFREE };
 static int32_t program(void *arg)
 {
 	struct prog *p = arg;
-	struct mv_win_new n = { sizeof n, p->title, p->x, p->y, p->w, p->h, p->flags, p->format, 255, 0, 0 };
+	struct mv_win_new n = { sizeof n, p->title, p->x, p->y, p->w, p->h, p->flags | MV_WIN_LAYER, p->format, 255, 0, 0 };   /* О4.4: layers, as О4.2 had them all */
 	mv_win_t *w = mv_win_open(&n);
 	if (!w) { p->err = *__mv_errno(); p->step = -1; return 1; }
 	mv_surface_t *s = mv_win_surface(w);
@@ -130,8 +130,9 @@ static int32_t churn(void *arg)
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
-	uint32_t v0 = vram_free();
 	check("the wm task starts", __mv_wm_start(), 0);
+	uint32_t v0 = vram_free();      /* the desktop's two buffers taken */
+	check("the desktop on layer 7: 800 x 600, opaque", __mv_wm_hw[7].ctrl == (1 | WIN_ALPHA(255)) && __mv_wm_hw[7].w == 800 && __mv_wm_hw[7].h == 600, 1);
 	struct mv_screen_info si = { sizeof si };
 	mv_screen_info(&si);
 	check("screen: 800 x 600, 8 layers, 7 free", si.w == 800 && si.h == 600 && si.layers == 8 && si.layers_free == 7, 1);
@@ -214,15 +215,19 @@ int32_t k_init_task(void *arg)
 	for (uint32_t k = 0; k < 30; k++) {
 		struct mv_spawn sc = { sizeof sc, churn, 0, 0, MV_PRI_NORMAL, { 1, 0, 0 }, "churn" };
 		mv_tid_t t = mv_task_spawn(&sc);
-		mv_sleep_us(500 + k * 1313);
+		mv_sleep_us(500 + k * 9973);    /* a step: ~8 calls, each waits for a frame to begin (О4.4) */
 		mv_task_kill(t);
 		while (__mv_alive(t)) mv_sleep_us(1000);
-		frames(3);
-		fine += layers_on() == 1 && __mv_wm_hw[0].x == 250 && v0 - vram_free() == 640 * 220;
+		int ok = 0;
+		for (int j = 0; j < 50 && !ok; j++) {   /* the server drops them at its next turn, frees a frame later */
+			frames(1);
+			ok = layers_on() == 1 && __mv_wm_hw[0].x == 250 && v0 - vram_free() == 640 * 220;
+		}
+		fine += ok;
 	}
 	say("  churn steps in all: %lu\n", (unsigned long)churn_steps);
 	check("a program killed 30 times in its windows: they go, memory back", fine, 30);
-	check("  it worked between the kills (more than 30 steps)", churn_steps > 30, 1);
+	check("  it worked between the kills (more than 10 steps)", churn_steps > 10, 1);
 	struct mv_screen_info s2 = { sizeof s2 };
 	mv_screen_info(&s2);
 	check("the server still answers", s2.layers_free, 6);
