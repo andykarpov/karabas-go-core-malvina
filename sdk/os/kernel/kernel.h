@@ -142,6 +142,7 @@ struct k_input {
 	volatile uint32_t cur;          /* bit 31 shown, bits 3-0 the record in ctab */
 	volatile uint32_t drag;         /* bit 31 on, bits 26-24 the layer, 23-12 / 11-0 the pointer's offset in it */
 	struct k_cursor ctab[K_CUR_N];
+	volatile uint32_t vbls, vbl_us;         /* VBL handlers run, their time (SYS.US) */
 };
 #define K_PUB ((struct k_pub *)0x400)
 void k_input_init(void);

@@ -154,7 +154,8 @@ static struct brect band(const struct win *w)   /* the window and its shadow (th
  * that cannot be baked); at most 7 (more: the rest is baked as it can be) */
 /* A window that needs a layer is never below the 7th shown window (the desktop is under all layers):
  * it is carried up to the 7th place. At most 7 need one (MV_EBUSY), so this ends. Layered: the shown
- * windows from the top down to the deepest that needs a layer, or the focused one if that still fits. */
+ * windows from the top down to the deepest that needs a layer, or the focused or dragged one if that still
+ * fits. */
 static void plan_layers(void)
 {
 	for (int again = 1; again;) {
@@ -179,7 +180,7 @@ static void plan_layers(void)
 		struct win *w = &wins[zorder[k]];
 		if (!w->shown) continue;
 		seen++;
-		if (!bakeable(w) || (zorder[k] == focus && seen <= LAYERS)) deep = k;
+		if (!bakeable(w) || ((zorder[k] == focus || zorder[k] == drag) && seen <= LAYERS)) deep = k;
 	}
 	for (int k = 0; k < nz; k++) {
 		struct win *w = &wins[zorder[k]];
@@ -307,9 +308,9 @@ static void write_regs(void)
 	uint32_t was = in->drag;
 	int same = want && was == want;
 	if (same) { n[dl].x = __mv_wm_hw[dl].x; n[dl].y = __mv_wm_hw[dl].y; }
-	else if (was) in->drag = 0;
 	if (!memcmp(n, __mv_wm_hw, sizeof n)) { if (!same) in->drag = want; return; }
 	frame_begun();
+	if (!same && was) in->drag = 0;  /* after the wait: VBL is a frame away, the drag is on again before it */
 	for (int i = 0; i < 8; i++) {   /* CTRL last */
 		volatile hw_win_t *v = &VID_WIN[i];
 		if (!(same && i == dl)) { v->x = n[i].x; v->y = n[i].y; }
@@ -494,10 +495,13 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 		return 0;
 	case WM_CURSOR_IMG: {           /* the server's copy: the program may free or change its surface */
 		static uint16_t px[32 * 32];
-		uint32_t base;
 		if (!q->p) { if (w->cimg) free_later(w->cimg); w->cimg = 0; return 0; }
-		if (!sprite_surface(q->p, &base)) return MV_EINVAL;
-		if (mv_get((mv_surface_t *)q->p, &(mv_rect_t){ 0, 0, 32, 32 }, px, 64)) return MV_EINVAL;
+		int alive;                  /* the pixels the slot read, in the caller's memory: taken while it lives */
+		mv_forbid();
+		alive = __mv_alive(t);
+		if (alive) memcpy(px, q->p, sizeof px);
+		mv_permit();
+		if (!alive) return MV_EINVAL;
 		mv_surface_t *n = mv_surface_new(32, 32, MV_FMT_ARGB4444, 0);
 		if (!n) return MV_ENOMEM;
 		mv_put(n, 0, 0, px, 32, 32, 64, MV_FMT_ARGB4444);
@@ -738,8 +742,9 @@ static void repeat(void)
 
 static void mouse_event(const struct k_input_ev *m)
 {
-	if (m->dx || m->dy) {
-		cx = m->x; cy = m->y;           /* the interrupt's pointer (the cursor shows it) */
+	int moved = m->x != cx || m->y != cy;
+	cx = m->x; cy = m->y;                   /* the interrupt's pointer (the cursor shows it), from every entry */
+	if (moved || m->dx || m->dy) {
 		if (drag >= 0) { wins[drag].x = cx - dox; wins[drag].y = cy - doy; }
 		pointer_check();
 		int t = grab >= 0 ? grab : hover;   /* both -1 while a window is dragged */
@@ -846,7 +851,7 @@ static void cursor_init(void)
 	in->screen = (uint32_t)SW << 16 | SH;   /* the pointer moves from here on */
 }
 
-static int sprite_surface(const void *p, uint32_t *base)   /* an ARGB4444 32 x 32 surface */
+static int sprite_surface(const void *p, uint32_t *base)   /* an ARGB4444 32 x 32 surface (in the caller's task) */
 {
 	struct mv_surface_info si = { sizeof si };
 	mv_surface_info((mv_surface_t *)p, &si);
@@ -865,9 +870,7 @@ static int32_t serve_sprite(const struct wm_req *q, mv_tid_t proc)
 	if (id < 1 || id > 3 || spr_owner[id] != proc) return MV_EINVAL;
 	volatile hw_spr_t *v = &VID_SPR[id];
 	if (q->m.type == WM_SPR_FREE) { spr_owner[id] = 0; v->ctrl = 0; return 0; }
-	uint32_t base = 0;
-	if (q->d && (!q->p || !sprite_surface(q->p, &base))) return MV_EINVAL;
-	if (q->d) { v->base = base; v->x = (int16_t)q->b; v->y = (int16_t)q->c; v->ctrl = 1; }
+	if (q->d) { v->base = (uint32_t)q->p; v->x = (int16_t)q->b; v->y = (int16_t)q->c; v->ctrl = 1; }   /* p: the base the slot found */
 	else v->ctrl = 0;
 	return 0;
 }
@@ -1074,10 +1077,28 @@ int32_t mv_event_peek(struct mv_event *e) { if (!e || e->size < 8) return MV_EIN
 uint32_t mv_key_down(uint32_t key) { return key < 256 && (keys[key >> 3] >> (key & 7) & 1); }
 uint32_t mv_mods(void) { return mods; }
 mv_err_t mv_win_cursor(mv_win_t *w, uint32_t shape) { struct wm_req r = { .win = (uint32_t)w, .a = (int32_t)shape }; return call(&r, WM_CURSOR); }
-mv_err_t mv_win_cursor_image(mv_win_t *w, mv_surface_t *s, int32_t hx, int32_t hy) { struct wm_req r = { .win = (uint32_t)w, .a = hx, .b = hy, .p = s }; return call(&r, WM_CURSOR_IMG); }
+mv_err_t mv_win_cursor_image(mv_win_t *w, mv_surface_t *s, int32_t hx, int32_t hy)
+{
+	/* the surface is read here, in the caller's task: a bad one is the caller's fault, not the server's */
+	uint32_t base;
+	if (!s) { struct wm_req r = { .win = (uint32_t)w }; return call(&r, WM_CURSOR_IMG); }
+	if (!sprite_surface(s, &base)) return MV_EINVAL;
+	uint16_t *px = mv_alloc(32 * 32 * 2, 0);
+	if (!px) return MV_ENOMEM;
+	mv_err_t e = mv_get(s, &(mv_rect_t){ 0, 0, 32, 32 }, px, 64);
+	if (!e) { struct wm_req r = { .win = (uint32_t)w, .a = hx, .b = hy, .p = px }; e = call(&r, WM_CURSOR_IMG); }
+	mv_free(px);
+	return e;
+}
 mv_err_t mv_screen_mode(uint32_t w, uint32_t h) { (void)w; (void)h; return MV_ENOSYS; }
 int32_t mv_sprite_get(void) { struct wm_req r = { 0 }; return call(&r, WM_SPR_GET); }
 void mv_sprite_free(int32_t id) { struct wm_req r = { .a = id }; call(&r, WM_SPR_FREE); }
-mv_err_t mv_sprite_set(int32_t id, mv_surface_t *s, int32_t x, int32_t y, int32_t show) { struct wm_req r = { .a = id, .b = x, .c = y, .d = show, .p = s }; return call(&r, WM_SPR_SET); }
+mv_err_t mv_sprite_set(int32_t id, mv_surface_t *s, int32_t x, int32_t y, int32_t show)
+{
+	uint32_t base = 0;
+	if (show && (!s || !sprite_surface(s, &base))) return MV_EINVAL;
+	struct wm_req r = { .a = id, .b = x, .c = y, .d = show, .p = (const void *)base };
+	return call(&r, WM_SPR_SET);
+}
 mv_err_t mv_clip_put(const char *type, const void *data, uint32_t bytes) { (void)type; (void)data; (void)bytes; return MV_ENOSYS; }
 int32_t mv_clip_get(const char *type, void *buf, uint32_t size) { (void)type; (void)buf; (void)size; return MV_ENOSYS; }

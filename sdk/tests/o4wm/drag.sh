@@ -51,6 +51,8 @@ mutant "no MOVE shape while dragging"       wm/wm.c 's/drag >= 0 ? MV_CURSOR_MOV
 mutant "mouse events while dragging"        wm/wm.c 's/^\t\t\t\t\thover = -1;$/\t\t\t\t\t(void)0;/'
 mutant "no MV_EV_MOVE after a drag"         wm/wm.c 's/^\t\t\t\tpush(i, MV_EV_MOVE, wins\[i\].x, wins\[i\].y);/\t\t\t\t(void)0;/'
 mutant "no drag with Alt"                   wm/wm.c 's/if (b == 0 \&\& (mods \& MV_MOD_ALT) \&\& u >= 0/if (0 \&\& u >= 0/'
+mutant "the dragged window loses its layer" wm/wm.c 's/((zorder\[k\] == focus || zorder\[k\] == drag) \&\& seen <= LAYERS)/(zorder[k] == focus \&\& seen <= LAYERS)/'
+mutant "the drag off before the frame wait" wm/wm.c 's/^\tif (!memcmp(n, __mv_wm_hw, sizeof n)) { if (!same) in->drag = want; return; }/\tif (!same \&\& was) in->drag = 0;\n&/'
 mutant "a 4th sprite"                       wm/wm.c '/^static int32_t serve_sprite/,/^}/s/^\t\treturn MV_EBUSY;/\t\treturn 1;/'
 mutant "the sprites of the dead kept"       wm/wm.c 's/if (spr_owner\[k\] \&\& !__mv_alive(spr_owner\[k\])) {/if (0) {/'
 echo "o4drag: $n mutations of the cursor / dragging caught"

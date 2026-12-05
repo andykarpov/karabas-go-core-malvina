@@ -20,6 +20,7 @@ mv_err_t __mv_fs_quit(void);
 int __mv_alive(mv_tid_t id);
 extern hw_win_t __mv_wm_hw[8];
 extern int32_t __mv_wm_pointer[2];
+extern mv_surface_t *__mv_wm_desk;
 static int bad;
 static void say(const char *f, ...)
 {
@@ -40,7 +41,7 @@ static void quiet(int ms) { mv_sleep_us((uint32_t)ms * 1000); }
 static struct k_input *in(void) { return K_PUB->input; }
 
 /* a program with a window: logs its events, does what it is told */
-enum { C_CURSOR = 1, C_IMAGE, C_SPRITE, C_SPIN, C_SPRGET };
+enum { C_CURSOR = 1, C_IMAGE, C_SPRITE, C_SPIN, C_SPRGET, C_BADIMG, C_BADSPR };
 struct cli {
 	int32_t x, y, w, h;
 	uint32_t colour;
@@ -81,6 +82,12 @@ static int32_t client(void *arg)
 			break;
 		}
 		case C_SPRGET: c->res = mv_sprite_get(); break;
+		case C_BADIMG: case C_BADSPR: {   /* an RGB565 surface where ARGB4444 32 x 32 is asked */
+			mv_surface_t *bad = mv_surface_new(32, 32, MV_FMT_RGB565, MV_SURF_CLEAR);
+			c->res = c->cmd == C_BADIMG ? mv_win_cursor_image(w, bad, 1, 1) : mv_sprite_set(c->ca, bad, 0, 0, 1);
+			mv_surface_free(bad);
+			break;
+		}
 		case C_SPRITE: {
 			if (!c->img) {
 				c->img = mv_surface_new(32, 32, MV_FMT_ARGB4444, MV_SURF_CLEAR);
@@ -134,13 +141,19 @@ static void point(int x, int y, int buttons)
 	quiet(40);
 }
 /* n frames of motion (dx, dy) with the buttons; what each frame must show: the cursor at the pointer less
- * the hot spot (hx, hy; hx < 0: no cursor), layer l (>= 0) at (lx, ly) plus the motion */
-static void glide(const char *name, int n, int dx, int dy, int buttons, int hx, int hy, int l, int lx, int ly)
+ * the hot spot (hx, hy; hx < 0: no cursor) with shape sh's picture (-1: not one of the 7), layer l at (lx, ly)
+ * plus the motion (l = 9: any layer; -1: none); late: so from some frame on (printed), not from the first.
+ * wait 0: returns at once (the caller waits) */
+static void glide_x(const char *name, int n, int dx, int dy, int buttons, int hx, int hy, int sh, int l, int lx, int ly, int late, int wait)
 {
 	int px = (int)__mv_wm_pointer[0], py = (int)__mv_wm_pointer[1];
-	say("DRAGCASE %s %d %d %d %d %d %d %d %d %d %d\n", name, px, py, dx, dy, n, hx, hy, l, lx, ly);
+	say("DRAGCASE %s %d %d %d %d %d %d %d %d %d %d %d %d\n", name, px, py, dx, dy, n, hx, hy, sh, l, lx, ly, late);
 	emu("EMU GLIDE %d %d %d %d\n", n, dx, dy, buttons);
-	quiet(n * 17 + 120);
+	if (wait) quiet(n * 17 + 120);
+}
+static void glide(const char *name, int n, int dx, int dy, int buttons, int hx, int hy, int sh, int l, int lx, int ly)
+{
+	glide_x(name, n, dx, dy, buttons, hx, hy, sh, l, lx, ly, 0, 1);
 }
 
 /* loads */
@@ -171,30 +184,34 @@ int32_t k_init_task(void *arg)
 	check("the wm task starts", __mv_wm_start(), 0);
 	quiet(60);
 	check("the cursor on: the arrow (record 0)", in()->cur, (long)0x80000000u);
+	say("CURSORS");
+	for (int k = 0; k < 7; k++) say(" %06lX", (unsigned long)in()->ctab[k].base);
+	say("\n");
 
 	/* the cursor alone, then at the edge */
-	glide("free", 40, 3, 1, 0, 1, 1, -1, 0, 0);
+	glide("free", 40, 3, 1, 0, 1, 1, MV_CURSOR_ARROW, -1, 0, 0);
 	point(700, 500, 0);
-	glide("edge", 20, 20, 12, 0, 1, 1, -1, 0, 0);
+	glide("edge", 20, 20, 12, 0, 1, 1, MV_CURSOR_ARROW, -1, 0, 0);
 	check("  the pointer stopped at the edge (wm sees it too)", __mv_wm_pointer[0] == 799 && __mv_wm_pointer[1] == 599, 1);
 
 	/* windows: B is baked under A (focused, on a layer) */
-	static struct cli B = { 420, 260, 300, 220, 0xFFE0D8C8u }, A = { 100, 100, 260, 180, 0xFFE8ECF0u };
+	static struct cli B = { 420, 260, 300, 220, 0xFFE0D8C8u }, A = { 100, 100, 260, 180, 0xFFE8ECF0u }, C = { 600, 40, 120, 80, 0xFFC8E0D0u };
 	start(&B);
 	start(&A);
 	point(200, 180, 0);
-	glide("over A: the arrow", 3, 1, 0, 0, 1, 1, -1, 0, 0);
+	glide("over A: the arrow", 3, 1, 0, 0, 1, 1, MV_CURSOR_ARROW, -1, 0, 0);
 	check("A's shape TEXT", cmd(&A, C_CURSOR, MV_CURSOR_TEXT, 0, 0), 0);
-	glide("over A: TEXT", 3, 1, 0, 0, 16, 16, -1, 0, 0);
+	glide("over A: TEXT", 3, 1, 0, 0, 16, 16, MV_CURSOR_TEXT, -1, 0, 0);
 	check("  a shape it has not: MV_EINVAL", cmd(&A, C_CURSOR, 7, 0, 0), MV_EINVAL);
+	check("  an image not ARGB4444 32 x 32: MV_EINVAL", cmd(&A, C_BADIMG, 0, 0, 0), MV_EINVAL);
 	check("A's own image, hot spot (5, 7)", cmd(&A, C_IMAGE, 5, 7, 0), 0);
-	glide("over A: its own image", 3, 1, 0, 0, 5, 7, -1, 0, 0);
+	glide("over A: its own image", 3, 1, 0, 0, 5, 7, -1, -1, 0, 0);
 	cmd(&A, C_IMAGE, 0, 0, 0);
 	check("A's shape NONE", cmd(&A, C_CURSOR, MV_CURSOR_NONE, 0, 0), 0);
-	glide("over A: none", 3, 1, 0, 0, -1, 0, -1, 0, 0);
+	glide("over A: none", 3, 1, 0, 0, -1, 0, 0, -1, 0, 0);
 	cmd(&A, C_CURSOR, MV_CURSOR_ARROW, 0, 0);
 	point(380, 50, 0);
-	glide("over the desktop: the arrow", 3, 1, 0, 0, 1, 1, -1, 0, 0);
+	glide("over the desktop: the arrow", 3, 1, 0, 0, 1, 1, MV_CURSOR_ARROW, -1, 0, 0);
 
 	/* drag A with Alt + the left button; the press first, then the motion */
 	for (int load = 0; load < 2; load++) {
@@ -214,13 +231,27 @@ int32_t k_init_task(void *arg)
 		for (int k = 0; k < 500 && !(in()->drag & 0x80000000u); k++) quiet(1);
 		check(load ? "loaded: Alt + the press: the drag is the interrupt's" : "Alt + the press: the drag is the interrupt's", (in()->drag >> 31) & 1, 1);
 		if (!load) emu("EMU SHOTS 1 look\n");   /* a look at the cursor over the dragged window (drag.sh keeps it) */
-		glide(load ? "drag loaded" : "drag", 40, load ? -3 : 3, load ? -2 : 2, 1, 16, 16, 0, ax, ay);
+		if (load) glide("drag loaded", 40, -3, -2, 1, 16, 16, MV_CURSOR_MOVE, 0, ax, ay);
+		else {                          /* a window opens in the middle: A keeps a layer (now 1), still dragged */
+			glide_x("drag, a window opens", 40, 3, 2, 1, 16, 16, MV_CURSOR_MOVE, 9, ax, ay, 0, 0);
+			quiet(10 * 17);
+			start(&C);
+			quiet(40 * 17 + 120 - 10 * 17);
+			check("  the window opened while dragging: on layer 0, A on 1 (the drag's)", __mv_wm_hw[0].x == C.x && ((in()->drag >> 24) & 7) == 1, 1);
+		}
 		emu("EMU MOUSE 0 0 0 0\n");
 		emu("EMU KEYS 226u\n");
 		quiet(100);
 		int fx = ax + 40 * (load ? -3 : 3), fy = ay + 40 * (load ? -2 : 2);
 		check("  released: the drag off", in()->drag, 0);
-		check("  A's layer stays where the drag left it", __mv_wm_hw[0].x == fx && __mv_wm_hw[0].y == fy, 1);
+		int on = 0;
+		for (int k = 0; k < 7; k++) on |= (__mv_wm_hw[k].ctrl & 1) && __mv_wm_hw[k].x == fx && __mv_wm_hw[k].y == fy;
+		if (!load) {                    /* C has the focus: A, dragged no more, is baked where it was left */
+			uint16_t p = 0;
+			mv_get(__mv_wm_desk, &(mv_rect_t){ (int16_t)(fx + 5), (int16_t)(fy + 5), 1, 1 }, &p, 2);
+			on = p == 0xEF7E && !(in()->drag >> 31);   /* 0xE8ECF0 in RGB565 */
+		}
+		check(load ? "  A's layer stays where the drag left it" : "  A baked where the drag left it (C focused)", on, 1);
 		for (int k = 0; k < 200 && count(&A, n0, MV_EV_MOVE) < 1; k++) quiet(1);
 		quiet(30);
 		check("  A told once: MV_EV_MOVE", count(&A, n0, MV_EV_MOVE), 1);
@@ -248,6 +279,29 @@ int32_t k_init_task(void *arg)
 		quiet(100);
 	}
 
+	/* B (baked) dragged from the press on, with the loads and A drawing (baked once B has the focus): the
+	 * press goes through wm (the raise, the desktop drawn again), then the interrupt has it */
+	stop_loads = 0;
+	busy_n = reads_n = 0;
+	spawn(busy, "busy");
+	spawn(reader, "reader");
+	A.stop = 0; A.cmd = C_SPIN;
+	quiet(300);
+	point(600, 400, 0);
+	emu("EMU KEYS 226\n");
+	quiet(40);
+	glide_x("drag from the press, loaded", 60, 2, 1, 1, 16, 16, MV_CURSOR_MOVE, 9, 420 - 2, 260 - 1, 1, 1);
+	emu("EMU MOUSE 0 0 0 0\n");
+	emu("EMU KEYS 226u\n");
+	quiet(100);
+	A.stop = 1;
+	while (A.cmd) quiet(1);
+	stop_loads = 1;
+	quiet(100);
+	/* the first step came with the press: B follows from the second */
+	check("  B where the drag left it", in()->drag == 0 && __mv_wm_hw[0].x == 420 + 118 && __mv_wm_hw[0].y == 260 + 59, 1);
+	check("  the loads ran", busy_n > 1000 && reads_n > 10 && A.res > 3, 1);
+
 	/* the sprites 1 .. 3: a program's; freed when it ends */
 	struct mv_screen_info si = { sizeof si };
 	mv_screen_info(&si);
@@ -257,24 +311,29 @@ int32_t k_init_task(void *arg)
 	check("  3", cmd(&A, C_SPRGET, 0, 0, 0), 3);
 	check("  a 4th: MV_EBUSY", cmd(&A, C_SPRGET, 0, 0, 0), MV_EBUSY);
 	check("  sprite 2 shown at (10, 20)", cmd(&A, C_SPRITE, 2, 10, 20), 0);
+	check("  a picture not ARGB4444 32 x 32: MV_EINVAL", cmd(&A, C_BADSPR, 2, 0, 0), MV_EINVAL);
 	check("  a sprite of another program: MV_EINVAL", mv_sprite_set(2, 0, 0, 0, 0), MV_EINVAL);
 	say("SPRITECASE on 2 10 20\n");
-	glide("sprite", 2, 0, 0, 0, 1, 1, -1, 0, 0);
+	glide("sprite", 2, 0, 0, 0, 1, 1, MV_CURSOR_ARROW, -1, 0, 0);
 	mv_task_kill(A.t);
 	while (__mv_alive(A.t)) quiet(1);
 	quiet(60);
 	mv_screen_info(&si);
 	check("A ended: its sprites free", si.sprites_free, 3);
 	say("SPRITECASE off 2\n");
-	glide("sprite gone", 2, 0, 0, 0, 1, 1, -1, 0, 0);
+	glide("sprite gone", 2, 0, 0, 0, 1, 1, MV_CURSOR_ARROW, -1, 0, 0);
 
 	/* the cost of VBL */
 	uint32_t i0 = K_PUB->irqs, u0 = K_PUB->irq_us, f0 = SYS_FRAME;
 	quiet(1000);
-	say("cost: interrupts of an idle second: %lu us a frame (%lu interrupts)\n", (unsigned long)((K_PUB->irq_us - u0) / (SYS_FRAME - f0)), (unsigned long)(K_PUB->irqs - i0));
+	uint32_t v0 = in()->vbls, vu0 = in()->vbl_us;
+	quiet(1000);
+	say("cost: interrupts of an idle second: %lu us a frame (%lu interrupts); the VBL handler %lu us a frame\n",
+	    (unsigned long)((K_PUB->irq_us - u0) / (SYS_FRAME - f0)), (unsigned long)(K_PUB->irqs - i0),
+	    (unsigned long)((in()->vbl_us - vu0) / (in()->vbls - v0)));
 
-	mv_task_kill(B.t);
-	while (__mv_alive(B.t)) quiet(1);
+	mv_task_kill(B.t); mv_task_kill(C.t);
+	while (__mv_alive(B.t) || __mv_alive(C.t)) quiet(1);
 	say("O4DRAG END %d WRONG\n", bad);
 	__mv_wm_quit(0);
 	__mv_fs_quit();

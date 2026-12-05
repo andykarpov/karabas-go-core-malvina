@@ -64,6 +64,7 @@ static void input_irq(void)
  * latched at its end and shown in the next frame */
 static void vbl_irq(void)
 {
+	uint32_t t0 = SYS_US;
 	uint32_t p = in.pos, c = in.cur, d = in.drag;
 	int16_t px = (int16_t)(p >> 16), py = (int16_t)(p & 0xFFFF);
 	volatile hw_spr_t *s = &VID_SPR[0];
@@ -79,6 +80,8 @@ static void vbl_irq(void)
 		w->x = (int16_t)(px - (int16_t)((d >> 12) & 0xFFF));
 		w->y = (int16_t)(py - (int16_t)(d & 0xFFF));
 	}
+	in.vbls++;
+	in.vbl_us += SYS_US - t0;
 }
 
 void k_driver_irq(uint16_t st)
