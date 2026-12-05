@@ -107,7 +107,7 @@ STYLES = [
 ]
 
 
-def window(buf, st, x, y, w, h, title, focus, hover=None):
+def window(buf, st, x, y, w, h, title, focus, hover=None, buttons=('min', 'max', 'close')):
     """outer rectangle x, y, w, h: 1-pixel border, the title bar, the content"""
     g = lambda k: st[k] if focus else st[k + '_off']
     rect(buf, x, y, w, h, g('border'))
@@ -124,8 +124,8 @@ def window(buf, st, x, y, w, h, title, focus, hover=None):
         if cy + 22 + 20 * k < y + h - 6:
             text(buf, REG, 13, x + 12, cy + 22 + 20 * k, ln, (40, 40, 40))
     # buttons on the right: minimise, maximise, close; 24 x 24 each
-    bx = x + w - 1 - 3 * TB
-    for i, kind in enumerate(('min', 'max', 'close')):
+    bx = x + w - 1 - len(buttons) * TB
+    for i, kind in enumerate(buttons):
         if hover == kind:
             rect(buf, bx + i * TB, y + 1, TB, TB, st['close_hover'] if kind == 'close' else st['hover'])
         col = (255, 255, 255) if hover == 'close' and kind == 'close' else g('icon')
