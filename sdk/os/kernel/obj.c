@@ -347,6 +347,23 @@ static int32_t c_valloc(uint32_t *a, struct k_task *c)       /* (size, flags) */
 	if (!size || size > VRAM_SIZE || nvb == K_VBLOCKS) return -1;
 	if ((a[1] & MV_VRAM_SURFACE) && size > VRAM_BANK) return -1;
 	vpurge();
+	if (a[1] & MV_VRAM_SHARED) {    /* the system's, never freed: from the top, out of the windows' way */
+		for (int i = nvb; i >= 0; i--) {
+			uint32_t lo = i ? vb[i - 1].addr + vb[i - 1].size : 0, hi = i < nvb ? vb[i].addr : VRAM_SIZE;
+			if (hi - lo < size) continue;
+			uint32_t x = hi - size;
+			if ((a[1] & MV_VRAM_SURFACE) && x / VRAM_BANK != (hi - 1) / VRAM_BANK) {
+				uint32_t b = (hi - 1) / VRAM_BANK * VRAM_BANK;   /* the bank below the top one */
+				if (b < lo + size) continue;
+				x = b - size;
+			}
+			for (int j = nvb; j > i; j--) vb[j] = vb[j - 1];
+			vb[i] = (struct vblk){ x, size, 0 };
+			nvb++;
+			return (int32_t)x;
+		}
+		return -1;
+	}
 	uint32_t start = 0;
 	for (int i = 0; i <= nvb; i++) {
 		uint32_t end = i < nvb ? vb[i].addr : VRAM_SIZE;
@@ -487,6 +504,9 @@ void k_obj_init(void)
 	struct k_sem *s = k_alloc(sizeof *s, MV_MEM_CLEAR, 0);   /* the blitter's lock: creator 0, no task ends it */
 	if (s) { s->next = sems; sems = s; }
 	K_PUB->blit_sem = s;
+	s = k_alloc(sizeof *s, MV_MEM_CLEAR, 0);   /* О4.6: the font cache's lock, the same kind */
+	if (s) { s->next = sems; sems = s; }
+	K_PUB->font_sem = s;
 }
 
 void k_obj_unwait(struct k_task *t)

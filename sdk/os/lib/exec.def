@@ -59,7 +59,7 @@ include "os/exec_types.h"
 37 void mv_mem_info(struct mv_mem_info *info)
 # Video memory: 32 MB, not addressed by the CPU directly (gfx maps it); a VRAM address is a byte
 # offset 0..1FFFFFF. Owned like SRAM blocks.
-38 uint32_t mv_vram_alloc(uint32_t size, uint32_t flags)  # MV_VRAM_SURFACE; 0xFFFFFFFF: no memory
+38 uint32_t mv_vram_alloc(uint32_t size, uint32_t flags)  # MV_VRAM_SURFACE, MV_VRAM_SHARED (the system's, from the top, never freed); 0xFFFFFFFF: no memory
 39 void mv_vram_free(uint32_t addr)
 
 # --- libraries not bound at load (optional ones, plug-ins)

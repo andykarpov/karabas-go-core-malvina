@@ -17,6 +17,7 @@
 void __mv_kdebug(const char *s);
 int32_t *__mv_errno(void);
 extern hw_win_t __mv_wm_hw[8];
+extern int __mv_wm_no_cursor;
 static int bad;
 static void say(const char *f, ...)
 {
@@ -130,6 +131,7 @@ static int32_t churn(void *arg)
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
+	__mv_wm_no_cursor = 1;          /* the frame by hash: without the cursor (o4drag has it) */
 	check("the wm task starts", __mv_wm_start(), 0);
 	uint32_t v0 = vram_free();      /* the desktop's two buffers taken */
 	check("the desktop on layer 7: 800 x 600, opaque", __mv_wm_hw[7].ctrl == (1 | WIN_ALPHA(255)) && __mv_wm_hw[7].w == 800 && __mv_wm_hw[7].h == 600, 1);

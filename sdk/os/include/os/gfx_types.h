@@ -31,6 +31,8 @@ struct mv_font_metrics {
 	int32_t ascent, descent;        /* pixels above / below the baseline */
 	int32_t line_height;
 	int32_t max_advance;            /* the widest glyph (= every glyph in a monospaced font) */
+	uint32_t px;                    /* О4.6: the size opened (the nearest there is) */
+	uint32_t style;                 /* MV_FONT_BOLD / ITALIC as opened */
 };
 
 #endif

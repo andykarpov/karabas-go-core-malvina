@@ -98,6 +98,7 @@ check: all $(EMU)
 	@$(MAKE) -s o4ev
 	@$(MAKE) -s o4bake
 	@$(MAKE) -s o4drag
+	@$(MAKE) -s o4font
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -688,6 +689,27 @@ $(O4)/o4bake.mvx: $(O4WS)/bakemain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/w
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/bakemain.o $(O4WS)/bakemain.c
 	$(LD) $(LDFLAGS) -o $(O4)/o4bake.elf $(KOBJ) $(O4)/bakemain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o4bake.elf $@ --cross $(CROSS) >/dev/null
+# О4.6 o4font: fonts from disk, the glyph cache (tests/o4font); os-fonts: the system set (fonts/, committed)
+O4FS    := tests/o4font
+os-fonts:
+	python3 tools/mkmvf.py --set fonts
+.PHONY: os-fonts
+$(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py
+	@mkdir -p $(O4)/badfonts
+	@python3 $(O4FS)/badfonts.py fonts/LiberationSans-13.mvf $(O4)/badfonts
+	@rm -f -- $@
+	@mkfs.fat -C -F 16 -n O4FONT $@ 16384 >/dev/null
+	@MTOOLS_SKIP_CHECK=1 mmd -i $@ ::System ::System/Fonts
+	@MTOOLS_SKIP_CHECK=1 mcopy -i $@ fonts/*.mvf $(O4)/badfonts/*.mvf ::System/Fonts
+$(O4)/o4font.mvx: $(O4FS)/fontmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/fontmain.o $(O4FS)/fontmain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o4font.elf $(KOBJ) $(O4)/fontmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4font.elf $@ --cross $(CROSS) >/dev/null
+o4font: $(O4)/o4font.mvx $(O4)/font.img $(EMU) $(O4FS)/fontcheck.py
+	@$(O4FS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/fontmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o4font
 o4bake: $(O4)/o4bake.mvx $(EMU) tests/o4wm/bakecheck.py
 	@tests/o4wm/bake.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/bakemain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"

@@ -28,8 +28,8 @@ include "os/gfx_types.h"
 18 mv_err_t mv_get(mv_surface_t *src, const mv_rect_t *r, void *pixels, uint32_t stride)  # to SRAM, the surface's format
 
 # --- fonts (files in /disk/System/Fonts; glyphs cached in video memory, shared by all tasks)
-19 mv_font_t *mv_font_open(const char *name, uint32_t px, uint32_t flags)  # "DejaVu Sans", 14, MV_FONT_BOLD; NULL: none
-20 void mv_font_close(mv_font_t *f)
+19 mv_font_t *mv_font_open(const char *name, uint32_t px, uint32_t flags)  # "Liberation Sans", 14, MV_FONT_BOLD; name NULL: the system's; the nearest size; NULL + errno: none
+20 void mv_font_close(mv_font_t *f)  # the font stays in the system's cache (OS-API 47)
 21 void mv_font_metrics(mv_font_t *f, struct mv_font_metrics *m)
 22 int32_t mv_text(mv_surface_t *s, mv_font_t *f, int32_t x, int32_t y, const char *utf8, int32_t bytes, mv_color_t c)  # y = baseline; bytes -1: to the 0; the advance
 23 int32_t mv_text_width(mv_font_t *f, const char *utf8, int32_t bytes)
