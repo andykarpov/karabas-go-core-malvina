@@ -94,6 +94,8 @@ class El:
 
 def bar_thumb(ln, value, mx, pg):
     room = ln - 2 * SB - 4
+    if room < 16:
+        return 0, 0          # too short: the arrows only
     sz = room * pg // (mx + pg) if mx + pg > 0 else room
     sz = min(max(sz, 16), room)
     return ((room - sz) * value // mx if mx > 0 else 0), sz
@@ -114,11 +116,13 @@ def draw(S, C, MK, r13, b13, els, focus, active, drop, ww, wh, ar_hv=-1, ar_hp=0
         if vert:
             S.rect(x, y, 1, h, C['TRACK_EDGE'])
             pos, sz = bar_thumb(h, value, mx, pg)
-            S.grad(x + 4, y + SB + 2 + pos, 9, sz, C['THUMB_TOP'], C['THUMB_BOT'])
+            if sz:
+                S.grad(x + 4, y + SB + 2 + pos, 9, sz, C['THUMB_TOP'], C['THUMB_BOT'])
         else:
             S.rect(x, y, w, 1, C['TRACK_EDGE'])
             pos, sz = bar_thumb(w, value, mx, pg)
-            S.grad(x + SB + 2 + pos, y + 4, sz, 9, C['THUMB_TOP'], C['THUMB_BOT'])
+            if sz:
+                S.grad(x + SB + 2 + pos, y + 4, sz, 9, C['THUMB_TOP'], C['THUMB_BOT'])
 
     def halo(x, y, w, h):
         S.frame(x - 2, y - 2, w + 4, h + 4, C['HALO'], 1)
@@ -294,6 +298,18 @@ def compare(fdir, name, x, y, S, tag, m=None):
     return 1
 
 
+def dialog_check(fdir, name, ax, ay, aw, lh):
+    """an alert is a dialog (MV_WIN_DIALOG): its title bar plain where minimise and maximise would be"""
+    fh = open(os.path.join(os.path.dirname(lh), '..', 'wm', 'frame.h')).read()
+    TB = int(re.search(r'#define DECO_TB (\d+)', fh).group(1))
+    im = np.asarray(Image.open(os.path.join(fdir, name + '_000.png')).convert('RGB')).astype(np.int32)
+    cells = im[ay - TB + 2:ay - 2, ax + aw - 3 * TB + 2:ax + aw - TB - 2]
+    if cells.size and np.all(cells == cells[0, 0]):
+        return 0
+    print('uicheck: %s: the alert\'s title has something where minimise / maximise would be (not a dialog)' % name)
+    return 1
+
+
 def main():
     fdir_frames, run, lh, fdir = sys.argv[1:5]
     C, MK = look_h(lh)
@@ -332,6 +348,7 @@ def main():
             A.mark(MK['alert'], 16, 15, C['ALERT'])
             A.text(b13, 28, 34, b'!', C['WHITE'])
             bad += compare(fdir_frames, s['name'], ax, ay, A, 'alert')
+            bad += dialog_check(fdir_frames, s['name'], ax, ay, aw, lh)
         else:
             bad += compare(fdir_frames, s['name'], x, y, S, 'window', s['mask'])
     if bad:

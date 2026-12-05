@@ -182,6 +182,7 @@ static int get_bar(const struct el *e, struct bar *b)
 static void bar_thumb(const struct bar *b, int32_t *pos, int32_t *size)
 {
 	int32_t room = (b->vert ? b->h : b->w) - 2 * SB - 4, sz = b->max + b->pg > 0 ? room * b->pg / (b->max + b->pg) : room;
+	if (room < 16) { *pos = *size = 0; return; }   /* too short: the arrows only, no thumb */
 	if (sz < 16) sz = 16;
 	if (sz > room) sz = room;
 	*size = sz;
@@ -213,6 +214,7 @@ static void bar_draw(mv_ui_t *u, int idx, const struct bar *b)
 	if (b->vert) rect(u, b->x, b->y, 1, b->h, UI_TRACK_EDGE);
 	else rect(u, b->x, b->y, b->w, 1, UI_TRACK_EDGE);
 	bar_thumb(b, &pos, &sz);
+	if (!sz) return;
 	if (b->vert) grad(u, b->x + 4, b->y + SB + 2 + pos, 9, sz, UI_THUMB_TOP, UI_THUMB_BOT);
 	else grad(u, b->x + SB + 2 + pos, b->y + 4, sz, 9, UI_THUMB_TOP, UI_THUMB_BOT);
 }
@@ -518,12 +520,23 @@ int32_t mv_ui_text_get(mv_ui_t *u, int32_t id, char *buf, uint32_t size)
 	return n;
 }
 static void next_focus(mv_ui_t *u, int back);
+/* element i off or hidden: no press, drag or held arrow of it goes on */
+static void let_go(mv_ui_t *u, int i)
+{
+	if (u->ar_pr == i) u->ar_pr = -1;
+	if (u->ar_hv == i) u->ar_hv = -1;
+	if (u->thumb == i) u->thumb = -1;
+	if (u->sel_drag == i) u->sel_drag = -1;
+	if (u->press == i) u->press = -1;
+	if (u->hover == i) u->hover = -1;
+}
 mv_err_t mv_ui_enable(mv_ui_t *u, int32_t id, int32_t on)
 {
 	struct el *e = get(u, id);
 	if (!e) return MV_EINVAL;
 	if (on) e->flags &= (uint16_t)~MV_UI_OFF; else e->flags |= MV_UI_OFF;
 	e->hover = e->pressed = 0;
+	if (!on) let_go(u, id - 1);
 	if (!on && u->focus == id - 1) { u->focus = -1; next_focus(u, 0); }
 	redraw(u, id - 1);
 	return 0;
@@ -533,6 +546,7 @@ mv_err_t mv_ui_show(mv_ui_t *u, int32_t id, int32_t on)
 	struct el *e = get(u, id);
 	if (!e) return MV_EINVAL;
 	if (on) e->flags &= (uint16_t)~MV_UI_HIDDEN; else e->flags |= MV_UI_HIDDEN;
+	if (!on) { let_go(u, id - 1); e->hover = e->pressed = 0; }
 	if (!on && u->focus == id - 1) u->focus = -1;
 	if (e->kind == MV_UI_TABS || !on) mv_ui_draw(u); else redraw(u, id - 1);
 	return 0;

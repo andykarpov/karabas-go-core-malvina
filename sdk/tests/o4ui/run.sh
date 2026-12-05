@@ -75,4 +75,7 @@ mutant "no repeat while held"                        ui/ui.c 's/^\treturn bar_se
 mutant "a held arrow repeats off it"                 ui/ui.c 's/if (u->ar_hv != u->ar_pr || u->ar_hp != u->ar_pp) return 0;/(void)0;/'
 mutant "an arrow not lit under the pointer"          ui/ui.c 's/if (pr || hv) {                 \/\* flat (B)/if (pr) {                 \/* flat (B)/'
 mutant "the arrows' marks swapped"                   ui/ui.c 's/mark(u, ax, ay, M_AR + 16 \* ((b->vert ? 0 : 2) + part - 1), 16, UI_ARROW);/mark(u, ax, ay, M_AR + 16 * ((b->vert ? 0 : 2) + 2 - part), 16, UI_ARROW);/'
+mutant "an alert not a dialog"                 ui/ui.c 's/MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_SHADOW/MV_WIN_DECOR | MV_WIN_SHADOW/'
+mutant "a short bar: a thumb anyway"           ui/ui.c 's/if (room < 16) { \*pos = \*size = 0; return; }/(void)0;/'
+mutant "a held arrow kept when hidden"         ui/ui.c 's/^\tif (u->ar_pr == i) u->ar_pr = -1;/\t(void)0;/; s/^\tif (u->ar_hv == i) u->ar_hv = -1;/\t(void)0;/'
 echo "o4ui: $n mutations of ui caught"

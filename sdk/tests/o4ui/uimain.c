@@ -70,7 +70,7 @@ static struct {
 	mv_tid_t t;
 } P;
 enum { TABS = 1, L_NAME, F_NAME, L_FIND, F_FIND, L_TITLE, F_TITLE, L_DIR, F_DIR, CH_SHADOW, CH_SECS, CH_CLICK,
-       R_800, R_640, LIST, B_HELP, B_APPLY, B_CANCEL, B_OK, DROP, G_LABEL, G_CHECK, S_H, S_V };
+       R_800, R_640, LIST, B_HELP, B_APPLY, B_CANCEL, B_OK, DROP, G_LABEL, G_CHECK, S_H, S_V, S_SHORT };
 static const char *tabs4[] = { "Общие", "Экран", "Клавиатура", "Звук" };
 static const char *progs[] = { "Диск", "Терминал", "Документы", "Калькулятор", "Рисовалка", "Часы", "Ещё одна", "Настройки" };
 static const char *depth[] = { "65 536 цветов", "256 цветов" };
@@ -118,6 +118,9 @@ static int build(mv_ui_t *u)
 		struct mv_ui_item v = { sizeof v, MV_UI_SCROLL, MV_UI_TALL, 530, 230, 0, 120, 2, 0, TABS };
 		v.max = 50; v.page_size = 10;
 		bad_ |= mv_ui_add(u, &v) != S_V;
+		struct mv_ui_item sh = { sizeof sh, MV_UI_SCROLL, MV_UI_HIDDEN, 363, 240, 40, 16, 2, 0, TABS };   /* too short for a thumb */
+		sh.max = 10; sh.page_size = 5;
+		bad_ |= mv_ui_add(u, &sh) != S_SHORT;
 	}
 	bad_ |= mv_ui_items(u, TABS, tabs4, 4) != 0;
 	bad_ |= mv_ui_items(u, LIST, progs, 8) != 0;
@@ -398,6 +401,13 @@ int32_t k_init_task(void *arg)
 		quiet(600);
 		point(in_.x + 538, in_.y + 300, 0);
 		check("  held, the pointer moved off it: one step only", cmd(C_GET, S_V, 0), v2 + 1);
+		v2 = cmd(C_GET, S_V, 0);
+		point(in_.x + 538, in_.y + 342, 1);
+		cmd(C_SHOW, S_V, 0);
+		quiet(700);
+		point(in_.x + 538, in_.y + 342, 0);
+		cmd(C_SHOW, S_V, 1);
+		check("  held, then the bar hidden: no more steps", cmd(C_GET, S_V, 0), v2 + 1);
 	}
 	cmd(C_SET, S_V, 0);
 	/* the list's own: its down arrow a row; its thumb */
@@ -508,6 +518,14 @@ int32_t k_init_task(void *arg)
 	f = P.n;
 	cl(13 + 50, 383 + 44 + 13);
 	check("  enabled: pressed", last(f, B_HELP, MV_UI_PRESS, 0), 1);
+	/* a bar too short for a thumb (u2): the arrows only; its track a page, its arrows a step */
+	cmd(C_SHOW, S_SHORT, 1);
+	f = P.n;
+	cl(363 + 20, 240 + 8);
+	check("a bar too short for a thumb: its track a page (5)", cmd(C_GET, S_SHORT, 0), 5);
+	cl(363 + 40 - 8, 240 + 8);
+	check("  its right arrow a step (6)", cmd(C_GET, S_SHORT, 0), 6);
+	point(in_.x + 200, in_.y + 470, 0);
 	shot("u2");
 
 	/* an alert: its own window; Enter: the first button, Esc / close: the last */
