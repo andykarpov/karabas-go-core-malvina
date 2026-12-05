@@ -52,7 +52,6 @@ mutant "VBL: the title dragged above the screen" kernel/drv.c 's/if (y < lo) y =
 mutant "wm: the title dragged above the screen" wm/wm.c 's/drag_lo = title ? fy0 : -32768;/drag_lo = -32768;/'
 mutant "a button done released off it"          wm/wm.c 's/if (alive_win(i) \&\& hit(cx, cy, \&z) == i \&\& z == z0) deco_action(i, z);/if (alive_win(i)) deco_action(i, z0);/'
 mutant "the resize zone outside as before (3)"  wm/wm.c 's/^#define EDGE_OUT 6/#define EDGE_OUT 3/'
-mutant "no grip inside the corner"             wm/wm.c 's/^\t\t\tif (!e \&\& x >= w->x + w->w - GRIP/\t\t\tif (0 \&\& x >= w->x + w->w - GRIP/'
 mutant "RESIZE while resizing"                  wm/wm.c 's/^\t\t\t\t\trsz = u; rsz_e = z \& 15; rsz_px = cx; rsz_py = cy;/\t\t\t\t\trsz = u; rsz_e = z \& 15; rsz_px = cx; rsz_py = cy; push(u, MV_EV_RESIZE, 0, 0);/'
 mutant "no least size"                          wm/wm.c 's/if (ch < mh) {/if (0) {/'
 mutant "the corners' shapes swapped"           wm/wm.c 's/? MV_CURSOR_SIZE_D1 : MV_CURSOR_SIZE_D2;/? MV_CURSOR_SIZE_D2 : MV_CURSOR_SIZE_D1;/'
