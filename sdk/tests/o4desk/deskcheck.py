@@ -39,7 +39,7 @@ def gradv(ref, x, y, w, h, c1, c2):
             a, b = c1 >> sh & 255, c2 >> sh & 255
             step = int(((b - a) * 65536) / max(h - 1, 1))       # toward zero
             v = (a * 65536 + step * j) >> 16
-            d = np.array([BAYER[j & 3][(x + i) & 3] for i in range(w)])
+            d = np.array([BAYER[j & 3][i & 3] for i in range(w)])   # the dither from the rectangle's corner
             ref[y + j, x:x + w, ch] = np.minimum(255, v + ((d << (8 - bits)) >> 4)) >> (8 - bits)
 
 
@@ -62,24 +62,10 @@ def blend(ref, ic, x, y):
         d[..., ch] = ((s * k + dv * (256 - k)) >> 8) >> sh
 
 
-def main():
-    shot, run, dh, fh, fdir = sys.argv[1:6]
-    D, IC = desk_h(dh)
-    FD, ficons = DC.frame_h(fh)
-    r13, b13 = font(fdir, 'LiberationSans', 'Regular', 13), font(fdir, 'LiberationSans', 'Bold', 13)
-    b12, r12 = font(fdir, 'LiberationSans', 'Bold', 12), font(fdir, 'LiberationSans', 'Regular', 12)
-    ref = np.zeros((H, W, 3), np.int32)
-    lines = open(run, encoding='utf-8', errors='replace').read().split('\n')
+def desk(ref, D, IC, fonts, val, titles=None):
+    """the background, the volume, the bar, the Dock, as wm draws them into its base; titles(ref): the bar's menu"""
+    r13, b13, b12, r12 = fonts
     clip = (0, 0, W, H)
-    val = {}
-    for ln in lines:
-        p = ln.split()
-        if p and p[0] in ('DESKCLOCK', 'DESKBAR', 'DESKDOCK'):
-            val[p[0]] = p[1:]
-    if len(val) != 3:
-        print('deskcheck: no DESKCLOCK / DESKBAR / DESKDOCK lines')
-        sys.exit(1)
-    # the background, the volume, the bar, the Dock (as wm draws them into its base)
     gradv(ref, 0, 24, W, H - 24, D['TOP'], D['BOT'])
     strip = ref[540:596].copy()
     blend(ref, IC['disk'], W - 44 - 16, 40)
@@ -94,6 +80,8 @@ def main():
     text(ref, b13, 32, 17, b'' if bar == '-' else bytes.fromhex(bar), D['BAR_TEXT'], clip)
     text(ref, b12, W - 88, 17, b'EN', D['BAR_LAYOUT'], clip)
     text(ref, r13, W - 56, 17, val['DESKCLOCK'][0].encode(), D['BAR_TEXT'], clip)
+    if titles:
+        titles(ref)
     ref[540:596] = strip
     napps, nmini = map(int, val['DESKDOCK'])
     n = napps + nmini + 1
@@ -116,6 +104,26 @@ def main():
         blend(ref, IC['win'], x + 4, y + 6)
         x += 48
     blend(ref, IC['trash'], x + 4, y + 6)
+
+
+def main():
+    shot, run, dh, fh, fdir = sys.argv[1:6]
+    D, IC = desk_h(dh)
+    FD, ficons = DC.frame_h(fh)
+    r13, b13 = font(fdir, 'LiberationSans', 'Regular', 13), font(fdir, 'LiberationSans', 'Bold', 13)
+    b12, r12 = font(fdir, 'LiberationSans', 'Bold', 12), font(fdir, 'LiberationSans', 'Regular', 12)
+    ref = np.zeros((H, W, 3), np.int32)
+    lines = open(run, encoding='utf-8', errors='replace').read().split('\n')
+    clip = (0, 0, W, H)
+    val = {}
+    for ln in lines:
+        p = ln.split()
+        if p and p[0] in ('DESKCLOCK', 'DESKBAR', 'DESKDOCK'):
+            val[p[0]] = p[1:]
+    if len(val) != 3:
+        print('deskcheck: no DESKCLOCK / DESKBAR / DESKDOCK lines')
+        sys.exit(1)
+    desk(ref, D, IC, (r13, b13, b12, r12), val)
     bad = nwin = glides = 0
     for i, ln in enumerate(lines):
         p = ln.split()

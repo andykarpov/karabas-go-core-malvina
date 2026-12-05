@@ -101,6 +101,7 @@ check: all $(EMU)
 	@$(MAKE) -s o4font
 	@$(MAKE) -s o4deco
 	@$(MAKE) -s o4desk
+	@$(MAKE) -s o4menu
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -364,7 +365,7 @@ $(KB)/wm.h: os/lib/wm.def tools/mklib.py
 	@python3 tools/mklib.py $< $(KB) >/dev/null
 $(KB)/wm_table.o: $(KB)/wm.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/wm_table.S
-$(KB)/wm.o: os/wm/wm.c os/wm/wmsrv.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h
+$(KB)/wm.o: os/wm/wm.c $(wildcard os/wm/*.h) $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h
 	$(CC) $(KCFLAGS) -Ios/wm -c -o $@ $<
 # dos's fs task (О3): FatFs with the OS's own ffconf.h (os/dos), in the kernel image
 DOSHDR  := os/dos/fs.h os/dos/ffconf.h $(FATFS)/ff.h $(FATFS)/diskio.h
@@ -734,6 +735,17 @@ o4desk: $(O4)/o4desk.mvx $(O4)/font.img $(EMU) $(O4KS)/deskcheck.py $(O4DS)/deco
 	@$(O4KS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/deskmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o4desk
+# О4.7 o4menu: menus (tests/o4menu)
+O4MS    := tests/o4menu
+$(O4)/o4menu.mvx: $(O4MS)/menumain.c $(O4MS)/menudef.h $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h os/wm/frame.h os/wm/desk.h os/wm/menu.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/menumain.o $(O4MS)/menumain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o4menu.elf $(KOBJ) $(O4)/menumain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o4menu.elf $@ --cross $(CROSS) >/dev/null
+o4menu: $(O4)/o4menu.mvx $(O4)/font.img $(EMU) $(O4MS)/menucheck.py $(O4KS)/deskcheck.py $(O4DS)/decocheck.py $(O4FS)/mvfdraw.py
+	@$(O4MS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/menumain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o4menu
 o4bake: $(O4)/o4bake.mvx $(EMU) tests/o4wm/bakecheck.py
 	@tests/o4wm/bake.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/bakemain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"

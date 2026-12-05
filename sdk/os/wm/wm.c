@@ -39,6 +39,7 @@
 #include "cursors.h"
 #include "frame.h"
 #include "desk.h"
+#include "menu.h"
 
 mv_surface_t *__mv_surface_view(mv_surface_t *s, int32_t x, int32_t y, int32_t w, int32_t h);   /* gfx.c */
 
@@ -70,6 +71,8 @@ struct win {
 	uint8_t mini;                   /* minimised: not shown, in the Dock */
 	uint8_t maxed;                  /* maximised: where it was, outer x, y and content w, h */
 	int32_t rx, ry, rw, rh;
+	struct menu *menu;              /* О4.7: its menu (the server's copy) or 0 */
+	uint32_t fseq;                  /* when it last got the focus */
 };
 static struct win wins[WMAX];
 static uint8_t zorder[WMAX];            /* slots, the topmost first */
@@ -108,6 +111,17 @@ static int desk_on;
 static void mini_out(int i);
 static void desk_draw_all(void);
 static void minimise(int i);
+struct menu;                            /* О4.7: the menus' section below */
+static int mopen;                       /* 0, 1: the bar's menu open, 2: a context menu */
+static int32_t mx, my, mw, mh;          /* layer 0: where, how big */
+static mv_surface_t *msurf;             /* layer 0's surface: a menu or the Dock's tooltip; 0: the layer off */
+static int mshadow;
+static void bar_titles(void);
+static void menu_close(void);
+static void layer0_off(void);
+static void menu_gone(int i);
+struct wm_req;
+static int32_t serve_menu(const struct wm_req *q, int i, mv_tid_t t);
 static int32_t cx = 400, cy = 300;      /* the pointer */
 static int alive_win(int i) { return i >= 0 && wins[i].owner && wins[i].shown; }
 
@@ -320,7 +334,13 @@ static void write_regs(void)
 	hw_win_t n[8];
 	memset(n, 0, sizeof n);
 	int l = 0, dl = -1;
-	for (int k = 0; k < nz && l < LAYERS; k++) {
+	if (msurf) {                    /* О4.7: a menu or the tooltip on top; the windows under it */
+		struct mv_surface_info in = { sizeof in };
+		mv_surface_info(msurf, &in);
+		n[0] = (hw_win_t){ (uint16_t)(1 | (mshadow ? WIN_SHADOW : 0) | WIN_ALPHA(255)), (int16_t)mx, (int16_t)my, (uint16_t)mw, (uint16_t)mh, 0, in.vram, (uint16_t)in.stride, { 0 } };
+		l = 1;
+	}
+	for (int k = 0; k < nz && l < LAYERS + 1; k++) {
 		struct win *w = &wins[zorder[k]];
 		if (!w->shown || !w->layered) continue;
 		if (zorder[k] == drag) dl = l;
@@ -458,6 +478,7 @@ static void drop(int i)
 	free_surfaces(w);
 	if (w->cimg) { free_later(w->cimg); w->cimg = 0; }   /* a frame later: the cursor shown is changed first */
 	gone(i);
+	if (w->menu) { mv_free(w->menu); w->menu = 0; }   /* after gone: its menu shut */
 }
 
 static uint32_t reaped_at = ~0u;
@@ -765,6 +786,7 @@ static void bar_draw(void)              /* the top bar: the sign, the focused pr
 	if (focus >= 0 && wins[focus].owner)
 		for (int k = 0; k < napps; k++) if (apps[k].proc == wins[focus].owner) name = apps[k].name;
 	text_at(tfont, 32, 17, name, DESK_BAR_TEXT);
+	bar_titles();                   /* О4.7: its menu's titles */
 	text_at(f_b12, SW - 88, 17, "EN", DESK_BAR_LAYOUT);   /* the built-in keymap (О6: locale's) */
 	int64_t t = now_s();
 	int32_t m = (int32_t)((t / 60) % (24 * 60));
@@ -867,6 +889,8 @@ static int32_t desk_set(int on)
 		dock_update();
 		desk_draw_all();
 	} else {
+		if (mopen == 1) menu_close();
+		if (!mopen) layer0_off();       /* the tooltip */
 		desk_on = 0;
 		fy0 = 0; fy1 = SH;
 		while (nmini) { struct win *w = &wins[minis[0]]; w->mini = 0; w->shown = 1; mini_out(minis[0]); }   /* no Dock: shown again */
@@ -954,7 +978,7 @@ static int32_t do_open(const struct mv_win_new *n, const char *title, mv_tid_t p
 	w->w = outer_w(n->flags, n->w); w->h = outer_h(n->flags, n->h);
 	w->ox = n->flags & MV_WIN_DECOR ? 1 : 0; w->oy = n->flags & MV_WIN_DECOR ? 1 + DECO_TB : 0;
 	w->min_w = n->min_w; w->min_h = n->min_h;
-	w->hot = w->press = 0; w->maxed = 0; w->mini = 0;
+	w->hot = w->press = 0; w->maxed = 0; w->mini = 0; w->menu = 0; w->fseq = 0;
 	w->x = n->x == MV_WIN_CENTER ? (SW - w->w) / 2 : n->x;
 	w->y = n->y == MV_WIN_CENTER ? (fy1 - fy0 - w->h > 0 ? fy0 + (fy1 - fy0 - w->h) / 2 : fy0) : n->y;
 	w->flags = n->flags; w->format = n->format;
@@ -1000,6 +1024,7 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 	struct win *w = &wins[i];
 	switch (q->m.type) {
 	case WM_CLOSE: drop(i); return 0;
+	case WM_MENU: case WM_MENU_STATE: case WM_POPUP: return serve_menu(q, i, t);
 	case WM_CURSOR:
 		if (q->a >= CURSOR_N && q->a != MV_CURSOR_NONE) return MV_EINVAL;
 		w->cursor = (uint32_t)q->a;
@@ -1144,6 +1169,421 @@ static void push(int i, uint8_t type, int32_t a, int32_t b)
 	push_ev(w->task, &e);
 }
 
+/* ---------------------------------------------------------------- О4.7 menus (OS-API 50; sketches o4-toolkit.png B, o4-menu.png B) */
+/* A window's menu (copied here): its titles in the top bar while it, or the last focused window of its
+ * process with a menu, is focused; a context menu (mv_menu_popup). Either open on layer 0 (the windows'
+ * layers start at 1 then) with the hardware shadow; a submenu in the menu's place ("‹" back). An open
+ * menu takes the mouse and the keys; the focus stays. The Dock's tooltip uses the same layer. */
+struct mitem { char text[32]; uint32_t id, key; uint16_t flags; uint8_t level, mods; };
+struct menu { int32_t n; struct mitem it[MV_MENU_ITEMS]; };
+static struct menu popm;                /* the context menu */
+static int mwin = -1;                   /* whose menu (its MV_EV_MENU) */
+static struct menu *mm;
+static int mtitle;                      /* the bar's: the open title's item */
+static int msub = -1;                   /* the item whose submenu is shown in the menu's place, -1: none */
+static int mhot = -1;                   /* the row lit, -1: none */
+static int mfresh;                      /* the button that opened it still down: its release chooses or keeps it open */
+static int16_t mrow[MV_MENU_ITEMS + 2]; /* the rows: an item, -2 the submenu's header (back), -3 a line */
+static int mrows;
+static int32_t mpx, mpy;                /* a context menu asked here (the screen) */
+static mv_surface_t *menu_marks;        /* A4: check, right, left */
+static int32_t bar_tx[8], bar_tw[8], bar_ti[8], bar_tn;   /* the bar's titles as drawn: x, width, the item */
+static uint32_t fseq;                   /* focus order (a window's last focus) */
+static uint16_t eaten_key;              /* a shortcut taken as MV_EV_MENU: its KEY_UP dropped too */
+static int tip_item = -1, tip_on;
+static uint64_t tip_t;
+uint32_t __mv_wm_menu_us;               /* the last menu drawn (the tests) */
+
+static int msrc(void)                   /* whose menu the bar shows: the focused window's or its process's */
+{
+	if (focus < 0 || !wins[focus].owner) return -1;
+	if (wins[focus].menu) return focus;
+	int b = -1;
+	for (int i = 0; i < WMAX; i++)
+		if (wins[i].owner == wins[focus].owner && wins[i].menu && (b < 0 || wins[i].fseq > wins[b].fseq)) b = i;
+	return b;
+}
+static void bar_titles(void)            /* the bar's titles: drawn into base after the program's name */
+{
+	bar_tn = 0;
+	int s = msrc();
+	if (s < 0 || !f_r13) return;
+	const char *name = "";
+	for (int k = 0; k < napps; k++) if (apps[k].proc == wins[focus].owner) name = apps[k].name;
+	int32_t x = 32 + (tfont ? mv_text_width(tfont, name, -1) : 0) + 10;
+	const struct menu *m = wins[s].menu;
+	for (int k = 0; k < m->n && bar_tn < 8; k++) {
+		if (m->it[k].level) continue;
+		int32_t w = mv_text_width(f_r13, m->it[k].text, -1) + 16;
+		if (x + w > SW - 96) break;     /* the layout and the clock stay */
+		int on = mopen == 1 && mtitle == k;
+		if (on) mv_fill(base, &(mv_rect_t){ (int16_t)x, 0, (int16_t)w, TOPH - 1 }, MENU_ACC);
+		mv_text(base, f_r13, x + 8, 17, m->it[k].text, -1, on ? 0xFFFFFFFFu : DESK_BAR_TEXT);
+		bar_tx[bar_tn] = x; bar_tw[bar_tn] = w; bar_ti[bar_tn] = k; bar_tn++;
+		x += w;
+	}
+}
+
+static void key_text(const struct mitem *it, char *s)   /* "Ctrl+Shift+Z" */
+{
+	static const struct { uint8_t k; char n[6]; } nm[] = {
+		{ 0x28, "Enter" }, { 0x29, "Esc" }, { 0x2A, "BkSp" }, { 0x2B, "Tab" }, { 0x2C, "Space" }, { 0x2D, "-" },
+		{ 0x2E, "=" }, { 0x2F, "[" }, { 0x30, "]" }, { 0x33, ";" }, { 0x34, "'" }, { 0x36, "," }, { 0x37, "." },
+		{ 0x38, "/" }, { 0x49, "Ins" }, { 0x4A, "Home" }, { 0x4B, "PgUp" }, { 0x4C, "Del" }, { 0x4D, "End" }, { 0x4E, "PgDn" } };
+	int n = 0;
+	s[0] = 0;
+	if (!it->key) return;
+	static const struct { uint8_t m; char n[7]; } md[] = { { MV_MOD_CTRL, "Ctrl+" }, { MV_MOD_ALT, "Alt+" }, { MV_MOD_SHIFT, "Shift+" }, { MV_MOD_GUI, "Win+" } };
+	for (int j = 0; j < 4; j++) if (it->mods & md[j].m) for (const char *p = md[j].n; *p; p++) s[n++] = *p;
+	uint32_t k = it->key;
+	if (k >= 0x04 && k <= 0x1D) s[n++] = (char)('A' + k - 0x04);
+	else if (k >= 0x1E && k <= 0x27) s[n++] = (char)(k == 0x27 ? '0' : '1' + k - 0x1E);
+	else if (k >= 0x3A && k <= 0x45) { uint32_t f = k - 0x39; s[n++] = 'F'; if (f > 9) s[n++] = '1'; s[n++] = (char)('0' + f % 10); }
+	else for (unsigned j = 0; j < sizeof nm / sizeof nm[0]; j++) if (nm[j].k == k) for (const char *p = nm[j].n; *p; p++) s[n++] = *p;
+	s[n] = 0;
+}
+
+static int mline(int r) { int k = mrow[r]; return k == -3 || (k >= 0 && (mm->it[k].flags & MV_MENU_SEP)); }
+static int mon(int r) { int k = mrow[r]; return k == -2 || (k >= 0 && !(mm->it[k].flags & (MV_MENU_SEP | MV_MENU_OFF))); }
+static void menu_rows(void)
+{
+	mrows = 0;
+	if (msub >= 0) {
+		mrow[mrows++] = -2; mrow[mrows++] = -3;
+		for (int k = msub + 1; k < mm->n && mm->it[k].level == 2; k++) mrow[mrows++] = (int16_t)k;
+		return;
+	}
+	for (int k = mopen == 1 ? mtitle + 1 : 0; k < mm->n && mm->it[k].level; k++)
+		if (mm->it[k].level == 1) mrow[mrows++] = (int16_t)k;
+}
+static void menu_paint(void)
+{
+	uint32_t t0 = SYS_US;
+	mv_surface_t *s = msurf;
+	mv_fill(s, 0, MENU_BG);
+	mv_frame(s, &(mv_rect_t){ 0, 0, (int16_t)mw, (int16_t)mh }, MENU_LINE);
+	int32_t y = 4;
+	for (int r = 0; r < mrows; r++) {
+		if (mline(r)) { mv_fill(s, &(mv_rect_t){ 8, (int16_t)(y + 4), (int16_t)(mw - 16), 1 }, MENU_SEP); y += 8; continue; }
+		int k = mrow[r], hot = r == mhot;
+		if (hot) mv_gradient(s, &(mv_rect_t){ 3, (int16_t)y, (int16_t)(mw - 6), 24 }, MENU_ACC_L, MENU_ACC);
+		if (k == -2) {
+			if (menu_marks) mv_mask(s, 8, y + 4, menu_marks, &(mv_rect_t){ 0, 32, 16, 16 }, hot ? 0xFFFFFFFFu : MENU_BACK);
+			if (tfont) mv_text(s, tfont, 28, y + 17, mm->it[msub].text, -1, hot ? 0xFFFFFFFFu : MENU_TEXT);
+		} else {
+			const struct mitem *it = &mm->it[k];
+			mv_color_t tc = hot ? 0xFFFFFFFFu : it->flags & MV_MENU_OFF ? MENU_OFF : MENU_TEXT;
+			if ((it->flags & MV_MENU_CHECKED) && menu_marks) mv_mask(s, 6, y + 4, menu_marks, &(mv_rect_t){ 0, 0, 16, 16 }, tc);
+			if (f_r13) mv_text(s, f_r13, 28, y + 17, it->text, -1, tc);
+			if (it->flags & MV_MENU_SUB) { if (menu_marks) mv_mask(s, mw - 22, y + 4, menu_marks, &(mv_rect_t){ 0, 16, 16, 16 }, tc); }
+			else if (it->key && f_r13) {
+				char ks[32];
+				key_text(it, ks);
+				mv_text(s, f_r13, mw - 12 - mv_text_width(f_r13, ks, -1), y + 17, ks, -1, hot ? MENU_KEY_HOT : MENU_OFF);
+			}
+		}
+		y += 24;
+	}
+	__mv_wm_menu_us = SYS_US - t0;
+}
+static void layer0_off(void) { if (msurf) free_later(msurf); msurf = 0; tip_on = 0; }
+static int32_t menu_build(void)         /* the rows, the size, the place, a surface, drawn */
+{
+	fonts_desk();
+	menu_rows();
+	int32_t w = 160, h = 8;
+	for (int r = 0; r < mrows; r++) {
+		h += mline(r) ? 8 : 24;
+		if (mline(r)) continue;
+		int k = mrow[r];
+		int32_t tw = k == -2 ? (tfont ? mv_text_width(tfont, mm->it[msub].text, -1) : 0) : f_r13 ? mv_text_width(f_r13, mm->it[k].text, -1) : 0, kw = 0;
+		if (k >= 0 && (mm->it[k].flags & MV_MENU_SUB)) kw = 30 - 12;
+		else if (k >= 0 && mm->it[k].key && f_r13) { char ks[32]; key_text(&mm->it[k], ks); kw = 24 + mv_text_width(f_r13, ks, -1); }
+		if (28 + tw + kw + 12 > w) w = 28 + tw + kw + 12;
+	}
+	if (w > SW) w = SW;
+	int32_t x = mopen == 1 ? mx : mpx, y = mopen == 1 ? TOPH - 1 : mpy;
+	if (mopen == 1) for (int t = 0; t < bar_tn; t++) if (bar_ti[t] == mtitle) x = bar_tx[t];
+	if (mopen == 2 && msub < 0 && y + h > SH) y = y - h >= 0 ? y - h : SH - h;   /* no room under the pointer: above it */
+	if (y + h > SH) y = SH - h;
+	if (x + w > SW) x = SW - w;
+	if (x < 0) x = 0;
+	if (y < 0) y = 0;
+	mv_surface_t *n = mv_surface_new((uint32_t)w, (uint32_t)h, MV_FMT_RGB565, 0);
+	if (!n) return MV_ENOMEM;
+	layer0_off();
+	msurf = n; mshadow = 1;
+	mx = x; my = y; mw = w; mh = h;
+	menu_paint();
+	return 0;
+}
+static void menu_first(void) { mhot = -1; for (int r = 0; r < mrows && mhot < 0; r++) if (mon(r) && mrow[r] != -2) mhot = r; }
+static void push_menu(int i, uint32_t id)
+{
+	if (i < 0 || !wins[i].owner) return;
+	struct wev e = { MV_EV_MENU, 0, (uint8_t)cbuttons, 0, (uint16_t)mods, 0, handle(i), 0, id, 0, 0, 0, 0, 0, 0 };
+	push_ev(wins[i].task, &e);
+}
+static void menu_close(void)
+{
+	if (!mopen) return;
+	int was = mopen, w = mwin;
+	mopen = 0; msub = -1; mhot = -1; mwin = -1; mm = 0; mfresh = 0;
+	layer0_off();
+	if (was == 1) bar_dirty = 1;
+	else push_menu(w, 0);           /* a context menu closed with no choice */
+	pointer_check();
+}
+static void menu_opened(void)           /* the pointer's window loses it; no tooltip */
+{
+	if (alive_win(hover)) push(hover, MV_EV_LEAVE, 0, 0);
+	hover = -1;
+	tip_item = -1;
+	rep_key = 0;                    /* the keys are the menu's */
+}
+static void menu_bar_open(int t, int keys)
+{
+	int s = msrc();
+	if (s < 0 || t >= bar_tn) return;
+	mm = wins[s].menu; mwin = s; mtitle = bar_ti[t]; msub = -1; mhot = -1;
+	mopen = 1;
+	menu_opened();
+	if (menu_build()) { mopen = 0; mm = 0; mwin = -1; return; }
+	if (keys) { menu_first(); menu_paint(); }
+	bar_dirty = 1;
+}
+static void menu_choose(int r)
+{
+	int k = mrow[r];
+	if (k == -2) {                  /* back to the menu, its submenu's item lit */
+		int b = msub;
+		msub = -1;
+		if (menu_build()) { menu_close(); return; }
+		for (int j = 0; j < mrows; j++) if (mrow[j] == b) mhot = j;
+		menu_paint();
+		return;
+	}
+	if (k < 0 || !mon(r)) return;
+	if (mm->it[k].flags & MV_MENU_SUB) {
+		msub = k;
+		if (menu_build()) { menu_close(); return; }
+		menu_first();
+		menu_paint();
+		return;
+	}
+	int w = mwin;
+	uint32_t id = mm->it[k].id;
+	int was = mopen;                /* closed with a choice: no "none" event */
+	mopen = 0; msub = -1; mhot = -1; mwin = -1; mm = 0; mfresh = 0;
+	layer0_off();
+	if (was == 1) bar_dirty = 1;
+	push_menu(w, id);
+	pointer_check();
+}
+static int menu_row_at(int32_t x, int32_t y)
+{
+	if (x < mx || x >= mx + mw || y < my + 4 || y >= my + mh - 4) return -1;
+	int32_t yy = my + 4;
+	for (int r = 0; r < mrows; r++) {
+		int32_t h = mline(r) ? 8 : 24;
+		if (y < yy + h) return mon(r) ? r : -1;
+		yy += h;
+	}
+	return -1;
+}
+static int bar_title_at(int32_t x, int32_t y)
+{
+	if (!desk_on || y < 0 || y >= TOPH) return -1;
+	for (int t = 0; t < bar_tn; t++) if (x >= bar_tx[t] && x < bar_tx[t] + bar_tw[t]) return t;
+	return -1;
+}
+static void menu_mouse(const struct k_input_ev *m, int moved)
+{
+	int r = menu_row_at(cx, cy), t = mopen == 1 ? bar_title_at(cx, cy) : -1;
+	if (moved) {
+		if (t >= 0 && bar_ti[t] != mtitle) {   /* along the titles: another menu */
+			mtitle = bar_ti[t]; msub = -1; mhot = -1;
+			if (menu_build()) { menu_close(); return; }
+			bar_dirty = 1;
+		} else if (r != mhot && (r >= 0 || mhot >= 0)) { mhot = r; menu_paint(); }
+	}
+	uint32_t nb = m->buttons, ch = nb ^ cbuttons;
+	for (uint32_t b = 0; b < 3 && mopen; b++) {
+		if (!(ch & 1u << b)) continue;
+		if ((nb >> b) & 1) {
+			cbuttons |= 1u << b;
+			int in = cx >= mx && cx < mx + mw && cy >= my && cy < my + mh;
+			if (in) continue;       /* the release decides */
+			if (t >= 0 && bar_ti[t] == mtitle && !mfresh) { menu_close(); continue; }   /* its title again: closed */
+			if (t < 0) menu_close();   /* outside: closed, the press goes nowhere */
+		} else {
+			cbuttons &= ~(1u << b);
+			if (r >= 0) menu_choose(r);
+			else mfresh = 0;
+		}
+	}
+	if (!mopen) cbuttons = nb;
+}
+static void menu_key(uint32_t k)
+{
+	int d = k == 0x51 ? 1 : k == 0x52 ? -1 : 0;   /* down, up */
+	if (k == 0x29) { menu_close(); return; }
+	if (d && mrows) {
+		int r = mhot;
+		for (int j = 0; j < mrows; j++) {
+			r = r < 0 ? (d > 0 ? 0 : mrows - 1) : (r + d + mrows) % mrows;
+			if (mon(r)) break;
+		}
+		if (mon(r) && r != mhot) { mhot = r; menu_paint(); }
+		return;
+	}
+	if (k == 0x28 || k == 0x58 || k == 0x2C) { if (mhot >= 0) menu_choose(mhot); return; }
+	if (k == 0x4F && mhot >= 0 && mrow[mhot] >= 0 && (mm->it[mrow[mhot]].flags & MV_MENU_SUB)) { menu_choose(mhot); return; }
+	if (k == 0x50 && msub >= 0) { menu_choose(0); return; }
+	if ((k == 0x4F || k == 0x50) && mopen == 1 && bar_tn) {   /* right, left: the next title */
+		int t = 0;
+		for (int j = 0; j < bar_tn; j++) if (bar_ti[j] == mtitle) t = j;
+		t = (t + (k == 0x4F ? 1 : bar_tn - 1)) % bar_tn;
+		mtitle = bar_ti[t]; msub = -1;
+		if (menu_build()) { menu_close(); return; }
+		menu_first(); menu_paint();
+		bar_dirty = 1;
+	}
+}
+/* a key with no menu open: F10 opens the bar's first menu; a shortcut of the bar's menu is MV_EV_MENU; 1: taken */
+static int menu_hotkey(uint32_t k)
+{
+	int s = msrc();
+	if (s < 0) return 0;
+	if (k == 0x43 && !(mods & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_SHIFT | MV_MOD_GUI)) && desk_on && bar_tn && !(wins[focus].flags & MV_WIN_FULLSCREEN)) {
+		menu_bar_open(0, 1);
+		return 1;
+	}
+	const struct menu *m = wins[s].menu;
+	for (int j = 0; j < m->n; j++) {
+		const struct mitem *it = &m->it[j];
+		if (it->level && it->key == k && it->mods == (mods & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_SHIFT | MV_MOD_GUI)) && !(it->flags & (MV_MENU_SEP | MV_MENU_OFF | MV_MENU_SUB))) {
+			push_menu(s, it->id);
+			eaten_key = (uint16_t)k;
+			return 1;
+		}
+	}
+	return 0;
+}
+static void menu_gone(int i)            /* window i closed or hidden: its menu shut */
+{
+	if (mopen && mwin == i) menu_close();
+	if (i == focus || (focus >= 0 && wins[i].owner == wins[focus].owner)) bar_dirty = 1;
+}
+
+/* the Dock's tooltip: the item's name after 0.5 s under the pointer (sketch o4-dock.png A) */
+static void tip_check(void)
+{
+	int z, it = desk_on && !mopen && !cbuttons && drag < 0 && rsz < 0 && hit(cx, cy, &z) < 0 ? dock_at(cx, cy) : -1;
+	if (it != tip_item) { tip_item = it; tip_t = mv_time_us(); if (tip_on) layer0_off(); }
+	if (it < 0 || tip_on || mopen || mv_time_us() - tip_t < 500000) return;
+	fonts_desk();
+	if (!f_r12) return;
+	int32_t sa = napps < dock_n - 1 ? napps : dock_n - 1, c;
+	const char *name = "Корзина";
+	if (it < 100) { name = apps[it].name; c = dock_x0 + 12 + ITEM * it + ITEM / 2; }
+	else if (it < 200) { name = wins[minis[it - 100]].title; c = dock_x0 + 12 + ITEM * sa + 6 + ITEM * (it - 100) + ITEM / 2; }
+	else c = dock_x0 + 12 + ITEM * sa + 6 + ITEM * (dock_n - 1 - sa) + ITEM / 2;
+	int32_t tw = mv_text_width(f_r12, name, -1), w = tw + 12, x = c - tw / 2 - 6;
+	if (x + w > SW) x = SW - w;
+	if (x < 0) x = 0;
+	mv_surface_t *s = mv_surface_new((uint32_t)w, 20, MV_FMT_RGB565, 0);
+	if (!s) return;
+	mv_fill(s, 0, MENU_TIP);
+	mv_fill(s, &(mv_rect_t){ 1, 0, (int16_t)(w - 2), 1 }, MENU_LINE);
+	mv_fill(s, &(mv_rect_t){ 1, 19, (int16_t)(w - 2), 1 }, MENU_LINE);
+	mv_fill(s, &(mv_rect_t){ 0, 1, 1, 18 }, MENU_LINE);
+	mv_fill(s, &(mv_rect_t){ (int16_t)(w - 1), 1, 1, 18 }, MENU_LINE);
+	mv_text(s, f_r12, 6, 14, name, -1, MENU_TIP_TEXT);
+	layer0_off();
+	msurf = s; mshadow = 0; tip_on = 1;
+	mx = x; my = DOCK_Y - 26; mw = w; mh = 20;
+}
+
+/* the requests' part: the items as the slot packed them (in the caller's memory, read while it lives) */
+static int32_t menu_copy(struct menu *d, const struct wm_req *q, mv_tid_t t)
+{
+	int alive;
+	mv_forbid();
+	alive = __mv_alive(t);
+	if (alive) { d->n = q->a; memcpy(d->it, q->p, (size_t)q->a * sizeof d->it[0]); }
+	mv_permit();
+	return alive ? 0 : MV_EINVAL;
+}
+static int32_t serve_menu(const struct wm_req *q, int i, mv_tid_t t)
+{
+	struct win *w = &wins[i];
+	if (q->m.type == WM_MENU) {
+		if (mopen && mwin == i && mm == w->menu) menu_close();
+		if (!q->a) { if (w->menu) mv_free(w->menu); w->menu = 0; bar_dirty = 1; return 0; }
+		if (!w->menu) w->menu = mv_alloc(sizeof *w->menu, 0);
+		if (!w->menu) return MV_ENOMEM;
+		int32_t e = menu_copy(w->menu, q, t);
+		if (e) { mv_free(w->menu); w->menu = 0; }
+		bar_dirty = 1;
+		return e;
+	}
+	if (q->m.type == WM_MENU_STATE) {
+		int hit_ = 0;
+		for (int j = 0; w->menu && j < w->menu->n; j++)
+			if (w->menu->it[j].id == (uint32_t)q->a && w->menu->it[j].level) {
+				w->menu->it[j].flags = (uint16_t)((w->menu->it[j].flags & ~(MV_MENU_OFF | MV_MENU_CHECKED)) | (q->b & (MV_MENU_OFF | MV_MENU_CHECKED)));
+				hit_ = 1;
+			}
+		if (!hit_) return MV_ENOENT;
+		if (mopen == 1 && mm == w->menu) {   /* shown: drawn again (a lit row that went grey is not lit) */
+			if (mhot >= 0 && !mon(mhot)) mhot = -1;
+			menu_paint();
+		}
+		return 0;
+	}
+	/* WM_POPUP */
+	if (mopen) return MV_EBUSY;
+	if (!w->shown) return MV_EINVAL;
+	int32_t e = menu_copy(&popm, q, t);
+	if (e) return e;
+	if (tip_on) layer0_off();
+	mm = &popm; mwin = i; mopen = 2; msub = -1; mhot = -1;
+	mpx = w->x + w->ox + q->c; mpy = w->y + w->oy + q->d;
+	mfresh = cbuttons != 0;
+	menu_opened();
+	e = menu_build();
+	if (e) { mopen = 0; mm = 0; mwin = -1; }
+	return e;
+}
+
+/* the slots' part, in the caller's task: the items checked and packed (texts copied, cut to 31 bytes) */
+static int32_t menu_pack(const struct mv_menu_item *items, uint32_t n, struct mitem *o, int popup)
+{
+	if (n > MV_MENU_ITEMS || (n && !items) || (popup && !n)) return MV_EINVAL;
+	int titles = 0;
+	for (uint32_t k = 0; k < n; k++) {
+		const struct mv_menu_item *s = &items[k];
+		struct mitem *d = &o[k];
+		int sep = s->flags & MV_MENU_SEP;
+		memset(d, 0, sizeof *d);
+		if (s->level > 2 || (popup && !s->level)) return MV_EINVAL;
+		if (!s->level && ++titles > 8) return MV_EINVAL;
+		if (s->level && !popup && !titles) return MV_EINVAL;                 /* an item before any title */
+		if (s->level == 2 && !(k && (o[k - 1].level == 2 || (o[k - 1].level == 1 && (o[k - 1].flags & MV_MENU_SUB))))) return MV_EINVAL;
+		if (s->level == 2 && (s->flags & MV_MENU_SUB)) return MV_EINVAL;      /* one level of submenus */
+		if (s->level && !sep && !(s->flags & MV_MENU_SUB) && !s->id) return MV_EINVAL;
+		if (!sep && !s->text) return MV_EINVAL;
+		d->id = s->id; d->key = s->key; d->mods = (uint8_t)(s->mods & 0x0F); d->level = s->level;
+		d->flags = (uint16_t)(s->flags & (MV_MENU_SEP | MV_MENU_OFF | MV_MENU_CHECKED | MV_MENU_SUB));
+		if (sep) continue;
+		size_t l = strlen(s->text);
+		if (l > 31) { l = 31; while (l && ((uint8_t)s->text[l] & 0xC0) == 0x80) l--; }   /* a whole character */
+		memcpy(d->text, s->text, l);
+		d->text[l] = 0;
+	}
+	return 0;
+}
 static int hit(int32_t x, int32_t y, int *zone);
 static int win_at(int32_t x, int32_t y)  /* the window whose content is at (x, y) */
 {
@@ -1154,8 +1594,10 @@ static int win_at(int32_t x, int32_t y)  /* the window whose content is at (x, y
 static void set_focus(int i)
 {
 	if (i == focus) return;
+	if (mopen) menu_close();        /* О4.7: a menu shuts with the focus's change */
 	int old = focus;
 	focus = i;
+	if (i >= 0) wins[i].fseq = ++fseq;
 	rep_key = 0;
 	if (alive_win(old)) push(old, MV_EV_FOCUS_OUT, 0, 0);
 	if (i >= 0) push(i, MV_EV_FOCUS_IN, 0, 0);
@@ -1166,7 +1608,7 @@ static void set_focus(int i)
 
 static void pointer_check(void)        /* ENTER / LEAVE when what is under the pointer changed */
 {
-	if (drag >= 0 || rsz >= 0) return;   /* nobody gets the mouse while a window is dragged or resized */
+	if (drag >= 0 || rsz >= 0 || mopen) return;   /* nobody gets the mouse while a window is dragged or resized, a menu is open */
 	int u = grab >= 0 ? grab : win_at(cx, cy);
 	if (u == hover) return;
 	if (alive_win(hover)) push(hover, MV_EV_LEAVE, 0, 0);
@@ -1193,6 +1635,7 @@ static void gone(int i)
 		}
 	}
 	deco_paint(i);                  /* hidden: its title bar grey, no button lit (closed: nothing) */
+	menu_gone(i);
 	pointer_check();
 }
 
@@ -1219,6 +1662,9 @@ static void key_event(uint16_t v)
 		if (!up) mods |= b;
 	}
 	if (k == 0x39 && !up) mods ^= MV_MOD_CAPS;
+	if (up && eaten_key == k) { eaten_key = 0; return; }   /* О4.7: a shortcut's KEY_UP */
+	if (mopen && !up) { menu_key(k); return; }           /* an open menu takes the keys (the KEY_UPs go on) */
+	if (!up && focus >= 0 && menu_hotkey(k)) return;
 	if (focus < 0) return;
 	struct wev e = { up ? MV_EV_KEY_UP : MV_EV_KEY_DOWN, 0, (uint8_t)cbuttons, 0, (uint16_t)mods, (uint16_t)k, handle(focus), 0, 0, 0, 0, 0, 0, 0, 0 };
 	push_ev(wins[focus].task, &e);
@@ -1249,7 +1695,7 @@ static int unread_key(mv_tid_t t, uint32_t k)   /* a KEY_DOWN of k still in t's 
 }
 static void repeat(void)
 {
-	if (!rep_key || focus < 0 || mv_time_us() < rep_due) return;
+	if (!rep_key || focus < 0 || mopen || mv_time_us() < rep_due) return;
 	rep_due = mv_time_us() + REPEAT_US;
 	if (unread_key(wins[focus].task, rep_key)) return;
 	key_again(rep_key);
@@ -1259,6 +1705,7 @@ static void mouse_event(const struct k_input_ev *m)
 {
 	int moved = m->x != cx || m->y != cy;
 	cx = m->x; cy = m->y;                   /* the interrupt's pointer (the cursor shows it), from every entry */
+	if (mopen) { menu_mouse(m, moved); return; }   /* О4.7: an open menu takes the mouse */
 	if (moved || m->dx || m->dy) {
 		if (drag >= 0) { wins[drag].x = cx - dox; wins[drag].y = drag_y(cy - doy); }
 		pointer_check();
@@ -1279,7 +1726,9 @@ static void mouse_event(const struct k_input_ev *m)
 				__mv_wm_click_us = SYS_US;
 				int z, u = hit(cx, cy, &z);
 				if (u < 0 && desk_on && (cy < TOPH || dock_at(cx, cy) >= 0 || (cy >= DOCK_Y && cy < DOCK_Y + DOCK_H && cx >= dock_x0 && cx < dock_x0 + dock_w))) {
-					if (b == 0) dock_click(dock_at(cx, cy));   /* the bar, the Dock: the server's; the focus stays */
+					int t = bar_title_at(cx, cy);
+					if (b == 0 && t >= 0) { menu_bar_open(t, 0); mfresh = mopen; }   /* О4.7: a title of the bar's menu */
+					else if (b == 0) dock_click(dock_at(cx, cy));   /* the bar, the Dock: the server's; the focus stays */
 					grab = -1;
 					cbuttons |= 1u << b;
 					continue;
@@ -1364,7 +1813,7 @@ static void cursor_pick(void)
 	struct k_input *in = K_PUB->input;
 	int t = drag >= 0 || rsz >= 0 ? -1 : grab >= 0 ? grab : hover;
 	uint32_t shape = drag >= 0 ? MV_CURSOR_MOVE : rsz >= 0 ? edge_shape(rsz_e) : t >= 0 ? wins[t].cursor : MV_CURSOR_ARROW;
-	if (t < 0 && drag < 0 && rsz < 0) {   /* О4.7: over a frame's edge, the size shape */
+	if (t < 0 && drag < 0 && rsz < 0 && !mopen) {   /* О4.7: over a frame's edge, the size shape */
 		int z;
 		if (hit(cx, cy, &z) >= 0 && (z & Z_EDGE)) shape = edge_shape(z & 15);
 	}
@@ -1442,6 +1891,7 @@ static void input(void)
 	in_ms = 0;
 	repeat();
 	deco_hot();
+	tip_check();
 	cursor_pick();
 	__mv_wm_pointer[0] = cx; __mv_wm_pointer[1] = cy;
 }
@@ -1470,6 +1920,8 @@ static int32_t wm_main(void *arg)
 	cursor_init();
 	deco_glyphs = mv_surface_new(16, 48, MV_FMT_A4, 0);
 	if (deco_glyphs) mv_put(deco_glyphs, 0, 0, deco_icon, 16, 48, 8, MV_FMT_A4);
+	menu_marks = mv_surface_new(16, 48, MV_FMT_A4, 0);
+	if (menu_marks) mv_put(menu_marks, 0, 0, menu_mark, 16, 48, 8, MV_FMT_A4);
 	update();
 	mv_forbid();
 	wm_port = port;
@@ -1613,6 +2065,7 @@ static int take(struct mv_event *e, int pop)
 	x.size = n; x.type = w.type; x.win = (mv_win_t *)w.win; x.time_ms = w.time_ms; x.mods = w.mods;
 	x.x = w.x; x.y = w.y; x.dx = w.dx; x.dy = w.dy; x.w = w.w; x.h = w.h; x.key = w.key; x.ch = w.ch;
 	x.button = w.button; x.buttons = w.buttons;
+	if (w.type == MV_EV_MENU) { x.key = w.ch; x.ch = 0; }   /* the item's id */
 	memcpy(e, &x, n);
 	return 1;
 }
@@ -1660,3 +2113,21 @@ mv_err_t mv_sprite_set(int32_t id, mv_surface_t *s, int32_t x, int32_t y, int32_
 }
 mv_err_t mv_clip_put(const char *type, const void *data, uint32_t bytes) { (void)type; (void)data; (void)bytes; return MV_ENOSYS; }
 int32_t mv_clip_get(const char *type, void *buf, uint32_t size) { (void)type; (void)buf; (void)size; return MV_ENOSYS; }
+mv_err_t mv_win_menu(mv_win_t *w, const struct mv_menu_item *items, uint32_t n)
+{
+	struct mitem o[MV_MENU_ITEMS];
+	if (!items) n = 0;
+	int32_t e = menu_pack(items, n, o, 0);
+	if (e) return e;
+	struct wm_req r = { .win = (uint32_t)w, .a = (int32_t)n, .p = o };
+	return call(&r, WM_MENU);
+}
+mv_err_t mv_win_menu_state(mv_win_t *w, uint32_t id, uint32_t flags) { struct wm_req r = { .win = (uint32_t)w, .a = (int32_t)id, .b = (int32_t)flags }; return call(&r, WM_MENU_STATE); }
+mv_err_t mv_menu_popup(mv_win_t *w, const struct mv_menu_item *items, uint32_t n, int32_t x, int32_t y)
+{
+	struct mitem o[MV_MENU_ITEMS];
+	int32_t e = menu_pack(items, n, o, 1);
+	if (e) return e;
+	struct wm_req r = { .win = (uint32_t)w, .a = (int32_t)n, .c = x, .d = y, .p = o };
+	return call(&r, WM_POPUP);
+}
