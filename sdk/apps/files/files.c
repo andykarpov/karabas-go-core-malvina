@@ -504,7 +504,7 @@ int main(int argc, char **argv)
 		{ sizeof it[0], MV_UI_FIELD, MV_UI_WIDE, SIDE_W + 74, 8, CW0 - SIDE_W - 84, 0, 0, 0, 0, "", 0, 0, FPATH - 1, 0 },
 		{ sizeof it[0], MV_UI_TABLE, MV_UI_WIDE | MV_UI_TALL, SIDE_W + 10, 40, CW0 - SIDE_W - 20, CH0 - 72, 0, 0, 0, "", "Папка пуста", -1, 0, 0 },
 		{ sizeof it[0], MV_UI_GRID, MV_UI_WIDE | MV_UI_TALL | MV_UI_HIDDEN, SIDE_W + 10, 40, CW0 - SIDE_W - 20, CH0 - 72, 0, 0, 0, "", 0, -1, 0, 0 },
-		{ sizeof it[0], MV_UI_LABEL, MV_UI_OFF | MV_UI_BOTTOM | MV_UI_WIDE, 8, CH0 - 18, CW0 - 16, 0, 0, 0, 0, "", 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_LABEL, MV_UI_BOTTOM | MV_UI_WIDE, 8, CH0 - 18, CW0 - 16, 0, 0, 0, 0, "", 0, 0, 0, 0 },
 	};
 	int32_t *ids[] = { &side, &back_b, &up_b, &path_f, &table, &grid, &status };
 	for (unsigned k = 0; k < sizeof it / sizeof it[0]; k++) if ((*ids[k] = mv_ui_add(u, &it[k])) < 0) return 1;

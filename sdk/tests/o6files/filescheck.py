@@ -9,7 +9,7 @@
 - the table (columns Имя 0-wide, Размер 80 at the right, Изменён 130; the sorted one marked), or the grid with icons
   32; folders first, then by the column (names folded: Latin, Cyrillic, ё after е); hidden ones (a dot, the
   attribute) only with Ctrl+H; sizes Б / КБ (up) / МБ with a decimal comma; times dd.mm.yyyy hh:mm;
-- the status label (OFF): "N объектов[, выделен 1 (size) | , выделена папка] · свободно F из T", the rule above it.
+- the status label: "N объектов[, выделен 1 (size) | , выделена папка] · свободно F из T", the rule above it.
 
   filescheck.py <frames dir> <run output> <list> <look.h> <ficons.h> <fonts dir>"""
 import os
@@ -161,7 +161,7 @@ def draw(C, MK, F, IC, ents, st):
     there, (fr, tot) = vols[vo]
     if there:
         status += ' · свободно %s из %s' % (size_text(fr), size_text(tot))
-    els.append(el(6, LABEL, OFF | BOTTOM | WIDE, 8, CH - 18, CW - 16, 16, text=status.encode()))
+    els.append(el(6, LABEL, BOTTOM | WIDE, 8, CH - 18, CW - 16, 16, text=status.encode()))
     rows = [(('%s\t%s\t%s' % (n, '' if d else size_text(b), date_text(t))).encode() if not icons else n.encode(), kind(n, d), 0, b'')
             for n, d, b, t in shown]
     cols = [(0, 0, 'Имя'.encode()), (80, 1, 'Размер'.encode()), (130, 0, 'Изменён'.encode())]
