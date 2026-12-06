@@ -2,6 +2,7 @@
  * then the wait for its answer. The wait cannot be cut short (not by MV_SIG_BREAK either): fs may still
  * write into the caller's buffers until it has answered. */
 #include "fs.h"
+#include "../kernel/kernel.h"
 
 int32_t __mv_fs_call(struct fs_req *r, uint32_t type)
 {
@@ -26,15 +27,56 @@ int32_t mv_open(const char *path, uint32_t flags, uint32_t mode)
 	return __mv_fs_call(&r, FS_OPEN);
 }
 
+uint32_t __mv_loc_of(mv_tid_t proc);
+uint32_t __mv_con_of(mv_tid_t proc);
+void __mv_con_set(mv_tid_t proc, uint32_t mask);
+int __mv_stream_is(int32_t fd);
+int32_t __mv_stream_dup(int32_t fd, int32_t to);
+mv_err_t __mv_stream_close(int32_t fd);
+int32_t __mv_stream_fcntl(int32_t fd, int32_t cmd, int32_t arg);
+int32_t __mv_stream_poll(struct mv_pollfd *fds, uint32_t n, uint32_t timeout_us, const uint16_t *other);
+
+static int is_str(int32_t fd) { return fd >= 0 && fd < 32 && (__mv_loc_of(K_PUB->cur->process) >> fd & 1); }
+
+int32_t __mv_fs_reserve(void)           /* os/exec/stream.c: a number for a pipe's end */
+{
+	struct fs_req r = { 0 };
+	return __mv_fs_call(&r, FS_RESERVE);
+}
+
 int32_t mv_dup(int32_t fd)
 {
+	if (is_str(fd)) return __mv_stream_dup(fd, -1);
 	struct fs_req r = { .fd = fd, .pos = -1 };
 	return __mv_fs_call(&r, FS_DUP);
 }
 
+/* dup2: the number 'to' is closed first, whatever it names (a pipe's end here, a file / the console by fs) */
 int32_t mv_dup2(int32_t fd, int32_t to)
 {
-	if (to < 0) return MV_EBADF;
+	if (to < 0 || to >= 32) return MV_EBADF;
+	if (is_str(fd)) {
+		if (!__mv_stream_is(fd)) return MV_EBADF;
+		if (to == fd) return to;
+		if (is_str(to)) __mv_stream_close(to);
+		else {
+			mv_tid_t p = K_PUB->cur->process;
+			uint32_t con = __mv_con_of(p);
+			if (con >> to & 1) __mv_con_set(p, con & ~(1u << to));
+			else { struct fs_req c = { .fd = to }; __mv_fs_call(&c, FS_CLOSE); }   /* none: MV_EBADF, nothing to close */
+		}
+		return __mv_stream_dup(fd, to);
+	}
+	if (is_str(to)) {
+		struct mv_stat st = { 8 };     /* fd must be open before 'to' goes (POSIX: an error leaves 'to' as it was) */
+		mv_tid_t p = K_PUB->cur->process;
+		if (!(__mv_con_of(p) >> fd & 1)) {
+			struct fs_req c = { .fd = fd, .buf = &st, .n = 8 };
+			int32_t e = __mv_fs_call(&c, FS_FSTAT);
+			if (e < 0) return e == MV_ENOSYS ? MV_EBADF : e;
+		}
+		__mv_stream_close(to);
+	}
 	struct fs_req r = { .fd = fd, .pos = to };
 	return __mv_fs_call(&r, FS_DUP);
 }
@@ -170,11 +212,45 @@ mv_err_t mv_volume_info(uint32_t id, struct mv_volume *v)
 
 /* Published slots done in a later phase (pipes, terminals, devices: О5; volume events: with the shell):
  * MV_ENOSYS until then, so a program that calls one gets an error, not a jump to 0 */
-int32_t mv_fcntl(int32_t fd, int32_t cmd, int32_t arg) { (void)fd; (void)cmd; (void)arg; return MV_ENOSYS; }
-mv_err_t mv_ioctl(int32_t fd, uint32_t cmd, void *arg) { (void)fd; (void)cmd; (void)arg; return MV_ENOSYS; }
-int32_t mv_poll(struct mv_pollfd *fds, uint32_t n, uint32_t timeout_us) { (void)fds; (void)n; (void)timeout_us; return MV_ENOSYS; }
+/* is fd open, and what is it: 1 the console, 2 a file / directory of fs, MV_EBADF none */
+static int32_t kind_of(int32_t fd)
+{
+	if (fd < 0 || fd >= 32) return MV_EBADF;
+	if (__mv_con_of(K_PUB->cur->process) >> fd & 1) return 1;
+	struct mv_stat st = { 8 };
+	struct fs_req c = { .fd = fd, .buf = &st, .n = 8 };
+	int32_t e = __mv_fs_call(&c, FS_FSTAT);
+	return e < 0 ? (e == MV_ENOSYS ? MV_EBADF : e) : 2;
+}
+
+/* О5.1 (correction 55): a pipe's end has its flags; the console and fs's descriptors never wait, so
+ * MV_O_NONBLOCK on them is accepted and changes nothing; FD_CLOEXEC: nothing but 0-2 is inherited anyway */
+int32_t mv_fcntl(int32_t fd, int32_t cmd, int32_t arg)
+{
+	if (is_str(fd)) return __mv_stream_fcntl(fd, cmd, arg);
+	int32_t k = kind_of(fd);
+	if (k < 0) return k;
+	switch (cmd) {
+	case MV_F_GETFD: return 0;
+	case MV_F_SETFD: return 0;
+	case MV_F_GETFL: return MV_O_RDWR;
+	case MV_F_SETFL: return 0;
+	default: return MV_EINVAL;
+	}
+}
+mv_err_t mv_ioctl(int32_t fd, uint32_t cmd, void *arg) { (void)fd; (void)cmd; (void)arg; return MV_ENOTTY; }
+
+int32_t mv_poll(struct mv_pollfd *fds, uint32_t n, uint32_t timeout_us)
+{
+	if (n > 32 || (n && !fds)) return MV_EINVAL;
+	uint16_t other[32];
+	for (uint32_t i = 0; i < n; i++) {     /* not a pipe's end: always ready for what it asks (the console: end of input) */
+		other[i] = 0;
+		if (fds[i].fd < 0 || is_str(fds[i].fd)) continue;
+		int32_t k = kind_of(fds[i].fd);
+		if (k < 0) return k;
+		other[i] = fds[i].events & (MV_POLL_IN | MV_POLL_OUT);
+	}
+	return __mv_stream_poll(fds, n, timeout_us, other);
+}
 mv_err_t mv_volume_watch(mv_port_t *p, uint32_t type) { (void)p; (void)type; return MV_ENOSYS; }
-mv_err_t mv_pipe(int32_t fd[2]) { (void)fd; return MV_ENOSYS; }
-mv_err_t mv_pty_open(int32_t *master, int32_t *slave) { (void)master; (void)slave; return MV_ENOSYS; }
-mv_err_t mv_tty_get(int32_t fd, struct mv_tty *t) { (void)fd; (void)t; return MV_ENOSYS; }
-mv_err_t mv_tty_set(int32_t fd, const struct mv_tty *t) { (void)fd; (void)t; return MV_ENOSYS; }

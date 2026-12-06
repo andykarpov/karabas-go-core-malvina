@@ -404,12 +404,25 @@ static int32_t c_detach(uint32_t *a, struct k_task *c)
 	return 0;
 }
 
+/* a process and the processes it started (not detached), and theirs: correction 57. The children first, while
+ * their pproc still names a living process; the depth is at most the number of tasks */
+static void kill_tree(struct k_task *t)
+{
+	if (t->id == t->process)
+		for (int i = 0; i < K_TASKS; i++) {
+			struct k_task *u = &tasks[i];
+			if (u->state == T_FREE || u->state == T_DONE || u->id != u->process || u == t || u->pproc != t->id) continue;
+			if (!(u->flags & K_TF_SYSTEM)) kill_tree(u);
+		}
+	task_end(t, MV_EXIT_KILLED);
+}
+
 static int32_t c_kill(uint32_t *a, struct k_task *c)
 {
 	struct k_task *t = k_find((mv_tid_t)a[0]);
 	if (!t || t->state == T_DONE) return MV_ESRCH;
 	if (t->flags & K_TF_SYSTEM) return MV_EPERM;
-	task_end(t, MV_EXIT_KILLED);
+	kill_tree(t);
 	return c->state == T_DONE ? K_GONE : 0;
 }
 

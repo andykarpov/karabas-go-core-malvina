@@ -1,0 +1,44 @@
+parse.c|s/if (s\[i\] == '#') {/if (0) {/|no comments
+parse.c|s/if (!s\[i\]) { t->type = T_MORE;/if (!s[i]) { t->type = T_EOF;/|an open quote is the end
+parse.c|s/s\[i + 1\] == '&' ? T_AND : T_AMP/0 ? T_AND : T_AMP/|no &&
+parse.c|s/if (c == '>' && s\[i\] == '>') {/if (0) {/|no >>
+parse.c|s/++P->depth > SH_DEPTH/++P->depth > 1000/g|no depth limit
+parse.c|s/if (reserved(t->text)) { unexpected(P); return 0; }/{}/|a reserved word as a command
+parse.c|s/if (first->type != N_CMD) {/if (0) {/|a compound first in a pipeline
+parse.c|s/n->in = 1;/n->in = 0;/|for in lost
+parse.c|s/if (is_word(P, "elif")) {/if (is_word(P, "elifx")) {/|no elif
+parse.c|s/fail(P, SH_MORE, "the text ends too early", t->line); return; }/fail(P, SH_ERR, "x", t->line); return; }/|early end an error
+parse.c|s/"do", "done", 0 };/"do", 0 };/|done does not close
+parse.c|s/if (t->type == T_AMP) {/if (0) {/|no &
+parse.c|s/if (s\[i + 1\] == '\\n') { i += 2; P->line++; continue; }/if (0) { }/|a backslash newline kept
+expand.c|s/if (w\[0\] == '~'/if (0 \&\& w[0] == '~'/|no tilde
+expand.c|s/put(b, w\[i\], FQ);/put(b, w[i], 0);/|single quotes unprotected
+expand.c|s/unsigned char fl = dq ? FQ : FE;/unsigned char fl = FE;/|a quoted value split
+expand.c|s/((b.f\[k\] & FE) && is_blank(b.c\[k\]))/0/|no field splitting
+expand.c|s/if (name\[0\] == '@' && dq) put(b, ' ', FB);/if (0) put(b, ' ', FB);/|quoted $@ one field
+expand.c|s/if (n >= 0 && !made && hadq && !at) {/if (0) {/|empty quotes vanish
+expand.c|s/if ((b->f\[k\] & FQ) && strchr/if (0 \&\& strchr/|quoted stars not escaped in the pattern
+expand.c|s/if (got > 0) {/if (1) {/|no match drops the word
+expand.c|s/if (dq && !strchr/if (0 \&\& !strchr/|backslash in double quotes eaten
+expand.c|s/{ \*err = "bad \${...}"; return -1; }/{ }/|bad braces accepted
+glob.c|s/FNM_PERIOD/0/|star matches dot files
+glob.c|s/if (check && stat(path, &st) != 0) return;/(void)st;/|literal parts unchecked
+glob.c|s/qsort(out/if (0) qsort(out/|unsorted
+glob.c|s/if (at > len) path\[len\] = '\/';/;/|slash lost after opendir
+edit.c|s/if (pc - e->off > avail) e->off = pc - avail;/;/|no sideways scroll
+edit.c|s/if (all - e->off < avail && e->off)/if (0)/|deleting shows no more
+edit.c|s/int avail = e->cols - e->pcols - 1;/int avail = e->cols - e->pcols;/|the last column used
+edit.c|s/static int prev_char(struct ed \*e, int p) { if (p > 0) p--; while (p > 0 && cont(e->line\[p\])) p--; return p; }/static int prev_char(struct ed *e, int p) { return p > 0 ? p - 1 : 0; }/|backspace by bytes
+edit.c|s/k += !cont(s\[i\]);/k++;/|columns by bytes
+edit.c|s/if (e->hpos == e->nhist) {/if (0) {/|the draft lost in the history
+edit.c|s/(e->nhist && !strcmp(e->hist\[e->nhist - 1\], line))/0/|repeats kept
+edit.c|s/return ED_EOF;/return ED_NONE;/|Ctrl+D no end
+edit.c|s/return ED_INT;/return ED_NONE;/|Ctrl+C no interrupt
+edit.c|s/if (mod) return ED_NONE;/(void)mod;/|Ctrl+Right as Right
+edit.c|s/if (++e->tabs < 2) return;/if (++e->tabs < 3) return;/|the list on the third Tab
+edit.c|s/if (k == 1 && c\[0\]\[common - 1\] != '\/') insert(e, \" \", 1);/;/|no blank after a name
+edit.c|s/e->line\[b - 1\] == ';'/0/|after ; not a command
+edit.c|s/if (e->pos - p < want) return ED_NONE;/;/|half characters drawn
+edit.c|s/if (e->len + n > ED_LINE) return;/;/|no line limit
+parse.c|s/if (!n) { fail(P, SH_ERR, "out of memory", line); n = \&junk; }/;/|no memory: a node used
+edit.c|s/e->pcols = prompt_cols(prompt);/e->pcols = ncols(prompt, (int)strlen(prompt));/|escapes of the prompt as columns

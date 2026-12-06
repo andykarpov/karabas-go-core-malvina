@@ -27,7 +27,7 @@ AW = 512
 L = '/usr/share/fonts/truetype/liberation/'
 SET = [('Liberation Sans', 'LiberationSans', s, L + 'LiberationSans-%s.ttf' % s, px)
        for s in ('Regular', 'Bold', 'Italic') for px in (10, 11, 12, 13, 14, 16, 18, 20, 24)] \
-    + [('Liberation Mono', 'LiberationMono', 'Regular', L + 'LiberationMono-Regular.ttf', px) for px in (13, 16)]
+    + [('Liberation Mono', 'LiberationMono', s, L + 'LiberationMono-%s.ttf' % s, px) for s in ('Regular', 'Bold') for px in (13, 16)]
 
 
 def cmap(path):

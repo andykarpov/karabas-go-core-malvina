@@ -448,6 +448,8 @@ _Static_assert(FF_FS_LOCK >= NOBJS, "a FatFs lock for every open object");
 #define NFDS 128
 uint32_t __mv_con_of(mv_tid_t proc);   /* os/exec/fd.c: the descriptors of a process that are the console */
 void __mv_con_set(mv_tid_t proc, uint32_t mask);
+uint32_t __mv_loc_of(mv_tid_t proc);   /* os/exec/stream.c: the numbers of its pipes' ends (not fs's to give) */
+void __mv_loc_claim(mv_tid_t proc, int32_t fd);
 #define FD_MAX 32
 enum { O_FILE = 1, O_DIR, O_ROOT };     /* a file, a directory of a volume, "/" (the volumes) */
 static struct fobj {
@@ -558,7 +560,7 @@ static int32_t st_out(const struct fs_req *q, mv_tid_t t, struct mv_stat *st);
 static int32_t new_obj(mv_tid_t proc, struct fobj **out)
 {
 	int fd = 0;
-	uint32_t c = __mv_con_of(proc);
+	uint32_t c = __mv_con_of(proc) | __mv_loc_of(proc);
 	while (fd < FD_MAX && ((c >> fd & 1) || fd_of(proc, fd))) fd++;
 	if (fd == FD_MAX) return MV_EMFILE;
 	struct fobj *o = 0;
@@ -911,7 +913,8 @@ static int32_t do_dup(const struct fs_req *q, mv_tid_t proc)
 	struct fdent *e = console ? 0 : fd_of(proc, fd);
 	if (!console && !e) return MV_EBADF;
 	if (q->pos == -1) {
-		for (to = 0; to < FD_MAX && ((con >> to & 1) || fd_of(proc, to)); to++) ;
+		uint32_t skip = con | __mv_loc_of(proc);
+		for (to = 0; to < FD_MAX && ((skip >> to & 1) || fd_of(proc, to)); to++) ;
 		if (to == FD_MAX) return MV_EMFILE;
 		if (!console && !new_fd(proc, to, e->o)) return MV_ENFILE;
 	} else {
@@ -925,6 +928,20 @@ static int32_t do_dup(const struct fs_req *q, mv_tid_t proc)
 	if (console) con |= 1u << to;
 	if (con != __mv_con_of(proc)) __mv_con_set(proc, con);
 	return to;
+}
+
+/* FS_RESERVE: the lowest number free of files, directories, the console and pipes, claimed for a pipe's end
+ * (in fs: no other request picks a number meanwhile) */
+static int32_t do_reserve(mv_tid_t proc)
+{
+	uint32_t skip = __mv_con_of(proc) | __mv_loc_of(proc);
+	int32_t fd = 0;
+	while (fd < FD_MAX && ((skip >> fd & 1) || fd_of(proc, fd))) fd++;
+	if (fd == FD_MAX) return MV_EMFILE;
+	mv_forbid();
+	__mv_loc_claim(proc, fd);
+	mv_permit();
+	return fd;
 }
 
 /* FS_INHERIT: the first request of a process started by mv_exec, before its program runs: its 0-2 name
@@ -1085,6 +1102,7 @@ static int32_t fs_main(void *arg)
 				case FS_GETCWD: res = str_out(&q, t, cwd_get(proc)); break;
 				case FS_INHERIT: res = do_inherit(&q, t, proc); break;
 				case FS_DUP: res = do_dup(&q, proc); break;
+				case FS_RESERVE: res = do_reserve(proc); break;
 				case FS_VOLUMES: res = do_volumes(&q, t); break;
 				case FS_VOLINFO: res = do_volinfo(&q, t); break;
 				case FS_OPENDIR: res = do_opendir(&q, t, proc); break;

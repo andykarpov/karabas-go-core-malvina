@@ -88,9 +88,15 @@ def main():
         for st, n in (('mvx2_header', 64), ('mvx2_import', 8), ('mvx2_require', 4), ('sd2svc', 512)):
             f.write(f'_Static_assert(sizeof(struct {st}) == {n}, "struct {st} is not {n} bytes");\n')
         for h in ('types.h', 'dos_types.h'):
-            for name in re.findall(r'^#define MV_(E[A-Z]+|O_[A-Z]+|S_IF[A-Z]+|SEEK_[A-Z]+)\s', open(os.path.join(OS, 'include', 'os', h)).read(), re.M):
+            for name in re.findall(r'^#define MV_(E[A-Z]+|O_[A-Z]+|S_IF[A-Z]+|SEEK_[A-Z]+|F_[A-Z]+|FD_CLOEXEC)\s', open(os.path.join(OS, 'include', 'os', h)).read(), re.M):
                 want = f'-{name}' if name.startswith('E') else {'O_CLOEXEC': '_FNOINHERIT'}.get(name, name)
                 f.write(f'_Static_assert(MV_{name} == {want}, "MV_{name} differs from picolibc {name}");\n')
+        f.write('#include <poll.h>\n#include <stddef.h>\n')   # О5.1: libc's poll() passes struct pollfd as it is
+        for name in ('IN', 'OUT', 'HUP'):
+            f.write(f'_Static_assert(MV_POLL_{name} == POLL{name}, "MV_POLL_{name} differs from picolibc POLL{name}");\n')
+        for fld in ('fd', 'events', 'revents'):
+            f.write(f'_Static_assert(offsetof(struct mv_pollfd, {fld}) == offsetof(struct pollfd, {fld}), "pollfd.{fld}");\n')
+        f.write('_Static_assert(sizeof(struct mv_pollfd) == sizeof(struct pollfd), "pollfd size");\n')
     subprocess.run(['m68k-linux-gnu-gcc', '-m68000', '-std=c11', '-Wall', '-Werror', '-nostdinc',
                     '-isystem', '/usr/lib/gcc-cross/m68k-linux-gnu/13/include', '-isystem', pico, *inc, '-fsyntax-only', k], check=True)
     vs, vo = os.path.join(outdir, 'layout_vbcc.s'), os.path.join(outdir, 'layout_vbcc.o')

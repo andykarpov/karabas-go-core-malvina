@@ -150,3 +150,86 @@ pid_t getpid(void)
 
 /* the environment of the process is the OS's (mv_exec's envp): picolibc's own environ is not linked */
 char *getenv(const char *name) { return (char *)mv_getenv(name); }
+
+/* О5.1-О5.2: pipes, mv_fcntl, mv_poll, the small termios of the terminals (correction 55). The numbers of
+ * F_*, FD_CLOEXEC, O_NONBLOCK, POLL* are picolibc's (apicheck); struct pollfd has mv_pollfd's layout. */
+#include <poll.h>
+#include <termios.h>
+
+int pipe(int fd[2]) { return ok(mv_pipe((int32_t *)fd)); }
+
+int fcntl(int fd, int cmd, ...)
+{
+	va_list ap;
+	va_start(ap, cmd);
+	int arg = cmd == F_SETFD || cmd == F_SETFL ? va_arg(ap, int) : 0;
+	va_end(ap);
+	int32_t r = mv_fcntl(fd, cmd, arg);
+	return r < 0 ? fail(r) : r;
+}
+
+int poll(struct pollfd fds[], nfds_t n, int timeout_ms)
+{
+	uint32_t us = timeout_ms < 0 ? MV_FOREVER : (uint32_t)timeout_ms >= MV_FOREVER / 1000 ? MV_FOREVER - 1 : (uint32_t)timeout_ms * 1000;
+	int32_t r = mv_poll((struct mv_pollfd *)fds, (uint32_t)n, us);
+	return r < 0 ? fail(r) : r;
+}
+
+static int tty_of(int fd, struct mv_tty *t)
+{
+	t->size = sizeof *t;
+	int32_t r = mv_tty_get(fd, t);
+	return r < 0 ? fail(r) : 0;
+}
+
+int tcgetattr(int fd, struct termios *p)
+{
+	struct mv_tty t;
+	if (tty_of(fd, &t)) return -1;
+	memset(p, 0, sizeof *p);
+	p->c_lflag = (t.mode & MV_TTY_ECHO ? ECHO | ECHOE : 0) | (t.mode & MV_TTY_CANON ? ICANON : 0) | (t.mode & MV_TTY_SIGNALS ? ISIG : 0);
+	p->c_oflag = t.mode & MV_TTY_CRLF ? OPOST | ONLCR : 0;
+	p->c_cc[VMIN] = 1;
+	return 0;
+}
+
+/* the modes only (the rest of termios has no meaning here); every `when` is TCSANOW */
+int tcsetattr(int fd, int when, const struct termios *p)
+{
+	(void)when;
+	struct mv_tty t;
+	if (tty_of(fd, &t)) return -1;
+	t.mode = (p->c_lflag & ECHO ? MV_TTY_ECHO : 0) | (p->c_lflag & ICANON ? MV_TTY_CANON : 0) | (p->c_lflag & ISIG ? MV_TTY_SIGNALS : 0) |
+	         ((p->c_oflag & (OPOST | ONLCR)) == (OPOST | ONLCR) ? MV_TTY_CRLF : 0);
+	return ok(mv_tty_set(fd, &t));
+}
+
+int tcgetwinsize(int fd, struct winsize *w)
+{
+	struct mv_tty t;
+	if (tty_of(fd, &t)) return -1;
+	w->ws_row = t.rows;
+	w->ws_col = t.cols;
+	return 0;
+}
+int tcsetwinsize(int fd, const struct winsize *w)   /* the master's (the terminal program's) */
+{
+	struct mv_tty t;
+	if (tty_of(fd, &t)) return -1;
+	t.rows = w->ws_row;
+	t.cols = w->ws_col;
+	return ok(mv_tty_set(fd, &t));
+}
+
+pid_t tcgetpgrp(int fd)
+{
+	struct mv_tty t;
+	return tty_of(fd, &t) ? -1 : (pid_t)t.fg_process;
+}
+int tcsetpgrp(int fd, pid_t p)          /* the process that gets the keys and Ctrl+C (the slave's) */
+{
+	struct mv_tty t;
+	if (tty_of(fd, &t)) return -1;
+	t.fg_process = (uint32_t)p;
+	return ok(mv_tty_set(fd, &t));
+}

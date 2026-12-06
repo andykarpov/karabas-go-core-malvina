@@ -369,17 +369,12 @@ int32_t k_init_task(void *arg)
 	cmd(&A, C_MOVE, 40, 60);
 	point(40 + 302 + 5, 60 + 206 + 5, 0);  /* О4.8: the zone wider (the board: a corner too hard to catch) */
 	check("5 pixels outside the bottom-right corner: SIZE_D1", cur_shape(), MV_CURSOR_SIZE_D1);
-	point(40 + 302 - 6, 60 + 206 - 6, 0);
-	check("the grip inside the bottom-right corner: SIZE_D1", cur_shape(), MV_CURSOR_SIZE_D1);
-	point(40 + 302 - 20, 60 + 206 - 20, 0);
-	check("  20 pixels inside: not a size shape", cur_shape() != MV_CURSOR_SIZE_D1 && cur_shape() != MV_CURSOR_SIZE_V, 1);
+	point(40 + 302 - 6, 60 + 206 - 6, 0);   /* О5: no grip inside, the content is the program's */
+	check("6 pixels inside the bottom-right corner: not a size shape", cur_shape() != MV_CURSOR_SIZE_D1 && cur_shape() != MV_CURSOR_SIZE_V, 1);
 	a0 = A.n;
 	point(40 + 302 - 6, 60 + 206 - 6, 1);
-	point(40 + 302 + 34, 60 + 206 + 24, 1);
-	point(40 + 302 + 34, 60 + 206 + 24, 0);
-	i = find(&A, a0, MV_EV_RESIZE, 300);
-	check("  dragged by the grip: RESIZE 340 x 210, no press to the program", i >= 0 && A.log[i].w == 340 && A.log[i].h == 210 && count(&A, a0, MV_EV_BUTTON_DOWN) == 0, 1);
-	cmd(&A, C_RESIZE, 300, 180);
+	point(40 + 302 - 6, 60 + 206 - 6, 0);
+	check("  pressed there: the press to the program, no RESIZE", find(&A, a0, MV_EV_BUTTON_DOWN, 300) >= 0 && count(&A, a0, MV_EV_RESIZE) == 0, 1);
 	static struct cli F = { "Без изменения размера", 460, 380, 200, 100, MV_WIN_DECOR, 0xFFE0E0E0u };
 	start(&F);
 	point(460 + 202 + 1, 420, 0);

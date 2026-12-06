@@ -35,8 +35,10 @@ typedef int32_t mv_err_t;               /* >= 0 ok, < 0 MV_E* */
 #define MV_EISDIR   -21
 #define MV_EINVAL   -22                 /* a bad argument */
 #define MV_ENFILE   -23                 /* the system table is full */
+#define MV_ENOTTY   -25                 /* not a terminal (correction 55) */
 #define MV_EMFILE   -24                 /* too many open descriptors in this process */
 #define MV_ENOSPC   -28                 /* no space on the volume */
+#define MV_ESPIPE   -29                 /* no position: a pipe, a terminal (correction 55) */
 #define MV_EPIPE    -32                 /* the other end of a pipe is closed */
 #define MV_ERANGE   -34                 /* a value / buffer too small */
 #define MV_ELIBBAD  -84                 /* a library it needs: none, too old (few slots), or an empty slot (О2) */

@@ -513,7 +513,6 @@ static int hot_win = -1;                /* the window whose frame button is unde
 enum { Z_NONE, Z_CONTENT, Z_TITLE, Z_MIN, Z_MAX, Z_CLOSE, Z_FRAME, Z_EDGE = 0x10 };
 enum { E_L = 1, E_R = 2, E_T = 4, E_B = 8 };
 #define EDGE_OUT 6                      /* the resize zone outside the border (О4.8: 3 too hard to catch on the board) */
-#define GRIP 10                         /* and inside the bottom right corner: a grip GRIP x GRIP over the content */
 #define CORNER 12                       /* this near a corner along an edge: both edges */
 #define MIN_CW (3 * DECO_TB + 48)       /* a resized content at least: the buttons and some title */
 #define MIN_CH 16
@@ -588,8 +587,8 @@ static void deco_paint(int i)
 }
 
 /* what is at (x, y): the window (topmost first) and the zone - its content, title, a button, its frame, an
- * edge to resize (MV_WIN_RESIZE: the border and EDGE_OUT pixels outside it; near a corner both edges; the bottom
- * right grip inside) */
+ * edge to resize (MV_WIN_RESIZE: the border and EDGE_OUT pixels outside it; near a corner both edges; the content
+ * is all the program's: no grip inside, О5 decision) */
 static int hit(int32_t x, int32_t y, int *zone)
 {
 	*zone = Z_NONE;
@@ -609,7 +608,6 @@ static int hit(int32_t x, int32_t y, int *zone)
 			if (y >= w->y + w->h - 1) e |= E_B;
 			if (e & (E_L | E_R)) { if (y < w->y + CORNER) e |= E_T; if (y >= w->y + w->h - CORNER) e |= E_B; }
 			if (e & (E_T | E_B)) { if (x < w->x + CORNER) e |= E_L; if (x >= w->x + w->w - CORNER) e |= E_R; }
-			if (!e && x >= w->x + w->w - GRIP && y >= w->y + w->h - GRIP) e = E_R | E_B;
 			if (e) { *zone = Z_EDGE | e; return i; }
 		}
 		int32_t bx = w->x + w->w - 1 - nbuttons(w) * DECO_TB;

@@ -148,7 +148,7 @@ int32_t k_init_task(void *arg)
 	choice("italic 22: 20 (of 20 and 24)", 0, 22, MV_FONT_ITALIC, 20, MV_FONT_ITALIC);
 	choice("bold italic: no such style, bold", 0, 13, MV_FONT_BOLD | MV_FONT_ITALIC, 13, MV_FONT_BOLD);
 	choice("mono 14: Liberation Mono 13", "Liberation Sans", 14, MV_FONT_MONO, 13, 0);
-	choice("mono bold 15: no bold, regular 16 (of 13 and 16)", 0, 15, MV_FONT_MONO | MV_FONT_BOLD, 16, 0);
+	choice("mono bold 15: bold 16 (of 13 and 16)", 0, 15, MV_FONT_MONO | MV_FONT_BOLD, 16, MV_FONT_BOLD);
 	choice("\"Liberation Mono\" by name", "Liberation Mono", 16, 0, 16, 0);
 	check("an unknown family: none", (long)mv_font_open("Comic Sans", 13, 0), 0);
 	check("  errno MV_ENOENT", err(), MV_ENOENT);

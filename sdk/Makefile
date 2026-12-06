@@ -105,6 +105,13 @@ check: all $(EMU)
 	@$(MAKE) -s o4menu
 	@$(MAKE) -s o4tab
 	@$(MAKE) -s o4ui
+	@$(MAKE) -s o5pipe
+	@$(MAKE) -s o5pty
+	@$(MAKE) -s o5vt
+	@$(MAKE) -s o5term
+	@$(MAKE) -s o5lua
+	@$(MAKE) -s o5shlang
+	@$(MAKE) -s o5sh
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -388,7 +395,7 @@ $(KB)/ff.o: $(FATFS)/ff.c $(DOSHDR)
 $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
-           $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/dos_table.o \
+           $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/stream.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/dos_table.o \
            $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/wm_table.o $(KB)/wm.o \
            $(KB)/ui_table.o $(KB)/ui.o
 $(KB)/exec_table.o: $(KB)/exec.h
@@ -774,7 +781,7 @@ $(O4)/icon_%.mvx: $(O4TS)/iconprog.c $(O4TS)/%.png $(OP)/crt0.o $(O2)/c.imp $(KB
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -DTITLE=$(word 1,$(ICONPROG_$*)) -DX=$(word 2,$(ICONPROG_$*)) -DY=$(word 3,$(ICONPROG_$*)) \
 		-DW=$(word 4,$(ICONPROG_$*)) -DH=$(word 5,$(ICONPROG_$*)) -DCOLOUR=$(word 6,$(ICONPROG_$*)) -c -o $(O4)/icon_$*.o $<
 	$(O2LD) -o $(O4)/icon_$*.elf $(OP)/crt0.o $(O4)/icon_$*.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld
-	python3 tools/mkmvx2.py $(O4)/icon_$*.elf $@ --name $* --gui --icon $(O4TS)/$*.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp >/dev/null
+	python3 tools/mkmvx2.py $(O4)/icon_$*.elf $@ --name $(patsubst "%",%,$(subst ',,$(word 1,$(ICONPROG_$*)))) --gui --icon $(O4TS)/$*.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp >/dev/null
 $(O4)/tabpack.pak: $(O2)/c.mvx $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx tools/mkpack.py
 	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx Рисовалка=$(O4)/icon_paint.mvx Часы=$(O4)/icon_clock.mvx >/dev/null
 o4tab: $(O4)/o4tab.mvx $(O4)/font.img $(EMU) $(O4TS)/tabcheck.py $(O4MS)/menucheck.py $(O4KS)/deskcheck.py $(O4DS)/decocheck.py $(O4FS)/mvfdraw.py
@@ -828,6 +835,173 @@ o4gfx: $(O4)/o4gfx.mvx $(EMU)
 	@tests/o4gfx/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/gfxmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o4gfx
+# o5term (О5.3): the terminal; o5vt: its VT model (apps/term/vt.c) on the host
+o5vt:
+	@tests/o5term/vt.sh $(ROOT)/build/o5term
+.PHONY: o5vt
+O5M := $(ROOT)/build/o5term
+O5L := $(ROOT)/build/o5lua
+O5S := $(ROOT)/build/o5sh
+O5MS := tests/o5term
+TERMAPP := apps/term
+$(O5M)/term.mvx: $(TERMAPP)/term.c $(TERMAPP)/vt.c $(TERMAPP)/vt.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O5M)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(TERMAPP) -c -o $(O5M)/term.o $(TERMAPP)/term.c
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(TERMAPP) -c -o $(O5M)/vt.o $(TERMAPP)/vt.c
+	$(O2LD) -o $(O5M)/term.elf $(OP)/crt0.o $(O5M)/term.o $(O5M)/vt.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld
+	python3 tools/mkmvx2.py $(O5M)/term.elf $@ --name Терминал --gui --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp >/dev/null
+$(O5M)/sessprog.mvx: $(O5MS)/sessprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O5M)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O5M)/sessprog.o $<
+	$(O2LD) -o $(O5M)/sessprog.elf $(OP)/crt0.o $(O5M)/sessprog.o $(OPIMP)
+	python3 tools/mkmvx2.py $(O5M)/sessprog.elf $@ --name sessprog --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
+$(O5M)/disk.img: $(O5MS)/mkimg.sh $(O5M)/term.mvx $(O5M)/sessprog.mvx $(O5L)/lua.mvx $(O5S)/sh.mvx $(O5S)/tool.mvx $(wildcard fonts/*.mvf)
+	$(O5MS)/mkimg.sh $@ fonts $(O5M)/term.mvx $(O5M)/sessprog.mvx $(O5L)/lua.mvx $(O5S)/sh.mvx $(O5S)/tool.mvx
+$(O5M)/o5term.mvx: $(O5MS)/termmain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h ld/mvx.ld
+	@mkdir -p $(O5M)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O5M)/termmain.o $(O5MS)/termmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O5M)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O5M)/o5term.elf $(KOBJ) $(O5M)/termmain.o $(O5M)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O5M)/o5term.elf $@ --cross $(CROSS) >/dev/null
+o5term: $(O5M)/o5term.mvx $(O5M)/disk.img $(EMU) $(O5MS)/termcheck.py $(O4FS)/mvfdraw.py
+	@$(O5MS)/run.sh $(O5M) $(EMU)
+.PHONY: o5term
+
+# О5.4 (correction 56): the library lua (id 9) of Lua 5.4.9 (sdk/lua, unchanged), its SDK headers, lua.mvx.
+# The sources are checked against SHA256SUMS and copied to build/o5lua/src with our luaconf.h
+# (tools/mkluaconf.sh: the ABI first, then Lua's file with LUAI_MAXSTACK changed). The library and the SDK
+# get the same file.
+O5L := $(ROOT)/build/o5lua
+O5LS := tests/o5lua
+LUAORIG := lua/src
+LUASRC := $(O5L)/src
+LUASTACK ?= 147456
+LUAOBJ := $(patsubst $(LUAORIG)/%.c,$(O5L)/obj/%.o,$(filter-out $(LUAORIG)/lua.c $(LUAORIG)/luac.c,$(wildcard $(LUAORIG)/*.c))) $(O5L)/obj/mvlua.o
+LUAFLAGS = $(OSCFLAGS) -Wno-sign-compare -Ios/include -I$(KB) -I$(LUASRC) -include os/lua/mvlua.h
+$(LUASRC)/.ok: $(wildcard $(LUAORIG)/*) lua/SHA256SUMS tools/mkluaconf.sh
+	tools/mkluaconf.sh lua $(LUASRC)
+$(O5L)/obj/%.o: $(LUASRC)/.ok os/lua/mvlua.h
+	@mkdir -p $(O5L)/obj
+	$(CC) $(LUAFLAGS) -c -o $@ $(LUASRC)/$*.c
+$(O5L)/obj/mvlua.o: os/lua/mvlua.c os/lua/mvlua.h $(LUASRC)/.ok $(KB)/exec.h $(KB)/dos.h
+	@mkdir -p $(O5L)/obj
+	$(CC) $(LUAFLAGS) -c -o $@ $<
+$(O5L)/lua.def: tools/luatable.py $(LUASRC)/.ok
+	@mkdir -p $(O5L)/tab
+	python3 tools/luatable.py $(LUASRC) $@ >/dev/null
+$(O5L)/tab/lua.imp: $(O5L)/lua.def tools/mklib.py
+	@python3 tools/mklib.py $< $(O5L)/tab --lock os/lib/lua.lock >/dev/null
+# no writable data (one copy for every process), then the library
+$(O5L)/lualib.mvx: $(O5L)/tab/lua.imp $(LUAOBJ) $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
+	$(CC) $(ARCH) -Ios/include -c -o $(O5L)/lua_table.o $(O5L)/tab/lua_table.S
+	$(O2LD) -e 0 -o $(O5L)/lualib.elf $(O5L)/lua_table.o $(LUAOBJ) $(O2)/c_imports.ld $(KB)/exec_imports.ld $(KB)/dos_imports.ld
+	@$(CROSS)size -A $(O5L)/lualib.elf | awk '$$1 ~ /^\.(data|bss|sdata|sbss)/ && $$2 > 0 { print "lua: writable data in " $$1 ": " $$2 " bytes"; bad = 1 } END { exit bad }'
+	python3 tools/mkmvx2.py $(O5L)/lualib.elf $@ --lib 9 --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --name lua --cross $(CROSS) >/dev/null
+# the SDK: Lua's headers and the same luaconf.h
+$(KB)/lua/luaconf.h: $(LUASRC)/.ok
+	@mkdir -p $(KB)/lua
+	cp $(LUASRC)/lua.h $(LUASRC)/lauxlib.h $(LUASRC)/lualib.h $(LUASRC)/luaconf.h $(KB)/lua/
+$(O5L)/lua.mvx: $(LUASRC)/.ok os/lua/luaprog.c os/lua/mvlua.h $(O5L)/tab/lua.imp $(KB)/lua/luaconf.h $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
+	$(CC) $(LUAFLAGS) -c -o $(O5L)/luamain.o $(LUASRC)/lua.c
+	$(CC) $(LUAFLAGS) -c -o $(O5L)/luaprog.o os/lua/luaprog.c
+	$(O2LD) -o $(O5L)/lua.elf $(OP)/crt0.o $(O5L)/luamain.o $(O5L)/luaprog.o $(OPIMP) $(O5L)/tab/lua_imports.ld
+	python3 tools/mkmvx2.py $(O5L)/lua.elf $@ --name lua --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp >/dev/null
+lualib: $(O5L)/lualib.mvx $(O5L)/lua.mvx
+.PHONY: lualib
+$(O5L)/pack.pak: $(O2)/c.mvx $(O5L)/lualib.mvx tools/mkpack.py
+	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx lua.lib=$(O5L)/lualib.mvx >/dev/null
+$(O5L)/disk.img: $(O5LS)/mkimg.sh $(O5L)/lua.mvx $(O5LS)/smoke.lua $(O5LS)/deep.lua $(O5LS)/cost.lua $(O5LS)/mini.lua $(O5LS)/lib/mvtest.lua $(O5S)/sh.mvx $(O5S)/tool.mvx
+	$(O5LS)/mkimg.sh $@ $(O5L)/lua.mvx $(O5LS) $(O5S)/sh.mvx $(O5S)/tool.mvx
+$(O5L)/o5lua.mvx: $(O5LS)/luamain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O5L)/luamain.o $(O5LS)/luamain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O5L)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O5L)/o5lua.elf $(KOBJ) $(O5L)/luamain.o $(O5L)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O5L)/o5lua.elf $@ --cross $(CROSS) >/dev/null
+$(O5L)/suite.mvx: $(O5LS)/suitemain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O5L)/suitemain.o $(O5LS)/suitemain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O5L)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O5L)/suite.elf $(KOBJ) $(O5L)/suitemain.o $(O5L)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O5L)/suite.elf $@ --cross $(CROSS) >/dev/null
+o5lua: $(O5L)/o5lua.mvx $(O5L)/disk.img $(O5L)/suite.mvx $(EMU) $(O5LS)/suite.sh $(O5LS)/suite.txt
+	@$(O5LS)/run.sh $(O5L) $(EMU)
+	@$(O5LS)/suite.sh $(O5L) $(EMU) $(O5LS)/suite.txt o5lua-suite
+# О5.5: sh.mvx, the shell (apps/sh)
+SHAPP := apps/sh
+SHOBJ := $(addprefix $(O5S)/,sh.o parse.o expand.o glob.o edit.o)
+$(O5S)/%.o: $(SHAPP)/%.c $(SHAPP)/sh.h $(SHAPP)/edit.h $(KB)/dos.h $(KB)/exec.h
+	@mkdir -p $(O5S)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(SHAPP) -c -o $@ $<
+$(O5S)/sh.mvx: $(SHOBJ) $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
+	$(O2LD) -o $(O5S)/sh.elf $(OP)/crt0.o $(SHOBJ) $(OPIMP)
+	python3 tools/mkmvx2.py $(O5S)/sh.elf $@ --name sh --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
+shmvx: $(O5S)/sh.mvx
+.PHONY: shmvx
+O5SS := tests/o5sh
+$(O5S)/tool.mvx: $(O5SS)/tool.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O5S)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O5S)/tool.o $<
+	$(O2LD) -o $(O5S)/tool.elf $(OP)/crt0.o $(O5S)/tool.o $(OPIMP)
+	python3 tools/mkmvx2.py $(O5S)/tool.elf $@ --name tool --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
+$(O5S)/disk.img: $(O5SS)/mkimg.sh $(O5S)/sh.mvx $(O5S)/tool.mvx
+	$(O5SS)/mkimg.sh $@ $(O5S)/sh.mvx $(O5S)/tool.mvx
+$(O5S)/o5sh.mvx: $(O5SS)/shmain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
+	@mkdir -p $(O5S)
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O5S)/shmain.o $(O5SS)/shmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(O5S)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O5S)/o5sh.elf $(KOBJ) $(O5S)/shmain.o $(O5S)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O5S)/o5sh.elf $@ --cross $(CROSS) >/dev/null
+o5sh: $(O5S)/o5sh.mvx $(O5S)/disk.img $(EMU)
+	@$(O5SS)/run.sh $(O5S) $(EMU)
+.PHONY: o5sh
+# О5.5 o5shlang: the shell's language on the PC (apps/sh parse / expand / glob), its mutants
+o5shlang:
+	@tests/o5sh/sh.sh $(ROOT)/build/o5sh
+.PHONY: o5shlang
+# the long files too (a minute on the PC): on request, not in make check
+o5luafull: $(O5L)/suite.mvx $(O5L)/lua.mvx $(EMU) $(O5LS)/suite.sh $(O5LS)/suite_full.txt
+	@$(O5LS)/suite.sh $(O5L) $(EMU) $(O5LS)/suite_full.txt o5lua-full
+.PHONY: o5luafull
+.PHONY: o5lua
+# o5pty (О5.2): terminals: the line discipline in one process, programs on the slave end
+O5T := $(ROOT)/build/o5pty
+O5TS := tests/o5pty
+$(O5T)/ttyprog.mvx: $(O5TS)/ttyprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O5T)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O5T)/ttyprog.o $<
+	$(O2LD) -o $(O5T)/ttyprog.elf $(OP)/crt0.o $(O5T)/ttyprog.o $(OPIMP)
+	python3 tools/mkmvx2.py $(O5T)/ttyprog.elf $@ --name ttyprog --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
+$(O5T)/disk.img: $(O5TS)/mkimg.sh $(O5T)/ttyprog.mvx
+	$(O5TS)/mkimg.sh $@ $(O5T)/ttyprog.mvx
+$(O5T)/o5pty.mvx: $(O5TS)/ptymain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
+	@mkdir -p $(O5T)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O5T)/ptymain.o $(O5TS)/ptymain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(O5T)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O5T)/o5pty.elf $(KOBJ) $(O5T)/ptymain.o $(O5T)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O5T)/o5pty.elf $@ --cross $(CROSS) >/dev/null
+o5pty: $(O5T)/o5pty.mvx $(O5T)/disk.img $(EMU)
+	@tests/o5pty/run.sh $(O5T) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O5T)/ptymain.o $(O5T)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o5pty
+# o5pipe (О5.1): pipes in one process, between threads and the shell's way between programs
+O5P := $(ROOT)/build/o5pipe
+O5PS := tests/o5pipe
+$(O5P)/pipeprog.mvx: $(O5PS)/pipeprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O5P)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O5P)/pipeprog.o $<
+	$(O2LD) -o $(O5P)/pipeprog.elf $(OP)/crt0.o $(O5P)/pipeprog.o $(OPIMP)
+	python3 tools/mkmvx2.py $(O5P)/pipeprog.elf $@ --name pipeprog --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
+$(O5P)/disk.img: $(O5PS)/mkimg.sh $(O5P)/pipeprog.mvx
+	$(O5PS)/mkimg.sh $@ $(O5P)/pipeprog.mvx
+$(O5P)/o5pipe.mvx: $(O5PS)/pipemain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
+	@mkdir -p $(O5P)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O5P)/pipemain.o $(O5PS)/pipemain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(O5P)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O5P)/o5pipe.elf $(KOBJ) $(O5P)/pipemain.o $(O5P)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O5P)/o5pipe.elf $@ --cross $(CROSS) >/dev/null
+o5pipe: $(O5P)/o5pipe.mvx $(O5P)/disk.img $(EMU)
+	@tests/o5pipe/run.sh $(O5P) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O5P)/pipemain.o $(O5P)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o5pipe
 o3fs: $(O3)/o3fs.mvx $(O3)/disk.img $(EMU)
 	@chmod +x tests/o3fs/run.sh
 	@tests/o3fs/run.sh $(O3) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \

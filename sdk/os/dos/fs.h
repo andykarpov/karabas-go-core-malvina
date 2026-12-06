@@ -19,6 +19,7 @@ enum {
 	FS_CHDIR, FS_GETCWD, FS_INHERIT, /* О3.5; from FS_CHDIR on: no descriptor */
 	FS_VOLUMES, FS_VOLINFO,         /* О3.6 */
 	FS_DUP,                         /* О3: mv_dup / mv_dup2 (fd -> pos, -1: the lowest free number) */
+	FS_RESERVE,                     /* О5.1: the lowest free number, claimed for a pipe's end (os/exec/stream.c) */
 };
 
 struct fs_req {
