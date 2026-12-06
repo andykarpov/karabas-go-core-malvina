@@ -27,6 +27,7 @@ struct vt {
 	struct vt_cell *ring;           /* VT_LINES x VT_MAXC (the caller's memory, vt_size() bytes) */
 	int top;                        /* the ring's line of screen row 0 */
 	int hist;                       /* lines of history above it */
+	uint32_t total;                 /* lines ever gone into the history (a line's number: total + row) */
 	int cx, cy, wrap;               /* the cursor; wrap: the next character goes to the next line first */
 	struct vt_cell pen;             /* fg, bg, attr of what is written */
 	int st, sb;                     /* the scroll region, rows st..sb */

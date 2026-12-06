@@ -1,9 +1,14 @@
 /* О5.3 o5term: the program the terminal runs in the test. It prints the session of the approved sketch
  * (docs/sketches/o5_term.py SESSION, the palette row under it) with SGR, leaves the cursor after the last
- * prompt, then answers each line it reads with "> LINE" until the end of its input.
- *   sessprog [flood N]   flood: N lines "line K" first (the cost of a cat) */
+ * prompt, then answers each line it reads with "> LINE" until the end of its input; each line also goes to
+ * /disk/got.txt (the test reads it).
+ *   sessprog [flood N]   flood: N lines "line K" first; the time of it to /disk/cost.txt
+ *   sessprog keys        raw mode: every read as hex "[1b 5b 41]" to the screen and /disk/keys.txt; Ctrl+C
+ *                        "[INT]", a new size "[W 70x22]"; 'q' ends
+ *   sessprog hold        ignores everything (Ctrl+C too): the terminal must end it when its window closes */
 #include <string.h>
 #include <stdio.h>
+#include <termios.h>
 #include "exec.h"
 #include "dos.h"
 
@@ -41,13 +46,63 @@ static void sgr(int col, int bold, int bg)
 	out(b);
 }
 
+static void to_file(const char *path, const char *s, uint32_t n)
+{
+	int32_t f = mv_open(path, MV_O_WRONLY | MV_O_CREAT | MV_O_APPEND, 0644);
+	if (f >= 0) { mv_write(f, s, n); mv_close(f); }
+}
+
+static int keys(void)
+{
+	static char b[64], h[256];
+	struct termios t;
+	tcgetattr(0, &t);
+	t.c_lflag &= ~(tcflag_t)(ECHO | ICANON);
+	tcsetattr(0, TCSANOW, &t);
+	out("keys\n");
+	for (;;) {
+		struct mv_pollfd p = { 0, MV_POLL_IN, 0 };
+		int32_t r = mv_poll(&p, 1, 20000);
+		if (mv_wait(MV_SIG_WINCH, 0)) {
+			struct mv_tty z = { sizeof z, 0, 0, 0, 0 };
+			mv_tty_get(0, &z);
+			int k = snprintf(h, sizeof h, "[W %ux%u]", z.cols, z.rows);
+			out(h);
+			to_file("/disk/keys.txt", h, (uint32_t)k);
+		}
+		if (r == MV_EINTR || (r >= 0 && mv_wait(MV_SIG_BREAK, 0))) {
+			mv_wait(MV_SIG_BREAK, 0);
+			out("[INT]");
+			to_file("/disk/keys.txt", "[INT]", 5);
+			continue;
+		}
+		if (r != 1) continue;
+		int32_t n = mv_read(0, b, sizeof b);
+		if (n == MV_EINTR) continue;
+		if (n <= 0) return 1;
+		int k = 0;
+		h[k++] = '[';
+		for (int32_t i = 0; i < n; i++) k += snprintf(h + k, sizeof h - (size_t)k, i ? " %02x" : "%02x", (uint8_t)b[i]);
+		h[k++] = ']';
+		out("");
+		mv_write(1, h, (uint32_t)k);
+		to_file("/disk/keys.txt", h, (uint32_t)k);
+		if (n == 1 && b[0] == 'q') return 0;
+	}
+}
+
 int main(int argc, char **argv)
 {
 	static char b[300];
+	if (argc > 1 && !strcmp(argv[1], "keys")) return keys();
+	if (argc > 1 && !strcmp(argv[1], "hold")) { out("hold"); for (;;) mv_sleep_us(1000000); }
 	if (argc > 2 && !strcmp(argv[1], "flood")) {
 		long n = 0;
 		for (const char *p = argv[2]; *p; p++) n = n * 10 + (*p - '0');
+		uint64_t t0 = mv_time_us();
 		for (long i = 1; i <= n; i++) { int k = snprintf(b, sizeof b, "line %ld\n", i); mv_write(1, b, (uint32_t)k); }
+		int k = snprintf(b, sizeof b, "%ld lines %lu us", n, (unsigned long)(mv_time_us() - t0));
+		to_file("/disk/cost.txt", b, (uint32_t)k);
 	}
 	out("\033[H\033[2J");
 	for (unsigned r = 0; r < sizeof rows / sizeof rows[0]; r++) {
@@ -63,6 +118,7 @@ int main(int argc, char **argv)
 	while ((n = mv_read(0, b + 2, sizeof b - 3)) > 0) {
 		b[0] = '>'; b[1] = ' ';
 		mv_write(1, b, (uint32_t)n + 2);
+		to_file("/disk/got.txt", b + 2, (uint32_t)n);
 	}
 	return n < 0 ? 1 : 0;
 }

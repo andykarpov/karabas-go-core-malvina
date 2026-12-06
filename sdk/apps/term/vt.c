@@ -67,6 +67,7 @@ static void up(struct vt *v, int a, int b, int n)
 		for (int k = 0; k < n; k++) {
 			v->top = (v->top + 1) % VT_LINES;
 			if (v->hist < VT_HIST) v->hist++;
+			v->total++;
 			blank(v, line(v, v->rows - 1), VT_MAXC);
 		}
 		v->scrolled += n;
@@ -346,6 +347,7 @@ void vt_resize(struct vt *v, int cols, int rows)
 		if (k > 0) {
 			v->top = (v->top + k) % VT_LINES;
 			v->hist = v->hist + k > VT_HIST ? VT_HIST : v->hist + k;
+			v->total += (uint32_t)k;
 			v->cy -= k;
 		}
 	} else if (rows > v->rows) {
@@ -353,6 +355,7 @@ void vt_resize(struct vt *v, int cols, int rows)
 		if (k > v->hist) k = v->hist;
 		v->top = (v->top - k + VT_LINES) % VT_LINES;
 		v->hist -= k;
+		v->total -= (uint32_t)k;
 		v->cy += k;
 		for (int r = rows - (rows - v->rows - k); r < rows; r++) blank(v, line(v, r), VT_MAXC);   /* new rows below */
 	}

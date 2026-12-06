@@ -6,7 +6,10 @@
  * the semaphore. A changed row is drawn into a row surface and copied in one mv_copy (no flicker); a
  * whole-screen scroll is one mv_copy of the rest. The reader ends when the program and its children have
  * closed the slave: it tells the main task by MV_SIG_BREAK (mv_event gives MV_EINTR), the window closes.
- * The reader uses no stdio and no malloc (stdio of a process is not thread-safe, correction 24). */
+ * The reader uses no stdio and no malloc (stdio of a process is not thread-safe, correction 24).
+ * The mouse selects (the left button, by cells; a click alone clears it), Ctrl+Shift+C copies it (lines
+ * without their trailing blanks), Ctrl+Shift+V pastes the clipboard's text: up to 4 KB, the master's ring
+ * (correction 55: what does not fit is dropped), \n sent as \r. The wheel and Shift+PgUp / PgDn: the history. */
 #include <string.h>
 #include "exec.h"
 #include "dos.h"
@@ -22,6 +25,7 @@
 #define WHEEL 3                         /* lines per wheel step */
 
 /* theme A (sketch o5-term.png): the background, the text, the cursor, the scroll bar, ANSI 0..15 */
+static const mv_color_t SEL = 0xFF3C5A8Cu;
 static const mv_color_t BG = 0xFF1E2228u, FG = 0xFFD0D4DAu, CUR = 0xFFD0D4DAu, SB_BG = 0xFF2A2F37u, SB_THUMB = 0xFF555D6Au, SB_ARROW = 0xFF9AA2AEu;
 static const mv_color_t PAL[16] = {
 	0xFF1E2228u, 0xFFE06C6Cu, 0xFF8CC86Eu, 0xFFE0B85Cu, 0xFF6C9CE8u, 0xFFC084D8u, 0xFF5CC0C8u, 0xFFD0D4DAu,
@@ -40,6 +44,29 @@ static int gone;                        /* the window closed: the reader paints 
 static int back;                        /* lines of the history the view is up */
 static int32_t wpx, hpx;                /* the content's size */
 static int ocx = -1, ocy = -1, oback = -1, ohist = -1;   /* the cursor and the bar as last painted */
+static int sel_on, sel_drag;            /* the selection: lines by number (vt total + row), cells inclusive */
+static uint32_t sa_l, se_l;
+static int sa_c, se_c;
+#define CLIP "text/plain;charset=utf-8"
+
+static uint32_t line_no(int r) { return V.total + (uint32_t)r - (uint32_t)back; }
+static int in_sel(uint32_t l, int c)
+{
+	if (!sel_on) return 0;
+	uint32_t al = sa_l, bl = se_l;
+	int ac = sa_c, bc = se_c;
+	if (al > bl || (al == bl && ac > bc)) { al = se_l; bl = sa_l; ac = se_c; bc = sa_c; }
+	if (l < al || l > bl) return 0;
+	if (l == al && c < ac) return 0;
+	if (l == bl && c > bc) return 0;
+	return 1;
+}
+static const struct vt_cell *line_by_no(uint32_t l)   /* NULL: gone from the history */
+{
+	if (l >= V.total) return l - V.total < (uint32_t)V.rows ? vt_line(&V, (int)(l - V.total), 0) : 0;
+	uint32_t up = V.total - l;
+	return up <= (uint32_t)V.hist ? vt_line(&V, 0, (int)up) : 0;
+}
 
 static void to_master(const char *s, int n) { if (master >= 0) mv_write(master, s, (uint32_t)n); }
 static void on_reply(void *c, const char *s, int n) { (void)c; to_master(s, n); }
@@ -58,11 +85,13 @@ static void draw_row(mv_surface_t *s, int r)
 {
 	const struct vt_cell *c = vt_line(&V, r, back);
 	int cur = V.cursor_on && !back && r == V.cy ? V.cx : -1;
+	uint32_t l = line_no(r);
 	mv_fill(rowsurf, &(mv_rect_t){ 0, 0, (int16_t)(V.cols * CW), CH }, BG);
 	mv_color_t fg[VT_MAXC], bg[VT_MAXC];
 	for (int i = 0; i < V.cols; i++) {
 		mv_color_t f = c[i].fg == VT_DEF ? FG : PAL[c[i].fg], b = c[i].bg == VT_DEF ? BG : PAL[c[i].bg];
 		if (c[i].attr & VT_INV) { mv_color_t t = f; f = b; b = t; }
+		if (in_sel(l, i)) b = SEL;
 		if (i == cur) { f = BG; b = CUR; }
 		fg[i] = f;
 		bg[i] = b;
@@ -169,6 +198,80 @@ static void tell_size(void)
 	mv_tty_set(master, &t);
 }
 
+static void copy(void)                  /* under the lock */
+{
+	static char t[16384];
+	uint32_t n = 0, al = sa_l, bl = se_l;
+	int ac = sa_c, bc = se_c;
+	if (!sel_on) return;
+	if (al > bl || (al == bl && ac > bc)) { al = se_l; bl = sa_l; ac = se_c; bc = sa_c; }
+	for (uint32_t l = al; l <= bl && n < sizeof t - VT_MAXC * 3 - 2; l++) {
+		const struct vt_cell *c = line_by_no(l);
+		if (!c) continue;
+		int a = l == al ? ac : 0, b = l == bl ? bc : V.cols - 1;
+		uint32_t end = n;
+		for (int i = a; i <= b; i++) {
+			n += (uint32_t)put_utf8(t + n, c[i].ch);
+			if (c[i].ch != 0x20) end = n;
+		}
+		n = end;
+		if (l != bl) t[n++] = '\n';
+	}
+	mv_clip_put(CLIP, t, n);
+}
+static void paste(void)
+{
+	static char t[4096];
+	int32_t n = mv_clip_get(CLIP, t, sizeof t);
+	if (n <= 0) return;
+	if ((uint32_t)n > sizeof t) n = sizeof t;
+	int32_t k = 0;
+	for (int32_t i = 0; i < n; i++) {
+		if (t[i] == '\r' && i + 1 < n && t[i + 1] == '\n') continue;
+		t[k++] = t[i] == '\n' ? '\r' : t[i];
+	}
+	to_master(t, k);
+}
+static void cell_at(int32_t x, int32_t y, int *c, int *r)
+{
+	*c = (x - PAD) / CW;
+	*r = (y - PAD) / CH;
+	if (x < PAD) *c = 0;
+	if (y < PAD) *r = 0;
+	if (*c >= V.cols) *c = V.cols - 1;
+	if (*r >= V.rows) *r = V.rows - 1;
+}
+static void mouse(const struct mv_event *e)
+{
+	int c, r;
+	if (e->type == MV_EV_BUTTON_DOWN && e->button == 1) {
+		cell_at(e->x, e->y, &c, &r);
+		mv_sem_obtain(lock, MV_FOREVER);
+		sel_on = 1;
+		sel_drag = 1;
+		sa_l = se_l = line_no(r);
+		sa_c = se_c = c;
+		paint(1);
+		mv_sem_release(lock);
+	} else if (e->type == MV_EV_MOUSE_MOVE && sel_drag) {
+		cell_at(e->x, e->y, &c, &r);
+		mv_sem_obtain(lock, MV_FOREVER);
+		uint32_t l = line_no(r), lo = l < se_l ? l : se_l, hi = l < se_l ? se_l : l;
+		if (l != se_l || c != se_c) {
+			se_l = l;
+			se_c = c;
+			for (uint32_t k = lo; k <= hi; k++) { int rr = (int)(k - line_no(0)); if (rr >= 0 && rr < V.rows) V.dirty[rr] = 1; }
+			paint(0);
+		}
+		mv_sem_release(lock);
+	} else if (e->type == MV_EV_BUTTON_UP && e->button == 1 && sel_drag) {
+		mv_sem_obtain(lock, MV_FOREVER);
+		sel_drag = 0;
+		if (sa_l == se_l && sa_c == se_c) { sel_on = 0; paint(1); }   /* a click: no selection */
+		mv_sem_release(lock);
+	}
+}
+
 /* a key the window got: what a VT100 sends */
 static void key(const struct mv_event *e)
 {
@@ -181,6 +284,11 @@ static void key(const struct mv_event *e)
 		return;
 	}
 	uint32_t k = e->key, m = e->mods;
+	if ((m & (MV_MOD_CTRL | MV_MOD_SHIFT)) == (MV_MOD_CTRL | MV_MOD_SHIFT) && (k == 0x06 || k == 0x19)) {   /* Ctrl+Shift+C / V */
+		if (k == 0x06) { mv_sem_obtain(lock, MV_FOREVER); copy(); mv_sem_release(lock); }
+		else paste();
+		return;
+	}
 	if ((m & MV_MOD_CTRL) && !(m & (MV_MOD_ALT | MV_MOD_GUI)) && k >= 0x04 && k <= 0x1D) {   /* Ctrl+A..Z */
 		b[0] = (char)(k - 0x04 + 1);
 		to_master(b, 1);
@@ -250,6 +358,7 @@ int main(int argc, char **argv)
 		if (r != 1) continue;
 		if (e.type == MV_EV_CLOSE) break;
 		if (e.type == MV_EV_KEY_DOWN || e.type == MV_EV_CHAR) key(&e);
+		else if (e.type == MV_EV_BUTTON_DOWN || e.type == MV_EV_BUTTON_UP || e.type == MV_EV_MOUSE_MOVE) mouse(&e);
 		else if (e.type == MV_EV_WHEEL && e.dy) {
 			mv_sem_obtain(lock, MV_FOREVER);
 			back += e.dy * WHEEL;

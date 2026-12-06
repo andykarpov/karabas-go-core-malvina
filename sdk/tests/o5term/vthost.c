@@ -82,6 +82,7 @@ int main(void)
 	eqs("scroll: the screen's top", row(0, 0), "line 3");
 	eqs("  its bottom", row(4, 0), "line 7");
 	eq("  2 lines of history, 2 scrolls since the paint", V.hist * 10 + V.scrolled, 22);
+	eq("  total", (long)V.total, 2);
 	eqs("  the history, one up", row(0, 1), "line 2");
 	eqs("  two up", row(0, 2), "line 1");
 	eqs("  more than there is: the oldest", row(0, 9), "line 1");
@@ -205,10 +206,10 @@ int main(void)
 	w("1\r\n2\r\n3\r\n4\r\n5");
 	vt_resize(&V, 20, 3);
 	eqs("5 rows -> 3: the cursor's row kept", row(2, 0), "5");
-	eq("  two to the history", V.hist, 2);
+	eq("  two to the history", V.hist * 10 + (long)V.total, 22);
 	vt_resize(&V, 20, 5);
 	eqs("-> 5: back from the history", row(0, 0), "1");
-	eq("  the cursor", V.cy, 4);
+	eq("  the cursor; total back", V.cy * 10 + (long)V.total, 40);
 	vt_resize(&V, 20, 7);
 	eqs("-> 7: blank rows below", row(5, 0), "");
 	vt_resize(&V, 8, 7);
@@ -219,6 +220,7 @@ int main(void)
 	fresh(20, 3);
 	for (int i = 0; i < 700; i++) w("\r\nx");
 	eq("the history holds 500", V.hist, VT_HIST);
+	eq("  total counts on", (long)V.total, 700 - 2);
 	w("\033[1;1H\0331\033[99999999;99999999H");
 	eq("huge numbers: clamped", V.cy * 100 + V.cx, 219);
 
