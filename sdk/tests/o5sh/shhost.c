@@ -75,6 +75,14 @@ static const char *tree(const char *src)
 }
 static void parse(const char *src, const char *want) { eqs(src, tree(src), want); }
 
+/* ---------------------------------------------------------------- no memory: malloc / realloc of apps/sh fail
+ * after `budget` calls (linked with --wrap; libc's own, as opendir's, are not counted) */
+void *__real_malloc(size_t n);
+void *__real_realloc(void *p, size_t n);
+static long budget = -1;
+void *__wrap_malloc(size_t n) { if (!budget) return 0; if (budget > 0) budget--; return __real_malloc(n); }
+void *__wrap_realloc(void *p, size_t n) { if (!budget) return 0; if (budget > 0) budget--; return __real_realloc(p, n); }
+
 /* ---------------------------------------------------------------- expansion */
 static const char *args3[] = { "one", "two words", "" };
 static int nargs = 3;
@@ -272,6 +280,34 @@ int main(int argc, char **argv)
 		char w[300];
 		snprintf(w, sizeof w, "<ls><%s/sub/two.txt>", dir);
 		expand(p, w);
+	}
+
+	/* no memory at each step in turn: "out of memory", never a crash, until it all fits */
+	{
+		static const char src[] = "for f in a b; do if x && y || ! z; then ls -l > /o 2>&1 < /i | wc; fi; done &\nwhile a; do b; done";
+		static const char line[] = "ls $SP \"$@\" ~/x q* 'it''s' \"$X\"";
+		char full[600], fullx[600];
+		snprintf(full, sizeof full, "%s", tree(src));
+		snprintf(fullx, sizeof fullx, "%s", fields(line));
+		int steps = 0, wrongs = 0;
+		for (long k = 0; k < 200; k++) {
+			budget = k;
+			const char *t = tree(src);
+			budget = -1;
+			if (!strcmp(t, full)) break;
+			steps++;
+			if (!strstr(t, "out of memory")) { if (!wrongs++) printf("no memory at %ld: '%s'\n", k, t); }
+		}
+		for (long k = 0; k < 200; k++) {
+			budget = k;
+			const char *t = fields(line);
+			budget = -1;
+			if (!strcmp(t, fullx)) break;
+			steps++;
+			if (strcmp(t, "ERR out of memory") && strcmp(t, "PARSE")) { if (!wrongs++) printf("no memory at %ld: '%s'\n", k, t); }
+		}
+		eqi("no memory at each step: told, no crash", wrongs, 0);
+		eqi("  steps tried", steps > 5, 1);
 	}
 
 	printf("sh: %d checks ok, %d WRONG\n", n_ok, bad);

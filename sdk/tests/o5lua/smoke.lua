@@ -32,7 +32,13 @@ check("os.clock", type(os.clock()), "number")
 check("os.getenv of none", os.getenv("NO_SUCH_VAR"), nil)
 check("os.setlocale C", os.setlocale("C"), "C")
 check("  another: nil", os.setlocale("ru_RU"), nil)
-check("os.execute: none yet", os.execute(), false)
+check("os.execute(): a shell", os.execute(), true)
+check("  a command", table.concat({tostring(os.execute("true"))}), "true")
+do local ok, how, code = os.execute("exit 3"); check("  exit 3", tostring(ok) .. " " .. how .. " " .. code, "nil exit 3") end
+do local f = io.popen("echo hi; echo there"); check("io.popen to read", f:read("a"), "hi\nthere\n"); check("  close: true", f:close(), true) end
+do local f = io.popen("cat > /ram/pw", "w"); f:write("written"); f:close(); local g = io.open("/ram/pw"); check("io.popen to write", g:read("a"), "written"); g:close(); os.remove("/ram/pw") end
+do local ok, how, code = io.popen("exit 5"):close(); check("  the code of its close", tostring(ok) .. " " .. how .. " " .. code, "nil exit 5") end
+do local a, b = io.popen("for i in 1 2 3; do echo $i; done"), io.popen("echo two"); check("  two at once", b:read("l") .. a:read("a"), "two1\n2\n3\n"); a:close(); b:close() end
 local n = os.tmpname()
 check("os.tmpname in /ram", n:sub(1, 9), "/ram/lua_")
 local f = assert(io.open(n, "w"))

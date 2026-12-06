@@ -84,7 +84,7 @@ int sh_glob(const char *pattern, struct sh_arena *ar, char **out, int max)
 		const char *e = strchr(s, '/');
 		size_t n = e ? (size_t)(e - s) : strlen(s);
 		if (G.nparts == PARTS) return 0;
-		G.part[G.nparts++] = sh_strndup(ar, s, n);
+		if (!(G.part[G.nparts++] = sh_strndup(ar, s, n))) return 0;
 		s += n;
 		while (*s == '/') s++;
 	}

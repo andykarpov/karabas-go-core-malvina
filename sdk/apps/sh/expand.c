@@ -130,6 +130,7 @@ static int emit(struct buf *b, size_t s, size_t e, struct sh_arena *ar, char **o
 	for (size_t k = s; k < e; k++) if (!(b->f[k] & FQ) && strchr("*?[", b->c[k])) pat = 1;
 	if (pat) {
 		char *p = sh_alloc(ar, 2 * (e - s) + 1);
+		if (!p) return -2;
 		size_t m = 0;
 		for (size_t k = s; k < e; k++) {
 			if ((b->f[k] & FQ) && strchr("*?[]\\", b->c[k])) p[m++] = '\\';
@@ -137,11 +138,11 @@ static int emit(struct buf *b, size_t s, size_t e, struct sh_arena *ar, char **o
 		}
 		p[m] = 0;
 		int got = sh_glob(p, ar, out + n, SH_MAXARGS - n);
-		if (got > 0) return n + got;
+		if (got > 0) { for (int k = 0; k < got; k++) if (!out[n + k]) return -2; return n + got; }
 	}
 	if (n >= SH_MAXARGS) return -1;
 	out[n] = sh_strndup(ar, b->c + s, e - s);
-	return n + 1;
+	return out[n] ? n + 1 : -2;
 }
 
 int sh_expand(const char *const *words, int nw, const struct sh_env *env, struct sh_arena *ar, char ***out, const char **err)
@@ -150,6 +151,7 @@ int sh_expand(const char *const *words, int nw, const struct sh_env *env, struct
 	int n = 0;
 	struct buf b = { 0, 0, 0, 0, 0 };
 	*err = 0;
+	if (!v) { *err = "out of memory"; return -1; }
 	for (int w = 0; w < nw && n >= 0; w++) {
 		int at;
 		b.n = 0;
@@ -168,8 +170,9 @@ int sh_expand(const char *const *words, int nw, const struct sh_env *env, struct
 		}
 		if (n >= 0 && !made && hadq && !at) {
 			if (n >= SH_MAXARGS) n = -1;
-			else v[n++] = sh_strndup(ar, "", 0);
+			else if (!(v[n++] = sh_strndup(ar, "", 0))) n = -2;
 		}
+		if (n == -2) *err = "out of memory";
 		if (n < 0 && !*err) *err = "too many arguments";
 	}
 	free(b.c);
@@ -188,7 +191,7 @@ char *sh_expand1(const char *word, const struct sh_env *env, struct sh_arena *ar
 	char *r = 0;
 	if (scan(word, env, &b, &at, err) >= 0) {
 		if (b.nomem) *err = "out of memory";
-		else r = sh_strndup(ar, b.c ? b.c : "", b.n);
+		else if (!(r = sh_strndup(ar, b.c ? b.c : "", b.n))) *err = "out of memory";
 	}
 	free(b.c);
 	free(b.f);

@@ -315,7 +315,9 @@ static void key(const struct mv_event *e)
 
 int main(int argc, char **argv)
 {
-	if (argc < 2) return 1;
+	static const char *const shell[] = { "sh", 0 };      /* no program named: the shell (О5.5) */
+	const char *const *prog = argc < 2 ? shell : (const char *const *)argv + 1;
+	const char *path = argc < 2 ? "/disk/System/Bin/sh.mvx" : argv[1];
 	self = mv_task_self();
 	int cols = 80, rows = 25;
 	wpx = 2 * PAD + cols * CW + SB;
@@ -340,7 +342,7 @@ int main(int argc, char **argv)
 	int32_t slave;
 	if (mv_pty_open(&master, &slave)) return 4;
 	tell_size();
-	struct mv_exec x = { sizeof x, argv[1], (const char *const *)argv + 1, 0, 0, { slave, slave, slave }, 0, MV_PRI_NORMAL, { 0 } };
+	struct mv_exec x = { sizeof x, path, prog, 0, 0, { slave, slave, slave }, 0, MV_PRI_NORMAL, { 0 } };
 	mv_tid_t child = mv_exec(&x);
 	if (child < 0) return 5;
 	struct mv_tty t = { sizeof t, 0, 0, 0, 0 };

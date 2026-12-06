@@ -88,6 +88,9 @@ struct p {
 	int depth;
 	int status;                     /* SH_OK, or the first SH_MORE / SH_ERR */
 	char *w;                        /* a word being read (as long as the text: one malloc a parse) */
+	const char **wv;                /* the words of one command being gathered (grown; not on the stack: a
+	                                   command is nested in if / while / for, 16 deep) */
+	int wcap;
 	const char *err;
 	int errline;
 };
@@ -172,6 +175,7 @@ static void lex(struct p *P, struct tok *t)
 	}
 	t->type = T_WORD;
 	t->text = sh_strndup(P->ar, w, n);
+	if (!t->text) { t->type = T_BAD; t->text = "out of memory"; }
 	P->i = i;
 }
 
@@ -226,7 +230,9 @@ static void blank_lines(struct p *P) { while (peek(P)->type == T_NL) next(P); }
 
 static struct sh_node *node(struct p *P, int type, int line)
 {
+	static struct sh_node junk;             /* no memory: told, the tree is not used */
 	struct sh_node *n = sh_alloc(P->ar, sizeof *n);
+	if (!n) { fail(P, SH_ERR, "out of memory", line); n = &junk; }
 	memset(n, 0, sizeof *n);
 	n->type = type;
 	n->line = line;
@@ -249,20 +255,45 @@ static struct sh_node *body(struct p *P)        /* a list that must not be empty
 	return n;
 }
 
+/* words[n] = w; 0, or -1 told */
+static int push_word(struct p *P, int n, const char *w, int line)
+{
+	if (n == SH_MAXARGS) { fail(P, SH_ERR, "too many words", line); return -1; }
+	if (n == P->wcap) {
+		int cap = P->wcap ? P->wcap * 2 : 16;
+		const char **v = realloc(P->wv, sizeof *v * (size_t)cap);
+		if (!v) { fail(P, SH_ERR, "out of memory", line); return -1; }
+		P->wv = v;
+		P->wcap = cap;
+	}
+	P->wv[n] = w;
+	return 0;
+}
+static const char **words_copy(struct p *P, int n)
+{
+	static const char *junk[1];
+	const char **v = sh_alloc(P->ar, sizeof *v * (size_t)(n + 1));
+	if (!v) { fail(P, SH_ERR, "out of memory", 0); return junk; }
+	if (n) memcpy(v, P->wv, sizeof *v * (size_t)n);
+	v[n] = 0;
+	return v;
+}
+
 static struct sh_node *simple(struct p *P)
 {
 	int line = peek(P)->line;
-	const char *words[SH_MAXARGS];
 	int n = 0;
 	struct sh_redir *first = 0, **tail = &first;
 	for (;;) {
 		struct tok *t = peek(P);
 		if (t->type == T_WORD) {
-			if (n == SH_MAXARGS) { fail(P, SH_ERR, "too many words", t->line); return 0; }
-			words[n++] = t->text;
+			if (push_word(P, n, t->text, t->line)) return 0;
+			n++;
 			next(P);
 		} else if (t->type == T_REDIR) {
+			static struct sh_redir junk;
 			struct sh_redir *r = sh_alloc(P->ar, sizeof *r);
+			if (!r) { fail(P, SH_ERR, "out of memory", t->line); r = &junk; }
 			memset(r, 0, sizeof *r);
 			r->fd = t->fd;
 			r->op = t->op;
@@ -281,9 +312,7 @@ static struct sh_node *simple(struct p *P)
 	if (!n && !first) { unexpected(P); return 0; }
 	struct sh_node *c = node(P, N_CMD, line);
 	c->argc = n;
-	c->argv = sh_alloc(P->ar, sizeof *c->argv * (size_t)(n + 1));
-	memcpy(c->argv, words, sizeof *words * (size_t)n);
-	c->argv[n] = 0;
+	c->argv = words_copy(P, n);
 	c->redir = first;
 	return c;
 }
@@ -332,21 +361,18 @@ static struct sh_node *command(struct p *P)
 			next(P);
 			blank_lines(P);
 			if (is_word(P, "in")) {
-				const char *w[SH_MAXARGS];
 				int c = 0;
 				n->in = 1;
 				next(P);
 				while (peek(P)->type == T_WORD) {
-					if (c == SH_MAXARGS) { fail(P, SH_ERR, "too many words", line); return 0; }
-					w[c++] = peek(P)->text;
+					if (push_word(P, c, peek(P)->text, line)) return 0;
+					c++;
 					next(P);
 				}
 				if (peek(P)->type != T_SEMI && peek(P)->type != T_NL) { unexpected(P); return 0; }
 				next(P);
 				n->nwords = c;
-				n->words = sh_alloc(P->ar, sizeof *w * (size_t)(c + 1));
-				memcpy(n->words, w, sizeof *w * (size_t)c);
-				n->words[c] = 0;
+				n->words = words_copy(P, c);
 			} else if (peek(P)->type == T_SEMI) next(P);
 			if (expect(P, "do")) { n->b = body(P); expect(P, "done"); }
 		}
@@ -455,6 +481,7 @@ int sh_parse(const char *src, struct sh_arena *ar, struct sh_node **out, const c
 	struct sh_node *n = list(&P);
 	if (!P.status && peek(&P)->type != T_EOF) unexpected(&P);   /* a closing word at the top */
 	free(P.w);
+	free(P.wv);
 	*out = P.status ? 0 : n;
 	if (err) *err = P.err;
 	if (line) *line = P.errline;

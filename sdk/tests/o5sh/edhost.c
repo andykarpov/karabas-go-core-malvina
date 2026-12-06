@@ -131,6 +131,14 @@ int main(void)
 	eqs("  the bytes", E.line, "приЁве");
 	keys("\r");
 
+	/* a coloured prompt: its escapes take no column */
+	ed_start(&E, "\033[1;34m/disk>\033[0m ");
+	keys("ab");
+	screen("a coloured prompt", "/disk> ab", 9);
+	keys("\033[D");
+	screen("  left", "/disk> ab", 8);
+	keys("\r");
+
 	/* history */
 	ed_history_add(&E, "one");
 	ed_history_add(&E, "two");

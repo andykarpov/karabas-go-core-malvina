@@ -8,7 +8,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=$HERE/../../apps/sh
 mkdir -p "$B"
 CC="cc -std=c99 -D_DEFAULT_SOURCE -O1 -Wall -Wextra -Werror -I$SRC"
-$CC -o "$B/shhost" "$HERE/shhost.c" "$SRC/parse.c" "$SRC/expand.c" "$SRC/glob.c"
+$CC -o "$B/shhost" "$HERE/shhost.c" "$SRC/parse.c" "$SRC/expand.c" "$SRC/glob.c" -Wl,--wrap=malloc,--wrap=realloc
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
 mkdir "$T/d"
@@ -27,8 +27,8 @@ while IFS='|' read -r file expr name; do
 	if cmp -s "$SRC/$file" "$T/m/$file"; then echo "sh: mutant '$name' changed nothing"; missed=$((missed + 1)); continue; fi
 	n=$((n + 1))
 	rm -rf -- "${T:?}/d" && mkdir "$T/d"
-	if cc -std=c99 -D_DEFAULT_SOURCE -O1 -w -I"$T/m" -o "$T/mut" "$HERE/shhost.c" "$T/m/parse.c" "$T/m/expand.c" "$T/m/glob.c" 2>/dev/null \
-		&& timeout 10 "$T/mut" "$T/d" > /dev/null 2>&1 \
+	if cc -std=c99 -D_DEFAULT_SOURCE -O1 -w -I"$T/m" -o "$T/mut" "$HERE/shhost.c" "$T/m/parse.c" "$T/m/expand.c" "$T/m/glob.c" -Wl,--wrap=malloc,--wrap=realloc 2>/dev/null \
+		&& bash -c 'timeout 10 "$0" "$1" > /dev/null 2>&1' "$T/mut" "$T/d" 2>/dev/null \
 		&& cc -std=c99 -D_DEFAULT_SOURCE -O1 -w -I"$T/m" -I"$HERE/../../apps/term" -o "$T/mute" "$HERE/edhost.c" "$T/m/edit.c" "$HERE/../../apps/term/vt.c" 2>/dev/null \
 		&& bash -c 'timeout 10 "$0" > /dev/null 2>&1' "$T/mute" 2>/dev/null; then
 		echo "sh: mutant not caught: $name"; missed=$((missed + 1))

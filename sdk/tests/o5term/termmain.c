@@ -224,7 +224,43 @@ int32_t k_init_task(void *arg)
 	mv_sleep_us(100000);
 	check("  no terminal left", in_use(), 0);
 
-	/* 6. the session again: nothing more stays */
+	/* 6. the shell (О5.5): term.mvx with no program runs sh (PATH: /disk/System/Bin) */
+	mv_unlink("/disk/r.txt");
+	{
+		const char *av[] = { "term", 0 };
+		struct mv_exec x = { sizeof x, "/disk/term.mvx", av, 0, "/disk", { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
+		t = mv_exec(&x);
+	}
+	mv_sleep_us(2000000);
+	type("echo 42 > r.txt\n");
+	mv_sleep_us(500000);
+	check_s("sh in the terminal: a line run", slurp("/disk/r.txt"), "42\n");
+	type("echo lost");
+	emu("EMU KEYS 224 6 6u 224u\n");        /* Ctrl+C in a line */
+	mv_sleep_us(300000);
+	type("echo after >r.txt\n");
+	mv_sleep_us(500000);
+	check_s("  Ctrl+C in a line: a new one", slurp("/disk/r.txt"), "after\n");
+	type("for i in 1 2 3; do echo line $i; done\n");
+	mv_sleep_us(800000);
+	type("cd System; echo $PATH; nosuch\n");
+	mv_sleep_us(800000);
+	type("ec\t'Tab: the name' | cat\n");
+	mv_sleep_us(800000);
+	type("cat /disk/r.txt | wc");
+	mv_sleep_us(300000);
+	point(0, 0, 0, 0);
+	emu("EMU SHOTS 1 t4\n");
+	mv_sleep_us(100000);
+	emu("EMU KEYS 224 4 4u 224u\n");        /* Ctrl+A, Ctrl+K: the line gone */
+	emu("EMU KEYS 224 14 14u 224u\n");
+	mv_sleep_us(200000);
+	type("exit\n");
+	check("  exit: sh ends, the terminal too", ends(t, 3000000), 0);
+	mv_sleep_us(100000);
+	check("  no terminal left", in_use(), 0);
+
+	/* 7. the session again: nothing more stays */
 	t = term(0, 0, 0);
 	mv_sleep_us(1500000);
 	emu("EMU KEYS 224 7 7u 224u\n");

@@ -18,7 +18,7 @@ expand.c|s/((b.f\[k\] & FE) && is_blank(b.c\[k\]))/0/|no field splitting
 expand.c|s/if (name\[0\] == '@' && dq) put(b, ' ', FB);/if (0) put(b, ' ', FB);/|quoted $@ one field
 expand.c|s/if (n >= 0 && !made && hadq && !at) {/if (0) {/|empty quotes vanish
 expand.c|s/if ((b->f\[k\] & FQ) && strchr/if (0 \&\& strchr/|quoted stars not escaped in the pattern
-expand.c|s/if (got > 0) return n + got;/return n + got;/|no match drops the word
+expand.c|s/if (got > 0) {/if (1) {/|no match drops the word
 expand.c|s/if (dq && !strchr/if (0 \&\& !strchr/|backslash in double quotes eaten
 expand.c|s/{ \*err = "bad \${...}"; return -1; }/{ }/|bad braces accepted
 glob.c|s/FNM_PERIOD/0/|star matches dot files
@@ -40,3 +40,5 @@ edit.c|s/if (k == 1 && c\[0\]\[common - 1\] != '\/') insert(e, \" \", 1);/;/|no 
 edit.c|s/e->line\[b - 1\] == ';'/0/|after ; not a command
 edit.c|s/if (e->pos - p < want) return ED_NONE;/;/|half characters drawn
 edit.c|s/if (e->len + n > ED_LINE) return;/;/|no line limit
+parse.c|s/if (!n) { fail(P, SH_ERR, "out of memory", line); n = \&junk; }/;/|no memory: a node used
+edit.c|s/e->pcols = prompt_cols(prompt);/e->pcols = ncols(prompt, (int)strlen(prompt));/|escapes of the prompt as columns

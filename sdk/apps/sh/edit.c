@@ -12,6 +12,20 @@
 
 static int cont(char c) { return ((unsigned char)c & 0xC0) == 0x80; }
 static int ncols(const char *s, int n) { int k = 0; for (int i = 0; i < n; i++) k += !cont(s[i]); return k; }
+static int prompt_cols(const char *s)            /* ESC [ ... (colours) take no column */
+{
+	int k = 0;
+	while (*s) {
+		if (*s == 27 && s[1] == '[') {
+			s += 2;
+			while (*s && !(*s >= 0x40 && *s <= 0x7E)) s++;
+			if (*s) s++;
+			continue;
+		}
+		k += !cont(*s++);
+	}
+	return k;
+}
 static int byte_of(const char *s, int n, int col)          /* the byte where column col starts (n: none) */
 {
 	int k = 0;
@@ -79,7 +93,7 @@ void ed_free(struct ed *e)
 void ed_start(struct ed *e, const char *prompt)
 {
 	e->prompt = prompt;
-	e->pcols = ncols(prompt, (int)strlen(prompt));
+	e->pcols = prompt_cols(prompt);
 	e->len = e->pos = e->off = 0;
 	e->line[0] = 0;
 	e->esc = 0;

@@ -15,12 +15,19 @@
 #define LUA_PATH_DEFAULT "/disk/System/Lua/?.lua;/disk/System/Lua/?/init.lua;./?.lua;./?/init.lua"
 #define LUA_CPATH_DEFAULT ""
 
-/* os: tmpname in /ram; setlocale knows "C" only (the system's locale is C, correction 31); os.execute: О5.5 */
+/* os: tmpname in /ram; setlocale knows "C" only (the system's locale is C, correction 31); os.execute and
+ * io.popen run /disk/System/Bin/sh -c (О5.5) */
 #define LUA_TMPNAMBUFSIZE 32
 int __mv_lua_tmpnam(char *b);
 #define lua_tmpnam(b, e) { e = __mv_lua_tmpnam(b); }
 #define setlocale __mv_lua_setlocale
-#define l_system(cmd) ((cmd) == NULL ? 0 : -1)
+int __mv_lua_system(const char *cmd);
+#define l_system(cmd) __mv_lua_system(cmd)
+struct lua_State;
+void *__mv_lua_popen(struct lua_State *L, const char *cmd, const char *mode);
+int __mv_lua_pclose(struct lua_State *L, void *f);
+#define l_popen(L, c, m) ((FILE *)__mv_lua_popen(L, c, m))
+#define l_pclose(L, f) __mv_lua_pclose(L, (void *)(f))
 
 /* lua.c: a line of the terminal; Ctrl+C at the prompt gives a new one (the read ends with EINTR) */
 int __mv_lua_readline(char *b, int n, const char *prompt);
