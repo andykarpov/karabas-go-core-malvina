@@ -99,7 +99,7 @@ def desk(ref, D, IC, fonts, val, titles=None):
     ref[564:596] = strip
     napps = int(val['DESKDOCK'][0])         # correction 54: minimised windows go into their program's icon
     n = napps + 1
-    w = 12 + 32 * n + 6 + 12               # О4.8: 32 high, icons 24 (sketch o4-dock-small.png A)
+    w = 8 + 32 * n + 8 + 8                 # О4.8: 32 high, icons 24 (sketch o4-dock-small.png A); О6.1: margins 8, the line in an 8 gap
     x0, y = (W - w) // 2, 564
     a = D['DOCK_A']
     fill_a(ref, x0 + 1, y + 1, w - 2, 30, D['DOCK'], a)
@@ -107,15 +107,15 @@ def desk(ref, D, IC, fonts, val, titles=None):
     fill_a(ref, x0 + w - 1, y + 1, 1, 30, D['DOCK'], a)
     fill_a(ref, x0 + 1, y + 31, w - 2, 1, D['DOCK'], a)
     fill(ref, x0 + 1, y, w - 2, 1, D['DOCK_LINE'])
-    x = x0 + 12
+    x = x0 + 8
     own = val.get('DESKICONS')       # a program's own 24 x 24 (its 48 halved, half48) or None: the common one
     for k in range(napps):
         blend(ref, own[k] if own and own[k] is not None else IC['win'], x + 4, y + 3)
         fill(ref, x + 14, y + 27, 4, 2, D['DOCK_DOT'])
         x += 32
     if napps:                       # no programs: no line, only the trash
-        fill(ref, x + 1, y + 6, 1, 20, D['DOCK_LINE'])
-    x += 6
+        fill(ref, x + 4, y + 6, 1, 20, D['DOCK_LINE'])
+    x += 8
     blend(ref, IC['trash'], x + 4, y + 3)
 
 

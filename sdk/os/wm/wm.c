@@ -727,6 +727,8 @@ static void deco_hot(void)
 #define DOCK_Y (SH - 36)                 /* О4.8 (sketch o4-dock-small.png A): 32 high, icons 24 (was 56, 40) */
 #define DOCK_H 32
 #define ITEM 32
+#define DOCK_M 8                        /* О6.1 (correction 61, the user on the board): even cells - margins 8, */
+#define DOCK_G 8                        /* the line in the middle of an 8 gap before the trash */
 #define FIELD_Y1 (DOCK_Y - 4)           /* the field: TOPH .. 560, 800 x 536 */
 #define DISK_X (SW - 44)                /* the volume's icon: its middle; its top at y 40 */
 static int desk_on;
@@ -868,10 +870,10 @@ static void label_at(int32_t cx, int32_t y, const char *s)   /* an icon's name: 
 static void dock_draw(void)             /* the Dock: a program each (a dot: running; its windows minimised into it), a line, the trash */
 {
 	mv_copy(base, 0, DOCK_Y, strip, &(mv_rect_t){ 0, 0, SW, DOCK_H });
-	int32_t n = napps + 1, max = (SW - 30) / ITEM;   /* more than fit: the last ones not shown (later: scrolled) */
+	int32_t n = napps + 1, max = (SW - 2 * DOCK_M - DOCK_G) / ITEM;   /* more than fit: the last ones not shown (later: scrolled) */
 	if (n > max) n = max;
 	dock_n = n;
-	dock_w = 12 + ITEM * n + 6 + 12;
+	dock_w = DOCK_M + ITEM * n + DOCK_G + DOCK_M;
 	dock_x0 = (SW - dock_w) / 2;
 	int32_t x0 = dock_x0, y = DOCK_Y, w = dock_w;
 	mv_color_t a = (mv_color_t)DESK_DOCK_A << 24 | (DESK_DOCK & 0xFFFFFFu);
@@ -880,25 +882,25 @@ static void dock_draw(void)             /* the Dock: a program each (a dot: runn
 	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + w - 1), (int16_t)(y + 1), 1, DOCK_H - 2 }, a);
 	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)(y + DOCK_H - 1), (int16_t)(w - 2), 1 }, a);
 	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)y, (int16_t)(w - 2), 1 }, DESK_DOCK_LINE);
-	int32_t x = x0 + 12;
+	int32_t x = x0 + DOCK_M;
 	for (int k = 0; k < napps && k < n - 1; k++, x += ITEM) {
 		mv_surface_t *ic = app_icon(apps[k].proc);
 		if (ic) mv_blend(base, x + 4, y + 3, ic, &(mv_rect_t){ 0, 48, 24, 24 });
 		else icon_at(IC_WIN, DESK_WIN_N, x + 4, y + 3);
 		mv_fill(base, &(mv_rect_t){ (int16_t)(x + 14), (int16_t)(y + 27), 4, 2 }, DESK_DOCK_DOT);
 	}
-	if (napps) mv_fill(base, &(mv_rect_t){ (int16_t)(x + 1), (int16_t)(y + 6), 1, DOCK_H - 12 }, DESK_DOCK_LINE);   /* no programs: only the trash */
-	x += 6;
+	if (napps) mv_fill(base, &(mv_rect_t){ (int16_t)(x + DOCK_G / 2), (int16_t)(y + 6), 1, DOCK_H - 12 }, DESK_DOCK_LINE);   /* no programs: only the trash */
+	x += DOCK_G;
 	icon_at(IC_TRASH, DESK_TRASH_N, x + 4, y + 3);
 	rect_add(&dmg, &(struct brect){ 0, DOCK_Y, SW, DOCK_Y + DOCK_H });
 }
 /* the Dock's item at (x, y): 0 .. napps - 1 a program, 200 the trash, -1 none */
 static int dock_at(int32_t x, int32_t y)
 {
-	if (!desk_on || y < DOCK_Y || y >= DOCK_Y + DOCK_H || x < dock_x0 + 12 || x >= dock_x0 + dock_w - 12) return -1;
-	int32_t k = (x - dock_x0 - 12) / ITEM, shown_apps = napps < dock_n - 1 ? napps : dock_n - 1;
+	if (!desk_on || y < DOCK_Y || y >= DOCK_Y + DOCK_H || x < dock_x0 + DOCK_M || x >= dock_x0 + dock_w - DOCK_M) return -1;
+	int32_t k = (x - dock_x0 - DOCK_M) / ITEM, shown_apps = napps < dock_n - 1 ? napps : dock_n - 1;
 	if (k < shown_apps) return (int)k;
-	int32_t x1 = x - dock_x0 - 12 - shown_apps * ITEM - 6;
+	int32_t x1 = x - dock_x0 - DOCK_M - shown_apps * ITEM - DOCK_G;
 	if (x1 < 0) return -1;
 	return x1 < ITEM ? 200 : -1;
 }
@@ -1611,8 +1613,8 @@ static void tip_check(void)
 	if (!f_r12) return;
 	int32_t sa = napps < dock_n - 1 ? napps : dock_n - 1, c;
 	const char *name = "Корзина";
-	if (it < 100) { name = apps[it].name; c = dock_x0 + 12 + ITEM * it + ITEM / 2; }
-	else c = dock_x0 + 12 + ITEM * sa + 6 + ITEM / 2;
+	if (it < 100) { name = apps[it].name; c = dock_x0 + DOCK_M + ITEM * it + ITEM / 2; }
+	else c = dock_x0 + DOCK_M + ITEM * sa + DOCK_G + ITEM / 2;
 	int32_t tw = mv_text_width(f_r12, name, -1), w = tw + 12, x = c - tw / 2 - 6;
 	if (x + w > SW) x = SW - w;
 	if (x < 0) x = 0;

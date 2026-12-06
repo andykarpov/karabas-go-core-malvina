@@ -232,8 +232,8 @@ def main():
             for p in wins:
                 DC.window(ref, FD, ficons, b13, p)
             napps = int(val['DESKDOCK'][0])
-            x0 = (W - (12 + 32 * (napps + 1) + 6 + 12)) // 2
-            c = x0 + 12 + 32 * int(shot[2]) + 16
+            x0 = (W - (8 + 32 * (napps + 1) + 8 + 8)) // 2
+            c = x0 + 8 + 32 * int(shot[2]) + 16
             raw = bytes.fromhex(shot[3])
             tw = width(r12, raw)
             tx, ty, w = max(0, min(c - tw // 2 - 6, W - tw - 12)), 564 - 26, tw + 12
