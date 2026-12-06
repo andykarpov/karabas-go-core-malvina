@@ -903,9 +903,9 @@ $(O5L)/obj/%.o: $(LUASRC)/.ok os/lua/mvlua.h
 $(O5L)/obj/mvlua.o: os/lua/mvlua.c os/lua/mvlua.h $(LUASRC)/.ok $(KB)/exec.h $(KB)/dos.h
 	@mkdir -p $(O5L)/obj
 	$(CC) $(LUAFLAGS) -c -o $@ $<
-$(O5L)/lua.def: tools/luatable.py $(LUASRC)/.ok
+$(O5L)/lua.def: tools/luatable.py $(LUASRC)/.ok os/lib/lua.lock
 	@mkdir -p $(O5L)/tab
-	python3 tools/luatable.py $(LUASRC) $@ >/dev/null
+	python3 tools/luatable.py $(LUASRC) $@ --lock os/lib/lua.lock >/dev/null
 $(O5L)/tab/lua.imp: $(O5L)/lua.def tools/mklib.py
 	@python3 tools/mklib.py $< $(O5L)/tab --lock os/lib/lua.lock >/dev/null
 # no writable data (one copy for every process), then the library
@@ -940,6 +940,7 @@ $(O5L)/suite.mvx: $(O5LS)/suitemain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(K
 	$(LD) $(LDFLAGS) -o $(O5L)/suite.elf $(KOBJ) $(O5L)/suitemain.o $(O5L)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O5L)/suite.elf $@ --cross $(CROSS) >/dev/null
 o5lua: $(O5L)/o5lua.mvx $(O5L)/disk.img $(O5L)/suite.mvx $(EMU) $(O5LS)/suite.sh $(O5LS)/suite.txt
+	@$(O5LS)/luatable.sh $(LUASRC)
 	@$(O5LS)/run.sh $(O5L) $(EMU)
 	@$(O5LS)/suite.sh $(O5L) $(EMU) $(O5LS)/suite.txt o5lua-suite
 # О5.5: sh.mvx, the shell (apps/sh)
