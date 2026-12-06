@@ -110,6 +110,7 @@ check: all $(EMU)
 	@$(MAKE) -s o5vt
 	@$(MAKE) -s o5term
 	@$(MAKE) -s o5lua
+	@$(MAKE) -s o5shlang
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -922,6 +923,10 @@ $(O5L)/suite.mvx: $(O5LS)/suitemain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(K
 o5lua: $(O5L)/o5lua.mvx $(O5L)/disk.img $(O5L)/suite.mvx $(EMU) $(O5LS)/suite.sh $(O5LS)/suite.txt
 	@$(O5LS)/run.sh $(O5L) $(EMU)
 	@$(O5LS)/suite.sh $(O5L) $(EMU) $(O5LS)/suite.txt o5lua-suite
+# О5.5 o5shlang: the shell's language on the PC (apps/sh parse / expand / glob), its mutants
+o5shlang:
+	@tests/o5sh/sh.sh $(ROOT)/build/o5sh
+.PHONY: o5shlang
 # the long files too (a minute on the PC): on request, not in make check
 o5luafull: $(O5L)/suite.mvx $(O5L)/lua.mvx $(EMU) $(O5LS)/suite.sh $(O5LS)/suite_full.txt
 	@$(O5LS)/suite.sh $(O5L) $(EMU) $(O5LS)/suite_full.txt o5lua-full

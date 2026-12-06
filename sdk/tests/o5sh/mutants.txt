@@ -1,0 +1,27 @@
+parse.c|s/if (s\[i\] == '#') {/if (0) {/|no comments
+parse.c|s/if (!s\[i\]) { t->type = T_MORE;/if (!s[i]) { t->type = T_EOF;/|an open quote is the end
+parse.c|s/s\[i + 1\] == '&' ? T_AND : T_AMP/0 ? T_AND : T_AMP/|no &&
+parse.c|s/if (c == '>' && s\[i\] == '>') {/if (0) {/|no >>
+parse.c|s/++P->depth > SH_DEPTH/++P->depth > 1000/g|no depth limit
+parse.c|s/if (reserved(t->text)) { unexpected(P); return 0; }/{}/|a reserved word as a command
+parse.c|s/if (first->type != N_CMD) {/if (0) {/|a compound first in a pipeline
+parse.c|s/n->in = 1;/n->in = 0;/|for in lost
+parse.c|s/if (is_word(P, "elif")) {/if (is_word(P, "elifx")) {/|no elif
+parse.c|s/fail(P, SH_MORE, "the text ends too early", t->line); return; }/fail(P, SH_ERR, "x", t->line); return; }/|early end an error
+parse.c|s/"do", "done", 0 };/"do", 0 };/|done does not close
+parse.c|s/if (t->type == T_AMP) {/if (0) {/|no &
+parse.c|s/if (s\[i + 1\] == '\\n') { i += 2; P->line++; continue; }/if (0) { }/|a backslash newline kept
+expand.c|s/if (w\[0\] == '~'/if (0 \&\& w[0] == '~'/|no tilde
+expand.c|s/put(b, w\[i\], FQ);/put(b, w[i], 0);/|single quotes unprotected
+expand.c|s/unsigned char fl = dq ? FQ : FE;/unsigned char fl = FE;/|a quoted value split
+expand.c|s/((b.f\[k\] & FE) && is_blank(b.c\[k\]))/0/|no field splitting
+expand.c|s/if (name\[0\] == '@' && dq) put(b, ' ', FB);/if (0) put(b, ' ', FB);/|quoted $@ one field
+expand.c|s/if (n >= 0 && !made && hadq && !at) {/if (0) {/|empty quotes vanish
+expand.c|s/if ((b->f\[k\] & FQ) && strchr/if (0 \&\& strchr/|quoted stars not escaped in the pattern
+expand.c|s/if (got > 0) return n + got;/return n + got;/|no match drops the word
+expand.c|s/if (dq && !strchr/if (0 \&\& !strchr/|backslash in double quotes eaten
+expand.c|s/{ \*err = "bad \${...}"; return -1; }/{ }/|bad braces accepted
+glob.c|s/FNM_PERIOD/0/|star matches dot files
+glob.c|s/if (check && stat(path, &st) != 0) return;/(void)st;/|literal parts unchecked
+glob.c|s/qsort(out/if (0) qsort(out/|unsorted
+glob.c|s/if (at > len) path\[len\] = '\/';/;/|slash lost after opendir
