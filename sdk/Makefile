@@ -108,6 +108,7 @@ check: all $(EMU)
 	@$(MAKE) -s o5pipe
 	@$(MAKE) -s o5pty
 	@$(MAKE) -s o5vt
+	@$(MAKE) -s o5term
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -835,6 +836,31 @@ o4gfx: $(O4)/o4gfx.mvx $(EMU)
 o5vt:
 	@tests/o5term/vt.sh $(ROOT)/build/o5term
 .PHONY: o5vt
+O5M := $(ROOT)/build/o5term
+O5MS := tests/o5term
+TERMAPP := apps/term
+$(O5M)/term.mvx: $(TERMAPP)/term.c $(TERMAPP)/vt.c $(TERMAPP)/vt.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O5M)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(TERMAPP) -c -o $(O5M)/term.o $(TERMAPP)/term.c
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(TERMAPP) -c -o $(O5M)/vt.o $(TERMAPP)/vt.c
+	$(O2LD) -o $(O5M)/term.elf $(OP)/crt0.o $(O5M)/term.o $(O5M)/vt.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld
+	python3 tools/mkmvx2.py $(O5M)/term.elf $@ --name term --gui --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp >/dev/null
+$(O5M)/sessprog.mvx: $(O5MS)/sessprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O5M)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O5M)/sessprog.o $<
+	$(O2LD) -o $(O5M)/sessprog.elf $(OP)/crt0.o $(O5M)/sessprog.o $(OPIMP)
+	python3 tools/mkmvx2.py $(O5M)/sessprog.elf $@ --name sessprog --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
+$(O5M)/disk.img: $(O5MS)/mkimg.sh $(O5M)/term.mvx $(O5M)/sessprog.mvx $(wildcard fonts/*.mvf)
+	$(O5MS)/mkimg.sh $@ fonts $(O5M)/term.mvx $(O5M)/sessprog.mvx
+$(O5M)/o5term.mvx: $(O5MS)/termmain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h ld/mvx.ld
+	@mkdir -p $(O5M)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O5M)/termmain.o $(O5MS)/termmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(O5M)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O5M)/o5term.elf $(KOBJ) $(O5M)/termmain.o $(O5M)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O5M)/o5term.elf $@ --cross $(CROSS) >/dev/null
+o5term: $(O5M)/o5term.mvx $(O5M)/disk.img $(EMU) $(O5MS)/termcheck.py $(O4FS)/mvfdraw.py
+	@$(O5MS)/run.sh $(O5M) $(EMU)
+.PHONY: o5term
 # o5pty (О5.2): terminals: the line discipline in one process, programs on the slave end
 O5T := $(ROOT)/build/o5pty
 O5TS := tests/o5pty
