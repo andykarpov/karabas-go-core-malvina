@@ -109,6 +109,7 @@ check: all $(EMU)
 	@$(MAKE) -s o5pty
 	@$(MAKE) -s o5vt
 	@$(MAKE) -s o5term
+	@$(MAKE) -s o5lua
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -861,6 +862,56 @@ $(O5M)/o5term.mvx: $(O5MS)/termmain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KH
 o5term: $(O5M)/o5term.mvx $(O5M)/disk.img $(EMU) $(O5MS)/termcheck.py $(O4FS)/mvfdraw.py
 	@$(O5MS)/run.sh $(O5M) $(EMU)
 .PHONY: o5term
+
+# О5.4 (correction 56): the library lua (id 9) of Lua 5.4.9 (sdk/lua, unchanged), its SDK headers, lua.mvx
+O5L := $(ROOT)/build/o5lua
+O5LS := tests/o5lua
+LUASRC := lua/src
+LUASTACK ?= 81920
+LUAOBJ := $(patsubst $(LUASRC)/%.c,$(O5L)/obj/%.o,$(filter-out $(LUASRC)/lua.c $(LUASRC)/luac.c,$(wildcard $(LUASRC)/*.c))) $(O5L)/obj/mvlua.o
+LUAFLAGS = $(OSCFLAGS) -Wno-sign-compare -Ios/include -I$(KB) -I$(LUASRC) -include os/lua/mvlua.h
+$(O5L)/obj/%.o: $(LUASRC)/%.c os/lua/mvlua.h
+	@mkdir -p $(O5L)/obj
+	$(CC) $(LUAFLAGS) -c -o $@ $<
+$(O5L)/obj/mvlua.o: os/lua/mvlua.c os/lua/mvlua.h $(KB)/exec.h $(KB)/dos.h
+	@mkdir -p $(O5L)/obj
+	$(CC) $(LUAFLAGS) -c -o $@ $<
+$(O5L)/lua.def: tools/luatable.py $(LUASRC)/lua.h $(LUASRC)/lauxlib.h $(LUASRC)/lualib.h
+	@mkdir -p $(O5L)/tab
+	python3 tools/luatable.py $(LUASRC) $@ >/dev/null
+$(O5L)/tab/lua.imp: $(O5L)/lua.def tools/mklib.py
+	@python3 tools/mklib.py $< $(O5L)/tab --lock os/lib/lua.lock >/dev/null
+# the sources as imported (SHA256SUMS), no writable data (one copy for every process), then the library
+$(O5L)/lualib.mvx: $(O5L)/tab/lua.imp $(LUAOBJ) $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld lua/SHA256SUMS
+	@cd lua && sha256sum --quiet -c SHA256SUMS
+	$(CC) $(ARCH) -Ios/include -c -o $(O5L)/lua_table.o $(O5L)/tab/lua_table.S
+	$(O2LD) -e 0 -o $(O5L)/lualib.elf $(O5L)/lua_table.o $(LUAOBJ) $(O2)/c_imports.ld $(KB)/exec_imports.ld $(KB)/dos_imports.ld
+	@$(CROSS)size -A $(O5L)/lualib.elf | awk '$$1 ~ /^\.(data|bss|sdata|sbss)/ && $$2 > 0 { print "lua: writable data in " $$1 ": " $$2 " bytes"; bad = 1 } END { exit bad }'
+	python3 tools/mkmvx2.py $(O5L)/lualib.elf $@ --lib 9 --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --name lua --cross $(CROSS) >/dev/null
+# the SDK: Lua's headers with luaconf.h led by the ABI of correction 56
+$(KB)/lua/luaconf.h: $(LUASRC)/luaconf.h os/lua/mvlua.h $(LUASRC)/lua.h $(LUASRC)/lauxlib.h $(LUASRC)/lualib.h
+	@mkdir -p $(KB)/lua
+	cp $(LUASRC)/lua.h $(LUASRC)/lauxlib.h $(LUASRC)/lualib.h $(KB)/lua/
+	{ printf '/* Malvina OS (spec correction 56): the ABI of the library lua, then Lua 5.4.9 luaconf.h unchanged */\n#ifndef LUA_USE_C89\n#define LUA_USE_C89 1\n#endif\n'; cat $(LUASRC)/luaconf.h; } > $@
+$(O5L)/lua.mvx: $(LUASRC)/lua.c os/lua/luaprog.c os/lua/mvlua.h $(O5L)/tab/lua.imp $(KB)/lua/luaconf.h $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
+	$(CC) $(LUAFLAGS) -c -o $(O5L)/luamain.o $(LUASRC)/lua.c
+	$(CC) $(LUAFLAGS) -c -o $(O5L)/luaprog.o os/lua/luaprog.c
+	$(O2LD) -o $(O5L)/lua.elf $(OP)/crt0.o $(O5L)/luamain.o $(O5L)/luaprog.o $(OPIMP) $(O5L)/tab/lua_imports.ld
+	python3 tools/mkmvx2.py $(O5L)/lua.elf $@ --name lua --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp >/dev/null
+lualib: $(O5L)/lualib.mvx $(O5L)/lua.mvx
+.PHONY: lualib
+$(O5L)/pack.pak: $(O2)/c.mvx $(O5L)/lualib.mvx tools/mkpack.py
+	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx lua.lib=$(O5L)/lualib.mvx >/dev/null
+$(O5L)/disk.img: $(O5LS)/mkimg.sh $(O5L)/lua.mvx $(O5LS)/smoke.lua $(O5LS)/deep.lua $(O5LS)/cost.lua $(O5LS)/mini.lua $(O5LS)/lib/mvtest.lua
+	$(O5LS)/mkimg.sh $@ $(O5L)/lua.mvx $(O5LS)
+$(O5L)/o5lua.mvx: $(O5LS)/luamain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O5L)/luamain.o $(O5LS)/luamain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O5L)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O5L)/o5lua.elf $(KOBJ) $(O5L)/luamain.o $(O5L)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O5L)/o5lua.elf $@ --cross $(CROSS) >/dev/null
+o5lua: $(O5L)/o5lua.mvx $(O5L)/disk.img $(EMU)
+	@$(O5LS)/run.sh $(O5L) $(EMU)
+.PHONY: o5lua
 # o5pty (О5.2): terminals: the line discipline in one process, programs on the slave end
 O5T := $(ROOT)/build/o5pty
 O5TS := tests/o5pty
