@@ -109,9 +109,11 @@ def desk(ref, D, IC, fonts, val, titles=None):
     fill(ref, x0 + 1, y, w - 2, 1, D['DOCK_LINE'])
     x = x0 + 8
     own = val.get('DESKICONS')       # a program's own 24 x 24 (its 48 halved, half48) or None: the common one
+    dots = val.get('DESKDOTS')       # О6.1: a pin not running has no dot (None: all running)
     for k in range(napps):
         blend(ref, own[k] if own and own[k] is not None else IC['win'], x + 4, y + 3)
-        fill(ref, x + 14, y + 27, 4, 2, D['DOCK_DOT'])
+        if dots is None or dots[k]:
+            fill(ref, x + 14, y + 27, 4, 2, D['DOCK_DOT'])
         x += 32
     if napps:                       # no programs: no line, only the trash
         fill(ref, x + 4, y + 6, 1, 20, D['DOCK_LINE'])

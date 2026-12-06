@@ -105,6 +105,7 @@ check: all $(EMU)
 	@$(MAKE) -s o4menu
 	@$(MAKE) -s o6menu
 	@$(MAKE) -s o6sys
+	@$(MAKE) -s o6dock
 	@$(MAKE) -s o4tab
 	@$(MAKE) -s o4ui
 	@$(MAKE) -s o5pipe
@@ -1103,3 +1104,17 @@ o6sys: $(O4)/o6sys.mvx $(O4)/o6sys.img $(EMU) $(O6YS)/syscheck.py $(O6MS)/menuch
 	@$(O6YS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/sysmain.o $(O4)/sysblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/o6sys.img
 .PHONY: o6sys
+# О6.1 o6dock: the programs pinned in the Dock (tests/o6dock)
+O6DS    := tests/o6dock
+$(O4)/o6dock.mvx: $(O6DS)/dockmain.c tests/o3fs/blobs.S $(O4)/tabpack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/dockmain.o $(O6DS)/dockmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/tabpack.pak"' -c -o $(O4)/dockblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o6dock.elf $(KOBJ) $(O4)/dockmain.o $(O4)/dockblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o6dock.elf $@ --cross $(CROSS) >/dev/null
+$(O4)/o6dock.img: $(O6DS)/mkimg.sh $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx $(wildcard fonts/*.mvf)
+	$(O6DS)/mkimg.sh $@ fonts $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx
+o6dock: $(O4)/o6dock.mvx $(O4)/o6dock.img $(EMU) $(O6DS)/dockcheck.py $(O6MS)/menucheck6.py $(O4MS)/menucheck.py $(O4KS)/deskcheck.py $(O4TS)/tabcheck.py $(O4FS)/mvfdraw.py
+	@$(O6DS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/dockmain.o $(O4)/dockblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/o6dock.img
+.PHONY: o6dock

@@ -115,6 +115,8 @@ static int press_win = -1;              /* a frame's button pressed in it */
 static mv_surface_t *base;              /* О4.7: the desktop drawn (the desktop's section below) */
 static int desk_on;
 static void mini_out(int i);
+static void pins_load(void);
+static void pins_free(void);
 static void desk_draw_all(void);
 static void minimise(int i);
 static void app_raise(mv_tid_t p);
@@ -743,9 +745,21 @@ enum { IC_LOGO = 0, IC_DISK = 20, IC_WIN = 52, IC_TRASH = 76 };   /* rows of 'ic
 static mv_font_t *f_r13, *f_b12, *f_r12;
 static int bar_dirty, dock_dirty;
 static int32_t bar_minute = -1;
-struct dapp { mv_tid_t proc; char name[32]; };
-static struct dapp apps[WMAX];          /* the Dock's programs, in the order their first window came */
+struct dapp { mv_tid_t proc; char name[32]; int8_t pin; };   /* pin: its place in pins[], -1: not pinned; proc 0: a pin not running */
+#define PIN_MAX 16
+static struct dapp apps[WMAX + PIN_MAX];   /* the Dock's programs: the pinned ones (dock.cfg's order), then the others in the order their first window came */
 static int napps;
+const void *const __mv_wm_apps = apps;  /* the tests: the Dock's items (struct dapp), their number */
+const int *const __mv_wm_napps = &napps;
+/* О6.1 (OS-API 61): the programs pinned in the Dock, /disk/System/Settings/dock.cfg ("pin = <path>" a line, the server writes it) */
+static struct pin {
+	char path[48], name[32];
+	mv_surface_t *ic;               /* 24 x 24 ARGB4444 from the file's 48 x 48 (as a running one's), 0: the common icon */
+	uint8_t present;                /* the file is an MVX2 program (a missing one stays in dock.cfg, not shown) */
+	uint8_t start;                  /* started from the Dock: its slot in sys_run_tid + 1 (no second start until its window) */
+} pins[PIN_MAX];
+static int sys_lit;                     /* the server's menu open is the sign's (it lit), not a Dock program's */
+static int npins, pins_ok;              /* pins_ok: dock.cfg read (or none yet): it may be written */
 static uint8_t minis[WMAX];             /* minimised windows, in the order they were (correction 54: not in the Dock; its
                                          * program's icon brings the last one back) */
 static int nmini;
@@ -759,6 +773,7 @@ int32_t __mv_wm_clock_delta;            /* the tests: added to mv_clock (a fixed
 const uint8_t *__mv_proc_icon(mv_tid_t p);
 static struct { mv_tid_t proc; mv_surface_t *s; } ics[WMAX];
 static uint8_t ic_tmp[MVX2_ICON_BYTES];
+static void half24(const uint8_t *ic, uint8_t *h);
 static mv_surface_t *app_icon(mv_tid_t p)
 {
 	int free_k = -1;
@@ -775,11 +790,19 @@ static mv_surface_t *app_icon(mv_tid_t p)
 	if (src && (s = mv_surface_new(48, 72, MV_FMT_ARGB4444, MV_SURF_CLEAR)) != 0) {
 		mv_put(s, 0, 0, ic_tmp, 48, 48, 96, MV_FMT_ARGB4444);
 		uint8_t *h = ic_tmp + 48 * 48 * 2;      /* the 40 x 40's place: the Dock's 24 x 24 made there */
+		half24(ic_tmp, h);
+		mv_put(s, 0, 48, h, 24, 24, 48, MV_FMT_ARGB4444);
+	}
+	ics[free_k].proc = p; ics[free_k].s = s;
+	return s;
+}
+static void half24(const uint8_t *ic, uint8_t *h)   /* a 48 x 48 ARGB4444 (big-endian) halved into 24 x 24 */
+{
 		for (int y = 0; y < 24; y++)
 			for (int x = 0; x < 24; x++) {
 				uint32_t sa = 0, sc[3] = { 0, 0, 0 };
 				for (int k = 0; k < 4; k++) {
-					const uint8_t *q = ic_tmp + ((2 * y + (k >> 1)) * 48 + 2 * x + (k & 1)) * 2;
+					const uint8_t *q = ic + ((2 * y + (k >> 1)) * 48 + 2 * x + (k & 1)) * 2;
 					uint32_t a = q[0] >> 4;
 					sa += a; sc[0] += (q[0] & 15) * a; sc[1] += (q[1] >> 4) * a; sc[2] += (q[1] & 15) * a;
 				}
@@ -787,10 +810,6 @@ static mv_surface_t *app_icon(mv_tid_t p)
 				if (sa) v = (sa + 2) / 4 << 12 | (sc[0] + sa / 2) / sa << 8 | (sc[1] + sa / 2) / sa << 4 | (sc[2] + sa / 2) / sa;
 				h[(y * 24 + x) * 2] = (uint8_t)(v >> 8); h[(y * 24 + x) * 2 + 1] = (uint8_t)v;
 			}
-		mv_put(s, 0, 48, h, 24, 24, 48, MV_FMT_ARGB4444);
-	}
-	ics[free_k].proc = p; ics[free_k].s = s;
-	return s;
 }
 static void icon_drop(mv_tid_t p)       /* its last window gone: its icon too */
 {
@@ -800,29 +819,52 @@ static void icon_drop(mv_tid_t p)       /* its last window gone: its icon too */
 }
 
 static int dockable(const struct win *w) { return w->owner && !(w->flags & MV_WIN_NOFOCUS) && (w->shown || w->mini); }
-static void dock_update(void)           /* the programs with windows: new ones at the end, gone ones out */
+int32_t __mv_proc_path(mv_tid_t p, char *buf, uint32_t n);
+static int path_eq(const char *a, const char *b)   /* FAT: the letters' case does not matter (ASCII) */
 {
-	int n = 0;
-	for (int k = 0; k < napps; k++) {
-		int has = 0;
-		for (int i = 0; i < WMAX && !has; i++) has = dockable(&wins[i]) && wins[i].owner == apps[k].proc;
-		if (has) apps[n++] = apps[k];
+	for (;; a++, b++) {
+		char x = *a >= 'a' && *a <= 'z' ? (char)(*a - 32) : *a, y = *b >= 'a' && *b <= 'z' ? (char)(*b - 32) : *b;
+		if (x != y) return 0;
+		if (!x) return 1;
 	}
-	if (n != napps) dock_dirty = 1;
-	napps = n;
-	for (int i = 0; i < WMAX; i++) {
-		if (!dockable(&wins[i])) continue;
-		int k;
-		for (k = 0; k < napps && apps[k].proc != wins[i].owner; k++) ;
-		if (k < napps) continue;
-		apps[napps].proc = wins[i].owner;
-		mv_forbid();
-		strncpy(apps[napps].name, __mv_alive(wins[i].owner) ? K_PUB->tasks[wins[i].owner & 0xFF].name : "", sizeof apps[0].name - 1);
-		mv_permit();
-		apps[napps].name[sizeof apps[0].name - 1] = 0;
-		napps++;
-		dock_dirty = 1;
-	}
+}
+static int pin_find(const char *path) { for (int i = 0; i < npins; i++) if (path_eq(pins[i].path, path)) return i; return -1; }
+static int pin_of(mv_tid_t p)           /* the pin of a running program, -1 */
+{
+	char b[48];
+	if (!npins || __mv_proc_path(p, b, sizeof b) < 0) return -1;
+	int i = pin_find(b);
+	return i >= 0 && pins[i].present ? i : -1;
+}
+static void dock_update(void)           /* pinned first (running or not), then the programs with windows: new ones at the end, gone ones out */
+{
+	static struct dapp n[WMAX + PIN_MAX];
+	memset(n, 0, sizeof n);                 /* compared whole below: no stray bytes */
+	int m = 0;
+	for (int i = 0; i < npins; i++)
+		if (pins[i].present) { n[m].proc = 0; n[m].pin = (int8_t)i; memcpy(n[m].name, pins[i].name, sizeof n[m].name); m++; }
+	int pinned = m;
+	for (int pass = 0; pass < 2; pass++)    /* the ones already there in their order, then the new ones */
+		for (int k = 0; k < (pass ? WMAX : napps); k++) {
+			mv_tid_t p = pass ? wins[k].owner : apps[k].proc;
+			if (!p || (pass && !dockable(&wins[k]))) continue;
+			int has = 0, j;
+			for (int i = 0; i < WMAX && !has; i++) has = dockable(&wins[i]) && wins[i].owner == p;
+			for (j = 0; j < m && n[j].proc != p; j++) ;
+			if (!has || j < m) continue;
+			int q = pin_of(p);
+			for (j = 0; j < pinned && !(n[j].pin == q && !n[j].proc); j++) ;
+			if (q >= 0 && j < pinned) { n[j].proc = p; pins[q].start = 0; continue; }   /* its pin: there (a second copy: on its own) */
+			n[m].proc = p; n[m].pin = -1;
+			mv_forbid();
+			strncpy(n[m].name, __mv_alive(p) ? K_PUB->tasks[p & 0xFF].name : "", sizeof n[m].name - 1);
+			mv_permit();
+			n[m].name[sizeof n[m].name - 1] = 0;
+			m++;
+		}
+	if (m != napps || memcmp(n, apps, sizeof n[0] * (size_t)m)) dock_dirty = 1;
+	memcpy(apps, n, sizeof n[0] * (size_t)m);
+	napps = m;
 }
 static void mini_out(int i)             /* no longer in the Dock's minimised windows */
 {
@@ -849,7 +891,7 @@ static void bar_draw(void)              /* the top bar: the sign, the focused pr
 	fonts_desk();
 	mv_fill(base, &(mv_rect_t){ 0, 0, SW, TOPH - 1 }, DESK_BAR);
 	mv_fill(base, &(mv_rect_t){ 0, TOPH - 1, SW, 1 }, DESK_BAR_LINE);
-	if (mopen == 3) mv_fill(base, &(mv_rect_t){ 0, 0, 32, TOPH - 1 }, MENU_ACC);   /* О6.1: the menu at the sign open */
+	if (mopen == 3 && sys_lit) mv_fill(base, &(mv_rect_t){ 0, 0, 32, TOPH - 1 }, MENU_ACC);   /* О6.1: the menu at the sign open */
 	icon_at(IC_LOGO, DESK_LOGO_N, 6, 2);
 	const char *name = "";
 	if (focus >= 0 && wins[focus].owner)
@@ -891,10 +933,11 @@ static void dock_draw(void)             /* the Dock: a program each (a dot: runn
 	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)y, (int16_t)(w - 2), 1 }, DESK_DOCK_LINE);
 	int32_t x = x0 + DOCK_M;
 	for (int k = 0; k < napps && k < n - 1; k++, x += ITEM) {
-		mv_surface_t *ic = app_icon(apps[k].proc);
+		mv_surface_t *ic = apps[k].proc ? app_icon(apps[k].proc) : 0;
 		if (ic) mv_blend(base, x + 4, y + 3, ic, &(mv_rect_t){ 0, 48, 24, 24 });
+		else if (!apps[k].proc && pins[apps[k].pin].ic) mv_blend(base, x + 4, y + 3, pins[apps[k].pin].ic, &(mv_rect_t){ 0, 0, 24, 24 });   /* a pin not running: from its file */
 		else icon_at(IC_WIN, DESK_WIN_N, x + 4, y + 3);
-		mv_fill(base, &(mv_rect_t){ (int16_t)(x + 14), (int16_t)(y + 27), 4, 2 }, DESK_DOCK_DOT);
+		if (apps[k].proc) mv_fill(base, &(mv_rect_t){ (int16_t)(x + 14), (int16_t)(y + 27), 4, 2 }, DESK_DOCK_DOT);   /* running */
 	}
 	if (napps) mv_fill(base, &(mv_rect_t){ (int16_t)(x + DOCK_G / 2), (int16_t)(y + 6), 1, DOCK_H - 12 }, DESK_DOCK_LINE);   /* no programs: only the trash */
 	x += DOCK_G;
@@ -956,6 +999,7 @@ static int32_t desk_set(int on)
 		mv_put(icons, 0, IC_TRASH, desk_trash, DESK_TRASH_N, DESK_TRASH_N, DESK_TRASH_N * 2, MV_FMT_ARGB4444);
 		desk_on = 1;
 		fy0 = TOPH; fy1 = FIELD_Y1;
+		pins_load();                    /* О6.1: dock.cfg */
 		dock_update();
 		desk_draw_all();
 	} else {
@@ -966,6 +1010,8 @@ static int32_t desk_set(int on)
 		while (nmini) { struct win *w = &wins[minis[0]]; w->mini = 0; w->shown = 1; mini_out(minis[0]); }   /* no Dock: shown again */
 		update();                       /* the desktop no longer read from base */
 		free_later(base); free_later(strip); free_later(icons);
+		pins_free();
+		napps = 0;
 		base = strip = icons = 0;
 		rect_add(&dmg, &(struct brect){ 0, 0, SW, SH });
 	}
@@ -998,10 +1044,12 @@ static int32_t restore(int i)
 	pointer_check();
 	return 0;
 }
+static void pin_start(int q);
 static void dock_click(int it)
 {
 	if (it < 0 || it >= napps) return;      /* the trash: nothing yet (the files' program) */
-	app_raise(apps[it].proc);
+	if (apps[it].proc) app_raise(apps[it].proc);
+	else pin_start(apps[it].pin);           /* a pin not running: started */
 }
 /* a program's windows up: its shown ones, as they lay, the topmost focused; all minimised: the last one back */
 static void app_raise(mv_tid_t p)
@@ -1290,6 +1338,7 @@ struct mitem { char text[32]; uint32_t id, key; uint16_t flags; uint8_t level, m
 struct menu { int32_t n; mv_surface_t *isurf; struct mitem it[MV_MENU_ITEMS]; };   /* isurf: the items' icons, 16 x 16 each, one under another (ARGB4444) */
 static struct menu popm;                /* the context menu */
 static struct menu sysm;                /* О6.1: the menu at the sign (the server's own) */
+static struct menu dockm;               /* О6.1: a Dock program's (the right button) */
 static int mwin = -1;                   /* whose menu (its MV_EV_MENU) */
 static struct menu *mm;
 static int mtitle;                      /* the bar's: the open title's item */
@@ -1484,9 +1533,11 @@ static int32_t menu_build(void)         /* the rows, the size, the place, a surf
 	}
 	if (w > SW) w = SW;
 	int32_t x = mopen == 1 ? mx : mpx, y = mopen == 1 ? TOPH - 1 : mpy;
-	int32_t room = mopen != 2 ? SH - y - 4 : SH;   /* OS-API 61: taller - scrolled, arrows at the top and the bottom */
+	int up = mopen == 3 && mm == &dockm;    /* О6.1: the Dock's menu above it: its room up to the top */
+	int32_t room = up ? mpy : mopen != 2 ? SH - y - 4 : SH;   /* OS-API 61: taller - scrolled, arrows at the top and the bottom */
 	if (h > room) { mscr = 1; h = room; if (mopen == 2) y = 0; }
 	if (mopen == 1) for (int t = 0; t < bar_tn; t++) if (bar_ti[t] == mtitle) x = bar_tx[t];
+	if (up) y = mpy - h;                    /* О6.1: the Dock's menu above it */
 	if (mopen == 2 && msub < 0 && y + h > SH) y = y - h >= 0 ? y - h : SH - h;   /* no room under the pointer: above it */
 	if (y + h > SH) y = SH - h;
 	if (x + w > SW) x = SW - w;
@@ -1570,7 +1621,7 @@ static void menu_choose(int r)
 	mopen = 0; msub = -1; mhot = -1; mwin = -1; mm = 0; mfresh = 0;
 	layer0_off();
 	if (was != 2) bar_dirty = 1;
-	if (was == 3) sys_do(id);       /* О6.1: the sign's menu is the server's */
+	if (was == 3) { update(); sys_do(id); }   /* О6.1: the server's menus (the sign's, the Dock's): gone from the screen before the work (files) */
 	else push_menu(w, id);
 	pointer_check();
 }
@@ -1671,7 +1722,7 @@ static void menu_gone(int i)            /* window i closed or hidden: its menu s
  * and icon), "Все программы…", "Файлы", "Настройки…"; an item whose program is not on the disk is grey. A
  * choice starts the program detached, from a task of the server's (the server does not wait for the load). */
 #define SYS_PROGS 30
-enum { SYS_ABOUT = 1, SYS_ALL, SYS_FILES, SYS_SETTINGS, SYS_NONE = 99, SYS_PROG = 100 };
+enum { SYS_ABOUT = 1, SYS_ALL, SYS_FILES, SYS_SETTINGS, SYS_NONE = 99, SYS_PROG = 100, DOCK_NEW = 301, DOCK_PIN, DOCK_CLOSE };
 static const char *const sys_paths[] = { 0, "/disk/Programs/Settings.mvx", "/disk/System/Apps.mvx", "/disk/Programs/Files.mvx", "/disk/Programs/Settings.mvx" };
 static char sys_name[SYS_PROGS][32], sys_file[SYS_PROGS][48];
 static uint16_t sys_ic[SYS_PROGS][256];
@@ -1726,7 +1777,7 @@ static void sys_item(const char *text, uint32_t id, uint16_t flags, uint8_t leve
 {
 	struct mitem *it = &sysm.it[sysm.n++];
 	memset(it, 0, sizeof *it);
-	if (text) { size_t l = strlen(text); if (l > 31) l = 31; memcpy(it->text, text, l); }
+	if (text) { size_t l = strlen(text); if (l > 31) { l = 31; while (l && ((uint8_t)text[l] & 0xC0) == 0x80) l--; } memcpy(it->text, text, l); }
 	it->id = id; it->flags = flags; it->level = level; it->src = icon;
 }
 static void sys_open(void)
@@ -1745,7 +1796,7 @@ static void sys_open(void)
 	sys_item("Файлы", SYS_FILES, sys_have(sys_paths[SYS_FILES]) ? 0 : MV_MENU_OFF, 1, 0);
 	sys_item("Настройки…", SYS_SETTINGS, sys_have(sys_paths[SYS_SETTINGS]) ? 0 : MV_MENU_OFF, 1, 0);
 	if (menu_icons(&sysm, mv_task_self())) for (int k = 0; k < sysm.n; k++) sysm.it[k].icon = 0;   /* no memory: no icons */
-	mm = &sysm; mwin = -1; mopen = 3; msub = -1; mhot = -1;
+	mm = &sysm; mwin = -1; mopen = 3; msub = -1; mhot = -1; sys_lit = 1;
 	mpx = 0; mpy = TOPH - 1;
 	menu_opened();
 	if (menu_build()) { mopen = 0; mm = 0; return; }
@@ -1753,8 +1804,11 @@ static void sys_open(void)
 	__mv_wm_sys_us = SYS_US - t0;
 }
 mv_tid_t __mv_wm_sys_last;              /* the last program started from it (the tests) */
-static char sys_run_path[4][48];        /* the tasks' paths (a ring: a task copies its own before the next) */
-static const char *sys_run_arg[4];
+int32_t __mv_wm_sys_started;            /* programs started by the server: the sign's menu, the Dock (the tests) */
+#define RUNS 8
+static char sys_run_path[RUNS][48];     /* the tasks' paths (a ring: a task copies its own before the next) */
+static const char *sys_run_arg[RUNS];
+static volatile mv_tid_t sys_run_tid[RUNS];   /* -1: starting, then the process (0: it did not start) */
 static int32_t sys_run(void *arg)
 {
 	int k = (int)(intptr_t)arg;
@@ -1764,19 +1818,187 @@ static int32_t sys_run(void *arg)
 	struct mv_exec x = { sizeof x, p, av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 	int32_t r = mv_exec(&x);
 	if (r > 0) __mv_wm_sys_last = r;
+	sys_run_tid[k] = r > 0 ? r : 0;
 	return r < 0 ? r : 0;
 }
-int32_t __mv_wm_sys_started;            /* programs started from the sign's menu (the tests) */
+static int run_path(const char *p, const char *arg)   /* a program started detached from a task of the server's: its slot + 1, 0 */
+{
+	static int ring;
+	int k = ring++ % RUNS;
+	memcpy(sys_run_path[k], p, sizeof sys_run_path[0]);
+	sys_run_path[k][sizeof sys_run_path[0] - 1] = 0;
+	sys_run_arg[k] = arg;
+	sys_run_tid[k] = -1;
+	struct mv_spawn sp = { sizeof sp, sys_run, (void *)(intptr_t)k, 8192, MV_PRI_NORMAL, { 0 }, "wm start" };
+	if (mv_task_spawn(&sp) <= 0) { sys_run_tid[k] = 0; return 0; }
+	__mv_wm_sys_started++;
+	return k + 1;
+}
+static void dock_do(uint32_t id);
 static void sys_do(uint32_t id)
 {
 	const char *p = id >= SYS_PROG && id - SYS_PROG < (uint32_t)sys_n ? sys_file[id - SYS_PROG] : id >= SYS_ABOUT && id <= SYS_SETTINGS ? sys_paths[id] : 0;
+	if (id >= DOCK_NEW) { dock_do(id); return; }
 	if (!p) return;
-	static int ring;
-	int k = ring++ & 3;
-	memcpy(sys_run_path[k], p, sizeof sys_run_path[0]);
-	sys_run_arg[k] = id == SYS_ABOUT ? "about" : 0;
-	struct mv_spawn sp = { sizeof sp, sys_run, (void *)(intptr_t)k, 8192, MV_PRI_NORMAL, { 0 }, "wm start" };
-	if (mv_task_spawn(&sp) > 0) __mv_wm_sys_started++;
+	run_path(p, id == SYS_ABOUT ? "about" : 0);
+}
+
+/* ---------------------------------------------------------------- О6.1 the Dock's pins (OS-API 61) */
+static const char dock_cfg[] = "/disk/System/Settings/dock.cfg";
+static uint16_t pin_big[48 * 48];
+static uint8_t pin_half[24 * 24 * 2];
+static void pins_free(void)
+{
+	for (int i = 0; i < npins; i++) if (pins[i].ic) free_later(pins[i].ic);
+	npins = 0;
+}
+static void pin_read(struct pin *q)     /* its name and icon from its file */
+{
+	q->present = mvx2_info(q->path, q->name, sizeof q->name, 0, pin_big) >= 0;
+	q->ic = 0;
+	int any = 0;
+	for (int i = 0; i < 48 * 48 && !any; i++) any = pin_big[i] != 0;
+	if (!q->present || !any) return;
+	half24((const uint8_t *)pin_big, pin_half);
+	if ((q->ic = mv_surface_new(24, 24, MV_FMT_ARGB4444, 0)) != 0) mv_put(q->ic, 0, 0, pin_half, 24, 24, 48, MV_FMT_ARGB4444);
+}
+int32_t __mv_wm_pins_read;              /* dock.cfg read (the tests) */
+static void pins_load(void)             /* dock.cfg: "pin = <path>" lines; '#' a remark; safe mode: none, nothing written */
+{
+	uint8_t st[PIN_MAX];
+	char old[PIN_MAX][48];
+	int on = npins;
+	for (int i = 0; i < on; i++) { memcpy(old[i], pins[i].path, 48); st[i] = pins[i].start; }
+	pins_free();
+	pins_ok = 0;
+	struct mv_os_info oi = { sizeof oi };
+	mv_os_info(&oi);
+	if (oi.boot_flags & MV_BOOT_SAFE) return;
+	static char t[2048];
+	int32_t fd = mv_open(dock_cfg, MV_O_RDONLY, 0), n = 0;
+	if (fd == MV_ENOENT) { pins_ok = 1; return; }   /* none yet: written at the first pin */
+	if (fd < 0) return;                     /* another error (no /disk): the file is not touched */
+	n = mv_read(fd, t, sizeof t - 1);
+	mv_close(fd);
+	if (n < 0) return;
+	t[n] = 0;
+	__mv_wm_pins_read++;
+	for (char *l = t; *l; ) {
+		char *e = l;
+		while (*e && *e != '\n') e++;
+		char *nx = *e ? e + 1 : e;
+		*e = 0;
+		while (*l == ' ' || *l == '\t') l++;
+		if (!strncmp(l, "pin", 3)) {
+			char *v = l + 3;
+			while (*v == ' ' || *v == '\t') v++;
+			if (*v == '=') {
+				v++;
+				while (*v == ' ' || *v == '\t') v++;
+				size_t vl = strlen(v);
+				while (vl && (v[vl - 1] == ' ' || v[vl - 1] == '\t' || v[vl - 1] == '\r')) v[--vl] = 0;
+				if (v[0] == '/' && vl < sizeof pins[0].path && npins < PIN_MAX && pin_find(v) < 0) {
+					memset(&pins[npins], 0, sizeof pins[0]);
+					memcpy(pins[npins].path, v, vl + 1);
+					npins++;
+				}
+			}
+		}
+		l = nx;
+	}
+	pins_ok = 1;
+	for (int i = 0; i < npins; i++) {
+		pin_read(&pins[i]);
+		for (int k = 0; k < on; k++) if (path_eq(old[k], pins[i].path)) pins[i].start = st[k];   /* starting: still */
+	}
+}
+static int32_t pins_save(void)
+{
+	if (!pins_ok) return MV_EBUSY;
+	mv_mkdir("/disk/System", 0755);
+	mv_mkdir("/disk/System/Settings", 0755);
+	int32_t fd = mv_open(dock_cfg, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	if (fd < 0) return fd;
+	static const char head[] = "# the programs pinned in the Dock, in order (wm writes it)\n";
+	int32_t r = mv_write(fd, head, sizeof head - 1);
+	for (int i = 0; i < npins && r >= 0; i++) {
+		char l[64];
+		size_t pl = strlen(pins[i].path);
+		memcpy(l, "pin = ", 6); memcpy(l + 6, pins[i].path, pl); l[6 + pl] = '\n';
+		r = mv_write(fd, l, (uint32_t)(pl + 7));
+	}
+	mv_close(fd);
+	return r < 0 ? r : 0;
+}
+uint32_t __mv_wm_pin_us;                /* the last pin set: dock.cfg read, changed, written (the tests) */
+static void pin_set(const char *path, int on)   /* read again, changed, written: the user's other pins kept */
+{
+	uint32_t t0 = SYS_US;
+	pins_load();
+	if (!pins_ok) return;
+	int i = pin_find(path);
+	if (on && i < 0 && npins < PIN_MAX && strlen(path) < sizeof pins[0].path) {
+		memset(&pins[npins], 0, sizeof pins[0]);
+		strcpy(pins[npins].path, path);
+		pin_read(&pins[npins]);
+		npins++;
+	} else if (!on && i >= 0) {
+		if (pins[i].ic) free_later(pins[i].ic);
+		memmove(&pins[i], &pins[i + 1], sizeof pins[0] * (size_t)(npins - i - 1));
+		npins--;
+	} else return;
+	pins_save();
+	dock_update();
+	dock_dirty = 1;
+	__mv_wm_pin_us = SYS_US - t0;
+}
+static void pin_start(int q)
+{
+	if (q < 0 || q >= npins) return;
+	int k = pins[q].start;                  /* started already: its window not yet there */
+	if (k && (sys_run_tid[k - 1] < 0 || (sys_run_tid[k - 1] > 0 && __mv_alive(sys_run_tid[k - 1])))) return;
+	pins[q].start = (uint8_t)run_path(pins[q].path, 0);
+}
+/* the right button on a Dock program: "Новое окно" (the file started again; OS-API 61's "Открыть новое окно" is 34 bytes, the items 31), "Закреплён в Dock" (a mark),
+ * "Закрыть все окна" (MV_EV_CLOSE to each); no file known (a program of the OS image's pack): the first two grey */
+static char dock_path[48];
+static mv_tid_t dock_proc;
+static void dock_item(const char *text, uint32_t id, uint16_t flags)
+{
+	struct mitem *it = &dockm.it[dockm.n++];
+	memset(it, 0, sizeof *it);
+	size_t l = strlen(text);
+	if (l > 31) { l = 31; while (l && ((uint8_t)text[l] & 0xC0) == 0x80) l--; }   /* a whole character */
+	memcpy(it->text, text, l);
+	it->id = id; it->flags = flags; it->level = 1;
+}
+static void dock_menu(int it)
+{
+	if (mopen || sw_on || it < 0 || it >= napps) return;
+	struct dapp *a = &apps[it];
+	dock_proc = a->proc;
+	dock_path[0] = 0;
+	if (a->pin >= 0) memcpy(dock_path, pins[a->pin].path, sizeof dock_path);
+	else if (__mv_proc_path(a->proc, dock_path, sizeof dock_path) < 0 || dock_path[0] != '/') dock_path[0] = 0;
+	int pinned = dock_path[0] && pin_find(dock_path) >= 0;
+	dockm.n = 0;
+	dock_item("Новое окно", DOCK_NEW, dock_path[0] ? 0 : MV_MENU_OFF);
+	dock_item("Закреплён в Dock", DOCK_PIN, (uint16_t)((dock_path[0] && pins_ok ? 0 : MV_MENU_OFF) | (pinned ? MV_MENU_CHECKED : 0)));
+	dock_item("Закрыть все окна", DOCK_CLOSE, dock_proc ? 0 : MV_MENU_OFF);
+	mm = &dockm; mwin = -1; mopen = 3; msub = -1; mhot = -1; sys_lit = 0;
+	mpx = dock_x0 + DOCK_M + ITEM * it; mpy = DOCK_Y - 4;
+	menu_opened();
+	if (menu_build()) { mopen = 0; mm = 0; }
+}
+static void dock_do(uint32_t id)
+{
+	if (id == DOCK_NEW && dock_path[0]) {
+		int q = pin_find(dock_path);
+		if (q >= 0 && !dock_proc) pin_start(q);
+		else run_path(dock_path, 0);
+	} else if (id == DOCK_PIN && dock_path[0]) pin_set(dock_path, pin_find(dock_path) < 0);
+	else if (id == DOCK_CLOSE && dock_proc)
+		for (int i = 0; i < WMAX; i++) if (wins[i].owner == dock_proc && (wins[i].shown || wins[i].mini)) push(i, MV_EV_CLOSE, 0, 0);
 }
 
 /* the Dock's tooltip: the item's name after 0.5 s under the pointer (sketch o4-dock.png A) */
@@ -2192,6 +2414,7 @@ static void mouse_event(const struct k_input_ev *m)
 					if (b == 0 && t >= 0) { menu_bar_open(t, 0); mfresh = mopen; }   /* О4.7: a title of the bar's menu */
 					else if (b == 0 && cy < TOPH && cx < 32) { sys_open(); mfresh = mopen; }   /* О6.1: the sign */
 					else if (b == 0) dock_click(dock_at(cx, cy));   /* the bar, the Dock: the server's; the focus stays */
+					else if (b == 1 && dock_at(cx, cy) < 100) { dock_menu(dock_at(cx, cy)); mfresh = mopen; }   /* О6.1: a program's menu */
 					grab = -1;
 					cbuttons |= 1u << b;
 					continue;
