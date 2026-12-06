@@ -110,6 +110,7 @@ check: all $(EMU)
 	@$(MAKE) -s o6clock
 	@$(MAKE) -s o4tab
 	@$(MAKE) -s o4ui
+	@$(MAKE) -s o6ui
 	@$(MAKE) -s o5pipe
 	@$(MAKE) -s o5pty
 	@$(MAKE) -s o5vt
@@ -1120,6 +1121,19 @@ o6apps: $(O4)/o6apps.mvx $(O4)/o6apps.img $(EMU) $(O6AS)/appscheck.py $(O4US)/ui
 	@$(O6AS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/appsmain.o $(O4)/appsblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/o6apps.img "$(MAKE) -s -C $(CURDIR) apps-mut"
 .PHONY: o6apps apps-mut
+
+# О6.2 o6ui: the ui's side list, table, grid in a field, progress bar (tests/o6ui)
+O6US    := tests/o6ui
+$(O4)/o6ui.mvx: $(O6US)/uimain.c tests/o3fs/blobs.S $(O4)/uipack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/o6uimain.o $(O6US)/uimain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/uipack.pak"' -c -o $(O4)/o6uiblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o6ui.elf $(KOBJ) $(O4)/o6uimain.o $(O4)/o6uiblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o6ui.elf $@ --cross $(CROSS) >/dev/null
+o6ui: $(O4)/o6ui.mvx $(O4)/font.img $(EMU) $(O6US)/o6uicheck.py $(O4US)/uicheck.py $(O4KS)/deskcheck.py $(O4FS)/mvfdraw.py
+	@$(O6US)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/o6uimain.o $(O4)/o6uiblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o6ui
 # О6.1 o6sys: the menu at the sign, the programs of /disk/Programs (tests/o6sys)
 O6YS    := tests/o6sys
 $(O4)/o6sys.mvx: $(O6YS)/sysmain.c tests/o3fs/blobs.S $(O4)/tabpack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld

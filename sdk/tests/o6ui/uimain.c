@@ -1,0 +1,327 @@
+/* О6.2 o6ui: the ui's new elements (OS-API 61; sketch o6-files.png A): the side list (headings, rows with a sub
+ * line, a grey row not chosen, icons 16), the table (columns: a sorted one with its mark, one at the right, the
+ * rest; cells by '\t', icons, a long name cut, a grey row; the scroll bar; a click on a title: MV_UI_SORT; no rows:
+ * the hint), a grid in its field (icons 32, without the focus grey), a progress bar; the keys and the mouse.
+ * Frames: o6uicheck.py draws the window's content again from the library's state (__mv_ui_dump), pixel by pixel. */
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+#include "exec.h"
+#include "dos.h"
+#include "gfx.h"
+#include "wm.h"
+#include "wmsrv.h"
+#include "../kernel/kernel.h"
+#include "mv/hw.h"
+#include "ui.h"
+
+void __mv_kdebug(const char *s);
+int32_t __mv_fs_start(void);
+mv_err_t __mv_fs_quit(void);
+extern int32_t __mv_wm_pointer[2];
+extern int __mv_wm_no_cursor;
+void __mv_ui_dump(mv_ui_t *u, void (*out)(const char *line));
+static int bad;
+static void say(const char *f, ...)
+{
+	char b[400];
+	va_list ap;
+	va_start(ap, f);
+	vsnprintf(b, sizeof b, f, ap);
+	va_end(ap);
+	__mv_kdebug(b);
+}
+static void check(const char *what, long got, long want)
+{
+	say("%-72s %10ld %10ld  %s\n", what, got, want, got == want ? "ok" : "WRONG");
+	if (got != want) bad++;
+}
+static void quiet(int ms) { mv_sleep_us((uint32_t)ms * 1000); }
+static struct mv_mem_info mem(void) { struct mv_mem_info m = { sizeof m }; mv_mem_info(&m); return m; }
+static void point(int x, int y, int buttons, int wheel)
+{
+	say("EMU MOUSE %d %d %d %d\n", x - (int)__mv_wm_pointer[0], y - (int)__mv_wm_pointer[1], buttons, wheel);
+	for (int k = 0; k < 500 && (__mv_wm_pointer[0] != x || __mv_wm_pointer[1] != y); k++) quiet(1);
+	quiet(40);
+}
+
+/* ---------------------------------------------------------------- the program */
+enum { C_DUMP = 1, C_FOCUS, C_GET, C_SET, C_ROWS0, C_SORTDOWN, C_RECT, C_FREE, C_BADICONS, C_BADCOLS, C_BADKIND };
+#define LOGN 64
+struct act { int16_t id; uint8_t what; int32_t value; };
+static struct {
+	volatile int cmd, ready;
+	volatile int32_t ca, cb, res;
+	mv_win_t *win;
+	mv_ui_t *u;
+	mv_rect_t in;
+	volatile int n;
+	struct act log[LOGN];
+} P;
+enum { SIDE = 1, TABLE, GRID, PROG };
+#define NROWS 30
+static mv_surface_t *ic16, *ic32;
+/* the test's icons: side n, k-th: a square with a rim, colours from k (o6uicheck.py: the same) */
+static mv_surface_t *icons(int n, int count)
+{
+	mv_surface_t *s = mv_surface_new(16 * (uint32_t)n, (uint32_t)n, MV_FMT_ARGB4444, 0);
+	static uint16_t px[32 * 32];
+	for (int k = 0; s && k < count; k++) {
+		for (int j = 0; j < n; j++)
+			for (int i = 0; i < n; i++) {
+				int a = i >= 2 && i < n - 2 && j >= 2 && j < n - 2 ? 15 : i >= 1 && i < n - 1 && j >= 1 && j < n - 1 ? 7 : 0;
+				px[j * n + i] = (uint16_t)(a << 12 | (k * 5 + 3) % 16 << 8 | (i + k) % 16 << 4 | (j * 2 + k) % 16);
+			}
+		mv_put(s, n * k, 0, px, (uint32_t)n, (uint32_t)n, (uint32_t)n * 2, MV_FMT_ARGB4444);
+	}
+	return s;
+}
+static const struct mv_ui_col cols[] = { { "Имя", 0, MV_UI_COL_UP }, { "Размер", 80, MV_UI_COL_RIGHT }, { "Изменён", 130, 0 } };
+static int build(mv_ui_t *u)
+{
+	struct mv_ui_item it[] = {
+		{ sizeof it[0], MV_UI_SIDE, MV_UI_TALL, 0, 0, 140, 452, 0, 0, 0, "", 0, 1, 0, 0 },
+		{ sizeof it[0], MV_UI_TABLE, MV_UI_WIDE, 150, 10, 540, 250, 0, 0, 0, "", "Папка пуста", 4, 0, 0 },
+		{ sizeof it[0], MV_UI_GRID, 0, 150, 270, 360, 150, 0, 0, 0, "", 0, 2, 0, 0 },
+		{ sizeof it[0], MV_UI_PROGRESS, 0, 520, 300, 170, 0, 0, 0, 0, "", 0, 30, 100, 0 },
+	};
+	for (int k = 0; k < 4; k++) if (mv_ui_add(u, &it[k]) != k + 1) return 1;
+	static const struct mv_ui_row side[] = {
+		{ "ТОМА", 0, -1, MV_UI_ROW_HEAD }, { "Диск", "9,8 МБ свободно", 0, 0 }, { "SD2", "нет карты", 1, MV_UI_ROW_OFF },
+		{ "RAM", "1,1 МБ свободно", 2, 0 }, { "МЕСТА", 0, -1, MV_UI_ROW_HEAD }, { "Документы", 0, 3, 0 },
+		{ "Программы", 0, 3, 0 }, { "Корзина", 0, 4, 0 },
+	};
+	static char text[NROWS][160];
+	static struct mv_ui_row rows[NROWS];
+	for (int k = 0; k < NROWS; k++) {
+		if (k == 3) snprintf(text[k], sizeof text[k], "отчёт за декабрь 2026 года, окончательный вариант.txt\t12 КБ\t06.12.2026 17:40");
+		else snprintf(text[k], sizeof text[k], "файл %02d.txt\t%d КБ\t0%d.12.2026 1%d:%02d", k, k * 7 + 1, k % 7 + 1, k % 10, k * 2 % 60);
+		rows[k] = (struct mv_ui_row){ text[k], 0, k % 3, k == 5 ? MV_UI_ROW_OFF : 0 };
+	}
+	static const struct mv_ui_row cells[] = {
+		{ "System", 0, 0, 0 }, { "Fonts", 0, 1, 0 }, { "Программы", 0, 2, 0 }, { "очень длинное имя файла.txt", 0, 3, 0 },
+		{ "term.mvx", 0, 4, 0 }, { "lua.mvx", 0, 0, 0 }, { "заметки.lua", 0, 1, 0 }, { "z.txt", 0, 2, 0 },
+	};
+	if (mv_ui_rows(u, SIDE, side, 8) || mv_ui_columns(u, TABLE, cols, 3) || mv_ui_rows(u, TABLE, rows, NROWS) || mv_ui_rows(u, GRID, cells, 8)) return 2;
+	if (mv_ui_icons(u, SIDE, ic16) || mv_ui_icons(u, TABLE, ic16) || mv_ui_icons(u, GRID, ic32)) return 3;
+	return mv_ui_focus(u, TABLE) ? 4 : 0;
+}
+static void out_line(const char *l) { __mv_kdebug(l); }
+static volatile int tip_up;
+static char tip_text[160];
+static void out_tip(const char *l)
+{
+	if (strncmp(l, "UITIP ", 6)) return;
+	tip_up = 1;
+	const char *p = l;
+	for (int k = 0; k < 4 && p; k++) { p = strchr(p, ' '); if (p) p++; }
+	int n = 0;
+	for (; p && p[0] && p[1] && p[0] != '\n' && n < (int)sizeof tip_text - 1; p += 2) {
+		int h = (p[0] <= '9' ? p[0] - '0' : p[0] - 'A' + 10) << 4 | (p[1] <= '9' ? p[1] - '0' : p[1] - 'A' + 10);
+		tip_text[n++] = (char)h;
+	}
+	tip_text[n] = 0;
+}
+static int32_t cmd(int what, int32_t a, int32_t b);
+static int tip(void) { tip_up = 0; tip_text[0] = 0; cmd(C_DUMP, 1, 0); return tip_up; }
+static int32_t prog(void *arg)
+{
+	(void)arg;
+	struct mv_win_new n = { sizeof n, "Файлы", 40, 60, 700, 452, MV_WIN_DECOR | MV_WIN_RESIZE, MV_FMT_RGB565, 255, 300, 200 };
+	ic16 = icons(16, 5);
+	ic32 = icons(32, 5);
+	P.win = mv_win_open(&n);
+	if (!ic16 || !ic32 || !P.win || !(P.u = mv_ui_new(P.win))) { P.ready = -1; return 1; }
+	P.ready = build(P.u) ? -2 : 1;
+	mv_ui_draw(P.u);
+	struct mv_event e = { .size = sizeof e };
+	for (;;) {
+		struct mv_ui_act a = { .size = sizeof a };
+		uint32_t to = P.u ? mv_ui_timeout(P.u) : MV_FOREVER;
+		int got = mv_event(&e, to < 5000 ? to : 5000) == 1;
+		if (P.u && got && mv_ui_event(P.u, &e, &a) == 1 && P.n < LOGN) P.log[P.n++] = (struct act){ (int16_t)a.id, (uint8_t)a.what, a.value };
+		if (P.u && !mv_ui_timeout(P.u) && mv_ui_event(P.u, 0, &a) == 1 && P.n < LOGN) P.log[P.n++] = (struct act){ (int16_t)a.id, (uint8_t)a.what, a.value };
+		if (!P.cmd) continue;
+		switch (P.cmd) {
+		case C_DUMP: __mv_ui_dump(P.u, P.ca ? out_tip : out_line); P.res = 0; break;   /* ca: only whether a tooltip is up */
+		case C_FOCUS: P.res = mv_ui_focus(P.u, P.ca); break;
+		case C_GET: P.res = mv_ui_get(P.u, P.ca); break;
+		case C_SET: P.res = mv_ui_set(P.u, P.ca, P.cb); break;
+		case C_ROWS0: P.res = mv_ui_rows(P.u, TABLE, 0, 0); break;
+		case C_SORTDOWN: {
+			static const struct mv_ui_col c2[] = { { "Имя", 0, 0 }, { "Размер", 80, MV_UI_COL_RIGHT | MV_UI_COL_DOWN }, { "Изменён", 130, 0 } };
+			P.res = mv_ui_columns(P.u, TABLE, c2, 3);
+			break;
+		}
+		case C_RECT: P.res = mv_win_rect(P.win, &P.in, 0); break;
+		case C_BADICONS: {
+			mv_surface_t *s = mv_surface_new(100, 10, MV_FMT_ARGB4444, 0);
+			P.res = mv_ui_icons(P.u, TABLE, s);
+			mv_surface_free(s);
+			break;
+		}
+		case C_BADCOLS: {
+			static struct mv_ui_col c9[9];
+			P.res = mv_ui_columns(P.u, TABLE, c9, 9);
+			break;
+		}
+		case C_BADKIND: {
+			struct mv_ui_item it = { sizeof it, 13, 0, 0, 0, 50, 20, 0, 0, 0, "", 0, 0, 0, 0 };
+			P.res = mv_ui_add(P.u, &it);
+			break;
+		}
+		case C_FREE:
+			mv_ui_free(P.u); P.u = 0;
+			mv_win_close(P.win);
+			mv_surface_free(ic16); mv_surface_free(ic32);
+			P.res = 0;
+			P.cmd = 0;
+			return 0;
+		}
+		P.cmd = 0;
+	}
+	return 0;
+}
+static int32_t cmd(int what, int32_t a, int32_t b)
+{
+	P.ca = a; P.cb = b; P.cmd = what;
+	while (P.cmd) mv_sleep_us(1000);
+	quiet(30);
+	return P.res;
+}
+static void keys(const char *s) { say("EMU KEYS %s\n", s); quiet(80); }
+static void click(int x, int y) { point(P.in.x + x, P.in.y + y, 1, 0); point(P.in.x + x, P.in.y + y, 0, 0); quiet(30); }
+static int last(int from, int id, int what, int32_t value)   /* exactly one action since from: this one */
+{
+	return P.n == from + 1 && P.log[from].id == id && P.log[from].what == what && P.log[from].value == value;
+}
+static void shot_here(const char *name)   /* the pointer where it is (a tooltip kept) */
+{
+	say("UISHOT %s %d %d %d %d\n", name, P.in.x, P.in.y, P.in.w, P.in.h);
+	cmd(C_DUMP, 0, 0);
+	say("EMU SHOTS 1 %s\n", name);
+	quiet(100);
+}
+static void shot(const char *name)
+{
+	point(790, 590, 0, 0);
+	say("UISHOT %s %d %d %d %d\n", name, P.in.x, P.in.y, P.in.w, P.in.h);
+	cmd(C_DUMP, 0, 0);
+	say("EMU SHOTS 1 %s\n", name);
+	quiet(100);
+}
+
+int32_t k_init_task(void *arg)
+{
+	(void)arg;
+	check("the fs task starts", __mv_fs_start(), 0);
+	__mv_wm_no_cursor = 1;
+	check("the wm task starts", __mv_wm_start(), 0);
+	mv_font_open(0, 13, 0); mv_font_open(0, 13, MV_FONT_BOLD); mv_font_open(0, 12, 0);
+	mv_font_open(0, 11, 0); mv_font_open(0, 11, MV_FONT_BOLD);
+	struct mv_mem_info m0 = mem();
+	struct mv_spawn sp = { sizeof sp, prog, 0, 16384, MV_PRI_NORMAL, { 0 }, "files" };
+	mv_task_spawn(&sp);
+	for (int k = 0; k < 500 && !P.ready; k++) quiet(10);
+	check("the window, its side list, table, grid, progress bar, rows, columns, icons", P.ready, 1);
+	if (P.ready != 1) goto end;
+	quiet(200);
+	cmd(C_RECT, 0, 0);
+	check("mv_ui_icons: a surface not 16 squares a row: MV_EINVAL", cmd(C_BADICONS, 0, 0), MV_EINVAL);
+	check("mv_ui_columns: 9 columns: MV_EINVAL", cmd(C_BADCOLS, 0, 0), MV_EINVAL);
+	check("mv_ui_add: kind 13 (NUMBER, О6.3): MV_EINVAL", cmd(C_BADKIND, 0, 0), MV_EINVAL);
+	shot("u1");
+
+	int f = P.n;
+	keys("77 77u");                         /* End: the last row, scrolled */
+	check("the table: End: the last row (MV_UI_CHANGE 29)", last(f, TABLE, MV_UI_CHANGE, 29) && cmd(C_GET, TABLE, 0) == 29, 1);
+	keys("43 43u");                         /* Tab: the grid */
+	f = P.n;
+	keys("78 78u");                         /* PgDn: a page of rows down */
+	check("Tab: the grid (3 columns beside its scroll bar); PgDn: a row down (2 -> 5)", last(f, GRID, MV_UI_CHANGE, 5), 1);
+	cmd(C_SET, PROG, 100);
+	check("the progress bar: 100", cmd(C_GET, PROG, 0), 100);
+	cmd(C_SET, PROG, 140);
+	check("  140: clamped to its max", cmd(C_GET, PROG, 0), 100);
+	cmd(C_SET, PROG, 65);
+	shot("u2");
+
+	/* the mouse: the titles, the side list, the rows */
+	f = P.n;
+	click(150 + 1 + 312 + 20, 12);          /* "Размер": the rows 540 - 2 - 16 (the scroll bar) = 522 wide: 312, 80, 130 */
+	check("a click on the title \"Размер\": MV_UI_SORT 1 (up)", last(f, TABLE, MV_UI_SORT, 1), 1);
+	f = P.n;
+	click(150 + 20, 12);
+	check("on \"Имя\" (sorted up): MV_UI_SORT 0 + 0x100 (down)", last(f, TABLE, MV_UI_SORT, 0x100), 1);
+	f = P.n;
+	click(40, 4 + 24 + 40 + 20);            /* SD2: grey */
+	click(40, 4 + 8);                       /* the heading */
+	check("the side list: the grey SD2, the heading: nothing", P.n, f);
+	click(40, 4 + 24 + 3 * 40 + 24 + 12);   /* Документы */
+	check("  \"Документы\": MV_UI_CHANGE 5", last(f, SIDE, MV_UI_CHANGE, 5), 1);
+	f = P.n;
+	point(P.in.x + 300, P.in.y + 100, 0, 0);
+	point(P.in.x + 300, P.in.y + 100, 0, 1);   /* the wheel up: 3 rows back */
+	point(P.in.x + 300, P.in.y + 100, 0, 0);
+	cmd(C_DUMP, 0, 0);
+	check("  the wheel over the table: no action", P.n, f);
+	click(300, 10 + 23 + 20 * 2 + 10);      /* the third row shown */
+	int32_t row = cmd(C_GET, TABLE, 0);
+	check("a click on a row of the table: it selected (16 after the wheel: 19 - 3)", row, 16 + 2);
+	f = P.n;
+	point(P.in.x + 300, P.in.y + 10 + 23 + 50, 1, 0); point(P.in.x + 300, P.in.y + 10 + 23 + 50, 0, 0);
+	point(P.in.x + 300, P.in.y + 10 + 23 + 50, 1, 0); point(P.in.x + 300, P.in.y + 10 + 23 + 50, 0, 0);
+	check("  a double click: MV_UI_ENTER", P.n >= f + 1 && P.log[P.n - 1].what == MV_UI_ENTER && P.log[P.n - 1].value == row, 1);
+
+	/* the tooltips: a cut text under the pointer for 0.6 s */
+	cmd(C_SET, TABLE, 3);                   /* the long name: the first row shown */
+	point(790, 590, 0, 0);
+	int lx = P.in.x + 300, ly = P.in.y + 10 + 23 + 10;
+	point(lx, ly, 0, 0);
+	quiet(300);
+	check("a table's cut name under the pointer: no tooltip at 0.3 s", tip(), 0);
+	quiet(500);
+	check("  at 0.8 s: its tooltip, the whole name",
+	      tip() && !strcmp(tip_text, "отчёт за декабрь 2026 года, окончательный вариант.txt"), 1);
+	point(P.in.x + 150 + 1 + 312 + 40, ly, 0, 0);
+	quiet(800);
+	check("  to its size (not cut): gone, none", tip(), 0);
+	point(lx, ly, 0, 0);
+	quiet(800);
+	check("  back: again", tip(), 1);
+	f = P.n;
+	click(300, 10 + 23 + 10);
+	check("  a click: gone (the click a row's as always)", tip() == 0 && P.n == f, 1);
+	int gx = P.in.x + 190 + 44, gy = P.in.y + 276 + 30;   /* the grid's first cell: "очень длин…" */
+	point(gx, gy, 0, 0);
+	quiet(800);
+	check("a grid's cut name: its tooltip", tip() && !strcmp(tip_text, "очень длинное имя файла.txt"), 1);
+	shot_here("u4");
+	point(gx + 88, gy, 0, 0);
+	quiet(800);
+	check("  the next cell (\"term.mvx\", whole): none", tip(), 0);
+	point(P.in.x + 60, P.in.y + 4 + 24 + 40 + 10, 0, 0);
+	quiet(800);
+	check("the side list: SD2's name not cut: none", tip(), 0);
+	point(gx, gy, 0, 0);
+	quiet(800);
+	keys("43 43u");
+	check("a key: gone", tip(), 0);
+
+	cmd(C_SORTDOWN, 0, 0);
+	cmd(C_ROWS0, 0, 0);
+	check("no rows: value -1", cmd(C_GET, TABLE, 0), -1);
+	shot("u3");
+
+	cmd(C_FREE, 0, 0);
+	quiet(300);
+	struct mv_mem_info m1 = mem();
+	check("the memory back (SRAM; the fonts' cache kept)", m1.sram_free, m0.sram_free);
+	check("the video memory back", m1.vram_free, m0.vram_free);
+end:
+	say("O6UI END %d WRONG\n", bad);
+	__mv_wm_quit(0);
+	__mv_fs_quit();
+	quiet(60);
+	return bad;
+}
