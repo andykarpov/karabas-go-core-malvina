@@ -741,7 +741,9 @@ static void deco_hot(void)
 #define DISK_X (SW - 44)                /* the volume's icon: its middle; its top at y 40 */
 static int desk_on;
 static mv_surface_t *base, *strip, *icons;   /* strip: the gradient under the Dock, kept; icons: ARGB4444 */
-enum { IC_LOGO = 0, IC_DISK = 20, IC_WIN = 52, IC_TRASH = 76 };   /* rows of 'icons' (40 wide) */
+enum { IC_LOGO = 0, IC_DISK = 20, IC_WIN = 52, IC_TRASH = 76, IC_SD = 100 };   /* rows of 'icons' (40 wide) */
+extern volatile uint32_t __mv_fs_media;  /* fs (О6.2): the volumes with a medium, bit id - 1 */
+static uint32_t sd2_shown;              /* SD2's icon on the desktop */
 static mv_font_t *f_r13, *f_b12, *f_r12;
 static int bar_dirty, dock_dirty;
 static int32_t bar_minute = -1;
@@ -961,7 +963,12 @@ static void desk_draw_all(void)
 	mv_copy(strip, 0, 0, base, &(mv_rect_t){ 0, DOCK_Y, SW, DOCK_H });
 	fonts_desk();
 	icon_at(IC_DISK, DESK_DISK_N, DISK_X - 16, 40);
-	label_at(DISK_X, 40 + 46, "Диск");     /* /disk (SD1's image); SD2: when fs publishes what is mounted */
+	label_at(DISK_X, 40 + 46, "Диск");     /* /disk (SD1's image) */
+	sd2_shown = __mv_fs_media >> 1 & 1;     /* SD2 with a card (sketch o4-desk.png B) */
+	if (sd2_shown) {
+		icon_at(IC_SD, DESK_SD_N, DISK_X - 16, 110);
+		label_at(DISK_X, 110 + 46, "SD2");
+	}
 	bar_draw();
 	dock_draw();
 	bar_dirty = dock_dirty = 0;
@@ -970,6 +977,7 @@ static void desk_draw_all(void)
 static void desk_refresh(void)          /* from update(): what changed, drawn into base */
 {
 	if (!desk_on) return;
+	if ((__mv_fs_media >> 1 & 1) != sd2_shown) { desk_draw_all(); return; }   /* a card in / out: rare, all again */
 	dock_update();
 	if (now_s() / 60 != bar_minute) bar_dirty = 1;
 	if (!bar_dirty && !dock_dirty) return;
@@ -985,7 +993,7 @@ static int32_t desk_set(int on)
 	if (on) {
 		base = mv_surface_new(SW, SH, MV_FMT_RGB565, 0);
 		strip = mv_surface_new(SW, DOCK_H, MV_FMT_RGB565, 0);
-		icons = mv_surface_new(40, IC_TRASH + DESK_TRASH_N, MV_FMT_ARGB4444, MV_SURF_CLEAR);
+		icons = mv_surface_new(40, IC_SD + DESK_SD_N, MV_FMT_ARGB4444, MV_SURF_CLEAR);
 		if (!base || !strip || !icons) {
 			if (base) mv_surface_free(base);
 			if (strip) mv_surface_free(strip);
@@ -997,6 +1005,7 @@ static int32_t desk_set(int on)
 		mv_put(icons, 0, IC_DISK, desk_disk, DESK_DISK_N, DESK_DISK_N, DESK_DISK_N * 2, MV_FMT_ARGB4444);
 		mv_put(icons, 0, IC_WIN, desk_win, DESK_WIN_N, DESK_WIN_N, DESK_WIN_N * 2, MV_FMT_ARGB4444);
 		mv_put(icons, 0, IC_TRASH, desk_trash, DESK_TRASH_N, DESK_TRASH_N, DESK_TRASH_N * 2, MV_FMT_ARGB4444);
+		mv_put(icons, 0, IC_SD, desk_sd, DESK_SD_N, DESK_SD_N, DESK_SD_N * 2, MV_FMT_ARGB4444);
 		desk_on = 1;
 		fy0 = TOPH; fy1 = FIELD_Y1;
 		pins_load();                    /* О6.1: dock.cfg */

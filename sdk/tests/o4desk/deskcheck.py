@@ -76,17 +76,24 @@ def blend(ref, ic, x, y):
         d[..., ch] = ((s * k + dv * (256 - k)) >> 8) >> sh
 
 
+def volumes(ref, D, IC, r12, sd2=False):
+    """the volumes' icons at the right: Диск at 40; SD2 at 110 with a card (О6.2)"""
+    clip = (0, 0, W, H)
+    for ic, y, name in (('disk', 40, 'Диск'),) + ((('sd', 110, 'SD2'),) if sd2 else ()):
+        blend(ref, IC[ic], W - 44 - 16, y)
+        name = name.encode()
+        tw = text(np.zeros((H, W, 3), np.int32), r12, 0, 20, name, 0xFFFFFFFF, clip)
+        fill_a(ref, W - 44 - tw // 2 - 3, y + 46 - 11, tw + 6, 15, 0, D['LABEL_A'])
+        text(ref, r12, W - 44 - tw // 2, y + 46, name, D['LABEL'], clip)
+
+
 def desk(ref, D, IC, fonts, val, titles=None):
     """the background, the volume, the bar, the Dock, as wm draws them into its base; titles(ref): the bar's menu"""
     r13, b13, b12, r12 = fonts
     clip = (0, 0, W, H)
     gradv(ref, 0, 24, W, H - 24, D['TOP'], D['BOT'])
     strip = ref[564:596].copy()
-    blend(ref, IC['disk'], W - 44 - 16, 40)
-    name = 'Диск'.encode()
-    tw = text(np.zeros((H, W, 3), np.int32), r12, 0, 20, name, 0xFFFFFFFF, clip)
-    fill_a(ref, W - 44 - tw // 2 - 3, 86 - 11, tw + 6, 15, 0, D['LABEL_A'])
-    text(ref, r12, W - 44 - tw // 2, 86, name, D['LABEL'], clip)
+    volumes(ref, D, IC, r12, val.get('SD2', False))
     fill(ref, 0, 0, W, 23, D['BAR'])
     fill(ref, 0, 23, W, 1, D['BAR_LINE'])
     blend(ref, IC['logo'], 6, 2)

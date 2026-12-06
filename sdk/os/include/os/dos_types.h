@@ -67,6 +67,11 @@ struct mv_volume {
 	char label[16];
 	char fs[8];                     /* "FAT16", "FAT32", "exFAT", "RAM" */
 };
+/* mv_volume_watch's message (OS-API 61): the receiver frees it (mv_free); no reply */
+struct mv_volume_msg {                  /* fixed (a message: its size in m.size) */
+	struct mv_msg m;                /* type: the one given to mv_volume_watch */
+	uint32_t volume;                /* the volume id whose medium changed (inserted, taken out, another) */
+};
 
 /* a program to run: the new process gets argv, env, its directory and the descriptors 0-2 */
 struct mv_exec {

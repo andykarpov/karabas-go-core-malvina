@@ -20,6 +20,7 @@ enum {
 	FS_VOLUMES, FS_VOLINFO,         /* О3.6 */
 	FS_DUP,                         /* О3: mv_dup / mv_dup2 (fd -> pos, -1: the lowest free number) */
 	FS_RESERVE,                     /* О5.1: the lowest free number, claimed for a pipe's end (os/exec/stream.c) */
+	FS_WATCH,                       /* О6.2: mv_volume_watch (buf: the port, n: the type) */
 };
 
 struct fs_req {
