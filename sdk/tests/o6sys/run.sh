@@ -46,6 +46,8 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	n=$((n + 1))
 }
 mutant "the sign not lit"                  wm/wm.c 's/if (mopen == 3) mv_fill(base,/if (0) mv_fill(base,/'
+mutant "the entries not compared"           wm/wm.c 's/if (sig == sys_sig) return;/(void)sig;/'
+mutant "a new program not seen"            wm/wm.c 's/sig += h ^ (uint32_t)de.bytes \* 2654435761u ^ (uint32_t)de.mtime;/(void)h;/'
 mutant "the programs not sorted"           wm/wm.c 's/while (k > 0 \&\& strcmp(sys_name\[k - 1\], sys_name\[k\]) > 0) {/while (0) {/'
 mutant "a missing program not grey"        wm/wm.c 's/static int sys_have(const char \*p) { struct mv_stat st = { sizeof st }; return mv_stat(p, \&st) == 0; }/static int sys_have(const char *p) { (void)p; return 1; }/'
 mutant "the programs' icons kept"          wm/wm.c 's/if (mopen != 3 \&\& sysm.isurf) { free_later(sysm.isurf); sysm.isurf = 0; }/(void)0;/'

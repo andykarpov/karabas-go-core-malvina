@@ -1678,15 +1678,18 @@ static uint16_t sys_ic[SYS_PROGS][256];
 static int sys_n;
 uint32_t __mv_wm_sys_us;                /* the last menu at the sign built: the disk read and drawn (the tests) */
 static int sys_have(const char *p) { struct mv_stat st = { sizeof st }; return mv_stat(p, &st) == 0; }
-static void sys_scan(void)              /* the programs: the .mvx files of /disk/Programs, by name */
+static uint32_t sys_sig;                /* the directory's entries as last read (names, sizes, times); 0 = never */
+static uint32_t sys_entries(int32_t d, int list)   /* a pass over /disk/Programs: its signature; list: the programs read too */
 {
-	sys_n = 0;
-	int32_t d = mv_opendir("/disk/Programs");
-	if (d < 0) return;
+	uint32_t sig = 0x4D565832u;
 	struct mv_dirent de = { sizeof de };
-	while (sys_n < SYS_PROGS && mv_readdir(d, &de) == 0) {
+	while (mv_readdir(d, &de) == 0) {
 		size_t l = strlen(de.name);
 		if (l < 5 || (de.mode & MV_S_IFMT) == MV_S_IFDIR || (strcmp(de.name + l - 4, ".mvx") && strcmp(de.name + l - 4, ".MVX")) || l + 16 > sizeof sys_file[0]) continue;
+		uint32_t h = 2166136261u;
+		for (size_t i = 0; i < l; i++) h = (h ^ (uint8_t)de.name[i]) * 16777619u;
+		sig += h ^ (uint32_t)de.bytes * 2654435761u ^ (uint32_t)de.mtime;   /* a sum: the order of the entries does not matter */
+		if (!list || sys_n >= SYS_PROGS) continue;
 		char *f = sys_file[sys_n];
 		memcpy(f, "/disk/Programs/", 15);
 		memcpy(f + 15, de.name, l + 1);
@@ -1701,7 +1704,23 @@ static void sys_scan(void)              /* the programs: the .mvx files of /disk
 			k--;
 		}
 	}
+	return sig | 1;
+}
+int32_t __mv_wm_sys_reads;              /* the programs' files read again (the tests) */
+static void sys_scan(void)              /* the programs: the .mvx files of /disk/Programs, by name; read again only when its entries changed
+                                         * (OS-API 61; a FAT directory's own time stays when files come and go: the entries' names, sizes, times) */
+{
+	int32_t d = mv_opendir("/disk/Programs");
+	if (d < 0) { sys_n = 0; sys_sig = 0; return; }
+	uint32_t sig = sys_entries(d, 0);
 	mv_close(d);
+	if (sig == sys_sig) return;
+	sys_n = 0;
+	d = mv_opendir("/disk/Programs");
+	if (d < 0) { sys_sig = 0; return; }
+	sys_sig = sys_entries(d, 1);
+	mv_close(d);
+	__mv_wm_sys_reads++;
 }
 static void sys_item(const char *text, uint32_t id, uint16_t flags, uint8_t level, const uint16_t *icon)
 {

@@ -21,7 +21,7 @@ int __mv_alive(mv_tid_t id);
 extern int32_t __mv_wm_pointer[2];
 extern int __mv_wm_no_cursor;
 extern uint32_t __mv_wm_sys_us;
-extern int32_t __mv_wm_sys_started;
+extern int32_t __mv_wm_sys_started, __mv_wm_sys_reads;
 extern mv_tid_t __mv_wm_sys_last;
 extern hw_win_t __mv_wm_hw[8];
 extern int32_t __mv_wm_clock_delta;
@@ -119,10 +119,22 @@ int32_t k_init_task(void *arg)
 	click(16, 12);
 	keys("41 41u");
 	check("  open again, Esc: closed", menu_on(), 0);
+	check("  opened 3 times, the programs' files read once (the entries the same)", __mv_wm_sys_reads, 1);
+	say("cost: the menu at the sign opened again (the entries only): %lu us\n", (unsigned long)__mv_wm_sys_us);
 	quiet(100);
 	struct mv_mem_info m1 = mem();
 	check("  the memory back (SRAM)", m1.sram_free, m0.sram_free);
 	check("  the video memory back (the icons)", m1.vram_free, m0.vram_free);
+
+	/* a program copied into /disk/Programs: in the menu at its next opening */
+	static uint8_t buf[4096];
+	int32_t in = mv_open("/disk/Programs/Clock.mvx", MV_O_RDONLY, 0), out = mv_open("/disk/Programs/Clock2.mvx", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644), n;
+	while (in >= 0 && out >= 0 && (n = mv_read(in, buf, sizeof buf)) > 0) mv_write(out, buf, (uint32_t)n);
+	mv_close(in); mv_close(out);
+	click(16, 12);
+	click(60, row(48));
+	check("Clock2.mvx copied in: read again, 4 programs (136 high)", __mv_wm_sys_reads == 2 && menu_on() && __mv_wm_hw[0].h == 136, 1);
+	keys("41 41u");
 
 	/* a program chosen: started detached, its window comes; the menu closed */
 	click(16, 12);
