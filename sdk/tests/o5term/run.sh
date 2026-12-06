@@ -23,4 +23,4 @@ fi
 grep -c ' ok$' "$o" | sed 's/^/o5term: /; s/$/ checks ok/'
 grep '^cost:\|^memory:' "$o" | sed 's/^/o5term: /'
 sed 's/^termcheck/o5term/' "$O5/term_frame.txt"
-echo "o5term: the frames to look at: $O5/term_look.png, term_look_hist.png"
+echo "o5term: the frames to look at: $O5/term_look.png, term_look_hist.png, term_look_lua.png, term_look_sh.png"
