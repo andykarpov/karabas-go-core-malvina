@@ -25,3 +25,18 @@ glob.c|s/FNM_PERIOD/0/|star matches dot files
 glob.c|s/if (check && stat(path, &st) != 0) return;/(void)st;/|literal parts unchecked
 glob.c|s/qsort(out/if (0) qsort(out/|unsorted
 glob.c|s/if (at > len) path\[len\] = '\/';/;/|slash lost after opendir
+edit.c|s/if (pc - e->off > avail) e->off = pc - avail;/;/|no sideways scroll
+edit.c|s/if (all - e->off < avail && e->off)/if (0)/|deleting shows no more
+edit.c|s/int avail = e->cols - e->pcols - 1;/int avail = e->cols - e->pcols;/|the last column used
+edit.c|s/static int prev_char(struct ed \*e, int p) { if (p > 0) p--; while (p > 0 && cont(e->line\[p\])) p--; return p; }/static int prev_char(struct ed *e, int p) { return p > 0 ? p - 1 : 0; }/|backspace by bytes
+edit.c|s/k += !cont(s\[i\]);/k++;/|columns by bytes
+edit.c|s/if (e->hpos == e->nhist) {/if (0) {/|the draft lost in the history
+edit.c|s/(e->nhist && !strcmp(e->hist\[e->nhist - 1\], line))/0/|repeats kept
+edit.c|s/return ED_EOF;/return ED_NONE;/|Ctrl+D no end
+edit.c|s/return ED_INT;/return ED_NONE;/|Ctrl+C no interrupt
+edit.c|s/if (mod) return ED_NONE;/(void)mod;/|Ctrl+Right as Right
+edit.c|s/if (++e->tabs < 2) return;/if (++e->tabs < 3) return;/|the list on the third Tab
+edit.c|s/if (k == 1 && c\[0\]\[common - 1\] != '\/') insert(e, \" \", 1);/;/|no blank after a name
+edit.c|s/e->line\[b - 1\] == ';'/0/|after ; not a command
+edit.c|s/if (e->pos - p < want) return ED_NONE;/;/|half characters drawn
+edit.c|s/if (e->len + n > ED_LINE) return;/;/|no line limit
