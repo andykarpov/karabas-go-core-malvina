@@ -564,6 +564,7 @@ int32_t k_init_task(void *arg)
 	check("clock_set", mv_clock_set(1800000000LL), 0);
 	check_range("clock after the set", (long)(mv_clock() - 1800000000LL), 0, 1);
 	check("clock_set before 2000: refused", mv_clock_set(100), MV_EINVAL);
+	mv_clock_set(now);                   /* the MCU's clock is every core's: back as it was */
 	check("memory: nothing leaked (objects)", sram_free(), free0);
 
 	/* no lost wake-up: the signal (a timer, set in the tick) lands at every phase of mv_wait's call */
