@@ -260,6 +260,29 @@ int32_t k_init_task(void *arg)
 	mv_sleep_us(100000);
 	check("  no terminal left", in_use(), 0);
 
+	/* 6b. the commands (О5.6) in the terminal: ls in columns, ls -l, df, ps */
+	{
+		const char *av[] = { "term", 0 };
+		struct mv_exec x = { sizeof x, "/disk/term.mvx", av, 0, "/disk", { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
+		t = mv_exec(&x);
+	}
+	mv_sleep_us(2000000);
+	type("ls System/Bin\n");
+	mv_sleep_us(1000000);
+	type("ls -l\n");
+	mv_sleep_us(1000000);
+	type("df\n");
+	mv_sleep_us(1000000);
+	type("ps\n");
+	mv_sleep_us(1000000);
+	point(0, 0, 0, 0);
+	emu("EMU SHOTS 1 t5\n");
+	mv_sleep_us(100000);
+	type("exit\n");
+	check("the commands in the terminal: exit", ends(t, 3000000), 0);
+	mv_sleep_us(100000);
+	check("  no terminal left", in_use(), 0);
+
 	/* 7. the session again: nothing more stays */
 	t = term(0, 0, 0);
 	mv_sleep_us(1500000);

@@ -1,0 +1,44 @@
+echo.c|s/if (nl) outc/if (!nl) outc/|echo: -n inverted
+echo.c|s/if (k > i) outc/if (k > i + 1) outc/|echo: a space lost
+cat.c|s/at_start = 1;$/at_start = 0;/|cat -n: only the first line numbered
+cat.c|s/if (fd < 0) { bad = 1; continue; }/if (fd < 0) { continue; }/|cat: a missing file not in the code
+cmd.c|s/for (const char \*s = p; \*s; s++) if (\*s == '\/' \&\& s\[1\]) b = s + 1;/for (const char *s = p; *s; s++) if (*s == '\/') b = s + 1;/|path_base: a trailing '/' gives an empty name
+cmd.c|s/exit(fd == 1 \&\& e == EPIPE ? 0 : 1);/exit(1);/|out: the reader gone is an error code
+cmd.c|s/if (!(na == 1 \&\& a\[0\] == '\/')) p\[k++\] = '\/';/p[k++] = '\/'; p[k++] = '\/';/|path_join: a double '/'
+cmd.c|s/if (l->end) { l->len = l->n; break; }/if (l->end) { l->len = 0; break; }/|lines: the last line without a new line lost
+cmd.c|s/if (s\[1\] == ':') {/if (0) {/|options: values not taken
+cmd.c|s/if (!strcmp(a, "--")) { i++; break; }/if (!strcmp(a, "--")) break;/|options: -- an operand
+cmd.c|s/else if (len == 2 \&\& s\[0\] == '.' \&\& s\[1\] == '.') {/else if (0) {/|path_abs: .. kept
+cmd.c|s/return !strncasecmp(dir, p, n) \&\& (p\[n\] == 0 || p\[n\] == '\/');/return !strncasecmp(dir, p, n);/|path_under: a prefix of a name
+cmd.c|s/case ENOENT: return "no such file or directory";//|messages: the host's text
+head.c|s/while (n-- > 0 \&\& /while (n-- >= 0 \&\& /|head: a line too many
+head.c|s/k > i ? "\\n" : ""/""/|head: no empty line between files
+wc.c|s/if (!sp \&\& !in) (\*w)++;/if (!sp) (*w)++;/|wc: letters counted as words
+wc.c|s/if (argc - i > 1) show/if (argc - i > 2) show/|wc: no total for two
+wc.c|s/\*c += r;/*c += 1;/|wc: bytes wrong
+tree.c|s/if (!all \&\& e->d_name\[0\] == '.') continue;/if (e->d_name[0] == '.') continue;/|dir_names: -a ignored
+tree.c|s/qsort(v, (size_t)k, sizeof \*v, by_name);//|dir_names: not sorted
+tree.c|s/if (same) return errs(from, "the same file");//|cp: a file onto itself (emptied)
+tree.c|s/if (inside) return errs(from, "a directory into itself");//|cp -r: into itself
+tree.c|s/if (!recurse) return errs(from, "is a directory (cp -r copies it)");//|cp: a directory without -r
+tree.c|s/if (!bad \&\& rmdir(p) < 0)/if (!bad \&\& 0)/|rm -r: the directory itself left
+tree.c|s/return force \&\& errno == ENOENT ? 0 : err(p, errno);/return err(p, errno);/|rm -f: loud
+ls.c|s/if (!S_ISDIR(st.st_mode) || on\['d'\])/if (on['d'])/|ls: a file operand read as a directory
+ls.c|s/if (st.st_mode \& (0400 >> i)) m\[i + 1\] = rwx\[i\];/m[i + 1] = rwx[i];/|ls -l: rights wrong
+ls.c|s/if (nops > 1) outf/if (nops > 2) outf/|ls: no header for two
+rm.c|s/if (root) {/if (0) {/|rm: a volume's root not refused
+rm.c|s/if (!strcmp(b, ".") || !strcmp(b, "..")) {/if (!strcmp(b, ".")) {/|rm: .. not refused
+mkdir.c|s/if (mkdir(s, 0755) < 0 \&\& !(errno == EEXIST \&\& is_dir(s))) {/if (mkdir(s, 0755) < 0) {/|mkdir -p: an existing parent an error
+mkdir.c|s/int e = errno == EEXIST ? ENOTDIR : errno;/int e = errno;/|mkdir -p: through a file says exists
+cp.c|s/if (argc - i > 2 \&\& !dir) return err(dst, ENOTDIR);//|cp: many to a file
+mv.c|s/if (inside) return errs(from, "a directory into itself");//|mv: into itself not refused by the command
+grep.c|s/int hit = match(s, n - nl) != (on\['v'\] != 0);/int hit = match(s, n - nl);/|grep -v ignored
+grep.c|s/if (on\['n'\]) outf/if (0) outf/|grep -n ignored
+grep.c|s/int prefix = argc - i > 1,/int prefix = 0,/|grep: no names for many files
+grep.c|s/return bad ? 2 : found ? 0 : 1;/return found ? 0 : bad ? 2 : 1;/|grep: an error hidden by a match
+grep.c|s/(on\['E'\] ? REG_EXTENDED : 0)/0/|grep -E ignored
+grep.c|s/low\[i\] = (char)tolower((unsigned char)s\[i\]);/low[i] = s[i];/|grep -Fi: the line's case kept
+grep.c|s/if (on\['l'\]) { outs(name); outc('\\n'); break; }/if (on['l']) { outs(name); outc('\\n'); }/|grep -l: a name per line
+find.c|s/if (ok == t->not) return 0;/if (!ok) return 0;/|find: ! ignored
+find.c|s/if (!dir || (maxdepth >= 0 \&\& depth >= maxdepth)) return 0;/if (!dir) return 0;/|find: -maxdepth ignored
+find.c|s/case T_FILE: ok = !dir; break;/case T_FILE: ok = 1; break;/|find -type f: directories too

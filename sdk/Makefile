@@ -112,6 +112,8 @@ check: all $(EMU)
 	@$(MAKE) -s o5lua
 	@$(MAKE) -s o5shlang
 	@$(MAKE) -s o5sh
+	@$(MAKE) -s o5cmdhost
+	@$(MAKE) -s o5cmd
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -842,6 +844,13 @@ o5vt:
 O5M := $(ROOT)/build/o5term
 O5L := $(ROOT)/build/o5lua
 O5S := $(ROOT)/build/o5sh
+# О5.6 the commands (defined here: the rules below list them as prerequisites)
+O5C := $(ROOT)/build/o5cmd
+O5CS := tests/o5cmd
+CMDAPP := apps/cmd
+CMDS := echo cat head wc ls mkdir rm cp mv grep find ps kill df date
+CMDTREE := cp mv rm ls find
+CMDMVX := $(addprefix $(O5C)/,$(addsuffix .mvx,$(CMDS)))
 O5MS := tests/o5term
 TERMAPP := apps/term
 $(O5M)/term.mvx: $(TERMAPP)/term.c $(TERMAPP)/vt.c $(TERMAPP)/vt.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
@@ -855,8 +864,8 @@ $(O5M)/sessprog.mvx: $(O5MS)/sessprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(K
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O5M)/sessprog.o $<
 	$(O2LD) -o $(O5M)/sessprog.elf $(OP)/crt0.o $(O5M)/sessprog.o $(OPIMP)
 	python3 tools/mkmvx2.py $(O5M)/sessprog.elf $@ --name sessprog --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
-$(O5M)/disk.img: $(O5MS)/mkimg.sh $(O5M)/term.mvx $(O5M)/sessprog.mvx $(O5L)/lua.mvx $(O5S)/sh.mvx $(O5S)/tool.mvx $(wildcard fonts/*.mvf)
-	$(O5MS)/mkimg.sh $@ fonts $(O5M)/term.mvx $(O5M)/sessprog.mvx $(O5L)/lua.mvx $(O5S)/sh.mvx $(O5S)/tool.mvx
+$(O5M)/disk.img: $(O5MS)/mkimg.sh $(O5M)/term.mvx $(O5M)/sessprog.mvx $(O5L)/lua.mvx $(O5S)/sh.mvx $(CMDMVX) $(wildcard fonts/*.mvf)
+	$(O5MS)/mkimg.sh $@ fonts $(O5M)/term.mvx $(O5M)/sessprog.mvx $(O5L)/lua.mvx $(O5S)/sh.mvx $(CMDMVX)
 $(O5M)/o5term.mvx: $(O5MS)/termmain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h ld/mvx.ld
 	@mkdir -p $(O5M)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O5M)/termmain.o $(O5MS)/termmain.c
@@ -957,6 +966,31 @@ o5sh: $(O5S)/o5sh.mvx $(O5S)/disk.img $(EMU)
 o5shlang:
 	@tests/o5sh/sh.sh $(ROOT)/build/o5sh
 .PHONY: o5shlang
+# О5.6: the commands (apps/cmd), a file each (the name in its header: ps shows it); o5cmdhost: those of them
+# that are plain POSIX on the PC, their mutants; o5cmd: all in the emulator
+$(O5C)/cmd.o $(O5C)/tree.o: $(O5C)/%.o: $(CMDAPP)/%.c $(CMDAPP)/cmd.h $(CMDAPP)/tree.h $(KB)/dos.h $(KB)/exec.h
+	@mkdir -p $(O5C)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(CMDAPP) -c -o $@ $<
+$(CMDMVX): $(O5C)/%.mvx: $(CMDAPP)/%.c $(O5C)/cmd.o $(O5C)/tree.o $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(CMDAPP) -c -o $(O5C)/$*.o $<
+	$(O2LD) -o $(O5C)/$*.elf $(OP)/crt0.o $(O5C)/$*.o $(O5C)/cmd.o $(if $(filter $*,$(CMDTREE)),$(O5C)/tree.o) $(OPIMP)
+	python3 tools/mkmvx2.py $(O5C)/$*.elf $@ --name $* --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
+cmdmvx: $(CMDMVX)
+.PHONY: cmdmvx
+o5cmdhost:
+	@$(O5CS)/cmd.sh $(O5C)
+.PHONY: o5cmdhost
+$(O5C)/disk.img: $(O5CS)/mkimg.sh $(O5S)/sh.mvx $(O5S)/tool.mvx $(CMDMVX)
+	$(O5CS)/mkimg.sh $@ $(O5S)/sh.mvx $(O5S)/tool.mvx $(CMDMVX)
+$(O5C)/o5cmd.mvx: $(O5CS)/cmdmain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
+	@mkdir -p $(O5C)
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O5C)/cmdmain.o $(O5CS)/cmdmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(O5C)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O5C)/o5cmd.elf $(KOBJ) $(O5C)/cmdmain.o $(O5C)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O5C)/o5cmd.elf $@ --cross $(CROSS) >/dev/null
+o5cmd: $(O5C)/o5cmd.mvx $(O5C)/disk.img $(EMU)
+	@$(O5CS)/run.sh $(O5C) $(EMU)
+.PHONY: o5cmd
 # the long files too (a minute on the PC): on request, not in make check
 o5luafull: $(O5L)/suite.mvx $(O5L)/lua.mvx $(EMU) $(O5LS)/suite.sh $(O5LS)/suite_full.txt
 	@$(O5LS)/suite.sh $(O5L) $(EMU) $(O5LS)/suite_full.txt o5lua-full
