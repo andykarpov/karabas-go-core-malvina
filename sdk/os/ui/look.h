@@ -37,6 +37,7 @@
 #define UI_TAB_TEXT 0xFF464C56u
 #define UI_ALERT 0xFFE6A028u
 #define UI_ARROW 0xFF5A626Eu
+#define UI_GRID_SEL 0xFFCEDAEEu
 #define UI_CHECK_N 16
 static const uint8_t ui_check[16 * 8] = {
 	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,

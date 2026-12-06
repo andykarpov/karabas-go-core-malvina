@@ -25,3 +25,7 @@ include "os/ui_types.h"
 
 # --- time (a scroll bar's arrow held repeats): mv_ui_event(u, NULL, a) is a tick
 16 uint32_t mv_ui_timeout(mv_ui_t *u)  # us until ui wants a tick (the program's mv_event timeout), MV_FOREVER: none
+
+# --- OS-API 61: rows with icons, the icons
+17 mv_err_t mv_ui_rows(mv_ui_t *u, int32_t id, const struct mv_ui_row *rows, uint32_t n)  # a list's, a grid's rows (copied)
+18 mv_err_t mv_ui_icons(mv_ui_t *u, int32_t id, mv_surface_t *icons)  # a grid's icons: ARGB4444 squares, 16 a row (icon n at column n % 16, row n / 16), the side = the width / 16 (512: 32, 768: 48); the program's surface, kept by it; NULL: none

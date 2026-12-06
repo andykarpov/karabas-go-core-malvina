@@ -106,6 +106,7 @@ check: all $(EMU)
 	@$(MAKE) -s o6menu
 	@$(MAKE) -s o6sys
 	@$(MAKE) -s o6dock
+	@$(MAKE) -s o6apps
 	@$(MAKE) -s o6clock
 	@$(MAKE) -s o4tab
 	@$(MAKE) -s o4ui
@@ -1091,6 +1092,34 @@ importcheck: $(OP)/lt.mvx $(OP)/ltv.mvx tests/o2/importcheck.sh
 	@tests/o2/importcheck.sh "$(O2LD)" $(OP) $(O2) $(KB) $(CROSS)
 .PHONY: importcheck
 .PHONY: o2proc
+# О6.1: /disk/System/Apps.mvx, "Все программы…" (apps/apps; mvx2_info linked in)
+APPSAPP := apps/apps
+$(O4)/apps.mvx: $(APPSAPP)/apps.c os/exec/mvx2info.c os/include/os/mvx2info.h os/wm/desk.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O4)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/apps.o $<
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/apps_info.o os/exec/mvx2info.c
+	$(O2LD) -o $(O4)/apps.elf $(OP)/crt0.o $(O4)/apps.o $(O4)/apps_info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld
+	python3 tools/mkmvx2.py $(O4)/apps.elf $@ --name Программы --gui --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp >/dev/null
+# О6.1 o6apps: "Все программы…" (tests/o6apps); apps-mut: Apps.mvx from APPS_SRC into APPS_OUT.mvx (its mutants)
+O6AS    := tests/o6apps
+$(O4)/longname.mvx: $(O5M)/term.mvx tools/mkmvx2.py
+	python3 tools/mkmvx2.py $(O5M)/term.elf $@ --name "Монитор памяти XL" --gui --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp >/dev/null
+$(O4)/o6apps.mvx: $(O6AS)/appsmain.c tests/o3fs/blobs.S $(O4)/tabpack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/appsmain.o $<
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/tabpack.pak"' -c -o $(O4)/appsblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o6apps.elf $(KOBJ) $(O4)/appsmain.o $(O4)/appsblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o6apps.elf $@ --cross $(CROSS) >/dev/null
+$(O4)/o6apps.img: $(O6AS)/mkimg.sh $(O4)/apps.mvx $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx $(O5M)/term.mvx $(O4)/longname.mvx $(wildcard fonts/*.mvf)
+	$(O6AS)/mkimg.sh $@ fonts $(O4)/apps.mvx $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx $(O5M)/term.mvx $(O4)/longname.mvx
+apps-mut:
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(APPSAPP) -c -o $(APPS_OUT).o $(APPS_SRC)
+	$(O2LD) -o $(APPS_OUT).elf $(OP)/crt0.o $(APPS_OUT).o $(O4)/apps_info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld
+	python3 tools/mkmvx2.py $(APPS_OUT).elf $(APPS_OUT).mvx --name Программы --gui --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp >/dev/null
+o6apps: $(O4)/o6apps.mvx $(O4)/o6apps.img $(EMU) $(O6AS)/appscheck.py $(O4US)/uicheck.py $(O4KS)/deskcheck.py $(O4FS)/mvfdraw.py
+	@$(O6AS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/appsmain.o $(O4)/appsblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/o6apps.img "$(MAKE) -s -C $(CURDIR) apps-mut"
+.PHONY: o6apps apps-mut
 # О6.1 o6sys: the menu at the sign, the programs of /disk/Programs (tests/o6sys)
 O6YS    := tests/o6sys
 $(O4)/o6sys.mvx: $(O6YS)/sysmain.c tests/o3fs/blobs.S $(O4)/tabpack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld

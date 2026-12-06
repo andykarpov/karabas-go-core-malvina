@@ -1,14 +1,14 @@
 #!/bin/bash
 # О6.1: the board's SD image /malvina_o6demo.img (FAT16 16 MB, AUTORUN.MVX = o6demo): o5term's disk (the fonts,
 # /System/Bin: sh, the commands, lua) + /Programs (Terminal, Рисовалка, Часы) + /System/Settings/dock.cfg (Terminal
-# and Рисовалка pinned; Часы not, to pin by the menu). Checked once on the emulator (boots, the terminal opens).
+# and Рисовалка pinned; Часы not, to pin by the menu) + /System/Apps.mvx ("Все программы…"). Checked once on the emulator (boots, the terminal opens).
 # -> build/o6board/
 set -e
 SDK=$(cd "$(dirname "$0")/../.." && pwd)
 B=$(cd "$SDK/../build" && pwd)
 OUT=$B/o6board
 EMU=$SDK/../src/emu/build/malvina-emu
-make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" >/dev/null
+make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" >/dev/null
 export MTOOLS_SKIP_CHECK=1
 img=$OUT/malvina_o6demo.img
 rm -f -- "$img"
@@ -17,6 +17,7 @@ mmd -i "$img" ::Programs ::System/Settings
 mcopy -i "$img" "$B/o5term/term.mvx" ::Programs/Terminal.mvx
 mcopy -i "$img" "$B/sdk/o4/icon_paint.mvx" ::Programs/Paint.mvx
 mcopy -i "$img" "$B/sdk/o4/icon_clock.mvx" ::Programs/Clock.mvx
+mcopy -i "$img" "$B/sdk/o4/apps.mvx" ::System/Apps.mvx
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
 printf '# the programs pinned in the Dock, in order (wm writes it)\npin = /disk/Programs/Terminal.mvx\npin = /disk/Programs/Paint.mvx\n' > "$T/dock.cfg"

@@ -17,6 +17,8 @@ typedef struct mv_ui mv_ui_t;
 #define MV_UI_TABS      7               /* names by mv_ui_items; value: the active one (0..); elements with page k+1 on it */
 #define MV_UI_SCROLL    8               /* value 0..max, page: the thumb's share; w > h: horizontal */
 #define MV_UI_DROP      9               /* rows by mv_ui_items, opened by mv_menu_popup; value: the chosen row */
+#define MV_UI_GRID      11              /* OS-API 61: icons, their names under them (rows by mv_ui_rows, icons by mv_ui_icons:
+                                         * cells for 32 or 48, by their side); value: the selected one, -1 none; Enter / a double click: MV_UI_ENTER */
 
 #define MV_UI_RIGHT     0x0001          /* follows the window's right edge (x from it) */
 #define MV_UI_BOTTOM    0x0002          /* follows the bottom edge */
@@ -26,6 +28,7 @@ typedef struct mv_ui mv_ui_t;
 #define MV_UI_DEFAULT   0x0020          /* a button: blue, Enter */
 #define MV_UI_CANCEL    0x0040          /* a button: Esc */
 #define MV_UI_HIDDEN    0x0080          /* not drawn, no input (mv_ui_show) */
+#define MV_UI_PLAIN     0x0100          /* OS-API 61: a grid on the window's page, no field of its own (no white, no frame) */
 
 struct mv_ui_item {
 	uint32_t size;
@@ -42,6 +45,14 @@ struct mv_ui_item {
 	int32_t page_size;              /* a scroll bar: the thumb's share of max + page_size */
 };
 
+struct mv_ui_row {                      /* fixed (an array): OS-API 61, a row of a list / a grid (mv_ui_rows, copied) */
+	const char *text;               /* UTF-8 */
+	const char *sub;                /* a second line, grey and smaller (the side list; NULL: none) */
+	int32_t icon;                   /* its square in the element's icons (0..), -1: none */
+	uint32_t flags;                 /* MV_UI_ROW_* */
+};
+#define MV_UI_ROW_HEAD  0x0001          /* a section's heading (the side list) */
+#define MV_UI_ROW_OFF   0x0002          /* grey, not chosen */
 #define MV_UI_PRESS     1               /* a button pressed (by the mouse, Space, Enter, Esc) */
 #define MV_UI_CHANGE    2               /* the value changed by the user: value */
 #define MV_UI_EDIT      3               /* a field's text changed */
