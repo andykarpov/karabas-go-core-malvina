@@ -425,6 +425,9 @@ uint32_t k_vram_owned(mv_tid_t owner)
 /* ---------------------------------------------------------------- the wall clock (the RTC) */
 static int64_t clock_base_s;            /* the clock at clock_base_us */
 static uint64_t clock_base_us;
+static uint8_t clock_ok;                /* the RTC gave a date (the board: its registers come from the MCU some time after a reset) */
+static uint64_t clock_try_us;
+#define CLOCK_RETRY_US 250000           /* no date yet: mv_clock reads the RTC again at most this often */
 
 static int from_reg(uint8_t v, int bin) { return bin ? v : (v >> 4) * 10 + (v & 15); }
 static uint8_t to_reg(int v, int bin) { return (uint8_t)(bin ? v : (v / 10) << 4 | v % 10); }
@@ -451,7 +454,9 @@ static void rtc_read(void)
 	int h = from_reg(r[4] & 0x7F, bin);
 	if (!(b & 2)) { if (h == 12) h = 0; if (r[4] & 0x80) h += 12; }
 	int y = 2000 + from_reg(r[9], bin), mo = from_reg(r[8], bin), d = from_reg(r[7], bin);
-	if (mo < 1 || mo > 12 || d < 1 || d > 31) { y = 2026; mo = 1; d = 1; }   /* no clock: a sane date */
+	clock_ok = !(mo < 1 || mo > 12 || d < 1 || d > 31);
+	if (!clock_ok) { y = 2026; mo = 1; d = 1; }   /* no clock (yet): a sane date, read again later */
+	clock_try_us = k_time();
 	clock_base_s = days_from_civil(y, mo, d) * 86400 + h * 3600 + from_reg(r[2], bin) * 60 + from_reg(r[0], bin);
 	clock_base_us = k_time();
 }
@@ -459,6 +464,7 @@ static void rtc_read(void)
 static int32_t c_clock(uint32_t *a, struct k_task *c)      /* int64: d0 high, d1 low */
 {
 	(void)a;
+	if (!clock_ok && k_time() - clock_try_us >= CLOCK_RETRY_US) rtc_read();
 	int64_t t = clock_base_s + (int64_t)((k_time() - clock_base_us) / 1000000u);
 	c->ctx.d[1] = (uint32_t)t;
 	return (int32_t)(t >> 32);
@@ -494,6 +500,7 @@ static int32_t c_clockset(uint32_t *a, struct k_task *c)   /* (int64 t: high wor
 	RTC_REG(0x0B) = (uint16_t)((b | 0x02) & 0x7F);
 	clock_base_s = t;
 	clock_base_us = k_time();
+	clock_ok = 1;
 	return 0;
 }
 

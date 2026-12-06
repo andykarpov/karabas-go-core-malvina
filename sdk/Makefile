@@ -106,6 +106,7 @@ check: all $(EMU)
 	@$(MAKE) -s o6menu
 	@$(MAKE) -s o6sys
 	@$(MAKE) -s o6dock
+	@$(MAKE) -s o6clock
 	@$(MAKE) -s o4tab
 	@$(MAKE) -s o4ui
 	@$(MAKE) -s o5pipe
@@ -1125,3 +1126,11 @@ $(ROOT)/build/o6board/o6demo.mvx: tests/o6demo/demomain.c $(O3S)/blobs.S $(O5L)/
 	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(ROOT)/build/o6board/demoblobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(ROOT)/build/o6board/o6demo.elf $(KOBJ) $(ROOT)/build/o6board/demomain.o $(ROOT)/build/o6board/demoblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(ROOT)/build/o6board/o6demo.elf $@ --cross $(CROSS) >/dev/null
+# О6.1 o6clock: the RTC empty after a reset for a while (tests/o6clock)
+$(KB)/o6clock.mvx: tests/o6clock/clockmain.c $(KOBJ) $(KHDR) ld/mvx.ld
+	$(CC) $(KCFLAGS) -c -o $(KB)/clockmain.o tests/o6clock/clockmain.c
+	$(LD) $(LDFLAGS) -o $(KB)/o6clock.elf $(KOBJ) $(KB)/clockmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(KB)/o6clock.elf $@ --cross $(CROSS) >/dev/null
+o6clock: $(KB)/o6clock.mvx $(EMU)
+	@tests/o6clock/run.sh $(KB) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" "$(KOBJ) $(KB)/clockmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o6clock
