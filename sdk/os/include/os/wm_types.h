@@ -102,7 +102,8 @@ struct mv_menu_item {                   /* fixed: an array, the reserved fields 
 	uint8_t level;                  /* 0: a title in the top bar, 1: an item, 2: an item of the submenu before it */
 	uint8_t reserved;
 	uint32_t key, mods;             /* a shortcut: a HID key with MV_MOD_*, 0: none (the server matches it) */
-	uint32_t reserved2[2];
+	const uint16_t *icon;           /* OS-API 61: 16 x 16 ARGB4444 before the text (copied), NULL: none */
+	uint32_t reserved2;
 };
 
 #endif
