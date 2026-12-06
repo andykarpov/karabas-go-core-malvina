@@ -50,8 +50,12 @@ class Menu6(MC.Menu):
             h += self.rh(k)
             if self.line(k):
                 continue
-            kw = 18 if self.it[k][1] & MC.SUB else 0
-            w = max(w, tx + MC.width(self.r13, self.it[k][5]) + kw + 12)
+            if k == -2:                     # a submenu's way back: its title in bold
+                w = max(w, tx + MC.width(self.b13, self.it[sub][5]) + 12)
+                continue
+            lv, fl, iid, key, mods, raw = self.it[k]
+            kw = 18 if fl & MC.SUB else 24 + MC.width(self.r13, MC.key_text(key, mods)) if key else 0
+            w = max(w, tx + MC.width(self.r13, raw) + kw + 12)
         return min(w, W), h
 
     def rh(self, k):
@@ -61,7 +65,7 @@ class Menu6(MC.Menu):
         y = (20 if scr else 4) + sum(self.rh(rows[j]) for j in range(top, r))
         return r >= top and y + self.rh(rows[r]) <= mh - (20 if scr else 4), y
 
-    def draw6(self, ref, x, y, w, h, rows, hot, top, scr):
+    def draw6(self, ref, x, y, w, h, rows, hot, top, scr, sub=-1):
         M, clip = self.M, (x, y, w, h)
         fill(ref, x, y, w, h, M['BG'])
         DC.outline(ref, x, y, w, h, M['LINE'])
@@ -79,6 +83,10 @@ class Menu6(MC.Menu):
             lit = r == hot
             if lit:
                 MC.gradv(ref, x + 3, yy, w - 6, 24, M['ACC_L'], M['ACC'])
+            if k == -2:
+                mask(ref, self.marks[2], x + 8, yy + 4, WHITE if lit else M['BACK'], clip)
+                text(ref, self.b13, x + 28, yy + 17, self.it[sub][5], WHITE if lit else M['TEXT'], clip)
+                continue
             lv, fl, iid, key, mods, raw = self.it[k]
             tc = WHITE if lit else M['OFF'] if fl & MC.OFF else M['TEXT']
             if fl & MC.CHECKED:
@@ -86,6 +94,11 @@ class Menu6(MC.Menu):
             if self.icons[k]:
                 DK.blend(ref, icon(self.icons[k]), x + 8, yy + 4)
             text(ref, self.r13, x + tx, yy + 17, raw, tc, clip)
+            if fl & MC.SUB:
+                mask(ref, self.marks[1], x + w - 22, yy + 4, tc, clip)
+            elif key:
+                ks = MC.key_text(key, mods)
+                text(ref, self.r13, x + w - 12 - MC.width(self.r13, ks), yy + 17, ks, M['KEY_HOT'] if lit else M['OFF'], clip)
         if scr:
             for j in range(5):
                 if top > 0:

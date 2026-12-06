@@ -104,6 +104,7 @@ check: all $(EMU)
 	@$(MAKE) -s o4desk
 	@$(MAKE) -s o4menu
 	@$(MAKE) -s o6menu
+	@$(MAKE) -s o6sys
 	@$(MAKE) -s o4tab
 	@$(MAKE) -s o4ui
 	@$(MAKE) -s o5pipe
@@ -413,7 +414,7 @@ $(KB)/ff.o: $(FATFS)/ff.c $(DOSHDR)
 $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
-           $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/stream.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/dos_table.o \
+           $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/stream.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/mvx2info.o $(KB)/dos_table.o \
            $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/wm_table.o $(KB)/wm.o \
            $(KB)/ui_table.o $(KB)/ui.o $(KB)/locale_table.o $(KB)/locale.o
 $(KB)/exec_table.o: $(KB)/exec.h
@@ -1088,3 +1089,17 @@ importcheck: $(OP)/lt.mvx $(OP)/ltv.mvx tests/o2/importcheck.sh
 	@tests/o2/importcheck.sh "$(O2LD)" $(OP) $(O2) $(KB) $(CROSS)
 .PHONY: importcheck
 .PHONY: o2proc
+# О6.1 o6sys: the menu at the sign, the programs of /disk/Programs (tests/o6sys)
+O6YS    := tests/o6sys
+$(O4)/o6sys.mvx: $(O6YS)/sysmain.c tests/o3fs/blobs.S $(O4)/tabpack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/sysmain.o $(O6YS)/sysmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/tabpack.pak"' -c -o $(O4)/sysblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o6sys.elf $(KOBJ) $(O4)/sysmain.o $(O4)/sysblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o6sys.elf $@ --cross $(CROSS) >/dev/null
+$(O4)/o6sys.img: $(O6YS)/mkimg.sh $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx $(O5M)/term.mvx $(wildcard fonts/*.mvf)
+	$(O6YS)/mkimg.sh $@ fonts $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx $(O5M)/term.mvx
+o6sys: $(O4)/o6sys.mvx $(O4)/o6sys.img $(EMU) $(O6YS)/syscheck.py $(O6MS)/menucheck6.py $(O4MS)/menucheck.py $(O4KS)/deskcheck.py $(O4FS)/mvfdraw.py
+	@$(O6YS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/sysmain.o $(O4)/sysblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/o6sys.img
+.PHONY: o6sys

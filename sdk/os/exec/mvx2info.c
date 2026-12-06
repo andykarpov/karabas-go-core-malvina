@@ -1,0 +1,68 @@
+/* Malvina OS (OS-API 61): mvx2_info - a program's name and icon from its MVX2 file (os/include/os/mvx2info.h). */
+#include <string.h>
+#include "os/types.h"
+#include "os/mvx2.h"
+#include "os/mvx2info.h"
+#include "dos.h"
+
+static int32_t at(int32_t fd, uint32_t off, void *p, uint32_t n)
+{
+	mv_err_t e = mv_seek(fd, off, 0, 0);
+	if (e) return e;
+	int32_t r = mv_read(fd, p, n);
+	return r < 0 ? r : (uint32_t)r == n ? 0 : MV_ENOEXEC;
+}
+
+int32_t mvx2_info(const char *path, char *name, uint32_t size, uint16_t *icon16, uint16_t *icon48)
+{
+	if (name && size) name[0] = 0;
+	if (icon16) memset(icon16, 0, 256 * 2);
+	if (icon48) memset(icon48, 0, 2304 * 2);
+	int32_t fd = mv_open(path, MV_O_RDONLY, 0);
+	if (fd < 0) return fd;
+	struct mvx2_header h;
+	int32_t e = at(fd, 0, &h, sizeof h);
+	if (!e && (h.magic != MVX2_MAGIC || h.header_size < sizeof h || (h.flags & MVX2_F_LIBRARY))) e = MV_ENOEXEC;
+	if (!e && name && size) {               /* the strings: the name first */
+		uint32_t off = h.header_size + h.image_size + 4 * h.reloc_count + 8 * h.import_count + 4 * h.require_count;
+		char s[64];
+		uint32_t n = h.strings_size < sizeof s - 1 ? h.strings_size : sizeof s - 1;
+		if (n && at(fd, off, s, n) == 0) {
+			s[n] = 0;
+			size_t l = strlen(s);
+			if (l > size - 1) { l = size - 1; while (l && ((uint8_t)s[l] & 0xC0) == 0x80) l--; }
+			memcpy(name, s, l);
+			name[l] = 0;
+		}
+	}
+	if (!e && h.icon && (icon16 || icon48)) {
+		static uint16_t big[48 * 48];       /* static: the callers' stacks are small (wm's, a program's) */
+		uint16_t *b = icon48 ? icon48 : big;
+		if (at(fd, h.icon, b, 48 * 48 * 2) != 0) memset(b, 0, 48 * 48 * 2);
+		else if (icon16)
+			for (int y = 0; y < 16; y++)
+				for (int x = 0; x < 16; x++) {
+					uint32_t sa = 0, sr = 0, sg = 0, sb = 0;
+					for (int j = 0; j < 3; j++)
+						for (int i = 0; i < 3; i++) {
+							uint16_t p = b[(3 * y + j) * 48 + 3 * x + i];
+							uint32_t a = p >> 12;
+							sa += a; sr += a * (p >> 8 & 15); sg += a * (p >> 4 & 15); sb += a * (p & 15);
+						}
+					icon16[y * 16 + x] = !sa ? 0 : (uint16_t)((sa + 4) / 9 << 12 | (sr + sa / 2) / sa << 8 | (sg + sa / 2) / sa << 4 | (sb + sa / 2) / sa);
+				}
+	}
+	mv_close(fd);
+	if (e) return e;
+	if (name && size && !name[0]) {         /* no name in the header: the file's */
+		const char *b = path;
+		for (const char *p = path; *p; p++) if (*p == '/') b = p + 1;
+		size_t l = strlen(b);
+		if (l > 4 && !strcmp(b + l - 4, ".mvx")) l -= 4;
+		else if (l > 4 && !strcmp(b + l - 4, ".MVX")) l -= 4;
+		if (l > size - 1) { l = size - 1; while (l && ((uint8_t)b[l] & 0xC0) == 0x80) l--; }
+		memcpy(name, b, l);
+		name[l] = 0;
+	}
+	return h.flags;
+}

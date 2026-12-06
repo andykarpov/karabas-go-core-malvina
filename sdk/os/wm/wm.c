@@ -41,6 +41,8 @@
 #include "frame.h"
 #include "desk.h"
 #include "os/mvx2.h"
+#include "os/mvx2info.h"
+#include "dos.h"
 #include "menu.h"
 
 mv_surface_t *__mv_surface_view(mv_surface_t *s, int32_t x, int32_t y, int32_t w, int32_t h);   /* gfx.c */
@@ -124,6 +126,8 @@ static mv_surface_t *msurf;             /* layer 0's surface: a menu or the Dock
 static int mshadow;
 static void bar_titles(void);
 static void menu_close(void);
+static void sys_do(uint32_t id);
+static int32_t menu_icons(struct menu *d, mv_tid_t t);
 struct menu;
 static void menu_free(struct menu *m);
 static void layer0_off(void);
@@ -845,6 +849,7 @@ static void bar_draw(void)              /* the top bar: the sign, the focused pr
 	fonts_desk();
 	mv_fill(base, &(mv_rect_t){ 0, 0, SW, TOPH - 1 }, DESK_BAR);
 	mv_fill(base, &(mv_rect_t){ 0, TOPH - 1, SW, 1 }, DESK_BAR_LINE);
+	if (mopen == 3) mv_fill(base, &(mv_rect_t){ 0, 0, 32, TOPH - 1 }, MENU_ACC);   /* О6.1: the menu at the sign open */
 	icon_at(IC_LOGO, DESK_LOGO_N, 6, 2);
 	const char *name = "";
 	if (focus >= 0 && wins[focus].owner)
@@ -954,7 +959,7 @@ static int32_t desk_set(int on)
 		dock_update();
 		desk_draw_all();
 	} else {
-		if (mopen == 1) menu_close();
+		if (mopen && mopen != 2) menu_close();   /* the bar's, the sign's */
 		if (!mopen) layer0_off();       /* the tooltip */
 		desk_on = 0;
 		fy0 = 0; fy1 = SH;
@@ -1284,6 +1289,7 @@ static void push(int i, uint8_t type, int32_t a, int32_t b)
 struct mitem { char text[32]; uint32_t id, key; uint16_t flags; uint8_t level, mods; const uint16_t *src; uint8_t icon; };   /* icon: its row in isurf + 1, 0: none */
 struct menu { int32_t n; mv_surface_t *isurf; struct mitem it[MV_MENU_ITEMS]; };   /* isurf: the items' icons, 16 x 16 each, one under another (ARGB4444) */
 static struct menu popm;                /* the context menu */
+static struct menu sysm;                /* О6.1: the menu at the sign (the server's own) */
 static int mwin = -1;                   /* whose menu (its MV_EV_MENU) */
 static struct menu *mm;
 static int mtitle;                      /* the bar's: the open title's item */
@@ -1458,6 +1464,7 @@ static void layer0_off(void)
 	if (msurf) free_later(msurf);
 	msurf = 0; tip_on = 0;
 	if (mopen != 2 && popm.isurf) { free_later(popm.isurf); popm.isurf = 0; }   /* no context menu: its icons go (OS-API 61) */
+	if (mopen != 3 && sysm.isurf) { free_later(sysm.isurf); sysm.isurf = 0; }   /* the sign's menu closed: the programs' icons go */
 }
 static int32_t menu_build(void)         /* the rows, the size, the place, a surface, drawn */
 {
@@ -1477,8 +1484,8 @@ static int32_t menu_build(void)         /* the rows, the size, the place, a surf
 	}
 	if (w > SW) w = SW;
 	int32_t x = mopen == 1 ? mx : mpx, y = mopen == 1 ? TOPH - 1 : mpy;
-	int32_t room = mopen == 1 ? SH - y - 4 : SH;   /* OS-API 61: taller - scrolled, arrows at the top and the bottom */
-	if (h > room) { mscr = 1; h = room; if (mopen != 1) y = 0; }
+	int32_t room = mopen != 2 ? SH - y - 4 : SH;   /* OS-API 61: taller - scrolled, arrows at the top and the bottom */
+	if (h > room) { mscr = 1; h = room; if (mopen == 2) y = 0; }
 	if (mopen == 1) for (int t = 0; t < bar_tn; t++) if (bar_ti[t] == mtitle) x = bar_tx[t];
 	if (mopen == 2 && msub < 0 && y + h > SH) y = y - h >= 0 ? y - h : SH - h;   /* no room under the pointer: above it */
 	if (y + h > SH) y = SH - h;
@@ -1506,7 +1513,7 @@ static void menu_close(void)
 	int was = mopen, w = mwin;
 	mopen = 0; msub = -1; mhot = -1; mwin = -1; mm = 0; mfresh = 0;
 	layer0_off();
-	if (was == 1) bar_dirty = 1;
+	if (was != 2) bar_dirty = 1;   /* the bar's, the sign's (3) */
 	else push_menu(w, 0);           /* a context menu closed with no choice */
 	pointer_check();
 }
@@ -1562,8 +1569,9 @@ static void menu_choose(int r)
 	int was = mopen;                /* closed with a choice: no "none" event */
 	mopen = 0; msub = -1; mhot = -1; mwin = -1; mm = 0; mfresh = 0;
 	layer0_off();
-	if (was == 1) bar_dirty = 1;
-	push_menu(w, id);
+	if (was != 2) bar_dirty = 1;
+	if (was == 3) sys_do(id);       /* О6.1: the sign's menu is the server's */
+	else push_menu(w, id);
 	pointer_check();
 }
 static int menu_row_at(int32_t x, int32_t y)
@@ -1656,6 +1664,100 @@ static void menu_gone(int i)            /* window i closed or hidden: its menu s
 {
 	if (mopen && mwin == i) menu_close();
 	if (i == focus || wins[i].menu || (focus >= 0 && wins[i].owner == wins[focus].owner)) bar_dirty = 1;
+}
+
+/* ---------------------------------------------------------------- О6.1 the menu at the sign (OS-API 61; sketch o6-launch.png A) */
+/* A click on the sign: "О Malvina", "Программы" (a submenu: the programs in /disk/Programs by their MVX2 name
+ * and icon), "Все программы…", "Файлы", "Настройки…"; an item whose program is not on the disk is grey. A
+ * choice starts the program detached, from a task of the server's (the server does not wait for the load). */
+#define SYS_PROGS 30
+enum { SYS_ABOUT = 1, SYS_ALL, SYS_FILES, SYS_SETTINGS, SYS_NONE = 99, SYS_PROG = 100 };
+static const char *const sys_paths[] = { 0, "/disk/Programs/Settings.mvx", "/disk/System/Apps.mvx", "/disk/Programs/Files.mvx", "/disk/Programs/Settings.mvx" };
+static char sys_name[SYS_PROGS][32], sys_file[SYS_PROGS][48];
+static uint16_t sys_ic[SYS_PROGS][256];
+static int sys_n;
+uint32_t __mv_wm_sys_us;                /* the last menu at the sign built: the disk read and drawn (the tests) */
+static int sys_have(const char *p) { struct mv_stat st = { sizeof st }; return mv_stat(p, &st) == 0; }
+static void sys_scan(void)              /* the programs: the .mvx files of /disk/Programs, by name */
+{
+	sys_n = 0;
+	int32_t d = mv_opendir("/disk/Programs");
+	if (d < 0) return;
+	struct mv_dirent de = { sizeof de };
+	while (sys_n < SYS_PROGS && mv_readdir(d, &de) == 0) {
+		size_t l = strlen(de.name);
+		if (l < 5 || (de.mode & MV_S_IFMT) == MV_S_IFDIR || (strcmp(de.name + l - 4, ".mvx") && strcmp(de.name + l - 4, ".MVX")) || l + 16 > sizeof sys_file[0]) continue;
+		char *f = sys_file[sys_n];
+		memcpy(f, "/disk/Programs/", 15);
+		memcpy(f + 15, de.name, l + 1);
+		if (mvx2_info(f, sys_name[sys_n], sizeof sys_name[0], sys_ic[sys_n], 0) < 0) continue;   /* not a program */
+		int k = sys_n++;                /* in by name */
+		while (k > 0 && strcmp(sys_name[k - 1], sys_name[k]) > 0) {
+			char tn[32], tf[48];
+			uint16_t ti[256];
+			memcpy(tn, sys_name[k], 32); memcpy(sys_name[k], sys_name[k - 1], 32); memcpy(sys_name[k - 1], tn, 32);
+			memcpy(tf, sys_file[k], 48); memcpy(sys_file[k], sys_file[k - 1], 48); memcpy(sys_file[k - 1], tf, 48);
+			memcpy(ti, sys_ic[k], 512); memcpy(sys_ic[k], sys_ic[k - 1], 512); memcpy(sys_ic[k - 1], ti, 512);
+			k--;
+		}
+	}
+	mv_close(d);
+}
+static void sys_item(const char *text, uint32_t id, uint16_t flags, uint8_t level, const uint16_t *icon)
+{
+	struct mitem *it = &sysm.it[sysm.n++];
+	memset(it, 0, sizeof *it);
+	if (text) { size_t l = strlen(text); if (l > 31) l = 31; memcpy(it->text, text, l); }
+	it->id = id; it->flags = flags; it->level = level; it->src = icon;
+}
+static void sys_open(void)
+{
+	if (mopen || sw_on) return;
+	uint32_t t0 = SYS_US;
+	sys_scan();
+	sysm.n = 0;
+	sys_item("О Malvina", SYS_ABOUT, sys_have(sys_paths[SYS_ABOUT]) ? 0 : MV_MENU_OFF, 1, 0);
+	sys_item(0, 0, MV_MENU_SEP, 1, 0);
+	sys_item("Программы", 0, MV_MENU_SUB, 1, 0);
+	for (int k = 0; k < sys_n; k++) sys_item(sys_name[k], SYS_PROG + (uint32_t)k, 0, 2, sys_ic[k]);
+	if (!sys_n) sys_item("нет программ", SYS_NONE, MV_MENU_OFF, 2, 0);
+	sys_item("Все программы…", SYS_ALL, sys_have(sys_paths[SYS_ALL]) ? 0 : MV_MENU_OFF, 1, 0);
+	sys_item(0, 0, MV_MENU_SEP, 1, 0);
+	sys_item("Файлы", SYS_FILES, sys_have(sys_paths[SYS_FILES]) ? 0 : MV_MENU_OFF, 1, 0);
+	sys_item("Настройки…", SYS_SETTINGS, sys_have(sys_paths[SYS_SETTINGS]) ? 0 : MV_MENU_OFF, 1, 0);
+	if (menu_icons(&sysm, mv_task_self())) for (int k = 0; k < sysm.n; k++) sysm.it[k].icon = 0;   /* no memory: no icons */
+	mm = &sysm; mwin = -1; mopen = 3; msub = -1; mhot = -1;
+	mpx = 0; mpy = TOPH - 1;
+	menu_opened();
+	if (menu_build()) { mopen = 0; mm = 0; return; }
+	bar_dirty = 1;
+	__mv_wm_sys_us = SYS_US - t0;
+}
+mv_tid_t __mv_wm_sys_last;              /* the last program started from it (the tests) */
+static char sys_run_path[4][48];        /* the tasks' paths (a ring: a task copies its own before the next) */
+static const char *sys_run_arg[4];
+static int32_t sys_run(void *arg)
+{
+	int k = (int)(intptr_t)arg;
+	char p[48];
+	memcpy(p, sys_run_path[k], sizeof p);
+	const char *av[3] = { p, sys_run_arg[k], 0 };
+	struct mv_exec x = { sizeof x, p, av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+	int32_t r = mv_exec(&x);
+	if (r > 0) __mv_wm_sys_last = r;
+	return r < 0 ? r : 0;
+}
+int32_t __mv_wm_sys_started;            /* programs started from the sign's menu (the tests) */
+static void sys_do(uint32_t id)
+{
+	const char *p = id >= SYS_PROG && id - SYS_PROG < (uint32_t)sys_n ? sys_file[id - SYS_PROG] : id >= SYS_ABOUT && id <= SYS_SETTINGS ? sys_paths[id] : 0;
+	if (!p) return;
+	static int ring;
+	int k = ring++ & 3;
+	memcpy(sys_run_path[k], p, sizeof sys_run_path[0]);
+	sys_run_arg[k] = id == SYS_ABOUT ? "about" : 0;
+	struct mv_spawn sp = { sizeof sp, sys_run, (void *)(intptr_t)k, 8192, MV_PRI_NORMAL, { 0 }, "wm start" };
+	if (mv_task_spawn(&sp) > 0) __mv_wm_sys_started++;
 }
 
 /* the Dock's tooltip: the item's name after 0.5 s under the pointer (sketch o4-dock.png A) */
@@ -2069,6 +2171,7 @@ static void mouse_event(const struct k_input_ev *m)
 				if (u < 0 && desk_on && (cy < TOPH || dock_at(cx, cy) >= 0 || (cy >= DOCK_Y && cy < DOCK_Y + DOCK_H && cx >= dock_x0 && cx < dock_x0 + dock_w))) {
 					int t = bar_title_at(cx, cy);
 					if (b == 0 && t >= 0) { menu_bar_open(t, 0); mfresh = mopen; }   /* О4.7: a title of the bar's menu */
+					else if (b == 0 && cy < TOPH && cx < 32) { sys_open(); mfresh = mopen; }   /* О6.1: the sign */
 					else if (b == 0) dock_click(dock_at(cx, cy));   /* the bar, the Dock: the server's; the focus stays */
 					grab = -1;
 					cbuttons |= 1u << b;

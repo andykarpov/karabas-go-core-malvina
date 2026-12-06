@@ -1,0 +1,13 @@
+/* Malvina OS (OS-API 61): a program's name and icon read from its MVX2 file, without starting it (the
+ * menu at the sign, "All programs", "Files"). Plain file reads (os/mvx2.h is the format); not a slot of the
+ * OS - the code is linked into who uses it (wm in the kernel image, the programs). */
+#ifndef OS_MVX2INFO_H
+#define OS_MVX2INFO_H
+#include <stdint.h>
+
+/* name: the header's name (OS-API 58), empty - the file's name without ".mvx"; size bytes at most (cut at a
+ * whole character). icon16 (256 pixels ARGB4444) / icon48 (2304), each may be NULL: the file's 48 x 48 icon
+ * (icon16: 3 x 3 averaged, the colours weighted by their alpha); no icon in the file: zeros. The MVX2 flags
+ * (MVX2_F_*: MVX2_F_GUI ...), or MV_E*: no file, not MVX2 (MV_ENOEXEC), a library (MV_ENOEXEC). */
+int32_t mvx2_info(const char *path, char *name, uint32_t size, uint16_t *icon16, uint16_t *icon48);
+#endif

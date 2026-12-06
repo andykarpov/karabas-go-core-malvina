@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""О6.1 o6sys: the frames of the menu at the sign (OS-API 61; sketch o6-launch.png A) against the same drawn
+here: the desktop with the sign lit (MENU_ACC under it), the menu under the bar at 0, 23 as ../o6menu/
+menucheck6.py's (rows, a submenu in its place, the marks), the programs' icons read from their MVX2 files
+(the 48 x 48 one, 3 x 3 averaged by alpha: the same sums as os/exec/mvx2info.c).
+
+  syscheck.py <frames dir> <run output> <desk.h> <frame.h> <menu.h> <fonts dir> <programs dir>
+
+The run prints "MENUITEM level flags id key mods text icon" (icon: a file in the programs dir, or -), DESK*
+lines, then "MENUSHOT name sys sub lit top" before each frame name_000.png."""
+import os
+import struct
+import sys
+import numpy as np
+HERE = os.path.dirname(os.path.abspath(__file__))
+for d in ('o6menu', 'o4menu', 'o4font', 'o4deco', 'o4desk'):
+    sys.path.insert(0, os.path.join(HERE, '..', d))
+import menucheck6 as M6  # noqa: E402
+import menucheck as MC  # noqa: E402
+from mvfdraw import font, fill  # noqa: E402
+import deskcheck as DK  # noqa: E402
+
+W, H = 800, 600
+
+
+def icon16(path):
+    """the 16 x 16 icon of an MVX2 program: zeros when it has none"""
+    b = open(path, 'rb').read()
+    ic = np.zeros((16, 16), np.int32)
+    off = struct.unpack('>I', b[56:60])[0]
+    if not off:
+        return ic
+    big = np.array(struct.unpack('>2304H', b[off:off + 4608]), np.int32).reshape(48, 48)
+    for y in range(16):
+        for x in range(16):
+            p = big[3 * y:3 * y + 3, 3 * x:3 * x + 3].flatten()
+            a = p >> 12
+            sa = int(a.sum())
+            if sa:
+                r, g, bl = (int((a * (p >> s & 15)).sum()) for s in (8, 4, 0))
+                ic[y, x] = (sa + 4) // 9 << 12 | (r + sa // 2) // sa << 8 | (g + sa // 2) // sa << 4 | (bl + sa // 2) // sa
+    return ic
+
+
+def main():
+    fdir_frames, run, dh, fh, mh, fdir, pdir = sys.argv[1:8]
+    D, IC = DK.desk_h(dh)
+    M, marks = MC.menu_h(mh)
+    r13, b13 = font(fdir, 'LiberationSans', 'Regular', 13), font(fdir, 'LiberationSans', 'Bold', 13)
+    b12, r12 = font(fdir, 'LiberationSans', 'Bold', 12), font(fdir, 'LiberationSans', 'Regular', 12)
+    items, icons, table, val, shots = [], [], [None], {}, []
+    for ln in open(run, encoding='utf-8', errors='replace').read().split('\n'):
+        p = ln.split()
+        if not p:
+            continue
+        if p[0] == 'MENUITEM':
+            raw = b'' if p[6] == '-' else MC.cut31(bytes.fromhex(p[6]))
+            items.append((int(p[1]), int(p[2]), int(p[3]), int(p[4]), int(p[5]), raw))
+            if p[7] == '-':
+                icons.append(0)
+            else:
+                table.append(icon16(os.path.join(pdir, p[7])))
+                icons.append(len(table) - 1)
+        elif p[0] in ('DESKCLOCK', 'DESKBAR', 'DESKDOCK'):
+            val[p[0]] = p[1:]
+        elif p[0] == 'MENUSHOT':
+            shots.append(p[1:])
+    if len(val) != 3 or not items or len(shots) < 2:
+        print('syscheck: no MENUITEM / DESK* / 2 MENUSHOT lines')
+        sys.exit(1)
+    M6.icon = lambda q: table[q]
+    bad = 0
+    for shot in shots:
+        ref = np.zeros((H, W, 3), np.int32)
+        DK.desk(ref, D, IC, (r13, b13, b12, r12), val, None)
+        fill(ref, 0, 0, 32, 23, M['ACC'])   # the sign's menu open: the sign lit
+        DK.blend(ref, IC['logo'], 6, 2)
+        sub, hot, top = int(shot[2]), int(shot[3]), int(shot[4])
+        mn = M6.Menu6(items, icons, M, marks, r13, b13)
+        rows = mn.rows(0, sub)
+        mw, mhh = mn.size(rows, sub)
+        room = H - 23 - 4
+        scr = mhh > room
+        if scr:
+            mhh = room
+        MC.shadow(ref, 0, 23, mw, mhh)
+        mn.draw6(ref, 0, 23, mw, mhh, rows, hot, top, scr, sub)
+        bad += MC.compare(fdir_frames, shot[0], ref)
+    if bad:
+        sys.exit(1)
+    print('syscheck: %d frames (the menu at the sign, "Программы" in its place with the programs\' icons from their files) the same as drawn '
+          'here by the blitter\'s and the compositor\'s formulas, pixel by pixel' % len(shots))
+
+
+if __name__ == '__main__':
+    main()
