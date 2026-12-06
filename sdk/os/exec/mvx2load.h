@@ -44,6 +44,9 @@ int32_t mvx2_requires(const uint8_t *f, uint32_t len, int32_t (*need)(uint8_t id
 
 /* the stack and flags of a file before loading it (the size of the first task's stack); 0 or MVX2_EFORMAT */
 int32_t mvx2_peek(const uint8_t *f, uint32_t len, uint32_t *stack_size, uint16_t *flags, uint8_t *lib_id);
+/* the name in the strings (correction 58) into out (size bytes, cut at a whole UTF-8 character); its length,
+ * 0: none or a damaged file */
+uint32_t mvx2_name(const uint8_t *f, uint32_t len, char *out, uint32_t size);
 
 /* load the file f (len bytes): check it all, allocate, copy, clear the bss, relocate, bind. 0 or MVX2_E*;
  * on an error nothing stays allocated. */

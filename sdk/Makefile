@@ -781,7 +781,7 @@ $(O4)/icon_%.mvx: $(O4TS)/iconprog.c $(O4TS)/%.png $(OP)/crt0.o $(O2)/c.imp $(KB
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -DTITLE=$(word 1,$(ICONPROG_$*)) -DX=$(word 2,$(ICONPROG_$*)) -DY=$(word 3,$(ICONPROG_$*)) \
 		-DW=$(word 4,$(ICONPROG_$*)) -DH=$(word 5,$(ICONPROG_$*)) -DCOLOUR=$(word 6,$(ICONPROG_$*)) -c -o $(O4)/icon_$*.o $<
 	$(O2LD) -o $(O4)/icon_$*.elf $(OP)/crt0.o $(O4)/icon_$*.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld
-	python3 tools/mkmvx2.py $(O4)/icon_$*.elf $@ --name $* --gui --icon $(O4TS)/$*.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp >/dev/null
+	python3 tools/mkmvx2.py $(O4)/icon_$*.elf $@ --name $(patsubst "%",%,$(subst ',,$(word 1,$(ICONPROG_$*)))) --gui --icon $(O4TS)/$*.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp >/dev/null
 $(O4)/tabpack.pak: $(O2)/c.mvx $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx tools/mkpack.py
 	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx Рисовалка=$(O4)/icon_paint.mvx Часы=$(O4)/icon_clock.mvx >/dev/null
 o4tab: $(O4)/o4tab.mvx $(O4)/font.img $(EMU) $(O4TS)/tabcheck.py $(O4MS)/menucheck.py $(O4KS)/deskcheck.py $(O4DS)/decocheck.py $(O4FS)/mvfdraw.py
@@ -849,7 +849,7 @@ $(O5M)/term.mvx: $(TERMAPP)/term.c $(TERMAPP)/vt.c $(TERMAPP)/vt.h $(OP)/crt0.o 
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(TERMAPP) -c -o $(O5M)/term.o $(TERMAPP)/term.c
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(TERMAPP) -c -o $(O5M)/vt.o $(TERMAPP)/vt.c
 	$(O2LD) -o $(O5M)/term.elf $(OP)/crt0.o $(O5M)/term.o $(O5M)/vt.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld
-	python3 tools/mkmvx2.py $(O5M)/term.elf $@ --name term --gui --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp >/dev/null
+	python3 tools/mkmvx2.py $(O5M)/term.elf $@ --name Терминал --gui --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp >/dev/null
 $(O5M)/sessprog.mvx: $(O5MS)/sessprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O5M)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O5M)/sessprog.o $<

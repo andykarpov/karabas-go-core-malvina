@@ -38,6 +38,25 @@ int32_t mvx2_peek(const uint8_t *f, uint32_t len, uint32_t *stack_size, uint16_t
 	return 0;
 }
 
+uint32_t mvx2_name(const uint8_t *f, uint32_t len, char *out, uint32_t size)
+{
+	uint32_t q = req_offset(f, len), n = 0;
+	if (size) out[0] = 0;
+	if (!q || !size) return 0;
+	q += 4 * be32(f + 36);
+	uint32_t nstr = be32(f + 40);
+	if (nstr > len - q) return 0;
+	while (n < nstr && f[q + n]) n++;
+	if (n == nstr) return 0;                /* not terminated */
+	if (n > size - 1) {
+		n = size - 1;
+		while (n && (f[q + n] & 0xC0) == 0x80) n--;   /* not half a character */
+	}
+	for (uint32_t i = 0; i < n; i++) out[i] = (char)f[q + i];
+	out[n] = 0;
+	return n;
+}
+
 int32_t mvx2_requires(const uint8_t *f, uint32_t len, int32_t (*need)(uint8_t id, uint16_t slots, void *ctx), void *ctx)
 {
 	uint32_t q = req_offset(f, len);

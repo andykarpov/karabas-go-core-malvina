@@ -312,8 +312,16 @@ int32_t mv_exec(const struct mv_exec *ue)
 	path = b->path;
 	b->con = ccon;
 	for (int i = 0; i < 3; i++) { b->map[i] = map[i]; b->sobj[i] = sobj[i]; b->sside[i] = sside[i]; b->sgen[i] = sgen[i]; }
-	const char *name = path;
-	for (const char *p = path; *p; p++) if (*p == '/') name = p + 1;
+	/* its name (correction 58): the header's, else the file's without .mvx */
+	char name[32];
+	if (!mvx2_name(f, len, name, sizeof name)) {
+		const char *base = path;
+		for (const char *p = path; *p; p++) if (*p == '/') base = p + 1;
+		uint32_t n = 0;
+		while (base[n] && n < sizeof name - 1) { name[n] = base[n]; n++; }
+		name[n] = 0;
+		if (n > 4 && name[n - 4] == '.' && name[n - 3] == 'm' && name[n - 2] == 'v' && name[n - 1] == 'x') name[n - 4] = 0;
+	}
 
 	struct mv_spawn sp = { sizeof sp, __mv_proc_start, b, stack, e.priority, { 1, 0, 0 }, name };   /* reserved[0] 1: a new process */
 	mv_forbid();                            /* the child does not run before it owns its block */

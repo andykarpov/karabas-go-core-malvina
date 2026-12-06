@@ -71,6 +71,19 @@ static int alive(mv_tid_t t)
 	i.size = sizeof i;
 	return mv_task_info(t, &i) >= 0;
 }
+/* processes of this name alive */
+static int count(const char *name)
+{
+	uint32_t ids[64];
+	int32_t n = mv_task_list(ids, 64), k = 0;
+	for (int32_t j = 0; j < n; j++) {
+		struct mv_task_info i;
+		memset(&i, 0, sizeof i);
+		i.size = sizeof i;
+		if (mv_task_info((mv_tid_t)ids[j], &i) >= 0 && i.state != MV_TASK_DONE && i.id == i.process && !strcmp(i.name, name)) k++;
+	}
+	return k;
+}
 static uint32_t most_stack;
 static void stack_of(mv_tid_t t)
 {
@@ -282,6 +295,28 @@ int32_t k_init_task(void *arg)
 	mv_unlink("/ram/g");
 	mv_unlink("/ram/x");
 	check("memory back (the stubborn job killed at the end)", (long)m0 - (long)sram_free(), 0);
+
+	/* correction 57: a killed process takes the processes it started; correction 58: the name from the header */
+	{
+		int32_t f = mv_open("/ram/o", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+		const char *av[] = { "sh", "-c", "sh -c 'sh -c stubborn'", 0 };
+		struct mv_exec x = { sizeof x, SH, av, 0, "/disk", { f, f, f }, 0, MV_PRI_NORMAL, { 0 } };
+		mv_tid_t t = mv_exec(&x);
+		mv_close(f);
+		mv_sleep_us(500000);
+		struct mv_task_info i;
+		memset(&i, 0, sizeof i);
+		i.size = sizeof i;
+		mv_task_info(t, &i);
+		check_s("the name of a process: the header's (sh)", i.name, "sh");
+		check("three processes: sh, sh, sh and stubborn (tool)", count("sh") * 10 + count("tool"), 31);
+		check("mv_task_kill of the outer sh", mv_task_kill(t), 0);
+		check("  its code", ends(t, 1000000), MV_EXIT_KILLED);
+		check("  none of them left", count("sh") * 10 + count("tool"), 0);
+		mv_sleep_us(100000);
+		mv_unlink("/ram/o");
+		check("  the two shells and stubborn under it gone: memory back", (long)m0 - (long)sram_free(), 0);
+	}
 
 	/* ---------------- on a terminal */
 	mv_tid_t sh = shell();
