@@ -199,7 +199,7 @@ struct bar { int32_t x, y, w, h, vert, value, max, pg, step; };
 static int32_t list_rows(const struct el *e) { return (e->h - 2) / ROW; }
 static int list_bar(const struct el *e) { return e->nrows > list_rows(e); }
 /* OS-API 61: a grid (sketches o6-launch.png B: 48, o6-files.png: 32): the cells' columns in the middle of the
- * width (left of the scroll bar), from 6 below the top (a plain one: 15), the selection a rectangle 4 narrower
+ * width (left of the scroll bar), from 6 below the top (a plain one: 16), the selection a rectangle 4 narrower
  * than the cell, the icon in the middle, the name under it (cut with "…") */
 struct gg { int32_t cw, ch, sel, iy, ty, tw, cols, vis, nr, bar, ox, oy; };
 static void grid_geo(const struct el *e, struct gg *g)
@@ -207,7 +207,7 @@ static void grid_geo(const struct el *e, struct gg *g)
 	int big = !e->isz || e->isz >= 48, p = (e->flags & MV_UI_PLAIN) != 0;
 	g->cw = big ? 106 : 88; g->ch = big ? 96 : 76; g->sel = big ? 88 : 72;
 	g->iy = big ? 10 : 6; g->ty = big ? 76 : 56; g->tw = big ? 98 : 80;
-	g->oy = e->y + (p ? 15 : 6);
+	g->oy = e->y + (p ? 16 : 6);
 	g->vis = (e->y + e->h - (p ? 0 : 1) - g->oy - g->sel) / g->ch + 1;
 	if (g->vis < 1) g->vis = 1;
 	int32_t room = 0;

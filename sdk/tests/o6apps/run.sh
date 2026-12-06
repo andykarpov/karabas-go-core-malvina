@@ -1,5 +1,5 @@
 #!/bin/bash
-# О6.1 o6apps: "Все программы…" (Apps.mvx); four frames of its window compared pixel by pixel (appscheck.py),
+# О6.1 o6apps: "Все программы…" (Apps.mvx); five frames of its window compared pixel by pixel (appscheck.py),
 # then the same test against broken sources (each must fail): the os's (ui.c, wm.c) and Apps.mvx's.
 #   run.sh <build dir> <emulator> <cross> "<cflags>" "<ld + flags>" "<objects>" "<libraries>" <disk image> <apps rebuild>
 # <apps rebuild>: a command that builds Apps.mvx from APPS_SRC=<source> into APPS_OUT=<path without .mvx> (make apps-mut).
@@ -14,7 +14,7 @@ mkdir "$T/progs"
 MTOOLS_SKIP_CHECK=1 mcopy -i "$IMG" ::Programs/*.mvx "$T/progs/"
 
 passes() {   # $1 = .mvx, $2 = image: exactly one "O6APPS END 0 WRONG", no WRONG line, the kernel halts, no panic; the frames right
-	rm -f -- "$T"/a[1-4]_000.png
+	rm -f -- "$T"/a[1-5]_000.png
 	cp "$2" "$T/disk.img"
 	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/disk.img" --frames 4000 --quiet --debug-fifo 8 > "$O4/apps_out.txt" 2>&1) || true
 	local o=$O4/apps_out.txt
@@ -23,9 +23,10 @@ passes() {   # $1 = .mvx, $2 = image: exactly one "O6APPS END 0 WRONG", no WRONG
 		&& python3 "$HERE/appscheck.py" "$T" "$o" "$OS/ui/look.h" "$OS/wm/desk.h" "$SDK/fonts" "$T/progs" > "$O4/apps_frame.txt" 2>&1
 }
 
-passes "$O4/o6apps.mvx" "$IMG" || { grep -v ' ok$' "$O4/apps_out.txt" | grep -v '^EMU '; cat "$O4/apps_frame.txt"; for k in 1 2 3 4; do cp "$T/a${k}_000.png" "$O4/apps_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6apps: FAILED"; exit 1; }
+passes "$O4/o6apps.mvx" "$IMG" || { grep -v ' ok$' "$O4/apps_out.txt" | grep -v '^EMU '; cat "$O4/apps_frame.txt"; for k in 1 2 3 4 5; do cp "$T/a${k}_000.png" "$O4/apps_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6apps: FAILED"; exit 1; }
 grep -c ' ok$' "$O4/apps_out.txt" | sed 's/^/o6apps: /; s/$/ checks ok/'
-for k in 1 2 3 4; do cp "$T/a${k}_000.png" "$O4/apps_look$k.png"; done; echo "o6apps: frames to look at: $O4/apps_look1.png .. 4"
+for k in 1 2 3 4 5; do cp "$T/a${k}_000.png" "$O4/apps_look$k.png"; done; echo "o6apps: frames to look at: $O4/apps_look1.png .. 5"
+grep '^cost:' "$O4/apps_out.txt" | sed 's/^/o6apps: /'
 sed 's/^appscheck/o6apps/' "$O4/apps_frame.txt"
 
 [ -n "$O4_NO_MUTANTS" ] && exit 0
@@ -67,5 +68,6 @@ mutant "no common icon"                      apps/apps/apps.c 's/\treturn desk_w
 mutant "not a program listed"                apps/apps/apps.c 's/if (mvx2_info(path\[np\], name\[np\], sizeof name\[0\], 0, 0) < 0) continue;/mvx2_info(path[np], name[np], sizeof name[0], 0, 0);/'
 mutant "the window kept after the start"     apps/apps/apps.c 's/if (r == 1 \&\& a.what == MV_UI_ENTER \&\& a.id == grid \&\& run(a.value)) break;/if (r == 1 \&\& a.what == MV_UI_ENTER \&\& a.id == grid) run(a.value);/'
 mutant "Esc does nothing"                    apps/apps/apps.c 's/if (got \&\& e.type == MV_EV_KEY_DOWN \&\& e.key == K_ESC \&\& !e.mods) break;/(void)0;/'
-mutant "the icons 32 not averaged by alpha"  apps/apps/apps.c 's/sr += (uint16_t)(a \* (q\[i\] >> 8 \& 15));/sr += (uint16_t)(15 * wt[i] * (q[i] >> 8 \& 15));/'
+mutant "the icons 32 not averaged by alpha"  apps/apps/apps.c 's/sr += (uint16_t)(m\[q\[i\] >> 8 \& 15\] << sh\[i\]);/sr += (uint16_t)(15 << sh[i]);/'
+mutant "one alpha: not its own way"         apps/apps/apps.c 's/d\[y \* 32 + x\] = (uint16_t)(a0 | d9\[sr\] << 8 | d9\[sg\] << 4 | d9\[sb\]);/d[y * 32 + x] = (uint16_t)(a0 | d9[sr] << 8 | d9[sg] << 4 | d9[sg]);/'
 echo "o6apps: $n mutations of the grid and Apps.mvx caught"

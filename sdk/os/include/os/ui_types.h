@@ -47,12 +47,12 @@ struct mv_ui_item {
 
 struct mv_ui_row {                      /* fixed (an array): OS-API 61, a row of a list / a grid (mv_ui_rows, copied) */
 	const char *text;               /* UTF-8 */
-	const char *sub;                /* a second line, grey and smaller (the side list; NULL: none) */
+	const char *sub;                /* a second line, grey and smaller (the side list, О6.2: not yet; NULL: none) */
 	int32_t icon;                   /* its square in the element's icons (0..), -1: none */
 	uint32_t flags;                 /* MV_UI_ROW_* */
 };
-#define MV_UI_ROW_HEAD  0x0001          /* a section's heading (the side list) */
-#define MV_UI_ROW_OFF   0x0002          /* grey, not chosen */
+#define MV_UI_ROW_HEAD  0x0001          /* a section's heading (the side list, О6.2: not yet) */
+#define MV_UI_ROW_OFF   0x0002          /* grey, not chosen (the grid: grey only, still chosen; not chosen with the side list, О6.2) */
 #define MV_UI_PRESS     1               /* a button pressed (by the mouse, Space, Enter, Esc) */
 #define MV_UI_CHANGE    2               /* the value changed by the user: value */
 #define MV_UI_EDIT      3               /* a field's text changed */

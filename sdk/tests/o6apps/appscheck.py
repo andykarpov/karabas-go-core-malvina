@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """О6.1 o6apps: the window "Программы" (Apps.mvx; sketch o6-launch.png B, OS-API 61 MV_UI_GRID) against the same
 drawn here: the page, the grid on it without a field (MV_UI_PLAIN) - cells 106 x 96 (48) / 88 x 76 (32), as
-many columns as fit left of the scroll bar (there when the rows do not fit), in the middle, from 15 below the
+many columns as fit left of the scroll bar (there when the rows do not fit), in the middle, from 16 below the
 top; the selected one a rectangle 4 narrower than its cell (GRID_SEL, an ACC_L frame), the icon in the middle
 of the cell (BLEND; 48 from the program's MVX2 file, the common desk_win48 when it has none; 32: each 3 x 3
-into 2 x 2, weights 2:1 / 1:2, by reciprocals as Apps.mvx), the name under it centred, cut with "…" (13 px / 12 px font); a line at 260,
-the hint at 15, 287 in OFF.
+into 2 x 2, weights 2:1 / 1:2, by reciprocals as Apps.mvx: the taps of one alpha by their colours alone), the name under it centred, cut with "…" (13 px / 12 px font); a line at 260,
+the hint at 16, 287 in OFF.
 
   appscheck.py <frames dir> <run output> <look.h> <desk.h> <fonts dir> <programs dir>
 
-The run prints "APPSHOT name x y size value top" (the content on the screen) before each frame name_000.png."""
+The run prints "APPSHOT name x y size value top n" (the content on the screen, the first n programs by name) before
+each frame name_000.png."""
 import os
 import struct
 import sys
@@ -55,24 +56,25 @@ REC = [0] + [(32768 + k // 2) // k for k in range(1, 136)]
 
 
 def third(s):
-    """48 -> 32 as Apps.mvx: each 3 x 3 into 2 x 2, weights 2:1 / 1:2 each way; alpha sum * REC[9] >> 15, a colour
-    by alpha: sum * REC[alpha sum] >> 15 (rounded)"""
+    """48 -> 32 as Apps.mvx: each 3 x 3 into 2 x 2, weights 2:1 / 1:2 each way; the taps of one alpha: that alpha, a
+    colour sum * REC[9] >> 15; else alpha sum * REC[9] >> 15, a colour by alpha: sum * REC[alpha sum] >> 15 (rounded)"""
     wt = ((2, 1, 0), (0, 1, 2))
     ic = np.zeros((32, 32), np.int32)
     for y in range(32):
         for x in range(32):
-            sa, sc = 0, [0, 0, 0]
-            for j in range(3):
-                for i in range(3):
-                    w = wt[y & 1][j] * wt[x & 1][i]
-                    p = int(s[y // 2 * 3 + j, x // 2 * 3 + i])
-                    a = (p >> 12) * w
-                    sa += a
-                    for c, sh in enumerate((8, 4, 0)):
-                        sc[c] += a * (p >> sh & 15)
-            if sa:
-                r = REC[sa]
-                ic[y, x] = (sa * REC[9] + 16384) >> 15 << 12 | (sc[0] * r + 16384) >> 15 << 8 | (sc[1] * r + 16384) >> 15 << 4 | (sc[2] * r + 16384) >> 15
+            taps = [(wt[y & 1][j] * wt[x & 1][i], int(s[y // 2 * 3 + j, x // 2 * 3 + i])) for j in range(3) for i in range(3)]
+            taps = [t for t in taps if t[0]]
+            al = {p >> 12 for w, p in taps}
+            if len(al) == 1:
+                a = al.pop()
+                if a:
+                    c = [sum(w * (p >> sh & 15) for w, p in taps) for sh in (8, 4, 0)]
+                    ic[y, x] = a << 12 | (c[0] * REC[9] + 16384) >> 15 << 8 | (c[1] * REC[9] + 16384) >> 15 << 4 | (c[2] * REC[9] + 16384) >> 15
+                continue
+            sa = sum(w * (p >> 12) for w, p in taps)
+            sc = [sum(w * (p >> 12) * (p >> sh & 15) for w, p in taps) for sh in (8, 4, 0)]
+            r = REC[sa]
+            ic[y, x] = (sa * REC[9] + 16384) >> 15 << 12 | (sc[0] * r + 16384) >> 15 << 8 | (sc[1] * r + 16384) >> 15 << 4 | (sc[2] * r + 16384) >> 15
     return ic
 
 
@@ -123,7 +125,7 @@ def draw(C, MK, r13, r12, progs, size, value, top):
     S.rect(0, 0, CW, CH, C['PAGE'])
     big = size == 48
     cw, ch, sel, iy, ty, tw = (106, 96, 88, 10, 76, 98) if big else (88, 76, 72, 6, 56, 80)
-    oy = 15
+    oy = 16
     vis = max((GRID_H - oy - sel) // ch + 1, 1)
     for bar in (0, 1):
         room = CW - (SB if bar else 0)
@@ -151,7 +153,7 @@ def draw(C, MK, r13, r12, progs, size, value, top):
     if bar:
         vbar(S, C, MK, CW - SB, 0, GRID_H, top, nr - vis, vis)
     S.rect(0, CH - 44, CW, 1, 0xFFD6DAE0)
-    S.text(r13, 15, CH - 17, 'Двойной щелчок или Enter — запуск'.encode(), C['OFF'])
+    S.text(r13, 16, CH - 17, 'Двойной щелчок или Enter — запуск'.encode(), C['OFF'])
     return S
 
 
@@ -168,16 +170,16 @@ def main():
                 progs.append((p[0], p[1] if p[1] is not None else IC['win48']))
     progs.sort(key=lambda p: p[0])
     shots = [ln.split()[1:] for ln in open(run, encoding='utf-8', errors='replace').read().split('\n') if ln.startswith('APPSHOT ')]
-    if len(shots) < 4 or len(progs) < 10:
+    if len(shots) < 5 or len(progs) < 10:
         print('appscheck: %d APPSHOT lines, %d programs' % (len(shots), len(progs)))
         sys.exit(1)
     bad = 0
-    for name, x, y, size, value, top in shots:
-        S = draw(C, MK, r13, r12, progs, int(size), int(value), int(top))
+    for name, x, y, size, value, top, n in shots:
+        S = draw(C, MK, r13, r12, progs[:int(n)], int(size), int(value), int(top))
         bad += UC.compare(fdir_frames, name, int(x), int(y), S, 'apps')
     if bad:
         sys.exit(1)
-    print('appscheck: %d frames of the window "Программы" (%d programs; 48 at the top, scrolled, 32, 48 again) the same as drawn '
+    print('appscheck: %d frames of the window "Программы" (%d programs; 48 at the top, scrolled, 32, 48 again; 4 programs: no scroll bar) the same as drawn '
           'here, pixel by pixel' % (len(shots), len(progs)))
 
 

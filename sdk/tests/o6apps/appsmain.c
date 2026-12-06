@@ -2,7 +2,7 @@
  * disk), chosen: the window "Программы" in the middle with the programs of /disk/Programs in a grid (not the
  * file that is not MVX2), the first selected; arrows move the selection (down to the third row: scrolled),
  * Ctrl+2 / Ctrl+1 the icons 32 / 48; a double click on a program starts it and the window closes, its
- * process ends; open again, Esc: closed. Frames: appscheck.py (the window's content). */
+ * process ends; open again, Esc: closed; four programs: no scroll bar. Frames: appscheck.py (the window's content). */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -69,12 +69,25 @@ static int ended(mv_tid_t p)
 	for (int k = 0; k < 300 && __mv_alive(p); k++) quiet(10);
 	return !__mv_alive(p);
 }
-static void shot(const char *name, int x, int y, int size, int value, int top)
+static void shot(const char *name, int x, int y, int size, int value, int top, int n)
 {
 	point(790, 300, 0);                     /* the pointer away (no hover) */
-	say("APPSHOT %s %d %d %d %d %d\n", name, x + 1, y + 1 + 24, size, value, top);
+	say("APPSHOT %s %d %d %d %d %d %d\n", name, x + 1, y + 1 + 24, size, value, top, n);
 	say("EMU SHOTS 1 %s\n", name);
 	quiet(100);
+}
+static void cost(mv_tid_t p, const char *k, const char *what)   /* keys sent; p's CPU time till it waits */
+{
+	struct mv_task_info ti = { sizeof ti };
+	mv_task_info(p, &ti);
+	uint64_t c0 = ti.cpu_us, c1 = c0, t0 = mv_time_us(), t1 = t0;
+	say("EMU KEYS %s\n", k);
+	for (int n = 0, still = 0; n < 400 && still < 5; n++) {
+		quiet(20);
+		mv_task_info(p, &ti);
+		if (ti.cpu_us != c1) { c1 = ti.cpu_us; t1 = mv_time_us(); still = 0; } else still++;
+	}
+	say("cost: %s: CPU %lu ms, done after %lu ms\n", what, (unsigned long)((c1 - c0) / 1000), (unsigned long)((t1 - t0) / 1000));
 }
 static void open_apps(void)
 {
@@ -105,18 +118,17 @@ int32_t k_init_task(void *arg)
 	mv_tid_t apps = __mv_wm_sys_last;
 	check("  in the middle (172 of 800)", x, 172);
 	quiet(300);
-	shot("a1", x, y, 48, 0, 0);
+	shot("a1", x, y, 48, 0, 0, 10);
 
 	keys("79 79u");                         /* right: 1 */
 	keys("81 81u");                         /* down: 5 */
 	keys("81 81u");                         /* down: 9, the third row: scrolled by one */
-	shot("a2", x, y, 48, 9, 1);
-	keys("224 31 31u 224u");                /* Ctrl+2: 32, all in two rows (the icons 32 made now) */
-	quiet(2000);
-	shot("a3", x, y, 32, 9, 0);
-	keys("224 30 30u 224u");                /* Ctrl+1: 48 again, the selection kept in sight */
+	shot("a2", x, y, 48, 9, 1, 10);
+	cost(apps, "224 31 31u 224u", "Ctrl+2, the icons 32 of 10 programs made and drawn");   /* 32, all in two rows */
+	shot("a3", x, y, 32, 9, 0, 10);
+	cost(apps, "224 30 30u 224u", "Ctrl+1, the grid drawn again with the icons 48");   /* 48 again, the selection kept in sight */
 	keys("74 74u");                         /* Home: the first */
-	shot("a4", x, y, 48, 0, 0);
+	shot("a4", x, y, 48, 0, 0, 10);
 
 	/* a double click on "Рисовалка" (second; with the scroll bar the columns from 7) */
 	int cx = x + 1 + 7 + 106 + 53, cy = y + 25 + 15 + 44;
@@ -140,6 +152,23 @@ int32_t k_init_task(void *arg)
 	quiet(200);
 	keys("41 41u");
 	check("  Esc: the window gone, Apps ended", wait_apps(0, &x, &y) && ended(apps), 1);
+
+	/* four programs (the copies of Clock deleted): no scroll bar, the columns from 15 */
+	static const char *const copies[] = { "Clock1", "Clock2", "Clock3", "Clock4", "Clock5", "Clock6" };
+	int gone = 0;
+	for (int k = 0; k < 6; k++) {
+		char p[48];
+		snprintf(p, sizeof p, "/disk/Programs/%s.mvx", copies[k]);
+		gone += mv_unlink(p) == 0;
+	}
+	check("the 6 copies of Clock deleted", gone, 6);
+	open_apps();
+	check("  opened again: its window", wait_apps(1, &x, &y), 1);
+	apps = __mv_wm_sys_last;
+	quiet(300);
+	shot("a5", x, y, 48, 0, 0, 4);
+	keys("41 41u");
+	check("  Esc: closed", wait_apps(0, &x, &y) && ended(apps), 1);
 
 	if (paint > 0) { mv_task_kill(paint); ended(paint); }
 	say("O6APPS END %d WRONG\n", bad);
