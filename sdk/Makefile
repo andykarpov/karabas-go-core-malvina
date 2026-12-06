@@ -377,7 +377,7 @@ $(KB)/wm.h: os/lib/wm.def tools/mklib.py
 	@python3 tools/mklib.py $< $(KB) >/dev/null
 $(KB)/wm_table.o: $(KB)/wm.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/wm_table.S
-$(KB)/wm.o: os/wm/wm.c $(wildcard os/wm/*.h) $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h
+$(KB)/wm.o: os/wm/wm.c $(wildcard os/wm/*.h) $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h $(KB)/locale.h
 	$(CC) $(KCFLAGS) -Ios/wm -c -o $@ $<
 # ui (О4.7, OS-API 51): a built-in library, run in the caller's process (os/ui; look.h from docs/sketches/o4_ui.py --c)
 $(KB)/ui.h: os/lib/ui.def tools/mklib.py
@@ -386,6 +386,14 @@ $(KB)/ui.h: os/lib/ui.def tools/mklib.py
 $(KB)/ui_table.o: $(KB)/ui.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/ui_table.S
 $(KB)/ui.o: os/ui/ui.c os/ui/look.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h
+	$(CC) $(KCFLAGS) -c -o $@ $<
+# locale (О5.7, OS-API 59): a built-in library, the keymaps only (slots 5-9; the others empty until О6: --partial)
+$(KB)/locale.h: os/lib/locale.def tools/mklib.py
+	@mkdir -p $(KB)
+	@python3 tools/mklib.py $< $(KB) --partial >/dev/null
+$(KB)/locale_table.o: $(KB)/locale.h
+	$(CC) $(ARCH) -c -o $@ $(KB)/locale_table.S
+$(KB)/locale.o: os/locale/locale.c $(KHDR) $(KB)/locale.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
 # dos's fs task (О3): FatFs with the OS's own ffconf.h (os/dos), in the kernel image
 DOSHDR  := os/dos/fs.h os/dos/ffconf.h $(FATFS)/ff.h $(FATFS)/diskio.h
@@ -399,7 +407,7 @@ $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
            $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/stream.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/dos_table.o \
            $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/wm_table.o $(KB)/wm.o \
-           $(KB)/ui_table.o $(KB)/ui.o
+           $(KB)/ui_table.o $(KB)/ui.o $(KB)/locale_table.o $(KB)/locale.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
 # the vbcc half of ktest: exec from vbcc code (+ the helper shim of tests/abitest)
@@ -866,7 +874,7 @@ $(O5M)/sessprog.mvx: $(O5MS)/sessprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(K
 	python3 tools/mkmvx2.py $(O5M)/sessprog.elf $@ --name sessprog --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
 $(O5M)/disk.img: $(O5MS)/mkimg.sh $(O5M)/term.mvx $(O5M)/sessprog.mvx $(O5L)/lua.mvx $(O5S)/sh.mvx $(CMDMVX) $(wildcard fonts/*.mvf)
 	$(O5MS)/mkimg.sh $@ fonts $(O5M)/term.mvx $(O5M)/sessprog.mvx $(O5L)/lua.mvx $(O5S)/sh.mvx $(CMDMVX)
-$(O5M)/o5term.mvx: $(O5MS)/termmain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h ld/mvx.ld
+$(O5M)/o5term.mvx: $(O5MS)/termmain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h ld/mvx.ld $(KB)/locale.h
 	@mkdir -p $(O5M)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O5M)/termmain.o $(O5MS)/termmain.c
 	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O5M)/blobs.o $(O3S)/blobs.S

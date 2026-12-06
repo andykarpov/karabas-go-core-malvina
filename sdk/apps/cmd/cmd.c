@@ -295,3 +295,18 @@ size_t u8_cols(const char *s)
 	for (; *s; s++) if (((unsigned char)*s & 0xC0) != 0x80) n++;
 	return n;
 }
+
+void u8_fold(char *s, size_t n)
+{
+	unsigned char *p = (unsigned char *)s;
+	for (size_t i = 0; i < n; i++) {
+		if (p[i] >= 'A' && p[i] <= 'Z') p[i] += 32;
+		else if (p[i] == 0xD0 && i + 1 < n) {
+			unsigned char c = p[i + 1];
+			if (c >= 0x90 && c <= 0x9F) p[i + 1] = c + 0x20;                         /* А-П -> а-п */
+			else if (c >= 0xA0 && c <= 0xAF) { p[i] = 0xD1; p[i + 1] = c - 0x20; }    /* Р-Я -> р-я */
+			else if (c >= 0x80 && c <= 0x8F) { p[i] = 0xD1; p[i + 1] = c + 0x10; }    /* Ѐ-Џ (Ё) -> ѐ-џ (ё) */
+			i++;
+		}
+	}
+}

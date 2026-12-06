@@ -52,6 +52,7 @@ int path_under(const char *dir, const char *p); /* p is dir or inside it (both a
 
 int is_dir(const char *p);
 int term_cols(int fd);                          /* the columns of the terminal on fd, 0: not a terminal */
+void u8_fold(char *s, size_t n);               /* to lower case in place: A-Z, Cyrillic А-Я Ё Ѐ-Џ (same lengths in UTF-8) */
 size_t u8_cols(const char *s);                  /* characters of a UTF-8 text (each one column) */
 void *xmalloc(size_t n);                        /* out of memory: a message, exit 1 */
 #endif

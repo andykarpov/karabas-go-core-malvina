@@ -32,6 +32,7 @@
 #include <string.h>
 #include "wm.h"
 #include "gfx.h"
+#include "locale.h"
 #include "../kernel/kernel.h"
 #include "../exec/libs.h"
 #include "mv/hw.h"
@@ -846,7 +847,9 @@ static void bar_draw(void)              /* the top bar: the sign, the focused pr
 		for (int k = 0; k < napps; k++) if (apps[k].proc == wins[focus].owner) name = apps[k].name;
 	text_at(tfont, 32, 17, name, DESK_BAR_TEXT);
 	bar_titles();                   /* О4.7: its menu's titles */
-	text_at(f_b12, SW - 88, 17, "EN", DESK_BAR_LAYOUT);   /* the built-in keymap (О6: locale's) */
+	char km[8] = "?";
+	mv_keymap_name((uint32_t)mv_keymap_current(), km, sizeof km);
+	text_at(f_b12, SW - 88, 17, km, DESK_BAR_LAYOUT);     /* the keymap (locale, OS-API 59) */
 	int64_t t = now_s();
 	int32_t m = (int32_t)((t / 60) % (24 * 60));
 	if (m < 0) m += 24 * 60;
@@ -1873,15 +1876,23 @@ static void gone(int i)
 	pointer_check();
 }
 
-/* the built-in EN keymap (US layout): a stand-in for locale's mv_key_char until О6 */
-static uint32_t key_char(uint32_t k, uint32_t m)
+/* the character of a key: locale's keymap (OS-API 59) */
+static uint32_t key_char(uint32_t k, uint32_t m) { return mv_key_char(k, m); }
+
+/* Ctrl+Shift switches the keymap: both pressed and one let go with no other key between (so Ctrl+Shift+C / V
+ * of the terminal do not) */
+static int chord;
+static void keymap_chord(uint32_t k, int up)
 {
-	static const char lo[] = "abcdefghijklmnopqrstuvwxyz1234567890\n\033\b\t -=[]\\\\;'`,./";
-	static const char hi[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()\n\033\b\t _+{}||:\"~<>?";
-	if (m & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_GUI) || k < 0x04 || k > 0x38) return 0;
-	int sh = (m & MV_MOD_SHIFT) != 0;
-	if (k <= 0x1D && (m & MV_MOD_CAPS)) sh = !sh;
-	return (uint8_t)(sh ? hi : lo)[k - 0x04];
+	int cs = k == 0xE0 || k == 0xE1 || k == 0xE4 || k == 0xE5;     /* the Ctrls and Shifts */
+	if (!up) {
+		chord = cs && (mods & (MV_MOD_CTRL | MV_MOD_SHIFT)) == (MV_MOD_CTRL | MV_MOD_SHIFT) && !(mods & (MV_MOD_ALT | MV_MOD_GUI));
+		return;
+	}
+	if (!chord || !cs) return;
+	chord = 0;
+	mv_keymap_select((uint32_t)(mv_keymap_current() + 1) % (uint32_t)mv_keymap_count());
+	bar_dirty = 1;
 }
 
 static void key_event(uint16_t v)
@@ -1896,6 +1907,7 @@ static void key_event(uint16_t v)
 		if (!up) mods |= b;
 	}
 	if (k == 0x39 && !up) mods ^= MV_MOD_CAPS;
+	keymap_chord(k, up);
 	if (sw_key(k, up)) return;      /* О4.7: Alt+Tab */
 	if (up && (eaten[k >> 3] >> (k & 7) & 1)) { eaten[k >> 3] &= (uint8_t)~(1u << (k & 7)); return; }   /* О4.7: a key the menus took */
 	if (!up && k < 0xE0) {          /* the modifiers go on */

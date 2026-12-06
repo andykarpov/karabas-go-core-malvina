@@ -49,7 +49,7 @@ mutant "a click does not raise"            wm/wm.c 's/{ if (zorder\[0\] != u) z_
 mutant "no grab while a button is held"    wm/wm.c 's/^\tint u = grab >= 0 ? grab : win_at(cx, cy);/\tint u = win_at(cx, cy);/'
 mutant "no LEAVE / ENTER"                  wm/wm.c 's/^\tif (u >= 0) push(u, MV_EV_ENTER, 0, 0);/\t(void)0;/'
 mutant "the focus stays on a dead window"  wm/wm.c '/^static void gone/,/^}/s/^\t\t\tif (w->owner \&\& w->shown \&\& !(w->flags \& MV_WIN_NOFOCUS)) { set_focus(zorder\[k\]); break; }/\t\t\tbreak;/'
-mutant "Shift ignored"                     wm/wm.c 's/^\tint sh = (m \& MV_MOD_SHIFT) != 0;/\tint sh = 0;/'
+mutant "Shift ignored"                     locale/locale.c 's/^\tint sh = (mods \& MV_MOD_SHIFT) != 0;/\tint sh = 0;/'
 mutant "the pointer not clamped"           kernel/drv.c 's/^\t\tpx = px < 0 ? 0 : px >= sw ? sw - 1 : px;/\t\t(void)0;/'
 mutant "queues of the dead not reused"     wm/wm.c 's/if (!f \&\& (!qs\[k\].task || !__mv_alive(qs\[k\].task))) f = \&qs\[k\];/if (!f \&\& !qs[k].task) f = \&qs[k];/'
 mutant "no bound on a queue"               wm/wm.c 's/^\tif (q->n == QLEN) { __mv_wm_lost++; mv_permit(); return; }/\tif (q->n == QLEN) q->n--;/'

@@ -37,8 +37,12 @@ grep.c|s/if (on\['n'\]) outf/if (0) outf/|grep -n ignored
 grep.c|s/int prefix = argc - i > 1,/int prefix = 0,/|grep: no names for many files
 grep.c|s/return bad ? 2 : found ? 0 : 1;/return found ? 0 : bad ? 2 : 1;/|grep: an error hidden by a match
 grep.c|s/(on\['E'\] ? REG_EXTENDED : 0)/0/|grep -E ignored
-grep.c|s/low\[i\] = (char)tolower((unsigned char)s\[i\]);/low[i] = s[i];/|grep -Fi: the line's case kept
+grep.c|s/		u8_fold(low, n);//|grep -i: the line not folded
 grep.c|s/if (on\['l'\]) { outs(name); outc('\\n'); break; }/if (on['l']) { outs(name); outc('\\n'); }/|grep -l: a name per line
 find.c|s/if (ok == t->not) return 0;/if (!ok) return 0;/|find: ! ignored
 find.c|s/if (!dir || (maxdepth >= 0 \&\& depth >= maxdepth)) return 0;/if (!dir) return 0;/|find: -maxdepth ignored
 find.c|s/case T_FILE: ok = !dir; break;/case T_FILE: ok = 1; break;/|find -type f: directories too
+cmd.c|s/if (c >= 0x90 \&\& c <= 0x9F) p\[i + 1\] = c + 0x20;/if (0) ;/|fold: А-П kept
+cmd.c|s/else if (c >= 0xA0 \&\& c <= 0xAF) { p\[i\] = 0xD1; p\[i + 1\] = c - 0x20; }/else if (0) ;/|fold: Р-Я kept
+cmd.c|s/else if (c >= 0x80 \&\& c <= 0x8F) { p\[i\] = 0xD1; p\[i + 1\] = c + 0x10; }/else if (0) ;/|fold: Ё kept
+find.c|s/	u8_fold(b, ns);//|find -iname: the name not folded

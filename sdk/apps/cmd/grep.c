@@ -1,8 +1,7 @@
 /* grep [-ivnclqEF] PATTERN [FILE...]: the lines that match (a basic regular expression; -E extended, -F plain
- * text). -i: case of A-Z ignored (bytes: a Russian letter is matched as it is); -v: those that do not;
+ * text). -i: case ignored (A-Z and Cyrillic: both sides folded, cmd.c); -v: those that do not;
  * -n: with line numbers; -c: only how many; -l: only the names of files with one; -q: nothing, the exit
  * code only. More than one file: "name:" before each line. Exit: 0 a line found, 1 none, 2 an error. */
-#include <ctype.h>
 #include <errno.h>
 #include <sys/types.h>             /* picolibc's regex.h needs size_t first */
 #include <regex.h>
@@ -20,12 +19,13 @@ static size_t lowcap;
 
 static int match(char *s, size_t n)     /* s[n] is 0 */
 {
-	if (!plain) return regexec(&re, s, 0, 0, 0) == 0;
-	if (on['i']) {
+	if (on['i']) {                          /* the line folded as the pattern was */
 		if (n + 1 > lowcap) { free(low); low = xmalloc(lowcap = n + 64); }
-		for (size_t i = 0; i <= n; i++) low[i] = (char)tolower((unsigned char)s[i]);
+		memcpy(low, s, n + 1);
+		u8_fold(low, n);
 		s = low;
 	}
+	if (!plain) return regexec(&re, s, 0, 0, 0) == 0;
 	return strstr(s, plain) != 0;
 }
 
@@ -71,9 +71,13 @@ int main(int argc, char **argv)
 	const char *pat = argv[i++];
 	if (on['F']) {
 		plain = xmalloc(strlen(pat) + 1);
-		for (size_t k = 0; (plain[k] = on['i'] ? (char)tolower((unsigned char)pat[k]) : pat[k]); k++) ;
+		strcpy(plain, pat);
+		if (on['i']) u8_fold(plain, strlen(plain));
 	} else {
-		int e = regcomp(&re, pat, REG_NOSUB | (on['E'] ? REG_EXTENDED : 0) | (on['i'] ? REG_ICASE : 0));
+		char *fp = xmalloc(strlen(pat) + 1);
+		strcpy(fp, pat);
+		if (on['i']) u8_fold(fp, strlen(fp));
+		int e = regcomp(&re, fp, REG_NOSUB | (on['E'] ? REG_EXTENDED : 0) | (on['i'] ? REG_ICASE : 0));
 		if (e) {
 			char m[120];
 			regerror(e, &re, m, sizeof m);

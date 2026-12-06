@@ -7,6 +7,7 @@
 #include "dos.h"
 #include "gfx.h"
 #include "wm.h"
+#include "locale.h"
 #include "libs.h"
 
 void __mv_kdebug(const char *s);
@@ -280,6 +281,87 @@ int32_t k_init_task(void *arg)
 	mv_sleep_us(100000);
 	type("exit\n");
 	check("the commands in the terminal: exit", ends(t, 3000000), 0);
+	mv_sleep_us(100000);
+	check("  no terminal left", in_use(), 0);
+
+	/* 6c0. locale's keymaps directly: the names, RU's letters (33, each with an upper case by Shift and by Caps),
+	 * its own keys, Ctrl gives no character */
+	{
+		char nm[8];
+		check("keymaps: two", mv_keymap_count(), 2);
+		check_s("  0: EN", mv_keymap_name(0, nm, sizeof nm) == 0 ? nm : "?", "EN");
+		check_s("  1: RU", mv_keymap_name(1, nm, sizeof nm) == 0 ? nm : "?", "RU");
+		check("  2: none", mv_keymap_name(2, nm, sizeof nm), MV_EINVAL);
+		check("  select 2: refused", mv_keymap_select(2), MV_EINVAL);
+		check("  EN: the key a", (long)mv_key_char(0x04, 0), 'a');
+		check("  select RU", mv_keymap_select(1), 0);
+		int letters = 0, upper = 0, caps = 0;
+		for (uint32_t k = 0x04; k <= 0x38; k++) {
+			uint32_t lo = mv_key_char(k, 0);
+			if (lo < 0x430 || lo > 0x451) continue;
+			letters++;
+			uint32_t up = lo == 0x451 ? 0x401 : lo - 0x20;
+			upper += mv_key_char(k, MV_MOD_SHIFT) == up;
+			caps += mv_key_char(k, MV_MOD_CAPS) == up && mv_key_char(k, MV_MOD_CAPS | MV_MOD_SHIFT) == lo;
+		}
+		check("  RU: 33 letters", letters, 33);
+		check("  RU: Shift gives the capital", upper, 33);
+		check("  RU: Caps too, Caps+Shift the small", caps, 33);
+		check("  RU: ; is ж", (long)mv_key_char(0x33, 0), 0x436);
+		check("  RU: ` is ё", (long)mv_key_char(0x35, 0), 0x451);
+		check("  RU: / is .", (long)mv_key_char(0x38, 0), '.');
+		check("  RU: Shift+/ is ,", (long)mv_key_char(0x38, MV_MOD_SHIFT), ',');
+		check("  RU: Shift+3 is №", (long)mv_key_char(0x20, MV_MOD_SHIFT), 0x2116);
+		check("  RU: Caps on a digit: none", (long)mv_key_char(0x1E, MV_MOD_CAPS), '1');
+		check("  RU: Ctrl+C: no character", (long)mv_key_char(0x06, MV_MOD_CTRL), 0);
+		check("  back to EN", mv_keymap_select(0), 0);
+	}
+
+	/* 6c. the keymaps (О5.7, OS-API 59): Ctrl+Shift to RU and back, Caps on Russian letters, Ctrl+Shift+C
+	 * (the terminal's copy) does not switch */
+	{
+		const char *av[] = { "term", 0 };
+		struct mv_exec x = { sizeof x, "/disk/term.mvx", av, 0, "/disk", { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
+		t = mv_exec(&x);
+	}
+	mv_sleep_us(2000000);
+#define CHORD() emu("EMU KEYS 224 225 225u 224u\n")
+#define CAPS() emu("EMU KEYS 57 57u\n")
+	type("echo ");
+	CHORD();
+	type("ghbdtn");
+	CHORD();
+	type(" > r.txt\n");
+	mv_sleep_us(500000);
+	type("echo ");
+	CHORD();
+	CAPS();
+	type("vbh");
+	CAPS();
+	type(" ");
+	emu("EMU KEYS 224 225 6 6u 225u 224u\n");   /* Ctrl+Shift+C: no switch */
+	type("f");
+	CHORD();
+	type(" >> r.txt; cat r.txt\n");
+	mv_sleep_us(800000);
+	type("grep -i ");
+	CHORD();
+	type("vbh");
+	CHORD();
+	type(" r.txt\n");
+	mv_sleep_us(800000);
+	check_s("keymaps: RU by Ctrl+Shift, Caps, Ctrl+Shift+C stays", slurp("/disk/r.txt"), "привет\nМИР а\n");
+	CHORD();
+	type("ghbdtn? vbh");                     /* RU: "привет, мир" (the comma is Shift + the "/" key there, typed as "?") */
+	mv_sleep_us(300000);
+	point(0, 0, 0, 0);
+	emu("EMU SHOTS 1 t6\n");
+	mv_sleep_us(100000);
+	CHORD();
+	emu("EMU KEYS 224 4 4u 224u\n");        /* Ctrl+A, Ctrl+K: the line gone */
+	emu("EMU KEYS 224 14 14u 224u\n");
+	type("exit\n");
+	check("  exit", ends(t, 3000000), 0);
 	mv_sleep_us(100000);
 	check("  no terminal left", in_use(), 0);
 

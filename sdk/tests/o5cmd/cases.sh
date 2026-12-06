@@ -85,3 +85,6 @@ t "find bad test"           '$C/find -size 1'                   $'find: -size: u
 t "find -type f"            '$C/find d -type f -maxdepth 1'     $'d/.hid\nd/f.txt'
 # after the finds: a name that starts as another one is not inside it
 t "cp -r to a longer name"  '$C/cp -r e2 e22 && $C/ls e22'      'sub'
+# Cyrillic case (OS-API 59): grep -i, -Fi, find -iname
+t "grep -i Cyrillic"        'printf "Привет\nПРИВЕТ\nпока\nёжик\n" > ru.txt && $C/grep -ci привет ru.txt && $C/grep -i ЁЖ ru.txt && $C/grep -Fic ПОКА ru.txt' $'2\nёжик\n1'
+t "find -iname Cyrillic"    'mkdir -p rd && : > rd/Мир.txt && : > rd/ЯР.TXT && $C/find rd -iname "мир*" && $C/find rd -iname "яр.*"' $'rd/Мир.txt\nrd/ЯР.TXT'

@@ -1,9 +1,8 @@
 /* find [PATH...] [TEST...]: PATH (.) and everything under it, sorted, that passes all the tests:
- *   -name PATTERN / -iname PATTERN   the last part of the name (* ? [...]; -iname: case of A-Z ignored)
+ *   -name PATTERN / -iname PATTERN   the last part of the name (* ? [...]; -iname: case ignored, A-Z and Cyrillic)
  *   -type f / -type d                a file / a directory
  *   -maxdepth N                      not deeper than N below PATH (0: PATH itself)
  *   ! TEST / -not TEST               the test's opposite */
-#include <ctype.h>
 #include <errno.h>
 #include <fnmatch.h>
 #include <stdlib.h>
@@ -23,8 +22,10 @@ static int lower_match(const char *pat, const char *s)
 {
 	size_t np = strlen(pat), ns = strlen(s);
 	char *a = xmalloc(np + 1), *b = xmalloc(ns + 1);
-	for (size_t i = 0; i <= np; i++) a[i] = (char)tolower((unsigned char)pat[i]);
-	for (size_t i = 0; i <= ns; i++) b[i] = (char)tolower((unsigned char)s[i]);
+	memcpy(a, pat, np + 1);
+	memcpy(b, s, ns + 1);
+	u8_fold(a, np);
+	u8_fold(b, ns);
 	int r = fnmatch(a, b, 0) == 0;
 	free(a);
 	free(b);

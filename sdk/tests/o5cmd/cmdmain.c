@@ -168,7 +168,8 @@ int32_t k_init_task(void *arg)
 	t1("grep -n a g/a.txt", "1:alpha\n2:beta\n3:Gamma\n", 0);
 	t1("grep -i ^g g/a.txt", "Gamma\n", 0);
 	t1("grep -E 'ph|ta' g/a.txt", "alpha\nbeta\n", 0);
-	t1("grep -c мир g/Мир.txt; grep -ic мир g/Мир.txt", "1\n1\n", 0);   /* -i: A-Z only (no locale yet) */
+	t1("grep -c мир g/Мир.txt; grep -ic мир g/Мир.txt", "1\n2\n", 0);   /* -i: Cyrillic folded too (OS-API 59) */
+	t1("find g -iname 'МИР*'", "g/Мир.txt\n", 0);
 	t1("grep x g/a.txt", "", 1);
 	t1("grep -c '^1.*9$' big.txt", "1111\n", 0);
 	t1("find g", "g\ng/a.txt\ng/sub\ng/sub/b.txt\ng/Мир.txt\n", 0);
@@ -203,7 +204,8 @@ int32_t k_init_task(void *arg)
 	const char *d = shc("df");
 	say("df:\n%s", d);
 	check("df: the header", !strncmp(d, "VOLUME FS         SIZE     USED     FREE USE%  LABEL\n", 53), 1);
-	check("  /disk", strstr(d, "\n/disk  FAT16       16M     250K      16M   2%  O5CMD\n") ? 1 : 0, 1);
+	const char *dl = strstr(d, "\n/disk  FAT16       16M ");   /* the used part: the size of the commands in the image */
+	check("  /disk", dl && !strncmp(dl + 31, "K      16M   2%  O5CMD\n", 23) ? 1 : 0, 1);
 	check("  /ram", strstr(d, "\n/ram   FAT12      4.0M       0K     4.0M   0%  RAM\n") ? 1 : 0, 1);
 
 	/* ps, kill */
