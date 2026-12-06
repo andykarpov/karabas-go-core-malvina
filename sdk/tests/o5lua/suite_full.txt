@@ -1,0 +1,28 @@
+# О5.4 o5lua: make o5luafull, the long files too (about 10 min emulated, a minute on the PC)
+# Not run, each with its reason:
+#   errors.lua  100 nested levels of syntax: our limit is 100 (correction 56), it fails at that line
+#   gc.lua      a string of 4 MB (more than the SRAM)
+#   cstack.lua  ~40 nested coroutines, each 1000 calls deep: not enough memory (its C stack parts: deep.lua)
+#   files.lua   one file open for writing and reading at once: fs says MV_EBUSY (О3); io.popen: О5.5
+#   api.lua, main.lua, heavy.lua, big.lua, verybig.lua, all.lua: the C test library T, a shell, gigabytes
+bitwise.lua
+vararg.lua
+goto.lua
+closure.lua
+utf8.lua
+strings.lua
+literals.lua
+tpack.lua
+pm.lua
+events.lua
+code.lua
+attrib.lua
+coroutine.lua
+gengc.lua
+locals.lua
+sort.lua
+constructs.lua
+calls.lua
+nextvar.lua
+math.lua
+db.lua

@@ -79,7 +79,7 @@ int32_t k_init_task(void *arg)
 	}
 	check("deep.lua ends well", code, 0);
 	say("stack: deep.lua used %lu bytes of %lu\n", (unsigned long)most, (unsigned long)size);
-	check("  the stack: 80 KB", (long)size, 81920);
+	check("  the stack: 144 KB", (long)size, 147456);
 	check("  at least 4 KB left", most + 4096 <= size, 1);
 
 	check("cost.lua", ends(lua("/disk/cost.lua", 0, 0), 60000000), 0);

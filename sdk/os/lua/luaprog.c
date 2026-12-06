@@ -20,7 +20,6 @@ int __mv_lua_readline(char *b, int n, const char *prompt)
 		if (fgets(b, n, stdin)) return 1;
 		if (feof(stdin)) return 0;
 		clearerr(stdin);                /* Ctrl+C: the read ended with EINTR */
-		mv_wait(MV_SIG_BREAK, 0);
-		fputs("\n", stdout);
+		mv_wait(MV_SIG_BREAK, 0);       /* the terminal has echoed ^C and a new line */
 	}
 }

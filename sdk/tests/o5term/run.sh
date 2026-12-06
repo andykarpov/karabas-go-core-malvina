@@ -12,6 +12,7 @@ cp "$O5/disk.img" "$T/disk.img"
 o=$O5/term_out.txt
 cp "$T/t1_000.png" "$O5/term_look.png" 2>/dev/null || true
 cp "$T/t2_000.png" "$O5/term_look_hist.png" 2>/dev/null || true
+cp "$T/t3_000.png" "$O5/term_look_lua.png" 2>/dev/null || true
 if ! { ! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|CRASH' "$o" && [ "$(grep -c '^O5TERM END' "$o")" = 1 ] \
 	&& grep -qx 'O5TERM END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
 	&& python3 "$HERE/termcheck.py" "$T/t1_000.png" "$HERE/../../fonts" "$HERE/../../../docs/sketches" "$O5" > "$O5/term_frame.txt" 2>&1 \

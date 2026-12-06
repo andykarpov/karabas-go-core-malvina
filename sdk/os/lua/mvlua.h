@@ -9,7 +9,8 @@
 #endif
 
 #ifndef MVLUA_SDK
-/* the C stack of a task: about 630 bytes for a nested pcall, so 100 levels in a stack of 80 KB */
+/* the C stack of a task: up to 1300 bytes a level (a recursive string.gsub, measured), so 100 levels in a
+ * stack of 144 KB (lua.mvx; any program running Lua needs that much) */
 #define LUAI_MAXCCALLS 100
 #define LUA_PATH_DEFAULT "/disk/System/Lua/?.lua;/disk/System/Lua/?/init.lua;./?.lua;./?/init.lua"
 #define LUA_CPATH_DEFAULT ""

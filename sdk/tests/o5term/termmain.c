@@ -81,11 +81,29 @@ static int32_t ends(mv_tid_t t, uint32_t us)
 	return mv_proc_wait(t, &code, us) == t ? code : -1000;
 }
 
-static mv_tid_t term(const char *a1, const char *a2, const char *a3)
+static mv_tid_t term_of(const char *prog, const char *a1, const char *a2, const char *a3)
 {
-	const char *av[] = { "term", "/disk/sessprog.mvx", a1, a2, a3, 0 };
+	const char *av[] = { "term", prog, a1, a2, a3, 0 };
 	struct mv_exec x = { sizeof x, "/disk/term.mvx", av, 0, 0, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
 	return mv_exec(&x);
+}
+static mv_tid_t term(const char *a1, const char *a2, const char *a3) { return term_of("/disk/sessprog.mvx", a1, a2, a3); }
+
+/* a line typed on the US layout, key by key (HID usage codes) */
+static void type(const char *s)
+{
+	static const char plain[] = "abcdefghijklmnopqrstuvwxyz1234567890\n\033\b\t -=[]\\\001;'`,./";   /* \001: the non-US key 50 */
+	static const char shift[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()\n\033\b\t _+{}|\001:\"~<>?";
+	for (; *s; s++) {
+		const char *p = strchr(plain, *s);
+		int sh = 0;
+		if (!p) { p = strchr(shift, *s); sh = 1; }
+		if (!p) continue;
+		int k = 4 + (int)(p - (sh ? shift : plain));
+		if (sh) say("EMU KEYS 225 %d %du 225u\n", k, k);
+		else say("EMU KEYS %d %du\n", k, k);
+		mv_sleep_us(30000);
+	}
 }
 
 int32_t k_init_task(void *arg)
@@ -183,7 +201,30 @@ int32_t k_init_task(void *arg)
 	mv_sleep_us(100000);
 	check("  no terminal left", in_use(), 0);
 
-	/* 5. the session again: nothing more stays */
+	/* 5. the Lua REPL (О5.4) in the terminal: a line, Ctrl+C at the prompt (a new one, lua lives on), Ctrl+D */
+	mv_unlink("/disk/r.txt");
+	t = term_of("/disk/lua.mvx", 0, 0, 0);
+	mv_sleep_us(2000000);
+	type("io.open('/disk/r.txt','w'):write(6*7):close()\n");
+	mv_sleep_us(500000);
+	check_s("lua in the terminal: a line run", slurp("/disk/r.txt"), "42");
+	emu("EMU KEYS 224 6 6u 224u\n");        /* Ctrl+C at the prompt */
+	mv_sleep_us(300000);
+	type("io.open('/disk/r.txt','w'):write('after'):close()\n");
+	mv_sleep_us(500000);
+	check_s("  Ctrl+C at the prompt: lua lives on", slurp("/disk/r.txt"), "after");
+	type("for i = 1, 3 do print(i, i * i, 'квадрат' == 1) end\n");
+	type("x = {1, 2, 3}; print(#x, x)\n");
+	mv_sleep_us(500000);
+	point(0, 0, 0, 0);
+	emu("EMU SHOTS 1 t3\n");
+	mv_sleep_us(100000);
+	emu("EMU KEYS 224 7 7u 224u\n");        /* Ctrl+D: the end of its input */
+	check("  Ctrl+D: lua ends, the terminal too", ends(t, 3000000), 0);
+	mv_sleep_us(100000);
+	check("  no terminal left", in_use(), 0);
+
+	/* 6. the session again: nothing more stays */
 	t = term(0, 0, 0);
 	mv_sleep_us(1500000);
 	emu("EMU KEYS 224 7 7u 224u\n");

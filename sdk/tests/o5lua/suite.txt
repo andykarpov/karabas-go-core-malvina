@@ -1,0 +1,16 @@
+# О5.4 o5lua: files of lua-5.4.9-tests in make check (about 80 s emulated, 7 s on the PC); _soft, _port, _nomsg
+bitwise.lua
+vararg.lua
+goto.lua
+closure.lua
+utf8.lua
+strings.lua
+literals.lua
+tpack.lua
+pm.lua
+events.lua
+code.lua
+attrib.lua
+coroutine.lua
+gengc.lua
+locals.lua
