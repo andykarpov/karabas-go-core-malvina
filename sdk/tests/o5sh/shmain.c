@@ -119,7 +119,7 @@ static void t1(const char *text, const char *want, int32_t want_code)
 
 /* ---------------------------------------------------------------- part 2: a terminal */
 static int32_t M;
-static char acc[16000];
+static char acc[65536];                  /* a session's output: the editor redraws its row at each key */
 static size_t an;
 static void put(const char *s) { mv_write(M, s, (uint32_t)strlen(s)); }
 static void drain(uint32_t us)          /* what comes in us */
@@ -166,7 +166,15 @@ static const char PROMPT[] = "/disk>\033[0m \033[K";
 static void prompt(const char *what)
 {
 	const char *p = expect(pmark, PROMPT);
-	if (p) pmark = (size_t)(p - acc) + sizeof PROMPT - 1;
+	int n = 0;
+	while (p) {                         /* the last of them (two lines at once give two) */
+		n++;
+		pmark = (size_t)(p - acc) + sizeof PROMPT - 1;
+		drain(100000);
+		p = strstr(acc + pmark, PROMPT);
+	}
+	if (n > 1) say("   (%d prompts)\n", n);
+	p = n ? acc : 0;
 	say("%-52s %s\n", what, p ? "ok" : "WRONG");
 	if (!p) { say("   no new prompt in '%s'\n", vis(acc + pmark)); bad++; }
 }
@@ -235,9 +243,26 @@ int32_t k_init_task(void *arg)
 	t1("showargs a 'b c' \"\"", "<a><b c><>\n", 0);
 	t1("showargs x; echo y", "<x>\ny\n", 0);
 	t1("stubborn > /ram/x & jobs", "[1] running  stubborn\n", 0);
+	t0 = mv_time_us();
+	t1(". /disk/long.sh", "100\n", 0);
+	say("cost: a script of 100 lines (assignments) %lu us\n", (unsigned long)(mv_time_us() - t0));
 	t1("hello a b", "hello a 2\n", 0);
 	t1("/disk/plain.sh x; ./plain.sh y; echo $?", "plain x\nplain y\n0\n", 0);
 	t1("/disk/badint; echo $?", "sh: /disk/badint: not a program\n126\n", 0);
+	t1("/disk/bin.dat; echo $?", "sh: /disk/bin.dat: not a program\n126\n", 0);
+	t1("echo x >/ram/r1 >/ram/r2 >/ram/r3 >/ram/r4 >/ram/r5 >/ram/r6 >/ram/r7 >/ram/r8 >/ram/r9; echo $?; cat /ram/r8",
+	   "sh: too many redirections\n1\n", 0);
+	t1("echo y >/ram/r1 >/ram/r2 >/ram/r3 >/ram/r4 >/ram/r5 >/ram/r6 >/ram/r7 >/ram/r8; cat /ram/r8 /ram/r1", "y\n", 0);
+	for (int i = 1; i <= 9; i++) { char f[16]; snprintf(f, sizeof f, "/ram/r%d", i); mv_unlink(f); }
+	{
+		static char chain[3000];
+		size_t k = 0;
+		for (int i = 0; i < 300; i++) { memcpy(chain + k, "true && ", 8); k += 8; }
+		memcpy(chain + k, "echo end || echo no", 20);
+		most_stack = 0;
+		t1(chain, "end\n", 0);
+		say("stack: sh at most %lu bytes, 300 && in a row\n", (unsigned long)most_stack);
+	}
 	{
 		const char *av[] = { "sh", "-c", "showargs \"$@\"; echo $# $0 $2", "nm", "a", "b c", 0 };
 		check_s("sh -c TEXT NAME ARGS", run(av), "<a><b c>\n2 nm b c\n");
@@ -284,6 +309,21 @@ int32_t k_init_task(void *arg)
 	typ("\r"); see("  run again", "zz\r\n"); prompt("  the prompt");
 	typ("for i in 1 2\r"); see("a command on two lines", "> ");
 	typ("do echo n$i; done\r"); see("  its end", "n1\r\nn2\r\n"); prompt("  the prompt");
+	typ("\033[A"); see("  Up: its last line", "do echo n$i; done");
+	typ("\025\r"); prompt("  the prompt");
+	typ("for i in 1\r"); see("Ctrl+D at > ", "> ");
+	typ("\004"); see("  the command dropped", "dropped"); prompt("  the prompt");
+	typ("echo one\recho two\r"); see("two lines at once", "two\r\n");
+	check("  the first too", strstr(acc + mark, "one\r\n") != 0, 1);
+	prompt("  a prompt after each");
+	typ("cat &\r"); prompt("a job reading stdin: none for it");
+	typ("wait; echo waited\r"); see("  wait", "waited\r\n"); prompt("  the prompt");
+	typ("sh -c stubborn\r"); see("a shell in a shell", "stubborn\r\n");
+	mv_sleep_us(100000);
+	typ("\003");
+	mv_sleep_us(200000);
+	typ("\003"); prompt("  Ctrl+C twice: the prompt");
+	mv_sleep_us(100000);
 	typ("abc\003"); see("Ctrl+C in a line", "abc\033[K\r\033[10C^C\r"); prompt("  a new prompt");
 	typ("spin &\r"); see("a job", "[1] "); prompt("  the prompt");
 	mv_tid_t job = 0;
@@ -295,6 +335,7 @@ int32_t k_init_task(void *arg)
 	typ("jobs\r"); see("  jobs", "[1] running  spin\r\n"); prompt("  the prompt");
 	typ("\004"); see("Ctrl+D: the end", "exit");
 	check("  sh ends 0", ends(sh, 3000000), 0);
+	check("  the output fits the buffer", an < sizeof acc - 1, 1);
 	check("  the job killed", alive(job), 0);
 	mv_close(M);
 

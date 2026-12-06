@@ -39,6 +39,8 @@ static struct {
 	int hup;                        /* the terminal is gone */
 	int quit, quit_code;            /* exit */
 	int32_t errfd;                  /* where err() writes: 2, or a stage's 2 while it is set up or runs */
+	unsigned char pend[64];         /* keys read after an Enter: the next line's (a paste, typed ahead) */
+	int npend;
 	const char *name;               /* $0 */
 	const char *const *args;        /* $1 ... */
 	int nargs;
@@ -188,8 +190,23 @@ static int wait_fg(mv_tid_t *t, int n)
 		if (s & MV_SIG_BREAK) {
 			if (hung_up()) { kill_all(t, n); killed = 1; break; }
 			S.intr = 1;
-			if (++breaks == 1) { for (int i = 0; i < n; i++) if (t[i] > 0) mv_signal(t[i], MV_SIG_BREAK); }
-			else { kill_all(t, n); killed = 1; break; }
+			for (int i = 0; i < n; i++) if (t[i] > 0) mv_signal(t[i], MV_SIG_BREAK);
+			if (++breaks >= 2) {    /* a second: they get it too, then killed. The shell of the terminal gives
+				                           them 200 ms (a shell among them kills its own at once), others none */
+				for (int k = 0; k < (S.interactive ? 4 : 0); k++) {
+					int left = 0;
+					for (int i = 0; i < n; i++) {
+						int32_t c;
+						if (t[i] > 0 && mv_proc_wait(t[i], &c, 0) == t[i]) t[i] = 0;
+						if (t[i] > 0) left = 1;
+					}
+					if (!left) break;
+					mv_wait(MV_SIG_CHILD, 50000);
+				}
+				kill_all(t, n);
+				killed = 1;
+				break;
+			}
 		}
 	}
 	mv_signal_check(MV_SIG_CHILD);
@@ -356,7 +373,7 @@ struct stage {
 	char **v;                       /* the fields; NULL: only assignments */
 	int n, nassign;                 /* the leading NAME=value words */
 	int32_t fd[3];                  /* its 0, 1, 2 */
-	int32_t own[4];                 /* descriptors the shell opened for it (closed after) */
+	int32_t own[8];                 /* descriptors the shell opened for it (closed after): 2 pipes' ends, 6 files */
 	int nown;
 };
 
@@ -415,6 +432,7 @@ __attribute__((noinline)) static mv_tid_t exec_script(struct mv_exec *x)      /*
 	if (f < 0) { free(av); return MV_ENOEXEC; }
 	int32_t n = mv_read(f, line, sizeof line - 1);
 	mv_close(f);
+	if (n > 0 && memchr(line, 0, (size_t)n)) { free(av); return MV_ENOEXEC; }   /* binary: no script */
 	line[n > 0 ? n : 0] = 0;
 	char *nl = strchr(line, '\n');
 	if (nl) { *nl = 0; if (nl > line && nl[-1] == '\r') nl[-1] = 0; }
@@ -464,7 +482,8 @@ static int redirect(struct stage *s, const struct sh_redir *r, struct sh_arena *
 		uint32_t fl = r->op == '<' ? MV_O_RDONLY : MV_O_WRONLY | MV_O_CREAT | (r->op == 'A' ? MV_O_APPEND : MV_O_TRUNC);
 		int32_t f = mv_open(name, fl, 0644);
 		if (f < 0) { err(name, r->op == '<' ? ": cannot open" : ": cannot write", 0); return -1; }
-		if (s->nown < 4) s->own[s->nown++] = f;
+		if (s->nown == 8) { mv_close(f); err("too many redirections", 0, 0); return -1; }
+		s->own[s->nown++] = f;
 		s->fd[r->fd] = f;
 	}
 	return 0;
@@ -508,8 +527,12 @@ static int run_pipeline(const struct sh_node *p, int bg)
 		s->fd[0] = prev >= 0 ? prev : 0;
 		s->fd[1] = 1;
 		s->fd[2] = 2;
-		if (prev >= 0 && s->nown < 4) s->own[s->nown++] = prev;
+		if (prev >= 0) s->own[s->nown++] = prev;
 		prev = -1;
+		if (bg && i == 0) {             /* a job does not read the terminal: an empty stdin (redirections may change it) */
+			int32_t pp[2];
+			if (mv_pipe(pp) == 0) { mv_close(pp[1]); s->fd[0] = pp[0]; s->own[s->nown++] = pp[0]; }
+		}
 		if (i < n - 1) {
 			int32_t pp[2];
 			if (mv_pipe(pp) < 0) { err("no pipe", 0, 0); fail = 1; break; }
@@ -587,7 +610,7 @@ static int run_pipeline(const struct sh_node *p, int bg)
 		if (j == NJOBS) { err("too many jobs: this one runs on unwatched", 0, 0); }
 		else {
 			struct job *b = &S.jobs[j];
-			b->id = ++S.nextjob;
+			b->id = j + 1;          /* the lowest free number, as bash does once jobs end */
 			b->n = n;
 			memcpy(b->t, tid, sizeof tid[0] * (size_t)n);
 			job_text(b->text, sizeof b->text, whole);
@@ -630,11 +653,20 @@ static int run(const struct sh_node *n)
 			run(n->a);
 			return S.status = !S.status;
 		case N_AND:
-			if (run(n->a) == 0 && !interrupted()) run(n->b);
+		case N_OR: {                    /* a && b || c ...: the chain leans left; walked, not recursed */
+			int k = 0;
+			const struct sh_node *m;
+			for (m = n; m->type == N_AND || m->type == N_OR; m = m->a) k++;
+			const struct sh_node **up = malloc(sizeof *up * (size_t)k);
+			if (!up) { err("out of memory", 0, 0); return S.status = 1; }
+			int i = k;
+			for (m = n; m->type == N_AND || m->type == N_OR; m = m->a) up[--i] = m;
+			run(m);
+			for (i = 0; i < k && !interrupted(); i++)
+				if ((up[i]->type == N_AND) == (S.status == 0)) run(up[i]->b);
+			free(up);
 			return S.status;
-		case N_OR:
-			if (run(n->a) != 0 && !interrupted()) run(n->b);
-			return S.status;
+		}
 		case N_IF:
 			for (;;) {
 				run(n->a);
@@ -674,13 +706,22 @@ static int run(const struct sh_node *n)
 }
 
 /* ---------------------------------------------------------------- reading */
+/* a file the shell opened (a script, source) is read 256 bytes at a time; stdin a byte at a time: the commands
+ * read the rest of it */
+struct rbuf { int32_t n, i; char b[256]; };
 /* one line from fd into *buf (grown); 1 a line, 0 the end */
-static int read_line(int32_t fd, char **buf, size_t *cap)
+static int read_line(int32_t fd, struct rbuf *rb, char **buf, size_t *cap)
 {
 	size_t n = 0;
 	for (;;) {
 		char c;
-		int32_t r = mv_read(fd, &c, 1);
+		int32_t r;
+		if (rb) {
+			if (rb->i == rb->n) { rb->n = mv_read(fd, rb->b, sizeof rb->b); rb->i = 0; }
+			r = rb->n;
+			if (r > 0) c = rb->b[rb->i++];
+			else rb->n = rb->i = 0;
+		} else r = mv_read(fd, &c, 1);
 		if (r == MV_EINTR) { mv_signal_check(MV_SIG_BREAK); continue; }
 		if (r <= 0) { if (!n) return 0; break; }
 		if (c == '\n') break;
@@ -718,14 +759,20 @@ static int edit_line(int more, char **buf, size_t *cap)
 	ed_start(&S.ed, make_prompt(more));
 	for (;;) {
 		unsigned char c[64];
-		int32_t r = mv_read(0, c, sizeof c);
-		if (mv_signal_check(MV_SIG_WINCH)) ed_resize(&S.ed, tty_cols());
-		if (r == MV_EINTR) { mv_signal_check(MV_SIG_BREAK); if (hung_up()) return 0; continue; }
-		if (r <= 0) { S.hup = 1; return 0; }
+		int32_t r;
+		if (S.npend) { r = S.npend; memcpy(c, S.pend, (size_t)r); S.npend = 0; }
+		else {
+			r = mv_read(0, c, sizeof c);
+			if (mv_signal_check(MV_SIG_WINCH)) ed_resize(&S.ed, tty_cols());
+			if (r == MV_EINTR) { mv_signal_check(MV_SIG_BREAK); if (hung_up()) return 0; continue; }
+			if (r <= 0) { S.hup = 1; return 0; }
+		}
 		for (int32_t i = 0; i < r; i++) {
 			int k = ed_key(&S.ed, c[i]);
 			if (k == ED_NONE) continue;
-			if (k == ED_EOF) return 0;
+			S.npend = r - i - 1;
+			memcpy(S.pend, c + i + 1, (size_t)S.npend);
+			if (k == ED_EOF) return more ? 2 : 0;          /* at "> ": the unfinished command dropped */
 			size_t n = k == ED_DONE ? (size_t)S.ed.len : 0;
 			if (n + 1 > *cap) { char *b = realloc(*buf, n + 1); if (!b) return 0; *buf = b; *cap = n + 1; }
 			memcpy(*buf, S.ed.line, n);
@@ -741,6 +788,7 @@ static int run_text(const char *text, int fd)
 {
 	char *line = 0, *acc = 0;
 	size_t cap = 0, alen = 0;
+	struct rbuf *rb = !text && fd != 0 ? calloc(1, sizeof *rb) : 0;   /* not on the stack: source nests */
 	int lineno = 0, first = 1, r = 0;           /* first: the line where the command being read began */
 	const char *rest = text;
 	for (;;) {
@@ -759,13 +807,15 @@ static int run_text(const char *text, int fd)
 				got = 1;
 			}
 		} else if (fd == 0 && S.interactive) got = edit_line(alen != 0, &line, &cap);
-		else got = read_line(fd, &line, &cap);
+		else got = read_line(fd, rb, &line, &cap);
+		if (got == 2) { err("the unfinished command dropped", 0, 0); alen = 0; continue; }
 		if (!got) {
 			if (alen) { err("the input ends inside a command", 0, 0); r = S.status = 2; }
 			break;
 		}
 		lineno++;
 		if (S.intr && fd == 0 && S.interactive) { S.intr = 0; alen = 0; continue; }   /* Ctrl+C at the prompt */
+		if (fd == 0 && S.interactive) ed_history_add(&S.ed, line);                 /* each line typed */
 		if (!alen) first = lineno;
 		size_t k = strlen(line);
 		char *b = realloc(acc, alen + k + 2);
@@ -781,10 +831,6 @@ static int run_text(const char *text, int fd)
 		int l;
 		int p = sh_parse(acc, &ar, &t, &e, &l);
 		if (p == SH_MORE) { sh_arena_free(&ar); continue; }
-		if (fd == 0 && S.interactive) {
-			acc[alen - 1] = 0;
-			ed_history_add(&S.ed, acc);
-		}
 		alen = 0;
 		if (p == SH_ERR) {
 			char m[32];
@@ -806,6 +852,7 @@ static int run_text(const char *text, int fd)
 		if (S.intr && !(fd == 0 && S.interactive)) break;       /* a script stops at Ctrl+C */
 		S.intr = 0;
 	}
+	free(rb);
 	free(line);
 	free(acc);
 	return r;

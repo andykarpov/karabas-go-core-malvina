@@ -43,5 +43,8 @@ printf '#!/disk/System/Bin/sh\r\necho hello $1 $#\n' > "$T/hello"
 printf 'echo plain $1\n' > "$T/plain.sh"
 printf '#!/nope\necho never\n' > "$T/badint"
 mcopy -i "$IMG" "$T/hello" ::System/Bin/hello
-mcopy -i "$IMG" "$T/plain.sh" "$T/badint" ::
+printf '\000\001\002echo no\n' > "$T/bin.dat"
+mcopy -i "$IMG" "$T/plain.sh" "$T/badint" "$T/bin.dat" ::
+for i in $(seq 100); do echo "x=$i  # line $i of a script, assignments only"; done > "$T/long.sh"; echo 'echo $x' >> "$T/long.sh"
+mcopy -i "$IMG" "$T/long.sh" ::
 fsck.fat -n "$IMG" >/dev/null
