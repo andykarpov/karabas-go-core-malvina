@@ -111,6 +111,30 @@ static char *sdup(const char *s, uint32_t cap)
 	return d;
 }
 static void sfree(char *s) { if (s) mv_free(s); }
+/* n strings (at base + k * stride, a const char *) in one block: the pointers, then the texts (mv_ui_items,
+ * mv_ui_rows: one allocation, not one a row; freed by mv_free); NULL kept if keep_null, else ""; cap as sdup's */
+static char **pack(const void *base, uint32_t stride, uint32_t n, uint32_t cap, int keep_null)
+{
+	uint32_t total = n * (uint32_t)sizeof(char *);
+	for (uint32_t k = 0; k < n; k++) {
+		const char *s = *(const char *const *)((const char *)base + k * stride);
+		uint32_t l = s ? (uint32_t)strlen(s) : 0;
+		total += (cap && l > cap ? cap : l) + 1;
+	}
+	char **p = zalloc(total);
+	if (!p) return 0;
+	char *o = (char *)(p + n);
+	for (uint32_t k = 0; k < n; k++) {
+		const char *s = *(const char *const *)((const char *)base + k * stride);
+		if (!s && keep_null) continue;
+		uint32_t l = s ? (uint32_t)strlen(s) : 0;
+		if (cap && l > cap) { l = cap; while (l && ((uint8_t)s[l] & 0xC0) == 0x80) l--; }
+		if (l) memcpy(o, s, l);
+		p[k] = o;
+		o += l + 1;                     /* zalloc: the 0 is there */
+	}
+	return p;
+}
 
 /* ---------------------------------------------------------------- drawing */
 
@@ -649,10 +673,10 @@ mv_ui_t *mv_ui_new(mv_win_t *w)
 static void el_free(struct el *e)
 {
 	sfree(e->text); sfree(e->hint); sfree(e->undo);
-	if (e->rows) { for (int32_t k = 0; k < e->nrows; k++) sfree(e->rows[k]); mv_free(e->rows); }
+	if (e->rows) mv_free(e->rows);
 	if (e->ricon) mv_free(e->ricon);
 	if (e->rflag) mv_free(e->rflag);
-	if (e->rsub) { for (int32_t k = 0; k < e->nrows; k++) if (e->rsub[k]) sfree(e->rsub[k]); mv_free(e->rsub); }
+	if (e->rsub) mv_free(e->rsub);
 	if (e->cols) { for (int32_t k = 0; k < e->ncols; k++) sfree(e->cols[k].title); mv_free(e->cols); }
 }
 
@@ -827,18 +851,12 @@ mv_err_t mv_ui_items(mv_ui_t *u, int32_t id, const char *const *rows, uint32_t n
 {
 	struct el *e = get(u, id);
 	if (!e || (n && !rows) || n > 4096 || (!LISTLIKE(e) && e->kind != MV_UI_TABS && e->kind != MV_UI_DROP && e->kind != MV_UI_GRID)) return MV_EINVAL;
-	char **r = n ? zalloc(n * sizeof *r) : 0;
+	char **r = n ? pack(rows, sizeof *rows, n, e->kind == MV_UI_DROP ? 31 : 0, 0) : 0;
 	if (n && !r) return MV_ENOMEM;
-	for (uint32_t k = 0; k < n; k++)
-		if (!(r[k] = sdup(rows[k], e->kind == MV_UI_DROP ? 31 : 0))) {
-			for (uint32_t j = 0; j < k; j++) sfree(r[j]);
-			mv_free(r);
-			return MV_ENOMEM;
-		}
-	if (e->rows) { for (int32_t k = 0; k < e->nrows; k++) sfree(e->rows[k]); mv_free(e->rows); }
+	if (e->rows) mv_free(e->rows);
 	if (e->ricon) { mv_free(e->ricon); e->ricon = 0; }
 	if (e->rflag) { mv_free(e->rflag); e->rflag = 0; }
-	if (e->rsub) { for (int32_t k = 0; k < e->nrows; k++) if (e->rsub[k]) sfree(e->rsub[k]); mv_free(e->rsub); e->rsub = 0; }
+	if (e->rsub) { mv_free(e->rsub); e->rsub = 0; }
 	e->rows = r; e->nrows = (int32_t)n;
 	e->value = clampv(e, e->value);
 	if (LISTLIKE(e)) { e->top = 0; list_show(e); }
@@ -856,25 +874,20 @@ mv_err_t mv_ui_rows(mv_ui_t *u, int32_t id, const struct mv_ui_row *rows, uint32
 {
 	struct el *e = get(u, id);
 	if (!e || (n && !rows) || n > 4096 || (!LISTLIKE(e) && e->kind != MV_UI_GRID && e->kind != MV_UI_SIDE)) return MV_EINVAL;
-	char **t = n ? zalloc(n * sizeof *t) : 0, **sb = n && e->kind == MV_UI_SIDE ? zalloc(n * sizeof *sb) : 0;
+	char **t = n ? pack(&rows[0].text, sizeof *rows, n, 0, 0) : 0;
+	char **sb = n && e->kind == MV_UI_SIDE ? pack(&rows[0].sub, sizeof *rows, n, 0, 1) : 0;
 	int32_t *ic = n ? zalloc(n * sizeof *ic) : 0;
 	uint8_t *fl = n ? zalloc(n) : 0;
-	int bad = n && (!t || !ic || !fl || (e->kind == MV_UI_SIDE && !sb));
-	for (uint32_t k = 0; k < n && !bad; k++) {
-		bad = !(t[k] = sdup(rows[k].text ? rows[k].text : "", 0)) || (sb && rows[k].sub && !(sb[k] = sdup(rows[k].sub, 0)));
-		ic[k] = rows[k].icon;
-		fl[k] = (uint8_t)rows[k].flags;
-	}
-	if (bad) {
-		for (uint32_t k = 0; t && k < n; k++) { sfree(t[k]); if (sb && sb[k]) sfree(sb[k]); }
+	if (n && (!t || !ic || !fl || (e->kind == MV_UI_SIDE && !sb))) {
 		if (t) mv_free(t);
 		if (sb) mv_free(sb);
 		if (ic) mv_free(ic);
 		if (fl) mv_free(fl);
 		return MV_ENOMEM;
 	}
-	if (e->rows) { for (int32_t k = 0; k < e->nrows; k++) sfree(e->rows[k]); mv_free(e->rows); }
-	if (e->rsub) { for (int32_t k = 0; k < e->nrows; k++) if (e->rsub[k]) sfree(e->rsub[k]); mv_free(e->rsub); }
+	for (uint32_t k = 0; k < n; k++) { ic[k] = rows[k].icon; fl[k] = (uint8_t)rows[k].flags; }
+	if (e->rows) mv_free(e->rows);
+	if (e->rsub) mv_free(e->rsub);
 	if (e->ricon) mv_free(e->ricon);
 	if (e->rflag) mv_free(e->rflag);
 	tip_off(u);                             /* a tooltip pending / shown: its text may be gone */

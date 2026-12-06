@@ -1,0 +1,586 @@
+/* Malvina OS: /disk/Programs/Files.mvx, the file manager (OS-API 61 О6.2; sketch o6-files.png A, B): the volumes and
+ * places at the left (free space after the first frame), back / up and the path above, the folder as a table with
+ * columns (Ctrl+1) or icons 32 (Ctrl+2), sorted by a column's title (folders first), hidden files on request, a
+ * status line at the bottom; a medium changed (mv_volume_watch): the side list again, the folder left if it went.
+ * argv[1]: the folder to start in (the Dock's trash: /disk/.Trash). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include "exec.h"
+#include "dos.h"
+#include "gfx.h"
+#include "wm.h"
+#include "ui.h"
+#include "ficons.h"
+#include "files.h"
+
+/* ---------------------------------------------------------------- the window */
+#define CW0 698                         /* the sketch's window 700 x 476: its content */
+#define CH0 450
+#define SIDE_W 140
+#define LINE_C 0xFFD6DAE0u
+#define K_ENTER 0x28
+#define K_ESC 0x29
+#define K_BKSP 0x2A
+#define K_TAB 0x2B
+#define K_F2 0x3B
+#define K_DEL 0x4C
+#define K_LEFT 0x50
+#define K_UP 0x52
+
+static mv_win_t *w;
+static mv_ui_t *u;
+static int32_t side, back_b, up_b, path_f, table, grid, status;
+static int32_t cw = CW0, ch = CH0;
+static mv_surface_t *ic16, *ic32;
+static mv_port_t *watch;
+#define WATCH_TYPE 0x6F01
+
+enum {
+	M_OPEN = 11, M_NEWDIR, M_RENAME, M_TRASH, M_RESTORE, M_EMPTY, M_CLOSE,
+	M_CUT = 21, M_COPY, M_PASTE,
+	M_LIST = 31, M_ICONS, M_HIDDEN,
+	M_BACK = 41, M_UP, M_DISK, M_SD2, M_RAM, M_DOCS, M_PROGS, M_TRASHDIR,
+	M_ABOUT = 51,
+};
+static const struct mv_menu_item menu[] = {
+	{ "Файл", 1, 0, 0, 0, 0, 0, 0, 0 },
+	{ "Открыть", M_OPEN, 0, 1, 0, K_ENTER, 0, 0, 0 },
+	{ "Новая папка", M_NEWDIR, MV_MENU_OFF, 1, 0, 0x11, MV_MOD_CTRL | MV_MOD_SHIFT, 0, 0 },
+	{ "Переименовать", M_RENAME, MV_MENU_OFF, 1, 0, K_F2, 0, 0, 0 },
+	{ "В корзину", M_TRASH, MV_MENU_OFF, 1, 0, K_DEL, 0, 0, 0 },
+	{ "Восстановить", M_RESTORE, MV_MENU_OFF, 1, 0, 0, 0, 0, 0 },
+	{ "Очистить корзину", M_EMPTY, MV_MENU_OFF, 1, 0, 0, 0, 0, 0 },
+	{ 0, 2, MV_MENU_SEP, 1, 0, 0, 0, 0, 0 },
+	{ "Закрыть", M_CLOSE, 0, 1, 0, 0x1A, MV_MOD_CTRL, 0, 0 },
+	{ "Правка", 3, 0, 0, 0, 0, 0, 0, 0 },
+	{ "Вырезать", M_CUT, MV_MENU_OFF, 1, 0, 0x1B, MV_MOD_CTRL, 0, 0 },
+	{ "Копировать", M_COPY, MV_MENU_OFF, 1, 0, 0x06, MV_MOD_CTRL, 0, 0 },
+	{ "Вставить", M_PASTE, MV_MENU_OFF, 1, 0, 0x19, MV_MOD_CTRL, 0, 0 },
+	{ "Вид", 4, 0, 0, 0, 0, 0, 0, 0 },
+	{ "Списком", M_LIST, MV_MENU_CHECKED, 1, 0, 0x1E, MV_MOD_CTRL, 0, 0 },
+	{ "Значками", M_ICONS, 0, 1, 0, 0x1F, MV_MOD_CTRL, 0, 0 },
+	{ 0, 5, MV_MENU_SEP, 1, 0, 0, 0, 0, 0 },
+	{ "Скрытые файлы", M_HIDDEN, 0, 1, 0, 0x0B, MV_MOD_CTRL, 0, 0 },
+	{ "Перейти", 6, 0, 0, 0, 0, 0, 0, 0 },
+	{ "Назад", M_BACK, 0, 1, 0, K_LEFT, MV_MOD_ALT, 0, 0 },
+	{ "Вверх", M_UP, 0, 1, 0, K_UP, MV_MOD_ALT, 0, 0 },
+	{ 0, 7, MV_MENU_SEP, 1, 0, 0, 0, 0, 0 },
+	{ "Диск", M_DISK, 0, 1, 0, 0, 0, 0, 0 },
+	{ "SD2", M_SD2, 0, 1, 0, 0, 0, 0, 0 },
+	{ "RAM", M_RAM, 0, 1, 0, 0, 0, 0, 0 },
+	{ "Документы", M_DOCS, 0, 1, 0, 0, 0, 0, 0 },
+	{ "Программы", M_PROGS, 0, 1, 0, 0, 0, 0, 0 },
+	{ "Корзина", M_TRASHDIR, 0, 1, 0, 0, 0, 0, 0 },
+	{ "Справка", 8, 0, 0, 0, 0, 0, 0, 0 },
+	{ "О программе", M_ABOUT, 0, 1, 0, 0, 0, 0, 0 },
+};
+static void say_ok(const char *title, const char *text)
+{
+	static const char *const ok[] = { "OK" };
+	mv_ui_alert(u, title, text, ok, 1);
+}
+
+/* ---------------------------------------------------------------- the folder */
+char cur[FPATH] = "/disk";             /* the folder shown */
+static char hist[NHIST][FPATH];         /* Назад */
+static int nhist;
+static int hidden, icons_view;
+static int sort_col, sort_down;         /* 0 name, 1 size, 2 time */
+struct ent *ents;
+int32_t nent;
+static int32_t *order, nshow;           /* the shown entries, sorted */
+static struct mv_ui_row *rows;
+static int32_t cap;                     /* of ents, order, rows: grown as a folder needs */
+static int grow(int32_t n)
+{
+	if (n <= cap) return 1;
+	int32_t c = cap ? cap : 128;
+	while (c < n) c *= 2;
+	if (c > MAXENT) c = MAXENT;
+	struct ent *e = realloc(ents, sizeof *e * (size_t)c);
+	if (e) ents = e;
+	int32_t *o = realloc(order, sizeof *o * (size_t)c);
+	if (o) order = o;
+	struct mv_ui_row *r = realloc(rows, sizeof *r * (size_t)c);
+	if (r) rows = r;
+	if (!e || !o || !r) return 0;
+	cap = c;
+	return 1;
+}
+static char *pool;                      /* the names */
+static uint32_t pool_n, pool_cap;
+static int cut_off;                     /* more than MAXENT: the first ones only */
+
+#define LOWER(c) ((c) >= 'A' && (c) <= 'Z' ? (c) + 32 : (c))
+static uint32_t cp_next(const char **s)  /* a UTF-8 character, folded for comparing (Latin, Cyrillic) */
+{
+	const uint8_t *p = (const uint8_t *)*s;
+	uint32_t c = *p++;
+	if (c >= 0xC0 && (*p & 0xC0) == 0x80) {
+		if (c < 0xE0) c = (c & 0x1F) << 6 | (*p++ & 0x3F);
+		else if (c < 0xF0 && (p[1] & 0xC0) == 0x80) { c = (c & 0x0F) << 12 | (p[0] & 0x3F) << 6 | (p[1] & 0x3F); p += 2; }
+	}
+	*s = (const char *)p;
+	c = LOWER(c);
+	if (c >= 0x410 && c <= 0x42F) c += 0x20;
+	else if (c >= 0x400 && c <= 0x40F) c += 0x50;
+	if (c == 0x451) c = 0x435 * 2 + 1;     /* ё right after е */
+	else if (c >= 0x436 && c < 0x450) c = c * 2 + 2;
+	else if (c >= 0x430 && c <= 0x435) c = c * 2;
+	return c;
+}
+int name_cmp(const char *a, const char *b)
+{
+	while (*a && *b) {
+		uint32_t x = (uint8_t)*a, y = (uint8_t)*b;
+		if (x < 0x80 && y < 0x80) {     /* the usual case: no decoding */
+			x = LOWER(x); y = LOWER(y);
+			if (x != y) return x < y ? -1 : 1;
+			a++; b++;
+			continue;
+		}
+		x = cp_next(&a); y = cp_next(&b);
+		if (x != y) return x < y ? -1 : 1;
+	}
+	return *a ? 1 : *b ? -1 : 0;
+}
+static int ent_cmp(const void *pa, const void *pb)
+{
+	const struct ent *a = &ents[*(const int32_t *)pa], *b = &ents[*(const int32_t *)pb];
+	if (a->dir != b->dir) return a->dir ? -1 : 1;
+	int r = 0;
+	if (sort_col == 1 && !a->dir) r = a->bytes < b->bytes ? -1 : a->bytes > b->bytes;
+	if (sort_col == 2) r = a->mtime < b->mtime ? -1 : a->mtime > b->mtime;
+	if (!r) r = name_cmp(pool + a->name, pool + b->name);
+	if (!r) r = a < b ? -1 : a > b;
+	return sort_down ? -r : r;
+}
+int kind_of(const char *name, int dir)
+{
+	if (dir) return K_DIR;
+	const char *e = strrchr(name, '.');
+	if (!e) return K_DOC;
+	e++;
+	if (!strcasecmp(e, "mvx")) return K_PROG;
+	if (!strcasecmp(e, "lua")) return K_LUA;
+	if (!strcasecmp(e, "png") || !strcasecmp(e, "bmp") || !strcasecmp(e, "jpg") || !strcasecmp(e, "jpeg") || !strcasecmp(e, "gif")) return K_IMG;
+	return K_DOC;
+}
+/* numbers written by hand: snprintf and gmtime cost ~2.5 ms a row on the 68000 (a folder of 300: 0.9 s) */
+static char *put_u(char *o, uint32_t v)
+{
+	char t[10];
+	int n = 0;
+	do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v);
+	while (n) *o++ = t[--n];
+	return o;
+}
+static char *put2(char *o, uint32_t v) { *o++ = (char)('0' + v / 10); *o++ = (char)('0' + v % 10); return o; }
+static char *put_s(char *o, const char *s) { while (*s) *o++ = *s++; return o; }
+/* "N Б", "N КБ" (up), "X,Y МБ" / "N МБ" from 10 on, the same in ГБ; b: 24 bytes at least */
+void size_text(char *b, uint32_t n, uint64_t v)
+{
+	char *o = b;
+	(void)n;
+	if (v < 1024) o = put_s(put_u(o, (uint32_t)v), " Б");
+	else if (v < 1024 * 1024) o = put_s(put_u(o, ((uint32_t)v + 1023) >> 10), " КБ");
+	else {
+		int gb = v >= 1024ull * 1024 * 1024;
+		uint32_t t = ((uint32_t)(gb ? v >> 20 : v >> 10) * 10 + 512) >> 10;   /* tenths */
+		if (t >= 100) o = put_u(o, (t + 5) / 10);
+		else { o = put_u(o, t / 10); *o++ = ','; *o++ = (char)('0' + t % 10); }
+		o = put_s(o, gb ? " ГБ" : " МБ");
+	}
+	*o = 0;
+}
+/* "dd.mm.yyyy hh:mm" (UTC as the clock is: time zones in О6.3), "" for no time; b: 17 bytes at least */
+static void date_text(char *b, int64_t t)
+{
+	if (t <= 0 || t > 0xFFFFFFFFll) { b[0] = 0; return; }
+	static uint32_t last = 0xFFFFFFFFu;
+	static char day[12];                    /* "dd.mm.yyyy " of the day last asked: a folder's files share days */
+	uint32_t s = (uint32_t)t, days = s / 86400, r = s - days * 86400;
+	if (days != last) {
+		uint32_t z = days + 719468, era = z / 146097, doe = z - era * 146097;   /* civil from days (H. Hinnant) */
+		uint32_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365, doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+		uint32_t mp = (5 * doy + 2) / 153, d = doy - (153 * mp + 2) / 5 + 1, m = mp < 10 ? mp + 3 : mp - 9;
+		uint32_t y = yoe + era * 400 + (m <= 2);
+		char *o = put2(day, d);
+		*o++ = '.'; o = put2(o, m); *o++ = '.'; o = put_u(o, y); *o++ = ' '; *o = 0;
+		last = days;
+	}
+	char *o = put_s(b, day);
+	uint32_t mins = r / 60;
+	o = put2(o, mins / 60); *o++ = ':'; o = put2(o, mins % 60);
+	*o = 0;
+}
+static int in_trash(void) { return !strcasecmp(cur, TRASH) || !strncasecmp(cur, TRASH "/", sizeof TRASH); }
+static int shown_ent(const struct ent *e)
+{
+	const char *n = pool + e->name;
+	if (in_trash() && !strcasecmp(cur, TRASH) && !strcmp(n, ".info")) return 0;
+	return hidden || (n[0] != '.' && !(e->attr & 6));
+}
+
+/* the folder read again: 0, or MV_E* (the old listing kept) */
+static int32_t read_dir(const char *path)
+{
+	int32_t d = mv_opendir(path);
+	if (d < 0) return d;
+	nent = 0; pool_n = 0; cut_off = 0;
+	struct mv_dirent de = { .size = sizeof de };
+	int32_t r;
+	while ((r = mv_readdir(d, &de)) == 0) {
+		if (nent == MAXENT || !grow(nent + 1)) { cut_off = 1; continue; }
+		uint32_t l = (uint32_t)strlen(de.name) + 1;
+		if (pool_n + l > pool_cap) {
+			uint32_t c = pool_cap ? pool_cap * 2 : 8192;
+			while (c < pool_n + l) c *= 2;
+			char *p = realloc(pool, c);
+			if (!p) break;
+			pool = p; pool_cap = c;
+		}
+		memcpy(pool + pool_n, de.name, l);
+		int dir = (de.mode & MV_S_IFMT) == MV_S_IFDIR;
+		ents[nent++] = (struct ent){ pool_n, de.attr, (uint8_t)dir, (uint8_t)kind_of(de.name, dir), de.bytes, de.mtime };
+		pool_n += l;
+	}
+	mv_close(d);
+	return r == MV_ENOENT ? 0 : r;
+}
+
+/* ---------------------------------------------------------------- what is shown */
+static char *texts;                     /* the table's rows: name \t size \t time */
+static void sort_show(void)
+{
+	nshow = 0;
+	for (int32_t k = 0; k < nent; k++) if (shown_ent(&ents[k])) order[nshow++] = k;
+	qsort(order, (size_t)nshow, sizeof *order, ent_cmp);
+}
+static int32_t sel_of(const char *name)  /* the shown entry of that name, -1 */
+{
+	for (int32_t k = 0; name && k < nshow; k++) if (!strcmp(pool + ents[order[k]].name, name)) return k;
+	return -1;
+}
+static void put_rows(int32_t sel)
+{
+	free(texts);
+	texts = malloc(pool_n + (uint32_t)nshow * 40u + 1);
+	uint32_t at = 0;
+	for (int32_t k = 0; texts && k < nshow; k++) {
+		const struct ent *e = &ents[order[k]];
+		char sz[24] = "", dt[24];
+		if (!e->dir) size_text(sz, sizeof sz, e->bytes);
+		date_text(dt, e->mtime);
+		rows[k] = (struct mv_ui_row){ texts + at, 0, e->kind, 0 };
+		char *o = put_s(texts + at, pool + e->name);
+		*o++ = '\t'; o = put_s(o, sz); *o++ = '\t'; o = put_s(o, dt); *o++ = 0;
+		at = (uint32_t)(o - texts);
+	}
+	if (!texts) nshow = 0;
+	int32_t el = icons_view ? grid : table;
+	if (icons_view)                         /* the grid: the names only, in place after the first tab */
+		for (int32_t k = 0; k < nshow; k++) { char *t = strchr(rows[k].text, '\t'); if (t) *t = 0; }
+	mv_ui_rows(u, el, rows, (uint32_t)nshow);
+	mv_ui_set(u, el, sel < 0 && nshow ? 0 : sel);
+}
+static struct mv_volume vinfo[3];
+static int vknown[3];
+static int vol_of(const char *p)        /* 0 /disk, 1 /sd2, 2 /ram, -1 */
+{
+	static const char *const m[3] = { "/disk", "/sd2", "/ram" };
+	for (int k = 0; k < 3; k++) {
+		size_t l = strlen(m[k]);
+		if (!strncasecmp(p, m[k], l) && (p[l] == 0 || p[l] == '/')) return k;
+	}
+	return -1;
+}
+static const char *plural(int32_t n, const char *one, const char *few, const char *many)
+{
+	int32_t a = n % 100, b = n % 10;
+	return a >= 11 && a <= 14 ? many : b == 1 ? one : b >= 2 && b <= 4 ? few : many;
+}
+static void status_set(void)
+{
+	char s[200], a[24], b[24];
+	int n = 0;
+	if (!nshow) n = snprintf(s, sizeof s, "пусто");
+	else n = snprintf(s, sizeof s, "%ld %s", (long)nshow, plural(nshow, "объект", "объекта", "объектов"));
+	int32_t v = mv_ui_get(u, icons_view ? grid : table);
+	if (v >= 0 && v < nshow) {
+		const struct ent *e = &ents[order[v]];
+		if (e->dir) n += snprintf(s + n, sizeof s - (size_t)n, ", выделена папка");
+		else { size_text(a, sizeof a, e->bytes); n += snprintf(s + n, sizeof s - (size_t)n, ", выделен 1 (%s)", a); }
+	}
+	if (cut_off) n += snprintf(s + n, sizeof s - (size_t)n, " (показаны первые %d)", MAXENT);
+	int vo = vol_of(cur);
+	if (vo >= 0 && vknown[vo] && (vinfo[vo].flags & MV_VOL_PRESENT)) {
+		size_text(a, sizeof a, vinfo[vo].free_bytes);
+		size_text(b, sizeof b, vinfo[vo].total_bytes);
+		snprintf(s + n, sizeof s - (size_t)n, " · свободно %s из %s", a, b);
+	}
+	mv_ui_text(u, status, s);
+}
+static void line(void)                  /* the status line's rule: on the page, after ui's drawing */
+{
+	mv_fill(mv_win_surface(w), &(mv_rect_t){ 0, (int16_t)(ch - 22), (int16_t)cw, 1 }, LINE_C);
+	mv_win_update(w, &(mv_rect_t){ 0, (int16_t)(ch - 22), (int16_t)cw, 1 });
+}
+
+/* the side list: ТОМА (Диск, SD2, RAM: free space once known), МЕСТА (Документы, Программы, Корзина) */
+enum { S_DISK = 1, S_SD2, S_RAM, S_DOCS = 5, S_PROGS, S_TRASH };
+static const char *const place[] = { [S_DISK] = "/disk", [S_SD2] = "/sd2", [S_RAM] = "/ram", [S_DOCS] = DOCS, [S_PROGS] = PROGS, [S_TRASH] = TRASH };
+static void side_set(void)
+{
+	static char sub[3][40];
+	for (int k = 0; k < 3; k++) {
+		char a[24];
+		if (!vknown[k]) strcpy(sub[k], k == 1 ? "" : "…");
+		if (vknown[k] && !(vinfo[k].flags & MV_VOL_PRESENT)) strcpy(sub[k], "нет карты");
+		else if (vknown[k]) { size_text(a, sizeof a, vinfo[k].free_bytes); snprintf(sub[k], sizeof sub[k], "%s свободно", a); }
+	}
+	int sd_off = !vknown[1] || !(vinfo[1].flags & MV_VOL_PRESENT);
+	if (!vknown[1]) strcpy(sub[1], "…");
+	struct mv_ui_row r[8] = {
+		{ "ТОМА", 0, -1, MV_UI_ROW_HEAD }, { "Диск", sub[0], K_DISK, 0 }, { "SD2", sub[1], K_SD, sd_off ? MV_UI_ROW_OFF : 0 },
+		{ "RAM", sub[2], K_RAM, 0 }, { "МЕСТА", 0, -1, MV_UI_ROW_HEAD }, { "Документы", 0, K_DIR, 0 },
+		{ "Программы", 0, K_DIR, 0 }, { "Корзина", 0, K_TRASHV, 0 },
+	};
+	mv_ui_rows(u, side, r, 8);
+	int s = -1;
+	for (int k = S_TRASH; k >= S_DOCS && s < 0; k--) {
+		size_t l = strlen(place[k]);
+		if (!strncasecmp(cur, place[k], l) && (cur[l] == 0 || cur[l] == '/')) s = k;
+	}
+	if (s < 0) { int vo = vol_of(cur); s = vo < 0 ? -1 : S_DISK + vo; }
+	mv_ui_set(u, side, s);
+	mv_win_menu_state(w, M_SD2, sd_off ? MV_MENU_OFF : 0);
+}
+static void vol_read(void)              /* after the first frame: may be slow the first time on FAT32 */
+{
+	for (int k = 0; k < 3; k++) {
+		vinfo[k].size = sizeof vinfo[k];
+		vknown[k] = mv_volume_info((uint32_t)k + 1, &vinfo[k]) == 0;
+	}
+	side_set();
+	status_set();
+}
+
+/* ---------------------------------------------------------------- going */
+static void title_set(void)
+{
+	char t[FPATH + 16];
+	snprintf(t, sizeof t, "Файлы — %s", cur);
+	mv_win_title(w, t);
+	mv_ui_text(u, path_f, cur);
+}
+static int32_t go(const char *path, int remember, const char *select)
+{
+	char p[FPATH];
+	if (strlen(path) >= sizeof p) return MV_EINVAL;
+	strcpy(p, path);
+	size_t l = strlen(p);
+	while (l > 1 && p[l - 1] == '/') p[--l] = 0;
+	if (!strcasecmp(p, DOCS)) mv_mkdir(DOCS, 0755);   /* made at its first opening */
+	char old[FPATH];
+	strcpy(old, cur);
+	int32_t r = read_dir(p);
+	if (r == MV_ENOENT && !strcasecmp(p, TRASH)) { nent = 0; pool_n = 0; r = 0; }   /* no trash yet: empty */
+	if (r < 0) { read_dir(cur); return r; }
+	if (remember && strcmp(old, p)) {
+		if (nhist == NHIST) { memmove(hist[0], hist[1], sizeof hist[0] * (NHIST - 1)); nhist--; }
+		strcpy(hist[nhist++], old);
+	}
+	strcpy(cur, p);
+	sort_show();
+	put_rows(sel_of(select));
+	title_set();
+	side_set();
+	status_set();
+	mv_win_menu_state(w, M_BACK, nhist ? 0 : MV_MENU_OFF);
+	mv_ui_enable(u, back_b, nhist != 0);
+	int root = vol_of(cur) >= 0 && !strchr(cur + 1, '/');
+	mv_win_menu_state(w, M_UP, root ? MV_MENU_OFF : 0);
+	mv_ui_enable(u, up_b, !root);
+	return 0;
+}
+static void go_say(const char *path, int remember, const char *select)
+{
+	int32_t r = go(path, remember, select);
+	if (r == MV_ENOMEDIUM) say_ok("Файлы", "Нет карты.");
+	else if (r < 0) say_ok("Файлы", "Нет такой папки.");
+}
+static void up(void)
+{
+	char *s = strrchr(cur, '/');
+	if (!s || s == cur || vol_of(cur) < 0 || !strchr(cur + 1, '/')) return;
+	char name[FPATH], p[FPATH];
+	strcpy(name, s + 1);
+	memcpy(p, cur, (size_t)(s - cur));
+	p[s - cur] = 0;
+	go_say(p, 1, name);
+}
+static void back(void)
+{
+	if (!nhist) return;
+	char p[FPATH], name[FPATH] = "";
+	strcpy(p, hist[--nhist]);
+	size_t l = strlen(p);                   /* back to a parent: the folder we were in selected */
+	if (!strncasecmp(cur, p, l) && cur[l] == '/') { const char *s = cur + l + 1, *e = strchr(s, '/'); size_t n = e ? (size_t)(e - s) : strlen(s); memcpy(name, s, n); name[n] = 0; }
+	if (go(p, 0, name) < 0) go_say("/disk", 0, 0);
+}
+static void open_sel(void)
+{
+	int32_t v = mv_ui_get(u, icons_view ? grid : table);
+	if (v < 0 || v >= nshow) return;
+	const struct ent *e = &ents[order[v]];
+	char p[FPATH];
+	if ((size_t)snprintf(p, sizeof p, "%s/%s", cur, pool + e->name) >= sizeof p) return;
+	if (e->dir) go_say(p, 1, 0);
+}
+static void view(int as_icons)
+{
+	char name[FPATH] = "";
+	int32_t v = mv_ui_get(u, icons_view ? grid : table);
+	if (v >= 0 && v < nshow) strcpy(name, pool + ents[order[v]].name);
+	icons_view = as_icons;
+	mv_ui_show(u, table, !as_icons);
+	mv_ui_show(u, grid, as_icons);
+	mv_ui_rows(u, as_icons ? table : grid, 0, 0);   /* only the shown one filled */
+	put_rows(sel_of(name));
+	mv_ui_focus(u, as_icons ? grid : table);
+	mv_win_menu_state(w, M_LIST, as_icons ? 0 : MV_MENU_CHECKED);
+	mv_win_menu_state(w, M_ICONS, as_icons ? MV_MENU_CHECKED : 0);
+	status_set();
+}
+static const struct mv_ui_col cols0[3] = { { "Имя", 0, 0 }, { "Размер", 80, MV_UI_COL_RIGHT }, { "Изменён", 130, 0 } };
+static void columns(void)
+{
+	struct mv_ui_col c[3];
+	memcpy(c, cols0, sizeof c);
+	c[sort_col].flags |= sort_down ? MV_UI_COL_DOWN : MV_UI_COL_UP;
+	mv_ui_columns(u, table, c, 3);
+}
+static void resort(int col, int down)
+{
+	char name[FPATH] = "";
+	int32_t v = mv_ui_get(u, icons_view ? grid : table);
+	if (v >= 0 && v < nshow) strcpy(name, pool + ents[order[v]].name);
+	sort_col = col; sort_down = down;
+	columns();
+	sort_show();
+	put_rows(sel_of(name));
+}
+
+/* the path field: while it has the focus the plain keys are its (their menu items off), Esc / Tab back */
+static int in_field;
+static void field_mode(int on)
+{
+	static const uint32_t plain[] = { M_OPEN, M_RENAME, M_TRASH };
+	if (on == in_field) return;
+	in_field = on;
+	for (unsigned k = 0; k < sizeof plain / sizeof plain[0]; k++)
+		mv_win_menu_state(w, plain[k], on || plain[k] != M_OPEN ? MV_MENU_OFF : 0);   /* the others: off until made */
+	if (on) mv_ui_focus(u, path_f);
+	else { mv_ui_text(u, path_f, cur); mv_ui_focus(u, icons_view ? grid : table); }
+}
+
+int main(int argc, char **argv)
+{
+	grow(128);
+	struct mv_win_new n = { sizeof n, "Файлы", 24, 40, CW0, CH0, MV_WIN_DECOR | MV_WIN_RESIZE, MV_FMT_RGB565, 255, 480, 300 };
+	ic16 = mv_surface_new(256, 16, MV_FMT_ARGB4444, MV_SURF_CLEAR);
+	ic32 = mv_surface_new(512, 32, MV_FMT_ARGB4444, MV_SURF_CLEAR);
+	if (!cap || !ic16 || !ic32 || !(w = mv_win_open(&n)) || !(u = mv_ui_new(w))) return 1;
+	for (int k = 0; k < FI_ALL; k++) mv_put(ic16, 16 * k, 0, ficon16[k], 16, 16, 32, MV_FMT_ARGB4444);
+	for (int k = 0; k < FI_KINDS; k++) mv_put(ic32, 32 * k, 0, ficon32[k], 32, 32, 64, MV_FMT_ARGB4444);
+	mv_win_menu(w, menu, sizeof menu / sizeof menu[0]);
+	struct mv_ui_item it[] = {
+		{ sizeof it[0], MV_UI_SIDE, MV_UI_TALL, 0, 0, SIDE_W, CH0 - 22, 0, 0, 0, "", 0, -1, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_OFF, SIDE_W + 10, 8, 26, 24, 0, 0, 0, "←", 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, 0, SIDE_W + 40, 8, 26, 24, 0, 0, 0, "↑", 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_FIELD, MV_UI_WIDE, SIDE_W + 74, 8, CW0 - SIDE_W - 84, 0, 0, 0, 0, "", 0, 0, FPATH - 1, 0 },
+		{ sizeof it[0], MV_UI_TABLE, MV_UI_WIDE | MV_UI_TALL, SIDE_W + 10, 40, CW0 - SIDE_W - 20, CH0 - 72, 0, 0, 0, "", "Папка пуста", -1, 0, 0 },
+		{ sizeof it[0], MV_UI_GRID, MV_UI_WIDE | MV_UI_TALL | MV_UI_HIDDEN, SIDE_W + 10, 40, CW0 - SIDE_W - 20, CH0 - 72, 0, 0, 0, "", 0, -1, 0, 0 },
+		{ sizeof it[0], MV_UI_LABEL, MV_UI_OFF | MV_UI_BOTTOM | MV_UI_WIDE, 8, CH0 - 18, CW0 - 16, 0, 0, 0, 0, "", 0, 0, 0, 0 },
+	};
+	int32_t *ids[] = { &side, &back_b, &up_b, &path_f, &table, &grid, &status };
+	for (unsigned k = 0; k < sizeof it / sizeof it[0]; k++) if ((*ids[k] = mv_ui_add(u, &it[k])) < 0) return 1;
+	mv_ui_icons(u, side, ic16);
+	mv_ui_icons(u, table, ic16);
+	mv_ui_icons(u, grid, ic32);
+	columns();
+	if ((watch = mv_port_create(0))) mv_volume_watch(watch, WATCH_TYPE);
+	side_set();
+	if (go(argc > 1 ? argv[1] : "/disk", 0, 0) < 0) go("/disk", 0, 0);
+	mv_ui_focus(u, table);
+	mv_ui_draw(u);
+	line();
+	vol_read();                             /* the first frame is out: the free space now */
+	struct mv_event e = { .size = sizeof e };
+	struct mv_ui_act a = { .size = sizeof a };
+	int dirty = 0;
+	for (;;) {
+		if (dirty) line();              /* ui's redrawing may cover it (its elements' areas are 2 px wider) */
+		uint32_t to = mv_ui_timeout(u);
+		int got = mv_event(&e, to < 300000 ? to : 300000) == 1;   /* the watch port has no signal of its own: looked at often */
+		struct mv_volume_msg *m;
+		int changed = 0;
+		dirty = got;
+		while (watch && (m = (struct mv_volume_msg *)mv_msg_get(watch))) { changed = 1; mv_free(m); }
+		if (changed) {
+			dirty = 1;
+			vol_read();
+			if (vol_of(cur) >= 0 && go(cur, 0, 0) < 0) { nhist = 0; go_say("/disk", 0, 0); }   /* its medium gone: to /disk */
+		}
+		if (got && e.win == w) {
+			if (e.type == MV_EV_CLOSE) break;
+			if (e.type == MV_EV_RESIZE) { cw = e.w; ch = e.h; }
+			if (e.type == MV_EV_BUTTON_DOWN) {   /* the field takes the keys only while it is clicked into */
+				int32_t fx = SIDE_W + 74, fw = cw - SIDE_W - 84;
+				field_mode(e.x >= fx && e.x < fx + fw && e.y >= 8 && e.y < 32);
+			}
+			if (e.type == MV_EV_KEY_DOWN && e.key == K_TAB && !(e.mods & (MV_MOD_CTRL | MV_MOD_ALT))) { field_mode(!in_field); continue; }
+			if (e.type == MV_EV_KEY_DOWN && in_field && e.key == K_ESC) { field_mode(0); continue; }
+			if (e.type == MV_EV_KEY_DOWN && !in_field && e.key == K_BKSP && !e.mods) { up(); continue; }
+			if (e.type == MV_EV_MENU && e.key) {
+				switch (e.key) {
+				case M_CLOSE: goto out;
+				case M_OPEN: open_sel(); break;
+				case M_LIST: case M_ICONS: view(e.key == M_ICONS); break;
+				case M_HIDDEN: hidden = !hidden; mv_win_menu_state(w, M_HIDDEN, hidden ? MV_MENU_CHECKED : 0); resort(sort_col, sort_down); status_set(); break;
+				case M_BACK: back(); break;
+				case M_UP: up(); break;
+				case M_DISK: case M_SD2: case M_RAM: go_say(place[S_DISK + (int)(e.key - M_DISK)], 1, 0); break;
+				case M_DOCS: go_say(DOCS, 1, 0); break;
+				case M_PROGS: go_say(PROGS, 1, 0); break;
+				case M_TRASHDIR: go_say(TRASH, 1, 0); break;
+				case M_ABOUT: say_ok("О программе", "Файлы — файловый менеджер Malvina OS."); break;
+				}
+				continue;
+			}
+		}
+		int r = got ? mv_ui_event(u, &e, &a) : mv_ui_event(u, 0, &a);
+		if (r != 1) continue;
+		if (a.id == side && a.what == MV_UI_CHANGE && a.value > 0 && a.value <= S_TRASH && place[a.value]) go_say(place[a.value], 1, 0);
+		else if ((a.id == table || a.id == grid) && a.what == MV_UI_ENTER) open_sel();
+		else if ((a.id == table || a.id == grid) && a.what == MV_UI_CHANGE) status_set();
+		else if (a.id == table && a.what == MV_UI_SORT) resort(a.value & 0xFF, (a.value & 0x100) != 0);
+		else if (a.id == back_b && a.what == MV_UI_PRESS) back();
+		else if (a.id == up_b && a.what == MV_UI_PRESS) up();
+		else if (a.id == path_f && a.what == MV_UI_ENTER) {
+			char p[FPATH];
+			mv_ui_text_get(u, path_f, p, sizeof p);
+			field_mode(0);
+			if (p[0] == '/') go_say(p, 1, 0);
+			else say_ok("Файлы", "Путь начинается с «/».");
+		}
+	}
+out:
+	mv_volume_watch(0, 0);
+	mv_ui_free(u);
+	mv_win_close(w);
+	return 0;
+}

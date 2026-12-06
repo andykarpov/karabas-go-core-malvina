@@ -1,0 +1,55 @@
+#!/bin/bash
+# О6.2 o6files: Files.mvx on an image of known files (mkimg.py); its frames compared pixel by pixel (filescheck.py),
+# then the same test against broken sources of Files (each must fail).
+#   run.sh <build dir> <emulator> <kernel test .mvx> <image> <list> <card image> <files rebuild>
+# <files rebuild>: builds Files.mvx from FILES_SRC=<source> into FILES_OUT=<path without .mvx> (make files-mut).
+set -e
+O4=$1; EMU=$2; TEST=$3; IMG=$4; LST=$5; CARD=$6; REBUILD=$7
+HERE=$(cd "$(dirname "$0")" && pwd)
+SDK=$HERE/../..
+T=$(mktemp -d)
+trap 'rm -r -- "${T:?}"' EXIT
+export MTOOLS_SKIP_CHECK=1
+
+passes() {   # $1 = image: exactly one "O6FILES END 0 WRONG", the kernel halts, no panic; the frames right
+	rm -f -- "$T"/f[0-9]_000.png
+	cp "$1" "$T/disk.img"; cp "$CARD" "$T/sd2a.img"
+	(cd "$T" && timeout "${O4_TIMEOUT:-180}" "$EMU" --load "$TEST" --disk "$T/disk.img" --sd2 none --sd2-alt "$T/sd2a.img" \
+		--frames 5000 --quiet --debug-fifo 8 > "$O4/files_out.txt" 2>&1) || true
+	local o=$O4/files_out.txt
+	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$' "$o" && [ "$(grep -c '^O6FILES END' "$o")" = 1 ] \
+		&& grep -qx 'O6FILES END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
+		&& python3 "$HERE/filescheck.py" "$T" "$o" "$LST" "$SDK/os/ui/look.h" "$SDK/apps/files/ficons.h" "$SDK/fonts" > "$O4/files_frame.txt" 2>&1
+}
+
+passes "$IMG" || { grep -v ' ok$' "$O4/files_out.txt" | grep -v '^EMU '; cat "$O4/files_frame.txt" 2>/dev/null; for k in 1 2 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6files: FAILED"; exit 1; }
+grep -c ' ok$' "$O4/files_out.txt" | sed 's/^/o6files: /; s/$/ checks ok/'
+for k in 1 2 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; echo "o6files: frames to look at: $O4/files_look1.png .. 8"
+grep '^cost:' "$O4/files_out.txt" | sed 's/^/o6files: /'
+sed 's/^filescheck/o6files/' "$O4/files_frame.txt"
+
+[ -n "$O4_NO_MUTANTS" ] && exit 0
+n=0
+mutant() {   # $1 = what, $2 = source under apps/files/, $3 = sed script: Files.mvx rebuilt into the image
+	local src=$SDK/apps/files/$2 base=$2
+	sed "$3" "$src" > "$T/$base"
+	cmp -s "$src" "$T/$base" && { echo "o6files: mutation '$1' changed nothing"; exit 1; }
+	cp "$IMG" "$T/m.img"
+	$REBUILD FILES_SRC="$T/$base" FILES_OUT="$T/files_m" > "$T/rebuild.txt" 2>&1 || { cat "$T/rebuild.txt"; echo "o6files: mutation '$1' does not build"; exit 1; }
+	mcopy -o -i "$T/m.img" "$T/files_m.mvx" ::Programs/Files.mvx
+	if passes "$T/m.img"; then echo "o6files: mutation '$1' NOT caught"; exit 1; fi
+	n=$((n + 1))
+}
+mutant "folders not first"                files.c 's/if (a->dir != b->dir) return a->dir ? -1 : 1;/(void)0;/'
+mutant "ё not after е"                    files.c 's/if (c == 0x451) c = 0x435 \* 2 + 1;/if (0) c = 0;/'
+mutant "case kept in sorting"             files.c "s/? (c) + 32 : (c))/? (c) : (c))/"
+mutant "sizes in KB rounded down"         files.c 's|((uint32_t)v + 1023) >> 10|(uint32_t)v >> 10|'
+mutant "hidden by the attribute shown"    files.c 's/(n\[0\] != .\.. \&\& !(e->attr \& 6))/(n[0] != 0x2E)/'
+mutant "the selection lost on a sort"     files.c 's/put_rows(sel_of(name));\n}/X/; s/\tsort_show();\n\tput_rows(sel_of(name));/X/; s/^\tput_rows(sel_of(name));$/\tput_rows(-1);/'
+mutant "back without the folder selected" files.c 's/if (go(p, 0, name) < 0)/if (go(p, 0, 0) < 0)/'
+mutant "a gone medium: the folder kept"   files.c 's/if (vol_of(cur) >= 0 \&\& go(cur, 0, 0) < 0) { nhist = 0; go_say("\/disk", 0, 0); }/(void)0;/'
+mutant "no free space in the status"      files.c 's/snprintf(s + n, sizeof s - (size_t)n, " · свободно %s из %s", a, b);/(void)0;/'
+mutant "the trash not made: an error"     files.c 's/if (r == MV_ENOENT \&\& !strcasecmp(p, TRASH)) { nent = 0; pool_n = 0; r = 0; }/(void)0;/'
+mutant "times in the local month - 1"     files.c 's/m = mp < 10 ? mp + 3 : mp - 9;/m = mp < 10 ? mp + 2 : mp - 10;/'
+mutant "Backspace not up"                 files.c 's/if (e.type == MV_EV_KEY_DOWN \&\& !in_field \&\& e.key == K_BKSP \&\& !e.mods) { up(); continue; }/(void)0;/'
+echo "o6files: $n mutants caught"

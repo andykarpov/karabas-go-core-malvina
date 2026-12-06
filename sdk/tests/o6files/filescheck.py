@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""О6.2 o6files: the window of Files.mvx (sketch o6-files.png A, B) against the same drawn here from the image's list
+(mkimg.py) and the run's FILESHOT lines, by ../o4ui/uicheck.py (buttons, the path field, the status label) and
+../o6ui/o6uicheck.py (the side list, the table, the grid), Files' icons from ficons.h:
+
+- the side list 140 wide: ТОМА (Диск, SD2 - grey "нет карты" without a card -, RAM: "<free> свободно"), МЕСТА
+  (Документы, Программы, Корзина); the row of the folder's place chosen, else its volume's;
+- ← (off with nothing to go back to), ↑ (off at a volume's top), the path field with the folder;
+- the table (columns Имя 0-wide, Размер 80 at the right, Изменён 130; the sorted one marked), or the grid with icons
+  32; folders first, then by the column (names folded: Latin, Cyrillic, ё after е); hidden ones (a dot, the
+  attribute) only with Ctrl+H; sizes Б / КБ (up) / МБ with a decimal comma; times dd.mm.yyyy hh:mm;
+- the status label (OFF): "N объектов[, выделен 1 (size) | , выделена папка] · свободно F из T", the rule above it.
+
+  filescheck.py <frames dir> <run output> <list> <look.h> <ficons.h> <fonts dir>"""
+import os
+import re
+import sys
+import time
+import numpy as np
+HERE = os.path.dirname(os.path.abspath(__file__))
+for d in ('o4ui', 'o4font', 'o4desk', 'o6ui'):
+    sys.path.insert(0, os.path.join(HERE, '..', d))
+import uicheck as UC  # noqa: E402
+import o6uicheck as O6  # noqa: E402
+from mvfdraw import font  # noqa: E402
+
+CW, CH, SIDE_W = 698, 450, 140
+LABEL, BUTTON, FIELD = 1, 2, 3
+WIDE, TALL, BOTTOM, OFF, HIDDEN = 4, 8, 2, 16, 128
+K_DIR, K_PROG, K_LUA, K_IMG, K_DOC, K_DISK, K_SD, K_RAM, K_TRASHV = range(9)
+TRASH, DOCS, PROGS = '/disk/.Trash', '/disk/Documents', '/disk/Programs'
+
+
+def ficons(path):
+    s = open(path).read()
+    out = {}
+    for m in re.finditer(r'static const uint16_t ficon(\d+)\[\d+\]\[\d+ \* \d+\] = \{(.*?)\n\};', s, re.S):
+        n = int(m.group(1))
+        out[n] = [np.array([int(v, 16) for v in re.findall(r'0x([0-9A-F]{4})', row)], np.int32).reshape(n, n)
+                  for row in re.findall(r'\{ (.*?) \}', m.group(2))]
+    return out
+
+
+def fold(name):
+    out = []
+    for ch in name:
+        c = ord(ch)
+        if ord('A') <= c <= ord('Z'):
+            c += 32
+        elif 0x410 <= c <= 0x42F:
+            c += 0x20
+        elif 0x400 <= c <= 0x40F:
+            c += 0x50
+        if c == 0x451:
+            c = 0x435 * 2 + 1
+        elif 0x436 <= c < 0x450:
+            c = c * 2 + 2
+        elif 0x430 <= c <= 0x435:
+            c = c * 2
+        out.append(c)
+    return out
+
+
+def kind(name, d):
+    if d:
+        return K_DIR
+    e = name.rsplit('.', 1)[1].lower() if '.' in name else ''
+    return {'mvx': K_PROG, 'lua': K_LUA, 'png': K_IMG, 'bmp': K_IMG, 'jpg': K_IMG, 'jpeg': K_IMG, 'gif': K_IMG}.get(e, K_DOC)
+
+
+def size_text(v):
+    if v < 1024:
+        return '%d Б' % v
+    if v < 1024 * 1024:
+        return '%d КБ' % ((v + 1023) // 1024)
+    unit, sh = ('МБ', 10) if v < 1 << 30 else ('ГБ', 20)
+    t = ((v >> sh) * 10 + 512) >> 10
+    return '%d %s' % ((t + 5) // 10, unit) if t >= 100 else '%d,%d %s' % (t // 10, t % 10, unit)
+
+
+def date_text(t):
+    if t <= 0:
+        return ''
+    g = time.gmtime(t)
+    return '%02d.%02d.%04d %02d:%02d' % (g.tm_mday, g.tm_mon, g.tm_year, g.tm_hour, g.tm_min)
+
+
+def plural(n, one, few, many):
+    a, b = n % 100, n % 10
+    return many if 11 <= a <= 14 else one if b == 1 else few if 2 <= b <= 4 else many
+
+
+def listing(ents, path, hidden, col, down):
+    """the shown entries of path: (name, dir, bytes, mtime), sorted as Files sorts"""
+    rel = path[len('/disk'):].lstrip('/')
+    out = []
+    for p, (d, b, t, a) in ents.items():
+        parent, _, name = p.rpartition('/')
+        if parent != rel:
+            continue
+        if not hidden and (name.startswith('.') or a & 6):
+            continue
+        out.append((name, d, b, t))
+
+    def key(e):
+        k = e[2] if col == 1 and not e[1] else e[3] if col == 2 else 0
+        return (k, fold(e[0]))
+    dirs = sorted([e for e in out if e[1]], key=key, reverse=bool(down))
+    files = sorted([e for e in out if not e[1]], key=key, reverse=bool(down))
+    return dirs + files
+
+
+def el(i, kind, flags, x, y, w, h, value=0, top=0, text=b'', hint=b'', shown=1):
+    p = ['UIEL'] + [str(v) for v in (i, kind, flags, x, y, w, h, shown, value, 0, 0, top, 0, 0, 0, 0)] + ['0']
+    p += [text.hex().upper() or '-', hint.hex().upper() or '-']
+    return UC.El(p)
+
+
+def draw(C, MK, F, IC, ents, st):
+    path, icons, col, down, hidden, sel, back_on = st['path'], st['icons'], st['col'], st['down'], st['hidden'], st['sel'], st['back']
+    shown = listing(ents, path, hidden, col, down)
+    names = [e[0] for e in shown]
+    si = names.index(sel) if sel in names else (0 if shown else -1)
+    vols = {0: (True, st['disk']), 1: (st['sd2'], st['sd2v']), 2: (True, st['ram'])}
+    subs = []
+    for k in range(3):
+        there, (fr, tot) = vols[k]
+        subs.append((size_text(fr) + ' свободно') if there else 'нет карты')
+    side_rows = [('ТОМА', -1, 1, ''), ('Диск', K_DISK, 0, subs[0]), ('SD2', K_SD, 0 if vols[1][0] else 2, subs[1]),
+                 ('RAM', K_RAM, 0, subs[2]), ('МЕСТА', -1, 1, ''), ('Документы', K_DIR, 0, ''), ('Программы', K_DIR, 0, ''),
+                 ('Корзина', K_TRASHV, 0, '')]
+    side_sel = -1
+    for k, pl in ((7, TRASH), (6, PROGS), (5, DOCS)):
+        if path.lower() == pl.lower() or path.lower().startswith(pl.lower() + '/'):
+            side_sel = k
+            break
+    vo = ['/disk', '/sd2', '/ram'].index('/' + path.split('/')[1])
+    if side_sel < 0:
+        side_sel = 1 + vo
+    tw, th = CW - SIDE_W - 20, CH - 72
+    vis = (th - 23 - 1) // 20
+    top = max(0, si - vis + 1) if not icons else 0
+    root = path.count('/') == 1
+    els = [el(0, O6.SIDE, TALL, 0, 0, SIDE_W, CH - 22, side_sel),
+           el(1, BUTTON, 0 if back_on else OFF, SIDE_W + 10, 8, 26, 24, text='←'.encode()),
+           el(2, BUTTON, OFF if root else 0, SIDE_W + 40, 8, 26, 24, text='↑'.encode()),
+           el(3, FIELD, WIDE, SIDE_W + 74, 8, CW - SIDE_W - 84, 24, text=path.encode()),
+           el(4, O6.TABLE, WIDE | TALL, SIDE_W + 10, 40, tw, th, si, top, hint='Папка пуста'.encode(), shown=0 if icons else 1),
+           el(5, O6.GRID, WIDE | TALL, SIDE_W + 10, 40, tw, th, si, 0, shown=1 if icons else 0)]
+    if icons:                               # the grid's first row shown: the selection in sight (from the top)
+        g_vis = max((th - 1 - 6 - 72) // 76 + 1, 1)
+        for b in (0, 1):
+            g_cols = max((tw - 2 - (16 if b else 0)) // 88, 1)
+            if (len(shown) + g_cols - 1) // g_cols <= g_vis:
+                break
+        r = si // g_cols if si >= 0 else 0
+        els[5].top = max(0, r - g_vis + 1)
+    status = ('%d %s' % (len(shown), plural(len(shown), 'объект', 'объекта', 'объектов'))) if shown else 'пусто'
+    if 0 <= si < len(shown):
+        status += ', выделена папка' if shown[si][1] else ', выделен 1 (%s)' % size_text(shown[si][2])
+    there, (fr, tot) = vols[vo]
+    if there:
+        status += ' · свободно %s из %s' % (size_text(fr), size_text(tot))
+    els.append(el(6, LABEL, OFF | BOTTOM | WIDE, 8, CH - 18, CW - 16, 16, text=status.encode()))
+    rows = [(('%s\t%s\t%s' % (n, '' if d else size_text(b), date_text(t))).encode() if not icons else n.encode(), kind(n, d), 0, b'')
+            for n, d, b, t in shown]
+    cols = [(0, 0, 'Имя'.encode()), (80, 1, 'Размер'.encode()), (130, 0, 'Изменён'.encode())]
+    cols[col] = (cols[col][0], cols[col][1] | (4 if down else 2), cols[col][2])
+    ext = {0: {'isz': 16, 'cols': [], 'rows': [(t.encode(), i, f, s.encode()) for t, i, f, s in side_rows]},
+           4: {'isz': 16, 'cols': cols, 'rows': [] if icons else rows},
+           5: {'isz': 32, 'cols': [], 'rows': rows if icons else []}}
+    S = UC.Surf(CW, CH)
+    focus = 5 if icons else 4
+    UC.draw(S, C, MK, F['r13'], F['b13'], els, focus, 1, -1, CW, CH)
+    O6.draw_into(S, C, MK, F, els, ext, focus, 1, icon=lambda n, k: IC[n][k])
+    S.rect(0, CH - 22, CW, 1, 0xFFD6DAE0)
+    return S
+
+
+def main():
+    fdir_frames, run, lst, lh, fih, fdir = sys.argv[1:7]
+    C, MK = UC.look_h(lh)
+    IC = ficons(fih)
+    F = {'r13': font(fdir, 'LiberationSans', 'Regular', 13), 'b13': font(fdir, 'LiberationSans', 'Bold', 13),
+         'r12': font(fdir, 'LiberationSans', 'Regular', 12), 'r11': font(fdir, 'LiberationSans', 'Regular', 11),
+         'b11': font(fdir, 'LiberationSans', 'Bold', 11)}
+    ents = {}
+    for ln in open(lst, encoding='utf-8').read().split('\n'):
+        if ln:
+            p, d, b, t, a = ln.split('\t')
+            ents[p] = (d == 'd', int(b), int(t), int(a))
+    shots = []
+    for ln in open(run, encoding='utf-8', errors='replace').read().split('\n'):
+        p = ln.split()
+        if p[:1] != ['FILESHOT']:
+            continue
+        h = lambda v: '' if v == '-' else bytes.fromhex(v).decode()
+        shots.append({'name': p[1], 'x': int(p[2]), 'y': int(p[3]), 'path': h(p[4]), 'icons': int(p[5]), 'col': int(p[6]),
+                      'down': int(p[7]), 'hidden': int(p[8]), 'sel': h(p[9]), 'back': int(p[10]), 'disk': (int(p[11]), int(p[12])),
+                      'sd2': int(p[13]) == 1, 'sd2v': (int(p[14]), int(p[15])), 'ram': (int(p[16]), int(p[17]))})
+    if len(shots) < 8:
+        print('filescheck: %d FILESHOT lines' % len(shots))
+        sys.exit(1)
+    bad = 0
+    for st in shots:
+        S = draw(C, MK, F, IC, ents, st)
+        bad += UC.compare(fdir_frames, st['name'], st['x'], st['y'], S, 'files')
+    if bad:
+        sys.exit(1)
+    print('filescheck: %d frames of Files (/disk, a folder, by size up / down, icons, hidden files, 300 scrolled to the end, '
+          'the trash not made, a card gone) the same as drawn here from the image\'s list, pixel by pixel' % len(shots))
+
+
+if __name__ == '__main__':
+    main()

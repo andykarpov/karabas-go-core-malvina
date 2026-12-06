@@ -97,7 +97,15 @@ def columns(cols, width):
 def draw(C, MK, F, els, ext, focus, active, ww, wh):
     S = UC.Surf(ww, wh)
     S.rect(0, 0, ww, wh, C['PAGE'])
+    draw_into(S, C, MK, F, els, ext, focus, active)
+    return S
+
+
+def draw_into(S, C, MK, F, els, ext, focus, active, icon=icon):
+    """the elements of kinds TABLE .. PROGRESS of els (others skipped) into S; icon(side, k): the k-th icon"""
     for e in els:
+        if e.kind not in (TABLE, GRID, SIDE, PROGRESS) or not e.shown:
+            continue
         x, y, w, h = e.x, e.y, e.w, e.h
         isz, cols, rows = ext[e.i]['isz'], ext[e.i]['cols'], ext[e.i]['rows']
         foc = active and focus == e.i
@@ -214,7 +222,6 @@ def draw(C, MK, F, els, ext, focus, active, ww, wh):
             if bar:
                 vbar(S, C, MK, x + w - SB - 1, y + 1, h - 2, e.top, nr - vis, vis)
     S.set_clip(None)
-    return S
 
 
 def main():

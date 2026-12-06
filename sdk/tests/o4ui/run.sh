@@ -61,7 +61,7 @@ mutant "the focus halo in the line's colour"         ui/ui.c 's/static void halo
 mutant "a button's gradient upside down"             ui/ui.c '0,/grad(u, e->x + 1, e->y + 1, e->w - 2, e->h - 2, top, bot);/s//grad(u, e->x + 1, e->y + 1, e->w - 2, e->h - 2, bot, top);/'
 mutant "the selection's colour"                      ui/ui.c 's/rect(u, x0, e->y + 4, x1 - x0, 16, UI_SEL);/rect(u, x0, e->y + 4, x1 - x0, 16, UI_HALO);/'
 mutant "an alert's Esc: the first button"            ui/ui.c 's/else if (ev->type == MV_EV_KEY_DOWN \&\& ev->key == K_ESC \&\& !(ev->mods \& (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_GUI))) b = n - 1;/else if (ev->type == MV_EV_KEY_DOWN \&\& ev->key == K_ESC \&\& !(ev->mods \& (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_GUI))) b = 0;/'
-mutant "the rows' memory kept"                       ui/ui.c 's/^\tif (e->rows) { for (int32_t k = 0; k < e->nrows; k++) sfree(e->rows\[k\]); mv_free(e->rows); }$/\t(void)0;/'
+mutant "the rows' memory kept"                       ui/ui.c 's/^\tif (e->rows) mv_free(e->rows);$/\t(void)0;/'
 mutant "the marks' surface kept"                     ui/ui.c 's/if (u->marks) mv_surface_free(u->marks);/(void)0;/'
 mutant "a field's text drawn without its shift"      ui/ui.c 's/int32_t tx = e->x + 6 - e->scroll;/int32_t tx = e->x + 6;/'
 mutant "the list's thumb not by its rows"            ui/ui.c 's/1, e->top, e->nrows - list_rows(e), list_rows(e), 1 };/1, e->top, e->nrows, list_rows(e), 1 };/'

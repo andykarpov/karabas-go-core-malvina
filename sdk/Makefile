@@ -112,6 +112,7 @@ check: all $(EMU)
 	@$(MAKE) -s o4ui
 	@$(MAKE) -s o6ui
 	@$(MAKE) -s o6vol
+	@$(MAKE) -s o6files
 	@$(MAKE) -s o5pipe
 	@$(MAKE) -s o5pty
 	@$(MAKE) -s o5vt
@@ -1102,6 +1103,33 @@ $(O4)/apps.mvx: $(APPSAPP)/apps.c os/exec/mvx2info.c os/include/os/mvx2info.h os
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/apps_info.o os/exec/mvx2info.c
 	$(O2LD) -o $(O4)/apps.elf $(OP)/crt0.o $(O4)/apps.o $(O4)/apps_info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld
 	python3 tools/mkmvx2.py $(O4)/apps.elf $@ --name Программы --gui --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp >/dev/null
+# О6.2 Files.mvx: the file manager (apps/files; ficons.h, icon.png: docs/sketches/o6_desk.py --icons, committed)
+FILESAPP := apps/files
+FILESSRC := $(FILESAPP)/files.c
+$(O4)/files.mvx: $(FILESSRC) $(FILESAPP)/files.h $(FILESAPP)/ficons.h $(FILESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O4)/files
+	for f in $(FILESSRC); do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(FILESAPP) -c -o $(O4)/files/$$(basename $$f .c).o $$f || exit 1; done
+	$(O2LD) -o $(O4)/files.elf $(OP)/crt0.o $(patsubst $(FILESAPP)/%.c,$(O4)/files/%.o,$(FILESSRC)) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld
+	python3 tools/mkmvx2.py $(O4)/files.elf $@ --name Файлы --gui --icon $(FILESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp >/dev/null
+# О6.2 o6files: Files.mvx on an image of known files (tests/o6files); files-mut: Files.mvx from FILES_SRC into FILES_OUT.mvx
+O6FS    := tests/o6files
+$(O4)/o6files.mvx: $(O6FS)/filesmain.c tests/o3fs/blobs.S $(O4)/tabpack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/filesmain.o $<
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/tabpack.pak"' -c -o $(O4)/filesblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o6files.elf $(KOBJ) $(O4)/filesmain.o $(O4)/filesblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o6files.elf $@ --cross $(CROSS) >/dev/null
+$(O4)/o6files.img $(O4)/o6files.lst: $(O6FS)/mkimg.py $(O4)/files.mvx $(O5M)/term.mvx $(wildcard fonts/*.mvf)
+	python3 $(O6FS)/mkimg.py $(O4)/o6files.img $(O4)/o6files.lst fonts $(O4)/files.mvx $(O5M)/term.mvx
+files-mut:
+	@mkdir -p $(FILES_OUT).d
+	for f in $(FILESSRC); do s=$$f; [ "$$(basename $$f)" = "$$(basename $(FILES_SRC))" ] && s=$(FILES_SRC); \
+		$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(FILESAPP) -c -o $(FILES_OUT).d/$$(basename $$f .c).o $$s || exit 1; done
+	$(O2LD) -o $(FILES_OUT).elf $(OP)/crt0.o $(FILES_OUT).d/*.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld
+	python3 tools/mkmvx2.py $(FILES_OUT).elf $(FILES_OUT).mvx --name Файлы --gui --icon $(FILESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp >/dev/null
+o6files: $(O4)/o6files.mvx $(O4)/o6files.img $(O3)/sd2a.img $(EMU) $(O6FS)/filescheck.py tests/o6ui/o6uicheck.py $(O4US)/uicheck.py $(O4FS)/mvfdraw.py
+	@$(O6FS)/run.sh $(O4) $(EMU) $(O4)/o6files.mvx $(O4)/o6files.img $(O4)/o6files.lst $(O3)/sd2a.img "$(MAKE) -s -C $(CURDIR) files-mut"
+.PHONY: o6files files-mut
 # О6.1 o6apps: "Все программы…" (tests/o6apps); apps-mut: Apps.mvx from APPS_SRC into APPS_OUT.mvx (its mutants)
 O6AS    := tests/o6apps
 $(O4)/longname.mvx: $(O5M)/term.mvx tools/mkmvx2.py
