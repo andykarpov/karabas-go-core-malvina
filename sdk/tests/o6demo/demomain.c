@@ -1,0 +1,33 @@
+/* О6.1: the desktop to use on the board (no checks): the menu at the sign (the programs of /disk/Programs), the
+ * Dock's pins (/disk/System/Settings/dock.cfg), menus with icons, scrolled; one terminal opened at the start from
+ * /disk/Programs/Terminal.mvx (its pin's file: in its cell), the rest by the mouse. Runs until the machine is reset. */
+#include <stdarg.h>
+#include <stdio.h>
+#include "exec.h"
+#include "dos.h"
+#include "libs.h"
+
+void __mv_kdebug(const char *s);
+int32_t __mv_fs_start(void);
+int32_t __mv_wm_start(void);
+mv_err_t __mv_wm_desktop(int32_t on);
+static void say(const char *f, ...)
+{
+	char b[200];
+	va_list ap;
+	va_start(ap, f);
+	vsnprintf(b, sizeof b, f, ap);
+	va_end(ap);
+	__mv_kdebug(b);
+}
+
+int32_t k_init_task(void *arg)
+{
+	(void)arg;
+	say("o6demo: c %ld, fs %ld, wm %ld\n", (long)__mv_lib_preload("c"), (long)__mv_fs_start(), (long)__mv_wm_start());
+	say("o6demo: desktop %ld\n", (long)__mv_wm_desktop(1));
+	const char *av[] = { "term", 0 };
+	struct mv_exec x = { sizeof x, "/disk/Programs/Terminal.mvx", av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+	say("o6demo: terminal %ld\n", (long)mv_exec(&x));
+	for (;;) mv_sleep_us(10000000);
+}

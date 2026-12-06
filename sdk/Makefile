@@ -1118,3 +1118,10 @@ o6dock: $(O4)/o6dock.mvx $(O4)/o6dock.img $(EMU) $(O6DS)/dockcheck.py $(O6MS)/me
 	@$(O6DS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/dockmain.o $(O4)/dockblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/o6dock.img
 .PHONY: o6dock
+# О6.1 o6demo: the desktop to use on the board (no checks); tests/o6demo/mk_o6_img.sh makes the SD image
+$(ROOT)/build/o6board/o6demo.mvx: tests/o6demo/demomain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
+	@mkdir -p $(ROOT)/build/o6board
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(ROOT)/build/o6board/demomain.o tests/o6demo/demomain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(ROOT)/build/o6board/demoblobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(ROOT)/build/o6board/o6demo.elf $(KOBJ) $(ROOT)/build/o6board/demomain.o $(ROOT)/build/o6board/demoblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(ROOT)/build/o6board/o6demo.elf $@ --cross $(CROSS) >/dev/null
