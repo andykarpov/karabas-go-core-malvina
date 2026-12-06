@@ -142,6 +142,10 @@ reg  [1:0] cnt;
 reg        dma_own;
 reg        ext_issued, ext_done;
 reg [15:0] ext_q;
+// О5.8: the DMA takes the SRAM between the CPU's accesses, never in the first clock of a CPU write: the board's
+// /WE goes low in the middle of that clock (karabas_minig_top.v), and the address must not move under it
+// (it did: random writes all over the SRAM while the disk worked)
+wire       dma_may = cnt == 2'd0 && !ext_issued && !(acc && wr && r_sramw);
 wire       fixed_end = cnt == (r_rtc ? WAIT : WAIT - 1);   // RTC: + 1 clock (rtc_do a clock after rtc_a)
 
 always @* begin
@@ -434,7 +438,7 @@ always @(posedge clk) begin
 		end
 		D_FROMSRAM: begin      // 2 clocks a word, after the CPU's access
 			if (!dma_own) begin
-				if (cnt == 2'd0 && !ext_issued) begin dma_own <= 1'b1; dma_cyc <= 1'b1; dma_we <= 1'b0; dma_ph <= 1'b0; end
+				if (dma_may) begin dma_own <= 1'b1; dma_cyc <= 1'b1; dma_we <= 1'b0; dma_ph <= 1'b0; end
 			end else begin
 				dma_ph <= !dma_ph;
 				if (dma_ph) begin
@@ -461,7 +465,7 @@ always @(posedge clk) begin
 		end
 		D_TOSRAM: begin        // buffer -> SRAM: the buffer word read in the first clock of the word
 			if (!dma_own) begin
-				if (cnt == 2'd0 && !ext_issued) begin dma_own <= 1'b1; dma_cyc <= 1'b1; dma_we <= 1'b1; dma_ph <= 1'b0; end
+				if (dma_may) begin dma_own <= 1'b1; dma_cyc <= 1'b1; dma_we <= 1'b1; dma_ph <= 1'b0; end
 			end else begin
 				dma_ph <= !dma_ph;
 				if (dma_ph) begin

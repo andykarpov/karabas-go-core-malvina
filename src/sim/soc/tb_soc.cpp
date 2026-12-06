@@ -39,6 +39,8 @@ static int sd_state, sd_wait, sd_k, sd_we;
 static uint32_t sd_lba;
 static uint8_t sd_buf[512];
 enum { SD_LAT = 3000 };
+static int sd_jitter = getenv("TB_SD_JITTER") != 0;   /* the MCU's latency varies on the board: + 0..96 clocks */
+static uint32_t sd_seed = 1;
 
 static void sd_comb()       // inputs that depend on the state before the edge
 {
@@ -65,6 +67,7 @@ static void sd_edge(int wout_valid, uint8_t wout)
 		if (--sd_wait == 0) {
 			if (!sd_we) { fseek(disk, (long)sd_lba * 512, SEEK_SET); if (fread(sd_buf, 512, 1, disk) != 1) memset(sd_buf, 0, 512); }
 			sd_state = 2; sd_wait = SD_LAT; sd_k = 0;
+			if (sd_jitter) { sd_seed = sd_seed * 1103515245u + 12345u; sd_wait += (int)((sd_seed >> 16) % 97); }   /* О5.8: TB_SD_JITTER */
 		}
 		break;
 	case 2:
@@ -114,6 +117,7 @@ static void emu_line(const char *l)
 static int vr_wait, gr_wait;
 
 static FILE *prof;
+static unsigned long we_moves;
 static void tick()
 {
 	// combinational inputs from the outputs before the edge (registers only: valid after the last edge)
@@ -141,6 +145,10 @@ static void tick()
 			t->gio_ack = 1;
 		}
 	}
+	// О5.8: the board's /WE is a flip-flop on the falling edge (karabas_minig_top.v): low from the middle of
+	// this clock to the middle of the next if it samples a write here; the SRAM address must not move under it
+	int we_pin = t->sram_cyc && t->sram_we && !t->sram_last;
+	uint32_t we_addr = t->sram_addr;
 	t->clk = 0; t->eval();
 	int wout_valid = sd_state == 2 && sd_we && sd_wait == 0 && sd_k >= 2;
 	uint8_t wout = t->sdc_byte_out_data;
@@ -152,6 +160,10 @@ static void tick()
 	}
 	int rtc_a = t->rtc_a, rtc_w = !t->rtc_wr_n, rtc_d = t->rtc_di;
 	t->clk = 1; t->eval();
+	if (we_pin && t->sram_addr != we_addr) {
+		if (we_moves++ < 5) fprintf(stderr, "tb_soc: SRAM address %06x -> %06x under /WE low (clock %llu, dma %d)\n",
+		                            we_addr * 2, t->sram_addr * 2, (unsigned long long)clocks, t->rootp->mv_soc__DOT__dma_own);
+	}
 	sd_edge(wout_valid, wout);
 	// kg_mcu_rtc: 256 x 8, the core writes with rtc_wr_n low, rtc_do a clock after rtc_a
 	if (rtc_w) rtc_ram[rtc_a] = (uint8_t)rtc_d;
@@ -305,5 +317,6 @@ int main(int argc, char **argv)
 	}
 	fprintf(stderr, "tb_soc: %u frames, %llu clocks (%.3f s at %.0f MHz)%s\n", frame, (unsigned long long)clocks,
 	        clocks / mhz / 1e6, mhz, stopped ? ", EOT" : "");
+	if (we_moves) fprintf(stderr, "tb_soc: the SRAM address moved under /WE low %lu times\n", we_moves);
 	return 0;
 }
