@@ -205,13 +205,16 @@ int32_t k_init_task(void *arg)
 	t1("rm g", "rm: g: is a directory (rm -r removes it)\n", 1);
 	t1("rm -r ..", "rm: ..: not removed (. or ..)\n", 1);
 
-	/* date: the clock as the top bar shows it */
+	/* date: the clock as the top bar shows it. Not on the board: its clock is the MCU's, shared by every core
+	 * (a crashed run left it in 2028, 2026-12-06) */
+#ifndef O5_BOARD
 	int64_t clk = mv_clock();
 	t1("date -s '2026-12-06 18:05:30' && date '+%Y-%m-%d %H:%M'", "2026-12-06 18:05\n", 0);
 	check("  the clock set", (long)(mv_clock() - 1796580330), 0);
 	t1("date -s '2028-02-29 23:59' && date", "2028-02-29 23:59:00\n", 0);
-	t1("date -s '2026-02-29 10:00'", "date: 2026-02-29 10:00: not a time\nusage: date [+FORMAT] | date -s \"YYYY-MM-DD HH:MM[:SS]\"\n", 2);
 	mv_clock_set(clk);
+#endif
+	t1("date -s '2026-02-29 10:00'", "date: 2026-02-29 10:00: not a time\nusage: date [+FORMAT] | date -s \"YYYY-MM-DD HH:MM[:SS]\"\n", 2);
 
 	/* df: /disk (this image), /ram; the emulator has no /sd2 */
 	const char *d = shc("df");
