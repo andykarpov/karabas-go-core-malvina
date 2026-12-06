@@ -259,6 +259,8 @@ static const char *exc_name(uint32_t v)
 	case 9: return "trace";
 	case 10: return "line A";
 	case 11: return "line F";
+	case 100: return "a task's context in supervisor mode";
+	case 101: return "an interrupt of supervisor mode in the heap";
 	default: return v >= 33 && v <= 47 ? "trap" : "exception";
 	}
 }
@@ -268,10 +270,16 @@ void k_exception(uint32_t vector)
 	crash(CUR, vector, exc_name(vector));
 }
 
-void k_panic(uint32_t vector, uint32_t pc, uint32_t sr)
+void k_panic(uint32_t vector, uint32_t pc, uint32_t sr, const uint16_t *frame, uint32_t d0)
 {
-	k_debug_room(128);
+	k_debug_room(600);
 	kprintf("KERNEL PANIC: %s (vector %d) at %08x, SR %04x\n", exc_name(vector), vector, pc, sr);
+	struct k_task *c = CUR;                 /* О5.8: what the board's panics need */
+	if (c) kprintf("  task %d '%s' state %d: ctx PC %08x SR %04x USP %08x d0 %08x\n", c->id, c->name, c->state,
+	               c->ctx.pc, c->ctx.sr, c->ctx.usp, c->ctx.d[0]);
+	kprintf("  d0 %08x, frame at %08x:", d0, (uint32_t)frame);
+	for (int i = 0; i < 16; i++) kprintf(" %04x", frame[i]);
+	kprintf("\n");
 	SYS_TIMER = 0;
 	SYS_IRQ_MASK = 0;
 	k_debug_flush();

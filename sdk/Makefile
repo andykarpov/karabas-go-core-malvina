@@ -282,6 +282,13 @@ $(B)/swtest.mvx: tests/swtest/swtest.c tests/swtest/sw.S $(B)/crt0.o $(LIBMV) $(
 	$(CC) $(ARCH) -c -o $(B)/sw.o tests/swtest/sw.S
 	$(LD) $(LDFLAGS) -o $(B)/swtest.elf $(B)/crt0.o $(B)/swtest.o $(B)/sw.o $(LIBS)
 	python3 tools/mkmvx.py $(B)/swtest.elf $@ --cross $(CROSS) >/dev/null
+# О5.8 trapirq: TRAP #0 from user mode against TIMER at every phase (the board's panics); run_soc.sh trapirq
+TRAPIRQ_N ?= 3000
+$(B)/trapirq.mvx: tests/trapirq/trapirq.c tests/trapirq/ts.S $(B)/crt0.o $(LIBMV) $(LIBGCC) ld/mvx.ld
+	$(CC) $(CFLAGS) -DN=$(TRAPIRQ_N) -c -o $(B)/trapirq.o tests/trapirq/trapirq.c
+	$(CC) $(ARCH) -c -o $(B)/ts.o tests/trapirq/ts.S
+	$(LD) $(LDFLAGS) -o $(B)/trapirq.elf $(B)/crt0.o $(B)/trapirq.o $(B)/ts.o $(LIBS)
+	python3 tools/mkmvx.py $(B)/trapirq.elf $@ --cross $(CROSS) >/dev/null
 swtest: $(B)/swtest.mvx $(EMU)
 	@$(EMU) --load $< --frames 100 --quiet
 .PHONY: swtest

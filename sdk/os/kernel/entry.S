@@ -55,6 +55,8 @@ k_resume:
 	lea	k_sstack_top,%sp
 	jsr	k_schedule
 	move.l	K_CUR,%a0
+	btst	#5,CTX_SR(%a0)		| О5.8: a user task never runs in supervisor mode (the board's panics)
+	bne	k_bad_ctx
 	move.w	CTX_BANK(%a0),VRAM_BANK
 	move.l	CTX_PC(%a0),-(%sp)
 	move.w	CTX_SR(%a0),-(%sp)
@@ -99,7 +101,9 @@ k_irq\n:
 	jsr	k_irq
 	addq.l	#4,%sp
 	bra	k_resume
-1:	movem.l	%d0-%d1/%a0-%a1,-(%sp)
+1:	cmp.l	#__bss_end,2(%sp)	| О5.8: supervisor mode in a program's memory (the heap): never
+	bcc	k_irq_bad
+	movem.l	%d0-%d1/%a0-%a1,-(%sp)
 	pea	\n
 	jsr	k_irq
 	addq.l	#4,%sp
@@ -140,14 +144,33 @@ k_exc_common:
 	addq.l	#4,%sp
 	bra	k_resume
 1:	move.w	#0x2700,%sr
+	move.l	%sp,%a1			| the frame
+	move.l	%d0,-(%sp)		| d0 as it came (a trap: the call number)
+	move.l	%a1,-(%sp)
 	moveq	#0,%d0
-	move.w	(%sp),%d0		| SR
+	move.w	(%a1),%d0		| SR
 	move.l	%d0,-(%sp)
-	move.l	6(%sp),-(%sp)		| PC
+	move.l	2(%a1),-(%sp)		| PC
 	move.w	k_vec,%d0
 	move.l	%d0,-(%sp)
 	jsr	k_panic
 2:	bra.s	2b
+
+| О5.8 diagnostics: a task's saved SR says supervisor mode (100); an interrupt came from supervisor mode
+| with its PC in the heap (101)
+k_bad_ctx:
+	clr.l	-(%sp)
+	move.l	%sp,-(%sp)
+	moveq	#0,%d0
+	move.w	CTX_SR(%a0),%d0
+	move.l	%d0,-(%sp)
+	move.l	CTX_PC(%a0),-(%sp)
+	pea	100
+	jsr	k_panic
+	bra.s	2b
+k_irq_bad:
+	move.w	#101,k_vec
+	bra	k_exc_common
 
 | the idle: no task is ready. Sleep until an interrupt (handled on the kernel stack), then masked
 | again; k_schedule looks at the ready list once more.

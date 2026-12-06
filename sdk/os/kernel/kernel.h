@@ -159,7 +159,7 @@ void k_irq(uint32_t level);             /* entry.S: an interrupt (user mode or n
 void k_driver_irq(uint16_t st);         /* the drivers' part of an interrupt (drv.c: disk; О4: input ...) */
 int32_t k_super_signal(uint32_t *a);    /* entry.S: mv_signal from supervisor mode */
 void k_exception(uint32_t vector);      /* entry.S: an exception in user mode */
-void k_panic(uint32_t vector, uint32_t pc, uint32_t sr);  /* in supervisor mode: halts */
+void k_panic(uint32_t vector, uint32_t pc, uint32_t sr, const uint16_t *frame, uint32_t d0);  /* in supervisor mode: halts */
 uint64_t k_time(void);
 void k_fill(uint32_t *p, uint32_t v, uint32_t words);    /* entry.S: movem, 48 bytes a step */
 void kprintf(const char *fmt, ...);
