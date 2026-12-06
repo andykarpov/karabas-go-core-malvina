@@ -248,7 +248,7 @@ def main():
         elif p[0] == 'EMU' and p[1:3] == ['SHOTS', '1']:
             shots.append(cur)
             cur = None
-    if len(shots) < 4:
+    if len(shots) < 5:
         print('o6uicheck: %d shots' % len(shots))
         sys.exit(1)
     bad = tips = 0

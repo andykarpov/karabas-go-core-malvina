@@ -847,6 +847,7 @@ mv_err_t mv_ui_items(mv_ui_t *u, int32_t id, const char *const *rows, uint32_t n
 	return 0;
 }
 
+static void tip_off(mv_ui_t *u);
 static int side_off(const struct el *e, int32_t k)   /* a side list's row not chosen: a heading or grey */
 {
 	return k < 0 || k >= e->nrows || (e->rflag && (e->rflag[k] & (MV_UI_ROW_HEAD | MV_UI_ROW_OFF)));
@@ -876,6 +877,7 @@ mv_err_t mv_ui_rows(mv_ui_t *u, int32_t id, const struct mv_ui_row *rows, uint32
 	if (e->rsub) { for (int32_t k = 0; k < e->nrows; k++) if (e->rsub[k]) sfree(e->rsub[k]); mv_free(e->rsub); }
 	if (e->ricon) mv_free(e->ricon);
 	if (e->rflag) mv_free(e->rflag);
+	tip_off(u);                             /* a tooltip pending / shown: its text may be gone */
 	e->rows = t; e->rsub = sb; e->ricon = ic; e->rflag = fl; e->nrows = (int32_t)n;
 	e->value = clampv(e, e->value);
 	if (e->kind == MV_UI_SIDE && side_off(e, e->value)) e->value = -1;
@@ -1403,6 +1405,7 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 	case MV_EV_FOCUS_OUT:
 		u->active = ev->type == MV_EV_FOCUS_IN;
 		if (u->focus >= 0) redraw(u, u->focus);
+		for (int i = 0; i < u->n; i++) if (u->e[i].kind == MV_UI_SIDE && i != u->focus) redraw(u, i);   /* its choice: blue only while active */
 		return 0;
 	case MV_EV_MENU:
 		if (u->drop < 0) return 0;          /* the program's own menu */

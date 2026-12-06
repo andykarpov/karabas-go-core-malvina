@@ -310,6 +310,15 @@ int32_t k_init_task(void *arg)
 
 	cmd(C_SORTDOWN, 0, 0);
 	cmd(C_ROWS0, 0, 0);
+	{                                       /* another window takes the focus: the side list's choice grey */
+		struct mv_win_new o = { sizeof o, "", 746, 548, 50, 40, MV_WIN_DECOR, MV_FMT_RGB565, 255, 0, 0 };
+		mv_win_t *ow = mv_win_open(&o);
+		quiet(200);
+		point(300, 590, 0, 0);
+		shot_here("u5");
+		mv_win_close(ow);
+		quiet(200);
+	}
 	check("no rows: value -1", cmd(C_GET, TABLE, 0), -1);
 	shot("u3");
 
