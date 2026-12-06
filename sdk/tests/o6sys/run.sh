@@ -56,4 +56,5 @@ mutant "no icons in the menu"              wm/wm.c 's/if (menu_icons(\&sysm, mv_
 mutant "not an MVX2 file listed"           exec/mvx2info.c 's/h.magic != MVX2_MAGIC || //'
 mutant "the icon not averaged by alpha"    exec/mvx2info.c 's/sr += a \* (p >> 8 \& 15)/sr += 15 * (p >> 8 \& 15)/'
 mutant "the header's name not read"        exec/mvx2info.c 's/if (!e \&\& name \&\& size) {               \/\* the strings/if (0) { \/* the strings/'
+mutant "no common icon"                    wm/wm.c 's/memcpy(sys_ic\[sys_n\], sys_def, sizeof sys_def); }   \/\* no icon of its own/}   \/* no icon of its own/'
 echo "o6sys: $n mutations of the menu at the sign caught"

@@ -23,13 +23,33 @@ import deskcheck as DK  # noqa: E402
 W, H = 800, 600
 
 
-def icon16(path):
-    """the 16 x 16 icon of an MVX2 program: zeros when it has none"""
+def def16(win):
+    """the common icon (desk_win 24 x 24) at 16 x 16: each 3 x 3 into 2 x 2, weights 2:1 / 1:2 each way, a colour by alpha"""
+    wt = ((2, 1, 0), (0, 1, 2))
+    ic = np.zeros((16, 16), np.int32)
+    for y in range(16):
+        for x in range(16):
+            sa, sc = 0, [0, 0, 0]
+            for j in range(3):
+                for i in range(3):
+                    w = wt[y & 1][j] * wt[x & 1][i]
+                    p = int(win[y // 2 * 3 + j, x // 2 * 3 + i])
+                    a = (p >> 12) * w
+                    sa += a
+                    for c, sh in enumerate((8, 4, 0)):
+                        sc[c] += a * (p >> sh & 15)
+            if sa:
+                ic[y, x] = (sa + 4) // 9 << 12 | (sc[0] + sa // 2) // sa << 8 | (sc[1] + sa // 2) // sa << 4 | (sc[2] + sa // 2) // sa
+    return ic
+
+
+def icon16(path, win):
+    """the 16 x 16 icon of an MVX2 program: the common one when it has none"""
     b = open(path, 'rb').read()
     ic = np.zeros((16, 16), np.int32)
     off = struct.unpack('>I', b[56:60])[0]
     if not off:
-        return ic
+        return def16(win)
     big = np.array(struct.unpack('>2304H', b[off:off + 4608]), np.int32).reshape(48, 48)
     for y in range(16):
         for x in range(16):
@@ -59,7 +79,7 @@ def main():
             if p[7] == '-':
                 icons.append(0)
             else:
-                table.append(icon16(os.path.join(pdir, p[7])))
+                table.append(icon16(os.path.join(pdir, p[7]), IC['win']))
                 icons.append(len(table) - 1)
         elif p[0] in ('DESKCLOCK', 'DESKBAR', 'DESKDOCK'):
             val[p[0]] = p[1:]

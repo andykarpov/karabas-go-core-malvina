@@ -1729,6 +1729,24 @@ static uint16_t sys_ic[SYS_PROGS][256];
 static int sys_n;
 uint32_t __mv_wm_sys_us;                /* the last menu at the sign built: the disk read and drawn (the tests) */
 static int sys_have(const char *p) { struct mv_stat st = { sizeof st }; return mv_stat(p, &st) == 0; }
+static uint16_t sys_def[256];           /* a program without its own icon: the common one (desk_win 24 x 24) at 16 x 16 */
+static void def16(void)                 /* each 3 x 3 into 2 x 2, the weights 2:1 / 1:2 each way; a colour weighted by alpha */
+{
+	static const uint8_t wt[2][3] = { { 2, 1, 0 }, { 0, 1, 2 } };
+	for (int y = 0; y < 16; y++)
+		for (int x = 0; x < 16; x++) {
+			uint32_t sa = 0, sc[3] = { 0, 0, 0 };
+			for (int j = 0; j < 3; j++)
+				for (int i = 0; i < 3; i++) {
+					uint32_t w = (uint32_t)wt[y & 1][j] * wt[x & 1][i];
+					if (!w) continue;
+					uint16_t p = desk_win[(y / 2 * 3 + j) * 24 + x / 2 * 3 + i];
+					uint32_t a = (p >> 12) * w;
+					sa += a; sc[0] += a * (p >> 8 & 15); sc[1] += a * (p >> 4 & 15); sc[2] += a * (p & 15);
+				}
+			sys_def[y * 16 + x] = !sa ? 0 : (uint16_t)((sa + 4) / 9 << 12 | (sc[0] + sa / 2) / sa << 8 | (sc[1] + sa / 2) / sa << 4 | (sc[2] + sa / 2) / sa);
+		}
+}
 static uint32_t sys_sig;                /* the directory's entries as last read (names, sizes, times); 0 = never */
 static uint32_t sys_entries(int32_t d, int list)   /* a pass over /disk/Programs: its signature; list: the programs read too */
 {
@@ -1745,6 +1763,9 @@ static uint32_t sys_entries(int32_t d, int list)   /* a pass over /disk/Programs
 		memcpy(f, "/disk/Programs/", 15);
 		memcpy(f + 15, de.name, l + 1);
 		if (mvx2_info(f, sys_name[sys_n], sizeof sys_name[0], sys_ic[sys_n], 0) < 0) continue;   /* not a program */
+		int any = 0;
+		for (int i = 0; i < 256 && !any; i++) any = sys_ic[sys_n][i] != 0;
+		if (!any) { static int def_made; if (!def_made) { def16(); def_made = 1; } memcpy(sys_ic[sys_n], sys_def, sizeof sys_def); }   /* no icon of its own */
 		int k = sys_n++;                /* in by name */
 		while (k > 0 && strcmp(sys_name[k - 1], sys_name[k]) > 0) {
 			char tn[32], tf[48];
