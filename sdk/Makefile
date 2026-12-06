@@ -997,6 +997,20 @@ $(O5C)/o5cmd.mvx: $(O5CS)/cmdmain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR
 	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(O5C)/blobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(O5C)/o5cmd.elf $(KOBJ) $(O5C)/cmdmain.o $(O5C)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O5C)/o5cmd.elf $@ --cross $(CROSS) >/dev/null
+# the board's build (tests/o5demo/mk_o5_img.sh): nothing under "/" (the board has /sd2, the user's card)
+$(O5C)/o5cmd_board.mvx: $(O5CS)/cmdmain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
+	@mkdir -p $(O5C)
+	$(CC) $(KCFLAGS) -DO5_BOARD -Ios/exec -c -o $(O5C)/cmdmain_board.o $(O5CS)/cmdmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(O5C)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O5C)/o5cmd_board.elf $(KOBJ) $(O5C)/cmdmain_board.o $(O5C)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O5C)/o5cmd_board.elf $@ --cross $(CROSS) >/dev/null
+# О5.8 o5demo: the terminal to use on the board (no checks); tests/o5demo/mk_o5_img.sh makes the SD images
+$(O5C)/o5demo.mvx: tests/o5demo/demomain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
+	@mkdir -p $(O5C)
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O5C)/demomain.o tests/o5demo/demomain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O5C)/demoblobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O5C)/o5demo.elf $(KOBJ) $(O5C)/demomain.o $(O5C)/demoblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O5C)/o5demo.elf $@ --cross $(CROSS) >/dev/null
 o5cmd: $(O5C)/o5cmd.mvx $(O5C)/disk.img $(EMU)
 	@$(O5CS)/run.sh $(O5C) $(EMU)
 .PHONY: o5cmd

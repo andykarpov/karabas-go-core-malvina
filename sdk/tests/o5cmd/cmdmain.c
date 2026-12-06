@@ -160,7 +160,9 @@ int32_t k_init_task(void *arg)
 	/* ls: sorted by bytes (a Russian name after the Latin ones), the volumes at /, -l with the file's time */
 	t1("ls g", "a.txt\nsub\nМир.txt\n", 0);
 	t1("ls -l g/a.txt g/Мир.txt", "-rw-r--r--        17 2026-12-06 10:20 g/a.txt\n-rw-r--r--        14 2026-12-06 10:20 g/Мир.txt\n", 0);
+#ifndef O5_BOARD                                /* the board has /sd2 (the user's card): "/" not touched there */
 	t1("ls /", "disk\nram\n", 0);
+#endif
 	t1("ls -d g g/sub /ram", "/ram\ng\ng/sub\n", 0);
 	t1("cd g; ls ../g/sub", "b.txt\n", 0);
 
@@ -174,7 +176,9 @@ int32_t k_init_task(void *arg)
 	t1("grep -c '^1.*9$' big.txt", "1111\n", 0);
 	t1("find g", "g\ng/a.txt\ng/sub\ng/sub/b.txt\ng/Мир.txt\n", 0);
 	t1("find /disk -iname '*.TXT' -type f", "/disk/big.txt\n/disk/g/a.txt\n/disk/g/sub/b.txt\n/disk/g/Мир.txt\n/disk/n300.txt\n", 0);
+#ifndef O5_BOARD
 	t1("find / -maxdepth 1", "/\n/disk\n/ram\n", 0);
+#endif
 
 	/* mkdir, cp, mv, rm on FAT: names in another case are the same name; across volumes */
 	t1("mkdir -p /ram/x/y && ls /ram/x", "y\n", 0);
@@ -187,8 +191,17 @@ int32_t k_init_task(void *arg)
 	t1("mv g3 G3 && ls -d G3 && cat G3/A.txt", "G3\nalpha\nbeta\nGamma\n", 0);
 	t1("mv G3 G3/sub", "mv: G3: a directory into itself\n", 1);
 	t1("cp big.txt /ram/big && wc -c /ram/big", " 108894 /ram/big\n", 0);
-	t1("rm -r G3 /ram/x /ram/big && ls; ls /ram", "System\nbig.txt\ng\nn300.txt\no\n", 0);   /* o: this output */
+#ifdef O5_BOARD
+#define AUTORUN "AUTORUN.MVX\n"                 /* the board's image starts this test from it */
+#else
+#define AUTORUN ""
+#endif
+	t1("rm -r G3 /ram/x /ram/big && ls; ls /ram", AUTORUN "System\nbig.txt\ng\nn300.txt\no\n", 0);   /* o: this output */
+#ifndef O5_BOARD
 	t1("rm -r /disk /ram /", "rm: /disk: a volume's root is not removed\nrm: /ram: a volume's root is not removed\nrm: /: a volume's root is not removed\n", 1);
+#else
+	t1("rm -r /disk /ram", "rm: /disk: a volume's root is not removed\nrm: /ram: a volume's root is not removed\n", 1);
+#endif
 	t1("rm g", "rm: g: is a directory (rm -r removes it)\n", 1);
 	t1("rm -r ..", "rm: ..: not removed (. or ..)\n", 1);
 
@@ -205,7 +218,7 @@ int32_t k_init_task(void *arg)
 	say("df:\n%s", d);
 	check("df: the header", !strncmp(d, "VOLUME FS         SIZE     USED     FREE USE%  LABEL\n", 53), 1);
 	const char *dl = strstr(d, "\n/disk  FAT16       16M ");   /* the used part: the size of the commands in the image */
-	check("  /disk", dl && !strncmp(dl + 31, "K      16M   2%  O5CMD\n", 23) ? 1 : 0, 1);
+	check("  /disk", dl && dl[31] == 'K' && strstr(dl, "%  O5CMD\n") ? 1 : 0, 1);   /* used, free: what the image holds */
 	check("  /ram", strstr(d, "\n/ram   FAT12      4.0M       0K     4.0M   0%  RAM\n") ? 1 : 0, 1);
 
 	/* ps, kill */
