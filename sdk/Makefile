@@ -107,6 +107,7 @@ check: all $(EMU)
 	@$(MAKE) -s o4ui
 	@$(MAKE) -s o5pipe
 	@$(MAKE) -s o5pty
+	@$(MAKE) -s o5vt
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
@@ -830,6 +831,10 @@ o4gfx: $(O4)/o4gfx.mvx $(EMU)
 	@tests/o4gfx/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/gfxmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o4gfx
+# o5term (О5.3): the terminal; o5vt: its VT model (apps/term/vt.c) on the host
+o5vt:
+	@tests/o5term/vt.sh $(ROOT)/build/o5term
+.PHONY: o5vt
 # o5pty (О5.2): terminals: the line discipline in one process, programs on the slave end
 O5T := $(ROOT)/build/o5pty
 O5TS := tests/o5pty
