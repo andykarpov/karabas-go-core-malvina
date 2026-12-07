@@ -2,13 +2,15 @@
 # О6.1: the board's SD image /malvina_o6demo.img (FAT16 16 MB, AUTORUN.MVX = o6demo): o5term's disk (the fonts,
 # /System/Bin: sh, the commands, lua) + /Programs (Terminal, Рисовалка, Часы) + /System/Settings/dock.cfg (Terminal
 # and Рисовалка pinned; Часы not, to pin by the menu) + /System/Apps.mvx ("Все программы…"). Checked once on the emulator (boots, the terminal opens).
+# О6.2: + /Programs/Files.mvx (pinned first) and files to try it on (Documents: a text, a Lua and a sh script, a folder
+# with a folder, a 1 MB file for «Копирование»).
 # -> build/o6board/
 set -e
 SDK=$(cd "$(dirname "$0")/../.." && pwd)
 B=$(cd "$SDK/../build" && pwd)
 OUT=$B/o6board
 EMU=$SDK/../src/emu/build/malvina-emu
-make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" >/dev/null
+make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" >/dev/null
 export MTOOLS_SKIP_CHECK=1
 img=$OUT/malvina_o6demo.img
 rm -f -- "$img"
@@ -18,9 +20,20 @@ mcopy -i "$img" "$B/o5term/term.mvx" ::Programs/Terminal.mvx
 mcopy -i "$img" "$B/sdk/o4/icon_paint.mvx" ::Programs/Paint.mvx
 mcopy -i "$img" "$B/sdk/o4/icon_clock.mvx" ::Programs/Clock.mvx
 mcopy -i "$img" "$B/sdk/o4/apps.mvx" ::System/Apps.mvx
+mcopy -i "$img" "$B/sdk/o4/files.mvx" ::Programs/Files.mvx
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
-printf '# the programs pinned in the Dock, in order (wm writes it)\npin = /disk/Programs/Terminal.mvx\npin = /disk/Programs/Paint.mvx\n' > "$T/dock.cfg"
+mkdir -p "$T/d/Documents/Папка/Внутри"
+printf 'Это текстовый файл Malvina OS.\nОткрой меня двойным щелчком: cat в Терминале.\n' > "$T/d/Documents/readme.txt"
+printf 'print("Привет из Lua!")\nfor i = 1, 3 do print(i) end\n' > "$T/d/Documents/hello.lua"
+printf 'echo "Привет из sh"\nls\n' > "$T/d/Documents/demo.sh"
+printf 'один\n' > "$T/d/Documents/Папка/один.txt"
+printf 'два\n' > "$T/d/Documents/Папка/Внутри/два.txt"
+head -c 1048576 /dev/zero | tr '\0' 'M' > "$T/d/Documents/big.bin"
+mcopy -s -i "$img" "$T/d/Documents" ::
+mtype -i "$img" ::lua.mvx > "$T/lua.mvx"                  # Files opens .lua with /disk/System/Bin/lua.mvx
+mcopy -i "$img" "$T/lua.mvx" ::System/Bin/lua.mvx
+printf '# the programs pinned in the Dock, in order (wm writes it)\npin = /disk/Programs/Files.mvx\npin = /disk/Programs/Terminal.mvx\npin = /disk/Programs/Paint.mvx\n' > "$T/dock.cfg"
 mcopy -i "$img" "$T/dock.cfg" ::System/Settings/dock.cfg
 mcopy -i "$img" "$B/o6board/o6demo.mvx" ::AUTORUN.MVX
 fsck.fat -n "$img" >/dev/null
