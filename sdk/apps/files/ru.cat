@@ -1,0 +1,255 @@
+# Malvina OS: files texts in "ru" (tools/catcheck.py --update; over each line its English)
+# Files
+0 Файлы
+# File
+10 Файл
+# Open
+11 Открыть
+# New folder
+12 Новая папка
+# Rename
+13 Переименовать
+# Move to Trash
+14 В корзину
+# Restore
+15 Восстановить
+# Empty Trash
+16 Очистить корзину
+# Close
+17 Закрыть
+# Edit
+18 Правка
+# Cut
+19 Вырезать
+# Copy
+20 Копировать
+# Paste
+21 Вставить
+# Select all
+22 Выделить всё
+# View
+23 Вид
+# As a list
+24 Списком
+# As icons
+25 Значками
+# Hidden files
+26 Скрытые файлы
+# Go
+27 Перейти
+# Back
+28 Назад
+# Up
+29 Вверх
+# Disk
+30 Диск
+# Documents
+31 Документы
+# Programs
+32 Программы
+# Trash
+33 Корзина
+# Help
+34 Справка
+# About
+35 О программе
+#  B
+36  Б
+#  KB
+37  КБ
+# .
+38 ,
+#  GB
+39  ГБ
+#  MB
+40  МБ
+# empty
+41 пусто
+# object
+42 объект
+# objects
+43 объекта
+# objects
+44 объектов
+# , a folder selected
+45 , выделена папка
+# , 1 selected (%s)
+46 , выделен 1 (%s)
+# , %ld selected (%s)
+47 , выделено %ld (%s)
+# , %ld selected
+48 , выделено %ld
+# \s(the first %d shown)
+49 \s(показаны первые %d)
+# \s· %s free of %s
+50 \s· свободно %s из %s
+# no card
+51 нет карты
+# %s free
+52 %s свободно
+# VOLUMES
+53 ТОМА
+# PLACES
+54 МЕСТА
+# No card.
+55 Нет карты.
+# No such folder.
+56 Нет такой папки.
+# The file cannot be read.
+57 Файл не читается.
+# "%s" is not a text: nothing to open it with.
+58 «%s» — не текст: открыть нечем.
+# "%s" does not start.
+59 «%s» не запускается.
+# "%s" does not start: it is not a Malvina program.
+60 «%s» не запускается: это не программа Malvina.
+# Pictures cannot be opened yet.
+61 Картинки пока открыть нечем.
+# The Terminal does not start.
+62 Терминал не запускается.
+# Name
+63 Имя
+# Size
+64 Размер
+# Modified
+65 Изменён
+# no room
+66 нет места
+# no access
+67 нет доступа
+# the card is out
+68 карту вынули
+# the folder is not empty
+69 папка не пуста
+# an error
+70 ошибка
+# "%s" %s: %s.
+71 «%s»: %s — %s.
+# Folder name:
+72 Имя папки:
+# New name:
+73 Новое имя:
+# Cancel
+74 Отмена
+# Create
+75 Создать
+# Choose a program
+76 Чем открыть
+# Open "%s" with:
+77 Чем открыть «%s»:
+# Always open the .%s files so
+78 Всегда открывать файлы .%s так
+# open
+79 открыть
+# show
+80 показать
+# run
+81 запустить
+# \s(default)
+82 \s(по умолч.)
+# is not remembered: open.cfg
+83 не запоминается: open.cfg
+# Such a name is not allowed: no / \\ : * ? " < > | in it.
+84 Такое имя нельзя: в нём не бывает / \\ : * ? " < > |.
+# The path is too long.
+85 Слишком длинный путь.
+# "%s" is there already.
+86 «%s» уже есть.
+# is not created
+87 не создаётся
+# is not renamed
+88 не переименовывается
+# New folder %d
+89 Новая папка %d
+# is not found
+90 не найден
+# is not moved to the Trash
+91 не переносится в корзину
+# is not deleted
+92 не удаляется
+# is not restored
+93 не восстанавливается
+# Where "%s" came from is not known: the Trash has no note of it.
+94 Неизвестно, откуда «%s»: в корзине нет записи о нём.
+# Its old place has "%s" already.
+95 На старом месте уже есть «%s».
+# \sGo on?
+96 \sПродолжить?
+# Go on
+97 Продолжить
+# Delete "%s" for good? The RAM disk has no Trash.
+98 Удалить навсегда «%s»? На RAM-диске нет корзины.
+# Delete "%s" for good?
+99 Удалить навсегда «%s»?
+# Delete %ld %s%s for good?%s
+100 Удалить навсегда %ld %s%s?%s
+# \sThe RAM disk has no Trash.
+101 \sНа RAM-диске нет корзины.
+# Deleting
+102 Удаление
+# Delete
+103 Удалить
+# The Trash is empty.
+104 Корзина пуста.
+# Delete %ld %s from the Trash for good?
+105 Удалить навсегда %ld %s из корзины?
+# is not emptied
+106 не очищается
+# Too much for the clipboard.
+107 Слишком много для буфера обмена.
+# To %s: %ld of %ld %s
+108 В %s: %ld из %ld %s
+# file
+109 файла
+# files
+110 файлов
+# files
+111 файлов
+# Moving
+112 Перенос
+# Copying
+113 Копирование
+# is not moved
+114 не переносится
+# is not copied
+115 не копируется
+# "%s" is not moved into itself.
+116 «%s» не переносится в саму себя.
+# "%s" is not copied into itself.
+117 «%s» не копируется в саму себя.
+# Replace
+118 Заменить
+# Skip
+119 Пропустить
+# "%s" has "%s" already. Replace it?
+120 В «%s» уже есть «%s». Заменить его?
+# The same for the other matches
+121 Так же для остальных совпадений
+# What was copied is gone.
+122 Того, что скопировано, уже нет.
+# Delete for good
+123 Удалить навсегда
+# Restore (%ld)
+124 Восстановить (%ld)
+# Properties
+125 Свойства
+# Open in a new window
+126 Открыть в новом окне
+# Paste into the folder
+127 Вставить в папку
+# Open with
+128 Открыть с помощью
+# Choose the default…
+129 Выбрать по умолчанию…
+# Back (Alt+Left)
+130 Назад (Alt+Left)
+# Up (Alt+Up)
+131 Вверх (Alt+Up)
+# The folder is empty
+132 Папка пуста
+# The second window does not open.
+133 Второе окно не открывается.
+# Files: the file manager of Malvina OS.
+134 Файлы — файловый менеджер Malvina OS.
+# A path begins with "/".
+135 Путь начинается с «/».

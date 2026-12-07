@@ -40,7 +40,7 @@ def c_unescape(body):
         else:
             out.append(simple[c])
             i += 1
-    return out.decode('utf-8')
+    return bytes(out)
 
 
 STR = r'((?:"(?:[^"\\\n]|\\.)*"\s*)+)'
@@ -50,7 +50,8 @@ RE_ANY = re.compile(r'\b(T|TS|P)\(\s*(\d+)')
 
 
 def lit(s):
-    return ''.join(c_unescape(m) for m in re.findall(r'"((?:[^"\\\n]|\\.)*)"', s))
+    """adjacent literals joined as the compiler joins them: the bytes first ("\\xC2\\xA0" "B")"""
+    return b''.join(c_unescape(m) for m in re.findall(r'"((?:[^"\\\n]|\\.)*)"', s)).decode('utf-8')
 
 
 def strip_comments(s):
@@ -73,6 +74,8 @@ def code_texts(lang, sources, err):
     for src in sources:
         s = strip_comments(open(src, encoding='utf-8').read())
         found = set()
+        for m in re.finditer(r'\\x[0-9A-Fa-f]{3,}', s):   # "\xA0B": one escape in C, not \xA0 and B
+            err('%s:%d: a hex escape of 3+ digits (split the literal: "\\xC2\\xA0" "B")' % (src, s.count('\n', 0, m.start()) + 1))
         for m in RE_T.finditer(s):
             w = '%s:%d' % (src, s.count('\n', 0, m.start()) + 1)
             put(int(m.group(2)), lit(m.group(3)), w, 'T')

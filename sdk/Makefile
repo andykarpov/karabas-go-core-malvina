@@ -116,6 +116,7 @@ check: all $(EMU)
 	@$(MAKE) -s o6locale
 	@$(MAKE) -s o6files
 	@$(MAKE) -s o6settings
+	@$(MAKE) -s o6en
 	@$(MAKE) -s o5pipe
 	@$(MAKE) -s o5pty
 	@$(MAKE) -s o5vt
@@ -745,7 +746,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := os/wm/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := os/wm/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/LiberationSans-13.mvf $(O4)/badfonts
@@ -1113,12 +1114,12 @@ $(O4)/apps.mvx: $(APPSAPP)/apps.c os/exec/mvx2info.c os/include/os/mvx2info.h os
 # О6.2 Files.mvx: the file manager (apps/files; ficons.h, icon.png: docs/sketches/o6_desk.py --icons, committed)
 FILESAPP := apps/files
 FILESSRC := $(FILESAPP)/files.c $(FILESAPP)/ops.c $(FILESAPP)/copy.c $(FILESAPP)/opens.c
-$(O4)/files.mvx: $(FILESSRC) os/exec/mvx2info.c os/include/os/mvx2info.h $(FILESAPP)/files.h $(FILESAPP)/ficons.h $(FILESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/locale.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/files.mvx: $(FILESSRC) os/exec/mvx2info.c os/include/os/mvx2info.h $(FILESAPP)/files.h $(FILESAPP)/ficons.h $(FILESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/locale.h os/include/l10n.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O4)/files
 	for f in $(FILESSRC); do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(FILESAPP) -c -o $(O4)/files/$$(basename $$f .c).o $$f || exit 1; done
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/files/mvx2info.o os/exec/mvx2info.c
 	$(O2LD) -o $(O4)/files.elf $(OP)/crt0.o $(patsubst $(FILESAPP)/%.c,$(O4)/files/%.o,$(FILESSRC)) $(O4)/files/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(O4)/files.elf $@ --name Файлы --gui --icon $(FILESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(O4)/files.elf $@ --name Files --gui --icon $(FILESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 # О6.3 Settings.mvx: «Настройки» (apps/settings; sicons.h, icon.png: docs/sketches/o6_settings_pages.py --icons, committed)
 SETAPP := apps/settings
 $(O4)/settings.mvx: $(SETAPP)/settings.c $(SETAPP)/sicons.h $(SETAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
@@ -1146,11 +1147,21 @@ files-mut:
 		$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(FILESAPP) -c -o $(FILES_OUT).d/$$(basename $$f .c).o $$s || exit 1; done
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(FILES_OUT).d/mvx2info.o os/exec/mvx2info.c
 	$(O2LD) -o $(FILES_OUT).elf $(OP)/crt0.o $(FILES_OUT).d/*.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(FILES_OUT).elf $(FILES_OUT).mvx --name Файлы --gui --icon $(FILESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(FILES_OUT).elf $(FILES_OUT).mvx --name Files --gui --icon $(FILESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 o6files: $(O4)/o6files.mvx $(O4)/o6files.img $(O3)/sd2a.img $(EMU) $(O6FS)/filescheck.py tests/o6ui/o6uicheck.py $(O4US)/uicheck.py $(O4FS)/mvfdraw.py
 	@$(O6FS)/run.sh $(O4) $(EMU) $(O4)/o6files.mvx $(O4)/o6files.img $(O4)/o6files.lst $(O3)/sd2a.img "$(MAKE) -s -C $(CURDIR) files-mut" \
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/filesmain.o $(O4)/filesblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6files files-mut
+# О6.3 o6en: the system in English, its built-in language (tests/o6en): titles checked, frames en_*.png to look at
+$(O4)/o6en.mvx: tests/o6en/enmain.c tests/o3fs/blobs.S $(O4)/tabpack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/locale.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/enmain.o $<
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/tabpack.pak"' -c -o $(O4)/enblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o6en.elf $(KOBJ) $(O4)/enmain.o $(O4)/enblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o6en.elf $@ --cross $(CROSS) >/dev/null
+o6en: $(O4)/o6en.mvx $(O4)/o6files.img $(O4)/settings.mvx $(O4)/apps.mvx $(EMU) tests/o6en/run.sh
+	@tests/o6en/run.sh $(O4) $(EMU) $(O4)/o6en.mvx $(O4)/o6files.img $(O4)/settings.mvx $(O4)/apps.mvx
+.PHONY: o6en
 # О6.1 o6apps: "Все программы…" (tests/o6apps); apps-mut: Apps.mvx from APPS_SRC into APPS_OUT.mvx (its mutants)
 O6AS    := tests/o6apps
 $(O4)/longname.mvx: $(O5M)/term.mvx tools/mkmvx2.py
@@ -1227,7 +1238,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck

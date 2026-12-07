@@ -15,6 +15,8 @@
 #include "wm.h"
 #include "ui.h"
 #include "os/mvx2.h"
+#include "locale.h"
+#include "l10n.h"
 #include "ficons.h"
 #include "files.h"
 
@@ -34,6 +36,7 @@
 
 static mv_win_t *w;
 static mv_ui_t *u;
+mv_catalog_t *l10n_cat;                 /* О6.3: the texts' catalog "files" (ru: apps/files/ru.cat) */
 static int32_t side, back_b, up_b, path_f, table, grid, status;
 static int32_t cw = CW0, ch = CH0;
 static mv_surface_t *ic16, *ic32;
@@ -48,40 +51,69 @@ enum {
 	M_BACK = 41, M_UP, M_DISK, M_SD2, M_RAM, M_DOCS, M_PROGS, M_TRASHDIR,
 	M_ABOUT = 51,
 };
-static const struct mv_menu_item menu[] = {
-	{ "Файл", 1, 0, 0, 0, 0, 0, 0, 0 },
-	{ "Открыть", M_OPEN, 0, 1, 0, K_ENTER, 0, 0, 0 },
-	{ "Новая папка", M_NEWDIR, 0, 1, 0, 0x11, MV_MOD_CTRL | MV_MOD_SHIFT, 0, 0 },
-	{ "Переименовать", M_RENAME, 0, 1, 0, K_F2, 0, 0, 0 },
-	{ "В корзину", M_TRASH, 0, 1, 0, K_DEL, 0, 0, 0 },
-	{ "Восстановить", M_RESTORE, MV_MENU_OFF, 1, 0, 0, 0, 0, 0 },
-	{ "Очистить корзину", M_EMPTY, 0, 1, 0, 0, 0, 0, 0 },
+static struct mv_menu_item menu[] = {   /* the texts: menu_texts() at the start (the catalog's) */
+	{ 0, 1, 0, 0, 0, 0, 0, 0, 0 },
+	{ 0, M_OPEN, 0, 1, 0, K_ENTER, 0, 0, 0 },
+	{ 0, M_NEWDIR, 0, 1, 0, 0x11, MV_MOD_CTRL | MV_MOD_SHIFT, 0, 0 },
+	{ 0, M_RENAME, 0, 1, 0, K_F2, 0, 0, 0 },
+	{ 0, M_TRASH, 0, 1, 0, K_DEL, 0, 0, 0 },
+	{ 0, M_RESTORE, MV_MENU_OFF, 1, 0, 0, 0, 0, 0 },
+	{ 0, M_EMPTY, 0, 1, 0, 0, 0, 0, 0 },
 	{ 0, 2, MV_MENU_SEP, 1, 0, 0, 0, 0, 0 },
-	{ "Закрыть", M_CLOSE, 0, 1, 0, 0x1A, MV_MOD_CTRL, 0, 0 },
-	{ "Правка", 3, 0, 0, 0, 0, 0, 0, 0 },
-	{ "Вырезать", M_CUT, 0, 1, 0, 0x1B, MV_MOD_CTRL, 0, 0 },
-	{ "Копировать", M_COPY, 0, 1, 0, 0x06, MV_MOD_CTRL, 0, 0 },
-	{ "Вставить", M_PASTE, 0, 1, 0, 0x19, MV_MOD_CTRL, 0, 0 },
+	{ 0, M_CLOSE, 0, 1, 0, 0x1A, MV_MOD_CTRL, 0, 0 },
+	{ 0, 3, 0, 0, 0, 0, 0, 0, 0 },
+	{ 0, M_CUT, 0, 1, 0, 0x1B, MV_MOD_CTRL, 0, 0 },
+	{ 0, M_COPY, 0, 1, 0, 0x06, MV_MOD_CTRL, 0, 0 },
+	{ 0, M_PASTE, 0, 1, 0, 0x19, MV_MOD_CTRL, 0, 0 },
 	{ 0, 9, MV_MENU_SEP, 1, 0, 0, 0, 0, 0 },
-	{ "Выделить всё", M_ALL, 0, 1, 0, 0x04, MV_MOD_CTRL, 0, 0 },
-	{ "Вид", 4, 0, 0, 0, 0, 0, 0, 0 },
-	{ "Списком", M_LIST, MV_MENU_CHECKED, 1, 0, 0x1E, MV_MOD_CTRL, 0, 0 },
-	{ "Значками", M_ICONS, 0, 1, 0, 0x1F, MV_MOD_CTRL, 0, 0 },
+	{ 0, M_ALL, 0, 1, 0, 0x04, MV_MOD_CTRL, 0, 0 },
+	{ 0, 4, 0, 0, 0, 0, 0, 0, 0 },
+	{ 0, M_LIST, MV_MENU_CHECKED, 1, 0, 0x1E, MV_MOD_CTRL, 0, 0 },
+	{ 0, M_ICONS, 0, 1, 0, 0x1F, MV_MOD_CTRL, 0, 0 },
 	{ 0, 5, MV_MENU_SEP, 1, 0, 0, 0, 0, 0 },
-	{ "Скрытые файлы", M_HIDDEN, 0, 1, 0, 0x0B, MV_MOD_CTRL, 0, 0 },
-	{ "Перейти", 6, 0, 0, 0, 0, 0, 0, 0 },
-	{ "Назад", M_BACK, 0, 1, 0, K_LEFT, MV_MOD_ALT, 0, 0 },
-	{ "Вверх", M_UP, 0, 1, 0, K_UP, MV_MOD_ALT, 0, 0 },
+	{ 0, M_HIDDEN, 0, 1, 0, 0x0B, MV_MOD_CTRL, 0, 0 },
+	{ 0, 6, 0, 0, 0, 0, 0, 0, 0 },
+	{ 0, M_BACK, 0, 1, 0, K_LEFT, MV_MOD_ALT, 0, 0 },
+	{ 0, M_UP, 0, 1, 0, K_UP, MV_MOD_ALT, 0, 0 },
 	{ 0, 7, MV_MENU_SEP, 1, 0, 0, 0, 0, 0 },
-	{ "Диск", M_DISK, 0, 1, 0, 0, 0, 0, 0 },
+	{ 0, M_DISK, 0, 1, 0, 0, 0, 0, 0 },
 	{ "SD2", M_SD2, 0, 1, 0, 0, 0, 0, 0 },
 	{ "RAM", M_RAM, 0, 1, 0, 0, 0, 0, 0 },
-	{ "Документы", M_DOCS, 0, 1, 0, 0, 0, 0, 0 },
-	{ "Программы", M_PROGS, 0, 1, 0, 0, 0, 0, 0 },
-	{ "Корзина", M_TRASHDIR, 0, 1, 0, 0, 0, 0, 0 },
-	{ "Справка", 8, 0, 0, 0, 0, 0, 0, 0 },
-	{ "О программе", M_ABOUT, 0, 1, 0, 0, 0, 0, 0 },
+	{ 0, M_DOCS, 0, 1, 0, 0, 0, 0, 0 },
+	{ 0, M_PROGS, 0, 1, 0, 0, 0, 0, 0 },
+	{ 0, M_TRASHDIR, 0, 1, 0, 0, 0, 0, 0 },
+	{ 0, 8, 0, 0, 0, 0, 0, 0, 0 },
+	{ 0, M_ABOUT, 0, 1, 0, 0, 0, 0, 0 },
 };
+static void menu_texts(void)
+{
+	menu[0].text = T(10, "File");
+	menu[1].text = T(11, "Open");
+	menu[2].text = T(12, "New folder");
+	menu[3].text = T(13, "Rename");
+	menu[4].text = T(14, "Move to Trash");
+	menu[5].text = T(15, "Restore");
+	menu[6].text = T(16, "Empty Trash");
+	menu[8].text = T(17, "Close");
+	menu[9].text = T(18, "Edit");
+	menu[10].text = T(19, "Cut");
+	menu[11].text = T(20, "Copy");
+	menu[12].text = T(21, "Paste");
+	menu[14].text = T(22, "Select all");
+	menu[15].text = T(23, "View");
+	menu[16].text = T(24, "As a list");
+	menu[17].text = T(25, "As icons");
+	menu[19].text = T(26, "Hidden files");
+	menu[20].text = T(27, "Go");
+	menu[21].text = T(28, "Back");
+	menu[22].text = T(29, "Up");
+	menu[24].text = T(30, "Disk");
+	menu[27].text = T(31, "Documents");
+	menu[28].text = T(32, "Programs");
+	menu[29].text = T(33, "Trash");
+	menu[30].text = T(34, "Help");
+	menu[31].text = T(35, "About");
+}
 static void say_ok(const char *title, const char *text)
 {
 	static const char *const ok[] = { "OK" };
@@ -193,14 +225,14 @@ void size_text(char *b, uint32_t n, uint64_t v)
 {
 	char *o = b;
 	(void)n;
-	if (v < 1024) o = put_s(put_u(o, (uint32_t)v), NBSP "Б");
-	else if (v < 1024 * 1024) o = put_s(put_u(o, ((uint32_t)v + 1023) >> 10), NBSP "КБ");
+	if (v < 1024) o = put_s(put_u(o, (uint32_t)v), T(36, "\xC2\xA0" "B"));
+	else if (v < 1024 * 1024) o = put_s(put_u(o, ((uint32_t)v + 1023) >> 10), T(37, "\xC2\xA0" "KB"));
 	else {
 		int gb = v >= 1024ull * 1024 * 1024;
 		uint32_t t = ((uint32_t)(gb ? v >> 20 : v >> 10) * 10 + 512) >> 10;   /* tenths */
 		if (t >= 100) o = put_u(o, (t + 5) / 10);
-		else { o = put_u(o, t / 10); *o++ = ','; *o++ = (char)('0' + t % 10); }
-		o = put_s(o, gb ? NBSP "ГБ" : NBSP "МБ");
+		else { o = put_u(o, t / 10); o = put_s(o, T(38, ".")); *o++ = (char)('0' + t % 10); }
+		o = put_s(o, gb ? T(39, "\xC2\xA0" "GB") : T(40, "\xC2\xA0" "MB"));
 	}
 	*o = 0;
 }
@@ -336,36 +368,31 @@ static int vol_of(const char *p)        /* 0 /disk, 1 /sd2, 2 /ram, -1 */
 	}
 	return -1;
 }
-static const char *plural(int32_t n, const char *one, const char *few, const char *many)
-{
-	int32_t a = n % 100, b = n % 10;
-	return a >= 11 && a <= 14 ? many : b == 1 ? one : b >= 2 && b <= 4 ? few : many;
-}
 static void menu_states(void);
 static void status_set(void)
 {
 	char s[200], a[24], b[24];
 	int n = 0;
-	if (!nshow) n = snprintf(s, sizeof s, "пусто");
-	else n = snprintf(s, sizeof s, "%ld %s", (long)nshow, plural(nshow, "объект", "объекта", "объектов"));
+	if (!nshow) n = snprintf(s, sizeof s, "%s", T(41, "empty"));
+	else n = snprintf(s, sizeof s, "%ld %s", (long)nshow, P(42, nshow, "object", "objects"));
 	int32_t ns = sel_rows();
 	if (ns == 1) {
 		const struct ent *e = &ents[order[sel_v[0]]];
-		if (e->dir) n += snprintf(s + n, sizeof s - (size_t)n, ", выделена папка");
-		else { size_text(a, sizeof a, e->bytes); n += snprintf(s + n, sizeof s - (size_t)n, ", выделен 1 (%s)", a); }
+		if (e->dir) n += snprintf(s + n, sizeof s - (size_t)n, "%s", T(45, ", a folder selected"));
+		else { size_text(a, sizeof a, e->bytes); n += snprintf(s + n, sizeof s - (size_t)n, T(46, ", 1 selected (%s)"), a); }
 	} else if (ns > 1) {                    /* OS-API 61 с: the files' size (the folders: none) */
 		uint64_t by = 0;
 		int files = 0;
 		for (int32_t k = 0; k < ns; k++) if (!ents[order[sel_v[k]]].dir) { by += ents[order[sel_v[k]]].bytes; files = 1; }
 		size_text(a, sizeof a, by);
-		n += snprintf(s + n, sizeof s - (size_t)n, files ? ", выделено %ld (%s)" : ", выделено %ld", (long)ns, a);
+		n += snprintf(s + n, sizeof s - (size_t)n, files ? T(47, ", %ld selected (%s)") : T(48, ", %ld selected"), (long)ns, a);
 	}
-	if (cut_off) n += snprintf(s + n, sizeof s - (size_t)n, " (показаны первые %d)", MAXENT);
+	if (cut_off) n += snprintf(s + n, sizeof s - (size_t)n, T(49, " (the first %d shown)"), MAXENT);
 	int vo = vol_of(cur);
 	if (vo >= 0 && vknown[vo] && (vinfo[vo].flags & MV_VOL_PRESENT)) {
 		size_text(a, sizeof a, vinfo[vo].free_bytes);
 		size_text(b, sizeof b, vinfo[vo].total_bytes);
-		snprintf(s + n, sizeof s - (size_t)n, " · свободно %s из %s", a, b);
+		snprintf(s + n, sizeof s - (size_t)n, T(50, " · %s free of %s"), a, b);
 	}
 	mv_ui_text(u, status, s);
 	menu_states();
@@ -385,15 +412,15 @@ static void side_set(void)
 	for (int k = 0; k < 3; k++) {
 		char a[24];
 		if (!vknown[k]) strcpy(sub[k], k == 1 ? "" : "…");
-		if (vknown[k] && !(vinfo[k].flags & MV_VOL_PRESENT)) strcpy(sub[k], "нет карты");
-		else if (vknown[k]) { size_text(a, sizeof a, vinfo[k].free_bytes); snprintf(sub[k], sizeof sub[k], "%s свободно", a); }
+		if (vknown[k] && !(vinfo[k].flags & MV_VOL_PRESENT)) snprintf(sub[k], sizeof sub[k], "%s", T(51, "no card"));
+		else if (vknown[k]) { size_text(a, sizeof a, vinfo[k].free_bytes); snprintf(sub[k], sizeof sub[k], T(52, "%s free"), a); }
 	}
 	int sd_off = !vknown[1] || !(vinfo[1].flags & MV_VOL_PRESENT);
 	if (!vknown[1]) strcpy(sub[1], "…");
 	struct mv_ui_row r[8] = {
-		{ "ТОМА", 0, -1, MV_UI_ROW_HEAD }, { "Диск", sub[0], K_DISK, 0 }, { "SD2", sub[1], K_SD, sd_off ? MV_UI_ROW_OFF : 0 },
-		{ "RAM", sub[2], K_RAM, 0 }, { "МЕСТА", 0, -1, MV_UI_ROW_HEAD }, { "Документы", 0, K_DIR, 0 },
-		{ "Программы", 0, K_DIR, 0 }, { "Корзина", 0, K_TRASHV, 0 },
+		{ T(53, "VOLUMES"), 0, -1, MV_UI_ROW_HEAD }, { T(30, "Disk"), sub[0], K_DISK, 0 }, { "SD2", sub[1], K_SD, sd_off ? MV_UI_ROW_OFF : 0 },
+		{ "RAM", sub[2], K_RAM, 0 }, { T(54, "PLACES"), 0, -1, MV_UI_ROW_HEAD }, { T(31, "Documents"), 0, K_DIR, 0 },
+		{ T(32, "Programs"), 0, K_DIR, 0 }, { T(33, "Trash"), 0, K_TRASHV, 0 },
 	};
 	mv_ui_rows(u, side, r, 8);
 	int s = -1;
@@ -435,7 +462,7 @@ static void menu_states(void)           /* the plain keys are the path field's w
 static void title_set(void)
 {
 	char t[FPATH + 16];
-	snprintf(t, sizeof t, "Файлы — %s", cur);
+	snprintf(t, sizeof t, "%s — %s", T(0, "Files"), cur);
 	mv_win_title(w, t);
 	mv_ui_text(u, path_f, cur);
 }
@@ -473,8 +500,8 @@ static int32_t go(const char *path, int remember, const char *select)
 static void go_say(const char *path, int remember, const char *select)
 {
 	int32_t r = go(path, remember, select);
-	if (r == MV_ENOMEDIUM) say_ok("Файлы", "Нет карты.");
-	else if (r < 0) say_ok("Файлы", "Нет такой папки.");
+	if (r == MV_ENOMEDIUM) say_ok(T(0, "Files"), T(55, "No card."));
+	else if (r < 0) say_ok(T(0, "Files"), T(56, "No such folder."));
 }
 static void up(void)
 {
@@ -527,13 +554,13 @@ static void open_with(int k, const char *p, const char *name)   /* OS-API 61 р:
 	if (!g || !v) return;
 	if (!strcmp(v, "show")) {               /* a text only */
 		int t = is_text(p);
-		if (t < 0) { say_ok("Файлы", "Файл не читается."); return; }
-		if (!t) { snprintf(what, sizeof what, "«%s» — не текст: открыть нечем.", name); say_ok("Файлы", what); return; }
+		if (t < 0) { say_ok(T(0, "Files"), T(57, "The file cannot be read.")); return; }
+		if (!t) { snprintf(what, sizeof what, T(58, "\"%s\" is not a text: nothing to open it with."), name); say_ok(T(0, "Files"), what); return; }
 	}
 	int32_t r;
 	if (!strcmp(v, "open")) r = mv_app_open(g->path, p);
 	else { const char *av[] = { g->path, !strcmp(v, "show") ? "--show" : "--run", p, 0 }; r = run(av, g->path); }
-	if (r < 0) { snprintf(what, sizeof what, "«%s» не запускается.", g->name); say_ok("Файлы", what); }
+	if (r < 0) { snprintf(what, sizeof what, T(59, "\"%s\" does not start."), g->name); say_ok(T(0, "Files"), what); }
 }
 static void open_file(const char *p, int kind, const char *name)
 {
@@ -545,20 +572,20 @@ static void open_file(const char *p, int kind, const char *name)
 	if (kind == K_PROG) {
 		const char *av[] = { p, 0 };
 		uint8_t m[4];                   /* the magic first: mv_exec of a big file that is not MVX2 reads it all (~3 s for 2 MB) */
-		if (head(p, m, 4) != 4 || ((uint32_t)m[0] << 24 | (uint32_t)m[1] << 16 | (uint32_t)m[2] << 8 | m[3]) != MVX2_MAGIC || run(av, p) < 0) { snprintf(what, sizeof what, "«%s» не запускается: это не программа Malvina.", name); say_ok("Файлы", what); }
+		if (head(p, m, 4) != 4 || ((uint32_t)m[0] << 24 | (uint32_t)m[1] << 16 | (uint32_t)m[2] << 8 | m[3]) != MVX2_MAGIC || run(av, p) < 0) { snprintf(what, sizeof what, T(60, "\"%s\" does not start: it is not a Malvina program."), name); say_ok(T(0, "Files"), what); }
 		return;
 	}
-	if (kind == K_IMG) { say_ok("Файлы", "Картинки пока открыть нечем."); return; }
+	if (kind == K_IMG) { say_ok(T(0, "Files"), T(61, "Pictures cannot be opened yet.")); return; }
 	size_t l = strlen(name);
 	int sh = l > 3 && !strcasecmp(name + l - 3, ".sh"), cat = kind != K_LUA && !sh;
 	const char *cmd = kind == K_LUA ? BIN "/lua.mvx" : sh ? BIN "/sh.mvx" : BIN "/cat.mvx";
 	if (cat) {                              /* a text only */
 		int t = is_text(p);
-		if (t < 0) { say_ok("Файлы", "Файл не читается."); return; }
-		if (!t) { snprintf(what, sizeof what, "«%s» — не текст: открыть нечем.", name); say_ok("Файлы", what); return; }
+		if (t < 0) { say_ok(T(0, "Files"), T(57, "The file cannot be read.")); return; }
+		if (!t) { snprintf(what, sizeof what, T(58, "\"%s\" is not a text: nothing to open it with."), name); say_ok(T(0, "Files"), what); return; }
 	}
 	const char *av[] = { TERM, "-hold", cmd, p, 0 };
-	if (run(av, TERM) < 0) say_ok("Файлы", "Терминал не запускается.");
+	if (run(av, TERM) < 0) say_ok(T(0, "Files"), T(62, "The Terminal does not start."));
 }
 static void open_sel(void)
 {
@@ -588,11 +615,9 @@ static void view(int as_icons)
 	mv_win_menu_state(w, M_ICONS, as_icons ? MV_MENU_CHECKED : 0);
 	status_set();
 }
-static const struct mv_ui_col cols0[3] = { { "Имя", 0, 0 }, { "Размер", 80, MV_UI_COL_RIGHT }, { "Изменён", 130, 0 } };
 static void columns(void)
 {
-	struct mv_ui_col c[3];
-	memcpy(c, cols0, sizeof c);
+	struct mv_ui_col c[3] = { { T(63, "Name"), 0, 0 }, { T(64, "Size"), 80, MV_UI_COL_RIGHT }, { T(65, "Modified"), 130, 0 } };
 	c[sort_col].flags |= sort_down ? MV_UI_COL_DOWN : MV_UI_COL_UP;
 	mv_ui_columns(u, table, c, 3);
 }
@@ -630,10 +655,10 @@ static int sel_name(char *o)            /* the selected entry's name: 1, 0 none 
 static void say_err(const char *what, const char *name, int32_t r)
 {
 	char b[FPATH + 96];
-	const char *why = r == MV_ENOSPC ? "нет места" : r == MV_EACCES || r == MV_EPERM ? "нет доступа" : r == MV_ENOMEDIUM ? "карту вынули"
-	                : r == MV_ENOTEMPTY ? "папка не пуста" : "ошибка";
-	snprintf(b, sizeof b, "«%s»: %s — %s.", name, what, why);
-	say_ok("Файлы", b);
+	const char *why = r == MV_ENOSPC ? T(66, "no room") : r == MV_EACCES || r == MV_EPERM ? T(67, "no access") : r == MV_ENOMEDIUM ? T(68, "the card is out")
+	                : r == MV_ENOTEMPTY ? T(69, "the folder is not empty") : T(70, "an error");
+	snprintf(b, sizeof b, T(71, "\"%s\" %s: %s."), name, what, why);
+	say_ok(T(0, "Files"), b);
 }
 /* Новая папка / Переименовать: a dialog window 380 x 132 in the middle of Files' (A, B): a label, the name (all
  * selected; renaming: without its extension), Отмена and the action (Enter); a bad / taken name: an alert over it,
@@ -658,7 +683,7 @@ static void dlg_open(int kind, const char *name)
 	if (D.w) return;
 	mv_rect_t c;
 	if (mv_win_rect(w, &c, 0) < 0) return;
-	const char *title = kind == DLG_NEW ? "Новая папка" : "Переименовать";
+	const char *title = kind == DLG_NEW ? T(12, "New folder") : T(13, "Rename");
 	struct mv_win_new wn = { sizeof wn, title, (int16_t)(c.x + (c.w - DW) / 2), (int16_t)(c.y + (c.h - DH) / 2), DW, DH,
 	                         MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_SHADOW | MV_WIN_HIDDEN, MV_FMT_RGB565, 255, 0, 0 };
 	if (!(D.w = mv_win_open(&wn))) return;
@@ -666,10 +691,10 @@ static void dlg_open(int kind, const char *name)
 	D.kind = kind;
 	strcpy(D.old, name);
 	struct mv_ui_item it[] = {
-		{ sizeof it[0], MV_UI_LABEL, 0, 16, 11, 0, 16, 0, 0, 0, kind == DLG_NEW ? "Имя папки:" : "Новое имя:", 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_LABEL, 0, 16, 11, 0, 16, 0, 0, 0, kind == DLG_NEW ? T(72, "Folder name:") : T(73, "New name:"), 0, 0, 0, 0 },
 		{ sizeof it[0], MV_UI_FIELD, 0, 16, 34, DW - 32, 0, 0, 0, 0, name, 0, 0, 255, 0 },
-		{ sizeof it[0], MV_UI_BUTTON, MV_UI_CANCEL, DW - 13 - 120 - 10 - 100, 67, 100, 0, 0, 0, 0, "Отмена", 0, 0, 0, 0 },
-		{ sizeof it[0], MV_UI_BUTTON, MV_UI_DEFAULT, DW - 13 - 120, 67, 120, 0, 0, 0, 0, kind == DLG_NEW ? "Создать" : "Переименовать", 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_CANCEL, DW - 13 - 120 - 10 - 100, 67, 100, 0, 0, 0, 0, T(74, "Cancel"), 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_DEFAULT, DW - 13 - 120, 67, 120, 0, 0, 0, 0, kind == DLG_NEW ? T(75, "Create") : T(13, "Rename"), 0, 0, 0, 0 },
 	};
 	int32_t lab = mv_ui_add(D.u, &it[0]);
 	(void)lab;
@@ -695,7 +720,7 @@ static void with_open(const char *p, const char *name)   /* OS-API 61 р: the pr
 	const char *ext = ext_of(name);
 	mv_rect_t c;
 	if (!*ext || mv_win_rect(w, &c, 0) < 0) return;
-	struct mv_win_new wn = { sizeof wn, "Чем открыть", (int16_t)(c.x + (c.w - WW) / 2), (int16_t)(c.y + (c.h - WH) / 2), WW, WH,
+	struct mv_win_new wn = { sizeof wn, T(76, "Choose a program"), (int16_t)(c.x + (c.w - WW) / 2), (int16_t)(c.y + (c.h - WH) / 2), WW, WH,
 	                         MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_SHADOW | MV_WIN_HIDDEN, MV_FMT_RGB565, 255, 0, 0 };
 	if (!(D.w = mv_win_open(&wn))) return;
 	if (!(D.u = mv_ui_new(D.w))) { mv_win_close(D.w); D.w = 0; return; }
@@ -704,14 +729,14 @@ static void with_open(const char *p, const char *name)   /* OS-API 61 р: the pr
 	strcpy(D.path, p);
 	D.nwith = progs_for(ext, D.with, PROGS_MAX);
 	char lab[FPATH + 40], chk[64];
-	snprintf(lab, sizeof lab, "Чем открыть «%s»:", name);
-	snprintf(chk, sizeof chk, "Всегда открывать файлы .%s так", ext);
+	snprintf(lab, sizeof lab, T(77, "Open \"%s\" with:"), name);
+	snprintf(chk, sizeof chk, T(78, "Always open the .%s files so"), ext);
 	struct mv_ui_item it[] = {
 		{ sizeof it[0], MV_UI_LABEL, 0, 16, 11, WW - 32, 16, 0, 0, 0, lab, 0, 0, 0, 0 },
 		{ sizeof it[0], MV_UI_LIST, 0, 16, 34, WW - 32, 104, 0, 0, 0, "", 0, 0, 0, 0 },
 		{ sizeof it[0], MV_UI_CHECK, 0, 16, 150, 0, 0, 0, 0, 0, chk, 0, 0, 0, 0 },
-		{ sizeof it[0], MV_UI_BUTTON, MV_UI_CANCEL, WW - 13 - 120 - 10 - 100, WH - 39, 100, 0, 0, 0, 0, "Отмена", 0, 0, 0, 0 },
-		{ sizeof it[0], MV_UI_BUTTON, MV_UI_DEFAULT, WW - 13 - 120, WH - 39, 120, 0, 0, 0, 0, "Открыть", 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_CANCEL, WW - 13 - 120 - 10 - 100, WH - 39, 100, 0, 0, 0, 0, T(74, "Cancel"), 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_DEFAULT, WW - 13 - 120, WH - 39, 120, 0, 0, 0, 0, T(11, "Open"), 0, 0, 0, 0 },
 	};
 	mv_ui_add(D.u, &it[0]);
 	D.field = mv_ui_add(D.u, &it[1]);
@@ -724,7 +749,7 @@ static void with_open(const char *p, const char *name)   /* OS-API 61 р: the pr
 	for (int k = 0; k < D.nwith; k++) {
 		const struct prog *g = prog_at(D.with[k]);
 		const char *v = prog_verb(D.with[k], ext);
-		snprintf(text[k], sizeof text[k], "%s — %s", g->name, !strcmp(v, "open") ? "открыть" : !strcmp(v, "show") ? "показать" : "запустить");
+		snprintf(text[k], sizeof text[k], "%s — %s", g->name, !strcmp(v, "open") ? T(79, "open") : !strcmp(v, "show") ? T(80, "show") : T(81, "run"));
 		if (D.ics) mv_put(D.ics, 16 * (k % 16), 16 * (k / 16), g->icon, 16, 16, 32, MV_FMT_ARGB4444);
 		rows[k] = (struct mv_ui_row){ text[k], 0, D.ics ? k : -1, 0 };
 	}
@@ -744,7 +769,7 @@ static void with_ok(void)
 	strcpy(p, D.path); strcpy(name, D.old);
 	if (mv_ui_get(D.u, D.check) == 1) {
 		int32_t r = open_cfg_set(ext_of(name), prog_at(k)->path);
-		if (r < 0) { say_err("не запоминается: open.cfg", name, r); return; }
+		if (r < 0) { say_err(T(83, "is not remembered: open.cfg"), name, r); return; }
 	}
 	dlg_close();
 	open_with(k, p, name);
@@ -756,15 +781,15 @@ static void dlg_ok(void)
 	static const char *const ok[] = { "OK" };
 	mv_ui_text_get(D.u, D.field, name, sizeof name);
 	if (D.kind == DLG_REN && !strcmp(name, D.old)) { dlg_close(); return; }
-	if (!name_ok(name)) { mv_ui_alert(D.u, "Файлы", "Такое имя нельзя: в нём не бывает / \\ : * ? \" < > |.", ok, 1); return; }
-	if (!join(p, cur, name)) { mv_ui_alert(D.u, "Файлы", "Слишком длинный путь.", ok, 1); return; }
+	if (!name_ok(name)) { mv_ui_alert(D.u, T(0, "Files"), T(84, "Such a name is not allowed: no / \\ : * ? \" < > | in it."), ok, 1); return; }
+	if (!join(p, cur, name)) { mv_ui_alert(D.u, T(0, "Files"), T(85, "The path is too long."), ok, 1); return; }
 	if (exists(p) && !(D.kind == DLG_REN && !strcasecmp(name, D.old))) {   /* the same name in other letters: renamed */
-		snprintf(b, sizeof b, "«%s» уже есть.", name);
-		mv_ui_alert(D.u, "Файлы", b, ok, 1);
+		snprintf(b, sizeof b, T(86, "\"%s\" is there already."), name);
+		mv_ui_alert(D.u, T(0, "Files"), b, ok, 1);
 		return;
 	}
 	int32_t r = D.kind == DLG_NEW ? mv_mkdir(p, 0755) : join(o, cur, D.old) ? mv_rename(o, p) : MV_EINVAL;
-	if (r < 0) { say_err(D.kind == DLG_NEW ? "не создаётся" : "не переименовывается", name, r); return; }
+	if (r < 0) { say_err(D.kind == DLG_NEW ? T(87, "is not created") : T(88, "is not renamed"), name, r); return; }
 	dlg_close();
 	go(cur, 0, name);
 }
@@ -772,8 +797,8 @@ static const char *new_name(void)       /* "Новая папка", "Новая 
 {
 	static char n[40];
 	char p[FPATH];
-	strcpy(n, "Новая папка");
-	for (int k = 2; join(p, cur, n) && exists(p) && k < 1000; k++) snprintf(n, sizeof n, "Новая папка %d", k);
+	snprintf(n, sizeof n, "%s", T(12, "New folder"));
+	for (int k = 2; join(p, cur, n) && exists(p) && k < 1000; k++) snprintf(n, sizeof n, T(89, "New folder %d"), k);
 	return n;
 }
 
@@ -784,7 +809,7 @@ static int q_kind;
 static char q_trash[FPATH];
 static void ask(int kind, const char *title, const char *text, const char *yes)
 {
-	const char *b[] = { yes, "Отмена" };
+	const char *b[] = { yes, T(74, "Cancel") };
 	q_kind = kind;
 	q_id = mv_ui_alert(u, title, text, b, 2);
 }
@@ -826,34 +851,34 @@ static void batch_run(void)
 		int32_t r = join(p, cur, name) ? 0 : MV_EINVAL;
 		const char *what = "";
 		b[0] = 0;
-		if (r < 0) what = "не найден";
-		else if (B.op == B_TRASH) { r = trash_put(p, got); what = "не переносится в корзину"; }
-		else if (B.op == B_DELETE) { r = rm_tree(p); what = "не удаляется"; if (r >= 0 && trash_top()) trash_forget(cur, name); }
+		if (r < 0) what = T(90, "is not found");
+		else if (B.op == B_TRASH) { r = trash_put(p, got); what = T(91, "is not moved to the Trash"); }
+		else if (B.op == B_DELETE) { r = rm_tree(p); what = T(92, "is not deleted"); if (r >= 0 && trash_top()) trash_forget(cur, name); }
 		else {
 			char old[FPATH];
 			r = trash_restore(cur, name, old);
-			what = "не восстанавливается";
-			if (r == MV_ENOENT) snprintf(b, sizeof b, "Неизвестно, откуда «%s»: в корзине нет записи о нём.", name);
-			else if (r == MV_EEXIST) snprintf(b, sizeof b, "На старом месте уже есть «%s».", old);
+			what = T(93, "is not restored");
+			if (r == MV_ENOENT) snprintf(b, sizeof b, T(94, "Where \"%s\" came from is not known: the Trash has no note of it."), name);
+			else if (r == MV_EEXIST) snprintf(b, sizeof b, T(95, "Its old place has \"%s\" already."), old);
 		}
 		if (r >= 0) continue;
 		if (B.fail) { strcpy(B.fail + B.fail_n, name); B.fail_n += (uint32_t)strlen(name) + 1; B.nfail++; }
 		if (!b[0]) {
-			const char *why = r == MV_ENOSPC ? "нет места" : r == MV_EACCES || r == MV_EPERM ? "нет доступа" : r == MV_ENOMEDIUM ? "карту вынули"
-			                : r == MV_ENOTEMPTY ? "папка не пуста" : "ошибка";
+			const char *why = r == MV_ENOSPC ? T(66, "no room") : r == MV_EACCES || r == MV_EPERM ? T(67, "no access") : r == MV_ENOMEDIUM ? T(68, "the card is out")
+			                : r == MV_ENOTEMPTY ? T(69, "the folder is not empty") : T(70, "an error");
 			snprintf(b, sizeof b, "«%s»: %s — %s.", name, what, why);
 		}
 		if (B.k < B.n) {                /* more left: go on? */
 			size_t l = strlen(b);
-			snprintf(b + l, sizeof b - l, " Продолжить?");
-			ask(Q_GOON, "Файлы", b, "Продолжить");
+			snprintf(b + l, sizeof b - l, "%s", T(96, " Go on?"));
+			ask(Q_GOON, T(0, "Files"), b, T(97, "Go on"));
 			return;
 		}
-		say_ok("Файлы", b);
+		say_ok(T(0, "Files"), b);
 	}
 	batch_end();
 }
-static const char *objects(int32_t n) { return plural(n, "объект", "объекта", "объектов"); }
+static const char *objects(int32_t n) { return P(42, n, "object", "objects"); }
 static void to_trash(void)
 {
 	char b[FPATH + 140], a[24] = "";
@@ -861,14 +886,14 @@ static void to_trash(void)
 	int ram = vol_of(cur) == 2;
 	if (ram || in_a_trash(cur)) {           /* no trash there / already in it: for good, asked */
 		B.op = B_DELETE;
-		if (B.n == 1) snprintf(b, sizeof b, ram ? "Удалить навсегда «%s»? На RAM-диске нет корзины." : "Удалить навсегда «%s»?", B.names);
+		if (B.n == 1) snprintf(b, sizeof b, ram ? T(98, "Delete \"%s\" for good? The RAM disk has no Trash.") : T(99, "Delete \"%s\" for good?"), B.names);
 		else {
 			uint64_t by = 0;
 			for (int32_t k = 0; k < B.n; k++) if (!ents[order[sel_v[k]]].dir) by += ents[order[sel_v[k]]].bytes;
 			if (by) { a[0] = ' '; a[1] = '('; size_text(a + 2, sizeof a - 3, by); strcat(a, ")"); }
-			snprintf(b, sizeof b, "Удалить навсегда %ld %s%s?%s", (long)B.n, objects(B.n), a, ram ? " На RAM-диске нет корзины." : "");
+			snprintf(b, sizeof b, T(100, "Delete %ld %s%s for good?%s"), (long)B.n, objects(B.n), a, ram ? T(101, " The RAM disk has no Trash.") : "");
 		}
-		ask(Q_DELETE, "Удаление", b, "Удалить");
+		ask(Q_DELETE, T(102, "Deleting"), b, T(103, "Delete"));
 		return;
 	}
 	batch_run();
@@ -885,11 +910,11 @@ static void empty_ask(void)
 	int32_t n = count_in(q_trash), k;
 	char ip[FPATH];
 	if (n > 0 && join(ip, q_trash, ".info") && exists(ip)) n--;
-	if (n <= 0) { say_ok("Корзина", "Корзина пуста."); return; }
+	if (n <= 0) { say_ok(T(33, "Trash"), T(104, "The Trash is empty.")); return; }
 	k = n % 100;
-	snprintf(b, sizeof b, "Удалить навсегда %ld %s из корзины?", (long)n,
-	         k >= 11 && k <= 14 ? "объектов" : n % 10 == 1 ? "объект" : n % 10 >= 2 && n % 10 <= 4 ? "объекта" : "объектов");
-	ask(Q_EMPTY, "Корзина", b, "Удалить");
+	(void)k;
+	snprintf(b, sizeof b, T(105, "Delete %ld %s from the Trash for good?"), (long)n, objects(n));
+	ask(Q_EMPTY, T(33, "Trash"), b, T(103, "Delete"));
 }
 static void answered(int32_t button)
 {
@@ -904,7 +929,7 @@ static void answered(int32_t button)
 	if (button != 0) return;
 	if (kind == Q_EMPTY) {
 		int32_t r = trash_empty(q_trash);
-		if (r < 0) say_err("не очищается", "Корзина", r);
+		if (r < 0) say_err(T(106, "is not emptied"), T(33, "Trash"), r);
 		if (in_a_trash(cur)) go(q_trash, 0, 0);
 	}
 	vol_read();                             /* the free space: deleted for good, moved */
@@ -927,7 +952,7 @@ static void clip_put(int move)          /* OS-API 61 с: all the selected, a pat
 	if (!b) return;
 	uint32_t n = (uint32_t)snprintf(b, CLIP_BIG, "%s", move ? "move" : "copy");
 	for (int32_t k = 0; k < ns && n <= CLIP_BIG; k++) n += (uint32_t)snprintf(b + n, CLIP_BIG + 1 - n, "\n%s/%s", cur, pool + ents[order[sel_v[k]]].name);
-	if (n > CLIP_BIG) say_ok("Файлы", "Слишком много для буфера обмена.");
+	if (n > CLIP_BIG) say_ok(T(0, "Files"), T(107, "Too much for the clipboard."));
 	else mv_clip_put(CLIP_FILES, b, n);
 	free(b);
 }
@@ -935,7 +960,7 @@ static const char *folder_name(const char *p)   /* how a folder is named in the 
 {
 	int v = vol_of(p);
 	const char *s = strrchr(p, '/');
-	if (v >= 0 && s == p) return v == 0 ? "Диск" : v == 1 ? "SD2" : "RAM";
+	if (v >= 0 && s == p) return v == 0 ? T(30, "Disk") : v == 1 ? "SD2" : "RAM";
 	return s ? s + 1 : p;
 }
 static void prog_close(void)
@@ -950,8 +975,8 @@ static void prog_text(void)
 	const struct cp_info *i = cp_info();
 	char s[FPATH + 80], n[64];
 	int32_t a = i->files % 100, b = i->files % 10;
-	snprintf(s, sizeof s, "В %s: %ld из %ld %s", cp_where(), (long)(i->at ? i->at : 1), (long)i->files,
-	         b == 1 && a != 11 ? "файла" : "файлов");
+	(void)a; (void)b;
+	snprintf(s, sizeof s, T(108, "To %s: %ld of %ld %s"), cp_where(), (long)(i->at ? i->at : 1), (long)i->files, P(109, i->files, "file", "files"));
 	mv_ui_text(P.u, P.what, s);
 	const char *nm = i->name ? i->name : "";       /* a long name cut: 44 characters and "…" */
 	int k = 0, c = 0;
@@ -965,7 +990,7 @@ static void prog_open(void)
 {
 	mv_rect_t c;
 	if (P.w || mv_win_rect(w, &c, 0) < 0) return;
-	struct mv_win_new wn = { sizeof wn, P.move ? "Перенос" : "Копирование", (int16_t)(c.x + (c.w - PW) / 2), (int16_t)(c.y + (c.h - PH) / 2), PW, PH,
+	struct mv_win_new wn = { sizeof wn, P.move ? T(112, "Moving") : T(113, "Copying"), (int16_t)(c.x + (c.w - PW) / 2), (int16_t)(c.y + (c.h - PH) / 2), PW, PH,
 	                         MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_SHADOW | MV_WIN_HIDDEN, MV_FMT_RGB565, 255, 0, 0 };
 	if (!(P.w = mv_win_open(&wn))) return;
 	if (!(P.u = mv_ui_new(P.w))) { mv_win_close(P.w); P.w = 0; return; }
@@ -973,7 +998,7 @@ static void prog_open(void)
 		{ sizeof it[0], MV_UI_LABEL, 0, 16, 11, PW - 32, 16, 0, 0, 0, "", 0, 0, 0, 0 },
 		{ sizeof it[0], MV_UI_LABEL, MV_UI_OFF, 16, 31, PW - 32, 16, 0, 0, 0, "", 0, 0, 0, 0 },
 		{ sizeof it[0], MV_UI_PROGRESS, 0, 16, 57, PW - 32, 14, 0, 0, 0, "", 0, 0, PW - 36, 0 },
-		{ sizeof it[0], MV_UI_BUTTON, MV_UI_CANCEL, PW - 16 - 100, 87, 100, 0, 0, 0, 0, "Отмена", 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_CANCEL, PW - 16 - 100, 87, 100, 0, 0, 0, 0, T(74, "Cancel"), 0, 0, 0, 0 },
 	};
 	P.what = mv_ui_add(P.u, &it[0]);
 	P.name = mv_ui_add(P.u, &it[1]);
@@ -992,8 +1017,8 @@ static void job_end(int32_t r)          /* done / stopped: the window gone, the 
 	vol_read();                             /* the free space changed */
 	int vs = vol_of(P.src), vd = vol_of(where);   /* a medium gone meanwhile: said so (fs gives an I/O error) */
 	if (r < 0 && r != CP_EINTO && ((vs >= 0 && vknown[vs] && !(vinfo[vs].flags & MV_VOL_PRESENT)) || (vd >= 0 && vknown[vd] && !(vinfo[vd].flags & MV_VOL_PRESENT)))) r = MV_ENOMEDIUM;
-	if (r < 0 && r != CP_EINTO) { const struct cp_info *i = cp_info(); say_err(P.move ? "не переносится" : "не копируется", i->name ? i->name : top, r); }
-	if (r == CP_EINTO) { snprintf(b, sizeof b, "«%s» не %s в саму себя.", top, P.move ? "переносится" : "копируется"); say_ok("Файлы", b); }
+	if (r < 0 && r != CP_EINTO) { const struct cp_info *i = cp_info(); say_err(P.move ? T(114, "is not moved") : T(115, "is not copied"), i->name ? i->name : top, r); }
+	if (r == CP_EINTO) { snprintf(b, sizeof b, P.move ? T(116, "\"%s\" is not moved into itself.") : T(117, "\"%s\" is not copied into itself."), top); say_ok(T(0, "Files"), b); }
 	if (!strcasecmp(where, cur) || r < 0) go(cur, 0, !strcasecmp(where, cur) ? top : 0);
 	if (!strcasecmp(where, cur))            /* OS-API 61 с: all that came selected */
 		for (int k = 1; k < cp_tops(); k++) { int32_t s = sel_of(cp_top_at(k)); if (s >= 0) mv_ui_mark(u, icons_view ? grid : table, s, 1); }
@@ -1001,12 +1026,12 @@ static void job_end(int32_t r)          /* done / stopped: the window gone, the 
 }
 static void ask_taken(void)
 {
-	static const char *const b[] = { "Заменить", "Пропустить", "Отмена" };
+	const char *b[] = { T(118, "Replace"), T(119, "Skip"), T(74, "Cancel") };
 	char t[2 * FPATH + 64];
-	snprintf(t, sizeof t, "В «%s» уже есть «%s». Заменить %s?", folder_name(cp_info()->dir), cp_info()->name, "его");
+	snprintf(t, sizeof t, T(120, "\"%s\" has \"%s\" already. Replace it?"), folder_name(cp_info()->dir), cp_info()->name);
 	if (cp_more_taken())                    /* sketch o6-files-over.png C: the same for the others (OS-API 61 н) */
-		c_id = mv_ui_alert_check(u, P.move ? "Перенос" : "Копирование", t, "Так же для остальных совпадений", b, 3);
-	else c_id = mv_ui_alert(u, P.move ? "Перенос" : "Копирование", t, b, 3);
+		c_id = mv_ui_alert_check(u, P.move ? T(112, "Moving") : T(113, "Copying"), t, T(121, "The same for the other matches"), b, 3);
+	else c_id = mv_ui_alert(u, P.move ? T(112, "Moving") : T(113, "Copying"), t, b, 3);
 }
 static void paste_to(const char *to)    /* OS-API 61 с: all the paths of the clipboard (one folder's) */
 {
@@ -1030,7 +1055,7 @@ static void paste_to(const char *to)    /* OS-API 61 с: all the paths of the cl
 		else if ((size_t)(s - p) != strlen(dir) || strncmp(p, dir, (size_t)(s - p))) continue;
 		if (exists(p)) nm[cnt++] = s + 1;
 	}
-	if (!cnt) { say_ok("Файлы", "Того, что скопировано, уже нет."); free(nm); free(b); return; }
+	if (!cnt) { say_ok(T(0, "Files"), T(122, "What was copied is gone.")); free(nm); free(b); return; }
 	if (move && !strcasecmp(dir, pto)) { free(nm); free(b); return; }   /* to where it is */
 	P.move = move;
 	snprintf(P.src, sizeof P.src, "%s/%s", dir, nm[0]);
@@ -1063,68 +1088,68 @@ static void ctx_menu(int32_t row, int32_t x, int32_t y)
 	int clip = mv_clip_get(CLIP_FILES, b, sizeof b) > 0;
 	int32_t ns = row >= 0 && row < nshow ? sel_rows() : 0;   /* OS-API 61 с: the right button on a selected row kept them all */
 	static char tr[48], rs[40];
-	snprintf(tr, sizeof tr, "%s (%ld)", top || intr ? "Удалить навсегда" : "В корзину", (long)ns);
-	snprintf(rs, sizeof rs, "Восстановить (%ld)", (long)ns);
+	snprintf(tr, sizeof tr, "%s (%ld)", top || intr ? T(123, "Delete for good") : T(14, "Move to Trash"), (long)ns);
+	snprintf(rs, sizeof rs, T(124, "Restore (%ld)"), (long)ns);
 #define IT(t, id, fl, k, md) (m[n++] = (struct mv_menu_item){ t, id, (uint16_t)(fl), 1, 0, k, md, 0, 0 })
 #define SEP() (m[n++] = (struct mv_menu_item){ 0, (uint32_t)(90 + n), MV_MENU_SEP, 1, 0, 0, 0, 0, 0 })
 	if (row >= 0 && row < nshow && top) {   /* D */
-		IT(ns > 1 ? rs : "Восстановить", M_RESTORE, 0, 0, 0);
+		IT(ns > 1 ? rs : T(15, "Restore"), M_RESTORE, 0, 0, 0);
 		SEP();
-		IT("Копировать", M_COPY, 0, 0x06, MV_MOD_CTRL);
+		IT(T(20, "Copy"), M_COPY, 0, 0x06, MV_MOD_CTRL);
 		SEP();
-		IT(ns > 1 ? tr : "Удалить навсегда", M_TRASH, 0, K_DEL, 0);
+		IT(ns > 1 ? tr : T(123, "Delete for good"), M_TRASH, 0, K_DEL, 0);
 		SEP();
-		IT("Очистить корзину", M_EMPTY, 0, 0, 0);
+		IT(T(16, "Empty Trash"), M_EMPTY, 0, 0, 0);
 	} else if (row >= 0 && row < nshow && ns > 1) {   /* several (sketch o6-files-multi.png C): for one only off */
-		IT("Открыть", M_OPEN, MV_MENU_OFF, K_ENTER, 0);
-		m[n++] = (struct mv_menu_item){ "Открыть с помощью", 0, MV_MENU_SUB | MV_MENU_OFF, 1, 0, 0, 0, 0, 0 };
-		m[n++] = (struct mv_menu_item){ "Выбрать по умолчанию…", M_CHOOSE, MV_MENU_OFF, 2, 0, 0, 0, 0, 0 };
+		IT(T(11, "Open"), M_OPEN, MV_MENU_OFF, K_ENTER, 0);
+		m[n++] = (struct mv_menu_item){ T(128, "Open with"), 0, MV_MENU_SUB | MV_MENU_OFF, 1, 0, 0, 0, 0, 0 };
+		m[n++] = (struct mv_menu_item){ T(129, "Choose the default…"), M_CHOOSE, MV_MENU_OFF, 2, 0, 0, 0, 0, 0 };
 		SEP();
-		IT("Вырезать", M_CUT, 0, 0x1B, MV_MOD_CTRL);
-		IT("Копировать", M_COPY, 0, 0x06, MV_MOD_CTRL);
+		IT(T(19, "Cut"), M_CUT, 0, 0x1B, MV_MOD_CTRL);
+		IT(T(20, "Copy"), M_COPY, 0, 0x06, MV_MOD_CTRL);
 		SEP();
-		IT("Переименовать", M_RENAME, MV_MENU_OFF, K_F2, 0);
+		IT(T(13, "Rename"), M_RENAME, MV_MENU_OFF, K_F2, 0);
 		IT(tr, M_TRASH, 0, K_DEL, 0);
 		SEP();
-		IT("Свойства", M_PROPS, MV_MENU_OFF, 0, 0);
+		IT(T(125, "Properties"), M_PROPS, MV_MENU_OFF, 0, 0);
 	} else if (row >= 0 && row < nshow) {   /* A, B */
 		int dir = ents[order[row]].dir;
-		IT("Открыть", M_OPEN, 0, K_ENTER, 0);
-		if (dir) IT("Открыть в новом окне", M_NEWWIN, 0, 0, 0);
+		IT(T(11, "Open"), M_OPEN, 0, K_ENTER, 0);
+		if (dir) IT(T(126, "Open in a new window"), M_NEWWIN, 0, 0, 0);
 		else {                          /* OS-API 61 р: the programs that say its type, the default first */
 			static int with[PROGS_MAX];
 			static char text[PROGS_MAX][80];
 			const char *ext = ext_of(pool + ents[order[row]].name);
 			int nw = ents[order[row]].kind == K_PROG ? 0 : progs_for(ext, with, PROGS_MAX);
-			m[n++] = (struct mv_menu_item){ "Открыть с помощью", 0, (uint16_t)(MV_MENU_SUB | (*ext && ents[order[row]].kind != K_PROG ? 0 : MV_MENU_OFF)), 1, 0, 0, 0, 0, 0 };
+			m[n++] = (struct mv_menu_item){ T(128, "Open with"), 0, (uint16_t)(MV_MENU_SUB | (*ext && ents[order[row]].kind != K_PROG ? 0 : MV_MENU_OFF)), 1, 0, 0, 0, 0, 0 };
 			for (int k = 0; k < nw; k++) {
 				const struct prog *g = prog_at(with[k]);
 				const char *v = prog_verb(with[k], ext);
-				snprintf(text[k], sizeof text[k], "%s — %s%s", g->name, !strcmp(v, "open") ? "открыть" : !strcmp(v, "show") ? "показать" : "запустить", k ? "" : " (по умолч.)");
+				snprintf(text[k], sizeof text[k], "%s — %s%s", g->name, !strcmp(v, "open") ? T(79, "open") : !strcmp(v, "show") ? T(80, "show") : T(81, "run"), k ? "" : T(82, " (default)"));
 				m[n++] = (struct mv_menu_item){ text[k], (uint32_t)(M_WITH + with[k]), 0, 2, 0, 0, 0, g->icon, 0 };
 			}
 			if (nw) m[n++] = (struct mv_menu_item){ 0, 89, MV_MENU_SEP, 2, 0, 0, 0, 0, 0 };
-			m[n++] = (struct mv_menu_item){ "Выбрать по умолчанию…", M_CHOOSE, (uint16_t)(nw ? 0 : MV_MENU_OFF), 2, 0, 0, 0, 0, 0 };
+			m[n++] = (struct mv_menu_item){ T(129, "Choose the default…"), M_CHOOSE, (uint16_t)(nw ? 0 : MV_MENU_OFF), 2, 0, 0, 0, 0, 0 };
 		}
 		SEP();
-		IT("Вырезать", M_CUT, 0, 0x1B, MV_MOD_CTRL);
-		IT("Копировать", M_COPY, 0, 0x06, MV_MOD_CTRL);
-		if (dir) IT("Вставить в папку", M_PASTEIN, clip && !intr ? 0 : MV_MENU_OFF, 0, 0);
+		IT(T(19, "Cut"), M_CUT, 0, 0x1B, MV_MOD_CTRL);
+		IT(T(20, "Copy"), M_COPY, 0, 0x06, MV_MOD_CTRL);
+		if (dir) IT(T(127, "Paste into the folder"), M_PASTEIN, clip && !intr ? 0 : MV_MENU_OFF, 0, 0);
 		SEP();
-		IT("Переименовать", M_RENAME, 0, K_F2, 0);
-		IT(intr ? "Удалить навсегда" : "В корзину", M_TRASH, 0, K_DEL, 0);
-		if (!dir) { SEP(); IT("Свойства", M_PROPS, MV_MENU_OFF, 0, 0); }
+		IT(T(13, "Rename"), M_RENAME, 0, K_F2, 0);
+		IT(intr ? T(123, "Delete for good") : T(14, "Move to Trash"), M_TRASH, 0, K_DEL, 0);
+		if (!dir) { SEP(); IT(T(125, "Properties"), M_PROPS, MV_MENU_OFF, 0, 0); }
 	} else {                                /* C */
-		if (top) IT("Очистить корзину", M_EMPTY, nshow ? 0 : MV_MENU_OFF, 0, 0);
+		if (top) IT(T(16, "Empty Trash"), M_EMPTY, nshow ? 0 : MV_MENU_OFF, 0, 0);
 		else {
-			IT("Новая папка", M_NEWDIR, 0, 0x11, MV_MOD_CTRL | MV_MOD_SHIFT);
-			IT("Вставить", M_PASTE, clip && !intr ? 0 : MV_MENU_OFF, 0x19, MV_MOD_CTRL);
+			IT(T(12, "New folder"), M_NEWDIR, 0, 0x11, MV_MOD_CTRL | MV_MOD_SHIFT);
+			IT(T(21, "Paste"), M_PASTE, clip && !intr ? 0 : MV_MENU_OFF, 0x19, MV_MOD_CTRL);
 		}
 		SEP();
-		IT("Списком", M_LIST, icons_view ? 0 : MV_MENU_CHECKED, 0x1E, MV_MOD_CTRL);
-		IT("Значками", M_ICONS, icons_view ? MV_MENU_CHECKED : 0, 0x1F, MV_MOD_CTRL);
+		IT(T(24, "As a list"), M_LIST, icons_view ? 0 : MV_MENU_CHECKED, 0x1E, MV_MOD_CTRL);
+		IT(T(25, "As icons"), M_ICONS, icons_view ? MV_MENU_CHECKED : 0, 0x1F, MV_MOD_CTRL);
 		SEP();
-		IT("Скрытые файлы", M_HIDDEN, hidden ? MV_MENU_CHECKED : 0, 0x0B, MV_MOD_CTRL);
+		IT(T(26, "Hidden files"), M_HIDDEN, hidden ? MV_MENU_CHECKED : 0, 0x0B, MV_MOD_CTRL);
 	}
 #undef IT
 #undef SEP
@@ -1147,7 +1172,9 @@ static void open_req(const char *p)     /* MV_EV_OPEN */
 int main(int argc, char **argv)
 {
 	grow(128);
-	struct mv_win_new n = { sizeof n, "Файлы", 24, 40, CW0, CH0, MV_WIN_DECOR | MV_WIN_RESIZE, MV_FMT_RGB565, 255, 480, 300 };
+	l10n_cat = mv_cat_open("files");
+	menu_texts();
+	struct mv_win_new n = { sizeof n, T(0, "Files"), 24, 40, CW0, CH0, MV_WIN_DECOR | MV_WIN_RESIZE, MV_FMT_RGB565, 255, 480, 300 };
 	ic16 = mv_surface_new(256, 16, MV_FMT_ARGB4444, MV_SURF_CLEAR);
 	ic32 = mv_surface_new(512, 32, MV_FMT_ARGB4444, MV_SURF_CLEAR);
 	if (!cap || !ic16 || !ic32 || !(w = mv_win_open(&n)) || !(u = mv_ui_new(w))) return 1;
@@ -1157,10 +1184,10 @@ int main(int argc, char **argv)
 	mv_win_opens(w, 1);
 	struct mv_ui_item it[] = {
 		{ sizeof it[0], MV_UI_SIDE, MV_UI_TALL, 0, 0, SIDE_W, CH0 - 22, 0, 0, 0, "", 0, -1, 0, 0 },
-		{ sizeof it[0], MV_UI_BUTTON, MV_UI_OFF, SIDE_W + 10, 8, 26, 24, 0, 0, 0, "", "Назад (Alt+Left)", MV_UI_MARK_LEFT, 0, 0 },
-		{ sizeof it[0], MV_UI_BUTTON, 0, SIDE_W + 40, 8, 26, 24, 0, 0, 0, "", "Вверх (Alt+Up)", MV_UI_MARK_UP, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_OFF, SIDE_W + 10, 8, 26, 24, 0, 0, 0, "", T(130, "Back (Alt+Left)"), MV_UI_MARK_LEFT, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, 0, SIDE_W + 40, 8, 26, 24, 0, 0, 0, "", T(131, "Up (Alt+Up)"), MV_UI_MARK_UP, 0, 0 },
 		{ sizeof it[0], MV_UI_FIELD, MV_UI_WIDE, SIDE_W + 74, 8, CW0 - SIDE_W - 84, 0, 0, 0, 0, "", 0, 0, FPATH - 1, 0 },
-		{ sizeof it[0], MV_UI_TABLE, MV_UI_WIDE | MV_UI_TALL | MV_UI_MULTI, SIDE_W + 10, 40, CW0 - SIDE_W - 20, CH0 - 72, 0, 0, 0, "", "Папка пуста", -1, 0, 0 },
+		{ sizeof it[0], MV_UI_TABLE, MV_UI_WIDE | MV_UI_TALL | MV_UI_MULTI, SIDE_W + 10, 40, CW0 - SIDE_W - 20, CH0 - 72, 0, 0, 0, "", T(132, "The folder is empty"), -1, 0, 0 },
 		{ sizeof it[0], MV_UI_GRID, MV_UI_WIDE | MV_UI_TALL | MV_UI_HIDDEN | MV_UI_MULTI, SIDE_W + 10, 40, CW0 - SIDE_W - 20, CH0 - 72, 0, 0, 0, "", 0, -1, 0, 0 },
 		{ sizeof it[0], MV_UI_LABEL, MV_UI_BOTTOM | MV_UI_WIDE, 8, CH0 - 18, CW0 - 16, 0, 0, 0, 0, "", 0, 0, 0, 0 },
 	};
@@ -1247,7 +1274,7 @@ int main(int argc, char **argv)
 				case M_NEWWIN: {        /* another Files on the folder (mv_app_open would send it to this one) */
 					char p[FPATH];
 					const char *av[] = { PROGS "/Files.mvx", p, 0 };
-					if (sel_path(p) && run(av, av[0]) < 0) say_ok("Файлы", "Второе окно не открывается.");
+					if (sel_path(p) && run(av, av[0]) < 0) say_ok(T(0, "Files"), T(133, "The second window does not open."));
 					break;
 				}
 				case M_CHOOSE: { char p[FPATH], nm[FPATH]; if (sel_name(nm) && join(p, cur, nm)) with_open(p, nm); break; }
@@ -1274,7 +1301,7 @@ int main(int argc, char **argv)
 				case M_DOCS: go_say(DOCS, 1, 0); break;
 				case M_PROGS: go_say(PROGS, 1, 0); break;
 				case M_TRASHDIR: go_say(TRASH, 1, 0); break;
-				case M_ABOUT: say_ok("О программе", "Файлы — файловый менеджер Malvina OS."); break;
+				case M_ABOUT: say_ok(T(35, "About"), T(134, "Files: the file manager of Malvina OS.")); break;
 				}
 				continue;
 			}
@@ -1299,7 +1326,7 @@ int main(int argc, char **argv)
 			mv_ui_text_get(u, path_f, p, sizeof p);
 			field_mode(0);
 			if (p[0] == '/') go_say(p, 1, 0);
-			else say_ok("Файлы", "Путь начинается с «/».");
+			else say_ok(T(0, "Files"), T(135, "A path begins with \"/\"."));
 		}
 	}
 out:

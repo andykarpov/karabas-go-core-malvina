@@ -32,7 +32,7 @@ static struct mv_locale_cfg cfg = { .size = sizeof cfg };
 static int page = -1;
 
 enum { P_KBD, P_TIME, P_ABOUT, NPAGES };
-static const struct mv_tstr ptitle[NPAGES] = { TS(1, "Language and keyboard"), TS(2, "Date and time"), TS(3, "About") };
+static const struct mv_tstr ptitle[NPAGES] = { TS(1, "Language & keyboard"), TS(2, "Date and time"), TS(3, "About") };
 
 /* the pages: ui's tabs, off the window (not drawn, grey: no focus), switched by the side list: an element of page p
  * is shown with it only, one drawing a switch (mv_ui_show draws the window whole each time) */
