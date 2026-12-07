@@ -16,6 +16,7 @@ cp "$T/t3_000.png" "$O5/term_look_lua.png" 2>/dev/null || true
 cp "$T/t4_000.png" "$O5/term_look_sh.png" 2>/dev/null || true
 cp "$T/t5_000.png" "$O5/term_look_cmd.png" 2>/dev/null || true
 cp "$T/t6_000.png" "$O5/term_look_ru.png" 2>/dev/null || true
+cp "$T/t7_000.png" "$O5/term_look_hold.png" 2>/dev/null || true
 if ! { ! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|CRASH' "$o" && [ "$(grep -c '^O5TERM END' "$o")" = 1 ] \
 	&& grep -qx 'O5TERM END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
 	&& python3 "$HERE/termcheck.py" "$T/t1_000.png" "$HERE/../../fonts" "$HERE/../../../docs/sketches" "$O5" > "$O5/term_frame.txt" 2>&1 \
@@ -25,4 +26,4 @@ fi
 grep -c ' ok$' "$o" | sed 's/^/o5term: /; s/$/ checks ok/'
 grep '^cost:\|^memory:' "$o" | sed 's/^/o5term: /'
 sed 's/^termcheck/o5term/' "$O5/term_frame.txt"
-echo "o5term: the frames to look at: $O5/term_look.png, term_look_hist.png, term_look_lua.png, term_look_sh.png, term_look_cmd.png, term_look_ru.png"
+echo "o5term: the frames to look at: $O5/term_look.png, term_look_hist.png, term_look_lua.png, term_look_sh.png, term_look_cmd.png, term_look_ru.png, term_look_hold.png"

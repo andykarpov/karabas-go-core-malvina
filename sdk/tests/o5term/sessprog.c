@@ -95,6 +95,7 @@ int main(int argc, char **argv)
 {
 	static char b[300];
 	if (argc > 1 && !strcmp(argv[1], "keys")) return keys();
+	if (argc > 1 && !strcmp(argv[1], "bye")) { out("bye\n"); return 3; }   /* term -hold: the window stays */
 	if (argc > 1 && !strcmp(argv[1], "hold")) { out("hold"); for (;;) mv_sleep_us(1000000); }
 	if (argc > 2 && !strcmp(argv[1], "flood")) {
 		long n = 0;

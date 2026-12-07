@@ -1,6 +1,8 @@
 /* Malvina OS terminal (О5.3, sketch o5-term.png A): a window with a VT100 / ANSI screen (apps/term/vt.c) on
  * the master of a terminal (correction 55); the program it runs gets the slave as its 0-2.
- *   term PROGRAM [ARGS...]
+ *   term [-hold] PROGRAM [ARGS...]
+ * -hold (OS-API 61 ж, "Файлы" open a script / a text with it): the program ended, the window stays with
+ * "— Enter закрывает окно —" under its output; Enter or Esc closes it (the history and the selection still work).
  * Two tasks: the main one takes the window's events (keys to the master, the wheel, the size); the reader
  * waits in mv_read on the master, puts what came into the model and paints - all of it once per read, under
  * the semaphore. A changed row is drawn into a row surface and copied in one mv_copy (no flicker); a
@@ -316,8 +318,9 @@ static void key(const struct mv_event *e)
 int main(int argc, char **argv)
 {
 	static const char *const shell[] = { "sh", 0 };      /* no program named: the shell (О5.5) */
-	const char *const *prog = argc < 2 ? shell : (const char *const *)argv + 1;
-	const char *path = argc < 2 ? "/disk/System/Bin/sh.mvx" : argv[1];
+	int hold = argc > 1 && !strcmp(argv[1], "-hold"), held = 0;
+	const char *const *prog = argc < 2 + hold ? shell : (const char *const *)argv + 1 + hold;
+	const char *path = argc < 2 + hold ? "/disk/System/Bin/sh.mvx" : argv[1 + hold];
 	self = mv_task_self();
 	int cols = 80, rows = 25;
 	wpx = 2 * PAD + cols * CW + SB;
@@ -354,11 +357,29 @@ int main(int argc, char **argv)
 	if (mv_task_spawn(&sp) < 0) return 6;
 
 	struct mv_event e = { sizeof e, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, { 0 } };
-	while (!ended) {
+	for (;;) {
+		if (ended && !hold) break;
+		if (ended && !held) {           /* -hold: the program's output kept, the line under it */
+			static const char line[] = "\r\n\033[0;90m— Enter закрывает окно —\033[0m\033[?25l";   /* no cursor */
+			held = 1;
+			mv_sem_obtain(lock, MV_FOREVER);
+			int nl = V.cx != 0;             /* the output ended with its line: no empty one */
+			vt_write(&V, (const uint8_t *)line + (nl ? 0 : 2), sizeof line - 1 - (nl ? 0 : 2));
+			int all = back != 0;
+			back = 0;
+			paint(all);
+			mv_sem_release(lock);
+		}
 		int32_t r = mv_event(&e, MV_FOREVER);
 		if (r == MV_EINTR) { mv_wait(MV_SIG_BREAK, 0); continue; }
 		if (r != 1) continue;
 		if (e.type == MV_EV_CLOSE) break;
+		if (held && e.type == MV_EV_KEY_DOWN && (e.key == 0x28 || e.key == 0x29 || e.key == 0x58)) break;   /* Enter, Esc, keypad Enter */
+		if (held && (e.type == MV_EV_KEY_DOWN || e.type == MV_EV_CHAR)) {
+			if (e.type == MV_EV_KEY_DOWN && (e.mods & MV_MOD_SHIFT) && (e.key == 0x4B || e.key == 0x4E)) key(&e);   /* the history still */
+			else if (e.type == MV_EV_KEY_DOWN && (e.mods & MV_MOD_CTRL) && (e.mods & MV_MOD_SHIFT) && e.key == 0x06) key(&e);   /* the copy (no paste: no program) */
+			continue;
+		}
 		if (e.type == MV_EV_KEY_DOWN || e.type == MV_EV_CHAR) key(&e);
 		else if (e.type == MV_EV_BUTTON_DOWN || e.type == MV_EV_BUTTON_UP || e.type == MV_EV_MOUSE_MOVE) mouse(&e);
 		else if (e.type == MV_EV_WHEEL && e.dy) {
