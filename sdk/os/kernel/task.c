@@ -99,6 +99,7 @@ static void task_end(struct k_task *t, int32_t code)
 	K_PUB->ended++;
 	k_unlock(s);
 	k_obj_task_end(t);
+	if (t->id == t->process) __mv_snd_proc_end(t->id);   /* its sound voices off before its memory goes (os/snd) */
 	k_mem_free_owner(t->id);        /* its stack too: the kernel does not run on it */
 	t->stack = 0;
 	struct k_task *j = k_find(t->joiner);

@@ -102,7 +102,7 @@ void k_driver_irq(uint16_t st)
 		struct k_task *t = k_find(K_PUB->blk_task);
 		if (t) k_signal_task(t, K_PUB->blk_mask);
 	}
-	if (st & IRQ_SND) {                     /* О7.1: the FIFO below THRESH: the mixer fills it */
+	if (st & IRQ_SND) {                     /* О7.1: a voice below LOW (os/snd's task) */
 		struct k_task *t = k_find(K_PUB->snd_task);
 		if (t) k_signal_task(t, K_PUB->snd_mask);
 	}

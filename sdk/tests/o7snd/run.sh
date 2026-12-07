@@ -1,5 +1,5 @@
 #!/bin/bash
-# О7.1 o7snd: the snd mixer (tests/o7snd/sndmain.c); the emulator's SND output (--wav) against sndcheck.py's mix sample by
+# О7.1 o7snd: snd on the SND voices (tests/o7snd/sndmain.c); the emulator's SND output (--wav) against sndcheck.py's mix sample by
 # sample; then the same test against broken os sources (each must fail).
 #   run.sh <build dir> <emulator> <cross> "<cflags>" "<ld + flags>" "<objects>" "<libraries>"
 set -e
@@ -41,21 +41,21 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script
 	if passes "$T/m.mvx"; then echo "o7snd: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
-mutant "no saturation"                     snd/snd.c 's/static int32_t clamp16(int32_t v) { return v > 32767 ? 32767 : v < -32768 ? -32768 : v; }/static int32_t clamp16(int32_t v) { return v; }/'
-mutant "no interpolation"                  snd/snd.c 's/if (s->frac) {/if (0) {/'
-mutant "the next frame at the end too"     snd/snd.c 's/if (s->count > 1) frame_at(s, 1, \&l1, \&r1); else { l1 = l; r1 = r; }/frame_at(s, 1, \&l1, \&r1);/'
-mutant "U8 not centred"                    snd/snd.c 's/\*l = ((int32_t)p\[0\] - 128) << 8;/*l = (int32_t)p[0] << 8;/'
-mutant "mono: the right channel silent"    snd/snd.c 's/\*r = s->ch == 2 ? (int16_t)(p\[2\] << 8 | p\[3\]) : \*l;/*r = s->ch == 2 ? (int16_t)(p[2] << 8 | p[3]) : 0;/'
-mutant "the right volume is the left"      snd/snd.c 's/if (s->vr != 256) r = (r \* (int32_t)s->vr) >> 8;/if (s->vl != 256) r = (r * (int32_t)s->vl) >> 8;/'
-mutant "the step rounded up"               snd/snd.c 's|s->step = (uint32_t)(((uint64_t)n->rate << 16) / 48000);|s->step = (uint32_t)((((uint64_t)n->rate << 16) + 47999) / 48000);|'
+mutant "the step rounded up"               snd/snd.c 's|(uint16_t)(((uint32_t)n->rate << 16) / 48000)|(uint16_t)((((uint32_t)n->rate << 16) + 47999) / 48000)|'
+mutant "mono taken as stereo"              snd/snd.c 's/(n->channels == 2 ? SNDV_STEREO : 0)/SNDV_STEREO/'
+mutant "U8 taken as S16"                   snd/snd.c 's/(n->format == MV_SND_U8 ? SNDV_U8 : 0)/0/'
+mutant "the right volume is the left"      snd/snd.c 's/SNDV_VOLR(v) = master ? s->vr : 0;/SNDV_VOLR(v) = master ? s->vl : 0;/'
+mutant "master 0 not silent"               snd/snd.c 's/SNDV_VOLL(v) = master ? s->vl : 0;/SNDV_VOLL(v) = s->vl;/'
 mutant "master: VOL = volume"              snd/snd.c 's/SND_VOL = (uint16_t)(volume ? volume - 1 : 0);/SND_VOL = (uint16_t)(volume > 255 ? 255 : volume);/'
-mutant "close cuts what is queued"         snd/snd.c 's/if (s->count \&\& !s->paused) s->closing = 1;/if (0) s->closing = 1;/'
-mutant "paused streams mixed"              snd/snd.c 's/if (!s->paused) mix_stream(s);/mix_stream(s);/'
-mutant "a write past the room"             snd/snd.c 's/uint32_t room = s->cap - s->count, k/uint32_t room = s->cap - s->count + 1, k/'
+mutant "unpaused one by one"               snd/snd.c 's/go |= (uint16_t)(1u << v); mv_signal(task, MV_SIG_SND);/SND_VGO = (uint16_t)(1u << v);/'
+mutant "paused streams play"               snd/snd.c 's/s->paused = 1; SNDV_CTRL(v) = s->ctrl | SNDV_PAUSE;/s->paused = 1;/'
+mutant "close cuts what is queued"         snd/snd.c 's/if (s->paused || !SNDV_AVAIL(v)) { off(s, 0);/if (1) { off(s, 0);/'
+mutant "a closed stream never goes"        snd/snd.c 's/if (s->closing) { if (!av) off(s, 1); continue; }/if (s->closing) continue;/'
+mutant "a write past the room"             snd/snd.c 's/uint32_t room = s->cap - SNDV_AVAIL(v), k/uint32_t room = s->cap - SNDV_AVAIL(v) + 1, k/'
 mutant "no wait for room"                  snd/snd.c 's/if (full) mv_wait(MV_SIG_SND/if (0) mv_wait(MV_SIG_SND/'
-mutant "no low_mask"                       snd/snd.c 's/if (!s->low) { s->low = 1; struct k_task \*t = k_find(s->task); if (t) k_signal_task(t, s->low_mask); }/(void)0;/'
-mutant "9 streams"                         snd/snd.c 's/#define NSTREAM 8/#define NSTREAM 9/'
-mutant "played: the FIFO not counted"      snd/snd.c 's/uint64_t queued = s->last > out_pos ? s->last - out_pos : 0;/uint64_t queued = 0;/'
-mutant "no IRQ: woken by the timeout only" kernel/drv.c 's/if (t) k_signal_task(t, K_PUB->snd_mask);/(void)t;/'
-mutant "never stops"                       snd/snd.c 's/if (playing) { SND_THRESH = 0; SND_CTRL = SND_FLUSH; playing = 0; }/(void)0;/'
-echo "o7snd: $n mutations of the mixer caught"
+mutant "no low_mask"                       snd/snd.c 's/if (s->low_mask) mv_signal(s->task, s->low_mask);/(void)0;/'
+mutant "drop: the dropped not played"      snd/snd.c 's/s->base += played32(v) + SNDV_AVAIL(v);/s->base += played32(v);/'
+mutant "5 streams"                         snd/snd.c 's/#define NSTREAM SND_VOICES/#define NSTREAM 5/'
+mutant "a process's end: voices left on"   kernel/task.c 's/if (t->id == t->process) __mv_snd_proc_end(t->id);/(void)0;/'
+mutant "no IRQ: low_mask never"            kernel/drv.c 's/if (t) k_signal_task(t, K_PUB->snd_mask);/(void)t;/'
+echo "o7snd: $n mutations of snd caught"

@@ -17,6 +17,7 @@ void machine_reset(void)
 	M->irq_stat = M->irq_mask = 0;
 	M->timer_us = 0;
 	snd_model_reset(&M->snd);
+	M->snd.mem = M->sram; M->snd.mem_size = SRAM_SIZE;
 	M->midi_head = M->midi_count = 0;
 	M->kbd_head = M->kbd_count = 0;
 	M->blk_status = 0;
@@ -224,8 +225,10 @@ static uint16_t io_read(uint32_t a)
 		switch (off) {
 		case 0x04: return (uint16_t)M->snd.count;
 		case 0x0C: return M->snd.underrun;
+		case 0x20: return M->snd.vstat;
 		case 0x12: return (uint16_t)M->midi_count;
 		}
+		if (off >= 0x100 && off < 0x100 + 32 * SND_VOICES) return snd_voice_read(&M->snd, (off - 0x100) >> 5, off & 31);
 		return 0;                           /* write-only registers */
 	case 0xE04000:
 		return off < 0x200 ? rtc_read(off >> 1) : 0xFFFF;
@@ -332,6 +335,12 @@ static void io_write(uint32_t a, uint16_t v)
 		case 0x08: snd_ctrl(&M->snd, v); break;
 		case 0x0A: M->snd.vol = (uint8_t)v; break;
 		case 0x10: midi_write((uint8_t)v); break;
+		case 0x20: M->snd.vstat &= (uint8_t)~v; break;
+		case 0x22:
+			for (int i = 0; i < SND_VOICES; i++) if (v >> i & 1) M->snd.v[i].ctrl &= (uint16_t)~SV_PAUSE;
+			break;
+		default:
+			if (off >= 0x100 && off < 0x100 + 32 * SND_VOICES) snd_voice_write(&M->snd, (off - 0x100) >> 5, off & 31, v);
 		}
 		break;
 	case 0xE04000:

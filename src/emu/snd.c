@@ -28,18 +28,110 @@ void snd_ctrl(snd_t *s, uint16_t v)
 
 static int16_t snd_scale(int16_t x, uint8_t vol) { return (int16_t)(((int32_t)x * (vol + 1)) >> 8); }
 
-/* one 48 kHz frame out: returns the output (L << 16 | R) after the volume; *irq = threshold crossed */
+/* ---------------------------------------------------------------- voices */
+
+uint16_t snd_voice_read(snd_t *s, int v, int off)
+{
+	snd_voice_t *x = &s->v[v];
+	switch (off) {
+	case 0x00: return (uint16_t)(x->addr >> 16);
+	case 0x02: return (uint16_t)x->addr;
+	case 0x04: return x->len;
+	case 0x06: return x->pos;
+	case 0x08: return x->avail;
+	case 0x0A: return x->step;
+	case 0x0C: return x->voll;
+	case 0x0E: return x->volr;
+	case 0x10: return x->ctrl;
+	case 0x12: return x->low;
+	case 0x14: return (uint16_t)(x->played >> 16);
+	case 0x16: return (uint16_t)x->played;
+	}
+	return 0;
+}
+
+/* CTRL.0 = 0: AVAIL = 0, the position's fraction = 0 (the voice empty); 0 -> 1: PLAYED = 0. POS: written while off. */
+void snd_voice_write(snd_t *s, int v, int off, uint16_t d)
+{
+	snd_voice_t *x = &s->v[v];
+	switch (off) {
+	case 0x00: x->addr = (x->addr & 0xFFFF) | (uint32_t)(d & 0xFF) << 16; break;
+	case 0x02: x->addr = (x->addr & 0xFF0000) | (d & 0xFFFE); break;
+	case 0x04: x->len = d; break;
+	case 0x06: if (!(x->ctrl & SV_ON)) x->pos = d; break;
+	case 0x08: x->avail = (uint16_t)(x->avail + d); break;
+	case 0x0A: x->step = d; break;
+	case 0x0C: x->voll = d > 256 ? 256 : d; break;
+	case 0x0E: x->volr = d > 256 ? 256 : d; break;
+	case 0x10:
+		if ((d & SV_ON) && !(x->ctrl & SV_ON)) x->played = 0;
+		if (!(d & SV_ON)) { x->avail = 0; x->frac = 0; }
+		x->ctrl = d & 15;
+		break;
+	case 0x12: x->low = d; break;
+	}
+}
+
+static uint8_t mem8(const snd_t *s, uint32_t a) { return a < s->mem_size ? s->mem[a] : 0xFF; }
+
+/* frame k of voice x's ring at its volume: *l, *r */
+static void voice_load(const snd_t *s, const snd_voice_t *x, uint16_t k, int32_t *l, int32_t *r)
+{
+	int st = x->ctrl & SV_STEREO, bpf = (x->ctrl & SV_U8 ? 1 : 2) * (st ? 2 : 1);
+	uint32_t a = x->addr + (uint32_t)k * bpf;
+	int16_t L, R;
+	if (x->ctrl & SV_U8) {
+		L = (int16_t)((mem8(s, a) - 128) << 8);
+		R = st ? (int16_t)((mem8(s, a + 1) - 128) << 8) : L;
+	} else {
+		L = (int16_t)(mem8(s, a) << 8 | mem8(s, a + 1));
+		R = st ? (int16_t)(mem8(s, a + 2) << 8 | mem8(s, a + 3)) : L;
+	}
+	*l = x->voll == 256 ? L : (L * (int32_t)x->voll) >> 8;
+	*r = x->volr == 256 ? R : (R * (int32_t)x->volr) >> 8;
+}
+
+/* voice x's frame now (added to *l, *r) and its step; 1: it crossed LOW */
+static int voice_frame(snd_t *s, snd_voice_t *x, int32_t *l, int32_t *r)
+{
+	if (!(x->ctrl & SV_ON) || (x->ctrl & SV_PAUSE) || !x->avail || !x->len || !s->mem) return 0;
+	int32_t l0, r0, l1, r1;
+	voice_load(s, x, x->pos, &l0, &r0);
+	if (x->avail > 1) voice_load(s, x, (uint16_t)(x->pos + 1 == x->len ? 0 : x->pos + 1), &l1, &r1);
+	else { l1 = l0; r1 = r0; }
+	int32_t f = x->frac >> 1;
+	*l += (int16_t)(l0 + ((int32_t)(int16_t)((l1 - l0) >> 1) * f >> 14));
+	*r += (int16_t)(r0 + ((int32_t)(int16_t)((r1 - r0) >> 1) * f >> 14));
+	uint32_t fr = (uint32_t)x->frac + (x->step ? x->step : 0x10000);
+	x->frac = (uint16_t)fr;
+	if (!(fr >> 16)) return 0;
+	x->pos = (uint16_t)(x->pos + 1 == x->len ? 0 : x->pos + 1);
+	x->avail--;
+	x->played++;
+	return x->low && x->avail + 1 >= x->low && x->avail < x->low;
+}
+
+static int16_t sat16(int32_t v) { return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
+
+/* one 48 kHz frame out: returns the output (L << 16 | R) after the volume; *irq = FIFO threshold or a voice's LOW crossed */
 uint32_t snd_frame(snd_t *s, int *irq)
 {
 	*irq = 0;
-	if (!s->play) return 0;
-	if (!s->count) { s->underrun++; return 0; }
-	uint32_t f = s->fifo[s->head];
-	s->head = (s->head + 1) % SND_FIFO;
-	s->count--;
-	if (s->thresh && s->count + 1 >= s->thresh && s->count < s->thresh) *irq = 1;
-	int16_t l = snd_scale((int16_t)(f >> 16), s->vol), r = snd_scale((int16_t)f, s->vol);
-	return (uint32_t)(uint16_t)l << 16 | (uint16_t)r;
+	int32_t l = 0, r = 0;
+	if (s->play) {
+		if (!s->count) s->underrun++;
+		else {
+			uint32_t f = s->fifo[s->head];
+			s->head = (s->head + 1) % SND_FIFO;
+			s->count--;
+			if (s->thresh && s->count + 1 >= s->thresh && s->count < s->thresh) *irq = 1;
+			l = (int16_t)(f >> 16); r = (int16_t)f;
+		}
+	}
+	for (int v = 0; v < SND_VOICES; v++)
+		if (voice_frame(s, &s->v[v], &l, &r)) { s->vstat |= (uint8_t)(1 << v); *irq = 1; }
+	int16_t L = snd_scale(sat16(l), s->vol), R = snd_scale(sat16(r), s->vol);
+	return (uint32_t)(uint16_t)L << 16 | (uint16_t)R;
 }
 
 /* ---------------------------------------------------------------- in the machine */

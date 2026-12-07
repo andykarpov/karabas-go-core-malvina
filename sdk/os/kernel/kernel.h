@@ -158,6 +158,7 @@ void k_schedule(void);                  /* entry.S, with interrupts masked */
 void k_idle(void);                      /* entry.S: stop until an interrupt, masked again after it */
 int32_t k_call(void);                   /* entry.S: TRAP #0 from user mode */
 void k_irq(uint32_t level);             /* entry.S: an interrupt (user mode or nested) */
+void __mv_snd_proc_end(mv_tid_t proc);  /* os/snd: a process ends, before its memory goes: its sound voices off */
 void k_driver_irq(uint16_t st);         /* the drivers' part of an interrupt (drv.c: disk; О4: input ...) */
 int32_t k_super_signal(uint32_t *a);    /* entry.S: mv_signal from supervisor mode */
 void k_exception(uint32_t vector);      /* entry.S: an exception in user mode */
