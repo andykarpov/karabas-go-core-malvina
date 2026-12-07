@@ -230,6 +230,11 @@ static const char *sel_of(int id)
 static int sel_is(int id, const char *want) { const char *g = sel_of(id); if (strcmp(g, want)) say("  selected %s, want %s\n", g, want); return !strcmp(g, want); }
 static void click(int x, int y) { point(P.in.x + x, P.in.y + y, 1, 0); point(P.in.x + x, P.in.y + y, 0, 0); quiet(30); }
 static void mod_click(const char *mod, int x, int y) { char b[16]; snprintf(b, sizeof b, "%s", mod); keys(b); click(x, y); snprintf(b, sizeof b, "%su", mod); keys(b); settle(); }
+static int edits(int from, int id)       /* since from: only MV_UI_EDIT of id (a number typed, not a value yet) */
+{
+	for (int k = from; k < P.n; k++) if (P.log[k].id != id || P.log[k].what != MV_UI_EDIT) return 0;
+	return 1;
+}
 static int last(int from, int id, int what, int32_t value)   /* exactly one action since from: this one */
 {
 	for (int t = 0; t < 500 && P.n == from; t++) quiet(1);   /* a key's action may come late (a redraw before it) */
@@ -452,6 +457,11 @@ int32_t k_init_task(void *arg)
 	check("  the wheel up: 2027", last(f, 3, MV_UI_CHANGE, 2027), 1);
 	f = P.n; point(P.in.x + 160, P.in.y + 30, 0, -1); point(P.in.x + 160, P.in.y + 30, 0, -1); settle();
 	check("  the wheel down twice: 2025", cmd(C_GET, 3, 0) == 2025 && P.n == f + 2, 1);
+	cmd(C_FOCUS, 2, 0);                     /* "00" all selected: a letter refused keeps it, End: no room for a third digit */
+	f = P.n; keys("4 4u");
+	keys("77 77u 36 36u");
+	check("  a letter over the selected: refused, the text kept", P.n == f && cmd(C_GET, 2, 0) == 0, 1);
+	f = P.n; check("  mv_ui_set of the same value: no action", cmd(C_SET, 2, 0), 0);
 	cmd(C_FOCUS, 4, 0);
 	f = P.n; keys("34 34u");                /* "5" over all selected */
 	check("  typed 5: 5", last(f, 4, MV_UI_CHANGE, 5), 1);
@@ -461,14 +471,16 @@ int32_t k_init_task(void *arg)
 	check("  PgDn: -4", last(f, 4, MV_UI_CHANGE, -4), 1);
 	f = P.n; keys("78 78u");
 	check("  PgDn: clamped to -12", last(f, 4, MV_UI_CHANGE, -12), 1);
-	f = P.n; keys("45 45u 31 31u");          /* "-2" over all selected */
+	f = P.n; keys("45 45u");                /* "-" over all selected: typed, no value */
+	check("  typed -: MV_UI_EDIT", P.n == f + 1 && edits(f, 4), 1);
+	f = P.n; keys("31 31u");
 	check("  typed -2: -2", last(f, 4, MV_UI_CHANGE, -2) && cmd(C_GET, 4, 0) == -2, 1);
 	f = P.n; keys("39 39u");                /* "-20": out of the range: kept -2 */
-	check("  typed -20: no action, -2 kept", P.n == f && cmd(C_GET, 4, 0) == -2, 1);
+	check("  typed -20: MV_UI_EDIT, -2 kept", P.n == f + 1 && edits(f, 4) && cmd(C_GET, 4, 0) == -2, 1);
 	keys("39 39u");                         /* a third digit: refused */
 	cmd(C_FOCUS, 3, 0);
 	f = P.n; keys("42 42u 42u 42 42u 34 34u");   /* BS: all gone, then "5": not in the range */
-	check("  the year: typed 5: no action", P.n == f && cmd(C_GET, 3, 0) == 2025, 1);
+	check("  the year: typed 5: MV_UI_EDIT only", P.n > f && edits(f, 3) && cmd(C_GET, 3, 0) == 2025, 1);
 	keys("42 42u 4 4u");                    /* BS, a (refused) */
 	keys("30 30u 38 38u 38 38u 34 34u");    /* 1995 */
 	check("  the year typed 1995", cmd(C_GET, 3, 0), 1995);

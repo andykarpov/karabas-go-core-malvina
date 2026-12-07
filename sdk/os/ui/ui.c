@@ -871,7 +871,7 @@ mv_err_t mv_ui_set(mv_ui_t *u, int32_t id, int32_t value)
 	struct el *e = get(u, id);
 	if (!e) return MV_EINVAL;
 	int32_t v = clampv(e, value);
-	if (v == e->value && (e->kind == MV_UI_PROGRESS || e->kind == MV_UI_CHECK)) return 0;   /* the same: not drawn */
+	if (v == e->value && (e->kind == MV_UI_PROGRESS || e->kind == MV_UI_CHECK || e->kind == MV_UI_NUMBER)) return 0;   /* the same: not drawn (a number: what is typed kept) */
 	if (e->kind == MV_UI_RADIO && v) radio_on(u, id - 1);
 	e->value = v;
 	if (MULTI(e)) { mk_range(e, v, v); e->anchor = v; }   /* OS-API 61 с: only it */
@@ -1381,7 +1381,7 @@ static int key_el(mv_ui_t *u, struct el *e, uint32_t k, uint32_t mods, struct mv
 		if (!ch) { e->cur = c; if (!shift) e->anchor = c; }
 		if (e->kind == MV_UI_FIELD) field_scroll(u, e);
 		redraw(u, i);
-		if (e->kind == MV_UI_NUMBER) return ch && num_parse(e) ? act(a, i, MV_UI_CHANGE, e->value) : 0;
+		if (e->kind == MV_UI_NUMBER) return !ch ? 0 : num_parse(e) ? act(a, i, MV_UI_CHANGE, e->value) : act(a, i, MV_UI_EDIT, 0);
 		return ch ? act(a, i, MV_UI_EDIT, 0) : 0;
 	}
 	}
@@ -1821,17 +1821,20 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 		if (u->focus < 0) return 0;
 		struct el *e = &u->e[u->focus];
 		if (!TEXTUAL(e) || (e->flags & MV_UI_OFF) || ev->ch < 0x20 || (ev->mods & (MV_MOD_CTRL | MV_MOD_GUI))) return 0;
-		if (e->kind == MV_UI_NUMBER) {  /* digits, '-' first when min < 0; no more than max's digits */
+		if (e->kind == MV_UI_NUMBER) {  /* digits, '-' first when min < 0; no more than max's digits; refused: the text as it was */
+			char was[16];
+			int32_t wc = e->cur, wa = e->anchor;
+			memcpy(was, e->text, sizeof was);
 			sel_cut(e);
 			int32_t len = (int32_t)strlen(e->text), digs = len - (e->text[0] == '-');
-			int ok = (ev->ch >= '0' && ev->ch <= '9' && digs < num_digits(e)) || (ev->ch == '-' && e->min < 0 && e->cur == 0 && e->text[0] != '-');
-			if (ok) {
-				memmove(e->text + e->cur + 1, e->text + e->cur, (size_t)(len - e->cur + 1));
-				e->text[e->cur++] = (char)ev->ch;
-				e->anchor = e->cur;
-			}
+			int ok = (ev->ch >= '0' && ev->ch <= '9' && digs < num_digits(e) && !(e->cur == 0 && e->text[0] == '-')) ||
+			         (ev->ch == '-' && e->min < 0 && e->cur == 0 && e->text[0] != '-');
+			if (!ok) { memcpy(e->text, was, sizeof was); e->cur = wc; e->anchor = wa; return 0; }
+			memmove(e->text + e->cur + 1, e->text + e->cur, (size_t)(len - e->cur + 1));
+			e->text[e->cur++] = (char)ev->ch;
+			e->anchor = e->cur;
 			redraw(u, u->focus);
-			return ok && num_parse(e) ? act(a, u->focus, MV_UI_CHANGE, e->value) : 0;
+			return num_parse(e) ? act(a, u->focus, MV_UI_CHANGE, e->value) : act(a, u->focus, MV_UI_EDIT, 0);   /* EDIT: typed, not a value yet */
 		}
 		char b[4];
 		uint32_t c = ev->ch;

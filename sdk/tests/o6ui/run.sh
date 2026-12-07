@@ -12,7 +12,7 @@ trap 'rm -r -- "${T:?}"' EXIT
 passes() {   # $1 = .mvx: exactly one "O6UI END 0 WRONG", no WRONG line, the kernel halts, no panic; the frames right
 	cp "$O4/font.img" "$T/font.img"
 	rm -f -- "$T"/u*_000.png
-	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/font.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/o6ui_out.txt" 2>&1) || true
+	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/font.img" --frames 3500 --quiet --debug-fifo 8 > "$O4/o6ui_out.txt" 2>&1) || true
 	local o=$O4/o6ui_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$' "$o" && [ "$(grep -c '^O6UI END' "$o")" = 1 ] \
 		&& grep -qx 'O6UI END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
@@ -81,8 +81,10 @@ mutant "NUMBER: no zeros to max's digits"    ui/ui.c 's/} while (a || n < d);/} 
 mutant "NUMBER: not clamped"                  ui/ui.c 's/return v < e->min ? e->min : v > e->max ? e->max : v; }/return v; }/'
 mutant "NUMBER: the wheel the other way"      ui/ui.c 's/return num_step(u, e, ev->dy, a);/return num_step(u, e, -ev->dy, a);/'
 mutant "NUMBER: no repeat while held"         ui/ui.c 's/if (e->kind == MV_UI_NUMBER) return num_step(u, e, u->ar_pp == 1 ? 1 : -1, a);/if (e->kind == MV_UI_NUMBER) return 0;/'
-mutant "NUMBER: any count of digits"          ui/ui.c 's/digs < num_digits(e))/1)/'
+mutant "NUMBER: any count of digits"          ui/ui.c 's/digs < num_digits(e) \&\&/1 \&\&/'
 mutant "NUMBER: PgUp \/ PgDn by 1"             ui/ui.c 's/k == K_PGUP ? 10 : -10/k == K_PGUP ? 1 : -1/'
 mutant "NUMBER: the text kept on leaving"     ui/ui.c 's/if (o->kind == MV_UI_NUMBER) num_text(o);/(void)0;/'
 mutant "NUMBER: a letter typed"               ui/ui.c "s/(ev->ch >= '0' \&\& ev->ch <= '9' \&\&/(ev->ch >= '0' \&\&/"
+mutant "NUMBER: a refused key cuts the selected" ui/ui.c 's/if (!ok) { memcpy(e->text, was, sizeof was); e->cur = wc; e->anchor = wa; return 0; }/if (!ok) { redraw(u, u->focus); return 0; }/'
+mutant "NUMBER: no MV_UI_EDIT when typed"     ui/ui.c 's/: act(a, u->focus, MV_UI_EDIT, 0);   \/\* EDIT/: 0;   \/* EDIT/'
 echo "o6ui: $n mutants caught"
