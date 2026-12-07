@@ -894,12 +894,12 @@ CMDTREE := cp mv rm ls find
 CMDMVX := $(addprefix $(O5C)/,$(addsuffix .mvx,$(CMDS)))
 O5MS := tests/o5term
 TERMAPP := apps/term
-$(O5M)/term.mvx: $(TERMAPP)/term.c $(TERMAPP)/vt.c $(TERMAPP)/vt.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/exec.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O5M)/term.mvx: $(TERMAPP)/term.c $(TERMAPP)/icon.png $(TERMAPP)/vt.c $(TERMAPP)/vt.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/exec.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O5M)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(TERMAPP) -c -o $(O5M)/term.o $(TERMAPP)/term.c
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(TERMAPP) -c -o $(O5M)/vt.o $(TERMAPP)/vt.c
 	$(O2LD) -o $(O5M)/term.elf $(OP)/crt0.o $(O5M)/term.o $(O5M)/vt.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(O5M)/term.elf $@ --name Terminal --opens "txt md cfg log ini c h:show lua sh:run" --gui --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(O5M)/term.elf $@ --name Terminal --opens "txt md cfg log ini c h:show lua sh:run" --gui --icon $(TERMAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/locale.imp >/dev/null
 $(O5M)/sessprog.mvx: $(O5MS)/sessprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O5M)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O5M)/sessprog.o $<
@@ -1105,12 +1105,12 @@ importcheck: $(OP)/lt.mvx $(OP)/ltv.mvx tests/o2/importcheck.sh
 .PHONY: o2proc
 # О6.1: /disk/System/Apps.mvx, "Все программы…" (apps/apps; mvx2_info linked in)
 APPSAPP := apps/apps
-$(O4)/apps.mvx: $(APPSAPP)/apps.c os/exec/mvx2info.c os/include/os/mvx2info.h os/wm/desk.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/locale.h os/include/l10n.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/apps.mvx: $(APPSAPP)/apps.c $(APPSAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h os/wm/desk.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/locale.h os/include/l10n.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O4)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/apps.o $<
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/apps_info.o os/exec/mvx2info.c
 	$(O2LD) -o $(O4)/apps.elf $(OP)/crt0.o $(O4)/apps.o $(O4)/apps_info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(O4)/apps.elf $@ --name Programs --gui --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(O4)/apps.elf $@ --name Programs --gui --icon $(APPSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 # О6.2 Files.mvx: the file manager (apps/files; ficons.h, icon.png: docs/sketches/o6_desk.py --icons, committed)
 FILESAPP := apps/files
 FILESSRC := $(FILESAPP)/files.c $(FILESAPP)/ops.c $(FILESAPP)/copy.c $(FILESAPP)/opens.c
@@ -1188,7 +1188,7 @@ $(O4)/o6apps.img: $(O6AS)/mkimg.sh $(O4)/apps.mvx $(O4)/icon_paint.mvx $(O4)/ico
 apps-mut:
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(APPSAPP) -c -o $(APPS_OUT).o $(APPS_SRC)
 	$(O2LD) -o $(APPS_OUT).elf $(OP)/crt0.o $(APPS_OUT).o $(O4)/apps_info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(APPS_OUT).elf $(APPS_OUT).mvx --name Programs --gui --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(APPS_OUT).elf $(APPS_OUT).mvx --name Programs --gui --icon $(APPSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 o6apps: $(O4)/o6apps.mvx $(O4)/o6apps.img $(EMU) $(O6AS)/appscheck.py $(O4US)/uicheck.py $(O4KS)/deskcheck.py $(O4FS)/mvfdraw.py
 	@$(O6AS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/appsmain.o $(O4)/appsblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/o6apps.img "$(MAKE) -s -C $(CURDIR) apps-mut"

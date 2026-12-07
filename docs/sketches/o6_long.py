@@ -4,6 +4,7 @@ the approved look (o6_desk.py's desktop, Dock, top bar):
     o6-long.png   Alt+Tab with more programs than its 7 cells (A now, B arrows, C smaller cells); the Dock longer
                   than the screen (A now, B smaller icons, C arrows); Terminal's and Programs' icons; the sign's fill
     python3 docs/sketches/o6_long.py  ->  docs/sketches/o6-long.png
+    python3 docs/sketches/o6_long.py --icons  ->  sdk/apps/term/icon.png, sdk/apps/apps/icon.png (committed)
 What the emulator showed (tests/o6long, 2026-12-07): 16 copies of Clock run (the 17th: no memory), the Dock holds
 them; the sign's Programs submenu with 40 programs scrolls (OS-API 61, done); Alt+Tab shows 7 of 16, no sign of more.
 """
@@ -244,5 +245,14 @@ def sign_both():
     return b
 
 
+def emit_icons(root):
+    """the approved icons (o6-long.png) as the programs' own 48 x 48 (mkmvx2 --icon; wm halves them for the Dock)"""
+    icon('term', 48).save(os.path.join(root, 'sdk', 'apps', 'term', 'icon.png'))
+    icon('apps', 48).save(os.path.join(root, 'sdk', 'apps', 'apps', 'icon.png'))
+
+
 if __name__ == '__main__':
-    main()
+    if sys.argv[1:] == ['--icons']:
+        emit_icons(os.path.join(HERE, '..', '..'))
+    else:
+        main()
