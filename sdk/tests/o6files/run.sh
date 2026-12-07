@@ -26,8 +26,8 @@ passes() {   # $1 = image: exactly one "O6FILES END 0 WRONG", the kernel halts, 
 
 passes "$IMG" || { grep -v ' ok$' "$O4/files_out.txt" | grep -v '^EMU '; cat "$O4/files_frame.txt" 2>/dev/null; rm -rf -- "${O4:?}/files_fail"; mkdir -p "$O4/files_fail"; cp "$T"/*.png "$O4/files_fail/" 2>/dev/null; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6files: FAILED (frames: $O4/files_fail)"; exit 1; }
 grep -c ' ok$' "$O4/files_out.txt" | sed 's/^/o6files: /; s/$/ checks ok/'
-for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done; for k in d1 d2 f9 q1 c1 c2 p1; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done
-echo "o6files: frames to look at: $O4/files_look1.png .. 8, files_look2t.png (the tooltip), files_open1.png .. 3 (hello.lua, readme.txt, data.bin), files_d1 / d2 / f9 / q1.png (the dialogs, the trash, emptied?), files_c1 / c2 / p1.png (taken: 3 buttons, with the check box, «Копирование»)"
+for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done; for k in d1 d2 f9 q1 c1 c2 p1 f10 e1 e2; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done
+echo "o6files: frames to look at: $O4/files_look1.png .. 8, files_look2t.png (the tooltip), files_open1.png .. 3 (hello.lua, readme.txt, data.bin), files_d1 / d2 / f9 / q1.png (the dialogs, the trash, emptied?), files_c1 / c2 / p1.png (taken: 3 buttons, with the check box, «Копирование»), files_f10.png (the Dock's trash), files_e1 / e2.png (no room, the card out)"
 grep '^cost:' "$O4/files_out.txt" | sed 's/^/o6files: /'
 sed 's/^filescheck/o6files/' "$O4/files_frame.txt"
 
@@ -84,5 +84,6 @@ mutant "the tick ignored"                  files.c 's/(a.value \& MV_UI_CHECKED)
 mutant "never a check box"                 files.c 's/if (cp_more_taken())  /if (0)  /'
 mutant "always a check box"                copy.c 's/^\t\treturn 1;$/\t\treturn 1;/; s/^\treturn 0;\n}\n\/\* the next item/X/; s/^int cp_more_taken(void)  /int cp_more_taken(void) { return 1; }\nint cp_more_taken_(void)  /'
 mutant "the question names the volume"     files.c 's/folder_name(cp_info()->dir), cp_info()->name/folder_name(cp_where()), cp_info()->name/'
+mutant "no room: the error not taken"      copy.c 's/if (w < 0) return fail(w);//; s/if (w != n) return fail(MV_ENOSPC);//'
 mutant "Backspace not up"                 files.c 's/if (e.type == MV_EV_KEY_DOWN \&\& !in_field \&\& e.key == K_BKSP \&\& !e.mods) { up(); continue; }/(void)0;/'
 echo "o6files: $n mutants caught"

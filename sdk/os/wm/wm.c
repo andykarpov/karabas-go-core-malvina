@@ -1054,9 +1054,15 @@ static int32_t restore(int i)
 	return 0;
 }
 static void pin_start(int q);
+static int run_path(const char *p, const char *arg);
+static int sys_have(const char *p);
 static void dock_click(int it)
 {
-	if (it < 0 || it >= napps) return;      /* the trash: nothing yet (the files' program) */
+	if (it == 200) {                        /* the trash: Files on /disk's (О6.2 г, OS-API 61: a program's matter, no new API) */
+		if (sys_have("/disk/Programs/Files.mvx")) run_path("/disk/Programs/Files.mvx", "/disk/.Trash");
+		return;
+	}
+	if (it < 0 || it >= napps) return;
 	if (apps[it].proc) app_raise(apps[it].proc);
 	else pin_start(apps[it].pin);           /* a pin not running: started */
 }
@@ -1837,6 +1843,7 @@ static void sys_open(void)
 	__mv_wm_sys_us = SYS_US - t0;
 }
 mv_tid_t __mv_wm_sys_last;              /* the last program started from it (the tests) */
+const char *__mv_wm_sys_arg;            /* its argument (the tests) */
 int32_t __mv_wm_sys_started;            /* programs started by the server: the sign's menu, the Dock (the tests) */
 #define RUNS 8
 static char sys_run_path[RUNS][48];     /* the tasks' paths (a ring: a task copies its own before the next) */
@@ -1850,7 +1857,7 @@ static int32_t sys_run(void *arg)
 	const char *av[3] = { p, sys_run_arg[k], 0 };
 	struct mv_exec x = { sizeof x, p, av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 	int32_t r = mv_exec(&x);
-	if (r > 0) __mv_wm_sys_last = r;
+	if (r > 0) { __mv_wm_sys_last = r; __mv_wm_sys_arg = sys_run_arg[k]; }
 	sys_run_tid[k] = r > 0 ? r : 0;
 	return r < 0 ? r : 0;
 }

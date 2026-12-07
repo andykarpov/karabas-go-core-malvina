@@ -150,6 +150,9 @@ static int count_of(const char *dir)    /* its entries (not . / ..), -1: none */
 	return n;
 }
 static mv_tid_t files;
+extern mv_tid_t __mv_wm_sys_last;
+extern const char *__mv_wm_sys_arg;
+static int alert1(void) { return ALERT(); }
 /* slice 4 */
 static void go_path(const char *p)      /* the path field: all of it replaced by p (a-z 0-9 / . _ space), Enter */
 {
@@ -614,8 +617,58 @@ int32_t k_init_task(void *arg)
 	quiet(300);
 	check_s("  all replaced", slurp("/ram/m/x3.txt"), "new\n");
 	files_focused();
+
+	/* slice 5: no room on the target; a card taken out while copied to */
+	{
+		struct mv_volume v = { .size = sizeof v };
+		static uint8_t z[8192];
+		uint64_t want = mv_volume_info(3, &v) == 0 && v.free_bytes > 600 * 1024 ? v.free_bytes - 512 * 1024 : 0, put = 0;
+		int32_t fd = mv_open("/ram/fill.bin", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+		while (fd >= 0 && put < want && mv_write(fd, z, sizeof z) == sizeof z) put += sizeof z;
+		if (fd >= 0) mv_close(fd);
+	}
+	go_path("/disk/cp");                    /* 0 dir, 1 m, 2 to, 3 big.bin */
+	row(3); COPY();
+	go_path("/ram/m");
+	PASTE();
+	check("1 MB to /ram with 0.5 MB free: an alert (нет места)", wait_for(alert1, 1, 8000) && !PROG(), 1);
+	point(790, 300, 0); quiet(300); say("EMU SHOTS 1 e1\n"); quiet(100);
+	keys("41 41u");
+	alert_wait(0);
+	check("  the half-copied file deleted", there("/ram/m/big.bin"), 0);
+	mv_unlink("/ram/fill.bin");
+	files_focused();
+	say("EMU MEDIA sd2 insert\n");
+	quiet(1200);
+	click(60, 88);                          /* SD2 */
+	PASTE();
+	check("1 MB to SD2: «Копирование»", wait_for(prog, 1, 5000), 1);
+	say("EMU MEDIA sd2 eject\n");          /* the card out while copied to */
+	check("  the card out: the window gone, an alert", wait_for(prog, 0, 6000) && wait_for(alert1, 1, 6000), 1);
+	point(790, 300, 0); quiet(300); say("EMU SHOTS 1 e2\n"); quiet(100);
+	keys("41 41u");
+	alert_wait(0);
+	quiet(500);
+	check("  Files still there, back on /disk", __mv_alive(files) && files_at(), 1);
+	files_focused();
 	check_s("a folder from /ram to /disk (cut): copied, the source gone", !there("/ram/dir") ? slurp("/disk/cp/to/dir/sub/two.txt") : "/ram/dir still there", "two\n");
 	check("Files still there", __mv_alive(files), 1);
+
+	/* step г: the Dock's trash opens Files on /disk/.Trash */
+	mv_tid_t was = __mv_wm_sys_last;
+	point(420, 580, 1); point(420, 580, 0);
+	for (int k = 0; k < 300 && __mv_wm_sys_last == was; k++) quiet(10);
+	for (int k = 0; k < 300 && !files_at(); k++) quiet(10);
+	quiet(800);
+	check_s("the Dock's trash: Files started on /disk/.Trash", __mv_wm_sys_last != was && __mv_alive(__mv_wm_sys_last) && __mv_wm_sys_arg ? __mv_wm_sys_arg : "?", "/disk/.Trash");
+	point(790, 300, 0);
+	quiet(200);
+	say("EMU SHOTS 1 f10\n");
+	quiet(100);
+	keys("224 26 26u 224u");                /* Ctrl+W: that one */
+	for (int k = 0; k < 300 && __mv_alive(__mv_wm_sys_last); k++) quiet(10);
+	check("  Ctrl+W: it ended, the first one still there", !__mv_alive(__mv_wm_sys_last) && __mv_alive(files), 1);
+	quiet(300);
 
 	keys("224 26 26u 224u");                /* Ctrl+W */
 	for (int k = 0; k < 300 && __mv_alive(files); k++) quiet(10);

@@ -552,7 +552,7 @@ static int sel_name(char *o)            /* the selected entry's name: 1, 0 none 
 static void say_err(const char *what, const char *name, int32_t r)
 {
 	char b[FPATH + 96];
-	const char *why = r == MV_ENOSPC ? "нет места" : r == MV_EACCES || r == MV_EPERM ? "нет доступа" : r == MV_ENOMEDIUM ? "нет носителя"
+	const char *why = r == MV_ENOSPC ? "нет места" : r == MV_EACCES || r == MV_EPERM ? "нет доступа" : r == MV_ENOMEDIUM ? "карту вынули"
 	                : r == MV_ENOTEMPTY ? "папка не пуста" : "ошибка";
 	snprintf(b, sizeof b, "«%s»: %s — %s.", name, what, why);
 	say_ok("Файлы", b);
@@ -708,6 +708,7 @@ static void answered(int32_t button)
 		if (r < 0) say_err("не очищается", "Корзина", r);
 		if (in_a_trash(cur)) go(q_trash, 0, 0);
 	}
+	vol_read();                             /* the free space: deleted for good, moved */
 }
 
 /* ---------------------------------------------------------------- slice 4: copy / move (OS-API 61 з; sketch o6-files.png D, o6-files-dlg.png C)
@@ -717,7 +718,7 @@ static void answered(int32_t button)
 #define PW 378                          /* the progress window's content (380 x 150 with its frame) */
 #define PH 124
 #define SHOW_US 400000
-static struct { mv_win_t *w; mv_ui_t *u; int32_t what, name, bar, cancel; uint64_t t0, drawn; int move; } P;
+static struct { mv_win_t *w; mv_ui_t *u; int32_t what, name, bar, cancel; uint64_t t0, drawn; int move; char src[FPATH]; } P;
 static int32_t c_id = -1;               /* the question "заменить?" */
 static void clip_put(int move)
 {
@@ -785,6 +786,8 @@ static void job_end(int32_t r)          /* done / stopped: the window gone, the 
 	strcpy(top, cp_top()); strcpy(where, cp_where());
 	prog_close();
 	vol_read();                             /* the free space changed */
+	int vs = vol_of(P.src), vd = vol_of(where);   /* a medium gone meanwhile: said so (fs gives an I/O error) */
+	if (r < 0 && r != CP_EINTO && ((vs >= 0 && vknown[vs] && !(vinfo[vs].flags & MV_VOL_PRESENT)) || (vd >= 0 && vknown[vd] && !(vinfo[vd].flags & MV_VOL_PRESENT)))) r = MV_ENOMEDIUM;
 	if (r < 0 && r != CP_EINTO) { const struct cp_info *i = cp_info(); say_err(P.move ? "не переносится" : "не копируется", i->name ? i->name : top, r); }
 	if (r == CP_EINTO) { snprintf(b, sizeof b, "«%s» не %s в саму себя.", top, P.move ? "переносится" : "копируется"); say_ok("Файлы", b); }
 	if (!strcasecmp(where, cur) || r < 0) go(cur, 0, !strcasecmp(where, cur) ? top : 0);
@@ -833,6 +836,7 @@ static void paste(void)
 			return;
 		}
 	}
+	strcpy(P.src, src);
 	int32_t r = cp_start(src, cur, move);
 	if (r < 0) { job_end(r); return; }
 	P.t0 = mv_time_us();
