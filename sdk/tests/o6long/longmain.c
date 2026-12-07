@@ -1,5 +1,6 @@
-/* О6.4 o6long (a look first, no references yet): many programs at once - the Dock, the sign's Programs submenu,
- * Alt+Tab - with NPROG copies of Clock on o6apps' disk (tests/o6long/run.sh adds them). */
+/* О6.4 o6long: many programs at once on o6apps' disk with Clock copied (tests/o6long/run.sh): 10 of them pinned
+ * (dock.cfg) and NPROG running - the Dock with 26 programs in icons 16 a step 24 (o6-long.png B; longcheck.py draws
+ * its rows again); frames to look at: the sign's Programs submenu (40 programs, scrolled), Alt+Tab (16). */
 #ifndef NPROG
 #define NPROG 16
 #endif
@@ -72,17 +73,22 @@ int32_t k_init_task(void *arg)
 	quiet(200);
 	char p[64];
 	int n = 0;
+	static mv_tid_t tid[NPROG];
 	for (int k = 1; k <= NPROG; k++) {
 		snprintf(p, sizeof p, "/disk/Programs/Clock%d.mvx", k);
 		mv_tid_t t = start(p);
-		if (t > 0) n++;
+		if (t > 0) tid[n++] = t;
 		else say("%s: %ld\n", p, (long)t);
 		quiet(150);
 	}
 	check("the programs started", n, NPROG);
 	quiet(1500);
 	point(790, 300, 0);
-	shot("l1");                             /* the Dock with them all */
+	extern const int *const __mv_wm_napps;
+	check("the Dock: 10 pins + 16 running = 26 programs", *__mv_wm_napps, 26);
+	say("DESKCLOCK 00:00\nDESKBAR -\n");
+	say("LONGDOCK l1 %d 10\n", *__mv_wm_napps);   /* the programs, the first ones pinned (not running: no dot) */
+	shot("l1");                             /* the Dock with them all: icons 16, a step 24 (О6.4, o6-long.png B) */
 	click(16, 10);
 	check("the sign's menu", __mv_wm_menu_open(), 3);
 	click(60, 71);                          /* Programs >: its submenu */
@@ -94,6 +100,8 @@ int32_t k_init_task(void *arg)
 	shot("l3");                             /* Alt+Tab */
 	say("EMU KEYS 226u\n"); quiet(300);
 	quiet(1500);                            /* the shots taken before the end */
+	for (int k = 0; k < n; k++) { mv_task_kill(tid[k]); int32_t code; mv_proc_wait(tid[k], &code, 2000000); }
+	quiet(200);
 	say("O6LONG END %d WRONG\n", bad);
 	__mv_wm_quit(0);
 	__mv_fs_quit();

@@ -52,6 +52,21 @@ def fill_a(ref, x, y, w, h, c, a):
         d[..., ch] = ((s * k + dv * (256 - k)) >> 8) >> sh
 
 
+def third48(ic):
+    """wm's small Dock icon (О6.4): the 48 x 48 ARGB4444 by 3 x 3 (alpha the mean, a colour the alpha-weighted mean)"""
+    out = np.zeros((16, 16), np.int32)
+    for y in range(16):
+        for x in range(16):
+            q = ic[3 * y:3 * y + 3, 3 * x:3 * x + 3].flatten()
+            a = q >> 12 & 15
+            sa = int(a.sum())
+            if not sa:
+                continue
+            c = [int(((q >> sh & 15) * a).sum()) for sh in (8, 4, 0)]
+            out[y, x] = (sa + 4) // 9 << 12 | (c[0] + sa // 2) // sa << 8 | (c[1] + sa // 2) // sa << 4 | (c[2] + sa // 2) // sa
+    return out
+
+
 def half48(ic):
     """wm's Dock icon of a program: its 48 x 48 ARGB4444 halved (each 2 x 2: alpha the mean, a colour the
     alpha-weighted mean, both rounded)"""
@@ -106,7 +121,10 @@ def desk(ref, D, IC, fonts, val, titles=None):
     ref[564:596] = strip
     napps = int(val['DESKDOCK'][0])         # correction 54: minimised windows go into their program's icon
     n = napps + 1
-    w = 8 + 32 * n + 8 + 8                 # О4.8: 32 high, icons 24 (sketch o4-dock-small.png A); О6.1: margins 8, the line in an 8 gap
+    p = 32 if n <= 24 else 24              # О6.4 (o6-long.png B): more than 24 items - icons 16 a step 24, over 32 cut
+    n = min(n, 776 // p)
+    ic, off, top = (24, 4, 3) if p == 32 else (16, 4, 7)
+    w = 8 + p * n + 8 + 8                  # О4.8: 32 high, icons 24 (sketch o4-dock-small.png A); О6.1: margins 8, the line in an 8 gap
     x0, y = (W - w) // 2, 564
     a = D['DOCK_A']
     fill_a(ref, x0 + 1, y + 1, w - 2, 30, D['DOCK'], a)
@@ -115,17 +133,17 @@ def desk(ref, D, IC, fonts, val, titles=None):
     fill_a(ref, x0 + 1, y + 31, w - 2, 1, D['DOCK'], a)
     fill(ref, x0 + 1, y, w - 2, 1, D['DOCK_LINE'])
     x = x0 + 8
-    own = val.get('DESKICONS')       # a program's own 24 x 24 (its 48 halved, half48) or None: the common one
+    own = val.get('DESKICONS' if p == 32 else 'DESKICONS16')   # a program's own 24 x 24 (half48) / 16 x 16 (third48) or None: the common one
     dots = val.get('DESKDOTS')       # О6.1: a pin not running has no dot (None: all running)
-    for k in range(napps):
-        blend(ref, own[k] if own and own[k] is not None else IC['win'], x + 4, y + 3)
+    for k in range(min(napps, n - 1)):
+        blend(ref, own[k] if own and own[k] is not None else IC['win' if p == 32 else 'win16'], x + off, y + top)
         if dots is None or dots[k]:
-            fill(ref, x + 14, y + 27, 4, 2, D['DOCK_DOT'])
-        x += 32
+            fill(ref, x + p // 2 - 2, y + 27, 4, 2, D['DOCK_DOT'])
+        x += p
     if napps:                       # no programs: no line, only the trash
         fill(ref, x + 4, y + 6, 1, 20, D['DOCK_LINE'])
     x += 8
-    blend(ref, IC['trash'], x + 4, y + 3)
+    blend(ref, IC['trash' if p == 32 else 'trash16'], x + off, y + top)
 
 
 def main():

@@ -49,7 +49,7 @@ mutant "dock.cfg not read"                  wm/wm.c 's/^\t\tpins_load();        
 mutant "the same path pinned twice"         wm/wm.c 's/npins < PIN_MAX \&\& pin_find(v) < 0) {/npins < PIN_MAX) {/'
 mutant "the letters' case matters"          wm/wm.c 's/char x = \*a >= .a. \&\& \*a <= .z. ? (char)(\*a - 32) : \*a, y = \*b >= .a. \&\& \*b <= .z. ? (char)(\*b - 32) : \*b;/char x = *a, y = *b;/'
 mutant "a missing file shown"               wm/wm.c 's/if (pins\[i\].present) { n\[m\].proc = 0;/if (1) { n[m].proc = 0;/'
-mutant "a pin not running with a dot"       wm/wm.c 's/if (apps\[k\].proc) mv_fill(base, \&(mv_rect_t){ (int16_t)(x + 14)/if (1) mv_fill(base, \&(mv_rect_t){ (int16_t)(x + 14)/'
+mutant "a pin not running with a dot"       wm/wm.c 's/if (apps\[k\].proc) mv_fill(base, \&(mv_rect_t){ (int16_t)(x + dock_p/if (1) mv_fill(base, \&(mv_rect_t){ (int16_t)(x + dock_p/'
 mutant "a pin's icon not from its file"     wm/wm.c 's/else if (!apps\[k\].proc \&\& pins\[apps\[k\].pin\].ic)/else if (0)/'
 mutant "a second start while it starts"     wm/wm.c 's/if (k \&\& (sys_run_tid\[k - 1\] < 0 ||/if (0 \&\& (sys_run_tid[k - 1] < 0 ||/'
 mutant "a running pin not in its cell"      wm/wm.c 's/if (q >= 0 \&\& j < pinned) { n\[j\].proc = p;/if (0) { n[j].proc = p;/'

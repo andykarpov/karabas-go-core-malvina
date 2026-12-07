@@ -207,7 +207,8 @@ def emit_c(path):
     out.append('#define DESK_DOCK_A 145                 /* the Dock\'s base over the desktop: mix alpha (A(145) = 146 of 256) */')
     out.append('#define DESK_LABEL_A 116                /* an icon name\'s box: black, A(116) = 116 */')
     out.append('#define DESK_BAR_NAME_X 40              /* the program\'s name in the bar: 8 after the sign\'s 32 (О6.4, o6-long.png) */')
-    for name, kind, n in (('logo', 'logo', 20), ('disk', 'disk', 32), ('win', 'win', 24), ('trash', 'trash', 24), ('win48', 'win', 48), ('sd', 'sd', 32)):
+    for name, kind, n in (('logo', 'logo', 20), ('disk', 'disk', 32), ('win', 'win', 24), ('trash', 'trash', 24), ('win48', 'win', 48), ('sd', 'sd', 32),
+                         ('win16', 'win', 16), ('trash16', 'trash', 16)):   # О6.4: the Dock's small icons (o6-long.png B)
         a = np.asarray(small(icon(kind), n)).astype(np.int32) >> 4
         v = (a[..., 3] << 12) | (a[..., 0] << 8) | (a[..., 1] << 4) | a[..., 2]
         out.append('#define DESK_%s_N %d' % (name.upper(), n))

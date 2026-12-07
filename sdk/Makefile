@@ -117,6 +117,7 @@ check: all $(EMU)
 	@$(MAKE) -s o6files
 	@$(MAKE) -s o6settings
 	@$(MAKE) -s o6en
+	@$(MAKE) -s o6long
 	@$(MAKE) -s o5pipe
 	@$(MAKE) -s o5pty
 	@$(MAKE) -s o5vt
@@ -1169,8 +1170,9 @@ $(O4)/o6long.mvx: tests/o6long/longmain.c tests/o3fs/blobs.S $(O4)/tabpack.pak $
 	$(CC) $(ARCH) -DO2_PACK='"$(O4)/tabpack.pak"' -c -o $(O4)/longblobs.o tests/o3fs/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o6long.elf $(KOBJ) $(O4)/longmain.o $(O4)/longblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o6long.elf $@ --cross $(CROSS) >/dev/null
-o6long: $(O4)/o6long.mvx $(O4)/o6apps.img $(O4)/icon_clock.mvx $(EMU) tests/o6long/run.sh
-	@tests/o6long/run.sh $(O4) $(EMU) $(O4)/o6long.mvx $(O4)/o6apps.img $(O4)/icon_clock.mvx 30
+o6long: $(O4)/o6long.mvx $(O4)/o6apps.img $(O4)/icon_clock.mvx $(EMU) tests/o6long/run.sh tests/o6long/longcheck.py $(O4KS)/deskcheck.py
+	@tests/o6long/run.sh $(O4) $(EMU) $(O4)/o6long.mvx $(O4)/o6apps.img $(O4)/icon_clock.mvx $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/longmain.o $(O4)/longblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6long
 # О6.1 o6apps: "Все программы…" (tests/o6apps); apps-mut: Apps.mvx from APPS_SRC into APPS_OUT.mvx (its mutants)
 O6AS    := tests/o6apps

@@ -743,7 +743,7 @@ static void deco_hot(void)
 #define DISK_X (SW - 44)                /* the volume's icon: its middle; its top at y 40 */
 static int desk_on;
 static mv_surface_t *base, *strip, *icons;   /* strip: the gradient under the Dock, kept; icons: ARGB4444 */
-enum { IC_LOGO = 0, IC_DISK = 20, IC_WIN = 52, IC_TRASH = 76, IC_SD = 100 };   /* rows of 'icons' (40 wide) */
+enum { IC_LOGO = 0, IC_DISK = 20, IC_WIN = 52, IC_TRASH = 76, IC_SD = 100, IC_WIN16 = 132, IC_TRASH16 = 148 };   /* rows of 'icons' (40 wide) */
 extern volatile uint32_t __mv_fs_media;  /* fs (О6.2): the volumes with a medium, bit id - 1 */
 static uint32_t sd2_shown;              /* SD2's icon on the desktop */
 static mv_font_t *f_r13, *f_b12, *f_r12;
@@ -758,7 +758,7 @@ const int *const __mv_wm_napps = &napps;
 /* О6.1 (OS-API 61): the programs pinned in the Dock, /disk/System/Settings/dock.cfg ("pin = <path>" a line, the server writes it) */
 static struct pin {
 	char path[48], name[32];
-	mv_surface_t *ic;               /* 24 x 24 ARGB4444 from the file's 48 x 48 (as a running one's), 0: the common icon */
+	mv_surface_t *ic;               /* 24 x 40 ARGB4444 from the file's 48 x 48 (as a running one's): the 24 x 24, under it the 16 x 16; 0: the common icon */
 	uint8_t present;                /* the file is an MVX2 program (a missing one stays in dock.cfg, not shown) */
 	uint8_t start;                  /* started from the Dock: its slot in sys_run_tid + 1 (no second start until its window) */
 } pins[PIN_MAX];
@@ -770,16 +770,19 @@ static uint8_t minis[WMAX];             /* minimised windows, in the order they 
                                          * program's icon brings the last one back) */
 static int nmini;
 static int32_t dock_x0, dock_w, dock_n; /* as drawn: its left, width, items drawn (apps, the trash) */
+static int32_t dock_p = ITEM;           /* О6.4 (o6-long.png B): its step, 24 (icons 16) when 32 do not fit */
 uint32_t __mv_wm_desk_us;               /* the last redraw of the bar / the Dock into base (the tests) */
 int32_t __mv_wm_clock_delta;            /* the tests: added to mv_clock (a fixed time on the frame) */
 
 /* the programs' own icons (MVX2, correction 52): copied from the program's memory once, kept while it has a
- * window; a 48 x 72 ARGB4444 surface, the 48 x 48 at row 0 (Alt+Tab), at row 48 the Dock's 24 x 24: the 48
- * halved (each 2 x 2: alpha their mean, a colour the alpha-weighted mean, rounded). s 0: the common one. */
+ * window; a 48 x 88 ARGB4444 surface, the 48 x 48 at row 0 (Alt+Tab), at row 48 the Dock's 24 x 24: the 48
+ * halved (each 2 x 2: alpha their mean, a colour the alpha-weighted mean, rounded); at row 72 the full Dock's
+ * 16 x 16 (О6.4): the 48 by 3 x 3 the same way. s 0: the common one. */
 const uint8_t *__mv_proc_icon(mv_tid_t p);
 static struct { mv_tid_t proc; mv_surface_t *s; } ics[WMAX];
 static uint8_t ic_tmp[MVX2_ICON_BYTES];
 static void half24(const uint8_t *ic, uint8_t *h);
+static void third16(const uint8_t *ic, uint8_t *h);
 static mv_surface_t *app_icon(mv_tid_t p)
 {
 	int free_k = -1;
@@ -793,11 +796,13 @@ static mv_surface_t *app_icon(mv_tid_t p)
 	if (src) for (uint32_t i = 0; i < MVX2_ICON_BYTES; i++) ic_tmp[i] = src[i];
 	mv_permit();
 	mv_surface_t *s = 0;
-	if (src && (s = mv_surface_new(48, 72, MV_FMT_ARGB4444, MV_SURF_CLEAR)) != 0) {
+	if (src && (s = mv_surface_new(48, 88, MV_FMT_ARGB4444, MV_SURF_CLEAR)) != 0) {
 		mv_put(s, 0, 0, ic_tmp, 48, 48, 96, MV_FMT_ARGB4444);
-		uint8_t *h = ic_tmp + 48 * 48 * 2;      /* the 40 x 40's place: the Dock's 24 x 24 made there */
+		uint8_t *h = ic_tmp + 48 * 48 * 2;      /* the 40 x 40's place: the Dock's 24 x 24 and 16 x 16 made there */
 		half24(ic_tmp, h);
 		mv_put(s, 0, 48, h, 24, 24, 48, MV_FMT_ARGB4444);
+		third16(ic_tmp, h + 24 * 24 * 2);
+		mv_put(s, 0, 72, h + 24 * 24 * 2, 16, 16, 32, MV_FMT_ARGB4444);
 	}
 	ics[free_k].proc = p; ics[free_k].s = s;
 	return s;
@@ -816,6 +821,21 @@ static void half24(const uint8_t *ic, uint8_t *h)   /* a 48 x 48 ARGB4444 (big-e
 				if (sa) v = (sa + 2) / 4 << 12 | (sc[0] + sa / 2) / sa << 8 | (sc[1] + sa / 2) / sa << 4 | (sc[2] + sa / 2) / sa;
 				h[(y * 24 + x) * 2] = (uint8_t)(v >> 8); h[(y * 24 + x) * 2 + 1] = (uint8_t)v;
 			}
+}
+static void third16(const uint8_t *ic, uint8_t *h)   /* a 48 x 48 ARGB4444 (big-endian) by 3 x 3 into 16 x 16 */
+{
+	for (int y = 0; y < 16; y++)
+		for (int x = 0; x < 16; x++) {
+			uint32_t sa = 0, sc[3] = { 0, 0, 0 };
+			for (int k = 0; k < 9; k++) {
+				const uint8_t *q = ic + ((3 * y + k / 3) * 48 + 3 * x + k % 3) * 2;
+				uint32_t a = q[0] >> 4;
+				sa += a; sc[0] += (q[0] & 15) * a; sc[1] += (q[1] >> 4) * a; sc[2] += (q[1] & 15) * a;
+			}
+			uint32_t v = 0;
+			if (sa) v = (sa + 4) / 9 << 12 | (sc[0] + sa / 2) / sa << 8 | (sc[1] + sa / 2) / sa << 4 | (sc[2] + sa / 2) / sa;
+			h[(y * 16 + x) * 2] = (uint8_t)(v >> 8); h[(y * 16 + x) * 2 + 1] = (uint8_t)v;
+		}
 }
 static void icon_drop(mv_tid_t p)       /* its last window gone: its icon too */
 {
@@ -922,10 +942,12 @@ static void label_at(int32_t cx, int32_t y, const char *s)   /* an icon's name: 
 static void dock_draw(void)             /* the Dock: a program each (a dot: running; its windows minimised into it), a line, the trash */
 {
 	mv_copy(base, 0, DOCK_Y, strip, &(mv_rect_t){ 0, 0, SW, DOCK_H });
-	int32_t n = napps + 1, max = (SW - 2 * DOCK_M - DOCK_G) / ITEM;   /* more than fit: the last ones not shown (later: scrolled) */
-	if (n > max) n = max;
+	int32_t n = napps + 1, room = SW - 2 * DOCK_M - DOCK_G;
+	dock_p = n > room / ITEM ? 24 : ITEM;   /* О6.4: more than 24 items - icons 16 a step 24; more than 32: the last ones not shown */
+	int32_t ic = dock_p == ITEM ? 24 : 16, off = (dock_p - ic) / 2, top = 3 + (24 - ic) / 2;
+	if (n > room / dock_p) n = room / dock_p;
 	dock_n = n;
-	dock_w = DOCK_M + ITEM * n + DOCK_G + DOCK_M;
+	dock_w = DOCK_M + dock_p * n + DOCK_G + DOCK_M;
 	dock_x0 = (SW - dock_w) / 2;
 	int32_t x0 = dock_x0, y = DOCK_Y, w = dock_w;
 	mv_color_t a = (mv_color_t)DESK_DOCK_A << 24 | (DESK_DOCK & 0xFFFFFFu);
@@ -935,27 +957,27 @@ static void dock_draw(void)             /* the Dock: a program each (a dot: runn
 	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)(y + DOCK_H - 1), (int16_t)(w - 2), 1 }, a);
 	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)y, (int16_t)(w - 2), 1 }, DESK_DOCK_LINE);
 	int32_t x = x0 + DOCK_M;
-	for (int k = 0; k < napps && k < n - 1; k++, x += ITEM) {
-		mv_surface_t *ic = apps[k].proc ? app_icon(apps[k].proc) : 0;
-		if (ic) mv_blend(base, x + 4, y + 3, ic, &(mv_rect_t){ 0, 48, 24, 24 });
-		else if (!apps[k].proc && pins[apps[k].pin].ic) mv_blend(base, x + 4, y + 3, pins[apps[k].pin].ic, &(mv_rect_t){ 0, 0, 24, 24 });   /* a pin not running: from its file */
-		else icon_at(IC_WIN, DESK_WIN_N, x + 4, y + 3);
-		if (apps[k].proc) mv_fill(base, &(mv_rect_t){ (int16_t)(x + 14), (int16_t)(y + 27), 4, 2 }, DESK_DOCK_DOT);   /* running */
+	for (int k = 0; k < napps && k < n - 1; k++, x += dock_p) {
+		mv_surface_t *s = apps[k].proc ? app_icon(apps[k].proc) : 0;
+		if (s) mv_blend(base, x + off, y + top, s, &(mv_rect_t){ 0, (int16_t)(ic == 24 ? 48 : 72), (int16_t)ic, (int16_t)ic });
+		else if (!apps[k].proc && pins[apps[k].pin].ic) mv_blend(base, x + off, y + top, pins[apps[k].pin].ic, &(mv_rect_t){ 0, (int16_t)(ic == 24 ? 0 : 24), (int16_t)ic, (int16_t)ic });   /* a pin not running: from its file */
+		else icon_at(ic == 24 ? IC_WIN : IC_WIN16, ic, x + off, y + top);
+		if (apps[k].proc) mv_fill(base, &(mv_rect_t){ (int16_t)(x + dock_p / 2 - 2), (int16_t)(y + 27), 4, 2 }, DESK_DOCK_DOT);   /* running */
 	}
 	if (napps) mv_fill(base, &(mv_rect_t){ (int16_t)(x + DOCK_G / 2), (int16_t)(y + 6), 1, DOCK_H - 12 }, DESK_DOCK_LINE);   /* no programs: only the trash */
 	x += DOCK_G;
-	icon_at(IC_TRASH, DESK_TRASH_N, x + 4, y + 3);
+	icon_at(ic == 24 ? IC_TRASH : IC_TRASH16, ic, x + off, y + top);
 	rect_add(&dmg, &(struct brect){ 0, DOCK_Y, SW, DOCK_Y + DOCK_H });
 }
 /* the Dock's item at (x, y): 0 .. napps - 1 a program, 200 the trash, -1 none */
 static int dock_at(int32_t x, int32_t y)
 {
 	if (!desk_on || y < DOCK_Y || y >= DOCK_Y + DOCK_H || x < dock_x0 + DOCK_M || x >= dock_x0 + dock_w - DOCK_M) return -1;
-	int32_t k = (x - dock_x0 - DOCK_M) / ITEM, shown_apps = napps < dock_n - 1 ? napps : dock_n - 1;
+	int32_t k = (x - dock_x0 - DOCK_M) / dock_p, shown_apps = napps < dock_n - 1 ? napps : dock_n - 1;
 	if (k < shown_apps) return (int)k;
-	int32_t x1 = x - dock_x0 - DOCK_M - shown_apps * ITEM - DOCK_G;
+	int32_t x1 = x - dock_x0 - DOCK_M - shown_apps * dock_p - DOCK_G;
 	if (x1 < 0) return -1;
-	return x1 < ITEM ? 200 : -1;
+	return x1 < dock_p ? 200 : -1;
 }
 
 static void desk_draw_all(void)
@@ -994,7 +1016,7 @@ static int32_t desk_set(int on)
 	if (on) {
 		base = mv_surface_new(SW, SH, MV_FMT_RGB565, 0);
 		strip = mv_surface_new(SW, DOCK_H, MV_FMT_RGB565, 0);
-		icons = mv_surface_new(40, IC_SD + DESK_SD_N, MV_FMT_ARGB4444, MV_SURF_CLEAR);
+		icons = mv_surface_new(40, IC_TRASH16 + DESK_TRASH16_N, MV_FMT_ARGB4444, MV_SURF_CLEAR);
 		if (!base || !strip || !icons) {
 			if (base) mv_surface_free(base);
 			if (strip) mv_surface_free(strip);
@@ -1007,6 +1029,8 @@ static int32_t desk_set(int on)
 		mv_put(icons, 0, IC_WIN, desk_win, DESK_WIN_N, DESK_WIN_N, DESK_WIN_N * 2, MV_FMT_ARGB4444);
 		mv_put(icons, 0, IC_TRASH, desk_trash, DESK_TRASH_N, DESK_TRASH_N, DESK_TRASH_N * 2, MV_FMT_ARGB4444);
 		mv_put(icons, 0, IC_SD, desk_sd, DESK_SD_N, DESK_SD_N, DESK_SD_N * 2, MV_FMT_ARGB4444);
+		mv_put(icons, 0, IC_WIN16, desk_win16, DESK_WIN16_N, DESK_WIN16_N, DESK_WIN16_N * 2, MV_FMT_ARGB4444);
+		mv_put(icons, 0, IC_TRASH16, desk_trash16, DESK_TRASH16_N, DESK_TRASH16_N, DESK_TRASH16_N * 2, MV_FMT_ARGB4444);
 		desk_on = 1;
 		fy0 = TOPH; fy1 = FIELD_Y1;
 		pins_load();                    /* О6.1: dock.cfg */
@@ -1971,7 +1995,7 @@ static void sys_do(uint32_t id)
 /* ---------------------------------------------------------------- О6.1 the Dock's pins (OS-API 61) */
 static const char dock_cfg[] = "/disk/System/Settings/dock.cfg";
 static uint16_t pin_big[48 * 48];
-static uint8_t pin_half[24 * 24 * 2];
+static uint8_t pin_half[24 * 24 * 2 + 16 * 16 * 2];
 static void pins_free(void)
 {
 	for (int i = 0; i < npins; i++) if (pins[i].ic) free_later(pins[i].ic);
@@ -2021,7 +2045,11 @@ static void pin_read(struct pin *q)     /* its name and icon from its file */
 	for (int i = 0; i < 48 * 48 && !any; i++) any = pin_big[i] != 0;
 	if (!q->present || !any) return;
 	half24((const uint8_t *)pin_big, pin_half);
-	if ((q->ic = mv_surface_new(24, 24, MV_FMT_ARGB4444, 0)) != 0) mv_put(q->ic, 0, 0, pin_half, 24, 24, 48, MV_FMT_ARGB4444);
+	third16((const uint8_t *)pin_big, pin_half + 24 * 24 * 2);
+	if ((q->ic = mv_surface_new(24, 40, MV_FMT_ARGB4444, MV_SURF_CLEAR)) != 0) {
+		mv_put(q->ic, 0, 0, pin_half, 24, 24, 48, MV_FMT_ARGB4444);
+		mv_put(q->ic, 0, 24, pin_half + 24 * 24 * 2, 16, 16, 32, MV_FMT_ARGB4444);
+	}
 }
 int32_t __mv_wm_pins_read;              /* dock.cfg read (the tests) */
 static void pins_load(void)             /* dock.cfg: "pin = <path>" lines; '#' a remark; safe mode: none, nothing written */
@@ -2147,7 +2175,7 @@ static void dock_menu(int it)
 	dock_item(T(21, "Keep in Dock"), DOCK_PIN, (uint16_t)((dock_path[0] && pins_ok ? 0 : MV_MENU_OFF) | (pinned ? MV_MENU_CHECKED : 0)));
 	dock_item(T(22, "Close all windows"), DOCK_CLOSE, dock_proc ? 0 : MV_MENU_OFF);
 	mm = &dockm; mwin = -1; mopen = 3; msub = -1; mhot = -1; sys_lit = 0;
-	mpx = dock_x0 + DOCK_M + ITEM * it; mpy = DOCK_Y - 4;
+	mpx = dock_x0 + DOCK_M + dock_p * it; mpy = DOCK_Y - 4;
 	menu_opened();
 	if (menu_build()) { mopen = 0; mm = 0; }
 }
@@ -2172,8 +2200,8 @@ static void tip_check(void)
 	if (!f_r12) return;
 	int32_t sa = napps < dock_n - 1 ? napps : dock_n - 1, c;
 	const char *name = T(2, "Trash");
-	if (it < 100) { name = apps[it].name; c = dock_x0 + DOCK_M + ITEM * it + ITEM / 2; }
-	else c = dock_x0 + DOCK_M + ITEM * sa + DOCK_G + ITEM / 2;
+	if (it < 100) { name = apps[it].name; c = dock_x0 + DOCK_M + dock_p * it + dock_p / 2; }
+	else c = dock_x0 + DOCK_M + dock_p * sa + DOCK_G + dock_p / 2;
 	int32_t tw = mv_text_width(f_r12, name, -1), w = tw + 12, x = c - tw / 2 - 6;
 	if (x + w > SW) x = SW - w;
 	if (x < 0) x = 0;
