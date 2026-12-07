@@ -15,7 +15,8 @@ export MTOOLS_SKIP_CHECK=1
 img=$OUT/malvina_o6demo.img
 rm -f -- "$img"
 cp "$B/o5term/disk.img" "$img"
-mmd -i "$img" ::Programs ::System/Settings
+mmd -i "$img" ::Programs
+mmd -i "$img" ::System/Settings 2>/dev/null || true   # О6.3: tests/l10n/add_ru.sh made it (locale.cfg lang = ru)
 mcopy -i "$img" "$B/o5term/term.mvx" ::Programs/Terminal.mvx
 mcopy -i "$img" "$B/sdk/o4/icon_paint.mvx" ::Programs/Paint.mvx
 mcopy -i "$img" "$B/sdk/o4/icon_clock.mvx" ::Programs/Clock.mvx
