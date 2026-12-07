@@ -2,7 +2,8 @@
  * places at the left (free space after the first frame), back / up and the path above, the folder as a table with
  * columns (Ctrl+1) or icons 32 (Ctrl+2), sorted by a column's title (folders first), hidden files on request, a
  * status line at the bottom; a medium changed (mv_volume_watch): the side list again, the folder left if it went.
- * argv[1]: the folder to start in (the Dock's trash: /disk/.Trash). */
+ * argv[1]: the folder to start in (the Dock's trash: /disk/.Trash). The window takes mv_app_open's requests
+ * (OS-API 61 о, MV_EV_OPEN): a folder: gone to, a file: opened; busy (a copy, the name's dialog): only raised. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -855,6 +856,15 @@ static void job_step(void)              /* copy.c's turn: ~40 ms, then the event
 	job_end(r);
 }
 
+static void open_req(const char *p)     /* MV_EV_OPEN */
+{
+	struct mv_stat st = { .size = sizeof st };
+	if (!*p || cp_running() || D.w) return;
+	if (mv_stat(p, &st) < 0) { go_say(p, 1, 0); return; }   /* it says what is wrong */
+	if ((st.mode & MV_S_IFMT) == MV_S_IFDIR) { go_say(p, 1, 0); return; }
+	const char *b = strrchr(p, '/');
+	open_file(p, kind_of(b ? b + 1 : p, 0), b ? b + 1 : p);
+}
 int main(int argc, char **argv)
 {
 	grow(128);
@@ -865,6 +875,7 @@ int main(int argc, char **argv)
 	for (int k = 0; k < FI_ALL; k++) mv_put(ic16, 16 * k, 0, ficon16[k], 16, 16, 32, MV_FMT_ARGB4444);
 	for (int k = 0; k < FI_KINDS; k++) mv_put(ic32, 32 * k, 0, ficon32[k], 32, 32, 64, MV_FMT_ARGB4444);
 	mv_win_menu(w, menu, sizeof menu / sizeof menu[0]);
+	mv_win_opens(w, 1);
 	struct mv_ui_item it[] = {
 		{ sizeof it[0], MV_UI_SIDE, MV_UI_TALL, 0, 0, SIDE_W, CH0 - 22, 0, 0, 0, "", 0, -1, 0, 0 },
 		{ sizeof it[0], MV_UI_BUTTON, MV_UI_OFF, SIDE_W + 10, 8, 26, 24, 0, 0, 0, "", "Назад (Alt+Left)", MV_UI_MARK_LEFT, 0, 0 },
@@ -926,6 +937,7 @@ int main(int argc, char **argv)
 		}
 		if (got && e.win == w) {
 			if (e.type == MV_EV_CLOSE) break;
+			if (e.type == MV_EV_OPEN) { open_req(e.text); continue; }
 			if (cp_running() && (e.type == MV_EV_MENU || e.type == MV_EV_KEY_DOWN || e.type == MV_EV_CHAR || e.type == MV_EV_BUTTON_DOWN)) continue;   /* the copy first */
 			if (D.w && (e.type == MV_EV_MENU || e.type == MV_EV_KEY_DOWN || e.type == MV_EV_CHAR || e.type == MV_EV_BUTTON_DOWN)) continue;   /* the dialog first */
 			if (e.type == MV_EV_RESIZE) { cw = e.w; ch = e.h; }

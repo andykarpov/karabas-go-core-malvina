@@ -46,6 +46,7 @@ struct mv_win_new {
 #define MV_EV_DROP        15            /* text: a path dropped on the window */
 #define MV_EV_SCREEN      16            /* the screen mode changed */
 #define MV_EV_MENU        17            /* О4.7: key = the chosen item's id; 0: a context menu closed with no choice */
+#define MV_EV_OPEN        18            /* О6.2 (OS-API 61 о): text = what to open (mv_app_open's arg); to the window of mv_win_opens */
 
 #define MV_MOD_SHIFT  0x0001
 #define MV_MOD_CTRL   0x0002
@@ -65,7 +66,7 @@ struct mv_event {
 	uint32_t key;                   /* HID usage */
 	uint32_t ch;                    /* Unicode */
 	uint32_t button, buttons;
-	char text[256];                 /* MV_EV_DROP */
+	char text[256];                 /* MV_EV_DROP, MV_EV_OPEN */
 };
 
 #define MV_CURSOR_ARROW 0

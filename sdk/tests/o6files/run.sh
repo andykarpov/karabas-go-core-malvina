@@ -1,10 +1,11 @@
 #!/bin/bash
 # О6.2 o6files: Files.mvx on an image of known files (mkimg.py); its frames compared pixel by pixel (filescheck.py),
 # then the same test against broken sources of Files (each must fail).
-#   run.sh <build dir> <emulator> <kernel test .mvx> <image> <list> <card image> <files rebuild>
-# <files rebuild>: builds Files.mvx from FILES_SRC=<source> into FILES_OUT=<path without .mvx> (make files-mut).
+#   run.sh <build dir> <emulator> <kernel test .mvx> <image> <list> <card image> <files rebuild> <cross> "<cflags>" "<ld>" "<objects>" "<libraries>"
+# <files rebuild>: builds Files.mvx from FILES_SRC=<source> into FILES_OUT=<path without .mvx> (make files-mut);
+# the rest: the kernel test relinked with a broken os source (os_mutant, as o6dock).
 set -e
-O4=$1; EMU=$2; TEST=$3; IMG=$4; LST=$5; CARD=$6; REBUILD=$7
+O4=$1; EMU=$2; TEST=$3; IMG=$4; LST=$5; CARD=$6; REBUILD=$7; CROSS=$8; KCFLAGS=$9; LDCMD=${10}; OBJS=${11}; LIBS=${12}
 HERE=$(cd "$(dirname "$0")" && pwd)
 SDK=$HERE/../..
 T=$(mktemp -d)
@@ -41,6 +42,23 @@ mutant() {   # $1 = what, $2 = source under apps/files/, $3 = sed script: Files.
 	$REBUILD FILES_SRC="$T/$base" FILES_OUT="$T/files_m" > "$T/rebuild.txt" 2>&1 || { cat "$T/rebuild.txt"; echo "o6files: mutation '$1' does not build"; exit 1; }
 	mcopy -o -i "$T/m.img" "$T/files_m.mvx" ::Programs/Files.mvx
 	if passes "$T/m.img"; then echo "o6files: mutation '$1' NOT caught"; exit 1; fi
+	n=$((n + 1))
+}
+os_mutant() {   # $1 = what, $2 = source under os/, $3 = sed script: the kernel test relinked with it
+	local src=$SDK/os/$2 base=$(basename "$2") obj o objs="" found=0
+	obj=${base%.*}.o
+	sed "$3" "$src" > "$T/$base"
+	cmp -s "$src" "$T/$base" && { echo "o6files: mutation '$1' changed nothing"; exit 1; }
+	${CROSS}gcc -I"$(dirname "$src")" $KCFLAGS -Wno-error -w -I"$SDK/os/kernel" -c -o "$T/$obj" "$T/$base"
+	for o in $OBJS; do
+		if [ "$(basename "$o")" = "$obj" ]; then objs="$objs $T/$obj"; found=1; else objs="$objs $o"; fi
+	done
+	[ $found = 1 ] || { echo "o6files: mutation '$1': no $obj in the image"; exit 1; }
+	$LDCMD -o "$T/m.elf" $objs $LIBS
+	python3 "$SDK/tools/mkmvx.py" "$T/m.elf" "$T/m.mvx" --cross "$CROSS" > /dev/null
+	local keep=$TEST; TEST=$T/m.mvx
+	if passes "$IMG"; then echo "o6files: mutation '$1' NOT caught"; exit 1; fi
+	TEST=$keep
 	n=$((n + 1))
 }
 mutant "folders not first"                files.c 's/if (a->dir != b->dir) return a->dir ? -1 : 1;/(void)0;/'
@@ -86,4 +104,13 @@ mutant "always a check box"                copy.c 's/^\t\treturn 1;$/\t\treturn 
 mutant "the question names the volume"     files.c 's/folder_name(cp_info()->dir), cp_info()->name/folder_name(cp_where()), cp_info()->name/'
 mutant "no room: the error not taken"      copy.c 's/if (w < 0) return fail(w);//; s/if (w != n) return fail(MV_ENOSPC);//'
 mutant "Backspace not up"                 files.c 's/if (e.type == MV_EV_KEY_DOWN \&\& !in_field \&\& e.key == K_BKSP \&\& !e.mods) { up(); continue; }/(void)0;/'
+mutant "the window takes no requests"     files.c 's/^\tmv_win_opens(w, 1);$/\t(void)0;/'
+mutant "MV_EV_OPEN not taken"             files.c 's/if (e.type == MV_EV_OPEN) { open_req(e.text); continue; }/(void)0;/'
+mutant "a request while busy taken"       files.c 's/if (!\*p || cp_running() || D.w) return;/if (!*p) return;/'
+os_mutant "no window found: always started" wm/wm.c 's/if (wins\[k\].owner \&\& wins\[k\].opens \&\& __mv_proc_path/if (0 \&\& __mv_proc_path/'
+os_mutant "an event's text not carried"   wm/wm.c 's/memcpy(x.text, qtext\[w.text - 1\].s, sizeof x.text);/(void)0;/'
+os_mutant "an event's text never freed"   wm/wm.c 's/if (pop) qtext\[w.text - 1\].task = 0;/(void)0;/'
+os_mutant "a dialog left under the window" wm/wm.c 's/\telse app_raise(wins\[i\].owner);  /\telse { z_top(i); set_focus(i); }  /'
+os_mutant "a volume's icon: one click"    wm/wm.c 's/if (v >= 0 \&\& v == last \&\& in_ms - ms < DCLICK_MS)/if (v >= 0)/'
+os_mutant "the trash: always started"     wm/wm.c 's/\telse if (r == 0) run_path(path, arg);/\trun_path(path, arg);/'
 echo "o6files: $n mutants caught"

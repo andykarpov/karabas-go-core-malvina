@@ -1128,7 +1128,8 @@ files-mut:
 	$(O2LD) -o $(FILES_OUT).elf $(OP)/crt0.o $(FILES_OUT).d/*.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld
 	python3 tools/mkmvx2.py $(FILES_OUT).elf $(FILES_OUT).mvx --name Файлы --gui --icon $(FILESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp >/dev/null
 o6files: $(O4)/o6files.mvx $(O4)/o6files.img $(O3)/sd2a.img $(EMU) $(O6FS)/filescheck.py tests/o6ui/o6uicheck.py $(O4US)/uicheck.py $(O4FS)/mvfdraw.py
-	@$(O6FS)/run.sh $(O4) $(EMU) $(O4)/o6files.mvx $(O4)/o6files.img $(O4)/o6files.lst $(O3)/sd2a.img "$(MAKE) -s -C $(CURDIR) files-mut"
+	@$(O6FS)/run.sh $(O4) $(EMU) $(O4)/o6files.mvx $(O4)/o6files.img $(O4)/o6files.lst $(O3)/sd2a.img "$(MAKE) -s -C $(CURDIR) files-mut" \
+		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/filesmain.o $(O4)/filesblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6files files-mut
 # О6.1 o6apps: "Все программы…" (tests/o6apps); apps-mut: Apps.mvx from APPS_SRC into APPS_OUT.mvx (its mutants)
 O6AS    := tests/o6apps

@@ -79,6 +79,7 @@ struct win {
 	int32_t rx, ry, rw, rh;
 	struct menu *menu;              /* О4.7: its menu (the server's copy) or 0 */
 	uint32_t fseq;                  /* when it last got the focus */
+	uint8_t opens;                  /* О6.2 (OS-API 61 о): it takes MV_EV_OPEN for its program */
 };
 static struct win wins[WMAX];
 static uint8_t zorder[WMAX];            /* slots, the topmost first */
@@ -1056,10 +1057,13 @@ static int32_t restore(int i)
 static void pin_start(int q);
 static int run_path(const char *p, const char *arg);
 static int sys_have(const char *p);
+static int32_t app_send(const char *path, const char *arg);
+static void app_open(const char *path, const char *arg);
+static void desk_press(void);
 static void dock_click(int it)
 {
-	if (it == 200) {                        /* the trash: Files on /disk's (О6.2 г, OS-API 61: a program's matter, no new API) */
-		if (sys_have("/disk/Programs/Files.mvx")) run_path("/disk/Programs/Files.mvx", "/disk/.Trash");
+	if (it == 200) {                        /* the trash: Files on /disk's (О6.2 г; OS-API 61 о: the open Files go there) */
+		app_open("/disk/Programs/Files.mvx", "/disk/.Trash");
 		return;
 	}
 	if (it < 0 || it >= napps) return;
@@ -1132,7 +1136,7 @@ static int32_t do_open(const struct mv_win_new *n, const char *title, mv_tid_t p
 }
 
 /* copies of what the caller gave, read inside mv_forbid while it is alive */
-struct copy { struct mv_win_new n; char text[64]; mv_color_t pal[256]; mv_rect_t r; int has_r; };
+struct copy { struct mv_win_new n; char text[64]; mv_color_t pal[256]; mv_rect_t r; int has_r; char path[256], arg[256]; int has_arg; };
 
 static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t)
 {
@@ -1148,6 +1152,7 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 	if (q->m.type >= WM_SPR_GET && q->m.type <= WM_SPR_SET) return serve_sprite(q, proc);
 	if (q->m.type == WM_DESK) return desk_set(q->a != 0);
 	if (q->m.type == WM_CLIP_PUT || q->m.type == WM_CLIP_GET) return serve_clip(q, t);
+	if (q->m.type == WM_APP_OPEN) return app_send(c->path, c->has_arg ? c->arg : 0);
 	if (q->m.type == WM_SCREEN) {
 		uint32_t sf = 0;
 		for (int k = 1; k < 4; k++) sf += !spr_owner[k];
@@ -1162,6 +1167,10 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 	struct win *w = &wins[i];
 	switch (q->m.type) {
 	case WM_CLOSE: drop(i); return 0;
+	case WM_OPENS:                  /* one window of a program takes them: the last one turned on */
+		if (q->a) for (int k = 0; k < WMAX; k++) if (wins[k].owner == proc) wins[k].opens = 0;
+		w->opens = q->a != 0;
+		return 0;
 	case WM_MENU: case WM_MENU_STATE: case WM_POPUP: return serve_menu(q, i, t);
 	case WM_CURSOR:
 		if (q->a >= CURSOR_N && q->a != MV_CURSOR_NONE) return MV_EINVAL;
@@ -1280,8 +1289,8 @@ static int32_t serve_clip(const struct wm_req *q, mv_tid_t t)
 #define QLEN 16
 #define REPEAT_DELAY_US 500000
 #define REPEAT_US 40000
-struct wev {                            /* an event as queued (struct mv_event without its text) */
-	uint8_t type, button, buttons, pad;
+struct wev {                            /* an event as queued (its text, if any, in qtext) */
+	uint8_t type, button, buttons, text;   /* text: its qtext slot + 1, 0: none */
 	uint16_t mods, key;
 	uint32_t win, time_ms, ch;
 	int16_t x, y, dx, dy, w, h;
@@ -1309,13 +1318,28 @@ static struct evq *queue_of(mv_tid_t t, int make)
 	return f;
 }
 
+/* О6.2 (OS-API 61 о): the texts of queued events (MV_EV_OPEN): a few for all the queues, freed when taken
+ * (or when their task is gone) */
+#define QTEXTS 8
+static struct { mv_tid_t task; char s[256]; } qtext[QTEXTS];
+static int text_slot(mv_tid_t t, const char *s)   /* under mv_forbid: its slot + 1, 0: none free */
+{
+	for (int k = 0; k < QTEXTS; k++)
+		if (!qtext[k].task || !__mv_alive(qtext[k].task)) {
+			qtext[k].task = t;
+			strncpy(qtext[k].s, s, sizeof qtext[k].s - 1);
+			qtext[k].s[sizeof qtext[k].s - 1] = 0;
+			return k + 1;
+		}
+	return 0;
+}
 static uint32_t in_ms;                  /* != 0: the time of the input entry being handled */
 static void push_ev(mv_tid_t t, struct wev *e)
 {
 	e->time_ms = in_ms ? in_ms : (uint32_t)(mv_time_us() / 1000);
 	mv_forbid();                    /* mv_event takes from the queue under mv_forbid */
 	struct evq *q = __mv_alive(t) ? queue_of(t, 1) : 0;
-	if (!q) { if (__mv_alive(t)) __mv_wm_lost++; mv_permit(); return; }
+	if (!q) { if (e->text) qtext[e->text - 1].task = 0; if (__mv_alive(t)) __mv_wm_lost++; mv_permit(); return; }
 	if (e->type == MV_EV_MOUSE_MOVE && q->n) {
 		struct wev *l = &q->ev[(q->head + q->n - 1) % QLEN];
 		if (l->type == MV_EV_MOUSE_MOVE && l->win == e->win) {
@@ -1325,7 +1349,7 @@ static void push_ev(mv_tid_t t, struct wev *e)
 			return;
 		}
 	}
-	if (q->n == QLEN) { __mv_wm_lost++; mv_permit(); return; }
+	if (q->n == QLEN) { if (e->text) qtext[e->text - 1].task = 0; __mv_wm_lost++; mv_permit(); return; }
 	q->ev[(q->head + q->n) % QLEN] = *e;
 	q->n++;
 	mv_signal(t, MV_SIG_WINDOW);
@@ -1342,6 +1366,49 @@ static void push(int i, uint8_t type, int32_t a, int32_t b)
 	if (type == MV_EV_MOVE) { e.x = (int16_t)a; e.y = (int16_t)b; }
 	if (type == MV_EV_RESIZE) { e.w = (int16_t)a; e.h = (int16_t)b; }
 	push_ev(w->task, &e);
+}
+
+/* О6.2 (OS-API 61 о): arg to the window of program path that takes MV_EV_OPEN (mv_win_opens): sent, the window up
+ * with the program's other windows (the topmost focused); its process, 0: none such (the caller starts the program) */
+static int32_t app_send(const char *path, const char *arg)
+{
+	int i = -1;
+	char b[256];
+	for (int k = 0; k < WMAX && i < 0; k++)
+		if (wins[k].owner && wins[k].opens && __mv_proc_path(wins[k].owner, b, sizeof b) >= 0 && path_eq(b, path)) i = k;
+	if (i < 0) return 0;
+	if (arg) {
+		mv_forbid();
+		int s = text_slot(wins[i].task, arg);
+		mv_permit();
+		if (!s) { __mv_wm_lost++; return MV_EBUSY; }
+		struct wev e = { MV_EV_OPEN, 0, 0, (uint8_t)s, (uint16_t)mods, 0, handle(i), 0, 0, 0, 0, 0, 0, 0, 0 };
+		push_ev(wins[i].task, &e);
+	}
+	if (wins[i].mini) restore(i);
+	else app_raise(wins[i].owner);  /* all its windows as they lay: a dialog of it stays above, focused */
+	return wins[i].owner;
+}
+mv_tid_t __mv_wm_app_sent;              /* the last process mv_app_open sent to (the tests) */
+const char *__mv_wm_opens_title(mv_tid_t p)   /* the title of p's window that takes MV_EV_OPEN, 0: none (the tests) */
+{
+	for (int k = 0; k < WMAX; k++) if (wins[k].owner == p && wins[k].opens) return wins[k].title;
+	return 0;
+}
+static void app_open(const char *path, const char *arg)   /* the server's own: sent, or started */
+{
+	if (!sys_have(path)) return;
+	int32_t r = app_send(path, arg);
+	if (r > 0) __mv_wm_app_sent = r;
+	else if (r == 0) run_path(path, arg);
+}
+static void desk_press(void)
+{
+	static uint32_t ms;
+	static int last = -1;
+	int v = cx >= DISK_X - 30 && cx < DISK_X + 30 ? (cy >= 40 && cy < 92 ? 0 : sd2_shown && cy >= 110 && cy < 162 ? 1 : -1) : -1;
+	if (v >= 0 && v == last && in_ms - ms < DCLICK_MS) { last = -1; app_open("/disk/Programs/Files.mvx", v ? "/sd2" : "/disk"); return; }
+	last = v; ms = in_ms;
 }
 
 /* ---------------------------------------------------------------- О4.7 menus (OS-API 50; sketches o4-toolkit.png B, o4-menu.png B) */
@@ -1847,7 +1914,8 @@ const char *__mv_wm_sys_arg;            /* its argument (the tests) */
 int32_t __mv_wm_sys_started;            /* programs started by the server: the sign's menu, the Dock (the tests) */
 #define RUNS 8
 static char sys_run_path[RUNS][48];     /* the tasks' paths (a ring: a task copies its own before the next) */
-static const char *sys_run_arg[RUNS];
+static const char *sys_run_arg[RUNS];   /* 0 or sys_run_buf[k] */
+static char sys_run_buf[RUNS][256];
 static volatile mv_tid_t sys_run_tid[RUNS];   /* -1: starting, then the process (0: it did not start) */
 static int32_t sys_run(void *arg)
 {
@@ -1867,7 +1935,8 @@ static int run_path(const char *p, const char *arg)   /* a program started detac
 	int k = ring++ % RUNS;
 	memcpy(sys_run_path[k], p, sizeof sys_run_path[0]);
 	sys_run_path[k][sizeof sys_run_path[0] - 1] = 0;
-	sys_run_arg[k] = arg;
+	if (arg) { strncpy(sys_run_buf[k], arg, sizeof sys_run_buf[0] - 1); sys_run_buf[k][sizeof sys_run_buf[0] - 1] = 0; }
+	sys_run_arg[k] = arg ? sys_run_buf[k] : 0;
 	sys_run_tid[k] = -1;
 	struct mv_spawn sp = { sizeof sp, sys_run, (void *)(intptr_t)k, 8192, MV_PRI_NORMAL, { 0 }, "wm start" };
 	if (mv_task_spawn(&sp) <= 0) { sys_run_tid[k] = 0; return 0; }
@@ -2460,7 +2529,10 @@ static void mouse_event(const struct k_input_ev *m)
 					continue;
 				}
 				if (u >= 0 && !(wins[u].flags & MV_WIN_NOFOCUS)) { if (zorder[0] != u) z_top(u); set_focus(u); }
-				else if (u < 0) set_focus(-1);
+				else if (u < 0) {
+					set_focus(-1);
+					if (desk_on && b == 0) desk_press();   /* О6.2: a volume's icon: Files on it (a double click) */
+				}
 				grab = z == Z_CONTENT ? u : -1;   /* the frame is the server's */
 				int mov = u >= 0 && b == 0 && !(wins[u].flags & MV_WIN_NOFOCUS);
 				static int dc_win = -1;  /* the last press on a title: a second one soon after, near it, maximises */
@@ -2689,6 +2761,11 @@ static int32_t wm_main(void *arg)
 						if (c.n.title) { strncpy(c.text, c.n.title, sizeof c.text - 1); c.text[sizeof c.text - 1] = 0; }
 					}
 					if (q.m.type == WM_TITLE && q.p) { strncpy(c.text, q.p, sizeof c.text - 1); c.text[sizeof c.text - 1] = 0; }
+					if (q.m.type == WM_APP_OPEN) {   /* checked by the slot: both shorter than 256 */
+						strcpy(c.path, q.p);
+						c.has_arg = q.out2 != 0;
+						if (c.has_arg) strcpy(c.arg, q.out2);
+					}
 					c.has_r = q.m.type == WM_UPDATE && q.p;
 					if (c.has_r) c.r = *(const mv_rect_t *)q.p;
 				} else r = 0;
@@ -2778,18 +2855,22 @@ static int take(struct mv_event *e, int pop)
 {
 	mv_tid_t self = mv_task_self();
 	struct wev w;
+	struct mv_event x;
 	mv_forbid();
 	struct evq *q = queue_of(self, 0);
 	if (!q || q->task != self || !q->n) { mv_permit(); return 0; }
 	w = q->ev[q->head];
+	memset(&x, 0, sizeof x);
+	if (w.text) {
+		memcpy(x.text, qtext[w.text - 1].s, sizeof x.text);
+		if (pop) qtext[w.text - 1].task = 0;
+	}
 	if (pop) {
 		q->head = (uint8_t)((q->head + 1) % QLEN);
 		q->n--;
 		if (q->n) mv_signal(self, MV_SIG_WINDOW);
 	}
 	mv_permit();
-	struct mv_event x;
-	memset(&x, 0, sizeof x);
 	uint32_t n = e->size < sizeof x ? e->size : sizeof x;
 	x.size = n; x.type = w.type; x.win = (mv_win_t *)w.win; x.time_ms = w.time_ms; x.mods = w.mods;
 	x.x = w.x; x.y = w.y; x.dx = w.dx; x.dy = w.dy; x.w = w.w; x.h = w.h; x.key = w.key; x.ch = w.ch;
@@ -2860,6 +2941,17 @@ mv_err_t mv_win_menu(mv_win_t *w, const struct mv_menu_item *items, uint32_t n)
 	if (e) return e;
 	struct wm_req r = { .win = (uint32_t)w, .a = (int32_t)n, .p = o };
 	return call(&r, WM_MENU);
+}
+mv_err_t mv_win_opens(mv_win_t *w, int32_t on) { struct wm_req r = { .win = (uint32_t)w, .a = on != 0 }; return call(&r, WM_OPENS); }
+int32_t mv_app_open(const char *path, const char *arg)
+{
+	if (!path || path[0] != '/' || strlen(path) > 255 || (arg && strlen(arg) > 255)) return MV_EINVAL;
+	struct wm_req r = { .p = path, .out2 = (void *)arg };
+	int32_t t = call(&r, WM_APP_OPEN);
+	if (t) return t;                /* sent to its window, or an error */
+	const char *av[3] = { path, arg, 0 };
+	struct mv_exec x = { sizeof x, path, av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+	return mv_exec(&x);
 }
 mv_err_t mv_win_menu_state(mv_win_t *w, uint32_t id, uint32_t flags) { struct wm_req r = { .win = (uint32_t)w, .a = (int32_t)id, .b = (int32_t)flags }; return call(&r, WM_MENU_STATE); }
 mv_err_t mv_menu_popup(mv_win_t *w, const struct mv_menu_item *items, uint32_t n, int32_t x, int32_t y)

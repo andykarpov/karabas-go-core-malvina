@@ -152,6 +152,15 @@ static int count_of(const char *dir)    /* its entries (not . / ..), -1: none */
 static mv_tid_t files;
 extern mv_tid_t __mv_wm_sys_last;
 extern const char *__mv_wm_sys_arg;
+extern mv_tid_t __mv_wm_app_sent;
+extern int32_t __mv_wm_sys_started;
+const char *__mv_wm_opens_title(mv_tid_t p);
+static const char *opens_title(mv_tid_t p) { const char *t = __mv_wm_opens_title(p); return t ? t : "(none)"; }
+static int title_is(mv_tid_t p, const char *t, int ms)   /* within ms */
+{
+	for (int k = 0; k < ms / 10; k++) { if (!strcmp(opens_title(p), t)) return 1; quiet(10); }
+	return 0;
+}
 static int alert1(void) { return ALERT(); }
 /* slice 4 */
 static void go_path(const char *p)      /* the path field: all of it replaced by p (a-z 0-9 / . _ space), Enter */
@@ -654,25 +663,61 @@ int32_t k_init_task(void *arg)
 	check_s("a folder from /ram to /disk (cut): copied, the source gone", !there("/ram/dir") ? slurp("/disk/cp/to/dir/sub/two.txt") : "/ram/dir still there", "two\n");
 	check("Files still there", __mv_alive(files), 1);
 
-	/* step г: the Dock's trash opens Files on /disk/.Trash */
-	mv_tid_t was = __mv_wm_sys_last;
-	point(420, 580, 1); point(420, 580, 0);
-	for (int k = 0; k < 300 && __mv_wm_sys_last == was; k++) quiet(10);
-	for (int k = 0; k < 300 && !files_at(); k++) quiet(10);
-	quiet(800);
-	check_s("the Dock's trash: Files started on /disk/.Trash", __mv_wm_sys_last != was && __mv_alive(__mv_wm_sys_last) && __mv_wm_sys_arg ? __mv_wm_sys_arg : "?", "/disk/.Trash");
+	/* OS-API 61 о: a command to Files' window (mv_app_open, MV_EV_OPEN) */
+	check_s("Files' window takes the requests (mv_win_opens)", opens_title(files), "Файлы — /disk");
+	int32_t started = __mv_wm_sys_started;
+	point(420, 580, 1); point(420, 580, 0);  /* step г: the Dock's trash: the open Files go to /disk/.Trash */
+	check("the Dock's trash: sent to the open Files", title_is(files, "Файлы — /disk/.Trash", 3000) && __mv_wm_app_sent == files, 1);
+	check("  no second Files started", __mv_wm_sys_started - started, 0);
+	quiet(300);
 	point(790, 300, 0);
 	quiet(200);
 	say("EMU SHOTS 1 f10\n");
 	quiet(100);
-	keys("224 26 26u 224u");                /* Ctrl+W: that one */
-	for (int k = 0; k < 300 && __mv_alive(__mv_wm_sys_last); k++) quiet(10);
-	check("  Ctrl+W: it ended, the first one still there", !__mv_alive(__mv_wm_sys_last) && __mv_alive(files), 1);
+	point(756, 60, 1); point(756, 60, 0); point(756, 60, 1); point(756, 60, 0);   /* the desktop's «Диск»: a double click */
+	check("«Диск» on the desktop, a double click: Files on /disk", title_is(files, "Файлы — /disk", 3000) && __mv_wm_sys_started == started, 1);
+	go_path("/ram");
+	check("  (Files on /ram)", title_is(files, "Файлы — /ram", 2000), 1);
+	point(756, 60, 1); point(756, 60, 0); quiet(600); point(756, 60, 1); point(756, 60, 0);   /* two clicks far apart */
+	quiet(500);
+	check_s("  two clicks 600 ms apart: nothing", opens_title(files), "Файлы — /ram");
+	click(300, 200);                        /* Files focused again */
+	check("mv_app_open from a program: its process", mv_app_open("/disk/Programs/Files.mvx", "/disk/cp"), files);
+	check("  Files on it", title_is(files, "Файлы — /disk/cp", 3000), 1);
+	int all = 1;                            /* more than the texts kept for the queues (8): each freed when taken */
+	for (int k = 0; k < 12; k++) { all &= mv_app_open("/disk/Programs/Files.mvx", k & 1 ? "/ram" : "/disk/cp") == files; quiet(150); }
+	check("  12 requests one after another: each sent", all && title_is(files, "Файлы — /ram", 3000), 1);
+	mv_app_open("/disk/Programs/Files.mvx", "/disk/cp");
+	title_is(files, "Файлы — /disk/cp", 3000);
+	check("mv_app_open: a relative path: MV_EINVAL", mv_app_open("Files.mvx", 0), MV_EINVAL);
+	check("mv_app_open with no arg: only raised", mv_app_open("/disk/Programs/Files.mvx", 0) == files && (quiet(500), !strcmp(opens_title(files), "Файлы — /disk/cp")), 1);
+	mv_app_open("/disk/Programs/Files.mvx", "/disk/nowhere");
+	check("  a path that is not there: an alert", alert_wait(1), 1);
+	keys("41 41u");
+	alert_wait(0);
+	quiet(300);
+	check_s("  Files stayed where they were", opens_title(files), "Файлы — /disk/cp");
+	keys("224 225 17 17u 225u 224u");       /* Ctrl+Shift+N: the name's dialog open */
+	dlg_wait(1);
+	mv_app_open("/disk/Programs/Files.mvx", "/ram");
+	quiet(800);
+	check_s("  busy (the name's dialog): only raised, not gone to", opens_title(files), "Файлы — /disk/cp");
+	check("  the dialog still above, with the keyboard", DLG(), 1);
+	keys("41 41u");
+	check("  (the dialog closed)", dlg_wait(0), 1);
 	quiet(300);
 
 	keys("224 26 26u 224u");                /* Ctrl+W */
 	for (int k = 0; k < 300 && __mv_alive(files); k++) quiet(10);
 	check("Ctrl+W: Files ended, its window gone", !__mv_alive(files) && !files_at(), 1);
+	mv_tid_t was = __mv_wm_sys_last;
+	point(756, 60, 1); point(756, 60, 0); point(756, 60, 1); point(756, 60, 0);   /* none open: started */
+	for (int k = 0; k < 500 && __mv_wm_sys_last == was; k++) quiet(10);
+	check_s("«Диск» with no Files open: Files started on /disk", __mv_wm_sys_last != was && __mv_wm_sys_arg ? __mv_wm_sys_arg : "?", "/disk");
+	check("  its window", title_is(__mv_wm_sys_last, "Файлы — /disk", 5000), 1);
+	keys("224 26 26u 224u");
+	for (int k = 0; k < 300 && __mv_alive(__mv_wm_sys_last); k++) quiet(10);
+	check("  Ctrl+W: it ended", !__mv_alive(__mv_wm_sys_last), 1);
 end:
 	say("O6FILES END %d WRONG\n", bad);
 	__mv_wm_quit(0);
