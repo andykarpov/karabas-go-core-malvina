@@ -1162,6 +1162,16 @@ $(O4)/o6en.mvx: tests/o6en/enmain.c tests/o3fs/blobs.S $(O4)/tabpack.pak $(KOBJ)
 o6en: $(O4)/o6en.mvx $(O4)/o6files.img $(O4)/settings.mvx $(O4)/apps.mvx $(EMU) tests/o6en/run.sh
 	@tests/o6en/run.sh $(O4) $(EMU) $(O4)/o6en.mvx $(O4)/o6files.img $(O4)/settings.mvx $(O4)/apps.mvx
 .PHONY: o6en
+# О6.4 o6long: many programs at once (tests/o6long): the Dock, the sign's submenu, Alt+Tab
+$(O4)/o6long.mvx: tests/o6long/longmain.c tests/o3fs/blobs.S $(O4)/tabpack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/longmain.o $<
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/tabpack.pak"' -c -o $(O4)/longblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o6long.elf $(KOBJ) $(O4)/longmain.o $(O4)/longblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o6long.elf $@ --cross $(CROSS) >/dev/null
+o6long: $(O4)/o6long.mvx $(O4)/o6apps.img $(O4)/icon_clock.mvx $(EMU) tests/o6long/run.sh
+	@tests/o6long/run.sh $(O4) $(EMU) $(O4)/o6long.mvx $(O4)/o6apps.img $(O4)/icon_clock.mvx 30
+.PHONY: o6long
 # О6.1 o6apps: "Все программы…" (tests/o6apps); apps-mut: Apps.mvx from APPS_SRC into APPS_OUT.mvx (its mutants)
 O6AS    := tests/o6apps
 $(O4)/longname.mvx: $(O5M)/term.mvx tools/mkmvx2.py
