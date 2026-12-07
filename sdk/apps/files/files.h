@@ -9,7 +9,8 @@
 #define DOCS "/disk/Documents"
 #define PROGS "/disk/Programs"
 #define TRASH "/disk/.Trash"
-#define CLIP_FILES "files"              /* the clipboard: "copy\n<path>" / "move\n<path>" (Правка, slice 4) */
+#define CLIP_FILES "files"              /* the clipboard: "copy\n<path>\n<path>…" / "move\n…" (Правка, slice 4; OS-API 61 с: a path a line) */
+#define CLIP_BIG 65536                  /* the clipboard's record at most (wm's CLIP_MAX) */
 #define TERM "/disk/Programs/Terminal.mvx"
 #define BIN "/disk/System/Bin"
 
@@ -64,6 +65,9 @@ struct cp_info {
 };
 #define CP_EINTO (-1000)                /* cp_start: a folder into itself / under itself */
 int32_t cp_start(const char *path, const char *dst, int move);
+int32_t cp_start_many(const char *dir, const char *const *name, int32_t n, const char *dst, int move);   /* OS-API 61 с: items of dir */
+int cp_tops(void);                      /* the items of the last start, their names there (kept after the end) */
+const char *cp_top_at(int k);
 int32_t cp_step(uint32_t budget_us);
 int32_t cp_answer(int a, int all);      /* all: "Так же для остальных" ticked */
 int cp_more_taken(void);                /* more names taken after the one asked about */

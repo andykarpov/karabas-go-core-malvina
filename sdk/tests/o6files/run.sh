@@ -27,8 +27,8 @@ passes() {   # $1 = image: exactly one "O6FILES END 0 WRONG", the kernel halts, 
 
 passes "$IMG" || { grep -v ' ok$' "$O4/files_out.txt" | grep -v '^EMU '; cat "$O4/files_frame.txt" 2>/dev/null; rm -rf -- "${O4:?}/files_fail"; mkdir -p "$O4/files_fail"; cp "$T"/*.png "$O4/files_fail/" 2>/dev/null; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6files: FAILED (frames: $O4/files_fail)"; exit 1; }
 grep -c ' ok$' "$O4/files_out.txt" | sed 's/^/o6files: /; s/$/ checks ok/'
-for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done; for k in d1 d2 f9 q1 c1 c2 p1 f10 e1 e2 x1 x2 x3 x4 x5; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done
-echo "o6files: frames to look at: $O4/files_look1.png .. 8, files_look2t.png (the tooltip), files_open1.png .. 3 (hello.lua, readme.txt, data.bin), files_d1 / d2 / f9 / q1.png (the dialogs, the trash, emptied?), files_c1 / c2 / p1.png (taken: 3 buttons, with the check box, «Копирование»), files_f10.png (the Dock's trash), files_e1 / e2.png (no room, the card out), files_x1 / x2 / x3.png (the context menus: a file, a folder, the empty place), files_x4 / x5.png (Открыть с помощью, Чем открыть)"
+for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done; for k in d1 d2 f9 q1 c1 c2 p1 f10 e1 e2 x1 x2 x3 x4 x5 fm fr; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done
+echo "o6files: frames to look at: $O4/files_look1.png .. 8, files_look2t.png (the tooltip), files_open1.png .. 3 (hello.lua, readme.txt, data.bin), files_d1 / d2 / f9 / q1.png (the dialogs, the trash, emptied?), files_c1 / c2 / p1.png (taken: 3 buttons, with the check box, «Копирование»), files_f10.png (the Dock's trash), files_e1 / e2.png (no room, the card out), files_x1 / x2 / x3.png (the context menus: a file, a folder, the empty place), files_x4 / x5.png (Открыть с помощью, Чем открыть), files_fm.png (3 selected, the cursor dotted), files_fr.png (/ram: one question for 3)"
 grep '^cost:' "$O4/files_out.txt" | sed 's/^/o6files: /'
 sed 's/^filescheck/o6files/' "$O4/files_frame.txt"
 
@@ -85,19 +85,19 @@ mutant "the extension selected too"        files.c 's/if (kind == DLG_REN \&\& d
 mutant "a taken name: replaced"            files.c 's/if (exists(p) \&\& !(D.kind == DLG_REN/if (0 \&\& !(D.kind == DLG_REN/'
 mutant "/ram: to a trash"                  files.c 's/int ram = vol_of(cur) == 2;/int ram = 0;/'
 mutant "the trash emptied unasked"         files.c 's/ask(Q_EMPTY, "Корзина", b, "Удалить");/trash_empty(q_trash);/'
-mutant "a failed restore: selection lost"  files.c 's/go(cur, 0, r < 0 ? name : 0);/go(cur, 0, 0);/'
+mutant "a failed restore: selection lost"  files.c 's/mark_names(B.fail, B.nfail); }/(void)0; }/'
 mutant "Пропустить: replaced"              copy.c 's/if (a == CP_SKIP) {/if (0) {/'
 mutant "cancelled: the half file kept"     copy.c 's/if (C.out >= 0) { mv_close(C.out); C.out = -1; mv_unlink(C.cur_dst); }/if (C.out >= 0) { mv_close(C.out); C.out = -1; }/'
 mutant "the time not kept"                 copy.c 's/mv_utime(C.cur_dst, t->mtime);//'
 mutant "a move: the source files kept"     copy.c 's/if (C.move) { char p\[FPATH\]; if (join(p, C.src, C.pool + t->rel)) mv_unlink(p); }//'
 mutant "a folder into itself"              copy.c 's/return CP_EINTO;/(void)0;/'
 mutant "into its own folder: over itself"  copy.c 's/if (!strcasecmp(C.src, C.dst) \&\& !free_name/if (0 \&\& !free_name/'
-mutant "moved twice"                       files.c 's/^\t\t\tmv_clip_put(CLIP_FILES, "", 0);$/\t\t\t(void)0;/'
+mutant "moved twice"                       files.c 's/if (move) mv_clip_put(CLIP_FILES, "", 0);/(void)move;/'
 mutant "no window «Копирование»"           files.c 's/#define SHOW_US 400000/#define SHOW_US 400000000/'
 mutant "Отмена ignored"                    files.c 's/^\t\t\t\tcp_cancel();$/\t\t\t\t(void)0;/'
 mutant "the question with 2 buttons"       files.c 's/c_id = mv_ui_alert(u, P.move ? "Перенос" : "Копирование", t, b, 3);/c_id = mv_ui_alert(u, P.move ? "Перенос" : "Копирование", t, b, 2);/'
 mutant "the bar not moving"                files.c 's/mv_ui_set(P.u, P.bar, i->bytes ?/mv_ui_set(P.u, P.bar, 0 ?/'
-mutant "a one-volume move: the old one kept" files.c 's/int32_t r = join(p, pto, s + 1) ? rm_tree(p) : MV_EINVAL;/int32_t r = MV_EEXIST;/'
+mutant "a one-volume move: the old one kept" copy.c 's/if (there) { int32_t r = rm_tree(C.cur_dst); if (r < 0) return r; }/if (there) return MV_EEXIST;/'
 mutant "the tick ignored"                  files.c 's/(a.value \& MV_UI_CHECKED) != 0);/0);/'
 mutant "never a check box"                 files.c 's/if (cp_more_taken())  /if (0)  /'
 mutant "always a check box"                copy.c 's/^\t\treturn 1;$/\t\treturn 1;/; s/^\treturn 0;\n}\n\/\* the next item/X/; s/^int cp_more_taken(void)  /int cp_more_taken(void) { return 1; }\nint cp_more_taken_(void)  /'
@@ -115,6 +115,14 @@ mutant "open.cfg not read"                opens.c 's/^\tint k = cfg_get(ext);$/\
 mutant "the programs not read again"      opens.c 's/if (np < 0 || s != stamp)/if (np < 0)/'
 mutant "open.cfg: the other lines lost"   opens.c 's/if (!same \&\& \*l \&\& on + strlen(l) + 2 < sizeof o)/if (0)/'
 mutant "the default program not used"     files.c 's/if (k >= 0) { open_with(k, p, name); return; }/(void)k;/'
+mutant "several: the first only copied"      files.c 's/for (int32_t k = 0; k < ns \&\& n <= CLIP_BIG; k++)/for (int32_t k = 0; k < 1 \&\& n <= CLIP_BIG; k++)/'
+mutant "a paste: the first path only"        files.c 's/if (exists(p)) nm\[cnt++\] = s + 1;/if (exists(p) \&\& !cnt) nm[cnt++] = s + 1;/'
+mutant "a batch: the first only"             files.c 's/while (B.k < B.n) {/while (B.k < 1) {/'
+mutant "a batch error: not asked to go on"   files.c 's/if (B.k < B.n) {                \/\* more left/if (0) {                \/* more left/'
+mutant "several: Переименовать on"          files.c 's/IT("Переименовать", M_RENAME, MV_MENU_OFF, K_F2, 0);/IT("Переименовать", M_RENAME, 0, K_F2, 0);/'
+mutant "the pasted: only the first selected" files.c 's/for (int k = 1; k < cp_tops(); k++)/for (int k = 1; k < 1; k++)/'
+mutant "the status: several as none"         files.c 's/} else if (ns > 1) {                    \/\*/} else if (0) {                    \/*/'
+mutant "several tops: one name there"        copy.c 's/C.cur_top = k;/C.cur_top = 0;/'
 mutant "«Всегда» ignored"                 files.c 's/if (mv_ui_get(D.u, D.check) == 1) {/if (0) {/'
 mutant "open.cfg kept without «Всегда»"   files.c 's/if (mv_ui_get(D.u, D.check) == 1) {/if (1) {/'
 os_mutant "an extension's prefix matches"  exec/mvx2info.c 's/if ((size_t)(qe - q) == el) {/if ((size_t)(qe - q) >= el) {/'

@@ -3,7 +3,9 @@
  * columns (Ctrl+1) or icons 32 (Ctrl+2), sorted by a column's title (folders first), hidden files on request, a
  * status line at the bottom; a medium changed (mv_volume_watch): the side list again, the folder left if it went.
  * argv[1]: the folder to start in (the Dock's trash: /disk/.Trash). The window takes mv_app_open's requests
- * (OS-API 61 о, MV_EV_OPEN): a folder: gone to, a file: opened; busy (a copy, the name's dialog): only raised. */
+ * (OS-API 61 о, MV_EV_OPEN): a folder: gone to, a file: opened; busy (a copy, the name's dialog): only raised.
+ * OS-API 61 с (sketch o6-files-multi.png): several selected (Ctrl / Shift, ui's MV_UI_MULTI): copied, moved, to the trash,
+ * restored, deleted all at once; Открыть, Переименовать… for one only. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,7 +42,7 @@ static mv_port_t *watch;
 
 enum {
 	M_OPEN = 11, M_NEWDIR, M_RENAME, M_TRASH, M_RESTORE, M_EMPTY, M_CLOSE, M_NEWWIN, M_PROPS,
-	M_CUT = 21, M_COPY, M_PASTE, M_PASTEIN, M_CHOOSE,
+	M_CUT = 21, M_COPY, M_PASTE, M_PASTEIN, M_CHOOSE, M_ALL,
 	M_WITH = 100,                           /* + a program's index (opens.c): Открыть с помощью */
 	M_LIST = 31, M_ICONS, M_HIDDEN,
 	M_BACK = 41, M_UP, M_DISK, M_SD2, M_RAM, M_DOCS, M_PROGS, M_TRASHDIR,
@@ -60,6 +62,8 @@ static const struct mv_menu_item menu[] = {
 	{ "Вырезать", M_CUT, 0, 1, 0, 0x1B, MV_MOD_CTRL, 0, 0 },
 	{ "Копировать", M_COPY, 0, 1, 0, 0x06, MV_MOD_CTRL, 0, 0 },
 	{ "Вставить", M_PASTE, 0, 1, 0, 0x19, MV_MOD_CTRL, 0, 0 },
+	{ 0, 9, MV_MENU_SEP, 1, 0, 0, 0, 0, 0 },
+	{ "Выделить всё", M_ALL, 0, 1, 0, 0x04, MV_MOD_CTRL, 0, 0 },
 	{ "Вид", 4, 0, 0, 0, 0, 0, 0, 0 },
 	{ "Списком", M_LIST, MV_MENU_CHECKED, 1, 0, 0x1E, MV_MOD_CTRL, 0, 0 },
 	{ "Значками", M_ICONS, 0, 1, 0, 0x1F, MV_MOD_CTRL, 0, 0 },
@@ -267,6 +271,36 @@ static int32_t sel_of(const char *name)  /* the shown entry of that name, -1 */
 	for (int32_t k = 0; name && k < nshow; k++) if (!strcmp(pool + ents[order[k]].name, name)) return k;
 	return -1;
 }
+/* OS-API 61 с: the selected rows (shown entries' indices, ascending): their count; sel_v holds them */
+static int32_t *sel_v, sel_cap;
+static int32_t sel_rows(void)
+{
+	if (sel_cap < nshow) {
+		int32_t *b = realloc(sel_v, sizeof *b * (size_t)nshow);
+		if (!b) return 0;
+		sel_v = b; sel_cap = nshow;
+	}
+	int32_t n = mv_ui_marked(u, icons_view ? grid : table, sel_v, (uint32_t)nshow);
+	return n < 0 ? 0 : n > nshow ? nshow : n;
+}
+/* the selected names kept ("a\0b\0"), to be selected again after the rows change (a sort, the view, a paste) */
+static char *names_of_sel(int32_t *n)
+{
+	*n = sel_rows();
+	uint32_t l = 1;
+	for (int32_t k = 0; k < *n; k++) l += (uint32_t)strlen(pool + ents[order[sel_v[k]]].name) + 1;
+	char *b = malloc(l), *o = b;
+	if (!b) { *n = 0; return 0; }
+	for (int32_t k = 0; k < *n; k++) { strcpy(o, pool + ents[order[sel_v[k]]].name); o += strlen(o) + 1; }
+	return b;
+}
+static void mark_names(const char *b, int32_t n)   /* those of them shown selected too */
+{
+	for (int32_t k = 0; b && k < n; k++, b += strlen(b) + 1) {
+		int32_t r = sel_of(b);
+		if (r >= 0) mv_ui_mark(u, icons_view ? grid : table, r, 1);
+	}
+}
 static void put_rows(int32_t sel)
 {
 	free(texts);
@@ -305,17 +339,24 @@ static const char *plural(int32_t n, const char *one, const char *few, const cha
 	int32_t a = n % 100, b = n % 10;
 	return a >= 11 && a <= 14 ? many : b == 1 ? one : b >= 2 && b <= 4 ? few : many;
 }
+static void menu_states(void);
 static void status_set(void)
 {
 	char s[200], a[24], b[24];
 	int n = 0;
 	if (!nshow) n = snprintf(s, sizeof s, "пусто");
 	else n = snprintf(s, sizeof s, "%ld %s", (long)nshow, plural(nshow, "объект", "объекта", "объектов"));
-	int32_t v = mv_ui_get(u, icons_view ? grid : table);
-	if (v >= 0 && v < nshow) {
-		const struct ent *e = &ents[order[v]];
+	int32_t ns = sel_rows();
+	if (ns == 1) {
+		const struct ent *e = &ents[order[sel_v[0]]];
 		if (e->dir) n += snprintf(s + n, sizeof s - (size_t)n, ", выделена папка");
 		else { size_text(a, sizeof a, e->bytes); n += snprintf(s + n, sizeof s - (size_t)n, ", выделен 1 (%s)", a); }
+	} else if (ns > 1) {                    /* OS-API 61 с: the files' size (the folders: none) */
+		uint64_t by = 0;
+		int files = 0;
+		for (int32_t k = 0; k < ns; k++) if (!ents[order[sel_v[k]]].dir) { by += ents[order[sel_v[k]]].bytes; files = 1; }
+		size_text(a, sizeof a, by);
+		n += snprintf(s + n, sizeof s - (size_t)n, files ? ", выделено %ld (%s)" : ", выделено %ld", (long)ns, a);
 	}
 	if (cut_off) n += snprintf(s + n, sizeof s - (size_t)n, " (показаны первые %d)", MAXENT);
 	int vo = vol_of(cur);
@@ -325,6 +366,7 @@ static void status_set(void)
 		snprintf(s + n, sizeof s - (size_t)n, " · свободно %s из %s", a, b);
 	}
 	mv_ui_text(u, status, s);
+	menu_states();
 }
 static void line(void)                  /* the status line's rule: on the page, after ui's drawing */
 {
@@ -379,9 +421,10 @@ static int trash_top(void)              /* cur is a volume's trash */
 }
 static void menu_states(void)           /* the plain keys are the path field's while it is typed into */
 {
-	mv_win_menu_state(w, M_OPEN, in_field ? MV_MENU_OFF : 0);
+	int many = sel_rows() > 1;              /* OS-API 61 с: Открыть, Переименовать: one only */
+	mv_win_menu_state(w, M_OPEN, in_field || many ? MV_MENU_OFF : 0);
 	mv_win_menu_state(w, M_TRASH, in_field ? MV_MENU_OFF : 0);
-	mv_win_menu_state(w, M_RENAME, in_field || trash_top() ? MV_MENU_OFF : 0);   /* in the trash: .info knows the names */
+	mv_win_menu_state(w, M_RENAME, in_field || many || trash_top() ? MV_MENU_OFF : 0);   /* in the trash: .info knows the names */
 	mv_win_menu_state(w, M_RESTORE, !in_field && trash_top() ? 0 : MV_MENU_OFF);
 	mv_win_menu_state(w, M_CUT, !in_field && trash_top() ? MV_MENU_OFF : 0);    /* out of the trash: Восстановить */
 	mv_win_menu_state(w, M_PASTE, !in_field && in_a_trash(cur) ? MV_MENU_OFF : 0);   /* into it: В корзину */
@@ -517,8 +560,8 @@ static void open_file(const char *p, int kind, const char *name)
 }
 static void open_sel(void)
 {
-	int32_t v = mv_ui_get(u, icons_view ? grid : table);
-	if (v < 0 || v >= nshow) return;
+	if (sel_rows() != 1) return;            /* several: Открыть is off (Enter too) */
+	int32_t v = sel_v[0];
 	const struct ent *e = &ents[order[v]];
 	char p[FPATH];
 	if ((size_t)snprintf(p, sizeof p, "%s/%s", cur, pool + e->name) >= sizeof p) return;
@@ -528,13 +571,16 @@ static void open_sel(void)
 static void view(int as_icons)
 {
 	char name[FPATH] = "";
-	int32_t v = mv_ui_get(u, icons_view ? grid : table);
+	int32_t v = mv_ui_get(u, icons_view ? grid : table), nk;
 	if (v >= 0 && v < nshow) strcpy(name, pool + ents[order[v]].name);
+	char *kept = names_of_sel(&nk);
 	icons_view = as_icons;
 	mv_ui_show(u, table, !as_icons);
 	mv_ui_show(u, grid, as_icons);
 	mv_ui_rows(u, as_icons ? table : grid, 0, 0);   /* only the shown one filled */
 	put_rows(sel_of(name));
+	mark_names(kept, nk);
+	free(kept);
 	mv_ui_focus(u, as_icons ? grid : table);
 	mv_win_menu_state(w, M_LIST, as_icons ? 0 : MV_MENU_CHECKED);
 	mv_win_menu_state(w, M_ICONS, as_icons ? MV_MENU_CHECKED : 0);
@@ -551,12 +597,15 @@ static void columns(void)
 static void resort(int col, int down)
 {
 	char name[FPATH] = "";
-	int32_t v = mv_ui_get(u, icons_view ? grid : table);
+	int32_t v = mv_ui_get(u, icons_view ? grid : table), nk;
 	if (v >= 0 && v < nshow) strcpy(name, pool + ents[order[v]].name);
+	char *kept = names_of_sel(&nk);
 	sort_col = col; sort_down = down;
 	columns();
 	sort_show();
 	put_rows(sel_of(name));
+	mark_names(kept, nk);
+	free(kept);
 }
 
 /* the path field: while it has the focus the plain keys are its (their menu items off), Esc / Tab back */
@@ -570,11 +619,10 @@ static void field_mode(int on)
 }
 
 /* ---------------------------------------------------------------- slice 3: a name asked, the trash (sketch o6-files-dlg.png) */
-static int sel_name(char *o)            /* the selected entry's name: 1, 0 none */
+static int sel_name(char *o)            /* the selected entry's name: 1, 0 none or several */
 {
-	int32_t v = mv_ui_get(u, icons_view ? grid : table);
-	if (v < 0 || v >= nshow) return 0;
-	strcpy(o, pool + ents[order[v]].name);
+	if (sel_rows() != 1) return 0;
+	strcpy(o, pool + ents[order[sel_v[0]]].name);
 	return 1;
 }
 static void say_err(const char *what, const char *name, int32_t r)
@@ -728,42 +776,105 @@ static const char *new_name(void)       /* "Новая папка", "Новая 
 }
 
 /* the questions: Delete for good (in a trash, on /ram), the trash emptied (D) */
-enum { Q_DELETE = 1, Q_EMPTY, Q_MOVE };
+enum { Q_DELETE = 1, Q_EMPTY, Q_GOON };
 static int32_t q_id = -1;
 static int q_kind;
-static char q_name[FPATH], q_trash[FPATH];
+static char q_trash[FPATH];
 static void ask(int kind, const char *title, const char *text, const char *yes)
 {
 	const char *b[] = { yes, "Отмена" };
 	q_kind = kind;
 	q_id = mv_ui_alert(u, title, text, b, 2);
 }
+/* OS-API 61 с: В корзину, Удалить навсегда, Восстановить for all the selected, one after another; an error: said, and
+ * «Продолжить / Отмена» while more are left. At the end the folder again: after a delete the row where the first was
+ * selected, after a restore the ones not restored. */
+enum { B_TRASH = 1, B_DELETE, B_RESTORE };
+static struct { int op; char *names, *at, *fail; int32_t n, k, first, nfail; uint32_t fail_n; } B;
+static int batch_take(int op)            /* the selected names: 1, 0 none */
+{
+	free(B.names); free(B.fail);
+	memset(&B, 0, sizeof B);
+	B.names = names_of_sel(&B.n);
+	if (!B.names || !B.n) { free(B.names); B.names = 0; return 0; }
+	B.op = op; B.at = B.names; B.first = sel_v[0];
+	uint32_t l = 0;
+	for (int32_t k = 0; k < B.n; k++) l += (uint32_t)strlen(pool + ents[order[sel_v[k]]].name) + 1;
+	B.fail = malloc(l + 1);
+	return 1;
+}
+static void batch_end(void)
+{
+	go(cur, 0, 0);
+	if (B.op == B_RESTORE && B.nfail) { mv_ui_set(u, icons_view ? grid : table, -1); mark_names(B.fail, B.nfail); }
+	else mv_ui_set(u, icons_view ? grid : table, B.first < nshow ? B.first : nshow - 1);   /* the next one selected */
+	status_set();
+	int del = B.op == B_DELETE;
+	free(B.names); free(B.fail);
+	memset(&B, 0, sizeof B);
+	if (del) vol_read();                    /* the free space: deleted for good (the trash, a restore: the same volume) */
+}
+static void batch_run(void)
+{
+	char p[FPATH], got[FPATH], b[2 * FPATH + 96];
+	while (B.k < B.n) {
+		const char *name = B.at;
+		B.at += strlen(B.at) + 1;
+		B.k++;
+		int32_t r = join(p, cur, name) ? 0 : MV_EINVAL;
+		const char *what = "";
+		b[0] = 0;
+		if (r < 0) what = "не найден";
+		else if (B.op == B_TRASH) { r = trash_put(p, got); what = "не переносится в корзину"; }
+		else if (B.op == B_DELETE) { r = rm_tree(p); what = "не удаляется"; if (r >= 0 && trash_top()) trash_forget(cur, name); }
+		else {
+			char old[FPATH];
+			r = trash_restore(cur, name, old);
+			what = "не восстанавливается";
+			if (r == MV_ENOENT) snprintf(b, sizeof b, "Неизвестно, откуда «%s»: в корзине нет записи о нём.", name);
+			else if (r == MV_EEXIST) snprintf(b, sizeof b, "На старом месте уже есть «%s».", old);
+		}
+		if (r >= 0) continue;
+		if (B.fail) { strcpy(B.fail + B.fail_n, name); B.fail_n += (uint32_t)strlen(name) + 1; B.nfail++; }
+		if (!b[0]) {
+			const char *why = r == MV_ENOSPC ? "нет места" : r == MV_EACCES || r == MV_EPERM ? "нет доступа" : r == MV_ENOMEDIUM ? "карту вынули"
+			                : r == MV_ENOTEMPTY ? "папка не пуста" : "ошибка";
+			snprintf(b, sizeof b, "«%s»: %s — %s.", name, what, why);
+		}
+		if (B.k < B.n) {                /* more left: go on? */
+			size_t l = strlen(b);
+			snprintf(b + l, sizeof b - l, " Продолжить?");
+			ask(Q_GOON, "Файлы", b, "Продолжить");
+			return;
+		}
+		say_ok("Файлы", b);
+	}
+	batch_end();
+}
+static const char *objects(int32_t n) { return plural(n, "объект", "объекта", "объектов"); }
 static void to_trash(void)
 {
-	char name[FPATH], p[FPATH], got[FPATH], b[FPATH + 96];
-	if (!sel_name(name) || !join(p, cur, name)) return;
+	char b[FPATH + 140], a[24] = "";
+	if (!batch_take(B_TRASH)) return;
 	int ram = vol_of(cur) == 2;
 	if (ram || in_a_trash(cur)) {           /* no trash there / already in it: for good, asked */
-		strcpy(q_name, name);
-		snprintf(b, sizeof b, ram ? "Удалить навсегда «%s»? На RAM-диске нет корзины." : "Удалить навсегда «%s»?", name);
+		B.op = B_DELETE;
+		if (B.n == 1) snprintf(b, sizeof b, ram ? "Удалить навсегда «%s»? На RAM-диске нет корзины." : "Удалить навсегда «%s»?", B.names);
+		else {
+			uint64_t by = 0;
+			for (int32_t k = 0; k < B.n; k++) if (!ents[order[sel_v[k]]].dir) by += ents[order[sel_v[k]]].bytes;
+			if (by) { a[0] = ' '; a[1] = '('; size_text(a + 2, sizeof a - 3, by); strcat(a, ")"); }
+			snprintf(b, sizeof b, "Удалить навсегда %ld %s%s?%s", (long)B.n, objects(B.n), a, ram ? " На RAM-диске нет корзины." : "");
+		}
 		ask(Q_DELETE, "Удаление", b, "Удалить");
 		return;
 	}
-	int32_t v = mv_ui_get(u, icons_view ? grid : table), r = trash_put(p, got);
-	if (r < 0) { say_err("не переносится в корзину", name, r); return; }
-	go(cur, 0, 0);
-	mv_ui_set(u, icons_view ? grid : table, v < nshow ? v : nshow - 1);   /* the next one selected */
-	status_set();
+	batch_run();
 }
 static void restore(void)
 {
-	char name[FPATH], old[FPATH], b[2 * FPATH + 64];
-	if (!trash_top() || !sel_name(name)) return;
-	int32_t r = trash_restore(cur, name, old);
-	if (r == MV_ENOENT) { snprintf(b, sizeof b, "Неизвестно, откуда «%s»: в корзине нет записи о нём.", name); say_ok("Файлы", b); }
-	else if (r == MV_EEXIST) { snprintf(b, sizeof b, "На старом месте уже есть «%s».", old); say_ok("Файлы", b); }
-	else if (r < 0) say_err("не восстанавливается", name, r);
-	go(cur, 0, r < 0 ? name : 0);           /* not restored: still selected */
+	if (!trash_top() || !batch_take(B_RESTORE)) return;
+	batch_run();
 }
 static void empty_ask(void)
 {
@@ -780,25 +891,16 @@ static void empty_ask(void)
 }
 static void answered(int32_t button)
 {
-	char p[FPATH];
 	int kind = q_kind;
 	q_id = -1; q_kind = 0;
+	if (kind == Q_DELETE || kind == Q_GOON) {   /* OS-API 61 с: the batch on (Отмена: what is done stays) */
+		if (button == 0) batch_run();
+		else if (B.k) batch_end();
+		else { free(B.names); free(B.fail); memset(&B, 0, sizeof B); }   /* not asked to: nothing done */
+		return;
+	}
 	if (button != 0) return;
-	if (kind == Q_DELETE && join(p, cur, q_name)) {
-		int32_t v = mv_ui_get(u, icons_view ? grid : table), r = rm_tree(p);
-		if (r < 0) say_err("не удаляется", q_name, r);
-		else if (trash_top()) trash_forget(cur, q_name);
-		go(cur, 0, 0);
-		mv_ui_set(u, icons_view ? grid : table, v < nshow ? v : nshow - 1);
-		status_set();
-	} else if (kind == Q_MOVE) {            /* a move on one volume over a name taken: the old one deleted first */
-		const char *s = strrchr(q_name, '/');
-		int32_t r = join(p, pto, s + 1) ? rm_tree(p) : MV_EINVAL;
-		if (r >= 0) r = mv_rename(q_name, p);
-		if (r < 0) say_err("не переносится", s + 1, r);
-		else mv_clip_put(CLIP_FILES, "", 0);
-		go(cur, 0, strcasecmp(pto, cur) ? 0 : s + 1);
-	} else if (kind == Q_EMPTY) {
+	if (kind == Q_EMPTY) {
 		int32_t r = trash_empty(q_trash);
 		if (r < 0) say_err("не очищается", "Корзина", r);
 		if (in_a_trash(cur)) go(q_trash, 0, 0);
@@ -815,12 +917,17 @@ static void answered(int32_t button)
 #define SHOW_US 400000
 static struct { mv_win_t *w; mv_ui_t *u; int32_t what, name, bar, cancel; uint64_t t0, drawn; int move; char src[FPATH]; } P;
 static int32_t c_id = -1;               /* the question "заменить?" */
-static void clip_put(int move)
+static void clip_put(int move)          /* OS-API 61 с: all the selected, a path a line */
 {
-	char name[FPATH], p[FPATH + 8];
-	if (!sel_name(name)) return;
-	int n = snprintf(p, sizeof p, "%s\n%s/%s", move ? "move" : "copy", cur, name);
-	if (n < (int)sizeof p) mv_clip_put(CLIP_FILES, p, (uint32_t)n);
+	int32_t ns = sel_rows();
+	if (!ns) return;
+	char *b = malloc(CLIP_BIG + 1);
+	if (!b) return;
+	uint32_t n = (uint32_t)snprintf(b, CLIP_BIG, "%s", move ? "move" : "copy");
+	for (int32_t k = 0; k < ns && n <= CLIP_BIG; k++) n += (uint32_t)snprintf(b + n, CLIP_BIG + 1 - n, "\n%s/%s", cur, pool + ents[order[sel_v[k]]].name);
+	if (n > CLIP_BIG) say_ok("Файлы", "Слишком много для буфера обмена.");
+	else mv_clip_put(CLIP_FILES, b, n);
+	free(b);
 }
 static const char *folder_name(const char *p)   /* how a folder is named in the texts: its last name, a volume's own */
 {
@@ -886,6 +993,8 @@ static void job_end(int32_t r)          /* done / stopped: the window gone, the 
 	if (r < 0 && r != CP_EINTO) { const struct cp_info *i = cp_info(); say_err(P.move ? "не переносится" : "не копируется", i->name ? i->name : top, r); }
 	if (r == CP_EINTO) { snprintf(b, sizeof b, "«%s» не %s в саму себя.", top, P.move ? "переносится" : "копируется"); say_ok("Файлы", b); }
 	if (!strcasecmp(where, cur) || r < 0) go(cur, 0, !strcasecmp(where, cur) ? top : 0);
+	if (!strcasecmp(where, cur))            /* OS-API 61 с: all that came selected */
+		for (int k = 1; k < cp_tops(); k++) { int32_t s = sel_of(cp_top_at(k)); if (s >= 0) mv_ui_mark(u, icons_view ? grid : table, s, 1); }
 	status_set();
 }
 static void ask_taken(void)
@@ -897,44 +1006,34 @@ static void ask_taken(void)
 		c_id = mv_ui_alert_check(u, P.move ? "Перенос" : "Копирование", t, "Так же для остальных совпадений", b, 3);
 	else c_id = mv_ui_alert(u, P.move ? "Перенос" : "Копирование", t, b, 3);
 }
-static void paste_to(const char *to)
+static void paste_to(const char *to)    /* OS-API 61 с: all the paths of the clipboard (one folder's) */
 {
 	if (strlen(to) >= sizeof pto) return;
 	strcpy(pto, to);
-	char b[FPATH + 8], *nl, t[2 * FPATH + 64];
-	int32_t n = mv_clip_get(CLIP_FILES, b, sizeof b - 1);
-	if (n <= 0 || n >= (int32_t)sizeof b) return;
+	char *b = malloc(CLIP_BIG + 1), *nl;
+	const char **nm = 0;
+	int32_t n = b ? mv_clip_get(CLIP_FILES, b, CLIP_BIG) : -1, cnt = 0, lines = 0;
+	if (n <= 0 || n > CLIP_BIG || !(nl = memchr(b, '\n', (size_t)n))) { free(b); return; }
 	b[n] = 0;
-	if (!(nl = strchr(b, '\n'))) return;
 	*nl = 0;
-	const char *src = nl + 1, *s = strrchr(src, '/');
 	int move = !strcmp(b, "move");
-	if (!s || !exists(src)) { say_ok("Файлы", "Того, что скопировано, уже нет."); return; }
-	P.move = move;
-	if (move) {
-		char dst[FPATH], parent[FPATH];
-		memcpy(parent, src, (size_t)(s - src)); parent[s - src] = 0;
-		if (!strcasecmp(parent, pto)) return;                    /* to where it is */
-		size_t l = strlen(src);
-		if (!strncasecmp(pto, src, l) && (pto[l] == 0 || pto[l] == '/')) { snprintf(t, sizeof t, "«%s» не переносится в саму себя.", s + 1); say_ok("Файлы", t); return; }
-		if (vol_of(src) == vol_of(pto) && join(dst, pto, s + 1)) {   /* one volume: renamed */
-			if (exists(dst)) {
-				static const char *const bb[] = { "Заменить", "Отмена" };
-				snprintf(t, sizeof t, "В «%s» уже есть «%s». Заменить %s?", folder_name(pto), s + 1, "его");
-				strcpy(q_name, src);
-				q_kind = Q_MOVE;
-				q_id = mv_ui_alert(u, "Перенос", t, bb, 2);
-				return;
-			}
-			int32_t r = mv_rename(src, dst);
-			if (r < 0) { say_err("не переносится", s + 1, r); return; }
-			mv_clip_put(CLIP_FILES, "", 0);
-			go(cur, 0, strcasecmp(pto, cur) ? 0 : s + 1);
-			return;
-		}
+	for (char *p = nl + 1; p; p = strchr(p, '\n') ? strchr(p, '\n') + 1 : 0) lines++;
+	char dir[FPATH] = "";
+	if (!(nm = malloc(sizeof *nm * (size_t)lines))) { free(b); return; }
+	for (char *p = nl + 1, *e; p && *p; p = e ? e + 1 : 0) {   /* the paths: their folder the first one's, the gone left out */
+		if ((e = strchr(p, '\n'))) *e = 0;
+		char *s = strrchr(p, '/');
+		if (!s || (size_t)(s - p) >= sizeof dir) continue;
+		if (!dir[0]) { memcpy(dir, p, (size_t)(s - p)); dir[s - p] = 0; }
+		else if ((size_t)(s - p) != strlen(dir) || strncmp(p, dir, (size_t)(s - p))) continue;
+		if (exists(p)) nm[cnt++] = s + 1;
 	}
-	strcpy(P.src, src);
-	int32_t r = cp_start(src, pto, move);
+	if (!cnt) { say_ok("Файлы", "Того, что скопировано, уже нет."); free(nm); free(b); return; }
+	if (move && !strcasecmp(dir, pto)) { free(nm); free(b); return; }   /* to where it is */
+	P.move = move;
+	snprintf(P.src, sizeof P.src, "%s/%s", dir, nm[0]);
+	int32_t r = cp_start_many(dir, nm, cnt, pto, move);
+	free(nm); free(b);
 	if (r < 0) { job_end(r); return; }
 	P.t0 = mv_time_us();
 	if (move) mv_clip_put(CLIP_FILES, "", 0);   /* moved once */
@@ -960,6 +1059,9 @@ static void ctx_menu(int32_t row, int32_t x, int32_t y)
 	int n = 0, top = trash_top(), intr = in_a_trash(cur);
 	char b[8];
 	int clip = mv_clip_get(CLIP_FILES, b, sizeof b) > 0;
+	int32_t ns = row >= 0 && row < nshow ? sel_rows() : 0;   /* OS-API 61 с: the right button on a selected row kept them all */
+	static char tr[48];
+	snprintf(tr, sizeof tr, "%s (%ld)", top || intr ? "Удалить навсегда" : "В корзину", (long)ns);
 #define IT(t, id, fl, k, md) (m[n++] = (struct mv_menu_item){ t, id, (uint16_t)(fl), 1, 0, k, md, 0, 0 })
 #define SEP() (m[n++] = (struct mv_menu_item){ 0, (uint32_t)(90 + n), MV_MENU_SEP, 1, 0, 0, 0, 0, 0 })
 	if (row >= 0 && row < nshow && top) {   /* D */
@@ -967,9 +1069,21 @@ static void ctx_menu(int32_t row, int32_t x, int32_t y)
 		SEP();
 		IT("Копировать", M_COPY, 0, 0x06, MV_MOD_CTRL);
 		SEP();
-		IT("Удалить навсегда", M_TRASH, 0, K_DEL, 0);
+		IT(ns > 1 ? tr : "Удалить навсегда", M_TRASH, 0, K_DEL, 0);
 		SEP();
 		IT("Очистить корзину", M_EMPTY, 0, 0, 0);
+	} else if (row >= 0 && row < nshow && ns > 1) {   /* several (sketch o6-files-multi.png C): for one only off */
+		IT("Открыть", M_OPEN, MV_MENU_OFF, K_ENTER, 0);
+		m[n++] = (struct mv_menu_item){ "Открыть с помощью", 0, MV_MENU_SUB | MV_MENU_OFF, 1, 0, 0, 0, 0, 0 };
+		m[n++] = (struct mv_menu_item){ "Выбрать по умолчанию…", M_CHOOSE, MV_MENU_OFF, 2, 0, 0, 0, 0, 0 };
+		SEP();
+		IT("Вырезать", M_CUT, 0, 0x1B, MV_MOD_CTRL);
+		IT("Копировать", M_COPY, 0, 0x06, MV_MOD_CTRL);
+		SEP();
+		IT("Переименовать", M_RENAME, MV_MENU_OFF, K_F2, 0);
+		IT(tr, M_TRASH, 0, K_DEL, 0);
+		SEP();
+		IT("Свойства", M_PROPS, MV_MENU_OFF, 0, 0);
 	} else if (row >= 0 && row < nshow) {   /* A, B */
 		int dir = ents[order[row]].dir;
 		IT("Открыть", M_OPEN, 0, K_ENTER, 0);
@@ -1043,8 +1157,8 @@ int main(int argc, char **argv)
 		{ sizeof it[0], MV_UI_BUTTON, MV_UI_OFF, SIDE_W + 10, 8, 26, 24, 0, 0, 0, "", "Назад (Alt+Left)", MV_UI_MARK_LEFT, 0, 0 },
 		{ sizeof it[0], MV_UI_BUTTON, 0, SIDE_W + 40, 8, 26, 24, 0, 0, 0, "", "Вверх (Alt+Up)", MV_UI_MARK_UP, 0, 0 },
 		{ sizeof it[0], MV_UI_FIELD, MV_UI_WIDE, SIDE_W + 74, 8, CW0 - SIDE_W - 84, 0, 0, 0, 0, "", 0, 0, FPATH - 1, 0 },
-		{ sizeof it[0], MV_UI_TABLE, MV_UI_WIDE | MV_UI_TALL, SIDE_W + 10, 40, CW0 - SIDE_W - 20, CH0 - 72, 0, 0, 0, "", "Папка пуста", -1, 0, 0 },
-		{ sizeof it[0], MV_UI_GRID, MV_UI_WIDE | MV_UI_TALL | MV_UI_HIDDEN, SIDE_W + 10, 40, CW0 - SIDE_W - 20, CH0 - 72, 0, 0, 0, "", 0, -1, 0, 0 },
+		{ sizeof it[0], MV_UI_TABLE, MV_UI_WIDE | MV_UI_TALL | MV_UI_MULTI, SIDE_W + 10, 40, CW0 - SIDE_W - 20, CH0 - 72, 0, 0, 0, "", "Папка пуста", -1, 0, 0 },
+		{ sizeof it[0], MV_UI_GRID, MV_UI_WIDE | MV_UI_TALL | MV_UI_HIDDEN | MV_UI_MULTI, SIDE_W + 10, 40, CW0 - SIDE_W - 20, CH0 - 72, 0, 0, 0, "", 0, -1, 0, 0 },
 		{ sizeof it[0], MV_UI_LABEL, MV_UI_BOTTOM | MV_UI_WIDE, 8, CH0 - 18, CW0 - 16, 0, 0, 0, 0, "", 0, 0, 0, 0 },
 	};
 	int32_t *ids[] = { &side, &back_b, &up_b, &path_f, &table, &grid, &status };
@@ -1144,6 +1258,10 @@ int main(int argc, char **argv)
 					if (in_field) mv_ui_edit(u, e.key == M_CUT ? MV_UI_CUT : e.key == M_COPY ? MV_UI_COPY : MV_UI_PASTE);
 					else if (e.key != M_PASTE) clip_put(e.key == M_CUT);
 					else if (q_id < 0 && !cp_running()) paste_to(cur);
+					break;
+				case M_ALL:             /* the path field's text, else all the rows (OS-API 61 с) */
+					if (in_field) mv_ui_edit(u, MV_UI_ALL);
+					else { mv_ui_mark(u, icons_view ? grid : table, -1, 1); status_set(); }
 					break;
 				case M_LIST: case M_ICONS: view(e.key == M_ICONS); break;
 				case M_HIDDEN: hidden = !hidden; mv_win_menu_state(w, M_HIDDEN, hidden ? MV_MENU_CHECKED : 0); resort(sort_col, sort_down); status_set(); break;

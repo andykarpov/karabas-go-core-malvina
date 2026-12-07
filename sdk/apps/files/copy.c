@@ -2,7 +2,9 @@
  * no window here. cp_start lists what goes (the files and folders under the source, with sizes); cp_step copies for a
  * given time and says what is next: more, a question (the name is taken there), done, an error. A move to another
  * volume is a copy, each file deleted after it is copied, the folders at the end (those left empty: skipped files stay).
- * A file's time is kept. Cancelled: the file being copied is deleted, the ones done stay. */
+ * A file's time is kept. Cancelled: the file being copied is deleted, the ones done stay.
+ * OS-API 61 с: several items of one folder at once (cp_start_many); a move on one volume renames them (no copy), its
+ * taken names asked as a copy's. */
 #include <stdlib.h>
 #include <string.h>
 #include "exec.h"
@@ -11,14 +13,17 @@
 
 #define BUF (16 * 1024)
 
-struct item { uint32_t rel; uint8_t dir; uint64_t bytes; int64_t mtime; };
+struct item { uint32_t rel; uint8_t dir; uint16_t top; uint64_t bytes; int64_t mtime; };
+struct top { uint32_t rel, as; };       /* a source item's name, its name there (a copy into its own folder: "имя (2)") */
 static struct {
-	int on, move, asking;
+	int on, move, asking, same;     /* same: a move on one volume (renamed) */
 	int all;                        /* "Так же для остальных": 1 + CP_REPLACE / CP_SKIP, 0: ask each */
 	char src[FPATH], dst[FPATH];    /* the source's folder, the target folder */
 	char top[FPATH];                /* the source's name there (a copy into its own folder: "имя (2)") */
 	struct item *it;
 	int32_t n, cap, k;              /* the items, the one being done */
+	struct top *tp;
+	int32_t ntop, cur_top;          /* the tops; the one whose items are added */
 	char *pool;
 	uint32_t pool_n, pool_cap;
 	int32_t in, out;                /* the file being copied: descriptors, -1 */
@@ -48,10 +53,24 @@ static int add(const char *rel, int dir, uint64_t bytes, int64_t mtime)
 		C.pool = p; C.pool_cap = c;
 	}
 	memcpy(C.pool + C.pool_n, rel, l);
-	C.it[C.n++] = (struct item){ C.pool_n, (uint8_t)dir, bytes, mtime };
+	C.it[C.n++] = (struct item){ C.pool_n, (uint8_t)dir, (uint16_t)C.cur_top, bytes, mtime };
 	C.pool_n += l;
-	if (!dir) { C.info.files++; C.info.bytes += bytes; }
+	if (!dir || C.same) { C.info.files++; C.info.bytes += dir ? 0 : bytes; }
 	return 1;
+}
+static uint32_t pool_put(const char *s)         /* a name into the pool: its place, ~0u none */
+{
+	uint32_t l = (uint32_t)strlen(s) + 1;
+	if (C.pool_n + l > C.pool_cap) {
+		uint32_t c = C.pool_cap ? C.pool_cap * 2 : 4096;
+		while (c < C.pool_n + l) c *= 2;
+		char *p = realloc(C.pool, c);
+		if (!p) return ~0u;
+		C.pool = p; C.pool_cap = c;
+	}
+	memcpy(C.pool + C.pool_n, s, l);
+	C.pool_n += l;
+	return C.pool_n - l;
 }
 /* a folder's items after it, depth first; one directory open at a time (its names read first) */
 static int32_t scan(const char *rel)
@@ -84,46 +103,93 @@ static void reset(void)
 	if (C.in >= 0) mv_close(C.in);
 	if (C.out >= 0) mv_close(C.out);
 	C.in = C.out = -1;
-	free(C.it); free(C.pool);
-	C.it = 0; C.pool = 0; C.n = C.cap = 0; C.pool_n = C.pool_cap = 0;
-	C.on = 0; C.asking = 0; C.skip_dir = -1; C.all = 0;
+	free(C.it); free(C.pool); free(C.tp);
+	C.it = 0; C.pool = 0; C.tp = 0; C.n = C.cap = 0; C.pool_n = C.pool_cap = 0; C.ntop = 0;
+	C.on = 0; C.asking = 0; C.skip_dir = -1; C.all = 0; C.same = 0;
 	free(buf); buf = 0;
 }
 
-int32_t cp_start(const char *path, const char *dst, int move)
+static char *names;                     /* the tops' names there, kept after the end (Files selects them) */
+static int32_t nnames;
+static int vol_same(const char *a, const char *b)   /* the first path element: /disk, /sd2, /ram */
+{
+	const char *x = strchr(a + 1, '/'), *y = strchr(b + 1, '/');
+	size_t la = x ? (size_t)(x - a) : strlen(a), lb = y ? (size_t)(y - b) : strlen(b);
+	return la == lb && !strncasecmp(a, b, la);
+}
+int32_t cp_start_many(const char *dir, const char *const *name, int32_t n, const char *dst, int move)
 {
 	reset();
 	memset(&C.info, 0, sizeof C.info);
 	C.top[0] = 0;
-	const char *s = strrchr(path, '/');
-	size_t sl = s ? (size_t)(s - path) : 0, dl = strlen(dst);
-	if (!s || sl >= FPATH || dl >= FPATH) return MV_EINVAL;
-	strcpy(C.top, s + 1);
+	free(names); names = 0; nnames = 0;
+	if (n < 1 || n > 4096 || strlen(dir) >= FPATH || strlen(dst) >= FPATH) return MV_EINVAL;
+	strcpy(C.src, dir);
 	strcpy(C.dst, dst);
-	size_t pl = strlen(path);                  /* a folder into itself / under itself */
-	if (!strncasecmp(dst, path, pl) && (dst[pl] == 0 || dst[pl] == '/')) return CP_EINTO;
-	memcpy(C.src, path, sl); C.src[sl] = 0;
-	if (!(buf = malloc(BUF))) return MV_ENOMEM;
-	struct mv_stat st = { .size = sizeof st };
-	int32_t r = mv_stat(path, &st);
-	if (r < 0) { reset(); return r; }
-	int dir = (st.mode & MV_S_IFMT) == MV_S_IFDIR;
-	if (!add(s + 1, dir, st.bytes, st.mtime)) { reset(); return MV_ENOMEM; }
-	if (dir && (r = scan(s + 1)) < 0) { reset(); return r; }
-	strcpy(C.top, s + 1);
-	if (!strcasecmp(C.src, C.dst) && !free_name(C.top, C.dst, s + 1)) { reset(); return MV_EINVAL; }   /* into its own folder: a copy beside */
 	C.move = move;
+	C.same = move && vol_same(dir, dst);
+	for (int32_t k = 0; k < n; k++) {          /* a folder into itself / under itself */
+		char p[FPATH];
+		if (!join(p, dir, name[k])) return MV_EINVAL;
+		size_t pl = strlen(p);
+		if (!strncasecmp(dst, p, pl) && (dst[pl] == 0 || dst[pl] == '/')) { strcpy(C.top, name[k]); return CP_EINTO; }
+	}
+	if (!(buf = malloc(BUF)) || !(C.tp = malloc(sizeof *C.tp * (size_t)n))) { reset(); return MV_ENOMEM; }
+	int32_t r = 0;
+	for (int32_t k = 0; k < n && r >= 0; k++) {
+		char p[FPATH], as[FPATH];
+		struct mv_stat st = { .size = sizeof st };
+		if (!join(p, dir, name[k]) || (r = mv_stat(p, &st)) < 0) { r = r < 0 ? r : MV_EINVAL; break; }
+		int d = (st.mode & MV_S_IFMT) == MV_S_IFDIR;
+		strcpy(as, name[k]);
+		if (!strcasecmp(C.src, C.dst) && !free_name(as, C.dst, name[k])) { r = MV_EINVAL; break; }   /* into its own folder: a copy beside */
+		C.cur_top = k;
+		uint32_t tr = pool_put(name[k]), ta = pool_put(as);
+		if (tr == ~0u || ta == ~0u) { r = MV_ENOMEM; break; }
+		C.tp[k] = (struct top){ tr, ta };
+		C.ntop = k + 1;
+		if (!add(name[k], d, st.bytes, st.mtime)) { r = MV_ENOMEM; break; }
+		if (d && !C.same) r = scan(name[k]);
+	}
+	if (r < 0) { reset(); return r; }
+	uint32_t tl = 0;                        /* the names there, kept */
+	for (int32_t k = 0; k < C.ntop; k++) tl += (uint32_t)strlen(C.pool + C.tp[k].as) + 1;
+	if ((names = malloc(tl ? tl : 1))) {
+		char *o = names;
+		for (int32_t k = 0; k < C.ntop; k++) { strcpy(o, C.pool + C.tp[k].as); o += strlen(o) + 1; }
+		nnames = C.ntop;
+	}
+	strcpy(C.top, C.pool + C.tp[0].as);
 	C.on = 1;
 	C.k = 0;
 	return 0;
 }
-
-static int dst_of(char *o, const char *rel)    /* the target path of an item: its top name replaced */
+int32_t cp_start(const char *path, const char *dst, int move)
 {
-	size_t tl = strlen(C.pool + C.it[0].rel);
+	const char *s = strrchr(path, '/');
+	char d[FPATH];
+	if (!s || (size_t)(s - path) >= FPATH) return MV_EINVAL;
+	memcpy(d, path, (size_t)(s - path)); d[s - path] = 0;
+	const char *nm = s + 1;
+	return cp_start_many(d, &nm, 1, dst, move);
+}
+int cp_tops(void) { return nnames; }
+const char *cp_top_at(int k)
+{
+	const char *o = names;
+	if (!o || k < 0 || k >= nnames) return "";
+	while (k--) o += strlen(o) + 1;
+	return o;
+}
+
+static int dst_of(char *o, int32_t k)          /* the target path of item k: its top's name replaced */
+{
+	const struct top *t = &C.tp[C.it[k].top];
+	const char *rel = C.pool + C.it[k].rel, *as = C.pool + t->as;
+	size_t tl = strlen(C.pool + t->rel);
 	char r[FPATH];
-	if (strlen(C.top) + strlen(rel + tl) >= FPATH) return 0;
-	strcpy(r, C.top); strcat(r, rel + tl);
+	if (strlen(as) + strlen(rel + tl) >= FPATH) return 0;
+	strcpy(r, as); strcat(r, rel + tl);
 	return join(o, C.dst, r);
 }
 static void done_file(void)                     /* a file copied: closed, its time, the source gone (a move) */
@@ -137,7 +203,7 @@ static void done_file(void)                     /* a file copied: closed, its ti
 }
 static int32_t finish(void)
 {
-	if (C.move)                             /* the folders left, deepest first: not empty (skipped files) stay */
+	if (C.move && !C.same)                  /* the folders left, deepest first: not empty (skipped files) stay */
 		for (int32_t k = C.n - 1; k >= 0; k--)
 			if (C.it[k].dir) { char p[FPATH]; if (join(p, C.src, C.pool + C.it[k].rel)) mv_rmdir(p); }
 	reset();
@@ -155,7 +221,7 @@ static int32_t fail(int32_t r)
 static void skip(void)                          /* the item k left (a folder: all in it) */
 {
 	if (C.it[C.k].dir) C.skip_dir = C.k;
-	else { C.info.at++; C.info.done += C.it[C.k].bytes; }
+	if (!C.it[C.k].dir || C.same) { C.info.at++; C.info.done += C.it[C.k].dir ? 0 : C.it[C.k].bytes; }
 	C.k++;
 }
 int cp_more_taken(void)                         /* a name taken after the one asked about: "Так же для остальных" */
@@ -167,8 +233,8 @@ int cp_more_taken(void)                         /* a name taken after the one as
 		if (C.it[C.k].dir && !strncmp(r, cur, cl) && r[cl] == '/') continue;   /* inside the one asked about */
 		char p[FPATH];
 		struct mv_stat st = { .size = sizeof st };
-		if (!dst_of(p, r) || mv_stat(p, &st) < 0) continue;
-		if (C.it[k].dir && (st.mode & MV_S_IFMT) == MV_S_IFDIR) continue;    /* merged, not asked */
+		if (!dst_of(p, k) || mv_stat(p, &st) < 0) continue;
+		if (C.it[k].dir && (st.mode & MV_S_IFMT) == MV_S_IFDIR && !C.same) continue;    /* merged, not asked */
 		return 1;
 	}
 	return 0;
@@ -179,7 +245,7 @@ static int32_t begin(int replace)
 	struct item *t = &C.it[C.k];
 	const char *rel = C.pool + t->rel;
 	char sp[FPATH];
-	if (!dst_of(C.cur_dst, rel) || !join(sp, C.src, rel)) return MV_EINVAL;
+	if (!dst_of(C.cur_dst, C.k) || !join(sp, C.src, rel)) return MV_EINVAL;
 	const char *b = strrchr(rel, '/');
 	C.info.name = b ? b + 1 : rel;
 	static char dir[FPATH];                 /* its target folder: the question names it */
@@ -188,11 +254,19 @@ static int32_t begin(int replace)
 	C.info.dir = dir;
 	struct mv_stat st = { .size = sizeof st };
 	int there = mv_stat(C.cur_dst, &st) == 0, there_dir = there && (st.mode & MV_S_IFMT) == MV_S_IFDIR;
-	if (t->dir && there_dir) { C.k++; return CP_MORE; }   /* folders merged */
+	if (C.same && !strcasecmp(sp, C.cur_dst)) { C.info.at++; C.k++; return CP_MORE; }   /* moved to where it is */
+	if (t->dir && there_dir && !C.same) { C.k++; return CP_MORE; }   /* folders merged */
 	if (there && !replace && C.all == 1 + CP_REPLACE) replace = 1;
 	if (there && !replace && C.all == 1 + CP_SKIP) { skip(); return CP_MORE; }
 	if (there && !replace) { C.asking = 1; return CP_ASK; }
 	if (there) { int32_t r = rm_tree(C.cur_dst); if (r < 0) return r; }
+	if (C.same) {                           /* one volume: renamed */
+		int32_t r = mv_rename(sp, C.cur_dst);
+		if (r < 0) return r;
+		C.info.at++; C.info.done += t->dir ? 0 : t->bytes;
+		C.k++;
+		return CP_MORE;
+	}
 	if (t->dir) {
 		int32_t r = mv_mkdir(C.cur_dst, 0755);
 		if (r < 0) return r;

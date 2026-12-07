@@ -121,6 +121,9 @@ def draw(C, MK, F, IC, ents, st):
     shown = listing(ents, path, hidden, col, down)
     names = [e[0] for e in shown]
     si = names.index(sel) if sel in names else (0 if shown else -1)
+    mk = st.get('mk')                       # OS-API 61 с: (the cursor, the selected rows)
+    if mk:
+        si = mk[0]
     vols = {0: (True, st['disk']), 1: (st['sd2'], st['sd2v']), 2: (True, st['ram'])}
     subs = []
     for k in range(3):
@@ -145,8 +148,8 @@ def draw(C, MK, F, IC, ents, st):
            el(1, BUTTON, 0 if back_on else OFF, SIDE_W + 10, 8, 26, 24, 3, hint='Назад (Alt+Left)'.encode()),
            el(2, BUTTON, OFF if root else 0, SIDE_W + 40, 8, 26, 24, 1, hint='Вверх (Alt+Up)'.encode()),
            el(3, FIELD, WIDE, SIDE_W + 74, 8, CW - SIDE_W - 84, 24, text=path.encode()),
-           el(4, O6.TABLE, WIDE | TALL, SIDE_W + 10, 40, tw, th, si, top, hint='Папка пуста'.encode(), shown=0 if icons else 1),
-           el(5, O6.GRID, WIDE | TALL, SIDE_W + 10, 40, tw, th, si, 0, shown=1 if icons else 0)]
+           el(4, O6.TABLE, WIDE | TALL | O6.MULTI, SIDE_W + 10, 40, tw, th, si, top, hint='Папка пуста'.encode(), shown=0 if icons else 1),
+           el(5, O6.GRID, WIDE | TALL | O6.MULTI, SIDE_W + 10, 40, tw, th, si, 0, shown=1 if icons else 0)]
     if st['hov']:                           # the pointer on the button: lit
         els[st['hov']].hover = 1
     if icons:                               # the grid's first row shown: the selection in sight (from the top)
@@ -158,8 +161,12 @@ def draw(C, MK, F, IC, ents, st):
         r = si // g_cols if si >= 0 else 0
         els[5].top = max(0, r - g_vis + 1)
     status = ('%d %s' % (len(shown), plural(len(shown), 'объект', 'объекта', 'объектов'))) if shown else 'пусто'
-    if 0 <= si < len(shown):
-        status += ', выделена папка' if shown[si][1] else ', выделен 1 (%s)' % size_text(shown[si][2])
+    one = mk[1][0] if mk and len(mk[1]) == 1 else None if mk else si
+    if one is not None and 0 <= one < len(shown):
+        status += ', выделена папка' if shown[one][1] else ', выделен 1 (%s)' % size_text(shown[one][2])
+    elif mk and len(mk[1]) > 1:
+        fl = [shown[k] for k in mk[1] if not shown[k][1]]
+        status += (', выделено %d (%s)' % (len(mk[1]), size_text(sum(f[2] for f in fl)))) if fl else ', выделено %d' % len(mk[1])
     there, (fr, tot) = vols[vo]
     if there:
         status += ' · свободно %s из %s' % (size_text(fr), size_text(tot))
@@ -171,6 +178,7 @@ def draw(C, MK, F, IC, ents, st):
     ext = {0: {'isz': 16, 'cols': [], 'rows': [(t.encode(), i, f, s.encode()) for t, i, f, s in side_rows]},
            4: {'isz': 16, 'cols': cols, 'rows': [] if icons else rows},
            5: {'isz': 32, 'cols': [], 'rows': rows if icons else []}}
+    ext[5 if icons else 4]['mk'] = set(mk[1]) if mk else ({si} if si >= 0 else set())
     S = UC.Surf(CW, CH)
     focus = 5 if icons else 4
     UC.draw(S, C, MK, F['r13'], F['b13'], els, focus, 1, -1, CW, CH)
@@ -277,7 +285,8 @@ def main():
         shots.append({'name': p[1], 'x': int(p[2]), 'y': int(p[3]), 'path': h(p[4]), 'icons': int(p[5]), 'col': int(p[6]),
                       'down': int(p[7]), 'hidden': int(p[8]), 'sel': h(p[9]), 'back': int(p[10]), 'disk': (int(p[11]), int(p[12])),
                       'sd2': int(p[13]) == 1, 'sd2v': (int(p[14]), int(p[15])), 'ram': (int(p[16]), int(p[17])),
-                      'hov': int(p[18]), 'px': int(p[19]), 'py': int(p[20]), 'moves': h(p[21])})
+                      'hov': int(p[18]), 'px': int(p[19]), 'py': int(p[20]), 'moves': h(p[21]),
+                      'mk': None if len(p) < 23 or p[22] == '-' else (int(p[22].split(':')[0]), [int(v) for v in p[22].split(':')[1].split(',')])})
     if len(shots) < 8:
         print('filescheck: %d FILESHOT lines' % len(shots))
         sys.exit(1)

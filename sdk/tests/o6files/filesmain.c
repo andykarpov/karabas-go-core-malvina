@@ -196,6 +196,17 @@ static void go_path(const char *p)      /* the path field: all of it replaced by
 }
 static void row(int k) { click(300, 64 + 20 * k + 10); }
 #define COPY() keys("224 6 6u 224u")
+static void ctrl_row(int k) { keys("224"); row(k); keys("224u"); }   /* OS-API 61 с */
+static void shift_row(int k) { keys("225"); row(k); keys("225u"); }
+static int clip_is(const char *want)
+{
+	static char cb[300];
+	int32_t n = mv_clip_get("files", cb, sizeof cb - 1);
+	cb[n > 0 ? n : 0] = 0;
+	if (strcmp(cb, want)) say("  the clipboard: \"%s\"\n", cb);
+	return !strcmp(cb, want);
+}
+static int in_ms_d3(void) { return count_of("/disk/ms/d") == 3; }
 #define CUT() keys("224 27 27u 224u")
 #define PASTE() keys("224 25 25u 224u")
 #define ALERT3() windows(402, 0)        /* mv_ui_alert with 3 buttons: 400 wide */
@@ -240,6 +251,7 @@ static void hex(char *o, const char *s)
 }
 /* the state the run has led to: the check draws the window from it and the image's list */
 static const char *moves = "";          /* files moved by the run so far ("from>to|…", under /disk): the check's list follows */
+static const char *multi;               /* OS-API 61 с: "cursor:row,row…" selected (the shot's last field), 0: one */
 static void shot_tip(const char *name, const char *path, int icons, int col, int down, int hidden, const char *sel, int back_on, int hov)
 {
 	if (hov) { point(cx + 150 + 30 * (hov - 1) + 13, cy + 20, 0); quiet(900); }   /* over ← / ↑: its tooltip after 0.6 s */
@@ -250,10 +262,10 @@ static void shot_tip(const char *name, const char *path, int icons, int col, int
 	hex(hp, path); hex(hs, sel);
 	char hm[600];
 	hex(hm, moves);
-	say("FILESHOT %s %d %d %s %d %d %d %d %s %d %lu %lu %d %lu %lu %lu %lu %d %ld %ld %s\n", name, cx, cy, hp, icons, col, down, hidden, hs, back_on,
+	say("FILESHOT %s %d %d %s %d %d %d %d %s %d %lu %lu %d %lu %lu %lu %lu %d %ld %ld %s %s\n", name, cx, cy, hp, icons, col, down, hidden, hs, back_on,
 	    (unsigned long)v[0].free_bytes, (unsigned long)v[0].total_bytes, (v[1].flags & MV_VOL_PRESENT) != 0,
 	    (unsigned long)v[1].free_bytes, (unsigned long)v[1].total_bytes, (unsigned long)v[2].free_bytes, (unsigned long)v[2].total_bytes,
-	    hov, (long)__mv_wm_pointer[0], (long)__mv_wm_pointer[1], hm);
+	    hov, (long)__mv_wm_pointer[0], (long)__mv_wm_pointer[1], hm, multi ? multi : "-");
 	say("EMU SHOTS 1 %s\n", name);
 	quiet(100);
 }
@@ -327,6 +339,11 @@ int32_t k_init_task(void *arg)
 	say("EMU MEDIA sd2 eject\n");           /* taken out while shown: back to /disk */
 	quiet(1200);
 	shot("f8", "/disk", 0, 0, 0, 0, "big", 0);
+	ctrl_row(6); shift_row(9); ctrl_row(7);  /* OS-API 61 с: data.bin, Ctrl: 6 added; Shift: 6..9; Ctrl: 7 out (the cursor on it) */
+	multi = "7:6,8,9";
+	shot("fm", "/disk", 0, 0, 0, 0, "", 0);  /* 3 selected, the dotted cursor, «выделено 3 (…)» */
+	multi = 0;
+	row(0);                                 /* big alone again */
 
 	/* opening (OS-API 61 ж); /disk by name: 0 big, 1 Documents, 2 Programs, 3 System, 4 Пустая, 5 AUTORUN.MVX,
 	 * 6 data.bin, 7 demo.sh, 8 hello.lua, 9 readme.txt, 10 z.txt, 11 ель.txt, 12 Ёлка.txt, 13 заметки.lua, 14 картинка.png */
@@ -495,6 +512,95 @@ int32_t k_init_task(void *arg)
 	check("  Удалить: gone, no /ram/.Trash", alert_wait(0) && !there("/ram/x.txt") && !there("/ram/.Trash"), 1);
 	check("Files still there", __mv_alive(files), 1);
 
+	/* OS-API 61 с: several selected (sketch o6-files-multi.png) */
+	mv_mkdir("/disk/ms", 0755); mv_mkdir("/disk/ms/d", 0755);
+	put_file("/disk/ms/a.txt", "a\n"); put_file("/disk/ms/b.txt", "bb\n"); put_file("/disk/ms/c.txt", "ccc\n");
+	go_path("/disk/ms");                    /* 0 d, 1 a.txt, 2 b.txt, 3 c.txt */
+	row(1); ctrl_row(3);
+	mv_clip_put("files", "", 0);
+	COPY();
+	check("several: Ctrl+click a.txt, c.txt, Ctrl+C: both in the clipboard, a path a line", clip_is("copy\n/disk/ms/a.txt\n/disk/ms/c.txt"), 1);
+	go_path("/disk/ms/d");
+	PASTE();
+	for (int k = 0; k < 300 && count_of("/disk/ms/d") != 2; k++) quiet(10);
+	check("  Ctrl+V in d: both copied", there("/disk/ms/d/a.txt") && there("/disk/ms/d/c.txt") && count_of("/disk/ms/d") == 2, 1);
+	go_path("/disk/ms");
+	row(1); shift_row(3);
+	CUT();
+	check("  Shift+click: a..c; Ctrl+X: the three", clip_is("move\n/disk/ms/a.txt\n/disk/ms/b.txt\n/disk/ms/c.txt"), 1);
+	go_path("/disk/ms/d");
+	PASTE();
+	check("  Ctrl+V (one volume, 2 names taken): asked, with «Так же для остальных»", wait_for(alert3c, 1, 3000), 1);
+	keys("40 40u");                         /* Заменить, not ticked */
+	check("  Заменить: asked again for c.txt, the last taken (no check box)", wait_for(alert3c, 0, 3000) && wait_for(alert3, 1, 3000), 1);
+	keys("40 40u");
+	wait_for(alert3, 0, 3000);
+	wait_for(in_ms_d3, 1, 3000);
+	check("  all three moved (renamed) over the old ones", count_of("/disk/ms") == 1 && in_ms_d3() && !strcmp(slurp("/disk/ms/d/c.txt"), "ccc\n"), 1);
+	keys("76 76u");                         /* Delete: the three moved are selected */
+	for (int k = 0; k < 300 && count_of("/disk/ms/d") != 0; k++) quiet(10);
+	check("  Delete: the three in the trash at once, not asked", count_of("/disk/ms/d") == 0 && there("/disk/.Trash/b.txt") && ALERT() == 0, 1);
+	click(60, 232);                         /* Корзина (go_path types no capitals) */
+	title_is(files, "Файлы — /disk/.Trash", 2000);
+	keys("224 4 4u 224u");                  /* Ctrl+A (Правка ▸ Выделить всё) */
+	menu_item(4);                           /* Восстановить */
+	for (int k = 0; k < 300 && !in_ms_d3(); k++) quiet(10);
+	check("  in the trash: Ctrl+A, Восстановить: all three back", in_ms_d3() && !there("/disk/.Trash/a.txt"), 1);
+	go_path("/disk/ms/d");
+	row(0); ctrl_row(1);                    /* a.txt, b.txt */
+	keys("76 76u");
+	for (int k = 0; k < 300 && count_of("/disk/ms/d") != 1; k++) quiet(10);
+	put_file("/disk/ms/d/a.txt", "new\n");  /* its place taken: a.txt is not restored */
+	click(60, 232);                         /* Корзина (go_path types no capitals) */
+	title_is(files, "Файлы — /disk/.Trash", 2000);
+	keys("224 4 4u 224u");
+	menu_item(4);
+	check("  Восстановить a, b: a's place taken: said, «Продолжить?»", alert_wait(1), 1);
+	keys("41 41u");                         /* Esc: Отмена */
+	alert_wait(0);
+	quiet(300);
+	check("  Отмена: b not restored either", there("/disk/.Trash/b.txt") && !there("/disk/ms/d/b.txt"), 1);
+	keys("224 4 4u 224u");
+	menu_item(4);
+	alert_wait(1);
+	keys("40 40u");                         /* Продолжить */
+	alert_wait(0);
+	quiet(300);
+	check("  Продолжить: b back, a kept in the trash", there("/disk/ms/d/b.txt") && there("/disk/.Trash/a.txt") && !strcmp(slurp("/disk/ms/d/a.txt"), "new\n"), 1);
+	keys("76 76u");                         /* a, left selected: for good */
+	check("  a.txt (still selected) Delete: asked", alert_wait(1), 1);
+	keys("40 40u");
+	alert_wait(0);
+	quiet(300);
+	check("  gone", there("/disk/.Trash/a.txt"), 0);
+	go_path("/disk/ms/d");
+	keys("224 4 4u 224u");
+	COPY();
+	go_path("/ram");
+	PASTE();
+	for (int k = 0; k < 300 && count_of("/ram") != 3; k++) quiet(10);
+	check("  Ctrl+A, Ctrl+C, to /ram: 3 files", count_of("/ram"), 3);
+	rclick(300, 64 + 20 * 1 + 10);          /* on a selected one: the menu for all */
+	check("  the right button on one of the 3 pasted: the menu for several (200 high)", menu_wait(1) && menu_h() == 200, 1);
+	menu_pick(4 + 24 * 2 + 8 + 24 * 2 + 8 + 12);   /* Переименовать: off */
+	quiet(300);
+	check("  Переименовать there: off (no dialog, the menu stays)", DLG() == 0 && menu_h() == 200, 1);
+	keys("41 41u");                         /* Esc: the menu closed */
+	menu_wait(0);
+	rclick(300, 64 + 20 * 1 + 10);
+	menu_wait(1);
+	menu_pick(4 + 24 * 2 + 8 + 24 * 2 + 8 + 24 + 12);   /* В корзину (3): on /ram for good */
+	check("  «В корзину (3)» on /ram: one question for all", alert_wait(1), 1);
+	quiet(200);
+	say("EMU SHOTS 1 fr\n");               /* its text by eye: «3 объекта (…)», not a name */
+	quiet(100);
+	keys("40 40u");
+	alert_wait(0);
+	for (int k = 0; k < 300 && count_of("/ram") != 0; k++) quiet(10);
+	check("  Удалить: the three gone", count_of("/ram"), 0);
+	mv_unlink("/disk/ms/d/a.txt"); mv_unlink("/disk/ms/d/b.txt"); mv_unlink("/disk/ms/d/c.txt"); mv_rmdir("/disk/ms/d"); mv_rmdir("/disk/ms");
+	check("  (cleaned up)", there("/disk/ms"), 0);
+
 	/* slice 4: copy / move (OS-API 61 з; sketch o6-files.png D, o6-files-dlg.png C) */
 	mv_mkdir("/disk/cp", 0755); mv_mkdir("/disk/cp/to", 0755); mv_mkdir("/disk/cp/dir", 0755); mv_mkdir("/disk/cp/dir/sub", 0755);
 	put_file("/disk/cp/a.txt", "alpha\n"); put_file("/disk/cp/to/a.txt", "old\n");
@@ -588,9 +694,9 @@ int32_t k_init_task(void *arg)
 	row(2); CUT();                          /* a.txt: its name in to */
 	go_path("/disk/cp/to");
 	PASTE();
-	check("  a name taken: asked (Заменить / Отмена)", alert_wait(1), 1);
+	check("  a name taken: asked as a copy (Заменить / Пропустить / Отмена, OS-API 61 с)", wait_for(alert3, 1, 3000), 1);
 	keys("40 40u");
-	alert_wait(0);
+	wait_for(alert3, 0, 3000);
 	quiet(300);
 	check("  Заменить: moved over it", there("/disk/cp/a.txt") == 0 ? count_of("/disk/cp/to") : -1, 2);
 	files_focused();
