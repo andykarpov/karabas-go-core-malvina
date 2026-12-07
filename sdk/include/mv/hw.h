@@ -51,8 +51,6 @@
 #define SNDV_VOLR(v)  REG16(0xE0310E + 32 * (v))
 #define SNDV_CTRL(v)  REG16(0xE03110 + 32 * (v))
 #define SNDV_LOW(v)   REG16(0xE03112 + 32 * (v))
-#define SNDV_PLAYH(v) REG16(0xE03114 + 32 * (v))
-#define SNDV_PLAYL(v) REG16(0xE03116 + 32 * (v))
 #define SNDV_ON       1
 #define SNDV_U8       2
 #define SNDV_STEREO   4

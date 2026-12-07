@@ -21,7 +21,7 @@ enum { IRQ_INPUT = 1, IRQ_BLK = 2, IRQ_VBL = 4, IRQ_BLIT = 8, IRQ_TIMER = 16, IR
 #define SND_FIFO 1024
 #define SND_VOICES 4
 typedef struct {                        /* a voice (docs/HW.md, SND voices E03100) */
-	uint32_t addr, played;
+	uint32_t addr;
 	uint16_t len, pos, avail, step, voll, volr, ctrl, low, frac;
 } snd_voice_t;
 enum { SV_ON = 1, SV_U8 = 2, SV_STEREO = 4, SV_PAUSE = 8 };

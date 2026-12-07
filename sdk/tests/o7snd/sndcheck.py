@@ -5,7 +5,7 @@
 
 The wav: silence, segment A (three streams started in one block: S16 stereo 48 kHz seed 1; S16 mono 22050 Hz seed 2,
 volume 128; U8 stereo 8 kHz seed 3, volume 200 / 60), silence, segment B (S16 stereo 48 kHz seed 4, volume 256 / 100,
-master 128: VOL 127). The frames' bytes: tests/o7snd/sndmain.c's generator. A segment starts at its first frame not
+master 128: VOL 127), silence, segment D (S16 stereo 48 kHz seed 5, while BLK moves sectors). The frames' bytes: tests/o7snd/sndmain.c's generator. A segment starts at its first frame not
 silent; after its frames, silence until the next one."""
 import struct
 import sys
@@ -81,9 +81,10 @@ def main():
     want = {
         'A': mix([Stream(48000, 2, 0, rnd_bytes(1, 4800 * 4)), Stream(22050, 1, 0, rnd_bytes(2, 2205 * 2), 128, 128),
                   Stream(8000, 2, 1, rnd_bytes(3, 800 * 2), 200, 60)]),
-        'B': mix([Stream(48000, 2, 0, rnd_bytes(4, 2400 * 4), 256, 100)], vol=127)}
+        'B': mix([Stream(48000, 2, 0, rnd_bytes(4, 2400 * 4), 256, 100)], vol=127),
+        'D': mix([Stream(48000, 2, 0, rnd_bytes(5, 4800 * 4))])}
     k, bad = 0, 0
-    for name in ('A', 'B'):
+    for name in ('A', 'B', 'D'):
         w = want[name]
         while k < n and got[k] == (0, 0):
             k += 1
@@ -102,7 +103,7 @@ def main():
             break
         print('sndcheck: segment %s: %d frames the same sample by sample' % (name, len(w)))
     if not bad and any(f != (0, 0) for f in got[k:]):
-        print('sndcheck: sound after segment B')
+        print('sndcheck: sound after segment D')
         bad += 1
     sys.exit(1 if bad else 0)
 

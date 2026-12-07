@@ -13,6 +13,7 @@ declare -A GEN=(
   [blit]=""
   [soc]=""
   [sdram]=""
+  [snd]=""
   [bare68000]="{SR_Read=0 VBR_Stackframe=0 extAddr_Mode=0 MUL_Mode=0 DIV_Mode=0 BitField=0 BarrelShifter=0}"
 )
 # bare* = the kernel itself as top (no I/O registers): its offset in / out paths = can one SRAM access fit one clock
@@ -21,12 +22,14 @@ VARS="${ARGS:-k68000 k68020 k68020nobf}"
 for v in $VARS; do
   d=build/$v; mkdir -p $d/xst/tmp
   top=tg68_fit; [[ $v == bare* ]] && top=TG68KdotC_Kernel
-  case $v in comp) top=mv_comp ;; blit) top=mv_blit ;; soc) top=mv_soc ;; sdram) top=mv_sdram ;; esac
+  case $v in comp) top=mv_comp ;; blit) top=mv_blit ;; soc) top=mv_soc ;; sdram) top=mv_sdram ;; snd) top=mv_snd ;; esac
   GLINE="-read_cores YES"; [[ -n ${GEN[$v]} ]] && GLINE="-generics ${GEN[$v]}"
   ( cd $d
     if [[ $top == mv_soc ]]; then
       { for f in TG68K_Pack TG68K_ALU TG68KdotC_Kernel; do echo "vhdl work ../../../rtl/tg68k/$f.vhd"; done
         echo "verilog work ../../../rtl/mv_soc.v"; echo "verilog work ../../../rtl/mv_snd.v"; } > fit.prj
+    elif [[ $top == mv_snd ]]; then
+      echo "verilog work ../../../rtl/mv_snd.v" > fit.prj
     elif [[ $top == mv_* ]]; then
       echo "verilog work ../../../rtl/gpu/$top.v" > fit.prj
     else

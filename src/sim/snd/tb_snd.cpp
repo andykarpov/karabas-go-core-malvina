@@ -201,8 +201,7 @@ int main(int argc, char **argv)
 			for (int v = 0; v < 4; v++) {
 				if (rd(0x80 + 16 * v + 3) != m.v[v].pos) fail("voice pos", rd(0x80 + 16 * v + 3), m.v[v].pos);
 				if (rd(0x80 + 16 * v + 4) != m.v[v].avail) fail("voice avail", rd(0x80 + 16 * v + 4), m.v[v].avail);
-				uint32_t pl = (uint32_t)rd(0x80 + 16 * v + 10) << 16 | rd(0x80 + 16 * v + 11);
-				if (pl != m.v[v].played) fail("voice played", pl, m.v[v].played);
+ 				for (int k : { 0, 1, 2, 5, 9, 10, 11 }) if (rd(0x80 + 16 * v + k)) fail("voice: a write-only register read not 0", k, 0);
 				if (rd(0x80 + 16 * v + 8) != m.v[v].ctrl) fail("voice ctrl", rd(0x80 + 16 * v + 8), m.v[v].ctrl);
 				if (rd(0x80 + 16 * v + 6) != m.v[v].voll) fail("voice voll", rd(0x80 + 16 * v + 6), m.v[v].voll);
 			}

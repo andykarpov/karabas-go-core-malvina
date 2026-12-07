@@ -138,6 +138,13 @@ wire r_ext   = r_vram || r_gio;
 wire r_sramw = r_sram && !r_rom;               // SRAM proper (OVL reads go to the ROM)
 
 // ------------------------------------------------------------------ bus timing
+// О7.1: the SND voices' word reads (mv_snd mem_req): 2 clocks like a BLK word, between the CPU's accesses, before BLK
+// (BLK gives the SRAM back at a word's end while they want it: a voice must have its words within its frame)
+wire        snd_req;
+wire [20:0] snd_maddr;
+reg         snd_own, snd_ph, snd_ack;
+reg  [15:0] snd_mq;
+wire        snd_want = snd_req && !snd_own && !snd_ack;
 reg  [1:0] cnt;
 reg        dma_own;
 reg        ext_issued, ext_done;
@@ -149,14 +156,14 @@ wire       dma_may = cnt == 2'd0 && !ext_issued && !(acc && wr && r_sramw);
 wire       fixed_end = cnt == (r_rtc ? WAIT : WAIT - 1);   // RTC: + 1 clock (rtc_do a clock after rtc_a)
 
 always @* begin
-	if (dma_own) ce = 1'b0;
+	if (dma_own || snd_own) ce = 1'b0;
 	else if (!acc) ce = 1'b1;
 	else if (r_ext) ce = ext_done;
 	else ce = fixed_end;
 end
 
 always @(posedge clk) begin
-	if (rst || dma_own || !acc || r_ext) cnt <= 2'd0;
+	if (rst || dma_own || snd_own || !acc || r_ext) cnt <= 2'd0;
 	else cnt <= fixed_end ? 2'd0 : cnt + 2'd1;
 end
 
@@ -176,12 +183,24 @@ reg   [7:0] dma_k;               // word of the sector
 reg   [7:0] sbq_hi, sbq_lo;      // the buffer word of dma_k
 reg         dma_we, dma_cyc;
 reg         dma_ph;          // DMA word clock 0 / 1
-assign sram_addr  = dma_own ? dma_addr : a[21:1];
+assign sram_addr  = snd_own ? snd_maddr : dma_own ? dma_addr : a[21:1];
 assign sram_wdata = dma_own ? {sbq_hi, sbq_lo} : dw;      // DMA: the buffer word of dma_k, valid in clock 1
-assign sram_we    = dma_own ? dma_we : wr && r_sramw;
-assign sram_be    = dma_own ? 2'b11 : {!n_uds, !n_lds};
-assign sram_cyc   = dma_own ? dma_cyc : acc && r_sramw;
-assign sram_last  = dma_own ? dma_ph : fixed_end;
+assign sram_we    = snd_own ? 1'b0 : dma_own ? dma_we : wr && r_sramw;
+assign sram_be    = snd_own || dma_own ? 2'b11 : {!n_uds, !n_lds};
+assign sram_cyc   = snd_own ? 1'b1 : dma_own ? dma_cyc : acc && r_sramw;
+assign sram_last  = snd_own ? snd_ph : dma_own ? dma_ph : fixed_end;
+
+always @(posedge clk) begin
+	snd_ack <= 1'b0;
+	if (rst) begin
+		snd_own <= 1'b0; snd_ph <= 1'b0;
+	end else if (!snd_own) begin
+		if (snd_want && dma_may && !dma_own) begin snd_own <= 1'b1; snd_ph <= 1'b0; end
+	end else begin
+		snd_ph <= 1'b1;
+		if (snd_ph) begin snd_own <= 1'b0; snd_ph <= 1'b0; snd_ack <= 1'b1; snd_mq <= sram_q; end   // sram_q: the word of clock 0
+	end
+end
 
 // ------------------------------------------------------------------ SYS
 localparam IRQ_INPUT = 0, IRQ_BLK = 1, IRQ_VBL = 2, IRQ_BLIT = 3, IRQ_TIMER = 4, IRQ_SND = 5;
@@ -210,8 +229,9 @@ always @(posedge clk)
 wire [15:0] snd_q;
 mv_snd snd (
 	.clk(clk), .rst(rst),
-	.reg_we(io_wr && r_snd && !n_uds && !n_lds && a[11:5] == 7'd0), .reg_a(a[4:1]), .reg_d(dw), .reg_q(snd_q),
-	.irq(snd_irq), .out_l(snd_l), .out_r(snd_r), .midi_tx(midi_tx)
+	.reg_we(io_wr && r_snd && !n_uds && !n_lds && a[11:9] == 3'd0), .reg_a(a[8:1]), .reg_d(dw), .reg_q(snd_q),
+	.irq(snd_irq), .out_l(snd_l), .out_r(snd_r), .midi_tx(midi_tx),
+	.mem_req(snd_req), .mem_addr(snd_maddr), .mem_ack(snd_ack), .mem_q(snd_mq), .busy()
 );
 assign rtc_a = a[8:1];
 assign rtc_di = dw[7:0];
@@ -259,7 +279,7 @@ always @* begin
 		12'h016: io_mux = frame_lo;
 		default: ;
 	endcase
-	if (r_snd) io_mux = a[11:5] == 7'd0 ? snd_q : 16'd0;
+	if (r_snd) io_mux = a[11:9] == 3'd0 ? snd_q : 16'd0;
 	if (r_rtc) io_mux = a[11:9] == 3'd0 ? {8'd0, rtc_do} : 16'hFFFF;
 	if (r_inp) case (a[11:0])
 		12'h000: io_mux = {11'd0, k_count};
@@ -438,13 +458,14 @@ always @(posedge clk) begin
 		end
 		D_FROMSRAM: begin      // 2 clocks a word, after the CPU's access
 			if (!dma_own) begin
-				if (dma_may) begin dma_own <= 1'b1; dma_cyc <= 1'b1; dma_we <= 1'b0; dma_ph <= 1'b0; end
+				if (dma_may && !snd_want && !snd_own) begin dma_own <= 1'b1; dma_cyc <= 1'b1; dma_we <= 1'b0; dma_ph <= 1'b0; end
 			end else begin
 				dma_ph <= !dma_ph;
 				if (dma_ph) begin
 					dma_addr <= dma_addr + 21'd1;
 					dma_k <= dma_k + 8'd1;
 					if (dma_k == 8'd255) begin dma_own <= 1'b0; dma_cyc <= 1'b0; dma_st <= D_RQ; end
+					else if (snd_want) begin dma_own <= 1'b0; dma_cyc <= 1'b0; end      // the voices first
 				end
 			end
 		end
@@ -465,13 +486,14 @@ always @(posedge clk) begin
 		end
 		D_TOSRAM: begin        // buffer -> SRAM: the buffer word read in the first clock of the word
 			if (!dma_own) begin
-				if (dma_may) begin dma_own <= 1'b1; dma_cyc <= 1'b1; dma_we <= 1'b1; dma_ph <= 1'b0; end
+				if (dma_may && !snd_want && !snd_own) begin dma_own <= 1'b1; dma_cyc <= 1'b1; dma_we <= 1'b1; dma_ph <= 1'b0; end
 			end else begin
 				dma_ph <= !dma_ph;
 				if (dma_ph) begin
 					dma_addr <= dma_addr + 21'd1;
 					dma_k <= dma_k + 8'd1;
 					if (dma_k == 8'd255) begin dma_own <= 1'b0; dma_cyc <= 1'b0; dma_we <= 1'b0; dma_st <= D_NEXT; end
+					else if (snd_want) begin dma_own <= 1'b0; dma_cyc <= 1'b0; dma_we <= 1'b0; end   // the voices first
 				end
 			end
 		end

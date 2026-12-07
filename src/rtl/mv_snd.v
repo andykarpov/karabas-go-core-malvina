@@ -8,12 +8,12 @@
    0 DATA hi (latched), 1 DATA lo (pushes the frame), 2 LEVEL (R), 3 THRESH, 4 CTRL, 5 VOL,
    6 UNDERRUN (R), 8 MIDI DATA, 9 MIDI STATUS (R), 10h VSTAT (R / W1C), 11h VGO (W),
    80h + 16 v + k: voice v (k: 0 ADDR hi, 1 ADDR lo, 2 LEN, 3 POS, 4 AVAIL (a write adds), 5 STEP, 6 VOLL, 7 VOLR,
-   8 CTRL, 9 LOW, 10 PLAYED hi, 11 PLAYED lo).
+   8 CTRL, 9 LOW; read: POS, AVAIL, VOLL, VOLR, CTRL, the rest 0).
  FIFO 1024 x 32 in block RAM. The read port addresses the head all the time; a frame written at the
  head is in its output 2 clocks later, so a frame is taken only when cnt_d2 (the count 2 clocks ago)
  says it is there. 48 kHz: + 48 modulo 25000 per clock.
  The tick (the 48 kHz clock): the FIFO's frame taken; each voice playing (on, not paused, AVAIL, LEN) latches what its
- frame needs (both frames' positions, the fraction, volumes, format) and steps (POS, AVAIL, PLAYED, LOW -> VSTAT, irq).
+ frame needs (both frames' positions, the fraction, volumes, format) and steps (POS, AVAIL, LOW -> VSTAT, irq).
  Then the sequencer, voice by voice: its words read from the SRAM (mem_req / mem_ack, mv_soc: between the CPU's accesses),
  volume, interpolation, summed with the FIFO's frame; saturation, x (VOL + 1) >>> 8: out_l, out_r. One 18 x 18
  multiplier. Done well before the next tick (busy: the bench checks).
@@ -69,7 +69,6 @@ reg [21:0] v_addr  [0:3];
 reg [15:0] v_len   [0:3], v_pos [0:3], v_avail [0:3], v_step [0:3], v_low [0:3], v_frac [0:3];
 reg  [8:0] v_voll  [0:3], v_volr [0:3];
 reg  [3:0] v_ctrl  [0:3];
-reg [31:0] v_played [0:3];
 reg  [3:0] vstat;
 // latched at the tick for the sequencer
 reg  [3:0] l_act;
@@ -91,7 +90,7 @@ always @(posedge clk) begin
 	if (rst) begin
 		vstat <= 4'd0; l_act <= 4'd0;
 		for (i = 0; i < 4; i = i + 1) begin
-			v_ctrl[i] <= 4'd0; v_avail[i] <= 16'd0; v_frac[i] <= 16'd0; v_played[i] <= 32'd0;
+			v_ctrl[i] <= 4'd0; v_avail[i] <= 16'd0; v_frac[i] <= 16'd0;
 			v_addr[i] <= 22'd0; v_len[i] <= 16'd0; v_pos[i] <= 16'd0; v_step[i] <= 16'd0; v_low[i] <= 16'd0;
 			v_voll[i] <= 9'd0; v_volr[i] <= 9'd0;
 		end
@@ -112,7 +111,6 @@ always @(posedge clk) begin
 			if (reg_we && reg_a == 8'h10 && reg_d[i]) vstat[i] <= 1'b0;   // W1C; a crossing in the same clock wins
 			if (adv) begin
 				v_pos[i] <= nx;
-				v_played[i] <= v_played[i] + 32'd1;
 				if (v_low[i] != 16'd0 && v_avail[i] == v_low[i]) begin vstat[i] <= 1'b1; irq <= 1'b1; end
 			end
 			// the CPU's writes (never in a tick clock from the bench; AVAIL's add and the step both count)
@@ -125,7 +123,6 @@ always @(posedge clk) begin
 				4'd6: v_voll[i] <= reg_d > 16'd256 ? 9'd256 : reg_d[8:0];
 				4'd7: v_volr[i] <= reg_d > 16'd256 ? 9'd256 : reg_d[8:0];
 				4'd8: begin
-					if (reg_d[0] && !v_ctrl[i][0]) v_played[i] <= 32'd0;
 					if (!reg_d[0]) v_frac[i] <= 16'd0;
 					v_ctrl[i] <= reg_d[3:0];
 				end
@@ -322,19 +319,12 @@ end
 reg [15:0] vq;
 always @* begin
 	case (wk)
-	4'd0: vq = {10'd0, v_addr[wv][21:16]};
-	4'd1: vq = v_addr[wv][15:0];
-	4'd2: vq = v_len[wv];
 	4'd3: vq = v_pos[wv];
 	4'd4: vq = v_avail[wv];
-	4'd5: vq = v_step[wv];
 	4'd6: vq = {7'd0, v_voll[wv]};
 	4'd7: vq = {7'd0, v_volr[wv]};
 	4'd8: vq = {12'd0, v_ctrl[wv]};
-	4'd9: vq = v_low[wv];
-	4'd10: vq = v_played[wv][31:16];
-	4'd11: vq = v_played[wv][15:0];
-	default: vq = 16'd0;
+	default: vq = 16'd0;                // ADDR, LEN, STEP, LOW: write-only
 	endcase
 	case (reg_a)
 	8'd2: reg_q = {5'd0, cnt};

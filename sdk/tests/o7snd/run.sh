@@ -10,10 +10,13 @@ T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
 
 passes() {   # $1 = .mvx: exactly one "O7SND END 0 WRONG", no WRONG line, the kernel halts, no panic; the wav right
+	# (a blank 1 MB disk for phase D's BLK; tb_soc: no SRAM address moved under /WE)
 	rm -f -- "$T/out.wav"
-	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --frames 600 --quiet --debug-fifo 8 --wav "$T/out.wav" > "$O4/o7snd_out.txt" 2>&1) || true
+	rm -f -- "$T/disk.img"
+	truncate -s 1M "$T/disk.img"
+	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/disk.img" --frames 600 --quiet --debug-fifo 8 --wav "$T/out.wav" > "$O4/o7snd_out.txt" 2>&1) || true
 	local o=$O4/o7snd_out.txt
-	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$' "$o" && [ "$(grep -c '^O7SND END' "$o")" = 1 ] \
+	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|under /WE low' "$o" && [ "$(grep -c '^O7SND END' "$o")" = 1 ] \
 		&& grep -qx 'O7SND END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
 		&& python3 "$HERE/sndcheck.py" "$T/out.wav" > "$O4/o7snd_wav.txt" 2>&1
 }
@@ -55,7 +58,7 @@ mutant "a closed stream never goes"        snd/snd.c 's/if (s->closing) { if (!a
 mutant "a write past the room"             snd/snd.c 's/uint32_t room = s->cap - SNDV_AVAIL(v), k/uint32_t room = s->cap - SNDV_AVAIL(v) + 1, k/'
 mutant "no wait for room"                  snd/snd.c 's/if (full) mv_wait(MV_SIG_SND/if (0) mv_wait(MV_SIG_SND/'
 mutant "no low_mask"                       snd/snd.c 's/if (s->low_mask) mv_signal(s->task, s->low_mask);/(void)0;/'
-mutant "drop: the dropped not played"      snd/snd.c 's/s->base += played32(v) + SNDV_AVAIL(v);/s->base += played32(v);/'
+mutant "played: AVAIL not taken off"       snd/snd.c 's/uint64_t r = ok(s) ? s->added - SNDV_AVAIL(idx(s)) : 0;/uint64_t r = ok(s) ? s->added : 0;/'
 mutant "5 streams"                         snd/snd.c 's/#define NSTREAM SND_VOICES/#define NSTREAM 5/'
 mutant "a process's end: voices left on"   kernel/task.c 's/if (t->id == t->process) __mv_snd_proc_end(t->id);/(void)0;/'
 mutant "no IRQ: low_mask never"            kernel/drv.c 's/if (t) k_signal_task(t, K_PUB->snd_mask);/(void)t;/'

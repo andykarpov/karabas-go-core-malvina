@@ -32,7 +32,7 @@ mutant "S16 stereo: the right word = the left"     "s/wi <= 1'b1; mem_addr <= me
 mutant "the next frame read with AVAIL 1"         "s/l_pos1\[i\] <= v_avail\[i\] > 16'd1 ? nx : v_pos\[i\];/l_pos1[i] <= nx;/"
 mutant "LOW: one late"                            "s/v_avail\[i\] == v_low\[i\]) begin vstat/v_avail[i] == v_low[i] + 16'd1) begin vstat/"
 mutant "off: the fraction kept"                   "s/if (!reg_d\[0\]) v_frac\[i\] <= 16'd0;/;/"
-mutant "on: PLAYED not from 0"                    "s/if (reg_d\[0\] \&\& !v_ctrl\[i\]\[0\]) v_played\[i\] <= 32'd0;/;/"
+mutant "LEN read back"                           "s/default: vq = 16'd0;                \/\/ ADDR/4'd2: vq = v_len[wv]; default: vq = 16'd0;                \/\/ ADDR/"
 mutant "VGO ignored"                              "s/if (reg_we \&\& reg_a == 8'h11 \&\& reg_d\[i\]) v_ctrl\[i\]\[3\] <= 1'b0;/;/"
 mutant "AVAIL: an add lost in a step"             "s/else v_avail\[i\] <= v_avail\[i\] - {15'd0, adv} + (vreg/else if (adv) v_avail[i] <= v_avail[i] - 16'd1; else v_avail[i] <= v_avail[i] + (vreg/"
 mutant "no saturation"                            "s/wire signed \[15:0\] satl = suml > 21'sd32767 ? 16'sd32767 : suml < -21'sd32768 ? -16'sd32768 : suml\[15:0\];/wire signed [15:0] satl = suml[15:0];/"

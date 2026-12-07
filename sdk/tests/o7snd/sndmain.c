@@ -200,6 +200,37 @@ int32_t k_init_task(void *arg)
 	quiet(150);
 	{ struct mv_task_info ti = { sizeof ti }; mv_task_info(K_PUB->snd_task, &ti);
 	  say("cost: the whole test: the snd task's CPU %lu us, now %lu us\n", (unsigned long)ti.cpu_us, (unsigned long)mv_time_us()); }
+	/* D: a stream played while BLK moves sectors to and from the SRAM (the voice's reads between BLK's words: mv_soc) */
+	{
+		static uint16_t sa[8 * 256], sb[8 * 256];
+		mv_stream_t *g = open_s(48000, 2, MV_SND_S16, 4800, 0);
+		mv_snd_pause(g, 1);
+		gen(5, 4800 * 4);
+		check("D: 4800 frames", mv_snd_write(g, buf, 4800, 0), 4800);
+		uint32_t secs = BLK_SECTORS, n_ok = 0, n_bad = 0;
+		check("  a disk", secs >= 64, 1);
+		say("SNDSEG D\n");
+		mv_snd_pause(g, 0);
+		uint64_t end = mv_time_us() + 80000;
+		for (uint32_t k = 0; mv_time_us() < end && secs >= 64; k++) {
+			for (int i = 0; i < 8 * 256; i++) sa[i] = (uint16_t)(k * 7919u + (uint32_t)i * 31u);
+			uint32_t lba = (k * 8) % (secs - 8);
+			BLK_LBA = lba; BLK_ADDR = (uint32_t)sa; BLK_COUNT = 8; BLK_CMD = 2;
+			while (BLK_STATUS & 1) {}
+			int e = BLK_STATUS & 2;
+			memset(sb, 0, sizeof sb);
+			BLK_LBA = lba; BLK_ADDR = (uint32_t)sb; BLK_COUNT = 8; BLK_CMD = 1;
+			while (BLK_STATUS & 1) {}
+			e |= BLK_STATUS & 2;
+			if (!e && !memcmp(sa, sb, sizeof sa)) n_ok++; else n_bad++;
+		}
+		say("cost: BLK during the stream: %lu x 8 sectors written and read back in 80 ms\n", (unsigned long)n_ok);
+		check("  BLK while it played: the sectors read back right", n_bad == 0 && n_ok >= 4, 1);
+		quiet(100);
+		check("  it played all 4800", (long)mv_snd_played(g), 4800);
+		mv_snd_close(g);
+		quiet(20);
+	}
 	check("snd ends", __mv_snd_quit(), 0);
 	say("O7SND END %d WRONG\n", bad);
 	return 0;

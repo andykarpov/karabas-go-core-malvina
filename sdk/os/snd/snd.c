@@ -34,7 +34,7 @@ struct mv_stream {
 	uint32_t vl, vr;                /* 0..256 */
 	volatile uint8_t waiting;       /* a writer waits for room */
 	mv_tid_t wtask;                 /* that writer (any task of the process) */
-	uint64_t base;                  /* frames played before the voice's PLAYED last started from 0 */
+	uint64_t added;                 /* frames added to AVAIL: played = added - AVAIL (the voice spends what it got) */
 };
 static struct mv_stream st[NSTREAM];
 static struct { uint8_t *buf; mv_tid_t proc; } zombie[NSTREAM];   /* rings of closed streams played out: freed by their
@@ -46,12 +46,6 @@ static volatile uint8_t quit;           /* __mv_snd_quit (the tests: the kernel 
 
 static int idx(const struct mv_stream *s) { return (int)(s - st); }
 static void vol_hw(struct mv_stream *s) { int v = idx(s); SNDV_VOLL(v) = master ? s->vl : 0; SNDV_VOLR(v) = master ? s->vr : 0; }
-static uint32_t played32(int v)
-{
-	uint16_t h, l;
-	do { h = SNDV_PLAYH(v); l = SNDV_PLAYL(v); } while (h != SNDV_PLAYH(v));
-	return (uint32_t)h << 16 | l;
-}
 
 /* a stream played out (or dropped with its process): voice off; the ring to free (by its owner) */
 static void off(struct mv_stream *s, int keep_ring)
@@ -218,7 +212,7 @@ int32_t mv_snd_write(mv_stream_t *s, const void *frames, uint32_t n, uint32_t ti
 			memcpy(s->buf + h * s->bpf, src + done * s->bpf, a * s->bpf);
 			if (k > a) memcpy(s->buf, src + (done + a) * s->bpf, (k - a) * s->bpf);
 			mv_forbid();
-			if (ok(s)) { s->head = (h + k) % s->cap; SNDV_AVAIL(v) = (uint16_t)k; }
+			if (ok(s)) { s->head = (h + k) % s->cap; SNDV_AVAIL(v) = (uint16_t)k; s->added += k; }
 			mv_permit();
 			done += k;
 		}
@@ -250,11 +244,9 @@ void mv_snd_drop(mv_stream_t *s)        /* the queued frames count as played (OS
 	mv_forbid();
 	if (ok(s)) {
 		int v = idx(s);
-		SNDV_CTRL(v) = s->ctrl | SNDV_PAUSE;            /* stands still while read */
-		s->base += played32(v) + SNDV_AVAIL(v);
-		SNDV_CTRL(v) = 0;                               /* AVAIL 0 */
+		SNDV_CTRL(v) = 0;                               /* AVAIL 0: what was added counts as played */
 		SNDV_POS(v) = (uint16_t)s->head;
-		SNDV_CTRL(v) = s->ctrl | (s->paused || (go >> v & 1) ? SNDV_PAUSE : 0);   /* PLAYED from 0 */
+		SNDV_CTRL(v) = s->ctrl | (s->paused || (go >> v & 1) ? SNDV_PAUSE : 0);
 	}
 	mv_permit();
 }
@@ -282,7 +274,7 @@ mv_err_t mv_snd_pause(mv_stream_t *s, int32_t pause)
 uint64_t mv_snd_played(mv_stream_t *s)
 {
 	mv_forbid();
-	uint64_t r = ok(s) ? s->base + played32(idx(s)) : 0;
+	uint64_t r = ok(s) ? s->added - SNDV_AVAIL(idx(s)) : 0;
 	mv_permit();
 	return r;
 }

@@ -34,23 +34,16 @@ uint16_t snd_voice_read(snd_t *s, int v, int off)
 {
 	snd_voice_t *x = &s->v[v];
 	switch (off) {
-	case 0x00: return (uint16_t)(x->addr >> 16);
-	case 0x02: return (uint16_t)x->addr;
-	case 0x04: return x->len;
 	case 0x06: return x->pos;
 	case 0x08: return x->avail;
-	case 0x0A: return x->step;
 	case 0x0C: return x->voll;
 	case 0x0E: return x->volr;
 	case 0x10: return x->ctrl;
-	case 0x12: return x->low;
-	case 0x14: return (uint16_t)(x->played >> 16);
-	case 0x16: return (uint16_t)x->played;
 	}
-	return 0;
+	return 0;                               /* ADDR, LEN, STEP, LOW: write-only */
 }
 
-/* CTRL.0 = 0: AVAIL = 0, the position's fraction = 0 (the voice empty); 0 -> 1: PLAYED = 0. POS: written while off. */
+/* CTRL.0 = 0: AVAIL = 0, the position's fraction = 0 (the voice empty). POS: written while off. */
 void snd_voice_write(snd_t *s, int v, int off, uint16_t d)
 {
 	snd_voice_t *x = &s->v[v];
@@ -64,7 +57,6 @@ void snd_voice_write(snd_t *s, int v, int off, uint16_t d)
 	case 0x0C: x->voll = d > 256 ? 256 : d; break;
 	case 0x0E: x->volr = d > 256 ? 256 : d; break;
 	case 0x10:
-		if ((d & SV_ON) && !(x->ctrl & SV_ON)) x->played = 0;
 		if (!(d & SV_ON)) { x->avail = 0; x->frac = 0; }
 		x->ctrl = d & 15;
 		break;
@@ -119,7 +111,6 @@ static int voice_frame(snd_t *s, snd_voice_t *x, int32_t *l, int32_t *r)
 	if (!(fr >> 16)) return 0;
 	x->pos = (uint16_t)(x->pos + 1 == x->len ? 0 : x->pos + 1);
 	x->avail--;
-	x->played++;
 	return x->low && x->avail + 1 >= x->low && x->avail < x->low;
 }
 
