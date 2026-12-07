@@ -55,8 +55,8 @@ void snd_voice_write(snd_t *s, int v, int off, uint16_t d)
 {
 	snd_voice_t *x = &s->v[v];
 	switch (off) {
-	case 0x00: x->addr = (x->addr & 0xFFFF) | (uint32_t)(d & 0xFF) << 16; break;
-	case 0x02: x->addr = (x->addr & 0xFF0000) | (d & 0xFFFE); break;
+	case 0x00: x->addr = (x->addr & 0xFFFF) | (uint32_t)(d & 0x3F) << 16; break;   /* 22 bits, even */
+	case 0x02: x->addr = (x->addr & 0x3F0000) | (d & 0xFFFE); break;
 	case 0x04: x->len = d; break;
 	case 0x06: if (!(x->ctrl & SV_ON)) x->pos = d; break;
 	case 0x08: x->avail = (uint16_t)(x->avail + d); break;
@@ -72,7 +72,19 @@ void snd_voice_write(snd_t *s, int v, int off, uint16_t d)
 	}
 }
 
-static uint8_t mem8(const snd_t *s, uint32_t a) { return a < s->mem_size ? s->mem[a] : 0xFF; }
+static uint8_t mem8(const snd_t *s, uint32_t a)   /* the SRAM's 4 MB: an address past them wraps (22 bits) */
+{
+	a &= 0x3FFFFF;
+	return a < s->mem_size ? s->mem[a] : 0xFF;
+}
+
+/* VSTAT (W1C) and VGO (the pause off for the voices of the bits, in one frame) */
+uint16_t snd_vstat(const snd_t *s) { return s->vstat; }
+void snd_vstat_clear(snd_t *s, uint16_t bits) { s->vstat &= (uint8_t)~bits; }
+void snd_vgo(snd_t *s, uint16_t bits)
+{
+	for (int i = 0; i < SND_VOICES; i++) if (bits >> i & 1) s->v[i].ctrl &= (uint16_t)~SV_PAUSE;
+}
 
 /* frame k of voice x's ring at its volume: *l, *r */
 static void voice_load(const snd_t *s, const snd_voice_t *x, uint16_t k, int32_t *l, int32_t *r)
@@ -100,8 +112,8 @@ static int voice_frame(snd_t *s, snd_voice_t *x, int32_t *l, int32_t *r)
 	if (x->avail > 1) voice_load(s, x, (uint16_t)(x->pos + 1 == x->len ? 0 : x->pos + 1), &l1, &r1);
 	else { l1 = l0; r1 = r0; }
 	int32_t f = x->frac >> 1;
-	*l += (int16_t)(l0 + ((int32_t)(int16_t)((l1 - l0) >> 1) * f >> 14));
-	*r += (int16_t)(r0 + ((int32_t)(int16_t)((r1 - r0) >> 1) * f >> 14));
+	*l += l0 + ((int32_t)(int16_t)((l1 - l0) >> 1) * f >> 14);   /* 17 bits: the sum's saturation takes it */
+	*r += r0 + ((int32_t)(int16_t)((r1 - r0) >> 1) * f >> 14);
 	uint32_t fr = (uint32_t)x->frac + (x->step ? x->step : 0x10000);
 	x->frac = (uint16_t)fr;
 	if (!(fr >> 16)) return 0;

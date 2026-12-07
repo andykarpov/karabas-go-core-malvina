@@ -165,6 +165,19 @@ int32_t k_init_task(void *arg)
 	check("  master 256: the stream's back", on_vol(), 200 << 16 | 60);
 	mv_snd_close(e);
 
+	/* unpaused and closed under one mv_forbid (the VGO not given yet): gone, not stuck paused */
+	mv_stream_t *f = open_s(48000, 2, MV_SND_S16, 960, 0);
+	mv_snd_pause(f, 1);
+	memset(buf, 0, 960 * 4);
+	mv_snd_write(f, buf, 960, 0);
+	mv_forbid();
+	mv_snd_pause(f, 0);
+	mv_snd_close(f);
+	mv_permit();
+	quiet(100);
+	mv_snd_info(&in);
+	check("unpaused and closed under one mv_forbid: gone", in.streams, 0);
+
 	/* 4 at most */
 	mv_stream_t *s[5];
 	int n = 0;

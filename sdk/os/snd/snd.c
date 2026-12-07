@@ -191,8 +191,9 @@ void mv_snd_close(mv_stream_t *s)
 	mv_forbid();
 	if (ok(s)) {
 		int v = idx(s);
+		int held = s->paused || (go >> v & 1);   /* paused, or its unpause not given yet (VGO): it would never play out */
 		go &= (uint16_t)~(1u << v);
-		if (s->paused || !SNDV_AVAIL(v)) { off(s, 0); mv_permit(); mv_free(s->buf); return; }
+		if (held || !SNDV_AVAIL(v)) { off(s, 0); mv_permit(); mv_free(s->buf); return; }
 		s->closing = 1;                 /* plays out: the task switches it off below LOW 1 */
 		SNDV_LOW(v) = 1;
 		if (!SNDV_AVAIL(v)) off(s, 1);  /* out before LOW was set */
