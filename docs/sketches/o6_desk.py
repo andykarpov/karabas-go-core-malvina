@@ -415,8 +415,19 @@ def sidebar(b, x, y, h, sel=0, sd2=False):
         TK.label(b, x + 36, yy + 17, n, TXT)
 
 
-def table(b, x, y, w, h, rows, sel=4, empty=False):
-    """a list with columns and a header (NEW: MV_UI_LIST has one column, no header)"""
+def dots(b, x, y, w, h, c):
+    """a dotted frame (the cursor row of a multi-selection)"""
+    for i in range(0, w, 2):
+        TK.rect(b, x + i, y, 1, 1, c)
+        TK.rect(b, x + i, y + h - 1, 1, 1, c)
+    for i in range(0, h, 2):
+        TK.rect(b, x, y + i, 1, 1, c)
+        TK.rect(b, x + w - 1, y + i, 1, 1, c)
+
+
+def table(b, x, y, w, h, rows, sel=4, empty=False, cursor=None, focus=True):
+    """a list with columns and a header (NEW: MV_UI_LIST has one column, no header); sel: a row or a set of rows
+    (multi-selection), cursor: the dotted row, focus False: the selection grey"""
     TK.rect(b, x, y, w, h, WHITE)
     cols = [('Имя', w - 15 - 80 - 130), ('Размер', 80), ('Изменён', 130)]
     DK.gradv(b, x, y, w - 15, 22, (250, 251, 252), (228, 231, 236))
@@ -436,14 +447,17 @@ def table(b, x, y, w, h, rows, sel=4, empty=False):
     for k, (kind, n, size, date) in enumerate(rows):
         if yy + 20 > y + h:
             break
-        if k == sel:
-            TK.rect(b, x, yy, w - 15, 20, ACC)
-        tc = WHITE if k == sel else TXT
+        on = k in sel if isinstance(sel, (set, frozenset)) else k == sel
+        if on:
+            TK.rect(b, x, yy, w - 15, 20, ACC if focus else (212, 218, 228))
+        if k == cursor:
+            dots(b, x + 1, yy + 1, w - 17, 18, WHITE if on and focus else ACC)
+        tc = WHITE if on and focus else TXT
         DS.put(b, file_icon(kind), x + 6, yy + 2)
         TK.label(b, x + 28, yy + 15, clip(n, R, 13, cols[0][1] - 34), tc, R)
         sw = FR.width(R, 13, size)
-        TK.label(b, x + cols[0][1] + cols[1][1] - 8 - sw, yy + 15, size, tc if k == sel else (90, 96, 106))
-        TK.label(b, x + cols[0][1] + cols[1][1] + 8, yy + 15, date, tc if k == sel else (90, 96, 106))
+        TK.label(b, x + cols[0][1] + cols[1][1] - 8 - sw, yy + 15, size, tc if on and focus else (90, 96, 106))
+        TK.label(b, x + cols[0][1] + cols[1][1] + 8, yy + 15, date, tc if on and focus else (90, 96, 106))
         yy += 20
     vis = (h - 23) // 20
     if not empty and len(rows) > vis:
