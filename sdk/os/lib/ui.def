@@ -33,3 +33,7 @@ include "os/ui_types.h"
 
 # --- OS-API 61 н: a message with a check box under its text (off at first)
 20 int32_t mv_ui_alert_check(mv_ui_t *u, const char *title, const char *text, const char *check, const char *const *buttons, uint32_t n)  # as mv_ui_alert; the answer + MV_UI_CHECKED when ticked
+
+# --- OS-API 61 с: several rows selected (MV_UI_MULTI); value stays the cursor row
+21 int32_t mv_ui_marked(mv_ui_t *u, int32_t id, int32_t *rows, uint32_t max)  # the selected rows of a list / table / grid, ascending; their count (may be > max: cut); without MV_UI_MULTI the value's row
+22 mv_err_t mv_ui_mark(mv_ui_t *u, int32_t id, int32_t row, int32_t on)  # a row selected / not (-1: all); without MV_UI_MULTI as mv_ui_set

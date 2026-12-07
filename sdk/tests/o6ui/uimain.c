@@ -46,12 +46,13 @@ static void point(int x, int y, int buttons, int wheel)
 }
 
 /* ---------------------------------------------------------------- the program */
-enum { C_DUMP = 1, C_FOCUS, C_GET, C_SET, C_ROWS0, C_SORTDOWN, C_RECT, C_FREE, C_BADICONS, C_BADCOLS, C_BADKIND };
+enum { C_DUMP = 1, C_FOCUS, C_GET, C_SET, C_ROWS0, C_SORTDOWN, C_RECT, C_FREE, C_BADICONS, C_BADCOLS, C_BADKIND, C_MARKED, C_MARK };
 #define LOGN 64
 struct act { int16_t id; uint8_t what; int32_t value; };
 static struct {
 	volatile int cmd, ready;
-	volatile int32_t ca, cb, res;
+	volatile int32_t ca, cb, cc, res;
+	int32_t rows[40];                       /* C_MARKED's */
 	mv_win_t *win;
 	mv_ui_t *u;
 	mv_rect_t in;
@@ -81,8 +82,8 @@ static int build(mv_ui_t *u)
 {
 	struct mv_ui_item it[] = {
 		{ sizeof it[0], MV_UI_SIDE, MV_UI_TALL, 0, 0, 140, 452, 0, 0, 0, "", 0, 1, 0, 0 },
-		{ sizeof it[0], MV_UI_TABLE, MV_UI_WIDE, 150, 10, 540, 250, 0, 0, 0, "", "Папка пуста", 4, 0, 0 },
-		{ sizeof it[0], MV_UI_GRID, 0, 150, 270, 360, 150, 0, 0, 0, "", 0, 2, 0, 0 },
+		{ sizeof it[0], MV_UI_TABLE, MV_UI_WIDE | MV_UI_MULTI, 150, 10, 540, 250, 0, 0, 0, "", "Папка пуста", 4, 0, 0 },
+		{ sizeof it[0], MV_UI_GRID, MV_UI_MULTI, 150, 270, 360, 150, 0, 0, 0, "", 0, 2, 0, 0 },
 		{ sizeof it[0], MV_UI_PROGRESS, 0, 520, 300, 170, 0, 0, 0, 0, "", 0, 30, 100, 0 },
 		{ sizeof it[0], MV_UI_BUTTON, 0, 520, 340, 26, 24, 0, 0, 0, "", "Назад (Alt+Left)", MV_UI_MARK_LEFT, 0, 0 },   /* OS-API 61 (л) */
 		{ sizeof it[0], MV_UI_BUTTON, 0, 552, 340, 90, 0, 0, 0, 0, "Вверх", 0, MV_UI_MARK_UP, 0, 0 },
@@ -157,6 +158,8 @@ static int32_t prog(void *arg)
 			break;
 		}
 		case C_RECT: P.res = mv_win_rect(P.win, &P.in, 0); break;
+		case C_MARKED: P.res = mv_ui_marked(P.u, P.ca, P.cb ? P.rows : 0, (uint32_t)P.cb); break;
+		case C_MARK: P.res = mv_ui_mark(P.u, P.ca, P.cb, P.cc); break;
 		case C_BADICONS: {
 			mv_surface_t *s = mv_surface_new(100, 10, MV_FMT_ARGB4444, 0);
 			P.res = mv_ui_icons(P.u, TABLE, s);
@@ -192,11 +195,30 @@ static int32_t cmd(int what, int32_t a, int32_t b)
 	quiet(30);
 	return P.res;
 }
-static void keys(const char *s) { say("EMU KEYS %s\n", s); quiet(80); }
+static void settle(void)                 /* no new action for 250 ms (a redraw of the table is slow: a key's action comes late) */
+{
+	int n;
+	for (int t = 0; t < 12; t++) { n = P.n; quiet(250); if (P.n == n) return; }
+}
+static void keys(const char *s) { say("EMU KEYS %s\n", s); quiet(80); settle(); }
+/* OS-API 61 с: the selected rows as "a b c" (up to 40), their count first: "3: 4 6 7" */
+static const char *sel_of(int id)
+{
+	static char b[300];
+	int32_t n = cmd(C_MARKED, id, 40), k = snprintf(b, sizeof b, "%ld:", (long)n);
+	for (int32_t i = 0; i < n && i < 40; i++) k += snprintf(b + k, sizeof b - k, " %ld", (long)P.rows[i]);
+	return b;
+}
+static int sel_is(int id, const char *want) { const char *g = sel_of(id); if (strcmp(g, want)) say("  selected %s, want %s\n", g, want); return !strcmp(g, want); }
 static void click(int x, int y) { point(P.in.x + x, P.in.y + y, 1, 0); point(P.in.x + x, P.in.y + y, 0, 0); quiet(30); }
+static void mod_click(const char *mod, int x, int y) { char b[16]; snprintf(b, sizeof b, "%s", mod); keys(b); click(x, y); snprintf(b, sizeof b, "%su", mod); keys(b); settle(); }
 static int last(int from, int id, int what, int32_t value)   /* exactly one action since from: this one */
 {
-	return P.n == from + 1 && P.log[from].id == id && P.log[from].what == what && P.log[from].value == value;
+	for (int t = 0; t < 500 && P.n == from; t++) quiet(1);   /* a key's action may come late (a redraw before it) */
+	quiet(30);
+	int ok = P.n == from + 1 && P.log[from].id == id && P.log[from].what == what && P.log[from].value == value;
+	if (!ok) for (int i = from; i < P.n; i++) say("  action %d: id %d what %d value %ld\n", i - from, P.log[i].id, P.log[i].what, (long)P.log[i].value);
+	return ok;
 }
 static void shot_here(const char *name)   /* the pointer where it is (a tooltip kept) */
 {
@@ -324,6 +346,64 @@ int32_t k_init_task(void *arg)
 	click(533, 352);
 	check("  a click: gone, the button pressed", tip() == 0 && last(f, B_BACK, MV_UI_PRESS, 0), 1);
 
+	/* OS-API 61 с: several rows selected (the table and the grid MV_UI_MULTI) */
+#define RY(k) (10 + 23 + 20 * (k) + 10)
+	cmd(C_FOCUS, TABLE, 0);
+	cmd(C_SET, TABLE, 0);
+	check("MULTI: mv_ui_set: only its row selected", sel_is(TABLE, "1: 0"), 1);
+	f = P.n; click(300, RY(2));
+	check("  a click: only it (MV_UI_CHANGE 2)", last(f, TABLE, MV_UI_CHANGE, 2) && sel_is(TABLE, "1: 2"), 1);
+	f = P.n; mod_click("224", 300, RY(4));
+	check("  Ctrl+click: added (MV_UI_CHANGE 4, the cursor on it)", last(f, TABLE, MV_UI_CHANGE, 4) && sel_is(TABLE, "2: 2 4") && cmd(C_GET, TABLE, 0) == 4, 1);
+	f = P.n; mod_click("225", 300, RY(7));
+	check("  Shift+click: the range from the last Ctrl+click (4..7)", last(f, TABLE, MV_UI_CHANGE, 7) && sel_is(TABLE, "4: 4 5 6 7"), 1);
+	f = P.n; mod_click("224", 300, RY(5));
+	check("  Ctrl+click on a selected one: out (the cursor on it)", last(f, TABLE, MV_UI_CHANGE, 5) && sel_is(TABLE, "3: 4 6 7") && cmd(C_GET, TABLE, 0) == 5, 1);
+	f = P.n; mod_click("224", 300, RY(5)); mod_click("224", 300, RY(5));
+	check("  Ctrl+click twice soon: in, out - no double click", P.n == f + 2 && P.log[f].what == MV_UI_CHANGE && P.log[f + 1].what == MV_UI_CHANGE && sel_is(TABLE, "3: 4 6 7"), 1);
+	shot("u7");
+	f = P.n; keys("224 81 81u 224u");
+	check("  Ctrl+Down: the cursor only (MV_UI_CHANGE 6, the set the same)", last(f, TABLE, MV_UI_CHANGE, 6) && sel_is(TABLE, "3: 4 6 7"), 1);
+	f = P.n; keys("224 44 44u 224u");
+	check("  Ctrl+Space: the cursor's row out", last(f, TABLE, MV_UI_CHANGE, 6) && sel_is(TABLE, "2: 4 7"), 1);
+	f = P.n; keys("225 81 81u 225u");
+	check("  Shift+Down: the range from it (6..7)", last(f, TABLE, MV_UI_CHANGE, 7) && sel_is(TABLE, "2: 6 7"), 1);
+	f = P.n; keys("225 82 82u 82 82u 82 82u 225u");
+	check("  Shift+Up x3: the range turned over (4..6)", P.n == f + 3 && sel_is(TABLE, "3: 4 5 6") && cmd(C_GET, TABLE, 0) == 4, 1);
+	f = P.n; keys("224 4 4u 224u");
+	check("  Ctrl+A: all 30", last(f, TABLE, MV_UI_CHANGE, 4) && cmd(C_MARKED, TABLE, 0) == 30, 1);
+	f = P.n; keys("224 4 4u 224u");
+	check("  again: nothing new, no action", P.n, f);
+	f = P.n; point(P.in.x + 300, P.in.y + RY(3), 2, 0); point(P.in.x + 300, P.in.y + RY(3), 0, 0);
+	check("  the right button on a selected row: the set kept (MV_UI_CONTEXT 3)", last(f, TABLE, MV_UI_CONTEXT, 3) && cmd(C_MARKED, TABLE, 0) == 30, 1);
+	check("  mv_ui_mark(9, 0): out", cmd((P.cc = 0, C_MARK), TABLE, 9) == 0 && cmd(C_MARKED, TABLE, 0) == 29, 1);
+	f = P.n; point(P.in.x + 300, P.in.y + RY(9), 2, 0); point(P.in.x + 300, P.in.y + RY(9), 0, 0);
+	check("  on a row not selected: only it", last(f, TABLE, MV_UI_CONTEXT, 9) && sel_is(TABLE, "1: 9"), 1);
+	f = P.n; keys("81 81u");
+	check("  Down: only the next", last(f, TABLE, MV_UI_CHANGE, 10) && sel_is(TABLE, "1: 10"), 1);
+	keys("225 81 81u 81 81u 225u");
+	f = P.n; keys("225 67 67u 225u");
+	check("  Shift+Down x2 (10..12), Shift+F10: MV_UI_CONTEXT 12, the set kept", last(f, TABLE, MV_UI_CONTEXT, 12) && sel_is(TABLE, "3: 10 11 12"), 1);
+	P.rows[2] = -5;
+	check("  mv_ui_marked, room for 2 of 3: 3, the first two written, not the third", cmd(C_MARKED, TABLE, 2) == 3 && P.rows[0] == 10 && P.rows[1] == 11 && P.rows[2] == -5, 1);
+	check("  mv_ui_mark(-1, 1): all; (-1, 0): none (the cursor kept)", cmd((P.cc = 1, C_MARK), TABLE, -1) == 0 && cmd(C_MARKED, TABLE, 0) == 30 &&
+	      cmd((P.cc = 0, C_MARK), TABLE, -1) == 0 && cmd(C_MARKED, TABLE, 0) == 0 && cmd(C_GET, TABLE, 0) == 12, 1);
+	check("  mv_ui_mark(30): MV_EINVAL; mv_ui_marked of the side list: MV_EINVAL", cmd((P.cc = 1, C_MARK), TABLE, 30) == MV_EINVAL && cmd(C_MARKED, SIDE, 0) == MV_EINVAL, 1);
+	check("  mv_ui_mark on the side list (no MULTI): MV_EINVAL", cmd((P.cc = 1, C_MARK), SIDE, 3), MV_EINVAL);
+	cmd(C_SET, TABLE, 0); cmd((P.cc = 0, C_MARK), TABLE, -1);   /* the first rows shown, none selected */
+	mod_click("224", 300, RY(2)); mod_click("224", 300, RY(4));
+	check("  Ctrl+click from nothing: 2 in, 4 in", sel_is(TABLE, "2: 2 4"), 1);
+	cmd(C_SET, GRID, 0);
+	f = P.n; click(190 + 44, 276 + 30);
+	mod_click("225", 190 + 88 * 0 + 44, 276 + 76 + 30);
+	check("the grid: a click on 0 (it already), Shift+click on 3: 0..3 in order", last(f, GRID, MV_UI_CHANGE, 3) && sel_is(GRID, "4: 0 1 2 3"), 1);
+	f = P.n; keys("225 79 79u 225u");
+	check("  Shift+Right: 0..4", last(f, GRID, MV_UI_CHANGE, 4) && sel_is(GRID, "5: 0 1 2 3 4"), 1);
+	f = P.n; keys("224 82 82u 224u");
+	check("  Ctrl+Up: the cursor only (4 -> 1)", last(f, GRID, MV_UI_CHANGE, 1) && sel_is(GRID, "5: 0 1 2 3 4"), 1);
+	keys("224 44 44u 224u");
+	check("  Ctrl+Space: 1 out (the cursor's dots on a cell not selected)", sel_is(GRID, "4: 0 2 3 4"), 1);
+	shot("u8");                             /* the table without the focus: its set grey */
 	cmd(C_SORTDOWN, 0, 0);
 	cmd(C_ROWS0, 0, 0);
 	{                                       /* another window takes the focus: the side list's choice grey */

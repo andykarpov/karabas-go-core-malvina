@@ -20,9 +20,9 @@ passes() {   # $1 = .mvx: exactly one "O6UI END 0 WRONG", no WRONG line, the ker
 }
 
 rm -f -- "$O4/o6ui_frame.txt"
-passes "$O4/o6ui.mvx" || { grep -v ' ok$' "$O4/o6ui_out.txt" | grep -v '^EMU \|^UI'; cat "$O4/o6ui_frame.txt" 2>/dev/null; for k in 1 2 3 4 5 6; do cp "$T/u${k}_000.png" "$O4/o6ui_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6ui: FAILED"; exit 1; }
+passes "$O4/o6ui.mvx" || { grep -v ' ok$' "$O4/o6ui_out.txt" | grep -v '^EMU \|^UI'; cat "$O4/o6ui_frame.txt" 2>/dev/null; for k in 1 2 3 4 5 6 7 8; do cp "$T/u${k}_000.png" "$O4/o6ui_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6ui: FAILED"; exit 1; }
 grep -c ' ok$' "$O4/o6ui_out.txt" | sed 's/^/o6ui: /; s/$/ checks ok/'
-for k in 1 2 3 4 5 6; do cp "$T/u${k}_000.png" "$O4/o6ui_look$k.png"; done; echo "o6ui: frames to look at: $O4/o6ui_look1.png .. 6"
+for k in 1 2 3 4 5 6 7 8; do cp "$T/u${k}_000.png" "$O4/o6ui_look$k.png"; done; echo "o6ui: frames to look at: $O4/o6ui_look1.png .. 8"
 sed 's/^o6uicheck/o6ui/' "$O4/o6ui_frame.txt"
 
 [ -n "$O4_NO_MUTANTS" ] && exit 0
@@ -59,6 +59,17 @@ mutant "columns accepted beyond 8"            ui/ui.c 's/(n \&\& !cols) || n > 8
 mutant "kind 13 accepted"                     ui/ui.c 's/it->kind == 13 || //'
 mutant "the tooltip at once"                  ui/ui.c 's/#define TIP_US 600000/#define TIP_US 0/'
 mutant "a tooltip for a whole name too"       ui/ui.c 's/return ew ? i << 20 | k << 4 : -1;/return i << 20 | k << 4;/'
+mutant "MULTI: Ctrl+click only adds"         ui/ui.c 's/mk_put(e, v, !marked(e, v)); e->anchor = v;/mk_put(e, v, 1); e->anchor = v;/'
+mutant "MULTI: Shift from the cursor"         ui/ui.c 's/mk_range(e, e->anchor, v); }/mk_range(e, ov >= 0 ? ov : v, v); }/'
+mutant "MULTI: Ctrl+arrow moves the set"      ui/ui.c 's/else if (mods \& MV_MOD_CTRL) ;/else if (0) ;/'
+mutant "MULTI: the right button resets it"    ui/ui.c 's/if (row < 0 || !marked(e, row)) { mk_range/if (1) { mk_range/'
+mutant "MULTI: no action for the set alone"   ui/ui.c 's/if (ov == v \&\& !memcmp(old, e->mk, (uint32_t)nb))/if (ov == v)/'
+mutant "MULTI: the cursor dots never"         ui/ui.c 's/return MULTI(e) \&\& r == e->value \&\& !(mk_count(e) == 1/return 0 \&\& !(mk_count(e) == 1/'
+mutant "MULTI: mv_ui_set keeps the set"       ui/ui.c 's/if (MULTI(e)) { mk_range(e, v, v); e->anchor = v; }   \/\* OS-API 61 с: only it \*\//(void)0;/'
+mutant "MULTI: mv_ui_marked past max"         ui/ui.c 's/if ((uint32_t)n < max) rows\[n\] = r; n++;/if ((uint32_t)n <= max) rows[n] = r; n++;/'
+mutant "MULTI: Ctrl+A ignored"                ui/ui.c 's/k == K_SPACE || k == K_A))/k == K_SPACE))/'
+mutant "MULTI: Ctrl+Space ignored"            ui/ui.c '0,/else if (k == K_SPACE \&\& (mods \& MV_MOD_CTRL) \&\& MULTI(e)) return sel_to/s//else if (0) return sel_to/'
+mutant "MULTI: the grid's Shift+click toggles" ui/ui.c '/^static void grid_click/,/^}/s/mods \& MV_MOD_CTRL ? SEL_TOGGLE : MV_MOD_SHIFT/SEL_TOGGLE/'
 mutant "the tooltip kept after a key"         ui/ui.c 's/ev->type != MV_EV_MOUSE_MOVE \&\& ev->type != MV_EV_ENTER) tip_off(u);/0) tip_off(u);/'
 mutant "the table's tooltip of its first cell" ui/ui.c 's/if (x >= e->x + 1 + cx\[c\] \&\& x < e->x + 1 + cx\[c + 1\]) {/if (1) {/'
 mutant "the tooltip's text cut short"         ui/ui.c 's/if (u->r12) mv_text(s, u->r12, 6, 14, u->tip_s, u->tip_len, UI_TIP_TEXT);/if (u->r12) mv_text(s, u->r12, 6, 14, u->tip_s, u->tip_len \/ 2, UI_TIP_TEXT);/'

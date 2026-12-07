@@ -41,6 +41,7 @@
 #define K_UP 0x52
 #define K_F10 0x43
 #define K_MENU 0x65
+#define K_A 0x04
 
 struct el {
 	uint16_t kind, flags;
@@ -66,6 +67,7 @@ struct el {
 	char **rsub;                    /* the side list's sub lines (NULL entries: none) */
 	struct ucol { char *title; int32_t width; uint32_t flags; } *cols;   /* a table's columns */
 	int32_t ncols;
+	uint8_t *mk;                    /* OS-API 61 с: MV_UI_MULTI's selected rows, a bit each (anchor: the range's other end) */
 };
 
 struct alert {
@@ -209,6 +211,22 @@ static void cut_text(mv_ui_t *u, mv_font_t *f, int32_t cx, int32_t y, const char
 	cell(u, f, cx, y, s, (int32_t)strlen(s), maxw, 2, c);
 }
 static void halo(mv_ui_t *u, int32_t x, int32_t y, int32_t w, int32_t h) { frame(u, x - 2, y - 2, w + 4, h + 4, UI_HALO, 1); }
+static uint16_t c565(mv_color_t c) { return (uint16_t)((c >> 19 & 0x1F) << 11 | (c >> 10 & 0x3F) << 5 | (c >> 3 & 0x1F)); }
+/* the cursor row (OS-API 61 с): a dot every 2 px on bg; each side one put of a dot / bg pattern (not a fill a dot: slow) */
+static void dots(mv_ui_t *u, int32_t x, int32_t y, int32_t w, int32_t h, mv_color_t c, mv_color_t bg)
+{
+	uint16_t p[128], d = c565(c), g = c565(bg);
+	for (int i = 0; i < 128; i++) p[i] = i & 1 ? g : d;
+	for (int32_t i = 0; i < w; i += 128) {
+		uint32_t n = (uint32_t)(w - i < 128 ? w - i : 128);
+		mv_put(DS(u), x + i - u->ox, y - u->oy, p, n, 1, 256, MV_FMT_RGB565);
+		mv_put(DS(u), x + i - u->ox, y + h - 1 - u->oy, p, n, 1, 256, MV_FMT_RGB565);
+	}
+	if (h > 2 && h - 2 <= 127) {             /* the sides: rows 1 .. h - 2, a dot on the even ones */
+		mv_put(DS(u), x - u->ox, y + 1 - u->oy, p + 1, 1, (uint32_t)(h - 2), 2, MV_FMT_RGB565);
+		mv_put(DS(u), x + w - 1 - u->ox, y + 1 - u->oy, p + 1, 1, (uint32_t)(h - 2), 2, MV_FMT_RGB565);
+	}
+}
 
 static int shown(mv_ui_t *u, const struct el *e)
 {
@@ -249,6 +267,27 @@ struct bar { int32_t x, y, w, h, vert, value, max, pg, step; };
 static int32_t row0(const struct el *e) { return e->y + (e->kind == MV_UI_TABLE ? THEAD : 1); }   /* the first row's top */
 static int32_t list_rows(const struct el *e) { return (e->y + e->h - 1 - row0(e)) / ROW; }
 static int list_bar(const struct el *e) { return e->nrows > list_rows(e); }
+/* OS-API 61 с: several rows selected (MV_UI_MULTI: a bit a row in mk; value the cursor); else the value's row */
+#define MULTI(e) (((e)->flags & MV_UI_MULTI) && (e)->mk)
+static int marked(const struct el *e, int32_t r) { return MULTI(e) ? r >= 0 && r < e->nrows && (e->mk[r >> 3] >> (r & 7) & 1) : r >= 0 && r == e->value; }
+static void mk_put(struct el *e, int32_t r, int on) { if (on) e->mk[r >> 3] |= (uint8_t)(1 << (r & 7)); else e->mk[r >> 3] &= (uint8_t)~(1 << (r & 7)); }
+static void mk_range(struct el *e, int32_t a, int32_t b)   /* only a..b (a < 0: none) */
+{
+	memset(e->mk, 0, (uint32_t)(e->nrows + 7) / 8);
+	if (a < 0 || b < 0) return;
+	for (int32_t r = a < b ? a : b, z = a < b ? b : a; r <= z && r < e->nrows; r++) mk_put(e, r, 1);
+}
+static int32_t mk_count(const struct el *e)
+{
+	int32_t n = 0;
+	if (!MULTI(e)) return e->value >= 0;
+	for (int32_t k = 0; k < (e->nrows + 7) / 8; k++) for (uint8_t b = e->mk[k]; b; b &= (uint8_t)(b - 1)) n++;
+	return n;
+}
+static int cursor_dots(const struct el *e, int32_t r)  /* the cursor's dotted frame: several selected, or it off the set */
+{
+	return MULTI(e) && r == e->value && !(mk_count(e) == 1 && marked(e, r));
+}
 /* OS-API 61: a grid (sketches o6-launch.png B: 48, o6-files.png: 32): the cells' columns in the middle of the
  * width (left of the scroll bar), from 6 below the top (a plain one: 16), the selection a rectangle 4 narrower
  * than the cell, the icon in the middle, the name under it (cut with "…") */
@@ -447,8 +486,9 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 		clip(u, &in);
 		for (int32_t k = 0; k < list_rows(e) && e->top + k < e->nrows; k++) {
 			int32_t r = e->top + k, yy = e->y + 1 + ROW * k;
-			int lit = r == e->value;
+			int lit = marked(e, r);
 			if (lit) rect(u, e->x + 1, yy, rw, ROW, foc ? UI_ACC : UI_LIST_GREY);
+			if (foc && cursor_dots(e, r)) dots(u, e->x + 2, yy + 1, rw - 2, ROW - 2, lit ? UI_WHITE : UI_ACC, lit ? UI_ACC : UI_FIELD);
 			text(u, u->r13, e->x + 8, yy + 15, e->rows[r], -1, lit && foc ? UI_WHITE : off ? UI_OFF : UI_TEXT);
 		}
 		clip(u, &a);
@@ -478,8 +518,9 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 		int ic = e->ricon && e->icons;
 		for (int32_t k = 0; k < list_rows(e) + 1 && e->top + k < e->nrows; k++) {
 			int32_t r = e->top + k, yy = r0 + ROW * k;
-			int lit = r == e->value, grey = off || (e->rflag && (e->rflag[r] & MV_UI_ROW_OFF));
+			int lit = marked(e, r), grey = off || (e->rflag && (e->rflag[r] & MV_UI_ROW_OFF));
 			if (lit) rect(u, x0, yy, rw, ROW, foc ? UI_ACC : UI_LIST_GREY);
+			if (foc && cursor_dots(e, r)) dots(u, x0 + 1, yy + 1, rw - 2, ROW - 2, lit ? UI_WHITE : UI_ACC, lit ? UI_ACC : UI_FIELD);
 			if (ic && e->ricon[r] >= 0)
 				mv_blend(DS(u), e->x + 6 - u->ox, yy + (ROW - e->isz) / 2 - u->oy, e->icons,
 				         &(mv_rect_t){ (int16_t)(e->isz * (e->ricon[r] % 16)), (int16_t)(e->isz * (e->ricon[r] / 16)), (int16_t)e->isz, (int16_t)e->isz });
@@ -551,10 +592,11 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 			for (int32_t c = 0; c < g.cols; c++) {
 				int32_t k = (e->top + r) * g.cols + c, xx = g.ox + g.cw * c, yy = g.oy + g.ch * r;
 				if (k >= e->nrows) break;
-				if (k == e->value) {
+				if (marked(e, k)) {
 					rect(u, xx + 2, yy, g.cw - 4, g.sel, foc ? UI_GRID_SEL : UI_LIST_GREY);
 					if (foc) frame(u, xx + 2, yy, g.cw - 4, g.sel, UI_ACC_L, 0);
 				}
+				if (foc && cursor_dots(e, k)) dots(u, xx + 4, yy + 2, g.cw - 8, g.sel - 4, UI_ACC, marked(e, k) ? UI_GRID_SEL : UI_FIELD);
 				int32_t ic = e->ricon ? e->ricon[k] : -1;
 				if (ic >= 0 && e->icons)
 					mv_blend(DS(u), xx + (g.cw - e->isz) / 2 - u->ox, yy + g.iy - u->oy, e->icons,
@@ -683,6 +725,7 @@ static void el_free(struct el *e)
 	if (e->rflag) mv_free(e->rflag);
 	if (e->rsub) mv_free(e->rsub);
 	if (e->cols) { for (int32_t k = 0; k < e->ncols; k++) sfree(e->cols[k].title); mv_free(e->cols); }
+	if (e->mk) mv_free(e->mk);
 }
 
 static void alert_close(mv_ui_t *u, int k);
@@ -766,6 +809,7 @@ mv_err_t mv_ui_set(mv_ui_t *u, int32_t id, int32_t value)
 	if (v == e->value && (e->kind == MV_UI_PROGRESS || e->kind == MV_UI_CHECK)) return 0;   /* the same: not drawn */
 	if (e->kind == MV_UI_RADIO && v) radio_on(u, id - 1);
 	e->value = v;
+	if (MULTI(e)) { mk_range(e, v, v); e->anchor = v; }   /* OS-API 61 с: only it */
 	if (LISTLIKE(e)) list_show(e);
 	if (e->kind == MV_UI_GRID) grid_show(e);
 	if (e->kind == MV_UI_TABS) mv_ui_draw(u);
@@ -866,13 +910,17 @@ mv_err_t mv_ui_items(mv_ui_t *u, int32_t id, const char *const *rows, uint32_t n
 	struct el *e = get(u, id);
 	if (!e || (n && !rows) || n > 4096 || (!LISTLIKE(e) && e->kind != MV_UI_TABS && e->kind != MV_UI_DROP && e->kind != MV_UI_GRID)) return MV_EINVAL;
 	char **r = n ? pack(rows, sizeof *rows, n, e->kind == MV_UI_DROP ? 31 : 0, 0) : 0;
-	if (n && !r) return MV_ENOMEM;
+	uint8_t *mk = n && (e->flags & MV_UI_MULTI) && e->kind != MV_UI_TABS && e->kind != MV_UI_DROP ? zalloc((n + 7) / 8) : 0;
+	if (n && (!r || ((e->flags & MV_UI_MULTI) && e->kind != MV_UI_TABS && e->kind != MV_UI_DROP && !mk))) { if (r) mv_free(r); if (mk) mv_free(mk); return MV_ENOMEM; }
+	if (e->mk) mv_free(e->mk);
+	e->mk = mk;
 	if (e->rows) mv_free(e->rows);
 	if (e->ricon) { mv_free(e->ricon); e->ricon = 0; }
 	if (e->rflag) { mv_free(e->rflag); e->rflag = 0; }
 	if (e->rsub) { mv_free(e->rsub); e->rsub = 0; }
 	e->rows = r; e->nrows = (int32_t)n;
 	e->value = clampv(e, e->value);
+	if (MULTI(e)) { mk_range(e, e->value, e->value); e->anchor = e->value; }   /* the set: the cursor's row only */
 	if (LISTLIKE(e)) { e->top = 0; list_show(e); }
 	if (e->kind == MV_UI_GRID) { e->top = 0; grid_show(e); }
 	if (e->kind == MV_UI_TABS) mv_ui_draw(u); else redraw(u, id - 1);
@@ -892,7 +940,10 @@ mv_err_t mv_ui_rows(mv_ui_t *u, int32_t id, const struct mv_ui_row *rows, uint32
 	char **sb = n && e->kind == MV_UI_SIDE ? pack(&rows[0].sub, sizeof *rows, n, 0, 1) : 0;
 	int32_t *ic = n ? zalloc(n * sizeof *ic) : 0;
 	uint8_t *fl = n ? zalloc(n) : 0;
-	if (n && (!t || !ic || !fl || (e->kind == MV_UI_SIDE && !sb))) {
+	int wm = n && (e->flags & MV_UI_MULTI) && e->kind != MV_UI_SIDE;
+	uint8_t *mk = wm ? zalloc((n + 7) / 8) : 0;
+	if (n && (!t || !ic || !fl || (e->kind == MV_UI_SIDE && !sb) || (wm && !mk))) {
+		if (mk) mv_free(mk);
 		if (t) mv_free(t);
 		if (sb) mv_free(sb);
 		if (ic) mv_free(ic);
@@ -905,8 +956,11 @@ mv_err_t mv_ui_rows(mv_ui_t *u, int32_t id, const struct mv_ui_row *rows, uint32
 	if (e->ricon) mv_free(e->ricon);
 	if (e->rflag) mv_free(e->rflag);
 	tip_off(u);                             /* a tooltip pending / shown: its text may be gone */
+	if (e->mk) mv_free(e->mk);
+	e->mk = mk;
 	e->rows = t; e->rsub = sb; e->ricon = ic; e->rflag = fl; e->nrows = (int32_t)n;
 	e->value = clampv(e, e->value);
+	if (MULTI(e)) { mk_range(e, e->value, e->value); e->anchor = e->value; }   /* the set: the cursor's row only */
 	if (e->kind == MV_UI_SIDE && side_off(e, e->value)) e->value = -1;
 	e->top = 0;
 	if (LISTLIKE(e)) list_show(e);
@@ -944,6 +998,31 @@ mv_err_t mv_ui_columns(mv_ui_t *u, int32_t id, const struct mv_ui_col *cols, uin
 	}
 	if (e->cols) { for (int32_t k = 0; k < e->ncols; k++) sfree(e->cols[k].title); mv_free(e->cols); }
 	e->cols = c; e->ncols = (int32_t)n;
+	redraw(u, id - 1);
+	return 0;
+}
+
+static int sel_all(mv_ui_t *u, struct el *e, int on);
+/* OS-API 61 с: the set read / changed by the program */
+int32_t mv_ui_marked(mv_ui_t *u, int32_t id, int32_t *rows, uint32_t max)
+{
+	struct el *e = get(u, id);
+	if (!e || (!LISTLIKE(e) && e->kind != MV_UI_GRID) || (max && !rows)) return MV_EINVAL;
+	int32_t n = 0;
+	for (int32_t r = 0; r < e->nrows; r++) if (marked(e, r)) { if ((uint32_t)n < max) rows[n] = r; n++; }
+	return n;
+}
+mv_err_t mv_ui_mark(mv_ui_t *u, int32_t id, int32_t row, int32_t on)
+{
+	struct el *e = get(u, id);
+	if (!e || (!LISTLIKE(e) && e->kind != MV_UI_GRID) || row < -1 || row >= e->nrows) return MV_EINVAL;
+	if (!MULTI(e)) {
+		if (row < 0) return mv_ui_set(u, id, on && e->nrows ? (e->value >= 0 ? e->value : 0) : -1);
+		return on ? mv_ui_set(u, id, row) : row == e->value ? mv_ui_set(u, id, -1) : 0;
+	}
+	if (row < 0) { sel_all(u, e, on != 0); return 0; }
+	if (marked(e, row) == (on != 0)) return 0;
+	mk_put(e, row, on != 0);
 	redraw(u, id - 1);
 	return 0;
 }
@@ -1049,6 +1128,7 @@ static const char CLIP_T[] = "text/plain;charset=utf-8";
 mv_err_t mv_ui_edit(mv_ui_t *u, uint32_t op)
 {
 	if (!u || op < MV_UI_CUT || op > MV_UI_UNDO) return MV_EINVAL;
+	if (op == MV_UI_ALL && u->focus >= 0 && MULTI(&u->e[u->focus])) { sel_all(u, &u->e[u->focus], 1); return 0; }   /* OS-API 61 с */
 	if (u->focus < 0 || u->e[u->focus].kind != MV_UI_FIELD) return MV_ENOENT;
 	struct el *e = &u->e[u->focus];
 	int32_t a0 = e->cur < e->anchor ? e->cur : e->anchor, a1 = e->cur < e->anchor ? e->anchor : e->cur;
@@ -1092,6 +1172,40 @@ mv_err_t mv_ui_edit(mv_ui_t *u, uint32_t op)
 	return r;
 }
 
+/* OS-API 61 с: the cursor to v by a key or a click: plain - only v selected, Shift - the range from the anchor, Ctrl - the cursor
+ * only (a click with Ctrl, toggle: v added / taken out); MV_UI_CHANGE when the set or the cursor changed */
+#define SEL_TOGGLE 0x10000
+static int sel_to(mv_ui_t *u, struct el *e, int32_t v, uint32_t mods, struct mv_ui_act *a)
+{
+	int i = (int)(e - u->e);
+	if (!e->nrows || v < 0 || v >= e->nrows) return 0;
+	if (!MULTI(e)) {
+		if (v == e->value) return 0;
+		e->value = v;
+	} else {
+		uint8_t old[512];
+		int32_t nb = (e->nrows + 7) / 8, ov = e->value;
+		memcpy(old, e->mk, (uint32_t)nb);
+		if (mods & SEL_TOGGLE) { mk_put(e, v, !marked(e, v)); e->anchor = v; }
+		else if (mods & MV_MOD_CTRL) ;
+		else if (mods & MV_MOD_SHIFT) { if (e->anchor < 0 || e->anchor >= e->nrows) e->anchor = ov >= 0 ? ov : v; mk_range(e, e->anchor, v); }
+		else { mk_range(e, v, v); e->anchor = v; }
+		e->value = v;
+		if (ov == v && !memcmp(old, e->mk, (uint32_t)nb)) { redraw(u, i); return 0; }
+	}
+	if (LISTLIKE(e)) list_show(e); else grid_show(e);
+	redraw(u, i);
+	return act(a, i, MV_UI_CHANGE, v);
+}
+static int sel_all(mv_ui_t *u, struct el *e, int on)   /* all rows selected / none: 1 if the set changed */
+{
+	if (!MULTI(e)) return 0;
+	int32_t was = mk_count(e);
+	if (on) mk_range(e, 0, e->nrows - 1); else mk_range(e, -1, -1);
+	redraw(u, (int)(e - u->e));
+	return was != (on ? e->nrows : 0);
+}
+
 /* a key for the focused element: 1 with an action in a, 0 taken, -1 not its */
 static int key_el(mv_ui_t *u, struct el *e, uint32_t k, uint32_t mods, struct mv_ui_act *a)
 {
@@ -1128,10 +1242,11 @@ static int key_el(mv_ui_t *u, struct el *e, uint32_t k, uint32_t mods, struct mv
 		else if (k == K_PGUP) v = v - rows + 1 > 0 ? v - rows + 1 : 0;
 		else if (k == K_PGDN) v = v + rows - 1 < e->nrows ? v + rows - 1 : e->nrows - 1;
 		else if (k == K_ENTER && e->value >= 0) return act(a, i, MV_UI_ENTER, e->value);
+		else if (k == K_SPACE && (mods & MV_MOD_CTRL) && MULTI(e)) return sel_to(u, e, e->value, SEL_TOGGLE, a);
+		else if (k == K_A && (mods & MV_MOD_CTRL) && MULTI(e)) return sel_all(u, e, 1) ? act(a, i, MV_UI_CHANGE, e->value) : 0;
 		else return -1;
-		if (!e->nrows || v == e->value) return 0;
-		e->value = v; list_show(e); redraw(u, i);
-		return act(a, i, MV_UI_CHANGE, v);
+		if (v < 0 && e->nrows) v = 0;
+		return sel_to(u, e, v, mods, a);
 	}
 	case MV_UI_GRID: {
 		struct gg g;
@@ -1146,10 +1261,10 @@ static int key_el(mv_ui_t *u, struct el *e, uint32_t k, uint32_t mods, struct mv
 		else if (k == K_PGUP) v = v < 0 ? 0 : v >= pg ? v - pg : v % g.cols;
 		else if (k == K_PGDN) { if (v < 0) v = 0; while (v + g.cols < n && pg > 0) { v += g.cols; pg -= g.cols; } }
 		else if (k == K_ENTER && e->value >= 0) return act(a, i, MV_UI_ENTER, e->value);
+		else if (k == K_SPACE && (mods & MV_MOD_CTRL) && MULTI(e)) return sel_to(u, e, e->value, SEL_TOGGLE, a);
+		else if (k == K_A && (mods & MV_MOD_CTRL) && MULTI(e)) return sel_all(u, e, 1) ? act(a, i, MV_UI_CHANGE, e->value) : 0;
 		else return -1;
-		if (!n || v == e->value) return 0;
-		e->value = v; grid_show(e); redraw(u, i);
-		return act(a, i, MV_UI_CHANGE, v);
+		return sel_to(u, e, v, mods, a);
 	}
 	case MV_UI_TABS: {
 		int32_t v = e->value;
@@ -1224,7 +1339,10 @@ static int ctx_click(mv_ui_t *u, int i, int32_t x, int32_t y, struct mv_ui_act *
 	}
 	if (focusable(u, e)) set_focus(u, i);
 	e->last_row = -1;
-	if (row != e->value) { e->value = row; redraw(u, i); }
+	if (MULTI(e)) {                         /* OS-API 61 с: on a selected row the set stays (the menu is for all of it) */
+		if (row < 0 || !marked(e, row)) { mk_range(e, row, row); e->anchor = row; }
+		e->value = row; redraw(u, i);
+	} else if (row != e->value) { e->value = row; redraw(u, i); }
 	return act_at(a, i, MV_UI_CONTEXT, row, x, y);
 }
 static int ctx_key(mv_ui_t *u, int i, struct mv_ui_act *a)   /* Menu, Shift+F10: under the selected row (cell), else the top */
@@ -1242,7 +1360,7 @@ static int ctx_key(mv_ui_t *u, int i, struct mv_ui_act *a)   /* Menu, Shift+F10:
 	else y = row0(e) + 4;
 	return act_at(a, i, MV_UI_CONTEXT, v, x, y);
 }
-static void list_click(mv_ui_t *u, struct el *e, int32_t x, int32_t y, uint32_t ms, struct mv_ui_act *a, int *r)
+static void list_click(mv_ui_t *u, struct el *e, int32_t x, int32_t y, uint32_t ms, uint32_t mods, struct mv_ui_act *a, int *r)
 {
 	int i = (int)(e - u->e);
 	if (list_bar(e) && x >= e->x + e->w - 1 - SB && y >= row0(e)) { bar_press(u, e, x, y, a, r); return; }   /* its scroll bar */
@@ -1254,9 +1372,10 @@ static void list_click(mv_ui_t *u, struct el *e, int32_t x, int32_t y, uint32_t 
 	}
 	int32_t row = e->top + (y - row0(e)) / ROW;
 	if (y < row0(e) || row >= e->nrows) return;
+	if (MULTI(e) && (mods & (MV_MOD_CTRL | MV_MOD_SHIFT))) { e->last_row = -1; *r = sel_to(u, e, row, mods & MV_MOD_CTRL ? SEL_TOGGLE : MV_MOD_SHIFT, a); return; }
 	if (row == e->last_row && ms - e->last_ms < DCLICK) { e->last_row = -1; *r = act(a, i, MV_UI_ENTER, row); return; }
 	e->last_row = row; e->last_ms = ms;
-	if (row != e->value) { e->value = row; redraw(u, i); *r = act(a, i, MV_UI_CHANGE, row); }
+	*r = sel_to(u, e, row, 0, a);
 }
 static void side_click(mv_ui_t *u, struct el *e, int32_t y, struct mv_ui_act *a, int *r)
 {
@@ -1270,7 +1389,7 @@ static void side_click(mv_ui_t *u, struct el *e, int32_t y, struct mv_ui_act *a,
 		yy += rh;
 	}
 }
-static void grid_click(mv_ui_t *u, struct el *e, int32_t x, int32_t y, uint32_t ms, struct mv_ui_act *a, int *r)
+static void grid_click(mv_ui_t *u, struct el *e, int32_t x, int32_t y, uint32_t ms, uint32_t mods, struct mv_ui_act *a, int *r)
 {
 	int i = (int)(e - u->e);
 	struct gg g;
@@ -1281,9 +1400,10 @@ static void grid_click(mv_ui_t *u, struct el *e, int32_t x, int32_t y, uint32_t 
 	if (dx < 0 || dy < 0 || c >= g.cols || dx % g.cw < 2 || dx % g.cw >= g.cw - 2 || dy % g.ch >= g.sel) return;   /* between the cells */
 	int32_t k = (e->top + row) * g.cols + c;
 	if (k >= e->nrows) return;
+	if (MULTI(e) && (mods & (MV_MOD_CTRL | MV_MOD_SHIFT))) { e->last_row = -1; *r = sel_to(u, e, k, mods & MV_MOD_CTRL ? SEL_TOGGLE : MV_MOD_SHIFT, a); return; }
 	if (k == e->last_row && ms - e->last_ms < DCLICK) { e->last_row = -1; *r = act(a, i, MV_UI_ENTER, k); return; }
 	e->last_row = k; e->last_ms = ms;
-	if (k != e->value) { e->value = k; redraw(u, i); *r = act(a, i, MV_UI_CHANGE, k); }
+	*r = sel_to(u, e, k, 0, a);
 }
 /* the bar's value set: a list's first row, or the element's value (an action) */
 static int bar_set(mv_ui_t *u, struct el *e, int32_t v, struct mv_ui_act *a)
@@ -1547,9 +1667,9 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 		case MV_UI_BUTTON: e->pressed = 1; e->hover = 1; u->press = i; u->hover = i; redraw(u, i); break;
 		case MV_UI_CHECK: e->value = !e->value; redraw(u, i); r = act(a, i, MV_UI_CHANGE, e->value); break;
 		case MV_UI_RADIO: if (!e->value) { radio_on(u, i); redraw(u, i); r = act(a, i, MV_UI_CHANGE, 1); } break;
-		case MV_UI_LIST: case MV_UI_TABLE: list_click(u, e, ev->x, ev->y, ev->time_ms, a, &r); break;
+		case MV_UI_LIST: case MV_UI_TABLE: list_click(u, e, ev->x, ev->y, ev->time_ms, ev->mods, a, &r); break;
 		case MV_UI_SIDE: side_click(u, e, ev->y, a, &r); break;
-		case MV_UI_GRID: grid_click(u, e, ev->x, ev->y, ev->time_ms, a, &r); break;
+		case MV_UI_GRID: grid_click(u, e, ev->x, ev->y, ev->time_ms, ev->mods, a, &r); break;
 		case MV_UI_SCROLL: bar_press(u, e, ev->x, ev->y, a, &r); break;
 		case MV_UI_DROP: key_el(u, e, K_SPACE, 0, a); break;
 		case MV_UI_FIELD:
@@ -1616,6 +1736,9 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 	}
 	case MV_EV_KEY_DOWN: {
 		uint32_t k = ev->key;
+		if ((ev->mods & MV_MOD_CTRL) && !(ev->mods & (MV_MOD_ALT | MV_MOD_GUI)) && u->focus >= 0 && MULTI(&u->e[u->focus]) &&
+		    (k == K_UP || k == K_DOWN || k == K_LEFT || k == K_RIGHT || k == K_HOME || k == K_END || k == K_PGUP || k == K_PGDN || k == K_SPACE || k == K_A))
+			return key_el(u, &u->e[u->focus], k, ev->mods, a) > 0;   /* OS-API 61 с: the cursor alone, Ctrl+Space, Ctrl+A */
 		if (ev->mods & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_GUI)) return 0;
 		if (k == K_TAB) { next_focus(u, (ev->mods & MV_MOD_SHIFT) != 0); return 0; }
 		if (u->focus >= 0 && (k == K_MENU || (k == K_F10 && (ev->mods & MV_MOD_SHIFT))) &&
@@ -1766,6 +1889,15 @@ void __mv_ui_dump(mv_ui_t *u, void (*out)(const char *line))
 		if (e->kind < MV_UI_TABLE) continue;    /* OS-API 61: the icons' side, the rows whole, the columns */
 		__builtin_snprintf(b, sizeof b, "UIX %d %ld %ld %ld\n", i, (long)e->isz, (long)e->ncols, (long)e->nrows);
 		out(b);
+		if (MULTI(e)) {                 /* OS-API 61 с: the selected rows, up to 100 a line */
+			int32_t r = 0;
+			do {
+				k = __builtin_snprintf(b, sizeof b, "UIMK %d", i);
+				for (int32_t c = 0; r < e->nrows && c < 100; r++) if (marked(e, r)) { k += __builtin_snprintf(b + k, sizeof b - k, " %ld", (long)r); c++; }
+				__builtin_snprintf(b + k, sizeof b - k, "\n");
+				out(b);
+			} while (r < e->nrows);
+		}
 		for (int32_t r = 0; r < e->nrows; r++) {
 			hex(t, e->rows[r], sizeof t);
 			hex(h, e->rsub && e->rsub[r] ? e->rsub[r] : "", sizeof h);

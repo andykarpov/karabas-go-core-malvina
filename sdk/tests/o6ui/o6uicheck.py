@@ -24,6 +24,7 @@ from mvfdraw import font  # noqa: E402
 import deskcheck as DK  # noqa: E402
 
 TABLE, GRID, SIDE, PROGRESS = 10, 11, 12, 14
+MULTI = 0x0200                          # OS-API 61 с
 HEAD, ROWOFF = 1, 2
 C_RIGHT, C_UP, C_DOWN = 1, 2, 4
 ROW, SB, THEAD = 20, 16, 23
@@ -94,6 +95,24 @@ def columns(cols, width):
     return x
 
 
+def dots(S, x, y, w, h, c):
+    """the cursor row of a multi-selection (OS-API 61 с): a dot every 2 px"""
+    for i in range(0, w, 2):
+        S.rect(x + i, y, 1, 1, c)
+        S.rect(x + i, y + h - 1, 1, 1, c)
+    for i in range(2, h - 1, 2):
+        S.rect(x, y + i, 1, 1, c)
+        S.rect(x + w - 1, y + i, 1, 1, c)
+
+
+def marks(e, ext):
+    """(is row r selected, does row r get the dotted cursor): MV_UI_MULTI's set from UIMK, else the value's row"""
+    mk = ext[e.i].get('mk') if e.flags & MULTI else None
+    if mk is None:
+        return (lambda r: r == e.value), (lambda r: False)
+    return (lambda r: r in mk), (lambda r: r == e.value and not (len(mk) == 1 and r in mk))
+
+
 def draw(C, MK, F, els, ext, focus, active, ww, wh):
     S = UC.Surf(ww, wh)
     S.rect(0, 0, ww, wh, C['PAGE'])
@@ -110,6 +129,7 @@ def draw_into(S, C, MK, F, els, ext, focus, active, icon=icon):
         x, y, w, h = e.x, e.y, e.w, e.h
         isz, cols, rows = ext[e.i]['isz'], ext[e.i]['cols'], ext[e.i]['rows']
         foc = active and focus == e.i
+        is_on, has_dots = marks(e, ext)
         S.set_clip((x - 2, y - 2, w + 4, h + 4))
         if e.kind == TABLE:
             n = len(rows)
@@ -137,9 +157,11 @@ def draw_into(S, C, MK, F, els, ext, focus, active, icon=icon):
                     break
                 yy = r0 + ROW * k
                 text, ic, fl, sub = rows[r]
-                lit = r == e.value
+                lit = is_on(r)
                 if lit:
                     S.rect(x0, yy, rw, ROW, C['ACC'] if foc else C['LIST_GREY'])
+                if foc and has_dots(r):
+                    dots(S, x0 + 1, yy + 1, rw - 2, ROW - 2, C['WHITE'] if lit else C['ACC'])
                 if ic >= 0 and isz:
                     blend(S, icon(isz, ic), x + 6, yy + (ROW - isz) // 2)
                 for c, part in enumerate(text.split(b'\t')[:len(cx) - 1]):
@@ -211,10 +233,12 @@ def draw_into(S, C, MK, F, els, ext, focus, active, icon=icon):
                     if k >= n:
                         break
                     xx, yy = ox + cw * c, oy + ch * r
-                    if k == e.value:
+                    if is_on(k):
                         S.rect(xx + 2, yy, cw - 4, sel, C['GRID_SEL'] if foc else C['LIST_GREY'])
                         if foc:
                             S.frame(xx + 2, yy, cw - 4, sel, C['ACC_L'], 0)
+                    if foc and has_dots(k):
+                        dots(S, xx + 4, yy + 2, cw - 8, sel - 4, C['ACC'])
                     text, ic, fl, sub = rows[k]
                     if ic >= 0 and isz:
                         blend(S, icon(isz, ic), xx + (cw - isz) // 2, yy + iy)
@@ -247,6 +271,8 @@ def main():
         elif p[0] == 'UIR':
             h = lambda v: b'' if v == '-' else bytes.fromhex(v)
             cur['ext'][int(p[1])]['rows'].append((h(p[5]), int(p[3]), int(p[4]), h(p[6])))
+        elif p[0] == 'UIMK':
+            cur['ext'][int(p[1])].setdefault('mk', set()).update(int(v) for v in p[2:])
         elif p[0] == 'UIC':
             cur['ext'][int(p[1])]['cols'].append((int(p[3]), int(p[4]), b'' if p[5] == '-' else bytes.fromhex(p[5])))
         elif p[0] == 'UISET':
