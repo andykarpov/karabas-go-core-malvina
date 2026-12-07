@@ -384,8 +384,8 @@ $(KB)/%.o: os/exec/%.c os/exec/libs.h os/exec/mvx2load.h os/exec/pack.h $(KHDR) 
 	$(CC) $(KCFLAGS) -Ios/exec -c -o $@ $<
 $(KB)/dos_table.o: $(KB)/dos.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/dos_table.S
-# gfx (О4.1): a built-in library, every slot written (fonts / images answer "none" until О4.6)
-$(KB)/gfx.h: os/lib/gfx.def tools/mklib.py
+# gfx (О4.1; published О6.5: os/lib/gfx.lock): a built-in library, every slot written (26 mv_image_save: MV_ENOSYS)
+$(KB)/gfx.h: os/lib/gfx.def os/lib/gfx.lock tools/mklib.py
 	@mkdir -p $(KB)
 	@python3 tools/mklib.py $< $(KB) >/dev/null
 $(KB)/gfx_table.o: $(KB)/gfx.h
@@ -393,7 +393,7 @@ $(KB)/gfx_table.o: $(KB)/gfx.h
 $(KB)/gfx.o: os/gfx/gfx.c $(KHDR) $(KB)/exec.h $(KB)/gfx.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
 # wm (О4.2): the window server task and a built-in library (windows, events, cursor, the desktop, menus, Alt+Tab, the clipboard)
-$(KB)/wm.h: os/lib/wm.def tools/mklib.py
+$(KB)/wm.h: os/lib/wm.def os/lib/wm.lock tools/mklib.py   # published О6.5 (19 mv_screen_mode: MV_ENOSYS)
 	@mkdir -p $(KB)
 	@python3 tools/mklib.py $< $(KB) >/dev/null
 $(KB)/wm_table.o: $(KB)/wm.h
@@ -401,17 +401,17 @@ $(KB)/wm_table.o: $(KB)/wm.h
 $(KB)/wm.o: os/wm/wm.c $(wildcard os/wm/*.h) $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h $(KB)/locale.h os/include/l10n.h
 	$(CC) $(KCFLAGS) -Ios/wm -c -o $@ $<
 # ui (О4.7, OS-API 51): a built-in library, run in the caller's process (os/ui; look.h from docs/sketches/o4_ui.py --c)
-$(KB)/ui.h: os/lib/ui.def tools/mklib.py
+$(KB)/ui.h: os/lib/ui.def os/lib/ui.lock tools/mklib.py   # published О6.5
 	@mkdir -p $(KB)
 	@python3 tools/mklib.py $< $(KB) >/dev/null
 $(KB)/ui_table.o: $(KB)/ui.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/ui_table.S
 $(KB)/ui.o: os/ui/ui.c os/ui/look.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
-# locale (О5.7, OS-API 59): a built-in library, the keymaps only (slots 5-9; the others empty until О6: --partial)
-$(KB)/locale.h: os/lib/locale.def tools/mklib.py
+# locale (О5.7, OS-API 59; published О6.5: os/lib/locale.lock): every slot has its function (10, 11: MV_ENOSYS)
+$(KB)/locale.h: os/lib/locale.def os/lib/locale.lock tools/mklib.py
 	@mkdir -p $(KB)
-	@python3 tools/mklib.py $< $(KB) --partial >/dev/null
+	@python3 tools/mklib.py $< $(KB) >/dev/null
 $(KB)/locale_table.o: $(KB)/locale.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/locale_table.S
 $(KB)/locale.o: os/locale/locale.c $(KHDR) $(KB)/locale.h $(KB)/exec.h $(KB)/dos.h

@@ -101,6 +101,9 @@ uint32_t mv_key_char(uint32_t key, uint32_t mods)
 
 const char *mv_lang(void) { return cfg.lang; }
 int32_t mv_tz_offset(int64_t t) { (void)t; return cfg.rtc == MV_RTC_UTC ? cfg.tz : 0; }   /* local clock: no zone */
+/* slots 10, 11: published empty (locale.lock, О6.5); written when a program needs them */
+int32_t mv_fmt_time(char *buf, uint32_t size, int64_t t, uint32_t style) { (void)buf; (void)size; (void)t; (void)style; return MV_ENOSYS; }
+int32_t mv_fmt_number(char *buf, uint32_t size, int64_t value, uint32_t decimals) { (void)buf; (void)size; (void)value; (void)decimals; return MV_ENOSYS; }
 
 mv_err_t mv_locale_get(struct mv_locale_cfg *c)
 {
