@@ -111,6 +111,8 @@ struct k_pub {                          /* at 0x000400, fixed layout: exec and d
 	volatile uint32_t input_mask;
 	struct k_input *input;          /* the ring the INPUT interrupt fills (drv.c) */
 	void *font_sem;                 /* О4.6: the font cache's lock (gfx), as blit_sem */
+	volatile mv_tid_t snd_task;     /* О7.1: the mixer (snd); the SND interrupt signals it snd_mask */
+	volatile uint32_t snd_mask;
 };
 
 /* О4.3: input as the interrupt saw it. One producer (the INPUT interrupt: it writes an entry, then head),
