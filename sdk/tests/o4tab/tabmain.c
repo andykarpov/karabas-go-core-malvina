@@ -371,6 +371,42 @@ int32_t k_init_task(void *arg)
 		check("  both ended: the video memory back (their windows, their icons in wm)", m1.vram_free, m0.vram_free);
 	}
 
+	/* О6.4 (o6-long.png B): more programs than 7 cells - triangles at the sides (lit: more that way), "9 из 10" below,
+	 * the switcher 14 higher; 7 more clients D..J on top of A, B, C (by the last focus: J .. D, A, B, C) */
+	{
+		static struct cli X[7] = {
+			{ "D", "Дэ", 60, 300, 120, 80, MV_WIN_DECOR, 0xFFE8D8D8u }, { "E", "Е", 100, 320, 120, 80, MV_WIN_DECOR, 0xFFD8E8D8u },
+			{ "F", "Эф", 140, 340, 120, 80, MV_WIN_DECOR, 0xFFD8D8E8u }, { "G", "Гэ", 180, 360, 120, 80, MV_WIN_DECOR, 0xFFE8E8D8u },
+			{ "H", "Аш", 220, 380, 120, 80, MV_WIN_DECOR, 0xFFE8D8E8u }, { "I", "И", 260, 400, 120, 80, MV_WIN_DECOR, 0xFFD8E8E8u },
+			{ "J", "Жи", 300, 420, 120, 80, MV_WIN_DECOR, 0xFFF0F0F0u } };
+		for (int k = 0; k < 7; k++) start(&X[k]);
+		keys("226 43 43u");
+		check("Alt+Tab, 10 programs: 7 cells and the sides (756 wide, 124 high, at 22, 238)",
+		      (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw[0].w == 756 && __mv_wm_hw[0].h == 124 && __mv_wm_hw[0].x == 22 && __mv_wm_hw[0].y == 238, 1);
+		char hn[10][130];
+		const char *nm[10] = { X[6].pname, X[5].pname, X[4].pname, X[3].pname, X[2].pname, X[1].pname, X[0].pname, A.pname, B.pname, C.pname };
+		for (int k = 0; k < 10; k++) hex_of(nm[k], hn[k]);
+		say("DESKCLOCK 18:05\n");
+		say("DESKBAR %s\n", hn[0]);
+		say("DESKDOCK 10\n");
+		say("DESKICONS - - - - - - - - - -\n");
+		say("WINS2\n");
+		win_line(&C, 0, 0);
+		win_line(&B, 0, 0);
+		win_line(&A, 0, 0);
+		for (int k = 0; k < 7; k++) win_line(&X[k], k == 6, 0);
+		say("TABSHOT t3 1 %s %s %s %s %s %s %s %s %s %s\n", hn[0], hn[1], hn[2], hn[3], hn[4], hn[5], hn[6], hn[7], hn[8], hn[9]);
+		say("EMU SHOTS 1 t3\n");               /* the first 7, the 2nd lit: the left side dim */
+		quiet(100);
+		for (int k = 0; k < 7; k++) keys("43 43u");
+		say("TABSHOT t4 8 %s %s %s %s %s %s %s %s %s %s\n", hn[0], hn[1], hn[2], hn[3], hn[4], hn[5], hn[6], hn[7], hn[8], hn[9]);
+		say("EMU SHOTS 1 t4\n");               /* the 9th lit: both sides lit */
+		quiet(100);
+		keys("41 41u 226u");
+		for (int k = 0; k < 7; k++) { mv_task_kill(X[k].t); int32_t code; mv_proc_wait(X[k].t, &code, 2000000); }
+		quiet(100);
+	}
+
 	/* the clipboard: one record, from one process to another, it outlives the one that put it */
 	static const char T[] = "text/plain;charset=utf-8";
 	char buf[64];

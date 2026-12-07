@@ -2329,12 +2329,31 @@ static void sw_label(mv_surface_t *s, mv_font_t *f, int32_t cx, const char *n, m
 	}
 	mv_text(s, f, cx - tw / 2, 86, n, len, c);
 }
+/* a format of two %d (a catalog's text) with its numbers: no printf in the server */
+static void int2_text(char *o, uint32_t size, const char *f, int a, int b)
+{
+	uint32_t n = 0;
+	int v[2] = { a, b }, k = 0;
+	for (; *f && n + 12 < size; f++) {
+		if (f[0] == '%' && f[1] == 'd' && k < 2) {
+			char t[12];
+			int i = 0;
+			uint32_t x = (uint32_t)(v[k] < 0 ? -v[k] : v[k]);
+			do t[i++] = (char)('0' + x % 10); while ((x /= 10) && i < 11);
+			if (v[k++] < 0) o[n++] = '-';
+			while (i) o[n++] = t[--i];
+			f++;
+		} else o[n++] = *f;
+	}
+	o[n] = 0;
+}
 static void sw_draw(void)
 {
 	uint32_t t0 = SYS_US;
 	fonts_desk();
 	int m = sw_n < SW_MAX ? sw_n : SW_MAX, first = sw_sel < SW_MAX ? 0 : sw_sel - (SW_MAX - 1);
-	int32_t w = SW_CELL * m + 20, h = 110;
+	int more = sw_n > SW_MAX, pad = more ? 18 : 0;   /* О6.4 (o6-long.png B): triangles at the sides, "N of M" below */
+	int32_t w = SW_CELL * m + 20 + 2 * pad, h = more ? 124 : 110;
 	mv_surface_t *s = mv_surface_new((uint32_t)w, (uint32_t)h, MV_FMT_RGB565, 0);
 	if (!s) return;
 	mv_fill(s, 0, DESK_SW_BG);
@@ -2343,7 +2362,7 @@ static void sw_draw(void)
 	mv_fill(s, &(mv_rect_t){ 0, 1, 1, (int16_t)(h - 2) }, DESK_SW_LINE);
 	mv_fill(s, &(mv_rect_t){ (int16_t)(w - 1), 1, 1, (int16_t)(h - 2) }, DESK_SW_LINE);
 	for (int k = 0; k < m; k++) {           /* a cell 100 wide: the icon and the name in its middle */
-		int32_t x = 10 + k * SW_CELL;
+		int32_t x = 10 + pad + k * SW_CELL;
 		int on = first + k == sw_sel;
 		if (on) mv_fill(s, &(mv_rect_t){ (int16_t)(x + 4), 8, SW_CELL - 8, 94 }, DESK_SW_SEL);
 		mv_surface_t *ic = app_icon(sw_proc[first + k]);
@@ -2351,6 +2370,17 @@ static void sw_draw(void)
 		else if (icon48) mv_blend(s, x + (SW_CELL - DESK_WIN48_N) / 2, 16, icon48, 0);
 		mv_font_t *f = on ? tfont : f_r13;
 		if (f) sw_label(s, f, x + SW_CELL / 2, sw_name[first + k], on ? DESK_SW_TEXT : DESK_SW_DIM);
+	}
+	if (more) {
+		for (int side = 0; side < 2; side++) {   /* light: more that way; the sign of the rest: dim */
+			int lit = side ? first + m < sw_n : first > 0;
+			int32_t cx = side ? w - 14 : 14;
+			for (int j = 0; j < 6; j++)
+				mv_fill(s, &(mv_rect_t){ (int16_t)(side ? cx + 3 - j : cx - 3 + j), (int16_t)(55 - j), 1, (int16_t)(2 * j + 1) }, lit ? DESK_SW_TEXT : DESK_SW_OFF);
+		}
+		char c[32];
+		int2_text(c, sizeof c, T(30, "%d of %d"), sw_sel + 1, sw_n);
+		if (f_r12) mv_text(s, f_r12, w - 10 - mv_text_width(f_r12, c, -1), h - 8, c, -1, DESK_SW_DIM);
 	}
 	layer0_off();
 	msurf = s; mshadow = 1;
