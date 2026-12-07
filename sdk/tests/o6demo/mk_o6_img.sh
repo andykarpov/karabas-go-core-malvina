@@ -10,7 +10,7 @@ SDK=$(cd "$(dirname "$0")/../.." && pwd)
 B=$(cd "$SDK/../build" && pwd)
 OUT=$B/o6board
 EMU=$SDK/../src/emu/build/malvina-emu
-make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" >/dev/null
+make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" "$B/sdk/o4/settings.mvx" >/dev/null
 export MTOOLS_SKIP_CHECK=1
 img=$OUT/malvina_o6demo.img
 rm -f -- "$img"
@@ -21,6 +21,7 @@ mcopy -i "$img" "$B/sdk/o4/icon_paint.mvx" ::Programs/Paint.mvx
 mcopy -i "$img" "$B/sdk/o4/icon_clock.mvx" ::Programs/Clock.mvx
 mcopy -i "$img" "$B/sdk/o4/apps.mvx" ::System/Apps.mvx
 mcopy -i "$img" "$B/sdk/o4/files.mvx" ::Programs/Files.mvx
+mcopy -i "$img" "$B/sdk/o4/settings.mvx" ::Programs/Settings.mvx   # О6.3 «Настройки» (pinned after Paint)
 mcopy -i "$img" "$SDK/os/locale/keymaps/UA.kmap" ::System/Keymaps/   # О6.3 (RU: in o5term's disk)
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
@@ -34,7 +35,7 @@ head -c 1048576 /dev/zero | tr '\0' 'M' > "$T/d/Documents/big.bin"
 mcopy -s -i "$img" "$T/d/Documents" ::
 mtype -i "$img" ::lua.mvx > "$T/lua.mvx"                  # Files opens .lua with /disk/System/Bin/lua.mvx
 mcopy -i "$img" "$T/lua.mvx" ::System/Bin/lua.mvx
-printf '# the programs pinned in the Dock, in order (wm writes it)\npin = /disk/Programs/Files.mvx\npin = /disk/Programs/Terminal.mvx\npin = /disk/Programs/Paint.mvx\n' > "$T/dock.cfg"
+printf '# the programs pinned in the Dock, in order (wm writes it)\npin = /disk/Programs/Files.mvx\npin = /disk/Programs/Terminal.mvx\npin = /disk/Programs/Paint.mvx\npin = /disk/Programs/Settings.mvx\n' > "$T/dock.cfg"
 mcopy -i "$img" "$T/dock.cfg" ::System/Settings/dock.cfg
 mcopy -i "$img" "$B/o6board/o6demo.mvx" ::AUTORUN.MVX
 fsck.fat -n "$img" >/dev/null

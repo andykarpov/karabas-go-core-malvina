@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""О6.3 o6settings: the frames of Settings.mvx drawn again here and compared pixel by pixel. The window's elements
+from the program's ui as the run dumped it (UISHOT / UIEL ... lines: __mv_ui_find + __mv_ui_dump), drawn as
+o6uicheck.py draws them (the side list's icons: sicons.h); then what the program draws itself over ui: the page's title
+(13 bold at 190, 30), on «О системе» the logo 48 at 190, 54 and "Malvina x.y" (18 bold at 254, 76).
+  setcheck.py <frames dir> <run output> <look.h> <sicons.h> <fonts dir>"""
+import os
+import re
+import sys
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', 'o6ui'))
+sys.path.insert(0, os.path.join(HERE, '..', 'o4ui'))
+sys.path.insert(0, os.path.join(HERE, '..', 'o4font'))
+sys.path.insert(0, os.path.join(HERE, '..', 'o4desk'))
+import o6uicheck as U6  # noqa: E402
+import uicheck as UC  # noqa: E402
+from mvfdraw import font  # noqa: E402
+
+TABS = 7
+PX, PY = 190, 50
+TITLES = ['Язык и клавиатура', 'Дата и время', 'О системе']
+TEXT = 0xFF1E2228
+
+
+def sicons(path):
+    s = open(path).read()
+    m = re.search(r'sicon16\[\d+\]\[16 \* 16\] = \{(.*?)\n\};', s, re.S)
+    ic16 = [np.array([int(v, 16) for v in re.findall(r'0x([0-9A-F]{4})', row)], np.int32).reshape(16, 16)
+            for row in re.findall(r'\{ (.*?) \}', m.group(1))]
+    m = re.search(r'slogo48\[48 \* 48\] = \{(.*?)\n\};', s, re.S)
+    logo = np.array([int(v, 16) for v in re.findall(r'0x([0-9A-F]{4})', m.group(1))], np.int32).reshape(48, 48)
+    return ic16, logo
+
+
+def rgb(c):
+    return ((c >> 16) & 255, (c >> 8) & 255, c & 255)
+
+
+CHECK, DROP, FIELD, NUMBER, OFF = 4, 9, 3, 13, 0x10
+
+
+def facts(sh):
+    """what the test says the page shows (SETSHOT's state), from the dump: the errors' texts"""
+    st, els, out = sh['state'], [e for e in sh['els'] if e.shown], []
+    if st[0] == 'kbd':
+        ch = [e for e in els if e.kind == CHECK]
+        if not ch or not (ch[0].flags & OFF) or ch[0].value != 1:
+            out.append('EN not a grey tick')
+    if st[0] == 'time':
+        d, m, y, hh, mm = map(int, st[1:6])
+        num = sorted((e.y, e.x, e.value) for e in els if e.kind == NUMBER)
+        got = [v for _, _, v in num]
+        mon = [e.value for e in els if e.kind == DROP and e.y == PY]
+        if got != [d, y, hh, mm] or mon != [m]:
+            out.append('the date / time %s %s, want %s %s' % (got, mon, [d, y, hh, mm], [m]))
+        zd = [e for e in els if e.kind == DROP and e.y == PY + 120]
+        zf = [e for e in els if e.kind == FIELD and e.y == PY + 120]
+        if 'utc' in st:
+            if len(zd) != 1 or zf or not zd[0].rows[zd[0].value].decode().startswith('UTC+3 — Москва, Стамбул'):
+                out.append('UTC: not the zone list on UTC+3 — Москва, Стамбул')
+        elif len(zf) != 1 or zd:
+            out.append('local: not the grey field')
+    return out
+
+
+def main():
+    fdir_frames, run, lh, sih, fdir = sys.argv[1:6]
+    C, MK = UC.look_h(lh)
+    F = {'r13': font(fdir, 'LiberationSans', 'Regular', 13), 'b13': font(fdir, 'LiberationSans', 'Bold', 13),
+         'r12': font(fdir, 'LiberationSans', 'Regular', 12), 'r11': font(fdir, 'LiberationSans', 'Regular', 11),
+         'b11': font(fdir, 'LiberationSans', 'Bold', 11), 'b18': font(fdir, 'LiberationSans', 'Bold', 18)}
+    ic16, logo = sicons(sih)
+    shots, cur = [], None
+    for ln in open(run, encoding='utf-8', errors='replace').read().split('\n'):
+        p = ln.split()
+        if not p:
+            continue
+        if p[0] == 'UISHOT':
+            cur = {'name': p[1], 'at': tuple(map(int, p[2:6])), 'els': [], 'ext': {}}
+        elif cur is None:
+            continue
+        elif p[0] == 'UIEL':
+            cur['els'].append(UC.El(p))
+        elif p[0] == 'UIX':
+            cur['ext'][int(p[1])] = {'isz': int(p[2]), 'cols': [], 'rows': []}
+        elif p[0] == 'UIR':
+            h = lambda v: b'' if v == '-' else bytes.fromhex(v)
+            cur['ext'][int(p[1])]['rows'].append((h(p[5]), int(p[3]), int(p[4]), h(p[6])))
+        elif p[0] == 'UISET':
+            cur['focus'], cur['active'] = int(p[1]), int(p[2])
+        elif p[0] == 'SETSHOT':
+            cur['version'], cur['state'] = int(p[2]), p[3:]
+        elif p[0] == 'EMU' and p[1:3] == ['SHOTS', '1']:
+            shots.append(cur)
+            cur = None
+    if len(shots) < 6:
+        print('setcheck: %d shots' % len(shots))
+        sys.exit(1)
+    bad = 0
+    pages = []
+    for sh in shots:
+        x, y, w, h = sh['at']
+        S = UC.Surf(w, h)
+        S.rect(0, 0, w, h, C['PAGE'])
+        els = [e for e in sh['els'] if e.kind != TABS]   # the pages' tabs: off the window (x -2000), not drawn
+        UC.draw(S, C, MK, F['r13'], F['b13'], els, sh['focus'], sh['active'], -1, w, h)
+        U6.draw_into(S, C, MK, F, sh['els'], sh['ext'], sh['focus'], sh['active'], icon=lambda n, k: ic16[k])
+        page = [e.value for e in sh['els'] if e.kind == TABS][0]
+        pages.append(page)
+        S.set_clip(None)
+        S.text(F['b13'], PX, 30, TITLES[page].encode(), C['TEXT'])
+        if page == 2:
+            U6.blend(S, logo, PX, PY + 4)
+            S.text(F['b18'], PX + 64, PY + 26, ('Malvina %d.%d' % (sh['version'] >> 8, sh['version'] & 255)).encode(),
+                   C['TEXT'])
+        for f in facts(sh):
+            print('setcheck: %s: %s' % (sh['name'], f))
+            bad += 1
+        bad += UC.compare(fdir_frames, sh['name'], x, y, S, 'settings')
+    if bad:
+        sys.exit(1)
+    print('setcheck: %d frames (pages %s: the side list with its icons, drops, number fields, radios, checks, the zone '
+          'field grey or the list; the title, the logo) the same as drawn here, pixel by pixel' % (len(shots), pages))
+
+
+if __name__ == '__main__':
+    main()

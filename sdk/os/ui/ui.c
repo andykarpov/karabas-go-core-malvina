@@ -750,6 +750,14 @@ static void place(mv_ui_t *u, struct el *e)
 	}
 }
 
+/* the tests': the live sets (another program's window found by its size, __mv_ui_find; not an API) */
+#define LIVE 16
+static mv_ui_t *live[LIVE];
+mv_ui_t *__mv_ui_find(int32_t ww, int32_t wh)
+{
+	for (int k = 0; k < LIVE; k++) if (live[k] && live[k]->ww == ww && live[k]->wh == wh) return live[k];
+	return 0;
+}
 mv_ui_t *mv_ui_new(mv_win_t *w)
 {
 	struct mv_surface_info si = { sizeof si };
@@ -762,6 +770,7 @@ mv_ui_t *mv_ui_new(mv_win_t *w)
 	u->focus = u->hover = u->press = u->drop = u->thumb = u->sel_drag = u->ar_hv = u->ar_pr = -1;
 	u->active = 1;
 	u->tip_key = -1;
+	for (int k = 0; k < LIVE; k++) if (!live[k]) { live[k] = u; break; }
 	u->r13 = mv_font_open(0, 13, 0);
 	u->b13 = mv_font_open(0, 13, MV_FONT_BOLD);
 	u->r12 = mv_font_open(0, 12, 0);
@@ -793,6 +802,7 @@ static void alert_close(mv_ui_t *u, int k);
 void mv_ui_free(mv_ui_t *u)
 {
 	if (!u) return;
+	for (int k = 0; k < LIVE; k++) if (live[k] == u) live[k] = 0;
 	for (int k = 0; k < AMAX; k++) if (u->al[k].win) alert_close(u, k);
 	if (u->tip) mv_win_close(u->tip);
 	for (int i = 0; i < u->n; i++) el_free(&u->e[i]);
@@ -975,7 +985,7 @@ mv_err_t mv_ui_items(mv_ui_t *u, int32_t id, const char *const *rows, uint32_t n
 {
 	struct el *e = get(u, id);
 	if (!e || (n && !rows) || n > 4096 || (!LISTLIKE(e) && e->kind != MV_UI_TABS && e->kind != MV_UI_DROP && e->kind != MV_UI_GRID)) return MV_EINVAL;
-	char **r = n ? pack(rows, sizeof *rows, n, e->kind == MV_UI_DROP ? 31 : 0, 0) : 0;
+	char **r = n ? pack(rows, sizeof *rows, n, e->kind == MV_UI_DROP ? 63 : 0, 0)   /* the menu's (OS-API 61 р: was 31) */ : 0;
 	uint8_t *mk = n && (e->flags & MV_UI_MULTI) && e->kind != MV_UI_TABS && e->kind != MV_UI_DROP ? zalloc((n + 7) / 8) : 0;
 	if (n && (!r || ((e->flags & MV_UI_MULTI) && e->kind != MV_UI_TABS && e->kind != MV_UI_DROP && !mk))) { if (r) mv_free(r); if (mk) mv_free(mk); return MV_ENOMEM; }
 	if (e->mk) mv_free(e->mk);
