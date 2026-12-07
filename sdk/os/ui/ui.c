@@ -761,6 +761,7 @@ mv_err_t mv_ui_set(mv_ui_t *u, int32_t id, int32_t value)
 	struct el *e = get(u, id);
 	if (!e) return MV_EINVAL;
 	int32_t v = clampv(e, value);
+	if (v == e->value && (e->kind == MV_UI_PROGRESS || e->kind == MV_UI_CHECK)) return 0;   /* the same: not drawn */
 	if (e->kind == MV_UI_RADIO && v) radio_on(u, id - 1);
 	e->value = v;
 	if (LISTLIKE(e)) list_show(e);
@@ -775,15 +776,23 @@ mv_err_t mv_ui_text(mv_ui_t *u, int32_t id, const char *s)
 {
 	struct el *e = get(u, id);
 	if (!e || !s) return MV_EINVAL;
+	if (e->kind != MV_UI_FIELD && e->text && !strcmp(e->text, s)) return 0;   /* the same: not drawn again (a progress window's
+	                                         * labels set 10 times a second blinked) */
 	char *t = sdup(s, e->kind == MV_UI_FIELD ? (uint32_t)e->max : 0);
 	if (!t) return MV_ENOMEM;
 	mv_rect_t old = area(u, e);
 	sfree(e->text); e->text = t;
 	if (e->kind == MV_UI_FIELD) { e->cur = e->anchor = (int32_t)strlen(t); e->scroll = 0; field_scroll(u, e); }
-	if ((e->kind == MV_UI_CHECK || e->kind == MV_UI_RADIO || e->kind == MV_UI_LABEL) && u->s && shown(u, e)) {   /* its width may shrink */
-		mv_fill(u->s, &old, UI_PAGE); mv_win_update(u->win, &old);
-	}
 	redraw(u, id - 1);
+	if ((e->kind == MV_UI_CHECK || e->kind == MV_UI_RADIO || e->kind == MV_UI_LABEL) && u->s && shown(u, e)) {   /* shrunk: the old
+		                                 * text's tail cleared after the new one is drawn (never a blank between) */
+		mv_rect_t n = area(u, e);
+		int32_t r0 = n.x + n.w, r1 = old.x + old.w;
+		if (r1 > r0) {
+			mv_rect_t t2 = { (int16_t)r0, old.y, (int16_t)(r1 - r0), old.h };
+			mv_fill(u->s, &t2, UI_PAGE); mv_win_update(u->win, &t2);
+		}
+	}
 	return 0;
 }
 int32_t mv_ui_text_get(mv_ui_t *u, int32_t id, char *buf, uint32_t size)

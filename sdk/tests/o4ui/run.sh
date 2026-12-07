@@ -81,4 +81,5 @@ mutant "a short bar: a thumb anyway"           ui/ui.c 's/if (room < 16) { \*pos
 mutant "a held arrow kept when hidden"         ui/ui.c 's/^\tif (u->ar_pr == i) u->ar_pr = -1;/\t(void)0;/; s/^\tif (u->ar_hv == i) u->ar_hv = -1;/\t(void)0;/'
 mutant "the tick not in the answer"            ui/ui.c 's/if (al->check \&\& mv_ui_get(al->u, al->check) > 0) b |= MV_UI_CHECKED;//'
 mutant "no check box"                          ui/ui.c 's/^\tif (check) {  /\tif (0) {  /'
+mutant "a shrunk label's tail kept"             ui/ui.c 's/^\t\tif (r1 > r0) {$/\t\tif (0) {/'
 echo "o4ui: $n mutations of ui caught"

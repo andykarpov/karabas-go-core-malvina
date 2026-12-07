@@ -469,6 +469,11 @@ int32_t k_init_task(void *arg)
 	cmd(C_SET, DROP, 0);
 	cmd(C_FOCUS, F_TITLE, 0);
 	keys("77 77u 225 80 80u 80 80u 80 80u 80 80u 225u");
+	strcpy(P.buf, "Каталоги и файлы:");     /* a label longer, then shorter: the old tail cleared (the frame) */
+	cmd(C_SETTEXT, L_DIR, 0);
+	strcpy(P.buf, "Каталог:");
+	cmd(C_SETTEXT, L_DIR, 0);
+	check("mv_ui_text: the same text again: 0", cmd(C_SETTEXT, L_DIR, 0), 0);
 	point(in_.x + 250, in_.y + 396, 0);
 	shot("u1");
 
