@@ -66,7 +66,9 @@ def main():
             DC.window(ref, FD, ficons, b13, p)
         m = min(n, 7)
         first = 0 if sel < 7 else sel - 6
-        w, h = 100 * m + 20, 110
+        more = n > 7                 # О6.4 (o6-long.png B): triangles at the sides, "N из M" below (the test images: ru)
+        pad = 18 if more else 0
+        w, h = 100 * m + 20 + 2 * pad, 124 if more else 110
         x0, y0 = (W - w) // 2, (H - h) // 2
         MC.shadow(ref, x0, y0, w, h)
         fill(ref, x0, y0, w, h, D['SW_BG'])
@@ -74,7 +76,7 @@ def main():
             fill(ref, x0 + rx, y0 + ry, rw, rh, D['SW_LINE'])
         clip = (x0, y0, w, h)
         for k in range(m):
-            x = x0 + 10 + k * 100
+            x = x0 + 10 + pad + k * 100
             on = first + k == sel
             if on:
                 fill(ref, x + 4, y0 + 8, 92, 94, D['SW_SEL'])
@@ -95,6 +97,14 @@ def main():
                 text(ref, f, left + tw, y0 + 86, ell, col, clip)
             else:
                 text(ref, f, cx - tw // 2, y0 + 86, raw, col, clip)
+        if more:
+            for side in (0, 1):
+                lit = first + m < n if side else first > 0
+                cx = x0 + (w - 14 if side else 14)
+                for j in range(6):
+                    fill(ref, cx + 3 - j if side else cx - 3 + j, y0 + 55 - j, 1, 2 * j + 1, D['SW_TEXT' if lit else 'SW_OFF'])
+            lab = ('%d из %d' % (sel + 1, n)).encode()
+            text(ref, r12, x0 + w - 10 - MC.width(r12, lab), y0 + h - 8, lab, D['SW_DIM'], clip)
         bad += MC.compare(fdir_frames, name, ref)
     if bad:
         sys.exit(1)

@@ -1,0 +1,159 @@
+# Malvina OS: settings texts in "ru" (tools/catcheck.py --update; over each line its English)
+# Settings
+0 Настройки
+# Language & keyboard
+1 Язык и клавиатура
+# Date and time
+2 Дата и время
+# About
+3 О системе
+# System language:
+4 Язык системы:
+# Keymaps:
+5 Раскладки:
+# Switch with:
+6 Переключать:
+# Try them:
+7 Проверка:
+# The keymaps are the files /disk/System/Keymaps/*.kmap;
+8 Раскладки — файлы /disk/System/Keymaps/*.kmap;
+# EN is built in: the keyboard works without a disk.
+9 EN вшита: без диска клавиатура работает.
+# The language: for the programs started after.
+10 Язык — для программ, запущенных после.
+# Could not save the settings (locale.cfg).
+11 Не удалось сохранить настройки (locale.cfg).
+# English (US)
+15 английская (US)
+# January
+20 января
+# February
+21 февраля
+# March
+22 марта
+# April
+23 апреля
+# May
+24 мая
+# June
+25 июня
+# July
+26 июля
+# August
+27 августа
+# September
+28 сентября
+# October
+29 октября
+# November
+30 ноября
+# December
+31 декабря
+# Hawaii
+42 Гавайи
+# Alaska
+43 Аляска
+# Los Angeles
+44 Лос-Анджелес
+# Denver
+45 Денвер
+# Mexico City, Chicago
+46 Мехико, Чикаго
+# New York
+47 Нью-Йорк
+# Halifax
+48 Галифакс
+# Buenos Aires
+49 Буэнос-Айрес
+# Azores
+51 Азорские острова
+# London, Lisbon
+52 Лондон, Лиссабон
+# Belgrade, Warsaw
+53 Белград, Варшава
+# Kyiv, Athens
+54 Киев, Афины
+# Moscow, Istanbul
+55 Москва, Стамбул
+# Samara, Baku
+56 Самара, Баку
+# Yekaterinburg
+57 Екатеринбург
+# Omsk
+58 Омск
+# Novosibirsk
+59 Новосибирск
+# Irkutsk, Beijing
+60 Иркутск, Пекин
+# Yakutsk, Tokyo
+61 Якутск, Токио
+# Vladivostok
+62 Владивосток
+# Magadan
+63 Магадан
+# Kamchatka
+64 Камчатка
+# Tonga
+65 Тонга
+# Kiribati
+66 Кирибати
+# Date:
+70 Дата:
+# Time:
+71 Время:
+# Set
+72 Установить
+# Board's clock:
+73 Часы платы:
+# in local time (as the other cores)
+74 по местному времени (как у других ядер)
+# in UTC
+75 по UTC
+# Time zone:
+76 Часовой пояс:
+# not needed: the clock is local
+77 не нужен: часы и так местные
+# The date and time: by the Set button (while edited, the fields stop);
+78 Дата и время — по кнопке «Установить» (пока поля правят, они не
+# the rest at once. The clock is shared by all the board's cores (MCU).
+79 идут); остальное — сразу. Часы общие для всех ядер платы (MCU).
+# The board's clock is not set.
+80 Часы платы не установлены.
+# %lu KB
+90 %lu КБ
+# %lu MB
+91 %lu МБ
+# %lu.%lu MB
+92 %lu,%lu МБ
+# CPU:
+93 Процессор:
+# Board:
+94 Плата:
+# Memory:
+95 Память:
+# Video:
+96 Видео:
+# Disk:
+97 Диск:
+# build %u
+98 сборка %u
+# TG68K (68000), %lu MHz
+99 TG68K (68000), %lu МГц
+# %s SRAM: %s used
+100 %s SRAM: занято %s
+# %s SDRAM: %s used
+101 %s SDRAM: занято %s
+# %s: %s, %s free
+102 %s: %s, свободно %s
+# /disk: none
+103 /disk: нет
+# File
+110 Файл
+# Close
+111 Закрыть
+# Help
+112 Справка
+# About
+113 О программе
+# Settings: the language, the keyboard, the date and time of Malvina OS.
+114 Настройки — язык, клавиатура, дата и время Malvina OS.

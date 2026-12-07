@@ -129,6 +129,7 @@ void rtc_init(void)
 /* the emulator's clock runs from the host clock (writes of the time registers are kept until the next read) */
 uint8_t rtc_read(int n)
 {
+	if (n <= 9 && machine_now_us() < M->rtc_late_us) return 0;   /* --rtc-late: the MCU has not filled them yet (the board after load / reset) */
 	if (n <= 9 && n != 1 && n != 3 && n != 5) rtc_time();
 	return M->rtc[n];
 }

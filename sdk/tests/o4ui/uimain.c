@@ -56,9 +56,10 @@ static void point(int x, int y, int buttons)
 /* ---------------------------------------------------------------- the program: the dialog, its actions logged */
 enum { C_DUMP = 1, C_FOCUS, C_EDIT, C_ALERT, C_RESIZE, C_TEXT, C_GET, C_SET, C_NEWFREE, C_RECT, C_ENABLE, C_ARECT, C_FREE, C_SETTEXT, C_SHOW };
 #define LOGN 128
-struct act { int16_t id; uint8_t what; int32_t value; };
+struct act { int16_t id; uint8_t what; int32_t value, x, y, size; };
 static struct {
 	volatile int ready, cmd, n;
+	volatile int small;                     /* the actions asked with size 16 (an older program) */
 	int32_t ca, cb;
 	volatile int32_t res;
 	char buf[300];
@@ -154,8 +155,10 @@ static int32_t prog(void *arg)
 		struct mv_ui_act a;
 		uint32_t to = P.u ? mv_ui_timeout(P.u) : MV_FOREVER;   /* an arrow held: ui's ticks */
 		int got = mv_event(&e, to < 5000 ? to : 5000) == 1;
-		if (P.u && got && mv_ui_event(P.u, &e, &a) == 1 && P.n < LOGN) P.log[P.n++] = (struct act){ (int16_t)a.id, (uint8_t)a.what, a.value };
-		if (P.u && !mv_ui_timeout(P.u) && mv_ui_event(P.u, 0, &a) == 1 && P.n < LOGN) P.log[P.n++] = (struct act){ (int16_t)a.id, (uint8_t)a.what, a.value };
+		a.size = P.small ? 16 : sizeof a; a.x = a.y = -7;
+		if (P.u && got && mv_ui_event(P.u, &e, &a) == 1 && P.n < LOGN) P.log[P.n++] = (struct act){ (int16_t)a.id, (uint8_t)a.what, a.value, a.x, a.y, (int32_t)a.size };
+		a.size = P.small ? 16 : sizeof a;
+		if (P.u && !mv_ui_timeout(P.u) && mv_ui_event(P.u, 0, &a) == 1 && P.n < LOGN) P.log[P.n++] = (struct act){ (int16_t)a.id, (uint8_t)a.what, a.value, a.x, a.y, (int32_t)a.size };
 		if (!P.cmd) continue;
 		switch (P.cmd) {
 		case C_DUMP: __mv_ui_dump(P.u, P.ca ? out_set : out_line); P.res = 0; break;   /* ca: parsed, not printed */
@@ -163,7 +166,8 @@ static int32_t prog(void *arg)
 		case C_EDIT: P.res = mv_ui_edit(P.u, (uint32_t)P.ca); break;
 		case C_ALERT: {
 			static const char *b2[] = { "Да", "Нет" };
-			P.res = P.alert = mv_ui_alert(P.u, "Вопрос", "Сохранить изменения перед выходом?", b2, (uint32_t)P.ca);
+			P.res = P.alert = P.cb ? mv_ui_alert_check(P.u, "Вопрос", "Сохранить изменения перед выходом?", P.cb == 1 ? "Не спрашивать снова" : 0, b2, (uint32_t)P.ca)   /* OS-API 61 н */
+			                       : mv_ui_alert(P.u, "Вопрос", "Сохранить изменения перед выходом?", b2, (uint32_t)P.ca);
 			break;
 		}
 		case C_RESIZE: P.res = mv_win_resize(P.win, P.ca, P.cb); break;
@@ -269,6 +273,25 @@ int32_t k_init_task(void *arg)
 	check("a list row: MV_UI_CHANGE 3", last(f, LIST, MV_UI_CHANGE, &v) && v == 3, 1);
 	f = P.n; cl(363 + 40, 57 + 1 + 20 * 3 + 10);
 	check("  the same row again soon: MV_UI_ENTER 3 (a double click)", last(f, LIST, MV_UI_ENTER, &v) && v == 3, 1);
+	quiet(500);                             /* OS-API 61 п: the right button on a row */
+	f = P.n; point(in_.x + 363 + 40, in_.y + 57 + 1 + 20 * 5 + 10, 2); point(in_.x + 363 + 40, in_.y + 57 + 1 + 20 * 5 + 10, 0);
+	check("the right button on a list row: MV_UI_CONTEXT 5", last(f, LIST, MV_UI_CONTEXT, &v) && v == 5, 1);
+	check("  the row selected, at the pointer", cmd(C_GET, LIST, 0) == 5 && P.log[P.n - 1].x == 363 + 40 && P.log[P.n - 1].y == 57 + 1 + 20 * 5 + 10, 1);
+	f = P.n; point(in_.x + 363 + 40, in_.y + 57 + 1 + 20 * 5 + 10, 2); point(in_.x + 363 + 40, in_.y + 57 + 1 + 20 * 5 + 10, 0);
+	check("  again on it: MV_UI_CONTEXT, not a double click", last(f, LIST, MV_UI_CONTEXT, &v) && v == 5 && acts(f) == 1, 1);
+	P.small = 1;
+	f = P.n; point(in_.x + 363 + 40, in_.y + 57 + 1 + 20 * 2 + 10, 2); point(in_.x + 363 + 40, in_.y + 57 + 1 + 20 * 2 + 10, 0);
+	check("  an older program's act (size 16): no x, y written", last(f, LIST, MV_UI_CONTEXT, &v) && v == 2 && P.log[P.n - 1].size == 16 && P.log[P.n - 1].x == -7, 1);
+	P.small = 0;
+	f = P.n; point(in_.x + 250, in_.y + 396, 2); point(in_.x + 250, in_.y + 396, 0);
+	check("  the right button on a button: nothing", acts(f), 0);
+	keys("225 67 67u 225u");                /* Shift+F10: the list has the focus */
+	check("  Shift+F10: MV_UI_CONTEXT 2 under its row", last(f, LIST, MV_UI_CONTEXT, &v) && v == 2 && P.log[P.n - 1].y == 57 + 1 + 20 * 3, 1);
+	f = P.n; keys("101 101u");              /* Menu */
+	check("  Menu: the same", last(f, LIST, MV_UI_CONTEXT, &v) && v == 2, 1);
+	f = P.n; keys("67 67u");
+	check("  F10 alone: nothing", acts(f), 0);
+	cmd(C_SET, LIST, 3);                   /* as the click before left it */
 
 	/* the keyboard: the focus by Tab, keys to the focused one */
 	cmd(C_FOCUS, F_NAME, 0);
@@ -468,6 +491,11 @@ int32_t k_init_task(void *arg)
 	cmd(C_SET, DROP, 0);
 	cmd(C_FOCUS, F_TITLE, 0);
 	keys("77 77u 225 80 80u 80 80u 80 80u 80 80u 225u");
+	strcpy(P.buf, "Каталоги и файлы:");     /* a label longer, then shorter: the old tail cleared (the frame) */
+	cmd(C_SETTEXT, L_DIR, 0);
+	strcpy(P.buf, "Каталог:");
+	cmd(C_SETTEXT, L_DIR, 0);
+	check("mv_ui_text: the same text again: 0", cmd(C_SETTEXT, L_DIR, 0), 0);
 	point(in_.x + 250, in_.y + 396, 0);
 	shot("u1");
 
@@ -541,6 +569,20 @@ int32_t k_init_task(void *arg)
 	f = P.n;
 	keys("41 41u");
 	check("  another, Esc: MV_UI_ANSWER 1 (Нет), the dialog's Отмена not pressed", last(f, id, MV_UI_ANSWER, &v) && v == 1 && !last(f, B_CANCEL, MV_UI_PRESS, 0), 1);
+	/* OS-API 61 н: a check box under the text */
+	check("mv_ui_alert_check without its text: MV_EINVAL", cmd(C_ALERT, 2, 2), MV_EINVAL);
+	id = cmd(C_ALERT, 2, 1);
+	quiet(60);
+	f = P.n;
+	keys("43 43u");                         /* Tab: the check box */
+	keys("44 44u");                         /* Space: ticked */
+	keys("40 40u");
+	check("  ticked, Enter: MV_UI_ANSWER 0 + MV_UI_CHECKED", last(f, id, MV_UI_ANSWER, &v) ? v : -1, MV_UI_CHECKED);
+	id = cmd(C_ALERT, 2, 1);
+	quiet(60);
+	f = P.n;
+	keys("41 41u");
+	check("  not ticked, Esc: 1", last(f, id, MV_UI_ANSWER, &v) ? v : -1, 1);
 
 	/* memory */
 	cmd(C_NEWFREE, 0, 0);

@@ -201,12 +201,14 @@ def emit_c(path):
            ' * Icons ARGB4444, a pixel a 16-bit word: A R G B nibbles, rows of the icon\'s width. */']
     cols = dict(TOP=TOP, BOT=BOT, BAR=(236, 238, 242), BAR_LINE=(176, 182, 192), BAR_TEXT=(24, 28, 34), BAR_LAYOUT=(60, 66, 74),
                 LABEL=(240, 242, 246), DOCK=(10, 14, 20), DOCK_LINE=(90, 104, 124), DOCK_DOT=(200, 220, 255),
-                SW_BG=(40, 46, 56), SW_LINE=(20, 24, 30), SW_SEL=(60, 90, 140), SW_TEXT=(236, 238, 242), SW_DIM=(176, 184, 196))   # SW_: Alt+Tab (o4-dock.png C)
+                SW_BG=(40, 46, 56), SW_LINE=(20, 24, 30), SW_SEL=(60, 90, 140), SW_TEXT=(236, 238, 242), SW_DIM=(176, 184, 196), SW_OFF=(80, 88, 102))   # SW_: Alt+Tab (o4-dock.png C)
     for k, v in cols.items():
         out.append('#define DESK_%s 0xFF%02X%02X%02Xu' % ((k,) + tuple(v)))
     out.append('#define DESK_DOCK_A 145                 /* the Dock\'s base over the desktop: mix alpha (A(145) = 146 of 256) */')
     out.append('#define DESK_LABEL_A 116                /* an icon name\'s box: black, A(116) = 116 */')
-    for name, kind, n in (('logo', 'logo', 20), ('disk', 'disk', 32), ('win', 'win', 24), ('trash', 'trash', 24), ('win48', 'win', 48)):
+    out.append('#define DESK_BAR_NAME_X 40              /* the program\'s name in the bar: 8 after the sign\'s 32 (О6.4, o6-long.png) */')
+    for name, kind, n in (('logo', 'logo', 20), ('disk', 'disk', 32), ('win', 'win', 24), ('trash', 'trash', 24), ('win48', 'win', 48), ('sd', 'sd', 32),
+                         ('win16', 'win', 16), ('trash16', 'trash', 16)):   # О6.4: the Dock's small icons (o6-long.png B)
         a = np.asarray(small(icon(kind), n)).astype(np.int32) >> 4
         v = (a[..., 3] << 12) | (a[..., 0] << 8) | (a[..., 1] << 4) | a[..., 2]
         out.append('#define DESK_%s_N %d' % (name.upper(), n))

@@ -1,6 +1,10 @@
 /* Malvina OS terminal (О5.3, sketch o5-term.png A): a window with a VT100 / ANSI screen (apps/term/vt.c) on
  * the master of a terminal (correction 55); the program it runs gets the slave as its 0-2.
- *   term PROGRAM [ARGS...]
+ *   term [-hold] PROGRAM [ARGS...]
+ *   term --show FILE | --run FILE (OS-API 61 р: "Открыть с помощью"): -hold cat FILE; -hold lua / sh FILE (by its
+ *   extension: .lua, .sh)
+ * -hold (OS-API 61 ж, "Файлы" open a script / a text with it): the program ended, the window stays with
+ * "— Enter закрывает окно —" under its output; Enter or Esc closes it (the history and the selection still work).
  * Two tasks: the main one takes the window's events (keys to the master, the wheel, the size); the reader
  * waits in mv_read on the master, puts what came into the model and paints - all of it once per read, under
  * the semaphore. A changed row is drawn into a row surface and copied in one mv_copy (no flicker); a
@@ -10,12 +14,18 @@
  * The mouse selects (the left button, by cells; a click alone clears it), Ctrl+Shift+C copies it (lines
  * without their trailing blanks), Ctrl+Shift+V pastes the clipboard's text: up to 4 KB, the master's ring
  * (correction 55: what does not fit is dropped), \n sent as \r. The wheel and Shift+PgUp / PgDn: the history. */
+#include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include "exec.h"
 #include "dos.h"
 #include "gfx.h"
 #include "wm.h"
 #include "vt.h"
+#include "locale.h"
+#include "l10n.h"
+
+static mv_catalog_t *l10n_cat;          /* О6.3: the texts' catalog "terminal" (ru: apps/term/ru.cat) */
 
 #define CW 8
 #define CH 16
@@ -316,8 +326,18 @@ static void key(const struct mv_event *e)
 int main(int argc, char **argv)
 {
 	static const char *const shell[] = { "sh", 0 };      /* no program named: the shell (О5.5) */
-	const char *const *prog = argc < 2 ? shell : (const char *const *)argv + 1;
-	const char *path = argc < 2 ? "/disk/System/Bin/sh.mvx" : argv[1];
+	static const char *verb[5];
+	if (argc == 3 && (!strcmp(argv[1], "--show") || !strcmp(argv[1], "--run"))) {   /* OS-API 61 р */
+		size_t l = strlen(argv[2]);
+		int lua = l > 4 && !strcasecmp(argv[2] + l - 4, ".lua");
+		verb[0] = argv[0]; verb[1] = "-hold";
+		verb[2] = argv[1][2] == 's' ? "/disk/System/Bin/cat.mvx" : lua ? "/disk/System/Bin/lua.mvx" : "/disk/System/Bin/sh.mvx";
+		verb[3] = argv[2]; verb[4] = 0;
+		argv = (char **)verb; argc = 4;
+	}
+	int hold = argc > 1 && !strcmp(argv[1], "-hold"), held = 0;
+	const char *const *prog = argc < 2 + hold ? shell : (const char *const *)argv + 1 + hold;
+	const char *path = argc < 2 + hold ? "/disk/System/Bin/sh.mvx" : argv[1 + hold];
 	self = mv_task_self();
 	int cols = 80, rows = 25;
 	wpx = 2 * PAD + cols * CW + SB;
@@ -332,7 +352,8 @@ int main(int argc, char **argv)
 	V.reply = on_reply;
 	V.title = on_title;
 	vt_init(&V, ring, cols, rows);
-	struct mv_win_new n = { sizeof n, "Терминал", 40, 46, wpx, hpx, MV_WIN_DECOR | MV_WIN_RESIZE | MV_WIN_SHADOW, MV_FMT_RGB565, 255,
+	l10n_cat = mv_cat_open("terminal");
+	struct mv_win_new n = { sizeof n, T(0, "Terminal"), 40, 46, wpx, hpx, MV_WIN_DECOR | MV_WIN_RESIZE | MV_WIN_SHADOW, MV_FMT_RGB565, 255,
 	                        2 * PAD + 20 * CW + SB, 2 * PAD + 4 * CH };
 	win = mv_win_open(&n);
 	if (!win) return 3;
@@ -354,11 +375,30 @@ int main(int argc, char **argv)
 	if (mv_task_spawn(&sp) < 0) return 6;
 
 	struct mv_event e = { sizeof e, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, { 0 } };
-	while (!ended) {
+	for (;;) {
+		if (ended && !hold) break;
+		if (ended && !held) {           /* -hold: the program's output kept, the line under it */
+			char line[160];
+			snprintf(line, sizeof line, "\r\n\033[0;90m%s\033[0m\033[?25l", T(1, "— Enter closes the window —"));   /* no cursor */
+			held = 1;
+			mv_sem_obtain(lock, MV_FOREVER);
+			int nl = V.cx != 0;             /* the output ended with its line: no empty one */
+			vt_write(&V, (const uint8_t *)line + (nl ? 0 : 2), strlen(line) - (nl ? 0 : 2));
+			int all = back != 0;
+			back = 0;
+			paint(all);
+			mv_sem_release(lock);
+		}
 		int32_t r = mv_event(&e, MV_FOREVER);
 		if (r == MV_EINTR) { mv_wait(MV_SIG_BREAK, 0); continue; }
 		if (r != 1) continue;
 		if (e.type == MV_EV_CLOSE) break;
+		if (held && e.type == MV_EV_KEY_DOWN && (e.key == 0x28 || e.key == 0x29 || e.key == 0x58)) break;   /* Enter, Esc, keypad Enter */
+		if (held && (e.type == MV_EV_KEY_DOWN || e.type == MV_EV_CHAR)) {
+			if (e.type == MV_EV_KEY_DOWN && (e.mods & MV_MOD_SHIFT) && (e.key == 0x4B || e.key == 0x4E)) key(&e);   /* the history still */
+			else if (e.type == MV_EV_KEY_DOWN && (e.mods & MV_MOD_CTRL) && (e.mods & MV_MOD_SHIFT) && e.key == 0x06) key(&e);   /* the copy (no paste: no program) */
+			continue;
+		}
 		if (e.type == MV_EV_KEY_DOWN || e.type == MV_EV_CHAR) key(&e);
 		else if (e.type == MV_EV_BUTTON_DOWN || e.type == MV_EV_BUTTON_UP || e.type == MV_EV_MOUSE_MOVE) mouse(&e);
 		else if (e.type == MV_EV_WHEEL && e.dy) {

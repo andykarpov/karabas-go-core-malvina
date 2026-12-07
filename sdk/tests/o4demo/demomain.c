@@ -29,22 +29,22 @@ static void say(const char *f, ...)
 /* ---------------------------------------------------------------- the editor: a menu, text, a context menu */
 #define CTRL MV_MOD_CTRL
 static const struct mv_menu_item menu[] = {
-	{ "Файл", 0, 0, 0, 0, 0, 0, { 0 } },
-	{ "Новый", 11, 0, 1, 0, 0x11, CTRL, { 0 } },
-	{ 0, 0, MV_MENU_SEP, 1, 0, 0, 0, { 0 } },
-	{ "Закрыть", 13, 0, 1, 0, 0x1A, CTRL, { 0 } },
-	{ "Правка", 0, 0, 0, 0, 0, 0, { 0 } },
-	{ "Копировать", 23, 0, 1, 0, 0x06, CTRL, { 0 } },
-	{ "Показывать сетку", 24, MV_MENU_CHECKED, 1, 0, 0x0A, CTRL | MV_MOD_SHIFT, { 0 } },
-	{ "Вид", 0, 0, 0, 0, 0, 0, { 0 } },
-	{ "Крупнее", 31, 0, 1, 0, 0x2E, CTRL, { 0 } },
-	{ "Мельче", 32, 0, 1, 0, 0x2D, CTRL, { 0 } },
+	{ "Файл", 0, 0, 0, 0, 0, 0, 0, 0 },
+	{ "Новый", 11, 0, 1, 0, 0x11, CTRL, 0, 0 },
+	{ 0, 0, MV_MENU_SEP, 1, 0, 0, 0, 0, 0 },
+	{ "Закрыть", 13, 0, 1, 0, 0x1A, CTRL, 0, 0 },
+	{ "Правка", 0, 0, 0, 0, 0, 0, 0, 0 },
+	{ "Копировать", 23, 0, 1, 0, 0x06, CTRL, 0, 0 },
+	{ "Показывать сетку", 24, MV_MENU_CHECKED, 1, 0, 0x0A, CTRL | MV_MOD_SHIFT, 0, 0 },
+	{ "Вид", 0, 0, 0, 0, 0, 0, 0, 0 },
+	{ "Крупнее", 31, 0, 1, 0, 0x2E, CTRL, 0, 0 },
+	{ "Мельче", 32, 0, 1, 0, 0x2D, CTRL, 0, 0 },
 };
 static const struct mv_menu_item ctx[] = {
-	{ "Копировать", 41, 0, 1, 0, 0x06, CTRL, { 0 } },
-	{ "Вставить", 42, MV_MENU_OFF, 1, 0, 0x19, CTRL, { 0 } },
-	{ 0, 0, MV_MENU_SEP, 1, 0, 0, 0, { 0 } },
-	{ "Очистить", 43, 0, 1, 0, 0, 0, { 0 } },
+	{ "Копировать", 41, 0, 1, 0, 0x06, CTRL, 0, 0 },
+	{ "Вставить", 42, MV_MENU_OFF, 1, 0, 0x19, CTRL, 0, 0 },
+	{ 0, 0, MV_MENU_SEP, 1, 0, 0, 0, 0, 0 },
+	{ "Очистить", 43, 0, 1, 0, 0, 0, 0, 0 },
 };
 static const char *text[] = {
 	"Malvina: своя машина для своей новой ОС.",
@@ -167,7 +167,8 @@ static int32_t dialog(void *arg)
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
-	say("o4demo: the fs task %ld, the wm task %ld\n", (long)__mv_fs_start(), (long)__mv_wm_start());
+	long fs = __mv_fs_start(), wm = __mv_wm_start();   /* in this order: wm reads the disk */
+	say("o4demo: the fs task %ld, the wm task %ld\n", fs, wm);
 	__mv_wm_desktop(1);
 	struct mv_spawn a = { sizeof a, editor, 0, 0, MV_PRI_NORMAL, { 1, 0, 0 }, "Редактор текста" };
 	struct mv_spawn d = { sizeof d, dialog, 0, 0, MV_PRI_NORMAL, { 1, 0, 0 }, "Настройки" };

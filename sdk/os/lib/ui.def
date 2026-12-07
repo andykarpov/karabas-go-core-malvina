@@ -25,3 +25,15 @@ include "os/ui_types.h"
 
 # --- time (a scroll bar's arrow held repeats): mv_ui_event(u, NULL, a) is a tick
 16 uint32_t mv_ui_timeout(mv_ui_t *u)  # us until ui wants a tick (the program's mv_event timeout), MV_FOREVER: none
+
+# --- OS-API 61: rows with icons, the icons
+17 mv_err_t mv_ui_rows(mv_ui_t *u, int32_t id, const struct mv_ui_row *rows, uint32_t n)  # a list's, a grid's rows (copied)
+18 mv_err_t mv_ui_icons(mv_ui_t *u, int32_t id, mv_surface_t *icons)  # a grid's icons: ARGB4444 squares, 16 a row (icon n at column n % 16, row n / 16), the side = the width / 16 (512: 32, 768: 48); the program's surface, kept by it; NULL: none
+19 mv_err_t mv_ui_columns(mv_ui_t *u, int32_t id, const struct mv_ui_col *cols, uint32_t n)  # a table's columns (copied; up to 8)
+
+# --- OS-API 61 н: a message with a check box under its text (off at first)
+20 int32_t mv_ui_alert_check(mv_ui_t *u, const char *title, const char *text, const char *check, const char *const *buttons, uint32_t n)  # as mv_ui_alert; the answer + MV_UI_CHECKED when ticked
+
+# --- OS-API 61 с: several rows selected (MV_UI_MULTI); value stays the cursor row
+21 int32_t mv_ui_marked(mv_ui_t *u, int32_t id, int32_t *rows, uint32_t max)  # the selected rows of a list / table / grid, ascending; their count (may be > max: cut); without MV_UI_MULTI the value's row
+22 mv_err_t mv_ui_mark(mv_ui_t *u, int32_t id, int32_t row, int32_t on)  # a row selected / not (-1: all); without MV_UI_MULTI as mv_ui_set

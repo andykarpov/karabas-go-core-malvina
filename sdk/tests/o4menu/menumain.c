@@ -201,7 +201,7 @@ static void win_line(struct cli *c, int focused, int hot)
 static void hex_of(const char *s, char *out)
 {
 	int k = 0;
-	for (; *s && k < 120; s++) k += snprintf(out + k, 4, "%02X", (uint8_t)*s);
+	for (; *s && k < 200; s++) k += snprintf(out + k, 4, "%02X", (uint8_t)*s);
 	out[k] = 0;
 	if (!k) { out[0] = '-'; out[1] = 0; }
 }
@@ -225,7 +225,7 @@ static mv_font_t *b13, *r13;
 static int32_t title_x(int k, int32_t *w)   /* the bar's title k of A's menu (OS-API 50 / the sketch's layout) */
 {
 	static const char *t[3] = { "Файл", "Правка", "Вид" };
-	int32_t x = 32 + mv_text_width(b13, "Документы", -1) + 10;
+	int32_t x = 40 /* DESK_BAR_NAME_X */ + mv_text_width(b13, "Документы", -1) + 10;
 	for (int j = 0; j < k; j++) x += mv_text_width(r13, t[j], -1) + 16;
 	if (w) *w = mv_text_width(r13, t[k], -1) + 16;
 	return x;
@@ -236,7 +236,7 @@ static int32_t row_y(int mid) { return __mv_wm_hw[0].y + mid; }   /* a row's mid
 static int32_t row_x(void) { return __mv_wm_hw[0].x + 60; }
 static void items_lines(void)          /* the items, for the frames' check */
 {
-	char h[130];
+	char h[210];
 	for (int k = 0; k < NA; k++) {
 		hex_of(menu_a[k].text ? menu_a[k].text : "", h);
 		say("MENUITEM %d %d %lu %lu %lu %s\n", menu_a[k].level, menu_a[k].flags, (unsigned long)menu_a[k].id,
@@ -431,7 +431,7 @@ int32_t k_init_task(void *arg)
 	check("  then over A: A gets the moves, B none (no grab left)", find(&A, a0, MV_EV_MOUSE_MOVE, 200) >= 0 && count(&B, b0, MV_EV_MOUSE_MOVE) == 0, 1);
 
 	/* the Dock's tooltip */
-	point(400 - 35, 580, 0);            /* the first of 2 programs: x0 337 + 12 + 16 */
+	point(400 - 36, 580, 0);            /* the first of 2 programs: x0 340 + 8 + 16 (О6.1) */
 	quiet(300);
 	check("the pointer on the Dock: no tooltip at once", (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw[0].y == 538, 0);
 	quiet(400);
@@ -440,7 +440,7 @@ int32_t k_init_task(void *arg)
 	check("  the pointer away: gone", (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw[0].y == 538, 0);
 
 	/* frames: the bar's menu with the pointer on "Копировать"; the submenu; B's context menu */
-	char h[130];
+	char h[210];
 	cmd(&A, C_RAISE, 0, 0);
 	rects(&A, &in, &out);
 	items_lines();
@@ -467,7 +467,7 @@ int32_t k_init_task(void *arg)
 	click_title(2);
 	point(title_x(2, 0) + 10, 12, 0);
 	quiet(60);
-	say("MENUSHOT m4 bar 2 -1 -1\n");   /* "Вид": its long item cut at a whole character (31 bytes) */
+	say("MENUSHOT m4 bar 2 -1 -1\n");   /* "Вид": its long item cut at a whole character (63 bytes) */
 	say("EMU SHOTS 1 m4\n");
 	quiet(100);
 	keys("41 41u");
@@ -510,10 +510,10 @@ int32_t k_init_task(void *arg)
 	while (__mv_alive(A.t)) quiet(1);
 	quiet(80);
 	check("A's process ends with its bar's menu open: closed", menu_on(), 0);
-	{   /* the board (О4.8): no program left: the Dock's line gone, the trash alone (x0 = (800 - 12 - 32 - 6 - 12) / 2) */
+	{   /* the board (О4.8): no program left: the Dock's line gone, the trash alone (x0 = (800 - 8 - 32 - 8 - 8) / 2, the line at x0 + 8 + 4) */
 		uint16_t l, r;
-		mv_get(__mv_wm_desk, &(mv_rect_t){ 369 + 12 + 1, 580, 1, 1 }, &l, 2);
-		mv_get(__mv_wm_desk, &(mv_rect_t){ 369 + 12 + 3, 580, 1, 1 }, &r, 2);
+		mv_get(__mv_wm_desk, &(mv_rect_t){ 372 + 8 + 4, 580, 1, 1 }, &l, 2);
+		mv_get(__mv_wm_desk, &(mv_rect_t){ 372 + 8 + 6, 580, 1, 1 }, &r, 2);
 		check("  no program left: no line in the Dock", l == r, 1);
 	}
 	struct mv_mem_info m1 = mem();

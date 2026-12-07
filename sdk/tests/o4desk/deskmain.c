@@ -194,8 +194,8 @@ static int shown(struct cli *c)
 #define DOCK_Y 564                       /* О4.8: 32 high, icons 24 (o4-dock-small.png A) */
 static int32_t dock_item_x(int k, int napps)   /* the middle of program k's Dock icon (OS-API 49, correction 54) */
 {
-	int32_t n = napps + 1, w = 12 + 32 * n + 6 + 12, x0 = (800 - w) / 2;
-	return x0 + 12 + 32 * k + 16;
+	int32_t n = napps + 1, w = 8 + 32 * n + 8 + 8, x0 = (800 - w) / 2;   /* О6.1: margins 8, an 8 gap with the line */
+	return x0 + 8 + 32 * k + 16;
 }
 
 int32_t k_init_task(void *arg)

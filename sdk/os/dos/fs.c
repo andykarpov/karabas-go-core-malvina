@@ -75,6 +75,50 @@ static struct vol {
 	uint8_t wp;
 } vols[NV] __attribute__((aligned(4))) = { { .name = "disk" }, { .name = "sd2", .base = SD2SVC_SD2_BASE }, { .name = "ram" } };
 static int two_disks;                   /* the firmware's two-disk mode */
+volatile uint32_t __mv_fs_media = 1u << RAMV;   /* О6.2: the volumes with a medium (bit id - 1): wm reads it, never waits for fs */
+/* О6.2 mv_volume_watch: up to 8 ports told of every change of a medium; a dead task's go */
+#define NWATCH 8
+static struct watch { mv_port_t *port; uint32_t type; mv_tid_t task; } watches[NWATCH];
+static void watch_prune(void)
+{
+	for (int k = 0; k < NWATCH; k++)
+		if (watches[k].port && (!__mv_alive(watches[k].task) || !mv_port_signal(watches[k].port))) watches[k].port = 0;
+}
+static int32_t do_watch(const struct fs_req *q, mv_tid_t t)
+{
+	mv_port_t *p = (mv_port_t *)q->buf;
+	watch_prune();
+	if (!p) {                               /* stop: the caller's */
+		for (int k = 0; k < NWATCH; k++) if (watches[k].task == t) watches[k].port = 0;
+		return 0;
+	}
+	if (!mv_port_signal(p)) return MV_EINVAL;
+	int free_k = -1;
+	for (int k = 0; k < NWATCH; k++) {
+		if (watches[k].port == p) { watches[k].type = q->n; watches[k].task = t; return 0; }
+		if (!watches[k].port && free_k < 0) free_k = k;
+	}
+	if (free_k < 0) return MV_EBUSY;
+	watches[free_k] = (struct watch){ p, q->n, t };
+	return 0;
+}
+static void watch_tell(uint32_t d)      /* the volume d's medium changed: a message to each port, its task's to free */
+{
+	watch_prune();
+	for (int k = 0; k < NWATCH; k++) {
+		struct watch *w = &watches[k];
+		if (!w->port) continue;
+		struct mv_volume_msg *m = mv_alloc(sizeof *m, MV_MEM_CLEAR);
+		if (!m) continue;
+		m->m.size = sizeof *m;
+		m->m.type = w->type;
+		m->volume = d + 1;
+		mv_forbid();                    /* the task and its port still there as the message goes */
+		if (__mv_alive(w->task) && mv_port_signal(w->port) && mv_mem_give(m, w->task) == 0) { mv_msg_put(w->port, &m->m); m = 0; }
+		mv_permit();
+		if (m) { mv_free(m); w->port = 0; }
+	}
+}
 static uint32_t media_pending;          /* changed volumes (bits), not yet dealt with */
 static uint64_t media_at;               /* when the service sector was last read */
 uint32_t __mv_fs_media_poll_us = 100000;   /* the tests may stop it */
@@ -108,6 +152,7 @@ static int media_poll(void)
 		vols[d].seen = cnt[d];
 		vols[d].sectors = sec[d];
 		vols[d].wp = (uint8_t)wp[d];
+		if (sec[d]) __mv_fs_media |= 1u << d; else __mv_fs_media &= ~(1u << d);
 	}
 	return 1;
 }
@@ -515,6 +560,7 @@ static void media_apply(void)
 		}
 		char dr[3] = { (char)('0' + d), ':', 0 };
 		f_mount(&vols[d].fs, dr, 0);    /* forgets the old medium (its file locks too) without a write */
+		watch_tell((uint32_t)d);
 	}
 }
 static void media_due(void)             /* before a request: the service sector at most every MEDIA_POLL_US */
@@ -1103,6 +1149,7 @@ static int32_t fs_main(void *arg)
 				case FS_INHERIT: res = do_inherit(&q, t, proc); break;
 				case FS_DUP: res = do_dup(&q, proc); break;
 				case FS_RESERVE: res = do_reserve(proc); break;
+				case FS_WATCH: res = do_watch(&q, t); break;
 				case FS_VOLUMES: res = do_volumes(&q, t); break;
 				case FS_VOLINFO: res = do_volinfo(&q, t); break;
 				case FS_OPENDIR: res = do_opendir(&q, t, proc); break;

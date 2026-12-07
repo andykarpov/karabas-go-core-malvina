@@ -64,7 +64,7 @@ mutant "a context menu's Esc silent"           wm/wm.c 's/else push_menu(w, 0); 
 mutant "two context menus"                     wm/wm.c 's/if (mopen || sw_on || drag >= 0 || rsz >= 0) return MV_EBUSY;/if (sw_on || drag >= 0 || rsz >= 0) return MV_EBUSY;/'
 mutant "a context menu under the screen"       wm/wm.c 's/if (mopen == 2 \&\& msub < 0 \&\& y + h > SH)/if (0)/'
 mutant "a menu outlives its window"            wm/wm.c 's/if (mopen \&\& mwin == i) menu_close();/(void)0;/'
-mutant "a window's menu memory kept"           wm/wm.c 's/if (w->menu) { mv_free(w->menu); w->menu = 0; }   \/\* after gone/(void)0; \/*/'
+mutant "a window's menu memory kept"           wm/wm.c 's/if (w->menu) { menu_free(w->menu); w->menu = 0; }   \/\* after gone/(void)0; \/*/'
 mutant "the tooltip at once"                   wm/wm.c 's/mv_time_us() - tip_t < 500000/mv_time_us() - tip_t < 0/'
 mutant "no tooltip"                            wm/wm.c 's/if (it < 0 || tip_on || mopen ||/if (1 ||/'
 mutant "a text cut inside a character"         wm/wm.c 's/while (l \&\& ((uint8_t)s->text\[l\] \& 0xC0) == 0x80) l--;/(void)0;/'
@@ -75,5 +75,5 @@ mutant "a 9th title"                           wm/wm.c 's/++titles > 8/++titles 
 mutant "an item with no id"                    wm/wm.c 's/\&\& !(s->flags \& MV_MENU_SUB) \&\& !s->id) return MV_EINVAL;/\&\& 0) return MV_EINVAL;/'
 mutant "mv_win_menu_state ignored"             wm/wm.c 's/w->menu->it\[j\].flags = (uint16_t)/(void)(uint16_t)/'
 mutant "the bar kept when the focus goes to none" wm/wm.c 's/^\t\tbar_dirty = 1;                  \/\* no window next/\t\t(void)0; \/* no window next/'
-mutant "the Dock's line with no program"      wm/wm.c 's/^\tif (napps) mv_fill(base, \&(mv_rect_t){ (int16_t)(x + 1)/\tif (1) mv_fill(base, \&(mv_rect_t){ (int16_t)(x + 1)/'
+mutant "the Dock's line with no program"      wm/wm.c 's/^\tif (napps) mv_fill(base, \&(mv_rect_t){ (int16_t)(x + DOCK_G \/ 2)/\tif (1) mv_fill(base, \&(mv_rect_t){ (int16_t)(x + DOCK_G \/ 2)/'
 echo "o4menu: $n mutations of the menus caught"

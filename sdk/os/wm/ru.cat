@@ -1,0 +1,25 @@
+# Malvina OS: wm texts in "ru" (tools/catcheck.py --update; over each line its English)
+# Disk
+1 Диск
+# Trash
+2 Корзина
+# About Malvina
+10 О Malvina
+# Programs
+11 Программы
+# no programs
+12 нет программ
+# All programs…
+13 Все программы…
+# Files
+14 Файлы
+# Settings…
+15 Настройки…
+# New window
+20 Новое окно
+# Keep in Dock
+21 Закреплён в Dock
+# Close all windows
+22 Закрыть все окна
+# %d of %d
+30 %d из %d

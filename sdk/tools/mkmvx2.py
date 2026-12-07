@@ -6,7 +6,9 @@ keeps the addend); to an absolute or undefined weak symbol -> left; to the image
 (word += base); anything else -> an error. 'requires' lists every library an import uses, with the
 highest slot of that library in its .imp (the version it was built against).
 usage: mkmvx2.py in.elf out.mvx [--imp lib.imp ...] [--lib ID] [--stack BYTES] [--os MAJ.MIN]
-                 [--name TEXT] [--version TEXT] [--gui] [--resident] [--tls] [--icon PICTURE] [--cross m68k-linux-gnu-]
+                 [--name TEXT] [--version TEXT] [--opens TEXT] [--gui] [--resident] [--tls] [--icon PICTURE] [--cross m68k-linux-gnu-]
+--opens: the files it opens (OS-API 61 р), the third string: "txt md:open lua sh:run" (extensions:verb groups;
+verbs open / show / run).
 --icon: the program's icon (correction 52) from one picture: 48 x 48 and 40 x 40 ARGB4444 (each channel >> 4)
 after the strings; a picture of another size is scaled (Lanczos).
 --tls: the file may have TLS data (the c library: its template is the TLS block of every task).
@@ -65,6 +67,15 @@ def main():
     maj, mnr = (int(x) for x in arg('--os', '0.1').split('.'))
     strings = (arg('--name', os.path.splitext(os.path.basename(out))[0]).encode() + b'\0'
                + arg('--version', '').encode() + b'\0')
+    opens = arg('--opens', '')
+    if opens:
+        for g in opens.split(':')[1:]:
+            v = g.split()[0] if g.split() else ''
+            if v not in ('open', 'show', 'run'):
+                print('mkmvx2: --opens: verbs are open / show / run:', repr(opens), file=sys.stderr); sys.exit(1)
+        if len(opens.encode()) > 255:
+            print('mkmvx2: --opens: at most 255 bytes', file=sys.stderr); sys.exit(1)
+        strings += opens.encode() + b'\0'
     strings = strings.ljust((len(strings) + 3) & ~3, b'\0')
     img = bytes(img).ljust((len(img) + 3) & ~3, b'\0')    # the relocations after it stay aligned
     req = sorted({lid for _, lid, _ in sites})

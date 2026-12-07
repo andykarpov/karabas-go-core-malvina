@@ -202,6 +202,25 @@ int32_t k_init_task(void *arg)
 	mv_sleep_us(100000);
 	check("  no terminal left", in_use(), 0);
 
+	/* 4b. -hold (OS-API 61 ж): the program ended, the window stays with its line; a key: nothing; Enter closes it */
+	t = term_of("-hold", "/disk/sessprog.mvx", "bye", 0);
+	mv_sleep_us(1500000);
+	check("-hold: the program ended (bye), the terminal stays", ends(t, 300000), -1000);
+	emu("EMU KEYS 4 4u 44 44u\n");          /* a, Space: nothing */
+	mv_sleep_us(200000);
+	check("  a key, Space: still there", ends(t, 300000), -1000);
+	point(0, 0, 0, 0);
+	emu("EMU SHOTS 1 t7\n");
+	mv_sleep_us(100000);
+	emu("EMU KEYS 40 40u\n");              /* Enter */
+	check("  Enter: it ends", ends(t, 3000000), 0);
+	mv_sleep_us(100000);
+	check("  no terminal left", in_use(), 0);
+	t = term_of("-hold", "/disk/sessprog.mvx", "bye", 0);
+	mv_sleep_us(1500000);
+	emu("EMU KEYS 41 41u\n");              /* Esc */
+	check("  again, Esc: it ends", ends(t, 3000000), 0);
+
 	/* 5. the Lua REPL (О5.4) in the terminal: a line, Ctrl+C at the prompt (a new one, lua lives on), Ctrl+D */
 	mv_unlink("/disk/r.txt");
 	t = term_of("/disk/lua.mvx", 0, 0, 0);

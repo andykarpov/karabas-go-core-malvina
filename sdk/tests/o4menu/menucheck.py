@@ -67,10 +67,10 @@ def key_text(key, mods):
     return s.encode()
 
 
-def cut31(raw):
-    if len(raw) <= 31:
+def cut63(raw):   # OS-API 61 р: a menu item up to 63 bytes (was 31)
+    if len(raw) <= 63:
         return raw
-    n = 31
+    n = 63
     while n and (raw[n] & 0xC0) == 0x80:
         n -= 1
     return raw[:n]
@@ -201,7 +201,7 @@ def main():
         if not p:
             continue
         if p[0] in ('MENUITEM', 'CTXITEM'):
-            raw = b'' if p[6] == '-' else cut31(bytes.fromhex(p[6]))
+            raw = b'' if p[6] == '-' else cut63(bytes.fromhex(p[6]))
             (items if p[0] == 'MENUITEM' else ctx).append((int(p[1]), int(p[2]), int(p[3]), int(p[4]), int(p[5]), raw))
         elif p[0] in ('DESKCLOCK', 'DESKBAR', 'DESKDOCK'):
             val[p[0]] = p[1:]
@@ -214,7 +214,7 @@ def main():
         sys.exit(1)
     name = bytes.fromhex(val['DESKBAR'][0])
     titles = []                     # (x, w, item)
-    x = 32 + width(b13, name) + 10
+    x = D['BAR_NAME_X'] + width(b13, name) + 10
     for k, t in enumerate(items):
         if t[0]:
             continue
@@ -232,8 +232,8 @@ def main():
             for p in wins:
                 DC.window(ref, FD, ficons, b13, p)
             napps = int(val['DESKDOCK'][0])
-            x0 = (W - (12 + 32 * (napps + 1) + 6 + 12)) // 2
-            c = x0 + 12 + 32 * int(shot[2]) + 16
+            x0 = (W - (8 + 32 * (napps + 1) + 8 + 8)) // 2
+            c = x0 + 8 + 32 * int(shot[2]) + 16
             raw = bytes.fromhex(shot[3])
             tw = width(r12, raw)
             tx, ty, w = max(0, min(c - tw // 2 - 6, W - tw - 12)), 564 - 26, tw + 12

@@ -253,4 +253,8 @@ int32_t mv_poll(struct mv_pollfd *fds, uint32_t n, uint32_t timeout_us)
 	}
 	return __mv_stream_poll(fds, n, timeout_us, other);
 }
-mv_err_t mv_volume_watch(mv_port_t *p, uint32_t type) { (void)p; (void)type; return MV_ENOSYS; }
+mv_err_t mv_volume_watch(mv_port_t *p, uint32_t type)
+{
+	struct fs_req r = { .buf = p, .n = type };
+	return __mv_fs_call(&r, FS_WATCH);
+}

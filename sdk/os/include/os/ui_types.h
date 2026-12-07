@@ -17,7 +17,18 @@ typedef struct mv_ui mv_ui_t;
 #define MV_UI_TABS      7               /* names by mv_ui_items; value: the active one (0..); elements with page k+1 on it */
 #define MV_UI_SCROLL    8               /* value 0..max, page: the thumb's share; w > h: horizontal */
 #define MV_UI_DROP      9               /* rows by mv_ui_items, opened by mv_menu_popup; value: the chosen row */
+#define MV_UI_TABLE     10              /* OS-API 61: rows with columns (cells by '\t'), a header (mv_ui_columns); value: the selected
+                                         * row, -1 none; a click on a column's title: MV_UI_SORT; hint: shown while there are no rows */
+#define MV_UI_GRID      11              /* OS-API 61: icons, their names under them (rows by mv_ui_rows, icons by mv_ui_icons:
+                                         * cells for 32 or 48, by their side); value: the selected one, -1 none; Enter / a double click: MV_UI_ENTER */
+#define MV_UI_SIDE      12              /* OS-API 61: the side list: rows with a sub line, headings, grey rows not chosen; value: the chosen */
+#define MV_UI_NUMBER    13              /* OS-API 61, О6.3: a number field with ▲▼: value in min..max (shown with zeros to max's digits) */
+#define MV_UI_PROGRESS  14              /* OS-API 61: a progress bar: value of max */
 
+#define MV_UI_MARK_UP    1              /* OS-API 61 (л): a button's value: a triangle in it, before its text */
+#define MV_UI_MARK_DOWN  2
+#define MV_UI_MARK_LEFT  3
+#define MV_UI_MARK_RIGHT 4
 #define MV_UI_RIGHT     0x0001          /* follows the window's right edge (x from it) */
 #define MV_UI_BOTTOM    0x0002          /* follows the bottom edge */
 #define MV_UI_WIDE      0x0004          /* its width grows with the window */
@@ -26,6 +37,8 @@ typedef struct mv_ui mv_ui_t;
 #define MV_UI_DEFAULT   0x0020          /* a button: blue, Enter */
 #define MV_UI_CANCEL    0x0040          /* a button: Esc */
 #define MV_UI_HIDDEN    0x0080          /* not drawn, no input (mv_ui_show) */
+#define MV_UI_PLAIN     0x0100          /* OS-API 61: a grid on the window's page, no field of its own (no white, no frame) */
+#define MV_UI_MULTI     0x0200          /* OS-API 61 с: a list / table / grid with several rows selected (Ctrl, Shift); value: the cursor row */
 
 struct mv_ui_item {
 	uint32_t size;
@@ -36,23 +49,46 @@ struct mv_ui_item {
 	uint8_t group;                  /* radio buttons: one group */
 	int16_t tabs;                   /* the tabs element's id (page != 0) */
 	const char *text;               /* UTF-8, copied */
-	const char *hint;               /* a field: shown grey while it is empty (NULL: none) */
-	int32_t value;                  /* the start value */
+	const char *hint;               /* a field: shown grey while it is empty; a button: its tooltip (NULL: none) */
+	int32_t value;                  /* the start value; a button: MV_UI_MARK_* (0: none) */
 	int32_t max;                    /* a scroll bar: 0..max; a field: bytes at most (0: 255) */
 	int32_t page_size;              /* a scroll bar: the thumb's share of max + page_size */
+	int32_t min;                    /* OS-API 61, О6.3: a number field's least value (an older size without it: 0) */
 };
 
+struct mv_ui_row {                      /* fixed (an array): OS-API 61, a row of a list / a grid (mv_ui_rows, copied) */
+	const char *text;               /* UTF-8 */
+	const char *sub;                /* a second line, grey and smaller (the side list; NULL: none) */
+	int32_t icon;                   /* its square in the element's icons (0..), -1: none */
+	uint32_t flags;                 /* MV_UI_ROW_* */
+};
+#define MV_UI_ROW_HEAD  0x0001          /* a section's heading (the side list) */
+#define MV_UI_ROW_OFF   0x0002          /* grey (the side list: not chosen; a grid, a table: still chosen) */
+
+struct mv_ui_col {                      /* fixed (an array): OS-API 61, a table's column (mv_ui_columns, copied) */
+	const char *title;              /* UTF-8 */
+	int32_t width;                  /* pixels; 0: what the others leave */
+	uint32_t flags;                 /* MV_UI_COL_* */
+};
+#define MV_UI_COL_RIGHT 0x0001          /* the cells at the right */
+#define MV_UI_COL_UP    0x0002          /* sorted by it, up (the mark in its title; the program sorts) */
+#define MV_UI_COL_DOWN  0x0004          /* sorted by it, down */
 #define MV_UI_PRESS     1               /* a button pressed (by the mouse, Space, Enter, Esc) */
 #define MV_UI_CHANGE    2               /* the value changed by the user: value */
 #define MV_UI_EDIT      3               /* a field's text changed */
 #define MV_UI_ENTER     4               /* Enter in a field, a double click / Enter on a list row: value */
 #define MV_UI_ANSWER    5               /* an alert answered: id the alert's, value the button (the last: Esc, close) */
+#define MV_UI_CHECKED   0x100           /* MV_UI_ANSWER of mv_ui_alert_check: + its check box ticked (OS-API 61 н) */
+#define MV_UI_SORT      6               /* a table's column title clicked: value its number, + 0x100: down (it was up) */
+#define MV_UI_CONTEXT   7               /* OS-API 61 п: the right button on a list / table / grid (its row selected, the
+                                         * empty place: none, -1), or Menu / Shift+F10 on it: value the row, x, y */
 
-struct mv_ui_act {
+struct mv_ui_act {                      /* size 16: an older program's, without x, y (OS-API 61 п) */
 	uint32_t size;
 	int32_t id;                     /* the element (or the alert) */
 	uint32_t what;                  /* MV_UI_PRESS .. */
 	int32_t value;
+	int32_t x, y;                   /* MV_UI_CONTEXT: where to open the menu, in the content (OS-API 61 п) */
 };
 
 #define MV_UI_CUT       1               /* mv_ui_edit: to the element with the focus, through the clipboard */

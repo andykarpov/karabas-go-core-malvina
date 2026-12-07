@@ -164,7 +164,12 @@ def draw(S, C, MK, r13, b13, els, focus, active, drop, ww, wh, ar_hv=-1, ar_hp=0
             S.frame(e.x, e.y, e.w, e.h, line, 1)
             f = b13 if d else r13
             sh = 1 if st == 2 else 0
-            S.text(f, e.x + (e.w - width(f, e.text)) // 2 + sh, e.y + 18 + sh, e.text, tc)
+            tw, mk = width(f, e.text), 1 <= e.value <= 4   # OS-API 61 (л): a triangle, the text after it
+            lx = e.x + (e.w - tw - ((16 + (4 if tw else 0)) if mk else 0)) // 2 + sh
+            if mk:
+                S.mark(MK['ar_' + ('up', 'down', 'left', 'right')[e.value - 1]], lx, e.y + (e.h - 16) // 2 + sh, C['OFF'] if off else C['ARROW'])
+                lx += 16 + (4 if tw else 0)
+            S.text(f, lx, e.y + 18 + sh, e.text, tc)
             if foc:
                 halo(e.x, e.y, e.w, e.h)
         elif e.kind == FIELD:

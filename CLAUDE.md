@@ -26,4 +26,7 @@ The rules of the other karabas-go cores apply: standard video timing with syncs 
 
 ## Memory
 
-The Claude Code memory is shared with all karabas-go repos (symlink to `../karabas-go-notes`); commit and push the notes after every memory change.
+The Claude Code memory of this repo is shared with all karabas-go repos: `~/.claude/projects/<this project>/memory`
+is a symlink to `../karabas-go-notes` (private repo `andykarpov/karabas-go-notes`). Its `MEMORY.md` is split by
+repo; this repo's area index is `idx-soc.md` (read it first), the project's own note `malvina-core.md`; the bench rules
+are `hw-queue.md` and `hw-test-automation.md` (frames from `/dev/video10`). Commit and push the notes after every memory change.

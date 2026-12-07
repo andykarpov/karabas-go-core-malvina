@@ -60,6 +60,22 @@ const uint8_t *__mv_proc_icon(mv_tid_t p)
 {
 	return p > 0 && procs[p & 0xFF].id == p && __mv_alive(p) ? procs[p & 0xFF].icon : 0;
 }
+/* the file of a running program as mv_exec was given it (or as PATH found it) into buf: its length, MV_ESRCH not
+ * running, MV_EINVAL longer than n - 1 (wm: the Dock's pins, OS-API 61) */
+int32_t __mv_proc_path(mv_tid_t p, char *buf, uint32_t n)
+{
+	int32_t r = MV_ESRCH;
+	mv_forbid();                            /* its block goes with it */
+	if (p > 0 && procs[p & 0xFF].id == p && __mv_alive(p) && procs[p & 0xFF].b && n) {
+		const char *s = procs[p & 0xFF].b->path;
+		uint32_t k = 0;
+		while (s[k] && k < n - 1) { buf[k] = s[k]; k++; }
+		buf[k] = 0;
+		r = s[k] ? MV_EINVAL : (int32_t)k;
+	}
+	mv_permit();
+	return r;
+}
 #define MIN_STACK 4096                  /* the child loads itself on its program's stack first */
 
 static uint32_t slen(const char *s) { uint32_t n = 0; while (s[n]) n++; return n; }
