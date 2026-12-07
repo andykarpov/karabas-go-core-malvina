@@ -12,7 +12,7 @@ trap 'rm -r -- "${T:?}"' EXIT
 export MTOOLS_SKIP_CHECK=1
 
 passes() {   # $1 = image: exactly one "O6FILES END 0 WRONG", the kernel halts, no panic; the frames right
-	rm -f -- "$T"/f[0-9]_000.png
+	rm -f -- "$T"/f[0-9]_000.png "$T"/o[0-9]_000.png
 	cp "$1" "$T/disk.img"; cp "$CARD" "$T/sd2a.img"
 	(cd "$T" && timeout "${O4_TIMEOUT:-180}" "$EMU" --load "$TEST" --disk "$T/disk.img" --sd2 none --sd2-alt "$T/sd2a.img" \
 		--frames 5000 --quiet --debug-fifo 8 > "$O4/files_out.txt" 2>&1) || true
@@ -22,9 +22,10 @@ passes() {   # $1 = image: exactly one "O6FILES END 0 WRONG", the kernel halts, 
 		&& python3 "$HERE/filescheck.py" "$T" "$o" "$LST" "$SDK/os/ui/look.h" "$SDK/apps/files/ficons.h" "$SDK/fonts" > "$O4/files_frame.txt" 2>&1
 }
 
-passes "$IMG" || { grep -v ' ok$' "$O4/files_out.txt" | grep -v '^EMU '; cat "$O4/files_frame.txt" 2>/dev/null; for k in 1 2 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6files: FAILED"; exit 1; }
+passes "$IMG" || { grep -v ' ok$' "$O4/files_out.txt" | grep -v '^EMU '; cat "$O4/files_frame.txt" 2>/dev/null; rm -rf -- "${O4:?}/files_fail"; mkdir -p "$O4/files_fail"; cp "$T"/*.png "$O4/files_fail/" 2>/dev/null; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6files: FAILED (frames: $O4/files_fail)"; exit 1; }
 grep -c ' ok$' "$O4/files_out.txt" | sed 's/^/o6files: /; s/$/ checks ok/'
-for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; echo "o6files: frames to look at: $O4/files_look1.png .. 8, files_look2t.png (the tooltip)"
+for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done
+echo "o6files: frames to look at: $O4/files_look1.png .. 8, files_look2t.png (the tooltip), files_open1.png .. 3 (hello.lua, readme.txt, data.bin)"
 grep '^cost:' "$O4/files_out.txt" | sed 's/^/o6files: /'
 sed 's/^filescheck/o6files/' "$O4/files_frame.txt"
 
@@ -51,5 +52,9 @@ mutant "a gone medium: the folder kept"   files.c 's/if (vol_of(cur) >= 0 \&\& g
 mutant "no free space in the status"      files.c 's/snprintf(s + n, sizeof s - (size_t)n, " · свободно %s из %s", a, b);/(void)0;/'
 mutant "the trash not made: an error"     files.c 's/if (r == MV_ENOENT \&\& !strcasecmp(p, TRASH)) { nent = 0; pool_n = 0; r = 0; }/(void)0;/'
 mutant "times in the local month - 1"     files.c 's/m = mp < 10 ? mp + 3 : mp - 9;/m = mp < 10 ? mp + 2 : mp - 10;/'
+mutant "a script opened without -hold"     files.c 's/{ TERM, "-hold", cmd, p, 0 }/{ TERM, cmd, p, 0, 0 }/'
+mutant "a binary file to cat"              files.c 's/if (!t) { snprintf/if (0) { snprintf/'
+mutant "a .sh opened by cat"               files.c 's/sh ? BIN "\/sh.mvx" : BIN "\/cat.mvx"/BIN "\/cat.mvx"/'
+mutant "a file opened in the root folder"  files.c 's/path, av, 0, cur, { -1, -1, -1 }/path, av, 0, "\/disk\/big", { -1, -1, -1 }/'
 mutant "Backspace not up"                 files.c 's/if (e.type == MV_EV_KEY_DOWN \&\& !in_field \&\& e.key == K_BKSP \&\& !e.mods) { up(); continue; }/(void)0;/'
 echo "o6files: $n mutants caught"

@@ -9,6 +9,8 @@
 #define DOCS "/disk/Documents"
 #define PROGS "/disk/Programs"
 #define TRASH "/disk/.Trash"
+#define TERM "/disk/Programs/Terminal.mvx"
+#define BIN "/disk/System/Bin"
 
 enum { K_DIR, K_PROG, K_LUA, K_IMG, K_DOC, K_DISK, K_SD, K_RAM, K_TRASHV };   /* ficons.h's order */
 

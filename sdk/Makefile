@@ -1113,14 +1113,14 @@ $(O4)/files.mvx: $(FILESSRC) $(FILESAPP)/files.h $(FILESAPP)/ficons.h $(FILESAPP
 	python3 tools/mkmvx2.py $(O4)/files.elf $@ --name Файлы --gui --icon $(FILESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp >/dev/null
 # О6.2 o6files: Files.mvx on an image of known files (tests/o6files); files-mut: Files.mvx from FILES_SRC into FILES_OUT.mvx
 O6FS    := tests/o6files
-$(O4)/o6files.mvx: $(O6FS)/filesmain.c tests/o3fs/blobs.S $(O4)/tabpack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+$(O4)/o6files.mvx: $(O6FS)/filesmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
 	@mkdir -p $(O4)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/filesmain.o $<
-	$(CC) $(ARCH) -DO2_PACK='"$(O4)/tabpack.pak"' -c -o $(O4)/filesblobs.o tests/o3fs/blobs.S
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/filesblobs.o tests/o3fs/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o6files.elf $(KOBJ) $(O4)/filesmain.o $(O4)/filesblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o6files.elf $@ --cross $(CROSS) >/dev/null
-$(O4)/o6files.img $(O4)/o6files.lst: $(O6FS)/mkimg.py $(O4)/files.mvx $(O5M)/term.mvx $(wildcard fonts/*.mvf)
-	python3 $(O6FS)/mkimg.py $(O4)/o6files.img $(O4)/o6files.lst fonts $(O4)/files.mvx $(O5M)/term.mvx
+$(O4)/o6files.img $(O4)/o6files.lst: $(O6FS)/mkimg.py $(O4)/files.mvx $(O5M)/term.mvx $(O5L)/lua.mvx $(O5S)/sh.mvx $(O5C)/cat.mvx $(wildcard fonts/*.mvf)
+	python3 $(O6FS)/mkimg.py $(O4)/o6files.img $(O4)/o6files.lst fonts $(O4)/files.mvx $(O5M)/term.mvx $(O5L)/lua.mvx $(O5S)/sh.mvx $(O5C)/cat.mvx
 files-mut:
 	@mkdir -p $(FILES_OUT).d
 	for f in $(FILESSRC); do s=$$f; [ "$$(basename $$f)" = "$$(basename $(FILES_SRC))" ] && s=$(FILES_SRC); \

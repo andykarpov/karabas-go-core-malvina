@@ -3,7 +3,7 @@
 the terminal, files with fixed times at the top (as the sketch's), a hidden one of each kind (a dot, the FAT
 attribute), /Documents with three, /big with 300 (the cost of a big folder).
 
-  mkimg.py <image> <list out> <fonts dir> <files.mvx> <term.mvx>
+  mkimg.py <image> <list out> <fonts dir> <files.mvx> <term.mvx> [<command.mvx> ...]
 
 The list: "path<TAB>d|f<TAB>bytes<TAB>mtime<TAB>attr" a line, the paths under /disk."""
 import os
@@ -16,12 +16,19 @@ TOP = [('dir', 'System'), ('dir', 'Programs'), ('dir', 'Documents'), ('dir', 'П
        ('f', 'отчёт за декабрь 2026 года, окончательный вариант.txt', 12000), ('f', 'заметки.lua', 2100),
        ('f', 'hello.lua', 312), ('f', 'demo.sh', 128), ('f', 'картинка.png', 98000), ('f', 'readme.txt', 4000),
        ('f', 'список дел.txt', 900), ('f', 'обои.png', 480000), ('f', 'последний.txt', 0), ('f', 'Ёлка.txt', 10),
-       ('f', 'ель.txt', 11), ('f', 'z.txt', 1), ('f', 'AUTORUN.MVX', 2000000)]
+       ('f', 'ель.txt', 11), ('f', 'z.txt', 1), ('f', 'AUTORUN.MVX', 2000000), ('f', 'data.bin', 600)]
+CONTENT = {                             # opened by the test (OS-API 61 ж): what they leave on the disk
+    'hello.lua': "io.open('/disk/ran.txt', 'w'):write('lua ok'):close()\nprint('привет из Lua')\n".encode(),
+    'demo.sh': 'echo sh ok > ran_sh.txt\necho готово\n'.encode(),
+    'readme.txt': ('Malvina OS: файл readme.\n' * 40).encode(),
+    'data.bin': bytes(k & 255 for k in range(600)),   # NUL at its start: not a text
+}
 DOCS = [('f', 'письмо.txt', 1500), ('f', 'план.txt', 3000), ('f', 'смета.lua', 700)]
 
 
 def main():
     img, lst, fonts, files, term = sys.argv[1:6]
+    bins = sys.argv[6:]                     # /System/Bin: lua.mvx, sh.mvx, cat.mvx
     env = dict(os.environ, TZ='UTC', MTOOLS_SKIP_CHECK='1')
     run = lambda *a: subprocess.run(a, check=True, env=env, stdout=subprocess.DEVNULL)
     if os.path.exists(img):
@@ -42,16 +49,18 @@ def main():
         def mkdir(path, when):
             os.makedirs(os.path.join(root, path))
             dirs.append((path, when))
-        for k, d in enumerate(('System', 'System/Fonts', 'Programs', 'Documents', 'Пустая', 'big')):
+        for k, d in enumerate(('System', 'System/Fonts', 'System/Bin', 'Programs', 'Documents', 'Пустая', 'big')):
             mkdir(d, T0 - 86400 * (k + 1))
         for f in sorted(os.listdir(fonts)):
             if f.endswith('.mvf'):
                 put('System/Fonts/' + f, 0, T0, data=open(os.path.join(fonts, f), 'rb').read())
+        for b in bins:
+            put('System/Bin/' + os.path.basename(b), 0, T0, data=open(b, 'rb').read())
         for src, name in ((files, 'Files.mvx'), (term, 'Terminal.mvx')):
             put('Programs/' + name, 0, T0, data=open(src, 'rb').read())
         for k, e in enumerate(TOP):
             if e[0] == 'f':
-                put(e[1], e[2], T0 + 86400 * (k % 7) + 3600 * (k % 5) + 120 * k)
+                put(e[1], e[2], T0 + 86400 * (k % 7) + 3600 * (k % 5) + 120 * k, data=CONTENT.get(e[1]))
         put('.config', 40, T0)
         put('secret.txt', 50, T0, attr=1)
         for k, e in enumerate(DOCS):

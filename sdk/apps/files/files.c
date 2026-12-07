@@ -6,12 +6,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 #include "exec.h"
 #include "dos.h"
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "os/mvx2.h"
 #include "ficons.h"
 #include "files.h"
 
@@ -431,6 +431,46 @@ static void back(void)
 	if (!strncasecmp(cur, p, l) && cur[l] == '/') { const char *s = cur + l + 1, *e = strchr(s, '/'); size_t n = e ? (size_t)(e - s) : strlen(s); memcpy(name, s, n); name[n] = 0; }
 	if (go(p, 0, name) < 0) go_say("/disk", 0, 0);
 }
+/* a file opened (OS-API 61 ж): .mvx started; .lua / .sh / a text in the terminal (-hold: its window stays);
+ * a picture: not yet (no viewer); a file with NUL bytes in its first 512: not a text */
+static int32_t run(const char *const *av, const char *path)
+{
+	struct mv_exec x = { sizeof x, path, av, 0, cur, { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+	return mv_exec(&x);
+}
+static int32_t head(const char *p, uint8_t *b, uint32_t n)   /* the first n bytes: how many, MV_E* */
+{
+	int32_t fd = mv_open(p, MV_O_RDONLY, 0), r = fd < 0 ? fd : mv_read(fd, b, n);
+	if (fd >= 0) mv_close(fd);
+	return r;
+}
+static int is_text(const char *p)
+{
+	uint8_t b[512];
+	int32_t n = head(p, b, sizeof b);
+	return n < 0 ? -1 : !memchr(b, 0, (size_t)n);
+}
+static void open_file(const char *p, int kind, const char *name)
+{
+	char what[FPATH + 64];
+	if (kind == K_PROG) {
+		const char *av[] = { p, 0 };
+		uint8_t m[4];                   /* the magic first: mv_exec of a big file that is not MVX2 reads it all (~3 s for 2 MB) */
+		if (head(p, m, 4) != 4 || ((uint32_t)m[0] << 24 | (uint32_t)m[1] << 16 | (uint32_t)m[2] << 8 | m[3]) != MVX2_MAGIC || run(av, p) < 0) { snprintf(what, sizeof what, "«%s» не запускается: это не программа Malvina.", name); say_ok("Файлы", what); }
+		return;
+	}
+	if (kind == K_IMG) { say_ok("Файлы", "Картинки пока открыть нечем."); return; }
+	size_t l = strlen(name);
+	int sh = l > 3 && !strcasecmp(name + l - 3, ".sh"), cat = kind != K_LUA && !sh;
+	const char *cmd = kind == K_LUA ? BIN "/lua.mvx" : sh ? BIN "/sh.mvx" : BIN "/cat.mvx";
+	if (cat) {                              /* a text only */
+		int t = is_text(p);
+		if (t < 0) { say_ok("Файлы", "Файл не читается."); return; }
+		if (!t) { snprintf(what, sizeof what, "«%s» — не текст: открыть нечем.", name); say_ok("Файлы", what); return; }
+	}
+	const char *av[] = { TERM, "-hold", cmd, p, 0 };
+	if (run(av, TERM) < 0) say_ok("Файлы", "Терминал не запускается.");
+}
 static void open_sel(void)
 {
 	int32_t v = mv_ui_get(u, icons_view ? grid : table);
@@ -438,7 +478,8 @@ static void open_sel(void)
 	const struct ent *e = &ents[order[v]];
 	char p[FPATH];
 	if ((size_t)snprintf(p, sizeof p, "%s/%s", cur, pool + e->name) >= sizeof p) return;
-	if (e->dir) go_say(p, 1, 0);
+	if (e->dir) { go_say(p, 1, 0); return; }
+	open_file(p, e->kind, pool + e->name);
 }
 static void view(int as_icons)
 {

@@ -34,6 +34,12 @@ static void say(const char *f, ...)
 	va_end(ap);
 	__mv_kdebug(b);
 }
+static void check_s(const char *what, const char *got, const char *want)
+{
+	int ok = !strcmp(got, want);
+	say("%-72s %s  %s\n", what, got, ok ? "ok" : "WRONG");
+	if (!ok) bad++;
+}
 static void check(const char *what, long got, long want)
 {
 	say("%-72s %10ld %10ld  %s\n", what, got, want, got == want ? "ok" : "WRONG");
@@ -54,6 +60,39 @@ static int files_at(void)               /* the window 700 x 476 with its frame: 
 	for (int k = 0; k < 7; k++)
 		if ((__mv_wm_hw[k].ctrl & 1) && __mv_wm_hw[k].w == 700 && __mv_wm_hw[k].h == 476) { cx = __mv_wm_hw[k].x + 1; cy = __mv_wm_hw[k].y + 25; return 1; }
 	return 0;
+}
+static int windows(int w, int h)        /* the hardware layers of windows of that size (h 0: any); the focused window
+                                         * is one, the others are in the background's */
+{
+	int n = 0;
+	for (int k = 0; k < 7; k++) if ((__mv_wm_hw[k].ctrl & 1) && __mv_wm_hw[k].w == w && (!h || __mv_wm_hw[k].h == h)) n++;
+	return n;
+}
+#define ALERT() windows(302, 0)          /* mv_ui_alert's window, 300 wide */
+static int alert_wait(int want)         /* within 3 s */
+{
+	for (int k = 0; k < 300; k++) { if ((ALERT() > 0) == want) return 1; quiet(10); }
+	return 0;
+}
+#define TERM_W 666                      /* the terminal's window with its frame (80 x 25) */
+#define TERM_H 434
+static int term_wait(int want)          /* a terminal's window there (1) / gone (0) within 3 s */
+{
+	for (int k = 0; k < 300; k++) { if ((windows(TERM_W, TERM_H) > 0) == want) return 1; quiet(10); }
+	return 0;
+}
+static const char *slurp(const char *p)
+{
+	static char b[64];
+	int32_t fd = mv_open(p, MV_O_RDONLY, 0), n = fd < 0 ? 0 : mv_read(fd, b, sizeof b - 1);
+	if (fd >= 0) mv_close(fd);
+	b[n > 0 ? n : 0] = 0;
+	return b;
+}
+static void open_row(int r)             /* a row of the table clicked, Enter */
+{
+	click(300, 64 + 20 * r + 10);
+	keys("40 40u");
 }
 static mv_tid_t files;
 static void cost(const char *k, const char *what)   /* keys sent; Files' CPU time till it waits */
@@ -162,6 +201,56 @@ int32_t k_init_task(void *arg)
 	say("EMU MEDIA sd2 eject\n");           /* taken out while shown: back to /disk */
 	quiet(1200);
 	shot("f8", "/disk", 0, 0, 0, 0, "big", 0);
+
+	/* opening (OS-API 61 ж); /disk by name: 0 big, 1 Documents, 2 Programs, 3 System, 4 Пустая, 5 AUTORUN.MVX,
+	 * 6 data.bin, 7 demo.sh, 8 hello.lua, 9 readme.txt, 10 z.txt, 11 ель.txt, 12 Ёлка.txt, 13 заметки.lua, 14 картинка.png */
+	open_row(8);
+	check("hello.lua: the terminal (-hold) comes", term_wait(1), 1);
+	quiet(1500);
+	check_s("  lua ran it", slurp("/disk/ran.txt"), "lua ok");
+	say("EMU SHOTS 1 o1\n");
+	quiet(100);
+	check("  the script ended: the window stays", windows(TERM_W, TERM_H), 1);
+	keys("40 40u");                         /* Enter: closed */
+	check("  Enter: it goes", term_wait(0), 1);
+	open_row(7);
+	check("demo.sh: the terminal", term_wait(1), 1);
+	quiet(1500);
+	check_s("  sh ran it, in the folder shown (its cwd)", slurp("/disk/ran_sh.txt"), "sh ok\n");
+	keys("41 41u");
+	check("  Esc: it goes", term_wait(0), 1);
+	open_row(9);
+	check("readme.txt: the terminal (cat)", term_wait(1), 1);
+	quiet(1200);
+	say("EMU SHOTS 1 o2\n");
+	quiet(100);
+	keys("40 40u");
+	check("  Enter: it goes", term_wait(0), 1);
+	open_row(6);
+	quiet(300);
+	check("data.bin (NUL in it): no terminal, an alert", windows(TERM_W, TERM_H) == 0 && ALERT() == 1, 1);
+	say("EMU SHOTS 1 o3\n");
+	quiet(100);
+	keys("41 41u");
+	quiet(300);
+	check("  Esc: the alert gone", ALERT(), 0);
+	uint64_t t1 = mv_time_us();
+	open_row(5);
+	check("AUTORUN.MVX (not a program): an alert", alert_wait(1), 1);
+	say("cost: AUTORUN.MVX (2 MB, not MVX2): the alert after %lu ms\n", (unsigned long)((mv_time_us() - t1) / 1000));
+	keys("41 41u");
+	check("  Esc: gone", alert_wait(0), 1);
+	open_row(14);
+	check("картинка.png: an alert (no viewer yet)", alert_wait(1) && windows(TERM_W, TERM_H) == 0, 1);
+	keys("41 41u");
+	check("  Esc: gone", alert_wait(0), 1);
+	open_row(2);                            /* into Programs: 0 Files.mvx, 1 Terminal.mvx */
+	open_row(1);
+	check("Terminal.mvx started: its window (the shell)", term_wait(1), 1);
+	quiet(1500);
+	keys("8 8u 27 27u 12 12u 23 23u 40 40u");   /* exit */
+	check("  exit: it goes", term_wait(0), 1);
+	check("Files still there", __mv_alive(files), 1);
 
 	keys("224 26 26u 224u");                /* Ctrl+W */
 	for (int k = 0; k < 300 && __mv_alive(files); k++) quiet(10);
