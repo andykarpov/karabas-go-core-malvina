@@ -74,7 +74,7 @@ def main():
         if not p:
             continue
         if p[0] == 'MENUITEM':
-            raw = b'' if p[6] == '-' else MC.cut31(bytes.fromhex(p[6]))
+            raw = b'' if p[6] == '-' else MC.cut63(bytes.fromhex(p[6]))
             items.append((int(p[1]), int(p[2]), int(p[3]), int(p[4]), int(p[5]), raw))
             if p[7] == '-':
                 icons.append(0)

@@ -10,4 +10,10 @@
  * (icon16: 3 x 3 averaged, the colours weighted by their alpha); no icon in the file: zeros. The MVX2 flags
  * (MVX2_F_*: MVX2_F_GUI ...), or MV_E*: no file, not MVX2 (MV_ENOEXEC), a library (MV_ENOEXEC). */
 int32_t mvx2_info(const char *path, char *name, uint32_t size, uint16_t *icon16, uint16_t *icon48);
+
+/* OS-API 61 р: the files a program opens, the header's third string ("txt md:open lua sh:run": extensions, then
+ * ":" and a verb, open / show / run), size bytes at most; none: "". Its length, or MV_E* (as mvx2_info). */
+int32_t mvx2_opens(const char *path, char *buf, uint32_t size);
+/* the verb of extension ext (no dot; the case does not matter) in such a string: "open" / "show" / "run", 0: none */
+const char *mvx2_verb(const char *opens, const char *ext);
 #endif

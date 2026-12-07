@@ -16,7 +16,7 @@ static const struct mv_menu_item menu_a[] = {
 	{ "Всё", 26, 0, 2, 0, 0x04, CTRL, 0, 0 },
 	{ "Строку", 27, 0, 2, 0, 0, 0, 0, 0 },
 	{ "Вид", 0, 0, 0, 0, 0, 0, 0, 0 },
-	{ "Очень длинный пункт меню с обрезкой", 31, 0, 1, 0, 0x3B, 0, 0, 0 },   /* 31 bytes: 15 letters shown */
+	{ "Очень длинный пункт меню, с обрезкой", 31, 0, 1, 0, 0x3B, 0, 0, 0 },   /* 66 bytes: cut inside a character at 63 (OS-API 61 р; was 31) */
 };
 #define NA (int)(sizeof menu_a / sizeof menu_a[0])
 static const struct mv_menu_item ctx[] = {

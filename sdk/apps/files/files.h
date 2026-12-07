@@ -27,6 +27,18 @@ int name_cmp(const char *a, const char *b);     /* folded: Latin, Cyrillic (ё a
 int kind_of(const char *name, int dir);
 void size_text(char *b, uint32_t n, uint64_t v);
 
+/* opens.c (OS-API 61 р): which programs open which files; open.cfg */
+#define OPEN_CFG "/disk/System/Settings/open.cfg"
+#define PROGS_MAX 24
+struct prog { char path[64]; char name[48]; char opens[256]; uint16_t icon[256]; };
+void progs_forget(void);                /* a medium changed: read again when asked */
+int progs_n(void);
+const struct prog *prog_at(int k);
+const char *prog_verb(int k, const char *ext);   /* "open" / "show" / "run", 0 */
+int prog_default(const char *ext);      /* open.cfg's, else the first that says ext; -1 none */
+int progs_for(const char *ext, int *out, int max);   /* those that say ext, the default first */
+int32_t open_cfg_set(const char *ext, const char *path);
+
 /* ops.c: what is done to files (slice 3) */
 int name_ok(const char *s);             /* a name for a file / folder: not empty, not . / .., none of / \ : * ? " < > | */
 int exists(const char *p);

@@ -16,7 +16,7 @@ passes() {   # $1 = image: exactly one "O6FILES END 0 WRONG", the kernel halts, 
 	rm -f -- "$T"/*_000.png
 	cp "$1" "$T/disk.img"; cp "$CARD" "$T/sd2a.img"
 	(cd "$T" && timeout "${O4_TIMEOUT:-180}" "$EMU" --load "$TEST" --disk "$T/disk.img" --sd2 none --sd2-alt "$T/sd2a.img" \
-		--frames 9000 --quiet --debug-fifo 8 > "$O4/files_out.txt" 2>&1) || true
+		--frames 13000 --quiet --debug-fifo 8 > "$O4/files_out.txt" 2>&1) || true
 	local o=$O4/files_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$' "$o" && [ "$(grep -c '^O6FILES END' "$o")" = 1 ] \
 		&& grep -qx 'O6FILES END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
@@ -27,8 +27,8 @@ passes() {   # $1 = image: exactly one "O6FILES END 0 WRONG", the kernel halts, 
 
 passes "$IMG" || { grep -v ' ok$' "$O4/files_out.txt" | grep -v '^EMU '; cat "$O4/files_frame.txt" 2>/dev/null; rm -rf -- "${O4:?}/files_fail"; mkdir -p "$O4/files_fail"; cp "$T"/*.png "$O4/files_fail/" 2>/dev/null; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6files: FAILED (frames: $O4/files_fail)"; exit 1; }
 grep -c ' ok$' "$O4/files_out.txt" | sed 's/^/o6files: /; s/$/ checks ok/'
-for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done; for k in d1 d2 f9 q1 c1 c2 p1 f10 e1 e2 x1 x2 x3; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done
-echo "o6files: frames to look at: $O4/files_look1.png .. 8, files_look2t.png (the tooltip), files_open1.png .. 3 (hello.lua, readme.txt, data.bin), files_d1 / d2 / f9 / q1.png (the dialogs, the trash, emptied?), files_c1 / c2 / p1.png (taken: 3 buttons, with the check box, «Копирование»), files_f10.png (the Dock's trash), files_e1 / e2.png (no room, the card out), files_x1 / x2 / x3.png (the context menus: a file, a folder, the empty place)"
+for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done; for k in d1 d2 f9 q1 c1 c2 p1 f10 e1 e2 x1 x2 x3 x4 x5; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done
+echo "o6files: frames to look at: $O4/files_look1.png .. 8, files_look2t.png (the tooltip), files_open1.png .. 3 (hello.lua, readme.txt, data.bin), files_d1 / d2 / f9 / q1.png (the dialogs, the trash, emptied?), files_c1 / c2 / p1.png (taken: 3 buttons, with the check box, «Копирование»), files_f10.png (the Dock's trash), files_e1 / e2.png (no room, the card out), files_x1 / x2 / x3.png (the context menus: a file, a folder, the empty place), files_x4 / x5.png (Открыть с помощью, Чем открыть)"
 grep '^cost:' "$O4/files_out.txt" | sed 's/^/o6files: /'
 sed 's/^filescheck/o6files/' "$O4/files_frame.txt"
 
@@ -72,9 +72,9 @@ mutant "a gone medium: the folder kept"   files.c 's/if (vol_of(cur) >= 0 \&\& g
 mutant "no free space in the status"      files.c 's/snprintf(s + n, sizeof s - (size_t)n, " · свободно %s из %s", a, b);/(void)0;/'
 mutant "the trash not made: an error"     files.c 's/if (r == MV_ENOENT \&\& !strcasecmp(p, TRASH)) { nent = 0; pool_n = 0; r = 0; }/(void)0;/'
 mutant "times in the local month - 1"     files.c 's/m = mp < 10 ? mp + 3 : mp - 9;/m = mp < 10 ? mp + 2 : mp - 10;/'
-mutant "a script opened without -hold"     files.c 's/{ TERM, "-hold", cmd, p, 0 }/{ TERM, cmd, p, 0, 0 }/'
+mutant "show and run swapped"              files.c 's/!strcmp(v, "show") ? "--show" : "--run"/!strcmp(v, "show") ? "--run" : "--show"/'
 mutant "a binary file to cat"              files.c 's/if (!t) { snprintf/if (0) { snprintf/'
-mutant "a .sh opened by cat"               files.c 's/sh ? BIN "\/sh.mvx" : BIN "\/cat.mvx"/BIN "\/cat.mvx"/'
+mutant "the verb ignored: always open"     files.c 's/if (!strcmp(v, "open")) r = mv_app_open(g->path, p);/if (1) r = mv_app_open(g->path, p);/'
 mutant "a file opened in the root folder"  files.c 's/path, av, 0, cur, { -1, -1, -1 }/path, av, 0, "\/disk\/big", { -1, -1, -1 }/'
 mutant "the trash's .info not written"    ops.c 's/r = info_write(t, nb, n);/r = 0;/'
 mutant "a name taken in the trash: kept"   ops.c 's/if (!exists(p)) { strcpy(o, name); return 1; }/{ strcpy(o, name); return 1; }/'
@@ -111,6 +111,14 @@ mutant "no context menu"                  files.c 's/a.what == MV_UI_CONTEXT \&\
 mutant "a folder's menu as a file's"      files.c 's/int dir = ents\[order\[row\]\].dir;/int dir = 0;/'
 mutant "Вставить в папку: here"          files.c 's/sel_path(p)) paste_to(p); break; }/sel_path(p)) paste_to(cur); break; }/'
 mutant "В новом окне: nothing"            files.c 's/if (sel_path(p) \&\& run(av, av\[0\]) < 0)/if (0 \&\& run(av, av[0]) < 0)/'
+mutant "open.cfg not read"                opens.c 's/^\tint k = cfg_get(ext);$/\tint k = -1;/'
+mutant "the programs not read again"      opens.c 's/if (np < 0 || s != stamp)/if (np < 0)/'
+mutant "open.cfg: the other lines lost"   opens.c 's/if (!same \&\& \*l \&\& on + strlen(l) + 2 < sizeof o)/if (0)/'
+mutant "the default program not used"     files.c 's/if (k >= 0) { open_with(k, p, name); return; }/(void)k;/'
+mutant "«Всегда» ignored"                 files.c 's/if (mv_ui_get(D.u, D.check) == 1) {/if (0) {/'
+mutant "open.cfg kept without «Всегда»"   files.c 's/if (mv_ui_get(D.u, D.check) == 1) {/if (1) {/'
+os_mutant "an extension's prefix matches"  exec/mvx2info.c 's/if ((size_t)(qe - q) == el) {/if ((size_t)(qe - q) >= el) {/'
+os_mutant "the extension's case matters"   exec/mvx2info.c 's/return c >= .A. \&\& c <= .Z. ? c + 32 : c;/return c;/'
 os_mutant "no window found: always started" wm/wm.c 's/if (wins\[k\].owner \&\& wins\[k\].opens \&\& __mv_proc_path/if (0 \&\& __mv_proc_path/'
 os_mutant "an event's text not carried"   wm/wm.c 's/memcpy(x.text, qtext\[w.text - 1\].s, sizeof x.text);/(void)0;/'
 os_mutant "an event's text never freed"   wm/wm.c 's/if (pop) qtext\[w.text - 1\].task = 0;/(void)0;/'

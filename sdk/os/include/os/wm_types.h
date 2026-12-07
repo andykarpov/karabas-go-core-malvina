@@ -97,7 +97,7 @@ struct mv_screen_info {
 #define MV_MENU_SUB     0x0008          /* opens the level-2 items after it (in the menu's place) */
 #define MV_MENU_ITEMS   64              /* at most, the titles included */
 struct mv_menu_item {                   /* fixed: an array, the reserved fields for later */
-	const char *text;               /* UTF-8, up to 31 bytes shown (cut at a whole character) */
+	const char *text;               /* UTF-8, up to 63 bytes shown (cut at a whole character; OS-API 61 р: was 31) */
 	uint32_t id;                    /* MV_EV_MENU's key; not 0 */
 	uint16_t flags;                 /* MV_MENU_* */
 	uint8_t level;                  /* 0: a title in the top bar, 1: an item, 2: an item of the submenu before it */

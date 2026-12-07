@@ -60,14 +60,14 @@ static int window_at(int x, int y)
 static void hex_of(const char *s, char *out)
 {
 	int k = 0;
-	for (; *s && k < 120; s++) k += snprintf(out + k, 4, "%02X", (uint8_t)*s);
+	for (; *s && k < 200; s++) k += snprintf(out + k, 4, "%02X", (uint8_t)*s);
 	out[k] = 0;
 	if (!k) { out[0] = '-'; out[1] = 0; }
 }
 /* the menu's items as wm builds them, for the frames' check: level flags id key mods text icon (a file or -) */
 static void item(int level, int flags, int id, const char *text, const char *icon)
 {
-	char h[130];
+	char h[210];
 	hex_of(text ? text : "", h);
 	say("MENUITEM %d %d %d 0 0 %s %s\n", level, flags, id, h, icon ? icon : "-");
 }

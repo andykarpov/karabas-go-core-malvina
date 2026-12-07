@@ -67,10 +67,10 @@ def key_text(key, mods):
     return s.encode()
 
 
-def cut31(raw):
-    if len(raw) <= 31:
+def cut63(raw):   # OS-API 61 р: a menu item up to 63 bytes (was 31)
+    if len(raw) <= 63:
         return raw
-    n = 31
+    n = 63
     while n and (raw[n] & 0xC0) == 0x80:
         n -= 1
     return raw[:n]
@@ -201,7 +201,7 @@ def main():
         if not p:
             continue
         if p[0] in ('MENUITEM', 'CTXITEM'):
-            raw = b'' if p[6] == '-' else cut31(bytes.fromhex(p[6]))
+            raw = b'' if p[6] == '-' else cut63(bytes.fromhex(p[6]))
             (items if p[0] == 'MENUITEM' else ctx).append((int(p[1]), int(p[2]), int(p[3]), int(p[4]), int(p[5]), raw))
         elif p[0] in ('DESKCLOCK', 'DESKBAR', 'DESKDOCK'):
             val[p[0]] = p[1:]

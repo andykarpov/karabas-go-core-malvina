@@ -40,7 +40,8 @@ static mv_port_t *watch;
 
 enum {
 	M_OPEN = 11, M_NEWDIR, M_RENAME, M_TRASH, M_RESTORE, M_EMPTY, M_CLOSE, M_NEWWIN, M_PROPS,
-	M_CUT = 21, M_COPY, M_PASTE, M_PASTEIN,
+	M_CUT = 21, M_COPY, M_PASTE, M_PASTEIN, M_CHOOSE,
+	M_WITH = 100,                           /* + a program's index (opens.c): Открыть с помощью */
 	M_LIST = 31, M_ICONS, M_HIDDEN,
 	M_BACK = 41, M_UP, M_DISK, M_SD2, M_RAM, M_DOCS, M_PROGS, M_TRASHDIR,
 	M_ABOUT = 51,
@@ -468,9 +469,34 @@ static int is_text(const char *p)
 	int32_t n = head(p, b, sizeof b);
 	return n < 0 ? -1 : !memchr(b, 0, (size_t)n);
 }
+static const char *ext_of(const char *name)   /* after the last dot ("" none; ".profile": none) */
+{
+	const char *d = strrchr(name, '.');
+	return d && d != name ? d + 1 : "";
+}
+static void open_with(int k, const char *p, const char *name)   /* OS-API 61 р: by program k, as it says */
+{
+	char what[FPATH + 64];
+	const struct prog *g = prog_at(k);
+	const char *v = prog_verb(k, ext_of(name));
+	if (!g || !v) return;
+	if (!strcmp(v, "show")) {               /* a text only */
+		int t = is_text(p);
+		if (t < 0) { say_ok("Файлы", "Файл не читается."); return; }
+		if (!t) { snprintf(what, sizeof what, "«%s» — не текст: открыть нечем.", name); say_ok("Файлы", what); return; }
+	}
+	int32_t r;
+	if (!strcmp(v, "open")) r = mv_app_open(g->path, p);
+	else { const char *av[] = { g->path, !strcmp(v, "show") ? "--show" : "--run", p, 0 }; r = run(av, g->path); }
+	if (r < 0) { snprintf(what, sizeof what, "«%s» не запускается.", g->name); say_ok("Файлы", what); }
+}
 static void open_file(const char *p, int kind, const char *name)
 {
 	char what[FPATH + 64];
+	if (kind != K_PROG && kind != K_DIR) {   /* OS-API 61 р: the program for its type */
+		int k = prog_default(ext_of(name));
+		if (k >= 0) { open_with(k, p, name); return; }
+	}
 	if (kind == K_PROG) {
 		const char *av[] = { p, 0 };
 		uint8_t m[4];                   /* the magic first: mv_exec of a big file that is not MVX2 reads it all (~3 s for 2 MB) */
@@ -562,8 +588,11 @@ static void say_err(const char *what, const char *name, int32_t r)
 /* Новая папка / Переименовать: a dialog window 380 x 132 in the middle of Files' (A, B): a label, the name (all
  * selected; renaming: without its extension), Отмена and the action (Enter); a bad / taken name: an alert over it,
  * the dialog stays */
-enum { DLG_NEW = 1, DLG_REN };
-static struct { mv_win_t *w; mv_ui_t *u; int kind; int32_t field, ok, cancel; char old[FPATH]; } D;
+enum { DLG_NEW = 1, DLG_REN, DLG_WITH };
+static struct {
+	mv_win_t *w; mv_ui_t *u; int kind; int32_t field, ok, cancel; char old[FPATH];
+	int32_t check; int with[PROGS_MAX], nwith; char path[FPATH]; mv_surface_t *ics;   /* DLG_WITH: «Чем открыть» */
+} D;
 #define DW 378                          /* its content */
 #define DH 106
 static void dlg_close(void)
@@ -571,7 +600,8 @@ static void dlg_close(void)
 	if (!D.w) return;
 	mv_ui_free(D.u);
 	mv_win_close(D.w);
-	D.w = 0; D.u = 0;
+	if (D.ics) mv_surface_free(D.ics);
+	D.w = 0; D.u = 0; D.ics = 0;
 }
 static void dlg_open(int kind, const char *name)
 {
@@ -607,8 +637,71 @@ static void dlg_open(int kind, const char *name)
 	mv_ui_draw(D.u);
 	mv_win_show(D.w, 2);
 }
+#define WW 398                          /* «Чем открыть» (sketch o6-files-openwith.png): its content */
+#define WH 236
+static void with_open(const char *p, const char *name)   /* OS-API 61 р: the programs that say its type */
+{
+	if (D.w) return;
+	const char *ext = ext_of(name);
+	mv_rect_t c;
+	if (!*ext || mv_win_rect(w, &c, 0) < 0) return;
+	struct mv_win_new wn = { sizeof wn, "Чем открыть", (int16_t)(c.x + (c.w - WW) / 2), (int16_t)(c.y + (c.h - WH) / 2), WW, WH,
+	                         MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_SHADOW | MV_WIN_HIDDEN, MV_FMT_RGB565, 255, 0, 0 };
+	if (!(D.w = mv_win_open(&wn))) return;
+	if (!(D.u = mv_ui_new(D.w))) { mv_win_close(D.w); D.w = 0; return; }
+	D.kind = DLG_WITH;
+	strcpy(D.old, name);
+	strcpy(D.path, p);
+	D.nwith = progs_for(ext, D.with, PROGS_MAX);
+	char lab[FPATH + 40], chk[64];
+	snprintf(lab, sizeof lab, "Чем открыть «%s»:", name);
+	snprintf(chk, sizeof chk, "Всегда открывать файлы .%s так", ext);
+	struct mv_ui_item it[] = {
+		{ sizeof it[0], MV_UI_LABEL, 0, 16, 11, WW - 32, 16, 0, 0, 0, lab, 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_LIST, 0, 16, 34, WW - 32, 104, 0, 0, 0, "", 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_CHECK, 0, 16, 150, 0, 0, 0, 0, 0, chk, 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_CANCEL, WW - 13 - 120 - 10 - 100, WH - 39, 100, 0, 0, 0, 0, "Отмена", 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_DEFAULT, WW - 13 - 120, WH - 39, 120, 0, 0, 0, 0, "Открыть", 0, 0, 0, 0 },
+	};
+	mv_ui_add(D.u, &it[0]);
+	D.field = mv_ui_add(D.u, &it[1]);
+	D.check = mv_ui_add(D.u, &it[2]);
+	D.cancel = mv_ui_add(D.u, &it[3]);
+	D.ok = mv_ui_add(D.u, &it[4]);
+	static struct mv_ui_row rows[PROGS_MAX];
+	static char text[PROGS_MAX][80];
+	if ((D.ics = mv_surface_new(256, 16 * ((PROGS_MAX + 15) / 16), MV_FMT_ARGB4444, MV_SURF_CLEAR))) mv_ui_icons(D.u, D.field, D.ics);
+	for (int k = 0; k < D.nwith; k++) {
+		const struct prog *g = prog_at(D.with[k]);
+		const char *v = prog_verb(D.with[k], ext);
+		snprintf(text[k], sizeof text[k], "%s — %s", g->name, !strcmp(v, "open") ? "открыть" : !strcmp(v, "show") ? "показать" : "запустить");
+		if (D.ics) mv_put(D.ics, 16 * (k % 16), 16 * (k / 16), g->icon, 16, 16, 32, MV_FMT_ARGB4444);
+		rows[k] = (struct mv_ui_row){ text[k], 0, D.ics ? k : -1, 0 };
+	}
+	mv_ui_rows(D.u, D.field, rows, (uint32_t)D.nwith);
+	if (D.nwith) mv_ui_set(D.u, D.field, 0);
+	else mv_ui_enable(D.u, D.ok, 0);
+	mv_ui_focus(D.u, D.field);
+	mv_ui_draw(D.u);
+	mv_win_show(D.w, 2);
+}
+static void with_ok(void)
+{
+	int32_t v = mv_ui_get(D.u, D.field);
+	if (v < 0 || v >= D.nwith) return;
+	int k = D.with[v];
+	char p[FPATH], name[FPATH];
+	strcpy(p, D.path); strcpy(name, D.old);
+	if (mv_ui_get(D.u, D.check) == 1) {
+		int32_t r = open_cfg_set(ext_of(name), prog_at(k)->path);
+		if (r < 0) { say_err("не запоминается: open.cfg", name, r); return; }
+	}
+	dlg_close();
+	open_with(k, p, name);
+}
 static void dlg_ok(void)
 {
+	if (D.kind == DLG_WITH) { with_ok(); return; }
 	char name[300], p[FPATH], o[FPATH], b[FPATH + 64];
 	static const char *const ok[] = { "OK" };
 	mv_ui_text_get(D.u, D.field, name, sizeof name);
@@ -863,7 +956,7 @@ static void job_step(void)              /* copy.c's turn: ~40 ms, then the event
  * the trash; the items are the window menu's (the same ids), with their keys */
 static void ctx_menu(int32_t row, int32_t x, int32_t y)
 {
-	struct mv_menu_item m[12];
+	struct mv_menu_item m[16 + PROGS_MAX];
 	int n = 0, top = trash_top(), intr = in_a_trash(cur);
 	char b[8];
 	int clip = mv_clip_get(CLIP_FILES, b, sizeof b) > 0;
@@ -880,7 +973,22 @@ static void ctx_menu(int32_t row, int32_t x, int32_t y)
 	} else if (row >= 0 && row < nshow) {   /* A, B */
 		int dir = ents[order[row]].dir;
 		IT("Открыть", M_OPEN, 0, K_ENTER, 0);
-		if (dir) IT("В новом окне", M_NEWWIN, 0, 0, 0);
+		if (dir) IT("Открыть в новом окне", M_NEWWIN, 0, 0, 0);
+		else {                          /* OS-API 61 р: the programs that say its type, the default first */
+			static int with[PROGS_MAX];
+			static char text[PROGS_MAX][80];
+			const char *ext = ext_of(pool + ents[order[row]].name);
+			int nw = ents[order[row]].kind == K_PROG ? 0 : progs_for(ext, with, PROGS_MAX);
+			m[n++] = (struct mv_menu_item){ "Открыть с помощью", 0, (uint16_t)(MV_MENU_SUB | (*ext && ents[order[row]].kind != K_PROG ? 0 : MV_MENU_OFF)), 1, 0, 0, 0, 0, 0 };
+			for (int k = 0; k < nw; k++) {
+				const struct prog *g = prog_at(with[k]);
+				const char *v = prog_verb(with[k], ext);
+				snprintf(text[k], sizeof text[k], "%s — %s%s", g->name, !strcmp(v, "open") ? "открыть" : !strcmp(v, "show") ? "показать" : "запустить", k ? "" : " (по умолч.)");
+				m[n++] = (struct mv_menu_item){ text[k], (uint32_t)(M_WITH + with[k]), 0, 2, 0, 0, 0, g->icon, 0 };
+			}
+			if (nw) m[n++] = (struct mv_menu_item){ 0, 89, MV_MENU_SEP, 2, 0, 0, 0, 0, 0 };
+			m[n++] = (struct mv_menu_item){ "Выбрать по умолчанию…", M_CHOOSE, (uint16_t)(nw ? 0 : MV_MENU_OFF), 2, 0, 0, 0, 0, 0 };
+		}
 		SEP();
 		IT("Вырезать", M_CUT, 0, 0x1B, MV_MOD_CTRL);
 		IT("Копировать", M_COPY, 0, 0x06, MV_MOD_CTRL);
@@ -947,7 +1055,14 @@ int main(int argc, char **argv)
 	columns();
 	if ((watch = mv_port_create(0))) mv_volume_watch(watch, WATCH_TYPE);
 	side_set();
-	if (go(argc > 1 ? argv[1] : "/disk", 0, 0) < 0) go("/disk", 0, 0);
+	if (go(argc > 1 ? argv[1] : "/disk", 0, 0) < 0) {   /* a file: its folder, it selected */
+		const char *s = argc > 1 ? strrchr(argv[1], '/') : 0;
+		char d[FPATH];
+		if (s && s > argv[1] && (size_t)(s - argv[1]) < sizeof d && exists(argv[1])) {
+			memcpy(d, argv[1], (size_t)(s - argv[1])); d[s - argv[1]] = 0;
+			if (go(d, 0, s + 1) < 0) go("/disk", 0, 0);
+		} else go("/disk", 0, 0);
+	}
 	mv_ui_focus(u, table);
 	mv_ui_draw(u);
 	line();
@@ -968,6 +1083,7 @@ int main(int argc, char **argv)
 		dirty = got;
 		while (watch && (m = (struct mv_volume_msg *)mv_msg_get(watch))) { changed = 1; mv_free(m); }
 		if (changed) {
+			progs_forget();                 /* the programs may be others now (OS-API 61 р) */
 			dirty = 1;
 			vol_read();
 			if (vol_of(cur) >= 0 && go(cur, 0, 0) < 0) { nhist = 0; go_say("/disk", 0, 0); }   /* its medium gone: to /disk */
@@ -1003,6 +1119,11 @@ int main(int argc, char **argv)
 			if (e.type == MV_EV_KEY_DOWN && in_field && e.key == K_ESC) { field_mode(0); continue; }
 			if (e.type == MV_EV_KEY_DOWN && !in_field && e.key == K_BKSP && !e.mods) { up(); continue; }
 			if (e.type == MV_EV_MENU && e.key) {
+				if (e.key >= M_WITH && e.key < M_WITH + PROGS_MAX) {   /* Открыть с помощью: that program */
+					char p[FPATH], nm[FPATH];
+					if (sel_name(nm) && join(p, cur, nm)) open_with((int)(e.key - M_WITH), p, nm);
+					continue;
+				}
 				switch (e.key) {
 				case M_CLOSE: goto out;
 				case M_OPEN: open_sel(); break;
@@ -1012,6 +1133,7 @@ int main(int argc, char **argv)
 					if (sel_path(p) && run(av, av[0]) < 0) say_ok("Файлы", "Второе окно не открывается.");
 					break;
 				}
+				case M_CHOOSE: { char p[FPATH], nm[FPATH]; if (sel_name(nm) && join(p, cur, nm)) with_open(p, nm); break; }
 				case M_PASTEIN: { char p[FPATH]; if (q_id < 0 && !cp_running() && sel_path(p)) paste_to(p); break; }
 				case M_NEWDIR: dlg_open(DLG_NEW, new_name()); break;
 				case M_RENAME: { char nm[FPATH]; if (sel_name(nm)) dlg_open(DLG_REN, nm); break; }

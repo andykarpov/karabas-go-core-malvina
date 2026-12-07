@@ -66,3 +66,63 @@ int32_t mvx2_info(const char *path, char *name, uint32_t size, uint16_t *icon16,
 	}
 	return h.flags;
 }
+
+int32_t mvx2_opens(const char *path, char *buf, uint32_t size)
+{
+	if (!buf || !size) return MV_EINVAL;
+	buf[0] = 0;
+	int32_t fd = mv_open(path, MV_O_RDONLY, 0);
+	if (fd < 0) return fd;
+	struct mvx2_header h;
+	static char s[320];                     /* name + version + opens (each up to 255): their first 320 bytes */
+	int32_t e = at(fd, 0, &h, sizeof h), r = 0;
+	if (!e && (h.magic != MVX2_MAGIC || h.header_size < sizeof h || (h.flags & MVX2_F_LIBRARY))) e = MV_ENOEXEC;
+	if (!e) {
+		uint32_t off = h.header_size + h.image_size + 4 * h.reloc_count + 8 * h.import_count + 4 * h.require_count;
+		uint32_t n = h.strings_size < sizeof s - 1 ? h.strings_size : sizeof s - 1;
+		if (n && at(fd, off, s, n) == 0) {
+			s[n] = 0;
+			uint32_t k = 0;
+			for (int z = 0; z < 2 && k < n; z++) k += (uint32_t)strlen(s + k) + 1;   /* past the name, the version */
+			if (k < n) {
+				size_t l = strlen(s + k);
+				if (l > size - 1) l = size - 1;
+				memcpy(buf, s + k, l);
+				buf[l] = 0;
+				r = (int32_t)l;
+			}
+		}
+	}
+	mv_close(fd);
+	return e ? e : r;
+}
+
+static int lower(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
+const char *mvx2_verb(const char *opens, const char *ext)
+{
+	if (!opens || !ext || !*ext) return 0;
+	size_t el = strlen(ext);
+	const char *p = opens;
+	while (*p) {
+		const char *c = strchr(p, ':');
+		if (!c) return 0;
+		const char *v = c + 1, *ve = v;
+		while (*ve && *ve != ' ') ve++;
+		int hit = 0;
+		for (const char *q = p; q < c && !hit;) {    /* the extensions of this group */
+			while (q < c && *q == ' ') q++;
+			const char *qe = q;
+			while (qe < c && *qe != ' ') qe++;
+			if ((size_t)(qe - q) == el) {
+				size_t i = 0;
+				while (i < el && lower((uint8_t)q[i]) == lower((uint8_t)ext[i])) i++;
+				hit = i == el;
+			}
+			q = qe;
+		}
+		if (hit) return ve - v == 4 && !strncmp(v, "open", 4) ? "open" : ve - v == 4 && !strncmp(v, "show", 4) ? "show" : ve - v == 3 && !strncmp(v, "run", 3) ? "run" : 0;
+		p = ve;
+		while (*p == ' ') p++;
+	}
+	return 0;
+}

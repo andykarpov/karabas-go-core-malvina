@@ -1423,7 +1423,7 @@ static void desk_press(void)
  * process with a menu, is focused; a context menu (mv_menu_popup). Either open on layer 0 (the windows'
  * layers start at 1 then) with the hardware shadow; a submenu in the menu's place ("‹" back). An open
  * menu takes the mouse and the keys; the focus stays. The Dock's tooltip uses the same layer. */
-struct mitem { char text[32]; uint32_t id, key; uint16_t flags; uint8_t level, mods; const uint16_t *src; uint8_t icon; };   /* icon: its row in isurf + 1, 0: none */
+struct mitem { char text[64]; uint32_t id, key; uint16_t flags; uint8_t level, mods; const uint16_t *src; uint8_t icon; };   /* icon: its row in isurf + 1, 0: none */
 struct menu { int32_t n; mv_surface_t *isurf; struct mitem it[MV_MENU_ITEMS]; };   /* isurf: the items' icons, 16 x 16 each, one under another (ARGB4444) */
 static struct menu popm;                /* the context menu */
 static struct menu sysm;                /* О6.1: the menu at the sign (the server's own) */
@@ -1890,7 +1890,7 @@ static void sys_item(const char *text, uint32_t id, uint16_t flags, uint8_t leve
 {
 	struct mitem *it = &sysm.it[sysm.n++];
 	memset(it, 0, sizeof *it);
-	if (text) { size_t l = strlen(text); if (l > 31) { l = 31; while (l && ((uint8_t)text[l] & 0xC0) == 0x80) l--; } memcpy(it->text, text, l); }
+	if (text) { size_t l = strlen(text); if (l > 63) { l = 63; while (l && ((uint8_t)text[l] & 0xC0) == 0x80) l--; } memcpy(it->text, text, l); }
 	it->id = id; it->flags = flags; it->level = level; it->src = icon;
 }
 static void sys_open(void)
@@ -2084,7 +2084,7 @@ static void dock_item(const char *text, uint32_t id, uint16_t flags)
 	struct mitem *it = &dockm.it[dockm.n++];
 	memset(it, 0, sizeof *it);
 	size_t l = strlen(text);
-	if (l > 31) { l = 31; while (l && ((uint8_t)text[l] & 0xC0) == 0x80) l--; }   /* a whole character */
+	if (l > 63) { l = 63; while (l && ((uint8_t)text[l] & 0xC0) == 0x80) l--; }   /* a whole character */
 	memcpy(it->text, text, l);
 	it->id = id; it->flags = flags; it->level = 1;
 }
@@ -2250,7 +2250,7 @@ static int32_t menu_pack(const struct mv_menu_item *items, uint32_t n, struct mi
 		if (sep) continue;
 		d->src = s->level ? s->icon : 0;   /* a title has none */
 		size_t l = strlen(s->text);
-		if (l > 31) { l = 31; while (l && ((uint8_t)s->text[l] & 0xC0) == 0x80) l--; }   /* a whole character */
+		if (l > 63) { l = 63; while (l && ((uint8_t)s->text[l] & 0xC0) == 0x80) l--; }   /* a whole character */
 		memcpy(d->text, s->text, l);
 		d->text[l] = 0;
 	}

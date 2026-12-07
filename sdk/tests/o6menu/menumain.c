@@ -125,13 +125,13 @@ static int32_t cmd(int what, int32_t a, int32_t b)
 static void hex_of(const char *s, char *out)
 {
 	int k = 0;
-	for (; *s && k < 120; s++) k += snprintf(out + k, 4, "%02X", (uint8_t)*s);
+	for (; *s && k < 200; s++) k += snprintf(out + k, 4, "%02X", (uint8_t)*s);
 	out[k] = 0;
 	if (!k) { out[0] = '-'; out[1] = 0; }
 }
 static void item_lines(const char *tag, const struct mv_menu_item *m, int n)
 {
-	char h[130];
+	char h[210];
 	for (int k = 0; k < n; k++) {
 		hex_of(m[k].text ? m[k].text : "", h);
 		int q = m[k].icon ? (int)((m[k].icon - icons[0]) / 256) + 1 : 0;
@@ -164,7 +164,7 @@ int32_t k_init_task(void *arg)
 	item_lines("MENUITEM", bar, NB);
 	item_lines("CTXITEM", ctx, NC);
 	say("DESKCLOCK 09:30\nDESKDOCK 1\n");
-	char h[130];
+	char h[210];
 	hex_of("Программы", h);
 	say("DESKBAR %s\n", h);
 	cmd(C_RECT, 0, 0);

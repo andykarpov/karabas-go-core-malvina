@@ -95,7 +95,7 @@ static int term_wait(int want)          /* a terminal's window there (1) / gone 
 }
 static const char *slurp(const char *p)
 {
-	static char b[64];
+	static char b[256];
 	int32_t fd = mv_open(p, MV_O_RDONLY, 0), n = fd < 0 ? 0 : mv_read(fd, b, sizeof b - 1);
 	if (fd >= 0) mv_close(fd);
 	b[n > 0 ? n : 0] = 0;
@@ -162,12 +162,17 @@ static int title_is(mv_tid_t p, const char *t, int ms)   /* within ms */
 	return 0;
 }
 static int alert1(void) { return ALERT(); }
+#include "os/mvx2info.h"
+int __mv_wm_titled(const char *t);
+static int two_ctx(void) { return __mv_wm_titled("Файлы — /ram/ctx") == 2; }   /* Files and the "Блокнот" (Files' code) */
+static int chooser(void) { return windows(400, 262); }   /* «Чем открыть»: 398 x 236 and its frame */
+static void open_cfg_put(const char *s) { mv_mkdir("/disk/System/Settings", 0755); put_file("/disk/System/Settings/open.cfg", s); }
 int __mv_wm_titled(const char *t);
 static int files2(void) { return __mv_wm_titled("Файлы — /ram/ctx/d"); }
 static int in_d(void) { return there("/ram/ctx/d/f.txt"); }
 /* OS-API 61 п: a context menu on layer 0 (a tooltip there is lower) */
 int __mv_wm_menu_open(void);
-static int menu_h(void) { return __mv_wm_menu_open() == 2 && (__mv_wm_hw[0].ctrl & 1) ? __mv_wm_hw[0].h : 0; }
+static int menu_h(void) { return __mv_wm_menu_open() == 2 && (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw[0].w < 400 ? __mv_wm_hw[0].h : 0; }   /* on its layer by then */
 static int menu_wait(int want) { for (int k = 0; k < 300; k++) { if ((menu_h() > 0) == want) return 1; quiet(10); } return 0; }
 static void rclick(int x, int y) { point(cx + x, cy + y, 2); point(cx + x, cy + y, 0); }   /* in Files' content */
 static void menu_pick(int y) { int x = __mv_wm_hw[0].x + 40, yy = __mv_wm_hw[0].y + y; point(x, yy, 0); quiet(60); point(x, yy, 1); point(x, yy, 0); quiet(200); }   /* y: the item's middle */
@@ -677,11 +682,11 @@ int32_t k_init_task(void *arg)
 	go_path("/ram/ctx");                    /* 0 d, 1 f.txt */
 	mv_clip_put("files", "", 0);
 	rclick(300, 64 + 20 * 1 + 10);
-	check("the right button on a file: its menu (9 rows: 176 high)", menu_wait(1) ? menu_h() : 0, 176);
+	check("the right button on a file: its menu (10 rows: 200 high)", menu_wait(1) ? menu_h() : 0, 200);
 	point(790, 300, 0); quiet(200);
 	say("EMU SHOTS 1 x1\n");
 	quiet(100);
-	menu_pick(4 + 24 + 8 + 24 + 12);        /* Открыть, -, Вырезать, Копировать */
+	menu_pick(4 + 24 * 2 + 8 + 24 + 12);    /* Открыть, с помощью, -, Вырезать, Копировать */
 	char cb[64];
 	int32_t cn = mv_clip_get("files", cb, sizeof cb - 1);
 	cb[cn > 0 && cn < 64 ? cn : 0] = 0;
@@ -711,12 +716,94 @@ int32_t k_init_task(void *arg)
 	check("  Esc: closed", menu_wait(0), 1);
 	rclick(300, 64 + 10);
 	menu_wait(1);
-	menu_pick(4 + 24 + 12);                 /* В новом окне */
-	check("«В новом окне»: a second Files", wait_for(files2, 1, 5000), 1);
+	menu_pick(4 + 24 + 12);                 /* Открыть в новом окне */
+	check("«Открыть в новом окне»: a second Files", wait_for(files2, 1, 5000), 1);
 	quiet(500);
 	keys("224 26 26u 224u");                /* Ctrl+W: that one */
 	check("  Ctrl+W: one again", wait_for(files2, 0, 5000), 1);
 	files_focused();
+
+	/* OS-API 61 р: who opens what (sketch o6-files-openwith.png) */
+	char ob[300];
+	check_s("mvx2_opens: Terminal's", mvx2_opens("/disk/Programs/Terminal.mvx", ob, sizeof ob) > 0 ? ob : "?", "txt md cfg log ini c h:show lua sh:run");
+	check("  Files' none: 0", mvx2_opens("/disk/Programs/Files.mvx", ob, sizeof ob), 0);
+	check("  not a program: MV_ENOEXEC", mvx2_opens("/ram/ctx/d/f.txt", ob, sizeof ob), MV_ENOEXEC);
+	const char *o = "txt md cfg log ini c h:show lua sh:run";
+	check("mvx2_verb: txt show, LUA run, H show, bin / tx / t / empty none",
+	      !strcmp(mvx2_verb(o, "txt"), "show") && !strcmp(mvx2_verb(o, "LUA"), "run") && !strcmp(mvx2_verb(o, "H"), "show")
+	      && !mvx2_verb(o, "bin") && !mvx2_verb(o, "tx") && !mvx2_verb(o, "t") && !mvx2_verb(o, ""), 1);
+	rclick(300, 64 + 20 * 1 + 10);          /* f.txt: only Terminal says txt */
+	menu_wait(1);
+	menu_pick(4 + 24 + 12);                 /* Открыть с помощью */
+	quiet(300);
+	check("  «Открыть с помощью ▸»: Terminal, a line, «Выбрать…» (96 high)", menu_h(), 96);
+	menu_pick(4 + 24 + 8 + 12);             /* Терминал — показать */
+	check("  Terminal — показать: it shows f.txt", term_wait(1), 1);
+	quiet(1000);
+	keys("40 40u");
+	term_wait(0);
+	files_focused();
+	mv_rename("/disk/System/Notes.mvx", "/disk/Programs/Notes.mvx");   /* a "Блокнот": txt md:open (Files' code) */
+	rclick(300, 64 + 20 * 1 + 10);
+	menu_wait(1);
+	menu_pick(4 + 24 + 12);
+	quiet(300);
+	check("a Блокнот added (no restart): two programs (120 high)", menu_h(), 120);
+	point(790, 300, 0); quiet(200);
+	say("EMU SHOTS 1 x4\n");
+	quiet(100);
+	keys("41 41u");
+	menu_wait(0);
+	quiet(200);
+	row(1);
+	keys("40 40u");                         /* Enter: the default, Блокнот (first by name): mv_app_open(path) */
+	check("  Enter: Блокнот opens it (its window on f.txt's folder)", wait_for(two_ctx, 1, 5000), 1);
+	quiet(500);
+	keys("224 26 26u 224u");                /* Ctrl+W: that one */
+	check("  (closed)", wait_for(two_ctx, 0, 5000), 1);
+	files_focused();
+	open_cfg_put("md = /disk/Programs/Notes.mvx\n");   /* another type's line: kept */
+	rclick(300, 64 + 20 * 1 + 10);
+	menu_wait(1);
+	menu_pick(4 + 24 + 12);
+	quiet(300);
+	menu_pick(4 + 24 + 8 + 48 + 8 + 12);    /* Выбрать по умолчанию… */
+	check("«Выбрать по умолчанию…»: «Чем открыть»", wait_for(chooser, 1, 3000), 1);
+	quiet(300);
+	point(790, 300, 0); quiet(200);
+	say("EMU SHOTS 1 x5\n");
+	quiet(100);
+	keys("81 81u 43 43u 44 44u 40 40u");     /* Down: Терминал, Tab, Space: the check box, Enter: Открыть */
+	check("  Терминал, «Всегда»: it shows f.txt", term_wait(1) && !chooser(), 1);
+	check_s("  open.cfg written, md's line kept", slurp("/disk/System/Settings/open.cfg"), "md = /disk/Programs/Notes.mvx\ntxt = /disk/Programs/Terminal.mvx\n");
+	quiet(1000);
+	keys("40 40u");
+	term_wait(0);
+	files_focused();
+	row(1);
+	keys("40 40u");
+	check("  Enter now: Терминал (open.cfg's)", term_wait(1) && !two_ctx(), 1);
+	quiet(1000);
+	keys("40 40u");
+	term_wait(0);
+	files_focused();
+	open_cfg_put("md = /disk/Programs/Notes.mvx\ntxt = /disk/Programs/Gone.mvx\n");
+	rclick(300, 64 + 20 * 1 + 10);
+	menu_wait(1);
+	menu_pick(4 + 24 + 12);
+	quiet(300);
+	menu_pick(4 + 24 + 8 + 48 + 8 + 12);
+	wait_for(chooser, 1, 3000);
+	quiet(300);
+	keys("40 40u");                         /* open.cfg's program gone: Блокнот again, first; Enter on the list: Открыть, not kept */
+	check("  a gone program in open.cfg: the first again (Блокнот), not kept", wait_for(two_ctx, 1, 5000) && !chooser(), 1);
+	check_s("  open.cfg as it was", slurp("/disk/System/Settings/open.cfg"), "md = /disk/Programs/Notes.mvx\ntxt = /disk/Programs/Gone.mvx\n");
+	quiet(500);
+	keys("224 26 26u 224u");
+	wait_for(two_ctx, 0, 5000);
+	files_focused();
+	mv_unlink("/disk/System/Settings/open.cfg");
+	mv_rename("/disk/Programs/Notes.mvx", "/disk/System/Notes.mvx");
 	go_path("/disk");
 	title_is(files, "Файлы — /disk", 2000);
 

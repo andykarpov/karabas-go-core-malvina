@@ -120,7 +120,7 @@ def main():
         if not p:
             continue
         if p[0] in ('MENUITEM', 'CTXITEM'):
-            raw = b'' if p[6] == '-' else MC.cut31(bytes.fromhex(p[6]))
+            raw = b'' if p[6] == '-' else MC.cut63(bytes.fromhex(p[6]))
             (items if p[0] == 'MENUITEM' else ctx).append((int(p[1]), int(p[2]), int(p[3]), int(p[4]), int(p[5]), raw))
             (ic_items if p[0] == 'MENUITEM' else ic_ctx).append(int(p[7]))
         elif p[0] in ('DESKCLOCK', 'DESKBAR', 'DESKDOCK'):
