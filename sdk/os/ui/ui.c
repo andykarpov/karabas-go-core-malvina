@@ -7,6 +7,7 @@
  * actions back; an element is drawn again only when it changes. */
 #include <stdint.h>
 #include <string.h>
+#include <stddef.h>
 #include "exec.h"
 #include "ui.h"
 #include "wm.h"
@@ -68,6 +69,7 @@ struct el {
 	struct ucol { char *title; int32_t width; uint32_t flags; } *cols;   /* a table's columns */
 	int32_t ncols;
 	uint8_t *mk;                    /* OS-API 61 с: MV_UI_MULTI's selected rows, a bit each (anchor: the range's other end) */
+	int32_t min;                    /* a number field's range: min..max */
 };
 
 struct alert {
@@ -258,6 +260,37 @@ static void field_scroll(mv_ui_t *u, struct el *e)
 	int32_t tw = twidth(u->r13, e->text, -1);
 	if (e->scroll > 0 && tw - e->scroll < room) e->scroll = tw > room ? tw - room : 0;
 	if (e->scroll < 0) e->scroll = 0;
+}
+#define TEXTUAL(e) ((e)->kind == MV_UI_FIELD || (e)->kind == MV_UI_NUMBER)
+#define NB_W 16                         /* a number field's ▲▼ column */
+/* a number field (OS-API 61, О6.3): its text from its value, with zeros to max's digits ("07" of 0..59, "2026") */
+static void num_text(struct el *e)
+{
+	int32_t v = e->value, a = v < 0 ? -v : v, m = e->max < 0 ? -e->max : e->max, d = 1, n = 0;
+	while (m >= 10) { m /= 10; d++; }
+	char b[16];
+	do { b[n++] = (char)('0' + a % 10); a /= 10; } while (a || n < d);
+	if (v < 0) b[n++] = '-';
+	for (int32_t k = 0; k < n; k++) e->text[k] = b[n - 1 - k];
+	e->text[n] = 0;
+	e->cur = e->anchor = n;
+	e->scroll = 0;
+}
+static int32_t num_clamp(const struct el *e, int32_t v) { return v < e->min ? e->min : v > e->max ? e->max : v; }
+static int32_t num_digits(const struct el *e) { int32_t m = e->max > -e->min ? e->max : -e->min, d = 1; while (m >= 10) { m /= 10; d++; } return d; }
+/* its text as typed: the value when it is a number in min..max (1), else as before (0) */
+static int num_parse(struct el *e)
+{
+	const char *p = e->text;
+	int neg = *p == '-';
+	if (neg) p++;
+	if (!*p) return 0;
+	int32_t v = 0;
+	for (; *p; p++) v = v * 10 + (*p - '0');
+	if (neg) v = -v;
+	if (v < e->min || v > e->max || v == e->value) return 0;
+	e->value = v;
+	return 1;
 }
 
 /* a scroll bar (an element's, a list's own): its place, value, range, page, the arrows' step */
@@ -451,6 +484,34 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 		clip(u, &in);
 		int32_t tx = e->x + 6 - e->scroll;
 		if (!e->text[0] && e->hint && !foc) text(u, u->r13, tx, e->y + 17, e->hint, -1, UI_OFF);
+		int32_t a0 = e->cur < e->anchor ? e->cur : e->anchor, a1 = e->cur < e->anchor ? e->anchor : e->cur;
+		if (foc && a1 > a0) {
+			int32_t x0 = tx + twidth(u->r13, e->text, a0), x1 = tx + twidth(u->r13, e->text, a1);
+			rect(u, x0, e->y + 4, x1 - x0, 16, UI_SEL);
+		}
+		text(u, u->r13, tx, e->y + 17, e->text, -1, off ? UI_OFF : UI_TEXT);
+		if (foc && a1 == a0) rect(u, tx + twidth(u->r13, e->text, e->cur) + 1, e->y + 5, 1, 15, UI_TEXT);
+		break;
+	}
+	case MV_UI_NUMBER: {                    /* OS-API 61, О6.3: a field and ▲▼ on its right (the sketch o6-settings-pages.png) */
+		rect(u, e->x, e->y, e->w, e->h, off ? UI_OFF_BG : UI_FIELD);
+		frame(u, e->x, e->y, e->w, e->h, foc ? UI_ACC : off ? UI_OFF_LINE : UI_LINE, 0);
+		if (foc) frame(u, e->x - 1, e->y - 1, e->w + 2, e->h + 2, UI_HALO, 1);
+		int32_t bx = e->x + e->w - NB_W, hh = (e->h - 2) / 2;
+		rect(u, bx, e->y + 1, NB_W - 1, e->h - 2, UI_TRACK);
+		rect(u, bx, e->y + 1, 1, e->h - 2, UI_TRACK_EDGE);
+		int idx = (int)(e - u->e);
+		for (int p = 1; p <= 2; p++) {
+			int32_t py = p == 1 ? e->y + 1 : e->y + 1 + hh;
+			if (u->ar_pr == idx && u->ar_pp == p) rect(u, bx + 1, py, NB_W - 2, hh, UI_PR_TOP);
+			mv_rect_t half = { (int16_t)(bx + 1), (int16_t)py, (int16_t)(NB_W - 2), (int16_t)hh };
+			clip(u, &half);
+			mark(u, bx, py + hh / 2 - 8, M_AR + 16 * (p - 1), 16, off ? UI_OFF : UI_ARROW);
+			clip(u, &a);
+		}
+		mv_rect_t in = { (int16_t)(e->x + 1), (int16_t)(e->y + 1), (int16_t)(e->w - 2 - NB_W), (int16_t)(e->h - 2) };
+		clip(u, &in);
+		int32_t tx = e->x + 6;
 		int32_t a0 = e->cur < e->anchor ? e->cur : e->anchor, a1 = e->cur < e->anchor ? e->anchor : e->cur;
 		if (foc && a1 > a0) {
 			int32_t x0 = tx + twidth(u->r13, e->text, a0), x1 = tx + twidth(u->r13, e->text, a1);
@@ -749,26 +810,29 @@ static struct el *get(mv_ui_t *u, int32_t id) { return u && id >= 1 && id <= u->
 
 int32_t mv_ui_add(mv_ui_t *u, const struct mv_ui_item *it)
 {
-	if (!u || !it || it->size < sizeof *it || it->kind < MV_UI_LABEL || it->kind == 13 || it->kind > MV_UI_PROGRESS) return MV_EINVAL;   /* 13 (NUMBER): О6.3 */
+	if (!u || !it || it->size < offsetof(struct mv_ui_item, min) || it->kind < MV_UI_LABEL || it->kind > MV_UI_PROGRESS) return MV_EINVAL;   /* min: О6.3 (an older size: 0) */
+	int32_t min = it->size >= sizeof *it ? it->min : 0;
+	if (it->kind == MV_UI_NUMBER && min > it->max) return MV_EINVAL;
 	if (it->page && (it->tabs < 1 || it->tabs > u->n || u->e[it->tabs - 1].kind != MV_UI_TABS)) return MV_EINVAL;
 	if (u->n >= EMAX) return MV_ENOMEM;
 	struct el *e = &u->e[u->n];
 	memset(e, 0, sizeof *e);
 	e->kind = it->kind; e->flags = it->flags;
 	e->x0 = it->x; e->y0 = it->y; e->w0 = it->w; e->h0 = it->h;
-	if (!e->h0) e->h0 = it->kind == MV_UI_BUTTON || it->kind == MV_UI_DROP ? BH : it->kind == MV_UI_FIELD ? FH :
+	if (!e->h0) e->h0 = it->kind == MV_UI_BUTTON || it->kind == MV_UI_DROP ? BH : TEXTUAL(it) ? FH :
 	                    it->kind == MV_UI_TABS ? TH : it->kind == MV_UI_SCROLL ? 100 : it->kind == MV_UI_PROGRESS ? 14 : 16;
 	if (it->kind == MV_UI_SCROLL && !e->w0) e->w0 = SB;
 	e->page = it->page; e->group = it->group; e->tabs = it->tabs;
 	e->max = it->kind == MV_UI_FIELD ? (it->max > 0 ? it->max : 255) : it->max;
 	e->pg = it->page_size;
-	e->text = sdup(it->text, it->kind == MV_UI_FIELD ? (uint32_t)e->max : 0);
+	e->text = it->kind == MV_UI_NUMBER ? zalloc(16) : sdup(it->text, it->kind == MV_UI_FIELD ? (uint32_t)e->max : 0);
 	e->hint = it->hint ? sdup(it->hint, 0) : 0;
 	if (!e->text || (it->hint && !e->hint)) { el_free(e); return MV_ENOMEM; }
 	e->value = it->value;
 	if (it->kind == MV_UI_LIST || it->kind == MV_UI_DROP || it->kind == MV_UI_GRID || it->kind == MV_UI_TABLE || it->kind == MV_UI_SIDE)
 		e->value = it->value < 0 ? -1 : it->value;
 	if (it->kind == MV_UI_PROGRESS) e->value = it->value < 0 ? 0 : it->value > it->max ? it->max : it->value;
+	if (it->kind == MV_UI_NUMBER) { e->min = min; e->value = num_clamp(e, it->value); num_text(e); }
 	if (it->kind == MV_UI_SIDE && !u->b11) { u->b11 = mv_font_open(0, 11, MV_FONT_BOLD); u->r11 = mv_font_open(0, 11, 0); }
 	if (it->kind == MV_UI_FIELD) e->cur = e->anchor = (int32_t)strlen(e->text);
 	e->last_row = -1;
@@ -798,6 +862,7 @@ static int32_t clampv(const struct el *e, int32_t v)
 	if (e->kind == MV_UI_PROGRESS) return v < 0 ? 0 : v > e->max ? e->max : v;
 	if (e->kind == MV_UI_TABS) return v < 0 ? 0 : v >= e->nrows ? (e->nrows ? e->nrows - 1 : 0) : v;
 	if (e->kind == MV_UI_SCROLL) return v < 0 ? 0 : v > e->max ? e->max : v;
+	if (e->kind == MV_UI_NUMBER) return num_clamp(e, v);
 	return v;
 }
 
@@ -810,6 +875,7 @@ mv_err_t mv_ui_set(mv_ui_t *u, int32_t id, int32_t value)
 	if (e->kind == MV_UI_RADIO && v) radio_on(u, id - 1);
 	e->value = v;
 	if (MULTI(e)) { mk_range(e, v, v); e->anchor = v; }   /* OS-API 61 с: only it */
+	if (e->kind == MV_UI_NUMBER) num_text(e);
 	if (LISTLIKE(e)) list_show(e);
 	if (e->kind == MV_UI_GRID) grid_show(e);
 	if (e->kind == MV_UI_TABS) mv_ui_draw(u);
@@ -821,7 +887,7 @@ int32_t mv_ui_get(mv_ui_t *u, int32_t id) { struct el *e = get(u, id); return e 
 mv_err_t mv_ui_text(mv_ui_t *u, int32_t id, const char *s)
 {
 	struct el *e = get(u, id);
-	if (!e || !s) return MV_EINVAL;
+	if (!e || !s || e->kind == MV_UI_NUMBER) return MV_EINVAL;   /* a number field: mv_ui_set */
 	if (e->kind != MV_UI_FIELD && e->text && !strcmp(e->text, s)) return 0;   /* the same: not drawn again (a progress window's
 	                                         * labels set 10 times a second blinked) */
 	char *t = sdup(s, e->kind == MV_UI_FIELD ? (uint32_t)e->max : 0);
@@ -891,10 +957,10 @@ static void set_focus(mv_ui_t *u, int i)
 	if (i == u->focus) return;
 	int was = u->focus;
 	u->focus = i;
-	if (was >= 0) { struct el *o = &u->e[was]; if (o->kind == MV_UI_FIELD) o->anchor = o->cur; redraw(u, was); }
+	if (was >= 0) { struct el *o = &u->e[was]; if (o->kind == MV_UI_FIELD) o->anchor = o->cur; if (o->kind == MV_UI_NUMBER) num_text(o); redraw(u, was); }   /* a number: as its value again */
 	if (i >= 0) {
 		struct el *e = &u->e[i];
-		if (e->kind == MV_UI_FIELD) { e->anchor = 0; e->cur = (int32_t)strlen(e->text); field_scroll(u, e); }   /* by the keyboard: all selected */
+		if (TEXTUAL(e)) { e->anchor = 0; e->cur = (int32_t)strlen(e->text); field_scroll(u, e); }   /* by the keyboard: all selected */
 		redraw(u, i);
 	}
 }
@@ -1207,6 +1273,7 @@ static int sel_all(mv_ui_t *u, struct el *e, int on)   /* all rows selected / no
 }
 
 /* a key for the focused element: 1 with an action in a, 0 taken, -1 not its */
+static int num_step(mv_ui_t *u, struct el *e, int32_t d, struct mv_ui_act *a);
 static int key_el(mv_ui_t *u, struct el *e, uint32_t k, uint32_t mods, struct mv_ui_act *a)
 {
 	int i = (int)(e - u->e), shift = (mods & MV_MOD_SHIFT) != 0;
@@ -1288,6 +1355,12 @@ static int key_el(mv_ui_t *u, struct el *e, uint32_t k, uint32_t mods, struct mv
 			mv_free(m);
 		}
 		return 0;
+	case MV_UI_NUMBER:
+		if (e->flags & MV_UI_OFF) return -1;
+		if (k == K_UP || k == K_DOWN) return num_step(u, e, k == K_UP ? 1 : -1, a);
+		if (k == K_PGUP || k == K_PGDN) return num_step(u, e, k == K_PGUP ? 10 : -10, a);
+		/* fall through */
+		__attribute__((fallthrough));
 	case MV_UI_FIELD: {
 		if (e->flags & MV_UI_OFF) return -1;
 		int32_t len = (int32_t)strlen(e->text), c = e->cur, ch = 0;
@@ -1306,8 +1379,9 @@ static int key_el(mv_ui_t *u, struct el *e, uint32_t k, uint32_t mods, struct mv
 			ch = 1;
 		} else return -1;
 		if (!ch) { e->cur = c; if (!shift) e->anchor = c; }
-		field_scroll(u, e);
+		if (e->kind == MV_UI_FIELD) field_scroll(u, e);
 		redraw(u, i);
+		if (e->kind == MV_UI_NUMBER) return ch && num_parse(e) ? act(a, i, MV_UI_CHANGE, e->value) : 0;
 		return ch ? act(a, i, MV_UI_EDIT, 0) : 0;
 	}
 	}
@@ -1315,6 +1389,18 @@ static int key_el(mv_ui_t *u, struct el *e, uint32_t k, uint32_t mods, struct mv
 }
 
 static void bar_press(mv_ui_t *u, struct el *e, int32_t x, int32_t y, struct mv_ui_act *a, int *r);
+/* a number field stepped (▲▼, the keys, the wheel): clamped, its text again all selected; MV_UI_CHANGE if it changed */
+static int num_step(mv_ui_t *u, struct el *e, int32_t d, struct mv_ui_act *a)
+{
+	int64_t w = (int64_t)e->value + d;
+	int32_t v = num_clamp(e, w < INT32_MIN ? INT32_MIN : w > INT32_MAX ? INT32_MAX : (int32_t)w);
+	int ch = v != e->value;
+	e->value = v;
+	num_text(e);
+	if (u->focus == (int)(e - u->e)) e->anchor = 0;
+	redraw(u, (int)(e - u->e));
+	return ch ? act(a, (int)(e - u->e), MV_UI_CHANGE, v) : 0;
+}
 /* OS-API 61 п: the right button on a list / table / grid: the row (cell) under it selected, the empty place: none;
  * MV_UI_CONTEXT at the pointer. Its scroll bar, a table's titles: nothing. */
 static int ctx_click(mv_ui_t *u, int i, int32_t x, int32_t y, struct mv_ui_act *a)
@@ -1450,7 +1536,10 @@ static void arrow_hover(mv_ui_t *u, int32_t x, int32_t y)
 {
 	int i = at(u, x, y), part = 0;
 	struct bar b;
-	if (i >= 0 && !(u->e[i].flags & MV_UI_OFF) && get_bar(&u->e[i], &b) && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) {
+	const struct el *e = i >= 0 ? &u->e[i] : 0;
+	if (e && e->kind == MV_UI_NUMBER) {
+		if (!(e->flags & MV_UI_OFF) && x >= e->x + e->w - NB_W) part = y < e->y + 1 + (e->h - 2) / 2 ? 1 : 2;
+	} else if (e && !(e->flags & MV_UI_OFF) && get_bar(&u->e[i], &b) && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) {
 		part = bar_part(&b, x, y);
 		if (part > 2) part = 0;
 	}
@@ -1585,6 +1674,7 @@ static int tick(mv_ui_t *u, struct mv_ui_act *a)
 	if (u->ar_hv != u->ar_pr || u->ar_hp != u->ar_pp) return 0;
 	struct el *e = &u->e[u->ar_pr];
 	struct bar b;
+	if (e->kind == MV_UI_NUMBER) return num_step(u, e, u->ar_pp == 1 ? 1 : -1, a);
 	if (!get_bar(e, &b)) return 0;
 	return bar_set(u, e, b.value + (u->ar_pp == 1 ? -b.step : b.step), a);
 }
@@ -1661,7 +1751,7 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 		int i = at(u, ev->x, ev->y);
 		if (i < 0 || (u->e[i].flags & MV_UI_OFF)) return 0;
 		struct el *e = &u->e[i];
-		int32_t hit = e->kind == MV_UI_FIELD ? field_hit(u, e, ev->x) : 0;   /* by the text as shown, before the focus moves it */
+		int32_t hit = TEXTUAL(e) ? field_hit(u, e, ev->x) : 0;   /* by the text as shown, before the focus moves it */
 		if (focusable(u, e)) set_focus(u, i);   /* a field: the place clicked below, not all selected */
 		switch (e->kind) {
 		case MV_UI_BUTTON: e->pressed = 1; e->hover = 1; u->press = i; u->hover = i; redraw(u, i); break;
@@ -1672,6 +1762,15 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 		case MV_UI_GRID: grid_click(u, e, ev->x, ev->y, ev->time_ms, ev->mods, a, &r); break;
 		case MV_UI_SCROLL: bar_press(u, e, ev->x, ev->y, a, &r); break;
 		case MV_UI_DROP: key_el(u, e, K_SPACE, 0, a); break;
+		case MV_UI_NUMBER:
+			if (ev->x >= e->x + e->w - NB_W) {   /* ▲▼: a step now, again while held (mv_ui_timeout) */
+				int part = ev->y < e->y + 1 + (e->h - 2) / 2 ? 1 : 2;
+				u->ar_pr = i; u->ar_pp = part; u->ar_hv = i; u->ar_hp = part;
+				u->ar_due = mv_time_us() + REP_FIRST;
+				r = num_step(u, e, part == 1 ? 1 : -1, a);
+				break;
+			}
+			__attribute__((fallthrough));   /* the text */
 		case MV_UI_FIELD:
 			e->cur = hit;
 			if (!(ev->mods & MV_MOD_SHIFT)) e->anchor = e->cur;
@@ -1714,13 +1813,26 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 		if (i < 0) return 0;
 		struct el *e = &u->e[i];
 		struct bar b;
+		if (e->kind == MV_UI_NUMBER && !(e->flags & MV_UI_OFF)) return num_step(u, e, ev->dy, a);   /* up: more */
 		if (e->flags & MV_UI_OFF || !get_bar(e, &b)) return 0;
 		return bar_set(u, e, b.value - ev->dy * (LISTLIKE(e) ? 3 : b.pg > 3 ? b.pg / 4 : 1), a);
 	}
 	case MV_EV_CHAR: {
 		if (u->focus < 0) return 0;
 		struct el *e = &u->e[u->focus];
-		if (e->kind != MV_UI_FIELD || (e->flags & MV_UI_OFF) || ev->ch < 0x20 || (ev->mods & (MV_MOD_CTRL | MV_MOD_GUI))) return 0;
+		if (!TEXTUAL(e) || (e->flags & MV_UI_OFF) || ev->ch < 0x20 || (ev->mods & (MV_MOD_CTRL | MV_MOD_GUI))) return 0;
+		if (e->kind == MV_UI_NUMBER) {  /* digits, '-' first when min < 0; no more than max's digits */
+			sel_cut(e);
+			int32_t len = (int32_t)strlen(e->text), digs = len - (e->text[0] == '-');
+			int ok = (ev->ch >= '0' && ev->ch <= '9' && digs < num_digits(e)) || (ev->ch == '-' && e->min < 0 && e->cur == 0 && e->text[0] != '-');
+			if (ok) {
+				memmove(e->text + e->cur + 1, e->text + e->cur, (size_t)(len - e->cur + 1));
+				e->text[e->cur++] = (char)ev->ch;
+				e->anchor = e->cur;
+			}
+			redraw(u, u->focus);
+			return ok && num_parse(e) ? act(a, u->focus, MV_UI_CHANGE, e->value) : 0;
+		}
 		char b[4];
 		uint32_t c = ev->ch;
 		int32_t n = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
@@ -1747,6 +1859,7 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 			int x = key_el(u, &u->e[u->focus], k, ev->mods, a);
 			if (x >= 0) return x;
 		}
+		if (k == K_ENTER && u->focus >= 0 && u->e[u->focus].kind == MV_UI_NUMBER) { num_text(&u->e[u->focus]); u->e[u->focus].anchor = 0; redraw(u, u->focus); }   /* as its value again */
 		if (k == K_ENTER || k == K_ESC) {
 			int i = find_flag(u, k == K_ENTER ? MV_UI_DEFAULT : MV_UI_CANCEL);
 			if (i >= 0) return act(a, i, MV_UI_PRESS, 0);

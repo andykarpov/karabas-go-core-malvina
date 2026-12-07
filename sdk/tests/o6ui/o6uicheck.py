@@ -23,7 +23,8 @@ import uicheck as UC  # noqa: E402
 from mvfdraw import font  # noqa: E402
 import deskcheck as DK  # noqa: E402
 
-TABLE, GRID, SIDE, PROGRESS = 10, 11, 12, 14
+TABLE, GRID, SIDE, NUMBER, PROGRESS = 10, 11, 12, 13, 14
+NB_W = 16                 # a number field's ▲▼ column
 MULTI = 0x0200                          # OS-API 61 с
 HEAD, ROWOFF = 1, 2
 C_RIGHT, C_UP, C_DOWN = 1, 2, 4
@@ -121,9 +122,39 @@ def draw(C, MK, F, els, ext, focus, active, ww, wh):
     return S
 
 
+def number(S, C, MK, F, e, foc):
+    off = e.flags & 0x10
+    x, y, w, h = e.x, e.y, e.w, e.h
+    S.set_clip(None)
+    S.rect(x, y, w, h, C['OFF_BG'] if off else C['FIELD'])
+    S.frame(x, y, w, h, C['ACC'] if foc else C['OFF_LINE'] if off else C['LINE'], 0)
+    if foc:
+        S.frame(x - 1, y - 1, w + 2, h + 2, C['HALO'], 1)
+    bx, hh = x + w - NB_W, (h - 2) // 2
+    S.rect(bx, y + 1, NB_W - 1, h - 2, C['TRACK'])
+    S.rect(bx, y + 1, 1, h - 2, C['TRACK_EDGE'])
+    for p, m in ((1, 'ar_up'), (2, 'ar_down')):
+        py = y + 1 if p == 1 else y + 1 + hh
+        S.set_clip((bx + 1, py, NB_W - 2, hh))
+        S.mark(MK[m], bx, py + hh // 2 - 8, C['OFF'] if off else C['ARROW'])
+    S.set_clip((x + 1, y + 1, w - 2 - NB_W, h - 2))
+    tx = x + 6
+    a0, a1 = min(e.cur, e.anchor), max(e.cur, e.anchor)
+    if foc and a1 > a0:
+        x0, x1 = tx + UC.width(F['r13'], e.text[:a0]), tx + UC.width(F['r13'], e.text[:a1])
+        S.rect(x0, y + 4, x1 - x0, 16, C['SEL'])
+    S.text(F['r13'], tx, y + 17, e.text, C['OFF'] if off else C['TEXT'])
+    if foc and a1 == a0:
+        S.rect(tx + UC.width(F['r13'], e.text[:e.cur]) + 1, y + 5, 1, 15, C['TEXT'])
+    S.set_clip(None)
+
+
 def draw_into(S, C, MK, F, els, ext, focus, active, icon=icon):
     """the elements of kinds TABLE .. PROGRESS of els (others skipped) into S; icon(side, k): the k-th icon"""
     for e in els:
+        if e.kind == NUMBER and e.shown:     # OS-API 61, О6.3: a field and ▲▼ on its right
+            number(S, C, MK, F, e, active and focus == e.i)
+            continue
         if e.kind not in (TABLE, GRID, SIDE, PROGRESS) or not e.shown:
             continue
         x, y, w, h = e.x, e.y, e.w, e.h
@@ -286,7 +317,15 @@ def main():
         print('o6uicheck: %d shots' % len(shots))
         sys.exit(1)
     bad = tips = 0
-    for sh in shots:
+    for sh in shots:                    # a number field not in focus: its value with zeros to max's digits
+        for e in sh['els']:
+            want = (('-' if e.value < 0 else '') + str(abs(e.value)).zfill(len(str(e.max)))).encode()   # (the test's: max has the most digits)
+            if e.kind == NUMBER and e.i != sh['focus'] and e.text != want:
+                print('o6uicheck: %s: number field %d shows %r, want %r' % (sh['name'], e.i, e.text, want))
+                bad += 1
+            if e.kind == NUMBER and len(e.text.lstrip(b'-')) > len(str(e.max)):   # typed: no more than max's digits
+                print('o6uicheck: %s: number field %d typed %r: more digits than %d' % (sh['name'], e.i, e.text, e.max))
+                bad += 1
         x, y, w, h = sh['at']
         S = draw(C, MK, F, sh['els'], sh['ext'], sh['focus'], sh['active'], w, h)
         if 'tip' in sh:                 # the tooltip over it, as the Dock's: 20 high, the text 12 px at 6, 14

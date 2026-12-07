@@ -6,6 +6,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <stddef.h>
 #include "exec.h"
 #include "dos.h"
 #include "gfx.h"
@@ -46,7 +47,7 @@ static void point(int x, int y, int buttons, int wheel)
 }
 
 /* ---------------------------------------------------------------- the program */
-enum { C_DUMP = 1, C_FOCUS, C_GET, C_SET, C_ROWS0, C_SORTDOWN, C_RECT, C_FREE, C_BADICONS, C_BADCOLS, C_BADKIND, C_MARKED, C_MARK };
+enum { C_DUMP = 1, C_FOCUS, C_GET, C_SET, C_ROWS0, C_SORTDOWN, C_RECT, C_FREE, C_BADICONS, C_BADCOLS, C_BADKIND, C_MARKED, C_MARK, C_NUMBERS };
 #define LOGN 64
 struct act { int16_t id; uint8_t what; int32_t value; };
 static struct {
@@ -171,9 +172,26 @@ static int32_t prog(void *arg)
 			P.res = mv_ui_columns(P.u, TABLE, c9, 9);
 			break;
 		}
-		case C_BADKIND: {
-			struct mv_ui_item it = { sizeof it, 13, 0, 0, 0, 50, 20, 0, 0, 0, "", 0, 0, 0, 0 };
+		case C_BADKIND: {               /* a number field: min over max */
+			struct mv_ui_item it = { sizeof it, MV_UI_NUMBER, 0, 0, 0, 50, 0, 0, 0, 0, "", 0, 5, 4, 0, 5 };
 			P.res = mv_ui_add(P.u, &it);
+			break;
+		}
+		case C_NUMBERS: {               /* OS-API 61, О6.3: the window anew, number fields only */
+			mv_ui_free(P.u);
+			P.u = mv_ui_new(P.win);
+			struct mv_ui_item it[] = {
+				{ sizeof it[0], MV_UI_NUMBER, 0, 20, 20, 50, 0, 0, 0, 0, "", 0, 7, 23, 0, 0 },     /* hours */
+				{ sizeof it[0], MV_UI_NUMBER, 0, 80, 20, 50, 0, 0, 0, 0, "", 0, 0, 59, 0, 0 },     /* minutes */
+				{ sizeof it[0], MV_UI_NUMBER, 0, 140, 20, 70, 0, 0, 0, 0, "", 0, 2026, 2099, 0, 1980 },
+				{ sizeof it[0], MV_UI_NUMBER, 0, 220, 20, 56, 0, 0, 0, 0, "", 0, 3, 14, 0, -12 },
+				{ sizeof it[0], MV_UI_NUMBER, MV_UI_OFF, 286, 20, 50, 0, 0, 0, 0, "", 0, 99, 9, 0, 0 },   /* clamped to 9 */
+				{ offsetof(struct mv_ui_item, min), MV_UI_NUMBER, 0, 346, 20, 60, 0, 0, 0, 0, "", 0, -5, 100, 0, 0 },   /* an older size: min 0 */
+			};
+			P.res = 0;
+			for (int k = 0; k < 6; k++) if (mv_ui_add(P.u, &it[k]) != k + 1) P.res = -1 - k;
+			if (!P.res) P.res = mv_ui_text(P.u, 1, "5") == MV_EINVAL ? 0 : -10;
+			mv_ui_draw(P.u);
 			break;
 		}
 		case C_FREE:
@@ -254,7 +272,7 @@ int32_t k_init_task(void *arg)
 	cmd(C_RECT, 0, 0);
 	check("mv_ui_icons: a surface not 16 squares a row: MV_EINVAL", cmd(C_BADICONS, 0, 0), MV_EINVAL);
 	check("mv_ui_columns: 9 columns: MV_EINVAL", cmd(C_BADCOLS, 0, 0), MV_EINVAL);
-	check("mv_ui_add: kind 13 (NUMBER, О6.3): MV_EINVAL", cmd(C_BADKIND, 0, 0), MV_EINVAL);
+	check("mv_ui_add: a number field's min over its max: MV_EINVAL", cmd(C_BADKIND, 0, 0), MV_EINVAL);
 	shot("u1");
 
 	int f = P.n;
@@ -417,6 +435,49 @@ int32_t k_init_task(void *arg)
 	}
 	check("no rows: value -1", cmd(C_GET, TABLE, 0), -1);
 	shot("u3");
+
+	/* OS-API 61, О6.3: MV_UI_NUMBER */
+	check("number fields added (an older size too), mv_ui_text refused", cmd(C_NUMBERS, 0, 0), 0);
+	quiet(100);
+	check("  the value clamped to max at add", cmd(C_GET, 5, 0), 9);
+	check("  an older size: min 0 (-5 -> 0)", cmd(C_GET, 6, 0), 0);
+	shot("u9");
+	f = P.n; click(20 + 50 - 8, 20 + 5);
+	check("  ▲ clicked: 8 (MV_UI_CHANGE)", last(f, 1, MV_UI_CHANGE, 8) && cmd(C_GET, 1, 0) == 8, 1);
+	f = P.n; click(80 + 50 - 8, 20 + 18);
+	check("  ▼ at min: nothing", P.n == f && cmd(C_GET, 2, 0) == 0, 1);
+	point(P.in.x + 20 + 50 - 8, P.in.y + 20 + 18, 1, 0); quiet(800); point(P.in.x + 20 + 50 - 8, P.in.y + 20 + 18, 0, 0); settle();
+	{ int32_t v = cmd(C_GET, 1, 0); check("  ▼ held: it repeats (8 -> 0 .. 5)", v >= 0 && v <= 5, 1); }
+	f = P.n; point(P.in.x + 160, P.in.y + 30, 0, 1); settle();
+	check("  the wheel up: 2027", last(f, 3, MV_UI_CHANGE, 2027), 1);
+	f = P.n; point(P.in.x + 160, P.in.y + 30, 0, -1); point(P.in.x + 160, P.in.y + 30, 0, -1); settle();
+	check("  the wheel down twice: 2025", cmd(C_GET, 3, 0) == 2025 && P.n == f + 2, 1);
+	cmd(C_FOCUS, 4, 0);
+	f = P.n; keys("34 34u");                /* "5" over all selected */
+	check("  typed 5: 5", last(f, 4, MV_UI_CHANGE, 5), 1);
+	f = P.n; keys("82 82u");
+	check("  Up: 6", last(f, 4, MV_UI_CHANGE, 6), 1);
+	f = P.n; keys("78 78u");
+	check("  PgDn: -4", last(f, 4, MV_UI_CHANGE, -4), 1);
+	f = P.n; keys("78 78u");
+	check("  PgDn: clamped to -12", last(f, 4, MV_UI_CHANGE, -12), 1);
+	f = P.n; keys("45 45u 31 31u");          /* "-2" over all selected */
+	check("  typed -2: -2", last(f, 4, MV_UI_CHANGE, -2) && cmd(C_GET, 4, 0) == -2, 1);
+	f = P.n; keys("39 39u");                /* "-20": out of the range: kept -2 */
+	check("  typed -20: no action, -2 kept", P.n == f && cmd(C_GET, 4, 0) == -2, 1);
+	keys("39 39u");                         /* a third digit: refused */
+	cmd(C_FOCUS, 3, 0);
+	f = P.n; keys("42 42u 42u 42 42u 34 34u");   /* BS: all gone, then "5": not in the range */
+	check("  the year: typed 5: no action", P.n == f && cmd(C_GET, 3, 0) == 2025, 1);
+	keys("42 42u 4 4u");                    /* BS, a (refused) */
+	keys("30 30u 38 38u 38 38u 34 34u");    /* 1995 */
+	check("  the year typed 1995", cmd(C_GET, 3, 0), 1995);
+	keys("74 74u 81 81u");                  /* Home, Down: 1994, its text all selected */
+	check("  the year: Down: 1994", cmd(C_GET, 3, 0), 1994);
+	keys("77 77u 42 42u");                  /* End, BS: "199" shown, 1994 kept (no 199 in the range) */
+	keys("38 38u 38 38u");                  /* 9, 9: "1999", the second refused */
+	check("  the year typed 1999 (a fifth digit refused)", cmd(C_GET, 3, 0), 1999);
+	shot("u10");
 
 	cmd(C_FREE, 0, 0);
 	quiet(300);

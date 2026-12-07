@@ -22,6 +22,7 @@ typedef struct mv_ui mv_ui_t;
 #define MV_UI_GRID      11              /* OS-API 61: icons, their names under them (rows by mv_ui_rows, icons by mv_ui_icons:
                                          * cells for 32 or 48, by their side); value: the selected one, -1 none; Enter / a double click: MV_UI_ENTER */
 #define MV_UI_SIDE      12              /* OS-API 61: the side list: rows with a sub line, headings, grey rows not chosen; value: the chosen */
+#define MV_UI_NUMBER    13              /* OS-API 61, О6.3: a number field with ▲▼: value in min..max (shown with zeros to max's digits) */
 #define MV_UI_PROGRESS  14              /* OS-API 61: a progress bar: value of max */
 
 #define MV_UI_MARK_UP    1              /* OS-API 61 (л): a button's value: a triangle in it, before its text */
@@ -52,6 +53,7 @@ struct mv_ui_item {
 	int32_t value;                  /* the start value; a button: MV_UI_MARK_* (0: none) */
 	int32_t max;                    /* a scroll bar: 0..max; a field: bytes at most (0: 255) */
 	int32_t page_size;              /* a scroll bar: the thumb's share of max + page_size */
+	int32_t min;                    /* OS-API 61, О6.3: a number field's least value (an older size without it: 0) */
 };
 
 struct mv_ui_row {                      /* fixed (an array): OS-API 61, a row of a list / a grid (mv_ui_rows, copied) */

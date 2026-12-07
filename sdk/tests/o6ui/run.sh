@@ -20,9 +20,9 @@ passes() {   # $1 = .mvx: exactly one "O6UI END 0 WRONG", no WRONG line, the ker
 }
 
 rm -f -- "$O4/o6ui_frame.txt"
-passes "$O4/o6ui.mvx" || { grep -v ' ok$' "$O4/o6ui_out.txt" | grep -v '^EMU \|^UI'; cat "$O4/o6ui_frame.txt" 2>/dev/null; for k in 1 2 3 4 5 6 7 8; do cp "$T/u${k}_000.png" "$O4/o6ui_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6ui: FAILED"; exit 1; }
+passes "$O4/o6ui.mvx" || { grep -v ' ok$' "$O4/o6ui_out.txt" | grep -v '^EMU \|^UI'; cat "$O4/o6ui_frame.txt" 2>/dev/null; for k in 1 2 3 4 5 6 7 8 9 10; do cp "$T/u${k}_000.png" "$O4/o6ui_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6ui: FAILED"; exit 1; }
 grep -c ' ok$' "$O4/o6ui_out.txt" | sed 's/^/o6ui: /; s/$/ checks ok/'
-for k in 1 2 3 4 5 6 7 8; do cp "$T/u${k}_000.png" "$O4/o6ui_look$k.png"; done; echo "o6ui: frames to look at: $O4/o6ui_look1.png .. 8"
+for k in 1 2 3 4 5 6 7 8 9 10; do cp "$T/u${k}_000.png" "$O4/o6ui_look$k.png"; done; echo "o6ui: frames to look at: $O4/o6ui_look1.png .. 10"
 sed 's/^o6uicheck/o6ui/' "$O4/o6ui_frame.txt"
 
 [ -n "$O4_NO_MUTANTS" ] && exit 0
@@ -56,7 +56,7 @@ mutant "sub rows as tall as plain ones"       ui/ui.c 's/if (e->rsub \&\& e->rsu
 mutant "the progress not clamped"             ui/ui.c 's/if (e->kind == MV_UI_PROGRESS) return v < 0 ? 0 : v > e->max ? e->max : v;/(void)0;/'
 mutant "the progress fill full width"         ui/ui.c 's/(e->w - 4) \* e->value \/ e->max/(e->w - 4)/'
 mutant "columns accepted beyond 8"            ui/ui.c 's/(n \&\& !cols) || n > 8)/(n \&\& !cols) || n > 9)/'
-mutant "kind 13 accepted"                     ui/ui.c 's/it->kind == 13 || //'
+mutant "NUMBER: min over max accepted"        ui/ui.c 's/if (it->kind == MV_UI_NUMBER \&\& min > it->max) return MV_EINVAL;/(void)0;/'
 mutant "the tooltip at once"                  ui/ui.c 's/#define TIP_US 600000/#define TIP_US 0/'
 mutant "a tooltip for a whole name too"       ui/ui.c 's/return ew ? i << 20 | k << 4 : -1;/return i << 20 | k << 4;/'
 mutant "MULTI: Ctrl+click only adds"         ui/ui.c 's/mk_put(e, v, !marked(e, v)); e->anchor = v;/mk_put(e, v, 1); e->anchor = v;/'
@@ -77,4 +77,12 @@ mutant "no mark on a button"                  ui/ui.c 's/if (mk) { mark(u, lx,/i
 mutant "a button's mark: the wrong one"       ui/ui.c 's/M_AR + 16 \* (int)(e->value - 1)/M_AR + 16 * (int)(e->value \& 1)/'
 mutant "no tooltip on a button"               ui/ui.c 's/if (!e->hint || !e->hint\[0\]) return -1;/return -1;/'
 mutant "the side list not redrawn on the focus" ui/ui.c 's/for (int i = 0; i < u->n; i++) if (u->e\[i\].kind == MV_UI_SIDE \&\& i != u->focus) redraw(u, i);/(void)0;/'
+mutant "NUMBER: no zeros to max's digits"    ui/ui.c 's/} while (a || n < d);/} while (a);/'
+mutant "NUMBER: not clamped"                  ui/ui.c 's/return v < e->min ? e->min : v > e->max ? e->max : v; }/return v; }/'
+mutant "NUMBER: the wheel the other way"      ui/ui.c 's/return num_step(u, e, ev->dy, a);/return num_step(u, e, -ev->dy, a);/'
+mutant "NUMBER: no repeat while held"         ui/ui.c 's/if (e->kind == MV_UI_NUMBER) return num_step(u, e, u->ar_pp == 1 ? 1 : -1, a);/if (e->kind == MV_UI_NUMBER) return 0;/'
+mutant "NUMBER: any count of digits"          ui/ui.c 's/digs < num_digits(e))/1)/'
+mutant "NUMBER: PgUp \/ PgDn by 1"             ui/ui.c 's/k == K_PGUP ? 10 : -10/k == K_PGUP ? 1 : -1/'
+mutant "NUMBER: the text kept on leaving"     ui/ui.c 's/if (o->kind == MV_UI_NUMBER) num_text(o);/(void)0;/'
+mutant "NUMBER: a letter typed"               ui/ui.c "s/(ev->ch >= '0' \&\& ev->ch <= '9' \&\&/(ev->ch >= '0' \&\&/"
 echo "o6ui: $n mutants caught"
