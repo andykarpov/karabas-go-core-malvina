@@ -888,7 +888,7 @@ static void fonts_desk(void)
 static void text_at(mv_font_t *f, int32_t x, int32_t y, const char *s, mv_color_t c) { if (f) mv_text(base, f, x, y, s, -1, c); }
 static void icon_at(int row, int n, int32_t x, int32_t y) { mv_blend(base, x, y, icons, &(mv_rect_t){ 0, (int16_t)row, (int16_t)n, (int16_t)n }); }
 
-static int64_t now_s(void) { return mv_clock() + __mv_wm_clock_delta; }
+static int64_t now_s(void) { int64_t t = mv_clock() + __mv_wm_clock_delta; return t + mv_tz_offset(t); }   /* local: the zone only when the clock runs in UTC (О6.3) */
 static void bar_draw(void)              /* the top bar: the sign, the focused program's name, the layout, the clock */
 {
 	fonts_desk();
@@ -1390,6 +1390,7 @@ static int32_t app_send(const char *path, const char *arg)
 	return wins[i].owner;
 }
 mv_tid_t __mv_wm_app_sent;              /* the last process mv_app_open sent to (the tests) */
+int32_t __mv_wm_bar_minute(void) { return bar_minute; }   /* the top bar's clock: minutes since 1970, local (the tests) */
 int __mv_wm_menu_open(void) { return mopen; }   /* 0 none, 1 the bar's, 2 a context menu (the tests) */
 int __mv_wm_titled(const char *t)        /* windows with that title (the tests) */
 {

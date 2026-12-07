@@ -1,10 +1,10 @@
 #!/bin/bash
 # О6.3 o6settings: Settings.mvx («Настройки») on the fonts' disk with RU and UA keymaps (tests/o6settings/setmain.c);
 # its frames compared pixel by pixel (setcheck.py), then the same test against broken sources of Settings (each must fail).
-#   run.sh <build dir> <emulator> <kernel test .mvx> <Settings.mvx> <settings rebuild>
+#   run.sh <build dir> <emulator> <kernel test .mvx> <Settings.mvx> <settings rebuild> <cross> "<cflags>" "<ld>" "<objects>" "<libraries>"
 # <settings rebuild>: builds Settings.mvx from SET_SRC=<source> into SET_OUT=<path without .mvx> (make settings-mut)
 set -e
-O4=$1; EMU=$2; TEST=$3; APP=$4; REBUILD=$5
+O4=$1; EMU=$2; TEST=$3; APP=$4; REBUILD=$5; CROSS=$6; KCFLAGS=$7; LDCMD=$8; OBJS=$9; LIBS=${10}
 HERE=$(cd "$(dirname "$0")" && pwd)
 SDK=$HERE/../..
 T=$(mktemp -d)
@@ -12,7 +12,7 @@ trap 'rm -r -- "${T:?}"' EXIT
 export MTOOLS_SKIP_CHECK=1
 
 passes() {   # $1 = Settings.mvx: exactly one "O6SETTINGS END 0 WRONG", the kernel halts, no panic; the frames right
-	rm -f -- "$T"/*_000.png
+	rm -f -- "$T"/*_000.png "$O4/settings_frame.txt"
 	cp "$O4/font.img" "$T/disk.img"
 	mmd -i "$T/disk.img" ::System 2>/dev/null || true
 	mmd -i "$T/disk.img" ::System/Keymaps ::Programs
@@ -56,4 +56,18 @@ mutant "the zone's list and field swapped"    's/mv_ui_show(u, utc ? tz_d : tz_o
 mutant "no page title"                        's/	mv_text(s, b13, PX, 30, ptitle\[page\]/	if (0) mv_text(s, b13, PX, 30, ptitle[page]/'
 mutant "the side list does not switch"        's/{ show(a.value); continue; }/{ continue; }/'
 mutant "the clock fields never run"           's/{ shown_t = mv_clock(); time_show(); }/{ shown_t = mv_clock(); }/'
+n_os=0
+os_mutant() {   # $1 = what, $2 = sed script on os/wm/wm.c: the kernel test relinked with it
+	sed "$2" "$SDK/os/wm/wm.c" > "$T/wm.c"
+	cmp -s "$SDK/os/wm/wm.c" "$T/wm.c" && { echo "o6settings: mutation '$1' changed nothing"; exit 1; }
+	${CROSS}gcc -I"$SDK/os/wm" $KCFLAGS -Wno-error -w -I"$SDK/os/kernel" -c -o "$T/wm.o" "$T/wm.c" || { echo "o6settings: mutation '$1' does not build"; exit 1; }
+	local objs="" o
+	for o in $OBJS; do if [ "$(basename "$o")" = wm.o ]; then objs="$objs $T/wm.o"; else objs="$objs $o"; fi; done
+	$LDCMD -o "$T/k.elf" $objs $LIBS
+	python3 "$SDK/tools/mkmvx.py" "$T/k.elf" "$T/k.mvx" --cross "$CROSS" > /dev/null
+	local keep=$TEST; TEST=$T/k.mvx
+	if passes "$APP"; then TEST=$keep; echo "o6settings: mutation '$1' NOT caught"; exit 1; fi
+	TEST=$keep; n=$((n + 1))
+}
+os_mutant "wm's clock without the zone"       's/return t + mv_tz_offset(t); }   \/\* local: the zone/return t; }   \/* local: the zone/'
 echo "o6settings: $n mutants caught"

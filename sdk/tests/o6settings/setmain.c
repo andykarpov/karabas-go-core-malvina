@@ -25,6 +25,8 @@ extern int32_t __mv_wm_pointer[2];
 extern int __mv_wm_no_cursor;
 extern hw_win_t __mv_wm_hw[8];
 extern int32_t __mv_wm_clock_delta;
+int32_t __mv_wm_bar_minute(void);
+int __mv_wm_titled(const char *t);
 static int bad;
 static void say(const char *f, ...)
 {
@@ -154,6 +156,7 @@ int32_t k_init_task(void *arg)
 	mv_clock_set(T0 + 7200);                /* the fields run: 17:42 */
 	quiet(600);
 	shot("s3", "time 7 11 2026 17 42");
+	check("  the window's title: Настройки — Дата и время", __mv_wm_titled("Настройки — Дата и время"), 1);
 	click(330 + 44 - 8, 84 + 5);            /* the hour's ▲: 18, editing */
 	click(400, 96);                         /* the minutes typed: 05 */
 	keys("77 77u 42 42u 42 42u");
@@ -185,6 +188,7 @@ int32_t k_init_task(void *arg)
 	mv_clock_set(T0);
 	quiet(600);
 	shot("s5", "time 7 11 2026 18 42 utc");
+	check("  the top bar's clock local too: 18:42", (long)__mv_wm_bar_minute(), (long)((T0 + 3 * 3600) / 60));
 	click(330 + 44 - 8, 84 + 5);            /* the hour's ▲: 19:42 local, Установить: 16:42 UTC */
 	click(551, 96);
 	check("UTC+3: Установить 19:42: the clock 16:42 UTC", near(mv_clock(), T0 + 3600), 1);
@@ -194,6 +198,7 @@ int32_t k_init_task(void *arg)
 	/* О системе */
 	SIDE(2);
 	shot("s6", "about");
+	check("  the top bar's clock: the board's as it is (local) 16:42", (long)__mv_wm_bar_minute(), (long)((T0 + 3600) / 60));
 	check("  О системе: the program alive", __mv_alive(app), 1);
 	keys("224 26 26u 224u");                /* Ctrl+W */
 	for (int k = 0; k < 300 && set_at(); k++) quiet(10);
