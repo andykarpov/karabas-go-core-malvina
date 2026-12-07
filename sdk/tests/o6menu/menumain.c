@@ -207,6 +207,7 @@ int32_t k_init_task(void *arg)
 	check("  Esc: closed", menu_on(), 0);
 
 	/* the keys: up from the first wraps to the last, scrolled to it */
+	point(700, 300, 0);                     /* off the menu's place: a pointer left on its top arrow scrolls it up */
 	keys("67 67u");                         /* F10 (the keys: HID codes in decimal) */
 	keys("82 82u");
 	check("F10, Up: the last row lit, scrolled to the end", __mv_wm_menu_top, max);
