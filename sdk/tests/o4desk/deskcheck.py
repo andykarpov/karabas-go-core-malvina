@@ -98,7 +98,7 @@ def desk(ref, D, IC, fonts, val, titles=None):
     fill(ref, 0, 23, W, 1, D['BAR_LINE'])
     blend(ref, IC['logo'], 6, 2)
     bar = val['DESKBAR'][0]
-    text(ref, b13, 32, 17, b'' if bar == '-' else bytes.fromhex(bar), D['BAR_TEXT'], clip)
+    text(ref, b13, D['BAR_NAME_X'], 17, b'' if bar == '-' else bytes.fromhex(bar), D['BAR_TEXT'], clip)
     text(ref, b12, W - 88, 17, b'EN', D['BAR_LAYOUT'], clip)
     text(ref, r13, W - 56, 17, val['DESKCLOCK'][0].encode(), D['BAR_TEXT'], clip)
     if titles:

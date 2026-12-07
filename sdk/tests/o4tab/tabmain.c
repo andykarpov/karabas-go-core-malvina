@@ -214,7 +214,7 @@ static mv_font_t *b13, *r13;
 static int32_t title_x(int k, int32_t *w)   /* the bar's title k of A's menu (OS-API 50 / the sketch's layout) */
 {
 	static const char *t[3] = { "Файл", "Правка", "Вид" };
-	int32_t x = 32 + mv_text_width(b13, "Документы", -1) + 10;
+	int32_t x = 40 /* DESK_BAR_NAME_X */ + mv_text_width(b13, "Документы", -1) + 10;
 	for (int j = 0; j < k; j++) x += mv_text_width(r13, t[j], -1) + 16;
 	if (w) *w = mv_text_width(r13, t[k], -1) + 16;
 	return x;

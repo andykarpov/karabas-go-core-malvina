@@ -899,7 +899,7 @@ static void bar_draw(void)              /* the top bar: the sign, the focused pr
 	const char *name = "";
 	if (focus >= 0 && wins[focus].owner)
 		for (int k = 0; k < napps; k++) if (apps[k].proc == wins[focus].owner) name = apps[k].name;
-	text_at(tfont, 32, 17, name, DESK_BAR_TEXT);
+	text_at(tfont, DESK_BAR_NAME_X, 17, name, DESK_BAR_TEXT);
 	bar_titles();                   /* О4.7: its menu's titles */
 	char km[8] = "?";
 	mv_keymap_name((uint32_t)mv_keymap_current(), km, sizeof km);
@@ -1473,7 +1473,7 @@ static void bar_titles(void)            /* the bar's titles: drawn into base aft
 	if (s < 0 || !f_r13) return;
 	const char *name = "";
 	for (int k = 0; k < napps; k++) if (apps[k].proc == wins[focus].owner) name = apps[k].name;
-	int32_t x = 32 + (tfont ? mv_text_width(tfont, name, -1) : 0) + 10;
+	int32_t x = DESK_BAR_NAME_X + (tfont ? mv_text_width(tfont, name, -1) : 0) + 10;
 	const struct menu *m = wins[s].menu;
 	for (int k = 0; k < m->n && bar_tn < 8; k++) {
 		if (m->it[k].level) continue;

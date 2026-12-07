@@ -173,7 +173,7 @@ int32_t k_init_task(void *arg)
 	say("DECOWIN %d %d %d %d 1 1 0 FFF7F7F7 %s\n", out.x, out.y, out.w, out.h, h);
 
 	/* the bar's menu: taller than the screen - 573 high (to 4 above the bottom), scrolled */
-	int32_t tx = 32 + mv_text_width(mv_font_open(0, 13, MV_FONT_BOLD), "Программы", -1) + 10;
+	int32_t tx = 40 /* DESK_BAR_NAME_X */ + mv_text_width(mv_font_open(0, 13, MV_FONT_BOLD), "Программы", -1) + 10;
 	click(tx + 20, 12);
 	check("the bar's menu open: 573 high (the screen less the bar and 4), from row 23", menu_on() && __mv_wm_hw[0].y == 23 && __mv_wm_hw[0].h == 573, 1);
 	check("  its first row at the top", __mv_wm_menu_top, 0);

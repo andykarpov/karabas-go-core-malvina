@@ -214,7 +214,7 @@ def main():
         sys.exit(1)
     name = bytes.fromhex(val['DESKBAR'][0])
     titles = []                     # (x, w, item)
-    x = 32 + width(b13, name) + 10
+    x = D['BAR_NAME_X'] + width(b13, name) + 10
     for k, t in enumerate(items):
         if t[0]:
             continue
