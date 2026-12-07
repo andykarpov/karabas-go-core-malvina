@@ -2426,21 +2426,38 @@ static void gone(int i)
 
 /* the character of a key: locale's keymap (OS-API 59) */
 static uint32_t key_char(uint32_t k, uint32_t m) { return mv_key_char(k, m); }
+int32_t __mv_locale_load(void);         /* os/locale (О6.3) */
 
-/* Ctrl+Shift switches the keymap: both pressed and one let go with no other key between (so Ctrl+Shift+C / V
- * of the terminal do not) */
+/* the next keymap of those on (locale.cfg's "keymaps"; EN always) */
+static void keymap_next(void)
+{
+	struct mv_locale_cfg lc = { sizeof lc };
+	mv_locale_get(&lc);
+	int32_t n = mv_keymap_count(), c = mv_keymap_current();
+	for (int32_t k = 1; k <= n; k++) {
+		int32_t i = (c + k) % n;
+		if (lc.keymaps >> i & 1) { mv_keymap_select((uint32_t)i); break; }
+	}
+	bar_dirty = 1;
+}
+
+/* the switch of the setting (О6.3): Ctrl+Shift / Alt+Shift - both pressed and one let go with no other key between
+ * (so Ctrl+Shift+C / V of the terminal do not); Caps Lock - pressed (then it is no Caps Lock: key_event) */
 static int chord;
+uint32_t __mv_wm_keysw(void) { struct mv_locale_cfg lc = { sizeof lc }; return mv_locale_get(&lc) == 0 ? lc.keysw : MV_KEYSW_CTRL_SHIFT; }
 static void keymap_chord(uint32_t k, int up)
 {
-	int cs = k == 0xE0 || k == 0xE1 || k == 0xE4 || k == 0xE5;     /* the Ctrls and Shifts */
+	uint32_t sw = __mv_wm_keysw();
+	if (sw == MV_KEYSW_CAPS) { if (k == 0x39 && !up) keymap_next(); chord = 0; return; }
+	uint32_t m2 = sw == MV_KEYSW_ALT_SHIFT ? MV_MOD_ALT : MV_MOD_CTRL, no = sw == MV_KEYSW_ALT_SHIFT ? MV_MOD_CTRL | MV_MOD_GUI : MV_MOD_ALT | MV_MOD_GUI;
+	int cs = sw == MV_KEYSW_ALT_SHIFT ? k == 0xE2 || k == 0xE6 || k == 0xE1 || k == 0xE5 : k == 0xE0 || k == 0xE1 || k == 0xE4 || k == 0xE5;
 	if (!up) {
-		chord = cs && (mods & (MV_MOD_CTRL | MV_MOD_SHIFT)) == (MV_MOD_CTRL | MV_MOD_SHIFT) && !(mods & (MV_MOD_ALT | MV_MOD_GUI));
+		chord = cs && (mods & (m2 | MV_MOD_SHIFT)) == (m2 | MV_MOD_SHIFT) && !(mods & no);
 		return;
 	}
 	if (!chord || !cs) return;
 	chord = 0;
-	mv_keymap_select((uint32_t)(mv_keymap_current() + 1) % (uint32_t)mv_keymap_count());
-	bar_dirty = 1;
+	keymap_next();
 }
 
 static void key_event(uint16_t v)
@@ -2454,7 +2471,7 @@ static void key_event(uint16_t v)
 		if (up && !(keys[other >> 3] & (1u << (other & 7)))) mods &= ~b;
 		if (!up) mods |= b;
 	}
-	if (k == 0x39 && !up) mods ^= MV_MOD_CAPS;
+	if (k == 0x39 && !up && __mv_wm_keysw() != MV_KEYSW_CAPS) mods ^= MV_MOD_CAPS;
 	keymap_chord(k, up);
 	if (sw_key(k, up)) return;      /* О4.7: Alt+Tab */
 	if (up && (eaten[k >> 3] >> (k & 7) & 1)) { eaten[k >> 3] &= (uint8_t)~(1u << (k & 7)); return; }   /* О4.7: a key the menus took */
@@ -2806,6 +2823,7 @@ int32_t __mv_wm_start(void)
 	mv_tid_t t = mv_task_spawn(&sp);
 	if (t < 0) return t;
 	while (!wm_port && __mv_alive(t)) mv_sleep_us(1000);
+	if (wm_port) __mv_locale_load();        /* О6.3: the keymaps' files, locale.cfg (in the caller's task: dos calls) */
 	return wm_port ? 0 : MV_ENOMEM;
 }
 

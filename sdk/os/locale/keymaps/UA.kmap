@@ -1,0 +1,45 @@
+# Malvina OS keymap: Ukrainian ЙЦУКЕН as Windows' "Ukrainian (Enhanced)": і ї є in place of ы ъ э, ґ on \, ' on `
+name = UA
+title = українська (ЙЦУКЕН)
+# <HID usage hex> <char> <with Shift> [caps: Caps Lock turns its case]; the keys not here: as EN
+04 ф Ф caps
+05 и И caps
+06 с С caps
+07 в В caps
+08 у У caps
+09 а А caps
+0A п П caps
+0B р Р caps
+0C ш Ш caps
+0D о О caps
+0E л Л caps
+0F д Д caps
+10 ь Ь caps
+11 т Т caps
+12 щ Щ caps
+13 з З caps
+14 й Й caps
+15 к К caps
+16 і І caps
+17 е Е caps
+18 г Г caps
+19 м М caps
+1A ц Ц caps
+1B ч Ч caps
+1C н Н caps
+1D я Я caps
+1F 2 "
+20 3 №
+21 4 ;
+23 6 :
+24 7 ?
+2F х Х caps
+30 ї Ї caps
+31 ґ Ґ caps
+32 ґ Ґ caps
+33 ж Ж caps
+34 є Є caps
+35 ' ~
+36 б Б caps
+37 ю Ю caps
+38 . ,

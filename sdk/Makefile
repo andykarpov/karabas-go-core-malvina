@@ -408,7 +408,7 @@ $(KB)/locale.h: os/lib/locale.def tools/mklib.py
 	@python3 tools/mklib.py $< $(KB) --partial >/dev/null
 $(KB)/locale_table.o: $(KB)/locale.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/locale_table.S
-$(KB)/locale.o: os/locale/locale.c $(KHDR) $(KB)/locale.h
+$(KB)/locale.o: os/locale/locale.c $(KHDR) $(KB)/locale.h $(KB)/exec.h $(KB)/dos.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
 # dos's fs task (О3): FatFs with the OS's own ffconf.h (os/dos), in the kernel image
 DOSHDR  := os/dos/fs.h os/dos/ffconf.h $(FATFS)/ff.h $(FATFS)/diskio.h
@@ -898,7 +898,7 @@ $(O5M)/sessprog.mvx: $(O5MS)/sessprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(K
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O5M)/sessprog.o $<
 	$(O2LD) -o $(O5M)/sessprog.elf $(OP)/crt0.o $(O5M)/sessprog.o $(OPIMP)
 	python3 tools/mkmvx2.py $(O5M)/sessprog.elf $@ --name sessprog --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
-$(O5M)/disk.img: $(O5MS)/mkimg.sh $(O5M)/term.mvx $(O5M)/sessprog.mvx $(O5L)/lua.mvx $(O5S)/sh.mvx $(CMDMVX) $(wildcard fonts/*.mvf)
+$(O5M)/disk.img: $(O5MS)/mkimg.sh os/locale/keymaps/RU.kmap $(O5M)/term.mvx $(O5M)/sessprog.mvx $(O5L)/lua.mvx $(O5S)/sh.mvx $(CMDMVX) $(wildcard fonts/*.mvf)
 	$(O5MS)/mkimg.sh $@ fonts $(O5M)/term.mvx $(O5M)/sessprog.mvx $(O5L)/lua.mvx $(O5S)/sh.mvx $(CMDMVX)
 $(O5M)/o5term.mvx: $(O5MS)/termmain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h ld/mvx.ld $(KB)/locale.h
 	@mkdir -p $(O5M)
@@ -1180,6 +1180,17 @@ o6vol: $(O4)/o6vol.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) $(O6VS)/volcheck.py 
 	@$(O6VS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/volmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/font.img $(O3)/sd2a.img
 .PHONY: o6vol
+# О6.3 o6locale: the keymaps' files, locale.cfg, mv_locale_get / set, wm's switch (tests/o6locale)
+O6LS    := tests/o6locale
+$(O4)/o6locale.mvx: $(O6LS)/locmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/locale.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/locmain.o $(O6LS)/locmain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o6locale.elf $(KOBJ) $(O4)/locmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o6locale.elf $@ --cross $(CROSS) >/dev/null
+o6locale: $(O4)/o6locale.mvx $(O4)/font.img $(EMU) os/locale/keymaps/RU.kmap os/locale/keymaps/UA.kmap
+	@$(O6LS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/locmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o6locale
 # О6.1 o6sys: the menu at the sign, the programs of /disk/Programs (tests/o6sys)
 O6YS    := tests/o6sys
 $(O4)/o6sys.mvx: $(O6YS)/sysmain.c tests/o3fs/blobs.S $(O4)/tabpack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld

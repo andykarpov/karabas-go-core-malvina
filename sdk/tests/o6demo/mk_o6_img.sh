@@ -21,6 +21,7 @@ mcopy -i "$img" "$B/sdk/o4/icon_paint.mvx" ::Programs/Paint.mvx
 mcopy -i "$img" "$B/sdk/o4/icon_clock.mvx" ::Programs/Clock.mvx
 mcopy -i "$img" "$B/sdk/o4/apps.mvx" ::System/Apps.mvx
 mcopy -i "$img" "$B/sdk/o4/files.mvx" ::Programs/Files.mvx
+mcopy -i "$img" "$SDK/os/locale/keymaps/UA.kmap" ::System/Keymaps/   # О6.3 (RU: in o5term's disk)
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
 mkdir -p "$T/d/Documents/Папка/Внутри"
