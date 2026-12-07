@@ -20,9 +20,9 @@ passes() {   # $1 = .mvx: exactly one "O6UI END 0 WRONG", no WRONG line, the ker
 }
 
 rm -f -- "$O4/o6ui_frame.txt"
-passes "$O4/o6ui.mvx" || { grep -v ' ok$' "$O4/o6ui_out.txt" | grep -v '^EMU \|^UI'; cat "$O4/o6ui_frame.txt" 2>/dev/null; for k in 1 2 3 4 5; do cp "$T/u${k}_000.png" "$O4/o6ui_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6ui: FAILED"; exit 1; }
+passes "$O4/o6ui.mvx" || { grep -v ' ok$' "$O4/o6ui_out.txt" | grep -v '^EMU \|^UI'; cat "$O4/o6ui_frame.txt" 2>/dev/null; for k in 1 2 3 4 5 6; do cp "$T/u${k}_000.png" "$O4/o6ui_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6ui: FAILED"; exit 1; }
 grep -c ' ok$' "$O4/o6ui_out.txt" | sed 's/^/o6ui: /; s/$/ checks ok/'
-for k in 1 2 3 4 5; do cp "$T/u${k}_000.png" "$O4/o6ui_look$k.png"; done; echo "o6ui: frames to look at: $O4/o6ui_look1.png .. 5"
+for k in 1 2 3 4 5 6; do cp "$T/u${k}_000.png" "$O4/o6ui_look$k.png"; done; echo "o6ui: frames to look at: $O4/o6ui_look1.png .. 6"
 sed 's/^o6uicheck/o6ui/' "$O4/o6ui_frame.txt"
 
 [ -n "$O4_NO_MUTANTS" ] && exit 0
@@ -62,5 +62,8 @@ mutant "a tooltip for a whole name too"       ui/ui.c 's/return ew ? i << 20 | k
 mutant "the tooltip kept after a key"         ui/ui.c 's/ev->type != MV_EV_MOUSE_MOVE \&\& ev->type != MV_EV_ENTER) tip_off(u);/0) tip_off(u);/'
 mutant "the table's tooltip of its first cell" ui/ui.c 's/if (x >= e->x + 1 + cx\[c\] \&\& x < e->x + 1 + cx\[c + 1\]) {/if (1) {/'
 mutant "the tooltip's text cut short"         ui/ui.c 's/if (u->r12) mv_text(s, u->r12, 6, 14, u->tip_s, u->tip_len, UI_TIP_TEXT);/if (u->r12) mv_text(s, u->r12, 6, 14, u->tip_s, u->tip_len \/ 2, UI_TIP_TEXT);/'
+mutant "no mark on a button"                  ui/ui.c 's/if (mk) { mark(u, lx,/if (0) { mark(u, lx,/'
+mutant "a button's mark: the wrong one"       ui/ui.c 's/M_AR + 16 \* (int)(e->value - 1)/M_AR + 16 * (int)(e->value \& 1)/'
+mutant "no tooltip on a button"               ui/ui.c 's/if (!e->hint || !e->hint\[0\]) return -1;/return -1;/'
 mutant "the side list not redrawn on the focus" ui/ui.c 's/for (int i = 0; i < u->n; i++) if (u->e\[i\].kind == MV_UI_SIDE \&\& i != u->focus) redraw(u, i);/(void)0;/'
 echo "o6ui: $n mutants caught"

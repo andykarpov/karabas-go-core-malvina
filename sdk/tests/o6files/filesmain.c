@@ -77,19 +77,24 @@ static void hex(char *o, const char *s)
 	*o = 0;
 }
 /* the state the run has led to: the check draws the window from it and the image's list */
-static void shot(const char *name, const char *path, int icons, int col, int down, int hidden, const char *sel, int back_on)
+static void shot_tip(const char *name, const char *path, int icons, int col, int down, int hidden, const char *sel, int back_on, int hov)
 {
-	point(790, 300, 0);
-	quiet(200);
+	if (hov) { point(cx + 150 + 30 * (hov - 1) + 13, cy + 20, 0); quiet(900); }   /* over ← / ↑: its tooltip after 0.6 s */
+	else { point(790, 300, 0); quiet(200); }
 	struct mv_volume v[3];
 	for (int k = 0; k < 3; k++) { v[k].size = sizeof v[k]; if (mv_volume_info((uint32_t)k + 1, &v[k]) < 0) v[k].flags = 0; }
 	char hp[600], hs[600];
 	hex(hp, path); hex(hs, sel);
-	say("FILESHOT %s %d %d %s %d %d %d %d %s %d %lu %lu %d %lu %lu %lu %lu\n", name, cx, cy, hp, icons, col, down, hidden, hs, back_on,
+	say("FILESHOT %s %d %d %s %d %d %d %d %s %d %lu %lu %d %lu %lu %lu %lu %d %ld %ld\n", name, cx, cy, hp, icons, col, down, hidden, hs, back_on,
 	    (unsigned long)v[0].free_bytes, (unsigned long)v[0].total_bytes, (v[1].flags & MV_VOL_PRESENT) != 0,
-	    (unsigned long)v[1].free_bytes, (unsigned long)v[1].total_bytes, (unsigned long)v[2].free_bytes, (unsigned long)v[2].total_bytes);
+	    (unsigned long)v[1].free_bytes, (unsigned long)v[1].total_bytes, (unsigned long)v[2].free_bytes, (unsigned long)v[2].total_bytes,
+	    hov, (long)__mv_wm_pointer[0], (long)__mv_wm_pointer[1]);
 	say("EMU SHOTS 1 %s\n", name);
 	quiet(100);
+}
+static void shot(const char *name, const char *path, int icons, int col, int down, int hidden, const char *sel, int back_on)
+{
+	shot_tip(name, path, icons, col, down, hidden, sel, back_on, 0);
 }
 
 int32_t k_init_task(void *arg)
@@ -122,6 +127,7 @@ int32_t k_init_task(void *arg)
 	keys("81 81u");                         /* Down: Documents */
 	keys("40 40u");                         /* Enter: into it */
 	shot("f2", "/disk/Documents", 0, 0, 0, 0, "", 1);
+	shot_tip("f2t", "/disk/Documents", 0, 0, 0, 0, "", 1, 1);   /* the pointer on ◀: "Назад (Alt+←)" */
 	keys("226 80 80u 226u");                /* Alt+←: back, Documents selected */
 	click(150 + 1 + 310 + 20, 50);          /* the title "Размер": by size, up */
 	shot("f3", "/disk", 0, 1, 0, 0, "Documents", 0);

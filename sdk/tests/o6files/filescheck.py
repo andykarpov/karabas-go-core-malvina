@@ -142,11 +142,13 @@ def draw(C, MK, F, IC, ents, st):
     top = max(0, si - vis + 1) if not icons else 0
     root = path.count('/') == 1
     els = [el(0, O6.SIDE, TALL, 0, 0, SIDE_W, CH - 22, side_sel),
-           el(1, BUTTON, 0 if back_on else OFF, SIDE_W + 10, 8, 26, 24, text='←'.encode()),
-           el(2, BUTTON, OFF if root else 0, SIDE_W + 40, 8, 26, 24, text='↑'.encode()),
+           el(1, BUTTON, 0 if back_on else OFF, SIDE_W + 10, 8, 26, 24, 3, hint='Назад (Alt+Left)'.encode()),
+           el(2, BUTTON, OFF if root else 0, SIDE_W + 40, 8, 26, 24, 1, hint='Вверх (Alt+Up)'.encode()),
            el(3, FIELD, WIDE, SIDE_W + 74, 8, CW - SIDE_W - 84, 24, text=path.encode()),
            el(4, O6.TABLE, WIDE | TALL, SIDE_W + 10, 40, tw, th, si, top, hint='Папка пуста'.encode(), shown=0 if icons else 1),
            el(5, O6.GRID, WIDE | TALL, SIDE_W + 10, 40, tw, th, si, 0, shown=1 if icons else 0)]
+    if st['hov']:                           # the pointer on the button: lit
+        els[st['hov']].hover = 1
     if icons:                               # the grid's first row shown: the selection in sight (from the top)
         g_vis = max((th - 1 - 6 - 72) // 76 + 1, 1)
         for b in (0, 1):
@@ -174,6 +176,14 @@ def draw(C, MK, F, IC, ents, st):
     UC.draw(S, C, MK, F['r13'], F['b13'], els, focus, 1, -1, CW, CH)
     O6.draw_into(S, C, MK, F, els, ext, focus, 1, icon=lambda n, k: IC[n][k])
     S.rect(0, CH - 22, CW, 1, 0xFFD6DAE0)
+    if st['hov']:                           # its tooltip (OS-API 61 л): under the pointer, as a cut name's
+        t = ('Назад (Alt+Left)', 'Вверх (Alt+Up)')[st['hov'] - 1].encode()
+        tw = UC.width(F['r12'], t) + 12
+        tx, ty = st['px'] - st['x'], st['py'] + 20 - st['y']
+        S.rect(tx, ty, tw, 20, C['TIP'])
+        for r in ((tx + 1, ty, tw - 2, 1), (tx + 1, ty + 19, tw - 2, 1), (tx, ty + 1, 1, 18), (tx + tw - 1, ty + 1, 1, 18)):
+            S.rect(*r, C['TIP_LINE'])
+        S.text(F['r12'], tx + 6, ty + 14, t, C['TIP_TEXT'])
     return S
 
 
@@ -197,7 +207,8 @@ def main():
         h = lambda v: '' if v == '-' else bytes.fromhex(v).decode()
         shots.append({'name': p[1], 'x': int(p[2]), 'y': int(p[3]), 'path': h(p[4]), 'icons': int(p[5]), 'col': int(p[6]),
                       'down': int(p[7]), 'hidden': int(p[8]), 'sel': h(p[9]), 'back': int(p[10]), 'disk': (int(p[11]), int(p[12])),
-                      'sd2': int(p[13]) == 1, 'sd2v': (int(p[14]), int(p[15])), 'ram': (int(p[16]), int(p[17]))})
+                      'sd2': int(p[13]) == 1, 'sd2v': (int(p[14]), int(p[15])), 'ram': (int(p[16]), int(p[17])),
+                      'hov': int(p[18]), 'px': int(p[19]), 'py': int(p[20])})
     if len(shots) < 8:
         print('filescheck: %d FILESHOT lines' % len(shots))
         sys.exit(1)
@@ -208,7 +219,7 @@ def main():
     if bad:
         sys.exit(1)
     print('filescheck: %d frames of Files (/disk, a folder, by size up / down, icons, hidden files, 300 scrolled to the end, '
-          'the trash not made, a card gone) the same as drawn here from the image\'s list, pixel by pixel' % len(shots))
+          'the trash not made, a card gone; ◀ ▲, a button\'s tooltip) the same as drawn here from the image\'s list, pixel by pixel' % len(shots))
 
 
 if __name__ == '__main__':

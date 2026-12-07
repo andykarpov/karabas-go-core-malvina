@@ -24,6 +24,10 @@ typedef struct mv_ui mv_ui_t;
 #define MV_UI_SIDE      12              /* OS-API 61: the side list: rows with a sub line, headings, grey rows not chosen; value: the chosen */
 #define MV_UI_PROGRESS  14              /* OS-API 61: a progress bar: value of max */
 
+#define MV_UI_MARK_UP    1              /* OS-API 61 (л): a button's value: a triangle in it, before its text */
+#define MV_UI_MARK_DOWN  2
+#define MV_UI_MARK_LEFT  3
+#define MV_UI_MARK_RIGHT 4
 #define MV_UI_RIGHT     0x0001          /* follows the window's right edge (x from it) */
 #define MV_UI_BOTTOM    0x0002          /* follows the bottom edge */
 #define MV_UI_WIDE      0x0004          /* its width grows with the window */
@@ -43,8 +47,8 @@ struct mv_ui_item {
 	uint8_t group;                  /* radio buttons: one group */
 	int16_t tabs;                   /* the tabs element's id (page != 0) */
 	const char *text;               /* UTF-8, copied */
-	const char *hint;               /* a field: shown grey while it is empty (NULL: none) */
-	int32_t value;                  /* the start value */
+	const char *hint;               /* a field: shown grey while it is empty; a button: its tooltip (NULL: none) */
+	int32_t value;                  /* the start value; a button: MV_UI_MARK_* (0: none) */
 	int32_t max;                    /* a scroll bar: 0..max; a field: bytes at most (0: 255) */
 	int32_t page_size;              /* a scroll bar: the thumb's share of max + page_size */
 };

@@ -97,6 +97,7 @@ def columns(cols, width):
 def draw(C, MK, F, els, ext, focus, active, ww, wh):
     S = UC.Surf(ww, wh)
     S.rect(0, 0, ww, wh, C['PAGE'])
+    UC.draw(S, C, MK, F['r13'], F['b13'], els, focus, active, -1, ww, wh)   # the buttons (◀ ▲ ▼, OS-API 61 л)
     draw_into(S, C, MK, F, els, ext, focus, active)
     return S
 
@@ -274,7 +275,7 @@ def main():
     if bad:
         sys.exit(1)
     print('o6uicheck: %d frames (a side list, a table sorted and scrolled, a grid in its field, a progress bar; focus moved; '
-          'no rows: the hint; %d with a cut name\'s tooltip) the same as drawn here, pixel by pixel' % (len(shots), tips))
+          'no rows: the hint; %d with a tooltip: cut names, a button) the same as drawn here, pixel by pixel' % (len(shots), tips))
 
 
 if __name__ == '__main__':

@@ -499,8 +499,8 @@ int main(int argc, char **argv)
 	mv_win_menu(w, menu, sizeof menu / sizeof menu[0]);
 	struct mv_ui_item it[] = {
 		{ sizeof it[0], MV_UI_SIDE, MV_UI_TALL, 0, 0, SIDE_W, CH0 - 22, 0, 0, 0, "", 0, -1, 0, 0 },
-		{ sizeof it[0], MV_UI_BUTTON, MV_UI_OFF, SIDE_W + 10, 8, 26, 24, 0, 0, 0, "←", 0, 0, 0, 0 },
-		{ sizeof it[0], MV_UI_BUTTON, 0, SIDE_W + 40, 8, 26, 24, 0, 0, 0, "↑", 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_OFF, SIDE_W + 10, 8, 26, 24, 0, 0, 0, "", "Назад (Alt+Left)", MV_UI_MARK_LEFT, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, 0, SIDE_W + 40, 8, 26, 24, 0, 0, 0, "", "Вверх (Alt+Up)", MV_UI_MARK_UP, 0, 0 },
 		{ sizeof it[0], MV_UI_FIELD, MV_UI_WIDE, SIDE_W + 74, 8, CW0 - SIDE_W - 84, 0, 0, 0, 0, "", 0, 0, FPATH - 1, 0 },
 		{ sizeof it[0], MV_UI_TABLE, MV_UI_WIDE | MV_UI_TALL, SIDE_W + 10, 40, CW0 - SIDE_W - 20, CH0 - 72, 0, 0, 0, "", "Папка пуста", -1, 0, 0 },
 		{ sizeof it[0], MV_UI_GRID, MV_UI_WIDE | MV_UI_TALL | MV_UI_HIDDEN, SIDE_W + 10, 40, CW0 - SIDE_W - 20, CH0 - 72, 0, 0, 0, "", 0, -1, 0, 0 },

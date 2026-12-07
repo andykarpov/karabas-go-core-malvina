@@ -58,7 +58,7 @@ static struct {
 	volatile int n;
 	struct act log[LOGN];
 } P;
-enum { SIDE = 1, TABLE, GRID, PROG };
+enum { SIDE = 1, TABLE, GRID, PROG, B_BACK, B_UP, B_DOWN };
 #define NROWS 30
 static mv_surface_t *ic16, *ic32;
 /* the test's icons: side n, k-th: a square with a rim, colours from k (o6uicheck.py: the same) */
@@ -84,8 +84,11 @@ static int build(mv_ui_t *u)
 		{ sizeof it[0], MV_UI_TABLE, MV_UI_WIDE, 150, 10, 540, 250, 0, 0, 0, "", "Папка пуста", 4, 0, 0 },
 		{ sizeof it[0], MV_UI_GRID, 0, 150, 270, 360, 150, 0, 0, 0, "", 0, 2, 0, 0 },
 		{ sizeof it[0], MV_UI_PROGRESS, 0, 520, 300, 170, 0, 0, 0, 0, "", 0, 30, 100, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, 0, 520, 340, 26, 24, 0, 0, 0, "", "Назад (Alt+Left)", MV_UI_MARK_LEFT, 0, 0 },   /* OS-API 61 (л) */
+		{ sizeof it[0], MV_UI_BUTTON, 0, 552, 340, 90, 0, 0, 0, 0, "Вверх", 0, MV_UI_MARK_UP, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_OFF, 648, 340, 26, 24, 0, 0, 0, "", "Вниз", MV_UI_MARK_DOWN, 0, 0 },
 	};
-	for (int k = 0; k < 4; k++) if (mv_ui_add(u, &it[k]) != k + 1) return 1;
+	for (int k = 0; k < 7; k++) if (mv_ui_add(u, &it[k]) != k + 1) return 1;
 	static const struct mv_ui_row side[] = {
 		{ "ТОМА", 0, -1, MV_UI_ROW_HEAD }, { "Диск", "9,8 МБ свободно", 0, 0 }, { "SD2", "нет карты", 1, MV_UI_ROW_OFF },
 		{ "RAM", "1,1 МБ свободно", 2, 0 }, { "МЕСТА", 0, -1, MV_UI_ROW_HEAD }, { "Документы", 0, 3, 0 },
@@ -307,6 +310,19 @@ int32_t k_init_task(void *arg)
 	quiet(800);
 	keys("43 43u");
 	check("a key: gone", tip(), 0);
+	point(P.in.x + 533, P.in.y + 352, 0, 0);   /* (л) a button's hint: its tooltip */
+	quiet(800);
+	check("a button ◀ with a hint: its tooltip", tip() && !strcmp(tip_text, "Назад (Alt+Left)"), 1);
+	shot_here("u6");
+	point(P.in.x + 597, P.in.y + 352, 0, 0);
+	quiet(800);
+	check("  \"▲ Вверх\" without a hint: none", tip(), 0);
+	point(P.in.x + 661, P.in.y + 352, 0, 0);
+	quiet(800);
+	check("  ▼ off, with a hint: its tooltip too", tip() && !strcmp(tip_text, "Вниз"), 1);
+	f = P.n;
+	click(533, 352);
+	check("  a click: gone, the button pressed", tip() == 0 && last(f, B_BACK, MV_UI_PRESS, 0), 1);
 
 	cmd(C_SORTDOWN, 0, 0);
 	cmd(C_ROWS0, 0, 0);

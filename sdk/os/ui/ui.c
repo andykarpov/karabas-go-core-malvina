@@ -394,8 +394,10 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 		int st = off ? 3 : e->pressed && e->hover ? 2 : e->hover ? 1 : 0, d = (e->flags & MV_UI_DEFAULT) != 0;
 		button_box(u, e, st, d, &tc);
 		mv_font_t *f = d ? u->b13 : u->r13;
-		int32_t sh = st == 2;
-		text(u, f, e->x + (e->w - twidth(f, e->text, -1)) / 2 + sh, e->y + 18 + sh, e->text, -1, tc);
+		int32_t sh = st == 2, mk = e->value >= MV_UI_MARK_UP && e->value <= MV_UI_MARK_RIGHT, tw = twidth(f, e->text, -1);
+		int32_t lx = e->x + (e->w - tw - (mk ? 16 + (tw ? 4 : 0) : 0)) / 2 + sh;   /* the mark and the text centred together */
+		if (mk) { mark(u, lx, e->y + (e->h - 16) / 2 + sh, M_AR + 16 * (int)(e->value - 1), 16, off ? UI_OFF : UI_ARROW); lx += 16 + (tw ? 4 : 0); }
+		text(u, f, lx, e->y + 18 + sh, e->text, -1, tc);
 		if (foc) halo(u, e->x, e->y, e->w, e->h);
 		break;
 	}
@@ -1298,6 +1300,11 @@ static int32_t tip_at(mv_ui_t *u, int32_t x, int32_t y, const char **s, int32_t 
 	if (i < 0) return -1;
 	struct el *e = &u->e[i];
 	int32_t ew;
+	if (e->kind == MV_UI_BUTTON) {          /* (л): its hint, cut or not */
+		if (!e->hint || !e->hint[0]) return -1;
+		*s = e->hint; *len = (int32_t)strlen(e->hint);
+		return i << 20 | 0xFFFFF;
+	}
 	if (e->kind == MV_UI_GRID) {
 		struct gg g;
 		struct bar b;

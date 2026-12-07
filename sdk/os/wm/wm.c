@@ -1403,7 +1403,8 @@ static void key_text(const struct mitem *it, char *s)   /* "Ctrl+Shift+Z" */
 	static const struct { uint8_t k; char n[6]; } nm[] = {
 		{ 0x28, "Enter" }, { 0x29, "Esc" }, { 0x2A, "BkSp" }, { 0x2B, "Tab" }, { 0x2C, "Space" }, { 0x2D, "-" },
 		{ 0x2E, "=" }, { 0x2F, "[" }, { 0x30, "]" }, { 0x33, ";" }, { 0x34, "'" }, { 0x36, "," }, { 0x37, "." },
-		{ 0x38, "/" }, { 0x49, "Ins" }, { 0x4A, "Home" }, { 0x4B, "PgUp" }, { 0x4C, "Del" }, { 0x4D, "End" }, { 0x4E, "PgDn" } };
+		{ 0x38, "/" }, { 0x49, "Ins" }, { 0x4A, "Home" }, { 0x4B, "PgUp" }, { 0x4C, "Del" }, { 0x4D, "End" }, { 0x4E, "PgDn" },
+		{ 0x4F, "Right" }, { 0x50, "Left" }, { 0x51, "Down" }, { 0x52, "Up" } };   /* words: the font's arrows are too small */
 	int n = 0;
 	s[0] = 0;
 	if (!it->key) return;
