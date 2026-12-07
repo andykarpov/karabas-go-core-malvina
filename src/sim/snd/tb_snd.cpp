@@ -1,7 +1,10 @@
-// mv_snd vs the emulator's model (src/emu/snd.c: snd_push / snd_ctrl / snd_frame): random register
-// writes (frames, THRESH, VOL, CTRL play / flush), every 48 kHz frame out compared (L, R, threshold
-// IRQ, LEVEL, UNDERRUN); MIDI bytes decoded from midi_tx (8N1, 800 clocks a bit) = the bytes written.
-// No push in the 3 clocks before a tick: the RTL takes a frame only 2 clocks after it was written.
+// mv_snd vs the emulator's model (src/emu/snd.c: snd_push / snd_ctrl / snd_frame / snd_voice_write / snd_vgo /
+// snd_vstat_clear): random register writes (frames, THRESH, VOL, CTRL play / flush; the 4 voices: rings anywhere in
+// the 4 MB, U8 / S16, mono / stereo, rates, volumes, pause, VGO, AVAIL adds, LOW, VSTAT), the SRAM port answering
+// after random delays; every 48 kHz frame out compared (L, R, IRQs, LEVEL, UNDERRUN, each voice's POS / AVAIL /
+// PLAYED, VSTAT), the frame made before the next tick (busy); a ring of -32767, -32768 across the end of the 4 MB
+// first (the interpolation's 17 bits, the wrap). MIDI bytes decoded from midi_tx (8N1, 800 clocks a bit) = the bytes
+// written. No write in the 3 clocks before a tick: the RTL takes a frame only 2 clocks after it was written.
 // usage: tb_snd [frames] [seed]
 #include <cstdio>
 #include <cstdlib>
@@ -42,15 +45,61 @@ static void midi_rx(int tx)
 	mrx_state = 0;
 }
 
+// the SRAM port: an answer after a random delay (the CPU's accesses, a BLK word); one clock of mem_ack
+static std::vector<uint8_t> mem(4u << 20);
+static bool inflight;
+static int cd;
+static uint32_t lat;
+static int maxwait;
+static int delay() { int r = (int)(rnd() % 100); return r < 70 ? (int)(rnd() % 4) : r < 97 ? (int)(rnd() % 12) : (int)(rnd() % 40); }
 static void tick()
 {
+	bool ack = inflight && cd == 0;
+	t->mem_ack = ack;
+	t->mem_q = (uint16_t)(mem[2 * lat] << 8 | mem[2 * lat + 1]);
 	t->clk = 0; t->eval();
 	t->clk = 1; t->eval();
 	clocks++;
 	midi_rx(t->midi_tx);
+	if (ack) inflight = false;
+	else if (inflight) cd--;
+	else if (t->mem_req) { inflight = true; lat = t->mem_addr; cd = delay(); }
 }
 
 static void wr(int a, int d) { t->reg_we = 1; t->reg_a = a; t->reg_d = d; tick(); t->reg_we = 0; }
+static uint16_t rd(int a) { t->reg_a = a; t->eval(); return t->reg_q; }
+
+// queued voice writes: one a clock, the model with it
+struct vw { int v, k; uint16_t d; };   // v 4: VGO, 5: VSTAT clear
+static std::vector<vw> q;
+static void voice_setup(int v, uint32_t addr, uint16_t len, uint16_t pos, uint16_t step, uint16_t vl, uint16_t vr, uint16_t ctrl, uint16_t low, uint16_t avail)
+{
+	q.push_back({ v, 8, 0 });
+	q.push_back({ v, 0, (uint16_t)(addr >> 16) }); q.push_back({ v, 1, (uint16_t)addr });
+	q.push_back({ v, 2, len }); q.push_back({ v, 3, pos }); q.push_back({ v, 5, step });
+	q.push_back({ v, 6, vl }); q.push_back({ v, 7, vr }); q.push_back({ v, 9, low });
+	q.push_back({ v, 8, ctrl }); q.push_back({ v, 4, avail });
+}
+static void random_voice_op()
+{
+	int v = (int)(rnd() % 4), r = (int)(rnd() % 100);
+	if (r < 25) {                       // a new ring
+		static const uint16_t steps[] = { 0, 0x7590, 0x2AAB, 0x4000, 0xFFFF, 0x0100, 0x8000 };
+		uint16_t len = (uint16_t)(rnd() % 8 == 0 ? 1 + rnd() % 4 : 1 + rnd() % 3000);
+		uint32_t addr = rnd() % 16 == 0 ? 0x3FFFF0u + (rnd() % 8) * 2 : (rnd() % 0x200000u) * 2;
+		uint16_t vol[] = { 256, 0, 1, 128, 200, 60, 300 };
+		uint16_t ctrl = (uint16_t)(1 | (rnd() & 6) | (rnd() % 4 == 0 ? 8 : 0));
+		voice_setup(v, addr, len, (uint16_t)(rnd() % len), steps[rnd() % 7], vol[rnd() % 7], vol[rnd() % 7], ctrl,
+		            (uint16_t)(rnd() % 3 ? rnd() % (len + 1) : 0), (uint16_t)(rnd() % (len + 1)));
+	} else if (r < 55) q.push_back({ v, 4, (uint16_t)(rnd() % 400) });            // AVAIL +
+	else if (r < 62) q.push_back({ v, 8, (uint16_t)(rnd() & 15) });              // CTRL: off / on / pause
+	else if (r < 70) q.push_back({ 4, 0, (uint16_t)(rnd() & 15) });              // VGO
+	else if (r < 78) q.push_back({ 5, 0, (uint16_t)(rnd() & 15) });              // VSTAT clear
+	else if (r < 85) q.push_back({ v, 6 + (int)(rnd() % 2), (uint16_t)(rnd() % 300) });   // a volume
+	else if (r < 90) q.push_back({ v, 5, (uint16_t)rnd() });                     // STEP
+	else if (r < 95) q.push_back({ v, 9, (uint16_t)(rnd() % 500) });             // LOW
+	else q.push_back({ v, 3, (uint16_t)(rnd() % 3000) });                        // POS (taken only while off)
+}
 
 int main(int argc, char **argv)
 {
@@ -58,11 +107,18 @@ int main(int argc, char **argv)
 	rs = argc > 2 ? (uint32_t)atoi(argv[2]) : 1;
 	Verilated::commandArgs(argc, argv);
 	t = new Vmv_snd;
-	snd_t m;
+	static snd_t m;
 	snd_model_reset(&m);
+	for (auto &b : mem) b = (uint8_t)rnd();
+	mem[0x3FFFFE] = 0x80; mem[0x3FFFFF] = 0x01; mem[0] = 0x80; mem[1] = 0x00;   // -32767 at the end, -32768 at 0
+	m.mem = mem.data(); m.mem_size = (uint32_t)mem.size();
+	voice_setup(0, 0x3FFFFE, 2, 0, 0xFFFF, 256, 256, 1, 0, 60000);              // S16 mono, the pair again and again
+	voice_setup(1, 0x3FFFFE, 2, 1, 0xC000, 256, 256, 1, 0, 60000);
+	int edge_frames = 300;              // before the random voice ops
 	t->rst = 1; tick(); tick(); t->rst = 0;
 	int acc = 0;                 // the RTL's 48 kHz accumulator, in step (reset to 0 with rst)
-	int out_frames = 0, irqs_rtl = 0, irqs_model = 0, takes = 0;
+	int out_frames = 0, irqs_rtl = 0, irqs_model = 0, takes = 0, voice_writes = 0, busy_ticks = 0;
+	int voice_frames = 0, resampled = 0, clipped = 0, ticks_written = 0, busy_run = 0, busy_max = 0;
 	int pend_check = -1;         // clocks until the outputs of the last tick are there
 	uint32_t want = 0;
 	int burst = 0;
@@ -81,7 +137,14 @@ int main(int argc, char **argv)
 				snd_push(&m, f);
 				wr(1, f & 0xFFFF);
 				burst--; did = true;
-			} else if (r < 302) { int v = rnd() % 900; m.thresh = (uint16_t)v; wr(3, v); did = true; }
+			} else if (!q.empty() && r < 600) {
+				vw w = q.front(); q.erase(q.begin());
+				if (w.v == 4) { snd_vgo(&m, w.d); wr(0x11, w.d); }
+				else if (w.v == 5) { snd_vstat_clear(&m, w.d); wr(0x10, w.d); }
+				else { snd_voice_write(&m, w.v, 2 * w.k, w.d); wr(0x80 + 16 * w.v + w.k, w.d); }
+				voice_writes++; did = true;
+			} else if (q.empty() && out_frames > edge_frames && r >= 900 && r < 903) { random_voice_op(); }
+			else if (r < 302) { int v = rnd() % 900; m.thresh = (uint16_t)v; wr(3, v); did = true; }
 			else if (r < 303) { int v = rnd() & 255; m.vol = (uint8_t)v; wr(5, v); did = true; }
 			else if (r < 304) { int v = (rnd() % 8 == 0 ? 2 : 0) | (rnd() % 10 ? 1 : 0); snd_ctrl(&m, (uint16_t)v); wr(4, v); did = true; }
 			else if (r == 305 && midi_sent.size() < 400) {
@@ -91,19 +154,43 @@ int main(int argc, char **argv)
 				wr(8, b); did = true;
 			}
 		}
+		if (tick_now && t->busy) { busy_ticks++; fail("busy at a tick: the frame not made in time", 1, 0); }
+		// a voice write in the tick clock itself (the CPU may hit it): the frame by the old values, then the write;
+		// a VSTAT clear before the frame (a crossing in that clock wins)
+		vw at_tick = { -1, 0, 0 };
+		if (tick_now && !q.empty() && rnd() % 3 == 0) {
+			at_tick = q.front(); q.erase(q.begin());
+			if (at_tick.v == 4) wr(0x11, at_tick.d);
+			else if (at_tick.v == 5) { snd_vstat_clear(&m, at_tick.d); wr(0x10, at_tick.d); }
+			else wr(0x80 + 16 * at_tick.v + at_tick.k, at_tick.d);
+			voice_writes++; did = true; ticks_written++;
+		}
 		if (!did) tick();
 		// the clock just run: was it the tick?
 		if (tick_now) {
 			int irq;
+			for (int v = 0; v < 4; v++) {
+				const snd_voice_t &x = m.v[v];
+				if ((x.ctrl & SV_ON) && !(x.ctrl & SV_PAUSE) && x.avail && x.len) {
+					voice_frames++;
+					if (x.step && x.step != 0xFFFF) resampled++;
+				}
+			}
 			want = snd_frame(&m, &irq);
+			if (want == 0x7FFF7FFFu || want == 0x80008000u) clipped++;
 			irqs_model += irq;
 			if (m.play) takes++;
-			pend_check = 3;
+			pend_check = 3;     // then waits until the frame is made
+			if (at_tick.v == 4) snd_vgo(&m, at_tick.d);
+			else if (at_tick.v >= 0 && at_tick.v < 4) snd_voice_write(&m, at_tick.v, 2 * at_tick.k, at_tick.d);
 		}
 		acc = acc >= 24952 ? acc + 48 - 25000 : acc + 48;
-		if (did && tick_now) fail("bench: a write in a tick clock", 0, 0);
+		if (did && tick_now && at_tick.v < 0) fail("bench: a write in a tick clock", 0, 0);
 		irqs_rtl += t->irq;
-		if (pend_check >= 0 && --pend_check < 0) {
+		if (t->busy) { busy_run++; if (busy_run > busy_max) busy_max = busy_run; } else busy_run = 0;
+		if (pend_check > 0) pend_check--;
+		if (pend_check == 0 && !t->busy && !tick_now) {
+			pend_check = -1;
 			uint16_t l = (uint16_t)t->out_l, r = (uint16_t)t->out_r;
 			if (l != (want >> 16)) fail("left", l, want >> 16);
 			if (r != (want & 0xFFFF)) fail("right", r, want & 0xFFFF);
@@ -111,14 +198,23 @@ int main(int argc, char **argv)
 			if (t->reg_q != m.count) fail("level", t->reg_q, m.count);
 			t->reg_a = 6; t->eval();
 			if (t->reg_q != m.underrun) fail("underrun", t->reg_q, m.underrun);
+			for (int v = 0; v < 4; v++) {
+				if (rd(0x80 + 16 * v + 3) != m.v[v].pos) fail("voice pos", rd(0x80 + 16 * v + 3), m.v[v].pos);
+				if (rd(0x80 + 16 * v + 4) != m.v[v].avail) fail("voice avail", rd(0x80 + 16 * v + 4), m.v[v].avail);
+				uint32_t pl = (uint32_t)rd(0x80 + 16 * v + 10) << 16 | rd(0x80 + 16 * v + 11);
+				if (pl != m.v[v].played) fail("voice played", pl, m.v[v].played);
+				if (rd(0x80 + 16 * v + 8) != m.v[v].ctrl) fail("voice ctrl", rd(0x80 + 16 * v + 8), m.v[v].ctrl);
+				if (rd(0x80 + 16 * v + 6) != m.v[v].voll) fail("voice voll", rd(0x80 + 16 * v + 6), m.v[v].voll);
+			}
+			if (rd(0x10) != snd_vstat(&m)) fail("vstat", rd(0x10), snd_vstat(&m));
 			out_frames++;
 		}
 	}
 	for (int i = 0; i < 200000; i++) tick();       // MIDI drains
 	if (irqs_rtl != irqs_model) fail("threshold irqs", irqs_rtl, irqs_model);
 	if (midi_got != midi_sent) fail("midi bytes", (long)midi_got.size(), (long)midi_sent.size());
-	printf("%s: %d frames (%d while playing, %d underruns, %d threshold irqs), %zu MIDI bytes, %llu clocks\n",
-	       fails ? "FAIL" : "OK", out_frames, takes, m.underrun, irqs_model, midi_got.size(), (unsigned long long)clocks);
+	printf("%s: %d frames (%d while playing, %d underruns, %d irqs), voices: %d frames (%d resampled), %d frames clipped, %d voice writes (%d in a tick clock), a frame made in %d clocks at most (of 520), %zu MIDI bytes, %llu clocks\n",
+	       fails ? "FAIL" : "OK", out_frames, takes, m.underrun, irqs_model, voice_frames, resampled, clipped, voice_writes, ticks_written, busy_max, midi_got.size(), (unsigned long long)clocks);
 	delete t;
 	return fails ? 1 : 0;
 }
