@@ -1566,7 +1566,7 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 
 /* ---------------------------------------------------------------- alerts */
 
-#define AW 300                          /* the sketch's: 300 x 130 content + its frame */
+#define AW 300                          /* the sketch's: 300 x 130 content + its frame; 400 with 3 buttons (o6-files-dlg.png C) */
 static void alert_close(mv_ui_t *u, int k)
 {
 	struct alert *al = &u->al[k];
@@ -1581,12 +1581,13 @@ int32_t mv_ui_alert(mv_ui_t *u, const char *title, const char *msg, const char *
 	int k;
 	for (k = 0; k < AMAX && u->al[k].win; k++) ;
 	if (k == AMAX) return MV_EBUSY;
-	/* the text in lines of at most 228 pixels, at most 4 */
+	int32_t aw = n > 2 ? 400 : AW;          /* three buttons of 90 + 10 do not fit 300 */
+	/* the text in lines of at most aw - 72 pixels (228), at most 4 */
 	const char *line[4];
 	int32_t len[4], nl = 0;
 	const char *p = msg;
 	while (*p && nl < 4) {
-		int32_t rest = (int32_t)strlen(p), fit = u->r13 ? mv_text_fit(u->r13, p, rest, 228) : rest;
+		int32_t rest = (int32_t)strlen(p), fit = u->r13 ? mv_text_fit(u->r13, p, rest, aw - 72) : rest;
 		const char *nlp = memchr(p, '\n', (size_t)rest);
 		if (nlp && nlp - p <= fit) fit = (int32_t)(nlp - p);
 		else if (fit < rest) { int32_t s = fit; while (s > 0 && p[s] != ' ') s--; if (s > 0) fit = s; }
@@ -1597,7 +1598,7 @@ int32_t mv_ui_alert(mv_ui_t *u, const char *title, const char *msg, const char *
 	int32_t h = 104 + (nl > 2 ? (nl - 2) * 18 : 0);
 	mv_rect_t c;
 	mv_win_rect(u->win, &c, 0);
-	struct mv_win_new wn = { sizeof wn, title ? title : "", c.x + (c.w - AW) / 2, c.y + (c.h - h) / 2, AW, h,
+	struct mv_win_new wn = { sizeof wn, title ? title : "", c.x + (c.w - aw) / 2, c.y + (c.h - h) / 2, aw, h,
 	                         MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_SHADOW, MV_FMT_RGB565, 255, 0, 0 };
 	mv_win_t *w = mv_win_open(&wn);
 	if (!w) return K_PUB->cur->errno_ ? -K_PUB->cur->errno_ : MV_EBUSY;
@@ -1613,7 +1614,7 @@ int32_t mv_ui_alert(mv_ui_t *u, const char *title, const char *msg, const char *
 	}
 	for (uint32_t b = 0; b < n; b++) {             /* right to left: the first (the default) on the right */
 		struct mv_ui_item it = { sizeof it, MV_UI_BUTTON, (uint16_t)(b == 0 ? MV_UI_DEFAULT : 0) | (b == n - 1 && n > 1 ? MV_UI_CANCEL : 0),
-		                         (int16_t)(AW - 14 - 90 - (int32_t)b * 100), (int16_t)(h - 40), 90, 0 };
+		                         (int16_t)(aw - 14 - 90 - (int32_t)b * 100), (int16_t)(h - 40), 90, 0 };
 		it.text = buttons[b];
 		mv_ui_add(au, &it);
 	}

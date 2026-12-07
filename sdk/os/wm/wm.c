@@ -1711,6 +1711,8 @@ static int menu_hotkey(uint32_t k)
 		menu_bar_open(0, 1);
 		return 1;
 	}
+	if ((wins[focus].flags & MV_WIN_DIALOG) && !(mods & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_GUI))) return 0;   /* a dialog (an alert, a
+	                                         * name asked) takes its plain keys: Enter, Esc, Delete… are not the program's menu */
 	const struct menu *m = wins[s].menu;
 	for (int j = 0; j < m->n; j++) {
 		const struct mitem *it = &m->it[j];

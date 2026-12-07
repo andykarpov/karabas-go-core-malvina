@@ -110,8 +110,8 @@ def listing(ents, path, hidden, col, down):
     return dirs + files
 
 
-def el(i, kind, flags, x, y, w, h, value=0, top=0, text=b'', hint=b'', shown=1):
-    p = ['UIEL'] + [str(v) for v in (i, kind, flags, x, y, w, h, shown, value, 0, 0, top, 0, 0, 0, 0)] + ['0']
+def el(i, kind, flags, x, y, w, h, value=0, top=0, text=b'', hint=b'', shown=1, cur=0, anchor=0):
+    p = ['UIEL'] + [str(v) for v in (i, kind, flags, x, y, w, h, shown, value, 0, 0, top, cur, anchor, 0, 0)] + ['0']
     p += [text.hex().upper() or '-', hint.hex().upper() or '-']
     return UC.El(p)
 
@@ -187,6 +187,35 @@ def draw(C, MK, F, IC, ents, st):
     return S
 
 
+def moved(ents, spec):
+    """the list after the run's moves ("from>to|…" under /disk; ">to": a folder made)"""
+    e = dict(ents)
+    for m in filter(None, spec.split('|')):
+        a, b = m.split('>')
+        if not a:
+            e[b] = (True, 0, 0, 16)
+            continue
+        for p in [p for p in e if p == a or p.startswith(a + '/')]:
+            e[b + p[len(a):]] = e.pop(p)
+    return e
+
+
+DW, DH = 378, 106
+CANCEL, DEFAULT = 0x40, 0x20
+
+
+def dialog(C, MK, F, kind, text, cur, anchor):
+    """Новая папка / Переименовать (sketch o6-files-dlg.png A, B): its content"""
+    els = [el(0, LABEL, 0, 16, 11, 0, 16, text=('Имя папки:' if kind == 1 else 'Новое имя:').encode()),
+           el(1, FIELD, 0, 16, 34, DW - 32, 24, text=text.encode(), cur=cur, anchor=anchor),
+           el(2, BUTTON, CANCEL, DW - 13 - 120 - 10 - 100, 67, 100, 26, text='Отмена'.encode()),
+           el(3, BUTTON, DEFAULT, DW - 13 - 120, 67, 120, 26, text=('Создать' if kind == 1 else 'Переименовать').encode())]
+    S = UC.Surf(DW, DH)
+    S.rect(0, 0, DW, DH, C['PAGE'])
+    UC.draw(S, C, MK, F['r13'], F['b13'], els, 1, 1, -1, DW, DH)
+    return S
+
+
 def main():
     fdir_frames, run, lst, lh, fih, fdir = sys.argv[1:7]
     C, MK = UC.look_h(lh)
@@ -208,17 +237,27 @@ def main():
         shots.append({'name': p[1], 'x': int(p[2]), 'y': int(p[3]), 'path': h(p[4]), 'icons': int(p[5]), 'col': int(p[6]),
                       'down': int(p[7]), 'hidden': int(p[8]), 'sel': h(p[9]), 'back': int(p[10]), 'disk': (int(p[11]), int(p[12])),
                       'sd2': int(p[13]) == 1, 'sd2v': (int(p[14]), int(p[15])), 'ram': (int(p[16]), int(p[17])),
-                      'hov': int(p[18]), 'px': int(p[19]), 'py': int(p[20])})
+                      'hov': int(p[18]), 'px': int(p[19]), 'py': int(p[20]), 'moves': h(p[21])})
     if len(shots) < 8:
         print('filescheck: %d FILESHOT lines' % len(shots))
         sys.exit(1)
     bad = 0
     for st in shots:
-        S = draw(C, MK, F, IC, ents, st)
+        S = draw(C, MK, F, IC, moved(ents, st['moves']), st)
         bad += UC.compare(fdir_frames, st['name'], st['x'], st['y'], S, 'files')
+    dlgs = 0
+    for ln in open(run, encoding='utf-8', errors='replace').read().split('\n'):
+        p = ln.split()
+        if p[:1] == ['DLGSHOT']:
+            t = bytes.fromhex(p[5]).decode()
+            bad += UC.compare(fdir_frames, p[1], int(p[2]), int(p[3]), dialog(C, MK, F, int(p[4]), t, int(p[6]), int(p[7])), 'dialog')
+            dlgs += 1
+    if dlgs < 2:
+        print('filescheck: %d DLGSHOT lines' % dlgs)
+        bad += 1
     if bad:
         sys.exit(1)
-    print('filescheck: %d frames of Files (/disk, a folder, by size up / down, icons, hidden files, 300 scrolled to the end, '
+    print('filescheck: 2 dialogs (a name all selected, without its extension) and %d frames of Files (/disk, a folder, by size up / down, icons, hidden files, 300 scrolled to the end, '
           'the trash not made, a card gone; ◀ ▲, a button\'s tooltip) the same as drawn here from the image\'s list, pixel by pixel' % len(shots))
 
 

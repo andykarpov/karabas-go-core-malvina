@@ -55,6 +55,18 @@ static void point(int x, int y, int buttons)
 static int cx, cy;                      /* the window's content on the screen */
 static void click(int x, int y) { point(cx + x, cy + y, 1); point(cx + x, cy + y, 0); quiet(150); }
 static void keys(const char *s) { say("EMU KEYS %s\n", s); quiet(250); }
+static void typed(const char *s)        /* a key at a time, as typed: a window's queue holds 16 events (3 a key) */
+{
+	char t[16];
+	while (*s) {
+		int n = 0;
+		while (*s == ' ') s++;
+		while (*s && *s != ' ' && n < 15) t[n++] = *s++;
+		t[n] = 0;
+		if (n) { say("EMU KEYS %s\n", t); quiet(60); }
+	}
+	quiet(200);
+}
 static int files_at(void)               /* the window 700 x 476 with its frame: its content found */
 {
 	for (int k = 0; k < 7; k++)
@@ -94,6 +106,49 @@ static void open_row(int r)             /* a row of the table clicked, Enter */
 	click(300, 64 + 20 * r + 10);
 	keys("40 40u");
 }
+static void hex(char *o, const char *s);
+static int files_at(void);
+static void files_focused(void)         /* its window on a layer of its own: the focused one */
+{
+	for (int k = 0; k < 300 && !files_at(); k++) quiet(10);
+	quiet(100);
+}
+#define DLG() windows(380, 132)          /* the name's dialog: 378 x 106 and its frame */
+static int dlg_wait(int want)           /* gone: then Files' window has the keyboard again */
+{
+	for (int k = 0; k < 300; k++) { if ((DLG() > 0) == want) { if (!want) files_focused(); return 1; } quiet(10); }
+	return 0;
+}
+static void dlg_shot(const char *name, int kind, const char *text, int cur, int anchor)   /* the dialog's content */
+{
+	char ht[300];
+	point(790, 300, 0);
+	quiet(200);
+	hex(ht, text);
+	say("DLGSHOT %s %d %d %d %s %d %d\n", name, cx + 160 + 1, cy + 172 + 25, kind, ht, cur, anchor);   /* its frame at the middle of the content (as an alert) */
+	say("EMU SHOTS 1 %s\n", name);
+	quiet(100);
+}
+static void menu_item(int k)            /* Файл ▸ its k-th item (0: Открыть) */
+{
+	point(110, 12, 1); point(110, 12, 0); quiet(150);
+	point(130, 39 + 24 * k, 1); point(130, 39 + 24 * k, 0); quiet(250);
+}
+static int there(const char *p) { struct mv_stat st = { .size = sizeof st }; return mv_stat(p, &st) == 0; }
+static void put_file(const char *p, const char *s)
+{
+	int32_t fd = mv_open(p, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	if (fd >= 0) { mv_write(fd, s, (uint32_t)strlen(s)); mv_close(fd); }
+}
+static int count_of(const char *dir)    /* its entries (not . / ..), -1: none */
+{
+	int32_t d = mv_opendir(dir), n = 0;
+	if (d < 0) return -1;
+	struct mv_dirent de = { .size = sizeof de };
+	while (mv_readdir(d, &de) == 0) if (strcmp(de.name, ".") && strcmp(de.name, "..")) n++;
+	mv_close(d);
+	return n;
+}
 static mv_tid_t files;
 static void cost(const char *k, const char *what)   /* keys sent; Files' CPU time till it waits */
 {
@@ -116,6 +171,7 @@ static void hex(char *o, const char *s)
 	*o = 0;
 }
 /* the state the run has led to: the check draws the window from it and the image's list */
+static const char *moves = "";          /* files moved by the run so far ("from>to|…", under /disk): the check's list follows */
 static void shot_tip(const char *name, const char *path, int icons, int col, int down, int hidden, const char *sel, int back_on, int hov)
 {
 	if (hov) { point(cx + 150 + 30 * (hov - 1) + 13, cy + 20, 0); quiet(900); }   /* over ← / ↑: its tooltip after 0.6 s */
@@ -124,10 +180,12 @@ static void shot_tip(const char *name, const char *path, int icons, int col, int
 	for (int k = 0; k < 3; k++) { v[k].size = sizeof v[k]; if (mv_volume_info((uint32_t)k + 1, &v[k]) < 0) v[k].flags = 0; }
 	char hp[600], hs[600];
 	hex(hp, path); hex(hs, sel);
-	say("FILESHOT %s %d %d %s %d %d %d %d %s %d %lu %lu %d %lu %lu %lu %lu %d %ld %ld\n", name, cx, cy, hp, icons, col, down, hidden, hs, back_on,
+	char hm[600];
+	hex(hm, moves);
+	say("FILESHOT %s %d %d %s %d %d %d %d %s %d %lu %lu %d %lu %lu %lu %lu %d %ld %ld %s\n", name, cx, cy, hp, icons, col, down, hidden, hs, back_on,
 	    (unsigned long)v[0].free_bytes, (unsigned long)v[0].total_bytes, (v[1].flags & MV_VOL_PRESENT) != 0,
 	    (unsigned long)v[1].free_bytes, (unsigned long)v[1].total_bytes, (unsigned long)v[2].free_bytes, (unsigned long)v[2].total_bytes,
-	    hov, (long)__mv_wm_pointer[0], (long)__mv_wm_pointer[1]);
+	    hov, (long)__mv_wm_pointer[0], (long)__mv_wm_pointer[1], hm);
 	say("EMU SHOTS 1 %s\n", name);
 	quiet(100);
 }
@@ -250,6 +308,123 @@ int32_t k_init_task(void *arg)
 	quiet(1500);
 	keys("8 8u 27 27u 12 12u 23 23u 40 40u");   /* exit */
 	check("  exit: it goes", term_wait(0), 1);
+	check("Files still there", __mv_alive(files), 1);
+
+	/* slice 3 (sketch o6-files-dlg.png A, B, D; OS-API 61 г): back in /disk; by name now: 0 big, 1 Documents, 2 Programs,
+	 * 3 System, 4 Пустая, 5 AUTORUN.MVX, 6 data.bin, 7 demo.sh, 8 hello.lua, 9 ran.txt, 10 ran_sh.txt, 11 readme.txt, 12 z.txt */
+	keys("42 42u");                         /* Backspace: /disk */
+	keys("224 225 17 17u 225u 224u");       /* Ctrl+Shift+N */
+	check("Ctrl+Shift+N: the dialog «Новая папка»", dlg_wait(1), 1);
+	dlg_shot("d1", 1, "Новая папка", (int)strlen("Новая папка"), 0);
+	typed("225 23 23u 225u 8 8u 22 22u 23 23u"); keys("40 40u");   /* "Test", Enter */
+	check("  \"Test\", Enter: made, the dialog gone", dlg_wait(0) && there("/disk/Test"), 1);
+	keys("224 225 17 17u 225u 224u");
+	dlg_wait(1);
+	typed("225 23 23u 225u 8 8u 22 22u 23 23u"); keys("40 40u");   /* "Test" again: taken */
+	quiet(300);
+	check("  a taken name: an alert over the dialog, which stays", alert_wait(1) && DLG() == 0, 1);   /* the alert has the layer */
+	keys("41 41u");
+	check("  Esc: the alert gone, the dialog back", alert_wait(0) && dlg_wait(1), 1);
+	typed("56 56u"); keys("40 40u");                  /* "Test/": a bad name */
+	check("  \"Test/\": an alert", alert_wait(1), 1);
+	keys("41 41u");
+	alert_wait(0);
+	keys("41 41u");                         /* Esc: the dialog closed, nothing made */
+	check("  Esc: the dialog gone", dlg_wait(0), 1);
+	click(300, 64 + 20 * 12 + 10);          /* readme.txt (Test is row 4 now: the files one lower) */
+	keys("59 59u");                         /* F2 */
+	check("F2: the dialog «Переименовать»", dlg_wait(1), 1);
+	dlg_shot("d2", 2, "readme.txt", 6, 0);   /* "readme" selected, not ".txt" */
+	typed("17 17u 18 18u 23 23u 8 8u 22 22u"); keys("40 40u");   /* "notes" over it, Enter */
+	check("  \"notes\" typed over the name: notes.txt", dlg_wait(0) && there("/disk/notes.txt") && !there("/disk/readme.txt"), 1);
+	/* now: 4 Test, 5 Пустая, 6 AUTORUN.MVX, 7 data.bin, 8 demo.sh, 9 hello.lua, 10 notes.txt, 11 ran.txt, 12 ran_sh.txt, 13 z.txt */
+	click(300, 64 + 20 * 11 + 10);          /* ran.txt renamed to ran_sh.txt (there): asked, nothing replaced */
+	keys("59 59u");
+	dlg_wait(1);
+	typed("21 21u 4 4u 17 17u 225 45 45u 225u 22 22u 11 11u"); keys("40 40u");
+	check("F2 ran.txt -> ran_sh.txt (taken): an alert", alert_wait(1), 1);
+	keys("41 41u");
+	alert_wait(0);
+	dlg_wait(1);
+	keys("41 41u");
+	dlg_wait(0);
+	check_s("  ran_sh.txt kept, ran.txt too", there("/disk/ran.txt") ? slurp("/disk/ran_sh.txt") : "ran.txt gone", "sh ok\n");
+	click(300, 64 + 20 * 10 + 10);
+	keys("76 76u");                         /* Delete: to the trash */
+	check("Delete: notes.txt in /disk/.Trash (made now)", there("/disk/.Trash/notes.txt") && !there("/disk/notes.txt"), 1);
+	check_s("  .Trash/.info: where it came from", slurp("/disk/.Trash/.info"), "notes.txt = /disk/notes.txt\n");
+	click(300, 64 + 20 * 12 + 10);          /* z.txt (row 12 now) */
+	keys("76 76u");
+	click(300, 64 + 20 * 7 + 10);           /* data.bin */
+	keys("76 76u");
+	check("  z.txt, data.bin too", there("/disk/.Trash/z.txt") && there("/disk/.Trash/data.bin"), 1);
+	click(60, 232);                         /* Корзина */
+	moves = "readme.txt>.Trash/notes.txt|z.txt>.Trash/z.txt|data.bin>.Trash/data.bin|>.Trash";
+	shot("f9", "/disk/.Trash", 0, 0, 0, 0, "", 1);
+	/* the trash: 0 data.bin, 1 notes.txt, 2 z.txt */
+	click(300, 64 + 20 * 2 + 10);
+	menu_item(4);                           /* Восстановить */
+	check("Восстановить z.txt: back in /disk", there("/disk/z.txt") && !there("/disk/.Trash/z.txt"), 1);
+	check_s("  its line gone from .info", slurp("/disk/.Trash/.info"), "notes.txt = /disk/notes.txt\ndata.bin = /disk/data.bin\n");
+	put_file("/disk/data.bin", "x");        /* its old place taken */
+	click(300, 64 + 10);                    /* data.bin */
+	menu_item(4);
+	check("  data.bin: its place taken: an alert, kept in the trash", alert_wait(1) && there("/disk/.Trash/data.bin"), 1);
+	keys("41 41u");
+	alert_wait(0);
+	mv_unlink("/disk/data.bin");
+	put_file("/disk/.Trash/stray.txt", "?");   /* not in .info */
+	click(60, 48);                          /* Диск, Корзина: read again: 0 data.bin, 1 notes.txt, 2 stray.txt */
+	click(60, 232);
+	click(300, 64 + 20 * 2 + 10);
+	menu_item(4);
+	check("  stray.txt (no line): an alert", alert_wait(1), 1);
+	keys("41 41u");
+	alert_wait(0);
+	keys("76 76u");                         /* Delete in the trash: for good, asked */
+	check("  Delete in the trash: asked", alert_wait(1), 1);
+	keys("40 40u");                         /* Enter: Удалить */
+	check("  Enter: stray.txt gone for good", alert_wait(0) && !there("/disk/.Trash/stray.txt"), 1);
+	keys("41 41u");                         /* nothing: Esc on the list */
+	click(60, 48);                          /* Диск */
+	/* /disk: 4 Test; F2 on it: the folder renamed, then to the trash (a folder moved) */
+	click(300, 64 + 20 * 4 + 10);
+	keys("59 59u");
+	dlg_wait(1);
+	typed("225 5 5u 225u 18 18u 27 27u"); keys("40 40u");   /* "Box" */
+	check("F2 on a folder: Test -> Box", dlg_wait(0) && there("/disk/Box") && !there("/disk/Test"), 1);
+	put_file("/disk/Box/in.txt", "inside");
+	keys("76 76u");                         /* Box selected (renamed): to the trash */
+	check("  Delete: the folder in the trash with its file", there("/disk/.Trash/Box/in.txt") && !there("/disk/Box"), 1);
+	keys("224 225 17 17u 225u 224u");       /* a new "Новая папка", deleted: the trash has a Box already -> "Box (2)" */
+	dlg_wait(1);
+	typed("225 5 5u 225u 18 18u 27 27u"); keys("40 40u");
+	dlg_wait(0);
+	keys("76 76u");
+	check("  another Box: \"Box (2)\" in the trash", there("/disk/.Trash/Box (2)"), 1);
+	menu_item(5);                           /* Очистить корзину */
+	check("Очистить корзину: asked", alert_wait(1), 1);
+	say("EMU SHOTS 1 q1\n");
+	quiet(100);
+	keys("40 40u");
+	alert_wait(0);
+	for (int k = 0; k < 300 && count_of("/disk/.Trash") != 0; k++) quiet(10);
+	check("  Enter: the trash empty, .info gone", count_of("/disk/.Trash"), 0);
+	menu_item(5);
+	check("  again: \"Корзина пуста.\"", alert_wait(1), 1);
+	keys("41 41u");
+	alert_wait(0);
+	put_file("/ram/x.txt", "ram");          /* /ram: no trash */
+	click(60, 128);                         /* RAM */
+	click(300, 64 + 10);
+	keys("76 76u");
+	check("/ram: Delete asks (no trash there)", alert_wait(1), 1);
+	keys("41 41u");                         /* Esc: Отмена */
+	check("  Отмена: kept", alert_wait(0) && there("/ram/x.txt"), 1);
+	keys("76 76u");
+	alert_wait(1);
+	keys("40 40u");
+	check("  Удалить: gone, no /ram/.Trash", alert_wait(0) && !there("/ram/x.txt") && !there("/ram/.Trash"), 1);
 	check("Files still there", __mv_alive(files), 1);
 
 	keys("224 26 26u 224u");                /* Ctrl+W */

@@ -47,11 +47,11 @@ enum {
 static const struct mv_menu_item menu[] = {
 	{ "Файл", 1, 0, 0, 0, 0, 0, 0, 0 },
 	{ "Открыть", M_OPEN, 0, 1, 0, K_ENTER, 0, 0, 0 },
-	{ "Новая папка", M_NEWDIR, MV_MENU_OFF, 1, 0, 0x11, MV_MOD_CTRL | MV_MOD_SHIFT, 0, 0 },
-	{ "Переименовать", M_RENAME, MV_MENU_OFF, 1, 0, K_F2, 0, 0, 0 },
-	{ "В корзину", M_TRASH, MV_MENU_OFF, 1, 0, K_DEL, 0, 0, 0 },
+	{ "Новая папка", M_NEWDIR, 0, 1, 0, 0x11, MV_MOD_CTRL | MV_MOD_SHIFT, 0, 0 },
+	{ "Переименовать", M_RENAME, 0, 1, 0, K_F2, 0, 0, 0 },
+	{ "В корзину", M_TRASH, 0, 1, 0, K_DEL, 0, 0, 0 },
 	{ "Восстановить", M_RESTORE, MV_MENU_OFF, 1, 0, 0, 0, 0, 0 },
-	{ "Очистить корзину", M_EMPTY, MV_MENU_OFF, 1, 0, 0, 0, 0, 0 },
+	{ "Очистить корзину", M_EMPTY, 0, 1, 0, 0, 0, 0, 0 },
 	{ 0, 2, MV_MENU_SEP, 1, 0, 0, 0, 0, 0 },
 	{ "Закрыть", M_CLOSE, 0, 1, 0, 0x1A, MV_MOD_CTRL, 0, 0 },
 	{ "Правка", 3, 0, 0, 0, 0, 0, 0, 0 },
@@ -368,6 +368,19 @@ static void vol_read(void)              /* after the first frame: may be slow th
 	status_set();
 }
 
+static int in_field;
+static int trash_top(void)              /* cur is a volume's trash */
+{
+	char t[FPATH];
+	return trash_of(t, cur) && !strcasecmp(cur, t);
+}
+static void menu_states(void)           /* the plain keys are the path field's while it is typed into */
+{
+	mv_win_menu_state(w, M_OPEN, in_field ? MV_MENU_OFF : 0);
+	mv_win_menu_state(w, M_TRASH, in_field ? MV_MENU_OFF : 0);
+	mv_win_menu_state(w, M_RENAME, in_field || trash_top() ? MV_MENU_OFF : 0);   /* in the trash: .info knows the names */
+	mv_win_menu_state(w, M_RESTORE, !in_field && trash_top() ? 0 : MV_MENU_OFF);
+}
 /* ---------------------------------------------------------------- going */
 static void title_set(void)
 {
@@ -404,6 +417,7 @@ static int32_t go(const char *path, int remember, const char *select)
 	int root = vol_of(cur) >= 0 && !strchr(cur + 1, '/');
 	mv_win_menu_state(w, M_UP, root ? MV_MENU_OFF : 0);
 	mv_ui_enable(u, up_b, !root);
+	menu_states();
 	return 0;
 }
 static void go_say(const char *path, int remember, const char *select)
@@ -516,16 +530,175 @@ static void resort(int col, int down)
 }
 
 /* the path field: while it has the focus the plain keys are its (their menu items off), Esc / Tab back */
-static int in_field;
 static void field_mode(int on)
 {
-	static const uint32_t plain[] = { M_OPEN, M_RENAME, M_TRASH };
 	if (on == in_field) return;
 	in_field = on;
-	for (unsigned k = 0; k < sizeof plain / sizeof plain[0]; k++)
-		mv_win_menu_state(w, plain[k], on || plain[k] != M_OPEN ? MV_MENU_OFF : 0);   /* the others: off until made */
+	menu_states();
 	if (on) mv_ui_focus(u, path_f);
 	else { mv_ui_text(u, path_f, cur); mv_ui_focus(u, icons_view ? grid : table); }
+}
+
+/* ---------------------------------------------------------------- slice 3: a name asked, the trash (sketch o6-files-dlg.png) */
+static int sel_name(char *o)            /* the selected entry's name: 1, 0 none */
+{
+	int32_t v = mv_ui_get(u, icons_view ? grid : table);
+	if (v < 0 || v >= nshow) return 0;
+	strcpy(o, pool + ents[order[v]].name);
+	return 1;
+}
+static void say_err(const char *what, const char *name, int32_t r)
+{
+	char b[FPATH + 96];
+	const char *why = r == MV_ENOSPC ? "нет места" : r == MV_EACCES || r == MV_EPERM ? "нет доступа" : r == MV_ENOMEDIUM ? "нет носителя"
+	                : r == MV_ENOTEMPTY ? "папка не пуста" : "ошибка";
+	snprintf(b, sizeof b, "«%s»: %s — %s.", name, what, why);
+	say_ok("Файлы", b);
+}
+/* Новая папка / Переименовать: a dialog window 380 x 132 in the middle of Files' (A, B): a label, the name (all
+ * selected; renaming: without its extension), Отмена and the action (Enter); a bad / taken name: an alert over it,
+ * the dialog stays */
+enum { DLG_NEW = 1, DLG_REN };
+static struct { mv_win_t *w; mv_ui_t *u; int kind; int32_t field, ok, cancel; char old[FPATH]; } D;
+#define DW 378                          /* its content */
+#define DH 106
+static void dlg_close(void)
+{
+	if (!D.w) return;
+	mv_ui_free(D.u);
+	mv_win_close(D.w);
+	D.w = 0; D.u = 0;
+}
+static void dlg_open(int kind, const char *name)
+{
+	if (D.w) return;
+	mv_rect_t c;
+	if (mv_win_rect(w, &c, 0) < 0) return;
+	const char *title = kind == DLG_NEW ? "Новая папка" : "Переименовать";
+	struct mv_win_new wn = { sizeof wn, title, (int16_t)(c.x + (c.w - DW) / 2), (int16_t)(c.y + (c.h - DH) / 2), DW, DH,
+	                         MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_SHADOW | MV_WIN_HIDDEN, MV_FMT_RGB565, 255, 0, 0 };
+	if (!(D.w = mv_win_open(&wn))) return;
+	if (!(D.u = mv_ui_new(D.w))) { mv_win_close(D.w); D.w = 0; return; }
+	D.kind = kind;
+	strcpy(D.old, name);
+	struct mv_ui_item it[] = {
+		{ sizeof it[0], MV_UI_LABEL, 0, 16, 11, 0, 16, 0, 0, 0, kind == DLG_NEW ? "Имя папки:" : "Новое имя:", 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_FIELD, 0, 16, 34, DW - 32, 0, 0, 0, 0, name, 0, 0, 255, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_CANCEL, DW - 13 - 120 - 10 - 100, 67, 100, 0, 0, 0, 0, "Отмена", 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_DEFAULT, DW - 13 - 120, 67, 120, 0, 0, 0, 0, kind == DLG_NEW ? "Создать" : "Переименовать", 0, 0, 0, 0 },
+	};
+	int32_t lab = mv_ui_add(D.u, &it[0]);
+	(void)lab;
+	D.field = mv_ui_add(D.u, &it[1]);
+	D.cancel = mv_ui_add(D.u, &it[2]);
+	D.ok = mv_ui_add(D.u, &it[3]);
+	mv_ui_focus(D.u, D.field);              /* all selected */
+	const char *dot = strrchr(name, '.');
+	if (kind == DLG_REN && dot && dot != name) {   /* the extension left out of the selection: Shift+Left over it */
+		struct mv_event k = { .size = sizeof k };
+		struct mv_ui_act a = { .size = sizeof a };
+		k.type = MV_EV_KEY_DOWN; k.win = D.w; k.key = 0x50; k.mods = MV_MOD_SHIFT;
+		for (const char *p = dot; *p; p++) if (((uint8_t)*p & 0xC0) != 0x80) mv_ui_event(D.u, &k, &a);
+	}
+	mv_ui_draw(D.u);
+	mv_win_show(D.w, 2);
+}
+static void dlg_ok(void)
+{
+	char name[300], p[FPATH], o[FPATH], b[FPATH + 64];
+	static const char *const ok[] = { "OK" };
+	mv_ui_text_get(D.u, D.field, name, sizeof name);
+	if (D.kind == DLG_REN && !strcmp(name, D.old)) { dlg_close(); return; }
+	if (!name_ok(name)) { mv_ui_alert(D.u, "Файлы", "Такое имя нельзя: в нём не бывает / \\ : * ? \" < > |.", ok, 1); return; }
+	if (!join(p, cur, name)) { mv_ui_alert(D.u, "Файлы", "Слишком длинный путь.", ok, 1); return; }
+	if (exists(p) && !(D.kind == DLG_REN && !strcasecmp(name, D.old))) {   /* the same name in other letters: renamed */
+		snprintf(b, sizeof b, "«%s» уже есть.", name);
+		mv_ui_alert(D.u, "Файлы", b, ok, 1);
+		return;
+	}
+	int32_t r = D.kind == DLG_NEW ? mv_mkdir(p, 0755) : join(o, cur, D.old) ? mv_rename(o, p) : MV_EINVAL;
+	if (r < 0) { say_err(D.kind == DLG_NEW ? "не создаётся" : "не переименовывается", name, r); return; }
+	dlg_close();
+	go(cur, 0, name);
+}
+static const char *new_name(void)       /* "Новая папка", "Новая папка 2"… not taken */
+{
+	static char n[40];
+	char p[FPATH];
+	strcpy(n, "Новая папка");
+	for (int k = 2; join(p, cur, n) && exists(p) && k < 1000; k++) snprintf(n, sizeof n, "Новая папка %d", k);
+	return n;
+}
+
+/* the questions: Delete for good (in a trash, on /ram), the trash emptied (D) */
+enum { Q_DELETE = 1, Q_EMPTY };
+static int32_t q_id = -1;
+static int q_kind;
+static char q_name[FPATH], q_trash[FPATH];
+static void ask(int kind, const char *title, const char *text, const char *yes)
+{
+	const char *b[] = { yes, "Отмена" };
+	q_kind = kind;
+	q_id = mv_ui_alert(u, title, text, b, 2);
+}
+static void to_trash(void)
+{
+	char name[FPATH], p[FPATH], got[FPATH], b[FPATH + 96];
+	if (!sel_name(name) || !join(p, cur, name)) return;
+	int ram = vol_of(cur) == 2;
+	if (ram || in_a_trash(cur)) {           /* no trash there / already in it: for good, asked */
+		strcpy(q_name, name);
+		snprintf(b, sizeof b, ram ? "Удалить навсегда «%s»? На RAM-диске нет корзины." : "Удалить навсегда «%s»?", name);
+		ask(Q_DELETE, "Удаление", b, "Удалить");
+		return;
+	}
+	int32_t v = mv_ui_get(u, icons_view ? grid : table), r = trash_put(p, got);
+	if (r < 0) { say_err("не переносится в корзину", name, r); return; }
+	go(cur, 0, 0);
+	mv_ui_set(u, icons_view ? grid : table, v < nshow ? v : nshow - 1);   /* the next one selected */
+	status_set();
+}
+static void restore(void)
+{
+	char name[FPATH], old[FPATH], b[2 * FPATH + 64];
+	if (!trash_top() || !sel_name(name)) return;
+	int32_t r = trash_restore(cur, name, old);
+	if (r == MV_ENOENT) { snprintf(b, sizeof b, "Неизвестно, откуда «%s»: в корзине нет записи о нём.", name); say_ok("Файлы", b); }
+	else if (r == MV_EEXIST) { snprintf(b, sizeof b, "На старом месте уже есть «%s».", old); say_ok("Файлы", b); }
+	else if (r < 0) say_err("не восстанавливается", name, r);
+	go(cur, 0, r < 0 ? name : 0);           /* not restored: still selected */
+}
+static void empty_ask(void)
+{
+	char b[120];
+	if (!trash_of(q_trash, in_a_trash(cur) ? cur : TRASH)) return;
+	int32_t n = count_in(q_trash), k;
+	char ip[FPATH];
+	if (n > 0 && join(ip, q_trash, ".info") && exists(ip)) n--;
+	if (n <= 0) { say_ok("Корзина", "Корзина пуста."); return; }
+	k = n % 100;
+	snprintf(b, sizeof b, "Удалить навсегда %ld %s из корзины?", (long)n,
+	         k >= 11 && k <= 14 ? "объектов" : n % 10 == 1 ? "объект" : n % 10 >= 2 && n % 10 <= 4 ? "объекта" : "объектов");
+	ask(Q_EMPTY, "Корзина", b, "Удалить");
+}
+static void answered(int32_t button)
+{
+	char p[FPATH];
+	int kind = q_kind;
+	q_id = -1; q_kind = 0;
+	if (button != 0) return;
+	if (kind == Q_DELETE && join(p, cur, q_name)) {
+		int32_t v = mv_ui_get(u, icons_view ? grid : table), r = rm_tree(p);
+		if (r < 0) say_err("не удаляется", q_name, r);
+		else if (trash_top()) trash_forget(cur, q_name);
+		go(cur, 0, 0);
+		mv_ui_set(u, icons_view ? grid : table, v < nshow ? v : nshow - 1);
+		status_set();
+	} else if (kind == Q_EMPTY) {
+		int32_t r = trash_empty(q_trash);
+		if (r < 0) say_err("не очищается", "Корзина", r);
+		if (in_a_trash(cur)) go(q_trash, 0, 0);
+	}
 }
 
 int main(int argc, char **argv)
@@ -565,7 +738,8 @@ int main(int argc, char **argv)
 	int dirty = 0;
 	for (;;) {
 		if (dirty) line();              /* ui's redrawing may cover it (its elements' areas are 2 px wider) */
-		uint32_t to = mv_ui_timeout(u);
+		uint32_t to = mv_ui_timeout(u), t2 = D.u ? mv_ui_timeout(D.u) : MV_FOREVER;
+		if (t2 < to) to = t2;
 		int got = mv_event(&e, to < 300000 ? to : 300000) == 1;   /* the watch port has no signal of its own: looked at often */
 		struct mv_volume_msg *m;
 		int changed = 0;
@@ -576,8 +750,18 @@ int main(int argc, char **argv)
 			vol_read();
 			if (vol_of(cur) >= 0 && go(cur, 0, 0) < 0) { nhist = 0; go_say("/disk", 0, 0); }   /* its medium gone: to /disk */
 		}
+		if (D.w && (!got || e.win != w)) {     /* the name's dialog and its alerts (the others: Files' ui below) */
+			if (got && e.win == D.w && e.type == MV_EV_CLOSE) { dlg_close(); continue; }
+			if (mv_ui_event(D.u, got ? &e : 0, &a) == 1) {
+				if (a.what == MV_UI_PRESS && a.id == D.cancel) dlg_close();
+				else if ((a.what == MV_UI_PRESS && a.id == D.ok) || (a.what == MV_UI_ENTER && a.id == D.field)) dlg_ok();
+				continue;
+			}
+			if (got && e.win == D.w) continue;
+		}
 		if (got && e.win == w) {
 			if (e.type == MV_EV_CLOSE) break;
+			if (D.w && (e.type == MV_EV_MENU || e.type == MV_EV_KEY_DOWN || e.type == MV_EV_CHAR || e.type == MV_EV_BUTTON_DOWN)) continue;   /* the dialog first */
 			if (e.type == MV_EV_RESIZE) { cw = e.w; ch = e.h; }
 			if (e.type == MV_EV_BUTTON_DOWN) {   /* the field takes the keys only while it is clicked into */
 				int32_t fx = SIDE_W + 74, fw = cw - SIDE_W - 84;
@@ -590,6 +774,11 @@ int main(int argc, char **argv)
 				switch (e.key) {
 				case M_CLOSE: goto out;
 				case M_OPEN: open_sel(); break;
+				case M_NEWDIR: dlg_open(DLG_NEW, new_name()); break;
+				case M_RENAME: { char nm[FPATH]; if (sel_name(nm)) dlg_open(DLG_REN, nm); break; }
+				case M_TRASH: if (q_id < 0) to_trash(); break;
+				case M_RESTORE: restore(); break;
+				case M_EMPTY: if (q_id < 0) empty_ask(); break;
 				case M_LIST: case M_ICONS: view(e.key == M_ICONS); break;
 				case M_HIDDEN: hidden = !hidden; mv_win_menu_state(w, M_HIDDEN, hidden ? MV_MENU_CHECKED : 0); resort(sort_col, sort_down); status_set(); break;
 				case M_BACK: back(); break;
@@ -605,7 +794,8 @@ int main(int argc, char **argv)
 		}
 		int r = got ? mv_ui_event(u, &e, &a) : mv_ui_event(u, 0, &a);
 		if (r != 1) continue;
-		if (a.id == side && a.what == MV_UI_CHANGE && a.value > 0 && a.value <= S_TRASH && place[a.value]) go_say(place[a.value], 1, 0);
+		if (a.what == MV_UI_ANSWER && a.id == q_id) answered(a.value);
+		else if (a.id == side && a.what == MV_UI_CHANGE && a.value > 0 && a.value <= S_TRASH && place[a.value]) go_say(place[a.value], 1, 0);
 		else if ((a.id == table || a.id == grid) && a.what == MV_UI_ENTER) open_sel();
 		else if ((a.id == table || a.id == grid) && a.what == MV_UI_CHANGE) status_set();
 		else if (a.id == table && a.what == MV_UI_SORT) resort(a.value & 0xFF, (a.value & 0x100) != 0);
@@ -620,6 +810,7 @@ int main(int argc, char **argv)
 		}
 	}
 out:
+	dlg_close();
 	mv_volume_watch(0, 0);
 	mv_ui_free(u);
 	mv_win_close(w);
