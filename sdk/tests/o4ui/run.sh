@@ -82,4 +82,11 @@ mutant "a held arrow kept when hidden"         ui/ui.c 's/^\tif (u->ar_pr == i) 
 mutant "the tick not in the answer"            ui/ui.c 's/if (al->check \&\& mv_ui_get(al->u, al->check) > 0) b |= MV_UI_CHECKED;//'
 mutant "no check box"                          ui/ui.c 's/^\tif (check) {  /\tif (0) {  /'
 mutant "a shrunk label's tail kept"             ui/ui.c 's/^\t\tif (r1 > r0) {$/\t\tif (0) {/'
+mutant "the right button: no context"           ui/ui.c 's/^\t\tif (ev->button == 2) {          \/\* OS-API 61 п \*\//\t\tif (0) {/'
+mutant "the right button: the row not selected" ui/ui.c 's/if (row != e->value) { e->value = row; redraw(u, i); }/(void)0;/'
+mutant "the context: no x, y"                   ui/ui.c 's/if (a \&\& a->size == sizeof \*a) { a->x = x; a->y = y; }/(void)0;/'
+mutant "an older program's act overrun"         ui/ui.c 's/a->size = a->size >= sizeof \*a ? sizeof \*a : 16;/a->size = sizeof *a;/'
+mutant "Shift+F10 not the menu"                 ui/ui.c 's/(k == K_F10 \&\& (ev->mods \& MV_MOD_SHIFT))/0/'
+mutant "F10 alone the menu"                     ui/ui.c 's/(k == K_F10 \&\& (ev->mods \& MV_MOD_SHIFT))/k == K_F10/'
+mutant "the menu key not under the row"         ui/ui.c 's/else if (v >= 0 \&\& v >= e->top \&\& v < e->top + list_rows(e)) y = row0(e) + (v - e->top + 1) \* ROW;/else if (0) y = 0;/'
 echo "o4ui: $n mutations of ui caught"

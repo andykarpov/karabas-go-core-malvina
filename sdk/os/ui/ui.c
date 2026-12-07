@@ -39,6 +39,8 @@
 #define K_LEFT 0x50
 #define K_DOWN 0x51
 #define K_UP 0x52
+#define K_F10 0x43
+#define K_MENU 0x65
 
 struct el {
 	uint16_t kind, flags;
@@ -967,7 +969,17 @@ static void next_focus(mv_ui_t *u, int back)
 }
 static int act(struct mv_ui_act *a, int i, uint32_t what, int32_t v)
 {
-	if (a) { a->size = sizeof *a; a->id = i + 1; a->what = what; a->value = v; }
+	if (a) {
+		a->size = a->size >= sizeof *a ? sizeof *a : 16;   /* an older program's: no x, y (OS-API 61 п) */
+		a->id = i + 1; a->what = what; a->value = v;
+		if (a->size == sizeof *a) a->x = a->y = 0;
+	}
+	return 1;
+}
+static int act_at(struct mv_ui_act *a, int i, uint32_t what, int32_t v, int32_t x, int32_t y)
+{
+	act(a, i, what, v);
+	if (a && a->size == sizeof *a) { a->x = x; a->y = y; }
 	return 1;
 }
 static int find_flag(mv_ui_t *u, uint16_t f)
@@ -1188,6 +1200,48 @@ static int key_el(mv_ui_t *u, struct el *e, uint32_t k, uint32_t mods, struct mv
 }
 
 static void bar_press(mv_ui_t *u, struct el *e, int32_t x, int32_t y, struct mv_ui_act *a, int *r);
+/* OS-API 61 п: the right button on a list / table / grid: the row (cell) under it selected, the empty place: none;
+ * MV_UI_CONTEXT at the pointer. Its scroll bar, a table's titles: nothing. */
+static int ctx_click(mv_ui_t *u, int i, int32_t x, int32_t y, struct mv_ui_act *a)
+{
+	struct el *e = &u->e[i];
+	int32_t row = -1;
+	if (e->kind == MV_UI_GRID) {
+		struct gg g;
+		struct bar b;
+		if (get_bar(e, &b) && x >= b.x) return 0;
+		grid_geo(e, &g);
+		int32_t dx = x - g.ox, dy = y - g.oy, c = dx / g.cw;
+		if (dx >= 0 && dy >= 0 && c < g.cols && dx % g.cw >= 2 && dx % g.cw < g.cw - 2 && dy % g.ch < g.sel) {
+			row = (e->top + dy / g.ch) * g.cols + c;
+			if (row >= e->nrows) row = -1;
+		}
+	} else {
+		if (list_bar(e) && x >= e->x + e->w - 1 - SB && y >= row0(e)) return 0;
+		if (y < row0(e)) return 0;
+		row = e->top + (y - row0(e)) / ROW;
+		if (row >= e->nrows) row = -1;
+	}
+	if (focusable(u, e)) set_focus(u, i);
+	e->last_row = -1;
+	if (row != e->value) { e->value = row; redraw(u, i); }
+	return act_at(a, i, MV_UI_CONTEXT, row, x, y);
+}
+static int ctx_key(mv_ui_t *u, int i, struct mv_ui_act *a)   /* Menu, Shift+F10: under the selected row (cell), else the top */
+{
+	struct el *e = &u->e[i];
+	int32_t v = e->value, x = e->x + 24, y = e->y + 24;
+	if (e->kind == MV_UI_GRID) {
+		struct gg g;
+		grid_geo(e, &g);
+		if (v >= 0 && v < e->nrows && v / g.cols >= e->top && v / g.cols < e->top + g.vis) {
+			x = g.ox + (v % g.cols) * g.cw + g.cw / 2;
+			y = g.oy + (v / g.cols - e->top) * g.ch + g.sel;
+		}
+	} else if (v >= 0 && v >= e->top && v < e->top + list_rows(e)) y = row0(e) + (v - e->top + 1) * ROW;
+	else y = row0(e) + 4;
+	return act_at(a, i, MV_UI_CONTEXT, v, x, y);
+}
 static void list_click(mv_ui_t *u, struct el *e, int32_t x, int32_t y, uint32_t ms, struct mv_ui_act *a, int *r)
 {
 	int i = (int)(e - u->e);
@@ -1478,6 +1532,11 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 		return 0;
 	}
 	case MV_EV_BUTTON_DOWN: {
+		if (ev->button == 2) {          /* OS-API 61 п */
+			int i = at(u, ev->x, ev->y);
+			if (i < 0 || (u->e[i].flags & MV_UI_OFF) || !(LISTLIKE(&u->e[i]) || u->e[i].kind == MV_UI_GRID)) return 0;
+			return ctx_click(u, i, ev->x, ev->y, a);
+		}
 		if (ev->button != 1) return 0;
 		int i = at(u, ev->x, ev->y);
 		if (i < 0 || (u->e[i].flags & MV_UI_OFF)) return 0;
@@ -1559,6 +1618,8 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 		uint32_t k = ev->key;
 		if (ev->mods & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_GUI)) return 0;
 		if (k == K_TAB) { next_focus(u, (ev->mods & MV_MOD_SHIFT) != 0); return 0; }
+		if (u->focus >= 0 && (k == K_MENU || (k == K_F10 && (ev->mods & MV_MOD_SHIFT))) &&
+		    (LISTLIKE(&u->e[u->focus]) || u->e[u->focus].kind == MV_UI_GRID)) return ctx_key(u, u->focus, a);   /* OS-API 61 п */
 		if (u->focus >= 0) {
 			int x = key_el(u, &u->e[u->focus], k, ev->mods, a);
 			if (x >= 0) return x;

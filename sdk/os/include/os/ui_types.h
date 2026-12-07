@@ -77,12 +77,15 @@ struct mv_ui_col {                      /* fixed (an array): OS-API 61, a table'
 #define MV_UI_ANSWER    5               /* an alert answered: id the alert's, value the button (the last: Esc, close) */
 #define MV_UI_CHECKED   0x100           /* MV_UI_ANSWER of mv_ui_alert_check: + its check box ticked (OS-API 61 н) */
 #define MV_UI_SORT      6               /* a table's column title clicked: value its number, + 0x100: down (it was up) */
+#define MV_UI_CONTEXT   7               /* OS-API 61 п: the right button on a list / table / grid (its row selected, the
+                                         * empty place: none, -1), or Menu / Shift+F10 on it: value the row, x, y */
 
-struct mv_ui_act {
+struct mv_ui_act {                      /* size 16: an older program's, without x, y (OS-API 61 п) */
 	uint32_t size;
 	int32_t id;                     /* the element (or the alert) */
 	uint32_t what;                  /* MV_UI_PRESS .. */
 	int32_t value;
+	int32_t x, y;                   /* MV_UI_CONTEXT: where to open the menu, in the content (OS-API 61 п) */
 };
 
 #define MV_UI_CUT       1               /* mv_ui_edit: to the element with the focus, through the clipboard */

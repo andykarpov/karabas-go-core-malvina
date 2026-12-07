@@ -1390,6 +1390,13 @@ static int32_t app_send(const char *path, const char *arg)
 	return wins[i].owner;
 }
 mv_tid_t __mv_wm_app_sent;              /* the last process mv_app_open sent to (the tests) */
+int __mv_wm_menu_open(void) { return mopen; }   /* 0 none, 1 the bar's, 2 a context menu (the tests) */
+int __mv_wm_titled(const char *t)        /* windows with that title (the tests) */
+{
+	int n = 0;
+	for (int k = 0; k < WMAX; k++) n += wins[k].owner && !strcmp(wins[k].title, t);
+	return n;
+}
 const char *__mv_wm_opens_title(mv_tid_t p)   /* the title of p's window that takes MV_EV_OPEN, 0: none (the tests) */
 {
 	for (int k = 0; k < WMAX; k++) if (wins[k].owner == p && wins[k].opens) return wins[k].title;

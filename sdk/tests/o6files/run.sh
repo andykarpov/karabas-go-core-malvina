@@ -27,8 +27,8 @@ passes() {   # $1 = image: exactly one "O6FILES END 0 WRONG", the kernel halts, 
 
 passes "$IMG" || { grep -v ' ok$' "$O4/files_out.txt" | grep -v '^EMU '; cat "$O4/files_frame.txt" 2>/dev/null; rm -rf -- "${O4:?}/files_fail"; mkdir -p "$O4/files_fail"; cp "$T"/*.png "$O4/files_fail/" 2>/dev/null; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6files: FAILED (frames: $O4/files_fail)"; exit 1; }
 grep -c ' ok$' "$O4/files_out.txt" | sed 's/^/o6files: /; s/$/ checks ok/'
-for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done; for k in d1 d2 f9 q1 c1 c2 p1 f10 e1 e2; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done
-echo "o6files: frames to look at: $O4/files_look1.png .. 8, files_look2t.png (the tooltip), files_open1.png .. 3 (hello.lua, readme.txt, data.bin), files_d1 / d2 / f9 / q1.png (the dialogs, the trash, emptied?), files_c1 / c2 / p1.png (taken: 3 buttons, with the check box, «Копирование»), files_f10.png (the Dock's trash), files_e1 / e2.png (no room, the card out)"
+for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done; for k in d1 d2 f9 q1 c1 c2 p1 f10 e1 e2 x1 x2 x3; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done
+echo "o6files: frames to look at: $O4/files_look1.png .. 8, files_look2t.png (the tooltip), files_open1.png .. 3 (hello.lua, readme.txt, data.bin), files_d1 / d2 / f9 / q1.png (the dialogs, the trash, emptied?), files_c1 / c2 / p1.png (taken: 3 buttons, with the check box, «Копирование»), files_f10.png (the Dock's trash), files_e1 / e2.png (no room, the card out), files_x1 / x2 / x3.png (the context menus: a file, a folder, the empty place)"
 grep '^cost:' "$O4/files_out.txt" | sed 's/^/o6files: /'
 sed 's/^filescheck/o6files/' "$O4/files_frame.txt"
 
@@ -97,7 +97,7 @@ mutant "no window «Копирование»"           files.c 's/#define SHOW_
 mutant "Отмена ignored"                    files.c 's/^\t\t\t\tcp_cancel();$/\t\t\t\t(void)0;/'
 mutant "the question with 2 buttons"       files.c 's/c_id = mv_ui_alert(u, P.move ? "Перенос" : "Копирование", t, b, 3);/c_id = mv_ui_alert(u, P.move ? "Перенос" : "Копирование", t, b, 2);/'
 mutant "the bar not moving"                files.c 's/mv_ui_set(P.u, P.bar, i->bytes ?/mv_ui_set(P.u, P.bar, 0 ?/'
-mutant "a one-volume move: the old one kept" files.c 's/int32_t r = join(p, cur, s + 1) ? rm_tree(p) : MV_EINVAL;/int32_t r = MV_EEXIST;/'
+mutant "a one-volume move: the old one kept" files.c 's/int32_t r = join(p, pto, s + 1) ? rm_tree(p) : MV_EINVAL;/int32_t r = MV_EEXIST;/'
 mutant "the tick ignored"                  files.c 's/(a.value \& MV_UI_CHECKED) != 0);/0);/'
 mutant "never a check box"                 files.c 's/if (cp_more_taken())  /if (0)  /'
 mutant "always a check box"                copy.c 's/^\t\treturn 1;$/\t\treturn 1;/; s/^\treturn 0;\n}\n\/\* the next item/X/; s/^int cp_more_taken(void)  /int cp_more_taken(void) { return 1; }\nint cp_more_taken_(void)  /'
@@ -107,6 +107,10 @@ mutant "Backspace not up"                 files.c 's/if (e.type == MV_EV_KEY_DOW
 mutant "the window takes no requests"     files.c 's/^\tmv_win_opens(w, 1);$/\t(void)0;/'
 mutant "MV_EV_OPEN not taken"             files.c 's/if (e.type == MV_EV_OPEN) { open_req(e.text); continue; }/(void)0;/'
 mutant "a request while busy taken"       files.c 's/if (!\*p || cp_running() || D.w) return;/if (!*p) return;/'
+mutant "no context menu"                  files.c 's/a.what == MV_UI_CONTEXT \&\& !in_field) { status_set(); ctx_menu(a.value, a.x, a.y); }/a.what == 99) {}/'
+mutant "a folder's menu as a file's"      files.c 's/int dir = ents\[order\[row\]\].dir;/int dir = 0;/'
+mutant "Вставить в папку: here"          files.c 's/sel_path(p)) paste_to(p); break; }/sel_path(p)) paste_to(cur); break; }/'
+mutant "В новом окне: nothing"            files.c 's/if (sel_path(p) \&\& run(av, av\[0\]) < 0)/if (0 \&\& run(av, av[0]) < 0)/'
 os_mutant "no window found: always started" wm/wm.c 's/if (wins\[k\].owner \&\& wins\[k\].opens \&\& __mv_proc_path/if (0 \&\& __mv_proc_path/'
 os_mutant "an event's text not carried"   wm/wm.c 's/memcpy(x.text, qtext\[w.text - 1\].s, sizeof x.text);/(void)0;/'
 os_mutant "an event's text never freed"   wm/wm.c 's/if (pop) qtext\[w.text - 1\].task = 0;/(void)0;/'

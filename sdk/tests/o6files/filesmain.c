@@ -162,6 +162,15 @@ static int title_is(mv_tid_t p, const char *t, int ms)   /* within ms */
 	return 0;
 }
 static int alert1(void) { return ALERT(); }
+int __mv_wm_titled(const char *t);
+static int files2(void) { return __mv_wm_titled("Файлы — /ram/ctx/d"); }
+static int in_d(void) { return there("/ram/ctx/d/f.txt"); }
+/* OS-API 61 п: a context menu on layer 0 (a tooltip there is lower) */
+int __mv_wm_menu_open(void);
+static int menu_h(void) { return __mv_wm_menu_open() == 2 && (__mv_wm_hw[0].ctrl & 1) ? __mv_wm_hw[0].h : 0; }
+static int menu_wait(int want) { for (int k = 0; k < 300; k++) { if ((menu_h() > 0) == want) return 1; quiet(10); } return 0; }
+static void rclick(int x, int y) { point(cx + x, cy + y, 2); point(cx + x, cy + y, 0); }   /* in Files' content */
+static void menu_pick(int y) { int x = __mv_wm_hw[0].x + 40, yy = __mv_wm_hw[0].y + y; point(x, yy, 0); quiet(60); point(x, yy, 1); point(x, yy, 0); quiet(200); }   /* y: the item's middle */
 /* slice 4 */
 static void go_path(const char *p)      /* the path field: all of it replaced by p (a-z 0-9 / . _ space), Enter */
 {
@@ -662,6 +671,54 @@ int32_t k_init_task(void *arg)
 	files_focused();
 	check_s("a folder from /ram to /disk (cut): copied, the source gone", !there("/ram/dir") ? slurp("/disk/cp/to/dir/sub/two.txt") : "/ram/dir still there", "two\n");
 	check("Files still there", __mv_alive(files), 1);
+
+	/* OS-API 61 п: the context menus (sketch o6-files-ctx.png) */
+	mv_mkdir("/ram/ctx", 0755); mv_mkdir("/ram/ctx/d", 0755); put_file("/ram/ctx/f.txt", "ctx\n");
+	go_path("/ram/ctx");                    /* 0 d, 1 f.txt */
+	mv_clip_put("files", "", 0);
+	rclick(300, 64 + 20 * 1 + 10);
+	check("the right button on a file: its menu (9 rows: 176 high)", menu_wait(1) ? menu_h() : 0, 176);
+	point(790, 300, 0); quiet(200);
+	say("EMU SHOTS 1 x1\n");
+	quiet(100);
+	menu_pick(4 + 24 + 8 + 24 + 12);        /* Открыть, -, Вырезать, Копировать */
+	char cb[64];
+	int32_t cn = mv_clip_get("files", cb, sizeof cb - 1);
+	cb[cn > 0 && cn < 64 ? cn : 0] = 0;
+	check_s("  «Копировать»: that file", menu_wait(0) ? cb : "(menu open)", "copy\n/ram/ctx/f.txt");
+	rclick(300, 64 + 10);
+	check("the right button on a folder: its menu (9 rows, 2 more items: 192)", menu_wait(1) ? menu_h() : 0, 192);
+	point(790, 300, 0); quiet(200);
+	say("EMU SHOTS 1 x2\n");
+	quiet(100);
+	menu_pick(4 + 24 * 2 + 8 + 24 * 2 + 12);   /* Открыть, в новом окне, -, Вырезать, Копировать, Вставить в папку */
+	check("  «Вставить в папку»: the file in it", wait_for(in_d, 1, 3000), 1);
+	check_s("  Files still on the folder", opens_title(files), "Файлы — /ram/ctx");
+	rclick(300, 64 + 20 * 6 + 10);
+	check("the right button on the empty place: its menu (144)", menu_wait(1) ? menu_h() : 0, 144);
+	point(790, 300, 0); quiet(200);
+	say("EMU SHOTS 1 x3\n");
+	quiet(100);
+	menu_pick(4 + 12);                      /* Новая папка */
+	check("  «Новая папка»: the dialog", dlg_wait(1), 1);
+	keys("41 41u");
+	dlg_wait(0);
+	quiet(200);
+	row(1);
+	keys("225 67 67u 225u");                /* Shift+F10 */
+	check("Shift+F10: the selected one's menu", menu_wait(1), 1);
+	keys("41 41u");
+	check("  Esc: closed", menu_wait(0), 1);
+	rclick(300, 64 + 10);
+	menu_wait(1);
+	menu_pick(4 + 24 + 12);                 /* В новом окне */
+	check("«В новом окне»: a second Files", wait_for(files2, 1, 5000), 1);
+	quiet(500);
+	keys("224 26 26u 224u");                /* Ctrl+W: that one */
+	check("  Ctrl+W: one again", wait_for(files2, 0, 5000), 1);
+	files_focused();
+	go_path("/disk");
+	title_is(files, "Файлы — /disk", 2000);
 
 	/* OS-API 61 о: a command to Files' window (mv_app_open, MV_EV_OPEN) */
 	check_s("Files' window takes the requests (mv_win_opens)", opens_title(files), "Файлы — /disk");
