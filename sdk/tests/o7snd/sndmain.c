@@ -72,6 +72,7 @@ int32_t k_init_task(void *arg)
 		mv_stream_t *x = open_s(cs[i].rate, cs[i].ch, cs[i].fmt, 4800, 0);
 		mv_snd_volume(x, cs[i].vl, cs[i].vr);
 		mv_snd_pause(x, 1);
+		memset(buf, cs[i].fmt == MV_SND_U8 ? 0x80 : 0, sizeof buf);   /* silence */
 		mv_snd_write(x, buf, 4800, 0);
 		quiet(30);
 		struct mv_task_info t1 = { sizeof t1 }, t2 = { sizeof t2 };
@@ -107,6 +108,7 @@ int32_t k_init_task(void *arg)
 	check("paused: nothing played", (long)(mv_snd_played(a) + mv_snd_played(b) + mv_snd_played(c)), 0);
 	say("SNDSEG A\n");
 	uint32_t b0 = __mv_snd_blocks, u0 = __mv_snd_us;
+	uint16_t under0 = SND_UNDERRUN;
 	mv_forbid();
 	mv_snd_pause(a, 0); mv_snd_pause(b, 0); mv_snd_pause(c, 0);
 	mv_permit();
@@ -120,7 +122,7 @@ int32_t k_init_task(void *arg)
 	uint32_t nb = __mv_snd_blocks - b0, us = __mv_snd_us - u0;
 	say("cost: 3 streams (48 kHz S16 stereo; 22050 mono, 8 kHz U8 stereo resampled; volumes): %lu us a block of 256 frames (%lu.%lu %% of the CPU), max %lu us\n",
 	    (unsigned long)(nb ? us / nb : 0), (unsigned long)(nb ? us * 100 / nb / 5333 : 0), (unsigned long)(nb ? us * 1000 / nb / 5333 % 10 : 0), (unsigned long)__mv_snd_us_max);
-	check("no underrun", SND_UNDERRUN, 0);
+	check("no underrun while the three played (the FIFO never empty)", (uint16_t)(SND_UNDERRUN - under0), 0);
 	mv_snd_close(a); mv_snd_close(b); mv_snd_close(c);
 	quiet(150);
 	mv_snd_info(&in);

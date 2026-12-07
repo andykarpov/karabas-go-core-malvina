@@ -5,9 +5,11 @@
  * caller's task and touch the table under mv_forbid; the mixer reads a ring under mv_forbid too, after checking that
  * its process is alive (a dead one's memory is not read: its streams go, the rest unplayed).
  * The mix of a block: each stream to 48 kHz stereo (U8: (x - 128) << 8; mono: both channels; another rate: linear,
- * a 16.16 step, the fraction's top 12 bits), times its volume (256: as it is; else (x * v) >> 8), summed in 32 bits,
- * saturated to 16. The master volume: the VOL register (0..256 -> VOL = v - 1); 0: silence written, the streams
- * go on (their time runs). MIDI out and mv_beep: О7.2. */
+ * a 16.16 step: x + ((((x1 - x) >> 1) * (frac >> 1)) >> 14)), each frame at its volume first (256: as it is; else
+ * (x * v) >> 8), summed in 32 bits, saturated to 16. The master volume: the VOL register (0..256 -> VOL = v - 1); 0: silence
+ * written, the streams go on (their time runs). MIDI out and mv_beep: О7.2.
+ * Speed (the 68000): a loop per kind of stream, chosen once a block (the format, channels, resampled, volume, where to:
+ * stored / added to the sum / straight to SND when alone); samples read as words; 16 x 16 multiplies only. */
 #include <stdint.h>
 #include <string.h>
 #include "os/types.h"
@@ -38,6 +40,7 @@ struct mv_stream {
 	uint32_t step, frac;            /* rate / 48000 in 16.16; the position between the first frame and the next */
 	uint32_t vl, vr;                /* 0..256 */
 	volatile uint8_t waiting;       /* its writer waits for room */
+	mv_tid_t wtask;                 /* that writer (any task of the process) */
 	uint64_t taken;                 /* frames of the stream mixed (its own rate) */
 	uint64_t out;                   /* 48 kHz frames mixed from it */
 	uint64_t last;                  /* the SND frame (counted from the start, __mv_snd_written) its last one went to */
@@ -52,74 +55,93 @@ static int32_t acc[2 * BLOCK];
 uint32_t __mv_snd_blocks, __mv_snd_us, __mv_snd_us_max;   /* the tests: blocks mixed, the time in them */
 uint64_t __mv_snd_written;              /* frames written to SND since it started */
 
-static int32_t clamp16(int32_t v) { return v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
 
-/* one stream's frames of a block into acc: no division, multiplies 16 x 16 (the 68000's MULS); an interpolated
- * frame (l * (4096 - f) + l1 * f) >> 12 = l + ((l1 - l) * f >> 12), f the fraction's top 12 bits */
-static void mix_stream(struct mv_stream *s)
+/* one stream's frames of a block: to acc (dst 0: stored, 1: added) or straight to SND (dst 2: alone, nothing to sum);
+ * u8, st2, rs (resampled), vol: constants in each copy (always_inline, mix() below picks the copy) */
+#define LOAD(q, l, r) do { \
+	if (u8) { l = (int16_t)((int8_t)((q)[0] ^ 0x80) << 8); r = st2 ? (int16_t)((int8_t)((q)[1] ^ 0x80) << 8) : l; } \
+	else { l = ((const int16_t *)(q))[0]; r = st2 ? ((const int16_t *)(q))[1] : l; } } while (0)
+static inline __attribute__((always_inline)) uint32_t mixk(struct mv_stream *s, int32_t *a, int dst, int u8, int st2, int rs, int vol)
 {
 	const uint8_t *buf = s->buf, *end = s->buf + s->cap * s->bpf, *p = buf + s->tail * s->bpf;
-	uint32_t cnt = s->count, frac = s->frac, step = s->step, bpf = s->bpf;
-	int16_t vl = (int16_t)s->vl, vr = (int16_t)s->vr;
-	int u8 = s->fmt == MV_SND_U8, st2 = s->ch == 2, vol = vl != 256 || vr != 256;
-	int32_t *a = acc;
-	int j;
-	for (j = 0; j < BLOCK && cnt; j++, a += 2) {
-		int16_t l, r;
-		if (u8) { l = (int16_t)(((int16_t)p[0] - 128) << 8); r = st2 ? (int16_t)(((int16_t)p[1] - 128) << 8) : l; }
-		else { l = (int16_t)(p[0] << 8 | p[1]); r = st2 ? (int16_t)(p[2] << 8 | p[3]) : l; }
-		if (frac) {
-			int16_t l1 = l, r1 = r;
-			if (cnt > 1) {
-				const uint8_t *q = p + bpf == end ? buf : p + bpf;
-				if (u8) { l1 = (int16_t)(((int16_t)q[0] - 128) << 8); r1 = st2 ? (int16_t)(((int16_t)q[1] - 128) << 8) : l1; }
-				else { l1 = (int16_t)(q[0] << 8 | q[1]); r1 = st2 ? (int16_t)(q[2] << 8 | q[3]) : l1; }
+	uint32_t cnt = s->count, frac = s->frac, step = s->step, j;
+	const uint32_t bpf = (u8 ? 1 : 2) * (st2 ? 2 : 1);
+	const int16_t vl = (int16_t)s->vl, vr = (int16_t)s->vr;
+	int16_t l = 0, r = 0, dl = 0, dr = 0;
+	int fresh = 1;                          /* resampled: the pair (p, p + 1) to load */
+	for (j = 0; j < BLOCK && cnt; j++) {
+		int16_t L, R;
+		if (rs) {
+			if (fresh) {                    /* the frame and its next, at their volume; the next's difference halved */
+				int16_t l1, r1;
+				LOAD(p, l, r);
+				if (vol) { l = (int16_t)((l * vl) >> 8); r = (int16_t)((r * vr) >> 8); }
+				if (cnt > 1) {
+					const uint8_t *q = p + bpf == end ? buf : p + bpf;
+					LOAD(q, l1, r1);
+					if (vol) { l1 = (int16_t)((l1 * vl) >> 8); r1 = (int16_t)((r1 * vr) >> 8); }
+				} else { l1 = l; r1 = r; }
+				dl = (int16_t)((l1 - l) >> 1); dr = (int16_t)((r1 - r) >> 1);
+				fresh = 0;
 			}
-			int16_t f = (int16_t)(frac >> 4), g = (int16_t)(4096 - f);
-			l = (int16_t)(((int32_t)l * g + (int32_t)l1 * f) >> 12);
-			r = (int16_t)(((int32_t)r * g + (int32_t)r1 * f) >> 12);
+			int16_t f = (int16_t)(frac >> 1);
+			L = (int16_t)(l + (dl * f >> 14)); R = (int16_t)(r + (dr * f >> 14));
+		} else {
+			LOAD(p, L, R);
+			if (vol) { L = (int16_t)((L * vl) >> 8); R = (int16_t)((R * vr) >> 8); }
 		}
-		if (vol) {
-			a[0] += (l * vl) >> 8;
-			a[1] += (r * vr) >> 8;
-		} else { a[0] += l; a[1] += r; }
-		frac += step;
-		if (frac >> 16) {               /* the rate at most 48000: one frame on at most */
+		if (dst == 2) SND_DATA = (uint32_t)(uint16_t)L << 16 | (uint16_t)R;
+		else if (dst == 1) { a[0] += L; a[1] += R; a += 2; }
+		else { a[0] = L; a[1] = R; a += 2; }
+		if (rs) {
+			frac += step;
+			if (!(frac >> 16)) continue;
 			frac &= 0xFFFF;
-			cnt--;
-			s->taken++;
-			p += bpf;
-			if (p == end) p = buf;
+			fresh = 1;
 		}
+		cnt--;
+		p += bpf;
+		if (p == end) p = buf;
 	}
+	s->taken += s->count - cnt;
 	s->tail = (uint32_t)(p - buf) / bpf;
 	s->count = cnt;
 	s->frac = frac;
-	s->out += (uint32_t)j;
-	if (j) s->last = __mv_snd_written + (uint32_t)j;
+	s->out += j;
+	if (j) s->last = __mv_snd_written + j;
+	return j;
+}
+#define K4(d, u, c) \
+	case (d) << 4 | (u) << 3 | (c) << 2 | 0: return mixk(s, a, d, u, c, 0, 0); \
+	case (d) << 4 | (u) << 3 | (c) << 2 | 1: return mixk(s, a, d, u, c, 0, 1); \
+	case (d) << 4 | (u) << 3 | (c) << 2 | 2: return mixk(s, a, d, u, c, 1, 0); \
+	case (d) << 4 | (u) << 3 | (c) << 2 | 3: return mixk(s, a, d, u, c, 1, 1);
+#define K16(d) K4(d, 0, 0) K4(d, 0, 1) K4(d, 1, 0) K4(d, 1, 1)
+static uint32_t mix(struct mv_stream *s, int32_t *a, int dst)   /* the frames it gave (the rest of the block: none) */
+{
+	int key = dst << 4 | (s->fmt == MV_SND_U8) << 3 | (s->ch == 2) << 2 | (s->step != 0x10000) << 1 | (s->vl != 256 || s->vr != 256);
+	switch (key) { K16(0) K16(1) K16(2) }
+	return 0;
 }
 
 /* one stream alone, S16 stereo 48 kHz at volume 256: its frames to SND as they are (the same as the sum: nothing to
  * saturate), silence after its last */
-static void direct(struct mv_stream *s)
+static uint32_t direct(struct mv_stream *s)
 {
 	const uint32_t *buf = (const uint32_t *)s->buf, *p = buf + s->tail, *end = buf + s->cap;
 	uint32_t n = s->count < BLOCK ? s->count : BLOCK, k = n;
-	if (master)
-		while (k--) { SND_DATA = *p++; if (p == end) p = buf; }
-	else
-		while (k--) { SND_DATA = 0; if (++p == end) p = buf; }
-	for (k = n; k < BLOCK; k++) SND_DATA = 0;
+	while (k--) { SND_DATA = *p++; if (p == end) p = buf; }
 	s->tail = (uint32_t)(p - buf);
 	s->count -= n;
 	s->taken += n;
 	s->out += n;
 	if (n) s->last = __mv_snd_written + n;
+	return n;
 }
 
 static void after(struct mv_stream *s)  /* a block mixed: its writer, low_mask, a close played out */
 {
-	if (s->waiting && s->count < s->cap) mv_signal(s->task, MV_SIG_SND);
+	if (s->waiting && s->count < s->cap) { s->waiting = 0; mv_signal(s->wtask, MV_SIG_SND); }
 	if (s->low_mask && s->count < s->cap / 4) {
 		if (!s->low) { s->low = 1; mv_signal(s->task, s->low_mask); }
 	} else if (s->count >= s->cap / 4) s->low = 0;
@@ -138,19 +160,28 @@ static void block(void)                 /* forbidden */
 		if (!__mv_alive(s->proc)) { s->used = 0; continue; }   /* its memory is gone: not read */
 		if (!s->paused && s->count) { n++; one = s; }
 	}
-	if (!n)
+	if (!n || !master) {
+		for (int i = 0; i < NSTREAM && n; i++)          /* master 0: the streams go on, silence out */
+			if (st[i].used && !st[i].paused && st[i].count) mix(&st[i], acc, 0);
 		for (int j = 0; j < BLOCK; j++) SND_DATA = 0;
-	else if (n == 1 && one->fmt == MV_SND_S16 && one->ch == 2 && one->step == 0x10000 && one->vl == 256 && one->vr == 256)
-		direct(one);
-	else {
-		memset(acc, 0, sizeof acc);
-		for (int i = 0; i < NSTREAM; i++)
-			if (st[i].used && !st[i].paused && st[i].count) mix_stream(&st[i]);
+	} else if (n == 1) {
+		uint32_t k = one->fmt == MV_SND_S16 && one->ch == 2 && one->step == 0x10000 && one->vl == 256 && one->vr == 256 ? direct(one) : mix(one, 0, 2);
+		for (; k < BLOCK; k++) SND_DATA = 0;
+	} else {
+		uint32_t got = 0;                       /* acc's frames written so far (the first stream stores) */
+		for (int i = 0; i < NSTREAM; i++) {
+			struct mv_stream *s = &st[i];
+			if (!s->used || s->paused || !s->count) continue;
+			uint32_t k = got ? mix(s, acc, 1) : mix(s, acc, 0);
+			if (!got) { for (uint32_t j = 2 * k; j < 2 * BLOCK; j++) acc[j] = 0; got = BLOCK; }
+		}
 		const int32_t *a = acc;
-		if (master)
-			for (int j = 0; j < BLOCK; j++, a += 2) SND_DATA = (uint32_t)(uint16_t)clamp16(a[0]) << 16 | (uint16_t)clamp16(a[1]);
-		else
-			for (int j = 0; j < BLOCK; j++) SND_DATA = 0;
+		for (int j = 0; j < BLOCK; j++, a += 2) {
+			int32_t L = a[0], R = a[1];
+			if ((uint32_t)(L + 32768) > 65535u) L = L < 0 ? -32768 : 32767;
+			if ((uint32_t)(R + 32768) > 65535u) R = R < 0 ? -32768 : 32767;
+			SND_DATA = (uint32_t)(uint16_t)L << 16 | (uint16_t)R;
+		}
 	}
 	for (int i = 0; i < NSTREAM; i++) if (st[i].used) after(&st[i]);
 	__mv_snd_written += BLOCK;
@@ -175,8 +206,14 @@ static int32_t mixer_main(void *arg)
 		 * only for an interrupt missed */
 		mv_wait(MV_SIG_SND, !playing ? MV_FOREVER : SND_LEVEL < THRESH ? 1000 : 100000);
 		mv_forbid();
-		if (!any()) {
-			if (playing) { SND_THRESH = 0; SND_CTRL = SND_FLUSH; playing = 0; }
+		if (!any()) {                   /* none left: what is in the FIFO plays out, then SND stops */
+			if (playing) {
+				uint32_t lv = SND_LEVEL;
+				SND_THRESH = 0;
+				if (lv) { mv_permit(); mv_wait(MV_SIG_SND, lv * 21 + 1000); mv_forbid(); }
+				if (!any()) { SND_CTRL = 0; playing = 0; }
+				else SND_THRESH = THRESH;
+			}
 			mv_permit();
 			continue;
 		}
@@ -288,6 +325,7 @@ int32_t mv_snd_write(mv_stream_t *s, const void *frames, uint32_t n, uint32_t ti
 		if (now >= end) return (int32_t)done;
 		mv_forbid();
 		s->waiting = 1;
+		s->wtask = K_PUB->cur->id;
 		mv_signal_check(MV_SIG_SND);
 		int full = s->count == s->cap;
 		mv_permit();

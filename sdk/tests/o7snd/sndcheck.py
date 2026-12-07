@@ -30,6 +30,7 @@ class Stream:
         self.step = (rate << 16) // 48000
         bpf = (2 if fmt == 0 else 1) * ch
         self.frames = [self.frame(data, k * bpf) for k in range(len(data) // bpf)]
+        self.frames = [((l * vl) >> 8 if vl != 256 else l, (r * vr) >> 8 if vr != 256 else r) for l, r in self.frames]   # the volume first
         self.pos, self.frac = 0, 0
 
     def frame(self, d, i):
@@ -49,13 +50,9 @@ class Stream:
         l, r = self.frames[self.pos]
         if self.frac:
             l1, r1 = self.frames[self.pos + 1] if count > 1 else (l, r)
-            f = self.frac >> 4
-            l += ((l1 - l) * f) >> 12
-            r += ((r1 - r) * f) >> 12
-        if self.vl != 256:
-            l = (l * self.vl) >> 8
-        if self.vr != 256:
-            r = (r * self.vr) >> 8
+            f = self.frac >> 1                  # one 16 x 16 multiply a channel (os/snd/snd.c)
+            l += (((l1 - l) >> 1) * f) >> 14
+            r += (((r1 - r) >> 1) * f) >> 14
         self.frac += self.step
         adv = self.frac >> 16
         self.frac &= 0xFFFF
