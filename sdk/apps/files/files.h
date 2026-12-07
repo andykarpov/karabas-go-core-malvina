@@ -9,6 +9,7 @@
 #define DOCS "/disk/Documents"
 #define PROGS "/disk/Programs"
 #define TRASH "/disk/.Trash"
+#define CLIP_FILES "files"              /* the clipboard: "copy\n<path>" / "move\n<path>" (Правка, slice 4) */
 #define TERM "/disk/Programs/Terminal.mvx"
 #define BIN "/disk/System/Bin"
 
@@ -38,4 +39,23 @@ int32_t trash_put(const char *p, char *got);   /* moved into its volume's trash 
 int32_t trash_restore(const char *t, const char *name, char *old);   /* back to old; MV_ENOENT not in .info, MV_EEXIST */
 int32_t trash_forget(const char *t, const char *name);
 int32_t trash_empty(const char *t);
+int free_name(char *o, const char *dir, const char *name);   /* o = name, or "name (2).ext"… free in dir: 1, 0 */
+
+/* copy.c: a copy / a move to another volume in steps (slice 4) */
+enum { CP_DONE = 0, CP_MORE = 1, CP_ASK = 2 };          /* cp_step: or MV_E* (stopped, the half-copied file deleted) */
+enum { CP_REPLACE = 0, CP_SKIP, CP_STOP };              /* cp_answer: the question's buttons in their order */
+struct cp_info {
+	int32_t files, at;              /* files in all, the one being copied (from 1) */
+	uint64_t bytes, done;
+	const char *name;               /* the item being done / asked about */
+};
+#define CP_EINTO (-1000)                /* cp_start: a folder into itself / under itself */
+int32_t cp_start(const char *path, const char *dst, int move);
+int32_t cp_step(uint32_t budget_us);
+int32_t cp_answer(int a);
+void cp_cancel(void);
+int cp_running(void);
+const struct cp_info *cp_info(void);
+const char *cp_where(void);             /* the target folder */
+const char *cp_top(void);               /* the source's name there */
 #endif

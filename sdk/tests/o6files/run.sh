@@ -15,7 +15,7 @@ passes() {   # $1 = image: exactly one "O6FILES END 0 WRONG", the kernel halts, 
 	rm -f -- "$T"/*_000.png
 	cp "$1" "$T/disk.img"; cp "$CARD" "$T/sd2a.img"
 	(cd "$T" && timeout "${O4_TIMEOUT:-180}" "$EMU" --load "$TEST" --disk "$T/disk.img" --sd2 none --sd2-alt "$T/sd2a.img" \
-		--frames 5000 --quiet --debug-fifo 8 > "$O4/files_out.txt" 2>&1) || true
+		--frames 9000 --quiet --debug-fifo 8 > "$O4/files_out.txt" 2>&1) || true
 	local o=$O4/files_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$' "$o" && [ "$(grep -c '^O6FILES END' "$o")" = 1 ] \
 		&& grep -qx 'O6FILES END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
@@ -26,8 +26,8 @@ passes() {   # $1 = image: exactly one "O6FILES END 0 WRONG", the kernel halts, 
 
 passes "$IMG" || { grep -v ' ok$' "$O4/files_out.txt" | grep -v '^EMU '; cat "$O4/files_frame.txt" 2>/dev/null; rm -rf -- "${O4:?}/files_fail"; mkdir -p "$O4/files_fail"; cp "$T"/*.png "$O4/files_fail/" 2>/dev/null; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6files: FAILED (frames: $O4/files_fail)"; exit 1; }
 grep -c ' ok$' "$O4/files_out.txt" | sed 's/^/o6files: /; s/$/ checks ok/'
-for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done; for k in d1 d2 f9 q1; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done
-echo "o6files: frames to look at: $O4/files_look1.png .. 8, files_look2t.png (the tooltip), files_open1.png .. 3 (hello.lua, readme.txt, data.bin), files_d1 / d2 / f9 / q1.png (the dialogs, the trash, emptied?)"
+for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done; for k in d1 d2 f9 q1 c1 p1; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done
+echo "o6files: frames to look at: $O4/files_look1.png .. 8, files_look2t.png (the tooltip), files_open1.png .. 3 (hello.lua, readme.txt, data.bin), files_d1 / d2 / f9 / q1.png (the dialogs, the trash, emptied?), files_c1 / p1.png (taken: 3 buttons, «Копирование»)"
 grep '^cost:' "$O4/files_out.txt" | sed 's/^/o6files: /'
 sed 's/^filescheck/o6files/' "$O4/files_frame.txt"
 
@@ -68,5 +68,17 @@ mutant "a taken name: replaced"            files.c 's/if (exists(p) \&\& !(D.kin
 mutant "/ram: to a trash"                  files.c 's/int ram = vol_of(cur) == 2;/int ram = 0;/'
 mutant "the trash emptied unasked"         files.c 's/ask(Q_EMPTY, "Корзина", b, "Удалить");/trash_empty(q_trash);/'
 mutant "a failed restore: selection lost"  files.c 's/go(cur, 0, r < 0 ? name : 0);/go(cur, 0, 0);/'
+mutant "Пропустить: replaced"              copy.c 's/if (a == CP_SKIP) {/if (0) {/'
+mutant "cancelled: the half file kept"     copy.c 's/if (C.out >= 0) { mv_close(C.out); C.out = -1; mv_unlink(C.cur_dst); }/if (C.out >= 0) { mv_close(C.out); C.out = -1; }/'
+mutant "the time not kept"                 copy.c 's/mv_utime(C.cur_dst, t->mtime);//'
+mutant "a move: the source files kept"     copy.c 's/if (C.move) { char p\[FPATH\]; if (join(p, C.src, C.pool + t->rel)) mv_unlink(p); }//'
+mutant "a folder into itself"              copy.c 's/return CP_EINTO;/(void)0;/'
+mutant "into its own folder: over itself"  copy.c 's/if (!strcasecmp(C.src, C.dst) \&\& !free_name/if (0 \&\& !free_name/'
+mutant "moved twice"                       files.c 's/^\t\t\tmv_clip_put(CLIP_FILES, "", 0);$/\t\t\t(void)0;/'
+mutant "no window «Копирование»"           files.c 's/#define SHOW_US 400000/#define SHOW_US 400000000/'
+mutant "Отмена ignored"                    files.c 's/^\t\t\t\tcp_cancel();$/\t\t\t\t(void)0;/'
+mutant "the question with 2 buttons"       files.c 's/c_id = mv_ui_alert(u, P.move ? "Перенос" : "Копирование", t, b, 3);/c_id = mv_ui_alert(u, P.move ? "Перенос" : "Копирование", t, b, 2);/'
+mutant "the bar not moving"                files.c 's/mv_ui_set(P.u, P.bar, i->bytes ?/mv_ui_set(P.u, P.bar, 0 ?/'
+mutant "a one-volume move: the old one kept" files.c 's/int32_t r = join(p, cur, s + 1) ? rm_tree(p) : MV_EINVAL;/int32_t r = MV_EEXIST;/'
 mutant "Backspace not up"                 files.c 's/if (e.type == MV_EV_KEY_DOWN \&\& !in_field \&\& e.key == K_BKSP \&\& !e.mods) { up(); continue; }/(void)0;/'
 echo "o6files: $n mutants caught"

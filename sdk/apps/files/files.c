@@ -55,9 +55,9 @@ static const struct mv_menu_item menu[] = {
 	{ 0, 2, MV_MENU_SEP, 1, 0, 0, 0, 0, 0 },
 	{ "Закрыть", M_CLOSE, 0, 1, 0, 0x1A, MV_MOD_CTRL, 0, 0 },
 	{ "Правка", 3, 0, 0, 0, 0, 0, 0, 0 },
-	{ "Вырезать", M_CUT, MV_MENU_OFF, 1, 0, 0x1B, MV_MOD_CTRL, 0, 0 },
-	{ "Копировать", M_COPY, MV_MENU_OFF, 1, 0, 0x06, MV_MOD_CTRL, 0, 0 },
-	{ "Вставить", M_PASTE, MV_MENU_OFF, 1, 0, 0x19, MV_MOD_CTRL, 0, 0 },
+	{ "Вырезать", M_CUT, 0, 1, 0, 0x1B, MV_MOD_CTRL, 0, 0 },
+	{ "Копировать", M_COPY, 0, 1, 0, 0x06, MV_MOD_CTRL, 0, 0 },
+	{ "Вставить", M_PASTE, 0, 1, 0, 0x19, MV_MOD_CTRL, 0, 0 },
 	{ "Вид", 4, 0, 0, 0, 0, 0, 0, 0 },
 	{ "Списком", M_LIST, MV_MENU_CHECKED, 1, 0, 0x1E, MV_MOD_CTRL, 0, 0 },
 	{ "Значками", M_ICONS, 0, 1, 0, 0x1F, MV_MOD_CTRL, 0, 0 },
@@ -380,6 +380,8 @@ static void menu_states(void)           /* the plain keys are the path field's w
 	mv_win_menu_state(w, M_TRASH, in_field ? MV_MENU_OFF : 0);
 	mv_win_menu_state(w, M_RENAME, in_field || trash_top() ? MV_MENU_OFF : 0);   /* in the trash: .info knows the names */
 	mv_win_menu_state(w, M_RESTORE, !in_field && trash_top() ? 0 : MV_MENU_OFF);
+	mv_win_menu_state(w, M_CUT, !in_field && trash_top() ? MV_MENU_OFF : 0);    /* out of the trash: Восстановить */
+	mv_win_menu_state(w, M_PASTE, !in_field && in_a_trash(cur) ? MV_MENU_OFF : 0);   /* into it: В корзину */
 }
 /* ---------------------------------------------------------------- going */
 static void title_set(void)
@@ -631,7 +633,7 @@ static const char *new_name(void)       /* "Новая папка", "Новая 
 }
 
 /* the questions: Delete for good (in a trash, on /ram), the trash emptied (D) */
-enum { Q_DELETE = 1, Q_EMPTY };
+enum { Q_DELETE = 1, Q_EMPTY, Q_MOVE };
 static int32_t q_id = -1;
 static int q_kind;
 static char q_name[FPATH], q_trash[FPATH];
@@ -694,11 +696,157 @@ static void answered(int32_t button)
 		go(cur, 0, 0);
 		mv_ui_set(u, icons_view ? grid : table, v < nshow ? v : nshow - 1);
 		status_set();
+	} else if (kind == Q_MOVE) {            /* a move on one volume over a name taken: the old one deleted first */
+		const char *s = strrchr(q_name, '/');
+		int32_t r = join(p, cur, s + 1) ? rm_tree(p) : MV_EINVAL;
+		if (r >= 0) r = mv_rename(q_name, p);
+		if (r < 0) say_err("не переносится", s + 1, r);
+		else mv_clip_put(CLIP_FILES, "", 0);
+		go(cur, 0, s + 1);
 	} else if (kind == Q_EMPTY) {
 		int32_t r = trash_empty(q_trash);
 		if (r < 0) say_err("не очищается", "Корзина", r);
 		if (in_a_trash(cur)) go(q_trash, 0, 0);
 	}
+}
+
+/* ---------------------------------------------------------------- slice 4: copy / move (OS-API 61 з; sketch o6-files.png D, o6-files-dlg.png C)
+ * Правка: Копировать / Вырезать put the selected path into the clipboard (type "files": "copy\n<path>" / "move\n<path>"),
+ * Вставить takes it into the folder shown. A move on one volume: mv_rename; else copy.c in steps between events. The
+ * window «Копирование» comes if it takes over 0.4 s; a taken name: Заменить / Пропустить / Отмена. */
+#define PW 378                          /* the progress window's content (380 x 150 with its frame) */
+#define PH 124
+#define SHOW_US 400000
+static struct { mv_win_t *w; mv_ui_t *u; int32_t what, name, bar, cancel; uint64_t t0, drawn; int move; } P;
+static int32_t c_id = -1;               /* the question "заменить?" */
+static void clip_put(int move)
+{
+	char name[FPATH], p[FPATH + 8];
+	if (!sel_name(name)) return;
+	int n = snprintf(p, sizeof p, "%s\n%s/%s", move ? "move" : "copy", cur, name);
+	if (n < (int)sizeof p) mv_clip_put(CLIP_FILES, p, (uint32_t)n);
+}
+static const char *folder_name(const char *p)   /* how a folder is named in the texts: its last name, a volume's own */
+{
+	int v = vol_of(p);
+	const char *s = strrchr(p, '/');
+	if (v >= 0 && s == p) return v == 0 ? "Диск" : v == 1 ? "SD2" : "RAM";
+	return s ? s + 1 : p;
+}
+static void prog_close(void)
+{
+	if (!P.w) return;
+	mv_ui_free(P.u);
+	mv_win_close(P.w);
+	P.w = 0; P.u = 0;
+}
+static void prog_text(void)
+{
+	const struct cp_info *i = cp_info();
+	char s[FPATH + 80], n[64];
+	int32_t a = i->files % 100, b = i->files % 10;
+	snprintf(s, sizeof s, "В %s: %ld из %ld %s", cp_where(), (long)(i->at ? i->at : 1), (long)i->files,
+	         b == 1 && a != 11 ? "файла" : "файлов");
+	mv_ui_text(P.u, P.what, s);
+	const char *nm = i->name ? i->name : "";       /* a long name cut: 44 characters and "…" */
+	int k = 0, c = 0;
+	while (nm[k] && c < 45) { k++; while (((uint8_t)nm[k] & 0xC0) == 0x80) k++; c++; }
+	if (nm[k] && k < (int)sizeof n - 4) { int j = 0, cc = 0; while (cc < 44) { j++; while (((uint8_t)nm[j] & 0xC0) == 0x80) j++; cc++; } memcpy(n, nm, (size_t)j); strcpy(n + j, "…"); }
+	else snprintf(n, sizeof n, "%s", nm);
+	mv_ui_text(P.u, P.name, n);
+	mv_ui_set(P.u, P.bar, i->bytes ? (int32_t)(i->done * (uint64_t)(PW - 32 - 4) / i->bytes) : i->files ? (i->at - 1) * (PW - 36) / i->files : 0);
+}
+static void prog_open(void)
+{
+	mv_rect_t c;
+	if (P.w || mv_win_rect(w, &c, 0) < 0) return;
+	struct mv_win_new wn = { sizeof wn, P.move ? "Перенос" : "Копирование", (int16_t)(c.x + (c.w - PW) / 2), (int16_t)(c.y + (c.h - PH) / 2), PW, PH,
+	                         MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_SHADOW | MV_WIN_HIDDEN, MV_FMT_RGB565, 255, 0, 0 };
+	if (!(P.w = mv_win_open(&wn))) return;
+	if (!(P.u = mv_ui_new(P.w))) { mv_win_close(P.w); P.w = 0; return; }
+	struct mv_ui_item it[] = {
+		{ sizeof it[0], MV_UI_LABEL, 0, 16, 11, PW - 32, 16, 0, 0, 0, "", 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_LABEL, MV_UI_OFF, 16, 31, PW - 32, 16, 0, 0, 0, "", 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_PROGRESS, 0, 16, 57, PW - 32, 14, 0, 0, 0, "", 0, 0, PW - 36, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_CANCEL, PW - 16 - 100, 87, 100, 0, 0, 0, 0, "Отмена", 0, 0, 0, 0 },
+	};
+	P.what = mv_ui_add(P.u, &it[0]);
+	P.name = mv_ui_add(P.u, &it[1]);
+	P.bar = mv_ui_add(P.u, &it[2]);
+	P.cancel = mv_ui_add(P.u, &it[3]);
+	prog_text();
+	mv_ui_draw(P.u);
+	mv_win_show(P.w, 2);
+	P.drawn = mv_time_us();
+}
+static void job_end(int32_t r)          /* done / stopped: the window gone, the folder read again (the copy selected) */
+{
+	char top[FPATH], where[FPATH], b[FPATH + 96];
+	strcpy(top, cp_top()); strcpy(where, cp_where());
+	prog_close();
+	vol_read();                             /* the free space changed */
+	if (r < 0 && r != CP_EINTO) { const struct cp_info *i = cp_info(); say_err(P.move ? "не переносится" : "не копируется", i->name ? i->name : top, r); }
+	if (r == CP_EINTO) { snprintf(b, sizeof b, "«%s» не %s в саму себя.", top, P.move ? "переносится" : "копируется"); say_ok("Файлы", b); }
+	if (!strcasecmp(where, cur) || r < 0) go(cur, 0, !strcasecmp(where, cur) ? top : 0);
+	status_set();
+}
+static void ask_taken(void)
+{
+	static const char *const b[] = { "Заменить", "Пропустить", "Отмена" };
+	char t[2 * FPATH + 64];
+	snprintf(t, sizeof t, "В «%s» уже есть «%s». Заменить %s?", folder_name(cp_where()), cp_info()->name, "его");
+	c_id = mv_ui_alert(u, P.move ? "Перенос" : "Копирование", t, b, 3);
+}
+static void paste(void)
+{
+	char b[FPATH + 8], *nl, t[2 * FPATH + 64];
+	int32_t n = mv_clip_get(CLIP_FILES, b, sizeof b - 1);
+	if (n <= 0 || n >= (int32_t)sizeof b) return;
+	b[n] = 0;
+	if (!(nl = strchr(b, '\n'))) return;
+	*nl = 0;
+	const char *src = nl + 1, *s = strrchr(src, '/');
+	int move = !strcmp(b, "move");
+	if (!s || !exists(src)) { say_ok("Файлы", "Того, что скопировано, уже нет."); return; }
+	P.move = move;
+	if (move) {
+		char dst[FPATH], parent[FPATH];
+		memcpy(parent, src, (size_t)(s - src)); parent[s - src] = 0;
+		if (!strcasecmp(parent, cur)) return;                    /* to where it is */
+		size_t l = strlen(src);
+		if (!strncasecmp(cur, src, l) && (cur[l] == 0 || cur[l] == '/')) { snprintf(t, sizeof t, "«%s» не переносится в саму себя.", s + 1); say_ok("Файлы", t); return; }
+		if (vol_of(src) == vol_of(cur) && join(dst, cur, s + 1)) {   /* one volume: renamed */
+			if (exists(dst)) {
+				static const char *const bb[] = { "Заменить", "Отмена" };
+				snprintf(t, sizeof t, "В «%s» уже есть «%s». Заменить %s?", folder_name(cur), s + 1, "его");
+				strcpy(q_name, src);
+				q_kind = Q_MOVE;
+				q_id = mv_ui_alert(u, "Перенос", t, bb, 2);
+				return;
+			}
+			int32_t r = mv_rename(src, dst);
+			if (r < 0) { say_err("не переносится", s + 1, r); return; }
+			mv_clip_put(CLIP_FILES, "", 0);
+			go(cur, 0, s + 1);
+			return;
+		}
+	}
+	int32_t r = cp_start(src, cur, move);
+	if (r < 0) { job_end(r); return; }
+	P.t0 = mv_time_us();
+	if (move) mv_clip_put(CLIP_FILES, "", 0);   /* moved once */
+}
+static void job_step(void)              /* copy.c's turn: ~40 ms, then the events */
+{
+	int32_t r = cp_step(40000);
+	uint64_t now = mv_time_us();
+	if (r == CP_MORE || r == CP_ASK) {
+		if (!P.w && now - P.t0 > SHOW_US) prog_open();
+		else if (P.w && now - P.drawn > 100000) { prog_text(); P.drawn = now; }
+		if (r == CP_ASK && c_id < 0) { if (P.w) prog_text(); ask_taken(); }
+		return;
+	}
+	job_end(r);
 }
 
 int main(int argc, char **argv)
@@ -738,8 +886,11 @@ int main(int argc, char **argv)
 	int dirty = 0;
 	for (;;) {
 		if (dirty) line();              /* ui's redrawing may cover it (its elements' areas are 2 px wider) */
+		if (cp_running() && c_id < 0) job_step();   /* a copy: its step, then the events without waiting */
 		uint32_t to = mv_ui_timeout(u), t2 = D.u ? mv_ui_timeout(D.u) : MV_FOREVER;
 		if (t2 < to) to = t2;
+		if (P.u && (t2 = mv_ui_timeout(P.u)) < to) to = t2;
+		if (cp_running() && c_id < 0) to = 0;
 		int got = mv_event(&e, to < 300000 ? to : 300000) == 1;   /* the watch port has no signal of its own: looked at often */
 		struct mv_volume_msg *m;
 		int changed = 0;
@@ -759,8 +910,17 @@ int main(int argc, char **argv)
 			}
 			if (got && e.win == D.w) continue;
 		}
+		if (P.u && !got) mv_ui_event(P.u, 0, &a);   /* its timers (a button's look) */
+		if (P.w && got && e.win == P.w) {     /* the progress window: Отмена, Esc, its close */
+			if (e.type == MV_EV_CLOSE || (mv_ui_event(P.u, &e, &a) == 1 && a.what == MV_UI_PRESS && a.id == P.cancel)) {
+				cp_cancel();
+				job_end(0);
+			}
+			continue;
+		}
 		if (got && e.win == w) {
 			if (e.type == MV_EV_CLOSE) break;
+			if (cp_running() && (e.type == MV_EV_MENU || e.type == MV_EV_KEY_DOWN || e.type == MV_EV_CHAR || e.type == MV_EV_BUTTON_DOWN)) continue;   /* the copy first */
 			if (D.w && (e.type == MV_EV_MENU || e.type == MV_EV_KEY_DOWN || e.type == MV_EV_CHAR || e.type == MV_EV_BUTTON_DOWN)) continue;   /* the dialog first */
 			if (e.type == MV_EV_RESIZE) { cw = e.w; ch = e.h; }
 			if (e.type == MV_EV_BUTTON_DOWN) {   /* the field takes the keys only while it is clicked into */
@@ -779,6 +939,11 @@ int main(int argc, char **argv)
 				case M_TRASH: if (q_id < 0) to_trash(); break;
 				case M_RESTORE: restore(); break;
 				case M_EMPTY: if (q_id < 0) empty_ask(); break;
+				case M_CUT: case M_COPY: case M_PASTE:
+					if (in_field) mv_ui_edit(u, e.key == M_CUT ? MV_UI_CUT : e.key == M_COPY ? MV_UI_COPY : MV_UI_PASTE);
+					else if (e.key != M_PASTE) clip_put(e.key == M_CUT);
+					else if (q_id < 0 && !cp_running()) paste();
+					break;
 				case M_LIST: case M_ICONS: view(e.key == M_ICONS); break;
 				case M_HIDDEN: hidden = !hidden; mv_win_menu_state(w, M_HIDDEN, hidden ? MV_MENU_CHECKED : 0); resort(sort_col, sort_down); status_set(); break;
 				case M_BACK: back(); break;
@@ -795,6 +960,11 @@ int main(int argc, char **argv)
 		int r = got ? mv_ui_event(u, &e, &a) : mv_ui_event(u, 0, &a);
 		if (r != 1) continue;
 		if (a.what == MV_UI_ANSWER && a.id == q_id) answered(a.value);
+		else if (a.what == MV_UI_ANSWER && a.id == c_id) {
+			c_id = -1;
+			int32_t r = cp_answer(a.value == 0 ? CP_REPLACE : a.value == 1 ? CP_SKIP : CP_STOP);
+			if (!cp_running()) job_end(r);
+		}
 		else if (a.id == side && a.what == MV_UI_CHANGE && a.value > 0 && a.value <= S_TRASH && place[a.value]) go_say(place[a.value], 1, 0);
 		else if ((a.id == table || a.id == grid) && a.what == MV_UI_ENTER) open_sel();
 		else if ((a.id == table || a.id == grid) && a.what == MV_UI_CHANGE) status_set();
@@ -810,6 +980,8 @@ int main(int argc, char **argv)
 		}
 	}
 out:
+	if (cp_running()) cp_cancel();
+	prog_close();
 	dlg_close();
 	mv_volume_watch(0, 0);
 	mv_ui_free(u);

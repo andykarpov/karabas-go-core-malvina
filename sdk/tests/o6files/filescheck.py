@@ -216,6 +216,31 @@ def dialog(C, MK, F, kind, text, cur, anchor):
     return S
 
 
+PW, PH = 378, 124
+
+
+def progress_win(C, MK, F, what, name, fill):
+    """«Копирование» (sketch o6-files.png D): what, the name (grey), the bar filled fill px of PW - 36, Отмена"""
+    els = [el(0, LABEL, 0, 16, 11, PW - 32, 16, text=what.encode()),
+           el(1, LABEL, OFF, 16, 31, PW - 32, 16, text=name.encode()),
+           el(2, O6.PROGRESS, 0, 16, 57, PW - 32, 14, value=fill),
+           el(3, BUTTON, CANCEL, PW - 16 - 100, 87, 100, 26, text='Отмена'.encode())]
+    els[2].max = PW - 36
+    S = UC.Surf(PW, PH)
+    S.rect(0, 0, PW, PH, C['PAGE'])
+    UC.draw(S, C, MK, F['r13'], F['b13'], els, -1, 1, -1, PW, PH)
+    O6.draw_into(S, C, MK, F, els, {2: {'isz': 16, 'cols': [], 'rows': []}}, -1, 1)
+    return S
+
+
+def bar_fill(fdir, name, x, y):
+    """the bar's filled pixels in the frame (it moves: taken from the frame, then all else compared)"""
+    from PIL import Image
+    im = np.asarray(Image.open(os.path.join(fdir, name + '_000.png')).convert('RGB')).astype(np.int32)
+    ln = im[y + 64, x + 18:x + 18 + PW - 36]
+    return int(np.sum(np.any(ln != ln[-1], axis=1))) if len(ln) else 0
+
+
 def main():
     fdir_frames, run, lst, lh, fih, fdir = sys.argv[1:7]
     C, MK = UC.look_h(lh)
@@ -252,12 +277,26 @@ def main():
             t = bytes.fromhex(p[5]).decode()
             bad += UC.compare(fdir_frames, p[1], int(p[2]), int(p[3]), dialog(C, MK, F, int(p[4]), t, int(p[6]), int(p[7])), 'dialog')
             dlgs += 1
+    progs = 0
+    for ln in open(run, encoding='utf-8', errors='replace').read().split('\n'):
+        p = ln.split()
+        if p[:1] == ['PROGSHOT']:
+            x, y = int(p[2]), int(p[3])
+            fill = bar_fill(fdir_frames, p[1], x, y)
+            if not 0 < fill < PW - 36:
+                print('filescheck: %s: the bar filled %d of %d' % (p[1], fill, PW - 36))
+                bad += 1
+            bad += UC.compare(fdir_frames, p[1], x, y, progress_win(C, MK, F, 'В /ram: 1 из 1 файла', 'big.bin', fill), 'progress')
+            progs += 1
+    if progs < 1:
+        print('filescheck: no PROGSHOT line')
+        bad += 1
     if dlgs < 2:
         print('filescheck: %d DLGSHOT lines' % dlgs)
         bad += 1
     if bad:
         sys.exit(1)
-    print('filescheck: 2 dialogs (a name all selected, without its extension) and %d frames of Files (/disk, a folder, by size up / down, icons, hidden files, 300 scrolled to the end, '
+    print('filescheck: «Копирование» (its bar as in the frame), 2 dialogs (a name all selected, without its extension) and %d frames of Files (/disk, a folder, by size up / down, icons, hidden files, 300 scrolled to the end, '
           'the trash not made, a card gone; ◀ ▲, a button\'s tooltip) the same as drawn here from the image\'s list, pixel by pixel' % len(shots))
 
 

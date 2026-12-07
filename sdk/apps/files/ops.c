@@ -148,7 +148,7 @@ static char *info_find(char *b, const char *name, char **end, char *old)
 	return 0;
 }
 /* a free name in dir for name: name, "name (2).ext", "name (3).ext"… */
-static int free_name(char *o, const char *dir, const char *name)
+int free_name(char *o, const char *dir, const char *name)
 {
 	char p[FPATH];
 	if (!join(p, dir, name)) return 0;

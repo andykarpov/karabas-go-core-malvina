@@ -150,6 +150,47 @@ static int count_of(const char *dir)    /* its entries (not . / ..), -1: none */
 	return n;
 }
 static mv_tid_t files;
+/* slice 4 */
+static void go_path(const char *p)      /* the path field: all of it replaced by p (a-z 0-9 / . _ space), Enter */
+{
+	char b[16];
+	click(400, 20);
+	keys("74 74u 225 77 77u 225u");          /* Home, Shift+End */
+	for (; *p; p++) {
+		int c = (uint8_t)*p, k = c >= 'a' && c <= 'z' ? 4 + c - 'a' : c >= '1' && c <= '9' ? 30 + c - '1' : c == '0' ? 39
+		      : c == '/' ? 56 : c == '.' ? 55 : c == ' ' ? 44 : c == '(' ? 38 : c == ')' ? 39 : c == '_' ? 45 : 0;
+		int sh = c == '(' || c == ')' || c == '_';
+		if (sh) snprintf(b, sizeof b, "225 %d %du 225u", k, k); else snprintf(b, sizeof b, "%d %du", k, k);
+		say("EMU KEYS %s\n", b);
+		quiet(60);
+	}
+	quiet(200);
+	keys("40 40u");
+	quiet(200);
+}
+static void row(int k) { click(300, 64 + 20 * k + 10); }
+#define COPY() keys("224 6 6u 224u")
+#define CUT() keys("224 27 27u 224u")
+#define PASTE() keys("224 25 25u 224u")
+#define ALERT3() windows(402, 0)        /* mv_ui_alert with 3 buttons: 400 wide */
+#define PROG() windows(380, 150)        /* «Копирование»: 378 x 124 and its frame */
+static int wait_for(int (*f)(void), int want, int ms)
+{
+	for (int k = 0; k < ms / 10; k++) { if ((f() > 0) == want) return 1; quiet(10); }
+	return 0;
+}
+static int alert3(void) { return ALERT3(); }
+static int prog(void) { return PROG(); }
+static int same_file(const char *a, const char *b)   /* the same bytes */
+{
+	static uint8_t x[4096], y[4096];
+	int32_t fa = mv_open(a, MV_O_RDONLY, 0), fb = mv_open(b, MV_O_RDONLY, 0), ok = fa >= 0 && fb >= 0, n, m;
+	while (ok && (n = mv_read(fa, x, sizeof x)) > 0) { m = mv_read(fb, y, (uint32_t)n); ok = m == n && !memcmp(x, y, (size_t)n); }
+	if (ok) ok = mv_read(fb, y, 1) == 0;
+	if (fa >= 0) mv_close(fa);
+	if (fb >= 0) mv_close(fb);
+	return ok;
+}
 static void cost(const char *k, const char *what)   /* keys sent; Files' CPU time till it waits */
 {
 	struct mv_task_info ti = { sizeof ti };
@@ -425,6 +466,113 @@ int32_t k_init_task(void *arg)
 	alert_wait(1);
 	keys("40 40u");
 	check("  Удалить: gone, no /ram/.Trash", alert_wait(0) && !there("/ram/x.txt") && !there("/ram/.Trash"), 1);
+	check("Files still there", __mv_alive(files), 1);
+
+	/* slice 4: copy / move (OS-API 61 з; sketch o6-files.png D, o6-files-dlg.png C) */
+	mv_mkdir("/disk/cp", 0755); mv_mkdir("/disk/cp/to", 0755); mv_mkdir("/disk/cp/dir", 0755); mv_mkdir("/disk/cp/dir/sub", 0755);
+	put_file("/disk/cp/a.txt", "alpha\n"); put_file("/disk/cp/to/a.txt", "old\n");
+	put_file("/disk/cp/dir/one.txt", "one\n"); put_file("/disk/cp/dir/sub/two.txt", "two\n");
+	{
+		static uint8_t blk[4096];
+		int32_t fd = mv_open("/disk/cp/big.bin", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+		for (int k = 0; fd >= 0 && k < 256; k++) { for (int j = 0; j < 4096; j++) blk[j] = (uint8_t)(k * 7 + j); mv_write(fd, blk, sizeof blk); }
+		if (fd >= 0) mv_close(fd);
+	}
+	go_path("/disk/cp");                    /* 0 dir, 1 to, 2 a.txt, 3 big.bin */
+	row(2); COPY();
+	go_path("/disk/cp/to");
+	PASTE();
+	check("Ctrl+C a.txt, Ctrl+V where it is: Заменить / Пропустить / Отмена (400)", wait_for(alert3, 1, 3000), 1);
+	point(790, 300, 0);
+	quiet(300);
+	say("EMU SHOTS 1 c1\n");
+	quiet(100);
+	keys("41 41u");                         /* Esc: Отмена */
+	check_s("  Esc (Отмена): kept", wait_for(alert3, 0, 3000) ? slurp("/disk/cp/to/a.txt") : "?", "old\n");
+	files_focused();
+	PASTE();
+	wait_for(alert3, 1, 3000);
+	click(149 + 400 - 14 - 90 - 100 + 45, (450 - 104) / 2 + 25 + 64 + 13);   /* Пропустить (its title bar 25) */
+	check_s("  Пропустить: kept", wait_for(alert3, 0, 3000) ? slurp("/disk/cp/to/a.txt") : "?", "old\n");
+	files_focused();
+	PASTE();
+	wait_for(alert3, 1, 3000);
+	keys("40 40u");                         /* Enter: Заменить */
+	wait_for(alert3, 0, 3000);
+	quiet(300);
+	check_s("  Заменить: copied over it", slurp("/disk/cp/to/a.txt"), "alpha\n");
+	check_s("  the source kept", slurp("/disk/cp/a.txt"), "alpha\n");
+
+	go_path("/disk/cp");
+	row(2); COPY(); PASTE();                /* into its own folder: beside it */
+	quiet(500);
+	check_s("Ctrl+V in its own folder: \"a (2).txt\"", slurp("/disk/cp/a (2).txt"), "alpha\n");
+	row(0); COPY();                         /* 0 dir */
+	click(60, 128);                         /* RAM */
+	PASTE();
+	for (int k = 0; k < 300 && !there("/ram/dir/sub/two.txt"); k++) quiet(10);
+	quiet(300);
+	check_s("a folder to /ram: all in it", there("/ram/dir/one.txt") ? slurp("/ram/dir/sub/two.txt") : "?", "two\n");
+	check("  the source kept", there("/disk/cp/dir/sub/two.txt"), 1);
+	go_path("/disk/cp/dir/sub");
+	PASTE();                                /* dir under itself */
+	check("  into itself: an alert", alert_wait(1), 1);
+	keys("41 41u");
+	alert_wait(0);
+	files_focused();
+	check("  nothing made there", there("/disk/cp/dir/sub/dir"), 0);
+
+	go_path("/disk/cp");                    /* 0 dir, 1 to, 2 a (2).txt, 3 a.txt, 4 big.bin */
+	row(4); COPY();
+	click(60, 128);
+	PASTE();
+	check("1 MB to /ram: the window «Копирование» after 0.4 s", wait_for(prog, 1, 5000), 1);
+	point(790, 300, 0);
+	quiet(150);
+	say("PROGSHOT p1 %d %d\n", cx + 160 + 1, cy + 163 + 25);
+	say("EMU SHOTS 1 p1\n");
+	quiet(50);
+	keys("41 41u");                         /* Esc: Отмена */
+	check("  Esc: stopped, the half-copied file deleted", wait_for(prog, 0, 3000) && !there("/ram/big.bin"), 1);
+	files_focused();
+	uint64_t c0 = mv_time_us();
+	PASTE();
+	wait_for(prog, 1, 5000);
+	check("  again: done, the window gone", wait_for(prog, 0, 60000), 1);
+	say("cost: 1 MB /disk -> /ram copied by Files (Ctrl+V to the window gone): %lu ms\n", (unsigned long)((mv_time_us() - c0) / 1000));
+	quiet(300);
+	check("  the same bytes", same_file("/disk/cp/big.bin", "/ram/big.bin"), 1);
+	{
+		struct mv_stat a = { .size = sizeof a }, b = { .size = sizeof b };
+		check("  its time kept", mv_stat("/disk/cp/big.bin", &a) == 0 && mv_stat("/ram/big.bin", &b) == 0 && a.mtime == b.mtime, 1);
+	}
+
+	go_path("/disk/cp");
+	row(2); CUT();                          /* a (2).txt */
+	go_path("/disk/cp/to");
+	PASTE();
+	quiet(500);
+	check("Ctrl+X, Ctrl+V on one volume: moved", there("/disk/cp/to/a (2).txt") && !there("/disk/cp/a (2).txt"), 1);
+	PASTE();
+	quiet(500);
+	check("  moved once: Ctrl+V again does nothing", ALERT() == 0 ? count_of("/disk/cp/to") : -1, 2);
+	go_path("/disk/cp");
+	row(2); CUT();                          /* a.txt: its name in to */
+	go_path("/disk/cp/to");
+	PASTE();
+	check("  a name taken: asked (Заменить / Отмена)", alert_wait(1), 1);
+	keys("40 40u");
+	alert_wait(0);
+	quiet(300);
+	check("  Заменить: moved over it", there("/disk/cp/a.txt") == 0 ? count_of("/disk/cp/to") : -1, 2);
+	files_focused();
+	click(60, 128);                         /* RAM: 0 dir, 1 big.bin */
+	row(0); CUT();
+	go_path("/disk/cp/to");
+	PASTE();
+	for (int k = 0; k < 300 && there("/ram/dir"); k++) quiet(10);
+	quiet(300);
+	check_s("a folder from /ram to /disk (cut): copied, the source gone", !there("/ram/dir") ? slurp("/disk/cp/to/dir/sub/two.txt") : "/ram/dir still there", "two\n");
 	check("Files still there", __mv_alive(files), 1);
 
 	keys("224 26 26u 224u");                /* Ctrl+W */
