@@ -167,7 +167,8 @@ static int32_t dialog(void *arg)
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
-	say("o4demo: the fs task %ld, the wm task %ld\n", (long)__mv_fs_start(), (long)__mv_wm_start());
+	long fs = __mv_fs_start(), wm = __mv_wm_start();   /* in this order: wm reads the disk */
+	say("o4demo: the fs task %ld, the wm task %ld\n", fs, wm);
 	__mv_wm_desktop(1);
 	struct mv_spawn a = { sizeof a, editor, 0, 0, MV_PRI_NORMAL, { 1, 0, 0 }, "Редактор текста" };
 	struct mv_spawn d = { sizeof d, dialog, 0, 0, MV_PRI_NORMAL, { 1, 0, 0 }, "Настройки" };

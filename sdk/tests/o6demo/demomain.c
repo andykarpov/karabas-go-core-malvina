@@ -24,7 +24,9 @@ static void say(const char *f, ...)
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
-	say("o6demo: c %ld, fs %ld, wm %ld\n", (long)__mv_lib_preload("c"), (long)__mv_fs_start(), (long)__mv_wm_start());
+	long c = __mv_lib_preload("c"), fs = __mv_fs_start(), wm = __mv_wm_start();   /* in this order: wm reads locale.cfg
+	                                        * from the disk (О6.3; the arguments of one call: any order, gcc took wm first) */
+	say("o6demo: c %ld, fs %ld, wm %ld\n", c, fs, wm);
 	say("o6demo: desktop %ld\n", (long)__mv_wm_desktop(1));
 	const char *av[] = { "term", 0 };
 	struct mv_exec x = { sizeof x, "/disk/Programs/Terminal.mvx", av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
