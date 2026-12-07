@@ -9,6 +9,8 @@
 #include "wm.h"
 #include "ui.h"
 #include "os/mvx2info.h"
+#include "locale.h"
+#include "l10n.h"
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-const-variable"
 #include "../../os/wm/desk.h"           /* desk_win48: the common icon */
@@ -109,14 +111,15 @@ static mv_surface_t *icons(int side)
 }
 
 enum { M_RUN = 11, M_CLOSE, M_BIG = 21, M_SMALL };
-static const struct mv_menu_item menu[] = {
-	{ "Файл", 0, 0, 0, 0, 0, 0, 0, 0 },
-	{ "Запустить", M_RUN, 0, 1, 0, 0, 0, 0, 0 },
+static mv_catalog_t *l10n_cat;          /* О6.3: the texts' catalog "apps" (ru: apps/apps/ru.cat) */
+static struct mv_menu_item menu[] = {  /* the texts at the start */
+	{ 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+	{ 0, M_RUN, 0, 1, 0, 0, 0, 0, 0 },
 	{ 0, 0, MV_MENU_SEP, 1, 0, 0, 0, 0, 0 },
-	{ "Закрыть", M_CLOSE, 0, 1, 0, 0x1A, MV_MOD_CTRL, 0, 0 },
-	{ "Вид", 0, 0, 0, 0, 0, 0, 0, 0 },
-	{ "Крупные значки", M_BIG, MV_MENU_CHECKED, 1, 0, 0x1E, MV_MOD_CTRL, 0, 0 },
-	{ "Мелкие значки", M_SMALL, 0, 1, 0, 0x1F, MV_MOD_CTRL, 0, 0 },
+	{ 0, M_CLOSE, 0, 1, 0, 0x1A, MV_MOD_CTRL, 0, 0 },
+	{ 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+	{ 0, M_BIG, MV_MENU_CHECKED, 1, 0, 0x1E, MV_MOD_CTRL, 0, 0 },
+	{ 0, M_SMALL, 0, 1, 0, 0x1F, MV_MOD_CTRL, 0, 0 },
 };
 
 static mv_win_t *w;
@@ -134,7 +137,7 @@ static int run(int32_t k)              /* started: 1 (the window closes) */
 	struct mv_exec x = { sizeof x, path[k], av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 	if (mv_exec(&x) > 0) return 1;
 	static const char *const ok[] = { "OK" };
-	mv_ui_alert(u, "Программы", "Программа не запустилась.", ok, 1);
+	mv_ui_alert(u, T(0, "Programs"), T(1, "The program did not start."), ok, 1);
 	return 0;
 }
 static void size(int big48)
@@ -147,15 +150,22 @@ static void size(int big48)
 
 int main(void)
 {
+	l10n_cat = mv_cat_open("apps");
+	menu[0].text = T(10, "File");
+	menu[1].text = T(11, "Run");
+	menu[3].text = T(12, "Close");
+	menu[4].text = T(13, "View");
+	menu[5].text = T(14, "Large icons");
+	menu[6].text = T(15, "Small icons");
 	scan();
-	struct mv_win_new n = { sizeof n, "Программы", MV_WIN_CENTER, MV_WIN_CENTER, CW, CH,
+	struct mv_win_new n = { sizeof n, T(0, "Programs"), MV_WIN_CENTER, MV_WIN_CENTER, CW, CH,
 	                        MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_SHADOW, MV_FMT_RGB565, 255, 0, 0 };
 	if (!(ic48 = icons(48)) || !(w = mv_win_open(&n)) || !(u = mv_ui_new(w))) return 1;
 	mv_win_menu(w, menu, sizeof menu / sizeof menu[0]);
 	struct mv_ui_item g = { sizeof g, MV_UI_GRID, MV_UI_PLAIN, 0, 0, CW, LINE_Y - 2, 0, 0, 0, "", 0, np ? 0 : -1, 0, 0 };
 	grid = mv_ui_add(u, &g);
 	struct mv_ui_item h = { sizeof h, MV_UI_LABEL, MV_UI_OFF, 16, CH - 30, 0, 0, 0, 0, 0,
-	                        np ? "Двойной щелчок или Enter — запуск" : "В /disk/Programs нет программ", 0, 0, 0, 0 };
+	                        np ? T(2, "A double click or Enter: run") : T(3, "No programs in /disk/Programs"), 0, 0, 0, 0 };
 	mv_ui_add(u, &h);
 	static struct mv_ui_row rows[PMAX];
 	for (int k = 0; k < np; k++) rows[k] = (struct mv_ui_row){ name[k], 0, k, 0 };

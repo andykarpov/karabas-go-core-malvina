@@ -4,6 +4,7 @@
 #include "os/mvx2.h"
 #include "os/mvx2info.h"
 #include "dos.h"
+#include "locale.h"
 
 static int32_t at(int32_t fd, uint32_t off, void *p, uint32_t n)
 {
@@ -11,6 +12,32 @@ static int32_t at(int32_t fd, uint32_t off, void *p, uint32_t n)
 	if (e) return e;
 	int32_t r = mv_read(fd, p, n);
 	return r < 0 ? r : (uint32_t)r == n ? 0 : MV_ENOEXEC;
+}
+
+/* the program's name in the language (О6.3): text 0 of its catalog, named as its file in lowercase without .mvx
+ * ("/disk/Programs/Files.mvx": "files"); none: as it is */
+int32_t mvx2_local_name(const char *path, char *name, uint32_t size)
+{
+	if (!path || !name || !size) return 0;
+	const char *b = path;
+	for (const char *p = path; *p; p++) if (*p == '/') b = p + 1;
+	char cn[32];
+	uint32_t n = 0;
+	for (; b[n] && n < sizeof cn - 1; n++) cn[n] = b[n] >= 'A' && b[n] <= 'Z' ? (char)(b[n] + 32) : b[n];
+	cn[n] = 0;
+	if (n < 5 || b[n] || strcmp(cn + n - 4, ".mvx")) return 0;
+	cn[n - 4] = 0;
+	mv_catalog_t *c = mv_cat_open(cn);
+	const char *t = mv_str(c, 0, 0);
+	int32_t got = t && t[0];
+	if (got) {
+		size_t l = strlen(t);
+		if (l > size - 1) { l = size - 1; while (l && ((uint8_t)t[l] & 0xC0) == 0x80) l--; }
+		memcpy(name, t, l);
+		name[l] = 0;
+	}
+	mv_cat_close(c);
+	return got;
 }
 
 int32_t mvx2_info(const char *path, char *name, uint32_t size, uint16_t *icon16, uint16_t *icon48)
@@ -64,6 +91,7 @@ int32_t mvx2_info(const char *path, char *name, uint32_t size, uint16_t *icon16,
 		memcpy(name, b, l);
 		name[l] = 0;
 	}
+	if (name && size) mvx2_local_name(path, name, size);
 	return h.flags;
 }
 

@@ -8,8 +8,12 @@
 /* name: the header's name (OS-API 58), empty - the file's name without ".mvx"; size bytes at most (cut at a
  * whole character). icon16 (256 pixels ARGB4444) / icon48 (2304), each may be NULL: the file's 48 x 48 icon
  * (icon16: 3 x 3 averaged, the colours weighted by their alpha); no icon in the file: zeros. The MVX2 flags
- * (MVX2_F_*: MVX2_F_GUI ...), or MV_E*: no file, not MVX2 (MV_ENOEXEC), a library (MV_ENOEXEC). */
+ * (MVX2_F_*: MVX2_F_GUI ...); the name in the language (mvx2_local_name). Or MV_E*: no file, not MVX2 (MV_ENOEXEC), a library (MV_ENOEXEC). */
 int32_t mvx2_info(const char *path, char *name, uint32_t size, uint16_t *icon16, uint16_t *icon48);
+/* О6.3: name in the current language - text 0 of the program's catalog (os/include/l10n.h), the catalog named as
+ * the file in lowercase without .mvx ("Files.mvx": "files"); 1: name written, 0: none (name as it was). mvx2_info
+ * calls it: the users link locale. */
+int32_t mvx2_local_name(const char *path, char *name, uint32_t size);
 
 /* OS-API 61 р: the files a program opens, the header's third string ("txt md:open lua sh:run": extensions, then
  * ":" and a verb, open / show / run), size bytes at most; none: "". Its length, or MV_E* (as mvx2_info). */

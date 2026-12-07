@@ -71,4 +71,21 @@ mutant "wm: all keymaps switched"           wm/wm.c 's/if (lc.keymaps >> i \& 1)
 mutant "wm: Ctrl+Shift always"              wm/wm.c 's/uint32_t sw = __mv_wm_keysw();/uint32_t sw = 0;/'
 mutant "wm: Ctrl+Shift+C switches"          wm/wm.c 's/if (!chord || !cs) return;/if (!cs) return;/'
 mutant "wm: no locale load"                 wm/wm.c 's/if (wm_port) __mv_locale_load();/(void)0;/'
+mutant "cat: a number twice: the last"      locale/locale.c 's/if (k \&\& c->e\[k - 1\].id == id) __mv_cat_bad++;/if (k \&\& c->e[k - 1].id == id) c->e[k - 1].s = txt;/'
+mutant "cat: not sorted"                    locale/locale.c 's/while (k \&\& c->e\[k - 1\].id > id) k--;/(void)0;/'
+mutant "cat: remarks read"                  locale/locale.c 's/if (\*l \&\& \*l != .#.) {/if (*l) {/'
+mutant "cat: CR kept"                       locale/locale.c 's/if (e > b \&\& e\[-1\] == .\\r.) e\[-1\] = 0;   \/\* CRLF \*\//(void)0;/'
+mutant "cat: \\n not unescaped"             locale/locale.c "s/case 'n': \*o++ = '\\\\n'; break;/case 'n': *o++ = 'n'; break;/"
+mutant "cat: \\s not a space"               locale/locale.c "s/case 's': \*o++ = ' '; break;/case 's': *o++ = 's'; break;/"
+mutant "cat: unknown escapes kept"          locale/locale.c 's/^\t\tdefault: return 0;$/\t\tdefault: *o++ = *q; break;/'
+mutant "cat: no blank after the number"     locale/locale.c "s/if (\*p != ' ' \&\& \*p != '\\\\t') return 0;/(void)0;/"
+mutant "cat: numbers unbounded"             locale/locale.c 's/if (v > 9999999) return 0; }/}/'
+mutant "cat: any size"                      locale/locale.c 's/|| st.bytes > CAT_MAX ?/|| 0 ?/'
+mutant "cat: names unchecked"               locale/locale.c 's/if (!name || !cat_name_ok(name) || safe) return 0;/if (!name || safe) return 0;/'
+mutant "cat: binary search off by one"      locale/locale.c 's/if (c->e\[m\].id < id) lo = m + 1; else hi = m;/if (c->e[m].id < id) lo = m + 1; else hi = m ? m - 1 : 0;/'
+mutant "cat: always the language en"        locale/locale.c 's/put_s(\&o, lang);/put_s(\&o, "en");/'
+mutant "titles: never the language's"       locale/locale.c 's/maps\[i\].ltitle\[0\] ? maps\[i\].ltitle : maps\[i\].title/maps[i].title/'
+mutant "titles: not read again on a new lang" locale/locale.c 's/if (relang) __mv_locale_load();/(void)relang;/'
+mutant "load: the generation kept"          locale/locale.c 's/^\t__mv_locale_gen++;$/\t(void)0;/'
+mutant "the default language ru"            locale/locale.c 's/static struct mv_locale_cfg cfg = { sizeof cfg, "en"/static struct mv_locale_cfg cfg = { sizeof cfg, "ru"/;s/struct cfg_read r = { { sizeof r.c, "en"/struct cfg_read r = { { sizeof r.c, "ru"/'
 echo "o6locale: $n mutations of the locale caught"

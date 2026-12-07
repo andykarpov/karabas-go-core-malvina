@@ -1,7 +1,8 @@
 /* О6.3 o6locale: the locale library's files (OS-API 61): the keymaps of /disk/System/Keymaps/<name>.kmap (RU, UA and
  * broken ones), /disk/System/Settings/locale.cfg (good and broken lines), mv_locale_get / set (the file it writes,
  * the refused ones), the time zone hook of dos, the switch of the setting in wm (Ctrl+Shift, Alt+Shift, Caps Lock:
- * only the keymaps on). The emulator: --disk font.img with /kmaps/RU.kmap, UA.kmap (tests/o6locale/run.sh). */
+ * only the keymaps on); the catalogs /disk/System/Locale/<lang>/<name>.cat (mv_cat_open / mv_str: good and broken lines,
+ * no file, a bad name, the language switched), the keymaps' titles by the language. The emulator: --disk font.img with /kmaps/RU.kmap, UA.kmap (tests/o6locale/run.sh). */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -18,7 +19,8 @@ mv_err_t __mv_fs_quit(void);
 int32_t __mv_locale_load(void);
 int32_t __mv_wm_start(void);
 mv_err_t __mv_wm_quit(int32_t keep);
-extern int32_t __mv_locale_bad;
+extern int32_t __mv_locale_bad, __mv_cat_bad;
+extern volatile uint32_t __mv_locale_gen;
 extern int32_t (*__mv_tz_offset_fn)(int64_t t);
 extern int __mv_wm_no_cursor;
 static int bad;
@@ -79,9 +81,11 @@ int32_t k_init_task(void *arg)
 	__mv_wm_no_cursor = 1;
 	check("the wm task starts (it loads the locale: none there)", __mv_wm_start(), 0);
 	check("no keymap files: EN only", mv_keymap_count(), 1);
-	check_s("  EN's title", title(0), "английская (US)");
+	check_s("  EN's title", title(0), "English (US)");
 	struct mv_locale_cfg c = get();
-	check_s("  defaults: lang ru", c.lang, "ru");
+	check_s("  defaults: lang en", c.lang, "en");
+	check("  no catalog: NULL (the program's English)", mv_cat_open("files") == 0, 1);
+	check_s("  mv_str of NULL: the default", mv_str(0, 1, "Open"), "Open");
 	check("  tz 0, Ctrl+Shift, EN on, the clock local", c.tz * 100 + (long)c.keysw * 10 + (long)c.keymaps + (long)c.rtc * 1000, 1);
 	check("  get with a short size: refused", mv_locale_get(&(struct mv_locale_cfg){ 8 }), MV_EINVAL);
 	check("  dos's time zone hook set", __mv_tz_offset_fn != 0, 1);
@@ -95,8 +99,8 @@ int32_t k_init_task(void *arg)
 	check("  no line skipped", __mv_locale_bad, 0);
 	check_s("  by name after EN: 1 RU", name(1), "RU");
 	check_s("  2 UA", name(2), "UA");
-	check_s("  RU's title", title(1), "русская (ЙЦУКЕН)");
-	check_s("  UA's title", title(2), "українська (ЙЦУКЕН)");
+	check_s("  RU's title (en)", title(1), "Russian (ЙЦУКЕН)");
+	check_s("  UA's title (en)", title(2), "Ukrainian (ЙЦУКЕН)");
 	check("  no locale.cfg: EN and RU on", (long)get().keymaps, 3);
 	check("  a name too short for the buffer", mv_keymap_name(1, (char[2]){ 0 }, 2), MV_ERANGE);
 	check("  a title past the end", mv_keymap_title(3, (char[8]){ 0 }, 8), MV_EINVAL);
@@ -181,6 +185,73 @@ int32_t k_init_task(void *arg)
 	check("  the defaults: Ctrl+Shift, EN RU, local", (long)c.keysw * 10 + (long)c.keymaps + (long)c.rtc * 100, 3);
 	check("  the clock local: no zone (tz -12:00 kept, not used)", mv_tz_offset(0), 0);
 	check("  dos's hook: 0 too", __mv_tz_offset_fn ? __mv_tz_offset_fn(0) : -1, 0);
+
+	/* catalogs */
+	mv_mkdir("/disk/System/Locale", 0755);
+	mv_mkdir("/disk/System/Locale/ru", 0755);
+	put_file("/disk/System/Locale/ru/demo.cat",
+	         "# Malvina: a test catalog\n"
+	         "# Open\n"
+	         "1 Открыть\n"
+	         "  # a remark after blanks\n"
+	         "\n"
+	         "12\tКопия #2 \\\\ всё\r\n"     /* a tab between; '#' and \\ in the text; CRLF */
+	         "3 Две\\nстроки\\tи таб\n"
+	         "4 \\sпробел\\s   \n"        /* \\s: kept blanks; the real ones cut */
+	         "1 второй раз\n"                /* a number twice: the first */
+	         "x5 нет номера\n"
+	         "6\n"                           /* no text */
+	         "7 плохой \\q\n"                 /* an unknown escape */
+	         "8 хвост \\\n"                   /* a backslash at the end */
+	         "9Без пробела\n"
+	         "99999999 большой\n"            /* past 9 999 999 */
+	         "2 Сохранить");                 /* the last line without \n */
+	check("catalog of lang en: none (the file is in ru)", mv_cat_open("demo") == 0, 1);
+	check("set ru", set("ru", 0, MV_KEYSW_CTRL_SHIFT, 3), 0);
+	check_s("  RU's title in ru", title(1), "русская (ЙЦУКЕН)");
+	check_s("  UA's title in ru", title(2), "українська (ЙЦУКЕН)");
+	check_s("  EN's title in ru: English (no file)", title(0), "English (US)");
+	mv_catalog_t *cat = mv_cat_open("demo");
+	check("ru/demo.cat opened", cat != 0, 1);
+	check("  bad lines: 7", __mv_cat_bad, 7);
+	check_s("  1", mv_str(cat, 1, "Open"), "Открыть");
+	check_s("  2 (no \\n at the end)", mv_str(cat, 2, "Save"), "Сохранить");
+	check_s("  12: tab, '#', \\\\, CR cut", mv_str(cat, 12, "?"), "Копия #2 \\ всё");
+	check_s("  3: \\n \\t", mv_str(cat, 3, "?"), "Две\nстроки\tи таб");
+	check_s("  4: \\s", mv_str(cat, 4, "?"), " пробел ");
+	check_s("  0 (none): the default", mv_str(cat, 0, "Demo"), "Demo");
+	check_s("  6 (no text): the default", mv_str(cat, 6, "six"), "six");
+	check_s("  7 (bad escape): the default", mv_str(cat, 7, "seven"), "seven");
+	check_s("  13 (none, past the last): the default", mv_str(cat, 13, "x"), "x");
+	mv_cat_close(cat);
+	mv_cat_close(0);
+	check("a name with '/': refused", mv_cat_open("../ru/demo") == 0, 1);
+	check("  '.': refused", mv_cat_open("demo.cat") == 0, 1);
+	check("  capitals: refused", mv_cat_open("Demo") == 0, 1);
+	check("  empty: refused", mv_cat_open("") == 0, 1);
+	check("  NULL: refused", mv_cat_open(0) == 0, 1);
+	check("  no such program: none", mv_cat_open("nosuch") == 0, 1);
+	put_file("/disk/System/Locale/ru/demo2.cat", "5 пять");
+	mv_catalog_t *c2 = mv_cat_open("demo2");
+	check_s("  another catalog: its own", mv_str(c2, 5, "five"), "пять");
+	mv_cat_close(c2);
+	{
+		static char big[66 * 1024];
+		memset(big, '#', sizeof big - 1);
+		big[sizeof big - 1] = 0;
+		put_file("/disk/System/Locale/ru/huge.cat", big);
+		struct mv_stat hs = { .size = sizeof hs };
+		check("  (66 KB written)", mv_stat("/disk/System/Locale/ru/huge.cat", &hs) == 0 ? (long)hs.bytes : -1, (long)sizeof big - 1);
+		check("  a file past 64 KB: none", mv_cat_open("huge") == 0, 1);
+		mv_unlink("/disk/System/Locale/ru/huge.cat");
+	}
+	uint32_t g = __mv_locale_gen;
+	check("set en", set("en", 0, MV_KEYSW_CTRL_SHIFT, 3), 0);
+	check("  the language generation moved (wm reads its catalog)", __mv_locale_gen != g, 1);
+	check("  lang en: demo none", mv_cat_open("demo") == 0, 1);
+	check_s("  RU's title in en", title(1), "Russian (ЙЦУКЕН)");
+	mv_unlink("/disk/System/Locale/ru/demo.cat");
+	mv_unlink("/disk/System/Locale/ru/demo2.cat");
 
 	/* mv_locale_set */
 	check("set ru, -03:30, Caps, EN RU", set("ru", -3 * 3600 - 30 * 60, MV_KEYSW_CAPS, 3), 0);

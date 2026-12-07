@@ -15,6 +15,8 @@ import os
 import struct
 import sys
 import numpy as np
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'l10n'))
+import rucat as RC  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 for d in ('o4ui', 'o4font', 'o4desk'):
     sys.path.insert(0, os.path.join(HERE, '..', d))
@@ -45,6 +47,7 @@ def program(path):
         name = name[:n]
     if not name:
         name = os.path.basename(path)[:-4].encode()
+    name = RC.local_name(path, name)    # О6.3: the image's ru catalogs (tests/l10n/add_ru.sh)
     ic = struct.unpack('>I', b[56:60])[0]
     big = np.array(struct.unpack('>2304H', b[ic:ic + 4608]), np.int32).reshape(48, 48) if ic else None
     if big is not None and not big.any():

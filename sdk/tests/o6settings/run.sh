@@ -53,7 +53,9 @@ mutant "the fields in UTC"                    's/return t + mv_tz_offset(t); }/r
 mutant "a zone's city an hour off"            's/city\[s \/ 3600 + 12\]/city[s \/ 3600 + 11]/'
 mutant "the clock always UTC"                 's/cfg.rtc = k ? MV_RTC_UTC : MV_RTC_LOCAL;/cfg.rtc = MV_RTC_UTC;/'
 mutant "the zone's list and field swapped"    's/mv_ui_show(u, utc ? tz_d : tz_off, 1);/mv_ui_show(u, utc ? tz_off : tz_d, 1);/'
-mutant "no page title"                        's/	mv_text(s, b13, PX, 30, ptitle\[page\]/	if (0) mv_text(s, b13, PX, 30, ptitle[page]/'
+mutant "no page title"                        's/	mv_text(s, b13, PX, 30, TT(ptitle\[page\])/	if (0) mv_text(s, b13, PX, 30, TT(ptitle[page])/'
+mutant "no catalog (English)"                 's/l10n_cat = mv_cat_open("settings");/l10n_cat = 0;/'
+mutant "EN's title the keymap's own"         's/if (k) mv_keymap_title(/if (1) mv_keymap_title(/'
 mutant "the side list does not switch"        's/{ show(a.value); continue; }/{ continue; }/'
 mutant "the clock fields never run"           's/{ shown_t = mv_clock(); time_show(); }/{ shown_t = mv_clock(); }/'
 n_os=0
@@ -69,5 +71,8 @@ os_mutant() {   # $1 = what, $2 = sed script on os/wm/wm.c: the kernel test reli
 	if passes "$APP"; then TEST=$keep; echo "o6settings: mutation '$1' NOT caught"; exit 1; fi
 	TEST=$keep; n=$((n + 1))
 }
+os_mutant "wm: its catalog never read again"   's/if (l10n_ok \&\& __mv_locale_gen == l10n_gen) return;/if (l10n_ok) return;/'
+os_mutant "wm: the names not in the language" 's/if (__mv_proc_path(p, path, sizeof path) >= 0) mvx2_local_name(path, out, n);/(void)path;/'
+os_mutant "wm: the names' ring not emptied"   's/nln = lnext = 0;/nln = 0;/'
 os_mutant "wm's clock without the zone"       's/return t + mv_tz_offset(t); }   \/\* local: the zone/return t; }   \/* local: the zone/'
 echo "o6settings: $n mutants caught"

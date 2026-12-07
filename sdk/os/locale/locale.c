@@ -2,10 +2,14 @@
  * Keymaps: EN (US) is built in (no disk: the keyboard works); the others are /disk/System/Keymaps/<name>.kmap (RU, UA…),
  * read by __mv_locale_load (wm's start, mv_locale_set). One keymap for the system; wm switches the ones on by the
  * chord of the setting (Ctrl+Shift, Alt+Shift, Caps Lock) and asks mv_key_char for each MV_EV_CHAR.
- * The settings: /disk/System/Settings/locale.cfg ("lang = ru", "tz = +03:00", "keysw = ctrl+shift", "keymaps = EN RU"),
+ * The settings: /disk/System/Settings/locale.cfg ("lang = ru": en without it, "tz = +03:00", "keysw = ctrl+shift", "keymaps = EN RU"),
  * written by mv_locale_set only; safe mode (MV_BOOT_SAFE): none read, none written, EN only.
  * The time zone: a fixed offset (no summer time), dos's file times through __mv_tz_offset_fn; only with the board's clock
- * in UTC ("rtc = utc"): by default it runs in local time (the ZX cores set it so), shown as it is, the offset 0. */
+ * in UTC ("rtc = utc"): by default it runs in local time (the ZX cores set it so), shown as it is, the offset 0.
+ * The texts (OS-API 61, the user 2026-12-07): the programs' own are English; the other languages are catalogs
+ * /disk/System/Locale/<lang>/<program>.cat, read whole by mv_cat_open into the caller's memory: "<number> <text>" a line,
+ * \n \t \\ \s (a space: leading / trailing ones) escaped, '#' first a remark; a bad line skipped, a number twice: the first.
+ * A keymap's title: "title = " English, "title.<lang> = " the language's. */
 #include <stdint.h>
 #include <string.h>
 #include "os/types.h"
@@ -22,20 +26,21 @@ static const uint16_t en_hi[NKEYS] = { 0x0041, 0x0042, 0x0043, 0x0044, 0x0045, 0
 
 struct keymap {
 	char name[8];                   /* "EN", "RU": [A-Z0-9_], the file's "name = " */
-	char title[48];                 /* "русская (ЙЦУКЕН)" */
+	char title[48];                 /* "Russian (JCUKEN)" */
+	char ltitle[48];                /* in the language of locale.cfg's "lang" ("title.ru = "): empty none */
 	uint16_t lo[NKEYS], hi[NKEYS];
 	uint8_t caps[(NKEYS + 7) / 8];  /* Caps Lock turns this key's case */
 };
 static struct keymap maps[MV_KEYMAP_MAX], next[MV_KEYMAP_MAX];   /* next: read here, then copied under forbid */
 static volatile int32_t nmaps = 1, cur;  /* words, written whole */
-static struct mv_locale_cfg cfg = { sizeof cfg, "ru", 0, MV_KEYSW_CTRL_SHIFT, 1, MV_RTC_LOCAL };
+static struct mv_locale_cfg cfg = { sizeof cfg, "en", 0, MV_KEYSW_CTRL_SHIFT, 1, MV_RTC_LOCAL };
 static int safe;                        /* safe mode: nothing read or written */
 
 static void en_map(struct keymap *m)
 {
 	memset(m, 0, sizeof *m);
 	strcpy(m->name, "EN");
-	strcpy(m->title, "английская (US)");
+	strcpy(m->title, "English (US)");
 	memcpy(m->lo, en_lo, sizeof en_lo);
 	memcpy(m->hi, en_hi, sizeof en_hi);
 	for (int i = 0; i < 26; i++) m->caps[i >> 3] |= (uint8_t)(1u << (i & 7));   /* a..z */
@@ -66,7 +71,7 @@ mv_err_t mv_keymap_title(uint32_t i, char *buf, uint32_t size)
 	mv_forbid();
 	char t[48];
 	int ok = i < (uint32_t)nmaps;
-	if (ok) memcpy(t, maps[i].title, sizeof t);
+	if (ok) memcpy(t, maps[i].ltitle[0] ? maps[i].ltitle : maps[i].title, sizeof t);
 	mv_permit();
 	return ok ? put(buf, size, t) : MV_EINVAL;
 }
@@ -144,6 +149,8 @@ static uint32_t one_char(const char *w)
 	return s[n + 1] || c < 0x20 ? 0 : c;
 }
 
+volatile uint32_t __mv_locale_gen;      /* +1 by each load (wm's start; mv_locale_set of a new language): wm reads its catalog again */
+
 static int32_t slurp(const char *path, char *b, uint32_t size)
 {
 	int32_t fd = mv_open(path, MV_O_RDONLY, 0);
@@ -193,12 +200,21 @@ static int name_ok(const char *s)       /* a keymap's name: 1..7 of A-Z 0-9 _ */
 }
 
 int32_t __mv_locale_bad;                /* the lines skipped by the last load (the tests) */
+static const char *kmap_lang = "en";    /* the language the keymaps' titles are read for */
 static void kmap_line(char *l, void *arg)
 {
 	struct keymap *m = arg;
 	char *v;
 	if ((v = value_of(l, "name"))) { if (name_ok(v)) strcpy(m->name, v); else __mv_locale_bad++; return; }
 	if ((v = value_of(l, "title"))) { size_t n = strlen(v); if (n && n < sizeof m->title) memcpy(m->title, v, n + 1); else __mv_locale_bad++; return; }
+	if (!strncmp(l, "title.", 6)) {         /* title.<lang>: only the current language's kept */
+		char k[16] = "title.";
+		size_t ln = strlen(kmap_lang);
+		memcpy(k + 6, kmap_lang, ln + 1);
+		if ((v = value_of(l, k))) { size_t n = strlen(v); if (n && n < sizeof m->ltitle) memcpy(m->ltitle, v, n + 1); else __mv_locale_bad++; }
+		else { char *p = l + 6; while (*p >= 'a' && *p <= 'z') p++; if (p == l + 6 || p - l > 14 || (*p != ' ' && *p != '\t' && *p != '=')) __mv_locale_bad++; }
+		return;
+	}
 	char *p = l, *kw = word(&p), *a = word(&p), *b = word(&p), *c = word(&p), *more = word(&p);
 	int h1 = kw ? hexv(kw[0]) : -1, h2 = kw && kw[0] ? hexv(kw[1]) : -1;
 	uint32_t key = h1 >= 0 && h2 >= 0 && !kw[2] ? (uint32_t)(h1 * 16 + h2) : 0;
@@ -217,6 +233,7 @@ static int kmap_read(const char *path, struct keymap *m, char *b)
 	en_map(m);
 	m->name[0] = 0;
 	m->title[0] = 0;
+	m->ltitle[0] = 0;
 	lines(b, kmap_line, m);
 	if (!m->name[0]) return 0;              /* EN: a second one, as any name twice (the caller) */
 	if (!m->title[0]) strcpy(m->title, m->name);
@@ -276,8 +293,10 @@ int32_t __mv_locale_load(void)
 	__mv_locale_bad = 0;
 	int n = 1;
 	en_map(&next[0]);
-	struct cfg_read r = { { sizeof r.c, "ru", 0, MV_KEYSW_CTRL_SHIFT, 0, MV_RTC_LOCAL }, "EN RU" };
+	struct cfg_read r = { { sizeof r.c, "en", 0, MV_KEYSW_CTRL_SHIFT, 0, MV_RTC_LOCAL }, "EN RU" };
 	if (!safe) {
+		if (slurp(LOCALE_CFG, b, FILE_MAX) >= 0) lines(b, cfg_line, &r);
+		kmap_lang = r.c.lang;
 		int32_t dd = mv_opendir(KEYMAPS);
 		struct mv_dirent de = { .size = sizeof de };
 		while (dd >= 0 && n < MV_KEYMAP_MAX && mv_readdir(dd, &de) == 0) {
@@ -296,7 +315,7 @@ int32_t __mv_locale_load(void)
 			n++;
 		}
 		if (dd >= 0) mv_close(dd);
-		if (slurp(LOCALE_CFG, b, FILE_MAX) >= 0) lines(b, cfg_line, &r);
+		kmap_lang = "en";
 	}
 	uint32_t on = 1;                        /* EN always */
 	char *p = r.on, *w;
@@ -313,6 +332,7 @@ int32_t __mv_locale_load(void)
 	cur = c;
 	cfg = r.c;
 	__mv_tz_offset_fn = __mv_tz_offset_hook;
+	__mv_locale_gen++;
 	mv_permit();
 	return n;
 }
@@ -330,6 +350,7 @@ mv_err_t mv_locale_set(const struct mv_locale_cfg *c)
 		return MV_EINVAL;
 	char t[160], *o = t;
 	mv_forbid();
+	int relang = strcmp(cfg.lang, c->lang) != 0;
 	cfg.size = sizeof cfg;
 	memcpy(cfg.lang, c->lang, ln + 1);
 	cfg.tz = c->tz;
@@ -356,5 +377,130 @@ mv_err_t mv_locale_set(const struct mv_locale_cfg *c)
 	if (fd < 0) return fd;
 	int32_t w = mv_write(fd, t, (uint32_t)(o - t));
 	int32_t e = mv_close(fd);
-	return w < 0 ? w : w != o - t ? MV_EIO : e < 0 ? e : 0;
+	if (w < 0) return w;
+	if (w != o - t) return MV_EIO;
+	if (e < 0) return e;
+	if (relang) __mv_locale_load();         /* the keymaps' titles in the new language (locale.cfg just written) */
+	return 0;
+}
+
+/* ---------------------------------------------------------------- catalogs (slots 1-4) */
+#define LOCALE_DIR "/disk/System/Locale/"
+#define CAT_MAX (64 * 1024)                 /* a catalog's file at most */
+struct mv_catalog { uint32_t n; struct cat_ent { uint32_t id; const char *s; } *e; char *text; };
+
+static int cat_name_ok(const char *s)       /* the program's: 1..31 of a-z 0-9 _ - */
+{
+	size_t n = strlen(s);
+	if (!n || n > 31) return 0;
+	for (; *s; s++) if (!((*s >= 'a' && *s <= 'z') || (*s >= '0' && *s <= '9') || *s == '_' || *s == '-')) return 0;
+	return 1;
+}
+
+/* one line in place: "<number> <text>" -> id, the text unescaped; 0 bad */
+static int cat_line(char *l, uint32_t *id, char **txt)
+{
+	char *p = l;
+	uint32_t v = 0;
+	if (*p < '0' || *p > '9') return 0;
+	for (; *p >= '0' && *p <= '9'; p++) { v = v * 10 + (uint32_t)(*p - '0'); if (v > 9999999) return 0; }
+	if (*p != ' ' && *p != '\t') return 0;
+	p = skip(p);
+	char *e = p + strlen(p);
+	while (e > p && (e[-1] == ' ' || e[-1] == '\t')) e--;   /* trailing blanks: \s */
+	if (e == p) return 0;
+	char *o = p;
+	for (char *q = p; q < e; q++) {
+		if (*q != '\\') { *o++ = *q; continue; }
+		if (++q == e) return 0;
+		switch (*q) {
+		case 'n': *o++ = '\n'; break;
+		case 't': *o++ = '\t'; break;
+		case 's': *o++ = ' '; break;
+		case '\\': *o++ = '\\'; break;
+		default: return 0;
+		}
+	}
+	*o = 0;
+	*id = v;
+	*txt = p;
+	return 1;
+}
+
+int32_t __mv_cat_bad;                       /* the lines skipped by the last mv_cat_open (the tests) */
+mv_catalog_t *mv_cat_open(const char *name)
+{
+	if (!name || !cat_name_ok(name) || safe) return 0;
+	char lang[8];
+	mv_forbid();
+	memcpy(lang, cfg.lang, sizeof lang);
+	mv_permit();
+	char path[sizeof LOCALE_DIR + 8 + 32 + 4];
+	char *o = path;
+	put_s(&o, LOCALE_DIR);
+	put_s(&o, lang);
+	put_s(&o, "/");
+	put_s(&o, name);
+	put_s(&o, ".cat");
+	*o = 0;
+	int32_t fd = mv_open(path, MV_O_RDONLY, 0);
+	if (fd < 0) return 0;
+	struct mv_stat st = { .size = sizeof st };
+	int32_t sz = mv_fstat(fd, &st) < 0 || st.bytes > CAT_MAX ? -1 : (int32_t)st.bytes;
+	char *t = sz >= 0 ? mv_alloc((uint32_t)sz + 1, MV_MEM_PROCESS) : 0;
+	int32_t got = t ? mv_read(fd, t, (uint32_t)sz) : -1;
+	mv_close(fd);
+	if (sz < 0 || got != sz) { mv_free(t); return 0; }
+	t[sz] = 0;
+	uint32_t nl = 1;
+	for (int32_t k = 0; k < sz; k++) nl += t[k] == '\n';
+	mv_catalog_t *c = mv_alloc(sizeof *c + nl * sizeof c->e[0], MV_MEM_PROCESS);
+	if (!c) { mv_free(t); return 0; }
+	c->e = (struct cat_ent *)(c + 1);
+	c->text = t;
+	c->n = 0;
+	__mv_cat_bad = 0;
+	for (char *b = t; *b;) {
+		char *e = b;
+		while (*e && *e != '\n') e++;
+		char *nx = *e ? e + 1 : e;
+		*e = 0;
+		if (e > b && e[-1] == '\r') e[-1] = 0;   /* CRLF */
+		char *l = skip(b), *txt;
+		uint32_t id;
+		if (*l && *l != '#') {
+			if (!cat_line(l, &id, &txt)) __mv_cat_bad++;
+			else {                          /* sorted by id; a number twice: the first */
+				uint32_t k = c->n;
+				while (k && c->e[k - 1].id > id) k--;
+				if (k && c->e[k - 1].id == id) __mv_cat_bad++;
+				else {
+					memmove(&c->e[k + 1], &c->e[k], (c->n - k) * sizeof c->e[0]);
+					c->e[k].id = id;
+					c->e[k].s = txt;
+					c->n++;
+				}
+			}
+		}
+		b = nx;
+	}
+	return c;
+}
+
+void mv_cat_close(mv_catalog_t *c)
+{
+	if (!c) return;
+	mv_free(c->text);
+	mv_free(c);
+}
+
+const char *mv_str(mv_catalog_t *c, uint32_t id, const char *def)
+{
+	if (!c) return def;
+	uint32_t lo = 0, hi = c->n;
+	while (lo < hi) {
+		uint32_t m = (lo + hi) / 2;
+		if (c->e[m].id < id) lo = m + 1; else hi = m;
+	}
+	return lo < c->n && c->e[lo].id == id ? c->e[lo].s : def;
 }

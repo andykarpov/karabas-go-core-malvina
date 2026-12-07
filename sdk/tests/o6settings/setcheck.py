@@ -48,6 +48,8 @@ def facts(sh):
         ch = [e for e in els if e.kind == CHECK]
         if not ch or not (ch[0].flags & OFF) or ch[0].value != 1:
             out.append('EN not a grey tick')
+        elif ch[0].text.decode() != 'EN — английская (US)':   # О6.3: the built-in EN's title from the catalog
+            out.append('EN titled %r' % ch[0].text.decode())
     if st[0] == 'time':
         d, m, y, hh, mm = map(int, st[1:6])
         num = sorted((e.y, e.x, e.value) for e in els if e.kind == NUMBER)

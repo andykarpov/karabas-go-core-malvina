@@ -1,0 +1,22 @@
+#!/bin/sh
+# О6.3: a test image in Russian - the programs' ru catalogs in /System/Locale/ru and (unless --no-cfg) a locale.cfg of
+# "lang = ru" (the built-in language is English: the tests written for the Russian texts keep them).
+#   add_ru.sh <image> [--no-cfg]
+set -e
+IMG=$1
+SDK=$(cd "$(dirname "$0")/../.." && pwd)
+export MTOOLS_SKIP_CHECK=1
+mmd -i "$IMG" ::System 2>/dev/null || true
+mmd -i "$IMG" ::System/Locale 2>/dev/null || true
+mmd -i "$IMG" ::System/Locale/ru 2>/dev/null || true
+for c in wm:os/wm settings:apps/settings files:apps/files terminal:apps/term apps:apps/apps; do
+	f=$SDK/${c#*:}/ru.cat
+	[ -f "$f" ] && mcopy -o -i "$IMG" "$f" "::System/Locale/ru/${c%%:*}.cat"
+done
+if [ "$2" != --no-cfg ]; then
+	mmd -i "$IMG" ::System/Settings 2>/dev/null || true
+	T=$(mktemp)
+	printf 'lang = ru\n' > "$T"
+	mcopy -o -i "$IMG" "$T" ::System/Settings/locale.cfg
+	rm -f -- "$T"
+fi

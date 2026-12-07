@@ -1,0 +1,21 @@
+# Malvina OS: apps texts in "ru" (tools/catcheck.py --update; over each line its English)
+# Programs
+0 Программы
+# The program did not start.
+1 Программа не запустилась.
+# A double click or Enter: run
+2 Двойной щелчок или Enter — запуск
+# No programs in /disk/Programs
+3 В /disk/Programs нет программ
+# File
+10 Файл
+# Run
+11 Запустить
+# Close
+12 Закрыть
+# View
+13 Вид
+# Large icons
+14 Крупные значки
+# Small icons
+15 Мелкие значки

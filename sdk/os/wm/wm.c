@@ -33,6 +33,7 @@
 #include "wm.h"
 #include "gfx.h"
 #include "locale.h"
+#include "l10n.h"
 #include "../kernel/kernel.h"
 #include "../exec/libs.h"
 #include "mv/hw.h"
@@ -761,6 +762,8 @@ static struct pin {
 	uint8_t present;                /* the file is an MVX2 program (a missing one stays in dock.cfg, not shown) */
 	uint8_t start;                  /* started from the Dock: its slot in sys_run_tid + 1 (no second start until its window) */
 } pins[PIN_MAX];
+static mv_catalog_t *l10n_cat;          /* О6.3: wm's catalog (l10n_check) */
+static void app_name(mv_tid_t p, char *out, uint32_t n);
 static int sys_lit;                     /* the server's menu open is the sign's (it lit), not a Dock program's */
 static int npins, pins_ok;              /* pins_ok: dock.cfg read (or none yet): it may be written */
 static uint8_t minis[WMAX];             /* minimised windows, in the order they were (correction 54: not in the Dock; its
@@ -859,10 +862,7 @@ static void dock_update(void)           /* pinned first (running or not), then t
 			for (j = 0; j < pinned && !(n[j].pin == q && !n[j].proc); j++) ;
 			if (q >= 0 && j < pinned) { n[j].proc = p; pins[q].start = 0; continue; }   /* its pin: there (a second copy: on its own) */
 			n[m].proc = p; n[m].pin = -1;
-			mv_forbid();
-			strncpy(n[m].name, __mv_alive(p) ? K_PUB->tasks[p & 0xFF].name : "", sizeof n[m].name - 1);
-			mv_permit();
-			n[m].name[sizeof n[m].name - 1] = 0;
+			app_name(p, n[m].name, sizeof n[m].name);
 			m++;
 		}
 	if (m != napps || memcmp(n, apps, sizeof n[0] * (size_t)m)) dock_dirty = 1;
@@ -964,7 +964,7 @@ static void desk_draw_all(void)
 	mv_copy(strip, 0, 0, base, &(mv_rect_t){ 0, DOCK_Y, SW, DOCK_H });
 	fonts_desk();
 	icon_at(IC_DISK, DESK_DISK_N, DISK_X - 16, 40);
-	label_at(DISK_X, 40 + 46, "Диск");     /* /disk (SD1's image) */
+	label_at(DISK_X, 40 + 46, T(1, "Disk"));   /* /disk (SD1's image) */
 	sd2_shown = __mv_fs_media >> 1 & 1;     /* SD2 with a card (sketch o4-desk.png B) */
 	if (sd2_shown) {
 		icon_at(IC_SD, DESK_SD_N, DISK_X - 16, 110);
@@ -1390,7 +1390,15 @@ static int32_t app_send(const char *path, const char *arg)
 	return wins[i].owner;
 }
 mv_tid_t __mv_wm_app_sent;              /* the last process mv_app_open sent to (the tests) */
-int32_t __mv_wm_bar_minute(void) { return bar_minute; }   /* the top bar's clock: minutes since 1970, local (the tests) */
+int32_t __mv_wm_bar_minute(void) { return bar_minute; }
+const char *__mv_wm_bar_name(void)      /* the top bar's program name (the tests: the language, О6.3) */
+{
+	const char *name = "";
+	if (focus >= 0 && wins[focus].owner)
+		for (int k = 0; k < napps; k++) if (apps[k].proc == wins[focus].owner) name = apps[k].name;
+	return name;
+}
+const char *__mv_wm_text(uint32_t id, const char *def) { return T(id, def); }   /* wm's catalog (the tests) */   /* the top bar's clock: minutes since 1970, local (the tests) */
 int __mv_wm_menu_open(void) { return mopen; }   /* 0 none, 1 the bar's, 2 a context menu (the tests) */
 int __mv_wm_titled(const char *t)        /* windows with that title (the tests) */
 {
@@ -1900,15 +1908,15 @@ static void sys_open(void)
 	uint32_t t0 = SYS_US;
 	sys_scan();
 	sysm.n = 0;
-	sys_item("О Malvina", SYS_ABOUT, sys_have(sys_paths[SYS_ABOUT]) ? 0 : MV_MENU_OFF, 1, 0);
+	sys_item(T(10, "About Malvina"), SYS_ABOUT, sys_have(sys_paths[SYS_ABOUT]) ? 0 : MV_MENU_OFF, 1, 0);
 	sys_item(0, 0, MV_MENU_SEP, 1, 0);
-	sys_item("Программы", 0, MV_MENU_SUB, 1, 0);
+	sys_item(T(11, "Programs"), 0, MV_MENU_SUB, 1, 0);
 	for (int k = 0; k < sys_n; k++) sys_item(sys_name[k], SYS_PROG + (uint32_t)k, 0, 2, sys_ic[k]);
-	if (!sys_n) sys_item("нет программ", SYS_NONE, MV_MENU_OFF, 2, 0);
-	sys_item("Все программы…", SYS_ALL, sys_have(sys_paths[SYS_ALL]) ? 0 : MV_MENU_OFF, 1, 0);
+	if (!sys_n) sys_item(T(12, "no programs"), SYS_NONE, MV_MENU_OFF, 2, 0);
+	sys_item(T(13, "All programs…"), SYS_ALL, sys_have(sys_paths[SYS_ALL]) ? 0 : MV_MENU_OFF, 1, 0);
 	sys_item(0, 0, MV_MENU_SEP, 1, 0);
-	sys_item("Файлы", SYS_FILES, sys_have(sys_paths[SYS_FILES]) ? 0 : MV_MENU_OFF, 1, 0);
-	sys_item("Настройки…", SYS_SETTINGS, sys_have(sys_paths[SYS_SETTINGS]) ? 0 : MV_MENU_OFF, 1, 0);
+	sys_item(T(14, "Files"), SYS_FILES, sys_have(sys_paths[SYS_FILES]) ? 0 : MV_MENU_OFF, 1, 0);
+	sys_item(T(15, "Settings…"), SYS_SETTINGS, sys_have(sys_paths[SYS_SETTINGS]) ? 0 : MV_MENU_OFF, 1, 0);
 	if (menu_icons(&sysm, mv_task_self())) for (int k = 0; k < sysm.n; k++) sysm.it[k].icon = 0;   /* no memory: no icons */
 	mm = &sysm; mwin = -1; mopen = 3; msub = -1; mhot = -1; sys_lit = 1;
 	mpx = 0; mpy = TOPH - 1;
@@ -1968,6 +1976,42 @@ static void pins_free(void)
 {
 	for (int i = 0; i < npins; i++) if (pins[i].ic) free_later(pins[i].ic);
 	npins = 0;
+}
+/* О6.3: wm's texts (its catalog "wm", English built in) and the programs' names in the language (text 0 of each one's
+ * catalog: mvx2_local_name); read again when locale's generation moves (a load: the start, a new language set) */
+extern volatile uint32_t __mv_locale_gen;
+static uint32_t l10n_gen;
+static int l10n_ok;
+static struct { mv_tid_t p; char name[32]; } lnames[WMAX];   /* the running programs' names (a ring) */
+static int nln, lnext;
+static void app_name(mv_tid_t p, char *out, uint32_t n)   /* a running program's name in the language */
+{
+	for (int k = 0; k < nln; k++) if (lnames[k].p == p) { strncpy(out, lnames[k].name, n - 1); out[n - 1] = 0; return; }
+	mv_forbid();
+	strncpy(out, __mv_alive(p) ? K_PUB->tasks[p & 0xFF].name : "", n - 1);
+	mv_permit();
+	out[n - 1] = 0;
+	char path[300];
+	if (__mv_proc_path(p, path, sizeof path) >= 0) mvx2_local_name(path, out, n);
+	lnames[lnext].p = p;
+	strncpy(lnames[lnext].name, out, sizeof lnames[0].name - 1);
+	lnames[lnext].name[sizeof lnames[0].name - 1] = 0;
+	lnext = (lnext + 1) % WMAX;
+	if (nln < WMAX) nln++;
+}
+static void l10n_check(void)
+{
+	if (l10n_ok && __mv_locale_gen == l10n_gen) return;
+	l10n_ok = 1;
+	l10n_gen = __mv_locale_gen;
+	mv_cat_close(l10n_cat);
+	l10n_cat = mv_cat_open("wm");
+	nln = lnext = 0;
+	sys_sig = 0;                            /* the sign's programs: read again with their names */
+	for (int i = 0; i < npins; i++) if (pins[i].present) mvx2_info(pins[i].path, pins[i].name, sizeof pins[i].name, 0, 0);
+	for (int k = 0; k < napps; k++) if (apps[k].proc) app_name(apps[k].proc, apps[k].name, sizeof apps[k].name);
+	bar_dirty = dock_dirty = 1;
+	if (desk_on) desk_draw_all();
 }
 static void pin_read(struct pin *q)     /* its name and icon from its file */
 {
@@ -2099,9 +2143,9 @@ static void dock_menu(int it)
 	else if (__mv_proc_path(a->proc, dock_path, sizeof dock_path) < 0 || dock_path[0] != '/') dock_path[0] = 0;
 	int pinned = dock_path[0] && pin_find(dock_path) >= 0;
 	dockm.n = 0;
-	dock_item("Новое окно", DOCK_NEW, dock_path[0] ? 0 : MV_MENU_OFF);
-	dock_item("Закреплён в Dock", DOCK_PIN, (uint16_t)((dock_path[0] && pins_ok ? 0 : MV_MENU_OFF) | (pinned ? MV_MENU_CHECKED : 0)));
-	dock_item("Закрыть все окна", DOCK_CLOSE, dock_proc ? 0 : MV_MENU_OFF);
+	dock_item(T(20, "New window"), DOCK_NEW, dock_path[0] ? 0 : MV_MENU_OFF);
+	dock_item(T(21, "Keep in Dock"), DOCK_PIN, (uint16_t)((dock_path[0] && pins_ok ? 0 : MV_MENU_OFF) | (pinned ? MV_MENU_CHECKED : 0)));
+	dock_item(T(22, "Close all windows"), DOCK_CLOSE, dock_proc ? 0 : MV_MENU_OFF);
 	mm = &dockm; mwin = -1; mopen = 3; msub = -1; mhot = -1; sys_lit = 0;
 	mpx = dock_x0 + DOCK_M + ITEM * it; mpy = DOCK_Y - 4;
 	menu_opened();
@@ -2127,7 +2171,7 @@ static void tip_check(void)
 	fonts_desk();
 	if (!f_r12) return;
 	int32_t sa = napps < dock_n - 1 ? napps : dock_n - 1, c;
-	const char *name = "Корзина";
+	const char *name = T(2, "Trash");
 	if (it < 100) { name = apps[it].name; c = dock_x0 + DOCK_M + ITEM * it + ITEM / 2; }
 	else c = dock_x0 + DOCK_M + ITEM * sa + DOCK_G + ITEM / 2;
 	int32_t tw = mv_text_width(f_r12, name, -1), w = tw + 12, x = c - tw / 2 - 6;
@@ -2768,6 +2812,7 @@ static int32_t wm_main(void *arg)
 		input();
 		free_due(0);
 		reap();
+		l10n_check();
 		text_later();
 		update();
 		for (;;) {

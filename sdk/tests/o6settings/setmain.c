@@ -26,6 +26,8 @@ extern int __mv_wm_no_cursor;
 extern hw_win_t __mv_wm_hw[8];
 extern int32_t __mv_wm_clock_delta;
 int32_t __mv_wm_bar_minute(void);
+const char *__mv_wm_bar_name(void);
+const char *__mv_wm_text(uint32_t id, const char *def);
 int __mv_wm_titled(const char *t);
 static int bad;
 static void say(const char *f, ...)
@@ -42,6 +44,13 @@ static void check(const char *what, long got, long want)
 	say("%-72s %10ld %10ld  %s\n", what, got, want, got == want ? "ok" : "WRONG");
 	if (got != want) bad++;
 }
+static void check_s(const char *what, const char *got, const char *want)
+{
+	int ok = got && !strcmp(got, want);
+	say("%-60s %s / %s  %s\n", what, got ? got : "(none)", want, ok ? "ok" : "WRONG");
+	if (!ok) bad++;
+}
+static const char *ktitle(uint32_t i) { static char b[48]; return mv_keymap_title(i, b, sizeof b) == 0 ? b : "?"; }
 static void quiet(int ms) { mv_sleep_us((uint32_t)ms * 1000); }
 static void point(int x, int y, int buttons)
 {
@@ -118,8 +127,10 @@ int32_t k_init_task(void *arg)
 	check("the desktop on", __mv_wm_desktop(1), 0);
 	quiet(100);
 	struct mv_locale_cfg c = loc();
-	check("no locale.cfg: the clock local", (long)c.rtc, MV_RTC_LOCAL);
+	check("locale.cfg of lang = ru only: the clock local", (long)c.rtc, MV_RTC_LOCAL);
+	check("  lang ru", !strcmp(c.lang, "ru"), 1);
 	check("  3 keymaps (EN, RU, UA)", mv_keymap_count(), 3);
+	check_s("  RU's title in Russian", ktitle(1), "русская (ЙЦУКЕН)");
 
 	const char *av[] = { "Settings.mvx", 0 };
 	struct mv_exec x = { sizeof x, "/disk/Programs/Settings.mvx", av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
@@ -133,6 +144,8 @@ int32_t k_init_task(void *arg)
 	if (!came) goto end;
 	quiet(400);
 	shot("s1", "kbd");
+	check_s("wm in Russian: the bar's name (Settings.mvx's catalog)", __mv_wm_bar_name(), "Настройки");
+	check_s("  its catalog: Disk is Диск", __mv_wm_text(1, "Disk"), "Диск");
 
 	/* Язык и клавиатура */
 	CHK(2);
@@ -147,6 +160,10 @@ int32_t k_init_task(void *arg)
 	click(400, 62);                         /* the language: its list, English */
 	keys("81 81u 81 81u 40 40u");
 	check("English: lang en", !strcmp(loc().lang, "en") && cfg_has("lang = en"), 1);
+	quiet(100);
+	check_s("  wm at once: the bar's name Settings (no catalog: the program's)", __mv_wm_bar_name(), "Settings");
+	check_s("  wm's own texts English: Disk", __mv_wm_text(1, "Disk"), "Disk");
+	check_s("  the keymaps' titles English", ktitle(1), "Russian (ЙЦУКЕН)");
 	click(400, 263);                        /* the field to try them */
 	keys("4 4u 5 5u");
 	shot("s2", "kbd ab");

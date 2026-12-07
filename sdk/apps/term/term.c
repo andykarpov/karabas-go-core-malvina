@@ -14,6 +14,7 @@
  * The mouse selects (the left button, by cells; a click alone clears it), Ctrl+Shift+C copies it (lines
  * without their trailing blanks), Ctrl+Shift+V pastes the clipboard's text: up to 4 KB, the master's ring
  * (correction 55: what does not fit is dropped), \n sent as \r. The wheel and Shift+PgUp / PgDn: the history. */
+#include <stdio.h>
 #include <string.h>
 #include <strings.h>
 #include "exec.h"
@@ -21,6 +22,10 @@
 #include "gfx.h"
 #include "wm.h"
 #include "vt.h"
+#include "locale.h"
+#include "l10n.h"
+
+static mv_catalog_t *l10n_cat;          /* О6.3: the texts' catalog "terminal" (ru: apps/term/ru.cat) */
 
 #define CW 8
 #define CH 16
@@ -347,7 +352,8 @@ int main(int argc, char **argv)
 	V.reply = on_reply;
 	V.title = on_title;
 	vt_init(&V, ring, cols, rows);
-	struct mv_win_new n = { sizeof n, "Терминал", 40, 46, wpx, hpx, MV_WIN_DECOR | MV_WIN_RESIZE | MV_WIN_SHADOW, MV_FMT_RGB565, 255,
+	l10n_cat = mv_cat_open("terminal");
+	struct mv_win_new n = { sizeof n, T(0, "Terminal"), 40, 46, wpx, hpx, MV_WIN_DECOR | MV_WIN_RESIZE | MV_WIN_SHADOW, MV_FMT_RGB565, 255,
 	                        2 * PAD + 20 * CW + SB, 2 * PAD + 4 * CH };
 	win = mv_win_open(&n);
 	if (!win) return 3;
@@ -372,11 +378,12 @@ int main(int argc, char **argv)
 	for (;;) {
 		if (ended && !hold) break;
 		if (ended && !held) {           /* -hold: the program's output kept, the line under it */
-			static const char line[] = "\r\n\033[0;90m— Enter закрывает окно —\033[0m\033[?25l";   /* no cursor */
+			char line[160];
+			snprintf(line, sizeof line, "\r\n\033[0;90m%s\033[0m\033[?25l", T(1, "— Enter closes the window —"));   /* no cursor */
 			held = 1;
 			mv_sem_obtain(lock, MV_FOREVER);
 			int nl = V.cx != 0;             /* the output ended with its line: no empty one */
-			vt_write(&V, (const uint8_t *)line + (nl ? 0 : 2), sizeof line - 1 - (nl ? 0 : 2));
+			vt_write(&V, (const uint8_t *)line + (nl ? 0 : 2), strlen(line) - (nl ? 0 : 2));
 			int all = back != 0;
 			back = 0;
 			paint(all);
