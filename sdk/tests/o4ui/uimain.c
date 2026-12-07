@@ -163,7 +163,8 @@ static int32_t prog(void *arg)
 		case C_EDIT: P.res = mv_ui_edit(P.u, (uint32_t)P.ca); break;
 		case C_ALERT: {
 			static const char *b2[] = { "Да", "Нет" };
-			P.res = P.alert = mv_ui_alert(P.u, "Вопрос", "Сохранить изменения перед выходом?", b2, (uint32_t)P.ca);
+			P.res = P.alert = P.cb ? mv_ui_alert_check(P.u, "Вопрос", "Сохранить изменения перед выходом?", P.cb == 1 ? "Не спрашивать снова" : 0, b2, (uint32_t)P.ca)   /* OS-API 61 н */
+			                       : mv_ui_alert(P.u, "Вопрос", "Сохранить изменения перед выходом?", b2, (uint32_t)P.ca);
 			break;
 		}
 		case C_RESIZE: P.res = mv_win_resize(P.win, P.ca, P.cb); break;
@@ -541,6 +542,20 @@ int32_t k_init_task(void *arg)
 	f = P.n;
 	keys("41 41u");
 	check("  another, Esc: MV_UI_ANSWER 1 (Нет), the dialog's Отмена not pressed", last(f, id, MV_UI_ANSWER, &v) && v == 1 && !last(f, B_CANCEL, MV_UI_PRESS, 0), 1);
+	/* OS-API 61 н: a check box under the text */
+	check("mv_ui_alert_check without its text: MV_EINVAL", cmd(C_ALERT, 2, 2), MV_EINVAL);
+	id = cmd(C_ALERT, 2, 1);
+	quiet(60);
+	f = P.n;
+	keys("43 43u");                         /* Tab: the check box */
+	keys("44 44u");                         /* Space: ticked */
+	keys("40 40u");
+	check("  ticked, Enter: MV_UI_ANSWER 0 + MV_UI_CHECKED", last(f, id, MV_UI_ANSWER, &v) ? v : -1, MV_UI_CHECKED);
+	id = cmd(C_ALERT, 2, 1);
+	quiet(60);
+	f = P.n;
+	keys("41 41u");
+	check("  not ticked, Esc: 1", last(f, id, MV_UI_ANSWER, &v) ? v : -1, 1);
 
 	/* memory */
 	cmd(C_NEWFREE, 0, 0);

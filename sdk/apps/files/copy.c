@@ -14,6 +14,7 @@
 struct item { uint32_t rel; uint8_t dir; uint64_t bytes; int64_t mtime; };
 static struct {
 	int on, move, asking;
+	int all;                        /* "Так же для остальных": 1 + CP_REPLACE / CP_SKIP, 0: ask each */
 	char src[FPATH], dst[FPATH];    /* the source's folder, the target folder */
 	char top[FPATH];                /* the source's name there (a copy into its own folder: "имя (2)") */
 	struct item *it;
@@ -85,7 +86,7 @@ static void reset(void)
 	C.in = C.out = -1;
 	free(C.it); free(C.pool);
 	C.it = 0; C.pool = 0; C.n = C.cap = 0; C.pool_n = C.pool_cap = 0;
-	C.on = 0; C.asking = 0; C.skip_dir = -1;
+	C.on = 0; C.asking = 0; C.skip_dir = -1; C.all = 0;
 	free(buf); buf = 0;
 }
 
@@ -151,6 +152,27 @@ static int32_t fail(int32_t r)
 	return r;
 }
 
+static void skip(void)                          /* the item k left (a folder: all in it) */
+{
+	if (C.it[C.k].dir) C.skip_dir = C.k;
+	else { C.info.at++; C.info.done += C.it[C.k].bytes; }
+	C.k++;
+}
+int cp_more_taken(void)                         /* a name taken after the one asked about: "Так же для остальных" */
+{
+	const char *cur = C.pool + C.it[C.k].rel;
+	size_t cl = strlen(cur);
+	for (int32_t k = C.k + 1; k < C.n; k++) {
+		const char *r = C.pool + C.it[k].rel;
+		if (C.it[C.k].dir && !strncmp(r, cur, cl) && r[cl] == '/') continue;   /* inside the one asked about */
+		char p[FPATH];
+		struct mv_stat st = { .size = sizeof st };
+		if (!dst_of(p, r) || mv_stat(p, &st) < 0) continue;
+		if (C.it[k].dir && (st.mode & MV_S_IFMT) == MV_S_IFDIR) continue;    /* merged, not asked */
+		return 1;
+	}
+	return 0;
+}
 /* the next item started (a folder made); CP_ASK when its name is taken */
 static int32_t begin(int replace)
 {
@@ -160,9 +182,15 @@ static int32_t begin(int replace)
 	if (!dst_of(C.cur_dst, rel) || !join(sp, C.src, rel)) return MV_EINVAL;
 	const char *b = strrchr(rel, '/');
 	C.info.name = b ? b + 1 : rel;
+	static char dir[FPATH];                 /* its target folder: the question names it */
+	strcpy(dir, C.cur_dst);
+	*strrchr(dir, '/') = 0;
+	C.info.dir = dir;
 	struct mv_stat st = { .size = sizeof st };
 	int there = mv_stat(C.cur_dst, &st) == 0, there_dir = there && (st.mode & MV_S_IFMT) == MV_S_IFDIR;
 	if (t->dir && there_dir) { C.k++; return CP_MORE; }   /* folders merged */
+	if (there && !replace && C.all == 1 + CP_REPLACE) replace = 1;
+	if (there && !replace && C.all == 1 + CP_SKIP) { skip(); return CP_MORE; }
 	if (there && !replace) { C.asking = 1; return CP_ASK; }
 	if (there) { int32_t r = rm_tree(C.cur_dst); if (r < 0) return r; }
 	if (t->dir) {
@@ -208,17 +236,13 @@ int32_t cp_step(uint32_t budget_us)
 	return CP_MORE;
 }
 
-int32_t cp_answer(int a)                        /* CP_REPLACE, CP_SKIP, CP_STOP */
+int32_t cp_answer(int a, int all)               /* CP_REPLACE, CP_SKIP, CP_STOP; all: the same for the next ones */
 {
 	if (!C.on || !C.asking) return 0;
 	C.asking = 0;
 	if (a == CP_STOP) { reset(); return 0; }
-	if (a == CP_SKIP) {
-		if (C.it[C.k].dir) C.skip_dir = C.k;
-		else { C.info.at++; C.info.done += C.it[C.k].bytes; }
-		C.k++;
-		return 0;
-	}
+	if (all) C.all = 1 + a;
+	if (a == CP_SKIP) { skip(); return 0; }
 	int32_t r = begin(1);
 	return r < 0 ? fail(r) : 0;
 }

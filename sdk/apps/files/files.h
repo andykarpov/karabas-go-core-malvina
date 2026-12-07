@@ -48,11 +48,13 @@ struct cp_info {
 	int32_t files, at;              /* files in all, the one being copied (from 1) */
 	uint64_t bytes, done;
 	const char *name;               /* the item being done / asked about */
+	const char *dir;                /* the folder it goes to */
 };
 #define CP_EINTO (-1000)                /* cp_start: a folder into itself / under itself */
 int32_t cp_start(const char *path, const char *dst, int move);
 int32_t cp_step(uint32_t budget_us);
-int32_t cp_answer(int a);
+int32_t cp_answer(int a, int all);      /* all: "Так же для остальных" ticked */
+int cp_more_taken(void);                /* more names taken after the one asked about */
 void cp_cancel(void);
 int cp_running(void);
 const struct cp_info *cp_info(void);

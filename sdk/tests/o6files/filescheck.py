@@ -233,6 +233,21 @@ def progress_win(C, MK, F, what, name, fill):
     return S
 
 
+def alert_check(C, MK, F, text, check):
+    """mv_ui_alert_check, 3 buttons (sketch o6-files-over.png C): 400 x 130, the check box under 2 lines, off"""
+    AW, AH = 400, 130
+    els = [el(0, LABEL, 0, 56, 14, 0, 16, text=text.encode()),
+           el(1, UC.CHECK, 0, 56, 65, AW - 72, 16, text=check.encode())]
+    for b, (t, f) in enumerate((('Заменить', DEFAULT), ('Пропустить', 0), ('Отмена', CANCEL))):
+        els.append(el(2 + b, BUTTON, f, AW - 14 - 90 - b * 100, AH - 40, 90, 26, text=t.encode()))
+    S = UC.Surf(AW, AH)
+    S.rect(0, 0, AW, AH, C['PAGE'])
+    UC.draw(S, C, MK, F['r13'], F['b13'], els, -1, 1, -1, AW, AH)
+    S.mark(MK['alert'], 16, 15, C['ALERT'])
+    S.text(F['b13'], 28, 34, b'!', C['WHITE'])
+    return S
+
+
 def bar_fill(fdir, name, x, y):
     """the bar's filled pixels in the frame (it moves: taken from the frame, then all else compared)"""
     from PIL import Image
@@ -288,6 +303,16 @@ def main():
                 bad += 1
             bad += UC.compare(fdir_frames, p[1], x, y, progress_win(C, MK, F, 'В /ram: 1 из 1 файла', 'big.bin', fill), 'progress')
             progs += 1
+    alerts = 0
+    for ln in open(run, encoding='utf-8', errors='replace').read().split('\n'):
+        p = ln.split()
+        if p[:1] == ['ALERTSHOT']:
+            bad += UC.compare(fdir_frames, p[1], int(p[2]), int(p[3]),
+                              alert_check(C, MK, F, 'В «m» уже есть «x1.txt». Заменить его?', 'Так же для остальных совпадений'), 'alert')
+            alerts += 1
+    if alerts < 1:
+        print('filescheck: no ALERTSHOT line')
+        bad += 1
     if progs < 1:
         print('filescheck: no PROGSHOT line')
         bad += 1
@@ -296,7 +321,7 @@ def main():
         bad += 1
     if bad:
         sys.exit(1)
-    print('filescheck: «Копирование» (its bar as in the frame), 2 dialogs (a name all selected, without its extension) and %d frames of Files (/disk, a folder, by size up / down, icons, hidden files, 300 scrolled to the end, '
+    print('filescheck: the question with «Так же для остальных совпадений», «Копирование» (its bar as in the frame), 2 dialogs (a name all selected, without its extension) and %d frames of Files (/disk, a folder, by size up / down, icons, hidden files, 300 scrolled to the end, '
           'the trash not made, a card gone; ◀ ▲, a button\'s tooltip) the same as drawn here from the image\'s list, pixel by pixel' % len(shots))
 
 

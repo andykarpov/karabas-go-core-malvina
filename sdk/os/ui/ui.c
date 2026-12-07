@@ -70,6 +70,7 @@ struct alert {
 	mv_win_t *win;
 	mv_ui_t *u;                     /* its own set: the text and the buttons */
 	int32_t id, n;                  /* MV_UI_ANSWER's id; buttons */
+	int32_t check;                  /* its check box's id in u, 0: none (OS-API 61 н) */
 };
 
 struct mv_ui {
@@ -1575,7 +1576,7 @@ static void alert_close(mv_ui_t *u, int k)
 	*al = (struct alert){ 0 };
 }
 
-int32_t mv_ui_alert(mv_ui_t *u, const char *title, const char *msg, const char *const *buttons, uint32_t n)
+static int32_t alert_open(mv_ui_t *u, const char *title, const char *msg, const char *check, const char *const *buttons, uint32_t n)
 {
 	if (!u || !msg || !buttons || !n || n > 3) return MV_EINVAL;
 	int k;
@@ -1595,7 +1596,7 @@ int32_t mv_ui_alert(mv_ui_t *u, const char *title, const char *msg, const char *
 		p += fit;
 		while (*p == ' ' || *p == '\n') p++;
 	}
-	int32_t h = 104 + (nl > 2 ? (nl - 2) * 18 : 0);
+	int32_t h = 104 + (nl > 2 ? (nl - 2) * 18 : 0) + (check ? 26 : 0);   /* a check box under the text: 26 more */
 	mv_rect_t c;
 	mv_win_rect(u->win, &c, 0);
 	struct mv_win_new wn = { sizeof wn, title ? title : "", c.x + (c.w - aw) / 2, c.y + (c.h - h) / 2, aw, h,
@@ -1612,6 +1613,12 @@ int32_t mv_ui_alert(mv_ui_t *u, const char *title, const char *msg, const char *
 		it.text = t;
 		mv_ui_add(au, &it);
 	}
+	int32_t cid = 0;
+	if (check) {                                   /* sketch o6-files-over.png: under the text, off */
+		struct mv_ui_item it = { sizeof it, MV_UI_CHECK, 0, 56, (int16_t)(29 + 18 * (nl > 2 ? nl : 2)), (int16_t)(aw - 72), 16 };
+		it.text = check;
+		cid = mv_ui_add(au, &it);
+	}
 	for (uint32_t b = 0; b < n; b++) {             /* right to left: the first (the default) on the right */
 		struct mv_ui_item it = { sizeof it, MV_UI_BUTTON, (uint16_t)(b == 0 ? MV_UI_DEFAULT : 0) | (b == n - 1 && n > 1 ? MV_UI_CANCEL : 0),
 		                         (int16_t)(aw - 14 - 90 - (int32_t)b * 100), (int16_t)(h - 40), 90, 0 };
@@ -1619,7 +1626,7 @@ int32_t mv_ui_alert(mv_ui_t *u, const char *title, const char *msg, const char *
 		mv_ui_add(au, &it);
 	}
 	u->alerts++;
-	u->al[k] = (struct alert){ w, au, 1000 + u->alerts, (int32_t)n };
+	u->al[k] = (struct alert){ w, au, 1000 + u->alerts, (int32_t)n, cid > 0 ? cid : 0 };
 	mv_ui_draw(au);
 	au->s = mv_win_surface(w);
 	mark(au, 16, 15, M_ALERT, 28, UI_ALERT);
@@ -1627,6 +1634,14 @@ int32_t mv_ui_alert(mv_ui_t *u, const char *title, const char *msg, const char *
 	mv_win_update(w, 0);
 	mv_win_show(w, 2);
 	return 1000 + u->alerts;
+}
+int32_t mv_ui_alert(mv_ui_t *u, const char *title, const char *msg, const char *const *buttons, uint32_t n)
+{
+	return alert_open(u, title, msg, 0, buttons, n);
+}
+int32_t mv_ui_alert_check(mv_ui_t *u, const char *title, const char *msg, const char *check, const char *const *buttons, uint32_t n)
+{
+	return check ? alert_open(u, title, msg, check, buttons, n) : MV_EINVAL;
 }
 
 static int alert_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
@@ -1641,6 +1656,7 @@ static int alert_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *
 		else if (mv_ui_event(al->u, ev, &x) && x.what == MV_UI_PRESS) b = x.id - 1 - (al->u->n - n);
 		else return 0;
 		if (ev->type == MV_EV_RESIZE) return 0;
+		if (al->check && mv_ui_get(al->u, al->check) > 0) b |= MV_UI_CHECKED;   /* the check box ticked */
 		alert_close(u, k);
 		if (a) { a->size = sizeof *a; a->id = id; a->what = MV_UI_ANSWER; a->value = b; }
 		return 1;

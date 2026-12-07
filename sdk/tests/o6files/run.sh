@@ -26,8 +26,8 @@ passes() {   # $1 = image: exactly one "O6FILES END 0 WRONG", the kernel halts, 
 
 passes "$IMG" || { grep -v ' ok$' "$O4/files_out.txt" | grep -v '^EMU '; cat "$O4/files_frame.txt" 2>/dev/null; rm -rf -- "${O4:?}/files_fail"; mkdir -p "$O4/files_fail"; cp "$T"/*.png "$O4/files_fail/" 2>/dev/null; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6files: FAILED (frames: $O4/files_fail)"; exit 1; }
 grep -c ' ok$' "$O4/files_out.txt" | sed 's/^/o6files: /; s/$/ checks ok/'
-for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done; for k in d1 d2 f9 q1 c1 p1; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done
-echo "o6files: frames to look at: $O4/files_look1.png .. 8, files_look2t.png (the tooltip), files_open1.png .. 3 (hello.lua, readme.txt, data.bin), files_d1 / d2 / f9 / q1.png (the dialogs, the trash, emptied?), files_c1 / p1.png (taken: 3 buttons, «Копирование»)"
+for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done; for k in d1 d2 f9 q1 c1 c2 p1; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done
+echo "o6files: frames to look at: $O4/files_look1.png .. 8, files_look2t.png (the tooltip), files_open1.png .. 3 (hello.lua, readme.txt, data.bin), files_d1 / d2 / f9 / q1.png (the dialogs, the trash, emptied?), files_c1 / c2 / p1.png (taken: 3 buttons, with the check box, «Копирование»)"
 grep '^cost:' "$O4/files_out.txt" | sed 's/^/o6files: /'
 sed 's/^filescheck/o6files/' "$O4/files_frame.txt"
 
@@ -80,5 +80,9 @@ mutant "Отмена ignored"                    files.c 's/^\t\t\t\tcp_cancel()
 mutant "the question with 2 buttons"       files.c 's/c_id = mv_ui_alert(u, P.move ? "Перенос" : "Копирование", t, b, 3);/c_id = mv_ui_alert(u, P.move ? "Перенос" : "Копирование", t, b, 2);/'
 mutant "the bar not moving"                files.c 's/mv_ui_set(P.u, P.bar, i->bytes ?/mv_ui_set(P.u, P.bar, 0 ?/'
 mutant "a one-volume move: the old one kept" files.c 's/int32_t r = join(p, cur, s + 1) ? rm_tree(p) : MV_EINVAL;/int32_t r = MV_EEXIST;/'
+mutant "the tick ignored"                  files.c 's/(a.value \& MV_UI_CHECKED) != 0);/0);/'
+mutant "never a check box"                 files.c 's/if (cp_more_taken())  /if (0)  /'
+mutant "always a check box"                copy.c 's/^\t\treturn 1;$/\t\treturn 1;/; s/^\treturn 0;\n}\n\/\* the next item/X/; s/^int cp_more_taken(void)  /int cp_more_taken(void) { return 1; }\nint cp_more_taken_(void)  /'
+mutant "the question names the volume"     files.c 's/folder_name(cp_info()->dir), cp_info()->name/folder_name(cp_where()), cp_info()->name/'
 mutant "Backspace not up"                 files.c 's/if (e.type == MV_EV_KEY_DOWN \&\& !in_field \&\& e.key == K_BKSP \&\& !e.mods) { up(); continue; }/(void)0;/'
 echo "o6files: $n mutants caught"

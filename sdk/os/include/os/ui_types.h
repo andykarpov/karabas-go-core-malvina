@@ -75,6 +75,7 @@ struct mv_ui_col {                      /* fixed (an array): OS-API 61, a table'
 #define MV_UI_EDIT      3               /* a field's text changed */
 #define MV_UI_ENTER     4               /* Enter in a field, a double click / Enter on a list row: value */
 #define MV_UI_ANSWER    5               /* an alert answered: id the alert's, value the button (the last: Esc, close) */
+#define MV_UI_CHECKED   0x100           /* MV_UI_ANSWER of mv_ui_alert_check: + its check box ticked (OS-API 61 н) */
 #define MV_UI_SORT      6               /* a table's column title clicked: value its number, + 0x100: down (it was up) */
 
 struct mv_ui_act {

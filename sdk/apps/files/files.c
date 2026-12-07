@@ -794,8 +794,10 @@ static void ask_taken(void)
 {
 	static const char *const b[] = { "Заменить", "Пропустить", "Отмена" };
 	char t[2 * FPATH + 64];
-	snprintf(t, sizeof t, "В «%s» уже есть «%s». Заменить %s?", folder_name(cp_where()), cp_info()->name, "его");
-	c_id = mv_ui_alert(u, P.move ? "Перенос" : "Копирование", t, b, 3);
+	snprintf(t, sizeof t, "В «%s» уже есть «%s». Заменить %s?", folder_name(cp_info()->dir), cp_info()->name, "его");
+	if (cp_more_taken())                    /* sketch o6-files-over.png C: the same for the others (OS-API 61 н) */
+		c_id = mv_ui_alert_check(u, P.move ? "Перенос" : "Копирование", t, "Так же для остальных совпадений", b, 3);
+	else c_id = mv_ui_alert(u, P.move ? "Перенос" : "Копирование", t, b, 3);
 }
 static void paste(void)
 {
@@ -962,7 +964,7 @@ int main(int argc, char **argv)
 		if (a.what == MV_UI_ANSWER && a.id == q_id) answered(a.value);
 		else if (a.what == MV_UI_ANSWER && a.id == c_id) {
 			c_id = -1;
-			int32_t r = cp_answer(a.value == 0 ? CP_REPLACE : a.value == 1 ? CP_SKIP : CP_STOP);
+			int32_t v = a.value & 0xFF, r = cp_answer(v == 0 ? CP_REPLACE : v == 1 ? CP_SKIP : CP_STOP, (a.value & MV_UI_CHECKED) != 0);
 			if (!cp_running()) job_end(r);
 		}
 		else if (a.id == side && a.what == MV_UI_CHANGE && a.value > 0 && a.value <= S_TRASH && place[a.value]) go_say(place[a.value], 1, 0);

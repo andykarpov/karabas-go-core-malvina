@@ -180,6 +180,7 @@ static int wait_for(int (*f)(void), int want, int ms)
 	return 0;
 }
 static int alert3(void) { return ALERT3(); }
+static int alert3c(void) { return windows(402, 156); }   /* with the check box: 26 higher */
 static int prog(void) { return PROG(); }
 static int same_file(const char *a, const char *b)   /* the same bytes */
 {
@@ -483,6 +484,7 @@ int32_t k_init_task(void *arg)
 	go_path("/disk/cp/to");
 	PASTE();
 	check("Ctrl+C a.txt, Ctrl+V where it is: Заменить / Пропустить / Отмена (400)", wait_for(alert3, 1, 3000), 1);
+	check("  the only one taken: no check box", windows(402, 130), 1);
 	point(790, 300, 0);
 	quiet(300);
 	say("EMU SHOTS 1 c1\n");
@@ -572,6 +574,46 @@ int32_t k_init_task(void *arg)
 	PASTE();
 	for (int k = 0; k < 300 && there("/ram/dir"); k++) quiet(10);
 	quiet(300);
+	/* "Так же для остальных совпадений" (sketch o6-files-over.png C, OS-API 61 н) */
+	mv_mkdir("/disk/cp/m", 0755); mv_mkdir("/ram/m", 0755);
+	put_file("/disk/cp/m/x1.txt", "new\n"); put_file("/disk/cp/m/x2.txt", "new\n"); put_file("/disk/cp/m/x3.txt", "new\n");
+	put_file("/ram/m/x1.txt", "old\n"); put_file("/ram/m/x2.txt", "old\n"); put_file("/ram/m/x3.txt", "old\n");
+	go_path("/disk/cp");                    /* 0 dir, 1 m, 2 to, 3 big.bin */
+	row(1); COPY();
+	click(60, 128);
+	PASTE();
+	check("3 names taken: the question with «Так же для остальных совпадений»", wait_for(alert3c, 1, 3000), 1);
+	point(790, 300, 0);
+	quiet(300);
+	say("ALERTSHOT c2 %d %d\n", cx + 149 + 1, cy + (450 - 130) / 2 + 25);
+	say("EMU SHOTS 1 c2\n");
+	quiet(100);
+	click(149 + 56 + 8, (450 - 130) / 2 + 25 + 65 + 8);   /* the check box */
+	click(149 + 400 - 14 - 90 - 100 + 45, (450 - 130) / 2 + 25 + 130 - 40 + 13);   /* Пропустить */
+	check("  ticked + Пропустить: no more questions", wait_for(alert3c, 0, 3000) && !wait_for(alert3, 1, 1500), 1);
+	check_s("  all three kept", slurp("/ram/m/x1.txt"), "old\n");
+	check_s("", slurp("/ram/m/x3.txt"), "old\n");
+	files_focused();
+	PASTE();
+	wait_for(alert3c, 1, 3000);
+	keys("40 40u");                         /* Enter: Заменить, not ticked */
+	check("  not ticked: asked again, with the check box (one more after it)", wait_for(alert3c, 0, 3000) && wait_for(alert3c, 1, 3000), 1);
+	keys("40 40u");
+	check("  the last one: no check box", wait_for(alert3c, 0, 3000) && wait_for(alert3, 1, 3000) && windows(402, 130), 1);
+	keys("41 41u");                         /* Esc: Отмена */
+	wait_for(alert3, 0, 3000);
+	quiet(300);
+	check_s("  x1, x2 replaced, x3 not (Отмена)", slurp("/ram/m/x2.txt"), "new\n");
+	check_s("", slurp("/ram/m/x3.txt"), "old\n");
+	files_focused();
+	PASTE();
+	wait_for(alert3, 1, 3000);              /* x1 taken (new): 2 more after it */
+	click(149 + 56 + 8, (450 - 130) / 2 + 25 + 65 + 8);
+	keys("40 40u");                         /* ticked + Заменить */
+	check("  ticked + Заменить: no more questions", wait_for(alert3, 0, 3000) && !wait_for(alert3, 1, 1500), 1);
+	quiet(300);
+	check_s("  all replaced", slurp("/ram/m/x3.txt"), "new\n");
+	files_focused();
 	check_s("a folder from /ram to /disk (cut): copied, the source gone", !there("/ram/dir") ? slurp("/disk/cp/to/dir/sub/two.txt") : "/ram/dir still there", "two\n");
 	check("Files still there", __mv_alive(files), 1);
 
