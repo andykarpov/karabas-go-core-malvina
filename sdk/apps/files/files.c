@@ -186,19 +186,21 @@ static char *put_u(char *o, uint32_t v)
 }
 static char *put2(char *o, uint32_t v) { *o++ = (char)('0' + v / 10); *o++ = (char)('0' + v % 10); return o; }
 static char *put_s(char *o, const char *s) { while (*s) *o++ = *s++; return o; }
-/* "N Б", "N КБ" (up), "X,Y МБ" / "N МБ" from 10 on, the same in ГБ; b: 24 bytes at least */
+/* "N Б", "N КБ" (up), "X,Y МБ" / "N МБ" from 10 on, the same in ГБ; a no-break space (U+00A0) before the unit: a line
+ * wraps not between them; b: 24 bytes at least */
+#define NBSP "\xC2\xA0"
 void size_text(char *b, uint32_t n, uint64_t v)
 {
 	char *o = b;
 	(void)n;
-	if (v < 1024) o = put_s(put_u(o, (uint32_t)v), " Б");
-	else if (v < 1024 * 1024) o = put_s(put_u(o, ((uint32_t)v + 1023) >> 10), " КБ");
+	if (v < 1024) o = put_s(put_u(o, (uint32_t)v), NBSP "Б");
+	else if (v < 1024 * 1024) o = put_s(put_u(o, ((uint32_t)v + 1023) >> 10), NBSP "КБ");
 	else {
 		int gb = v >= 1024ull * 1024 * 1024;
 		uint32_t t = ((uint32_t)(gb ? v >> 20 : v >> 10) * 10 + 512) >> 10;   /* tenths */
 		if (t >= 100) o = put_u(o, (t + 5) / 10);
 		else { o = put_u(o, t / 10); *o++ = ','; *o++ = (char)('0' + t % 10); }
-		o = put_s(o, gb ? " ГБ" : " МБ");
+		o = put_s(o, gb ? NBSP "ГБ" : NBSP "МБ");
 	}
 	*o = 0;
 }
@@ -1060,12 +1062,13 @@ static void ctx_menu(int32_t row, int32_t x, int32_t y)
 	char b[8];
 	int clip = mv_clip_get(CLIP_FILES, b, sizeof b) > 0;
 	int32_t ns = row >= 0 && row < nshow ? sel_rows() : 0;   /* OS-API 61 с: the right button on a selected row kept them all */
-	static char tr[48];
+	static char tr[48], rs[40];
 	snprintf(tr, sizeof tr, "%s (%ld)", top || intr ? "Удалить навсегда" : "В корзину", (long)ns);
+	snprintf(rs, sizeof rs, "Восстановить (%ld)", (long)ns);
 #define IT(t, id, fl, k, md) (m[n++] = (struct mv_menu_item){ t, id, (uint16_t)(fl), 1, 0, k, md, 0, 0 })
 #define SEP() (m[n++] = (struct mv_menu_item){ 0, (uint32_t)(90 + n), MV_MENU_SEP, 1, 0, 0, 0, 0, 0 })
 	if (row >= 0 && row < nshow && top) {   /* D */
-		IT("Восстановить", M_RESTORE, 0, 0, 0);
+		IT(ns > 1 ? rs : "Восстановить", M_RESTORE, 0, 0, 0);
 		SEP();
 		IT("Копировать", M_COPY, 0, 0x06, MV_MOD_CTRL);
 		SEP();

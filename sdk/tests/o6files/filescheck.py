@@ -70,12 +70,12 @@ def kind(name, d):
 
 def size_text(v):
     if v < 1024:
-        return '%d Б' % v
+        return '%d\u00a0Б' % v
     if v < 1024 * 1024:
-        return '%d КБ' % ((v + 1023) // 1024)
+        return '%d\u00a0КБ' % ((v + 1023) // 1024)
     unit, sh = ('МБ', 10) if v < 1 << 30 else ('ГБ', 20)
     t = ((v >> sh) * 10 + 512) >> 10
-    return '%d %s' % ((t + 5) // 10, unit) if t >= 100 else '%d,%d %s' % (t // 10, t % 10, unit)
+    return '%d\u00a0%s' % ((t + 5) // 10, unit) if t >= 100 else '%d,%d\u00a0%s' % (t // 10, t % 10, unit)
 
 
 def date_text(t):
