@@ -112,6 +112,7 @@ check: all $(EMU)
 	@$(MAKE) -s o4ui
 	@$(MAKE) -s o6ui
 	@$(MAKE) -s o6vol
+	@$(MAKE) -s o6locale
 	@$(MAKE) -s o6files
 	@$(MAKE) -s o5pipe
 	@$(MAKE) -s o5pty
