@@ -121,6 +121,8 @@ check: all $(EMU)
 	@$(MAKE) -s o7snd
 	@$(MAKE) -s o7midi
 	@$(MAKE) -s o7img
+	@$(MAKE) -s o7ui
+	@$(MAKE) -s o7mod
 	@$(MAKE) -s o7view
 	@$(MAKE) -s o5pipe
 	@$(MAKE) -s o5pty
@@ -1275,6 +1277,32 @@ o7midi: $(O4)/o7midi.mvx $(EMU) $(O7MS)/midicheck.py $(O7MS)/run.sh
 	@$(O7MS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/midimain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o7midi
+# О7.4 o7ui: the ui's slider and the buttons' signs (tests/o7ui)
+O7US    := tests/o7ui
+$(O4)/o7ui.mvx: $(O7US)/uimain.c tests/o3fs/blobs.S $(O4)/uipack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/o7uimain.o $(O7US)/uimain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/uipack.pak"' -c -o $(O4)/o7uiblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o7ui.elf $(KOBJ) $(O4)/o7uimain.o $(O4)/o7uiblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o7ui.elf $@ --cross $(CROSS) >/dev/null
+o7ui: $(O4)/o7ui.mvx $(O4)/font.img $(EMU) $(O7US)/o7uicheck.py $(O4US)/uicheck.py $(O4FS)/mvfdraw.py
+	@$(O7US)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/o7uimain.o $(O4)/o7uiblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o7ui
+
+# О7.4 o7mod: micromod on the 68000 (tests/o7mod)
+O7MS    := tests/o7mod
+MMOD    := third_party/micromod-20260303
+$(O4)/o7mod.mvx: $(O7MS)/modmain.c $(MMOD)/micromod.c $(MMOD)/micromod.h $(KOBJ) $(KHDR) $(KB)/dos.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -c -o $(O4)/modmain.o $(O7MS)/modmain.c
+	$(CC) $(KCFLAGS) -w -c -o $(O4)/micromod.o $(MMOD)/micromod.c
+	$(LD) $(LDFLAGS) -o $(O4)/o7mod.elf $(KOBJ) $(O4)/modmain.o $(O4)/micromod.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o7mod.elf $@ --cross $(CROSS) >/dev/null
+o7mod: $(O4)/o7mod.mvx $(EMU) $(O7MS)/mkmod.py $(O7MS)/modref.c $(O7MS)/run.sh
+	@$(O7MS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/modmain.o $(O4)/micromod.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(MMOD)/micromod.c
+.PHONY: o7mod
 # О7.3 o7img: mv_image_load / _ex / info on BMP, PNG, JPEG (tests/o7img; imgcheck.py point by point, tjref = TJpgDec on the PC)
 O7IS    := tests/o7img
 $(O4)/o7img.mvx: $(O7IS)/imgmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/dos.h ld/mvx.ld

@@ -24,11 +24,20 @@ typedef struct mv_ui mv_ui_t;
 #define MV_UI_SIDE      12              /* OS-API 61: the side list: rows with a sub line, headings, grey rows not chosen; value: the chosen */
 #define MV_UI_NUMBER    13              /* OS-API 61, О6.3: a number field with ▲▼: value in min..max (shown with zeros to max's digits) */
 #define MV_UI_PROGRESS  14              /* OS-API 61: a progress bar: value of max */
+#define MV_UI_SLIDER    15              /* OS-API 63: value min..max; w > h: horizontal, else vertical (min at the bottom);
+                                         * the knob dragged or the groove clicked, the wheel and arrows ±1/20, Home / End */
 
 #define MV_UI_MARK_UP    1              /* OS-API 61 (л): a button's value: a triangle in it, before its text */
 #define MV_UI_MARK_DOWN  2
 #define MV_UI_MARK_LEFT  3
 #define MV_UI_MARK_RIGHT 4
+#define MV_UI_MARK_PLAY  5              /* OS-API 63: signs (o7-media.png); without a text the sign alone in the middle */
+#define MV_UI_MARK_PAUSE 6
+#define MV_UI_MARK_STOP  7
+#define MV_UI_MARK_PREV  8
+#define MV_UI_MARK_NEXT  9
+#define MV_UI_MARK_SPEAKER 10
+#define MV_UI_MARK_MUTED 11
 #define MV_UI_RIGHT     0x0001          /* follows the window's right edge (x from it) */
 #define MV_UI_BOTTOM    0x0002          /* follows the bottom edge */
 #define MV_UI_WIDE      0x0004          /* its width grows with the window */

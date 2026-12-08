@@ -1,0 +1,13 @@
+micromod (C) Martin Cameron, BSD 3-clause (licence.txt): https://github.com/martincameron/micromod, branch master
+at commit 83b5d9aebddb ("Micromod Protracker replay 20260303"), fetched 2026-12-08 as master.zip (sha256 begins
+3438a677695a2df5); micromod-c/micromod.c, micromod.h (unchanged).
+
+Malvina's changes in micromod.c, all marked "karabas:" and only for the 68000 (#if __m68k__; the PC builds upstream's
+code, tests/o7mod/modref.c): the output is sample by sample upstream's (tests/o7mod: 4, 6, 8 channels, 8..24 kHz).
+- the one-side mix loop (most channels: the MOD panning is hard left / right): the index as its integer part and
+  its fraction (top 14 bits of a register), the carry by addx (sidx >> 14 took 36 clocks a sample); the count of
+  samples up to the loop's end by one division;
+- the sample byte times the amplitude by a table per channel (muls.w took ~45 clocks), built when the amplitude
+  changed and 256 frames or more are left to mix in the call; fewer: by muls.w;
+- the two-sides loop (8xx panning) multiplies by muls.w, the frames left * step by two mulu.w (gcc: __mulsi3).
+Cost on the emulator (68000 ~58 MHz): 4 channels at 24 kHz 8 .. 17 %, 8 channels at 16 kHz 22 .. 32 % of the CPU.
