@@ -96,12 +96,14 @@ end
 reg [7:0] lcnt;              // 1..128 while copying word lcnt - 1
 assign latch_busy = lcnt != 8'd0 || latch;
 integer si;
-wire [7:0] lcnt_m1_w = lcnt - 8'd1;
-wire [6:0] lcnt_m1 = lcnt_m1_w[6:0];
+// the word copied: lcnt - 1 in registers of its own (О7.1: the subtractor on the address of 64 LUT RAMs was the slowest
+// path of clk_mem), one for the read of wram_cpu and one for the write of wram_live
+(* equivalent_register_removal = "no" *) reg [6:0] lidx_r, lidx_w;
 always @(posedge clk) begin
 	if (rst) lcnt <= 8'd0;
 	else if (latch) begin
 		lcnt <= 8'd1;
+		lidx_r <= 7'd0; lidx_w <= 7'd0;
 		backcol <= backcol_c;
 		mode <= mode_c;
 		for (si = 0; si < 4; si = si + 1) begin
@@ -110,10 +112,12 @@ always @(posedge clk) begin
 			spr_y[si] <= spr_y_c[si];
 			spr_base[si] <= {spr_bh_c[si][8:0], spr_bl_c[si]};
 		end
-	end else if (lcnt != 8'd0)
+	end else if (lcnt != 8'd0) begin
 		lcnt <= lcnt == NWIN * 8 ? 8'd0 : lcnt + 8'd1;
+		lidx_r <= lidx_r + 7'd1; lidx_w <= lidx_w + 7'd1;
+	end
 	if (lcnt != 8'd0)
-		wram_live[lcnt_m1] <= wram_cpu[lcnt_m1];
+		wram_live[lidx_w] <= wram_cpu[lidx_r];
 end
 
 // ------------------------------------------------------------------ helpers
