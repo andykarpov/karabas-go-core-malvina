@@ -33,6 +33,7 @@ typedef struct {
 	snd_voice_t v[SND_VOICES];
 	uint8_t vstat;                      /* bit v: voice v crossed LOW */
 	uint8_t vol_q;                      /* VOL of the frame being made */
+	uint8_t psnap;                      /* the voices' pause bits at its start (VGO: one frame for all) */
 	int32_t acc_l, acc_r;               /* its sum so far */
 	const uint8_t *mem;                 /* the SRAM the voices read (big-endian); 0: voices silent */
 	uint32_t mem_size;

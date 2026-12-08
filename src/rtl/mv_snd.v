@@ -91,14 +91,15 @@ assign step_on = stepping; assign step_v = sv;
 wire [15:0] m_pos = v_pos[sv], m_len = v_len[sv], m_avail = v_avail[sv], m_step = v_step[sv], m_frac = v_frac[sv];
 wire  [3:0] m_ctrl = v_ctrl[sv];
 wire [15:0] nx = m_pos + 16'd1 == m_len ? 16'd0 : m_pos + 16'd1;    // the next position
-wire        act = m_ctrl[0] && !m_ctrl[3] && m_avail != 16'd0 && m_len != 16'd0;
+reg  [3:0] psnap;                      // the pause bits at the tick: VGO starts its voices on one frame
+wire        act = m_ctrl[0] && !psnap[sv] && m_avail != 16'd0 && m_len != 16'd0;
 wire [16:0] fr = {1'b0, m_frac} + (m_step == 16'd0 ? 17'h10000 : {1'b0, m_step});
 wire        adv = stepping && act && fr[16];
 wire        vcross = adv && v_low[sv] != 16'd0 && m_avail == v_low[sv];
 always @(posedge clk) begin
 	irq <= 1'b0;
 	if (rst) begin
-		vstat <= 4'd0;
+		vstat <= 4'd0; psnap <= 4'hF;
 		for (i = 0; i < 4; i = i + 1) begin
 			v_ctrl[i] <= 4'd0; v_avail[i] <= 16'd0; v_frac[i] <= 16'd0;
 			v_addr[i] <= 22'd0; v_len[i] <= 16'd0; v_pos[i] <= 16'd0; v_step[i] <= 16'd0; v_low[i] <= 16'd0;
@@ -107,6 +108,7 @@ always @(posedge clk) begin
 	end else begin
 		if (tick && play && cnt_d2 != 11'd0 && !flush && thresh != 16'd0 && {5'd0, cnt} >= thresh && {5'd0, cnt} - 16'd1 < thresh)
 			irq <= 1'b1;
+		if (tick) for (i = 0; i < 4; i = i + 1) psnap[i] <= v_ctrl[i][3];
 		if (stepping) begin
 			l_addr <= v_addr[sv]; l_pos0 <= m_pos; l_pos1 <= m_avail > 16'd1 ? nx : m_pos;
 			l_frac <= m_frac; l_voll <= v_voll[sv]; l_volr <= v_volr[sv]; l_fmt <= {m_ctrl[2], m_ctrl[1]};

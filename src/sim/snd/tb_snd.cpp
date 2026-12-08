@@ -142,7 +142,7 @@ int main(int argc, char **argv)
 		auto step_here = [&]() {
 			if (!st) return;
 			const snd_voice_t &x = m.v[sv];
-			if ((x.ctrl & SV_ON) && !(x.ctrl & SV_PAUSE) && x.avail && x.len) {
+			if ((x.ctrl & SV_ON) && !(m.psnap >> sv & 1) && x.avail && x.len) {
 				voice_frames++;
 				if (x.step && x.step != 0xFFFF) resampled++;
 			}
@@ -154,6 +154,7 @@ int main(int argc, char **argv)
 		if (burst <= 0 && rnd() % 2000 == 0) burst = (int)(rnd() % 600);
 		bool did = false;
 		if (st && out_frames > edge_frames && rnd() % 8 == 0) q.insert(q.begin(), vw{ sv, 4, (uint16_t)(rnd() % 50) });   // AVAIL + in its step
+		if (st && sv < 3 && out_frames > edge_frames && rnd() % 16 == 0) q.insert(q.begin(), vw{ 4, 0, 15 });   // VGO between two steps
 		unsigned r = rnd() % 1000;
 		if (!q.empty() && (r < 300 || (t->busy && r < 600))) {   // a voice write: any clock, also while a frame is made
 			vw w = q.front(); q.erase(q.begin());

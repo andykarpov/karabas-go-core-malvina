@@ -98,7 +98,7 @@ static void voice_load(const snd_t *s, const snd_voice_t *x, uint16_t k, int32_t
 /* voice x's frame now (added to *l, *r) and its step; 1: it crossed LOW */
 static int voice_frame(snd_t *s, snd_voice_t *x, int32_t *l, int32_t *r)
 {
-	if (!(x->ctrl & SV_ON) || (x->ctrl & SV_PAUSE) || !x->avail || !x->len || !s->mem) return 0;
+	if (!(x->ctrl & SV_ON) || (s->psnap >> (x - s->v) & 1) || !x->avail || !x->len || !s->mem) return 0;
 	int32_t l0, r0, l1, r1;
 	voice_load(s, x, x->pos, &l0, &r0);
 	if (x->avail > 1) voice_load(s, x, (uint16_t)(x->pos + 1 == x->len ? 0 : x->pos + 1), &l1, &r1);
@@ -124,6 +124,8 @@ void snd_frame_begin(snd_t *s, int *irq)
 	*irq = 0;
 	int32_t l = 0, r = 0;
 	s->vol_q = s->vol;
+	s->psnap = 0;
+	for (int v = 0; v < SND_VOICES; v++) if (s->v[v].ctrl & SV_PAUSE) s->psnap |= (uint8_t)(1 << v);
 	if (s->play) {
 		if (!s->count) s->underrun++;
 		else {
