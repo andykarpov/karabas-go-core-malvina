@@ -5,7 +5,7 @@ the effects micromod plays: arpeggio, portamento up / down, tone portamento, vib
 both sides mixed), sample offset, volume slides, set volume, pattern break, position jump, the speed and the tempo,
 the E effects (fine slides, retrigger, note cut / delay, pattern loop).
 
-    mkmod.py <out.mod> <channels 4 | 8> <seed> [patterns]"""
+    mkmod.py <out.mod> <channels 4 | 8> <seed> [patterns [rows]]   (rows < 64: a pattern break after them: short songs)"""
 import math
 import random
 import struct
@@ -63,7 +63,7 @@ def effect(r, ch, row):
     return 0xF, r.choice([3, 4, 5, 6, 125, 140, 100])
 
 
-def pattern(r, nch, p, npat):
+def pattern(r, nch, p, npat, nrows=64):
     rows = []
     for row in range(64):
         cells = []
@@ -82,10 +82,14 @@ def pattern(r, nch, p, npat):
     if p == 2:
         rows[10][2] = rows[10][2][:2] + (0xE, 0x60)     # a pattern loop: set at 10, 2 times at 20
         rows[20][2] = rows[20][2][:2] + (0xE, 0x62)
+    if nrows < 64:
+        for row in range(nrows):                        # the tempo kept: no speed / tempo / jumps / loops in them
+            rows[row] = [c[:2] + ((0, 0) if c[2] in (0xB, 0xD, 0xF) or (c[2] == 0xE and c[3] >> 4 in (6, 0xE)) else c[2:]) for c in rows[row]]
+        rows[nrows - 1][0] = rows[nrows - 1][0][:2] + (0xD, 0x00)
     return rows
 
 
-def make(nch, seed, npat=4):
+def make(nch, seed, npat=4, nrows=64):
     r = random.Random(seed)
     sm = samples()
     hdr = b'malvina test %d' % seed
@@ -103,7 +107,7 @@ def make(nch, seed, npat=4):
     hdr += b'M.K.' if nch == 4 else b'%dCHN' % nch
     body = b''
     for p in range(npat):
-        for cells in pattern(r, nch, p, npat):
+        for cells in pattern(r, nch, p, npat, nrows):
             for per, ins, c, v in cells:
                 body += bytes([(ins & 0xF0) | per >> 8, per & 255, (ins & 15) << 4 | c, v])
     for s in sm:
@@ -114,7 +118,8 @@ def make(nch, seed, npat=4):
 def main():
     out, nch, seed = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
     npat = int(sys.argv[4]) if len(sys.argv) > 4 else 4
-    open(out, 'wb').write(make(nch, seed, npat))
+    nrows = int(sys.argv[5]) if len(sys.argv) > 5 else 64
+    open(out, 'wb').write(make(nch, seed, npat, nrows))
 
 
 if __name__ == '__main__':

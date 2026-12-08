@@ -746,3 +746,24 @@ void micromod_get_audio( short *output_buffer, long count ) {
 		count -= remain;
 	}
 }
+
+/* karabas: for Malvina's player (apps/play; declared there, micromod.h unchanged): a channel's level 0..64 (its
+   volume with tremolo; 0 when muted or its one-shot sample has ended), the sequence position and the row last
+   played, the song's length in positions. micromod_get_audio( NULL, n ) skips n samples without mixing. */
+long micromod_get_channel_level( long chan_idx ) {
+	struct channel *chan;
+	struct instrument *ins;
+	if( chan_idx < 0 || chan_idx >= num_channels || gain <= 0 ) return 0;
+	chan = &channels[ chan_idx ];
+	ins = &instruments[ chan->instrument ];
+	if( chan->mute || !ins->sample_data ) return 0;
+	if( ins->loop_length <= FP_ONE && chan->sample_idx >= ins->loop_start + ins->loop_length ) return 0;
+	return chan->ampl * 32 / gain;
+}
+void micromod_get_row( long *pos, long *row_idx ) {
+	*pos = pattern;
+	*row_idx = row;
+}
+long micromod_get_song_length( void ) {
+	return song_length;
+}

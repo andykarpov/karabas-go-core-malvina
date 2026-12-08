@@ -124,6 +124,7 @@ check: all $(EMU)
 	@$(MAKE) -s o7ui
 	@$(MAKE) -s o7mod
 	@$(MAKE) -s o7view
+	@$(MAKE) -s o7play
 	@$(MAKE) -s o5pipe
 	@$(MAKE) -s o5pty
 	@$(MAKE) -s o5vt
@@ -769,7 +770,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := os/wm/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := os/wm/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/LiberationSans-13.mvf $(O4)/badfonts
@@ -1164,6 +1165,22 @@ view-mut:
 	$(O2LD) -o $(VIEW_OUT).elf $(OP)/crt0.o $(VIEW_OUT).d/view.o $(VIEW_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
 	python3 tools/mkmvx2.py $(VIEW_OUT).elf $(VIEW_OUT).mvx --name View --opens "png bmp jpg jpeg:open" --gui --icon $(VIEWAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: view-mut
+# О7.4 Play.mvx: «Проигрыватель» (apps/play; picons.h, icon.png: docs/sketches/o7_media.py --icons, committed; MOD by
+# third_party/micromod-20260303); play-mut: from PLAY_SRC into PLAY_OUT.mvx
+PLAYAPP := apps/play
+MMOD    := third_party/micromod-20260303
+PLAY_SRC ?= $(PLAYAPP)/play.c
+PLAY_OUT ?= $(O4)/play
+$(O4)/play.mvx: $(PLAYAPP)/play.c $(PLAYAPP)/picons.h $(PLAYAPP)/icon.png $(MMOD)/micromod.c $(MMOD)/micromod.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s play-mut PLAY_SRC=$(PLAYAPP)/play.c PLAY_OUT=$(O4)/play
+play-mut:
+	@mkdir -p $(PLAY_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(PLAYAPP) -iquote $(MMOD) -c -o $(PLAY_OUT).d/play.o $(PLAY_SRC)
+	$(CC) $(OSCFLAGS) -w -c -o $(PLAY_OUT).d/micromod.o $(MMOD)/micromod.c
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(PLAY_OUT).d/mvx2info.o os/exec/mvx2info.c
+	$(O2LD) -o $(PLAY_OUT).elf $(OP)/crt0.o $(PLAY_OUT).d/play.o $(PLAY_OUT).d/micromod.o $(PLAY_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(PLAY_OUT).elf $(PLAY_OUT).mvx --name Play --opens "wav mod mid midi:open" --gui --icon $(PLAYAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: play-mut
 # О6.2 o6files: Files.mvx on an image of known files (tests/o6files); files-mut: Files.mvx from FILES_SRC into FILES_OUT.mvx
 O6FS    := tests/o6files
 $(O4)/o6files.mvx: $(O6FS)/filesmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
@@ -1291,16 +1308,15 @@ o7ui: $(O4)/o7ui.mvx $(O4)/font.img $(EMU) $(O7US)/o7uicheck.py $(O4US)/uicheck.
 .PHONY: o7ui
 
 # О7.4 o7mod: micromod on the 68000 (tests/o7mod)
-O7MS    := tests/o7mod
-MMOD    := third_party/micromod-20260303
-$(O4)/o7mod.mvx: $(O7MS)/modmain.c $(MMOD)/micromod.c $(MMOD)/micromod.h $(KOBJ) $(KHDR) $(KB)/dos.h ld/mvx.ld
+O7DS    := tests/o7mod
+$(O4)/o7mod.mvx: $(O7DS)/modmain.c $(MMOD)/micromod.c $(MMOD)/micromod.h $(KOBJ) $(KHDR) $(KB)/dos.h ld/mvx.ld
 	@mkdir -p $(O4)
-	$(CC) $(KCFLAGS) -c -o $(O4)/modmain.o $(O7MS)/modmain.c
+	$(CC) $(KCFLAGS) -c -o $(O4)/modmain.o $(O7DS)/modmain.c
 	$(CC) $(KCFLAGS) -w -c -o $(O4)/micromod.o $(MMOD)/micromod.c
 	$(LD) $(LDFLAGS) -o $(O4)/o7mod.elf $(KOBJ) $(O4)/modmain.o $(O4)/micromod.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o7mod.elf $@ --cross $(CROSS) >/dev/null
-o7mod: $(O4)/o7mod.mvx $(EMU) $(O7MS)/mkmod.py $(O7MS)/modref.c $(O7MS)/run.sh
-	@$(O7MS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
+o7mod: $(O4)/o7mod.mvx $(EMU) $(O7DS)/mkmod.py $(O7DS)/modref.c $(O7DS)/run.sh
+	@$(O7DS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/modmain.o $(O4)/micromod.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(MMOD)/micromod.c
 .PHONY: o7mod
 # О7.3 o7img: mv_image_load / _ex / info on BMP, PNG, JPEG (tests/o7img; imgcheck.py point by point, tjref = TJpgDec on the PC)
@@ -1336,6 +1352,17 @@ $(O4)/o7view.mvx: $(O7VS)/viewmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) 
 o7view: $(O4)/o7view.mvx $(O4)/view.mvx $(O4)/font.img $(EMU) $(VIEWAPP)/ru.cat $(O7VS)/viewcheck.py $(O7VS)/run.sh tests/o7img/imgcheck.py tests/o7img/tjref.c
 	@$(O7VS)/run.sh $(O4) $(EMU) $(O4)/o7view.mvx $(O4)/view.mvx "$(MAKE) -s -C $(CURDIR) view-mut"
 .PHONY: o7view
+# О7.4 o7play: Play.mvx (tests/o7play)
+O7PS    := tests/o7play
+$(O4)/o7play.mvx: $(O7PS)/playmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/snd.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/playmain.o $(O7PS)/playmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/playblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o7play.elf $(KOBJ) $(O4)/playmain.o $(O4)/playblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o7play.elf $@ --cross $(CROSS) >/dev/null
+o7play: $(O4)/o7play.mvx $(O4)/play.mvx $(O4)/font.img $(EMU) $(PLAYAPP)/ru.cat $(O7PS)/playcheck.py $(O7PS)/run.sh $(O7DS)/mkmod.py $(O7DS)/modref.c tests/o7snd/sndcheck.py
+	@$(O7PS)/run.sh $(O4) $(EMU) $(O4)/o7play.mvx $(O4)/play.mvx "$(MAKE) -s -C $(CURDIR) play-mut"
+.PHONY: o7play
 # О6.3 o6settings: Settings.mvx (tests/o6settings); settings-mut: Settings.mvx from SET_SRC into SET_OUT.mvx (its mutants)
 O6SS    := tests/o6settings
 $(O4)/o6settings.mvx: $(O6SS)/setmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/locale.h $(KB)/ui.h os/wm/wmsrv.h ld/mvx.ld
@@ -1355,7 +1382,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck
