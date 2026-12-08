@@ -252,7 +252,3 @@ TIMEGRP "TG_SRAM_IN" = PADS("MD<*>");
 TIMEGRP "TG_SRAM_OUT" = "TG_SRAM_IN" PADS("MA<*>") PADS("MWR_N<*>") PADS("MRD_N<*>");
 TIMESPEC "TS_SRAM_OUT" = FROM FFS TO "TG_SRAM_OUT" 20 ns DATAPATHONLY;
 TIMESPEC "TS_SRAM_IN" = FROM "TG_SRAM_IN" TO FFS 10 ns DATAPATHONLY;
-# О7.1: the pixel-domain reset into the HDMI serializers (clk_hdmi, 5 ns) is quasi-static (released once after the
-# PLL locks): no period on it. With the SND voices (97 % slices) it was routed far: -2.3 ns on 24 paths.
-INST "sync_areset_pix/s_1" TNM = "TG_RST_PIX";
-TIMESPEC "TS_RST_PIX_TIG" = FROM "TG_RST_PIX" TIG;

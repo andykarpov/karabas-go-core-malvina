@@ -1,9 +1,9 @@
 /* О7.1 o7snd: snd on the SND voices (OS-API 62 revised, HW.md «SND, голоса»). Streams of pseudo-random frames (the same
- * generator in sndcheck.py): three at once (S16 stereo 48 kHz, S16 mono 22050 Hz, U8 stereo 8 kHz; volumes; loud enough
+ * generator in sndcheck.py): two at once (S16 mono 22050 Hz, U8 stereo 8 kHz; volumes; loud enough
  * to saturate) unpaused under one mv_forbid (one frame), then one closed right after its write with the master volume
  * 128. The emulator's --wav is the SND output: sndcheck.py mixes the same and compares sample by sample. Here: the
  * refused opens, the ring (space, a write that does not fit, timeouts, a blocking write), mv_snd_played, low_mask, drop,
- * 4 streams at most, a process's end (its voice off), the snd task's CPU. */
+ * 2 streams at most (the voices), a process's end (its voice off), the snd task's CPU. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -67,7 +67,7 @@ int32_t k_init_task(void *arg)
 	check("the mixer starts", __mv_snd_start(), 0);
 	struct mv_snd_info in = { sizeof in };
 	mv_snd_info(&in);
-	check("info: 48000, 4 streams at most, none open, master 256", in.rate == 48000 && in.streams_max == 4 && in.streams == 0 && in.master == 256, 1);
+	check("info: 48000, 2 streams at most, none open, master 256", in.rate == 48000 && in.streams_max == 2 && in.streams == 0 && in.master == 256, 1);
 	check("  latency: a frame (the voices read the rings)", in.latency_frames, 1);
 
 	/* refused */
@@ -79,47 +79,45 @@ int32_t k_init_task(void *arg)
 	check("an older size: NULL", ({ struct mv_stream_new n = { 8, 48000, 2, 0, 0, 0 }; mv_snd_open(&n) == 0; }), 1);
 	check("a ring of 65536 frames: NULL (LEN is 16 bits)", open_s(48000, 2, MV_SND_S16, 65536, 0) == 0, 1);
 
-	/* A: three streams, paused, filled, unpaused under one mv_forbid: they start on the same frame */
-	mv_stream_t *a = open_s(48000, 2, MV_SND_S16, 4800, 0), *b = open_s(22050, 1, MV_SND_S16, 2205, 0), *c = open_s(8000, 2, MV_SND_U8, 800, 0);
-	check("three streams open", a && b && c, 1);
+	/* A: two streams (both voices), paused, filled, unpaused under one mv_forbid: they start on the same frame */
+	mv_stream_t *b = open_s(22050, 1, MV_SND_S16, 2205, 0), *c = open_s(8000, 2, MV_SND_U8, 800, 0);
+	check("two streams open", b && c, 1);
 	check("  buffer 0 = 100 ms: a mono 22050 stream of 2205 frames has room for them", mv_snd_space(b), 2205);
-	mv_snd_pause(a, 1); mv_snd_pause(b, 1); mv_snd_pause(c, 1);
+	mv_snd_pause(b, 1); mv_snd_pause(c, 1);
 	check("volumes: b 128, c 200 / 60", mv_snd_volume(b, 128, 128) == 0 && mv_snd_volume(c, 200, 60) == 0, 1);
 	check("  257 refused", mv_snd_volume(c, 257, 0), MV_EINVAL);
-	gen(1, 4800 * 4); check("a: 4800 frames taken", mv_snd_write(a, buf, 4800, 0), 4800);
-	check("  no room left", mv_snd_space(a), 0);
-	check("  one more, timeout 0: none taken", mv_snd_write(a, buf, 1, 0), 0);
+	gen(2, 2205 * 2); check("b: 2205 frames taken", mv_snd_write(b, buf, 2205, 0), 2205);
+	check("  no room left", mv_snd_space(b), 0);
+	check("  one more, timeout 0: none taken", mv_snd_write(b, buf, 1, 0), 0);
 	uint64_t t0 = mv_time_us();
-	check("  one more, timeout 20 ms (paused): none taken", mv_snd_write(a, buf, 1, 20000), 0);
+	check("  one more, timeout 20 ms (paused): none taken", mv_snd_write(b, buf, 1, 20000), 0);
 	uint32_t waited = (uint32_t)(mv_time_us() - t0);
 	check("    after 20 ms", waited >= 20000 && waited < 40000, 1);
-	gen(2, 2205 * 2); check("b: 2205 frames", mv_snd_write(b, buf, 2205, 0), 2205);
 	gen(3, 800 * 2); check("c: 800 frames", mv_snd_write(c, buf, 800, 0), 800);
 	quiet(30);
-	check("paused: nothing played", (long)(mv_snd_played(a) + mv_snd_played(b) + mv_snd_played(c)), 0);
+	check("paused: nothing played", (long)(mv_snd_played(b) + mv_snd_played(c)), 0);
 	say("SNDSEG A\n");
 	struct mv_task_info t1 = { sizeof t1 }, t2 = { sizeof t2 };
 	mv_task_info(K_PUB->snd_task, &t1);
 	uint64_t ta = mv_time_us();
 	mv_forbid();
-	mv_snd_pause(a, 0); spin(100); mv_snd_pause(b, 0); spin(100); mv_snd_pause(c, 0);   /* 100 us apart: 5 frames */
+	mv_snd_pause(b, 0); spin(200); mv_snd_pause(c, 0);   /* 200 us apart: 10 frames */
 	mv_permit();
 	quiet(60);
-	uint64_t pa = mv_snd_played(a);
-	check("after 60 ms: a played some, not all", pa > 0 && pa < 4800, 1);
+	uint64_t pb = mv_snd_played(b);
+	check("after 60 ms: b played some, not all", pb > 0 && pb < 2205, 1);
 	quiet(140);
-	check("after 200 ms: a played all 4800", (long)mv_snd_played(a), 4800);
-	check("  b all 2205", (long)mv_snd_played(b), 2205);
+	check("after 200 ms: b played all 2205", (long)mv_snd_played(b), 2205);
 	check("  c all 800", (long)mv_snd_played(c), 800);
 	mv_task_info(K_PUB->snd_task, &t2);
 	uint32_t us = (uint32_t)(t2.cpu_us - t1.cpu_us), all = (uint32_t)(mv_time_us() - ta);
-	say("cost: 3 streams (48 kHz S16 stereo; 22050 mono, 8 kHz U8 stereo resampled; volumes): the snd task's CPU %lu us in %lu us\n", (unsigned long)us, (unsigned long)all);
+	say("cost: 2 streams (22050 mono, 8 kHz U8 stereo, resampled; volumes): the snd task's CPU %lu us in %lu us\n", (unsigned long)us, (unsigned long)all);
 	check("  the snd task: under 1 % of the CPU while they played", us * 100 < all, 1);
-	mv_snd_close(a); mv_snd_close(b); mv_snd_close(c);
+	mv_snd_close(b); mv_snd_close(c);
 	quiet(150);
 	mv_snd_info(&in);
 	check("closed: none open", in.streams, 0);
-	check("  the voices off", SNDV_CTRL(0) | SNDV_CTRL(1) | SNDV_CTRL(2) | SNDV_CTRL(3), 0);
+	check("  the voices off", SNDV_CTRL(0) | SNDV_CTRL(1), 0);
 
 	/* B: master 128, a stream closed right after its write (it plays out), volume 256 / 100 */
 	check("master 128", mv_snd_master(128), 0);
@@ -178,13 +176,13 @@ int32_t k_init_task(void *arg)
 	mv_snd_info(&in);
 	check("unpaused and closed under one mv_forbid: gone", in.streams, 0);
 
-	/* 4 at most */
-	mv_stream_t *s[5];
+	/* 2 at most */
+	mv_stream_t *s[SND_VOICES + 1];
 	int n = 0;
-	for (int i = 0; i < 5; i++) if ((s[i] = open_s(48000, 2, MV_SND_S16, 100, 0)) != 0) n++;
-	check("4 open, the 5th refused", n, 4);
+	for (int i = 0; i <= SND_VOICES; i++) if ((s[i] = open_s(48000, 2, MV_SND_S16, 100, 0)) != 0) n++;
+	check("2 open, the 3rd refused", n, SND_VOICES);
 	check("  MV_EBUSY", err(), MV_EBUSY);
-	for (int i = 0; i < 5; i++) if (s[i]) mv_snd_close(s[i]);
+	for (int i = 0; i <= SND_VOICES; i++) if (s[i]) mv_snd_close(s[i]);
 	mv_snd_info(&in);
 	check("  closed (empty: at once)", in.streams, 0);
 	check("a closed handle: refused", mv_snd_write(s[0], buf, 1, 0), MV_EINVAL);

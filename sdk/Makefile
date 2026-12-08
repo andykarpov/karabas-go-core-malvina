@@ -362,7 +362,7 @@ templatetest: $(LIBMV) $(LIBMVFS) $(LIBGCC) $(B)/crt0.o $(EMU)
 KB      := $(B)/os
 KSRC    := os/kernel/entry.S os/kernel/task.c os/kernel/mem.c os/kernel/obj.c os/kernel/kdebug.c os/kernel/drv.c os/kernel/string.S os/exec/stubs.S os/exec/exec.c \
            os/exec/libs.c os/exec/proc.c os/exec/pack.c os/exec/mvx2load.c os/dos/fs.c os/dos/dos.c
-KHDR    := os/kernel/kernel.h os/kernel/kcalls.h $(wildcard os/include/os/*.h)
+KHDR    := os/kernel/kernel.h os/kernel/kcalls.h $(wildcard os/include/os/*.h) include/mv/hw.h
 KCFLAGS := $(CFLAGS) -O2 -g -Werror -Wno-missing-field-initializers --param=min-pagesize=0 -Ios/include -Ios/kernel -I$(KB)   # min-pagesize: struct k_pub at 0x400 is not a null pointer
 $(KB)/exec.h: os/lib/exec.def tools/mklib.py
 	@mkdir -p $(KB)

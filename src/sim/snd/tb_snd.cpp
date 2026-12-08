@@ -83,7 +83,7 @@ static void voice_setup(int v, uint32_t addr, uint16_t len, uint16_t pos, uint16
 }
 static void random_voice_op()
 {
-	int v = (int)(rnd() % 4), r = (int)(rnd() % 100);
+	int v = rnd() % 8 == 0 ? 2 + (int)(rnd() % 2) : (int)(rnd() % SND_VOICES), r = (int)(rnd() % 100);   // 2, 3: none
 	if (r < 25) {                       // a new ring
 		static const uint16_t steps[] = { 0, 0x7590, 0x2AAB, 0x4000, 0xFFFF, 0x0100, 0x8000 };
 		uint16_t len = (uint16_t)(rnd() % 8 == 0 ? 1 + rnd() % 4 : 1 + rnd() % 3000);
@@ -154,7 +154,7 @@ int main(int argc, char **argv)
 		if (burst <= 0 && rnd() % 2000 == 0) burst = (int)(rnd() % 600);
 		bool did = false;
 		if (st && out_frames > edge_frames && rnd() % 8 == 0) q.insert(q.begin(), vw{ sv, 4, (uint16_t)(rnd() % 50) });   // AVAIL + in its step
-		if (st && sv < 3 && out_frames > edge_frames && rnd() % 16 == 0) q.insert(q.begin(), vw{ 4, 0, 15 });   // VGO between two steps
+		if (st && sv < SND_VOICES - 1 && out_frames > edge_frames && rnd() % 16 == 0) q.insert(q.begin(), vw{ 4, 0, 15 });   // VGO between two steps
 		unsigned r = rnd() % 1000;
 		if (!q.empty() && (r < 300 || (t->busy && r < 600))) {   // a voice write: any clock, also while a frame is made
 			vw w = q.front(); q.erase(q.begin());
@@ -162,7 +162,10 @@ int main(int argc, char **argv)
 			else {
 				step_here();
 				if (w.v == 4) { snd_vgo(&m, w.d); wr(0x11, w.d); }
-				else { snd_voice_write(&m, w.v, 2 * w.k, w.d); wr(0x80 + 16 * w.v + w.k, w.d); }
+				else {                  // voices 2, 3: no such voice (RTL: no write taken)
+					if (w.v < SND_VOICES) snd_voice_write(&m, w.v, 2 * w.k, w.d);
+					wr(0x80 + 16 * w.v + w.k, w.d);
+				}
 			}
 			if (tick_now) ticks_written++;
 			if (st) step_written++;
@@ -201,7 +204,9 @@ int main(int argc, char **argv)
 			if (t->reg_q != m.count) fail("level", t->reg_q, m.count);
 			t->reg_a = 6; t->eval();
 			if (t->reg_q != m.underrun) fail("underrun", t->reg_q, m.underrun);
-			for (int v = 0; v < 4; v++) {
+			for (int v = SND_VOICES; v < 4; v++)
+				for (int k = 0; k < 16; k++) if (rd(0x80 + 16 * v + k)) fail("no such voice: a register read not 0", 16 * v + k, 0);
+			for (int v = 0; v < SND_VOICES; v++) {
 				if (rd(0x80 + 16 * v + 3) != m.v[v].pos) fail("voice pos", rd(0x80 + 16 * v + 3), m.v[v].pos);
 				if (rd(0x80 + 16 * v + 4) != m.v[v].avail) fail("voice avail", rd(0x80 + 16 * v + 4), m.v[v].avail);
 				for (int k : { 0, 1, 2, 5, 9, 10, 11 }) if (rd(0x80 + 16 * v + k)) fail("voice: a write-only register read not 0", k, 0);

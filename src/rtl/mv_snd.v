@@ -1,13 +1,13 @@
 `timescale 1ns / 1ps
 `default_nettype none
 /*
- mv_snd.v — SND (48 kHz stereo PCM FIFO + 4 voices) and MIDI out of Malvina (docs/HW.md, Ф5, О7.1); reference model
+ mv_snd.v — SND (48 kHz stereo PCM FIFO + 2 voices) and MIDI out of Malvina (docs/HW.md, Ф5, О7.1); reference model
  src/emu/snd.c (snd_push / snd_ctrl / snd_frame / snd_voice_write / snd_vgo / snd_vstat_clear).
 
  One clock (clk = clk_cpu, 25 MHz). Registers (word index ra = offset >> 1 inside E03000):
    0 DATA hi (latched), 1 DATA lo (pushes the frame), 2 LEVEL (R), 3 THRESH, 4 CTRL, 5 VOL,
    6 UNDERRUN (R), 8 MIDI DATA, 9 MIDI STATUS (R), 10h VSTAT (R / W1C), 11h VGO (W),
-   80h + 16 v + k: voice v (k: 0 ADDR hi, 1 ADDR lo, 2 LEN, 3 POS, 4 AVAIL (a write adds), 5 STEP, 6 VOLL, 7 VOLR,
+   80h + 16 v + k: voice v (0..NV-1; the places of 2, 3 read 0, take no writes) (k: 0 ADDR hi, 1 ADDR lo, 2 LEN, 3 POS, 4 AVAIL (a write adds), 5 STEP, 6 VOLL, 7 VOLR,
    8 CTRL, 9 LOW; read: POS, AVAIL, VOLL, VOLR, CTRL, the rest 0).
  FIFO 1024 x 32 in block RAM. The read port addresses the head all the time; a frame written at the
  head is in its output 2 clocks later, so a frame is taken only when cnt_d2 (the count 2 clocks ago)
@@ -67,10 +67,12 @@ reg signed [15:0] sl, sr;
 reg  [7:0] vol_q;                       // VOL of this frame
 
 // ------------------------------------------------------------------ voices: registers, the tick's step
-reg [21:0] v_addr  [0:3];
-reg [15:0] v_len   [0:3], v_pos [0:3], v_avail [0:3], v_step [0:3], v_low [0:3], v_frac [0:3];
-reg  [8:0] v_voll  [0:3], v_volr [0:3];
-reg  [3:0] v_ctrl  [0:3];
+localparam NV = 2;                      // voices (О7.1: 2, the Mini G full at 4)
+localparam VW = 1;                      // log2 NV: the arrays' index
+reg [21:0] v_addr  [0:NV-1];
+reg [15:0] v_len   [0:NV-1], v_pos [0:NV-1], v_avail [0:NV-1], v_step [0:NV-1], v_low [0:NV-1], v_frac [0:NV-1];
+reg  [8:0] v_voll  [0:NV-1], v_volr [0:NV-1];
+reg  [3:0] v_ctrl  [0:NV-1];
 reg  [3:0] vstat;
 // the voice being made, latched at its step
 reg [21:0] l_addr;
@@ -81,6 +83,7 @@ reg  [1:0] l_fmt;                       // {stereo, u8}
 wire       vreg = reg_we && reg_a[7:6] == 2'b10;     // 80h..BFh
 wire [1:0] wv = reg_a[5:4];
 wire [3:0] wk = reg_a[3:0];
+wire [VW-1:0] wvi = wv[VW-1:0];         // reads: gated by wv < NV
 
 // the step: one unit, the sequencer's voice in its Q_VOICE clock (step_on / step_v). A CPU write to a voice counts
 // before its step if it comes in an earlier clock, after it if in the same clock or later.
@@ -88,19 +91,20 @@ integer i;
 wire       stepping;
 wire [1:0] sv;
 assign step_on = stepping; assign step_v = sv;
-wire [15:0] m_pos = v_pos[sv], m_len = v_len[sv], m_avail = v_avail[sv], m_step = v_step[sv], m_frac = v_frac[sv];
-wire  [3:0] m_ctrl = v_ctrl[sv];
+wire [VW-1:0] si = sv[VW-1:0];         // sv < NV while stepping
+wire [15:0] m_pos = v_pos[si], m_len = v_len[si], m_avail = v_avail[si], m_step = v_step[si], m_frac = v_frac[si];
+wire  [3:0] m_ctrl = v_ctrl[si];
 wire [15:0] nx = m_pos + 16'd1 == m_len ? 16'd0 : m_pos + 16'd1;    // the next position
 reg  [3:0] psnap;                      // the pause bits at the tick: VGO starts its voices on one frame
 wire        act = m_ctrl[0] && !psnap[sv] && m_avail != 16'd0 && m_len != 16'd0;
 wire [16:0] fr = {1'b0, m_frac} + (m_step == 16'd0 ? 17'h10000 : {1'b0, m_step});
 wire        adv = stepping && act && fr[16];
-wire        vcross = adv && v_low[sv] != 16'd0 && m_avail == v_low[sv];
+wire        vcross = adv && v_low[si] != 16'd0 && m_avail == v_low[si];
 always @(posedge clk) begin
 	irq <= 1'b0;
 	if (rst) begin
 		vstat <= 4'd0; psnap <= 4'hF;
-		for (i = 0; i < 4; i = i + 1) begin
+		for (i = 0; i < NV; i = i + 1) begin
 			v_ctrl[i] <= 4'd0; v_avail[i] <= 16'd0; v_frac[i] <= 16'd0;
 			v_addr[i] <= 22'd0; v_len[i] <= 16'd0; v_pos[i] <= 16'd0; v_step[i] <= 16'd0; v_low[i] <= 16'd0;
 			v_voll[i] <= 9'd0; v_volr[i] <= 9'd0;
@@ -108,13 +112,13 @@ always @(posedge clk) begin
 	end else begin
 		if (tick && play && cnt_d2 != 11'd0 && !flush && thresh != 16'd0 && {5'd0, cnt} >= thresh && {5'd0, cnt} - 16'd1 < thresh)
 			irq <= 1'b1;
-		if (tick) for (i = 0; i < 4; i = i + 1) psnap[i] <= v_ctrl[i][3];
+		if (tick) for (i = 0; i < NV; i = i + 1) psnap[i] <= v_ctrl[i][3];
 		if (stepping) begin
-			l_addr <= v_addr[sv]; l_pos0 <= m_pos; l_pos1 <= m_avail > 16'd1 ? nx : m_pos;
-			l_frac <= m_frac; l_voll <= v_voll[sv]; l_volr <= v_volr[sv]; l_fmt <= {m_ctrl[2], m_ctrl[1]};
+			l_addr <= v_addr[si]; l_pos0 <= m_pos; l_pos1 <= m_avail > 16'd1 ? nx : m_pos;
+			l_frac <= m_frac; l_voll <= v_voll[si]; l_volr <= v_volr[si]; l_fmt <= {m_ctrl[2], m_ctrl[1]};
 		end
 		if (vcross) irq <= 1'b1;
-		for (i = 0; i < 4; i = i + 1) begin
+		for (i = 0; i < NV; i = i + 1) begin
 			if (stepping && sv == i && act) v_frac[i] <= fr[15:0];
 			if (reg_we && reg_a == 8'h10 && reg_d[i]) vstat[i] <= 1'b0;   // W1C; a crossing in the same clock wins
 			if (vcross && sv == i) vstat[i] <= 1'b1;
@@ -146,7 +150,7 @@ end
 localparam Q_IDLE = 4'd0, Q_START = 4'd1, Q_VOICE = 4'd2, Q_ADDR = 4'd3, Q_FETCH = 4'd4, Q_M0 = 4'd5, Q_M1 = 4'd6,
            Q_M2 = 4'd7, Q_M3 = 4'd8, Q_M4 = 4'd9, Q_M5 = 4'd10, Q_M6 = 4'd11, Q_O0 = 4'd12, Q_O1 = 4'd13, Q_O2 = 4'd14;
 reg  [3:0] q;
-reg  [2:0] v;                           // the voice (4: done)
+reg  [2:0] v;                           // the voice (NV: done)
 reg        fj;                          // frame 0 / 1 of the voice
 reg        wi;                          // word 0 / 1 of the frame (S16 stereo)
 reg        lane0, lane1;                // U8 mono: the byte (1 = low) of each frame's word
@@ -155,7 +159,7 @@ reg signed [20:0] suml, sumr;
 reg signed [15:0] l0v, r0v, l1v;
 reg signed [35:0] p;
 assign busy = q != Q_IDLE;
-assign stepping = q == Q_VOICE && !v[2];
+assign stepping = q == Q_VOICE && v < NV;
 assign sv = v[1:0];
 
 wire [1:0] fmt = l_fmt;                             // {stereo, u8}
@@ -216,7 +220,7 @@ always @(posedge clk) begin
 		q <= Q_VOICE;
 	end
 	Q_VOICE:                            // the voice steps (latched above) in this clock
-		if (v == 3'd4) q <= Q_O0;
+		if (v == NV) q <= Q_O0;
 		else if (!act) v <= v + 3'd1;
 		else begin fj <= 1'b0; q <= Q_ADDR; end
 	Q_ADDR: begin
@@ -327,11 +331,11 @@ end
 reg [15:0] vq;
 always @* begin
 	case (wk)
-	4'd3: vq = v_pos[wv];
-	4'd4: vq = v_avail[wv];
-	4'd6: vq = {7'd0, v_voll[wv]};
-	4'd7: vq = {7'd0, v_volr[wv]};
-	4'd8: vq = {12'd0, v_ctrl[wv]};
+	4'd3: vq = v_pos[wvi];
+	4'd4: vq = v_avail[wvi];
+	4'd6: vq = {7'd0, v_voll[wvi]};
+	4'd7: vq = {7'd0, v_volr[wvi]};
+	4'd8: vq = {12'd0, v_ctrl[wvi]};
 	default: vq = 16'd0;                // ADDR, LEN, STEP, LOW: write-only
 	endcase
 	case (reg_a)
@@ -339,7 +343,7 @@ always @* begin
 	8'd6: reg_q = underrun;
 	8'd9: reg_q = {11'd0, mcnt};
 	8'h10: reg_q = {12'd0, vstat};
-	default: reg_q = reg_a[7:6] == 2'b10 ? vq : 16'd0;
+	default: reg_q = reg_a[7:6] == 2'b10 && wv < NV ? vq : 16'd0;
 	endcase
 end
 

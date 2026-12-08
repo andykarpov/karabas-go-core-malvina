@@ -55,7 +55,7 @@
 #define SNDV_U8       2
 #define SNDV_STEREO   4
 #define SNDV_PAUSE    8
-#define SND_VOICES    4
+#define SND_VOICES    2
 #define MIDI_DATA     REG16(0xE03010)
 #define MIDI_STATUS   REG16(0xE03012)
 #define RTC_REG(n)    REG16(0xE04000 + 2 * (n))
