@@ -118,6 +118,8 @@ check: all $(EMU)
 	@$(MAKE) -s o6settings
 	@$(MAKE) -s o6en
 	@$(MAKE) -s o6long
+	@$(MAKE) -s o7snd
+	@$(MAKE) -s o7midi
 	@$(MAKE) -s o5pipe
 	@$(MAKE) -s o5pty
 	@$(MAKE) -s o5vt
@@ -418,7 +420,7 @@ $(KB)/snd.h: os/lib/snd.def tools/mklib.py
 	@python3 tools/mklib.py $< $(KB) >/dev/null
 $(KB)/snd_table.o: $(KB)/snd.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/snd_table.S
-$(KB)/snd.o: os/snd/snd.c $(KHDR) $(KB)/exec.h $(KB)/snd.h
+$(KB)/snd.o: os/snd/snd.c $(KHDR) $(KB)/exec.h $(KB)/snd.h $(KB)/dos.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
 $(KB)/locale_table.o: $(KB)/locale.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/locale_table.S
@@ -1239,6 +1241,17 @@ o7snd: $(O4)/o7snd.mvx $(EMU) $(O7SS)/sndcheck.py $(O7SS)/run.sh
 	@$(O7SS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/sndmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o7snd
+# О7.2 o7midi: MIDI out and mv_beep (tests/o7midi)
+O7MS    := tests/o7midi
+$(O4)/o7midi.mvx: $(O7MS)/midimain.c $(KOBJ) $(KHDR) $(KB)/snd.h $(KB)/dos.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O4)/midimain.o $(O7MS)/midimain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o7midi.elf $(KOBJ) $(O4)/midimain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o7midi.elf $@ --cross $(CROSS) >/dev/null
+o7midi: $(O4)/o7midi.mvx $(EMU) $(O7MS)/midicheck.py $(O7MS)/run.sh
+	@$(O7MS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/midimain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o7midi
 # О6.3 o6locale: the keymaps' files, locale.cfg, mv_locale_get / set, wm's switch (tests/o6locale)
 O6LS    := tests/o6locale
 $(O4)/o6locale.mvx: $(O6LS)/locmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/locale.h ld/mvx.ld

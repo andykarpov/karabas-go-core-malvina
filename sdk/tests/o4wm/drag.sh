@@ -42,7 +42,7 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	if passes "$T/m.mvx"; then echo "o4drag: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
-mutant "VBL not taken"                      kernel/task.c 's/IRQ_INPUT | IRQ_VBL;/IRQ_INPUT;/'
+mutant "VBL not taken"                      kernel/task.c 's/IRQ_INPUT | IRQ_VBL | IRQ_SND;/IRQ_INPUT | IRQ_SND;/'
 mutant "the hot spot ignored"               kernel/drv.c 's/s->x = (int16_t)(px - k->hx);/s->x = px;/'
 mutant "the dragged layer moved by wm"      wm/wm.c 's/uint32_t want = drag >= 0 \&\& dl >= 0 ?/uint32_t want = 0 \&\& dl >= 0 ?/'
 mutant "the ring's pointer ignored"         wm/wm.c 's/cx = m->x; cy = m->y; /cx += m->dx; cy += m->dy; /'

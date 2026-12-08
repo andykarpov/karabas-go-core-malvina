@@ -38,6 +38,9 @@ mtype -i "$img" ::lua.mvx > "$T/lua.mvx"                  # Files opens .lua wit
 mcopy -i "$img" "$T/lua.mvx" ::System/Bin/lua.mvx
 printf '# the programs pinned in the Dock, in order (wm writes it)\npin = /disk/Programs/Files.mvx\npin = /disk/Programs/Terminal.mvx\npin = /disk/Programs/Paint.mvx\npin = /disk/Programs/Settings.mvx\n' > "$T/dock.cfg"
 mcopy -i "$img" "$T/dock.cfg" ::System/Settings/dock.cfg
+python3 "$SDK/tools/mksounds.py" "$T/sounds"                 # О7.2: mv_beep's sounds (tools/mksounds.py)
+mmd -i "$img" ::System/Sounds
+mcopy -i "$img" "$T/sounds/info.wav" "$T/sounds/warning.wav" "$T/sounds/error.wav" ::System/Sounds/
 mcopy -i "$img" "$B/o6board/o6demo.mvx" ::AUTORUN.MVX
 fsck.fat -n "$img" >/dev/null
 cp "$img" "$T/run.img"

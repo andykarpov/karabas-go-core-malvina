@@ -13,7 +13,10 @@ mmd -i "$IMG" ::System ::System/Fonts ::Programs ::Programs/Dir.mvx
 mcopy -i "$IMG" "$FONTS"/*.mvf ::System/Fonts
 mcopy -i "$IMG" "$PAINT" ::Programs/Paint.mvx
 mcopy -i "$IMG" "$CLOCK" ::Programs/Clock.mvx
-mcopy -i "$IMG" "$TERM" ::Programs/Terminal.mvx
+T0=$(mktemp)                                      # the terminal has an icon of its own since: here without it (the common one)
+python3 -c 'import sys; b = bytearray(open(sys.argv[1], "rb").read()); b[56:60] = bytes(4); open(sys.argv[2], "wb").write(b)' "$TERM" "$T0"
+mcopy -i "$IMG" "$T0" ::Programs/Terminal.mvx
+rm -f -- "${T0:?}"
 T=$(mktemp)
 for k in 1 2 3 4 5 6 7 8; do printf 'not a program, a text longer than the header\n'; done > "$T"
 mcopy -i "$IMG" "$T" ::Programs/Broken.mvx

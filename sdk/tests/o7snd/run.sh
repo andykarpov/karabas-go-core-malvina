@@ -60,6 +60,6 @@ mutant "no wait for room"                  snd/snd.c 's/if (full) mv_wait(MV_SIG
 mutant "no low_mask"                       snd/snd.c 's/if (s->low_mask) mv_signal(s->task, s->low_mask);/(void)0;/'
 mutant "played: AVAIL not taken off"       snd/snd.c 's/uint64_t r = ok(s) ? s->added - SNDV_AVAIL(idx(s)) : 0;/uint64_t r = ok(s) ? s->added : 0;/'
 mutant "3 streams"                         snd/snd.c 's/#define NSTREAM SND_VOICES/#define NSTREAM 3/'
-mutant "a process's end: voices left on"   kernel/task.c 's/if (t->id == t->process) __mv_snd_proc_end(t->id);/(void)0;/'
+mutant "a process's end: voices left on"   kernel/task.c 's/if (t->id == t->process \&\& __mv_snd_proc_end(t->id)) {/if (0) {/'
 mutant "no IRQ: low_mask never"            kernel/drv.c 's/if (t) k_signal_task(t, K_PUB->snd_mask);/(void)t;/'
 echo "o7snd: $n mutations of snd caught"

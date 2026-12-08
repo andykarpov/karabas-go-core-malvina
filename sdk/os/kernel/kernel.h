@@ -113,6 +113,7 @@ struct k_pub {                          /* at 0x000400, fixed layout: exec and d
 	void *font_sem;                 /* О4.6: the font cache's lock (gfx), as blit_sem */
 	volatile mv_tid_t snd_task;     /* О7.1: the mixer (snd); the SND interrupt signals it snd_mask */
 	volatile uint32_t snd_mask;
+	void *midi_sem;                 /* О7.2: the MIDI out's lock (snd: a call's messages go out in one piece), as blit_sem */
 };
 
 /* О4.3: input as the interrupt saw it. One producer (the INPUT interrupt: it writes an entry, then head),
@@ -158,7 +159,8 @@ void k_schedule(void);                  /* entry.S, with interrupts masked */
 void k_idle(void);                      /* entry.S: stop until an interrupt, masked again after it */
 int32_t k_call(void);                   /* entry.S: TRAP #0 from user mode */
 void k_irq(uint32_t level);             /* entry.S: an interrupt (user mode or nested) */
-void __mv_snd_proc_end(mv_tid_t proc);  /* os/snd: a process ends, before its memory goes: its sound voices off */
+int __mv_snd_proc_end(mv_tid_t proc);   /* os/snd: a process ends, before its memory goes: its sound voices off;
+                                          * 1: the snd task to be woken (MIDI notes off on its channels) */
 void k_driver_irq(uint16_t st);         /* the drivers' part of an interrupt (drv.c: disk; О4: input ...) */
 int32_t k_super_signal(uint32_t *a);    /* entry.S: mv_signal from supervisor mode */
 void k_exception(uint32_t vector);      /* entry.S: an exception in user mode */

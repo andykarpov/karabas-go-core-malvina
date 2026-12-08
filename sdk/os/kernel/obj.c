@@ -514,6 +514,9 @@ void k_obj_init(void)
 	s = k_alloc(sizeof *s, MV_MEM_CLEAR, 0);   /* О4.6: the font cache's lock, the same kind */
 	if (s) { s->next = sems; sems = s; }
 	K_PUB->font_sem = s;
+	s = k_alloc(sizeof *s, MV_MEM_CLEAR, 0);   /* О7.2: the MIDI out's lock, the same kind */
+	if (s) { s->next = sems; sems = s; }
+	K_PUB->midi_sem = s;
 }
 
 void k_obj_unwait(struct k_task *t)

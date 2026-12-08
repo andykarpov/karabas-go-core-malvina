@@ -9,7 +9,13 @@
  * collected and given in one VGO write, so streams unpaused under one mv_forbid start on the same frame.
  * A process's end (task.c, before its memory goes): its voices switched off at once (__mv_snd_proc_end).
  * The master volume: the VOL register (1..256 -> VOL = v - 1); 0: the voices' volumes 0 (silence, the streams go on).
- * The FIFO: free for mv_beep (О7.2). */
+ * The FIFO: mv_beep's sounds (О7.2, OS-API 64): /disk/System/Sounds/<kind>.wav (PCM 16 bit, 48 kHz, mono / stereo,
+ * up to 0.5 s), all three read by the task at the first beep and kept; a request cuts the one playing at once; the task feeds the FIFO (THRESH 512, then 1: the end); a new
+ * one cuts the one playing; none with beep = 0 in sound.cfg or the master volume 0.
+ * MIDI out (OS-API 64): a call's messages, checked whole first, go out in one piece under the kernel's midi_sem (the
+ * writer fills the 16-byte FIFO itself, sleeping 1 ms while it is full); the channels where a process sent a note on are
+ * kept: at its end the task sends "all notes off" (Bn 7B 00) on them. The synth's volume: "midi = 0..100" in sound.cfg,
+ * sent (Universal SysEx Master Volume) by __mv_snd_start. */
 #include <stdint.h>
 #include <string.h>
 #include "os/types.h"
@@ -17,6 +23,8 @@
 #include "os/snd_types.h"
 #include "exec.h"
 #include "snd.h"
+#include "dos.h"
+#include "os/dos_types.h"
 #include "../kernel/kernel.h"            /* K_PUB (the caller, the task's id for the interrupt): no k_* calls, it runs in user mode */
 #include "mv/hw.h"
 
@@ -44,6 +52,21 @@ static uint32_t master = 256;
 static volatile uint16_t go;            /* voices to unpause: the task writes VGO */
 static volatile uint8_t quit;           /* __mv_snd_quit (the tests: the kernel halts when no task is left) */
 
+/* MIDI: the channels each process sent a note on in (16 processes; more: their channels in `extra`, sent at any end) */
+#define MCH 16
+static struct { mv_tid_t proc; uint16_t ch; } mch[MCH];
+static uint16_t extra;
+static volatile uint16_t notes_off;     /* channels for the task to send "all notes off" on */
+
+/* mv_beep */
+#define SOUNDS "/disk/System/Sounds/"
+#define SOUND_CFG "/disk/System/Settings/sound.cfg"
+#define BEEP_MAX 24000                  /* frames: 0.5 s */
+static volatile uint8_t beep_req;       /* kind + 1 */
+static struct { uint32_t *f; uint32_t n; uint8_t tried; } snd_wav[3];   /* frames L << 16 | R, the FIFO's order */
+static const uint32_t *bcur;            /* the sound playing: its frames, how many, the next to push */
+static uint32_t blen, bpos;
+
 static int idx(const struct mv_stream *s) { return (int)(s - st); }
 static void vol_hw(struct mv_stream *s) { int v = idx(s); SNDV_VOLL(v) = master ? s->vl : 0; SNDV_VOLR(v) = master ? s->vr : 0; }
 
@@ -54,6 +77,168 @@ static void off(struct mv_stream *s, int keep_ring)
 	s->used = 0;
 	if (!keep_ring) return;
 	for (int z = 0; z < NSTREAM; z++) if (!zombie[z].buf) { zombie[z].buf = s->buf; zombie[z].proc = s->proc; return; }
+}
+
+/* ---------------------------------------------------------------- MIDI out */
+static int msg_len(uint8_t st)          /* data bytes after a status; -1: not a status that starts a message here */
+{
+	if (st < 0xF0) return (st & 0xE0) == 0xC0 ? 1 : 2;   /* Cn, Dn: 1; 8n 9n An Bn En: 2 */
+	if (st == 0xF1 || st == 0xF3) return 1;
+	if (st == 0xF2) return 2;
+	if (st == 0xF6) return 0;
+	return -1;                      /* F0 (apart), F4 F5 F7 */
+}
+
+/* whole messages? *on: the channels of note ons (9n, velocity > 0) */
+static int midi_check(const uint8_t *b, uint32_t n, uint16_t *on)
+{
+	uint8_t run = 0;                /* the running status (channel messages only) */
+	*on = 0;
+	for (uint32_t i = 0; i < n;) {
+		uint8_t c = b[i];
+		if (c >= 0xF8) { i++; continue; }               /* real time: anywhere */
+		if (c == 0xF0) {                                /* System Exclusive up to F7 */
+			for (i++; i < n && b[i] != 0xF7; i++) if (b[i] >= 0x80 && b[i] < 0xF8) return 0;
+			if (i >= n) return 0;
+			i++; run = 0; continue;
+		}
+		uint8_t st;
+		if (c >= 0x80) { st = c; i++; } else if (run) st = run; else return 0;
+		int len = msg_len(st);
+		if (len < 0) return 0;
+		run = st < 0xF0 ? st : 0;
+		uint8_t d[2];
+		for (int k = 0; k < len; k++) {
+			while (i < n && b[i] >= 0xF8) i++;
+			if (i >= n || b[i] >= 0x80) return 0;
+			d[k] = b[i++];
+		}
+		if ((st & 0xF0) == 0x90 && d[1]) *on |= (uint16_t)(1u << (st & 15));
+	}
+	return 1;
+}
+
+static void midi_out(const uint8_t *b, uint32_t n)   /* under midi_sem */
+{
+	for (uint32_t i = 0; i < n; i++) {
+		while ((MIDI_STATUS & 0x1F) >= 16) mv_sleep_us(1000);
+		MIDI_DATA = b[i];
+	}
+}
+
+static void notes_off_send(uint16_t ch)
+{
+	mv_sem_obtain(K_PUB->midi_sem, MV_FOREVER);
+	for (int c = 0; c < 16; c++) if (ch >> c & 1) {
+		uint8_t m[3] = { (uint8_t)(0xB0 | c), 0x7B, 0 };
+		midi_out(m, 3);
+	}
+	mv_sem_release(K_PUB->midi_sem);
+}
+
+/* sound.cfg: "key = number" lines; the value of `key`, or `dflt` */
+static int32_t cfg_get(const char *key, int32_t dflt)
+{
+	static char t[512];
+	int32_t fd = mv_open(SOUND_CFG, MV_O_RDONLY, 0);
+	if (fd < 0) return dflt;
+	int32_t n = mv_read(fd, t, sizeof t - 1);
+	mv_close(fd);
+	if (n <= 0) return dflt;
+	t[n] = 0;
+	size_t kl = strlen(key);
+	for (char *p = t; *p;) {
+		char *e = p;
+		while (*e && *e != '\n') e++;
+		char *q = p;
+		while (q < e && (*q == ' ' || *q == '\t')) q++;
+		if ((size_t)(e - q) > kl && !memcmp(q, key, kl)) {
+			q += kl;
+			while (q < e && (*q == ' ' || *q == '\t')) q++;
+			if (q < e && *q == '=') {
+				q++;
+				while (q < e && (*q == ' ' || *q == '\t')) q++;
+				int32_t v = 0, any = 0;
+				while (q < e && *q >= '0' && *q <= '9') { v = v * 10 + (*q++ - '0'); any = 1; if (v > 100000) break; }
+				if (any) return v;
+			}
+		}
+		p = *e ? e + 1 : e;
+	}
+	return dflt;
+}
+
+/* ---------------------------------------------------------------- mv_beep: the FIFO */
+static uint32_t le32(const uint8_t *p) { return p[0] | p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+
+static void wav_load(int k)             /* the task: the sound's file into FIFO frames, once */
+{
+	static const char *const name[3] = { SOUNDS "info.wav", SOUNDS "warning.wav", SOUNDS "error.wav" };
+	snd_wav[k].tried = 1;
+	int32_t fd = mv_open(name[k], MV_O_RDONLY, 0);
+	if (fd < 0) return;
+	uint8_t h[12];
+	uint32_t ch = 0, rate = 0, bits = 0, fmt = 0;
+	if (mv_read(fd, h, 12) != 12 || memcmp(h, "RIFF", 4) || memcmp(h + 8, "WAVE", 4)) goto out;
+	for (;;) {                      /* the chunks up to "data" */
+		if (mv_read(fd, h, 8) != 8) goto out;
+		uint32_t len = le32(h + 4);
+		if (!memcmp(h, "fmt ", 4)) {
+			uint8_t f[16];
+			if (len < 16 || len > 64 || mv_read(fd, f, 16) != 16) goto out;
+			fmt = f[0] | f[1] << 8; ch = f[2] | f[3] << 8; rate = le32(f + 4); bits = f[14] | f[15] << 8;
+			len -= 16;
+		} else if (!memcmp(h, "data", 4)) {
+			if (fmt != 1 || bits != 16 || rate != 48000 || (ch != 1 && ch != 2)) goto out;
+			uint32_t n = len / (2 * ch);
+			if (n == 0 || n > BEEP_MAX) goto out;
+			uint32_t *f = mv_alloc(n * 4, 0);
+			if (!f) goto out;
+			uint8_t *raw = (uint8_t *)f + n * 4 - n * 2 * ch;   /* read into the end, widen from the front */
+			if (mv_read(fd, raw, n * 2 * ch) != (int32_t)(n * 2 * ch)) { mv_free(f); goto out; }
+			for (uint32_t i = 0; i < n; i++) {
+				const uint8_t *p = raw + i * 2 * ch;
+				uint16_t l = (uint16_t)(p[0] | p[1] << 8), r = ch == 2 ? (uint16_t)(p[2] | p[3] << 8) : l;
+				f[i] = (uint32_t)l << 16 | r;
+			}
+			snd_wav[k].f = f; snd_wav[k].n = n;
+			goto out;
+		}
+		if (len & 1) len++;
+		if (len && mv_seek(fd, len, MV_SEEK_CUR, 0) < 0) goto out;
+	}
+out:
+	mv_close(fd);
+}
+
+static void beep_stop(void)
+{
+	SND_THRESH = 0;
+	SND_CTRL = SND_FLUSH;           /* play off, the FIFO empty */
+	bcur = 0;
+}
+
+static void beep_feed(void)
+{
+	uint32_t lv = SND_LEVEL;
+	while (bpos < blen && lv < 1024) { SND_DATA = bcur[bpos++]; lv++; }
+	if (bpos < blen) return;
+	SND_THRESH = 1;                 /* all in: the interrupt when it is empty */
+	if (SND_LEVEL == 0) { SND_THRESH = 0; SND_CTRL = 0; bcur = 0; }
+}
+
+static void beep_start(int k)
+{
+	if (k < 0 || k > 2) return;
+	if (bcur) beep_stop();          /* a new one cuts the one playing at once (the files are read below: it would run dry) */
+	if (!master || !cfg_get("beep", 1)) return;
+	for (int j = 0; j < 3; j++) if (!snd_wav[j].tried) wav_load(j);   /* all at the first: a cut is at once later */
+	if (!snd_wav[k].f) return;
+	bcur = snd_wav[k].f; blen = snd_wav[k].n; bpos = 0;
+	uint32_t lv = 0;
+	while (bpos < blen && lv < 1024) { SND_DATA = bcur[bpos++]; lv++; }
+	SND_THRESH = bpos < blen ? 512 : 1;
+	SND_CTRL = SND_PLAY;
 }
 
 static int32_t task_main(void *arg)
@@ -67,10 +252,12 @@ static int32_t task_main(void *arg)
 	for (;;) {
 		int closing = 0;
 		for (int i = 0; i < NSTREAM; i++) closing |= st[i].used && st[i].closing;
-		mv_wait(MV_SIG_SND, closing ? 50000 : MV_FOREVER);   /* a LOW crossing missed (written after it): found soon */
+		mv_wait(MV_SIG_SND, closing || bcur ? 50000 : MV_FOREVER);   /* a LOW crossing missed (written after it): found soon */
 		mv_forbid();
 		if (quit) {
 			for (int i = 0; i < NSTREAM; i++) if (st[i].used) off(&st[i], 0);
+			beep_stop();
+			for (int k = 0; k < 3; k++) { if (snd_wav[k].f) mv_free(snd_wav[k].f); snd_wav[k].f = 0; snd_wav[k].tried = 0; }
 			K_PUB->snd_task = 0;
 			task = 0;
 			mv_permit();
@@ -78,6 +265,10 @@ static int32_t task_main(void *arg)
 		}
 		uint16_t g = go;
 		go = 0;
+		uint16_t no = notes_off;
+		notes_off = 0;
+		uint8_t br = beep_req;
+		beep_req = 0;
 		if (g) SND_VGO = g;
 		uint16_t vs = SND_VSTAT;
 		if (vs) SND_VSTAT = vs;
@@ -91,6 +282,9 @@ static int32_t task_main(void *arg)
 			if (s->waiting) { s->waiting = 0; mv_signal(s->wtask, MV_SIG_SND); }
 		}
 		mv_permit();
+		if (no) notes_off_send(no);
+		if (br) beep_start(br - 1);
+		if (bcur) beep_feed();
 	}
 	return 0;
 }
@@ -107,6 +301,12 @@ int32_t __mv_snd_start(void)
 	mv_tid_t t = mv_task_spawn(&sp);
 	if (t < 0) return t;
 	while (!task) mv_sleep_us(1000);
+	int32_t mv = cfg_get("midi", -1);   /* the synth's volume from sound.cfg: Universal SysEx Master Volume */
+	if (mv >= 0) {
+		uint32_t v = (uint32_t)(mv > 100 ? 100 : mv) * 16383u / 100u;
+		uint8_t m[8] = { 0xF0, 0x7F, 0x7F, 0x04, 0x01, (uint8_t)(v & 0x7F), (uint8_t)(v >> 7), 0xF7 };
+		mv_midi_write(m, 8);
+	}
 	return 0;
 }
 
@@ -121,10 +321,16 @@ mv_err_t __mv_snd_quit(void)
 }
 
 /* the kernel (supervisor, task.c), a process ending, before its memory is freed: its voices off, its rings forgotten */
-void __mv_snd_proc_end(mv_tid_t proc)
+int __mv_snd_proc_end(mv_tid_t proc)
 {
 	for (int i = 0; i < NSTREAM; i++) if (st[i].used && st[i].proc == proc) off(&st[i], 0);
 	for (int z = 0; z < NSTREAM; z++) if (zombie[z].buf && zombie[z].proc == proc) zombie[z].buf = 0;
+	uint16_t ch = 0;
+	for (int k = 0; k < MCH; k++) if (mch[k].proc == proc) { ch = mch[k].ch; mch[k].proc = 0; mch[k].ch = 0; }
+	if (ch || extra) { ch |= extra; extra = 0; }
+	if (!ch || !task) return 0;
+	notes_off |= ch;
+	return 1;
 }
 
 static void reap(void)                  /* the caller's played-out rings freed */
@@ -301,5 +507,31 @@ mv_err_t mv_snd_master(uint32_t volume)
 	return 0;
 }
 
-mv_err_t mv_midi_write(const void *bytes, uint32_t n) { (void)bytes; (void)n; return MV_ENOSYS; }   /* О7.2 */
-void mv_beep(uint32_t kind) { (void)kind; }                                                        /* О7.2 */
+mv_err_t mv_midi_write(const void *bytes, uint32_t n)
+{
+	if (!n) return 0;
+	uint16_t on;
+	if (!bytes || n > 4096 || !midi_check(bytes, n, &on)) return MV_EINVAL;
+	if (on) {                       /* the caller's process: its channels (notes off at its end) */
+		mv_tid_t me = K_PUB->cur->process;
+		mv_forbid();
+		int k, f = -1;
+		for (k = 0; k < MCH && mch[k].proc != me; k++) if (f < 0 && !mch[k].proc) f = k;
+		if (k < MCH) mch[k].ch |= on;
+		else if (f >= 0) { mch[f].proc = me; mch[f].ch = on; }
+		else extra |= on;
+		mv_permit();
+	}
+	mv_err_t e = mv_sem_obtain(K_PUB->midi_sem, MV_FOREVER);
+	if (e) return e;
+	midi_out(bytes, n);
+	mv_sem_release(K_PUB->midi_sem);
+	return 0;
+}
+
+void mv_beep(uint32_t kind)
+{
+	if (kind > MV_BEEP_ERROR || !task) return;
+	beep_req = (uint8_t)(kind + 1);
+	mv_signal(task, MV_SIG_SND);
+}
