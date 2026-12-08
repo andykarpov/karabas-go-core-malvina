@@ -1,0 +1,14 @@
+TJpgDec R0.03 (C) ChaN, 2021: http://elm-chan.org/fsw/tjpgd/arc/tjpgd3.zip (src/), fetched 2026-12-08
+(sha256 of the zip begins 052fe3efbc9a8be2). The licence is in tjpgd.c's header: free use, keep the notice.
+
+Configuration (tjpgdcnf.h): upstream's but JD_FASTDECODE 2 (was 0): Huffman by tables, the 32-bit bit register;
+the pool then needs ~24 KB (OS-API 65; image.c and tests/o7img/tjref.c pass 24576).
+
+Malvina's changes, all marked "karabas:" (OS-API 65: the 68000's hot spots); the output is bit-exact with upstream
+at the same configuration (checked on all the test JPEGs and random ones, scales 1 and 1/8):
+- YCbCr -> RGB by tables (cv_r, cv_b, cv_gb, cv_gr; 1024 entries indexed by the low 10 bits, as BYTECLIP takes
+  its argument), the chroma terms once per chroma sample, not per pixel;
+- JDEC.k565: at scale 1 the MCU is built as RGB565 straight (cc565: clip and the field by one table each),
+  the right edge squeezed in 16 bits; image.c sets it for an RGB565 load that is not reduced;
+- IDCT: a column or row without AC filled with its one value (what the transform gives then); the products by
+  the 16-bit constants and the AC dequantization by mul16 (muls.w / mulu.w, not __mulsi3).

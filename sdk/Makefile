@@ -120,6 +120,7 @@ check: all $(EMU)
 	@$(MAKE) -s o6long
 	@$(MAKE) -s o7snd
 	@$(MAKE) -s o7midi
+	@$(MAKE) -s o7img
 	@$(MAKE) -s o5pipe
 	@$(MAKE) -s o5pty
 	@$(MAKE) -s o5vt
@@ -394,6 +395,14 @@ $(KB)/gfx_table.o: $(KB)/gfx.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/gfx_table.S
 $(KB)/gfx.o: os/gfx/gfx.c $(KHDR) $(KB)/exec.h $(KB)/gfx.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
+# О7.3 images (OS-API 65): image.c (BMP, PNG, JPEG), our inflate, TJpgDec R0.03
+TJPGD   := third_party/tjpgd-R0.03
+$(KB)/image.o: os/gfx/image.c os/gfx/inflate.h $(TJPGD)/tjpgd.h $(TJPGD)/tjpgdcnf.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/dos.h
+	$(CC) $(KCFLAGS) -I$(TJPGD) -c -o $@ $<
+$(KB)/inflate.o: os/gfx/inflate.c os/gfx/inflate.h $(KHDR)
+	$(CC) $(KCFLAGS) -c -o $@ $<
+$(KB)/tjpgd.o: $(TJPGD)/tjpgd.c $(TJPGD)/tjpgd.h $(TJPGD)/tjpgdcnf.h
+	$(CC) $(KCFLAGS) -Wno-error -c -o $@ $<
 # wm (О4.2): the window server task and a built-in library (windows, events, cursor, the desktop, menus, Alt+Tab, the clipboard)
 $(KB)/wm.h: os/lib/wm.def os/lib/wm.lock tools/mklib.py   # published О6.5 (19 mv_screen_mode: MV_ENOSYS)
 	@mkdir -p $(KB)
@@ -437,7 +446,7 @@ $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
            $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/stream.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/mvx2info.o $(KB)/dos_table.o \
-           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/wm_table.o $(KB)/wm.o \
+           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/image.o $(KB)/inflate.o $(KB)/tjpgd.o $(KB)/wm_table.o $(KB)/wm.o \
            $(KB)/ui_table.o $(KB)/ui.o $(KB)/locale_table.o $(KB)/locale.o $(KB)/snd_table.o $(KB)/snd.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
@@ -1252,6 +1261,17 @@ o7midi: $(O4)/o7midi.mvx $(EMU) $(O7MS)/midicheck.py $(O7MS)/run.sh
 	@$(O7MS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/midimain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o7midi
+# О7.3 o7img: mv_image_load / _ex / info on BMP, PNG, JPEG (tests/o7img; imgcheck.py point by point, tjref = TJpgDec on the PC)
+O7IS    := tests/o7img
+$(O4)/o7img.mvx: $(O7IS)/imgmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/dos.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -c -o $(O4)/imgmain.o $(O7IS)/imgmain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o7img.elf $(KOBJ) $(O4)/imgmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o7img.elf $@ --cross $(CROSS) >/dev/null
+o7img: $(O4)/o7img.mvx $(EMU) $(O7IS)/imgcheck.py $(O7IS)/tjref.c $(O7IS)/run.sh
+	@$(O7IS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/imgmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o7img
 # О6.3 o6locale: the keymaps' files, locale.cfg, mv_locale_get / set, wm's switch (tests/o6locale)
 O6LS    := tests/o6locale
 $(O4)/o6locale.mvx: $(O6LS)/locmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/locale.h ld/mvx.ld

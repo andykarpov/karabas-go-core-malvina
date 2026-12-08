@@ -35,4 +35,27 @@ struct mv_font_metrics {
 	uint32_t style;                 /* MV_FONT_BOLD / ITALIC as opened */
 };
 
+/* О7.3 images (OS-API 65) */
+#define MV_IMAGE_BMP    1
+#define MV_IMAGE_PNG    2
+#define MV_IMAGE_JPEG   3
+#define MV_IMAGE_ALPHA  0x0001          /* the file has alpha (PNG with alpha or tRNS, BMP with an alpha mask) */
+
+struct mv_image_info {
+	uint32_t size;
+	uint32_t kind;                  /* MV_IMAGE_* */
+	uint32_t w, h;                  /* in the file */
+	uint32_t bits;                  /* a pixel in the file */
+	uint32_t flags;                 /* MV_IMAGE_ALPHA */
+};
+
+struct mv_image_load {
+	uint32_t size;
+	const char *path;
+	uint32_t format;                /* MV_FMT_RGB565 or MV_FMT_ARGB4444 */
+	uint32_t max_w, max_h;          /* 0: 2047; the result fits, never enlarged */
+	int32_t (*band)(void *arg, mv_surface_t *s, uint32_t y0, uint32_t y1);   /* after every band of rows; nonzero: stop */
+	void *arg;
+};
+
 #endif
