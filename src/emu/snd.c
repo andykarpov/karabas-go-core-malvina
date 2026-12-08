@@ -117,10 +117,13 @@ static int voice_frame(snd_t *s, snd_voice_t *x, int32_t *l, int32_t *r)
 static int16_t sat16(int32_t v) { return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
 
 /* one 48 kHz frame out: returns the output (L << 16 | R) after the volume; *irq = FIFO threshold or a voice's LOW crossed */
-uint32_t snd_frame(snd_t *s, int *irq)
+/* a frame in three parts (the RTL: the FIFO and voice 0 in the tick's clock, voice v v clocks later, the output after):
+ * the bench puts a register write between them where the RTL has it */
+void snd_frame_begin(snd_t *s, int *irq)
 {
 	*irq = 0;
 	int32_t l = 0, r = 0;
+	s->vol_q = s->vol;
 	if (s->play) {
 		if (!s->count) s->underrun++;
 		else {
@@ -131,10 +134,25 @@ uint32_t snd_frame(snd_t *s, int *irq)
 			l = (int16_t)(f >> 16); r = (int16_t)f;
 		}
 	}
-	for (int v = 0; v < SND_VOICES; v++)
-		if (voice_frame(s, &s->v[v], &l, &r)) { s->vstat |= (uint8_t)(1 << v); *irq = 1; }
-	int16_t L = snd_scale(sat16(l), s->vol), R = snd_scale(sat16(r), s->vol);
+	s->acc_l = l; s->acc_r = r;
+}
+
+void snd_frame_voice(snd_t *s, int v, int *irq)
+{
+	if (voice_frame(s, &s->v[v], &s->acc_l, &s->acc_r)) { s->vstat |= (uint8_t)(1 << v); *irq = 1; }
+}
+
+uint32_t snd_frame_end(snd_t *s)
+{
+	int16_t L = snd_scale(sat16(s->acc_l), s->vol_q), R = snd_scale(sat16(s->acc_r), s->vol_q);
 	return (uint32_t)(uint16_t)L << 16 | (uint16_t)R;
+}
+
+uint32_t snd_frame(snd_t *s, int *irq)
+{
+	snd_frame_begin(s, irq);
+	for (int v = 0; v < SND_VOICES; v++) snd_frame_voice(s, v, irq);
+	return snd_frame_end(s);
 }
 
 /* ---------------------------------------------------------------- in the machine */

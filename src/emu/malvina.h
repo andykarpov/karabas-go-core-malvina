@@ -32,6 +32,8 @@ typedef struct {
 	uint8_t vol, play;
 	snd_voice_t v[SND_VOICES];
 	uint8_t vstat;                      /* bit v: voice v crossed LOW */
+	uint8_t vol_q;                      /* VOL of the frame being made */
+	int32_t acc_l, acc_r;               /* its sum so far */
 	const uint8_t *mem;                 /* the SRAM the voices read (big-endian); 0: voices silent */
 	uint32_t mem_size;
 } snd_t;
@@ -147,6 +149,9 @@ void snd_model_reset(snd_t *s);
 void snd_push(snd_t *s, uint32_t frame);
 void snd_ctrl(snd_t *s, uint16_t v);
 uint32_t snd_frame(snd_t *s, int *irq);
+void snd_frame_begin(snd_t *s, int *irq);
+void snd_frame_voice(snd_t *s, int v, int *irq);
+uint32_t snd_frame_end(snd_t *s);
 uint16_t snd_voice_read(snd_t *s, int v, int off);
 void snd_voice_write(snd_t *s, int v, int off, uint16_t x);
 uint16_t snd_vstat(const snd_t *s);
