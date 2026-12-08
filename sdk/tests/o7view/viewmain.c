@@ -1,7 +1,8 @@
 /* О7.3 o7view: View.mvx («Просмотр», sketches o7-media.png D, o7-view.png) on the fonts' disk in Russian with
- * /disk/Pics of viewcheck.py: a.png 900 x 501, b.bmp 300 x 200, c.jpg 200 x 120, z.png (not a picture), notes.txt.
+ * /disk/Pics of viewcheck.py: a.png 900 x 501, b.bmp 700 x 450 (bottom up), c.jpg 200 x 120, z.png (not a picture), notes.txt.
  * Started as Files starts it (argv[1] = /disk/Pics/a.png): by the window (62 %); 1: 100 % with the bars; ↓ ↓ Shift+→:
- * scrolled; −: 67 %; − −: 33 %; → b.bmp (100 %, in the middle); End: z.png («Не картинка»); ← c.jpg; Home a.png and at once →:
+ * scrolled; −: 67 %; − −: 33 %; → b.bmp (by the window: its rows come bottom up, reduced at the end); End: z.png
+ * («Не картинка»); ← c.jpg; Home a.png and at once →:
  * a's load stopped, b.bmp; Ctrl+W. Frames: viewcheck.py draws the window from the pictures and compares them.
  * A load is over when its loader task ended (the picture's surface is the process's, correction 66). The video memory
  * with b.bmp shown the same twice: the pictures left are freed. */
@@ -99,10 +100,10 @@ static long loaded(void)                /* the load over: ms it took (from now),
 	}
 	return -1;
 }
-static void shot(const char *name)
+static void shot(const char *name)      /* when View's window task is idle (a zoom may run after the load) */
 {
 	point(790, 590, 0);
-	quiet(300);
+	settled();
 	say("VIEWSHOT %s %d %d\n", name, cx, cy);
 	say("EMU SHOTS 1 %s\n", name);
 	quiet(400);
@@ -171,7 +172,7 @@ int32_t k_init_task(void *arg)
 	t0 = mv_time_us();
 	ms = loaded();
 	say("cost: a.png's load stopped, b.bmp shown: %lu ms\n", (unsigned long)((mv_time_us() - t0) / 1000));
-	check("  b.bmp loaded (a.png's load stopped: not waited out)", ms >= 0 && ms < 2500, 1);
+	check("  b.bmp loaded (a.png's load stopped: not waited out)", ms >= 0 && ms < 8000, 1);
 	check("  a.png's loader ended, b.bmp's too", tasks_of_app(), 1);
 	mv_mem_info(&m1);
 	check("  the video memory as at b.bmp before (a, z, c freed)", (long)m1.vram_free, (long)mb.vram_free);

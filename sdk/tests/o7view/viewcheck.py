@@ -29,13 +29,13 @@ def pic_a():
 
 
 def pic_b():
-    return [[(x * 255 // 299) << 16 | ((x ^ y) & 255) << 8 | (y * 255 // 199) for x in range(300)] for y in range(200)]
+    return [[(x * 255 // 699) << 16 | ((x ^ y) & 255) << 8 | (y * 255 // 449) for x in range(700)] for y in range(450)]
 
 
 def make(d, tjref):
     os.makedirs(d, exist_ok=True)
     open(os.path.join(d, 'a.png'), 'wb').write(IC.png(900, 501, 2, 8, pic_a(), filters=[0, 1, 2, 3, 4]))
-    open(os.path.join(d, 'b.bmp'), 'wb').write(IC.bmp(300, 200, 24, pic_b()))
+    open(os.path.join(d, 'b.bmp'), 'wb').write(IC.bmp(700, 450, 24, pic_b()))   # bottom up, over the window: reduced
     from PIL import Image
     im = Image.new('RGB', (200, 120))
     px = im.load()
@@ -246,7 +246,7 @@ def check(d, fdir, run, fonts):
         bad += UC.compare(fdir, name, at[name][0], at[name][1], want[name], 'view')
     if bad:
         sys.exit(1)
-    print('viewcheck: %d frames (by the window 62 %%, 100 %% with the bars, scrolled, 67 %%, 33 %%, a BMP and a JPEG in the '
+    print('viewcheck: %d frames (by the window 62 %%, 100 %% with the bars, scrolled, 67 %%, 33 %%, a BMP (bottom up, reduced) and a JPEG in the '
           'middle, not a picture, after a stopped load) the same as drawn here, pixel by pixel' % len(want))
 
 

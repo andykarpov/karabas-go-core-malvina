@@ -50,6 +50,7 @@ mutant "averages not rounded"                's|uint32_t c = mul16u(xcnt\[x\], r
 mutant "divided: not rounded"                's|outb\[x\] = (uint16_t)(div16((a\[0\] >> 11) + h, c) << 11|outb[x] = (uint16_t)(div16((a[0] >> 11), c) << 11|'
 mutant "shifted: the rows not counted"       's|uint8_t k = (uint8_t)(xsh\[x\] + rsh);|uint8_t k = (uint8_t)xsh[x];|'
 mutant "green: a field off"                  's|q\[1\] += v \& 0x07E0;|q[1] += v \& 0x07C0;|'
+mutant "bottom up: reduced before its rows"   's|	if (y0 <= L.top \&\& y1 > L.top) L.top = y1;|	L.top = y1;|'
 mutant "fit's height not rounded"            's/dh = (uint32_t)(((uint64_t)ih \* (uint32_t)mw + iw \/ 2) \/ iw);/dh = (uint32_t)(((uint64_t)ih * (uint32_t)mw) \/ iw);/'
 mutant "the picture not in the middle"       's/int32_t x = (int32_t)dw <= aw ? (aw - (int32_t)dw) \/ 2 : 0,/int32_t x = 0,/'
 mutant "no bars"                             's/if (!hbar \&\& (int32_t)dw > aw) { hbar = 1; ah -= BAR; }/(void)0;/'

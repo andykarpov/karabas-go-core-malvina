@@ -136,16 +136,17 @@ static struct {
 	char path[300];
 	volatile int cancel, done;
 	mv_surface_t *volatile s;       /* the surface being filled (the band callback's), rows < y1 done */
-	volatile uint32_t y1;
+	volatile uint32_t top, rows;    /* rows done from row 0 on (a BMP comes bottom up: 0 till its end); rows done */
 	mv_surface_t *result;
 	int32_t err;
 	mv_tid_t tid;
 } L;
 static int32_t on_band(void *arg, mv_surface_t *s, uint32_t y0, uint32_t y1)
 {
-	(void)arg; (void)y0;
+	(void)arg;
 	L.s = s;
-	L.y1 = y1;
+	if (y0 <= L.top && y1 > L.top) L.top = y1;
+	L.rows += y1 - y0;
 	return L.cancel;
 }
 static int32_t loader(void *arg)        /* its surface is the process's (correction 66): it outlives the loader */
@@ -370,7 +371,7 @@ static void draw_line(void)
 			snprintf(l, sizeof l, T(10, "%s — %lu × %lu, %s · %ld of %ld"), names[cur], (unsigned long)info.w, (unsigned long)info.h, sz, (long)cur + 1, (long)nn);
 		else snprintf(l, sizeof l, T(11, "%s — %s · %ld of %ld"), names[cur], sz, (long)cur + 1, (long)nn);
 	} else snprintf(l, sizeof l, "%s", T(12, "Open a picture in Files"));
-	if (loading) snprintf(r, sizeof r, T(13, "Loading… %lu %%"), (unsigned long)(ih ? (uint64_t)L.y1 * 100 / ih : 0));
+	if (loading) snprintf(r, sizeof r, T(13, "Loading… %lu %%"), (unsigned long)(ih ? (uint64_t)L.rows * 100 / ih : 0));
 	else if (err) {
 		static const char *const kn[] = { "", "BMP", "PNG", "JPEG" };
 		if (err == MV_ENOSYS) snprintf(r, sizeof r, T(14, "This %s cannot be shown"), kn[info.kind < 4 ? info.kind : 0]);
@@ -421,7 +422,7 @@ static void show(int32_t k)             /* the folder's picture k: loading start
 	path_of(k, L.path, sizeof L.path);
 	info.size = sizeof info;
 	mv_image_info(L.path, &info);
-	L.cancel = 0; L.done = 0; L.s = 0; L.y1 = 0; L.result = 0; L.err = 0;
+	L.cancel = 0; L.done = 0; L.s = 0; L.top = 0; L.rows = 0; L.result = 0; L.err = 0;
 	struct mv_spawn sp = { sizeof sp, loader, 0, 32768, MV_PRI_NORMAL - 1, { 0 }, "view load" };
 	L.tid = mv_task_spawn(&sp);
 	if (L.tid < 0) { L.tid = 0; err = MV_ENOMEM; redraw(); return; }
@@ -436,7 +437,7 @@ static void open_path(const char *p)
 }
 static void step(int32_t d) { if (nn > 0 && cur >= 0) { int32_t k = cur + d; if (k >= 0 && k < nn && k != cur) show(k); } }
 
-static uint32_t red_target(void) { return loading ? (L.y1 < ih ? L.y1 : ih) : ih; }
+static uint32_t red_target(void) { return loading ? (L.top < ih ? L.top : ih) : ih; }   /* the rows ready from row 0 */
 static int red_pending(void) { return disp && img && red_y < red_target(); }
 static uint64_t red_shown, polled;
 static void red_step(void)              /* a part of the zoom (~40000 pixels of the picture, ~0.1 s): the window answers */
