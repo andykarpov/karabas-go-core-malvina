@@ -4,13 +4,15 @@
 # and Рисовалка pinned; Часы not, to pin by the menu) + /System/Apps.mvx ("Все программы…"). Checked once on the emulator (boots, the terminal opens).
 # О6.2: + /Programs/Files.mvx (pinned first) and files to try it on (Documents: a text, a Lua and a sh script, a folder
 # with a folder, a 1 MB file for «Копирование»).
+# О7.3: + /Programs/View.mvx («Просмотр», Files opens pictures with it) and Documents/Картинки (a screen 1024 x 640 as
+# PNG, JPEG and BMP).
 # -> build/o6board/
 set -e
 SDK=$(cd "$(dirname "$0")/../.." && pwd)
 B=$(cd "$SDK/../build" && pwd)
 OUT=$B/o6board
 EMU=$SDK/../src/emu/build/malvina-emu
-make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" "$B/sdk/o4/settings.mvx" >/dev/null
+make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" "$B/sdk/o4/settings.mvx" "$B/sdk/o4/view.mvx" >/dev/null
 export MTOOLS_SKIP_CHECK=1
 img=$OUT/malvina_o6demo.img
 rm -f -- "$img"
@@ -23,6 +25,7 @@ mcopy -i "$img" "$B/sdk/o4/icon_clock.mvx" ::Programs/Clock.mvx
 mcopy -i "$img" "$B/sdk/o4/apps.mvx" ::System/Apps.mvx
 mcopy -i "$img" "$B/sdk/o4/files.mvx" ::Programs/Files.mvx
 mcopy -i "$img" "$B/sdk/o4/settings.mvx" ::Programs/Settings.mvx   # О6.3 «Настройки» (pinned after Paint)
+mcopy -i "$img" "$B/sdk/o4/view.mvx" ::Programs/View.mvx           # О7.3 «Просмотр»
 mcopy -i "$img" "$SDK/os/locale/keymaps/UA.kmap" ::System/Keymaps/   # О6.3 (RU: in o5term's disk)
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
@@ -33,6 +36,15 @@ printf 'echo "Привет из sh"\nls\n' > "$T/d/Documents/demo.sh"
 printf 'один\n' > "$T/d/Documents/Папка/один.txt"
 printf 'два\n' > "$T/d/Documents/Папка/Внутри/два.txt"
 head -c 1048576 /dev/zero | tr '\0' 'M' > "$T/d/Documents/big.bin"
+mkdir -p "$T/d/Documents/Картинки"
+python3 - "$SDK/../docs/sketches/o7-media.png" "$T/d/Documents/Картинки" <<'PY'
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert('RGB').crop((0, 40, 1024, 680))
+im.save(sys.argv[2] + '/экран.png', optimize=True)
+im.save(sys.argv[2] + '/экран.jpg', quality=85)
+im.save(sys.argv[2] + '/экран.bmp')
+PY
 mcopy -s -i "$img" "$T/d/Documents" ::
 mtype -i "$img" ::lua.mvx > "$T/lua.mvx"                  # Files opens .lua with /disk/System/Bin/lua.mvx
 mcopy -i "$img" "$T/lua.mvx" ::System/Bin/lua.mvx

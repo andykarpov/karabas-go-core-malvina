@@ -2,7 +2,8 @@
  * case: "L <n> <file> <format> <max_w> <max_h> <stop after k bands, 0: never> <ex: 1, the plain slot: 0>" or
  * "I <n> <file>". A load writes /disk/out/<n>.raw (w, h big-endian 32 bit, then the pixels) and prints
  * "CASE n err w h bands: y0-y1 ..."; "INFO n err kind w h bits flags". imgcheck.py compares them with its own decode,
- * point by point. "cost:" lines: the load's time. */
+ * point by point. "cost:" lines: the load's time. Then correction 66: a surface made by a thread outlives it, one made by
+ * the first task is freed by a thread. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -61,6 +62,21 @@ static int save(const char *n, mv_surface_t *s)
 }
 
 static char cases[8192];
+static mv_surface_t *made;              /* correction 66: a surface is its process's, not its task's */
+static int32_t maker(void *a) { (void)a; made = mv_surface_new(64, 32, MV_FMT_RGB565, MV_SURF_CLEAR); return 0; }
+static int32_t freer(void *a) { mv_surface_free(a); return 0; }
+static void thread(int32_t (*f)(void *), void *a)
+{
+	struct mv_spawn sp = { sizeof sp, f, a, 0, MV_PRI_NORMAL, { 0 }, "o7img thread" };
+	mv_tid_t t = mv_task_spawn(&sp);
+	if (t > 0) mv_task_wait(t, 0, MV_FOREVER);
+}
+static uint32_t vram_free(void)
+{
+	struct mv_mem_info m = { sizeof m, 0, 0, 0, 0, 0, 0 };
+	mv_mem_info(&m);
+	return m.vram_free;
+}
 
 int32_t k_init_task(void *arg)
 {
@@ -107,6 +123,16 @@ int32_t k_init_task(void *arg)
 		if (!e) break;
 		l = e + 1;
 	}
+	uint32_t v0 = vram_free();              /* correction 66 */
+	thread(maker, 0);
+	check("a thread's surface, the thread ended: its video memory kept", (long)(v0 - vram_free()), 64 * 32 * 2);
+	struct mv_surface_info si = { sizeof si, 0, 0, 0, 0, 0 };
+	check("  its record kept", made && mv_surface_info(made, &si) == 0 && si.w == 64, 1);
+	mv_surface_free(made);                  /* "mv_free: ... is not a block" were its record the thread's */
+	check("  freed by another task of the process: the video memory back", (long)vram_free(), (long)v0);
+	made = mv_surface_new(64, 32, MV_FMT_RGB565, 0);
+	thread(freer, made);
+	check("this task's surface freed by a thread: the video memory back", (long)vram_free(), (long)v0);
 	mv_mem_info(&m1);
 	check("the video memory back", m1.vram_free, m0.vram_free);
 	check("the heap back", m1.sram_free, m0.sram_free);

@@ -374,7 +374,7 @@ static int32_t c_valloc(uint32_t *a, struct k_task *c)       /* (size, flags) */
 			for (int j = nvb; j > i; j--) vb[j] = vb[j - 1];
 			vb[i].addr = x;
 			vb[i].size = size;
-			vb[i].owner = c->id;
+			vb[i].owner = (a[1] & MV_VRAM_PROCESS) ? c->process : c->id;   /* correction 66 */
 			nvb++;
 			return (int32_t)x;
 		}
@@ -393,7 +393,7 @@ static int32_t c_vfree(uint32_t *a, struct k_task *c)
 {
 	for (int i = 0; i < nvb; i++)
 		if (vb[i].addr == a[0]) {
-			if (vb[i].owner != c->id) return MV_EPERM;
+			if (vb[i].owner != c->id && vb[i].owner != c->process) return MV_EPERM;   /* its own, its process's */
 			vdrop(i);
 			return 0;
 		}

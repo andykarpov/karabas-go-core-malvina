@@ -1517,7 +1517,8 @@ static void key_text(const struct mitem *it, char *s)   /* "Ctrl+Shift+Z" */
 		{ 0x28, "Enter" }, { 0x29, "Esc" }, { 0x2A, "BkSp" }, { 0x2B, "Tab" }, { 0x2C, "Space" }, { 0x2D, "-" },
 		{ 0x2E, "=" }, { 0x2F, "[" }, { 0x30, "]" }, { 0x33, ";" }, { 0x34, "'" }, { 0x36, "," }, { 0x37, "." },
 		{ 0x38, "/" }, { 0x49, "Ins" }, { 0x4A, "Home" }, { 0x4B, "PgUp" }, { 0x4C, "Del" }, { 0x4D, "End" }, { 0x4E, "PgDn" },
-		{ 0x4F, "Right" }, { 0x50, "Left" }, { 0x51, "Down" }, { 0x52, "Up" } };   /* words: the font's arrows are too small */
+		{ 0x4F, "Right" }, { 0x50, "Left" }, { 0x51, "Down" }, { 0x52, "Up" },   /* words: the font's arrows are too small */
+		{ 0x56, "\xE2\x88\x92" }, { 0x57, "+" } };   /* the keypad's − and + (О7.3 «Просмотр»: Крупнее, Мельче) */
 	int n = 0;
 	s[0] = 0;
 	if (!it->key) return;
