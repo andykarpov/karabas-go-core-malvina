@@ -127,6 +127,7 @@ check: all $(EMU)
 	@$(MAKE) -s o7play
 	@$(MAKE) -s o7set
 	@$(MAKE) -s o7vol
+	@$(MAKE) -s o8mvp
 	@$(MAKE) -s o5pipe
 	@$(MAKE) -s o5pty
 	@$(MAKE) -s o5vt
@@ -1455,3 +1456,9 @@ $(KB)/o6clock.mvx: tests/o6clock/clockmain.c $(KOBJ) $(KHDR) ld/mvx.ld
 o6clock: $(KB)/o6clock.mvx $(EMU)
 	@tests/o6clock/run.sh $(KB) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" "$(KOBJ) $(KB)/clockmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6clock
+
+# О8.1 o8mvp: MVP1 pictures (os/pics: the boot screen, the wallpaper; docs/sketches/o8_boot.py --mvp os/pics), os/gfx/mvp.c
+# on the PC with ASan against the packer (tools/mvp.py), broken files, mutants
+o8mvp: tests/o8mvp/run.sh tests/o8mvp/mvptest.c os/gfx/mvp.c os/gfx/mvp.h tools/mvp.py $(wildcard os/pics/*.mvp)
+	@tests/o8mvp/run.sh $(B)
+.PHONY: o8mvp
