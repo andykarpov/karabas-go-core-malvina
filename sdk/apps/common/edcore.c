@@ -467,10 +467,13 @@ static int key1(struct ed *e, uint32_t k, int32_t h)
 		        : (u[0] = (char)(0xF0 | b >> 18), u[1] = (char)(0x80 | (b >> 12 & 63)), u[2] = (char)(0x80 | (b >> 6 & 63)), u[3] = (char)(0x80 | (b & 63)), 4);
 		int32_t a1, b1, a2, b2;
 		if (!e->typing || ed_sel(e, &a1, &b1, &a2, &b2) || b == ' ') e->gid++;   /* a word a group */
+		if (e->over && !e->kept && !ed_sel(e, &a1, &b1, &a2, &b2) && e->x < e->l[e->y].n)   /* replace: the next one out */
+			if (del_range(e, e->y, e->x, e->y, next_x(e, e->y, e->x))) return 1;
 		insert1(e, u, n);
 		e->typing = 1;
 		return 1;
 	}
+	if (b == K_INS && !m) { e->over = !e->over; e->typing = 0; return 1; }
 	if (b == K_TAB && !m) { e->gid++; insert1(e, "\t", 1); e->typing = 0; return 1; }
 	e->typing = 0;
 	if (m == K_CTRL) switch (b) {

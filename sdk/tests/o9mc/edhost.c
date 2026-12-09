@@ -322,6 +322,15 @@ int main(void)
 	eqs("BS, Del: by characters", text(&E), "у");
 	ed_key(&E, 0x416, 20); ed_key(&E, 0x1F600, 20);
 	eqs("typed: Ж and a 4-byte character", text(&E), "Ж\xF0\x9F\x98\x80у");
+	{ const char *t = "Жук"; ed_load(&E, t, (int32_t)strlen(t)); }
+	ed_key(&E, K_INS, 20); ed_key(&E, 'M', 20); ed_key(&E, 0x451, 20); ed_key(&E, K_END, 20); ed_key(&E, '!', 20);
+	eqs("Ins: replace (by characters; at the end: added)", text(&E), "Mёк!");
+	ed_key(&E, K_CTRL | 'z', 20);
+	eqs("  an undo: the \"!\" out (after a move: a new group)", text(&E), "Mёк");
+	ed_key(&E, K_CTRL | 'z', 20);
+	eqs("  another: the word as before", text(&E), "Жук");
+	ed_key(&E, K_INS, 20); ed_key(&E, K_HOME, 20); ed_key(&E, 'a', 20);
+	eqs("  Ins again: insert", text(&E), "aЖук");
 
 	{ const char *t = "Мама мыла раму.\nМАМА!"; ed_load(&E, t, (int32_t)strlen(t)); }
 	eq("find (case folded, Cyrillic)", ed_find(&E, "мама", 1) && E.y == 0 && E.x == (int32_t)strlen("Мама") && E.ax == 0, 1);

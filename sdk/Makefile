@@ -789,7 +789,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := os/wm/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := os/wm/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/LiberationSans-13.mvf $(O4)/badfonts
@@ -1425,7 +1425,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck
@@ -1504,6 +1504,23 @@ $(O9)/mc.mvx: $(MCSRC) $(MCAPP)/scr.h $(MCAPP)/keys.h $(MCAPP)/dlg.h $(COMMONAPP
 	$(O2LD) -o $(O9)/mc.elf $(OP)/crt0.o $(addprefix $(O9)/mc/,$(notdir $(MCSRC:.c=.o))) $(O9)/mc/mvx2info.o $(OPIMP) $(KB)/locale_imports.ld
 	python3 tools/mkmvx2.py $(O9)/mc.elf $@ --name mc --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp >/dev/null
 mcmvx: $(O9)/mc.mvx
+# О9.6 edit.mvx: the console text editor (apps/edit; the editors' core apps/common/edcore.c, Commander's screen)
+EDAPP := apps/edit
+EDSRC := $(EDAPP)/edit.c $(COMMONAPP)/edcore.c $(MCAPP)/scr.c $(MCAPP)/keys.c $(MCAPP)/dlg.c
+$(O9)/edit.mvx: $(EDSRC) $(COMMONAPP)/edcore.h $(MCAPP)/scr.h $(MCAPP)/keys.h $(MCAPP)/dlg.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O9)/edit
+	for f in $(EDSRC); do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MCAPP) -iquote $(COMMONAPP) -c -o $(O9)/edit/$$(basename $$f .c).o $$f || exit 1; done
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O9)/edit/mvx2info.o os/exec/mvx2info.c
+	$(O2LD) -o $(O9)/edit.elf $(OP)/crt0.o $(addprefix $(O9)/edit/,$(notdir $(EDSRC:.c=.o))) $(O9)/edit/mvx2info.o $(OPIMP) $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(O9)/edit.elf $@ --name edit --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp >/dev/null
+editmvx: $(O9)/edit.mvx
+.PHONY: editmvx
+# edit-mut: edit.mvx from ED_SRC (a broken edit.c) into ED_OUT.mvx, the other objects as built (tests/o9mc/run.sh)
+edit-mut: $(O9)/edit.mvx
+	$(CC) $(OSCFLAGS) -Wno-error -w -Ios/include -I$(KB) -iquote $(MCAPP) -iquote $(COMMONAPP) -c -o $(ED_OUT).o $(ED_SRC)
+	$(O2LD) -o $(ED_OUT).elf $(OP)/crt0.o $(ED_OUT).o $(addprefix $(O9)/edit/,$(filter-out edit.o,$(notdir $(EDSRC:.c=.o)))) $(O9)/edit/mvx2info.o $(OPIMP) $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(ED_OUT).elf $(ED_OUT).mvx --name edit --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: edit-mut
 .PHONY: mcmvx
 # mc-mut: mc.mvx from MC_SRC (a broken mc.c) into MC_OUT.mvx, the other objects as built (tests/o9mc/run.sh)
 mc-mut: $(O9)/mc.mvx
@@ -1519,7 +1536,7 @@ $(O9)/o9mc.mvx: $(O9MS)/mcmain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) 
 	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O9)/blobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(O9)/o9mc.elf $(KOBJ) $(O9)/mcmain.o $(O9)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O9)/o9mc.elf $@ --cross $(CROSS) >/dev/null
-o9mc: $(O9)/o9mc.mvx $(O9)/mc.mvx $(O5M)/disk.img $(O3)/sd2a.img $(EMU) $(O9MS)/mccheck.py $(O9MS)/run.sh
+o9mc: $(O9)/o9mc.mvx $(O9)/mc.mvx $(O9)/edit.mvx $(O5M)/disk.img $(O3)/sd2a.img $(EMU) $(O9MS)/mccheck.py $(O9MS)/run.sh
 	@$(O9MS)/run.sh $(O9) $(EMU) $(O5M)/disk.img $(O9)/mc.mvx "$(MAKE) -s -C $(CURDIR) mc-mut" $(O3)/sd2a.img
 .PHONY: o9mc
 

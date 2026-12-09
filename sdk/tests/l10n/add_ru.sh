@@ -9,7 +9,7 @@ export MTOOLS_SKIP_CHECK=1
 mmd -i "$IMG" ::System 2>/dev/null || true
 mmd -i "$IMG" ::System/Locale 2>/dev/null || true
 mmd -i "$IMG" ::System/Locale/ru 2>/dev/null || true
-for c in wm:os/wm commander:apps/mc settings:apps/settings files:apps/files terminal:apps/term apps:apps/apps view:apps/view play:apps/play; do
+for c in wm:os/wm commander:apps/mc editor:apps/edit settings:apps/settings files:apps/files terminal:apps/term apps:apps/apps view:apps/view play:apps/play; do
 	f=$SDK/${c#*:}/ru.cat
 	[ -f "$f" ] && mcopy -o -i "$IMG" "$f" "::System/Locale/ru/${c%%:*}.cat"
 done

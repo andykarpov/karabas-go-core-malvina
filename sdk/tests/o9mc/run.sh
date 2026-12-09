@@ -1,7 +1,7 @@
 #!/bin/bash
 # О9.4 o9mc: Malvina Commander in the terminal in the emulator (tests/o9mc/mcmain.c): the checks, the frames against
 # ref/ (mccheck.py; O9MC_UPDATE=1 O9MC_NO_MUTANTS=1 make o9mc: written, after a look), then the same with broken
-# copies of apps/mc/mc.c (each must fail).
+# copies of apps/mc/mc.c and apps/edit/edit.c (each must fail).
 #   run.sh <build dir> <emulator> <o5term disk.img> <mc.mvx> "<make for a mutant: MC_SRC=... MC_OUT=...>" <card image>
 set -e
 O9=$1; EMU=$2; IMG=$3; MC=$4; MKMUT=$5; CARD=$6
@@ -15,11 +15,12 @@ export MTOOLS_SKIP_CHECK=1
 passes() {   # $1 = mc.mvx, $2 = the output
 	cp "$IMG" "$T/disk.img"; cp "$CARD" "$T/sd2a.img"
 	mcopy -o -i "$T/disk.img" "$1" ::System/Bin/mc.mvx
+	mcopy -o -i "$T/disk.img" "${EDMVX:-$O9/edit.mvx}" ::System/Bin/edit.mvx
 	rm -f -- "$T"/m*_000.png
 	(cd "$T" && timeout "${O9_TIMEOUT:-180}" "$EMU" --load "$O9/o9mc.mvx" --disk "$T/disk.img" --sd2 none --sd2-alt "$T/sd2a.img" --frames 6000 --quiet --debug-fifo 8 > "$2" 2>&1) || true
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|CRASH' "$2" && [ "$(grep -c '^O9MC END' "$2")" = 1 ] \
 		&& grep -qx 'O9MC END 0 WRONG' "$2" && grep -qx 'KERNEL HALT 0' "$2" \
-		&& python3 "$HERE/mccheck.py" "$2" "$T" "$HERE/ref" 15 $UPDATE > "$O9/mc_check.txt" 2>&1
+		&& python3 "$HERE/mccheck.py" "$2" "$T" "$HERE/ref" 19 $UPDATE > "$O9/mc_check.txt" 2>&1
 }
 
 mkdir -p "$HERE/ref"
@@ -30,11 +31,12 @@ if ! passes "$MC" "$O9/mc_out.txt"; then
 fi
 grep -c ' ok$' "$O9/mc_out.txt" | sed 's/^/o9mc: /; s/$/ checks ok/'
 grep '^cost:\|^memory:' "$O9/mc_out.txt" | sed 's/^/o9mc: /'
-for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do cp "$T/m${k}_000.png" "$O9/mc_m$k.png"; done
-echo "o9mc: frames to look at: $O9/mc_m1.png .. mc_m15.png"
+for k in $(seq 1 19); do cp "$T/m${k}_000.png" "$O9/mc_m$k.png"; done
+echo "o9mc: frames to look at: $O9/mc_m1.png .. mc_m19.png"
 sed 's/^mccheck/o9mc/' "$O9/mc_check.txt"
 
 [ -n "$O9MC_NO_MUTANTS" ] && exit 0
+[ -n "$UPDATE" ] && { echo "o9mc: the references written: no mutants (they would write theirs)"; exit 0; }
 n=0
 mutant() {   # $1 = what, $2 = sed script on mc.c
 	sed "$2" "$SRC/mc.c" > "$T/mc.c"
@@ -69,4 +71,16 @@ mutant "the copy not stopped by Esc"      's/	case D_PROG: cp_cancel(); job_end(
 mutant "F6 of one: no new name"           's/		if (!O.move || O.n != 1) { err_show/		if (1) { err_show/'
 mutant "F7: the name not checked"         's/	int32_t r = !name_ok(name) ? MV_EINVAL : /	int32_t r = /'
 mutant "the target panel not read again"  's/		load(p, !strcmp(p->path, where) \&\& r >= 0 ? top : 0);/		if (i == O.side) load(p, 0);/'
+mutant "F4: no editor"                    's/	case K_F4: edit_ent(); break;/	case K_F4: break;/'
+emutant() {  # $1 = what, $2 = sed script on edit.c
+	sed "$2" "$HERE/../../apps/edit/edit.c" > "$T/edit.c"
+	cmp -s "$HERE/../../apps/edit/edit.c" "$T/edit.c" && { echo "o9mc: mutation '$1' changed nothing"; exit 1; }
+	${MKMUT/mc-mut/edit-mut} ED_SRC="$T/edit.c" ED_OUT="$T/e" > "$T/mk.txt" 2>&1 || { cat "$T/mk.txt"; echo "o9mc: mutation '$1' not built"; exit 1; }
+	if EDMVX="$T/e.mvx" passes "$MC" "$T/out.txt"; then echo "o9mc: mutation '$1' NOT caught"; exit 1; fi
+	n=$((n + 1))
+}
+emutant "edit: Ctrl+C a break"            's/	tty_set(0);  /	tty_set(MV_TTY_SIGNALS);  /'
+emutant "edit: changed, out unasked"      's/	if (!E.changed) { quit = 1; return; }/	{ quit = 1; return; }/'
+emutant "edit: Don't save saves"          's/		else if (r == 1) quit = 1;/		else if (r == 1) save_now(1);/'
+emutant "edit: Shift+F7 nothing"          's/	case K_F7 | K_SHIFT: if (what\[0\]) find_next(); else ask_find(); return;/	case K_F7 | K_SHIFT: return;/'
 echo "o9mc: $n mutants caught"

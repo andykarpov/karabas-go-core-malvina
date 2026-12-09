@@ -1,7 +1,7 @@
 /* О9.4 o9mc, the first task of the OS image: fs, wm and the desktop, then Malvina Commander (/System/Bin/mc.mvx) in
  * the terminal (/disk/term.mvx) on a tree of its own with fixed times (/disk/T): the frames (MCSHOT, against ref/ by
  * mccheck.py), the cost of a key, the command line, cd, Ctrl+O, a new size, F10; then mc from the shell, on an empty
- * /ram, F10 back to the shell's prompt; nothing left. */
+ * /ram, F10 back to the shell's prompt; nothing left. О9.5: the operations F5-F8; О9.6: F4, the console editor. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -66,6 +66,16 @@ static const char *slurp(const char *path)    /* a file as a string ("" none), t
 	mv_close(f);
 	fb[n > 0 ? n : 0] = 0;
 	mv_unlink(path);
+	return fb;
+}
+static const char *slurp_keep(const char *path)   /* a file as a string, kept */
+{
+	fb[0] = 0;
+	int32_t f = mv_open(path, MV_O_RDONLY, 0);
+	if (f < 0) return fb;
+	int32_t n = mv_read(f, fb, sizeof fb - 1);
+	mv_close(f);
+	fb[n > 0 ? n : 0] = 0;
 	return fb;
 }
 static void check_s(const char *what, const char *got, const char *want)
@@ -326,6 +336,51 @@ int32_t k_init_task(void *arg)
 	check("  copied whole", st.bytes == 1048576, 1);
 	keys("EMU KEYS 67 67u\n");
 	check("F10: mc ends", ends(t, 3000000), 0);
+
+	/* 9. О9.6 the console editor (o9-mc.png A9): F4 in mc /ram /disk/T on note.txt (/ram: Programs, big2.bin,
+	 * note.txt, readme.txt); a line added to, found, Shift+F7, a line copied to the end, F10: saved */
+	const char *note = "print(\"Привет из Lua!\")\nfor i = 1, 3 do\n  print(i * 10)\nend\n";
+	int32_t f = mv_open("/ram/note.txt", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0);
+	mv_write(f, note, (uint32_t)strlen(note));
+	mv_close(f);
+	mv_utime("/ram/note.txt", T0);
+	t = term_of("/disk/System/Bin/mc.mvx", "/ram", "/disk/T");
+	mv_sleep_us(2000000);
+	keys("EMU KEYS 74 74u 81 81u 81 81u\n");               /* note.txt */
+	keys("EMU KEYS 61 61u\n");                              /* F4 */
+	mv_sleep_us(1500000);
+	keys("EMU KEYS 81 81u 81 81u 77 77u\n");               /* line 3, End */
+	type(" -- x10");
+	shot("m16");                                            /* A9: "*", line 3 col 23 */
+	keys("EMU KEYS 64 64u\n");                              /* F7 */
+	type("print");
+	shot("m17");                                            /* the search's question */
+	keys("EMU KEYS 40 40u\n");                              /* round: line 1 */
+	keys("EMU KEYS 225 64 64u 225u\n");                     /* Shift+F7: line 3 */
+	keys("EMU KEYS 74 74u 225 77 77u 225u\n");              /* Home, Shift+End: line 3 selected */
+	shot("m18");
+	keys("EMU KEYS 224 6 6u 224u 224 77 77u 224u 224 25 25u 224u\n");   /* Ctrl+C, Ctrl+End, Ctrl+V */
+	keys("EMU KEYS 67 67u\n");                              /* F10: changed, asked */
+	shot("m19");
+	keys("EMU KEYS 40 40u\n");                              /* Enter: Save */
+	mv_sleep_us(800000);
+	check_s("edit: F4, typed, found, copied, F10 Enter: saved", slurp_keep("/ram/note.txt"),
+	        "print(\"Привет из Lua!\")\nfor i = 1, 3 do\n  print(i * 10) -- x10\nend\n  print(i * 10) -- x10");
+	keys("EMU KEYS 61 61u\n");                              /* F4 again: z, Esc, Right (Don't save), Enter */
+	mv_sleep_us(1500000);
+	type("z");
+	keys("EMU KEYS 41 41u\n");
+	keys("EMU KEYS 79 79u 40 40u\n");
+	mv_sleep_us(600000);
+	check_s("  again, typed, Esc, Don't save: the file as saved", slurp_keep("/ram/note.txt"),
+	        "print(\"Привет из Lua!\")\nfor i = 1, 3 do\n  print(i * 10) -- x10\nend\n  print(i * 10) -- x10");
+	type("ls /ram > /ram/ls.txt\n");                         /* mc is back (its command line works) */
+	mv_sleep_us(1200000);
+	check("  mc back after edit", strstr(slurp("/ram/ls.txt"), "note.txt") != 0, 1);
+	keys("EMU KEYS 67 67u\n");
+	check("F10: mc ends", ends(t, 3000000), 0);
+	mv_sleep_us(100000);
+	check("  nothing left", in_use(), 0);
 	say("O9MC END %d WRONG\n", bad);
 	__mv_wm_quit(0);
 	__mv_fs_quit();

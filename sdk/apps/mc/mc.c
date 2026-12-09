@@ -6,6 +6,7 @@
  * Tab, Ins (selected: yellow, their sum on the panel), Ctrl+R (read again), Ctrl+F3..F6 (the sort), the command
  * line (sh -c on the terminal's main screen, the panels away while it runs; "cd <path>" here), Ctrl+O (the panels
  * away: the terminal as it is), a new size (MV_SIG_WINCH), F10 (out: the terminal's screen back as it was).
+ * О9.5: F5-F8 (dlg.c); О9.6: F4 runs the console editor edit.mvx (apps/edit).
  * The texts: English, the catalog "commander" (ru: apps/mc/ru.cat). */
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,6 +25,7 @@
 mv_catalog_t *l10n_cat;
 #define SH "/disk/System/Bin/sh.mvx"
 #define LUA "/disk/System/Bin/lua.mvx"
+#define EDIT "/disk/System/Bin/edit.mvx"
 
 /* look A (o9-mc.png): the terminal's 16 colours */
 enum { C_FR = 6, C_DIR = 15, C_EXE = 10, C_CBG = 4, C_CFG = 0, C_SEL = 11, C_HEAD = 11, C_INFO = 8, C_TEXT = 7,
@@ -515,6 +517,15 @@ static void open_ent(void)
 	struct mv_exec ex = { sizeof ex, a[0], a, 0, p->path, { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 	mv_exec(&ex);
 }
+static void edit_ent(void)              /* F4: the console editor (О9.6) on the terminal's main screen */
+{
+	struct panel *p = &pan[act];
+	if (p->cur < 0 || p->cur >= p->n || p->e[p->cur].dir) return;
+	char path[FPATH];
+	if (!join(path, p->path, nm(p, &p->e[p->cur]))) return;
+	const char *a[] = { EDIT, path, 0 };
+	run_argv(a, p->path, 0);
+}
 static void panels_away(void)           /* Ctrl+O: the terminal as it is until a key */
 {
 	outs("\033[0m\033[?1049l\033[?25h");
@@ -894,6 +905,7 @@ static void key(void *ctx, uint32_t k)
 	case K_HOME: p->cur = 0; break;
 	case K_END: move(p, p->n); break;
 	case K_ESC: le_set(&cmdl, "", 0); break;
+	case K_F4: edit_ent(); break;
 	case K_F5: op_copy(0); break;
 	case K_F6: op_copy(1); break;
 	case K_F7: op_mkdir(); break;

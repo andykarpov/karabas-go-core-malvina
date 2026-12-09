@@ -24,6 +24,7 @@ struct ed {
 	int32_t gid;                    /* the group of the next change (Ctrl+Z undoes a group) */
 	int typing;                     /* the last change was a character typed: the next one joins its group */
 	int mark;                       /* F3: the moves select */
+	int over;                       /* Ins: a character typed replaces the one at the cursor */
 	int kept;                       /* F3 again: the block (ay, ax)..(by, bx) stays while the cursor goes */
 	int32_t by, bx;
 	char *clip;                     /* the editor's own clipboard */
@@ -44,7 +45,7 @@ int ed_selected(const struct ed *e, int32_t y, int32_t x);      /* byte x of lin
 
 /* keys.h's keys: moves (with Shift: selecting; Ctrl+Left / Right by words, Ctrl+Home / End), characters, Enter (the
  * indent kept), Tab, BS, Del, Ctrl+A all, Ctrl+C / X / V, Ctrl+Z undo, Ctrl+Y redo; F3 the mark on / off (as mcedit),
- * F5 the selection copied to the cursor, F6 moved there, F8 deleted (the block kept by F3 F3 stays as the cursor
+ * Ins insert / replace, F5 the selection copied to the cursor, F6 moved there, F8 deleted (the block kept by F3 F3 stays as the cursor
  * moves; a change elsewhere unkeeps it). h: the view's lines (PgUp / PgDn).
  * 1: taken, 0: not the editor's key. */
 int ed_key(struct ed *e, uint32_t k, int32_t h);
