@@ -138,6 +138,8 @@ int main(void)
 	kd_timeout(&D, put, 0);
 	eq("  the second on the timeout", ngot == 1 && got[0] == K_ESC, 1);
 	eq("Enter Tab BS Ctrl+A", keys("\r\t\x7f\x01") == 4 && got[0] == K_ENTER && got[1] == K_TAB && got[2] == K_BS && got[3] == (K_CTRL | 'a'), 1);
+	eq("Ctrl+H: not BS", keys("\x08") == 1 && got[0] == (K_CTRL | 'h'), 1);
+	eq("Ctrl+1 Ctrl+2 (ESC [ 27 ; 5 ; c ~)", keys("\033[27;5;49~\033[27;5;50~") == 2 && got[0] == (K_CTRL | '1') && got[1] == (K_CTRL | '2'), 1);
 	eq("UTF-8 Ж ё", keys("Жё") == 2 && got[0] == 0x416 && got[1] == 0x451, 1);
 	eq("broken UTF-8, then a", keys("\xD0" "a") == 2 && got[0] == 0xFFFD && got[1] == 'a', 1);
 	eq("a long parameter: no harm", keys("\033[999999999999~") == 1 && got[0] == K_UNKNOWN, 1);

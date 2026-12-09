@@ -23,7 +23,6 @@ struct ent {
 	int64_t mtime;
 };
 
-int name_cmp(const char *a, const char *b);     /* folded: Latin, Cyrillic (ё after е) */
 int kind_of(const char *name, int dir);
 void size_text(char *b, uint32_t n, uint64_t v);
 

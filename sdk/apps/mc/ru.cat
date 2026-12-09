@@ -1,0 +1,73 @@
+# Malvina OS: mc texts in "ru" (tools/catcheck.py --update; over each line its English)
+# Name
+1 Имя
+# Size
+2 Размер
+# Date
+3 Дата
+# UP
+4 ВВЕРХ
+# FOLDER
+5 ПАПКА
+# Selected
+6 Выбрано
+# byte
+7 байт
+# bytes
+8 байта
+# bytes
+9 байт
+# folder
+10 папка
+# No medium
+20 Нет носителя
+# No such folder
+21 Нет такой папки
+# Cannot read the folder
+22 Папку не прочесть
+# not found
+23 не найдена
+# cannot run
+24 не запускается
+# not a terminal
+25 не терминал
+# MB
+30 МБ
+# GB
+31 ГБ
+# %s %s free of %s %s
+32 %s %s свободно из %s %s
+# Help
+40 Помощь
+# Menu
+41 Меню
+# View
+42 Просм
+# Edit
+43 Правка
+# Copy
+44 Копия
+# RenMov
+45 Перен
+# MkFold
+46 Папка
+# Delete
+47 Удал
+# PullDn
+48 МенюП
+# Quit
+49 Выход
+# Left panel
+50 Левая панель
+# Right panel
+51 Правая панель
+# Disk
+52 Диск
+# Memory
+53 Память
+# %s %s of %s
+54 %s %s из %s
+# Alt+F1, without Alt: Ctrl+1
+55 Alt+F1, без Alt — Ctrl+1
+# Alt+F2, without Alt: Ctrl+2
+56 Alt+F2, без Alt — Ctrl+2

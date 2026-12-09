@@ -62,8 +62,8 @@ os_mutant() {   # $1 = what, $2 = source under os/, $3 = sed script: the kernel 
 	n=$((n + 1))
 }
 mutant "folders not first"                files.c 's/if (a->dir != b->dir) return a->dir ? -1 : 1;/(void)0;/'
-mutant "ё not after е"                    files.c 's/if (c == 0x451) c = 0x435 \* 2 + 1;/if (0) c = 0;/'
-mutant "case kept in sorting"             files.c "s/? (c) + 32 : (c))/? (c) : (c))/"
+mutant "ё not after е"                    ../common/ops.c 's/if (c == 0x451) c = 0x435 \* 2 + 1;/if (0) c = 0;/'
+mutant "case kept in sorting"             ../common/ops.c "s/? (c) + 32 : (c))/? (c) : (c))/"
 mutant "sizes in KB rounded down"         files.c 's|((uint32_t)v + 1023) >> 10|(uint32_t)v >> 10|'
 mutant "hidden by the attribute shown"    files.c 's/(n\[0\] != .\.. \&\& !(e->attr \& 6))/(n[0] != 0x2E)/'
 mutant "the selection lost on a sort"     files.c 's/put_rows(sel_of(name));\n}/X/; s/\tsort_show();\n\tput_rows(sel_of(name));/X/; s/^\tput_rows(sel_of(name));$/\tput_rows(-1);/'

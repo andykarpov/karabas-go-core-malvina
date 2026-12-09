@@ -17,7 +17,7 @@ static uint32_t c0(uint8_t c)
 {
 	if (c == '\r' || c == '\n') return K_ENTER;
 	if (c == '\t') return K_TAB;
-	if (c == 0x7F || c == 0x08) return K_BS;
+	if (c == 0x7F) return K_BS;            /* 0x08: Ctrl+H (term sends 0x7F for Backspace) */
 	if (c >= 1 && c <= 26) return K_CTRL | (uint32_t)('a' + c - 1);
 	return K_UNKNOWN;
 }
@@ -71,6 +71,7 @@ void kd_feed(struct kd *d, uint8_t c, void (*put)(void *, uint32_t), void *ctx)
 		if (c == ';') { if (d->np == 0) d->np = 1; if (d->np < 4) d->np++; return; }
 		d->st = 0;
 		if (c == 'Z') { put(ctx, K_TAB | K_SHIFT); return; }
+		if (c == '~' && d->par[0] == 27 && d->np >= 3 && d->par[2] > 0 && d->par[2] < 0x7F) { put(ctx, (uint32_t)d->par[2] | mods(d->par[1])); return; }   /* Ctrl+1 */
 		if (c == '~') { uint32_t k = tilde(d->par[0]); put(ctx, k == K_UNKNOWN ? k : k | mods(d->np > 1 ? d->par[1] : 1)); return; }
 		if (c >= 0x40 && c <= 0x7E) { uint32_t k = final(c); put(ctx, k == K_UNKNOWN ? k : k | mods(d->np > 1 ? d->par[1] : 1)); return; }
 		put(ctx, K_UNKNOWN);

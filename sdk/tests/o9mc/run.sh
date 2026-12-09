@@ -1,0 +1,62 @@
+#!/bin/bash
+# О9.4 o9mc: Malvina Commander in the terminal in the emulator (tests/o9mc/mcmain.c): the checks, the frames against
+# ref/ (mccheck.py; O9MC_UPDATE=1 O9MC_NO_MUTANTS=1 make o9mc: written, after a look), then the same with broken
+# copies of apps/mc/mc.c (each must fail).
+#   run.sh <build dir> <emulator> <o5term disk.img> <mc.mvx> "<make for a mutant: MC_SRC=... MC_OUT=...>" <card image>
+set -e
+O9=$1; EMU=$2; IMG=$3; MC=$4; MKMUT=$5; CARD=$6
+UPDATE=${O9MC_UPDATE:+--update}
+HERE=$(cd "$(dirname "$0")" && pwd)
+SRC=$HERE/../../apps/mc
+T=$(mktemp -d)
+trap 'rm -r -- "${T:?}"' EXIT
+export MTOOLS_SKIP_CHECK=1
+
+passes() {   # $1 = mc.mvx, $2 = the output
+	cp "$IMG" "$T/disk.img"; cp "$CARD" "$T/sd2a.img"
+	mcopy -o -i "$T/disk.img" "$1" ::System/Bin/mc.mvx
+	rm -f -- "$T"/m?_000.png
+	(cd "$T" && timeout "${O9_TIMEOUT:-180}" "$EMU" --load "$O9/o9mc.mvx" --disk "$T/disk.img" --sd2 none --sd2-alt "$T/sd2a.img" --frames 6000 --quiet --debug-fifo 8 > "$2" 2>&1) || true
+	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|CRASH' "$2" && [ "$(grep -c '^O9MC END' "$2")" = 1 ] \
+		&& grep -qx 'O9MC END 0 WRONG' "$2" && grep -qx 'KERNEL HALT 0' "$2" \
+		&& python3 "$HERE/mccheck.py" "$2" "$T" "$HERE/ref" 9 $UPDATE > "$O9/mc_check.txt" 2>&1
+}
+
+mkdir -p "$HERE/ref"
+if ! passes "$MC" "$O9/mc_out.txt"; then
+	grep -v ' ok$' "$O9/mc_out.txt" | grep -v '^EMU ' | tail -30; cat "$O9/mc_check.txt" 2>/dev/null || true
+	mkdir -p "$O9/fail"; cp "$T"/m?_000.png "$O9/fail/" 2>/dev/null || true
+	echo "o9mc: FAILED (frames: $O9/fail)"; exit 1
+fi
+grep -c ' ok$' "$O9/mc_out.txt" | sed 's/^/o9mc: /; s/$/ checks ok/'
+grep '^cost:\|^memory:' "$O9/mc_out.txt" | sed 's/^/o9mc: /'
+for k in 1 2 3 4 5 6 7 8 9; do cp "$T/m${k}_000.png" "$O9/mc_m$k.png"; done
+echo "o9mc: frames to look at: $O9/mc_m1.png .. mc_m9.png"
+sed 's/^mccheck/o9mc/' "$O9/mc_check.txt"
+
+[ -n "$O9MC_NO_MUTANTS" ] && exit 0
+n=0
+mutant() {   # $1 = what, $2 = sed script on mc.c
+	sed "$2" "$SRC/mc.c" > "$T/mc.c"
+	cmp -s "$SRC/mc.c" "$T/mc.c" && { echo "o9mc: mutation '$1' changed nothing"; exit 1; }
+	$MKMUT MC_SRC="$T/mc.c" MC_OUT="$T/m" > "$T/mk.txt" 2>&1 || { cat "$T/mk.txt"; echo "o9mc: mutation '$1' not built"; exit 1; }
+	if passes "$T/m.mvx" "$T/out.txt"; then echo "o9mc: mutation '$1' NOT caught"; exit 1; fi
+	n=$((n + 1))
+}
+mutant "Ins selects nothing"              's/strcmp(nm(p, \&p->e\[p->cur\]), "..")) p->e\[p->cur\].sel ^= 1;/strcmp(nm(p, \&p->e[p->cur]), "..")) (void)0;/'
+mutant "Tab: the same panel"              's/	case K_TAB: act ^= 1; break;/	case K_TAB: break;/'
+mutant "\"..\": the cursor not on the folder" 's/	go_dir(p, to, came\[0\] ? came : 0);/	go_dir(p, to, 0);/'
+mutant "folders not first"                's/	if (a->dir != b->dir) return a->dir ? -1 : 1;/	(void)0;/'
+mutant "by size: as by name"              's/	else if (SP->sort == 3 \&\& !a->dir) r = /	else if (0) r = /'
+mutant "F10: the panels' screen stays"    '/^static void screen_off/,/^}/s/\\033\[?1049l//'
+mutant "a new size not seen"              's/if (s \& MV_SIG_WINCH) { tty_size(\&c, \&r); sc_resize(\&S, c, r); dirty = 1; }/(void)s;/'
+mutant "cd: to the shell"                 's/if (!strncmp(s, "cd", 2) \&\& (s\[2\] == . . || !s\[2\])) {/if (0) {/'
+mutant "the command not in the panel's folder" 's/	run_argv(argv, pan\[act\].path, s);/	run_argv(argv, 0, s);/'
+mutant "End on an empty panel: -1"        's/	case K_END: if (ncmd) ccmd = ncmd; else move(p, p->n); break;/	case K_END: if (ncmd) ccmd = ncmd; else p->cur = p->n - 1; break;/; s/	if (p->cur < 0 || p->cur >= p->n) return;/	if (p->cur >= p->n) return;/; s/if (p->cur >= 0 \&\& p->cur < p->n \&\& strcmp/if (p->cur < p->n \&\& strcmp/'
+mutant "Ctrl+H: the hidden stay"          's/	case .h.: hidden = !hidden; load/	case 0x7FFF: hidden = !hidden; load/'
+mutant "*: nothing"                       's/if (!m \&\& !ncmd \&\& (b == .+. || b == .-. || b == .\*.)) {/if (!m \&\& !ncmd \&\& (b == 0x7FFF)) {/'
+mutant "the space: into the command line" 's/	if (!m \&\& !ncmd \&\& b == . .) b = K_INS;/	(void)0;/'
+mutant "the volumes: always the left"     's/	act = vol.side;\n//; s/	go_dir(\&pan\[vol.side\], v.mount, 0);/	go_dir(\&pan[0], v.mount, 0);/'
+mutant "Alt+F1: no volumes"               's/	if ((m == K_ALT \&\& (b == K_F1 || b == K_F2)) || (m == K_CTRL \&\& (b == .1. || b == .2.))) { vol_open/	if (0) { vol_open/'
+mutant "a medium change not watched"      's/	if ((watch = mv_port_create(0))) mv_volume_watch(watch, WATCH_TYPE);/	(void)0;/'
+echo "o9mc: $n mutants caught"

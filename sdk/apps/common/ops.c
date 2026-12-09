@@ -12,6 +12,40 @@
 
 #define INFO_MAX 65536                  /* .info read whole: 64 KB at most (~500 entries of long paths) */
 
+#define LOWER(c) ((c) >= 'A' && (c) <= 'Z' ? (c) + 32 : (c))
+static uint32_t cp_next(const char **s)  /* a UTF-8 character, folded for comparing (Latin, Cyrillic) */
+{
+	const uint8_t *p = (const uint8_t *)*s;
+	uint32_t c = *p++;
+	if (c >= 0xC0 && (*p & 0xC0) == 0x80) {
+		if (c < 0xE0) c = (c & 0x1F) << 6 | (*p++ & 0x3F);
+		else if (c < 0xF0 && (p[1] & 0xC0) == 0x80) { c = (c & 0x0F) << 12 | (p[0] & 0x3F) << 6 | (p[1] & 0x3F); p += 2; }
+	}
+	*s = (const char *)p;
+	c = LOWER(c);
+	if (c >= 0x410 && c <= 0x42F) c += 0x20;
+	else if (c >= 0x400 && c <= 0x40F) c += 0x50;
+	if (c == 0x451) c = 0x435 * 2 + 1;     /* ё right after е */
+	else if (c >= 0x436 && c < 0x450) c = c * 2 + 2;
+	else if (c >= 0x430 && c <= 0x435) c = c * 2;
+	return c;
+}
+/* О9.2: from files.c, shared with Malvina Commander */
+int name_cmp(const char *a, const char *b)
+{
+	while (*a && *b) {
+		uint32_t x = (uint8_t)*a, y = (uint8_t)*b;
+		if (x < 0x80 && y < 0x80) {     /* the usual case: no decoding */
+			x = LOWER(x); y = LOWER(y);
+			if (x != y) return x < y ? -1 : 1;
+			a++; b++;
+			continue;
+		}
+		x = cp_next(&a); y = cp_next(&b);
+		if (x != y) return x < y ? -1 : 1;
+	}
+	return *a ? 1 : *b ? -1 : 0;
+}
 int name_ok(const char *s)
 {
 	if (!s[0] || !strcmp(s, ".") || !strcmp(s, "..")) return 0;

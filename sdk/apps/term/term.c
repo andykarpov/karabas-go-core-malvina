@@ -306,6 +306,13 @@ static void key(const struct mv_event *e)
 		to_master(b, 1);
 		return;
 	}
+	if ((m & MV_MOD_CTRL) && !(m & (MV_MOD_ALT | MV_MOD_GUI)) && k >= 0x1E && k <= 0x27) {   /* Ctrl+1..0 (О9.4): as xterm's
+		                                         "ESC [ 27 ; m ; c ~" (no C0 for them; Commander's volumes) */
+		char q[16];
+		int n = snprintf(q, sizeof q, "\033[27;%d;%d~", (m & MV_MOD_SHIFT) ? 6 : 5, k == 0x27 ? '0' : '1' + k - 0x1E);
+		to_master(q, n);
+		return;
+	}
 	if ((m & MV_MOD_SHIFT) && (k == 0x4B || k == 0x4E)) {   /* Shift+PgUp / PgDn: the history */
 		mv_sem_obtain(lock, MV_FOREVER);
 		back += k == 0x4B ? V.rows - 1 : -(V.rows - 1);

@@ -20,6 +20,7 @@ int progs_for(const char *ext, int *out, int max);   /* those that say ext, the 
 int32_t open_cfg_set(const char *ext, const char *path);
 
 /* ops.c: what is done to files (slice 3) */
+int name_cmp(const char *a, const char *b);     /* folded: Latin, Cyrillic (ё after е) */
 int name_ok(const char *s);             /* a name for a file / folder: not empty, not . / .., none of / \ : * ? " < > | */
 int exists(const char *p);
 int join(char *o, const char *dir, const char *name);   /* o (FPATH) = dir/name: 0 too long */

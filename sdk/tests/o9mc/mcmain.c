@@ -1,0 +1,256 @@
+/* О9.4 o9mc, the first task of the OS image: fs, wm and the desktop, then Malvina Commander (/System/Bin/mc.mvx) in
+ * the terminal (/disk/term.mvx) on a tree of its own with fixed times (/disk/T): the frames (MCSHOT, against ref/ by
+ * mccheck.py), the cost of a key, the command line, cd, Ctrl+O, a new size, F10; then mc from the shell, on an empty
+ * /ram, F10 back to the shell's prompt; nothing left. */
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+#include "exec.h"
+#include "dos.h"
+#include "gfx.h"
+#include "wm.h"
+#include "locale.h"
+#include "libs.h"
+
+void __mv_kdebug(const char *s);
+int32_t __mv_fs_start(void);
+int32_t __mv_wm_start(void);
+mv_err_t __mv_wm_desktop(int32_t on);
+mv_err_t __mv_fs_quit(void);
+mv_err_t __mv_wm_quit(int32_t);
+void __mv_stream_count(uint32_t *nobj, uint32_t *nends);
+
+static int bad;
+static void say(const char *f, ...)
+{
+	char b[300];
+	va_list a;
+	va_start(a, f);
+	vsnprintf(b, sizeof b, f, a);
+	va_end(a);
+	__mv_kdebug(b);
+}
+static void check(const char *what, long got, long want)
+{
+	say("%-52s %ld  %s\n", what, got, got == want ? "ok" : "WRONG");
+	if (got != want) bad++;
+}
+static uint32_t sram_free(void) { struct mv_mem_info m = { sizeof m }; mv_mem_info(&m); return m.sram_free; }
+static long in_use(void) { uint32_t a, b; __mv_stream_count(&a, &b); return (long)(a * 1000 + b); }
+static void emu(const char *s) { __mv_kdebug(s); mv_sleep_us(40000); }
+static void keys(const char *s) { emu(s); mv_sleep_us(250000); }
+extern int32_t __mv_wm_pointer[2];
+static void point(int x, int y, int buttons)
+{
+	say("EMU MOUSE %d %d %d 0\n", x - (int)__mv_wm_pointer[0], y - (int)__mv_wm_pointer[1], buttons);
+	for (int k = 0; k < 500 && (__mv_wm_pointer[0] != x || __mv_wm_pointer[1] != y); k++) mv_sleep_us(1000);
+	mv_sleep_us(60000);
+}
+static void shot(const char *name)
+{
+	point(0, 0, 0);
+	mv_sleep_us(300000);
+	say("MCSHOT %s\n", name);
+	char b[40];
+	snprintf(b, sizeof b, "EMU SHOTS 1 %s\n", name);
+	emu(b);
+	mv_sleep_us(100000);
+}
+static char fb[600];
+static const char *slurp(const char *path)    /* a file as a string ("" none), then removed */
+{
+	fb[0] = 0;
+	int32_t f = mv_open(path, MV_O_RDONLY, 0);
+	if (f < 0) return fb;
+	int32_t n = mv_read(f, fb, sizeof fb - 1);
+	mv_close(f);
+	fb[n > 0 ? n : 0] = 0;
+	mv_unlink(path);
+	return fb;
+}
+static void check_s(const char *what, const char *got, const char *want)
+{
+	int ok = !strcmp(got, want);
+	say("%-52s %s  %s\n", what, got, ok ? "ok" : "WRONG");
+	if (!ok) { say("    want %s\n", want); bad++; }
+}
+static int32_t ends(mv_tid_t t, uint32_t us)
+{
+	int32_t code = -1000;
+	return mv_proc_wait(t, &code, us) == t ? code : -1000;
+}
+static mv_tid_t term_of(const char *prog, const char *a1, const char *a2)
+{
+	const char *av[] = { "term", prog, a1, a2, 0 };
+	struct mv_exec x = { sizeof x, "/disk/term.mvx", av, 0, "/disk", { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
+	return mv_exec(&x);
+}
+/* a line typed on the US layout, key by key (HID usage codes) */
+static void type(const char *s)
+{
+	static const char plain[] = "abcdefghijklmnopqrstuvwxyz1234567890\n\033\b\t -=[]\\\001;'`,./";
+	static const char shift[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()\n\033\b\t _+{}|\001:\"~<>?";
+	for (; *s; s++) {
+		const char *p = strchr(plain, *s);
+		int sh = 0;
+		if (!p) { p = strchr(shift, *s); sh = 1; }
+		if (!p) continue;
+		int k = 4 + (int)(p - (sh ? shift : plain));
+		if (sh) say("EMU KEYS 225 %d %du 225u\n", k, k);
+		else say("EMU KEYS %d %du\n", k, k);
+		mv_sleep_us(30000);
+	}
+}
+/* the tree, its times fixed (the frames do not depend on the day) */
+#define T0 1796810400                   /* 09.12.26 10:00 */
+static void file(const char *p, uint32_t bytes, int64_t t)
+{
+	static char z[1024];
+	memset(z, 'x', sizeof z);
+	int32_t f = mv_open(p, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0);
+	while (f >= 0 && bytes) { uint32_t n = bytes < sizeof z ? bytes : sizeof z; mv_write(f, z, n); bytes -= n; }
+	if (f >= 0) mv_close(f);
+	mv_utime(p, t);
+}
+static void tree(void)
+{
+	mv_mkdir("/disk/T", 0);
+	mv_mkdir("/disk/T/Programs", 0);
+	mv_mkdir("/disk/T/Документы", 0);
+	file("/disk/T/a very long file name that the column cuts.txt", 2048, T0 - 86400);
+	file("/disk/T/big.bin", 1048576, T0 - 2 * 86400);
+	file("/disk/T/demo.sh", 27, T0);
+	file("/disk/T/hello.lua", 340, T0 - 3 * 86400);
+	file("/disk/T/readme.txt", 4714, T0 - 3600);
+	file("/disk/T/Привет.txt", 13, T0 - 5 * 86400);
+	file("/disk/T/.hidden", 5, T0);
+	file("/disk/T/Документы/Отчёт за год.txt", 12345, T0 - 40 * 86400);
+	file("/disk/T/Документы/x.txt", 1, T0);
+	mv_utime("/disk/T/Programs", T0 - 7 * 86400);
+	mv_utime("/disk/T/Документы", T0 - 86400);
+	mv_utime("/disk/T", T0);
+}
+static const char *cost(void) { static char c[64]; snprintf(c, sizeof c, "%s", slurp("/disk/mc.cost")); char *n = strchr(c, '\n'); if (n) *n = 0; return c; }
+
+int32_t k_init_task(void *arg)
+{
+	(void)arg;
+	check("c (from the pack)", __mv_lib_preload("c"), 0);
+	check("the fs task", __mv_fs_start(), 0);
+	check("the wm task", __mv_wm_start(), 0);
+	__mv_wm_desktop(1);
+	mv_sleep_us(100000);
+	tree();
+	check("MC_COST set", mv_setenv("MC_COST", "/disk/mc.cost"), 0);
+
+	/* 1. two panels: /disk/T and its Документы (the sketch's A1) */
+	mv_tid_t t = term_of("/disk/System/Bin/mc.mvx", "/disk/T", "/disk/T/Документы");
+	check("term with mc starts", t > 0, 1);
+	mv_sleep_us(2500000);
+	say("cost: the first screen: %s (us, bytes)\n", cost());
+	shot("m1");
+
+	/* 2. the cursor down to the long name, Ins Ins (2 selected: their sum), Down, Tab: the right panel active */
+	keys("EMU KEYS 81 81u 81 81u 81 81u\n");
+	keys("EMU KEYS 73 73u 73 73u\n");
+	cost();
+	keys("EMU KEYS 81 81u\n");
+	say("cost: one Down: %s (us, bytes)\n", cost());
+	keys("EMU KEYS 43 43u\n");
+	shot("m2");
+
+	/* 3. Tab back, Ctrl+F6 (by size), Home, into Документы (the 3rd now: .., Programs, Документы) and back by "..":
+	 * the cursor on Документы */
+	keys("EMU KEYS 43 43u 224 63 63u 224u\n");
+	keys("EMU KEYS 74 74u 81 81u 81 81u 40 40u\n");
+	keys("EMU KEYS 40 40u\n");
+	shot("m3");
+
+	/* 4. a command: sh -c in the panel's folder, its output on the terminal's own screen (Ctrl+O shows it) */
+	type("echo hi > /ram/out.txt; pwd >> /ram/out.txt\n");
+	mv_sleep_us(1500000);
+	check_s("the command line: sh -c in the panel's folder", slurp("/ram/out.txt"), "hi\n/disk/T\n");
+	keys("EMU KEYS 224 18 18u 224u\n");       /* Ctrl+O */
+	shot("m4");
+	keys("EMU KEYS 44 44u\n");                /* a key: the panels again */
+
+	/* 5. cd here (the panel goes), End, Enter on ".." (back, on Programs), a smaller window: 70x22 */
+	type("cd Programs\n");
+	mv_sleep_us(300000);
+	keys("EMU KEYS 77 77u 40 40u\n");
+	point(40 + 666 + 2, 46 + 434 + 2, 0);
+	point(40 + 666 + 2, 46 + 434 + 2, 1);
+	point(40 + 666 + 2 - 80, 46 + 434 + 2 - 48, 1);
+	point(40 + 666 + 2 - 80, 46 + 434 + 2 - 48, 0);
+	mv_sleep_us(600000);
+	shot("m5");
+
+	/* 5b. Ctrl+H (.hidden away), * (the files the other way: all), the space (Programs too); Alt+F1: the volumes of the
+	 * left panel, Down (/sd2); Esc; Ctrl+2, 3: the right panel on /ram */
+	keys("EMU KEYS 224 11 11u 224u\n");
+	type("*");
+	keys("EMU KEYS 44 44u\n");
+	keys("EMU KEYS 226 58 58u 226u\n");
+	keys("EMU KEYS 81 81u\n");
+	shot("m8");
+	keys("EMU KEYS 41 41u\n");
+	keys("EMU KEYS 224 31 31u 224u\n");
+	keys("EMU KEYS 32 32u\n");                /* 3: /ram */
+	shot("m9");
+
+	/* 5c. a card in: Ctrl+2, 2 (/sd2: the emulator's volumes /disk, /sd2, /ram); taken out: the panel by itself to
+	 * /disk (a command there says so) */
+	say("EMU MEDIA sd2 swap\n");
+	mv_sleep_us(1200000);
+	keys("EMU KEYS 224 31 31u 224u\n");
+	keys("EMU KEYS 31 31u\n");
+	type("pwdx\b > /ram/p.txt\n");             /* Backspace: in the line (not Ctrl+H) */
+	mv_sleep_us(1200000);
+	check_s("a card in: Ctrl+2, 2: the right panel on it", slurp("/ram/p.txt"), "/sd2\n");
+	say("EMU MEDIA sd2 eject\n");
+	mv_sleep_us(1200000);
+	type("pwd > /ram/p.txt\n");
+	mv_sleep_us(1200000);
+	check_s("  the card out: the panel to /disk by itself", slurp("/ram/p.txt"), "/disk\n");
+
+	/* 6. F10: mc ends, the terminal with it */
+	keys("EMU KEYS 67 67u\n");
+	check("F10: mc ends, the terminal too", ends(t, 3000000), 0);
+	mv_sleep_us(100000);
+	check("  no terminal left", in_use(), 0);
+	slurp("/disk/mc.cost");
+	check("MC_COST unset", mv_setenv("MC_COST", 0), 0);
+	t = term_of("/disk/System/Bin/sh.mvx", 0, 0);     /* the shell once (its first session keeps a little) */
+	mv_sleep_us(1500000);
+	type("echo ok > /ram/after.txt\n");
+	mv_sleep_us(800000);
+	slurp("/ram/after.txt");
+	type("exit\n");
+	check("a shell before", ends(t, 3000000), 0);
+	mv_sleep_us(100000);
+	uint32_t m0 = sram_free();              /* after the first: the caches filled */
+
+	/* 7. from the shell: mc on an empty /ram (End, Enter, Ins, Del: nothing to do), F10: the shell's screen back */
+	t = term_of("/disk/System/Bin/sh.mvx", 0, 0);
+	mv_sleep_us(1500000);
+	type("echo before\n");
+	type("mc /ram /ram\n");
+	mv_sleep_us(1500000);
+	keys("EMU KEYS 77 77u 40 40u 73 73u 74 74u 40 40u\n");
+	shot("m6");
+	keys("EMU KEYS 67 67u\n");
+	type("echo ok > /ram/after.txt\n");
+	mv_sleep_us(800000);
+	check_s("F10: the shell works on", slurp("/ram/after.txt"), "ok\n");
+	shot("m7");
+	type("exit\n");
+	check("  exit", ends(t, 3000000), 0);
+	mv_sleep_us(100000);
+	check("  no terminal left", in_use(), 0);
+	say("memory: %ld bytes less after all than after the first\n", (long)m0 - (long)sram_free());
+	check("memory back", (long)m0 - (long)sram_free() <= 0, 1);
+	say("O9MC END %d WRONG\n", bad);
+	__mv_wm_quit(0);
+	__mv_fs_quit();
+	return bad;
+}
