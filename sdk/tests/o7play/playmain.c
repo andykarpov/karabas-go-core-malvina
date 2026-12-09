@@ -181,6 +181,26 @@ int32_t k_init_task(void *arg)
 	check("  the program ended", __mv_alive(app), 0);
 	mv_mem_info(&m1);
 	check("  the video memory back", (long)m1.vram_free, (long)m0.vram_free);
+	{                                       /* alpha 2026-12-09: a MOD from Files: the window at its height at once */
+		const char *am[] = { "Play.mvx", "Snd/c.mod", 0 };
+		x.argv = am;
+		app = mv_exec(&x);
+		int first = -1, changes = 0;
+		for (int k = 0; k < 1500; k++) {
+			if (play_at()) {
+				if (first < 0) first = (int)ch;
+				else if ((int)ch != first) { changes++; first = (int)ch; }
+			}
+			if (first >= 0 && k > 300) break;   /* 1.5 s after it came: resized by now if it ever is */
+			mv_sleep_us(5000);
+		}
+		check("Play.mvx Snd/c.mod: its window came 242 high", first, 242);
+		check("  its height never changed", changes, 0);
+		keys("224 26 26u 224u");
+		for (int k = 0; k < 300 && play_at(); k++) quiet(10);
+		quiet(500);
+		check("  the program ended", __mv_alive(app), 0);
+	}
 end:
 	__mv_wm_quit(0);
 	check("snd ends", __mv_snd_quit(), 0);

@@ -66,8 +66,10 @@ mutant "a text file in the list"                's/|| kind_of(de.name) == K_NONE
 mutant "→ goes back"                            's/case M_FWD: jump(STEP_MS); break;/case M_FWD: jump(-STEP_MS); break;/'
 mutant "stopped: not at 0:00"                   's/{ seek(0); if (kind == K_MOD) mod_info(0, 0); }/{ if (kind == K_MOD) mod_info(0, 0); }/'
 mutant "pause: plays on"                        's/} else if (s) mv_snd_pause(s, n != ST_PLAY);/} else if (s) mv_snd_pause(s, n == ST_STOP);/'
-mutant "not played: the window stays tall"      's/if (err \&\& wh != CH_WAV) {/if (0) {/'
+mutant "not played: the window stays tall"      's/		if (err) set_height(CH_WAV);/		(void)0;/'
+mutant "the layout only when MV_EV_RESIZE comes"   '/	mv_ui_event(u, \&r, \&a);$/d'
 mutant "the times right-aligned off by 4"       's/boxed(CW - 45, y, 45, 18, r12, -16, 13, b, C_DIM);/boxed(CW - 45, y, 45, 18, r12, -12, 13, b, C_DIM);/'
 mutant "a relative path refused"               's/	if (p \&\& p\[0\] \&\& p\[0\] != '"'"'\/'"'"' \&\& getcwd(abs, sizeof abs)) {/	if (0) {/'
 mutant "the off segments black again"         's/mv_fill(lit, \&(mv_rect_t){ 1, (int16_t)(2 \* MH - 1 - j), (int16_t)(bw - 2), 1 }, dim20(c));/(void)0;/'
+mutant "opened at a WAV's height, then taller"   's/	wh = k0 == K_MOD || k0 == K_MID ? CH_BIG : CH_WAV;/	wh = CH_WAV; (void)k0;/'
 echo "o7play: $n mutants caught"
