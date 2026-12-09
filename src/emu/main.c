@@ -17,6 +17,9 @@
  * --gdb PORT    gdb remote stub on 127.0.0.1:PORT (gdb.c): starts stopped, waits for gdb-multiarch
  * --prof file   instructions executed per address (SRAM and ROM), written at the end as lines
  *            "<hex address> <count>"; sdk/tools/prof.py turns it into a table per function.
+ * --prof-cycles file   as --prof, but the count is the CPU clocks of the instructions at the address (the time)
+ * --prof-calls HEX     with --prof / --prof-cycles: the calls of the function at HEX by their return address,
+ *            "calls <hex return address> <count>" lines at the end of the file
  * --no-eot                EOT does not stop the run (a program returning to the boot ROM loader)
  * --debug-fifo MS         SYS.DEBUG as on the board: a 256-byte FIFO the MCU empties every MS ms; a byte
  *            written into a full one is lost, "DEBUG FIFO: N bytes lost" on stderr at the end (О2)
@@ -96,11 +99,24 @@ static int stop_requested;
 
 /* --prof: executed instructions per word address (SRAM 0..4 MB, ROM F00000..) */
 static uint32_t *prof_sram, *prof_rom;
+static int prof_cyc;                    /* --prof-cycles: clocks, not instructions */
+static uint32_t *prof_last;             /* the counter of the instruction before */
+static uint64_t prof_t;                 /* and the clock it began at */
+static uint32_t prof_fn = 0xFFFFFFFFu, *prof_calls;   /* --prof-calls: by the return address (SRAM) */
 void malvina_instr_hook(unsigned int pc)
 {
 	if (!prof_sram) return;
-	if (pc < SRAM_SIZE) prof_sram[pc >> 1]++;
-	else if ((pc & 0xFF8000) == 0xF00000) prof_rom[(pc & (ROM_SIZE - 1)) >> 1]++;
+	if (pc == prof_fn) {
+		uint32_t ra = m68k_read_memory_32(m68k_get_reg(NULL, M68K_REG_SP)) & 0xFFFFFF;
+		if (ra < SRAM_SIZE) prof_calls[ra >> 1]++;
+	}
+	uint32_t *c = 0;
+	if (pc < SRAM_SIZE) c = &prof_sram[pc >> 1];
+	else if ((pc & 0xFF8000) == 0xF00000) c = &prof_rom[(pc & (ROM_SIZE - 1)) >> 1];
+	if (!prof_cyc) { if (c) (*c)++; return; }
+	uint64_t t = M->cycle_base + (uint64_t)m68k_cycles_run();
+	if (prof_last) *prof_last += (uint32_t)(t - prof_t);    /* waits for an IRQ fall on the one before */
+	prof_last = c; prof_t = t;
 }
 static void prof_write(const char *path)
 {
@@ -108,6 +124,7 @@ static void prof_write(const char *path)
 	if (!f) { perror(path); return; }
 	for (uint32_t i = 0; i < SRAM_SIZE / 2; i++) if (prof_sram[i]) fprintf(f, "%06x %u\n", i * 2, prof_sram[i]);
 	for (uint32_t i = 0; i < ROM_SIZE / 2; i++) if (prof_rom[i]) fprintf(f, "%06x %u\n", 0xF00000 + i * 2, prof_rom[i]);
+	if (prof_calls) for (uint32_t i = 0; i < SRAM_SIZE / 2; i++) if (prof_calls[i]) fprintf(f, "calls %06x %u\n", i * 2, prof_calls[i]);
 	fclose(f);
 }
 
@@ -173,6 +190,8 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--midi") && v) { midi = v; i++; }
 		else if (!strcmp(a, "--load") && v) { prog = v; i++; }
 		else if (!strcmp(a, "--prof") && v) { prof = v; i++; }
+		else if (!strcmp(a, "--prof-cycles") && v) { prof = v; prof_cyc = 1; i++; }
+		else if (!strcmp(a, "--prof-calls") && v) { prof_fn = (uint32_t)strtoul(v, NULL, 16); i++; }
 		else if (!strcmp(a, "--gdb") && v) { gdb_port = atoi(v); i++; }
 		else { fprintf(stderr, "usage: see the head of src/emu/main.c\n"); return 1; }
 	}
@@ -199,6 +218,7 @@ int main(int argc, char **argv)
 		}
 
 	if (prof) { prof_sram = calloc(SRAM_SIZE / 2, 4); prof_rom = calloc(ROM_SIZE / 2, 4); }
+	if (prof && prof_fn != 0xFFFFFFFFu) prof_calls = calloc(SRAM_SIZE / 2, 4);
 	if (wav) snd_open_wav(wav);
 	if (midi) M->midi_out = fopen(midi, "w");
 	rtc_init();

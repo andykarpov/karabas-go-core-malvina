@@ -38,7 +38,7 @@ static void check_s(const char *what, const char *got, const char *want)
 
 static uint32_t sram_free(void) { struct mv_mem_info m = { sizeof m }; mv_mem_info(&m); return m.sram_free; }
 static int32_t ntasks(void) { uint32_t ids[64]; return mv_task_list(ids, 64); }
-#define BUILTIN 6                       /* exec, dos, gfx, wm, locale (OS-API 59), ui */
+#define BUILTIN 7                       /* exec, dos, gfx, wm, snd (О7.1), locale (OS-API 59), ui */
 static int32_t nlibs(void) { return __mv_lib_loaded(0); }
 static uint32_t loads(void) { uint32_t n; __mv_lib_loaded(&n); return n; }
 
@@ -142,7 +142,7 @@ int32_t k_init_task(void *arg)
 	check("dos: every slot has a function (the later ones answer MV_ENOSYS)", dos[11] && dos[28] && dos[34] && dos[37], 1);
 	check("  mv_pipe (О5.1) by its slot: NULL MV_EFAULT", ((mv_err_t (*)(int32_t *))dos[34])(0), MV_EFAULT);
 	check("  mv_pty_open (О5.2) by its slot: NULL MV_EFAULT", ((mv_err_t (*)(int32_t *, int32_t *))dos[35])(0, 0), MV_EFAULT);
-	check("built-in libraries (exec, dos, gfx, wm, locale, ui)", nlibs(), BUILTIN);
+	check("built-in libraries (exec, dos, gfx, wm, snd, locale, ui)", nlibs(), BUILTIN);
 	/* the start of the OS: c is resident, loaded once, never unloaded (spec correction 35) */
 	check("the OS's start loads c", __mv_lib_preload("c"), 0);
 	check("  the built-in ones and c", nlibs(), BUILTIN + 1);

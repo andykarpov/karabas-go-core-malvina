@@ -118,6 +118,15 @@ check: all $(EMU)
 	@$(MAKE) -s o6settings
 	@$(MAKE) -s o6en
 	@$(MAKE) -s o6long
+	@$(MAKE) -s o7snd
+	@$(MAKE) -s o7midi
+	@$(MAKE) -s o7img
+	@$(MAKE) -s o7ui
+	@$(MAKE) -s o7mod
+	@$(MAKE) -s o7view
+	@$(MAKE) -s o7play
+	@$(MAKE) -s o7set
+	@$(MAKE) -s o7vol
 	@$(MAKE) -s o5pipe
 	@$(MAKE) -s o5pty
 	@$(MAKE) -s o5vt
@@ -362,7 +371,7 @@ templatetest: $(LIBMV) $(LIBMVFS) $(LIBGCC) $(B)/crt0.o $(EMU)
 KB      := $(B)/os
 KSRC    := os/kernel/entry.S os/kernel/task.c os/kernel/mem.c os/kernel/obj.c os/kernel/kdebug.c os/kernel/drv.c os/kernel/string.S os/exec/stubs.S os/exec/exec.c \
            os/exec/libs.c os/exec/proc.c os/exec/pack.c os/exec/mvx2load.c os/dos/fs.c os/dos/dos.c
-KHDR    := os/kernel/kernel.h os/kernel/kcalls.h $(wildcard os/include/os/*.h)
+KHDR    := os/kernel/kernel.h os/kernel/kcalls.h $(wildcard os/include/os/*.h) include/mv/hw.h
 KCFLAGS := $(CFLAGS) -O2 -g -Werror -Wno-missing-field-initializers --param=min-pagesize=0 -Ios/include -Ios/kernel -I$(KB)   # min-pagesize: struct k_pub at 0x400 is not a null pointer
 $(KB)/exec.h: os/lib/exec.def tools/mklib.py
 	@mkdir -p $(KB)
@@ -392,13 +401,21 @@ $(KB)/gfx_table.o: $(KB)/gfx.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/gfx_table.S
 $(KB)/gfx.o: os/gfx/gfx.c $(KHDR) $(KB)/exec.h $(KB)/gfx.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
+# О7.3 images (OS-API 65): image.c (BMP, PNG, JPEG), our inflate, TJpgDec R0.03
+TJPGD   := third_party/tjpgd-R0.03
+$(KB)/image.o: os/gfx/image.c os/gfx/inflate.h $(TJPGD)/tjpgd.h $(TJPGD)/tjpgdcnf.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/dos.h
+	$(CC) $(KCFLAGS) -I$(TJPGD) -c -o $@ $<
+$(KB)/inflate.o: os/gfx/inflate.c os/gfx/inflate.h $(KHDR)
+	$(CC) $(KCFLAGS) -c -o $@ $<
+$(KB)/tjpgd.o: $(TJPGD)/tjpgd.c $(TJPGD)/tjpgd.h $(TJPGD)/tjpgdcnf.h
+	$(CC) $(KCFLAGS) -Wno-error -c -o $@ $<
 # wm (О4.2): the window server task and a built-in library (windows, events, cursor, the desktop, menus, Alt+Tab, the clipboard)
 $(KB)/wm.h: os/lib/wm.def os/lib/wm.lock tools/mklib.py   # published О6.5 (19 mv_screen_mode: MV_ENOSYS)
 	@mkdir -p $(KB)
 	@python3 tools/mklib.py $< $(KB) >/dev/null
 $(KB)/wm_table.o: $(KB)/wm.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/wm_table.S
-$(KB)/wm.o: os/wm/wm.c $(wildcard os/wm/*.h) $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h $(KB)/locale.h os/include/l10n.h
+$(KB)/wm.o: os/wm/wm.c $(wildcard os/wm/*.h) os/ui/look.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h $(KB)/locale.h $(KB)/snd.h os/include/l10n.h
 	$(CC) $(KCFLAGS) -Ios/wm -c -o $@ $<
 # ui (О4.7, OS-API 51): a built-in library, run in the caller's process (os/ui; look.h from docs/sketches/o4_ui.py --c)
 $(KB)/ui.h: os/lib/ui.def os/lib/ui.lock tools/mklib.py   # published О6.5
@@ -412,6 +429,14 @@ $(KB)/ui.o: os/ui/ui.c os/ui/look.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h 
 $(KB)/locale.h: os/lib/locale.def os/lib/locale.lock tools/mklib.py
 	@mkdir -p $(KB)
 	@python3 tools/mklib.py $< $(KB) >/dev/null
+# snd (О7.1, OS-API 62; published О7.5: os/lib/snd.lock): a built-in library and the mixer task (os/snd)
+$(KB)/snd.h: os/lib/snd.def os/lib/snd.lock tools/mklib.py
+	@mkdir -p $(KB)
+	@python3 tools/mklib.py $< $(KB) >/dev/null
+$(KB)/snd_table.o: $(KB)/snd.h
+	$(CC) $(ARCH) -c -o $@ $(KB)/snd_table.S
+$(KB)/snd.o: os/snd/snd.c $(KHDR) $(KB)/exec.h $(KB)/snd.h $(KB)/dos.h
+	$(CC) $(KCFLAGS) -c -o $@ $<
 $(KB)/locale_table.o: $(KB)/locale.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/locale_table.S
 $(KB)/locale.o: os/locale/locale.c $(KHDR) $(KB)/locale.h $(KB)/exec.h $(KB)/dos.h
@@ -427,8 +452,8 @@ $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
            $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/stream.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/mvx2info.o $(KB)/dos_table.o \
-           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/wm_table.o $(KB)/wm.o \
-           $(KB)/ui_table.o $(KB)/ui.o $(KB)/locale_table.o $(KB)/locale.o
+           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/image.o $(KB)/inflate.o $(KB)/tjpgd.o $(KB)/wm_table.o $(KB)/wm.o \
+           $(KB)/ui_table.o $(KB)/ui.o $(KB)/locale_table.o $(KB)/locale.o $(KB)/snd_table.o $(KB)/snd.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
 # the vbcc half of ktest: exec from vbcc code (+ the helper shim of tests/abitest)
@@ -747,7 +772,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := os/wm/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := os/wm/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/LiberationSans-13.mvf $(O4)/badfonts
@@ -1123,12 +1148,41 @@ $(O4)/files.mvx: $(FILESSRC) os/exec/mvx2info.c os/include/os/mvx2info.h $(FILES
 	python3 tools/mkmvx2.py $(O4)/files.elf $@ --name Files --gui --icon $(FILESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 # О6.3 Settings.mvx: «Настройки» (apps/settings; sicons.h, icon.png: docs/sketches/o6_settings_pages.py --icons, committed)
 SETAPP := apps/settings
-$(O4)/settings.mvx: $(SETAPP)/settings.c $(SETAPP)/sicons.h $(SETAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/settings.mvx: $(SETAPP)/settings.c $(SETAPP)/sicons.h $(SETAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O4)/settings
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SETAPP) -c -o $(O4)/settings/settings.o $(SETAPP)/settings.c
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/settings/mvx2info.o os/exec/mvx2info.c
-	$(O2LD) -o $(O4)/settings.elf $(OP)/crt0.o $(O4)/settings/settings.o $(O4)/settings/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(O4)/settings.elf $@ --name Settings --gui --icon $(SETAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+	$(O2LD) -o $(O4)/settings.elf $(OP)/crt0.o $(O4)/settings/settings.o $(O4)/settings/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(O4)/settings.elf $@ --name Settings --gui --icon $(SETAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
+# О7.3 View.mvx: «Просмотр» (apps/view; vicons.h, icon.png: docs/sketches/o7_view.py --icons, committed); view-mut: from VIEW_SRC into VIEW_OUT.mvx
+VIEWAPP := apps/view
+VIEW_SRC ?= $(VIEWAPP)/view.c
+VIEW_OUT ?= $(O4)/view
+$(O4)/view.mvx: $(VIEWAPP)/view.c $(VIEWAPP)/vicons.h $(VIEWAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s view-mut VIEW_SRC=$(VIEWAPP)/view.c VIEW_OUT=$(O4)/view
+view-mut:
+	@mkdir -p $(VIEW_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(VIEWAPP) -c -o $(VIEW_OUT).d/view.o $(VIEW_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(VIEW_OUT).d/mvx2info.o os/exec/mvx2info.c
+	$(O2LD) -o $(VIEW_OUT).elf $(OP)/crt0.o $(VIEW_OUT).d/view.o $(VIEW_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(VIEW_OUT).elf $(VIEW_OUT).mvx --name View --opens "png bmp jpg jpeg:open" --gui --icon $(VIEWAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: view-mut
+# О7.4 Play.mvx: «Проигрыватель» (apps/play; picons.h, icon.png: docs/sketches/o7_media.py --icons, committed; MOD by
+# third_party/micromod-20260303); play-mut: from PLAY_SRC into PLAY_OUT.mvx
+PLAYAPP := apps/play
+MMOD    := third_party/micromod-20260303
+PLAY_SRC ?= $(PLAYAPP)/play.c
+PLAY_OUT ?= $(O4)/play
+$(O4)/play.mvx: $(PLAYAPP)/play.c $(PLAYAPP)/picons.h $(PLAYAPP)/icon.png $(MMOD)/micromod.c $(MMOD)/micromod.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s play-mut PLAY_SRC=$(PLAYAPP)/play.c PLAY_OUT=$(O4)/play
+play-mut:
+	@mkdir -p $(PLAY_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(PLAYAPP) -iquote $(MMOD) -c -o $(PLAY_OUT).d/play.o $(PLAY_SRC)
+	$(CC) $(OSCFLAGS) -w -c -o $(PLAY_OUT).d/micromod.o $(MMOD)/micromod.c
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(PLAY_OUT).d/mvx2info.o os/exec/mvx2info.c
+	$(O2LD) -o $(PLAY_OUT).elf $(OP)/crt0.o $(PLAY_OUT).d/play.o $(PLAY_OUT).d/micromod.o $(PLAY_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(PLAY_OUT).elf $(PLAY_OUT).mvx --name Play --opens "wav mod mid midi:open" --gui --icon $(PLAYAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: play-mut
 # О6.2 o6files: Files.mvx on an image of known files (tests/o6files); files-mut: Files.mvx from FILES_SRC into FILES_OUT.mvx
 O6FS    := tests/o6files
 $(O4)/o6files.mvx: $(O6FS)/filesmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
@@ -1220,6 +1274,64 @@ o6vol: $(O4)/o6vol.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) $(O6VS)/volcheck.py 
 	@$(O6VS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/volmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/font.img $(O3)/sd2a.img
 .PHONY: o6vol
+# О7.1 o7snd: the snd mixer, its SND output sample by sample (tests/o7snd)
+O7SS    := tests/o7snd
+$(O4)/o7snd.mvx: $(O7SS)/sndmain.c $(KOBJ) $(KHDR) $(KB)/snd.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O4)/sndmain.o $(O7SS)/sndmain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o7snd.elf $(KOBJ) $(O4)/sndmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o7snd.elf $@ --cross $(CROSS) >/dev/null
+o7snd: $(O4)/o7snd.mvx $(EMU) $(O7SS)/sndcheck.py $(O7SS)/run.sh
+	@$(O7SS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/sndmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o7snd
+# О7.2 o7midi: MIDI out and mv_beep (tests/o7midi)
+O7MS    := tests/o7midi
+$(O4)/o7midi.mvx: $(O7MS)/midimain.c $(KOBJ) $(KHDR) $(KB)/snd.h $(KB)/dos.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O4)/midimain.o $(O7MS)/midimain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o7midi.elf $(KOBJ) $(O4)/midimain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o7midi.elf $@ --cross $(CROSS) >/dev/null
+o7midi: $(O4)/o7midi.mvx $(EMU) $(O7MS)/midicheck.py $(O7MS)/run.sh
+	@$(O7MS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/midimain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o7midi
+# О7.4 o7ui: the ui's slider and the buttons' signs (tests/o7ui)
+O7US    := tests/o7ui
+$(O4)/o7ui.mvx: $(O7US)/uimain.c tests/o3fs/blobs.S $(O4)/uipack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/o7uimain.o $(O7US)/uimain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/uipack.pak"' -c -o $(O4)/o7uiblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o7ui.elf $(KOBJ) $(O4)/o7uimain.o $(O4)/o7uiblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o7ui.elf $@ --cross $(CROSS) >/dev/null
+o7ui: $(O4)/o7ui.mvx $(O4)/font.img $(EMU) $(O7US)/o7uicheck.py $(O4US)/uicheck.py $(O4FS)/mvfdraw.py
+	@$(O7US)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/o7uimain.o $(O4)/o7uiblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o7ui
+
+# О7.4 o7mod: micromod on the 68000 (tests/o7mod)
+O7DS    := tests/o7mod
+$(O4)/o7mod.mvx: $(O7DS)/modmain.c $(MMOD)/micromod.c $(MMOD)/micromod.h $(KOBJ) $(KHDR) $(KB)/dos.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -c -o $(O4)/modmain.o $(O7DS)/modmain.c
+	$(CC) $(KCFLAGS) -w -c -o $(O4)/micromod.o $(MMOD)/micromod.c
+	$(LD) $(LDFLAGS) -o $(O4)/o7mod.elf $(KOBJ) $(O4)/modmain.o $(O4)/micromod.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o7mod.elf $@ --cross $(CROSS) >/dev/null
+o7mod: $(O4)/o7mod.mvx $(EMU) $(O7DS)/mkmod.py $(O7DS)/modref.c $(O7DS)/run.sh
+	@$(O7DS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/modmain.o $(O4)/micromod.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(MMOD)/micromod.c
+.PHONY: o7mod
+# О7.3 o7img: mv_image_load / _ex / info on BMP, PNG, JPEG (tests/o7img; imgcheck.py point by point, tjref = TJpgDec on the PC)
+O7IS    := tests/o7img
+$(O4)/o7img.mvx: $(O7IS)/imgmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/dos.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -c -o $(O4)/imgmain.o $(O7IS)/imgmain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o7img.elf $(KOBJ) $(O4)/imgmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o7img.elf $@ --cross $(CROSS) >/dev/null
+o7img: $(O4)/o7img.mvx $(EMU) $(O7IS)/imgcheck.py $(O7IS)/tjref.c $(O7IS)/run.sh
+	@$(O7IS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/imgmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o7img
 # О6.3 o6locale: the keymaps' files, locale.cfg, mv_locale_get / set, wm's switch (tests/o6locale)
 O6LS    := tests/o6locale
 $(O4)/o6locale.mvx: $(O6LS)/locmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/locale.h ld/mvx.ld
@@ -1231,6 +1343,50 @@ o6locale: $(O4)/o6locale.mvx $(O4)/font.img $(EMU) os/locale/keymaps/RU.kmap os/
 	@$(O6LS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/locmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6locale
+# О7.3 o7view: View.mvx (tests/o7view)
+O7VS    := tests/o7view
+$(O4)/o7view.mvx: $(O7VS)/viewmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/viewmain.o $(O7VS)/viewmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/viewblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o7view.elf $(KOBJ) $(O4)/viewmain.o $(O4)/viewblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o7view.elf $@ --cross $(CROSS) >/dev/null
+o7view: $(O4)/o7view.mvx $(O4)/view.mvx $(O4)/font.img $(EMU) $(VIEWAPP)/ru.cat $(O7VS)/viewcheck.py $(O7VS)/run.sh tests/o7img/imgcheck.py tests/o7img/tjref.c
+	@$(O7VS)/run.sh $(O4) $(EMU) $(O4)/o7view.mvx $(O4)/view.mvx "$(MAKE) -s -C $(CURDIR) view-mut"
+.PHONY: o7view
+# О7.4 o7play: Play.mvx (tests/o7play)
+O7PS    := tests/o7play
+$(O4)/o7play.mvx: $(O7PS)/playmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/snd.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/playmain.o $(O7PS)/playmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/playblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o7play.elf $(KOBJ) $(O4)/playmain.o $(O4)/playblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o7play.elf $@ --cross $(CROSS) >/dev/null
+o7play: $(O4)/o7play.mvx $(O4)/play.mvx $(O4)/font.img $(EMU) $(PLAYAPP)/ru.cat $(O7PS)/playcheck.py $(O7PS)/run.sh $(O7DS)/mkmod.py $(O7DS)/modref.c tests/o7snd/sndcheck.py
+	@$(O7PS)/run.sh $(O4) $(EMU) $(O4)/o7play.mvx $(O4)/play.mvx "$(MAKE) -s -C $(CURDIR) play-mut"
+.PHONY: o7play
+# О7.4 o7vol: the volume in wm's top bar (tests/o7vol; OS-API 67 E)
+O7VL    := tests/o7vol
+$(O4)/o7vol.mvx: $(O7VL)/volmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/snd.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/volmain.o $(O7VL)/volmain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o7vol.elf $(KOBJ) $(O4)/volmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o7vol.elf $@ --cross $(CROSS) >/dev/null
+o7vol: $(O4)/o7vol.mvx $(O4)/font.img $(EMU) $(O7VL)/volcheck.py $(O7VL)/run.sh
+	@$(O7VL)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/volmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o7vol
+# О7.4 o7set: Settings.mvx's Звук with snd (tests/o7set; OS-API 67)
+O7ES    := tests/o7set
+$(O4)/o7set.mvx: $(O7ES)/setsndmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/snd.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/setsndmain.o $(O7ES)/setsndmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/setsndblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o7set.elf $(KOBJ) $(O4)/setsndmain.o $(O4)/setsndblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o7set.elf $@ --cross $(CROSS) >/dev/null
+o7set: $(O4)/o7set.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETAPP)/ru.cat $(O7ES)/setsndcheck.py $(O7ES)/run.sh
+	@$(O7ES)/run.sh $(O4) $(EMU) $(O4)/o7set.mvx $(O4)/settings.mvx "$(MAKE) -s -C $(CURDIR) settings-mut"
+.PHONY: o7set
 # О6.3 o6settings: Settings.mvx (tests/o6settings); settings-mut: Settings.mvx from SET_SRC into SET_OUT.mvx (its mutants)
 O6SS    := tests/o6settings
 $(O4)/o6settings.mvx: $(O6SS)/setmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/locale.h $(KB)/ui.h os/wm/wmsrv.h ld/mvx.ld
@@ -1243,14 +1399,14 @@ settings-mut:
 	@mkdir -p $(SET_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SETAPP) -c -o $(SET_OUT).d/settings.o $(SET_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(SET_OUT).d/mvx2info.o os/exec/mvx2info.c
-	$(O2LD) -o $(SET_OUT).elf $(OP)/crt0.o $(SET_OUT).d/settings.o $(SET_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(SET_OUT).elf $(SET_OUT).mvx --name Settings --gui --icon $(SETAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+	$(O2LD) -o $(SET_OUT).elf $(OP)/crt0.o $(SET_OUT).d/settings.o $(SET_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(SET_OUT).elf $(SET_OUT).mvx --name Settings --gui --icon $(SETAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
 o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETAPP)/ru.cat $(O6SS)/setcheck.py tests/o6ui/o6uicheck.py $(O4US)/uicheck.py os/locale/keymaps/RU.kmap os/locale/keymaps/UA.kmap
 	@$(O6SS)/run.sh $(O4) $(EMU) $(O4)/o6settings.mvx $(O4)/settings.mvx "$(MAKE) -s -C $(CURDIR) settings-mut" \
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck

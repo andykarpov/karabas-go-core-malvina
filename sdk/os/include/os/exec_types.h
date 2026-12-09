@@ -70,6 +70,8 @@ struct mv_msg {
                                          * when the task that got it does (libc's malloc) */
 #define MV_VRAM_SURFACE 0x0100          /* video memory for a surface: 32-byte aligned, kept in one 4 MB bank */
 #define MV_VRAM_SHARED  0x0200          /* owned by the system: kept when the task ends, never freed (the font cache) */
+#define MV_VRAM_PROCESS 0x0400          /* owned by the process (its first task): freed when the process ends, any task
+                                         * of it may free it (correction 66: the surfaces) */
 
 struct mv_mem_info {
 	uint32_t size;

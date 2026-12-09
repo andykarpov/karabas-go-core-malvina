@@ -16,3 +16,6 @@ include "os/snd_types.h"
 # "all notes off" on the channels it used.
 11 mv_err_t mv_midi_write(const void *bytes, uint32_t n)
 12 void mv_beep(uint32_t kind)  # MV_BEEP_*
+# OS-API 67: the sound settings; snd the one writer of sound.cfg
+13 mv_err_t mv_snd_get(struct mv_snd_cfg *c)  # the kernel's values; MV_ENOSYS: no snd
+14 mv_err_t mv_snd_set(const struct mv_snd_cfg *c)  # applied at once (VOL, the synth's Master Volume), written to sound.cfg (MV_EIO: applied, not written); MV_EINVAL: nothing changed

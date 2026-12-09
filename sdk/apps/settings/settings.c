@@ -2,8 +2,9 @@
  * sections at the left (ui's side list), a page at the right; no OK / Отмена: a choice is applied at once
  * (mv_locale_set writes locale.cfg), the date and time by «Установить» (mv_clock_set; while they are edited they do
  * not run). Pages: Язык и клавиатура (the language, the keymaps on, how they are switched, a field to try them),
- * Дата и время (the board's clock local or UTC, the zone only for UTC), О системе (read only).
- * argv[1]: the page to start on ("1".."3"). The texts: English, the catalog "settings" (os/l10n.h; ru: apps/settings/ru.cat). */
+ * Дата и время (the board's clock local or UTC, the zone only for UTC), Звук (О7.4, OS-API 67, sketch o7-media.png F:
+ * only with snd running), О системе (read only).
+ * argv[1]: the page to start on ("1".. its row in the side list). The texts: English, the catalog "settings" (os/l10n.h; ru: apps/settings/ru.cat). */
 #include <stdio.h>
 #include <string.h>
 #include "exec.h"
@@ -12,6 +13,7 @@
 #include "wm.h"
 #include "ui.h"
 #include "locale.h"
+#include "snd.h"
 #include "l10n.h"
 #include "sicons.h"
 
@@ -31,8 +33,10 @@ static mv_surface_t *ic16, *logo;
 static struct mv_locale_cfg cfg = { .size = sizeof cfg };
 static int page = -1;
 
-enum { P_KBD, P_TIME, P_ABOUT, NPAGES };
-static const struct mv_tstr ptitle[NPAGES] = { TS(1, "Language & keyboard"), TS(2, "Date and time"), TS(3, "About") };
+enum { P_KBD, P_TIME, P_SOUND, P_ABOUT, NPAGES };
+static const struct mv_tstr ptitle[NPAGES] = { TS(1, "Language & keyboard"), TS(2, "Date and time"), TS(120, "Sound"), TS(3, "About") };
+static const int picon[NPAGES] = { 0, 1, 3, 2 };   /* their squares in sicon16 */
+static int pg[NPAGES], npg;             /* the pages in the side list (Звук: with snd) */
 
 /* the pages: ui's tabs, off the window (not drawn, grey: no focus), switched by the side list: an element of page p
  * is shown with it only, one drawing a switch (mv_ui_show draws the window whole each time) */
@@ -292,6 +296,72 @@ static void about_show(void)
 	mv_ui_text(u, about_l[5], b);
 }
 
+/* ---------------------------------------------------------------- the sound (OS-API 67) */
+static struct mv_snd_cfg sc = { .size = sizeof sc };
+static int32_t vol_s, vol_l, midi_s, midi_l, beep_c, icon_c, test_b, out_l;
+static int sc_dirty;                    /* a slider moved: mv_snd_set 300 ms after its last move (not a file a step) */
+static uint64_t sc_at;
+static int32_t pct(uint32_t master) { return (int32_t)((master * 100 + 128) / 256); }
+static void sound_page(void)            /* o7-media.png F; «Линейный вход» not (the user: later, with the RTL) */
+{
+	label(P_SOUND, PX, PY + 18, T(121, "Master volume"), 0);
+	vol_s = add(P_SOUND, MV_UI_SLIDER, 0, PX + 210, PY + 18, 180, "", 0, 100, 0);
+	vol_l = label(P_SOUND, PX + 404, PY + 18, "", 1);
+	label(P_SOUND, PX, PY + 58, T(122, "MIDI synthesizer (SAM2695)"), 0);
+	midi_s = add(P_SOUND, MV_UI_SLIDER, 0, PX + 210, PY + 58, 180, "", 0, 100, 0);
+	midi_l = label(P_SOUND, PX + 404, PY + 58, "", 1);
+	beep_c = add(P_SOUND, MV_UI_CHECK, 0, PX, PY + 100, 0, T(123, "System sounds (error, warning)"), 0, 0, 0);
+	icon_c = add(P_SOUND, MV_UI_CHECK, 0, PX, PY + 136, 0, T(124, "The volume icon in the top bar"), 0, 0, 0);
+	test_b = add(P_SOUND, MV_UI_BUTTON, 0, PX, PY + 182, 150, T(125, "Test the sound"), 0, 0, 0);
+	out_l = label(P_SOUND, PX, PY + 222, "", 1);
+}
+static void sound_labels(void)
+{
+	char b[48];
+	if (sc.mute) snprintf(b, sizeof b, "%s", T(126, "muted"));
+	else snprintf(b, sizeof b, "%ld\xC2\xA0%%", (long)mv_ui_get(u, vol_s));
+	mv_ui_text(u, vol_l, b);
+	snprintf(b, sizeof b, "%ld\xC2\xA0%%", (long)mv_ui_get(u, midi_s));
+	mv_ui_text(u, midi_l, b);
+	struct mv_snd_info si = { .size = sizeof si };
+	mv_snd_info(&si);
+	char o[120];
+	snprintf(o, sizeof o, T(127, "Output: 48 kHz, stereo, 16 bit; latency < 1 ms; streams: %lu of %lu"),
+	         (unsigned long)si.streams, (unsigned long)si.streams_max);
+	mv_ui_text(u, out_l, o);
+}
+static void sound_show(void)            /* the controls from the kernel's settings (the top bar may change them) */
+{
+	if (mv_snd_get(&sc)) return;
+	mv_ui_set(u, vol_s, pct(sc.master));
+	mv_ui_set(u, midi_s, (int32_t)sc.midi);
+	mv_ui_set(u, beep_c, (int32_t)sc.beep);
+	mv_ui_set(u, icon_c, (int32_t)sc.icon);
+	sound_labels();
+}
+static void sound_apply(void)           /* the settings at once; the file: refused, said */
+{
+	sc_dirty = 0;
+	if (mv_snd_set(&sc) < 0) say_ok(T(0, "Settings"), T(128, "Could not save the settings (sound.cfg)."));
+}
+static void sound_test(void)            /* a tone of its own, 0.4 s (not mv_beep: it sounds with the system sounds off) */
+{
+	struct mv_stream_new n = { sizeof n, 48000, 1, MV_SND_S16, 19200, 0 };
+	mv_stream_t *st = mv_snd_open(&n);
+	if (!st) { say_ok(T(0, "Settings"), T(129, "The sound is busy: two programs play already.")); return; }
+	static int16_t f[19200];
+	int32_t ph = 0;
+	for (int32_t k = 0; k < 19200; k++) {   /* 660 Hz, a triangle; 10 ms in, the rest out */
+		ph = (ph + 660 * 65536 / 48000) & 0xFFFF;
+		int32_t tri = ph < 32768 ? ph - 16384 : 49152 - ph;   /* -16384..16384 */
+		int32_t env = k < 480 ? k * 256 / 480 : (19200 - k) * 256 / (19200 - 480);
+		f[k] = (int16_t)(tri * env / 512);
+	}
+	mv_snd_write(st, f, 19200, MV_FOREVER);
+	mv_snd_close(st);                       /* what is queued plays */
+	sound_labels();
+}
+
 /* ---------------------------------------------------------------- the window */
 static void decor(void)                 /* after ui's drawing: the page's title (13 bold), About's logo and name */
 {
@@ -314,7 +384,8 @@ static void show(int p)
 	page = p;
 	if (p == P_TIME) { editing = 0; time_show(); }   /* the values while hidden: drawn once, below */
 	if (p == P_ABOUT) about_show();
-	mv_ui_set(u, side, p);
+	if (p == P_SOUND) sound_show();
+	for (int k = 0; k < npg; k++) if (pg[k] == p) mv_ui_set(u, side, k);
 	char t[64];
 	snprintf(t, sizeof t, "%s — %s", T(0, "Settings"), TT(ptitle[p]));
 	mv_win_title(w, t);
@@ -345,11 +416,13 @@ int main(int argc, char **argv)
 	logo = mv_surface_new(48, 48, MV_FMT_ARGB4444, MV_SURF_CLEAR);
 	if (!ic16 || !(w = mv_win_open(&n)) || !(u = mv_ui_new(w))) return 1;
 	for (int k = 0; k < NPAGES; k++) mv_put(ic16, 16 * k, 0, sicon16[k], 16, 16, 32, MV_FMT_ARGB4444);
+	int has_snd = mv_snd_get(&sc) == 0;     /* no snd: no Звук */
+	for (int k = 0; k < NPAGES; k++) if (k != P_SOUND || has_snd) pg[npg++] = k;
 	if (logo) mv_put(logo, 0, 0, slogo48, 48, 48, 96, MV_FMT_ARGB4444);
 	mv_win_menu(w, menu, sizeof menu / sizeof menu[0]);
 	mv_locale_get(&cfg);
 	{
-		static const char *const tn[NPAGES] = { "1", "2", "3" };
+		static const char *const tn[NPAGES] = { "1", "2", "3", "4" };
 		struct mv_ui_item it = { sizeof it, MV_UI_TABS, MV_UI_OFF, -2000, 0, 300, 0, 0, 0, 0, "", 0, 0, 0, 0, 0 };
 		tabs = mv_ui_add(u, &it);
 		mv_ui_items(u, tabs, tn, NPAGES);
@@ -359,24 +432,31 @@ int main(int argc, char **argv)
 		side = mv_ui_add(u, &it);
 	}
 	static struct mv_ui_row sr[NPAGES];
-	for (int k = 0; k < NPAGES; k++) sr[k] = (struct mv_ui_row){ TT(ptitle[k]), 0, k, 0 };
-	mv_ui_rows(u, side, sr, NPAGES);
+	for (int k = 0; k < npg; k++) sr[k] = (struct mv_ui_row){ TT(ptitle[pg[k]]), 0, picon[pg[k]], 0 };
+	mv_ui_rows(u, side, sr, (uint32_t)npg);
 	mv_ui_icons(u, side, ic16);
 	kbd_page();
 	time_page();
+	if (has_snd) sound_page();
 	about_page();
 	kbd_show();
 	tz_show();
-	int p0 = argc > 1 && argv[1][0] >= '1' && argv[1][0] <= '0' + NPAGES ? argv[1][0] - '1' : P_KBD;
+	int p0 = argc > 1 && argv[1][0] >= '1' && argv[1][0] <= '0' + npg ? pg[argv[1][0] - '1'] : P_KBD;
 	show(p0);
 	struct mv_event e = { .size = sizeof e };
 	struct mv_ui_act a = { .size = sizeof a };
 	int64_t shown_t = mv_clock();
 	for (;;) {
 		uint32_t to = mv_ui_timeout(u);
-		if (page == P_TIME && to > 250000) to = 250000;   /* the clock looked at 4 times a second */
+		if ((page == P_TIME || page == P_SOUND) && to > 250000) to = 250000;   /* the clock, the sound looked at 4 times a second */
+		if (sc_dirty && to > 100000) to = 100000;
 		int got = mv_event(&e, to) == 1;
 		if (page == P_TIME && mv_clock() != shown_t) { shown_t = mv_clock(); time_show(); }
+		if (sc_dirty && mv_time_us() - sc_at >= 300000) sound_apply();
+		if (page == P_SOUND && !sc_dirty) {     /* changed elsewhere (the top bar): shown */
+			struct mv_snd_cfg k = { .size = sizeof k };
+			if (mv_snd_get(&k) == 0 && memcmp(&k, &sc, sizeof k)) sound_show();
+		}
 		if (!got) { if (mv_ui_event(u, 0, &a) != 1) continue; }
 		else {
 			if (e.type == MV_EV_CLOSE && e.win == w) break;
@@ -388,7 +468,24 @@ int main(int argc, char **argv)
 			int r = mv_ui_event(u, &e, &a);
 			if (r != 1) continue;
 		}
-		if (a.id == side && a.what == MV_UI_CHANGE) { show(a.value); continue; }
+		if (a.id == side && a.what == MV_UI_CHANGE) { if (a.value >= 0 && a.value < npg) show(pg[a.value]); continue; }
+		if (page == P_SOUND && a.what == MV_UI_CHANGE && (a.id == vol_s || a.id == midi_s)) {
+			if (a.id == vol_s) sc.master = (uint32_t)a.value * 256 / 100;
+			else sc.midi = (uint32_t)a.value;
+			if (a.id == vol_s && sc.mute) { sc.mute = 0; sound_apply(); }   /* muted: moving it unmutes (user 2026-12-09), at once */
+			else {
+				if (a.id == vol_s) mv_snd_master(sc.master);   /* heard at once */
+				sc_dirty = 1; sc_at = mv_time_us();
+			}
+			sound_labels();
+			continue;
+		}
+		if (page == P_SOUND && a.what == MV_UI_CHANGE && (a.id == beep_c || a.id == icon_c)) {
+			if (a.id == beep_c) sc.beep = a.value != 0; else sc.icon = a.value != 0;
+			sound_apply();
+			continue;
+		}
+		if (page == P_SOUND && a.id == test_b && a.what == MV_UI_PRESS) { if (sc_dirty) sound_apply(); sound_test(); continue; }
 		if (a.id == lang_d && a.what == MV_UI_CHANGE && a.value >= 0 && a.value < 2) {
 			strcpy(cfg.lang, lang_id[a.value]);
 			apply();
@@ -419,6 +516,7 @@ int main(int argc, char **argv)
 		}
 		if (a.id == set_b && a.what == MV_UI_PRESS) time_set();
 	}
+	if (sc_dirty) sound_apply();
 	mv_ui_free(u);
 	mv_win_close(w);
 	mv_cat_close(l10n_cat);

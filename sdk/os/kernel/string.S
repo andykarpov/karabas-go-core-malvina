@@ -44,6 +44,22 @@ fwd:
 fbytes:
 	tst.l	%d0
 	beq.s	7f
+	cmp.l	#8,%d0			| О7.3: 8 bytes a loop (another parity: PNG rows from the inflate window)
+	bcs.s	6f
+	move.l	%d0,%d1
+	lsr.l	#3,%d1
+8:	move.b	(%a1)+,(%a0)+
+	move.b	(%a1)+,(%a0)+
+	move.b	(%a1)+,(%a0)+
+	move.b	(%a1)+,(%a0)+
+	move.b	(%a1)+,(%a0)+
+	move.b	(%a1)+,(%a0)+
+	move.b	(%a1)+,(%a0)+
+	move.b	(%a1)+,(%a0)+
+	subq.l	#1,%d1
+	bne.s	8b
+	and.l	#7,%d0
+	beq.s	7f
 6:	move.b	(%a1)+,(%a0)+
 	subq.l	#1,%d0
 	bne.s	6b

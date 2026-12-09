@@ -19,11 +19,24 @@
 enum { IRQ_INPUT = 1, IRQ_BLK = 2, IRQ_VBL = 4, IRQ_BLIT = 8, IRQ_TIMER = 16, IRQ_SND = 32 };
 
 #define SND_FIFO 1024
+#define SND_VOICES 2
+typedef struct {                        /* a voice (docs/HW.md, SND voices E03100) */
+	uint32_t addr;
+	uint16_t len, pos, avail, step, voll, volr, ctrl, low, frac;
+} snd_voice_t;
+enum { SV_ON = 1, SV_U8 = 2, SV_STEREO = 4, SV_PAUSE = 8 };
 typedef struct {
 	uint32_t fifo[SND_FIFO];
 	int head, count;
 	uint16_t thresh, underrun, hi;      /* hi: DATA high word until the low word comes */
 	uint8_t vol, play;
+	snd_voice_t v[SND_VOICES];
+	uint8_t vstat;                      /* bit v: voice v crossed LOW */
+	uint8_t vol_q;                      /* VOL of the frame being made */
+	uint8_t psnap;                      /* the voices' pause bits at its start (VGO: one frame for all) */
+	int32_t acc_l, acc_r;               /* its sum so far */
+	const uint8_t *mem;                 /* the SRAM the voices read (big-endian); 0: voices silent */
+	uint32_t mem_size;
 } snd_t;
 
 typedef struct {
@@ -137,6 +150,14 @@ void snd_model_reset(snd_t *s);
 void snd_push(snd_t *s, uint32_t frame);
 void snd_ctrl(snd_t *s, uint16_t v);
 uint32_t snd_frame(snd_t *s, int *irq);
+void snd_frame_begin(snd_t *s, int *irq);
+void snd_frame_voice(snd_t *s, int v, int *irq);
+uint32_t snd_frame_end(snd_t *s);
+uint16_t snd_voice_read(snd_t *s, int v, int off);
+void snd_voice_write(snd_t *s, int v, int off, uint16_t x);
+uint16_t snd_vstat(const snd_t *s);
+void snd_vstat_clear(snd_t *s, uint16_t bits);
+void snd_vgo(snd_t *s, uint16_t bits);
 void snd_open_wav(const char *path);
 void snd_close(void);
 void snd_update(void);

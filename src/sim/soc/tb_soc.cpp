@@ -2,7 +2,7 @@
 // registers, VRAM and the frames come from the emulator's C model (src/emu machine.c / gpu.c), the disk
 // from a model of kg_l2_img (slot 0). Frame timing as the emulator: VBL at the first blank line, the
 // registers latched at the end of the frame.
-//   tb_soc --rom f.rom | --load prog.mvx [--disk img] [--frames N] [--script s] [--final-shot f.png] [--mhz 25] [--frame-div N] [--no-eot]
+//   tb_soc --rom f.rom | --load prog.mvx [--disk img] [--frames N] [--script s] [--final-shot f.png] [--mhz 25] [--frame-div N] [--no-eot] [--wav out.wav]
 // Prints SYS.DEBUG; stops on EOT (0x04) or after the frames.
 // --load: the .mvx image (sdk/tools/mkmvx.py) put into the SRAM, the ROM = a stub: SSP = the program's
 // stack top, PC = F00008: jmp <entry> (what the ROM loader does after reading the file).
@@ -118,8 +118,31 @@ static int vr_wait, gr_wait;
 
 static FILE *prof;
 static unsigned long we_moves;
+// --wav: the SND output (snd_l / snd_r) once a 48 kHz tick (mv_snd's accumulator followed here): the frame before it
+static FILE *wav;
+static uint32_t wav_frames, wav_acc;
+static void wav_header()
+{
+	uint32_t data = wav_frames * 4, riff = 36 + data;
+	uint8_t h[44] = { 'R','I','F','F', 0,0,0,0, 'W','A','V','E', 'f','m','t',' ', 16,0,0,0, 1,0, 2,0,
+		0x80,0xBB,0,0, 0x00,0xEE,0x02,0, 4,0, 16,0, 'd','a','t','a', 0,0,0,0 };
+	for (int i = 0; i < 4; i++) { h[4 + i] = (uint8_t)(riff >> 8 * i); h[40 + i] = (uint8_t)(data >> 8 * i); }
+	fseek(wav, 0, SEEK_SET);
+	fwrite(h, 1, 44, wav);
+	fseek(wav, 0, SEEK_END);
+}
 static void tick()
 {
+	if (wav) {
+		if (t->rst) wav_acc = 0;
+		else if (wav_acc >= 24952) {
+			uint16_t l = (uint16_t)t->snd_l, r = (uint16_t)t->snd_r;
+			uint8_t b[4] = { (uint8_t)l, (uint8_t)(l >> 8), (uint8_t)r, (uint8_t)(r >> 8) };
+			fwrite(b, 1, 4, wav);
+			wav_frames++;
+			wav_acc = wav_acc + 48 - 25000;
+		} else wav_acc += 48;
+	}
 	// combinational inputs from the outputs before the edge (registers only: valid after the last edge)
 	t->sram_rdata = (uint16_t)(sram[(t->sram_addr * 2) & (SRAM_SIZE - 2)] << 8 | sram[(t->sram_addr * 2 + 1) & (SRAM_SIZE - 1)]);
 	sd_comb();
@@ -197,6 +220,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--final-shot")) shot = argv[i + 1];
 		else if (!strcmp(argv[i], "--mhz")) mhz = atof(argv[i + 1]);
 		else if (!strcmp(argv[i], "--frame-div")) frame_div = atoi(argv[i + 1]);
+		else if (!strcmp(argv[i], "--wav")) { wav = fopen(argv[i + 1], "wb"); if (wav) wav_header(); }
 	}
 	if (getenv("TB_PROF")) prof = fopen(getenv("TB_PROF"), "w");
 	M = (machine_t *)calloc(1, sizeof *M);
@@ -318,5 +342,6 @@ int main(int argc, char **argv)
 	fprintf(stderr, "tb_soc: %u frames, %llu clocks (%.3f s at %.0f MHz)%s\n", frame, (unsigned long long)clocks,
 	        clocks / mhz / 1e6, mhz, stopped ? ", EOT" : "");
 	if (we_moves) fprintf(stderr, "tb_soc: the SRAM address moved under /WE low %lu times\n", we_moves);
+	if (wav) { wav_header(); fclose(wav); }
 	return 0;
 }

@@ -40,6 +40,22 @@
 #define SND_UNDERRUN  REG16(0xE0300C)
 #define SND_PLAY      1
 #define SND_FLUSH     2
+#define SND_VSTAT     REG16(0xE03020)  /* bit v: voice v crossed LOW (W1C) */
+#define SND_VGO       REG16(0xE03022)  /* bits: those voices' pause off in one clock */
+#define SNDV_ADDR(v)  REG32(0xE03100 + 32 * (v))   /* SND voices (О7.1) */
+#define SNDV_LEN(v)   REG16(0xE03104 + 32 * (v))
+#define SNDV_POS(v)   REG16(0xE03106 + 32 * (v))
+#define SNDV_AVAIL(v) REG16(0xE03108 + 32 * (v))   /* a write adds */
+#define SNDV_STEP(v)  REG16(0xE0310A + 32 * (v))
+#define SNDV_VOLL(v)  REG16(0xE0310C + 32 * (v))
+#define SNDV_VOLR(v)  REG16(0xE0310E + 32 * (v))
+#define SNDV_CTRL(v)  REG16(0xE03110 + 32 * (v))
+#define SNDV_LOW(v)   REG16(0xE03112 + 32 * (v))
+#define SNDV_ON       1
+#define SNDV_U8       2
+#define SNDV_STEREO   4
+#define SNDV_PAUSE    8
+#define SND_VOICES    2
 #define MIDI_DATA     REG16(0xE03010)
 #define MIDI_STATUS   REG16(0xE03012)
 #define RTC_REG(n)    REG16(0xE04000 + 2 * (n))

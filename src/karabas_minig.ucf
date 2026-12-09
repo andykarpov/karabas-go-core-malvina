@@ -252,3 +252,12 @@ TIMEGRP "TG_SRAM_IN" = PADS("MD<*>");
 TIMEGRP "TG_SRAM_OUT" = "TG_SRAM_IN" PADS("MA<*>") PADS("MWR_N<*>") PADS("MRD_N<*>");
 TIMESPEC "TS_SRAM_OUT" = FROM FFS TO "TG_SRAM_OUT" 20 ns DATAPATHONLY;
 TIMESPEC "TS_SRAM_IN" = FROM "TG_SRAM_IN" TO FFS 10 ns DATAPATHONLY;
+
+# О7.1: the TMDS serializers (200 MHz): their shift registers next to the ODDR2 of the pins (top edge), as in
+# core-atari7800 / atari2600. At 96-98 % slices PAR put them far: 5.4-6.0 ns into the ODDR2 against 5 ns.
+INST "hdmi/chn*.serial/*" AREA_GROUP = "AG_TMDS";
+INST "hdmi/serial_clk/*" AREA_GROUP = "AG_TMDS";
+# their encoders too (the load of tmds_d into shift_r: pixel -> serial clock, 5 ns: the encoders far = -0.9 ns)
+INST "hdmi/chn*.encoder/*" AREA_GROUP = "AG_TMDS";
+INST "hdmi/dvi/*" AREA_GROUP = "AG_TMDS";      # the data island encoders: into shift_r as well
+AREA_GROUP "AG_TMDS" RANGE = SLICE_X26Y68:SLICE_X45Y77;

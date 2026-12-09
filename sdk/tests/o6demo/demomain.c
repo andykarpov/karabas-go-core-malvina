@@ -1,6 +1,7 @@
 /* О6.1: the desktop to use on the board (no checks): the menu at the sign (the programs of /disk/Programs), the
  * Dock's pins (/disk/System/Settings/dock.cfg), menus with icons, scrolled; one terminal opened at the start from
- * /disk/Programs/Terminal.mvx (its pin's file: in its cell), the rest by the mouse. Runs until the machine is reset. */
+ * /disk/Programs/Terminal.mvx (its pin's file: in its cell), the rest by the mouse; О7.5: snd runs (the player, the
+ * volume in the top bar, the system sounds). Runs until the machine is reset. */
 #include <stdarg.h>
 #include <stdio.h>
 #include "exec.h"
@@ -10,6 +11,7 @@
 void __mv_kdebug(const char *s);
 int32_t __mv_fs_start(void);
 int32_t __mv_wm_start(void);
+int32_t __mv_snd_start(void);
 mv_err_t __mv_wm_desktop(int32_t on);
 static void say(const char *f, ...)
 {
@@ -26,7 +28,8 @@ int32_t k_init_task(void *arg)
 	(void)arg;
 	long c = __mv_lib_preload("c"), fs = __mv_fs_start(), wm = __mv_wm_start();   /* in this order: wm reads locale.cfg
 	                                        * from the disk (О6.3; the arguments of one call: any order, gcc took wm first) */
-	say("o6demo: c %ld, fs %ld, wm %ld\n", c, fs, wm);
+	long snd = __mv_snd_start();            /* О7.5: the sound (sound.cfg read: the disk is there) */
+	say("o6demo: c %ld, fs %ld, wm %ld, snd %ld\n", c, fs, wm, snd);
 	say("o6demo: desktop %ld\n", (long)__mv_wm_desktop(1));
 	const char *av[] = { "term", 0 };
 	struct mv_exec x = { sizeof x, "/disk/Programs/Terminal.mvx", av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };

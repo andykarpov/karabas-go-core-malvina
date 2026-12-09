@@ -157,3 +157,23 @@
 113 О программе
 # Settings: the language, the keyboard, the date and time of Malvina OS.
 114 Настройки — язык, клавиатура, дата и время Malvina OS.
+# Sound
+120 Звук
+# Master volume
+121 Общая громкость
+# MIDI synthesizer (SAM2695)
+122 Синтезатор MIDI (SAM2695)
+# System sounds (error, warning)
+123 Системные звуки (ошибка, предупреждение)
+# The volume icon in the top bar
+124 Значок громкости в строке сверху
+# Test the sound
+125 Проверить звук
+# muted
+126 без звука
+# Output: 48 kHz, stereo, 16 bit; latency < 1 ms; streams: %lu of %lu
+127 Выход: 48 кГц, стерео, 16 бит; задержка < 1 мс; потоков: %lu из %lu
+# Could not save the settings (sound.cfg).
+128 Не удалось сохранить настройки (sound.cfg).
+# The sound is busy: two programs play already.
+129 Звук занят: уже играют две программы.

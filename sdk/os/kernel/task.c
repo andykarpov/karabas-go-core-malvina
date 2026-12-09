@@ -99,6 +99,10 @@ static void task_end(struct k_task *t, int32_t code)
 	K_PUB->ended++;
 	k_unlock(s);
 	k_obj_task_end(t);
+	if (t->id == t->process && __mv_snd_proc_end(t->id)) {   /* its sound voices off before its memory goes (os/snd) */
+		struct k_task *sn = k_find(K_PUB->snd_task);    /* and MIDI notes off on its channels: by the snd task */
+		if (sn) k_signal_task(sn, K_PUB->snd_mask);
+	}
 	k_mem_free_owner(t->id);        /* its stack too: the kernel does not run on it */
 	t->stack = 0;
 	struct k_task *j = k_find(t->joiner);
@@ -662,7 +666,7 @@ void k_main(void)
 	spawn(k_init_task, 0, 0, MV_PRI_NORMAL, "init", 0, 0);
 	SYS_IRQ_STAT = 0x3F;
 	k_input_init();
-	SYS_IRQ_MASK = IRQ_TIMER | IRQ_BLK | IRQ_INPUT | IRQ_VBL;   /* BLK: dos's fs task (О3); INPUT: wm (О4.3); VBL: the cursor (О4.5); drv.c */
+	SYS_IRQ_MASK = IRQ_TIMER | IRQ_BLK | IRQ_INPUT | IRQ_VBL | IRQ_SND;   /* BLK: dos's fs task (О3); INPUT: wm (О4.3); VBL: the cursor (О4.5); SND: the mixer (О7.1); drv.c */
 	SYS_TIMER = K_TICK_US;
 	p->magic = K_PUB_MAGIC;
 }

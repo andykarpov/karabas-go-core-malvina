@@ -60,9 +60,9 @@ mv_surface_t *mv_surface_new(uint32_t w, uint32_t h, uint32_t format, uint32_t f
 {
 	if (!w || !h || w > 2047 || h > 2047 || format > MV_FMT_A4) return 0;
 	uint32_t stride = row_bytes(w, format), bytes = stride * h;
-	mv_surface_t *s = mv_alloc(sizeof *s, MV_MEM_CLEAR);
-	if (!s) return 0;
-	s->vram = mv_vram_alloc(bytes, MV_VRAM_SURFACE);
+	mv_surface_t *s = mv_alloc(sizeof *s, MV_MEM_CLEAR | MV_MEM_PROCESS);   /* the process's (correction 66): */
+	if (!s) return 0;                                                       /* a thread's outlives it */
+	s->vram = mv_vram_alloc(bytes, MV_VRAM_SURFACE | MV_VRAM_PROCESS);
 	if (s->vram == 0xFFFFFFFFu) { mv_free(s); return 0; }
 	s->magic = SURF_MAGIC;
 	s->proc = K_PUB->cur->process;
@@ -91,7 +91,7 @@ void mv_surface_free(mv_surface_t *s)
 mv_surface_t *__mv_surface_view(mv_surface_t *s, int32_t x, int32_t y, int32_t w, int32_t h)
 {
 	if (!ok(s) || s->view || x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > (int32_t)s->w || y + h > (int32_t)s->h || s->format == MV_FMT_A4) return 0;
-	mv_surface_t *v = mv_alloc(sizeof *v, MV_MEM_CLEAR);
+	mv_surface_t *v = mv_alloc(sizeof *v, MV_MEM_CLEAR | MV_MEM_PROCESS);
 	if (!v) return 0;
 	*v = *s;
 	v->vram = s->vram + (uint32_t)y * s->stride + (uint32_t)x * (s->format == MV_FMT_CLUT8 ? 1u : 2u);
@@ -280,12 +280,10 @@ static mv_err_t rows(mv_surface_t *s, int x, int y, int w, int h, uint8_t *mem, 
 {
 	int bpp2 = s->format == MV_FMT_A4 ? 1 : s->format == MV_FMT_CLUT8 ? 2 : 4;    /* half-bytes a pixel */
 	if (s->format == MV_FMT_A4 && (x & 1)) return MV_EINVAL;
-	uint8_t *b = mv_surface_lock(s);
-	for (int r = 0; r < h; r++) {
-		uint8_t *v = b + (uint32_t)(y + r) * s->stride + (uint32_t)(x * bpp2) / 2, *m = mem + (uint32_t)r * stride;
-		uint32_t n = (uint32_t)(w * bpp2 + 1) / 2;
+	uint8_t *v = mv_surface_lock(s) + (uint32_t)y * s->stride + (uint32_t)(x * bpp2) / 2, *m = mem;
+	uint32_t n = (uint32_t)(w * bpp2 + 1) / 2, vs = s->stride;
+	for (int r = 0; r < h; r++, v += vs, m += stride)       /* no multiplication a row (__mulsi3: О7.3 JPEG) */
 		if (to_vram) memcpy(v, m, n); else memcpy(m, v, n);
-	}
 	return 0;
 }
 
@@ -624,6 +622,14 @@ int32_t mv_text_fit(mv_font_t *f, const char *utf8, int32_t bytes, int32_t width
 	return (int32_t)(p - (const uint8_t *)utf8);
 }
 
-/* ---------------------------------------------------------------- images: later */
-mv_surface_t *mv_image_load(const char *path, uint32_t format) { (void)path; (void)format; return 0; }
+/* ---------------------------------------------------------------- images: image.c (О7.3); saving later */
 mv_err_t mv_image_save(mv_surface_t *s, const char *path) { (void)s; (void)path; return MV_ENOSYS; }
+
+void __mv_surface_white(mv_surface_t *s)        /* image.c: a loading picture starts white (OS-API 65) */
+{
+	if (!ok(s)) return;
+	blt_take();
+	BLT_DST = s->vram; BLT_DSTRIDE = (uint16_t)s->stride; BLT_W = (uint16_t)(s->stride / 2); BLT_H = (uint16_t)s->h;
+	BLT_COLOR = 0xFFFFFFFFu;
+	blt_go(B_FILL);
+}

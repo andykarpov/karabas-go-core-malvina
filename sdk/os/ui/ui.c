@@ -88,6 +88,7 @@ struct mv_ui {
 	int32_t focus, hover, press;    /* indices, -1 none */
 	int32_t drop;                   /* a drop-down open by mv_menu_popup: its index, -1 none */
 	int32_t thumb, thumb_d;         /* a scroll thumb dragged: index, the grip's offset */
+	int32_t slide;                  /* a slider's knob dragged: index */
 	int32_t sel_drag;               /* a field's text selected by the mouse */
 	int32_t ar_hv, ar_hp, ar_pr, ar_pp;   /* a scroll bar's arrow under the pointer, pressed: element, part 1 / 2 */
 	uint32_t ar_due;                /* the pressed arrow's next repeat (mv_time_us) */
@@ -153,6 +154,9 @@ static char **pack(const void *base, uint32_t stride, uint32_t n, uint32_t cap, 
 #define M_ALERT 80
 #define M_AR 108                        /* the arrows up, down, left, right: 16 each */
 #define M_SORT 172                      /* a table's sort marks up, down: 12 each */
+#define M_TR 196                        /* OS-API 63: play, pause, stop, prev, next, speaker, muted: 16 each */
+#define M_KNOB 308                      /* the slider's knob 14: its fill, its ring */
+#define M_KRING 322
 
 #define DS(u) ((u)->d ? (u)->d : (u)->s)
 static void rect(mv_ui_t *u, int32_t x, int32_t y, int32_t w, int32_t h, mv_color_t c)
@@ -446,6 +450,31 @@ static void button_box(mv_ui_t *u, const struct el *e, int state, int dflt, int3
 	frame(u, e->x, e->y, e->w, e->h, line, 1);
 }
 
+/* OS-API 63: a slider's geometry: the groove from a to b along it (9 in from the ends: the knob 14 and its halo inside),
+ * the knob's centre k on it (vertical: min at the bottom), the line across through cx / cy */
+#define SLD_IN 9
+struct sld { int vert; int32_t a, b, k, cx, cy; };
+static void sld_get(const struct el *e, struct sld *g)
+{
+	g->vert = e->w <= e->h;
+	g->cx = e->x + e->w / 2; g->cy = e->y + e->h / 2;
+	g->a = (g->vert ? e->y : e->x) + SLD_IN;
+	g->b = (g->vert ? e->y + e->h : e->x + e->w) - SLD_IN;
+	int32_t span = e->max - e->min, len = g->b - g->a;
+	int32_t d = span > 0 ? (int32_t)((int64_t)(e->value - e->min) * len / span) : 0;
+	g->k = g->vert ? g->b - d : g->a + d;
+}
+static int32_t sld_value(const struct el *e, int32_t x, int32_t y)   /* the value at a point (rounded), clamped */
+{
+	struct sld g;
+	sld_get(e, &g);
+	int32_t len = g.b - g.a, p = g.vert ? g.b - y : x - g.a, span = e->max - e->min;
+	if (len <= 0) return e->min;
+	if (p < 0) p = 0;
+	if (p > len) p = len;
+	return e->min + (int32_t)(((int64_t)p * span + len / 2) / len);
+}
+
 static void draw_el(mv_ui_t *u, struct el *e, int update)
 {
 	if (!u->s || !shown(u, e)) return;     /* another tab's: its place is the shown one's */
@@ -469,9 +498,14 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 		int st = off ? 3 : e->pressed && e->hover ? 2 : e->hover ? 1 : 0, d = (e->flags & MV_UI_DEFAULT) != 0;
 		button_box(u, e, st, d, &tc);
 		mv_font_t *f = d ? u->b13 : u->r13;
-		int32_t sh = st == 2, mk = e->value >= MV_UI_MARK_UP && e->value <= MV_UI_MARK_RIGHT, tw = twidth(f, e->text, -1);
+		int32_t sh = st == 2, mk = e->value >= MV_UI_MARK_UP && e->value <= MV_UI_MARK_MUTED, tw = twidth(f, e->text, -1);
 		int32_t lx = e->x + (e->w - tw - (mk ? 16 + (tw ? 4 : 0) : 0)) / 2 + sh;   /* the mark and the text centred together */
-		if (mk) { mark(u, lx, e->y + (e->h - 16) / 2 + sh, M_AR + 16 * (int)(e->value - 1), 16, off ? UI_OFF : UI_ARROW); lx += 16 + (tw ? 4 : 0); }
+		if (mk) {                       /* the arrows grey; the signs (OS-API 63) as the text: white on the default */
+			int tr = e->value >= MV_UI_MARK_PLAY;
+			mark(u, lx, e->y + (e->h - 16) / 2 + sh, tr ? M_TR + 16 * (int)(e->value - MV_UI_MARK_PLAY) : M_AR + 16 * (int)(e->value - 1), 16,
+			     off ? UI_OFF : tr ? (mv_color_t)tc : UI_ARROW);
+			lx += 16 + (tw ? 4 : 0);
+		}
 		text(u, f, lx, e->y + 18 + sh, e->text, -1, tc);
 		if (foc) halo(u, e->x, e->y, e->w, e->h);
 		break;
@@ -696,6 +730,24 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 		if (get_bar(e, &b)) bar_draw(u, idx, &b);
 		break;
 	}
+	case MV_UI_SLIDER: {                    /* OS-API 63 (o7-media.png): a groove 4, the part to the knob blue, the knob 14 */
+		struct sld g;
+		sld_get(e, &g);
+		if (g.vert) {
+			rect(u, g.cx - 2, g.a, 4, g.b - g.a, off ? UI_OFF_LINE : UI_GROOVE);
+			rect(u, g.cx - 2, g.k, 4, g.b - g.k, off ? UI_CHECK_OFF : UI_ACC);
+			mark(u, g.cx - 7, g.k - 7, M_KNOB, 14, off ? UI_OFF_BG : UI_WHITE);
+			mark(u, g.cx - 7, g.k - 7, M_KRING, 14, off ? UI_OFF_LINE : UI_KNOB_LINE);
+			if (foc) halo(u, g.cx - 7, g.k - 7, 14, 14);
+		} else {
+			rect(u, g.a, g.cy - 2, g.b - g.a, 4, off ? UI_OFF_LINE : UI_GROOVE);
+			rect(u, g.a, g.cy - 2, g.k - g.a, 4, off ? UI_CHECK_OFF : UI_ACC);
+			mark(u, g.k - 7, g.cy - 7, M_KNOB, 14, off ? UI_OFF_BG : UI_WHITE);
+			mark(u, g.k - 7, g.cy - 7, M_KRING, 14, off ? UI_OFF_LINE : UI_KNOB_LINE);
+			if (foc) halo(u, g.k - 7, g.cy - 7, 14, 14);
+		}
+		break;
+	}
 	case MV_UI_DROP: {
 		int open = u->drop == idx;
 		mv_color_t top = open ? UI_PR_TOP : off ? UI_OFF_BG : UI_BT_TOP, bot = open ? UI_PR_BOT : off ? UI_OFF_BOT : UI_BT_BOT;
@@ -767,14 +819,14 @@ mv_ui_t *mv_ui_new(mv_win_t *w)
 	if (!u) { set_errno(MV_ENOMEM); return 0; }
 	u->win = w; u->s = s;
 	u->bw = u->ww = (int32_t)si.w; u->bh = u->wh = (int32_t)si.h;
-	u->focus = u->hover = u->press = u->drop = u->thumb = u->sel_drag = u->ar_hv = u->ar_pr = -1;
+	u->focus = u->hover = u->press = u->drop = u->thumb = u->sel_drag = u->ar_hv = u->ar_pr = u->slide = -1;
 	u->active = 1;
 	u->tip_key = -1;
 	for (int k = 0; k < LIVE; k++) if (!live[k]) { live[k] = u; break; }
 	u->r13 = mv_font_open(0, 13, 0);
 	u->b13 = mv_font_open(0, 13, MV_FONT_BOLD);
 	u->r12 = mv_font_open(0, 12, 0);
-	u->marks = mv_surface_new(28, 196, MV_FMT_A4, 0);
+	u->marks = mv_surface_new(28, 336, MV_FMT_A4, 0);
 	if (u->marks) {
 		const uint8_t *m[5] = { ui_check, ui_dot, ui_ring, ui_disc, ui_down };
 		for (int k = 0; k < 5; k++) mv_put(u->marks, 0, 16 * k, m[k], 16, 16, 8, MV_FMT_A4);
@@ -783,6 +835,10 @@ mv_ui_t *mv_ui_new(mv_win_t *w)
 		for (int k = 0; k < 4; k++) mv_put(u->marks, 0, M_AR + 16 * k, ar[k], 16, 16, 8, MV_FMT_A4);
 		mv_put(u->marks, 0, M_SORT, ui_sort_up, 12, 12, 6, MV_FMT_A4);
 		mv_put(u->marks, 0, M_SORT + 12, ui_sort_down, 12, 12, 6, MV_FMT_A4);
+		const uint8_t *tr[7] = { ui_tr_play, ui_tr_pause, ui_tr_stop, ui_tr_prev, ui_tr_next, ui_tr_spk, ui_tr_spk0 };
+		for (int k = 0; k < 7; k++) mv_put(u->marks, 0, M_TR + 16 * k, tr[k], 16, 16, 8, MV_FMT_A4);
+		mv_put(u->marks, 0, M_KNOB, ui_knob, 14, 14, 7, MV_FMT_A4);
+		mv_put(u->marks, 0, M_KRING, ui_knob_ring, 14, 14, 7, MV_FMT_A4);
 	}
 	return u;
 }
@@ -820,9 +876,10 @@ static struct el *get(mv_ui_t *u, int32_t id) { return u && id >= 1 && id <= u->
 
 int32_t mv_ui_add(mv_ui_t *u, const struct mv_ui_item *it)
 {
-	if (!u || !it || it->size < offsetof(struct mv_ui_item, min) || it->kind < MV_UI_LABEL || it->kind > MV_UI_PROGRESS) return MV_EINVAL;   /* min: О6.3 (an older size: 0) */
+	if (!u || !it || it->size < offsetof(struct mv_ui_item, min) || it->kind < MV_UI_LABEL || it->kind > MV_UI_SLIDER) return MV_EINVAL;   /* min: О6.3 (an older size: 0) */
 	int32_t min = it->size >= sizeof *it ? it->min : 0;
 	if (it->kind == MV_UI_NUMBER && min > it->max) return MV_EINVAL;
+	if (it->kind == MV_UI_SLIDER && min >= it->max) return MV_EINVAL;
 	if (it->page && (it->tabs < 1 || it->tabs > u->n || u->e[it->tabs - 1].kind != MV_UI_TABS)) return MV_EINVAL;
 	if (u->n >= EMAX) return MV_ENOMEM;
 	struct el *e = &u->e[u->n];
@@ -830,7 +887,8 @@ int32_t mv_ui_add(mv_ui_t *u, const struct mv_ui_item *it)
 	e->kind = it->kind; e->flags = it->flags;
 	e->x0 = it->x; e->y0 = it->y; e->w0 = it->w; e->h0 = it->h;
 	if (!e->h0) e->h0 = it->kind == MV_UI_BUTTON || it->kind == MV_UI_DROP ? BH : TEXTUAL(it) ? FH :
-	                    it->kind == MV_UI_TABS ? TH : it->kind == MV_UI_SCROLL ? 100 : it->kind == MV_UI_PROGRESS ? 14 : 16;
+	                    it->kind == MV_UI_TABS ? TH : it->kind == MV_UI_SCROLL ? 100 : it->kind == MV_UI_PROGRESS ? 14 :
+	                    it->kind == MV_UI_SLIDER ? 2 * SLD_IN : 16;
 	if (it->kind == MV_UI_SCROLL && !e->w0) e->w0 = SB;
 	e->page = it->page; e->group = it->group; e->tabs = it->tabs;
 	e->max = it->kind == MV_UI_FIELD ? (it->max > 0 ? it->max : 255) : it->max;
@@ -843,6 +901,7 @@ int32_t mv_ui_add(mv_ui_t *u, const struct mv_ui_item *it)
 		e->value = it->value < 0 ? -1 : it->value;
 	if (it->kind == MV_UI_PROGRESS) e->value = it->value < 0 ? 0 : it->value > it->max ? it->max : it->value;
 	if (it->kind == MV_UI_NUMBER) { e->min = min; e->value = num_clamp(e, it->value); num_text(e); }
+	if (it->kind == MV_UI_SLIDER) { e->min = min; e->value = it->value < min ? min : it->value > it->max ? it->max : it->value; }
 	if (it->kind == MV_UI_SIDE && !u->b11) { u->b11 = mv_font_open(0, 11, MV_FONT_BOLD); u->r11 = mv_font_open(0, 11, 0); }
 	if (it->kind == MV_UI_FIELD) e->cur = e->anchor = (int32_t)strlen(e->text);
 	e->last_row = -1;
@@ -873,6 +932,7 @@ static int32_t clampv(const struct el *e, int32_t v)
 	if (e->kind == MV_UI_TABS) return v < 0 ? 0 : v >= e->nrows ? (e->nrows ? e->nrows - 1 : 0) : v;
 	if (e->kind == MV_UI_SCROLL) return v < 0 ? 0 : v > e->max ? e->max : v;
 	if (e->kind == MV_UI_NUMBER) return num_clamp(e, v);
+	if (e->kind == MV_UI_SLIDER) return v < e->min ? e->min : v > e->max ? e->max : v;
 	return v;
 }
 
@@ -937,6 +997,7 @@ static void let_go(mv_ui_t *u, int i)
 	if (u->ar_pr == i) u->ar_pr = -1;
 	if (u->ar_hv == i) u->ar_hv = -1;
 	if (u->thumb == i) u->thumb = -1;
+	if (u->slide == i) u->slide = -1;
 	if (u->sel_drag == i) u->sel_drag = -1;
 	if (u->press == i) u->press = -1;
 	if (u->hover == i) u->hover = -1;
@@ -1284,12 +1345,28 @@ static int sel_all(mv_ui_t *u, struct el *e, int on)   /* all rows selected / no
 
 /* a key for the focused element: 1 with an action in a, 0 taken, -1 not its */
 static int num_step(mv_ui_t *u, struct el *e, int32_t d, struct mv_ui_act *a);
+static int sld_set(mv_ui_t *u, struct el *e, int32_t v, struct mv_ui_act *a)   /* OS-API 63: a new value drawn, CHANGE */
+{
+	v = clampv(e, v);
+	if (v == e->value) return 0;
+	e->value = v;
+	int i = (int)(e - u->e);
+	redraw(u, i);
+	return act(a, i, MV_UI_CHANGE, v);
+}
+static int32_t sld_step(const struct el *e) { int32_t s = (e->max - e->min) / 20; return s > 0 ? s : 1; }
 static int key_el(mv_ui_t *u, struct el *e, uint32_t k, uint32_t mods, struct mv_ui_act *a)
 {
 	int i = (int)(e - u->e), shift = (mods & MV_MOD_SHIFT) != 0;
 	switch (e->kind) {
 	case MV_UI_BUTTON:
 		if (k == K_SPACE) return act(a, i, MV_UI_PRESS, 0);
+		return -1;
+	case MV_UI_SLIDER:                      /* OS-API 63: ← ↓ less, → ↑ more by 1/20, Home / End */
+		if (k == K_LEFT || k == K_DOWN) return sld_set(u, e, e->value - sld_step(e), a);
+		if (k == K_RIGHT || k == K_UP) return sld_set(u, e, e->value + sld_step(e), a);
+		if (k == K_HOME) return sld_set(u, e, e->min, a);
+		if (k == K_END) return sld_set(u, e, e->max, a);
 		return -1;
 	case MV_UI_CHECK:
 		if (k != K_SPACE) return -1;
@@ -1733,6 +1810,10 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 			struct el *e = &u->e[u->thumb];
 			return bar_set(u, e, thumb_value(e, ev->x, ev->y, u->thumb_d), a);
 		}
+		if (u->slide >= 0) {
+			struct el *e = &u->e[u->slide];
+			return sld_set(u, e, sld_value(e, ev->x, ev->y), a);
+		}
 		if (u->sel_drag >= 0) {
 			struct el *e = &u->e[u->sel_drag];
 			int32_t c = field_hit(u, e, ev->x);
@@ -1771,6 +1852,7 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 		case MV_UI_SIDE: side_click(u, e, ev->y, a, &r); break;
 		case MV_UI_GRID: grid_click(u, e, ev->x, ev->y, ev->time_ms, ev->mods, a, &r); break;
 		case MV_UI_SCROLL: bar_press(u, e, ev->x, ev->y, a, &r); break;
+		case MV_UI_SLIDER: u->slide = i; r = sld_set(u, e, sld_value(e, ev->x, ev->y), a); break;   /* there at once, then dragged */
 		case MV_UI_DROP: key_el(u, e, K_SPACE, 0, a); break;
 		case MV_UI_NUMBER:
 			if (ev->x >= e->x + e->w - NB_W) {   /* ▲▼: a step now, again while held (mv_ui_timeout) */
@@ -1805,7 +1887,7 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 	}
 	case MV_EV_BUTTON_UP:
 		if (ev->button != 1) return 0;
-		u->thumb = -1; u->sel_drag = -1;
+		u->thumb = -1; u->sel_drag = -1; u->slide = -1;
 		if (u->ar_pr >= 0) { int w = u->ar_pr; u->ar_pr = -1; redraw(u, w); }
 		if (u->press >= 0) {
 			int i = u->press;
@@ -1824,6 +1906,7 @@ int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 		struct el *e = &u->e[i];
 		struct bar b;
 		if (e->kind == MV_UI_NUMBER && !(e->flags & MV_UI_OFF)) return num_step(u, e, ev->dy, a);   /* up: more */
+		if (e->kind == MV_UI_SLIDER && !(e->flags & MV_UI_OFF)) return sld_set(u, e, e->value + ev->dy * sld_step(e), a);
 		if (e->flags & MV_UI_OFF || !get_bar(e, &b)) return 0;
 		return bar_set(u, e, b.value - ev->dy * (LISTLIKE(e) ? 3 : b.pg > 3 ? b.pg / 4 : 1), a);
 	}
@@ -2012,6 +2095,7 @@ void __mv_ui_dump(mv_ui_t *u, void (*out)(const char *line))
 		}
 		__builtin_snprintf(b + k, sizeof b - k, "\n");
 		out(b);
+		if (e->kind == MV_UI_SLIDER) { __builtin_snprintf(b, sizeof b, "UIMIN %d %ld\n", i, (long)e->min); out(b); continue; }   /* OS-API 63 */
 		if (e->kind < MV_UI_TABLE) continue;    /* OS-API 61: the icons' side, the rows whole, the columns */
 		__builtin_snprintf(b, sizeof b, "UIX %d %ld %ld %ld\n", i, (long)e->isz, (long)e->ncols, (long)e->nrows);
 		out(b);

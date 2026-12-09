@@ -45,6 +45,11 @@
 #include "os/mvx2info.h"
 #include "dos.h"
 #include "menu.h"
+#include "snd.h"
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-const-variable"
+#include "../ui/look.h"                 /* О7.4: the volume's popover drawn as ui draws its slider and check */
+#pragma GCC diagnostic pop
 
 mv_surface_t *__mv_surface_view(mv_surface_t *s, int32_t x, int32_t y, int32_t w, int32_t h);   /* gfx.c */
 
@@ -124,7 +129,7 @@ static void minimise(int i);
 static void app_raise(mv_tid_t p);
 static int sw_on;                       /* О4.7: Alt+Tab shown (layer 0) */
 struct menu;                            /* О4.7: the menus' section below */
-static int mopen;                       /* 0, 1: the bar's menu open, 2: a context menu */
+static int mopen;                       /* 0, 1: the bar's menu open, 2: a context menu, 3: the server's (the sign's, the Dock's), 4: the volume's (О7.4) */
 static int32_t mx, my, mw, mh;          /* layer 0: where, how big */
 static mv_surface_t *msurf;             /* layer 0's surface: a menu or the Dock's tooltip; 0: the layer off */
 static int mshadow;
@@ -909,6 +914,27 @@ static void text_at(mv_font_t *f, int32_t x, int32_t y, const char *s, mv_color_
 static void icon_at(int row, int n, int32_t x, int32_t y) { mv_blend(base, x, y, icons, &(mv_rect_t){ 0, (int16_t)row, (int16_t)n, (int16_t)n }); }
 
 static int64_t now_s(void) { int64_t t = mv_clock() + __mv_wm_clock_delta; return t + mv_tz_offset(t); }   /* local: the zone only when the clock runs in UTC (О6.3) */
+/* О7.4 OS-API 67 E (sketch o7-media.png E): the volume - a speaker left of the keymap while snd runs and its icon is on
+ * (crossed out: muted or 0); a press opens a popover on layer 0 (mopen 4): "N %" / «без звука», a vertical slider,
+ * «Без звука»; the wheel over the icon or the popover: ±5 %. Heard at once (mv_snd_master); written (mv_snd_set,
+ * sound.cfg) on the slider's release, a check, the popover's close, 1 s after the last wheel notch. */
+#define VOL_X0 (SW - 118)               /* the icon's place in the bar: x VOL_X0 .. VOL_X0 + 26 */
+#define VOL_W 102                       /* the popover */
+#define VOL_H 214
+#define VOL_SA 43                       /* its slider: the knob's centre from y VOL_SB (0) up to VOL_SA (100 %) */
+#define VOL_SB 155
+#define VOL_SX (VOL_W / 2)
+static int vol_on;                      /* the icon shown */
+static struct mv_snd_cfg vcfg = { .size = sizeof vcfg };
+static uint32_t vol_gen;
+static mv_tid_t vol_task;
+static int vol_drag, vol_dirty;         /* the knob held; a change not written yet */
+static uint64_t vol_due;                /* when the wheel's change is written */
+static mv_surface_t *vol_marks;         /* A4: the speaker, crossed, the check, the knob, its ring */
+static int32_t vol_pct(void) { return (int32_t)((vcfg.master * 100 + 128) / 256); }
+static void vol_commit(void);
+extern volatile uint32_t __mv_snd_gen;   /* snd.c: +1 by each change of its settings */
+static int vol_hit(int32_t x, int32_t y) { return desk_on && vol_on && y >= 0 && y < TOPH && x >= VOL_X0 && x < VOL_X0 + 26; }
 static void bar_draw(void)              /* the top bar: the sign, the focused program's name, the layout, the clock */
 {
 	fonts_desk();
@@ -924,6 +950,11 @@ static void bar_draw(void)              /* the top bar: the sign, the focused pr
 	char km[8] = "?";
 	mv_keymap_name((uint32_t)mv_keymap_current(), km, sizeof km);
 	text_at(f_b12, SW - 88, 17, km, DESK_BAR_LAYOUT);     /* the keymap (locale, OS-API 59) */
+	if (vol_on && vol_marks) {              /* О7.4: the volume */
+		if (mopen == 4) mv_fill(base, &(mv_rect_t){ VOL_X0, 0, 26, TOPH - 1 }, MENU_ACC);
+		int quiet = vcfg.mute || !vol_pct();
+		mv_mask(base, VOL_X0 + 5, 4, vol_marks, &(mv_rect_t){ 0, (int16_t)(quiet ? 16 : 0), 16, 16 }, mopen == 4 ? 0xFFFFFFFFu : DESK_BAR_TEXT);
+	}
 	int64_t t = now_s();
 	int32_t m = (int32_t)((t / 60) % (24 * 60));
 	if (m < 0) m += 24 * 60;
@@ -1517,7 +1548,8 @@ static void key_text(const struct mitem *it, char *s)   /* "Ctrl+Shift+Z" */
 		{ 0x28, "Enter" }, { 0x29, "Esc" }, { 0x2A, "BkSp" }, { 0x2B, "Tab" }, { 0x2C, "Space" }, { 0x2D, "-" },
 		{ 0x2E, "=" }, { 0x2F, "[" }, { 0x30, "]" }, { 0x33, ";" }, { 0x34, "'" }, { 0x36, "," }, { 0x37, "." },
 		{ 0x38, "/" }, { 0x49, "Ins" }, { 0x4A, "Home" }, { 0x4B, "PgUp" }, { 0x4C, "Del" }, { 0x4D, "End" }, { 0x4E, "PgDn" },
-		{ 0x4F, "Right" }, { 0x50, "Left" }, { 0x51, "Down" }, { 0x52, "Up" } };   /* words: the font's arrows are too small */
+		{ 0x4F, "Right" }, { 0x50, "Left" }, { 0x51, "Down" }, { 0x52, "Up" },   /* words: the font's arrows are too small */
+		{ 0x56, "\xE2\x88\x92" }, { 0x57, "+" } };   /* the keypad's − and + (О7.3 «Просмотр»: Крупнее, Мельче) */
 	int n = 0;
 	s[0] = 0;
 	if (!it->key) return;
@@ -1687,7 +1719,8 @@ static void menu_close(void)
 	int was = mopen, w = mwin;
 	mopen = 0; msub = -1; mhot = -1; mwin = -1; mm = 0; mfresh = 0;
 	layer0_off();
-	if (was != 2) bar_dirty = 1;   /* the bar's, the sign's (3) */
+	if (was == 4) { vol_drag = 0; vol_commit(); }   /* О7.4: the volume's */
+	if (was != 2) bar_dirty = 1;   /* the bar's, the sign's (3), the volume's (4) */
 	else push_menu(w, 0);           /* a context menu closed with no choice */
 	pointer_check();
 }
@@ -1789,8 +1822,14 @@ static void menu_mouse(const struct k_input_ev *m, int moved)
 	}
 	if (!mopen) cbuttons = nb;
 }
+static void vol_wheel(int32_t notches);
 static void menu_key(uint32_t k)
 {
+	if (mopen == 4) {                       /* О7.4: the volume's: Esc closes, ↑ ↓ ± 5 % */
+		if (k == 0x29 || k == 0x28) menu_close();
+		else if (k == 0x52 || k == 0x51) vol_wheel(k == 0x52 ? 1 : -1);
+		return;
+	}
 	int d = k == 0x51 ? 1 : k == 0x52 ? -1 : 0;   /* down, up */
 	if (k == 0x29) { menu_close(); return; }
 	if (d && mrows) {
@@ -1814,6 +1853,128 @@ static void menu_key(uint32_t k)
 		menu_first(); menu_paint();
 		bar_dirty = 1;
 	}
+}
+/* О7.4: the volume's popover and its behaviour (see VOL_X0) */
+static void vol_paint(void)
+{
+	mv_surface_t *s = msurf;
+	if (mopen != 4 || !s) return;
+	mv_fill(s, 0, MENU_BG);
+	mv_frame(s, &(mv_rect_t){ 0, 0, VOL_W, VOL_H }, MENU_LINE);
+	char b[24];
+	int32_t p = vol_pct();
+	if (vcfg.mute) { strncpy(b, T(40, "muted"), sizeof b - 1); b[sizeof b - 1] = 0; }
+	else { b[0] = 0; int32_t n = 0; if (p >= 100) b[n++] = (char)('0' + p / 100); if (p >= 10) b[n++] = (char)('0' + p / 10 % 10);
+	       b[n++] = (char)('0' + p % 10); memcpy(b + n, "\xC2\xA0%", 4); }
+	if (tfont) mv_text(s, tfont, (VOL_W - mv_text_width(tfont, b, -1)) / 2, 22, b, -1, MENU_TEXT);
+	int32_t k = VOL_SB - p * (VOL_SB - VOL_SA) / 100;
+	mv_fill(s, &(mv_rect_t){ VOL_SX - 2, VOL_SA, 4, VOL_SB - VOL_SA }, UI_GROOVE);
+	mv_fill(s, &(mv_rect_t){ VOL_SX - 2, (int16_t)k, 4, (int16_t)(VOL_SB - k) }, UI_ACC);
+	if (vol_marks) {
+		mv_mask(s, VOL_SX - 7, k - 7, vol_marks, &(mv_rect_t){ 0, 48, 14, 14 }, UI_WHITE);
+		mv_mask(s, VOL_SX - 7, k - 7, vol_marks, &(mv_rect_t){ 0, 62, 14, 14 }, UI_KNOB_LINE);
+	}
+	int32_t cy0 = VOL_H - 34;               /* «Без звука» */
+	if (vcfg.mute) {
+		mv_fill(s, &(mv_rect_t){ 10, (int16_t)cy0, 16, 16 }, UI_ACC);
+		if (vol_marks) mv_mask(s, 10, cy0, vol_marks, &(mv_rect_t){ 0, 32, 16, 16 }, UI_WHITE);
+	} else {
+		mv_fill(s, &(mv_rect_t){ 10, (int16_t)cy0, 16, 16 }, UI_FIELD);
+		mv_frame(s, &(mv_rect_t){ 10, (int16_t)cy0, 16, 16 }, UI_LINE);
+	}
+	if (f_r13) mv_text(s, f_r13, 34, cy0 + 13, T(41, "Mute"), -1, MENU_TEXT);
+}
+static void vol_commit(void)            /* the settings written (sound.cfg) */
+{
+	if (!vol_dirty) return;
+	vol_dirty = 0;
+	mv_snd_set(&vcfg);
+	vol_gen = __mv_snd_gen;
+}
+static void vol_level(int32_t p)        /* a new level: heard at once; muted - unmuted (the user moved it) */
+{
+	if (p < 0) p = 0;
+	if (p > 100) p = 100;
+	uint32_t m = (uint32_t)p * 256 / 100;
+	if (m == vcfg.master && !vcfg.mute) return;
+	vcfg.master = m;
+	if (vcfg.mute) { vcfg.mute = 0; vol_dirty = 1; vol_commit(); }   /* the mute: at once */
+	else { mv_snd_master(m); vol_dirty = 1; }
+	vol_gen = __mv_snd_gen;
+	bar_dirty = 1;
+	vol_paint();
+}
+static void vol_open(void)
+{
+	if (mopen || sw_on) return;
+	mv_surface_t *n = mv_surface_new(VOL_W, VOL_H, MV_FMT_RGB565, 0);
+	if (!n) return;
+	mopen = 4; mm = 0; mwin = -1; msub = -1; mhot = -1; mfresh = 1; vol_drag = 0;
+	menu_opened();
+	layer0_off();
+	msurf = n; mshadow = 1;
+	mx = SW - 156; my = TOPH; mw = VOL_W; mh = VOL_H;
+	vol_paint();
+	bar_dirty = 1;
+}
+static void vol_wheel(int32_t notches)  /* + away from the user: louder */
+{
+	vol_level(vol_pct() + 5 * notches);
+	vol_due = mv_time_us() + 1000000;
+}
+static void vol_mouse(const struct k_input_ev *m, int moved)
+{
+	int32_t x = cx - mx, y = cy - my;
+	int in = x >= 0 && x < mw && y >= 0 && y < mh;
+	if (m->wheel && (in || vol_hit(cx, cy))) vol_wheel(m->wheel);
+	if (vol_drag && moved) vol_level((VOL_SB - y) * 100 / (VOL_SB - VOL_SA) + ((VOL_SB - y) * 100 % (VOL_SB - VOL_SA) * 2 >= VOL_SB - VOL_SA));
+	uint32_t nb = m->buttons, ch = nb ^ cbuttons;
+	for (uint32_t b = 0; b < 3 && mopen == 4; b++) {
+		if (!(ch & 1u << b)) continue;
+		if ((nb >> b) & 1) {
+			cbuttons |= 1u << b;
+			if (b) continue;
+			if (!in) { if (!vol_hit(cx, cy) || !mfresh) menu_close(); continue; }   /* outside, its icon again: closed */
+			if (x >= VOL_SX - 12 && x < VOL_SX + 12 && y >= VOL_SA - 9 && y < VOL_SB + 9) {   /* the slider: there, then dragged */
+				vol_drag = 1;
+				int32_t d = VOL_SB - y;
+				vol_level(d * 100 / (VOL_SB - VOL_SA) + (d * 100 % (VOL_SB - VOL_SA) * 2 >= VOL_SB - VOL_SA));
+			} else if (x >= 6 && x < VOL_W - 4 && y >= VOL_H - 38 && y < VOL_H - 14) {   /* «Без звука» */
+				vcfg.mute = !vcfg.mute;
+				vol_dirty = 1; vol_commit();
+				bar_dirty = 1;
+				vol_paint();
+			}
+		} else {
+			cbuttons &= ~(1u << b);
+			if (b == 0) mfresh = 0;
+			if (b == 0 && vol_drag) { vol_drag = 0; vol_commit(); }
+		}
+	}
+	if (!mopen) cbuttons = nb;
+}
+static void vol_check(void)             /* from input(): snd's settings changed (anyone), the wheel's change due */
+{
+	if (vol_dirty && !vol_drag && mopen != 4 && mv_time_us() >= vol_due) vol_commit();
+	mv_tid_t t = K_PUB->snd_task;
+	if (t == vol_task && __mv_snd_gen == vol_gen) return;
+	if (vol_dirty || vol_drag) return;      /* ours not written yet: kept */
+	vol_task = t; vol_gen = __mv_snd_gen;
+	struct mv_snd_cfg c = { .size = sizeof c };
+	int on = t && mv_snd_get(&c) == 0;
+	if (on) vcfg = c;
+	on = on && c.icon;
+	if (on && !vol_marks && (vol_marks = mv_surface_new(16, 76, MV_FMT_A4, MV_SURF_CLEAR))) {
+		mv_put(vol_marks, 0, 0, ui_tr_spk, 16, 16, 8, MV_FMT_A4);
+		mv_put(vol_marks, 0, 16, ui_tr_spk0, 16, 16, 8, MV_FMT_A4);
+		mv_put(vol_marks, 0, 32, ui_check, 16, 16, 8, MV_FMT_A4);
+		mv_put(vol_marks, 0, 48, ui_knob, 14, 14, 7, MV_FMT_A4);
+		mv_put(vol_marks, 0, 62, ui_knob_ring, 14, 14, 7, MV_FMT_A4);
+	}
+	if (!on && mopen == 4) menu_close();
+	vol_on = on;
+	bar_dirty = 1;
+	vol_paint();
 }
 /* a key with no menu open: F10 opens the bar's first menu; a shortcut of the bar's menu is MV_EV_MENU; 1: taken */
 static int menu_hotkey(uint32_t k)
@@ -2624,6 +2785,7 @@ static void mouse_event(const struct k_input_ev *m)
 {
 	int moved = m->x != cx || m->y != cy;
 	cx = m->x; cy = m->y;                   /* the interrupt's pointer (the cursor shows it), from every entry */
+	if (mopen == 4) { vol_mouse(m, moved); return; }   /* О7.4: the volume's popover */
 	if (mopen) { menu_mouse(m, moved); return; }   /* О4.7: an open menu takes the mouse */
 	if (moved || m->dx || m->dy) {
 		if (drag >= 0) { wins[drag].x = cx - dox; wins[drag].y = drag_y(cy - doy); }
@@ -2647,7 +2809,8 @@ static void mouse_event(const struct k_input_ev *m)
 				int z, u = hit(cx, cy, &z);
 				if (u < 0 && desk_on && (cy < TOPH || dock_at(cx, cy) >= 0 || (cy >= DOCK_Y && cy < DOCK_Y + DOCK_H && cx >= dock_x0 && cx < dock_x0 + dock_w))) {
 					int t = bar_title_at(cx, cy);
-					if (b == 0 && t >= 0) { menu_bar_open(t, 0); mfresh = mopen; }   /* О4.7: a title of the bar's menu */
+					if (b == 0 && vol_hit(cx, cy)) vol_open();   /* О7.4: the volume */
+					else if (b == 0 && t >= 0) { menu_bar_open(t, 0); mfresh = mopen; }   /* О4.7: a title of the bar's menu */
 					else if (b == 0 && cy < TOPH && cx < 32) { sys_open(); mfresh = mopen; }   /* О6.1: the sign */
 					else if (b == 0) dock_click(dock_at(cx, cy));   /* the bar, the Dock: the server's; the focus stays */
 					else if (b == 1 && dock_at(cx, cy) < 100) { dock_menu(dock_at(cx, cy)); mfresh = mopen; }   /* О6.1: a program's menu */
@@ -2716,7 +2879,8 @@ static void mouse_event(const struct k_input_ev *m)
 		}
 		if (!cbuttons) { grab = -1; pointer_check(); }
 	}
-	if (m->wheel && drag < 0 && rsz < 0) {
+	if (m->wheel && drag < 0 && rsz < 0 && grab < 0 && vol_hit(cx, cy)) vol_wheel(m->wheel);   /* О7.4 */
+	else if (m->wheel && drag < 0 && rsz < 0) {
 		int t = grab >= 0 ? grab : win_at(cx, cy);
 		if (t >= 0) {
 			struct wev e = { MV_EV_WHEEL, 0, (uint8_t)cbuttons, 0, (uint16_t)mods, 0, handle(t), 0, 0,
@@ -2818,6 +2982,7 @@ static void input(void)
 	deco_hot();
 	tip_check();
 	menu_tick();
+	vol_check();
 	cursor_pick();
 	__mv_wm_pointer[0] = cx; __mv_wm_pointer[1] = cy;
 }
