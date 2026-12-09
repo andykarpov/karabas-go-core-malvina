@@ -43,6 +43,7 @@ static const mv_color_t PAL[16] = {
 };
 
 static struct vt V;
+static int skip_char;                   /* the next MV_EV_CHAR: its key was sent already */
 static mv_sem_t *lock;
 static mv_win_t *win;
 static mv_font_t *font, *bold;
@@ -287,6 +288,7 @@ static void key(const struct mv_event *e)
 {
 	char b[8];
 	if (e->type == MV_EV_CHAR) {
+		if (skip_char) { skip_char = 0; return; }   /* its key sent already (Shift+Tab) */
 		uint32_t u = e->ch;
 		if (u == '\n') u = '\r';
 		else if (u == '\b') u = 0x7F;
@@ -313,14 +315,37 @@ static void key(const struct mv_event *e)
 		mv_sem_release(lock);
 		return;
 	}
-	static const struct { uint8_t key; const char *s; } seq[] = {
-		{ 0x52, "\033[A" }, { 0x51, "\033[B" }, { 0x4F, "\033[C" }, { 0x50, "\033[D" },
-		{ 0x4A, "\033[H" }, { 0x4D, "\033[F" }, { 0x49, "\033[2~" }, { 0x4C, "\033[3~" },
-		{ 0x4B, "\033[5~" }, { 0x4E, "\033[6~" },
-		{ 0x3A, "\033OP" }, { 0x3B, "\033OQ" }, { 0x3C, "\033OR" }, { 0x3D, "\033OS" },
+	if (k == 0x2B && (m & MV_MOD_SHIFT) && !(m & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_GUI))) {   /* Shift+Tab (О9.1) */
+		to_master("\033[Z", 3);
+		skip_char = 1;
+		return;
+	}
+	/* О9.1: as xterm - the cursor keys, Home, End, F1..F4 "ESC [ 1 ; m X" with a modifier (else "ESC [ X" and
+	 * "ESC O P..S"), the others "ESC [ n ~" / "ESC [ n ; m ~"; m = 1 + Shift 1 + Alt 2 + Ctrl 4 */
+	static const struct { uint8_t key; char f; uint8_t n; } seq[] = {
+		{ 0x52, 'A', 1 }, { 0x51, 'B', 1 }, { 0x4F, 'C', 1 }, { 0x50, 'D', 1 }, { 0x4A, 'H', 1 }, { 0x4D, 'F', 1 },
+		{ 0x49, '~', 2 }, { 0x4C, '~', 3 }, { 0x4B, '~', 5 }, { 0x4E, '~', 6 },
+		{ 0x3A, 'P', 1 }, { 0x3B, 'Q', 1 }, { 0x3C, 'R', 1 }, { 0x3D, 'S', 1 },
+		{ 0x3E, '~', 15 }, { 0x3F, '~', 17 }, { 0x40, '~', 18 }, { 0x41, '~', 19 }, { 0x42, '~', 20 }, { 0x43, '~', 21 },
+		{ 0x44, '~', 23 }, { 0x45, '~', 24 },
 	};
+	int mod = 1 + ((m & MV_MOD_SHIFT) ? 1 : 0) + ((m & MV_MOD_ALT) ? 2 : 0) + ((m & MV_MOD_CTRL) ? 4 : 0);
 	for (unsigned i = 0; i < sizeof seq / sizeof seq[0]; i++)
-		if (seq[i].key == k) { to_master(seq[i].s, (int)strlen(seq[i].s)); return; }
+		if (seq[i].key == k) {
+			char q[16];
+			int n;
+			if (seq[i].f == '~') n = mod > 1 ? snprintf(q, sizeof q, "\033[%d;%d~", seq[i].n, mod) : snprintf(q, sizeof q, "\033[%d~", seq[i].n);
+			else if (mod > 1) n = snprintf(q, sizeof q, "\033[1;%d%c", mod, seq[i].f);
+			else n = snprintf(q, sizeof q, seq[i].f >= 'P' ? "\033O%c" : "\033[%c", seq[i].f);
+			to_master(q, n);
+			return;
+		}
+	if ((m & MV_MOD_ALT) && !(m & (MV_MOD_CTRL | MV_MOD_GUI)) && k >= 0x04 && k <= 0x27) {   /* Alt+a..z, 0..9: ESC first (Latin) */
+		b[0] = 0x1B;
+		b[1] = k <= 0x1D ? (char)((m & MV_MOD_SHIFT ? 'A' : 'a') + k - 0x04) : k == 0x27 ? '0' : (char)('1' + k - 0x1E);
+		to_master(b, 2);
+		return;
+	}
 }
 
 int main(int argc, char **argv)

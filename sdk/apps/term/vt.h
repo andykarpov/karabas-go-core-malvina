@@ -1,6 +1,6 @@
 /* Malvina OS terminal (О5.3): the VT100 / ANSI screen model, no calls of the OS (tests/o5term/vthost.c runs it
  * on the host). Cells of a fixed line width VT_MAXC in one ring of lines: the history (up to VT_HIST lines)
- * above the screen. The painter (apps/term/term.c) reads lines and the dirty marks, then clears them. */
+ * above the screen (and, after it, the main screen's rows while the alternate one is on). The painter (apps/term/term.c) reads lines and the dirty marks, then clears them. */
 #ifndef VT_H
 #define VT_H
 #include <stdint.h>
@@ -34,6 +34,10 @@ struct vt {
 	int sx, sy;                     /* ESC 7 / CSI s */
 	struct vt_cell spen;
 	int cursor_on, autowrap;
+	int alt;                        /* О9.1: the alternate screen on (? 1049 / 1047 / 47): the main one's rows kept in
+	                                 * the memory's tail (VT_MAXR lines), its cursor and pen; no history while on */
+	int alt_rows, acx, acy;
+	struct vt_cell apen;
 	/* the parser */
 	int state, np, priv;
 	int32_t par[16];
