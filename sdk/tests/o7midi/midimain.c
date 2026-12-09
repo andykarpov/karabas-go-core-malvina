@@ -17,6 +17,7 @@ int32_t __mv_fs_start(void);
 mv_err_t __mv_fs_quit(void);
 int32_t __mv_snd_start(void);
 mv_err_t __mv_snd_quit(void);
+extern volatile uint32_t __mv_snd_gen;
 static int bad;
 static void say(const char *f, ...)
 {
@@ -138,6 +139,42 @@ int32_t k_init_task(void *arg)
 	check("an unknown kind: nothing", SND_LEVEL, 0);
 	mv_beep(MV_BEEP_ERROR);
 	quiet(300);
+
+	/* OS-API 67: the settings (after the sounds: the wav as before) */
+	struct mv_snd_cfg c = { .size = sizeof c };
+	check("mv_snd_get: from sound.cfg (midi 50; the rest none: 256, 0, beep 1, icon 1)", mv_snd_get(&c) == 0 &&
+	      c.master == 256 && !c.mute && c.midi == 50 && c.beep == 1 && c.icon == 1, 1);
+	struct mv_snd_cfg m = c;
+	m.master = 128; m.mute = 1; m.icon = 0;
+	check("mv_snd_set: 128, muted, icon off", mv_snd_set(&m), 0);
+	mv_beep(MV_BEEP_INFO);                  /* VOL is write-only: muted = mv_beep silent */
+	quiet(200);
+	check("  muted: a beep silent", SND_LEVEL, 0);
+	check("  master kept", mv_snd_get(&c) == 0 && c.master == 128 && c.mute == 1 && c.icon == 0, 1);
+	m.mute = 0; m.midi = 80;
+	check("unmuted, the synth 80 %", mv_snd_set(&m), 0);
+	check("the same again: no Master Volume sent", mv_snd_set(&m), 0);
+	drained();
+	struct mv_snd_cfg bad1 = m, bad2 = m, bad3 = m;
+	bad1.master = 257; bad2.midi = 101; bad3.size = 8;
+	check("master 257: MV_EINVAL", mv_snd_set(&bad1), MV_EINVAL);
+	check("midi 101: MV_EINVAL", mv_snd_set(&bad2), MV_EINVAL);
+	check("a short size: MV_EINVAL", mv_snd_set(&bad3), MV_EINVAL);
+	check("  nothing changed", mv_snd_get(&c) == 0 && c.master == 128 && c.midi == 80, 1);
+	char t[120] = { 0 };
+	int32_t fd = mv_open("/disk/System/Settings/sound.cfg", MV_O_RDONLY, 0);
+	if (fd >= 0) { mv_read(fd, t, sizeof t - 1); mv_close(fd); }
+	check("sound.cfg written", !strcmp(t, "master = 128\nmute = 0\nmidi = 80\nbeep = 1\nicon = 0\n"), 1);
+	uint32_t g = __mv_snd_gen;
+	check("mv_snd_master 64: the generation moved", mv_snd_master(64) == 0 && __mv_snd_gen != g, 1);
+	check("  mv_snd_get 64", mv_snd_get(&c) == 0 && c.master == 64, 1);
+	check("snd ends", __mv_snd_quit(), 0);
+	check("  no snd: mv_snd_get MV_ENOSYS", mv_snd_get(&c), MV_ENOSYS);
+	check("  mv_snd_set MV_ENOSYS", mv_snd_set(&m), MV_ENOSYS);
+	check("snd again: from sound.cfg (Master Volume 80 % sent)", __mv_snd_start(), 0);
+	check("  128, the synth 80, icon off", mv_snd_get(&c) == 0 && c.master == 128 && !c.mute && c.midi == 80 &&
+	      c.beep == 1 && !c.icon, 1);
+	drained();
 	check("snd ends", __mv_snd_quit(), 0);
 	say("O7MIDI END %d WRONG\n", bad);
 	__mv_fs_quit();

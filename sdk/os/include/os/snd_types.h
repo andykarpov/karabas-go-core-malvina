@@ -24,6 +24,15 @@ struct mv_snd_info {
 	uint32_t master;                /* 0..256 */
 };
 
+struct mv_snd_cfg {                     /* OS-API 67: the sound settings (mv_snd_get / mv_snd_set; sound.cfg) */
+	uint32_t size;
+	uint32_t master;                /* 0..256 */
+	uint32_t mute;                  /* 1: silent (VOL 0, the synth's Master Volume 0); master kept */
+	uint32_t midi;                  /* the synth's volume 0..100 (Universal SysEx Master Volume) */
+	uint32_t beep;                  /* 1: mv_beep sounds */
+	uint32_t icon;                  /* 1: the volume icon in the top bar */
+};
+
 #define MV_BEEP_INFO    0
 #define MV_BEEP_WARNING 1
 #define MV_BEEP_ERROR   2

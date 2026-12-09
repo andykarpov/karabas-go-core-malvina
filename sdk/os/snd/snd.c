@@ -15,8 +15,12 @@
  * MIDI out (OS-API 64): a call's messages, checked whole first, go out in one piece under the kernel's midi_sem (the
  * writer fills the 16-byte FIFO itself, sleeping 1 ms while it is full); the channels where a process sent a note on are
  * kept: at its end the task sends "all notes off" (Bn 7B 00) on them. The synth's volume: "midi = 0..100" in sound.cfg,
- * sent (Universal SysEx Master Volume) by __mv_snd_start. */
+ * sent (Universal SysEx Master Volume) by __mv_snd_start.
+ * The settings (OS-API 67): master, mute, midi, beep, icon kept here; mv_snd_set applies them (VOL = mute ? 0 : master;
+ * the synth comes in by the line input, past VOL: its Master Volume = mute ? 0 : midi), writes sound.cfg (the one
+ * writer) and moves __mv_snd_gen (wm draws its icon again); __mv_snd_start reads them from sound.cfg. */
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include "os/types.h"
 #include "os/exec_types.h"
@@ -48,8 +52,10 @@ static struct mv_stream st[NSTREAM];
 static struct { uint8_t *buf; mv_tid_t proc; } zombie[NSTREAM];   /* rings of closed streams played out: freed by their
                                                                     * process's next snd call */
 static mv_tid_t task;
-static uint32_t master = 256;
-static volatile uint16_t go;            /* voices to unpause: the task writes VGO */
+static uint32_t master = 256, mute, midi_vol = 100, beep_on = 1, icon_on = 1;
+static int midi_sent;                   /* a Master Volume was sent (midi = in sound.cfg, or mv_snd_set) */
+volatile uint32_t __mv_snd_gen;         /* +1 by each change of the settings (wm's icon) */
+static uint32_t vol_now(void) { return mute ? 0 : master; }static volatile uint16_t go;            /* voices to unpause: the task writes VGO */
 static volatile uint8_t quit;           /* __mv_snd_quit (the tests: the kernel halts when no task is left) */
 
 /* MIDI: the channels each process sent a note on in (16 processes; more: their channels in `extra`, sent at any end) */
@@ -68,7 +74,7 @@ static const uint32_t *bcur;            /* the sound playing: its frames, how ma
 static uint32_t blen, bpos;
 
 static int idx(const struct mv_stream *s) { return (int)(s - st); }
-static void vol_hw(struct mv_stream *s) { int v = idx(s); SNDV_VOLL(v) = master ? s->vl : 0; SNDV_VOLR(v) = master ? s->vr : 0; }
+static void vol_hw(struct mv_stream *s) { int v = idx(s); SNDV_VOLL(v) = vol_now() ? s->vl : 0; SNDV_VOLR(v) = vol_now() ? s->vr : 0; }
 
 /* a stream played out (or dropped with its process): voice off; the ring to free (by its owner) */
 static void off(struct mv_stream *s, int keep_ring)
@@ -124,6 +130,13 @@ static void midi_out(const uint8_t *b, uint32_t n)   /* under midi_sem */
 		while ((MIDI_STATUS & 0x1F) >= 16) mv_sleep_us(1000);
 		MIDI_DATA = b[i];
 	}
+}
+static void synth_volume(void)          /* Universal SysEx Master Volume: mute ? 0 : midi_vol % */
+{
+	uint32_t v = (mute ? 0 : midi_vol) * 16383u / 100u;
+	uint8_t m[8] = { 0xF0, 0x7F, 0x7F, 0x04, 0x01, (uint8_t)(v & 0x7F), (uint8_t)(v >> 7), 0xF7 };
+	mv_midi_write(m, 8);
+	midi_sent = 1;
 }
 
 static void notes_off_send(uint16_t ch)
@@ -231,7 +244,7 @@ static void beep_start(int k)
 {
 	if (k < 0 || k > 2) return;
 	if (bcur) beep_stop();          /* a new one cuts the one playing at once (the files are read below: it would run dry) */
-	if (!master || !cfg_get("beep", 1)) return;
+	if (!vol_now() || !cfg_get("beep", 1)) return;
 	for (int j = 0; j < 3; j++) if (!snd_wav[j].tried) wav_load(j);   /* all at the first: a cut is at once later */
 	if (!snd_wav[k].f) return;
 	bcur = snd_wav[k].f; blen = snd_wav[k].n; bpos = 0;
@@ -301,12 +314,17 @@ int32_t __mv_snd_start(void)
 	mv_tid_t t = mv_task_spawn(&sp);
 	if (t < 0) return t;
 	while (!task) mv_sleep_us(1000);
-	int32_t mv = cfg_get("midi", -1);   /* the synth's volume from sound.cfg: Universal SysEx Master Volume */
-	if (mv >= 0) {
-		uint32_t v = (uint32_t)(mv > 100 ? 100 : mv) * 16383u / 100u;
-		uint8_t m[8] = { 0xF0, 0x7F, 0x7F, 0x04, 0x01, (uint8_t)(v & 0x7F), (uint8_t)(v >> 7), 0xF7 };
-		mv_midi_write(m, 8);
-	}
+	int32_t mv = cfg_get("midi", -1);   /* the settings from sound.cfg (OS-API 67); none: as before it */
+	int32_t ma = cfg_get("master", 256);
+	master = ma > 256 ? 256 : (uint32_t)ma;
+	mute = cfg_get("mute", 0) != 0;
+	beep_on = cfg_get("beep", 1) != 0;
+	icon_on = cfg_get("icon", 1) != 0;
+	midi_vol = mv < 0 ? 100 : mv > 100 ? 100 : (uint32_t)mv;
+	midi_sent = 0;
+	SND_VOL = (uint16_t)(vol_now() ? vol_now() - 1 : 0);
+	if (mv >= 0 || mute) synth_volume();   /* the synth's volume: Universal SysEx Master Volume */
+	__mv_snd_gen++;
 	return 0;
 }
 
@@ -496,15 +514,48 @@ void mv_snd_info(struct mv_snd_info *i)
 	mv_permit();
 }
 
+static void vol_apply(void)
+{
+	mv_forbid();
+	SND_VOL = (uint16_t)(vol_now() ? vol_now() - 1 : 0);
+	for (int i = 0; i < NSTREAM; i++) if (st[i].used) vol_hw(&st[i]);
+	mv_permit();
+}
 mv_err_t mv_snd_master(uint32_t volume)
 {
 	if (volume > 256) return MV_EINVAL;
-	mv_forbid();
 	master = volume;
-	SND_VOL = (uint16_t)(volume ? volume - 1 : 0);
-	for (int i = 0; i < NSTREAM; i++) if (st[i].used) vol_hw(&st[i]);
-	mv_permit();
+	vol_apply();
+	__mv_snd_gen++;
 	return 0;
+}
+
+mv_err_t mv_snd_get(struct mv_snd_cfg *c)
+{
+	if (!c || c->size < sizeof *c) return MV_EINVAL;
+	if (!task) return MV_ENOSYS;
+	c->master = master; c->mute = mute; c->midi = midi_vol; c->beep = beep_on; c->icon = icon_on;
+	return 0;
+}
+
+mv_err_t mv_snd_set(const struct mv_snd_cfg *c)
+{
+	if (!c || c->size < sizeof *c) return MV_EINVAL;
+	if (!task) return MV_ENOSYS;
+	if (c->master > 256 || c->mute > 1 || c->midi > 100 || c->beep > 1 || c->icon > 1) return MV_EINVAL;
+	int synth = !midi_sent || c->midi != midi_vol || c->mute != mute;
+	master = c->master; mute = c->mute; midi_vol = c->midi; beep_on = c->beep; icon_on = c->icon;
+	vol_apply();
+	if (synth) synth_volume();
+	__mv_snd_gen++;
+	char t[96];
+	int n = snprintf(t, sizeof t, "master = %lu\nmute = %lu\nmidi = %lu\nbeep = %lu\nicon = %lu\n", (unsigned long)master,
+	                 (unsigned long)mute, (unsigned long)midi_vol, (unsigned long)beep_on, (unsigned long)icon_on);
+	int32_t fd = mv_open(SOUND_CFG, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	if (fd < 0) return MV_EIO;
+	int32_t w = mv_write(fd, t, (uint32_t)n);
+	mv_err_t e = mv_close(fd);
+	return w == n && !e ? 0 : MV_EIO;
 }
 
 mv_err_t mv_midi_write(const void *bytes, uint32_t n)
