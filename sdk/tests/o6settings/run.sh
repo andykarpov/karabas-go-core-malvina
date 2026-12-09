@@ -56,8 +56,9 @@ mutant "the zone's list and field swapped"    's/mv_ui_show(u, utc ? tz_d : tz_o
 mutant "no page title"                        's/	mv_text(s, b13, PX, 30, TT(ptitle\[page\])/	if (0) mv_text(s, b13, PX, 30, TT(ptitle[page])/'
 mutant "no catalog (English)"                 's/l10n_cat = mv_cat_open("settings");/l10n_cat = 0;/'
 mutant "EN's title the keymap's own"         's/if (k) mv_keymap_title(/if (1) mv_keymap_title(/'
-mutant "the side list does not switch"        's/{ show(a.value); continue; }/{ continue; }/'
+mutant "the side list does not switch"        's/{ if (a.value >= 0 \&\& a.value < npg) show(pg\[a.value\]); continue; }/{ continue; }/'
 mutant "the clock fields never run"           's/{ shown_t = mv_clock(); time_show(); }/{ shown_t = mv_clock(); }/'
+mutant "Звук shown without snd"                's/int has_snd = mv_snd_get(\&sc) == 0;/int has_snd = 1; (void)mv_snd_get(\&sc);/'
 n_os=0
 os_mutant() {   # $1 = what, $2 = sed script on os/wm/wm.c: the kernel test relinked with it
 	sed "$2" "$SDK/os/wm/wm.c" > "$T/wm.c"

@@ -20,7 +20,7 @@ from mvfdraw import font  # noqa: E402
 
 TABS = 7
 PX, PY = 190, 50
-TITLES = ['Язык и клавиатура', 'Дата и время', 'О системе']
+TITLES = ['Язык и клавиатура', 'Дата и время', 'Звук', 'О системе']   # the pages' tabs (Звук: with snd only, О7.4)
 TEXT = 0xFF1E2228
 
 
@@ -113,7 +113,7 @@ def main():
         pages.append(page)
         S.set_clip(None)
         S.text(F['b13'], PX, 30, TITLES[page].encode(), C['TEXT'])
-        if page == 2:
+        if page == 3:
             U6.blend(S, logo, PX, PY + 4)
             S.text(F['b18'], PX + 64, PY + 26, ('Malvina %d.%d' % (sh['version'] >> 8, sh['version'] & 255)).encode(),
                    C['TEXT'])
