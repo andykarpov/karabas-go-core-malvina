@@ -53,6 +53,7 @@ mutant "16 bit: the bytes not turned"         's/if (W.bits == 16) for (int32_t 
 mutant "a chunk of an odd size: no pad"         's/ + (n \& 1)//g'
 mutant "24 bit taken"                           's/(b != 8 \&\& b != 16) ||/(b != 8 \&\& b != 16 \&\& b != 24) ||/'
 mutant "the window's volume not on the stream"  's/if (vol != 256 \&\& s) mv_snd_volume(s, vol, vol);/(void)0;/'
+mutant "MOD seek: mixed from the start"         's/if (f < mixed) { micromod_set_position(0); mixed = 0; }/if (f < mixed) { micromod_set_position(0); mixed = 0; } f = 0;/'
 mutant "MOD at 22050 Hz"                        's/		rate = 24000;/		rate = 22050;/'
 mutant "MOD levels none"                        's/p->lv\[k\] = (uint8_t)micromod_get_channel_level(k);/p->lv[k] = 0;/'
 mutant "velocity not by the volume"             's/uint32_t v = m\[2\] \* vol \/ 256;/uint32_t v = m[2];/'

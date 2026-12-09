@@ -11,3 +11,6 @@ code, tests/o7mod/modref.c): the output is sample by sample upstream's (tests/o7
   changed and 256 frames or more are left to mix in the call; fewer: by muls.w;
 - the two-sides loop (8xx panning) multiplies by muls.w, the frames left * step by two mulu.w (gcc: __mulsi3).
 Cost on the emulator (68000 ~58 MHz): 4 channels at 24 kHz 8 .. 17 %, 8 channels at 16 kHz 22 .. 32 % of the CPU.
+Added at the end of micromod.c (karabas:, all builds) for the player's window (apps/play): micromod_get_channel_level
+(a channel's amplitude * 32 / gain, 0 when muted or its one-shot sample has ended), micromod_get_row (the pattern
+position and row being mixed), micromod_get_song_length (the sequence's length).

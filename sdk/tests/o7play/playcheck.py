@@ -13,7 +13,8 @@ seed 5, a pattern of 16 rows), d.mid (SMF 1, 3 tracks: a tempo change, running s
 controller, a bend, the drums), e.wav (24 bit: not played); the WAVs have a chunk of an odd size (padded) before "data", z.mod (not a module), notes.txt (not listed).
 
 The sound: segment 1 = a.wav from its start to its end at the window's volume 192 (sndcheck.py's voice: the stream
-at its rate to 48 kHz); segment 3 = c.mod mixed at 24 kHz to its end (rounded up to 1024 frames), volume 192. The
+at its rate to 48 kHz); segment 3 = c.mod mixed at 24 kHz to its end (rounded up to 1024 frames), volume 192; segment 4 = the same from
+0:05 (→ while stopped: micromod skips to it without mixing). The
 segments are the output's runs that are not silent, in order; segment 2 (b.wav: played, stopped, played from 0:05,
 paused, on) is only counted: 3 runs, the pause at once
 (the second run ~1.15 s, then ~0.65 s silent). The MIDI out: d.mid's channel events in time order (the tracks' order at the same tick), the notes'
@@ -124,7 +125,7 @@ def make(d, mkmod, modref):
     open(os.path.join(d, 'd.mid'), 'wb').write(midi_file()[0])
     open(os.path.join(d, 'z.mod'), 'w').write('not a module, only text\n' * 60)
     open(os.path.join(d, 'notes.txt'), 'w').write('notes\n')
-    open(os.path.join(d, 'c.cases'), 'w').write('c.mod 24000 0\n')
+    open(os.path.join(d, 'c.cases'), 'w').write('c.mod 24000 0\nc.mod 24000 6\n')   # the song (whole 1024s); 6 s on
     subprocess.check_call([modref, d, os.path.join(d, 'c.cases'), os.path.join(d, 'c.raw')], stdout=subprocess.DEVNULL)
 
 
@@ -161,11 +162,14 @@ def check(d, outwav, midi, run):
     ad = a[a.index(b'data') + 8:]
     a_be = b''.join(ad[i + 1:i + 2] + ad[i:i + 1] for i in range(0, len(ad), 2))
     want_a = SC.mix([SC.Stream(22050, 2, 0, a_be, VOL, VOL)])
-    c_raw = open(os.path.join(d, 'c.raw'), 'rb').read()   # big-endian stereo 16 bit, 24 kHz, whole 1024s
+    raw2 = open(os.path.join(d, 'c.raw'), 'rb').read()    # big-endian stereo 16 bit, 24 kHz: the song (whole 1024s), then 6 s
+    c_raw, c_on = raw2[:len(raw2) - 144384 * 4], raw2[len(raw2) - 144384 * 4:]   # 6 s: 141 x 1024
     want_c = SC.mix([SC.Stream(24000, 2, 0, c_raw, VOL, VOL)])
+    n5 = -(-(len(c_raw) // 4 - 120000) // 1024) * 1024          # from 0:05: whole 1024s up to the song's end or past it
     packed = pcm[:len(frames) * 4]
     segs = []
-    for name, want in (('a.wav', want_a), ('c.mod', want_c)):
+    want_c5 = SC.mix([SC.Stream(24000, 2, 0, c_on[120000 * 4:(120000 + n5) * 4], VOL, VOL)])   # → 0:05 while stopped, played
+    for name, want in (('a.wav', want_a), ('c.mod', want_c), ('c.mod from 0:05', want_c5)):
         i0 = next(i for i, f in enumerate(want) if f != (0, 0))   # where it is: its first 64 frames not silent
         key = b''.join(struct.pack('<hh', *f) for f in want[i0:i0 + 64])
         at = packed.find(key, segs[-1][1] * 4 if segs else 0)
@@ -204,8 +208,8 @@ def check(d, outwav, midi, run):
         bad += 1
     if bad:
         return 1
-    print('playcheck: a.wav (%d frames at 48 kHz) and c.mod (%d) sample by sample at volume 192; b.wav: %d runs; MIDI: %d bytes '
-          '(velocity * 192 / 256, all off at the end, the system\'s notes off)' % (len(want_a), len(want_c), len(b_runs), len(want_m)))
+    print('playcheck: a.wav (%d frames at 48 kHz), c.mod (%d) and from 0:05 (%d) sample by sample at volume 192; b.wav: %d runs; MIDI: %d bytes '
+          '(velocity * 192 / 256, all off at the end, the system\'s notes off)' % (len(want_a), len(want_c), len(want_c5), len(b_runs), len(want_m)))
     return 0
 
 

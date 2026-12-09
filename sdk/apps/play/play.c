@@ -396,6 +396,9 @@ static void midi_run(void)              /* the events due now */
 	}
 }
 
+static void midi_poll(void) { if (kind == K_MID && st == ST_PLAY) midi_run(); }   /* between the drawing's steps: a tick is
+                                         * ~60 ms, the events would be that late */
+
 static void mod_info(long pos, long row);
 /* ---------------------------------------------------------------- the playing, common */
 static uint32_t pos_ms(void)
@@ -602,6 +605,7 @@ static void draw_meters(int all)        /* all: the labels too, every bar drawn 
 	for (int k = 0; k < n; k++) {
 		uint32_t v = kind == K_MOD ? (sn && st == ST_PLAY ? sn->lv[k] * 100u / 64 : 0) : lvl[k] * 100u / 127;
 		meter_bar(k, v > 100 ? 100 : v);
+		midi_poll();
 		if (all) {
 			char l[4];
 			int32_t x = 18 + k * (bw + gap);
@@ -616,12 +620,14 @@ static void draw_times(void)
 	uint32_t p = pos_ms();
 	int32_t sv = (int32_t)(dur_ms ? (uint64_t)p * 1000 / dur_ms : 0);
 	if (!seek_pending && sv != shown_sv) mv_ui_set(u, S_POS, sv);
+	midi_poll();
 	shown_sv = sv;
 	if (p / 1000 == shown_pos) return;      /* the times as they are */
 	tstr(a, sizeof a, p);
 	tstr(b, sizeof b, dur_ms);
 	int32_t y = yy();
 	boxed(0, y, 45, 18, r12, 16, 13, a, C_DIM);
+	midi_poll();
 	boxed(CW - 45, y, 45, 18, r12, -16, 13, b, C_DIM);
 	shown_pos = p / 1000;
 }

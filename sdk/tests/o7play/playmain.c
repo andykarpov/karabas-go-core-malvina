@@ -1,7 +1,8 @@
 /* О7.4 o7play: Play.mvx («Проигрыватель», sketch o7-media.png A..C) on the fonts' disk in Russian with /disk/Snd of
  * playcheck.py: a.wav, b.wav, c.mod, d.mid, e.wav (24 bit), z.mod (not a module), notes.txt. Started as Files starts it
  * (argv[1] = /disk/Snd/a.wav): played to its end (stopped at 0:00); PgDn b.wav, the Stop button, →: 0:05 stopped;
- * Space: played from there, Space Space: paused, on; PgDn c.mod (the window taller) to its end; PgDn d.mid to its
+ * Space: played from there, Space Space: paused, on; PgDn c.mod (the window taller) to its end, →
+ * Space: from 0:05 to its end; PgDn d.mid to its
  * end; PgDn e.wav («не играется»); PgDn z.mod; two voices taken here, a.wav opened again (MV_EV_OPEN): «Звук занят»;
  * Ctrl+W. The sound (--wav) and the MIDI out (--midi): playcheck.py; the frames: playcheck.py draws the window. */
 #include <stdarg.h>
@@ -146,6 +147,9 @@ int32_t k_init_task(void *arg)
 	shot_now("p8");                         /* playing: the levels, the pattern and row */
 	quiet(5000);                            /* 5.8 s: played to its end */
 	shot("p3", "c.mod", 0, 3);
+	keys("79 79u");                         /* →: 0:05 (skipped, not mixed), Space: its last 0.8 s */
+	keys("44 44u");
+	quiet(1800);
 
 	keys("78 78u");                         /* PgDn: d.mid */
 	check("PgDn: Проигрыватель — d.mid", titled("Проигрыватель — d.mid"), 1);
