@@ -1,11 +1,13 @@
 #!/bin/bash
 # О9.3 o9sc: Malvina Commander's screen layer and keys (apps/mc/scr.c, keys.c) on the host against the terminal's
 # own model (apps/term/vt.c; tests/o9mc/schost.c), then the same against broken copies (each must fail).
+# О9.6: the editors' core (apps/common/edcore.c; tests/o9mc/edhost.c: a model, the memory failing) and its mutants.
 #   sc.sh <build dir>
 set -e
 B=$1
 HERE=$(cd "$(dirname "$0")" && pwd)
 MC=$HERE/../../apps/mc
+CO=$HERE/../../apps/common
 VT=$HERE/../../apps/term
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
@@ -50,4 +52,35 @@ mutant "dlg: Shift+Tab as Tab"            dlg.c 's/(m \& K_SHIFT ? n - 1 : 1)/(1
 mutant "dlg: the check box not ticked"    dlg.c 's/{ d->check = !d->check; return DLG_GOING; }/{ return DLG_GOING; }/'
 mutant "dlg: no shadow"                   dlg.c 's/	s->cell\[y\]\[x\].fg = 8; s->cell\[y\]\[x\].bg = 0;/	(void)0;/'
 mutant "dlg: Right past the last"         dlg.c 's/if (b == K_RIGHT \&\& on < d->nb - 1) d->focus++;/if (b == K_RIGHT) d->focus++;/'
+edbuild() {  # $1 = edcore.c, $2 = the program
+	gcc -O1 -w -fsanitize=address,undefined -I"$MC" -I"$CO" -include "$HERE/talloc.h" -c -o "$2.o" "$1" &&
+	gcc -O1 -w -fsanitize=address,undefined -I"$MC" -I"$CO" -o "$2" "$HERE/edhost.c" "$2.o"
+}
+gcc -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$MC" -I"$CO" -include "$HERE/talloc.h" -c -o "$B/edcore.o" "$CO/edcore.c"
+gcc -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$MC" -I"$CO" -o "$B/edhost" "$HERE/edhost.c" "$B/edcore.o"
+"$B/edhost" > "$B/edhost.txt" 2>&1 || { cat "$B/edhost.txt"; echo "o9sc: editor core FAILED"; exit 1; }
+sed -n 's/^o9ed: \([0-9]*\) checks.*/o9sc: editor core: \1 checks ok (host)/p' "$B/edhost.txt"
+emutant() {  # $1 = what, $2 = sed script on edcore.c
+	sed "$2" "$CO/edcore.c" > "$T/edcore.c"
+	cmp -s "$CO/edcore.c" "$T/edcore.c" && { echo "o9sc: mutation '$1' changed nothing"; exit 1; }
+	edbuild "$T/edcore.c" "$T/e" || { echo "o9sc: mutation '$1' not built"; exit 1; }
+	if ASAN_OPTIONS=detect_leaks=1 timeout 10 "$T/e" > /dev/null 2>&1; then echo "o9sc: mutation '$1' NOT caught"; exit 1; fi
+	n=$((n + 1))
+}
+emutant "ed: a selection kept after a change" 's/static void unselect(struct ed \*e) { e->ay = -1; e->mark = 0; e->kept = 0; }/static void unselect(struct ed *e) { e->mark = 0; e->kept = 0; }/'
+emutant "ed: no memory: not rolled back"      's/	if (!e->oom) { if (e->u != b->u) { drop_list(e->r); e->r = 0; } return; }/	if (1) { if (e->u != b->u) { drop_list(e->r); e->r = 0; } return; }/'
+emutant "ed: F6 deletes first"                's/	if (ins_at(e, y, x, t, n)) { free(t); return 1; }/	if (move \&\& c > s2) { int32_t q, w; pos_of(e, s2, \&q, \&w); if (del_range(e, y1, x1, q, w)) { free(t); return 1; } c -= n; move = 0; pos_of(e, c, \&y, \&x); } if (ins_at(e, y, x, t, n)) { free(t); return 1; }/'
+emutant "ed: middle lines without their end"  's/ nw\[j\].n = len; nw\[j\].s\[len\] = 0; }/ nw[j].n = len; }/'
+emutant "ed: Enter without the indent"        "s/for (int32_t i = 0; i < l->n \&\& i < e->x \&\& (l->s\[i\] == ' ' || l->s\[i\] == '\\\\t') \&\& n < (int32_t)sizeof t; i++) t\[n++\] = l->s\[i\];/(void)l;/"
+emutant "ed: Up / Down forget the column"     's/		e->x = ed_x_at(e, y, e->want);/		e->x = ed_x_at(e, y, ed_col(e, e->y, e->x));/'
+emutant "ed: a tab as one column"             's/		if (l->s\[i\] == .\\t.) c = (c \/ ED_TAB + 1) \* ED_TAB;/		if (0) c = 0;/'
+emutant "ed: BS by bytes"                     's/			if (e->x) del_range(e, e->y, prev_x(e, e->y, e->x), e->y, e->x);/			if (e->x) del_range(e, e->y, e->x - 1, e->y, e->x);/'
+emutant "ed: the search not round"            's/	for (int32_t k = 0; k <= e->nl; k++) {/	for (int32_t k = 0; k < e->nl - e->y; k++) {/'
+emutant "ed: the search's case not folded"    's/	if (c >= 0x410 \&\& c <= 0x42F) return c + 0x20;/	(void)0;/'
+emutant "ed: the kept block typed over"       's/	if (e->kept) unselect(e);               \/\* a kept block/	if (0) unselect(e);               \/* a kept block/'
+emutant "ed: F3 a third time: kept"           's/^		if (e->kept) { e->kept = 0; e->ay = -1; }$/		if (0) ;/'
+emutant "ed: undo not counted"                's/		e->nu += undo ? -1 : 1;/		(void)0;/'
+emutant "ed: the trim cuts a group"           's/ \&\& (i < keep || p->next->gid == p->gid))/ \&\& i < keep)/'
+emutant "ed: CRLF saved as LF"                's/if (e->crlf) o\[n++\] = .\\r.;/(void)0;/'
+emutant "ed: a word not one undo"             "s/if (!e->typing || ed_sel(e, \&a1, \&b1, \&a2, \&b2) || b == ' ') e->gid++;/e->gid++;/"
 echo "o9sc: $n mutants caught"
