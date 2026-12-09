@@ -204,6 +204,7 @@ void k_mem_info(struct mv_mem_info *mi);
 mv_tid_t k_mem_owner(void *p);
 mv_tid_t k_mem_owner_at(const void *a);
 uint32_t k_vram_owned(mv_tid_t owner);
+int32_t c_bootpic(uint32_t *a, struct k_task *c);   /* K_BOOTPIC (О8) */
 
 /* the system's first task: the image linked with the kernel gives it (О1: a test; later: Startup) */
 int32_t k_init_task(void *arg);

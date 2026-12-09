@@ -328,6 +328,10 @@ static int nvb;
 /* О4: a block freed (or its owner gone) while the blitter runs may be the one it writes: it stays taken
  * (owner VDEAD) until the blitter is idle, so no new owner sees the old operation land in it */
 #define VDEAD ((mv_tid_t)-1)
+/* О8: the boot ROM's boot screen (include/mv/hw.h MV_BOOT_PIC): taken from the start, nobody's until wm takes it
+ * (K_BOOTPIC); mkmvx.py sets MVX_F_BOOTPIC by this symbol: the loader leaves the screen shown */
+#define VBOOT ((mv_tid_t)-2)
+__attribute__((used)) const int __mvx_bootpic = 1;
 static void vremove(int i);
 static void vpurge(void)
 {
@@ -504,10 +508,28 @@ static int32_t c_clockset(uint32_t *a, struct k_task *c)   /* (int64 t: high wor
 	return 0;
 }
 
+/* K_BOOTPIC (wm, О8): the boot screen's block becomes the caller's process's; its address, or -1 (none, or taken) */
+int32_t c_bootpic(uint32_t *a, struct k_task *c)
+{
+	(void)a;
+	for (int i = 0; i < nvb; i++)
+		if (vb[i].owner == VBOOT) { vb[i].owner = c->process; return (int32_t)vb[i].addr; }
+	return -1;
+}
+
 /* ---------------------------------------------------------------- the kernel's side */
 void k_obj_init(void)
 {
 	rtc_read();
+	if (MV_BOOT_PICM == MV_BOOT_PICOK) {    /* О8: before any block: the screen shown stays whole */
+		uint32_t a = MV_BOOT_PIC, n = (MV_BOOT_PICN + 31) & ~31u;
+		MV_BOOT_PICM = 0;
+		if (n && n <= 0x200000 && !(a & 31) && a + n <= VRAM_SIZE && a / VRAM_BANK == (a + n - 1) / VRAM_BANK) {
+			vb[0] = (struct vblk){ a, n, VBOOT };
+			nvb = 1;
+			kprintf("boot screen: %d KB of video memory at %06x\n", (int)(n / 1024), (unsigned)a);
+		}
+	}
 	struct k_sem *s = k_alloc(sizeof *s, MV_MEM_CLEAR, 0);   /* the blitter's lock: creator 0, no task ends it */
 	if (s) { s->next = sems; sems = s; }
 	K_PUB->blit_sem = s;

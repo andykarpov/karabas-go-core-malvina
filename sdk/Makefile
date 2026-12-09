@@ -129,6 +129,7 @@ check: all $(EMU)
 	@$(MAKE) -s o7vol
 	@$(MAKE) -s o8mvp
 	@$(MAKE) -s loadertest
+	@$(MAKE) -s o8boot
 	@$(MAKE) -s o5pipe
 	@$(MAKE) -s o5pty
 	@$(MAKE) -s o5vt
@@ -419,6 +420,8 @@ $(KB)/image.o: os/gfx/image.c os/gfx/inflate.h $(TJPGD)/tjpgd.h $(TJPGD)/tjpgdcn
 	$(CC) $(KCFLAGS) -I$(TJPGD) -c -o $@ $<
 $(KB)/inflate.o: os/gfx/inflate.c os/gfx/inflate.h $(KHDR)
 	$(CC) $(KCFLAGS) -c -o $@ $<
+$(KB)/mvp.o: os/gfx/mvp.c os/gfx/mvp.h           # О8: the wallpaper (wm); -O2: the 68000 unpacks 960 KB
+	$(CC) $(KCFLAGS) -O2 -c -o $@ $<
 $(KB)/tjpgd.o: $(TJPGD)/tjpgd.c $(TJPGD)/tjpgd.h $(TJPGD)/tjpgdcnf.h
 	$(CC) $(KCFLAGS) -Wno-error -c -o $@ $<
 # wm (О4.2): the window server task and a built-in library (windows, events, cursor, the desktop, menus, Alt+Tab, the clipboard)
@@ -464,7 +467,7 @@ $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
            $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/stream.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/mvx2info.o $(KB)/dos_table.o \
-           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/image.o $(KB)/inflate.o $(KB)/tjpgd.o $(KB)/wm_table.o $(KB)/wm.o \
+           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/image.o $(KB)/inflate.o $(KB)/mvp.o $(KB)/tjpgd.o $(KB)/wm_table.o $(KB)/wm.o \
            $(KB)/ui_table.o $(KB)/ui.o $(KB)/locale_table.o $(KB)/locale.o $(KB)/snd_table.o $(KB)/snd.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
@@ -1473,3 +1476,15 @@ o6clock: $(KB)/o6clock.mvx $(EMU)
 o8mvp: tests/o8mvp/run.sh tests/o8mvp/mvptest.c os/gfx/mvp.c os/gfx/mvp.h tools/mvp.py $(wildcard os/pics/*.mvp)
 	@tests/o8mvp/run.sh $(B)
 .PHONY: o8mvp
+
+# О8.5 o8boot: the start with the boot screen by the boot ROM (tests/o8boot): the kernel keeps it, wm takes it, the steps,
+# the wallpaper; without the pictures the old start
+O8BT    := tests/o8boot
+$(O4)/o8boot.mvx: $(O8BT)/bootmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/bootmain.o $<
+	$(LD) $(LDFLAGS) -o $(O4)/o8boot.elf $(KOBJ) $(O4)/bootmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o8boot.elf $@ --cross $(CROSS) >/dev/null
+o8boot: $(O4)/o8boot.mvx $(O4)/font.img $(B)/loader.rom $(EMU) $(O8BT)/bootcheck.py $(O8BT)/run.sh $(wildcard os/pics/*.mvp)
+	@$(O8BT)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/bootmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(B)/loader.rom
+.PHONY: o8boot

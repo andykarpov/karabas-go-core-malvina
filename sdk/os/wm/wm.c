@@ -49,6 +49,8 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-const-variable"
 #include "../ui/look.h"                 /* О7.4: the volume's popover drawn as ui draws its slider and check */
+#include "../pics/bootlook.h"           /* О8: the boot screen's bar and step */
+#include "../gfx/mvp.h"                 /* О8: the wallpaper */
 #pragma GCC diagnostic pop
 
 mv_surface_t *__mv_surface_view(mv_surface_t *s, int32_t x, int32_t y, int32_t w, int32_t h);   /* gfx.c */
@@ -323,6 +325,11 @@ static void bake_shadow(mv_surface_t *d, const struct win *w, const struct brect
 	__mv_wm_shadow_us += SYS_US - t0;
 }
 
+/* О8: the boot ROM's boot screen (sketch o8-boot.png), shown as the desktop until it is on: the picture, then the clean
+ * strip under the step (rows SH ..); the steps of the start drawn on it (__mv_wm_boot) */
+mv_surface_t *__mv_surface_boot(uint32_t w, uint32_t h);
+static mv_surface_t *bootpic;
+
 /* the desktop d inside r again: the background, then the baked windows bottom first (shadow, content) */
 static void bake(mv_surface_t *d, struct brect r)
 {
@@ -333,6 +340,7 @@ static void bake(mv_surface_t *d, struct brect r)
 	if (empty_r(&r)) return;
 	mv_rect_t rr = { (int16_t)r.x0, (int16_t)r.y0, (int16_t)(r.x1 - r.x0), (int16_t)(r.y1 - r.y0) };
 	if (base) mv_copy(d, r.x0, r.y0, base, &rr);   /* О4.7: the desktop drawn */
+	else if (bootpic) mv_copy(d, r.x0, r.y0, bootpic, &rr);   /* О8: the start */
 	else mv_fill(d, &rr, desk_bg);
 	for (int k = nz - 1; k >= 0; k--) {
 		struct win *w = &wins[zorder[k]];
@@ -748,10 +756,13 @@ static void deco_hot(void)
 #define DISK_X (SW - 44)                /* the volume's icon: its middle; its top at y 40 */
 static int desk_on;
 static mv_surface_t *base, *strip, *icons;   /* strip: the gradient under the Dock, kept; icons: ARGB4444 */
+static mv_surface_t *wall;              /* О8: /disk/System/Wallpaper.mvp (MVP1, SW x SH) while the desktop is on; 0: the gradient */
+static const char wall_file[] = "/disk/System/Wallpaper.mvp";
 enum { IC_LOGO = 0, IC_DISK = 20, IC_WIN = 52, IC_TRASH = 76, IC_SD = 100, IC_WIN16 = 132, IC_TRASH16 = 148 };   /* rows of 'icons' (40 wide) */
 extern volatile uint32_t __mv_fs_media;  /* fs (О6.2): the volumes with a medium, bit id - 1 */
 static uint32_t sd2_shown;              /* SD2's icon on the desktop */
 static mv_font_t *f_r13, *f_b12, *f_r12;
+static mv_font_t *f_r14;               /* О8: the boot screen's step */
 static int bar_dirty, dock_dirty;
 static int32_t bar_minute = -1;
 struct dapp { mv_tid_t proc; char name[32]; int8_t pin; };   /* pin: its place in pins[], -1: not pinned; proc 0: a pin not running */
@@ -1013,7 +1024,8 @@ static int dock_at(int32_t x, int32_t y)
 
 static void desk_draw_all(void)
 {
-	mv_gradient(base, &(mv_rect_t){ 0, TOPH, SW, SH - TOPH }, DESK_TOP, DESK_BOT);
+	if (wall) mv_copy(base, 0, TOPH, wall, &(mv_rect_t){ 0, TOPH, SW, SH - TOPH });
+	else mv_gradient(base, &(mv_rect_t){ 0, TOPH, SW, SH - TOPH }, DESK_TOP, DESK_BOT);
 	mv_copy(strip, 0, 0, base, &(mv_rect_t){ 0, DOCK_Y, SW, DOCK_H });
 	fonts_desk();
 	icon_at(IC_DISK, DESK_DISK_N, DISK_X - 16, 40);
@@ -1041,6 +1053,58 @@ static void desk_refresh(void)          /* from update(): what changed, drawn in
 	bar_dirty = dock_dirty = 0;
 	__mv_wm_desk_us = SYS_US - t0;
 }
+static void boot_bar(int part)          /* as the boot ROM draws it (src/sw/loader/loader.c pic_bar) */
+{
+	const int x = BOOT_BAR_X, y = BOOT_BAR_Y, w = BOOT_BAR_W;
+	mv_fill(bootpic, &(mv_rect_t){ x + 1, y, w - 2, 8 }, BOOT_BAR_EDGE);
+	mv_fill(bootpic, &(mv_rect_t){ x, y + 1, w, 6 }, BOOT_BAR_EDGE);
+	mv_fill(bootpic, &(mv_rect_t){ x + 1, y + 1, w - 2, 6 }, BOOT_BAR_TRACK);
+	int f = w * part / 100;
+	for (int i = 1; i < f; i++) {
+		int e = i == 1 || i == f - 1;
+		mv_color_t c = 0xFF000000u;
+		for (int k = 0; k < 24; k += 8) {
+			int a = (int)(BOOT_BAR_L >> k & 255), b = (int)(BOOT_BAR_R >> k & 255);
+			c |= (uint32_t)(a + (b - a) * i / (w - 1)) << k;
+		}
+		mv_fill(bootpic, &(mv_rect_t){ (int16_t)(x + i), (int16_t)(y + (e ? 2 : 1)), 1, (int16_t)(e ? 4 : 6) }, c);
+	}
+}
+static int32_t boot_step(int32_t k)     /* WM_BOOT: the bar on from the ROM's 60 %, the step under it */
+{
+	if (!bootpic || desk_on) return 0;
+	if (k < WM_BOOT_SOUND || k > WM_BOOT_DESKTOP) return MV_EINVAL;
+	mv_copy(bootpic, 0, BOOT_STRIP_Y, bootpic, &(mv_rect_t){ 0, SH, SW, BOOT_STRIP_H });
+	boot_bar(k == WM_BOOT_SOUND ? 75 : 90);
+	if (!f_r14) f_r14 = mv_font_open(0, 14, 0);
+	const char *t = k == WM_BOOT_SOUND ? T(42, "Sound\xe2\x80\xa6") : T(43, "Desktop\xe2\x80\xa6");
+	if (f_r14) mv_text(bootpic, f_r14, (SW - mv_text_width(f_r14, t, -1)) / 2, BOOT_STEP_Y, t, -1, BOOT_STEP_COL);
+	rect_add(&dmg, &(struct brect){ 0, BOOT_BAR_Y, SW, BOOT_STRIP_Y + BOOT_STRIP_H });
+	return 0;
+}
+
+#define WALL_MAX 0x80000                /* the file: up to 512 KB (the wallpaper of os/pics: ~190 KB) */
+static void wall_load(void)             /* О8: the wallpaper, read and unpacked once per desktop on; no file, a bad one: none */
+{
+	struct mv_os_info oi = { sizeof oi };
+	mv_os_info(&oi);
+	if (oi.boot_flags & MV_BOOT_SAFE) return;   /* safe mode: the gradient */
+	int32_t fd = mv_open(wall_file, MV_O_RDONLY, 0);
+	if (fd < 0) return;
+	uint8_t *f = mv_alloc(WALL_MAX, 0);
+	uint16_t *px = f ? mv_alloc((uint32_t)SW * SH * 2, 0) : 0;
+	int32_t n = 0, k = 1;
+	while (px && n < WALL_MAX && (k = mv_read(fd, f + n, (uint32_t)(WALL_MAX - n))) > 0) n += k;
+	mv_close(fd);
+	uint16_t w, h;
+	if (px && k >= 0 && n < WALL_MAX && !mvp_info(f, (uint32_t)n, &w, &h) && w == SW && h == SH && !mvp_unpack(f, (uint32_t)n, px)) {
+		wall = mv_surface_new(SW, SH, MV_FMT_RGB565, 0);
+		if (wall) mv_put(wall, 0, 0, px, SW, SH, SW * 2, MV_FMT_RGB565);
+	}
+	if (px) mv_free(px);
+	if (f) mv_free(f);
+}
+
 static int32_t desk_set(int on)
 {
 	if (on == desk_on) return 0;
@@ -1066,7 +1130,9 @@ static int32_t desk_set(int on)
 		fy0 = TOPH; fy1 = FIELD_Y1;
 		pins_load();                    /* О6.1: dock.cfg */
 		dock_update();
+		wall_load();
 		desk_draw_all();
+		if (bootpic) { free_later(bootpic); bootpic = 0; }   /* О8: the start is over */
 	} else {
 		if (mopen && mopen != 2) menu_close();   /* the bar's, the sign's */
 		if (!mopen) layer0_off();       /* the tooltip */
@@ -1075,6 +1141,8 @@ static int32_t desk_set(int on)
 		while (nmini) { struct win *w = &wins[minis[0]]; w->mini = 0; w->shown = 1; mini_out(minis[0]); }   /* no Dock: shown again */
 		update();                       /* the desktop no longer read from base */
 		free_later(base); free_later(strip); free_later(icons);
+		if (wall) free_later(wall);
+		wall = 0;
 		pins_free();
 		napps = 0;
 		base = strip = icons = 0;
@@ -1206,6 +1274,7 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 	}
 	if (q->m.type >= WM_SPR_GET && q->m.type <= WM_SPR_SET) return serve_sprite(q, proc);
 	if (q->m.type == WM_DESK) return desk_set(q->a != 0);
+	if (q->m.type == WM_BOOT) return boot_step(q->a);
 	if (q->m.type == WM_CLIP_PUT || q->m.type == WM_CLIP_GET) return serve_clip(q, t);
 	if (q->m.type == WM_APP_OPEN) return app_send(c->path, c->has_arg ? c->arg : 0);
 	if (q->m.type == WM_SCREEN) {
@@ -2906,7 +2975,8 @@ static void cursor_pick(void)
 		int z;
 		if (hit(cx, cy, &z) >= 0 && (z & Z_EDGE)) shape = edge_shape(z & 15);
 	}
-	if (!cur_surf || __mv_wm_no_cursor || (shape >= CURSOR_N && !(t >= 0 && wins[t].cimg))) {
+	if (!cur_surf || __mv_wm_no_cursor || (shape >= CURSOR_N && !(t >= 0 && wins[t].cimg))
+	    || (bootpic && !desk_on)) {         /* О8: no pointer on the boot screen */
 		in->cur = 0;
 		cur_rec = -1;
 		return;
@@ -3004,8 +3074,14 @@ static int32_t wm_main(void *arg)
 	desk[0] = mv_surface_new(SW, SH, MV_FMT_RGB565, 0);
 	desk[1] = mv_surface_new(SW, SH, MV_FMT_RGB565, 0);
 	if (!desk[0] || !desk[1]) return MV_ENOMEM;
-	mv_fill(desk[0], 0, desk_bg);
-	mv_fill(desk[1], 0, desk_bg);
+	bootpic = __mv_surface_boot(SW, SH + BOOT_STRIP_H);   /* О8: the boot ROM's screen goes on, now as the desktop */
+	if (bootpic) {
+		mv_copy(desk[0], 0, 0, bootpic, &(mv_rect_t){ 0, 0, SW, SH });
+		mv_copy(desk[1], 0, 0, bootpic, &(mv_rect_t){ 0, 0, SW, SH });
+	} else {
+		mv_fill(desk[0], 0, desk_bg);
+		mv_fill(desk[1], 0, desk_bg);
+	}
 	mv_sync();
 	__mv_wm_desk = desk[front];
 	cursor_init();
@@ -3116,6 +3192,7 @@ static void set_errno(int32_t e) { K_PUB->cur->errno_ = -e; }
 
 mv_err_t __mv_wm_quit(int32_t keep) { struct wm_req r = { .a = keep }; return call(&r, WM_QUIT); }
 mv_err_t __mv_wm_desktop(int32_t on) { struct wm_req r = { .a = on }; return call(&r, WM_DESK); }
+mv_err_t __mv_wm_boot(int32_t step) { struct wm_req r = { .a = step }; return call(&r, WM_BOOT); }
 
 mv_win_t *mv_win_open(const struct mv_win_new *n)
 {

@@ -42,5 +42,6 @@
 #define K_CLOCKSET  37
 #define K_PEXIT     38
 #define K_DETACH    39              /* exec: a child process nobody will wait for (MV_EXEC_DETACH) */
-#define K_NCALLS    40
+#define K_BOOTPIC   40              /* wm: the boot screen's video memory (О8, include/mv/hw.h MV_BOOT_PIC) */
+#define K_NCALLS    41
 #endif

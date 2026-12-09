@@ -48,6 +48,7 @@
 	KC	mv_timer_stop, K_TIMER_STOP
 	KC	mv_clock, K_CLOCK
 	KC	mv_clock_set, K_CLOCKSET
+	KC	__mv_bootpic_take, K_BOOTPIC   | О8, wm only: not a slot
 
 | __mv_fill(p, value, words): fast fill in user mode (MV_MEM_CLEAR: not inside the kernel, which is
 | not preempted - clearing a megabyte there would hold every task for tens of milliseconds)

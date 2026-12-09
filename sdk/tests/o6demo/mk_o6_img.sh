@@ -8,6 +8,7 @@
 # PNG, JPEG and BMP).
 # О7.4: + /Programs/Play.mvx («Проигрыватель», Files opens WAV / MOD / MIDI with it) and Documents/Звуки
 # (tests/o6demo/mkdemosnd.py: WAVs, MODs of 4 and 8 channels, a MIDI waltz).
+# О8: + /System/Boot.mvp (the boot screen) and /System/Wallpaper.mvp.
 # -> build/o6board/
 set -e
 SDK=$(cd "$(dirname "$0")/../.." && pwd)
@@ -30,6 +31,8 @@ mcopy -i "$img" "$B/sdk/o4/settings.mvx" ::Programs/Settings.mvx   # О6.3 «Н�
 mcopy -i "$img" "$B/sdk/o4/view.mvx" ::Programs/View.mvx           # О7.3 «Просмотр»
 mcopy -i "$img" "$B/sdk/o4/play.mvx" ::Programs/Play.mvx           # О7.4 «Проигрыватель»
 mcopy -i "$img" "$SDK/os/locale/keymaps/UA.kmap" ::System/Keymaps/   # О6.3 (RU: in o5term's disk)
+mcopy -i "$img" "$SDK/os/pics/Boot.mvp" ::System/Boot.mvp           # О8: the boot screen (the boot ROM, then wm)
+mcopy -i "$img" "$SDK/os/pics/Wallpaper.mvp" ::System/Wallpaper.mvp # О8: the desktop's wallpaper
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
 mkdir -p "$T/d/Documents/Папка/Внутри"
