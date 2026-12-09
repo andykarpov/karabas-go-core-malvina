@@ -344,6 +344,14 @@ int32_t k_init_task(void *arg)
 	mv_write(f, note, (uint32_t)strlen(note));
 	mv_close(f);
 	mv_utime("/ram/note.txt", T0);
+	const char *md = "Это текстовый файл Malvina OS.\nОткрой меня двойным щелчком: cat в Терминале.\n\n# Malvina Commander\n\n"
+		"Две панели, клавиатура прежде всего:\n  F3  просмотр      F4  правка\n  F5  копия        F6  перенос / имя\n"
+		"  F7  папка        F8  в корзину\n  Ctrl+O  панели прочь (вывод программ)\n  Alt+F1 / Alt+F2  тома слева / справа\n\n"
+		"Строки длиннее экрана переносятся (F2) или режутся.\n\nШестнадцатеричный вид \xE2\x80\x94 F4.\n";
+	f = mv_open("/ram/readme.md", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0);
+	mv_write(f, md, (uint32_t)strlen(md));
+	mv_close(f);
+	mv_utime("/ram/readme.md", T0);
 	t = term_of("/disk/System/Bin/mc.mvx", "/ram", "/disk/T");
 	mv_sleep_us(2000000);
 	keys("EMU KEYS 74 74u 81 81u 81 81u\n");               /* note.txt */
@@ -377,6 +385,28 @@ int32_t k_init_task(void *arg)
 	type("ls /ram > /ram/ls.txt\n");                         /* mc is back (its command line works) */
 	mv_sleep_us(1200000);
 	check("  mc back after edit", strstr(slurp("/ram/ls.txt"), "note.txt") != 0, 1);
+	/* F3 on readme.md (A8), F4 hex, F4 back, F7 "commander" (the 4th line), F6 the editor there, Ctrl+Q, F3 back */
+	keys("EMU KEYS 224 21 21u 224u\n");                     /* Ctrl+R (ls.txt gone) */
+	keys("EMU KEYS 74 74u 81 81u 81 81u 81 81u\n");        /* readme.md */
+	keys("EMU KEYS 60 60u\n");                              /* F3 */
+	mv_sleep_us(500000);
+	shot("m20");
+	keys("EMU KEYS 61 61u\n");                              /* F4: hex */
+	shot("m21");
+	keys("EMU KEYS 61 61u 64 64u\n");                       /* F4: text, F7 */
+	type("commander");                                      /* folded: "# Malvina Commander", the 4th line */
+	shot("m22");
+	keys("EMU KEYS 40 40u\n");
+	shot("m23");
+	keys("EMU KEYS 63 63u\n");                              /* F6: the editor on that line */
+	mv_sleep_us(1500000);
+	shot("m24");
+	keys("EMU KEYS 224 20 20u 224u\n");                     /* Ctrl+Q: back to the view */
+	mv_sleep_us(800000);
+	keys("EMU KEYS 60 60u\n");                              /* F3: the panels */
+	type("ls /ram > /ram/ls.txt\n");
+	mv_sleep_us(1200000);
+	check("  F3 back to the panels", strstr(slurp("/ram/ls.txt"), "readme.md") != 0, 1);
 	keys("EMU KEYS 67 67u\n");
 	check("F10: mc ends", ends(t, 3000000), 0);
 	mv_sleep_us(100000);

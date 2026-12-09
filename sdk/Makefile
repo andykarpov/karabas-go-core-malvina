@@ -1496,8 +1496,8 @@ o8boot: $(O4)/o8boot.mvx $(O4)/font.img $(B)/loader.rom $(EMU) $(O8BT)/bootcheck
 # О9.4 mc.mvx: Malvina Commander (apps/mc; a terminal program: no window of its own)
 MCAPP := apps/mc
 O9 := $(ROOT)/build/o9mc
-MCSRC := $(MCAPP)/mc.c $(MCAPP)/scr.c $(MCAPP)/keys.c $(MCAPP)/dlg.c $(COMMONAPP)/ops.c $(COMMONAPP)/copy.c $(COMMONAPP)/opens.c
-$(O9)/mc.mvx: $(MCSRC) $(MCAPP)/scr.h $(MCAPP)/keys.h $(MCAPP)/dlg.h $(COMMONAPP)/fileops.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+MCSRC := $(MCAPP)/mc.c $(MCAPP)/scr.c $(MCAPP)/keys.c $(MCAPP)/dlg.c $(MCAPP)/vw.c $(COMMONAPP)/ops.c $(COMMONAPP)/copy.c $(COMMONAPP)/opens.c
+$(O9)/mc.mvx: $(MCSRC) $(MCAPP)/scr.h $(MCAPP)/keys.h $(MCAPP)/dlg.h $(MCAPP)/vw.h $(COMMONAPP)/fileops.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O9)/mc
 	for f in $(MCSRC); do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MCAPP) -iquote $(COMMONAPP) -c -o $(O9)/mc/$$(basename $$f .c).o $$f || exit 1; done
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O9)/mc/mvx2info.o os/exec/mvx2info.c

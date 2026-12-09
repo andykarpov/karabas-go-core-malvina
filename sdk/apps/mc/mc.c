@@ -6,7 +6,7 @@
  * Tab, Ins (selected: yellow, their sum on the panel), Ctrl+R (read again), Ctrl+F3..F6 (the sort), the command
  * line (sh -c on the terminal's main screen, the panels away while it runs; "cd <path>" here), Ctrl+O (the panels
  * away: the terminal as it is), a new size (MV_SIG_WINCH), F10 (out: the terminal's screen back as it was).
- * О9.5: F5-F8 (dlg.c); О9.6: F4 runs the console editor edit.mvx (apps/edit).
+ * О9.5: F5-F8 (dlg.c); О9.6: F3 the viewer (vw.c), F4 runs the console editor edit.mvx (apps/edit).
  * The texts: English, the catalog "commander" (ru: apps/mc/ru.cat). */
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +21,7 @@
 #include "scr.h"
 #include "keys.h"
 #include "dlg.h"
+#include "vw.h"
 
 mv_catalog_t *l10n_cat;
 #define SH "/disk/System/Bin/sh.mvx"
@@ -53,11 +54,13 @@ static int quit;
 static int hidden = 1;                  /* names with "." and FAT hidden / system shown (Ctrl+H); the sketch shows .Trash */
 static struct { int on, side, cur, n; uint32_t id[4]; } vol;   /* Alt+F1 / Alt+F2 (Ctrl+1 / 2): the volumes of a panel */
 static mv_port_t *watch;                /* a medium changed: the panels read again */
-enum { D_NONE, D_COPY, D_MOVE, D_MKDIR, D_TRASH, D_DELETE, D_ERR, D_PROG, D_TAKEN };
+enum { D_NONE, D_COPY, D_MOVE, D_MKDIR, D_TRASH, D_DELETE, D_ERR, D_PROG, D_TAKEN, D_VFIND };
 static int dk;                          /* the dialog open (О9.5) */
 static struct dlg G;
 #define WATCH_TYPE 0x6D01
 static const char *cost_file;          /* MC_COST (the test): the last draw's time and bytes written there */
+static struct { int on; int32_t fd; char path[FPATH]; char what[LE_MAX]; int exact; } vv;   /* F3: the viewer (О9.6) */
+static struct vw V;
 
 /* ---------------------------------------------------------------- the terminal */
 static void out(void *c, const char *s, int n) { (void)c; while (n > 0) { int32_t k = mv_write(1, s, (uint32_t)n); if (k <= 0) return; s += k; n -= k; } }
@@ -370,7 +373,7 @@ static void draw_panel(int k, int x, int w)
 }
 static const struct mv_tstr KEYS[10] = { TS(40, "Help"), TS(41, "Menu"), TS(42, "View"), TS(43, "Edit"), TS(44, "Copy"),
 	TS(45, "RenMov"), TS(46, "MkFold"), TS(47, "Delete"), TS(48, "PullDn"), TS(49, "Quit") };
-static void keybar(void)
+static void keybar(const struct mv_tstr *K)
 {
 	int w = S.cols / 10, x = 0;
 	for (int i = 0; i < 10; i++) {
@@ -380,7 +383,7 @@ static void keybar(void)
 		int l = (int)strlen(n);
 		sc_put(&S, x, S.rows - 1, n, -1, C_KNUM, BG, 0);
 		sc_fill(&S, x + l, S.rows - 1, ww - l, 1, ' ', C_KFG, C_KBG);
-		sc_put(&S, x + l, S.rows - 1, TT(KEYS[i]), ww - l, C_KFG, C_KBG, 0);
+		sc_put(&S, x + l, S.rows - 1, K[i].s ? TT(K[i]) : "", ww - l, C_KFG, C_KBG, 0);
 		x += ww;
 	}
 }
@@ -415,8 +418,39 @@ static void draw_vol(void)              /* A7: "1  /disk  Disk  12,3 MB of 16" *
 	}
 	put_c(x + 1, y + h - 2, w - 2, vol.side ? T(56, "Alt+F2, without Alt: Ctrl+2") : T(55, "Alt+F1, without Alt: Ctrl+1"), 8, 7, 0);
 }
+static void draw_view(void)             /* A8: the file, its encoding, the line / lines, the percent; the text; the keys */
+{
+	static const struct mv_tstr VK[10] = { TS(130, "Help"), TS(131, "Wrap"), TS(132, "Quit"), TS(133, "Hex"), { 0, 0 },
+		TS(135, "Edit"), TS(136, "Find"), TS(137, "Codes"), { 0, 0 }, TS(139, "Quit") };
+	char r[96], ln[40];
+	uint64_t b = vw_bottom(&V);
+	int pc = V.size ? (int)(b * 100 / V.size) : 100;
+	if (V.hex) snprintf(r, sizeof r, "%s   %08llX / %08llX   %d %% ", vw_enc_name(V.enc), (unsigned long long)V.top, (unsigned long long)V.size, pc);
+	else {
+		if (V.line < 0) snprintf(ln, sizeof ln, "%s ?", T(142, "line"));
+		else if (V.lines < 0) snprintf(ln, sizeof ln, "%s %lld", T(142, "line"), (long long)V.line);
+		else snprintf(ln, sizeof ln, "%s %lld / %lld", T(142, "line"), (long long)V.line, (long long)V.lines);
+		snprintf(r, sizeof r, "%s   %s   %d %% ", vw_enc_name(V.enc), ln, pc);
+	}
+	int rw = sc_width(r);
+	sc_fill(&S, 0, 0, S.cols, 1, ' ', C_KFG, C_KBG);
+	const char *q = vv.path;
+	int pw = sc_width(q), room = S.cols - rw - 3, x = 1;
+	if (pw > room && room > 4) {
+		sc_put(&S, x++, 0, "\xE2\x80\xA6", 1, C_KFG, C_KBG, SC_BOLD);
+		while (pw > room - 1) { q++; while (((uint8_t)*q & 0xC0) == 0x80) q++; pw--; }
+	}
+	sc_put(&S, x, 0, q, room > 0 ? room : 0, C_KFG, C_KBG, SC_BOLD);
+	sc_put(&S, S.cols - rw, 0, r, -1, C_KFG, C_KBG, 0);
+	vw_draw(&S, &V, 1, C_TEXT, BG, 15, C_CBG, C_INFO);
+	keybar(VK);                             /* the keys switch (F2, F4, F8): as the sketch, one name each */
+	sc_cursor(&S, 0, 0, 0);
+	if (dk) dlg_draw(&S, &G);
+	sc_flush(&S);
+}
 static void draw(void)
 {
+	if (vv.on) { draw_view(); return; }
 	sc_clear(&S, C_TEXT, BG);
 	int lw = S.cols / 2;
 	draw_panel(0, 0, lw);
@@ -428,7 +462,7 @@ static void draw(void)
 	while (pw > S.cols / 2 && *q) { q++; while (((uint8_t)*q & 0xC0) == 0x80) q++; pw--; }
 	sc_put(&S, 0, S.rows - 2, q, -1, C_PROMPT, BG, SC_BOLD);
 	int cx = le_draw(&S, pw, S.rows - 2, S.cols - pw, &cmdl, C_TEXT, BG);
-	keybar();
+	keybar(KEYS);
 	sc_cursor(&S, cx, S.rows - 2, 1);
 	if (vol.on) { draw_vol(); sc_cursor(&S, 0, 0, 0); }
 	if (dk) dlg_draw(&S, &G);
@@ -804,6 +838,7 @@ static void delete_run(int good)
 	}
 	op_free();
 }
+static void view_find(void);
 static void dlg_keyed(uint32_t k)       /* a key to the dialog open */
 {
 	int a = dlg_key(&G, k);
@@ -813,6 +848,10 @@ static void dlg_keyed(uint32_t k)       /* a key to the dialog open */
 	case D_MKDIR: if (a == 0) mkdir_done(G.in.s); else dk = D_NONE; break;
 	case D_TRASH: case D_DELETE: if (a == 0) delete_run(dk == D_DELETE); else { dk = D_NONE; op_free(); } break;
 	case D_PROG: cp_cancel(); job_end(0); break;            /* Стоп, Esc */
+	case D_VFIND:
+		dk = D_NONE;
+		if (a == 0) { snprintf(vv.what, sizeof vv.what, "%s", G.in.s); vv.exact = G.check; V.hitn = 0; view_find(); }
+		break;
 	case D_TAKEN:
 		dk = D_PROG;
 		if (a == DLG_CANCEL || a == 2) { cp_answer(CP_STOP, 0); job_end(0); break; }
@@ -820,6 +859,87 @@ static void dlg_keyed(uint32_t k)       /* a key to the dialog open */
 		break;
 	default: dk = D_NONE;
 	}
+}
+
+/* ---------------------------------------------------------------- F3: the viewer */
+static int32_t vrd(void *c, uint64_t off, void *b, uint32_t n)
+{
+	(void)c;
+	if (mv_seek(vv.fd, (int64_t)off, MV_SEEK_SET, 0) < 0) return MV_EIO;
+	return mv_read(vv.fd, b, n);
+}
+static int view_open(const char *path, int64_t line, int keep)     /* keep: the modes of the view before */
+{
+	struct mv_stat st = { .size = sizeof st };
+	if (mv_stat(path, &st) < 0 || (st.mode & MV_S_IFMT) == MV_S_IFDIR) return -1;
+	int32_t fd = mv_open(path, MV_O_RDONLY, 0);
+	if (fd < 0) return -1;
+	int wrap = V.wrap, hex = V.hex, enc = V.enc;
+	vv.fd = fd; vv.on = 1;
+	if (path != vv.path) snprintf(vv.path, sizeof vv.path, "%s", path);
+	vw_open(&V, st.bytes, vrd, 0, S.cols, S.rows - 2);
+	if (keep) { V.wrap = wrap; V.hex = hex; V.enc = enc; }
+	if (line > 1) vw_goto_line(&V, line);
+	return 0;
+}
+static void view_close(void) { if (vv.on) mv_close(vv.fd); vv.on = 0; }
+static void view_find(void)
+{
+	if (vw_find(&V, vv.what, !vv.exact)) return;
+	char b[LE_MAX + 40];
+	snprintf(b, sizeof b, T(143, "\xC2\xAB%s\xC2\xBB not found to the end"), vv.what);
+	dlg_init(&G, T(144, "Find"), 46);
+	dlg_text(&G, b, 0, 0);
+	dlg_buttons(&G, "OK", 0, 0, 0);
+	dk = D_ERR;
+}
+static void view_key(uint32_t k)
+{
+	switch (k) {
+	case K_F3: case K_F10: case K_ESC: case 'q': view_close(); return;
+	case K_F7:
+		dlg_init(&G, T(144, "Find"), 46);
+		dlg_text(&G, T(145, "Find:"), 0, 0);
+		dlg_input(&G, vv.what, 1);
+		dlg_check(&G, T(146, "Match case"), vv.exact);
+		dlg_buttons(&G, T(147, "Find"), T(76, "Cancel"), 0, 0);
+		dk = D_VFIND;
+		return;
+	case K_F7 | K_SHIFT: if (vv.what[0]) view_find(); return;
+	case K_F6: case K_F4 | K_SHIFT: {           /* the editor on the top's line, then the view again */
+		char path[FPATH], at[24];
+		int64_t l = V.line > 0 ? V.line : 1;
+		snprintf(path, sizeof path, "%s", vv.path);
+		snprintf(at, sizeof at, "+%lld", (long long)l);
+		view_close();
+		const char *a[] = { EDIT, path, at, 0 };
+		run_argv(a, pan[act].path, 0);
+		view_open(path, l, 1);
+		return;
+	}
+	case K_F1:
+		dlg_init(&G, T(148, "Help"), 56);
+		dlg_text(&G, T(149, "Arrows, PgUp / PgDn, Home / End: move"), 0, 0);
+		dlg_text(&G, T(150, "F2: wrap / cut the lines (then Left / Right)"), 0, 0);
+		dlg_text(&G, T(151, "F4: hex   F8: UTF-8 / CP1251 / CP866"), 0, 0);
+		dlg_text(&G, T(152, "F7: find, Shift+F7: the next   F6: edit"), 0, 0);
+		dlg_text(&G, T(153, "F3, F10, Esc: back to the panels"), 0, 0);
+		dlg_buttons(&G, "OK", 0, 0, 0);
+		dk = D_ERR;
+		return;
+	}
+	vw_key(&V, k);
+}
+static void view_ent(void)               /* F3 on the cursor's file */
+{
+	struct panel *p = &pan[act];
+	if (p->cur < 0 || p->cur >= p->n) return;
+	const struct ent *e = &p->e[p->cur];
+	if (e->dir) { enter_dir(p, nm(p, e)); return; }
+	char path[FPATH];
+	if (!join(path, p->path, nm(p, e))) return;
+	V.wrap = 1; V.hex = 0; V.enc = 0;
+	if (view_open(path, 1, 0) < 0) err_show(T(154, "Not opened"), nm(p, e), MV_ENOENT, 0);
 }
 
 /* ---------------------------------------------------------------- keys */
@@ -878,6 +998,7 @@ static void key(void *ctx, uint32_t k)
 	int h = body_rows();
 	uint32_t m = k & K_MODS, b = k & ~K_MODS;
 	if (dk) { dlg_keyed(k); return; }
+	if (vv.on) { view_key(k); return; }
 	if (cp_running()) { if (b == K_ESC) { cp_cancel(); job_end(0); } return; }   /* the progress not shown yet */
 	if (vol.on) { vol_key(m, b); return; }
 	if (!m && !cmdl.n && b == ' ') b = K_INS;               /* the space: as Ins while the command line is empty */
@@ -905,6 +1026,7 @@ static void key(void *ctx, uint32_t k)
 	case K_HOME: p->cur = 0; break;
 	case K_END: move(p, p->n); break;
 	case K_ESC: le_set(&cmdl, "", 0); break;
+	case K_F3: view_ent(); break;
 	case K_F4: edit_ent(); break;
 	case K_F5: op_copy(0); break;
 	case K_F6: op_copy(1); break;
@@ -946,7 +1068,7 @@ int main(int argc, char **argv)
 		struct mv_pollfd q = { 0, MV_POLL_IN, 0 };
 		int32_t n = mv_poll(&q, 1, busy ? 0 : kd_pending(&D) ? 50000 : 100000);    /* a new size: seen within 0.1 s */
 		uint32_t s = mv_wait(MV_SIG_WINCH | MV_SIG_BREAK, 0);
-		if (s & MV_SIG_WINCH) { tty_size(&c, &r); sc_resize(&S, c, r); dirty = 1; }
+		if (s & MV_SIG_WINCH) { tty_size(&c, &r); sc_resize(&S, c, r); if (vv.on) vw_size(&V, c, r - 2); dirty = 1; }
 		struct mv_msg *wm_;
 		int changed = 0;
 		while (watch && (wm_ = mv_msg_get(watch))) { changed = 1; mv_free(wm_); }
@@ -972,6 +1094,7 @@ int main(int argc, char **argv)
 		}
 	}
 	if (cp_running()) cp_cancel();
+	view_close();
 	if (watch) { mv_volume_watch(0, 0); mv_port_delete(watch); }
 	screen_off();
 	return 0;

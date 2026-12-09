@@ -20,7 +20,7 @@ passes() {   # $1 = mc.mvx, $2 = the output
 	(cd "$T" && timeout "${O9_TIMEOUT:-180}" "$EMU" --load "$O9/o9mc.mvx" --disk "$T/disk.img" --sd2 none --sd2-alt "$T/sd2a.img" --frames 6000 --quiet --debug-fifo 8 > "$2" 2>&1) || true
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|CRASH' "$2" && [ "$(grep -c '^O9MC END' "$2")" = 1 ] \
 		&& grep -qx 'O9MC END 0 WRONG' "$2" && grep -qx 'KERNEL HALT 0' "$2" \
-		&& python3 "$HERE/mccheck.py" "$2" "$T" "$HERE/ref" 19 $UPDATE > "$O9/mc_check.txt" 2>&1
+		&& python3 "$HERE/mccheck.py" "$2" "$T" "$HERE/ref" 24 $UPDATE > "$O9/mc_check.txt" 2>&1
 }
 
 mkdir -p "$HERE/ref"
@@ -31,8 +31,8 @@ if ! passes "$MC" "$O9/mc_out.txt"; then
 fi
 grep -c ' ok$' "$O9/mc_out.txt" | sed 's/^/o9mc: /; s/$/ checks ok/'
 grep '^cost:\|^memory:' "$O9/mc_out.txt" | sed 's/^/o9mc: /'
-for k in $(seq 1 19); do cp "$T/m${k}_000.png" "$O9/mc_m$k.png"; done
-echo "o9mc: frames to look at: $O9/mc_m1.png .. mc_m19.png"
+for k in $(seq 1 24); do cp "$T/m${k}_000.png" "$O9/mc_m$k.png"; done
+echo "o9mc: frames to look at: $O9/mc_m1.png .. mc_m24.png"
 sed 's/^mccheck/o9mc/' "$O9/mc_check.txt"
 
 [ -n "$O9MC_NO_MUTANTS" ] && exit 0
@@ -51,7 +51,7 @@ mutant "\"..\": the cursor not on the folder" 's/	go_dir(p, to, came\[0\] ? came
 mutant "folders not first"                's/	if (a->dir != b->dir) return a->dir ? -1 : 1;/	(void)0;/'
 mutant "by size: as by name"              's/	else if (SP->sort == 3 \&\& !a->dir) r = /	else if (0) r = /'
 mutant "F10: the panels' screen stays"    '/^static void screen_off/,/^}/s/\\033\[?1049l//'
-mutant "a new size not seen"              's/if (s \& MV_SIG_WINCH) { tty_size(\&c, \&r); sc_resize(\&S, c, r); dirty = 1; }/(void)s;/'
+mutant "a new size not seen"              's/if (s \& MV_SIG_WINCH) { tty_size(\&c, \&r); sc_resize(\&S, c, r); if (vv.on) vw_size(\&V, c, r - 2); dirty = 1; }/(void)s;/'
 mutant "cd: to the shell"                 's/if (!strncmp(s, "cd", 2) \&\& (s\[2\] == . . || !s\[2\])) {/if (0) {/'
 mutant "the command not in the panel's folder" 's/	run_argv(argv, pan\[act\].path, s);/	run_argv(argv, 0, s);/'
 mutant "End on an empty panel: -1"        's/	case K_END: move(p, p->n); break;/	case K_END: p->cur = p->n - 1; break;/; s/	if (p->cur < 0 || p->cur >= p->n) return;/	if (p->cur >= p->n) return;/; s/if (p->cur >= 0 \&\& p->cur < p->n \&\& strcmp/if (p->cur < p->n \&\& strcmp/'
@@ -71,6 +71,10 @@ mutant "the copy not stopped by Esc"      's/	case D_PROG: cp_cancel(); job_end(
 mutant "F6 of one: no new name"           's/		if (!O.move || O.n != 1) { err_show/		if (1) { err_show/'
 mutant "F7: the name not checked"         's/	int32_t r = !name_ok(name) ? MV_EINVAL : /	int32_t r = /'
 mutant "the target panel not read again"  's/		load(p, !strcmp(p->path, where) \&\& r >= 0 ? top : 0);/		if (i == O.side) load(p, 0);/'
+mutant "F3: no viewer"                    's/	case K_F3: view_ent(); break;/	case K_F3: break;/'
+mutant "the view: F3 stays"               "s/	case K_F3: case K_F10: case K_ESC: case 'q': view_close(); return;/	case K_F10: case K_ESC: case 'q': view_close(); return;/"
+mutant "the view: F7 finds nothing"       's/vv.exact = G.check; V.hitn = 0; view_find(); }/vv.exact = G.check; V.hitn = 0; }/'
+mutant "the view: F6 from the first line" 's/		snprintf(at, sizeof at, "+%lld", (long long)l);/		snprintf(at, sizeof at, "+1");/'
 mutant "F4: no editor"                    's/	case K_F4: edit_ent(); break;/	case K_F4: break;/'
 emutant() {  # $1 = what, $2 = sed script on edit.c
 	sed "$2" "$HERE/../../apps/edit/edit.c" > "$T/edit.c"

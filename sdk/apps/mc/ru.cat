@@ -189,3 +189,45 @@
 127 папки
 # folders
 128 папок
+# Help
+130 Помощь
+# Wrap
+131 Перен
+# Quit
+132 Выход
+# Hex
+133 Hex
+# Edit
+135 Правка
+# Find
+136 Поиск
+# Codes
+137 Кодир
+# Quit
+139 Выход
+# line
+142 строка
+# «%s» not found to the end
+143 «%s» не найдено до конца
+# Find
+144 Поиск
+# Find:
+145 Найти:
+# Match case
+146 Учитывать регистр
+# Find
+147 Найти
+# Help
+148 Помощь
+# Arrows, PgUp / PgDn, Home / End: move
+149 Стрелки, PgUp / PgDn, Home / End: ход
+# F2: wrap / cut the lines (then Left / Right)
+150 F2: строки переносить / резать (тогда Left / Right)
+# F4: hex   F8: UTF-8 / CP1251 / CP866
+151 F4: hex   F8: UTF-8 / CP1251 / CP866
+# F7: find, Shift+F7: the next   F6: edit
+152 F7: поиск, Shift+F7: следующее   F6: правка
+# F3, F10, Esc: back to the panels
+153 F3, F10, Esc: назад к панелям
+# Not opened
+154 Не открыт
