@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Render a TrueType font into a Malvina A4 glyph table (C source for the 68000 side).
 
-  mkfont.py <font.ttf> <px> <name> <out.c>
+  mkfont.py <font.ttf> <px> <name> <out.c> [--chars TEXT]
+
+--chars: only the characters of TEXT (О8: the boot ROM's few words in the system font).
 
 Glyphs: ASCII 32..126, a few Latin-1 signs (× · « » ° ©), Cyrillic U+0410..U+044F, Ё ё, common punctuation, arrows. Each glyph is cropped to its ink box and
 stored as A4 (2 pixels per byte, left pixel in the high nibble), rows padded to whole bytes.
@@ -11,11 +13,14 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 ttf, px, name, out = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
+only = sys.argv[6] if sys.argv[5:6] == ['--chars'] else None
 font = ImageFont.truetype(ttf, px)
 ascent, descent = font.getmetrics()
 
 codes = (list(range(32, 127)) + [0xA0, 0xA9, 0xAB, 0xB0, 0xB1, 0xB7, 0xBB, 0xD7] + list(range(0x410, 0x450)) + [0x401, 0x451]
          + [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x2116, 0x20AC, 0x2190, 0x2191, 0x2192, 0x2193])
+if only is not None:
+    codes = sorted(set(ord(c) for c in only))
 codes.sort()
 
 glyphs, data = [], bytearray()

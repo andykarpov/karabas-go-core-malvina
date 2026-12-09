@@ -128,6 +128,7 @@ check: all $(EMU)
 	@$(MAKE) -s o7set
 	@$(MAKE) -s o7vol
 	@$(MAKE) -s o8mvp
+	@$(MAKE) -s loadertest
 	@$(MAKE) -s o5pipe
 	@$(MAKE) -s o5pty
 	@$(MAKE) -s o5vt
@@ -235,13 +236,19 @@ dbgrate: $(B)/dbgrate.mvx $(EMU)
 # ---------------------------------------------------------------- the boot ROM: the program loader (Ф6.6)
 # src/sw/loader: loader.c + a read-only FatFs (its own ffconf.h) + libmv, in 32 KB of ROM
 LDR     := ../src/sw/loader
-LDROBJ  := $(B)/loader/crt0.o $(B)/loader/loader.o $(B)/loader/ff.o $(B)/loader/ffunicode.o $(B)/loader/diskio.o
+LDROBJ  := $(B)/loader/crt0.o $(B)/loader/loader.o $(B)/loader/ff.o $(B)/loader/ffunicode.o $(B)/loader/diskio.o \
+           $(B)/loader/mvp.o $(B)/loader/bootfont.o
+LDRINC  := -I$(LDR) -Ios/gfx -Ios/pics       # О8: the boot screen (os/gfx/mvp.c, os/pics/bootlook.h, bootfont.c)
 $(B)/loader:
 	mkdir -p $@
 $(B)/loader/crt0.o: ../src/sw/crt0.S | $(B)/loader
 	$(CC) $(ARCH) -c -o $@ $<
-$(B)/loader/loader.o: $(LDR)/loader.c $(LDR)/ffconf.h include/mv.h include/mv/hw.h $(PICO)/lib/libc.a | $(B)/loader
-	$(CC) -I$(LDR) $(CFLAGS) -ffunction-sections -fdata-sections -c -o $@ $<
+$(B)/loader/loader.o: $(LDR)/loader.c $(LDR)/ffconf.h include/mv.h include/mv/hw.h os/gfx/mvp.h os/pics/bootlook.h $(PICO)/lib/libc.a | $(B)/loader
+	$(CC) $(LDRINC) $(CFLAGS) -ffunction-sections -fdata-sections -c -o $@ $<
+$(B)/loader/mvp.o: os/gfx/mvp.c os/gfx/mvp.h | $(B)/loader
+	$(CC) $(LDRINC) $(CFLAGS) -O2 -ffunction-sections -fdata-sections -c -o $@ $<
+$(B)/loader/bootfont.o: os/pics/bootfont.c libmv/font.h | $(B)/loader
+	$(CC) -Ilibmv $(CFLAGS) -ffunction-sections -fdata-sections -c -o $@ $<
 $(B)/loader/diskio.o: fs/diskio.c $(LDR)/ffconf.h | $(B)/loader
 	$(CC) -I$(LDR) $(CFLAGS) -ffunction-sections -fdata-sections -c -o $@ $<
 $(B)/loader/%.o: $(FATFS)/%.c $(LDR)/ffconf.h | $(B)/loader
@@ -252,8 +259,8 @@ $(B)/loader.rom: $(LDROBJ) $(LDR)/loader.ld $(LIBMV) $(LIBGCC)
 	$(CROSS)objcopy -O binary $(B)/loader.elf $@
 	@s=$$(stat -c %s $@); echo "loader.rom: $$s bytes of 32768"; test $$s -le 32768
 # the same for the RTL SoC simulation (~150k clocks/s): 20 ms to press Esc instead of a second
-$(B)/loader/loader_soc.o: $(LDR)/loader.c $(LDR)/ffconf.h include/mv.h include/mv/hw.h $(PICO)/lib/libc.a | $(B)/loader
-	$(CC) -I$(LDR) $(CFLAGS) -DAUTORUN_US=20000 -ffunction-sections -fdata-sections -c -o $@ $<
+$(B)/loader/loader_soc.o: $(LDR)/loader.c $(LDR)/ffconf.h include/mv.h include/mv/hw.h os/gfx/mvp.h os/pics/bootlook.h $(PICO)/lib/libc.a | $(B)/loader
+	$(CC) $(LDRINC) $(CFLAGS) -DAUTORUN_US=20000 -ffunction-sections -fdata-sections -c -o $@ $<
 $(B)/loader_soc.rom: $(subst loader.o,loader_soc.o,$(LDROBJ)) $(LDR)/loader.ld $(LIBMV) $(LIBGCC)
 	$(LD) -T $(LDR)/loader.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack --gc-sections \
 	  -o $(B)/loader_soc.elf $(subst loader.o,loader_soc.o,$(LDROBJ)) -L$(PICO)/lib -L$(B)/lib --start-group -lmv -lc -lgcc --end-group
@@ -351,7 +358,11 @@ vlibctest: $(B)/crt0.o $(LIBMV) $(LIBGCC) $(EMU) tests/abitest/vlibc.c tests/abi
 	@python3 tools/mkmvx.py $(B)/vlibctest.elf $(B)/vlibctest.mvx --cross $(CROSS) >/dev/null
 	@$(EMU) --load $(B)/vlibctest.mvx --frames 60 --quiet
 .PHONY: vlibctest
-loadertest: $(B)/loader.rom $(B)/exit7.mvx all $(EMU)
+$(B)/bootpic.mvx: ../tests/loader/bootpic.c $(B)/crt0.o $(LIBMV) $(LIBMVFS) $(LIBGCC) ld/mvx.ld tools/mkmvx.py
+	$(CC) $(CFLAGS) -c -o $(B)/bootpic.o $<
+	$(LD) $(LDFLAGS) -o $(B)/bootpic.elf $(B)/crt0.o $(B)/bootpic.o $(LIBS)
+	python3 tools/mkmvx.py $(B)/bootpic.elf $@ --cross $(CROSS) >/dev/null
+loadertest: $(B)/loader.rom $(B)/exit7.mvx $(B)/bootpic.mvx os/pics/Boot.mvp all $(EMU)
 	@../tests/loader/run_loader.sh
 .PHONY: loader loadertest
 

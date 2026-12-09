@@ -30,13 +30,14 @@ mutant() {   # $1 = what, $2 = file under os/, $3 = sed script
 	if passes "$T/m.c" > /dev/null 2>&1; then echo "o8mvp: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
-mutant "no check of a literal past the picture"   gfx/mvp.c 's/if ((uint32_t)(e - s) < 2 \* k || total - done < k) return -1;/if ((uint32_t)(e - s) < 2 * k) return -1;/'
-mutant "no check of a literal past the stream"    gfx/mvp.c 's/if ((uint32_t)(e - s) < 2 \* k || total - done < k) return -1;/if (total - done < k) return -1;/'
+mutant "no check of a literal past the picture"   gfx/mvp.c 's/if (left < k || total - done < k) return -1;/if (left < k) return -1;/'
+mutant "no check of a literal past the stream"    gfx/mvp.c 's/if (left < k || total - done < k) return -1;/if (total - done < k) return -1;/'
+mutant "no check of a copy past the stream"       gfx/mvp.c 's/if (!left) return -1;//'
 mutant "no check of a copy before the start"      gfx/mvp.c 's/if (d > done || total - done < k) return -1;/if (total - done < k) return -1;/'
 mutant "no check of a copy past the picture"      gfx/mvp.c 's/if (d > done || total - done < k) return -1;/if (d > done) return -1;/'
-mutant "the distance one short"                   gfx/mvp.c 's/uint32_t d = (uint32_t)(s\[0\] << 8 | s\[1\]) + 1;/uint32_t d = (uint32_t)(s[0] << 8 | s[1]);/'
-mutant "a copy one word short"                    gfx/mvp.c 's/uint32_t k = (t \& 0x7F) + 2;/uint32_t k = (t \& 0x7F) + 1;/'
-mutant "no sum"                                   gfx/mvp.c 's/return done == total \&\& sum == be32(f + 12) ? 0 : -1;/return done == total ? 0 : -1;/'
-mutant "a short picture taken"                    gfx/mvp.c 's/return done == total \&\& sum == be32(f + 12) ? 0 : -1;/return sum == be32(f + 12) ? 0 : -1;/'
+mutant "the distance one short"                   gfx/mvp.c 's/uint32_t d = (uint32_t)RD(s) + 1;/uint32_t d = (uint32_t)RD(s);/'
+mutant "a copy one pixel short"                   gfx/mvp.c 's/uint32_t k = (t \& 0x7FFF) + 2;/uint32_t k = (t \& 0x7FFF) + 1;/'
+mutant "no sum"                                   gfx/mvp.c 's/if (sum != be32(f + 12)) return -1;//'
+mutant "a short picture taken"                    gfx/mvp.c 's/return done == total ? 0 : -1;/return 0;/'
 mutant "not MVP1 taken"                           gfx/mvp.c "s/f\[3\] != '1'/f[3] == 0/"
 echo "o8mvp: $n mutants caught"

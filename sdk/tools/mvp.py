@@ -3,10 +3,12 @@
 by wm (sdk/os/gfx/mvp.c). LZ over 16-bit words, made for the ordered dither of the blitter (its 4 x 4 pattern
 repeats 4 pixels across and 4 rows down), so unpacking is almost only copying.
 
-    header, 16 bytes, big-endian:  'MVP1', u16 w, u16 h, u32 n (the bytes of the stream), u32 sum (of the pixels)
-    the stream, tokens:  0x00-0x7F  t + 1 words follow as they are (2 bytes each, big-endian)
-                         0x80-0xFF  (t & 0x7F) + 2 words copied from d words back; d - 1 follows (u16), d <= done
-    sum: s = rol(s, 1) + word over all w * h pixels in order (rows top down), from 0.
+    header, 16 bytes, big-endian:  'MVP1', u16 w, u16 h, u32 n (the bytes of the stream, even), u32 sum (of the stream)
+    the stream: 16-bit words (so the 68000 reads it by words), tokens:
+        0x0000-0x7FFF  t + 1 pixels follow as they are
+        0x8000-0xFFFF  (t & 0x7FFF) + 2 pixels copied from d pixels back; d - 1 follows, d <= done
+    sum: s = rol(s, 1) + word over the stream's words, from 0: checked before unpacking (a broken file writes nothing).
+    The pixels: w * h, rows top down.
 
     python3 sdk/tools/mvp.py in.png out.mvp      a picture (RGB) -> MVP1 (its colours cut to RGB565: dither first)
     python3 sdk/tools/mvp.py --check f.mvp       unpacks, says the size and the packing"""
@@ -14,7 +16,8 @@ import struct
 import sys
 import numpy as np
 
-MAXLIT, MAXRUN, MAXD = 128, 129, 65536
+MAXLIT, MAXRUN, MAXD = 32768, 32769, 65536
+SHORT = 6                                               # copies shorter than this after a literal: literals too
 
 
 def checksum(words):
@@ -64,23 +67,23 @@ def pack(px):
         while lit:
             k = lit[:MAXLIT]
             del lit[:MAXLIT]
-            out.append(len(k) - 1)
+            out.extend(struct.pack('>H', len(k) - 1))
             for v in k:
                 out.extend(struct.pack('>H', v))
     i = 0
     while i < n:
         L = int(best_len[i])
-        if L >= 2:
+        if L >= 2 and not (lit and L < SHORT):      # a short copy inside literals: one token fewer (time, not size)
             flush()
             L = min(L, MAXRUN)
-            out.append(0x80 | (L - 2))
+            out.extend(struct.pack('>H', 0x8000 | (L - 2)))
             out += struct.pack('>H', int(best_off[i]) - 1)
             i += L
         else:
             lit.append(int(a[i]))
             i += 1
     flush()
-    return struct.pack('>4sHHII', b'MVP1', w, h, len(out), checksum(a)) + bytes(out)
+    return struct.pack('>4sHHII', b'MVP1', w, h, len(out), checksum(struct.unpack('>%dH' % (len(out) // 2), out))) + bytes(out)
 
 
 def unpack(data):
@@ -88,20 +91,22 @@ def unpack(data):
     if len(data) < 16 or data[:4] != b'MVP1':
         raise ValueError('not MVP1')
     w, h, n, s = struct.unpack('>HHII', data[4:16])
-    if len(data) != 16 + n:
+    if len(data) != 16 + n or n & 1:
         raise ValueError('size')
     st, o, out, total = data[16:], 0, [], w * h
+    if checksum(struct.unpack('>%dH' % (n // 2), st)) != s:
+        raise ValueError('sum')
     while o < n:
-        t = st[o]
-        o += 1
-        if t < 0x80:
+        t = struct.unpack('>H', st[o:o + 2])[0]
+        o += 2
+        if t < 0x8000:
             k = t + 1
             if o + 2 * k > n or len(out) + k > total:
                 raise ValueError('literal past the end')
             out += struct.unpack('>%dH' % k, st[o:o + 2 * k])
             o += 2 * k
         else:
-            k = (t & 0x7F) + 2
+            k = (t & 0x7FFF) + 2
             if o + 2 > n:
                 raise ValueError('match past the end')
             d = struct.unpack('>H', st[o:o + 2])[0] + 1
@@ -110,8 +115,8 @@ def unpack(data):
                 raise ValueError('bad match')
             for _ in range(k):
                 out.append(out[-d])
-    if len(out) != total or checksum(out) != s:
-        raise ValueError('short or sum')
+    if len(out) != total:
+        raise ValueError('short')
     return np.array(out, np.uint16).reshape(h, w)
 
 
