@@ -99,6 +99,7 @@ struct mv_ui {
 	int32_t ox, oy;                 /* hardware layer), then one copy; ox, oy: scr's place in the window */
 	mv_surface_t *scr;
 	int32_t scr_w, scr_h;
+	uint8_t whole;                  /* mv_ui_draw: all drawn into d (the window's size), then one copy */
 	struct alert al[AMAX];
 	int32_t alerts;                 /* ids given */
 	int32_t tip_key;                /* a cut text under the pointer: element << 20 | row << 4 | column, -1 none */
@@ -763,7 +764,7 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 	}
 	}
 	clip(u, 0);
-	if (u->d) {                             /* the element whole, in one copy */
+	if (u->d && !u->whole) {                /* the element whole, in one copy */
 		mv_copy(u->s, a.x, a.y, u->d, &(mv_rect_t){ 0, 0, a.w, a.h });
 		u->d = 0; u->ox = u->oy = 0;
 	}
@@ -778,9 +779,19 @@ void mv_ui_draw(mv_ui_t *u)
 	if (!u) return;
 	u->s = mv_win_surface(u->win);
 	if (!u->s) return;
+	/* the page built off the screen, then one copy: the window's surface is on a hardware layer, drawn into
+	 * straight it showed the page blank and the elements one by one (no memory for it: straight, as before) */
+	mv_surface_t *w = u->ww > 0 && u->wh > 0 ? mv_surface_new((uint32_t)u->ww, (uint32_t)u->wh, MV_FMT_RGB565, 0) : 0;
+	if (w) { u->d = w; u->ox = u->oy = 0; u->whole = 1; }
 	rect(u, 0, 0, u->ww, u->wh, UI_PAGE);
 	for (int i = 0; i < u->n; i++) if (u->e[i].kind == MV_UI_TABS) draw_el(u, &u->e[i], 0);
 	for (int i = 0; i < u->n; i++) if (u->e[i].kind != MV_UI_TABS && shown(u, &u->e[i])) draw_el(u, &u->e[i], 0);
+	if (w) {
+		u->d = 0; u->whole = 0;
+		mv_clip(w, 0);
+		mv_copy(u->s, 0, 0, w, &(mv_rect_t){ 0, 0, (int16_t)u->ww, (int16_t)u->wh });
+		mv_surface_free(w);
+	}
 	mv_win_update(u->win, 0);
 }
 

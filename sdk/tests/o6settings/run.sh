@@ -59,6 +59,7 @@ mutant "EN's title the keymap's own"         's/if (k) mv_keymap_title(/if (1) m
 mutant "the side list does not switch"        's/{ if (a.value >= 0 \&\& a.value < npg) show(pg\[a.value\]); continue; }/{ continue; }/'
 mutant "the clock fields never run"           's/{ shown_t = mv_clock(); time_show(); }/{ shown_t = mv_clock(); }/'
 mutant "Звук shown without snd"                's/int has_snd = mv_snd_get(\&sc) == 0;/int has_snd = 1; (void)mv_snd_get(\&sc);/'
+mutant "about: the first page"                   's/	int p0 = argc > 1 \&\& !strcmp(argv\[1\], "about") ? P_ABOUT/	int p0 = 0 ? P_ABOUT/'
 n_os=0
 os_mutant() {   # $1 = what, $2 = sed script on os/wm/wm.c: the kernel test relinked with it
 	sed "$2" "$SDK/os/wm/wm.c" > "$T/wm.c"

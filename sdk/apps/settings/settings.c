@@ -4,7 +4,7 @@
  * not run). Pages: Язык и клавиатура (the language, the keymaps on, how they are switched, a field to try them),
  * Дата и время (the board's clock local or UTC, the zone only for UTC), Звук (О7.4, OS-API 67, sketch o7-media.png F:
  * only with snd running), О системе (read only).
- * argv[1]: the page to start on ("1".. its row in the side list). The texts: English, the catalog "settings" (os/l10n.h; ru: apps/settings/ru.cat). */
+ * argv[1]: the page to start on ("1".. its row in the side list; "about": О системе, wm's «О Мальвине»). The texts: English, the catalog "settings" (os/l10n.h; ru: apps/settings/ru.cat). */
 #include <stdio.h>
 #include <string.h>
 #include "exec.h"
@@ -389,8 +389,8 @@ static void show(int p)
 	char t[64];
 	snprintf(t, sizeof t, "%s — %s", T(0, "Settings"), TT(ptitle[p]));
 	mv_win_title(w, t);
-	mv_ui_set(u, tabs, p);                  /* the page: the window drawn again whole */
-	mv_ui_draw(u);                          /* (the same page at the start) */
+	mv_ui_set(u, tabs, p);                  /* the page: the window drawn again whole (once: ui draws it for the tabs, at the
+	                                         * start too) */
 	decor();
 }
 
@@ -441,7 +441,8 @@ int main(int argc, char **argv)
 	about_page();
 	kbd_show();
 	tz_show();
-	int p0 = argc > 1 && argv[1][0] >= '1' && argv[1][0] <= '0' + npg ? pg[argv[1][0] - '1'] : P_KBD;
+	int p0 = argc > 1 && !strcmp(argv[1], "about") ? P_ABOUT
+	       : argc > 1 && argv[1][0] >= '1' && argv[1][0] <= '0' + npg ? pg[argv[1][0] - '1'] : P_KBD;
 	show(p0);
 	struct mv_event e = { .size = sizeof e };
 	struct mv_ui_act a = { .size = sizeof a };
