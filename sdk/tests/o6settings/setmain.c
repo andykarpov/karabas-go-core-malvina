@@ -222,6 +222,22 @@ int32_t k_init_task(void *arg)
 	check("Ctrl+W: the window gone", set_at(), 0);
 	quiet(300);
 	check("  the program ended", __mv_alive(app), 0);
+	{                                       /* wm's «О Мальвине»: Settings.mvx about (s7: О системе) */
+		const char *ab[] = { "Settings.mvx", "about", 0 };
+		x.argv = ab;
+		app = mv_exec(&x);
+		came = 0;
+		for (int k = 0; k < 1500 && !(came = set_at()); k++) quiet(10);
+		check("Settings.mvx about: its window", came, 1);
+		if (came) {
+			quiet(400);
+			shot("s7", "about");
+			keys("224 26 26u 224u");
+			for (int k = 0; k < 300 && set_at(); k++) quiet(10);
+			quiet(300);
+		}
+		check("  the program ended", __mv_alive(app), 0);
+	}
 	say("locale.cfg:\n%s\n", slurp(CFG));
 end:
 	mv_clock_set(clk0 + (int64_t)((mv_time_us() - us0) / 1000000));   /* the clock back */

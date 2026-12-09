@@ -24,6 +24,15 @@
 #define MV_BOOT_STATUS  (*(volatile uint32_t *)0x00FFE4)
 #define MV_BOOT_PROG    (*(volatile uint32_t *)0x00FFE8)   /* the loader's: menu row of the program */
 #define MV_BOOT_EXIT    0x45584954u                          /* 'EXIT' */
+/* О8: the boot screen handed to the program (the loader showed /System/Boot.mvp and the program's MVX header has
+ * MVX_F_BOOTPIC): window 0 still shows it; its block of video memory (the picture, then the clean strip under the
+ * step's text: sdk/os/pics/bootlook.h) at MV_BOOT_PIC, MV_BOOT_PICN bytes. MV_BOOT_PICM = MV_BOOT_PICOK only then; the
+ * loader clears it on every other way (SRAM keeps it over a reset). */
+#define MV_BOOT_PIC     (*(volatile uint32_t *)0x00FFEC)
+#define MV_BOOT_PICN    (*(volatile uint32_t *)0x00FFF0)
+#define MV_BOOT_PICM    (*(volatile uint32_t *)0x00FFF4)
+#define MV_BOOT_PICOK   0x42504943u                          /* 'BPIC' */
+#define MVX_F_BOOTPIC   1u                                   /* MVX1 header word 6 (byte 24): keeps the boot screen */
 #define CTRL_OVL      1
 #define IRQ_INPUT 1
 #define IRQ_BLK   2

@@ -1,7 +1,8 @@
 /* О6.1: the desktop to use on the board (no checks): the menu at the sign (the programs of /disk/Programs), the
  * Dock's pins (/disk/System/Settings/dock.cfg), menus with icons, scrolled; one terminal opened at the start from
  * /disk/Programs/Terminal.mvx (its pin's file: in its cell), the rest by the mouse; О7.5: snd runs (the player, the
- * volume in the top bar, the system sounds). Runs until the machine is reset. */
+ * volume in the top bar, the system sounds); О8: the boot ROM's boot screen goes on with the start's steps until the
+ * desktop. Runs until the machine is reset. */
 #include <stdarg.h>
 #include <stdio.h>
 #include "exec.h"
@@ -13,6 +14,7 @@ int32_t __mv_fs_start(void);
 int32_t __mv_wm_start(void);
 int32_t __mv_snd_start(void);
 mv_err_t __mv_wm_desktop(int32_t on);
+mv_err_t __mv_wm_boot(int32_t step);   /* О8: the boot screen's steps (os/wm/wmsrv.h WM_BOOT_*) */
 static void say(const char *f, ...)
 {
 	char b[200];
@@ -28,7 +30,9 @@ int32_t k_init_task(void *arg)
 	(void)arg;
 	long c = __mv_lib_preload("c"), fs = __mv_fs_start(), wm = __mv_wm_start();   /* in this order: wm reads locale.cfg
 	                                        * from the disk (О6.3; the arguments of one call: any order, gcc took wm first) */
+	__mv_wm_boot(1);                        /* О8: «Звук…» on the boot screen */
 	long snd = __mv_snd_start();            /* О7.5: the sound (sound.cfg read: the disk is there) */
+	__mv_wm_boot(2);                        /* «Рабочий стол…» */
 	say("o6demo: c %ld, fs %ld, wm %ld, snd %ld\n", c, fs, wm, snd);
 	say("o6demo: desktop %ld\n", (long)__mv_wm_desktop(1));
 	const char *av[] = { "term", 0 };

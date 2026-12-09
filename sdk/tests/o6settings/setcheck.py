@@ -21,6 +21,7 @@ from mvfdraw import font  # noqa: E402
 TABS = 7
 PX, PY = 190, 50
 TITLES = ['Язык и клавиатура', 'Дата и время', 'Звук', 'О системе']   # the pages' tabs (Звук: with snd only, О7.4)
+TITLES_EN = ['Language & keyboard', 'Date and time', 'Sound', 'About']   # s7: started again after English was chosen
 TEXT = 0xFF1E2228
 
 
@@ -112,7 +113,7 @@ def main():
         page = [e.value for e in sh['els'] if e.kind == TABS][0]
         pages.append(page)
         S.set_clip(None)
-        S.text(F['b13'], PX, 30, TITLES[page].encode(), C['TEXT'])
+        S.text(F['b13'], PX, 30, (TITLES_EN if sh['name'] == 's7' else TITLES)[page].encode(), C['TEXT'])
         if page == 3:
             U6.blend(S, logo, PX, PY + 4)
             S.text(F['b18'], PX + 64, PY + 26, ('Malvina %d.%d' % (sh['version'] >> 8, sh['version'] & 255)).encode(),
@@ -121,6 +122,10 @@ def main():
             print('setcheck: %s: %s' % (sh['name'], f))
             bad += 1
         bad += UC.compare(fdir_frames, sh['name'], x, y, S, 'settings')
+    s7 = [k for k, sh in enumerate(shots) if sh['name'] == 's7']
+    if not s7 or pages[s7[0]] != 3:
+        print('setcheck: s7 (Settings.mvx about): not О системе (pages %s)' % pages)
+        bad += 1
     if bad:
         sys.exit(1)
     print('setcheck: %d frames (pages %s: the side list with its icons, drops, number fields, radios, checks, the zone '

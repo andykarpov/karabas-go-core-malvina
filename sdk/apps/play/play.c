@@ -765,6 +765,16 @@ static mv_err_t open_kind(const char *path, int k)
 	}
 	return MV_EINVAL;
 }
+static void set_height(int32_t h)       /* the window's height for the file's kind (meters or not): the layout at once,
+                                         * not when MV_EV_RESIZE comes (drawn with the old one, then twice again) */
+{
+	if (h == wh) return;
+	mv_win_resize(w, CW, h);
+	wh = h;
+	struct mv_event r = { .size = sizeof r, .type = MV_EV_RESIZE, .win = w, .w = CW, .h = h };
+	struct mv_ui_act a = { .size = sizeof a };
+	mv_ui_event(u, &r, &a);
+}
 static void show(int32_t k)             /* the folder's file k: played from its start */
 {
 	close_file();
@@ -774,13 +784,12 @@ static void show(int32_t k)             /* the folder's file k: played from its 
 		char path[300];
 		snprintf(path, sizeof path, "%s/%s", dir, names[cur]);
 		kind = kind_of(names[cur]);
-		int32_t h = kind == K_WAV || kind == K_NONE ? CH_WAV : CH_BIG;
-		if (h != wh) { mv_win_resize(w, CW, h); wh = h; }
+		set_height(kind == K_WAV || kind == K_NONE ? CH_WAV : CH_BIG);
 		snprintf(name, sizeof name, "%s", names[cur]);
 		snprintf(info, sizeof info, "%s", T(20, "Loading…"));
 		redraw();
 		err = open_kind(path, kind);
-		if (err && wh != CH_WAV) { mv_win_resize(w, CW, CH_WAV); wh = CH_WAV; }   /* not played: no meters */
+		if (err) set_height(CH_WAV);    /* not played: no meters */
 		if (vol != 256 && s) mv_snd_volume(s, vol, vol);
 		base = 0; played0 = s ? mv_snd_played(s) : 0;
 	}
@@ -889,19 +898,21 @@ int main(int argc, char **argv)
 	menu[10].text = T(10, "Forward 5 s");
 	menu[11].text = T(30, "Help");
 	menu[12].text = T(31, "About");
-	struct mv_win_new n = { sizeof n, T(0, "Player"), MV_WIN_CENTER, MV_WIN_CENTER, CW, CH_WAV, MV_WIN_DECOR, MV_FMT_RGB565, 255, 0, 0 };
+	int k0 = argc > 1 ? kind_of(argv[1]) : K_NONE;   /* opened at the file's height: not resized right after */
+	wh = k0 == K_MOD || k0 == K_MID ? CH_BIG : CH_WAV;
+	struct mv_win_new n = { sizeof n, T(0, "Player"), MV_WIN_CENTER, MV_WIN_CENTER, CW, wh, MV_WIN_DECOR, MV_FMT_RGB565, 255, 0, 0 };
 	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
 	r13 = mv_font_open(0, 13, 0);
 	r12 = mv_font_open(0, 12, 0);
 	r11 = mv_font_open(0, 11, 0);
 	if (!(w = mv_win_open(&n)) || !(u = mv_ui_new(w))) return 1;
-	int32_t by = CH_WAV - 50;               /* o7-media.png A: the buttons 40 under the time line */
+	int32_t by = wh - 50;                   /* o7-media.png A: the buttons 40 under the time line */
 	struct mv_ui_item it[] = {
 		{ sizeof it[0], MV_UI_BUTTON, MV_UI_BOTTOM, 16, (int16_t)by, 34, 0, 0, 0, 0, "", T(2, "Previous"), MV_UI_MARK_PREV, 0, 0, 0 },
 		{ sizeof it[0], MV_UI_BUTTON, MV_UI_BOTTOM | MV_UI_DEFAULT, 56, (int16_t)by, 44, 0, 0, 0, 0, "", 0, MV_UI_MARK_PLAY, 0, 0, 0 },
 		{ sizeof it[0], MV_UI_BUTTON, MV_UI_BOTTOM, 106, (int16_t)by, 34, 0, 0, 0, 0, "", T(8, "Stop"), MV_UI_MARK_STOP, 0, 0, 0 },
 		{ sizeof it[0], MV_UI_BUTTON, MV_UI_BOTTOM, 146, (int16_t)by, 34, 0, 0, 0, 0, "", T(3, "Next"), MV_UI_MARK_NEXT, 0, 0, 0 },
-		{ sizeof it[0], MV_UI_SLIDER, MV_UI_BOTTOM, 45, (int16_t)(CH_WAV - 90 - 1), CW - 90, 0, 0, 0, 0, "", 0, 0, 1000, 0, 0 },
+		{ sizeof it[0], MV_UI_SLIDER, MV_UI_BOTTOM, 45, (int16_t)(wh - 90 - 1), CW - 90, 0, 0, 0, 0, "", 0, 0, 1000, 0, 0 },
 		{ sizeof it[0], MV_UI_SLIDER, MV_UI_BOTTOM, CW - 125, (int16_t)(by + 3), 118, 0, 0, 0, 0, "", 0, (int32_t)vol, 256, 0, 0 },
 	};
 	for (int k = 0; k < 6; k++) if (mv_ui_add(u, &it[k]) != k + 1) return 1;
@@ -954,6 +965,7 @@ int main(int argc, char **argv)
 			if (e.key == 0x29 && !(e.mods & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_GUI))) goto out;   /* Esc */
 			break;
 		case MV_EV_RESIZE:
+			if (e.h == wh) continue;        /* ours (set_height): laid out and drawn already */
 			wh = e.h;
 			mv_ui_event(u, &e, &a);
 			redraw();

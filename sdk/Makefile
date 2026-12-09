@@ -127,6 +127,9 @@ check: all $(EMU)
 	@$(MAKE) -s o7play
 	@$(MAKE) -s o7set
 	@$(MAKE) -s o7vol
+	@$(MAKE) -s o8mvp
+	@$(MAKE) -s loadertest
+	@$(MAKE) -s o8boot
 	@$(MAKE) -s o5pipe
 	@$(MAKE) -s o5pty
 	@$(MAKE) -s o5vt
@@ -234,13 +237,19 @@ dbgrate: $(B)/dbgrate.mvx $(EMU)
 # ---------------------------------------------------------------- the boot ROM: the program loader (Ф6.6)
 # src/sw/loader: loader.c + a read-only FatFs (its own ffconf.h) + libmv, in 32 KB of ROM
 LDR     := ../src/sw/loader
-LDROBJ  := $(B)/loader/crt0.o $(B)/loader/loader.o $(B)/loader/ff.o $(B)/loader/ffunicode.o $(B)/loader/diskio.o
+LDROBJ  := $(B)/loader/crt0.o $(B)/loader/loader.o $(B)/loader/ff.o $(B)/loader/ffunicode.o $(B)/loader/diskio.o \
+           $(B)/loader/mvp.o $(B)/loader/bootfont.o
+LDRINC  := -I$(LDR) -Ios/gfx -Ios/pics       # О8: the boot screen (os/gfx/mvp.c, os/pics/bootlook.h, bootfont.c)
 $(B)/loader:
 	mkdir -p $@
 $(B)/loader/crt0.o: ../src/sw/crt0.S | $(B)/loader
 	$(CC) $(ARCH) -c -o $@ $<
-$(B)/loader/loader.o: $(LDR)/loader.c $(LDR)/ffconf.h include/mv.h include/mv/hw.h $(PICO)/lib/libc.a | $(B)/loader
-	$(CC) -I$(LDR) $(CFLAGS) -ffunction-sections -fdata-sections -c -o $@ $<
+$(B)/loader/loader.o: $(LDR)/loader.c $(LDR)/ffconf.h include/mv.h include/mv/hw.h os/gfx/mvp.h os/pics/bootlook.h $(PICO)/lib/libc.a | $(B)/loader
+	$(CC) $(LDRINC) $(CFLAGS) -ffunction-sections -fdata-sections -c -o $@ $<
+$(B)/loader/mvp.o: os/gfx/mvp.c os/gfx/mvp.h | $(B)/loader
+	$(CC) $(LDRINC) $(CFLAGS) -O2 -ffunction-sections -fdata-sections -c -o $@ $<
+$(B)/loader/bootfont.o: os/pics/bootfont.c libmv/font.h | $(B)/loader
+	$(CC) -Ilibmv $(CFLAGS) -ffunction-sections -fdata-sections -c -o $@ $<
 $(B)/loader/diskio.o: fs/diskio.c $(LDR)/ffconf.h | $(B)/loader
 	$(CC) -I$(LDR) $(CFLAGS) -ffunction-sections -fdata-sections -c -o $@ $<
 $(B)/loader/%.o: $(FATFS)/%.c $(LDR)/ffconf.h | $(B)/loader
@@ -251,8 +260,8 @@ $(B)/loader.rom: $(LDROBJ) $(LDR)/loader.ld $(LIBMV) $(LIBGCC)
 	$(CROSS)objcopy -O binary $(B)/loader.elf $@
 	@s=$$(stat -c %s $@); echo "loader.rom: $$s bytes of 32768"; test $$s -le 32768
 # the same for the RTL SoC simulation (~150k clocks/s): 20 ms to press Esc instead of a second
-$(B)/loader/loader_soc.o: $(LDR)/loader.c $(LDR)/ffconf.h include/mv.h include/mv/hw.h $(PICO)/lib/libc.a | $(B)/loader
-	$(CC) -I$(LDR) $(CFLAGS) -DAUTORUN_US=20000 -ffunction-sections -fdata-sections -c -o $@ $<
+$(B)/loader/loader_soc.o: $(LDR)/loader.c $(LDR)/ffconf.h include/mv.h include/mv/hw.h os/gfx/mvp.h os/pics/bootlook.h $(PICO)/lib/libc.a | $(B)/loader
+	$(CC) $(LDRINC) $(CFLAGS) -DAUTORUN_US=20000 -ffunction-sections -fdata-sections -c -o $@ $<
 $(B)/loader_soc.rom: $(subst loader.o,loader_soc.o,$(LDROBJ)) $(LDR)/loader.ld $(LIBMV) $(LIBGCC)
 	$(LD) -T $(LDR)/loader.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack --gc-sections \
 	  -o $(B)/loader_soc.elf $(subst loader.o,loader_soc.o,$(LDROBJ)) -L$(PICO)/lib -L$(B)/lib --start-group -lmv -lc -lgcc --end-group
@@ -350,7 +359,11 @@ vlibctest: $(B)/crt0.o $(LIBMV) $(LIBGCC) $(EMU) tests/abitest/vlibc.c tests/abi
 	@python3 tools/mkmvx.py $(B)/vlibctest.elf $(B)/vlibctest.mvx --cross $(CROSS) >/dev/null
 	@$(EMU) --load $(B)/vlibctest.mvx --frames 60 --quiet
 .PHONY: vlibctest
-loadertest: $(B)/loader.rom $(B)/exit7.mvx all $(EMU)
+$(B)/bootpic.mvx: ../tests/loader/bootpic.c $(B)/crt0.o $(LIBMV) $(LIBMVFS) $(LIBGCC) ld/mvx.ld tools/mkmvx.py
+	$(CC) $(CFLAGS) -c -o $(B)/bootpic.o $<
+	$(LD) $(LDFLAGS) -o $(B)/bootpic.elf $(B)/crt0.o $(B)/bootpic.o $(LIBS)
+	python3 tools/mkmvx.py $(B)/bootpic.elf $@ --cross $(CROSS) >/dev/null
+loadertest: $(B)/loader.rom $(B)/exit7.mvx $(B)/bootpic.mvx os/pics/Boot.mvp all $(EMU)
 	@../tests/loader/run_loader.sh
 .PHONY: loader loadertest
 
@@ -407,6 +420,8 @@ $(KB)/image.o: os/gfx/image.c os/gfx/inflate.h $(TJPGD)/tjpgd.h $(TJPGD)/tjpgdcn
 	$(CC) $(KCFLAGS) -I$(TJPGD) -c -o $@ $<
 $(KB)/inflate.o: os/gfx/inflate.c os/gfx/inflate.h $(KHDR)
 	$(CC) $(KCFLAGS) -c -o $@ $<
+$(KB)/mvp.o: os/gfx/mvp.c os/gfx/mvp.h           # О8: the wallpaper (wm); -O2: the 68000 unpacks 960 KB
+	$(CC) $(KCFLAGS) -O2 -c -o $@ $<
 $(KB)/tjpgd.o: $(TJPGD)/tjpgd.c $(TJPGD)/tjpgd.h $(TJPGD)/tjpgdcnf.h
 	$(CC) $(KCFLAGS) -Wno-error -c -o $@ $<
 # wm (О4.2): the window server task and a built-in library (windows, events, cursor, the desktop, menus, Alt+Tab, the clipboard)
@@ -452,7 +467,7 @@ $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
            $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/stream.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/mvx2info.o $(KB)/dos_table.o \
-           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/image.o $(KB)/inflate.o $(KB)/tjpgd.o $(KB)/wm_table.o $(KB)/wm.o \
+           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/image.o $(KB)/inflate.o $(KB)/mvp.o $(KB)/tjpgd.o $(KB)/wm_table.o $(KB)/wm.o \
            $(KB)/ui_table.o $(KB)/ui.o $(KB)/locale_table.o $(KB)/locale.o $(KB)/snd_table.o $(KB)/snd.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
@@ -1455,3 +1470,21 @@ $(KB)/o6clock.mvx: tests/o6clock/clockmain.c $(KOBJ) $(KHDR) ld/mvx.ld
 o6clock: $(KB)/o6clock.mvx $(EMU)
 	@tests/o6clock/run.sh $(KB) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" "$(KOBJ) $(KB)/clockmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6clock
+
+# О8.1 o8mvp: MVP1 pictures (os/pics: the boot screen, the wallpaper; docs/sketches/o8_boot.py --mvp os/pics), os/gfx/mvp.c
+# on the PC with ASan against the packer (tools/mvp.py), broken files, mutants
+o8mvp: tests/o8mvp/run.sh tests/o8mvp/mvptest.c os/gfx/mvp.c os/gfx/mvp.h tools/mvp.py $(wildcard os/pics/*.mvp)
+	@tests/o8mvp/run.sh $(B)
+.PHONY: o8mvp
+
+# О8.5 o8boot: the start with the boot screen by the boot ROM (tests/o8boot): the kernel keeps it, wm takes it, the steps,
+# the wallpaper; without the pictures the old start
+O8BT    := tests/o8boot
+$(O4)/o8boot.mvx: $(O8BT)/bootmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/bootmain.o $<
+	$(LD) $(LDFLAGS) -o $(O4)/o8boot.elf $(KOBJ) $(O4)/bootmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o8boot.elf $@ --cross $(CROSS) >/dev/null
+o8boot: $(O4)/o8boot.mvx $(O4)/font.img $(B)/loader.rom $(EMU) $(O8BT)/bootcheck.py $(O8BT)/run.sh $(wildcard os/pics/*.mvp)
+	@$(O8BT)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/bootmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(B)/loader.rom
+.PHONY: o8boot

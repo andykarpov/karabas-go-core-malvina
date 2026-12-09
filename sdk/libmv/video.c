@@ -25,7 +25,8 @@ uint32_t mv_vram_alloc(uint32_t bytes)
 
 void mv_vram_free_all(void) { vram_next = 0; }
 
-/* through the 4 MB CPU window; words when both sides are even */
+/* through the 4 MB CPU window; longs when both sides are even (the 68000 makes two word cycles of each: half the
+ * loop, О8: the boot screen's 960 KB) */
 void mv_vram_write(uint32_t addr, const void *src, uint32_t n)
 {
 	const uint8_t *p = src;
@@ -35,8 +36,10 @@ void mv_vram_write(uint32_t addr, const void *src, uint32_t n)
 		VID_VRAM_BANK = (uint16_t)(addr >> 22);
 		volatile uint8_t *d = VWIN + off;
 		uint32_t i = 0;
-		if (!(((uintptr_t)p | off) & 1))
+		if (!(((uintptr_t)p | off) & 1)) {
+			for (; i + 3 < run; i += 4) *(volatile uint32_t *)(d + i) = *(const uint32_t *)(p + i);
 			for (; i + 1 < run; i += 2) *(volatile uint16_t *)(d + i) = *(const uint16_t *)(p + i);
+		}
 		for (; i < run; i++) d[i] = p[i];
 		p += run; addr += run; n -= run;
 	}

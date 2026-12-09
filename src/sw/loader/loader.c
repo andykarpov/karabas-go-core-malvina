@@ -7,11 +7,17 @@
  *    the same size is not noticed by itself: BLK has no media-change flag).
  * A program returns here when it ends: its _exit leaves MV_BOOT_EXIT in the boot mailbox and jumps to the
  * reset vector of the ROM; then the menu shows with the program selected (AUTORUN runs after a reset only).
- * The loader lives below 010000 (data, bss, stack: loader.ld); the programs load at 010000 and up. */
+ * The loader lives below 010000 (data, bss, stack: loader.ld); the programs load at 010000 and up.
+ * О8: before AUTORUN.MVX runs, the boot screen /System/Boot.mvp (MVP1, sdk/os/gfx/mvp.c) fills the screen with the
+ * bar and the step (sdk/os/pics/bootlook.h, the system font's few letters: bootfont.c); the bar goes to BOOT_ROM_PART
+ * by the bytes read. A program with MVX_F_BOOTPIC (the OS kernel) gets it shown, its block in the boot mailbox
+ * (MV_BOOT_PIC); any other one a clean machine, as before. No file, a bad one: the old screen. */
 #include <string.h>
 #include "mv.h"
 #include "mv/hw.h"
 #include "ff.h"
+#include "mvp.h"
+#include "bootlook.h"
 
 #define VERSION "Malvina ROM 1.0"
 #ifndef AUTORUN_US
@@ -30,6 +36,79 @@ static char names[MAXP][64];             /* shown: the long name, cut at a UTF-8
 static char paths[MAXP][FF_SFN_BUF + 1];  /* opened: the short name (a cut long name would not open) */
 static int count, sel, top;
 static mv_surf_t ui;
+extern const mv_font_t boot_font;       /* Liberation Sans 14, the letters of BOOT_S_* (sdk/os/pics/bootfont.c) */
+
+/* ---------------------------------------------------------------- the boot screen (О8) */
+
+#define BOOT_ROM_PART 60                 /* % of the bar when the program is read */
+#define PIC_W 800
+#define PIC_H 600
+#define PIC_FILE ((uint8_t *)0x200000)   /* SRAM, free before a program loads: the file */
+#define PIC_FILE_MAX 0x100000
+#define PIC_PX ((uint16_t *)0x300000)    /* the pixels: 960000 bytes, below 0x400000 */
+static mv_surf_t pic;                    /* the picture, then the clean strip under the step (rows PIC_H ..) */
+static mv_surf_t ground;                 /* the picture's ground (GRADV), shown while it is read */
+static int pic_on;
+static void dputs(const char *s);
+
+static uint32_t mix(uint32_t a, uint32_t b, int i, int n)   /* a .. b at i of n */
+{
+	uint32_t c = 0xFF000000u;
+	for (int k = 0; k < 24; k += 8) {
+		int x = (int)(a >> k & 255), y = (int)(b >> k & 255);
+		c |= (uint32_t)(x + (y - x) * i / n) << k;
+	}
+	return c;
+}
+
+static void pic_bar(int part)            /* part: 0 .. 100 */
+{
+	const int x = BOOT_BAR_X, y = BOOT_BAR_Y, w = BOOT_BAR_W;
+	mv_fill(&pic, x + 1, y, w - 2, 8, BOOT_BAR_EDGE);
+	mv_fill(&pic, x, y + 1, w, 6, BOOT_BAR_EDGE);
+	mv_fill(&pic, x + 1, y + 1, w - 2, 6, BOOT_BAR_TRACK);
+	int f = w * part / 100;
+	for (int i = 1; i < f; i++) {
+		int e = i == 1 || i == f - 1;
+		mv_fill(&pic, x + i, y + (e ? 2 : 1), 1, e ? 4 : 6, mix(BOOT_BAR_L, BOOT_BAR_R, i, w - 1));
+	}
+}
+
+static void pic_step(const char *t)
+{
+	mv_copy(&pic, 0, BOOT_STRIP_Y, &pic, 0, PIC_H, PIC_W, BOOT_STRIP_H);
+	mv_text(&pic, &boot_font, (PIC_W - mv_text_width(&boot_font, t)) / 2, BOOT_STEP_TOP, t, BOOT_STEP_COL);
+}
+
+static void pic_show(void)               /* reads and shows /System/Boot.mvp; pic_on = 1 if it did */
+{
+	UINT got;
+	uint16_t w, h;
+	pic_on = 0;
+	if (f_open(&fil, "/System/Boot.mvp", FA_READ) != FR_OK) return;
+	if (!ground.base && mv_surf_alloc(&ground, PIC_W, PIC_H)) { f_close(&fil); return; }
+	mv_gradv(&ground, 0, 0, PIC_W, PIC_H, BOOT_GROUND_TOP, BOOT_GROUND_BOT);   /* at once: the picture takes ~1 s */
+	mv_blit_wait();
+	mv_win_t gw = { .x = 0, .y = 0, .surf = ground, .fmt = MV_FMT_RGB565, .alpha = 255, .shadow = 0, .visible = 1 };
+	mv_win_set(0, &gw);
+	FSIZE_t n = f_size(&fil);
+	int ok = n <= PIC_FILE_MAX && f_read(&fil, PIC_FILE, (UINT)n, &got) == FR_OK && got == n;
+	f_close(&fil);
+	if (!ok || mvp_info(PIC_FILE, (uint32_t)n, &w, &h) || w != PIC_W || h != PIC_H) { dputs("loader: Boot.mvp refused\n"); return; }
+	if (mvp_unpack(PIC_FILE, (uint32_t)n, PIC_PX)) { dputs("loader: Boot.mvp broken\n"); return; }
+	if (!pic.base && mv_surf_alloc(&pic, PIC_W, PIC_H + BOOT_STRIP_H)) return;
+	mv_blit_wait();
+	mv_vram_write(pic.base, PIC_PX, (uint32_t)PIC_W * PIC_H * 2);   /* stride = PIC_W * 2: one run */
+	mv_copy(&pic, 0, PIC_H, &pic, 0, BOOT_STRIP_Y, PIC_W, BOOT_STRIP_H);
+	pic_bar(0);
+	pic_step(BOOT_S_ESC);
+	mv_blit_wait();
+	mv_win_t win = { .x = 0, .y = 0, .surf = pic, .fmt = MV_FMT_RGB565, .alpha = 255, .shadow = 0, .visible = 1 };
+	win.surf.h = PIC_H;
+	mv_win_set(0, &win);
+	pic_on = 1;
+	dputs("loader: boot screen\n");
+}
 
 /* the ROM crt0's names; libmv's dispatcher (the SDK crt0 calls it directly) */
 void mv_irq_dispatch(int level);
@@ -157,16 +236,24 @@ static const char *run(int idx)
 		f_close(&fil);
 		return failed(name, "\xd0\xbd\xd0\xb5 \xd0\xbf\xd0\xbe\xd0\xbc\xd0\xb5\xd1\x89\xd0\xb0\xd0\xb5\xd1\x82\xd1\x81\xd1\x8f");   /* не помещается */
 	}
-	if (f_read(&fil, (void *)load, size, &got) != FR_OK || got != size) { f_close(&fil); return failed(name, "\xd0\xbe\xd1\x88\xd0\xb8\xd0\xb1\xd0\xba\xd0\xb0 \xd1\x87\xd1\x82\xd0\xb5\xd0\xbd\xd0\xb8\xd1\x8f"); }
+	if (pic_on) pic_step(BOOT_S_LOAD);
+	for (uint32_t done = 0; done < size; done += got) {   /* by 64 KB: the bar moves */
+		uint32_t k = size - done < 0x10000 ? size - done : 0x10000;
+		if (f_read(&fil, (uint8_t *)load + done, k, &got) != FR_OK || got != k) { f_close(&fil); return failed(name, "\xd0\xbe\xd1\x88\xd0\xb8\xd0\xb1\xd0\xba\xd0\xb0 \xd1\x87\xd1\x82\xd0\xb5\xd0\xbd\xd0\xb8\xd1\x8f"); }
+		if (pic_on) pic_bar((int)((done + k) * BOOT_ROM_PART / size));
+	}
 	f_close(&fil);
 	MV_BOOT_PROG = (uint32_t)idx;
 	/* a clean machine for the program */
 	mv_blit_wait();                          /* no blits of the menu into video memory it will reuse */
 	mv_irq_disable();
 	SYS_IRQ_MASK = 0; SYS_TIMER = 0; SYS_IRQ_STAT = 0x3F;
-	for (int i = 0; i < MV_NWIN; i++) VID_WIN[i].ctrl = 0;
+	int keep = pic_on && (be32(h + 24) & MVX_F_BOOTPIC);   /* О8: the boot screen goes on to the program */
+	for (int i = keep; i < MV_NWIN; i++) VID_WIN[i].ctrl = 0;
+	if (keep) { MV_BOOT_PIC = pic.base; MV_BOOT_PICN = (uint32_t)pic.stride * pic.h; MV_BOOT_PICM = MV_BOOT_PICOK; }
 	for (int i = 0; i < MV_NSPR; i++) VID_SPR[i].ctrl = 0;
 	VID_BACKCOL = 0;
+	if (keep) dputs("loader: the boot screen handed over\n");
 	/* both in registers: a stack slot would be read after %sp changed */
 	register uint32_t a_sp __asm__("a1") = stack;
 	register uint32_t a_pc __asm__("a0") = entry;
@@ -200,6 +287,7 @@ int main(void)
 		sel = MV_BOOT_PROG < MAXP ? (int)MV_BOOT_PROG : 0;
 	}
 	MV_BOOT_MAGIC = 0;
+	MV_BOOT_PICM = 0;
 	for (;;) {
 		/* the disk: present, FAT */
 		if (!mv_blk_present()) {
@@ -223,12 +311,18 @@ int main(void)
 		/* AUTORUN.MVX: run in a second, unless Esc */
 		if (autorun >= 0 && first) {
 			first = 0;
-			frame("AUTORUN.MVX \xe2\x80\x94 Esc: \xd0\xbc\xd0\xb5\xd0\xbd\xd1\x8e");   /* — Esc: меню */
-			show();
+			uint32_t t0 = mv_us();
+			pic_show();                          /* inside the second: Esc pressed meanwhile waits in the queue */
+			if (!pic_on) {
+				frame("AUTORUN.MVX \xe2\x80\x94 Esc: \xd0\xbc\xd0\xb5\xd0\xbd\xd1\x8e");   /* — Esc: меню */
+				show();
+			}
 			int esc = 0;
-			for (uint32_t t = mv_us(); !esc && mv_us() - t < AUTORUN_US;) esc = key() == MV_KEY_ESC;
+			while (!esc && mv_us() - t0 < AUTORUN_US) esc = key() == MV_KEY_ESC;
+			if (esc) pic_on = 0;                 /* the menu takes the screen */
 			if (!esc) {
 				const char *err = run(autorun);
+				pic_on = 0;
 				frame(err);
 				show();
 				wait_ms(1500);

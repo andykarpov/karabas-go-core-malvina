@@ -102,6 +102,23 @@ mv_surface_t *__mv_surface_view(mv_surface_t *s, int32_t x, int32_t y, int32_t w
 	return v;
 }
 
+/* О8, for wm only (not a slot): the boot ROM's boot screen (RGB565, w x h, stride as mv_surface_new's) as a surface of
+ * this process - the kernel gives its video memory once (K_BOOTPIC); 0 if there is none */
+int32_t __mv_bootpic_take(void);
+mv_surface_t *__mv_surface_boot(uint32_t w, uint32_t h)
+{
+	mv_surface_t *s = mv_alloc(sizeof *s, MV_MEM_CLEAR | MV_MEM_PROCESS);
+	if (!s) return 0;
+	int32_t a = __mv_bootpic_take();
+	if (a == -1) { mv_free(s); return 0; }
+	s->magic = SURF_MAGIC;
+	s->vram = (uint32_t)a;
+	s->proc = K_PUB->cur->process;
+	s->w = w; s->h = h; s->stride = row_bytes(w, MV_FMT_RGB565); s->format = MV_FMT_RGB565;
+	s->clip = (mv_rect_t){ 0, 0, (int16_t)w, (int16_t)h };
+	return s;
+}
+
 mv_err_t mv_surface_info(mv_surface_t *s, struct mv_surface_info *in)
 {
 	if (!ok(s) || !in || in->size < 8) return MV_EINVAL;
