@@ -429,8 +429,8 @@ $(KB)/ui.o: os/ui/ui.c os/ui/look.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h 
 $(KB)/locale.h: os/lib/locale.def os/lib/locale.lock tools/mklib.py
 	@mkdir -p $(KB)
 	@python3 tools/mklib.py $< $(KB) >/dev/null
-# snd (О7.1, OS-API 62): a built-in library and the mixer task (os/snd)
-$(KB)/snd.h: os/lib/snd.def tools/mklib.py
+# snd (О7.1, OS-API 62; published О7.5: os/lib/snd.lock): a built-in library and the mixer task (os/snd)
+$(KB)/snd.h: os/lib/snd.def os/lib/snd.lock tools/mklib.py
 	@mkdir -p $(KB)
 	@python3 tools/mklib.py $< $(KB) >/dev/null
 $(KB)/snd_table.o: $(KB)/snd.h
