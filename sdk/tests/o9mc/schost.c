@@ -8,6 +8,7 @@
 #include <string.h>
 #include "scr.h"
 #include "keys.h"
+#include "dlg.h"
 #include "vt.h"
 
 static int checks, bad;
@@ -147,6 +148,74 @@ int main(void)
 	ngot = 0;
 	kd_timeout(&D, put, 0);
 	eq("  unknown, then plain again", ngot == 1 && got[0] == K_UNKNOWN && keys("q") == 1 && got[0] == 'q', 1);
+
+	/* О9.5: the line being edited, the dialogs */
+	{
+		static struct le L;
+		le_set(&L, "/disk/Документы", 0);
+		le_key(&L, K_BS); le_key(&L, K_LEFT); le_key(&L, 0x436);   /* ж before the last */
+		eq("le: BS, Left, a Cyrillic letter in", !strcmp(L.s, "/disk/Докуменжт") && L.c == (int)strlen("/disk/Докуменжт") - 2, 1);
+		le_key(&L, K_HOME); le_key(&L, K_DEL);
+		eq("  Home, Del", !strcmp(L.s, "disk/Докуменжт") && L.c == 0, 1);
+		le_key(&L, K_END); le_key(&L, K_BS); le_key(&L, K_BS);
+		eq("  End, BS BS: by characters", !strcmp(L.s, "disk/Докумен"), 1);
+		le_set(&L, "Новая папка", 1);
+		le_key(&L, 'x');
+		eq("  all selected: a character replaces it", !strcmp(L.s, "x") && !L.all, 1);
+		le_set(&L, "abc", 1);
+		le_key(&L, K_LEFT); le_key(&L, 'Z');
+		eq("  all selected, Left: to the start, kept", !strcmp(L.s, "Zabc"), 1);
+		eq("  F5: not the line's", le_key(&L, K_F5), 0);
+		le_set(&L, "", 0);
+		for (int i = 0; i < 600; i++) le_key(&L, 0x416);
+		eq("  full: no more (bytes < LE_MAX, whole characters)", L.n < LE_MAX && L.n % 2 == 0, 1);
+		int cx = le_draw(&S, 0, 0, 10, &L, 0, 6);
+		eq("  drawn scrolled: the caret at the end", cx, 9);
+
+		static struct dlg G;
+		dlg_init(&G, "Копирование", 56);
+		dlg_text(&G, "Копировать «a.txt» в:", 0, 0);
+		dlg_input(&G, "/disk/", 0);
+		dlg_buttons(&G, "Копировать", "Отмена", 0, 0);
+		eq("dlg: the input first", G.focus == 0 && dlg_on_button(&G) == -1, 1);
+		eq("  typed into", dlg_key(&G, 'T') == DLG_GOING && !strcmp(G.in.s, "/disk/T"), 1);
+		eq("  Enter in the input: the default", dlg_key(&G, K_ENTER), 0);
+		eq("  Tab: Копировать", dlg_key(&G, K_TAB) == DLG_GOING && dlg_on_button(&G) == 0, 1);
+		eq("  Right: Отмена, Enter", dlg_key(&G, K_RIGHT) == DLG_GOING && dlg_key(&G, K_ENTER) == 1, 1);
+		eq("  Tab around: the input again", dlg_key(&G, K_TAB) == DLG_GOING && G.focus == 0, 1);
+		eq("  Shift+Tab: Отмена", dlg_key(&G, K_TAB | K_SHIFT) == DLG_GOING && dlg_on_button(&G) == 1, 1);
+		eq("  Esc", dlg_key(&G, K_ESC), DLG_CANCEL);
+		sc_resize(&S, 80, 25);
+		sc_clear(&S, 7, SC_DEF);
+		G.focus = 0;
+		dlg_draw(&S, &G);
+		int x = (80 - 56) / 2, y = (25 - 7) / 2 - 1;
+		eq("  drawn: the frame, its title", S.cell[y][x].ch == 0x2554 && S.cell[y][x + 55].ch == 0x2557 && S.cell[y][x + 22].ch == 0x41a, 1);
+		eq("  the input: cyan, the cursor in it", S.cell[y + 3][x + 3].bg == 6 && S.cell[y + 3][x + 3].ch == '/' && S.cur_on && S.cy == y + 3 && S.cx == x + 3 + 7, 1);
+		eq("  the shadow", S.cell[y + 3][x + 57].fg == 8 && S.cell[y + 3][x + 57].bg == 0 && S.cell[y + 7][x + 30].bg == 0, 1);
+		eq("  in the input: the default button shown, Отмена not", S.cell[y + 5][x + 14].bg == 4 && S.cell[y + 5][x + 32].bg == 7, 1);
+		eq("  the buttons' line", S.cell[y + 4][x].ch == 0x255F && S.cell[y + 5][x + 14].ch == '[', 1);
+		dlg_key(&G, K_TAB);
+		dlg_draw(&S, &G);
+		eq("  the focused button: blue, no cursor", S.cell[y + 5][x + 14].bg == 4 && S.cell[y + 5][x + 14].fg == 15 && !S.cur_on, 1);
+
+		dlg_init(&G, "Копирование", 56);
+		dlg_text(&G, "В /disk уже есть", 0, 0);
+		dlg_check(&G, "так же для остальных", 0);
+		dlg_buttons(&G, "Заменить", "Пропустить", "Стоп", 0);
+		eq("dlg: a check box, the focus on the default button", dlg_on_button(&G), 0);
+		eq("  Shift+Tab: the box, Space ticks", dlg_key(&G, K_TAB | K_SHIFT) == DLG_GOING && dlg_key(&G, ' ') == DLG_GOING && G.check == 1, 1);
+		eq("  Enter there: the default", dlg_key(&G, K_ENTER), 0);
+		eq("  Tab Tab Space: Пропустить", dlg_key(&G, K_TAB) == DLG_GOING && dlg_key(&G, K_TAB) == DLG_GOING && dlg_key(&G, ' ') == 1, 1);
+		eq("  Right Right: Стоп, not further", dlg_key(&G, K_RIGHT) == DLG_GOING && dlg_key(&G, K_RIGHT) == DLG_GOING && dlg_on_button(&G) == 2, 1);
+		dlg_init(&G, "Копирование", 56);
+		dlg_bar(&G);
+		dlg_buttons(&G, "Стоп", 0, 0, 0);
+		G.bar = 500;
+		dlg_draw(&S, &G);
+		y = (25 - 6) / 2 - 1;
+		eq("dlg: the bar half full", S.cell[y + 2][x + 3 + 24].ch == 0x2588 && S.cell[y + 2][x + 3 + 25].ch == 0x2591, 1);
+	}
 
 	printf("o9sc: %d checks, %d wrong\n", checks, bad);
 	free(mem);

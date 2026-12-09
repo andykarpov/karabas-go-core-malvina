@@ -42,6 +42,7 @@ struct cp_info {
 	uint64_t bytes, done;
 	const char *name;               /* the item being done / asked about */
 	const char *dir;                /* the folder it goes to */
+	const char *src;                /* the item's own path (О9.5: the question shows both) */
 };
 #define CP_EINTO (-1000)                /* cp_start: a folder into itself / under itself */
 int32_t cp_start(const char *path, const char *dst, int move);

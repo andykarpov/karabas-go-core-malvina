@@ -249,6 +249,83 @@ int32_t k_init_task(void *arg)
 	check("  no terminal left", in_use(), 0);
 	say("memory: %ld bytes less after all than after the first\n", (long)m0 - (long)sram_free());
 	check("memory back", (long)m0 - (long)sram_free() <= 0, 1);
+
+	/* 8. О9.5 the operations (o9-mc.png A4-A6, o95-ops.png C1-C6): mc /disk/T /ram. The order there: .., Programs,
+	 * Документы, .hidden, the long name, big.bin, demo.sh, hello.lua, readme.txt, Привет.txt */
+	t = term_of("/disk/System/Bin/mc.mvx", "/disk/T", "/ram");
+	mv_sleep_us(2000000);
+	keys("EMU KEYS 81 81u 73 73u\n");                       /* Programs selected */
+	keys("EMU KEYS 81 81u 81 81u 81 81u 81 81u 81 81u\n");  /* hello.lua */
+	keys("EMU KEYS 73 73u 73 73u\n");                       /* hello.lua, readme.txt */
+	keys("EMU KEYS 62 62u\n");                              /* F5 */
+	shot("m10");                                            /* C1: 2 files and a folder to /ram/ */
+	keys("EMU KEYS 40 40u\n");
+	mv_sleep_us(800000);
+	struct mv_stat st = { .size = sizeof st };
+	check("F5: the files copied, the folder too", mv_stat("/ram/readme.txt", &st) == 0 && st.bytes == 4714 && mv_stat("/ram/hello.lua", &st) == 0
+	      && mv_stat("/ram/Programs", &st) == 0 && (st.mode & MV_S_IFMT) == MV_S_IFDIR, 1);
+	check("  their time kept", mv_stat("/ram/readme.txt", &st) == 0 && st.mtime == T0 - 3600, 1);
+	mv_utime("/ram/Programs", T0 - 7 * 86400);
+	file("/ram/readme.txt", 10, T0 - 9 * 86400);            /* another readme there */
+	keys("EMU KEYS 224 21 21u 224u\n");                     /* Ctrl+R */
+	keys("EMU KEYS 82 82u 73 73u 82 82u 82 82u 73 73u\n");  /* readme.txt, hello.lua selected (the selection went) */
+	keys("EMU KEYS 62 62u 40 40u\n");                       /* F5, Enter: hello.lua is there */
+	mv_sleep_us(400000);
+	shot("m11");                                            /* C2: taken, with "the same for the others" */
+	keys("EMU KEYS 225 43 43u 225u 44 44u\n");              /* Shift+Tab: the box, Space */
+	keys("EMU KEYS 43 43u 43 43u 40 40u\n");                /* Tab Tab: Пропустить, Enter */
+	mv_sleep_us(600000);
+	check("  skipped for all: the other readme kept", mv_stat("/ram/readme.txt", &st) == 0 && st.bytes == 10, 1);
+
+	/* F6 of one: a new name here; F7 New (the whole name replaced); F8 it to the Trash */
+	keys("EMU KEYS 74 74u 81 81u 81 81u 81 81u 81 81u 81 81u\n");   /* big.bin */
+	keys("EMU KEYS 63 63u\n");
+	keys("EMU KEYS 42 42u 42 42u 42 42u 42 42u 42 42u\n");  /* "/ram/" gone */
+	type("big2.bin\n");
+	mv_sleep_us(400000);
+	check("F6: renamed here", mv_stat("/disk/T/big2.bin", &st) == 0 && st.bytes == 1048576 && mv_stat("/disk/T/big.bin", &st) < 0, 1);
+	keys("EMU KEYS 64 64u\n");                              /* F7 */
+	shot("m12");                                            /* C4 */
+	type("New\n");
+	mv_sleep_us(400000);
+	check("F7: the folder made", mv_stat("/disk/T/New", &st) == 0 && (st.mode & MV_S_IFMT) == MV_S_IFDIR, 1);
+	mv_utime("/disk/T/New", T0);
+	keys("EMU KEYS 224 21 21u 224u\n");
+	keys("EMU KEYS 65 65u\n");                              /* F8 on New (the cursor came on it) */
+	shot("m13");                                            /* A6 */
+	keys("EMU KEYS 40 40u\n");
+	mv_sleep_us(400000);
+	check("F8: to the Trash", mv_stat("/disk/T/New", &st) < 0 && mv_stat("/disk/.Trash/New", &st) == 0, 1);
+
+	/* /ram: F8 is for good (asked, Cancel focused); then an error */
+	keys("EMU KEYS 43 43u 74 74u 81 81u\n");                /* Tab, Home, Down: hello.lua (.. none at the root: Programs, hello, readme) */
+	keys("EMU KEYS 65 65u\n");
+	shot("m14");                                            /* C5 */
+	keys("EMU KEYS 40 40u\n");                              /* Enter: Cancel */
+	mv_sleep_us(300000);
+	check("/ram, F8: Enter is Cancel", mv_stat("/ram/hello.lua", &st), 0);
+	keys("EMU KEYS 65 65u 80 80u 40 40u\n");                /* F8, Left: Удалить насовсем, Enter */
+	mv_sleep_us(300000);
+	check("  Left, Enter: deleted", mv_stat("/ram/hello.lua", &st) < 0, 1);
+	keys("EMU KEYS 64 64u\n");
+	type("a/b\n");
+	shot("m15");                                            /* C6: not a name */
+	keys("EMU KEYS 40 40u\n");
+
+	/* 1 MB copied: Esc stops it (the half-copied gone), then whole: its cost */
+	keys("EMU KEYS 43 43u 74 74u 81 81u 81 81u 81 81u 81 81u 81 81u\n");   /* the left, big2.bin */
+	keys("EMU KEYS 62 62u 40 40u\n");
+	mv_sleep_us(700000);
+	keys("EMU KEYS 41 41u\n");
+	mv_sleep_us(400000);
+	check("Esc: the copy stopped, nothing left", mv_stat("/ram/big2.bin", &st) < 0, 1);
+	uint64_t c0 = mv_time_us();
+	emu("EMU KEYS 62 62u 40 40u\n");
+	while (mv_time_us() - c0 < 20000000 && !(mv_stat("/ram/big2.bin", &st) == 0 && st.bytes == 1048576 && mv_stat("/ram/big2.bin", &st) == 0 && st.mtime == T0 - 2 * 86400)) mv_sleep_us(20000);
+	say("cost: 1 MB /disk -> /ram copied by mc (F5 Enter to its time set): %lu ms\n", (unsigned long)((mv_time_us() - c0) / 1000));
+	check("  copied whole", st.bytes == 1048576, 1);
+	keys("EMU KEYS 67 67u\n");
+	check("F10: mc ends", ends(t, 3000000), 0);
 	say("O9MC END %d WRONG\n", bad);
 	__mv_wm_quit(0);
 	__mv_fs_quit();

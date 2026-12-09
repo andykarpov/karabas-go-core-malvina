@@ -10,7 +10,7 @@ VT=$HERE/../../apps/term
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
 mkdir -p "$B"
-gcc -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$MC" -I"$VT" -o "$B/schost" "$HERE/schost.c" "$MC/scr.c" "$MC/keys.c" "$VT/vt.c"
+gcc -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$MC" -I"$VT" -o "$B/schost" "$HERE/schost.c" "$MC/scr.c" "$MC/keys.c" "$MC/dlg.c" "$VT/vt.c"
 "$B/schost" > "$B/schost.txt" 2>&1 || { cat "$B/schost.txt"; echo "o9sc: FAILED"; exit 1; }
 grep '^o9sc: cost' "$B/schost.txt"
 sed -n 's/^o9sc: \([0-9]*\) checks.*/o9sc: \1 checks ok (host)/p' "$B/schost.txt"
@@ -19,8 +19,9 @@ mutant() {   # $1 = what, $2 = scr.c / keys.c, $3 = sed script
 	sed "$3" "$MC/$2" > "$T/$2"
 	cmp -s "$MC/$2" "$T/$2" && { echo "o9sc: mutation '$1' changed nothing"; exit 1; }
 	cp "$MC"/*.h "$T/"
-	local other=scr.c; [ "$2" = scr.c ] && other=keys.c
-	gcc -O1 -w -I"$T" -I"$VT" -o "$T/m" "$HERE/schost.c" "$T/$2" "$MC/$other" "$VT/vt.c"
+	local o others=""
+	for o in scr.c keys.c dlg.c; do [ "$o" = "$2" ] || others="$others $MC/$o"; done
+	gcc -O1 -w -I"$T" -I"$VT" -o "$T/m" "$HERE/schost.c" "$T/$2" $others "$VT/vt.c"
 	if timeout 10 "$T/m" > /dev/null 2>&1; then echo "o9sc: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
@@ -41,4 +42,12 @@ mutant "keys: Alt+x as x"                 keys.c 's/if (c >= 0x20 \&\& c < 0x7F)
 mutant "keys: Shift+Tab as Tab"           keys.c "s/if (c == 'Z') { put(ctx, K_TAB | K_SHIFT); return; }/if (c == 'Z') { put(ctx, K_TAB); return; }/"
 mutant "keys: the timeout loses ESC"      keys.c 's/	if (d->st == 1) put(ctx, K_ESC);/	if (d->st == 1) (void)0;/'
 mutant "keys: SS3 F2 as F1"               keys.c "s/	case 'Q': return K_F2;/	case 'Q': return K_F1;/"
+mutant "le: all selected kept on typing"  dlg.c 's/		if (l->all) { l->n = l->c = 0; l->s\[0\] = 0; l->all = 0; }/		l->all = 0;/'
+mutant "le: BS by bytes"                  dlg.c 's/else if (l->c) cut(l, prev_(l, l->c), l->c);/else if (l->c) cut(l, l->c - 1, l->c);/'
+mutant "le: scrolled, the caret out"      dlg.c 's/	int from = cc > w - 1 ? cc - (w - 1) : 0, k = from;/	int from = 0, k = from;/'
+mutant "dlg: Enter in the input: nothing" dlg.c 's/	if (b == K_ENTER \&\& !m) return on >= 0 ? on : d->def;/	if (b == K_ENTER \&\& !m \&\& on >= 0) return on;/'
+mutant "dlg: Shift+Tab as Tab"            dlg.c 's/(m \& K_SHIFT ? n - 1 : 1)/(1)/'
+mutant "dlg: the check box not ticked"    dlg.c 's/{ d->check = !d->check; return DLG_GOING; }/{ return DLG_GOING; }/'
+mutant "dlg: no shadow"                   dlg.c 's/	s->cell\[y\]\[x\].fg = 8; s->cell\[y\]\[x\].bg = 0;/	(void)0;/'
+mutant "dlg: Right past the last"         dlg.c 's/if (b == K_RIGHT \&\& on < d->nb - 1) d->focus++;/if (b == K_RIGHT) d->focus++;/'
 echo "o9sc: $n mutants caught"

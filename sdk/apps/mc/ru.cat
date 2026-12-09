@@ -71,3 +71,121 @@
 55 Alt+F1, без Alt — Ctrl+1
 # Alt+F2, without Alt: Ctrl+2
 56 Alt+F2, без Alt — Ctrl+2
+# Move to the Trash %ld %s
+57 Убрать в корзину %ld %s
+# To the Trash
+59 В корзину
+# the RAM disk has no Trash
+61 у RAM-диска нет корзины
+# it cannot be undone
+62 вернуть будет нельзя
+# (Shift+F8: delete for good)
+64 (Shift+F8 — удалить насовсем)
+# Delete for good
+65 Удалить насовсем
+# \sand\s
+66 \sи\s
+# Copy «%s» to:
+67 Копировать «%s» в:
+# Move «%s» to a folder or a new name:
+68 Перенести «%s» в папку или новое имя:
+# Copy %s to:
+69 Копировать %s в:
+# Move %s to:
+70 Перенести %s в:
+# Copying
+71 Копирование
+# Moving
+72 Перенос
+# a name without «/»: renamed here
+73 имя без «/» — переименовать здесь
+# Copy
+74 Копировать
+# Move
+75 Перенести
+# Cancel
+76 Отмена
+# File %ld of %ld · %s of %s · %d %%
+77 Файл %ld из %ld · %s из %s · %d %%
+# Stop
+78 Стоп
+# %s has already
+79 В %s уже есть
+# there:
+80 там:
+# new:
+81 новый:
+# the same for the others
+82 так же для остальных
+# Replace
+83 Заменить
+# Skip
+84 Пропустить
+# New folder
+85 Новая папка
+# Folder name in %s:
+86 Имя папки в %s:
+# Create
+87 Создать
+# Deleting
+88 Удаление
+# Delete for good the file
+89 Удалить насовсем файл
+# Delete for good the folder
+90 Удалить насовсем папку
+# Move to the Trash the file
+91 Убрать в корзину файл
+# Move to the Trash the folder
+92 Убрать в корзину папку
+# Delete for good %ld %s
+93 Удалить насовсем %ld %s
+# Error
+94 Ошибка
+# Not copied
+95 Не скопирован
+# Not moved
+96 Не перенесён
+# and %ld more
+97 и ещё %ld
+# Not deleted
+98 Не удалён
+# Not made
+99 Не создана
+# no room
+100 нет места
+# no access
+101 нет доступа
+# the card is out
+102 карта вынута
+# the folder is not empty
+103 папка не пуста
+# no such file or folder
+104 нет такого файла или папки
+# the name is taken
+105 имя занято
+# into itself
+106 в самого себя
+# not a name
+107 не имя
+# an error
+108 ошибка
+# Not moved to the Trash
+109 Не убран в корзину
+# object
+120 объект
+# objects
+121 объекта
+# objects
+122 объектов
+# file
+123 файл
+# files
+124 файла
+# files
+125 файлов
+# folder
+126 папку
+# folders
+127 папки
+# folders
+128 папок

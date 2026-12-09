@@ -19,6 +19,7 @@
 #include "fileops.h"
 #include "scr.h"
 #include "keys.h"
+#include "dlg.h"
 
 mv_catalog_t *l10n_cat;
 #define SH "/disk/System/Bin/sh.mvx"
@@ -44,13 +45,15 @@ static struct panel pan[2];
 static int act;                         /* the active panel */
 static struct scr S;
 static struct kd D;
-static char cmd[256];
-static int ncmd, ccmd;                  /* bytes, the cursor (bytes) */
+static struct le cmdl;                  /* the command line */
 static uint32_t tty_mode0;              /* the terminal's mode at the start (the commands run in it) */
 static int quit;
 static int hidden = 1;                  /* names with "." and FAT hidden / system shown (Ctrl+H); the sketch shows .Trash */
 static struct { int on, side, cur, n; uint32_t id[4]; } vol;   /* Alt+F1 / Alt+F2 (Ctrl+1 / 2): the volumes of a panel */
 static mv_port_t *watch;                /* a medium changed: the panels read again */
+enum { D_NONE, D_COPY, D_MOVE, D_MKDIR, D_TRASH, D_DELETE, D_ERR, D_PROG, D_TAKEN };
+static int dk;                          /* the dialog open (О9.5) */
+static struct dlg G;
 #define WATCH_TYPE 0x6D01
 static const char *cost_file;          /* MC_COST (the test): the last draw's time and bytes written there */
 
@@ -421,17 +424,12 @@ static void draw(void)
 	const char *q = pr;
 	int pw = sc_width(pr);
 	while (pw > S.cols / 2 && *q) { q++; while (((uint8_t)*q & 0xC0) == 0x80) q++; pw--; }
-	int room = S.cols - pw - 1;
 	sc_put(&S, 0, S.rows - 2, q, -1, C_PROMPT, BG, SC_BOLD);
-	int cc = 0;                             /* the cursor's column in the command */
-	for (int i = 0; i < ccmd; i++) if (((uint8_t)cmd[i] & 0xC0) != 0x80) cc++;
-	int from = cc > room ? cc - room : 0, skip = from;
-	const char *c = cmd;
-	while (skip > 0 && *c) { c++; while (((uint8_t)*c & 0xC0) == 0x80) c++; skip--; }
-	sc_put(&S, pw, S.rows - 2, c, room, C_TEXT, BG, 0);
+	int cx = le_draw(&S, pw, S.rows - 2, S.cols - pw, &cmdl, C_TEXT, BG);
 	keybar();
-	if (vol.on) draw_vol();
-	sc_cursor(&S, pw + cc - from, S.rows - 2, !vol.on);
+	sc_cursor(&S, cx, S.rows - 2, 1);
+	if (vol.on) { draw_vol(); sc_cursor(&S, 0, 0, 0); }
+	if (dk) dlg_draw(&S, &G);
 	sc_flush(&S);
 }
 static void draw_cost(void)             /* MC_COST: the time of a draw and the bytes it sent, into that file */
@@ -477,8 +475,8 @@ static void run_argv(const char *const *argv, const char *dir, const char *echo)
 static void run_line(void)
 {
 	char line[256];
-	snprintf(line, sizeof line, "%s", cmd);
-	ncmd = ccmd = 0; cmd[0] = 0;
+	snprintf(line, sizeof line, "%s", cmdl.s);
+	le_set(&cmdl, "", 0);
 	char *s = line;
 	while (*s == ' ') s++;
 	if (!*s) return;
@@ -531,19 +529,289 @@ static void panels_away(void)           /* Ctrl+O: the terminal as it is until a
 	sc_invalidate(&S);
 }
 
-/* ---------------------------------------------------------------- keys */
-static void cmd_ins(uint32_t u)
+/* ---------------------------------------------------------------- the operations (О9.5; o9-mc.png A4-A6, o95-ops.png C1-C6)
+ * F5 / F6 copy / move the selected (or the one under the cursor) by copy.c in steps between the keys (a move on one
+ * volume: renamed); F6 of one with a name without "/": renamed here; F7 a folder; F8 to the Trash (in a trash or on
+ * /ram: for good, asked), Shift+F8 for good. As Files does (apps/files/files.c, slices 3-4). */
+static struct {
+	char dir[FPATH];                /* the source panel's folder */
+	char *pool;                     /* the names, "a\0b\0" */
+	const char **v;
+	int32_t n, nf, nd;              /* items, files, folders among them */
+	uint64_t bytes;                 /* the files' */
+	int side, move;
+	uint64_t t0, drawn;
+	char what[48];                  /* the error's verb */
+} O;
+static void op_free(void) { free(O.pool); free(O.v); O.pool = 0; O.v = 0; O.n = 0; }
+static int op_take(void)                /* the selected, else the one under the cursor (not ".."): their count */
 {
-	char b[4];
-	int n = u < 0x80 ? (b[0] = (char)u, 1) : u < 0x800 ? (b[0] = (char)(0xC0 | u >> 6), b[1] = (char)(0x80 | (u & 63)), 2)
-	        : (b[0] = (char)(0xE0 | u >> 12), b[1] = (char)(0x80 | (u >> 6 & 63)), b[2] = (char)(0x80 | (u & 63)), 3);
-	if (ncmd + n >= (int)sizeof cmd) return;
-	memmove(cmd + ccmd + n, cmd + ccmd, (size_t)(ncmd - ccmd + 1));
-	memcpy(cmd + ccmd, b, (size_t)n);
-	ncmd += n; ccmd += n;
+	struct panel *p = &pan[act];
+	op_free();
+	O.nf = O.nd = 0; O.bytes = 0;
+	int any = 0;
+	uint32_t l = 0;
+	for (int32_t i = 0; i < p->n; i++) if (p->e[i].sel) any = 1;
+	for (int pass = 0; pass < 2; pass++) {
+		int32_t k = 0;
+		uint32_t at = 0;
+		for (int32_t i = 0; i < p->n; i++) {
+			const struct ent *e = &p->e[i];
+			const char *n = nm(p, e);
+			if (any ? !e->sel : i != p->cur) continue;
+			if (!strcmp(n, "..")) continue;
+			if (!pass) { l += (uint32_t)strlen(n) + 1; k++; continue; }
+			strcpy(O.pool + at, n);
+			O.v[k++] = O.pool + at;
+			at += (uint32_t)strlen(n) + 1;
+			if (e->dir) O.nd++; else { O.nf++; O.bytes += e->bytes; }
+		}
+		if (!pass) {
+			if (!k || !(O.pool = malloc(l)) || !(O.v = malloc(sizeof *O.v * (size_t)k))) { op_free(); return 0; }
+			O.n = k;
+		}
+	}
+	snprintf(O.dir, sizeof O.dir, "%s", p->path);
+	O.side = act;
+	return (int)O.n;
 }
-static int cmd_prev(int i) { do i--; while (i > 0 && ((uint8_t)cmd[i] & 0xC0) == 0x80); return i < 0 ? 0 : i; }
-static int cmd_next(int i) { if (i < ncmd) i++; while (i < ncmd && ((uint8_t)cmd[i] & 0xC0) == 0x80) i++; return i; }
+static void bytes_text(char *b, size_t n, uint64_t v)   /* "4 714 байт" */
+{
+	char g[32];
+	group(g, v);
+	snprintf(b, n, "%s %s", g, P(7, (int32_t)(v % 1000000000u), "byte", "bytes"));
+}
+static void items_text(char *b, size_t n)       /* "2 файла (4 640 байт) и 1 папку" */
+{
+	char f[96] = "", d[48] = "", by[40];
+	if (O.nf) { bytes_text(by, sizeof by, O.bytes); snprintf(f, sizeof f, "%ld %s (%s)", (long)O.nf, P(123, O.nf, "file", "files"), by); }
+	if (O.nd) snprintf(d, sizeof d, "%ld %s", (long)O.nd, P(126, O.nd, "folder", "folders"));
+	snprintf(b, n, "%s%s%s", f, O.nf && O.nd ? T(66, " and ") : "", d);
+}
+static void err_show(const char *what, const char *name, int32_t r, const char *more)
+{
+	const char *why = r == MV_ENOSPC ? T(100, "no room") : r == MV_EACCES || r == MV_EPERM ? T(101, "no access")
+	                : r == MV_ENOMEDIUM ? T(102, "the card is out") : r == MV_ENOTEMPTY ? T(103, "the folder is not empty")
+	                : r == MV_ENOENT ? T(104, "no such file or folder") : r == MV_EEXIST ? T(105, "the name is taken")
+	                : r == CP_EINTO ? T(106, "into itself") : r == MV_EINVAL ? T(107, "not a name") : T(108, "an error");
+	char b[FPATH + 64];
+	dlg_init(&G, T(94, "Error"), 46);
+	snprintf(b, sizeof b, "%s «%s»:", what, name);
+	dlg_text(&G, b, 0, 0);
+	dlg_text(&G, why, 1, SC_BOLD);
+	if (more) dlg_text(&G, more, 8, 0);
+	dlg_buttons(&G, "OK", 0, 0, 0);
+	dk = D_ERR;
+}
+static void op_copy(int move)           /* F5 / F6: the dialog (A4, C1, C3) */
+{
+	if (!op_take()) return;
+	O.move = move;
+	char b[FPATH + 96], it[160], to[FPATH + 1];
+	if (O.n == 1) snprintf(b, sizeof b, move ? T(68, "Move «%s» to a folder or a new name:") : T(67, "Copy «%s» to:"), O.v[0]);
+	else { items_text(it, sizeof it); snprintf(b, sizeof b, move ? T(70, "Move %s to:") : T(69, "Copy %s to:"), it); }
+	dlg_init(&G, move ? T(72, "Moving") : T(71, "Copying"), 56);
+	dlg_text(&G, b, 0, 0);
+	snprintf(to, sizeof to, "%s/", pan[!act].path);
+	dlg_input(&G, to, 0);
+	if (move && O.n == 1) dlg_text(&G, T(73, "a name without «/»: renamed here"), 8, 0);
+	dlg_buttons(&G, move ? T(75, "Move") : T(74, "Copy"), T(76, "Cancel"), 0, 0);
+	dk = move ? D_MOVE : D_COPY;
+}
+static void job_end(int32_t r)          /* the copy done / stopped / failed: the panels read again */
+{
+	char top[FPATH], where[FPATH];
+	snprintf(top, sizeof top, "%s", cp_top());
+	snprintf(where, sizeof where, "%s", cp_where());
+	dk = D_NONE;
+	if (r < 0 && r != CP_EINTO)             /* a medium gone meanwhile: said so (fs gives an I/O error) */
+		for (uint32_t id = 1; id <= 3; id++) {
+			struct mv_volume v = { .size = sizeof v };
+			size_t l;
+			if (mv_volume_info(id, &v) < 0 || (v.flags & MV_VOL_PRESENT) || !(l = strlen(v.mount))) continue;
+			if ((!strncmp(O.dir, v.mount, l) && (!O.dir[l] || O.dir[l] == '/')) || (!strncmp(where, v.mount, l) && (!where[l] || where[l] == '/'))) r = MV_ENOMEDIUM;
+		}
+	for (int i = 0; i < 2; i++) {
+		struct panel *p = &pan[i];
+		if (r >= 0 && i == O.side && !strcmp(p->path, O.dir)) for (int32_t k = 0; k < p->n; k++) p->e[k].sel = 0;
+		load(p, !strcmp(p->path, where) && r >= 0 ? top : 0);
+		if (p->err[0]) { char was[FPATH]; snprintf(was, sizeof was, "%s", p->path); go_dir(p, was, 0); }
+	}
+	if (r < 0) { const struct cp_info *i = cp_info(); err_show(O.move ? T(96, "Not moved") : T(95, "Not copied"), i->name ? i->name : top, r, 0); }
+	op_free();
+}
+static void copy_to(const char *typed)  /* the dialog's path: a folder (copy.c), or for one moved a new name */
+{
+	char in[LE_MAX];
+	snprintf(in, sizeof in, "%s", typed);         /* the dialog's line: err_show takes the dialog */
+	char to[FPATH];
+	size_t l = strlen(in);
+	while (l > 1 && in[l - 1] == '/') l--;  /* "/disk/Documents/" */
+	if (!l) { dk = D_NONE; op_free(); return; }
+	char t[FPATH];
+	snprintf(t, sizeof t, "%.*s", (int)l, in);
+	if (t[0] == '/') snprintf(to, sizeof to, "%s", t);
+	else if (!join(to, O.dir, t)) { err_show(T(96, "Not moved"), O.v[0], MV_EINVAL, 0); return; }
+	struct mv_stat st = { .size = sizeof st };
+	int dir = mv_stat(to, &st) == 0 && (st.mode & MV_S_IFMT) == MV_S_IFDIR;
+	if (!dir) {
+		if (!O.move || O.n != 1) { err_show(O.move ? T(96, "Not moved") : T(95, "Not copied"), to, MV_ENOENT, 0); return; }
+		char from[FPATH];                       /* F6 of one: a new name (its folder must be there) */
+		int32_t r = join(from, O.dir, O.v[0]) ? mv_rename(from, to) : MV_EINVAL;
+		dk = D_NONE;
+		if (r < 0) { err_show(T(96, "Not moved"), O.v[0], r, 0); return; }
+		const char *sl = strrchr(to, '/');
+		for (int i = 0; i < 2; i++) load(&pan[i], i == O.side && sl && !strncmp(to, O.dir, (size_t)(sl - to)) && O.dir[sl - to] == 0 ? sl + 1 : 0);
+		op_free();
+		return;
+	}
+	if (O.move && !strcasecmp(to, O.dir)) { dk = D_NONE; op_free(); return; }   /* to where it is */
+	int32_t r = cp_start_many(O.dir, O.v, O.n, to, O.move);
+	if (r < 0) { job_end(r); return; }
+	O.t0 = mv_time_us(); O.drawn = 0;
+	dk = D_NONE;                            /* the progress after 0.4 s */
+}
+static void prog_dlg(void)              /* A5: the item, where to, the bar, the count */
+{
+	const struct cp_info *i = cp_info();
+	char b[FPATH + 64], d[40], t[40];
+	dlg_init(&G, O.move ? T(72, "Moving") : T(71, "Copying"), 56);
+	dlg_text(&G, i->name ? i->name : "", 0, 0);
+	snprintf(b, sizeof b, "→ %s", cp_where());
+	dlg_text(&G, b, 0, 0);
+	dlg_bar(&G);
+	G.bar = i->bytes ? (int)(i->done * 1000 / i->bytes) : i->files ? (int)((i->at > 0 ? i->at - 1 : 0) * 1000 / i->files) : 0;
+	group(d, i->done); bytes_text(t, sizeof t, i->bytes);
+	snprintf(b, sizeof b, T(77, "File %ld of %ld · %s of %s · %d %%"), (long)(i->at ? i->at : 1), (long)i->files, d, t, G.bar / 10);
+	dlg_text(&G, b, 0, 0);
+	dlg_buttons(&G, T(78, "Stop"), 0, 0, 0);
+	dk = D_PROG;
+}
+static void stat_text(char *b, size_t n, const char *label, const char *path)   /* "там:   3 108 байт, 06.12.26 18:42" */
+{
+	struct mv_stat st = { .size = sizeof st };
+	char by[40] = "", dt[20] = "";
+	if (path && mv_stat(path, &st) == 0) {
+		if ((st.mode & MV_S_IFMT) == MV_S_IFDIR) snprintf(by, sizeof by, "%s", T(10, "folder")); else bytes_text(by, sizeof by, st.bytes);
+		if (st.mtime > 0 && st.mtime <= 0xFFFFFFFFll) { int d, m, y, hh, mm; civil(st.mtime, &d, &m, &y, &hh, &mm); snprintf(dt, sizeof dt, ", %02d.%02d.%02d %02d:%02d", d, m, y % 100, hh, mm); }
+	}
+	int pad = 1 + sc_width(T(80, "there:")) - sc_width(label);   /* the two labels as wide */
+	if (sc_width(T(81, "new:")) > sc_width(T(80, "there:"))) pad = 1 + sc_width(T(81, "new:")) - sc_width(label);
+	snprintf(b, n, "%s%*s%s%s", label, pad, "", by, dt);
+}
+static void taken_dlg(void)             /* C2: the name taken there */
+{
+	const struct cp_info *i = cp_info();
+	char b[FPATH + 64], there[FPATH];
+	dlg_init(&G, O.move ? T(72, "Moving") : T(71, "Copying"), 56);
+	snprintf(b, sizeof b, T(79, "%s has already"), i->dir);
+	dlg_text(&G, b, 0, 0);
+	dlg_text(&G, i->name, 0, SC_BOLD);
+	stat_text(b, sizeof b, T(80, "there:"), join(there, i->dir, i->name) ? there : 0);
+	dlg_text(&G, b, 8, 0);
+	stat_text(b, sizeof b, T(81, "new:"), i->src);
+	dlg_text(&G, b, 8, 0);
+	if (cp_more_taken()) dlg_check(&G, T(82, "the same for the others"), 0);
+	dlg_buttons(&G, T(83, "Replace"), T(84, "Skip"), T(78, "Stop"), 0);
+	dk = D_TAKEN;
+}
+static void job_step(void)              /* copy.c's turn: ~40 ms between the keys */
+{
+	int32_t r = cp_step(40000);
+	uint64_t now = mv_time_us();
+	if (r == CP_ASK) { if (dk != D_TAKEN) taken_dlg(); return; }
+	if (r == CP_MORE) {
+		if ((dk == D_NONE && now - O.t0 > 400000) || (dk == D_PROG && now - O.drawn > 250000)) { prog_dlg(); O.drawn = now; }
+		return;
+	}
+	job_end(r);
+}
+static void op_mkdir(void)              /* F7 (C4) */
+{
+	char b[FPATH + 32];
+	dlg_init(&G, T(85, "New folder"), 46);
+	snprintf(b, sizeof b, T(86, "Folder name in %s:"), pan[act].path);
+	dlg_text(&G, b, 0, 0);
+	dlg_input(&G, T(85, "New folder"), 1);
+	dlg_buttons(&G, T(87, "Create"), T(76, "Cancel"), 0, 0);
+	dk = D_MKDIR;
+}
+static void mkdir_done(const char *typed)
+{
+	char p[FPATH], name[LE_MAX];
+	snprintf(name, sizeof name, "%s", typed);     /* the dialog's line: err_show takes the dialog */
+	dk = D_NONE;
+	int32_t r = !name_ok(name) ? MV_EINVAL : !join(p, pan[act].path, name) ? MV_EINVAL : exists(p) ? MV_EEXIST : mv_mkdir(p, 0755);
+	if (r < 0) { err_show(T(99, "Not made"), name, r, 0); return; }
+	load(&pan[act], name);
+	if (!strcmp(pan[!act].path, pan[act].path)) load(&pan[!act], 0);
+}
+static int ram_of(const char *p) { return !strncmp(p, "/ram", 4) && (!p[4] || p[4] == '/'); }
+static void op_delete(int good)         /* F8 (A6), Shift+F8 / no trash there (C5) */
+{
+	if (!op_take()) return;
+	char b[FPATH + 96], it[160];
+	int ram = ram_of(O.dir);
+	if (!good && (ram || in_a_trash(O.dir))) good = 1;   /* no trash there / already in it: for good */
+	dlg_init(&G, T(88, "Deleting"), 46);
+	if (O.n == 1) {
+		dlg_text(&G, good ? (O.nd ? T(90, "Delete for good the folder") : T(89, "Delete for good the file"))
+		                  : (O.nd ? T(92, "Move to the Trash the folder") : T(91, "Move to the Trash the file")), 0, 0);
+		snprintf(b, sizeof b, "%s?", O.v[0]);
+		dlg_text(&G, b, 0, SC_BOLD);
+	} else {
+		snprintf(b, sizeof b, good ? T(93, "Delete for good %ld %s") : T(57, "Move to the Trash %ld %s"), (long)O.n, P(120, O.n, "object", "objects"));
+		dlg_text(&G, b, 0, 0);
+		items_text(it, sizeof it);
+		snprintf(b, sizeof b, "(%s)?", it);
+		dlg_text(&G, b, 0, SC_BOLD);
+	}
+	if (good && ram) dlg_text(&G, T(61, "the RAM disk has no Trash"), 8, 0);
+	if (good) dlg_text(&G, T(62, "it cannot be undone"), 1, 0);
+	else dlg_text(&G, T(64, "(Shift+F8: delete for good)"), 8, 0);
+	dlg_buttons(&G, good ? T(65, "Delete for good") : T(59, "To the Trash"), T(76, "Cancel"), 0, good);   /* for good: Cancel focused */
+	dk = good ? D_DELETE : D_TRASH;
+}
+static void delete_run(int good)
+{
+	char p[FPATH], got[FPATH], first[256] = "";
+	int32_t bad = 0, r0 = 0;
+	char t[FPATH];
+	int top = trash_of(t, O.dir) && !strcasecmp(O.dir, t);
+	dk = D_NONE;
+	for (int32_t k = 0; k < O.n; k++) {
+		int32_t r = join(p, O.dir, O.v[k]) ? 0 : MV_EINVAL;
+		if (r >= 0) r = good ? rm_tree(p) : trash_put(p, got);
+		if (r >= 0 && good && top) trash_forget(O.dir, O.v[k]);
+		if (r < 0 && !bad++) { snprintf(first, sizeof first, "%s", O.v[k]); r0 = r; }
+	}
+	for (int i = 0; i < 2; i++) load(&pan[i], 0);
+	if (bad) {
+		char more[64];
+		snprintf(more, sizeof more, T(97, "and %ld more"), (long)(bad - 1));
+		err_show(good ? T(98, "Not deleted") : T(109, "Not moved to the Trash"), first, r0, bad > 1 ? more : 0);
+	}
+	op_free();
+}
+static void dlg_keyed(uint32_t k)       /* a key to the dialog open */
+{
+	int a = dlg_key(&G, k);
+	if (a == DLG_GOING) return;
+	switch (dk) {
+	case D_COPY: case D_MOVE: if (a == 0) copy_to(G.in.s); else { dk = D_NONE; op_free(); } break;
+	case D_MKDIR: if (a == 0) mkdir_done(G.in.s); else dk = D_NONE; break;
+	case D_TRASH: case D_DELETE: if (a == 0) delete_run(dk == D_DELETE); else { dk = D_NONE; op_free(); } break;
+	case D_PROG: cp_cancel(); job_end(0); break;            /* Стоп, Esc */
+	case D_TAKEN:
+		dk = D_PROG;
+		if (a == DLG_CANCEL || a == 2) { cp_answer(CP_STOP, 0); job_end(0); break; }
+		{ int32_t r = cp_answer(a == 0 ? CP_REPLACE : CP_SKIP, G.check); if (r < 0) job_end(r); else prog_dlg(); }
+		break;
+	default: dk = D_NONE;
+	}
+}
+
+/* ---------------------------------------------------------------- keys */
 static void move(struct panel *p, int d)
 {
 	p->cur += d;
@@ -598,14 +866,14 @@ static void key(void *ctx, uint32_t k)
 	struct panel *p = &pan[act];
 	int h = body_rows();
 	uint32_t m = k & K_MODS, b = k & ~K_MODS;
+	if (dk) { dlg_keyed(k); return; }
+	if (cp_running()) { if (b == K_ESC) { cp_cancel(); job_end(0); } return; }   /* the progress not shown yet */
 	if (vol.on) { vol_key(m, b); return; }
-	if (!m && !ncmd && b == ' ') b = K_INS;               /* the space: as Ins while the command line is empty */
-	if (!m && !ncmd && (b == '+' || b == '-' || b == '*')) { select_all(p, (int)b); return; }
+	if (!m && !cmdl.n && b == ' ') b = K_INS;               /* the space: as Ins while the command line is empty */
+	if (!m && !cmdl.n && (b == '+' || b == '-' || b == '*')) { select_all(p, (int)b); return; }
 	if ((m == K_ALT && (b == K_F1 || b == K_F2)) || (m == K_CTRL && (b == '1' || b == '2'))) { vol_open(b == K_F2 || b == '2'); return; }
-	if (b < K_KEY && !(m & (K_CTRL | K_ALT))) {     /* a character: the command line */
-		if (b >= 0x20) cmd_ins(b);
-		return;
-	}
+	if (b < K_KEY && !(m & (K_CTRL | K_ALT))) { le_key(&cmdl, k); return; }   /* a character: the command line */
+	if (cmdl.n && !m && (b == K_HOME || b == K_END || b == K_LEFT || b == K_RIGHT || b == K_BS || b == K_DEL)) { le_key(&cmdl, k); return; }
 	if (m == K_CTRL) switch (b) {
 	case 'r': load(&pan[0], 0); load(&pan[1], 0); return;
 	case 'h': hidden = !hidden; load(&pan[0], 0); load(&pan[1], 0); return;
@@ -616,25 +884,26 @@ static void key(void *ctx, uint32_t k)
 		load(p, 0);
 		return;
 	}
+	if (m == K_SHIFT && b == K_F8) { op_delete(1); return; }
 	if (m) return;
 	switch (b) {
 	case K_UP: move(p, -1); break;
 	case K_DOWN: move(p, 1); break;
 	case K_PGUP: move(p, -(h - 1)); break;
 	case K_PGDN: move(p, h - 1); break;
-	case K_HOME: if (ncmd) ccmd = 0; else p->cur = 0; break;
-	case K_END: if (ncmd) ccmd = ncmd; else move(p, p->n); break;
-	case K_LEFT: if (ncmd) ccmd = cmd_prev(ccmd); break;
-	case K_RIGHT: if (ncmd) ccmd = cmd_next(ccmd); break;
-	case K_BS: if (ccmd) { int a = cmd_prev(ccmd); memmove(cmd + a, cmd + ccmd, (size_t)(ncmd - ccmd + 1)); ncmd -= ccmd - a; ccmd = a; } break;
-	case K_DEL: if (ccmd < ncmd) { int z = cmd_next(ccmd); memmove(cmd + ccmd, cmd + z, (size_t)(ncmd - z + 1)); ncmd -= z - ccmd; } break;
-	case K_ESC: ncmd = ccmd = 0; cmd[0] = 0; break;
+	case K_HOME: p->cur = 0; break;
+	case K_END: move(p, p->n); break;
+	case K_ESC: le_set(&cmdl, "", 0); break;
+	case K_F5: op_copy(0); break;
+	case K_F6: op_copy(1); break;
+	case K_F7: op_mkdir(); break;
+	case K_F8: op_delete(0); break;
 	case K_TAB: act ^= 1; break;
 	case K_INS:
 		if (p->cur >= 0 && p->cur < p->n && strcmp(nm(p, &p->e[p->cur]), "..")) p->e[p->cur].sel ^= 1;
 		move(p, 1);
 		break;
-	case K_ENTER: if (ncmd) run_line(); else open_ent(); break;
+	case K_ENTER: if (cmdl.n) run_line(); else open_ent(); break;
 	case K_F10: quit = 1; break;
 	}
 }
@@ -657,11 +926,13 @@ int main(int argc, char **argv)
 	if ((watch = mv_port_create(0))) mv_volume_watch(watch, WATCH_TYPE);
 	screen_on();
 	int dirty = 1;
+	uint64_t esc_at = 0;                    /* a lone ESC pending since (its timeout by the clock: a copy polls with 0) */
 	while (!quit) {
 		if (dirty) draw_cost();
 		dirty = 0;
+		int busy = cp_running() && dk != D_TAKEN;
 		struct mv_pollfd q = { 0, MV_POLL_IN, 0 };
-		int32_t n = mv_poll(&q, 1, kd_pending(&D) ? 50000 : 100000);    /* a new size: seen within 0.1 s */
+		int32_t n = mv_poll(&q, 1, busy ? 0 : kd_pending(&D) ? 50000 : 100000);    /* a new size: seen within 0.1 s */
 		uint32_t s = mv_wait(MV_SIG_WINCH | MV_SIG_BREAK, 0);
 		if (s & MV_SIG_WINCH) { tty_size(&c, &r); sc_resize(&S, c, r); dirty = 1; }
 		struct mv_msg *wm_;
@@ -679,8 +950,16 @@ int main(int argc, char **argv)
 			int32_t k = mv_read(0, b, sizeof b);
 			if (k <= 0) break;              /* the terminal gone */
 			for (int32_t i = 0; i < k && !quit; i++) kd_feed(&D, b[i], key, 0);
-		} else if (n == 0 && kd_pending(&D)) { kd_timeout(&D, key, 0); dirty = 1; }
+			esc_at = kd_pending(&D) ? (esc_at ? esc_at : mv_time_us()) : 0;
+		} else if (kd_pending(&D) && mv_time_us() - esc_at >= 50000) { kd_timeout(&D, key, 0); esc_at = 0; dirty = 1; }
+		if (cp_running() && dk != D_TAKEN) {
+			int was = dk;
+			uint64_t d0 = O.drawn;
+			job_step();
+			if (dk != was || O.drawn != d0 || !cp_running()) dirty = 1;
+		}
 	}
+	if (cp_running()) cp_cancel();
 	if (watch) { mv_volume_watch(0, 0); mv_port_delete(watch); }
 	screen_off();
 	return 0;

@@ -252,6 +252,9 @@ static int32_t begin(int replace)
 	strcpy(dir, C.cur_dst);
 	*strrchr(dir, '/') = 0;
 	C.info.dir = dir;
+	static char srcp[FPATH];
+	strcpy(srcp, sp);
+	C.info.src = srcp;
 	struct mv_stat st = { .size = sizeof st };
 	int there = mv_stat(C.cur_dst, &st) == 0, there_dir = there && (st.mode & MV_S_IFMT) == MV_S_IFDIR;
 	if (C.same && !strcasecmp(sp, C.cur_dst)) { C.info.at++; C.k++; return CP_MORE; }   /* moved to where it is */
