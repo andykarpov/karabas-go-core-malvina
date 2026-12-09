@@ -83,4 +83,28 @@ emutant "ed: undo not counted"                's/		e->nu += undo ? -1 : 1;/		(vo
 emutant "ed: the trim cuts a group"           's/ \&\& (i < keep || p->next->gid == p->gid))/ \&\& i < keep)/'
 emutant "ed: CRLF saved as LF"                's/if (e->crlf) o\[n++\] = .\\r.;/(void)0;/'
 emutant "ed: a word not one undo"             "s/if (!e->typing || ed_sel(e, \&a1, \&b1, \&a2, \&b2) || b == ' ') e->gid++;/e->gid++;/"
+gcc -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$MC" -o "$B/vwhost" "$HERE/vwhost.c" "$MC/vw.c" "$MC/scr.c"
+"$B/vwhost" > "$B/vwhost.txt" 2>&1 || { cat "$B/vwhost.txt"; echo "o9sc: viewer FAILED"; exit 1; }
+sed -n 's/^o9vw: \([0-9]*\) checks.*/o9sc: viewer: \1 checks ok (host)/p' "$B/vwhost.txt"
+vmutant() {  # $1 = what, $2 = sed script on vw.c
+	sed "$2" "$MC/vw.c" > "$T/vw.c"
+	cmp -s "$MC/vw.c" "$T/vw.c" && { echo "o9sc: mutation '$1' changed nothing"; exit 1; }
+	cp "$MC"/*.h "$T/"
+	gcc -O1 -w -fsanitize=address,undefined -I"$T" -o "$T/v" "$HERE/vwhost.c" "$T/vw.c" "$MC/scr.c" || { echo "o9sc: mutation '$1' not built"; exit 1; }
+	if timeout 20 "$T/v" > /dev/null 2>&1; then echo "o9sc: mutation '$1' NOT caught"; exit 1; fi
+	n=$((n + 1))
+}
+vmutant "vw: CRLF's \\r shown"             's/		if (c == .\\r. \&\& byte(v, a + 1) == .\\n.) { a++; continue; }/		(void)0;/'
+vmutant "vw: wrapped one column late"     's/		if (v->wrap \&\& col + w > v->w \&\& col > 0) return a;/		if (v->wrap \&\& col + w > v->w + 1 \&\& col > 0) return a;/'
+vmutant "vw: a tab as one column"         's/		int32_t w = c == .\\t. ? (col \/ 8 + 1) \* 8 - col : 1;/		int32_t w = 1;/'
+vmutant "vw: up: the line's first row"    's/		if (n >= t || n <= r) return r;/		return r;/'
+vmutant "vw: down past the end"           's/	for (; k > 0 \&\& b < v->size; k--, done++) {/	for (; k > 0 \&\& v->top < v->size; k--, done++) {/'
+vmutant "vw: the line not counted down"   's/		if (v->line > 0 \&\& !v->hex \&\& n > v->top \&\& byte(v, n - 1) == .\\n.) v->line++;/		(void)0;/'
+vmutant "vw: the cache: one piece only"   's/		uint64_t c = o - o % (VW_CACHE \/ 2);/		uint64_t c = o - o % VW_CACHE;/'
+vmutant "vw: a long line not cut"         's/		if (!v->wrap \&\& a - o >= VW_LMAX) return a;/		(void)0;/'
+vmutant "vw: CP1251 as CP866"             's/	if (v->enc == VW_CP1251) { \*cp = CP1251\[b - 128\]; return 1; }/	if (v->enc == VW_CP1251) { *cp = CP866[b - 128]; return 1; }/'
+vmutant "vw: the search not folded"       's/	if (c >= 0x410 \&\& c <= 0x42F) return c + 0x20;/	(void)0;/'
+vmutant "vw: hex End not aligned"         's/		uint64_t t = v->hex ? (v->size + 15) \& ~(uint64_t)15 : v->size;/		uint64_t t = v->size;/'
+vmutant "vw: no bold heading"             "s/	int bold = !v->hex \&\& line_start_at(v, o) \&\& byte(v, o) == '#';/	int bold = 0;/"
+vmutant "vw: a read failing loops"        's/v->size = c; return -1; }   \/\* the text ends before/v->size = o; return -1; }   \/* the text ends before/'
 echo "o9sc: $n mutants caught"
