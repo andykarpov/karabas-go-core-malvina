@@ -224,9 +224,9 @@ def cell_volume(muted=False):
     O.FR.shadow(b, (px, py, pw, ph))
     TK.rect(b, px, py, pw, ph, (250, 251, 252))
     TK.frame(b, px, py, pw, ph, (176, 182, 192), cut=False)
-    s = '0 %' if muted else '75 %'
+    s = 'без звука' if muted else '75 %'                # muted: the level kept (user 2026-12-09, variant Б)
     TK.label(b, px + (pw - FR.width(B, 13, s)) // 2, py + 22, s, TXT, B)
-    slider(b, px + pw // 2 - 8, py + 34, 0, 0.0 if muted else 0.75, vertical=True, h=130)
+    slider(b, px + pw // 2 - 8, py + 34, 0, 0.75, vertical=True, h=130)
     TK.check(b, px + 10, py + ph - 34, 'Без звука', muted)
     O.new_mark(b, px - 54, py + 60, 'НОВОЕ')
     return b

@@ -136,12 +136,16 @@ int32_t k_init_task(void *arg)
 	check("elsewhere: 64, muted", mv_snd_set(&m), 0);
 	quiet(600);
 	shot("s3");                             /* the page follows: 25 %, «без звука» */
+	click(400 + 9 + 121, 68 + 9);           /* muted, the master slider moved (75 %): unmuted at once (user 2026-12-09) */
+	c = got();
+	check("muted, the slider moved: unmuted, 192, at once", !c.mute && c.master == 192, 1);
+	check("  sound.cfg at once", cfg_is("master = 192\nmute = 0\nmidi = 80\nbeep = 0\nicon = 0\n"), 1);
 	say("EMU KEYS 224 26 26u 224u\n");      /* Ctrl+W */
 	for (int k = 0; k < 300 && set_at(); k++) quiet(10);
 	check("Ctrl+W: the window gone", set_at(), 0);
 	quiet(300);
 	check("  the program ended", __mv_alive(app), 0);
-	check("  the settings as they were (Settings wrote nothing more)", cfg_is("master = 64\nmute = 1\nmidi = 80\nbeep = 0\nicon = 0\n"), 1);
+	check("  the settings as they were (Settings wrote nothing more)", cfg_is("master = 192\nmute = 0\nmidi = 80\nbeep = 0\nicon = 0\n"), 1);
 end:
 	__mv_wm_quit(0);
 	check("snd ends", __mv_snd_quit(), 0);

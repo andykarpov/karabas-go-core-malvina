@@ -470,10 +470,14 @@ int main(int argc, char **argv)
 		}
 		if (a.id == side && a.what == MV_UI_CHANGE) { if (a.value >= 0 && a.value < npg) show(pg[a.value]); continue; }
 		if (page == P_SOUND && a.what == MV_UI_CHANGE && (a.id == vol_s || a.id == midi_s)) {
-			if (a.id == vol_s) { sc.master = (uint32_t)a.value * 256 / 100; mv_snd_master(sc.master); }   /* heard at once */
+			if (a.id == vol_s) sc.master = (uint32_t)a.value * 256 / 100;
 			else sc.midi = (uint32_t)a.value;
+			if (a.id == vol_s && sc.mute) { sc.mute = 0; sound_apply(); }   /* muted: moving it unmutes (user 2026-12-09), at once */
+			else {
+				if (a.id == vol_s) mv_snd_master(sc.master);   /* heard at once */
+				sc_dirty = 1; sc_at = mv_time_us();
+			}
 			sound_labels();
-			sc_dirty = 1; sc_at = mv_time_us();
 			continue;
 		}
 		if (page == P_SOUND && a.what == MV_UI_CHANGE && (a.id == beep_c || a.id == icon_c)) {

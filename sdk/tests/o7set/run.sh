@@ -45,7 +45,7 @@ mutant() {   # $1 = what, $2 = sed script on apps/settings/settings.c
 }
 mutant "the page's controls not from snd"      's/	if (mv_snd_get(\&sc)) return;/	return;/'
 mutant "percent not rounded"                   's|return (int32_t)((master \* 100 + 128) / 256);|return (int32_t)(master * 100 / 256);|'
-mutant "the master not heard at once"           's/sc.master = (uint32_t)a.value \* 256 \/ 100; mv_snd_master(sc.master);/sc.master = (uint32_t)a.value * 256 \/ 100;/'
+mutant "the master not heard at once"           's/				if (a.id == vol_s) mv_snd_master(sc.master);   \/\* heard at once \*\//				(void)0;/'
 mutant "the file never written after a slide"  's/if (sc_dirty \&\& mv_time_us() - sc_at >= 300000) sound_apply();/(void)0;/'
 mutant "a check: not at once"                  '/if (a.id == beep_c) sc.beep/{n;s/sound_apply();/sc_dirty = 1; sc_at = mv_time_us();/}'
 mutant "beep and icon swapped"                 's/if (a.id == beep_c) sc.beep = a.value != 0; else sc.icon = a.value != 0;/if (a.id == icon_c) sc.beep = a.value != 0; else sc.icon = a.value != 0;/'
@@ -53,4 +53,5 @@ mutant "the tone not at the master"            's/ph = (ph + 660 \* 65536 \/ 480
 mutant "changed elsewhere: not followed"       's/if (mv_snd_get(\&k) == 0 \&\& memcmp(\&k, \&sc, sizeof k)) sound_show();/(void)k;/'
 mutant "muted: not said"                        's/if (sc.mute) snprintf(b, sizeof b, "%s", T(126, "muted"));/if (0) (void)0;/'
 mutant "the side list: Звук not 3rd"            's/static const int picon\[NPAGES\] = { 0, 1, 3, 2 };/static const int picon[NPAGES] = { 0, 1, 2, 3 };/'
+mutant "muted, the slider moved: still muted"   's/if (a.id == vol_s \&\& sc.mute) { sc.mute = 0; sound_apply(); }/if (0) { }/'
 echo "o7set: $n mutants caught"
