@@ -1,6 +1,6 @@
 /* О7.4 o7play: Play.mvx («Проигрыватель», sketch o7-media.png A..C) on the fonts' disk in Russian with /disk/Snd of
  * playcheck.py: a.wav, b.wav, c.mod, d.mid, e.wav (24 bit), z.mod (not a module), notes.txt. Started as Files starts it
- * (argv[1] = /disk/Snd/a.wav): played to its end (stopped at 0:00); PgDn b.wav, the Stop button, →: 0:05 stopped;
+ * (argv[1] = Snd/a.wav, relative): played to its end (stopped at 0:00); PgDn b.wav, the Stop button, →: 0:05 stopped;
  * Space: played from there, Space Space: paused, on; PgDn c.mod (the window taller) to its end, →
  * Space: from 0:05 to its end; PgDn d.mid to its
  * end; PgDn e.wav («не играется»); PgDn z.mod; two voices taken here, a.wav opened again (MV_EV_OPEN): «Звук занят»;
@@ -112,7 +112,7 @@ int32_t k_init_task(void *arg)
 	struct mv_mem_info m0 = { .size = sizeof m0 }, m1 = m0;
 	mv_mem_info(&m0);
 
-	const char *av[] = { "Play.mvx", "/disk/Snd/a.wav", 0 };
+	const char *av[] = { "Play.mvx", "Snd/a.wav", 0 };   /* relative, from the folder /disk (as the shell gives it: О7.5) */
 	struct mv_exec x = { sizeof x, "/disk/Programs/Play.mvx", av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 	uint64_t t0 = mv_time_us();
 	app = mv_exec(&x);

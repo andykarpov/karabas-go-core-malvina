@@ -123,7 +123,7 @@ int32_t k_init_task(void *arg)
 	struct mv_mem_info m0 = { .size = sizeof m0 }, m1 = m0;
 	mv_mem_info(&m0);
 
-	const char *av[] = { "View.mvx", "/disk/Pics/a.png", 0 };
+	const char *av[] = { "View.mvx", "Pics/a.png", 0 };   /* relative, from the folder /disk (as the shell gives it: О7.5) */
 	struct mv_exec x = { sizeof x, "/disk/Programs/View.mvx", av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 	uint64_t t0 = mv_time_us();
 	app = mv_exec(&x);

@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include <strings.h>
 #include "exec.h"
 #include "dos.h"
@@ -774,9 +775,15 @@ static void show(int32_t k)             /* the folder's file k: played from its 
 	redraw();
 	if (cur >= 0 && !err) { st = ST_STOP; set_state(ST_PLAY); buttons(); mv_win_update(w, 0); }   /* drawn first: the stream not starved by it */
 }
-static void open_path(const char *p)
+static void open_path(const char *p)    /* a path from the shell may be relative: from the current folder (О7.5, the board) */
 {
-	if (!p || p[0] != '/') return;
+	char abs[300];
+	if (p && p[0] && p[0] != '/' && getcwd(abs, sizeof abs)) {
+		size_t n = strlen(abs);
+		snprintf(abs + n, sizeof abs - n, "%s%s", n && abs[n - 1] == '/' ? "" : "/", p);
+		p = abs;
+	}
+	if (!p || p[0] != '/') { redraw(); return; }   /* nothing to open: the window drawn all the same */
 	list_read(p);
 	show(cur);
 }

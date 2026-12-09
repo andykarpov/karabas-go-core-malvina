@@ -68,4 +68,5 @@ mutant "stopped: not at 0:00"                   's/{ seek(0); if (kind == K_MOD)
 mutant "pause: plays on"                        's/} else if (s) mv_snd_pause(s, n != ST_PLAY);/} else if (s) mv_snd_pause(s, n == ST_STOP);/'
 mutant "not played: the window stays tall"      's/if (err \&\& wh != CH_WAV) {/if (0) {/'
 mutant "the times right-aligned off by 4"       's/boxed(CW - 45, y, 45, 18, r12, -16, 13, b, C_DIM);/boxed(CW - 45, y, 45, 18, r12, -12, 13, b, C_DIM);/'
+mutant "a relative path refused"               's/	if (p \&\& p\[0\] \&\& p\[0\] != '"'"'\/'"'"' \&\& getcwd(abs, sizeof abs)) {/	if (0) {/'
 echo "o7play: $n mutants caught"

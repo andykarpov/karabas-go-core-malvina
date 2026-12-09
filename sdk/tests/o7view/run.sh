@@ -69,4 +69,5 @@ mutant "errno: its sign"                     's|L.err = r ? 0 : -\*__mv_errno();
 mutant "the load never stopped"              's/	L.cancel = 1;/	L.cancel = 0;/'
 mutant "a shown picture not freed"           's|	if (img) mv_surface_free(img);|	(void)0;|'
 mutant "no catalog (English)"                's/l10n_cat = mv_cat_open("view");/l10n_cat = 0;/'
+mutant "a relative path refused"               's/	if (p \&\& p\[0\] \&\& p\[0\] != '"'"'\/'"'"' \&\& getcwd(abs, sizeof abs)) {/	if (0) {/'
 echo "o7view: $n mutants caught"
