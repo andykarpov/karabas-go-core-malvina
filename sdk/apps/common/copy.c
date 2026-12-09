@@ -1,4 +1,4 @@
-/* Malvina OS Files.mvx (О6.2 в, slice 4): a copy / a move to another volume, in steps between events (OS-API 61 з),
+/* Malvina OS, Files.mvx and Malvina Commander (apps/common, О9.2; О6.2 в, slice 4): a copy / a move to another volume, in steps between events (OS-API 61 з),
  * no window here. cp_start lists what goes (the files and folders under the source, with sizes); cp_step copies for a
  * given time and says what is next: more, a question (the name is taken there), done, an error. A move to another
  * volume is a copy, each file deleted after it is copied, the folders at the end (those left empty: skipped files stay).
@@ -9,7 +9,7 @@
 #include <string.h>
 #include "exec.h"
 #include "dos.h"
-#include "files.h"
+#include "fileops.h"
 
 #define BUF (16 * 1024)
 

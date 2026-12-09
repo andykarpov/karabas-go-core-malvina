@@ -1,4 +1,4 @@
-/* Malvina OS Files.mvx (О6.2 в, slice 3): what is done to files, no window here. OS-API 61 (г): the trash is the
+/* Malvina OS, Files.mvx and Malvina Commander (apps/common, О9.2; О6.2 в, slice 3): what is done to files, no window here. OS-API 61 (г): the trash is the
  * folder .Trash in the root of each volume (made at its first use); a name taken there: "имя (2).txt", "имя (3).txt"…;
  * where it came from: the line "<name in the trash> = <old path>" in .Trash/.info. Restored: to the old path (its
  * folders made); emptied: all gone, .info too. A folder is deleted depth first; its entries are read before going
@@ -8,7 +8,7 @@
 #include <string.h>
 #include "exec.h"
 #include "dos.h"
-#include "files.h"
+#include "fileops.h"
 
 #define INFO_MAX 65536                  /* .info read whole: 64 KB at most (~500 entries of long paths) */
 
