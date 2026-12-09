@@ -1,4 +1,4 @@
-/* О0 draft: what gcc predefines and picolibc headers need, for vbcc (vbcc_pre.h is included first). Collected by trial; О9 turns it into the vbcc config of the SDK. */
+/* О0 draft: what gcc predefines and picolibc headers need, for vbcc (vbcc_pre.h is included first). Collected by trial; О12 turns it into the vbcc config of the SDK. */
 #define __m68k__ 1
 #define __mc68000__ 1
 #define __ORDER_LITTLE_ENDIAN__ 1234
