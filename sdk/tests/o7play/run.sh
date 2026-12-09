@@ -69,4 +69,5 @@ mutant "pause: plays on"                        's/} else if (s) mv_snd_pause(s,
 mutant "not played: the window stays tall"      's/if (err \&\& wh != CH_WAV) {/if (0) {/'
 mutant "the times right-aligned off by 4"       's/boxed(CW - 45, y, 45, 18, r12, -16, 13, b, C_DIM);/boxed(CW - 45, y, 45, 18, r12, -12, 13, b, C_DIM);/'
 mutant "a relative path refused"               's/	if (p \&\& p\[0\] \&\& p\[0\] != '"'"'\/'"'"' \&\& getcwd(abs, sizeof abs)) {/	if (0) {/'
+mutant "the off segments black again"         's/mv_fill(lit, \&(mv_rect_t){ 1, (int16_t)(2 \* MH - 1 - j), (int16_t)(bw - 2), 1 }, dim20(c));/(void)0;/'
 echo "o7play: $n mutants caught"

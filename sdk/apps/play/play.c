@@ -566,12 +566,22 @@ static void boxed(int32_t x, int32_t y, int32_t bw, int32_t bh, mv_font_t *f, in
 }
 static int32_t yy(void) { return wh - 90; }  /* the time line's top (the sketch: 80 of a WAV's 170) */
 
-/* o7-media.png B, C: green, the top yellow / red, every third row a gap. The lit column drawn once (lit, its own
- * surface): a bar is then one fill and one copy, and only when its height changed (a fill a row: too slow a tick) */
+/* o7-media.png B, C: green, the top yellow / red, every third row a gap; the off segments dimmed to 20 % (o7-meters.png
+ * А, user 2026-12-09: as LEDs). The column drawn once, lit over dim (lit, its own surface, 2 MH rows): a bar is then
+ * two copies, and only when its height changed (a fill a row: too slow a tick) */
 #define MY 80
 #define MH 46
 static mv_surface_t *lit;
 static int32_t lit_w;
+static mv_color_t dim20(mv_color_t c)   /* 20 % of c over C_METER */
+{
+	uint32_t r = 0;
+	for (int sh = 0; sh < 24; sh += 8) {
+		uint32_t a = C_METER >> sh & 0xFF, b = c >> sh & 0xFF;
+		r |= (a + (b - a) * 20 / 100) << sh;    /* b >= a: the colours lighter than the ground */
+	}
+	return 0xFF000000u | r;
+}
 static uint8_t shown_v[16];             /* the bars' heights drawn (0xFF: none yet) */
 static int meters_n(void) { return kind == K_MOD ? (int)mod_ch : kind == K_MID ? 16 : 0; }
 static int32_t meter_w(void) { int n = meters_n(); return kind == K_MOD ? (CW - 36 - 8 * (n - 1)) / n : 18; }
@@ -584,13 +594,17 @@ static void meter_bar(int k, uint32_t v)
 	if (!lit || lit_w != bw) {
 		if (lit) mv_surface_free(lit);
 		lit_w = bw;
-		if ((lit = mv_surface_new((uint32_t)bw, MH, MV_FMT_RGB565, 0))) {
-			mv_fill(lit, &(mv_rect_t){ 0, 0, (int16_t)bw, MH }, C_METER);
-			for (int32_t j = 0; j < MH; j++)
-				if (j % 3 != 2) mv_fill(lit, &(mv_rect_t){ 1, (int16_t)(MH - 1 - j), (int16_t)(bw - 2), 1 }, j < MH * 7 / 10 ? C_GREEN : j < MH * 88 / 100 ? C_YELLOW : C_RED);
+		if ((lit = mv_surface_new((uint32_t)bw, 2 * MH, MV_FMT_RGB565, 0))) {
+			mv_fill(lit, 0, C_METER);
+			for (int32_t j = 0; j < MH; j++) {
+				if (j % 3 == 2) continue;
+				mv_color_t c = j < MH * 7 / 10 ? C_GREEN : j < MH * 88 / 100 ? C_YELLOW : C_RED;
+				mv_fill(lit, &(mv_rect_t){ 1, (int16_t)(MH - 1 - j), (int16_t)(bw - 2), 1 }, c);
+				mv_fill(lit, &(mv_rect_t){ 1, (int16_t)(2 * MH - 1 - j), (int16_t)(bw - 2), 1 }, dim20(c));
+			}
 		}
 	}
-	if (f < MH) mv_fill(sf, &(mv_rect_t){ (int16_t)x, MY, (int16_t)bw, (int16_t)(MH - f) }, C_METER);
+	if (f < MH && lit) mv_copy(sf, x, MY, lit, &(mv_rect_t){ 0, MH, (int16_t)bw, (int16_t)(MH - f) });   /* off: dimmed */
 	if (f > 0 && lit) mv_copy(sf, x, MY + MH - f, lit, &(mv_rect_t){ 0, (int16_t)(MH - f), (int16_t)bw, (int16_t)f });
 }
 static void draw_meters(int all)        /* all: the labels too, every bar drawn again */
