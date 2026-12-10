@@ -47,3 +47,4 @@ mutant "no room: the window not moved"        's/			mv_win_move(w, nx, o.y);/			
 mutant "the base rows below the display"      's/x + 10, y + 60 + k \* 11 + 9, bn\[k\]/x + 10, y + 70 + k * 11 + 9, bn[k]/'
 cmut "the history: no value"                  's/	c->hist_val = c->mode == CM_PROG ? (double)c->iv : c->v;/	c->hist_val = c->v;/'
 cmut "put: not wrapped"                       's/		c->iv = wrap(c, t >= 9.2e18 ? INT64_MAX : t <= -9.2e18 ? INT64_MIN : (int64_t)t);/		c->iv = (int64_t)t;/'
+mutant "the catalog not named as the file"     's/l10n_cat = mv_cat_open("calculator");/l10n_cat = mv_cat_open("calc");/'

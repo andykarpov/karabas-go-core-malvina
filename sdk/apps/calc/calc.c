@@ -5,7 +5,7 @@
  * the programmer's A-F, & | ^ ~ < > as AND OR XOR NOT << >>. Ctrl+C / Ctrl+V: the number to / from the clipboard.
  * The history (Ctrl+H): a window beside, the latest on top; a click puts its result back. The mode, the angle unit,
  * the base, the word, the groups and the history: /disk/System/Settings/calc.cfg (written at the end).
- * The texts: English, the catalog "calc" (ru: apps/calc/ru.cat). */
+ * The texts: English, the catalog "calculator" (as the file: Calculator.mvx; ru: apps/calc/ru.cat). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -628,7 +628,7 @@ static void locale_marks(void)          /* the language's marks: its catalog's (
 int main(int argc, char **argv)
 {
 	(void)argc; (void)argv;
-	l10n_cat = mv_cat_open("calc");
+	l10n_cat = mv_cat_open("calculator");   /* named as its file (mvx2_local_name: the top bar, the menus) */
 	menu[0].text = T(1, "Edit");
 	menu[1].text = T(2, "Copy");
 	menu[2].text = T(3, "Paste");

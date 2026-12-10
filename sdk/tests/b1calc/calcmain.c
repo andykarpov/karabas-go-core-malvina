@@ -14,6 +14,7 @@
 #include "wmsrv.h"
 #include "../kernel/kernel.h"
 #include "mv/hw.h"
+#include "os/mvx2info.h"
 
 void __mv_kdebug(const char *s);
 int32_t __mv_fs_start(void);
@@ -115,6 +116,8 @@ int32_t k_init_task(void *arg)
 	check("Calculator.mvx starts: standard, 260 x 388", came, 1);
 	if (!came) goto end;
 	check("  titled Калькулятор", titled("Калькулятор"), 1);
+	char nm[64] = "";
+	check("  its name in the language (the top bar): Калькулятор", mvx2_local_name("/disk/Programs/Calculator.mvx", nm, sizeof nm) && !strcmp(nm, "Калькулятор"), 1);
 	settled();
 	keys("30 30u 31 31u 34 34u");                                   /* 1 2 5 * 8 = (the window's queue: 16 events) */
 	keys("225 37 37u 225u 37 37u");
