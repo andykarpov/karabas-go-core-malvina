@@ -17,10 +17,10 @@ passes() {   # $1 = mc.mvx, $2 = the output
 	mcopy -o -i "$T/disk.img" "$1" ::System/Bin/mc.mvx
 	mcopy -o -i "$T/disk.img" "${EDMVX:-$O9/edit.mvx}" ::System/Bin/edit.mvx
 	rm -f -- "$T"/m*_000.png
-	(cd "$T" && timeout "${O9_TIMEOUT:-180}" "$EMU" --load "$O9/o9mc.mvx" --disk "$T/disk.img" --sd2 none --sd2-alt "$T/sd2a.img" --frames 6000 --quiet --debug-fifo 8 > "$2" 2>&1) || true
+	(cd "$T" && timeout "${O9_TIMEOUT:-180}" "$EMU" --load "$O9/o9mc.mvx" --disk "$T/disk.img" --sd2 none --sd2-alt "$T/sd2a.img" --frames 8000 --quiet --debug-fifo 8 > "$2" 2>&1) || true
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|CRASH' "$2" && [ "$(grep -c '^O9MC END' "$2")" = 1 ] \
 		&& grep -qx 'O9MC END 0 WRONG' "$2" && grep -qx 'KERNEL HALT 0' "$2" \
-		&& python3 "$HERE/mccheck.py" "$2" "$T" "$HERE/ref" 24 $UPDATE > "$O9/mc_check.txt" 2>&1
+		&& python3 "$HERE/mccheck.py" "$2" "$T" "$HERE/ref" 29 $UPDATE > "$O9/mc_check.txt" 2>&1
 }
 
 mkdir -p "$HERE/ref"
@@ -31,8 +31,8 @@ if ! passes "$MC" "$O9/mc_out.txt"; then
 fi
 grep -c ' ok$' "$O9/mc_out.txt" | sed 's/^/o9mc: /; s/$/ checks ok/'
 grep '^cost:\|^memory:' "$O9/mc_out.txt" | sed 's/^/o9mc: /'
-for k in $(seq 1 24); do cp "$T/m${k}_000.png" "$O9/mc_m$k.png"; done
-echo "o9mc: frames to look at: $O9/mc_m1.png .. mc_m24.png"
+for k in $(seq 1 29); do cp "$T/m${k}_000.png" "$O9/mc_m$k.png"; done
+echo "o9mc: frames to look at: $O9/mc_m1.png .. mc_m29.png"
 sed 's/^mccheck/o9mc/' "$O9/mc_check.txt"
 
 [ -n "$O9MC_NO_MUTANTS" ] && exit 0
@@ -76,6 +76,13 @@ mutant "the view: F3 stays"               "s/	case K_F3: case K_F10: case K_ESC:
 mutant "the view: F7 finds nothing"       's/vv.exact = G.check; V.hitn = 0; view_find(); }/vv.exact = G.check; V.hitn = 0; }/'
 mutant "the view: F6 from the first line" 's/		snprintf(at, sizeof at, "+%lld", (long long)l);/		snprintf(at, sizeof at, "+1");/'
 mutant "F4: no editor"                    's/	case K_F4: edit_ent(); break;/	case K_F4: break;/'
+mutant "F9: a side's sort on the active"   's/struct panel \*q = \&pan\[(a - A_SORT) \/ 4\];/struct panel *q = \&pan[act];/'
+mutant "Ctrl+U: no swap"                  "s/	case 'u': act_do(A_SWAP); return;/	case 'u': return;/"
+mutant "F2: %s without the selected"      's/if (p->e\[k\].sel) sel\[ns++\]/if (0) sel[ns++]/'
+mutant "Edit the menu: no default written" 's/	if (mv_stat(MC_MENU, \&st) < 0) {/	if (0) {/'
+mutant "mc.cfg: written though the same"  's/	if (nb < 0 || (na == nb \&\& !memcmp(a, b, (size_t)nb))) return;/	if (nb < 0) return;/'
+mutant "mc.cfg: not read"                 's/	if (n > 0) { b\[n\] = 0; cfg_parse(\&CF, b); }/	(void)n;/'
+mutant "mc.cfg: the hidden not kept"      's/	CF.hidden = hidden;/	(void)0;/'
 emutant() {  # $1 = what, $2 = sed script on edit.c
 	sed "$2" "$HERE/../../apps/edit/edit.c" > "$T/edit.c"
 	cmp -s "$HERE/../../apps/edit/edit.c" "$T/edit.c" && { echo "o9mc: mutation '$1' changed nothing"; exit 1; }

@@ -107,4 +107,28 @@ vmutant "vw: the search not folded"       's/	if (c >= 0x410 \&\& c <= 0x42F) re
 vmutant "vw: hex End not aligned"         's/		uint64_t t = v->hex ? (v->size + 15) \& ~(uint64_t)15 : v->size;/		uint64_t t = v->size;/'
 vmutant "vw: no bold heading"             "s/	int bold = !v->hex \&\& line_start_at(v, o) \&\& byte(v, o) == '#';/	int bold = 0;/"
 vmutant "vw: a read failing loops"        's/v->size = c; return -1; }   \/\* the text ends before/v->size = o; return -1; }   \/* the text ends before/'
+gcc -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$MC" -o "$B/menuhost" "$HERE/menuhost.c" "$MC/menu.c" "$MC/scr.c"
+"$B/menuhost" > "$B/menuhost.txt" 2>&1 || { cat "$B/menuhost.txt"; echo "o9sc: menus FAILED"; exit 1; }
+sed -n 's/^o9mn: \([0-9]*\) checks.*/o9sc: menus: \1 checks ok (host)/p' "$B/menuhost.txt"
+mmutant() {  # $1 = what, $2 = sed script on menu.c
+	sed "$2" "$MC/menu.c" > "$T/menu.c"
+	cmp -s "$MC/menu.c" "$T/menu.c" && { echo "o9sc: mutation '$1' changed nothing"; exit 1; }
+	cp "$MC"/*.h "$T/"
+	gcc -O1 -w -fsanitize=address,undefined -I"$T" -o "$T/mm" "$HERE/menuhost.c" "$T/menu.c" "$MC/scr.c" || { echo "o9sc: mutation '$1' not built"; exit 1; }
+	if timeout 20 "$T/mm" > /dev/null 2>&1; then echo "o9sc: mutation '$1' NOT caught"; exit 1; fi
+	n=$((n + 1))
+}
+mmutant "menu: a separator chosen"        's/		if (m->it\[m->open\]\[m->cur\].t) return;/		return;/'
+mmutant "menu: past the right edge"       's/	if (x > s->cols - w - 1) x = s->cols - w - 1;/	(void)0;/'
+mmutant "menu: Enter keeps it open"       '/	case K_ENTER: {/,/return id;/s/		m->open = -1;/		(void)0;/'
+mmutant "menu: no mark"                   's/		if (it\[i\].on) sc_fill(s, x, r, 1, 1, 0x2022, fg, bg);/		(void)0;/'
+mmutant "menu: Left not round"            's/menu_open(m, (m->open + m->n - 1) % m->n)/menu_open(m, m->open ? m->open - 1 : 0)/'
+mmutant "um: a quote not escaped"         "s/		if (\*s == '\\\\'') {   /		if (0) {   /"
+mmutant "um: %s without the selected"     "s/			if (w == 's' \&\& c->ns > 0) {/			if (0) {/"
+mmutant "um: an item without commands kept" 's/			if (e \&\& (over || !e->cmd\[0\])) u->n--;   \/\* the one before/			(void)0;   \/* the one before/'
+mmutant "um: keys by case"                's/if (lower(u->e\[i\].key) == lower(b))/if (u->e[i].key == b)/'
+mmutant "um: commands not joined"         "s/					if (have) e->cmd\[have++\] = '\\\\n';/					(void)0;/"
+mmutant "um: not scrolled"                's/	if (u->cur >= u->top + vis) u->top = u->cur - vis + 1;/	(void)0;/'
+mmutant "cfg: a relative path taken"      "s/ \&\& vn < CFG_PATH \&\& \*v == '\/')/ \&\& vn < CFG_PATH)/"
+mmutant "cfg: the paths without remember" 's/	if (c->remember \&\& c->path\[0\]\[0\]/	if (c->path[0][0]/'
 echo "o9sc: $n mutants caught"

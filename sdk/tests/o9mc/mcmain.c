@@ -1,7 +1,8 @@
 /* О9.4 o9mc, the first task of the OS image: fs, wm and the desktop, then Malvina Commander (/System/Bin/mc.mvx) in
  * the terminal (/disk/term.mvx) on a tree of its own with fixed times (/disk/T): the frames (MCSHOT, against ref/ by
  * mccheck.py), the cost of a key, the command line, cd, Ctrl+O, a new size, F10; then mc from the shell, on an empty
- * /ram, F10 back to the shell's prompt; nothing left. О9.5: the operations F5-F8; О9.6: F4, the console editor. */
+ * /ram, F10 back to the shell's prompt; nothing left. О9.5: the operations F5-F8; О9.6: F4, the console editor,
+ * F3 the viewer, F9 the menus, F2 the user menu (mc.menu), mc.cfg (removed before each mc but the last). */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -56,7 +57,7 @@ static void shot(const char *name)
 	emu(b);
 	mv_sleep_us(100000);
 }
-static char fb[600];
+static char fb[2048];
 static const char *slurp(const char *path)    /* a file as a string ("" none), then removed */
 {
 	fb[0] = 0;
@@ -89,8 +90,12 @@ static int32_t ends(mv_tid_t t, uint32_t us)
 	int32_t code = -1000;
 	return mv_proc_wait(t, &code, us) == t ? code : -1000;
 }
+#define MC_CFG "/disk/System/Settings/mc.cfg"
+#define MC_MENU "/disk/System/Settings/mc.menu"
+static int keep_cfg;                    /* 0: each mc starts as if new (the frames do not depend on the one before) */
 static mv_tid_t term_of(const char *prog, const char *a1, const char *a2)
 {
+	if (!keep_cfg) mv_unlink(MC_CFG);
 	const char *av[] = { "term", prog, a1, a2, 0 };
 	struct mv_exec x = { sizeof x, "/disk/term.mvx", av, 0, "/disk", { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
 	return mv_exec(&x);
@@ -409,6 +414,62 @@ int32_t k_init_task(void *arg)
 	check("  F3 back to the panels", strstr(slurp("/ram/ls.txt"), "readme.md") != 0, 1);
 	keys("EMU KEYS 67 67u\n");
 	check("F10: mc ends", ends(t, 3000000), 0);
+	mv_sleep_us(100000);
+	check("  nothing left", in_use(), 0);
+
+	/* 10. О9.6 the menus (o96-menu.png D1-D7): mc /ram /disk/T. /ram: Programs, big2.bin, it's here.txt (the newest),
+	 * note.txt, readme.md, readme.txt. F9: the left by time, the right by size, the hidden off; F2: the default menu;
+	 * "Edit the user menu" writes it; a menu of our own: %f %s %d %D through sh; Ctrl+U; mc.cfg; mc again: as left */
+	file("/ram/it's here.txt", 3, T0 + 60);
+	mv_utime("/ram/note.txt", T0);                          /* saved by 9: today's date */
+	mv_unlink(MC_MENU);
+	t = term_of("/disk/System/Bin/mc.mvx", "/ram", "/disk/T");
+	mv_sleep_us(2000000);
+	keys("EMU KEYS 66 66u\n");                              /* F9: the left panel's menu */
+	shot("m25");                                            /* D1 */
+	keys("EMU KEYS 81 81u 81 81u 40 40u\n");               /* By time */
+	keys("EMU KEYS 66 66u 80 80u\n");                       /* F9, Left: round to Правая */
+	shot("m26");                                            /* D5: at the right edge */
+	keys("EMU KEYS 81 81u 81 81u 81 81u 40 40u\n");        /* By size */
+	keys("EMU KEYS 66 66u 79 79u 79 79u 79 79u\n");        /* F9, Right x3: Настройки */
+	shot("m27");                                            /* D4 */
+	keys("EMU KEYS 40 40u\n");                              /* the hidden off */
+	keys("EMU KEYS 59 59u\n");                              /* F2: no mc.menu, the default */
+	shot("m28");                                            /* D6 */
+	keys("EMU KEYS 41 41u\n");
+	keys("EMU KEYS 66 66u 79 79u 79 79u 81 81u 40 40u\n"); /* F9, Команды, Изменить меню: edit on mc.menu */
+	mv_sleep_us(1500000);
+	keys("EMU KEYS 67 67u\n");                              /* F10: edit ends (nothing changed) */
+	mv_sleep_us(800000);
+	check("Edit the user menu: the default written", !strncmp(slurp_keep(MC_MENU), "# Меню пользователя Malvina Commander (F2).\n", 60), 1);
+	check("  its items", strstr(fb, "\nw Строки, слова, байты\n\twc %f\n") != 0, 1);
+	const char *um = "# ours\ne Echo\n\techo %f / %s / %d / %D > /ram/um.txt\np Paths\n  echo %d %D > /ram/um2.txt\n";
+	f = mv_open(MC_MENU, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0);
+	mv_write(f, um, (uint32_t)strlen(um));
+	mv_close(f);
+	keys("EMU KEYS 74 74u 81 81u 73 73u 73 73u\n");        /* Home, Down: it's here.txt; Ins Ins: and note.txt; readme.md */
+	keys("EMU KEYS 59 59u 8 8u\n");                         /* F2, e: at once */
+	mv_sleep_us(1200000);
+	check_s("F2 e: %f %s %d %D quoted through sh", slurp("/ram/um.txt"), "readme.md / it's here.txt note.txt / /ram / /disk/T\n");
+	keys("EMU KEYS 224 24 24u 224u\n");                     /* Ctrl+U: the panels swapped */
+	keys("EMU KEYS 67 67u\n");
+	check("F10: mc ends", ends(t, 3000000), 0);
+	check_s("mc.cfg written: the folders, the sorts (swapped with them), the hidden", slurp_keep(MC_CFG),
+	        "# Malvina Commander: written by mc when it ends\nleft = /disk/T\nright = /ram\nsort.left = size\n"
+	        "sort.right = time\nhidden = 0\nremember = 1\n");
+	mv_utime(MC_CFG, T0);
+	keep_cfg = 1;
+	t = term_of("/disk/System/Bin/mc.mvx", 0, 0);           /* no folders given: mc.cfg's */
+	mv_sleep_us(2000000);
+	shot("m29");                                            /* /disk/T by size without .hidden, /ram by time */
+	keys("EMU KEYS 59 59u 19 19u\n");                       /* F2, p */
+	mv_sleep_us(1200000);
+	check_s("  mc again: the folders back", slurp("/ram/um2.txt"), "/disk/T /ram\n");
+	keys("EMU KEYS 67 67u\n");
+	check("  F10: mc ends", ends(t, 3000000), 0);
+	check("  nothing changed: mc.cfg not written", mv_stat(MC_CFG, &st) == 0 && st.mtime == T0, 1);
+	mv_unlink(MC_CFG);
+	mv_unlink(MC_MENU);
 	mv_sleep_us(100000);
 	check("  nothing left", in_use(), 0);
 	say("O9MC END %d WRONG\n", bad);

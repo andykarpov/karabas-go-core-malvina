@@ -231,3 +231,93 @@
 153 F3, F10, Esc: назад к панелям
 # Not opened
 154 Не открыт
+# Left
+160 Левая
+# File
+161 Файл
+# Commands
+162 Команды
+# Options
+163 Настройки
+# Right
+164 Правая
+# By name
+165 По имени
+# By extension
+166 По расширению
+# By time
+167 По времени
+# By size
+168 По размеру
+# Volume…
+169 Том…
+# Read again
+170 Перечитать
+# View
+171 Просмотр
+# Edit
+172 Правка
+# Copy
+173 Копировать
+# Rename or move
+174 Перенести
+# New folder
+175 Новая папка
+# To the Trash
+176 В корзину
+# Delete for good
+177 Удалить насовсем
+# Select all
+178 Выбрать все
+# Unselect all
+179 Снять выбор
+# Invert the selection
+180 Обратить выбор
+# User menu
+181 Меню пользователя
+# Edit the user menu
+182 Изменить меню пользователя
+# Swap the panels
+183 Поменять панели
+# Panels off
+184 Убрать панели
+# Hidden files
+185 Скрытые файлы
+# Remember the panels' folders
+186 Помнить папки панелей
+# A letter: at once; Enter; F4: edit the menu
+188 буква — сразу; Enter; F4 — изменить меню
+# # The user menu of Malvina Commander (F2).
+189 # Меню пользователя Malvina Commander (F2).
+# # A line from its first column is an item: its key, a space, its title.
+190 # Строка с первой колонки — пункт: буква, пробел, название.
+# # The lines indented below it: its commands for sh, in the panel's folder.
+191 # Строки с отступом под ней — команды для sh, в папке панели.
+# #   %f the file under the cursor     %d the panel's folder
+192 #   %f  файл под курсором     %d  папка панели
+# #   %s the selected (or the cursor's)   %D the other panel's folder
+193 #   %s  выбранные (или под курсором)   %D  папка другой панели
+# #   %% the sign itself; what goes in is quoted for sh
+194 #   %%  сам знак %; подставленное — в кавычках для sh
+# Last 20 lines
+195 Последние 20 строк
+# Page by page
+196 Постранично
+# Gray +
+197 Серый +
+# Gray −
+198 Серый −
+# Gray *
+199 Серый *
+# Lines, words, bytes
+200 Строки, слова, байты
+# Run in Lua
+201 Запустить в Lua
+# Run as sh
+202 Выполнить как sh
+# Space on the volumes
+203 Место на томах
+# A copy beside it: .bak
+204 Копия рядом: .bak
+# the command is too long
+205 команда слишком длинная

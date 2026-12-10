@@ -6,7 +6,8 @@
  * Tab, Ins (selected: yellow, their sum on the panel), Ctrl+R (read again), Ctrl+F3..F6 (the sort), the command
  * line (sh -c on the terminal's main screen, the panels away while it runs; "cd <path>" here), Ctrl+O (the panels
  * away: the terminal as it is), a new size (MV_SIG_WINCH), F10 (out: the terminal's screen back as it was).
- * О9.5: F5-F8 (dlg.c); О9.6: F3 the viewer (vw.c), F4 runs the console editor edit.mvx (apps/edit).
+ * О9.5: F5-F8 (dlg.c); О9.6: F3 the viewer (vw.c), F4 runs the console editor edit.mvx (apps/edit); F9 the menus,
+ * F2 the user menu (mc.menu), the settings (mc.cfg), Ctrl+U the panels swapped (menu.c, sketch o96-menu.png).
  * The texts: English, the catalog "commander" (ru: apps/mc/ru.cat). */
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,6 +23,7 @@
 #include "keys.h"
 #include "dlg.h"
 #include "vw.h"
+#include "menu.h"
 
 mv_catalog_t *l10n_cat;
 #define SH "/disk/System/Bin/sh.mvx"
@@ -61,6 +63,13 @@ static struct dlg G;
 static const char *cost_file;          /* MC_COST (the test): the last draw's time and bytes written there */
 static struct { int on; int32_t fd; char path[FPATH]; char what[LE_MAX]; int exact; } vv;   /* F3: the viewer (О9.6) */
 static struct vw V;
+static struct menu M;                   /* F9 (О9.6, o96-menu.png D1-D5); M.open -1: none */
+static struct um U;                     /* F2 (D6) */
+static int um_on;
+static struct mcfg CF, CF0;             /* mc.cfg: now, as read */
+#define SETTINGS "/disk/System/Settings"
+#define MC_MENU SETTINGS "/mc.menu"
+#define MC_CFG SETTINGS "/mc.cfg"
 
 /* ---------------------------------------------------------------- the terminal */
 static void out(void *c, const char *s, int n) { (void)c; while (n > 0) { int32_t k = mv_write(1, s, (uint32_t)n); if (k <= 0) return; s += k; n -= k; } }
@@ -465,6 +474,8 @@ static void draw(void)
 	keybar(KEYS);
 	sc_cursor(&S, cx, S.rows - 2, 1);
 	if (vol.on) { draw_vol(); sc_cursor(&S, 0, 0, 0); }
+	if (um_on) um_draw(&S, &U, T(181, "User menu"), T(188, "A letter: at once; Enter; F4: edit the menu"));
+	menu_draw(&S, &M);
 	if (dk) dlg_draw(&S, &G);
 	sc_flush(&S);
 }
@@ -991,6 +1002,169 @@ static void select_all(struct panel *p, int how)  /* + all files, - none, * the 
 	for (int32_t i = 0; i < p->n; i++)
 		if (!p->e[i].dir) p->e[i].sel = how == '+' ? 1 : how == '-' ? 0 : !p->e[i].sel;
 }
+
+/* ---------------------------------------------------------------- О9.6: F9's menus, F2's user menu, mc.cfg
+ * One table of actions: the menus' items give these ids, act_do does them (the keys call the same functions). */
+enum { A_SORT = 1 /* + side * 4 + the sort */, A_VOL = 9 /* + side */, A_REREAD = 11 /* + side */, A_VIEW = 13, A_EDIT,
+       A_COPY, A_MOVE, A_MKDIR, A_TRASH, A_DELETE, A_SELALL, A_UNSEL, A_INVERT, A_USER, A_USEREDIT, A_SWAP, A_AWAY,
+       A_HIDDEN, A_REMEMBER };
+static void mi_add(int w, const char *t, const char *k, int on, int id)
+{
+	if (M.ni[w] < MI_MAX) M.it[w][M.ni[w]++] = (struct mi){ t, k, (uint8_t)on, id };
+}
+static void menu_build(void)            /* the texts and the marks as things are now */
+{
+	static const char *const sk[4] = { "Ctrl+F3", "Ctrl+F4", "Ctrl+F5", "Ctrl+F6" };
+	static const struct mv_tstr ST[4] = { TS(165, "By name"), TS(166, "By extension"), TS(167, "By time"), TS(168, "By size") };
+	memset(&M, 0, sizeof M);
+	M.open = -1;
+	M.n = 5;
+	M.name[0] = T(160, "Left"); M.name[1] = T(161, "File"); M.name[2] = T(162, "Commands");
+	M.name[3] = T(163, "Options"); M.name[4] = T(164, "Right");
+	for (int side = 0; side < 2; side++) {
+		int w = side ? 4 : 0;
+		for (int i = 0; i < 4; i++) mi_add(w, TT(ST[i]), sk[i], pan[side].sort == i, A_SORT + side * 4 + i);
+		mi_add(w, 0, 0, 0, 0);
+		mi_add(w, T(169, "Volume\xE2\x80\xA6"), side ? "Alt+F2" : "Alt+F1", 0, A_VOL + side);
+		mi_add(w, T(170, "Read again"), "Ctrl+R", 0, A_REREAD + side);
+	}
+	mi_add(1, T(171, "View"), "F3", 0, A_VIEW);
+	mi_add(1, T(172, "Edit"), "F4", 0, A_EDIT);
+	mi_add(1, T(173, "Copy"), "F5", 0, A_COPY);
+	mi_add(1, T(174, "Rename or move"), "F6", 0, A_MOVE);
+	mi_add(1, T(175, "New folder"), "F7", 0, A_MKDIR);
+	mi_add(1, T(176, "To the Trash"), "F8", 0, A_TRASH);
+	mi_add(1, T(177, "Delete for good"), "Shift+F8", 0, A_DELETE);
+	mi_add(1, 0, 0, 0, 0);
+	mi_add(1, T(178, "Select all"), T(197, "Gray +"), 0, A_SELALL);
+	mi_add(1, T(179, "Unselect all"), T(198, "Gray \xE2\x88\x92"), 0, A_UNSEL);
+	mi_add(1, T(180, "Invert the selection"), T(199, "Gray *"), 0, A_INVERT);
+	mi_add(2, T(181, "User menu"), "F2", 0, A_USER);
+	mi_add(2, T(182, "Edit the user menu"), "", 0, A_USEREDIT);
+	mi_add(2, 0, 0, 0, 0);
+	mi_add(2, T(183, "Swap the panels"), "Ctrl+U", 0, A_SWAP);
+	mi_add(2, T(184, "Panels off"), "Ctrl+O", 0, A_AWAY);
+	mi_add(3, T(185, "Hidden files"), "Ctrl+H", hidden, A_HIDDEN);
+	mi_add(3, T(186, "Remember the panels' folders"), "", CF.remember, A_REMEMBER);
+}
+static int um_default_text(char *b, size_t n)
+{
+	char hdr[600];
+	snprintf(hdr, sizeof hdr, "%s\n%s\n%s\n%s\n%s\n%s",
+		T(189, "# The user menu of Malvina Commander (F2)."),
+		T(190, "# A line from its first column is an item: its key, a space, its title."),
+		T(191, "# The lines indented below it: its commands for sh, in the panel's folder."),
+		T(192, "#   %f the file under the cursor     %d the panel's folder"),
+		T(193, "#   %s the selected (or the cursor's)   %D the other panel's folder"),
+		T(194, "#   %% the sign itself; what goes in is quoted for sh"));
+	const char *t[UM_NDEF + 1] = { hdr, T(195, "Last 20 lines"), T(196, "Page by page"), T(200, "Lines, words, bytes"),
+		T(201, "Run in Lua"), T(202, "Run as sh"), T(203, "Space on the volumes"), T(204, "A copy beside it: .bak") };
+	return um_default(b, n, t);
+}
+static void um_open(void)
+{
+	static char b[8192];                    /* more of mc.menu: not read */
+	int32_t fd = mv_open(MC_MENU, MV_O_RDONLY, 0), n = fd < 0 ? fd : mv_read(fd, b, sizeof b - 1);
+	if (fd >= 0) mv_close(fd);
+	if (n >= 0) b[n] = 0;
+	else if (um_default_text(b, sizeof b) < 0) b[0] = 0;
+	um_parse(&U, b);
+	um_on = 1;
+}
+static void menu_file_edit(void)        /* mc.menu in edit; no file yet: the default menu written first */
+{
+	struct mv_stat st = { .size = sizeof st };
+	if (mv_stat(MC_MENU, &st) < 0) {
+		static char b[4096];
+		int n = um_default_text(b, sizeof b);
+		mv_mkdir(SETTINGS, 0755);
+		int32_t fd = n < 0 ? -1 : mv_open(MC_MENU, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+		if (fd >= 0) { mv_write(fd, b, (uint32_t)n); mv_close(fd); }
+	}
+	const char *a[] = { EDIT, MC_MENU, 0 };
+	run_argv(a, pan[act].path, 0);
+}
+static void um_run(int i)               /* the item's commands: %-s put in, sh -c in the panel's folder */
+{
+	struct panel *p = &pan[act];
+	const char *f = p->cur >= 0 && p->cur < p->n ? nm(p, &p->e[p->cur]) : 0;
+	int ns = 0;
+	for (int32_t k = 0; k < p->n; k++) ns += p->e[k].sel;
+	const char **sel = ns ? malloc((size_t)ns * sizeof *sel) : 0;
+	if (ns && !sel) ns = 0;
+	ns = 0;
+	for (int32_t k = 0; sel && k < p->n; k++) if (p->e[k].sel) sel[ns++] = nm(p, &p->e[k]);
+	struct um_ctx c = { f, p->path, pan[!act].path, sel, ns };
+	static char line[2048];
+	int r = um_expand(U.e[i].cmd, &c, line, sizeof line);
+	free(sel);
+	if (r < 0) {
+		dlg_init(&G, T(94, "Error"), 46);
+		dlg_text(&G, U.e[i].title, 0, 0);
+		dlg_text(&G, T(205, "the command is too long"), 1, SC_BOLD);
+		dlg_buttons(&G, "OK", 0, 0, 0);
+		dk = D_ERR;
+		return;
+	}
+	const char *argv[] = { SH, "-c", line, 0 };
+	run_argv(argv, p->path, line);
+}
+static void um_keyed(uint32_t k)
+{
+	if (k == K_F4) { um_on = 0; menu_file_edit(); return; }
+	int a = um_key(&U, k);
+	if (a == MENU_CLOSED) um_on = 0;
+	else if (a >= 0) { um_on = 0; um_run(a); }
+}
+static void act_do(int a)
+{
+	struct panel *p = &pan[act];
+	if (a >= A_SORT && a < A_VOL) { struct panel *q = &pan[(a - A_SORT) / 4]; q->sort = (a - A_SORT) % 4; load(q, 0); return; }
+	if (a == A_VOL || a == A_VOL + 1) { vol_open(a - A_VOL); return; }
+	if (a == A_REREAD || a == A_REREAD + 1) { load(&pan[a - A_REREAD], 0); return; }
+	switch (a) {
+	case A_VIEW: view_ent(); break;
+	case A_EDIT: edit_ent(); break;
+	case A_COPY: op_copy(0); break;
+	case A_MOVE: op_copy(1); break;
+	case A_MKDIR: op_mkdir(); break;
+	case A_TRASH: op_delete(0); break;
+	case A_DELETE: op_delete(1); break;
+	case A_SELALL: select_all(p, '+'); break;
+	case A_UNSEL: select_all(p, '-'); break;
+	case A_INVERT: select_all(p, '*'); break;
+	case A_USER: um_open(); break;
+	case A_USEREDIT: menu_file_edit(); break;
+	case A_SWAP: { struct panel t = pan[0]; pan[0] = pan[1]; pan[1] = t; act ^= 1; break; }
+	case A_AWAY: panels_away(); break;
+	case A_HIDDEN: hidden = !hidden; load(&pan[0], 0); load(&pan[1], 0); break;
+	case A_REMEMBER: CF.remember = !CF.remember; break;
+	}
+}
+static void cfg_load(void)              /* before the panels are read: the sorts, the hidden, the folders */
+{
+	char b[2048];
+	cfg_defaults(&CF);
+	int32_t fd = mv_open(MC_CFG, MV_O_RDONLY, 0), n = fd < 0 ? fd : mv_read(fd, b, sizeof b - 1);
+	if (fd >= 0) mv_close(fd);
+	if (n > 0) { b[n] = 0; cfg_parse(&CF, b); }
+	CF0 = CF;
+	hidden = CF.hidden;
+	pan[0].sort = CF.sort[0];
+	pan[1].sort = CF.sort[1];
+}
+static void cfg_save(void)              /* when mc ends: written only if changed; a failure keeps nothing back */
+{
+	for (int i = 0; i < 2; i++) { snprintf(CF.path[i], sizeof CF.path[i], "%s", pan[i].path); CF.sort[i] = pan[i].sort; }
+	CF.hidden = hidden;
+	static char a[2048], b[2048];
+	int na = cfg_format(&CF0, a, sizeof a), nb = cfg_format(&CF, b, sizeof b);
+	if (nb < 0 || (na == nb && !memcmp(a, b, (size_t)nb))) return;
+	mv_mkdir(SETTINGS, 0755);
+	int32_t fd = mv_open(MC_CFG, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	if (fd >= 0) { mv_write(fd, b, (uint32_t)nb); mv_close(fd); }
+}
+
 static void key(void *ctx, uint32_t k)
 {
 	(void)ctx;
@@ -1000,6 +1174,8 @@ static void key(void *ctx, uint32_t k)
 	if (dk) { dlg_keyed(k); return; }
 	if (vv.on) { view_key(k); return; }
 	if (cp_running()) { if (b == K_ESC) { cp_cancel(); job_end(0); } return; }   /* the progress not shown yet */
+	if (M.open >= 0) { int a = menu_key(&M, k); if (a >= 0) act_do(a); return; }
+	if (um_on) { um_keyed(k); return; }
 	if (vol.on) { vol_key(m, b); return; }
 	if (!m && !cmdl.n && b == ' ') b = K_INS;               /* the space: as Ins while the command line is empty */
 	if (!m && !cmdl.n && (b == '+' || b == '-' || b == '*')) { select_all(p, (int)b); return; }
@@ -1011,6 +1187,7 @@ static void key(void *ctx, uint32_t k)
 	case 'h': hidden = !hidden; load(&pan[0], 0); load(&pan[1], 0); return;
 	case 'l': sc_invalidate(&S); return;
 	case 'o': panels_away(); return;
+	case 'u': act_do(A_SWAP); return;
 	case K_F3: case K_F4: case K_F5: case K_F6:
 		p->sort = (int)(b - K_F3);
 		load(p, 0);
@@ -1026,6 +1203,7 @@ static void key(void *ctx, uint32_t k)
 	case K_HOME: p->cur = 0; break;
 	case K_END: move(p, p->n); break;
 	case K_ESC: le_set(&cmdl, "", 0); break;
+	case K_F2: um_open(); break;
 	case K_F3: view_ent(); break;
 	case K_F4: edit_ent(); break;
 	case K_F5: op_copy(0); break;
@@ -1038,6 +1216,7 @@ static void key(void *ctx, uint32_t k)
 		move(p, 1);
 		break;
 	case K_ENTER: if (cmdl.n) run_line(); else open_ent(); break;
+	case K_F9: menu_build(); menu_open(&M, act ? 4 : 0); break;
 	case K_F10: quit = 1; break;
 	}
 }
@@ -1052,10 +1231,13 @@ int main(int argc, char **argv)
 	tty_size(&c, &r);
 	sc_init(&S, c, r, out, 0);
 	kd_init(&D);
+	M.open = -1;
+	cfg_load();
 	char cwd[FPATH];
 	if (mv_getcwd(cwd, sizeof cwd) <= 0) snprintf(cwd, sizeof cwd, "/disk");
-	go_dir(&pan[0], argc > 1 ? argv[1] : cwd, 0);
-	go_dir(&pan[1], argc > 2 ? argv[2] : pan[0].path, 0);
+	int mem = argc < 2 && CF.remember;      /* the folders from the command line first, then mc.cfg's */
+	go_dir(&pan[0], argc > 1 ? argv[1] : mem && CF.path[0][0] ? CF.path[0] : cwd, 0);
+	go_dir(&pan[1], argc > 2 ? argv[2] : mem && CF.path[1][0] ? CF.path[1] : pan[0].path, 0);
 	cost_file = mv_getenv("MC_COST");
 	if ((watch = mv_port_create(0))) mv_volume_watch(watch, WATCH_TYPE);
 	screen_on();
@@ -1095,6 +1277,7 @@ int main(int argc, char **argv)
 	}
 	if (cp_running()) cp_cancel();
 	view_close();
+	cfg_save();
 	if (watch) { mv_volume_watch(0, 0); mv_port_delete(watch); }
 	screen_off();
 	return 0;
