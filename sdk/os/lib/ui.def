@@ -37,3 +37,7 @@ include "os/ui_types.h"
 # --- OS-API 61 с: several rows selected (MV_UI_MULTI); value stays the cursor row
 21 int32_t mv_ui_marked(mv_ui_t *u, int32_t id, int32_t *rows, uint32_t max)  # the selected rows of a list / table / grid, ascending; their count (may be > max: cut); without MV_UI_MULTI the value's row
 22 mv_err_t mv_ui_mark(mv_ui_t *u, int32_t id, int32_t row, int32_t on)  # a row selected / not (-1: all); without MV_UI_MULTI as mv_ui_set
+
+# --- OS-API 70 (Б1.2): the file dialog - its own window, answered by MV_UI_ANSWER (0 chosen, 1 cancelled); the parent stays usable
+23 int32_t mv_ui_file(mv_ui_t *u, const struct mv_ui_file *f)  # its id, MV_EBUSY: one is open already
+24 int32_t mv_ui_file_path(mv_ui_t *u, char *buf, uint32_t size)  # the last answer's path: its length (may be >= size: cut, zero-ended), MV_ENOENT: cancelled

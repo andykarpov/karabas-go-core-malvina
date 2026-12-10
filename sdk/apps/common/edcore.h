@@ -55,4 +55,8 @@ int ed_redo(struct ed *e);
 int ed_find(struct ed *e, const char *what, int fold);   /* from after the cursor, round the end; found: selected, 1 */
 void ed_goto(struct ed *e, int32_t line);               /* from 1 */
 void ed_view(struct ed *e, int32_t w, int32_t h);       /* top / left moved: the cursor in a w x h view */
+/* Б1.2 (Notepad): w at byte x of line y (its end in *end): 1; the match before the selection's start (the cursor), round
+ * the start: selected, 1 */
+int ed_match(const struct ed *e, int32_t y, int32_t x, const char *w, int fold, int32_t *end);
+int ed_find_back(struct ed *e, const char *w, int fold);
 #endif

@@ -571,3 +571,31 @@ int ed_key(struct ed *e, uint32_t k, int32_t h)
 	step_end(e, &b);
 	return r;
 }
+
+/* ---------------------------------------------------------------- Б1.2: Notepad's search */
+int ed_match(const struct ed *e, int32_t y, int32_t x, const char *w, int f, int32_t *end)
+{
+	int32_t wn = (int32_t)strlen(w);
+	return wn && y >= 0 && y < e->nl && x >= 0 && x <= e->l[y].n && match(e->l[y].s, e->l[y].n, x, w, wn, f, end);
+}
+int ed_find_back(struct ed *e, const char *w, int f)
+{
+	int32_t wn = (int32_t)strlen(w), end, sy = e->y, sx = e->x, y1, x1, y2, x2;
+	if (!wn) return 0;
+	if (ed_sel(e, &y1, &x1, &y2, &x2)) { sy = y1; sx = x1; }
+	for (int32_t k = 0; k <= e->nl; k++) {
+		int32_t y = ((sy - k) % e->nl + e->nl) % e->nl, best = -1, bend = 0;
+		const struct ed_line *l = &e->l[y];
+		for (int32_t x = 0; x < l->n; x = next_x(e, y, x)) {
+			if (k == 0 && x >= sx) break;           /* the start's line: before it */
+			if (k == e->nl && x < sx) continue;     /* round: the start's line after it */
+			if (match(l->s, l->n, x, w, wn, f, &end)) { best = x; bend = end; }
+		}
+		if (best >= 0) {
+			e->ay = y; e->ax = best; e->y = y; e->x = bend; e->mark = 0; e->kept = 0;
+			e->want = ed_col(e, y, bend);
+			return 1;
+		}
+	}
+	return 0;
+}
