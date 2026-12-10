@@ -313,6 +313,37 @@ int32_t k_init_task(void *arg)
 	mv_signal(c, MV_SIG_BREAK);
 	check("tail -f: Ctrl+C", ends(c, 1000000), 130);
 	check_s("  tail -f: what came after", finish(-1), "Gamma\ndelta\n");
+	/* О9.6а part 2: sort, uniq, cut, tr, tee, seq, env, which, xargs */
+	t1("sort g/a.txt; sort -f -r g/a.txt", "Gamma\nalpha\nbeta\ndelta\nGamma\ndelta\nbeta\nalpha\n", 0);
+	t0 = mv_time_us();
+	t1("sort -rn big.txt | head -n 2", "20000\n19999\n", 0);
+	say("cost: sort -rn of 20000 lines (106 KB) on FAT: %lu ms\n", (unsigned long)((mv_time_us() - t0) / 1000));
+	t1("seq 3 | xargs -I @ echo a | uniq -c", "      3 a\n", 0);
+	t1("cut -c 1-2 g/Мир.txt; echo мир | tr а-я А-Я; echo a:b:c | cut -d : -f 2-", "ми\nМИ\nМИР\nb:c\n", 0);
+	t1("echo x | tee /ram/t1 && cat /ram/t1 && rm /ram/t1", "x\nx\n", 0);
+	t1("seq 0.5 0.25 1", "0.50\n0.75\n1.00\n", 0);
+	t1("env -i A=1 B=2; export Q=7; env | grep ^Q=", "A=1\nB=2\nQ=7\n", 0);
+	t1("env -i X=5 sh -c 'echo $X $PATH'", "5 /disk/System/Bin:.\n", 0);
+	t1("which ls sh; which nosuch; echo $?", BIN "ls.mvx\n" BIN "sh.mvx\n1\n", 0);
+	t1("seq 4 | xargs echo; seq 3 | xargs -I @ echo [@]", "1 2 3 4\n[1]\n[2]\n[3]\n", 0);
+	t1("echo a | xargs false; echo $?; echo a | xargs nosuch; echo $?", "123\nxargs: nosuch: not found\n127\n", 0);
+	{                                       /* Ctrl+C to xargs: on to its sleep, both end */
+		int32_t f = mv_open("/ram/x5", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+		mv_write(f, "5\n", 2);
+		mv_close(f);
+		int32_t in = mv_open("/ram/x5", MV_O_RDONLY, 0);
+		const char *xav[] = { "xargs", "sleep", 0 };
+		c = start(BIN "xargs.mvx", xav, in);
+		mv_close(in);
+		mv_sleep_us(400000);
+		check("  xargs sleep 5 running", find_task("sleep") != 0, 1);
+		mv_signal(c, MV_SIG_BREAK);
+		t0 = mv_time_us();
+		check("xargs sleep: Ctrl+C on to sleep, 130", ends(c, 1000000), 130);
+		check("  in under 0.5 s, sleep gone", mv_time_us() - t0 < 500000 && !find_task("sleep"), 1);
+		finish(-1);
+		mv_unlink("/ram/x5");
+	}
 
 	mv_sleep_us(100000);
 	check("memory back after all", (long)m0 - (long)sram_free(), 0);

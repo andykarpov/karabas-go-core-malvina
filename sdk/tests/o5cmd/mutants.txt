@@ -5,7 +5,7 @@ cat.c|s/if (fd < 0) { bad = 1; continue; }/if (fd < 0) { continue; }/|cat: a mis
 cmd.c|s/for (const char \*s = p; \*s; s++) if (\*s == '\/' \&\& s\[1\]) b = s + 1;/for (const char *s = p; *s; s++) if (*s == '\/') b = s + 1;/|path_base: a trailing '/' gives an empty name
 cmd.c|s/exit(fd == 1 \&\& e == EPIPE ? 0 : 1);/exit(1);/|out: the reader gone is an error code
 cmd.c|s/if (!(na == 1 \&\& a\[0\] == '\/')) p\[k++\] = '\/';/p[k++] = '\/'; p[k++] = '\/';/|path_join: a double '/'
-cmd.c|s/if (l->end) { l->len = l->n; break; }/if (l->end) { l->len = 0; break; }/|lines: the last line without a new line lost
+cmd.c|s/if (l->end) { l->len = l->n - l->at; break; }/if (l->end) { l->len = 0; break; }/|lines: the last line without a new line lost
 cmd.c|s/if (s\[1\] == ':') {/if (0) {/|options: values not taken
 cmd.c|s/if (!strcmp(a, "--")) { i++; break; }/if (!strcmp(a, "--")) break;/|options: -- an operand
 cmd.c|s/else if (len == 2 \&\& s\[0\] == '.' \&\& s\[1\] == '.') {/else if (0) {/|path_abs: .. kept
@@ -59,3 +59,38 @@ rmdir.c|s/while (on\['p'\]) {/while (0) {/|rmdir -p: the parents stay
 basename.c|s/if (s < n \&\& /if (s <= n \&\& /|basename: the whole name cut as its suffix
 dirname.c|s/	while (n > 1 \&\& p\[n - 1\] == '\/') n--;           \/\* the '\/' before it \*\//	(void)0;/|dirname: the '/' kept
 sleep.c|s/long long us = (long long)(s \* 1e6 + 0.5);/long long us = (long long)s * 1000000;/|sleep: the fraction lost
+sort.c|s/if (c \|\| uniq \|\| (!num \&\& !fold \&\& !kf)) return c;/return c;/|sort: no last resort by the whole line
+sort.c|s/return a->neg ? -c : c;/return c;/|sort -n: negatives the other way
+sort.c|s/if (!x->il \&\& !x->fl) x->neg = 0;/(void)0;/|sort -n: -0 below 0
+sort.c|s/if (sep < 0) while (a < b \&\& blank(\*a)) a++;/(void)0;/|sort -k: blanks before the field counted
+sort.c|s/t\[k++\] = cmp(a\[j\], a\[i\]) < 0 ? a\[j++\] : a\[i++\];/t[k++] = cmp(a[j], a[i]) <= 0 ? a[j++] : a[i++];/|sort: not stable
+cmd.c|s/			l->at = 0;/			(void)0;/|lines: moved back, its start not
+uniq.c|s/if (!cnt || (od \&\& cnt < 2) || (ou \&\& cnt > 1)) return;/if (!cnt) return;/|uniq: -d -u ignored
+uniq.c|s/ks = k;/(void)0;/|uniq -i: case counted
+cut.c|s/if (!memchr(s, d, n)) { if (!on\['s'\])/if (!memchr(s, d, n)) { if (1)/|cut -s ignored
+cut.c|s/while (q < n \&\& ((unsigned char)s\[q\] \& 0xC0) == 0x80) q++;/(void)0;/|cut -c: bytes
+cut.c|s/if (\*s != '-') { a = strtol(s, \&e, 10); if (e == s || a < 1) return 0; s = e; b = a; }/if (*s != '-') { a = strtol(s, \&e, 10); if (e == s || a < 0) return 0; s = e; b = a; }/|cut: field 0 taken
+tr.c|s/c = comp ? S2.c\[S2.n - 1\] : S2.c\[at < S2.n ? at : S2.n - 1\];/c = comp ? S2.c[S2.n - 1] : S2.c[at < S2.n ? at : 0];/|tr: SET2 shorter takes its first
+tr.c|s/for (cp_t c = 0x430; c <= 0x44F; c++) ok \&= add(s, c); ok \&= add(s, 0x451); }/for (cp_t c = 0x430; c <= 0x44F; c++) ok \&= add(s, c); }/|tr: [:lower:] without ё
+tr.c|s/if (ins \&\& c == last) continue;/if (0) continue;/|tr -s ignored
+tr.c|s/int in1 = comp ? at < 0 : at >= 0;/int in1 = at >= 0;/|tr -c ignored
+tr.c|s/v = v \* 8 + (cp_t)/v = v * 10 + (cp_t)/|tr: octal as decimal
+tee.c|s/(on\['a'\] ? O_APPEND : O_TRUNC)/O_TRUNC/|tee -a truncates
+tee.c|s/if (f < 0) { bad |= err(argv\[k\], errno); continue; }/if (f < 0) { err(argv[k], errno); continue; }/|tee: a bad file not in the code
+seq.c|s/if (d\[2\] > dec) dec = d\[2\];/(void)0;/|seq: LAST's decimals not counted
+seq.c|s/v\[1\] > 0 ? x <= v\[2\] : x >= v\[2\]/x <= v[2]/|seq: down never counted
+seq.c|s/if (n == 2) at\[0\] = 0, at\[1\] = -1, at\[2\] = 1;/if (n == 2) at[0] = -1, at[1] = 0, at[2] = 1;/|seq: two numbers as STEP LAST
+env.c|s/	if (!clear) for/	if (1) for/|env -i keeps ours
+env.c|s/		drop(nmv, strlen(nmv));/		(void)nmv;/|env -u ignored
+env.c|s/	drop(s, (size_t)(strchr(s, '=') - s));/	(void)0;/|env: a NAME twice
+cmd.c|s/		if (l) {/		if (0) {/|which: PATH not looked through
+cmd.c|s/if (!cmd_which(argv\[0\], path, sizeof path)) { errs(argv\[0\], "not found"); return 127; }/if (!cmd_which(argv[0], path, sizeof path)) { errs(argv[0], "not found"); return 1; }/|cmd_run: not found as 1
+cmd.c|s/if (envp) environ = (char \*\*)envp;/(void)envp;/|cmd_run: the environment not given
+which.c|s/else bad = 1;/else (void)0;/|which: none found still 0
+xargs.c|s/if (c) status = 123;/(void)c;/|xargs: a failed run not in the code
+xargs.c|s/if (ac > base \&\& (ac - base >= max || bytes + wn + 1 > MAXBYTES)) run();/if (ac > base \&\& (bytes + wn + 1 > MAXBYTES)) run();/|xargs -n ignored
+xargs.c|s/if (c == '\\\\') { c = get(); if (c < 0) break; }/(void)0;/|xargs: backslash not quoting
+xargs.c|s/if (q) { if (c == q) q = 0; else put(c); continue; }/if (q) { if (c == q) q = 0; else if (c == ' ') break; else put(c); continue; }/|xargs: blanks inside quotes split
+xargs.c|s/if (!wn) continue;                      \/\* a blank line: nothing run \*\//(void)0;/|xargs -I: a blank line run
+xargs.c|s/	if (ac > base) run();$/	run();/|xargs: run on an empty input
+sort.c|s/while (fe > f \&\& fe\[-1\] == '0') fe--;/(void)0;/|sort -n: zeros after the fraction counted

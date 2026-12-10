@@ -55,4 +55,11 @@ int term_cols(int fd);                          /* the columns of the terminal o
 void u8_fold(char *s, size_t n);               /* to lower case in place: A-Z, Cyrillic А-Я Ё Ѐ-Џ (same lengths in UTF-8) */
 size_t u8_cols(const char *s);                  /* characters of a UTF-8 text (each one column) */
 void *xmalloc(size_t n);                        /* out of memory: a message, exit 1 */
+
+/* О9.6а: programs. The file for a name as sh takes it: with '/' the name; else each directory of PATH, the name,
+ * then (on Malvina) with .mvx. cmd_run: runs argv (envp NULL: ours) on our 0-2, waits; Ctrl+C passed on; its exit
+ * code, 127 not found, 126 not run (a message). cmd_environ: "NAME=value"..., NULL-ended. */
+int cmd_which(const char *name, char *out, size_t n);   /* 1 found */
+int cmd_run(char *const *argv, char *const *envp);
+char *const *cmd_environ(void);
 #endif

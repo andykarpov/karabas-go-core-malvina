@@ -13,6 +13,8 @@
 #include "dos.h"
 #else
 #include <sys/ioctl.h>
+#include <sys/wait.h>
+extern char **environ;
 #endif
 
 const char *cmd_name = "cmd";
@@ -190,18 +192,25 @@ void lines_open(struct lines *l, int fd)
 {
 	memset(l, 0, sizeof *l);
 	l->fd = fd;
-	l->cap = 1024;
+	l->cap = 4096;
 	l->buf = xmalloc(l->cap);
 }
 ssize_t lines_next(struct lines *l, char **line)
 {
-	/* drop the line given last time */
-	if (l->len) { memmove(l->buf, l->buf + l->len, l->n - l->len); l->n -= l->len; l->len = 0; }
-	size_t from = 0;
+	/* the line given last time passed over: no move per line (on the 68000 that was most of the time of head);
+	 * what is left is moved to the start only when the buffer must take more */
+	l->at += l->len;
+	l->len = 0;
+	size_t from = l->at;
 	for (;;) {
 		char *nl = memchr(l->buf + from, '\n', l->n - from);
-		if (nl) { l->len = (size_t)(nl - l->buf) + 1; break; }
-		if (l->end) { l->len = l->n; break; }
+		if (nl) { l->len = (size_t)(nl - (l->buf + l->at)) + 1; break; }
+		if (l->end) { l->len = l->n - l->at; break; }
+		if (l->at) {
+			memmove(l->buf, l->buf + l->at, l->n - l->at);
+			l->n -= l->at;
+			l->at = 0;
+		}
 		from = l->n;
 		if (l->n + 1 >= l->cap) {          /* a byte always free past the data: a caller may put a 0 after a line */
 			char *b = realloc(l->buf, l->cap * 2);
@@ -214,7 +223,7 @@ ssize_t lines_next(struct lines *l, char **line)
 		if (r == 0) l->end = 1;
 		l->n += (size_t)r;
 	}
-	*line = l->buf;
+	*line = l->buf + l->at;
 	return (ssize_t)l->len;
 }
 void lines_close(struct lines *l) { free(l->buf); l->buf = 0; }
@@ -309,4 +318,80 @@ void u8_fold(char *s, size_t n)
 			i++;
 		}
 	}
+}
+
+/* ---- О9.6а: programs */
+static int is_prog(const char *p)
+{
+	struct stat st;
+	if (stat(p, &st) != 0 || !S_ISREG(st.st_mode)) return 0;
+#ifdef __MALVINA_OS
+	return 1;
+#else
+	return access(p, X_OK) == 0;
+#endif
+}
+int cmd_which(const char *name, char *out, size_t n)
+{
+	if (!*name) return 0;
+	if (strchr(name, '/')) { snprintf(out, n, "%s", name); return is_prog(out); }
+	const char *path = getenv("PATH");
+#ifdef __MALVINA_OS
+	if (!path) path = "/disk/System/Bin:.";
+#else
+	if (!path) path = "/usr/bin:/bin";
+#endif
+	for (const char *p = path; *p; ) {
+		const char *e = strchr(p, ':');
+		int l = (int)(e ? (size_t)(e - p) : strlen(p));
+		if (l) {
+			snprintf(out, n, "%.*s/%s", l, p, name);
+			if (is_prog(out)) return 1;
+#ifdef __MALVINA_OS
+			snprintf(out, n, "%.*s/%s.mvx", l, p, name);
+			if (is_prog(out)) return 1;
+#endif
+		}
+		p += l + (e ? 1 : 0);
+	}
+	return 0;
+}
+char *const *cmd_environ(void)
+{
+#ifdef __MALVINA_OS
+	return (char *const *)mv_environ();
+#else
+	return environ;
+#endif
+}
+int cmd_run(char *const *argv, char *const *envp)
+{
+	char path[1024];
+	out_flush();
+	if (!cmd_which(argv[0], path, sizeof path)) { errs(argv[0], "not found"); return 127; }
+#ifdef __MALVINA_OS
+	struct mv_exec x = { sizeof x, path, (const char *const *)argv, (const char *const *)envp, 0, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
+	mv_tid_t t = mv_exec(&x);
+	if (t < 0) { errs(argv[0], t == MV_ENOENT ? "not found" : "cannot run"); return t == MV_ENOENT ? 127 : 126; }
+	int32_t code = 0, r;
+	int broke = 0;
+	while ((r = mv_proc_wait(t, &code, 50000)) != t) {
+		/* Ctrl+C (the wait ends with MV_EINTR, or it came between): to the child, it decides */
+		if (r == MV_EINTR || (r == MV_ETIMEDOUT && mv_signal_check(MV_SIG_BREAK))) { broke = 1; mv_signal(t, MV_SIG_BREAK); continue; }
+		if (r != MV_ETIMEDOUT) return 126;
+	}
+	if (code < 0 || code > 255) return code < 0 && broke ? 130 : 128 + (code & 0x7F);   /* as sh (wait_fg) */
+	return (int)code;
+#else
+	pid_t p = fork();
+	if (p < 0) { err(argv[0], errno); return 126; }
+	if (!p) {
+		if (envp) environ = (char **)envp;
+		execv(path, argv);
+		_exit(126);
+	}
+	int st = 0;
+	while (waitpid(p, &st, 0) < 0 && errno == EINTR) ;
+	return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
+#endif
 }
