@@ -36,3 +36,4 @@
 36 func mv_err_t mv_tty_get(int32_t fd, struct mv_tty *t)
 37 func mv_err_t mv_tty_set(int32_t fd, const struct mv_tty *t)
 38 func int32_t mv_isatty(int32_t fd)
+39 func const char *const *mv_environ(void)

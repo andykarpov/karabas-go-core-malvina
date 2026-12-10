@@ -137,7 +137,7 @@ int32_t k_init_task(void *arg)
 	int32_t code;
 	char want[200];
 	const uint32_t *dos = (const uint32_t *)__lib_table_dos;
-	check("dos: slots of the table", dos[0], 38);
+	check("dos: slots of the table", dos[0], 39);
 	check("dos: mv_exec / proc_wait / getenv / setenv / args there", dos[29] && dos[30] && dos[31] && dos[32] && dos[33], 1);
 	check("dos: every slot has a function (the later ones answer MV_ENOSYS)", dos[11] && dos[28] && dos[34] && dos[37], 1);
 	check("  mv_pipe (О5.1) by its slot: NULL MV_EFAULT", ((mv_err_t (*)(int32_t *))dos[34])(0), MV_EFAULT);
