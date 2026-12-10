@@ -11,13 +11,14 @@
 # О8: + /System/Boot.mvp (the boot screen) and /System/Wallpaper.mvp.
 # О9.7: + /System/Bin/mc.mvx and edit.mvx (Malvina Commander from the shell, its F4 editor) and /Programs/Commander.mvx
 # (the terminal running mc, icon o97-commander.png A; pinned after Terminal).
+# Б1.1: + /Programs/Calculator.mvx («Калькулятор»; in the sign's menu, not pinned).
 # -> build/o6board/
 set -e
 SDK=$(cd "$(dirname "$0")/../.." && pwd)
 B=$(cd "$SDK/../build" && pwd)
 OUT=$B/o6board
 EMU=$SDK/../src/emu/build/malvina-emu
-make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" "$B/sdk/o4/settings.mvx" "$B/sdk/o4/view.mvx" "$B/sdk/o4/play.mvx" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" "$B/o5term/commander.mvx" >/dev/null
+make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" "$B/sdk/o4/settings.mvx" "$B/sdk/o4/view.mvx" "$B/sdk/o4/play.mvx" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" "$B/o5term/commander.mvx" "$B/sdk/o4/calc.mvx" >/dev/null
 export MTOOLS_SKIP_CHECK=1
 img=$OUT/malvina_o6demo.img
 rm -f -- "$img"
@@ -33,6 +34,7 @@ mcopy -i "$img" "$B/sdk/o4/settings.mvx" ::Programs/Settings.mvx   # О6.3 «Н�
 mcopy -i "$img" "$B/sdk/o4/view.mvx" ::Programs/View.mvx           # О7.3 «Просмотр»
 mcopy -i "$img" "$B/sdk/o4/play.mvx" ::Programs/Play.mvx           # О7.4 «Проигрыватель»
 mcopy -i "$img" "$B/o5term/commander.mvx" ::Programs/Commander.mvx # О9.7 «Commander» (the terminal with mc)
+mcopy -i "$img" "$B/sdk/o4/calc.mvx" ::Programs/Calculator.mvx     # Б1.1 «Калькулятор»
 mcopy -i "$img" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" ::System/Bin/  # О9.7 mc and its editor, for the shell too
 mcopy -i "$img" "$SDK/os/locale/keymaps/UA.kmap" ::System/Keymaps/   # О6.3 (RU: in o5term's disk)
 mcopy -i "$img" "$SDK/os/pics/Boot.mvp" ::System/Boot.mvp           # О8: the boot screen (the boot ROM, then wm)
