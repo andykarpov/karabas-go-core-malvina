@@ -98,7 +98,7 @@ check: all $(EMU)
 # each test through tests/skiprun.py (skipped when its inputs did not change since its last green run; CHECK_FORCE=1
 # runs all); its prerequisites first, by this make (checkdeps.mk: run-<test> needs what <test> needs)
 ifndef CHECK_DEPS_GEN
-$(B)/checkdeps.mk: Makefile tests/checkdeps.py
+$(B)/checkdeps.mk: Makefile tests/checkdeps.py $(wildcard tests/*/ tests/*/*/)   # dirs: a file added / removed changes $(wildcard)
 	@mkdir -p $(B) && python3 tests/checkdeps.py $@ $(MAKE) $(CHECK_TESTS)
 -include $(B)/checkdeps.mk
 else

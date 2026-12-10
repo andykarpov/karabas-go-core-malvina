@@ -161,6 +161,8 @@ int main(void)
 	ed_find_back(&e, "стр", 1);
 	check("back round: the last (line 2 byte 6)", e.ay * 100 + e.ax, 206);
 	check("back: not there", ed_find_back(&e, "xyz", 1), 0);
+	e.y = 0; e.x = 1; e.ay = -1;            /* the only "Стр" after the cursor on its own line: found round */
+	check("back round to the start's line, after it", ed_find_back(&e, "Стр", 0) * 1000 + e.ay * 100 + e.ax, 1007);
 	check("match at line 1 byte 7", ed_match(&e, 1, 7, "СТР", 1, &x), 1);
 	check("  its end", x, 13);
 	check("no match there by case", ed_match(&e, 1, 7, "СТР", 0, &x), 0);
@@ -188,8 +190,8 @@ int main(void)
 	nc_replace_all(&e, "a", "cc", 0);
 	check("replace all keeps CR LF", (long)strcmp(text(&e), "cc\r\nb cc\r\n"), 0);
 	e.y = 1; e.x = 3;
-	load(&e, "aXa\naXa");
-	e.y = 1; e.x = 3;
+	load(&e, "aXa\naXab");
+	e.y = 1; e.x = 3;                       /* before b: not at the end (the end would hide a wrong place) */
 	nc_replace_all(&e, "X", "YYY", 0);
 	check("replace all: the cursor after a longer one moves on", e.x, 5);
 	ed_free(&e);

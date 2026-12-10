@@ -3,7 +3,7 @@
  * Started with заметки.txt: «перенос строк по словам» selected by the mouse (n1, sketch A); F10: «Файл» (n2, B),
  * → «Правка» (n3, C), → «Вид»: wrap off, the menu again (n4, D); wrap on; «стр» selected, Ctrl+H: the bar, «строк»
  * pasted into Заменить, F3 (n5, E); Ctrl+O: the file dialog in Documents (n6, F), readme.txt opened by the keys;
- * Ctrl+N, "hello" typed, Ctrl+Shift+S: Save as (n7, G), "hello" over its name, Enter: hello.txt written; Save as
+ * Ctrl+N, "hello" typed, Ctrl+Shift+S: Save as (n7, G), a bare "hello" over its name, Enter: hello.txt written; Save as
  * readme.txt: «Заменить?», Esc: not written; a change, Ctrl+W: the question (n8, H), «Сохранить»: written, the
  * program ends, notepad.cfg written. Again with long.txt: its cost, Ctrl+End, the status (n9). Replace all, undo.
  * Frames (the screen's without the clock): notecheck.py against ref/ (NOTESHOT x y w h); notepad.cfg (NOTECFG lines) against ref/notepad.cfg. */
@@ -91,9 +91,9 @@ static void shot(const char *name, int x, int y, int w, int h)
 	say("EMU SHOTS 1 %s\n", name);
 	quiet(400);
 }
-static int titled(const char *t)
+static int titled(const char *t, int n)   /* n windows of that title (a dialog and its alert share it) */
 {
-	for (int k = 0; k < 300; k++) { if (__mv_wm_titled(t)) return 1; quiet(10); }
+	for (int k = 0; k < 300; k++) { if (__mv_wm_titled(t) == n) return 1; quiet(10); }
 	return 0;
 }
 static char got[4000];
@@ -191,13 +191,15 @@ int32_t k_init_task(void *arg)
 	keys("224 225 22 22u 225u 224u");                               /* Ctrl+Shift+S */
 	check("Ctrl+Shift+S: Save as, 620 x 394", win_of("Сохранить как", 620, 394), 1);
 	shot("n7", 0, 0, 700, 600);
-	keys("11 11u 8 8u 15 15u 15 15u 18 18u 40 40u");                /* hello over «Без имени», Enter */
+	keys("225 77 77u 225u");                                        /* Shift+End: all of «Без имени.txt» */
+	keys("11 11u 8 8u 15 15u"); keys("15 15u 18 18u"); keys("40 40u");   /* a bare hello, Enter: the dialog adds .txt
+	                                         * (a window's queue is 16 events: a key is 3 of them, keys in short runs) */
 	check("saved: hello.txt", win_of("hello.txt — Блокнот", 640, 460), 1);
 	check("  its text", !strcmp(read_all("/disk/Documents/hello.txt"), "hello"), 1);
 	keys("224 225 22 22u 225u 224u");                               /* Save as readme.txt: asked over */
 	win_of("Сохранить как", 620, 394);
-	keys("21 21u 8 8u 4 4u 7 7u 16 16u 8 8u 40 40u");               /* readme, Enter */
-	check("  readme: «Заменить?»", titled("Сохранить как"), 1);
+	keys("21 21u 8 8u 4 4u"); keys("7 7u 16 16u 8 8u"); keys("40 40u");   /* readme, Enter */
+	check("  readme: «Заменить?» over the dialog", titled("Сохранить как", 2), 1);
 	keys("41 41u");                                                 /* Esc: no */
 	check("  not replaced", !strcmp(read_all("/disk/Documents/readme.txt"), "Malvina OS\r\nreadme\r\n"), 1);
 	keys("41 41u");                                                 /* Esc: the dialog gone */

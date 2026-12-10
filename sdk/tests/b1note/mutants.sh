@@ -3,14 +3,14 @@
 cmut "a word longer than the row: no cut"        's/if (nc > cols \&\& i > s) break;/if (nc > cols + 1 \&\& i > s) break;/'
 cmut "the spaces past the edge do not hang"      "s/if (l->s\[i\] == ' ') {/if (0) {/"
 cmut "no break after the last space"             "s/if (l->s\[q - 1\] == ' ') return q;/if (0) return q;/"
-cmut "a row's column past it: its end"           's/if (!last \&\& i >= end \&\& end > s) i = prv(l, end);/(void)prv;/'
+cmut "a row's column past it: its end"           's/if (!last \&\& i >= end \&\& end > s) i = prv(l, end);/if (!last \&\& 0) i = prv(l, end);/'
 cmut "a row's start belongs to the row before"   's/n <= x) { s = n; r++; }/n < x) { s = n; r++; }/'
 cmut "Up on the first row stays"                 's/{ e->x = 0; v->want = 0; }/{ v->want = 0; }/'
 cmut "the column not kept by Up / Down"          's/if (v->want < 0) v->want = nc_col(e, e->y, s, e->x);/v->want = 0;/'
-cmut "Shift does not select"                     's/\tif (sel) { if (e->ay < 0 || e->kept)/\tif (0) { if (e->ay < 0 || e->kept)/'
+cmut "Shift does not select"                     's/\tif (sel) { if (e->ay < 0 || e->kept)/\tif (sel \&\& 0) { if (e->ay < 0 || e->kept)/'
 cmut "the view not down to the cursor"           's/if (before(v->tl, v->tr, y, q)) { v->tl = y; v->tr = q; }/(void)q;/'
 cmut "no wrap: the cursor one column out"        's/v->left = c - vcols + 1;/v->left = c - vcols;/'
-cmut "any case: the first byte one case"         's/\tif (!fold) return f;/\treturn f;/'
+cmut "any case: the first byte one case"         's/\tif (!fold) return f;/\tif (fold || !fold) return f;/'
 cmut "any case: no upper Cyrillic"               's/else if (c >= 0x430 \&\& c <= 0x44F) put1(\&f, c - 0x20);/else if (0) put1(\&f, c);/'
 cmut "replace: the selection kept"               's/ed_insert(e, r, (int32_t)strlen(r))/ed_insert(e, r, 0)/'
 cmut "replace all: the cursor not moved on"      's/nx += rn - (end - x);/nx += rn;/'
