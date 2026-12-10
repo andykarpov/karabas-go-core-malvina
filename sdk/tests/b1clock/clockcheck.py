@@ -10,7 +10,28 @@ import struct
 import sys
 from PIL import Image
 
-FRAMES = 11
+FRAMES = 13
+
+
+def pcm_of(path):
+    try:
+        b = open(path, 'rb').read()
+    except OSError:
+        return b''
+    at = b.find(b'data')
+    return b[at + 8:] if at >= 0 else b''
+
+
+def loud_share(pcm, a, b):
+    """the share of the ms a..b of the SND output louder than 1/64 of the full scale"""
+    n, loud = 0, 0
+    for ms in range(a, b):
+        if (ms + 1) * 192 > len(pcm):
+            break
+        v = struct.unpack_from('<96h', pcm, ms * 192)
+        n += 1
+        loud += max(abs(x) for x in v) > 512
+    return loud / n if n else -1
 
 
 def heard(path):
@@ -37,7 +58,7 @@ def heard(path):
 def main():
     run, shots, ref, wav = sys.argv[1:5]
     update = '--update' in sys.argv
-    bad, n, cfg = 0, 0, []
+    bad, n, cfg, n_snd = 0, 0, [], [0]
     for line in open(run, errors='replace'):
         if line.startswith('CLOCKCFG '):
             cfg.append(line[9:].rstrip('\n'))
@@ -53,6 +74,15 @@ def main():
         elif not os.path.exists(r) or Image.open(r).convert('RGB').tobytes() != win.tobytes():
             print('clockcheck: frame %s: not as %s' % (name, r))
             bad += 1
+    pcm = pcm_of(wav)
+    for line in open(run, errors='replace'):
+        if line.startswith('CLOCKSND '):
+            what, a, b = line.split()[1], int(line.split()[2]), int(line.split()[3])
+            sh = loud_share(pcm, a, b)
+            if (what == 'loud' and sh < 0.5) or (what == 'quiet' and sh != 0):
+                print('clockcheck: the sound %d..%d ms: %.0f%% loud, wanted %s' % (a, b, sh * 100, what))
+                bad += 1
+            n_snd[0] += 1
     rc = os.path.join(ref, 'clock.cfg')
     text = '\n'.join(cfg) + '\n'
     if update:
@@ -60,15 +90,15 @@ def main():
     elif not os.path.exists(rc) or open(rc).read() != text:
         print('clockcheck: clock.cfg not as %s:\n%s' % (rc, text))
         bad += 1
-    if n != FRAMES or not cfg:
-        print('clockcheck: %d frames, %d lines of clock.cfg' % (n, len(cfg)))
+    if n != FRAMES or not cfg or n_snd[0] != 9:
+        print('clockcheck: %d frames, %d lines of clock.cfg, %d sound windows' % (n, len(cfg), n_snd[0]))
         bad += 1
     ms, zc = heard(wav)
     if ms < 300 or zc > 12:
         print('clockcheck: the timer\'s sound: %d ms heard (300 at least), %.1f sign changes a ms (12 at most)' % (ms, zc))
         bad += 1
     if not bad:
-        print('clockcheck: %d frames and clock.cfg %s; the sound heard %d ms (%.1f sign changes a ms)' % (n, 'written' if update else 'as the references', ms, zc))
+        print('clockcheck: %d frames and clock.cfg %s; %d sound windows as wanted; the sound heard %d ms (%.1f sign changes a ms)' % (n, 'written' if update else 'as the references', n_snd[0], ms, zc))
     return 1 if bad else 0
 
 

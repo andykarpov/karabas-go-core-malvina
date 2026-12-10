@@ -1,12 +1,18 @@
 /* Б1.3 b1clock: Clock.mvx («Часы», sketch docs/sketches/b13-clock.png) on the fonts' disk in Russian; the emulator's
  * clock from 2026-12-10 10:09:30 (--rtc; run.sh's locale.cfg: ru, the zone +03:00, the board's clock local). clock.cfg put in
  * first: the timer set to 0:00:03, the sound Колокольчик.
- *  k1: Часы, analog; Ctrl+2: k2 digital; Ctrl+S: no seconds (k3); F2 the stopwatch: Space, 3 laps by Enter, Space:
- *  k4; F3 the timer's setting (k5); Старт: k6 running (the ring); the end: «Время вышло» (k7), the sound plays;
- *  «Ещё 1 мин»: running 1:00 again; Пауза (k8); Сброс: the setting again; the close button: ended, clock.cfg written
- *  (CLOCKCFG lines against ref/clock.cfg); started again: the timer's tab (k10), F1: digital (k11); Старт, close:
- *  «Таймер идёт. Закрыть?» - Отмена (Esc) keeps it, Enter (Закрыть) ends it.
- * Frames: clockcheck.py against ref/ (cropped by CLOCKSHOT x y w h). */
+ *  k1: Часы, analog (CLOCK_COST: its redraw a second, the cost: line); Ctrl+2: k2 digital; Ctrl+S: no seconds, the menu
+ *  Вид - «24 часа» off (F10, keys): k3 (AM); F2 the stopwatch: Space, 3 laps by Enter, Space: k4; F3 the timer's
+ *  setting (k5); Старт: k6 running (the ring); the end: «Время вышло» (k7), the sound plays and again (repeat);
+ *  «Ещё 1 мин»: silent, running 1:00 again; Пауза (k8, no hint); Сброс: the setting again (k9); repeat off, Старт,
+ *  the window minimised: the end comes still (k12, the whole screen: the dialog, no clock), the sound once; Стоп;
+ *  back from the Dock; repeat on, Старт: the end, Стоп cuts the sound;
+ *  back from the Dock; «25 мин» sets the fields, Слушать plays (k13); the close button: ended, clock.cfg written
+ *  (CLOCKCFG lines against ref/clock.cfg); its sound made Звонок; started again: the timer's tab (k10), Слушать
+ *  plays; F1: digital, 12 h (k11); Старт, close: «Таймер идёт. Закрыть?» - Отмена (Esc) keeps it, Enter (Закрыть)
+ *  ends it.
+ * Frames: clockcheck.py against ref/ (cropped by CLOCKSHOT x y w h); the sound: CLOCKSND loud|quiet from to (ms of
+ * mv_time_us = of the emulator's out.wav). */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -89,14 +95,32 @@ static int titled(const char *t, int n)   /* n windows of that title within 3 s 
 }
 static void at_second(int s)             /* the clock's second s just begun (the frame: not the program's speed) */
 {
-	for (int k = 0; k < 700 && mv_clock() % 60 != s; k++) quiet(20);
+	int k = 0;
+	while (k < 3100 && mv_clock() % 60 != s) { quiet(20); k++; }
+	check("  the clock's second reached (within 62 s)", mv_clock() % 60, s);
 	quiet(500);                         /* the Clock looks at most every 200 ms */
+}
+static long ms(void) { return (long)(mv_time_us() / 1000); }
+static void until(long t) { while (ms() < t) quiet(20); }
+static void loud(long a, long b) { say("CLOCKSND loud %ld %ld\n", a, b); }
+static void silent(long a, long b) { say("CLOCKSND quiet %ld %ld\n", a, b); }
+static void cost(const char *what)
+{
+	char b[24] = "";
+	int32_t fd = -1;                    /* the Clock writes it again each second (truncated first): tried again */
+	for (int k = 0; k < 150 && (fd = mv_open("/disk/clock.cost", MV_O_RDONLY, 0)) < 0; k++) quiet(20);
+	if (fd >= 0) { int32_t n = mv_read(fd, b, sizeof b - 1); mv_close(fd); b[n > 0 ? n : 0] = 0; }
+	long us = 0;
+	sscanf(b, "%ld", &us);
+	say("cost: %s: %ld ms a second (%ld%% of the CPU)\n", what, us / 1000, us / 10000);
+	check("  measured", us > 0, 1);
 }
 static void put(const char *p, const char *s)
 {
 	int32_t fd = mv_open(p, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
 	if (fd >= 0) { mv_write(fd, s, (uint32_t)strlen(s)); mv_close(fd); }
 }
+#define SEC_K11 30                      /* the second of k11: the program started again ~10:10:1x */
 #define CW 338
 #define CH 414
 #define TOP 47
@@ -112,6 +136,7 @@ int32_t k_init_task(void *arg)
 	check("the desktop on", __mv_wm_desktop(1), 0);
 	quiet(100);
 	put("/disk/System/Settings/clock.cfg", "timer = 0 0 3\nsound = 1\n");
+	mv_setenv("CLOCK_COST", "/disk/clock.cost");
 
 	const char *av[] = { "Clock.mvx", 0 };
 	struct mv_exec x = { sizeof x, "/disk/Programs/Clock.mvx", av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
@@ -126,10 +151,13 @@ int32_t k_init_task(void *arg)
 	check("  its name in the language (the top bar): Часы", mvx2_local_name("/disk/Programs/Clock.mvx", nm, sizeof nm) && !strcmp(nm, "Часы"), 1);
 	at_second(40);
 	shot("k1", mx, my, ww, wh);             /* 10:09:40 */
+	cost("the analog clock's redraw");
 	keys("224 31 31u 224u");                /* Ctrl+2: digital */
 	at_second(42);
 	shot("k2", mx, my, ww, wh);
+	cost("the digital clock's redraw");
 	keys("224 22 22u 224u");                /* Ctrl+S: no seconds */
+	keys("67 67u 79 79u 81 81u 81 81u 81 81u 40 40u");   /* F10, Вид, Цифровые, С секундами, 24 часа: off */
 	shot("k3", mx, my, ww, wh);
 	keys("224 22 22u 224u");                /* seconds back */
 
@@ -150,17 +178,57 @@ int32_t k_init_task(void *arg)
 	quiet(500);
 	shot("k6", mx, my, ww, wh);
 	check("the timer's end: «Время вышло» over it (2 windows titled Часы)", titled("Часы", 2), 1);
+	long e1 = ms();
+	loud(e1 + 100, e1 + 1000);
 	quiet(400);
 	int dx = 240, dy = 217;                 /* 318 x 124: wm centres it (the title is the clock's too: not found by it) */
 	shot("k7", dx, dy, 320, 150);
+	until(e1 + 3300);
+	loud(e1 + 2800, e1 + 3250);             /* again after 1.8 s of the chime and 0.7 s */
 	point(dx + 1 + 318 - 112 - 124 + 50, dy + 25 + 124 - 38 + 12, 1);   /* Ещё 1 мин */
 	point(dx + 1 + 318 - 112 - 124 + 50, dy + 25 + 124 - 38 + 12, 0);
+	long m1 = ms();
+	silent(m1 + 200, m1 + 2000);
 	check("«Ещё 1 мин»: the window gone", titled("Часы", 1), 1);
 	quiet(300);
 	click(CW / 2 + 66, TOP + 280 + 12);     /* Пауза */
 	shot("k8", mx, my, ww, wh);
 	click(CW / 2 - 66, TOP + 280 + 12);     /* Сброс */
 	shot("k9", mx, my, ww, wh);
+
+	click(30, TOP + 222 + 8);               /* Повторять: off */
+	click(CW / 2, CH - 46 + 12);            /* Старт (0:00:03) */
+	point(mx + ww - 62, my + 12, 1);        /* minimised */
+	point(mx + ww - 62, my + 12, 0);
+	check("the timer's end while minimised: «Время вышло»", titled("Часы", 2), 1);
+	long e2 = ms();
+	loud(e2 + 100, e2 + 1000);
+	shot("k12", 0, 0, 800, 600);
+	until(e2 + 3200);
+	silent(e2 + 1900, e2 + 3100);           /* the chime 1.5 s, not again (the repeat on: at ~2.2 s) */
+	point(dx + 1 + 318 - 112 + 48, dy + 25 + 124 - 38 + 12, 1);          /* Стоп */
+	point(dx + 1 + 318 - 112 + 48, dy + 25 + 124 - 38 + 12, 0);
+	check("  Стоп: the window gone", titled("Часы", 1), 1);
+	point(380, 578, 1);                     /* the Dock: back */
+	point(380, 578, 0);
+	check("  back from the Dock", win_of("Часы", CW, CH) && wx == mx && wy == my, 1);
+	click(30, TOP + 222 + 8);               /* Повторять: on */
+	click(CW / 2, CH - 46 + 12);            /* Старт (0:00:03) */
+	check("the timer's end again", titled("Часы", 2), 1);
+	long e3 = ms();
+	until(e3 + 700);
+	point(dx + 1 + 318 - 112 + 48, dy + 25 + 124 - 38 + 12, 1);          /* Стоп, the chime still on */
+	point(dx + 1 + 318 - 112 + 48, dy + 25 + 124 - 38 + 12, 0);
+	long st = ms();
+	loud(e3 + 100, e3 + 600);
+	silent(st + 150, st + 2600);            /* cut, not again */
+	check("  Стоп: the window gone", titled("Часы", 1), 1);
+	until(st + 2700);
+	click(24 + 96 + 44, TOP + 136 + 12);    /* «25 мин» */
+	click(232 + 41, TOP + 182 + 12);        /* Слушать */
+	long l1 = ms();
+	loud(l1 + 100, l1 + 600);
+	shot("k13", mx, my, ww, wh);
 
 	point(mx + ww - 1 - 12, my + 12, 1);    /* the window's close button */
 	point(mx + ww - 1 - 12, my + 12, 0);
@@ -177,13 +245,23 @@ int32_t k_init_task(void *arg)
 		say("CLOCKCFG %s\n", p);
 	}
 
+	for (char *p = t; p < t + n; p++) if (!*p) *p = '\n';
+	char *sp = strstr(t, "sound = 1");
+	check("  its sound: Колокольчик", sp != 0, 1);
+	if (sp) sp[8] = '0';                    /* Звонок now */
+	put("/disk/System/Settings/clock.cfg", t);
+
 	app = mv_exec(&x);                      /* again: clock.cfg read (digital, the timer's tab) */
 	check("started again", win_of("Часы", CW, CH), 1);
 	mx = wx; my = wy;
 	quiet(600);
 	shot("k10", mx, my, ww, wh);            /* the timer's tab, as it ended */
+	click(232 + 41, TOP + 182 + 12);        /* Слушать: Звонок */
+	long l2 = ms();
+	loud(l2 + 100, l2 + 600);
+	quiet(800);
 	keys("58 58u");                         /* F1: the clock, digital (clock.cfg) */
-	at_second(50);
+	at_second(SEC_K11);
 	shot("k11", mx, my, ww, wh);
 	keys("60 60u");                         /* F3 */
 	click(CW / 2, CH - 46 + 12);            /* Старт */

@@ -304,7 +304,7 @@ static void draw_timer(void)
 	text_c(os, r13, CW / 2, TOP + 178, sub, C_DIM);
 	show(0, TOP, CW, 270);
 	fill(os, 0, CH - 30, CW, 30, C_PAGE);
-	mv_text(os, r11, 16, CH - 12, T(26, "the window may be minimised: the timer goes on"), -1, C_DIM);
+	if (Tm.state == TM_RUN) mv_text(os, r11, 16, CH - 12, T(26, "the window may be minimised: the timer goes on"), -1, C_DIM);
 	show(0, CH - 30, CW, 30);
 }
 
@@ -493,11 +493,11 @@ static void build(void)
 	static const struct mv_tstr unit[3] = { TS(4, "h"), TS(5, "min"), TS(6, "s") };
 	for (int k = 0; k < 3; k++) {
 		it.min = 0; it.max = k ? 59 : 23;
-		int32_t id = ADD(MV_UI_NUMBER, 24 + k * 100, TOP + 30, 70, 0, 3, 0, k == 0 ? set_h : k == 1 ? set_m : set_s);
+		int32_t id = ADD(MV_UI_NUMBER, 24 + k * 104, TOP + 30, 70, 0, 3, 0, k == 0 ? set_h : k == 1 ? set_m : set_s);
 		if (k == 0) e_nh = id; else if (k == 1) e_nm = id; else e_ns = id;
 		e_idle[n_idle++] = id;
 		it.max = 0;
-		e_idle[n_idle++] = ADD(MV_UI_LABEL, 24 + k * 100 + 74, TOP + 34, 26, 16, 3, TT(unit[k]), 0);
+		e_idle[n_idle++] = ADD(MV_UI_LABEL, 24 + k * 104 + 74, TOP + 34, 28, 16, 3, TT(unit[k]), 0);
 	}
 	e_idle[n_idle++] = ADD(MV_UI_LABEL, 24, TOP + 82, 120, 16, 3, T(7, "Quick:"), 0);
 	static const int qm[5] = { 1, 3, 5, 10, 25 };
@@ -637,6 +637,14 @@ static void request_close(void)
 	}
 	quit = 1;
 }
+static const char *cost_file;          /* CLOCK_COST (the test): the last redraw of the clock's page, us, written there */
+static void cost_put(uint64_t us)
+{
+	char b[24];
+	int n = snprintf(b, sizeof b, "%lu\n", (unsigned long)us);
+	int32_t f = mv_open(cost_file, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	if (f >= 0) { mv_write(f, b, (uint32_t)n); mv_close(f); }
+}
 static int ticks(void)                  /* the due things; 1: something changed on the page */
 {
 	int64_t n = now_us();
@@ -644,7 +652,12 @@ static int ticks(void)                  /* the due things; 1: something changed 
 	snd_feed();
 	if (page == 0) {
 		int64_t t = local_s();
-		if ((secs ? t : t / 60) != shown_s) { draw_clock(); return 1; }
+		if ((secs ? t : t / 60) != shown_s) {
+			uint64_t t0 = mv_time_us();
+			draw_clock();
+			if (cost_file) cost_put(mv_time_us() - t0);
+			return 1;
+		}
 	} else if (page == 1 && S.running) draw_sw_time();
 	else if (page == 2 && Tm.state != TM_IDLE && Tm.state != TM_DONE) {
 		if ((int32_t)((tm_left(&Tm, n) + 999999) / 1000000) != shown_left) draw_timer();
@@ -705,6 +718,7 @@ int main(void)
 {
 	l10n_cat = mv_cat_open("clock");        /* named as its file (mvx2_local_name: the top bar, the menus) */
 	cfg_read();
+	cost_file = mv_getenv("CLOCK_COST");
 	r11 = mv_font_open(0, 11, 0);
 	r13 = mv_font_open(0, 13, 0);
 	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
@@ -759,6 +773,7 @@ int main(void)
 			if (mv_ui_event(u, &e, &a) == 1) ui_act(&a);
 		}
 	}
+	if (Tm.state == TM_IDLE) { set_h = mv_ui_get(u, e_nh); set_m = mv_ui_get(u, e_nm); set_s = mv_ui_get(u, e_ns); }   /* as set */
 	cfg_write();
 	snd_stop();
 	done_close();
