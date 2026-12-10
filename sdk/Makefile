@@ -77,71 +77,44 @@ $(B)/%.mvx: $(B)/%.elf tools/mkmvx.py
 $(EMU):
 	$(MAKE) -C $(ROOT)/src/emu
 
+# О9.8: make check - every test without its mutants (minutes: each step); make mutants - the tests with the
+# mutants of the files changed against master (tests/mutlist.sh; MUT_ALL=1: all of them, before a release / on the
+# user's word), a caught mutant's emulator stopping at its first WRONG. CHECK_J tests at a time (2-3: the rules).
+CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc importcheck o3fs o3cut \
+	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
+	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
+	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc o5pipe \
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
+CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
 	python3 tools/docsync.py ../docs/SDK.md && echo "docs/SDK.md: code = the files"
 	@$(MAKE) -s apicheck
 	@$(MAKE) -s catcheck
 	@python3 tests/mutscan.py
-	@$(MAKE) -s ktest
-	@$(MAKE) -s gdbtest
-	@$(MAKE) -s loadtest
-	@$(MAKE) -s heaptest
-	@$(MAKE) -s libctable
-	@$(MAKE) -s o2mutants
-	@$(MAKE) -s o2proc
-	@$(MAKE) -s importcheck
-	@$(MAKE) -s o3fs
-	@$(MAKE) -s o3cut
-	@$(MAKE) -s o3sd2
-	@$(MAKE) -s o3board
-	@$(MAKE) -s o4gfx
-	@$(MAKE) -s o4wm
-	@$(MAKE) -s o4ev
-	@$(MAKE) -s o4bake
-	@$(MAKE) -s o4drag
-	@$(MAKE) -s o4font
-	@$(MAKE) -s o4deco
-	@$(MAKE) -s o4desk
-	@$(MAKE) -s o4menu
-	@$(MAKE) -s o6menu
-	@$(MAKE) -s o6sys
-	@$(MAKE) -s o6dock
-	@$(MAKE) -s o6apps
-	@$(MAKE) -s o6clock
-	@$(MAKE) -s o4tab
-	@$(MAKE) -s o4ui
-	@$(MAKE) -s o6ui
-	@$(MAKE) -s o6vol
-	@$(MAKE) -s o6locale
-	@$(MAKE) -s o6files
-	@$(MAKE) -s o6settings
-	@$(MAKE) -s o6en
-	@$(MAKE) -s o6long
-	@$(MAKE) -s o7snd
-	@$(MAKE) -s o7midi
-	@$(MAKE) -s o7img
-	@$(MAKE) -s o7ui
-	@$(MAKE) -s o7mod
-	@$(MAKE) -s o7view
-	@$(MAKE) -s o7play
-	@$(MAKE) -s o7set
-	@$(MAKE) -s o7vol
-	@$(MAKE) -s o8mvp
-	@$(MAKE) -s loadertest
-	@$(MAKE) -s o8boot
-	@$(MAKE) -s o9sc
-	@$(MAKE) -s o9mc
-	@$(MAKE) -s o5pipe
-	@$(MAKE) -s o5pty
-	@$(MAKE) -s o5vt
-	@$(MAKE) -s o5term
-	@$(MAKE) -s o5lua
-	@$(MAKE) -s o5shlang
-	@$(MAKE) -s o5sh
-	@$(MAKE) -s o5cmdhost
-	@$(MAKE) -s o5cmd
+	@MUTANTS=0 $(MAKE) -s -j$(CHECK_J) -O check-tests
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
+# each test through tests/skiprun.py (skipped when its inputs did not change since its last green run; CHECK_FORCE=1
+# runs all); its prerequisites first, by this make (checkdeps.mk: run-<test> needs what <test> needs)
+ifndef CHECK_DEPS_GEN
+$(B)/checkdeps.mk: Makefile tests/checkdeps.py
+	@mkdir -p $(B) && python3 tests/checkdeps.py $@ $(MAKE) $(CHECK_TESTS)
+-include $(B)/checkdeps.mk
+else
+checkdeps-none: ;
+endif
+check-tests: $(addprefix run-,$(CHECK_TESTS))
+$(addprefix run-,$(CHECK_TESTS)): run-%:
+	@python3 tests/skiprun.py $(B)/stamps $* $(MAKE) -s $*
+mutants: all $(EMU)
+	@python3 tests/mutscan.py
+	@if [ -n "$(MUT_ALL)" ]; then echo "mutants: all (MUT_ALL)"; \
+	   MALVINA_EMU_STOP_WRONG=1 $(MAKE) -s -j$(CHECK_J) -O check-tests; \
+	 else r=0; tests/mutlist.sh $(B)/mutlist.txt || r=$$?; \
+	   case $$r in 0) MUT_CHANGED=$(B)/mutlist.txt MALVINA_EMU_STOP_WRONG=1 $(MAKE) -s -j$(CHECK_J) -O check-tests ;; \
+	   2) MALVINA_EMU_STOP_WRONG=1 $(MAKE) -s -j$(CHECK_J) -O check-tests ;; 3) ;; *) exit 1 ;; esac; fi
+.PHONY: check-tests mutants $(addprefix run-,$(CHECK_TESTS))
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
 apicheck: $(PICO)/lib/libc.a

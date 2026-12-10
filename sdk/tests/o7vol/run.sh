@@ -4,6 +4,7 @@
 # against broken sources of wm (each must fail).
 #   run.sh <build dir> <emulator> <cross> "<cflags>" "<ld + flags>" "<objects>" "<libraries>"
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 O4=$1; EMU=$2; CROSS=$3; KCFLAGS=$4; LDCMD=$5; OBJS=$6; LIBS=$7
 UPDATE=${O7VOL_UPDATE:+--update}
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -19,15 +20,15 @@ passes() {   # $1 = .mvx
 	mmd -i "$T/disk.img" ::System 2>/dev/null || true
 	mmd -i "$T/disk.img" ::System/Settings 2>/dev/null || true
 	mcopy -o -i "$T/disk.img" "$T/sound.cfg" ::System/Settings/sound.cfg
-	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/disk.img" --frames 3000 --quiet --debug-fifo 8 > "$O4/vol_out.txt" 2>&1) || true
-	local o=$O4/vol_out.txt
+	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/disk.img" --frames 3000 --quiet --debug-fifo 8 > "$O4/vol7_out.txt" 2>&1) || true
+	local o=$O4/vol7_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$' "$o" && [ "$(grep -c '^O7VOL END' "$o")" = 1 ] \
 		&& grep -qx 'O7VOL END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
 		&& python3 "$HERE/volcheck.py" "$o" "$T" "$HERE/ref" $UPDATE > "$O4/vol_check.txt" 2>&1
 }
 
-passes "$O4/o7vol.mvx" || { grep -v ' ok$' "$O4/vol_out.txt" | grep -v '^EMU ' | tail -30; cat "$O4/vol_check.txt" 2>/dev/null || true; rm -rf -- "${O4:?}/vol_fail"; mkdir -p "$O4/vol_fail"; cp "$T"/*.png "$O4/vol_fail/" 2>/dev/null || true; echo "o7vol: FAILED (frames: $O4/vol_fail)"; exit 1; }
-grep -c ' ok$' "$O4/vol_out.txt" | sed 's/^/o7vol: /; s/$/ checks ok/'
+passes "$O4/o7vol.mvx" || { grep -v ' ok$' "$O4/vol7_out.txt" | grep -v '^EMU ' | tail -30; cat "$O4/vol_check.txt" 2>/dev/null || true; rm -rf -- "${O4:?}/vol_fail"; mkdir -p "$O4/vol_fail"; cp "$T"/*.png "$O4/vol_fail/" 2>/dev/null || true; echo "o7vol: FAILED (frames: $O4/vol_fail)"; exit 1; }
+grep -c ' ok$' "$O4/vol7_out.txt" | sed 's/^/o7vol: /; s/$/ checks ok/'
 for k in 1 2 3 4 5 6; do cp "$T/v${k}_000.png" "$O4/vol_v$k.png"; done
 echo "o7vol: frames to look at: $O4/vol_v1.png .. v6.png"
 sed 's/^volcheck/o7vol/' "$O4/vol_check.txt"
@@ -37,6 +38,7 @@ n=0
 mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	local src=$OS/$2 base=$(basename "$2") obj
 	obj=${base%.*}.o
+	mut_gate "$src" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$3" "$src" > "$T/$base"
 	cmp -s "$src" "$T/$base" && { echo "o7vol: mutation '$1' changed nothing"; exit 1; }
 	${CROSS}gcc -I"$(dirname "$src")" $KCFLAGS -Wno-error -w -I"$OS/kernel" -c -o "$T/$obj" "$T/$base"

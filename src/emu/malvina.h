@@ -123,6 +123,8 @@ typedef struct {
 	uint64_t blit_px[8];
 	int quiet;
 	int no_eot;                 /* --no-eot */
+	uint32_t wrong_stop;        /* env MALVINA_EMU_STOP_WRONG: the frame to stop at, 30 after a test's first "... WRONG"
+	                               line (its got / want lines still come); 0 none (О9.8: a caught mutant ends early) */
 	int glide_n, glide_dx, glide_dy, glide_b, glide_k, glide_trace;   /* "EMU GLIDE n dx dy buttons" (the tests) */
 	int shots_n, shots_k;       /* "EMU SHOTS n prefix": the next n frames to prefix_NNN.png (the tests) */
 	char shots_prefix[200];

@@ -4,6 +4,7 @@
 #   run.sh <build dir> <emulator> <kernel test .mvx> <View.mvx> <view rebuild>
 # <view rebuild>: builds View.mvx from VIEW_SRC=<source> into VIEW_OUT=<path without .mvx> (make view-mut)
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 O4=$1; EMU=$2; TEST=$3; APP=$4; REBUILD=$5
 HERE=$(cd "$(dirname "$0")" && pwd)
 SDK=$HERE/../..
@@ -38,6 +39,7 @@ sed 's/^viewcheck/o7view/' "$O4/view_frame.txt"
 [ -n "$O4_NO_MUTANTS" ] && exit 0
 n=0
 mutant() {   # $1 = what, $2 = sed script on apps/view/view.c: View.mvx rebuilt
+	mut_gate "$SDK/apps/view/view.c" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$2" "$SDK/apps/view/view.c" > "$T/view.c"
 	cmp -s "$SDK/apps/view/view.c" "$T/view.c" && { echo "o7view: mutation '$1' changed nothing"; exit 1; }
 	$REBUILD VIEW_SRC="$T/view.c" VIEW_OUT="$T/m" > /dev/null 2>&1 || { echo "o7view: mutation '$1' does not build"; exit 1; }

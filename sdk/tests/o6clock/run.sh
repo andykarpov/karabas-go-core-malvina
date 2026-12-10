@@ -3,6 +3,7 @@
 # that reads the RTC once only (it must fail).
 #   run.sh <build dir> <emulator> <cross> "<cflags>" "<ld + flags>" "<objects>" "<libraries>"
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 D=$1; EMU=$2; CROSS=$3; KCFLAGS=$4; LDCMD=$5; OBJS=$6; LIBS=$7
 HERE=$(cd "$(dirname "$0")" && pwd)
 OS=$HERE/../../os
@@ -15,6 +16,7 @@ passes() {
 passes "$D/o6clock.mvx" || { grep -v '^EMU ' "$D/clock_out.txt"; echo "o6clock: FAILED"; exit 1; }
 grep -c ' ok$' "$D/clock_out.txt" | sed 's/^/o6clock: /; s/$/ checks ok/'
 [ -n "$O4_NO_MUTANTS" ] && exit 0
+mut_gate "$OS/kernel/obj.c" || exit 0      # О9.8 (tests/mutgate.sh)
 sed 's/if (!clock_ok \&\& k_time() - clock_try_us >= CLOCK_RETRY_US) rtc_read();/(void)0;/' "$OS/kernel/obj.c" > "$T/obj.c"
 cmp -s "$OS/kernel/obj.c" "$T/obj.c" && { echo "o6clock: mutation changed nothing"; exit 1; }
 ${CROSS}gcc $KCFLAGS -Wno-error -w -I"$OS/kernel" -c -o "$T/obj.o" "$T/obj.c"

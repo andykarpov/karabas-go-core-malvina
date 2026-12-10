@@ -4,6 +4,7 @@
 #   run.sh <build dir> <emulator> <cross> "<cflags>" "<ld + flags>" "<objects>" "<libraries>" <disk image> <apps rebuild>
 # <apps rebuild>: a command that builds Apps.mvx from APPS_SRC=<source> into APPS_OUT=<path without .mvx> (make apps-mut).
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 O4=$1; EMU=$2; CROSS=$3; KCFLAGS=$4; LDCMD=$5; OBJS=$6; LIBS=$7; IMG=$8; REBUILD=$9
 HERE=$(cd "$(dirname "$0")" && pwd)
 SDK=$HERE/../..
@@ -33,6 +34,7 @@ sed 's/^appscheck/o6apps/' "$O4/apps_frame.txt"
 n=0
 mutant() {   # $1 = what, $2 = source under sdk/ (apps/apps/apps.c: Apps.mvx rebuilt into the image; os/...: the kernel), $3 = sed script
 	local src=$SDK/$2 base=$(basename "$2") obj
+	mut_gate "$src" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$3" "$src" > "$T/$base"
 	cmp -s "$src" "$T/$base" && { echo "o6apps: mutation '$1' changed nothing"; exit 1; }
 	case $2 in

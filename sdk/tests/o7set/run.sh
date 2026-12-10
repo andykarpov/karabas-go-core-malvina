@@ -4,6 +4,7 @@
 # same against broken sources of Settings (each must fail).
 #   run.sh <build dir> <emulator> <kernel test .mvx> <Settings.mvx> <settings rebuild>
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 O4=$1; EMU=$2; TEST=$3; APP=$4; REBUILD=$5
 UPDATE=${O7SET_UPDATE:+--update}
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -37,6 +38,7 @@ sed 's/^setsndcheck/o7set/' "$O4/setsnd_check.txt"
 [ -n "$O4_NO_MUTANTS" ] && exit 0
 n=0
 mutant() {   # $1 = what, $2 = sed script on apps/settings/settings.c
+	mut_gate "$SDK/apps/settings/settings.c" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$2" "$SDK/apps/settings/settings.c" > "$T/settings.c"
 	cmp -s "$SDK/apps/settings/settings.c" "$T/settings.c" && { echo "o7set: mutation '$1' changed nothing"; exit 1; }
 	$REBUILD SET_SRC="$T/settings.c" SET_OUT="$T/m" > /dev/null 2>&1 || { echo "o7set: mutation '$1' does not build"; exit 1; }

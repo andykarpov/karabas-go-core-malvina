@@ -6,6 +6,7 @@
 # <play rebuild>: builds Play.mvx from PLAY_SRC=<source> into PLAY_OUT=<path without .mvx> (make play-mut)
 # The windows' frames against tests/o7play/ref (O7PLAY_UPDATE=1 O4_NO_MUTANTS=1 make o7play: written, after a look).
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 O4=$1; EMU=$2; TEST=$3; APP=$4; REBUILD=$5
 UPDATE=${O7PLAY_UPDATE:+--update}       # O7PLAY_UPDATE=1: the frames written as the references (after a look at them)
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -43,6 +44,7 @@ sed 's/^playcheck/o7play/' "$O4/play_check.txt"
 [ -n "$O4_NO_MUTANTS" ] && exit 0
 n=0
 mutant() {   # $1 = what, $2 = sed script on apps/play/play.c: Play.mvx rebuilt
+	mut_gate "$SDK/apps/play/play.c" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$2" "$SDK/apps/play/play.c" > "$T/play.c"
 	cmp -s "$SDK/apps/play/play.c" "$T/play.c" && { echo "o7play: mutation '$1' changed nothing"; exit 1; }
 	$REBUILD PLAY_SRC="$T/play.c" PLAY_OUT="$T/m" > /dev/null 2>&1 || { echo "o7play: mutation '$1' does not build"; exit 1; }

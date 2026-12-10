@@ -3,6 +3,7 @@
 # test against broken os/wm sources (each must fail).
 #   bake.sh <build dir> <emulator> <cross> "<cflags>" "<ld + flags>" "<objects>" "<libraries>"
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 O4=$1; EMU=$2; CROSS=$3; KCFLAGS=$4; LDCMD=$5; OBJS=$6; LIBS=$7
 HERE=$(cd "$(dirname "$0")" && pwd)
 OS=$HERE/../../os
@@ -28,6 +29,7 @@ n=0
 mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	local src=$OS/$2 base=$(basename "$2") obj
 	obj=${base%.*}.o
+	mut_gate "$src" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$3" "$src" > "$T/$base"
 	cmp -s "$src" "$T/$base" && { echo "o4bake: mutation '$1' changed nothing"; exit 1; }
 	${CROSS}gcc -I"$(dirname "$src")" $KCFLAGS -Wno-error -w -I"$OS/kernel" -c -o "$T/$obj" "$T/$base"

@@ -22,6 +22,9 @@ The rules of the other karabas-go cores apply: standard video timing with syncs 
 - `src/emu` — headless emulator (Musashi 68000 + compositor + blitter), frames to PNG; never opens a window. `make -C src/emu`.
 - `src/sw` — 68000 software: crt0, link.ld, libgcc68k.S (Ubuntu's libgcc is 68020-only: never `-lgcc`), lib, gfx, demo boot ROM. `make -C src/sw`.
 - `src/sw/fonts` — generated glyph tables (`make -C src/sw fonts`), committed: frames must not depend on the host FreeType.
+- `make -C sdk check CHECK_J=3` — all OS tests without mutants (~1.5 min; a test whose inputs did not change since its
+  green run is skipped, `CHECK_FORCE=1` runs all); `make -C sdk mutants CHECK_J=3` — the mutants of the files changed
+  against master (`MUT_ALL=1`: all; ask before, it runs long).
 - `tests/run_f1.sh` — Ф1 checks, ~0.3 s: divtest, iotest, one-frame latency, frames by hash (`--update` after a look check).
 
 ## Memory

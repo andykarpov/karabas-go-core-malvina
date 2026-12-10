@@ -3,6 +3,7 @@
 # rows compared pixel by pixel (longcheck.py); the submenu and Alt+Tab frames to look at; then broken wm sources.
 #   run.sh <build dir> <emulator> <kernel test .mvx> <o6apps image> <clock.mvx> <cross> "<cflags>" "<ld>" "<objects>" "<libraries>"
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 O4=$1; EMU=$2; TEST=$3; IMG=$4; CLOCK=$5; CROSS=$6; KCFLAGS=$7; LDCMD=$8; OBJS=$9; LIBS=${10}
 HERE=$(cd "$(dirname "$0")" && pwd)
 OS=$HERE/../../os
@@ -36,6 +37,7 @@ n=0
 mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	local src=$OS/$2 base=$(basename "$2") obj
 	obj=${base%.*}.o
+	mut_gate "$src" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$3" "$src" > "$T/$base"
 	cmp -s "$src" "$T/$base" && { echo "o6long: mutation '$1' changed nothing"; exit 1; }
 	${CROSS}gcc -I"$(dirname "$src")" $KCFLAGS -Wno-error -w -I"$OS/kernel" -c -o "$T/$obj" "$T/$base"

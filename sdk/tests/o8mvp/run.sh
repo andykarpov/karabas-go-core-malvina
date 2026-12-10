@@ -2,6 +2,7 @@
 # О8.1 o8mvp: os/gfx/mvp.c on the PC against the packer (tests/o8mvp/mvptest.c, ASan), then the same against broken
 # sources of mvp.c (each must fail).   run.sh <build dir>
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 B=$1
 HERE=$(cd "$(dirname "$0")" && pwd)
 SDK=$HERE/../..
@@ -25,6 +26,7 @@ cat "$T"/out_*.txt | sed "s|$SDK/os/pics/||; s|$T/||"
 [ -n "$O4_NO_MUTANTS" ] && exit 0
 n=0
 mutant() {   # $1 = what, $2 = file under os/, $3 = sed script
+	mut_gate "$SDK/os/$2" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$3" "$SDK/os/$2" > "$T/m.c"
 	cmp -s "$SDK/os/$2" "$T/m.c" && { echo "o8mvp: mutation '$1' changed nothing"; exit 1; }
 	if passes "$T/m.c" > /dev/null 2>&1; then echo "o8mvp: mutation '$1' NOT caught"; exit 1; fi

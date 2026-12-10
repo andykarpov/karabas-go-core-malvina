@@ -3,6 +3,7 @@
 # mutants of them: each must make a case fail.
 #   cmd.sh <build dir>
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 mkdir -p "$1"; B=$(cd "$1" && pwd)
 HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=$HERE/../../apps/cmd
@@ -44,6 +45,7 @@ while IFS= read -r -u 3 line; do   # file|sed expression (may hold '|')|name
 	all=$((all + 1))
 	[ -z "$line" ] && continue
 	file=${line%%|*}; rest=${line#*|}; name=${rest##*|}; expr=${rest%|*}
+	mut_gate "$SRC/$file" || continue      # О9.8 (tests/mutgate.sh)
 	rm -rf -- "${T:?}/m" && mkdir "$T/m" && cp "$SRC"/*.c "$SRC"/*.h "$T/m/"
 	sed -i "$expr" "$T/m/$file"
 	if cmp -s "$SRC/$file" "$T/m/$file"; then echo "o5cmdhost: mutant '$name' changed nothing"; missed=$((missed + 1)); continue; fi

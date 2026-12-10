@@ -6,6 +6,7 @@
 #  3. 20000 random corruptions of the header and tables: never a crash, never a read past the file.
 #   loadtest.sh <linktest dir> <out dir> <cross prefix> <libgcc.a>
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 LT=$1; O=$2; CROSS=$3; LIBGCC=$4
 HERE=$(cd "$(dirname "$0")" && pwd); SDK=$HERE/../..
 mkdir -p "$O"
@@ -121,13 +122,17 @@ print(f'{len(cases)} damaged files refused, 20000 random ones: no crash ({r.stdo
 PY
 # 4. the test must catch a wrong loader: each mutation of mvx2load.c must fail one of the parts above
 [ -n "$LOADTEST_MUTANT" ] && exit 0
+n=0
 mutant() {   # $1 = what, $2 = sed expression
-	M=$O/mut; mkdir -p "$M"; cp "$SDK/os/exec/mvx2load.h" "$M/"
+	M=$O/ldmut; mkdir -p "$M"; cp "$SDK/os/exec/mvx2load.h" "$M/"
+	mut_gate "$SDK/os/exec/mvx2load.c" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$2" "$SDK/os/exec/mvx2load.c" > "$M/mvx2load.c"
 	cmp -s "$SDK/os/exec/mvx2load.c" "$M/mvx2load.c" && fail "mutation '$1' changed nothing"
+	n=$((n + 1))
 	mkdir -p "$M/sdk/os/exec" "$M/sdk/os/include/os" "$M/sdk/tests/o2" "$M/sdk/tools" "$M/sdk/ld"
 	cp "$SDK/os/include/os/mvx2.h" "$M/sdk/os/include/os/"
 	cp "$M/mvx2load.c" "$M/mvx2load.h" "$M/sdk/os/exec/"; cp "$HERE"/* "$M/sdk/tests/o2/"
+	cp "$SDK/tests/mutgate.sh" "$M/sdk/tests/"   # О9.8: the copy's loadtest.sh sources it
 	cp "$SDK"/tools/*.py "$M/sdk/tools/"; cp "$SDK/ld/os_mvx2.ld" "$M/sdk/ld/"
 	if LOADTEST_MUTANT=1 "$M/sdk/tests/o2/loadtest.sh" "$LT" "$M/out" "$CROSS" "$LIBGCC" > /dev/null 2>&1; then fail "mutation '$1' passed"; fi
 }
@@ -138,4 +143,4 @@ mutant "relocation by 0" 's/put32(w, be32(w) + base);/put32(w, be32(w));/'
 mutant "requires not checked" 's/if (!l || l->nslots < be16(req + 4 \* i + 2)) return MVX2_ENOLIB;//'
 mutant "icon past the file" 's/icon < end || len < MVX2_ICON_BYTES || icon > len - MVX2_ICON_BYTES/icon < end/'
 mutant "icon in the strings" 's/(icon \& 1) || icon < end ||/(icon \& 1) ||/'
-echo "loadtest: golden at 2 bases = bind.py; damaged files refused (the icon too), ASan clean; 7 mutations of the loader caught"
+echo "loadtest: golden at 2 bases = bind.py; damaged files refused (the icon too), ASan clean; $n mutations of the loader caught"

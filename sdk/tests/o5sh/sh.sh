@@ -3,6 +3,7 @@
 # each must make a check fail.
 #   sh.sh <build dir>
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 B=$1
 HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=$HERE/../../apps/sh
@@ -21,6 +22,7 @@ tail -1 "$B/edhost.txt" | sed 's/, 0 WRONG//'
 n=0; missed=0
 while IFS='|' read -r file expr name; do
 	[ -z "$file" ] && continue
+	mut_gate "$SRC/$file" || continue      # О9.8 (tests/mutgate.sh)
 	mkdir -p "$T/m"
 	cp "$SRC"/*.c "$SRC"/*.h "$T/m/"
 	sed -i "$expr" "$T/m/$file"

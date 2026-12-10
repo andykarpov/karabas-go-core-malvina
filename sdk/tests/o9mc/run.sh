@@ -4,6 +4,7 @@
 # copies of apps/mc/mc.c and apps/edit/edit.c (each must fail).
 #   run.sh <build dir> <emulator> <o5term disk.img> <mc.mvx> "<make for a mutant: MC_SRC=... MC_OUT=...>" <card image>
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 O9=$1; EMU=$2; IMG=$3; MC=$4; MKMUT=$5; CARD=$6
 UPDATE=${O9MC_UPDATE:+--update}
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -40,6 +41,7 @@ sed 's/^mccheck/o9mc/' "$O9/mc_check.txt"
 [ -n "$UPDATE" ] && { echo "o9mc: the references written: no mutants (they would write theirs)"; exit 0; }
 n=0
 mutant() {   # $1 = what, $2 = sed script on mc.c
+	mut_gate "$SRC/mc.c" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$2" "$SRC/mc.c" > "$T/mc.c"
 	cmp -s "$SRC/mc.c" "$T/mc.c" && { echo "o9mc: mutation '$1' changed nothing"; exit 1; }
 	$MKMUT MC_SRC="$T/mc.c" MC_OUT="$T/m" > "$T/mk.txt" 2>&1 || { cat "$T/mk.txt"; echo "o9mc: mutation '$1' not built"; exit 1; }
@@ -85,6 +87,7 @@ mutant "mc.cfg: written though the same"  's/	if (nb < 0 || (na == nb \&\& !memc
 mutant "mc.cfg: not read"                 's/	if (n > 0) { b\[n\] = 0; cfg_parse(\&CF, b); }/	(void)n;/'
 mutant "mc.cfg: the hidden not kept"      's/	CF.hidden = hidden;/	(void)0;/'
 emutant() {  # $1 = what, $2 = sed script on edit.c
+	mut_gate "$HERE/../../apps/edit/edit.c" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$2" "$HERE/../../apps/edit/edit.c" > "$T/edit.c"
 	cmp -s "$HERE/../../apps/edit/edit.c" "$T/edit.c" && { echo "o9mc: mutation '$1' changed nothing"; exit 1; }
 	${MKMUT/mc-mut/edit-mut} ED_SRC="$T/edit.c" ED_OUT="$T/e" > "$T/mk.txt" 2>&1 || { cat "$T/mk.txt"; echo "o9mc: mutation '$1' not built"; exit 1; }
