@@ -21,7 +21,6 @@ import struct
 stamps, test, cmd = sys.argv[1], sys.argv[2], sys.argv[3:]
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 BUILD = os.path.join(ROOT, 'build') + '/'
-stamp = os.path.join(stamps, test + '.json')
 
 
 def mode():
@@ -45,6 +44,8 @@ def digest(p, kind):
         return '-'
 
 
+# a stamp per mode: make check and make mutants keep their own
+stamp = os.path.join(stamps, '%s-%s.json' % (test, hashlib.sha1(json.dumps(mode(), sort_keys=True).encode()).hexdigest()[:10]))
 if not os.environ.get('CHECK_FORCE'):
     try:
         st = json.load(open(stamp))
@@ -117,6 +118,10 @@ if child.returncode:
     sys.exit(child.returncode)
 if lost:
     print('%s: inotify queue overflowed: no stamp, runs again next time' % test)
+    sys.exit(0)
+src_written = sorted(p for p in written if not p.startswith(BUILD) and '/__pycache__/' not in p)
+if src_written:                         # a source edited during the run: what the test saw is not known
+    print('%s: %s written during the run: no stamp, runs again next time' % (test, src_written[0]))
     sys.exit(0)
 files = {p: (k, digest(p, k)) for p, k in read.items() if p not in written and os.path.exists(p)}
 os.makedirs(stamps, exist_ok=True)

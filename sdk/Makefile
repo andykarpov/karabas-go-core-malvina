@@ -142,6 +142,7 @@ rttest: $(B)/rttest.mvx $(B)/rttest_host $(EMU)
 # ---------------------------------------------------------------- picolibc (Ф6.3)
 $(PICO)/lib/libc.a: picolibc/build.sh picolibc/cross-malvina.txt
 	picolibc/build.sh
+	touch $@   # install keeps the old time: else every make ran build.sh (О9.8: tests at once)
 
 # ---------------------------------------------------------------- libmv, the hardware layer (Ф6.4)
 $(B)/mv:
