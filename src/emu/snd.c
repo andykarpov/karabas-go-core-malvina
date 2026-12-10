@@ -223,11 +223,12 @@ void midi_write(uint8_t b)
 static uint8_t bcd(int v) { return (uint8_t)(v / 10 << 4 | v % 10); }
 
 static time_t rtc_start;
+static int rtc_fixed;                   /* --rtc: rtc_start is the registers' time read as UTC (no host zone) */
 
 static void rtc_time(void)             /* registers 0-9 from the host clock at the start + machine time */
 {
 	time_t t = rtc_start + (time_t)(machine_now_us() / 1e6);
-	struct tm *tm = localtime(&t);
+	struct tm *tm = rtc_fixed ? gmtime(&t) : localtime(&t);
 	M->rtc[0] = bcd(tm->tm_sec); M->rtc[2] = bcd(tm->tm_min); M->rtc[4] = bcd(tm->tm_hour);
 	M->rtc[6] = (uint8_t)(tm->tm_wday + 1); M->rtc[7] = bcd(tm->tm_mday); M->rtc[8] = bcd(tm->tm_mon + 1);
 	M->rtc[9] = bcd(tm->tm_year % 100);
@@ -237,6 +238,12 @@ void rtc_init(void)
 {
 	memset(M->rtc, 0, sizeof M->rtc);
 	rtc_start = time(NULL);
+	struct tm a = { 0 };
+	if (M->rtc_at && sscanf(M->rtc_at, "%d-%d-%d %d:%d:%d", &a.tm_year, &a.tm_mon, &a.tm_mday, &a.tm_hour, &a.tm_min, &a.tm_sec) == 6) {
+		a.tm_year -= 1900; a.tm_mon -= 1;
+		rtc_start = timegm(&a);
+		rtc_fixed = 1;
+	}
 	rtc_time();
 	M->rtc[0x0A] = 0x20; M->rtc[0x0B] = 0x02; M->rtc[0x0D] = 0x80;
 }

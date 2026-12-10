@@ -12,6 +12,7 @@
 # О9.7: + /System/Bin/mc.mvx and edit.mvx (Malvina Commander from the shell, its F4 editor) and /Programs/Commander.mvx
 # (the terminal running mc, icon o97-commander.png A; pinned after Terminal).
 # Б1.1: + /Programs/Calculator.mvx («Калькулятор»; in the sign's menu, not pinned).
+# Б1.3: /Programs/Clock.mvx the real «Часы», /System/Sounds/timer-*.wav.
 # Б1.2: + /Programs/Notepad.mvx («Блокнот»: .txt .md .log .cfg .ini from Files), /Documents/заметки.txt.
 # -> build/o6board/
 set -e
@@ -19,7 +20,7 @@ SDK=$(cd "$(dirname "$0")/../.." && pwd)
 B=$(cd "$SDK/../build" && pwd)
 OUT=$B/o6board
 EMU=$SDK/../src/emu/build/malvina-emu
-make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" "$B/sdk/o4/settings.mvx" "$B/sdk/o4/view.mvx" "$B/sdk/o4/play.mvx" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" "$B/o5term/commander.mvx" "$B/sdk/o4/calc.mvx" "$B/sdk/o4/notepad.mvx" >/dev/null
+make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" "$B/sdk/o4/settings.mvx" "$B/sdk/o4/view.mvx" "$B/sdk/o4/play.mvx" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" "$B/o5term/commander.mvx" "$B/sdk/o4/calc.mvx" "$B/sdk/o4/notepad.mvx" "$B/sdk/o4/clock.mvx" >/dev/null
 export MTOOLS_SKIP_CHECK=1
 img=$OUT/malvina_o6demo.img
 rm -f -- "$img"
@@ -28,7 +29,7 @@ mmd -i "$img" ::Programs
 mmd -i "$img" ::System/Settings 2>/dev/null || true   # О6.3: tests/l10n/add_ru.sh made it (locale.cfg lang = ru)
 mcopy -i "$img" "$B/o5term/term.mvx" ::Programs/Terminal.mvx
 mcopy -i "$img" "$B/sdk/o4/icon_paint.mvx" ::Programs/Paint.mvx
-mcopy -i "$img" "$B/sdk/o4/icon_clock.mvx" ::Programs/Clock.mvx
+mcopy -i "$img" "$B/sdk/o4/clock.mvx" ::Programs/Clock.mvx           # Б1.3 «Часы» (the О4 stub icon_clock.mvx: the tests only)
 mcopy -i "$img" "$B/sdk/o4/apps.mvx" ::System/Apps.mvx
 mcopy -i "$img" "$B/sdk/o4/files.mvx" ::Programs/Files.mvx
 mcopy -i "$img" "$B/sdk/o4/settings.mvx" ::Programs/Settings.mvx   # О6.3 «Настройки» (pinned after Paint)
@@ -72,6 +73,7 @@ mcopy -i "$img" "$T/dock.cfg" ::System/Settings/dock.cfg
 python3 "$SDK/tools/mksounds.py" "$T/sounds"                 # О7.2: mv_beep's sounds (tools/mksounds.py)
 mmd -i "$img" ::System/Sounds
 mcopy -i "$img" "$T/sounds/info.wav" "$T/sounds/warning.wav" "$T/sounds/error.wav" ::System/Sounds/
+mcopy -i "$img" "$T/sounds/timer-bell.wav" "$T/sounds/timer-chime.wav" "$T/sounds/timer-gong.wav" ::System/Sounds/   # Б1.3 the Clock's timer
 mcopy -i "$img" "$B/o6board/o6demo.mvx" ::AUTORUN.MVX
 fsck.fat -n "$img" >/dev/null
 cp "$img" "$T/run.img"

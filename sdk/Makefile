@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
 CHECK_J ?= 1
 check: all $(EMU)
@@ -763,7 +763,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/LiberationSans-13.mvf $(O4)/badfonts
@@ -1168,6 +1168,22 @@ calc-mut:
 	$(O2LD) -o $(CALC_OUT).elf $(OP)/crt0.o $(CALC_OUT).d/calc.o $(CALC_OUT).d/calccore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
 	python3 tools/mkmvx2.py $(CALC_OUT).elf $(CALC_OUT).mvx --name Calculator --gui --icon $(CALCAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: calc-mut
+# Б1.3 Clock.mvx: «Часы» (apps/clock; clockcore.c: the stopwatch, the timer, the hands, built on the PC too: b1clock;
+# clockart.h, clocksin.h: tools/mkclockart.py, committed; icon.png: icon A = tests/o4tab/clock.png); clock-mut: from
+# CLOCK_SRC / CLOCKCORE_SRC into CLOCK_OUT.mvx. The О4 stub icon_clock.mvx stays (the desktop's tests show it).
+CLOCKAPP := apps/clock
+CLOCK_SRC ?= $(CLOCKAPP)/clock.c
+CLOCKCORE_SRC ?= $(CLOCKAPP)/clockcore.c
+CLOCK_OUT ?= $(O4)/clock
+$(O4)/clock.mvx: $(CLOCKAPP)/clock.c $(CLOCKAPP)/clockcore.c $(CLOCKAPP)/clockcore.h $(CLOCKAPP)/clockart.h $(CLOCKAPP)/clocksin.h $(CLOCKAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s clock-mut CLOCK_SRC=$(CLOCKAPP)/clock.c CLOCKCORE_SRC=$(CLOCKAPP)/clockcore.c CLOCK_OUT=$(O4)/clock
+clock-mut:
+	@mkdir -p $(CLOCK_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CLOCKAPP) -c -o $(CLOCK_OUT).d/clock.o $(CLOCK_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CLOCKAPP) -c -o $(CLOCK_OUT).d/clockcore.o $(CLOCKCORE_SRC)
+	$(O2LD) -o $(CLOCK_OUT).elf $(OP)/crt0.o $(CLOCK_OUT).d/clock.o $(CLOCK_OUT).d/clockcore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(CLOCK_OUT).elf $(CLOCK_OUT).mvx --name Clock --gui --icon $(CLOCKAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: clock-mut
 
 # Б1.2 Notepad.mvx: «Блокнот» (apps/notepad; notecore.c the rows, built on the PC too: b1note; the editors' core
 # apps/common/edcore.c; nicon.h, icon.png: docs/sketches/b12_notepad.py --icon B, committed); note-mut: from NOTE_SRC /
@@ -1431,6 +1447,17 @@ $(O4)/b1calc.mvx: $(B1CS)/calcmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) 
 b1calc: $(O4)/b1calc.mvx $(O4)/calc.mvx $(O4)/font.img $(EMU) $(CALCAPP)/ru.cat $(B1CS)/calchost.c $(B1CS)/calccheck.py $(B1CS)/mutants.sh $(B1CS)/run.sh $(wildcard $(B1CS)/ref/*)
 	@$(B1CS)/run.sh $(O4) $(EMU) $(O4)/b1calc.mvx $(O4)/calc.mvx "$(MAKE) -s -C $(CURDIR) calc-mut"
 .PHONY: b1calc
+# Б1.3 b1clock: the Clock (tests/b1clock): clockcore.c on the PC, Clock.mvx in the emulator (--rtc: a fixed time)
+B1KS    := tests/b1clock
+$(O4)/b1clock.mvx: $(B1KS)/clockmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/clockmain.o $(B1KS)/clockmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/clockblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/b1clock.elf $(KOBJ) $(O4)/clockmain.o $(O4)/clockblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b1clock.elf $@ --cross $(CROSS) >/dev/null
+b1clock: $(O4)/b1clock.mvx $(O4)/clock.mvx $(O4)/font.img $(EMU) $(CLOCKAPP)/ru.cat tools/mksounds.py $(B1KS)/clockhost.c $(B1KS)/clockcheck.py $(B1KS)/mutants.sh $(B1KS)/run.sh $(wildcard $(B1KS)/ref/*)
+	@$(B1KS)/run.sh $(O4) $(EMU) $(O4)/b1clock.mvx $(O4)/clock.mvx "$(MAKE) -s -C $(CURDIR) clock-mut"
+.PHONY: b1clock
 # Б1.2 b1note: Notepad (tests/b1note): notecore.c on the PC, Notepad.mvx in the emulator (the file dialog of ui too)
 B1NS    := tests/b1note
 $(O4)/b1note.mvx: $(B1NS)/notemain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
@@ -1473,7 +1500,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck

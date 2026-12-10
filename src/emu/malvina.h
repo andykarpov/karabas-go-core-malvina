@@ -129,6 +129,7 @@ typedef struct {
 	int shots_n, shots_k;       /* "EMU SHOTS n prefix": the next n frames to prefix_NNN.png (the tests) */
 	char shots_prefix[200];
 	double rtc_late_us;         /* --rtc-late MS: the time registers read 0 until then */
+	const char *rtc_at;         /* --rtc "YYYY-MM-DD hh:mm:ss": the clock from then (as the registers show it, no zone), not the host's */
 	double dbg_period_us;       /* --debug-fifo MS: the board's console FIFO (256 bytes, emptied by the MCU
 	                             * every MS); 0: off, every byte gets out */
 	double dbg_next_us;
