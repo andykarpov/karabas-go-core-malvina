@@ -245,11 +245,13 @@ int main(void)
 		struct calc c;
 		calc_init(&c, CM_STD, ',', ' ');
 		char e[200], r[64];
-		n++; if (calc_take_history(&c, e, sizeof e, r, sizeof r)) { bad++; printf("WRONG history at start\n"); } else printf("%-50s ok\n", "no history at start");
+		double hv = 0;
+		n++; if (calc_take_history(&c, e, sizeof e, r, sizeof r, &hv)) { bad++; printf("WRONG history at start\n"); } else printf("%-50s ok\n", "no history at start");
 		keys(&c, "125*8=");
-		n++; if (!calc_take_history(&c, e, sizeof e, r, sizeof r) || strcmp(e, "125 × 8 =") || strcmp(r, "1 000")) { bad++; printf("WRONG history: %s %s\n", e, r); }
+		n++; if (!calc_take_history(&c, e, sizeof e, r, sizeof r, &hv) || strcmp(e, "125 × 8 =") || strcmp(r, "1 000")) { bad++; printf("WRONG history: %s %s\n", e, r); }
 		else printf("%-50s ok\n", "history of =");
-		n++; if (calc_take_history(&c, e, sizeof e, r, sizeof r)) { bad++; printf("WRONG history twice\n"); } else printf("%-50s ok\n", "history taken once");
+		n++; if (hv != 1000) { bad++; printf("WRONG history value\n"); } else printf("%-50s ok\n", "history: its value");
+		n++; if (calc_take_history(&c, e, sizeof e, r, sizeof r, &hv)) { bad++; printf("WRONG history twice\n"); } else printf("%-50s ok\n", "history taken once");
 		char b[64];
 		keys(&c, "C1234.5");
 		calc_copy(&c, b, sizeof b);
@@ -271,6 +273,25 @@ int main(void)
 		n++; if (calc_paste(&c, "0xff") || c.iv != 255) { bad++; printf("WRONG paste 0x in DEC\n"); } else printf("%-50s ok\n", "paste 0x in DEC");
 		calc_init(&c, CM_STD, ',', ' ');
 		n++; if (calc_paste(&c, "1\xc2\xa0" "234") || c.v != 1234) { bad++; printf("WRONG paste nbsp\n"); } else printf("%-50s ok\n", "paste: a no-break space");
+		calc_init(&c, CM_PROG, ',', ' ');
+		calc_base(&c, 16);
+		calc_put(&c, 1024);
+		calc_result(&c, b, sizeof b);
+		n++; if (strcmp(b, "400")) { bad++; printf("WRONG put 1024 in HEX: %s\n", b); } else printf("%-50s ok\n", "a value put in HEX");
+		calc_bits(&c, 8, 1);
+		calc_put(&c, -129.7);
+		calc_result(&c, b, sizeof b);
+		n++; if (strcmp(b, "7F")) { bad++; printf("WRONG put -129.7 in 8 bits: %s\n", b); } else printf("%-50s ok\n", "a value put: truncated, wrapped");
+		calc_base(&c, 10);
+		calc_result(&c, b, sizeof b);
+		n++; if (strcmp(b, "127")) { bad++; printf("WRONG put -129.7 in 8 bits, DEC: %s\n", b); } else printf("%-50s ok\n", "  in DEC: 127");
+		calc_base(&c, 16);
+		keys(&c, "5=");                 /* (C here: the digit) */
+		n++; if (!calc_take_history(&c, e, sizeof e, r, sizeof r, &hv) || hv != 5) { bad++; printf("WRONG prog history value\n"); } else printf("%-50s ok\n", "programmer history: its value");
+		calc_mode(&c, CM_STD);
+		calc_put(&c, 0x3C);
+		calc_result(&c, b, sizeof b);
+		n++; if (strcmp(b, "60")) { bad++; printf("WRONG put in std: %s\n", b); } else printf("%-50s ok\n", "a value put in standard");
 		calc_init(&c, CM_ENG, ',', ' ');
 		c.angle = ANG_GRAD;
 		keys(&c, "50{sin}");

@@ -694,6 +694,7 @@ static void equals(struct calc *c)
 	make_expr(c);
 	snprintf(c->hist_expr, sizeof c->hist_expr, "%s", c->expr);
 	calc_result(c, c->hist_res, sizeof c->hist_res);
+	c->hist_val = c->mode == CM_PROG ? (double)c->iv : c->v;
 	c->hist = 1;
 }
 
@@ -782,10 +783,11 @@ void calc_toggle_bit(struct calc *c, int bit)
 	make_expr(c);
 }
 
-int calc_take_history(struct calc *c, char *expr, int esize, char *res, int rsize)
+int calc_take_history(struct calc *c, char *expr, int esize, char *res, int rsize, double *val)
 {
 	if (!c->hist) return 0;
 	c->hist = 0;
+	*val = c->hist_val;
 	snprintf(expr, (size_t)esize, "%s", c->hist_expr);
 	snprintf(res, (size_t)rsize, "%s", c->hist_res);
 	return 1;
@@ -841,4 +843,17 @@ int calc_paste(struct calc *c, const char *s)
 	c->have = 1;
 	make_expr(c);
 	return 0;
+}
+
+void calc_put(struct calc *c, double v)
+{
+	if (!isfinite(v)) return;
+	start_operand(c);
+	clear_operand(c);
+	if (c->mode == CM_PROG) {
+		double t = trunc(v);
+		c->iv = wrap(c, t >= 9.2e18 ? INT64_MAX : t <= -9.2e18 ? INT64_MIN : (int64_t)t);
+	} else c->v = v;
+	c->have = 1;
+	make_expr(c);
 }

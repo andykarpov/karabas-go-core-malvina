@@ -34,7 +34,7 @@ def main():
     elif not os.path.exists(rc) or open(rc).read() != text:
         print('calccheck: calc.cfg not as %s:\n%s' % (rc, text))
         bad += 1
-    if n != 5 or not cfg:
+    if n != 7 or not cfg:
         print('calccheck: %d frames, %d lines of calc.cfg' % (n, len(cfg)))
         bad += 1
     if not bad:

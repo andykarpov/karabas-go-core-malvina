@@ -38,8 +38,8 @@ passes() {   # $1 = Calculator.mvx
 
 passes "$APP" || { grep -v ' ok$' "$O4/calc_out.txt" | grep -v '^EMU \|^CALC' | tail -30; cat "$O4/calc_check.txt" 2>/dev/null || true; rm -rf -- "${O4:?}/calc_fail"; mkdir -p "$O4/calc_fail"; cp "$T"/*.png "$O4/calc_fail/" 2>/dev/null || true; echo "b1calc: FAILED (frames: $O4/calc_fail)"; exit 1; }
 grep -c ' ok$' "$O4/calc_out.txt" | sed 's/^/b1calc: /; s/$/ checks ok/'
-for k in 1 2 3 4 5; do cp "$T/c${k}_000.png" "$O4/calc_c$k.png"; done
-echo "b1calc: frames to look at: $O4/calc_c1.png .. c5.png"
+for k in 1 2 3 4 5 6 7; do cp "$T/c${k}_000.png" "$O4/calc_c$k.png"; done
+echo "b1calc: frames to look at: $O4/calc_c1.png .. c7.png"
 grep '^cost:' "$O4/calc_out.txt" | sed 's/^/b1calc: /'
 sed 's/^calccheck/b1calc/' "$O4/calc_check.txt"
 

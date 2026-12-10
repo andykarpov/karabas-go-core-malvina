@@ -1530,6 +1530,13 @@ int __mv_wm_titled(const char *t)        /* windows with that title (the tests) 
 	for (int k = 0; k < WMAX; k++) n += wins[k].owner && !strcmp(wins[k].title, t);
 	return n;
 }
+int __mv_wm_title_rect(const char *t, int32_t r[4])   /* Б1.1: the outer x, y, w, h of the shown window with that title
+                                         * (a window off its own layer too; the tests), 0: none */
+{
+	for (int k = 0; k < WMAX; k++)
+		if (wins[k].owner && wins[k].shown && !strcmp(wins[k].title, t)) { r[0] = wins[k].x; r[1] = wins[k].y; r[2] = wins[k].w; r[3] = wins[k].h; return 1; }
+	return 0;
+}
 const char *__mv_wm_opens_title(mv_tid_t p)   /* the title of p's window that takes MV_EV_OPEN, 0: none (the tests) */
 {
 	for (int k = 0; k < WMAX; k++) if (wins[k].owner == p && wins[k].opens) return wins[k].title;

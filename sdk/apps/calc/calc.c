@@ -273,8 +273,8 @@ static void draw_display(void)
 			else calc_int_text(&C, C.iv, bs[k], v, sizeof v);
 			int cur = C.base == bs[k];
 			uint32_t col = cur ? 0xFF3C5A8Cu : C_DIM;
-			mv_text(S, cur ? b10 : r10, x + 10, y + 70 + k * 11 + 9, bn[k], -1, col);
-			mv_text(S, cur ? b10 : r10, x + 44, y + 70 + k * 11 + 9, v, -1, col);
+			mv_text(S, cur ? b10 : r10, x + 10, y + 60 + k * 11 + 9, bn[k], -1, col);
+			mv_text(S, cur ? b10 : r10, x + 44, y + 60 + k * 11 + 9, v, -1, col);
 		}
 	}
 }
@@ -313,6 +313,7 @@ static void redraw_key(int i)
 /* ---------------------------------------------------------------- the history */
 #define HIST_MAX 20
 static char hexpr[HIST_MAX][200], hres[HIST_MAX][64];
+static double hval[HIST_MAX];          /* the result as a number: put back in any mode */
 static int nhist;
 #define HW 200
 #define HROW 46
@@ -348,7 +349,14 @@ static void hist_xy(int *x, int *y)    /* right of the window, 10 px off; no roo
 	mv_screen_info(&si);
 	*x = o.x + o.w + 10;
 	*y = o.y;
-	if (si.work.w > 0 && *x + HW + 2 > si.work.x + si.work.w && o.x - 10 - (HW + 2) >= si.work.x) *x = o.x - 10 - (HW + 2);
+	if (si.work.w > 0 && *x + HW + 2 > si.work.x + si.work.w) {
+		if (o.x - 10 - (HW + 2) >= si.work.x) *x = o.x - 10 - (HW + 2);
+		else if (o.w + 10 + HW + 2 <= si.work.w) {     /* no room either side: the window moved left, both shown */
+			int nx = si.work.x + si.work.w - (HW + 2) - 10 - o.w;
+			mv_win_move(w, nx, o.y);
+			*x = nx + o.w + 10;
+		} else *x = si.work.x + si.work.w - (HW + 2);   /* too wide for both: over its edge */
+	}
 }
 
 static void hist_place(void)
@@ -357,7 +365,8 @@ static void hist_place(void)
 	int x, y;
 	hist_xy(&x, &y);
 	if (x != MV_WIN_CENTER) mv_win_move(hw, x, y);
-	mv_win_resize(hw, HW, ch);
+	mv_rect_t c;
+	if (mv_win_rect(hw, &c, 0) || c.h != ch) mv_win_resize(hw, HW, ch);   /* MV_EV_RESIZE draws it */
 }
 
 static void hist_toggle(void)
@@ -373,10 +382,13 @@ static void hist_toggle(void)
 static void hist_take(void)
 {
 	char e[200], r[64];
-	if (!calc_take_history(&C, e, sizeof e, r, sizeof r)) return;
+	double v;
+	if (!calc_take_history(&C, e, sizeof e, r, sizeof r, &v)) return;
 	if (nhist == HIST_MAX) nhist--;
 	memmove(hexpr + 1, hexpr, sizeof hexpr[0] * (size_t)nhist);
 	memmove(hres + 1, hres, sizeof hres[0] * (size_t)nhist);
+	memmove(hval + 1, hval, sizeof hval[0] * (size_t)nhist);
+	hval[0] = v;
 	snprintf(hexpr[0], sizeof hexpr[0], "%s", e);
 	snprintf(hres[0], sizeof hres[0], "%s", r);
 	nhist++;
@@ -403,11 +415,12 @@ static void cfg_read(void)
 		else if (sscanf(ln, "signed = %d", &v) == 1) C.sign = v != 0;
 		else if (sscanf(ln, "groups = %d", &v) == 1) grouping = v != 0;
 		else if (!strncmp(ln, "history = ", 10) && nhist < HIST_MAX) {
-			char *tab = strchr(ln + 10, '\t');
-			if (!tab) continue;
-			*tab = 0;
+			char *tab = strchr(ln + 10, '\t'), *tab2 = tab ? strchr(tab + 1, '\t') : 0;
+			if (!tab2) continue;
+			*tab = *tab2 = 0;
 			snprintf(hexpr[nhist], sizeof hexpr[0], "%s", ln + 10);
 			snprintf(hres[nhist], sizeof hres[0], "%s", tab + 1);
+			hval[nhist] = strtod(tab2 + 1, 0);
 			nhist++;
 		}
 	}
@@ -418,7 +431,7 @@ static void cfg_write(void)
 	int n = snprintf(cfgbuf, sizeof cfgbuf, "# the Calculator's settings (it writes them at its end)\nmode = %d\nangle = %d\nbase = %d\nbits = %d\nsigned = %d\ngroups = %d\n",
 		C.mode, C.angle, C.base, C.bits, C.sign, grouping);
 	for (int k = 0; k < nhist && n < (int)sizeof cfgbuf; k++)
-		n += snprintf(cfgbuf + n, sizeof cfgbuf - (size_t)n, "history = %s\t%s\n", hexpr[k], hres[k]);
+		n += snprintf(cfgbuf + n, sizeof cfgbuf - (size_t)n, "history = %s\t%s\t%.17g\n", hexpr[k], hres[k], hval[k]);
 	if (n > (int)sizeof cfgbuf - 1) n = (int)sizeof cfgbuf - 1;
 	mv_mkdir("/disk/System/Settings", 0755);
 	int32_t fd = mv_open(CFG, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
@@ -655,11 +668,14 @@ int main(int argc, char **argv)
 		if (mv_event(&e, MV_FOREVER) != 1) continue;
 		if (e.win == hw && hw) {
 			if (e.type == MV_EV_CLOSE) { mv_win_close(hw); hw = 0; menu_marks(); }
+			else if (e.type == MV_EV_RESIZE) hist_draw();   /* a new surface */
 			else if (e.type == MV_EV_BUTTON_DOWN && e.button == 1) {
 				int k = (e.y - 6) / HROW;
-				if (k >= 0 && k < nhist && e.y < ch - 30 && calc_paste(&C, hres[k]) == 0) redraw();
+				if (k >= 0 && k < nhist && e.y < ch - 30) { calc_put(&C, hval[k]); redraw(); }
+				continue;
 			}
-			continue;
+			if (e.type != MV_EV_KEY_DOWN) continue;
+			e.win = w;                      /* its keys: the calculator's (it takes the focus when opened) */
 		}
 		if (e.win != w) continue;
 		switch (e.type) {

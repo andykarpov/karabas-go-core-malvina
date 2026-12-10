@@ -60,6 +60,7 @@ struct calc {
 	/* the last = for the history */
 	int hist;
 	char hist_expr[200], hist_res[64];
+	double hist_val;                /* the result as a number (the programmer's: its integer), any mode */
 };
 
 void calc_init(struct calc *c, int mode, char dec, char grp);
@@ -75,8 +76,10 @@ void calc_num_text(const struct calc *c, double v, char *buf, int size);
 /* the bits of the value on screen (CM_PROG), and one toggled */
 uint32_t calc_bits_value(const struct calc *c);
 void calc_toggle_bit(struct calc *c, int bit);
-/* history: the last = (its expression line and result), 0: none since the last call */
-int calc_take_history(struct calc *c, char *expr, int esize, char *res, int rsize);
+/* history: the last = (its expression line, result and value), 0: none since the last call */
+int calc_take_history(struct calc *c, char *expr, int esize, char *res, int rsize, double *val);
+/* v as the number typed, in the current mode (the programmer's: its integer part, wrapped to the word) */
+void calc_put(struct calc *c, double v);
 /* the value on screen as a plain number (Ctrl+C: no groups, '.' as dec): its length */
 int calc_copy(const struct calc *c, char *buf, int size);
 /* a number pasted (Ctrl+V): 0 taken, -1 not a number */
