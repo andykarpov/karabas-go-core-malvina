@@ -472,6 +472,45 @@ int32_t k_init_task(void *arg)
 	mv_unlink(MC_MENU);
 	mv_sleep_us(100000);
 	check("  nothing left", in_use(), 0);
+
+	/* 11. О9.6а more on the terminal (o96a-more.png E1-E4): 60 lines, a page, / malvina (folded: line 45), n: not
+	 * found, b, Space to the end, q; then cat | more (the keys from the terminal, not from stdin) */
+	f = mv_open("/ram/long.txt", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0);
+	for (int i = 1; i <= 60; i++) {
+		char ln[100];
+		int n = snprintf(ln, sizeof ln, i == 45 ? "Строка %d: здесь слово Malvina\n" : "Строка %d — пример текста для more\n", i);
+		mv_write(f, ln, (uint32_t)n);
+	}
+	mv_close(f);
+	t = term_of("/disk/System/Bin/sh.mvx", 0, 0);
+	mv_sleep_us(1500000);
+	type("more /ram/long.txt\n");
+	mv_sleep_us(800000);
+	shot("m30");                                            /* E1: lines 1-24, "--Далее-- /ram/long.txt (N %)" */
+	type("/malvina");
+	shot("m31");                                            /* E2 */
+	type("\n");
+	mv_sleep_us(300000);
+	shot("m32");                                            /* the page from line 45 */
+	type("n");
+	shot("m33");                                            /* E4: not found */
+	type("b q");                                            /* back (21-44), Space: to the end, q */
+	mv_sleep_us(500000);
+	type("echo $? > /ram/more.txt\n");
+	mv_sleep_us(800000);
+	check_s("more: q, the shell back", slurp("/ram/more.txt"), "0\n");
+	type("cat /ram/long.txt | more\n");
+	mv_sleep_us(1000000);
+	type(" ");
+	mv_sleep_us(300000);
+	shot("m34");                                            /* the pipe's second page: the keys came from the terminal */
+	type("q");
+	mv_sleep_us(400000);
+	type("exit\n");
+	check("  exit", ends(t, 3000000), 0);
+	mv_unlink("/ram/long.txt");
+	mv_sleep_us(100000);
+	check("  nothing left", in_use(), 0);
 	say("O9MC END %d WRONG\n", bad);
 	__mv_wm_quit(0);
 	__mv_fs_quit();

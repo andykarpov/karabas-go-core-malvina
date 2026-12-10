@@ -789,7 +789,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := os/wm/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := os/wm/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/LiberationSans-13.mvf $(O4)/badfonts
@@ -932,7 +932,8 @@ O5S := $(ROOT)/build/o5sh
 O5C := $(ROOT)/build/o5cmd
 O5CS := tests/o5cmd
 CMDAPP := apps/cmd
-CMDS := echo cat head wc ls mkdir rm cp mv grep find ps kill df date
+CMDS := echo cat head wc ls mkdir rm cp mv grep find ps kill df date tail more touch rmdir pwd basename dirname sleep true false
+CMDLOC := more   # О9.6а: with the catalog "commands" (apps/cmd/ru.cat)
 CMDTREE := cp mv rm ls find
 CMDMVX := $(addprefix $(O5C)/,$(addsuffix .mvx,$(CMDS)))
 O5MS := tests/o5term
@@ -1057,10 +1058,10 @@ o5shlang:
 $(O5C)/cmd.o $(O5C)/tree.o: $(O5C)/%.o: $(CMDAPP)/%.c $(CMDAPP)/cmd.h $(CMDAPP)/tree.h $(KB)/dos.h $(KB)/exec.h
 	@mkdir -p $(O5C)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(CMDAPP) -c -o $@ $<
-$(CMDMVX): $(O5C)/%.mvx: $(CMDAPP)/%.c $(O5C)/cmd.o $(O5C)/tree.o $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
+$(CMDMVX): $(O5C)/%.mvx: $(CMDAPP)/%.c $(O5C)/cmd.o $(O5C)/tree.o $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld $(KB)/locale.h os/include/l10n.h
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(CMDAPP) -c -o $(O5C)/$*.o $<
-	$(O2LD) -o $(O5C)/$*.elf $(OP)/crt0.o $(O5C)/$*.o $(O5C)/cmd.o $(if $(filter $*,$(CMDTREE)),$(O5C)/tree.o) $(OPIMP)
-	python3 tools/mkmvx2.py $(O5C)/$*.elf $@ --name $* --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
+	$(O2LD) -o $(O5C)/$*.elf $(OP)/crt0.o $(O5C)/$*.o $(O5C)/cmd.o $(if $(filter $*,$(CMDTREE)),$(O5C)/tree.o) $(OPIMP) $(if $(filter $*,$(CMDLOC)),$(KB)/locale_imports.ld)
+	python3 tools/mkmvx2.py $(O5C)/$*.elf $@ --name $* --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp $(if $(filter $*,$(CMDLOC)),--imp $(KB)/locale.imp) >/dev/null
 cmdmvx: $(CMDMVX)
 .PHONY: cmdmvx
 o5cmdhost:
@@ -1425,7 +1426,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck

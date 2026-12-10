@@ -88,3 +88,39 @@ t "cp -r to a longer name"  '$C/cp -r e2 e22 && $C/ls e22'      'sub'
 # Cyrillic case (OS-API 59): grep -i, -Fi, find -iname
 t "grep -i Cyrillic"        'printf "Привет\nПРИВЕТ\nпока\nёжик\n" > ru.txt && $C/grep -ci привет ru.txt && $C/grep -i ЁЖ ru.txt && $C/grep -Fic ПОКА ru.txt' $'2\nёжик\n1'
 t "find -iname Cyrillic"    'mkdir -p rd && : > rd/Мир.txt && : > rd/ЯР.TXT && $C/find rd -iname "мир*" && $C/find rd -iname "яр.*"' $'rd/Мир.txt\nrd/ЯР.TXT'
+# О9.6а: tail, more (not a terminal: as cat), touch, rmdir, pwd, basename, dirname, sleep, true, false
+t "tail"                    'seq 30 > s30 && $C/tail s30 | $C/head -n 1 && $C/tail s30 | $C/wc -l' $'21\n     10'
+t "tail -n, -N"             '$C/tail -n 2 d/f.txt && $C/tail -1 h.txt' $'two\nthree\nhello again'
+t "tail no last newline"    '$C/tail -n 1 nn.txt; echo; $C/tail -n 2 nn.txt' $'no newline\nno newline'
+t "tail -n +N"              '$C/tail -n +2 d/f.txt'             $'two\nthree'
+t "tail -c, -c +N"          '$C/tail -c 4 d/f.txt; $C/tail -c +12 d/f.txt' $'ree\nee'
+t "tail a pipe"             'seq 1000 | $C/tail -n 3'           $'998\n999\n1000'
+t "tail a pipe, -c"         'printf "abcdef" | $C/tail -c 2; printf "ab" | $C/tail -c 5' 'efab'
+t "tail a pipe, +N"         'seq 5 | $C/tail -n +4'             $'4\n5'
+t "tail -n 0"               '$C/tail -n 0 d/f.txt; seq 3 | $C/tail -n 0' ''
+t "tail a big file"         '$C/tail -n 2 big'                  $'49999\n50000'
+t "tail across chunks"      '$C/tail -n 1200 big | $C/head -n 1' '48801'
+t "tail two files"          '$C/tail -n 1 d/f.txt h.txt'        $'==> d/f.txt <==\nthree\n\n==> h.txt <==\nhello again'
+t "tail an empty line last" 'printf "a\n\n" > el && $C/tail -n 1 el | od -c | head -1' '0000000  \n'
+t "tail bad number"         '$C/tail -n x d/f.txt'              $'tail: x: not a number of lines\nusage: tail [-n N] [-c N] [-f] [FILE...]' 2
+t "tail a missing file"     '$C/tail nope'                      'tail: nope: no such file or directory' 1
+t "tail -f"                 'seq 3 > tf; ($C/tail -n 1 -f tf & p=$!; sleep 0.5; echo 4 >> tf; sleep 0.6; kill $p) 2>&1' $'3\n4'
+t "tail -f cut shorter"     'seq 3 > tg; ($C/tail -n 1 -f tg & p=$!; sleep 0.5; echo x > tg; sleep 0.6; kill $p) 2>&1' $'3\ntail: tg: file truncated\nx'
+t "more not a terminal"     '$C/more d/f.txt nn.txt | cat; echo; echo z | $C/more | cat' $'one\ntwo\nthree\nno newline\nz'
+t "more a missing file"     '$C/more nope d/sub/g.txt | cat'   $'more: nope: no such file or directory\nx'
+t "touch makes, keeps"      '$C/touch new.txt && $C/ls new.txt && $C/cat new.txt; $C/touch -c none.txt; $C/ls none.txt' $'new.txt\nls: none.txt: no such file or directory' 1
+t "touch: the time now"     '$C/touch d/f.txt && [ $(( $(date +%s) - $(stat -c %Y d/f.txt) )) -lt 5 ] && echo yes' 'yes'
+t "touch: the text kept"    '$C/touch d/f.txt && $C/cat d/f.txt' $'one\ntwo\nthree'
+t "touch in a missing dir"  '$C/touch nodir/x'                  'touch: nodir/x: no such file or directory' 1
+t "rmdir"                   'mkdir -p rr/a/b && $C/rmdir rr/a/b && $C/ls rr' 'a'
+t "rmdir not empty"         'mkdir -p rr/a && : > rr/a/f && $C/rmdir rr/a' 'rmdir: rr/a: directory not empty' 1
+t "rmdir a file"            '$C/rmdir h.txt'                    'rmdir: h.txt: not a directory' 1
+t "rmdir -p"                'rm -f rr/a/f && mkdir -p rp/x/y && $C/rmdir -p rp/x/y/ && ls -d rp 2>&1 | head -c 2' 'ls'
+t "rmdir -p stops"          'mkdir -p rq/x && : > rq/k && $C/rmdir -p rq/x; echo $?; ls rq' $'rmdir: rq: directory not empty\n1\nk'
+t "pwd"                     'mkdir -p pw/q && cd pw/q && $C/pwd | sed "s|.*/||"' 'q'
+t "basename"                '$C/basename /a/b/c.txt; $C/basename /a/b/c.txt .txt; $C/basename a/b/; $C/basename /; $C/basename .txt .txt' $'c.txt\nc\nb\n/\n.txt'
+t "dirname"                 '$C/dirname /a/b/c; $C/dirname a/b/; $C/dirname b; $C/dirname /b; $C/dirname /; $C/dirname a//b' $'/a/b\na\n.\n/\n/\na'
+t "basename usage"          '$C/basename'                       'usage: basename NAME [SUFFIX]' 2
+t "true false"              '$C/true; echo $?; $C/false; echo $?' $'0\n1'
+t "sleep"                   's=$(date +%s%N); $C/sleep 0.3; e=$(( ($(date +%s%N) - s) / 1000000 )); [ $e -ge 290 ] && [ $e -lt 900 ] && echo yes' 'yes'
+t "sleep bad"               '$C/sleep x'                        $'sleep: x: not a number of seconds\nusage: sleep SECONDS' 2

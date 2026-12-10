@@ -46,3 +46,16 @@ cmd.c|s/if (c >= 0x90 \&\& c <= 0x9F) p\[i + 1\] = c + 0x20;/if (0) ;/|fold: А-
 cmd.c|s/else if (c >= 0xA0 \&\& c <= 0xAF) { p\[i\] = 0xD1; p\[i + 1\] = c - 0x20; }/else if (0) ;/|fold: Р-Я kept
 cmd.c|s/else if (c >= 0x80 \&\& c <= 0x8F) { p\[i\] = 0xD1; p\[i + 1\] = c + 0x10; }/else if (0) ;/|fold: Ё kept
 find.c|s/	u8_fold(b, ns);//|find -iname: the name not folded
+tail.c|s/if (first) { first = 0; if (buf\[i\] == '\\n') continue; }/first = 0;/|tail: the file's last newline counted
+tail.c|s/long k = (at - len + i + n) % n;/long k = i % n;/|tail: a pipe's lines from the ring's start
+tail.c|s/if (k >= n) out(s/if (k > n) out(s/|tail +N: a line late
+tail.c|s/return size > n ? size - n : 0;/return size > n ? size - n + 1 : 0;/|tail -c: a byte short
+tail.c|s/{ errs(name, "file truncated"); at = 0; }/errs(name, "file truncated");/|tail -f: a file cut shorter not read again
+tail.c|s/if (on\['f'\] \&\& last >= 0) follow/if (0) follow/|tail -f: no follow
+more.c|s/if (!isatty(1)) {/if (0) {/|more: always as on a terminal
+touch.c|s/if (on\['c'\]) continue;/(void)0;/|touch -c: made anyway
+touch.c|s/if (set_now(p) < 0)/if (0)/|touch: the time not set
+rmdir.c|s/while (on\['p'\]) {/while (0) {/|rmdir -p: the parents stay
+basename.c|s/if (s < n \&\& /if (s <= n \&\& /|basename: the whole name cut as its suffix
+dirname.c|s/	while (n > 1 \&\& p\[n - 1\] == '\/') n--;           \/\* the '\/' before it \*\//	(void)0;/|dirname: the '/' kept
+sleep.c|s/long long us = (long long)(s \* 1e6 + 0.5);/long long us = (long long)s * 1000000;/|sleep: the fraction lost
