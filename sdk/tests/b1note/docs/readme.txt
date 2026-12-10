@@ -1,2 +1,0 @@
-Malvina OS
-readme

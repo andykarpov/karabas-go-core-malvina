@@ -42,6 +42,7 @@ passes() {   # $1 = Notepad.mvx, $2 = the test .mvx (default: the real one)
 mkdir -p "$HERE/ref"
 mkdir -p "$T/docs/Папка"                 # /disk/Documents: the texts, long.txt (1000 lines), a folder; 10.12.2026 17:58
 cp "$HERE"/docs/* "$T/docs/"
+printf 'Malvina OS\r\nreadme\r\n' > "$T/docs/readme.txt"   # CR LF (git would make it LF)
 for k in $(seq 1 1000); do printf '%04d the quick brown fox jumps over the lazy dog\n' "$k"; done > "$T/docs/long.txt"
 touch -d "2026-12-10 17:58" "$T/docs"/* "$T/docs/Папка"
 passes "$APP" || { grep -v ' ok$' "$O4/note_out.txt" | grep -v '^EMU \|^NOTE' | tail -30; cat "$O4/note_check.txt" 2>/dev/null || true; rm -rf -- "${O4:?}/note_fail"; mkdir -p "$O4/note_fail"; cp "$T"/*.png "$O4/note_fail/" 2>/dev/null || true; echo "b1note: FAILED (frames: $O4/note_fail)"; exit 1; }
