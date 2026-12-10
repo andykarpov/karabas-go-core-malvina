@@ -240,6 +240,11 @@ static void build(void)                 /* the bar's elements again (its kind, t
 		ADD(MV_UI_LABEL, 10, y + 9, 72, 16, T(20, "Find:"), 0);
 		it.max = sizeof find_s - 1;
 		f_find = ADD(MV_UI_FIELD, 84, y + 5, 220, 0, find_s, 0);
+		if (bar == B_REPL) {                /* Tab: Найти -> Заменить -> the buttons (the order added) */
+			ADD(MV_UI_LABEL, 10, y + 39, 72, 16, T(25, "Replace:"), 0);
+			it.max = sizeof repl_s - 1;
+			f_repl = ADD(MV_UI_FIELD, 84, y + 35, 220, 0, repl_s, 0);
+		}
 		it.max = 0;
 		it.hint = T(21, "Previous (Shift+F3)");
 		f_up = ADD(MV_UI_BUTTON, 310, y + 5, 26, 24, "", MV_UI_MARK_UP);
@@ -254,10 +259,6 @@ static void build(void)                 /* the bar's elements again (its kind, t
 		it.flags = MV_UI_BOTTOM;
 		it.hint = 0;
 		if (bar == B_REPL) {
-			ADD(MV_UI_LABEL, 10, y + 39, 72, 16, T(25, "Replace:"), 0);
-			it.max = sizeof repl_s - 1;
-			f_repl = ADD(MV_UI_FIELD, 84, y + 35, 220, 0, repl_s, 0);
-			it.max = 0;
 			f_one = ADD(MV_UI_BUTTON, 310, y + 35, 100, 0, T(26, "Replace"), 0);
 			f_all = ADD(MV_UI_BUTTON, 416, y + 35, 120, 0, T(27, "Replace all"), 0);
 		}
@@ -446,7 +447,7 @@ static int save_to(const char *p)       /* 0 written (the text unchanged since),
 	if (fd >= 0) { k = n ? mv_write(fd, t, (uint32_t)n) : 0; int32_t c = mv_close(fd); if (k >= 0 && c < 0) k = c; }
 	free(t);
 	if (k < 0 || k != n) { say(T(53, "Cannot save"), p, k < 0 ? k : MV_EIO); return -1; }
-	E.changed = 0;
+	ed_saved(&E);
 	if (strcmp(path, p)) { snprintf(path, sizeof path, "%s", p); recent_add(p); }
 	shown_changed = -1;
 	title();

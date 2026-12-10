@@ -40,6 +40,7 @@ int ed_init(struct ed *e)
 {
 	memset(e, 0, sizeof *e);
 	e->ay = -1;
+	e->saved = -1;
 	e->undo_max = ED_UNDO_MAX;
 	if (lines_room(e, 1)) return -1;
 	e->l[0] = (struct ed_line){ 0, 0, 0 };
@@ -246,6 +247,9 @@ static void push(struct ed *e, struct ed_undo *u)
 		struct ed_undo *p = e->u;
 		int32_t i = 1, keep = e->undo_max - e->undo_max / 8;
 		while (p->next && (i < keep || p->next->gid == p->gid)) { p = p->next; i++; }
+		int32_t d = p->next ? p->next->gid : -1;   /* the newest group dropped: undo all now stops after it */
+		if (d >= 0 && e->saved == d) e->saved = -1;
+		else if (d >= 0 && (e->saved == -1 || e->saved < d)) e->saved = -2;
 		drop_list(p->next); p->next = 0;
 		e->nu = i;
 	}
@@ -312,10 +316,16 @@ static int replay(struct ed *e, struct ed_undo **from, struct ed_undo **to, int 
 		if (undo) { e->y = u->cy; e->x = u->cx; } else { e->y = ey; e->x = ex; }
 	}
 	unselect(e);
-	e->changed = 1; e->typing = 0;
+	e->changed = (e->u ? e->u->gid : -1) != e->saved; e->typing = 0;   /* back to the saved text: not changed */
 	settle(e);
 	e->gid++;
 	return 1;
+}
+void ed_saved(struct ed *e)
+{
+	e->changed = 0;
+	e->typing = 0; e->gid++;                /* the next change a group of its own (typing goes on: not the saved one) */
+	e->saved = e->u ? e->u->gid : -1;
 }
 int ed_undo(struct ed *e) { e->oom = 0; return replay(e, &e->u, &e->r, 1); }
 int ed_redo(struct ed *e) { e->oom = 0; return replay(e, &e->r, &e->u, 0); }

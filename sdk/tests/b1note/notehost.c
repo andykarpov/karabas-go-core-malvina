@@ -194,6 +194,33 @@ int main(void)
 	e.y = 1; e.x = 3;                       /* before b: not at the end (the end would hide a wrong place) */
 	nc_replace_all(&e, "X", "YYY", 0);
 	check("replace all: the cursor after a longer one moves on", e.x, 5);
+	load(&e, "ab");                         /* Б1.2 board: undo back to the saved text: no "*" */
+	e.y = 0; e.x = 2;
+	ed_insert(&e, "c", 1);
+	ed_saved(&e);
+	check("saved: not changed", e.changed, 0);
+	ed_insert(&e, "d", 1);
+	check("  a change after it", e.changed, 1);
+	ed_undo(&e);
+	check("  undone to the saved text: not changed", e.changed * 10 + !strcmp(text(&e), "abc"), 1);
+	ed_undo(&e);
+	check("  once more: changed", e.changed, 1);
+	ed_redo(&e);
+	check("  redone to it: not changed", e.changed, 0);
+	ed_undo(&e); ed_insert(&e, "x", 1);     /* a new change over the undone: the saved text out of the redo */
+	ed_undo(&e);
+	check("  a branch undone: changed (abc gone from reach)", e.changed * 10 + !strcmp(text(&e), "ab"), 11);
+	load(&e, "");                           /* typed, saved mid-word, typed on: undo stops at the saved text */
+	ed_key(&e, 'a', 3); ed_key(&e, 'b', 3);
+	ed_saved(&e);
+	ed_key(&e, 'c', 3);
+	ed_undo(&e);
+	check("  saved mid-word: undo back to it", e.changed * 10 + !strcmp(text(&e), "ab"), 1);
+	load(&e, "");
+	e.undo_max = 8;                         /* the list overflows: the loaded text out of reach */
+	for (int k = 0; k < 20; k++) ed_insert(&e, "z", 1);
+	while (ed_undo(&e)) ;
+	check("  undo all after an overflow: still changed", e.changed * 10 + (e.l[0].n > 0), 11);
 	ed_free(&e);
 	printf("notehost: %d checks ok, %d WRONG\n", good, bad);
 	return bad != 0;

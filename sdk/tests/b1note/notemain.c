@@ -166,7 +166,7 @@ int32_t k_init_task(void *arg)
 	keys("224 11 11u 224u");
 	check("Ctrl+H: the bar (the window still 640 x 460)", win_of("заметки.txt — Блокнот", 640, 460), 1);
 	mv_clip_put("text/plain;charset=utf-8", "строк", 10);
-	keys("43 43u");                                                 /* Tab: ▲ ▼ Аа × Заменить: by the keys? the mouse */
+	keys("43 43u");                                                 /* Tab: to Заменить; the mouse there too */
 	point(wx + 1 + 84 + 20, wy + 25 + 460 - 22 - 64 + 35 + 12, 1);
 	point(wx + 1 + 84 + 20, wy + 25 + 460 - 22 - 64 + 35 + 12, 0);
 	keys("224 25 25u 224u");                                        /* Ctrl+V into it */
@@ -233,8 +233,7 @@ int32_t k_init_task(void *arg)
 	say("cost: Ctrl+End in 1000 lines, drawn: %lu ms\n", (unsigned long)((mv_time_us() - t0) / 1000));
 	keys("224 11 11u 224u");                                        /* Ctrl+H: replace all "fox" by "cat": one undo step */
 	keys("9 9u 18 18u 27 27u");                                     /* f o x */
-	point(wx + 1 + 84 + 20, wy + 25 + wh - 26 - 22 - 64 + 35 + 12, 1);
-	point(wx + 1 + 84 + 20, wy + 25 + wh - 26 - 22 - 64 + 35 + 12, 0);
+	keys("43 43u");                                                 /* Tab: Найти -> Заменить (board: it went to ▲) */
 	keys("6 6u 4 4u 23 23u");                                       /* c a t */
 	t0 = mv_time_us();
 	point(wx + 1 + 416 + 50, wy + 25 + wh - 26 - 22 - 64 + 35 + 12, 1);   /* Заменить все */
