@@ -511,6 +511,24 @@ int32_t k_init_task(void *arg)
 	mv_unlink("/ram/long.txt");
 	mv_sleep_us(100000);
 	check("  nothing left", in_use(), 0);
+
+	/* 12. О9.7 «Commander» (/disk/Programs on the board): the terminal built with TERM_MC runs mc by itself;
+	 * its command line works, F10 closes it all */
+	{
+		const char *cav[] = { "Commander", 0 };
+		struct mv_exec x = { sizeof x, "/disk/Commander.mvx", cav, 0, "/disk", { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
+		t = mv_exec(&x);
+		check("Commander: started", t > 0, 1);
+		mv_sleep_us(1500000);
+		type("pwd > /ram/c.txt\n");
+		mv_sleep_us(1200000);
+		check_s("  mc in it: its command line runs pwd", slurp("/ram/c.txt"), "/disk\n");
+		mv_unlink("/ram/c.txt");
+		keys("EMU KEYS 67 67u\n");
+		check("  F10: mc and the window end", ends(t, 3000000), 0);
+		mv_sleep_us(100000);
+		check("  nothing left", in_use(), 0);
+	}
 	say("O9MC END %d WRONG\n", bad);
 	__mv_wm_quit(0);
 	__mv_fs_quit();

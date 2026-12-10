@@ -16,6 +16,7 @@ passes() {   # $1 = mc.mvx, $2 = the output
 	cp "$IMG" "$T/disk.img"; cp "$CARD" "$T/sd2a.img"
 	mcopy -o -i "$T/disk.img" "$1" ::System/Bin/mc.mvx
 	mcopy -o -i "$T/disk.img" "${EDMVX:-$O9/edit.mvx}" ::System/Bin/edit.mvx
+	mcopy -o -i "$T/disk.img" "$O9/../o5term/commander.mvx" ::Commander.mvx   # О9.7: the terminal running mc
 	rm -f -- "$T"/m*_000.png
 	(cd "$T" && timeout "${O9_TIMEOUT:-180}" "$EMU" --load "$O9/o9mc.mvx" --disk "$T/disk.img" --sd2 none --sd2-alt "$T/sd2a.img" --frames 10000 --quiet --debug-fifo 8 > "$2" 2>&1) || true
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|CRASH' "$2" && [ "$(grep -c '^O9MC END' "$2")" = 1 ] \

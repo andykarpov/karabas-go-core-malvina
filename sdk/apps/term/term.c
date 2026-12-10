@@ -355,9 +355,21 @@ static void key(const struct mv_event *e)
 	}
 }
 
+/* the program when none is named: the shell (О5.5); built with -DTERM_MC it is «Commander» (О9.7): mc, its own
+ * title, name and icon (Makefile) */
+#ifdef TERM_MC
+#define DEF_ARGV0 "mc"
+#define DEF_PATH "/disk/System/Bin/mc.mvx"
+#define WIN_TITLE "Commander"
+#else
+#define DEF_ARGV0 "sh"
+#define DEF_PATH "/disk/System/Bin/sh.mvx"
+#define WIN_TITLE T(0, "Terminal")
+#endif
+
 int main(int argc, char **argv)
 {
-	static const char *const shell[] = { "sh", 0 };      /* no program named: the shell (О5.5) */
+	static const char *const shell[] = { DEF_ARGV0, 0 };
 	static const char *verb[5];
 	if (argc == 3 && (!strcmp(argv[1], "--show") || !strcmp(argv[1], "--run"))) {   /* OS-API 61 р */
 		size_t l = strlen(argv[2]);
@@ -369,7 +381,7 @@ int main(int argc, char **argv)
 	}
 	int hold = argc > 1 && !strcmp(argv[1], "-hold"), held = 0;
 	const char *const *prog = argc < 2 + hold ? shell : (const char *const *)argv + 1 + hold;
-	const char *path = argc < 2 + hold ? "/disk/System/Bin/sh.mvx" : argv[1 + hold];
+	const char *path = argc < 2 + hold ? DEF_PATH : argv[1 + hold];
 	self = mv_task_self();
 	int cols = 80, rows = 25;
 	wpx = 2 * PAD + cols * CW + SB;
@@ -385,7 +397,7 @@ int main(int argc, char **argv)
 	V.title = on_title;
 	vt_init(&V, ring, cols, rows);
 	l10n_cat = mv_cat_open("terminal");
-	struct mv_win_new n = { sizeof n, T(0, "Terminal"), 40, 46, wpx, hpx, MV_WIN_DECOR | MV_WIN_RESIZE | MV_WIN_SHADOW, MV_FMT_RGB565, 255,
+	struct mv_win_new n = { sizeof n, WIN_TITLE, 40, 46, wpx, hpx, MV_WIN_DECOR | MV_WIN_RESIZE | MV_WIN_SHADOW, MV_FMT_RGB565, 255,
 	                        2 * PAD + 20 * CW + SB, 2 * PAD + 4 * CH };
 	win = mv_win_open(&n);
 	if (!win) return 3;
