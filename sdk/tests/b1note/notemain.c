@@ -43,6 +43,28 @@ static void check(const char *what, long got, long want)
 	if (got != want) bad++;
 }
 static void quiet(int ms) { mv_sleep_us((uint32_t)ms * 1000); }
+/* Б1.2: the file dialog shows a row of that name (its ui found by its size, dumped) */
+typedef struct mv_ui mv_ui_t;
+mv_ui_t *__mv_ui_find(int32_t ww, int32_t wh);
+void __mv_ui_dump(mv_ui_t *u, void (*out)(const char *line));
+static char row_hex[200];
+static int row_found;
+static void row_scan(const char *l) { if (!strncmp(l, "UIR ", 4) && strstr(l, row_hex)) row_found = 1; }
+static int dlg_shows(const char *name)   /* waits up to 3 s */
+{
+	char *o = row_hex;
+	*o++ = ' ';
+	for (const char *c = name; *c; c++) o += sprintf(o, "%02X", (uint8_t)*c);
+	strcpy(o, "09");
+	for (int k = 0; k < 30; k++) {
+		mv_ui_t *fu = __mv_ui_find(620, 394);
+		row_found = 0;
+		if (fu) __mv_ui_dump(fu, row_scan);
+		if (row_found) return 1;
+		quiet(100);
+	}
+	return 0;
+}
 static void point(int x, int y, int buttons)
 {
 	say("EMU MOUSE %d %d %d 0\n", x - (int)__mv_wm_pointer[0], y - (int)__mv_wm_pointer[1], buttons);
@@ -180,9 +202,14 @@ int32_t k_init_task(void *arg)
 	/* Documents: Папка, hello.lua (no: the type Text shows lua), long.txt, readme.txt, заметки.txt, план.md: readme by Down */
 	keys("74 74u");                                                 /* Home: the first row */
 	keys("81 81u 81 81u 81 81u");                                   /* Папка, hello.lua, long.txt, readme.txt */
-	keys("40 40u");
+	quiet(200);
+	int32_t af = mv_open("/disk/Documents/a.txt", MV_O_WRONLY | MV_O_CREAT, 0644);   /* Б1.2: another program's file */
+	if (af >= 0) mv_close(af);
+	check("  Б1.2: a.txt made by another program: the dialog shows it", dlg_shows("a.txt"), 1);
+	keys("40 40u");                                                 /* the cursor kept on readme.txt (a row lower now) */
 	check("readme.txt opened by the dialog", win_of("readme.txt — Блокнот", 640, 460), 1);
 	check("  the dialog gone", __mv_wm_titled("Открыть"), 0);
+	mv_unlink("/disk/Documents/a.txt");
 
 	keys("224 17 17u 224u");                                        /* Ctrl+N */
 	check("Ctrl+N: untitled", win_of("Без имени — Блокнот", 640, 460), 1);

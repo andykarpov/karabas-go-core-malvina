@@ -166,6 +166,37 @@ static int alert1(void) { return ALERT(); }
 int __mv_wm_titled(const char *t);
 static int two_ctx(void) { return __mv_wm_titled("Файлы — /ram/ctx") == 2; }   /* Files and the "Блокнот" (Files' code) */
 static int chooser(void) { return windows(400, 262); }   /* «Чем открыть»: 398 x 236 and its frame */
+/* Б1.2: Files' table shows a row of that name (its ui found by its size, dumped: a row "name\t…") */
+typedef struct mv_ui mv_ui_t;
+mv_ui_t *__mv_ui_find(int32_t ww, int32_t wh);
+void __mv_ui_dump(mv_ui_t *u, void (*out)(const char *line));
+static char row_hex[200], cur_hex[300];
+static int row_found;
+static long el_val[16];
+static void row_scan(const char *l)     /* a row of that name; the table's (element 4) cursor row */
+{
+	int i; unsigned kd, fl; long x, y, ww, hh, v; int sh; int r;
+	if (sscanf(l, "UIEL %d %u %u %ld %ld %ld %ld %d %ld", &i, &kd, &fl, &x, &y, &ww, &hh, &sh, &v) == 9 && i >= 0 && i < 16) el_val[i] = v;
+	if (strncmp(l, "UIR ", 4)) return;
+	if (strstr(l, row_hex)) row_found = 1;
+	long ic; unsigned rf; char t[300];
+	if (sscanf(l, "UIR %d %d %ld %u %299s", &i, &r, &ic, &rf, t) == 5 && i == 4 && r == el_val[4]) strcpy(cur_hex, t);
+}
+static int shows(const char *name, int want)   /* waits up to 3 s for it shown (want 1) / not (0) */
+{
+	char *o = row_hex;
+	*o++ = ' ';
+	for (const char *c = name; *c; c++) o += sprintf(o, "%02X", (uint8_t)*c);
+	strcpy(o, "09");
+	for (int k = 0; k < 30; k++) {
+		mv_ui_t *fu = __mv_ui_find(698, 450);
+		row_found = 0;
+		if (fu) __mv_ui_dump(fu, row_scan);
+		if (row_found == want) return 1;
+		quiet(100);
+	}
+	return 0;
+}
 static void open_cfg_put(const char *s) { mv_mkdir("/disk/System/Settings", 0755); put_file("/disk/System/Settings/open.cfg", s); }
 int __mv_wm_titled(const char *t);
 static int files2(void) { return __mv_wm_titled("Файлы — /ram/ctx/d"); }
@@ -346,11 +377,14 @@ int32_t k_init_task(void *arg)
 	row(0);                                 /* big alone again */
 
 	/* opening (OS-API 61 ж); /disk by name: 0 big, 1 Documents, 2 Programs, 3 System, 4 Пустая, 5 AUTORUN.MVX,
-	 * 6 data.bin, 7 demo.sh, 8 hello.lua, 9 readme.txt, 10 z.txt, 11 ель.txt, 12 Ёлка.txt, 13 заметки.lua, 14 картинка.png */
+	 * 6 data.bin, 7 demo.sh, 8 hello.lua, 9 readme.txt, 10 z.txt, 11 ель.txt, 12 Ёлка.txt, 13 заметки.lua, 14 картинка.png;
+	 * Б1.2: the scripts' ran.txt (9), ran_sh.txt (10) shown as they come: readme.txt 11, картинка.png 16 */
 	open_row(8);
 	check("hello.lua: the terminal (-hold) comes", term_wait(1), 1);
 	quiet(1500);
 	check_s("  lua ran it", slurp("/disk/ran.txt"), "lua ok");
+	check("  Б1.2: Files shows ran.txt by itself (mv_dir_watch: lua's process wrote it)", shows("ran.txt", 1), 1);
+	check("    the cursor still on hello.lua (by its name, now a row above ran.txt)", !strncmp(cur_hex, "68656C6C6F2E6C756109", 20), 1);
 	say("EMU SHOTS 1 o1\n");
 	quiet(100);
 	check("  the script ended: the window stays", windows(TERM_W, TERM_H), 1);
@@ -362,7 +396,8 @@ int32_t k_init_task(void *arg)
 	check_s("  sh ran it, in the folder shown (its cwd)", slurp("/disk/ran_sh.txt"), "sh ok\n");
 	keys("41 41u");
 	check("  Esc: it goes", term_wait(0), 1);
-	open_row(9);
+	check("  Б1.2: ran_sh.txt shown too", shows("ran_sh.txt", 1), 1);
+	open_row(11);
 	check("readme.txt: the terminal (cat)", term_wait(1), 1);
 	quiet(1200);
 	say("EMU SHOTS 1 o2\n");
@@ -383,7 +418,7 @@ int32_t k_init_task(void *arg)
 	say("cost: AUTORUN.MVX (2 MB, not MVX2): the alert after %lu ms\n", (unsigned long)((mv_time_us() - t1) / 1000));
 	keys("41 41u");
 	check("  Esc: gone", alert_wait(0), 1);
-	open_row(14);
+	open_row(16);
 	check("картинка.png: an alert (no viewer yet)", alert_wait(1) && windows(TERM_W, TERM_H) == 0, 1);
 	keys("41 41u");
 	check("  Esc: gone", alert_wait(0), 1);

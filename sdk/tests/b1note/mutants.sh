@@ -43,3 +43,7 @@ umut "dialog: Esc not cancelling"                's/if (x.id == d->cancel) retur
 umut "dialog: the place not chosen"              's/^\tmv_ui_set(d->u, d->side, s);/\t(void)s;/'
 umut "dialog: its events not its"                's/return u->fd \&\& fd_owns(u->fd, ev->win) ? file_event(u, ev, a) : alert_event(u, ev, a);/return alert_event(u, ev, a);/'
 umut "dialog: the file given not selected"       's/if (!(p\[0\] \&\& fd_go(d, p, 0, name) == 0)/if (!(p[0] \&\& fd_go(d, p, 0, 0) == 0)/'
+umut "Б1.2 dialog: the folder not watched"       's/if (d->wp) mv_dir_watch(d->wp, FD_WATCH, d->cur);/(void)0;/'
+umut "Б1.2 dialog: told, not read again"         's/if (d->stale \&\& !al) { d->stale = 0; fd_refresh(d); }/(void)0;/'
+umut "Б1.2 dialog: the cursor not kept by name"  's/if (fd_sum(d) != before) fd_show(d, sel);/if (fd_sum(d) != before) fd_show(d, 0);/'
+umut "Б1.2 dialog: not looked at while idle"     's/return u->fd->wp \&\& t > FD_POLL ? FD_POLL : t;/return t;/'

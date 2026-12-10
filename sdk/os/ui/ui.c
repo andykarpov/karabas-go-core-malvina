@@ -2113,6 +2113,8 @@ static const char *const fd_place[FS_N] = { [FS_DISK] = "/disk", [FS_SD2] = "/sd
 	[FS_DOCS] = "/disk/Documents", [FS_PROGS] = "/disk/Programs" };
 
 struct fent { uint32_t name; uint8_t dir, kind; uint64_t bytes; int64_t mtime; };
+#define FD_WATCH 0x7501                 /* Б1.2: mv_dir_watch's message type */
+#define FD_POLL 300000
 struct fdlg {
 	mv_win_t *win;
 	mv_ui_t *u;                     /* its set */
@@ -2133,6 +2135,8 @@ struct fdlg {
 	int32_t ask;                    /* the "replace?" alert's id, 0: none */
 	char want[FPATH_UI];            /* the path it asks about */
 	uint32_t last_day;              /* the date's day cached (a folder's files share days) */
+	mv_port_t *wp;                  /* Б1.2 (OS-API 71): the folder's changes by other programs */
+	int stale;                      /* told: read again when no alert is over it */
 	char day[12];
 };
 
@@ -2377,9 +2381,41 @@ static int32_t fd_go(struct fdlg *d, const char *p, int push, const char *sel)
 		strcpy(d->hist[d->nhist++], d->cur);
 	}
 	strcpy(d->cur, q);
+	if (!d->wp) d->wp = mv_port_create(0);
+	if (d->wp) mv_dir_watch(d->wp, FD_WATCH, d->cur);
 	fd_show(d, sel);
 	fd_where(d);
 	return 0;
+}
+/* Б1.2: the folder read again (another program changed it): the same listing - nothing redrawn; else the rows again,
+ * the cursor on its name; the folder gone: the nearest one above it */
+static uint32_t fd_sum(const struct fdlg *d)
+{
+	uint32_t h = 2166136261u ^ (uint32_t)d->nent;
+	for (int32_t k = 0; k < d->nent; k++) {
+		const struct fent *e = &d->ents[k];
+		for (const char *c = d->pool + e->name; *c; c++) { h ^= (uint8_t)*c; h *= 16777619u; }
+		uint32_t v[4] = { e->dir, (uint32_t)e->bytes, (uint32_t)e->mtime, (uint32_t)((uint64_t)e->mtime >> 32) };
+		for (int i = 0; i < 4; i++) { h ^= v[i]; h *= 16777619u; }
+	}
+	return h;
+}
+static void fd_refresh(struct fdlg *d)
+{
+	char sel[FPATH_UI] = "";
+	int32_t at = mv_ui_get(d->u, d->table);
+	if (at >= 0 && at < d->nshown) strcpy(sel, d->pool + d->ents[d->shown[at]].name);
+	uint32_t before = fd_sum(d);
+	if (fd_read(d, d->cur) < 0) {
+		char p[FPATH_UI];
+		strcpy(p, d->cur);
+		char *s;
+		int32_t r = -1;
+		while (r < 0 && (s = strrchr(p, '/')) && s > p) { *s = 0; r = fd_go(d, p, 0, 0); }
+		if (r < 0) fd_go(d, "/disk", 0, 0);
+		return;
+	}
+	if (fd_sum(d) != before) fd_show(d, sel);
 }
 static void fd_up(struct fdlg *d)
 {
@@ -2413,6 +2449,12 @@ static void fd_close(mv_ui_t *u)
 	if (d->shown) mv_free(d->shown);
 	if (d->pool) mv_free(d->pool);
 	if (d->types) mv_free(d->types);
+	if (d->wp) {                            /* Б1.2 */
+		struct mv_msg *m;
+		mv_dir_watch(d->wp, 0, 0);
+		while ((m = mv_msg_get(d->wp))) mv_free(m);
+		mv_port_delete(d->wp);
+	}
 	mv_free(d);
 }
 static int fd_finish(mv_ui_t *u, const char *path, struct mv_ui_act *a)   /* path 0: cancelled */
@@ -2498,11 +2540,21 @@ static int fd_typed(mv_ui_t *u, struct mv_ui_act *a)   /* Enter in the path fiel
 	mv_ui_text(d->u, d->path, d->cur);      /* nothing there: back as it was */
 	return 0;
 }
-static uint32_t fd_timeout(mv_ui_t *u) { return mv_ui_timeout(u->fd->u); }
+static uint32_t fd_timeout(mv_ui_t *u)  /* Б1.2: its watch port looked at 3 times a second */
+{
+	uint32_t t = mv_ui_timeout(u->fd->u);
+	return u->fd->wp && t > FD_POLL ? FD_POLL : t;
+}
 static int fd_tick(mv_ui_t *u, struct mv_ui_act *a)
 {
 	struct mv_ui_act x = { sizeof x };
+	struct fdlg *d = u->fd;
+	struct mv_msg *m;
 	(void)a;
+	while (d->wp && (m = mv_msg_get(d->wp))) { d->stale = 1; mv_free(m); }
+	int al = d->ask != 0;
+	for (int k = 0; k < AMAX; k++) if (d->u->al[k].win) al = 1;
+	if (d->stale && !al) { d->stale = 0; fd_refresh(d); }
 	mv_ui_event(u->fd->u, 0, &x);           /* its scroll bars, number fields: nothing the program is told */
 	return 0;
 }
