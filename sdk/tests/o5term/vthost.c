@@ -224,6 +224,38 @@ int main(void)
 	w("\033[1;1H\0331\033[99999999;99999999H");
 	eq("huge numbers: clamped", V.cy * 100 + V.cx, 219);
 
+	/* О9.1: the alternate screen (? 1049 / 1047 / 47) */
+	fresh(20, 4);
+	w("\033[33ma\r\nb\r\nc\r\nd\r\ne");    /* one line to the history; "b" .. "e" on the screen, yellow */
+	w("\033[2;3H");
+	eq("alt: the main screen's history before", V.hist, 1);
+	w("\033[?1049h");
+	eq("? 1049 h: the screen blank", (int)strlen(row(0, 0)) + (int)strlen(row(3, 0)), 0);
+	eq("  all rows dirty", V.dirty[0] + V.dirty[3], 2);
+	w("\033[1;1H\033[0m1\r\n2\r\n3\r\n4\r\n5\r\n6");   /* scrolled there */
+	eq("  scrolled there: no history", V.hist * 10 + (long)V.total, 11);
+	eqs("  its rows", row(0, 0), "3");
+	w("\033[?1049l");
+	eqs("? 1049 l: the main screen back", row(0, 0), "b");
+	eqs("  its last row", row(3, 0), "e");
+	eq("  the cursor back (row 2, column 3)", V.cy * 100 + V.cx, 102);
+	eq("  the pen back (yellow)", V.pen.fg, 3);
+	eqs("  the history as it was", row(0, 1), "a");
+	w("\033[?1049l");
+	eqs("a second l: nothing", row(0, 0), "b");
+	w("\033[?47h");
+	eq("? 47 h: on, blank", V.alt * 10 + (int)strlen(row(0, 0)), 10);
+	w("\033[?47hX\033[?1047l");
+	eqs("? 47 h twice, ? 1047 l: back once", row(0, 0), "b");
+	w("\033[?1049h");
+	vt_resize(&V, 20, 6);
+	eq("resized while on: no history moved", V.hist, 1);
+	w("\033[?1049l");
+	eqs("  back: the main rows", row(3, 0), "e");
+	eqs("  the new rows blank", row(5, 0), "");
+	w("\033[?1049hZ\033c");
+	eq("ESC c on it: the main screen, then all reset", V.alt * 10 + (int)strlen(row(0, 0)), 0);
+
 	printf("vthost: %d checks, %d wrong\n", checks, bad);
 	return bad != 0;
 }

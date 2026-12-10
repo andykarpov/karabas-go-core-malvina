@@ -34,8 +34,8 @@ sed 's/^filescheck/o6files/' "$O4/files_frame.txt"
 
 [ -n "$O4_NO_MUTANTS" ] && exit 0
 n=0
-mutant() {   # $1 = what, $2 = source under apps/files/, $3 = sed script: Files.mvx rebuilt into the image
-	local src=$SDK/apps/files/$2 base=$2
+mutant() {   # $1 = what, $2 = source under apps/files/ (../common/: О9.2), $3 = sed script: Files.mvx rebuilt into the image
+	local src=$SDK/apps/files/$2 base=$(basename "$2")
 	sed "$3" "$src" > "$T/$base"
 	cmp -s "$src" "$T/$base" && { echo "o6files: mutation '$1' changed nothing"; exit 1; }
 	cp "$IMG" "$T/m.img"
@@ -62,8 +62,8 @@ os_mutant() {   # $1 = what, $2 = source under os/, $3 = sed script: the kernel 
 	n=$((n + 1))
 }
 mutant "folders not first"                files.c 's/if (a->dir != b->dir) return a->dir ? -1 : 1;/(void)0;/'
-mutant "ё not after е"                    files.c 's/if (c == 0x451) c = 0x435 \* 2 + 1;/if (0) c = 0;/'
-mutant "case kept in sorting"             files.c "s/? (c) + 32 : (c))/? (c) : (c))/"
+mutant "ё not after е"                    ../common/ops.c 's/if (c == 0x451) c = 0x435 \* 2 + 1;/if (0) c = 0;/'
+mutant "case kept in sorting"             ../common/ops.c "s/? (c) + 32 : (c))/? (c) : (c))/"
 mutant "sizes in KB rounded down"         files.c 's|((uint32_t)v + 1023) >> 10|(uint32_t)v >> 10|'
 mutant "hidden by the attribute shown"    files.c 's/(n\[0\] != .\.. \&\& !(e->attr \& 6))/(n[0] != 0x2E)/'
 mutant "the selection lost on a sort"     files.c 's/put_rows(sel_of(name));\n}/X/; s/\tsort_show();\n\tput_rows(sel_of(name));/X/; s/^\tput_rows(sel_of(name));$/\tput_rows(-1);/'
@@ -76,33 +76,33 @@ mutant "show and run swapped"              files.c 's/!strcmp(v, "show") ? "--sh
 mutant "a binary file to cat"              files.c 's/if (!t) { snprintf/if (0) { snprintf/'
 mutant "the verb ignored: always open"     files.c 's/if (!strcmp(v, "open")) r = mv_app_open(g->path, p);/if (1) r = mv_app_open(g->path, p);/'
 mutant "a file opened in the root folder"  files.c 's/path, av, 0, cur, { -1, -1, -1 }/path, av, 0, "\/disk\/big", { -1, -1, -1 }/'
-mutant "the trash's .info not written"    ops.c 's/r = info_write(t, nb, n);/r = 0;/'
-mutant "a name taken in the trash: kept"   ops.c 's/if (!exists(p)) { strcpy(o, name); return 1; }/{ strcpy(o, name); return 1; }/'
-mutant "the .info lines never removed"     ops.c 's/memmove(s, end, strlen(end) + 1);/(void)end;/'
-mutant "restored over a file there"        ops.c 's/if (exists(old)) { free(b); return MV_EEXIST; }//'
-mutant "a folder deleted without its files" ops.c 's/err = join(c, p, s) ? rm_tree(c) : MV_EINVAL;/err = 0;/'
+mutant "the trash's .info not written"    ../common/ops.c 's/r = info_write(t, nb, n);/r = 0;/'
+mutant "a name taken in the trash: kept"   ../common/ops.c 's/if (!exists(p)) { strcpy(o, name); return 1; }/{ strcpy(o, name); return 1; }/'
+mutant "the .info lines never removed"     ../common/ops.c 's/memmove(s, end, strlen(end) + 1);/(void)end;/'
+mutant "restored over a file there"        ../common/ops.c 's/if (exists(old)) { free(b); return MV_EEXIST; }//'
+mutant "a folder deleted without its files" ../common/ops.c 's/err = join(c, p, s) ? rm_tree(c) : MV_EINVAL;/err = 0;/'
 mutant "the extension selected too"        files.c 's/if (kind == DLG_REN \&\& dot \&\& dot != name)/if (0)/'
 mutant "a taken name: replaced"            files.c 's/if (exists(p) \&\& !(D.kind == DLG_REN/if (0 \&\& !(D.kind == DLG_REN/'
 mutant "/ram: to a trash"                  files.c 's/int ram = vol_of(cur) == 2;/int ram = 0;/'
 mutant "the trash emptied unasked"         files.c 's/ask(Q_EMPTY, T(33, "Trash"), b, T(103, "Delete"));/trash_empty(q_trash);/'
 mutant "a failed restore: selection lost"  files.c 's/mark_names(B.fail, B.nfail); }/(void)0; }/'
-mutant "Пропустить: replaced"              copy.c 's/if (a == CP_SKIP) {/if (0) {/'
-mutant "cancelled: the half file kept"     copy.c 's/if (C.out >= 0) { mv_close(C.out); C.out = -1; mv_unlink(C.cur_dst); }/if (C.out >= 0) { mv_close(C.out); C.out = -1; }/'
-mutant "the time not kept"                 copy.c 's/mv_utime(C.cur_dst, t->mtime);//'
-mutant "a move: the source files kept"     copy.c 's/if (C.move) { char p\[FPATH\]; if (join(p, C.src, C.pool + t->rel)) mv_unlink(p); }//'
-mutant "a folder into itself"              copy.c 's/return CP_EINTO;/(void)0;/'
-mutant "into its own folder: over itself"  copy.c 's/if (!strcasecmp(C.src, C.dst) \&\& !free_name/if (0 \&\& !free_name/'
+mutant "Пропустить: replaced"              ../common/copy.c 's/if (a == CP_SKIP) {/if (0) {/'
+mutant "cancelled: the half file kept"     ../common/copy.c 's/if (C.out >= 0) { mv_close(C.out); C.out = -1; mv_unlink(C.cur_dst); }/if (C.out >= 0) { mv_close(C.out); C.out = -1; }/'
+mutant "the time not kept"                 ../common/copy.c 's/mv_utime(C.cur_dst, t->mtime);//'
+mutant "a move: the source files kept"     ../common/copy.c 's/if (C.move) { char p\[FPATH\]; if (join(p, C.src, C.pool + t->rel)) mv_unlink(p); }//'
+mutant "a folder into itself"              ../common/copy.c 's/return CP_EINTO;/(void)0;/'
+mutant "into its own folder: over itself"  ../common/copy.c 's/if (!strcasecmp(C.src, C.dst) \&\& !free_name/if (0 \&\& !free_name/'
 mutant "moved twice"                       files.c 's/if (move) mv_clip_put(CLIP_FILES, "", 0);/(void)move;/'
 mutant "no window «Копирование»"           files.c 's/#define SHOW_US 400000/#define SHOW_US 400000000/'
 mutant "Отмена ignored"                    files.c 's/^\t\t\t\tcp_cancel();$/\t\t\t\t(void)0;/'
 mutant "the question with 2 buttons"       files.c 's/^\telse c_id = mv_ui_alert(u, \(.*\), t, b, 3);/\telse c_id = mv_ui_alert(u, \1, t, b, 2);/'
 mutant "the bar not moving"                files.c 's/mv_ui_set(P.u, P.bar, i->bytes ?/mv_ui_set(P.u, P.bar, 0 ?/'
-mutant "a one-volume move: the old one kept" copy.c 's/if (there) { int32_t r = rm_tree(C.cur_dst); if (r < 0) return r; }/if (there) return MV_EEXIST;/'
+mutant "a one-volume move: the old one kept" ../common/copy.c 's/if (there) { int32_t r = rm_tree(C.cur_dst); if (r < 0) return r; }/if (there) return MV_EEXIST;/'
 mutant "the tick ignored"                  files.c 's/(a.value \& MV_UI_CHECKED) != 0);/0);/'
 mutant "never a check box"                 files.c 's/if (cp_more_taken())  /if (0)  /'
-mutant "always a check box"                copy.c 's/^\t\treturn 1;$/\t\treturn 1;/; s/^\treturn 0;\n}\n\/\* the next item/X/; s/^int cp_more_taken(void)  /int cp_more_taken(void) { return 1; }\nint cp_more_taken_(void)  /'
+mutant "always a check box"                ../common/copy.c 's/^\t\treturn 1;$/\t\treturn 1;/; s/^\treturn 0;\n}\n\/\* the next item/X/; s/^int cp_more_taken(void)  /int cp_more_taken(void) { return 1; }\nint cp_more_taken_(void)  /'
 mutant "the question names the volume"     files.c 's/folder_name(cp_info()->dir), cp_info()->name/folder_name(cp_where()), cp_info()->name/'
-mutant "no room: the error not taken"      copy.c 's/if (w < 0) return fail(w);//; s/if (w != n) return fail(MV_ENOSPC);//'
+mutant "no room: the error not taken"      ../common/copy.c 's/if (w < 0) return fail(w);//; s/if (w != n) return fail(MV_ENOSPC);//'
 mutant "Backspace not up"                 files.c 's/if (e.type == MV_EV_KEY_DOWN \&\& !in_field \&\& e.key == K_BKSP \&\& !e.mods) { up(); continue; }/(void)0;/'
 mutant "the window takes no requests"     files.c 's/^\tmv_win_opens(w, 1);$/\t(void)0;/'
 mutant "MV_EV_OPEN not taken"             files.c 's/if (e.type == MV_EV_OPEN) { open_req(e.text); continue; }/(void)0;/'
@@ -111,9 +111,9 @@ mutant "no context menu"                  files.c 's/a.what == MV_UI_CONTEXT \&\
 mutant "a folder's menu as a file's"      files.c 's/int dir = ents\[order\[row\]\].dir;/int dir = 0;/'
 mutant "Вставить в папку: here"          files.c 's/sel_path(p)) paste_to(p); break; }/sel_path(p)) paste_to(cur); break; }/'
 mutant "В новом окне: nothing"            files.c 's/if (sel_path(p) \&\& run(av, av\[0\]) < 0)/if (0 \&\& run(av, av[0]) < 0)/'
-mutant "open.cfg not read"                opens.c 's/^\tint k = cfg_get(ext);$/\tint k = -1;/'
-mutant "the programs not read again"      opens.c 's/if (np < 0 || s != stamp)/if (np < 0)/'
-mutant "open.cfg: the other lines lost"   opens.c 's/if (!same \&\& \*l \&\& on + strlen(l) + 2 < sizeof o)/if (0)/'
+mutant "open.cfg not read"                ../common/opens.c 's/^\tint k = cfg_get(ext);$/\tint k = -1;/'
+mutant "the programs not read again"      ../common/opens.c 's/if (np < 0 || s != stamp)/if (np < 0)/'
+mutant "open.cfg: the other lines lost"   ../common/opens.c 's/if (!same \&\& \*l \&\& on + strlen(l) + 2 < sizeof o)/if (0)/'
 mutant "the default program not used"     files.c 's/if (k >= 0) { open_with(k, p, name); return; }/(void)k;/'
 mutant "several: the first only copied"      files.c 's/for (int32_t k = 0; k < ns \&\& n <= CLIP_BIG; k++)/for (int32_t k = 0; k < 1 \&\& n <= CLIP_BIG; k++)/'
 mutant "a paste: the first path only"        files.c 's/if (exists(p)) nm\[cnt++\] = s + 1;/if (exists(p) \&\& !cnt) nm[cnt++] = s + 1;/'
@@ -122,7 +122,7 @@ mutant "a batch error: not asked to go on"   files.c 's/if (B.k < B.n) {        
 mutant "several: Переименовать on"          files.c 's/IT(T(13, "Rename"), M_RENAME, MV_MENU_OFF, K_F2, 0);/IT(T(13, "Rename"), M_RENAME, 0, K_F2, 0);/'
 mutant "the pasted: only the first selected" files.c 's/for (int k = 1; k < cp_tops(); k++)/for (int k = 1; k < 1; k++)/'
 mutant "the status: several as none"         files.c 's/} else if (ns > 1) {                    \/\*/} else if (0) {                    \/*/'
-mutant "several tops: one name there"        copy.c 's/C.cur_top = k;/C.cur_top = 0;/'
+mutant "several tops: one name there"        ../common/copy.c 's/C.cur_top = k;/C.cur_top = 0;/'
 mutant "«Всегда» ignored"                 files.c 's/if (mv_ui_get(D.u, D.check) == 1) {/if (0) {/'
 mutant "open.cfg kept without «Всегда»"   files.c 's/if (mv_ui_get(D.u, D.check) == 1) {/if (1) {/'
 os_mutant "an extension's prefix matches"  exec/mvx2info.c 's/if ((size_t)(qe - q) == el) {/if ((size_t)(qe - q) >= el) {/'

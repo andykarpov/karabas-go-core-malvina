@@ -1,0 +1,30 @@
+// Malvina OS: the layers and who talks to whom (docs/OS-ARCH.md).
+// dot -Tsvg os-arch.dot > os-arch.svg && rsvg-convert -z 1.3 -b white os-arch.svg > os-arch.png
+digraph arch {
+	graph [rankdir=TB, fontname="DejaVu Sans", fontsize=11, nodesep=0.25, ranksep=0.55, bgcolor="white", splines=true];
+	node  [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=10, fillcolor="#F2F4F8", color="#5A6478", width=1.5];
+	edge  [fontname="DejaVu Sans", fontsize=9, color="#5A6478", arrowsize=0.7];
+
+	L1 [label="ПРОГРАММЫ\nпроцессы MVX2", shape=plaintext, style="", fontsize=9, fontcolor="#5A6478"];
+	L2 [label="БИБЛИОТЕКИ\nлюбая программа зовёт любую:\njsr по слоту, в своей задаче", shape=plaintext, style="", fontsize=9, fontcolor="#5A6478"];
+	L3 [label="ЗАДАЧИ-СЕРВЕРЫ\nпорты сообщений", shape=plaintext, style="", fontsize=9, fontcolor="#5A6478"];
+	L4 [label="ЯДРО\nsupervisor, TRAP #0", shape=plaintext, style="", fontsize=9, fontcolor="#5A6478"];
+	L5 [label="ЖЕЛЕЗО", shape=plaintext, style="", fontsize=9, fontcolor="#5A6478"];
+	L1 -> L2 -> L3 -> L4 -> L5 [style=invis];
+
+	{ rank=same; L1; p1 [label="Терминал, sh,\nкоманды, Lua"]; p2 [label="Файлы, mc, edit"]; p3 [label="Просмотр,\nПроигрыватель…"]; p4 [label="своя программа\n(gcc / vbcc)"]; }
+	{ rank=same; L2; c [label="c (picolibc) · lua\nиз пачки образа"]; exec [label="exec\nзадачи, сигналы,\nпорты, память"]; dos [label="dos\nфайлы, каналы,\nтерминалы, запуск"]; gfx [label="gfx · ui\nповерхности, блиттер,\nэлементы окна"]; wml [label="wm\nокна, события"]; snd [label="snd · locale\nзвук, MIDI,\nязык, раскладки"]; }
+	{ rank=same; L3; init [label="init\nзапуск системы", fillcolor="#E4ECFA"]; fs [label="fs\nFatFs: /disk /sd2 /ram\nединственный хозяин BLK", fillcolor="#E4ECFA"]; wm [label="wm\nслои, стол, фокус,\nочереди событий", fillcolor="#E4ECFA"]; sndt [label="snd\nголоса,\nсистемные звуки", fillcolor="#E4ECFA"]; }
+	{ rank=same; L4; kernel [label="задачи и планировщик (64, кванты 5 мс) · сигналы · порты и сообщения · семафоры · таймеры\nпамять SRAM и видеопамять с владельцами · исключения → снятие задачи · прерывания", fillcolor="#FBEFD9", color="#A0782C", width=9]; }
+	{ rank=same; L5; hw [label="TG68K (68000) · SRAM 4 МБ · видеопамять 32 МБ: 8 слоёв, спрайты, блиттер · INPUT · BLK · SND · MIDI · RTC · TIMER", style="filled", fillcolor="#E8E8E8", color="#808080", width=9]; }
+
+	p2 -> dos [color="#B8BECB", label=" mv_read(…)", fontcolor="#8A92A3"];
+	p2 -> exec [style=invis]; p3 -> gfx [style=invis]; p4 -> c [style=invis];
+	dos -> fs [label=" сообщение", color="#2D5BB9", fontcolor="#2D5BB9", penwidth=1.8];
+	wml -> wm [label=" сообщение", color="#2D5BB9", fontcolor="#2D5BB9", penwidth=1.8];
+	exec -> kernel [label=" TRAP #0", color="#A0782C", fontcolor="#A0782C", penwidth=1.8];
+	{ init fs wm sndt } -> kernel [color="#A0782C"];
+	kernel -> hw [label=" прерывания"];
+	gfx -> hw [style=dashed, label=" блиттер под\n семафором"];
+	snd -> hw [style=dashed, label=" кольцо голоса"];
+}

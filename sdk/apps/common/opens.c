@@ -1,4 +1,4 @@
-/* Malvina OS Files.mvx (OS-API 61 р): which programs open which files. The programs of /disk/Programs say it in
+/* Malvina OS, Files.mvx and Malvina Commander (apps/common, О9.2; OS-API 61 р): which programs open which files. The programs of /disk/Programs say it in
  * their MVX2 header (mvx2_opens: "txt md:open lua sh:run"); read again when the folder's .mvx files changed
  * (their names, sizes, times) or a medium did. The user's
  * choice per extension in /disk/System/Settings/open.cfg ("txt = /disk/Programs/Notepad.mvx", a line each);
@@ -10,7 +10,7 @@
 #include "exec.h"
 #include "dos.h"
 #include "os/mvx2info.h"
-#include "files.h"
+#include "fileops.h"
 
 static struct prog P[PROGS_MAX];
 static int np = -1;                     /* -1: not read */

@@ -281,6 +281,82 @@ int32_t k_init_task(void *arg)
 	say("stack: grep at most %lu bytes of 16384\n", (unsigned long)most_stack);
 	check("  grep's stack under 12 KB", most_stack < 12288, 1);
 
+	/* О9.6а: tail (a FAT file read from its end), more not on a terminal, touch, rmdir, pwd, basename, dirname,
+	 * sleep, true, false */
+	t0 = mv_time_us();
+	t1("tail -n 2 big.txt", "19999\n20000\n", 0);
+	say("cost: tail -n 2 of 106 KB on FAT: %lu us\n", (unsigned long)(mv_time_us() - t0));
+	t1("tail -c 6 big.txt; tail -n +19999 big.txt", "20000\n19999\n20000\n", 0);
+	t1("cat big.txt | tail -n 1", "20000\n", 0);
+	t1("tail -n 1 g/a.txt g/Мир.txt", "==> g/a.txt <==\nGamma\n\n==> g/Мир.txt <==\nМИР\n", 0);
+	t1("more g/a.txt", "alpha\nbeta\nGamma\n", 0);
+	t1("touch /ram/new.txt G/A.TXT && ls /ram/new.txt && cat g/a.txt", "/ram/new.txt\nalpha\nbeta\nGamma\n", 0);
+	struct mv_stat ts = { .size = sizeof ts };
+	check("  touch: g/a.txt's time now (not 2026-12-06 10:20)", mv_stat("/disk/g/a.txt", &ts) == 0 && ts.mtime > 1796552400 + 3600, 1);
+	t1("touch -c /ram/none; ls /ram/none", "ls: /ram/none: no such file or directory\n", 1);
+	t1("mkdir -p /ram/r/a/b && rmdir -p /ram/r/a/b && ls /ram/r", "ls: /ram/r: no such file or directory\n", 1);
+	t1("rmdir g; rmdir g/a.txt", "rmdir: g: directory not empty\nrmdir: g/a.txt: not a directory\n", 1);
+	t1("cd /ram && pwd; cd /disk/g/sub && pwd", "/ram\n/disk/g/sub\n", 0);
+	t1("basename /disk/g/Мир.txt .txt; dirname /disk/g/Мир.txt; dirname Мир.txt", "Мир\n/disk/g\n.\n", 0);
+	t1("true && false || echo no", "no\n", 0);
+	t0 = mv_time_us();
+	t1("sleep 0.3", "", 0);
+	unsigned long sl = (unsigned long)((mv_time_us() - t0) / 1000);
+	check("  sleep 0.3: 0.3 s and a little", sl >= 300 && sl < 900, 1);
+	const char *tav[] = { "tail", "-n", "1", "-f", "g/a.txt", 0 };
+	c = start(BIN "tail.mvx", tav, -1);
+	mv_sleep_us(400000);
+	int32_t af = mv_open("/disk/g/a.txt", MV_O_WRONLY | MV_O_APPEND, 0);
+	mv_write(af, "delta\n", 6);
+	mv_close(af);
+	mv_sleep_us(600000);
+	mv_signal(c, MV_SIG_BREAK);
+	check("tail -f: Ctrl+C", ends(c, 1000000), 130);
+	check_s("  tail -f: what came after", finish(-1), "Gamma\ndelta\n");
+	/* О9.6а part 2: sort, uniq, cut, tr, tee, seq, env, which, xargs */
+	t1("sort g/a.txt; sort -f -r g/a.txt", "Gamma\nalpha\nbeta\ndelta\nGamma\ndelta\nbeta\nalpha\n", 0);
+	t0 = mv_time_us();
+	t1("sort -rn big.txt | head -n 2", "20000\n19999\n", 0);
+	say("cost: sort -rn of 20000 lines (106 KB) on FAT: %lu ms\n", (unsigned long)((mv_time_us() - t0) / 1000));
+	t1("seq 3 | xargs -I @ echo a | uniq -c", "      3 a\n", 0);
+	t1("cut -c 1-2 g/Мир.txt; echo мир | tr а-я А-Я; echo a:b:c | cut -d : -f 2-", "ми\nМИ\nМИР\nb:c\n", 0);
+	t1("echo x | tee /ram/t1 && cat /ram/t1 && rm /ram/t1", "x\nx\n", 0);
+	t1("seq 0.5 0.25 1", "0.50\n0.75\n1.00\n", 0);
+	t1("env -i A=1 B=2; export Q=7; env | grep ^Q=", "A=1\nB=2\nQ=7\n", 0);
+	t1("env -i X=5 sh -c 'echo $X $PATH'", "5 /disk/System/Bin:.\n", 0);
+	t1("which ls sh; which nosuch; echo $?", BIN "ls.mvx\n" BIN "sh.mvx\n1\n", 0);
+	t1("seq 4 | xargs echo; seq 3 | xargs -I @ echo [@]", "1 2 3 4\n[1]\n[2]\n[3]\n", 0);
+	t1("echo a | xargs false; echo $?; echo a | xargs nosuch; echo $?", "123\nxargs: nosuch: not found\n127\n", 0);
+	{                                       /* Ctrl+C to xargs: on to its sleep, both end */
+		int32_t f = mv_open("/ram/x5", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+		mv_write(f, "5\n", 2);
+		mv_close(f);
+		int32_t in = mv_open("/ram/x5", MV_O_RDONLY, 0);
+		const char *xav[] = { "xargs", "sleep", 0 };
+		c = start(BIN "xargs.mvx", xav, in);
+		mv_close(in);
+		mv_sleep_us(400000);
+		check("  xargs sleep 5 running", find_task("sleep") != 0, 1);
+		mv_signal(c, MV_SIG_BREAK);
+		t0 = mv_time_us();
+		check("xargs sleep: Ctrl+C on to sleep, 130", ends(c, 1000000), 130);
+		check("  in under 0.5 s, sleep gone", mv_time_us() - t0 < 500000 && !find_task("sleep"), 1);
+		finish(-1);
+		mv_unlink("/ram/x5");
+	}
+
+	/* О9.6а part 3: du, cmp, diff, hexdump (g/a.txt has "delta" from tail -f) */
+	t1("du -b g; du -s g", "2\tg/sub\n39\tg\n1\tg\n", 0);
+	t1("cmp g/a.txt g/a.txt && cmp big.txt n300.txt", "cmp: EOF on n300.txt after byte 1092\n", 1);
+	t1("cmp g/a.txt g/Мир.txt", "g/a.txt g/Мир.txt differ: byte 1, line 1\n", 1);
+	t1("head -n 5 n300.txt > /ram/d1; head -n 6 n300.txt | tail -n 4 > /ram/d2; diff -u /ram/d1 /ram/d2; rm /ram/d1 /ram/d2",
+	   "--- /ram/d1\n+++ /ram/d2\n@@ -1,5 +1,4 @@\n-1\n-2\n 3\n 4\n 5\n+6\n", 0);
+	t0 = mv_time_us();
+	t1("cat n300.txt big.txt > /ram/bb; diff big.txt /ram/bb | wc -l; rm /ram/bb", "    301\n", 0);
+	say("cost: cat + diff of 20000 and 20300 lines (300 new): %lu ms\n", (unsigned long)((mv_time_us() - t0) / 1000));
+	t1("hexdump -n 20 big.txt", "00000000  31 0a 32 0a 33 0a 34 0a  35 0a 36 0a 37 0a 38 0a  |1.2.3.4.5.6.7.8.|\n00000010  39 0a 31 30                                       |9.10|\n00000014\n", 0);
+	t1("hexdump -s 10 -n 4 g/Мир.txt", "0000000a  98 d0 a0 0a                                       |....|\n0000000e\n", 0);
+
 	mv_sleep_us(100000);
 	check("memory back after all", (long)m0 - (long)sram_free(), 0);
 	say("O5CMD END %d WRONG\n", bad);

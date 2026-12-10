@@ -130,6 +130,8 @@ check: all $(EMU)
 	@$(MAKE) -s o8mvp
 	@$(MAKE) -s loadertest
 	@$(MAKE) -s o8boot
+	@$(MAKE) -s o9sc
+	@$(MAKE) -s o9mc
 	@$(MAKE) -s o5pipe
 	@$(MAKE) -s o5pty
 	@$(MAKE) -s o5vt
@@ -787,7 +789,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := os/wm/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := os/wm/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/LiberationSans-13.mvf $(O4)/badfonts
@@ -930,8 +932,9 @@ O5S := $(ROOT)/build/o5sh
 O5C := $(ROOT)/build/o5cmd
 O5CS := tests/o5cmd
 CMDAPP := apps/cmd
-CMDS := echo cat head wc ls mkdir rm cp mv grep find ps kill df date
-CMDTREE := cp mv rm ls find
+CMDS := echo cat head wc ls mkdir rm cp mv grep find ps kill df date tail more touch rmdir pwd basename dirname sleep true false sort uniq cut tr tee seq env which xargs du cmp diff hexdump
+CMDLOC := more   # О9.6а: with the catalog "commands" (apps/cmd/ru.cat)
+CMDTREE := cp mv rm ls find du
 CMDMVX := $(addprefix $(O5C)/,$(addsuffix .mvx,$(CMDS)))
 O5MS := tests/o5term
 TERMAPP := apps/term
@@ -941,6 +944,11 @@ $(O5M)/term.mvx: $(TERMAPP)/term.c $(TERMAPP)/icon.png $(TERMAPP)/vt.c $(TERMAPP
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(TERMAPP) -c -o $(O5M)/vt.o $(TERMAPP)/vt.c
 	$(O2LD) -o $(O5M)/term.elf $(OP)/crt0.o $(O5M)/term.o $(O5M)/vt.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/locale_imports.ld
 	python3 tools/mkmvx2.py $(O5M)/term.elf $@ --name Terminal --opens "txt md cfg log ini c h:show lua sh:run" --gui --icon $(TERMAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/locale.imp >/dev/null
+# О9.7 «Commander» (/disk/Programs): the same terminal running mc (-DTERM_MC), its own name and icon (o97-commander.png A)
+$(O5M)/commander.mvx: $(TERMAPP)/term.c apps/mc/icon.png $(O5M)/term.mvx
+	$(CC) $(OSCFLAGS) -DTERM_MC -Ios/include -I$(KB) -I$(TERMAPP) -c -o $(O5M)/commander.o $(TERMAPP)/term.c
+	$(O2LD) -o $(O5M)/commander.elf $(OP)/crt0.o $(O5M)/commander.o $(O5M)/vt.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(O5M)/commander.elf $@ --name Commander --gui --icon apps/mc/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/locale.imp >/dev/null
 $(O5M)/sessprog.mvx: $(O5MS)/sessprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/dos.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O5M)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O5M)/sessprog.o $<
@@ -1055,10 +1063,10 @@ o5shlang:
 $(O5C)/cmd.o $(O5C)/tree.o: $(O5C)/%.o: $(CMDAPP)/%.c $(CMDAPP)/cmd.h $(CMDAPP)/tree.h $(KB)/dos.h $(KB)/exec.h
 	@mkdir -p $(O5C)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(CMDAPP) -c -o $@ $<
-$(CMDMVX): $(O5C)/%.mvx: $(CMDAPP)/%.c $(O5C)/cmd.o $(O5C)/tree.o $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
+$(CMDMVX): $(O5C)/%.mvx: $(CMDAPP)/%.c $(O5C)/cmd.o $(O5C)/tree.o $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld $(KB)/locale.h os/include/l10n.h
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(CMDAPP) -c -o $(O5C)/$*.o $<
-	$(O2LD) -o $(O5C)/$*.elf $(OP)/crt0.o $(O5C)/$*.o $(O5C)/cmd.o $(if $(filter $*,$(CMDTREE)),$(O5C)/tree.o) $(OPIMP)
-	python3 tools/mkmvx2.py $(O5C)/$*.elf $@ --name $* --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp >/dev/null
+	$(O2LD) -o $(O5C)/$*.elf $(OP)/crt0.o $(O5C)/$*.o $(O5C)/cmd.o $(if $(filter $*,$(CMDTREE)),$(O5C)/tree.o) $(OPIMP) $(if $(filter $*,$(CMDLOC)),$(KB)/locale_imports.ld)
+	python3 tools/mkmvx2.py $(O5C)/$*.elf $@ --name $* --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp $(if $(filter $*,$(CMDLOC)),--imp $(KB)/locale.imp) >/dev/null
 cmdmvx: $(CMDMVX)
 .PHONY: cmdmvx
 o5cmdhost:
@@ -1154,12 +1162,14 @@ $(O4)/apps.mvx: $(APPSAPP)/apps.c $(APPSAPP)/icon.png os/exec/mvx2info.c os/incl
 	python3 tools/mkmvx2.py $(O4)/apps.elf $@ --name Programs --gui --icon $(APPSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 # О6.2 Files.mvx: the file manager (apps/files; ficons.h, icon.png: docs/sketches/o6_desk.py --icons, committed)
 FILESAPP := apps/files
-FILESSRC := $(FILESAPP)/files.c $(FILESAPP)/ops.c $(FILESAPP)/copy.c $(FILESAPP)/opens.c
-$(O4)/files.mvx: $(FILESSRC) os/exec/mvx2info.c os/include/os/mvx2info.h $(FILESAPP)/files.h $(FILESAPP)/ficons.h $(FILESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/locale.h os/include/l10n.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+# О9.2: shared by Files and Malvina Commander
+COMMONAPP := apps/common
+FILESSRC := $(FILESAPP)/files.c $(COMMONAPP)/ops.c $(COMMONAPP)/copy.c $(COMMONAPP)/opens.c
+$(O4)/files.mvx: $(FILESSRC) os/exec/mvx2info.c os/include/os/mvx2info.h $(FILESAPP)/files.h $(COMMONAPP)/fileops.h $(FILESAPP)/ficons.h $(FILESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/locale.h os/include/l10n.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O4)/files
-	for f in $(FILESSRC); do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(FILESAPP) -c -o $(O4)/files/$$(basename $$f .c).o $$f || exit 1; done
+	for f in $(FILESSRC); do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(FILESAPP) -iquote $(COMMONAPP) -c -o $(O4)/files/$$(basename $$f .c).o $$f || exit 1; done
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/files/mvx2info.o os/exec/mvx2info.c
-	$(O2LD) -o $(O4)/files.elf $(OP)/crt0.o $(patsubst $(FILESAPP)/%.c,$(O4)/files/%.o,$(FILESSRC)) $(O4)/files/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
+	$(O2LD) -o $(O4)/files.elf $(OP)/crt0.o $(addprefix $(O4)/files/,$(notdir $(FILESSRC:.c=.o))) $(O4)/files/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
 	python3 tools/mkmvx2.py $(O4)/files.elf $@ --name Files --gui --icon $(FILESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 # О6.3 Settings.mvx: «Настройки» (apps/settings; sicons.h, icon.png: docs/sketches/o6_settings_pages.py --icons, committed)
 SETAPP := apps/settings
@@ -1214,7 +1224,7 @@ $(O4)/o6files.img $(O4)/o6files.lst: $(O6FS)/mkimg.py tools/mkmvx2.py $(RUCATS) 
 files-mut:
 	@mkdir -p $(FILES_OUT).d
 	for f in $(FILESSRC); do s=$$f; [ "$$(basename $$f)" = "$$(basename $(FILES_SRC))" ] && s=$(FILES_SRC); \
-		$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(FILESAPP) -c -o $(FILES_OUT).d/$$(basename $$f .c).o $$s || exit 1; done
+		$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(FILESAPP) -iquote $(COMMONAPP) -c -o $(FILES_OUT).d/$$(basename $$f .c).o $$s || exit 1; done
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(FILES_OUT).d/mvx2info.o os/exec/mvx2info.c
 	$(O2LD) -o $(FILES_OUT).elf $(OP)/crt0.o $(FILES_OUT).d/*.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
 	python3 tools/mkmvx2.py $(FILES_OUT).elf $(FILES_OUT).mvx --name Files --gui --icon $(FILESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
@@ -1421,7 +1431,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck
@@ -1488,3 +1498,55 @@ o8boot: $(O4)/o8boot.mvx $(O4)/font.img $(B)/loader.rom $(EMU) $(O8BT)/bootcheck
 	@$(O8BT)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/bootmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(B)/loader.rom
 .PHONY: o8boot
+
+# О9.4 mc.mvx: Malvina Commander (apps/mc; a terminal program: no window of its own)
+MCAPP := apps/mc
+O9 := $(ROOT)/build/o9mc
+MCSRC := $(MCAPP)/mc.c $(MCAPP)/scr.c $(MCAPP)/keys.c $(MCAPP)/dlg.c $(MCAPP)/vw.c $(MCAPP)/menu.c $(COMMONAPP)/ops.c $(COMMONAPP)/copy.c $(COMMONAPP)/opens.c
+$(O9)/mc.mvx: $(MCSRC) $(MCAPP)/scr.h $(MCAPP)/keys.h $(MCAPP)/dlg.h $(MCAPP)/vw.h $(MCAPP)/menu.h $(COMMONAPP)/fileops.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O9)/mc
+	for f in $(MCSRC); do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MCAPP) -iquote $(COMMONAPP) -c -o $(O9)/mc/$$(basename $$f .c).o $$f || exit 1; done
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O9)/mc/mvx2info.o os/exec/mvx2info.c
+	$(O2LD) -o $(O9)/mc.elf $(OP)/crt0.o $(addprefix $(O9)/mc/,$(notdir $(MCSRC:.c=.o))) $(O9)/mc/mvx2info.o $(OPIMP) $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(O9)/mc.elf $@ --name mc --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp >/dev/null
+mcmvx: $(O9)/mc.mvx
+# О9.6 edit.mvx: the console text editor (apps/edit; the editors' core apps/common/edcore.c, Commander's screen)
+EDAPP := apps/edit
+EDSRC := $(EDAPP)/edit.c $(COMMONAPP)/edcore.c $(MCAPP)/scr.c $(MCAPP)/keys.c $(MCAPP)/dlg.c
+$(O9)/edit.mvx: $(EDSRC) $(COMMONAPP)/edcore.h $(MCAPP)/scr.h $(MCAPP)/keys.h $(MCAPP)/dlg.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O9)/edit
+	for f in $(EDSRC); do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MCAPP) -iquote $(COMMONAPP) -c -o $(O9)/edit/$$(basename $$f .c).o $$f || exit 1; done
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O9)/edit/mvx2info.o os/exec/mvx2info.c
+	$(O2LD) -o $(O9)/edit.elf $(OP)/crt0.o $(addprefix $(O9)/edit/,$(notdir $(EDSRC:.c=.o))) $(O9)/edit/mvx2info.o $(OPIMP) $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(O9)/edit.elf $@ --name edit --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp >/dev/null
+editmvx: $(O9)/edit.mvx
+.PHONY: editmvx
+# edit-mut: edit.mvx from ED_SRC (a broken edit.c) into ED_OUT.mvx, the other objects as built (tests/o9mc/run.sh)
+edit-mut: $(O9)/edit.mvx
+	$(CC) $(OSCFLAGS) -Wno-error -w -Ios/include -I$(KB) -iquote $(MCAPP) -iquote $(COMMONAPP) -c -o $(ED_OUT).o $(ED_SRC)
+	$(O2LD) -o $(ED_OUT).elf $(OP)/crt0.o $(ED_OUT).o $(addprefix $(O9)/edit/,$(filter-out edit.o,$(notdir $(EDSRC:.c=.o)))) $(O9)/edit/mvx2info.o $(OPIMP) $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(ED_OUT).elf $(ED_OUT).mvx --name edit --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: edit-mut
+.PHONY: mcmvx
+# mc-mut: mc.mvx from MC_SRC (a broken mc.c) into MC_OUT.mvx, the other objects as built (tests/o9mc/run.sh)
+mc-mut: $(O9)/mc.mvx
+	$(CC) $(OSCFLAGS) -Wno-error -w -Ios/include -I$(KB) -iquote $(MCAPP) -iquote $(COMMONAPP) -c -o $(MC_OUT).o $(MC_SRC)
+	$(O2LD) -o $(MC_OUT).elf $(OP)/crt0.o $(MC_OUT).o $(addprefix $(O9)/mc/,$(filter-out mc.o,$(notdir $(MCSRC:.c=.o)))) $(O9)/mc/mvx2info.o $(OPIMP) $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(MC_OUT).elf $(MC_OUT).mvx --name mc --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: mc-mut
+# О9.4 o9mc: Malvina Commander in the terminal in the emulator (tests/o9mc), the o5term image + mc.mvx
+O9MS := tests/o9mc
+$(O9)/o9mc.mvx: $(O9MS)/mcmain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h ld/mvx.ld $(KB)/locale.h
+	@mkdir -p $(O9)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O9)/mcmain.o $(O9MS)/mcmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O9)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O9)/o9mc.elf $(KOBJ) $(O9)/mcmain.o $(O9)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O9)/o9mc.elf $@ --cross $(CROSS) >/dev/null
+o9mc: $(O9)/o9mc.mvx $(O9)/mc.mvx $(O9)/edit.mvx $(O5M)/commander.mvx $(O5M)/disk.img $(O3)/sd2a.img $(EMU) $(O9MS)/mccheck.py $(O9MS)/run.sh
+	@$(O9MS)/run.sh $(O9) $(EMU) $(O5M)/disk.img $(O9)/mc.mvx "$(MAKE) -s -C $(CURDIR) mc-mut" $(O3)/sd2a.img
+.PHONY: o9mc
+
+# О9.3 o9sc: Malvina Commander's screen layer and keys on the host against the terminal's model (tests/o9mc)
+o9sc:
+	@tests/o9mc/sc.sh $(ROOT)/build/o9mc
+.PHONY: o9sc

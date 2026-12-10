@@ -6,7 +6,7 @@ set -e
 mkdir -p "$1"; B=$(cd "$1" && pwd)
 HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=$HERE/../../apps/cmd
-PROGS="echo cat head wc ls mkdir rm cp mv grep find"
+PROGS="echo cat head wc ls mkdir rm cp mv grep find tail more touch rmdir pwd basename dirname sleep true false sort uniq cut tr tee seq env which xargs du cmp diff hexdump"
 CC="cc -std=c99 -D_DEFAULT_SOURCE -O1 -Wall -Wextra -Werror"
 build() {   # source dir, out dir
 	mkdir -p "$2"
@@ -19,8 +19,10 @@ cases() {   # the commands' dir, verbose (1): the number of failed cases
 	rm -rf -- "${T:?}/w" && mkdir "$T/w"
 	t() {
 		n=$((n + 1))
+		[ "$v" = 0 ] && [ "$bad" != 0 ] && return 0     # a mutant: the first failed case is enough
 		local got code
-		got=$(cd "$T/w" && umask 022 && C=$C TZ=UTC timeout 10 bash -c "$2" 2>&1) && code=0 || code=$?
+		# stdin /dev/null: a command reading it must not eat the list of mutants (it once stopped the loop at 72)
+		got=$(cd "$T/w" && umask 022 && C=$C TZ=UTC timeout 10 bash -c "$2" 2>&1 < /dev/null) && code=0 || code=$?
 		if [ "$got" != "$3" ] || [ "$code" != "${4:-0}" ]; then
 			bad=$((bad + 1))
 			[ "$v" = 1 ] && { echo "WRONG $1 (code $code, want ${4:-0})"; diff <(echo "$3") <(echo "$got") | sed 's/^/   /'; }
@@ -37,17 +39,26 @@ cases() {   # the commands' dir, verbose (1): the number of failed cases
 build "$SRC" "$B/host" || { echo "o5cmdhost: FAILED (build)"; exit 1; }
 cases "$B/host" 1 > "$B/host.txt" || { cat "$B/host.txt"; echo "o5cmdhost: FAILED"; exit 1; }
 tail -1 "$B/host.txt" | sed 's/, 0 wrong//'
-n=0; missed=0
-while IFS= read -r line; do   # file|sed expression (may hold '|')|name
+n=0; missed=0; all=0
+while IFS= read -r -u 3 line; do   # file|sed expression (may hold '|')|name
+	all=$((all + 1))
 	[ -z "$line" ] && continue
 	file=${line%%|*}; rest=${line#*|}; name=${rest##*|}; expr=${rest%|*}
 	rm -rf -- "${T:?}/m" && mkdir "$T/m" && cp "$SRC"/*.c "$SRC"/*.h "$T/m/"
 	sed -i "$expr" "$T/m/$file"
 	if cmp -s "$SRC/$file" "$T/m/$file"; then echo "o5cmdhost: mutant '$name' changed nothing"; missed=$((missed + 1)); continue; fi
 	n=$((n + 1))
-	if CC="cc -std=c99 -D_DEFAULT_SOURCE -O1 -w" build "$T/m" "$T/mb" > /dev/null 2>&1 && cases "$T/mb" 0; then
+	# only what the change touches is built again: a command's own file - that command; cmd.c, tree.c, a header - all
+	rm -rf -- "${T:?}/mb" && cp -r "$B/host" "$T/mb"
+	case $file in
+	cmd.c|tree.c|*.h) only=$PROGS ;;
+	*) only=${file%.c} ;;
+	esac
+	if PROGS=$only CC="cc -std=c99 -D_DEFAULT_SOURCE -O1 -w" build "$T/m" "$T/mb" > /dev/null 2>&1 && cases "$T/mb" 0; then
 		echo "o5cmdhost: mutant not caught: $name"; missed=$((missed + 1))
 	fi
-done < "$HERE/mutants.txt"
+done 3< "$HERE/mutants.txt"
+want=$(grep -c . "$HERE/mutants.txt")
+[ "$all" = "$want" ] || { echo "o5cmdhost: FAILED (the loop saw $all of $want mutants)"; exit 1; }
 [ "$missed" = 0 ] || { echo "o5cmdhost: FAILED ($missed mutants)"; exit 1; }
 echo "o5cmdhost: $n mutations of the commands caught"

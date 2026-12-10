@@ -427,6 +427,10 @@ int32_t mv_proc_args(const char *const **argv)
 	return b ? b->argc : 0;
 }
 
+const char *const *mv_environ(void)     /* correction 69: the whole list (env, export) */
+{
+	return env_of(K_PUB->cur->process);
+}
 const char *mv_getenv(const char *name)
 {
 	if (!name || !*name) return 0;

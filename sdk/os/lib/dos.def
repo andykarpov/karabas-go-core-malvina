@@ -52,3 +52,6 @@ include "os/dos_types.h"
 36 mv_err_t mv_tty_get(int32_t fd, struct mv_tty *t)
 37 mv_err_t mv_tty_set(int32_t fd, const struct mv_tty *t)
 38 int32_t mv_isatty(int32_t fd)  # 1 / 0
+
+# --- correction 69 (О9.6а): the environment as a whole
+39 const char *const *mv_environ(void)  # correction 69 (О9.6а): the process's "NAME=value" list, NULL-ended, read only; good until its next mv_setenv

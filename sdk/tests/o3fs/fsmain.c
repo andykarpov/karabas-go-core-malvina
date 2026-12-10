@@ -589,6 +589,16 @@ int32_t k_init_task(void *arg)
 	check("setenv A=1", mv_setenv("A", "1") == 0 && mv_getenv("A") && !strcmp(mv_getenv("A"), "1"), 1);
 	check("  A=22", mv_setenv("A", "22") == 0 && !strcmp(mv_getenv("A"), "22"), 1);
 	check("  AB=3: A is still 22", mv_setenv("AB", "3") == 0 && !strcmp(mv_getenv("A"), "22") && !strcmp(mv_getenv("AB"), "3"), 1);
+	{                                       /* correction 69: the list holds both, once each */
+		int a = 0, ab = 0, n = 0;
+		for (const char *const *e = mv_environ(); *e; e++, n++) { a += !strcmp(*e, "A=22"); ab += !strcmp(*e, "AB=3"); }
+		check("mv_environ: A=22 and AB=3 there, once", a == 1 && ab == 1 && n >= 2, 1);
+		mv_setenv("AB", 0);
+		ab = 0;
+		for (const char *const *e = mv_environ(); *e; e++) ab += !strncmp(*e, "AB=", 3);
+		check("  AB unset: gone from the list", ab, 0);
+		mv_setenv("AB", "3");
+	}
 	check("  a name with '=': MV_EINVAL", mv_setenv("A=B", "x"), MV_EINVAL);
 	check("  an empty name: MV_EINVAL", mv_setenv("", "x"), MV_EINVAL);
 	child_env = 0;

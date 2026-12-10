@@ -4,17 +4,21 @@
  *           ( ) X (a character set: ignored), = > (keypad: ignored), ] (OSC: 0 / 2 the title)
  *   CSI     A B C D E F G H f d (moves), J K (erase, the pen's background), L M (lines), @ P X (characters),
  *           S T (scroll), r (region), s u (save / restore), m (SGR), n (DSR 5, 6), c (DA),
- *           ? 25 h / l (the cursor), ? 7 h / l (autowrap)
+ *           ? 25 h / l (the cursor), ? 7 h / l (autowrap), ? 1049 / 1047 / 47 h / l (the alternate screen, О9.1:
+ *           the main screen, its cursor and pen back as they were; scrolled there: no history)
  *   SGR     0 1 4 7 22 24 27 30-37 39 40-47 49 90-97 100-107; 38 / 48 ; 5 ; n and ; 2 ; r ; g ; b to the
  *           nearest of the 16
  *   UTF-8   a broken sequence is U+FFFD; beyond the BMP: U+FFFD; every character one cell wide
- * Not yet: the alternate screen (? 1049), DEC line drawing, wide characters. */
+ * Not yet: DEC line drawing (UTF-8 U+2500.. instead), wide characters. */
 #include <string.h>
 #include "vt.h"
 
 enum { S_GROUND, S_ESC, S_CSI, S_OSC, S_OSC_ESC, S_SKIP1 };
 
-uint32_t vt_size(void) { return (uint32_t)VT_LINES * VT_MAXC * sizeof(struct vt_cell); }
+uint32_t vt_size(void) { return (uint32_t)(VT_LINES + VT_MAXR) * VT_MAXC * sizeof(struct vt_cell); }
+static struct vt_cell *saved(struct vt *v, int r) { return v->ring + (uint32_t)(VT_LINES + r) * VT_MAXC; }
+static void alt_on(struct vt *v);
+static void alt_off(struct vt *v);
 
 static struct vt_cell *line(struct vt *v, int r) { return v->ring + (uint32_t)((v->top + r) % VT_LINES) * VT_MAXC; }
 const struct vt_cell *vt_line(const struct vt *v, int r, int back)
@@ -63,7 +67,7 @@ static void up(struct vt *v, int a, int b, int n)
 {
 	if (n <= 0) return;
 	if (n > b - a + 1) n = b - a + 1;
-	if (a == 0 && b == v->rows - 1) {
+	if (a == 0 && b == v->rows - 1 && !v->alt) {
 		for (int k = 0; k < n; k++) {
 			v->top = (v->top + 1) % VT_LINES;
 			if (v->hist < VT_HIST) v->hist++;
@@ -249,9 +253,35 @@ static void csi(struct vt *v, uint8_t f)
 		if (v->priv) for (int i = 0; i < v->np; i++) {
 			if (v->par[i] == 25) { v->cursor_on = f == 'h'; v->dirty[v->cy] = 1; }
 			if (v->par[i] == 7) v->autowrap = f == 'h';
+			if (v->par[i] == 1049 || v->par[i] == 1047 || v->par[i] == 47) { if (f == 'h') alt_on(v); else alt_off(v); }
 		}
 		break;
 	}
+}
+
+static void alt_on(struct vt *v)
+{
+	if (v->alt) return;
+	for (int r = 0; r < v->rows; r++) memcpy(saved(v, r), line(v, r), VT_MAXC * sizeof(struct vt_cell));
+	v->alt_rows = v->rows; v->acx = v->cx; v->acy = v->cy; v->apen = v->pen;
+	v->alt = 1;
+	v->pen.bg = VT_DEF;
+	for (int r = 0; r < v->rows; r++) blank(v, line(v, r), VT_MAXC);
+	v->wrap = 0;
+	dirty(v, 0, v->rows - 1);
+}
+static void alt_off(struct vt *v)
+{
+	if (!v->alt) return;
+	v->alt = 0;
+	v->pen.bg = VT_DEF;
+	for (int r = 0; r < v->rows; r++)
+		if (r < v->alt_rows) memcpy(line(v, r), saved(v, r), VT_MAXC * sizeof(struct vt_cell));
+		else blank(v, line(v, r), VT_MAXC);
+	v->pen = v->apen;
+	v->wrap = 0;
+	go(v, v->acx, v->acy);
+	dirty(v, 0, v->rows - 1);
 }
 
 static void esc(struct vt *v, uint8_t c)
@@ -266,7 +296,7 @@ static void esc(struct vt *v, uint8_t c)
 	case 'D': lf(v); break;
 	case 'E': v->cx = 0; lf(v); break;
 	case 'M': if (v->cy == v->st) down(v, v->st, v->sb, 1); else if (v->cy > 0) v->cy--; break;
-	case 'c': for (int r = 0; r < v->rows; r++) { v->pen.bg = VT_DEF; blank(v, line(v, r), VT_MAXC); } reset(v); dirty(v, 0, v->rows - 1); break;
+	case 'c': alt_off(v); for (int r = 0; r < v->rows; r++) { v->pen.bg = VT_DEF; blank(v, line(v, r), VT_MAXC); } reset(v); dirty(v, 0, v->rows - 1); break;
 	}
 }
 
@@ -342,7 +372,12 @@ void vt_resize(struct vt *v, int cols, int rows)
 {
 	cols = cols < 1 ? 1 : cols > VT_MAXC ? VT_MAXC : cols;
 	rows = rows < 1 ? 1 : rows > VT_MAXR ? VT_MAXR : rows;
-	if (rows < v->rows) {
+	if (v->alt) {                           /* the alternate screen: no history moved; new rows blank */
+		struct vt_cell pen = v->pen;
+		v->pen.bg = VT_DEF;
+		for (int r = v->rows; r < rows; r++) blank(v, line(v, r), VT_MAXC);
+		v->pen = pen;
+	} else if (rows < v->rows) {
 		int k = v->cy - rows + 1;
 		if (k > 0) {
 			v->top = (v->top + k) % VT_LINES;

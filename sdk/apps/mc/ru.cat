@@ -1,0 +1,323 @@
+# Malvina OS: mc texts in "ru" (tools/catcheck.py --update; over each line its English)
+# Name
+1 Имя
+# Size
+2 Размер
+# Date
+3 Дата
+# UP
+4 ВВЕРХ
+# FOLDER
+5 ПАПКА
+# Selected
+6 Выбрано
+# byte
+7 байт
+# bytes
+8 байта
+# bytes
+9 байт
+# folder
+10 папка
+# No medium
+20 Нет носителя
+# No such folder
+21 Нет такой папки
+# Cannot read the folder
+22 Папку не прочесть
+# not found
+23 не найдена
+# cannot run
+24 не запускается
+# not a terminal
+25 не терминал
+# MB
+30 МБ
+# GB
+31 ГБ
+# %s %s free of %s %s
+32 %s %s свободно из %s %s
+# Help
+40 Помощь
+# Menu
+41 Меню
+# View
+42 Просм
+# Edit
+43 Правка
+# Copy
+44 Копия
+# RenMov
+45 Перен
+# MkFold
+46 Папка
+# Delete
+47 Удал
+# PullDn
+48 МенюП
+# Quit
+49 Выход
+# Left panel
+50 Левая панель
+# Right panel
+51 Правая панель
+# Disk
+52 Диск
+# Memory
+53 Память
+# %s %s of %s
+54 %s %s из %s
+# Alt+F1, without Alt: Ctrl+1
+55 Alt+F1, без Alt — Ctrl+1
+# Alt+F2, without Alt: Ctrl+2
+56 Alt+F2, без Alt — Ctrl+2
+# Move to the Trash %ld %s
+57 Убрать в корзину %ld %s
+# To the Trash
+59 В корзину
+# the RAM disk has no Trash
+61 у RAM-диска нет корзины
+# it cannot be undone
+62 вернуть будет нельзя
+# (Shift+F8: delete for good)
+64 (Shift+F8 — удалить насовсем)
+# Delete for good
+65 Удалить насовсем
+# \sand\s
+66 \sи\s
+# Copy «%s» to:
+67 Копировать «%s» в:
+# Move «%s» to a folder or a new name:
+68 Перенести «%s» в папку или новое имя:
+# Copy %s to:
+69 Копировать %s в:
+# Move %s to:
+70 Перенести %s в:
+# Copying
+71 Копирование
+# Moving
+72 Перенос
+# a name without «/»: renamed here
+73 имя без «/» — переименовать здесь
+# Copy
+74 Копировать
+# Move
+75 Перенести
+# Cancel
+76 Отмена
+# File %ld of %ld · %s of %s · %d %%
+77 Файл %ld из %ld · %s из %s · %d %%
+# Stop
+78 Стоп
+# %s has already
+79 В %s уже есть
+# there:
+80 там:
+# new:
+81 новый:
+# the same for the others
+82 так же для остальных
+# Replace
+83 Заменить
+# Skip
+84 Пропустить
+# New folder
+85 Новая папка
+# Folder name in %s:
+86 Имя папки в %s:
+# Create
+87 Создать
+# Deleting
+88 Удаление
+# Delete for good the file
+89 Удалить насовсем файл
+# Delete for good the folder
+90 Удалить насовсем папку
+# Move to the Trash the file
+91 Убрать в корзину файл
+# Move to the Trash the folder
+92 Убрать в корзину папку
+# Delete for good %ld %s
+93 Удалить насовсем %ld %s
+# Error
+94 Ошибка
+# Not copied
+95 Не скопирован
+# Not moved
+96 Не перенесён
+# and %ld more
+97 и ещё %ld
+# Not deleted
+98 Не удалён
+# Not made
+99 Не создана
+# no room
+100 нет места
+# no access
+101 нет доступа
+# the card is out
+102 карта вынута
+# the folder is not empty
+103 папка не пуста
+# no such file or folder
+104 нет такого файла или папки
+# the name is taken
+105 имя занято
+# into itself
+106 в самого себя
+# not a name
+107 не имя
+# an error
+108 ошибка
+# Not moved to the Trash
+109 Не убран в корзину
+# object
+120 объект
+# objects
+121 объекта
+# objects
+122 объектов
+# file
+123 файл
+# files
+124 файла
+# files
+125 файлов
+# folder
+126 папку
+# folders
+127 папки
+# folders
+128 папок
+# Help
+130 Помощь
+# Wrap
+131 Перен
+# Quit
+132 Выход
+# Hex
+133 Hex
+# Edit
+135 Правка
+# Find
+136 Поиск
+# Codes
+137 Кодир
+# Quit
+139 Выход
+# line
+142 строка
+# «%s» not found to the end
+143 «%s» не найдено до конца
+# Find
+144 Поиск
+# Find:
+145 Найти:
+# Match case
+146 Учитывать регистр
+# Find
+147 Найти
+# Help
+148 Помощь
+# Arrows, PgUp / PgDn, Home / End: move
+149 Стрелки, PgUp / PgDn, Home / End: ход
+# F2: wrap / cut the lines (then Left / Right)
+150 F2: строки переносить / резать (тогда Left / Right)
+# F4: hex   F8: UTF-8 / CP1251 / CP866
+151 F4: hex   F8: UTF-8 / CP1251 / CP866
+# F7: find, Shift+F7: the next   F6: edit
+152 F7: поиск, Shift+F7: следующее   F6: правка
+# F3, F10, Esc: back to the panels
+153 F3, F10, Esc: назад к панелям
+# Not opened
+154 Не открыт
+# Left
+160 Левая
+# File
+161 Файл
+# Commands
+162 Команды
+# Options
+163 Настройки
+# Right
+164 Правая
+# By name
+165 По имени
+# By extension
+166 По расширению
+# By time
+167 По времени
+# By size
+168 По размеру
+# Volume…
+169 Том…
+# Read again
+170 Перечитать
+# View
+171 Просмотр
+# Edit
+172 Правка
+# Copy
+173 Копировать
+# Rename or move
+174 Перенести
+# New folder
+175 Новая папка
+# To the Trash
+176 В корзину
+# Delete for good
+177 Удалить насовсем
+# Select all
+178 Выбрать все
+# Unselect all
+179 Снять выбор
+# Invert the selection
+180 Обратить выбор
+# User menu
+181 Меню пользователя
+# Edit the user menu
+182 Изменить меню пользователя
+# Swap the panels
+183 Поменять панели
+# Panels off
+184 Убрать панели
+# Hidden files
+185 Скрытые файлы
+# Remember the panels' folders
+186 Помнить папки панелей
+# A letter: at once; Enter; F4: edit the menu
+188 буква — сразу; Enter; F4 — изменить меню
+# # The user menu of Malvina Commander (F2).
+189 # Меню пользователя Malvina Commander (F2).
+# # A line from its first column is an item: its key, a space, its title.
+190 # Строка с первой колонки — пункт: буква, пробел, название.
+# # The lines indented below it: its commands for sh, in the panel's folder.
+191 # Строки с отступом под ней — команды для sh, в папке панели.
+# #   %f the file under the cursor     %d the panel's folder
+192 #   %f  файл под курсором     %d  папка панели
+# #   %s the selected (or the cursor's)   %D the other panel's folder
+193 #   %s  выбранные (или под курсором)   %D  папка другой панели
+# #   %% the sign itself; what goes in is quoted for sh
+194 #   %%  сам знак %; подставленное — в кавычках для sh
+# Last 20 lines
+195 Последние 20 строк
+# Page by page
+196 Постранично
+# Gray +
+197 Серый +
+# Gray −
+198 Серый −
+# Gray *
+199 Серый *
+# Lines, words, bytes
+200 Строки, слова, байты
+# Run in Lua
+201 Запустить в Lua
+# Run as sh
+202 Выполнить как sh
+# Space on the volumes
+203 Место на томах
+# A copy beside it: .bak
+204 Копия рядом: .bak
+# the command is too long
+205 команда слишком длинная
