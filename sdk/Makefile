@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1note o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
 CHECK_J ?= 1
 check: all $(EMU)
@@ -1307,6 +1307,17 @@ o6vol: $(O4)/o6vol.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) $(O6VS)/volcheck.py 
 	@$(O6VS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/volmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/font.img $(O3)/sd2a.img
 .PHONY: o6vol
+# Б1.2 b1watch: mv_dir_watch (dos 40, correction 71) (tests/b1watch)
+B1WS    := tests/b1watch
+$(O4)/b1watch.mvx: $(B1WS)/watchmain.c $(KOBJ) $(KHDR) $(KB)/dos.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O4)/watchmain.o $(B1WS)/watchmain.c
+	$(LD) $(LDFLAGS) -o $(O4)/b1watch.elf $(KOBJ) $(O4)/watchmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b1watch.elf $@ --cross $(CROSS) >/dev/null
+b1watch: $(O4)/b1watch.mvx $(O4)/font.img $(EMU) $(B1WS)/run.sh $(B1WS)/mutants.sh
+	@$(B1WS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/watchmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/font.img
+.PHONY: b1watch
 # О7.1 o7snd: the snd mixer, its SND output sample by sample (tests/o7snd)
 O7SS    := tests/o7snd
 $(O4)/o7snd.mvx: $(O7SS)/sndmain.c $(KOBJ) $(KHDR) $(KB)/snd.h ld/mvx.ld

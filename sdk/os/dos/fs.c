@@ -486,6 +486,114 @@ static int32_t path_of(mv_tid_t t, const char *p, char *out)
 	return r ? r : fat_path(norm, out);
 }
 
+/* ---- Б1.2 mv_dir_watch (correction 71): a port told when an entry of its folder changes. The folder is kept as
+ * FatFs names it ("0:/A/b"; a volume's root "0:/"), compared without ASCII case (FatFs finds names so), and as a hash
+ * for the files written (their folder's hash kept at open: told at close). At most one unread message a port: the
+ * next one goes only when the last was taken (__mv_msg_queued); a change meanwhile is in the unread one's reread. */
+#define NDIRW 16
+int __mv_msg_queued(const void *port, const struct mv_msg *m);   /* os/kernel/obj.c */
+static struct dirw {
+	mv_port_t *port;                /* 0: free */
+	uint32_t type;
+	mv_tid_t task, proc;            /* the caller; its process's own changes not told */
+	uint32_t hash;                  /* of path */
+	uint8_t dirty, gone;            /* to tell; the folder itself went */
+	struct mv_msg *last;            /* the last message sent (may be taken and freed: only compared) */
+	char path[PATH_MAX_];
+} dirw[NDIRW];
+static int dirw_any;                    /* a watch dirty: dirw_send has work */
+static int lc(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
+static uint32_t dir_hash(const char *p, size_t n)   /* FNV-1a, ASCII case folded */
+{
+	uint32_t h = 2166136261u;
+	for (size_t i = 0; i < n; i++) { h ^= (uint8_t)lc((uint8_t)p[i]); h *= 16777619u; }
+	return h;
+}
+static size_t parent_len(const char *p)  /* "0:/a/b" -> 4 ("0:/a"), "0:/a" -> 3 ("0:/") */
+{
+	const char *s = strrchr(p, '/');
+	size_t n = (size_t)(s - p);
+	return n < 3 ? 3 : n;
+}
+static uint32_t parent_hash(const char *p) { return dir_hash(p, parent_len(p)); }
+static void dirw_prune(void)
+{
+	for (int k = 0; k < NDIRW; k++)
+		if (dirw[k].port && (!__mv_alive(dirw[k].task) || !mv_port_signal(dirw[k].port))) dirw[k].port = 0;
+}
+static void dirw_mark(uint32_t h)       /* an entry of the folder with this hash changed (not by the watcher itself) */
+{
+	for (int k = 0; k < NDIRW; k++)
+		if (dirw[k].port && dirw[k].hash == h && dirw[k].proc != cur_proc) { dirw[k].dirty = 1; dirw_any = 1; }
+}
+static void dirw_gone(const char *p)    /* the folder p went (removed, renamed): its watch and those inside it */
+{
+	size_t n = strlen(p);
+	for (int k = 0; k < NDIRW; k++) {
+		struct dirw *w = &dirw[k];
+		if (!w->port || w->proc == cur_proc) continue;
+		size_t i = 0;
+		while (i < n && w->path[i] && lc((uint8_t)w->path[i]) == lc((uint8_t)p[i])) i++;
+		if (i == n && (!w->path[n] || w->path[n] == '/')) { w->gone = 1; w->dirty = 1; dirw_any = 1; }
+	}
+}
+static void dirw_send(void)             /* the dirty watches told: a message unless their last is still unread */
+{
+	if (!dirw_any) return;
+	dirw_any = 0;
+	for (int k = 0; k < NDIRW; k++) {
+		struct dirw *w = &dirw[k];
+		if (!w->port || !w->dirty) continue;
+		mv_forbid();
+		int unread = w->last && __mv_msg_queued(w->port, w->last);   /* a port gone: not queued, the send below drops it */
+		if (unread && w->gone) ((struct mv_dir_msg *)w->last)->gone = 1;   /* not taken yet: still fs's to change */
+		mv_permit();
+		if (unread) { w->dirty = 0; continue; }
+		struct mv_dir_msg *m = mv_alloc(sizeof *m, MV_MEM_CLEAR);
+		if (!m) { dirw_any = 1; continue; }     /* no memory now: later */
+		m->m.size = sizeof *m;
+		m->m.type = w->type;
+		m->gone = w->gone;
+		mv_forbid();
+		if (__mv_alive(w->task) && mv_port_signal(w->port) && mv_mem_give(m, w->task) == 0) { mv_msg_put(w->port, &m->m); w->last = &m->m; m = 0; }
+		mv_permit();
+		if (m) { mv_free(m); w->port = 0; continue; }
+		w->dirty = 0; w->gone = 0;
+	}
+}
+static int32_t do_dirwatch(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
+{
+	static char path[PATH_MAX_];
+	static FILINFO fi;
+	mv_port_t *p = (mv_port_t *)q->buf;
+	dirw_prune();
+	if (!mv_port_signal(p)) return MV_EINVAL;
+	int at = -1, free_k = -1;
+	for (int k = 0; k < NDIRW; k++) {
+		if (dirw[k].port == p) at = k;
+		if (!dirw[k].port && free_k < 0) free_k = k;
+	}
+	if (!q->path) { if (at >= 0) dirw[at].port = 0; return 0; }   /* stop */
+	int32_t r = path_of(t, q->path, path);
+	if (r < 0) return r;
+	if (r == 1) return MV_EINVAL;           /* "/": the volumes (mv_volume_watch) */
+	if (path[3]) {
+		FRESULT fr = f_stat(path, &fi);
+		if (fr != FR_OK) return fr_err(fr);
+		if (!(fi.fattrib & AM_DIR)) return MV_ENOTDIR;
+	}
+	size_t n = strlen(path);
+	while (n > 3 && path[n - 1] == '/') path[--n] = 0;
+	if (at < 0) at = free_k;
+	if (at < 0) return MV_EBUSY;
+	struct dirw *w = &dirw[at];
+	w->port = p; w->type = q->n; w->task = t; w->proc = proc;
+	w->dirty = 0; w->gone = 0; w->last = 0;
+	memcpy(w->path, path, n + 1);
+	w->hash = dir_hash(path, n);
+	return 0;
+}
+
 /* ---- open files: an object (a FatFs file or directory, fs's memory) and the descriptors naming it
  * (one per process and number; several may name one object - О3.5 inheritance - sharing its position) */
 #define NOBJS 64
@@ -503,6 +611,8 @@ static struct fobj {
 	uint8_t rd, wr, append;         /* O_FILE: open for reading, for writing; MV_O_APPEND */
 	uint8_t vol;                    /* O_FILE / O_DIR: its volume (pdrv) */
 	uint8_t stale;                  /* its medium changed: f / d freed, every call MV_ESTALE but close */
+	uint8_t wrote;                  /* Б1.2: written / truncated: its folder told at close */
+	uint32_t dirh;                  /* Б1.2: its folder's hash (dir_hash) */
 	uint32_t next;                  /* O_ROOT: the next volume to list */
 	FIL *f;                         /* O_FILE: fs's block */
 	DIR *d;                         /* O_DIR: fs's block */
@@ -522,6 +632,8 @@ static void put_obj(struct fobj *o)    /* one descriptor less; the last one clos
 {
 	if (--o->refs) return;
 	if (o->kind == O_FILE && !o->stale) { f_close(o->f); mv_free(o->f); }
+	if (o->kind == O_FILE && o->wrote) dirw_mark(o->dirh);   /* closed after a write: its folder's watchers */
+	o->wrote = 0;
 	if (o->kind == O_DIR && !o->stale) { f_closedir(o->d); mv_free(o->d); }
 	o->f = 0;
 	o->d = 0;
@@ -651,11 +763,15 @@ static int32_t do_open(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
 	if (fr == FR_OK && (q->flags & MV_O_CREAT) && (q->flags & MV_O_EXCL)) return MV_EEXIST;   /* before FatFs's lock check */
 	if (fr == FR_OK && (fi.fattrib & AM_DIR)) return MV_EISDIR;
 	if (fr == FR_OK && (fi.fattrib & AM_RDO) && (mode & FA_WRITE)) return MV_EACCES;
+	int existed = fr == FR_OK;
 	FIL *f = mv_alloc(sizeof *f, 0);
 	if (!f) return MV_ENOMEM;
 	fr = f_open(f, path, mode);
 	if (fr == FR_OK && (q->flags & MV_O_TRUNC) && !(mode & FA_CREATE_ALWAYS) && acc != MV_O_RDONLY) fr = f_truncate(f);
 	if (fr != FR_OK) { mv_free(f); return fr_err(fr); }
+	o->dirh = parent_hash(path);
+	o->wrote = !existed || ((q->flags & MV_O_TRUNC) && acc != MV_O_RDONLY);   /* its folder told at close */
+	if (!existed) dirw_mark(o->dirh);       /* a new entry: its folder's watchers now */
 	if (f_stat(path, &fi) != FR_OK) fi.fdate = fi.ftime = fi.fattrib = 0;
 	o->kind = O_FILE;
 	o->vol = (uint8_t)(path[0] - '0');
@@ -746,6 +862,7 @@ static int32_t do_write(const struct fs_req *q, mv_tid_t t, struct fobj *o)
 {
 	if (!in_ram(q->buf, q->n)) return MV_EFAULT;
 	if (o->append) f_lseek(o->f, f_size(o->f));
+	if (q->n) o->wrote = 1;
 	uint32_t done = 0;
 	while (done < q->n) {
 		UINT want = q->n - done > sizeof xfer ? sizeof xfer : q->n - done, put = 0;
@@ -761,6 +878,7 @@ static int32_t do_write(const struct fs_req *q, mv_tid_t t, struct fobj *o)
 static int32_t do_truncate(const struct fs_req *q, struct fobj *o)
 {
 	if (q->pos < 0 || q->pos > 0xFFFFFFFFLL) return MV_EINVAL;
+	o->wrote = 1;
 	FSIZE_t at = f_tell(o->f), to = (FSIZE_t)q->pos, size = f_size(o->f);
 	FRESULT fr = FR_OK;
 	if (to < size) {
@@ -808,14 +926,27 @@ static int32_t in_subtree(const char *dir, const char *to)
 }
 
 /* the calls on names: one path (two for rename) */
-static int32_t do_names(const struct fs_req *q, mv_tid_t t)
+static int32_t names(const struct fs_req *q, mv_tid_t t, char *path, char *path2, int *dir);
+static int32_t do_names(const struct fs_req *q, mv_tid_t t)   /* Б1.2: done: the folders' watchers told */
 {
-	static char path[PATH_MAX_], path2[PATH_MAX_];
+	static char p1[PATH_MAX_], p2[PATH_MAX_];
+	int dir = 0;
+	p1[0] = p2[0] = 0;
+	int32_t r = names(q, t, p1, p2, &dir);
+	if (r < 0 || !p1[0]) return r;
+	dirw_mark(parent_hash(p1));
+	if (p2[0]) dirw_mark(parent_hash(p2));
+	if (dir && (q->m.type == FS_RMDIR || q->m.type == FS_RENAME)) dirw_gone(p1);
+	return r;
+}
+static int32_t names(const struct fs_req *q, mv_tid_t t, char *path, char *path2, int *dir)
+{
 	static FILINFO fi;
 	int32_t r = path_of(t, q->path, path);
 	if (r < 0) return r;
 	if (r == 1 || !path[3]) return q->m.type == FS_MKDIR ? MV_EEXIST : MV_EBUSY;   /* "/", the root of a volume */
 	FRESULT fr = f_stat(path, &fi);
+	*dir = fr == FR_OK && (fi.fattrib & AM_DIR);
 	switch (q->m.type) {
 	case FS_MKDIR:
 		return fr == FR_OK ? MV_EEXIST : fr_err(f_mkdir(path));
@@ -1107,6 +1238,7 @@ static int32_t fs_main(void *arg)
 			media_due();
 			sync_all();
 			if (media_pending) media_apply();
+			dirw_send();                    /* Б1.2: one left for memory, a dead process's files closed */
 			continue;
 		}
 		for (;;) {
@@ -1122,6 +1254,7 @@ static int32_t fs_main(void *arg)
 			mv_permit();
 			if (!r) { if (t) continue; break; }
 			media_due();
+			cur_proc = 0;                   /* a dead process's files: told to all */
 			reap_files();
 			if (q.m.type == FS_STAT || q.m.type == FS_OPENDIR || q.m.type == FS_OPEN || (q.m.type >= FS_UNLINK && q.m.type <= FS_CHATTR))
 				sync_all();             /* a name sees what the open files have written (size, time) */
@@ -1150,6 +1283,7 @@ static int32_t fs_main(void *arg)
 				case FS_DUP: res = do_dup(&q, proc); break;
 				case FS_RESERVE: res = do_reserve(proc); break;
 				case FS_WATCH: res = do_watch(&q, t); break;
+				case FS_DIRWATCH: res = do_dirwatch(&q, t, proc); break;
 				case FS_VOLUMES: res = do_volumes(&q, t); break;
 				case FS_VOLINFO: res = do_volinfo(&q, t); break;
 				case FS_OPENDIR: res = do_opendir(&q, t, proc); break;
@@ -1194,6 +1328,7 @@ static int32_t fs_main(void *arg)
 				if (!named || pass) break;   /* a call on names met the old medium: once more, on the new one */
 			}
 			answer(r, t, res, &q);
+			dirw_send();                    /* Б1.2: the folders changed by it */
 			if (quit) break;
 		}
 	}

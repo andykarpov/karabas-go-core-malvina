@@ -258,3 +258,9 @@ mv_err_t mv_volume_watch(mv_port_t *p, uint32_t type)
 	struct fs_req r = { .buf = p, .n = type };
 	return __mv_fs_call(&r, FS_WATCH);
 }
+mv_err_t mv_dir_watch(mv_port_t *p, uint32_t type, const char *dir)   /* correction 71 (Б1.2) */
+{
+	if (!p) return MV_EINVAL;
+	struct fs_req r = { .buf = p, .n = type, .path = dir };
+	return __mv_fs_call(&r, FS_DIRWATCH);
+}
