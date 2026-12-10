@@ -2,6 +2,7 @@
 # О2 heaptest: os/libc/malloc.c on the host (ASan, UBSan but alignment: 4-byte headers, 8-byte host
 # pointers), then mutated copies of it: each must fail.
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=$HERE/../../os/libc/malloc.c
 OUT=$1
@@ -15,6 +16,7 @@ build "$SRC" "$OUT/heaptest"
 "$OUT/heaptest"
 n=0
 mutant() {   # $1 = what, $2 = sed script
+	mut_gate "$SRC" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$2" "$SRC" > "$OUT/m.c"
 	cmp -s "$SRC" "$OUT/m.c" && { echo "heaptest: mutation '$1' changed nothing"; exit 1; }
 	build "$OUT/m.c" "$OUT/m" 2>/dev/null

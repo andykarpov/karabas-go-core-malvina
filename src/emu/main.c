@@ -297,6 +297,7 @@ int main(int argc, char **argv)
 		}
 #endif
 		if (stop_requested) break;
+		if (M->wrong_stop && M->frame >= M->wrong_stop) { fprintf(stderr, "emu: stopped after the first WRONG (MALVINA_EMU_STOP_WRONG)\n"); break; }
 	}
 	if (final_shot) {                         /* the frame shown at the stop (latched registers) */
 		int w, h;

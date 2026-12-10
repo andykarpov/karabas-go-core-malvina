@@ -6,6 +6,7 @@
 # data shared by every process (getopt's, a static of os/libc) must not build.
 #   libc_mutants.sh <emulator>
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 EMU=$1
 HERE=$(cd "$(dirname "$0")" && pwd)
 SDK=$(cd "$HERE/../.." && pwd)
@@ -16,6 +17,7 @@ OP=$T/op
 . "$HERE/passes.sh"
 n=0
 mutant() {   # $1 = what, $2 = file of os/libc, $3 = sed script
+	mut_gate "$SDK/os/libc/$2" || return 0      # О9.8 (tests/mutgate.sh)
 	rm -rf -- "${T:?}/src" "${T:?}/o2" "${T:?}/op"
 	mkdir -p "$T/src" "$T/op"
 	cp "$SDK"/os/libc/* "$T/src/"

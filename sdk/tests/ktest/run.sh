@@ -5,6 +5,7 @@
 # A pass: exactly one "KTEST END 0 WRONG", then "KERNEL HALT 0", no check line WRONG (a broken memcpy may
 # clobber the counter itself), the two CRASH reports, no PANIC.
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 KB=$1; EMU=$2; CROSS=$3; KCFLAGS=$4; LDCMD=$5; OBJS=$6; LIBS=$7
 HERE=$(cd "$(dirname "$0")" && pwd)
 OS=$HERE/../../os
@@ -29,6 +30,7 @@ n=0
 mutant() {   # $1 = what, $2 = source under os/ (kernel/task.c, exec/stubs.S ...), $3 = sed script on it
 	local src=$OS/$2 base=$(basename "$2") obj
 	case "$2" in exec/exec.c) obj=exec_c.o ;; exec/stubs.S) obj=exec_s.o ;; *) obj=${base%.*}.o ;; esac
+	mut_gate "$src" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$3" "$src" > "$T/$base"
 	cmp -s "$src" "$T/$base" && { echo "ktest: mutation '$1' changed nothing"; exit 1; }
 	case "$base" in

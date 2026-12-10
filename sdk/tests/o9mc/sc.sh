@@ -4,6 +4,7 @@
 # О9.6: the editors' core (apps/common/edcore.c; tests/o9mc/edhost.c: a model, the memory failing) and its mutants.
 #   sc.sh <build dir>
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 B=$1
 HERE=$(cd "$(dirname "$0")" && pwd)
 MC=$HERE/../../apps/mc
@@ -18,6 +19,7 @@ grep '^o9sc: cost' "$B/schost.txt"
 sed -n 's/^o9sc: \([0-9]*\) checks.*/o9sc: \1 checks ok (host)/p' "$B/schost.txt"
 n=0
 mutant() {   # $1 = what, $2 = scr.c / keys.c, $3 = sed script
+	mut_gate "$MC/$2" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$3" "$MC/$2" > "$T/$2"
 	cmp -s "$MC/$2" "$T/$2" && { echo "o9sc: mutation '$1' changed nothing"; exit 1; }
 	cp "$MC"/*.h "$T/"
@@ -61,6 +63,7 @@ gcc -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$MC" -I"$CO" -o "$
 "$B/edhost" > "$B/edhost.txt" 2>&1 || { cat "$B/edhost.txt"; echo "o9sc: editor core FAILED"; exit 1; }
 sed -n 's/^o9ed: \([0-9]*\) checks.*/o9sc: editor core: \1 checks ok (host)/p' "$B/edhost.txt"
 emutant() {  # $1 = what, $2 = sed script on edcore.c
+	mut_gate "$CO/edcore.c" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$2" "$CO/edcore.c" > "$T/edcore.c"
 	cmp -s "$CO/edcore.c" "$T/edcore.c" && { echo "o9sc: mutation '$1' changed nothing"; exit 1; }
 	edbuild "$T/edcore.c" "$T/e" || { echo "o9sc: mutation '$1' not built"; exit 1; }
@@ -87,6 +90,7 @@ gcc -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$MC" -o "$B/vwhost
 "$B/vwhost" > "$B/vwhost.txt" 2>&1 || { cat "$B/vwhost.txt"; echo "o9sc: viewer FAILED"; exit 1; }
 sed -n 's/^o9vw: \([0-9]*\) checks.*/o9sc: viewer: \1 checks ok (host)/p' "$B/vwhost.txt"
 vmutant() {  # $1 = what, $2 = sed script on vw.c
+	mut_gate "$MC/vw.c" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$2" "$MC/vw.c" > "$T/vw.c"
 	cmp -s "$MC/vw.c" "$T/vw.c" && { echo "o9sc: mutation '$1' changed nothing"; exit 1; }
 	cp "$MC"/*.h "$T/"
@@ -111,6 +115,7 @@ gcc -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$MC" -o "$B/menuho
 "$B/menuhost" > "$B/menuhost.txt" 2>&1 || { cat "$B/menuhost.txt"; echo "o9sc: menus FAILED"; exit 1; }
 sed -n 's/^o9mn: \([0-9]*\) checks.*/o9sc: menus: \1 checks ok (host)/p' "$B/menuhost.txt"
 mmutant() {  # $1 = what, $2 = sed script on menu.c
+	mut_gate "$MC/menu.c" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$2" "$MC/menu.c" > "$T/menu.c"
 	cmp -s "$MC/menu.c" "$T/menu.c" && { echo "o9sc: mutation '$1' changed nothing"; exit 1; }
 	cp "$MC"/*.h "$T/"

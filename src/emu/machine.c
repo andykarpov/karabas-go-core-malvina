@@ -272,6 +272,14 @@ static void dbg_line_byte(int c)
 	if (c != '\n') { if (M->dbg_len < (int)sizeof M->dbg_line - 1) M->dbg_line[M->dbg_len++] = (char)c; return; }
 	M->dbg_line[M->dbg_len] = 0;
 	M->dbg_len = 0;
+	{                                       /* О9.8: a failed check ("... WRONG" / "WRONG ...", not "X END n WRONG") ends the run soon */
+		static int want = -1;
+		if (want < 0) want = getenv("MALVINA_EMU_STOP_WRONG") != 0;
+		size_t l = strlen(M->dbg_line);
+		if (want && !M->wrong_stop && ((l >= 5 && !strcmp(M->dbg_line + l - 5, "WRONG")) || strstr(M->dbg_line, "WRONG ") == M->dbg_line)
+		    && !strstr(M->dbg_line, " END "))
+			M->wrong_stop = M->frame + 30;
+	}
 	char d[8], w[8];
 	if (sscanf(M->dbg_line, "EMU MEDIA %7s %7s", d, w) == 2 && (!strcmp(d, "disk") || !strcmp(d, "sd2")))
 		blk_media(!strcmp(d, "sd2"), w);

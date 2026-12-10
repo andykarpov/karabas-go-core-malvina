@@ -4,6 +4,7 @@
 #   run.sh <build dir> <emulator> <kernel test .mvx> <Settings.mvx> <settings rebuild> <cross> "<cflags>" "<ld>" "<objects>" "<libraries>"
 # <settings rebuild>: builds Settings.mvx from SET_SRC=<source> into SET_OUT=<path without .mvx> (make settings-mut)
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 O4=$1; EMU=$2; TEST=$3; APP=$4; REBUILD=$5; CROSS=$6; KCFLAGS=$7; LDCMD=$8; OBJS=$9; LIBS=${10}
 HERE=$(cd "$(dirname "$0")" && pwd)
 SDK=$HERE/../..
@@ -35,6 +36,7 @@ grep '^cost:' "$O4/settings_out.txt" | sed 's/^/o6settings: /'
 [ -n "$O4_NO_MUTANTS" ] && exit 0
 n=0
 mutant() {   # $1 = what, $2 = sed script on apps/settings/settings.c: Settings.mvx rebuilt
+	mut_gate "$SDK/apps/settings/settings.c" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$2" "$SDK/apps/settings/settings.c" > "$T/settings.c"
 	cmp -s "$SDK/apps/settings/settings.c" "$T/settings.c" && { echo "o6settings: mutation '$1' changed nothing"; exit 1; }
 	$REBUILD SET_SRC="$T/settings.c" SET_OUT="$T/m" > /dev/null 2>&1 || { echo "o6settings: mutation '$1' does not build"; exit 1; }
@@ -62,6 +64,7 @@ mutant "Звук shown without snd"                's/int has_snd = mv_snd_get(\
 mutant "about: the first page"                   's/	int p0 = argc > 1 \&\& !strcmp(argv\[1\], "about") ? P_ABOUT/	int p0 = 0 ? P_ABOUT/'
 n_os=0
 os_mutant() {   # $1 = what, $2 = sed script on os/wm/wm.c: the kernel test relinked with it
+	mut_gate "$SDK/os/wm/wm.c" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$2" "$SDK/os/wm/wm.c" > "$T/wm.c"
 	cmp -s "$SDK/os/wm/wm.c" "$T/wm.c" && { echo "o6settings: mutation '$1' changed nothing"; exit 1; }
 	${CROSS}gcc -I"$SDK/os/wm" $KCFLAGS -Wno-error -w -I"$SDK/os/kernel" -c -o "$T/wm.o" "$T/wm.c" || { echo "o6settings: mutation '$1' does not build"; exit 1; }

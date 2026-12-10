@@ -2,11 +2,13 @@
 # О2.1: o2test must catch a libc whose state is not per task. Each mutation of the libc module's TLS
 # glue (os/libc/tls.c) is built into the test and run in the emulator: it must report WRONG.
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 SDK=$(cd "$(dirname "$0")/../.." && pwd); O=$(realpath -m "$SDK/../build/o2")
 T=$O/mut; mkdir -p "$T"
 # each mutant in a build of its own (O2=$T/o2): the real one is never touched; the real table kept
 n=0
 mutant() {   # $1 = what, $2 = file of os/libc, $3 = sed expression
+	mut_gate "$SDK/os/libc/$2" || return 0      # О9.8 (tests/mutgate.sh)
 	rm -rf -- "${T:?}/libc"
 	mkdir -p "$T/libc"
 	cp "$SDK"/os/libc/* "$T/libc/"

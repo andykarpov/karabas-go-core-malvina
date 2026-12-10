@@ -5,7 +5,7 @@
 set -e
 SDK=$(cd "$(dirname "$0")/../.." && pwd)
 B=$(cd "$SDK/.." && pwd)/build
-make -s -C "$SDK" "$B/o3fs/o3board.mvx" >/dev/null
+MAKEFLAGS= make -s -C "$SDK" "$B/o3fs/o3board.mvx" >/dev/null
 export MTOOLS_SKIP_CHECK=1
 for n in a b; do
 	IMG=$B/malvina_o3$n.img

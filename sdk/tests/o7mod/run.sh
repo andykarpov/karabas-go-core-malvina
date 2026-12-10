@@ -4,6 +4,7 @@
 # summed, the sums equal. The CPU time of the mixing (cost:). Then broken karabas: lines (each must fail).
 #   run.sh <build dir> <emulator> <cross> "<cflags>" "<ld + flags>" "<objects>" "<libraries>" <micromod.c>
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 O4=$1; EMU=$2; CROSS=$3; KCFLAGS=$4; LDCMD=$5; OBJS=$6; LIBS=$7; MM=$8
 HERE=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d)
@@ -42,6 +43,7 @@ grep '^cost:' "$O4/o7mod_out.txt" | sed 's/^/o7mod: /'
 [ -n "$O4_NO_MUTANTS" ] && exit 0
 n=0
 mutant() {   # $1 = what, $2 = sed script on micromod.c
+	mut_gate "$MM" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$2" "$MM" > "$T/micromod.c"
 	cmp -s "$MM" "$T/micromod.c" && { echo "o7mod: mutation '$1' changed nothing"; exit 1; }
 	cp "$(dirname "$MM")/micromod.h" "$T/"

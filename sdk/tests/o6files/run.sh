@@ -5,6 +5,7 @@
 # <files rebuild>: builds Files.mvx from FILES_SRC=<source> into FILES_OUT=<path without .mvx> (make files-mut);
 # the rest: the kernel test relinked with a broken os source (os_mutant, as o6dock).
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 O4=$1; EMU=$2; TEST=$3; IMG=$4; LST=$5; CARD=$6; REBUILD=$7; CROSS=$8; KCFLAGS=$9; LDCMD=${10}; OBJS=${11}; LIBS=${12}
 HERE=$(cd "$(dirname "$0")" && pwd)
 SDK=$HERE/../..
@@ -36,6 +37,7 @@ sed 's/^filescheck/o6files/' "$O4/files_frame.txt"
 n=0
 mutant() {   # $1 = what, $2 = source under apps/files/ (../common/: О9.2), $3 = sed script: Files.mvx rebuilt into the image
 	local src=$SDK/apps/files/$2 base=$(basename "$2")
+	mut_gate "$src" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$3" "$src" > "$T/$base"
 	cmp -s "$src" "$T/$base" && { echo "o6files: mutation '$1' changed nothing"; exit 1; }
 	cp "$IMG" "$T/m.img"
@@ -47,6 +49,7 @@ mutant() {   # $1 = what, $2 = source under apps/files/ (../common/: О9.2), $3 
 os_mutant() {   # $1 = what, $2 = source under os/, $3 = sed script: the kernel test relinked with it
 	local src=$SDK/os/$2 base=$(basename "$2") obj o objs="" found=0
 	obj=${base%.*}.o
+	mut_gate "$src" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$3" "$src" > "$T/$base"
 	cmp -s "$src" "$T/$base" && { echo "o6files: mutation '$1' changed nothing"; exit 1; }
 	${CROSS}gcc -I"$(dirname "$src")" $KCFLAGS -Wno-error -w -I"$SDK/os/kernel" -c -o "$T/$obj" "$T/$base"

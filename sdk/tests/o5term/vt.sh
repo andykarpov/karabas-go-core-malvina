@@ -2,6 +2,7 @@
 # О5.3 o5term: apps/term/vt.c on the host (tests/o5term/vthost.c), then the same against broken copies of vt.c.
 #   vt.sh <build dir>
 set -e
+. "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 B=$1
 HERE=$(cd "$(dirname "$0")" && pwd)
 VT=$HERE/../../apps/term
@@ -13,6 +14,7 @@ gcc -O1 -Wall -Wextra -Werror -I"$VT" -o "$B/vthost" "$HERE/vthost.c" "$VT/vt.c"
 sed 's/^vthost: \([0-9]*\) checks.*/vt: \1 checks ok (host)/' "$B/vthost.txt"
 n=0
 mutant() {   # $1 = what, $2 = sed script on vt.c
+	mut_gate "$VT/vt.c" || return 0      # О9.8 (tests/mutgate.sh)
 	sed "$2" "$VT/vt.c" > "$T/vt.c"
 	cmp -s "$VT/vt.c" "$T/vt.c" && { echo "vt: mutation '$1' changed nothing"; exit 1; }
 	cp "$VT/vt.h" "$T/"
