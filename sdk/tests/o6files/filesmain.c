@@ -375,6 +375,12 @@ int32_t k_init_task(void *arg)
 	shot("fm", "/disk", 0, 0, 0, 0, "", 0);  /* 3 selected, the dotted cursor, «выделено 3 (…)» */
 	multi = 0;
 	row(0);                                 /* big alone again */
+	keys("67 67u 79 79u 79 79u");           /* Б1.2: F10, Right, Right: the menu Вид, «Обновить F5» in it */
+	quiet(300);
+	say("EMU SHOTS 1 mv\n");
+	quiet(100);
+	keys("41 41u");
+	quiet(200);
 
 	/* opening (OS-API 61 ж); /disk by name: 0 big, 1 Documents, 2 Programs, 3 System, 4 Пустая, 5 AUTORUN.MVX,
 	 * 6 data.bin, 7 demo.sh, 8 hello.lua, 9 readme.txt, 10 z.txt, 11 ель.txt, 12 Ёлка.txt, 13 заметки.lua, 14 картинка.png;
