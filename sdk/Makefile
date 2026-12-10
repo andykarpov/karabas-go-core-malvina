@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1note o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
 CHECK_J ?= 1
 check: all $(EMU)
@@ -763,7 +763,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/LiberationSans-13.mvf $(O4)/badfonts
@@ -1169,6 +1169,24 @@ calc-mut:
 	python3 tools/mkmvx2.py $(CALC_OUT).elf $(CALC_OUT).mvx --name Calculator --gui --icon $(CALCAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: calc-mut
 
+# Б1.2 Notepad.mvx: «Блокнот» (apps/notepad; notecore.c the rows, built on the PC too: b1note; the editors' core
+# apps/common/edcore.c; nicon.h, icon.png: docs/sketches/b12_notepad.py --icon B, committed); note-mut: from NOTE_SRC /
+# NOTECORE_SRC into NOTE_OUT.mvx
+NOTEAPP := apps/notepad
+NOTE_SRC ?= $(NOTEAPP)/note.c
+NOTECORE_SRC ?= $(NOTEAPP)/notecore.c
+NOTE_OUT ?= $(O4)/notepad
+$(O4)/notepad.mvx: $(NOTEAPP)/note.c $(NOTEAPP)/notecore.c $(NOTEAPP)/notecore.h $(COMMONAPP)/edcore.c $(COMMONAPP)/edcore.h apps/mc/keys.h $(NOTEAPP)/nicon.h $(NOTEAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s note-mut NOTE_SRC=$(NOTEAPP)/note.c NOTECORE_SRC=$(NOTEAPP)/notecore.c NOTE_OUT=$(O4)/notepad
+note-mut:
+	@mkdir -p $(NOTE_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(NOTEAPP) -iquote $(COMMONAPP) -iquote $(MCAPP) -c -o $(NOTE_OUT).d/note.o $(NOTE_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(NOTEAPP) -iquote $(COMMONAPP) -iquote $(MCAPP) -c -o $(NOTE_OUT).d/notecore.o $(NOTECORE_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(COMMONAPP) -iquote $(MCAPP) -c -o $(NOTE_OUT).d/edcore.o $(COMMONAPP)/edcore.c
+	$(O2LD) -o $(NOTE_OUT).elf $(OP)/crt0.o $(NOTE_OUT).d/note.o $(NOTE_OUT).d/notecore.o $(NOTE_OUT).d/edcore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(NOTE_OUT).elf $(NOTE_OUT).mvx --name Notepad --opens "txt md log cfg ini:open" --gui --icon $(NOTEAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: note-mut
+
 # О7.3 View.mvx: «Просмотр» (apps/view; vicons.h, icon.png: docs/sketches/o7_view.py --icons, committed); view-mut: from VIEW_SRC into VIEW_OUT.mvx
 VIEWAPP := apps/view
 VIEW_SRC ?= $(VIEWAPP)/view.c
@@ -1402,6 +1420,18 @@ $(O4)/b1calc.mvx: $(B1CS)/calcmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) 
 b1calc: $(O4)/b1calc.mvx $(O4)/calc.mvx $(O4)/font.img $(EMU) $(CALCAPP)/ru.cat $(B1CS)/calchost.c $(B1CS)/calccheck.py $(B1CS)/mutants.sh $(B1CS)/run.sh $(wildcard $(B1CS)/ref/*)
 	@$(B1CS)/run.sh $(O4) $(EMU) $(O4)/b1calc.mvx $(O4)/calc.mvx "$(MAKE) -s -C $(CURDIR) calc-mut"
 .PHONY: b1calc
+# Б1.2 b1note: Notepad (tests/b1note): notecore.c on the PC, Notepad.mvx in the emulator (the file dialog of ui too)
+B1NS    := tests/b1note
+$(O4)/b1note.mvx: $(B1NS)/notemain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/notemain.o $(B1NS)/notemain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/noteblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/b1note.elf $(KOBJ) $(O4)/notemain.o $(O4)/noteblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b1note.elf $@ --cross $(CROSS) >/dev/null
+b1note: $(O4)/b1note.mvx $(O4)/notepad.mvx $(O4)/font.img $(EMU) $(NOTEAPP)/ru.cat $(B1NS)/notehost.c $(B1NS)/notecheck.py $(B1NS)/run.sh $(wildcard $(B1NS)/mutants.sh) $(wildcard $(B1NS)/ref/*) $(wildcard $(B1NS)/docs/*)
+	@$(B1NS)/run.sh $(O4) $(EMU) $(O4)/b1note.mvx $(O4)/notepad.mvx "$(MAKE) -s -C $(CURDIR) note-mut" $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" \
+		"$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/notemain.o $(O4)/noteblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: b1note
 # О7.4 o7set: Settings.mvx's Звук with snd (tests/o7set; OS-API 67)
 O7ES    := tests/o7set
 $(O4)/o7set.mvx: $(O7ES)/setsndmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/snd.h os/wm/wmsrv.h ld/mvx.ld
@@ -1432,7 +1462,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c apps/calc/ru.cat:apps/calc/calc.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck

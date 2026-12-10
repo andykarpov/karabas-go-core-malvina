@@ -30,6 +30,8 @@ void nc_show(const struct ed *e, struct nview *v, int32_t h, int32_t vcols);   /
 void nc_scroll(const struct ed *e, struct nview *v, int32_t d);   /* the top by d rows (the wheel) */
 void nc_hit(const struct ed *e, const struct nview *v, int32_t row, int32_t col, int32_t *y, int32_t *x);   /* a view's row, column */
 
+int32_t nc_next_match(const struct ed *e, int32_t y, int32_t x, const char *w, int fold, int32_t *end);   /* the first match
+                                                                * of w on line y from x: its start, *end; -1 none */
 int32_t nc_count(const struct ed *e, const char *w, int fold, int32_t *at);   /* matches of w; *at: the selection's (1..), 0 */
 int nc_replace(struct ed *e, const char *w, const char *r, int fold);   /* the selection is w: replaced (one step); then the next
                                                                         * found: 1 found, 0 none, -1 no memory */

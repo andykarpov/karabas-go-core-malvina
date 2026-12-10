@@ -104,10 +104,8 @@ struct mv_ui_file {                     /* OS-API 70: mv_ui_file's question (a n
 	uint32_t size;
 	uint32_t flags;                 /* MV_UI_FILE_SAVE */
 	const char *title;              /* NULL: «Открыть» / «Сохранить как» in the language */
-	const char *path;               /* the folder shown first, or a file in it (selected; Save: its name proposed);
-	                                 * NULL: the folder of the last answer, else /disk/Documents */
-	const char *types;              /* the type list: lines "name\text ext" ("Текст\ttxt md\nВсе файлы\t*"), the
-	                                 * first chosen; Save adds its first extension to a name without one; NULL: all */
+	const char *path;               /* the folder shown first, or a file in it (selected; Save: its name); NULL: the last answer's folder, else /disk/Documents */
+	const char *types;              /* lines "name<TAB>ext ext" ("Текст<TAB>txt md", "Все файлы<TAB>*"), the first chosen; Save adds its first ext to a bare name; NULL: all */
 };
 #define MV_UI_FILE_SAVE 0x0001          /* «Сохранить как»: a name field; an existing file asked over */
 

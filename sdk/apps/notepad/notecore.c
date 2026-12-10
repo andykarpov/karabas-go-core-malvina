@@ -166,20 +166,62 @@ void nc_hit(const struct ed *e, const struct nview *v, int32_t row, int32_t col,
 }
 
 /* ---------------------------------------------------------------- the search's count, replace */
+/* the first bytes a match can start with (w's first character, its other case when folding): a line scanned by
+ * bytes, ed_match only there (a continuation byte is never one of them) */
+struct firsts { uint8_t b[3]; int n; };
+static void put1(struct firsts *f, uint32_t c)
+{
+	uint8_t x = (uint8_t)(c < 0x80 ? c : c < 0x800 ? 0xC0 | c >> 6 : 0xE0 | c >> 12);
+	for (int k = 0; k < f->n; k++) if (f->b[k] == x) return;
+	if (f->n < 3) f->b[f->n++] = x;
+}
+static struct firsts firsts_of(const char *w, int fold)
+{
+	struct firsts f = { { 0 }, 0 };
+	uint32_t c = (uint8_t)w[0];
+	f.b[f.n++] = (uint8_t)w[0];
+	if (!fold) return f;
+	if (c >= 0xC0 && cont(w[1])) c = c < 0xE0 ? (c & 0x1F) << 6 | ((uint8_t)w[1] & 0x3F)
+	                                 : cont(w[2]) ? (c & 0x0F) << 12 | ((uint8_t)w[1] & 0x3F) << 6 | ((uint8_t)w[2] & 0x3F) : c;
+	if (c >= 'a' && c <= 'z') put1(&f, c - 32);
+	else if (c >= 'A' && c <= 'Z') put1(&f, c + 32);
+	else if (c >= 0x430 && c <= 0x44F) put1(&f, c - 0x20);
+	else if (c >= 0x410 && c <= 0x42F) put1(&f, c + 0x20);
+	else if (c >= 0x450 && c <= 0x45F) put1(&f, c - 0x50);
+	else if (c >= 0x400 && c <= 0x40F) put1(&f, c + 0x50);
+	return f;
+}
+static int32_t scan(const struct ed_line *l, int32_t x, const struct firsts *f)   /* the next byte that may start one */
+{
+	for (; x < l->n; x++) {
+		uint8_t b = (uint8_t)l->s[x];
+		if (b == f->b[0] || (f->n > 1 && (b == f->b[1] || (f->n > 2 && b == f->b[2])))) return x;
+	}
+	return l->n;
+}
+int32_t nc_next_match(const struct ed *e, int32_t y, int32_t x, const char *w, int fold, int32_t *end)
+{
+	struct firsts f = firsts_of(w, fold);
+	const struct ed_line *l = &e->l[y];
+	for (x = scan(l, x, &f); x < l->n; x = scan(l, x + 1, &f))
+		if (ed_match(e, y, x, w, fold, end) && *end > x) return x;
+	return -1;
+}
 int32_t nc_count(const struct ed *e, const char *w, int fold, int32_t *at)
 {
 	int32_t n = 0, y1 = -1, x1 = 0, y2, x2, end;
 	if (at) *at = 0;
 	if (!w[0]) return 0;
 	if (!ed_sel(e, &y1, &x1, &y2, &x2)) y1 = -1;
+	struct firsts f = firsts_of(w, fold);
 	for (int32_t y = 0; y < e->nl; y++) {
 		const struct ed_line *l = &e->l[y];
-		for (int32_t x = 0; x < l->n; ) {
-			if (ed_match(e, y, x, w, fold, &end)) {
+		for (int32_t x = scan(l, 0, &f); x < l->n; ) {
+			if (ed_match(e, y, x, w, fold, &end) && end > x) {
 				n++;
 				if (at && y == y1 && x == x1 && y2 == y && x2 == end) *at = n;
-				x = end > x ? end : nxt(l, x);  /* matches do not overlap */
-			} else x = nxt(l, x);
+				x = scan(l, end, &f);           /* matches do not overlap */
+			} else x = scan(l, x + 1, &f);
 		}
 	}
 	return n;
@@ -196,6 +238,7 @@ int32_t nc_replace_all(struct ed *e, const char *w, const char *r, int fold)
 {
 	int32_t wn = (int32_t)strlen(w), rn = (int32_t)strlen(r), n = 0, end, size = 0;
 	if (!wn) return 0;
+	struct firsts f = firsts_of(w, fold);
 	for (int pass = 0; pass < 2; pass++) {  /* 1: the bytes; 2: the text */
 		char *t = 0;
 		if (pass) { if (!n) return 0; if (!(t = malloc((size_t)size + 1))) return -1; }
@@ -204,16 +247,16 @@ int32_t nc_replace_all(struct ed *e, const char *w, const char *r, int fold)
 		for (int32_t y = 0; y < e->nl; y++) {
 			const struct ed_line *l = &e->l[y];
 			for (int32_t x = 0; x < l->n; ) {
+				int32_t q = scan(l, x, &f);
+				if (q > x) { if (t) memcpy(t + k, l->s + x, (size_t)(q - x)); k += q - x; x = q; continue; }
 				if (ed_match(e, y, x, w, fold, &end) && end > x) {
 					if (t) memcpy(t + k, r, (size_t)rn);
 					k += rn; n++;
 					if (y == cy && end <= cx) nx += rn - (end - x);   /* the cursor's place in the new text */
 					x = end;
 				} else {
-					int32_t q = nxt(l, x);
-					if (t) memcpy(t + k, l->s + x, (size_t)(q - x));
-					k += q - x;
-					x = q;
+					if (t) t[k] = l->s[x];
+					k++; x++;
 				}
 			}
 			if (y < e->nl - 1) { if (t) t[k] = '\n'; k++; }

@@ -1,0 +1,115 @@
+# Malvina OS: notepad texts in "ru" (tools/catcheck.py --update; over each line its English)
+# Notepad
+0 Блокнот
+# File
+1 Файл
+# New
+2 Создать
+# Open…
+3 Открыть…
+# Recent
+4 Недавние
+# Save
+5 Сохранить
+# Save as…
+6 Сохранить как…
+# Close
+7 Закрыть
+# Edit
+8 Правка
+# Undo
+9 Отменить
+# Redo
+10 Повторить
+# Cut
+11 Вырезать
+# Copy
+12 Копировать
+# Paste
+13 Вставить
+# Delete
+14 Удалить
+# Select all
+15 Выделить всё
+# Find…
+16 Найти…
+# Find next
+17 Найти далее
+# Find previous
+18 Найти назад
+# Replace…
+19 Заменить…
+# Find:
+20 Найти:
+# Previous (Shift+F3)
+21 Назад (Shift+F3)
+# Next (F3)
+22 Далее (F3)
+# Aa
+23 Аа
+# Close (Esc)
+24 Закрыть (Esc)
+# Replace:
+25 Заменить:
+# Replace
+26 Заменить
+# Replace all
+27 Заменить все
+# Line:
+28 Строка:
+# Go
+29 Перейти
+# Go to line…
+30 Перейти к строке…
+# View
+31 Вид
+# Word wrap
+32 Перенос по словам
+# Font 13
+33 Шрифт 13
+# Font 16
+34 Шрифт 16
+# Status bar
+35 Строка состояния
+# Help
+36 Справка
+# About
+37 О программе
+# Plain text in UTF-8
+38 Простой текст в UTF-8
+# Line %ld, column %ld
+40 Строка %ld, столбец %ld
+# Untitled
+42 Без имени
+# not found
+43 не найдено
+# %ld of %ld
+44 %ld из %ld
+# replaced: %ld
+45 заменено: %ld
+# Cannot open
+50 Не открыть
+# Not enough memory for
+51 Не хватает памяти для
+# Not enough memory to save
+52 Не хватает памяти, чтобы сохранить
+# Cannot save
+53 Не сохранить
+# Text\ttxt md log cfg ini lua sh\nAll files\t*
+54 Текст\ttxt md log cfg ini lua sh\nВсе файлы\t*
+# Untitled.txt
+55 Без имени.txt
+# Save the changes to «%s»?
+56 Сохранить изменения в «%s»?
+# Save
+57 Сохранить
+# Don't save
+58 Не сохранять
+# Cancel
+59 Отмена
+# line
+60 строка
+# lines
+61 строки
+# lines
+62 строк
