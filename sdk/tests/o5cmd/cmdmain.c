@@ -345,6 +345,18 @@ int32_t k_init_task(void *arg)
 		mv_unlink("/ram/x5");
 	}
 
+	/* О9.6а part 3: du, cmp, diff, hexdump (g/a.txt has "delta" from tail -f) */
+	t1("du -b g; du -s g", "2\tg/sub\n39\tg\n1\tg\n", 0);
+	t1("cmp g/a.txt g/a.txt && cmp big.txt n300.txt", "cmp: EOF on n300.txt after byte 1092\n", 1);
+	t1("cmp g/a.txt g/Мир.txt", "g/a.txt g/Мир.txt differ: byte 1, line 1\n", 1);
+	t1("head -n 5 n300.txt > /ram/d1; head -n 6 n300.txt | tail -n 4 > /ram/d2; diff -u /ram/d1 /ram/d2; rm /ram/d1 /ram/d2",
+	   "--- /ram/d1\n+++ /ram/d2\n@@ -1,5 +1,4 @@\n-1\n-2\n 3\n 4\n 5\n+6\n", 0);
+	t0 = mv_time_us();
+	t1("cat n300.txt big.txt > /ram/bb; diff big.txt /ram/bb | wc -l; rm /ram/bb", "    301\n", 0);
+	say("cost: cat + diff of 20000 and 20300 lines (300 new): %lu ms\n", (unsigned long)((mv_time_us() - t0) / 1000));
+	t1("hexdump -n 20 big.txt", "00000000  31 0a 32 0a 33 0a 34 0a  35 0a 36 0a 37 0a 38 0a  |1.2.3.4.5.6.7.8.|\n00000010  39 0a 31 30                                       |9.10|\n00000014\n", 0);
+	t1("hexdump -s 10 -n 4 g/Мир.txt", "0000000a  98 d0 a0 0a                                       |....|\n0000000e\n", 0);
+
 	mv_sleep_us(100000);
 	check("memory back after all", (long)m0 - (long)sram_free(), 0);
 	say("O5CMD END %d WRONG\n", bad);

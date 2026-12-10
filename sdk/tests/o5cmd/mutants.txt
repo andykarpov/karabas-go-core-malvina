@@ -94,3 +94,26 @@ xargs.c|s/if (q) { if (c == q) q = 0; else put(c); continue; }/if (q) { if (c ==
 xargs.c|s/if (!wn) continue;                      \/\* a blank line: nothing run \*\//(void)0;/|xargs -I: a blank line run
 xargs.c|s/	if (ac > base) run();$/	run();/|xargs: run on an empty input
 sort.c|s/while (fe > f \&\& fe\[-1\] == '0') fe--;/(void)0;/|sort -n: zeros after the fraction counted
+du.c|s/if (!human) { outf("%llu", (n + 1023) \/ 1024); return; }/if (!human) { outf("%llu", n \/ 1024); return; }/|du: K rounded down
+du.c|s/if (top || (summ ? 0 : depth < 0 || level <= depth)) line(sum, p);/if (top || (summ ? 0 : depth < 0)) line(sum, p);/|du -d ignored
+du.c|s/if (top || (all \&\& !summ/if (top || (!summ/|du: files shown without -a
+du.c|s/if (t < 100) outf/if (t < 0) outf/|du -h: no decimal
+du.c|s/if (lstat(p, \&st) != 0) { bad |= err(p, errno); return 0; }/if (lstat(p, \&st) != 0) { err(p, errno); return 0; }/|du: a missing one not in the code
+cmp.c|s/if (x\[k\] == '\\n') ln++;/(void)0;/|cmp: lines not counted
+cmp.c|s/at + (unsigned long long)k + 1, ln)/at + (unsigned long long)k, ln)/|cmp: bytes from 0
+cmp.c|s/if (ra != rb) {/if (0) {/|cmp: a shorter file the same
+cmp.c|s/return differ;/return 0;/|cmp -l: differing as same
+diff.c|s/int ne = F\[f\].noeol \&\& i == F\[f\].n - 1;/int ne = 0;/|diff: the missing newline not a difference
+diff.c|s/if (f->noeol \&\& i == f->n - 1) outs/if (0) outs/|diff: no "No newline" note
+diff.c|s/outc(h->a0 == h->a1 ? 'a' : h->b0 == h->b1 ? 'd' : 'c');/outc(h->a0 == h->a1 ? 'a' : 'c');/|diff: d as c
+diff.c|s/if (e - s <= 1) outf("%ld", e > s ? s + 1 : s);/if (e - s <= 1) outf("%ld", s + 1);/|diff: an empty range as the next line
+diff.c|s/while (m + 1 < nc \&\& c\[m + 1\].a0 - c\[m\].a1 <= 2 \* ctx) m++;/(void)0;/|diff -u: hunks never joined
+diff.c|s/else outf("%ld,%ld", l ? s + 1 : s, l);/else outf("%ld,%ld", s + 1, l);/|diff -u: an empty side numbered as the next
+diff.c|s/x1 = k1 == -d || (k1 != d \&\& v1\[ko - 1\] < v1\[ko + 1\]) ? v1\[ko + 1\] : v1\[ko - 1\] + 1;/x1 = k1 == -d ? v1[ko + 1] : v1[ko - 1] + 1;/|diff: the forward path off the furthest
+diff.c|s/if (fold) { f->cmpb = xmalloc/if (0) { f->cmpb = xmalloc/|diff -i ignored
+hexdump.c|s/if (!all \&\& have_prev/if (0 \&\& have_prev/|hexdump: repeated lines shown
+hexdump.c|s/if (!starred) outs("\*\\n");/outs("*\\n");/|hexdump: a star a line
+hexdump.c|s/if (k == 8) outc(' ');/(void)0;/|hexdump: no gap at 8
+hexdump.c|s/line\[k\] >= 32 \&\& line\[k\] < 127/line[k] >= 32/|hexdump: bytes over 126 printed
+hexdump.c|s/if (skip) { size_t s = skip < n ? (size_t)skip : n; k = s; skip -= s; }/(void)0;/|hexdump -s on a pipe ignored
+hexdump.c|s/off = skip;/(void)0;/|hexdump -s: offsets from 0

@@ -189,3 +189,46 @@ t "xargs codes"             'echo a | $C/xargs $C/false; echo $?; echo a | $C/xa
 t "xargs empty input"       '$C/xargs $C/echo empty < /dev/null' ''
 t "xargs many"              'seq 1000 | $C/xargs $C/echo | wc -l | tr -d " "; seq 1000 | $C/xargs $C/echo | tr " " "\n" | tail -1' $'8\n1000'
 t "xargs quote open"        'echo "a \"b" | $C/xargs $C/echo' 'xargs: stdin: a quote not closed' 1
+# О9.6а part 3: du, cmp, diff, hexdump
+mkdir -p dt/x/y && head -c 3000 /dev/zero > dt/a && head -c 100 /dev/zero > dt/x/b && head -c 2048 /dev/zero > dt/x/y/c
+t "du"                      '$C/du dt'                          $'2\tdt/x/y\n3\tdt/x\n6\tdt'
+t "du -b -a"                '$C/du -b -a dt'                    $'3000\tdt/a\n100\tdt/x/b\n2048\tdt/x/y/c\n2048\tdt/x/y\n2148\tdt/x\n5148\tdt'
+t "du -s -h, a file"        '$C/du -s -h dt; $C/du -b dt/a'     $'5.1K\tdt\n3000\tdt/a'
+t "du -d 1"                 '$C/du -d 1 dt'                     $'3\tdt/x\n6\tdt'
+t "du -h big"               'head -c 12000000 /dev/zero > dh && $C/du -h dh; head -c 1048576 /dev/zero > dh && $C/du -h dh' $'12M\tdh\n1.0M\tdh'
+t "du a missing one"        '$C/du nope dt/x/b'                 $'du: nope: no such file or directory\n1\tdt/x/b' 1
+t "du -s -a"                '$C/du -s -a dt'                    'usage: du [-sahb] [-d N] [PATH...]' 2
+printf 'abc\nde' > c1 && printf 'abc\ndf' > c2 && printf 'abc' > c3
+t "cmp same"                '$C/cmp c1 c1'                      ''
+t "cmp differ"              '$C/cmp c1 c2'                      'c1 c2 differ: byte 6, line 2' 1
+t "cmp EOF"                 '$C/cmp c1 c3; $C/cmp c3 c1'        $'cmp: EOF on c3 after byte 3\ncmp: EOF on c3 after byte 3' 1
+t "cmp -l"                  'printf "axcy" > c4 && printf "abcd" > c5 && $C/cmp -l c4 c5' $'2 170 142\n4 171 144' 1
+t "cmp -s"                  '$C/cmp -s c1 c2; echo $?; $C/cmp -s c1 c1; echo $?' $'1\n0'
+t "cmp stdin, missing"      '$C/cmp - c1 < c1; echo $?; $C/cmp c1 nope' $'0\ncmp: nope: no such file or directory' 2
+t "cmp usage"               '$C/cmp c1'                         'usage: cmp [-l | -s] FILE1 FILE2' 2
+printf 'a\nb\nc\nd\ne\nf\ng\nh\n' > d1 && printf 'a\nB\nc\nd\ne\nf\ng\nh\ni\n' > d2
+t "diff same"               '$C/diff d1 d1'                     ''
+t "diff normal"             '$C/diff d1 d2'                     $'2c2\n< b\n---\n> B\n8a9\n> i' 1
+t "diff a d"                'printf "x\ny\nz\n" > d3 && printf "y\n" > d4 && $C/diff d3 d4; $C/diff d4 d3' $'1d0\n< x\n3d1\n< z\n0a1\n> x\n1a3\n> z' 1
+t "diff ranges"             'printf "1\n2\n3\n4\n" > d5 && printf "1\nx\ny\nz\n4\n" > d6 && $C/diff d5 d6' $'2,3c2,4\n< 2\n< 3\n---\n> x\n> y\n> z' 1
+t "diff -u"                 '$C/diff -u d1 d2'                  $'--- d1\n+++ d2\n@@ -1,8 +1,9 @@\n a\n-b\n+B\n c\n d\n e\n f\n g\n h\n+i' 1
+t "diff -U 1, two hunks"    '$C/diff -U 1 d1 d2'                $'--- d1\n+++ d2\n@@ -1,3 +1,3 @@\n a\n-b\n+B\n c\n@@ -8 +8,2 @@\n h\n+i' 1
+t "diff -u empty"           ': > e0 && $C/diff -u e0 d4; $C/diff -u d4 e0' $'--- e0\n+++ d4\n@@ -0,0 +1 @@\n+y\n--- d4\n+++ e0\n@@ -1 +0,0 @@\n-y' 1
+t "diff no newline"         '$C/diff c1 c2'                     $'2c2\n< de\n\\ No newline at end of file\n---\n> df\n\\ No newline at end of file' 1
+t "diff newline only"       'printf "a" > n1 && printf "a\n" > n2 && $C/diff n1 n2' $'1c1\n< a\n\\ No newline at end of file\n---\n> a' 1
+t "diff -i -q"              '$C/diff -i d1 d2; $C/diff -q d1 d2; printf "Я\n" > i1; printf "я\n" > i2; $C/diff -i i1 i2' $'8a9\n> i\nFiles d1 and d2 differ'
+t "diff patches"            'seq 300 > p1 && seq 300 | sed "50d;120s/.*/x/;200a\\
+new" > p2 && $C/diff -u p1 p2 > pp; cp p1 p3 && patch -s p3 pp && cmp p2 p3 && $C/diff p1 p2 | grep -c "^[<>]"' '4'
+t "diff stdin, missing"     'printf "a\n" | $C/diff - n2; echo $?; $C/diff n2 nope' $'0\ndiff: nope: no such file or directory' 2
+t "hexdump"                 'printf "Hello, world!\n\0\1\2" > hx && (cat hx; head -c 64 /dev/zero; printf end) > hy && $C/hexdump hy' '00000000  48 65 6c 6c 6f 2c 20 77  6f 72 6c 64 21 0a 00 01  |Hello, world!...|
+00000010  02 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00  |................|
+00000020  00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00  |................|
+*
+00000050  00 65 6e 64                                       |.end|
+00000054'
+t "hexdump -v"              '$C/hexdump -v hy | wc -l | tr -d " "' '7'
+t "hexdump -s -n"           '$C/hexdump -C -s 7 -n 5 hx; cat hx | $C/hexdump -s 0x10 -n 1K' $'00000007  77 6f 72 6c 64                                    |world|\n0000000c\n00000010  02                                                |.|\n00000011'
+t "hexdump empty, files"    ': | $C/hexdump; printf ab > h1; printf cd > h2; $C/hexdump h1 h2' $'00000000  61 62 63 64                                       |abcd|\n00000004'
+t "hexdump bad"             '$C/hexdump -n x hx'                $'hexdump: x: not a number\nusage: hexdump [-Cv] [-s OFFSET] [-n LENGTH] [FILE...]' 2
+t "hexdump high bytes"      'printf "\176\177\200\377" | $C/hexdump' $'00000000  7e 7f 80 ff                                       |~...|\n00000004'
+t "diff minimal"            'echo adcaabedccacdbdeeabeeceadcacdcdabcaa | fold -w 1 > m1 && echo adcaabedccacdbydeabeyecezdcacddaabcaa | fold -w 1 > m2 && $C/diff m1 m2 | grep -c "^[<>]"; diff m1 m2 | grep -c "^[<>]"' $'7\n7'
