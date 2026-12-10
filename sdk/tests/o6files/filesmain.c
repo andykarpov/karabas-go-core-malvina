@@ -443,7 +443,7 @@ int32_t k_init_task(void *arg)
 	click(300, 64 + 20 * 7 + 10);           /* data.bin */
 	keys("76 76u");
 	check("  z.txt, data.bin too", there("/disk/.Trash/z.txt") && there("/disk/.Trash/data.bin"), 1);
-	click(60, 232);                         /* Корзина */
+	click(60, 232); quiet(500);            /* Корзина; its folder drawn (200 ms of shot(): ↑ sometimes still off from /disk) */
 	moves = "readme.txt>.Trash/notes.txt|z.txt>.Trash/z.txt|data.bin>.Trash/data.bin|>.Trash";
 	shot("f9", "/disk/.Trash", 0, 0, 0, 0, "", 1);
 	/* the trash: 0 data.bin, 1 notes.txt, 2 z.txt */
