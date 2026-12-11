@@ -194,7 +194,8 @@ static int fake_read(void)               /* MON_FAKE: the tasks (two samples: th
 	M.nhist = nh;
 	return nh;
 }
-static void dump(void)                  /* MON_DUMP: "pid cpu10 mem_kb sys name" a process, then "total" */
+static void dump(void)                  /* MON_DUMP: "pid cpu10 mem_kb sys name" a process, then "total", then "file pid
+                                         * icon path name" a process named by its file */
 {
 	char b[3072];
 	int n = 0;
@@ -202,6 +203,9 @@ static void dump(void)                  /* MON_DUMP: "pid cpu10 mem_kb sys name"
 		n += snprintf(b + n, sizeof b - (size_t)n, "%ld %ld %lu %d %s\n", (long)M.p[j].pid, (long)M.p[j].cpu10,
 		              (unsigned long)(M.p[j].mem / 1024), M.p[j].sys, M.p[j].name);
 	n += snprintf(b + n, sizeof b - (size_t)n, "total %ld rows %ld sel %ld\n", (long)M.total10, (long)nrows, (long)sel_id);
+	for (int k = 0; k < NCACHE && n < (int)sizeof b - 140; k++)   /* the names and icons found by the files (OS-API 74) */
+		if (nc[k].pid && nc[k].path[0])
+			n += snprintf(b + n, sizeof b - (size_t)n, "file %ld %d %s %s\n", (long)nc[k].pid, nc[k].icon > 0, nc[k].path, nc[k].name);
 	int32_t fd = mv_open(dump_file, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
 	if (fd >= 0) { mv_write(fd, b, (uint32_t)n); mv_close(fd); }
 }

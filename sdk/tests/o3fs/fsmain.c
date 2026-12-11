@@ -563,6 +563,15 @@ int32_t k_init_task(void *arg)
 	check("exec of a relative path", child_run("out", "", -1, -1, -1, 0) == 0 && ({ const char *av[] = { "c", "out", "", 0 };
 	      struct mv_exec x = { sizeof x, "./child.mvx", av, env, 0, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
 	      int32_t y = mv_exec(&x); y > 0 && mv_proc_wait(y, &code, 2000000) == y && code == 0; }), 1);
+	/* OS-API 74: the program's file kept from / (its directory made plain from the caller's), not as given */
+	child_path = "./child.mvx";
+	check_s("mv_proc_path of \"./child.mvx\": from /", child_out("path", "", -1, 0, &cc), "/disk/dir/child.mvx");
+	child_path = "sub/../child.mvx";
+	check_s("  of \"sub/../child.mvx\"", child_out("path", "", -1, 0, &cc), "/disk/dir/child.mvx");
+	child_path = "../dir/./child.mvx";
+	check_s("  of \"../dir/./child.mvx\"", child_out("path", "", -1, "/disk", &cc), "/disk/dir/child.mvx");
+	child_path = "/disk/dir/child.mvx";
+	check_s("  of \"/disk/dir/child.mvx\": as it is", child_out("path", "", -1, 0, &cc), "/disk/dir/child.mvx");
 	check("chdir to a file: MV_ENOTDIR", mv_chdir("../hello.txt"), MV_ENOTDIR);
 	check("chdir to nothing: MV_ENOENT", mv_chdir("nothere"), MV_ENOENT);
 	check("chdir ..", mv_chdir(".."), 0);
