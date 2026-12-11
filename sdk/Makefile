@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
 CHECK_J ?= 1
 check: all $(EMU)
@@ -1551,6 +1551,17 @@ $(O4)/o7play.mvx: $(O7PS)/playmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) 
 o7play: $(O4)/o7play.mvx $(O4)/play.mvx $(O4)/font.img $(EMU) $(PLAYAPP)/ru.cat $(O7PS)/playcheck.py $(O7PS)/run.sh $(O7DS)/mkmod.py $(O7DS)/modref.c tests/o7snd/sndcheck.py
 	@$(O7PS)/run.sh $(O4) $(EMU) $(O4)/o7play.mvx $(O4)/play.mvx "$(MAKE) -s -C $(CURDIR) play-mut"
 .PHONY: o7play
+# Б2.1 b2load: the sound under load measured (tests/b2load; a table) and its bounds (Б2.2)
+B2LS    := tests/b2load
+$(O4)/b2load.mvx: $(B2LS)/loadmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/snd.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/b2loadmain.o $(B2LS)/loadmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/b2loadblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/b2load.elf $(KOBJ) $(O4)/b2loadmain.o $(O4)/b2loadblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b2load.elf $@ --cross $(CROSS) >/dev/null
+b2load: $(O4)/b2load.mvx $(O4)/play.mvx $(O4)/view.mvx $(O4)/paint.mvx $(O4)/notepad.mvx $(O4)/calc.mvx $(O4)/monitor.mvx $(O4)/font.img $(EMU) $(B2LS)/mkfiles.py $(B2LS)/run.sh $(O7DS)/mkmod.py
+	@$(B2LS)/run.sh $(O4) $(EMU) $(O4)/b2load.mvx $(O4)/play.mvx "$(MAKE) -s -C $(CURDIR) play-mut"
+.PHONY: b2load
 # О7.4 o7vol: the volume in wm's top bar (tests/o7vol; OS-API 67 E)
 O7VL    := tests/o7vol
 $(O4)/o7vol.mvx: $(O7VL)/volmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/snd.h os/wm/wmsrv.h ld/mvx.ld
