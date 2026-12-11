@@ -1551,6 +1551,17 @@ $(O4)/o7play.mvx: $(O7PS)/playmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) 
 o7play: $(O4)/o7play.mvx $(O4)/play.mvx $(O4)/font.img $(EMU) $(PLAYAPP)/ru.cat $(O7PS)/playcheck.py $(O7PS)/run.sh $(O7DS)/mkmod.py $(O7DS)/modref.c tests/o7snd/sndcheck.py
 	@$(O7PS)/run.sh $(O4) $(EMU) $(O4)/o7play.mvx $(O4)/play.mvx "$(MAKE) -s -C $(CURDIR) play-mut"
 .PHONY: o7play
+# Б2.1 b2load: the sound under load measured (tests/b2load; a table, not in make check)
+B2LS    := tests/b2load
+$(O4)/b2load.mvx: $(B2LS)/loadmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/snd.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/b2loadmain.o $(B2LS)/loadmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/b2loadblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/b2load.elf $(KOBJ) $(O4)/b2loadmain.o $(O4)/b2loadblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b2load.elf $@ --cross $(CROSS) >/dev/null
+b2load: $(O4)/b2load.mvx $(O4)/play.mvx $(O4)/font.img $(EMU) $(B2LS)/mkfiles.py $(B2LS)/run.sh $(O7DS)/mkmod.py
+	@$(B2LS)/run.sh $(O4) $(EMU) $(O4)/b2load.mvx $(O4)/play.mvx
+.PHONY: b2load
 # О7.4 o7vol: the volume in wm's top bar (tests/o7vol; OS-API 67 E)
 O7VL    := tests/o7vol
 $(O4)/o7vol.mvx: $(O7VL)/volmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/snd.h os/wm/wmsrv.h ld/mvx.ld

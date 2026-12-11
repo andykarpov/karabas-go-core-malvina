@@ -8,7 +8,7 @@
  *   to the board's synthesizer (SAM2695); SysEx skipped; the activity of the 16 channels.
  * The position slider (dragged: the place when let go), ← → ±5 s (the menu's), Space: pause; ⏮ ⏭ the neighbours in
  * the folder (by name, as Files); the volume: the stream's (mv_snd_volume), MIDI: the notes' velocity.
- * argv[1] / MV_EV_OPEN / a dropped path: the file. The texts: English, the catalog "play" (ru: apps/play/ru.cat). */
+ * argv[1] / MV_EV_OPEN / a dropped path: the file. PLAY_STATS=<file>: the measurements of Б2.1 (see stats_tick). The texts: English, the catalog "play" (ru: apps/play/ru.cat). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -146,6 +146,38 @@ static uint64_t base, played0;          /* the position (frames) at the last see
 #define BUFN (rate / 2)                 /* the stream's buffer: 0.5 s (a full redraw on the 68000 must not starve it) */
 static uint32_t frames_ms(uint64_t f) { return rate ? (uint32_t)(f * 1000 / rate) : 0; }
 
+/* Б2.1: PLAY_STATS=<file> (the measurements, the emulator's and the board's): each second a line appended,
+ * "STAT ms kind fills empty minq_ms maxgap_ms late_ms mix_max_us mix_avg_us lag_ms": the fills, how many found the
+ * stream empty, its least queued, the longest time between two fills, the latest MIDI event, the MOD's mixing of
+ * 1024 frames (the longest, the mean), and how much less was played than the time that went (the voice starved:
+ * the music slower). Also from inside a long fill (a MOD the CPU cannot mix fast enough never leaves it). */
+static const char *stats_file;
+static struct { uint64_t t, last; uint32_t fills, empty, minq, gap, late, mix_max, mix_sum, mixes; } S_;
+static uint64_t S_played;               /* mv_snd_played at the last line */
+static void stats_reset(uint64_t now) { memset(&S_, 0, sizeof S_); S_.t = S_.last = now; S_.minq = 0xFFFFFFFFu; }
+static void stats_tick(int kind_, uint64_t now)
+{
+	if (!stats_file || now - S_.t < 1000000) return;
+	char b[160];
+	long lag = 0;
+	if (s) {                                /* WAV, MOD: the time that went less what was played */
+		uint64_t pl = mv_snd_played(s);
+		long went = (long)((now - S_.t) / 1000), got = (long)frames_ms(pl - S_played);
+		lag = S_played ? went - got : 0;
+		S_played = pl;
+	}
+	int n = snprintf(b, sizeof b, "STAT %lu %d %lu %lu %ld %lu %lu %lu %lu %ld\n", (unsigned long)(now / 1000), kind_,
+	                 (unsigned long)S_.fills, (unsigned long)S_.empty, S_.minq == 0xFFFFFFFFu ? -1L : (long)frames_ms(S_.minq),
+	                 (unsigned long)(S_.gap / 1000), (unsigned long)(S_.late / 1000), (unsigned long)S_.mix_max,
+	                 (unsigned long)(S_.mixes ? S_.mix_sum / S_.mixes : 0), lag);
+	int32_t f = mv_open(stats_file, MV_O_WRONLY | MV_O_CREAT | MV_O_APPEND, 0644);
+	if (f >= 0) { mv_write(f, b, (uint32_t)n); mv_close(f); }
+	uint64_t last = S_.last;
+	stats_reset(mv_time_us());
+	S_.last = last;
+}
+static void stats_queued(uint32_t q) { if (q < S_.minq) S_.minq = q; if (!q) S_.empty++; }
+
 /* WAV */
 static struct { int32_t fd; uint32_t off, len, done, bpf, bits; } W = { -1, 0, 0, 0, 0, 0 };
 static uint8_t wbuf[8192];
@@ -186,6 +218,7 @@ static mv_err_t wav_open(const char *path, uint32_t *ch, uint32_t *fmt)
 }
 static void wav_fill(void)
 {
+	if (stats_file && W.done < W.len) { int32_t sp = mv_snd_space(s); stats_queued(sp >= 0 && (uint32_t)sp < BUFN ? BUFN - (uint32_t)sp : 0); }
 	while (W.done < W.len) {
 		int32_t sp = mv_snd_space(s);
 		if (sp < 256) return;
@@ -211,9 +244,12 @@ static struct snap { uint64_t at; long pos, row; uint8_t lv[8]; } snap[SNAPS];  
 static int nsnap;
 static void mod_fill(void)
 {
+	if (stats_file && mixed < mod_len) { int32_t sp = mv_snd_space(s); stats_queued(sp >= 0 && (uint32_t)sp < BUFN ? BUFN - (uint32_t)sp : 0); }
 	while (mixed < mod_len && mv_snd_space(s) >= 1024) {
 		memset(mbuf, 0, sizeof mbuf);
+		uint64_t m0 = stats_file ? mv_time_us() : 0;
 		micromod_get_audio(mbuf, 1024);
+		if (stats_file) { uint32_t d = (uint32_t)(mv_time_us() - m0); if (d > S_.mix_max) S_.mix_max = d; S_.mix_sum += d; S_.mixes++; stats_tick(kind, mv_time_us()); }
 		mv_snd_write(s, mbuf, 1024, 0);
 		mixed += 1024;
 		struct snap *p = &snap[nsnap++ % SNAPS];
@@ -392,6 +428,7 @@ static void midi_run(void)              /* the events due now */
 {
 	uint64_t now = mv_time_us() - t0;
 	while (at_ev < nev && ev[at_ev].t <= now) {
+		if (stats_file && ev[at_ev].n && now - ev[at_ev].t > S_.late) S_.late = (uint32_t)(now - ev[at_ev].t);
 		if (ev[at_ev].n) midi_send(&ev[at_ev]);
 		at_ev++;
 	}
@@ -457,6 +494,13 @@ static void seek(uint32_t ms)
 static void fill(void)
 {
 	if (st != ST_PLAY) return;
+	if (stats_file) {
+		uint64_t now = mv_time_us();
+		if (now - S_.last > S_.gap) S_.gap = (uint32_t)(now - S_.last);
+		S_.last = now;
+		S_.fills++;
+		stats_tick(kind, now);
+	}
 	if (kind == K_WAV) wav_fill();
 	else if (kind == K_MOD) mod_fill();
 	else if (kind == K_MID) midi_run();
@@ -887,6 +931,8 @@ static void toggle(void) { set_state(st == ST_PLAY ? ST_PAUSE : ST_PLAY); button
 int main(int argc, char **argv)
 {
 	l10n_cat = mv_cat_open("play");
+	stats_file = mv_getenv("PLAY_STATS");  /* Б2.1 */
+	stats_reset(mv_time_us());
 	menu[0].text = T(1, "File");
 	menu[1].text = T(2, "Previous");
 	menu[2].text = T(3, "Next");
