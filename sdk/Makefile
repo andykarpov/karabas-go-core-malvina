@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
 CHECK_J ?= 1
 check: all $(EMU)
@@ -98,7 +98,7 @@ check: all $(EMU)
 # each test through tests/skiprun.py (skipped when its inputs did not change since its last green run; CHECK_FORCE=1
 # runs all); its prerequisites first, by this make (checkdeps.mk: run-<test> needs what <test> needs)
 ifndef CHECK_DEPS_GEN
-$(B)/checkdeps.mk: Makefile tests/checkdeps.py
+$(B)/checkdeps.mk: Makefile tests/checkdeps.py $(wildcard tests/*/ tests/*/*/)   # dirs: a file added / removed changes $(wildcard)
 	@mkdir -p $(B) && python3 tests/checkdeps.py $@ $(MAKE) $(CHECK_TESTS)
 -include $(B)/checkdeps.mk
 else
@@ -396,6 +396,11 @@ $(KB)/image.o: os/gfx/image.c os/gfx/inflate.h $(TJPGD)/tjpgd.h $(TJPGD)/tjpgdcn
 	$(CC) $(KCFLAGS) -I$(TJPGD) -c -o $@ $<
 $(KB)/inflate.o: os/gfx/inflate.c os/gfx/inflate.h $(KHDR)
 	$(CC) $(KCFLAGS) -c -o $@ $<
+# Б1.4 mv_image_save: PNG by our deflate (fixed codes; tests/o7img: on the PC against zlib too)
+$(KB)/imgsave.o: os/gfx/imgsave.c os/gfx/deflate.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/dos.h
+	$(CC) $(KCFLAGS) -c -o $@ $<
+$(KB)/deflate.o: os/gfx/deflate.c os/gfx/deflate.h
+	$(CC) $(KCFLAGS) -c -o $@ $<
 $(KB)/mvp.o: os/gfx/mvp.c os/gfx/mvp.h           # О8: the wallpaper (wm); -O2: the 68000 unpacks 960 KB
 	$(CC) $(KCFLAGS) -O2 -c -o $@ $<
 $(KB)/tjpgd.o: $(TJPGD)/tjpgd.c $(TJPGD)/tjpgd.h $(TJPGD)/tjpgdcnf.h
@@ -414,7 +419,7 @@ $(KB)/ui.h: os/lib/ui.def os/lib/ui.lock tools/mklib.py   # published О6.5
 	@python3 tools/mklib.py $< $(KB) >/dev/null
 $(KB)/ui_table.o: $(KB)/ui.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/ui_table.S
-$(KB)/ui.o: os/ui/ui.c os/ui/look.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h
+$(KB)/ui.o: os/ui/ui.c os/ui/look.h apps/files/ficons.h os/include/l10n.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/dos.h $(KB)/locale.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
 # locale (О5.7, OS-API 59; published О6.5: os/lib/locale.lock): every slot has its function (10, 11: MV_ENOSYS)
 $(KB)/locale.h: os/lib/locale.def os/lib/locale.lock tools/mklib.py
@@ -443,7 +448,7 @@ $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
            $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/stream.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/mvx2info.o $(KB)/dos_table.o \
-           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/image.o $(KB)/inflate.o $(KB)/mvp.o $(KB)/tjpgd.o $(KB)/wm_table.o $(KB)/wm.o \
+           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/image.o $(KB)/inflate.o $(KB)/imgsave.o $(KB)/deflate.o $(KB)/mvp.o $(KB)/tjpgd.o $(KB)/wm_table.o $(KB)/wm.o \
            $(KB)/ui_table.o $(KB)/ui.o $(KB)/locale_table.o $(KB)/locale.o $(KB)/snd_table.o $(KB)/snd.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
@@ -763,7 +768,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := os/wm/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/LiberationSans-13.mvf $(O4)/badfonts
@@ -1153,6 +1158,177 @@ $(O4)/settings.mvx: $(SETAPP)/settings.c $(SETAPP)/sicons.h $(SETAPP)/icon.png o
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/settings/mvx2info.o os/exec/mvx2info.c
 	$(O2LD) -o $(O4)/settings.elf $(OP)/crt0.o $(O4)/settings/settings.o $(O4)/settings/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
 	python3 tools/mkmvx2.py $(O4)/settings.elf $@ --name Settings --gui --icon $(SETAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
+# Б1.1 Calculator.mvx: «Калькулятор» (apps/calc; calccore.c the numbers, built on the PC too: b1calc; cicon.h, icon.png:
+# docs/sketches/b11_calc.py --icon A, committed); calc-mut: from CALC_SRC / CALCCORE_SRC into CALC_OUT.mvx
+CALCAPP := apps/calc
+CALC_SRC ?= $(CALCAPP)/calc.c
+CALCCORE_SRC ?= $(CALCAPP)/calccore.c
+CALC_OUT ?= $(O4)/calc
+$(O4)/calc.mvx: $(CALCAPP)/calc.c $(CALCAPP)/calccore.c $(CALCAPP)/calccore.h $(CALCAPP)/cicon.h $(CALCAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s calc-mut CALC_SRC=$(CALCAPP)/calc.c CALCCORE_SRC=$(CALCAPP)/calccore.c CALC_OUT=$(O4)/calc
+calc-mut:
+	@mkdir -p $(CALC_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CALCAPP) -c -o $(CALC_OUT).d/calc.o $(CALC_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CALCAPP) -c -o $(CALC_OUT).d/calccore.o $(CALCCORE_SRC)
+	$(O2LD) -o $(CALC_OUT).elf $(OP)/crt0.o $(CALC_OUT).d/calc.o $(CALC_OUT).d/calccore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(CALC_OUT).elf $(CALC_OUT).mvx --name Calculator --gui --icon $(CALCAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: calc-mut
+# Б1.3 Clock.mvx: «Часы» (apps/clock; clockcore.c: the stopwatch, the timer, the hands, built on the PC too: b1clock;
+# clockart.h, clocksin.h: tools/mkclockart.py, committed; icon.png: icon A = tests/o4tab/clock.png); clock-mut: from
+# CLOCK_SRC / CLOCKCORE_SRC into CLOCK_OUT.mvx. The О4 stub icon_clock.mvx stays (the desktop's tests show it).
+CLOCKAPP := apps/clock
+CLOCK_SRC ?= $(CLOCKAPP)/clock.c
+CLOCKCORE_SRC ?= $(CLOCKAPP)/clockcore.c
+CLOCK_OUT ?= $(O4)/clock
+$(O4)/clock.mvx: $(CLOCKAPP)/clock.c $(CLOCKAPP)/clockcore.c $(CLOCKAPP)/clockcore.h $(CLOCKAPP)/clockart.h $(CLOCKAPP)/clocksin.h $(CLOCKAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s clock-mut CLOCK_SRC=$(CLOCKAPP)/clock.c CLOCKCORE_SRC=$(CLOCKAPP)/clockcore.c CLOCK_OUT=$(O4)/clock
+clock-mut:
+	@mkdir -p $(CLOCK_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CLOCKAPP) -c -o $(CLOCK_OUT).d/clock.o $(CLOCK_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CLOCKAPP) -c -o $(CLOCK_OUT).d/clockcore.o $(CLOCKCORE_SRC)
+	$(O2LD) -o $(CLOCK_OUT).elf $(OP)/crt0.o $(CLOCK_OUT).d/clock.o $(CLOCK_OUT).d/clockcore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(CLOCK_OUT).elf $(CLOCK_OUT).mvx --name Clock --gui --icon $(CLOCKAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: clock-mut
+# Б1.4 Paint.mvx: «Рисовалка» (apps/paint; paintcore.c: the tools as spans, the fill, BMP, the view's rows, built on the
+# PC too: b1paint; paintart.h: tools/mkpaintart.py from the sketch's drawing, committed; icon.png: icon A =
+# tests/o4tab/paint.png); paint-mut: from PAINT_SRC / PAINTCORE_SRC into PAINT_OUT.mvx. The О4 stub icon_paint.mvx stays
+# (the desktop's tests show it).
+PAINTAPP := apps/paint
+PAINT_SRC ?= $(PAINTAPP)/paint.c
+PAINTCORE_SRC ?= $(PAINTAPP)/paintcore.c
+PAINT_OUT ?= $(O4)/paint
+$(O4)/paint.mvx: $(PAINTAPP)/paint.c $(PAINTAPP)/paintcore.c $(PAINTAPP)/paintcore.h $(PAINTAPP)/paintart.h $(PAINTAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s paint-mut PAINT_SRC=$(PAINTAPP)/paint.c PAINTCORE_SRC=$(PAINTAPP)/paintcore.c PAINT_OUT=$(O4)/paint
+paint-mut:
+	@mkdir -p $(PAINT_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(PAINTAPP) -c -o $(PAINT_OUT).d/paint.o $(PAINT_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(PAINTAPP) -c -o $(PAINT_OUT).d/paintcore.o $(PAINTCORE_SRC)
+	$(O2LD) -o $(PAINT_OUT).elf $(OP)/crt0.o $(PAINT_OUT).d/paint.o $(PAINT_OUT).d/paintcore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(PAINT_OUT).elf $(PAINT_OUT).mvx --name Paint --opens "png bmp jpg jpeg:open" --gui --icon $(PAINTAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: paint-mut
+# Б1.5 Monitor.mvx: «Системный монитор» (apps/monitor; moncore.c: the samples, the processes, the rows, built on the PC
+# too: b1mon; monart.h, icon.png: tools/mkmonart.py from the sketch's drawing, committed); monitor-mut: from MON_SRC /
+# MONCORE_SRC into MON_OUT.mvx
+MONAPP := apps/monitor
+MON_SRC ?= $(MONAPP)/monitor.c
+MONCORE_SRC ?= $(MONAPP)/moncore.c
+MON_OUT ?= $(O4)/monitor
+$(O4)/monitor.mvx: $(MONAPP)/monitor.c $(MONAPP)/moncore.c $(MONAPP)/moncore.h $(MONAPP)/monart.h $(MONAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s monitor-mut MON_SRC=$(MONAPP)/monitor.c MONCORE_SRC=$(MONAPP)/moncore.c MON_OUT=$(O4)/monitor
+monitor-mut:
+	@mkdir -p $(MON_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MONAPP) -c -o $(MON_OUT).d/monitor.o $(MON_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MONAPP) -c -o $(MON_OUT).d/moncore.o $(MONCORE_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(MON_OUT).d/mvx2info.o os/exec/mvx2info.c
+	$(O2LD) -o $(MON_OUT).elf $(OP)/crt0.o $(MON_OUT).d/monitor.o $(MON_OUT).d/moncore.o $(MON_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(MON_OUT).elf $(MON_OUT).mvx --name Monitor --gui --icon $(MONAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: monitor-mut
+
+# Б1.6 CharMap.mvx: «Таблица символов» (apps/charmap; charcore.c: the fonts' files and characters, the groups, the
+# names, «Перейти», the grid, built on the PC too: b1chars; cnames.h: tools/mkcharnames.py from fonts/*.mvf; cicon.h,
+# icon.png: docs/sketches/b16_chars.py --icon B; all committed); charmap-mut: from CM_SRC / CMCORE_SRC into CM_OUT.mvx
+CMAPP := apps/charmap
+CM_SRC ?= $(CMAPP)/charmap.c
+CMCORE_SRC ?= $(CMAPP)/charcore.c
+CM_OUT ?= $(O4)/charmap
+$(O4)/charmap.mvx: $(CMAPP)/charmap.c $(CMAPP)/charcore.c $(CMAPP)/charcore.h $(CMAPP)/cnames.h $(CMAPP)/cicon.h $(CMAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s charmap-mut CM_SRC=$(CMAPP)/charmap.c CMCORE_SRC=$(CMAPP)/charcore.c CM_OUT=$(O4)/charmap
+charmap-mut:
+	@mkdir -p $(CM_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CMAPP) -c -o $(CM_OUT).d/charmap.o $(CM_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CMAPP) -c -o $(CM_OUT).d/charcore.o $(CMCORE_SRC)
+	$(O2LD) -o $(CM_OUT).elf $(OP)/crt0.o $(CM_OUT).d/charmap.o $(CM_OUT).d/charcore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(CM_OUT).elf $(CM_OUT).mvx --name CharMap --gui --icon $(CMAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: charmap-mut
+
+# Б1.7 Screenshot.mvx: «Снимок экрана» (apps/screenshot; shotcore.c: wm's keys' requests, the file's name, BMP, the
+# area and its handles, the reduced picture, the settings, built on the PC too: b1shot; sicon.h, icon.png:
+# docs/sketches/b17_shot.py --icon B, committed); screenshot-mut: from SS_SRC / SSCORE_SRC into SS_OUT.mvx
+SSAPP := apps/screenshot
+SS_SRC ?= $(SSAPP)/shot.c
+SSCORE_SRC ?= $(SSAPP)/shotcore.c
+SS_OUT ?= $(O4)/screenshot
+$(O4)/screenshot.mvx: $(SSAPP)/shot.c $(SSAPP)/shotcore.c $(SSAPP)/shotcore.h $(SSAPP)/sicon.h $(SSAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s screenshot-mut SS_SRC=$(SSAPP)/shot.c SSCORE_SRC=$(SSAPP)/shotcore.c SS_OUT=$(O4)/screenshot
+screenshot-mut:
+	@mkdir -p $(SS_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SSAPP) -c -o $(SS_OUT).d/shot.o $(SS_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SSAPP) -c -o $(SS_OUT).d/shotcore.o $(SSCORE_SRC)
+	$(O2LD) -o $(SS_OUT).elf $(OP)/crt0.o $(SS_OUT).d/shot.o $(SS_OUT).d/shotcore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(SS_OUT).elf $(SS_OUT).mvx --name Screenshot --gui --icon $(SSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: screenshot-mut
+# Б1.8 Mines.mvx: «Сапёр» (apps/mines; minecore.c the game, built on the PC too: b1mines; minepics.h, icon.png:
+# docs/sketches/b18_games.py --emit mines, committed); mines-mut: from MINES_SRC / MINESCORE_SRC into MINES_OUT.mvx
+MINESAPP := apps/mines
+MINES_SRC ?= $(MINESAPP)/mines.c
+MINESCORE_SRC ?= $(MINESAPP)/minecore.c
+MINES_OUT ?= $(O4)/mines
+GAMESD := apps/games
+$(O4)/mines.mvx: $(MINESAPP)/mines.c $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(MINESAPP)/minecore.c $(MINESAPP)/minecore.h $(MINESAPP)/minepics.h $(MINESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s mines-mut MINES_SRC=$(MINESAPP)/mines.c MINESCORE_SRC=$(MINESAPP)/minecore.c MINES_OUT=$(O4)/mines
+mines-mut:
+	@mkdir -p $(MINES_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MINESAPP) -iquote $(GAMESD) -c -o $(MINES_OUT).d/mines.o $(MINES_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(MINES_OUT).d/gamecfg.o $(GAMESD)/gamecfg.c
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MINESAPP) -c -o $(MINES_OUT).d/minecore.o $(MINESCORE_SRC)
+	$(O2LD) -o $(MINES_OUT).elf $(OP)/crt0.o $(MINES_OUT).d/mines.o $(MINES_OUT).d/minecore.o $(MINES_OUT).d/gamecfg.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(MINES_OUT).elf $(MINES_OUT).mvx --name Mines --gui --icon $(MINESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: mines-mut
+# Б1.8 Solitaire.mvx: «Косынка» (apps/cards; cardcore.c the game, built on the PC too: b1cards; cardpics.h, icon.png,
+# deckart.png: docs/sketches/b18_games.py --emit cards, committed); cards-mut: from CARDS_SRC / CARDSCORE_SRC into
+# CARDS_OUT.mvx. cards.deck (/disk/System/Games): the «Атласная» faces + the own back, tools/mkdeck.py
+CARDSAPP := apps/cards
+CARDS_SRC ?= $(CARDSAPP)/cards.c
+CARDSCORE_SRC ?= $(CARDSAPP)/cardcore.c
+CARDS_OUT ?= $(O4)/cards
+$(O4)/cards.deck: tools/mkdeck.py $(CARDSAPP)/deckart.png $(wildcard ../docs/sketches/b18_cards/*.png)
+	@mkdir -p $(O4)
+	python3 tools/mkdeck.py ../docs/sketches/b18_cards $(CARDSAPP)/deckart.png $@
+$(O4)/cards.mvx: $(CARDSAPP)/cards.c $(CARDSAPP)/cardcore.c $(CARDSAPP)/cardcore.h $(CARDSAPP)/cardpics.h $(CARDSAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s cards-mut CARDS_SRC=$(CARDSAPP)/cards.c CARDSCORE_SRC=$(CARDSAPP)/cardcore.c CARDS_OUT=$(O4)/cards
+cards-mut:
+	@mkdir -p $(CARDS_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CARDSAPP) -iquote $(GAMESD) -c -o $(CARDS_OUT).d/cards.o $(CARDS_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CARDSAPP) -c -o $(CARDS_OUT).d/cardcore.o $(CARDSCORE_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(CARDS_OUT).d/gamecfg.o $(GAMESD)/gamecfg.c
+	$(O2LD) -o $(CARDS_OUT).elf $(OP)/crt0.o $(CARDS_OUT).d/cards.o $(CARDS_OUT).d/cardcore.o $(CARDS_OUT).d/gamecfg.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(CARDS_OUT).elf $(CARDS_OUT).mvx --name Solitaire --gui --icon $(CARDSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: cards-mut
+# Б1.8 Fifteen.mvx: «Пятнашки» (apps/fifteen; fifcore.c the game, built on the PC too: b1fifteen; fifpics.h, icon.png:
+# docs/sketches/b18_games.py --emit fifteen, committed); fifteen-mut: from FIFTEEN_SRC / FIFCORE_SRC into FIFTEEN_OUT.mvx
+FIFAPP := apps/fifteen
+FIFTEEN_SRC ?= $(FIFAPP)/fifteen.c
+FIFCORE_SRC ?= $(FIFAPP)/fifcore.c
+FIFTEEN_OUT ?= $(O4)/fifteen
+$(O4)/fifteen.mvx: $(FIFAPP)/fifteen.c $(FIFAPP)/fifcore.c $(FIFAPP)/fifcore.h $(FIFAPP)/fifpics.h $(FIFAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s fifteen-mut FIFTEEN_SRC=$(FIFAPP)/fifteen.c FIFCORE_SRC=$(FIFAPP)/fifcore.c FIFTEEN_OUT=$(O4)/fifteen
+fifteen-mut:
+	@mkdir -p $(FIFTEEN_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(FIFAPP) -iquote $(GAMESD) -c -o $(FIFTEEN_OUT).d/fifteen.o $(FIFTEEN_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(FIFAPP) -c -o $(FIFTEEN_OUT).d/fifcore.o $(FIFCORE_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(FIFTEEN_OUT).d/gamecfg.o $(GAMESD)/gamecfg.c
+	$(O2LD) -o $(FIFTEEN_OUT).elf $(OP)/crt0.o $(FIFTEEN_OUT).d/fifteen.o $(FIFTEEN_OUT).d/fifcore.o $(FIFTEEN_OUT).d/gamecfg.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(FIFTEEN_OUT).elf $(FIFTEEN_OUT).mvx --name Fifteen --gui --icon $(FIFAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: fifteen-mut
+
+# Б1.2 Notepad.mvx: «Блокнот» (apps/notepad; notecore.c the rows, built on the PC too: b1note; the editors' core
+# apps/common/edcore.c; nicon.h, icon.png: docs/sketches/b12_notepad.py --icon B, committed); note-mut: from NOTE_SRC /
+# NOTECORE_SRC into NOTE_OUT.mvx
+NOTEAPP := apps/notepad
+NOTE_SRC ?= $(NOTEAPP)/note.c
+NOTECORE_SRC ?= $(NOTEAPP)/notecore.c
+NOTE_OUT ?= $(O4)/notepad
+$(O4)/notepad.mvx: $(NOTEAPP)/note.c $(NOTEAPP)/notecore.c $(NOTEAPP)/notecore.h $(COMMONAPP)/edcore.c $(COMMONAPP)/edcore.h apps/mc/keys.h $(NOTEAPP)/nicon.h $(NOTEAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s note-mut NOTE_SRC=$(NOTEAPP)/note.c NOTECORE_SRC=$(NOTEAPP)/notecore.c NOTE_OUT=$(O4)/notepad
+note-mut:
+	@mkdir -p $(NOTE_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(NOTEAPP) -iquote $(COMMONAPP) -iquote $(MCAPP) -c -o $(NOTE_OUT).d/note.o $(NOTE_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(NOTEAPP) -iquote $(COMMONAPP) -iquote $(MCAPP) -c -o $(NOTE_OUT).d/notecore.o $(NOTECORE_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(COMMONAPP) -iquote $(MCAPP) -c -o $(NOTE_OUT).d/edcore.o $(COMMONAPP)/edcore.c
+	$(O2LD) -o $(NOTE_OUT).elf $(OP)/crt0.o $(NOTE_OUT).d/note.o $(NOTE_OUT).d/notecore.o $(NOTE_OUT).d/edcore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(NOTE_OUT).elf $(NOTE_OUT).mvx --name Notepad --opens "txt md log cfg ini:open" --gui --icon $(NOTEAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: note-mut
+
 # О7.3 View.mvx: «Просмотр» (apps/view; vicons.h, icon.png: docs/sketches/o7_view.py --icons, committed); view-mut: from VIEW_SRC into VIEW_OUT.mvx
 VIEWAPP := apps/view
 VIEW_SRC ?= $(VIEWAPP)/view.c
@@ -1273,6 +1449,17 @@ o6vol: $(O4)/o6vol.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) $(O6VS)/volcheck.py 
 	@$(O6VS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/volmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/font.img $(O3)/sd2a.img
 .PHONY: o6vol
+# Б1.2 b1watch: mv_dir_watch (dos 40, correction 71) (tests/b1watch)
+B1WS    := tests/b1watch
+$(O4)/b1watch.mvx: $(B1WS)/watchmain.c $(KOBJ) $(KHDR) $(KB)/dos.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O4)/watchmain.o $(B1WS)/watchmain.c
+	$(LD) $(LDFLAGS) -o $(O4)/b1watch.elf $(KOBJ) $(O4)/watchmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b1watch.elf $@ --cross $(CROSS) >/dev/null
+b1watch: $(O4)/b1watch.mvx $(O4)/font.img $(EMU) $(B1WS)/run.sh $(B1WS)/mutants.sh
+	@$(B1WS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/watchmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/font.img
+.PHONY: b1watch
 # О7.1 o7snd: the snd mixer, its SND output sample by sample (tests/o7snd)
 O7SS    := tests/o7snd
 $(O4)/o7snd.mvx: $(O7SS)/sndmain.c $(KOBJ) $(KHDR) $(KB)/snd.h ld/mvx.ld
@@ -1327,7 +1514,7 @@ $(O4)/o7img.mvx: $(O7IS)/imgmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/dos.h ld/mv
 	$(CC) $(KCFLAGS) -c -o $(O4)/imgmain.o $(O7IS)/imgmain.c
 	$(LD) $(LDFLAGS) -o $(O4)/o7img.elf $(KOBJ) $(O4)/imgmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o7img.elf $@ --cross $(CROSS) >/dev/null
-o7img: $(O4)/o7img.mvx $(EMU) $(O7IS)/imgcheck.py $(O7IS)/tjref.c $(O7IS)/run.sh
+o7img: $(O4)/o7img.mvx $(EMU) $(O7IS)/imgcheck.py $(O7IS)/tjref.c $(O7IS)/dflhost.c os/gfx/deflate.c os/gfx/deflate.h $(O7IS)/run.sh
 	@$(O7IS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/imgmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o7img
@@ -1375,6 +1562,129 @@ o7vol: $(O4)/o7vol.mvx $(O4)/font.img $(EMU) $(O7VL)/volcheck.py $(O7VL)/run.sh
 	@$(O7VL)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/volmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o7vol
+# Б1.1 b1calc: the Calculator (tests/b1calc): calccore.c on the PC, Calculator.mvx in the emulator
+B1CS    := tests/b1calc
+$(O4)/b1calc.mvx: $(B1CS)/calcmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/calcmain.o $(B1CS)/calcmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/calcblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/b1calc.elf $(KOBJ) $(O4)/calcmain.o $(O4)/calcblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b1calc.elf $@ --cross $(CROSS) >/dev/null
+b1calc: $(O4)/b1calc.mvx $(O4)/calc.mvx $(O4)/font.img $(EMU) $(CALCAPP)/ru.cat $(B1CS)/calchost.c $(B1CS)/calccheck.py $(B1CS)/mutants.sh $(B1CS)/run.sh $(wildcard $(B1CS)/ref/*)
+	@$(B1CS)/run.sh $(O4) $(EMU) $(O4)/b1calc.mvx $(O4)/calc.mvx "$(MAKE) -s -C $(CURDIR) calc-mut"
+.PHONY: b1calc
+# Б1.3 b1clock: the Clock (tests/b1clock): clockcore.c on the PC, Clock.mvx in the emulator (--rtc: a fixed time)
+B1KS    := tests/b1clock
+$(O4)/b1clock.mvx: $(B1KS)/clockmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/clockmain.o $(B1KS)/clockmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/clockblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/b1clock.elf $(KOBJ) $(O4)/clockmain.o $(O4)/clockblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b1clock.elf $@ --cross $(CROSS) >/dev/null
+b1clock: $(O4)/b1clock.mvx $(O4)/clock.mvx $(O4)/font.img $(EMU) $(CLOCKAPP)/ru.cat tools/mksounds.py $(B1KS)/clockhost.c $(B1KS)/clockcheck.py $(B1KS)/mutants.sh $(B1KS)/run.sh $(wildcard $(B1KS)/ref/*)
+	@$(B1KS)/run.sh $(O4) $(EMU) $(O4)/b1clock.mvx $(O4)/clock.mvx "$(MAKE) -s -C $(CURDIR) clock-mut"
+.PHONY: b1clock
+
+# Б1.5 b1mon: the system monitor (tests/b1mon): moncore.c on the PC, Monitor.mvx in the emulator (frames from a file's
+# tasks, the live ones: a spinning task, stopping the Clock stub)
+B1MS    := tests/b1mon
+$(O4)/b1mon.mvx: $(B1MS)/monmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/monmain.o $(B1MS)/monmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/monblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/b1mon.elf $(KOBJ) $(O4)/monmain.o $(O4)/monblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b1mon.elf $@ --cross $(CROSS) >/dev/null
+b1mon: $(O4)/b1mon.mvx $(O4)/monitor.mvx $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(B1MS)/monhost.c $(B1MS)/moncheck.py $(B1MS)/mutants.sh $(B1MS)/run.sh $(wildcard $(B1MS)/ref/*)
+	@$(B1MS)/run.sh $(O4) $(EMU) $(O4)/b1mon.mvx $(O4)/monitor.mvx "$(MAKE) -s -C $(CURDIR) monitor-mut" $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx
+.PHONY: b1mon
+
+# Б1.6 b1chars: the character map (tests/b1chars): charcore.c on the PC, CharMap.mvx in the emulator (frames, the live
+# checks: the keys, the clipboard, «Перейти», charmap.cfg)
+B1HS    := tests/b1chars
+$(O4)/b1chars.mvx: $(B1HS)/charmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/charmain.o $(B1HS)/charmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/charblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/b1chars.elf $(KOBJ) $(O4)/charmain.o $(O4)/charblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b1chars.elf $@ --cross $(CROSS) >/dev/null
+b1chars: $(O4)/b1chars.mvx $(O4)/charmap.mvx $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh tools/mkcharnames.py $(B1HS)/charhost.c $(B1HS)/charcheck.py $(B1HS)/mutants.sh $(B1HS)/run.sh $(wildcard $(B1HS)/ref/*)
+	@$(B1HS)/run.sh $(O4) $(EMU) $(O4)/b1chars.mvx $(O4)/charmap.mvx "$(MAKE) -s -C $(CURDIR) charmap-mut"
+.PHONY: b1chars
+
+# Б1.7 b1shot: the screenshot (tests/b1shot): shotcore.c on the PC, OS-API 73 (wm 30 / 31, PrtSc) and Screenshot.mvx
+# in the emulator (the pictures taken against the emulator's frames, the program's frames, screenshot.cfg)
+B1SS    := tests/b1shot
+$(O4)/b1shot.mvx: $(B1SS)/shotmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/shotmain.o $(B1SS)/shotmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/shotblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/b1shot.elf $(KOBJ) $(O4)/shotmain.o $(O4)/shotblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b1shot.elf $@ --cross $(CROSS) >/dev/null
+b1shot: $(O4)/b1shot.mvx $(O4)/screenshot.mvx $(O4)/calc.mvx $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(B1SS)/shothost.c $(B1SS)/shotcheck.py $(B1SS)/mutants.sh $(B1SS)/run.sh $(wildcard $(B1SS)/ref/*)
+	@$(B1SS)/run.sh $(O4) $(EMU) $(O4)/b1shot.mvx $(O4)/screenshot.mvx $(O4)/calc.mvx "$(MAKE) -s -C $(CURDIR) screenshot-mut" \
+		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/shotmain.o $(O4)/shotblobs.o" \
+		"-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: b1shot
+# Б1.8 b1mines: «Сапёр» (tests/b1mines): minecore.c on the PC, Mines.mvx in the emulator (minecore.c built in: the fields)
+B1MN    := tests/b1mines
+$(O4)/b1mines.mvx: $(B1MN)/minemain.c $(MINESAPP)/minecore.c $(MINESAPP)/minecore.h tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/minemain.o $(B1MN)/minemain.c
+	$(CC) $(KCFLAGS) -c -o $(O4)/minecore_k.o $(MINESAPP)/minecore.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/mineblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/b1mines.elf $(KOBJ) $(O4)/minemain.o $(O4)/minecore_k.o $(O4)/mineblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b1mines.elf $@ --cross $(CROSS) >/dev/null
+b1mines: $(O4)/b1mines.mvx $(O4)/mines.mvx $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(B1MN)/minehost.c $(B1MN)/minecheck.py $(B1MN)/mutants.sh $(B1MN)/run.sh $(wildcard $(B1MN)/ref/*)
+	@$(B1MN)/run.sh $(O4) $(EMU) $(O4)/b1mines.mvx $(O4)/mines.mvx "$(MAKE) -s -C $(CURDIR) mines-mut"
+.PHONY: b1mines
+# Б1.8 b1cards: «Косынка» (tests/b1cards): cardcore.c on the PC, Solitaire.mvx in the emulator (cardcore.c built in: the game played there too)
+B1KD    := tests/b1cards
+$(O4)/b1cards.mvx: $(B1KD)/cardmain.c $(CARDSAPP)/cardcore.c $(CARDSAPP)/cardcore.h tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/cardmain.o $(B1KD)/cardmain.c
+	$(CC) $(KCFLAGS) -DCC_REALLOC=k_test_realloc -DCC_FREE=k_test_free -c -o $(O4)/cardcore_k.o $(CARDSAPP)/cardcore.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/cardblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/b1cards.elf $(KOBJ) $(O4)/cardmain.o $(O4)/cardcore_k.o $(O4)/cardblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b1cards.elf $@ --cross $(CROSS) >/dev/null
+b1cards: $(O4)/b1cards.mvx $(O4)/cards.mvx $(O4)/cards.deck $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(B1KD)/cardhost.c $(B1KD)/cardcheck.py $(B1KD)/mutants.sh $(B1KD)/run.sh $(wildcard $(B1KD)/ref/*)
+	@$(B1KD)/run.sh $(O4) $(EMU) $(O4)/b1cards.mvx $(O4)/cards.mvx "$(MAKE) -s -C $(CURDIR) cards-mut" $(O4)/cards.deck
+.PHONY: b1cards
+# Б1.8 b1fifteen: «Пятнашки» (tests/b1fifteen): fifcore.c on the PC, Fifteen.mvx in the emulator (fifcore.c built in)
+B1FF    := tests/b1fifteen
+$(O4)/b1fifteen.mvx: $(B1FF)/fifmain.c $(FIFAPP)/fifcore.c $(FIFAPP)/fifcore.h tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/fifmain.o $(B1FF)/fifmain.c
+	$(CC) $(KCFLAGS) -c -o $(O4)/fifcore_k.o $(FIFAPP)/fifcore.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/fifblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/b1fifteen.elf $(KOBJ) $(O4)/fifmain.o $(O4)/fifcore_k.o $(O4)/fifblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b1fifteen.elf $@ --cross $(CROSS) >/dev/null
+b1fifteen: $(O4)/b1fifteen.mvx $(O4)/fifteen.mvx $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(B1FF)/fifhost.c $(B1FF)/fifcheck.py $(B1FF)/mutants.sh $(B1FF)/run.sh $(wildcard $(B1FF)/ref/*)
+	@$(B1FF)/run.sh $(O4) $(EMU) $(O4)/b1fifteen.mvx $(O4)/fifteen.mvx "$(MAKE) -s -C $(CURDIR) fifteen-mut"
+.PHONY: b1fifteen
+
+# Б1.4 b1paint: the Paint (tests/b1paint): paintcore.c on the PC, Paint.mvx in the emulator (frames, the files it saves)
+B1PS    := tests/b1paint
+$(O4)/b1paint.mvx: $(B1PS)/paintmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/paintmain.o $(B1PS)/paintmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/paintblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/b1paint.elf $(KOBJ) $(O4)/paintmain.o $(O4)/paintblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b1paint.elf $@ --cross $(CROSS) >/dev/null
+b1paint: $(O4)/b1paint.mvx $(O4)/paint.mvx $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(B1PS)/painthost.c $(B1PS)/paintcheck.py $(B1PS)/mutants.sh $(B1PS)/run.sh $(wildcard $(B1PS)/ref/*)
+	@$(B1PS)/run.sh $(O4) $(EMU) $(O4)/b1paint.mvx $(O4)/paint.mvx "$(MAKE) -s -C $(CURDIR) paint-mut"
+.PHONY: b1paint
+# Б1.2 b1note: Notepad (tests/b1note): notecore.c on the PC, Notepad.mvx in the emulator (the file dialog of ui too)
+B1NS    := tests/b1note
+$(O4)/b1note.mvx: $(B1NS)/notemain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/notemain.o $(B1NS)/notemain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/noteblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/b1note.elf $(KOBJ) $(O4)/notemain.o $(O4)/noteblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b1note.elf $@ --cross $(CROSS) >/dev/null
+b1note: $(O4)/b1note.mvx $(O4)/notepad.mvx $(O4)/font.img $(EMU) $(NOTEAPP)/ru.cat $(B1NS)/notehost.c $(B1NS)/notecheck.py $(B1NS)/run.sh $(wildcard $(B1NS)/mutants.sh) $(wildcard $(B1NS)/ref/*) $(wildcard $(B1NS)/docs/*)
+	@$(B1NS)/run.sh $(O4) $(EMU) $(O4)/b1note.mvx $(O4)/notepad.mvx "$(MAKE) -s -C $(CURDIR) note-mut" $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" \
+		"$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/notemain.o $(O4)/noteblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: b1note
 # О7.4 o7set: Settings.mvx's Звук with snd (tests/o7set; OS-API 67)
 O7ES    := tests/o7set
 $(O4)/o7set.mvx: $(O7ES)/setsndmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/snd.h os/wm/wmsrv.h ld/mvx.ld
@@ -1405,7 +1715,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck

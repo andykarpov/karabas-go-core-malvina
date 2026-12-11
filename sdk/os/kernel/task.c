@@ -448,6 +448,7 @@ static int32_t c_info(uint32_t *a, struct k_task *c)
 	in.process = t->process;
 	in.state = t->state;
 	in.priority = t->priority;
+	in.flags = (t->flags & K_TF_SYSTEM) ? MV_TASK_F_SYSTEM : 0;
 	in.stack_size = t->stack_size;
 	in.stack_used = stack_used(t);
 	in.cpu_us = t->cpu_us + (t == c ? SYS_US - switch_us : 0);
@@ -611,7 +612,7 @@ static int32_t c_osinfo(uint32_t *a, struct k_task *c)
 	struct mv_os_info oi = { 0 };
 	oi.size = sizeof oi;
 	oi.version = 0x0001;            /* 0.1: О1 */
-	oi.cpu_hz = 7000000;            /* TG68K at 28 MHz, 2 clocks per bus access: ~ a 7 MHz 68000 */
+	oi.cpu_hz = 25000000;           /* the TG68K clock (Ф2.3 PLL: cpu 25 MHz); OS-API 75 */
 	const char *n = "Malvina OS";
 	for (int i = 0; n[i]; i++) oi.name[i] = n[i];
 	put_sized((void *)a[0], &oi, sizeof oi);
@@ -663,7 +664,8 @@ void k_main(void)
 	k_mem_init(((uint32_t)__bss_end + 15) & ~15u, 0x400000);
 	k_obj_init();
 	kprintf("Malvina OS kernel 0.1: %d tasks, heap %d KB\n", K_TASKS, (0x400000 - (uint32_t)__bss_end) / 1024);
-	spawn(k_init_task, 0, 0, MV_PRI_NORMAL, "init", 0, 0);
+	mv_tid_t init = spawn(k_init_task, 0, 0, MV_PRI_NORMAL, "init", 0, 0);
+	if (init > 0) k_find(init)->flags |= K_TF_SYSTEM;    /* correction 72: the system's (starts fs, wm, snd), not killed */
 	SYS_IRQ_STAT = 0x3F;
 	k_input_init();
 	SYS_IRQ_MASK = IRQ_TIMER | IRQ_BLK | IRQ_INPUT | IRQ_VBL | IRQ_SND;   /* BLK: dos's fs task (О3); INPUT: wm (О4.3); VBL: the cursor (О4.5); SND: the mixer (О7.1); drv.c */

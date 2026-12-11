@@ -193,15 +193,20 @@ int tcgetattr(int fd, struct termios *p)
 	return 0;
 }
 
-/* the modes only (the rest of termios has no meaning here); every `when` is TCSANOW */
+/* the modes only (the rest of termios has no meaning here); every `when` is TCSANOW. The slave's mv_tty_set writes the
+ * mode and fg_process: read and written under mv_forbid, so a fg_process set meanwhile (the terminal's, just after it
+ * started this program) is not written back as 0 (Б1.9: o5term's Ctrl+C lost so) */
 int tcsetattr(int fd, int when, const struct termios *p)
 {
 	(void)when;
 	struct mv_tty t;
-	if (tty_of(fd, &t)) return -1;
+	mv_forbid();
+	if (tty_of(fd, &t)) { mv_permit(); return -1; }
 	t.mode = (p->c_lflag & ECHO ? MV_TTY_ECHO : 0) | (p->c_lflag & ICANON ? MV_TTY_CANON : 0) | (p->c_lflag & ISIG ? MV_TTY_SIGNALS : 0) |
 	         ((p->c_oflag & (OPOST | ONLCR)) == (OPOST | ONLCR) ? MV_TTY_CRLF : 0);
-	return ok(mv_tty_set(fd, &t));
+	int r = ok(mv_tty_set(fd, &t));
+	mv_permit();
+	return r;
 }
 
 int tcgetwinsize(int fd, struct winsize *w)
@@ -229,7 +234,10 @@ pid_t tcgetpgrp(int fd)
 int tcsetpgrp(int fd, pid_t p)          /* the process that gets the keys and Ctrl+C (the slave's) */
 {
 	struct mv_tty t;
-	if (tty_of(fd, &t)) return -1;
+	mv_forbid();                            /* the mode kept as it is now (see tcsetattr) */
+	if (tty_of(fd, &t)) { mv_permit(); return -1; }
 	t.fg_process = (uint32_t)p;
-	return ok(mv_tty_set(fd, &t));
+	int r = ok(mv_tty_set(fd, &t));
+	mv_permit();
+	return r;
 }

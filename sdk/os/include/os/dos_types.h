@@ -72,6 +72,11 @@ struct mv_volume_msg {                  /* fixed (a message: its size in m.size)
 	struct mv_msg m;                /* type: the one given to mv_volume_watch */
 	uint32_t volume;                /* the volume id whose medium changed (inserted, taken out, another) */
 };
+/* mv_dir_watch's message (OS-API 71): the receiver frees it (mv_free); no reply; at most one unread per port */
+struct mv_dir_msg {                     /* fixed (a message: its size in m.size) */
+	struct mv_msg m;                /* type: the one given to mv_dir_watch */
+	uint32_t gone;                  /* 1: the folder itself removed or renamed (the watch goes on, on its old name) */
+};
 
 /* a program to run: the new process gets argv, env, its directory and the descriptors 0-2 */
 struct mv_exec {

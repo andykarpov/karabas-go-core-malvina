@@ -12,7 +12,7 @@ OS=$SDK/os
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
 mkdir "$T/progs"
-MTOOLS_SKIP_CHECK=1 mcopy -i "$IMG" ::Programs/*.mvx "$T/progs/"
+MTOOLS_SKIP_CHECK=1 mcopy -i "$IMG" ::Programs/*.mvx ::Programs/Games/*.mvx "$T/progs/"   # Б1.9: and the directory's (Games; not Games/Deep)
 
 passes() {   # $1 = .mvx, $2 = image: exactly one "O6APPS END 0 WRONG", no WRONG line, the kernel halts, no panic; the frames right
 	rm -f -- "$T"/a[1-5]_000.png
@@ -72,4 +72,6 @@ mutant "the window kept after the start"     apps/apps/apps.c 's/if (r == 1 \&\&
 mutant "Esc does nothing"                    apps/apps/apps.c 's/if (got \&\& e.type == MV_EV_KEY_DOWN \&\& e.key == K_ESC \&\& !e.mods) break;/(void)0;/'
 mutant "the icons 32 not averaged by alpha"  apps/apps/apps.c 's/sr += (uint16_t)(m\[q\[i\] >> 8 \& 15\] << sh\[i\]);/sr += (uint16_t)(15 << sh[i]);/'
 mutant "one alpha: not its own way"         apps/apps/apps.c 's/d\[y \* 32 + x\] = (uint16_t)(a0 | d9\[sr\] << 8 | d9\[sg\] << 4 | d9\[sb\]);/d[y * 32 + x] = (uint16_t)(a0 | d9[sr] << 8 | d9[sg] << 4 | d9[sg]);/'
+mutant "the directories not read (Б1.9)"     apps/apps/apps.c 's/if (top \&\& de.name\[0\] != /if (0 \&\& de.name[0] != /'
+mutant "the directories in Games read"     apps/apps/apps.c 's/if (top \&\& de.name\[0\] != /if (1 \&\& de.name[0] != /'
 echo "o6apps: $n mutations of the grid and Apps.mvx caught"

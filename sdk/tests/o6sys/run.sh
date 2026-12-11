@@ -14,7 +14,7 @@ MTOOLS_SKIP_CHECK=1 mcopy -i "$IMG" ::Programs/Paint.mvx ::Programs/Clock.mvx ::
 
 passes() {   # $1 = .mvx: exactly one "O6SYS END 0 WRONG", no WRONG line, the kernel halts, no panic; the frames right
 	cp "$IMG" "$T/disk.img"
-	rm -f -- "$T"/t[12]_000.png
+	rm -f -- "$T"/t[1-4]_000.png
 	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/disk.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/sys_out.txt" 2>&1) || true
 	local o=$O4/sys_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O6SYS END' "$o")" = 1 ] \
@@ -22,9 +22,9 @@ passes() {   # $1 = .mvx: exactly one "O6SYS END 0 WRONG", no WRONG line, the ke
 		&& python3 "$HERE/syscheck.py" "$T" "$o" "$OS/wm/desk.h" "$OS/wm/frame.h" "$OS/wm/menu.h" "$HERE/../../fonts" "$T/progs" > "$O4/sys_frame.txt" 2>&1
 }
 
-passes "$O4/o6sys.mvx" || { grep -v ' ok$' "$O4/sys_out.txt" | grep -v '^EMU \|^MENUITEM '; cat "$O4/sys_frame.txt"; for k in 1 2; do cp "$T/t${k}_000.png" "$O4/sys_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6sys: FAILED"; exit 1; }
+passes "$O4/o6sys.mvx" || { grep -v ' ok$' "$O4/sys_out.txt" | grep -v '^EMU \|^MENUITEM '; cat "$O4/sys_frame.txt"; for k in 1 2 3 4; do cp "$T/t${k}_000.png" "$O4/sys_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6sys: FAILED"; exit 1; }
 grep -c ' ok$' "$O4/sys_out.txt" | sed 's/^/o6sys: /; s/$/ checks ok/'
-for k in 1 2; do cp "$T/t${k}_000.png" "$O4/sys_look$k.png"; done; echo "o6sys: frames to look at: $O4/sys_look1.png .. 2"
+for k in 1 2 3 4; do cp "$T/t${k}_000.png" "$O4/sys_look$k.png"; done; echo "o6sys: frames to look at: $O4/sys_look1.png .. 4"
 grep '^cost:' "$O4/sys_out.txt" | sed 's/^/o6sys: /'
 sed 's/^syscheck/o6sys/' "$O4/sys_frame.txt"
 
@@ -59,4 +59,16 @@ mutant "not an MVX2 file listed"           exec/mvx2info.c 's/h.magic != MVX2_MA
 mutant "the icon not averaged by alpha"    exec/mvx2info.c 's/sr += a \* (p >> 8 \& 15)/sr += 15 * (p >> 8 \& 15)/'
 mutant "the header's name not read"        exec/mvx2info.c 's/if (!e \&\& name \&\& size) {               \/\* the strings/if (0) { \/* the strings/'
 mutant "no common icon"                    wm/wm.c 's/memcpy(sys_ic\[sys_n\], sys_def, sizeof sys_def); }   \/\* no icon of its own/}   \/* no icon of its own/'
+# Б1.9: the directories of /disk/Programs (submenus, a level down)
+mutant "the directories not read"          wm/wm.c 's/if (g < 0 \&\& de.name\[0\] != /if (0 \&\& de.name[0] != /'
+mutant "a directory's directories read"    wm/wm.c 's/if (g < 0 \&\& de.name\[0\] != /if (g < SYS_GROUPS \&\& de.name[0] != /'
+mutant "a directory's programs not read"   wm/wm.c 's/sys_entries(p, gi < 0 ? SYS_GROUPS : gi, list \&\& gi >= 0)/sys_entries(p, gi < 0 ? SYS_GROUPS : gi, 0)/'
+mutant "an empty directory shown"          wm/wm.c 's/		if (!any) continue;\n//; /for (int k = 0; k < sys_n \&\& !any; k++) any = sys_grp\[k\] == g + 1;/s/$/ any = 1;/'
+mutant "the directories not sorted"        wm/wm.c 's/for (int b = a; b > 0 \&\& strcmp(sys_gname\[b - 1\], sys_gname\[b\]) > 0; b--) {/for (int b = a; 0; b--) {/'
+mutant "the programs keep their directory" wm/wm.c 's/sys_grp\[k\] = (uint8_t)(sys_grp\[k\] == b + 1 ? b : sys_grp\[k\] == b ? b + 1 : sys_grp\[k\]);/(void)k;/'
+mutant "a directory sorted, not its items" wm/wm.c 's/sys_grp\[k\] = sys_grp\[k - 1\]; sys_grp\[k - 1\] = tg;/(void)tg;/'
+mutant "Games not in the catalog's words"  wm/wm.c 's/nm = T(44, "Games");/(void)0;/'
+mutant "a submenu with the deeper items"   wm/wm.c 's/if (mm->it\[k\].level == l + 1) mrow\[mrows++\]/if (1) mrow[mrows++]/'
+mutant "back from a level 3 to the top"    wm/wm.c 's/if (l > 1) for (int j = b - 1;/if (0) for (int j = b - 1;/'
+mutant "the folder without its icon"       wm/wm.c 's/sys_item(sys_gname\[g\], 0, MV_MENU_SUB, 2, desk_folder16);/sys_item(sys_gname[g], 0, MV_MENU_SUB, 2, 0);/'
 echo "o6sys: $n mutations of the menu at the sign caught"

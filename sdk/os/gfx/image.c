@@ -227,6 +227,7 @@ struct sink {
 	uint16_t *xmap;                 /* reduce: source x -> result x */
 	uint32_t *acc;                  /* reduce: sums R G B A per result x */
 	uint16_t *xcnt;                 /* reduce: source pixels per result x */
+	uint8_t *xsh;                   /* reduce: log2 of xcnt[x], 255: not a power of 2 */
 	uint8_t *avg;                   /* reduce: the averages of a row, RGBA */
 	int32_t cur_oy, rows;
 	int32_t by0, by1, bn;           /* the band so far */
@@ -290,15 +291,40 @@ static void out_row(struct sink *k, int32_t y)
 	band_add(k, y);
 }
 
-static void red_flush(struct sink *k)           /* the averages of the result row cur_oy */
+static uint8_t lg2(uint32_t c)                  /* c a power of 2: its log2; else 255 */
+{
+	if (!c || (c & (c - 1))) return 255;
+	uint8_t k = 0;
+	while (c > 1) { c >>= 1; k++; }
+	return k;
+}
+static inline uint32_t div16(uint32_t n, uint32_t d)    /* n / d: d < 65536, the quotient < 65536 */
+{
+#ifdef __mc68000__
+	__asm__("divu.w %1,%0" : "+d"(n) : "d"(d));     /* gcc calls __udivsi3 */
+	return n & 0xFFFF;
+#else
+	return n / d;
+#endif
+}
+static void red_flush(struct sink *k)           /* the averages of the result row cur_oy (rounded: (sum + c / 2) / c) */
 {
 	if (k->cur_oy < 0) return;
 	uint32_t *a = k->acc, rows = (uint32_t)k->rows;
-	uint8_t *o = k->avg;
+	uint8_t *o = k->avg, rsh = lg2(rows);
 	for (uint32_t x = 0; x < k->ow; x++, a += 4, o += 4) {
 		uint32_t c = k->xcnt[x] * rows, h = c / 2;
-		o[0] = (uint8_t)((a[0] + h) / c); o[1] = (uint8_t)((a[1] + h) / c);
-		o[2] = (uint8_t)((a[2] + h) / c); o[3] = (uint8_t)((a[3] + h) / c);
+		if ((k->xsh[x] | rsh) != 255) {        /* a power of 2 (1024 -> 800 at most 2 x 2): shifts */
+			uint8_t n = (uint8_t)(k->xsh[x] + rsh);
+			o[0] = (uint8_t)((a[0] + h) >> n); o[1] = (uint8_t)((a[1] + h) >> n);
+			o[2] = (uint8_t)((a[2] + h) >> n); o[3] = (uint8_t)((a[3] + h) >> n);
+		} else if (c < 65536) {         /* the quotient <= 255: the 68000's own division */
+			o[0] = (uint8_t)div16(a[0] + h, c); o[1] = (uint8_t)div16(a[1] + h, c);
+			o[2] = (uint8_t)div16(a[2] + h, c); o[3] = (uint8_t)div16(a[3] + h, c);
+		} else {
+			o[0] = (uint8_t)((a[0] + h) / c); o[1] = (uint8_t)((a[1] + h) / c);
+			o[2] = (uint8_t)((a[2] + h) / c); o[3] = (uint8_t)((a[3] + h) / c);
+		}
 	}
 	convert(k, k->avg, SRC_RGBA, k->ow, k->orow);
 	out_row(k, k->cur_oy);
@@ -340,8 +366,10 @@ static int sink_init(struct sink *k, uint32_t sw, uint32_t sh)  /* the source si
 	k->acc = mv_alloc(k->ow * 16, MV_MEM_CLEAR);
 	k->xcnt = mv_alloc(k->ow * 2, MV_MEM_CLEAR);
 	k->avg = mv_alloc(k->ow * 4, 0);
-	if (!k->xmap || !k->acc || !k->xcnt || !k->avg) return MV_ENOMEM;
+	k->xsh = mv_alloc(k->ow, 0);
+	if (!k->xmap || !k->acc || !k->xcnt || !k->avg || !k->xsh) return MV_ENOMEM;
 	for (uint32_t x = 0; x < sw; x++) { k->xmap[x] = (uint16_t)(((2 * x + 1) * k->ow) / (2 * sw)); k->xcnt[k->xmap[x]]++; }
+	for (uint32_t x = 0; x < k->ow; x++) k->xsh[x] = lg2(k->xcnt[x]);
 	return 0;
 }
 
@@ -352,6 +380,7 @@ static void sink_free(struct sink *k)
 	if (k->acc) mv_free(k->acc);
 	if (k->xcnt) mv_free(k->xcnt);
 	if (k->avg) mv_free(k->avg);
+	if (k->xsh) mv_free(k->xsh);
 }
 
 /* ---------------------------------------------------------------- BMP */

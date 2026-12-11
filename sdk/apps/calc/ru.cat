@@ -1,0 +1,47 @@
+# Malvina OS: calculator texts in "ru" (tools/catcheck.py --update; over each line its English)
+# Calculator
+0 Калькулятор
+# Edit
+1 Правка
+# Copy
+2 Копировать
+# Paste
+3 Вставить
+# View
+4 Вид
+# Standard
+5 Обычный
+# Scientific
+6 Инженерный
+# Programmer
+7 Программист
+# Digit grouping
+8 Разделять разряды
+# 0.5
+14 0,5
+# 1,000
+15 1 000
+# Error
+10 Ошибка
+# History
+11 История
+# Calculator — scientific
+12 Калькулятор — инженерный
+# Calculator — programmer
+13 Калькулятор — программист
+# 32 bits
+20 32 бита
+# signed
+21 со знаком
+# click a bit to toggle it
+22 щелчок по биту — переключить
+# No calculations yet
+23 Расчётов пока нет
+# click: back into the calculation
+24 щелчок — вернуть в расчёт
+# Help
+30 Справка
+# About
+31 О программе
+# Standard, scientific, programmer
+32 Обычный, инженерный, программист

@@ -1,0 +1,77 @@
+# Malvina OS: screenshot texts in "ru" (tools/catcheck.py --update; over each line its English)
+# Screenshot
+0 Снимок экрана
+# What to take
+10 Что снимать
+# Whole screen
+11 Весь экран
+# Window — click it
+12 Окно — щёлкнуть по нему
+# Area — draw it with the mouse
+13 Область — обвести мышью
+# Delay:
+14 Задержка:
+# None
+15 Нет
+# %d s
+16 %d с
+# Mouse pointer in the picture
+17 Мышиный указатель на снимке
+# Folder:
+18 Папка:
+# Format:
+19 Формат:
+# Take
+20 Снять
+# Screenshot
+30 Снимок
+# Open in Paint
+40 Открыть в Рисовалке
+# Show in the folder
+41 Показать в папке
+# New screenshot
+42 Новый снимок
+# Whole screen
+43 Весь экран
+# Window «%s»
+44 Окно «%s»
+# Area
+45 Область
+# %s, %ld × %ld, %lu KB · saved in %s
+46 %s, %ld × %ld, %lu КБ · сохранён в %s
+# Not saved (error %ld): %s
+47 Не сохранён (ошибка %ld): %s
+# %s, %ld × %ld · saving in %s…
+48 %s, %ld × %ld · сохраняю в %s…
+# Click a window: «%s» %ld × %ld   ·   Esc — cancel
+50 Щёлкните по окну: «%s» %ld × %ld   ·   Esc — отмена
+# Click a window   ·   Esc — cancel
+51 Щёлкните по окну   ·   Esc — отмена
+# Draw an area with the mouse; the edges can be moved   ·   Enter — take   ·   Esc — cancel
+52 Обведите область мышью; края можно поправить   ·   Enter — снять   ·   Esc — отмена
+# File
+100 Файл
+# Take
+101 Снять
+# Whole screen
+102 Весь экран
+# Window…
+103 Окно…
+# Area…
+104 Область…
+# Open the screenshots' folder
+105 Открыть папку снимков
+# Close
+106 Закрыть
+# Edit
+107 Правка
+# Copy the file's path
+108 Копировать путь к файлу
+# Help
+109 Справка
+# About
+110 О программе
+# Pictures of the screen
+111 Снимки экрана
+# The screenshots' folder
+112 Папка снимков

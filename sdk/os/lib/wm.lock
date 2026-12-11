@@ -27,3 +27,5 @@
 27 func mv_err_t mv_menu_popup(mv_win_t *w, const struct mv_menu_item *items, uint32_t n, int32_t x, int32_t y)
 28 func mv_err_t mv_win_opens(mv_win_t *w, int32_t on)
 29 func int32_t mv_app_open(const char *path, const char *arg)
+30 func mv_err_t mv_screen_grab(mv_surface_t *dst, int32_t x, int32_t y, const mv_rect_t *r, uint32_t flags)
+31 func mv_err_t mv_win_at(int32_t x, int32_t y, mv_rect_t *outer, char *name, uint32_t size)

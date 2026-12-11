@@ -1,5 +1,6 @@
 /* Malvina OS: /disk/System/Apps.mvx, "Все программы…" of the sign's menu (OS-API 61; sketch o6-launch.png B):
- * the programs of /disk/Programs (the menu's: .mvx files that are MVX2 programs, by their names) in a grid,
+ * the programs of /disk/Programs and of its directories (Б1.9: Games; one level) (the menu's: .mvx files that are
+ * MVX2 programs, by their names) in a grid,
  * their icons 48 or 32 (Вид), the common one for a program without its own; a double click, Enter or
  * Файл > Запустить starts the selected one detached and the window closes; Esc or the close button: closed. */
 #include <string.h>
@@ -67,16 +68,23 @@ static void third(const uint16_t *s, uint16_t *d)
 		}
 }
 
-static void scan(void)
+static void scan_dir(const char *dir, int top)   /* top: /disk/Programs, its directories passed too (one level; Б1.9) */
 {
 	struct mv_dirent de = { .size = sizeof de };
-	int32_t d = mv_opendir("/disk/Programs");
+	char sub[4][16];
+	int ns = 0;
+	size_t dl = strlen(dir);
+	int32_t d = mv_opendir(dir);
 	if (d < 0) return;
 	while (np < PMAX && mv_readdir(d, &de) == 0) {
 		size_t l = strlen(de.name);
-		if (l < 5 || (de.mode & MV_S_IFMT) == MV_S_IFDIR || (strcmp(de.name + l - 4, ".mvx") && strcmp(de.name + l - 4, ".MVX")) || l + 16 > sizeof path[0]) continue;
-		memcpy(path[np], "/disk/Programs/", 15);
-		memcpy(path[np] + 15, de.name, l + 1);
+		if ((de.mode & MV_S_IFMT) == MV_S_IFDIR) {
+			if (top && de.name[0] != '.' && l < sizeof sub[0] && ns < 4) memcpy(sub[ns++], de.name, l + 1);
+			continue;
+		}
+		if (l < 5 || (strcmp(de.name + l - 4, ".mvx") && strcmp(de.name + l - 4, ".MVX")) || dl + 1 + l + 1 > sizeof path[0]) continue;
+		memcpy(path[np], dir, dl); path[np][dl] = '/';
+		memcpy(path[np] + dl + 1, de.name, l + 1);
 		if (mvx2_info(path[np], name[np], sizeof name[0], 0, 0) < 0) continue;   /* not a program */
 		int k = np++;                   /* in by name */
 		while (k > 0 && strcmp(name[k - 1], name[k]) > 0) {
@@ -87,7 +95,14 @@ static void scan(void)
 		}
 	}
 	mv_close(d);
+	for (int j = 0; j < ns; j++) {          /* after: one directory open at a time */
+		char p[40];
+		size_t l = strlen(sub[j]);
+		memcpy(p, dir, dl); p[dl] = '/'; memcpy(p + dl + 1, sub[j], l + 1);
+		scan_dir(p, 0);
+	}
 }
+static void scan(void) { scan_dir("/disk/Programs", 1); }   /* the programs of /disk/Programs and of its directories, all by name */
 
 /* the icons: 16 a row (OS-API 61: the side = the width / 16); 48 at the start from the files, 32 from them when first asked for */
 static const uint16_t *icon48(int k)

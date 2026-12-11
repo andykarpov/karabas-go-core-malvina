@@ -12,11 +12,13 @@
 #include "ui.h"
 #include "wm.h"
 #include "gfx.h"
+#include "dos.h"
 #include "../kernel/kernel.h"
 #include "look.h"
 
 #define EMAX 64                         /* elements in one set */
 #define AMAX 4                          /* alerts open at once */
+#define FPATH_UI 256                    /* the file dialog's paths */
 #define ROW 20                          /* a list's row */
 #define BH 26                           /* a button's, a drop-down's height */
 #define FH 24                           /* a field's */
@@ -107,6 +109,8 @@ struct mv_ui {
 	int32_t tip_len, tip_x, tip_y;
 	uint32_t tip_due;               /* when its tooltip comes (mv_time_us) */
 	mv_win_t *tip;                  /* the tooltip shown */
+	struct fdlg *fd;                /* OS-API 70: the file dialog open, 0 none */
+	char *fd_path, *fd_last;        /* its last answer's path (0: cancelled), the folder it was in */
 };
 
 static void set_errno(int32_t e) { K_PUB->cur->errno_ = -e; }
@@ -866,11 +870,14 @@ static void el_free(struct el *e)
 }
 
 static void alert_close(mv_ui_t *u, int k);
+static void fd_close(mv_ui_t *u);
 void mv_ui_free(mv_ui_t *u)
 {
 	if (!u) return;
 	for (int k = 0; k < LIVE; k++) if (live[k] == u) live[k] = 0;
 	for (int k = 0; k < AMAX; k++) if (u->al[k].win) alert_close(u, k);
+	fd_close(u);
+	sfree(u->fd_path); sfree(u->fd_last);
 	if (u->tip) mv_win_close(u->tip);
 	for (int i = 0; i < u->n; i++) el_free(&u->e[i]);
 	if (u->marks) mv_surface_free(u->marks);
@@ -1649,12 +1656,14 @@ static void arrow_hover(mv_ui_t *u, int32_t x, int32_t y)
 	if (i >= 0 && i != was) redraw(u, i);
 }
 
+static uint32_t fd_timeout(mv_ui_t *u);
 uint32_t mv_ui_timeout(mv_ui_t *u)
 {
 	if (!u) return MV_FOREVER;
 	uint32_t t = MV_FOREVER;
 	if (u->ar_pr >= 0) { int32_t d = (int32_t)(u->ar_due - mv_time_us()); t = d > 0 ? (uint32_t)d : 0; }
 	if (u->tip_key >= 0 && !u->tip) { int32_t d = (int32_t)(u->tip_due - mv_time_us()); if (d < 0) d = 0; if ((uint32_t)d < t) t = (uint32_t)d; }
+	if (u->fd) { uint32_t f = fd_timeout(u); if (f < t) t = f; }   /* OS-API 70: the file dialog's */
 	return t;
 }
 /* ---------------------------------------------------------------- a cut text's tooltip (OS-API 61 О6.2 (б)) */
@@ -1764,8 +1773,10 @@ static void tip_show(mv_ui_t *u)
 	u->tip = t;
 }
 /* a tick (mv_ui_event with no event): the held arrow repeats while the pointer is on it */
+static int fd_tick(mv_ui_t *u, struct mv_ui_act *a);
 static int tick(mv_ui_t *u, struct mv_ui_act *a)
 {
+	if (u->fd && fd_tick(u, a)) return 1;   /* OS-API 70: the file dialog's held arrows, tooltips */
 	if (u->tip_key >= 0 && !u->tip && (int32_t)(mv_time_us() - u->tip_due) >= 0) tip_show(u);
 	if (u->ar_pr < 0 || (int32_t)(mv_time_us() - u->ar_due) < 0) return 0;
 	u->ar_due = mv_time_us() + REP_NEXT;
@@ -1778,13 +1789,15 @@ static int tick(mv_ui_t *u, struct mv_ui_act *a)
 }
 
 static int alert_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a);
+static int fd_owns(struct fdlg *d, mv_win_t *w);
+static int file_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a);
 
 int32_t mv_ui_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
 {
 	if (!u) return 0;
 	if (!ev) return tick(u, a);
 	if (u->tip && ev->win == u->tip) return 0;
-	if (ev->win != u->win) return alert_event(u, ev, a);
+	if (ev->win != u->win) return u->fd && fd_owns(u->fd, ev->win) ? file_event(u, ev, a) : alert_event(u, ev, a);
 	if (ev->type != MV_EV_MOUSE_MOVE && ev->type != MV_EV_ENTER) tip_off(u);   /* a button, a key, the wheel, leaving: gone */
 	int r = 0;
 	switch (ev->type) {
@@ -2075,6 +2088,615 @@ static int alert_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *
 		return 1;
 	}
 	return 0;
+}
+
+/* ---------------------------------------------------------------- the file dialog (OS-API 70, Б1.2) */
+/* «Открыть» / «Сохранить как» (sketch b12-notepad.png F, G): its own window and set like an alert's - the places
+ * at the left (as in Files), back / up and the path, the folder as a table (folders first, by name), the name
+ * (Save), the type, the buttons. Answered by MV_UI_ANSWER (0 chosen: mv_ui_file_path, 1 cancelled). Its texts:
+ * the catalog "ui", opened while it is open. */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-const-variable"
+#include "../../apps/files/ficons.h"
+#pragma GCC diagnostic pop
+#define L10N_CAT (d->cat)
+#include "l10n.h"
+
+#define FD_W 620                        /* its content: the sketch's 620 x 420 with the frame */
+#define FD_H 394
+#define FD_SIDE 140
+#define FD_MAX 1000                     /* entries of a folder (more: cut) */
+#define FD_HIST 8
+enum { FK_DIR, FK_PROG, FK_LUA, FK_IMG, FK_DOC, FK_DISK, FK_SD, FK_RAM };   /* ficons.h's order */
+enum { FS_DISK = 1, FS_SD2, FS_RAM, FS_DOCS = 5, FS_PROGS, FS_N };
+static const char *const fd_place[FS_N] = { [FS_DISK] = "/disk", [FS_SD2] = "/sd2", [FS_RAM] = "/ram",
+	[FS_DOCS] = "/disk/Documents", [FS_PROGS] = "/disk/Programs" };
+
+struct fent { uint32_t name; uint8_t dir, kind; uint64_t bytes; int64_t mtime; };
+#define FD_WATCH 0x7501                 /* Б1.2: mv_dir_watch's message type */
+#define FD_POLL 300000
+struct fdlg {
+	mv_win_t *win;
+	mv_ui_t *u;                     /* its set */
+	mv_catalog_t *cat;
+	mv_surface_t *ic;               /* ficon16: 16 a row */
+	int32_t id, save;
+	int32_t side, back, up, path, table, name, type, cancel, ok;
+	char cur[FPATH_UI];
+	char hist[FD_HIST][FPATH_UI];
+	int32_t nhist;
+	char *types;                    /* a copy of mv_ui_file's: "name\text ext\n..." (0: all files) */
+	int32_t ntypes, type_v;
+	struct fent *ents;
+	int32_t nent;
+	char *pool;
+	uint32_t pool_n, pool_cap;
+	int32_t *shown, nshown;
+	int32_t ask;                    /* the "replace?" alert's id, 0: none */
+	char want[FPATH_UI];            /* the path it asks about */
+	uint32_t last_day;              /* the date's day cached (a folder's files share days) */
+	mv_port_t *wp;                  /* Б1.2 (OS-API 71): the folder's changes by other programs */
+	int stale;                      /* told: read again when no alert is over it */
+	char day[12];
+};
+
+static char *fd_put(char *o, const char *s) { while (*s) *o++ = *s++; return o; }
+static char *fd_u(char *o, uint32_t v)
+{
+	char t[10];
+	int n = 0;
+	do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v);
+	while (n) *o++ = t[--n];
+	return o;
+}
+static char *fd_2(char *o, uint32_t v) { *o++ = (char)('0' + v / 10); *o++ = (char)('0' + v % 10); return o; }
+/* as Files' size_text: "N Б", "N КБ", "X,Y МБ" (b: 24 bytes) */
+static void fd_size(struct fdlg *d, char *b, uint64_t v)
+{
+	char *o = b;
+	if (v < 1024) o = fd_put(fd_u(o, (uint32_t)v), T(20, "\xC2\xA0" "B"));
+	else if (v < 1024 * 1024) o = fd_put(fd_u(o, ((uint32_t)v + 1023) >> 10), T(21, "\xC2\xA0" "KB"));
+	else {
+		int gb = v >= 1024ull * 1024 * 1024;
+		uint32_t t = ((uint32_t)(gb ? v >> 20 : v >> 10) * 10 + 512) >> 10;
+		if (t >= 100) o = fd_u(o, (t + 5) / 10);
+		else { o = fd_u(o, t / 10); o = fd_put(o, T(22, ".")); *o++ = (char)('0' + t % 10); }
+		o = fd_put(o, gb ? T(23, "\xC2\xA0" "GB") : T(24, "\xC2\xA0" "MB"));
+	}
+	*o = 0;
+}
+static void fd_date(struct fdlg *d, char *b, int64_t t)   /* "dd.mm.yyyy hh:mm" (b: 17 bytes) */
+{
+	if (t <= 0 || t > 0xFFFFFFFFll) { b[0] = 0; return; }
+	uint32_t s = (uint32_t)t, days = s / 86400, r = s - days * 86400;
+	if (days != d->last_day) {
+		uint32_t z = days + 719468, era = z / 146097, doe = z - era * 146097;   /* civil from days (H. Hinnant) */
+		uint32_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365, doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+		uint32_t mp = (5 * doy + 2) / 153, dd = doy - (153 * mp + 2) / 5 + 1, m = mp < 10 ? mp + 3 : mp - 9;
+		char *o = fd_2(d->day, dd);
+		*o++ = '.'; o = fd_2(o, m); *o++ = '.'; o = fd_u(o, yoe + era * 400 + (m <= 2)); *o++ = ' '; *o = 0;
+		d->last_day = days;
+	}
+	char *o = fd_put(b, d->day);
+	uint32_t mins = r / 60;
+	o = fd_2(o, mins / 60); *o++ = ':'; o = fd_2(o, mins % 60);
+	*o = 0;
+}
+static int fd_lower(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
+static int fd_icmp(const char *a, const char *b)
+{
+	for (;; a++, b++) {
+		int x = fd_lower((uint8_t)*a), y = fd_lower((uint8_t)*b);
+		if (x != y || !x) return x - y;
+	}
+}
+static int fd_ieq(const char *a, const char *b, int32_t n)   /* the first n bytes of a and b the same, any case */
+{
+	for (int32_t k = 0; k < n; k++) if (fd_lower((uint8_t)a[k]) != fd_lower((uint8_t)b[k])) return 0;
+	return 1;
+}
+static int fd_kind(const char *name, int dir)
+{
+	if (dir) return FK_DIR;
+	const char *e = strrchr(name, '.');
+	if (!e) return FK_DOC;
+	e++;
+	if (!fd_icmp(e, "mvx")) return FK_PROG;
+	if (!fd_icmp(e, "lua")) return FK_LUA;
+	if (!fd_icmp(e, "png") || !fd_icmp(e, "bmp") || !fd_icmp(e, "jpg") || !fd_icmp(e, "jpeg") || !fd_icmp(e, "gif")) return FK_IMG;
+	return FK_DOC;
+}
+/* the k-th type's line: its name (n bytes) and extensions (*ext, e bytes: "txt md", "*") */
+static int fd_type(const struct fdlg *d, int32_t k, const char **ext, int32_t *e)
+{
+	const char *p = d->types;
+	for (; p && k > 0; k--) { p = strchr(p, '\n'); if (p) p++; }
+	if (!p || !*p) return 0;
+	const char *nl = strchr(p, '\n'), *tab = strchr(p, '\t');
+	if (!nl) nl = p + strlen(p);
+	if (!tab || tab > nl) { *ext = "*"; *e = 1; return 1; }
+	*ext = tab + 1; *e = (int32_t)(nl - tab - 1);
+	return 1;
+}
+static int fd_match(const struct fdlg *d, const char *name)   /* shown by the type chosen */
+{
+	const char *ext;
+	int32_t n;
+	if (!fd_type(d, d->type_v, &ext, &n)) return 1;
+	const char *dot = strrchr(name, '.');
+	for (int32_t k = 0; k < n;) {
+		while (k < n && ext[k] == ' ') k++;
+		int32_t s = k;
+		while (k < n && ext[k] != ' ') k++;
+		if (k - s == 1 && ext[s] == '*') return 1;
+		if (dot && k > s && (int32_t)strlen(dot + 1) == k - s && fd_ieq(dot + 1, ext + s, k - s)) return 1;
+	}
+	return 0;
+}
+static void fd_join(char *o, const char *dir, const char *name)
+{
+	size_t l = strlen(dir);
+	if (l > FPATH_UI - 2) l = FPATH_UI - 2;
+	memcpy(o, dir, l);
+	if (l && o[l - 1] != '/') o[l++] = '/';
+	size_t m = strlen(name);
+	if (l + m > FPATH_UI - 1) m = FPATH_UI - 1 - l;
+	memcpy(o + l, name, m);
+	o[l + m] = 0;
+}
+static int fd_is_dir(const char *p)
+{
+	struct mv_stat st = { sizeof st };
+	return mv_stat(p, &st) == 0 && (st.mode & MV_S_IFMT) == MV_S_IFDIR;
+}
+static int fd_exists(const char *p)
+{
+	struct mv_stat st = { sizeof st };
+	return mv_stat(p, &st) == 0;
+}
+
+/* the folder read: 0 or MV_E* (the old listing kept) */
+static int32_t fd_read(struct fdlg *d, const char *path)
+{
+	int32_t dd = mv_opendir(path);
+	if (dd < 0) return dd;
+	if (!d->ents) d->ents = zalloc(FD_MAX * sizeof *d->ents);
+	if (!d->shown) d->shown = zalloc(2 * FD_MAX * sizeof *d->shown);   /* the second half: the sort's */
+	if (!d->ents || !d->shown) { mv_close(dd); return MV_ENOMEM; }
+	struct mv_dirent *de = zalloc(sizeof *de);
+	if (!de) { mv_close(dd); return MV_ENOMEM; }
+	d->nent = 0; d->pool_n = 0;
+	int32_t r;
+	de->size = sizeof *de;
+	while ((r = mv_readdir(dd, de)) == 0) {
+		if (de->name[0] == '.' || (de->attr & 6) || d->nent == FD_MAX) continue;   /* hidden: not shown */
+		uint32_t l = (uint32_t)strlen(de->name) + 1;
+		if (d->pool_n + l > d->pool_cap) {
+			uint32_t c = d->pool_cap ? d->pool_cap * 2 : 4096;
+			while (c < d->pool_n + l) c *= 2;
+			char *p = zalloc(c);
+			if (!p) break;
+			if (d->pool) { memcpy(p, d->pool, d->pool_n); mv_free(d->pool); }
+			d->pool = p; d->pool_cap = c;
+		}
+		memcpy(d->pool + d->pool_n, de->name, l);
+		int dir = (de->mode & MV_S_IFMT) == MV_S_IFDIR;
+		d->ents[d->nent++] = (struct fent){ d->pool_n, (uint8_t)dir, (uint8_t)fd_kind(de->name, dir), de->bytes, de->mtime };
+		d->pool_n += l;
+	}
+	mv_free(de);
+	mv_close(dd);
+	return r == MV_ENOENT ? 0 : r;
+}
+static int fd_cmp(const struct fdlg *d, int32_t x, int32_t y)   /* folders first, then by name */
+{
+	const struct fent *a = &d->ents[x], *b = &d->ents[y];
+	if (a->dir != b->dir) return b->dir - a->dir;
+	int r = fd_icmp(d->pool + a->name, d->pool + b->name);
+	return r ? r : x - y;
+}
+static void fd_sort(struct fdlg *d)     /* a merge sort, bottom up (no context for qsort's compare) */
+{
+	int32_t n = d->nshown, *a = d->shown, *t = d->shown + FD_MAX;
+	for (int32_t w = 1; w < n; w *= 2) {
+		for (int32_t lo = 0; lo < n; lo += 2 * w) {
+			int32_t mid = lo + w < n ? lo + w : n, hi = lo + 2 * w < n ? lo + 2 * w : n, i = lo, j = mid, k = lo;
+			while (i < mid && j < hi) t[k++] = fd_cmp(d, a[i], a[j]) <= 0 ? a[i++] : a[j++];
+			while (i < mid) t[k++] = a[i++];
+			while (j < hi) t[k++] = a[j++];
+		}
+		memcpy(a, t, (size_t)n * sizeof *a);
+	}
+}
+/* the table's rows again (filtered, sorted); sel: the name to select (0: the first) */
+static void fd_show(struct fdlg *d, const char *sel)
+{
+	d->nshown = 0;
+	for (int32_t k = 0; k < d->nent; k++)
+		if (d->ents[k].dir || fd_match(d, d->pool + d->ents[k].name)) d->shown[d->nshown++] = k;
+	fd_sort(d);
+	struct mv_ui_row *rows = d->nshown ? zalloc((uint32_t)d->nshown * sizeof *rows) : 0;
+	char *texts = d->nshown ? zalloc(d->pool_n + (uint32_t)d->nshown * 44u) : 0;
+	int32_t n = rows && texts ? d->nshown : 0, at = 0, s = -1;
+	for (int32_t k = 0; k < n; k++) {
+		const struct fent *e = &d->ents[d->shown[k]];
+		char sz[24] = "", dt[24];
+		if (!e->dir) fd_size(d, sz, e->bytes);
+		fd_date(d, dt, e->mtime);
+		rows[k] = (struct mv_ui_row){ texts + at, 0, e->kind, 0 };
+		char *o = fd_put(texts + at, d->pool + e->name);
+		*o++ = '\t'; o = fd_put(o, sz); *o++ = '\t'; o = fd_put(o, dt); *o++ = 0;
+		at = (int32_t)(o - texts);
+		if (sel && s < 0 && !strcmp(d->pool + e->name, sel)) s = k;
+	}
+	mv_ui_rows(d->u, d->table, rows, (uint32_t)n);
+	mv_ui_set(d->u, d->table, s >= 0 ? s : n ? 0 : -1);
+	if (rows) mv_free(rows);
+	if (texts) mv_free(texts);
+}
+static void fd_side(struct fdlg *d)     /* the places: the volumes with their free space, Documents, Programs */
+{
+	char sub[3][40];
+	int off[3];
+	for (int k = 0; k < 3; k++) {
+		struct mv_volume v = { sizeof v };
+		char a[24];
+		int ok = mv_volume_info((uint32_t)k + 1, &v) == 0;
+		off[k] = !ok || !(v.flags & MV_VOL_PRESENT);
+		if (off[k]) strcpy(sub[k], ok ? T(9, "no card") : "");
+		else { fd_size(d, a, v.free_bytes); __builtin_snprintf(sub[k], sizeof sub[k], T(10, "%s free"), a); }
+	}
+	struct mv_ui_row r[7] = {
+		{ T(11, "VOLUMES"), 0, -1, MV_UI_ROW_HEAD }, { T(12, "Disk"), sub[0], FK_DISK, off[0] ? MV_UI_ROW_OFF : 0 },
+		{ "SD2", sub[1], FK_SD, off[1] ? MV_UI_ROW_OFF : 0 }, { "RAM", sub[2], FK_RAM, off[2] ? MV_UI_ROW_OFF : 0 },
+		{ T(13, "PLACES"), 0, -1, MV_UI_ROW_HEAD }, { T(14, "Documents"), 0, FK_DIR, 0 }, { T(15, "Programs"), 0, FK_DIR, 0 },
+	};
+	mv_ui_rows(d->u, d->side, r, 7);
+}
+static void fd_where(struct fdlg *d)    /* the path field, the place chosen, back / up */
+{
+	mv_ui_text(d->u, d->path, d->cur);
+	int s = -1;
+	for (int k = FS_PROGS; k >= FS_DISK && s < 0; k--) {
+		if (!fd_place[k]) continue;
+		int32_t l = (int32_t)strlen(fd_place[k]);
+		if (fd_ieq(d->cur, fd_place[k], l) && (d->cur[l] == 0 || d->cur[l] == '/')) s = k;
+	}
+	mv_ui_set(d->u, d->side, s);
+	mv_ui_enable(d->u, d->back, d->nhist != 0);
+	mv_ui_enable(d->u, d->up, strchr(d->cur + 1, '/') != 0);
+}
+/* to the folder p (push: the one left onto the back list; sel: a name to select): 0, or MV_E* (stays) */
+static int32_t fd_go(struct fdlg *d, const char *p, int push, const char *sel)
+{
+	char q[FPATH_UI];
+	size_t l = strlen(p);
+	if (l >= sizeof q) return MV_EINVAL;
+	memcpy(q, p, l + 1);
+	while (l > 1 && q[l - 1] == '/') q[--l] = 0;
+	int32_t r = fd_read(d, q);
+	if (r < 0) return r;
+	if (push && strcmp(q, d->cur)) {
+		if (d->nhist == FD_HIST) { memmove(d->hist[0], d->hist[1], (FD_HIST - 1) * FPATH_UI); d->nhist--; }
+		strcpy(d->hist[d->nhist++], d->cur);
+	}
+	strcpy(d->cur, q);
+	if (!d->wp) d->wp = mv_port_create(0);
+	if (d->wp) mv_dir_watch(d->wp, FD_WATCH, d->cur);
+	fd_show(d, sel);
+	fd_where(d);
+	return 0;
+}
+/* Б1.2: the folder read again (another program changed it): the same listing - nothing redrawn; else the rows again,
+ * the cursor on its name; the folder gone: the nearest one above it */
+static uint32_t fd_sum(const struct fdlg *d)
+{
+	uint32_t h = 2166136261u ^ (uint32_t)d->nent;
+	for (int32_t k = 0; k < d->nent; k++) {
+		const struct fent *e = &d->ents[k];
+		for (const char *c = d->pool + e->name; *c; c++) { h ^= (uint8_t)*c; h *= 16777619u; }
+		uint32_t v[4] = { e->dir, (uint32_t)e->bytes, (uint32_t)e->mtime, (uint32_t)((uint64_t)e->mtime >> 32) };
+		for (int i = 0; i < 4; i++) { h ^= v[i]; h *= 16777619u; }
+	}
+	return h;
+}
+static void fd_refresh(struct fdlg *d)
+{
+	char sel[FPATH_UI] = "";
+	int32_t at = mv_ui_get(d->u, d->table);
+	if (at >= 0 && at < d->nshown) strcpy(sel, d->pool + d->ents[d->shown[at]].name);
+	uint32_t before = fd_sum(d);
+	if (fd_read(d, d->cur) < 0) {
+		char p[FPATH_UI];
+		strcpy(p, d->cur);
+		char *s;
+		int32_t r = -1;
+		while (r < 0 && (s = strrchr(p, '/')) && s > p) { *s = 0; r = fd_go(d, p, 0, 0); }
+		if (r < 0) fd_go(d, "/disk", 0, 0);
+		return;
+	}
+	if (fd_sum(d) != before) fd_show(d, sel);
+}
+static void fd_up(struct fdlg *d)
+{
+	char *s = strrchr(d->cur, '/');
+	if (!s || s == d->cur || !strchr(d->cur + 1, '/')) return;
+	char p[FPATH_UI], name[FPATH_UI];
+	strcpy(name, s + 1);
+	memcpy(p, d->cur, (size_t)(s - d->cur)); p[s - d->cur] = 0;
+	fd_go(d, p, 1, name);
+}
+static void fd_back(struct fdlg *d)
+{
+	while (d->nhist) {
+		char p[FPATH_UI];
+		strcpy(p, d->hist[--d->nhist]);
+		if (fd_go(d, p, 0, 0) == 0) return;
+	}
+	fd_where(d);
+}
+
+static void fd_close(mv_ui_t *u)
+{
+	struct fdlg *d = u->fd;
+	if (!d) return;
+	u->fd = 0;
+	if (d->u) mv_ui_free(d->u);
+	if (d->win) mv_win_close(d->win);
+	if (d->ic) mv_surface_free(d->ic);
+	if (d->cat) mv_cat_close(d->cat);
+	if (d->ents) mv_free(d->ents);
+	if (d->shown) mv_free(d->shown);
+	if (d->pool) mv_free(d->pool);
+	if (d->types) mv_free(d->types);
+	if (d->wp) {                            /* Б1.2 */
+		struct mv_msg *m;
+		mv_dir_watch(d->wp, 0, 0);
+		while ((m = mv_msg_get(d->wp))) mv_free(m);
+		mv_port_delete(d->wp);
+	}
+	mv_free(d);
+}
+static int fd_finish(mv_ui_t *u, const char *path, struct mv_ui_act *a)   /* path 0: cancelled */
+{
+	struct fdlg *d = u->fd;
+	int32_t id = d->id;
+	sfree(u->fd_last);
+	u->fd_last = sdup(d->cur, 0);
+	sfree(u->fd_path);
+	u->fd_path = path ? sdup(path, 0) : 0;
+	fd_close(u);
+	if (a) { a->size = a->size >= sizeof *a ? sizeof *a : 16; a->id = id; a->what = MV_UI_ANSWER; a->value = path ? 0 : 1; }
+	return 1;
+}
+/* Save: the path p chosen - asked over when it is there */
+static int fd_save_to(mv_ui_t *u, const char *p, struct mv_ui_act *a)
+{
+	struct fdlg *d = u->fd;
+	if (!fd_exists(p)) return fd_finish(u, p, a);
+	const char *b = strrchr(p, '/');
+	char m[FPATH_UI + 64];
+	__builtin_snprintf(m, sizeof m, T(16, "«%s» already exists. Replace it?"), b ? b + 1 : p);
+	const char *bt[2] = { T(17, "Replace"), T(18, "Cancel") };
+	int32_t id = mv_ui_alert(d->u, d->save ? T(2, "Save as") : T(1, "Open"), m, bt, 2);
+	if (id > 0) { d->ask = id; strcpy(d->want, p); }
+	return 0;
+}
+/* Save: the name field's text: a folder - into it; else the file (+ the type's extension when it has none) */
+static int fd_save_name(mv_ui_t *u, struct mv_ui_act *a)
+{
+	struct fdlg *d = u->fd;
+	char n[FPATH_UI], p[FPATH_UI + 16];
+	mv_ui_text_get(d->u, d->name, n, sizeof n);
+	if (!n[0]) return 0;
+	if (n[0] == '/') strcpy(p, n); else fd_join(p, d->cur, n);
+	if (fd_is_dir(p)) { mv_ui_text(d->u, d->name, ""); fd_go(d, p, 1, 0); return 0; }
+	const char *b = strrchr(p, '/'), *ext;
+	int32_t e;
+	if (!strchr(b ? b : p, '.') && fd_type(d, d->type_v, &ext, &e) && !(e >= 1 && ext[0] == '*')) {
+		int32_t k = 0, l = (int32_t)strlen(p);
+		while (k < e && ext[k] != ' ' && l < FPATH_UI - 2) { if (!k) p[l++] = '.'; p[l++] = ext[k++]; }
+		p[l] = 0;
+	}
+	char dir[FPATH_UI];
+	b = strrchr(p, '/');
+	if (!b || b == p) return 0;
+	memcpy(dir, p, (size_t)(b - p)); dir[b - p] = 0;
+	if (!fd_is_dir(dir)) return 0;
+	return fd_save_to(u, p, a);
+}
+static int fd_pick(mv_ui_t *u, int32_t row, struct mv_ui_act *a)   /* a row's Enter / double click, the button */
+{
+	struct fdlg *d = u->fd;
+	if (row < 0 || row >= d->nshown) return d->save ? fd_save_name(u, a) : 0;
+	const struct fent *e = &d->ents[d->shown[row]];
+	char p[FPATH_UI];
+	fd_join(p, d->cur, d->pool + e->name);
+	if (e->dir) { fd_go(d, p, 1, 0); return 0; }
+	if (!d->save) return fd_finish(u, p, a);
+	mv_ui_text(d->u, d->name, d->pool + e->name);
+	return fd_save_to(u, p, a);
+}
+static int fd_typed(mv_ui_t *u, struct mv_ui_act *a)   /* Enter in the path field: a folder - there; a file - it */
+{
+	struct fdlg *d = u->fd;
+	char p[FPATH_UI];
+	mv_ui_text_get(d->u, d->path, p, sizeof p);
+	if (!p[0]) return 0;
+	if (fd_is_dir(p)) { fd_go(d, p, 1, 0); mv_ui_focus(d->u, d->table); return 0; }
+	char *b = strrchr(p, '/');
+	if (b && b != p) {
+		*b = 0;
+		if (fd_is_dir(p)) {
+			char name[FPATH_UI];
+			strcpy(name, b + 1);
+			fd_go(d, p, 1, name);
+			*b = '/';
+			if (!d->save && fd_exists(p)) return fd_finish(u, p, a);
+			if (d->save) { mv_ui_text(d->u, d->name, name); return fd_save_to(u, p, a); }
+			return 0;
+		}
+	}
+	mv_ui_text(d->u, d->path, d->cur);      /* nothing there: back as it was */
+	return 0;
+}
+static uint32_t fd_timeout(mv_ui_t *u)  /* Б1.2: its watch port looked at 3 times a second */
+{
+	uint32_t t = mv_ui_timeout(u->fd->u);
+	return u->fd->wp && t > FD_POLL ? FD_POLL : t;
+}
+static int fd_tick(mv_ui_t *u, struct mv_ui_act *a)
+{
+	struct mv_ui_act x = { sizeof x };
+	struct fdlg *d = u->fd;
+	struct mv_msg *m;
+	(void)a;
+	while (d->wp && (m = mv_msg_get(d->wp))) { d->stale = 1; mv_free(m); }
+	int al = d->ask != 0;
+	for (int k = 0; k < AMAX; k++) if (d->u->al[k].win) al = 1;
+	if (d->stale && !al) { d->stale = 0; fd_refresh(d); }
+	mv_ui_event(u->fd->u, 0, &x);           /* its scroll bars, number fields: nothing the program is told */
+	return 0;
+}
+static int fd_owns(struct fdlg *d, mv_win_t *w)
+{
+	if (w == d->win || (d->u->tip && w == d->u->tip)) return 1;
+	for (int k = 0; k < AMAX; k++) if (d->u->al[k].win && w == d->u->al[k].win) return 1;
+	return 0;
+}
+static int file_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a)
+{
+	struct fdlg *d = u->fd;
+	struct mv_ui_act x = { sizeof x };
+	if (ev->win == d->win && ev->type == MV_EV_CLOSE) return fd_finish(u, 0, a);
+	if (ev->win == d->win && ev->type == MV_EV_KEY_DOWN && !d->ask) {   /* Alt+Left back, Alt+Up / Backspace in the table up */
+		int field = d->u->focus >= 0 && d->u->e[d->u->focus].kind == MV_UI_FIELD;
+		if (ev->key == K_LEFT && (ev->mods & MV_MOD_ALT)) { fd_back(d); return 0; }
+		if ((ev->key == K_UP && (ev->mods & MV_MOD_ALT)) || (ev->key == K_BS && !field && !ev->mods)) { fd_up(d); return 0; }
+	}
+	if (!mv_ui_event(d->u, ev, &x)) return 0;
+	if (x.what == MV_UI_ANSWER) {
+		if (x.id == d->ask) { d->ask = 0; if (x.value == 0) return fd_finish(u, d->want, a); }
+		return 0;
+	}
+	if (x.id == d->cancel) return fd_finish(u, 0, a);
+	if (x.id == d->ok) {                    /* Enter: the field with the focus, else the row */
+		if (d->u->focus == d->path - 1) return fd_typed(u, a);
+		if (d->save && d->u->focus != d->table - 1) return fd_save_name(u, a);
+		return fd_pick(u, mv_ui_get(d->u, d->table), a);
+	}
+	if (x.id == d->side && x.what == MV_UI_CHANGE && x.value > 0 && x.value < FS_N && fd_place[x.value]) {
+		if (fd_go(d, fd_place[x.value], 1, 0) < 0) fd_where(d);
+	} else if (x.id == d->back) fd_back(d);
+	else if (x.id == d->up) fd_up(d);
+	else if (x.id == d->table && x.what == MV_UI_ENTER) return fd_pick(u, x.value, a);
+	else if (x.id == d->table && x.what == MV_UI_CHANGE && d->save && x.value >= 0 && x.value < d->nshown && !d->ents[d->shown[x.value]].dir)
+		mv_ui_text(d->u, d->name, d->pool + d->ents[d->shown[x.value]].name);
+	else if (x.id == d->path && x.what == MV_UI_ENTER) return fd_typed(u, a);
+	else if (x.id == d->type && x.what == MV_UI_CHANGE) { d->type_v = x.value; fd_show(d, 0); }
+	return 0;
+}
+
+int32_t mv_ui_file(mv_ui_t *u, const struct mv_ui_file *f)
+{
+	if (!u || !f || f->size < sizeof *f) return MV_EINVAL;
+	if (u->fd) return MV_EBUSY;
+	struct fdlg *d = zalloc(sizeof *d);
+	if (!d) return MV_ENOMEM;
+	u->fd = d;
+	d->save = (f->flags & MV_UI_FILE_SAVE) != 0;
+	d->cat = mv_cat_open("ui");
+	if (f->types && f->types[0]) d->types = sdup(f->types, 0);
+	const char *tn[16];
+	char tb[16][64];
+	for (const char *p = d->types; p && *p && d->ntypes < 16; d->ntypes++) {
+		const char *e = p + strcspn(p, "\t\n");
+		size_t l = (size_t)(e - p) < sizeof tb[0] - 1 ? (size_t)(e - p) : sizeof tb[0] - 1;
+		memcpy(tb[d->ntypes], p, l); tb[d->ntypes][l] = 0;
+		tn[d->ntypes] = tb[d->ntypes];
+		p = strchr(p, '\n');
+		if (p) p++;
+	}
+	if (!d->ntypes) { tn[0] = T(19, "All files"); d->ntypes = 1; }
+	mv_rect_t c;
+	struct mv_screen_info si = { sizeof si };
+	mv_screen_info(&si);
+	mv_win_rect(u->win, &c, 0);
+	int32_t x = c.x + (c.w - FD_W) / 2, y = c.y + (c.h - FD_H) / 2;
+	if (x + FD_W > si.work.x + si.work.w) x = si.work.x + si.work.w - FD_W;
+	if (y + FD_H + 26 > si.work.y + si.work.h) y = si.work.y + si.work.h - FD_H - 26;
+	if (x < si.work.x) x = si.work.x;
+	if (y < si.work.y + 26) y = si.work.y + 26;
+	struct mv_win_new wn = { sizeof wn, f->title ? f->title : d->save ? T(2, "Save as") : T(1, "Open"), x, y, FD_W, FD_H,
+	                         MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_SHADOW, MV_FMT_RGB565, 255, 0, 0 };
+	if (!(d->win = mv_win_open(&wn)) || !(d->u = mv_ui_new(d->win)) ||
+	    !(d->ic = mv_surface_new(256, 16, MV_FMT_ARGB4444, MV_SURF_CLEAR))) {
+		int32_t e = d->win ? MV_ENOMEM : K_PUB->cur->errno_ ? -K_PUB->cur->errno_ : MV_EBUSY;
+		fd_close(u);
+		return e;
+	}
+	for (int k = 0; k <= FK_RAM; k++) mv_put(d->ic, 16 * k, 0, ficon16[k], 16, 16, 32, MV_FMT_ARGB4444);
+	int32_t bot = FD_H - 36, ny = bot - 32, th = (d->save ? ny : bot) - 10 - 44, rx = FD_SIDE + 10, rw = FD_W - FD_SIDE - 20;
+	struct mv_ui_item it[] = {
+		{ sizeof it[0], MV_UI_SIDE, 0, 0, 0, FD_SIDE, FD_H, 0, 0, 0, "", 0, -1, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_OFF, (int16_t)rx, 10, 26, 24, 0, 0, 0, "", T(3, "Back (Alt+Left)"), MV_UI_MARK_LEFT, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, 0, (int16_t)(rx + 30), 10, 26, 24, 0, 0, 0, "", T(4, "Up (Alt+Up)"), MV_UI_MARK_UP, 0, 0 },
+		{ sizeof it[0], MV_UI_FIELD, 0, (int16_t)(rx + 64), 10, (int16_t)(rw - 64), 0, 0, 0, 0, "", 0, 0, FPATH_UI - 1, 0 },
+		{ sizeof it[0], MV_UI_TABLE, 0, (int16_t)rx, 44, (int16_t)rw, (int16_t)th, 0, 0, 0, "", T(5, "The folder is empty"), -1, 0, 0 },
+		{ sizeof it[0], MV_UI_LABEL, d->save ? 0 : MV_UI_HIDDEN, (int16_t)rx, (int16_t)(ny + 4), 46, 16, 0, 0, 0, T(6, "Name:"), 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_FIELD, d->save ? 0 : MV_UI_HIDDEN, (int16_t)(rx + 50), (int16_t)ny, (int16_t)(rw - 50), 0, 0, 0, 0, "", 0, 0, 200, 0 },
+		{ sizeof it[0], MV_UI_LABEL, 0, (int16_t)rx, (int16_t)(bot + 5), 46, 16, 0, 0, 0, T(7, "Type:"), 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_DROP, 0, (int16_t)(rx + 50), (int16_t)bot, (int16_t)(rw - 50 - 230), 0, 0, 0, 0, "", 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_CANCEL, (int16_t)(FD_W - 230), (int16_t)bot, 100, 0, 0, 0, 0, T(18, "Cancel"), 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_DEFAULT, (int16_t)(FD_W - 120), (int16_t)bot, 110, 0, 0, 0, 0,
+		  d->save ? T(8, "Save") : T(1, "Open"), 0, 0, 0, 0 },
+	};
+	int32_t *ids[] = { &d->side, &d->back, &d->up, &d->path, &d->table, 0, &d->name, 0, &d->type, &d->cancel, &d->ok };
+	for (unsigned k = 0; k < sizeof it / sizeof it[0]; k++) {
+		int32_t id = mv_ui_add(d->u, &it[k]);
+		if (id < 0) { fd_close(u); return id; }
+		if (ids[k]) *ids[k] = id;
+	}
+	mv_ui_icons(d->u, d->side, d->ic);
+	mv_ui_icons(d->u, d->table, d->ic);
+	const struct mv_ui_col cols[3] = { { T(25, "Name"), 0, MV_UI_COL_UP }, { T(26, "Size"), 80, MV_UI_COL_RIGHT }, { T(27, "Modified"), 124, 0 } };
+	mv_ui_columns(d->u, d->table, cols, 3);
+	mv_ui_items(d->u, d->type, tn, (uint32_t)d->ntypes);
+	mv_ui_set(d->u, d->type, 0);
+	fd_side(d);
+	/* the start: f->path (a folder, or a file: its folder, it selected / its name), else the last one, Documents, /disk */
+	char p[FPATH_UI] = "", name[FPATH_UI] = "";
+	if (f->path && f->path[0] && strlen(f->path) < FPATH_UI) {
+		strcpy(p, f->path);
+		if (!fd_is_dir(p)) {
+			char *b = strrchr(p, '/');
+			if (b) { strcpy(name, b + 1); if (b == p) b[1] = 0; else *b = 0; }
+			else { strcpy(name, p); p[0] = 0; }
+		}
+	}
+	if (d->save && name[0]) mv_ui_text(d->u, d->name, name);
+	strcpy(d->cur, "/disk");
+	if (!(p[0] && fd_go(d, p, 0, name) == 0) && !(u->fd_last && fd_go(d, u->fd_last, 0, 0) == 0) &&
+	    fd_go(d, fd_place[FS_DOCS], 0, 0) < 0 && fd_go(d, "/disk", 0, 0) < 0) fd_where(d);
+	mv_ui_focus(d->u, d->save ? d->name : d->table);
+	if (d->save && name[0]) {               /* the name without its extension selected (sketch G) */
+		const char *dot = strrchr(name, '.');
+		struct el *e = &d->u->e[d->name - 1];
+		e->anchor = 0; e->cur = dot && dot != name ? (int32_t)(dot - name) : (int32_t)strlen(name);
+	}
+	u->alerts++;
+	d->id = 1000 + u->alerts;
+	mv_ui_draw(d->u);
+	mv_win_update(d->win, 0);
+	mv_win_show(d->win, 2);
+	return d->id;
+}
+int32_t mv_ui_file_path(mv_ui_t *u, char *buf, uint32_t size)
+{
+	if (!u || !u->fd_path) return MV_ENOENT;
+	uint32_t n = (uint32_t)strlen(u->fd_path);
+	if (buf && size) { uint32_t m = n < size - 1 ? n : size - 1; memcpy(buf, u->fd_path, m); buf[m] = 0; }
+	return (int32_t)n;
 }
 
 /* ---------------------------------------------------------------- the tests' view (not a slot) */

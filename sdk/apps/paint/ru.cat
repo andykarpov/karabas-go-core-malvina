@@ -1,0 +1,127 @@
+# Malvina OS: paint texts in "ru" (tools/catcheck.py --update; over each line its English)
+# Paint
+0 Рисовалка
+# File
+1 Файл
+# New…
+2 Создать…
+# Open…
+3 Открыть…
+# Recent
+4 Недавние
+# Save
+5 Сохранить
+# Save as…
+6 Сохранить как…
+# Close
+7 Закрыть
+# Edit
+8 Правка
+# Undo
+9 Отменить
+# Redo
+10 Повторить
+# Clear
+11 Очистить
+# Canvas size…
+12 Размер холста…
+# View
+13 Вид
+# Zoom 100 %
+14 Масштаб 100 %
+# Zoom 200 %
+15 Масштаб 200 %
+# Zoom 400 %
+16 Масштаб 400 %
+# Grid (from 400 %)
+17 Сетка (от 400 %)
+# Help
+18 Справка
+# About
+19 О программе
+# Pictures: PNG, BMP, JPEG
+20 Картинки: PNG, BMP, JPEG
+# Pencil
+40 Карандаш
+# Brush
+41 Кисть
+# Eraser
+42 Ластик
+# Fill
+43 Заливка
+# Line
+44 Линия
+# Rectangle
+45 Прямоугольник
+# Ellipse
+46 Эллипс
+# Pipette
+47 Пипетка
+# Spray
+48 Распылитель
+# Polygon
+49 Многоугольник
+# left — main colour, right — background
+50 левая — основной цвет, правая — цвет фона
+# paints with the background colour
+51 стирает цветом фона
+# a click fills the area of one colour
+52 щелчок — залить область одного цвета
+# Shift — by 45°, Esc — cancel
+53 Shift — по 45°, Esc — отменить
+# Shift — square, Esc — cancel
+54 Shift — квадрат, Esc — отменить
+# Shift — circle, Esc — cancel
+55 Shift — круг, Esc — отменить
+# hold the button
+57 держите кнопку
+# clicks — corners, a double click or Enter — close
+58 щелчки — углы, двойной щелчок или Enter — замкнуть
+# %s (%d %%): wheel — scroll, Ctrl+wheel — zoom
+59 %s (%d %%): колесо — прокрутка, Ctrl+колесо — масштаб
+# Untitled
+60 Без имени
+# Cannot open
+70 Не открывается
+# Opening «%s»…
+71 Открываю «%s»…
+# Saving «%s»…
+72 Сохраняю «%s»…
+# Cannot save
+73 Не сохраняется
+# BMP\tbmp\nPNG\tpng
+74 BMP\tbmp\nPNG\tpng
+# PNG\tpng\nBMP\tbmp
+75 PNG\tpng\nBMP\tbmp
+# Pictures\tpng bmp jpg jpeg\nAll files\t*
+76 Картинки\tpng bmp jpg jpeg\nВсе файлы\t*
+# Untitled.png
+77 Без имени.png
+# Save the changes to «%s»?
+78 Сохранить изменения в «%s»?
+# Save
+79 Сохранить
+# Don't save
+80 Не сохранять
+# Cancel
+81 Отмена
+# Canvas size
+90 Размер холста
+# New picture
+91 Новый рисунок
+# Width:
+92 Ширина:
+# Height:
+93 Высота:
+# points
+94 точек
+# Quick:
+95 Быстро:
+# Background — the background colour (else white)
+96 Фон — цвет фона (иначе белый)
+# Change
+97 Изменить
+# Create
+98 Создать
+# Not enough memory for the canvas
+99 Не хватает памяти для холста

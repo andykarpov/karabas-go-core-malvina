@@ -118,6 +118,16 @@ static int32_t c_msg_get(uint32_t *a, struct k_task *c)
 	return (int32_t)m;
 }
 
+/* Б1.2: is m still waiting in p (not taken)? fs's mv_dir_watch sends a folder's next message only when not:
+ * at most one unread a port. Called inside mv_forbid (the lists do not change meanwhile). */
+int __mv_msg_queued(const void *port, const struct mv_msg *m)
+{
+	struct k_port *p = port_ok(port);
+	if (!p || !m) return 0;
+	for (struct mv_msg *q = p->head; q; q = q->next) if (q == m) return 1;
+	return 0;
+}
+
 static int32_t c_msg_reply(uint32_t *a, struct k_task *c)
 {
 	(void)c;

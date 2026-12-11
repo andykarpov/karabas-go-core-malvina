@@ -18,7 +18,9 @@ struct ed {
 	int32_t ay, ax;                 /* the selection's other end; ay < 0: none */
 	int32_t top, left;              /* the view: its first line, its first column (ed_view) */
 	int crlf;                       /* the file had "\r\n": saved so */
-	int changed;                    /* since loaded / saved */
+	int changed;                    /* since loaded / saved (undo back to it: 0 again) */
+	int32_t saved;                  /* Б1.2: the group on top of the undo list when loaded / saved (ed_saved): -1 none
+	                                 * (the list empty), -2 out of reach (dropped) */
 	struct ed_undo *u, *r;          /* the undo list, newest first; the redo list */
 	int32_t nu, undo_max;           /* the undo list's length; its most (ED_UNDO_MAX, whole groups dropped) */
 	int32_t gid;                    /* the group of the next change (Ctrl+Z undoes a group) */
@@ -50,9 +52,14 @@ int ed_selected(const struct ed *e, int32_t y, int32_t x);      /* byte x of lin
  * 1: taken, 0: not the editor's key. */
 int ed_key(struct ed *e, uint32_t k, int32_t h);
 int ed_insert(struct ed *e, const char *t, int32_t n);   /* at the cursor (the selection replaced); -1 no memory */
+void ed_saved(struct ed *e);            /* Б1.2: the text written: not changed; undo / redo back to here: not changed */
 int ed_undo(struct ed *e);              /* 1 done, 0 nothing to undo */
 int ed_redo(struct ed *e);
 int ed_find(struct ed *e, const char *what, int fold);   /* from after the cursor, round the end; found: selected, 1 */
 void ed_goto(struct ed *e, int32_t line);               /* from 1 */
 void ed_view(struct ed *e, int32_t w, int32_t h);       /* top / left moved: the cursor in a w x h view */
+/* Б1.2 (Notepad): w at byte x of line y (its end in *end): 1; the match before the selection's start (the cursor), round
+ * the start: selected, 1 */
+int ed_match(const struct ed *e, int32_t y, int32_t x, const char *w, int fold, int32_t *end);
+int ed_find_back(struct ed *e, const char *w, int fold);
 #endif

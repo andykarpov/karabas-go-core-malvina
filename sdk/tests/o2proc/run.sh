@@ -52,4 +52,6 @@ mutant "mv_proc_wait takes a child mv_exec waits for" exec/proc.c 's/if (!procs\
 mutant "waiters do not wait for a loading library" exec/libs.c 's/set_waits((int8_t)i);/mv_permit(); return MV_ELIBBAD;/'
 mutant "exit() of a thread ends only the thread" kernel/task.c 's/^\ttask_end(p, (int32_t)a\[0\]);/\ttask_end(c, (int32_t)a[0]);/'
 mutant "a cycle seen only within one task" exec/libs.c 's/^\t\te = next;$/\t\te = -1;/'
+mutant "mv_proc_path: an ended one still answers" exec/proc.c 's/if (p > 0 \&\& procs\[p \& 0xFF\].id == p \&\& __mv_alive(p) \&\& procs\[p \& 0xFF\].b \&\& n)/if (p > 0 \&\& procs[p \& 0xFF].id == p \&\& procs[p \& 0xFF].b \&\& n)/'
+mutant "mv_proc_path: cut, not refused" exec/proc.c 's/r = s\[k\] ? MV_EINVAL : (int32_t)k;/r = (int32_t)k;/'
 echo "o2proc: $n mutations of exec / the kernel caught"

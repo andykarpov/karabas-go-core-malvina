@@ -27,7 +27,7 @@ extern uint32_t __mv_wm_pin_us;
 extern mv_tid_t __mv_wm_sys_last;
 extern hw_win_t __mv_wm_hw[8];
 extern int32_t __mv_wm_clock_delta;
-struct dapp { mv_tid_t proc; char name[32]; int8_t pin; };   /* as wm.c's */
+struct dapp { mv_tid_t proc; char name[64]; int8_t pin; };   /* as wm.c's (WM_NAME) */
 extern const struct dapp *const __mv_wm_apps;
 extern const int *const __mv_wm_napps;
 static int bad;

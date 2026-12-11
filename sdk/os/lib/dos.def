@@ -55,3 +55,5 @@ include "os/dos_types.h"
 
 # --- correction 69 (О9.6а): the environment as a whole
 39 const char *const *mv_environ(void)  # correction 69 (О9.6а): the process's "NAME=value" list, NULL-ended, read only; good until its next mv_setenv
+# --- correction 71 (Б1.2): a folder's changes
+40 mv_err_t mv_dir_watch(mv_port_t *p, uint32_t type, const char *dir)  # correction 71: a message of this type to p when an entry of dir changes (made, written and closed, removed, renamed, times, attributes); one folder a port (again: another one), dir NULL: stop; not of the caller's own process's changes; 16 at most (MV_EBUSY)

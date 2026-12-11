@@ -3,7 +3,8 @@
  * "I <n> <file>". A load writes /disk/out/<n>.raw (w, h big-endian 32 bit, then the pixels) and prints
  * "CASE n err w h bands: y0-y1 ..."; "INFO n err kind w h bits flags". imgcheck.py compares them with its own decode,
  * point by point. "cost:" lines: the load's time. Then correction 66: a surface made by a thread outlives it, one made by
- * the first task is freed by a thread. */
+ * the first task is freed by a thread. Б1.4: mv_image_save - surfaces of patterns saved as /disk/out/sN.png, loaded
+ * back point by point; their pixels also as sN.raw (imgcheck.py saves: the PNG by PIL against them); refusals. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -59,6 +60,78 @@ static int save(const char *n, mv_surface_t *s)
 	}
 	mv_close(fd);
 	return e;
+}
+
+static uint32_t seed;
+static uint32_t rnd(void) { seed = seed * 1103515245u + 12345u; return seed >> 16; }
+static mv_surface_t *pattern(uint32_t w, uint32_t h, uint32_t fmt, uint32_t sd)   /* flat blocks, gradients, noise */
+{
+	mv_surface_t *s = mv_surface_new(w, h, fmt, 0);
+	if (!s) return 0;
+	seed = sd;
+	for (uint32_t y = 0; y < h; y++) {
+		for (uint32_t x = 0; x < w; x++) {
+			uint32_t c, band = (x / 40 + y / 30) % 4;
+			if (band == 0) c = 0x1234 + (y / 30) * 0x0841;                  /* flat */
+			else if (band == 1) c = (x * 7 + y * 3) & 0xFFFF;               /* gradient */
+			else if (band == 2) c = rnd();                                  /* noise */
+			else c = (x & 1) ? 0xFFFF : 0x0000;                            /* stripes */
+			rowbuf[x] = (uint16_t)c;
+		}
+		mv_put(s, 0, (int32_t)y, rowbuf, w, 1, w * 2, fmt);
+	}
+	return s;
+}
+static long differ(mv_surface_t *a, mv_surface_t *b)  /* points that differ; -1 other sizes */
+{
+	struct mv_surface_info ia = { sizeof ia, 0, 0, 0, 0, 0 }, ib = ia;
+	if (!a || !b || mv_surface_info(a, &ia) || mv_surface_info(b, &ib) || ia.w != ib.w || ia.h != ib.h) return -1;
+	static uint16_t r2[2048];
+	long n = 0;
+	for (uint32_t y = 0; y < ia.h; y++) {
+		mv_rect_t r = { 0, (int16_t)y, (int16_t)ia.w, 1 };
+		mv_get(a, &r, rowbuf, sizeof rowbuf);
+		mv_get(b, &r, r2, sizeof r2);
+		for (uint32_t x = 0; x < ia.w; x++) n += rowbuf[x] != r2[x];
+	}
+	return n;
+}
+static void saves(void)
+{
+	static const struct { const char *n; uint32_t w, h, fmt; } S[] = {
+		{ "s1", 300, 170, MV_FMT_RGB565 }, { "s2", 37, 23, MV_FMT_ARGB4444 }, { "s3", 1, 1, MV_FMT_RGB565 },
+		{ "s4", 2047, 3, MV_FMT_RGB565 }, { "s5", 640, 400, MV_FMT_RGB565 } };
+	for (unsigned k = 0; k < sizeof S / sizeof S[0]; k++) {
+		char p[40], what[80];
+		snprintf(p, sizeof p, "/disk/out/%s.png", S[k].n);
+		mv_surface_t *s = pattern(S[k].w, S[k].h, S[k].fmt, k + 1);
+		uint64_t t0 = mv_time_us();
+		mv_err_t e = mv_image_save(s, p);
+		if (S[k].w == 640) say("cost: mv_image_save 640 x 400 RGB565 (blocks, gradients, noise): %lu ms\n", (unsigned long)((mv_time_us() - t0) / 1000));
+		snprintf(what, sizeof what, "save %s %lu x %lu %s", S[k].n, (unsigned long)S[k].w, (unsigned long)S[k].h, S[k].fmt ? "ARGB4444" : "RGB565");
+		check(what, e, 0);
+		mv_surface_t *l = mv_image_load(p, S[k].fmt);
+		check("  loaded back: points that differ", differ(s, l), 0);
+		check("  its pixels dumped", save(S[k].n, s), 0);
+		mv_surface_free(l);
+		mv_surface_free(s);
+	}
+	mv_surface_t *f = mv_surface_new(640, 400, MV_FMT_RGB565, MV_SURF_CLEAR);
+	uint64_t t1 = mv_time_us();
+	check("save 640 x 400 of one colour", mv_image_save(f, "/disk/out/flat.png"), 0);
+	say("cost: mv_image_save 640 x 400 of one colour: %lu ms\n", (unsigned long)((mv_time_us() - t1) / 1000));
+	mv_surface_free(f);
+	check("save: no surface", mv_image_save(0, "/disk/out/x.png"), MV_EINVAL);
+	mv_surface_t *s = pattern(8, 8, MV_FMT_RGB565, 9);
+	check("save: no path", mv_image_save(s, 0), MV_EINVAL);
+	check("save: into no folder: refused", mv_image_save(s, "/disk/nofolder/x.png") < 0, 1);
+	mv_surface_t *a4 = mv_surface_new(8, 8, MV_FMT_A4, 0);
+	check("save: an A4 surface refused", mv_image_save(a4, "/disk/out/a4.png"), MV_EINVAL);
+	int32_t fd = mv_open("/disk/out/a4.png", MV_O_RDONLY, 0);
+	check("  no file left", fd < 0, 1);
+	if (fd >= 0) mv_close(fd);
+	mv_surface_free(a4);
+	mv_surface_free(s);
 }
 
 static char cases[8192];
@@ -123,6 +196,7 @@ int32_t k_init_task(void *arg)
 		if (!e) break;
 		l = e + 1;
 	}
+	saves();
 	uint32_t v0 = vram_free();              /* correction 66 */
 	thread(maker, 0);
 	check("a thread's surface, the thread ended: its video memory kept", (long)(v0 - vram_free()), 64 * 32 * 2);

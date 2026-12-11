@@ -28,8 +28,8 @@ passes() {   # $1 = image: exactly one "O6FILES END 0 WRONG", the kernel halts, 
 
 passes "$IMG" || { grep -v ' ok$' "$O4/files_out.txt" | grep -v '^EMU '; cat "$O4/files_frame.txt" 2>/dev/null; rm -rf -- "${O4:?}/files_fail"; mkdir -p "$O4/files_fail"; cp "$T"/*.png "$O4/files_fail/" 2>/dev/null; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6files: FAILED (frames: $O4/files_fail)"; exit 1; }
 grep -c ' ok$' "$O4/files_out.txt" | sed 's/^/o6files: /; s/$/ checks ok/'
-for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done; for k in d1 d2 f9 q1 c1 c2 p1 f10 e1 e2 x1 x2 x3 x4 x5 fm fr; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done
-echo "o6files: frames to look at: $O4/files_look1.png .. 8, files_look2t.png (the tooltip), files_open1.png .. 3 (hello.lua, readme.txt, data.bin), files_d1 / d2 / f9 / q1.png (the dialogs, the trash, emptied?), files_c1 / c2 / p1.png (taken: 3 buttons, with the check box, «Копирование»), files_f10.png (the Dock's trash), files_e1 / e2.png (no room, the card out), files_x1 / x2 / x3.png (the context menus: a file, a folder, the empty place), files_x4 / x5.png (Открыть с помощью, Чем открыть), files_fm.png (3 selected, the cursor dotted), files_fr.png (/ram: one question for 3)"
+for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done; for k in d1 d2 f9 q1 c1 c2 p1 f10 e1 e2 x1 x2 x3 x4 x5 fm fr mv; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done
+echo "o6files: frames to look at: $O4/files_look1.png .. 8, files_look2t.png (the tooltip), files_open1.png .. 3 (hello.lua, readme.txt, data.bin), files_d1 / d2 / f9 / q1.png (the dialogs, the trash, emptied?), files_c1 / c2 / p1.png (taken: 3 buttons, with the check box, «Копирование»), files_f10.png (the Dock's trash), files_e1 / e2.png (no room, the card out), files_x1 / x2 / x3.png (the context menus: a file, a folder, the empty place), files_x4 / x5.png (Открыть с помощью, Чем открыть), files_fm.png (3 selected, the cursor dotted), files_fr.png (/ram: one question for 3), files_mv.png (the menu Вид)"
 grep '^cost:' "$O4/files_out.txt" | sed 's/^/o6files: /'
 sed 's/^filescheck/o6files/' "$O4/files_frame.txt"
 
@@ -71,6 +71,9 @@ mutant "sizes in KB rounded down"         files.c 's|((uint32_t)v + 1023) >> 10|
 mutant "hidden by the attribute shown"    files.c 's/(n\[0\] != .\.. \&\& !(e->attr \& 6))/(n[0] != 0x2E)/'
 mutant "the selection lost on a sort"     files.c 's/put_rows(sel_of(name));\n}/X/; s/\tsort_show();\n\tput_rows(sel_of(name));/X/; s/^\tput_rows(sel_of(name));$/\tput_rows(-1);/'
 mutant "back without the folder selected" files.c 's/if (go(p, 0, name) < 0)/if (go(p, 0, 0) < 0)/'
+mutant "Б1.2: the folder not watched"     files.c 's/if (watch) mv_dir_watch(watch, DIR_TYPE, cur);/(void)0;/'
+mutant "Б1.2: told, not read again"       files.c 's/^\t\t\trefresh();$/\t\t\t(void)0;/'
+mutant "Б1.2: the cursor not kept by name" files.c 's/\tput_rows(sel_of(cn));/\tput_rows(-1);/'
 mutant "a gone medium: the folder kept"   files.c 's/if (vol_of(cur) >= 0 \&\& go(cur, 0, 0) < 0) { nhist = 0; go_say("\/disk", 0, 0); }/(void)0;/'
 mutant "no free space in the status"      files.c 's/snprintf(s + n, sizeof s - (size_t)n, T(50, " · %s free of %s"), a, b);/(void)0;/'
 mutant "the trash not made: an error"     files.c 's/if (r == MV_ENOENT \&\& !strcasecmp(p, TRASH)) { nent = 0; pool_n = 0; r = 0; }/(void)0;/'
@@ -130,7 +133,7 @@ mutant "«Всегда» ignored"                 files.c 's/if (mv_ui_get(D.u, 
 mutant "open.cfg kept without «Всегда»"   files.c 's/if (mv_ui_get(D.u, D.check) == 1) {/if (1) {/'
 os_mutant "an extension's prefix matches"  exec/mvx2info.c 's/if ((size_t)(qe - q) == el) {/if ((size_t)(qe - q) >= el) {/'
 os_mutant "the extension's case matters"   exec/mvx2info.c 's/return c >= .A. \&\& c <= .Z. ? c + 32 : c;/return c;/'
-os_mutant "no window found: always started" wm/wm.c 's/if (wins\[k\].owner \&\& wins\[k\].opens \&\& __mv_proc_path/if (0 \&\& __mv_proc_path/'
+os_mutant "no window found: always started" wm/wm.c 's/if (wins\[k\].owner \&\& wins\[k\].opens \&\& mv_proc_path/if (0 \&\& mv_proc_path/'
 os_mutant "an event's text not carried"   wm/wm.c 's/memcpy(x.text, qtext\[w.text - 1\].s, sizeof x.text);/(void)0;/'
 os_mutant "an event's text never freed"   wm/wm.c 's/if (pop) qtext\[w.text - 1\].task = 0;/(void)0;/'
 os_mutant "a dialog left under the window" wm/wm.c 's/\telse app_raise(wins\[i\].owner);  /\telse { z_top(i); set_focus(i); }  /'

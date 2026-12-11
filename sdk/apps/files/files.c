@@ -5,7 +5,9 @@
  * argv[1]: the folder to start in (the Dock's trash: /disk/.Trash). The window takes mv_app_open's requests
  * (OS-API 61 о, MV_EV_OPEN): a folder: gone to, a file: opened; busy (a copy, the name's dialog): only raised.
  * OS-API 61 с (sketch o6-files-multi.png): several selected (Ctrl / Shift, ui's MV_UI_MULTI): copied, moved, to the trash,
- * restored, deleted all at once; Открыть, Переименовать… for one only. */
+ * restored, deleted all at once; Открыть, Переименовать… for one only.
+ * Б1.2 (OS-API 71 mv_dir_watch): the folder shown read again when another program changes it (the selection kept by
+ * name, the cursor's row in view; the same listing: nothing redrawn), and by F5 (Вид → Обновить). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,12 +44,13 @@ static int32_t cw = CW0, ch = CH0;
 static mv_surface_t *ic16, *ic32;
 static mv_port_t *watch;
 #define WATCH_TYPE 0x6F01
+#define DIR_TYPE 0x6F02                 /* Б1.2: mv_dir_watch's message, on the same port */
 
 enum {
 	M_OPEN = 11, M_NEWDIR, M_RENAME, M_TRASH, M_RESTORE, M_EMPTY, M_CLOSE, M_NEWWIN, M_PROPS,
 	M_CUT = 21, M_COPY, M_PASTE, M_PASTEIN, M_CHOOSE, M_ALL,
 	M_WITH = 100,                           /* + a program's index (opens.c): Открыть с помощью */
-	M_LIST = 31, M_ICONS, M_HIDDEN,
+	M_LIST = 31, M_ICONS, M_HIDDEN, M_REFRESH,
 	M_BACK = 41, M_UP, M_DISK, M_SD2, M_RAM, M_DOCS, M_PROGS, M_TRASHDIR,
 	M_ABOUT = 51,
 };
@@ -72,6 +75,8 @@ static struct mv_menu_item menu[] = {   /* the texts: menu_texts() at the start 
 	{ 0, M_ICONS, 0, 1, 0, 0x1F, MV_MOD_CTRL, 0, 0 },
 	{ 0, 5, MV_MENU_SEP, 1, 0, 0, 0, 0, 0 },
 	{ 0, M_HIDDEN, 0, 1, 0, 0x0B, MV_MOD_CTRL, 0, 0 },
+	{ 0, 60, MV_MENU_SEP, 1, 0, 0, 0, 0, 0 },
+	{ 0, M_REFRESH, 0, 1, 0, 0x3E, 0, 0, 0 },   /* Б1.2: F5 */
 	{ 0, 6, 0, 0, 0, 0, 0, 0, 0 },
 	{ 0, M_BACK, 0, 1, 0, K_LEFT, MV_MOD_ALT, 0, 0 },
 	{ 0, M_UP, 0, 1, 0, K_UP, MV_MOD_ALT, 0, 0 },
@@ -104,15 +109,16 @@ static void menu_texts(void)
 	menu[16].text = T(24, "As a list");
 	menu[17].text = T(25, "As icons");
 	menu[19].text = T(26, "Hidden files");
-	menu[20].text = T(27, "Go");
-	menu[21].text = T(28, "Back");
-	menu[22].text = T(29, "Up");
-	menu[24].text = T(30, "Disk");
-	menu[27].text = T(31, "Documents");
-	menu[28].text = T(32, "Programs");
-	menu[29].text = T(33, "Trash");
-	menu[30].text = T(34, "Help");
-	menu[31].text = T(35, "About");
+	menu[21].text = T(136, "Refresh");
+	menu[22].text = T(27, "Go");
+	menu[23].text = T(28, "Back");
+	menu[24].text = T(29, "Up");
+	menu[26].text = T(30, "Disk");
+	menu[29].text = T(31, "Documents");
+	menu[30].text = T(32, "Programs");
+	menu[31].text = T(33, "Trash");
+	menu[32].text = T(34, "Help");
+	menu[33].text = T(35, "About");
 }
 static void say_ok(const char *title, const char *text)
 {
@@ -433,6 +439,44 @@ static void title_set(void)
 	mv_win_title(w, t);
 	mv_ui_text(u, path_f, cur);
 }
+/* Б1.2: the folder shown read again (mv_dir_watch's message, F5): the same listing - nothing redrawn; else the rows
+ * again, the selected names selected, the cursor on its name (in view); the folder gone: the nearest one above it */
+static uint32_t list_sum(void)
+{
+	uint32_t h = 2166136261u ^ (uint32_t)nent;
+	for (int32_t k = 0; k < nent; k++) {
+		const struct ent *e = &ents[k];
+		for (const char *c = pool + e->name; *c; c++) { h ^= (uint8_t)*c; h *= 16777619u; }
+		uint32_t v[4] = { e->attr | (uint32_t)e->dir << 8, (uint32_t)e->bytes, (uint32_t)e->mtime, (uint32_t)(e->mtime >> 32) };
+		for (int i = 0; i < 4; i++) { h ^= v[i]; h *= 16777619u; }
+	}
+	return h;
+}
+static int32_t go(const char *path, int remember, const char *select);
+static void refresh(void)
+{
+	int32_t el = icons_view ? grid : table, at = mv_ui_get(u, el), n;
+	char cn[FPATH] = "";
+	if (at >= 0 && at < nshow) strcpy(cn, pool + ents[order[at]].name);
+	char *names = names_of_sel(&n);
+	uint32_t before = list_sum();
+	if (read_dir(cur) < 0) {                /* gone: up to one that is there */
+		char p[FPATH];
+		strcpy(p, cur);
+		char *s;
+		int r = -1;
+		while (r < 0 && (s = strrchr(p, '/')) && s > p) { *s = 0; r = go(p, 0, 0); }
+		if (r < 0) go("/disk", 0, 0);
+		free(names);
+		return;
+	}
+	if (list_sum() == before) { free(names); return; }
+	sort_show();
+	put_rows(sel_of(cn));
+	mark_names(names, n);
+	status_set();
+	free(names);
+}
 static int32_t go(const char *path, int remember, const char *select)
 {
 	char p[FPATH];
@@ -451,6 +495,7 @@ static int32_t go(const char *path, int remember, const char *select)
 		strcpy(hist[nhist++], old);
 	}
 	strcpy(cur, p);
+	if (watch) mv_dir_watch(watch, DIR_TYPE, cur);   /* Б1.2: its changes by others (no trash yet: none) */
 	sort_show();
 	put_rows(sel_of(select));
 	title_set();
@@ -1180,7 +1225,7 @@ int main(int argc, char **argv)
 	vol_read();                             /* the first frame is out: the free space now */
 	struct mv_event e = { .size = sizeof e };
 	struct mv_ui_act a = { .size = sizeof a };
-	int dirty = 0;
+	int dirty = 0, dir_stale = 0, held = 0;
 	for (;;) {
 		if (dirty) line();              /* ui's redrawing may cover it (its elements' areas are 2 px wider) */
 		if (cp_running() && c_id < 0) job_step();   /* a copy: its step, then the events without waiting */
@@ -1189,15 +1234,23 @@ int main(int argc, char **argv)
 		if (P.u && (t2 = mv_ui_timeout(P.u)) < to) to = t2;
 		if (cp_running() && c_id < 0) to = 0;
 		int got = mv_event(&e, to < 300000 ? to : 300000) == 1;   /* the watch port has no signal of its own: looked at often */
-		struct mv_volume_msg *m;
+		struct mv_msg *m;
 		int changed = 0;
 		dirty = got;
-		while (watch && (m = (struct mv_volume_msg *)mv_msg_get(watch))) { changed = 1; mv_free(m); }
+		while (watch && (m = mv_msg_get(watch))) { if (m->type == DIR_TYPE) dir_stale = 1; else changed = 1; mv_free(m); }
 		if (changed) {
 			progs_forget();                 /* the programs may be others now (OS-API 61 р) */
 			dirty = 1;
 			vol_read();
 			if (vol_of(cur) >= 0 && go(cur, 0, 0) < 0) { nhist = 0; go_say("/disk", 0, 0); }   /* its medium gone: to /disk */
+			dir_stale = 0;
+		}
+		if (got && e.win == w && e.type == MV_EV_BUTTON_DOWN) held = 1;
+		if (got && e.win == w && e.type == MV_EV_BUTTON_UP) held = 0;
+		if (dir_stale && !D.w && !P.w && q_id < 0 && c_id < 0 && !in_field && !held && !cp_running()) {   /* nothing of the user's under way */
+			dir_stale = 0;
+			dirty = 1;
+			refresh();
 		}
 		if (D.w && (!got || e.win != w)) {     /* the name's dialog and its alerts (the others: Files' ui below) */
 			if (got && e.win == D.w && e.type == MV_EV_CLOSE) { dlg_close(); continue; }
@@ -1261,6 +1314,7 @@ int main(int argc, char **argv)
 					else { mv_ui_mark(u, icons_view ? grid : table, -1, 1); status_set(); }
 					break;
 				case M_LIST: case M_ICONS: view(e.key == M_ICONS); break;
+				case M_REFRESH: vol_read(); side_set(); refresh(); break;
 				case M_HIDDEN: hidden = !hidden; mv_win_menu_state(w, M_HIDDEN, hidden ? MV_MENU_CHECKED : 0); resort(sort_col, sort_down); status_set(); break;
 				case M_BACK: back(); break;
 				case M_UP: up(); break;
@@ -1301,6 +1355,7 @@ out:
 	prog_close();
 	dlg_close();
 	mv_volume_watch(0, 0);
+	if (watch) mv_dir_watch(watch, 0, 0);   /* Б1.2 */
 	mv_ui_free(u);
 	mv_win_close(w);
 	return 0;

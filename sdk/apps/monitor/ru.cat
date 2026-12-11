@@ -1,0 +1,123 @@
+# Malvina OS: monitor texts in "ru" (tools/catcheck.py --update; over each line its English)
+# System monitor
+0 Системный монитор
+# Processes
+1 Процессы
+# Load
+2 Загрузка
+# Disks
+3 Диски
+# Stop process…
+4 Снять процесс…
+# Stop «%s» (%ld)? What is not saved in it is lost.
+5 Снять «%s» (%ld)? Несохранённое в нём пропадёт.
+# Stop
+6 Снять
+# Cancel
+7 Отмена
+# Stop process
+8 Снять процесс
+# running
+20 идёт
+# ready
+21 готова
+# waiting
+22 ждёт
+# .
+30 ,
+# KB
+31 КБ
+# MB
+32 МБ
+# GB
+33 ГБ
+# fs — disks
+40 fs — диски
+# wm — windows
+41 wm — окна
+# snd — sound
+42 snd — звук
+# Processes %ld · tasks %ld · CPU %s · memory %s of %s · video %s of %s
+50 Процессов %ld · задач %ld · ЦП %s · память %s из %s · видео %s из %s
+# Every %s s · CPU: the share of time the processor was not idle
+51 Обновляется раз в %s с · ЦП: доля времени, когда процессор не простаивал
+# Double click: open in «Files»
+52 Двойной щелчок — открыть в «Файлах»
+# Task %s (%ld): %s, stack %s of %s
+53 Задача %s (%ld): %s, стек %s из %s
+# %s: a process of the system, not stopped
+54 %s: процесс системы, снять нельзя
+# Name
+60 Имя
+# CPU
+61 ЦП
+# Memory
+62 Память
+# Video
+63 Видео
+# Tasks
+64 Задач
+# Number
+65 Номер
+# −%lu s
+70 −%lu с
+# now
+71 сейчас
+# Processor
+72 Процессор
+# TG68K, %lu MHz · the busiest: %s %s
+73 TG68K, %lu МГц · больше всех: %s %s
+# %s of %s
+74 %s из %s
+# Memory (SRAM)
+75 Память (SRAM)
+# Video memory
+76 Видеопамять
+# screen, windows %s
+77 экран и окна %s
+# programs %s
+78 программы %s
+# system, cache %s
+79 система и кэш %s
+# free %s
+80 свободно %s
+# the largest free piece: SRAM %s, video %s
+81 самый большой свободный кусок: SRAM %s, видео %s
+# Counting…
+90 Считаю…
+# Disk
+91 Диск
+# Memory
+92 Память
+# no medium
+93 нет носителя
+# free %s of %s
+94 свободно %s из %s
+# Trash
+95 Корзина
+# /disk/.Trash · items: %ld
+96 /disk/.Trash · объектов: %ld
+# File
+100 Файл
+# Close
+101 Закрыть
+# Process
+102 Процесс
+# View
+103 Вид
+# Show tasks
+104 Показывать задачи
+# Processes of the system
+105 Процессы системы
+# Update: every %s s
+106 Обновлять: раз в %s с
+# 0%c5 s
+107 0%c5 с
+# %lu s
+108 %lu с
+# Help
+109 Справка
+# About
+110 О программе
+# Processes, the load, the disks
+111 Процессы, загрузка, диски

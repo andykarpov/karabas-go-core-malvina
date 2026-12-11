@@ -90,7 +90,7 @@ static int32_t save(void)
 	for (int32_t k = 0; k < n; ) { int32_t w = mv_write(f, b + k, (uint32_t)(n - k)); if (w <= 0) { r = w < 0 ? w : MV_ENOSPC; break; } k += w; }
 	if (mv_close(f) < 0 && !r) r = MV_EIO;
 	free(b);
-	if (!r) { E.changed = 0; fresh = 0; }
+	if (!r) { ed_saved(&E); fresh = 0; }
 	return r;
 }
 

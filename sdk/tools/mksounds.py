@@ -2,6 +2,8 @@
 """О7.2 (OS-API 64): the system sounds of mv_beep, made here (no foreign samples): /disk/System/Sounds/info.wav,
 warning.wav, error.wav - WAV PCM 16 bit, 48000 Hz, mono, short tones with a soft attack and decay. Integer
 arithmetic only (a sine table of 4096 steps): the same bytes on any host.
+Б1.3: the Clock's timer: timer-bell.wav (Звонок), timer-chime.wav (Колокольчик), timer-gong.wav (Гонг), ~1.2-2 s each
+(the Clock repeats one until «Стоп»).
 
   mksounds.py <out dir>
 """
@@ -37,6 +39,12 @@ def tone(freq, ms, amp, attack_ms=6, decay_ms=None, harm=0):
     return out
 
 
+def mix(*parts):
+    """tones laid over each other (their sum, cut at 16 bit by wav())"""
+    n = max(len(p) for p in parts)
+    return [sum(p[i] for p in parts if i < len(p)) for i in range(n)]
+
+
 def silence(ms):
     return [0] * (RATE * ms // 1000)
 
@@ -59,6 +67,20 @@ def main():
         + tone(880, 80, 11000, decay_ms=50, harm=20))
     # error: a low falling pair
     wav(os.path.join(out, 'error.wav'), tone(523, 90, 13000, decay_ms=40, harm=30) + tone(392, 160, 13000, decay_ms=140, harm=30))
+    # Б1.3 timer: bell - a phone-like ring, two close notes fast, twice
+    ring = []
+    for _ in range(8):
+        ring += tone(1175, 40, 9000, attack_ms=2, harm=25) + tone(1397, 40, 9000, attack_ms=2, harm=25)
+    wav(os.path.join(out, 'timer-bell.wav'), ring + silence(250) + ring + silence(300))
+    # chime - three high bell strokes (a fifth and an octave over, decaying)
+    def stroke(f, ms):
+        return mix(tone(f, ms, 8000, attack_ms=3, decay_ms=ms), tone(f * 2, ms // 2, 3000, attack_ms=3, decay_ms=ms // 2),
+                   tone(f * 3, ms // 3, 1500, attack_ms=3, decay_ms=ms // 3))
+    wav(os.path.join(out, 'timer-chime.wav'), stroke(1568, 420) + stroke(1319, 420) + stroke(1047, 700))
+    # gong - one low stroke, its overtones slightly off, a long decay
+    wav(os.path.join(out, 'timer-gong.wav'), mix(tone(196, 2000, 11000, attack_ms=8, decay_ms=2000, harm=15),
+                                                tone(415, 1300, 5000, attack_ms=8, decay_ms=1300),
+                                                tone(587, 800, 3000, attack_ms=8, decay_ms=800)))
 
 
 if __name__ == '__main__':

@@ -9,6 +9,7 @@ menucheck6.py's (rows, a submenu in its place, the marks), the programs' icons r
 The run prints "MENUITEM level flags id key mods text icon" (icon: a file in the programs dir, or -), DESK*
 lines, then "MENUSHOT name sys sub lit top" before each frame name_000.png."""
 import os
+import re
 import struct
 import sys
 import numpy as np
@@ -41,6 +42,12 @@ def def16(win):
             if sa:
                 ic[y, x] = (sa + 4) // 9 << 12 | (sc[0] + sa // 2) // sa << 8 | (sc[1] + sa // 2) // sa << 4 | (sc[2] + sa // 2) // sa
     return ic
+
+
+def folder16(path):
+    """the folder's icon of wm (os/wm/folder.h, b19_menu.py --c)"""
+    v = [int(x, 16) for x in re.findall(r'0x([0-9A-F]{4})', open(path).read().split('{', 1)[1])]
+    return np.array(v, np.int32).reshape(16, 16)
 
 
 def icon16(path, win):
@@ -78,6 +85,9 @@ def main():
             items.append((int(p[1]), int(p[2]), int(p[3]), int(p[4]), int(p[5]), raw))
             if p[7] == '-':
                 icons.append(0)
+            elif p[7] == 'FOLDER':          # Б1.9: a directory of /disk/Programs (os/wm/folder.h)
+                table.append(folder16(os.path.join(os.path.dirname(dh), 'folder.h')))
+                icons.append(len(table) - 1)
             else:
                 table.append(icon16(os.path.join(pdir, p[7]), IC['win']))
                 icons.append(len(table) - 1)

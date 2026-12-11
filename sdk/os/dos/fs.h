@@ -21,6 +21,7 @@ enum {
 	FS_DUP,                         /* О3: mv_dup / mv_dup2 (fd -> pos, -1: the lowest free number) */
 	FS_RESERVE,                     /* О5.1: the lowest free number, claimed for a pipe's end (os/exec/stream.c) */
 	FS_WATCH,                       /* О6.2: mv_volume_watch (buf: the port, n: the type) */
+	FS_DIRWATCH,                    /* Б1.2 (correction 71): mv_dir_watch (buf: the port, n: the type, path: the folder or NULL) */
 };
 
 struct fs_req {

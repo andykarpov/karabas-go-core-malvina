@@ -137,7 +137,7 @@ int32_t k_init_task(void *arg)
 	int32_t code;
 	char want[200];
 	const uint32_t *dos = (const uint32_t *)__lib_table_dos;
-	check("dos: slots of the table", dos[0], 39);
+	check("dos: slots of the table", dos[0], 40);   /* 71: mv_dir_watch (40) */
 	check("dos: mv_exec / proc_wait / getenv / setenv / args there", dos[29] && dos[30] && dos[31] && dos[32] && dos[33], 1);
 	check("dos: every slot has a function (the later ones answer MV_ENOSYS)", dos[11] && dos[28] && dos[34] && dos[37], 1);
 	check("  mv_pipe (О5.1) by its slot: NULL MV_EFAULT", ((mv_err_t (*)(int32_t *))dos[34])(0), MV_EFAULT);
@@ -164,6 +164,14 @@ int32_t k_init_task(void *arg)
 		mv_lib_t *c = mv_lib_open("c", 1);
 		check("  its block belongs to the system", c ? k_mem_owner_at(mv_lib_slot(c, 1)) : -1, 0);
 		mv_lib_close(c);
+		if (i == 0) {                   /* correction 72: the file of a running program, the system flag */
+			char pb[64], sm[4];
+			check_s("  mv_proc_path: as mv_exec got it", mv_proc_path(t, pb, sizeof pb) == (int32_t)strlen(prog[i]) ? pb : "?", prog[i]);
+			check("  mv_proc_path: no room", mv_proc_path(t, sm, sizeof sm), MV_EINVAL);
+			check("  mv_proc_path: not a process", mv_proc_path(0x7F01, pb, sizeof pb), MV_ESRCH);
+			struct mv_task_info ti = { sizeof ti };
+			check("  mv_task_info: a program is not of the system", mv_task_info(t, &ti) == 0 ? ti.flags : -1, 0);
+		}
 		snprintf(what, sizeof what, "%s: mv_proc_wait gives its id", prog[i]);
 		check(what, mv_proc_wait(t, &code, 2000000), t);
 		check("  exit code 40 + argc", code, 43);
@@ -194,6 +202,10 @@ int32_t k_init_task(void *arg)
 	for (int i = 0; i < 300 && mv_task_info(ns, &dti) == 0; i++) mv_sleep_us(1000);
 	check("  it ended and is gone (no reap)", mv_task_info(ns, &dti), MV_ESRCH);
 	check("  slow gone at the next registry call", nlibs(), BUILTIN + 1);
+	{
+		char pb[64];
+		check("mv_proc_path: an ended process: MV_ESRCH", mv_proc_path(ns, pb, sizeof pb), MV_ESRCH);
+	}
 	check("  memory back", sram_free(), m0);
 
 	/* a child that ended but is not reaped yet holds nothing any more */

@@ -14,6 +14,13 @@ trap 'rm -r -- "${T:?}"' EXIT
 export MTOOLS_SKIP_CHECK=1
 mkdir -p "$T/img" "$T/out"
 gcc -O2 -I"$TJ" -o "$T/tjref" "$HERE/tjref.c" "$TJ/tjpgd.c"
+dfl_host() {   # $1 = deflate.c: on the PC, zlib inflates what it gives (Б1.4)
+	gcc -std=c99 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I"$OS/gfx" \
+		-o "$T/dflhost" "$HERE/dflhost.c" "$1" 2> "$T/dflcc.txt" || return 2
+	python3 "$HERE/imgcheck.py" deflate "$T/dflhost" > "$T/dfl.txt" 2>&1
+}
+dfl_host "$OS/gfx/deflate.c" || { cat "$T/dflcc.txt" "$T/dfl.txt"; echo "o7img: deflate on the PC FAILED"; exit 1; }
+sed 's/^imgcheck/o7img/' "$T/dfl.txt"
 python3 "$HERE/imgcheck.py" make "$T/img" ${O7IMG_COST:+--cost}
 truncate -s 24M "$T/base.img"
 mkfs.fat -F 16 "$T/base.img" > /dev/null
@@ -59,6 +66,8 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script
 }
 mutant "alpha over black"                  gfx/image.c 's/(c \* a + 255u \* (255u - a) + 127u)/(c * a + 127u)/'
 mutant "averages not rounded"              gfx/image.c 's/uint32_t c = k->xcnt\[x\] \* rows, h = c \/ 2;/uint32_t c = k->xcnt[x] * rows, h = 0;/'
+mutant "averages shifted: the rows not counted" gfx/image.c 's/uint8_t n = (uint8_t)(k->xsh\[x\] + rsh);/uint8_t n = (uint8_t)k->xsh[x];/'
+mutant "averages by divu: not rounded"     gfx/image.c 's/o\[0\] = (uint8_t)div16(a\[0\] + h, c);/o[0] = (uint8_t)div16(a[0], c);/'
 mutant "the centre rule off"               gfx/image.c 's/k->xmap\[x\] = (uint16_t)(((2 \* x + 1) \* k->ow)/k->xmap[x] = (uint16_t)(((2 * x) * k->ow)/'
 mutant "ARGB4444 without its alpha"        gfx/image.c 's/\*o++ = (uint16_t)(0xF000 |/*o++ = (uint16_t)(0x0000 |/'
 mutant "a BMP bottom-up taken top-down"    gfx/image.c 's/sink_row(k, h->topdown ? i : hh - 1 - i, row, src);/sink_row(k, i, row, src);/'
@@ -92,4 +101,33 @@ mutant "JPEG: a negative AC as positive"   ../third_party/tjpgd-R0.03/tjpgd.c 's
 mutant "JPEG 565: chroma rows not stepped" ../third_party/tjpgd-R0.03/tjpgd.c 's/yb += 8u << vsh, cb0 += 8,/yb += 8u << vsh, cb0 += 0,/'
 mutant "JPEG 565: the right edge"          ../third_party/tjpgd-R0.03/tjpgd.c 's/for (y = 0; y < ry; y++, s += mx - rx)/for (y = 0; y < ry; y++, s += 0)/'
 mutant "JPEG 888: chroma per sample off"   ../third_party/tjpgd-R0.03/tjpgd.c 's/int dr, dg, db, ix0 = cx << hsh, iy0 = cy << vsh;/int dr, dg, db, ix0 = cx, iy0 = cy << vsh;/'
+dmut() {   # $1 = what, $2 = sed script on deflate.c: zlib must refuse it on the PC
+	mut_gate "$OS/gfx/deflate.c" || return 0
+	sed "$2" "$OS/gfx/deflate.c" > "$T/deflate.c"
+	cmp -s "$OS/gfx/deflate.c" "$T/deflate.c" && { echo "o7img: mutation '$1' changed nothing"; exit 1; }
+	cp "$OS/gfx/deflate.h" "$T/"
+	local r=0
+	dfl_host "$T/deflate.c" || r=$?
+	[ $r = 2 ] && { echo "o7img: mutation '$1' does not build"; exit 1; }
+	[ $r = 0 ] && { echo "o7img: mutation '$1' NOT caught"; exit 1; }
+	n=$((n + 1))
+}
+dmut "deflate: a length's extra bits lost"   's/	put(z, best - len_base\[s\], len_extra\[s\]);/	(void)0;/'
+dmut "deflate: the distance code not reversed" 's/put(z, rev(c, 5), 5);/put(z, c, 5);/'
+dmut "deflate: 32 KB + 1 back taken"        's/d <= MAXD \&\& best < max/d <= MAXD + 1 \&\& best < max/'
+dmut "deflate: the history cut by 16 KB"    's/uint32_t sh = z->pos - MAXD;/uint32_t sh = z->pos - MAXD + 16384;/'
+dmut "deflate: the hash not moved"          's/z->head\[k\] = z->head\[k\] > sh ? (uint16_t)(z->head\[k\] - sh) : 0;/(void)k;/'
+dmut "deflate: adler-32 not wrapped"        's/s1 %= 65521; s2 %= 65521;/s2 %= 65521;/'
+dmut "deflate: the last bits not flushed"   's/if (z->nb) put(z, 0, 8 - z->nb);/(void)0;/'
+dmut "deflate: 144-255 as 8 bits"           's/else if (s < 256) { c = 0x190 + s - 144; n = 9; }/else if (s < 256) { c = 0x90 + s - 144; n = 8; }/'
+dmut "deflate: lengths past 258"            's/if (max > 258) max = 258;/if (max > 259) max = 259;/'
+dmut "deflate: match counts one more"       '/^static uint32_t match/,/^}/s/	return n;/	return n < max ? n + 1 : n;/'
+dmut "deflate: a far distance's code"       's/else for (unsigned d = b; d < e; d += 128) z->dhi\[(d - 1) >> 7\] = (uint8_t)c;/else for (unsigned d = b; d < e; d += 128) z->dhi[(d - 1) >> 7] = (uint8_t)(c - 1);/'
+dmut "deflate: only d1 tried (bigger)"      's/			TRY(dh);/			(void)dh;/'
+mutant "save: 565 green widened as 5 bits"  gfx/imgsave.c 's/*o++ = w6\[c >> 5 \& 63\];/*o++ = w5[c >> 6 \& 31];/'
+mutant "save: ARGB4444 alpha last-but-one"  gfx/imgsave.c 's/\*o++ = (uint8_t)(b \* 17); \*o++ = (uint8_t)(a \* 17);/*o++ = (uint8_t)(a * 17); *o++ = (uint8_t)(b * 17);/'
+mutant "save: a chunk's CRC without its type" gfx/imgsave.c 's/~crc(0xFFFFFFFFu, buf + 4, n + 4)/~crc(0xFFFFFFFFu, buf + 8, n)/'
+mutant "save: the last IDAT not written"    gfx/imgsave.c 's/if ((e = dfl_end(z)) || (e = idat_flush(w))) goto close;/if ((e = dfl_end(z))) goto close;/'
+mutant "save: rows marked Sub, not filtered" gfx/imgsave.c 's/		\*o++ = 0;/		*o++ = 1;/'
+mutant "save: A4 taken"                     gfx/imgsave.c 's/if (si.format != MV_FMT_RGB565 \&\& si.format != MV_FMT_ARGB4444) return MV_EINVAL;/if (si.format == MV_FMT_CLUT8) return MV_EINVAL;/'
 echo "o7img: $n mutations of the images caught"

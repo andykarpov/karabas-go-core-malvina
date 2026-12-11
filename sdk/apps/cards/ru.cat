@@ -1,0 +1,83 @@
+# Malvina OS: solitaire texts in "ru" (tools/catcheck.py --update; over each line its English)
+# Solitaire
+0 Косынка
+# Shuffling the deck…
+1 Тасую колоду…
+# %s · moves %ld · %s
+20 %s · ходов %ld · %s
+# Draw one
+21 Сдача по одной
+# Draw three
+22 Сдача по три
+# Solved!
+30 Пасьянс сошёлся!
+# New game
+32 Новая игра
+# \s· a new record!
+34 \s· новый рекорд!
+# \s· best time %s
+35 \s· лучшее время %s
+# %ld move
+36 %ld ход
+# %ld moves
+37 %ld хода
+# %ld moves
+38 %ld ходов
+# Game
+40 Игра
+# New
+41 Новая
+# Undo
+42 Отменить ход
+# Draw one
+43 Сдавать по одной
+# Draw three
+44 Сдавать по три
+# Records…
+45 Рекорды…
+# Sound
+46 Звук
+# Close
+47 Закрыть
+# Help
+48 Справка
+# About
+49 О программе
+# Records
+50 Рекорды
+# Reset
+51 Сбросить
+# Close
+52 Закрыть
+# About
+53 О программе
+# Klondike, by one or by three
+54 «Косынка», сдача по одной или по три
+# The cards: «Atlasnye», Dmitry Fomin (CC0)
+55 Карты: «Атласная» колода, Дмитрий Фомин (CC0)
+# January
+60 января
+# February
+61 февраля
+# March
+62 марта
+# April
+63 апреля
+# May
+64 мая
+# June
+65 июня
+# July
+66 июля
+# August
+67 августа
+# September
+68 сентября
+# October
+69 октября
+# November
+70 ноября
+# December
+71 декабря
+# %d %s
+72 %d %s

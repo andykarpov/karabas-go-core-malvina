@@ -11,7 +11,8 @@ T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
 export MTOOLS_SKIP_CHECK=1
 cp "$IMG" "$T/base.img"
-for k in $(seq 7 40); do mcopy -o -i "$T/base.img" "$CLOCK" "::Programs/Clock$k.mvx"; done
+for k in $(seq 6 40); do   # 6: the o6apps image has its Clock6 in Games (Б1.9)
+ mcopy -o -i "$T/base.img" "$CLOCK" "::Programs/Clock$k.mvx"; done
 { echo '# the programs pinned in the Dock, in order (wm writes it)'; for k in $(seq 17 26); do echo "pin = /disk/Programs/Clock$k.mvx"; done; } > "$T/dock.cfg"
 mmd -i "$T/base.img" ::System/Settings 2>/dev/null || true
 mcopy -o -i "$T/base.img" "$T/dock.cfg" ::System/Settings/dock.cfg

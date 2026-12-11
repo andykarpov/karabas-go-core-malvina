@@ -11,6 +11,7 @@ enum {
 	WM_OPEN = 1, WM_CLOSE, WM_SURFACE, WM_UPDATE, WM_MOVE, WM_RESIZE, WM_SHOW, WM_TITLE, WM_RECT,
 	WM_ALPHA, WM_PALETTE, WM_SCREEN, WM_QUIT, WM_CURSOR, WM_CURSOR_IMG, WM_SPR_GET, WM_SPR_FREE, WM_SPR_SET,
 	WM_DESK, WM_MENU, WM_MENU_STATE, WM_POPUP, WM_CLIP_PUT, WM_CLIP_GET, WM_OPENS, WM_APP_OPEN, WM_BOOT,
+	WM_GRAB, WM_WIN_AT,             /* Б1.7 (OS-API 73) */
 };
 struct wm_req {
 	struct mv_msg m;                /* type = WM_* */
@@ -22,7 +23,8 @@ struct wm_req {
 	int32_t c, d;                   /* SPR_SET: show */
 	const void *p;                  /* OPEN: struct mv_win_new; TITLE: the title; PALETTE: the colours;
 	                                 * CURSOR_IMG, SPR_SET: the surface */
-	void *out, *out2;               /* RECT: content, outer; SCREEN: struct mv_screen_info */
+	void *out, *out2;               /* RECT: content, outer; SCREEN: struct mv_screen_info; GRAB: -, the rectangle;
+	                                 * WIN_AT: the rectangle, the name (c: its size) */
 };
 int32_t __mv_wm_start(void);            /* the window server task; 0 or MV_E* */
 mv_err_t __mv_wm_quit(int32_t keep);

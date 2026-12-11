@@ -2,7 +2,9 @@
  * sign (lit), its items grey while their programs are not on the disk; "Программы" in its place lists the
  * programs of /disk/Programs by their MVX2 names, sorted, with their icons halved twice (16 x 16), not a
  * file that is not MVX2, not a directory; a grey item does nothing; a program chosen starts (its window
- * comes), the menu closed; the memory back. Frames: ../o6menu/menucheck6.py (sys). */
+ * comes), the menu closed; the memory back. Б1.9: a directory of /disk/Programs (Games) is a submenu "Игры" first
+ * in "Программы", with a folder; its programs a level down; a directory in it is not read; an empty one not shown;
+ * ← back up a level, its item lit. Frames: ../o6menu/menucheck6.py (sys). */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -90,9 +92,13 @@ int32_t k_init_task(void *arg)
 	item(1, MV_MENU_OFF, 1, "О Malvina", 0);
 	item(1, MV_MENU_SEP, 0, 0, 0);
 	item(1, MV_MENU_SUB, 0, "Программы", 0);
+	item(2, MV_MENU_SUB, 0, "Tools", "FOLDER");   /* the directories by their names (Latin first), not the empty Dir.mvx */
+	item(3, 0, 101, "Рисовалка", "Paint.mvx");
+	item(2, MV_MENU_SUB, 0, "Игры", "FOLDER");
+	item(3, 0, 104, "Часы", "Clock.mvx");
 	item(2, 0, 100, "Рисовалка", "Paint.mvx");
-	item(2, 0, 101, "Терминал", "Terminal.mvx");
-	item(2, 0, 102, "Часы", "Clock.mvx");
+	item(2, 0, 102, "Терминал", "Terminal.mvx");
+	item(2, 0, 103, "Часы", "Clock.mvx");
 	item(1, MV_MENU_OFF, 2, "Все программы…", 0);
 	item(1, MV_MENU_SEP, 0, 0, 0);
 	item(1, MV_MENU_OFF, 3, "Файлы", 0);
@@ -101,7 +107,7 @@ int32_t k_init_task(void *arg)
 
 	click(16, 12);
 	check("a click on the sign: a menu under it, 144 high (5 rows, 2 lines)", menu_on() && __mv_wm_hw[0].x == 0 && __mv_wm_hw[0].y == 23 && __mv_wm_hw[0].h == 144, 1);
-	say("cost: the menu at the sign built (the disk read, 3 programs): %lu us\n", (unsigned long)__mv_wm_sys_us);
+	say("cost: the menu at the sign built (the disk read, 5 programs, 3 directories + one in one): %lu us\n", (unsigned long)__mv_wm_sys_us);
 	point(60, row(48), 0);
 	say("MENUSHOT t1 sys -1 2 0\n");        /* the frame, sys, the submenu's item, the row lit, the top row */
 	say("EMU SHOTS 1 t1\n");
@@ -109,11 +115,24 @@ int32_t k_init_task(void *arg)
 	click(60, row(104));
 	check("  \"Файлы\" (grey: no Files.mvx) clicked: still open, nothing started", menu_on() && __mv_wm_sys_started == 0, 1);
 	click(60, row(48));
-	check("  \"Программы\": 3 programs in its place (not Broken.mvx, Dir.mvx, readme.txt): 112 high", menu_on() && __mv_wm_hw[0].h == 112, 1);
-	point(60, row(72), 0);
-	say("MENUSHOT t2 sys 2 3 0\n");
+	check("  \"Программы\": Tools, \"Игры\" + 3 programs in its place (not Broken.mvx, Dir.mvx, readme.txt): 160 high", menu_on() && __mv_wm_hw[0].h == 160, 1);
+	point(60, row(96), 0);
+	say("MENUSHOT t2 sys 2 4 0\n");
 	say("EMU SHOTS 1 t2\n");
 	quiet(100);
+	click(60, row(72));
+	check("  \"Игры\": its one program in its place (not Deep/Paint.mvx): 64 high", menu_on() && __mv_wm_hw[0].h == 64, 1);
+	point(60, row(48), 0);
+	say("MENUSHOT t3 sys 5 2 0\n");
+	say("EMU SHOTS 1 t3\n");
+	quiet(100);
+	keys("80 80u");
+	check("  ←: back to \"Программы\" (160 high)", menu_on() && __mv_wm_hw[0].h == 160, 1);
+	say("MENUSHOT t4 sys 2 3 0\n");          /* "Игры" lit */
+	say("EMU SHOTS 1 t4\n");
+	quiet(100);
+	keys("80 80u");
+	check("  ← again: the menu (144 high)", menu_on() && __mv_wm_hw[0].h == 144, 1);
 	click(16, 12);
 	check("  the sign clicked again: closed", menu_on(), 0);
 	click(16, 12);
@@ -133,13 +152,13 @@ int32_t k_init_task(void *arg)
 	mv_close(in); mv_close(out);
 	click(16, 12);
 	click(60, row(48));
-	check("Clock2.mvx copied in: read again, 4 programs (136 high)", __mv_wm_sys_reads == 2 && menu_on() && __mv_wm_hw[0].h == 136, 1);
+	check("Clock2.mvx copied in: read again, 2 directories + 4 programs (184 high)", __mv_wm_sys_reads == 2 && menu_on() && __mv_wm_hw[0].h == 184, 1);
 	keys("41 41u");
 
 	/* a program chosen: started detached, its window comes; the menu closed */
 	click(16, 12);
 	click(60, row(48));
-	click(60, row(48));                     /* "Рисовалка" */
+	click(60, row(96));                     /* "Рисовалка" */
 	check("\"Рисовалка\" chosen: the menu closed", menu_on(), 0);
 	int ok = 0;
 	for (int k = 0; k < 300 && !ok; k++) { quiet(10); ok = window_at(120, 330); }
@@ -149,6 +168,31 @@ int32_t k_init_task(void *arg)
 		for (int k = 0; k < 300 && __mv_alive(__mv_wm_sys_last); k++) quiet(10);
 	}
 	check("  it ends when killed", __mv_wm_sys_last > 0 && !__mv_alive(__mv_wm_sys_last), 1);
+
+	/* Б1.9: a program of "Игры" chosen by the keys: → opens the submenu, Enter starts it; twice (the first start of a
+	 * program leaves the server's records of it: the memory compared after the second) */
+	quiet(300);                             /* Paint's memory freed */
+	struct mv_mem_info m2 = mem();
+	for (int pass = 0; pass < 2; pass++) {
+		if (pass) { quiet(200); m2 = mem(); }
+		click(16, 12);
+		keys("81 81u 79 79u");          /* down to "Программы" (the first on), → */
+		keys("81 81u 79 79u");          /* Tools lit first: down to "Игры", → */
+		check("  the keys: \"Игры\" in its place (64 high)", menu_on() && __mv_wm_hw[0].h == 64, 1);
+		int was = __mv_wm_sys_started;
+		keys("40 40u");
+		ok = 0;
+		for (int k = 0; k < 300 && !ok; k++) { quiet(10); ok = __mv_wm_sys_started == was + 1 && __mv_wm_sys_last > 0; }
+		check("  Enter: Games/Clock.mvx started, the menu closed", ok && !menu_on(), 1);
+		quiet(1500);                    /* its window up: killed when it runs */
+		if (__mv_wm_sys_last > 0) {
+			mv_task_kill(__mv_wm_sys_last);
+			for (int k = 0; k < 300 && __mv_alive(__mv_wm_sys_last); k++) quiet(10);
+		}
+		check("  it ends when killed", __mv_wm_sys_last > 0 && !__mv_alive(__mv_wm_sys_last), 1);
+	}
+	quiet(200);
+	check("  the second time: the memory back (SRAM)", mem().sram_free, m2.sram_free);
 	say("O6SYS END %d WRONG\n", bad);
 	__mv_wm_quit(0);
 	__mv_fs_quit();

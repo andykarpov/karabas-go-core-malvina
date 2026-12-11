@@ -640,7 +640,6 @@ int32_t mv_text_fit(mv_font_t *f, const char *utf8, int32_t bytes, int32_t width
 }
 
 /* ---------------------------------------------------------------- images: image.c (О7.3); saving later */
-mv_err_t mv_image_save(mv_surface_t *s, const char *path) { (void)s; (void)path; return MV_ENOSYS; }
 
 void __mv_surface_white(mv_surface_t *s)        /* image.c: a loading picture starts white (OS-API 65) */
 {
