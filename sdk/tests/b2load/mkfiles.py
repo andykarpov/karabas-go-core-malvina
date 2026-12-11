@@ -4,7 +4,8 @@
 long.mod  4 channels, mkmod.py seed 11, 6 patterns (about 40 s)
 long.wav  22050 Hz stereo 16 bit, 40 s (a saw and a square: never silent)
 long.mid  SMF 0, 120 bpm, a note on / off every 1/8 (125 ms) for 40 s on channel 0
-big.bin   1 MB for the disk load (another program reading it again and again)"""
+big.bin   1 MB for the disk load (another program reading it again and again)
+pic.jpg   docs/sketches/o7-media.png as a JPEG (View decodes it: the "apps" phase)"""
 import os
 import struct
 import subprocess
@@ -47,6 +48,9 @@ def main():
     subprocess.check_call([sys.executable, mkmod, os.path.join(d, 'long.mod'), '4', '11', '6'])
     wav(os.path.join(d, 'long.wav'))
     open(os.path.join(d, 'long.mid'), 'wb').write(midi())
+    from PIL import Image
+    Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../docs/sketches/o7-media.png')).convert('RGB').save(
+        os.path.join(d, 'pic.jpg'), quality=85)
     open(os.path.join(d, 'big.bin'), 'wb').write(bytes((i * 7) & 255 for i in range(1 << 20)))
 
 

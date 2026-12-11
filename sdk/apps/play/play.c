@@ -434,11 +434,19 @@ static void midi_run(void)              /* the events due now */
 	}
 }
 
-static void midi_poll(void) { if (kind == K_MID && st == ST_PLAY) midi_run(); }   /* between the drawing's steps: a tick is
-                                         * ~60 ms, the events would be that late */
 
 static void mod_info(long pos, long row);
 /* ---------------------------------------------------------------- the playing, common */
+/* Б2.2: the stream filled and the MIDI events sent by a task of their own at MV_PRI_AUDIO - 2 (over wm and fs): the
+ * window's loop at MV_PRI_NORMAL got ~10 % of the CPU while other programs started (wm 40-70 %), a MOD needs ~21 %:
+ * the voice ran dry, the MOD slowed, the MIDI was late (the board 12-09, tests/b2load "apps"). The playing's state is
+ * changed under L (nested: set_state -> seek); the drawing reads it without (a torn value only draws once wrong). */
+static mv_sem_t *L;
+static mv_tid_t feeder;
+static uint32_t feed_mask;
+static volatile int feed_quit;
+static void lock(void) { if (L) mv_sem_obtain(L, MV_FOREVER); }
+static void unlock(void) { if (L) mv_sem_release(L); }
 static uint32_t pos_ms(void)
 {
 	if (kind == K_MID) return midi_pos();
@@ -449,6 +457,7 @@ static uint32_t pos_ms(void)
 }
 static void close_file(void)
 {
+	lock();
 	if (s) { mv_snd_drop(s); mv_snd_close(s); s = 0; }
 	if (W.fd >= 0) { mv_close(W.fd); W.fd = -1; }
 	if (kind == K_MID && st == ST_PLAY) midi_quiet();
@@ -459,8 +468,11 @@ static void close_file(void)
 	name[0] = info[0] = 0;
 	memset(lvl, 0, sizeof lvl);
 	nsnap = 0;
+	unlock();
 }
-static void seek(uint32_t ms)
+static void seek_(uint32_t ms);
+static void seek(uint32_t ms) { lock(); seek_(ms); unlock(); }
+static void seek_(uint32_t ms)
 {
 	if (ms > dur_ms) ms = dur_ms;
 	if (kind == K_MID) {
@@ -491,7 +503,7 @@ static void seek(uint32_t ms)
 	base = f;
 	played0 = mv_snd_played(s);
 }
-static void fill(void)
+static void feed(void)                  /* the feeder's (or, without it, the window's under L) */
 {
 	if (st != ST_PLAY) return;
 	if (stats_file) {
@@ -505,14 +517,41 @@ static void fill(void)
 	else if (kind == K_MOD) mod_fill();
 	else if (kind == K_MID) midi_run();
 }
-static int at_end(void)
+static void fill(void)                  /* the window's: the feeder woken at once (a start, a seek) */
+{
+	if (feeder) mv_signal(feeder, feed_mask);
+	else { lock(); feed(); unlock(); }
+}
+static int32_t feeder_main(void *arg)
+{
+	(void)arg;
+	int32_t bit = mv_signal_alloc();
+	feed_mask = bit >= 0 ? 1u << bit : 0;
+	while (!feed_quit) {
+		lock();
+		feed();
+		uint32_t to = st == ST_PLAY ? 20000 : 200000;   /* a 1024 frames' chunk is 21-43 ms */
+		if (st == ST_PLAY && kind == K_MID && at_ev < nev) {   /* till the next event */
+			uint64_t now = mv_time_us() - t0, due = ev[at_ev].t;
+			to = due <= now ? 0 : due - now < to ? (uint32_t)(due - now) : to;
+		}
+		unlock();
+		if (to) mv_wait(feed_mask, to);
+	}
+	return 0;
+}
+static int at_end_(void);
+static int at_end(void) { lock(); int r = at_end_(); unlock(); return r; }
+static int at_end_(void)
 {
 	if (kind == K_MID) return at_ev >= nev && midi_pos() >= dur_ms;
 	if (kind == K_WAV) return W.done >= W.len && s && mv_snd_space(s) >= (int32_t)BUFN - 1;
 	if (kind == K_MOD) return mixed >= mod_len && s && mv_snd_space(s) >= (int32_t)BUFN - 1;
 	return 0;
 }
-static void set_state(int n)
+static void set_state_(int n);
+static void set_state(int n) { lock(); set_state_(n); unlock(); }
+static void set_state_(int n)
 {
 	if (kind == K_NONE || err) n = ST_STOP;
 	if (kind == K_MID) {
@@ -664,7 +703,6 @@ static void draw_meters(int all)        /* all: the labels too, every bar drawn 
 	for (int k = 0; k < n; k++) {
 		uint32_t v = kind == K_MOD ? (sn && st == ST_PLAY ? sn->lv[k] * 100u / 64 : 0) : lvl[k] * 100u / 127;
 		meter_bar(k, v > 100 ? 100 : v);
-		midi_poll();
 		if (all) {
 			char l[4];
 			int32_t x = 18 + k * (bw + gap);
@@ -679,14 +717,12 @@ static void draw_times(void)
 	uint32_t p = pos_ms();
 	int32_t sv = (int32_t)(dur_ms ? (uint64_t)p * 1000 / dur_ms : 0);
 	if (!seek_pending && sv != shown_sv) mv_ui_set(u, S_POS, sv);
-	midi_poll();
 	shown_sv = sv;
 	if (p / 1000 == shown_pos) return;      /* the times as they are */
 	tstr(a, sizeof a, p);
 	tstr(b, sizeof b, dur_ms);
 	int32_t y = yy();
 	boxed(0, y, 45, 18, r12, 16, 13, a, C_DIM);
-	midi_poll();
 	boxed(CW - 45, y, 45, 18, r12, -16, 13, b, C_DIM);
 	shown_pos = p / 1000;
 }
@@ -832,10 +868,12 @@ static void show(int32_t k)             /* the folder's file k: played from its 
 		snprintf(name, sizeof name, "%s", names[cur]);
 		snprintf(info, sizeof info, "%s", T(20, "Loading…"));
 		redraw();
+		lock();
 		err = open_kind(path, kind);
 		if (err) set_height(CH_WAV);    /* not played: no meters */
 		if (vol != 256 && s) mv_snd_volume(s, vol, vol);
 		base = 0; played0 = s ? mv_snd_played(s) : 0;
+		unlock();
 	}
 	seek_pending = 0;
 	buttons();
@@ -892,7 +930,6 @@ static void about(void)
 	struct mv_event e = { .size = sizeof e };
 	struct mv_ui_act a = { .size = sizeof a };
 	for (;;) {
-		fill();                                 /* the sound goes on under the box */
 		int got = mv_event(&e, st == ST_PLAY ? 20000 : du ? mv_ui_timeout(du) : MV_FOREVER) == 1;
 		if (got && e.win != d) {
 			if (e.type == MV_EV_CLOSE && e.win == w) break;
@@ -965,24 +1002,23 @@ int main(int argc, char **argv)
 	mv_win_menu(w, menu, NMENU);
 	mv_win_opens(w, 1);
 	buttons();
+	L = mv_sem_create();
+	{
+		struct mv_spawn sp = { sizeof sp, feeder_main, 0, 4096, MV_PRI_AUDIO - 2, { 0 }, "Play feeder" };
+		mv_tid_t f = L ? mv_task_spawn(&sp) : -1;
+		feeder = f > 0 ? f : 0;
+	}
 	if (argc > 1) open_path(argv[1]);
 	else redraw();
 	struct mv_event e = { .size = sizeof e };
 	uint64_t last_tick = 0;
 	for (;;) {
 		uint32_t to = MV_FOREVER;
-		if (st == ST_PLAY) {
-			to = 20000;                     /* the stream filled, the MIDI events due */
-			if (kind == K_MID && at_ev < nev) {
-				uint64_t now = mv_time_us() - t0, due = ev[at_ev].t;
-				to = due <= now ? 0 : due - now < 20000 ? (uint32_t)(due - now) : 20000;
-			}
-		}
+		if (st == ST_PLAY) to = 100000;      /* the times, the meters (the feeder fills) */
 		if (seek_pending) to = to < 50000 ? to : 50000;
 		uint32_t ut = mv_ui_timeout(u);
 		if (ut < to) to = ut;
 		int got = mv_event(&e, to) == 1;
-		fill();
 		uint64_t now = mv_time_us();
 		if (st == ST_PLAY && now - last_tick >= 100000) { last_tick = now; tick(); }
 		struct mv_ui_act a = { .size = sizeof a };
@@ -1053,6 +1089,16 @@ do_seek:
 		mv_win_update(w, 0);
 	}
 out:
+	if (feeder) {                           /* its end first: then nobody plays */
+		feed_quit = 1;
+		mv_signal(feeder, feed_mask);
+		for (int k = 0; k < 200; k++) {
+			struct mv_task_info ti = { .size = sizeof ti };
+			if (mv_task_info(feeder, &ti) || ti.state == MV_TASK_DONE) break;
+			mv_sleep_us(5000);
+		}
+		feeder = 0;
+	}
 	close_file();
 	list_free();
 	mv_ui_free(u);

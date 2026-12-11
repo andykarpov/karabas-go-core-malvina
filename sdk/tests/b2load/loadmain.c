@@ -1,9 +1,11 @@
-/* Б2.1 b2load: the measurement of the sound under load (no checks of numbers: a table). Play.mvx (PLAY_STATS) plays
+/* Б2.1 b2load: the measurement of the sound under load (a table) and, since Б2.2, its bounds checked. Play.mvx (PLAY_STATS) plays
  * /disk/Snd/long.mod, long.wav, long.mid (tests/b2load/mkfiles.py) in turn; each through the phases of 5 s:
  *   idle   nothing else;
  *   cpu    a task of this process at MV_PRI_NORMAL spinning (as a picture's decoding, a long computation);
  *   drag   the player's window dragged round by its title (wm: the move, the frames);
  *   disk   a task of this process reading /disk/big.bin (1 MB) again and again (fs: one task for all);
+ *   apps   other programs started one after another, each taking the focus (the player in the background, as on the
+ *          board 12-09): View on a JPEG, Paint, Notepad, Calculator, Monitor; ended after;
  * and a probe task at MV_PRI_AUDIO sleeping 1 ms again and again: its longest oversleep (the latency an audio task
  * would see). A line a phase: "B2 kind phase fills empty minq_ms gap_ms late_ms mix_max_us mix_avg_us probe_us lag_ms"
  * (lag: how much less was played than the phase's time: the music that slower). */
@@ -92,6 +94,31 @@ static mv_tid_t task(int32_t (*f)(void *), int pri, const char *name)
 	return mv_task_spawn(&sp);
 }
 
+static struct { uint32_t id; uint64_t us; } cs[48];
+static int ncs;
+static void cpu_snap(void)              /* every task's CPU now */
+{
+	uint32_t ids[48];
+	int32_t n = mv_task_list(ids, 48);
+	ncs = 0;
+	for (int k = 0; k < n && k < 48; k++) {
+		struct mv_task_info ti = { .size = sizeof ti };
+		if (mv_task_info((mv_tid_t)ids[k], &ti) == 0) { cs[ncs].id = ids[k]; cs[ncs].us = ti.cpu_us; ncs++; }
+	}
+}
+static void cpu_report(const char *kind, uint64_t ms)   /* the tasks that took over 5 % of the phase since cpu_snap */
+{
+	uint32_t ids[48];
+	int32_t n = mv_task_list(ids, 48);
+	for (int k = 0; k < n && k < 48; k++) {
+		struct mv_task_info ti = { .size = sizeof ti };
+		if (mv_task_info((mv_tid_t)ids[k], &ti)) continue;
+		uint64_t was = 0;
+		for (int j = 0; j < ncs; j++) if (cs[j].id == ids[k]) was = cs[j].us;
+		uint64_t d = ti.cpu_us - was;
+		if (d * 20 > ms * 1000) say("B2CPU %-4s %-24s pri %4d  %6lu ms %3lu %%\n", kind, ti.name, ti.priority, (unsigned long)(d / 1000), (unsigned long)(d / 10 / ms));
+	}
+}
 static char sb[8192];
 static void phase_report(const char *kind, const char *ph, uint64_t from_ms, uint64_t to_ms)
 {
@@ -119,6 +146,11 @@ static void phase_report(const char *kind, const char *ph, uint64_t from_ms, uin
 	}
 	say("B2 %-4s %-4s %6lu %5lu %6ld %6lu %6lu %8lu %8lu %8lu %6ld\n", kind, ph, fills, empty, minq, gap, late, mmax,
 	    mn ? msum / mn : 0, (unsigned long)probe_max, lag);
+	char w[80];                             /* Б2.2: the bounds (the feeder at MV_PRI_AUDIO - 2) */
+	snprintf(w, sizeof w, "%s %s: the voice never empty", kind, ph);
+	check(w, (long)empty, 0);
+	snprintf(w, sizeof w, "%s %s: queued >= 200 ms, MIDI late <= 50 ms, lag <= 100 ms", kind, ph);
+	check(w, (minq < 0 || minq >= 200) && late <= 50 && lag <= 100 && fills > 0, 1);
 }
 
 static void run_kind(const char *kind, const char *file)
@@ -135,8 +167,8 @@ static void run_kind(const char *kind, const char *file)
 	check(w, came, 1);
 	if (!came) { if (app > 0) mv_task_kill(app); return; }
 	quiet(2000);                            /* its start: loaded, playing */
-	static const char *const ph[] = { "idle", "cpu", "drag", "disk" };
-	for (int p = 0; p < 4; p++) {
+	static const char *const ph[] = { "idle", "cpu", "drag", "disk", "apps" };
+	for (int p = 0; p < 5; p++) {
 		uint64_t a = mv_time_us() / 1000;
 		probe_max = 0;
 		if (p == 1) { spin_on = 1; task(spinner, MV_PRI_NORMAL, "spin"); }
@@ -151,6 +183,23 @@ static void run_kind(const char *kind, const char *file)
 				quiet(40);
 			}
 			point(x0, y0, 0);
+		} else if (p == 4) {            /* one after another, 1.2 s each */
+			static const char *const pr[][2] = { { "View.mvx", "/disk/Snd/pic.jpg" }, { "Paint.mvx", 0 }, { "Notepad.mvx", 0 },
+			                                     { "Calc.mvx", 0 }, { "Monitor.mvx", 0 } };
+			mv_tid_t got[5];
+			cpu_snap();
+			uint64_t c0 = mv_time_us();
+			for (int k = 0; k < 5; k++) {
+				char path[64];
+				snprintf(path, sizeof path, "/disk/Programs/%s", pr[k][0]);
+				const char *a2[] = { pr[k][0], pr[k][1], 0 };
+				struct mv_exec y = { sizeof y, path, a2, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+				got[k] = mv_exec(&y);
+				quiet(1200);
+			}
+			cpu_report(kind, (mv_time_us() - c0) / 1000);
+			for (int k = 0; k < 5; k++) if (got[k] > 0) mv_task_kill(got[k]);
+			quiet(500);
 		} else quiet(5000);
 		spin_on = 0; read_on = 0;
 		quiet(1100);                    /* the last second's line written */
