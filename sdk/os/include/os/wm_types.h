@@ -89,6 +89,9 @@ struct mv_screen_info {
 	mv_rect_t work;                 /* the screen without the panel */
 };
 
+/* Б1.7 (OS-API 73) mv_screen_grab */
+#define MV_GRAB_CURSOR  0x0001          /* the pointer too (else left out) */
+
 /* О4.7 menus (OS-API 50): a window's menu shown in the top bar while it (or, having none, the last focused
  * window of its process with one) is focused; context menus by mv_menu_popup. The server copies them. */
 #define MV_MENU_SEP     0x0001          /* a line (text ignored) */

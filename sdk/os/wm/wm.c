@@ -1180,6 +1180,7 @@ static int32_t restore(int i)
 static void pin_start(int q);
 static int run_path(const char *p, const char *arg);
 static int sys_have(const char *p);
+static int shot_key(void);
 static int32_t app_send(const char *path, const char *arg);
 static void app_open(const char *path, const char *arg);
 static void desk_press(void);
@@ -1261,6 +1262,8 @@ static int32_t do_open(const struct mv_win_new *n, const char *title, mv_tid_t p
 /* copies of what the caller gave, read inside mv_forbid while it is alive */
 struct copy { struct mv_win_new n; char text[64]; mv_color_t pal[256]; mv_rect_t r; int has_r; char path[256], arg[256]; int has_arg; };
 
+static int32_t grab_screen(const struct wm_req *q, const struct copy *c, mv_tid_t proc, mv_tid_t t);
+static int32_t serve_win_at(const struct wm_req *q, mv_tid_t proc, mv_tid_t t);
 static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t)
 {
 	if (q->m.type == WM_OPEN) return do_open(&c->n, c->text, proc, t);
@@ -1277,6 +1280,8 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 	if (q->m.type == WM_BOOT) return boot_step(q->a);
 	if (q->m.type == WM_CLIP_PUT || q->m.type == WM_CLIP_GET) return serve_clip(q, t);
 	if (q->m.type == WM_APP_OPEN) return app_send(c->path, c->has_arg ? c->arg : 0);
+	if (q->m.type == WM_GRAB) return grab_screen(q, c, proc, t);
+	if (q->m.type == WM_WIN_AT) return serve_win_at(q, proc, t);
 	if (q->m.type == WM_SCREEN) {
 		uint32_t sf = 0;
 		for (int k = 1; k < 4; k++) sf += !spr_owner[k];
@@ -1623,7 +1628,7 @@ static void key_text(const struct mitem *it, char *s)   /* "Ctrl+Shift+Z" */
 	static const struct { uint8_t k; char n[6]; } nm[] = {
 		{ 0x28, "Enter" }, { 0x29, "Esc" }, { 0x2A, "BkSp" }, { 0x2B, "Tab" }, { 0x2C, "Space" }, { 0x2D, "-" },
 		{ 0x2E, "=" }, { 0x2F, "[" }, { 0x30, "]" }, { 0x33, ";" }, { 0x34, "'" }, { 0x36, "," }, { 0x37, "." },
-		{ 0x38, "/" }, { 0x49, "Ins" }, { 0x4A, "Home" }, { 0x4B, "PgUp" }, { 0x4C, "Del" }, { 0x4D, "End" }, { 0x4E, "PgDn" },
+		{ 0x38, "/" }, { 0x46, "PrtSc" }, { 0x49, "Ins" }, { 0x4A, "Home" }, { 0x4B, "PgUp" }, { 0x4C, "Del" }, { 0x4D, "End" }, { 0x4E, "PgDn" },
 		{ 0x4F, "Right" }, { 0x50, "Left" }, { 0x51, "Down" }, { 0x52, "Up" },   /* words: the font's arrows are too small */
 		{ 0x56, "\xE2\x88\x92" }, { 0x57, "+" } };   /* the keypad's − and + (О7.3 «Просмотр»: Крупнее, Мельче) */
 	int n = 0;
@@ -2194,13 +2199,14 @@ static char sys_run_path[RUNS][48];     /* the tasks' paths (a ring: a task copi
 static const char *sys_run_arg[RUNS];   /* 0 or sys_run_buf[k] */
 static char sys_run_buf[RUNS][256];
 static volatile mv_tid_t sys_run_tid[RUNS];   /* -1: starting, then the process (0: it did not start) */
+const char *const *__mv_wm_run_env;     /* Б1.7: the tests' environment for the programs the server starts (wm has none) */
 static int32_t sys_run(void *arg)
 {
 	int k = (int)(intptr_t)arg;
 	char p[48];
 	memcpy(p, sys_run_path[k], sizeof p);
 	const char *av[3] = { p, sys_run_arg[k], 0 };
-	struct mv_exec x = { sizeof x, p, av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+	struct mv_exec x = { sizeof x, p, av, __mv_wm_run_env, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 	int32_t r = mv_exec(&x);
 	if (r > 0) { __mv_wm_sys_last = r; __mv_wm_sys_arg = sys_run_arg[k]; }
 	sys_run_tid[k] = r > 0 ? r : 0;
@@ -2813,6 +2819,7 @@ static void key_event(uint16_t v)
 	}
 	if (k == 0x39 && !up && __mv_wm_keysw() != MV_KEYSW_CAPS) mods ^= MV_MOD_CAPS;
 	keymap_chord(k, up);
+	if (k == 0x46 && !up && desk_on && shot_key()) { eaten[k >> 3] |= (uint8_t)(1u << (k & 7)); return; }   /* Б1.7: PrtSc */
 	if (sw_key(k, up)) return;      /* О4.7: Alt+Tab */
 	if (up && (eaten[k >> 3] >> (k & 7) & 1)) { eaten[k >> 3] &= (uint8_t)~(1u << (k & 7)); return; }   /* О4.7: a key the menus took */
 	if (!up && k < 0xE0) {          /* the modifiers go on */
@@ -3144,6 +3151,7 @@ static int32_t wm_main(void *arg)
 					}
 					c.has_r = q.m.type == WM_UPDATE && q.p;
 					if (c.has_r) c.r = *(const mv_rect_t *)q.p;
+					if (q.m.type == WM_GRAB) { c.has_r = q.out2 != 0; if (c.has_r) c.r = *(const mv_rect_t *)q.out2; }
 				} else r = 0;
 			}
 			mv_permit();
@@ -3177,6 +3185,163 @@ int32_t __mv_wm_start(void)
 	while (!wm_port && __mv_alive(t)) mv_sleep_us(1000);
 	if (wm_port) __mv_locale_load();        /* О6.3: the keymaps' files, locale.cfg (in the caller's task: dos calls) */
 	return wm_port ? 0 : MV_ENOMEM;
+}
+
+/* ---------------------------------------------------------------- Б1.7 the screen as shown (OS-API 73) */
+/* mv_screen_grab: there is no picture of the screen in memory (the compositor mixes the layers as it sends
+ * them), so the server draws one as it bakes the desktop: the desktop drawn (the bar, the Dock), the windows
+ * bottom first with their shadows (the hardware's strength; shadows stack, as baked), the menu layer, the
+ * pointer if asked; a window of the caller is left out (its program hides nothing to take a picture). An
+ * opaque RGB565 window is copied, an opaque ARGB4444 one blended (the blitter's BLEND = the hardware's mix);
+ * another alpha mixed by the CPU a row at a time through SRAM (two surfaces may be in different banks);
+ * CLUT8 (wm keeps no palette yet) grey by its index. Sprites 1 .. 3 (full-screen programs) are not drawn. */
+static void grab_mix(mv_surface_t *g, const struct win *w, mv_surface_t *src, int32_t x0, int32_t y0, int32_t x1, int32_t y1)
+{
+	static uint16_t drow[SW], srow[SW];
+	uint32_t a = w->alpha + (w->alpha >> 7);   /* A(ALPHA), 0 .. 256 */
+	for (int32_t y = y0; y < y1; y++) {
+		int32_t n = x1 - x0;
+		mv_get(g, &(mv_rect_t){ (int16_t)x0, (int16_t)y, (int16_t)n, 1 }, drow, SW * 2);
+		mv_get(src, &(mv_rect_t){ (int16_t)(x0 - w->x), (int16_t)(y - w->y), (int16_t)n, 1 }, srow, SW * 2);
+		const uint8_t *s8 = (const uint8_t *)srow;
+		for (int32_t i = 0; i < n; i++) {
+			uint32_t d = drow[i], sr, sg, sb, al = a;
+			if (w->format == MV_FMT_CLUT8) { sr = sg = sb = s8[i]; }
+			else if (w->format == MV_FMT_ARGB4444) {
+				uint32_t v = srow[i];
+				sr = (v >> 8 & 15) * 17; sg = (v >> 4 & 15) * 17; sb = (v & 15) * 17;
+				al = (a * ((v >> 12) * 17)) >> 8;
+				al += al >> 7;
+			} else {
+				uint32_t v = srow[i];
+				sr = (v >> 11) << 3 | (v >> 13); sg = (v >> 5 & 63) << 2 | (v >> 9 & 3); sb = (v & 31) << 3 | (v >> 2 & 7);
+			}
+			uint32_t dr = (d >> 11) << 3 | (d >> 13), dg = (d >> 5 & 63) << 2 | (d >> 9 & 3), db = (d & 31) << 3 | (d >> 2 & 7);
+			dr = (sr * al + dr * (256 - al)) >> 8; dg = (sg * al + dg * (256 - al)) >> 8; db = (sb * al + db * (256 - al)) >> 8;
+			drow[i] = (uint16_t)((dr >> 3) << 11 | (dg >> 2) << 5 | db >> 3);
+		}
+		mv_put(g, x0, y, drow, (uint32_t)n, 1, SW * 2, MV_FMT_RGB565);
+	}
+}
+static void grab_win(mv_surface_t *g, const struct win *w, mv_surface_t *src, const struct brect *r)
+{
+	if (w->flags & MV_WIN_SHADOW) bake_shadow(g, w, r);
+	int32_t x0 = w->x > r->x0 ? w->x : r->x0, y0 = w->y > r->y0 ? w->y : r->y0;
+	int32_t x1 = w->x + w->w < r->x1 ? w->x + w->w : r->x1, y1 = w->y + w->h < r->y1 ? w->y + w->h : r->y1;
+	if (x1 <= x0 || y1 <= y0) return;
+	mv_rect_t from = { (int16_t)(x0 - w->x), (int16_t)(y0 - w->y), (int16_t)(x1 - x0), (int16_t)(y1 - y0) };
+	if (w->alpha >= 255 && w->format == MV_FMT_RGB565) mv_copy(g, x0, y0, src, &from);
+	else if (w->alpha >= 255 && w->format == MV_FMT_ARGB4444) mv_blend(g, x0, y0, src, &from);
+	else grab_mix(g, w, src, x0, y0, x1, y1);
+}
+uint32_t __mv_wm_grab_us;               /* the last mv_screen_grab (the tests) */
+static int32_t grab_screen(const struct wm_req *q, const struct copy *c, mv_tid_t proc, mv_tid_t t)
+{
+	struct mv_surface_info di = { sizeof di };
+	mv_surface_t *d = (mv_surface_t *)q->p;
+	if (!d || mv_surface_info(d, &di) || di.format != MV_FMT_RGB565) return MV_EINVAL;
+	mv_rect_t rr = c->has_r ? c->r : (mv_rect_t){ 0, 0, SW, SH };
+	struct brect r = { rr.x < 0 ? 0 : rr.x, rr.y < 0 ? 0 : rr.y, rr.x + rr.w > SW ? SW : rr.x + rr.w, rr.y + rr.h > SH ? SH : rr.y + rr.h };
+	if (empty_r(&r)) return MV_EINVAL;
+	uint32_t t0 = SYS_US;
+	mv_surface_t *g = mv_surface_new(SW, SH, MV_FMT_RGB565, 0);
+	if (!g) return MV_ENOMEM;
+	mv_rect_t br = { (int16_t)r.x0, (int16_t)r.y0, (int16_t)(r.x1 - r.x0), (int16_t)(r.y1 - r.y0) };
+	if (base) mv_copy(g, r.x0, r.y0, base, &br);
+	else if (bootpic) mv_copy(g, r.x0, r.y0, bootpic, &br);
+	else mv_fill(g, &br, desk_bg);
+	for (int k = nz - 1; k >= 0; k--) {
+		struct win *w = &wins[zorder[k]];
+		if (w->shown && w->owner != proc) grab_win(g, w, w->surf, &r);
+	}
+	if (msurf) {                    /* a menu, the tooltip, Alt+Tab */
+		struct mv_surface_info mi = { sizeof mi };
+		mv_surface_info(msurf, &mi);
+		struct win m = { 0 };
+		m.x = mx; m.y = my; m.w = mw; m.h = mh; m.alpha = 255; m.format = mi.format; m.flags = mshadow ? MV_WIN_SHADOW : 0;
+		grab_win(g, &m, msurf, &r);
+	}
+	struct k_input *in = K_PUB->input;
+	uint32_t cur = in->cur;
+	if ((q->c & MV_GRAB_CURSOR) && (cur & 0x80000000u)) {
+		int rec = (int)(cur & 15);
+		const struct k_cursor *kc = &in->ctab[rec];
+		mv_surface_t *cs = 0;
+		int16_t row = 0;
+		if (rec < CURSOR_N) { cs = cur_surf; row = (int16_t)(rec * 32); }
+		else for (int i = 0; i < WMAX && !cs; i++) {
+			struct mv_surface_info ci = { sizeof ci };
+			if (wins[i].owner && wins[i].cimg && !mv_surface_info(wins[i].cimg, &ci) && ci.vram == kc->base) cs = wins[i].cimg;
+		}
+		if (cs) {
+			int32_t px = (int32_t)(in->pos >> 16) - kc->hx, py = (int32_t)(in->pos & 0xFFFF) - kc->hy;
+			struct win cw = { 0 };
+			cw.x = px; cw.y = py - row; cw.w = 32; cw.h = 32 + row; cw.alpha = 255; cw.format = MV_FMT_ARGB4444;
+			struct brect cr = r;            /* only the shape's own rows of the surface */
+			if (cr.y0 < py) cr.y0 = py;
+			if (cr.y1 > py + 32) cr.y1 = py + 32;
+			if (!empty_r(&cr)) grab_win(g, &cw, cs, &cr);
+		}
+	}
+	int alive;
+	mv_forbid();
+	alive = __mv_alive(t);
+	mv_permit();
+	if (alive) mv_copy(d, q->a, q->b, g, &br);
+	mv_sync();
+	mv_surface_free(g);
+	__mv_wm_grab_us = SYS_US - t0;
+	return alive ? 0 : MV_EINVAL;
+}
+static int32_t serve_win_at(const struct wm_req *q, mv_tid_t proc, mv_tid_t t)
+{
+	for (int k = 0; k < nz; k++) {
+		const struct win *w = &wins[zorder[k]];
+		if (!w->shown || w->owner == proc) continue;
+		if (q->a < w->x || q->a >= w->x + w->w || q->b < w->y || q->b >= w->y + w->h) continue;
+		char nm[WM_NAME];
+		app_name(w->owner, nm, sizeof nm);
+		mv_rect_t o = { (int16_t)w->x, (int16_t)w->y, (int16_t)w->w, (int16_t)w->h };
+		uint32_t n = (uint32_t)q->c;
+		mv_forbid();
+		if (__mv_alive(t)) {
+			if (q->out) *(mv_rect_t *)q->out = o;
+			if (q->out2 && n) { strncpy(q->out2, nm, n - 1); ((char *)q->out2)[n - 1] = 0; }
+		}
+		mv_permit();
+		return 0;
+	}
+	return MV_ENOENT;
+}
+/* PrtSc: the whole screen, Alt+PrtSc: the focused window, Shift+PrtSc: an area - the screenshot program does it
+ * (started, or told by MV_EV_OPEN when running); 0: not taken (no program, other modifiers) */
+static int shot_key(void)
+{
+	static const char prog[] = "/disk/Programs/Screenshot.mvx";
+	uint32_t m = mods & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_SHIFT | MV_MOD_GUI);
+	char a[48];
+	if (!m) strcpy(a, "screen");
+	else if (m == MV_MOD_SHIFT) strcpy(a, "area");
+	else if (m == MV_MOD_ALT && focus >= 0 && wins[focus].shown) {
+		const struct win *w = &wins[focus];
+		char *p = a;
+		strcpy(p, "window");
+		int32_t v[4] = { w->x, w->y, w->w, w->h };
+		for (int i = 0; i < 4; i++) {   /* " x y w h" */
+			p += strlen(p);
+			int32_t x = v[i];
+			*p++ = ' ';
+			if (x < 0) { *p++ = '-'; x = -x; }
+			char t[12]; int n = 0;
+			do { t[n++] = (char)('0' + x % 10); x /= 10; } while (x);
+			while (n) *p++ = t[--n];
+			*p = 0;
+		}
+	}
+	else return 0;
+	if (!sys_have(prog)) return 0;
+	app_open(prog, a);
+	return 1;
 }
 
 /* ---------------------------------------------------------------- the slots, in the caller's task */
@@ -3339,4 +3504,15 @@ mv_err_t mv_menu_popup(mv_win_t *w, const struct mv_menu_item *items, uint32_t n
 	if (e) return e;
 	struct wm_req r = { .win = (uint32_t)w, .a = (int32_t)n, .c = x, .d = y, .p = o };
 	return call(&r, WM_POPUP);
+}
+mv_err_t mv_screen_grab(mv_surface_t *dst, int32_t x, int32_t y, const mv_rect_t *r, uint32_t flags)
+{
+	if (!dst) return MV_EINVAL;
+	struct wm_req q = { .p = dst, .a = x, .b = y, .c = (int32_t)flags, .out2 = (void *)r };
+	return call(&q, WM_GRAB);
+}
+mv_err_t mv_win_at(int32_t x, int32_t y, mv_rect_t *outer, char *name, uint32_t size)
+{
+	struct wm_req q = { .a = x, .b = y, .c = (int32_t)size, .out = outer, .out2 = name };
+	return call(&q, WM_WIN_AT);
 }
