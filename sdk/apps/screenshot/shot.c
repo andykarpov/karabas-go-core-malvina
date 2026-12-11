@@ -55,6 +55,7 @@ static mv_font_t *r12, *r13, *b13;
 static struct sc_cfg cfg;
 static int quit, main_seen;             /* main_seen: the window (A) was shown (closing the picture goes back to it) */
 static const char *dump_file, *cost_file;
+static int64_t test_now;                /* SC_NOW (the tests): the time of the files' names, seconds since 1970 */
 static char last_path[300], last_name[100], last_info[200], hover_name[64];
 static struct sc_rect last_r;
 static struct sc_rect pr;               /* the picker's: lit / drawn; w 0: none */
@@ -419,7 +420,7 @@ static void mkdirs(const char *dir)     /* the folder and the ones above it made
 static int32_t name_pick(void)          /* the file's name: the time, " (n)" while taken */
 {
 	int32_t t[6];
-	int64_t now = mv_clock();
+	int64_t now = test_now ? test_now : mv_clock();
 	sc_civil(now + mv_tz_offset(now), t);
 	mkdirs(cfg.folder);
 	struct mv_stat st = { .size = sizeof st };
@@ -452,14 +453,14 @@ static int32_t save(struct sc_rect r)
 }
 
 /* ---------------------------------------------------------------- the picture's window (D) */
-static void result_text(void)           /* the name, what was taken and where (or «saving», or the error) */
+static void result_text(int upd)        /* the name, what was taken and where (or «saving», or the error) */
 {
 	mv_surface_t *s = mv_win_surface(rw);
 	if (!s) return;
 	mv_fill(s, &(mv_rect_t){ 10, 334, RW - 20, 46 }, C_PAGE);
 	mv_text(s, b13, 14, 352, last_name, -1, C_TXT);
 	mv_text(s, r13, 14, 372, last_info, -1, last_err ? 0xFFB02020u : C_DIM);
-	mv_win_update(rw, &(mv_rect_t){ 10, 334, RW - 20, 46 });
+	if (upd) mv_win_update(rw, &(mv_rect_t){ 10, 334, RW - 20, 46 });
 }
 static void result_draw(void)
 {
@@ -487,13 +488,13 @@ static void result_draw(void)
 		mv_put(s, px, py + y, out, (uint32_t)pw_, 1, sizeof out, MV_FMT_RGB565);
 	}
 	mv_frame(s, &(mv_rect_t){ (int16_t)(px - 1), (int16_t)(py - 1), (int16_t)(pw_ + 2), (int16_t)(ph_ + 2) }, C_LINE);
-	result_text();
+	result_text(0);
+	mv_win_update(rw, 0);
 	cost_put("preview", mv_time_us() - t0);
 }
 static void result_open(void)
 {
-	char title[160];
-	snprintf(title, sizeof title, "%s — %s", T(0, "Screenshot"), last_name);
+	const char *title = last_name;          /* the program's name is in the bar (wm keeps 63 bytes of a title) */
 	if (!rw) {
 		struct mv_win_new n = { sizeof n, title, MV_WIN_CENTER, MV_WIN_CENTER, RW, RH, MV_WIN_DECOR, MV_FMT_RGB565, 255, 0, 0 };
 		if (!(rw = mv_win_open(&n))) return;
@@ -571,7 +572,7 @@ static void take(int what, const struct sc_rect *given)
 	if (last_err) snprintf(last_info, sizeof last_info, T(47, "Not saved (error %ld): %s"), (long)last_err, cfg.folder);
 	else snprintf(last_info, sizeof last_info, T(46, "%s, %ld × %ld, %lu KB · saved in %s"), what_s, (long)r.w, (long)r.h,
 	              (unsigned long)((last_bytes + 1023) / 1024), cfg.folder);
-	if (rw) { mv_ui_enable(ru, e_paint, !last_err); result_text(); menu_set(); }
+	if (rw) { mv_ui_enable(ru, e_paint, !last_err); result_text(1); menu_set(); }
 	mode = "result";
 	dump();
 }
@@ -631,7 +632,7 @@ static int field_key(const struct mv_event *e)   /* Ctrl+A, X, V, Z, C in the fo
 	dump();
 	return 1;
 }
-static void menu_act(uint32_t id)
+static void menu_act(uint32_t id, int inr)
 {
 	switch (id) {
 	case M_TAKE: cfg_get(); take(cfg.what, 0); break;
@@ -640,7 +641,10 @@ static void menu_act(uint32_t id)
 	case M_AREA: take(SC_AREA, 0); break;
 	case M_FOLDER: cfg_get(); mv_mkdir(cfg.folder, 0755); folder_show(); break;
 	case M_CLOSE: quit = 1; break;
-	case M_COPY: if (last_path[0]) mv_clip_put("text/plain;charset=utf-8", last_path, (uint32_t)strlen(last_path)); break;
+	case M_COPY:                            /* in the main window with the field focused: its selection */
+		if ((inr || !w || mv_ui_edit(u, MV_UI_COPY) == MV_ENOENT) && last_path[0])
+			mv_clip_put("text/plain;charset=utf-8", last_path, (uint32_t)strlen(last_path));
+		break;
 	case M_ABOUT: about(); break;
 	}
 }
@@ -679,6 +683,8 @@ int main(int argc, char **argv)
 	l10n_cat = mv_cat_open("screenshot");   /* named as its file (mvx2_local_name: the top bar, the menus) */
 	cfg_read();
 	dump_file = mv_getenv("SC_DUMP");
+	const char *tn = mv_getenv("SC_NOW");
+	if (tn) for (; *tn >= '0' && *tn <= '9'; tn++) test_now = test_now * 10 + (*tn - '0');
 	cost_file = mv_getenv("SC_COST");
 	r12 = mv_font_open(0, 12, 0);
 	r13 = mv_font_open(0, 13, 0);
@@ -713,7 +719,7 @@ int main(int argc, char **argv)
 			break;
 		case MV_EV_MENU:
 			if (mv_ui_event(eu, &e, &a) == 1) { if (inr) result_act(&a); else main_act(&a); }
-			else if (e.key >= M_TAKE) menu_act(e.key);
+			else if (e.key >= M_TAKE) menu_act(e.key, inr);
 			break;
 		default:
 			if (!inr && e.type == MV_EV_KEY_DOWN && field_key(&e)) break;

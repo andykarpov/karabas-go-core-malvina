@@ -3324,6 +3324,11 @@ static int shot_key(void)
 	else if (m == MV_MOD_SHIFT) strcpy(a, "area");
 	else if (m == MV_MOD_ALT && focus >= 0 && wins[focus].shown) {
 		const struct win *w = &wins[focus];
+		char pp[48];
+		if (mv_proc_path(w->owner, pp, sizeof pp) >= 0 && path_eq(pp, prog)) {
+			strcpy(a, "window");        /* its own window in focus: hidden while it takes, so the window is picked */
+			goto open;
+		}
 		char *p = a;
 		strcpy(p, "window");
 		int32_t v[4] = { w->x, w->y, w->w, w->h };
@@ -3339,6 +3344,7 @@ static int shot_key(void)
 		}
 	}
 	else return 0;
+open:
 	if (!sys_have(prog)) return 0;
 	app_open(prog, a);
 	return 1;

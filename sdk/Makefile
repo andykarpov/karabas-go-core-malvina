@@ -1568,7 +1568,9 @@ $(O4)/b1shot.mvx: $(B1SS)/shotmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) 
 	$(LD) $(LDFLAGS) -o $(O4)/b1shot.elf $(KOBJ) $(O4)/shotmain.o $(O4)/shotblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/b1shot.elf $@ --cross $(CROSS) >/dev/null
 b1shot: $(O4)/b1shot.mvx $(O4)/screenshot.mvx $(O4)/calc.mvx $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(B1SS)/shothost.c $(B1SS)/shotcheck.py $(B1SS)/mutants.sh $(B1SS)/run.sh $(wildcard $(B1SS)/ref/*)
-	@$(B1SS)/run.sh $(O4) $(EMU) $(O4)/b1shot.mvx $(O4)/screenshot.mvx $(O4)/calc.mvx "$(MAKE) -s -C $(CURDIR) screenshot-mut"
+	@$(B1SS)/run.sh $(O4) $(EMU) $(O4)/b1shot.mvx $(O4)/screenshot.mvx $(O4)/calc.mvx "$(MAKE) -s -C $(CURDIR) screenshot-mut" \
+		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/shotmain.o $(O4)/shotblobs.o" \
+		"-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: b1shot
 
 # Б1.4 b1paint: the Paint (tests/b1paint): paintcore.c on the PC, Paint.mvx in the emulator (frames, the files it saves)

@@ -38,7 +38,7 @@ def main():
                 continue
             got = rgb565(Image.open(p))
             want = rgb565(Image.open(os.path.join(shots, fr + '_000.png')))
-            if got.size != (cw, ch) and not (fr == 'g1' and got.size == (800, 600)):
+            if got.size != (cw, ch) and got.size != (800, 600):   # a whole screen: its part at x, y
                 print('shotcheck: %s is %dx%d, not %dx%d' % (f, *got.size, cw, ch))
                 bad += 1
                 continue
@@ -67,7 +67,7 @@ def main():
     elif not os.path.exists(rc) or open(rc).read() != text:
         print('shotcheck: screenshot.cfg not as %s:\n%s' % (rc, text))
         bad += 1
-    if n != 5 or same != 8 or not cfg:
+    if n != 5 or same != 11 or not cfg:
         print('shotcheck: %d frames, %d pictures compared, %d lines of screenshot.cfg' % (n, same, len(cfg)))
         bad += 1
     if not bad:

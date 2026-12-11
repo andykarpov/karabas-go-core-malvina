@@ -14,7 +14,10 @@
  *  5) PrtSc while it runs (MV_EV_OPEN): its windows left out (= g1); «Открыть в Рисовалке», «Показать в папке»: the
  *     programs started with the file / the folder (stand-ins: copies of the Calculator);
  *  6) another folder typed: made; closed: screenshot.cfg (CFG lines) against ref/screenshot.cfg; started again: as it
- *     ended. */
+ *     ended;
+ *  7) a translucent ARGB4444 window of this task's: PrtSc = the frame (the CPU's mix as the compositor's).
+ * Step 0 also: a copy of the Calculator dragged off it (two windows, one baked with its shadow) = the frame g4;
+ * step 4: Alt+PrtSc on its own window picks a window, Shift+PrtSc an area. SC_NOW: the files' time fixed. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -182,16 +185,12 @@ static void dump_clear(void)            /* emptied: the next run's */
 	int32_t fd = mv_open("/disk/sc.dump", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
 	if (fd >= 0) mv_close(fd);
 }
-static int result_win(void)             /* the picture's window: «Снимок экрана — <the file's name>», within 6 s */
+static int result_win(void)             /* the picture's window: titled as its file, within 6 s */
 {
 	if (!mode_is("result")) return 0;
 	dump_get();
 	const char *f = strrchr(val("file"), '/');
-	char t[300];
-	snprintf(t, sizeof t, "Снимок экрана — %s", f ? f + 1 : "?");
-	int n = (int)strlen(t);                 /* as wm keeps it: 63 bytes, whole characters */
-	if (n > 63) { n = 63; while (n > 0 && ((unsigned char)t[n] & 0xC0) == 0x80) n--; t[n] = 0; }
-	if (!win_of(t, RW, RH)) { say("  no window \"%s\"\n", t); return 0; }
+	if (!win_of(f ? f + 1 : "?", RW, RH)) { say("  no window \"%s\"\n", f ? f + 1 : "?"); return 0; }
 	return 1;
 }
 static int nfile;
@@ -208,6 +207,20 @@ static void mem(const char *when)
 	mv_mem_info(&mi);
 	say("mem: %s: SRAM free %lu KB, video free %lu KB\n", when, (unsigned long)(mi.sram_free / 1024), (unsigned long)(mi.vram_free / 1024));
 }
+static int wins_n(void)                 /* shown windows of others (the test's own: none) on the screen */
+{
+	int n = 0;
+	mv_rect_t o;
+	for (int y = 30; y < 560; y += 6)       /* each distinct window found by a scan of the middle column and a row */
+		for (int x = 100; x < 700; x += 150) {
+			if (mv_win_at(x, y, &o, 0, 0)) continue;
+			static int16_t seen[8][2];
+			int k = 0;
+			while (k < n && !(seen[k][0] == o.x && seen[k][1] == o.y)) k++;
+			if (k == n && n < 8) { seen[n][0] = o.x; seen[n][1] = o.y; n++; }
+		}
+	return n;
+}
 static void close_btn(void) { point(wx + ww - 1 - 12, wy + 12, 1); point(wx + ww - 1 - 12, wy + 12, 0); quiet(150); }
 static int gone(mv_tid_t t) { for (int k = 0; k < 300 && __mv_alive(t); k++) quiet(10); return !__mv_alive(t); }
 
@@ -222,7 +235,8 @@ int32_t k_init_task(void *arg)
 	quiet(100);
 	mv_setenv("SC_DUMP", "/disk/sc.dump");
 	mv_setenv("SC_COST", "/disk/sc.cost");
-	static const char *const env[] = { "SC_DUMP=/disk/sc.dump", "SC_COST=/disk/sc.cost", 0 };
+	mv_setenv("SC_NOW", "1797012084");     /* 2026-12-11 18:01:24: the files' names as the references */
+	static const char *const env[] = { "SC_DUMP=/disk/sc.dump", "SC_COST=/disk/sc.cost", "SC_NOW=1797012084", 0 };
 	__mv_wm_run_env = env;                  /* for Screenshot.mvx started by wm's PrtSc keys */
 	mem("before");
 
@@ -293,6 +307,36 @@ int32_t k_init_task(void *arg)
 	if (m1.vram_free != m0.vram_free || m1.sram_free != m0.sram_free)
 		say("  SRAM %ld, video %ld bytes\n", (long)(m1.sram_free - m0.sram_free), (long)(m1.vram_free - m0.vram_free));
 
+	/* two windows of others, one over the other (a copy of the Calculator dragged by its title): the lower baked
+	 * with its shadow, the upper's shadow over it, the order */
+	const char *pav[] = { "Paint.mvx", 0 };
+	struct mv_exec px = { sizeof px, "/disk/Programs/Paint.mvx", pav, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+	app = mv_exec(&px);
+	mv_tid_t p2 = app;
+	mv_rect_t o2 = { 0, 0, 0, 0 };
+	quiet(500);
+	settled();                              /* its window drawn: the process idle */
+	mv_win_at(400, 300, &o2, 0, 0);
+	point(o2.x + 60, o2.y + 12, 0);
+	point(o2.x + 60, o2.y + 12, 1);
+	point(o2.x - 90, o2.y + 52, 1);
+	point(o2.x - 90, o2.y + 52, 0);
+	point(790, 590, 0);
+	settled();
+	mv_rect_t o3;
+	check("a copy of the Calculator dragged off it: two windows", wins_n(), 2);
+	check("  dragged by -150, +40", mv_win_at(o2.x - 140, o2.y + 50, &o3, 0, 0) == 0 && o3.x == o2.x - 150 && o3.y == o2.y + 40, 1);
+	g = mv_surface_new(800, 600, MV_FMT_RGB565, 0);
+	check("  mv_screen_grab: two windows", mv_screen_grab(g, 0, 0, 0, 0), 0);
+	frame("g4");
+	mv_image_save(g, "/disk/grab4.png");
+	file_out("/disk/grab4.png", "g4", 0, 0, 800, 600, 0);
+	mv_task_kill(p2);
+	gone(p2);
+	app = 0;
+	quiet(300);
+	mv_surface_free(g);
+
 	/* 1) PrtSc: the whole screen at once */
 	keys("70 70u");
 	check("PrtSc: Screenshot.mvx started, the picture's window", result_win(), 1);
@@ -300,7 +344,7 @@ int32_t k_init_task(void *arg)
 	check("  its process", app != 0, 1);
 	settled();
 	check("  saved at once, the window (A) not opened", mode_is("result") && num("main") == 0, 1);
-	check("  in /disk/Documents/Снимки, «Снимок 2026-12-11 18-01-…png»", starts("file", "/disk/Documents/Снимки/Снимок 2026-12-11 18-0") && strstr(val("file"), ".png") != 0, 1);
+	check("  /disk/Documents/Снимки/Снимок 2026-12-11 18-01-24.png", is("file", "/disk/Documents/Снимки/Снимок 2026-12-11 18-01-24.png"), 1);
 	check("  its bytes", num("bytes") > 1000, 1);
 	check("  «Весь экран, 800 × 600, … КБ · сохранён в …»", starts("info", "Весь экран, 800 × 600, "), 1);
 	char f1[300];
@@ -322,6 +366,7 @@ int32_t k_init_task(void *arg)
 	app = find_proc("/disk/Programs/Screenshot.mvx");
 	settled();
 	check("  the Calculator's rectangle, «Окно «Калькулятор», …»", num("rect") == cwx && starts("info", "Окно «Калькулятор», "), 1);
+	check("  the same second: «Снимок 2026-12-11 18-01-24 (2).png»", is("file", "/disk/Documents/Снимки/Снимок 2026-12-11 18-01-24 (2).png"), 1);
 	dump_get();
 	snprintf(f1, sizeof f1, "%s", val("file"));
 	file_out(f1, "g1", cwx, cwy, cww, cwh, 0);
@@ -398,6 +443,16 @@ int32_t k_init_task(void *arg)
 	keys("41 41u");
 	check("Esc: back to the window (A), nothing taken", win_of("Снимок экрана", CW, CH) && mode_is("main"), 1);
 	settled();
+	keys("226 70 70u 226u");
+	check("Alt+PrtSc on its own window: the window picked", mode_is("pick"), 1);
+	keys("41 41u");
+	check("  Esc: back", win_of("Снимок экрана", CW, CH) && mode_is("main"), 1);
+	settled();
+	keys("225 70 70u 225u");
+	check("Shift+PrtSc: an area", mode_is("area"), 1);
+	keys("41 41u");
+	check("  Esc: back", win_of("Снимок экрана", CW, CH) && mode_is("main"), 1);
+	settled();
 	keys("67 67u");                                                 /* F10: Файл */
 	shot("s5", 140, 0, wx + ww - 140, wy + wh);                     /* the menu at Файл (x 146) and the window */
 	keys("41 41u");
@@ -469,6 +524,52 @@ int32_t k_init_task(void *arg)
 	check("  as it ended: the screen, PNG, /disk/Мои", num("what") == 0 && num("format") == 0 && is("folder", "/disk/Мои"), 1);
 	close_btn();
 	check("  closed: ended", gone(app), 1);
+
+	/* 7) this task's windows (another program's for Screenshot.mvx: in its picture): an ARGB4444 one, the pixels'
+	 * alpha a ramp; an RGB565 one with its frame, the window's alpha 160. PrtSc: the CPU's mix = the compositor's */
+	app = 0;
+	dump_clear();
+	struct mv_win_new tn = { sizeof tn, "a", 40, 60, 200, 120, 0, MV_FMT_ARGB4444, 200, 0, 0 };   /* < 255: the CPU mixes it */
+	mv_win_t *tw = mv_win_open(&tn);
+	mv_surface_t *ts = tw ? mv_win_surface(tw) : 0;
+	struct mv_win_new hn = { sizeof hn, "Полупрозрачное", 520, 330, 220, 140, MV_WIN_DECOR, MV_FMT_RGB565, 160, 0, 0 };
+	mv_win_t *hw = mv_win_open(&hn);
+	mv_surface_t *hs = hw ? mv_win_surface(hw) : 0;
+	check("an ARGB4444 window and an RGB565 one of alpha 160 opened", ts && hs, 1);
+	if (ts && hs) {
+		static uint16_t row[220];
+		for (int y = 0; y < 120; y++) {
+			for (int x = 0; x < 200; x++)   /* alpha 0 .. 15 across, red down, green across, blue in squares */
+				row[x] = (uint16_t)((x * 16 / 200) << 12 | (y * 16 / 120) << 8 | (x * 16 / 200 ^ 15) << 4 | (((x / 20 + y / 20) & 1) ? 15 : 3));
+			mv_put(ts, 0, y, row, 200, 1, sizeof row, MV_FMT_ARGB4444);
+		}
+		for (int y = 0; y < 140; y++) {
+			for (int x = 0; x < 220; x++) row[x] = (uint16_t)((x * 32 / 220) << 11 | (y * 64 / 140) << 5 | (((x / 22 + y / 14) & 1) ? 31 : 0));
+			mv_put(hs, 0, y, row, 220, 1, sizeof row, MV_FMT_RGB565);
+		}
+		mv_win_update(tw, 0);
+		mv_win_update(hw, 0);
+	}
+	quiet(300);
+	mv_surface_t *own = mv_surface_new(200, 120, MV_FMT_RGB565, 0);
+	check("mv_screen_grab by this task: its own windows left out", mv_screen_grab(own, 0, 0, &(mv_rect_t){ 40, 60, 200, 120 }, 0), 0);
+	mv_image_save(own, "/disk/grab7.png");
+	mv_surface_free(own);
+	file_out("/disk/grab7.png", "g1", 40, 60, 200, 120, 0);   /* the desktop there, as in g1 */
+	check("mv_win_at on its own window: MV_ENOENT", mv_win_at(100, 100, 0, 0, 0), MV_ENOENT);
+	frame("e1");
+	keys("70 70u");
+	check("PrtSc over it: the picture's window", result_win(), 1);
+	app = find_proc("/disk/Programs/Screenshot.mvx");
+	settled();
+	dump_get();
+	char f7[300];
+	snprintf(f7, sizeof f7, "%s", val("file"));
+	file_out(f7, "e1", 0, 24, 800, 576, 0);
+	close_btn();
+	check("  closed: ended", gone(app), 1);
+	if (tw) mv_win_close(tw);
+	if (hw) mv_win_close(hw);
 	mv_task_kill(calc);
 	gone(calc);
 	mem("after");
