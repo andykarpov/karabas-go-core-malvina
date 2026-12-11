@@ -1263,13 +1263,15 @@ MINESAPP := apps/mines
 MINES_SRC ?= $(MINESAPP)/mines.c
 MINESCORE_SRC ?= $(MINESAPP)/minecore.c
 MINES_OUT ?= $(O4)/mines
-$(O4)/mines.mvx: $(MINESAPP)/mines.c $(MINESAPP)/minecore.c $(MINESAPP)/minecore.h $(MINESAPP)/minepics.h $(MINESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+GAMESD := apps/games
+$(O4)/mines.mvx: $(MINESAPP)/mines.c $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(MINESAPP)/minecore.c $(MINESAPP)/minecore.h $(MINESAPP)/minepics.h $(MINESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s mines-mut MINES_SRC=$(MINESAPP)/mines.c MINESCORE_SRC=$(MINESAPP)/minecore.c MINES_OUT=$(O4)/mines
 mines-mut:
 	@mkdir -p $(MINES_OUT).d
-	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MINESAPP) -c -o $(MINES_OUT).d/mines.o $(MINES_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MINESAPP) -iquote $(GAMESD) -c -o $(MINES_OUT).d/mines.o $(MINES_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(MINES_OUT).d/gamecfg.o $(GAMESD)/gamecfg.c
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MINESAPP) -c -o $(MINES_OUT).d/minecore.o $(MINESCORE_SRC)
-	$(O2LD) -o $(MINES_OUT).elf $(OP)/crt0.o $(MINES_OUT).d/mines.o $(MINES_OUT).d/minecore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
+	$(O2LD) -o $(MINES_OUT).elf $(OP)/crt0.o $(MINES_OUT).d/mines.o $(MINES_OUT).d/minecore.o $(MINES_OUT).d/gamecfg.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
 	python3 tools/mkmvx2.py $(MINES_OUT).elf $(MINES_OUT).mvx --name Mines --gui --icon $(MINESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: mines-mut
 

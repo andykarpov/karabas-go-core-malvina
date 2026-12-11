@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "minecore.h"
+#include "gamecfg.h"
 
 static int n, bad;
 static void check(const char *what, long got, long want)
@@ -255,6 +256,18 @@ int main(void)
 	check("day of 2026-12-11 18:01:24: 20261211", mc_day(1797012084), 20261211);
 	check("day of 2024-02-29 23:59:59: 20240229", mc_day(1709251199), 20240229);
 	check("day of -1: 19691231", mc_day(-1), 19691231);
+	/* games.cfg (gamecfg.c) */
+	char out[200], txt[100];
+	k = gc_merge(out, sizeof out, "", "mines.", "mines.level = 1\n");
+	check("games.cfg new: the remark, then the own line", !strncmp(out, "# ", 2) && strstr(out, "\nmines.level = 1\n") && k == (int)strlen(out), 1);
+	gc_merge(out, sizeof out, "# x\ncards.best0 = 5 1\nmines.level = 0\nmines.sound = 1\nfifteen.n = 4", "mines.", "mines.level = 2\n");
+	check("  the other lines kept (the last without its end too), the own replaced",
+	      !strcmp(out, "# x\ncards.best0 = 5 1\nfifteen.n = 4\nmines.level = 2\n"), 1);
+	k = gc_merge(out, 30, "cards.best0 = 5 1\n", "mines.", "mines.level = 2\nmines.sound = 1\n");
+	check("  too long: whole lines left out (29 bytes at most)", !strcmp(out, "cards.best0 = 5 1\n") && k == 18, 1);
+	strcpy(txt, "a\n\nbc\nd");
+	char *p = txt, *l1 = gc_line(&p), *l2 = gc_line(&p), *l3 = gc_line(&p), *l4 = gc_line(&p), *l5 = gc_line(&p);
+	check("gc_line: \"a\", \"\", \"bc\", \"d\", then NULL", !strcmp(l1, "a") && !strcmp(l2, "") && !strcmp(l3, "bc") && l4 && !strcmp(l4, "d") && !l5, 1);
 	printf("minehost: %d checks ok, %d wrong\n", n - bad, bad);
 	return bad != 0;
 }

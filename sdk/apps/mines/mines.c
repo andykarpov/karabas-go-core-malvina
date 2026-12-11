@@ -5,7 +5,7 @@
  * Любитель 16 x 16 / 40, Профи 30 x 16 / 99, «Свой размер…» 9..30 x 9..20 (cells of 20 px over 16 rows: the window on
  * the screen). A lost game shows every mine, the one opened red, the wrong flags crossed; a won one flags them. The
  * records (the best time per level and its day), the level, the own size and the sound: /disk/System/Settings/games.cfg
- * ("mines." lines; the other games' lines kept). The cells are drawn once into a surface of pictures and copied.
+ * ("mines." lines; the other games' lines kept: apps/games/gamecfg.c). The cells are drawn once into a surface of pictures and copied.
  * The texts: English, the catalog "mines" (as the file: Mines.mvx; ru: apps/mines/ru.cat).
  * The tests (tests/b1mines): MINES_SEED the fields' seed, MINES_NOW the time (s), MINES_DUMP a file of the state,
  * MINES_TIME_CAP the game's seconds at most (the frames as the references whatever the emulator's speed). */
@@ -22,10 +22,10 @@
 #include "l10n.h"
 #include "minecore.h"
 #include "minepics.h"
+#include "gamecfg.h"
 
 static mv_catalog_t *l10n_cat;
 
-#define CFG "/disk/System/Settings/games.cfg"
 #define C_PAGE 0xFFF7F7F7u
 #define C_WHITE 0xFFFFFFFFu
 #define C_LINE 0xFF969EAAu
@@ -70,16 +70,12 @@ static const char *dump_file;
 static int32_t time_cap = 0x7FFFFFFF;
 
 /* ---------------------------------------------------------------- the settings, the records */
-static char cfgbuf[4096];
 static void cfg_read(void)
 {
-	int32_t fd = mv_open(CFG, MV_O_RDONLY, 0), n = fd < 0 ? fd : mv_read(fd, cfgbuf, sizeof cfgbuf - 1);
-	if (fd >= 0) mv_close(fd);
-	if (n <= 0) return;
-	cfgbuf[n] = 0;
-	for (char *ln = cfgbuf, *nl; *ln; ln = nl + 1) {
-		if (!(nl = strchr(ln, '\n'))) nl = ln + strlen(ln) - 1;
-		else *nl = 0;
+	static char buf[GC_SIZE];
+	char *p = buf, *ln;
+	gc_load(buf, sizeof buf);
+	while ((ln = gc_line(&p))) {
 		int a, b, c;
 		if (sscanf(ln, "mines.level = %d", &a) == 1 && a >= MC_EASY && a <= MC_CUSTOM) level = a;
 		else if (sscanf(ln, "mines.own = %d %d %d", &a, &b, &c) == 3) { own_c = a; own_r = b; own_n = c; }
@@ -90,29 +86,14 @@ static void cfg_read(void)
 	mc_new(&t, own_c, own_r, own_n, 1);    /* the own size within the limits */
 	own_c = t.cols; own_r = t.rows; own_n = t.n;
 }
-static void cfg_write(void)             /* the other games' lines kept */
+static void cfg_write(void)             /* the other games' lines kept (gamecfg.c) */
 {
-	static char out[4096];
-	int n = 0;
-	int32_t fd = mv_open(CFG, MV_O_RDONLY, 0), got = fd < 0 ? fd : mv_read(fd, cfgbuf, sizeof cfgbuf - 1);
-	if (fd >= 0) mv_close(fd);
-	if (got < 0) got = 0;
-	cfgbuf[got] = 0;
-	if (!got) n = snprintf(out, sizeof out, "# the games' settings and records (Mines, Solitaire, Fifteen write their lines)\n");
-	for (char *ln = cfgbuf, *nl; *ln; ln = nl + 1) {
-		if (!(nl = strchr(ln, '\n'))) nl = ln + strlen(ln);
-		int len = (int)(nl - ln);
-		if (strncmp(ln, "mines.", 6) && n + len + 1 < (int)sizeof out) { memcpy(out + n, ln, (size_t)len); n += len; out[n++] = '\n'; }
-		if (!*nl) break;
-	}
-	n += snprintf(out + n, sizeof out - (size_t)n, "mines.level = %d\nmines.own = %d %d %d\nmines.sound = %d\n", level, own_c, own_r, own_n, sound);
+	static char out[512];
+	int n = snprintf(out, sizeof out, "mines.level = %d\nmines.own = %d %d %d\nmines.sound = %d\n", level, own_c, own_r, own_n, sound);
 	for (int k = 0; k < MC_LEVELS && n < (int)sizeof out; k++)
 		if (best.secs[k]) n += snprintf(out + n, sizeof out - (size_t)n, k == MC_CUSTOM ? "mines.best%d = %ld %ld %d %d %d\n" : "mines.best%d = %ld %ld\n",
 		                                k, (long)best.secs[k], (long)best.day[k], best.cols, best.rows, best.n);
-	if (n > (int)sizeof out - 1) n = (int)sizeof out - 1;
-	mv_mkdir("/disk/System/Settings", 0755);
-	fd = mv_open(CFG, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
-	if (fd >= 0) { mv_write(fd, out, (uint32_t)n); mv_close(fd); }
+	gc_save("mines.", out);
 }
 static int64_t now_s(void) { int64_t t = now_fix ? now_fix : mv_clock(); return t + mv_tz_offset(t); }
 
