@@ -765,7 +765,8 @@ static mv_font_t *f_r13, *f_b12, *f_r12;
 static mv_font_t *f_r14;               /* О8: the boot screen's step */
 static int bar_dirty, dock_dirty;
 static int32_t bar_minute = -1;
-struct dapp { mv_tid_t proc; char name[32]; int8_t pin; };   /* pin: its place in pins[], -1: not pinned; proc 0: a pin not running */
+#define WM_NAME 64                      /* a program's name in the language: "Системный монитор" is 34 bytes of UTF-8 */
+struct dapp { mv_tid_t proc; char name[WM_NAME]; int8_t pin; };   /* pin: its place in pins[], -1: not pinned; proc 0: a pin not running */
 #define PIN_MAX 16
 static struct dapp apps[WMAX + PIN_MAX];   /* the Dock's programs: the pinned ones (dock.cfg's order), then the others in the order their first window came */
 static int napps;
@@ -773,7 +774,7 @@ const void *const __mv_wm_apps = apps;  /* the tests: the Dock's items (struct d
 const int *const __mv_wm_napps = &napps;
 /* О6.1 (OS-API 61): the programs pinned in the Dock, /disk/System/Settings/dock.cfg ("pin = <path>" a line, the server writes it) */
 static struct pin {
-	char path[48], name[32];
+	char path[48], name[WM_NAME];
 	mv_surface_t *ic;               /* 24 x 40 ARGB4444 from the file's 48 x 48 (as a running one's): the 24 x 24, under it the 16 x 16; 0: the common icon */
 	uint8_t present;                /* the file is an MVX2 program (a missing one stays in dock.cfg, not shown) */
 	uint8_t start;                  /* started from the Dock: its slot in sys_run_tid + 1 (no second start until its window) */
@@ -2085,7 +2086,7 @@ static void menu_gone(int i)            /* window i closed or hidden: its menu s
 #define SYS_PROGS 30
 enum { SYS_ABOUT = 1, SYS_ALL, SYS_FILES, SYS_SETTINGS, SYS_NONE = 99, SYS_PROG = 100, DOCK_NEW = 301, DOCK_PIN, DOCK_CLOSE };
 static const char *const sys_paths[] = { 0, "/disk/Programs/Settings.mvx", "/disk/System/Apps.mvx", "/disk/Programs/Files.mvx", "/disk/Programs/Settings.mvx" };
-static char sys_name[SYS_PROGS][32], sys_file[SYS_PROGS][48];
+static char sys_name[SYS_PROGS][WM_NAME], sys_file[SYS_PROGS][48];
 static uint16_t sys_ic[SYS_PROGS][256];
 static int sys_n;
 uint32_t __mv_wm_sys_us;                /* the last menu at the sign built: the disk read and drawn (the tests) */
@@ -2129,9 +2130,9 @@ static uint32_t sys_entries(int32_t d, int list)   /* a pass over /disk/Programs
 		if (!any) { static int def_made; if (!def_made) { def16(); def_made = 1; } memcpy(sys_ic[sys_n], sys_def, sizeof sys_def); }   /* no icon of its own */
 		int k = sys_n++;                /* in by name */
 		while (k > 0 && strcmp(sys_name[k - 1], sys_name[k]) > 0) {
-			char tn[32], tf[48];
+			char tn[WM_NAME], tf[48];
 			uint16_t ti[256];
-			memcpy(tn, sys_name[k], 32); memcpy(sys_name[k], sys_name[k - 1], 32); memcpy(sys_name[k - 1], tn, 32);
+			memcpy(tn, sys_name[k], WM_NAME); memcpy(sys_name[k], sys_name[k - 1], WM_NAME); memcpy(sys_name[k - 1], tn, WM_NAME);
 			memcpy(tf, sys_file[k], 48); memcpy(sys_file[k], sys_file[k - 1], 48); memcpy(sys_file[k - 1], tf, 48);
 			memcpy(ti, sys_ic[k], 512); memcpy(sys_ic[k], sys_ic[k - 1], 512); memcpy(sys_ic[k - 1], ti, 512);
 			k--;
@@ -2242,7 +2243,7 @@ static void pins_free(void)
 extern volatile uint32_t __mv_locale_gen;
 static uint32_t l10n_gen;
 static int l10n_ok;
-static struct { mv_tid_t p; char name[32]; } lnames[WMAX];   /* the running programs' names (a ring) */
+static struct { mv_tid_t p; char name[WM_NAME]; } lnames[WMAX];   /* the running programs' names (a ring) */
 static int nln, lnext;
 static void app_name(mv_tid_t p, char *out, uint32_t n)   /* a running program's name in the language */
 {

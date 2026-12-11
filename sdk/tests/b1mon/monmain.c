@@ -29,6 +29,7 @@ int __mv_alive(mv_tid_t id);
 extern int32_t __mv_wm_pointer[2];
 extern int __mv_wm_no_cursor;
 int __mv_wm_titled(const char *t);
+const char *__mv_wm_bar_name(void);
 int __mv_wm_title_rect(const char *t, int32_t r[4]);
 static int bad;
 static void say(const char *f, ...)
@@ -201,6 +202,7 @@ int32_t k_init_task(void *arg)
 	int came = win_of("Системный монитор", CW, CH);
 	say("cost: Monitor.mvx started, its window came: %lu ms\n", (unsigned long)((mv_time_us() - t0) / 1000));
 	check("Monitor.mvx starts: 618 x 444, titled Системный монитор", came, 1);
+	check("  the top bar: the whole name (34 bytes, wm's name was 32)", !strcmp(__mv_wm_bar_name(), "Системный монитор"), 1);
 	if (!came) goto end;
 	mx = wx; my = wy;
 	quiet(800);
