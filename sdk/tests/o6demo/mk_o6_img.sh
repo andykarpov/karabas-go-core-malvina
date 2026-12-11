@@ -18,6 +18,7 @@
 # Б1.5: /Programs/Monitor.mvx «Системный монитор».
 # Б1.6: /Programs/CharMap.mvx «Таблица символов».
 # Б1.7: /Programs/Screenshot.mvx «Снимок экрана» (PrtSc / Alt+PrtSc / Shift+PrtSc start it).
+# Б1.8: /Programs/Mines.mvx «Сапёр».
 # -> build/o6board/
 set -e
 SDK=$(cd "$(dirname "$0")/../.." && pwd)
@@ -44,6 +45,7 @@ mcopy -i "$img" "$B/sdk/o4/calc.mvx" ::Programs/Calculator.mvx     # Б1.1 «К�
 mcopy -i "$img" "$B/sdk/o4/monitor.mvx" ::Programs/Monitor.mvx     # Б1.5 «Системный монитор»
 mcopy -i "$img" "$B/sdk/o4/charmap.mvx" ::Programs/CharMap.mvx     # Б1.6 «Таблица символов»
 mcopy -i "$img" "$B/sdk/o4/screenshot.mvx" ::Programs/Screenshot.mvx   # Б1.7 «Снимок экрана» (wm's PrtSc keys start it)
+mcopy -i "$img" "$B/sdk/o4/mines.mvx" ::Programs/Mines.mvx             # Б1.8 «Сапёр»
 mcopy -i "$img" "$B/sdk/o4/notepad.mvx" ::Programs/Notepad.mvx     # Б1.2 «Блокнот»
 mmd -i "$img" ::Documents 2>/dev/null || true
 printf 'Блокнот Malvina.\nПеренос строк, поиск и замена (Ctrl+H), отмена (Ctrl+Z).\n' > "$img.txt"

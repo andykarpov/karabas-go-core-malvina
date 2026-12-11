@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
 CHECK_J ?= 1
 check: all $(EMU)
@@ -768,7 +768,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/LiberationSans-13.mvf $(O4)/badfonts
@@ -1257,6 +1257,21 @@ screenshot-mut:
 	$(O2LD) -o $(SS_OUT).elf $(OP)/crt0.o $(SS_OUT).d/shot.o $(SS_OUT).d/shotcore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
 	python3 tools/mkmvx2.py $(SS_OUT).elf $(SS_OUT).mvx --name Screenshot --gui --icon $(SSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: screenshot-mut
+# Б1.8 Mines.mvx: «Сапёр» (apps/mines; minecore.c the game, built on the PC too: b1mines; minepics.h, icon.png:
+# docs/sketches/b18_games.py --emit mines, committed); mines-mut: from MINES_SRC / MINESCORE_SRC into MINES_OUT.mvx
+MINESAPP := apps/mines
+MINES_SRC ?= $(MINESAPP)/mines.c
+MINESCORE_SRC ?= $(MINESAPP)/minecore.c
+MINES_OUT ?= $(O4)/mines
+$(O4)/mines.mvx: $(MINESAPP)/mines.c $(MINESAPP)/minecore.c $(MINESAPP)/minecore.h $(MINESAPP)/minepics.h $(MINESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s mines-mut MINES_SRC=$(MINESAPP)/mines.c MINESCORE_SRC=$(MINESAPP)/minecore.c MINES_OUT=$(O4)/mines
+mines-mut:
+	@mkdir -p $(MINES_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MINESAPP) -c -o $(MINES_OUT).d/mines.o $(MINES_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MINESAPP) -c -o $(MINES_OUT).d/minecore.o $(MINESCORE_SRC)
+	$(O2LD) -o $(MINES_OUT).elf $(OP)/crt0.o $(MINES_OUT).d/mines.o $(MINES_OUT).d/minecore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(MINES_OUT).elf $(MINES_OUT).mvx --name Mines --gui --icon $(MINESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: mines-mut
 
 # Б1.2 Notepad.mvx: «Блокнот» (apps/notepad; notecore.c the rows, built on the PC too: b1note; the editors' core
 # apps/common/edcore.c; nicon.h, icon.png: docs/sketches/b12_notepad.py --icon B, committed); note-mut: from NOTE_SRC /
@@ -1572,6 +1587,18 @@ b1shot: $(O4)/b1shot.mvx $(O4)/screenshot.mvx $(O4)/calc.mvx $(O4)/font.img $(EM
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/shotmain.o $(O4)/shotblobs.o" \
 		"-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: b1shot
+# Б1.8 b1mines: «Сапёр» (tests/b1mines): minecore.c on the PC, Mines.mvx in the emulator (minecore.c built in: the fields)
+B1MN    := tests/b1mines
+$(O4)/b1mines.mvx: $(B1MN)/minemain.c $(MINESAPP)/minecore.c $(MINESAPP)/minecore.h tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/minemain.o $(B1MN)/minemain.c
+	$(CC) $(KCFLAGS) -c -o $(O4)/minecore_k.o $(MINESAPP)/minecore.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/mineblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/b1mines.elf $(KOBJ) $(O4)/minemain.o $(O4)/minecore_k.o $(O4)/mineblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b1mines.elf $@ --cross $(CROSS) >/dev/null
+b1mines: $(O4)/b1mines.mvx $(O4)/mines.mvx $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(B1MN)/minehost.c $(B1MN)/minecheck.py $(B1MN)/mutants.sh $(B1MN)/run.sh $(wildcard $(B1MN)/ref/*)
+	@$(B1MN)/run.sh $(O4) $(EMU) $(O4)/b1mines.mvx $(O4)/mines.mvx "$(MAKE) -s -C $(CURDIR) mines-mut"
+.PHONY: b1mines
 
 # Б1.4 b1paint: the Paint (tests/b1paint): paintcore.c on the PC, Paint.mvx in the emulator (frames, the files it saves)
 B1PS    := tests/b1paint
@@ -1626,7 +1653,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck
