@@ -620,6 +620,14 @@ def emit(kind):
         for k, sm in enumerate(SUITS):
             slot(b, CW_ * (2 + k), 0, sm)
         Image.fromarray(b.astype(np.uint8), 'RGB').save(os.path.join(app, 'deckart.png'))
+    if kind == 'fifteen':
+        app = os.path.join(HERE, '..', '..', 'sdk', 'apps', 'fifteen')
+        os.makedirs(app, exist_ok=True)
+        im = game_icon('fifteen', 'A', 48)
+        im.save(os.path.join(app, 'icon.png'))
+        out = [gen] + c_table('icon48', im, 'the icon (A, chosen 2026-12-11)')
+        out += c_table('pic_clock', DS.to4444(clock()), 'clock, 16 x 16')
+        open(os.path.join(app, 'fifpics.h'), 'w').write('\n'.join(out) + '\n')
 
 
 if __name__ == '__main__':

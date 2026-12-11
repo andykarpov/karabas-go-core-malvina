@@ -18,14 +18,14 @@
 # Б1.5: /Programs/Monitor.mvx «Системный монитор».
 # Б1.6: /Programs/CharMap.mvx «Таблица символов».
 # Б1.7: /Programs/Screenshot.mvx «Снимок экрана» (PrtSc / Alt+PrtSc / Shift+PrtSc start it).
-# Б1.8: /Programs/Mines.mvx «Сапёр», /Programs/Solitaire.mvx «Косынка» + /System/Games/cards.deck.
+# Б1.8: /Programs/Mines.mvx «Сапёр», /Programs/Solitaire.mvx «Косынка» + /System/Games/cards.deck, /Programs/Fifteen.mvx «Пятнашки».
 # -> build/o6board/
 set -e
 SDK=$(cd "$(dirname "$0")/../.." && pwd)
 B=$(cd "$SDK/../build" && pwd)
 OUT=$B/o6board
 EMU=$SDK/../src/emu/build/malvina-emu
-make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" "$B/sdk/o4/settings.mvx" "$B/sdk/o4/view.mvx" "$B/sdk/o4/play.mvx" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" "$B/o5term/commander.mvx" "$B/sdk/o4/calc.mvx" "$B/sdk/o4/notepad.mvx" "$B/sdk/o4/clock.mvx" "$B/sdk/o4/paint.mvx" "$B/sdk/o4/monitor.mvx" "$B/sdk/o4/charmap.mvx" "$B/sdk/o4/screenshot.mvx" "$B/sdk/o4/mines.mvx" "$B/sdk/o4/cards.mvx" "$B/sdk/o4/cards.deck" >/dev/null
+make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" "$B/sdk/o4/settings.mvx" "$B/sdk/o4/view.mvx" "$B/sdk/o4/play.mvx" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" "$B/o5term/commander.mvx" "$B/sdk/o4/calc.mvx" "$B/sdk/o4/notepad.mvx" "$B/sdk/o4/clock.mvx" "$B/sdk/o4/paint.mvx" "$B/sdk/o4/monitor.mvx" "$B/sdk/o4/charmap.mvx" "$B/sdk/o4/screenshot.mvx" "$B/sdk/o4/mines.mvx" "$B/sdk/o4/cards.mvx" "$B/sdk/o4/cards.deck" "$B/sdk/o4/fifteen.mvx" >/dev/null
 export MTOOLS_SKIP_CHECK=1
 img=$OUT/malvina_o6demo.img
 rm -f -- "$img"
@@ -49,6 +49,7 @@ mcopy -i "$img" "$B/sdk/o4/mines.mvx" ::Programs/Mines.mvx             # Б1.8 �
 mcopy -i "$img" "$B/sdk/o4/cards.mvx" ::Programs/Solitaire.mvx         # Б1.8 «Косынка»
 mmd -i "$img" ::System/Games 2>/dev/null || true
 mcopy -i "$img" "$B/sdk/o4/cards.deck" ::System/Games/cards.deck
+mcopy -i "$img" "$B/sdk/o4/fifteen.mvx" ::Programs/Fifteen.mvx           # Б1.8 «Пятнашки»
 mcopy -i "$img" "$B/sdk/o4/notepad.mvx" ::Programs/Notepad.mvx     # Б1.2 «Блокнот»
 mmd -i "$img" ::Documents 2>/dev/null || true
 printf 'Блокнот Malvina.\nПеренос строк, поиск и замена (Ctrl+H), отмена (Ctrl+Z).\n' > "$img.txt"

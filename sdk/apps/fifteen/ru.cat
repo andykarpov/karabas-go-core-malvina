@@ -1,0 +1,71 @@
+# Malvina OS: fifteen texts in "ru" (tools/catcheck.py --update; over each line its English)
+# Fifteen
+0 Пятнашки
+# New
+5 Новая
+# Moves: %ld
+10 Ходы: %ld
+# Solved! %s, %s
+20 Собрано! %s, %s
+# \s— a new record %d × %d
+21 \s— новый рекорд %d × %d
+# \s· F2: a new game
+22 \s· F2 — новая игра
+# %ld move
+23 %ld ход
+# %ld moves
+24 %ld хода
+# %ld moves
+25 %ld ходов
+# \s· best: %s, %s
+26 \s· лучшее: %s, %s
+# Game
+30 Игра
+# New
+31 Новая
+# Records…
+36 Рекорды…
+# Sound
+37 Звук
+# Close
+38 Закрыть
+# Help
+39 Справка
+# About
+40 О программе
+# About
+41 О программе
+# Put the tiles in order
+42 Расставьте фишки по порядку
+# Records
+50 Рекорды
+# Reset
+51 Сбросить
+# Close
+52 Закрыть
+# January
+60 января
+# February
+61 февраля
+# March
+62 марта
+# April
+63 апреля
+# May
+64 мая
+# June
+65 июня
+# July
+66 июля
+# August
+67 августа
+# September
+68 сентября
+# October
+69 октября
+# November
+70 ноября
+# December
+71 декабря
+# %d %s
+72 %d %s
