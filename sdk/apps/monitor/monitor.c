@@ -961,7 +961,7 @@ int main(void)
 			if (mv_ui_event(u, &e, &a) == 1) ui_act(&a);
 			break;
 		case MV_EV_BUTTON_DOWN:
-			if (page == 2 && e.button == 1) {
+			if (page == 2 && e.button == 1 && e.y >= TOP) {   /* the disks; above them the tabs (ui) */
 				const char *m = disk_at(e.y);
 				if (m && m == last_click && e.time_ms - last_click_ms < 400) { mv_app_open("/disk/Programs/Files.mvx", m); m = 0; }
 				last_click = m;

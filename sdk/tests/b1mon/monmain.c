@@ -219,7 +219,7 @@ int32_t k_init_task(void *arg)
 	keys("60 60u");                         /* F3: Диски */
 	quiet(500);
 	shot("m4", mx, my, ww, wh);
-	keys("58 58u");                         /* F1 */
+	click(50, 24);                          /* the tab Процессы by the mouse (the disks' page took every click: board 2026-12-11) */
 	click(100, row_y(7));                   /* fs */
 	shot("m5", mx, my, ww, wh);
 	keys("76 76u");                         /* Delete on fs: nothing */
