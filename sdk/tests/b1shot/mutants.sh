@@ -33,6 +33,8 @@ cmut "cfg: CR kept"                           "s|if (l \&\& ln\[l - 1\] == '\\\\
 cmut "cfg: too small not told"                's|return l < 0 \|\| (uint32_t)l >= size ? 0 : l;|return l;|'
 mutant "the folder above not made"            's|		if (\*q == .\/.) { \*q = 0; mv_mkdir(p, 0755); \*q = .\/.; }|		(void)0;|'
 mutant "the area: no handles moved"           's|else if (drag != SC_H_NONE) { pick_set(sc_drag(|else if (0) { pick_set(sc_drag(|'
+mutant "show: the folder only"                 's|last_path\[0\] \&\& !running(files) ? last_path : cfg.folder|cfg.folder|'
+mutant "show: the file to a running Files"     's|last_path\[0\] \&\& !running(files) ? last_path|last_path[0] ? last_path|'
 mutant "the picker: Enter not taken"          's|else if (e.key == 0x28 \&\& what == SC_AREA \&\& pr.w > 0) done = 1;|(void)0;|'
 mutant "Alt+PrtSc: no window's name"          's|if (mv_win_at(r.x + 2, r.y + 2, \&o, nm, sizeof nm) == 0)|if (0)|'
 mutant "the field: no Ctrl+V"                 's|e->key == 0x19 ? MV_UI_PASTE|e->key == 0x99 ? MV_UI_PASTE|'

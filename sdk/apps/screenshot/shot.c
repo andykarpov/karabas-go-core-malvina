@@ -56,7 +56,7 @@ static struct sc_cfg cfg;
 static int quit, main_seen;             /* main_seen: the window (A) was shown (closing the picture goes back to it) */
 static const char *dump_file, *cost_file;
 static int64_t test_now;                /* SC_NOW (the tests): the time of the files' names, seconds since 1970 */
-static char last_path[300], last_name[100], last_info[200], hover_name[64];
+static char last_path[300], last_name[100], last_info[200], hover_name[64], shown[300];
 static struct sc_rect last_r;
 static struct sc_rect pr;               /* the picker's: lit / drawn; w 0: none */
 static mv_win_t *pw;                    /* the picker, 0: none */
@@ -72,11 +72,11 @@ static void dump(void)
 {
 	if (!dump_file) return;
 	char b[900];
-	int n = snprintf(b, sizeof b, "mode=%s what=%d delay=%d pointer=%d format=%d rect=%ld,%ld,%ld,%ld bytes=%lu err=%ld main=%d hover=%s\tfolder=%s\tfile=%s\tinfo=%s\n",
+	int n = snprintf(b, sizeof b, "mode=%s what=%d delay=%d pointer=%d format=%d rect=%ld,%ld,%ld,%ld bytes=%lu err=%ld main=%d hover=%s\tfolder=%s\tfile=%s\tinfo=%s\tshown=%s\n",
 	                 mode, cfg.what, cfg.delay, cfg.pointer, cfg.format, (long)(pw ? pr : last_r).x, (long)(pw ? pr : last_r).y,
 	                 (long)(pw ? pr : last_r).w, (long)(pw ? pr : last_r).h,
 	                 (unsigned long)last_bytes, (long)last_err, w != 0, hover_name[0] ? hover_name : "-", cfg.folder,
-	                 last_path[0] ? last_path : "-", last_info);
+	                 last_path[0] ? last_path : "-", last_info, shown[0] ? shown : "-");
 	int32_t f = mv_open(dump_file, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
 	if (f >= 0) { mv_write(f, b, (uint32_t)n); mv_close(f); }
 }
@@ -620,7 +620,23 @@ static void open_arg(const char *s)     /* wm's keys: argv[1] or MV_EV_OPEN */
 	if (!sc_parse_arg(s, &q)) return;
 	take(q.what, q.has_rect ? &q.r : 0);
 }
-static void folder_show(void) { mv_app_open("/disk/Programs/Files.mvx", cfg.folder); }
+static int running(const char *path)    /* a process of that program */
+{
+	uint32_t t[64];
+	char p[300];
+	int32_t n = mv_task_list(t, 64);
+	for (int32_t k = 0; k < n; k++)
+		if (mv_proc_path((mv_tid_t)t[k], p, sizeof p) >= 0 && !strcmp(p, path)) return 1;
+	return 0;
+}
+static void folder_show(void)           /* Files started with the file: its folder, the file selected; Files running: a
+                                         * file in MV_EV_OPEN is opened, so the folder only */
+{
+	static const char files[] = "/disk/Programs/Files.mvx";
+	snprintf(shown, sizeof shown, "%s", last_path[0] && !running(files) ? last_path : cfg.folder);
+	mv_app_open(files, shown);
+	dump();
+}
 static int field_key(const struct mv_event *e)   /* Ctrl+A, X, V, Z, C in the folder's field: 1 taken (C: while the menu's
                                          * «Copy the file's path» is off; on, wm gives it the key) */
 {

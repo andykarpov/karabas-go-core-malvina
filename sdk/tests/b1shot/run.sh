@@ -39,7 +39,7 @@ passes() {   # $1 = Screenshot.mvx, $2 = the kernel test (default: $TEST)
 	mcopy -i "$T/disk.img" "$CALC" ::Programs/Paint.mvx         # stand-ins: started with the file / the folder
 	mcopy -i "$T/disk.img" "$CALC" ::Programs/Files.mvx
 	"$SDK/tests/l10n/add_ru.sh" "$T/disk.img"
-	(cd "$T" && timeout "${O4_TIMEOUT:-240}" "$EMU" --load "${2:-$TEST}" --disk "$T/disk.img" --rtc "2026-12-11 18:01:00" --frames 15000 \
+	(cd "$T" && timeout "${O4_TIMEOUT:-240}" "$EMU" --load "${2:-$TEST}" --disk "$T/disk.img" --rtc "2026-12-11 18:01:00" --frames 17000 \
 		--quiet --debug-fifo 8 > "$O4/shot_out.txt" 2>&1) || true
 	local o=$O4/shot_out.txt
 	grep '^SHOTFILE ' "$o" | while read -r _ f p; do mcopy -n -i "$T/disk.img" "::$p" "$T/files/$f" 2>/dev/null || true; done

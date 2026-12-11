@@ -144,7 +144,7 @@ static const char *val(const char *key)
 {
 	static char v[400];
 	char k[24];
-	int text = !strcmp(key, "hover") || !strcmp(key, "folder") || !strcmp(key, "file") || !strcmp(key, "info");
+	int text = !strcmp(key, "hover") || !strcmp(key, "folder") || !strcmp(key, "file") || !strcmp(key, "info") || !strcmp(key, "shown");
 	snprintf(k, sizeof k, "%c%s=", text && strcmp(key, "hover") ? '\t' : ' ', key);
 	const char *p = strstr(dmp, k);
 	v[0] = 0;
@@ -478,8 +478,25 @@ int32_t k_init_task(void *arg)
 	p = 0;
 	for (int k = 0; k < 100 && !(p = find_proc("/disk/Programs/Files.mvx")); k++) quiet(20);
 	check("«Показать в папке»: Files.mvx started", p != 0, 1);
-	if (p) { mv_task_kill(p); gone(p); }
+	dump_get();
+	check("  with the file (its folder, it selected)", is("shown", f1), 1);
+	quiet(300);
+	point(wx + 40, wy + 12, 1);                                     /* its title: over the stand-in's window */
+	point(wx + 40, wy + 12, 0);
+	quiet(150);
+	settled();
+	click(172 + 60, RH - 40 + 12);                                  /* again, Files running: the folder */
+	quiet(300);
+	dump_get();
+	check("  again, Files running: the folder (a file would be opened)", is("shown", "/disk/Documents/Снимки"), 1);
+	while ((p = find_proc("/disk/Programs/Files.mvx"))) { mv_task_kill(p); gone(p); }   /* the stand-in takes no
+	                                                                * requests (no mv_win_opens): wm started a second */
+	quiet(300);
 	result_win();
+	point(wx + 40, wy + 12, 1);                                     /* the focus: the stand-in raised by the request had it */
+	point(wx + 40, wy + 12, 0);
+	quiet(150);
+	settled();
 	keys("224 6 6u 224u");                                          /* Ctrl+C: the path */
 	char cb[300];
 	int32_t n = mv_clip_get("text/plain;charset=utf-8", cb, sizeof cb - 1);
