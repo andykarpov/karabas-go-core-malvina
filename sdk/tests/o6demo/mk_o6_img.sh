@@ -14,13 +14,14 @@
 # Б1.1: + /Programs/Calculator.mvx («Калькулятор»; in the sign's menu, not pinned).
 # Б1.3: /Programs/Clock.mvx the real «Часы», /System/Sounds/timer-*.wav.
 # Б1.2: + /Programs/Notepad.mvx («Блокнот»: .txt .md .log .cfg .ini from Files), /Documents/заметки.txt.
+# Б1.4: /Programs/Paint.mvx the real «Рисовалка» (png bmp jpg jpeg from Files: «Открыть в…»).
 # -> build/o6board/
 set -e
 SDK=$(cd "$(dirname "$0")/../.." && pwd)
 B=$(cd "$SDK/../build" && pwd)
 OUT=$B/o6board
 EMU=$SDK/../src/emu/build/malvina-emu
-make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" "$B/sdk/o4/settings.mvx" "$B/sdk/o4/view.mvx" "$B/sdk/o4/play.mvx" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" "$B/o5term/commander.mvx" "$B/sdk/o4/calc.mvx" "$B/sdk/o4/notepad.mvx" "$B/sdk/o4/clock.mvx" >/dev/null
+make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" "$B/sdk/o4/settings.mvx" "$B/sdk/o4/view.mvx" "$B/sdk/o4/play.mvx" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" "$B/o5term/commander.mvx" "$B/sdk/o4/calc.mvx" "$B/sdk/o4/notepad.mvx" "$B/sdk/o4/clock.mvx" "$B/sdk/o4/paint.mvx" >/dev/null
 export MTOOLS_SKIP_CHECK=1
 img=$OUT/malvina_o6demo.img
 rm -f -- "$img"
@@ -28,7 +29,7 @@ cp "$B/o5term/disk.img" "$img"
 mmd -i "$img" ::Programs
 mmd -i "$img" ::System/Settings 2>/dev/null || true   # О6.3: tests/l10n/add_ru.sh made it (locale.cfg lang = ru)
 mcopy -i "$img" "$B/o5term/term.mvx" ::Programs/Terminal.mvx
-mcopy -i "$img" "$B/sdk/o4/icon_paint.mvx" ::Programs/Paint.mvx
+mcopy -i "$img" "$B/sdk/o4/paint.mvx" ::Programs/Paint.mvx           # Б1.4 «Рисовалка» (the О4 stub icon_paint.mvx: the tests only)
 mcopy -i "$img" "$B/sdk/o4/clock.mvx" ::Programs/Clock.mvx           # Б1.3 «Часы» (the О4 stub icon_clock.mvx: the tests only)
 mcopy -i "$img" "$B/sdk/o4/apps.mvx" ::System/Apps.mvx
 mcopy -i "$img" "$B/sdk/o4/files.mvx" ::Programs/Files.mvx

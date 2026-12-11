@@ -66,6 +66,8 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script
 }
 mutant "alpha over black"                  gfx/image.c 's/(c \* a + 255u \* (255u - a) + 127u)/(c * a + 127u)/'
 mutant "averages not rounded"              gfx/image.c 's/uint32_t c = k->xcnt\[x\] \* rows, h = c \/ 2;/uint32_t c = k->xcnt[x] * rows, h = 0;/'
+mutant "averages shifted: the rows not counted" gfx/image.c 's/uint8_t n = (uint8_t)(k->xsh\[x\] + rsh);/uint8_t n = (uint8_t)k->xsh[x];/'
+mutant "averages by divu: not rounded"     gfx/image.c 's/o\[0\] = (uint8_t)div16(a\[0\] + h, c);/o[0] = (uint8_t)div16(a[0], c);/'
 mutant "the centre rule off"               gfx/image.c 's/k->xmap\[x\] = (uint16_t)(((2 \* x + 1) \* k->ow)/k->xmap[x] = (uint16_t)(((2 * x) * k->ow)/'
 mutant "ARGB4444 without its alpha"        gfx/image.c 's/\*o++ = (uint16_t)(0xF000 |/*o++ = (uint16_t)(0x0000 |/'
 mutant "a BMP bottom-up taken top-down"    gfx/image.c 's/sink_row(k, h->topdown ? i : hh - 1 - i, row, src);/sink_row(k, i, row, src);/'

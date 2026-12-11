@@ -138,6 +138,7 @@ static struct {
 	volatile int cancel, done;
 	mv_surface_t *volatile s;       /* the surface being filled (the band callback's), rows < y1 done */
 	volatile uint32_t top, rows;    /* rows done from row 0 on (a BMP comes bottom up: 0 till its end); rows done */
+	volatile uint32_t lo, hi;       /* the rows done: lo .. hi - 1 (the bands come in a row, down or a BMP's up) */
 	mv_surface_t *result;
 	int32_t err;
 	mv_tid_t tid;
@@ -147,6 +148,8 @@ static int32_t on_band(void *arg, mv_surface_t *s, uint32_t y0, uint32_t y1)
 	(void)arg;
 	L.s = s;
 	if (y0 <= L.top && y1 > L.top) L.top = y1;
+	if (L.lo >= L.hi) { L.lo = y0; L.hi = y1; }
+	else { if (y0 < L.lo) L.lo = y0; if (y1 > L.hi) L.hi = y1; }
 	L.rows += y1 - y0;
 	return L.cancel;
 }
@@ -319,18 +322,48 @@ static void thumb(int32_t len, int32_t total, int32_t vis, int32_t off, int32_t 
 	if (*size > in) *size = in;
 	*pos = total > vis ? (int32_t)((int64_t)(in - *size) * off / (total - vis)) : 0;
 }
-static void draw_picture(void)
+static void ready_rows(uint32_t *a, uint32_t *b)    /* the shown picture's rows that are ready: a .. b - 1 */
+{
+	*a = 0; *b = dh;
+	if (disp) *b = red_y >= ih ? dh : red_oy > 0 ? (uint32_t)red_oy : 0;
+	else if (loading) { *a = L.lo; *b = L.hi; if (*b > dh) *b = dh; if (*a > *b) *a = *b; }
+}
+static uint32_t vis0, vis1;             /* the shown picture's rows on the window as they are (a load, a zoom going on) */
+static int32_t pic_x, pic_y;            /* where the shown picture's (sx, sy) is in the window */
+static int32_t drawn[6];                /* dw dh aw ah sx sy of the latest whole drawing */
+static mv_rect_t rows_put(mv_surface_t *s, mv_surface_t *src, uint32_t a, uint32_t b)  /* rows a .. b - 1: on the window */
+{
+	int32_t y0 = (int32_t)a, y1 = (int32_t)b, top = (int32_t)dh <= ah ? 0 : sy, bot = top + ((int32_t)dh <= ah ? (int32_t)dh : ah);
+	if (y0 < top) y0 = top;
+	if (y1 > bot) y1 = bot;
+	int32_t cw = (int32_t)dw <= aw ? (int32_t)dw : aw;
+	if (y0 >= y1 || !cw) return (mv_rect_t){ 0, 0, 0, 0 };
+	mv_rect_t from = { (int16_t)((int32_t)dw <= aw ? 0 : sx), (int16_t)y0, (int16_t)cw, (int16_t)(y1 - y0) };
+	mv_copy(s, pic_x, pic_y + y0 - top, src, &from);
+	return (mv_rect_t){ (int16_t)pic_x, (int16_t)(pic_y + y0 - top), (int16_t)cw, (int16_t)(y1 - y0) };
+}
+static void draw_picture(void)          /* the area: the picture, the dark round it (not under it: no flash), the bars */
 {
 	mv_surface_t *s = mv_win_surface(w);
 	if (!s) return;
 	layout();
-	mv_fill(s, &(mv_rect_t){ 0, 0, (int16_t)aw, (int16_t)ah }, C_DARK);
 	mv_surface_t *src = disp ? disp : img;
 	if (src && dw && dh) {
 		int32_t x = (int32_t)dw <= aw ? (aw - (int32_t)dw) / 2 : 0, y = (int32_t)dh <= ah ? (ah - (int32_t)dh) / 2 : 0;
 		int32_t cw = (int32_t)dw <= aw ? (int32_t)dw : aw, ch = (int32_t)dh <= ah ? (int32_t)dh : ah;
+		if (y) mv_fill(s, &(mv_rect_t){ 0, 0, (int16_t)aw, (int16_t)y }, C_DARK);
+		if (y + ch < ah) mv_fill(s, &(mv_rect_t){ 0, (int16_t)(y + ch), (int16_t)aw, (int16_t)(ah - y - ch) }, C_DARK);
+		if (x) mv_fill(s, &(mv_rect_t){ 0, (int16_t)y, (int16_t)x, (int16_t)ch }, C_DARK);
+		if (x + cw < aw) mv_fill(s, &(mv_rect_t){ (int16_t)(x + cw), (int16_t)y, (int16_t)(aw - x - cw), (int16_t)ch }, C_DARK);
+		pic_x = x; pic_y = y;
 		mv_rect_t from = { (int16_t)((int32_t)dw <= aw ? 0 : sx), (int16_t)((int32_t)dh <= ah ? 0 : sy), (int16_t)cw, (int16_t)ch };
 		mv_copy(s, x, y, src, &from);
+		ready_rows(&vis0, &vis1);
+		drawn[0] = (int32_t)dw; drawn[1] = (int32_t)dh; drawn[2] = aw; drawn[3] = ah; drawn[4] = sx; drawn[5] = sy;
+	} else {
+		mv_fill(s, &(mv_rect_t){ 0, 0, (int16_t)aw, (int16_t)ah }, C_DARK);
+		vis0 = vis1 = 0;
+		drawn[0] = -1;
 	}
 	if (vbar) {
 		int32_t p, z;
@@ -395,6 +428,26 @@ static void redraw(void)
 	draw_line();
 	mv_win_update(w, 0);
 }
+static void redraw_new(void)            /* a load or a zoom going on: only the rows that came since, and the line */
+{
+	mv_surface_t *s = mv_win_surface(w), *src = disp ? disp : img;
+	layout();
+	int32_t now[6] = { (int32_t)dw, (int32_t)dh, aw, ah, sx, sy };
+	if (!s || !src || !dw || !dh || memcmp(now, drawn, sizeof now)) { redraw(); return; }
+	uint32_t a, b;
+	ready_rows(&a, &b);
+	mv_rect_t r1 = { 0, 0, 0, 0 }, r2 = { 0, 0, 0, 0 };
+	if (vis0 >= vis1) r1 = rows_put(s, src, a, b);
+	else {
+		if (a < vis0) r1 = rows_put(s, src, a, vis0);
+		if (b > vis1) r2 = rows_put(s, src, vis1, b);
+	}
+	if (a < b) { if (vis0 >= vis1 || a < vis0) vis0 = a; if (vis0 >= vis1 || b > vis1) vis1 = b; }
+	draw_line();
+	if (r1.w) mv_win_update(w, &r1);
+	if (r2.w) mv_win_update(w, &r2);
+	mv_win_update(w, &(mv_rect_t){ 0, (int16_t)(wh - LINE_H), (int16_t)ww, LINE_H });
+}
 
 /* ---------------------------------------------------------------- opening */
 static void title(void)
@@ -423,7 +476,7 @@ static void show(int32_t k)             /* the folder's picture k: loading start
 	path_of(k, L.path, sizeof L.path);
 	info.size = sizeof info;
 	mv_image_info(L.path, &info);
-	L.cancel = 0; L.done = 0; L.s = 0; L.top = 0; L.rows = 0; L.result = 0; L.err = 0;
+	L.cancel = 0; L.done = 0; L.s = 0; L.top = 0; L.rows = 0; L.lo = L.hi = 0; L.result = 0; L.err = 0;
 	struct mv_spawn sp = { sizeof sp, loader, 0, 32768, MV_PRI_NORMAL - 1, { 0 }, "view load" };
 	L.tid = mv_task_spawn(&sp);
 	if (L.tid < 0) { L.tid = 0; err = MV_ENOMEM; redraw(); return; }
@@ -452,7 +505,7 @@ static void red_step(void)              /* a part of the zoom (~40000 pixels of 
 	uint32_t t = red_target(), n = 40000 / iw + 1;
 	red_rows_to(red_y + n < t ? red_y + n : t);
 	uint64_t now = mv_time_us();
-	if (red_y >= t || now - red_shown >= 100000) { red_shown = now; redraw(); }
+	if (red_y >= t || now - red_shown >= 100000) { red_shown = now; redraw_new(); }
 }
 static void poll_load(void)             /* the bands that came (zoomed by red_step), shown each 0.1 s; the end */
 {
@@ -484,10 +537,10 @@ static void poll_load(void)             /* the bands that came (zoomed by red_st
 			red_start();
 		}
 		L.result = 0;                   /* img now: the window frees it */
-		redraw();
+		redraw_new();
 		return;
 	}
-	redraw();
+	redraw_new();
 }
 static void zoom(int f, uint32_t p)
 {
