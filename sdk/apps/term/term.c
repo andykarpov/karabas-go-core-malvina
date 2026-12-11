@@ -411,9 +411,11 @@ int main(int argc, char **argv)
 	mv_tid_t child = mv_exec(&x);
 	if (child < 0) return 5;
 	struct mv_tty t = { sizeof t, 0, 0, 0, 0 };
+	mv_forbid();                            /* the program's own mode (its tcsetattr meanwhile) not written back */
 	mv_tty_get(slave, &t);
 	t.fg_process = (uint32_t)child;         /* Ctrl+C reaches a program run without a shell */
 	mv_tty_set(slave, &t);
+	mv_permit();
 	mv_close(slave);                        /* the master reads 0 once the program's side has gone */
 	struct mv_spawn sp = { sizeof sp, reader, 0, 0, MV_PRI_NORMAL, { 0 }, "term reader" };
 	if (mv_task_spawn(&sp) < 0) return 6;

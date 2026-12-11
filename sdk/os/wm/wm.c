@@ -41,6 +41,7 @@
 #include "cursors.h"
 #include "frame.h"
 #include "desk.h"
+#include "folder.h"
 #include "os/mvx2.h"
 #include "os/mvx2info.h"
 #include "dos.h"
@@ -1649,9 +1650,10 @@ static int mon(int r) { int k = mrow[r]; return k == -2 || (k >= 0 && !(mm->it[k
 static void menu_rows(void)
 {
 	mrows = 0;
-	if (msub >= 0) {
+	if (msub >= 0) {                /* its items: the next level, up to an item of its own level (Б1.9: the sign's menu has 3) */
+		int l = mm->it[msub].level;
 		mrow[mrows++] = -2; mrow[mrows++] = -3;
-		for (int k = msub + 1; k < mm->n && mm->it[k].level == 2; k++) mrow[mrows++] = (int16_t)k;
+		for (int k = msub + 1; k < mm->n && mm->it[k].level > l; k++) if (mm->it[k].level == l + 1) mrow[mrows++] = (int16_t)k;
 		return;
 	}
 	for (int k = mopen == 1 ? mtitle + 1 : 0; k < mm->n && mm->it[k].level; k++)
@@ -1836,9 +1838,10 @@ static void menu_bar_open(int t, int keys)
 static void menu_choose(int r)
 {
 	int k = mrow[r];
-	if (k == -2) {                  /* back to the menu, its submenu's item lit */
-		int b = msub;
+	if (k == -2) {                  /* back a level, its submenu's item lit */
+		int b = msub, l = mm->it[b].level;
 		msub = -1;
+		if (l > 1) for (int j = b - 1; j >= 0 && msub < 0; j--) if (mm->it[j].level == l - 1) msub = j;   /* Б1.9: the submenu it is in */
 		if (menu_build()) { menu_close(); return; }
 		for (int j = 0; j < mrows; j++) if (mrow[j] == b) mhot = j;
 		menu_paint();
@@ -2115,50 +2118,89 @@ static void def16(void)                 /* each 3 x 3 into 2 x 2, the weights 2:
 		}
 }
 static uint32_t sys_sig;                /* the directory's entries as last read (names, sizes, times); 0 = never */
-static uint32_t sys_entries(int32_t d, int list)   /* a pass over /disk/Programs: its signature; list: the programs read too */
+#define SYS_GROUPS 4                    /* Б1.9: the directories in /disk/Programs: submenus of "Программы" (sketch b19-menu.png A) */
+static char sys_gdir[SYS_GROUPS][16], sys_gname[SYS_GROUPS][WM_NAME];
+static uint8_t sys_grp[SYS_PROGS];      /* a program's directory: 0 /disk/Programs, g + 1 sys_gdir[g] */
+static int sys_gn;
+static uint32_t sys_entries(const char *dir, int g, int list)   /* a pass over a directory: its signature; list: the programs read too;
+                                         * g < 0: /disk/Programs (its directories passed too), else the directory sys_gdir[g] */
 {
 	uint32_t sig = 0x4D565832u;
 	struct mv_dirent de = { sizeof de };
+	char sub[SYS_GROUPS][16];
+	int ns = 0;
+	size_t dl = strlen(dir);
+	int32_t d = mv_opendir(dir);
+	if (d < 0) return 0;
 	while (mv_readdir(d, &de) == 0) {
 		size_t l = strlen(de.name);
-		if (l < 5 || (de.mode & MV_S_IFMT) == MV_S_IFDIR || (strcmp(de.name + l - 4, ".mvx") && strcmp(de.name + l - 4, ".MVX")) || l + 16 > sizeof sys_file[0]) continue;
 		uint32_t h = 2166136261u;
 		for (size_t i = 0; i < l; i++) h = (h ^ (uint8_t)de.name[i]) * 16777619u;
+		if ((de.mode & MV_S_IFMT) == MV_S_IFDIR) {   /* a directory of programs: one level only */
+			if (g < 0 && de.name[0] != '.' && l < sizeof sub[0] && ns < SYS_GROUPS) memcpy(sub[ns++], de.name, l + 1);
+			continue;
+		}
+		if (l < 5 || (strcmp(de.name + l - 4, ".mvx") && strcmp(de.name + l - 4, ".MVX")) || dl + 1 + l + 1 > sizeof sys_file[0]) continue;
 		sig += h ^ (uint32_t)de.bytes * 2654435761u ^ (uint32_t)de.mtime;   /* a sum: the order of the entries does not matter */
 		if (!list || sys_n >= SYS_PROGS) continue;
 		char *f = sys_file[sys_n];
-		memcpy(f, "/disk/Programs/", 15);
-		memcpy(f + 15, de.name, l + 1);
+		memcpy(f, dir, dl); f[dl] = '/';
+		memcpy(f + dl + 1, de.name, l + 1);
 		if (mvx2_info(f, sys_name[sys_n], sizeof sys_name[0], sys_ic[sys_n], 0) < 0) continue;   /* not a program */
 		int any = 0;
 		for (int i = 0; i < 256 && !any; i++) any = sys_ic[sys_n][i] != 0;
 		if (!any) { static int def_made; if (!def_made) { def16(); def_made = 1; } memcpy(sys_ic[sys_n], sys_def, sizeof sys_def); }   /* no icon of its own */
+		sys_grp[sys_n] = (uint8_t)(g + 1);
 		int k = sys_n++;                /* in by name */
 		while (k > 0 && strcmp(sys_name[k - 1], sys_name[k]) > 0) {
 			char tn[WM_NAME], tf[48];
 			uint16_t ti[256];
+			uint8_t tg = sys_grp[k];
 			memcpy(tn, sys_name[k], WM_NAME); memcpy(sys_name[k], sys_name[k - 1], WM_NAME); memcpy(sys_name[k - 1], tn, WM_NAME);
 			memcpy(tf, sys_file[k], 48); memcpy(sys_file[k], sys_file[k - 1], 48); memcpy(sys_file[k - 1], tf, 48);
 			memcpy(ti, sys_ic[k], 512); memcpy(sys_ic[k], sys_ic[k - 1], 512); memcpy(sys_ic[k - 1], ti, 512);
+			sys_grp[k] = sys_grp[k - 1]; sys_grp[k - 1] = tg;
 			k--;
 		}
+	}
+	mv_close(d);
+	for (int j = 0; j < ns; j++) {          /* the directories, after: one directory open at a time */
+		char p[40];
+		size_t l = strlen(sub[j]);
+		uint32_t h = 2166136261u;
+		for (size_t i = 0; i < l; i++) h = (h ^ (uint8_t)sub[j][i]) * 16777619u;
+		memcpy(p, dir, dl); p[dl] = '/'; memcpy(p + dl + 1, sub[j], l + 1);
+		int gi = -1;
+		if (list && sys_gn < SYS_GROUPS) {
+			gi = sys_gn++;
+			memcpy(sys_gdir[gi], sub[j], l + 1);
+			const char *nm = sub[j];        /* its name; "Games" in the catalog's language */
+			if (!strcmp(sub[j], "Games") || !strcmp(sub[j], "GAMES")) nm = T(44, "Games");
+			size_t n = strlen(nm);
+			if (n > WM_NAME - 1) n = WM_NAME - 1;
+			memcpy(sys_gname[gi], nm, n); sys_gname[gi][n] = 0;
+		}
+		sig += h * 2654435761u ^ sys_entries(p, gi < 0 ? SYS_GROUPS : gi, list && gi >= 0);
 	}
 	return sig | 1;
 }
 int32_t __mv_wm_sys_reads;              /* the programs' files read again (the tests) */
-static void sys_scan(void)              /* the programs: the .mvx files of /disk/Programs, by name; read again only when its entries changed
-                                         * (OS-API 61; a FAT directory's own time stays when files come and go: the entries' names, sizes, times) */
+static void sys_scan(void)              /* the programs: the .mvx files of /disk/Programs and of its directories, by name; read again only
+                                         * when their entries changed (OS-API 61; a FAT directory's own time stays when files come and go:
+                                         * the entries' names, sizes, times) */
 {
-	int32_t d = mv_opendir("/disk/Programs");
-	if (d < 0) { sys_n = 0; sys_sig = 0; return; }
-	uint32_t sig = sys_entries(d, 0);
-	mv_close(d);
+	uint32_t sig = sys_entries("/disk/Programs", -1, 0);
+	if (!sig) { sys_n = 0; sys_gn = 0; sys_sig = 0; return; }
 	if (sig == sys_sig) return;
-	sys_n = 0;
-	d = mv_opendir("/disk/Programs");
-	if (d < 0) { sys_sig = 0; return; }
-	sys_sig = sys_entries(d, 1);
-	mv_close(d);
+	sys_n = 0; sys_gn = 0;
+	sys_sig = sys_entries("/disk/Programs", -1, 1);
+	for (int a = 1; a < sys_gn; a++)        /* the directories by their shown names */
+		for (int b = a; b > 0 && strcmp(sys_gname[b - 1], sys_gname[b]) > 0; b--) {
+			char t[WM_NAME];
+			memcpy(t, sys_gname[b], WM_NAME); memcpy(sys_gname[b], sys_gname[b - 1], WM_NAME); memcpy(sys_gname[b - 1], t, WM_NAME);
+			memcpy(t, sys_gdir[b], 16); memcpy(sys_gdir[b], sys_gdir[b - 1], 16); memcpy(sys_gdir[b - 1], t, 16);
+			for (int k = 0; k < sys_n; k++) sys_grp[k] = (uint8_t)(sys_grp[k] == b + 1 ? b : sys_grp[k] == b ? b + 1 : sys_grp[k]);
+		}
 	__mv_wm_sys_reads++;
 }
 static void sys_item(const char *text, uint32_t id, uint16_t flags, uint8_t level, const uint16_t *icon)
@@ -2177,7 +2219,14 @@ static void sys_open(void)
 	sys_item(T(10, "About Malvina"), SYS_ABOUT, sys_have(sys_paths[SYS_ABOUT]) ? 0 : MV_MENU_OFF, 1, 0);
 	sys_item(0, 0, MV_MENU_SEP, 1, 0);
 	sys_item(T(11, "Programs"), 0, MV_MENU_SUB, 1, 0);
-	for (int k = 0; k < sys_n; k++) sys_item(sys_name[k], SYS_PROG + (uint32_t)k, 0, 2, sys_ic[k]);
+	for (int g = 0; g < sys_gn; g++) {      /* Б1.9: its directories first, each a submenu (not one without programs) */
+		int any = 0;
+		for (int k = 0; k < sys_n && !any; k++) any = sys_grp[k] == g + 1;
+		if (!any) continue;
+		sys_item(sys_gname[g], 0, MV_MENU_SUB, 2, desk_folder16);
+		for (int k = 0; k < sys_n; k++) if (sys_grp[k] == g + 1) sys_item(sys_name[k], SYS_PROG + (uint32_t)k, 0, 3, sys_ic[k]);
+	}
+	for (int k = 0; k < sys_n; k++) if (!sys_grp[k]) sys_item(sys_name[k], SYS_PROG + (uint32_t)k, 0, 2, sys_ic[k]);
 	if (!sys_n) sys_item(T(12, "no programs"), SYS_NONE, MV_MENU_OFF, 2, 0);
 	sys_item(T(13, "All programs…"), SYS_ALL, sys_have(sys_paths[SYS_ALL]) ? 0 : MV_MENU_OFF, 1, 0);
 	sys_item(0, 0, MV_MENU_SEP, 1, 0);

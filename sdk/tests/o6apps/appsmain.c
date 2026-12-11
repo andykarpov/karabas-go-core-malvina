@@ -154,7 +154,7 @@ int32_t k_init_task(void *arg)
 	check("  Esc: the window gone, Apps ended", wait_apps(0, &x, &y) && ended(apps), 1);
 
 	/* four programs (the copies of Clock deleted): no scroll bar, the columns from 15 */
-	static const char *const copies[] = { "Clock1", "Clock2", "Clock3", "Clock4", "Clock5", "Clock6" };
+	static const char *const copies[] = { "Clock1", "Clock2", "Clock3", "Clock4", "Clock5", "Games/Clock6" };   /* Б1.9: the sixth in Games */
 	int gone = 0;
 	for (int k = 0; k < 6; k++) {
 		char p[48];

@@ -19,6 +19,7 @@
 # Б1.6: /Programs/CharMap.mvx «Таблица символов».
 # Б1.7: /Programs/Screenshot.mvx «Снимок экрана» (PrtSc / Alt+PrtSc / Shift+PrtSc start it).
 # Б1.8: /Programs/Mines.mvx «Сапёр», /Programs/Solitaire.mvx «Косынка» + /System/Games/cards.deck, /Programs/Fifteen.mvx «Пятнашки».
+# Б1.9: the games in /Programs/Games (the sign's submenu «Игры»); the Dock + Блокнот, Монитор.
 # -> build/o6board/
 set -e
 SDK=$(cd "$(dirname "$0")/../.." && pwd)
@@ -45,11 +46,12 @@ mcopy -i "$img" "$B/sdk/o4/calc.mvx" ::Programs/Calculator.mvx     # Б1.1 «К�
 mcopy -i "$img" "$B/sdk/o4/monitor.mvx" ::Programs/Monitor.mvx     # Б1.5 «Системный монитор»
 mcopy -i "$img" "$B/sdk/o4/charmap.mvx" ::Programs/CharMap.mvx     # Б1.6 «Таблица символов»
 mcopy -i "$img" "$B/sdk/o4/screenshot.mvx" ::Programs/Screenshot.mvx   # Б1.7 «Снимок экрана» (wm's PrtSc keys start it)
-mcopy -i "$img" "$B/sdk/o4/mines.mvx" ::Programs/Mines.mvx             # Б1.8 «Сапёр»
-mcopy -i "$img" "$B/sdk/o4/cards.mvx" ::Programs/Solitaire.mvx         # Б1.8 «Косынка»
+mmd -i "$img" ::Programs/Games
+mcopy -i "$img" "$B/sdk/o4/mines.mvx" ::Programs/Games/Mines.mvx             # Б1.8 «Сапёр»
+mcopy -i "$img" "$B/sdk/o4/cards.mvx" ::Programs/Games/Solitaire.mvx         # Б1.8 «Косынка»
 mmd -i "$img" ::System/Games 2>/dev/null || true
 mcopy -i "$img" "$B/sdk/o4/cards.deck" ::System/Games/cards.deck
-mcopy -i "$img" "$B/sdk/o4/fifteen.mvx" ::Programs/Fifteen.mvx           # Б1.8 «Пятнашки»
+mcopy -i "$img" "$B/sdk/o4/fifteen.mvx" ::Programs/Games/Fifteen.mvx           # Б1.8 «Пятнашки»
 mcopy -i "$img" "$B/sdk/o4/notepad.mvx" ::Programs/Notepad.mvx     # Б1.2 «Блокнот»
 mmd -i "$img" ::Documents 2>/dev/null || true
 printf 'Блокнот Malvina.\nПеренос строк, поиск и замена (Ctrl+H), отмена (Ctrl+Z).\n' > "$img.txt"
@@ -81,7 +83,7 @@ python3 "$SDK/tests/o6demo/mkdemosnd.py" "$T/d/Documents/Звуки" "$SDK/tests
 mcopy -s -i "$img" "$T/d/Documents" ::
 mtype -i "$img" ::lua.mvx > "$T/lua.mvx"                  # Files opens .lua with /disk/System/Bin/lua.mvx
 mcopy -i "$img" "$T/lua.mvx" ::System/Bin/lua.mvx
-printf '# the programs pinned in the Dock, in order (wm writes it)\npin = /disk/Programs/Files.mvx\npin = /disk/Programs/Terminal.mvx\npin = /disk/Programs/Commander.mvx\npin = /disk/Programs/Paint.mvx\npin = /disk/Programs/Settings.mvx\n' > "$T/dock.cfg"
+printf '# the programs pinned in the Dock, in order (wm writes it)\npin = /disk/Programs/Files.mvx\npin = /disk/Programs/Terminal.mvx\npin = /disk/Programs/Commander.mvx\npin = /disk/Programs/Notepad.mvx\npin = /disk/Programs/Paint.mvx\npin = /disk/Programs/Monitor.mvx\npin = /disk/Programs/Settings.mvx\n' > "$T/dock.cfg"
 mcopy -i "$img" "$T/dock.cfg" ::System/Settings/dock.cfg
 python3 "$SDK/tools/mksounds.py" "$T/sounds"                 # О7.2: mv_beep's sounds (tools/mksounds.py)
 mmd -i "$img" ::System/Sounds

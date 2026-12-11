@@ -612,7 +612,7 @@ static int32_t c_osinfo(uint32_t *a, struct k_task *c)
 	struct mv_os_info oi = { 0 };
 	oi.size = sizeof oi;
 	oi.version = 0x0001;            /* 0.1: О1 */
-	oi.cpu_hz = 7000000;            /* TG68K at 28 MHz, 2 clocks per bus access: ~ a 7 MHz 68000 */
+	oi.cpu_hz = 25000000;           /* the TG68K clock (Ф2.3 PLL: cpu 25 MHz); OS-API 75 */
 	const char *n = "Malvina OS";
 	for (int i = 0; n[i]; i++) oi.name[i] = n[i];
 	put_sized((void *)a[0], &oi, sizeof oi);

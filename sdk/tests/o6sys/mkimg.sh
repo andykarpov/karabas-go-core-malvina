@@ -1,7 +1,8 @@
 #!/bin/bash
 # О6.1 o6sys: the FAT16 image the emulator mounts as BLK: the system fonts, /Programs with three programs
 # (two with their own icons, the terminal without), a file that is not MVX2 named .mvx, a directory named
-# .mvx, a text file; no /System/Apps.mvx, Files.mvx, Settings.mvx (their items grey).
+# .mvx, a text file; Б1.9: a directory Games with a program (a submenu), in it a directory with a program (not shown:
+# one level only), a directory Tools (Latin: before «Игры») with a program; no /System/Apps.mvx, Files.mvx, Settings.mvx (their items grey).
 #   mkimg.sh <image> <fonts dir> <paint.mvx> <clock.mvx> <term.mvx>
 set -e
 IMG=$1; FONTS=$2; PAINT=$3; CLOCK=$4; TERM=$5
@@ -9,10 +10,13 @@ export TZ=UTC
 export MTOOLS_SKIP_CHECK=1
 rm -f -- "$IMG"
 mkfs.fat -C -F 16 -n O6SYS "$IMG" 16384 >/dev/null
-mmd -i "$IMG" ::System ::System/Fonts ::Programs ::Programs/Dir.mvx
+mmd -i "$IMG" ::System ::System/Fonts ::Programs ::Programs/Dir.mvx ::Programs/Games ::Programs/Games/Deep ::Programs/Tools
 mcopy -i "$IMG" "$FONTS"/*.mvf ::System/Fonts
 mcopy -i "$IMG" "$PAINT" ::Programs/Paint.mvx
 mcopy -i "$IMG" "$CLOCK" ::Programs/Clock.mvx
+mcopy -i "$IMG" "$CLOCK" ::Programs/Games/Clock.mvx
+mcopy -i "$IMG" "$PAINT" ::Programs/Games/Deep/Paint.mvx
+mcopy -i "$IMG" "$PAINT" ::Programs/Tools/Paint.mvx
 T0=$(mktemp)                                      # the terminal has an icon of its own since: here without it (the common one)
 python3 -c 'import sys; b = bytearray(open(sys.argv[1], "rb").read()); b[56:60] = bytes(4); open(sys.argv[2], "wb").write(b)' "$TERM" "$T0"
 mcopy -i "$IMG" "$T0" ::Programs/Terminal.mvx

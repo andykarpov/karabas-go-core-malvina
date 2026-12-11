@@ -85,7 +85,7 @@ struct mv_os_info {
 	uint32_t size;
 	uint16_t version;               /* major << 8 | minor */
 	uint16_t build;
-	uint32_t cpu_hz;                /* 68000-equivalent */
+	uint32_t cpu_hz;                /* the CPU clock (TG68K, 25 MHz; OS-API 75) */
 	uint32_t boot_flags;            /* MV_BOOT_* */
 	char name[16];                  /* "Malvina OS" */
 };

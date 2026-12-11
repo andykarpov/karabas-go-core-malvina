@@ -108,10 +108,11 @@ class Menu:
     def rows(self, start, sub):
         it = self.it
         if sub >= 0:
-            r = [-2, -3]
+            r, lv = [-2, -3], it[sub][0]      # the next level, up to an item of its own (Б1.9: the sign's menu has 3)
             k = sub + 1
-            while k < len(it) and it[k][0] == 2:
-                r.append(k)
+            while k < len(it) and it[k][0] > lv:
+                if it[k][0] == lv + 1:
+                    r.append(k)
                 k += 1
             return r
         r, k = [], start
