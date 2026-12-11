@@ -245,17 +245,17 @@ int main(void)
 	      + mc_best_line(&b, "mines.best3 = 300 20261211 24 25 90") + mc_best_line(&b, "mines.best3 = 300 20261211 24 20 999"), 0);
 	check("  kept as it was", b.secs[3], 362);
 	char t[16];
-	mc_time(t, sizeof t, 0);
+	gc_time(t, sizeof t, 0);
 	check("time 0: 0:00", !strcmp(t, "0:00"), 1);
-	mc_time(t, sizeof t, 67);
+	gc_time(t, sizeof t, 67);
 	check("time 67: 1:07", !strcmp(t, "1:07"), 1);
-	mc_time(t, sizeof t, 99999);
+	gc_time(t, sizeof t, 99999);
 	check("time 99999: 99:59", !strcmp(t, "99:59"), 1);
 
-	check("day of 0: 19700101", mc_day(0), 19700101);
-	check("day of 2026-12-11 18:01:24: 20261211", mc_day(1797012084), 20261211);
-	check("day of 2024-02-29 23:59:59: 20240229", mc_day(1709251199), 20240229);
-	check("day of -1: 19691231", mc_day(-1), 19691231);
+	check("day of 0: 19700101", gc_day(0), 19700101);
+	check("day of 2026-12-11 18:01:24: 20261211", gc_day(1797012084), 20261211);
+	check("day of 2024-02-29 23:59:59: 20240229", gc_day(1709251199), 20240229);
+	check("day of -1: 19691231", gc_day(-1), 19691231);
 	/* games.cfg (gamecfg.c) */
 	char out[200], txt[100];
 	k = gc_merge(out, sizeof out, "", "mines.", "mines.level = 1\n");

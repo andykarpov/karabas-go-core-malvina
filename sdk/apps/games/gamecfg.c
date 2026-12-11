@@ -1,4 +1,5 @@
 /* Б1.8: games.cfg shared by the games (gamecfg.h). */
+#include <stdio.h>
 #include <string.h>
 #include "gamecfg.h"
 
@@ -31,6 +32,27 @@ char *gc_line(char **p)
 	if ((e = strchr(s, '\n'))) { *e = 0; *p = e + 1; }
 	else *p = s + strlen(s);
 	return s;
+}
+
+int gc_time(char *out, int size, int32_t secs)
+{
+	if (secs < 0) secs = 0;
+	if (secs > 5999) secs = 5999;
+	return snprintf(out, (size_t)size, "%d:%02d", (int)(secs / 60), (int)(secs % 60));
+}
+
+int32_t gc_day(int64_t s)
+{
+	int64_t d = s / 86400;
+	if (s % 86400 < 0) d--;
+	d += 719468;                            /* days from 0000-03-01 (H. Hinnant's civil_from_days) */
+	int64_t era = (d >= 0 ? d : d - 146096) / 146097;
+	int64_t doe = d - era * 146097;
+	int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+	int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+	int64_t mp = (5 * doy + 2) / 153;
+	int64_t day = doy - (153 * mp + 2) / 5 + 1, mon = mp < 10 ? mp + 3 : mp - 9;
+	return (int32_t)((yoe + era * 400 + (mon <= 2)) * 10000 + mon * 100 + day);
 }
 
 #ifndef GC_HOST

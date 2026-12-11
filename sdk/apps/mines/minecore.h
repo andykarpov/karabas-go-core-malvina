@@ -44,6 +44,4 @@ struct mc_best { int32_t secs[MC_LEVELS]; int32_t day[MC_LEVELS]; int16_t cols, 
 void mc_best_clear(struct mc_best *b);
 int mc_best_line(struct mc_best *b, const char *ln);    /* a line of games.cfg taken: 1 */
 int mc_best_put(struct mc_best *b, int level, int32_t secs, int32_t day, const struct mines *m);   /* better (or the first): 1 */
-int mc_time(char *out, int size, int32_t secs);         /* "m:ss", 99:59 at most */
-int32_t mc_day(int64_t secs);                           /* seconds from 1970 (local) -> YYYYMMDD */
 #endif

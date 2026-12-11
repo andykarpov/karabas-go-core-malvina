@@ -235,7 +235,7 @@ static void counters_draw(int show)
 	snprintf(t, sizeof t, "%d", mc_left(&M));
 	counter(s, 12, p_mine, t);
 	t_shown = secs_now();
-	mc_time(t, sizeof t, t_shown);
+	gc_time(t, sizeof t, t_shown);
 	counter(s, cw - 12 - 72, p_clock, t);
 	if (show) {
 		mv_win_update(w, &(mv_rect_t){ 12, 12, 72, 28 });
@@ -252,15 +252,15 @@ static void status_draw(int show)
 	if (!s) return;
 	char t[200], tm[16];
 	if (M.state == MC_LOST) {
-		mc_time(tm, sizeof tm, t_end);
+		gc_time(tm, sizeof tm, t_end);
 		snprintf(t, sizeof t, T(20, "Blown up in %s · F2: a new game"), tm);
 	} else if (M.state == MC_WON) {
-		mc_time(tm, sizeof tm, t_end);
+		gc_time(tm, sizeof tm, t_end);
 		snprintf(t, sizeof t, new_record ? T(22, "Cleared in %s: a new record!") : T(21, "Cleared in %s · F2: a new game"), tm);
 	} else {
 		int k = snprintf(t, sizeof t, T(23, "«%s» %d × %d, %d mines"), level_name(level), M.cols, M.rows, M.n);
 		if (best.secs[level] && (level != MC_CUSTOM || (best.cols == M.cols && best.rows == M.rows && best.n == M.n))) {
-			mc_time(tm, sizeof tm, best.secs[level]);
+			gc_time(tm, sizeof tm, best.secs[level]);
 			snprintf(t + k, sizeof t - (size_t)k, T(24, " · best time %s"), tm);
 		}
 	}
@@ -342,7 +342,7 @@ static void ended(void)
 {
 	t_end = played();
 	if (M.state == MC_WON) {
-		new_record = mc_best_put(&best, level, t_end > 0 ? t_end : 1, mc_day(now_s()), &M);
+		new_record = mc_best_put(&best, level, t_end > 0 ? t_end : 1, gc_day(now_s()), &M);
 		if (sound) mv_beep(MV_BEEP_INFO);
 	} else if (sound) mv_beep(MV_BEEP_ERROR);
 	redraw();
@@ -505,7 +505,7 @@ static void records(void)
 				else if (k == MC_CUSTOM) snprintf(t, sizeof t, "%s", T(59, "Custom"));
 				else snprintf(t, sizeof t, "%s", level_name(k));
 				mv_text(s, r13, 18, 30 + 22 * k, t, -1, C_TXT);
-				if (best.secs[k]) mc_time(tm, sizeof tm, best.secs[k]);
+				if (best.secs[k]) gc_time(tm, sizeof tm, best.secs[k]);
 				else snprintf(tm, sizeof tm, "—");
 				mv_text(s, b13, 170, 30 + 22 * k, tm, -1, C_TXT);
 				day_text(dt, sizeof dt, best.secs[k] ? best.day[k] : 0);
