@@ -65,6 +65,14 @@ mv_surface_t *__mv_surface_view(mv_surface_t *s, int32_t x, int32_t y, int32_t w
 #define WM_PRI 14                       /* above programs, below fs */
 
 struct brect { int32_t x0, y0, x1, y1; };   /* x1, y1 excluded; empty: x1 <= x0 */
+/* Б2.3: libc's memcmp goes byte by byte (-Os: ~60 clocks a byte on the 68000); the registers' 256 bytes were compared
+ * on every update (~300 a second while programs start: 20 M clocks). Aligned words, n a multiple of 4. */
+static int differ32(const void *a, const void *b, uint32_t n)
+{
+	const uint32_t *x = a, *y = b;
+	for (n /= 4; n; n--) if (*x++ != *y++) return 1;
+	return 0;
+}
 struct win {
 	mv_tid_t owner;                 /* its process; 0: a free slot */
 	uint32_t gen;
@@ -393,7 +401,7 @@ static void write_regs(void)
 	uint32_t was = in->drag;
 	int same = want && was == want;
 	if (same) { n[dl].x = __mv_wm_hw[dl].x; n[dl].y = __mv_wm_hw[dl].y; }
-	if (!memcmp(n, __mv_wm_hw, sizeof n)) { if (!same) in->drag = want; return; }
+	if (!differ32(n, __mv_wm_hw, sizeof n)) { if (!same) in->drag = want; return; }
 	frame_begun();
 	if (!same && was) in->drag = 0;  /* after the wait: VBL is a frame away, the drag is on again before it */
 	for (int i = 0; i < 8; i++) {   /* CTRL last */
@@ -423,7 +431,7 @@ static void update(void)
 		struct win *w = &wins[zorder[k]];
 		struct brect want = w->shown && !w->layered ? band(w) : (struct brect){ 0, 0, 0, 0 };
 		if (!empty_r(&want)) now[n++] = zorder[k];
-		if (memcmp(&want, &w->bk, sizeof want)) { rect_add(&dmg, &w->bk); rect_add(&dmg, &want); w->bk = want; }
+		if (differ32(&want, &w->bk, sizeof want)) { rect_add(&dmg, &w->bk); rect_add(&dmg, &want); w->bk = want; }
 	}
 	/* two baked windows changed their order (no layer between): all of it again */
 	int a = 0, b = 0;
@@ -783,6 +791,7 @@ static struct pin {
 static mv_catalog_t *l10n_cat;          /* О6.3: wm's catalog (l10n_check) */
 static void app_name(mv_tid_t p, char *out, uint32_t n);
 static int sys_lit;                     /* the server's menu open is the sign's (it lit), not a Dock program's */
+static uint32_t dock_gen;               /* Б2.3: + 1 when the pins or the names change (dock_update's key) */
 static int npins, pins_ok;              /* pins_ok: dock.cfg read (or none yet): it may be written */
 static uint8_t minis[WMAX];             /* minimised windows, in the order they were (correction 54: not in the Dock; its
                                          * program's icon brings the last one back) */
@@ -825,36 +834,33 @@ static mv_surface_t *app_icon(mv_tid_t p)
 	ics[free_k].proc = p; ics[free_k].s = s;
 	return s;
 }
-static void half24(const uint8_t *ic, uint8_t *h)   /* a 48 x 48 ARGB4444 (big-endian) halved into 24 x 24 */
+/* Б2.3: a 16-bit divide and multiply in place of gcc's __udivsi3 / __mulsi3 / __divsi3 calls (a channel a pixel, k / 3:
+ * 15 % of wm while programs start, their icons made) */
+static inline uint32_t div16(uint32_t n, uint32_t d)    /* n / d: d < 65536, the quotient < 65536 */
 {
-		for (int y = 0; y < 24; y++)
-			for (int x = 0; x < 24; x++) {
-				uint32_t sa = 0, sc[3] = { 0, 0, 0 };
-				for (int k = 0; k < 4; k++) {
-					const uint8_t *q = ic + ((2 * y + (k >> 1)) * 48 + 2 * x + (k & 1)) * 2;
-					uint32_t a = q[0] >> 4;
-					sa += a; sc[0] += (q[0] & 15) * a; sc[1] += (q[1] >> 4) * a; sc[2] += (q[1] & 15) * a;
-				}
-				uint32_t v = 0;
-				if (sa) v = (sa + 2) / 4 << 12 | (sc[0] + sa / 2) / sa << 8 | (sc[1] + sa / 2) / sa << 4 | (sc[2] + sa / 2) / sa;
-				h[(y * 24 + x) * 2] = (uint8_t)(v >> 8); h[(y * 24 + x) * 2 + 1] = (uint8_t)v;
-			}
+	__asm__("divu.w %1,%0" : "+d"(n) : "d"(d));
+	return n & 0xFFFF;
 }
-static void third16(const uint8_t *ic, uint8_t *h)   /* a 48 x 48 ARGB4444 (big-endian) by 3 x 3 into 16 x 16 */
+static void shrink(const uint8_t *ic, uint8_t *h, int f)   /* a 48 x 48 ARGB4444 (big-endian) by f x f (2, 3) */
 {
-	for (int y = 0; y < 16; y++)
-		for (int x = 0; x < 16; x++) {
+	int n = 48 / f;
+	uint32_t ff = (uint32_t)(f * f);
+	for (int y = 0; y < n; y++)
+		for (int x = 0; x < n; x++) {
 			uint32_t sa = 0, sc[3] = { 0, 0, 0 };
-			for (int k = 0; k < 9; k++) {
-				const uint8_t *q = ic + ((3 * y + k / 3) * 48 + 3 * x + k % 3) * 2;
-				uint32_t a = q[0] >> 4;
-				sa += a; sc[0] += (q[0] & 15) * a; sc[1] += (q[1] >> 4) * a; sc[2] += (q[1] & 15) * a;
-			}
+			for (int ky = 0; ky < f; ky++)
+				for (int kx = 0; kx < f; kx++) {
+					const uint8_t *q = ic + ((f * y + ky) * 48 + f * x + kx) * 2;
+					uint16_t a = q[0] >> 4;
+					sa += a; sc[0] += mul16(q[0] & 15, a); sc[1] += mul16(q[1] >> 4, a); sc[2] += mul16(q[1] & 15, a);
+				}
 			uint32_t v = 0;
-			if (sa) v = (sa + 4) / 9 << 12 | (sc[0] + sa / 2) / sa << 8 | (sc[1] + sa / 2) / sa << 4 | (sc[2] + sa / 2) / sa;
-			h[(y * 16 + x) * 2] = (uint8_t)(v >> 8); h[(y * 16 + x) * 2 + 1] = (uint8_t)v;
+			if (sa) v = div16(sa + ff / 2, ff) << 12 | div16(sc[0] + sa / 2, sa) << 8 | div16(sc[1] + sa / 2, sa) << 4 | div16(sc[2] + sa / 2, sa);
+			h[(y * n + x) * 2] = (uint8_t)(v >> 8); h[(y * n + x) * 2 + 1] = (uint8_t)v;
 		}
 }
+static void half24(const uint8_t *ic, uint8_t *h) { shrink(ic, h, 2); }    /* into 24 x 24 */
+static void third16(const uint8_t *ic, uint8_t *h) { shrink(ic, h, 3); }   /* into 16 x 16 */
 static void icon_drop(mv_tid_t p)       /* its last window gone: its icon too */
 {
 	for (int i = 0; i < WMAX; i++) if (wins[i].owner == p) return;
@@ -881,6 +887,18 @@ static int pin_of(mv_tid_t p)           /* the pin of a running program, -1 */
 }
 static void dock_update(void)           /* pinned first (running or not), then the programs with windows: new ones at the end, gone ones out */
 {
+	/* Б2.3: it ran on every update (~300 a second while programs start: 3.5 KB cleared and compared, 32 x 32 windows,
+	 * a path a program): now only when what it reads changed - the windows' programs that are dockable, the pins */
+	static uint32_t key[WMAX + 1];
+	static int key_ok;
+	int same = key_ok;
+	for (int i = 0; i < WMAX; i++) {
+		uint32_t v = dockable(&wins[i]) ? (uint32_t)wins[i].owner : 0;
+		if (key[i] != v) { key[i] = v; same = 0; }
+	}
+	if (key[WMAX] != dock_gen) { key[WMAX] = dock_gen; same = 0; }
+	key_ok = 1;
+	if (same) return;
 	static struct dapp n[WMAX + PIN_MAX];
 	memset(n, 0, sizeof n);                 /* compared whole below: no stray bytes */
 	int m = 0;
@@ -2292,6 +2310,7 @@ static void pins_free(void)
 {
 	for (int i = 0; i < npins; i++) if (pins[i].ic) free_later(pins[i].ic);
 	npins = 0;
+	dock_gen++;
 }
 /* О6.3: wm's texts (its catalog "wm", English built in) and the programs' names in the language (text 0 of each one's
  * catalog: mvx2_local_name); read again when locale's generation moves (a load: the start, a new language set) */
@@ -2327,11 +2346,13 @@ static void l10n_check(void)
 	for (int i = 0; i < npins; i++) if (pins[i].present) mvx2_info(pins[i].path, pins[i].name, sizeof pins[i].name, 0, 0);
 	for (int k = 0; k < napps; k++) if (apps[k].proc) app_name(apps[k].proc, apps[k].name, sizeof apps[k].name);
 	bar_dirty = dock_dirty = 1;
+	dock_gen++;
 	if (desk_on) desk_draw_all();
 }
 static void pin_read(struct pin *q)     /* its name and icon from its file */
 {
 	q->present = mvx2_info(q->path, q->name, sizeof q->name, 0, pin_big) >= 0;
+	dock_gen++;
 	q->ic = 0;
 	int any = 0;
 	for (int i = 0; i < 48 * 48 && !any; i++) any = pin_big[i] != 0;
@@ -2427,6 +2448,7 @@ static void pin_set(const char *path, int on)   /* read again, changed, written:
 		if (pins[i].ic) free_later(pins[i].ic);
 		memmove(&pins[i], &pins[i + 1], sizeof pins[0] * (size_t)(npins - i - 1));
 		npins--;
+		dock_gen++;
 	} else return;
 	pins_save();
 	dock_update();

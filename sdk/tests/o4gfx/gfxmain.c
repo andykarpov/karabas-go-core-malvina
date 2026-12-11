@@ -150,6 +150,23 @@ int32_t k_init_task(void *arg)
 	check("the clip holds a fill", (mv_get(t, &(mv_rect_t){ 9, 10, 2, 1 }, p2, 4), p2[0] == 0 && p2[1] == 0xFFFF), 1);
 	check("  its right edge too", (mv_get(t, &(mv_rect_t){ 14, 10, 2, 1 }, p2, 4), p2[0] == 0xFFFF && p2[1] == 0), 1);
 	check("  its bottom edge", (mv_get(t, &(mv_rect_t){ 10, 14, 1, 2 }, p2, 2), p2[0] == 0xFFFF && p2[1] == 0), 1);
+	{                                       /* Б2.3: a frame (four blitter fills on RGB565): its four sides, nothing inside */
+		uint16_t fr[8 * 20];
+		mv_fill(t, &(mv_rect_t){ 40, 40, 20, 8 }, 0xFF000000u);
+		mv_frame(t, &(mv_rect_t){ 40, 40, 20, 8 }, 0xFF0080FFu);
+		mv_get(t, &(mv_rect_t){ 40, 40, 20, 8 }, fr, 40);
+		int good = 1;
+		for (int y = 0; y < 8; y++)
+			for (int x = 0; x < 20; x++) good &= fr[y * 20 + x] == ((x == 0 || x == 19 || y == 0 || y == 7) ? 0x041F : 0);
+		check("a frame: its four sides, nothing inside", good, 1);
+		mv_frame(t, &(mv_rect_t){ 40, 40, 20, 8 }, 0x400080FFu);   /* alpha: opaque all the same (as a line) */
+		check("  a frame's alpha not blended (RGB565: as the lines)", (mv_get(t, &(mv_rect_t){ 40, 40, 1, 1 }, p2, 2), p2[0] == 0x041F), 1);
+		mv_fill(t, &(mv_rect_t){ 40, 40, 1, 1 }, 0xFF000000u);
+		mv_frame(t, &(mv_rect_t){ 40, 40, 20, 8 }, 0x400080FFu);
+		check("  (on black)", (mv_get(t, &(mv_rect_t){ 40, 40, 1, 1 }, p2, 2), p2[0] == 0x041F), 1);
+		mv_frame(t, &(mv_rect_t){ 70, 40, 1, 1 }, 0xFF0080FFu);   /* 1 x 1: one pixel */
+		check("  a frame of 1 x 1: one pixel", (mv_get(t, &(mv_rect_t){ 70, 40, 2, 1 }, p2, 4), p2[0] == 0x041F && p2[1] == 0), 1);
+	}
 	check("an A4 surface: stride", mv_surface_info(mask4, &in) == 0 && in.stride == 24, 1);
 	{
 		mv_surface_t *m = mv_surface_new(4, 1, MV_FMT_A4, MV_SURF_CLEAR);

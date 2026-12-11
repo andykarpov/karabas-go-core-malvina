@@ -39,10 +39,15 @@ static uint32_t row_bytes(uint32_t w, uint32_t format)
 }
 
 /* ---------------------------------------------------------------- the blitter's lock */
+static void blt_wait(void)              /* Б2.3: polled first (most blits are short), then yielding: a yield is a trap and a
+                                         * schedule (~2000 clocks), wm made 21 000 of them while 5 programs started */
+{
+	for (int k = 0; BLT_STATUS & 1; k++) if (k >= 32) mv_yield();
+}
 static void blt_take(void)
 {
 	mv_sem_obtain(K_PUB->blit_sem, MV_FOREVER);
-	while (BLT_STATUS & 1) mv_yield();
+	blt_wait();
 }
 static void blt_go(uint16_t cmd)
 {
@@ -52,7 +57,7 @@ static void blt_go(uint16_t cmd)
 
 void mv_sync(void)
 {
-	while (BLT_STATUS & 1) mv_yield();
+	blt_wait();
 }
 
 /* ---------------------------------------------------------------- surfaces */
@@ -283,6 +288,18 @@ void mv_frame(mv_surface_t *s, const mv_rect_t *r, mv_color_t c)
 {
 	if (!ok(s) || !r || r->w <= 0 || r->h <= 0) return;
 	int x1 = r->x + r->w - 1, y1 = r->y + r->h - 1;
+	if (s->format == MV_FMT_RGB565) {       /* Б2.3: four fills by the blitter (wm's frames: 33 000 pixels by the CPU
+	                                         * while 5 programs start, 10 % of wm); opaque, as the lines were (put_px:
+	                                         * RGB565 has no alpha), not blended as a fill with alpha would be */
+		c |= 0xFF000000u;
+		mv_fill(s, &(mv_rect_t){ r->x, r->y, r->w, 1 }, c);
+		if (r->h > 1) mv_fill(s, &(mv_rect_t){ r->x, (int16_t)y1, r->w, 1 }, c);
+		if (r->h > 2) {
+			mv_fill(s, &(mv_rect_t){ r->x, (int16_t)(r->y + 1), 1, (int16_t)(r->h - 2) }, c);
+			if (r->w > 1) mv_fill(s, &(mv_rect_t){ (int16_t)x1, (int16_t)(r->y + 1), 1, (int16_t)(r->h - 2) }, c);
+		}
+		return;
+	}
 	mv_line(s, r->x, r->y, x1, r->y, c);
 	if (y1 != r->y) mv_line(s, r->x, y1, x1, y1, c);
 	if (r->h > 2) {

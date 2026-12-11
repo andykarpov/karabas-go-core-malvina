@@ -168,7 +168,11 @@ static void run_kind(const char *kind, const char *file)
 	if (!came) { if (app > 0) mv_task_kill(app); return; }
 	quiet(2000);                            /* its start: loaded, playing */
 	static const char *const ph[] = { "idle", "cpu", "drag", "disk", "apps" };
+#ifdef B2_APPS_ONLY                     /* Б2.3: the profile of the program starts alone (no checks of the others) */
+	for (int p = 4; p < 5; p++) {
+#else
 	for (int p = 0; p < 5; p++) {
+#endif
 		uint64_t a = mv_time_us() / 1000;
 		probe_max = 0;
 		if (p == 1) { spin_on = 1; task(spinner, MV_PRI_NORMAL, "spin"); }
@@ -225,8 +229,10 @@ int32_t k_init_task(void *arg)
 	task(probe, MV_PRI_AUDIO, "probe");
 	say("B2 kind phase  fills empty minq_ms gap_ms late_ms mix_max_us mix_avg_us probe_us lag_ms\n");
 	run_kind("mod", "Snd/long.mod");
+#ifndef B2_APPS_ONLY
 	run_kind("wav", "Snd/long.wav");
 	run_kind("mid", "Snd/long.mid");
+#endif
 	probe_on = 0;
 	quiet(50);
 	say("B2LOAD END %d WRONG\n", bad);

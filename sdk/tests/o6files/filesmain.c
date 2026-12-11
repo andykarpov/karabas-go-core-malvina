@@ -770,9 +770,19 @@ int32_t k_init_task(void *arg)
 	PASTE();
 	wait_for(alert3c, 1, 3000);
 	keys("40 40u");                         /* Enter: Заменить, not ticked */
-	check("  not ticked: asked again, with the check box (one more after it)", wait_for(alert3c, 0, 3000) && wait_for(alert3c, 1, 3000), 1);
+	{                                       /* Б2.3: the next question may come between two looks (10 ms): x1 replaced,
+	                                         * then asked again with the box, x2 not yet */
+		int done1 = 0;
+		for (int k = 0; k < 300 && !done1; k++) { done1 = !strcmp(slurp("/ram/m/x1.txt"), "new\n"); if (!done1) quiet(10); }
+		check("  not ticked: x1 replaced, asked again, with the check box (one more after it)",
+		      done1 && wait_for(alert3c, 1, 3000) && !strcmp(slurp("/ram/m/x2.txt"), "old\n"), 1);
+	}
 	keys("40 40u");
-	check("  the last one: no check box", wait_for(alert3c, 0, 3000) && wait_for(alert3, 1, 3000) && windows(402, 130), 1);
+	{                                       /* Б2.3: as above, x2 replaced first */
+		int done2 = 0;
+		for (int k = 0; k < 300 && !done2; k++) { done2 = !strcmp(slurp("/ram/m/x2.txt"), "new\n"); if (!done2) quiet(10); }
+		check("  the last one: no check box", done2 && wait_for(alert3c, 0, 3000) && wait_for(alert3, 1, 3000) && windows(402, 130), 1);
+	}
 	keys("41 41u");                         /* Esc: Отмена */
 	wait_for(alert3, 0, 3000);
 	quiet(300);

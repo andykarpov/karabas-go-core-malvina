@@ -104,7 +104,8 @@ static void dump(void)
 	int n = snprintf(b, sizeof b, "n=%d state=%d moves=%ld time=%ld record=%d sound=%d tiles=", F.n, F.state, (long)F.moves, (long)t_shown, new_record, sound);
 	for (int i = 0; i < F.n * F.n; i++) n += snprintf(b + n, sizeof b - (size_t)n, "%s%d", i ? "," : "", F.t[i]);
 	b[n++] = '\n';
-	int32_t f = mv_open(dump_file, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	int32_t f;                              /* Б2.3: the test reading it holds it (FatFs' lock): again, or the line is lost */
+	for (int k = 0; (f = mv_open(dump_file, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644)) == MV_EBUSY && k < 40; k++) mv_sleep_us(5000);
 	if (f >= 0) { mv_write(f, b, (uint32_t)n); mv_close(f); }
 }
 

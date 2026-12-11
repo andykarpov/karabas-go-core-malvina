@@ -18,6 +18,8 @@
  * --prof file   instructions executed per address (SRAM and ROM), written at the end as lines
  *            "<hex address> <count>"; sdk/tools/prof.py turns it into a table per function.
  * --prof-cycles file   as --prof, but the count is the CPU clocks of the instructions at the address (the time)
+ * --prof-task NAME     with --prof / --prof-cycles: only while the OS's running task (K_PUB->cur at 0x408, its
+ *            name in the last 32 bytes of task_size at 0x406) is called NAME (wm, fs, ...): one task's own profile
  * --prof-calls HEX     with --prof / --prof-cycles: the calls of the function at HEX by their return address,
  *            "calls <hex return address> <count>" lines at the end of the file
  * --no-eot                EOT does not stop the run (a program returning to the boot ROM loader)
@@ -103,6 +105,15 @@ static int prof_cyc;                    /* --prof-cycles: clocks, not instructio
 static uint32_t *prof_last;             /* the counter of the instruction before */
 static uint64_t prof_t;                 /* and the clock it began at */
 static uint32_t prof_fn = 0xFFFFFFFFu, *prof_calls;   /* --prof-calls: by the return address (SRAM) */
+static const char *prof_task;           /* --prof-task */
+static int prof_task_on(void)
+{
+	const uint8_t *k = M->sram + 0x400;
+	uint32_t cur = (uint32_t)k[8] << 24 | (uint32_t)k[9] << 16 | (uint32_t)k[10] << 8 | k[11];
+	uint32_t ts = (uint32_t)k[6] << 8 | k[7];
+	if (!cur || ts < 32 || cur + ts > SRAM_SIZE) return 0;
+	return !strncmp((const char *)M->sram + cur + ts - 32, prof_task, 32);
+}
 void malvina_instr_hook(unsigned int pc)
 {
 	if (!prof_sram) return;
@@ -113,6 +124,7 @@ void malvina_instr_hook(unsigned int pc)
 	uint32_t *c = 0;
 	if (pc < SRAM_SIZE) c = &prof_sram[pc >> 1];
 	else if ((pc & 0xFF8000) == 0xF00000) c = &prof_rom[(pc & (ROM_SIZE - 1)) >> 1];
+	if (prof_task && !prof_task_on()) c = 0;
 	if (!prof_cyc) { if (c) (*c)++; return; }
 	uint64_t t = M->cycle_base + (uint64_t)m68k_cycles_run();
 	if (prof_last) *prof_last += (uint32_t)(t - prof_t);    /* waits for an IRQ fall on the one before */
@@ -192,6 +204,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--load") && v) { prog = v; i++; }
 		else if (!strcmp(a, "--prof") && v) { prof = v; i++; }
 		else if (!strcmp(a, "--prof-cycles") && v) { prof = v; prof_cyc = 1; i++; }
+		else if (!strcmp(a, "--prof-task") && v) { prof_task = v; i++; }
 		else if (!strcmp(a, "--prof-calls") && v) { prof_fn = (uint32_t)strtoul(v, NULL, 16); i++; }
 		else if (!strcmp(a, "--gdb") && v) { gdb_port = atoi(v); i++; }
 		else { fprintf(stderr, "usage: see the head of src/emu/main.c\n"); return 1; }

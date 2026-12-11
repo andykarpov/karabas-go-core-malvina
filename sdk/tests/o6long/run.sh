@@ -55,7 +55,8 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 mutant "over 24: still 32 a step"           wm/wm.c 's/dock_p = n > room \/ ITEM ? 24 : ITEM;/dock_p = ITEM;/'
 mutant "the small icons: the 24's rows"     wm/wm.c 's/(int16_t)(ic == 24 ? 48 : 72), (int16_t)ic/48, (int16_t)ic/'
 mutant "a pin's 16: its 24"                 wm/wm.c 's/(int16_t)(ic == 24 ? 0 : 24), (int16_t)ic, (int16_t)ic });   \/\* a pin/0, (int16_t)ic, (int16_t)ic });   \/* a pin/'
-mutant "16 by 3 x 3: the first pixel only"  wm/wm.c 's/for (int k = 0; k < 9; k++) {/for (int k = 0; k < 1; k++) {/'
+mutant "16 by 3 x 3: the first pixel only"  wm/wm.c 's/static void third16(const uint8_t \*ic, uint8_t \*h) { shrink(ic, h, 3); }/static void third16(const uint8_t *ic, uint8_t *h) { for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) { h[(y * 16 + x) * 2] = ic[(3 * y * 48 + 3 * x) * 2]; h[(y * 16 + x) * 2 + 1] = ic[(3 * y * 48 + 3 * x) * 2 + 1]; } }/'
+mutant "Б2.3: the Dock not read again (its key kept)"  wm/wm.c 's/^\t\tif (key\[i\] != v) { key\[i\] = v; same = 0; }/\t\t(void)v;/'
 mutant "the dot as on a step 32"            wm/wm.c 's/(int16_t)(x + dock_p \/ 2 - 2), (int16_t)(y + 27)/(int16_t)(x + 14), (int16_t)(y + 27)/'
 mutant "the trash 24 in a small Dock"       wm/wm.c 's/icon_at(ic == 24 ? IC_TRASH : IC_TRASH16, ic, x + off, y + top);/icon_at(IC_TRASH, 24, x + 4, y + 3);/'
 echo "o6long: $n mutations of the full Dock caught"
