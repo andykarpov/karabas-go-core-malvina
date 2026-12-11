@@ -263,7 +263,11 @@ def cell_c():
 
 
 # ------------------------------------------------------------------ Косынка
-CW_, CH_ = 62, 86
+CW_, CH_ = 72, 108
+# the faces: «Атласная» колода, Дмитрий Фомин, Wikimedia Commons, CC0 1.0 (2014); rendered to 72 x 108 by rsvg-convert
+CARDS = os.path.join(HERE, 'b18_cards')
+RANK_EN = ['ace', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'jack', 'queen', 'king']
+SUIT_EN = {'♠': 'spades', '♥': 'hearts', '♦': 'diamonds', '♣': 'clubs'}
 FELT = (36, 104, 80)
 FELT_D = (28, 84, 64)
 RANKS = ['Т', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'В', 'Д', 'К']
@@ -307,6 +311,12 @@ def card(b, x, y, rank, suit, up=True, sel=False):
                     b[y + 5 + t, xx] = (b[y + 5 + t, xx] * 0.6 + np.array((140, 170, 220)) * 0.4)
         FR.put(b, DK.small(DK.icon('logo'), 20), x + CW_ // 2 - 10, y + CH_ // 2 - 10)
         return
+    f = os.path.join(CARDS, '%s_of_%s.png' % (RANK_EN[rank], SUIT_EN[suit]))
+    if os.path.exists(f):
+        paste(b, Image.open(f), x, y)
+        if sel:
+            TK.frame(b, x, y, CW_, CH_, ACC)
+        return
     col = RED if suit in '♥♦' else BLACK
     card_shape(b, x, y, (255, 255, 255) if not sel else (228, 238, 255), (120, 128, 140) if not sel else ACC)
     s = RANKS[rank]
@@ -332,7 +342,7 @@ def card_shadow(b, x, y, w, h):
 
 
 def table_win(b, title_status, carry=False, solved=False, open_menu=False):
-    x, y, w, h = 120, 30, 560, 520
+    x, y, w, h = 90, 28, 620, 540
     cx, cy, cw, ch = OD.win(b, x, y, w, h, 'Косынка', True, ('min', 'max', 'close'))
     TK.rect(b, cx, cy, cw, ch - 24, FELT)
     gap = (cw - 7 * CW_) // 8
@@ -371,20 +381,20 @@ def table_win(b, title_status, carry=False, solved=False, open_menu=False):
         ]
         if carry:
             cols[3] = cols[3][:2] + [(2, '♣', 1)]   # its top card turned
-        ty = top + CH_ + 18
+        ty = top + CH_ + 14
         for k, st in enumerate(cols):
             yy = ty
             for (r, s, up) in st:
                 card(b, X[k], yy, r, s or '♠', up=bool(up))
-                yy += 22 if up else 8
+                yy += 24 if up else 8
         if carry:   # 8♥ 7♣ 6♦ carried onto 9♣? no: onto the black 9 (column 2) - the target lit
             tx, tyy = X[2], ty + 16
             TK.frame(b, tx - 2, tyy - 2, CW_ + 4, CH_ + 4, (250, 210, 90), cut=False)
             TK.frame(b, tx - 3, tyy - 3, CW_ + 6, CH_ + 6, (250, 210, 90), cut=False)
             mx, my = X[2] + 30, ty + 70
-            card_shadow(b, mx, my, CW_, CH_ + 44)
+            card_shadow(b, mx, my, CW_, CH_ + 48)
             for i, (r, s) in enumerate(((7, '♥'), (6, '♣'), (5, '♦'))):
-                card(b, mx, my + 22 * i, r, s)
+                card(b, mx, my + 24 * i, r, s)
             cursor_at(b, mx + 24, my + 10)
     OD.status(b, cx, cy + ch - 24, cw, title_status)
     return cx, cy, cw, ch
@@ -563,7 +573,7 @@ def main():
              ['Три программы: /disk/Programs/Mines.mvx «Сапёр», Solitaire.mvx «Косынка», Fifteen.mvx «Пятнашки»; у каждой меню «Игра» и «Справка» (О программе).',
               'Сапёр: левая кнопка — открыть, правая — флажок, по открытой цифре с нужным числом флажков — открыть соседей; первый ход всегда безопасен;',
               '    клавиатура: стрелки, пробел — открыть, F — флажок. Поле: клетка 24 px; Профи 30×16 = окно 748×522. Подрыв: все мины видны, ошибочные флажки зачёркнуты.',
-              'Косынка: карты свои (Т, 2–10, В, Д, К; масти ♠♥♦♣; рубашка с цветком Malvina), стол зелёный; перенос мышью, двойной щелчок — в дом;',
+              'Косынка: «Атласная» колода Д. Фомина (Commons, CC0; по колоде Шарлеманя 1862 г.), карты 72×108; рубашка своя, с цветком Malvina; перенос мышью, двойной щелчок — в дом;',
               '    щелчок по колоде — сдать 1 или 3; Ctrl+Z без предела; когда все карты открыты — доигрывает сама. Окно меняет размер: карты в середине стола.',
               'Пятнашки: 3×3 / 4×4 / 5×5; щелчок по фишке в ряду или столбце с пустым местом — сдвиг (и нескольких сразу), стрелки — фишка к пустому месту;',
               '    перемешивание случайными ходами от собранного (всегда решаемо). Фишки на своих местах — голубые.',
