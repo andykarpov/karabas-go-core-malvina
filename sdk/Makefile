@@ -396,6 +396,11 @@ $(KB)/image.o: os/gfx/image.c os/gfx/inflate.h $(TJPGD)/tjpgd.h $(TJPGD)/tjpgdcn
 	$(CC) $(KCFLAGS) -I$(TJPGD) -c -o $@ $<
 $(KB)/inflate.o: os/gfx/inflate.c os/gfx/inflate.h $(KHDR)
 	$(CC) $(KCFLAGS) -c -o $@ $<
+# Б1.4 mv_image_save: PNG by our deflate (fixed codes; tests/o7img: on the PC against zlib too)
+$(KB)/imgsave.o: os/gfx/imgsave.c os/gfx/deflate.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/dos.h
+	$(CC) $(KCFLAGS) -c -o $@ $<
+$(KB)/deflate.o: os/gfx/deflate.c os/gfx/deflate.h
+	$(CC) $(KCFLAGS) -c -o $@ $<
 $(KB)/mvp.o: os/gfx/mvp.c os/gfx/mvp.h           # О8: the wallpaper (wm); -O2: the 68000 unpacks 960 KB
 	$(CC) $(KCFLAGS) -O2 -c -o $@ $<
 $(KB)/tjpgd.o: $(TJPGD)/tjpgd.c $(TJPGD)/tjpgd.h $(TJPGD)/tjpgdcnf.h
@@ -443,7 +448,7 @@ $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
            $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/stream.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/mvx2info.o $(KB)/dos_table.o \
-           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/image.o $(KB)/inflate.o $(KB)/mvp.o $(KB)/tjpgd.o $(KB)/wm_table.o $(KB)/wm.o \
+           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/image.o $(KB)/inflate.o $(KB)/imgsave.o $(KB)/deflate.o $(KB)/mvp.o $(KB)/tjpgd.o $(KB)/wm_table.o $(KB)/wm.o \
            $(KB)/ui_table.o $(KB)/ui.o $(KB)/locale_table.o $(KB)/locale.o $(KB)/snd_table.o $(KB)/snd.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
@@ -1388,7 +1393,7 @@ $(O4)/o7img.mvx: $(O7IS)/imgmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/dos.h ld/mv
 	$(CC) $(KCFLAGS) -c -o $(O4)/imgmain.o $(O7IS)/imgmain.c
 	$(LD) $(LDFLAGS) -o $(O4)/o7img.elf $(KOBJ) $(O4)/imgmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o7img.elf $@ --cross $(CROSS) >/dev/null
-o7img: $(O4)/o7img.mvx $(EMU) $(O7IS)/imgcheck.py $(O7IS)/tjref.c $(O7IS)/run.sh
+o7img: $(O4)/o7img.mvx $(EMU) $(O7IS)/imgcheck.py $(O7IS)/tjref.c $(O7IS)/dflhost.c os/gfx/deflate.c os/gfx/deflate.h $(O7IS)/run.sh
 	@$(O7IS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/imgmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o7img

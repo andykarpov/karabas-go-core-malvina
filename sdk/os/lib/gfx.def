@@ -37,6 +37,6 @@ include "os/gfx_types.h"
 
 # --- images
 25 mv_surface_t *mv_image_load(const char *path, uint32_t format)  # BMP, PNG, JPEG (OS-API 65); converted to format, over 2047 reduced; NULL + errno
-26 mv_err_t mv_image_save(mv_surface_t *s, const char *path)  # PNG
+26 mv_err_t mv_image_save(mv_surface_t *s, const char *path)  # PNG (Б1.4): RGB565 -> RGB, ARGB4444 -> RGBA; MV_EINVAL other formats; a failed save leaves no file
 27 mv_err_t mv_image_info(const char *path, struct mv_image_info *info)  # the header only (О7.3); MV_ENOSYS: kind, w, h still filled
 28 mv_surface_t *mv_image_load_ex(const struct mv_image_load *how)  # fit into max_w x max_h, band after every band of rows (О7.3)

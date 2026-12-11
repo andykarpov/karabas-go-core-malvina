@@ -484,12 +484,76 @@ def check(d, out, log, tjref):
     for name, file, want in infos:
         if got.get(name) != want:
             errs.append('%s: info %s, want %s' % (name, got.get(name), want))
+    se, n_save = saves(out)
+    errs += se
     for e in errs:
         print('imgcheck: ' + e)
     if errs:
         sys.exit(1)
     print('imgcheck: %d pictures point by point (BMP, PNG, JPEG; RGB565 / ARGB4444; reduced; bands), %d refusals, %d infos'
           % (n_img, sum(1 for c in L if c[7][0] == 'err'), len(infos)))
+    print('imgcheck: %d PNG files of mv_image_save read by PIL as their surfaces' % n_save)
+
+
+def deflate(prog):
+    """Б1.4: os/gfx/deflate.c built on the PC (dflhost.c): what it gives, zlib inflates back to the input; the sizes
+    (a run of one byte, the rows of a picture: small)"""
+    import random
+    import subprocess
+    import zlib
+    rnd = random.Random(14)
+    noise = bytes(rnd.getrandbits(8) for _ in range(90000))
+    text = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'os', 'gfx', 'image.c'), 'rb').read()
+    row = bytes([0]) + bytes((x * 7) & 255 for x in range(1920))
+    cases = [('empty', b'', 7, 0, 0, None), ('one byte', b'a', 1, 0, 0, None), ('abc x 4', b'abc' * 4, 1, 0, 0, None),
+             ('noise', noise, 4096, 0, 0, None), ('zeros 300 KB', bytes(300000), 1000, 0, 0, 3000),
+             ('rows of a picture', row * 100, 1921, 3, 1921, 2500), ('text x 4', text * 4, 333, 0, 0, None),
+             ('mixed, pieces of 65535', (text[:40000] + noise[:70000] + bytes(90000)) * 2, 65535, 0, 0, None),
+             ('a row 40000 back (> 32 KB)', noise[:40000] * 3, 50000, 3, 40000, None),
+             ('one byte pieces', text[:20000], 1, 3, 600, None),
+             ('a row 32769 back (one too far)', (noise + noise)[:32769] * 2, 7000, 0, 32769, None),
+             ('rows 20000 long: 32 KB history kept', noise[:20000] * 10, 4096, 0, 20000, 25000),
+             ('9000 bytes x 30 by the hash alone', noise[:9000] * 30, 4096, 0, 0, 24000)]
+    errs = []
+    for name, data, chunk, d1, d2, most in cases:
+        o = subprocess.run([prog, str(chunk), str(d1), str(d2)], input=data, capture_output=True)
+        try:
+            back = zlib.decompress(o.stdout)
+        except zlib.error as e:
+            back = 'zlib: %s' % e
+        if o.returncode or back != data:
+            errs.append('deflate %s: not inflated back (%s)' % (name, back if isinstance(back, str) else '%d bytes' % len(back)))
+        elif most and len(o.stdout) > most:
+            errs.append('deflate %s: %d bytes, %d at most' % (name, len(o.stdout), most))
+    return errs, len(cases)
+
+
+def saves(out):
+    """Б1.4: mv_image_save's files, read by PIL (its own inflate, CRCs checked), against the surfaces' pixels"""
+    from PIL import Image
+    errs, n = [], 0
+    for name, alpha in (('s1', 0), ('s2', 1), ('s3', 0), ('s4', 0), ('s5', 0)):
+        raw = open(os.path.join(out, name + '.raw'), 'rb').read()
+        rw, rh = struct.unpack('>II', raw[:8])
+        px = np.frombuffer(raw[8:], '>u2').reshape(rh, rw).astype(np.uint32)
+        if alpha:
+            want = np.stack([(px >> 8 & 15) * 17, (px >> 4 & 15) * 17, (px & 15) * 17, (px >> 12) * 17], -1)
+        else:
+            r, g, b = px >> 11, px >> 5 & 63, px & 31
+            want = np.stack([r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2], -1)
+        try:
+            im = Image.open(os.path.join(out, name + '.png'))
+            im.load()
+            mode = im.mode
+            got = np.asarray(im).astype(np.uint32)
+        except Exception as e:      # noqa: BLE001
+            errs.append('%s.png: PIL: %s' % (name, e))
+            continue
+        if mode != ('RGBA' if alpha else 'RGB') or got.shape != want.shape or not np.array_equal(got, want):
+            errs.append('%s.png: %s %s, not as its surface' % (name, mode, got.shape))
+            continue
+        n += 1
+    return errs, n
 
 
 def _sof(path):
@@ -505,7 +569,14 @@ def _sof(path):
 
 
 if __name__ == '__main__':
-    if sys.argv[1] == 'make':
+    if sys.argv[1] == 'deflate':
+        e, n = deflate(sys.argv[2])
+        for x in e:
+            print('imgcheck: ' + x)
+        if e:
+            sys.exit(1)
+        print('imgcheck: deflate on the PC: %d inputs inflated back by zlib' % n)
+    elif sys.argv[1] == 'make':
         make(sys.argv[2], '--cost' in sys.argv)
     else:
         check(*sys.argv[2:6])
