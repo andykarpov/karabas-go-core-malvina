@@ -83,4 +83,4 @@ include "os/exec_types.h"
 49 void **__mv_proc_libc(void)  # the address of the process's libc pointer (NULL until libc sets it)
 
 # --- correction 72 (Б1.5, the system monitor): the file of a running program
-50 int32_t mv_proc_path(mv_tid_t p, char *buf, uint32_t n)  # its length; MV_ESRCH: not a running process, MV_EINVAL: longer than n - 1
+50 int32_t mv_proc_path(mv_tid_t p, char *buf, uint32_t n)  # the running program's file, the full path (OS-API 74): its length; MV_ESRCH: not a running process, MV_EINVAL: longer than n - 1

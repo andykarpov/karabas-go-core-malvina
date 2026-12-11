@@ -112,4 +112,6 @@ mutant "/ram: info takes the memory"          dos/fs.c 's/if (d != RAMV) media_p
 mutant "/ram: a stat of it takes the memory"  dos/fs.c 's/if (d == RAMV \&\& (\*p || !bare_stat))/if (d == RAMV)/'
 mutant "init not of the system" kernel/task.c 's/	if (init > 0) k_find(init)->flags |= K_TF_SYSTEM;/	(void)init;/'
 mutant "mv_task_info: no system flag" kernel/task.c 's/in.flags = (t->flags \& K_TF_SYSTEM) ? MV_TASK_F_SYSTEM : 0;/in.flags = 0;/'
+mutant "OS-API 74: a relative path kept" exec/proc.c 's/^\t\t\t\tpath = cand;$/\t\t\t\t(void)0;/'
+mutant "OS-API 74: the name lost" exec/proc.c 's/for (uint32_t i = b + 1; i <= nl; i++) cand\[k++\] = path\[i\];/cand[k] = 0;/'
 echo "o3fs: $n mutations of dos / exec / the kernel caught"

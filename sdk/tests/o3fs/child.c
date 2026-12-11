@@ -2,6 +2,7 @@
  * writes the result to its stdout (which the parent has made a file):
  *   out TEXT     TEXT to stdout             slow TEXT   sleeps 30 ms first (the parent closes its copy)
  *   cat          stdin to stdout            cwd         its directory
+ *   path         its file, mv_proc_path (OS-API 74: from /)
  *   rel PATH     the file PATH (relative: to its directory) to stdout
  *   tty          mv_isatty of 0, 1, 2: "1" / "0" each     hold        keeps its descriptors 60 ms
  *   env NAME     the value of NAME, "-" if not set
@@ -34,6 +35,10 @@ int main(int argc, char **argv)
 		if (*c == 'r' && (fd = mv_open(a, MV_O_RDONLY, 0)) < 0) return 1 - fd;
 		while ((n = mv_read(fd, b, sizeof b)) > 0) mv_write(1, b, (uint32_t)n);
 		if (n < 0) return 1 - n;
+	} else if (!strcmp(c, "path")) {
+		int32_t n = mv_proc_path((mv_tid_t)getpid(), b, sizeof b);
+		if (n < 0) return 1 - n;
+		out(b);
 	} else if (!strcmp(c, "cwd")) {
 		int32_t n = mv_getcwd(b, sizeof b);
 		if (n < 0) return 1 - n;

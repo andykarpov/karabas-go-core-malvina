@@ -60,7 +60,7 @@ const uint8_t *__mv_proc_icon(mv_tid_t p)
 {
 	return p > 0 && procs[p & 0xFF].id == p && __mv_alive(p) ? procs[p & 0xFF].icon : 0;
 }
-/* the file of a running program as mv_exec was given it (or as PATH found it) into buf: its length, MV_ESRCH not
+/* the file of a running program from / (OS-API 74: a relative one made full; as PATH found it) into buf: its length, MV_ESRCH not
  * running, MV_EINVAL longer than n - 1 (wm: the Dock's pins, OS-API 61) */
 int32_t mv_proc_path(mv_tid_t p, char *buf, uint32_t n)       /* exec slot 50 (correction 72) */
 {
@@ -258,6 +258,23 @@ int32_t mv_exec(const struct mv_exec *ue)
 		int32_t r = __mv_file_read(path, &own, &len);
 		if (r) { mv_free(dir); return r; }
 		f = own;
+		if (path[0] != '/' && (cand = mv_alloc(512 + 256, 0))) {   /* OS-API 74: kept from /: its directory made plain
+		                                                               * from the caller's (into cand), the name after it */
+			uint32_t b = 0, nl = slen(path);
+			for (uint32_t i = 0; i < nl; i++) if (path[i] == '/') b = i;   /* a '/' is there, not first */
+			int32_t cl = -1;
+			if (b < 256) {
+				for (uint32_t i = 0; i < b; i++) cand[512 + i] = path[i];
+				cand[512 + b] = 0;
+				cl = __mv_fs_realdir(cand + 512, cand, 512);
+			}
+			if (cl > 0 && (uint32_t)cl + 1 + (nl - b - 1) + 1 <= 512) {
+				uint32_t k = (uint32_t)cl;
+				if (cand[k - 1] != '/') cand[k++] = '/';
+				for (uint32_t i = b + 1; i <= nl; i++) cand[k++] = path[i];
+				path = cand;
+			}                               /* no fs, too long: as it was given */
+		}
 	} else if (!(f = __mv_file(path, &len))) {
 		/* not in the pack of the OS image: the directories of PATH, the name as it is, then with .mvx */
 		int32_t r = MV_ENOENT;
