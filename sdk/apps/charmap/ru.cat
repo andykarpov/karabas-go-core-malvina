@@ -1,0 +1,83 @@
+# Malvina OS: charmap texts in "ru" (tools/catcheck.py --update; over each line its English)
+# Character map
+0 Таблица символов
+# All characters
+10 Все символы
+# Latin
+11 Латиница
+# Latin-1
+12 Латиница-1
+# Latin extended
+13 Латиница расш.
+# Cyrillic
+14 Кириллица
+# Signs
+15 Знаки
+# Arrows, math
+16 Стрелки, математика
+# Box drawing
+17 Псевдографика
+# Regular
+20 Обычный
+# Bold
+21 Жирный
+# Italic
+22 Наклонный
+# Bold italic
+23 Жирный наклонный
+# UTF-8: %s   ·   decimal: %lu   ·   HTML: &#%lu;
+30 UTF-8: %s   ·   десятичный: %lu   ·   HTML: &#%lu;
+# Double click or Enter: to the line; Ctrl+C: copy the character
+31 Двойной щелчок или Enter — в строку; Ctrl+C — копировать символ
+# %s · characters: %d · %s, %d px
+32 %s · символов: %d · %s, %d px
+# No fonts in /disk/System/Fonts
+33 Нет шрифтов в /disk/System/Fonts
+# Copied: «%s»
+34 Скопировано: «%s»
+# %s (characters: %d, bytes: %d)
+36 %s (символов: %d, байт: %d)
+# Not found: «%s»
+37 Не найдено: «%s»
+# Found: U+%04lX «%s» in the group «%s»
+38 Найдено: U+%04lX «%s» в группе «%s»
+# The font file is damaged, left out: %s
+39 Файл шрифта испорчен, пропущен: %s
+# Font:
+40 Шрифт:
+# Go to:
+41 Перейти:
+# Line:
+42 Строка:
+# Clear
+43 Очистить
+# Copy
+44 Копировать
+# File
+100 Файл
+# Close
+101 Закрыть
+# Edit
+102 Правка
+# Copy character
+103 Копировать символ
+# Copy line
+104 Копировать строку
+# Clear line
+105 Очистить строку
+# Go to…
+106 Перейти…
+# View
+107 Вид
+# Help
+108 Справка
+# About
+109 О программе
+# Copy code U+%04lX
+110 Копировать код U+%04lX
+# Copy as &#%lu;
+111 Копировать как &#%lu;
+# Add to the line
+112 Добавить в строку
+# The system fonts' characters
+113 Символы шрифтов системы

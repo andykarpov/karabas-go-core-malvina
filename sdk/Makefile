@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
 CHECK_J ?= 1
 check: all $(EMU)
@@ -768,7 +768,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/LiberationSans-13.mvf $(O4)/badfonts
@@ -1224,6 +1224,23 @@ monitor-mut:
 	python3 tools/mkmvx2.py $(MON_OUT).elf $(MON_OUT).mvx --name Monitor --gui --icon $(MONAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: monitor-mut
 
+# Б1.6 CharMap.mvx: «Таблица символов» (apps/charmap; charcore.c: the fonts' files and characters, the groups, the
+# names, «Перейти», the grid, built on the PC too: b1chars; cnames.h: tools/mkcharnames.py from fonts/*.mvf; cicon.h,
+# icon.png: docs/sketches/b16_chars.py --icon B; all committed); charmap-mut: from CM_SRC / CMCORE_SRC into CM_OUT.mvx
+CMAPP := apps/charmap
+CM_SRC ?= $(CMAPP)/charmap.c
+CMCORE_SRC ?= $(CMAPP)/charcore.c
+CM_OUT ?= $(O4)/charmap
+$(O4)/charmap.mvx: $(CMAPP)/charmap.c $(CMAPP)/charcore.c $(CMAPP)/charcore.h $(CMAPP)/cnames.h $(CMAPP)/cicon.h $(CMAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s charmap-mut CM_SRC=$(CMAPP)/charmap.c CMCORE_SRC=$(CMAPP)/charcore.c CM_OUT=$(O4)/charmap
+charmap-mut:
+	@mkdir -p $(CM_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CMAPP) -c -o $(CM_OUT).d/charmap.o $(CM_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CMAPP) -c -o $(CM_OUT).d/charcore.o $(CMCORE_SRC)
+	$(O2LD) -o $(CM_OUT).elf $(OP)/crt0.o $(CM_OUT).d/charmap.o $(CM_OUT).d/charcore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(CM_OUT).elf $(CM_OUT).mvx --name CharMap --gui --icon $(CMAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: charmap-mut
+
 # Б1.2 Notepad.mvx: «Блокнот» (apps/notepad; notecore.c the rows, built on the PC too: b1note; the editors' core
 # apps/common/edcore.c; nicon.h, icon.png: docs/sketches/b12_notepad.py --icon B, committed); note-mut: from NOTE_SRC /
 # NOTECORE_SRC into NOTE_OUT.mvx
@@ -1511,6 +1528,19 @@ b1mon: $(O4)/b1mon.mvx $(O4)/monitor.mvx $(O4)/icon_paint.mvx $(O4)/icon_clock.m
 	@$(B1MS)/run.sh $(O4) $(EMU) $(O4)/b1mon.mvx $(O4)/monitor.mvx "$(MAKE) -s -C $(CURDIR) monitor-mut" $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx
 .PHONY: b1mon
 
+# Б1.6 b1chars: the character map (tests/b1chars): charcore.c on the PC, CharMap.mvx in the emulator (frames, the live
+# checks: the keys, the clipboard, «Перейти», charmap.cfg)
+B1HS    := tests/b1chars
+$(O4)/b1chars.mvx: $(B1HS)/charmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/charmain.o $(B1HS)/charmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/charblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/b1chars.elf $(KOBJ) $(O4)/charmain.o $(O4)/charblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b1chars.elf $@ --cross $(CROSS) >/dev/null
+b1chars: $(O4)/b1chars.mvx $(O4)/charmap.mvx $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh tools/mkcharnames.py $(B1HS)/charhost.c $(B1HS)/charcheck.py $(B1HS)/mutants.sh $(B1HS)/run.sh $(wildcard $(B1HS)/ref/*)
+	@$(B1HS)/run.sh $(O4) $(EMU) $(O4)/b1chars.mvx $(O4)/charmap.mvx "$(MAKE) -s -C $(CURDIR) charmap-mut"
+.PHONY: b1chars
+
 # Б1.4 b1paint: the Paint (tests/b1paint): paintcore.c on the PC, Paint.mvx in the emulator (frames, the files it saves)
 B1PS    := tests/b1paint
 $(O4)/b1paint.mvx: $(B1PS)/paintmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
@@ -1564,7 +1594,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck
