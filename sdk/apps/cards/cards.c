@@ -63,7 +63,8 @@ static uint32_t key = 0xF81F;
 static int64_t deck_us;
 static uint64_t t_start;
 static int32_t t_shown = -1, t_end = -1, time_cap = 0x7FFFFFFF;
-static int new_record, auto_on;
+static int new_record, auto_on, again_on;   /* again_on: «Новая игра» shown */
+static int32_t carry_us;                /* the dearest step of carrying (the test's cost line) */
 static uint32_t seed_fix, game_k;
 static int64_t now_fix;
 static const char *dump_file;
@@ -119,8 +120,8 @@ static void dump(void)
 {
 	if (!dump_file) return;
 	static char b[2000];
-	int n = snprintf(b, sizeof b, "draw=%d state=%d moves=%ld fan=%d time=%ld record=%d sound=%d auto=%d carried=%d deck=%d\n",
-	                 G.draw, G.state, (long)G.moves, G.fan, (long)t_shown, new_record, sound, auto_on, d_on, deck != 0);
+	int n = snprintf(b, sizeof b, "draw=%d state=%d moves=%ld fan=%d time=%ld record=%d sound=%d auto=%d carried=%d again=%d carry_us=%ld deck=%d\n",
+	                 G.draw, G.state, (long)G.moves, G.fan, (long)t_shown, new_record, sound, auto_on, d_on, again_on, (long)carry_us, deck != 0);
 	for (int p = 0; p < CC_PILES; p++) {          /* a pile a line: its face-down count, then the cards from the bottom */
 		n += snprintf(b + n, sizeof b - (size_t)n, "%d:", G.p[p].down);
 		for (int i = 0; i < G.p[p].n; i++) { b[n++] = ' '; card_code(b + n, G.p[p].c[i]); n += 2; }
@@ -271,7 +272,7 @@ static void redraw(void)                /* the table, the status line, the won b
 	if (G.state == CC_WON && !auto_on) won_box(s);
 	status_draw(0);
 	mv_win_update(w, 0);
-	if (u && G.state == CC_WON && !auto_on) mv_ui_show(u, e_again, 1);   /* drawn over the box */
+	if (u && G.state == CC_WON && !auto_on) { mv_ui_show(u, e_again, 1); again_on = 1; }   /* drawn over the box */
 }
 
 /* ---------------------------------------------------------------- carrying */
@@ -279,6 +280,7 @@ static void carry_draw(void)            /* the table without the carried cards (
 {
 	mv_surface_t *s = mv_win_surface(w), *c = scratch ? scratch : 0;
 	if (!s || !table) return;
+	uint64_t t0 = mv_time_us();
 	int x0 = pile_x(d_from), y0;
 	card_pos(d_from, G.p[d_from].n - d_n, &x0, &y0);
 	int lx, ly;
@@ -320,6 +322,8 @@ static void carry_draw(void)            /* the table without the carried cards (
 	}
 	if (c) { mv_clip(c, 0); mv_copy(s, r.x, r.y, c, &r); }
 	mv_win_update(w, &r);
+	int32_t us = (int32_t)(mv_time_us() - t0);
+	if (us > carry_us) carry_us = us;
 	d_was = now;
 	if (lit.w) {                            /* the lit frame is redrawn from the table when it moves away */
 		int ax = d_was.x < lit.x ? d_was.x : lit.x, ay = d_was.y < lit.y ? d_was.y : lit.y;
@@ -347,6 +351,7 @@ static void ended(void)
 {
 	t_end = played();
 	new_record = cc_best_put(&best, G.draw, t_end > 0 ? t_end : 1, gc_day(now_s()));
+	if (new_record) cfg_write();            /* at once: the board may be switched off */
 	if (sound) mv_beep(MV_BEEP_INFO);
 }
 static void after(int state0)           /* a move made: the clock, the finish by itself, the end */
@@ -357,10 +362,14 @@ static void after(int state0)           /* a move made: the clock, the finish by
 	redraw();
 	dump();
 }
+static void again_hide(void)            /* a full ui draw (the table drawn again after it): only when shown */
+{
+	if (u && again_on) { mv_ui_show(u, e_again, 0); again_on = 0; }
+}
 static void menu_marks(void);
 static void new_game(void)
 {
-	if (u) mv_ui_show(u, e_again, 0);       /* (a full ui draw: the table drawn again below) */
+	again_hide();
 	if (order_on) cc_new_order(&G, draw3 ? 3 : 1, order_fix);
 	else cc_new(&G, draw3 ? 3 : 1, seed_fix ? seed_fix + 0x9E3779B9u * game_k : (uint32_t)mv_time_us() ^ (uint32_t)(mv_clock() << 7) ^ 0x5A5A5A5Au);
 	game_k++;
@@ -644,7 +653,7 @@ int main(int argc, char **argv)
 			case M_NEW: new_game(); break;
 			case M_UNDO:
 				if (!auto_on && d_from < 0 && cc_undo(&G)) {
-					if (t_end >= 0) { t_end = -1; new_record = 0; mv_ui_show(u, e_again, 0); }
+					if (t_end >= 0) { t_end = -1; new_record = 0; again_hide(); }
 					menu_marks(); redraw(); dump();
 				}
 				break;

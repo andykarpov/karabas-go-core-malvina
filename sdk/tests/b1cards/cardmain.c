@@ -142,6 +142,7 @@ static long num(const char *key)
 	return v;
 }
 static struct cards K;                  /* the game, played here too */
+static uint8_t K_ord[52];               /* the easy deck */
 static int same(void)                   /* every pile of the dump = K's */
 {
 	char want[200];
@@ -274,6 +275,7 @@ int32_t k_init_task(void *arg)
 	point(tx + 30, ty + 20 + 26, 0);
 	cc_move(&K, mf, mn, mt);
 	wait_moves(1);
+	say("cost: the dearest step of carrying a card: %ld us\n", num("carry_us"));
 	check("  dropped on the column: moved, the column's top turned", same() && num("moves") == 1 && num("state") == CC_PLAY, 1);
 	int lone = ace;                                     /* the ace (it may go home) dropped on the felt: back where it was */
 	pos(lone, K.p[lone].n - 1, &fx, &fy);
@@ -323,8 +325,7 @@ int32_t k_init_task(void *arg)
 
 	/* 3) an easy deck: A..6 in the stock, 7..K in the columns, each column rising downwards */
 	{
-		static const char R[] = "A23456789TJQK", S[] = "shdc";
-		uint8_t ord[52];
+		uint8_t *ord = K_ord;
 		int up[28], k = 0, col[7][7], cn[7] = { 0 };
 		for (int r = 6; r <= 12; r++) for (int su = 0; su < 4; su++) up[k++] = su * 13 + r;
 		k = 27;
@@ -335,7 +336,6 @@ int32_t k_init_task(void *arg)
 		static char hex[105];
 		for (int j = 0; j < 52; j++) snprintf(hex + 2 * j, 3, "%02x", ord[j]);
 		mv_setenv("CARDS_ORDER", hex);
-		(void)R; (void)S;
 		cc_free(&K);
 		cc_new_order(&K, 1, ord);
 	}
@@ -378,6 +378,28 @@ int32_t k_init_task(void *arg)
 	keys("40 40u");
 	for (int k = 0; k < 100 && __mv_wm_titled("Рекорды"); k++) quiet(20);
 	check("  Enter: closed", __mv_wm_titled("Рекорды"), 0);
+	win_of("Косынка", 618, 514);                       /* wx, wy: the game's window again */
+	cfg_lines(0);
+	check("  games.cfg written at the win (not only at the end)", strstr(cfgtext, "cards.best0 = 7 ") != 0, 1);
+	keys("224 29 29u 224u");                            /* Ctrl+Z after the win */
+	cc_undo(&K);
+	for (int k = 0; k < 40 && num("state") != CC_PLAY; k++) quiet(50);
+	check("Ctrl+Z after the win: playing, the box and its button gone", num("state") * 10 + num("again") + same() * 100, 100 + CC_PLAY * 10);
+	int kc = CC_COL;
+	while (kc < CC_PILES && cc_home_of(&K, kc) < 0) kc++;
+	quiet(500);
+	dclick_top(kc);
+	cc_move(&K, kc, 1, cc_home_of(&K, kc));
+	for (int k = 0; k < 100 && num("state") != CC_WON; k++) quiet(50);
+	check("  the king home again: won, no new record, the button back", num("state") * 10 + num("record") + num("again") * 100 + same() * 1000,
+	      1100 + CC_WON * 10);
+	click_at(wx + 1 + 618 / 2, wy + 25 + 262);           /* «Новая игра» on the box */
+	for (int k = 0; k < 40 && num("state") != CC_READY; k++) quiet(50);
+	check("«Новая игра» on the box: a new deal, no moves, the button gone", num("state") * 100 + num("moves") * 10 + num("again"), CC_READY * 100);
+	cc_new_order(&K, 1, K_ord);
+	check("  the easy deck dealt again (CARDS_ORDER)", same(), 1);
+	point(wx + ww / 2, wy + wh + 30 < 600 ? wy + wh + 30 : 599, 0);
+	shot("k8", wx, wy, ww, wh);
 	close_app();
 	check("Ctrl+W: ended", __mv_alive(app), 0);
 	cfg_lines(1);

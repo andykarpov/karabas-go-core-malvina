@@ -43,8 +43,8 @@ passes() {   # $1 = Solitaire.mvx
 
 passes "$APP" || { grep -v ' ok$' "$O4/cards_out.txt" | grep -v '^EMU \|^CARDSHOT\|^CFG' | tail -30; cat "$O4/cards_check.txt" 2>/dev/null || true; rm -rf -- "${O4:?}/cards_fail"; mkdir -p "$O4/cards_fail"; cp "$T"/*.png "$O4/cards_fail/" 2>/dev/null || true; echo "b1cards: FAILED (frames: $O4/cards_fail)"; exit 1; }
 grep -c ' ok$' "$O4/cards_out.txt" | sed 's/^/b1cards: /; s/$/ checks ok/'
-for k in 1 2 3 4 5 6 7; do cp "$T/k${k}_000.png" "$O4/cards_k$k.png"; done
-echo "b1cards: frames to look at: $O4/cards_k1.png .. k7.png"
+for k in 1 2 3 4 5 6 7 8; do cp "$T/k${k}_000.png" "$O4/cards_k$k.png"; done
+echo "b1cards: frames to look at: $O4/cards_k1.png .. k8.png"
 grep '^cost:' "$O4/cards_out.txt" | sed 's/^/b1cards: /'
 sed 's/^cardcheck/b1cards/' "$O4/cards_check.txt"
 

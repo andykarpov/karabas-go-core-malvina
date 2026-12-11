@@ -34,7 +34,7 @@ def main():
     elif not os.path.exists(rc) or open(rc).read() != text:
         print('cardcheck: games.cfg not as %s:\n%s' % (rc, text))
         bad += 1
-    if n != 7 or not cfg:
+    if n != 8 or not cfg:
         print('cardcheck: %d frames, %d lines of games.cfg' % (n, len(cfg)))
         bad += 1
     if not bad:
