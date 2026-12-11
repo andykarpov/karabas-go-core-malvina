@@ -604,6 +604,22 @@ def emit(kind):
         for name, pic_ in (('pic_mine', mine()), ('pic_flag', flag()), ('pic_cross', cross()), ('pic_clock', clock())):
             out += c_table(name, DS.to4444(pic_), name[4:] + ', 16 x 16')
         open(os.path.join(app, 'minepics.h'), 'w').write('\n'.join(out) + '\n')
+    if kind == 'cards':
+        app = os.path.join(HERE, '..', '..', 'sdk', 'apps', 'cards')
+        os.makedirs(app, exist_ok=True)
+        im = game_icon('cards', 'A', 48)
+        im.save(os.path.join(app, 'icon.png'))
+        out = [gen] + c_table('icon48', im, 'the icon (A, chosen 2026-12-11)')
+        open(os.path.join(app, 'cardpics.h'), 'w').write('\n'.join(out) + '\n')
+        # the own back and the empty places (an empty one, the homes' ♠ ♥ ♦ ♣) on magenta: the corners stay it
+        # (sdk/tools/mkdeck.py: magenta = the colour key, the faces of b18_cards/ beside them)
+        b = np.zeros((CH_, CW_ * 6, 3), np.int32)
+        b[...] = (255, 0, 255)
+        card(b, 0, 0, 0, '♠', up=False)
+        slot(b, CW_, 0)
+        for k, sm in enumerate(SUITS):
+            slot(b, CW_ * (2 + k), 0, sm)
+        Image.fromarray(b.astype(np.uint8), 'RGB').save(os.path.join(app, 'deckart.png'))
 
 
 if __name__ == '__main__':

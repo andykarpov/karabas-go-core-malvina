@@ -46,6 +46,9 @@ mcopy -i "$img" "$B/sdk/o4/monitor.mvx" ::Programs/Monitor.mvx     # Б1.5 «С�
 mcopy -i "$img" "$B/sdk/o4/charmap.mvx" ::Programs/CharMap.mvx     # Б1.6 «Таблица символов»
 mcopy -i "$img" "$B/sdk/o4/screenshot.mvx" ::Programs/Screenshot.mvx   # Б1.7 «Снимок экрана» (wm's PrtSc keys start it)
 mcopy -i "$img" "$B/sdk/o4/mines.mvx" ::Programs/Mines.mvx             # Б1.8 «Сапёр»
+mcopy -i "$img" "$B/sdk/o4/cards.mvx" ::Programs/Solitaire.mvx         # Б1.8 «Косынка»
+mmd -i "$img" ::System/Games 2>/dev/null || true
+mcopy -i "$img" "$B/sdk/o4/cards.deck" ::System/Games/cards.deck
 mcopy -i "$img" "$B/sdk/o4/notepad.mvx" ::Programs/Notepad.mvx     # Б1.2 «Блокнот»
 mmd -i "$img" ::Documents 2>/dev/null || true
 printf 'Блокнот Malvina.\nПеренос строк, поиск и замена (Ctrl+H), отмена (Ctrl+Z).\n' > "$img.txt"
