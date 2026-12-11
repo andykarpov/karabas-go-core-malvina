@@ -70,6 +70,7 @@ mutant "a text file in the list"             's/|| !is_pic(de.name)) continue;/)
 mutant "End: not the last"                   's/case 0x4D: if (!sh) show(nn - 1); break;/case 0x4D: if (!sh) show(nn - 2); break;/'
 mutant "the line: the size of another file"  's/size_text(sz, sizeof sz, sizes\[cur\]);/size_text(sz, sizeof sz, sizes[0]);/'
 mutant "no line under the picture"           's/	mv_fill(s, \&(mv_rect_t){ 0, (int16_t)y, (int16_t)ww, 1 }, C_SEP);/	(void)0;/'
+mutant "the line not copied to the window"   's/	if (line_s) mv_copy(win, 0, wh - LINE_H, line_s/	if (0) mv_copy(win, 0, wh - LINE_H, line_s/'
 mutant "an error: no text"                   's/else if (err == MV_EINVAL) snprintf/else if (0) snprintf/'
 mutant "errno: its sign"                     's|L.err = r ? 0 : -\*__mv_errno();|L.err = r ? 0 : *__mv_errno();|'
 mutant "the load never stopped"              's/	L.cancel = 1;/	L.cancel = 0;/'

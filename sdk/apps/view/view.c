@@ -391,11 +391,16 @@ static void size_text(char *b, uint32_t n, uint32_t v)   /* Files' size_text: "N
 		else snprintf(b, n, "%lu%s%lu%s", (unsigned long)(t / 10), T(23, "."), (unsigned long)(t % 10), T(22, "\xC2\xA0" "MB"));
 	}
 }
+static mv_surface_t *line_s;            /* the line built off the screen, then one copy (as ui: the window's surface is */
+static int32_t line_w;                  /* on a hardware layer, the text showed half drawn while loading) */
 static void draw_line(void)
 {
-	mv_surface_t *s = mv_win_surface(w);
-	if (!s) return;
-	int32_t y = wh - LINE_H;
+	mv_surface_t *win = mv_win_surface(w), *s;
+	if (!win) return;
+	if (line_s && line_w != ww) { mv_surface_free(line_s); line_s = 0; }
+	if (!line_s && ww > 0) { line_s = mv_surface_new((uint32_t)ww, LINE_H, MV_FMT_RGB565, 0); line_w = ww; }
+	s = line_s ? line_s : win;              /* no memory for it: straight, as before */
+	int32_t y = line_s ? 0 : wh - LINE_H;
 	mv_fill(s, &(mv_rect_t){ 0, (int16_t)y, (int16_t)ww, LINE_H }, C_PAGE);
 	mv_fill(s, &(mv_rect_t){ 0, (int16_t)y, (int16_t)ww, 1 }, C_SEP);
 	char l[400] = "", r[80] = "", sz[24];
@@ -421,6 +426,7 @@ static void draw_line(void)
 	int32_t lb = mv_text_fit(r12, l, -1, lmax > 0 ? lmax : 0);
 	mv_text(s, r12, 10, y + 17, l, lb, C_DIM);
 	if (rw) mv_text(s, r12, ww - 10 - rw, y + 17, r, -1, C_DIM);
+	if (line_s) mv_copy(win, 0, wh - LINE_H, line_s, &(mv_rect_t){ 0, 0, (int16_t)ww, LINE_H });
 }
 static void redraw(void)
 {
