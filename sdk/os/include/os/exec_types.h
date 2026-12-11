@@ -28,13 +28,15 @@ struct mv_spawn {                       /* a new task in the calling process (a 
                                          * bits 16-23: the vector (0: its stack overflowed) */
 #define MV_EXIT_KILLED   0x20000000     /* the exit code of a task stopped by mv_task_kill or by the end of its process */
 
+#define MV_TASK_F_SYSTEM 0x01          /* mv_task_info.flags: a task of the system, mv_task_kill refuses it (correction 72) */
 struct mv_task_info {
 	uint32_t size;
 	mv_tid_t id;                    /* the task id (mv_tid_t) */
 	mv_tid_t process;               /* the id of the process (its first task) */
 	uint8_t state;                  /* MV_TASK_* */
 	int8_t priority;
-	uint8_t reserved[2];
+	uint8_t flags;                  /* MV_TASK_F_* (correction 72) */
+	uint8_t reserved;
 	uint32_t stack_size, stack_used;    /* the deepest the guard words show */
 	uint64_t cpu_us;                /* time on the CPU */
 	uint32_t mem_bytes;             /* SRAM it owns */

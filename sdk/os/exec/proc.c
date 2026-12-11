@@ -62,7 +62,7 @@ const uint8_t *__mv_proc_icon(mv_tid_t p)
 }
 /* the file of a running program as mv_exec was given it (or as PATH found it) into buf: its length, MV_ESRCH not
  * running, MV_EINVAL longer than n - 1 (wm: the Dock's pins, OS-API 61) */
-int32_t __mv_proc_path(mv_tid_t p, char *buf, uint32_t n)
+int32_t mv_proc_path(mv_tid_t p, char *buf, uint32_t n)       /* exec slot 50 (correction 72) */
 {
 	int32_t r = MV_ESRCH;
 	mv_forbid();                            /* its block goes with it */

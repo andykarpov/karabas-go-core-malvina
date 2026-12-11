@@ -133,7 +133,7 @@ mutant "«Всегда» ignored"                 files.c 's/if (mv_ui_get(D.u, 
 mutant "open.cfg kept without «Всегда»"   files.c 's/if (mv_ui_get(D.u, D.check) == 1) {/if (1) {/'
 os_mutant "an extension's prefix matches"  exec/mvx2info.c 's/if ((size_t)(qe - q) == el) {/if ((size_t)(qe - q) >= el) {/'
 os_mutant "the extension's case matters"   exec/mvx2info.c 's/return c >= .A. \&\& c <= .Z. ? c + 32 : c;/return c;/'
-os_mutant "no window found: always started" wm/wm.c 's/if (wins\[k\].owner \&\& wins\[k\].opens \&\& __mv_proc_path/if (0 \&\& __mv_proc_path/'
+os_mutant "no window found: always started" wm/wm.c 's/if (wins\[k\].owner \&\& wins\[k\].opens \&\& mv_proc_path/if (0 \&\& mv_proc_path/'
 os_mutant "an event's text not carried"   wm/wm.c 's/memcpy(x.text, qtext\[w.text - 1\].s, sizeof x.text);/(void)0;/'
 os_mutant "an event's text never freed"   wm/wm.c 's/if (pop) qtext\[w.text - 1\].task = 0;/(void)0;/'
 os_mutant "a dialog left under the window" wm/wm.c 's/\telse app_raise(wins\[i\].owner);  /\telse { z_top(i); set_focus(i); }  /'

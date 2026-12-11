@@ -589,6 +589,18 @@ int32_t k_init_task(void *arg)
 	check("setenv A=1", mv_setenv("A", "1") == 0 && mv_getenv("A") && !strcmp(mv_getenv("A"), "1"), 1);
 	check("  A=22", mv_setenv("A", "22") == 0 && !strcmp(mv_getenv("A"), "22"), 1);
 	check("  AB=3: A is still 22", mv_setenv("AB", "3") == 0 && !strcmp(mv_getenv("A"), "22") && !strcmp(mv_getenv("AB"), "3"), 1);
+	{                                       /* correction 72: fs is a task of the system */
+		uint32_t ids[64];
+		int32_t n = mv_task_list(ids, 64), fsf = -1;
+		for (int32_t k = 0; k < n && k < 64; k++) {
+			struct mv_task_info ti = { sizeof ti };
+			if (mv_task_info((mv_tid_t)ids[k], &ti) == 0 && !strcmp(ti.name, "fs")) fsf = ti.flags;
+		}
+		check("mv_task_info: fs flagged MV_TASK_F_SYSTEM", fsf, MV_TASK_F_SYSTEM);
+		struct mv_task_info me = { sizeof me };
+		check("  init (the caller) too: the system's", mv_task_info(0, &me) == 0 ? me.flags : -1, MV_TASK_F_SYSTEM);
+		check("  init not killed", mv_task_kill(me.id), MV_EPERM);
+	}
 	{                                       /* correction 69: the list holds both, once each */
 		int a = 0, ab = 0, n = 0;
 		for (const char *const *e = mv_environ(); *e; e++, n++) { a += !strcmp(*e, "A=22"); ab += !strcmp(*e, "AB=3"); }

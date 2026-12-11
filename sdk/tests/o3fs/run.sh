@@ -110,4 +110,6 @@ mutant "/ram: VRAM_BANK not set"              dos/fs.c 's/^\t\tVID_VRAM_BANK = (
 mutant "/ram: not in one bank"                dos/fs.c 's/mv_vram_alloc(RAM_BYTES, MV_VRAM_SURFACE)/mv_vram_alloc(RAM_BYTES, 0)/'
 mutant "/ram: info takes the memory"          dos/fs.c 's/if (d != RAMV) media_poll();/if (d != RAMV) media_poll(); else ram_ready();/'
 mutant "/ram: a stat of it takes the memory"  dos/fs.c 's/if (d == RAMV \&\& (\*p || !bare_stat))/if (d == RAMV)/'
+mutant "init not of the system" kernel/task.c 's/	if (init > 0) k_find(init)->flags |= K_TF_SYSTEM;/	(void)init;/'
+mutant "mv_task_info: no system flag" kernel/task.c 's/in.flags = (t->flags \& K_TF_SYSTEM) ? MV_TASK_F_SYSTEM : 0;/in.flags = 0;/'
 echo "o3fs: $n mutations of dos / exec / the kernel caught"

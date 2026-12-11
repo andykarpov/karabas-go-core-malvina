@@ -77,7 +77,7 @@ os_mutant() {   # $1 = what, $2 = sed script on os/wm/wm.c: the kernel test reli
 	TEST=$keep; n=$((n + 1))
 }
 os_mutant "wm: its catalog never read again"   's/if (l10n_ok \&\& __mv_locale_gen == l10n_gen) return;/if (l10n_ok) return;/'
-os_mutant "wm: the names not in the language" 's/if (__mv_proc_path(p, path, sizeof path) >= 0) mvx2_local_name(path, out, n);/(void)path;/'
+os_mutant "wm: the names not in the language" 's/if (mv_proc_path(p, path, sizeof path) >= 0) mvx2_local_name(path, out, n);/(void)path;/'
 os_mutant "wm: the names' ring not emptied"   's/nln = lnext = 0;/nln = 0;/'
 os_mutant "wm's clock without the zone"       's/return t + mv_tz_offset(t); }   \/\* local: the zone/return t; }   \/* local: the zone/'
 echo "o6settings: $n mutants caught"

@@ -47,3 +47,4 @@
 47 func mv_err_t mv_clock_set(int64_t t)
 48 func void mv_proc_exit(int32_t code)
 49 func void **__mv_proc_libc(void)
+50 func int32_t mv_proc_path(mv_tid_t p, char *buf, uint32_t n)

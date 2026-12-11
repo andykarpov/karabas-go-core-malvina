@@ -861,7 +861,6 @@ static void icon_drop(mv_tid_t p)       /* its last window gone: its icon too */
 }
 
 static int dockable(const struct win *w) { return w->owner && !(w->flags & MV_WIN_NOFOCUS) && (w->shown || w->mini); }
-int32_t __mv_proc_path(mv_tid_t p, char *buf, uint32_t n);
 static int path_eq(const char *a, const char *b)   /* FAT: the letters' case does not matter (ASCII) */
 {
 	for (;; a++, b++) {
@@ -874,7 +873,7 @@ static int pin_find(const char *path) { for (int i = 0; i < npins; i++) if (path
 static int pin_of(mv_tid_t p)           /* the pin of a running program, -1 */
 {
 	char b[48];
-	if (!npins || __mv_proc_path(p, b, sizeof b) < 0) return -1;
+	if (!npins || mv_proc_path(p, b, sizeof b) < 0) return -1;
 	int i = pin_find(b);
 	return i >= 0 && pins[i].present ? i : -1;
 }
@@ -1499,7 +1498,7 @@ static int32_t app_send(const char *path, const char *arg)
 	int i = -1;
 	char b[256];
 	for (int k = 0; k < WMAX && i < 0; k++)
-		if (wins[k].owner && wins[k].opens && __mv_proc_path(wins[k].owner, b, sizeof b) >= 0 && path_eq(b, path)) i = k;
+		if (wins[k].owner && wins[k].opens && mv_proc_path(wins[k].owner, b, sizeof b) >= 0 && path_eq(b, path)) i = k;
 	if (i < 0) return 0;
 	if (arg) {
 		mv_forbid();
@@ -2253,7 +2252,7 @@ static void app_name(mv_tid_t p, char *out, uint32_t n)   /* a running program's
 	mv_permit();
 	out[n - 1] = 0;
 	char path[300];
-	if (__mv_proc_path(p, path, sizeof path) >= 0) mvx2_local_name(path, out, n);
+	if (mv_proc_path(p, path, sizeof path) >= 0) mvx2_local_name(path, out, n);
 	lnames[lnext].p = p;
 	strncpy(lnames[lnext].name, out, sizeof lnames[0].name - 1);
 	lnames[lnext].name[sizeof lnames[0].name - 1] = 0;
@@ -2405,7 +2404,7 @@ static void dock_menu(int it)
 	dock_proc = a->proc;
 	dock_path[0] = 0;
 	if (a->pin >= 0) memcpy(dock_path, pins[a->pin].path, sizeof dock_path);
-	else if (__mv_proc_path(a->proc, dock_path, sizeof dock_path) < 0 || dock_path[0] != '/') dock_path[0] = 0;
+	else if (mv_proc_path(a->proc, dock_path, sizeof dock_path) < 0 || dock_path[0] != '/') dock_path[0] = 0;
 	int pinned = dock_path[0] && pin_find(dock_path) >= 0;
 	dockm.n = 0;
 	dock_item(T(20, "New window"), DOCK_NEW, dock_path[0] ? 0 : MV_MENU_OFF);
