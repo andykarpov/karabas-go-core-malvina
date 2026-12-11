@@ -15,13 +15,14 @@
 # Б1.3: /Programs/Clock.mvx the real «Часы», /System/Sounds/timer-*.wav.
 # Б1.2: + /Programs/Notepad.mvx («Блокнот»: .txt .md .log .cfg .ini from Files), /Documents/заметки.txt.
 # Б1.4: /Programs/Paint.mvx the real «Рисовалка» (png bmp jpg jpeg from Files: «Открыть в…»).
+# Б1.5: /Programs/Monitor.mvx «Системный монитор».
 # -> build/o6board/
 set -e
 SDK=$(cd "$(dirname "$0")/../.." && pwd)
 B=$(cd "$SDK/../build" && pwd)
 OUT=$B/o6board
 EMU=$SDK/../src/emu/build/malvina-emu
-make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" "$B/sdk/o4/settings.mvx" "$B/sdk/o4/view.mvx" "$B/sdk/o4/play.mvx" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" "$B/o5term/commander.mvx" "$B/sdk/o4/calc.mvx" "$B/sdk/o4/notepad.mvx" "$B/sdk/o4/clock.mvx" "$B/sdk/o4/paint.mvx" >/dev/null
+make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" "$B/sdk/o4/settings.mvx" "$B/sdk/o4/view.mvx" "$B/sdk/o4/play.mvx" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" "$B/o5term/commander.mvx" "$B/sdk/o4/calc.mvx" "$B/sdk/o4/notepad.mvx" "$B/sdk/o4/clock.mvx" "$B/sdk/o4/paint.mvx" "$B/sdk/o4/monitor.mvx" >/dev/null
 export MTOOLS_SKIP_CHECK=1
 img=$OUT/malvina_o6demo.img
 rm -f -- "$img"
@@ -38,6 +39,7 @@ mcopy -i "$img" "$B/sdk/o4/view.mvx" ::Programs/View.mvx           # О7.3 «П�
 mcopy -i "$img" "$B/sdk/o4/play.mvx" ::Programs/Play.mvx           # О7.4 «Проигрыватель»
 mcopy -i "$img" "$B/o5term/commander.mvx" ::Programs/Commander.mvx # О9.7 «Commander» (the terminal with mc)
 mcopy -i "$img" "$B/sdk/o4/calc.mvx" ::Programs/Calculator.mvx     # Б1.1 «Калькулятор»
+mcopy -i "$img" "$B/sdk/o4/monitor.mvx" ::Programs/Monitor.mvx     # Б1.5 «Системный монитор»
 mcopy -i "$img" "$B/sdk/o4/notepad.mvx" ::Programs/Notepad.mvx     # Б1.2 «Блокнот»
 mmd -i "$img" ::Documents 2>/dev/null || true
 printf 'Блокнот Malvina.\nПеренос строк, поиск и замена (Ctrl+H), отмена (Ctrl+Z).\n' > "$img.txt"
