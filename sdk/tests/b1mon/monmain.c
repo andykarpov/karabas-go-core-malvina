@@ -250,9 +250,13 @@ int32_t k_init_task(void *arg)
 	mv_setenv("MON_DUMP", "/disk/mon.dump");
 	mv_setenv("MON_COST", "/disk/mon.cost");
 	put("/disk/System/Settings/monitor.cfg", "tab = 0\ntasks = 1\nsystem = 1\nsort = 0 0\nevery = 500\n");
-	const char *cv[] = { "Clock.mvx", 0 };
-	struct mv_exec cx = { sizeof cx, "/disk/Programs/Clock.mvx", cv, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+	const char *cv[] = { "Clock.mvx", 0 };   /* OS-API 74: started by a relative path, its name and icon still found */
+	struct mv_exec cx = { sizeof cx, "../Programs/./Clock.mvx", cv, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+	char cw0[64];
+	if (mv_getcwd(cw0, sizeof cw0) < 0) strcpy(cw0, "/");
+	mv_chdir("/disk/System");
 	mv_tid_t stub = mv_exec(&cx);
+	mv_chdir(cw0);
 	check("the Clock stub runs", stub > 0 && titled("Часы", 1), 1);
 	struct mv_spawn sp = { sizeof sp, spinner, 0, 1024, MV_PRI_IDLE, { 0 }, "spin" };
 	mv_tid_t sp_t = mv_task_spawn(&sp);
@@ -270,8 +274,14 @@ int32_t k_init_task(void *arg)
 	check("  spinning: above 60 %", c_init > 600, 1);
 	check("  the total above 95 %", dump_total() > 950, 1);
 	check("  the monitor itself in it", r_mon >= 0, 1);
-	check("  the Clock stub in it", r_stub >= 0, 1);
+	check("  the Clock stub in it (started as ../Programs/./Clock.mvx: its Russian name)", r_stub >= 0, 1);
 	check("  sorted by the shown name: Часы the last of 6", r_stub, 5);
+	{                                       /* OS-API 74: its file from /, its icon and name by it */
+		char w[96];
+		snprintf(w, sizeof w, "file %ld 1 /disk/Programs/Clock.mvx ", (long)stub);
+		dump_get();
+		check("  the Clock stub: its file from / (started relative), its icon by it", strstr(dmp, w) != 0, 1);
+	}
 	check("  monitor.cfg read: with the tasks, more rows than processes", dump_rows() > 6, 1);
 	keys("224 23 23u 224u");                /* Ctrl+T: the tasks off, the rows as the processes */
 	quiet(1200);
