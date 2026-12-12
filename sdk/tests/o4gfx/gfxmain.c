@@ -10,6 +10,7 @@
 #include "exec.h"
 #include "gfx.h"
 #include "../kernel/kernel.h"
+#include "mv/hw.h"
 
 void __mv_kdebug(const char *s);
 static int bad;
@@ -72,6 +73,8 @@ static void draw(mv_surface_t *s, uint32_t seed)
 	mv_sync();
 }
 
+static volatile uint32_t low_n;
+static int32_t low_counter(void *arg) { (void)arg; for (;;) low_n++; return 0; }
 static uint32_t ref[3];
 static volatile uint32_t got[3];
 static mv_surface_t *own[3];
@@ -230,6 +233,30 @@ int32_t k_init_task(void *arg)
 	say("  victim steps in all: %lu\n", (unsigned long)victim_steps);
 	check("a drawing task killed 40 times: the other's drawing, the lock free", fine, n);
 	check("  it drew between the kills (more than 20 steps)", victim_steps > 20, 1);
+	{                                       /* Б2.3 (correction 77): a long blit waited for asleep, woken by BLIT: a task
+	                                         * below this one counts while it waits (a yield gives nothing to a lower one) */
+		mv_surface_t *big = mv_surface_new(640, 480, MV_FMT_RGB565, 0);
+		struct mv_spawn sp = { sizeof sp, low_counter, 0, 0, MV_PRI_NORMAL - 1, { 0, 0, 0 }, "low" };
+		mv_tid_t lc = mv_task_spawn(&sp);
+		uint32_t n0 = low_n;                    /* its rate: this task asleep 2 ms */
+		mv_sleep_us(2000);
+		uint32_t rate = low_n - n0;
+		uint32_t i0 = K_PUB->blit_irqs;
+		uint64_t t0 = mv_time_us();
+		mv_fill(big, 0, 0xFF123456u);
+		n0 = low_n;
+		mv_sync();
+		uint32_t dn = low_n - n0;
+		uint64_t dt = mv_time_us() - t0;
+		mv_task_kill(lc);
+		say("cost: a 640 x 480 fill waited for: %lu us; a lower task counted %lu (%lu in 2 ms asleep); %lu BLIT interrupts\n",
+		    (unsigned long)dt, (unsigned long)dn, (unsigned long)rate, (unsigned long)(K_PUB->blit_irqs - i0));
+		check("a long fill: mv_sync woken by the BLIT interrupt (one: no stale end of an earlier blit)", K_PUB->blit_irqs - i0 == 1 && !(BLT_STATUS & 1), 1);
+		check("  asleep while it ran (a lower task counted at least a ms' worth)", rate > 0 && dn >= rate / 2, 1);
+		check("  woken at its end, not by the 20 ms guard", dt < 15000, 1);
+		check("  nobody left waiting, the interrupt off again", !K_PUB->blit_wait[0] && !K_PUB->blit_wait[1] && !(SYS_IRQ_MASK & IRQ_BLIT), 1);
+		mv_surface_free(big);
+	}
 	for (int i = 0; i < 3; i++) mv_surface_free(own[i]);
 	mv_sync();
 	check("video memory back", vram_free(), v0);

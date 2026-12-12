@@ -541,7 +541,6 @@ static int32_t feeder_main(void *arg)
 	return 0;
 }
 static int at_end_(void);
-static int at_end(void) { lock(); int r = at_end_(); unlock(); return r; }
 static int at_end_(void)
 {
 	if (kind == K_MID) return at_ev >= nev && midi_pos() >= dur_ms;
@@ -776,7 +775,10 @@ static void tick(void)                  /* while playing: the times, the meters,
 	draw_meters(0);
 	draw_times();
 	mv_win_update(w, 0);
-	if (at_end()) { set_state(ST_STOP); buttons(); redraw(); }
+	/* Б2.3: read without L - taken here at every tick, a task above the window (a busy server) preempting it inside
+	 * would keep the feeder out as long (mv_sem has no priority inheritance). It only reads: s is closed by this task
+	 * alone, the counters a long each (mixed < 2^32) */
+	if (at_end_()) { set_state(ST_STOP); buttons(); redraw(); }
 }
 
 static mv_err_t open_kind(const char *path, int k)

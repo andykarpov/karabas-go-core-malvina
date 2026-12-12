@@ -39,10 +39,26 @@ static uint32_t row_bytes(uint32_t w, uint32_t format)
 }
 
 /* ---------------------------------------------------------------- the blitter's lock */
-static void blt_wait(void)              /* Б2.3: polled first (most blits are short), then yielding: a yield is a trap and a
-                                         * schedule (~2000 clocks), wm made 21 000 of them while 5 programs started */
+/* Б2.3: polled first (most blits are short), then asleep until the BLIT interrupt (correction 77; yielding cost wm
+ * ~35 % while programs started: 16 000 traps and schedules). The interrupt is on only while somebody waits: the task's
+ * bit in k_pub.blit_wait, then IRQ_BLIT in IRQ_MASK (each one instruction: no interrupt splits it), then the status
+ * read again - an end after it finds the mask on and the bit set. The interrupt takes the mask bit out and signals the
+ * set. IRQ_STAT keeps the bit of every end while masked: cleared before the mask goes on (only when nobody waits). The
+ * timeout is a guard only (an end lost between a clear and an enable). */
+static void blt_wait(void)
 {
-	for (int k = 0; BLT_STATUS & 1; k++) if (k >= 32) mv_yield();
+	for (int k = 0; k < 32; k++) if (!(BLT_STATUS & 1)) return;
+	uint32_t slot = (uint32_t)K_PUB->cur->id & 63, bit = 1u << (slot & 31);
+	volatile uint32_t *set = &K_PUB->blit_wait[slot >> 5];
+	do {                                    /* woken and idle: out, the mask left as the interrupt left it (off) */
+		__asm__ volatile("or.l %1,%0" : "+m"(*set) : "d"(bit) : "memory");
+		if (!(SYS_IRQ_MASK & IRQ_BLIT)) SYS_IRQ_STAT = IRQ_BLIT;
+		__asm__ volatile("or.w %0,0xE0000A" : : "i"(IRQ_BLIT) : "memory");
+		if (!(BLT_STATUS & 1)) break;
+		mv_wait(K_SIG_BLIT, 20000);
+	} while (BLT_STATUS & 1);
+	__asm__ volatile("and.l %1,%0" : "+m"(*set) : "d"(~bit) : "memory");
+	mv_wait(K_SIG_BLIT, 0);                 /* a late signal: not left for the next wait */
 }
 static void blt_take(void)
 {

@@ -6,6 +6,8 @@
  *   disk   a task of this process reading /disk/big.bin (1 MB) again and again (fs: one task for all);
  *   apps   other programs started one after another, each taking the focus (the player in the background, as on the
  *          board 12-09): View on a JPEG, Paint, Notepad, Calculator, Monitor; ended after;
+ *   busy   Б2.3: a task of this process at MV_PRI_UI spinning 3 s (a server that busy: above the programs, below the
+ *          feeder; since the wm of Б2.3 the "apps" phase no longer starves a feeder at MV_PRI_NORMAL);
  * and a probe task at MV_PRI_AUDIO sleeping 1 ms again and again: its longest oversleep (the latency an audio task
  * would see). A line a phase: "B2 kind phase fills empty minq_ms gap_ms late_ms mix_max_us mix_avg_us probe_us lag_ms"
  * (lag: how much less was played than the phase's time: the music that slower). */
@@ -64,6 +66,7 @@ static int play_at(void)
 static volatile int spin_on, read_on, probe_on = 1;
 static volatile uint32_t probe_max;
 static int32_t spinner(void *a) { (void)a; volatile uint32_t x = 0; while (spin_on) x++; return 0; }
+static int32_t busy(void *a) { (void)a; volatile uint32_t x = 0; uint64_t end = mv_time_us() + 3000000; while (mv_time_us() < end) x++; return 0; }
 static int32_t reader(void *a)
 {
 	(void)a;
@@ -167,11 +170,11 @@ static void run_kind(const char *kind, const char *file)
 	check(w, came, 1);
 	if (!came) { if (app > 0) mv_task_kill(app); return; }
 	quiet(2000);                            /* its start: loaded, playing */
-	static const char *const ph[] = { "idle", "cpu", "drag", "disk", "apps" };
+	static const char *const ph[] = { "idle", "cpu", "drag", "disk", "apps", "busy" };
 #ifdef B2_APPS_ONLY                     /* Б2.3: the profile of the program starts alone (no checks of the others) */
 	for (int p = 4; p < 5; p++) {
 #else
-	for (int p = 0; p < 5; p++) {
+	for (int p = 0; p < 6; p++) {
 #endif
 		uint64_t a = mv_time_us() / 1000;
 		probe_max = 0;
@@ -204,6 +207,12 @@ static void run_kind(const char *kind, const char *file)
 			cpu_report(kind, (mv_time_us() - c0) / 1000);
 			for (int k = 0; k < 5; k++) if (got[k] > 0) mv_task_kill(got[k]);
 			quiet(500);
+		} else if (p == 5) {            /* it ends itself: this task (MV_PRI_NORMAL) does not run meanwhile */
+			cpu_snap();
+			uint64_t c0 = mv_time_us();
+			task(busy, MV_PRI_UI, "busy");
+			quiet(3500);
+			cpu_report(kind, (mv_time_us() - c0) / 1000);
 		} else quiet(5000);
 		spin_on = 0; read_on = 0;
 		quiet(1100);                    /* the last second's line written */
