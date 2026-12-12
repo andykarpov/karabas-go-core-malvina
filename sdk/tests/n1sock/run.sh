@@ -14,21 +14,22 @@ trap '[ -n "$SRV" ] && kill "$SRV" 2>/dev/null; rm -r -- "${T:?}"' EXIT
 python3 -u "$HERE/servers.py" > "$T/ports" &
 SRV=$!
 for i in $(seq 100); do [ -s "$T/ports" ] && break; sleep 0.05; done
-read -r _ PE PS PK PU < "$T/ports"
+read -r _ PE PS PK PU PV < "$T/ports"
 PN=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')   # nobody listens
-printf '%s %s %s %s %s\n' "$PE" "$PS" "$PK" "$PU" "$PN" > "$T/ports.txt"
+printf '%s %s %s %s %s %s\n' "$PE" "$PS" "$PK" "$PU" "$PN" "$PV" > "$T/ports.txt"
 export MTOOLS_SKIP_CHECK=1 TZ=UTC
 
 passes() {   # $1 = .mvx, $2 = faults: "N1SOCK END 0 WRONG", no WRONG line, the kernel halts, no panic
 	cp "$B/disk.img" "$T/disk.img"
-	mcopy -i "$T/disk.img" "$T/ports.txt" ::ports.txt
+	if [ "$2" = 2 ]; then sed 's/$/ 1/' "$T/ports.txt" > "$T/ports2.txt"; else cp "$T/ports.txt" "$T/ports2.txt"; fi
+	mcopy -i "$T/disk.img" "$T/ports2.txt" ::ports.txt
 	timeout "${N1_TIMEOUT:-60}" "$EMU" --load "$1" --disk "$T/disk.img" --frames 3000 --quiet --debug-fifo 8 \
 		--esp-faults "$2" --esp-log "$B/at$2.log" > "$B/out$2.txt" 2>&1 || true
 	local o=$B/out$2.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$' "$o" && [ "$(grep -c '^N1SOCK END' "$o")" = 1 ] \
 		&& grep -qx 'N1SOCK END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o"
 }
-for f in 0 1; do
+for f in 0 1 2; do
 	passes "$B/n1sock.mvx" $f || { grep -v ' ok$' "$B/out$f.txt" | grep -v '^EMU '; echo "n1sock: FAILED (faults $f)"; exit 1; }
 	echo "n1sock: $(grep -c ' ok$' "$B/out$f.txt") checks ok (faults $f: $(grep -c . "$B/at$f.log") AT lines)"
 done
@@ -57,7 +58,11 @@ mutant "IRQ NET: the task not signalled"         kernel/drv.c 's/if (t) k_signal
 mutant "more asked of the module than fits"      net/net.c 's/if (!s->gone \&\& n > room) n = room;/(void)0;/'
 mutant "a link ends before its bytes are read"   net/net.c 's/if (l \&\& l->closed \&\& !l->avail \&\& s->state != K_SK_DOWN/if (l \&\& l->closed \&\& s->state != K_SK_DOWN/'
 mutant "a sixth link let through"                net/net.c 's/if (busy >= NLINK) r = MV_ENFILE;/(void)0;/'
-mutant "a closed socket's link kept"             net/net.c 's/if (s->gone \&\& !l->closed) {/if (0) {/'
+mutant "close drops what was written"           net/net.c 's/if (s->gone \&\& !l->closed \&\& !(out \&\& s->state == K_SK_OPEN)) {/if (s->gone \&\& !l->closed) {/'
+mutant "a silent module probed for ever"         net/net.c 's/static void up_end(void) { N.up_again = 0; N.timeouts = 0;/static void up_end(void) {/' 2
+# (a refused link given again at once: not seen here - the model sends "ERROR" and "<id>,CLOSED" in one burst, both
+#  parsed before the next command; the hold is for a module whose CLOSED comes later)
+mutant "a closed socket's link kept"             net/net.c 's/if (s->gone \&\& !l->closed \&\& !(out \&\& s->state == K_SK_OPEN)) {/if (0) {/'
 mutant "active receive (no CIPRECVMODE)"         net/net.c 's/sync("AT+CIPRECVMODE=1", 1000000);/(void)0;/'
 mutant "the TX FIFO overfilled"                  net/net.c 's/uint32_t room = 256u - NET_TX_COUNT;/uint32_t room = 256u;/'
 mutant "a busy request not asked again"          net/net.c 's/if (N.busy) { N.req->state = Q_QUEUED; break; }/(void)0;/' 1

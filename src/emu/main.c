@@ -5,7 +5,7 @@
  * --wav      the SND output (48 kHz stereo 16 bit, after VOL); --midi  the MIDI bytes sent, one hex per line
  * --esp-log file   the AT lines sent to the ESP8266 (net.c, esp8266.c); --esp-net SSID  the network in its flash
  *            ("" = none; default simnet): joined after a reset; its links are sockets of this PC
- * --esp-faults N   1: every 5th AT command after CIPMUX=1 answers "busy p..." (the net server's tests)
+ * --esp-faults N   1: every 5th AT command after CIPMUX=1 answers "busy p..."; 2: no module, silent (the net server's tests)
  *
  * --mhz      68000-equivalent clock: Musashi counts 68000 cycles; TG68K on the SRAM (2 clocks per
  *            word) does a 68000 cycle budget about 2.1x faster per clock (docs/PLAN.md Ф0.2), so

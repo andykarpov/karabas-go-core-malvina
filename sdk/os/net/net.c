@@ -45,7 +45,12 @@ static struct req {
 	struct mv_net_ap aps[NAP];
 } reqs[NREQ];
 
-static struct link { int8_t sock; uint8_t used, closed; uint16_t avail; } L[NLINK];
+static struct link {
+	int8_t sock;                    /* -1: none (a link held after a refused CIPSTART, until its CLOSED or hold) */
+	uint8_t used, closed;
+	uint16_t avail;
+	uint64_t hold;                  /* a refused link's id: not given again before its late CLOSED, or this time */
+} L[NLINK];
 static int8_t link_of[K_NSOCK];         /* a socket's link, -1 none */
 
 static struct {
@@ -74,7 +79,7 @@ static struct {
 	/* to the module */
 	uint8_t tx[CHUNK + 96];
 	uint16_t tx_n, tx_pos;
-	uint64_t last_len;
+	uint64_t last_len, last_probe;
 	uint8_t rr;
 } N;
 
@@ -164,6 +169,7 @@ static void link_release(int id)
 	L[id].sock = -1;
 	L[id].used = L[id].closed = 0;
 	L[id].avail = 0;
+	L[id].hold = 0;
 }
 static uint32_t ring_room(const struct k_sock *s) { return K_SOCK_RING - s->in_len; }
 static void ring_put(struct k_sock *s, uint8_t c)
@@ -212,6 +218,7 @@ static void on_line(const char *s)
 	}
 	if ((id = link_id(s, ",CLOSED")) >= 0) {
 		L[id].closed = 1;
+		if (L[id].used && L[id].sock < 0) link_release(id);   /* a refused link's late CLOSED */
 		if (N.cmd == C_START && N.cmd_link == id) { N.done = 1; N.ok = 0; }
 		return;
 	}
@@ -374,7 +381,11 @@ static void finish(void)
 		if (N.busy) { link_release(id); if (s) { /* again later */ } break; }
 		if (!s) break;
 		if (N.ok && !l->closed) sock_set(s, K_SK_OPEN, 0);
-		else { sock_set(s, K_SK_DOWN, N.fail ? N.fail : MV_ECONNREFUSED); link_release(id); }
+		else {
+			sock_set(s, K_SK_DOWN, N.fail ? N.fail : MV_ECONNREFUSED);
+			if (l->closed || N.fail == MV_ETIMEDOUT) link_release(id);
+			else { link_of[l->sock] = -1; l->sock = -1; l->hold = mv_time_us() + 300000; }   /* its CLOSED may follow */
+		}
 		break;
 	case C_RECV:
 		if (!N.ok && !N.busy) l->avail = 0;
@@ -479,6 +490,7 @@ static void schedule(void)
 		return;
 	}
 	if (start_req()) return;
+	for (int i = 0; i < NLINK; i++) if (L[i].used && L[i].sock < 0 && L[i].hold && mv_time_us() > L[i].hold) link_release(i);
 	int any = 0, first = N.rr;
 	for (int j = 0; j < K_NSOCK; j++) {
 		int k = (first + j) % K_NSOCK;
@@ -503,7 +515,7 @@ static void schedule(void)
 		uint32_t room = ring_room(s), out = s->out_len;
 		mv_permit();
 		N.rr = (uint8_t)(k + 1);
-		if (s->gone && !l->closed) {
+		if (s->gone && !l->closed && !(out && s->state == K_SK_OPEN)) {   /* what was written goes first */
 			cmd_begin(C_CLOSE, (int8_t)id, 5000000);
 			tx_s("AT+CIPCLOSE="); tx_u((uint32_t)id);
 			cmd_end_line();
@@ -523,7 +535,7 @@ static void schedule(void)
 		if (!l) continue;
 		if (s->type == MV_NET_TCP) any = 1;
 		/* module -> the socket: a chunk that fits (a gone socket's rest is read to nothing) */
-		if (l->avail && (room || s->gone)) {
+		if (l->avail && ((room && !s->gone) || (s->gone && l->closed))) {
 			uint32_t n = l->avail;
 			if (!s->gone && n > room) n = room;
 			if (n > CHUNK) n = CHUNK;
@@ -591,9 +603,12 @@ static int probe(uint32_t div)
 	return sync("AT", 300000) || sync("AT", 300000);
 }
 
-static void module_up(void)
+static void up_end(void) { N.up_again = 0; N.timeouts = 0; N.probing = 0; N.last_probe = mv_time_us(); }
+
+/* quiet: the calls do not wait for it (the module looked for again, every 30 s while there is none) */
+static void module_up(int quiet)
 {
-	N.probing = 1;
+	N.probing = !quiet;
 	N.present = 0;
 	N.joined = 0;
 	N.ip = 0;
@@ -612,21 +627,22 @@ static void module_up(void)
 	mv_permit();
 	int found = 0;
 	for (int k = 0; k < 2 && !found; k++) found = probe(DIV_115200) ? 1 : probe(DIV_921600) ? 2 : 0;
-	if (!found) { speed(DIV_115200); N.probing = 0; return; }
+	if (!found) { speed(DIV_115200); up_end(); return; }
 	sync("ATE0", 1000000);
-	if (!sync("AT+CIPMUX=1", 1000000)) { sync("AT+CIPCLOSE=5", 2000000); sync("AT+CIPMUX=1", 1000000); }
+	sync("AT+CIPCLOSE=5", 2000000);         /* the links of an OS before this one (a restart without a core load) */
+	if (!sync("AT+CIPMUX=1", 1000000)) { sync("AT+CIPCLOSE", 2000000); sync("AT+CIPMUX=1", 1000000); }
 	sync("AT+CIPRECVMODE=1", 1000000);
 	if (sync("AT+UART_CUR=921600,8,1,0,2", 1000000)) {
 		speed(DIV_921600);
 		if (!sync("AT", 500000) && !sync("AT", 500000)) {   /* lost: back to where it answers */
-			if (!probe(DIV_115200) && !probe(DIV_921600)) { speed(DIV_115200); N.probing = 0; return; }
+			if (!probe(DIV_115200) && !probe(DIV_921600)) { speed(DIV_115200); up_end(); return; }
 		}
 	}
 	N.present = 1;
 	sync("AT+CIPSTATUS", 2000000);
 	if (N.joined) { sync("AT+CWJAP_CUR?", 2000000); sync("AT+CIFSR", 2000000); }
 	N.refresh = 0;
-	N.probing = 0;
+	up_end();
 }
 
 static int32_t task_main(void *arg)
@@ -640,9 +656,10 @@ static int32_t task_main(void *arg)
 	NET_RX_THRESH = 1;
 	SYS_IRQ_STAT = IRQ_NET;
 	__asm__ volatile("or.w %0,0xE0000A" : : "i"(IRQ_NET) : "memory");
-	module_up();
+	module_up(0);
 	while (!N.quit) {
-		if (N.up_again) module_up();
+		if (N.up_again) module_up(0);    /* it went silent: the calls wait for the answer */
+		if (!N.present && mv_time_us() - N.last_probe > 30000000) module_up(1);
 		tx_push();
 		rx_drain();
 		progress();

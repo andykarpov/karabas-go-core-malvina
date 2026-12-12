@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
-"""Н1.2 n1sock: the PC's side of the test. Prints "ports E S K U" (TCP echo, TCP source, TCP sink, UDP echo) and
+"""Н1.2 n1sock: the PC's side of the test. Prints "ports E S K U L" (TCP echo, TCP source, TCP sink, UDP echo,
+TCP verdicts) and
 serves until killed:
   echo:   echoes what comes, any number of clients;
   source: a line "<n>\\n" from the client, then n bytes of the pattern (i * 7 + (i >> 8)) & 255, then closes;
   sink:   a line "<n>\\n", n bytes of the pattern, then "ok <n> <sum>\\n" (sum = sum of the bytes mod 2^32), closes;
-  udp:    echoes each datagram."""
+  udp:    echoes each datagram;
+  verdicts: a line "0\\n", then the answer of the sink's latest connection (waits up to 10 s for its end), closes:
+          what a client that closed at once (its answer lost) has sent; the runs of run.sh share these servers."""
 import socket
 import sys
 import threading
+
+verdicts = {}                           # the sink's connection number -> its answer
+sinks = 0
+verdict_cv = threading.Condition()
 
 
 def pattern(n):
@@ -41,6 +48,10 @@ def source(c):
 
 
 def sink(c):
+    global sinks
+    with verdict_cv:
+        sinks += 1
+        me = sinks
     with c:
         n = line(c)
         if n is None:
@@ -52,7 +63,24 @@ def sink(c):
                 break
             got += d
         ok = got == pattern(n)
-        c.sendall(b'%s %d %d\n' % (b'ok' if ok else b'bad', len(got), sum(got) & 0xFFFFFFFF))
+        v = b'%s %d %d\n' % (b'ok' if ok else b'bad', len(got), sum(got) & 0xFFFFFFFF)
+        with verdict_cv:
+            verdicts[me] = v
+            verdict_cv.notify_all()
+        try:
+            c.sendall(v)
+        except OSError:
+            pass
+
+
+def verdict(c):
+    with c:
+        if line(c) is None:
+            return
+        with verdict_cv:
+            k = sinks
+            verdict_cv.wait_for(lambda: k in verdicts, 10)
+            c.sendall(verdicts.get(k, b'none\n'))
 
 
 def serve(s, f):
@@ -76,9 +104,11 @@ def udp_echo(u):
 
 
 servers = [(tcp(), echo), (tcp(), source), (tcp(), sink)]
+v = tcp()
 u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 u.bind(('127.0.0.1', 0))
-print('ports', *[s.getsockname()[1] for s, _ in servers], u.getsockname()[1], flush=True)
+print('ports', *[s.getsockname()[1] for s, _ in servers], u.getsockname()[1], v.getsockname()[1], flush=True)
+servers.append((v, verdict))
 for s, f in servers:
     threading.Thread(target=serve, args=(s, f), daemon=True).start()
 threading.Thread(target=udp_echo, args=(u,), daemon=True).start()

@@ -45,7 +45,7 @@ static long links(void) { struct mv_net_status s = { sizeof s }; mv_net_status(&
 static uint8_t pat(uint32_t i) { return (uint8_t)((i * 7 + (i >> 8)) & 255); }
 #define LOCAL MV_NET_IP(127, 0, 0, 1)
 
-static uint32_t port_echo, port_src, port_sink, port_udp, port_none;
+static uint32_t port_echo, port_src, port_sink, port_udp, port_none, port_verdict;
 
 /* all of n bytes, or what came before the end / an error */
 static int32_t read_n(int32_t fd, uint8_t *b, uint32_t n)
@@ -108,9 +108,11 @@ int32_t k_init_task(void *arg)
 	int32_t n = f >= 0 ? mv_read(f, b, sizeof b - 1) : -1;
 	b[n > 0 ? n : 0] = 0;
 	mv_close(f);
-	unsigned long p[5] = { 0 };
-	check("the ports of the PC's servers", sscanf(b, "%lu %lu %lu %lu %lu", &p[0], &p[1], &p[2], &p[3], &p[4]), 5);
-	port_echo = p[0]; port_src = p[1]; port_sink = p[2]; port_udp = p[3]; port_none = p[4];
+	unsigned long p[7] = { 0 };
+	int np = sscanf(b, "%lu %lu %lu %lu %lu %lu %lu", &p[0], &p[1], &p[2], &p[3], &p[4], &p[5], &p[6]);
+	check("the ports of the PC's servers", np >= 6, 1);
+	int silent = np == 7 && p[6] == 1;     /* run.sh: --esp-faults 2, no module answers */
+	port_echo = p[0]; port_src = p[1]; port_sink = p[2]; port_udp = p[3]; port_none = p[4]; port_verdict = p[5];
 
 	/* no net task */
 	struct mv_net_status st = { sizeof st };
@@ -121,6 +123,29 @@ int32_t k_init_task(void *arg)
 	/* the module */
 	check("the net task starts", __mv_net_start(), 0);
 	uint32_t m0 = sram_free();
+	if (silent) {                           /* no module: the calls end with their errors, after the probe at most */
+		struct mv_net_ap a1[2];
+		uint32_t ip1 = 0;
+		uint64_t t1 = mv_time_us();
+		check("silent: scan MV_ENODEV", mv_net_scan(MV_NET_ESP8266, a1, 2), MV_ENODEV);
+		check("  after the probe, in 4 s", mv_time_us() - t1 < 4000000, 1);
+		check("  status: no modules", (mv_net_status(&st), (long)st.modules), 0);
+		t1 = mv_time_us();
+		check("  join MV_ENODEV", mv_net_join(MV_NET_ESP8266, "simnet", "secret"), MV_ENODEV);
+		check("  ping MV_ENETDOWN", mv_net_ping(LOCAL), MV_ENETDOWN);
+		check("  resolve a name MV_ENETDOWN", mv_net_resolve("localhost", &ip1), MV_ENETDOWN);
+		int32_t s1 = mv_net_socket(MV_NET_TCP);
+		check("  socket", s1 >= 0, 1);
+		check("  connect MV_ENETDOWN", mv_net_connect(s1, LOCAL, port_echo), MV_ENETDOWN);
+		mv_close(s1);
+		check("  all at once (no second probe waited for)", mv_time_us() - t1 < 500000, 1);
+		wait_free(0);
+		check("  nothing in use", in_use(), 0);
+		check("net ends", __mv_net_quit(), 0);
+		check("fs ends", __mv_fs_quit(), 0);
+		say("N1SOCK END %d WRONG\n", bad);
+		return bad;
+	}
 	check("mv_net_status at once: 0", mv_net_status(&st), 0);
 	for (int i = 0; i < 300 && !st.modules; i++) { mv_sleep_us(10000); mv_net_status(&st); }   /* the module is looked for */
 	check("  ESP8266 there, no ESP32", (long)st.modules, 1 << MV_NET_ESP8266);
@@ -243,6 +268,24 @@ int32_t k_init_task(void *arg)
 	snprintf(want, sizeof want, "ok 30000 %lu", (unsigned long)sum);
 	if (k > 0 && b[k - 1] == '\n') b[k - 1] = 0;
 	check_s("  ok, all of it, the sum", b, want);
+	mv_close(s);
+
+	/* written, then closed at once: what was written still goes (the module gets CIPCLOSE after it) */
+	s = tcp(port_sink);
+	check("connect to the sink again", s >= 0, 1);
+	send_line(s, 6000);
+	check("write 6000", mv_write(s, big, 6000), 6000);
+	check("  and close at once", mv_close(s), 0);
+	s = tcp(port_verdict);
+	check("connect to the verdicts", s >= 0, 1);
+	mv_write(s, "0\n", 2);                 /* the sink's latest connection */
+	memset(b, 0, sizeof b);
+	k = read_n(s, (uint8_t *)b, 64);
+	sum = 0;
+	for (uint32_t i = 0; i < 6000; i++) sum += pat(i);
+	snprintf(want, sizeof want, "ok 6000 %lu", (unsigned long)sum);
+	if (k > 0 && b[k - 1] == '\n') b[k - 1] = 0;
+	check_s("  the sink got all 6000", b, want);
 	mv_close(s);
 
 	/* UDP */

@@ -14,7 +14,7 @@
  * AT+CIPRECVDATA=<id>,<n> -> (new data counted by a +IPD first, as the module does) +CIPRECVDATA,<n>:<bytes> OK,
  * empty: ERROR; AT+CIPRECVLEN? -> +CIPRECVLEN:a,b,c,d,e; a remote close: <id>,CLOSED, the rest still readable,
  * the link free once it is read. UDP stays active (+IPD,<id>,<n>:<bytes>). Faults (--esp-faults, the tests of the
- * net server): 1 = every 5th command after the start answers "busy p..." and is dropped. */
+ * net server): 1 = every 5th command after the start answers "busy p..." and is dropped; 2 = no module (silent). */
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -332,6 +332,7 @@ static void command(const char *c)
 
 void esp_in(uint8_t b)
 {
+	if (E.faults & 2) return;
 	if (E.send_left > 0) {
 		E.send_buf[E.send_n++] = b;
 		if (--E.send_left == 0) {
@@ -364,6 +365,7 @@ int esp_out(uint8_t *b)
 /* +IPD frames when nothing is queued and no command is being typed; a link a turn */
 void esp_poll(void)
 {
+	if (E.faults & 2) return;
 	if (E.out_count || E.line_n || E.new_baud) return;
 	for (int j = 0; j < LINKS; j++) {
 		int id = (E.rr + j) % LINKS;
