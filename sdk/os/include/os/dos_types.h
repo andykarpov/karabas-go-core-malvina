@@ -33,6 +33,7 @@
 #define MV_S_IFREG 0x8000
 #define MV_S_IFIFO 0x1000
 #define MV_S_IFCHR 0x2000               /* a terminal, a device */
+#define MV_S_IFSOCK 0xC000              /* a socket (Н1.2) */
 
 struct mv_stat {
 	uint32_t size;                  /* of this structure */

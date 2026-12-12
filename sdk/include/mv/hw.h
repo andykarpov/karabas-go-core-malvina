@@ -70,6 +70,20 @@
 #define RTC_REG(n)    REG16(0xE04000 + 2 * (n))
 #define IRQ_SND   32
 
+/* NET (Н1.1): the ESP8266 UART, the ESP32 SPI */
+#define NET_TX        REG16(0xE05000)
+#define NET_RX        REG16(0xE05002)  /* bit 15: a byte (7-0); 0: empty */
+#define NET_RX_COUNT  REG16(0xE05004)
+#define NET_TX_COUNT  REG16(0xE05006)
+#define NET_DIV       REG16(0xE05008)  /* clocks of 25 MHz a bit: 217 = 115200, 27 = 921600 */
+#define NET_CTRL      REG16(0xE0500A)  /* 1: clear RX, 2: clear TX */
+#define NET_RX_LOST   REG16(0xE0500C)
+#define NET_RX_THRESH REG16(0xE0500E)
+#define NET_SPI_DATA  REG16(0xE05010)
+#define NET_SPI_DATA16 REG16(0xE05012)
+#define NET_SPI_CTRL  REG16(0xE05014)  /* bit 0 CS, 11-8 DIV, 15 busy */
+#define IRQ_NET   64
+
 /* INPUT */
 #define KBD_COUNT     REG16(0xE01000)
 #define KBD_DATA      REG16(0xE01002)

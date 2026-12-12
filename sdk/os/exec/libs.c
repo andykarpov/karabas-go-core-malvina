@@ -22,7 +22,8 @@
 #include "libs.h"
 #include "pack.h"
 
-extern const uint8_t __lib_table_exec[], __lib_table_dos[], __lib_table_gfx[], __lib_table_wm[], __lib_table_locale[], __lib_table_ui[], __lib_table_snd[];
+extern const uint8_t __lib_table_exec[], __lib_table_dos[], __lib_table_gfx[], __lib_table_wm[], __lib_table_locale[], __lib_table_ui[], __lib_table_snd[],
+	__lib_table_net[];
 void __mv_pause_us(uint32_t us);
 
 #define L_MAX 16
@@ -62,8 +63,9 @@ static void init(void)
 {
 	if (ready) return;
 	ready = 1;
-	static const struct { uint8_t id; const uint8_t *t; } b[] = {   /* by number: not in order (ui is 8, OS-API 51; locale 6, OS-API 59) */
-		{ 1, __lib_table_exec }, { 2, __lib_table_dos }, { 3, __lib_table_gfx }, { 4, __lib_table_wm }, { 5, __lib_table_snd }, { 6, __lib_table_locale }, { 8, __lib_table_ui } };
+	static const struct { uint8_t id; const uint8_t *t; } b[] = {   /* by number: not in order (ui is 8, OS-API 51; locale 6, OS-API 59; net 10, Н1.2) */
+		{ 1, __lib_table_exec }, { 2, __lib_table_dos }, { 3, __lib_table_gfx }, { 4, __lib_table_wm }, { 5, __lib_table_snd }, { 6, __lib_table_locale }, { 8, __lib_table_ui },
+		{ 10, __lib_table_net } };   /* Н1.2 */
 	for (int i = 0; i < (int)(sizeof b / sizeof b[0]); i++) {
 		libs[i].state = L_READY;
 		libs[i].waits = -1;

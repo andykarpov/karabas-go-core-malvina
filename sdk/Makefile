@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
 CHECK_J ?= 1
 check: all $(EMU)
@@ -378,7 +378,7 @@ $(KB)/exec_c.o: os/exec/exec.c $(KHDR) $(KB)/exec.h
 $(KB)/exec_s.o: os/exec/stubs.S os/kernel/kcalls.h $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $<
 $(KB)/mvx2info.o: $(KB)/locale.h
-$(KB)/%.o: os/exec/%.c os/exec/libs.h os/exec/mvx2load.h os/exec/pack.h $(KHDR) $(KB)/exec.h $(KB)/dos.h
+$(KB)/%.o: os/exec/%.c os/exec/libs.h os/exec/mvx2load.h os/exec/pack.h os/exec/sock.h $(KHDR) $(KB)/exec.h $(KB)/dos.h
 	$(CC) $(KCFLAGS) -Ios/exec -c -o $@ $<
 $(KB)/dos_table.o: $(KB)/dos.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/dos_table.S
@@ -433,6 +433,15 @@ $(KB)/snd_table.o: $(KB)/snd.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/snd_table.S
 $(KB)/snd.o: os/snd/snd.c $(KHDR) $(KB)/exec.h $(KB)/snd.h $(KB)/dos.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
+# net (Н1.2): a built-in library and the net task (os/net: the AT engine of the ESP8266, sockets as streams); not
+# published yet (no os/lib/net.lock until the user accepts Н1)
+$(KB)/net.h: os/lib/net.def tools/mklib.py
+	@mkdir -p $(KB)
+	@python3 tools/mklib.py $< $(KB) >/dev/null
+$(KB)/net_table.o: $(KB)/net.h
+	$(CC) $(ARCH) -c -o $@ $(KB)/net_table.S
+$(KB)/net.o: os/net/net.c os/exec/sock.h $(KHDR) $(KB)/exec.h $(KB)/dos.h $(KB)/net.h
+	$(CC) $(KCFLAGS) -c -o $@ $<
 $(KB)/locale_table.o: $(KB)/locale.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/locale_table.S
 $(KB)/locale.o: os/locale/locale.c $(KHDR) $(KB)/locale.h $(KB)/exec.h $(KB)/dos.h
@@ -449,7 +458,7 @@ $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
            $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/stream.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/mvx2info.o $(KB)/dos_table.o \
            $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/image.o $(KB)/inflate.o $(KB)/imgsave.o $(KB)/deflate.o $(KB)/mvp.o $(KB)/tjpgd.o $(KB)/wm_table.o $(KB)/wm.o \
-           $(KB)/ui_table.o $(KB)/ui.o $(KB)/locale_table.o $(KB)/locale.o $(KB)/snd_table.o $(KB)/snd.o
+           $(KB)/ui_table.o $(KB)/ui.o $(KB)/locale_table.o $(KB)/locale.o $(KB)/snd_table.o $(KB)/snd.o $(KB)/net_table.o $(KB)/net.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
 # the vbcc half of ktest: exec from vbcc code (+ the helper shim of tests/abitest)
@@ -512,15 +521,19 @@ $(O2)/libc_vbcc_rt.o: $(LIBCSRC)/vbcc_rt.S
 $(O2)/libc_%.o: $(LIBCSRC)/%.c $(OSPICO)/lib/libc.a $(KB)/exec.h $(KB)/dos.h
 	@mkdir -p $(O2)
 	$(CC) $(OSCFLAGS) -Werror -D_LIBC --param=min-pagesize=0 -I$(B)/picolibc-os-src/libc/stdio -Ios/include -I$(KB) -c -o $@ $<
-$(O2)/libcstatic.a: $(O2)/libc_static.o $(OSPICO)/lib/libc.a
+# Н1.2: + sock.c (BSD sockets on the net library: a program that calls them links $(KB)/net_imports.ld)
+$(O2)/libc_sock.o: $(KB)/net.h os/include/sys/socket.h os/include/netdb.h os/include/netinet/in.h os/include/arpa/inet.h
+$(O2)/libcstatic.a: $(O2)/libc_static.o $(O2)/libc_sock.o $(OSPICO)/lib/libc.a
 	rm -f $@ && cd $(O2) && $(AR) x $(OSPICO)/lib/libc.a libc_stdlib_getopt.c.o libc_stdlib_getsubopt.c.o
-	$(AR) rcs $@ $< $(O2)/libc_stdlib_getopt.c.o $(O2)/libc_stdlib_getsubopt.c.o
+	$(AR) rcs $@ $(O2)/libc_static.o $(O2)/libc_sock.o $(O2)/libc_stdlib_getopt.c.o $(O2)/libc_stdlib_getsubopt.c.o
 # the same for programs of vbcc: static.c by vbcc (a struct of 16 bytes comes back another way than
 # at gcc: lldiv, imaxdiv), getopt as it is
-$(O2)/libcstaticv.a: $(LIBCSRC)/static.c $(O2)/libcstatic.a
+$(O2)/libcstaticv.a: $(LIBCSRC)/static.c $(LIBCSRC)/sock.c $(O2)/libcstatic.a
 	$(VBCC) -quiet -c99 -cpu=68000 -gas -elf -O=1 -D__MALVINA_OS -Itests/abitest/vbcc -I$(OSPICO)/include $< -o=$(O2)/libc_staticv.s
 	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(O2)/libc_staticv.o $(O2)/libc_staticv.s
-	rm -f $@ && $(AR) rcs $@ $(O2)/libc_staticv.o $(O2)/libc_stdlib_getopt.c.o $(O2)/libc_stdlib_getsubopt.c.o
+	$(VBCC) -quiet -c99 -cpu=68000 -gas -elf -O=1 -D__MALVINA_OS -Itests/abitest/vbcc -Ios/include -I$(KB) -I$(OSPICO)/include $(LIBCSRC)/sock.c -o=$(O2)/libc_sockv.s
+	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(O2)/libc_sockv.o $(O2)/libc_sockv.s
+	rm -f $@ && $(AR) rcs $@ $(O2)/libc_staticv.o $(O2)/libc_sockv.o $(O2)/libc_stdlib_getopt.c.o $(O2)/libc_stdlib_getsubopt.c.o
 # the table of c, made from picolibc (tools/libcsort.py: every function of the headers is a slot, in
 # the static part or out with a reason; the ABI rules on the real types); report: c.def.txt
 LIBCSORTARGS = --lock os/lib/c.lock --libc $(OSPICO)/lib/libc.a --libgcc $(LIBGCC) --own $(LIBCOBJ) \
@@ -622,7 +635,7 @@ $(OP)/needcyc.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/cyca.imp $(O2)/c.imp $(KB)/d
 	$(call OPNEED,needcyc,cyca,cyca)
 $(OP)/needslow.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/slow.imp $(O2)/c.imp $(KB)/dos.h tools/mkmvx2.py
 	$(call OPNEED,needslow,slow_fn,slow)
-# libraries: slow (9, its init sleeps 20 ms; 8 is ui, nolib 13), bad (10, its init crashes), cyca (11) and cycb (12) require
+# libraries: slow (9, its init sleeps 20 ms; 8 is ui, nolib 13), bad (14, its init crashes; 10 is net), cyca (11) and cycb (12) require
 # slow, then each other. OPLIB name,id,stems of the libraries it imports from
 OPLIB = $(CC) $(ARCH) -c -o $(OP)/$(1)_table.o $(OP)/$(1)_table.S && \
 	$(CC) $(CFLAGS) -c -o $(OP)/$(1).o $(OPS)/$(1).c && \
@@ -631,7 +644,7 @@ OPLIB = $(CC) $(ARCH) -c -o $(OP)/$(1)_table.o $(OP)/$(1)_table.S && \
 $(OP)/slow.mvx: $(OPS)/slow.c $(OP)/slow.imp $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
 	$(call OPLIB,slow,9,$(KB)/exec)
 $(OP)/bad.mvx: $(OPS)/bad.c $(OP)/bad.imp tools/mkmvx2.py ld/os_mvx2.ld
-	$(call OPLIB,bad,10,)
+	$(call OPLIB,bad,14,)
 $(OP)/cyca.mvx: $(OPS)/cyca.c $(OP)/cyca.imp $(OP)/cycb.imp $(OP)/slow.imp tools/mkmvx2.py ld/os_mvx2.ld
 	$(call OPLIB,cyca,11,$(OP)/cycb $(OP)/slow)
 $(OP)/cycb.mvx: $(OPS)/cycb.c $(OP)/cyca.imp $(OP)/cycb.imp $(OP)/slow.imp tools/mkmvx2.py ld/os_mvx2.ld
@@ -1129,6 +1142,27 @@ o5pipe: $(O5P)/o5pipe.mvx $(O5P)/disk.img $(EMU)
 	@tests/o5pipe/run.sh $(O5P) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O5P)/pipemain.o $(O5P)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o5pipe
+# Н1.2 n1sock: the net task (os/net/net.c) and sockets (os/exec/stream.c) against the emulator's ESP8266 and servers
+# on the PC; a program on the BSD calls (os/libc/sock.c); again with "busy p..." from the module
+N1S := $(ROOT)/build/n1sock
+N1SS := tests/n1sock
+$(N1S)/sockprog.mvx: $(N1SS)/sockprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/net.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(N1S)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(N1S)/sockprog.o $<
+	$(O2LD) -o $(N1S)/sockprog.elf $(OP)/crt0.o $(N1S)/sockprog.o $(OPIMP) $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(N1S)/sockprog.elf $@ --name sockprog --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/net.imp >/dev/null
+$(N1S)/disk.img: $(N1SS)/mkimg.sh $(N1S)/sockprog.mvx
+	$(N1SS)/mkimg.sh $@ $(N1S)/sockprog.mvx
+$(N1S)/n1sock.mvx: $(N1SS)/sockmain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR) $(DOSHDR) $(KB)/net.h os/exec/sock.h ld/mvx.ld
+	@mkdir -p $(N1S)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(N1S)/sockmain.o $(N1SS)/sockmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(N1S)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(N1S)/n1sock.elf $(KOBJ) $(N1S)/sockmain.o $(N1S)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(N1S)/n1sock.elf $@ --cross $(CROSS) >/dev/null
+n1sock: $(N1S)/n1sock.mvx $(N1S)/disk.img $(EMU) $(N1SS)/run.sh $(N1SS)/servers.py
+	@$(N1SS)/run.sh $(N1S) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(N1S)/sockmain.o $(N1S)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: n1sock
 o3fs: $(O3)/o3fs.mvx $(O3)/disk.img $(EMU)
 	@chmod +x tests/o3fs/run.sh
 	@tests/o3fs/run.sh $(O3) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \

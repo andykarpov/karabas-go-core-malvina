@@ -18,6 +18,8 @@ void esp_in(uint8_t b);              /* a byte the machine sent */
 int esp_out(uint8_t *b);             /* a byte for the machine: 1 if there is one */
 void esp_poll(void);                 /* the sockets: +IPD frames, CLOSED */
 long esp_baud(void);
+int esp_flow(void);                  /* 1: AT+UART_CUR asked for flow control (the module stops while CTS is high) */
+void esp_set_faults(int f);          /* --esp-faults (esp8266.c) */
 void esp_set_log(FILE *f);           /* --esp-log: the AT lines the machine sent */
 void esp_set_net(const char *ssid);  /* --esp-net SSID: the network the module is joined to ("" none) */
 

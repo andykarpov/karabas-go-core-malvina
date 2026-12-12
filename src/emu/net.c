@@ -1,6 +1,7 @@
 /* NET registers (docs/HW.md, Н1.1) at byte level: a byte takes 10 x DIV / f on the line. The machine's UART and
  * the module's speed must agree within 3 % (the module's baud: esp_baud), otherwise a byte arrives as 0xF0 (garbage)
- * and the module gets nothing. The module sends while the RX FIFO holds 1792 bytes or less (CTS).
+ * and the module gets nothing. With flow control on (AT+UART_CUR ...,2) the module sends while the RX FIFO holds
+ * 1792 bytes or less (CTS); without it, it sends anyway (bytes past 2048 are lost: RX_LOST).
  * ESP32 (SPI): none in the emulator yet: a transfer ends at once and reads FF (MISO high, as the board without it). */
 #include "net.h"
 
@@ -43,7 +44,7 @@ int net_update(double now_us)
 	/* from the module: one byte per byte time of the line, while CTS lets it */
 	esp_poll();
 	if (N.rx_next_us < now_us - byte_us()) N.rx_next_us = now_us - byte_us();   /* an idle line has no backlog */
-	while (N.rx_next_us + byte_us() <= now_us && N.rx_count <= 1792) {
+	while (N.rx_next_us + byte_us() <= now_us && (N.rx_count <= 1792 || !esp_flow())) {
 		uint8_t b;
 		if (!esp_out(&b)) break;
 		N.rx_next_us += byte_us();

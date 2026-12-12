@@ -7,8 +7,14 @@
  * the bench); AT+CIPCLOSE; AT+CIPDOMAIN (+CIPDOMAIN:a.b.c.d); AT+PING (+t, 1 ms for this PC); AT+CWLAP (the network
  * of --esp-net and two more), AT+CWJAP_CUR / _DEF ("ssid","pwd": any password but "bad" joins; WIFI CONNECTED,
  * WIFI GOT IP), AT+CWQAP (WIFI DISCONNECT), AT+CWJAP? (+CWJAP:"ssid",…, or No AP); AT+CIFSR; AT+UART_CUR (OK at the
- * old speed, then the new); AT+RST (OK, then "ready" at 115200 after the reset). Without a network the links fail
- * (no IP: ERROR). Lines are logged to --esp-log. */
+ * old speed, then the new; its 5th number 2 or 3 = the module stops while CTS is high, net.c); AT+RST (OK, then
+ * "ready" at 115200 after the reset). Without a network the links fail (no IP: ERROR). Lines are logged to --esp-log.
+ * Н1.2: passive receive (AT+CIPRECVMODE=1, TCP only, as the bench module: karabas-go-core-linux docs/PLAN.md Ф7):
+ * up to 2920 bytes kept per link (the socket is not read further), +IPD,<id>,<total> when data comes,
+ * AT+CIPRECVDATA=<id>,<n> -> (new data counted by a +IPD first, as the module does) +CIPRECVDATA,<n>:<bytes> OK,
+ * empty: ERROR; AT+CIPRECVLEN? -> +CIPRECVLEN:a,b,c,d,e; a remote close: <id>,CLOSED, the rest still readable,
+ * the link free once it is read. UDP stays active (+IPD,<id>,<n>:<bytes>). Faults (--esp-faults, the tests of the
+ * net server): 1 = every 5th command after the start answers "busy p..." and is dropped. */
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -36,6 +42,11 @@ static struct {
 	long baud, new_baud;
 	char ssid[64];            /* joined to ("" none) */
 	char def_ssid[64];        /* --esp-net: the network of the flash, joined after a reset */
+	int flow;                 /* AT+UART_CUR with flow control 2 / 3: CTS stops the module */
+	int passive;              /* AT+CIPRECVMODE=1 */
+	uint8_t pbuf[LINKS][2920];/* passive: what a link keeps */
+	int plen[LINKS], pclosed[LINKS];
+	int faults, ncmd;
 	FILE *log;
 } E = { .def_ssid = "simnet" };
 
@@ -62,22 +73,29 @@ static void pre(int id, char *b) { if (E.mux) sprintf(b, "%d,", id); else b[0] =
 static void close_link(int id)
 {
 	char p[8];
-	close(E.sock[id]);
+	if (E.sock[id] >= 0) close(E.sock[id]);
 	E.sock[id] = -1;
+	E.plen[id] = E.pclosed[id] = 0;
 	pre(id, p);
 	sayf("%sCLOSED\r\n", p);
 }
+static int link_used(int id) { return E.sock[id] >= 0 || E.pclosed[id]; }
 
 void esp_set_log(FILE *f) { E.log = f; }
 void esp_set_net(const char *ssid) { snprintf(E.def_ssid, sizeof E.def_ssid, "%s", ssid); }
+void esp_set_faults(int f) { E.faults = f; }
 long esp_baud(void) { return E.baud; }
+int esp_flow(void) { return E.flow; }
 
 void esp_reset(void)
 {
 	for (int i = 0; i < LINKS; i++) {
 		if (E.sock[i] > 0) close(E.sock[i]);
 		E.sock[i] = -1;
+		E.plen[i] = E.pclosed[i] = 0;
 	}
+	E.flow = E.passive = 0;
+	E.ncmd = 0;
 	E.out_head = E.out_count = 0;
 	E.line_n = 0;
 	E.echo = 1;
@@ -112,7 +130,7 @@ static void start(int id, const char *args)
 	memcpy(host, a, (size_t)(b - a));
 	host[b - a] = 0;
 	int port = atoi(b + 2);
-	if (E.sock[id] >= 0) { say("ALREADY CONNECTED\r\n\r\nERROR\r\n"); return; }
+	if (link_used(id)) { say("ALREADY CONNECTED\r\n\r\nERROR\r\n"); return; }
 	if (!E.ssid[0]) { say("no ip\r\n\r\nERROR\r\n"); return; }
 	struct in_addr ia;
 	if (resolve(host, &ia)) { say("DNS Fail\r\n\r\nERROR\r\n"); return; }
@@ -129,7 +147,23 @@ static void start(int id, const char *args)
 	sayf("%sCONNECT\r\n\r\nOK\r\n", p);
 }
 
-static int open_links(void) { int n = 0; for (int i = 0; i < LINKS; i++) n += E.sock[i] >= 0; return n; }
+static int open_links(void) { int n = 0; for (int i = 0; i < LINKS; i++) n += link_used(i); return n; }
+
+/* passive: read what the socket has, up to the room of the link; 1 = new bytes (+IPD said) */
+static int fill(int id)
+{
+	if (E.sock[id] < 0 || E.udp[id] || E.plen[id] >= 2920) return 0;
+	ssize_t n = read(E.sock[id], E.pbuf[id] + E.plen[id], (size_t)(2920 - E.plen[id]));
+	if (n > 0) { E.plen[id] += (int)n; sayf("+IPD,%d,%d\r\n", id, E.plen[id]); return 1; }
+	if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK)) {
+		close(E.sock[id]);
+		E.sock[id] = -1;
+		sayf("%d,CLOSED\r\n", id);
+		if (E.plen[id]) E.pclosed[id] = 1;   /* the rest still readable */
+		return 1;
+	}
+	return 0;
+}
 static int starts(const char *c, const char *p) { return !strncmp(c, p, strlen(p)); }
 
 /* "a","b" -> a, b (no escapes) */
@@ -148,6 +182,32 @@ static void command(const char *c)
 {
 	if (E.log) { fprintf(E.log, "%s\n", c); fflush(E.log); }
 	if (E.echo) sayf("%s\r\n", c);
+	if ((E.faults & 1) && E.mux && ++E.ncmd % 5 == 0) { say("busy p...\r\n"); return; }
+	if (!strcmp(c, "AT+CIPRECVMODE=0") || !strcmp(c, "AT+CIPRECVMODE=1")) {
+		if (open_links()) { say("link is builded\r\n\r\nERROR\r\n"); return; }
+		E.passive = c[15] == '1';
+		say("\r\nOK\r\n");
+		return;
+	}
+	if (!strcmp(c, "AT+CIPRECVLEN?")) {
+		if (!E.mux) { say("\r\nERROR\r\n"); return; }
+		sayf("+CIPRECVLEN:%d,%d,%d,%d,%d\r\n\r\nOK\r\n", E.plen[0], E.plen[1], E.plen[2], E.plen[3], E.plen[4]);
+		return;
+	}
+	if (starts(c, "AT+CIPRECVDATA=")) {
+		const char *q = strchr(c + 15, ',');
+		int id = atoi(c + 15), n = q ? atoi(q + 1) : 0;
+		if (!E.mux || !E.passive || !q || id < 0 || id >= LINKS || n < 1 || !E.plen[id]) { say("\r\nERROR\r\n"); return; }
+		fill(id);                                   /* as the module: new data counted before the reply */
+		if (n > E.plen[id]) n = E.plen[id];
+		sayf("\r\n+CIPRECVDATA,%d:", n);
+		say_n(E.pbuf[id], n);
+		say("\r\nOK\r\n");
+		memmove(E.pbuf[id], E.pbuf[id] + n, (size_t)(E.plen[id] - n));
+		E.plen[id] -= n;
+		if (E.pclosed[id] && !E.plen[id]) E.pclosed[id] = 0;   /* read out: the link is free */
+		return;
+	}
 	if (!strcmp(c, "AT") || starts(c, "AT+CIPMODE=0") || starts(c, "AT+CWMODE")) { say("\r\nOK\r\n"); return; }
 	if (!strcmp(c, "ATE0") || !strcmp(c, "ATE1")) { E.echo = c[3] == '1'; say("\r\nOK\r\n"); return; }
 	if (!strcmp(c, "AT+RST")) { esp_reset(); say("\r\nOK\r\n"); say("\r\n ets Jan  8 2013,rst cause:2, boot mode:(3,7)\r\n\r\nready\r\n"); return; }
@@ -160,6 +220,9 @@ static void command(const char *c)
 	if (starts(c, "AT+UART_CUR=")) {
 		long b = atol(c + 12);
 		if (b < 9600 || b > 4608000) { say("\r\nERROR\r\n"); return; }
+		const char *f = c;
+		for (int k = 0; k < 4 && f; k++) f = strchr(f + 1, ',');
+		E.flow = f && (atoi(f + 1) & 2);
 		say("\r\nOK\r\n");
 		E.new_baud = b;
 		return;
@@ -232,8 +295,8 @@ static void command(const char *c)
 	if (starts(c, "AT+CIPCLOSE=")) {
 		if (!E.mux) { say("MUX=0\r\n\r\nERROR\r\n"); return; }
 		int id = atoi(c + 12);
-		if (id == 5) { for (int i = 0; i < LINKS; i++) if (E.sock[i] >= 0) close_link(i); say("\r\nOK\r\n"); return; }
-		if (id < 0 || id >= LINKS || E.sock[id] < 0) { say("UNLINK\r\n\r\nERROR\r\n"); return; }
+		if (id == 5) { for (int i = 0; i < LINKS; i++) if (link_used(i)) close_link(i); say("\r\nOK\r\n"); return; }
+		if (id < 0 || id >= LINKS || !link_used(id)) { say("UNLINK\r\n\r\nERROR\r\n"); return; }
 		close_link(id);
 		say("\r\nOK\r\n");
 		return;
@@ -305,6 +368,10 @@ void esp_poll(void)
 	for (int j = 0; j < LINKS; j++) {
 		int id = (E.rr + j) % LINKS;
 		if (E.sock[id] < 0) continue;
+		if (E.passive && !E.udp[id]) {
+			if (fill(id)) { E.rr = id + 1; return; }
+			continue;
+		}
 		uint8_t buf[1460];
 		ssize_t n = read(E.sock[id], buf, sizeof buf);
 		char p[8];

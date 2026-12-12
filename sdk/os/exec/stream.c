@@ -14,10 +14,14 @@
  * A terminal (О5.2) is an object of its own (ids from NPIPE on): a master end (the terminal program) and slave
  * ends (the shell and its children). Two rings: `in` to the slave after the line discipline, `out` from the slave.
  * The master never waits: what does not fit (input, echo) is dropped. In MV_TTY_CANON the input is records
- * (rec[]: a line, or 0 = Ctrl+D on an empty line), a read gives at most one. */
+ * (rec[]: a line, or 0 = Ctrl+D on an empty line), a read gives at most one.
+ *
+ * A socket (Н1.2, sock.h) is the third kind (ids from SOCK0 on): one object, its ends read and write it; the net task
+ * (os/net/net.c) fills `in` and sends `out`, and alone frees it (gone: no ends left), after closing its link. */
 #include "exec.h"
 #include "dos.h"
 #include "../kernel/kernel.h"
+#include "sock.h"
 
 int __mv_alive(mv_tid_t id);
 int32_t __mv_fs_reserve(void);          /* os/dos/dos.c: FS_RESERVE, the lowest free number (claimed here by fs) */
@@ -56,6 +60,10 @@ static struct pty {
 	mv_tid_t fg;
 } ptys[NPTY];
 uint32_t __mv_pty_dropped;              /* the tests: bytes the master's side dropped (no room) */
+#define SOCK0 (NPIPE + NPTY)
+enum { S_SOCK = 5 };
+struct k_sock __mv_socks[K_NSOCK];
+static struct k_sock *sk(uint8_t obj) { return &__mv_socks[obj - SOCK0]; }
 
 static struct end {
 	mv_tid_t proc;                  /* 0: free */
@@ -90,8 +98,10 @@ static void wake(int obj)
 }
 
 static void pty_end_free(struct end *e);
+static void sock_end_free(struct end *e);
 static void end_free(struct end *e)     /* forbidden */
 {
+	if (e->obj >= SOCK0) { sock_end_free(e); return; }
 	if (e->obj >= NPIPE) { pty_end_free(e); return; }
 	struct pipe *p = &pipes[e->obj];
 	if (e->side == S_READ) p->readers--; else p->writers--;
@@ -473,7 +483,7 @@ static struct pty *pty_of(int32_t fd, uint8_t *side)   /* forbidden */
 {
 	gc();
 	struct end *e = end_of(proc_self(), fd);
-	if (!e || e->obj < NPIPE) return 0;
+	if (!e || e->obj < NPIPE || e->obj >= SOCK0) return 0;
 	*side = e->side;
 	return &ptys[e->obj - NPIPE];
 }
@@ -526,6 +536,183 @@ int32_t __mv_stream_isatty(int32_t fd)  /* 1: a terminal's slave end */
 	return t && side == S_SLAVE;
 }
 
+/* ---------------------------------------------------------------- sockets (Н1.2) */
+void __mv_net_kick(void)
+{
+	mv_tid_t t = K_PUB->net_task;
+	if (t) mv_signal(t, K_SIG_NET);
+}
+
+static void sock_end_free(struct end *e) /* forbidden */
+{
+	struct k_sock *s = sk(e->obj);
+	s->ends--;
+	loc_drop(e->proc, e->fd);
+	e->proc = 0;
+	wake(e->obj);
+	if (!s->ends) { s->gone = 1; __mv_net_kick(); }   /* the net task closes its link and frees it */
+}
+
+void __mv_sock_free(struct k_sock *s)   /* forbidden, the net task */
+{
+	if (s->buf) mv_free(s->buf);
+	s->buf = 0;
+	s->state = K_SK_FREE;
+	s->gone = 0;
+	s->gen++;
+}
+
+void __mv_sock_wake(struct k_sock *s) { wake((int)(s - __mv_socks) + SOCK0); }
+
+int32_t __mv_sock_new(uint32_t type)
+{
+	mv_tid_t proc = proc_self();
+	uint8_t *buf = mv_alloc(2 * K_SOCK_RING, MV_MEM_SHARED);
+	if (!buf) return MV_ENOMEM;
+	int32_t a = number(proc);
+	mv_forbid();
+	gc();
+	int k = -1;
+	for (int i = 0; i < K_NSOCK && k < 0; i++) if (__mv_socks[i].state == K_SK_FREE) k = i;
+	struct end *d = end_new();
+	int32_t r = a < 0 ? a : k < 0 || !d ? MV_ENFILE : 0;
+	if (r) {
+		if (a >= 0) loc_drop(proc, a);
+		mv_permit();
+		mv_free(buf);
+		return r;
+	}
+	struct k_sock *s = &__mv_socks[k];
+	uint8_t gen = s->gen;
+	for (uint32_t i = 0; i < sizeof *s; i++) ((uint8_t *)s)[i] = 0;
+	s->gen = gen;
+	s->state = K_SK_NEW;
+	s->type = (uint8_t)type;
+	s->ends = 1;
+	s->buf = buf;
+	*d = (struct end){ proc, (int8_t)a, (uint8_t)(SOCK0 + k), S_SOCK, 0 };
+	mv_permit();
+	return a;
+}
+
+struct k_sock *__mv_sock_of(int32_t fd, int *nonblock)   /* forbidden */
+{
+	gc();
+	struct end *e = end_of(proc_self(), fd);
+	if (!e || e->obj < SOCK0) return 0;
+	if (nonblock) *nonblock = (e->fl & E_NONBLOCK) != 0;
+	return sk(e->obj);
+}
+
+int __mv_sock_wait(struct k_sock *s, uint32_t us)   /* forbidden on entry */
+{
+	wait_add((uint8_t)((s - __mv_socks) + SOCK0));
+	mv_permit();
+	return wait_now(us);
+}
+
+static int sock_ready(struct k_sock *s, uint16_t ev)
+{
+	int r = 0, down = s->state == K_SK_DOWN;
+	uint32_t room = K_SOCK_RING - s->out_len;
+	if ((ev & MV_POLL_IN) && (s->in_len || down)) r |= MV_POLL_IN;
+	if ((ev & MV_POLL_OUT) && (down || (s->state == K_SK_OPEN && room >= (s->type == MV_NET_UDP ? MV_NET_DGRAM + 2u : 1u))))
+		r |= MV_POLL_OUT;
+	if (down) r |= MV_POLL_HUP;
+	return r;
+}
+
+static uint8_t ring_at(const uint8_t *b, uint32_t i) { return b[i & (K_SOCK_RING - 1)]; }
+
+static int32_t sock_read(int32_t fd, void *buf, uint32_t n)
+{
+	uint8_t *b = buf;
+	for (;;) {
+		mv_forbid();
+		int nb;
+		struct k_sock *s = __mv_sock_of(fd, &nb);
+		if (!s) { mv_permit(); return MV_EBADF; }
+		if (!n) { mv_permit(); return 0; }
+		if (s->in_len) {
+			uint32_t k, skip = 0, h = s->in_head;
+			if (s->type == MV_NET_UDP) {       /* one datagram; what does not fit is lost */
+				uint32_t len = (uint32_t)ring_at(s->buf, h) << 8 | ring_at(s->buf, h + 1);
+				h += 2;
+				k = len < n ? len : n;
+				skip = 2 + len - k;
+			} else k = n < s->in_len ? n : s->in_len;
+			for (uint32_t i = 0; i < k; i++) b[i] = ring_at(s->buf, h + i);
+			s->in_head = (uint16_t)((s->in_head + k + skip) & (K_SOCK_RING - 1));
+			s->in_len = (uint16_t)(s->in_len - k - skip);
+			__mv_net_kick();                   /* room: the module may give more */
+			mv_permit();
+			return (int32_t)k;
+		}
+		if (s->state == K_SK_DOWN) { int32_t r = s->err; mv_permit(); return r; }   /* 0: the end */
+		if (s->state == K_SK_NEW) { mv_permit(); return MV_ENOTCONN; }
+		if (nb) { mv_permit(); return MV_EAGAIN; }
+		if (__mv_sock_wait(s, WAIT_US)) return MV_EINTR;
+	}
+}
+
+/* TCP: up to a ring in one piece, more in pieces as room comes (as a pipe); UDP: one datagram a write */
+static int32_t sock_write(int32_t fd, const void *buf, uint32_t n)
+{
+	const uint8_t *b = buf;
+	uint32_t done = 0;
+	for (;;) {
+		mv_forbid();
+		int nb;
+		struct k_sock *s = __mv_sock_of(fd, &nb);
+		if (!s) { mv_permit(); return done ? (int32_t)done : MV_EBADF; }
+		if (s->state == K_SK_DOWN) { int32_t r = s->err ? s->err : MV_EPIPE; mv_permit(); return done ? (int32_t)done : r; }
+		if (s->state == K_SK_NEW) { mv_permit(); return MV_ENOTCONN; }
+		int udp = s->type == MV_NET_UDP;
+		if (udp && n > MV_NET_DGRAM) { mv_permit(); return MV_EMSGSIZE; }
+		if (!udp && done == n) { mv_permit(); return (int32_t)n; }
+		uint32_t room = s->state == K_SK_OPEN ? K_SOCK_RING - s->out_len : 0, left = n - done, k;
+		if (udp) k = room >= n + 2 ? n + 2 : 0;
+		else k = n <= K_SOCK_RING ? (room >= left ? left : 0) : (left < room ? left : room);
+		if (k) {
+			uint32_t t = (uint32_t)(s->out_head + s->out_len);
+			uint8_t *o = s->buf + K_SOCK_RING;
+			if (udp) {
+				o[t & (K_SOCK_RING - 1)] = (uint8_t)(n >> 8);
+				o[(t + 1) & (K_SOCK_RING - 1)] = (uint8_t)n;
+				for (uint32_t i = 0; i < n; i++) o[(t + 2 + i) & (K_SOCK_RING - 1)] = b[i];
+			} else {
+				for (uint32_t i = 0; i < k; i++) o[(t + i) & (K_SOCK_RING - 1)] = b[done + i];
+				done += k;
+			}
+			s->out_len = (uint16_t)(s->out_len + k);
+			__mv_net_kick();
+			mv_permit();
+			if (udp) return (int32_t)n;
+			continue;
+		}
+		if (nb) { mv_permit(); return done ? (int32_t)done : MV_EAGAIN; }
+		if (__mv_sock_wait(s, WAIT_US)) return done ? (int32_t)done : MV_EINTR;
+	}
+}
+
+static mv_err_t sock_adopt(mv_tid_t proc, int32_t i, uint8_t obj, uint8_t gen)
+{
+	mv_forbid();
+	gc();
+	struct k_sock *s = sk(obj);
+	struct end *d = end_new();
+	mv_err_t r = 0;
+	if (s->state == K_SK_FREE || s->gone || s->gen != gen || !s->ends) r = MV_EBADF;
+	else if (!d) r = MV_ENFILE;
+	else {
+		*d = (struct end){ proc, (int8_t)i, obj, S_SOCK, 0 };
+		s->ends++;
+		__mv_loc_claim(proc, i);
+	}
+	mv_permit();
+	return r;
+}
+
 int32_t __mv_stream_read(int32_t fd, void *buf, uint32_t n)
 {
 	for (;;) {
@@ -533,6 +720,7 @@ int32_t __mv_stream_read(int32_t fd, void *buf, uint32_t n)
 		gc();
 		struct end *e = end_of(proc_self(), fd);
 		if (!e) { mv_permit(); return MV_EBADF; }
+		if (e->obj >= SOCK0) { mv_permit(); return sock_read(fd, buf, n); }
 		if (e->obj >= NPIPE) { mv_permit(); return pty_read(fd, buf, n); }
 		if (e->side != S_READ) { mv_permit(); return MV_EBADF; }
 		struct pipe *p = &pipes[e->obj];
@@ -562,6 +750,7 @@ int32_t __mv_stream_write(int32_t fd, const void *buf, uint32_t n)
 		mv_forbid();
 		gc();
 		struct end *e = end_of(proc_self(), fd);
+		if (e && e->obj >= SOCK0) { mv_permit(); return sock_write(fd, buf, n); }
 		if (e && e->obj >= NPIPE) { mv_permit(); return pty_write(fd, buf, n); }
 		if (!e || e->side != S_WRITE) { mv_permit(); return done ? (int32_t)done : MV_EBADF; }
 		struct pipe *p = &pipes[e->obj];
@@ -614,7 +803,8 @@ int32_t __mv_stream_dup(int32_t fd, int32_t to)
 	*d = *e;
 	d->fd = (int8_t)to;
 	d->fl &= (uint8_t)~E_CLOEXEC;           /* POSIX: the copy is inherited */
-	if (e->obj >= NPIPE) pty_count(e->obj, e->side, 1);
+	if (e->obj >= SOCK0) sk(e->obj)->ends++;
+	else if (e->obj >= NPIPE) pty_count(e->obj, e->side, 1);
 	else if (e->side == S_READ) pipes[e->obj].readers++; else pipes[e->obj].writers++;
 	mv_permit();
 	return to;
@@ -643,6 +833,7 @@ static int ready(mv_tid_t proc, int32_t fd, uint16_t ev, uint8_t *obj)
 	struct end *e = end_of(proc, fd);
 	if (!e) return -1;
 	*obj = e->obj;
+	if (e->obj >= SOCK0) return sock_ready(sk(e->obj), ev);
 	if (e->obj >= NPIPE) return pty_ready(e, ev);
 	struct pipe *p = &pipes[e->obj];
 	int r = 0;
@@ -689,12 +880,12 @@ mv_err_t __mv_stream_fstat(int32_t fd, struct mv_stat *st)
 	mv_forbid();
 	gc();
 	struct end *e = end_of(proc_self(), fd);
-	int tty = e && e->obj >= NPIPE;
+	int tty = e && e->obj >= NPIPE, sock = e && e->obj >= SOCK0;
 	mv_permit();
 	if (!e) return MV_EBADF;
 	if (!st || st->size < 8) return MV_EINVAL;
 	uint32_t n = st->size < sizeof *st ? st->size : sizeof *st;
-	struct mv_stat c = { n, (tty ? MV_S_IFCHR : MV_S_IFIFO) | 0600, 0, 0, 0, 0 };
+	struct mv_stat c = { n, (sock ? MV_S_IFSOCK : tty ? MV_S_IFCHR : MV_S_IFIFO) | 0600, 0, 0, 0, 0 };
 	for (uint32_t i = 0; i < n; i++) ((uint8_t *)st)[i] = ((uint8_t *)&c)[i];
 	return 0;
 }
@@ -705,7 +896,7 @@ int __mv_stream_peek(int32_t fd, uint8_t *obj, uint8_t *side, uint8_t *gen)
 	mv_forbid();
 	gc();
 	struct end *e = end_of(proc_self(), fd);
-	if (e) { *obj = e->obj; *side = e->side; *gen = e->obj >= NPIPE ? ptys[e->obj - NPIPE].gen : pipes[e->obj].gen; }
+	if (e) { *obj = e->obj; *side = e->side; *gen = e->obj >= SOCK0 ? sk(e->obj)->gen : e->obj >= NPIPE ? ptys[e->obj - NPIPE].gen : pipes[e->obj].gen; }
 	mv_permit();
 	return e != 0;
 }
@@ -713,6 +904,7 @@ int __mv_stream_peek(int32_t fd, uint8_t *obj, uint8_t *side, uint8_t *gen)
 mv_err_t __mv_stream_adopt(int32_t i, uint8_t obj, uint8_t side, uint8_t gen)
 {
 	mv_tid_t proc = proc_self();
+	if (obj >= SOCK0) return sock_adopt(proc, i, obj, gen);
 	if (obj >= NPIPE) return pty_adopt(proc, i, obj, side, gen);
 	mv_forbid();
 	gc();
@@ -738,6 +930,7 @@ void __mv_stream_count(uint32_t *npipes, uint32_t *nends)
 	uint32_t a = 0, b = 0;
 	for (int i = 0; i < NPIPE; i++) a += pipes[i].used;
 	for (int i = 0; i < NPTY; i++) a += ptys[i].used;
+	for (int i = 0; i < K_NSOCK; i++) a += __mv_socks[i].state != K_SK_FREE;
 	for (int i = 0; i < NEND; i++) b += ends[i].proc != 0;
 	mv_permit();
 	*npipes = a;
