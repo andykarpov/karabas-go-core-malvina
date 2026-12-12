@@ -2,8 +2,9 @@
  * c056ba8 = karabas-go 2026.12.08: doc/esp32-spi-wifi.md, src/main/spi_slave.cpp, stream_client.cpp, helper.cpp).
  * Byte level: net.c gives every byte of a transfer and the CS edges.
  *
- * Transactions (one per CS low): 01 WRITE_REGS addr dummy bytes...; 02 READ_REGS addr dummy dummy bytes...;
- * 04 READ_DATA dummy x3 bytes...; 03 WRITE_DATA dummy x2 bytes...; 08 R_END dummy; 07 W_END dummy. 64 registers,
+ * Transactions (one per CS low): 01 WRITE_REGS addr dummy bytes...; 02 READ_REGS addr dummy bytes...;
+ * 04 READ_DATA dummy x2 bytes...; (the doc's "two" / "three" dummies count TS-Conf port reads, which return the byte
+ * of the previous exchange: on the wire one / two, as the board showed 2026-12-13); 03 WRITE_DATA dummy x2 bytes...; 08 R_END dummy; 07 W_END dummy. 64 registers,
  * COMMAND 00, STATUS 01 (00 IDLE, 01 READY, 02 BUSY, 03 DATA_M2S, 04 DATA_S2M, 7E RESET, 80.. errors), parameters
  * from 02, DATA_SIZE 03 (4 bytes, little-endian). A WRITE_REGS that leaves COMMAND non-zero starts the command at
  * CS high: COMMAND = 0 at once, STATUS = BUSY, the answer after the command's time (machine time).
@@ -355,10 +356,10 @@ uint8_t zifi_byte(uint8_t out)
 		return 0xFF;
 	case 0x02:
 		if (i == 1) { Z.addr = out & 63; return 0xFF; }
-		if (i < 4) return 0xFF;
+		if (i < 3) return 0xFF;
 		{ uint8_t v = Z.r[Z.addr]; Z.addr = (Z.addr + 1) & 63; return v; }
 	case 0x04:
-		if (i < 4) return 0xFF;
+		if (i < 3) return 0xFF;
 		return Z.r[1] == ST_S2M && Z.dpos < Z.dlen ? Z.data[Z.dpos++] : 0xFF;
 	case 0x03:
 		if (i < 3) return 0xFF;

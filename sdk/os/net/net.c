@@ -720,7 +720,7 @@ static uint8_t zx(uint8_t b) { NET_SPI_DATA = b; return (uint8_t)NET_SPI_DATA; }
 static void zcs(int on) { NET_SPI_CTRL = (uint16_t)(Z_DIV << 8 | (on ? 1 : 0)); }
 static void z_regs(uint8_t addr, uint8_t *b, uint32_t n)        /* READ_REGS */
 {
-	zcs(1); zx(0x02); zx(addr); zx(0xFF); zx(0xFF);
+	zcs(1); zx(0x02); zx(addr); zx(0xFF);                          /* one dummy on the wire (see z_rdata) */
 	for (uint32_t i = 0; i < n; i++) b[i] = zx(0xFF);
 	zcs(0);
 }
@@ -734,7 +734,9 @@ static void z_end(uint8_t code) { zcs(1); zx(code); zx(0xFF); zcs(0); }   /* R_E
 /* READ_DATA of all n bytes the module offers (a part is not allowed), the first cap kept, then R_END */
 static void z_rdata(uint8_t *b, uint32_t n, uint32_t cap)
 {
-	zcs(1); zx(0x04); zx(0xFF); zx(0xFF); zx(0xFF);
+	/* two dummies on the wire: the doc's "three" (READ_REGS "two") count TS-Conf port reads, which return the byte
+	 * of the previous exchange (the board, 2026-12-13) */
+	zcs(1); zx(0x04); zx(0xFF); zx(0xFF);
 	for (uint32_t i = 0; i < n; i++) { uint8_t v = zx(0xFF); if (i < cap) b[i] = v; }
 	zcs(0);
 	z_end(0x08);

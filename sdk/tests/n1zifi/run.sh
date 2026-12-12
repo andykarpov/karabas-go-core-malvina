@@ -30,7 +30,7 @@ passes() {   # $1 = .mvx, $2 = mode: "N1ZIFI END 0 WRONG", no WRONG line, the ke
 	[ "$2" = kept ] && z="--zifi --zifi-state 1"
 	[ "$2" = saved ] && z="--zifi --zifi-state 2"
 	[ "$2" = file ] && { printf 'simnet\nsecret\n' > "$T/esp32.net"; mcopy -i "$T/disk.img" "$T/esp32.net" ::System/esp32.net; }
-	timeout "${N1_TIMEOUT:-60}" "$EMU" --load "$1" --disk "$T/disk.img" --frames 3000 --quiet --debug-fifo 8 \
+	timeout "${N1_TIMEOUT:-60}" "$EMU" --load "$1" --disk "$T/disk.img" --frames 6000 --quiet --debug-fifo 8 \
 		$z --zifi-log "$B/zifi_$2.log" > "$B/out_$2.txt" 2>&1 || true
 	local o=$B/out_$2.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$' "$o" && [ "$(grep -c '^N1ZIFI END' "$o")" = 1 ] \

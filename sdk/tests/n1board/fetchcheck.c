@@ -3,6 +3,7 @@
  *   fetchcheck -s            the networks it finds
  *   fetchcheck -j SSID PWD   join (kept in /disk/System/esp32.net: the next start joins by itself)
  *   fetchcheck URL           mv_net_fetch: length, bytes, time, KB/s, how it ended, the start of the text
+ *   fetchcheck -r            the wire: the module's registers (DIV 3, DIV 1), GET_VER, the answer
  * Prints "FETCHCHECK <n> WRONG". */
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,8 +16,32 @@ static int bad;
 static void ck(const char *what, int ok) { printf("%-34s %s\n", what, ok ? "ok" : "WRONG"); if (!ok) bad++; }
 static void ipstr(char *b, uint32_t ip) { sprintf(b, "%u.%u.%u.%u", (unsigned)(ip >> 24), (unsigned)((ip >> 16) & 255), (unsigned)((ip >> 8) & 255), (unsigned)(ip & 255)); }
 
+/* -r: the wire itself (the net task may probe meanwhile, every 30 s: run it twice if it looks odd) */
+#define R16(a) (*(volatile uint16_t *)(a))
+
+static uint8_t zx(uint8_t v) { R16(0xE05010) = v; return (uint8_t)R16(0xE05010); }
+static void zcs(int div, int on) { R16(0xE05014) = (uint16_t)(div << 8 | on); }
+static void raw(int div)
+{
+	uint8_t r[16];
+	zcs(div, 1); zx(0x02); zx(0x00); zx(0xFF);
+	for (int i = 0; i < 16; i++) r[i] = zx(0xFF);
+	zcs(div, 0);
+	printf("DIV %d regs:", div);
+	for (int i = 0; i < 16; i++) printf(" %02X", r[i]);
+	printf("\n");
+}
+static void rawcheck(void)
+{
+	raw(3); raw(1);
+	zcs(1, 1); zx(0x01); zx(0x00); zx(0xFF); zx(0x02); zx(0x00); zcs(1, 0);   /* GET_VER */
+	for (int i = 0; i < 6; i++) { mv_sleep_us(2000); raw(1); }
+	mv_sleep_us(100000); raw(1);
+}
+
 int main(int argc, char **argv)
 {
+	if (argc >= 2 && !strcmp(argv[1], "-r")) { rawcheck(); return 0; }
 	static uint8_t b[4096];
 	char s[32];
 	struct mv_net_status st = { sizeof st };
