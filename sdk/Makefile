@@ -1159,6 +1159,12 @@ $(N1S)/n1sock.mvx: $(N1SS)/sockmain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KH
 	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(N1S)/blobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(N1S)/n1sock.elf $(KOBJ) $(N1S)/sockmain.o $(N1S)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(N1S)/n1sock.elf $@ --cross $(CROSS) >/dev/null
+# Н1.2 board: netcheck.mvx (tests/n1board) for /System/Bin of the o6demo image (tests/n1board/mk_n1_img.sh)
+$(N1S)/netcheck.mvx: tests/n1board/netcheck.c $(OP)/crt0.o $(O2)/c.imp $(KB)/net.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(N1S)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(N1S)/netcheck.o $<
+	$(O2LD) -o $(N1S)/netcheck.elf $(OP)/crt0.o $(N1S)/netcheck.o $(OPIMP) $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(N1S)/netcheck.elf $@ --name netcheck --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/net.imp >/dev/null
 n1sock: $(N1S)/n1sock.mvx $(N1S)/disk.img $(EMU) $(N1SS)/run.sh $(N1SS)/servers.py
 	@$(N1SS)/run.sh $(N1S) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(N1S)/sockmain.o $(N1S)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
