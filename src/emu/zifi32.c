@@ -20,6 +20,10 @@
  * and 30 s without data alike: READY with DATA_SIZE 0, no stream: 82; STREAM_CLOSE 27; RESET EE / REBOOT ED: a
  * restart (1 s, then STATUS 7E; the Wi-Fi and the stream are gone). Others: 80.
  *
+ * After R_END the status stays DATA_S2M 3 ms, after W_END BUSY 3 ms (the firmware's DMA tasks), then READY.
+ * GET_NETSTATE: 2 joined. AP_CONNECT without SET_AP_NAME since the start joins the network the module keeps (NVS);
+ * GET_IP gives the address 1 s after AP_CONNECT (0 before, as the bench: the karabas-audius client polls for it).
+ * --zifi-state 1: joined at the start (another core joined it; not kept), 2: keeps --zifi-net, not joined.
  * Present only with --zifi (else MISO reads FF, as a board without the module). --zifi-faults 1: the module restarts
  * itself at the 5th STREAM_READ of a stream, once (as F12 of the TS-Conf BIOS may restart it). --zifi-log: the commands. */
 #include <arpa/inet.h>
@@ -55,6 +59,9 @@ static struct {
 	/* the state */
 	char ssid[40], pwd[64], url[1024];
 	int joined;
+	char saved[64];                 /* the network the module keeps (NVS): AP_CONNECT without SET_AP_NAME joins it */
+	double ip_at;                   /* the address comes 1 s after AP_CONNECT (as the bench: Audius Ф7) */
+	int after_end;                  /* 08 / 07 done: READY a little later (the sender / receiver task) */
 	int sock;                       /* the stream's, -1 none */
 	uint8_t pend[4096];             /* stream bytes read with the headers */
 	int pend_n, pend_pos;
@@ -66,6 +73,8 @@ void zifi_set(int on) { Z.on = on; }
 void zifi_set_faults(int f) { Z.faults = f; }
 void zifi_set_log(FILE *f) { Z.log = f; }
 void zifi_set_net(const char *ssid) { snprintf(Z.net, sizeof Z.net, "%s", ssid); }
+static int start_state;
+void zifi_set_state(int st) { start_state = st; }   /* --zifi-state: 1 joined at the start (not kept), 2 keeps --zifi-net */
 int zifi_present(void) { return Z.on; }
 
 static void w32(int a, uint32_t v) { for (int i = 0; i < 4; i++) Z.r[a + i] = (uint8_t)(v >> 8 * i); }
@@ -86,8 +95,11 @@ void zifi_reset(void)
 	memset(Z.r, 0, sizeof Z.r);
 	Z.cs = Z.n = 0;
 	Z.cmd = 0;
-	Z.joined = 0;
+	Z.joined = start_state == 1;
+	Z.ip_at = 0;
 	Z.ssid[0] = Z.pwd[0] = Z.url[0] = 0;
+	Z.saved[0] = 0;
+	if (start_state == 2) snprintf(Z.saved, sizeof Z.saved, "%s", Z.net);
 	status(ST_RESET);
 }
 
@@ -275,20 +287,23 @@ static void answer(void)                  /* the command's time has come */
 		break;
 	}
 	case 0x16:
-		Z.joined = Z.net[0] && !strcmp(Z.ssid, Z.net) && strcmp(Z.pwd, "bad");
+		if (Z.ssid[0]) Z.joined = Z.net[0] && !strcmp(Z.ssid, Z.net) && strcmp(Z.pwd, "bad");
+		else Z.joined = Z.net[0] && !strcmp(Z.saved, Z.net);   /* no SSID set: the kept one */
+		if (Z.joined) { snprintf(Z.saved, sizeof Z.saved, "%s", Z.net); Z.ip_at = machine_now_us() + 1000000; }
 		status(Z.joined ? ST_READY : 0xB0);
 		break;
 	case 0x17: Z.joined = 0; stream_close(); status(ST_READY); break;
 	case 0x19: {
 		static const uint8_t ip[16] = { 0, 0, 0, 0, 192, 168, 1, 101, 255, 255, 255, 0, 192, 168, 1, 1 };
 		memcpy(Z.r + 0x2C, ip, 16);
-		if (!Z.joined) memset(Z.r + 0x30, 0, 12);
+		if (!Z.joined || machine_now_us() < Z.ip_at) memset(Z.r + 0x30, 0, 12);
 		status(ST_READY);
 		break;
 	}
 	case 0x23: case 0x24: case 0x25: status(stream_start(c)); break;
 	case 0x26: if (!stream_read()) Z.cmd = c; break;   /* waits on */
 	case 0x27: stream_close(); status(ST_READY); break;
+	case 0x100: status(ST_READY); break;                 /* after an *_END */
 	}
 }
 
@@ -312,14 +327,15 @@ void zifi_cs(int low)
 	Z.cs = 0;
 	if (Z.booting) return;
 	if (Z.code == 0x01 && Z.wrote_cmd && Z.r[0]) command(Z.r[0]);
-	else if (Z.code == 0x08 && Z.n >= 1 && Z.r[1] == ST_S2M) {
-		if (Z.data_cmd == 0x12 || Z.data_cmd == 0x26) status(ST_READY);
+	else if (Z.code == 0x08 && Z.n >= 1 && Z.r[1] == ST_S2M && !Z.cmd) {
+		/* S2M stays until the sender task sees the DMA done (spi_slave.cpp sender_task): READY 3 ms later */
+		if (Z.data_cmd == 0x12 || Z.data_cmd == 0x26) later(0x100, 3000), status(ST_S2M);
 	} else if (Z.code == 0x07 && Z.n >= 1 && Z.r[1] == ST_M2S && Z.data_cmd == 0x18 && Z.dpos == Z.dlen) {   /* all of it, padded to 4 (the DMA) */
 		int k = Z.dsize < 1023 ? Z.dsize : 1023;
 		memcpy(Z.url, Z.data, k);
 		Z.url[k] = 0;
 		if (Z.log) fprintf(Z.log, "ZIFI URL %s\n", Z.url), fflush(Z.log);
-		status(ST_READY);
+		later(0x100, 3000);                                  /* cb_cmd7: BUSY at once, READY when processed */
 	}
 }
 

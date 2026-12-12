@@ -1,6 +1,7 @@
 /* Н1.4 n1zifi, the first task of the OS image: the ZiFi32 driver of the net task (os/net/net.c) and mv_net_fetch
  * against the emulator's ZiFi32 (src/emu/zifi32.c) and servers on the PC (tests/n1zifi/servers.py: their ports in
- * /disk/ports.txt). /disk/mode.txt: "main" (--zifi), "restart" (--zifi --zifi-faults 1), "none" (no ZiFi32). */
+ * /disk/ports.txt). /disk/mode.txt: "main" (--zifi), "restart" (--zifi --zifi-faults 1), "none" (no ZiFi32), "file"
+ * (esp32.net in the image), "kept" (--zifi-state 1), "saved" (--zifi-state 2). */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -115,6 +116,19 @@ int32_t k_init_task(void *arg)
 	mv_net_status(&st);
 	for (int i = 0; i < 400 && st.modules != 3; i++) { mv_sleep_us(10000); mv_net_status(&st); }   /* looked for */
 	check("ZiFi32 found", (long)st.modules, 3);
+	if (!strcmp(mode, "file") || !strcmp(mode, "kept") || !strcmp(mode, "saved")) {
+		/* file: /disk/System/esp32.net in the image; kept: the module joined already (another core, kept over a core
+		 * load); saved: the module keeps a network (AP_CONNECT without a name). Joined with no mv_net_join. */
+		if (!strcmp(mode, "kept")) check("kept: joined at once", esp32_joined(), 1);
+		wait_joined(10);
+		check("joined by itself", esp32_joined(), 1);
+		mv_net_status(&st);
+		check("  its address", (long)st.ip[MV_NET_ESP32], (long)MV_NET_IP(192, 168, 1, 101));
+		check("fetch", (fd = mv_net_fetch(u("http", port_http, "/len/3000"), &fi)) >= 0, 1);
+		check("  all of it", drain(fd, 4096, 0) * 100000 + got_n, 3000);
+		mv_close(fd);
+		goto end;
+	}
 	if (!strcmp(mode, "restart")) {          /* the module restarts at the 5th STREAM_READ: the stream ends, it joins again */
 		check("join", mv_net_join(MV_NET_ESP32, "simnet", "secret"), 0);
 		check("fetch", (fd = mv_net_fetch(u("http", port_http, "/len/20000"), &fi)) >= 0, 1);
@@ -169,7 +183,7 @@ int32_t k_init_task(void *arg)
 	mv_close(fd);
 	fd = mv_net_fetch(u("http", port_http, "/len/30000"), &fi);
 	check("closed at once: the next fetch opens", fd >= 0, 1);
-	check("  a slow reader (500 B, 5 ms): all of it", drain(fd, 500, 5000) * 1000000 + got_n, 30000);
+	check("  a slow reader (300 B, 20 ms): all of it", drain(fd, 300, 20000) * 1000000 + got_n, 30000);
 	mv_close(fd);
 	fd = mv_net_fetch(u("http", port_http, "/nolen/5000"), &fi);
 	check("no Content-Length", fd >= 0, 1);

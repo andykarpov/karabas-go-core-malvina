@@ -32,5 +32,6 @@ void zifi_set(int on);
 void zifi_set_faults(int f);
 void zifi_set_log(FILE *f);
 void zifi_set_net(const char *ssid);
+void zifi_set_state(int st);
 
 #endif

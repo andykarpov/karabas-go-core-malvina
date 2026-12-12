@@ -8,6 +8,7 @@
  * --esp-faults N   1: every 5th AT command after CIPMUX=1 answers "busy p..."; 2: no module, silent (the net server's tests); 4: SNTP never syncs
  * --zifi           the ZiFi32 (ESP32) on the SPI of NET (zifi32.c, Н1.4); --zifi-net SSID its network (simnet);
  * --zifi-faults N  1: it restarts at the 5th STREAM_READ of a stream; --zifi-log file: its commands and URLs
+ * --zifi-state N   1: joined at the start; 2: keeps the network (AP_CONNECT without a name joins it)
  *
  * --mhz      68000-equivalent clock: Musashi counts 68000 cycles; TG68K on the SRAM (2 clocks per
  *            word) does a 68000 cycle budget about 2.1x faster per clock (docs/PLAN.md Ф0.2), so
@@ -213,6 +214,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--zifi")) zifi_set(1);
 		else if (!strcmp(a, "--zifi-net") && v) { zifi_set_net(v); i++; }
 		else if (!strcmp(a, "--zifi-faults") && v) { zifi_set_faults(atoi(v)); i++; }
+		else if (!strcmp(a, "--zifi-state") && v) { zifi_set_state(atoi(v)); i++; }
 		else if (!strcmp(a, "--zifi-log") && v) { FILE *f = fopen(v, "w"); if (!f) { perror(v); return 1; } zifi_set_log(f); i++; }
 		else if (!strcmp(a, "--load") && v) { prog = v; i++; }
 		else if (!strcmp(a, "--prof") && v) { prof = v; i++; }

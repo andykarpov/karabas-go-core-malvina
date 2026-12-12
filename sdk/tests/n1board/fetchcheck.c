@@ -1,5 +1,5 @@
 /* Н1.4 board: fetchcheck - the ZiFi32 (ESP32) from the terminal on the board. Not a test of the emulator (n1zifi is).
- *   fetchcheck               its state: found, joined, network, address
+ *   fetchcheck               its state: found, joined, network, address (and mv_net_time of the ESP8266)
  *   fetchcheck -s            the networks it finds
  *   fetchcheck -j SSID PWD   join (kept in /disk/System/esp32.net: the next start joins by itself)
  *   fetchcheck URL           mv_net_fetch: length, bytes, time, KB/s, how it ended, the start of the text
@@ -26,6 +26,12 @@ int main(int argc, char **argv)
 	printf("status %ld: modules %lu joined %lu ESP32 '%s' %s\n", (long)r, (unsigned long)st.modules,
 		(unsigned long)st.joined, st.ssid[MV_NET_ESP32], s);
 	ck("ZiFi32 found", r == 0 && (st.modules & (1 << MV_NET_ESP32)));
+	{                                   /* the ESP8266's SNTP (Н1.3, not seen on the board yet) */
+		int64_t now = 0;
+		uint64_t t = mv_time_us();
+		int32_t e = mv_net_time(&now);
+		printf("time (ESP8266 SNTP): %ld, %ld s since 1970, in %lu ms\n", (long)e, (long)now, (unsigned long)((mv_time_us() - t) / 1000));
+	}
 	if (argc >= 2 && !strcmp(argv[1], "-s")) {
 		struct mv_net_ap ap[16];
 		uint64_t t = mv_time_us();

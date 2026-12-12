@@ -98,14 +98,15 @@ static struct {
 /* ---------------------------------------------------------------- the ZiFi32 (Н1.4), its state */
 #define Z_DIV 1                         /* SCK 6.25 MHz */
 #define Z_PROBE_US 300000
-enum { Z_NONE, Z_CHECK, Z_VER, Z_NAME, Z_PWD, Z_CONN, Z_IP, Z_DISC, Z_SCAN, Z_URL, Z_START, Z_READ, Z_CLOSE };
+enum { Z_NONE, Z_CHECK, Z_VER, Z_NAME, Z_PWD, Z_CONN, Z_IP, Z_DISC, Z_SCAN, Z_URL, Z_START, Z_READ, Z_CLOSE, Z_IDLE };
 static struct {
 	volatile uint8_t probing;       /* looked for (the start): the calls wait */
-	uint8_t present, joined, have, tried_file, file_failed;
+	uint8_t present, joined, have, tried_file, tried_saved, adopt, left;
 	uint32_t ip;
 	char ssid[36], pwd[68];
-	uint8_t op, cmd, sent_data;     /* the command in flight */
-	uint64_t t0, last_probe, last_check;
+	uint8_t op, cmd;                /* the command in flight */
+	uint8_t moved;                  /* its data moved (WRITE_DATA + W_END / READ_DATA + R_END): DATA_* = not yet READY */
+	uint64_t t0, last_probe, last_check, next_join, ip_until, ip_next;   /* ip_until: GET_IP asked again until then */
 	uint32_t limit;
 	struct req *req;                /* a request it serves (join / scan / leave) */
 	int8_t fetch;                   /* the socket of the stream, -1 none */
@@ -113,6 +114,7 @@ static struct {
 	uint8_t ended;                  /* the end seen: close it */
 	char url[1024];                 /* the fetch's URL (one fetch at a time) */
 	uint8_t buf[512];
+	uint8_t scan[2400];             /* WSCAN: 64 networks at most (5 + 32 bytes each) */
 } Z;
 
 static void settle(void) { while (N.probing || Z.probing) mv_sleep_us(10000); }   /* the calls: the modules looked for */
@@ -729,12 +731,14 @@ static uint32_t z_r32(uint8_t addr)
 	return (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
 }
 static void z_end(uint8_t code) { zcs(1); zx(code); zx(0xFF); zcs(0); }   /* R_END 08 / W_END 07 */
-static void z_rdata(uint8_t *b, uint32_t n)                       /* READ_DATA, R_END */
+/* READ_DATA of all n bytes the module offers (a part is not allowed), the first cap kept, then R_END */
+static void z_rdata(uint8_t *b, uint32_t n, uint32_t cap)
 {
 	zcs(1); zx(0x04); zx(0xFF); zx(0xFF); zx(0xFF);
-	for (uint32_t i = 0; i < n; i++) b[i] = zx(0xFF);
+	for (uint32_t i = 0; i < n; i++) { uint8_t v = zx(0xFF); if (i < cap) b[i] = v; }
 	zcs(0);
 	z_end(0x08);
+	Z.moved = 1;
 }
 static void z_wdata(const uint8_t *b, uint32_t n)                 /* WRITE_DATA (padded to 4), W_END */
 {
@@ -743,6 +747,7 @@ static void z_wdata(const uint8_t *b, uint32_t n)                 /* WRITE_DATA 
 	for (uint32_t i = n; i & 3; i++) zx(0);
 	zcs(0);
 	z_end(0x07);
+	Z.moved = 1;
 }
 /* a command: COMMAND, STATUS = IDLE and the parameters from 02 in one transfer */
 static void z_cmd(uint8_t op, uint8_t cmd, const uint8_t *a, uint32_t n, uint32_t limit_us)
@@ -750,7 +755,7 @@ static void z_cmd(uint8_t op, uint8_t cmd, const uint8_t *a, uint32_t n, uint32_
 	zcs(1); zx(0x01); zx(0x00); zx(0xFF); zx(cmd); zx(0x00);
 	for (uint32_t i = 0; i < n; i++) zx(a[i]);
 	zcs(0);
-	Z.op = op; Z.cmd = cmd; Z.sent_data = 0;
+	Z.op = op; Z.cmd = cmd; Z.moved = 0;
 	Z.t0 = mv_time_us(); Z.limit = limit_us;
 }
 static void z_str(uint8_t op, uint8_t cmd, const char *str)       /* length at 02, the string at 03 */
@@ -793,10 +798,12 @@ static void z_lost(int32_t err)         /* the stream is gone (a restart, the mo
 	Z.ended = 0;
 }
 
-static void z_restarted(void)           /* STATUS 7E: the Wi-Fi and the stream are gone */
+static void z_unjoined(void) { Z.joined = 0; Z.ip = 0; Z.ip_until = 0; Z.next_join = mv_time_us(); }
+
+static void z_restarted(void)           /* STATUS 7E: the Wi-Fi and the stream are gone (the network kept: joined again) */
 {
-	Z.joined = 0;
-	Z.ip = 0;
+	z_unjoined();
+	Z.tried_saved = 0;
 	Z.op = Z_NONE;
 	z_lost(MV_ECONNRESET);
 	if (Z.req) { req_end(Z.req, MV_EIO); Z.req = 0; }
@@ -805,8 +812,7 @@ static void z_restarted(void)           /* STATUS 7E: the Wi-Fi and the stream a
 static void z_gone(void)                /* no answer: no module */
 {
 	Z.present = 0;
-	Z.joined = 0;
-	Z.ip = 0;
+	z_unjoined();
 	Z.op = Z_NONE;
 	z_lost(MV_ECONNRESET);
 	if (Z.req) { req_end(Z.req, MV_ENODEV); Z.req = 0; }
@@ -834,66 +840,91 @@ static void z_read_file(void)           /* the network of the module (mv_net_joi
 	Z.have = Z.ssid[0] != 0;
 }
 
+static void z_join_failed(int32_t err)
+{
+	z_unjoined();
+	Z.next_join = mv_time_us() + 30000000;  /* again in 30 s (the file's network, or the one the module keeps) */
+	if (Z.req) { req_end(Z.req, err); Z.req = 0; }
+}
+
+static void z_timeout(void)
+{
+	uint8_t op = Z.op;
+	Z.op = Z_NONE;
+	if (op == Z_VER || op == Z_CHECK || op == Z_IDLE) { z_gone(); return; }
+	struct k_sock *k = z_fetch_sock();
+	if (op == Z_START || op == Z_URL) { mv_forbid(); if (k && k->state == K_SK_CONNECTING) sock_set(k, K_SK_DOWN, MV_ETIMEDOUT); mv_permit(); }
+	if (op == Z_READ || op == Z_START || op == Z_CLOSE) z_lost(MV_ETIMEDOUT);
+	if (op == Z_NAME || op == Z_PWD || op == Z_CONN || op == Z_IP) z_join_failed(MV_ETIMEDOUT);
+	if (Z.req) { req_end(Z.req, MV_ETIMEDOUT); Z.req = 0; }
+	/* the module may still be at it: nothing over it until it is idle (or it is gone) */
+	Z.op = Z_IDLE; Z.moved = 0; Z.t0 = mv_time_us(); Z.limit = 70000000;
+}
+
 /* the command in flight: answered? */
 static void z_progress(void)
 {
 	uint8_t st[2];
 	z_regs(0, st, 2);
-	if (st[0] || st[1] == 0x02 || st[1] == 0x00) {           /* not taken yet / BUSY / not yet answered */
-		if (mv_time_us() - Z.t0 > Z.limit) {
-			uint8_t op = Z.op;
-			Z.op = Z_NONE;
-			if (op == Z_VER || op == Z_CHECK) { z_gone(); return; }
-			if (op == Z_START || op == Z_URL) { struct k_sock *s = z_fetch_sock(); mv_forbid(); if (s) sock_set(s, K_SK_DOWN, MV_ETIMEDOUT); mv_permit(); Z.stream = 0; }
-			if (op == Z_READ) z_lost(MV_ETIMEDOUT);
-			if (Z.req) { req_end(Z.req, MV_ETIMEDOUT); Z.req = 0; }
-			if (op == Z_CONN) Z.file_failed = 1;
-		}
+	uint8_t s = st[1];
+	int waiting = st[0] || s == 0x02 || s == 0x00 || (Z.moved && (s == 0x03 || s == 0x04));
+	if (Z.op == Z_IDLE) {                                    /* after a time-out: until it is idle */
+		if (st[0] || s == 0x02) { if (mv_time_us() - Z.t0 > Z.limit) z_gone(); return; }
+		if (s == 0x04 && !Z.moved) { z_rdata(Z.buf, z_r32(3), 0); return; }   /* what it offers, to nothing */
+		if (s == 0x03 && !Z.moved) { z_end(0x07); Z.moved = 1; return; }
+		if (Z.moved && (s == 0x03 || s == 0x04)) return;
+		Z.op = Z_NONE;
+		if (s == 0x7E) z_restarted();
 		return;
 	}
-	uint8_t s = st[1];
+	if (waiting) {
+		if (mv_time_us() - Z.t0 > Z.limit) z_timeout();
+		return;
+	}
 	if (s == 0x7E && Z.op != Z_VER && Z.op != Z_CHECK) { z_restarted(); return; }
 	uint8_t op = Z.op;
 	struct k_sock *k = z_fetch_sock();
-	if (s == 0x03 && op == Z_URL && !Z.sent_data) {          /* DATA_M2S: the URL */
-		z_wdata((const uint8_t *)Z.url, slen(Z.url));
-		Z.sent_data = 1;
+	if (s == 0x03) {                                         /* DATA_M2S: the URL (nothing else is written) */
+		if (op == Z_URL) z_wdata((const uint8_t *)Z.url, slen(Z.url));
+		else z_wdata(Z.buf, 0);
 		return;
 	}
-	if (s == 0x04) {                                         /* DATA_S2M */
+	if (s == 0x04) {                                         /* DATA_S2M: all of it is read */
 		uint32_t n = z_r32(3);
 		if (op == Z_READ) {
-			if (n > sizeof Z.buf) n = sizeof Z.buf;
-			z_rdata(Z.buf, n);
+			uint32_t m = n < sizeof Z.buf ? n : sizeof Z.buf;
+			z_rdata(Z.buf, n, m);
 			mv_forbid();
 			if (k && !k->gone && k->state == K_SK_OPEN) {
-				for (uint32_t i = 0; i < n && ring_room(k); i++) ring_put(k, Z.buf[i]);
-				k->got += n;
+				for (uint32_t i = 0; i < m && ring_room(k); i++) ring_put(k, Z.buf[i]);
+				k->got += m;
 				__mv_sock_wake(k);
 			}
 			mv_permit();
 		} else if (op == Z_SCAN) {
-			uint8_t t[1100];
-			if (n > sizeof t) n = sizeof t;
-			z_rdata(t, n);
+			z_rdata(Z.scan, n, sizeof Z.scan);
 			struct req *r = Z.req;
+			if (n > sizeof Z.scan) n = sizeof Z.scan;
+			const uint8_t *t = Z.scan;
 			if (r) {
 				r->naps = 0;
 				uint32_t p = 1, cnt = n ? t[0] : 0;
-				for (uint32_t i = 0; i < cnt && p + 4 <= n && r->naps < NAP; i++) {
+				for (uint32_t i = 0; i < cnt && p + 4 <= n; i++) {
 					uint32_t auth = t[p], len = t[p + 3];
 					if (p + 4 + len > n) break;
-					struct mv_net_ap *a = &r->aps[r->naps++];
-					uint32_t m = len < sizeof a->ssid - 1 ? len : sizeof a->ssid - 1;
-					for (uint32_t j = 0; j < m; j++) a->ssid[j] = (char)t[p + 4 + j];
-					a->ssid[m] = 0;
-					a->rssi = (int8_t)t[p + 1];
-					a->channel = t[p + 2];
-					a->secure = auth != 0;
+					if (r->naps < NAP) {
+						struct mv_net_ap *a = &r->aps[r->naps++];
+						uint32_t m = len < sizeof a->ssid - 1 ? len : sizeof a->ssid - 1;
+						for (uint32_t j = 0; j < m; j++) a->ssid[j] = (char)t[p + 4 + j];
+						a->ssid[m] = 0;
+						a->rssi = (int8_t)t[p + 1];
+						a->channel = t[p + 2];
+						a->secure = auth != 0;
+					}
 					p += 4 + len;
 				}
 			}
-		} else z_rdata(Z.buf, 0);
+		} else z_rdata(Z.buf, n, 0);
 		Z.t0 = mv_time_us();                                 /* now READY */
 		return;
 	}
@@ -903,35 +934,46 @@ static void z_progress(void)
 	case Z_VER:
 		Z.present = ok || s == 0x7E;                         /* an answer of any kind */
 		if (!Z.present) { z_gone(); break; }
-		Z.last_check = mv_time_us();
-		Z.joined = 0;
-		Z.tried_file = 0;
-		Z.file_failed = 0;
+		Z.last_check = 0;                                    /* GET_NETSTATE next: joined already? (kept over a core load) */
+		z_unjoined();
+		Z.adopt = 1;
 		break;
-	case Z_CHECK:                                            /* a look between commands */
+	case Z_CHECK: {                                          /* GET_NETSTATE: 02 = 2 open */
+		uint8_t v;
+		z_regs(0x02, &v, 1);
+		if (ok && v == 2 && !Z.joined && !Z.left) { Z.ip_until = mv_time_us() + 2000000; z_cmd(Z_IP, 0x19, 0, 0, 2000000); }
+		else if (ok && v != 2 && v != 1 && Z.joined) z_unjoined();   /* the network dropped it */
+		Z.adopt = 0;
 		break;
+	}
 	case Z_NAME:
 		if (ok) z_str(Z_PWD, 0x14, Z.pwd);
-		else { if (Z.req) { req_end(Z.req, MV_EINVAL); Z.req = 0; } Z.file_failed = 1; }
+		else z_join_failed(MV_EINVAL);
 		break;
 	case Z_PWD:
 		if (ok) z_cmd(Z_CONN, 0x16, 0, 0, 25000000);
-		else { if (Z.req) { req_end(Z.req, MV_EINVAL); Z.req = 0; } Z.file_failed = 1; }
+		else z_join_failed(MV_EINVAL);
 		break;
 	case Z_CONN:
-		if (ok) z_cmd(Z_IP, 0x19, 0, 0, 2000000);
-		else { Z.joined = 0; Z.file_failed = 1; if (Z.req) { req_end(Z.req, s == 0xB0 ? MV_EACCES : z_err(s)); Z.req = 0; } }
+		if (ok) { Z.ip_until = mv_time_us() + 20000000; z_cmd(Z_IP, 0x19, 0, 0, 2000000); }   /* the address may come later */
+		else z_join_failed(s == 0xB0 ? MV_EACCES : z_err(s));
 		break;
 	case Z_IP: {
 		uint8_t a[4];
 		z_regs(0x30, a, 4);
-		Z.ip = (uint32_t)a[0] << 24 | (uint32_t)a[1] << 16 | (uint32_t)a[2] << 8 | a[3];
-		Z.joined = ok && Z.ip != 0;
-		if (Z.req) { req_end(Z.req, Z.joined ? 0 : MV_EIO); Z.req = 0; }
+		uint32_t ip = (uint32_t)a[0] << 24 | (uint32_t)a[1] << 16 | (uint32_t)a[2] << 8 | a[3];
+		if (ok && ip) {
+			Z.ip = ip;
+			Z.joined = 1;
+			Z.ip_until = 0;
+			if (Z.req) { req_end(Z.req, 0); Z.req = 0; }
+		} else if (mv_time_us() < Z.ip_until) Z.ip_next = mv_time_us() + 200000;   /* asked again (z_schedule) */
+		else { Z.ip_until = 0; z_join_failed(MV_EIO); }
 		break;
 	}
 	case Z_DISC:
-		Z.joined = 0; Z.ip = 0;
+		z_unjoined();
+		Z.left = 1;                                          /* left: not again (nor the module's own) until a join */
 		z_lost(MV_ENETDOWN);
 		if (Z.req) { req_end(Z.req, ok ? 0 : z_err(s)); Z.req = 0; }
 		break;
@@ -939,10 +981,10 @@ static void z_progress(void)
 		if (Z.req) { req_end(Z.req, ok ? Z.req->naps : z_err(s)); Z.req = 0; }
 		break;
 	case Z_URL:
-		if (!ok) { mv_forbid(); if (k) sock_set(k, K_SK_DOWN, z_err(s)); mv_permit(); break; }
+		if (!ok) { mv_forbid(); if (k && k->state == K_SK_CONNECTING) sock_set(k, K_SK_DOWN, z_err(s)); mv_permit(); break; }
 		{
 			uint8_t c = Z.url[0] == 'h' && Z.url[4] == 's' ? 0x24 : Z.url[0] == 'h' ? 0x23 : 0x25;
-			z_cmd(Z_START, c, 0, 0, 40000000);
+			z_cmd(Z_START, c, 0, 0, 70000000);               /* the firmware: 30 s to open + 30 s for the headers */
 		}
 		break;
 	case Z_START:
@@ -950,12 +992,12 @@ static void z_progress(void)
 		if (ok) {
 			Z.stream = 1;
 			if (k) { k->total = z_r32(3); k->got = 0; if (k->state == K_SK_CONNECTING) sock_set(k, K_SK_OPEN, 0); }
-		} else if (k) sock_set(k, K_SK_DOWN, z_err(s));
+		} else if (k && k->state == K_SK_CONNECTING) sock_set(k, K_SK_DOWN, z_err(s));
 		mv_permit();
 		break;
 	case Z_READ:
 		if (!ok) { z_lost(z_err(s)); break; }
-		if (z_r32(3) == 0) {                                 /* the end (or 30 s of nothing) */
+		if (!Z.moved) {                                      /* READY without data: the end (or 30 s of nothing) */
 			mv_forbid();
 			if (k && k->state == K_SK_OPEN)
 				sock_set(k, K_SK_DOWN, k->total != MV_NET_FETCH_UNKNOWN && k->got < k->total ? MV_ECONNRESET : 0);
@@ -984,21 +1026,27 @@ static void z_schedule(void)
 	{                                   /* it restarted? (7E shows only until the next command) */
 		uint8_t st[2];
 		z_regs(0, st, 2);
-		if (st[0] == 0 && st[1] == 0x7E && Z.last_check) { z_restarted(); Z.last_check = now; }
+		if (st[0] == 0 && st[1] == 0x7E && !Z.adopt) z_restarted();
+	}
+	/* fetch sockets: a gone one is freed once nothing of it is at the module; a new connecting one taken */
+	mv_forbid();
+	for (int i = 0; i < K_NSOCK; i++) {
+		struct k_sock *o = &__mv_socks[i];
+		if (o->type != MV_NET_FETCH || o->state == K_SK_FREE || !o->gone) continue;
+		if (i == Z.fetch && Z.stream) continue;
+		__mv_sock_free(o);
+		if (i == Z.fetch) Z.fetch = -1;
 	}
 	struct k_sock *k = z_fetch_sock();
-	/* the fetch socket: freed when gone and nothing of it at the module */
-	mv_forbid();
-	if (k && k->gone && !Z.stream) { __mv_sock_free(k); Z.fetch = -1; k = 0; }
 	if (k && k->state == K_SK_FREE) { Z.fetch = -1; k = 0; }
-	if (!k) for (int i = 0; i < K_NSOCK; i++)
-		if (__mv_socks[i].type == MV_NET_FETCH && __mv_socks[i].state == K_SK_CONNECTING) { Z.fetch = (int8_t)i; k = &__mv_socks[i]; break; }
+	if (!k || k->state == K_SK_DOWN) for (int i = 0; i < K_NSOCK; i++)
+		if (__mv_socks[i].type == MV_NET_FETCH && __mv_socks[i].state == K_SK_CONNECTING && !Z.stream) { Z.fetch = (int8_t)i; k = &__mv_socks[i]; break; }
 	uint32_t room = k ? ring_room(k) : 0;
 	int gone = k && k->gone, connecting = k && k->state == K_SK_CONNECTING, open = k && k->state == K_SK_OPEN;
 	mv_permit();
 	if (Z.stream && (gone || Z.ended || !k || !open)) { z_cmd(Z_CLOSE, 0x27, 0, 0, 5000000); return; }
-	/* a look now and then: a restart (7E) shows only until the next command */
-	if (now - Z.last_check > 1000000) { Z.last_check = now; z_cmd(Z_CHECK, 0x11, 0, 0, 2000000); return; }
+	/* a look now and then: joined (by another core, kept over a core load)? still? */
+	if (Z.adopt || now - Z.last_check > 1000000) { Z.last_check = now; z_cmd(Z_CHECK, 0x11, 0, 0, 2000000); return; }
 	if (!Z.tried_file) z_read_file();
 	struct req *r = 0;
 	mv_forbid();
@@ -1011,24 +1059,31 @@ static void z_schedule(void)
 		case R_SCAN: r->naps = 0; z_cmd(Z_SCAN, 0x12, 0, 0, 15000000); break;
 		case R_LEAVE: Z.have = 0; z_cmd(Z_DISC, 0x17, 0, 0, 5000000); break;
 		case R_JOIN:
-			for (uint32_t i = 0; i < sizeof Z.ssid; i++) Z.ssid[i] = r->a[i < sizeof r->a ? i : 0];
+			for (uint32_t i = 0; i < sizeof Z.ssid - 1; i++) Z.ssid[i] = r->a[i];
 			Z.ssid[sizeof Z.ssid - 1] = 0;
-			for (uint32_t i = 0; i < sizeof r->b && i < sizeof Z.pwd; i++) Z.pwd[i] = r->b[i];
+			for (uint32_t i = 0; i < sizeof Z.pwd - 1 && i < sizeof r->b; i++) Z.pwd[i] = r->b[i];
 			Z.pwd[sizeof Z.pwd - 1] = 0;
-			Z.have = 1; Z.file_failed = 0;
+			Z.have = 1;
+			Z.left = 0;
 			z_str(Z_NAME, 0x13, Z.ssid);
 			break;
 		default: Z.req = 0; req_end(r, MV_EINVAL); break;
 		}
 		return;
 	}
-	if (Z.have && !Z.joined && !Z.file_failed) { z_str(Z_NAME, 0x13, Z.ssid); return; }
+	if (Z.ip_until && !Z.joined) {           /* joined, the address not yet there */
+		if (now >= Z.ip_next) z_cmd(Z_IP, 0x19, 0, 0, 2000000);
+		return;
+	}
+	if (!Z.joined && !Z.left && now >= Z.next_join) {
+		if (Z.have) { z_str(Z_NAME, 0x13, Z.ssid); return; }
+		if (!Z.tried_saved) { Z.tried_saved = 1; z_cmd(Z_CONN, 0x16, 0, 0, 25000000); return; }   /* the network it keeps */
+	}
 	if (connecting && !gone) {
 		if (!Z.joined) { mv_forbid(); sock_set(k, K_SK_DOWN, MV_ENETDOWN); mv_permit(); return; }
 		z_size(Z_URL, 0x18, slen(Z.url), 5000000);
 		return;
 	}
-	if (connecting && gone) return;      /* freed above next time (no stream) */
 	if (open && !gone && Z.stream && room >= sizeof Z.buf) { z_cmd(Z_READ, 0x26, 0, 0, 35000000); return; }
 }
 
@@ -1047,7 +1102,7 @@ static void z_step(void)
 			if (s->gone) { __mv_sock_free(s); if (Z.fetch == i) Z.fetch = -1; }
 		}
 		mv_permit();
-	} else if (Z.present) Z.probing = 0;
+	} else if (Z.present && !Z.adopt && Z.op != Z_IP && !Z.ip_until) Z.probing = 0;   /* found, its own join looked at */
 }
 
 static int32_t task_main(void *arg)
@@ -1055,7 +1110,9 @@ static int32_t task_main(void *arg)
 	(void)arg;
 	for (int i = 0; i < NLINK; i++) L[i].sock = -1;
 	for (int i = 0; i < K_NSOCK; i++) link_of[i] = -1;
+	for (uint32_t i = 0; i < sizeof Z; i++) ((volatile uint8_t *)&Z)[i] = 0;   /* a restart of the task: all again */
 	Z.fetch = -1;
+	Z.probing = 1;
 	K_PUB->net_mask = K_SIG_NET;
 	K_PUB->net_task = mv_task_self();
 	N.task = K_PUB->net_task;
