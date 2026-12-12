@@ -74,5 +74,6 @@ mutant "a write not flushed"                  's/br_ssl_engine_flush(&t->sc.eng,
 mutant "MONO buffer as two-way"               's/br_ssl_engine_set_buffer(e, t->iobuf, iolen, !(flags \& MV_TLS_MONO));/br_ssl_engine_set_buffer(e, t->iobuf, iolen, 1);/' main
 mutant "the module's time not used"           's/now = nt;/(void)nt;/' clocknet --rtc "2020-01-01 00:00:00"
 mutant "our close_notify to a closed socket: an error" 's/if (br_ssl_engine_current_state(e) \& BR_SSL_CLOSED \&\& br_ssl_engine_last_error(e) == BR_ERR_OK) continue;/(void)0;/' main
+mutant "a NOVERIFY session kept"              's/if (sess \&\& (flags \& MV_TLS_NOVERIFY)) {/if (0) {/' main
 mutant "no roots: still connects"             's/if (load_ta(t, \&built)) { roots_free(t); return fail(t, MV_TLS_ROOTS); }/load_ta(t, \&built);/' main
 echo "n1tlsc: $n mutations of tls caught"

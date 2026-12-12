@@ -200,9 +200,21 @@ static void main_checks(void)
 	fails("expired", P_EXP, HOST, 0, MV_TLS_EXPIRED);
 	fails("not TLS", P_GARB, HOST, 0, MV_TLS_PROTO);
 
-	/* NOVERIFY: the unknown CA's server, the wrong name */
-	r = open_at(P_UNTR, "wrong.malvina", MV_TLS_NOVERIFY, 0, &t, &fd);
+	/* NOVERIFY: the unknown CA's server, the wrong name; its session is not kept (resumed, it would skip the check) */
+	struct mv_tls_session nv;
+	memset(&nv, 0, sizeof nv);
+	nv.size = sizeof nv;
+	r = open_at(P_UNTR, HOST, MV_TLS_NOVERIFY, &nv, &t, &fd);
 	check("noverify: handshake", r, 0);
+	check("noverify: no session kept", nv.host[0], 0);
+	done(t, fd);
+	strcpy(nv.host, HOST);                  /* a program offers it anyway: a full handshake, checked */
+	r = open_at(P_UNTR, HOST, 0, &nv, &t, &fd);
+	check("noverify: then checked: MV_EPROTO", r, MV_EPROTO);
+	check("noverify: then checked: unknown CA", (long)info(t).reason, MV_TLS_UNTRUSTED);
+	done(t, fd);
+	r = open_at(P_UNTR, "wrong.malvina", MV_TLS_NOVERIFY, 0, &t, &fd);
+	check("noverify: another name: handshake", r, 0);
 	check("noverify: the flag in info", (long)info(t).flags, MV_TLS_NOVERIFY);
 	echo("noverify", t, 100);
 	done(t, fd);

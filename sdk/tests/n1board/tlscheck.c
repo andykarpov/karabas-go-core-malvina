@@ -53,7 +53,7 @@ static void https(const char *host, const char *path, struct mv_tls_session *s, 
 	if (t) show(t, what);
 	if (r) { printf("%s: mv_tls_open %ld\n", what, (long)r); ok(what, 0); if (t) mv_tls_close(t); mv_close(fd); return; }
 	char req[256];
-	int n = snprintf(req, sizeof req, "GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: Malvina-tlscheck\r\nConnection: close\r\n\r\n", path, host);
+	int n = snprintf(req, sizeof req, "GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", path, host);
 	mv_tls_write(t, req, (uint32_t)n);
 	static char buf[4096];
 	uint32_t total = 0;

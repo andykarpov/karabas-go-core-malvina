@@ -524,7 +524,10 @@ mv_err_t mv_tls_open(mv_tls_t **tp, int32_t fd, const char *host, uint32_t flags
 	if (r == 1) return fail(t, MV_TLS_PROTO);   /* closed in the handshake */
 	if (r < 0) return r;
 	t->resumed = !t->xw.chain;
-	if (sess) {
+	if (sess && (flags & MV_TLS_NOVERIFY)) {   /* never kept: resumed later, it would skip the check */
+		memset(sess, 0, sizeof *sess);
+		sess->size = sizeof *sess;
+	} else if (sess) {
 		br_ssl_session_parameters p;
 		br_ssl_engine_get_session_parameters(e, &p);
 		memset(sess, 0, sizeof *sess);
