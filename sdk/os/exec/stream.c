@@ -616,7 +616,7 @@ static int sock_ready(struct k_sock *s, uint16_t ev)
 	int r = 0, down = s->state == K_SK_DOWN;
 	uint32_t room = K_SOCK_RING - s->out_len;
 	if ((ev & MV_POLL_IN) && (s->in_len || down)) r |= MV_POLL_IN;
-	if ((ev & MV_POLL_OUT) && (down || (s->state == K_SK_OPEN && room >= (s->type == MV_NET_UDP ? MV_NET_DGRAM + 2u : 1u))))
+	if ((ev & MV_POLL_OUT) && s->type != MV_NET_FETCH && (down || (s->state == K_SK_OPEN && room >= (s->type == MV_NET_UDP ? MV_NET_DGRAM + 2u : 1u))))
 		r |= MV_POLL_OUT;
 	if (down) r |= MV_POLL_HUP;
 	return r;
@@ -665,6 +665,7 @@ static int32_t sock_write(int32_t fd, const void *buf, uint32_t n)
 		int nb;
 		struct k_sock *s = __mv_sock_of(fd, &nb);
 		if (!s) { mv_permit(); return done ? (int32_t)done : MV_EBADF; }
+		if (s->type == MV_NET_FETCH) { mv_permit(); return MV_EBADF; }   /* Н1.4: read only */
 		if (s->state == K_SK_DOWN) { int32_t r = s->err ? s->err : MV_EPIPE; mv_permit(); return done ? (int32_t)done : r; }
 		if (s->state == K_SK_NEW) { mv_permit(); return MV_ENOTCONN; }
 		int udp = s->type == MV_NET_UDP;

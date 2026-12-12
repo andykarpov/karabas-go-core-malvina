@@ -13,3 +13,4 @@ include "os/net_types.h"
 8 int32_t mv_net_ping(uint32_t ip)  # milliseconds; MV_ETIMEDOUT
 9 mv_err_t mv_net_peer(int32_t fd, uint32_t *ip, uint32_t *port)  # the address it is connected to
 10 mv_err_t mv_net_time(int64_t *t)  # Н1.3: seconds since 1970 UTC from the module's SNTP (waits up to 6 s for its first sync); MV_ENETDOWN not joined, MV_ETIMEDOUT
+11 int32_t mv_net_fetch(const char *url, struct mv_net_fetch *f)  # Н1.4: https:// http:// gopher:// through the ZiFi32 (ESP32: its TLS, GET only, no redirects): a read-only stream descriptor; f may be NULL; MV_ENODEV no ZiFi32, MV_ENETDOWN not joined, MV_EBUSY a fetch is open, MV_EHOSTUNREACH no connection / TLS / time, MV_ENOENT not a 2xx answer, MV_EINVAL the URL; a read: MV_ECONNRESET less than its length came, or the module restarted

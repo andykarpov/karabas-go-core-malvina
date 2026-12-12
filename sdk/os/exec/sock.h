@@ -13,7 +13,7 @@ enum { K_SK_FREE, K_SK_NEW, K_SK_CONNECTING, K_SK_OPEN, K_SK_DOWN };
 struct k_sock {
 	uint8_t state;                  /* K_SK_* */
 	uint8_t gen;
-	uint8_t type;                   /* MV_NET_TCP / MV_NET_UDP */
+	uint8_t type;                   /* MV_NET_TCP / MV_NET_UDP / MV_NET_FETCH (Н1.4: filled from the ZiFi32, read only) */
 	uint8_t gone;                   /* no ends left: the net task closes its link and frees it */
 	uint16_t ends;
 	int16_t err;                    /* K_SK_DOWN: why (0 = the peer closed); a connect's MV_E* */
@@ -22,6 +22,7 @@ struct k_sock {
 	uint16_t in_head, in_len;       /* from the network: the net task writes, the readers read */
 	uint16_t out_head, out_len;     /* to the network: the writers write, the net task sends */
 	uint8_t *buf;                   /* in: buf[0, RING), out: buf[RING, 2 RING) */
+	uint32_t total, got;            /* MV_NET_FETCH: its length (MV_NET_FETCH_UNKNOWN) and the bytes come */
 };
 extern struct k_sock __mv_socks[K_NSOCK];
 

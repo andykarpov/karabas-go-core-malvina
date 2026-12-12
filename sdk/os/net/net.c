@@ -15,7 +15,18 @@
  * not fit is dropped. The UART: 921600 with flow control (AT+UART_CUR=921600,8,1,0,2: the module stops while CTS is
  * high), not stored in the module; Mini G's firmware resets the module at every core load, so other cores find it at
  * 115200 again. At the start both speeds are tried (an OS restart without a core load finds 921600). No answer: no
- * module (MV_ENODEV / MV_ENETDOWN to the calls). */
+ * module (MV_ENODEV / MV_ENETDOWN to the calls).
+ *
+ * Н1.4 (user 2026-12-12): the ZiFi32 (ESP32-S3) on the SPI of NET, its firmware's protocol (Korochinskiy's
+ * ZIFI32--ESP32- c056ba8, doc/esp32-spi-wifi.md): register transfers, one command at a time, polled (no interrupt):
+ * COMMAND + STATUS + parameters in one WRITE_REGS, then COMMAND = 0 and READY / DATA_M2S / DATA_S2M / an error
+ * (80..FF) / RESET 7E (it restarted: the Wi-Fi and the stream are gone). There is one when GET_VER answers (looked
+ * for at the start and every 30 s while none). Its Wi-Fi: SET_AP_NAME / SET_AP_PWD / AP_CONNECT / GET_IP, the
+ * network and password in /disk/System/esp32.net (two lines; written by mv_net_join in the caller's task, read here
+ * when the module is found: it has no join of its own, and a restart forgets it). mv_net_fetch: a socket of type
+ * MV_NET_FETCH filled from the firmware's stream (SET_URL, HTTPS / HTTP / GOPHER_STREAM_START, STREAM_READ = up to
+ * 512 bytes, STREAM_CLOSE): one at a time (the firmware has one); its end and 30 s without data look alike (0 bytes):
+ * with a Content-Length, fewer bytes = MV_ECONNRESET. */
 #include "exec.h"
 #include "dos.h"
 #include "net.h"
@@ -36,6 +47,7 @@ enum { Q_FREE, Q_QUEUED, Q_RUNNING, Q_DONE };
 
 static struct req {
 	uint8_t state, op, abandoned;
+	uint8_t mod;                    /* MV_NET_ESP8266 / MV_NET_ESP32 (Н1.4) */
 	mv_tid_t task;
 	char a[72], b[72];              /* a name / ssid, a password */
 	uint32_t ip;                    /* PING: the address */
@@ -83,7 +95,27 @@ static struct {
 	uint8_t rr;
 } N;
 
-static void settle(void) { while (N.probing) mv_sleep_us(10000); }   /* the calls: the module looked for */
+/* ---------------------------------------------------------------- the ZiFi32 (Н1.4), its state */
+#define Z_DIV 1                         /* SCK 6.25 MHz */
+#define Z_PROBE_US 300000
+enum { Z_NONE, Z_CHECK, Z_VER, Z_NAME, Z_PWD, Z_CONN, Z_IP, Z_DISC, Z_SCAN, Z_URL, Z_START, Z_READ, Z_CLOSE };
+static struct {
+	volatile uint8_t probing;       /* looked for (the start): the calls wait */
+	uint8_t present, joined, have, tried_file, file_failed;
+	uint32_t ip;
+	char ssid[36], pwd[68];
+	uint8_t op, cmd, sent_data;     /* the command in flight */
+	uint64_t t0, last_probe, last_check;
+	uint32_t limit;
+	struct req *req;                /* a request it serves (join / scan / leave) */
+	int8_t fetch;                   /* the socket of the stream, -1 none */
+	uint8_t stream;                 /* the firmware's stream is open */
+	uint8_t ended;                  /* the end seen: close it */
+	char url[1024];                 /* the fetch's URL (one fetch at a time) */
+	uint8_t buf[512];
+} Z;
+
+static void settle(void) { while (N.probing || Z.probing) mv_sleep_us(10000); }   /* the calls: the modules looked for */
 
 /* ---------------------------------------------------------------- small text helpers (no stdio in the task) */
 static uint32_t slen(const char *s) { uint32_t n = 0; while (s[n]) n++; return n; }
@@ -498,7 +530,7 @@ static int start_req(void)
 {
 	struct req *r = 0;
 	mv_forbid();
-	for (int i = 0; i < NREQ && !r; i++) if (reqs[i].state == Q_QUEUED) r = &reqs[i];
+	for (int i = 0; i < NREQ && !r; i++) if (reqs[i].state == Q_QUEUED && reqs[i].mod == MV_NET_ESP8266) r = &reqs[i];
 	if (r) r->state = Q_RUNNING;
 	mv_permit();
 	if (!r) return 0;
@@ -529,7 +561,7 @@ static void schedule(void)
 	for (int j = 0; j < K_NSOCK; j++) {
 		int k = (first + j) % K_NSOCK;
 		struct k_sock *s = &__mv_socks[k];
-		if (s->state == K_SK_FREE) continue;
+		if (s->state == K_SK_FREE || s->type == MV_NET_FETCH) continue;   /* the ZiFi32's */
 		int id = link_of[k];
 		struct link *l = id >= 0 ? &L[id] : 0;
 		mv_forbid();
@@ -680,11 +712,350 @@ static void module_up(int quiet)
 	up_end();
 }
 
+
+/* ---------------------------------------------------------------- the ZiFi32 (Н1.4): the wire */
+static uint8_t zx(uint8_t b) { NET_SPI_DATA = b; return (uint8_t)NET_SPI_DATA; }
+static void zcs(int on) { NET_SPI_CTRL = (uint16_t)(Z_DIV << 8 | (on ? 1 : 0)); }
+static void z_regs(uint8_t addr, uint8_t *b, uint32_t n)        /* READ_REGS */
+{
+	zcs(1); zx(0x02); zx(addr); zx(0xFF); zx(0xFF);
+	for (uint32_t i = 0; i < n; i++) b[i] = zx(0xFF);
+	zcs(0);
+}
+static uint32_t z_r32(uint8_t addr)
+{
+	uint8_t b[4];
+	z_regs(addr, b, 4);
+	return (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
+}
+static void z_end(uint8_t code) { zcs(1); zx(code); zx(0xFF); zcs(0); }   /* R_END 08 / W_END 07 */
+static void z_rdata(uint8_t *b, uint32_t n)                       /* READ_DATA, R_END */
+{
+	zcs(1); zx(0x04); zx(0xFF); zx(0xFF); zx(0xFF);
+	for (uint32_t i = 0; i < n; i++) b[i] = zx(0xFF);
+	zcs(0);
+	z_end(0x08);
+}
+static void z_wdata(const uint8_t *b, uint32_t n)                 /* WRITE_DATA (padded to 4), W_END */
+{
+	zcs(1); zx(0x03); zx(0xFF); zx(0xFF);
+	for (uint32_t i = 0; i < n; i++) zx(b[i]);
+	for (uint32_t i = n; i & 3; i++) zx(0);
+	zcs(0);
+	z_end(0x07);
+}
+/* a command: COMMAND, STATUS = IDLE and the parameters from 02 in one transfer */
+static void z_cmd(uint8_t op, uint8_t cmd, const uint8_t *a, uint32_t n, uint32_t limit_us)
+{
+	zcs(1); zx(0x01); zx(0x00); zx(0xFF); zx(cmd); zx(0x00);
+	for (uint32_t i = 0; i < n; i++) zx(a[i]);
+	zcs(0);
+	Z.op = op; Z.cmd = cmd; Z.sent_data = 0;
+	Z.t0 = mv_time_us(); Z.limit = limit_us;
+}
+static void z_str(uint8_t op, uint8_t cmd, const char *str)       /* length at 02, the string at 03 */
+{
+	uint8_t a[62];
+	uint32_t n = slen(str);
+	if (n > 61) n = 61;
+	a[0] = (uint8_t)n;
+	for (uint32_t i = 0; i < n; i++) a[1 + i] = (uint8_t)str[i];
+	z_cmd(op, cmd, a, n + 1, 2000000);
+}
+static void z_size(uint8_t op, uint8_t cmd, uint32_t size, uint32_t limit_us)   /* DATA_SIZE at 03 */
+{
+	uint8_t a[5] = { 0, (uint8_t)size, (uint8_t)(size >> 8), (uint8_t)(size >> 16), (uint8_t)(size >> 24) };
+	z_cmd(op, cmd, a, 5, limit_us);
+}
+static int32_t z_err(uint8_t st)                                  /* the firmware's error -> MV_E* */
+{
+	switch (st) {
+	case 0x81: case 0x83: case 0x84: return MV_EINVAL;
+	case 0xB0: return MV_ENETDOWN;
+	case 0xB1: return MV_EBUSY;
+	case 0xB2: return MV_EHOSTUNREACH;
+	case 0xB3: return MV_ENOENT;
+	case 0x99: case 0x9A: return MV_ENOMEM;
+	}
+	return MV_EIO;
+}
+
+/* ---------------------------------------------------------------- the ZiFi32: what is going on */
+static struct k_sock *z_fetch_sock(void) { return Z.fetch >= 0 ? &__mv_socks[Z.fetch] : 0; }
+
+static void z_lost(int32_t err)         /* the stream is gone (a restart, the module gone): its socket ends */
+{
+	struct k_sock *s = z_fetch_sock();
+	mv_forbid();
+	if (s && s->state != K_SK_DOWN && s->state != K_SK_FREE) sock_set(s, K_SK_DOWN, err);
+	mv_permit();
+	Z.stream = 0;
+	Z.ended = 0;
+}
+
+static void z_restarted(void)           /* STATUS 7E: the Wi-Fi and the stream are gone */
+{
+	Z.joined = 0;
+	Z.ip = 0;
+	Z.op = Z_NONE;
+	z_lost(MV_ECONNRESET);
+	if (Z.req) { req_end(Z.req, MV_EIO); Z.req = 0; }
+}
+
+static void z_gone(void)                /* no answer: no module */
+{
+	Z.present = 0;
+	Z.joined = 0;
+	Z.ip = 0;
+	Z.op = Z_NONE;
+	z_lost(MV_ECONNRESET);
+	if (Z.req) { req_end(Z.req, MV_ENODEV); Z.req = 0; }
+	Z.last_probe = mv_time_us();
+	Z.probing = 0;
+}
+
+static void z_read_file(void)           /* the network of the module (mv_net_join wrote it) */
+{
+	Z.tried_file = 1;
+	int32_t fd = mv_open("/disk/System/esp32.net", MV_O_RDONLY, 0);
+	if (fd < 0) return;
+	char b[110];
+	int32_t n = mv_read(fd, b, sizeof b - 1);
+	mv_close(fd);
+	if (n <= 0) return;
+	b[n] = 0;
+	uint32_t i = 0, k = 0;
+	while (b[i] && b[i] != '\n' && k < sizeof Z.ssid - 1) Z.ssid[k++] = b[i++];
+	Z.ssid[k] = 0;
+	if (b[i] == '\n') i++;
+	k = 0;
+	while (b[i] && b[i] != '\n' && k < sizeof Z.pwd - 1) Z.pwd[k++] = b[i++];
+	Z.pwd[k] = 0;
+	Z.have = Z.ssid[0] != 0;
+}
+
+/* the command in flight: answered? */
+static void z_progress(void)
+{
+	uint8_t st[2];
+	z_regs(0, st, 2);
+	if (st[0] || st[1] == 0x02 || st[1] == 0x00) {           /* not taken yet / BUSY / not yet answered */
+		if (mv_time_us() - Z.t0 > Z.limit) {
+			uint8_t op = Z.op;
+			Z.op = Z_NONE;
+			if (op == Z_VER || op == Z_CHECK) { z_gone(); return; }
+			if (op == Z_START || op == Z_URL) { struct k_sock *s = z_fetch_sock(); mv_forbid(); if (s) sock_set(s, K_SK_DOWN, MV_ETIMEDOUT); mv_permit(); Z.stream = 0; }
+			if (op == Z_READ) z_lost(MV_ETIMEDOUT);
+			if (Z.req) { req_end(Z.req, MV_ETIMEDOUT); Z.req = 0; }
+			if (op == Z_CONN) Z.file_failed = 1;
+		}
+		return;
+	}
+	uint8_t s = st[1];
+	if (s == 0x7E && Z.op != Z_VER && Z.op != Z_CHECK) { z_restarted(); return; }
+	uint8_t op = Z.op;
+	struct k_sock *k = z_fetch_sock();
+	if (s == 0x03 && op == Z_URL && !Z.sent_data) {          /* DATA_M2S: the URL */
+		z_wdata((const uint8_t *)Z.url, slen(Z.url));
+		Z.sent_data = 1;
+		return;
+	}
+	if (s == 0x04) {                                         /* DATA_S2M */
+		uint32_t n = z_r32(3);
+		if (op == Z_READ) {
+			if (n > sizeof Z.buf) n = sizeof Z.buf;
+			z_rdata(Z.buf, n);
+			mv_forbid();
+			if (k && !k->gone && k->state == K_SK_OPEN) {
+				for (uint32_t i = 0; i < n && ring_room(k); i++) ring_put(k, Z.buf[i]);
+				k->got += n;
+				__mv_sock_wake(k);
+			}
+			mv_permit();
+		} else if (op == Z_SCAN) {
+			uint8_t t[1100];
+			if (n > sizeof t) n = sizeof t;
+			z_rdata(t, n);
+			struct req *r = Z.req;
+			if (r) {
+				r->naps = 0;
+				uint32_t p = 1, cnt = n ? t[0] : 0;
+				for (uint32_t i = 0; i < cnt && p + 4 <= n && r->naps < NAP; i++) {
+					uint32_t auth = t[p], len = t[p + 3];
+					if (p + 4 + len > n) break;
+					struct mv_net_ap *a = &r->aps[r->naps++];
+					uint32_t m = len < sizeof a->ssid - 1 ? len : sizeof a->ssid - 1;
+					for (uint32_t j = 0; j < m; j++) a->ssid[j] = (char)t[p + 4 + j];
+					a->ssid[m] = 0;
+					a->rssi = (int8_t)t[p + 1];
+					a->channel = t[p + 2];
+					a->secure = auth != 0;
+					p += 4 + len;
+				}
+			}
+		} else z_rdata(Z.buf, 0);
+		Z.t0 = mv_time_us();                                 /* now READY */
+		return;
+	}
+	Z.op = Z_NONE;
+	int ok = s == 0x01;
+	switch (op) {
+	case Z_VER:
+		Z.present = ok || s == 0x7E;                         /* an answer of any kind */
+		if (!Z.present) { z_gone(); break; }
+		Z.last_check = mv_time_us();
+		Z.joined = 0;
+		Z.tried_file = 0;
+		Z.file_failed = 0;
+		break;
+	case Z_CHECK:                                            /* a look between commands */
+		break;
+	case Z_NAME:
+		if (ok) z_str(Z_PWD, 0x14, Z.pwd);
+		else { if (Z.req) { req_end(Z.req, MV_EINVAL); Z.req = 0; } Z.file_failed = 1; }
+		break;
+	case Z_PWD:
+		if (ok) z_cmd(Z_CONN, 0x16, 0, 0, 25000000);
+		else { if (Z.req) { req_end(Z.req, MV_EINVAL); Z.req = 0; } Z.file_failed = 1; }
+		break;
+	case Z_CONN:
+		if (ok) z_cmd(Z_IP, 0x19, 0, 0, 2000000);
+		else { Z.joined = 0; Z.file_failed = 1; if (Z.req) { req_end(Z.req, s == 0xB0 ? MV_EACCES : z_err(s)); Z.req = 0; } }
+		break;
+	case Z_IP: {
+		uint8_t a[4];
+		z_regs(0x30, a, 4);
+		Z.ip = (uint32_t)a[0] << 24 | (uint32_t)a[1] << 16 | (uint32_t)a[2] << 8 | a[3];
+		Z.joined = ok && Z.ip != 0;
+		if (Z.req) { req_end(Z.req, Z.joined ? 0 : MV_EIO); Z.req = 0; }
+		break;
+	}
+	case Z_DISC:
+		Z.joined = 0; Z.ip = 0;
+		z_lost(MV_ENETDOWN);
+		if (Z.req) { req_end(Z.req, ok ? 0 : z_err(s)); Z.req = 0; }
+		break;
+	case Z_SCAN:
+		if (Z.req) { req_end(Z.req, ok ? Z.req->naps : z_err(s)); Z.req = 0; }
+		break;
+	case Z_URL:
+		if (!ok) { mv_forbid(); if (k) sock_set(k, K_SK_DOWN, z_err(s)); mv_permit(); break; }
+		{
+			uint8_t c = Z.url[0] == 'h' && Z.url[4] == 's' ? 0x24 : Z.url[0] == 'h' ? 0x23 : 0x25;
+			z_cmd(Z_START, c, 0, 0, 40000000);
+		}
+		break;
+	case Z_START:
+		mv_forbid();
+		if (ok) {
+			Z.stream = 1;
+			if (k) { k->total = z_r32(3); k->got = 0; if (k->state == K_SK_CONNECTING) sock_set(k, K_SK_OPEN, 0); }
+		} else if (k) sock_set(k, K_SK_DOWN, z_err(s));
+		mv_permit();
+		break;
+	case Z_READ:
+		if (!ok) { z_lost(z_err(s)); break; }
+		if (z_r32(3) == 0) {                                 /* the end (or 30 s of nothing) */
+			mv_forbid();
+			if (k && k->state == K_SK_OPEN)
+				sock_set(k, K_SK_DOWN, k->total != MV_NET_FETCH_UNKNOWN && k->got < k->total ? MV_ECONNRESET : 0);
+			mv_permit();
+			Z.ended = 1;
+		}
+		break;
+	case Z_CLOSE:
+		Z.stream = 0;
+		Z.ended = 0;
+		break;
+	}
+}
+
+/* what to do next (nothing in flight) */
+static void z_schedule(void)
+{
+	uint64_t now = mv_time_us();
+	if (!Z.present) {
+		if (Z.probing || now - Z.last_probe > 30000000) {
+			Z.last_probe = now;
+			z_cmd(Z_VER, 0x02, 0, 0, Z_PROBE_US);
+		}
+		return;
+	}
+	{                                   /* it restarted? (7E shows only until the next command) */
+		uint8_t st[2];
+		z_regs(0, st, 2);
+		if (st[0] == 0 && st[1] == 0x7E && Z.last_check) { z_restarted(); Z.last_check = now; }
+	}
+	struct k_sock *k = z_fetch_sock();
+	/* the fetch socket: freed when gone and nothing of it at the module */
+	mv_forbid();
+	if (k && k->gone && !Z.stream) { __mv_sock_free(k); Z.fetch = -1; k = 0; }
+	if (k && k->state == K_SK_FREE) { Z.fetch = -1; k = 0; }
+	if (!k) for (int i = 0; i < K_NSOCK; i++)
+		if (__mv_socks[i].type == MV_NET_FETCH && __mv_socks[i].state == K_SK_CONNECTING) { Z.fetch = (int8_t)i; k = &__mv_socks[i]; break; }
+	uint32_t room = k ? ring_room(k) : 0;
+	int gone = k && k->gone, connecting = k && k->state == K_SK_CONNECTING, open = k && k->state == K_SK_OPEN;
+	mv_permit();
+	if (Z.stream && (gone || Z.ended || !k || !open)) { z_cmd(Z_CLOSE, 0x27, 0, 0, 5000000); return; }
+	/* a look now and then: a restart (7E) shows only until the next command */
+	if (now - Z.last_check > 1000000) { Z.last_check = now; z_cmd(Z_CHECK, 0x11, 0, 0, 2000000); return; }
+	if (!Z.tried_file) z_read_file();
+	struct req *r = 0;
+	mv_forbid();
+	for (int i = 0; i < NREQ && !r; i++) if (reqs[i].state == Q_QUEUED && reqs[i].mod == MV_NET_ESP32) r = &reqs[i];
+	if (r) r->state = Q_RUNNING;
+	mv_permit();
+	if (r) {
+		Z.req = r;
+		switch (r->op) {
+		case R_SCAN: r->naps = 0; z_cmd(Z_SCAN, 0x12, 0, 0, 15000000); break;
+		case R_LEAVE: Z.have = 0; z_cmd(Z_DISC, 0x17, 0, 0, 5000000); break;
+		case R_JOIN:
+			for (uint32_t i = 0; i < sizeof Z.ssid; i++) Z.ssid[i] = r->a[i < sizeof r->a ? i : 0];
+			Z.ssid[sizeof Z.ssid - 1] = 0;
+			for (uint32_t i = 0; i < sizeof r->b && i < sizeof Z.pwd; i++) Z.pwd[i] = r->b[i];
+			Z.pwd[sizeof Z.pwd - 1] = 0;
+			Z.have = 1; Z.file_failed = 0;
+			z_str(Z_NAME, 0x13, Z.ssid);
+			break;
+		default: Z.req = 0; req_end(r, MV_EINVAL); break;
+		}
+		return;
+	}
+	if (Z.have && !Z.joined && !Z.file_failed) { z_str(Z_NAME, 0x13, Z.ssid); return; }
+	if (connecting && !gone) {
+		if (!Z.joined) { mv_forbid(); sock_set(k, K_SK_DOWN, MV_ENETDOWN); mv_permit(); return; }
+		z_size(Z_URL, 0x18, slen(Z.url), 5000000);
+		return;
+	}
+	if (connecting && gone) return;      /* freed above next time (no stream) */
+	if (open && !gone && Z.stream && room >= sizeof Z.buf) { z_cmd(Z_READ, 0x26, 0, 0, 35000000); return; }
+}
+
+static void z_step(void)
+{
+	if (Z.op != Z_NONE) z_progress();
+	if (Z.op == Z_NONE) z_schedule();
+	if (Z.op == Z_NONE && !Z.present) {      /* none: its requests and fetches fail */
+		Z.probing = 0;
+		mv_forbid();
+		for (int i = 0; i < NREQ; i++) if (reqs[i].state == Q_QUEUED && reqs[i].mod == MV_NET_ESP32) req_end(&reqs[i], MV_ENODEV);
+		for (int i = 0; i < K_NSOCK; i++) {
+			struct k_sock *s = &__mv_socks[i];
+			if (s->type != MV_NET_FETCH || s->state == K_SK_FREE) continue;
+			if (s->state == K_SK_CONNECTING) sock_set(s, K_SK_DOWN, MV_ENODEV);
+			if (s->gone) { __mv_sock_free(s); if (Z.fetch == i) Z.fetch = -1; }
+		}
+		mv_permit();
+	} else if (Z.present) Z.probing = 0;
+}
+
 static int32_t task_main(void *arg)
 {
 	(void)arg;
 	for (int i = 0; i < NLINK; i++) L[i].sock = -1;
 	for (int i = 0; i < K_NSOCK; i++) link_of[i] = -1;
+	Z.fetch = -1;
 	K_PUB->net_mask = K_SIG_NET;
 	K_PUB->net_task = mv_task_self();
 	N.task = K_PUB->net_task;
@@ -701,16 +1072,20 @@ static int32_t task_main(void *arg)
 		if (N.cmd == C_NONE && N.present) schedule();
 		if (!N.present) {                   /* no module: the requests fail, the sockets that were go */
 			mv_forbid();
-			for (int i = 0; i < NREQ; i++) if (reqs[i].state == Q_QUEUED) req_end(&reqs[i], reqs[i].op == R_SCAN || reqs[i].op == R_JOIN || reqs[i].op == R_LEAVE ? MV_ENODEV : MV_ENETDOWN);
+			for (int i = 0; i < NREQ; i++) if (reqs[i].state == Q_QUEUED && reqs[i].mod == MV_NET_ESP8266) req_end(&reqs[i], reqs[i].op == R_SCAN || reqs[i].op == R_JOIN || reqs[i].op == R_LEAVE ? MV_ENODEV : MV_ENETDOWN);
 			for (int k = 0; k < K_NSOCK; k++) {
 				struct k_sock *s = &__mv_socks[k];
+				if (s->type == MV_NET_FETCH) continue;
 				if (s->state == K_SK_CONNECTING) sock_set(s, K_SK_DOWN, MV_ENETDOWN);
 				if (s->state != K_SK_FREE && s->gone) __mv_sock_free(s);
 			}
 			mv_permit();
 		}
+		z_step();                           /* Н1.4: the ZiFi32 */
 		tx_push();
 		uint32_t us = N.tx_pos < N.tx_n ? 1000 : N.cmd != C_NONE ? 5000 : 1000000;
+		if (Z.op != Z_NONE) us = 2000;
+		else if (Z.present && us > 200000) us = 200000;
 		if (arm()) continue;
 		mv_wait(K_SIG_NET, us);
 	}
@@ -737,6 +1112,7 @@ int32_t __mv_net_start(void)
 {
 	if (K_PUB->net_task) return 0;
 	N.probing = 1;
+	Z.probing = 1;
 	struct mv_spawn sp = { sizeof sp, task_main, 0, 4096, MV_PRI_UI, { 3, 0, 0 }, "net" };   /* a system process */
 	mv_tid_t t = mv_task_spawn(&sp);
 	if (t < 0) return t;
@@ -745,7 +1121,17 @@ int32_t __mv_net_start(void)
 }
 
 /* ---------------------------------------------------------------- the calls (the caller's task) */
+static int32_t request_x(uint8_t mod, uint8_t op, const char *a, const char *b, uint32_t ip, uint32_t *ip_out, struct mv_net_ap *aps, uint32_t naps);
+static int32_t request_m(uint8_t mod, uint8_t op, const char *a, const char *b, struct mv_net_ap *aps, uint32_t naps);
 static int32_t request(uint8_t op, const char *a, const char *b, uint32_t ip, uint32_t *ip_out, struct mv_net_ap *aps, uint32_t naps)
+{
+	return request_x(MV_NET_ESP8266, op, a, b, ip, ip_out, aps, naps);
+}
+static int32_t request_m(uint8_t mod, uint8_t op, const char *a, const char *b, struct mv_net_ap *aps, uint32_t naps)
+{
+	return request_x(mod, op, a, b, 0, 0, aps, naps);
+}
+static int32_t request_x(uint8_t mod, uint8_t op, const char *a, const char *b, uint32_t ip, uint32_t *ip_out, struct mv_net_ap *aps, uint32_t naps)
 {
 	if (!K_PUB->net_task) return MV_ENOSYS;
 	struct req *r = 0;
@@ -758,6 +1144,7 @@ static int32_t request(uint8_t op, const char *a, const char *b, uint32_t ip, ui
 	}
 	r->state = Q_QUEUED;
 	r->op = op;
+	r->mod = mod;
 	r->abandoned = 0;
 	r->task = mv_task_self();
 	r->ip = ip;
@@ -876,6 +1263,12 @@ mv_err_t mv_net_status(struct mv_net_status *u)
 		for (int i = 0; i < NLINK; i++) c.links += L[i].used;
 		c.speed = N.speed;
 	}
+	if (Z.present && !Z.probing) {          /* Н1.4 */
+		c.modules |= 1u << MV_NET_ESP32;
+		c.joined |= Z.joined && Z.ip ? 1u << MV_NET_ESP32 : 0;
+		c.ip[MV_NET_ESP32] = Z.joined ? Z.ip : 0;
+		if (Z.joined) for (uint32_t i = 0; i < sizeof Z.ssid && i < sizeof c.ssid[1]; i++) c.ssid[MV_NET_ESP32][i] = Z.ssid[i];
+	}
 	mv_permit();
 	uint32_t n = u->size < sizeof c ? u->size : sizeof c;
 	c.size = n;
@@ -885,17 +1278,46 @@ mv_err_t mv_net_status(struct mv_net_status *u)
 
 int32_t mv_net_scan(uint32_t module, struct mv_net_ap *ap, uint32_t n)
 {
-	if (module != MV_NET_ESP8266) return module == MV_NET_ESP32 ? MV_ENODEV : MV_EINVAL;
+	if (module != MV_NET_ESP8266 && module != MV_NET_ESP32) return MV_EINVAL;
 	if (!ap && n) return MV_EFAULT;
 	settle();
+	if (module == MV_NET_ESP32) {
+		if (K_PUB->net_task && !Z.present) return MV_ENODEV;
+		return request_m(MV_NET_ESP32, R_SCAN, 0, 0, ap, n);
+	}
 	if (K_PUB->net_task && !N.present) return MV_ENODEV;
 	return request(R_SCAN, 0, 0, 0, 0, ap, n);
 }
 
+/* Н1.4: the ESP32's network goes to /disk/System/esp32.net (the module keeps none), in the caller's task */
+static mv_err_t z_store(const char *ssid, const char *pwd)
+{
+	if (!ssid) { mv_err_t r = mv_unlink("/disk/System/esp32.net"); return r == MV_ENOENT ? 0 : r; }
+	int32_t fd = mv_open("/disk/System/esp32.net", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0600);
+	if (fd < 0) return fd;
+	int32_t r = mv_write(fd, ssid, slen(ssid));
+	if (r >= 0) r = mv_write(fd, "\n", 1);
+	if (r >= 0) r = mv_write(fd, pwd, slen(pwd));
+	if (r >= 0) r = mv_write(fd, "\n", 1);
+	mv_close(fd);
+	return r < 0 ? r : 0;
+}
+
 mv_err_t mv_net_join(uint32_t module, const char *ssid, const char *pwd)
 {
-	if (module != MV_NET_ESP8266) return module == MV_NET_ESP32 ? MV_ENODEV : MV_EINVAL;
+	if (module != MV_NET_ESP8266 && module != MV_NET_ESP32) return MV_EINVAL;
 	settle();
+	if (module == MV_NET_ESP32) {
+		if (K_PUB->net_task && !Z.present) return MV_ENODEV;
+		if (!ssid) { z_store(0, 0); return request_m(MV_NET_ESP32, R_LEAVE, 0, 0, 0, 0); }
+		uint32_t a = slen(ssid), b = pwd ? slen(pwd) : 0;
+		if (!a || a > 32 || b > 61) return MV_EINVAL;
+		for (uint32_t i = 0; i < a; i++) if (ssid[i] == '\n') return MV_EINVAL;
+		for (uint32_t i = 0; i < b; i++) if (pwd[i] == '\n') return MV_EINVAL;
+		int32_t r = request_m(MV_NET_ESP32, R_JOIN, ssid, pwd ? pwd : "", 0, 0);
+		if (r == 0) z_store(ssid, pwd ? pwd : "");   /* joined: the next start joins it again */
+		return r;
+	}
 	if (K_PUB->net_task && !N.present) return MV_ENODEV;
 	if (!ssid) return request(R_LEAVE, 0, 0, 0, 0, 0, 0);
 	uint32_t a = slen(ssid), b = pwd ? slen(pwd) : 0;
@@ -923,5 +1345,57 @@ mv_err_t mv_net_time(int64_t *t)
 		if (r == 0) { *t = (int64_t)v; return 0; }
 		if (r != MV_EAGAIN || mv_time_us() > end) return r == MV_EAGAIN ? MV_ETIMEDOUT : r;
 		mv_sleep_us(500000);
+	}
+}
+
+/* Н1.4: a GET through the ZiFi32 as a read-only stream descriptor (one at a time) */
+int32_t mv_net_fetch(const char *url, struct mv_net_fetch *f)
+{
+	if (!url) return MV_EFAULT;
+	if (f && f->size < 8) return MV_EINVAL;
+	uint32_t n = slen(url);
+	if (!n || n > 1023 || !(sbegins(url, "https://") || sbegins(url, "http://") || sbegins(url, "gopher://"))) return MV_EINVAL;
+	for (uint32_t i = 0; i < n; i++) if ((uint8_t)url[i] <= ' ') return MV_EINVAL;
+	if (!K_PUB->net_task) return MV_ENOSYS;
+	settle();
+	if (!Z.present) return MV_ENODEV;
+	if (!Z.joined) return MV_ENETDOWN;
+	for (int t = 0;; t++) {                 /* a fetch closed just now: its stream is being closed (up to 5 s) */
+		int open = 0, closing = 0;
+		mv_forbid();
+		for (int i = 0; i < K_NSOCK; i++) {
+			const struct k_sock *o = &__mv_socks[i];
+			if (o->type != MV_NET_FETCH || o->state == K_SK_FREE) continue;
+			if (o->gone) closing = 1; else open = 1;
+		}
+		mv_permit();
+		if (open) return MV_EBUSY;
+		if (!closing || t >= 500) break;
+		mv_sleep_us(10000);
+	}
+	int32_t fd = __mv_sock_new(MV_NET_FETCH);
+	if (fd < 0) return fd;
+	mv_forbid();
+	int busy = 0;
+	struct k_sock *s = __mv_sock_of(fd, 0);
+	for (int i = 0; i < K_NSOCK; i++) busy += &__mv_socks[i] != s && __mv_socks[i].type == MV_NET_FETCH && __mv_socks[i].state != K_SK_FREE;
+	if (busy) { mv_permit(); mv_close(fd); return MV_EBUSY; }
+	for (uint32_t i = 0; i <= n; i++) Z.url[i] = url[i];
+	s->total = MV_NET_FETCH_UNKNOWN;
+	s->state = K_SK_CONNECTING;
+	__mv_net_kick();
+	for (;;) {
+		if (s->state != K_SK_CONNECTING) {
+			int32_t r = s->state == K_SK_OPEN ? 0 : s->err ? s->err : MV_EIO;
+			uint32_t len = s->total;
+			mv_permit();
+			if (r) { mv_close(fd); return r; }
+			if (f) { struct mv_net_fetch c = { sizeof c, len }; uint32_t m = f->size < sizeof c ? f->size : sizeof c; c.size = m; for (uint32_t i = 0; i < m; i++) ((uint8_t *)f)[i] = ((uint8_t *)&c)[i]; }
+			return fd;
+		}
+		if (__mv_sock_wait(s, 20000)) { mv_close(fd); return MV_EINTR; }
+		mv_forbid();
+		s = __mv_sock_of(fd, 0);
+		if (!s) { mv_permit(); return MV_EBADF; }
 	}
 }

@@ -6,6 +6,8 @@
  * --esp-log file   the AT lines sent to the ESP8266 (net.c, esp8266.c); --esp-net SSID  the network in its flash
  *            ("" = none; default simnet): joined after a reset; its links are sockets of this PC
  * --esp-faults N   1: every 5th AT command after CIPMUX=1 answers "busy p..."; 2: no module, silent (the net server's tests); 4: SNTP never syncs
+ * --zifi           the ZiFi32 (ESP32) on the SPI of NET (zifi32.c, Н1.4); --zifi-net SSID its network (simnet);
+ * --zifi-faults N  1: it restarts at the 5th STREAM_READ of a stream; --zifi-log file: its commands and URLs
  *
  * --mhz      68000-equivalent clock: Musashi counts 68000 cycles; TG68K on the SRAM (2 clocks per
  *            word) does a 68000 cycle budget about 2.1x faster per clock (docs/PLAN.md Ф0.2), so
@@ -208,6 +210,10 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--esp-log") && v) { FILE *f = fopen(v, "w"); if (!f) { perror(v); return 1; } esp_set_log(f); i++; }
 		else if (!strcmp(a, "--esp-net") && v) { esp_set_net(v); i++; }
 		else if (!strcmp(a, "--esp-faults") && v) { esp_set_faults(atoi(v)); i++; }
+		else if (!strcmp(a, "--zifi")) zifi_set(1);
+		else if (!strcmp(a, "--zifi-net") && v) { zifi_set_net(v); i++; }
+		else if (!strcmp(a, "--zifi-faults") && v) { zifi_set_faults(atoi(v)); i++; }
+		else if (!strcmp(a, "--zifi-log") && v) { FILE *f = fopen(v, "w"); if (!f) { perror(v); return 1; } zifi_set_log(f); i++; }
 		else if (!strcmp(a, "--load") && v) { prog = v; i++; }
 		else if (!strcmp(a, "--prof") && v) { prof = v; i++; }
 		else if (!strcmp(a, "--prof-cycles") && v) { prof = v; prof_cyc = 1; i++; }

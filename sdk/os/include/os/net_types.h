@@ -1,5 +1,5 @@
 /* Malvina OS: types of the net library (Н1.2, user 2026-12-12). The net task alone talks to the modules: the
- * ESP8266 (AT on the UART of NET, up to 5 links) and, from Н2, the ESP32 (SPI). A socket is a descriptor of the
+ * ESP8266 (AT on the UART of NET, up to 5 links) and, from Н1.4, the ZiFi32 = ESP32 (SPI: its Wi-Fi, mv_net_fetch). A socket is a descriptor of the
  * process like a pipe's end: mv_read / mv_write / mv_poll / mv_close / mv_fcntl (MV_O_NONBLOCK) / mv_dup, inherited
  * by mv_exec. TCP and connected UDP, no incoming connections yet. */
 #ifndef OS_NET_TYPES_H
@@ -9,6 +9,7 @@
 #define MV_NET_TCP      1               /* mv_net_socket */
 #define MV_NET_UDP      2               /* a write = one datagram (at most MV_NET_DGRAM bytes), a read = one */
 #define MV_NET_DGRAM    1472
+#define MV_NET_FETCH    3               /* Н1.4: a stream of mv_net_fetch (read only; mv_net_socket refuses it) */
 
 #define MV_NET_ESP8266  0               /* the modules: mv_net_scan, mv_net_join; bits 1 << m in mv_net_status */
 #define MV_NET_ESP32    1
@@ -31,5 +32,11 @@ struct mv_net_ap {                      /* fixed */
 	uint8_t channel;
 	uint8_t secure;                 /* 0 open, 1 a password */
 };
+
+struct mv_net_fetch {                   /* Н1.4: mv_net_fetch fills it */
+	uint32_t size;
+	uint32_t length;                /* Content-Length, MV_NET_FETCH_UNKNOWN: not given (gopher, chunked) */
+};
+#define MV_NET_FETCH_UNKNOWN 0xFFFFFFFFu
 
 #endif

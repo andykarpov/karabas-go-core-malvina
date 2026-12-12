@@ -23,4 +23,14 @@ void esp_set_faults(int f);          /* --esp-faults (esp8266.c) */
 void esp_set_log(FILE *f);           /* --esp-log: the AT lines the machine sent */
 void esp_set_net(const char *ssid);  /* --esp-net SSID: the network the module is joined to ("" none) */
 
+/* the ZiFi32 model (zifi32.c, Н1.4): SPI bytes and CS edges; present only with --zifi */
+void zifi_reset(void);
+void zifi_poll(void);                /* the command due by now */
+void zifi_cs(int low);
+uint8_t zifi_byte(uint8_t out);      /* a byte out, the byte in */
+void zifi_set(int on);
+void zifi_set_faults(int f);
+void zifi_set_log(FILE *f);
+void zifi_set_net(const char *ssid);
+
 #endif

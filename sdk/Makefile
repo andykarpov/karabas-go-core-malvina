@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
 CHECK_J ?= 1
 check: all $(EMU)
@@ -1169,6 +1169,28 @@ n1sock: $(N1S)/n1sock.mvx $(N1S)/disk.img $(EMU) $(N1SS)/run.sh $(N1SS)/servers.
 	@$(N1SS)/run.sh $(N1S) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(N1S)/sockmain.o $(N1S)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: n1sock
+# Н1.4 n1zifi: the ZiFi32 driver of the net task and mv_net_fetch against the emulator's ZiFi32 and servers on the PC
+N1Z := $(ROOT)/build/n1zifi
+N1ZS := tests/n1zifi
+$(N1Z)/disk.img: $(N1ZS)/mkimg.sh
+	@mkdir -p $(N1Z)
+	$(N1ZS)/mkimg.sh $@
+$(N1Z)/n1zifi.mvx: $(N1ZS)/zifimain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR) $(DOSHDR) $(KB)/net.h os/exec/sock.h ld/mvx.ld
+	@mkdir -p $(N1Z)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(N1Z)/zifimain.o $(N1ZS)/zifimain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(N1Z)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(N1Z)/n1zifi.elf $(KOBJ) $(N1Z)/zifimain.o $(N1Z)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(N1Z)/n1zifi.elf $@ --cross $(CROSS) >/dev/null
+n1zifi: $(N1Z)/n1zifi.mvx $(N1Z)/disk.img $(EMU) $(N1ZS)/run.sh $(N1ZS)/servers.py
+	@$(N1ZS)/run.sh $(N1Z) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(N1Z)/zifimain.o $(N1Z)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: n1zifi
+# Н1.4 board: fetchcheck.mvx (tests/n1board) for /System/Bin of the board image (tests/n1board/mk_n1_img.sh)
+$(N1Z)/fetchcheck.mvx: tests/n1board/fetchcheck.c $(OP)/crt0.o $(O2)/c.imp $(KB)/net.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(N1Z)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(N1Z)/fetchcheck.o $<
+	$(O2LD) -o $(N1Z)/fetchcheck.elf $(OP)/crt0.o $(N1Z)/fetchcheck.o $(OPIMP) $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(N1Z)/fetchcheck.elf $@ --name fetchcheck --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/net.imp >/dev/null
 # Н1.3: the library tls (id 15, pack tls.lib): os/tls/tls.c + BearSSL (third_party, unchanged; MUL15 = mulu.w in a
 # copy of inner.h, os/tls/mkinner.sh). No system RNG, no system time: tls seeds and sets them.
 BSSL := third_party/bearssl-7bea48e

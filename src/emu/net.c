@@ -2,7 +2,8 @@
  * the module's speed must agree within 3 % (the module's baud: esp_baud), otherwise a byte arrives as 0xF0 (garbage)
  * and the module gets nothing. With flow control on (AT+UART_CUR ...,2) the module sends while the RX FIFO holds
  * 1792 bytes or less (CTS); without it, it sends anyway (bytes past 2048 are lost: RX_LOST).
- * ESP32 (SPI): none in the emulator yet: a transfer ends at once and reads FF (MISO high, as the board without it). */
+ * ESP32 (SPI, Н1.4): zifi32.c (--zifi); without it a transfer reads FF (MISO high, as the board without it). A
+ * transfer ends at once (the machine waits on the board 16 clocks a byte at DIV 0: not modelled). */
 #include "net.h"
 
 static struct {
@@ -22,6 +23,7 @@ void net_reset(void)
 	N.spi_in = 0;
 	N.spi_ctrl = 3 << 8;
 	esp_reset();
+	zifi_reset();
 }
 
 static double byte_us(void) { return 10.0 * N.div / NET_F_HZ * 1e6; }
@@ -43,6 +45,7 @@ int net_update(double now_us)
 	}
 	/* from the module: one byte per byte time of the line, while CTS lets it */
 	esp_poll();
+	zifi_poll();
 	if (N.rx_next_us < now_us - byte_us()) N.rx_next_us = now_us - byte_us();   /* an idle line has no backlog */
 	while (N.rx_next_us + byte_us() <= now_us && (N.rx_count <= 1792 || !esp_flow())) {
 		uint8_t b;
@@ -96,8 +99,11 @@ void net_write(uint32_t off, uint16_t v)
 		if ((v & 2) && N.tx_count > 1) N.tx_count = 1;   /* the byte going out goes out */
 		break;
 	case 0x0E: N.rx_thresh = v; break;
-	case 0x10: N.spi_in = 0x00FF; break;
-	case 0x12: N.spi_in = 0xFFFF; break;
-	case 0x14: N.spi_ctrl = v & 0x0F01; break;
+	case 0x10: N.spi_in = zifi_byte((uint8_t)v); break;
+	case 0x12: N.spi_in = (uint16_t)(zifi_byte((uint8_t)(v >> 8)) << 8); N.spi_in |= zifi_byte((uint8_t)v); break;
+	case 0x14:
+		if ((v & 1) != (N.spi_ctrl & 1)) zifi_cs(v & 1);
+		N.spi_ctrl = v & 0x0F01;
+		break;
 	}
 }
