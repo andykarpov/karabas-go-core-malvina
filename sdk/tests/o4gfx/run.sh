@@ -44,7 +44,13 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	n=$((n + 1))
 }
 mutant "no blitter lock"                 gfx/gfx.c 's/^\tmv_sem_obtain(K_PUB->blit_sem, MV_FOREVER);/\t(void)0;/'
-mutant "no wait for the idle blitter"    gfx/gfx.c '/^static void blt_take/,/^}/s/^\twhile (BLT_STATUS \& 1) mv_yield();/\t(void)0;/'
+mutant "no wait for the idle blitter"    gfx/gfx.c '/^static void blt_take/,/^}/s/^\tblt_wait();/\t(void)0;/'
+mutant "Б2.3: the blitter waited for by yields"   gfx/gfx.c 's/^\t\tmv_wait(K_SIG_BLIT, 20000);/\t\tmv_yield();/'
+mutant "Б2.3: the BLIT interrupt not enabled"    gfx/gfx.c 's/^\t\t__asm__ volatile("or.w %0,0xE0000A"/\t\tif (0) __asm__ volatile("or.w %0,0xE0000A"/'
+mutant "Б2.3: a stale end not cleared"          gfx/gfx.c 's/^\t\tif (!(SYS_IRQ_MASK \& IRQ_BLIT)) SYS_IRQ_STAT = IRQ_BLIT;/\t\t(void)0;/'
+mutant "Б2.3: the waiters not signalled"        kernel/drv.c 's/k_signal_task(t, K_SIG_BLIT);/(void)t;/'
+mutant "Б2.3: the interrupt left on"            kernel/drv.c 's/^\t\tSYS_IRQ_MASK \&= (uint16_t)~IRQ_BLIT;/\t\t(void)0;/'
+mutant "Б2.3: a frame without its right side"     gfx/gfx.c 's/^\t\t\tif (r->w > 1) mv_fill(s, \&(mv_rect_t){ (int16_t)x1,/\t\t\tif (0) mv_fill(s, \&(mv_rect_t){ (int16_t)x1,/'
 # not here: the CPU reading a surface while the blitter writes it (mv_surface_lock without mv_sync). The
 # emulator does an operation at once when it starts and only keeps STATUS busy for its time, so it cannot
 # show; the RTL can (TG68K tb_soc / the board).

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Б2.1 b2load: the files the measurement plays (made here, no third-party songs).
     mkfiles.py <dir> <mkmod.py>
-long.mod  4 channels, mkmod.py seed 11, 6 patterns (about 40 s)
-long.wav  22050 Hz stereo 16 bit, 40 s (a saw and a square: never silent)
+long.mod  4 channels, mkmod.py seed 11, 6 patterns, its order played twice (about 58 s: all the phases, Б2.3 "busy" last)
+long.wav  22050 Hz stereo 16 bit, 50 s (a saw and a square: never silent)
 long.mid  SMF 0, 120 bpm, a note on / off every 1/8 (125 ms) for 40 s on channel 0
 big.bin   1 MB for the disk load (another program reading it again and again)
 pic.jpg   docs/sketches/o7-media.png as a JPEG (View decodes it: the "apps" phase)"""
@@ -31,7 +31,7 @@ def midi():
     return b'MThd' + struct.pack('>IHHH', 6, 0, 1, 96) + b'MTrk' + struct.pack('>I', len(b)) + b
 
 
-def wav(path, rate=22050, secs=40):
+def wav(path, rate=22050, secs=50):
     n = rate * secs
     data = bytearray()
     for i in range(n):
@@ -45,7 +45,13 @@ def wav(path, rate=22050, secs=40):
 def main():
     d, mkmod = sys.argv[1:3]
     os.makedirs(d, exist_ok=True)
-    subprocess.check_call([sys.executable, mkmod, os.path.join(d, 'long.mod'), '4', '11', '6'])
+    m = os.path.join(d, 'long.mod')
+    subprocess.check_call([sys.executable, mkmod, m, '4', '11', '6'])
+    b = bytearray(open(m, 'rb').read())       # Б2.3: mkmod's order is 6 positions (~29 s, ended in "apps"): played twice
+    n = b[950]
+    b[950] = 2 * n
+    b[952 + n:952 + 2 * n] = b[952:952 + n]
+    open(m, 'wb').write(b)
     wav(os.path.join(d, 'long.wav'))
     open(os.path.join(d, 'long.mid'), 'wb').write(midi())
     from PIL import Image

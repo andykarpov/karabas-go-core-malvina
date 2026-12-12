@@ -102,6 +102,19 @@ void k_driver_irq(uint16_t st)
 		struct k_task *t = k_find(K_PUB->blk_task);
 		if (t) k_signal_task(t, K_PUB->blk_mask);
 	}
+	if (st & IRQ_BLIT) {                    /* Б2.3: the blitter ended; on only while a task waits (gfx blt_wait) */
+		SYS_IRQ_MASK &= (uint16_t)~IRQ_BLIT;
+		for (int w = 0; w < 2; w++) {
+			uint32_t m = K_PUB->blit_wait[w];
+			K_PUB->blit_wait[w] = 0;
+			for (int b = 0; m; b++, m >>= 1) {
+				if (!(m & 1)) continue;
+				struct k_task *t = &K_PUB->tasks[w * 32 + b];
+				if (t->state != T_FREE && t->state != T_DONE) k_signal_task(t, K_SIG_BLIT);
+			}
+		}
+		K_PUB->blit_irqs++;
+	}
 	if (st & IRQ_SND) {                     /* О7.1: a voice below LOW (os/snd's task) */
 		struct k_task *t = k_find(K_PUB->snd_task);
 		if (t) k_signal_task(t, K_PUB->snd_mask);

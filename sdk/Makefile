@@ -1559,6 +1559,16 @@ $(O4)/b2load.mvx: $(B2LS)/loadmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) 
 	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/b2loadblobs.o tests/o3fs/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/b2load.elf $(KOBJ) $(O4)/b2loadmain.o $(O4)/b2loadblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/b2load.elf $@ --cross $(CROSS) >/dev/null
+# Б2.3: the program starts alone (B2_APPS_ONLY), for --prof-cycles (tests/b2load/prof.sh)
+$(O4)/b2apps.mvx: $(B2LS)/loadmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/snd.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -DB2_APPS_ONLY -Ios/exec -Ios/wm -c -o $(O4)/b2appsmain.o $(B2LS)/loadmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/b2appsblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/b2apps.elf $(KOBJ) $(O4)/b2appsmain.o $(O4)/b2appsblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/b2apps.elf $@ --cross $(CROSS) >/dev/null
+b2prof: $(O4)/b2apps.mvx $(O4)/play.mvx $(O4)/view.mvx $(O4)/paint.mvx $(O4)/notepad.mvx $(O4)/calc.mvx $(O4)/monitor.mvx $(O4)/font.img $(EMU)
+	@$(B2LS)/prof.sh $(O4) $(EMU) $(O4)/b2apps
+.PHONY: b2prof
 b2load: $(O4)/b2load.mvx $(O4)/play.mvx $(O4)/view.mvx $(O4)/paint.mvx $(O4)/notepad.mvx $(O4)/calc.mvx $(O4)/monitor.mvx $(O4)/font.img $(EMU) $(B2LS)/mkfiles.py $(B2LS)/run.sh $(O7DS)/mkmod.py
 	@$(B2LS)/run.sh $(O4) $(EMU) $(O4)/b2load.mvx $(O4)/play.mvx "$(MAKE) -s -C $(CURDIR) play-mut"
 .PHONY: b2load

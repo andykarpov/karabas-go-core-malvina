@@ -108,7 +108,8 @@ static void dump(void)
 	int n = snprintf(b, sizeof b, "faces=%d face=%s group=%d sel=%04lX idx=%d top=%d cols=%d rows=%d cell=%d n=%d gfocus=%d goto=%d loupe=%s scale=%d line=%s\n",
 	                 F.n, face >= 0 ? F.f[face].file : "-", cfg.group, (unsigned long)sel_cp(), sel, top, cols, rows, cell, ng, gfocus, goto_on,
 	                 lface >= 0 ? F.f[lface].file : "-", lscale, cfg.line);
-	int32_t f = mv_open(dump_file, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	int32_t f;                              /* Б2.3: the test reading it holds it (FatFs' lock): again, or the line is lost */
+	for (int k = 0; (f = mv_open(dump_file, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644)) == MV_EBUSY && k < 40; k++) mv_sleep_us(5000);
 	if (f >= 0) { mv_write(f, b, (uint32_t)n); mv_close(f); }
 }
 static const char *const COST_K[6] = { "grid", "info", "select", "scroll", "font", "fonts" };

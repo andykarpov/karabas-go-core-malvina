@@ -192,7 +192,13 @@ int32_t k_init_task(void *arg)
 		check("  it ends when killed", __mv_wm_sys_last > 0 && !__mv_alive(__mv_wm_sys_last), 1);
 	}
 	quiet(200);
-	check("  the second time: the memory back (SRAM)", mem().sram_free, m2.sram_free);
+	{                                       /* Б2.3: sram_free counts each free block less its 8-byte header (mem.c): the
+	                                         * order things are freed in (wm's timing) splits the free space one block more or
+	                                         * less. A leak is a block, 12 bytes at least (1 + its header, on 4): one header's slack catches it */
+		long fr = (long)mem().sram_free, was = (long)m2.sram_free;
+		say("  the second time: free SRAM %ld, before %ld\n", fr, was);
+		check("  the second time: the memory back (SRAM, one header's slack)", fr >= was - 8, 1);
+	}
 	say("O6SYS END %d WRONG\n", bad);
 	__mv_wm_quit(0);
 	__mv_fs_quit();

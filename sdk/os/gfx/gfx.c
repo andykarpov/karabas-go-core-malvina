@@ -39,10 +39,31 @@ static uint32_t row_bytes(uint32_t w, uint32_t format)
 }
 
 /* ---------------------------------------------------------------- the blitter's lock */
+/* Б2.3: polled first (most blits are short), then asleep until the BLIT interrupt (correction 77; yielding cost wm
+ * ~35 % while programs started: 16 000 traps and schedules). The interrupt is on only while somebody waits: the task's
+ * bit in k_pub.blit_wait, then IRQ_BLIT in IRQ_MASK (each one instruction: no interrupt splits it), then the status
+ * read again - an end after it finds the mask on and the bit set. The interrupt takes the mask bit out and signals the
+ * set. IRQ_STAT keeps the bit of every end while masked: cleared before the mask goes on (only when nobody waits). The
+ * timeout is a guard only (an end lost between a clear and an enable). */
+static void blt_wait(void)
+{
+	for (int k = 0; k < 32; k++) if (!(BLT_STATUS & 1)) return;
+	uint32_t slot = (uint32_t)K_PUB->cur->id & 63, bit = 1u << (slot & 31);
+	volatile uint32_t *set = &K_PUB->blit_wait[slot >> 5];
+	do {                                    /* woken and idle: out, the mask left as the interrupt left it (off) */
+		__asm__ volatile("or.l %1,%0" : "+m"(*set) : "d"(bit) : "memory");
+		if (!(SYS_IRQ_MASK & IRQ_BLIT)) SYS_IRQ_STAT = IRQ_BLIT;
+		__asm__ volatile("or.w %0,0xE0000A" : : "i"(IRQ_BLIT) : "memory");
+		if (!(BLT_STATUS & 1)) break;
+		mv_wait(K_SIG_BLIT, 20000);
+	} while (BLT_STATUS & 1);
+	__asm__ volatile("and.l %1,%0" : "+m"(*set) : "d"(~bit) : "memory");
+	mv_wait(K_SIG_BLIT, 0);                 /* a late signal: not left for the next wait */
+}
 static void blt_take(void)
 {
 	mv_sem_obtain(K_PUB->blit_sem, MV_FOREVER);
-	while (BLT_STATUS & 1) mv_yield();
+	blt_wait();
 }
 static void blt_go(uint16_t cmd)
 {
@@ -52,7 +73,7 @@ static void blt_go(uint16_t cmd)
 
 void mv_sync(void)
 {
-	while (BLT_STATUS & 1) mv_yield();
+	blt_wait();
 }
 
 /* ---------------------------------------------------------------- surfaces */
@@ -283,6 +304,18 @@ void mv_frame(mv_surface_t *s, const mv_rect_t *r, mv_color_t c)
 {
 	if (!ok(s) || !r || r->w <= 0 || r->h <= 0) return;
 	int x1 = r->x + r->w - 1, y1 = r->y + r->h - 1;
+	if (s->format == MV_FMT_RGB565) {       /* Б2.3: four fills by the blitter (wm's frames: 33 000 pixels by the CPU
+	                                         * while 5 programs start, 10 % of wm); opaque, as the lines were (put_px:
+	                                         * RGB565 has no alpha), not blended as a fill with alpha would be */
+		c |= 0xFF000000u;
+		mv_fill(s, &(mv_rect_t){ r->x, r->y, r->w, 1 }, c);
+		if (r->h > 1) mv_fill(s, &(mv_rect_t){ r->x, (int16_t)y1, r->w, 1 }, c);
+		if (r->h > 2) {
+			mv_fill(s, &(mv_rect_t){ r->x, (int16_t)(r->y + 1), 1, (int16_t)(r->h - 2) }, c);
+			if (r->w > 1) mv_fill(s, &(mv_rect_t){ (int16_t)x1, (int16_t)(r->y + 1), 1, (int16_t)(r->h - 2) }, c);
+		}
+		return;
+	}
 	mv_line(s, r->x, r->y, x1, r->y, c);
 	if (y1 != r->y) mv_line(s, r->x, y1, x1, y1, c);
 	if (r->h > 2) {

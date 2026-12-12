@@ -10,6 +10,7 @@
 #include "exec.h"
 #include "gfx.h"
 #include "../kernel/kernel.h"
+#include "mv/hw.h"
 
 void __mv_kdebug(const char *s);
 static int bad;
@@ -72,6 +73,8 @@ static void draw(mv_surface_t *s, uint32_t seed)
 	mv_sync();
 }
 
+static volatile uint32_t low_n;
+static int32_t low_counter(void *arg) { (void)arg; for (;;) low_n++; return 0; }
 static uint32_t ref[3];
 static volatile uint32_t got[3];
 static mv_surface_t *own[3];
@@ -150,6 +153,23 @@ int32_t k_init_task(void *arg)
 	check("the clip holds a fill", (mv_get(t, &(mv_rect_t){ 9, 10, 2, 1 }, p2, 4), p2[0] == 0 && p2[1] == 0xFFFF), 1);
 	check("  its right edge too", (mv_get(t, &(mv_rect_t){ 14, 10, 2, 1 }, p2, 4), p2[0] == 0xFFFF && p2[1] == 0), 1);
 	check("  its bottom edge", (mv_get(t, &(mv_rect_t){ 10, 14, 1, 2 }, p2, 2), p2[0] == 0xFFFF && p2[1] == 0), 1);
+	{                                       /* Б2.3: a frame (four blitter fills on RGB565): its four sides, nothing inside */
+		uint16_t fr[8 * 20];
+		mv_fill(t, &(mv_rect_t){ 40, 40, 20, 8 }, 0xFF000000u);
+		mv_frame(t, &(mv_rect_t){ 40, 40, 20, 8 }, 0xFF0080FFu);
+		mv_get(t, &(mv_rect_t){ 40, 40, 20, 8 }, fr, 40);
+		int good = 1;
+		for (int y = 0; y < 8; y++)
+			for (int x = 0; x < 20; x++) good &= fr[y * 20 + x] == ((x == 0 || x == 19 || y == 0 || y == 7) ? 0x041F : 0);
+		check("a frame: its four sides, nothing inside", good, 1);
+		mv_frame(t, &(mv_rect_t){ 40, 40, 20, 8 }, 0x400080FFu);   /* alpha: opaque all the same (as a line) */
+		check("  a frame's alpha not blended (RGB565: as the lines)", (mv_get(t, &(mv_rect_t){ 40, 40, 1, 1 }, p2, 2), p2[0] == 0x041F), 1);
+		mv_fill(t, &(mv_rect_t){ 40, 40, 1, 1 }, 0xFF000000u);
+		mv_frame(t, &(mv_rect_t){ 40, 40, 20, 8 }, 0x400080FFu);
+		check("  (on black)", (mv_get(t, &(mv_rect_t){ 40, 40, 1, 1 }, p2, 2), p2[0] == 0x041F), 1);
+		mv_frame(t, &(mv_rect_t){ 70, 40, 1, 1 }, 0xFF0080FFu);   /* 1 x 1: one pixel */
+		check("  a frame of 1 x 1: one pixel", (mv_get(t, &(mv_rect_t){ 70, 40, 2, 1 }, p2, 4), p2[0] == 0x041F && p2[1] == 0), 1);
+	}
 	check("an A4 surface: stride", mv_surface_info(mask4, &in) == 0 && in.stride == 24, 1);
 	{
 		mv_surface_t *m = mv_surface_new(4, 1, MV_FMT_A4, MV_SURF_CLEAR);
@@ -213,6 +233,30 @@ int32_t k_init_task(void *arg)
 	say("  victim steps in all: %lu\n", (unsigned long)victim_steps);
 	check("a drawing task killed 40 times: the other's drawing, the lock free", fine, n);
 	check("  it drew between the kills (more than 20 steps)", victim_steps > 20, 1);
+	{                                       /* Б2.3 (correction 77): a long blit waited for asleep, woken by BLIT: a task
+	                                         * below this one counts while it waits (a yield gives nothing to a lower one) */
+		mv_surface_t *big = mv_surface_new(640, 480, MV_FMT_RGB565, 0);
+		struct mv_spawn sp = { sizeof sp, low_counter, 0, 0, MV_PRI_NORMAL - 1, { 0, 0, 0 }, "low" };
+		mv_tid_t lc = mv_task_spawn(&sp);
+		uint32_t n0 = low_n;                    /* its rate: this task asleep 2 ms */
+		mv_sleep_us(2000);
+		uint32_t rate = low_n - n0;
+		uint32_t i0 = K_PUB->blit_irqs;
+		uint64_t t0 = mv_time_us();
+		mv_fill(big, 0, 0xFF123456u);
+		n0 = low_n;
+		mv_sync();
+		uint32_t dn = low_n - n0;
+		uint64_t dt = mv_time_us() - t0;
+		mv_task_kill(lc);
+		say("cost: a 640 x 480 fill waited for: %lu us; a lower task counted %lu (%lu in 2 ms asleep); %lu BLIT interrupts\n",
+		    (unsigned long)dt, (unsigned long)dn, (unsigned long)rate, (unsigned long)(K_PUB->blit_irqs - i0));
+		check("a long fill: mv_sync woken by the BLIT interrupt (one: no stale end of an earlier blit)", K_PUB->blit_irqs - i0 == 1 && !(BLT_STATUS & 1), 1);
+		check("  asleep while it ran (a lower task counted at least a ms' worth)", rate > 0 && dn >= rate / 2, 1);
+		check("  woken at its end, not by the 20 ms guard", dt < 15000, 1);
+		check("  nobody left waiting, the interrupt off again", !K_PUB->blit_wait[0] && !K_PUB->blit_wait[1] && !(SYS_IRQ_MASK & IRQ_BLIT), 1);
+		mv_surface_free(big);
+	}
 	for (int i = 0; i < 3; i++) mv_surface_free(own[i]);
 	mv_sync();
 	check("video memory back", vram_free(), v0);

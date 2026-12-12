@@ -114,7 +114,12 @@ struct k_pub {                          /* at 0x000400, fixed layout: exec and d
 	volatile mv_tid_t snd_task;     /* О7.1: the mixer (snd); the SND interrupt signals it snd_mask */
 	volatile uint32_t snd_mask;
 	void *midi_sem;                 /* О7.2: the MIDI out's lock (snd: a call's messages go out in one piece), as blit_sem */
+	volatile uint32_t blit_wait[2]; /* Б2.3 (correction 77): the task slots waiting for the blitter's end (gfx sets a bit
+	                                 * with one or.l, then IRQ_BLIT in IRQ_MASK); the BLIT interrupt signals them K_SIG_BLIT,
+	                                 * clears the set and takes IRQ_BLIT out of the mask again */
+	volatile uint32_t blit_irqs;    /* BLIT interrupts handled (the tests) */
 };
+#define K_SIG_BLIT (1u << 10)           /* internal: the blitter ended (OS bits: 5 dos, 6 wm, 8 streams, 9 snd, 10 gfx) */
 
 /* О4.3: input as the interrupt saw it. One producer (the INPUT interrupt: it writes an entry, then head),
  * one consumer (wm: it reads an entry, then tail). Full: a key is lost (lost + 1); the mouse waits - its

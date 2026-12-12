@@ -50,7 +50,7 @@ mutant "the baked shadow not over what is there" wm/wm.c 's/{ uint16_t v = row\[
 mutant "mv_win_update ignored"             wm/wm.c 's/^\t\t\tif (x1 > x0 \&\& y1 > y0) { struct brect b = { x0, y0, x1, y1 }; rect_add(\&dmg, \&b); }/\t\t\t(void)0;/'
 mutant "the hidden buffer left stale"      wm/wm.c 's/for (int k = 0; k < stale.n; k++) {/for (int k = 0; k < 0; k++) {/'
 mutant "the stale part from the hidden buffer" wm/wm.c 's/mv_copy(desk\[front ^ 1\], x0, y0, desk\[front\],/mv_copy(desk[front ^ 1], x0, y0, desk[front ^ 1],/'
-mutant "a moved baked window not redrawn"  wm/wm.c 's/if (memcmp(\&want, \&w->bk, sizeof want)) {/if (empty_r(\&want) != empty_r(\&w->bk)) {/'
+mutant "a moved baked window not redrawn"  wm/wm.c 's/if (differ32(\&want, \&w->bk, sizeof want)) {/if (empty_r(\&want) != empty_r(\&w->bk)) {/'
 mutant "the focused window not on a layer" wm/wm.c 's/if (!bakeable(w) || ((zorder\[k\] == focus || zorder\[k\] == drag) \&\& seen <= LAYERS)) deep = k;/if (!bakeable(w) || (zorder[k] == drag \&\& seen <= LAYERS)) deep = k;/'
 mutant "a window that needs a layer left deep" wm/wm.c 's/if (seen >= LAYERS \&\& !bakeable(w)) {/if (0) {/'
 mutant "translucent as the 8th"            wm/wm.c 's/if (w->shown \&\& bakeable(w) \&\& a < 255 \&\& need_layer_count() >= LAYERS) return MV_EBUSY;/(void)0;/'
