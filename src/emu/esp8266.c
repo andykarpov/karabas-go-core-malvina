@@ -14,8 +14,11 @@
  * AT+CIPRECVDATA=<id>,<n> -> (new data counted by a +IPD first, as the module does) +CIPRECVDATA,<n>:<bytes> OK,
  * empty: ERROR; AT+CIPRECVLEN? -> +CIPRECVLEN:a,b,c,d,e; a remote close: <id>,CLOSED, the rest still readable,
  * the link free once it is read. UDP stays active (+IPD,<id>,<n>:<bytes>). Faults (--esp-faults, the tests of the
- * net server): 1 = every 5th command after the start answers "busy p..." and is dropped; 2 = no module (silent). */
+ * net server): 1 = every 5th command after the start answers "busy p..." and is dropped; 2 = no module (silent);
+ * 4 = SNTP never syncs. Н1.3: AT+CIPSNTPCFG=1,... (OK), AT+CIPSNTPTIME? -> +CIPSNTPTIME:<asctime, UTC> OK: this PC's
+ * time once joined and 1 s after the CFG; before that, as the module, 1970. */
 #include <arpa/inet.h>
+#include <time.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <netdb.h>
@@ -25,6 +28,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include "net.h"
+double machine_now_us(void);   /* malvina.h */
 
 #define LINKS 5
 #define OUTSZ 65536
@@ -47,6 +51,8 @@ static struct {
 	uint8_t pbuf[LINKS][2920];/* passive: what a link keeps */
 	int plen[LINKS], pclosed[LINKS];
 	int faults, ncmd;
+	int sntp;                 /* AT+CIPSNTPCFG=1 given */
+	double sntp_us;           /* then (machine time) */
 	FILE *log;
 } E = { .def_ssid = "simnet" };
 
@@ -95,6 +101,7 @@ void esp_reset(void)
 		E.plen[i] = E.pclosed[i] = 0;
 	}
 	E.flow = E.passive = 0;
+	E.sntp = 0;
 	E.ncmd = 0;
 	E.out_head = E.out_count = 0;
 	E.line_n = 0;
@@ -258,6 +265,22 @@ static void command(const char *c)
 		if (E.def_ssid[0]) sayf("+CWLAP:(3,\"%s\",-50,\"00:11:22:33:44:55\",6,-14,0)\r\n", E.def_ssid);
 		say("+CWLAP:(4,\"Соседи 5G\",-71,\"00:11:22:33:44:66\",11,-8,0)\r\n"
 		    "+CWLAP:(0,\"open-cafe\",-85,\"00:11:22:33:44:77\",1,3,0)\r\n\r\nOK\r\n");
+		return;
+	}
+	if (starts(c, "AT+CIPSNTPCFG=")) {
+		E.sntp = c[14] == '1';
+		E.sntp_us = machine_now_us();
+		say("\r\nOK\r\n");
+		return;
+	}
+	if (!strcmp(c, "AT+CIPSNTPTIME?")) {
+		time_t t = 8;
+		if (E.sntp && E.ssid[0] && !(E.faults & 4) && machine_now_us() - E.sntp_us >= 1e6) t = time(0);
+		struct tm tm;
+		char b[64];
+		gmtime_r(&t, &tm);
+		strftime(b, sizeof b, "%a %b %d %H:%M:%S %Y", &tm);
+		sayf("+CIPSNTPTIME:%s\r\nOK\r\n", b);
 		return;
 	}
 	if (starts(c, "AT+CIPDOMAIN=\"")) {

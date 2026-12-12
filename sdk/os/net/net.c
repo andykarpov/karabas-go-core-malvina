@@ -31,7 +31,7 @@
 #define DIV_921600 27
 
 enum { C_NONE, C_SYNC, C_START, C_SEND, C_RECV, C_CLOSE, C_LEN, C_REQ, C_CWJAPQ, C_CIFSR };
-enum { R_RESOLVE = 1, R_SCAN, R_JOIN, R_LEAVE, R_PING };
+enum { R_RESOLVE = 1, R_SCAN, R_JOIN, R_LEAVE, R_PING, R_TIME };
 enum { Q_FREE, Q_QUEUED, Q_RUNNING, Q_DONE };
 
 static struct req {
@@ -39,7 +39,7 @@ static struct req {
 	mv_tid_t task;
 	char a[72], b[72];              /* a name / ssid, a password */
 	uint32_t ip;                    /* PING: the address */
-	uint32_t got;                   /* RESOLVE: the address, PING: milliseconds */
+	uint32_t got;                   /* RESOLVE: the address, PING: milliseconds, TIME: seconds since 1970 (0: not synced) */
 	int32_t result;
 	uint8_t naps;
 	struct mv_net_ap aps[NAP];
@@ -112,6 +112,34 @@ static int parse_ip(const char *s, uint32_t *ip)   /* "a.b.c.d" exactly */
 	if (*s) return 0;
 	*ip = v;
 	return 1;
+}
+
+/* Н1.3: "Thu Dec 12 19:18:05 2026" (AT+CIPSNTPTIME?, UTC) -> seconds since 1970; 0: not synced (1970) or bad */
+static uint32_t sntp_time(const char *s)
+{
+	static const char mon[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+	while (*s == ' ') s++;
+	if (slen(s) < 24) return 0;
+	int m = 0;
+	while (m < 12 && !(s[4] == mon[m * 3] && s[5] == mon[m * 3 + 1] && s[6] == mon[m * 3 + 2])) m++;
+	if (m == 12) return 0;
+	const char *p = s + 8;
+	while (*p == ' ') p++;
+	int32_t d = snum(&p);
+	if (*p++ != ' ') return 0;
+	int32_t h = snum(&p);
+	if (*p++ != ':') return 0;
+	int32_t mi = snum(&p);
+	if (*p++ != ':') return 0;
+	int32_t se = snum(&p);
+	if (*p++ != ' ') return 0;
+	int32_t y = snum(&p);
+	if (y < 2000 || y > 2105 || d < 1 || d > 31 || h > 23 || mi > 59 || se > 60) return 0;
+	int32_t yy = m < 2 ? y - 1 : y, mm = m + 1;
+	int32_t era = yy / 400, yoe = yy - era * 400;
+	int32_t doy = (153 * (mm + (mm > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+	int32_t days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+	return (uint32_t)days * 86400u + (uint32_t)(h * 3600 + mi * 60 + se);
 }
 
 /* ---------------------------------------------------------------- the UART */
@@ -268,6 +296,10 @@ static void on_line(const char *s)
 		return;
 	}
 	if (sbegins(s, "+CWLAP:(")) { on_scan(s); return; }
+	if (sbegins(s, "+CIPSNTPTIME:")) {
+		if (N.req && N.req->op == R_TIME) N.req->got = sntp_time(s + 13);
+		return;
+	}
 	if (s[0] == '+' && s[1] >= '0' && s[1] <= '9' && N.req && N.req->op == R_PING) {
 		const char *p = s + 1;
 		N.req->got = (uint32_t)snum(&p);
@@ -416,6 +448,7 @@ static void finish(void)
 		switch (N.req->op) {
 		case R_RESOLVE: req_end(N.req, N.ok && N.req->got ? 0 : N.fail ? N.fail : MV_EHOSTUNREACH); break;
 		case R_PING: req_end(N.req, N.ok ? (int32_t)N.req->got : N.fail ? N.fail : MV_ETIMEDOUT); break;
+		case R_TIME: req_end(N.req, !N.ok ? (N.fail ? N.fail : MV_EIO) : N.req->got ? 0 : MV_EAGAIN); break;
 		case R_SCAN: req_end(N.req, N.ok ? N.req->naps : N.fail ? N.fail : MV_EIO); break;
 		case R_JOIN:
 			if (N.ok) { N.joined = 1; N.refresh = 1; }
@@ -476,6 +509,7 @@ static int start_req(void)
 	case R_SCAN: cmd_begin(C_REQ, -1, 15000000); r->naps = 0; tx_s("AT+CWLAP"); break;
 	case R_JOIN: cmd_begin(C_REQ, -1, 25000000); tx_s("AT+CWJAP_DEF="); tx_q(r->a); tx_s(","); tx_q(r->b); break;
 	case R_LEAVE: cmd_begin(C_REQ, -1, 5000000); tx_s("AT+CWQAP"); break;
+	case R_TIME: cmd_begin(C_REQ, -1, 3000000); r->got = 0; tx_s("AT+CIPSNTPTIME?"); break;
 	}
 	cmd_end_line();
 	return 1;
@@ -632,6 +666,7 @@ static void module_up(int quiet)
 	sync("AT+CIPCLOSE=5", 2000000);         /* the links of an OS before this one (a restart without a core load) */
 	if (!sync("AT+CIPMUX=1", 1000000)) { sync("AT+CIPCLOSE", 2000000); sync("AT+CIPMUX=1", 1000000); }
 	sync("AT+CIPRECVMODE=1", 1000000);
+	sync("AT+CIPSNTPCFG=1,0,\"pool.ntp.org\",\"time.google.com\"", 1000000);   /* Н1.3: UTC; mv_net_time */
 	if (sync("AT+UART_CUR=921600,8,1,0,2", 1000000)) {
 		speed(DIV_921600);
 		if (!sync("AT", 500000) && !sync("AT", 500000)) {   /* lost: back to where it answers */
@@ -735,7 +770,7 @@ static int32_t request(uint8_t op, const char *a, const char *b, uint32_t ip, ui
 	for (;;) {
 		if (r->state == Q_DONE) {
 			int32_t res = r->result;
-			if (op == R_RESOLVE && res == 0) *ip_out = r->got;
+			if ((op == R_RESOLVE || op == R_TIME) && res == 0) *ip_out = r->got;
 			if (op == R_SCAN && res > 0) for (uint32_t k = 0; k < naps && k < (uint32_t)res; k++) aps[k] = r->aps[k];
 			r->state = Q_FREE;
 			mv_permit();
@@ -873,4 +908,20 @@ int32_t mv_net_ping(uint32_t ip)
 	settle();
 	if (K_PUB->net_task && !N.present) return MV_ENETDOWN;
 	return request(R_PING, 0, 0, ip, 0, 0, 0);
+}
+
+/* Н1.3: the time from the module's SNTP (UTC, set up at the module's start); waits up to 6 s for its first sync */
+mv_err_t mv_net_time(int64_t *t)
+{
+	if (!t) return MV_EFAULT;
+	settle();
+	if (K_PUB->net_task && (!N.present || !N.joined)) return MV_ENETDOWN;
+	uint64_t end = mv_time_us() + 6000000;
+	for (;;) {
+		uint32_t v = 0;
+		int32_t r = request(R_TIME, 0, 0, 0, &v, 0, 0);
+		if (r == 0) { *t = (int64_t)v; return 0; }
+		if (r != MV_EAGAIN || mv_time_us() > end) return r == MV_EAGAIN ? MV_ETIMEDOUT : r;
+		mv_sleep_us(500000);
+	}
 }

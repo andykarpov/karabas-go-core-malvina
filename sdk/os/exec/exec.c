@@ -48,6 +48,21 @@ uint64_t mv_time_us(void)
 	return (uint64_t)hi << 32 | lo;
 }
 
+/* Н1.3 (exec slot 51): the entropy pool raw (up to 32 bytes; the caller hashes it), stirred with the time of
+ * the call; how many interrupts went into it */
+uint32_t mv_entropy(void *buf, uint32_t n)
+{
+	uint32_t w[8], c;
+	mv_forbid();
+	for (int i = 0; i < 8; i++) w[i] = K_PUB->pool[i];
+	c = K_PUB->pool_n;
+	mv_permit();
+	w[c & 7] ^= SYS_US;
+	if (n > sizeof w) n = sizeof w;
+	for (uint32_t i = 0; i < n; i++) ((uint8_t *)buf)[i] = ((const uint8_t *)w)[i];
+	return c;
+}
+
 /* forbid: a counter the kernel reads before it switches (addq / subq on memory: one instruction) */
 void mv_forbid(void) { K_PUB->forbid++; }
 

@@ -23,6 +23,8 @@ passes() {   # $1 = .mvx, $2 = faults: "N1SOCK END 0 WRONG", no WRONG line, the 
 	cp "$B/disk.img" "$T/disk.img"
 	if [ "$2" = 2 ]; then sed 's/$/ 1/' "$T/ports.txt" > "$T/ports2.txt"; else cp "$T/ports.txt" "$T/ports2.txt"; fi
 	mcopy -i "$T/disk.img" "$T/ports2.txt" ::ports.txt
+	date +%s > "$T/now.txt"
+	mcopy -i "$T/disk.img" "$T/now.txt" ::now.txt
 	timeout "${N1_TIMEOUT:-60}" "$EMU" --load "$1" --disk "$T/disk.img" --frames 3000 --quiet --debug-fifo 8 \
 		--esp-faults "$2" --esp-log "$B/at$2.log" > "$B/out$2.txt" 2>&1 || true
 	local o=$B/out$2.txt
@@ -57,6 +59,8 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it, $4 = --e
 mutant "IRQ NET: the task not signalled"         kernel/drv.c 's/if (t) k_signal_task(t, K_PUB->net_mask);/(void)0;/'
 mutant "more asked of the module than fits"      net/net.c 's/if (!s->gone \&\& n > room) n = room;/(void)0;/'
 mutant "a link ends before its bytes are read"   net/net.c 's/if (l \&\& l->closed \&\& !l->avail \&\& s->state != K_SK_DOWN/if (l \&\& l->closed \&\& s->state != K_SK_DOWN/'
+mutant "no interrupt stirs the entropy pool"   kernel/task.c 's/p->pool\[i\] = ((x << 7 | x >> 25) ^ t0 ^ (uint32_t)st << 16) + p->pool\[(i + 5) \& 7\];/(void)x;/'
+mutant "SNTP time: the month one off"         net/net.c 's/int32_t yy = m < 2 ? y - 1 : y, mm = m + 1;/int32_t yy = m < 2 ? y - 1 : y, mm = m + 2;/'
 mutant "a sixth link let through"                net/net.c 's/if (busy >= NLINK) r = MV_ENFILE;/(void)0;/'
 mutant "close drops what was written"           net/net.c 's/if (s->gone \&\& !l->closed \&\& !(out \&\& s->state == K_SK_OPEN)) {/if (s->gone \&\& !l->closed) {/'
 mutant "a silent module probed for ever"         net/net.c 's/static void up_end(void) { N.up_again = 0; N.timeouts = 0;/static void up_end(void) {/' 2

@@ -120,6 +120,26 @@ int32_t k_init_task(void *arg)
 	check("  mv_net_status MV_ENOSYS", mv_net_status(&st), MV_ENOSYS);
 	check("  nothing in use", in_use(), 0);
 
+	/* Н1.3: the entropy pool: interrupts stir it between two reads; at most 32 bytes given */
+	{
+		uint32_t w1[10], w2[8];
+		memset(w1, 0xEE, sizeof w1);
+		uint32_t c1 = mv_entropy(w1, 40);
+		mv_sleep_us(30000);
+		uint32_t c2 = mv_entropy(w2, 32);
+		int diff = 0;
+		for (int i = 0; i < 8; i++) diff += w1[i] != w2[i];
+		check("entropy: interrupts stirred in between", c2 > c1 + 20, 1);
+		check("entropy: every word of the pool changed", diff, 8);
+		check("entropy: 32 bytes at most", w1[8] == 0xEEEEEEEEu && w1[9] == 0xEEEEEEEEu, 1);
+	}
+	long now = 0;                           /* run.sh: the PC's time, for mv_net_time */
+	f = mv_open("/disk/now.txt", MV_O_RDONLY, 0);
+	n = f >= 0 ? mv_read(f, b, sizeof b - 1) : -1;
+	b[n > 0 ? n : 0] = 0;
+	mv_close(f);
+	sscanf(b, "%ld", &now);
+
 	/* the module */
 	check("the net task starts", __mv_net_start(), 0);
 	uint32_t m0 = sram_free();
@@ -134,6 +154,8 @@ int32_t k_init_task(void *arg)
 		check("  join MV_ENODEV", mv_net_join(MV_NET_ESP8266, "simnet", "secret"), MV_ENODEV);
 		check("  ping MV_ENETDOWN", mv_net_ping(LOCAL), MV_ENETDOWN);
 		check("  resolve a name MV_ENETDOWN", mv_net_resolve("localhost", &ip1), MV_ENETDOWN);
+		int64_t tm1;
+		check("  time MV_ENETDOWN", mv_net_time(&tm1), MV_ENETDOWN);
 		int32_t s1 = mv_net_socket(MV_NET_TCP);
 		check("  socket", s1 >= 0, 1);
 		check("  connect MV_ENETDOWN", mv_net_connect(s1, LOCAL, port_echo), MV_ENETDOWN);
@@ -154,6 +176,10 @@ int32_t k_init_task(void *arg)
 	check("  its address", (long)st.ip[MV_NET_ESP8266], (long)MV_NET_IP(192, 168, 1, 114));
 	check("  921600 (AT+UART_CUR, flow control)", (long)st.speed, 921600);
 	check("  no links", (long)st.links, 0);
+	int64_t tm = 0;                         /* Н1.3: the module's SNTP (the emulator: the PC's time 1 s after its CFG) */
+	check("time (AT+CIPSNTPTIME?)", mv_net_time(&tm), 0);
+	check("  = the PC's (60 s)", now > 0 && tm - now > -60 && tm - now < 60, 1);
+	check("  no pointer: MV_EFAULT", mv_net_time(0), MV_EFAULT);
 	uint32_t ip = 0;
 	check("resolve 1.2.3.4 (no module)", mv_net_resolve("1.2.3.4", &ip), 0);
 	check("  the address", (long)ip, (long)MV_NET_IP(1, 2, 3, 4));

@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
 CHECK_J ?= 1
 check: all $(EMU)
@@ -1169,6 +1169,61 @@ n1sock: $(N1S)/n1sock.mvx $(N1S)/disk.img $(EMU) $(N1SS)/run.sh $(N1SS)/servers.
 	@$(N1SS)/run.sh $(N1S) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(N1S)/sockmain.o $(N1S)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: n1sock
+# Н1.3: the library tls (id 15, pack tls.lib): os/tls/tls.c + BearSSL (third_party, unchanged; MUL15 = mulu.w in a
+# copy of inner.h, os/tls/mkinner.sh). No system RNG, no system time: tls seeds and sets them.
+BSSL := third_party/bearssl-7bea48e
+BSSLB := $(ROOT)/build/bearssl
+BSSLSRC := $(wildcard $(BSSL)/src/*/*.c)
+BSSLOBJ := $(patsubst $(BSSL)/src/%.c,$(BSSLB)/o/%.o,$(BSSLSRC))
+BSSLFLAGS := $(OSCFLAGS) -O2 -w -I$(BSSLB)/inc -I$(BSSL)/inc -I$(BSSL)/src -DBR_LOMUL=1 -DBR_USE_URANDOM=0 \
+	-DBR_USE_GETENTROPY=0 -DBR_USE_UNIX_TIME=0 -DBR_USE_WIN32_RAND=0 -DBR_USE_WIN32_TIME=0 -DBR_RDRAND=0
+$(BSSLB)/inc/inner.h: $(BSSL)/src/inner.h os/tls/mkinner.sh
+	@mkdir -p $(BSSLB)/inc
+	os/tls/mkinner.sh $< $@
+$(BSSLB)/o/%.o: $(BSSL)/src/%.c $(BSSLB)/inc/inner.h
+	@mkdir -p $(dir $@)
+	@$(CC) $(BSSLFLAGS) -c -o $@ $<
+$(BSSLB)/libbearssl.a: $(BSSLOBJ)
+	@rm -f $@
+	$(CROSS)ar rcs $@ $^
+N1T := $(ROOT)/build/n1tlsc
+$(N1T)/tab/tls.imp: os/lib/tls.def tools/mklib.py
+	@mkdir -p $(N1T)/tab
+	@python3 tools/mklib.py $< $(N1T)/tab >/dev/null
+TLS_C ?= os/tls/tls.c   # tests/n1tlsc/run.sh: a mutant's copy (with N1T in a temporary directory)
+$(N1T)/tls.o: $(TLS_C) os/include/os/tls_types.h $(N1T)/tab/tls.imp $(KB)/exec.h $(KB)/dos.h $(KB)/net.h
+	$(CC) $(OSCFLAGS) -O2 $(if $(filter os/tls/tls.c,$(TLS_C)),-Werror,-w) -Wno-missing-field-initializers -Ios/include -I$(KB) -I$(N1T)/tab -I$(BSSL)/inc -c -o $@ $<
+# no writable data (one copy for every process), then the library
+$(N1T)/tlslib.mvx: $(N1T)/tls.o $(BSSLB)/libbearssl.a $(N1T)/tab/tls.imp $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
+	$(CC) $(ARCH) -Ios/include -c -o $(N1T)/tls_table.o $(N1T)/tab/tls_table.S
+	$(O2LD) -e 0 -o $(N1T)/tlslib.elf $(N1T)/tls_table.o $(N1T)/tls.o $(BSSLB)/libbearssl.a $(O2)/c_imports.ld $(KB)/exec_imports.ld $(KB)/dos_imports.ld $(KB)/net_imports.ld
+	@$(CROSS)size -A $(N1T)/tlslib.elf | awk '$$1 ~ /^\.(data|bss|sdata|sbss)/ && $$2 > 0 { print "tls: writable data in " $$1 ": " $$2 " bytes"; bad = 1 } END { exit bad }'
+	python3 tools/mkmvx2.py $(N1T)/tlslib.elf $@ --lib 15 --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/net.imp --name tls --cross $(CROSS) >/dev/null
+tlslib: $(N1T)/tlslib.mvx
+.PHONY: tlslib
+# Н1.3 n1tlsc: tls against TLS servers on the PC (tests/n1tlsc): the pack c + tls, the program tlsprog, the image
+N1TS := tests/n1tlsc
+$(N1T)/pack.pak: $(O2)/c.mvx $(N1T)/tlslib.mvx tools/mkpack.py
+	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx tls.lib=$(N1T)/tlslib.mvx >/dev/null
+$(N1T)/tlsprog.mvx: $(N1TS)/tlsprog.c $(OP)/crt0.o $(O2)/c.imp $(N1T)/tab/tls.imp $(KB)/net.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(N1T)/tab -c -o $(N1T)/tlsprog.o $<
+	$(O2LD) -o $(N1T)/tlsprog.elf $(OP)/crt0.o $(N1T)/tlsprog.o $(OPIMP) $(KB)/net_imports.ld $(N1T)/tab/tls_imports.ld
+	python3 tools/mkmvx2.py $(N1T)/tlsprog.elf $@ --name tlsprog --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/net.imp --imp $(N1T)/tab/tls.imp >/dev/null
+$(N1T)/disk.img: $(N1TS)/mkimg.sh $(N1T)/tlsprog.mvx tools/mkta.py $(wildcard $(N1TS)/certs/*.pem)
+	$(N1TS)/mkimg.sh $@ $(N1T)/tlsprog.mvx
+$(N1T)/n1tlsc.mvx: $(N1TS)/tlsmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(DOSHDR) $(KB)/net.h ld/mvx.ld
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(N1T)/tlsmain.o $(N1TS)/tlsmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(N1T)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(N1T)/n1tlsc.elf $(KOBJ) $(N1T)/tlsmain.o $(N1T)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(N1T)/n1tlsc.elf $@ --cross $(CROSS) >/dev/null
+n1tlsc: $(N1T)/n1tlsc.mvx $(N1T)/disk.img $(EMU) $(N1TS)/run.sh $(N1TS)/tlsserv.py $(N1TS)/tacheck.py tools/mkta.py $(wildcard os/tls/certs/*.pem os/tls/certs/le/*.pem) $(BSSL)/SHA256SUMS
+	@$(N1TS)/run.sh $(N1T) $(EMU) "$(MAKE)"
+.PHONY: n1tlsc
+# Н1.3 board: tlscheck.mvx (tests/n1board) for /System/Bin of the o6demo image (tests/n1board/mk_n1_img.sh)
+$(N1T)/tlscheck.mvx: tests/n1board/tlscheck.c $(OP)/crt0.o $(O2)/c.imp $(N1T)/tab/tls.imp $(KB)/net.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(N1T)/tab -c -o $(N1T)/tlscheck.o $<
+	$(O2LD) -o $(N1T)/tlscheck.elf $(OP)/crt0.o $(N1T)/tlscheck.o $(OPIMP) $(KB)/net_imports.ld $(N1T)/tab/tls_imports.ld
+	python3 tools/mkmvx2.py $(N1T)/tlscheck.elf $@ --name tlscheck --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/net.imp --imp $(N1T)/tab/tls.imp >/dev/null
 o3fs: $(O3)/o3fs.mvx $(O3)/disk.img $(EMU)
 	@chmod +x tests/o3fs/run.sh
 	@tests/o3fs/run.sh $(O3) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
@@ -1819,10 +1874,18 @@ o6dock: $(O4)/o6dock.mvx $(O4)/o6dock.img $(EMU) $(O6DS)/dockcheck.py $(O6MS)/me
 		"$(KOBJ) $(O4)/dockmain.o $(O4)/dockblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/o6dock.img
 .PHONY: o6dock
 # О6.1 o6demo: the desktop to use on the board (no checks); tests/o6demo/mk_o6_img.sh makes the SD image
-$(ROOT)/build/o6board/o6demo.mvx: tests/o6demo/demomain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
+# Н1.3: its pack = c, lua and tls; /System/Certs/roots.ta (Mozilla's roots of 2026-12-03 + the Let's Encrypt
+# intermediates; built = that date: a clock before it is not set)
+$(ROOT)/build/o6board/pack.pak: $(O2)/c.mvx $(O5L)/lualib.mvx $(N1T)/tlslib.mvx tools/mkpack.py
+	@mkdir -p $(ROOT)/build/o6board
+	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx lua.lib=$(O5L)/lualib.mvx tls.lib=$(N1T)/tlslib.mvx >/dev/null
+$(ROOT)/build/o6board/roots.ta: tools/mkta.py $(wildcard os/tls/certs/*.pem os/tls/certs/le/*.pem)
+	@mkdir -p $(ROOT)/build/o6board
+	python3 tools/mkta.py $@ --time 1796256000 $(wildcard os/tls/certs/*.pem) $(wildcard os/tls/certs/le/*.pem)
+$(ROOT)/build/o6board/o6demo.mvx: tests/o6demo/demomain.c $(O3S)/blobs.S $(ROOT)/build/o6board/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
 	@mkdir -p $(ROOT)/build/o6board
 	$(CC) $(KCFLAGS) -Ios/exec -c -o $(ROOT)/build/o6board/demomain.o tests/o6demo/demomain.c
-	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(ROOT)/build/o6board/demoblobs.o $(O3S)/blobs.S
+	$(CC) $(ARCH) -DO2_PACK='"$(ROOT)/build/o6board/pack.pak"' -c -o $(ROOT)/build/o6board/demoblobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(ROOT)/build/o6board/o6demo.elf $(KOBJ) $(ROOT)/build/o6board/demomain.o $(ROOT)/build/o6board/demoblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(ROOT)/build/o6board/o6demo.elf $@ --cross $(CROSS) >/dev/null
 # О6.1 o6clock: the RTC empty after a reset for a while (tests/o6clock)

@@ -20,13 +20,14 @@
 # Б1.7: /Programs/Screenshot.mvx «Снимок экрана» (PrtSc / Alt+PrtSc / Shift+PrtSc start it).
 # Б1.8: /Programs/Mines.mvx «Сапёр», /Programs/Solitaire.mvx «Косынка» + /System/Games/cards.deck, /Programs/Fifteen.mvx «Пятнашки».
 # Б1.9: the games in /Programs/Games (the sign's submenu «Игры»); the Dock + Блокнот, Монитор.
+# Н1.3: /System/Certs/roots.ta (the roots of lib tls; tls.lib is in o6demo's pack).
 # -> build/o6board/
 set -e
 SDK=$(cd "$(dirname "$0")/../.." && pwd)
 B=$(cd "$SDK/../build" && pwd)
 OUT=$B/o6board
 EMU=$SDK/../src/emu/build/malvina-emu
-make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" "$B/sdk/o4/settings.mvx" "$B/sdk/o4/view.mvx" "$B/sdk/o4/play.mvx" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" "$B/o5term/commander.mvx" "$B/sdk/o4/calc.mvx" "$B/sdk/o4/notepad.mvx" "$B/sdk/o4/clock.mvx" "$B/sdk/o4/paint.mvx" "$B/sdk/o4/monitor.mvx" "$B/sdk/o4/charmap.mvx" "$B/sdk/o4/screenshot.mvx" "$B/sdk/o4/mines.mvx" "$B/sdk/o4/cards.mvx" "$B/sdk/o4/cards.deck" "$B/sdk/o4/fifteen.mvx" >/dev/null
+make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" "$B/sdk/o4/settings.mvx" "$B/sdk/o4/view.mvx" "$B/sdk/o4/play.mvx" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" "$B/o5term/commander.mvx" "$B/sdk/o4/calc.mvx" "$B/sdk/o4/notepad.mvx" "$B/sdk/o4/clock.mvx" "$B/sdk/o4/paint.mvx" "$B/sdk/o4/monitor.mvx" "$B/sdk/o4/charmap.mvx" "$B/sdk/o4/screenshot.mvx" "$B/sdk/o4/mines.mvx" "$B/sdk/o4/cards.mvx" "$B/sdk/o4/cards.deck" "$B/sdk/o4/fifteen.mvx" "$B/o6board/roots.ta" >/dev/null
 export MTOOLS_SKIP_CHECK=1
 img=$OUT/malvina_o6demo.img
 rm -f -- "$img"
@@ -61,6 +62,8 @@ mcopy -i "$img" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" ::System/Bin/  # О9.7 mc an
 mcopy -i "$img" "$SDK/os/locale/keymaps/UA.kmap" ::System/Keymaps/   # О6.3 (RU: in o5term's disk)
 mcopy -i "$img" "$SDK/os/pics/Boot.mvp" ::System/Boot.mvp           # О8: the boot screen (the boot ROM, then wm)
 mcopy -i "$img" "$SDK/os/pics/Wallpaper.mvp" ::System/Wallpaper.mvp # О8: the desktop's wallpaper
+mmd -i "$img" ::System/Certs
+mcopy -i "$img" "$B/o6board/roots.ta" ::System/Certs/roots.ta   # Н1.3: the roots of lib tls
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
 mkdir -p "$T/d/Documents/Папка/Внутри"

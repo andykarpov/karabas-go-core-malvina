@@ -58,6 +58,8 @@ typedef int32_t mv_err_t;               /* >= 0 ok, < 0 MV_E* */
 #define MV_EINPROGRESS -119             /* a connect goes on (MV_O_NONBLOCK): mv_poll MV_POLL_OUT, then mv_net_error */
 #define MV_EALREADY -120                /* a connect goes on already */
 #define MV_EISCONN  -127                /* connected already */
+/* Н1.3: TLS (lib tls) */
+#define MV_EPROTO   -71                 /* TLS failed: mv_tls_info says why */
 #define MV_ENOTCONN -128                /* not connected */
 #define MV_ENOTSOCK -108                /* not a socket */
 

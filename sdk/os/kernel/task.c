@@ -243,6 +243,12 @@ void k_irq(uint32_t level)
 	uint32_t t0 = SYS_US;
 	uint16_t st = SYS_IRQ_STAT & SYS_IRQ_MASK;
 	SYS_IRQ_STAT = st;
+	{                                       /* Н1.3: the entropy pool: the time of this interrupt (its jitter: Wi-Fi
+	                                         * bytes, keys, the mouse, the disk), the sources; one word a time */
+		struct k_pub *p = K_PUB;
+		uint32_t i = p->pool_n++ & 7, x = p->pool[i];
+		p->pool[i] = ((x << 7 | x >> 25) ^ t0 ^ (uint32_t)st << 16) + p->pool[(i + 5) & 7];
+	}
 	if (st & IRQ_TIMER) tick();
 	k_driver_irq(st);                       /* drivers (О3+): input, disk, VBL, blitter, sound */
 	K_PUB->irqs++;
