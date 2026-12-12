@@ -109,7 +109,12 @@ always @(posedge clk) begin
 end
 
 // ------------------------------------------------------------------ TX FIFO + UART TX
+// Н1.2: the FIFO in block RAM (was LUTRAM: 64 of them; Mini G is 96 % full): its read port reads the head a
+// clock late - enough, a byte goes out in 10 x DIV >= 80 clocks; a byte written at the head (into an empty FIFO)
+// waits a clock: the read of that clock was of the old one.
 reg   [7:0] txm [0:255];
+reg   [7:0] tx_rd;                             // txm[tx_head]
+reg         tx_wh;                             // the last clock wrote at the head: tx_rd is old
 reg   [7:0] tx_head, tx_tail;
 reg   [8:0] tx_q;                              // bytes in the FIFO (not the one going out)
 reg         tx_busy;
@@ -120,8 +125,12 @@ wire  [8:0] tx_cnt = tx_q + {8'd0, tx_busy};
 wire        tx_push = reg_we && reg_a == 4'd0 && tx_cnt != 9'd256;   // 256 with the byte going out
 wire        tx_clr = reg_we && reg_a == 4'd5 && reg_d[1];
 wire        tx_end = tx_busy && tx_t <= 16'd1 && tx_n == 4'd9;   // the last clock of the stop bit
-wire        tx_take = (!tx_busy || tx_end) && tx_q != 9'd0 && !tx_clr;   // bytes back to back: 10 x DIV
-always @(posedge clk) if (tx_push) txm[tx_tail] <= reg_d[7:0];
+wire        tx_take = (!tx_busy || tx_end) && tx_q != 9'd0 && !tx_clr && !tx_wh;   // back to back: 10 x DIV
+always @(posedge clk) begin
+	if (tx_push) txm[tx_tail] <= reg_d[7:0];
+	tx_rd <= txm[tx_head];
+end
+always @(posedge clk) tx_wh <= tx_push && tx_tail == tx_head;
 always @(posedge clk) begin
 	if (rst) begin
 		tx_head <= 8'd0; tx_tail <= 8'd0; tx_q <= 9'd0; tx_busy <= 1'b0; uart_tx <= 1'b1;
@@ -134,7 +143,7 @@ always @(posedge clk) begin
 			tx_q <= tx_q + (tx_push ? 9'd1 : 9'd0) - (tx_take ? 9'd1 : 9'd0);
 		end
 		if (tx_take) begin
-			tx_busy <= 1'b1; tx_sh <= {1'b1, txm[tx_head]};
+			tx_busy <= 1'b1; tx_sh <= {1'b1, tx_rd};
 			uart_tx <= 1'b0; tx_t <= div; tx_n <= 4'd0;
 		end else if (tx_busy) begin
 			if (tx_t > 16'd1) tx_t <= tx_t - 16'd1;

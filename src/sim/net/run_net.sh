@@ -31,6 +31,8 @@ MUT=(
 	"s/assign spi_wait = sp_busy || sp_go || sp_busy_d;/assign spi_wait = sp_busy;/"
 	"s/reg_d < 16'd8 ? 16'd8 : reg_d/reg_d/"
 	"s/sp_n <= sp16 ? 5'd16 : 5'd8;/sp_n <= 5'd8;/"
+	"s/ \&\& !tx_clr \&\& !tx_wh;/ \&\& !tx_clr;/"
+	"s/tx_wh <= tx_push \&\& tx_tail == tx_head;/tx_wh <= 1'b0;/"
 )
 n=0; bad=0
 for m in "${MUT[@]}"; do
