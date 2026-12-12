@@ -7,7 +7,7 @@ set -e
 mkdir -p "$1"; B=$(cd "$1" && pwd)
 HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=$HERE/../../apps/cmd
-PROGS="echo cat head wc ls mkdir rm cp mv grep find tail more touch rmdir pwd basename dirname sleep true false sort uniq cut tr tee seq env which xargs du cmp diff hexdump"
+PROGS="echo cat head wc ls mkdir rm cp mv grep find tail more less touch rmdir pwd basename dirname sleep true false sort uniq cut tr tee seq env which xargs du cmp diff hexdump"
 CC="cc -std=c99 -D_DEFAULT_SOURCE -O1 -Wall -Wextra -Werror"
 build() {   # source dir, out dir
 	mkdir -p "$2"

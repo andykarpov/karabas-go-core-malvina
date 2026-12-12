@@ -7,3 +7,77 @@
 3 следующий:
 # Not found:
 4 Не найдено:
+# column %d
+20 столбец %d
+# file %d of %d
+21 файл %d из %d
+# empty
+22 пусто
+# lines %ld–%ld
+23 строки %ld–%ld
+# \sof %ld
+24 \sиз %ld
+# out of memory: the rest not read
+25 мало памяти: остальное не прочитано
+# Waiting for new lines… Ctrl+C — stop
+26 Жду новых строк… Ctrl+C — стоп
+# No previous search
+27 Поиска ещё не было
+# Not found: «%s»
+28 Не найдено: «%s»
+# found: %ld
+29 найдено: %ld
+# line numbers: on
+30 номера строк: вкл
+# line numbers: off
+31 номера строк: выкл
+# long lines: cut
+32 длинные строки: режутся
+# long lines: wrapped
+33 длинные строки: переносятся
+# -N or -S
+34 -N или -S
+# No next file
+35 Это последний файл
+# No previous file
+36 Это первый файл
+# %s · lines: %ld · bytes: %lu · %d %%
+37 %s · строк: %ld · байт: %lu · %d %%
+# less — keys
+40 less — клавиши
+# a page forward          b PgUp      a page back
+41 страница вперёд         b PgUp      страница назад
+# a line forward          k ↑         a line back
+42 строка вперёд           k ↑         строка назад
+# half a page forward     u           half a page back
+43 полстраницы вперёд      u           полстраницы назад
+# the start               G End >     the end
+44 начало                  G End >     конец
+# search forward          ?text       search back
+45 искать вперёд           ?текст      искать назад
+# the next one            N           the previous one
+46 следующее               N           предыдущее
+# no highlighting
+47 убрать подсветку
+# line numbers on / off   -S          long lines cut
+48 номера строк вкл / выкл -S          резать длинные строки
+# sideways half a screen (with -S)
+49 вбок на полэкрана (при -S)
+# wait for new lines (as tail -f), Ctrl+C — stop
+50 ждать новых строк (как tail -f), Ctrl+C — стоп
+# the name, lines, bytes, %
+51 имя, строки, байты, %
+# the next / previous file
+52 следующий / предыдущий файл
+# this help               q Q Ctrl+C  out
+53 эта справка             q Q Ctrl+C  выход
+# The search ignores case (Latin, Cyrillic) unless the text has a capital.
+54 Поиск без регистра (латиница, кириллица); буквы в нём заглавные — с регистром.
+# less FILE...   less < file   ls -l | less   less -N -S FILE
+55 less ФАЙЛ...   less < файл   ls -l | less   less -N -S ФАЙЛ
+# Help — q back
+56 Справка — q назад
+# Space f PgDn
+57 пробел f PgDn
+# /text
+58 /текст

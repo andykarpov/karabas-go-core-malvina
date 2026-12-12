@@ -108,6 +108,10 @@ t "tail -f"                 'seq 3 > tf; ($C/tail -n 1 -f tf & p=$!; sleep 0.5; 
 t "tail -f cut shorter"     'seq 3 > tg; ($C/tail -n 1 -f tg & p=$!; sleep 0.5; echo x > tg; sleep 0.6; kill $p) 2>&1' $'3\ntail: tg: file truncated\nx'
 t "more not a terminal"     '$C/more d/f.txt nn.txt | cat; echo; echo z | $C/more | cat' $'one\ntwo\nthree\nno newline\nz'
 t "more a missing file"     '$C/more nope d/sub/g.txt | cat'   $'more: nope: no such file or directory\nx'
+# Б3: less, not a terminal: as cat
+t "less not a terminal"     '$C/less -N d/f.txt nn.txt | cat; echo; echo z | $C/less -S | cat' $'one\ntwo\nthree\nno newline\nz'
+t "less a missing file, dir" '$C/less nope d d/sub/g.txt | cat'  $'less: nope: no such file or directory\nless: d: is a directory\nx'
+t "less bad option"         '$C/less -x f'                     $'less: -x: bad option\nusage: less [-N] [-S] [FILE...]' 2
 t "touch makes, keeps"      '$C/touch new.txt && $C/ls new.txt && $C/cat new.txt; $C/touch -c none.txt; $C/ls none.txt' $'new.txt\nls: none.txt: no such file or directory' 1
 t "touch: the time now"     '$C/touch d/f.txt && [ $(( $(date +%s) - $(stat -c %Y d/f.txt) )) -lt 5 ] && echo yes' 'yes'
 t "touch: the text kept"    '$C/touch d/f.txt && $C/cat d/f.txt' $'one\ntwo\nthree'
