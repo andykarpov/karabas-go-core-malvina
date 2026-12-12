@@ -3,6 +3,8 @@
  *   malvina-emu --rom boot.bin [--disk img] [--frames N] [--mhz F] [--shot N:file.png]...
  *               [--script file] [--stats] [--quiet] [--wav out.wav] [--midi out.txt]
  * --wav      the SND output (48 kHz stereo 16 bit, after VOL); --midi  the MIDI bytes sent, one hex per line
+ * --esp-log file   the AT lines sent to the ESP8266 (net.c, esp8266.c); --esp-net SSID  the network in its flash
+ *            ("" = none; default simnet): joined after a reset; its links are sockets of this PC
  *
  * --mhz      68000-equivalent clock: Musashi counts 68000 cycles; TG68K on the SRAM (2 clocks per
  *            word) does a 68000 cycle budget about 2.1x faster per clock (docs/PLAN.md Ф0.2), so
@@ -45,6 +47,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "malvina.h"
+#include "net.h"
 #include "gdb.h"
 #ifdef WITH_SDL
 #include "win.h"
@@ -201,6 +204,8 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--blk-cut") && v) { M->blk_cut = atol(v); i++; }
 		else if (!strcmp(a, "--wav") && v) { wav = v; i++; }
 		else if (!strcmp(a, "--midi") && v) { midi = v; i++; }
+		else if (!strcmp(a, "--esp-log") && v) { FILE *f = fopen(v, "w"); if (!f) { perror(v); return 1; } esp_set_log(f); i++; }
+		else if (!strcmp(a, "--esp-net") && v) { esp_set_net(v); i++; }
 		else if (!strcmp(a, "--load") && v) { prog = v; i++; }
 		else if (!strcmp(a, "--prof") && v) { prof = v; i++; }
 		else if (!strcmp(a, "--prof-cycles") && v) { prof = v; prof_cyc = 1; i++; }

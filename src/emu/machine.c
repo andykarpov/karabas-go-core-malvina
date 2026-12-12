@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "malvina.h"
+#include "net.h"
 #include "musashi/m68k.h"
 
 extern int m68ki_remaining_cycles;   /* musashi/m68kcpu.c: VRAM wait cycles are taken from the slice */
@@ -17,6 +18,7 @@ void machine_reset(void)
 	M->irq_stat = M->irq_mask = 0;
 	M->timer_us = 0;
 	snd_model_reset(&M->snd);
+	net_reset();
 	M->snd.mem = M->sram; M->snd.mem_size = SRAM_SIZE;
 	M->midi_head = M->midi_count = 0;
 	M->kbd_head = M->kbd_count = 0;
@@ -69,6 +71,7 @@ void machine_poll_events(void)
 		M->blk_status &= ~1;
 		raise(IRQ_BLK);
 	}
+	if (net_update(now)) raise(IRQ_NET);
 	if (M->blit_busy && now >= (double)M->blit_done_us) {
 		M->blit_busy = 0;
 		raise(IRQ_BLIT);
@@ -232,6 +235,9 @@ static uint16_t io_read(uint32_t a)
 		return 0;                           /* write-only registers */
 	case 0xE04000:
 		return off < 0x200 ? rtc_read(off >> 1) : 0xFFFF;
+	case 0xE05000:
+		if (net_update(machine_now_us())) raise(IRQ_NET);
+		return off < 0x20 ? net_read(off) : 0;
 	case 0xE02000:
 		switch (off) {
 		case 0x00: return (uint16_t)(M->blk_lba >> 16);
@@ -311,7 +317,7 @@ static void io_write(uint32_t a, uint16_t v)
 		switch (off) {
 		case 0x04: M->ctrl = v & 1; break;
 		case 0x08: M->irq_stat &= ~v; machine_update_irq(); break;
-		case 0x0A: M->irq_mask = v & 0x3F; machine_update_irq(); break;
+		case 0x0A: M->irq_mask = v & 0x7F; machine_update_irq(); break;
 		case 0x0C: M->timer_hi = v; break;             /* takes effect with the low word */
 		case 0x0E:
 			M->timer_us = (uint32_t)M->timer_hi << 16 | v;
@@ -351,6 +357,10 @@ static void io_write(uint32_t a, uint16_t v)
 		break;
 	case 0xE04000:
 		if (off < 0x200) M->rtc[off >> 1] = (uint8_t)v;
+		break;
+	case 0xE05000:
+		if (off < 0x20) net_write(off, v);
+		if (net_update(machine_now_us())) raise(IRQ_NET);
 		break;
 	case 0xE02000:
 		switch (off) {

@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
 CHECK_J ?= 1
 check: all $(EMU)
@@ -908,6 +908,10 @@ o5vt:
 b3less:
 	@tests/b3less/run.sh $(ROOT)/build/b3less
 .PHONY: b3less
+# Н1.1 n1net: the NET registers against the ESP8266 model of the emulator (no OS: AT, 921600, Wi-Fi, a TCP echo link)
+n1net: $(EMU)
+	@tests/n1net/run.sh $(ROOT)/build/n1net
+.PHONY: n1net
 O5M := $(ROOT)/build/o5term
 O5L := $(ROOT)/build/o5lua
 O5S := $(ROOT)/build/o5sh
