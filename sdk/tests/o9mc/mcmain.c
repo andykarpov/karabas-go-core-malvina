@@ -512,6 +512,55 @@ int32_t k_init_task(void *arg)
 	mv_sleep_us(100000);
 	check("  nothing left", in_use(), 0);
 
+	/* 11a. Б3 less on the terminal (b3-less.png L1-L6): 60 lines (line 10 long, 12 a tab, 45 and 50 Malvina), a page,
+	 * / malvina (both highlighted), -N -S and Right, h, F with lines appended here, Ctrl+C, q: the shell's screen */
+	f = mv_open("/ram/less.txt", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0);
+	for (int i = 1; i <= 60; i++) {
+		char ln[200];
+		int n = i == 45 ? snprintf(ln, sizeof ln, "Строка 45: здесь слово Malvina\n")
+		      : i == 50 ? snprintf(ln, sizeof ln, "Строка 50: и снова malvina\n")
+		      : i == 10 ? snprintf(ln, sizeof ln, "Строка 10: длинная строка, она не помещается в ширину терминала и переносится на следующую\n")
+		      : i == 12 ? snprintf(ln, sizeof ln, "Строка 12:\tтабуляция\n")
+		      : snprintf(ln, sizeof ln, "Строка %d \xE2\x80\x94 пример текста для less\n", i);
+		mv_write(f, ln, (uint32_t)n);
+	}
+	mv_close(f);
+	t = term_of("/disk/System/Bin/sh.mvx", 0, 0);
+	mv_sleep_us(1500000);
+	type("echo before; less /ram/less.txt\n");
+	mv_sleep_us(1000000);
+	shot("m35");                                            /* L1: the page, the status */
+	type("/malvina\n");
+	mv_sleep_us(500000);
+	shot("m36");                                            /* L2: found 2, highlighted */
+	type("g-N-S");
+	mv_sleep_us(300000);
+	shot("m37");                                            /* L3: numbers, line 10 cut, ">" (Right: tests/b3less) */
+	type("h");
+	mv_sleep_us(300000);
+	shot("m38");                                            /* L5: the help */
+	type("q-N-SF");
+	mv_sleep_us(600000);
+	f = mv_open("/ram/less.txt", MV_O_WRONLY | MV_O_APPEND, 0);   /* less does not keep it open: FAT would refuse */
+	check("less F: the file can be written", f >= 0, 1);
+	if (f >= 0) { mv_write(f, "STAT 61 2 41 0 430 43\nSTAT 62 2 45 0 437 42\n", 44); mv_close(f); }
+	mv_sleep_us(1000000);
+	shot("m39");                                            /* L4: waiting, the new lines at the bottom */
+	keys("EMU KEYS 224 6 6u 224u\n");                      /* Ctrl+C: browsing again */
+	type("q");
+	mv_sleep_us(500000);
+	type("echo after $?\n");
+	mv_sleep_us(600000);
+	shot("m40");                                            /* L6: the shell's screen as it was */
+	type("less -N /ram/less.txt | tail -n 1 > /ram/l.txt\n");   /* not a terminal: as cat */
+	mv_sleep_us(1500000);
+	check_s("less not a terminal: as cat", slurp("/ram/l.txt"), "STAT 62 2 45 0 437 42\n");
+	type("exit\n");
+	check("  exit", ends(t, 3000000), 0);
+	mv_unlink("/ram/less.txt");
+	mv_sleep_us(100000);
+	check("  nothing left", in_use(), 0);
+
 	/* 12. О9.7 «Commander» (/disk/Programs on the board): the terminal built with TERM_MC runs mc by itself;
 	 * its command line works, F10 closes it all */
 	{
