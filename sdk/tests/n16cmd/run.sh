@@ -14,9 +14,9 @@ trap '[ -n "$SRV" ] && kill "$SRV" 2>/dev/null; rm -r -- "${T:?}"' EXIT
 python3 -u "$HERE/servers.py" > "$T/ports" &
 SRV=$!
 for i in $(seq 100); do [ -s "$T/ports" ] && break; sleep 0.05; done
-read -r _ PH PS PG PL PU < "$T/ports"
+read -r _ PH PS PG PL PU PT < "$T/ports"
 PN=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')   # nobody listens
-printf '%s %s %s %s %s %s\n' "$PH" "$PS" "$PG" "$PL" "$PU" "$PN" > "$T/ports.txt"
+printf '%s %s %s %s %s %s %s\n' "$PH" "$PS" "$PG" "$PL" "$PU" "$PN" "$PT" > "$T/ports.txt"
 export MTOOLS_SKIP_CHECK=1 TZ=UTC
 
 passes() {   # $1 = build dir, $2 = mode: "N16CMD <mode> END 0 WRONG", the kernel halts, no panic
@@ -60,6 +60,7 @@ mutant() {   # $1 = what, $2 = the command's source (apps/cmd), $3 = sed script,
 mutant "ping: no wait between pings"            ping.c     's/(el = mv_time_us() - t0) < 1000000/(el = mv_time_us() - t0) < 1/' esp
 mutant "ping: Ctrl+C not seen in the sleep"      ping.c     's/== MV_EINTR || cmd_break()) stop = 1/== 12345) stop = 1/' esp
 mutant "host: not found = generic error"         host.c     's/if (r == MV_EHOSTUNREACH) errs/if (0) errs/' esp
+mutant "host: a DNS timeout said as an error"   host.c     's/else if (r == MV_ETIMEDOUT) errs/else if (0) errs/' esp
 mutant "ifconfig: zifi bit"                      ifconfig.c 's/s.modules >> m \& 1/s.modules \& 1/' none
 mutant "wget: redirects not followed"            wget.c     's/code >= 300 \&\& code < 400 \&\& loc\[0\]/0/' esp
 mutant "wget: no redirect limit"                 wget.c     's/hop >= REDIRECTS/hop >= 50/' esp
@@ -73,4 +74,10 @@ mutant "nc: stdin end stops reading"             nc.c       's/if (!k) { in = 0;
 mutant "nc: UDP waits forever"                   nc.c       's/!in \&\& udp ? 1000 : -1/-1/' esp
 mutant "date -n: zone not added"                 date.c     's/t + (local ? c.tz : 0)/t/' esp
 mutant "date -n: zone in UTC too"                date.c     's/int local = c.rtc != MV_RTC_UTC;/int local = 1;/' esp
+mutant "telnet: TTYPE not VT100"                telnet.c   's/0, .V., .T., .1., .0., .0., IAC, SE/0, '"'"'V'"'"', '"'"'T'"'"', '"'"'5'"'"', '"'"'2'"'"', '"'"'0'"'"', IAC, SE/' esp
+mutant "telnet: IAC IAC dropped"                telnet.c   's/if (c == IAC) { outc((char)IAC); st = 0; }/if (c == IAC) { st = 0; }/' esp
+mutant "telnet: 0xFF typed not doubled"         telnet.c   's/if (c == IAC) { o\[n++\] = IAC; o\[n++\] = IAC; }/if (c == IAC) o[n++] = IAC;/' esp
+mutant "telnet: no NAWS"                        telnet.c   's/opt(WILL, c); } naws(); }/opt(WILL, c); } }/' esp
+mutant "telnet: Ctrl+] q ignored"               telnet.c   "s/if (c == 'q' || c == 'Q')/if (0)/" esp
+mutant "telnet: the server's echo refused"      telnet.c   's/if (!remote_echo) { remote_echo = 1; opt(DO, c); }/opt(DONT, c);/' esp
 echo "n16cmd: $n mutations caught"

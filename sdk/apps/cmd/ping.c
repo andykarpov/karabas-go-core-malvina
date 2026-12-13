@@ -30,6 +30,8 @@ int main(int argc, char **argv)
 	const char *host = argv[i];
 	uint32_t ip;
 	int32_t r = mv_net_resolve(host, &ip);
+	if (r == MV_EHOSTUNREACH) return errs(host, "not found");
+	if (r == MV_ETIMEDOUT) return errs(host, "not found (no answer from the DNS)");
 	if (r < 0) return err(host, (int)-r);
 	char a[16];
 	ipstr(a, sizeof a, ip);

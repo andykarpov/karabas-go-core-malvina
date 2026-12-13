@@ -88,6 +88,8 @@ static struct {
 	uint32_t limit_us;
 	uint16_t send_n, sent;
 	uint8_t timeouts;
+	uint8_t drain;                  /* Н1.6: a command timed out, the module still on it: its OK / ERROR awaited */
+	uint64_t drain_until;
 	/* to the module */
 	uint8_t tx[CHUNK + 96];
 	uint16_t tx_n, tx_pos;
@@ -343,7 +345,10 @@ static void on_line(const char *s)
 	if (seq(s, "DNS Fail")) { N.fail = MV_EHOSTUNREACH; return; }
 	if (seq(s, "no ip")) { N.fail = MV_ENETDOWN; return; }
 	if (seq(s, "link is not valid")) { N.fail = MV_ECONNRESET; return; }
-	if (N.cmd == C_NONE) return;
+	if (N.cmd == C_NONE) {
+		if (N.drain && (seq(s, "OK") || seq(s, "ERROR") || seq(s, "FAIL"))) N.drain = 0;   /* the timed-out one ended */
+		return;
+	}
 	if (seq(s, "OK")) {
 		if (N.cmd == C_SEND) return;        /* SEND OK ends it */
 		N.done = 1; N.ok = 1;
@@ -516,6 +521,7 @@ static void progress(void)
 	if (!N.done && mv_time_us() - N.t0 > N.limit_us) {
 		N.done = 1; N.ok = 0; N.fail = MV_ETIMEDOUT;
 		if (N.cmd == C_SEND && !N.sent) tx_s("\r\n");
+		if (N.cmd == C_REQ) { N.drain = 1; N.drain_until = mv_time_us() + 20000000; }   /* a late DNS Fail / ERROR: not the next one's */
 		if (++N.timeouts >= 3) N.up_again = 1;   /* the module went silent: find it again */
 	}
 	if (N.done && !N.raw_left) finish();
@@ -678,6 +684,7 @@ static void module_up(int quiet)
 {
 	N.probing = !quiet;
 	N.present = 0;
+	N.drain = 0;
 	N.joined = 0;
 	N.ip = 0;
 	N.ssid[0] = 0;
@@ -1128,7 +1135,8 @@ static int32_t task_main(void *arg)
 		tx_push();
 		rx_drain();
 		progress();
-		if (N.cmd == C_NONE && N.present) schedule();
+		if (N.drain && mv_time_us() > N.drain_until) N.drain = 0;
+		if (N.cmd == C_NONE && N.present && !N.drain) schedule();
 		if (!N.present) {                   /* no module: the requests fail, the sockets that were go */
 			mv_forbid();
 			for (int i = 0; i < NREQ; i++) if (reqs[i].state == Q_QUEUED && reqs[i].mod == MV_NET_ESP8266) req_end(&reqs[i], reqs[i].op == R_SCAN || reqs[i].op == R_JOIN || reqs[i].op == R_LEAVE ? MV_ENODEV : MV_ENETDOWN);

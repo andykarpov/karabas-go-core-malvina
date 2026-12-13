@@ -294,8 +294,9 @@ int main(int argc, char **argv)
 	if (term) fprintf(stderr, "\r%*s\r", 40, "");
 	if (talk) {
 		uint64_t ms = (mv_time_us() - t0) / 1000;
-		fprintf(stderr, "%s: %s: %lld bytes in %lu.%lu s (%lu KB/s)%s\n", cmd_name, to_out ? "stdout" : name, got,
-		        (unsigned long)(ms / 1000), (unsigned long)(ms / 100 % 10), (unsigned long)(ms ? (uint64_t)got * 1000 / 1024 / ms : 0),
+		unsigned long bps = (unsigned long)(ms ? (uint64_t)got * 1000 / ms : 0);   /* under 10 KB/s: in bytes */
+		fprintf(stderr, "%s: %s: %lld bytes in %lu.%lu s (%lu %s/s)%s\n", cmd_name, to_out ? "stdout" : name, got,
+		        (unsigned long)(ms / 1000), (unsigned long)(ms / 100 % 10), bps < 10240 ? bps : bps / 1024, bps < 10240 ? "B" : "KB",
 		        zifi ? ", ZiFi32" : ", ESP8266");
 	}
 	return bad;

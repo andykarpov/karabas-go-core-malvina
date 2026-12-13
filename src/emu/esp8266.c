@@ -4,7 +4,8 @@
  * the echo (ATE1 after a reset, ATE0 off); CIPMUX 0 (+IPD,n:, CONNECT, CLOSED) and 1 (links 0..4: +IPD,id,n:,
  * id,CONNECT, id,CLOSED); AT+CIPSTART "TCP" / "UDP" = a socket of this PC (UDP: connected, the remote port);
  * AT+CIPSEND -> "> " -> n bytes -> "Recv n bytes" "SEND OK" (+IPD frames may come between "> " and SEND OK, as on
- * the bench); AT+CIPCLOSE; AT+CIPDOMAIN (+CIPDOMAIN:a.b.c.d); AT+PING (+t, 1 ms for this PC); AT+CWLAP (the network
+ * the bench); AT+CIPCLOSE; AT+CIPDOMAIN (+CIPDOMAIN:a.b.c.d; a name *.slow: DNS Fail 15 s later, "busy p..." meanwhile, as the
+ * real module on a name unknown); AT+PING (+t, 1 ms for this PC); AT+CWLAP (the network
  * of --esp-net and two more), AT+CWJAP_CUR / _DEF ("ssid","pwd": any password but "bad" joins; WIFI CONNECTED,
  * WIFI GOT IP), AT+CWQAP (WIFI DISCONNECT), AT+CWJAP? (+CWJAP:"ssid",…, or No AP); AT+CIFSR; AT+UART_CUR (OK at the
  * old speed, then the new; its 5th number 2 or 3 = the module stops while CTS is high, net.c); AT+RST (OK, then
@@ -54,6 +55,7 @@ static struct {
 	int sntp;                 /* AT+CIPSNTPCFG=1 given */
 	double sntp_us;           /* then (machine time) */
 	FILE *log;
+	double late_us;           /* Н1.6: a name *.slow answers DNS Fail this late (machine time): busy p... until then */
 } E = { .def_ssid = "simnet" };
 
 static void say_n(const void *p, int n)
@@ -102,6 +104,7 @@ void esp_reset(void)
 	}
 	E.flow = E.passive = 0;
 	E.sntp = 0;
+	E.late_us = 0;
 	E.ncmd = 0;
 	E.out_head = E.out_count = 0;
 	E.line_n = 0;
@@ -190,6 +193,7 @@ static void command(const char *c)
 	if (E.log) { fprintf(E.log, "%s\n", c); fflush(E.log); }
 	if (E.echo) sayf("%s\r\n", c);
 	if ((E.faults & 1) && E.mux && ++E.ncmd % 5 == 0) { say("busy p...\r\n"); return; }
+	if (E.late_us) { say("busy p...\r\n"); return; }   /* still looking a name up (as the real module) */
 	if (!strcmp(c, "AT+CIPRECVMODE=0") || !strcmp(c, "AT+CIPRECVMODE=1")) {
 		if (open_links()) { say("link is builded\r\n\r\nERROR\r\n"); return; }
 		E.passive = c[15] == '1';
@@ -289,6 +293,8 @@ static void command(const char *c)
 		struct in_addr ia;
 		if (!b || b - a >= (long)sizeof h || !E.ssid[0]) { say("DNS Fail\r\n\r\nERROR\r\n"); return; }
 		memcpy(h, a, (size_t)(b - a)); h[b - a] = 0;
+		size_t hn = strlen(h);
+		if (hn > 5 && !strcmp(h + hn - 5, ".slow")) { E.late_us = machine_now_us() + 15e6; return; }   /* Н1.6: past net.c's 10 s */
 		if (resolve(h, &ia)) { say("DNS Fail\r\n\r\nERROR\r\n"); return; }
 		sayf("+CIPDOMAIN:%s\r\n\r\nOK\r\n", inet_ntoa(ia));
 		return;
@@ -389,6 +395,7 @@ int esp_out(uint8_t *b)
 void esp_poll(void)
 {
 	if (E.faults & 2) return;
+	if (E.late_us && machine_now_us() >= E.late_us) { E.late_us = 0; say("DNS Fail\r\n\r\nERROR\r\n"); return; }
 	if (E.out_count || E.line_n || E.new_baud) return;
 	for (int j = 0; j < LINKS; j++) {
 		int id = (E.rr + j) % LINKS;

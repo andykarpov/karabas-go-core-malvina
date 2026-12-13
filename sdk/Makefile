@@ -933,8 +933,8 @@ O5C := $(ROOT)/build/o5cmd
 O5CS := tests/o5cmd
 CMDAPP := apps/cmd
 CMDS := echo cat head wc ls mkdir rm cp mv grep find ps kill df date tail more less touch rmdir pwd basename dirname sleep true false sort uniq cut tr tee seq env which xargs du cmp diff hexdump \
-        ping host nslookup ifconfig wget curl nc
-CMDNET := ping host nslookup ifconfig wget curl nc date   # Н1.6: with the net library (libc's sockets call it too)
+        ping host nslookup ifconfig wget curl nc telnet
+CMDNET := ping host nslookup ifconfig wget curl nc telnet date   # Н1.6: with the net library (libc's sockets call it too)
 # Н1.3 lib tls (also defined below): here for the commands' rule (wget, curl)
 N1T := $(ROOT)/build/n1tlsc
 CMDTLS := wget curl                                    # Н1.6: with lib tls (https:// without the ZiFi32)
@@ -1197,7 +1197,7 @@ n1zifi: $(N1Z)/n1zifi.mvx $(N1Z)/disk.img $(EMU) $(N1ZS)/run.sh $(N1ZS)/servers.
 # Н1.6 n16cmd: the network commands (apps/cmd) against servers on the PC: the pack c + tls, the image with them
 N16 := $(ROOT)/build/n16cmd
 N16S := tests/n16cmd
-N16CMDS := ping host nslookup ifconfig wget curl nc date
+N16CMDS := ping host nslookup ifconfig wget curl nc telnet date
 $(N16)/disk.img: $(N16S)/mkimg.sh $(addprefix $(O5C)/,$(addsuffix .mvx,$(N16CMDS))) tools/mkta.py tests/n1tlsc/certs/ca-rsa.pem
 	@mkdir -p $(N16)
 	$(N16S)/mkimg.sh $@ $(addprefix $(O5C)/,$(addsuffix .mvx,$(N16CMDS)))

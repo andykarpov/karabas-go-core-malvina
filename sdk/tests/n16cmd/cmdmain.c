@@ -124,7 +124,7 @@ static uint32_t links(void)
 	return mv_net_status(&s) == 0 ? s.links : 99;
 }
 
-static unsigned long P_H, P_S, P_G, P_L, P_U, P_N;
+static unsigned long P_H, P_S, P_G, P_L, P_U, P_N, P_T;
 static int64_t now;
 static char mode[8];
 
@@ -135,6 +135,9 @@ static void esp(void)
 	run("ifconfig x", "usage: ifconfig", 0, 2, 5);
 	run("host localhost", "localhost has address 127.0.0.1\n", 1, 0, 10);
 	run("host nosuch.invalid localhost", "host: nosuch.invalid: not found\nlocalhost has address 127.0.0.1\n", 1, 1, 10);
+	/* the real module on a name unknown: no answer within net.c's 10 s, DNS Fail later (esp8266.c: *.slow, 15 s), "busy p..."
+	 * meanwhile: the next name must wait for it, not take its DNS Fail (board, 2026-12-13) */
+	run("host x.slow localhost", "host: x.slow: not found (no answer from the DNS)\nlocalhost has address 127.0.0.1\n", 1, 1, 60);
 	run("host", "usage: host NAME...", 0, 2, 5);
 	run("nslookup localhost", "Name:    localhost\nAddress: 127.0.0.1\n", 1, 0, 10);
 	run("ping -c 2 localhost", "PING localhost (127.0.0.1)\nreply from 127.0.0.1: seq=1 time=|reply from 127.0.0.1: seq=2 time=|--- localhost ping ---\n2 sent, 2 received, 0% lost\nmin/avg/max = ", 0, 0, 10);
@@ -229,6 +232,47 @@ static void esp(void)
 	mv_close(pp[1]);
 	check("nc waiting for stdin, Ctrl+C: 130", code, 130);
 
+	/* telnet: the options, the login typed after the prompt came (a pipe), 0xFF both ways, Ctrl+] q, refused */
+	static const char *const tl[3] = { "andy\n", "a\xff" "b\n", "\x1dq" };
+	static const char *const tw[3] = {
+		"Trying localhost...\nConnected to localhost.\nEscape character is '^]'.\nlogin: andy\r\nhello andy tt=VT100 naws=80x24 do=1,3 will=24,31\r\n\nConnection closed by foreign host.\n",
+		"login: a\xff" "b\r\nhello a\xff" "b tt=VT100 ",
+		"login: \nConnection closed.\n" };
+	for (int k = 0; k < 3; k++) {
+		int32_t pi[2], po[2];                   /* stdin and stdout: pipes (a file of /ram shows nothing before its close) */
+		mv_pipe(pi);
+		mv_pipe(po);
+		const char *av[] = { "telnet", "localhost", 0, 0 };
+		char ps[8];
+		snprintf(ps, sizeof ps, "%lu", P_T);
+		av[2] = ps;
+		struct mv_exec x = { sizeof x, "/disk/telnet.mvx", av, 0, "/ram", { pi[0], po[1], po[1] }, 0, MV_PRI_NORMAL, { 0 } };
+		t = mv_exec(&x);
+		mv_close(pi[0]);
+		mv_close(po[1]);
+		size_t n = 0;
+		int seen = 0, sent = 0;
+		for (int j = 0; j < 800; j++) {         /* «login: » in the output: then typed; to the end */
+			struct mv_pollfd pf = { po[0], MV_POLL_IN, 0 };
+			if (mv_poll(&pf, 1, 25000) <= 0) continue;
+			int32_t r = mv_read(po[0], out + n, (uint32_t)(sizeof out - 1 - n));
+			if (r <= 0) break;
+			n += (size_t)r;
+			out[n] = 0;
+			if (!sent && strstr(out, "login: ")) { seen = 1; sent = 1; mv_write(pi[1], tl[k], (uint32_t)strlen(tl[k])); mv_close(pi[1]); }
+		}
+		if (!sent) mv_close(pi[1]);
+		mv_close(po[0]);
+		code = -1000;
+		if (mv_proc_wait(t, &code, 5000000) != t) { mv_signal(t, MV_SIG_BREAK); mv_proc_wait(t, &code, 5000000); }
+		int ok = seen && code == 0 && (k == 0 ? !strcmp(out, tw[k]) : strstr(out, tw[k]) != 0);
+		say("%-56s %s\n", k == 0 ? "telnet: options, login" : k == 1 ? "telnet: 0xFF both ways" : "telnet: Ctrl+] q", ok ? "ok" : "WRONG");
+		if (!ok) { say("   got  '%s' (code %ld, login seen %d)\n", vis(out), (long)code, seen); say("   want '%s'\n", vis(tw[k])); bad++; }
+	}
+	snprintf(c, sizeof c, "telnet localhost %lu", P_N);
+	run(c, "Trying localhost...\n|telnet: localhost: ", 0, 1, 20);
+	run("telnet", "usage: telnet HOST [PORT]", 0, 2, 5);
+
 	/* date -n: the board's clock local (the zone of locale.cfg added), then in UTC (as it is) */
 	struct mv_locale_cfg l0 = { .size = sizeof l0 }, l;
 	mv_locale_get(&l0);
@@ -297,7 +341,7 @@ int32_t k_init_task(void *arg)
 	int32_t n = f >= 0 ? mv_read(f, b, sizeof b - 1) : 0;
 	mv_close(f);
 	b[n > 0 ? n : 0] = 0;
-	check("ports.txt", sscanf(b, "%lu %lu %lu %lu %lu %lu", &P_H, &P_S, &P_G, &P_L, &P_U, &P_N), 6);
+	check("ports.txt", sscanf(b, "%lu %lu %lu %lu %lu %lu %lu", &P_H, &P_S, &P_G, &P_L, &P_U, &P_N, &P_T), 7);
 	f = mv_open("/disk/now.txt", MV_O_RDONLY, 0);
 	n = f >= 0 ? mv_read(f, b, sizeof b - 1) : 0;
 	mv_close(f);

@@ -24,6 +24,7 @@ int main(int argc, char **argv)
 		if (r < 0) {
 			bad = 1;
 			if (r == MV_EHOSTUNREACH) errs(argv[i], "not found");
+			else if (r == MV_ETIMEDOUT) errs(argv[i], "not found (no answer from the DNS)");   /* the real module: a name unknown */
 			else err(argv[i], (int)-r);
 			continue;
 		}
