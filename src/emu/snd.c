@@ -10,6 +10,8 @@ void snd_model_reset(snd_t *s)
 {
 	memset(s, 0, sizeof *s);
 	s->vol = 255;
+	s->esp_ph = 0xFFFF;
+	s->esp_quiet = 63;
 }
 
 /* write of DATA's low word: the frame (high word latched before) goes to the FIFO */
@@ -24,6 +26,20 @@ void snd_ctrl(snd_t *s, uint16_t v)
 {
 	s->play = v & 1;
 	if (v & 2) s->head = s->count = 0;
+}
+
+void snd_esp_write(snd_t *s, uint16_t v) { s->esp_on = v & 1; }
+uint16_t snd_esp_read(const snd_t *s) { return (uint16_t)((s->esp_quiet != 63 ? 0x8000 : 0) | s->esp_on); }
+void snd_esp_frame(snd_t *s, int16_t l, int16_t r)
+{
+	s->esp_pl = s->esp_cl; s->esp_pr = s->esp_cr;
+	s->esp_cl = l; s->esp_cr = r;
+	s->esp_ph = 0; s->esp_quiet = 0;
+}
+void snd_esp_clocks(snd_t *s, uint32_t n)
+{
+	uint32_t ph = s->esp_ph + 116u * (n > 1000 ? 1000 : n);
+	s->esp_ph = (uint16_t)(ph > 0xFFFF ? 0xFFFF : ph);
 }
 
 static int16_t snd_scale(int16_t x, uint8_t vol) { return (int16_t)(((int32_t)x * (vol + 1)) >> 8); }
@@ -137,6 +153,9 @@ void snd_frame_begin(snd_t *s, int *irq)
 		}
 	}
 	s->acc_l = l; s->acc_r = r;
+	s->eq_on = s->esp_on; s->eq_pl = s->esp_pl; s->eq_pr = s->esp_pr; s->eq_ph = s->esp_ph;
+	s->eq_dl = s->esp_cl - s->esp_pl; s->eq_dr = s->esp_cr - s->esp_pr;
+	if (s->esp_quiet != 63) s->esp_quiet++;   /* a frame in the same clock resets it after */
 }
 
 void snd_frame_voice(snd_t *s, int v, int *irq)
@@ -146,6 +165,11 @@ void snd_frame_voice(snd_t *s, int v, int *irq)
 
 uint32_t snd_frame_end(snd_t *s)
 {
+	if (s->eq_on) {                     /* the ESP32: the voices' interpolation */
+		int32_t f = s->eq_ph >> 1;
+		s->acc_l += s->eq_pl + ((int32_t)(int16_t)(s->eq_dl >> 1) * f >> 14);
+		s->acc_r += s->eq_pr + ((int32_t)(int16_t)(s->eq_dr >> 1) * f >> 14);
+	}
 	int16_t L = snd_scale(sat16(s->acc_l), s->vol_q), R = snd_scale(sat16(s->acc_r), s->vol_q);
 	return (uint32_t)(uint16_t)L << 16 | (uint16_t)R;
 }
@@ -172,6 +196,7 @@ static void wav_header(FILE *f, uint32_t frames)
 }
 
 void (*snd_sink)(uint32_t lr);
+int (*snd_esp_src)(int16_t *l, int16_t *r);
 
 void snd_open_wav(const char *path)
 {
@@ -192,6 +217,18 @@ void snd_update(void)
 	uint64_t due = (uint64_t)(now * 0.048);
 	while (M->snd_pos < due) {
 		int irq;
+		/* the ESP's frames up to this one's time (the RTL: ph counts 25 MHz clocks since the last; 25e6 / 48000 =
+		 * 520.83 clocks a frame, 25e6 / 44100 = 566.89 clocks an ESP frame) */
+		uint64_t clk_now = M->snd_pos * 25000000ull / 48000ull, clk_last = 0;
+		int got = 0;
+		while (snd_esp_src && M->esp_pos * 25000000ull / 44100ull <= clk_now) {
+			int16_t l, r;
+			clk_last = M->esp_pos * 25000000ull / 44100ull;
+			M->esp_pos++;
+			if (snd_esp_src(&l, &r)) { snd_esp_frame(&M->snd, l, r); got = 1; }
+		}
+		if (got) snd_esp_clocks(&M->snd, (uint32_t)(clk_now - clk_last));
+		else snd_esp_clocks(&M->snd, 521);
 		uint32_t o = snd_frame(&M->snd, &irq);
 		if (irq) { M->irq_stat |= IRQ_SND; machine_update_irq(); }
 		if (snd_sink) snd_sink(o);

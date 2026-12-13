@@ -6,7 +6,7 @@
 
  One clock (clk = clk_cpu, 25 MHz). Registers (word index ra = offset >> 1 inside E03000):
    0 DATA hi (latched), 1 DATA lo (pushes the frame), 2 LEVEL (R), 3 THRESH, 4 CTRL, 5 VOL,
-   6 UNDERRUN (R), 8 MIDI DATA, 9 MIDI STATUS (R), 10h VSTAT (R / W1C), 11h VGO (W),
+   6 UNDERRUN (R), 7 ESP (Н2.1: bit 0 mix the ESP32, R bit 15 its I2S frames come), 8 MIDI DATA, 9 MIDI STATUS (R), 10h VSTAT (R / W1C), 11h VGO (W),
    80h + 16 v + k: voice v (0..NV-1; the places of 2, 3 read 0, take no writes) (k: 0 ADDR hi, 1 ADDR lo, 2 LEN, 3 POS, 4 AVAIL (a write adds), 5 STEP, 6 VOLL, 7 VOLR,
    8 CTRL, 9 LOW; read: POS, AVAIL, VOLL, VOLR, CTRL, the rest 0).
  FIFO 1024 x 32 in block RAM. The read port addresses the head all the time; a frame written at the
@@ -17,6 +17,11 @@
  (POS, AVAIL, LOW -> VSTAT, irq) in one clock (one step unit for all); its words read from the SRAM (mem_req / mem_ack, mv_soc: between the CPU's accesses),
  volume, interpolation, summed with the FIFO's frame; saturation, x (VOL + 1) >>> 8: out_l, out_r. One 18 x 18
  multiplier. Done well before the next tick (busy: the bench checks).
+ The ESP32 (ZiFi32, Н2.1): I2S Philips 16 bit stereo 44.1 kHz (BCK 1.41 MHz) sampled in clk (2 flip-flops, BCK's
+ rising edge), no clock of its own; a frame complete at the falling edge of LRCK (the last bit of the right one bit
+ later): prev <= cur, cur <= it, ph <= 0. ph + 116 a clock (saturates at FFFF: 565 clocks, the ESP's 566.9). At the
+ tick: the ESP's frame = prev + (((cur - prev) >> 1) * (ph >> 1)) >> 14 (the voices' interpolation), latched with
+ ESP.0; summed before the saturation and VOL. ESP bit 15: a frame came in the last 63 ticks (~1.3 ms).
  MIDI: 16-byte FIFO, 8N1 at 31250 baud = 800 clocks a bit.
  Verilog-2001 for XST.
 */
@@ -37,7 +42,11 @@ module mv_snd (
 	input  wire [15:0] mem_q,
 	output wire        busy,              // the frame of the last tick still being made
 	output wire        step_on,           // the bench: voice step_v steps in this clock
-	output wire  [1:0] step_v
+	output wire  [1:0] step_v,
+	input  wire        i2s_bck,           // the ESP32's I2S (async pins)
+	input  wire        i2s_lrck,
+	input  wire        i2s_dat,
+	output wire        esp_new            // the bench: an ESP frame taken in this clock
 );
 
 // ------------------------------------------------------------------ registers
@@ -146,10 +155,55 @@ always @(posedge clk) begin
 	end
 end
 
+// ------------------------------------------------------------------ the ESP32's I2S
+reg  [2:0] e_bck;
+reg  [1:0] e_lr, e_dat;
+reg        e_lrd;                       // LRCK of the bit before
+reg [15:0] e_shl, e_shr;
+reg        esp_on;
+reg signed [15:0] e_prl, e_prr, e_cul, e_cur;   // the frame before, the last frame
+reg [15:0] e_ph;
+reg  [5:0] e_quiet;                     // ticks since the last frame (63: none)
+wire       e_rise = e_bck[1] && !e_bck[2];
+wire       e_frame = e_rise && e_lrd && !e_lr[1];
+assign esp_new = e_frame;
+// latched at the tick for the sequencer
+reg        eq_on;
+reg signed [15:0] eq_pl, eq_pr;
+reg signed [16:0] eq_dl, eq_dr;
+reg [15:0] eq_ph;
+always @(posedge clk) begin
+	e_bck <= {e_bck[1:0], i2s_bck}; e_lr <= {e_lr[0], i2s_lrck}; e_dat <= {e_dat[0], i2s_dat};
+	if (tick) begin
+		eq_on <= esp_on; eq_pl <= e_prl; eq_pr <= e_prr; eq_ph <= e_ph;
+		eq_dl <= {e_cul[15], e_cul} - {e_prl[15], e_prl};
+		eq_dr <= {e_cur[15], e_cur} - {e_prr[15], e_prr};
+	end
+	if (rst) begin
+		esp_on <= 1'b0; e_quiet <= 6'd63; e_lrd <= 1'b0;
+		e_prl <= 16'sd0; e_prr <= 16'sd0; e_cul <= 16'sd0; e_cur <= 16'sd0; e_ph <= 16'hFFFF;
+	end else begin
+		if (reg_we && reg_a == 8'd7) esp_on <= reg_d[0];
+		if (e_rise) begin
+			e_lrd <= e_lr[1];
+			if (e_lrd) e_shr <= {e_shr[14:0], e_dat[1]}; else e_shl <= {e_shl[14:0], e_dat[1]};
+		end
+		if (e_frame) begin
+			e_prl <= e_cul; e_prr <= e_cur;
+			e_cul <= e_shl; e_cur <= {e_shr[14:0], e_dat[1]};
+			e_ph <= 16'd0; e_quiet <= 6'd0;
+		end else begin
+			e_ph <= e_ph > 16'd65419 ? 16'hFFFF : e_ph + 16'd116;
+			if (tick && e_quiet != 6'd63) e_quiet <= e_quiet + 6'd1;
+		end
+	end
+end
+
 // ------------------------------------------------------------------ the sequencer: the frame of the tick
-localparam Q_IDLE = 4'd0, Q_START = 4'd1, Q_VOICE = 4'd2, Q_ADDR = 4'd3, Q_FETCH = 4'd4, Q_M0 = 4'd5, Q_M1 = 4'd6,
-           Q_M2 = 4'd7, Q_M3 = 4'd8, Q_M4 = 4'd9, Q_M5 = 4'd10, Q_M6 = 4'd11, Q_O0 = 4'd12, Q_O1 = 4'd13, Q_O2 = 4'd14;
-reg  [3:0] q;
+localparam Q_IDLE = 5'd0, Q_START = 5'd1, Q_VOICE = 5'd2, Q_ADDR = 5'd3, Q_FETCH = 5'd4, Q_M0 = 5'd5, Q_M1 = 5'd6,
+           Q_M2 = 5'd7, Q_M3 = 5'd8, Q_M4 = 5'd9, Q_M5 = 5'd10, Q_M6 = 5'd11, Q_O0 = 5'd12, Q_O1 = 5'd13, Q_O2 = 5'd14,
+           Q_E0 = 5'd15, Q_E1 = 5'd16, Q_E2 = 5'd17;
+reg  [4:0] q;
 reg  [2:0] v;                           // the voice (NV: done)
 reg        fj;                          // frame 0 / 1 of the voice
 reg        wi;                          // word 0 / 1 of the frame (S16 stereo)
@@ -203,6 +257,8 @@ always @* begin
 	Q_M5: begin ma = {{2{dr17[16]}}, dr17[16:1]}; mb = {3'd0, l_frac[15:1]}; end
 	Q_O0: begin ma = {{2{satl[15]}}, satl}; mb = {9'd0, {1'b0, vol_q} + 9'd1}; end
 	Q_O1: begin ma = {{2{satr[15]}}, satr}; mb = {9'd0, {1'b0, vol_q} + 9'd1}; end
+	Q_E0: begin ma = {{2{eq_dl[16]}}, eq_dl[16:1]}; mb = {3'd0, eq_ph[15:1]}; end
+	Q_E1: begin ma = {{2{eq_dr[16]}}, eq_dr[16:1]}; mb = {3'd0, eq_ph[15:1]}; end
 	default: ;
 	endcase
 end
@@ -220,7 +276,7 @@ always @(posedge clk) begin
 		q <= Q_VOICE;
 	end
 	Q_VOICE:                            // the voice steps (latched above) in this clock
-		if (v == NV) q <= Q_O0;
+		if (v == NV) q <= eq_on ? Q_E0 : Q_O0;
 		else if (!act) v <= v + 3'd1;
 		else begin fj <= 1'b0; q <= Q_ADDR; end
 	Q_ADDR: begin
@@ -250,6 +306,9 @@ always @(posedge clk) begin
 	Q_M4: begin r1v <= r1v_now; q <= Q_M5; end
 	Q_M5: begin suml <= suml + {{5{l0v[15]}}, l0v} + {{3{p[35]}}, p[31:14]}; q <= Q_M6; end
 	Q_M6: begin sumr <= sumr + {{5{r0v[15]}}, r0v} + {{3{p[35]}}, p[31:14]}; v <= v + 3'd1; q <= Q_VOICE; end
+	Q_E0: q <= Q_E1;
+	Q_E1: begin suml <= suml + {{5{eq_pl[15]}}, eq_pl} + {{3{p[35]}}, p[31:14]}; q <= Q_E2; end
+	Q_E2: begin sumr <= sumr + {{5{eq_pr[15]}}, eq_pr} + {{3{p[35]}}, p[31:14]}; q <= Q_O0; end
 	Q_O0: q <= Q_O1;
 	Q_O1: begin out_l <= p[23:8]; q <= Q_O2; end
 	Q_O2: begin out_r <= p[23:8]; q <= Q_IDLE; end
@@ -341,6 +400,7 @@ always @* begin
 	case (reg_a)
 	8'd2: reg_q = {5'd0, cnt};
 	8'd6: reg_q = underrun;
+	8'd7: reg_q = {e_quiet != 6'd63, 14'd0, esp_on};
 	8'd9: reg_q = {11'd0, mcnt};
 	8'h10: reg_q = {12'd0, vstat};
 	default: reg_q = reg_a[7:6] == 2'b10 && wv < NV ? vq : 16'd0;
