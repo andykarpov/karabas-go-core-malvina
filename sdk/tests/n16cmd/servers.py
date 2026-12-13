@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Н1.6 n16cmd: the PC's side. Prints "ports H S G L U T" (HTTP, HTTPS, Gopher, line, UDP echo, telnet) and serves until
+"""Н1.6 n16cmd: the PC's side. Prints "ports H S G L U T F" (HTTP, HTTPS, Gopher, line, UDP echo, telnet, FTP) and serves until
 killed, on 127.0.0.1. HTTPS: tests/n1tlsc/certs/srv-rsa.pem (names test.malvina, localhost; CA ca-rsa).
 HTTP(S)/1.0 GET paths (bytes: the pattern (i * 7 + (i >> 8)) & 255):
   /len/N   Content-Length N, N bytes;   /nolen/N  no Content-Length, N bytes, then the close;
@@ -10,7 +10,8 @@ Gopher: any selector -> "gopher <selector>\\r\\n.\\r\\n". Line: reads one line, 
 UDP: each datagram back with "u:" before it.
 Telnet: IAC DO TTYPE, DO NAWS, WILL ECHO, WILL SGA, then "login: " echoing what comes (IAC IAC = one 0xFF) up to CR LF;
 then "hello <name> tt=<TTYPE IS> naws=<w>x<h> do=<options the client sent DO for> will=<WILL>\r\n" (a 0xFF byte doubled
-in it) and the close. The client's answers to SB TTYPE SEND are read too."""
+in it) and the close. The client's answers to SB TTYPE SEND are read too.
+FTP: files in memory, passive only (ftp() below): users anonymous (any password) and andy / secret."""
 import os
 import socket
 import ssl
@@ -162,6 +163,115 @@ def telnet(c):
         c.sendall(line.replace(b'\xff', b'\xff\xff'))
 
 
+FTP_PASS = {'anonymous': None, 'andy': 'secret'}   # None: any password
+
+
+def ftp(c):
+    """an FTP server on files in memory (passive only): / with hello.txt, big.bin (20000 bytes, the pattern), pub/"""
+    files = {'/hello.txt': b'hello ftp\n', '/big.bin': pattern(20000)}
+    dirs = {'/', '/pub'}
+    with c:
+        c.settimeout(30)
+        f = c.makefile('rb')
+        cwd, user, ok, data = '/', None, False, None
+
+        def say(s):
+            c.sendall(s.encode() + b'\r\n')
+
+        def path(a):
+            p = a if a.startswith('/') else (cwd.rstrip('/') + '/' + a)
+            return p if p == '/' else p.rstrip('/')
+        say('220-Welcome to the Malvina test FTP')
+        say('220 ready')
+        while True:
+            ln = f.readline()
+            if not ln:
+                return
+            ln = ln.decode(errors='replace').rstrip('\r\n')
+            verb, _, arg = ln.partition(' ')
+            verb = verb.upper()
+            if verb == 'USER':
+                user, ok = arg, False
+                say('331 Password, please.')
+            elif verb == 'PASS':
+                ok = user in FTP_PASS and FTP_PASS[user] in (None, arg)
+                say('230 Logged in.' if ok else '530 Login incorrect.')
+            elif verb == 'QUIT':
+                say('221 Bye.')
+                return
+            elif not ok:
+                say('530 Not logged in.')
+            elif verb == 'TYPE':
+                say('200 Type set to ' + arg + '.')
+            elif verb == 'PWD':
+                say('257 "%s"' % cwd)
+            elif verb == 'CWD':
+                if path(arg) in dirs:
+                    cwd = path(arg)
+                    say('250 OK.')
+                else:
+                    say('550 No such directory.')
+            elif verb == 'CDUP':
+                cwd = cwd.rsplit('/', 1)[0] or '/'
+                say('250 OK.')
+            elif verb == 'PASV':
+                data = socket.socket()
+                data.bind((HOST, 0))
+                data.listen(1)
+                data.settimeout(30)
+                p = data.getsockname()[1]
+                say('227 Entering Passive Mode (127,0,0,1,%d,%d).' % (p >> 8, p & 255))
+            elif verb in ('LIST', 'NLST', 'RETR', 'STOR'):
+                if not data:
+                    say('425 Use PASV first.')
+                    continue
+                if verb == 'RETR' and path(arg) not in files:
+                    data.close()
+                    data = None
+                    say('550 No such file.')
+                    continue
+                say('150 Opening the data connection.')
+                d, _ = data.accept()
+                data.close()
+                data = None
+                with d:
+                    d.settimeout(30)
+                    if verb in ('LIST', 'NLST'):
+                        base = path(arg) if arg else cwd
+                        names = sorted([n for n in files if n.rsplit('/', 1)[0] == base.rstrip('/')] +
+                                       [n for n in dirs if n != '/' and n.rsplit('/', 1)[0] == base.rstrip('/')])
+                        for n in names:
+                            nm = n.rsplit('/', 1)[1]
+                            if verb == 'NLST':
+                                d.sendall(nm.encode() + b'\r\n')
+                            elif n in dirs:
+                                d.sendall(b'drwxr-xr-x 1 ftp ftp 0 Dec 13 12:00 ' + nm.encode() + b'\r\n')
+                            else:
+                                d.sendall(b'-rw-r--r-- 1 ftp ftp %d Dec 13 12:00 ' % len(files[n]) + nm.encode() + b'\r\n')
+                    elif verb == 'RETR':
+                        d.sendall(files[path(arg)])
+                    else:
+                        b = b''
+                        while True:
+                            x = d.recv(4096)
+                            if not x:
+                                break
+                            b += x
+                        files[path(arg)] = b
+                say('226 Done.')
+            elif verb == 'DELE':
+                say('250 Deleted.' if files.pop(path(arg), None) is not None else '550 No such file.')
+            elif verb == 'MKD':
+                dirs.add(path(arg))
+                say('257 "%s" created.' % path(arg))
+            elif verb == 'RMD':
+                say('250 Removed.' if path(arg) in dirs and not dirs.discard(path(arg)) else '550 No such directory.')
+            elif verb == 'SIZE' and path(arg) in files:
+                say('213 %d' % len(files[path(arg)]))
+            else:
+                say('502 Not implemented.')
+
+
 ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 ctx.load_cert_chain(os.path.join(CERTS, 'srv-rsa.pem'), os.path.join(CERTS, 'srv-rsa.key'))
 ctx.maximum_version = ssl.TLSVersion.TLSv1_2
@@ -201,6 +311,8 @@ def tcp():
 servers = [(tcp(), f) for f in (http, tls_http, gopher, line)]
 tsrv = tcp()
 threading.Thread(target=serve, args=(tsrv, telnet), daemon=True).start()
+fsrv = tcp()
+threading.Thread(target=serve, args=(fsrv, ftp), daemon=True).start()
 for s, f in servers:
     threading.Thread(target=serve, args=(s, f), daemon=True).start()
 u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -214,5 +326,5 @@ def udp():
 
 
 threading.Thread(target=udp, daemon=True).start()
-print('ports', *[s.getsockname()[1] for s, _ in servers], u.getsockname()[1], tsrv.getsockname()[1], flush=True)
+print('ports', *[s.getsockname()[1] for s, _ in servers], u.getsockname()[1], tsrv.getsockname()[1], fsrv.getsockname()[1], flush=True)
 time.sleep(int(sys.argv[1]) if len(sys.argv) > 1 else 900)

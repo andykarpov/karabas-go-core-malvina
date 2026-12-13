@@ -14,9 +14,9 @@ trap '[ -n "$SRV" ] && kill "$SRV" 2>/dev/null; rm -r -- "${T:?}"' EXIT
 python3 -u "$HERE/servers.py" > "$T/ports" &
 SRV=$!
 for i in $(seq 100); do [ -s "$T/ports" ] && break; sleep 0.05; done
-read -r _ PH PS PG PL PU PT < "$T/ports"
+read -r _ PH PS PG PL PU PT PF < "$T/ports"
 PN=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')   # nobody listens
-printf '%s %s %s %s %s %s %s\n' "$PH" "$PS" "$PG" "$PL" "$PU" "$PN" "$PT" > "$T/ports.txt"
+printf '%s %s %s %s %s %s %s %s\n' "$PH" "$PS" "$PG" "$PL" "$PU" "$PN" "$PT" "$PF" > "$T/ports.txt"
 export MTOOLS_SKIP_CHECK=1 TZ=UTC
 
 passes() {   # $1 = build dir, $2 = mode: "N16CMD <mode> END 0 WRONG", the kernel halts, no panic
@@ -80,4 +80,9 @@ mutant "telnet: 0xFF typed not doubled"         telnet.c   's/if (c == IAC) { o\
 mutant "telnet: no NAWS"                        telnet.c   's/opt(WILL, c); } naws(); }/opt(WILL, c); } }/' esp
 mutant "telnet: Ctrl+] q ignored"               telnet.c   "s/if (c == 'q' || c == 'Q')/if (0)/" esp
 mutant "telnet: the server's echo refused"      telnet.c   's/if (!remote_echo) { remote_echo = 1; opt(DO, c); }/opt(DONT, c);/' esp
+mutant "ftp: the PASV port bytes swapped"       ftp.c      's/a\[4\] \* 256 + a\[5\]/a[5] * 256 + a[4]/' esp
+mutant "ftp: a multi-line reply not read whole"  ftp.c      "s/l\[3\] == '-'/l[3] == '#'/" esp
+mutant "ftp: no TYPE I"                          ftp.c      's/if (c == 230 \&\& send_cmd("TYPE", "I") < 0) return -1;//' esp
+mutant "ftp: put sends nothing"                  ftp.c      's/ssize_t k = cmd_read(in_fd, b, sizeof b);/ssize_t k = 0;/' esp
+mutant "ftp: a failed get leaves its file"       ftp.c      's/if (k < 0) unlink(to);//' esp
 echo "n16cmd: $n mutations caught"

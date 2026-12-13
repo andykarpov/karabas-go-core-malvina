@@ -97,7 +97,7 @@ static void run(const char *line, const char *want, int exact, int32_t want_code
 	else {
 		char w[400];
 		snprintf(w, sizeof w, "%s", want);
-		for (char *p = strtok(w, "|"); p; p = strtok(0, "|")) if (!strstr(got, p)) ok = 0;
+		for (char *p = strtok(w, "|"); p; p = strtok(0, "|")) if (!strstr(got, p)) { ok = 0; say("   missing '%s'\n", vis(p)); }
 	}
 	char what[80];
 	snprintf(what, sizeof what, "%.50s", line);
@@ -124,7 +124,7 @@ static uint32_t links(void)
 	return mv_net_status(&s) == 0 ? s.links : 99;
 }
 
-static unsigned long P_H, P_S, P_G, P_L, P_U, P_N, P_T;
+static unsigned long P_H, P_S, P_G, P_L, P_U, P_N, P_T, P_F;
 static int64_t now;
 static char mode[8];
 
@@ -273,6 +273,34 @@ static void esp(void)
 	run(c, "Trying localhost...\n|telnet: localhost: ", 0, 1, 20);
 	run("telnet", "usage: telnet HOST [PORT]", 0, 2, 5);
 
+	/* ftp: a session from stdin (the commands, the password of «user» on the next line), transfers both ways */
+	stdin_is("pwd\nls\ndir pub\ncd pub\npwd\ncd nope\ncdup\nget hello.txt\nget big.bin b.bin\nput b.bin up.bin\n"
+	         "get up.bin u2.bin\nget nosuch\nfrob\nuser andy\nsecret\npwd\nquit\n");
+	snprintf(c, sizeof c, "ftp localhost %lu", P_F);
+	run(c, "Connected to localhost.\n220-Welcome to the Malvina test FTP\n220 ready\n331 Password, please.\n230 Logged in.\n200 Type set to I.\n"
+	       "|257 \"/\"\n|big.bin\r\nhello.txt\r\npub\r\n226 Done.\n|227 Entering Passive Mode|250 OK.\n|257 \"/pub\"\n"
+	       "|550 No such directory.\n|10 bytes in |20000 bytes in |550 No such file.\n|ftp: frob: not a command"
+	       "|Password: 230 Logged in.\n200 Type set to I.\nftp> 257 \"/\"\n|221 Bye.\n", 0, 0, 60);
+	{
+		int32_t f = mv_open("/ram/hello.txt", MV_O_RDONLY, 0);
+		char hb[32] = "";
+		int32_t n = f >= 0 ? mv_read(f, hb, sizeof hb - 1) : 0;
+		mv_close(f);
+		hb[n > 0 ? n : 0] = 0;
+		check("  get hello.txt: its text", !strcmp(hb, "hello ftp\n"), 1);
+		mv_unlink("/ram/hello.txt");
+	}
+	check("  get big.bin b.bin: 20000 bytes, the pattern", file_pattern("/ram/b.bin"), 20000);
+	check("  put, get back: the same 20000", file_pattern("/ram/u2.bin"), 20000);
+	check("  get nosuch: no file left", mv_open("/ram/nosuch", MV_O_RDONLY, 0), MV_ENOENT);
+	check("  the password not shown", strstr(out, "secret") == 0, 1);
+	stdin_is("user andy\nbad\n");                 /* a wrong password; stdin's end = quit */
+	run(c, "530 Login incorrect.\n|221 Bye.\n", 0, 0, 30);
+	snprintf(c, sizeof c, "ftp localhost %lu", P_N);
+	run(c, "ftp: localhost: ", 0, 1, 20);
+	run("ftp", "usage: ftp HOST [PORT]", 0, 2, 5);
+	stdin_is("");
+
 	/* date -n: the board's clock local (the zone of locale.cfg added), then in UTC (as it is) */
 	struct mv_locale_cfg l0 = { .size = sizeof l0 }, l;
 	mv_locale_get(&l0);
@@ -341,7 +369,7 @@ int32_t k_init_task(void *arg)
 	int32_t n = f >= 0 ? mv_read(f, b, sizeof b - 1) : 0;
 	mv_close(f);
 	b[n > 0 ? n : 0] = 0;
-	check("ports.txt", sscanf(b, "%lu %lu %lu %lu %lu %lu %lu", &P_H, &P_S, &P_G, &P_L, &P_U, &P_N, &P_T), 7);
+	check("ports.txt", sscanf(b, "%lu %lu %lu %lu %lu %lu %lu %lu", &P_H, &P_S, &P_G, &P_L, &P_U, &P_N, &P_T, &P_F), 8);
 	f = mv_open("/disk/now.txt", MV_O_RDONLY, 0);
 	n = f >= 0 ? mv_read(f, b, sizeof b - 1) : 0;
 	mv_close(f);
