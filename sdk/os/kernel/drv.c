@@ -119,5 +119,10 @@ void k_driver_irq(uint16_t st)
 		struct k_task *t = k_find(K_PUB->snd_task);
 		if (t) k_signal_task(t, K_PUB->snd_mask);
 	}
+	if (st & IRQ_NET) {                     /* Н1.2: bytes from the ESP8266: the net task drains them, then IRQ_NET again */
+		SYS_IRQ_MASK &= (uint16_t)~IRQ_NET;
+		struct k_task *t = k_find(K_PUB->net_task);
+		if (t) k_signal_task(t, K_PUB->net_mask);
+	}
 	k_test_irq(st);
 }

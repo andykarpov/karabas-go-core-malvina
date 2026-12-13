@@ -214,7 +214,7 @@ int32_t k_init_task(void *arg)
 	t1("date -s '2028-02-29 23:59' && date", "2028-02-29 23:59:00\n", 0);
 	mv_clock_set(clk);
 #endif
-	t1("date -s '2026-02-29 10:00'", "date: 2026-02-29 10:00: not a time\nusage: date [+FORMAT] | date -s \"YYYY-MM-DD HH:MM[:SS]\"\n", 2);
+	t1("date -s '2026-02-29 10:00'", "date: 2026-02-29 10:00: not a time\nusage: date [+FORMAT] | date -s \"YYYY-MM-DD HH:MM[:SS]\" | date -n\n", 2);
 
 	/* df: /disk (this image), /ram; the emulator has no /sd2 */
 	const char *d = shc("df");

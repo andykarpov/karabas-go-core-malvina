@@ -118,8 +118,16 @@ struct k_pub {                          /* at 0x000400, fixed layout: exec and d
 	                                 * with one or.l, then IRQ_BLIT in IRQ_MASK); the BLIT interrupt signals them K_SIG_BLIT,
 	                                 * clears the set and takes IRQ_BLIT out of the mask again */
 	volatile uint32_t blit_irqs;    /* BLIT interrupts handled (the tests) */
+	volatile mv_tid_t net_task;     /* Н1.2: the net task; the NET interrupt takes IRQ_NET out of the mask and signals it
+	                                 * net_mask (the task drains RX and puts IRQ_NET back) */
+	volatile uint32_t net_mask;
+	volatile uint32_t pool[8];      /* Н1.3: the entropy pool: every interrupt stirs its microsecond time into it (k_irq);
+	                                 * mv_entropy (exec) hands it out raw, for a DRBG's seed */
+	volatile uint32_t pool_n;       /* interrupts stirred in */
 };
-#define K_SIG_BLIT (1u << 10)           /* internal: the blitter ended (OS bits: 5 dos, 6 wm, 8 streams, 9 snd, 10 gfx) */
+#define K_SIG_BLIT (1u << 10)           /* internal: the blitter ended (OS bits: 5 dos, 6 wm, 8 streams, 9 snd, 10 gfx, 11 net) */
+#define K_SIG_NET (1u << 11)            /* internal: Н1.2: to the net task (IRQ NET, a socket changed, a request); from it
+                                         * to a task waiting for its request */
 
 /* О4.3: input as the interrupt saw it. One producer (the INPUT interrupt: it writes an entry, then head),
  * one consumer (wm: it reads an entry, then tail). Full: a key is lost (lost + 1); the mouse waits - its

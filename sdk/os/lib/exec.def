@@ -84,3 +84,6 @@ include "os/exec_types.h"
 
 # --- correction 72 (Б1.5, the system monitor): the file of a running program
 50 int32_t mv_proc_path(mv_tid_t p, char *buf, uint32_t n)  # the running program's file, the full path (OS-API 74): its length; MV_ESRCH: not a running process, MV_EINVAL: longer than n - 1
+
+# --- Н1.3: entropy for the seed of a random generator (TLS keys)
+51 uint32_t mv_entropy(void *buf, uint32_t n)  # up to 32 bytes of the raw entropy pool (every interrupt's microsecond time stirred in; not uniform: hash it); how many interrupts went in so far

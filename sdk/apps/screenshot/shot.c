@@ -77,7 +77,9 @@ static void dump(void)
 	                 (long)(pw ? pr : last_r).w, (long)(pw ? pr : last_r).h,
 	                 (unsigned long)last_bytes, (long)last_err, w != 0, hover_name[0] ? hover_name : "-", cfg.folder,
 	                 last_path[0] ? last_path : "-", last_info, shown[0] ? shown : "-");
-	int32_t f = mv_open(dump_file, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	int32_t f;
+	for (int k = 0; (f = mv_open(dump_file, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644)) == MV_EBUSY && k < 100; k++)
+		mv_sleep_us(10000);             /* the test reading it (FatFs's lock): the last state must not be lost */
 	if (f >= 0) { mv_write(f, b, (uint32_t)n); mv_close(f); }
 }
 static const char *const COST_K[5] = { "grab", "save", "preview", "picker", "lit" };
@@ -89,7 +91,9 @@ static void cost_put(const char *what, uint64_t us)
 	char b[160];
 	int n = 0;
 	for (int k = 0; k < 5; k++) n += snprintf(b + n, sizeof b - (size_t)n, "%s %lu\n", COST_K[k], (unsigned long)costs[k]);
-	int32_t f = mv_open(cost_file, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	int32_t f;
+	for (int k = 0; (f = mv_open(cost_file, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644)) == MV_EBUSY && k < 100; k++)
+		mv_sleep_us(10000);
 	if (f >= 0) { mv_write(f, b, (uint32_t)n); mv_close(f); }
 }
 

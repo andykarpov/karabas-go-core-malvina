@@ -241,6 +241,7 @@ int main(int argc, char **argv)
 	}
 	t = new Vmv_soc;
 	t->rst = 1; t->rst_img = 1;
+	t->uart_rx = 1; t->spi_miso = 1; t->ft_busy = 0;   // NET: an idle line, no ESP32
 	// the boot ROM through the loader port
 	uint8_t rb[32768] = { 0 };
 	size_t rn = 0;

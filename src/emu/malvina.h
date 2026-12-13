@@ -16,7 +16,7 @@
 #define N_WIN 8           /* windows (docs/HW.md: 0-7; registers of 8-15 ignored) */
 #define N_SPR 4
 
-enum { IRQ_INPUT = 1, IRQ_BLK = 2, IRQ_VBL = 4, IRQ_BLIT = 8, IRQ_TIMER = 16, IRQ_SND = 32 };
+enum { IRQ_INPUT = 1, IRQ_BLK = 2, IRQ_VBL = 4, IRQ_BLIT = 8, IRQ_TIMER = 16, IRQ_SND = 32, IRQ_NET = 64 };
 
 #define SND_FIFO 1024
 #define SND_VOICES 2

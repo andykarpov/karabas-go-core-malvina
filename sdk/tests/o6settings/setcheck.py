@@ -20,8 +20,8 @@ from mvfdraw import font  # noqa: E402
 
 TABS = 7
 PX, PY = 190, 50
-TITLES = ['Язык и клавиатура', 'Дата и время', 'Звук', 'О системе']   # the pages' tabs (Звук: with snd only, О7.4)
-TITLES_EN = ['Language & keyboard', 'Date and time', 'Sound', 'About']   # s7: started again after English was chosen
+TITLES = ['Язык и клавиатура', 'Дата и время', 'Звук', 'Сеть', 'О системе']   # the pages' tabs (Звук: with snd only, О7.4; Сеть: Н1.5)
+TITLES_EN = ['Language & keyboard', 'Date and time', 'Sound', 'Network', 'About']   # s7: started again after English was chosen
 TEXT = 0xFF1E2228
 
 
@@ -35,11 +35,19 @@ def sicons(path):
     return ic16, logo
 
 
+def nicon(path):
+    """the page «Сеть»'s 16 (nicons.h [0], Н1.5): the side list's square 4"""
+    s = open(path).read()
+    m = re.search(r'nicon16\[\d+\]\[16 \* 16\] = \{(.*?)\n\};', s, re.S)
+    row = re.findall(r'\{ (.*?) \}', m.group(1))[0]
+    return np.array([int(v, 16) for v in re.findall(r'0x([0-9A-F]{4})', row)], np.int32).reshape(16, 16)
+
+
 def rgb(c):
     return ((c >> 16) & 255, (c >> 8) & 255, c & 255)
 
 
-CHECK, DROP, FIELD, NUMBER, OFF = 4, 9, 3, 13, 0x10
+LABEL, BUTTON, CHECK, DROP, FIELD, NUMBER, OFF = 1, 2, 4, 9, 3, 13, 0x10
 
 
 def facts(sh):
@@ -58,13 +66,21 @@ def facts(sh):
         mon = [e.value for e in els if e.kind == DROP and e.y == PY]
         if got != [d, y, hh, mm] or mon != [m]:
             out.append('the date / time %s %s, want %s %s' % (got, mon, [d, y, hh, mm], [m]))
-        zd = [e for e in els if e.kind == DROP and e.y == PY + 120]
-        zf = [e for e in els if e.kind == FIELD and e.y == PY + 120]
-        if 'utc' in st:
-            if len(zd) != 1 or zf or not zd[0].rows[zd[0].value].decode().startswith('UTC+3 — Москва, Стамбул'):
-                out.append('UTC: not the zone list on UTC+3 — Москва, Стамбул')
-        elif len(zf) != 1 or zd:
-            out.append('local: not the grey field')
+        # Н1.6 (n16-time.png): the zone always a list (the network's time is UTC); a local clock: the note under it
+        zd = [e for e in els if e.kind == DROP and e.y == PY + 154]
+        zn = [e for e in els if e.kind == LABEL and e.y == PY + 184 and e.text.decode().startswith('часам платы не нужен')]
+        if len(zd) != 1:
+            out.append('not the zone list')
+        elif 'utc' in st:
+            if zn or not zd[0].rows[zd[0].value].decode().startswith('UTC+3 — Москва, Стамбул'):
+                out.append('UTC: not the zone list on UTC+3 — Москва, Стамбул (no note)')
+        elif len(zn) != 1:
+            out.append('local: not the note under the zone')
+        # no net in this kernel's settings: the button grey, «нет сети»
+        nb = [e for e in els if e.kind == BUTTON and e.text.decode() == 'Взять время']
+        ns = [e for e in els if e.kind == LABEL and e.y == PY + 72 and e.x == PX + 300]
+        if len(nb) != 1 or not (nb[0].flags & OFF) or len(ns) != 1 or not ns[0].text.decode().startswith('нет сети'):
+            out.append('no network: not a grey «Взять время» and «нет сети»')
     return out
 
 
@@ -75,6 +91,7 @@ def main():
          'r12': font(fdir, 'LiberationSans', 'Regular', 12), 'r11': font(fdir, 'LiberationSans', 'Regular', 11),
          'b11': font(fdir, 'LiberationSans', 'Bold', 11), 'b18': font(fdir, 'LiberationSans', 'Bold', 18)}
     ic16, logo = sicons(sih)
+    ic16 = ic16 + [nicon(sih.replace('sicons.h', 'nicons.h'))]
     shots, cur = [], None
     for ln in open(run, encoding='utf-8', errors='replace').read().split('\n'):
         p = ln.split()
@@ -114,7 +131,7 @@ def main():
         pages.append(page)
         S.set_clip(None)
         S.text(F['b13'], PX, 30, (TITLES_EN if sh['name'] == 's7' else TITLES)[page].encode(), C['TEXT'])
-        if page == 3:
+        if page == 4:
             U6.blend(S, logo, PX, PY + 4)
             S.text(F['b18'], PX + 64, PY + 26, ('Malvina %d.%d' % (sh['version'] >> 8, sh['version'] & 255)).encode(),
                    C['TEXT'])
@@ -123,7 +140,7 @@ def main():
             bad += 1
         bad += UC.compare(fdir_frames, sh['name'], x, y, S, 'settings')
     s7 = [k for k, sh in enumerate(shots) if sh['name'] == 's7']
-    if not s7 or pages[s7[0]] != 3:
+    if not s7 or pages[s7[0]] != 4:
         print('setcheck: s7 (Settings.mvx about): not О системе (pages %s)' % pages)
         bad += 1
     if bad:

@@ -41,3 +41,6 @@ include "os/ui_types.h"
 # --- OS-API 70 (Б1.2): the file dialog - its own window, answered by MV_UI_ANSWER (0 chosen, 1 cancelled); the parent stays usable
 23 int32_t mv_ui_file(mv_ui_t *u, const struct mv_ui_file *f)  # its id, MV_EBUSY: one is open already
 24 int32_t mv_ui_file_path(mv_ui_t *u, char *buf, uint32_t size)  # the last answer's path: its length (may be >= size: cut, zero-ended), MV_ENOENT: cancelled
+
+# --- OS-API 78 (Н1.5): a password field (MV_UI_SECRET) shown / hidden («показать»)
+25 mv_err_t mv_ui_secret(mv_ui_t *u, int32_t id, int32_t on)  # a field's MV_UI_SECRET on / off, drawn again; MV_EINVAL: not a field

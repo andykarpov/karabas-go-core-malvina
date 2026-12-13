@@ -48,6 +48,7 @@ typedef struct mv_ui mv_ui_t;
 #define MV_UI_HIDDEN    0x0080          /* not drawn, no input (mv_ui_show) */
 #define MV_UI_PLAIN     0x0100          /* OS-API 61: a grid on the window's page, no field of its own (no white, no frame) */
 #define MV_UI_MULTI     0x0200          /* OS-API 61 с: a list / table / grid with several rows selected (Ctrl, Shift); value: the cursor row */
+#define MV_UI_SECRET    0x0400          /* OS-API 78 (Н1.5): a field shows a • per character, no copy / cut (a password); mv_ui_secret */
 
 struct mv_ui_item {
 	uint32_t size;

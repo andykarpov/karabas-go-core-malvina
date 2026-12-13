@@ -86,6 +86,16 @@ module mv_soc #(
 	output            rtc_wr_n,
 	input       [7:0] rtc_do,
 
+	// NET (mv_net inside): the ESP8266 UART, the ESP32 SPI on the FT bus (ft_busy: the MCU owns it)
+	input             uart_rx,
+	output            uart_tx,
+	output            uart_cts,
+	input             ft_busy,
+	output            spi_cs_n,
+	output            spi_sck,
+	output            spi_mosi,
+	input             spi_miso,
+
 	output reg        dbg_wr,
 	output reg  [7:0] dbg_data
 );
@@ -134,6 +144,7 @@ wire r_inp   = a[23:12] == 12'hE01;
 wire r_blk   = a[23:12] == 12'hE02;
 wire r_snd   = a[23:12] == 12'hE03;
 wire r_rtc   = a[23:12] == 12'hE04;
+wire r_net   = a[23:12] == 12'hE05;
 wire r_ext   = r_vram || r_gio;
 wire r_sramw = r_sram && !r_rom;               // SRAM proper (OVL reads go to the ROM)
 
@@ -153,7 +164,8 @@ reg [15:0] ext_q;
 // /WE goes low in the middle of that clock (karabas_minig_top.v), and the address must not move under it
 // (it did: random writes all over the SRAM while the disk worked)
 wire       dma_may = cnt == 2'd0 && !ext_issued && !(acc && wr && r_sramw);
-wire       fixed_end = cnt == (r_rtc ? WAIT : WAIT - 1);   // RTC: + 1 clock (rtc_do a clock after rtc_a)
+wire       net_wait;                            // NET: SPI_DATA / SPI_DATA16 while a transfer runs
+wire       fixed_end = cnt == (r_rtc ? WAIT : WAIT - 1) && !net_wait;   // RTC: + 1 clock (rtc_do a clock after rtc_a)
 
 always @* begin
 	if (dma_own || snd_own) ce = 1'b0;
@@ -164,6 +176,7 @@ end
 
 always @(posedge clk) begin
 	if (rst || dma_own || snd_own || !acc || r_ext) cnt <= 2'd0;
+	else if (net_wait) cnt <= cnt;
 	else cnt <= fixed_end ? 2'd0 : cnt + 2'd1;
 end
 
@@ -203,8 +216,8 @@ always @(posedge clk) begin
 end
 
 // ------------------------------------------------------------------ SYS
-localparam IRQ_INPUT = 0, IRQ_BLK = 1, IRQ_VBL = 2, IRQ_BLIT = 3, IRQ_TIMER = 4, IRQ_SND = 5;
-reg  [5:0] irq_stat, irq_mask;
+localparam IRQ_INPUT = 0, IRQ_BLK = 1, IRQ_VBL = 2, IRQ_BLIT = 3, IRQ_TIMER = 4, IRQ_SND = 5, IRQ_NET = 6;
+reg  [6:0] irq_stat, irq_mask;
 reg [31:0] timer_us, timer_left, us, frame;
 reg [15:0] us_lo, frame_lo, timer_hi;   // long registers: low words latched by the high-word read / write
 reg  [7:0] us_pre;
@@ -216,14 +229,15 @@ wire       io_rd = at_end && !wr;
 wire       timer_ev = us_tick && timer_us != 32'd0 && timer_left <= 32'd1;
 reg        raise_blk;
 wire       snd_irq;
-wire [5:0] irq_set = {snd_irq, timer_ev, blit_done, vbl, raise_blk, kbd_wr || ms_wr};
-wire [5:0] irq_clr = io_wr && r_sys && a[11:0] == 12'h008 && !n_uds && !n_lds ? dw[5:0] : 6'd0;
+wire       net_irq;
+wire [6:0] irq_set = {net_irq, snd_irq, timer_ev, blit_done, vbl, raise_blk, kbd_wr || ms_wr};
+wire [6:0] irq_clr = io_wr && r_sys && a[11:0] == 12'h008 && !n_uds && !n_lds ? dw[6:0] : 7'd0;
 
 // interrupt level: the highest pending source
-wire [5:0] pend = irq_stat & irq_mask;
+wire [6:0] pend = irq_stat & irq_mask;
 always @(posedge clk)
 	ipl_n <= ~(pend[IRQ_TIMER] || pend[IRQ_SND] ? 3'd6 : pend[IRQ_BLIT] ? 3'd5 : pend[IRQ_VBL] ? 3'd4 :
-	           pend[IRQ_BLK] ? 3'd3 : pend[IRQ_INPUT] ? 3'd2 : 3'd0);
+	           pend[IRQ_BLK] || pend[IRQ_NET] ? 3'd3 : pend[IRQ_INPUT] ? 3'd2 : 3'd0);
 
 // ------------------------------------------------------------------ SND / MIDI, RTC
 wire [15:0] snd_q;
@@ -233,6 +247,16 @@ mv_snd snd (
 	.irq(snd_irq), .out_l(snd_l), .out_r(snd_r), .midi_tx(midi_tx),
 	.mem_req(snd_req), .mem_addr(snd_maddr), .mem_ack(snd_ack), .mem_q(snd_mq), .busy()
 );
+wire [15:0] net_q;
+wire        net_spi_wait;
+mv_net net (
+	.clk(clk), .rst(rst),
+	.reg_we(io_wr && r_net && !n_uds && !n_lds && a[11:5] == 7'd0), .reg_rd(io_rd && r_net && a[11:5] == 7'd0),
+	.reg_a(a[4:1]), .reg_d(dw), .reg_q(net_q), .irq(net_irq), .spi_wait(net_spi_wait),
+	.uart_rx(uart_rx), .uart_tx(uart_tx), .uart_cts(uart_cts),
+	.ft_busy(ft_busy), .spi_cs_n(spi_cs_n), .spi_sck(spi_sck), .spi_mosi(spi_mosi), .spi_miso(spi_miso)
+);
+assign net_wait = acc && r_net && a[11:5] == 7'd0 && (a[4:1] == 4'd8 || a[4:1] == 4'd9) && net_spi_wait;
 assign rtc_a = a[8:1];
 assign rtc_di = dw[7:0];
 assign rtc_cs = r_rtc && acc;
@@ -269,8 +293,8 @@ always @* begin
 		12'h000: io_mux = 16'h4D56;
 		12'h002: io_mux = 16'h0001;
 		12'h004: io_mux = {15'd0, ovl};
-		12'h008: io_mux = {10'd0, irq_stat};
-		12'h00A: io_mux = {10'd0, irq_mask};
+		12'h008: io_mux = {9'd0, irq_stat};
+		12'h00A: io_mux = {9'd0, irq_mask};
 		12'h00C: io_mux = timer_us[31:16];
 		12'h00E: io_mux = timer_us[15:0];
 		12'h010: io_mux = us[31:16];          // the high word latches the low word (us_lo)
@@ -281,6 +305,7 @@ always @* begin
 	endcase
 	if (r_snd) io_mux = a[11:9] == 3'd0 ? snd_q : 16'd0;
 	if (r_rtc) io_mux = a[11:9] == 3'd0 ? {8'd0, rtc_do} : 16'hFFFF;
+	if (r_net) io_mux = a[11:5] == 7'd0 ? net_q : 16'd0;
 	if (r_inp) case (a[11:0])
 		12'h000: io_mux = {11'd0, k_count};
 		12'h002: io_mux = k_count != 5'd0 ? kfifo[k_head] : 16'd0;
@@ -346,7 +371,7 @@ always @(posedge clk) begin
 	if (rst) begin
 		ovl <= 1'b1;
 		dbg_data <= 8'd0;
-		irq_stat <= 6'd0; irq_mask <= 6'd0;
+		irq_stat <= 7'd0; irq_mask <= 7'd0;
 		timer_us <= 32'd0; timer_left <= 32'd0;
 		us <= 32'd0; us_pre <= 8'd0; frame <= 32'd0;
 		k_head <= 4'd0; k_count <= 5'd0;
@@ -381,7 +406,7 @@ always @(posedge clk) begin
 			end
 			if (!n_uds && !n_lds) case (a[11:0])
 				12'h004: ovl <= dw[0];
-				12'h00A: irq_mask <= dw[5:0];
+				12'h00A: irq_mask <= dw[6:0];
 				12'h00C: timer_hi <= dw;                      // takes effect with the low word
 				12'h00E: begin timer_us <= {timer_hi, dw}; timer_left <= {timer_hi, dw}; end
 				default: ;

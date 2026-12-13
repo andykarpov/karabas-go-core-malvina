@@ -1,0 +1,10 @@
+Roots of lib tls (Н1.3): tools/mkta.py makes /disk/System/Certs/roots.ta from these (make: build/o6board/roots.ta,
+--time 1796256000 = 2026-12-03: a clock before it = not set; certificates expired then are left out).
+
+- cacert-2026-12-03.pem: https://curl.se/ca/cacert.pem, "Certificate data from Mozilla as of: Thu Dec 3 04:12:02
+  2026 GMT", fetched 2026-12-12, sha256 e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12, 113 roots.
+  Licence: MPL 2.0 (Mozilla's certdata, as curl's file says). Unchanged.
+- le/*.pem: Let's Encrypt intermediates from https://letsencrypt.org/certificates/ (fetched 2026-12-12): 2024/r10..r14,
+  2024/e5..e9 (valid to 2027-03-12), gen-y/int-yr1..3, int-ye1..3 (to 2028-09-02). As roots they shorten the chain
+  (the server's intermediate is trusted directly); when Let's Encrypt changes them the chain still ends in ISRG
+  Root X1 / X2 of Mozilla's set, only slower. Unchanged.

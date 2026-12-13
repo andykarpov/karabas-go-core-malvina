@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n15net n16cmd n16irc o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
 CHECK_J ?= 1
 check: all $(EMU)
@@ -378,7 +378,7 @@ $(KB)/exec_c.o: os/exec/exec.c $(KHDR) $(KB)/exec.h
 $(KB)/exec_s.o: os/exec/stubs.S os/kernel/kcalls.h $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $<
 $(KB)/mvx2info.o: $(KB)/locale.h
-$(KB)/%.o: os/exec/%.c os/exec/libs.h os/exec/mvx2load.h os/exec/pack.h $(KHDR) $(KB)/exec.h $(KB)/dos.h
+$(KB)/%.o: os/exec/%.c os/exec/libs.h os/exec/mvx2load.h os/exec/pack.h os/exec/sock.h $(KHDR) $(KB)/exec.h $(KB)/dos.h
 	$(CC) $(KCFLAGS) -Ios/exec -c -o $@ $<
 $(KB)/dos_table.o: $(KB)/dos.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/dos_table.S
@@ -433,6 +433,15 @@ $(KB)/snd_table.o: $(KB)/snd.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/snd_table.S
 $(KB)/snd.o: os/snd/snd.c $(KHDR) $(KB)/exec.h $(KB)/snd.h $(KB)/dos.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
+# net (Н1.2): a built-in library and the net task (os/net: the AT engine of the ESP8266, sockets as streams); not
+# published yet (no os/lib/net.lock until the user accepts Н1)
+$(KB)/net.h: os/lib/net.def tools/mklib.py
+	@mkdir -p $(KB)
+	@python3 tools/mklib.py $< $(KB) >/dev/null
+$(KB)/net_table.o: $(KB)/net.h
+	$(CC) $(ARCH) -c -o $@ $(KB)/net_table.S
+$(KB)/net.o: os/net/net.c os/exec/sock.h $(KHDR) $(KB)/exec.h $(KB)/dos.h $(KB)/net.h
+	$(CC) $(KCFLAGS) -c -o $@ $<
 $(KB)/locale_table.o: $(KB)/locale.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/locale_table.S
 $(KB)/locale.o: os/locale/locale.c $(KHDR) $(KB)/locale.h $(KB)/exec.h $(KB)/dos.h
@@ -449,7 +458,7 @@ $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
            $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/stream.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/mvx2info.o $(KB)/dos_table.o \
            $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/image.o $(KB)/inflate.o $(KB)/imgsave.o $(KB)/deflate.o $(KB)/mvp.o $(KB)/tjpgd.o $(KB)/wm_table.o $(KB)/wm.o \
-           $(KB)/ui_table.o $(KB)/ui.o $(KB)/locale_table.o $(KB)/locale.o $(KB)/snd_table.o $(KB)/snd.o
+           $(KB)/ui_table.o $(KB)/ui.o $(KB)/locale_table.o $(KB)/locale.o $(KB)/snd_table.o $(KB)/snd.o $(KB)/net_table.o $(KB)/net.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
 # the vbcc half of ktest: exec from vbcc code (+ the helper shim of tests/abitest)
@@ -512,15 +521,19 @@ $(O2)/libc_vbcc_rt.o: $(LIBCSRC)/vbcc_rt.S
 $(O2)/libc_%.o: $(LIBCSRC)/%.c $(OSPICO)/lib/libc.a $(KB)/exec.h $(KB)/dos.h
 	@mkdir -p $(O2)
 	$(CC) $(OSCFLAGS) -Werror -D_LIBC --param=min-pagesize=0 -I$(B)/picolibc-os-src/libc/stdio -Ios/include -I$(KB) -c -o $@ $<
-$(O2)/libcstatic.a: $(O2)/libc_static.o $(OSPICO)/lib/libc.a
+# Н1.2: + sock.c (BSD sockets on the net library: a program that calls them links $(KB)/net_imports.ld)
+$(O2)/libc_sock.o: $(KB)/net.h os/include/sys/socket.h os/include/netdb.h os/include/netinet/in.h os/include/arpa/inet.h
+$(O2)/libcstatic.a: $(O2)/libc_static.o $(O2)/libc_sock.o $(OSPICO)/lib/libc.a
 	rm -f $@ && cd $(O2) && $(AR) x $(OSPICO)/lib/libc.a libc_stdlib_getopt.c.o libc_stdlib_getsubopt.c.o
-	$(AR) rcs $@ $< $(O2)/libc_stdlib_getopt.c.o $(O2)/libc_stdlib_getsubopt.c.o
+	$(AR) rcs $@ $(O2)/libc_static.o $(O2)/libc_sock.o $(O2)/libc_stdlib_getopt.c.o $(O2)/libc_stdlib_getsubopt.c.o
 # the same for programs of vbcc: static.c by vbcc (a struct of 16 bytes comes back another way than
 # at gcc: lldiv, imaxdiv), getopt as it is
-$(O2)/libcstaticv.a: $(LIBCSRC)/static.c $(O2)/libcstatic.a
+$(O2)/libcstaticv.a: $(LIBCSRC)/static.c $(LIBCSRC)/sock.c $(O2)/libcstatic.a
 	$(VBCC) -quiet -c99 -cpu=68000 -gas -elf -O=1 -D__MALVINA_OS -Itests/abitest/vbcc -I$(OSPICO)/include $< -o=$(O2)/libc_staticv.s
 	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(O2)/libc_staticv.o $(O2)/libc_staticv.s
-	rm -f $@ && $(AR) rcs $@ $(O2)/libc_staticv.o $(O2)/libc_stdlib_getopt.c.o $(O2)/libc_stdlib_getsubopt.c.o
+	$(VBCC) -quiet -c99 -cpu=68000 -gas -elf -O=1 -D__MALVINA_OS -Itests/abitest/vbcc -Ios/include -I$(KB) -I$(OSPICO)/include $(LIBCSRC)/sock.c -o=$(O2)/libc_sockv.s
+	$(CC) $(ARCH) -Wa,--register-prefix-optional -c -o $(O2)/libc_sockv.o $(O2)/libc_sockv.s
+	rm -f $@ && $(AR) rcs $@ $(O2)/libc_staticv.o $(O2)/libc_sockv.o $(O2)/libc_stdlib_getopt.c.o $(O2)/libc_stdlib_getsubopt.c.o
 # the table of c, made from picolibc (tools/libcsort.py: every function of the headers is a slot, in
 # the static part or out with a reason; the ABI rules on the real types); report: c.def.txt
 LIBCSORTARGS = --lock os/lib/c.lock --libc $(OSPICO)/lib/libc.a --libgcc $(LIBGCC) --own $(LIBCOBJ) \
@@ -622,7 +635,7 @@ $(OP)/needcyc.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/cyca.imp $(O2)/c.imp $(KB)/d
 	$(call OPNEED,needcyc,cyca,cyca)
 $(OP)/needslow.mvx: $(OPS)/need.c $(OP)/crt0.o $(OP)/slow.imp $(O2)/c.imp $(KB)/dos.h tools/mkmvx2.py
 	$(call OPNEED,needslow,slow_fn,slow)
-# libraries: slow (9, its init sleeps 20 ms; 8 is ui, nolib 13), bad (10, its init crashes), cyca (11) and cycb (12) require
+# libraries: slow (9, its init sleeps 20 ms; 8 is ui, nolib 13), bad (14, its init crashes; 10 is net), cyca (11) and cycb (12) require
 # slow, then each other. OPLIB name,id,stems of the libraries it imports from
 OPLIB = $(CC) $(ARCH) -c -o $(OP)/$(1)_table.o $(OP)/$(1)_table.S && \
 	$(CC) $(CFLAGS) -c -o $(OP)/$(1).o $(OPS)/$(1).c && \
@@ -631,7 +644,7 @@ OPLIB = $(CC) $(ARCH) -c -o $(OP)/$(1)_table.o $(OP)/$(1)_table.S && \
 $(OP)/slow.mvx: $(OPS)/slow.c $(OP)/slow.imp $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
 	$(call OPLIB,slow,9,$(KB)/exec)
 $(OP)/bad.mvx: $(OPS)/bad.c $(OP)/bad.imp tools/mkmvx2.py ld/os_mvx2.ld
-	$(call OPLIB,bad,10,)
+	$(call OPLIB,bad,14,)
 $(OP)/cyca.mvx: $(OPS)/cyca.c $(OP)/cyca.imp $(OP)/cycb.imp $(OP)/slow.imp tools/mkmvx2.py ld/os_mvx2.ld
 	$(call OPLIB,cyca,11,$(OP)/cycb $(OP)/slow)
 $(OP)/cycb.mvx: $(OPS)/cycb.c $(OP)/cyca.imp $(OP)/cycb.imp $(OP)/slow.imp tools/mkmvx2.py ld/os_mvx2.ld
@@ -768,7 +781,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/LiberationSans-13.mvf $(O4)/badfonts
@@ -908,6 +921,10 @@ o5vt:
 b3less:
 	@tests/b3less/run.sh $(ROOT)/build/b3less
 .PHONY: b3less
+# Н1.1 n1net: the NET registers against the ESP8266 model of the emulator (no OS: AT, 921600, Wi-Fi, a TCP echo link)
+n1net: $(EMU)
+	@tests/n1net/run.sh $(ROOT)/build/n1net
+.PHONY: n1net
 O5M := $(ROOT)/build/o5term
 O5L := $(ROOT)/build/o5lua
 O5S := $(ROOT)/build/o5sh
@@ -915,8 +932,13 @@ O5S := $(ROOT)/build/o5sh
 O5C := $(ROOT)/build/o5cmd
 O5CS := tests/o5cmd
 CMDAPP := apps/cmd
-CMDS := echo cat head wc ls mkdir rm cp mv grep find ps kill df date tail more less touch rmdir pwd basename dirname sleep true false sort uniq cut tr tee seq env which xargs du cmp diff hexdump
-CMDLOC := more less   # О9.6а: with the catalog "commands" (apps/cmd/ru.cat)
+CMDS := echo cat head wc ls mkdir rm cp mv grep find ps kill df date tail more less touch rmdir pwd basename dirname sleep true false sort uniq cut tr tee seq env which xargs du cmp diff hexdump \
+        ping host nslookup ifconfig wget curl nc telnet ftp
+CMDNET := ping host nslookup ifconfig wget curl nc telnet ftp date   # Н1.6: with the net library (libc's sockets call it too)
+# Н1.3 lib tls (also defined below): here for the commands' rule (wget, curl)
+N1T := $(ROOT)/build/n1tlsc
+CMDTLS := wget curl                                    # Н1.6: with lib tls (https:// without the ZiFi32)
+CMDLOC := more less date   # О9.6а: with the catalog "commands" (apps/cmd/ru.cat); date: locale.cfg's zone (Н1.6)
 CMDTREE := cp mv rm ls find du
 CMDMVX := $(addprefix $(O5C)/,$(addsuffix .mvx,$(CMDS)))
 O5MS := tests/o5term
@@ -1046,10 +1068,14 @@ o5shlang:
 $(O5C)/cmd.o $(O5C)/tree.o: $(O5C)/%.o: $(CMDAPP)/%.c $(CMDAPP)/cmd.h $(CMDAPP)/tree.h $(KB)/dos.h $(KB)/exec.h
 	@mkdir -p $(O5C)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(CMDAPP) -c -o $@ $<
-$(CMDMVX): $(O5C)/%.mvx: $(CMDAPP)/%.c $(O5C)/cmd.o $(O5C)/tree.o $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld $(KB)/locale.h os/include/l10n.h
-	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(CMDAPP) -c -o $(O5C)/$*.o $<
-	$(O2LD) -o $(O5C)/$*.elf $(OP)/crt0.o $(O5C)/$*.o $(O5C)/cmd.o $(if $(filter $*,$(CMDTREE)),$(O5C)/tree.o) $(OPIMP) $(if $(filter $*,$(CMDLOC)),$(KB)/locale_imports.ld)
-	python3 tools/mkmvx2.py $(O5C)/$*.elf $@ --name $* --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp $(if $(filter $*,$(CMDLOC)),--imp $(KB)/locale.imp) >/dev/null
+$(CMDMVX): $(O5C)/%.mvx: $(CMDAPP)/%.c $(O5C)/cmd.o $(O5C)/tree.o $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld $(KB)/locale.h os/include/l10n.h $(KB)/net.h $(N1T)/tab/tls.imp
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(N1T)/tab -I$(CMDAPP) -c -o $(O5C)/$*.o $<
+	$(O2LD) -o $(O5C)/$*.elf $(OP)/crt0.o $(O5C)/$*.o $(O5C)/cmd.o $(if $(filter $*,$(CMDTREE)),$(O5C)/tree.o) $(OPIMP) $(if $(filter $*,$(CMDLOC)),$(KB)/locale_imports.ld) \
+		$(if $(filter $*,$(CMDNET)),$(KB)/net_imports.ld) $(if $(filter $*,$(CMDTLS)),$(N1T)/tab/tls_imports.ld)
+	python3 tools/mkmvx2.py $(O5C)/$*.elf $@ --name $* --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp $(if $(filter $*,$(CMDLOC)),--imp $(KB)/locale.imp) \
+		$(if $(filter $*,$(CMDNET)),--imp $(KB)/net.imp) $(if $(filter $*,$(CMDTLS)),--imp $(N1T)/tab/tls.imp) >/dev/null
+$(O5C)/curl.mvx: $(CMDAPP)/wget.c         # Н1.6: curl.c, nslookup.c include them
+$(O5C)/nslookup.mvx: $(CMDAPP)/host.c
 cmdmvx: $(CMDMVX)
 .PHONY: cmdmvx
 o5cmdhost:
@@ -1125,6 +1151,138 @@ o5pipe: $(O5P)/o5pipe.mvx $(O5P)/disk.img $(EMU)
 	@tests/o5pipe/run.sh $(O5P) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O5P)/pipemain.o $(O5P)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o5pipe
+# Н1.2 n1sock: the net task (os/net/net.c) and sockets (os/exec/stream.c) against the emulator's ESP8266 and servers
+# on the PC; a program on the BSD calls (os/libc/sock.c); again with "busy p..." from the module
+N1S := $(ROOT)/build/n1sock
+N1SS := tests/n1sock
+$(N1S)/sockprog.mvx: $(N1SS)/sockprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/net.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(N1S)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(N1S)/sockprog.o $<
+	$(O2LD) -o $(N1S)/sockprog.elf $(OP)/crt0.o $(N1S)/sockprog.o $(OPIMP) $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(N1S)/sockprog.elf $@ --name sockprog --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/net.imp >/dev/null
+$(N1S)/disk.img: $(N1SS)/mkimg.sh $(N1S)/sockprog.mvx
+	$(N1SS)/mkimg.sh $@ $(N1S)/sockprog.mvx
+$(N1S)/n1sock.mvx: $(N1SS)/sockmain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR) $(DOSHDR) $(KB)/net.h os/exec/sock.h ld/mvx.ld
+	@mkdir -p $(N1S)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(N1S)/sockmain.o $(N1SS)/sockmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(N1S)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(N1S)/n1sock.elf $(KOBJ) $(N1S)/sockmain.o $(N1S)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(N1S)/n1sock.elf $@ --cross $(CROSS) >/dev/null
+# Н1.2 board: netcheck.mvx (tests/n1board) for /System/Bin of the o6demo image (tests/n1board/mk_n1_img.sh)
+$(N1S)/netcheck.mvx: tests/n1board/netcheck.c $(OP)/crt0.o $(O2)/c.imp $(KB)/net.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(N1S)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(N1S)/netcheck.o $<
+	$(O2LD) -o $(N1S)/netcheck.elf $(OP)/crt0.o $(N1S)/netcheck.o $(OPIMP) $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(N1S)/netcheck.elf $@ --name netcheck --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/net.imp >/dev/null
+n1sock: $(N1S)/n1sock.mvx $(N1S)/disk.img $(EMU) $(N1SS)/run.sh $(N1SS)/servers.py
+	@$(N1SS)/run.sh $(N1S) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(N1S)/sockmain.o $(N1S)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: n1sock
+# Н1.4 n1zifi: the ZiFi32 driver of the net task and mv_net_fetch against the emulator's ZiFi32 and servers on the PC
+N1Z := $(ROOT)/build/n1zifi
+N1ZS := tests/n1zifi
+$(N1Z)/disk.img: $(N1ZS)/mkimg.sh
+	@mkdir -p $(N1Z)
+	$(N1ZS)/mkimg.sh $@
+$(N1Z)/n1zifi.mvx: $(N1ZS)/zifimain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR) $(DOSHDR) $(KB)/net.h os/exec/sock.h ld/mvx.ld
+	@mkdir -p $(N1Z)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(N1Z)/zifimain.o $(N1ZS)/zifimain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(N1Z)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(N1Z)/n1zifi.elf $(KOBJ) $(N1Z)/zifimain.o $(N1Z)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(N1Z)/n1zifi.elf $@ --cross $(CROSS) >/dev/null
+n1zifi: $(N1Z)/n1zifi.mvx $(N1Z)/disk.img $(EMU) $(N1ZS)/run.sh $(N1ZS)/servers.py
+	@$(N1ZS)/run.sh $(N1Z) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(N1Z)/zifimain.o $(N1Z)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: n1zifi
+# Н1.6 n16cmd: the network commands (apps/cmd) against servers on the PC: the pack c + tls, the image with them
+N16 := $(ROOT)/build/n16cmd
+N16S := tests/n16cmd
+N16CMDS := ping host nslookup ifconfig wget curl nc telnet ftp date
+$(N16)/disk.img: $(N16S)/mkimg.sh $(addprefix $(O5C)/,$(addsuffix .mvx,$(N16CMDS))) tools/mkta.py tests/n1tlsc/certs/ca-rsa.pem
+	@mkdir -p $(N16)
+	$(N16S)/mkimg.sh $@ $(addprefix $(O5C)/,$(addsuffix .mvx,$(N16CMDS)))
+$(N16)/n16cmd.mvx: $(N16S)/cmdmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/net.h $(KB)/locale.h ld/mvx.ld
+	@mkdir -p $(N16)
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(N16)/cmdmain.o $(N16S)/cmdmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(N16)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(N16)/n16cmd.elf $(KOBJ) $(N16)/cmdmain.o $(N16)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(N16)/n16cmd.elf $@ --cross $(CROSS) >/dev/null
+n16cmd: $(N16)/n16cmd.mvx $(N16)/disk.img $(EMU) $(N16S)/run.sh $(N16S)/servers.py
+	@$(N16S)/run.sh $(N16) $(EMU) "$(MAKE)"
+.PHONY: n16cmd
+
+# Н1.6 n16irc: «Чат IRC» (IRC.mvx) on the fonts' disk against ircsrv.py on the PC; irccore.c on the PC (irchost.c)
+N16IS := tests/n16irc
+$(O4)/n16irc.mvx: $(N16IS)/ircmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/ircmain.o $(N16IS)/ircmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/ircblobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/n16irc.elf $(KOBJ) $(O4)/ircmain.o $(O4)/ircblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/n16irc.elf $@ --cross $(CROSS) >/dev/null
+n16irc: $(O4)/n16irc.mvx $(O4)/irc.mvx $(O4)/font.img $(EMU) apps/irc/ru.cat $(N16IS)/run.sh $(N16IS)/ircsrv.py $(N16IS)/irchost.c $(N16IS)/n16check.py $(wildcard $(N16IS)/ref/*)
+	@$(N16IS)/run.sh $(O4) $(EMU) $(O4)/n16irc.mvx $(O4)/irc.mvx "$(MAKE) -s -C $(CURDIR) irc-mut" $(O4)/font.img
+.PHONY: n16irc
+# Н1.4 board: fetchcheck.mvx (tests/n1board) for /System/Bin of the board image (tests/n1board/mk_n1_img.sh)
+$(N1Z)/fetchcheck.mvx: tests/n1board/fetchcheck.c $(OP)/crt0.o $(O2)/c.imp $(KB)/net.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(N1Z)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(N1Z)/fetchcheck.o $<
+	$(O2LD) -o $(N1Z)/fetchcheck.elf $(OP)/crt0.o $(N1Z)/fetchcheck.o $(OPIMP) $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(N1Z)/fetchcheck.elf $@ --name fetchcheck --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/net.imp >/dev/null
+# Н1.3: the library tls (id 15, pack tls.lib): os/tls/tls.c + BearSSL (third_party, unchanged; MUL15 = mulu.w in a
+# copy of inner.h, os/tls/mkinner.sh). No system RNG, no system time: tls seeds and sets them.
+BSSL := third_party/bearssl-7bea48e
+BSSLB := $(ROOT)/build/bearssl
+BSSLSRC := $(wildcard $(BSSL)/src/*/*.c)
+BSSLOBJ := $(patsubst $(BSSL)/src/%.c,$(BSSLB)/o/%.o,$(BSSLSRC))
+BSSLFLAGS := $(OSCFLAGS) -O2 -w -I$(BSSLB)/inc -I$(BSSL)/inc -I$(BSSL)/src -DBR_LOMUL=1 -DBR_USE_URANDOM=0 \
+	-DBR_USE_GETENTROPY=0 -DBR_USE_UNIX_TIME=0 -DBR_USE_WIN32_RAND=0 -DBR_USE_WIN32_TIME=0 -DBR_RDRAND=0
+$(BSSLB)/inc/inner.h: $(BSSL)/src/inner.h os/tls/mkinner.sh
+	@mkdir -p $(BSSLB)/inc
+	os/tls/mkinner.sh $< $@
+$(BSSLB)/o/%.o: $(BSSL)/src/%.c $(BSSLB)/inc/inner.h
+	@mkdir -p $(dir $@)
+	@$(CC) $(BSSLFLAGS) -c -o $@ $<
+$(BSSLB)/libbearssl.a: $(BSSLOBJ)
+	@rm -f $@
+	$(CROSS)ar rcs $@ $^
+N1T := $(ROOT)/build/n1tlsc
+$(N1T)/tab/tls.imp: os/lib/tls.def tools/mklib.py
+	@mkdir -p $(N1T)/tab
+	@python3 tools/mklib.py $< $(N1T)/tab >/dev/null
+TLS_C ?= os/tls/tls.c   # tests/n1tlsc/run.sh: a mutant's copy (with N1T in a temporary directory)
+$(N1T)/tls.o: $(TLS_C) os/include/os/tls_types.h $(N1T)/tab/tls.imp $(KB)/exec.h $(KB)/dos.h $(KB)/net.h
+	$(CC) $(OSCFLAGS) -O2 $(if $(filter os/tls/tls.c,$(TLS_C)),-Werror,-w) -Wno-missing-field-initializers -Ios/include -I$(KB) -I$(N1T)/tab -I$(BSSL)/inc -c -o $@ $<
+# no writable data (one copy for every process), then the library
+$(N1T)/tlslib.mvx: $(N1T)/tls.o $(BSSLB)/libbearssl.a $(N1T)/tab/tls.imp $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
+	$(CC) $(ARCH) -Ios/include -c -o $(N1T)/tls_table.o $(N1T)/tab/tls_table.S
+	$(O2LD) -e 0 -o $(N1T)/tlslib.elf $(N1T)/tls_table.o $(N1T)/tls.o $(BSSLB)/libbearssl.a $(O2)/c_imports.ld $(KB)/exec_imports.ld $(KB)/dos_imports.ld $(KB)/net_imports.ld
+	@$(CROSS)size -A $(N1T)/tlslib.elf | awk '$$1 ~ /^\.(data|bss|sdata|sbss)/ && $$2 > 0 { print "tls: writable data in " $$1 ": " $$2 " bytes"; bad = 1 } END { exit bad }'
+	python3 tools/mkmvx2.py $(N1T)/tlslib.elf $@ --lib 15 --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/net.imp --name tls --cross $(CROSS) >/dev/null
+tlslib: $(N1T)/tlslib.mvx
+.PHONY: tlslib
+# Н1.3 n1tlsc: tls against TLS servers on the PC (tests/n1tlsc): the pack c + tls, the program tlsprog, the image
+N1TS := tests/n1tlsc
+$(N1T)/pack.pak: $(O2)/c.mvx $(N1T)/tlslib.mvx tools/mkpack.py
+	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx tls.lib=$(N1T)/tlslib.mvx >/dev/null
+$(N1T)/tlsprog.mvx: $(N1TS)/tlsprog.c $(OP)/crt0.o $(O2)/c.imp $(N1T)/tab/tls.imp $(KB)/net.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(N1T)/tab -c -o $(N1T)/tlsprog.o $<
+	$(O2LD) -o $(N1T)/tlsprog.elf $(OP)/crt0.o $(N1T)/tlsprog.o $(OPIMP) $(KB)/net_imports.ld $(N1T)/tab/tls_imports.ld
+	python3 tools/mkmvx2.py $(N1T)/tlsprog.elf $@ --name tlsprog --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/net.imp --imp $(N1T)/tab/tls.imp >/dev/null
+$(N1T)/disk.img: $(N1TS)/mkimg.sh $(N1T)/tlsprog.mvx tools/mkta.py $(wildcard $(N1TS)/certs/*.pem)
+	$(N1TS)/mkimg.sh $@ $(N1T)/tlsprog.mvx
+$(N1T)/n1tlsc.mvx: $(N1TS)/tlsmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(DOSHDR) $(KB)/net.h ld/mvx.ld
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(N1T)/tlsmain.o $(N1TS)/tlsmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(N1T)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(N1T)/n1tlsc.elf $(KOBJ) $(N1T)/tlsmain.o $(N1T)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(N1T)/n1tlsc.elf $@ --cross $(CROSS) >/dev/null
+n1tlsc: $(N1T)/n1tlsc.mvx $(N1T)/disk.img $(EMU) $(N1TS)/run.sh $(N1TS)/tlsserv.py $(N1TS)/tacheck.py tools/mkta.py $(wildcard os/tls/certs/*.pem os/tls/certs/le/*.pem) $(BSSL)/SHA256SUMS
+	@$(N1TS)/run.sh $(N1T) $(EMU) "$(MAKE)"
+.PHONY: n1tlsc
+# Н1.3 board: tlscheck.mvx (tests/n1board) for /System/Bin of the o6demo image (tests/n1board/mk_n1_img.sh)
+$(N1T)/tlscheck.mvx: tests/n1board/tlscheck.c $(OP)/crt0.o $(O2)/c.imp $(N1T)/tab/tls.imp $(KB)/net.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(N1T)/tab -c -o $(N1T)/tlscheck.o $<
+	$(O2LD) -o $(N1T)/tlscheck.elf $(OP)/crt0.o $(N1T)/tlscheck.o $(OPIMP) $(KB)/net_imports.ld $(N1T)/tab/tls_imports.ld
+	python3 tools/mkmvx2.py $(N1T)/tlscheck.elf $@ --name tlscheck --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/net.imp --imp $(N1T)/tab/tls.imp >/dev/null
 o3fs: $(O3)/o3fs.mvx $(O3)/disk.img $(EMU)
 	@chmod +x tests/o3fs/run.sh
 	@tests/o3fs/run.sh $(O3) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
@@ -1156,12 +1314,12 @@ $(O4)/files.mvx: $(FILESSRC) os/exec/mvx2info.c os/include/os/mvx2info.h $(FILES
 	python3 tools/mkmvx2.py $(O4)/files.elf $@ --name Files --gui --icon $(FILESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 # О6.3 Settings.mvx: «Настройки» (apps/settings; sicons.h, icon.png: docs/sketches/o6_settings_pages.py --icons, committed)
 SETAPP := apps/settings
-$(O4)/settings.mvx: $(SETAPP)/settings.c $(SETAPP)/sicons.h $(SETAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/settings.mvx: $(SETAPP)/settings.c $(SETAPP)/sicons.h $(SETAPP)/nicons.h $(KB)/net.h $(SETAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O4)/settings
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SETAPP) -c -o $(O4)/settings/settings.o $(SETAPP)/settings.c
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/settings/mvx2info.o os/exec/mvx2info.c
-	$(O2LD) -o $(O4)/settings.elf $(OP)/crt0.o $(O4)/settings/settings.o $(O4)/settings/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(O4)/settings.elf $@ --name Settings --gui --icon $(SETAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
+	$(O2LD) -o $(O4)/settings.elf $(OP)/crt0.o $(O4)/settings/settings.o $(O4)/settings/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(O4)/settings.elf $@ --name Settings --gui --icon $(SETAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 # Б1.1 Calculator.mvx: «Калькулятор» (apps/calc; calccore.c the numbers, built on the PC too: b1calc; cicon.h, icon.png:
 # docs/sketches/b11_calc.py --icon A, committed); calc-mut: from CALC_SRC / CALCCORE_SRC into CALC_OUT.mvx
 CALCAPP := apps/calc
@@ -1210,6 +1368,23 @@ paint-mut:
 	$(O2LD) -o $(PAINT_OUT).elf $(OP)/crt0.o $(PAINT_OUT).d/paint.o $(PAINT_OUT).d/paintcore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
 	python3 tools/mkmvx2.py $(PAINT_OUT).elf $(PAINT_OUT).mvx --name Paint --opens "png bmp jpg jpeg:open" --gui --icon $(PAINTAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: paint-mut
+# Н1.6 IRC.mvx: «Чат IRC» (apps/irc; irccore.c: the protocol, the talks, built on the PC too: n16irc; the approved sketch
+# docs/sketches/n16-irc.png); irc-mut: from IRC_SRC / IRCCORE_SRC into IRC_OUT.mvx (its mutants)
+IRCAPP := apps/irc
+IRC_SRC ?= $(IRCAPP)/irc.c
+IRCCORE_SRC ?= $(IRCAPP)/irccore.c
+IRC_OUT ?= $(O4)/irc
+$(O4)/irc.mvx: $(IRCAPP)/irc.c $(IRCAPP)/irccore.c $(IRCAPP)/irccore.h $(IRCAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h $(N1T)/tab/tls.imp os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s irc-mut IRC_SRC=$(IRCAPP)/irc.c IRCCORE_SRC=$(IRCAPP)/irccore.c IRC_OUT=$(O4)/irc
+irc-mut:
+	@mkdir -p $(IRC_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(N1T)/tab -iquote $(IRCAPP) -c -o $(IRC_OUT).d/irc.o $(IRC_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(IRCAPP) -c -o $(IRC_OUT).d/irccore.o $(IRCCORE_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(IRC_OUT).d/mvx2info.o os/exec/mvx2info.c
+	$(O2LD) -o $(IRC_OUT).elf $(OP)/crt0.o $(IRC_OUT).d/irc.o $(IRC_OUT).d/irccore.o $(IRC_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld $(N1T)/tab/tls_imports.ld
+	python3 tools/mkmvx2.py $(IRC_OUT).elf $(IRC_OUT).mvx --name IRC --gui --icon $(IRCAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp --imp $(N1T)/tab/tls.imp >/dev/null
+.PHONY: irc-mut
+
 # Б1.5 Monitor.mvx: «Системный монитор» (apps/monitor; moncore.c: the samples, the processes, the rows, built on the PC
 # too: b1mon; monart.h, icon.png: tools/mkmonart.py from the sketch's drawing, committed); monitor-mut: from MON_SRC /
 # MONCORE_SRC into MON_OUT.mvx
@@ -1721,6 +1896,19 @@ $(O4)/o7set.mvx: $(O7ES)/setsndmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ)
 o7set: $(O4)/o7set.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETAPP)/ru.cat $(O7ES)/setsndcheck.py $(O7ES)/run.sh
 	@$(O7ES)/run.sh $(O4) $(EMU) $(O4)/o7set.mvx $(O4)/settings.mvx "$(MAKE) -s -C $(CURDIR) settings-mut"
 .PHONY: o7set
+# Н1.5 n15net: Settings.mvx's Сеть with the net task, the emulator's ESP8266 and ZiFi32 (tests/n15net; OS-API 78)
+N15S    := tests/n15net
+$(O4)/n15net.mvx: $(N15S)/netsetmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/netsetmain.o $(N15S)/netsetmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/netsetblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/n15net.elf $(KOBJ) $(O4)/netsetmain.o $(O4)/netsetblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/n15net.elf $@ --cross $(CROSS) >/dev/null
+n15net: $(O4)/n15net.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETAPP)/ru.cat $(N15S)/n15check.py $(N15S)/run.sh
+	@$(N15S)/run.sh $(O4) $(EMU) $(O4)/n15net.mvx $(O4)/settings.mvx "$(MAKE) -s -C $(CURDIR) settings-mut" $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/netsetmain.o $(O4)/netsetblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: n15net
+
 # О6.3 o6settings: Settings.mvx (tests/o6settings); settings-mut: Settings.mvx from SET_SRC into SET_OUT.mvx (its mutants)
 O6SS    := tests/o6settings
 $(O4)/o6settings.mvx: $(O6SS)/setmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/locale.h $(KB)/ui.h os/wm/wmsrv.h ld/mvx.ld
@@ -1733,14 +1921,14 @@ settings-mut:
 	@mkdir -p $(SET_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SETAPP) -c -o $(SET_OUT).d/settings.o $(SET_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(SET_OUT).d/mvx2info.o os/exec/mvx2info.c
-	$(O2LD) -o $(SET_OUT).elf $(OP)/crt0.o $(SET_OUT).d/settings.o $(SET_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(SET_OUT).elf $(SET_OUT).mvx --name Settings --gui --icon $(SETAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
+	$(O2LD) -o $(SET_OUT).elf $(OP)/crt0.o $(SET_OUT).d/settings.o $(SET_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(SET_OUT).elf $(SET_OUT).mvx --name Settings --gui --icon $(SETAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETAPP)/ru.cat $(O6SS)/setcheck.py tests/o6ui/o6uicheck.py $(O4US)/uicheck.py os/locale/keymaps/RU.kmap os/locale/keymaps/UA.kmap
 	@$(O6SS)/run.sh $(O4) $(EMU) $(O4)/o6settings.mvx $(O4)/settings.mvx "$(MAKE) -s -C $(CURDIR) settings-mut" \
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck
@@ -1775,10 +1963,18 @@ o6dock: $(O4)/o6dock.mvx $(O4)/o6dock.img $(EMU) $(O6DS)/dockcheck.py $(O6MS)/me
 		"$(KOBJ) $(O4)/dockmain.o $(O4)/dockblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/o6dock.img
 .PHONY: o6dock
 # О6.1 o6demo: the desktop to use on the board (no checks); tests/o6demo/mk_o6_img.sh makes the SD image
-$(ROOT)/build/o6board/o6demo.mvx: tests/o6demo/demomain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
+# Н1.3: its pack = c, lua and tls; /System/Certs/roots.ta (Mozilla's roots of 2026-12-03 + the Let's Encrypt
+# intermediates; built = that date: a clock before it is not set)
+$(ROOT)/build/o6board/pack.pak: $(O2)/c.mvx $(O5L)/lualib.mvx $(N1T)/tlslib.mvx tools/mkpack.py
+	@mkdir -p $(ROOT)/build/o6board
+	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx lua.lib=$(O5L)/lualib.mvx tls.lib=$(N1T)/tlslib.mvx >/dev/null
+$(ROOT)/build/o6board/roots.ta: tools/mkta.py $(wildcard os/tls/certs/*.pem os/tls/certs/le/*.pem)
+	@mkdir -p $(ROOT)/build/o6board
+	python3 tools/mkta.py $@ --time 1796256000 $(wildcard os/tls/certs/*.pem) $(wildcard os/tls/certs/le/*.pem)
+$(ROOT)/build/o6board/o6demo.mvx: tests/o6demo/demomain.c $(O3S)/blobs.S $(ROOT)/build/o6board/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
 	@mkdir -p $(ROOT)/build/o6board
 	$(CC) $(KCFLAGS) -Ios/exec -c -o $(ROOT)/build/o6board/demomain.o tests/o6demo/demomain.c
-	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(ROOT)/build/o6board/demoblobs.o $(O3S)/blobs.S
+	$(CC) $(ARCH) -DO2_PACK='"$(ROOT)/build/o6board/pack.pak"' -c -o $(ROOT)/build/o6board/demoblobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(ROOT)/build/o6board/o6demo.elf $(KOBJ) $(ROOT)/build/o6board/demomain.o $(ROOT)/build/o6board/demoblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(ROOT)/build/o6board/o6demo.elf $@ --cross $(CROSS) >/dev/null
 # О6.1 o6clock: the RTC empty after a reset for a while (tests/o6clock)

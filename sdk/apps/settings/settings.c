@@ -3,7 +3,9 @@
  * (mv_locale_set writes locale.cfg), the date and time by «Установить» (mv_clock_set; while they are edited they do
  * not run). Pages: Язык и клавиатура (the language, the keymaps on, how they are switched, a field to try them),
  * Дата и время (the board's clock local or UTC, the zone only for UTC), Звук (О7.4, OS-API 67, sketch o7-media.png F:
- * only with snd running), О системе (read only).
+ * only with snd running), Сеть (Н1.5, sketch n15-net.png: only with the net task; a block per module - ESP8266, ZiFi32 -,
+ * «Выбрать сеть…» a dialog: the networks found, the password (MV_UI_SECRET), mv_net_join in a task of its own, so the
+ * windows stay alive for its 20 s), О системе (read only).
  * argv[1]: the page to start on ("1".. its row in the side list; "about": О системе, wm's «О Мальвине»). The texts: English, the catalog "settings" (os/l10n.h; ru: apps/settings/ru.cat). */
 #include <stdio.h>
 #include <string.h>
@@ -14,8 +16,10 @@
 #include "ui.h"
 #include "locale.h"
 #include "snd.h"
+#include "net.h"
 #include "l10n.h"
 #include "sicons.h"
+#include "nicons.h"
 
 static mv_catalog_t *l10n_cat;
 
@@ -28,15 +32,15 @@ static mv_catalog_t *l10n_cat;
 
 static mv_win_t *w;
 static mv_ui_t *u;
-static mv_font_t *b13, *b18;
+static mv_font_t *b13, *b18, *r13;
 static mv_surface_t *ic16, *logo;
 static struct mv_locale_cfg cfg = { .size = sizeof cfg };
 static int page = -1;
 
-enum { P_KBD, P_TIME, P_SOUND, P_ABOUT, NPAGES };
-static const struct mv_tstr ptitle[NPAGES] = { TS(1, "Language & keyboard"), TS(2, "Date and time"), TS(120, "Sound"), TS(3, "About") };
-static const int picon[NPAGES] = { 0, 1, 3, 2 };   /* their squares in sicon16 */
-static int pg[NPAGES], npg;             /* the pages in the side list (Звук: with snd) */
+enum { P_KBD, P_TIME, P_SOUND, P_NET, P_ABOUT, NPAGES };
+static const struct mv_tstr ptitle[NPAGES] = { TS(1, "Language & keyboard"), TS(2, "Date and time"), TS(120, "Sound"), TS(130, "Network"), TS(3, "About") };
+static const int picon[NPAGES] = { 0, 1, 3, 4, 2 };   /* their squares in ic16 (sicon16, then nicon16[0]) */
+static int pg[NPAGES], npg;             /* the pages in the side list (Звук: with snd, Сеть: with the net task) */
 
 /* the pages: ui's tabs, off the window (not drawn, grey: no focus), switched by the side list: an element of page p
  * is shown with it only, one drawing a switch (mv_ui_show draws the window whole each time) */
@@ -113,7 +117,11 @@ static void apply(void)                 /* cfg written; refused: as it is again 
 }
 
 /* ---------------------------------------------------------------- the date and time */
-static int32_t day_n, mon_d, year_n, hour_n, min_n, set_b, rtc_r[2], tz_l, tz_d, tz_off;
+static int32_t day_n, mon_d, year_n, hour_n, min_n, set_b, rtc_r[2], tz_l, tz_d, tz_note, nt_l, nt_b, nt_s;
+static int nt_state = -1;                /* Н1.6 «Взять время»: 0 no network, 1 ready, 2 asking, 3 set (nt_text) */
+static char nt_text[64];
+static int nt_pending;                  /* the worker asked for the button */
+static uint64_t nt_at;
 static int editing;                     /* the fields changed by the user: they do not run until «Установить» */
 static const struct mv_tstr month[12] = {   /* ru: of the month (the date's form) */
 	TS(20, "January"), TS(21, "February"), TS(22, "March"), TS(23, "April"), TS(24, "May"), TS(25, "June"),
@@ -184,12 +192,8 @@ static void tz_show(void)
 	mv_ui_set(u, rtc_r[1], utc);
 	zones();
 	for (int32_t k = 0; k < nzone; k++) if (zone[k] == cfg.tz) mv_ui_set(u, tz_d, k);
-	mv_ui_enable(u, tz_l, utc);
-	if (page == P_TIME) {           /* the label grey or not, the field: the window drawn again (by mv_ui_show) */
-		mv_ui_show(u, utc ? tz_off : tz_d, 0);
-		mv_ui_show(u, utc ? tz_d : tz_off, 1);
-		decor();
-	}
+	mv_ui_show(u, tz_note, !utc);   /* Н1.6: the zone always (the network's time is UTC), a local clock: why */
+	if (page == P_TIME) decor();    /* the window drawn again (by mv_ui_show): the title, the dot */
 }
 
 static void time_page(void)
@@ -206,15 +210,19 @@ static void time_page(void)
 	label(P_TIME, PX + 188, PY + 38, ":", 0);
 	min_n = add(P_TIME, MV_UI_NUMBER, 0, PX + 196, PY + 34, 44, "", 0, 59, 0);
 	set_b = add(P_TIME, MV_UI_BUTTON, 0, PX + 306, PY + 34, 110, T(72, "Set"), 0, 0, 0);
-	label(P_TIME, PX, PY + 72, T(73, "Board's clock:"), 0);
+	/* Н1.6 (sketch n16-time.png): the network's time (SNTP of the ESP8266), as date -n */
+	nt_l = label(P_TIME, PX, PY + 72, T(161, "From the network:"), 0);
+	nt_b = add(P_TIME, MV_UI_BUTTON, 0, PX + 140, PY + 68, 140, T(162, "Get the time"), 0, 0, 0);
+	nt_s = label(P_TIME, PX + 300, PY + 72, "", 1);
+	label(P_TIME, PX, PY + 106, T(73, "Board's clock:"), 0);
 	const char *rt[] = { T(74, "in local time (as the other cores)"), T(75, "in UTC") };
-	for (int k = 0; k < 2; k++) rtc_r[k] = add_g(P_TIME, MV_UI_RADIO, 0, PX + 140, PY + 72 + 24 * k, 0, rt[k], 0, 0, 0, 2);
-	tz_l = label(P_TIME, PX, PY + 124, T(76, "Time zone:"), 0);
-	int utc = cfg.rtc == MV_RTC_UTC;        /* one of the two by cfg.rtc */
-	tz_d = add(P_TIME, MV_UI_DROP, utc ? 0 : MV_UI_HIDDEN, PX + 140, PY + 120, 250, "", 0, 0, 0);
-	tz_off = add(P_TIME, MV_UI_FIELD, (uint16_t)(MV_UI_OFF | (utc ? MV_UI_HIDDEN : 0)), PX + 140, PY + 120, 250, T(77, "not needed: the clock is local"), 0, 0, 0);
-	label(P_TIME, PX, PY + 169, T(78, "The date and time: by the Set button (while edited, the fields stop);"), 1);
-	label(P_TIME, PX, PY + 187, T(79, "the rest at once. The clock is shared by all the board's cores (MCU)."), 1);
+	for (int k = 0; k < 2; k++) rtc_r[k] = add_g(P_TIME, MV_UI_RADIO, 0, PX + 140, PY + 106 + 24 * k, 0, rt[k], 0, 0, 0, 2);
+	tz_l = label(P_TIME, PX, PY + 158, T(76, "Time zone:"), 0);
+	tz_d = add(P_TIME, MV_UI_DROP, 0, PX + 140, PY + 154, 250, "", 0, 0, 0);
+	tz_note = label(P_TIME, PX + 140, PY + 184, T(163, "not needed by the board's clock: only for the time from the network"), 1);
+	label(P_TIME, PX, PY + 219, T(78, "The date and time: by the Set button (while edited, the fields stop)"), 1);
+	label(P_TIME, PX, PY + 237, T(79, "or Get the time; the rest at once. The clock is shared by all"), 1);
+	label(P_TIME, PX, PY + 255, T(164, "the board's cores (MCU)."), 1);
 }
 static int64_t now_local(void) { int64_t t = mv_clock(); return t + mv_tz_offset(t); }
 static void time_show(void)             /* the fields from the clock (not while edited) */
@@ -245,6 +253,52 @@ static void time_set(void)
 	editing = 0;
 	if (r < 0) say_ok(TT(ptitle[P_TIME]), T(80, "The board's clock is not set."));
 	time_show();
+}
+
+static int nt_ready(void)               /* the ESP8266 joined: it has the SNTP time */
+{
+	struct mv_net_status st = { .size = sizeof st };
+	return mv_net_status(&st) == 0 && (st.joined >> MV_NET_ESP8266 & 1);
+}
+static void nt_show(int st)             /* the button and the line by the state */
+{
+	if (st == nt_state) return;
+	nt_state = st;
+	mv_ui_enable(u, nt_l, st != 0);
+	mv_ui_enable(u, nt_b, st == 1 || st == 3);
+	mv_ui_text(u, nt_s, st == 0 ? T(165, "no network (the page Network)") : st == 1 ? T(166, "SNTP over the ESP8266")
+	                  : st == 2 ? T(167, "asking the module…") : nt_text);
+	mv_ui_enable(u, nt_s, st == 3);         /* the result black, the rest grey */
+	decor();
+}
+static void nt_got(int32_t r, int64_t t)        /* the worker's answer: the clock set (UTC + the zone with a local clock) */
+{
+	if (r == 0) {
+		int local = cfg.rtc != MV_RTC_UTC;
+		r = mv_clock_set(t + (local ? cfg.tz : 0));
+	}
+	if (r < 0) {
+		nt_show(nt_ready());
+		say_ok(TT(ptitle[P_TIME]), T(168, "The network gave no time."));
+		return;
+	}
+	editing = 0;
+	time_show();
+	int64_t n = now_local();
+	int32_t sd = (int32_t)(((n % 86400) + 86400) % 86400);
+	if (cfg.rtc == MV_RTC_UTC)      /* the seconds; a local clock: the zone taken instead (the line's room) */
+		snprintf(nt_text, sizeof nt_text, T(169, "set: %02ld:%02ld:%02ld"), (long)(sd / 3600), (long)(sd / 60 % 60), (long)(sd % 60));
+	else {
+		char z[16];
+		int32_t a = cfg.tz < 0 ? -cfg.tz : cfg.tz;
+		if (!a) snprintf(z, sizeof z, "UTC");
+		else if (a % 3600) snprintf(z, sizeof z, "UTC%c%ld:%02ld", cfg.tz < 0 ? '-' : '+', (long)(a / 3600), (long)(a / 60 % 60));
+		else snprintf(z, sizeof z, "UTC%c%ld", cfg.tz < 0 ? '-' : '+', (long)(a / 3600));
+		snprintf(nt_text, sizeof nt_text, T(170, "set: %02ld:%02ld (%s)"), (long)(sd / 3600), (long)(sd / 60 % 60), z);
+	}
+	nt_state = -1;
+	nt_show(3);
+	mv_ui_focus(u, nt_b);                   /* back on the button (off while asking) */
 }
 
 /* ---------------------------------------------------------------- about */
@@ -362,12 +416,294 @@ static void sound_test(void)            /* a tone of its own, 0.4 s (not mv_beep
 	sound_labels();
 }
 
+
+/* ---------------------------------------------------------------- the network (Н1.5, sketch n15-net.png) */
+#define C_OK   0xFF2E8C46u
+#define C_WAIT 0xFFD6A028u
+#define C_NONE 0xFFBEC2C8u
+#define C_BAD  0xFFC4342Cu
+#define C_DIM  0xFF606874u
+static struct mv_net_status ns = { .size = sizeof ns };
+static int has_net, ns_ok;
+static int32_t nm_what[2], nm_state[2], nm_al[2], nm_av[2], nm_ll, nm_lv, nm_pick[2], nm_leave[2], nm_note, nm_note2;
+static int nm_vis[2] = { -1, -1 };      /* shown: 0 none, 1 not joined, 2 joined */
+static const int nm_y[2] = { PY + 4, PY + 140 };
+static const char *const mod_name[2] = { "Wi-Fi ESP8266", "ZiFi32 (ESP32)" };
+static uint64_t ns_at;
+static char net_time[48];
+static int64_t net_delta;              /* the module's time - the board's clock (the line goes on with the clock) */
+static int has_time;
+
+/* the work of a task of its own: scan, join, leave, the time (each takes seconds; the windows go on) */
+static volatile int w_busy, w_done;
+static volatile int32_t w_res;
+static int w_op, w_mod;
+static mv_tid_t w_tid = -1;
+static char w_ssid[36], w_pwd[68];
+static struct mv_net_ap w_ap[24];
+static int64_t w_time;
+enum { W_SCAN = 1, W_JOIN, W_LEAVE, W_TIME };
+static int32_t worker(void *arg)
+{
+	(void)arg;
+	int32_t r = MV_EINVAL;
+	switch (w_op) {
+	case W_SCAN: r = mv_net_scan((uint32_t)w_mod, w_ap, sizeof w_ap / sizeof w_ap[0]); break;
+	case W_JOIN: r = mv_net_join((uint32_t)w_mod, w_ssid, w_pwd); break;
+	case W_LEAVE: r = mv_net_join((uint32_t)w_mod, 0, 0); break;
+	case W_TIME: r = mv_net_time(&w_time); break;
+	}
+	w_res = r;
+	w_done = 1;
+	return 0;
+}
+static void work_reap(void)
+{
+	if (w_tid >= 0 && w_done) {
+		mv_task_wait(w_tid, 0, 0);
+		w_tid = -1;
+		w_busy = 0;
+		if (w_op == W_TIME && nt_pending) { nt_pending = 0; nt_got(w_res, w_time); }   /* wherever reaped */
+		if (w_op == W_TIME && w_res == 0) { net_delta = w_time - mv_clock(); has_time = 1; }   /* after the clock is set */
+	}
+}
+static int work(int op, int mod)
+{
+	work_reap();
+	if (w_busy) return -1;
+	w_op = op; w_mod = mod; w_done = 0; w_busy = 1;
+	struct mv_spawn sp = { sizeof sp, worker, 0, 0, MV_PRI_NORMAL, { 0 }, "settings net" };
+	w_tid = mv_task_spawn(&sp);
+	if (w_tid < 0) { w_busy = 0; return -1; }
+	return 0;
+}
+
+static void net_page(void)
+{
+	for (int m = 0; m < 2; m++) {
+		int y = nm_y[m];
+		nm_what[m] = label(P_NET, PX + 10 + (int)mv_text_width(b13, mod_name[m], -1), y, m ? T(132, "HTTPS, HTTP, gopher") : T(131, "sockets, up to 5 links"), 1);
+		nm_state[m] = label(P_NET, PX + 18, y + 23, "", 0);
+		nm_al[m] = label(P_NET, PX + 18, y + 43, T(133, "Address:"), 1);
+		nm_av[m] = label(P_NET, PX + 118, y + 43, "", 0);
+		nm_pick[m] = add(P_NET, MV_UI_BUTTON, 0, PX + 18, y + (m ? 70 : 90), 130, T(134, "Choose network…"), 0, 0, 0);
+		nm_leave[m] = add(P_NET, MV_UI_BUTTON, 0, PX + 158, y + (m ? 70 : 90), 100, T(135, "Disconnect"), 0, 0, 0);
+	}
+	nm_ll = label(P_NET, PX + 18, nm_y[0] + 63, T(136, "Links:"), 1);
+	nm_lv = label(P_NET, PX + 118, nm_y[0] + 63, "", 0);
+	nm_note = label(P_NET, PX, nm_y[1] + 110, "", 1);
+	nm_note2 = label(P_NET, PX, nm_y[1] + 128, "", 1);
+}
+static void net_decor(mv_surface_t *s)  /* the modules' names (bold), their state dots, the line between */
+{
+	for (int m = 0; m < 2; m++) {
+		int there = ns_ok && (ns.modules >> m & 1), j = there && (ns.joined >> m & 1);
+		mv_fill(s, &(mv_rect_t){ PX, (int16_t)(nm_y[m] - 2), (int16_t)(mv_text_width(b13, mod_name[m], -1) + 4), 20 }, 0xFFF7F7F7u);
+		mv_text(s, b13, PX, nm_y[m] + 13, mod_name[m], -1, there ? 0xFF1E2228u : 0xFFA0A6AEu);
+		mv_fill(s, &(mv_rect_t){ PX + 2, (int16_t)(nm_y[m] + 27), 8, 8 }, !there ? C_NONE : j ? C_OK : C_WAIT);
+	}
+	mv_fill(s, &(mv_rect_t){ PX, (int16_t)(nm_y[1] - 10), CW0 - PX - 20, 1 }, 0xFFDCE0E6u);
+}
+static void civil(int32_t z, int32_t *y, int32_t *m, int32_t *d);
+static void net_time_text(void)         /* the time W_TIME got: local with the board's clock in UTC (its zone), else UTC */
+{
+	int utc = cfg.rtc == MV_RTC_UTC;
+	int64_t t = mv_clock() + net_delta;
+	t += utc ? mv_tz_offset(t) : 0;
+	uint64_t ut = t > 0 ? (uint64_t)t : 0;
+	uint32_t d = (uint32_t)(ut / 86400u);
+	int32_t s = (int32_t)(ut - (uint64_t)d * 86400u), y, m, dd;
+	civil((int32_t)d, &y, &m, &dd);
+	snprintf(net_time, sizeof net_time, "%02ld.%02ld.%04ld %02ld:%02ld%s", (long)dd, (long)m, (long)y, (long)(s / 3600), (long)(s / 60 % 60), utc ? "" : " UTC");
+}
+static void net_show(void)              /* the state now (every 2 s while the page is shown) */
+{
+	ns.size = sizeof ns;
+	ns_ok = mv_net_status(&ns) == 0;
+	ns_at = mv_time_us();
+	int redraw_all = 0;
+	for (int m = 0; m < 2; m++) {
+		int there = ns_ok && (ns.modules >> m & 1), j = there && (ns.joined >> m & 1), v = !there ? 0 : j ? 2 : 1;
+		char b[80];
+		if (!there) snprintf(b, sizeof b, "%s", ns_ok ? T(137, "Not on this board") : T(141, "The network does not run"));
+		else if (j) snprintf(b, sizeof b, T(138, "Connected to «%s»"), ns.ssid[m]);
+		else snprintf(b, sizeof b, "%s", w_busy && w_op == W_JOIN && w_mod == m ? T(139, "Connecting…") : T(140, "Not connected"));
+		mv_ui_text(u, nm_state[m], b);
+		mv_ui_enable(u, nm_state[m], there);
+		uint32_t ip = ns.ip[m];
+		snprintf(b, sizeof b, "%u.%u.%u.%u", (unsigned)(ip >> 24), (unsigned)(ip >> 16 & 255), (unsigned)(ip >> 8 & 255), (unsigned)(ip & 255));
+		mv_ui_text(u, nm_av[m], b);
+		if (v != nm_vis[m]) {           /* what is shown changed: the elements (each mv_ui_show draws the window) */
+			nm_vis[m] = v;
+			mv_ui_show(u, nm_al[m], v == 2);
+			mv_ui_show(u, nm_av[m], v == 2);
+			mv_ui_show(u, nm_pick[m], v != 0);
+			mv_ui_show(u, nm_leave[m], v == 2);
+			if (m == 0) { mv_ui_show(u, nm_ll, v == 2); mv_ui_show(u, nm_lv, v == 2); }
+			redraw_all = 1;
+		}
+	}
+	char b[96];
+	snprintf(b, sizeof b, T(142, "%lu of 5"), (unsigned long)ns.links);
+	mv_ui_text(u, nm_lv, b);
+	if (ns_ok && !(ns.modules >> MV_NET_ESP32 & 1)) snprintf(b, sizeof b, "%s", T(143, "Without ZiFi32, HTTPS is our own TLS over the ESP8266\n(slow: 9-60 s to connect)."));
+	else if (has_time) { net_time_text(); snprintf(b, sizeof b, T(144, "Time from the network (SNTP over the ESP8266): %s."), net_time); }
+	else b[0] = 0;
+	char *nl = strchr(b, '\n');            /* two lines */
+	mv_ui_text(u, nm_note2, nl ? nl + 1 : "");
+	if (nl) *nl = 0;
+	mv_ui_text(u, nm_note, b);
+	(void)redraw_all;
+	decor();
+}
+
+/* «Выбрать сеть…»: a dialog of its own; 1: joined */
+#define DW 420
+#define DH 316
+static mv_win_t *dw;
+static mv_ui_t *du;
+static const char *d_status;
+static mv_color_t d_col;
+static void d_paint(void)               /* the status line(s): the program's (red for an error) */
+{
+	mv_surface_t *s = mv_win_surface(dw);
+	if (!s) return;
+	mv_fill(s, &(mv_rect_t){ 16, 186, DW - 32, 44 }, 0xFFF7F7F7u);
+	if (d_status) {
+		const char *nl = strchr(d_status, '\n');
+		mv_text(s, r13, 16, 200, d_status, nl ? (int32_t)(nl - d_status) : -1, d_col);
+		if (nl) mv_text(s, r13, 16, 218, nl + 1, -1, d_col);
+	}
+	mv_win_update(dw, &(mv_rect_t){ 16, 186, DW - 32, 44 });
+}
+static void d_say(const char *t, mv_color_t c) { d_status = t; d_col = c; d_paint(); }
+static int choose(int m)
+{
+	char title[64];
+	snprintf(title, sizeof title, T(145, "Network for %s"), mod_name[m]);
+	struct mv_win_new n = { sizeof n, title, MV_WIN_CENTER, MV_WIN_CENTER, DW, DH, MV_WIN_DECOR | MV_WIN_DIALOG, MV_FMT_RGB565, 255, 0, 0 };
+	if (!(dw = mv_win_open(&n))) return 0;
+	mv_surface_t *ic = mv_surface_new(256, 16, MV_FMT_ARGB4444, MV_SURF_CLEAR);
+	if (!(du = mv_ui_new(dw)) || !ic) { if (du) mv_ui_free(du); if (ic) mv_surface_free(ic); mv_win_close(dw); return 0; }
+	for (int k = 0; k < 10; k++) mv_put(ic, 16 * k, 0, nicon16[1 + k], 16, 16, 32, MV_FMT_ARGB4444);
+	struct mv_ui_item it[] = {
+		{ sizeof it[0], MV_UI_LABEL, 0, 16, 14, 200, 0, 0, 0, 0, T(146, "Networks found:"), 0, 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, 0, DW - 16 - 100, 8, 100, 0, 0, 0, 0, T(147, "Refresh"), 0, 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_LIST, 0, 16, 40, DW - 32, 92, 0, 0, 0, "", 0, -1, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_LABEL, 0, 16, 150, 70, 0, 0, 0, 0, T(148, "Password:"), 0, 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_FIELD, MV_UI_SECRET, 86, 146, 230, 0, 0, 0, 0, "", 0, 0, 63, 0, 0 },
+		{ sizeof it[0], MV_UI_CHECK, 0, 328, 150, 0, 0, 0, 0, 0, T(149, "show"), 0, 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_PROGRESS, MV_UI_HIDDEN, 16, 206, DW - 32, 14, 0, 0, 0, "", 0, 0, 200, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_DEFAULT, DW - 15 - 210, DH - 40, 100, 0, 0, 0, 0, T(150, "Connect"), 0, 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_CANCEL, DW - 15 - 100, DH - 40, 100, 0, 0, 0, 0, T(151, "Cancel"), 0, 0, 0, 0, 0 },
+	};
+	int32_t id[9];
+	for (int k = 0; k < 9; k++) id[k] = mv_ui_add(du, &it[k]);
+	int32_t refresh = id[1], list = id[2], pwd = id[4], showc = id[5], prog = id[6], ok = id[7], cancel = id[8];
+	mv_ui_icons(du, list, ic);
+	mv_ui_enable(du, ok, 0);
+	mv_ui_draw(du);
+	static struct mv_ui_row rows[24];
+	int32_t nap = 0, joined = 0, joining = 0;
+	uint64_t t0 = 0;
+	if (work(W_SCAN, m) == 0) d_say(T(152, "Looking for networks…"), C_DIM);
+	else d_say(T(153, "Busy: try again in a moment."), C_DIM);
+	int scanning = w_busy && w_op == W_SCAN;
+	struct mv_event e = { .size = sizeof e };
+	struct mv_ui_act a = { .size = sizeof a };
+	for (;;) {
+		uint32_t to = mv_ui_timeout(du);
+		if (to > 100000) to = 100000;
+		int got = mv_event(&e, to) == 1;
+		if (got && e.win != dw) {       /* the main window: its page's state goes on */
+			if (e.win == w && e.type == MV_EV_CLOSE) break;
+			if (e.win == w) mv_ui_event(u, &e, &a);
+			continue;
+		}
+		if (got && e.type == MV_EV_CLOSE) break;
+		if (w_done && (scanning || joining)) {
+			int32_t r = w_res;
+			int op = w_op;
+			work_reap();
+			if (op == W_SCAN) {
+				scanning = 0;
+				nap = r > 0 ? (r < 24 ? r : 24) : 0;
+				int sel = nap ? 0 : -1;
+				for (int k = 0; k < nap; k++) {
+					int lv = w_ap[k].rssi >= -55 ? 4 : w_ap[k].rssi >= -65 ? 3 : w_ap[k].rssi >= -75 ? 2 : w_ap[k].rssi >= -85 ? 1 : 0;
+					rows[k] = (struct mv_ui_row){ w_ap[k].ssid, 0, (w_ap[k].secure ? 5 : 0) + lv, 0 };
+					if (ns_ok && !strcmp(w_ap[k].ssid, ns.ssid[m])) sel = k;
+				}
+				mv_ui_rows(du, list, rows, (uint32_t)nap);
+				mv_ui_set(du, list, sel);
+				mv_ui_enable(du, ok, sel >= 0);
+				mv_ui_enable(du, pwd, sel >= 0 && w_ap[sel].secure);
+				if (r < 0) d_say(T(154, "Could not look for networks: the module does not answer."), C_BAD);
+				else if (!nap) d_say(T(155, "No networks found."), C_DIM);
+				else d_say(T(156, "The network and the password are kept: Malvina joins it at the start."), C_DIM);
+				if (sel >= 0 && w_ap[sel].secure) mv_ui_focus(du, pwd);
+			} else {
+				joining = 0;
+				mv_ui_show(du, prog, 0);
+				mv_ui_enable(du, ok, 1);
+				mv_ui_enable(du, refresh, 1);
+				if (r == 0) { joined = 1; break; }
+				d_say(r == MV_EACCES || r == MV_ENOENT ? T(157, "Not connected: a wrong password\nor the network is out of reach.")
+				      : r == MV_ETIMEDOUT ? T(158, "Not connected: no answer in 20 s.") : T(159, "Not connected: the module does not answer."), C_BAD);
+			}
+		}
+		if (joining) mv_ui_set(du, prog, (int32_t)((mv_time_us() - t0) / 100000 > 200 ? 200 : (mv_time_us() - t0) / 100000));
+		if (mv_ui_event(du, got ? &e : 0, &a) != 1) continue;
+		if (a.id == cancel && a.what == MV_UI_PRESS) break;
+		if (a.id == showc && a.what == MV_UI_CHANGE) { mv_ui_secret(du, pwd, !a.value); continue; }
+		if (a.id == list && a.what == MV_UI_CHANGE && a.value >= 0 && a.value < nap) {
+			mv_ui_enable(du, pwd, w_ap[a.value].secure);
+			mv_ui_enable(du, ok, !joining);
+			continue;
+		}
+		if (a.id == refresh && a.what == MV_UI_PRESS && !w_busy) {
+			if (work(W_SCAN, m) == 0) { scanning = 1; d_say(T(152, "Looking for networks…"), C_DIM); }
+			continue;
+		}
+		if ((a.id == ok && a.what == MV_UI_PRESS) || (a.id == pwd && a.what == MV_UI_ENTER)) {
+			int32_t k = mv_ui_get(du, list);
+			if (k < 0 || k >= nap || w_busy) continue;
+			snprintf(w_ssid, sizeof w_ssid, "%s", w_ap[k].ssid);
+			w_pwd[0] = 0;
+			if (w_ap[k].secure) mv_ui_text_get(du, pwd, w_pwd, sizeof w_pwd);
+			if (work(W_JOIN, m) < 0) continue;
+			joining = 1;
+			t0 = mv_time_us();
+			mv_ui_enable(du, ok, 0);
+			mv_ui_enable(du, refresh, 0);
+			mv_ui_set(du, prog, 0);
+			mv_ui_show(du, prog, 1);
+			static char msg[96];
+			snprintf(msg, sizeof msg, T(160, "Connecting to «%s»…"), w_ssid);
+			d_say(msg, 0xFF1E2228u);
+		}
+	}
+	memset(w_pwd, 0, sizeof w_pwd);         /* not kept here (the module / esp32.net keep it) */
+	mv_ui_free(du);
+	du = 0;
+	mv_surface_free(ic);
+	mv_win_close(dw);
+	dw = 0;
+	return joined;
+}
+
 /* ---------------------------------------------------------------- the window */
 static void decor(void)                 /* after ui's drawing: the page's title (13 bold), About's logo and name */
 {
 	mv_surface_t *s = mv_win_surface(w);
 	if (!s || page < 0) return;
+	mv_fill(s, &(mv_rect_t){ PX, 14, CW0 - PX - 8, 22 }, 0xFFF7F7F7u);   /* drawn again over itself (Сеть: every 2 s) */
 	mv_text(s, b13, PX, 30, TT(ptitle[page]), -1, 0xFF1E2228u);
+	if (page == P_NET) { net_decor(s); mv_win_update(w, 0); return; }
+	if (page == P_TIME) {           /* Н1.6: the dot before «установлено» */
+		mv_fill(s, &(mv_rect_t){ PX + 288, PY + 73, 8, 8 }, nt_state == 3 ? 0xFF2E8C46u : 0xFFF7F7F7u);
+		mv_win_update(w, &(mv_rect_t){ PX + 288, PY + 73, 8, 8 });
+	}
 	if (page == P_ABOUT) {
 		struct mv_os_info oi = { .size = sizeof oi };
 		char b[40];
@@ -382,9 +718,10 @@ static void show(int p)
 {
 	if (p == page) return;
 	page = p;
-	if (p == P_TIME) { editing = 0; time_show(); }   /* the values while hidden: drawn once, below */
+	if (p == P_TIME) { editing = 0; time_show(); nt_state = -1; nt_show(nt_pending ? 2 : nt_text[0] ? 3 : nt_ready()); nt_at = mv_time_us(); }   /* the values while hidden: drawn once, below */
 	if (p == P_ABOUT) about_show();
 	if (p == P_SOUND) sound_show();
+	if (p == P_NET) { nm_vis[0] = nm_vis[1] = -1; net_show(); if (!has_time && ns_ok && (ns.joined & 1)) work(W_TIME, 0); }
 	for (int k = 0; k < npg; k++) if (pg[k] == p) mv_ui_set(u, side, k);
 	char t[64];
 	snprintf(t, sizeof t, "%s — %s", T(0, "Settings"), TT(ptitle[p]));
@@ -412,17 +749,20 @@ int main(int argc, char **argv)
 	struct mv_win_new n = { sizeof n, T(0, "Settings"), 61, 75, CW0, CH0, MV_WIN_DECOR, MV_FMT_RGB565, 255, 0, 0 };
 	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
 	b18 = mv_font_open(0, 18, MV_FONT_BOLD);
+	r13 = mv_font_open(0, 13, 0);
 	ic16 = mv_surface_new(256, 16, MV_FMT_ARGB4444, MV_SURF_CLEAR);   /* ui's icons: 16 a row */
 	logo = mv_surface_new(48, 48, MV_FMT_ARGB4444, MV_SURF_CLEAR);
 	if (!ic16 || !(w = mv_win_open(&n)) || !(u = mv_ui_new(w))) return 1;
-	for (int k = 0; k < NPAGES; k++) mv_put(ic16, 16 * k, 0, sicon16[k], 16, 16, 32, MV_FMT_ARGB4444);
+	for (int k = 0; k < (int)(sizeof sicon16 / sizeof sicon16[0]); k++) mv_put(ic16, 16 * k, 0, sicon16[k], 16, 16, 32, MV_FMT_ARGB4444);
+	mv_put(ic16, 16 * 4, 0, nicon16[0], 16, 16, 32, MV_FMT_ARGB4444);
 	int has_snd = mv_snd_get(&sc) == 0;     /* no snd: no Звук */
-	for (int k = 0; k < NPAGES; k++) if (k != P_SOUND || has_snd) pg[npg++] = k;
+	has_net = mv_net_status(&ns) == 0;       /* the net library of the kernel: always (no module: «Нет на этой плате») */
+	for (int k = 0; k < NPAGES; k++) if ((k != P_SOUND || has_snd) && (k != P_NET || has_net)) pg[npg++] = k;
 	if (logo) mv_put(logo, 0, 0, slogo48, 48, 48, 96, MV_FMT_ARGB4444);
 	mv_win_menu(w, menu, sizeof menu / sizeof menu[0]);
 	mv_locale_get(&cfg);
 	{
-		static const char *const tn[NPAGES] = { "1", "2", "3", "4" };
+		static const char *const tn[NPAGES] = { "1", "2", "3", "4", "5" };
 		struct mv_ui_item it = { sizeof it, MV_UI_TABS, MV_UI_OFF, -2000, 0, 300, 0, 0, 0, 0, "", 0, 0, 0, 0, 0 };
 		tabs = mv_ui_add(u, &it);
 		mv_ui_items(u, tabs, tn, NPAGES);
@@ -438,6 +778,7 @@ int main(int argc, char **argv)
 	kbd_page();
 	time_page();
 	if (has_snd) sound_page();
+	if (has_net) net_page();
 	about_page();
 	kbd_show();
 	tz_show();
@@ -450,10 +791,17 @@ int main(int argc, char **argv)
 	for (;;) {
 		uint32_t to = mv_ui_timeout(u);
 		if ((page == P_TIME || page == P_SOUND) && to > 250000) to = 250000;   /* the clock, the sound looked at 4 times a second */
+		if (page == P_NET && to > 250000) to = 250000;   /* the network every 2 s, the time when it comes */
 		if (sc_dirty && to > 100000) to = 100000;
 		int got = mv_event(&e, to) == 1;
 		if (page == P_TIME && mv_clock() != shown_t) { shown_t = mv_clock(); time_show(); }
 		if (sc_dirty && mv_time_us() - sc_at >= 300000) sound_apply();
+		if (w_done && w_tid >= 0 && !dw) {      /* a work the dialog left (closed while joining), the time */
+			work_reap();
+			if (page == P_NET) net_show();
+		}
+		if (page == P_NET && mv_time_us() - ns_at >= 2000000) net_show();
+		if (page == P_TIME && nt_state < 2 && mv_time_us() - nt_at >= 2000000) { nt_at = mv_time_us(); nt_show(nt_ready()); }
 		if (page == P_SOUND && !sc_dirty) {     /* changed elsewhere (the top bar): shown */
 			struct mv_snd_cfg k = { .size = sizeof k };
 			if (mv_snd_get(&k) == 0 && memcmp(&k, &sc, sizeof k)) sound_show();
@@ -470,6 +818,16 @@ int main(int argc, char **argv)
 			if (r != 1) continue;
 		}
 		if (a.id == side && a.what == MV_UI_CHANGE) { if (a.value >= 0 && a.value < npg) show(pg[a.value]); continue; }
+		if (page == P_NET && a.what == MV_UI_PRESS && (a.id == nm_pick[0] || a.id == nm_pick[1])) {
+			choose(a.id == nm_pick[1]);
+			net_show();
+			continue;
+		}
+		if (page == P_NET && a.what == MV_UI_PRESS && (a.id == nm_leave[0] || a.id == nm_leave[1])) {
+			if (work(W_LEAVE, a.id == nm_leave[1]) == 0) { while (!w_done) mv_sleep_us(50000); work_reap(); }
+			net_show();
+			continue;
+		}
 		if (page == P_SOUND && a.what == MV_UI_CHANGE && (a.id == vol_s || a.id == midi_s)) {
 			if (a.id == vol_s) sc.master = (uint32_t)a.value * 256 / 100;
 			else sc.midi = (uint32_t)a.value;
@@ -516,6 +874,10 @@ int main(int argc, char **argv)
 			if (a.what == MV_UI_CHANGE && (a.id == mon_d || a.id == year_n)) day_fit();
 		}
 		if (a.id == set_b && a.what == MV_UI_PRESS) time_set();
+		if (a.id == nt_b && a.what == MV_UI_PRESS && !nt_pending) {
+			if (!nt_ready()) nt_show(0);
+			else if (work(W_TIME, 0) == 0) { nt_pending = 1; nt_show(2); }
+		}
 	}
 	if (sc_dirty) sound_apply();
 	mv_ui_free(u);

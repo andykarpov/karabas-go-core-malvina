@@ -1,0 +1,35 @@
+/* Malvina OS (Н1.2): sockets, the third kind of stream (os/exec/stream.c: descriptors, read / write / poll / close,
+ * mv_exec), filled and drained by the net task (os/net/net.c). All fields under mv_forbid. A socket's two rings
+ * live in one block of 2 x K_SOCK_RING bytes; UDP keeps datagrams there as [length: 2 bytes, big-endian][bytes]. */
+#ifndef OS_EXEC_SOCK_H
+#define OS_EXEC_SOCK_H
+#include <stdint.h>
+#include "os/net_types.h"
+
+#define K_NSOCK 8                       /* sockets of the system (links of the ESP8266: 5) */
+#define K_SOCK_RING 4096
+enum { K_SK_FREE, K_SK_NEW, K_SK_CONNECTING, K_SK_OPEN, K_SK_DOWN };
+
+struct k_sock {
+	uint8_t state;                  /* K_SK_* */
+	uint8_t gen;
+	uint8_t type;                   /* MV_NET_TCP / MV_NET_UDP / MV_NET_FETCH (Н1.4: filled from the ZiFi32, read only) */
+	uint8_t gone;                   /* no ends left: the net task closes its link and frees it */
+	uint16_t ends;
+	int16_t err;                    /* K_SK_DOWN: why (0 = the peer closed); a connect's MV_E* */
+	uint32_t ip;
+	uint16_t port;
+	uint16_t in_head, in_len;       /* from the network: the net task writes, the readers read */
+	uint16_t out_head, out_len;     /* to the network: the writers write, the net task sends */
+	uint8_t *buf;                   /* in: buf[0, RING), out: buf[RING, 2 RING) */
+	uint32_t total, got;            /* MV_NET_FETCH: its length (MV_NET_FETCH_UNKNOWN) and the bytes come */
+};
+extern struct k_sock __mv_socks[K_NSOCK];
+
+int32_t __mv_sock_new(uint32_t type);                    /* a socket and its descriptor (the caller's process) */
+struct k_sock *__mv_sock_of(int32_t fd, int *nonblock);  /* forbidden: the caller's socket, NULL: not one */
+int __mv_sock_wait(struct k_sock *s, uint32_t us);       /* forbidden on entry, permitted on return: 1 = a break */
+void __mv_sock_wake(struct k_sock *s);                   /* forbidden: its waiters (readers, writers, mv_poll) */
+void __mv_sock_free(struct k_sock *s);                   /* forbidden, the net task: a gone socket */
+void __mv_net_kick(void);                                /* the net task: look at the sockets */
+#endif

@@ -117,10 +117,12 @@ assign WWR_N = 1'b1;
 assign WRESET_N = 1'b1;
 assign WD = 16'bz;
 
-assign ESP32_SPI_CS_N = 1'b1;
+// NET (Н1.1): the ESP8266 on UART_RX / TX / CTS, the ESP32 (ZiFi32) on the FT bus with ESP32_SPI_CS_N
+wire net_tx, net_cts, net_cs_n, net_sck, net_mosi;
 assign UART_RX = 1'bz;
-assign UART_TX = 1'bz;
-assign UART_CTS = 1'bz;
+assign UART_TX = net_tx;
+assign UART_CTS = net_cts;
+assign ESP32_SPI_CS_N = net_cs_n | ft_spi_on;   // never selected while the MCU owns the bus
 
 assign TAPE_OUT = 1'b0;
 wire soc_midi_tx;
@@ -285,8 +287,8 @@ kg_mcu2 #(
 );
 
 assign FT_SPI_CS_N = ft_spi_on ? ft_cs_n : 1'b1;
-assign FT_SPI_SCK = ft_spi_on ? mcu_sck_ibufg : 1'b1;
-assign FT_SPI_MOSI = ft_spi_on ? ft_mosi : 1'b1;
+assign FT_SPI_SCK = ft_spi_on ? mcu_sck_ibufg : net_sck;     // the bus: the MCU's (FT812) or NET's (ESP32)
+assign FT_SPI_MOSI = ft_spi_on ? ft_mosi : net_mosi;
 assign SD_CS_N = sd2_cs_n;
 assign SD_DI = sd2_mosi;
 assign SD_CLK = mcu_sck_ibufg;
@@ -352,6 +354,8 @@ mv_soc #(.CLK_MHZ(25), .WAIT(2)) soc (
 	.sdc_byte_out_data(sdc_byte_out_data),
 	.snd_l(pcm_l), .snd_r(pcm_r), .midi_tx(soc_midi_tx),
 	.rtc_a(rtc_a), .rtc_di(rtc_di), .rtc_cs(rtc_cs), .rtc_wr_n(rtc_wr_n), .rtc_do(rtc_do),
+	.uart_rx(UART_RX), .uart_tx(net_tx), .uart_cts(net_cts),
+	.ft_busy(ft_spi_on), .spi_cs_n(net_cs_n), .spi_sck(net_sck), .spi_mosi(net_mosi), .spi_miso(FT_SPI_MISO),
 	.dbg_wr(dbg_wr), .dbg_data(dbg_byte)
 );
 
@@ -389,18 +393,12 @@ mv_gpu gpu (
 	.late_lines(late_lines), .sd_ready(sd_ready)
 );
 
-wire [23:0] osd_rgb;
-wire osd_hs, osd_vs, osd_de;
-kg_l2_osd_overlay osd (
-	.wclk(clk_cpu),
-	.osd_wr(osd_wr), .osd_waddr(osd_waddr), .osd_wdata(osd_wdata), .osd_en(osd_en),
-	.osd_fg(osd_fg), .osd_bg(osd_bg), .osd_alpha(osd_alpha), .osd_px(osd_px), .osd_py(osd_py),
-	.osd_pw(osd_pw), .osd_ph(osd_ph), .osd_place(osd_place), .osd_zoom(osd_zoom),
-	.icon_on(8'd0), .icon_act(8'd0),
-	.clk(clk_pix),
-	.rgb_i(vid_rgb), .hs_i(vid_hs), .vs_i(vid_vs), .de_i(vid_de),
-	.rgb_o(osd_rgb), .hs_o(osd_hs), .vs_o(osd_vs), .de_o(osd_de)
-);
+// Н1.2 (user, 2026-12-12): no firmware OSD overlay on the picture - its ~195 slices went to NET (the chip was 97 %
+// full, PAR did not close); the MCU's OSD commands still come (kg_l2_osd), they draw nothing. To bring it back:
+// kg_l2_osd_overlay osd (.wclk(clk_cpu), .osd_*(osd_*), .icon_on(8'd0), .icon_act(8'd0), .clk(clk_pix),
+//   .rgb_i(vid_rgb), .hs_i(vid_hs), .vs_i(vid_vs), .de_i(vid_de), .rgb_o(osd_rgb), .hs_o(osd_hs), ...).
+wire [23:0] osd_rgb = vid_rgb;
+wire osd_hs = vid_hs, osd_vs = vid_vs, osd_de = vid_de;
 
 // ------------------------------------------------------------------ audio (clk_cpu = 25 MHz = 256 fs of the PCM1808)
 

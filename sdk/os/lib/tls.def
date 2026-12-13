@@ -1,0 +1,12 @@
+lib tls 15
+# Malvina OS tls (Н1.3, user 2026-12-12): a TLS 1.2 client (BearSSL) over a connected TCP socket. A library of the OS
+# pack (tls.lib), not resident. Roots: /disk/System/Certs/roots.ta (tools/mkta.py) and *.pem there; time: mv_clock,
+# or the module's (mv_net_time) when the clock is earlier than the roots file; keys: mv_entropy + /disk/System/random.seed.
+include "os/tls_types.h"
+
+1 mv_err_t mv_tls_open(mv_tls_t **t, int32_t fd, const char *host, uint32_t flags, struct mv_tls_session *sess)  # the handshake (waits; MV_EINTR on a break); host: SNI and the name checked; sess NULL or kept by the program (resumed when it is for host); *t also on MV_EPROTO (mv_tls_info, then mv_tls_close)
+2 int32_t mv_tls_read(mv_tls_t *t, void *buf, uint32_t n)  # bytes, 0 = closed by the server (close_notify); MV_EAGAIN (a non-blocking socket), MV_EPROTO (MV_TLS_TRUNCATED: the socket ended first)
+3 int32_t mv_tls_write(mv_tls_t *t, const void *buf, uint32_t n)  # bytes taken (sent before it returns)
+4 int32_t mv_tls_pending(mv_tls_t *t)  # bytes decrypted and not read yet
+5 mv_err_t mv_tls_close(mv_tls_t *t)  # close_notify (if the connection is good), frees t; the socket stays open
+6 mv_err_t mv_tls_info(mv_tls_t *t, struct mv_tls_info *i)  # why it failed, version, suite, time of the handshake

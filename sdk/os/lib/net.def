@@ -1,0 +1,16 @@
+lib net 10
+# Malvina OS net: sockets, names, the Wi-Fi of the modules (Н1.2). A built-in library of the kernel image and its
+# task (os/net/net.c): the calls run in the caller's task, the task alone talks AT to the module.
+include "os/net_types.h"
+
+1 int32_t mv_net_socket(uint32_t type)  # MV_NET_TCP / MV_NET_UDP: a descriptor; MV_ENOSYS: no net task
+2 mv_err_t mv_net_connect(int32_t fd, uint32_t ip, uint32_t port)  # waits (MV_O_NONBLOCK: MV_EINPROGRESS); MV_ECONNREFUSED, MV_ENETDOWN, MV_ETIMEDOUT, MV_EINTR
+3 mv_err_t mv_net_error(int32_t fd)  # the result of a connect that went on: 0 connected, MV_EINPROGRESS, MV_E*
+4 mv_err_t mv_net_resolve(const char *name, uint32_t *ip)  # "a.b.c.d" or a name (the module's DNS); MV_EHOSTUNREACH
+5 mv_err_t mv_net_status(struct mv_net_status *s)  # what the net task knows now, never waits
+6 int32_t mv_net_scan(uint32_t module, struct mv_net_ap *ap, uint32_t n)  # networks found (up to n written); MV_ENODEV
+7 mv_err_t mv_net_join(uint32_t module, const char *ssid, const char *pwd)  # ESP8266: stored in its flash; ssid NULL: leave; MV_EACCES wrong password, MV_ENOENT no such network
+8 int32_t mv_net_ping(uint32_t ip)  # milliseconds; MV_ETIMEDOUT
+9 mv_err_t mv_net_peer(int32_t fd, uint32_t *ip, uint32_t *port)  # the address it is connected to
+10 mv_err_t mv_net_time(int64_t *t)  # Н1.3: seconds since 1970 UTC from the module's SNTP (waits up to 6 s for its first sync); MV_ENETDOWN not joined, MV_ETIMEDOUT
+11 int32_t mv_net_fetch(const char *url, struct mv_net_fetch *f)  # Н1.4: https:// http:// gopher:// through the ZiFi32 (ESP32: its TLS, GET only, no redirects): a read-only stream descriptor; f may be NULL; MV_ENODEV no ZiFi32, MV_ENETDOWN not joined, MV_EBUSY a fetch is open, MV_EHOSTUNREACH no connection / TLS / time, MV_ENOENT not a 2xx answer, MV_EINVAL the URL; a read: MV_ECONNRESET less than its length came, or the module restarted

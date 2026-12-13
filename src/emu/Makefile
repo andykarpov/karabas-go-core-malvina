@@ -3,7 +3,7 @@ CC ?= gcc
 CFLAGS ?= -O2 -g -Wall -Wextra
 B := build
 MUS := musashi
-OBJS := $(B)/main.o $(B)/gdb.o $(B)/machine.o $(B)/gpu.o $(B)/snd.o $(B)/m68kcpu.o $(B)/m68kops.o $(B)/m68kdasm.o $(B)/softfloat.o
+OBJS := $(B)/main.o $(B)/gdb.o $(B)/machine.o $(B)/gpu.o $(B)/snd.o $(B)/net.o $(B)/esp8266.o $(B)/zifi32.o $(B)/m68kcpu.o $(B)/m68kops.o $(B)/m68kdasm.o $(B)/softfloat.o
 
 all: $(B)/malvina-emu
 
@@ -43,7 +43,7 @@ $(B)/m68kdasm.o: $(MUS)/m68kdasm.c $(MUS)/m68kconf.h
 $(B)/softfloat.o: $(MUS)/softfloat/softfloat.c
 	$(CC) $(MUSFLAGS) -c -o $@ $<
 
-$(B)/%.o: %.c malvina.h gdb.h ../../sdk/os/include/os/kabi.h | $(B)
+$(B)/%.o: %.c malvina.h net.h gdb.h ../../sdk/os/include/os/kabi.h | $(B)
 	$(CC) $(CFLAGS) -I$(MUS) -I$(B) -c -o $@ $<
 
 $(B):

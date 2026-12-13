@@ -44,3 +44,4 @@ build_map_timing.twx
 webtalk.log
 src/sim/snd/build/
 __pycache__/
+/src/sim/net/build/

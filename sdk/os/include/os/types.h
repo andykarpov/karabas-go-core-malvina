@@ -48,6 +48,20 @@ typedef int32_t mv_err_t;               /* >= 0 ok, < 0 MV_E* */
 #define MV_EAGAIN   -11                 /* nothing ready (MV_O_NONBLOCK) */
 #define MV_ENOMEDIUM -135               /* no card / no image */
 #define MV_ESTALE   -133                /* the medium was changed under an open file / directory */
+/* Н1.2: the network (lib net) */
+#define MV_ENODEV   -19                 /* no such module on this board (ESP32 on a board without it) */
+#define MV_EMSGSIZE -122                /* a datagram too long */
+#define MV_ECONNRESET -104              /* the link broke (the module closed it, a send failed) */
+#define MV_ECONNREFUSED -111            /* the peer refused (the module: ERROR on CIPSTART) */
+#define MV_EHOSTUNREACH -118            /* the name / address cannot be reached (DNS Fail) */
+#define MV_ENETDOWN -115                /* no network: the module is not joined, or none answers */
+#define MV_EINPROGRESS -119             /* a connect goes on (MV_O_NONBLOCK): mv_poll MV_POLL_OUT, then mv_net_error */
+#define MV_EALREADY -120                /* a connect goes on already */
+#define MV_EISCONN  -127                /* connected already */
+/* Н1.3: TLS (lib tls) */
+#define MV_EPROTO   -71                 /* TLS failed: mv_tls_info says why */
+#define MV_ENOTCONN -128                /* not connected */
+#define MV_ENOTSOCK -108                /* not a socket */
 
 #define MV_FOREVER   0xFFFFFFFFu        /* a timeout that never ends */
 

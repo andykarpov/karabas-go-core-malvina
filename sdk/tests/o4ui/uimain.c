@@ -54,7 +54,7 @@ static void point(int x, int y, int buttons)
 
 
 /* ---------------------------------------------------------------- the program: the dialog, its actions logged */
-enum { C_DUMP = 1, C_FOCUS, C_EDIT, C_ALERT, C_RESIZE, C_TEXT, C_GET, C_SET, C_NEWFREE, C_RECT, C_ENABLE, C_ARECT, C_FREE, C_SETTEXT, C_SHOW };
+enum { C_DUMP = 1, C_FOCUS, C_EDIT, C_ALERT, C_RESIZE, C_TEXT, C_GET, C_SET, C_NEWFREE, C_RECT, C_ENABLE, C_ARECT, C_FREE, C_SETTEXT, C_SHOW, C_SECRET };
 #define LOGN 128
 struct act { int16_t id; uint8_t what; int32_t value, x, y, size; };
 static struct {
@@ -177,6 +177,7 @@ static int32_t prog(void *arg)
 		case C_ENABLE: P.res = mv_ui_enable(P.u, P.ca, P.cb); break;
 		case C_SETTEXT: P.res = mv_ui_text(P.u, P.ca, P.buf); break;
 		case C_SHOW: P.res = mv_ui_show(P.u, P.ca, P.cb); break;
+		case C_SECRET: P.res = mv_ui_secret(P.u, P.ca, P.cb); break;   /* OS-API 78 */
 		case C_RECT: P.res = mv_win_rect(P.win, &P.in, 0); break;
 		case C_NEWFREE: {                   /* a set made and freed again: no memory kept */
 			mv_ui_t *v = mv_ui_new(P.win);
@@ -315,6 +316,22 @@ int32_t k_init_task(void *arg)
 	cmd(C_EDIT, MV_UI_PASTE, 0);
 	cmd(C_EDIT, MV_UI_PASTE, 0);
 	check("  paste twice: \"MalvinaMalvina\"", cmd(C_TEXT, F_FIND, 0) == 14 && !strcmp(P.buf, "MalvinaMalvina"), 1);
+	/* OS-API 78: a password field (MV_UI_SECRET): its text not copied nor cut; paste as before */
+	check("mv_ui_secret on: a field", cmd(C_SECRET, F_FIND, 1), 0);
+	check("  on a list: MV_EINVAL", cmd(C_SECRET, LIST, 1), MV_EINVAL);
+	mv_clip_put("text/plain;charset=utf-8", "zz", 2);
+	cmd(C_EDIT, MV_UI_ALL, 0);
+	check("  all selected, copy: 0, the clipboard as it was", cmd(C_EDIT, MV_UI_COPY, 0) == 0 && mv_clip_get("text/plain;charset=utf-8", P.buf, sizeof P.buf) == 2, 1);
+	cmd(C_EDIT, MV_UI_CUT, 0);
+	check("  cut: the text stays, the clipboard as it was", cmd(C_TEXT, F_FIND, 0) == 14 && mv_clip_get("text/plain;charset=utf-8", P.buf, sizeof P.buf) == 2, 1);
+	check("mv_ui_secret off", cmd(C_SECRET, F_FIND, 0), 0);
+	cmd(C_EDIT, MV_UI_COPY, 0);
+	check("  copy again: the clipboard has it", mv_clip_get("text/plain;charset=utf-8", P.buf, sizeof P.buf), 14);
+	cmd(C_EDIT, MV_UI_ALL, 0);              /* as before: "MalvinaMalvina", the clipboard "Malvina" */
+	cmd(C_EDIT, MV_UI_CUT, 0);
+	mv_clip_put("text/plain;charset=utf-8", "Malvina", 7);
+	cmd(C_EDIT, MV_UI_PASTE, 0);
+	cmd(C_EDIT, MV_UI_PASTE, 0);
 	for (int k = 0; k < 4; k++) cmd(C_EDIT, MV_UI_PASTE, 0);
 	check("  4 more: cut at its 40 bytes", cmd(C_TEXT, F_FIND, 0), 40);
 	keys("77 77u 225 80 80u 80 80u 80 80u 80 80u 225u 76 76u");

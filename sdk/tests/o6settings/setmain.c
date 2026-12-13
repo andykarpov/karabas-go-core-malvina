@@ -191,9 +191,9 @@ int32_t k_init_task(void *arg)
 	click(551, 96);                         /* Установить */
 	int64_t want = days_from(2026, 2, 28) * 86400 + 18 * 3600 + 5 * 60;
 	check("Установить: the clock 28.02.2026 18:05 (local: as it is)", near(mv_clock(), want), 1);
-	click(338, 154);                        /* по UTC */
+	click(338, 188);                        /* по UTC */
 	check("по UTC: rtc utc", loc().rtc == MV_RTC_UTC && cfg_has("rtc = utc"), 1);
-	click(400, 182);                        /* the zone: its list (a popup over the page: the pointer off it), from the top 15 down: UTC+3 */
+	click(400, 216);                        /* the zone: its list (a popup over the page: the pointer off it), from the top 15 down: UTC+3 */
 	point(790, 590, 0);
 	for (int k = 0; k < 17; k++) { say("EMU KEYS 81 81u\n"); quiet(60); }   /* a key a line (the queue holds 16 events); the first lights none yet */
 	keys("40 40u");
@@ -209,11 +209,11 @@ int32_t k_init_task(void *arg)
 	click(330 + 44 - 8, 84 + 5);            /* the hour's ▲: 19:42 local, Установить: 16:42 UTC */
 	click(551, 96);
 	check("UTC+3: Установить 19:42: the clock 16:42 UTC", near(mv_clock(), T0 + 3600), 1);
-	click(338, 130);                        /* по местному */
+	click(338, 164);                        /* по местному */
 	check("по местному: rtc local, offset 0", loc().rtc == MV_RTC_LOCAL && mv_tz_offset(0) == 0, 1);
 
 	/* О системе */
-	SIDE(2);
+	SIDE(2);                                /* the 3rd row: no snd, no net in this kernel */
 	shot("s6", "about");
 	check("  the top bar's clock: the board's as it is (local) 16:42", (long)__mv_wm_bar_minute(), (long)((T0 + 3600) / 60));
 	check("  О системе: the program alive", __mv_alive(app), 1);
