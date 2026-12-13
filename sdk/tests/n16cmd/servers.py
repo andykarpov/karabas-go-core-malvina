@@ -11,7 +11,8 @@ UDP: each datagram back with "u:" before it.
 Telnet: IAC DO TTYPE, DO NAWS, WILL ECHO, WILL SGA, then "login: " echoing what comes (IAC IAC = one 0xFF) up to CR LF;
 then "hello <name> tt=<TTYPE IS> naws=<w>x<h> do=<options the client sent DO for> will=<WILL>\r\n" (a 0xFF byte doubled
 in it) and the close. The client's answers to SB TTYPE SEND are read too.
-FTP: files in memory, passive only (ftp() below): users anonymous (any password) and andy / secret."""
+FTP: files in memory, passive only (ftp() below): users anonymous (any password) and andy / secret; PASV names
+10.9.9.9 (a server behind NAT: the client must use the control connection's host)."""
 import os
 import socket
 import ssl
@@ -168,8 +169,10 @@ FTP_PASS = {'anonymous': None, 'andy': 'secret'}   # None: any password
 
 def ftp(c):
     """an FTP server on files in memory (passive only): / with hello.txt, big.bin (20000 bytes, the pattern), pub/"""
-    files = {'/hello.txt': b'hello ftp\n', '/big.bin': pattern(20000)}
+    files = {'/hello.txt': b'hello ftp\n', '/big.bin': pattern(20000), '/my notes.txt': b'spaces ok\n'}
     dirs = {'/', '/pub'}
+    # not listed; RETR ends with 426 (as Rebex after the ESP8266's reset): all of the file / its first 4 bytes
+    rst = {'/rst.txt': (b'all of it\n', 10), '/cut.txt': (b'only half of it\n', 4)}
     with c:
         c.settimeout(30)
         f = c.makefile('rb')
@@ -220,12 +223,12 @@ def ftp(c):
                 data.listen(1)
                 data.settimeout(30)
                 p = data.getsockname()[1]
-                say('227 Entering Passive Mode (127,0,0,1,%d,%d).' % (p >> 8, p & 255))
+                say('227 Entering Passive Mode (10,9,9,9,%d,%d).' % (p >> 8, p & 255))   # as behind NAT: not its address
             elif verb in ('LIST', 'NLST', 'RETR', 'STOR'):
                 if not data:
                     say('425 Use PASV first.')
                     continue
-                if verb == 'RETR' and path(arg) not in files:
+                if verb == 'RETR' and path(arg) not in files and path(arg) not in rst:
                     data.close()
                     data = None
                     say('550 No such file.')
@@ -248,6 +251,9 @@ def ftp(c):
                                 d.sendall(b'drwxr-xr-x 1 ftp ftp 0 Dec 13 12:00 ' + nm.encode() + b'\r\n')
                             else:
                                 d.sendall(b'-rw-r--r-- 1 ftp ftp %d Dec 13 12:00 ' % len(files[n]) + nm.encode() + b'\r\n')
+                    elif verb == 'RETR' and path(arg) in rst:
+                        b, n = rst[path(arg)]
+                        d.sendall(b[:n])
                     elif verb == 'RETR':
                         d.sendall(files[path(arg)])
                     else:
@@ -258,7 +264,7 @@ def ftp(c):
                                 break
                             b += x
                         files[path(arg)] = b
-                say('226 Done.')
+                say('426 Transfer failed.' if verb == 'RETR' and path(arg) in rst else '226 Done.')
             elif verb == 'DELE':
                 say('250 Deleted.' if files.pop(path(arg), None) is not None else '550 No such file.')
             elif verb == 'MKD':
@@ -268,6 +274,8 @@ def ftp(c):
                 say('250 Removed.' if path(arg) in dirs and not dirs.discard(path(arg)) else '550 No such directory.')
             elif verb == 'SIZE' and path(arg) in files:
                 say('213 %d' % len(files[path(arg)]))
+            elif verb == 'SIZE' and path(arg) in rst:
+                say('213 %d' % len(rst[path(arg)][0]))
             else:
                 say('502 Not implemented.')
 
