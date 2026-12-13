@@ -12,6 +12,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "net.h"
+#include "locale.h"
 #include "wmsrv.h"
 #include "../kernel/kernel.h"
 #include "mv/hw.h"
@@ -115,6 +116,11 @@ int32_t k_init_task(void *arg)
 	check("ZiFi32 not joined (no esp32.net)", z_left(), 1);
 
 	const char *av[] = { "Settings.mvx", "3", 0 };
+	struct mv_locale_cfg lc = { .size = sizeof lc };   /* Н1.6: a local clock in UTC+3 (the network's time + 3 h) */
+	mv_locale_get(&lc);
+	lc.rtc = MV_RTC_LOCAL;
+	lc.tz = 3 * 3600;
+	check("locale: local clock, UTC+3", mv_locale_set(&lc), 0);
 	struct mv_exec x = { sizeof x, "/disk/Programs/Settings.mvx", av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 	app = mv_exec(&x);
 	int came = 0;
@@ -162,6 +168,18 @@ int32_t k_init_task(void *arg)
 	check("joined elsewhere (not by Settings)", mv_net_join(MV_NET_ESP32, "simnet", "secret"), 0);
 	quiet(2600);                            /* the page looks every 2 s */
 	shot("s7");
+	/* Н1.6 «Дата и время» — «Взять время» (sketch n16-time.png): the clock from the ESP8266's SNTP, local (zone 0) */
+	click(80, 16 + 24);                     /* the side list's 2nd row */
+	quiet(500);
+	shot("s8");
+	mv_clock_set(1000000000);               /* 2001: far off */
+	quiet(300);
+	click(190 + 140 + 70, 50 + 68 + 12);    /* «Взять время» */
+	int64_t nt = 0;
+	for (int k = 0; k < 150 && mv_clock() < 1700000000; k++) quiet(20);
+	check("«Взять время»: the network's time", mv_net_time(&nt), 0);
+	check("  the clock set from it + 3 h (+-5 s)", mv_clock() - nt - 3 * 3600 > -5 && mv_clock() - nt - 3 * 3600 < 5, 1);
+	shot("s9");
 close:
 	win_at(SET_W, SET_H);
 	say("EMU KEYS 224 26 26u 224u\n");      /* Ctrl+W */

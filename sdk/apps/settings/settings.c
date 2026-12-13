@@ -117,7 +117,11 @@ static void apply(void)                 /* cfg written; refused: as it is again 
 }
 
 /* ---------------------------------------------------------------- the date and time */
-static int32_t day_n, mon_d, year_n, hour_n, min_n, set_b, rtc_r[2], tz_l, tz_d, tz_off;
+static int32_t day_n, mon_d, year_n, hour_n, min_n, set_b, rtc_r[2], tz_l, tz_d, tz_note, nt_l, nt_b, nt_s;
+static int nt_state = -1;                /* Н1.6 «Взять время»: 0 no network, 1 ready, 2 asking, 3 set (nt_text) */
+static char nt_text[64];
+static int nt_pending;                  /* the worker asked for the button */
+static uint64_t nt_at;
 static int editing;                     /* the fields changed by the user: they do not run until «Установить» */
 static const struct mv_tstr month[12] = {   /* ru: of the month (the date's form) */
 	TS(20, "January"), TS(21, "February"), TS(22, "March"), TS(23, "April"), TS(24, "May"), TS(25, "June"),
@@ -188,12 +192,8 @@ static void tz_show(void)
 	mv_ui_set(u, rtc_r[1], utc);
 	zones();
 	for (int32_t k = 0; k < nzone; k++) if (zone[k] == cfg.tz) mv_ui_set(u, tz_d, k);
-	mv_ui_enable(u, tz_l, utc);
-	if (page == P_TIME) {           /* the label grey or not, the field: the window drawn again (by mv_ui_show) */
-		mv_ui_show(u, utc ? tz_off : tz_d, 0);
-		mv_ui_show(u, utc ? tz_d : tz_off, 1);
-		decor();
-	}
+	mv_ui_show(u, tz_note, !utc);   /* Н1.6: the zone always (the network's time is UTC), a local clock: why */
+	if (page == P_TIME) decor();    /* the window drawn again (by mv_ui_show): the title, the dot */
 }
 
 static void time_page(void)
@@ -210,15 +210,19 @@ static void time_page(void)
 	label(P_TIME, PX + 188, PY + 38, ":", 0);
 	min_n = add(P_TIME, MV_UI_NUMBER, 0, PX + 196, PY + 34, 44, "", 0, 59, 0);
 	set_b = add(P_TIME, MV_UI_BUTTON, 0, PX + 306, PY + 34, 110, T(72, "Set"), 0, 0, 0);
-	label(P_TIME, PX, PY + 72, T(73, "Board's clock:"), 0);
+	/* Н1.6 (sketch n16-time.png): the network's time (SNTP of the ESP8266), as date -n */
+	nt_l = label(P_TIME, PX, PY + 72, T(161, "From the network:"), 0);
+	nt_b = add(P_TIME, MV_UI_BUTTON, 0, PX + 140, PY + 68, 140, T(162, "Get the time"), 0, 0, 0);
+	nt_s = label(P_TIME, PX + 300, PY + 72, "", 1);
+	label(P_TIME, PX, PY + 106, T(73, "Board's clock:"), 0);
 	const char *rt[] = { T(74, "in local time (as the other cores)"), T(75, "in UTC") };
-	for (int k = 0; k < 2; k++) rtc_r[k] = add_g(P_TIME, MV_UI_RADIO, 0, PX + 140, PY + 72 + 24 * k, 0, rt[k], 0, 0, 0, 2);
-	tz_l = label(P_TIME, PX, PY + 124, T(76, "Time zone:"), 0);
-	int utc = cfg.rtc == MV_RTC_UTC;        /* one of the two by cfg.rtc */
-	tz_d = add(P_TIME, MV_UI_DROP, utc ? 0 : MV_UI_HIDDEN, PX + 140, PY + 120, 250, "", 0, 0, 0);
-	tz_off = add(P_TIME, MV_UI_FIELD, (uint16_t)(MV_UI_OFF | (utc ? MV_UI_HIDDEN : 0)), PX + 140, PY + 120, 250, T(77, "not needed: the clock is local"), 0, 0, 0);
-	label(P_TIME, PX, PY + 169, T(78, "The date and time: by the Set button (while edited, the fields stop);"), 1);
-	label(P_TIME, PX, PY + 187, T(79, "the rest at once. The clock is shared by all the board's cores (MCU)."), 1);
+	for (int k = 0; k < 2; k++) rtc_r[k] = add_g(P_TIME, MV_UI_RADIO, 0, PX + 140, PY + 106 + 24 * k, 0, rt[k], 0, 0, 0, 2);
+	tz_l = label(P_TIME, PX, PY + 158, T(76, "Time zone:"), 0);
+	tz_d = add(P_TIME, MV_UI_DROP, 0, PX + 140, PY + 154, 250, "", 0, 0, 0);
+	tz_note = label(P_TIME, PX + 140, PY + 184, T(163, "not needed by the board's clock: only for the time from the network"), 1);
+	label(P_TIME, PX, PY + 219, T(78, "The date and time: by the Set button (while edited, the fields stop)"), 1);
+	label(P_TIME, PX, PY + 237, T(79, "or Get the time; the rest at once. The clock is shared by all"), 1);
+	label(P_TIME, PX, PY + 255, T(164, "the board's cores (MCU)."), 1);
 }
 static int64_t now_local(void) { int64_t t = mv_clock(); return t + mv_tz_offset(t); }
 static void time_show(void)             /* the fields from the clock (not while edited) */
@@ -249,6 +253,52 @@ static void time_set(void)
 	editing = 0;
 	if (r < 0) say_ok(TT(ptitle[P_TIME]), T(80, "The board's clock is not set."));
 	time_show();
+}
+
+static int nt_ready(void)               /* the ESP8266 joined: it has the SNTP time */
+{
+	struct mv_net_status st = { .size = sizeof st };
+	return mv_net_status(&st) == 0 && (st.joined >> MV_NET_ESP8266 & 1);
+}
+static void nt_show(int st)             /* the button and the line by the state */
+{
+	if (st == nt_state) return;
+	nt_state = st;
+	mv_ui_enable(u, nt_l, st != 0);
+	mv_ui_enable(u, nt_b, st == 1 || st == 3);
+	mv_ui_text(u, nt_s, st == 0 ? T(165, "no network (the page Network)") : st == 1 ? T(166, "SNTP over the ESP8266")
+	                  : st == 2 ? T(167, "asking the module…") : nt_text);
+	mv_ui_enable(u, nt_s, st == 3);         /* the result black, the rest grey */
+	decor();
+}
+static void nt_got(int32_t r, int64_t t)        /* the worker's answer: the clock set (UTC + the zone with a local clock) */
+{
+	if (r == 0) {
+		int local = cfg.rtc != MV_RTC_UTC;
+		r = mv_clock_set(t + (local ? cfg.tz : 0));
+	}
+	if (r < 0) {
+		nt_show(nt_ready());
+		say_ok(TT(ptitle[P_TIME]), T(168, "The network gave no time."));
+		return;
+	}
+	editing = 0;
+	time_show();
+	int64_t n = now_local();
+	int32_t sd = (int32_t)(((n % 86400) + 86400) % 86400);
+	if (cfg.rtc == MV_RTC_UTC)      /* the seconds; a local clock: the zone taken instead (the line's room) */
+		snprintf(nt_text, sizeof nt_text, T(169, "set: %02ld:%02ld:%02ld"), (long)(sd / 3600), (long)(sd / 60 % 60), (long)(sd % 60));
+	else {
+		char z[16];
+		int32_t a = cfg.tz < 0 ? -cfg.tz : cfg.tz;
+		if (!a) snprintf(z, sizeof z, "UTC");
+		else if (a % 3600) snprintf(z, sizeof z, "UTC%c%ld:%02ld", cfg.tz < 0 ? '-' : '+', (long)(a / 3600), (long)(a / 60 % 60));
+		else snprintf(z, sizeof z, "UTC%c%ld", cfg.tz < 0 ? '-' : '+', (long)(a / 3600));
+		snprintf(nt_text, sizeof nt_text, T(170, "set: %02ld:%02ld (%s)"), (long)(sd / 3600), (long)(sd / 60 % 60), z);
+	}
+	nt_state = -1;
+	nt_show(3);
+	mv_ui_focus(u, nt_b);                   /* back on the button (off while asking) */
 }
 
 /* ---------------------------------------------------------------- about */
@@ -409,7 +459,13 @@ static int32_t worker(void *arg)
 }
 static void work_reap(void)
 {
-	if (w_tid >= 0 && w_done) { mv_task_wait(w_tid, 0, 0); w_tid = -1; w_busy = 0; }
+	if (w_tid >= 0 && w_done) {
+		mv_task_wait(w_tid, 0, 0);
+		w_tid = -1;
+		w_busy = 0;
+		if (w_op == W_TIME && nt_pending) { nt_pending = 0; nt_got(w_res, w_time); }   /* wherever reaped */
+		if (w_op == W_TIME && w_res == 0) { net_delta = w_time - mv_clock(); has_time = 1; }   /* after the clock is set */
+	}
 }
 static int work(int op, int mod)
 {
@@ -644,6 +700,10 @@ static void decor(void)                 /* after ui's drawing: the page's title 
 	mv_fill(s, &(mv_rect_t){ PX, 14, CW0 - PX - 8, 22 }, 0xFFF7F7F7u);   /* drawn again over itself (Сеть: every 2 s) */
 	mv_text(s, b13, PX, 30, TT(ptitle[page]), -1, 0xFF1E2228u);
 	if (page == P_NET) { net_decor(s); mv_win_update(w, 0); return; }
+	if (page == P_TIME) {           /* Н1.6: the dot before «установлено» */
+		mv_fill(s, &(mv_rect_t){ PX + 288, PY + 73, 8, 8 }, nt_state == 3 ? 0xFF2E8C46u : 0xFFF7F7F7u);
+		mv_win_update(w, &(mv_rect_t){ PX + 288, PY + 73, 8, 8 });
+	}
 	if (page == P_ABOUT) {
 		struct mv_os_info oi = { .size = sizeof oi };
 		char b[40];
@@ -658,7 +718,7 @@ static void show(int p)
 {
 	if (p == page) return;
 	page = p;
-	if (p == P_TIME) { editing = 0; time_show(); }   /* the values while hidden: drawn once, below */
+	if (p == P_TIME) { editing = 0; time_show(); nt_state = -1; nt_show(nt_pending ? 2 : nt_text[0] ? 3 : nt_ready()); nt_at = mv_time_us(); }   /* the values while hidden: drawn once, below */
 	if (p == P_ABOUT) about_show();
 	if (p == P_SOUND) sound_show();
 	if (p == P_NET) { nm_vis[0] = nm_vis[1] = -1; net_show(); if (!has_time && ns_ok && (ns.joined & 1)) work(W_TIME, 0); }
@@ -737,13 +797,11 @@ int main(int argc, char **argv)
 		if (page == P_TIME && mv_clock() != shown_t) { shown_t = mv_clock(); time_show(); }
 		if (sc_dirty && mv_time_us() - sc_at >= 300000) sound_apply();
 		if (w_done && w_tid >= 0 && !dw) {      /* a work the dialog left (closed while joining), the time */
-			int op = w_op;
-			int32_t r = w_res;
 			work_reap();
-			if (op == W_TIME && r == 0) { net_delta = w_time - mv_clock(); has_time = 1; }
 			if (page == P_NET) net_show();
 		}
 		if (page == P_NET && mv_time_us() - ns_at >= 2000000) net_show();
+		if (page == P_TIME && nt_state < 2 && mv_time_us() - nt_at >= 2000000) { nt_at = mv_time_us(); nt_show(nt_ready()); }
 		if (page == P_SOUND && !sc_dirty) {     /* changed elsewhere (the top bar): shown */
 			struct mv_snd_cfg k = { .size = sizeof k };
 			if (mv_snd_get(&k) == 0 && memcmp(&k, &sc, sizeof k)) sound_show();
@@ -816,6 +874,10 @@ int main(int argc, char **argv)
 			if (a.what == MV_UI_CHANGE && (a.id == mon_d || a.id == year_n)) day_fit();
 		}
 		if (a.id == set_b && a.what == MV_UI_PRESS) time_set();
+		if (a.id == nt_b && a.what == MV_UI_PRESS && !nt_pending) {
+			if (!nt_ready()) nt_show(0);
+			else if (work(W_TIME, 0) == 0) { nt_pending = 1; nt_show(2); }
+		}
 	}
 	if (sc_dirty) sound_apply();
 	mv_ui_free(u);

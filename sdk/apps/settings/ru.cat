@@ -111,12 +111,10 @@
 75 по UTC
 # Time zone:
 76 Часовой пояс:
-# not needed: the clock is local
-77 не нужен: часы и так местные
-# The date and time: by the Set button (while edited, the fields stop);
+# The date and time: by the Set button (while edited, the fields stop)
 78 Дата и время — по кнопке «Установить» (пока поля правят, они не
-# the rest at once. The clock is shared by all the board's cores (MCU).
-79 идут); остальное — сразу. Часы общие для всех ядер платы (MCU).
+# or Get the time; the rest at once. The clock is shared by all
+79 идут) или «Взять время»; остальное — сразу. Часы общие для всех
 # The board's clock is not set.
 80 Часы платы не установлены.
 # %lu KB
@@ -239,3 +237,23 @@
 159 Не подключилось: модуль не отвечает.
 # Connecting to «%s»…
 160 Подключение к «%s»…
+# From the network:
+161 Из сети:
+# Get the time
+162 Взять время
+# not needed by the board's clock: only for the time from the network
+163 часам платы не нужен: только для времени из сети
+# the board's cores (MCU).
+164 ядер платы (MCU).
+# no network (the page Network)
+165 нет сети (страница «Сеть»)
+# SNTP over the ESP8266
+166 SNTP через ESP8266
+# asking the module…
+167 спрашиваю модуль…
+# The network gave no time.
+168 Сеть не дала время.
+# set: %02ld:%02ld:%02ld
+169 установлено: %02ld:%02ld:%02ld
+# set: %02ld:%02ld (%s)
+170 установлено: %02ld:%02ld (%s)

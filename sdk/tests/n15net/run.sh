@@ -60,6 +60,10 @@ mutant "no lock on a secured network"             's/(w_ap\[k\].secure ? 5 : 0) 
 mutant "no module: not said"                      's/if (!there) snprintf(b, sizeof b, "%s", ns_ok ? T(137, "Not on this board")/if (!there) snprintf(b, sizeof b, "%s", ns_ok ? T(140, "Not connected")/' none
 mutant "no ZiFi32: no note"                       's/if (ns_ok \&\& !(ns.modules >> MV_NET_ESP32 \& 1)) snprintf(b, sizeof b, "%s", T(143/if (0) snprintf(b, sizeof b, "%s", T(143/' none
 mutant "a secured network: the password field off"   's/mv_ui_enable(du, pwd, sel >= 0 \&\& w_ap\[sel\].secure);/mv_ui_enable(du, pwd, 0);/' main
+mutant "«Взять время»: the zone not added"         's/r = mv_clock_set(t + (local ? cfg.tz : 0));/r = mv_clock_set(t);/' main
+mutant "«Взять время» does nothing"               's/else if (work(W_TIME, 0) == 0) { nt_pending = 1; nt_show(2); }/else (void)0;/' main
+mutant "«Взять время»: the answer dropped"        's/if (w_op == W_TIME \&\& nt_pending) { nt_pending = 0; nt_got(w_res, w_time); }/(void)0;/' main
+mutant "«Взять время»: the line not set"          's/^\tnt_show(3);/\tnt_show(1);/' main
 umutant() {   # $1 = what, $2 = sed script on os/ui/ui.c: the kernel test relinked with it
 	local src=$SDK/os/ui/ui.c
 	mut_gate "$src" || return 0

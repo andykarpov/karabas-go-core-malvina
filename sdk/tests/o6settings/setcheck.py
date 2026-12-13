@@ -47,7 +47,7 @@ def rgb(c):
     return ((c >> 16) & 255, (c >> 8) & 255, c & 255)
 
 
-CHECK, DROP, FIELD, NUMBER, OFF = 4, 9, 3, 13, 0x10
+LABEL, BUTTON, CHECK, DROP, FIELD, NUMBER, OFF = 1, 2, 4, 9, 3, 13, 0x10
 
 
 def facts(sh):
@@ -66,13 +66,21 @@ def facts(sh):
         mon = [e.value for e in els if e.kind == DROP and e.y == PY]
         if got != [d, y, hh, mm] or mon != [m]:
             out.append('the date / time %s %s, want %s %s' % (got, mon, [d, y, hh, mm], [m]))
-        zd = [e for e in els if e.kind == DROP and e.y == PY + 120]
-        zf = [e for e in els if e.kind == FIELD and e.y == PY + 120]
-        if 'utc' in st:
-            if len(zd) != 1 or zf or not zd[0].rows[zd[0].value].decode().startswith('UTC+3 — Москва, Стамбул'):
-                out.append('UTC: not the zone list on UTC+3 — Москва, Стамбул')
-        elif len(zf) != 1 or zd:
-            out.append('local: not the grey field')
+        # Н1.6 (n16-time.png): the zone always a list (the network's time is UTC); a local clock: the note under it
+        zd = [e for e in els if e.kind == DROP and e.y == PY + 154]
+        zn = [e for e in els if e.kind == LABEL and e.y == PY + 184 and e.text.decode().startswith('часам платы не нужен')]
+        if len(zd) != 1:
+            out.append('not the zone list')
+        elif 'utc' in st:
+            if zn or not zd[0].rows[zd[0].value].decode().startswith('UTC+3 — Москва, Стамбул'):
+                out.append('UTC: not the zone list on UTC+3 — Москва, Стамбул (no note)')
+        elif len(zn) != 1:
+            out.append('local: not the note under the zone')
+        # no net in this kernel's settings: the button grey, «нет сети»
+        nb = [e for e in els if e.kind == BUTTON and e.text.decode() == 'Взять время']
+        ns = [e for e in els if e.kind == LABEL and e.y == PY + 72 and e.x == PX + 300]
+        if len(nb) != 1 or not (nb[0].flags & OFF) or len(ns) != 1 or not ns[0].text.decode().startswith('нет сети'):
+            out.append('no network: not a grey «Взять время» and «нет сети»')
     return out
 
 
