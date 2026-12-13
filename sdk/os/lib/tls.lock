@@ -1,0 +1,6 @@
+1 func mv_err_t mv_tls_open(mv_tls_t **t, int32_t fd, const char *host, uint32_t flags, struct mv_tls_session *sess)
+2 func int32_t mv_tls_read(mv_tls_t *t, void *buf, uint32_t n)
+3 func int32_t mv_tls_write(mv_tls_t *t, const void *buf, uint32_t n)
+4 func int32_t mv_tls_pending(mv_tls_t *t)
+5 func mv_err_t mv_tls_close(mv_tls_t *t)
+6 func mv_err_t mv_tls_info(mv_tls_t *t, struct mv_tls_info *i)
