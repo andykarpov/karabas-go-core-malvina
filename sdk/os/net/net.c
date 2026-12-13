@@ -26,7 +26,16 @@
  * when the module is found: it has no join of its own, and a restart forgets it). mv_net_fetch: a socket of type
  * MV_NET_FETCH filled from the firmware's stream (SET_URL, HTTPS / HTTP / GOPHER_STREAM_START, STREAM_READ = up to
  * 512 bytes, STREAM_CLOSE): one at a time (the firmware has one); its end and 30 s without data look alike (0 bytes):
- * with a Content-Length, fewer bytes = MV_ECONNRESET. */
+ * with a Content-Length, fewer bytes = MV_ECONNRESET.
+ *
+ * Н2.2 (user 2026-12-13, OS-API correction 79): the ZiFi32's sound (its firmware's doc/esp32-audio.md): mv_net_play
+ * is a socket of type MV_NET_PLAY, one at a time. A file the program writes goes to the module in pieces (AUDIO_PUSH:
+ * not over FREE, padded to 4; a refused one = FREE read again); a tracker module is written into an object
+ * (MAKE_OBJECT, WRITE_OBJECT in multiples of 4, TRACK_INIT, TRACK_SET_PARAMS: one pass, TRACK_PLAY); the radio and a
+ * file of a URL are the module's (SET_URL, AUDIO_URL / AUDIO_URL_FILE). The state, the spectrum and the radio's texts
+ * are read here (every 100 ms, every 20 ms while asked, at a new META_SEQ) and given from that copy. The sound and a
+ * fetch's reads take turns (the firmware takes one command at a time: a STREAM_READ that waits holds the pushes). At
+ * the module found: the sound of a run before is stopped, then the mixing of SND E0300E on once its frames come. */
 #include "exec.h"
 #include "dos.h"
 #include "net.h"
@@ -100,7 +109,10 @@ static struct {
 /* ---------------------------------------------------------------- the ZiFi32 (Н1.4), its state */
 #define Z_DIV 1                         /* SCK 6.25 MHz */
 #define Z_PROBE_US 300000
-enum { Z_NONE, Z_CHECK, Z_VER, Z_NAME, Z_PWD, Z_CONN, Z_IP, Z_DISC, Z_SCAN, Z_URL, Z_START, Z_READ, Z_CLOSE, Z_IDLE };
+enum { Z_NONE, Z_CHECK, Z_VER, Z_NAME, Z_PWD, Z_CONN, Z_IP, Z_DISC, Z_SCAN, Z_URL, Z_START, Z_READ, Z_CLOSE, Z_IDLE,
+       /* Н2.2: the sound */
+       Z_PSTART, Z_PURL, Z_PRADIO, Z_PPUSH, Z_PEND, Z_PMAKE, Z_PWOBJ, Z_PINIT, Z_PPARAMS, Z_PPLAY,
+       Z_PSTATE, Z_PINFO, Z_PVIS, Z_PMETA, Z_PCTL, Z_PQUIET1, Z_PQUIET2, Z_PCLOSE };
 static struct {
 	volatile uint8_t probing;       /* looked for (the start): the calls wait */
 	uint8_t present, joined, have, tried_file, tried_saved, adopt, left;
@@ -118,6 +130,34 @@ static struct {
 	uint8_t buf[512];
 	uint8_t scan[2400];             /* WSCAN: 64 networks at most (5 + 32 bytes each) */
 } Z;
+
+/* the ZiFi32's sound (Н2.2) */
+#define P_STATE_US 100000               /* the state read again */
+#define P_VIS_US 20000                  /* the spectrum: the firmware analyses every 20 ms */
+#define P_PIECE 16384                   /* a PUSH / WRITE_OBJECT at most */
+#define P_FIRST 16384                   /* the file's first piece: at least (or all of it) */
+static struct {
+	int8_t sock;                    /* the socket of mv_net_play (its mode, a module's size: k_sock), -1 none */
+	uint8_t fmt;                    /* asked (mv_net_play writes it); a module's: found by its header */
+	uint8_t started;                /* the module has it: AUDIO_START / AUDIO_URL done, a module's object made */
+	uint8_t inited;                 /* a module: TRACK_INIT done (TRACK_STOP at the close) */
+	uint8_t handle;                 /* a module's object */
+	uint8_t paused, played, end_sent, turn;
+	uint8_t primed;                 /* the file: its first piece (from the start, after a seek) went */
+	uint8_t quiet;                  /* the sound of a run before stopped (at the module found) */
+	uint8_t meta_want, meta_which;  /* bits: the station / the title to read */
+	uint8_t ctl_op, ctl_abandoned;  /* mv_net_play_ctl: the op, its state Q_*, its result */
+	volatile uint8_t ctl_state;
+	int32_t ctl_arg, ctl_result;
+	uint32_t sent;                  /* a module: bytes in its object */
+	uint32_t free;                  /* FREE of the firmware, as read last */
+	uint32_t n;                     /* the piece in flight */
+	uint64_t next_state, vis_until, next_vis;
+	struct mv_net_play st;          /* mv_net_play_state */
+	uint8_t vis[20];
+	char meta[2][57];
+	char url[1024];                 /* the radio's / the file's (mv_net_play writes it) */
+} P;
 
 static void settle(void) { while (N.probing || Z.probing) mv_sleep_us(10000); }   /* the calls: the modules looked for */
 
@@ -569,7 +609,7 @@ static void schedule(void)
 	for (int j = 0; j < K_NSOCK; j++) {
 		int k = (first + j) % K_NSOCK;
 		struct k_sock *s = &__mv_socks[k];
-		if (s->state == K_SK_FREE || s->type == MV_NET_FETCH) continue;   /* the ZiFi32's */
+		if (s->state == K_SK_FREE || s->type == MV_NET_FETCH || s->type == MV_NET_PLAY) continue;   /* the ZiFi32's */
 		int id = link_of[k];
 		struct link *l = id >= 0 ? &L[id] : 0;
 		mv_forbid();
@@ -794,6 +834,273 @@ static int32_t z_err(uint8_t st)                                  /* the firmwar
 	return MV_EIO;
 }
 
+/* ---------------------------------------------------------------- the ZiFi32's sound (Н2.2) */
+static struct k_sock *p_sock(void) { return P.sock >= 0 ? &__mv_socks[P.sock] : 0; }
+static uint32_t le32(const uint8_t *b) { return (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24; }
+static void put32(uint8_t *b, uint32_t v) { b[0] = (uint8_t)v; b[1] = (uint8_t)(v >> 8); b[2] = (uint8_t)(v >> 16); b[3] = (uint8_t)(v >> 24); }
+
+/* WRITE_DATA of n bytes of the socket's out ring (not taken yet: p_take), padded to 4 (the DMA), W_END. Words through
+ * SPI_DATA16 (the high byte first) where the ring is even, a byte through SPI_DATA at an odd start (the 68000 reads no
+ * word there) and at the end */
+static void z_wring(const struct k_sock *k, uint32_t n)
+{
+	const uint8_t *o = k->buf + K_SOCK_RING;   /* its out ring: K_PLAY_RING */
+	uint32_t h = k->out_head, left = n, pad = ((n + 3) & ~3u) - n;
+	zcs(1); zx(0x03); zx(0xFF); zx(0xFF);
+	while (left) {
+		uint32_t run = K_PLAY_RING - h < left ? K_PLAY_RING - h : left;   /* to the ring's end */
+		const uint8_t *p = o + h;
+		left -= run;
+		h = (h + run) & (K_PLAY_RING - 1);
+		if ((uint32_t)p & 1) { NET_SPI_DATA = *p++; run--; }
+		const uint16_t *w = (const uint16_t *)p;
+		for (uint32_t i = run >> 1; i; i--) NET_SPI_DATA16 = *w++;
+		if (run & 1) NET_SPI_DATA = *(const uint8_t *)w;
+	}
+	while (pad--) NET_SPI_DATA = 0;
+	(void)NET_SPI_DATA;
+	zcs(0);
+	z_end(0x07);
+	Z.moved = 1;
+}
+
+static void p_take(struct k_sock *k, uint32_t n)   /* the piece is at the module: its bytes leave the ring */
+{
+	mv_forbid();
+	if (n > k->out_len) n = k->out_len;
+	k->out_head = (uint16_t)((k->out_head + n) & (K_PLAY_RING - 1));
+	k->out_len = (uint16_t)(k->out_len - n);
+	__mv_sock_wake(k);
+	mv_permit();
+}
+
+static void p_down(int32_t err)         /* the play failed: its writes and its state tell */
+{
+	struct k_sock *k = p_sock();
+	mv_forbid();
+	if (k && k->state != K_SK_DOWN && k->state != K_SK_FREE) sock_set(k, K_SK_DOWN, (int16_t)err);
+	if (P.st.state != MV_PLAY_S_ENDED) { P.st.state = MV_PLAY_S_ERROR; P.st.error = (int16_t)err; }
+	mv_permit();
+}
+
+static void p_open(void)                /* started: mv_net_play returns */
+{
+	struct k_sock *k = p_sock();
+	mv_forbid();
+	if (k && k->state == K_SK_CONNECTING) sock_set(k, K_SK_OPEN, 0);
+	mv_permit();
+}
+
+static void p_ctl_done(int32_t r)
+{
+	mv_forbid();
+	P.ctl_result = r;
+	P.ctl_state = P.ctl_abandoned ? Q_FREE : Q_DONE;
+	P.ctl_abandoned = 0;
+	struct k_sock *k = p_sock();
+	if (k) __mv_sock_wake(k);
+	mv_permit();
+}
+
+static void p_lost(int32_t err)         /* the module restarted / is gone: its stream and objects with it */
+{
+	P.quiet = 0;
+	if (P.sock < 0) return;
+	P.started = P.inited = 0;
+	p_down(err);
+}
+
+static int32_t p_err(uint8_t e) { return e == 0xC0 ? MV_ENOEXEC : e == 0xC2 ? MV_EHOSTUNREACH : MV_EIO; }   /* AUDIO_ERROR */
+
+static void p_state_regs(void)          /* the AUDIO state registers 10..38 (GET_STATE, PUSH, a refused PUSH, START) */
+{
+	uint8_t b[41];
+	z_regs(0x10, b, sizeof b);
+	struct mv_net_play t = { sizeof t };
+	t.state = b[0]; t.fmt = b[1]; t.channels = b[2]; t.flags = b[3];
+	P.free = le32(b + 4);
+	t.rate = le32(b + 8); t.played = le32(b + 12); t.total = le32(b + 16); t.buffered = le32(b + 20);
+	t.underruns = (uint16_t)(b[24] | b[25] << 8);
+	t.bits = b[27];
+	t.bitrate = le32(b + 28);
+	t.meta_seq = b[32];
+	if (t.flags & MV_PLAY_F_FILE) { t.length = le32(b + 33); t.pos = le32(b + 37); }
+	if (t.state == MV_PLAY_S_ERROR) t.error = (int16_t)p_err(b[26]);
+	if (t.meta_seq != P.st.meta_seq && (t.flags & (MV_PLAY_F_URL | MV_PLAY_F_FILE)) == MV_PLAY_F_URL) P.meta_want = 3;
+	mv_forbid();
+	P.st = t;
+	mv_permit();
+	if (t.state == MV_PLAY_S_ERROR) p_down(t.error);
+}
+
+static void p_info_regs(void)           /* a module: TRACK_GET_INFO 28..3A */
+{
+	uint8_t b[19];
+	z_regs(0x28, b, sizeof b);
+	int playing = b[0] == 0x21;
+	if (playing) P.played = 1;
+	struct mv_net_play t = P.st;
+	t.played = le32(b + 5);
+	t.total = le32(b + 14);
+	t.rate = 44100;
+	t.channels = 2;
+	t.flags = P.paused ? MV_PLAY_F_PAUSED : 0;
+	t.state = !playing && !P.paused && (P.played || b[13]) ? MV_PLAY_S_ENDED : MV_PLAY_S_PLAY;
+	mv_forbid();
+	P.st = t;
+	mv_permit();
+}
+
+static uint8_t p_sniff(const struct k_sock *k)  /* a module's format by its header (XM, S3M, else MOD) */
+{
+	static const char xm[] = "Extended Module: ";
+	const uint8_t *o = k->buf + K_SOCK_RING;
+	uint32_t h = k->out_head, n = k->out_len, i;
+	for (i = 0; i < 17 && i < n && o[(h + i) & (K_PLAY_RING - 1)] == (uint8_t)xm[i]; i++) ;
+	if (i == 17) return MV_PLAY_XM;
+	if (n >= 48) {
+		static const char scrm[] = "SCRM";
+		for (i = 0; i < 4 && o[(h + 44 + i) & (K_PLAY_RING - 1)] == (uint8_t)scrm[i]; i++) ;
+		if (i == 4) return MV_PLAY_S3M;
+	}
+	return MV_PLAY_MOD;
+}
+
+static void p_handle_cmd(uint8_t op, uint8_t cmd, uint32_t limit)   /* OBJ_HANDLE at 0B */
+{
+	uint8_t a[10] = { 0 };
+	a[9] = P.handle;
+	z_cmd(op, cmd, a, sizeof a, limit);
+}
+
+/* the file / the module: the next piece, END, the module's start (1: a command sent) */
+static int p_data(struct k_sock *k)
+{
+	mv_forbid();
+	uint32_t len = k->out_len, size = k->total;
+	uint8_t st = k->state, fin = k->fin, mode = k->mode;
+	mv_permit();
+	if (st != K_SK_OPEN) return 0;
+	if (mode == MV_PLAY_STREAM && P.started) {
+		if (len && P.free && (P.primed || len >= P_FIRST || fin)) {   /* the first piece whole: no gap at once */
+			uint32_t n = len < P.free ? len : P.free;
+			P.n = n < P_PIECE ? n : P_PIECE;
+			z_size(Z_PPUSH, 0x91, P.n, 5000000);
+			return 1;
+		}
+		if (fin && !len && !P.end_sent) { z_cmd(Z_PEND, 0x92, 0, 0, 2000000); return 1; }
+		return 0;
+	}
+	if (mode != MV_PLAY_MODULE) return 0;
+	if (!P.started) {                               /* the object, once its header is here */
+		if (len < (size < 48 ? size : 48)) return 0;
+		if (!P.fmt) P.fmt = p_sniff(k);
+		uint8_t a[5] = { P.fmt == MV_PLAY_XM ? 5 : P.fmt == MV_PLAY_S3M ? 12 : 10 };   /* OBJ_TYPE_XM / S3M / MOD */
+		put32(a + 1, (size + 3) & ~3u);
+		mv_forbid();
+		P.st.fmt = P.fmt;
+		mv_permit();
+		z_cmd(Z_PMAKE, 0xE0, a, sizeof a, 5000000);
+		return 1;
+	}
+	if (P.sent < size && len) {
+		uint32_t n = size - P.sent;
+		if (n > len) n = len;
+		if (n > P_PIECE) n = P_PIECE;
+		if (P.sent + n < size) n &= ~3u;            /* the DMA: whole words; the last piece padded */
+		if (n) {
+			uint8_t a[10] = { 0 };
+			put32(a + 1, (n + 3) & ~3u);
+			put32(a + 5, P.sent);
+			a[9] = P.handle;
+			P.n = n;
+			z_cmd(Z_PWOBJ, 0xE1, a, sizeof a, 5000000);
+			return 1;
+		}
+	}
+	if (P.sent == size && !P.inited) { p_handle_cmd(Z_PINIT, 0xA0, 30000000); return 1; }   /* an XM is parsed: seconds */
+	return 0;
+}
+
+/* the state, the spectrum, the radio's texts (1: a command sent) */
+static int p_poll(const struct k_sock *k, uint64_t now)
+{
+	if (P.meta_want) {
+		P.meta_which = P.meta_want & 1 ? 0 : 1;
+		z_cmd(Z_PMETA, 0x99, &P.meta_which, 1, 2000000);
+		return 1;
+	}
+	if (now < P.vis_until && now >= P.next_vis) { P.next_vis = now + P_VIS_US; z_cmd(Z_PVIS, 0x9B, 0, 0, 2000000); return 1; }
+	if (now < P.next_state || k->state != K_SK_OPEN) return 0;
+	if (k->mode == MV_PLAY_MODULE ? !P.inited : !P.started) return 0;
+	P.next_state = now + P_STATE_US;
+	if (k->mode == MV_PLAY_MODULE) p_handle_cmd(Z_PINFO, 0xA8, 2000000);
+	else z_cmd(Z_PSTATE, 0x97, 0, 0, 2000000);
+	return 1;
+}
+
+/* mv_net_play_ctl's command (1: sent) */
+static int p_ctl(struct k_sock *k)
+{
+	mv_forbid();
+	P.ctl_state = Q_RUNNING;
+	uint8_t st = k ? k->state : K_SK_FREE;
+	int32_t e = k ? k->err : MV_EBADF;
+	mv_permit();
+	if (st != K_SK_OPEN) { p_ctl_done(e ? e : MV_EIO); return 0; }
+	uint8_t a[9] = { (uint8_t)P.ctl_arg };
+	switch (P.ctl_op) {
+	case MV_PLAY_PAUSE:
+		if (k->mode != MV_PLAY_MODULE) { z_cmd(Z_PCTL, 0x94, a, 1, 2000000); return 1; }
+		if (!P.inited) { P.paused = (uint8_t)P.ctl_arg; p_ctl_done(0); return 0; }   /* at its TRACK_PLAY */
+		if (P.ctl_arg) z_cmd(Z_PCTL, 0xA2, 0, 0, 2000000);
+		else p_handle_cmd(Z_PCTL, 0xA1, 2000000);
+		return 1;
+	case MV_PLAY_VOLUME: z_cmd(Z_PCTL, 0x95, a, 1, 2000000); return 1;
+	case MV_PLAY_SEEK:
+		if (k->mode == MV_PLAY_STREAM) {                /* what was written before: not played */
+			mv_forbid();
+			k->out_head = (uint16_t)((k->out_head + k->out_len) & (K_PLAY_RING - 1));
+			k->out_len = 0;
+			__mv_sock_wake(k);
+			mv_permit();
+		}
+		a[0] = 0;
+		put32(a + 5, (uint32_t)P.ctl_arg);
+		z_cmd(Z_PCTL, 0x93, a, 9, 5000000);
+		return 1;
+	}
+	p_ctl_done(MV_EINVAL);
+	return 0;
+}
+
+static void p_ctl_answer(uint8_t s)
+{
+	struct k_sock *k = p_sock();
+	int32_t r = s == 0x01 ? 0 : P.ctl_op == MV_PLAY_SEEK && s == 0x82 ? MV_ESPIPE : z_err(s);
+	if (!r && P.ctl_op == MV_PLAY_PAUSE) {
+		P.paused = (uint8_t)P.ctl_arg;
+		if (k && k->mode != MV_PLAY_MODULE) p_state_regs();   /* AUDIO_PAUSE wrote the state */
+		else {
+			mv_forbid();
+			P.st.flags = (uint8_t)((P.st.flags & ~MV_PLAY_F_PAUSED) | (P.paused ? MV_PLAY_F_PAUSED : 0));
+			mv_permit();
+		}
+	}
+	if (!r && P.ctl_op == MV_PLAY_SEEK) {
+		if (k && k->mode == MV_PLAY_STREAM) {            /* the firmware forgets END at a FLUSH */
+			mv_forbid();
+			k->fin = 0;
+			mv_permit();
+			P.end_sent = 0;
+			P.primed = 0;
+		}
+		p_state_regs();
+	}
+	P.next_state = 0;
+	p_ctl_done(r);
+}
+
 /* ---------------------------------------------------------------- the ZiFi32: what is going on */
 static struct k_sock *z_fetch_sock(void) { return Z.fetch >= 0 ? &__mv_socks[Z.fetch] : 0; }
 
@@ -815,6 +1122,7 @@ static void z_restarted(void)           /* STATUS 7E: the Wi-Fi and the stream a
 	Z.tried_saved = 0;
 	Z.op = Z_NONE;
 	z_lost(MV_ECONNRESET);
+	p_lost(MV_ECONNRESET);
 	if (Z.req) { req_end(Z.req, MV_EIO); Z.req = 0; }
 }
 
@@ -824,6 +1132,8 @@ static void z_gone(void)                /* no answer: no module */
 	z_unjoined();
 	Z.op = Z_NONE;
 	z_lost(MV_ECONNRESET);
+	p_lost(MV_ENODEV);
+	SND_ESP = 0;                            /* its inputs: not mixed */
 	if (Z.req) { req_end(Z.req, MV_ENODEV); Z.req = 0; }
 	Z.last_probe = mv_time_us();
 	Z.probing = 0;
@@ -865,6 +1175,8 @@ static void z_timeout(void)
 	if (op == Z_START || op == Z_URL) { mv_forbid(); if (k && k->state == K_SK_CONNECTING) sock_set(k, K_SK_DOWN, MV_ETIMEDOUT); mv_permit(); }
 	if (op == Z_READ || op == Z_START || op == Z_CLOSE) z_lost(MV_ETIMEDOUT);
 	if (op == Z_NAME || op == Z_PWD || op == Z_CONN || op == Z_IP) z_join_failed(MV_ETIMEDOUT);
+	if (op == Z_PCTL) p_ctl_done(MV_ETIMEDOUT);
+	else if (op >= Z_PSTART && op <= Z_PPLAY) p_down(MV_ETIMEDOUT);
 	if (Z.req) { req_end(Z.req, MV_ETIMEDOUT); Z.req = 0; }
 	/* the module may still be at it: nothing over it until it is idle (or it is gone) */
 	Z.op = Z_IDLE; Z.moved = 0; Z.t0 = mv_time_us(); Z.limit = 70000000;
@@ -893,8 +1205,11 @@ static void z_progress(void)
 	if (s == 0x7E && Z.op != Z_VER && Z.op != Z_CHECK) { z_restarted(); return; }
 	uint8_t op = Z.op;
 	struct k_sock *k = z_fetch_sock();
-	if (s == 0x03) {                                         /* DATA_M2S: the URL (nothing else is written) */
+	if (s == 0x03) {                                         /* DATA_M2S: a URL, a piece of the sound */
+		struct k_sock *pk = p_sock();
 		if (op == Z_URL) z_wdata((const uint8_t *)Z.url, slen(Z.url));
+		else if (op == Z_PURL) z_wdata((const uint8_t *)P.url, slen(P.url));
+		else if ((op == Z_PPUSH || op == Z_PWOBJ) && pk) z_wring(pk, P.n);
 		else z_wdata(Z.buf, 0);
 		return;
 	}
@@ -1018,7 +1333,161 @@ static void z_progress(void)
 		Z.stream = 0;
 		Z.ended = 0;
 		break;
+	/* Н2.2: the sound */
+	case Z_PSTART:
+	case Z_PRADIO:
+		if (!ok) { p_down(z_err(s)); break; }
+		P.started = 1;
+		P.next_state = 0;
+		p_state_regs();
+		p_open();
+		break;
+	case Z_PURL:
+		if (!ok) { p_down(z_err(s)); break; }
+		{
+			struct k_sock *pk = p_sock();
+			uint8_t a[9] = { P.fmt };                    /* FORMAT; DATA_OFFSET 0: from the start */
+			z_cmd(Z_PRADIO, pk && pk->mode == MV_PLAY_RADIO ? 0x98 : 0x9A, a, sizeof a, 5000000);
+		}
+		break;
+	case Z_PPUSH: {
+		struct k_sock *pk = p_sock();
+		if (ok) { if (pk) p_take(pk, P.n); P.primed = 1; p_state_regs(); }
+		else if (s == 0x82 || s == 0x84) { p_state_regs(); if (s == 0x82) P.free = 0; }   /* FREE again (the state poll) */
+		else p_down(z_err(s));
+		break;
 	}
+	case Z_PEND: P.end_sent = 1; break;
+	case Z_PSTATE: if (ok) p_state_regs(); break;
+	case Z_PINFO: if (ok) p_info_regs(); break;
+	case Z_PVIS:
+		if (ok) {
+			uint8_t v[20];
+			z_regs(0x10, v, sizeof v);
+			mv_forbid();
+			for (uint32_t i = 0; i < sizeof v; i++) P.vis[i] = v[i];
+			mv_permit();
+		}
+		break;
+	case Z_PMETA:
+		if (ok) {
+			uint8_t len;
+			char m[57];
+			z_regs(0x02, &len, 1);
+			if (len > 56) len = 56;
+			z_regs(0x03, (uint8_t *)m, len);
+			mv_forbid();
+			for (uint32_t i = 0; i < len; i++) P.meta[P.meta_which][i] = m[i];
+			P.meta[P.meta_which][len] = 0;
+			mv_permit();
+		}
+		P.meta_want &= (uint8_t)~(1u << P.meta_which);
+		break;
+	case Z_PMAKE:
+		if (!ok) { p_down(z_err(s)); break; }
+		z_regs(0x0B, &P.handle, 1);
+		P.started = 1;
+		P.sent = 0;
+		break;
+	case Z_PWOBJ: {
+		struct k_sock *pk = p_sock();
+		if (!ok) { p_down(z_err(s)); break; }
+		if (pk) p_take(pk, P.n);
+		P.sent += P.n;
+		break;
+	}
+	case Z_PINIT:
+		if (!ok) { p_down(MV_ENOEXEC); break; }      /* not a module the tracker takes */
+		P.inited = 1;
+		{
+			uint8_t a[57] = { 0 };                      /* OBJ_HANDLE 0B, TRACK_MAX_LOOP_COUNT 3A = 1: one pass */
+			a[0x0B - 2] = P.handle;
+			a[0x3A - 2] = 1;
+			z_cmd(Z_PPARAMS, 0xA6, a, sizeof a, 2000000);
+		}
+		break;
+	case Z_PPARAMS:
+		if (P.paused) { P.next_state = 0; break; }      /* paused before: TRACK_PLAY at the pause off */
+		p_handle_cmd(Z_PPLAY, 0xA1, 2000000);
+		break;
+	case Z_PPLAY:
+		if (!ok) { p_down(z_err(s)); break; }
+		P.next_state = 0;                            /* PLAY, its length: TRACK_GET_INFO at once */
+		break;
+	case Z_PCTL: p_ctl_answer(s); break;
+	case Z_PQUIET1: z_cmd(Z_PQUIET2, 0xA2, 0, 0, 2000000); break;   /* TRACK_STOP */
+	case Z_PQUIET2: P.quiet = 1; break;
+	case Z_PCLOSE: break;
+	}
+}
+
+static void p_reset(void)                /* a new play adopted */
+{
+	P.started = P.inited = P.paused = P.played = P.end_sent = P.primed = 0;
+	P.meta_want = 0;
+	P.sent = P.free = 0;
+	P.next_state = P.vis_until = P.next_vis = 0;
+	mv_forbid();
+	P.ctl_state = Q_FREE;
+	P.ctl_abandoned = 0;
+	for (uint32_t i = 0; i < sizeof P.st; i++) ((uint8_t *)&P.st)[i] = 0;
+	P.st.size = sizeof P.st;
+	P.st.state = MV_PLAY_S_WAIT;
+	for (uint32_t i = 0; i < sizeof P.vis; i++) P.vis[i] = 0;
+	P.meta[0][0] = P.meta[1][0] = 0;
+	mv_permit();
+}
+
+/* the sound's own work before the rest: a closed play stopped and freed, the sound of a run before stopped, a new
+ * play started, a ctl (1: a command sent) */
+static int p_schedule(void)
+{
+	struct k_sock *k = p_sock();
+	mv_forbid();
+	for (int i = 0; i < K_NSOCK; i++) {                 /* closed before the task took it */
+		struct k_sock *o = &__mv_socks[i];
+		if (o->type == MV_NET_PLAY && o->state != K_SK_FREE && o->gone && i != P.sock) __mv_sock_free(o);
+	}
+	int gone = k && k->gone;
+	mv_permit();
+	if (gone) {
+		if (k->mode == MV_PLAY_MODULE) {
+			if (P.inited) { P.inited = 0; z_cmd(Z_PCLOSE, 0xA2, 0, 0, 2000000); return 1; }      /* TRACK_STOP */
+			if (P.started) { P.started = 0; p_handle_cmd(Z_PCLOSE, 0xE3, 2000000); return 1; }   /* DELETE_OBJECT */
+		} else if (P.started) { P.started = 0; z_cmd(Z_PCLOSE, 0x96, 0, 0, 2000000); return 1; }   /* AUDIO_STOP */
+		mv_forbid();
+		__mv_sock_free(k);
+		P.sock = -1;
+		P.ctl_state = Q_FREE;
+		mv_permit();
+		k = 0;
+	}
+	if (!k) {
+		mv_forbid();
+		for (int i = 0; i < K_NSOCK && !k; i++) {
+			struct k_sock *o = &__mv_socks[i];
+			if (o->type == MV_NET_PLAY && o->state == K_SK_CONNECTING && !o->gone) { P.sock = (int8_t)i; k = o; }
+		}
+		mv_permit();
+		if (!k) return 0;
+		p_reset();
+		switch (k->mode) {
+		case MV_PLAY_STREAM: z_cmd(Z_PSTART, 0x90, &P.fmt, 1, 5000000); return 1;
+		case MV_PLAY_MODULE: p_open(); return 0;     /* its object once its header is written */
+		default:
+			if (!Z.joined) { p_down(MV_ENETDOWN); return 0; }
+			z_size(Z_PURL, 0x18, slen(P.url), 5000000);
+			return 1;
+		}
+	}
+	if (P.ctl_state == Q_QUEUED) return p_ctl(k);
+	return 0;
+}
+
+static int p_step(uint64_t now)         /* the play's pieces and polls (1: a command sent) */
+{
+	struct k_sock *k = p_sock();
+	return k && !k->gone && (p_data(k) || p_poll(k, now));
 }
 
 /* what to do next (nothing in flight) */
@@ -1037,6 +1506,9 @@ static void z_schedule(void)
 		z_regs(0, st, 2);
 		if (st[0] == 0 && st[1] == 0x7E && !Z.adopt) z_restarted();
 	}
+	/* Н2.2: the sound of a run before (the module keeps playing over an OS restart) stopped first: AUDIO_STOP, then
+	 * TRACK_STOP; then it is mixed (z_step) */
+	if (!P.quiet) { z_cmd(Z_PQUIET1, 0x96, 0, 0, 2000000); return; }
 	/* fetch sockets: a gone one is freed once nothing of it is at the module; a new connecting one taken */
 	mv_forbid();
 	for (int i = 0; i < K_NSOCK; i++) {
@@ -1088,12 +1560,15 @@ static void z_schedule(void)
 		if (Z.have) { z_str(Z_NAME, 0x13, Z.ssid); return; }
 		if (!Z.tried_saved) { Z.tried_saved = 1; z_cmd(Z_CONN, 0x16, 0, 0, 25000000); return; }   /* the network it keeps */
 	}
+	if (p_schedule()) return;
+	if ((P.turn ^= 1) && p_step(now)) return;        /* the sound and a fetch take turns */
 	if (connecting && !gone) {
 		if (!Z.joined) { mv_forbid(); sock_set(k, K_SK_DOWN, MV_ENETDOWN); mv_permit(); return; }
 		z_size(Z_URL, 0x18, slen(Z.url), 5000000);
 		return;
 	}
 	if (open && !gone && Z.stream && room >= sizeof Z.buf) { z_cmd(Z_READ, 0x26, 0, 0, 35000000); return; }
+	p_step(now);
 }
 
 static void z_step(void)
@@ -1106,12 +1581,18 @@ static void z_step(void)
 		for (int i = 0; i < NREQ; i++) if (reqs[i].state == Q_QUEUED && reqs[i].mod == MV_NET_ESP32) req_end(&reqs[i], MV_ENODEV);
 		for (int i = 0; i < K_NSOCK; i++) {
 			struct k_sock *s = &__mv_socks[i];
-			if (s->type != MV_NET_FETCH || s->state == K_SK_FREE) continue;
+			if ((s->type != MV_NET_FETCH && s->type != MV_NET_PLAY) || s->state == K_SK_FREE) continue;
 			if (s->state == K_SK_CONNECTING) sock_set(s, K_SK_DOWN, MV_ENODEV);
-			if (s->gone) { __mv_sock_free(s); if (Z.fetch == i) Z.fetch = -1; }
+			if (s->gone) { __mv_sock_free(s); if (Z.fetch == i) Z.fetch = -1; if (P.sock == i) P.sock = -1; }
 		}
 		mv_permit();
+		if (P.ctl_state == Q_QUEUED) p_ctl_done(MV_ENODEV);
 	} else if (Z.present && !Z.adopt && Z.op != Z_IP && !Z.ip_until) Z.probing = 0;   /* found, its own join looked at */
+	if (Z.present && P.quiet) {             /* Н2.2: mixed while its frames come (HW.md SND 0E) */
+		uint16_t e = SND_ESP;
+		if ((e & 0x8001) == 0x8000) SND_ESP = 1;
+		else if ((e & 0x8001) == 0x0001) SND_ESP = 0;
+	}
 }
 
 static int32_t task_main(void *arg)
@@ -1122,6 +1603,8 @@ static int32_t task_main(void *arg)
 	for (uint32_t i = 0; i < sizeof Z; i++) ((volatile uint8_t *)&Z)[i] = 0;   /* a restart of the task: all again */
 	Z.fetch = -1;
 	Z.probing = 1;
+	for (uint32_t i = 0; i < sizeof P; i++) ((volatile uint8_t *)&P)[i] = 0;
+	P.sock = -1;
 	K_PUB->net_mask = K_SIG_NET;
 	K_PUB->net_task = mv_task_self();
 	N.task = K_PUB->net_task;
@@ -1142,7 +1625,7 @@ static int32_t task_main(void *arg)
 			for (int i = 0; i < NREQ; i++) if (reqs[i].state == Q_QUEUED && reqs[i].mod == MV_NET_ESP8266) req_end(&reqs[i], reqs[i].op == R_SCAN || reqs[i].op == R_JOIN || reqs[i].op == R_LEAVE ? MV_ENODEV : MV_ENETDOWN);
 			for (int k = 0; k < K_NSOCK; k++) {
 				struct k_sock *s = &__mv_socks[k];
-				if (s->type == MV_NET_FETCH) continue;
+				if (s->type == MV_NET_FETCH || s->type == MV_NET_PLAY) continue;
 				if (s->state == K_SK_CONNECTING) sock_set(s, K_SK_DOWN, MV_ENETDOWN);
 				if (s->state != K_SK_FREE && s->gone) __mv_sock_free(s);
 			}
@@ -1153,6 +1636,7 @@ static int32_t task_main(void *arg)
 		uint32_t us = N.tx_pos < N.tx_n ? 1000 : N.cmd != C_NONE ? 5000 : 1000000;
 		if (Z.op != Z_NONE) us = 2000;
 		else if (Z.present && us > 200000) us = 200000;
+		if (P.sock >= 0 && us > 10000) us = 10000;    /* Н2.2: its state and spectrum read now and then */
 		if (arm()) continue;
 		mv_wait(K_SIG_NET, us);
 	}
@@ -1265,7 +1749,7 @@ mv_err_t mv_net_connect(int32_t fd, uint32_t ip, uint32_t port)
 		int busy = 0;                   /* links taken or about to be */
 		for (int k = 0; k < K_NSOCK; k++) {
 			const struct k_sock *o = &__mv_socks[k];
-			busy += link_of[k] >= 0 || (o->state == K_SK_CONNECTING && !o->gone);
+			busy += link_of[k] >= 0 || ((o->type == MV_NET_TCP || o->type == MV_NET_UDP) && o->state == K_SK_CONNECTING && !o->gone);
 		}
 		if (busy >= NLINK) r = MV_ENFILE;
 	}
@@ -1465,4 +1949,175 @@ int32_t mv_net_fetch(const char *url, struct mv_net_fetch *f)
 		s = __mv_sock_of(fd, 0);
 		if (!s) { mv_permit(); return MV_EBADF; }
 	}
+}
+
+/* ---------------------------------------------------------------- Н2.2: the ZiFi32's sound */
+static struct k_sock *play_of(int32_t fd)       /* forbidden: the caller's play socket, NULL: not one */
+{
+	struct k_sock *s = __mv_sock_of(fd, 0);
+	return s && s->type == MV_NET_PLAY ? s : 0;
+}
+
+static int play_others(const struct k_sock *self)   /* forbidden: 1 one open, 2 one being closed, 0 none */
+{
+	int r = 0;
+	for (int i = 0; i < K_NSOCK; i++) {
+		const struct k_sock *o = &__mv_socks[i];
+		if (o == self || o->type != MV_NET_PLAY || o->state == K_SK_FREE) continue;
+		if (!o->gone) return 1;
+		r = 2;
+	}
+	return r;
+}
+
+int32_t mv_net_play(uint32_t how, const char *url, uint32_t size)
+{
+	uint32_t mode = how & 0xFF, fmt = how >> 8, n = 0;
+	if (mode < MV_PLAY_STREAM || mode > MV_PLAY_URL) return MV_EINVAL;
+	if (mode == MV_PLAY_MODULE ? fmt && (fmt < MV_PLAY_XM || fmt > MV_PLAY_S3M) : fmt > MV_PLAY_M4A) return MV_EINVAL;
+	if (mode >= MV_PLAY_RADIO) {
+		if (!url) return MV_EFAULT;
+		n = slen(url);
+		if (!n || n > 1023 || !(sbegins(url, "https://") || sbegins(url, "http://"))) return MV_EINVAL;
+		for (uint32_t i = 0; i < n; i++) if ((uint8_t)url[i] <= ' ') return MV_EINVAL;
+	} else if (url) return MV_EINVAL;
+	if (mode == MV_PLAY_MODULE ? !size || size > 16u << 20 : size != 0) return MV_EINVAL;
+	if (!K_PUB->net_task) return MV_ENOSYS;
+	settle();
+	if (!Z.present) return MV_ENODEV;
+	if (mode >= MV_PLAY_RADIO && !Z.joined) return MV_ENETDOWN;
+	for (int t = 0;; t++) {                 /* one closed just now: its sound is being stopped (up to 5 s) */
+		mv_forbid();
+		int b = play_others(0);
+		mv_permit();
+		if (b == 1) return MV_EBUSY;
+		if (!b || t >= 500) break;
+		mv_sleep_us(10000);
+	}
+	int32_t fd = __mv_sock_new(MV_NET_PLAY);
+	if (fd < 0) return fd;
+	mv_forbid();
+	struct k_sock *s = __mv_sock_of(fd, 0);
+	if (play_others(s)) { mv_permit(); mv_close(fd); return MV_EBUSY; }
+	for (uint32_t i = 0; i < n; i++) P.url[i] = url[i];
+	P.url[n] = 0;
+	P.fmt = (uint8_t)fmt;
+	s->mode = (uint8_t)mode;
+	s->total = mode == MV_PLAY_MODULE ? size : 0xFFFFFFFFu;
+	s->got = 0;
+	s->state = K_SK_CONNECTING;
+	__mv_net_kick();
+	for (;;) {
+		if (s->state != K_SK_CONNECTING) {
+			int32_t r = s->state == K_SK_OPEN ? 0 : s->err ? s->err : MV_EIO;
+			mv_permit();
+			if (r) { mv_close(fd); return r; }
+			return fd;
+		}
+		if (__mv_sock_wait(s, 20000)) { mv_close(fd); return MV_EINTR; }
+		mv_forbid();
+		s = __mv_sock_of(fd, 0);
+		if (!s) { mv_permit(); return MV_EBADF; }
+	}
+}
+
+mv_err_t mv_net_play_ctl(int32_t fd, uint32_t op, int32_t arg)
+{
+	mv_forbid();
+	struct k_sock *s = play_of(fd);
+	mv_err_t r = 0;
+	if (!s) { mv_permit(); return MV_EBADF; }
+	switch (op) {
+	case MV_PLAY_END:                       /* the file: AUDIO_END once all of it went; a module ends by its size */
+		if (s->mode == MV_PLAY_STREAM) { s->fin = 1; __mv_net_kick(); }
+		else if (s->mode != MV_PLAY_MODULE) r = MV_EINVAL;
+		mv_permit();
+		return r;
+	case MV_PLAY_PAUSE: if (arg != 0 && arg != 1) r = MV_EINVAL; break;
+	case MV_PLAY_VOLUME: r = arg < 0 || arg > 254 ? MV_EINVAL : s->mode == MV_PLAY_MODULE ? MV_ENOSYS : 0; break;
+	case MV_PLAY_SEEK: r = arg < 0 ? MV_EINVAL : s->mode == MV_PLAY_MODULE || s->mode == MV_PLAY_RADIO ? MV_ESPIPE : 0; break;
+	default: r = MV_EINVAL; break;
+	}
+	if (!r && s->state != K_SK_OPEN) r = s->state == K_SK_DOWN && s->err ? s->err : MV_EIO;
+	if (r) { mv_permit(); return r; }
+	while (P.ctl_state != Q_FREE) {         /* another task's ctl */
+		if (__mv_sock_wait(s, 20000)) return MV_EINTR;
+		mv_forbid();
+		s = play_of(fd);
+		if (!s) { mv_permit(); return MV_EBADF; }
+	}
+	P.ctl_op = (uint8_t)op;
+	P.ctl_arg = arg;
+	P.ctl_abandoned = 0;
+	P.ctl_state = Q_QUEUED;
+	__mv_net_kick();
+	for (;;) {
+		if (P.ctl_state == Q_DONE) {
+			r = P.ctl_result;
+			P.ctl_state = Q_FREE;
+			__mv_sock_wake(s);              /* a ctl of another task waits */
+			mv_permit();
+			return r;
+		}
+		if (__mv_sock_wait(s, 20000)) {
+			mv_forbid();
+			if (P.ctl_state == Q_DONE) P.ctl_state = Q_FREE; else P.ctl_abandoned = 1;   /* its answer dropped */
+			mv_permit();
+			return MV_EINTR;
+		}
+		mv_forbid();
+		s = play_of(fd);
+		if (!s) {                               /* closed meanwhile (another task): the answer is dropped */
+			if (P.ctl_state == Q_DONE) P.ctl_state = Q_FREE; else P.ctl_abandoned = 1;
+			mv_permit();
+			return MV_EBADF;
+		}
+	}
+}
+
+mv_err_t mv_net_play_state(int32_t fd, struct mv_net_play *u)
+{
+	if (!u) return MV_EFAULT;
+	if (u->size < 8) return MV_EINVAL;
+	mv_forbid();
+	struct k_sock *s = play_of(fd);
+	if (!s) { mv_permit(); return MV_EBADF; }
+	struct mv_net_play c = P.st;
+	c.buffered += s->out_len;               /* written, still here */
+	uint32_t m = u->size < sizeof c ? u->size : sizeof c;
+	c.size = m;
+	for (uint32_t i = 0; i < m; i++) ((uint8_t *)u)[i] = ((uint8_t *)&c)[i];
+	mv_permit();
+	return 0;
+}
+
+int32_t mv_net_play_meta(int32_t fd, uint32_t which, char *buf, uint32_t n)
+{
+	if (which > 1) return MV_EINVAL;
+	if (n && !buf) return MV_EFAULT;
+	mv_forbid();
+	if (!play_of(fd)) { mv_permit(); return MV_EBADF; }
+	const char *m = P.meta[which];
+	uint32_t len = slen(m);
+	if (n) {
+		uint32_t k = len < n - 1 ? len : n - 1;
+		for (uint32_t i = 0; i < k; i++) buf[i] = m[i];
+		buf[k] = 0;
+	}
+	mv_permit();
+	return (int32_t)len;
+}
+
+mv_err_t mv_net_play_vis(int32_t fd, uint8_t *lv)
+{
+	if (!lv) return MV_EFAULT;
+	mv_forbid();
+	if (!play_of(fd)) { mv_permit(); return MV_EBADF; }
+	for (uint32_t i = 0; i < sizeof P.vis; i++) lv[i] = P.vis[i];
+	uint64_t now = mv_time_us();
+	int idle = now >= P.vis_until;
+	P.vis_until = now + 1000000;            /* polled while asked: the firmware's analysis runs 1 s after the last */
+	mv_permit();
+	if (idle) __mv_net_kick();
+	return 0;
 }

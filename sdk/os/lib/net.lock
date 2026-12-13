@@ -9,3 +9,8 @@
 9 func mv_err_t mv_net_peer(int32_t fd, uint32_t *ip, uint32_t *port)
 10 func mv_err_t mv_net_time(int64_t *t)
 11 func int32_t mv_net_fetch(const char *url, struct mv_net_fetch *f)
+12 func int32_t mv_net_play(uint32_t how, const char *url, uint32_t size)
+13 func mv_err_t mv_net_play_ctl(int32_t fd, uint32_t op, int32_t arg)
+14 func mv_err_t mv_net_play_state(int32_t fd, struct mv_net_play *s)
+15 func int32_t mv_net_play_meta(int32_t fd, uint32_t which, char *buf, uint32_t n)
+16 func mv_err_t mv_net_play_vis(int32_t fd, uint8_t *lv)

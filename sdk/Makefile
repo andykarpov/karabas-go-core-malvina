@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n15net n16cmd n16irc o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n15net n16cmd n16irc o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
 CHECK_J ?= 1
 check: all $(EMU)
@@ -1194,6 +1194,24 @@ n1zifi: $(N1Z)/n1zifi.mvx $(N1Z)/disk.img $(EMU) $(N1ZS)/run.sh $(N1ZS)/servers.
 	@$(N1ZS)/run.sh $(N1Z) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(N1Z)/zifimain.o $(N1Z)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: n1zifi
+
+# Н2.2 n2play: the ZiFi32's sound of the net task (mv_net_play ...) against the emulator's ZiFi32 (its player, tracker,
+# radio) and the HTTP server of n1zifi
+N2P := $(ROOT)/build/n2play
+N2PS := tests/n2play
+$(N2P)/disk.img: $(N2PS)/mkimg.sh $(N2PS)/mkfiles.py
+	@mkdir -p $(N2P)
+	@$(N2PS)/mkimg.sh $@
+$(N2P)/n2play.mvx: $(N2PS)/playmain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR) $(DOSHDR) $(KB)/net.h os/exec/sock.h ld/mvx.ld
+	@mkdir -p $(N2P)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(N2P)/playmain.o $(N2PS)/playmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(N2P)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(N2P)/n2play.elf $(KOBJ) $(N2P)/playmain.o $(N2P)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(N2P)/n2play.elf $@ --cross $(CROSS) >/dev/null
+n2play: $(N2P)/n2play.mvx $(N2P)/disk.img $(EMU) $(N2PS)/run.sh $(N1ZS)/servers.py
+	@$(N2PS)/run.sh $(N2P) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(N2P)/playmain.o $(N2P)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: n2play
 # Н1.6 n16cmd: the network commands (apps/cmd) against servers on the PC: the pack c + tls, the image with them
 N16 := $(ROOT)/build/n16cmd
 N16S := tests/n16cmd

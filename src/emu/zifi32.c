@@ -26,8 +26,22 @@
  * GET_IP gives the address 1 s after AP_CONNECT (0 before, as the bench: the karabas-audius client polls for it).
  * --zifi-state 1: joined at the start (another core joined it; not kept), 2: keeps --zifi-net, not joined.
  * Present only with --zifi (else MISO reads FF, as a board without the module). --zifi-faults 1: the module restarts
- * itself at the 5th STREAM_READ of a stream, once (as F12 of the TS-Conf BIOS may restart it). --zifi-log: the commands. */
+ * itself at the 5th STREAM_READ of a stream, once (as F12 of the TS-Conf BIOS may restart it). --zifi-log: the commands.
+ *
+ * Н2.2 the sound (doc/esp32-audio.md, audio_stream.cpp, tracker.cpp of c056ba8): its I2S frames (snd_esp_src, 44.1 kHz,
+ * silence while nothing plays) from the machine's time. AUDIO_START 90 / PUSH 91 (M2S, the DATA_SIZE bytes kept of the
+ * padded data, a 512 KB input ring: FREE; refused 82 outside WAIT / PLAY or after END, 84 0 / over 16384 / over FREE;
+ * the state registers written) / END 92 / FLUSH 93 / PAUSE 94 / VOLUME 95 / STOP 96 / GET_STATE 97 / GET_META 99 /
+ * GET_VIS 9B (peaks of the frames since the last, every band the lower peak). WAV (PCM 8 / 16 bit, mono / stereo) is
+ * decoded (another rate: nearest frame); its frames go to --zifi-pcm (16-bit stereo, after the volume). Other formats
+ * (by the first bytes when FORMAT 0; none of them: ERROR C0) play silence and take 16000 bytes a second (128 kbit/s).
+ * AUDIO_URL 98: the radio "Malvina FM", playing 0.5 s later (not joined: ERROR C2), a new title every 2 s;
+ * AUDIO_URL_FILE 9A: a file of 600000 bytes read at 16000 a second, seekable. The tracker: MAKE_OBJECT E0 /
+ * WRITE_OBJECT E1 (M2S) / DELETE_OBJECT E3; TRACK_INIT A0 (XM "Extended Module: ", S3M "SCRM" at 44, MOD of 1084
+ * bytes at least: else 90 / 97 / 95), TRACK_SET_PARAMS A6 (max loops 3A), TRACK_PLAY A1, TRACK_STOP A2 (a pause),
+ * TRACK_GET_INFO A8: a module plays 2 s of silence a pass. */
 #include <arpa/inet.h>
+#include <math.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <netdb.h>
@@ -70,13 +84,20 @@ static struct {
 	int booting;
 } Z = { .net = "simnet", .sock = -1 };
 
-void zifi_set(int on) { Z.on = on; }
+
 void zifi_set_faults(int f) { Z.faults = f; }
 void zifi_set_log(FILE *f) { Z.log = f; }
 void zifi_set_net(const char *ssid) { snprintf(Z.net, sizeof Z.net, "%s", ssid); }
 static int start_state;
 void zifi_set_state(int st) { start_state = st; }   /* --zifi-state: 1 joined at the start (not kept), 2 keeps --zifi-net */
 int zifi_present(void) { return Z.on; }
+static int esp_frame(int16_t *l, int16_t *r);
+static void audio_reset(void);
+extern int (*snd_esp_src)(int16_t *l, int16_t *r);
+void zifi_set(int on) { Z.on = on; snd_esp_src = on ? esp_frame : 0; }
+void snd_update(void);
+static FILE *pcm_out;
+void zifi_set_pcm(FILE *f) { pcm_out = f; }
 
 static void w32(int a, uint32_t v) { for (int i = 0; i < 4; i++) Z.r[a + i] = (uint8_t)(v >> 8 * i); }
 static uint32_t r32(int a) { return (uint32_t)Z.r[a] | (uint32_t)Z.r[a + 1] << 8 | (uint32_t)Z.r[a + 2] << 16 | (uint32_t)Z.r[a + 3] << 24; }
@@ -101,6 +122,7 @@ void zifi_reset(void)
 	Z.ssid[0] = Z.pwd[0] = Z.url[0] = 0;
 	Z.saved[0] = 0;
 	if (start_state == 2) snprintf(Z.saved, sizeof Z.saved, "%s", Z.net);
+	audio_reset();
 	status(ST_RESET);
 }
 
@@ -111,6 +133,7 @@ static void restart(void)                /* RESET / REBOOT / the fault: gone for
 	Z.ssid[0] = Z.pwd[0] = 0;
 	Z.cmd = 0;
 	Z.booting = 1;
+	audio_reset();
 	Z.due = machine_now_us() + 1000000;
 	memset(Z.r, 0, sizeof Z.r);
 	status(ST_BUSY);
@@ -217,11 +240,246 @@ static int stream_read(void)
 	return 1;
 }
 
+/* ---------------------------------------------------------------- the sound (Н2.2) */
+#define AIN (512 * 1024)
+static struct {
+	int state, fmt, paused, end, radio, file, have, starved, over;
+	uint8_t err, atten, meta_seq;
+	uint32_t head, tail;                 /* bytes put / taken (the ring: mod AIN) */
+	int channels, rate, bits;
+	uint32_t total, played, bitrate, underruns;
+	uint32_t data_at;                    /* WAV: the file offset of its samples */
+	uint32_t in_base, in_count;          /* the file offset of the ring's first byte (a FLUSH), bytes put since */
+	double acc;                          /* compressed: bytes due; another rate: source frames due */
+	double play_at;                      /* the radio / a URL file: playing from then */
+	uint32_t length, pos;
+	char station[57], title[57];
+	int song;
+	int vis_on, peak_l, peak_r;
+	uint8_t vis_seq;
+	uint8_t in[AIN];                     /* the input ring: the last field (memsets stop before it) */
+} A;
+enum { AS_IDLE, AS_WAIT, AS_PLAY, AS_DRAIN, AS_ENDED, AS_ERROR };
+
+static struct obj { int type; uint32_t size; uint8_t *data; } O[16];   /* handles 1..15 */
+static struct { int h, playing, loops, max_loops; uint32_t samples; } T;
+#define T_TOTAL 88200u                   /* a module: 2 s a pass */
+
+static uint32_t a_used(void) { return A.head - A.tail; }
+static uint8_t a_at(uint32_t i) { return A.in[(A.tail + i) % AIN]; }
+static void a_reset_in(void) { A.head = A.tail = 0; A.in_count = 0; A.acc = 0; A.starved = 0; }
+
+static void a_regs(void)                 /* audio_regs(): the state registers 10..38 */
+{
+	int flags = (A.have && (A.fmt == 1 || A.fmt == 2 || A.fmt == 4 || A.fmt == 5) && (!A.radio || A.file) ? 1 : 0)
+	          | (A.paused ? 2 : 0) | (A.end ? 4 : 0) | (A.radio ? 8 : 0) | (A.radio && A.state == AS_WAIT ? 0x10 : 0) | (A.file ? 0x20 : 0);
+	Z.r[0x10] = (uint8_t)A.state;
+	Z.r[0x11] = (uint8_t)(A.have ? A.fmt : 0);
+	Z.r[0x12] = (uint8_t)(A.have ? A.channels : 0);
+	Z.r[0x13] = (uint8_t)flags;
+	w32(0x14, A.state == AS_IDLE ? 0 : AIN - a_used());
+	w32(0x18, A.have ? (uint32_t)A.rate : 0);
+	w32(0x1C, A.played);
+	w32(0x20, A.have ? A.total : 0);
+	w32(0x24, a_used());
+	Z.r[0x28] = (uint8_t)(A.underruns > 0xFFFF ? 0xFF : A.underruns); Z.r[0x29] = (uint8_t)((A.underruns > 0xFFFF ? 0xFFFF : A.underruns) >> 8);
+	Z.r[0x2A] = A.err;
+	Z.r[0x2B] = (uint8_t)(A.have ? A.bits : 0);
+	w32(0x2C, A.have ? A.bitrate : 0);
+	Z.r[0x30] = A.meta_seq;
+	w32(0x31, A.file ? A.length : 0);
+	w32(0x35, A.file ? A.pos : A.in_base + (A.in_count > a_used() ? A.in_count - a_used() : 0));
+}
+
+static void a_error(uint8_t e) { A.state = AS_ERROR; A.err = e; }
+
+static void a_meta(const char *station, const char *title)
+{
+	snprintf(A.station, sizeof A.station, "%s", station);
+	snprintf(A.title, sizeof A.title, "%s", title);
+	A.meta_seq++;
+}
+
+static void a_start(int fmt, int radio, uint32_t off)   /* START / URL / URL_FILE: a new stream */
+{
+	int atten = A.atten;
+	memset(&A, 0, sizeof A - sizeof A.in);   /* the ring is not cleared, only emptied */
+	A.atten = (uint8_t)atten;
+	a_reset_in();
+	A.fmt = fmt;
+	A.state = AS_WAIT;
+	A.in_base = off;
+	A.radio = radio != 0;
+	A.file = radio == 2;
+	if (radio) A.play_at = machine_now_us() + 500000;
+	if (A.file) { A.length = 600000; A.pos = off; }
+	A.meta_seq++;
+}
+
+/* the decoder opens: the format, a WAV's header (1: playing) */
+static int a_open(void)
+{
+	uint32_t n = a_used();
+	if (!A.fmt) {                        /* from the first bytes */
+		if (n < 12) return 0;
+		uint8_t b[12];
+		for (int i = 0; i < 12; i++) b[i] = a_at(i);
+		if (!memcmp(b, "RIFF", 4)) A.fmt = 1;
+		else if (!memcmp(b, "ID3", 3) || (b[0] == 0xFF && (b[1] & 0xE6) == 0xE2)) A.fmt = 2;
+		else if (!memcmp(b, "OggS", 4)) A.fmt = 3;
+		else if (!memcmp(b, "fLaC", 4)) A.fmt = 4;
+		else if (b[0] == 0xFF && (b[1] & 0xF6) == 0xF0) A.fmt = 5;
+		else if (!memcmp(b + 4, "ftyp", 4)) A.fmt = 6;
+		else { a_error(0xC0); return 0; }
+	}
+	if (A.fmt != 1) {
+		A.have = 1; A.channels = 2; A.rate = 44100; A.bits = 0; A.bitrate = 128000; A.total = 0;
+		return 1;
+	}
+	/* RIFF WAVE: "fmt " and "data" within the first 4 KB */
+	uint32_t lim = n < 4096 ? n : 4096, p = 12;
+	if (lim < 12) return 0;
+	int fmt_ok = 0;
+	while (p + 8 <= lim) {
+		uint32_t len = (uint32_t)a_at(p + 4) | (uint32_t)a_at(p + 5) << 8 | (uint32_t)a_at(p + 6) << 16 | (uint32_t)a_at(p + 7) << 24;
+		char id[5] = { (char)a_at(p), (char)a_at(p + 1), (char)a_at(p + 2), (char)a_at(p + 3), 0 };
+		if (!strcmp(id, "fmt ")) {
+			if (p + 8 + 16 > lim) return 0;
+			int tag = a_at(p + 8) | a_at(p + 9) << 8;
+			A.channels = a_at(p + 10) | a_at(p + 11) << 8;
+			A.rate = (int)((uint32_t)a_at(p + 12) | (uint32_t)a_at(p + 13) << 8 | (uint32_t)a_at(p + 14) << 16);
+			A.bits = a_at(p + 22) | a_at(p + 23) << 8;
+			if (tag != 1 || (A.bits != 8 && A.bits != 16) || A.channels < 1 || A.channels > 2 || A.rate <= 0) { a_error(0xC1); return 0; }
+			fmt_ok = 1;
+		} else if (!strcmp(id, "data")) {
+			if (!fmt_ok) { a_error(0xC1); return 0; }
+			A.tail += p + 8;             /* the header is not sound */
+			A.data_at = A.in_base + p + 8;
+			A.total = len / (uint32_t)(A.channels * A.bits / 8);
+			A.bitrate = (uint32_t)(A.rate * A.channels * A.bits);
+			A.have = 1;
+			return 1;
+		}
+		p += 8 + len + (len & 1);
+	}
+	if (n >= 4096 || A.end) a_error(0xC1);
+	return 0;
+}
+
+static int a_sample(uint32_t i)          /* a sample of the ring, 16 bit */
+{
+	if (A.bits == 8) return ((int)a_at(i) - 128) << 8;
+	return (int16_t)(a_at(i) | a_at(i + 1) << 8);
+}
+
+/* one output frame of the stream (0: none came: silence) */
+static int a_render(int *l, int *r)
+{
+	double now = machine_now_us();
+	if (A.radio && A.state == AS_WAIT && now >= A.play_at) {
+		if (!Z.joined) { a_error(0xC2); return 0; }
+		A.state = AS_PLAY; A.have = 1; A.channels = 2; A.rate = 44100; A.bitrate = 128000;
+		if (A.fmt == 0) A.fmt = 2;
+		if (!A.file) { A.song = 1; a_meta("Malvina FM", "Song 1"); }
+	}
+	if (A.state == AS_WAIT && !A.radio && (A.have ? a_used() > 0 : a_open())) A.state = AS_PLAY;   /* after a FLUSH: on */
+	if (A.state != AS_PLAY || A.paused) return 0;
+	if (A.radio) {
+		A.played++;
+		if (A.file) {
+			A.acc += 16000.0 / 44100.0;
+			while (A.acc >= 1) { A.acc -= 1; if (A.pos < A.length) A.pos++; }
+			if (A.pos >= A.length) { A.end = 1; A.state = AS_ENDED; }
+		} else if (A.played % 88200 == 0) {
+			char t[24];
+			snprintf(t, sizeof t, "Song %d", ++A.song);
+			a_meta("Malvina FM", t);
+		}
+		return 0;
+	}
+	if (A.fmt != 1) {                    /* compressed: silence, the bytes taken at 128 kbit/s */
+		A.acc += 16000.0 / 44100.0;
+		uint32_t k = (uint32_t)A.acc;
+		if (k > a_used()) {
+			if (A.end) { A.tail = A.head; A.state = AS_ENDED; return 0; }
+			if (!A.starved) A.underruns++;
+			A.starved = 1;
+			return 0;
+		}
+		A.acc -= k;
+		A.tail += k;
+		A.starved = 0;
+		A.played++;
+		return 0;
+	}
+	uint32_t fb = (uint32_t)(A.channels * A.bits / 8);
+	if (a_used() < fb) {
+		if (A.end) { A.state = AS_ENDED; return 0; }
+		if (!A.starved) A.underruns++;
+		A.starved = 1;
+		return 0;
+	}
+	A.starved = 0;
+	*l = a_sample(0);
+	*r = A.channels == 2 ? a_sample(A.bits / 8) : *l;
+	A.acc += (double)A.rate / 44100.0;  /* the source frames this output frame took (another rate: nearest) */
+	while (A.acc >= 1 && a_used() >= fb) { A.acc -= 1; A.tail += fb; A.played++; }
+	return 1;
+}
+
+static void t_tick(void)                 /* the tracker: one frame */
+{
+	if (!T.playing) return;
+	if (++T.samples < T_TOTAL) return;
+	T.samples = 0;
+	T.loops++;
+	if (T.max_loops && T.loops >= T.max_loops) T.playing = 0;
+}
+
+static int esp_frame(int16_t *l, int16_t *r)
+{
+	if (!Z.on || Z.booting) return 0;    /* no frames while it restarts */
+	int L = 0, R = 0, got = a_render(&L, &R);
+	t_tick();
+	if (abs(L) > A.peak_l) A.peak_l = abs(L);   /* the spectrum: before the volumes */
+	if (abs(R) > A.peak_r) A.peak_r = abs(R);
+	if (A.atten) {
+		double g = A.atten >= 0xFE ? 0 : pow(10.0, -A.atten / 40.0);
+		L = (int)(L * g); R = (int)(R * g);
+	}
+	*l = (int16_t)L; *r = (int16_t)R;
+	if (got && pcm_out) { uint8_t b[4] = { (uint8_t)L, (uint8_t)(L >> 8), (uint8_t)R, (uint8_t)(R >> 8) }; fwrite(b, 1, 4, pcm_out); }
+	return 1;
+}
+
+static uint8_t level(int peak)           /* 0.5 dB steps, 120 = 32767 */
+{
+	if (peak <= 0) return 0;
+	double v = 120 + 40.0 * log10(peak / 32767.0);
+	return (uint8_t)(v < 0 ? 0 : v > 127 ? 127 : v);
+}
+
+static void objs_free(void)
+{
+	for (int i = 0; i < 16; i++) { free(O[i].data); O[i].data = 0; O[i].type = 0; }
+	memset(&T, 0, sizeof T);
+}
+
+static void audio_reset(void)            /* a restart: the player and the objects gone */
+{
+	memset(&A, 0, sizeof A - sizeof A.in);
+	a_reset_in();
+	objs_free();
+}
+
+static int obj_ok(int h) { return h >= 1 && h < 16 && O[h].type; }
+
 /* ---------------------------------------------------------------- commands */
 static const char *ssid_more[2] = { "neighbour", "cafe-free" };
 
 static void command(int c)
 {
+	snd_update();                            /* the sound up to now (FREE, PLAYED) */
 	if (Z.log) fprintf(Z.log, "ZIFI %02X\n", c), fflush(Z.log);
 	Z.r[0] = 0;
 	switch (c) {
@@ -244,12 +502,65 @@ static void command(int c)
 		later(c, 500);
 		break;
 	case 0xED: case 0xEE: restart(); break;
+	/* Н2.2 the sound */
+	case 0x90: case 0x96: case 0x98: case 0x9A: later(c, 2000); break;   /* the decoder task takes them */
+	case 0x91: {
+		uint32_t n = r32(3);
+		if (A.end || A.radio || (A.state != AS_WAIT && A.state != AS_PLAY)) { a_regs(); status(0x82); break; }
+		if (!n || n > 16384 || n > AIN - a_used()) {   /* logged: the OS asks no more than FREE */
+			if (Z.log) fprintf(Z.log, "zifi: PUSH %u refused (FREE %u)\n", n, (unsigned)(AIN - a_used())), fflush(Z.log);
+			a_regs(); status(0x84); break;
+		}
+		Z.dsize = (int)n; Z.dlen = (int)((n + 3) & ~3u); Z.dpos = 0; Z.data_cmd = 0x91;
+		status(ST_M2S);
+		break;
+	}
+	case 0x92:
+		if (A.state == AS_IDLE) { status(0x82); break; }
+		A.end = 1; a_regs(); status(ST_READY);
+		break;
+	case 0x93:
+		if (A.state == AS_IDLE || A.state == AS_ERROR || (A.radio && !(A.file && A.have))) { status(0x82); break; }
+		later(c, 2000);
+		break;
+	case 0x94: A.paused = Z.r[2] != 0; a_regs(); status(ST_READY); break;
+	case 0x95: A.atten = Z.r[2]; status(ST_READY); break;
+	case 0x97: a_regs(); status(ST_READY); break;
+	case 0x99: {
+		const char *m = Z.r[2] ? A.title : A.station;
+		int k = (int)strlen(m);
+		memcpy(Z.r + 3, m, k);
+		Z.r[2] = (uint8_t)k;
+		status(ST_READY);
+		break;
+	}
+	case 0x9B:
+		for (int i = 0; i < 16; i++) Z.r[0x10 + i] = level(A.peak_l < A.peak_r ? A.peak_l : A.peak_r);
+		Z.r[0x20] = level(A.peak_l); Z.r[0x21] = level(A.peak_r);
+		Z.r[0x22] = (uint8_t)A.vis_on; Z.r[0x23] = ++A.vis_seq;
+		A.vis_on = 1; A.peak_l = A.peak_r = 0;
+		status(ST_READY);
+		break;
+	case 0xE0: later(c, 1000); break;
+	case 0xE1: {
+		int h = Z.r[0x0B];
+		uint32_t n = r32(3), off = r32(7);
+		if (!obj_ok(h)) { status(0x87); break; }
+		if (!n || n > 16384 || off + n > O[h].size) { status(0x84); break; }
+		Z.dsize = (int)n; Z.dlen = (int)((n + 3) & ~3u); Z.dpos = 0; Z.data_cmd = 0xE1;
+		status(ST_M2S);
+		break;
+	}
+	case 0xE3: later(c, 300); break;
+	case 0xA0: later(c, 50000); break;   /* an XM is parsed */
+	case 0xA1: case 0xA2: case 0xA6: case 0xA8: later(c, 300); break;
 	default: status(0x80); break;
 	}
 }
 
 static void answer(void)                  /* the command's time has come */
 {
+	snd_update();
 	int c = Z.cmd;
 	Z.cmd = 0;
 	switch (c) {
@@ -305,6 +616,85 @@ static void answer(void)                  /* the command's time has come */
 	case 0x26: if (!stream_read()) Z.cmd = c; break;   /* waits on */
 	case 0x27: stream_close(); status(ST_READY); break;
 	case 0x100: status(ST_READY); break;                 /* after an *_END */
+	case 0x191: a_regs(); status(ST_READY); break;       /* a PUSH in: the state written */
+	case 0x90: case 0x98: case 0x9A:
+		a_start(Z.r[2], c == 0x90 ? 0 : c == 0x98 ? 1 : 2, c == 0x9A ? r32(7) : 0);
+		if (c != 0x90 && !Z.url[0]) { A.state = AS_IDLE; status(0x82); break; }
+		a_regs(); status(ST_READY);
+		break;
+	case 0x93:                                           /* FLUSH: on from that byte */
+		A.in_base = r32(7);
+		a_reset_in();
+		A.end = 0; A.played = 0;
+		if (A.file) { A.pos = A.in_base; A.play_at = machine_now_us() + 200000; }
+		else if (A.have && A.fmt == 1) {                 /* WAV: the next whole frame */
+			uint32_t fb = (uint32_t)(A.channels * A.bits / 8), d = A.in_base > A.data_at ? A.in_base - A.data_at : 0;
+			A.over = (int)((fb - d % fb) % fb);
+			if (A.in_base < A.data_at) A.over = (int)(A.data_at - A.in_base);
+		}
+		A.state = AS_WAIT;                               /* as the firmware: WAIT, the decoder resumes */
+		a_regs(); status(ST_READY);
+		break;
+	case 0x96:
+		memset(&A, 0, sizeof A - sizeof A.in);
+		a_reset_in();
+		A.meta_seq++;
+		a_regs(); status(ST_READY);
+		break;
+	case 0xE0: {
+		int type = Z.r[2], h = 1;
+		uint32_t n = r32(3);
+		while (h < 16 && O[h].type) h++;
+		if (h == 16) { status(0x9A); break; }
+		if (!n || n > 16u << 20 || (type != 5 && type != 10 && type != 12 && type != 1)) { status(n > 16u << 20 ? 0x99 : 0x81); break; }
+		O[h].data = calloc(1, n);
+		O[h].type = type; O[h].size = n;
+		Z.r[0x0B] = (uint8_t)h;
+		w32(7, 0); w32(3, n);
+		status(ST_READY);
+		break;
+	}
+	case 0xE3: {
+		int h = Z.r[0x0B];
+		if (!obj_ok(h)) { status(0x87); break; }
+		if (T.h == h && T.playing) {                 /* as the firmware: a playing module stays (OBJ_NOT_DELETED) */
+			if (Z.log) fprintf(Z.log, "zifi: DELETE of a playing module refused\n"), fflush(Z.log);
+			status(0x9B); break;
+		}
+		if (T.h == h) memset(&T, 0, sizeof T);
+		free(O[h].data); O[h].data = 0; O[h].type = 0;
+		status(ST_READY);
+		break;
+	}
+	case 0xA0: {
+		int h = Z.r[0x0B];
+		if (!obj_ok(h) || (O[h].type != 5 && O[h].type != 10 && O[h].type != 12)) { status(0x87); break; }
+		struct obj *o = &O[h];
+		if (o->type == 5 && (o->size < 17 || memcmp(o->data, "Extended Module: ", 17))) { status(0x90); break; }
+		if (o->type == 12 && (o->size < 48 || memcmp(o->data + 44, "SCRM", 4))) { status(0x97); break; }
+		if (o->type == 10 && o->size < 1084) { status(0x95); break; }
+		o->type = o->type == 5 ? 9 : o->type == 10 ? 11 : 13;   /* XMC / MDC / S3C */
+		status(ST_READY);
+		break;
+	}
+	case 0xA1: case 0xA6: case 0xA8: {
+		int h = Z.r[0x0B];
+		if (!obj_ok(h) || (O[h].type != 9 && O[h].type != 11 && O[h].type != 13)) { status(0x88); break; }
+		if (c == 0xA6) T.max_loops = Z.r[0x3A];
+		if (c == 0xA1) { if (T.h != h) { int m = T.max_loops; memset(&T, 0, sizeof T); T.max_loops = m; T.h = h; } T.playing = 1; }
+		if (c == 0xA8) {
+			Z.r[0x28] = T.h == h && T.playing ? 0x21 : 0x20;
+			Z.r[0x29] = T.h == h;
+			Z.r[0x2A] = Z.r[0x2B] = Z.r[0x2C] = 0;
+			Z.r[0x2D] = (uint8_t)T.samples; Z.r[0x2E] = (uint8_t)(T.samples >> 8); Z.r[0x2F] = (uint8_t)(T.samples >> 16); Z.r[0x30] = (uint8_t)(T.samples >> 24);
+			Z.r[0x31] = 125; Z.r[0x32] = 0; Z.r[0x33] = 6; Z.r[0x34] = 0;
+			Z.r[0x35] = (uint8_t)T.loops;
+			Z.r[0x36] = (uint8_t)T_TOTAL; Z.r[0x37] = (uint8_t)(T_TOTAL >> 8); Z.r[0x38] = (uint8_t)(T_TOTAL >> 16); Z.r[0x39] = 0;
+		}
+		status(ST_READY);
+		break;
+	}
+	case 0xA2: T.playing = 0; status(ST_READY); break;
 	}
 }
 
@@ -337,6 +727,17 @@ void zifi_cs(int low)
 		Z.url[k] = 0;
 		if (Z.log) fprintf(Z.log, "ZIFI URL %s\n", Z.url), fflush(Z.log);
 		later(0x100, 3000);                                  /* cb_cmd7: BUSY at once, READY when processed */
+	} else if (Z.code == 0x07 && Z.n >= 1 && Z.r[1] == ST_M2S && Z.data_cmd == 0x91 && Z.dpos == Z.dlen) {   /* a PUSH */
+		int k = Z.dsize;
+		if (A.over) { int d = A.over < k ? A.over : k; A.over -= d; memmove(Z.data, Z.data + d, k - d); k -= d; }   /* to a frame */
+		for (int i = 0; i < k; i++) A.in[(A.head + i) % AIN] = Z.data[i];
+		A.head += k;
+		A.in_count += Z.dsize;
+		later(0x191, 1000);
+	} else if (Z.code == 0x07 && Z.n >= 1 && Z.r[1] == ST_M2S && Z.data_cmd == 0xE1 && Z.dpos == Z.dlen) {   /* WRITE_OBJECT */
+		int h = Z.r[0x0B];
+		if (obj_ok(h)) memcpy(O[h].data + r32(7), Z.data, Z.dsize);
+		later(0x100, 3000);
 	}
 }
 
