@@ -177,3 +177,65 @@
 128 Не удалось сохранить настройки (sound.cfg).
 # The sound is busy: two programs play already.
 129 Звук занят: уже играют две программы.
+# Network
+130 Сеть
+# sockets, up to 5 links
+131 сокеты, до 5 соединений
+# HTTPS, HTTP, gopher
+132 HTTPS, HTTP, gopher
+# Address:
+133 Адрес:
+# Choose network…
+134 Выбрать сеть…
+# Disconnect
+135 Отключить
+# Links:
+136 Соединений:
+# Not on this board
+137 Нет на этой плате
+# Connected to «%s»
+138 Подключено к «%s»
+# Connecting…
+139 Подключение…
+# Not connected
+140 Не подключено
+# The network does not run
+141 Сеть не запущена
+# %lu of 5
+142 %lu из 5
+# Without ZiFi32, HTTPS is our own TLS over the ESP8266\n(slow: 9-60 s to connect).
+143 Без ZiFi32 HTTPS — своей TLS через ESP8266\n(медленно: рукопожатие 9–60 с).
+# Time from the network (SNTP over the ESP8266): %s.
+144 Время по сети (SNTP через ESP8266): %s.
+# Network for %s
+145 Сеть для %s
+# Networks found:
+146 Найденные сети:
+# Refresh
+147 Обновить
+# Password:
+148 Пароль:
+# show
+149 показать
+# Connect
+150 Подключить
+# Cancel
+151 Отмена
+# Looking for networks…
+152 Поиск сетей…
+# Busy: try again in a moment.
+153 Занято: попробуйте через минуту.
+# Could not look for networks: the module does not answer.
+154 Не удалось найти сети: модуль не отвечает.
+# No networks found.
+155 Сетей не найдено.
+# The network and the password are kept: Malvina joins it at the start.
+156 Сеть и пароль запоминаются: при запуске — сама.
+# Not connected: a wrong password\nor the network is out of reach.
+157 Не подключилось: неверный пароль\nили сеть вне досягаемости.
+# Not connected: no answer in 20 s.
+158 Не подключилось: нет ответа за 20 с.
+# Not connected: the module does not answer.
+159 Не подключилось: модуль не отвечает.
+# Connecting to «%s»…
+160 Подключение к «%s»…

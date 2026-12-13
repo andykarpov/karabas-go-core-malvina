@@ -194,6 +194,15 @@ static int32_t text(mv_ui_t *u, mv_font_t *f, int32_t x, int32_t y, const char *
 	return f && s ? mv_text(DS(u), f, x - u->ox, y - u->oy, s, len, c) : 0;
 }
 static int32_t twidth(mv_font_t *f, const char *s, int32_t len) { return f && s ? mv_text_width(f, s, len) : 0; }
+/* a field's text as shown: the width of its first len bytes (-1: all); MV_UI_SECRET (OS-API 78): a • per character */
+static int32_t chars_of(const char *s, int32_t len)
+{
+	int32_t n = 0;
+	for (int32_t i = 0; s[i] && (len < 0 || i < len); i++) n += ((uint8_t)s[i] & 0xC0) != 0x80;
+	return n;
+}
+#define SECRET_DOT "\xE2\x80\xA2"          /* • */
+#define FW(u, e, len) ((e)->flags & MV_UI_SECRET ? chars_of((e)->text, len) * twidth((u)->r13, SECRET_DOT, -1) : twidth((u)->r13, (e)->text, len))
 /* s (len bytes) cut to whole characters so that it and "…" after it fit maxw: its width; *ew the "…"'s (0: whole) */
 static int32_t fit(mv_font_t *f, const char *s, int32_t *len, int32_t maxw, int32_t *ew)
 {
@@ -263,10 +272,10 @@ static mv_rect_t area(mv_ui_t *u, const struct el *e)
 /* a field: the cursor kept in sight */
 static void field_scroll(mv_ui_t *u, struct el *e)
 {
-	int32_t room = e->w - 12, cx = twidth(u->r13, e->text, e->cur);
+	int32_t room = e->w - 12, cx = FW(u, e, e->cur);
 	if (cx - e->scroll > room) e->scroll = cx - room;
 	if (cx < e->scroll) e->scroll = cx;
-	int32_t tw = twidth(u->r13, e->text, -1);
+	int32_t tw = FW(u, e, -1);
 	if (e->scroll > 0 && tw - e->scroll < room) e->scroll = tw > room ? tw - room : 0;
 	if (e->scroll < 0) e->scroll = 0;
 }
@@ -525,11 +534,14 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 		if (!e->text[0] && e->hint && !foc) text(u, u->r13, tx, e->y + 17, e->hint, -1, UI_OFF);
 		int32_t a0 = e->cur < e->anchor ? e->cur : e->anchor, a1 = e->cur < e->anchor ? e->anchor : e->cur;
 		if (foc && a1 > a0) {
-			int32_t x0 = tx + twidth(u->r13, e->text, a0), x1 = tx + twidth(u->r13, e->text, a1);
+			int32_t x0 = tx + FW(u, e, a0), x1 = tx + FW(u, e, a1);
 			rect(u, x0, e->y + 4, x1 - x0, 16, UI_SEL);
 		}
-		text(u, u->r13, tx, e->y + 17, e->text, -1, off ? UI_OFF : UI_TEXT);
-		if (foc && a1 == a0) rect(u, tx + twidth(u->r13, e->text, e->cur) + 1, e->y + 5, 1, 15, UI_TEXT);
+		if (e->flags & MV_UI_SECRET) {          /* OS-API 78: a • per character */
+			int32_t dw = twidth(u->r13, SECRET_DOT, -1), n = chars_of(e->text, -1);
+			for (int32_t k = 0; k < n; k++) text(u, u->r13, tx + k * dw, e->y + 17, SECRET_DOT, -1, off ? UI_OFF : UI_TEXT);
+		} else text(u, u->r13, tx, e->y + 17, e->text, -1, off ? UI_OFF : UI_TEXT);
+		if (foc && a1 == a0) rect(u, tx + FW(u, e, e->cur) + 1, e->y + 5, 1, 15, UI_TEXT);
 		break;
 	}
 	case MV_UI_NUMBER: {                    /* OS-API 61, О6.3: a field and ▲▼ on its right (the sketch o6-settings-pages.png) */
@@ -584,12 +596,16 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 		frame(u, e->x, e->y, e->w, e->h, UI_LINE, 0);
 		mv_rect_t in = { (int16_t)(e->x + 1), (int16_t)(e->y + 1), (int16_t)rw, (int16_t)(e->h - 2) };
 		clip(u, &in);
+		int ic = e->ricon && e->icons;          /* OS-API 78: the rows' icons, as a table's */
 		for (int32_t k = 0; k < list_rows(e) && e->top + k < e->nrows; k++) {
 			int32_t r = e->top + k, yy = e->y + 1 + ROW * k;
 			int lit = marked(e, r);
 			if (lit) rect(u, e->x + 1, yy, rw, ROW, foc ? UI_ACC : UI_LIST_GREY);
 			if (foc && cursor_dots(e, r)) dots(u, e->x + 2, yy + 1, rw - 2, ROW - 2, lit ? UI_WHITE : UI_ACC, lit ? UI_ACC : UI_FIELD);
-			text(u, u->r13, e->x + 8, yy + 15, e->rows[r], -1, lit && foc ? UI_WHITE : off ? UI_OFF : UI_TEXT);
+			if (ic && e->ricon[r] >= 0)
+				mv_blend(DS(u), e->x + 6 - u->ox, yy + (ROW - e->isz) / 2 - u->oy, e->icons,
+				         &(mv_rect_t){ (int16_t)(e->isz * (e->ricon[r] % 16)), (int16_t)(e->isz * (e->ricon[r] / 16)), (int16_t)e->isz, (int16_t)e->isz });
+			text(u, u->r13, e->x + (ic ? 12 + e->isz : 8), yy + 15, e->rows[r], -1, lit && foc ? UI_WHITE : off ? UI_OFF : UI_TEXT);
 		}
 		clip(u, &a);
 		struct bar b;
@@ -1041,6 +1057,16 @@ mv_err_t mv_ui_show(mv_ui_t *u, int32_t id, int32_t on)
 	if (e->kind == MV_UI_TABS || !on) mv_ui_draw(u); else redraw(u, id - 1);
 	return 0;
 }
+/* OS-API 78 (Н1.5): a password field's dots on / off («показать») */
+mv_err_t mv_ui_secret(mv_ui_t *u, int32_t id, int32_t on)
+{
+	struct el *e = get(u, id);
+	if (!e || e->kind != MV_UI_FIELD) return MV_EINVAL;
+	if (on) e->flags |= MV_UI_SECRET; else e->flags &= (uint16_t)~MV_UI_SECRET;
+	field_scroll(u, e);
+	redraw(u, id - 1);
+	return 0;
+}
 static void set_focus(mv_ui_t *u, int i)
 {
 	if (i == u->focus) return;
@@ -1127,7 +1153,7 @@ mv_err_t mv_ui_icons(mv_ui_t *u, int32_t id, mv_surface_t *icons)
 {
 	struct el *e = get(u, id);
 	struct mv_surface_info si = { sizeof si };
-	if (!e || (e->kind != MV_UI_GRID && e->kind != MV_UI_TABLE && e->kind != MV_UI_SIDE)) return MV_EINVAL;
+	if (!e || (e->kind != MV_UI_GRID && e->kind != MV_UI_TABLE && e->kind != MV_UI_SIDE && e->kind != MV_UI_LIST)) return MV_EINVAL;   /* LIST: OS-API 78 */
 	if (icons && (mv_surface_info(icons, &si) < 0 || si.format != MV_FMT_ARGB4444 || si.w % 16 || si.w < 128 || si.h % (si.w / 16))) return MV_EINVAL;
 	e->icons = icons;
 	e->isz = icons ? (int32_t)si.w / 16 : 0;
@@ -1272,7 +1298,7 @@ static int32_t field_hit(mv_ui_t *u, struct el *e, int32_t x)
 	int32_t px = x - (e->x + 6) + e->scroll, i = 0;
 	while (e->text[i]) {
 		int32_t j = next_char(e->text, i);
-		int32_t a = twidth(u->r13, e->text, i), b = twidth(u->r13, e->text, j);
+		int32_t a = FW(u, e, i), b = FW(u, e, j);
 		if (px < (a + b) / 2) break;
 		i = j;
 	}
@@ -1291,7 +1317,7 @@ mv_err_t mv_ui_edit(mv_ui_t *u, uint32_t op)
 	switch (op) {
 	case MV_UI_COPY:
 	case MV_UI_CUT:
-		if (a1 == a0) return 0;
+		if (a1 == a0 || (e->flags & MV_UI_SECRET)) return 0;   /* OS-API 78: a password is not copied */
 		r = mv_clip_put(CLIP_T, e->text + a0, (uint32_t)(a1 - a0));
 		if (r < 0 || op == MV_UI_COPY || (e->flags & MV_UI_OFF)) return r;
 		keep_undo(e);

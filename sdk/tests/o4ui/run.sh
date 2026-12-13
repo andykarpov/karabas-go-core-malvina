@@ -91,4 +91,7 @@ mutant "an older program's act overrun"         ui/ui.c 's/a->size = a->size >= 
 mutant "Shift+F10 not the menu"                 ui/ui.c 's/(k == K_F10 \&\& (ev->mods \& MV_MOD_SHIFT))/0/'
 mutant "F10 alone the menu"                     ui/ui.c 's/(k == K_F10 \&\& (ev->mods \& MV_MOD_SHIFT))/k == K_F10/'
 mutant "the menu key not under the row"         ui/ui.c 's/else if (v >= 0 \&\& v >= e->top \&\& v < e->top + list_rows(e)) y = row0(e) + (v - e->top + 1) \* ROW;/else if (0) y = 0;/'
+mutant "a password copied (OS-API 78)"            ui/ui.c 's/if (a1 == a0 || (e->flags \& MV_UI_SECRET)) return 0;/if (a1 == a0) return 0;/'
+mutant "mv_ui_secret on any element"             ui/ui.c 's/if (!e || e->kind != MV_UI_FIELD) return MV_EINVAL;/if (!e) return MV_EINVAL;/'
+mutant "mv_ui_secret: the flag not cleared"      ui/ui.c 's/if (on) e->flags |= MV_UI_SECRET; else e->flags \&= (uint16_t)~MV_UI_SECRET;/e->flags |= MV_UI_SECRET;/'
 echo "o4ui: $n mutations of ui caught"
