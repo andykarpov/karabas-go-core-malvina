@@ -163,9 +163,11 @@ int32_t k_init_task(void *arg)
 	emu("EMU KEYS 224 4 4u 224u 41 41u\n");
 	mv_sleep_us(100000);
 	emu("EMU KEYS 42 42u 43 43u 40 40u\n");
+	mv_sleep_us(100000);
+	emu("EMU KEYS 224 48 48u 224u 224 49 49u 224u 224 47 47u 224u\n");   /* Ctrl+] Ctrl+\\ Ctrl+[ */
 	mv_sleep_us(400000);
-	check_s("keys: Up Home Del F1 Ctrl+A Esc BS Tab Enter", joined(slurp("/disk/keys.txt")),
-	        "[1b 5b 41 1b 5b 48 1b 5b 33 7e 1b 4f 50 01 1b 7f 09 0d]");
+	check_s("keys: Up Home Del F1 Ctrl+A Esc BS Tab Enter Ctrl+] Ctrl+\\ Ctrl+[", joined(slurp("/disk/keys.txt")),
+	        "[1b 5b 41 1b 5b 48 1b 5b 33 7e 1b 4f 50 01 1b 7f 09 0d 1d 1c 1b]");
 	emu("EMU KEYS 62 62u 67 67u 68 68u\n");          /* О9.1: F5 F10 F11 */
 	mv_sleep_us(100000);
 	emu("EMU KEYS 225 65 65u 225u 224 60 60u 224u\n");   /* Shift+F8, Ctrl+F3 */

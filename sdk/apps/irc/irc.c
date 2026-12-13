@@ -105,7 +105,7 @@ static int32_t net_task(void *arg)
 			struct mv_tls_info i = { .size = sizeof i };
 			N.code = N_TLS;
 			N.why[0] = 0;
-			if (t) { mv_tls_info(t, &i); snprintf(N.why, sizeof N.why, "%lu", (unsigned long)i.reason); mv_tls_close(t); t = 0; }
+			if (t) { mv_tls_info(t, &i); snprintf(N.why, sizeof N.why, "%lu %ld", (unsigned long)i.reason, (long)i.bearssl); mv_tls_close(t); t = 0; }
 			goto end;
 		}
 	}
@@ -147,14 +147,20 @@ end:
 }
 
 /* ---------------------------------------------------------------- the texts */
-static const char *tls_why(int r)
+static const char *tls_why(const char *w)       /* "reason bearssl" */
 {
+	static char b[96];
+	char *e;
+	int r = (int)strtol(w, &e, 10);
+	long br = strtol(e, 0, 10);
 	switch (r) {
 	case MV_TLS_UNTRUSTED: return T(40, "the certificate is not trusted");
 	case MV_TLS_NAME: return T(41, "the certificate is for another name");
 	case MV_TLS_EXPIRED: return T(42, "the certificate has expired");
 	case MV_TLS_CLOCK: return T(43, "the clock is not set");
-	default: return T(44, "the handshake failed");
+	default:                                        /* the codes: what to look up */
+		snprintf(b, sizeof b, "%s (%d, BearSSL %ld)", T(44, "the handshake failed"), r, br);
+		return b;
 	}
 }
 static void texts(void)
@@ -258,7 +264,7 @@ static void lost(void)
 	switch (N.code) {
 	case N_NAME: snprintf(why, sizeof why, T(82, "× %s: not found"), N.why); break;
 	case N_CONNECT: snprintf(why, sizeof why, T(83, "× %s: no connection"), N.why); break;
-	case N_TLS: snprintf(why, sizeof why, "× TLS: %s", N.why[0] ? tls_why(atoi(N.why)) : T(44, "the handshake failed")); break;
+	case N_TLS: snprintf(why, sizeof why, "× TLS: %s", N.why[0] ? tls_why(N.why) : T(44, "the handshake failed")); break;
 	default: snprintf(why, sizeof why, "%s", connected ? T(84, "× the connection is lost") : T(85, "× the server closed the connection"));
 	}
 	int was = connected;

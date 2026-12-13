@@ -29,6 +29,7 @@ static char rb[512];                    /* the control connection's bytes not us
 static size_t rn;
 static char last[512];                  /* the last reply's last line */
 static int lost;                        /* the control connection gone: the end */
+static int quiet;                       /* replies not shown (get's SIZE) */
 
 static int dial(const char *h, const char *port)
 {
@@ -78,7 +79,7 @@ static int reply(void)
 {
 	char l[512];
 	if (!ctl_line(l, sizeof l)) { errs(host, "the connection closed"); lost = 1; return -1; }
-	outf("%s\n", l);
+	if (!quiet) outf("%s\n", l);
 	int code = atoi(l);
 	if (strlen(l) > 3 && l[3] == '-') {     /* "123-" ... "123 " */
 		char end[5];
@@ -87,7 +88,7 @@ static int reply(void)
 		end[4] = 0;
 		do {
 			if (!ctl_line(l, sizeof l)) { errs(host, "the connection closed"); lost = 1; return -1; }
-			outf("%s\n", l);
+			if (!quiet) outf("%s\n", l);
 		} while (strncmp(l, end, 4));
 	}
 	snprintf(last, sizeof last, "%s", l);
@@ -120,8 +121,10 @@ static int pasv(void)
 	return dial(host, port);
 }
 
-/* a transfer: verb arg over a data connection; to fd out (download) or from fd in (upload); bytes, -1 failed */
-static long long xfer(const char *verb, const char *arg, int out_fd, int in_fd)
+/* a transfer: verb arg over a data connection; to fd out (download) or from fd in (upload); bytes, -1 failed.
+ * want: the size SIZE gave (-1 none): a download ended by 426 with all of it came is taken (the ESP8266 in its
+ * passive receive closes a link with bytes still kept in it by a reset, not a FIN: a server may call it a failure) */
+static long long xfer(const char *verb, const char *arg, int out_fd, int in_fd, long long want)
 {
 	int d = pasv();
 	if (d < 0) return -1;
@@ -161,6 +164,10 @@ static long long xfer(const char *verb, const char *arg, int out_fd, int in_fd)
 	}
 	close(d);
 	c = reply();
+	if (!bad && c == 426 && want >= 0 && n == want) {
+		outf("(all %lld bytes came: taken)\n", n);
+		return n;
+	}
 	return bad || c < 200 || c >= 300 ? -1 : n;
 }
 
@@ -259,7 +266,7 @@ int main(int argc, char **argv)
 			outs("user NAME, ls [PATH], dir [PATH], cd PATH, cdup, pwd, get REMOTE [LOCAL], put LOCAL [REMOTE],\n"
 			     "del NAME, mkdir NAME, rmdir NAME, quote LINE, quit\n");
 		else if (!strcmp(v, "user") && a[1]) r = login(a[1]);
-		else if (!strcmp(v, "ls") || !strcmp(v, "dir")) r = xfer(v[0] == 'l' ? "NLST" : "LIST", a[1], 1, -1);
+		else if (!strcmp(v, "ls") || !strcmp(v, "dir")) r = xfer(v[0] == 'l' ? "NLST" : "LIST", a[1], 1, -1, -1);
 		else if (!strcmp(v, "cd") && a[1]) r = send_cmd("CWD", a[1]);
 		else if (!strcmp(v, "cdup")) r = send_cmd("CDUP", 0);
 		else if (!strcmp(v, "pwd")) r = send_cmd("PWD", 0);
@@ -270,7 +277,12 @@ int main(int argc, char **argv)
 			const char *to = a[2] ? a[2] : base(a[1]);
 			int f = open(to, O_WRONLY | O_CREAT | O_TRUNC, 0644);
 			if (f < 0) { err(to, errno); continue; }
-			long long k = xfer("RETR", a[1], f, -1);
+			long long want = -1;
+			quiet = 1;
+			if (send_cmd("SIZE", a[1]) == 213 && strlen(last) > 4) want = atoll(last + 4);
+			quiet = 0;
+			if (lost) { close(f); unlink(to); break; }
+			long long k = xfer("RETR", a[1], f, -1, want);
 			if (close(f) < 0 && k >= 0) { err(to, errno); k = -1; }
 			if (k < 0) unlink(to);          /* not there / cut: no file (or a part) left */
 			if (k >= 0) stats(k, t0);
@@ -278,7 +290,7 @@ int main(int argc, char **argv)
 		} else if (!strcmp(v, "put") && a[1]) {
 			int f = open(a[1], O_RDONLY);
 			if (f < 0) { err(a[1], errno); continue; }
-			long long k = xfer("STOR", a[2] ? a[2] : base(a[1]), -1, f);
+			long long k = xfer("STOR", a[2] ? a[2] : base(a[1]), -1, f, -1);
 			close(f);
 			if (k >= 0) stats(k, t0);
 			r = k;

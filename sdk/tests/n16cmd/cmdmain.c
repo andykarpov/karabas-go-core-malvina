@@ -294,6 +294,22 @@ static void esp(void)
 	check("  put, get back: the same 20000", file_pattern("/ram/u2.bin"), 20000);
 	check("  get nosuch: no file left", mv_open("/ram/nosuch", MV_O_RDONLY, 0), MV_ENOENT);
 	check("  the password not shown", strstr(out, "secret") == 0, 1);
+	/* 426 after the data: all of SIZE came = taken; fewer = failed, no file */
+	stdin_is("get rst.txt\nget cut.txt\nquit\n");
+	run(c, "|ftp> 227 Entering Passive Mode|426 Transfer failed.\n(all 10 bytes came: taken)\n|ftp> 227 Entering Passive Mode"
+	       "|426 Transfer failed.\nftp> 221 Bye.\n", 0, 0, 60);
+	{
+		int32_t f = mv_open("/ram/rst.txt", MV_O_RDONLY, 0);
+		char hb[32] = "";
+		int32_t n = f >= 0 ? mv_read(f, hb, sizeof hb - 1) : 0;
+		mv_close(f);
+		hb[n > 0 ? n : 0] = 0;
+		check("  get rst.txt (426, all came): kept", !strcmp(hb, "all of it\n"), 1);
+		mv_unlink("/ram/rst.txt");
+		f = mv_open("/ram/cut.txt", MV_O_RDONLY, 0);
+		check("  get cut.txt (426, 4 of 16): no file", f < 0, 1);
+		if (f >= 0) { mv_close(f); mv_unlink("/ram/cut.txt"); }
+	}
 	/* names with spaces: get "a b" "c d", mkdir / cd the rest of the line, quote with its words */
 	stdin_is("get \"my notes.txt\" \"m n.txt\"\nmkdir new dir\ncd new dir\npwd\nquote SIZE /my notes.txt\nquit\n");
 	run(c, "|257 \"/new dir\" created.\n|250 OK.\n|257 \"/new dir\"\n|213 10\n|221 Bye.\n", 0, 0, 60);

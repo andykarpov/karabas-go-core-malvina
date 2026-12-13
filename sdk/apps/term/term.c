@@ -306,6 +306,12 @@ static void key(const struct mv_event *e)
 		to_master(b, 1);
 		return;
 	}
+	if ((m & MV_MOD_CTRL) && !(m & (MV_MOD_ALT | MV_MOD_GUI)) && k >= 0x2F && k <= 0x31) {   /* Ctrl+[ ] \: ESC, GS (telnet's
+		                                         escape), FS */
+		b[0] = (char)(k == 0x2F ? 0x1B : k == 0x30 ? 0x1D : 0x1C);
+		to_master(b, 1);
+		return;
+	}
 	if ((m & MV_MOD_CTRL) && !(m & (MV_MOD_ALT | MV_MOD_GUI)) && k >= 0x1E && k <= 0x27) {   /* Ctrl+1..0 (О9.4): as xterm's
 		                                         "ESC [ 27 ; m ; c ~" (no C0 for them; Commander's volumes) */
 		char q[16];
