@@ -11,7 +11,8 @@ UDP: each datagram back with "u:" before it.
 Telnet: IAC DO TTYPE, DO NAWS, WILL ECHO, WILL SGA, then "login: " echoing what comes (IAC IAC = one 0xFF) up to CR LF;
 then "hello <name> tt=<TTYPE IS> naws=<w>x<h> do=<options the client sent DO for> will=<WILL>\r\n" (a 0xFF byte doubled
 in it) and the close. The client's answers to SB TTYPE SEND are read too.
-FTP: files in memory, passive only (ftp() below): users anonymous (any password) and andy / secret."""
+FTP: files in memory, passive only (ftp() below): users anonymous (any password) and andy / secret; PASV names
+10.9.9.9 (a server behind NAT: the client must use the control connection's host)."""
 import os
 import socket
 import ssl
@@ -168,7 +169,7 @@ FTP_PASS = {'anonymous': None, 'andy': 'secret'}   # None: any password
 
 def ftp(c):
     """an FTP server on files in memory (passive only): / with hello.txt, big.bin (20000 bytes, the pattern), pub/"""
-    files = {'/hello.txt': b'hello ftp\n', '/big.bin': pattern(20000)}
+    files = {'/hello.txt': b'hello ftp\n', '/big.bin': pattern(20000), '/my notes.txt': b'spaces ok\n'}
     dirs = {'/', '/pub'}
     with c:
         c.settimeout(30)
@@ -220,7 +221,7 @@ def ftp(c):
                 data.listen(1)
                 data.settimeout(30)
                 p = data.getsockname()[1]
-                say('227 Entering Passive Mode (127,0,0,1,%d,%d).' % (p >> 8, p & 255))
+                say('227 Entering Passive Mode (10,9,9,9,%d,%d).' % (p >> 8, p & 255))   # as behind NAT: not its address
             elif verb in ('LIST', 'NLST', 'RETR', 'STOR'):
                 if not data:
                     say('425 Use PASV first.')

@@ -4,6 +4,9 @@
  *   ls [PATH], dir [PATH]  the list (NLST / LIST)     cd PATH, pwd, cdup
  *   get REMOTE [LOCAL]   download                    put LOCAL [REMOTE]   upload
  *   del NAME, mkdir NAME, rmdir NAME                 quote LINE (sent as it is)
+ * A name with spaces: the rest of the line (cd, del, mkdir, rmdir, ls, dir), or in "quotes" (get, put: two names).
+ * The data connection goes to the control connection's host (the port from PASV's answer, its address not used: a
+ * server behind NAT names its own private one).
  *   help, quit (or stdin's end)
  * The server's answers are shown as they come ("230 Logged in."). Exit 0: quit, 1: the connection lost. */
 #include <errno.h>
@@ -112,10 +115,9 @@ static int pasv(void)
 	const char *p = strchr(last, '(');
 	unsigned a[6];
 	if (!p || sscanf(p + 1, "%u,%u,%u,%u,%u,%u", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) != 6) { errs("PASV", "no address in the answer"); return -1; }
-	char ip[20], port[8];
-	snprintf(ip, sizeof ip, "%u.%u.%u.%u", a[0], a[1], a[2], a[3]);
+	char port[8];
 	snprintf(port, sizeof port, "%u", a[4] * 256 + a[5]);
-	return dial(ip, port);
+	return dial(host, port);
 }
 
 /* a transfer: verb arg over a data connection; to fd out (download) or from fd in (upload); bytes, -1 failed */
@@ -205,6 +207,29 @@ static int login(const char *user)
 	return c == 230 ? 0 : 1;
 }
 
+/* the next word of *s ("quoted" may have spaces), its rest after it; 0 none */
+static char *word(char **s)
+{
+	char *p = *s;
+	while (*p == ' ' || *p == '\t') p++;
+	if (!*p) { *s = p; return 0; }
+	char *w = p;
+	if (*p == '"') {
+		w = ++p;
+		while (*p && *p != '"') p++;
+	} else while (*p && *p != ' ' && *p != '\t') p++;
+	if (*p) *p++ = 0;
+	*s = p;
+	return w;
+}
+static char *rest(char *s)                      /* the rest of the line: one name (spaces kept), quotes taken off */
+{
+	while (*s == ' ' || *s == '\t') s++;
+	size_t n = strlen(s);
+	while (n && (s[n - 1] == ' ' || s[n - 1] == '\t')) s[--n] = 0;
+	if (n >= 2 && s[0] == '"' && s[n - 1] == '"') { s[n - 1] = 0; s++; }
+	return *s ? s : 0;
+}
 static const char *base(const char *p) { const char *s = strrchr(p, '/'); return s ? s + 1 : p; }
 
 int main(int argc, char **argv)
@@ -222,10 +247,10 @@ int main(int argc, char **argv)
 	if (login("anonymous") < 0 && lost) return 1;
 	char l[300];
 	while (ask("ftp> ", l, sizeof l, 0)) {
-		char *a[3] = { 0, 0, 0 };
-		int n = 0;
-		for (char *p = strtok(l, " \t"); p && n < 3; p = strtok(0, " \t")) a[n++] = p;
-		if (!n) continue;
+		char *a[3] = { 0, 0, 0 }, *s = l;
+		if (!(a[0] = word(&s))) continue;
+		if (!strcmp(a[0], "get") || !strcmp(a[0], "put")) { a[1] = word(&s); a[2] = word(&s); }
+		else a[1] = rest(s);                    /* one name with its spaces (quote: the line) */
 		long long r = 0;
 		uint64_t t0 = mv_time_us();
 		const char *v = a[0];
@@ -241,11 +266,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(v, "del") && a[1]) r = send_cmd("DELE", a[1]);
 		else if (!strcmp(v, "mkdir") && a[1]) r = send_cmd("MKD", a[1]);
 		else if (!strcmp(v, "rmdir") && a[1]) r = send_cmd("RMD", a[1]);
-		else if (!strcmp(v, "quote") && a[1]) {
-			char q[300];
-			snprintf(q, sizeof q, "%s%s%s", a[1], a[2] ? " " : "", a[2] ? a[2] : "");
-			r = send_cmd(q, 0);
-		} else if (!strcmp(v, "get") && a[1]) {
+		else if (!strcmp(v, "quote") && a[1]) r = send_cmd(a[1], 0); else if (!strcmp(v, "get") && a[1]) {
 			const char *to = a[2] ? a[2] : base(a[1]);
 			int f = open(to, O_WRONLY | O_CREAT | O_TRUNC, 0644);
 			if (f < 0) { err(to, errno); continue; }

@@ -84,5 +84,8 @@ mutant "ftp: the PASV port bytes swapped"       ftp.c      's/a\[4\] \* 256 + a\
 mutant "ftp: a multi-line reply not read whole"  ftp.c      "s/l\[3\] == '-'/l[3] == '#'/" esp
 mutant "ftp: no TYPE I"                          ftp.c      's/if (c == 230 \&\& send_cmd("TYPE", "I") < 0) return -1;//' esp
 mutant "ftp: put sends nothing"                  ftp.c      's/ssize_t k = cmd_read(in_fd, b, sizeof b);/ssize_t k = 0;/' esp
+mutant "ftp: the data to PASV's address"         ftp.c      's/return dial(host, port);/char ip[20]; snprintf(ip, sizeof ip, "%u.%u.%u.%u", a[0], a[1], a[2], a[3]); return dial(ip, port);/' esp
+mutant "ftp: a name cut at its space"           ftp.c      's/else a\[1\] = rest(s); /else a[1] = word(\&s); /' esp
+mutant "ftp: quotes kept in a name"             ftp.c      's/^\tif (\*p == ...) {$/\tif (0) {/' esp
 mutant "ftp: a failed get leaves its file"       ftp.c      's/if (k < 0) unlink(to);//' esp
 echo "n16cmd: $n mutations caught"
