@@ -1,13 +1,16 @@
-/* date [+FORMAT] | date -s "YYYY-MM-DD HH:MM[:SS]": the clock's time (as the top bar shows it: no time zones
+/* date [+FORMAT] | date -s "YYYY-MM-DD HH:MM[:SS]" | date -n: the clock's time (as the top bar shows it: no time zones
  * yet), by default "YYYY-MM-DD HH:MM:SS", or as FORMAT says (strftime: %Y %m %d %H %M %S %a %b ...);
- * -s sets the clock. */
+ * -s sets the clock; -n (Н1.6) sets it from the network (the ESP8266's SNTP, UTC): the board's clock in UTC takes it as
+ * it is, a local one with the zone of locale.cfg ("tz", +00:00 when none: said). */
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
 #include "cmd.h"
 #include "exec.h"
+#include "locale.h"
+#include "net.h"
 
-#define USAGE "date [+FORMAT] | date -s \"YYYY-MM-DD HH:MM[:SS]\""
+#define USAGE "date [+FORMAT] | date -s \"YYYY-MM-DD HH:MM[:SS]\" | date -n"
 
 static int64_t days(int y, int m, int d)        /* since 1970-01-01, the Gregorian calendar */
 {
@@ -36,8 +39,22 @@ int main(int argc, char **argv)
 		mv_err_t r = mv_clock_set(days(y, mo, d) * 86400 + h * 3600 + mi * 60 + s);
 		return r < 0 ? err("the clock", (int)-r) : 0;
 	}
+	if (argc == 2 && !strcmp(argv[1], "-n")) {
+		int64_t t;
+		int32_t r = mv_net_time(&t);
+		if (r == MV_EINTR || cmd_break()) cmd_stop();
+		if (r < 0) return err("the network's time", (int)-r);
+		struct mv_locale_cfg c = { .size = sizeof c };
+		mv_locale_get(&c);
+		int local = c.rtc != MV_RTC_UTC;
+		r = mv_clock_set(t + (local ? c.tz : 0));
+		if (r < 0) return err("the clock", (int)-r);
+		int32_t a = c.tz < 0 ? -c.tz : c.tz;
+		if (local) outf("the board's clock is local: the zone %c%02ld:%02ld of locale.cfg taken\n", c.tz < 0 ? '-' : '+', (long)(a / 3600), (long)(a / 60 % 60));
+	}
 	const char *fmt = "%Y-%m-%d %H:%M:%S";
 	if (argc == 2 && argv[1][0] == '+') fmt = argv[1] + 1;
+	else if (argc == 2 && !strcmp(argv[1], "-n")) { }
 	else if (argc != 1) cmd_usage(USAGE);
 	time_t t = (time_t)mv_clock();
 	struct tm tm;

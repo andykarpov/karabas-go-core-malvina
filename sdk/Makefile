@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n15net o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n15net n16cmd o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
 CHECK_J ?= 1
 check: all $(EMU)
@@ -932,8 +932,13 @@ O5S := $(ROOT)/build/o5sh
 O5C := $(ROOT)/build/o5cmd
 O5CS := tests/o5cmd
 CMDAPP := apps/cmd
-CMDS := echo cat head wc ls mkdir rm cp mv grep find ps kill df date tail more less touch rmdir pwd basename dirname sleep true false sort uniq cut tr tee seq env which xargs du cmp diff hexdump
-CMDLOC := more less   # О9.6а: with the catalog "commands" (apps/cmd/ru.cat)
+CMDS := echo cat head wc ls mkdir rm cp mv grep find ps kill df date tail more less touch rmdir pwd basename dirname sleep true false sort uniq cut tr tee seq env which xargs du cmp diff hexdump \
+        ping host nslookup ifconfig wget curl nc
+CMDNET := ping host nslookup ifconfig wget curl nc date   # Н1.6: with the net library (libc's sockets call it too)
+# Н1.3 lib tls (also defined below): here for the commands' rule (wget, curl)
+N1T := $(ROOT)/build/n1tlsc
+CMDTLS := wget curl                                    # Н1.6: with lib tls (https:// without the ZiFi32)
+CMDLOC := more less date   # О9.6а: with the catalog "commands" (apps/cmd/ru.cat); date: locale.cfg's zone (Н1.6)
 CMDTREE := cp mv rm ls find du
 CMDMVX := $(addprefix $(O5C)/,$(addsuffix .mvx,$(CMDS)))
 O5MS := tests/o5term
@@ -1063,10 +1068,14 @@ o5shlang:
 $(O5C)/cmd.o $(O5C)/tree.o: $(O5C)/%.o: $(CMDAPP)/%.c $(CMDAPP)/cmd.h $(CMDAPP)/tree.h $(KB)/dos.h $(KB)/exec.h
 	@mkdir -p $(O5C)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(CMDAPP) -c -o $@ $<
-$(CMDMVX): $(O5C)/%.mvx: $(CMDAPP)/%.c $(O5C)/cmd.o $(O5C)/tree.o $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld $(KB)/locale.h os/include/l10n.h
-	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(CMDAPP) -c -o $(O5C)/$*.o $<
-	$(O2LD) -o $(O5C)/$*.elf $(OP)/crt0.o $(O5C)/$*.o $(O5C)/cmd.o $(if $(filter $*,$(CMDTREE)),$(O5C)/tree.o) $(OPIMP) $(if $(filter $*,$(CMDLOC)),$(KB)/locale_imports.ld)
-	python3 tools/mkmvx2.py $(O5C)/$*.elf $@ --name $* --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp $(if $(filter $*,$(CMDLOC)),--imp $(KB)/locale.imp) >/dev/null
+$(CMDMVX): $(O5C)/%.mvx: $(CMDAPP)/%.c $(O5C)/cmd.o $(O5C)/tree.o $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld $(KB)/locale.h os/include/l10n.h $(KB)/net.h $(N1T)/tab/tls.imp
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(N1T)/tab -I$(CMDAPP) -c -o $(O5C)/$*.o $<
+	$(O2LD) -o $(O5C)/$*.elf $(OP)/crt0.o $(O5C)/$*.o $(O5C)/cmd.o $(if $(filter $*,$(CMDTREE)),$(O5C)/tree.o) $(OPIMP) $(if $(filter $*,$(CMDLOC)),$(KB)/locale_imports.ld) \
+		$(if $(filter $*,$(CMDNET)),$(KB)/net_imports.ld) $(if $(filter $*,$(CMDTLS)),$(N1T)/tab/tls_imports.ld)
+	python3 tools/mkmvx2.py $(O5C)/$*.elf $@ --name $* --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp $(if $(filter $*,$(CMDLOC)),--imp $(KB)/locale.imp) \
+		$(if $(filter $*,$(CMDNET)),--imp $(KB)/net.imp) $(if $(filter $*,$(CMDTLS)),--imp $(N1T)/tab/tls.imp) >/dev/null
+$(O5C)/curl.mvx: $(CMDAPP)/wget.c         # Н1.6: curl.c, nslookup.c include them
+$(O5C)/nslookup.mvx: $(CMDAPP)/host.c
 cmdmvx: $(CMDMVX)
 .PHONY: cmdmvx
 o5cmdhost:
@@ -1185,6 +1194,22 @@ n1zifi: $(N1Z)/n1zifi.mvx $(N1Z)/disk.img $(EMU) $(N1ZS)/run.sh $(N1ZS)/servers.
 	@$(N1ZS)/run.sh $(N1Z) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(N1Z)/zifimain.o $(N1Z)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: n1zifi
+# Н1.6 n16cmd: the network commands (apps/cmd) against servers on the PC: the pack c + tls, the image with them
+N16 := $(ROOT)/build/n16cmd
+N16S := tests/n16cmd
+N16CMDS := ping host nslookup ifconfig wget curl nc date
+$(N16)/disk.img: $(N16S)/mkimg.sh $(addprefix $(O5C)/,$(addsuffix .mvx,$(N16CMDS))) tools/mkta.py tests/n1tlsc/certs/ca-rsa.pem
+	@mkdir -p $(N16)
+	$(N16S)/mkimg.sh $@ $(addprefix $(O5C)/,$(addsuffix .mvx,$(N16CMDS)))
+$(N16)/n16cmd.mvx: $(N16S)/cmdmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/net.h $(KB)/locale.h ld/mvx.ld
+	@mkdir -p $(N16)
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(N16)/cmdmain.o $(N16S)/cmdmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(N16)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(N16)/n16cmd.elf $(KOBJ) $(N16)/cmdmain.o $(N16)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(N16)/n16cmd.elf $@ --cross $(CROSS) >/dev/null
+n16cmd: $(N16)/n16cmd.mvx $(N16)/disk.img $(EMU) $(N16S)/run.sh $(N16S)/servers.py
+	@$(N16S)/run.sh $(N16) $(EMU) "$(MAKE)"
+.PHONY: n16cmd
 # Н1.4 board: fetchcheck.mvx (tests/n1board) for /System/Bin of the board image (tests/n1board/mk_n1_img.sh)
 $(N1Z)/fetchcheck.mvx: tests/n1board/fetchcheck.c $(OP)/crt0.o $(O2)/c.imp $(KB)/net.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(N1Z)
