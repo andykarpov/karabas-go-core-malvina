@@ -3,12 +3,13 @@
 The tracks, the artists and the covers are invented (no captured data): /v1/tracks/trending (week: 37, month / all
 time: 20 others; genre=: that genre's), /v1/tracks/search?query= (a word of the title or the artist), /v1/users/{id}/
 tracks, /v1/tracks?id= (one, with its stream: any URL plays in the emulator's model), /content/<key>/150x150.jpg (a
-cover: a gradient, circles, a band, as the sketch's). Every request logged to <log> ("GET <path>").
+cover: a gradient, circles, a band, as the sketch's); the month's list 1.5 s late. Every request logged to <log> ("GET <path>").
   srv.py <port file> <log>: serves until killed; the port it got written to <port file>."""
 import io
 import json
 import sys
 import threading
+import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -95,6 +96,8 @@ class H(BaseHTTPRequestHandler):
             return
         if p == '/v1/tracks/trending':
             per = q.get('time', ['week'])[0]
+            if per == 'month':
+                time.sleep(1.5)             # in flight while the week and the search are asked (Audius' jl[] per list)
             g = q.get('genre', [None])[0]
             ids = list(range(37)) if per == 'week' else list(range(37, 52)) + list(range(5)) if per == 'month' else list(range(20, 40))
             if g:

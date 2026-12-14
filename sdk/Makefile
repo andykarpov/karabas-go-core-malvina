@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n15net n16cmd n16irc o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n15net n16cmd n16irc o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
 CHECK_J ?= 1
 check: all $(EMU)
@@ -1764,8 +1764,8 @@ $(O4)/n33audius.mvx: $(N33S)/audmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ
 	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/n33blobs.o tests/o3fs/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/n33audius.elf $(KOBJ) $(O4)/n33main.o $(O4)/n33blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/n33audius.elf $@ --cross $(CROSS) >/dev/null
-n33audius: $(O4)/n33audius.mvx $(O4)/audius.mvx $(O4)/font.img $(EMU) $(AUAPP)/ru.cat $(N33S)/run.sh $(N33S)/srv.py
-	@$(N33S)/run.sh $(O4) $(EMU) $(O4)/n33audius.mvx $(O4)/audius.mvx $(O4)/font.img
+n33audius: $(O4)/n33audius.mvx $(O4)/audius.mvx $(O4)/font.img $(EMU) $(AUAPP)/ru.cat $(N33S)/run.sh $(N33S)/srv.py $(N33S)/n33check.py $(wildcard $(N33S)/ref/*)
+	@$(N33S)/run.sh $(O4) $(EMU) $(O4)/n33audius.mvx $(O4)/audius.mvx "$(MAKE) -s -C $(CURDIR) audius-mut" $(O4)/font.img
 .PHONY: n33audius
 
 # О7.4 o7play: Play.mvx (tests/o7play)

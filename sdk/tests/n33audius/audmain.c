@@ -2,10 +2,11 @@
  * base by AUDIUS_API from /disk/api.txt), on the fonts' disk in Russian. The mode in /disk/mode.txt:
  * - "main" (--zifi --zifi-state 1): a1 the popular of the week (the covers in); F10 →: m1 «Вид», →: m2
  *   «Воспроизведение», → Enter: h1 «Об Audius»; ↓ ↓ Enter: the 3rd played, f2 «Подключение…», a2 (the bar, the ▶ row);
- *   T: f1 the month's list loading; T T; F2, "lumen" Enter: b1 found; F3: c1 the genres; ↓ Enter: c2 the genre's list; Esc; F1, A: d1 the
- *   artist's tracks; F11: e1 full screen; F11; Space: paused; Ctrl+W.
+ *   Space: paused; T: f1 the month's list loading (srv.py: 1.5 s); T T: the week asked, F2 the search asked while
+ *   it is in flight (one list's ask keeps another's; the week's comes after the search's: « » then on in b1); F2, "lumen" Enter: b1 found; F3: c1 the genres; ↓ Enter: c2 the genre's list; Esc; F1, A: d1 the
+ *   artist's tracks; F11: e1 full screen; F11: a3 the window again; Ctrl+W.
  * - "nonet" (--zifi --zifi-state 2: not joined): g1 «Нет сети»; "none" (no ZiFi32): g2 «Нет ZiFi32».
- * Shots: the whole screen (EMU SHOTS), AUDSHOT lines with the window's place. */
+ * Shots: the whole screen (EMU SHOTS), AUDSHOT <name> lines (n33check.py). */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -72,10 +73,52 @@ static int titled(const char *t, int ms)
 	for (int k = 0; k < ms / 10; k++) { if (__mv_wm_titled(t)) return 1; quiet(10); }
 	return 0;
 }
-static void shot(const char *name, int wait_ms)
+/* The screen still: its grab (without the top bar's clock, the bar's place and meters: they move while it plays) the
+ * same for 2 s (a cover's decoding: ~0.8 s with nothing new on the screen), grabbed every 200 ms. The made-up API answers at the PC's pace, emulated time runs faster: the covers, the lists
+ * come in at no fixed time. 0: not still after max_ms. */
+static mv_surface_t *grab;
+static uint32_t screen_sum(void)        /* every 3rd row, 2 pixels at a time (the 68000: ~0.1 s) */
+{
+	struct mv_surface_info si = { .size = sizeof si };
+	uint32_t h = 0;
+	if (!grab || mv_screen_grab(grab, 0, 0, 0, 0) || mv_surface_info(grab, &si)) return 0;
+	const uint8_t *p = mv_surface_lock(grab);
+	if (!p) return 0;
+	for (int y = 25; y < 600; y += 3) {
+		const uint32_t *r = (const uint32_t *)(p + (uint32_t)y * si.stride);
+		for (int x = 0; x < 400; x++) {
+			int px = 2 * x;
+			if (y >= 470 && y < 520 && px >= 640) break;                  /* the meters */
+			if (y >= 526 && y < 550 && px >= 94 && px < 740) continue;    /* the place */
+			h = (h << 5 | h >> 27) + r[x];
+		}
+	}
+	mv_surface_unlock(grab);
+	return h | 1;
+}
+static int settle(int max_ms)
+{
+	uint32_t was = 0;
+	int same = 0;
+	for (int t = 0; t < max_ms; t += 200) {
+		uint32_t h = screen_sum();
+		same = h && h == was ? same + 1 : 0;
+		if (same >= 10) return 1;
+		was = h;
+		quiet(200);
+	}
+	return 0;
+}
+static void shot(const char *name, int wait_ms)   /* wait_ms > 0: at least that, then still (to 60 s); < 0: just -wait_ms */
 {
 	point(799, 599);
-	quiet(wait_ms);
+	if (wait_ms < 0) quiet(-wait_ms);
+	else {
+		quiet(wait_ms);
+		char w[64];
+		snprintf(w, sizeof w, "%s: the screen still", name);
+		check(w, settle(60000), 1);
+	}
 	say("AUDSHOT %s\n", name);
 	say("EMU SHOTS 1 %s\n", name);
 	quiet(300);
@@ -105,6 +148,7 @@ int32_t k_init_task(void *arg)
 	mv_font_open(0, 13, 0); mv_font_open(0, 13, MV_FONT_BOLD); mv_font_open(0, 12, 0);
 	mv_font_open(0, 15, MV_FONT_BOLD); mv_font_open(0, 14, MV_FONT_BOLD);
 	check("the desktop on", __mv_wm_desktop(1), 0);
+	grab = mv_surface_new(800, 600, MV_FMT_RGB565, 0);
 	quiet(100);
 	if (main_) {
 		struct mv_net_status ns = { .size = sizeof ns };
@@ -121,7 +165,7 @@ int32_t k_init_task(void *arg)
 		shot(z ? "g1" : "g2", 2500);
 		goto close;
 	}
-	shot("a1", 5000);                       /* the list and its covers */
+	shot("a1", 1000);                       /* the list and its covers */
 	key(67, 0); key(79, 0);                 /* F10, →: «Вид» */
 	shot("m1", 300);
 	key(79, 0);                             /* →: «Воспроизведение» */
@@ -131,24 +175,26 @@ int32_t k_init_task(void *arg)
 	shot("h1", 300);
 	key(41, 0);
 	key(81, 0); key(81, 0); key(40, 0);     /* ↓ ↓ Enter */
-	shot("f2", 150);                        /* «Подключение…» */
+	shot("f2", -150);                        /* «Подключение…» */
 	shot("a2", 3000);
+	key(44, 0);                             /* Space: paused (the made-up stream's end would come at the PC's pace) */
+	quiet(300);
 	key(23, 0);                             /* T: the month */
-	shot("f1", 60);                        /* «Загрузка списка…» */
+	shot("f1", -60);                        /* «Загрузка списка…» */
 	quiet(300); key(23, 0);                 /* all time (the same key twice at once would be one) */
-	quiet(300); key(23, 0);                 /* the week again */
-	quiet(3000);
+	quiet(300); key(23, 0);                 /* the week again: asked while the month's is in flight (srv.py) */
+	quiet(300);
 	key(59, 0);                             /* F2 */
 	check("F2: «Audius — Поиск»", titled("Audius — Поиск", 2000), 1);
 	type("lumen\n");
-	shot("b1", 6000);
+	shot("b1", 1000);
 	key(60, 0);                             /* F3 */
 	check("F3: «Audius — Жанры»", titled("Audius — Жанры", 2000), 1);
 	key(81, 0);
 	shot("c1", 500);
 	key(40, 0);                             /* Enter: Электроника */
 	check("Enter: «Audius — Электроника»", titled("Audius — Электроника", 2000), 1);
-	shot("c2", 6000);
+	shot("c2", 1000);
 	key(41, 0);                             /* Esc: the grid */
 	check("Esc: «Audius — Жанры»", titled("Audius — Жанры", 2000), 1);
 	key(58, 0);                             /* F1 */
@@ -156,12 +202,11 @@ int32_t k_init_task(void *arg)
 	key(81, 0); key(81, 0);                 /* ↓ ↓: the 3rd */
 	key(4, 0);                              /* A: the selected row's artist */
 	check("A: «Audius — Тихая гавань»", titled("Audius — Тихая гавань", 2000), 1);
-	shot("d1", 6000);
+	shot("d1", 1000);
 	key(41, 0);
 	key(68, 0);                             /* F11 */
-	shot("e1", 8000);
-	key(68, 0);
-	key(44, 0);                             /* Space: paused */
+	shot("e1", 1000);
+	key(68, 0);                             /* F11: the window again */
 	shot("a3", 1500);
 close:
 	key(26, 224);                           /* Ctrl+W */

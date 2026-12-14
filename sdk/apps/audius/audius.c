@@ -99,7 +99,7 @@ static struct view *cur(void)
 }
 
 /* ---------------------------------------------------------------- the net task's work (under L) */
-static struct { int on, view; uint32_t gen; char url[AU_URL]; } jl;                /* a list's page */
+static struct { int on; uint32_t gen; char url[AU_URL]; } jl[V_N];      /* a page of each list (one list's ask keeps the others') */
 static struct { int on; uint32_t gen; char url[AU_URL]; } js;                      /* a track's stream */
 #define CQ 24
 static struct cjob { char key[48]; struct au_pic pic; int n; } cq[CQ];             /* covers, the first first */
@@ -273,6 +273,14 @@ static void do_stream(uint32_t gen, const char *url)
 	unlock();
 }
 
+static int list_job(void)               /* under L: the shown list's first, -1 none */
+{
+	struct view *cv = cur();
+	int ci = cv ? (int)(cv - V) : -1;
+	if (ci >= 0 && jl[ci].on) return ci;
+	for (int k = 0; k < V_N; k++) if (jl[k].on) return k;
+	return -1;
+}
 static int32_t net_main(void *arg)
 {
 	(void)arg;
@@ -285,7 +293,7 @@ static int32_t net_main(void *arg)
 		uint32_t gen = 0;
 		lock();
 		if (js.on) { what = 1; gen = js.gen; memcpy(url, js.url, sizeof url); js.on = 0; }
-		else if (jl.on) { what = 2; vi = jl.view; gen = jl.gen; memcpy(url, jl.url, sizeof url); jl.on = 0; }
+		else if ((vi = list_job()) >= 0) { what = 2; gen = jl[vi].gen; memcpy(url, jl[vi].url, sizeof url); jl[vi].on = 0; }
 		else if (ncq) {
 			what = 3; c = cq[0];
 			memmove(cq, cq + 1, (size_t)(--ncq) * sizeof cq[0]);
@@ -305,7 +313,7 @@ static void net_kick(void) { if (net_tid && net_mask) mv_signal(net_tid, net_mas
 static void ask_page(int vi)
 {
 	struct view *v = &V[vi];
-	char *d = jl.url;
+	char *d = jl[vi].url;
 	int n = -1;
 	lock();
 	switch (vi) {
@@ -315,7 +323,7 @@ static void ask_page(int vi)
 	case V_ARTIST: n = au_req_user(d, AU_URL, base, APP_NAME, v->user_id, v->offset); break;
 	}
 	if (n >= 0) {
-		jl.on = 1; jl.view = vi; jl.gen = v->gen;
+		jl[vi].on = 1; jl[vi].gen = v->gen;
 		v->loading = 1; v->err = 0;
 		cover_stop = 1;
 	}
@@ -507,6 +515,17 @@ static void redraw(void);
 static void rebuild(void);
 static int has_back(void);
 
+static int nav_on[2];                   /* the previous / next track's buttons as last set */
+static void nav_buttons(int all)        /* the previous / next track's: its list may come later (the week's again) */
+{
+	if (!e_prev) return;
+	struct view *v = ptv >= 0 ? &V[ptv] : 0;
+	int i = v ? au_list_find(&v->list, pt.id) : -1;
+	int p = i > 0, n = i >= 0 && (size_t)i + 1 < v->list.n;
+	if (all || p != nav_on[0]) mv_ui_enable(u, e_prev, p);
+	if (all || n != nav_on[1]) mv_ui_enable(u, e_next, n);
+	nav_on[0] = p; nav_on[1] = n;
+}
 static void buttons(void)
 {
 	if (!e_play) return;
@@ -515,10 +534,7 @@ static void buttons(void)
 	mv_ui_enable(u, e_rew, sk);
 	mv_ui_enable(u, e_ff, sk);
 	mv_ui_enable(u, e_pos, sk);
-	struct view *v = ptv >= 0 ? &V[ptv] : 0;
-	int i = v ? au_list_find(&v->list, pt.id) : -1;
-	mv_ui_enable(u, e_prev, i > 0);
-	mv_ui_enable(u, e_next, i >= 0 && (size_t)i + 1 < v->list.n);
+	nav_buttons(1);
 }
 
 /* ---------------------------------------------------------------- the list title, the list, the grid */
@@ -1497,6 +1513,7 @@ static void answers(void)               /* the net task's answers: drawn again *
 	}
 	draw_head();
 	draw_list();
+	nav_buttons(0);
 	if (pstate != P_NONE) {
 		int32_t cn = bar_h() - 24;
 		char key[48];
