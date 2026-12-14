@@ -29,6 +29,7 @@ passes() {   # $1 = .mvx, $2 = mode: "N2PLAY END 0 WRONG", no WRONG line, the ke
 	[ "$2" = none ] && z=""
 	[ "$2" = unjoined ] && z="--zifi"
 	[ "$2" = restart ] && z="--zifi --zifi-state 1 --zifi-faults 1"
+	[ "$2" = old ] && z="--zifi --zifi-state 1 --zifi-faults 2"
 	rm -f "$B/pcm_$2.raw"
 	timeout "${N2_TIMEOUT:-90}" "$EMU" --load "$1" --disk "$T/disk.img" --frames 6000 --quiet --debug-fifo 8 \
 		$z --zifi-log "$B/zifi_$2.log" --zifi-pcm "$B/pcm_$2.raw" > "$B/out_$2.txt" 2>&1 || true
@@ -37,17 +38,22 @@ passes() {   # $1 = .mvx, $2 = mode: "N2PLAY END 0 WRONG", no WRONG line, the ke
 		&& grep -qx 'N2PLAY END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" || return 1
 	[ "$2" = none ] && return 0
 	# the sound of a run before: AUDIO_STOP, then TRACK_STOP, before the first AUDIO_START
-	[ "$(grep -m3 -o '^ZIFI \(96\|A2\|90\)$' "$l" | tr '\n' ' ')" = "ZIFI 96 ZIFI A2 ZIFI 90 " ] || { echo "n2play: $2: not stopped first"; return 1; }
+	[ "$2" = old ] || [ "$(grep -m3 -o '^ZIFI \(96\|A2\|90\)$' "$l" | tr '\n' ' ')" = "ZIFI 96 ZIFI A2 ZIFI 90 " ] || { echo "n2play: $2: not stopped first"; return 1; }
 	! grep -q 'refused' "$l" || { echo "n2play: $2: $(grep -m1 refused "$l")"; return 1; }
 	if [ "$2" = main ]; then
 		# the first stream's frames, as the module played them = the WAV's
 		cmp -s -n "$(stat -c %s "$B/a.pcm")" "$B/pcm_main.raw" "$B/a.pcm" || { echo "n2play: main: the frames played differ"; return 1; }
-		# every module's object deleted (3 made)
-		[ "$(grep -c '^ZIFI E0$' "$l")" = 3 ] && [ "$(grep -c '^ZIFI E3$' "$l")" = 3 ] || { echo "n2play: main: objects"; return 1; }
+		# every module's object deleted (3 made), and the three fetched (Н3.1: read, read in part, read)
+		[ "$(grep -c '^ZIFI E0$' "$l")" = 3 ] && [ "$(grep -c '^ZIFI E3$' "$l")" = 6 ] || { echo "n2play: main: objects"; return 1; }
+		# Н3.1: the fetches while the sound plays by the asynchronous HTTP (6 started), read by READ_OBJECT
+		[ "$(grep -c '^ZIFI 30$' "$l")" = 6 ] && grep -q '^ZIFI E2$' "$l" || { echo "n2play: main: $(grep -c '^ZIFI 30$' "$l") asynchronous fetches, not 6"; return 1; }
+	fi
+	if [ "$2" = old ]; then   # an older firmware: asked once, then the stream
+		[ "$(grep -c '^ZIFI 33$' "$l")" = 1 ] && ! grep -q '^ZIFI 3[012]$' "$l" && grep -q '^ZIFI 26$' "$l" || { echo "n2play: old: not by the stream"; return 1; }
 	fi
 	return 0
 }
-for m in main unjoined none restart; do
+for m in main old unjoined none restart; do
 	passes "$B/n2play.mvx" $m || { grep -v ' ok$' "$B/out_$m.txt" | grep -v '^EMU '; echo "n2play: FAILED ($m)"; exit 1; }
 	echo "n2play: $m: $(grep -c ' ok$' "$B/out_$m.txt") checks ok ($(cat "$B/zifi_$m.log" 2>/dev/null | grep -c '^ZIFI [0-9A-F]') commands)"
 done
@@ -97,4 +103,15 @@ mutant "a radio without a network started"      net/net.c 's/if (mode >= MV_PLAY
 mutant "a write after END taken"                 exec/stream.c 's/if (s->fin \&\& s->state != K_SK_DOWN)/if (0)/'
 mutant "a module written past its size"          exec/stream.c 's/if (!done \&\& n > s->total - s->got)/if (0)/'
 mutant "a play read"                             exec/stream.c 's/if (!s || s->type == MV_NET_PLAY) { mv_permit(); return MV_EBADF; }/if (!s) { mv_permit(); return MV_EBADF; }/'
+# Н3.1: the asynchronous HTTP
+mutant "a fetch by the stream while the sound plays" net/net.c 's/if (Z.async \&\& !Z.aforce \&\& P.sock >= 0 \&\& Z.url\[0\] == .h.)/if (0)/'
+mutant "a fetch asynchronous without the sound"  net/net.c 's/if (Z.async \&\& !Z.aforce \&\& P.sock >= 0 \&\& /if (Z.async \&\& !Z.aforce \&\& /'
+mutant "the firmware never asked"                net/net.c 's/if (!Z.ainfo) { Z.ainfo = 1; z_cmd(Z_AINFO, 0x33, 0, 0, 2000000); return; }/Z.ainfo = 1;/'
+mutant "an older firmware taken as new"          net/net.c 's/Z.async = ok \&\& v >= 1;/Z.async = 1;/' old
+mutant "too big for an object: an error"         net/net.c 's/v\[10\] != 0xB4 \&\& v\[10\] != 0xA0) sock_set/1) sock_set/'
+mutant "a fetched object not deleted"            net/net.c 's/z_cmd(Z_ADEL, 0xE3, a, sizeof a, 2000000);/(void)a;/'
+mutant "the object's offset not moved"           net/net.c 's/else if ((Z.aoff += Z.an) >= Z.asize/else if ((Z.aoff + Z.an) >= Z.asize/'
+mutant "an object's piece over the ring's room"  net/net.c '/^\t\tif (n > room) n = room;$/d'
+mutant "the object's length not given"           net/net.c 's/if (want) { k->total = size; k->got = 0;/if (want) { k->got = 0;/'
+mutant "the POLL not again"                      net/net.c 's/if (ok \&\& v\[0\] == 1) Z.anext = mv_time_us() + 100000;/if (0) Z.anext = 0;/'
 echo "n2play: $n mutants of os sources caught"

@@ -26,7 +26,7 @@
  * GET_IP gives the address 1 s after AP_CONNECT (0 before, as the bench: the karabas-audius client polls for it).
  * --zifi-state 1: joined at the start (another core joined it; not kept), 2: keeps --zifi-net, not joined.
  * Present only with --zifi (else MISO reads FF, as a board without the module). --zifi-faults 1: the module restarts
- * itself at the 5th STREAM_READ of a stream, once (as F12 of the TS-Conf BIOS may restart it). --zifi-log: the commands.
+ * itself at the 5th STREAM_READ of a stream (Н3.1: or READ_OBJECT of a download), once (as F12 of the TS-Conf BIOS may restart it). --zifi-log: the commands.
  *
  * Н2.2 the sound (doc/esp32-audio.md, audio_stream.cpp, tracker.cpp of c056ba8): its I2S frames (snd_esp_src, 44.1 kHz,
  * silence while nothing plays) from the machine's time. AUDIO_START 90 / PUSH 91 (M2S, the DATA_SIZE bytes kept of the
@@ -39,7 +39,7 @@
  * AUDIO_URL_FILE 9A: a file of 600000 bytes read at 16000 a second, seekable. The tracker: MAKE_OBJECT E0 /
  * WRITE_OBJECT E1 (M2S) / DELETE_OBJECT E3; TRACK_INIT A0 (XM "Extended Module: ", S3M "SCRM" at 44, MOD of 1084
  * bytes at least: else 90 / 97 / 95), TRACK_SET_PARAMS A6 (max loops 3A), TRACK_PLAY A1, TRACK_STOP A2 (a pause),
- * TRACK_GET_INFO A8: a module plays 2 s of silence a pass. */
+ * TRACK_GET_INFO A8: a module plays 2 s of silence a pass. Н3.1: the asynchronous HTTP 30..33 and READ_OBJECT E2 (below). */
 #include <arpa/inet.h>
 #include <math.h>
 #include <errno.h>
@@ -126,9 +126,11 @@ void zifi_reset(void)
 	status(ST_RESET);
 }
 
+static void ah_reset(void);
 static void restart(void)                /* RESET / REBOOT / the fault: gone for 1 s, then 7E */
 {
 	stream_close();
+	ah_reset();
 	Z.joined = 0;
 	Z.ssid[0] = Z.pwd[0] = 0;
 	Z.cmd = 0;
@@ -474,6 +476,101 @@ static void audio_reset(void)            /* a restart: the player and the object
 
 static int obj_ok(int h) { return h >= 1 && h < 16 && O[h].type; }
 
+/* ---------------------------------------------------------------- Н3.1 the asynchronous HTTP (doc/http-async.md, http_async.cpp)
+ * HTTP_ASYNC_START 30 (after SET_URL; http:// https://, else 81; one at a time: 81 while one runs), POLL 31 (02: 0 none,
+ * 1 running / cancelling, 2 an object: OBJ_HANDLE 0B, DATA_SIZE 03; 3 an error: 0C; once), CANCEL 32, INFO 33 (02 = 1).
+ * The body (2xx only, else B3; Content-Length and the bytes differ, none, over 2 MiB: B4; no connection, no network: B2)
+ * becomes an object read by READ_OBJECT E2 (OBJ_HANDLE, DATA_OFFSET 07, DATA_SIZE: up to 16384 here). Done no sooner than
+ * 300 ms + 10 us a byte after the start (100 KB/s: the time is seen). --zifi-faults 2: an older firmware (30..33: 80). */
+#define AH_MAX (2u << 20)
+static struct { int state; int sock; uint8_t *b; size_t n, cap; double start, due; uint8_t err; int h, done; uint32_t len; } AH = { .sock = -1 };
+enum { AH_IDLE, AH_RUN, AH_CANCEL, AH_OBJ, AH_ERR };
+
+static void ah_close(void)
+{
+	if (AH.sock >= 0) close(AH.sock);
+	AH.sock = -1;
+	free(AH.b); AH.b = 0; AH.n = AH.cap = 0;
+	AH.done = 0;
+}
+static void ah_reset(void) { ah_close(); AH.state = AH_IDLE; }
+static void ah_fail(uint8_t e) { ah_close(); AH.state = AH_ERR; AH.err = e; }
+
+static int ah_start(void)                /* the status of START */
+{
+	if (Z.faults & 2) return 0x80;
+	if (AH.state == AH_RUN || AH.state == AH_CANCEL) return 0x81;
+	int https = !strncmp(Z.url, "https://", 8);
+	if (!https && strncmp(Z.url, "http://", 7)) return 0x81;
+	if (AH.state == AH_OBJ && obj_ok(AH.h)) { free(O[AH.h].data); O[AH.h].data = 0; O[AH.h].type = 0; }   /* not polled: replaced */
+	ah_reset();
+	Z.reads = 0;
+	AH.start = machine_now_us();
+	AH.state = AH_RUN;
+	char host[256];
+	int port = https ? 443 : 80;
+	const char *path;
+	if (!url_split(Z.url, https ? "https://" : "http://", host, &port, &path) || !Z.joined) { ah_fail(0xB2); return ST_READY; }
+	int s = dial(host, port);
+	if (s < 0) { ah_fail(0xB2); return ST_READY; }
+	char q[1400];
+	snprintf(q, sizeof q, "GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: ZiFi/1.0\r\n\r\n", path, host);
+	if (write(s, q, strlen(q)) < 0) { close(s); ah_fail(0xB2); return ST_READY; }
+	fcntl(s, F_SETFL, fcntl(s, F_GETFL) | O_NONBLOCK);
+	AH.sock = s;
+	return ST_READY;
+}
+
+static void ah_poll(double now)          /* the worker: what came, the end */
+{
+	if (AH.state == AH_CANCEL && now >= AH.due) { ah_reset(); return; }
+	if (AH.state != AH_RUN) return;
+	if (AH.done) {
+		if (now < AH.due) return;
+		int h = 1;
+		while (h < 16 && O[h].type) h++;
+		if (h == 16) { ah_fail(0xA0); return; }
+		O[h].type = 1; O[h].size = AH.len; O[h].data = AH.b;   /* the body moved to the front (ah_end) */
+		AH.b = 0;
+		ah_close();
+		AH.h = h;
+		AH.state = AH_OBJ;
+		return;
+	}
+	for (;;) {
+		if (AH.n == AH.cap) {
+			if (AH.cap > AH_MAX + 8192) { ah_fail(0xB4); return; }
+			size_t c = AH.cap ? AH.cap * 2 : 65536;
+			uint8_t *nb = realloc(AH.b, c);
+			if (!nb) { ah_fail(0xA0); return; }
+			AH.b = nb; AH.cap = c;
+		}
+		ssize_t k = recv(AH.sock, AH.b + AH.n, AH.cap - AH.n, 0);
+		if (k > 0) { AH.n += (size_t)k; continue; }
+		if (k < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+			if (now - AH.start > 120000000.0) ah_fail(0xB2);   /* the budget */
+			return;
+		}
+		break;                               /* the end (or a reset: the same) */
+	}
+	int hend = -1;
+	for (size_t i = 3; i < AH.n && hend < 0; i++) if (!memcmp(AH.b + i - 3, "\r\n\r\n", 4)) hend = (int)i + 1;
+	if (hend < 0) { ah_fail(0xB2); return; }
+	int code = AH.n > 12 && !memcmp(AH.b, "HTTP/1.", 7) ? atoi((char *)AH.b + 9) : 0;
+	if (code < 200 || code > 299) { ah_fail(0xB3); return; }
+	uint32_t want = 0xFFFFFFFF;
+	for (int i = 0; i < hend; i++)
+		if ((i == 0 || AH.b[i - 1] == '\n') && !strncasecmp((char *)AH.b + i, "content-length:", 15)) want = (uint32_t)strtoul((char *)AH.b + i + 15, 0, 10);
+	size_t len = AH.n - (size_t)hend;
+	if (!len || len > AH_MAX || (want != 0xFFFFFFFF && want != len)) { ah_fail(0xB4); return; }
+	memmove(AH.b, AH.b + hend, len);
+	close(AH.sock); AH.sock = -1;
+	AH.len = (uint32_t)len;
+	AH.done = 1;
+	AH.due = AH.start + 300000.0 + 10.0 * (double)len;
+	if (AH.due < now) AH.due = now;
+}
+
 /* ---------------------------------------------------------------- commands */
 static const char *ssid_more[2] = { "neighbour", "cafe-free" };
 
@@ -495,6 +592,32 @@ static void command(int c)
 		break;
 	}
 	case 0x23: case 0x24: case 0x25: later(c, 20000); break;
+	case 0x30: status(ah_start()); break;          /* Н3.1 */
+	case 0x31:
+		if (Z.faults & 2) { status(0x80); break; }
+		Z.r[2] = AH.state == AH_RUN || AH.state == AH_CANCEL ? 1 : AH.state == AH_OBJ ? 2 : AH.state == AH_ERR ? 3 : 0;
+		Z.r[0x0B] = 0; w32(3, 0);
+		if (AH.state == AH_OBJ) { Z.r[0x0B] = (uint8_t)AH.h; w32(3, AH.len); AH.state = AH_IDLE; }
+		if (AH.state == AH_ERR) { Z.r[0x0C] = AH.err; AH.state = AH_IDLE; }
+		status(ST_READY);
+		break;
+	case 0x32:
+		if (Z.faults & 2) { status(0x80); break; }
+		if (AH.state == AH_RUN) { ah_close(); AH.state = AH_CANCEL; AH.due = machine_now_us() + 10000; }
+		status(ST_READY);
+		break;
+	case 0x33: if (Z.faults & 2) status(0x80); else { Z.r[2] = 1; status(ST_READY); } break;
+	case 0xE2: {
+		int h = Z.r[0x0B];
+		uint32_t off = r32(7), n = r32(3);
+		if (!obj_ok(h)) { status(0x87); break; }
+		if (Z.faults & 1 && ++Z.reads == 5) { Z.faults &= ~1; restart(); break; }   /* the fault: in an object's reads too */
+		if (!n || n > sizeof Z.data || off > O[h].size || n > O[h].size - off) { status(0x84); break; }
+		memcpy(Z.data, O[h].data + off, n);
+		Z.dlen = (int)n; Z.dpos = 0; Z.data_cmd = 0xE2;
+		status(ST_S2M);
+		break;
+	}
 	case 0x26:
 		if (Z.sock < 0) { status(0x82); break; }
 		if (Z.faults & 1 && ++Z.reads == 5) { Z.faults &= ~1; restart(); break; }   /* once a run */
@@ -713,6 +836,7 @@ void zifi_poll(void)
 		return;
 	}
 	if (Z.cmd && now >= Z.due) answer();
+	ah_poll(now);
 }
 
 /* ---------------------------------------------------------------- the wire */
@@ -726,7 +850,7 @@ void zifi_cs(int low)
 	if (Z.code == 0x01 && Z.wrote_cmd && Z.r[0]) command(Z.r[0]);
 	else if (Z.code == 0x08 && Z.n >= 1 && Z.r[1] == ST_S2M && !Z.cmd) {
 		/* S2M stays until the sender task sees the DMA done (spi_slave.cpp sender_task): READY 3 ms later */
-		if (Z.data_cmd == 0x12 || Z.data_cmd == 0x26) later(0x100, 3000), status(ST_S2M);
+		if (Z.data_cmd == 0x12 || Z.data_cmd == 0x26 || Z.data_cmd == 0xE2) later(0x100, 3000), status(ST_S2M);
 	} else if (Z.code == 0x07 && Z.n >= 1 && Z.r[1] == ST_M2S && Z.data_cmd == 0x18 && Z.dpos == Z.dlen) {   /* all of it, padded to 4 (the DMA) */
 		int k = Z.dsize < 1023 ? Z.dsize : 1023;
 		memcpy(Z.url, Z.data, k);
