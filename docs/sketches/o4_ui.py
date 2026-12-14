@@ -144,6 +144,8 @@ def emit_c(path):
         else:
             d.ellipse((4, 4, 108, 108), outline=(255, 255, 255, 255), width=8)
         a4(k, im.resize((14, 14), Image.LANCZOS))
+    for k in ('rew', 'ff'):                  # OS-API 81 (Н3.3): 10 s back / forward, after the knob's
+        a4('tr_' + k, OM.glyph(k, (255, 255, 255)))
     open(path, 'w').write('\n'.join(out) + '\n')
 
 

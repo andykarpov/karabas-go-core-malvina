@@ -38,6 +38,8 @@ typedef struct mv_ui mv_ui_t;
 #define MV_UI_MARK_NEXT  9
 #define MV_UI_MARK_SPEAKER 10
 #define MV_UI_MARK_MUTED 11
+#define MV_UI_MARK_REW  12              /* OS-API 81: « 10 s back, » forward (n3-audius.png) */
+#define MV_UI_MARK_FF   13
 #define MV_UI_RIGHT     0x0001          /* follows the window's right edge (x from it) */
 #define MV_UI_BOTTOM    0x0002          /* follows the bottom edge */
 #define MV_UI_WIDE      0x0004          /* its width grows with the window */

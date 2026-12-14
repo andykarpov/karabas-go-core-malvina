@@ -162,6 +162,7 @@ static char **pack(const void *base, uint32_t stride, uint32_t n, uint32_t cap, 
 #define M_TR 196                        /* OS-API 63: play, pause, stop, prev, next, speaker, muted: 16 each */
 #define M_KNOB 308                      /* the slider's knob 14: its fill, its ring */
 #define M_KRING 322
+#define M_TR2 336                       /* OS-API 81: rew, ff: 16 each */
 
 #define DS(u) ((u)->d ? (u)->d : (u)->s)
 static void rect(mv_ui_t *u, int32_t x, int32_t y, int32_t w, int32_t h, mv_color_t c)
@@ -512,11 +513,11 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 		int st = off ? 3 : e->pressed && e->hover ? 2 : e->hover ? 1 : 0, d = (e->flags & MV_UI_DEFAULT) != 0;
 		button_box(u, e, st, d, &tc);
 		mv_font_t *f = d ? u->b13 : u->r13;
-		int32_t sh = st == 2, mk = e->value >= MV_UI_MARK_UP && e->value <= MV_UI_MARK_MUTED, tw = twidth(f, e->text, -1);
+		int32_t sh = st == 2, mk = e->value >= MV_UI_MARK_UP && e->value <= MV_UI_MARK_FF, tw = twidth(f, e->text, -1);
 		int32_t lx = e->x + (e->w - tw - (mk ? 16 + (tw ? 4 : 0) : 0)) / 2 + sh;   /* the mark and the text centred together */
 		if (mk) {                       /* the arrows grey; the signs (OS-API 63) as the text: white on the default */
 			int tr = e->value >= MV_UI_MARK_PLAY;
-			mark(u, lx, e->y + (e->h - 16) / 2 + sh, tr ? M_TR + 16 * (int)(e->value - MV_UI_MARK_PLAY) : M_AR + 16 * (int)(e->value - 1), 16,
+			mark(u, lx, e->y + (e->h - 16) / 2 + sh, tr ? (e->value >= MV_UI_MARK_REW ? M_TR2 + 16 * (int)(e->value - MV_UI_MARK_REW) : M_TR + 16 * (int)(e->value - MV_UI_MARK_PLAY)) : M_AR + 16 * (int)(e->value - 1), 16,
 			     off ? UI_OFF : tr ? (mv_color_t)tc : UI_ARROW);
 			lx += 16 + (tw ? 4 : 0);
 		}
@@ -857,7 +858,7 @@ mv_ui_t *mv_ui_new(mv_win_t *w)
 	u->r13 = mv_font_open(0, 13, 0);
 	u->b13 = mv_font_open(0, 13, MV_FONT_BOLD);
 	u->r12 = mv_font_open(0, 12, 0);
-	u->marks = mv_surface_new(28, 336, MV_FMT_A4, 0);
+	u->marks = mv_surface_new(28, 368, MV_FMT_A4, 0);
 	if (u->marks) {
 		const uint8_t *m[5] = { ui_check, ui_dot, ui_ring, ui_disc, ui_down };
 		for (int k = 0; k < 5; k++) mv_put(u->marks, 0, 16 * k, m[k], 16, 16, 8, MV_FMT_A4);
@@ -870,6 +871,8 @@ mv_ui_t *mv_ui_new(mv_win_t *w)
 		for (int k = 0; k < 7; k++) mv_put(u->marks, 0, M_TR + 16 * k, tr[k], 16, 16, 8, MV_FMT_A4);
 		mv_put(u->marks, 0, M_KNOB, ui_knob, 14, 14, 7, MV_FMT_A4);
 		mv_put(u->marks, 0, M_KRING, ui_knob_ring, 14, 14, 7, MV_FMT_A4);
+		mv_put(u->marks, 0, M_TR2, ui_tr_rew, 16, 16, 8, MV_FMT_A4);
+		mv_put(u->marks, 0, M_TR2 + 16, ui_tr_ff, 16, 16, 8, MV_FMT_A4);
 	}
 	return u;
 }

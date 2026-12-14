@@ -45,7 +45,9 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script
 	if passes "$T/m.mvx"; then echo "o7ui: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
-mutant "a sign button: the arrow instead"     ui/ui.c 's/tr ? M_TR + 16 \* (int)(e->value - MV_UI_MARK_PLAY) : M_AR/M_AR/'
+mutant "a sign button: the arrow instead"     ui/ui.c 's/tr ? (e->value >= MV_UI_MARK_REW ? M_TR2/0 ? (e->value >= MV_UI_MARK_REW ? M_TR2/'
+mutant "« » as play, pause (OS-API 81)"       ui/ui.c 's/M_TR2 + 16 \* (int)(e->value - MV_UI_MARK_REW)/M_TR + 16 * (int)(e->value - MV_UI_MARK_REW)/'
+mutant "a value of 14 gets a sign"            ui/ui.c 's/e->value <= MV_UI_MARK_FF,/e->value <= MV_UI_MARK_FF + 1,/'
 mutant "a sign: grey, not the text's colour"  ui/ui.c 's/off ? UI_OFF : tr ? (mv_color_t)tc : UI_ARROW);/off ? UI_OFF : UI_ARROW);/'
 mutant "the signs not loaded"                 ui/ui.c 's/for (int k = 0; k < 7; k++) mv_put(u->marks, 0, M_TR/for (int k = 0; k < 0; k++) mv_put(u->marks, 0, M_TR/'
 mutant "SLIDER refused by mv_ui_add"          ui/ui.c 's/it->kind > MV_UI_SLIDER) return MV_EINVAL;/it->kind > MV_UI_PROGRESS) return MV_EINVAL;/'

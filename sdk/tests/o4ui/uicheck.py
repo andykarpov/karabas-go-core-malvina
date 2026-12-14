@@ -164,13 +164,13 @@ def draw(S, C, MK, r13, b13, els, focus, active, drop, ww, wh, ar_hv=-1, ar_hp=0
             S.frame(e.x, e.y, e.w, e.h, line, 1)
             f = b13 if d else r13
             sh = 1 if st == 2 else 0
-            tw, mk = width(f, e.text), 1 <= e.value <= 11   # OS-API 61 (л): a triangle, the text after it; 63: the signs
+            tw, mk = width(f, e.text), 1 <= e.value <= 13   # OS-API 61 (л): a triangle, the text after it; 63, 81: the signs
             lx = e.x + (e.w - tw - ((16 + (4 if tw else 0)) if mk else 0)) // 2 + sh
             if mk:
                 if e.value <= 4:
                     S.mark(MK['ar_' + ('up', 'down', 'left', 'right')[e.value - 1]], lx, e.y + (e.h - 16) // 2 + sh, C['OFF'] if off else C['ARROW'])
                 else:               # OS-API 63: as the text (white on the default)
-                    S.mark(MK['tr_' + ('play', 'pause', 'stop', 'prev', 'next', 'spk', 'spk0')[e.value - 5]], lx, e.y + (e.h - 16) // 2 + sh, tc)
+                    S.mark(MK['tr_' + ('play', 'pause', 'stop', 'prev', 'next', 'spk', 'spk0', 'rew', 'ff')[e.value - 5]], lx, e.y + (e.h - 16) // 2 + sh, tc)
                 lx += 16 + (4 if tw else 0)
             S.text(f, lx, e.y + 18 + sh, e.text, tc)
             if foc:
