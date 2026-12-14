@@ -208,3 +208,23 @@ int pl_module(const uint8_t *h, size_t n, char *b, size_t bn)
 	}
 	return 0;
 }
+
+static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+uint32_t pl_ogg_ms(const uint8_t *head, size_t hn, const uint8_t *tail, size_t tn)
+{
+	uint32_t rate = 0, skip = 0;
+	if (hn < 4 || memcmp(head, "OggS", 4)) return 0;
+	for (size_t i = 0; i + 19 <= hn && !rate; i++) {
+		if (!memcmp(head + i, "\x01vorbis", 7)) rate = le32(head + i + 12);
+		else if (!memcmp(head + i, "OpusHead", 8)) { rate = 48000; skip = (uint32_t)head[i + 10] | (uint32_t)head[i + 11] << 8; }
+	}
+	if (!rate) return 0;
+	for (size_t i = tn >= 14 ? tn - 14 : 0; tn >= 14; i--) {   /* the last page with a granule (not -1) */
+		if (!memcmp(tail + i, "OggS", 4)) {
+			uint64_t g = (uint64_t)le32(tail + i + 6) | (uint64_t)le32(tail + i + 10) << 32;
+			if (g != ~(uint64_t)0) return g > skip ? (uint32_t)((g - skip) * 1000 / rate) : 0;
+		}
+		if (!i) break;
+	}
+	return 0;
+}

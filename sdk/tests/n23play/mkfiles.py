@@ -32,4 +32,13 @@ open(os.path.join(d, 'r.m3u'), 'w', encoding='utf-8').write(
     '#EXTM3U\n#EXTINF:10,Кино — Звезда по имени Солнце\ns.mp3\n'
     '#EXTINF:-1,Malvina demo tune\nt.xm\n'
     '#EXTINF:-1,Радио Мальвина\nhttp://radio.example/live\n')
+# v.ogg (Н2.4): an Ogg Vorbis head (44.1 kHz) and a last page of granule 882000 (20 s) on 32 KB: by the module's
+# BITRATE (128 kbit/s here) 2 s
+og = bytearray(32768)
+og[0:4] = b'OggS'
+og[28:35] = b'\x01vorbis'
+og[40:44] = struct.pack('<I', 44100)
+og[-40:-36] = b'OggS'
+og[-34:-26] = struct.pack('<q', 882000)
+open(os.path.join(d, 'v.ogg'), 'wb').write(bytes(og))
 subprocess.check_call([sys.executable, mkmod, os.path.join(d, 'c.mod'), '4', '5', '1', '16'])

@@ -22,7 +22,7 @@ echo "n23play: $(tail -1 "$T/plist.txt")"
 python3 "$HERE/mkfiles.py" "$T/snd" "$SDK/tests/o7mod/mkmod.py" > /dev/null
 cp "$FONTS" "$T/base.img"
 mmd -i "$T/base.img" ::Programs ::Snd ::System ::System/Settings 2>/dev/null || true
-mcopy -i "$T/base.img" "$T/snd/u.it" "$T/snd/t.xm" "$T/snd/s.mp3" "$T/snd/r.m3u" "$T/snd/c.mod" ::Snd/
+mcopy -i "$T/base.img" "$T/snd/v.ogg" "$T/snd/u.it" "$T/snd/t.xm" "$T/snd/s.mp3" "$T/snd/r.m3u" "$T/snd/c.mod" ::Snd/
 
 passes() {   # $1 = Play.mvx, $2 = mode
 	local m=$2 o=$O4/n23_out_$2.txt l=$O4/n23_zifi_$2.log z="--zifi --zifi-state 1"
@@ -75,11 +75,14 @@ mutant "MOD: no micromod without ZiFi32"     's/if (err == MV_ENODEV || err == M
 mutant "an IT not refused"                   's/return k == K_IT ? E_UNSUP : 0;/return 0;/'
 mutant "the tracker's volume on"             's/mv_ui_enable(u, S_VOL, kind != K_TRK);/mv_ui_enable(u, S_VOL, 1);/'
 mutant "the radio as a file's address"       's/pfd = mv_net_play(zurl_file ? MV_PLAY_URL : MV_PLAY_RADIO, zwhere, 0);/pfd = mv_net_play(MV_PLAY_URL, zwhere, 0);/'
-mutant "a list played as a sound"            '1389s/if (kind_of(p) == K_LIST) { open_list(p); return; }/(void)0;/'
+mutant "a list played as a sound"            '/^\tif (kind_of(p) == K_LIST) { open_list(p); return; }$/d'
 mutant "the list's lines not shown"          's/^\tlist_ver++;$//'
 mutant "the address not kept"                's/if (ok) recent_add(out);/(void)0;/'
 mutant "EXTINF: no titles"                   's/if (!strncasecmp(l, "#EXTINF:", 8)) {/if (0) {/' plist.c
 mutant "ID3 Latin-1 taken as cp1251"         's/ru > other \&\& ru >= 2 ? cp1251(p\[k\])/1 ? cp1251(p[k])/' plist.c
 mutant "S3M not known"                       's/if (n >= 48 \&\& !memcmp(h + 44, "SCRM", 4))/if (0)/' plist.c
+mutant "a retry: the box left"                's/if (zifi_kind(kind) \&\& was != err) {/if (0) {/'
+mutant "an Ogg's length by BITRATE"          's/if (zogg_ms \&\& kind == K_ESP) return zogg_ms;//'
+mutant "Opus: the pre-skip kept"             's/(uint32_t)((g - skip) \* 1000 \/ rate)/(uint32_t)(g * 1000 \/ rate)/' plist.c
 mutant "PLS: no files"                       's/int file = ln > 4 \&\& !strncasecmp(l, "File", 4)/int file = 0/' plist.c
 echo "n23play: $n mutants caught"

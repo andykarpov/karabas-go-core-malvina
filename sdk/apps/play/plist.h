@@ -22,4 +22,7 @@ int pl_module(const uint8_t *h, size_t n, char *b, size_t bn);
 
 /* 1: an http:// or https:// address */
 int pl_is_url(const char *s);
+/* Н2.4: an Ogg file's length in ms from its start (the rate of the Vorbis / Opus head) and its end (the granule of
+ * the last page; Opus: less its pre-skip), 0 not known (the firmware's BITRATE of an Ogg is its nominal one) */
+uint32_t pl_ogg_ms(const uint8_t *head, size_t hn, const uint8_t *tail, size_t tn);
 #endif

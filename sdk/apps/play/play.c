@@ -489,6 +489,7 @@ static struct mv_net_play zs;           /* its state, read at the ticks (never w
 static uint8_t zvis[20];                /* 16 bands, peaks L / R, flags, seq: 0.5 dB, 120 = 0 dB */
 static int32_t zf = -1;                 /* the file */
 static uint32_t zsize, zsent, zid3;     /* its size, the next byte to write (after zbuf's), its ID3v2 tag's size */
+static uint32_t zogg_ms;                /* Н2.4: an Ogg's length from the file (its BITRATE is the nominal one) */
 static uint8_t zbuf[4096];
 static uint32_t zbn;                    /* zbuf's bytes read, not written yet */
 static uint32_t zbase_ms;               /* the place at the last seek: the module counts PLAYED from there */
@@ -559,6 +560,7 @@ static void z_fill(void)                /* the feeder's, under L: the file into 
 static uint32_t z_dur(void)             /* ms: TOTAL (WAV, FLAC, a module's pass), else the bytes by BITRATE; 0 the radio */
 {
 	if (kind == K_TRK) return (uint32_t)((uint64_t)zs.total * 1000 / 44100);
+	if (zogg_ms && kind == K_ESP) return zogg_ms;
 	if (zs.total && zs.rate) return (uint32_t)((uint64_t)zs.total * 1000 / zs.rate);
 	if (!zs.bitrate) return 0;
 	if (kind == K_ESP) return (uint32_t)((uint64_t)(zsize - zid3) * 8000 / zs.bitrate);
@@ -621,7 +623,7 @@ static void close_file(void)
 	z_close();
 	memset(&zs, 0, sizeof zs);
 	zmeta[0][0] = zmeta[1][0] = 0;
-	zid3 = 0; zsize = 0;
+	zid3 = 0; zsize = 0; zogg_ms = 0;
 	free(mod); mod = 0; mod_ch = 0;
 	shown_row[0] = -1;
 	free(ev); ev = 0; nev = 0;
@@ -713,7 +715,20 @@ static int at_end_(void)
 	return 0;
 }
 static void set_state_(int n);
-static void set_state(int n) { lock(); set_state_(n); unlock(); }
+static void redraw(void);
+static void buttons(void);
+static void set_state(int n)
+{
+	lock();
+	mv_err_t was = err;
+	set_state_(n);
+	unlock();
+	if (zifi_kind(kind) && was != err) {    /* Н2.4 board: ▶ after «занят»: the box gone, the meters there; a new error */
+		if (err && kind == K_NET) info[0] = 0;   /* not «Подключение…» under it */
+		buttons();
+		redraw();
+	}
+}
 static void set_state_(int n)
 {
 	if (zifi_kind(kind) && n == ST_PLAY && err && z_retry(err)) err = 0;   /* ▶ after a broken stream: again */
@@ -778,20 +793,22 @@ static int32_t seek_to;
 static uint32_t shown_pos = ~0u;
 static int32_t shown_sv = -1;          /* the position slider's value set */
 
+static mv_surface_t *target;            /* Н2.4: drawn there (off the screen), not in the window */
+static mv_surface_t *dst(void) { return target ? target : mv_win_surface(w); }
 static void rect(int32_t x, int32_t y, int32_t ww, int32_t hh, mv_color_t c)
 {
-	mv_surface_t *sf = mv_win_surface(w);
+	mv_surface_t *sf = dst();
 	if (sf && ww > 0 && hh > 0) mv_fill(sf, &(mv_rect_t){ (int16_t)x, (int16_t)y, (int16_t)ww, (int16_t)hh }, c);
 }
 static void put_icon(const uint16_t *px, int32_t x, int32_t y, int32_t n)
 {
-	mv_surface_t *sf = mv_win_surface(w), *ic = mv_surface_new((uint32_t)n, (uint32_t)n, MV_FMT_ARGB4444, MV_SURF_CLEAR);
+	mv_surface_t *sf = dst(), *ic = mv_surface_new((uint32_t)n, (uint32_t)n, MV_FMT_ARGB4444, MV_SURF_CLEAR);
 	if (sf && ic) { mv_put(ic, 0, 0, px, (uint32_t)n, (uint32_t)n, (uint32_t)n * 2, MV_FMT_ARGB4444); mv_blend(sf, x, y, ic, 0); }
 	if (ic) mv_surface_free(ic);
 }
 static void text(mv_font_t *f, int32_t x, int32_t y, const char *t, mv_color_t c)
 {
-	mv_surface_t *sf = mv_win_surface(w);
+	mv_surface_t *sf = dst();
 	if (sf && f && t) mv_text(sf, f, x, y, t, -1, c);
 }
 static int32_t twidth(mv_font_t *f, const char *t) { return f && t ? mv_text_width(f, t, -1) : 0; }
@@ -915,6 +932,7 @@ static void draw_times(void)
 {
 	char a[96], b[16];
 	uint32_t p = pos_ms();
+	if (radio() && err) { boxed(0, yy(), CW, 18, r12, 16, 13, "", C_DIM); return; }   /* the box says it: no times */
 	if (radio()) {                          /* n23-play.png B: on the air, the format, the rate; the buffer */
 		int32_t v = (int32_t)(zs.buffered > 49152 ? 100 : zs.buffered * 100 / 49152);   /* the firmware's RADIO_PREBUF */
 		if (v != shown_buf) { mv_ui_set(u, S_BUF, v); shown_buf = v; }
@@ -964,7 +982,23 @@ static const uint16_t *icon_of(int k)
 {
 	return k == K_WAV ? picon48_wav : k == K_MOD ? picon48_mod : k == K_MID ? picon48_mid : k == K_NET ? picon48_radio : k == K_TRK || k == K_IT ? picon48_mod : picon48_esp;
 }
-static void draw_top(void)              /* the icon, the name, the line under it */
+static void draw_top_(void);
+static void draw_top(void)              /* the icon, the name, the line under it (and a ZiFi32's error box): drawn off the
+                                         * screen, then one copy (Н2.4 board: a VBR's rate each second redrew it, and
+                                         * the window, a hardware layer, showed it half drawn) */
+{
+	static mv_surface_t *top;
+	mv_surface_t *sf = mv_win_surface(w);
+	int32_t h = err && zifi_kind(kind) ? 126 : 76;
+	if (!top) top = mv_surface_new(CW, 126, MV_FMT_RGB565, 0);
+	if (!top || !sf) { draw_top_(); return; }
+	target = top;
+	rect(0, 0, CW, h, C_PAGE);
+	draw_top_();
+	target = 0;
+	mv_copy(sf, 0, 0, top, &(mv_rect_t){ 0, 0, CW, (int16_t)h });
+}
+static void draw_top_(void)
 {
 	rect(0, 0, CW, 76, C_PAGE);
 	if (kind != K_NONE) put_icon(icon_of(kind), 16, 14, 48);
@@ -1185,6 +1219,15 @@ static mv_err_t open_kind(const char *path, int k)
 		if (k == K_ESP) {
 			zid3 = pl_id3(h, (size_t)r, t, sizeof t);
 			if (zid3 > zsize) zid3 = 0;
+			if (zformat == MV_PLAY_OGG) {   /* Н2.4 board: 0:03 of a 20 s Ogg by the firmware's BITRATE */
+				static uint8_t tl[8192];
+				int32_t f2 = mv_open(path, MV_O_RDONLY, 0), tn = 0;
+				if (f2 >= 0) {
+					if (mv_seek(f2, zsize > sizeof tl ? (int64_t)(zsize - sizeof tl) : 0, MV_SEEK_SET, 0) == 0) tn = mv_read(f2, tl, sizeof tl);
+					mv_close(f2);
+				}
+				if (tn > 0) zogg_ms = pl_ogg_ms(h, (size_t)r, tl, (size_t)tn);
+			}
 			uint32_t kb = zsize / 1024;      /* the format and the size till the module tells more */
 			if (kb >= 1024) snprintf(info, sizeof info, "%s · %lu%s%lu %s", zfmt_name(zformat), (unsigned long)(kb / 1024), T(26, "."),
 			                         (unsigned long)(kb % 1024 * 10 / 1024), T(66, "MB"));
@@ -1358,7 +1401,13 @@ static void open_list(const char *p)    /* M3U / PLS: a file, or by an address (
 	size_t n = 0;
 	if (pl_is_url(p)) {
 		struct mv_net_fetch fi = { .size = sizeof fi };
+		close_file();                       /* Н2.4 board: the old song stayed shown for the seconds of the fetch */
+		kind = K_NET; err = 0;
+		set_layout(CH_BIG);
+		snprintf(name, sizeof name, "%s", p);
 		snprintf(info, sizeof info, "%s", T(63, "Connecting…"));
+		buttons();
+		redraw();
 		fd = mv_net_fetch(p, &fi);
 	} else fd = mv_open(p, MV_O_RDONLY, 0);
 	if (fd < 0) { free(d); show_err(p, fd == MV_ENOENT ? MV_EIO : fd); return; }

@@ -1,6 +1,6 @@
 /* Н2.3 n23play: Play.mvx («Проигрыватель», sketch n23-play.png) with the ZiFi32 of the emulator (src/emu/zifi32.c),
  * the net task running, on the fonts' disk in Russian with /disk/Snd of mkfiles.py (c.mod, r.m3u, s.mp3, t.xm, u.it).
- * mode "zifi" (--zifi --zifi-state 1): Snd/s.mp3 played (z1: the ID3 name, the spectrum, MP3 · KB); PgDn t.xm by the
+ * mode "zifi" (--zifi --zifi-state 1): the sound taken by the test: Snd/s.mp3 «занят» (z0), given back, Space: played (z1: the ID3 name, the spectrum, MP3 · KB); PgDn t.xm by the
  * module's tracker (z2: its name, the volume off); PgDn u.it (z3: «IT не играет»); r.m3u opened (MV_EV_OPEN): the
  * list under the player (z4), PgDn PgDn: its radio line (z5: on the air, the buffer); Ctrl+L «Открыть адрес» (z6),
  * an address typed, Enter: the radio of it, the address in /System/Settings/play.cfg; Ctrl+L again: the recent one in its
@@ -135,6 +135,8 @@ int32_t k_init_task(void *arg)
 		check("ZiFi32 found, joined", up, 1);
 	}
 
+	int32_t q = -1;                         /* Н2.4: the sound taken here: the player says «занят», then ▶ plays */
+	if (z) check("the test takes the ZiFi32's sound", (q = mv_net_play(MV_PLAY_RADIO, "http://radio.example/busy", 0)) >= 0, 1);
 	const char *av[] = { "Play.mvx", "Snd/s.mp3", 0 };
 	struct mv_exec x = { sizeof x, "/disk/Programs/Play.mvx", av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 	mv_tid_t app = mv_exec(&x);
@@ -150,8 +152,12 @@ int32_t k_init_task(void *arg)
 		shot("n2", PLAY_W, 1);              /* played: its channels */
 		goto close;
 	}
+	quiet(1000);
+	shot("z0", PLAY_W, 0);                  /* «Звук ZiFi32 занят» */
+	check("the test gives the sound back", mv_close(q), 0);
+	key(44, 0);                             /* Space: ▶ again */
 	quiet(2500);
-	shot("z1", PLAY_W, 1);
+	shot("z1", PLAY_W, 1);                  /* the box gone, the meters drawn (the board: the box stayed under them) */
 	key(78, 0);                             /* PgDn: t.xm */
 	check("PgDn: Проигрыватель — t.xm", titled("Проигрыватель — t.xm"), 1);
 	quiet(600);                             /* the model's song: 2 s */
@@ -160,6 +166,12 @@ int32_t k_init_task(void *arg)
 	check("PgDn: Проигрыватель — u.it", titled("Проигрыватель — u.it"), 1);
 	quiet(500);
 	shot("z3", PLAY_W, 0);
+	key(78, 0);                             /* PgDn: v.ogg (Н2.4: its length from the file: 0:20, not 0:02) */
+	check("PgDn: Проигрыватель — v.ogg", titled("Проигрыватель — v.ogg"), 1);
+	quiet(1500);
+	key(44, 0);                             /* Space: paused, the time line still: 0:01 of 0:20 */
+	quiet(300);
+	shot("z8", PLAY_W, 0);
 
 	check("r.m3u opened (MV_EV_OPEN)", mv_app_open("/disk/Programs/Play.mvx", "/disk/Snd/r.m3u") >= 0, 1);
 	check("  Проигрыватель — r.m3u (1 из 3)", titled("Проигрыватель — r.m3u (1 из 3)"), 1);

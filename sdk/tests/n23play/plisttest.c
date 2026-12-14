@@ -121,6 +121,20 @@ int main(void)
 	num("not a module", pl_module(m, sizeof m, b, sizeof b), 0);
 	num("URL http", pl_is_url("HTTP://x"), 1);
 	num("URL ftp", pl_is_url("ftp://x"), 0);
+	{                                   /* Н2.4: an Ogg's length: Vorbis 44.1 kHz, Opus (48 kHz less the pre-skip) */
+		static uint8_t hd[64], tl[64];
+		memcpy(hd, "OggS", 4); memcpy(hd + 28, "\x01vorbis", 7);
+		hd[28 + 12] = 0x44; hd[28 + 13] = 0xAC;           /* 44100 */
+		memcpy(tl + 2, "OggS", 4); tl[2 + 6] = 0x10; tl[2 + 7] = 0x27;   /* 10000 */
+		memcpy(tl + 30, "OggS", 4); tl[30 + 6] = 0x40; tl[30 + 7] = 0x6A; tl[30 + 8] = 0x0D;   /* 879168: 19.9 s */
+		num("Ogg Vorbis: the last page's granule", (long)pl_ogg_ms(hd, sizeof hd, tl, sizeof tl), 19935);
+		memset(tl + 30 + 6, 0xFF, 8);
+		num("  a last granule of -1: the page before", (long)pl_ogg_ms(hd, sizeof hd, tl, sizeof tl), 226);
+		memset(hd, 0, sizeof hd); memcpy(hd, "OggS", 4); memcpy(hd + 28, "OpusHead", 8); hd[28 + 10] = 0x38; hd[28 + 11] = 0x01;   /* 312 */
+		memset(tl, 0, sizeof tl); memcpy(tl + 10, "OggS", 4); tl[10 + 6] = 0x38; tl[10 + 7] = 0x01; tl[10 + 8] = 0x0F;   /* 983352 */
+		num("Ogg Opus: less the pre-skip", (long)pl_ogg_ms(hd, sizeof hd, tl, sizeof tl), 20480);
+		num("not an Ogg", (long)pl_ogg_ms(tl, sizeof tl, tl, sizeof tl), 0);
+	}
 	printf("PLIST %d WRONG\n", wrong);
 	return wrong != 0;
 }
