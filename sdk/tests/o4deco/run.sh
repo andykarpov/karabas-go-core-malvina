@@ -45,7 +45,7 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	if passes "$T/m.mvx"; then echo "o4deco: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
-mutant "the content a row higher"               wm/wm.c 's/w->oy = n->flags \& MV_WIN_DECOR ? 1 + DECO_TB : 0;/w->oy = n->flags \& MV_WIN_DECOR ? DECO_TB : 0;/'
+mutant "the content a row higher"               wm/wm.c 's/w->oy = fl \& MV_WIN_DECOR ? 1 + DECO_TB : 0;/w->oy = fl \& MV_WIN_DECOR ? DECO_TB : 0;/'
 mutant "the view not at the content"            gfx/gfx.c 's/v->vram = s->vram + (uint32_t)y \* s->stride/v->vram = s->vram + (uint32_t)(y - 1) * s->stride/'
 mutant "the view's record never freed"          wm/wm.c 's/if (w->view \&\& w->view != w->surf) free_later(w->view);/(void)0;/'
 mutant "the old focus' bar not repainted"       wm/wm.c 's/if (old >= 0 \&\& wins\[old\].owner) deco_paint(old);/(void)0;/'

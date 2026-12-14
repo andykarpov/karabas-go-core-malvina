@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n15net n16cmd n16irc o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n15net n16cmd n16irc o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
 CHECK_J ?= 1
 check: all $(EMU)
@@ -1760,6 +1760,17 @@ $(O4)/n23play.mvx: $(N23S)/playmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ)
 n23play: $(O4)/n23play.mvx $(O4)/play.mvx $(O4)/font.img $(EMU) $(PLAYAPP)/ru.cat $(PLAYAPP)/plist.c $(PLAYAPP)/plist.h $(N23S)/run.sh $(N23S)/plisttest.c $(N23S)/mkfiles.py $(N23S)/n23check.py $(O7DS)/mkmod.py $(wildcard $(N23S)/ref/*)
 	@$(N23S)/run.sh $(O4) $(EMU) $(O4)/n23play.mvx $(O4)/play.mvx "$(MAKE) -s -C $(CURDIR) play-mut" $(O4)/font.img
 .PHONY: n23play
+# Н3.0 n30full: full screen windows (tests/n30full; OS-API 80)
+N30F    := tests/n30full
+$(O4)/n30full.mvx: $(N30F)/fullmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h os/wm/frame.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/fullmain.o $(N30F)/fullmain.c
+	$(LD) $(LDFLAGS) -o $(O4)/n30full.elf $(KOBJ) $(O4)/fullmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/n30full.elf $@ --cross $(CROSS) >/dev/null
+n30full: $(O4)/n30full.mvx $(O4)/font.img $(EMU) $(N30F)/fullcheck.py $(N30F)/run.sh os/wm/menu.h
+	@$(N30F)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/fullmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: n30full
 .PHONY: o7play
 # Б2.1 b2load: the sound under load measured (tests/b2load; a table) and its bounds (Б2.2)
 B2LS    := tests/b2load

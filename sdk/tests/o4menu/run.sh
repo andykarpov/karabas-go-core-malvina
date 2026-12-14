@@ -47,7 +47,7 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 }
 mutant "a grab left after a context menu"     wm/wm.c 's/grab = -1;                      \/\* the menu has the mouse now/(void)0; \/*/'
 mutant "the held button not released"          wm/wm.c 's/if (grab >= 0 \&\& alive_win(grab))      \/\* the buttons held/if (0)      \/* the buttons held/'
-mutant "F10 during a drag"                     wm/wm.c 's/desk_on \&\& bar_tn \&\& drag < 0 \&\& rsz < 0 \&\&/desk_on \&\& bar_tn \&\&/'
+mutant "F10 during a drag"                     wm/wm.c 's/desk_on \&\& bar_tn \&\& drag < 0 \&\& rsz < 0$/desk_on \&\& bar_tn/'
 mutant "the menu not on layer 0"               wm/wm.c 's/^\tif (msurf) {                    \/\* О4.7/\tif (0) { \/* О4.7/'
 mutant "the menu without its shadow"           wm/wm.c 's/(mshadow ? WIN_SHADOW : 0)/0/'
 mutant "a disabled item chosen"                wm/wm.c 's/return k == -2 || (k >= 0 \&\& !(mm->it\[k\].flags \& (MV_MENU_SEP | MV_MENU_OFF)));/return k == -2 || (k >= 0 \&\& !(mm->it[k].flags \& MV_MENU_SEP));/'

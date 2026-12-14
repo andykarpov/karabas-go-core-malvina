@@ -168,15 +168,15 @@ int32_t k_init_task(void *arg)
 	mv_sleep_us(400000);
 	check_s("keys: Up Home Del F1 Ctrl+A Esc BS Tab Enter Ctrl+] Ctrl+\\ Ctrl+[", joined(slurp("/disk/keys.txt")),
 	        "[1b 5b 41 1b 5b 48 1b 5b 33 7e 1b 4f 50 01 1b 7f 09 0d 1d 1c 1b]");
-	emu("EMU KEYS 62 62u 67 67u 68 68u\n");          /* О9.1: F5 F10 F11 */
+	emu("EMU KEYS 62 62u 67 67u 69 69u\n");          /* О9.1: F5 F10 F12 (F11 is wm's: full screen, OS-API 80) */
 	mv_sleep_us(100000);
 	emu("EMU KEYS 225 65 65u 225u 224 60 60u 224u\n");   /* Shift+F8, Ctrl+F3 */
 	mv_sleep_us(100000);
 	emu("EMU KEYS 226 80 80u 226u 225 43 43u 225u 226 27 27u 226u\n");   /* Alt+Left, Shift+Tab, Alt+X */
 	emu("EMU KEYS 224 30 30u 224u\n");   /* О9.4: Ctrl+1 */
 	mv_sleep_us(400000);
-	check_s("keys: F5 F10 F11 Shift+F8 Ctrl+F3 Alt+Left Shift+Tab Alt+X Ctrl+1 (as xterm)", joined(slurp("/disk/keys.txt")),
-	        "[1b 5b 31 35 7e 1b 5b 32 31 7e 1b 5b 32 33 7e 1b 5b 31 39 3b 32 7e 1b 5b 31 3b 35 52 1b 5b 31 3b 33 44 1b 5b 5a 1b 78 1b 5b 32 37 3b 35 3b 34 39 7e]");
+	check_s("keys: F5 F10 F12 Shift+F8 Ctrl+F3 Alt+Left Shift+Tab Alt+X Ctrl+1 (as xterm)", joined(slurp("/disk/keys.txt")),
+	        "[1b 5b 31 35 7e 1b 5b 32 31 7e 1b 5b 32 34 7e 1b 5b 31 39 3b 32 7e 1b 5b 31 3b 35 52 1b 5b 31 3b 33 44 1b 5b 5a 1b 78 1b 5b 32 37 3b 35 3b 34 39 7e]");
 	emu("EMU KEYS 224 6 6u 224u\n");        /* Ctrl+C */
 	mv_sleep_us(300000);
 	check_s("Ctrl+C: MV_SIG_BREAK to the program", slurp("/disk/keys.txt"), "[INT]");

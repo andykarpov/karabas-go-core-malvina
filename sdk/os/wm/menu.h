@@ -9,6 +9,7 @@
 #define MENU_ACC 0xFF3C5A8Cu
 #define MENU_ACC_L 0xFF5474AAu
 #define MENU_BACK 0xFF5A606Au
+#define HINT_BG 0xFF30343Cu        /* Н3.0: the full screen's hint (sketch n3-audius.png E) */
 #define MENU_TIP 0xFFFAFADCu
 #define MENU_TIP_TEXT 0xFF1E2228u
 static const uint8_t menu_mark[3][16 * 8] = {

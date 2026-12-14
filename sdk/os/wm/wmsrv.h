@@ -12,6 +12,7 @@ enum {
 	WM_ALPHA, WM_PALETTE, WM_SCREEN, WM_QUIT, WM_CURSOR, WM_CURSOR_IMG, WM_SPR_GET, WM_SPR_FREE, WM_SPR_SET,
 	WM_DESK, WM_MENU, WM_MENU_STATE, WM_POPUP, WM_CLIP_PUT, WM_CLIP_GET, WM_OPENS, WM_APP_OPEN, WM_BOOT,
 	WM_GRAB, WM_WIN_AT,             /* Б1.7 (OS-API 73) */
+	WM_FULL,                        /* Н3.0 (OS-API 80) */
 };
 struct wm_req {
 	struct mv_msg m;                /* type = WM_* */
