@@ -281,7 +281,7 @@ static void a_regs(void)                 /* audio_regs(): the state registers 10
 	w32(0x18, A.have ? (uint32_t)A.rate : 0);
 	w32(0x1C, A.played);
 	w32(0x20, A.have ? A.total : 0);
-	w32(0x24, a_used());
+	w32(0x24, A.radio && !A.file && A.state == AS_PLAY ? 36864 : a_used());   /* the radio: 3/4 of its 48 KB (no bytes here) */
 	Z.r[0x28] = (uint8_t)(A.underruns > 0xFFFF ? 0xFF : A.underruns); Z.r[0x29] = (uint8_t)((A.underruns > 0xFFFF ? 0xFFFF : A.underruns) >> 8);
 	Z.r[0x2A] = A.err;
 	Z.r[0x2B] = (uint8_t)(A.have ? A.bits : 0);
@@ -535,8 +535,14 @@ static void command(int c)
 		break;
 	}
 	case 0x9B:
-		for (int i = 0; i < 16; i++) Z.r[0x10 + i] = level(A.peak_l < A.peak_r ? A.peak_l : A.peak_r);
-		Z.r[0x20] = level(A.peak_l); Z.r[0x21] = level(A.peak_r);
+		if ((A.state == AS_PLAY && !A.paused && A.have && A.fmt != 1) || T.playing) {   /* no samples of its own (the
+			 * compressed, the radio, the tracker): a fixed shape while it plays, the frames of tests the same each run */
+			for (int i = 0; i < 16; i++) Z.r[0x10 + i] = (uint8_t)(116 - i * 3 - (i & 1) * 5);
+			Z.r[0x20] = 117; Z.r[0x21] = 113;
+		} else {
+			for (int i = 0; i < 16; i++) Z.r[0x10 + i] = level(A.peak_l < A.peak_r ? A.peak_l : A.peak_r);
+			Z.r[0x20] = level(A.peak_l); Z.r[0x21] = level(A.peak_r);
+		}
 		Z.r[0x22] = (uint8_t)A.vis_on; Z.r[0x23] = ++A.vis_seq;
 		A.vis_on = 1; A.peak_l = A.peak_r = 0;
 		status(ST_READY);

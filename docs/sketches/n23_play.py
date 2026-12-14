@@ -21,16 +21,7 @@ BANDS = [0.55, 0.78, 0.9, 0.82, 0.7, 0.66, 0.6, 0.52, 0.47, 0.4, 0.36, 0.3, 0.24
 
 def icon(kind):
     """the window's icon: the note tile, its colour by the source (a file through ZiFi32: green; the radio: red)"""
-    col = {'esp': (60, 160, 120), 'radio': (210, 80, 70), 'mod': (150, 100, 200)}[kind]
-    im = M.note_icon(48, 'wav')
-    px = im.load()
-    for y in range(48):
-        for x in range(48):
-            r, g, b, a = px[x, y]
-            if a and (r, g, b) != (255, 255, 255) and r + g + b > 120:
-                k = (r + g + b) / (70 + 140 + 220)
-                px[x, y] = (int(col[0] * k), int(col[1] * k), int(col[2] * k), a)
-    return im
+    return M.note_icon(48, kind)
 
 
 def badge(b, x, y, s, col=(60, 150, 110)):
@@ -180,8 +171,7 @@ def cell_none():
     TK.label(b, cx + 78, cy + 52, 'MP3 · 7,2 МБ', DIM)
     TK.rect(b, cx + 16, cy + 76, cw - 32, 50, (252, 244, 230))
     TK.frame(b, cx + 16, cy + 76, cw - 32, 50, (230, 190, 120), cut=False)
-    FR.put(b, TK.mark('disc', (230, 160, 40), 16), cx + 26, cy + 84)
-    TK.label(b, cx + 30, cy + 97, '!', WHITE, B)
+    FR.put(b, M.warn_icon(), cx + 26, cy + 84)
     TK.label(b, cx + 52, cy + 96, 'MP3 играет модуль ZiFi32 — его нет.', TXT, B)
     TK.label(b, cx + 52, cy + 116, 'Без него: WAV, MOD, MIDI.', DIM)
     yy = cy + 140

@@ -55,5 +55,81 @@
 30 Справка
 # About
 31 О программе
-# WAV, MOD, MIDI files
-32 Файлы WAV, MOD, MIDI
+# 40 Hz
+40 40 Гц
+# 16 kHz
+41 16 кГц
+# on the air
+42 в эфире
+# kbit/s
+43 кбит/с
+# buffer
+44 буфер
+# The radio
+45 Радио
+# ZiFi32 does not play the IT format
+46 Формат IT ZiFi32 не играет
+# Its tracker plays XM, S3M, MOD.
+47 Его трекер играет XM, S3M, MOD.
+# %s is played by the ZiFi32 module: there is none.
+48 %s играет модуль ZiFi32 — его нет.
+# This file
+49 Этот файл
+# Without it: WAV, MOD, MIDI.
+50 Без него: WAV, MOD, MIDI.
+# No network
+51 Нет сети
+# Wi-Fi: in «Settings».
+52 Wi-Fi — в «Настройках».
+# The ZiFi32's sound is busy
+53 Звук ZiFi32 занят
+# Another program plays through it.
+54 Через него играет другая программа.
+# The stream broke off
+55 Поток оборвался
+# The address does not answer, or the network is gone.
+56 Адрес не отвечает или пропала сеть.
+# The file could not be decoded
+57 Не удалось разобрать файл
+# Not the format of its name, or damaged.
+58 Формат не тот, что в имени, или файл испорчен.
+# ZiFi32 restarted
+59 ZiFi32 перезапустился
+# Press Play to play again.
+60 Нажмите «Играть», чтобы начать снова.
+# Not enough memory in ZiFi32
+61 Не хватает памяти ZiFi32
+# of
+62 из
+# Connecting…
+63 Подключение…
+# Now:
+64 Сейчас:
+# ZiFi32 tracker
+65 трекер ZiFi32
+# MB
+66 МБ
+# KB
+67 КБ
+# Name
+68 Название
+# Where
+69 Адрес
+# WAV, MOD, MIDI; with ZiFi32 MP3, OGG, FLAC,
+70 WAV, MOD, MIDI; с ZiFi32 — MP3, OGG, FLAC,
+# AAC, XM, S3M, the radio
+71 AAC, XM, S3M, радио
+# Open address
+72 Открыть адрес
+# The address of a sound, a radio or a list (http, https, M3U, PLS):
+73 Адрес звука, радио или списка (http, https, M3U, PLS):
+# Recent:
+74 Недавние:
+# Cancel
+75 Отмена
+# Open
+76 Открыть
+# An address starts with http:// or https:// and has no spaces.
+77 Адрес начинается с http:// или https:// и без пробелов.
+# Open address…
+78 Открыть адрес…
