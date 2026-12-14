@@ -2019,8 +2019,8 @@ int32_t mv_net_fetch(const char *url, struct mv_net_fetch *f)
 	s->state = K_SK_CONNECTING;
 	__mv_net_kick();
 	for (;;) {
-		if (s->state != K_SK_CONNECTING) {
-			int32_t r = s->state == K_SK_OPEN ? 0 : s->err ? s->err : MV_EIO;
+		if (s->state != K_SK_CONNECTING) {   /* DOWN with no error: all of it came before the caller ran (Н3.3) */
+			int32_t r = s->state == K_SK_OPEN || (s->state == K_SK_DOWN && !s->err) ? 0 : s->err ? s->err : MV_EIO;
 			uint32_t len = s->total;
 			mv_permit();
 			if (r) { mv_close(fd); return r; }

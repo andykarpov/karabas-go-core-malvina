@@ -61,6 +61,7 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it, $4 = mod
 	n=$((n + 1))
 }
 mutant "the URL's padding not sent"              net/net.c 's/for (uint32_t i = n; i \& 3; i++) zx(0);/(void)0;/'
+mutant "a fetch ended before its caller ran: MV_EIO" net/net.c 's/s->state == K_SK_OPEN || (s->state == K_SK_DOWN \&\& !s->err) ? 0/s->state == K_SK_OPEN ? 0/'
 mutant "a short stream taken as whole"           net/net.c 's/k->total != MV_NET_FETCH_UNKNOWN \&\& k->got < k->total ? MV_ECONNRESET : 0/0/'
 mutant "read past the ring"                      net/net.c 's/room >= 512) { z_cmd(Z_READ/room) { z_cmd(Z_READ/'
 mutant "a restart not seen"                      net/net.c 's/if (s == 0x7E \&\& Z.op != Z_VER \&\& Z.op != Z_CHECK) { z_restarted(); return; }/(void)0;/' restart
