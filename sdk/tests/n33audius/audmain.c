@@ -1,0 +1,177 @@
+/* Н3.3 n33audius: Audius.mvx (sketch n3-audius.png) in the emulator, its ZiFi32 dialling srv.py on the PC (the API
+ * base by AUDIUS_API from /disk/api.txt), on the fonts' disk in Russian. The mode in /disk/mode.txt:
+ * - "main" (--zifi --zifi-state 1): a1 the popular of the week (the covers in); F10 →: m1 «Вид», →: m2
+ *   «Воспроизведение», → Enter: h1 «Об Audius»; ↓ ↓ Enter: the 3rd played, f2 «Подключение…», a2 (the bar, the ▶ row);
+ *   T: f1 the month's list loading; T T; F2, "lumen" Enter: b1 found; F3: c1 the genres; ↓ Enter: c2 the genre's list; Esc; F1, A: d1 the
+ *   artist's tracks; F11: e1 full screen; F11; Space: paused; Ctrl+W.
+ * - "nonet" (--zifi --zifi-state 2: not joined): g1 «Нет сети»; "none" (no ZiFi32): g2 «Нет ZiFi32».
+ * Shots: the whole screen (EMU SHOTS), AUDSHOT lines with the window's place. */
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+#include "exec.h"
+#include "dos.h"
+#include "gfx.h"
+#include "wm.h"
+#include "snd.h"
+#include "net.h"
+#include "wmsrv.h"
+#include "../kernel/kernel.h"
+#include "mv/hw.h"
+
+void __mv_kdebug(const char *s);
+int32_t __mv_fs_start(void);
+mv_err_t __mv_fs_quit(void);
+int32_t __mv_snd_start(void);
+mv_err_t __mv_snd_quit(void);
+int32_t __mv_net_start(void);
+mv_err_t __mv_net_quit(void);
+int __mv_alive(mv_tid_t id);
+extern int32_t __mv_wm_pointer[2];
+extern int __mv_wm_no_cursor;
+extern hw_win_t __mv_wm_hw[8];
+int __mv_wm_titled(const char *t);
+static int bad;
+static void say(const char *f, ...)
+{
+	char b[400];
+	va_list ap;
+	va_start(ap, f);
+	vsnprintf(b, sizeof b, f, ap);
+	va_end(ap);
+	__mv_kdebug(b);
+}
+static void check(const char *what, long got, long want)
+{
+	say("%-72s %10ld %10ld  %s\n", what, got, want, got == want ? "ok" : "WRONG");
+	if (got != want) bad++;
+}
+static void quiet(int ms) { mv_sleep_us((uint32_t)ms * 1000); }
+static void point(int x, int y)
+{
+	say("EMU MOUSE %d %d 0 0\n", x - (int)__mv_wm_pointer[0], y - (int)__mv_wm_pointer[1]);
+	for (int k = 0; k < 500 && (__mv_wm_pointer[0] != x || __mv_wm_pointer[1] != y); k++) quiet(1);
+	quiet(40);
+}
+static void key(int k, int mod)         /* a HID key, with a modifier (224 Ctrl, 225 Shift) or 0 */
+{
+	if (mod) say("EMU KEYS %d %d %du %du\n", mod, k, k, mod);
+	else say("EMU KEYS %d %du\n", k, k);
+	quiet(150);
+}
+static void type(const char *t)
+{
+	for (; *t; t++) {
+		char c = *t;
+		if (c >= 'a' && c <= 'z') key(c - 'a' + 4, 0);
+		else if (c == '\n') key(40, 0);
+	}
+}
+static int titled(const char *t, int ms)
+{
+	for (int k = 0; k < ms / 10; k++) { if (__mv_wm_titled(t)) return 1; quiet(10); }
+	return 0;
+}
+static void shot(const char *name, int wait_ms)
+{
+	point(799, 599);
+	quiet(wait_ms);
+	say("AUDSHOT %s\n", name);
+	say("EMU SHOTS 1 %s\n", name);
+	quiet(300);
+}
+static int read_file(const char *p, char *b, int n)
+{
+	int32_t fd = mv_open(p, MV_O_RDONLY, 0), r = 0;
+	if (fd >= 0) { r = mv_read(fd, b, (uint32_t)n - 1); mv_close(fd); }
+	b[r > 0 ? r : 0] = 0;
+	for (char *c = b; *c; c++) if (*c == '\n') *c = 0;
+	return fd >= 0;
+}
+
+int32_t k_init_task(void *arg)
+{
+	(void)arg;
+	char mode[16], port[16], env[80];
+	check("the fs task starts", __mv_fs_start(), 0);
+	read_file("/disk/mode.txt", mode, sizeof mode);
+	read_file("/disk/api.txt", port, sizeof port);
+	int z = strcmp(mode, "none") != 0, main_ = !strcmp(mode, "main");
+	check("the snd task starts", __mv_snd_start(), 0);
+	check("the net task starts", __mv_net_start(), 0);
+	__mv_wm_no_cursor = 1;
+	check("the wm task starts", __mv_wm_start(), 0);
+	quiet(40);
+	mv_font_open(0, 13, 0); mv_font_open(0, 13, MV_FONT_BOLD); mv_font_open(0, 12, 0);
+	mv_font_open(0, 15, MV_FONT_BOLD); mv_font_open(0, 14, MV_FONT_BOLD);
+	check("the desktop on", __mv_wm_desktop(1), 0);
+	quiet(100);
+	if (main_) {
+		struct mv_net_status ns = { .size = sizeof ns };
+		int up = 0;
+		for (int k = 0; k < 2000 && !up; k++) { up = mv_net_status(&ns) == 0 && (ns.joined >> MV_NET_ESP32 & 1); if (!up) quiet(10); }
+		check("ZiFi32 found, joined", up, 1);
+	} else if (z) quiet(1500);
+	snprintf(env, sizeof env, "AUDIUS_API=http://127.0.0.1:%s/v1", port);
+	const char *av[] = { "Audius.mvx", 0 }, *ev[] = { env, 0 };
+	struct mv_exec x = { sizeof x, "/disk/Programs/Audius.mvx", av, ev, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+	mv_tid_t app = mv_exec(&x);
+	check("Audius.mvx: «Audius — Популярное»", titled("Audius — Популярное", 3000), 1);
+	if (!main_) {
+		shot(z ? "g1" : "g2", 2500);
+		goto close;
+	}
+	shot("a1", 5000);                       /* the list and its covers */
+	key(67, 0); key(79, 0);                 /* F10, →: «Вид» */
+	shot("m1", 300);
+	key(79, 0);                             /* →: «Воспроизведение» */
+	shot("m2", 300);
+	key(79, 0); key(40, 0);                 /* →: «Справка», Enter: «Об Audius» */
+	check("Справка → «Об Audius»", titled("Об Audius", 2000), 1);
+	shot("h1", 300);
+	key(41, 0);
+	key(81, 0); key(81, 0); key(40, 0);     /* ↓ ↓ Enter */
+	shot("f2", 150);                        /* «Подключение…» */
+	shot("a2", 3000);
+	key(23, 0);                             /* T: the month */
+	shot("f1", 60);                        /* «Загрузка списка…» */
+	quiet(300); key(23, 0);                 /* all time (the same key twice at once would be one) */
+	quiet(300); key(23, 0);                 /* the week again */
+	quiet(3000);
+	key(59, 0);                             /* F2 */
+	check("F2: «Audius — Поиск»", titled("Audius — Поиск", 2000), 1);
+	type("lumen\n");
+	shot("b1", 6000);
+	key(60, 0);                             /* F3 */
+	check("F3: «Audius — Жанры»", titled("Audius — Жанры", 2000), 1);
+	key(81, 0);
+	shot("c1", 500);
+	key(40, 0);                             /* Enter: Электроника */
+	check("Enter: «Audius — Электроника»", titled("Audius — Электроника", 2000), 1);
+	shot("c2", 6000);
+	key(41, 0);                             /* Esc: the grid */
+	check("Esc: «Audius — Жанры»", titled("Audius — Жанры", 2000), 1);
+	key(58, 0);                             /* F1 */
+	check("F1: «Audius — Популярное»", titled("Audius — Популярное", 2000), 1);
+	key(81, 0); key(81, 0);                 /* ↓ ↓: the 3rd */
+	key(4, 0);                              /* A: the selected row's artist */
+	check("A: «Audius — Тихая гавань»", titled("Audius — Тихая гавань", 2000), 1);
+	shot("d1", 6000);
+	key(41, 0);
+	key(68, 0);                             /* F11 */
+	shot("e1", 8000);
+	key(68, 0);
+	key(44, 0);                             /* Space: paused */
+	shot("a3", 1500);
+close:
+	key(26, 224);                           /* Ctrl+W */
+	for (int k = 0; k < 300 && __mv_alive(app); k++) quiet(10);
+	check("Ctrl+W: the program ended", __mv_alive(app), 0);
+	__mv_wm_quit(0);
+	check("snd ends", __mv_snd_quit(), 0);
+	check("net ends", __mv_net_quit(), 0);
+	say("N33AUDIUS END %d WRONG\n", bad);
+	__mv_fs_quit();
+	quiet(60);
+	return bad;
+}

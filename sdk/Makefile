@@ -781,7 +781,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/LiberationSans-13.mvf $(O4)/badfonts
@@ -1539,6 +1539,24 @@ view-mut:
 	$(O2LD) -o $(VIEW_OUT).elf $(OP)/crt0.o $(VIEW_OUT).d/view.o $(VIEW_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
 	python3 tools/mkmvx2.py $(VIEW_OUT).elf $(VIEW_OUT).mvx --name View --opens "png bmp jpg jpeg:open" --gui --icon $(VIEWAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: view-mut
+# Н3.3 Audius.mvx: «Audius» (apps/audius; aucore.c, aujson.c: the core, built on the PC too: n32audius; the approved
+# sketch docs/sketches/n3-audius.png; aicons.h, icon.png: docs/sketches/n3_audius.py --icons, committed); audius-mut:
+# from AUDIUS_SRC into AUDIUS_OUT.mvx
+AUAPP   := apps/audius
+AUDIUS_SRC ?= $(AUAPP)/audius.c
+AUDIUS_OUT ?= $(O4)/audius
+$(O4)/audius.mvx: $(AUAPP)/audius.c $(AUAPP)/aucore.c $(AUAPP)/aucore.h $(AUAPP)/aujson.c $(AUAPP)/aujson.h $(AUAPP)/aicons.h $(AUAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s audius-mut AUDIUS_SRC=$(AUAPP)/audius.c AUDIUS_OUT=$(O4)/audius
+audius-mut:
+	@mkdir -p $(AUDIUS_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(AUAPP) -c -o $(AUDIUS_OUT).d/audius.o $(AUDIUS_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(AUAPP) -c -o $(AUDIUS_OUT).d/aucore.o $(AUAPP)/aucore.c
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(AUAPP) -c -o $(AUDIUS_OUT).d/aujson.o $(AUAPP)/aujson.c
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(AUDIUS_OUT).d/mvx2info.o os/exec/mvx2info.c
+	$(O2LD) -o $(AUDIUS_OUT).elf $(OP)/crt0.o $(AUDIUS_OUT).d/audius.o $(AUDIUS_OUT).d/aucore.o $(AUDIUS_OUT).d/aujson.o $(AUDIUS_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(AUDIUS_OUT).elf $(AUDIUS_OUT).mvx --name Audius --gui --icon $(AUAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+.PHONY: audius-mut
+
 # О7.4 Play.mvx: «Проигрыватель» (apps/play; picons.h, icon.png: docs/sketches/o7_media.py --icons, committed; MOD by
 # third_party/micromod-20260303); play-mut: from PLAY_SRC into PLAY_OUT.mvx
 PLAYAPP := apps/play
@@ -1738,6 +1756,18 @@ $(O4)/o7view.mvx: $(O7VS)/viewmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) 
 o7view: $(O4)/o7view.mvx $(O4)/view.mvx $(O4)/font.img $(EMU) $(VIEWAPP)/ru.cat $(O7VS)/viewcheck.py $(O7VS)/run.sh tests/o7img/imgcheck.py tests/o7img/tjref.c
 	@$(O7VS)/run.sh $(O4) $(EMU) $(O4)/o7view.mvx $(O4)/view.mvx "$(MAKE) -s -C $(CURDIR) view-mut"
 .PHONY: o7view
+# Н3.3 n33audius: Audius.mvx in the emulator against a made-up Audius API (tests/n33audius/srv.py)
+N33S    := tests/n33audius
+$(O4)/n33audius.mvx: $(N33S)/audmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/snd.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/n33main.o $(N33S)/audmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/n33blobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/n33audius.elf $(KOBJ) $(O4)/n33main.o $(O4)/n33blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/n33audius.elf $@ --cross $(CROSS) >/dev/null
+n33audius: $(O4)/n33audius.mvx $(O4)/audius.mvx $(O4)/font.img $(EMU) $(AUAPP)/ru.cat $(N33S)/run.sh $(N33S)/srv.py
+	@$(N33S)/run.sh $(O4) $(EMU) $(O4)/n33audius.mvx $(O4)/audius.mvx $(O4)/font.img
+.PHONY: n33audius
+
 # О7.4 o7play: Play.mvx (tests/o7play)
 O7PS    := tests/o7play
 $(O4)/o7play.mvx: $(O7PS)/playmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/snd.h os/wm/wmsrv.h ld/mvx.ld
@@ -1773,7 +1803,6 @@ n30full: $(O4)/n30full.mvx $(O4)/font.img $(EMU) $(N30F)/fullcheck.py $(N30F)/ru
 .PHONY: n30full
 # Н3.2 n32audius: the Audius client's core on the PC (tests/n32audius: made-up answers, the requests, hosts, cache)
 N32S    := tests/n32audius
-AUAPP   := apps/audius
 n32audius: $(AUAPP)/aucore.c $(AUAPP)/aucore.h $(AUAPP)/aujson.c $(AUAPP)/aujson.h $(N32S)/auhost.c $(N32S)/mkjson.py $(N32S)/run.sh $(N32S)/mutants.sh
 	@$(N32S)/run.sh $(CC) "$(OSCFLAGS)"
 .PHONY: n32audius
@@ -1976,7 +2005,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck
