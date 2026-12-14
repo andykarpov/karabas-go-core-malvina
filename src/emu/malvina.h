@@ -35,6 +35,15 @@ typedef struct {
 	uint8_t vol_q;                      /* VOL of the frame being made */
 	uint8_t psnap;                      /* the voices' pause bits at its start (VGO: one frame for all) */
 	int32_t acc_l, acc_r;               /* its sum so far */
+	/* the ESP32's I2S (Н2.1): the last two frames, ph (+116 a 25 MHz clock, saturating), ESP bit 0, ticks since a frame;
+	 * eq_*: latched at the frame's start */
+	int16_t esp_pl, esp_pr, esp_cl, esp_cr;
+	uint16_t esp_ph;
+	uint8_t esp_on, esp_quiet;
+	uint8_t eq_on;
+	int16_t eq_pl, eq_pr;
+	int32_t eq_dl, eq_dr;
+	uint16_t eq_ph;
 	const uint8_t *mem;                 /* the SRAM the voices read (big-endian); 0: voices silent */
 	uint32_t mem_size;
 } snd_t;
@@ -96,6 +105,7 @@ typedef struct {
 	/* SND, MIDI, RTC */
 	snd_t snd;
 	uint64_t snd_pos, wav_frames;
+	uint64_t esp_pos;                   /* the ESP32's I2S frames (44.1 kHz from time 0) handed to the SND */
 	FILE *wav, *midi_out;
 	uint8_t midi_fifo[16];
 	int midi_head, midi_count;
@@ -152,6 +162,10 @@ void input_mouse(int dx, int dy, int buttons, int wheel);
 void snd_model_reset(snd_t *s);
 void snd_push(snd_t *s, uint32_t frame);
 void snd_ctrl(snd_t *s, uint16_t v);
+void snd_esp_write(snd_t *s, uint16_t v);
+uint16_t snd_esp_read(const snd_t *s);
+void snd_esp_frame(snd_t *s, int16_t l, int16_t r);   /* an I2S frame taken */
+void snd_esp_clocks(snd_t *s, uint32_t n);            /* n clocks of 25 MHz without one */
 uint32_t snd_frame(snd_t *s, int *irq);
 void snd_frame_begin(snd_t *s, int *irq);
 void snd_frame_voice(snd_t *s, int v, int *irq);
@@ -164,6 +178,8 @@ void snd_vgo(snd_t *s, uint16_t bits);
 void snd_open_wav(const char *path);
 void snd_close(void);
 void snd_update(void);
+/* the ESP32's I2S (Н2.1): the next 44.1 kHz frame; 0 = no ESP32 sound on the pins (no frame) */
+extern int (*snd_esp_src)(int16_t *l, int16_t *r);
 extern void (*snd_sink)(uint32_t lr);   /* the window's audio (win.c): every 48 kHz frame, L << 16 | R */
 void midi_write(uint8_t b);
 void rtc_init(void);

@@ -148,7 +148,8 @@ def note_icon(n, kind):
     im = Image.new('RGBA', (n * S, n * S), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     P = lambda *v: [c * S * n / 32 for c in v]
-    col = {'wav': (70, 140, 220), 'mod': (150, 100, 200), 'mid': (230, 140, 60)}[kind]
+    col = {'wav': (70, 140, 220), 'mod': (150, 100, 200), 'mid': (230, 140, 60),
+           'esp': (60, 160, 120), 'radio': (210, 80, 70)}[kind]   # Н2.3 (n23-play.png): through ZiFi32, the radio
     d.rounded_rectangle(P(2, 2, 30, 30), radius=6 * S * n / 32, fill=col + (255,), outline=(20, 24, 30, 255), width=int(S * n / 32))
     wc = (255, 255, 255, 255)
     d.ellipse(P(8, 19, 15, 25), fill=wc)
@@ -157,6 +158,17 @@ def note_icon(n, kind):
     d.rectangle(P(23.3, 6, 25, 20), fill=wc)
     d.polygon(P(13.3, 8, 25, 6, 25, 10, 13.3, 12), fill=wc)
     return im.resize((n, n), Image.LANCZOS)
+
+
+def warn_icon():
+    """Н2.3: the message's mark (n23-play.png F): an orange disc with '!'"""
+    S = 8
+    im = Image.new('RGBA', (16 * S, 16 * S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse((0, 0, 16 * S - 1, 16 * S - 1), fill=(230, 160, 40, 255))
+    d.rounded_rectangle((7 * S, 3 * S, 9 * S, 10 * S), radius=S, fill=(255, 255, 255, 255))
+    d.ellipse((7 * S, 11 * S, 9 * S, 13 * S), fill=(255, 255, 255, 255))
+    return im.resize((16, 16), Image.LANCZOS)
 
 
 def picture(w, h):
@@ -298,8 +310,9 @@ def emit_icons(path):
         for r in range(n):
             out.append('\t' + ', '.join('0x%04X' % int(x) for x in v[r]) + ',')
         out.append('};')
-    for k in ('wav', 'mod', 'mid'):
+    for k in ('wav', 'mod', 'mid', 'esp', 'radio'):
         emit('picon48_' + k, O.DS.to4444(note_icon(48, k)), 48)
+    emit('pglyph_warn', O.DS.to4444(warn_icon()), 16)   # Н2.3 (n23-play.png F): the message's mark
     for k in ('spk', 'spk0'):
         emit('pglyph_' + k, O.DS.to4444(glyph(k, (60, 66, 74))), 16)
     open(path, 'w').write('\n'.join(out) + '\n')

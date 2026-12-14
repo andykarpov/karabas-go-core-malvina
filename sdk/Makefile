@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n15net n16cmd n16irc o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n15net n16cmd n16irc o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
 CHECK_J ?= 1
 check: all $(EMU)
@@ -1194,6 +1194,24 @@ n1zifi: $(N1Z)/n1zifi.mvx $(N1Z)/disk.img $(EMU) $(N1ZS)/run.sh $(N1ZS)/servers.
 	@$(N1ZS)/run.sh $(N1Z) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(N1Z)/zifimain.o $(N1Z)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: n1zifi
+
+# Н2.2 n2play: the ZiFi32's sound of the net task (mv_net_play ...) against the emulator's ZiFi32 (its player, tracker,
+# radio) and the HTTP server of n1zifi
+N2P := $(ROOT)/build/n2play
+N2PS := tests/n2play
+$(N2P)/disk.img: $(N2PS)/mkimg.sh $(N2PS)/mkfiles.py
+	@mkdir -p $(N2P)
+	@$(N2PS)/mkimg.sh $@
+$(N2P)/n2play.mvx: $(N2PS)/playmain.c $(O3S)/blobs.S $(O3)/pack.pak $(KOBJ) $(KHDR) $(DOSHDR) $(KB)/net.h os/exec/sock.h ld/mvx.ld
+	@mkdir -p $(N2P)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(N2P)/playmain.o $(N2PS)/playmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O3)/pack.pak"' -c -o $(N2P)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(N2P)/n2play.elf $(KOBJ) $(N2P)/playmain.o $(N2P)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(N2P)/n2play.elf $@ --cross $(CROSS) >/dev/null
+n2play: $(N2P)/n2play.mvx $(N2P)/disk.img $(EMU) $(N2PS)/run.sh $(N1ZS)/servers.py
+	@$(N2PS)/run.sh $(N2P) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(N2P)/playmain.o $(N2P)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: n2play
 # Н1.6 n16cmd: the network commands (apps/cmd) against servers on the PC: the pack c + tls, the image with them
 N16 := $(ROOT)/build/n16cmd
 N16S := tests/n16cmd
@@ -1527,15 +1545,16 @@ PLAYAPP := apps/play
 MMOD    := third_party/micromod-20260303
 PLAY_SRC ?= $(PLAYAPP)/play.c
 PLAY_OUT ?= $(O4)/play
-$(O4)/play.mvx: $(PLAYAPP)/play.c $(PLAYAPP)/picons.h $(PLAYAPP)/icon.png $(MMOD)/micromod.c $(MMOD)/micromod.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/play.mvx: $(PLAYAPP)/play.c $(PLAYAPP)/plist.c $(PLAYAPP)/plist.h $(KB)/net.h $(PLAYAPP)/picons.h $(PLAYAPP)/icon.png $(MMOD)/micromod.c $(MMOD)/micromod.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s play-mut PLAY_SRC=$(PLAYAPP)/play.c PLAY_OUT=$(O4)/play
 play-mut:
 	@mkdir -p $(PLAY_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(PLAYAPP) -iquote $(MMOD) -c -o $(PLAY_OUT).d/play.o $(PLAY_SRC)
 	$(CC) $(OSCFLAGS) -w -c -o $(PLAY_OUT).d/micromod.o $(MMOD)/micromod.c
+	$(CC) $(OSCFLAGS) -c -o $(PLAY_OUT).d/plist.o $(PLAYAPP)/plist.c
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(PLAY_OUT).d/mvx2info.o os/exec/mvx2info.c
-	$(O2LD) -o $(PLAY_OUT).elf $(OP)/crt0.o $(PLAY_OUT).d/play.o $(PLAY_OUT).d/micromod.o $(PLAY_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(PLAY_OUT).elf $(PLAY_OUT).mvx --name Play --opens "wav mod mid midi:open" --gui --icon $(PLAYAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
+	$(O2LD) -o $(PLAY_OUT).elf $(OP)/crt0.o $(PLAY_OUT).d/play.o $(PLAY_OUT).d/micromod.o $(PLAY_OUT).d/plist.o $(PLAY_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(PLAY_OUT).elf $(PLAY_OUT).mvx --name Play --opens "wav mod mid midi mp3 ogg flac aac m4a xm s3m it m3u m3u8 pls:open" --gui --icon $(PLAYAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: play-mut
 # О6.2 o6files: Files.mvx on an image of known files (tests/o6files); files-mut: Files.mvx from FILES_SRC into FILES_OUT.mvx
 O6FS    := tests/o6files
@@ -1729,6 +1748,18 @@ $(O4)/o7play.mvx: $(O7PS)/playmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) 
 	python3 tools/mkmvx.py $(O4)/o7play.elf $@ --cross $(CROSS) >/dev/null
 o7play: $(O4)/o7play.mvx $(O4)/play.mvx $(O4)/font.img $(EMU) $(PLAYAPP)/ru.cat $(O7PS)/playcheck.py $(O7PS)/run.sh $(O7DS)/mkmod.py $(O7DS)/modref.c tests/o7snd/sndcheck.py
 	@$(O7PS)/run.sh $(O4) $(EMU) $(O4)/o7play.mvx $(O4)/play.mvx "$(MAKE) -s -C $(CURDIR) play-mut"
+# Н2.3 n23play: Play.mvx with the emulator's ZiFi32 (MP3 by ID3, the tracker, IT refused, M3U, the radio, «Открыть
+# адрес…») and without it (micromod's MOD); plist.c on the PC (plisttest.c)
+N23S    := tests/n23play
+$(O4)/n23play.mvx: $(N23S)/playmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/snd.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/n23main.o $(N23S)/playmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/n23blobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/n23play.elf $(KOBJ) $(O4)/n23main.o $(O4)/n23blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/n23play.elf $@ --cross $(CROSS) >/dev/null
+n23play: $(O4)/n23play.mvx $(O4)/play.mvx $(O4)/font.img $(EMU) $(PLAYAPP)/ru.cat $(PLAYAPP)/plist.c $(PLAYAPP)/plist.h $(N23S)/run.sh $(N23S)/plisttest.c $(N23S)/mkfiles.py $(N23S)/n23check.py $(O7DS)/mkmod.py $(wildcard $(N23S)/ref/*)
+	@$(N23S)/run.sh $(O4) $(EMU) $(O4)/n23play.mvx $(O4)/play.mvx "$(MAKE) -s -C $(CURDIR) play-mut" $(O4)/font.img
+.PHONY: n23play
 .PHONY: o7play
 # Б2.1 b2load: the sound under load measured (tests/b2load; a table) and its bounds (Б2.2)
 B2LS    := tests/b2load

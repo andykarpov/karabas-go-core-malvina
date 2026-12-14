@@ -14,3 +14,8 @@ include "os/net_types.h"
 9 mv_err_t mv_net_peer(int32_t fd, uint32_t *ip, uint32_t *port)  # the address it is connected to
 10 mv_err_t mv_net_time(int64_t *t)  # Н1.3: seconds since 1970 UTC from the module's SNTP (waits up to 6 s for its first sync); MV_ENETDOWN not joined, MV_ETIMEDOUT
 11 int32_t mv_net_fetch(const char *url, struct mv_net_fetch *f)  # Н1.4: https:// http:// gopher:// through the ZiFi32 (ESP32: its TLS, GET only, no redirects): a read-only stream descriptor; f may be NULL; MV_ENODEV no ZiFi32, MV_ENETDOWN not joined, MV_EBUSY a fetch is open, MV_EHOSTUNREACH no connection / TLS / time, MV_ENOENT not a 2xx answer, MV_EINVAL the URL; a read: MV_ECONNRESET less than its length came, or the module restarted
+12 int32_t mv_net_play(uint32_t how, const char *url, uint32_t size)  # Н2.2: the sound of the ZiFi32, one at a time: MV_PLAY_STREAM (write the file) / MV_PLAY_MODULE (write size bytes of a tracker module) / MV_PLAY_RADIO / MV_PLAY_URL (url) | format << 8; MV_ENODEV, MV_ENETDOWN, MV_EBUSY, MV_EINVAL
+13 mv_err_t mv_net_play_ctl(int32_t fd, uint32_t op, int32_t arg)  # MV_PLAY_END, MV_PLAY_PAUSE 1/0, MV_PLAY_VOLUME (0.5 dB steps down), MV_PLAY_SEEK (a byte of the file; MV_ESPIPE: not seekable)
+14 mv_err_t mv_net_play_state(int32_t fd, struct mv_net_play *s)  # what the net task read last (every 100 ms), never waits
+15 int32_t mv_net_play_meta(int32_t fd, uint32_t which, char *buf, uint32_t n)  # radio: 0 the station, 1 the title (UTF-8): its length
+16 mv_err_t mv_net_play_vis(int32_t fd, uint8_t *lv)  # 20 bytes: 16 bands, peaks L / R, flags, seq (0.5 dB, 120 = 0 dB); polled while asked

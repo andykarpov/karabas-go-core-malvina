@@ -80,6 +80,9 @@ module mv_soc #(
 	output signed [15:0] snd_l,
 	output signed [15:0] snd_r,
 	output            midi_tx,
+	input             i2s_bck,             // the ESP32's sound (Н2.1, I2S 44.1 kHz; async pins, mv_snd samples them)
+	input             i2s_lrck,
+	input             i2s_dat,
 	output      [7:0] rtc_a,
 	output      [7:0] rtc_di,
 	output            rtc_cs,
@@ -245,7 +248,8 @@ mv_snd snd (
 	.clk(clk), .rst(rst),
 	.reg_we(io_wr && r_snd && !n_uds && !n_lds && a[11:9] == 3'd0), .reg_a(a[8:1]), .reg_d(dw), .reg_q(snd_q),
 	.irq(snd_irq), .out_l(snd_l), .out_r(snd_r), .midi_tx(midi_tx),
-	.mem_req(snd_req), .mem_addr(snd_maddr), .mem_ack(snd_ack), .mem_q(snd_mq), .busy()
+	.mem_req(snd_req), .mem_addr(snd_maddr), .mem_ack(snd_ack), .mem_q(snd_mq), .busy(),
+	.step_on(), .step_v(), .i2s_bck(i2s_bck), .i2s_lrck(i2s_lrck), .i2s_dat(i2s_dat), .esp_new()
 );
 wire [15:0] net_q;
 wire        net_spi_wait;

@@ -228,6 +228,7 @@ static uint16_t io_read(uint32_t a)
 		switch (off) {
 		case 0x04: return (uint16_t)M->snd.count;
 		case 0x0C: return M->snd.underrun;
+		case 0x0E: return snd_esp_read(&M->snd);
 		case 0x20: return snd_vstat(&M->snd);
 		case 0x12: return (uint16_t)M->midi_count;
 		}
@@ -348,6 +349,7 @@ static void io_write(uint32_t a, uint16_t v)
 		case 0x06: M->snd.thresh = v; break;
 		case 0x08: snd_ctrl(&M->snd, v); break;
 		case 0x0A: M->snd.vol = (uint8_t)v; break;
+		case 0x0E: snd_esp_write(&M->snd, v); break;
 		case 0x10: midi_write((uint8_t)v); break;
 		case 0x20: snd_vstat_clear(&M->snd, v); break;
 		case 0x22: snd_vgo(&M->snd, v); break;

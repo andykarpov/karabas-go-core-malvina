@@ -23,7 +23,7 @@ $R/rtl/tg68k/gen_verilog.sh $B/tg68k.v
 E=$R/emu/build
 verilator --cc --exe --build -j 3 -O2 -Wno-fatal -Wno-WIDTH -Wno-UNUSED -Wno-UNOPTFLAT -O3 --x-assign fast --x-initial fast -DTG68_NETLIST --top-module mv_soc \
 	--Mdir $B/obj -CFLAGS "-O3 -I$R/emu -I$R/emu/musashi -I$E" \
-	-LDFLAGS "$E/machine.o $E/gpu.o $E/snd.o $E/net.o $E/esp8266.o $E/m68kcpu.o $E/m68kops.o $E/m68kdasm.o $E/softfloat.o -lpng -lm" \
+	-LDFLAGS "$E/machine.o $E/gpu.o $E/snd.o $E/net.o $E/esp8266.o $E/zifi32.o $E/m68kcpu.o $E/m68kops.o $E/m68kdasm.o $E/softfloat.o -lpng -lm" \
 	$B/tg68k.v $R/rtl/mv_soc.v $R/rtl/mv_snd.v $R/rtl/mv_net.v $PWD/tb_soc.cpp -o tb_soc >$B/verilate.log 2>&1 || { grep -m20 -i "error" $B/verilate.log; exit 1; }
 SOC=$B/obj/tb_soc
 EMU=$E/malvina-emu

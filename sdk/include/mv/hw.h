@@ -47,6 +47,7 @@
 #define SND_CTRL      REG16(0xE03008)
 #define SND_VOL       REG16(0xE0300A)
 #define SND_UNDERRUN  REG16(0xE0300C)
+#define SND_ESP       REG16(0xE0300E)  /* Н2.1: bit 0 mix the ESP32, bit 15 (R) its frames come */
 #define SND_PLAY      1
 #define SND_FLUSH     2
 #define SND_VSTAT     REG16(0xE03020)  /* bit v: voice v crossed LOW (W1C) */

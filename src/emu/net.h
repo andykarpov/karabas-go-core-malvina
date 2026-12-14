@@ -33,5 +33,6 @@ void zifi_set_faults(int f);
 void zifi_set_log(FILE *f);
 void zifi_set_net(const char *ssid);
 void zifi_set_state(int st);
+void zifi_set_pcm(FILE *f);         /* Н2.2: the WAV frames the module plays (16-bit stereo, 44.1 kHz) */
 
 #endif

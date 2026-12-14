@@ -18,6 +18,7 @@
  *
  * A socket (Н1.2, sock.h) is the third kind (ids from SOCK0 on): one object, its ends read and write it; the net task
  * (os/net/net.c) fills `in` and sends `out`, and alone frees it (gone: no ends left), after closing its link. */
+#include <string.h>
 #include "exec.h"
 #include "dos.h"
 #include "../kernel/kernel.h"
@@ -567,7 +568,7 @@ void __mv_sock_wake(struct k_sock *s) { wake((int)(s - __mv_socks) + SOCK0); }
 int32_t __mv_sock_new(uint32_t type)
 {
 	mv_tid_t proc = proc_self();
-	uint8_t *buf = mv_alloc(2 * K_SOCK_RING, MV_MEM_SHARED);
+	uint8_t *buf = mv_alloc(K_SOCK_RING + (type == MV_NET_PLAY ? K_PLAY_RING : K_SOCK_RING), MV_MEM_SHARED);
 	if (!buf) return MV_ENOMEM;
 	int32_t a = number(proc);
 	mv_forbid();
@@ -614,9 +615,10 @@ int __mv_sock_wait(struct k_sock *s, uint32_t us)   /* forbidden on entry */
 static int sock_ready(struct k_sock *s, uint16_t ev)
 {
 	int r = 0, down = s->state == K_SK_DOWN;
-	uint32_t room = K_SOCK_RING - s->out_len;
+	uint32_t room = k_oring(s) - s->out_len;
 	if ((ev & MV_POLL_IN) && (s->in_len || down)) r |= MV_POLL_IN;
-	if ((ev & MV_POLL_OUT) && s->type != MV_NET_FETCH && (down || (s->state == K_SK_OPEN && room >= (s->type == MV_NET_UDP ? MV_NET_DGRAM + 2u : 1u))))
+	int out = s->type != MV_NET_FETCH && (s->type != MV_NET_PLAY || s->mode <= MV_PLAY_MODULE);
+	if ((ev & MV_POLL_OUT) && out && (down || (s->state == K_SK_OPEN && room >= (s->type == MV_NET_UDP ? MV_NET_DGRAM + 2u : 1u))))
 		r |= MV_POLL_OUT;
 	if (down) r |= MV_POLL_HUP;
 	return r;
@@ -631,7 +633,7 @@ static int32_t sock_read(int32_t fd, void *buf, uint32_t n)
 		mv_forbid();
 		int nb;
 		struct k_sock *s = __mv_sock_of(fd, &nb);
-		if (!s) { mv_permit(); return MV_EBADF; }
+		if (!s || s->type == MV_NET_PLAY) { mv_permit(); return MV_EBADF; }   /* Н2.2: write only */
 		if (!n) { mv_permit(); return 0; }
 		if (s->in_len) {
 			uint32_t k, skip = 0, h = s->in_head;
@@ -666,24 +668,32 @@ static int32_t sock_write(int32_t fd, const void *buf, uint32_t n)
 		struct k_sock *s = __mv_sock_of(fd, &nb);
 		if (!s) { mv_permit(); return done ? (int32_t)done : MV_EBADF; }
 		if (s->type == MV_NET_FETCH) { mv_permit(); return MV_EBADF; }   /* Н1.4: read only */
+		if (s->type == MV_NET_PLAY) {    /* Н2.2: the file / the module; the radio and a URL take none */
+			if (s->mode > MV_PLAY_MODULE) { mv_permit(); return MV_EBADF; }
+			if (s->fin && s->state != K_SK_DOWN) { mv_permit(); return done ? (int32_t)done : MV_EPIPE; }
+			if (!done && n > s->total - s->got) { mv_permit(); return MV_EINVAL; }   /* past the module's size */
+		}
 		if (s->state == K_SK_DOWN) { int32_t r = s->err ? s->err : MV_EPIPE; mv_permit(); return done ? (int32_t)done : r; }
 		if (s->state == K_SK_NEW) { mv_permit(); return MV_ENOTCONN; }
 		int udp = s->type == MV_NET_UDP;
 		if (udp && n > MV_NET_DGRAM) { mv_permit(); return MV_EMSGSIZE; }
 		if (!udp && done == n) { mv_permit(); return (int32_t)n; }
-		uint32_t room = s->state == K_SK_OPEN ? K_SOCK_RING - s->out_len : 0, left = n - done, k;
+		uint32_t R = k_oring(s), room = s->state == K_SK_OPEN ? R - s->out_len : 0, left = n - done, k;
 		if (udp) k = room >= n + 2 ? n + 2 : 0;
-		else k = n <= K_SOCK_RING ? (room >= left ? left : 0) : (left < room ? left : room);
+		else k = n <= R ? (room >= left ? left : 0) : (left < room ? left : room);
 		if (k) {
 			uint32_t t = (uint32_t)(s->out_head + s->out_len);
 			uint8_t *o = s->buf + K_SOCK_RING;
 			if (udp) {
-				o[t & (K_SOCK_RING - 1)] = (uint8_t)(n >> 8);
-				o[(t + 1) & (K_SOCK_RING - 1)] = (uint8_t)n;
-				for (uint32_t i = 0; i < n; i++) o[(t + 2 + i) & (K_SOCK_RING - 1)] = b[i];
+				o[t & (R - 1)] = (uint8_t)(n >> 8);
+				o[(t + 1) & (R - 1)] = (uint8_t)n;
+				for (uint32_t i = 0; i < n; i++) o[(t + 2 + i) & (R - 1)] = b[i];
 			} else {
-				for (uint32_t i = 0; i < k; i++) o[(t + i) & (K_SOCK_RING - 1)] = b[done + i];
+				uint32_t at = t & (R - 1), k1 = R - at < k ? R - at : k;   /* up to the ring's end, the rest from its start */
+				memcpy(o + at, b + done, k1);
+				memcpy(o, b + done + k1, k - k1);
 				done += k;
+				s->got += k;             /* MV_NET_PLAY: written (the others: not read) */
 			}
 			s->out_len = (uint16_t)(s->out_len + k);
 			__mv_net_kick();

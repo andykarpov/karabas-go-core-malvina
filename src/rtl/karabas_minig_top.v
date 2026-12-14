@@ -353,6 +353,7 @@ mv_soc #(.CLK_MHZ(25), .WAIT(2)) soc (
 	.sdc_byte_in_strobe(sdc_byte_in_strobe), .sdc_byte_addr(sdc_byte_addr), .sdc_byte_in_data(sdc_byte_in_data),
 	.sdc_byte_out_data(sdc_byte_out_data),
 	.snd_l(pcm_l), .snd_r(pcm_r), .midi_tx(soc_midi_tx),
+	.i2s_bck(ESP32_PCM_BCK), .i2s_lrck(ESP32_PCM_RLCK), .i2s_dat(ESP32_PCM_DAT),
 	.rtc_a(rtc_a), .rtc_di(rtc_di), .rtc_cs(rtc_cs), .rtc_wr_n(rtc_wr_n), .rtc_do(rtc_do),
 	.uart_rx(UART_RX), .uart_tx(net_tx), .uart_cts(net_cts),
 	.ft_busy(ft_spi_on), .spi_cs_n(net_cs_n), .spi_sck(net_sck), .spi_mosi(net_mosi), .spi_miso(FT_SPI_MISO),
