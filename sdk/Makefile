@@ -1008,10 +1008,10 @@ $(KB)/lua/luaconf.h: $(LUASRC)/.ok
 	@mkdir -p $(KB)/lua
 	cp $(LUASRC)/lua.h $(LUASRC)/lauxlib.h $(LUASRC)/lualib.h $(LUASRC)/luaconf.h $(KB)/lua/
 $(O5L)/lua.mvx: $(LUASRC)/.ok os/lua/luaprog.c os/lua/luabreak.c os/lua/luabreak.h os/lua/mvlua.h $(O5L)/tab/lua.imp $(KB)/lua/luaconf.h $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
-	$(CC) $(LUAFLAGS) -DMVLUA_PROG -c -o $(O5L)/luamain.o $(LUASRC)/lua.c
+	$(CC) $(LUAFLAGS) -DMVLUA_PROG -c -o $(O5L)/lua_c.o $(LUASRC)/lua.c   # not luamain.o: the test kernel o5lua.mvx has that one
 	$(CC) $(LUAFLAGS) -c -o $(O5L)/luaprog.o os/lua/luaprog.c
 	$(CC) $(LUAFLAGS) -c -o $(O5L)/luabreak.o os/lua/luabreak.c
-	$(O2LD) -o $(O5L)/lua.elf $(OP)/crt0.o $(O5L)/luamain.o $(O5L)/luaprog.o $(O5L)/luabreak.o $(OPIMP) $(O5L)/tab/lua_imports.ld
+	$(O2LD) -o $(O5L)/lua.elf $(OP)/crt0.o $(O5L)/lua_c.o $(O5L)/luaprog.o $(O5L)/luabreak.o $(OPIMP) $(O5L)/tab/lua_imports.ld
 	python3 tools/mkmvx2.py $(O5L)/lua.elf $@ --name lua --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp >/dev/null
 lualib: $(O5L)/lualib.mvx $(O5L)/lua.mvx
 .PHONY: lualib
@@ -1036,7 +1036,7 @@ o5lua: $(O5L)/o5lua.mvx $(O5L)/disk.img $(O5L)/suite.mvx $(EMU) $(O5LS)/suite.sh
 # lua-mut: lua.mvx with LUA_MUT_SRC (a broken os/lua/LUA_MUT.c: luaprog or luabreak) into LUA_MUT_OUT.mvx (tests/o5lua/run.sh)
 lua-mut:
 	$(CC) $(LUAFLAGS) -w -Ios/lua -c -o $(LUA_MUT_OUT).o $(LUA_MUT_SRC)
-	$(O2LD) -o $(LUA_MUT_OUT).elf $(OP)/crt0.o $(O5L)/luamain.o $(filter-out $(O5L)/$(LUA_MUT).o,$(O5L)/luaprog.o $(O5L)/luabreak.o) $(LUA_MUT_OUT).o $(OPIMP) $(O5L)/tab/lua_imports.ld
+	$(O2LD) -o $(LUA_MUT_OUT).elf $(OP)/crt0.o $(O5L)/lua_c.o $(filter-out $(O5L)/$(LUA_MUT).o,$(O5L)/luaprog.o $(O5L)/luabreak.o) $(LUA_MUT_OUT).o $(OPIMP) $(O5L)/tab/lua_imports.ld
 	python3 tools/mkmvx2.py $(LUA_MUT_OUT).elf $(LUA_MUT_OUT).mvx --name lua --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp >/dev/null
 .PHONY: lua-mut
 # О5.5: sh.mvx, the shell (apps/sh)
