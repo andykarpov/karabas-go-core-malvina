@@ -9,6 +9,7 @@ B=$1; UPD=$2
 HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=$HERE/../../apps/basic
 LUA=$HERE/../../lua/src
+SCRIPT=$HERE/../../os/script
 mkdir -p "$B/lua"
 # Lua once: luaconf as the machine's (LUAI_MAXSTACK 20000) but int (32 bits) for lua_Integer, double numbers
 if [ ! -f "$B/lua/.ok" ] || [ "$LUA/luaconf.h" -nt "$B/lua/.ok" ]; then
@@ -21,7 +22,9 @@ if [ ! -f "$B/lua/.ok" ] || [ "$LUA/luaconf.h" -nt "$B/lua/.ok" ]; then
 fi
 CFLAGS="-std=c99 -D_DEFAULT_SOURCE -O1 -g -Wall -Wextra -Wno-sign-compare -I$B/lua"
 build() {   # build <out> <src dir> [extra flags]
-	cc $CFLAGS $3 -I"$2" -o "$1" "$HERE/host.c" "$HERE/sys_host.c" "$2/lex.c" "$2/tr.c" "$2/rt.c" "$2/repl.c" "$B/lua/liblua.a" -lm
+	local sc=${4:-$SCRIPT}   # О10.3: os/script (mvscript, the module mv) over the fake machine (msb_fake.c)
+	cc $CFLAGS $3 -I"$2" -I"$sc" -o "$1" "$HERE/host.c" "$HERE/sys_host.c" "$HERE/msb_fake.c" "$2/lex.c" "$2/tr.c" "$2/rt.c" \
+		"$2/repl.c" "$2/basui.c" "$sc/mvscript.c" "$sc/lmv.c" "$B/lua/liblua.a" -lm
 }
 build "$B/basichost" "$SRC" "-Werror -fsanitize=address,undefined -fno-sanitize-recover=undefined"
 T=$(mktemp -d)
@@ -35,7 +38,8 @@ cases() {   # cases <basichost>: 0 all as their .out
 		args=(a1 "два"); [ -f "$HERE/cases/$n.args" ] && read -r -a args < "$HERE/cases/$n.args"
 		[ -d "$HERE/cases/$n.d" ] && cp -r "$HERE/cases/$n.d/." "$T/w/"
 		mem=; [ -f "$HERE/cases/$n.mem" ] && mem=$(cat "$HERE/cases/$n.mem")   # Lua's memory limit, bytes
-		(cd "$T/w" && cp "$f" . && { BASIC_MEM=$mem timeout 20 "$1" "$n.bas" "${args[@]}" < "$in" 2>&1; echo "exit $?"; }) > "$T/$n.got" || true
+		evs=/dev/null; [ -f "$HERE/cases/$n.ev" ] && evs=$HERE/cases/$n.ev   # О10.3: the windows' events (msb_fake.c)
+		(cd "$T/w" && cp "$f" . && { BASIC_EVENTS=$evs BASIC_MEM=$mem timeout 20 "$1" "$n.bas" "${args[@]}" < "$in" 2>&1; echo "exit $?"; }) > "$T/$n.got" || true
 		if [ -n "$UPD" ]; then cp "$T/$n.got" "$HERE/cases/$n.out"; continue; fi
 		if ! cmp -s "$T/$n.got" "$HERE/cases/$n.out"; then
 			bad=$((bad + 1))
@@ -72,13 +76,15 @@ n=0; missed=0
 while IFS=$'\t' read -r file expr name; do
 	[ -z "$file" ] && continue
 	case "$file" in \#*) continue;; esac
-	mut_gate "$SRC/$file" || continue
-	rm -rf -- "${T:?}/m" && mkdir "$T/m"
+	orig=$SRC/$file; case "$file" in script/*) orig=$SCRIPT/${file#script/};; esac   # О10.3: os/script's too
+	mut_gate "$orig" || continue
+	rm -rf -- "${T:?}/m" && mkdir -p "$T/m/script"
 	cp "$SRC"/*.c "$SRC"/*.h "$T/m/"
+	cp "$SCRIPT"/*.c "$SCRIPT"/*.h "$T/m/script/"
 	sed -i "$expr" "$T/m/$file"
-	if cmp -s "$SRC/$file" "$T/m/$file"; then echo "o10lang: mutant '$name' changed nothing"; missed=$((missed + 1)); continue; fi
+	if cmp -s "$orig" "$T/m/$file"; then echo "o10lang: mutant '$name' changed nothing"; missed=$((missed + 1)); continue; fi
 	n=$((n + 1))
-	if CFLAGS="-std=c99 -D_DEFAULT_SOURCE -O1 -w -I$B/lua" build "$T/mut" "$T/m" 2>/dev/null && cases "$T/mut"; then
+	if CFLAGS="-std=c99 -D_DEFAULT_SOURCE -O1 -w -I$B/lua" build "$T/mut" "$T/m" "" "$T/m/script" 2>/dev/null && cases "$T/mut"; then
 		echo "o10lang: mutant not caught: $name"; missed=$((missed + 1))
 	fi
 done < "$HERE/mutants.txt"

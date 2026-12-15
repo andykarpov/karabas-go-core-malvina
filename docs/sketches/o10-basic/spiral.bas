@@ -16,7 +16,7 @@ go   = BUTTON(win, 362, 316, 70, 28, "Пуск", DEFAULT + BOTTOM)
 clr  = BUTTON(win, 438, 316, 70, 28, "Чисто", BOTTOM)
 
 a = 0: running = FALSE
-Clear
+Wipe
 
 DO
   WAIT EVENT e, IIF(running, 40, 0)                   ' 0 — ждать без предела
@@ -25,12 +25,12 @@ DO
       running = NOT running
       go.text = IIF(running, "Стоп", "Пуск")
     CASE clr, grid
-      Clear
+      Wipe
   END SELECT
-  IF e.kind = TIMEOUT AND running THEN Step
+  IF e.kind = TIMEOUT AND running THEN Advance
 LOOP UNTIL e.kind = CLOSED
 
-SUB Clear
+SUB Wipe
   CLS pic, RGB(255, 255, 255)
   IF grid.value THEN
     FOR i = 0 TO 336 STEP 24
@@ -41,7 +41,7 @@ SUB Clear
   a = 0: bar.value = 0
 END SUB
 
-SUB Step                                              ' один шаг узора: круг на лепестке
+SUB Advance                                              ' один шаг узора: круг на лепестке
   t = a * PI / 180
   r = 140 * ABS(SIN(pet.value * t / 2))
   x = 168 + r * COS(t): y = 168 + r * SIN(t)

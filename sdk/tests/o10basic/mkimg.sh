@@ -31,11 +31,12 @@ one() {   # one NAME FILE-OR-EMPTY STDIN ARGS...
 }
 for f in "$C"/*.bas; do
 	n=$(basename "$f" .bas)
+	[ -f "$C/$n.ev" ] && continue   # О10.3: its windows are the PC's fake (msb_fake.c); on the machine: tests/o10ui
 	in=$T/empty; [ -f "$C/$n.in" ] && in=$C/$n.in
 	if [ -f "$C/$n.args" ]; then one "$n" "$f" "$in" "$n.bas" $(cat "$C/$n.args"); else one "$n" "$f" "$in" "$n.bas" a1 два; fi
 done
 for f in "$C"/*.repl; do one "$(basename "$f" .repl)" "" "$f" -; done
 mcopy -i "$IMG" "$T/cases.txt" ::cases.txt
-echo $(( $(ls "$C"/*.bas | wc -l) + $(ls "$C"/*.repl | wc -l) )) > "$T/count.txt"   # counted apart from the list
+echo $(( $(ls "$C"/*.bas | wc -l) - $(ls "$C"/*.ev | wc -l) + $(ls "$C"/*.repl | wc -l) )) > "$T/count.txt"   # counted apart from the list
 mcopy -i "$IMG" "$T/count.txt" ::count.txt
 fsck.fat -n "$IMG" >/dev/null

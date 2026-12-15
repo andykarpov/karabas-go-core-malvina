@@ -56,3 +56,11 @@ repl.c	s/\t\t\tif (!strcmp(w, "run") \&\& w2\[0\] == .?.) { run_file(line); cont
 repl.c	s/\t\tif (ended) { code = c; break; }/\t\tif (0) { code = c; break; }/	repl: END not the end
 rt.c	s/\tif (!name \&\& st(L)->col) {/\tif (0) {/	rt: the prompt after PRINT ;
 tr.c	s/\tputf(t, "%s%s = function(%s)", t->repl ? "G." : "", m, params);/\tputf(t, "%s%s = function(%s)", "", m, params);/	tr: a SUB of the dialogue a global of Lua
+script/mvscript.c	s/\tif (!named) { msb_app_name(title); named = 1; }/\tnamed = 1;/	mvscript: the program not named as its first window
+script/mvscript.c	s/\tif (named) { msb_app_name(NULL); named = 0; }/\tnamed = 0;/	mvscript: the name left to the next program
+script/mvscript.c	s/\tif (!O || h <= 0 || s == 0 || !O\[s\].used || handle(s) != h) return NULL;/\tif (!O || h <= 0 || s == 0 || !O[s].used) return NULL;/	mvscript: an old handle as the new one
+script/mvscript.c	s/\tif (!w->last_radio) w->group++;/\tw->group++;/	mvscript: each radio its own group
+script/mvscript.c	s/\tif (c >= 'A' \&\& c <= 'Z') \*key = 4u + (uint32_t)(c - 'A');/\tif (c >= 'A' \&\& c <= 'Z') *key = 3u + (uint32_t)(c - 'A');/	mvscript: Ctrl+letter one key off
+script/lmv.c	s/\tlua_Integer i = lua_rawgeti(L, 3, 0) != LUA_TNIL ? 0 : 1;/\tlua_Integer i = lua_rawgeti(L, 3, 0) != LUA_TNIL ? 1 : 1;/	lmv: rows of a BASIC array without its (0)
+script/lmv.c	s/\tif (i > 2) luaL_addchar(\&b, '\\t');/\tif (i > 2) luaL_addchar(\&b, ' ');/	lmv: ADDROW's cells not by TAB
+basui.c	s/\tlmv_hooks(L, bas_break, bas_array);/\tlmv_hooks(L, bas_break, NULL);/	basui: .rows not a BASIC array

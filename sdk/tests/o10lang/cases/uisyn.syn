@@ -1,0 +1,27 @@
+w = WINDOW("а", 10, 10, RESIZE): b = BUTTON(w, 1, 2, 3, 4, "к", RIGHT + DEFAULT): x$ = RIGHT$("аб", 1): CLOSE WINDOW w
+@@
+IF e.kind = MENU THEN MENU w, "Файл", "Выход"
+@@
+tabs = 1
+@@
+changed = FALSE
+@@
+RIGHT = 3
+@@
+PRESSED = 1
+@@
+PRESSED
+@@
+x = MENU(1)
+@@
+x = MSGBOX("а", "б")
+@@
+b = BUTTON(w, 1, 2)
+@@
+x = WINDOW("а", 1, 2, 3, 4)
+@@
+ADDROW h
+@@
+CLOSE WINDOW
+@@
+x = RIGHT(1)

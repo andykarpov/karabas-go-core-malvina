@@ -17,6 +17,7 @@
 #include <string.h>
 #include <strings.h>
 #include "basic.h"
+#include "mvscript.h"                  /* the numbers of windows' flags and events */
 
 #define LOCALS_MAX 150                  /* the main program's names as Lua locals up to this (Lua: 200 a function) */
 #define SUB_LOCALS_MAX 180
@@ -25,49 +26,71 @@
 #define ARGS_MAX 32
 
 /* --- builtins (docs/BASIC.md 5-7): kind, arguments, the kind of the result */
-enum { BF, BS, BC };                    /* a function (parentheses, or none with 0 arguments), a statement, a constant */
+enum { BF, BS, BC, BL };                /* a function (parentheses, or none with 0 arguments), a statement, a constant,
+                                         * a literal (its val written in the Lua: windows' flags and events, О10.3) */
 enum { K_ANY, K_NUM, K_STR, K_BOOL };
 struct bi {
 	const char *name, *key;         /* the BASIC name (lower case), its key in R (NULL: the name) */
 	uint8_t kind, min, max, res;
+	int32_t val;                    /* BL: its value; a function's / statement's: the literal it is without "(" (RIGHT
+	                                 * a flag, RIGHT(s, n) the function; MENU the event, MENU w, ... the statement) */
 };
 #define VA 255
 static const struct bi BI[] = {         /* sorted by name (strcmp): bi_find is a binary search */
-	{ "abs", 0, BF, 1, 1, K_NUM }, { "appendfile", 0, BS, 2, 2, 0 }, { "argc", 0, BF, 0, 0, K_NUM },
-	{ "argv$", 0, BF, 1, 1, K_STR }, { "asc", 0, BF, 1, 1, K_NUM }, { "atn", 0, BF, 1, 1, K_NUM },
-	{ "atn2", 0, BF, 2, 2, K_NUM }, { "band", 0, BF, 2, VA, K_NUM }, { "bin$", 0, BF, 1, 2, K_STR },
-	{ "bnot", 0, BF, 1, 1, K_NUM }, { "bor", 0, BF, 2, VA, K_NUM }, { "bxor", 0, BF, 2, VA, K_NUM },
-	{ "chdir", 0, BS, 1, 1, 0 }, { "chr", "chr$", BF, 1, 1, K_STR }, { "chr$", 0, BF, 1, 1, K_STR },
-	{ "cls", 0, BS, 0, 2, 0 }, { "color", 0, BS, 1, 2, 0 }, { "copy", 0, BF, 1, 1, K_ANY },
-	{ "cos", 0, BF, 1, 1, K_NUM }, { "curdir", "curdir$", BF, 0, 0, K_STR }, { "curdir$", 0, BF, 0, 0, K_STR },
-	{ "date$", 0, BF, 0, 0, K_STR }, { "dir", 0, BF, 0, 1, K_ANY }, { "env", "env$", BF, 1, 1, K_STR },
-	{ "env$", 0, BF, 1, 1, K_STR }, { "eof", 0, BF, 1, 1, K_BOOL }, { "erl", 0, BF, 0, 0, K_NUM },
-	{ "err", 0, BF, 0, 0, K_NUM }, { "exists", 0, BF, 1, 1, K_BOOL }, { "exp", 0, BF, 1, 1, K_NUM },
-	{ "filelen", 0, BF, 1, 1, K_NUM }, { "fix", 0, BF, 1, 1, K_NUM }, { "freefile", 0, BF, 0, 0, K_NUM },
-	{ "haskey", 0, BF, 2, 2, K_BOOL }, { "height", 0, BF, 0, 0, K_NUM }, { "hex$", 0, BF, 1, 2, K_STR },
-	{ "iif", 0, BF, 3, 3, K_ANY }, { "inkey$", 0, BF, 0, 0, K_STR }, { "instr", 0, BF, 2, 3, K_NUM },
-	{ "int", 0, BF, 1, 1, K_NUM }, { "isdir", 0, BF, 1, 1, K_BOOL }, { "join", "join$", BF, 1, 2, K_STR },
-	{ "join$", 0, BF, 1, 2, K_STR }, { "keys", 0, BF, 1, 1, K_ANY }, { "kill", 0, BS, 1, 1, 0 },
-	{ "lbound", 0, BF, 1, 2, K_NUM }, { "lcase", "lcase$", BF, 1, 1, K_STR }, { "lcase$", 0, BF, 1, 1, K_STR },
-	{ "left", "left$", BF, 2, 2, K_STR }, { "left$", 0, BF, 2, 2, K_STR }, { "len", 0, BF, 1, 1, K_NUM },
-	{ "locate", 0, BS, 2, 2, 0 }, { "log", 0, BF, 1, 1, K_NUM }, { "log10", 0, BF, 1, 1, K_NUM },
-	{ "ltrim", "ltrim$", BF, 1, 1, K_STR }, { "ltrim$", 0, BF, 1, 1, K_STR }, { "map", 0, BF, 0, 1, K_ANY },
-	{ "max", 0, BF, 1, VA, K_NUM }, { "mid", "mid$", BF, 2, 3, K_STR }, { "mid$", 0, BF, 2, 3, K_STR },
-	{ "min", 0, BF, 1, VA, K_NUM }, { "mkdir", 0, BS, 1, 1, 0 }, { "oct$", 0, BF, 1, 2, K_STR },
-	{ "pad", "pad$", BF, 2, 2, K_STR }, { "pad$", 0, BF, 2, 2, K_STR }, { "pi", 0, BC, 0, 0, K_NUM },
-	{ "randomize", 0, BS, 0, 1, 0 }, { "readfile$", 0, BF, 1, 1, K_STR }, { "remove", 0, BS, 2, 2, 0 },
-	{ "replace", "replace$", BF, 3, 3, K_STR }, { "replace$", 0, BF, 3, 3, K_STR },
-	{ "right", "right$", BF, 2, 2, K_STR }, { "right$", 0, BF, 2, 2, K_STR }, { "rmdir", 0, BS, 1, 1, 0 },
-	{ "rnd", 0, BF, 0, 1, K_NUM }, { "round", 0, BF, 1, 2, K_NUM }, { "rtrim", "rtrim$", BF, 1, 1, K_STR },
-	{ "rtrim$", 0, BF, 1, 1, K_STR }, { "sgn", 0, BF, 1, 1, K_NUM }, { "shell", 0, BF, 1, 1, K_NUM },
-	{ "shl", 0, BF, 2, 2, K_NUM }, { "shr", 0, BF, 2, 2, K_NUM }, { "sin", 0, BF, 1, 1, K_NUM },
-	{ "sleep", 0, BS, 1, 1, 0 }, { "sort", 0, BS, 1, 2, 0 }, { "sortkeys", 0, BF, 1, 2, K_ANY },
-	{ "space$", 0, BF, 1, 1, K_STR }, { "split", 0, BF, 1, 2, K_ANY }, { "sqr", 0, BF, 1, 1, K_NUM },
-	{ "str$", 0, BF, 1, 1, K_STR }, { "string$", 0, BF, 2, 2, K_STR }, { "tan", 0, BF, 1, 1, K_NUM },
-	{ "ticks", 0, BF, 0, 0, K_NUM }, { "time$", 0, BF, 0, 0, K_STR }, { "timer", 0, BF, 0, 0, K_NUM },
-	{ "trim", "trim$", BF, 1, 1, K_STR }, { "trim$", 0, BF, 1, 1, K_STR }, { "ubound", 0, BF, 1, 2, K_NUM },
-	{ "ucase", "ucase$", BF, 1, 1, K_STR }, { "ucase$", 0, BF, 1, 1, K_STR }, { "using$", 0, BF, 1, VA, K_STR },
-	{ "val", 0, BF, 1, 1, K_NUM }, { "width", 0, BF, 0, 0, K_NUM }, { "writefile", 0, BS, 2, 2, 0 },
+	{ "abs", 0, BF, 1, 1, K_NUM, 0 }, { "addrow", 0, BS, 2, VA, 0, 0 }, { "appendfile", 0, BS, 2, 2, 0, 0 },
+	{ "argc", 0, BF, 0, 0, K_NUM, 0 }, { "argv$", 0, BF, 1, 1, K_STR, 0 }, { "asc", 0, BF, 1, 1, K_NUM, 0 },
+	{ "ask", 0, BF, 3, 5, K_NUM, 0 }, { "atn", 0, BF, 1, 1, K_NUM, 0 }, { "atn2", 0, BF, 2, 2, K_NUM, 0 },
+	{ "band", 0, BF, 2, VA, K_NUM, 0 }, { "bin$", 0, BF, 1, 2, K_STR, 0 }, { "bnot", 0, BF, 1, 1, K_NUM, 0 },
+	{ "bor", 0, BF, 2, VA, K_NUM, 0 }, { "bottom", 0, BL, 0, 0, K_NUM, MS_BOTTOM }, { "button", 0, BF, 5, 7, K_ANY, 0 },
+	{ "bxor", 0, BF, 2, VA, K_NUM, 0 }, { "cancel", 0, BL, 0, 0, K_NUM, MS_CANCEL },
+	{ "canvas", 0, BF, 5, 6, K_ANY, 0 }, { "changed", 0, BL, 0, 0, K_NUM, MS_CHANGED }, { "chdir", 0, BS, 1, 1, 0, 0 },
+	{ "check", 0, BF, 5, 7, K_ANY, 0 }, { "chr", "chr$", BF, 1, 1, K_STR, 0 }, { "chr$", 0, BF, 1, 1, K_STR, 0 },
+	{ "clear", 0, BS, 1, 1, 0, 0 }, { "closed", 0, BL, 0, 0, K_NUM, MS_CLOSED }, { "cls", 0, BS, 0, 2, 0, 0 },
+	{ "color", 0, BS, 1, 2, 0, 0 }, { "column", 0, BS, 2, 4, 0, 0 }, { "context", 0, BL, 0, 0, K_NUM, MS_CONTEXT },
+	{ "copy", 0, BF, 1, 1, K_ANY, 0 }, { "cos", 0, BF, 1, 1, K_NUM, 0 }, { "curdir", "curdir$", BF, 0, 0, K_STR, 0 },
+	{ "curdir$", 0, BF, 0, 0, K_STR, 0 }, { "date$", 0, BF, 0, 0, K_STR, 0 },
+	{ "default", 0, BL, 0, 0, K_NUM, MS_DEFAULT }, { "dir", 0, BF, 0, 1, K_ANY, 0 }, { "drop", 0, BF, 6, 7, K_ANY, 0 },
+	{ "edited", 0, BL, 0, 0, K_NUM, MS_EDITED }, { "entered", 0, BL, 0, 0, K_NUM, MS_ENTERED },
+	{ "env", "env$", BF, 1, 1, K_STR, 0 }, { "env$", 0, BF, 1, 1, K_STR, 0 }, { "eof", 0, BF, 1, 1, K_BOOL, 0 },
+	{ "erl", 0, BF, 0, 0, K_NUM, 0 }, { "err", 0, BF, 0, 0, K_NUM, 0 }, { "exists", 0, BF, 1, 1, K_BOOL, 0 },
+	{ "exp", 0, BF, 1, 1, K_NUM, 0 }, { "field", 0, BF, 5, 8, K_ANY, 0 }, { "filelen", 0, BF, 1, 1, K_NUM, 0 },
+	{ "fix", 0, BF, 1, 1, K_NUM, 0 }, { "fixed", 0, BL, 0, 0, K_NUM, MS_FIXED }, { "focus", 0, BS, 1, 1, 0, 0 },
+	{ "freefile", 0, BF, 0, 0, K_NUM, 0 }, { "haskey", 0, BF, 2, 2, K_BOOL, 0 }, { "height", 0, BF, 0, 0, K_NUM, 0 },
+	{ "hex$", 0, BF, 1, 2, K_STR, 0 }, { "hidden", 0, BL, 0, 0, K_NUM, MS_HIDDEN }, { "iif", 0, BF, 3, 3, K_ANY, 0 },
+	{ "inkey$", 0, BF, 0, 0, K_STR, 0 }, { "instr", 0, BF, 2, 3, K_NUM, 0 }, { "int", 0, BF, 1, 1, K_NUM, 0 },
+	{ "isdir", 0, BF, 1, 1, K_BOOL, 0 }, { "join", "join$", BF, 1, 2, K_STR, 0 }, { "join$", 0, BF, 1, 2, K_STR, 0 },
+	{ "key", 0, BL, 0, 0, K_NUM, MS_KEY }, { "keys", 0, BF, 1, 1, K_ANY, 0 }, { "kill", 0, BS, 1, 1, 0, 0 },
+	{ "label", 0, BF, 5, 7, K_ANY, 0 }, { "lbound", 0, BF, 1, 2, K_NUM, 0 }, { "lcase", "lcase$", BF, 1, 1, K_STR, 0 },
+	{ "lcase$", 0, BF, 1, 1, K_STR, 0 }, { "left", "left$", BF, 2, 2, K_STR, 0 }, { "left$", 0, BF, 2, 2, K_STR, 0 },
+	{ "len", 0, BF, 1, 1, K_NUM, 0 }, { "list", 0, BF, 5, 7, K_ANY, 0 }, { "locate", 0, BS, 2, 2, 0, 0 },
+	{ "log", 0, BF, 1, 1, K_NUM, 0 }, { "log10", 0, BF, 1, 1, K_NUM, 0 }, { "ltrim", "ltrim$", BF, 1, 1, K_STR, 0 },
+	{ "ltrim$", 0, BF, 1, 1, K_STR, 0 }, { "map", 0, BF, 0, 1, K_ANY, 0 }, { "max", 0, BF, 1, VA, K_NUM, 0 },
+	{ "menu", 0, BS, 3, VA, 0, MS_MENU }, { "mid", "mid$", BF, 2, 3, K_STR, 0 }, { "mid$", 0, BF, 2, 3, K_STR, 0 },
+	{ "min", 0, BF, 1, VA, K_NUM, 0 }, { "mkdir", 0, BS, 1, 1, 0, 0 }, { "msgbox", 0, BS, 2, 2, 0, 0 },
+	{ "multi", 0, BL, 0, 0, K_NUM, MS_MULTI }, { "number", 0, BF, 8, 9, K_ANY, 0 }, { "oct$", 0, BF, 1, 2, K_STR, 0 },
+	{ "off", 0, BL, 0, 0, K_NUM, MS_OFF }, { "openfile", "openfile$", BF, 0, 2, K_STR, 0 },
+	{ "openfile$", 0, BF, 0, 2, K_STR, 0 }, { "pad", "pad$", BF, 2, 2, K_STR, 0 }, { "pad$", 0, BF, 2, 2, K_STR, 0 },
+	{ "page", 0, BS, 1, 2, 0, 0 }, { "pi", 0, BC, 0, 0, K_NUM, 0 }, { "pressed", 0, BL, 0, 0, K_NUM, MS_PRESSED },
+	{ "progress", 0, BF, 6, 7, K_ANY, 0 }, { "radio", 0, BF, 5, 7, K_ANY, 0 }, { "randomize", 0, BS, 0, 1, 0, 0 },
+	{ "readfile$", 0, BF, 1, 1, K_STR, 0 }, { "remove", 0, BS, 2, 2, 0, 0 },
+	{ "replace", "replace$", BF, 3, 3, K_STR, 0 }, { "replace$", 0, BF, 3, 3, K_STR, 0 },
+	{ "resize", 0, BL, 0, 0, K_NUM, MS_RESIZE }, { "resized", 0, BL, 0, 0, K_NUM, MS_RESIZED },
+	{ "right", "right$", BF, 2, 2, K_STR, MS_RIGHT }, { "right$", 0, BF, 2, 2, K_STR, 0 },
+	{ "rmdir", 0, BS, 1, 1, 0, 0 }, { "rnd", 0, BF, 0, 1, K_NUM, 0 }, { "round", 0, BF, 1, 2, K_NUM, 0 },
+	{ "rtrim", "rtrim$", BF, 1, 1, K_STR, 0 }, { "rtrim$", 0, BF, 1, 1, K_STR, 0 },
+	{ "savefile", "savefile$", BF, 0, 2, K_STR, 0 }, { "savefile$", 0, BF, 0, 2, K_STR, 0 },
+	{ "sgn", 0, BF, 1, 1, K_NUM, 0 }, { "shell", 0, BF, 1, 1, K_NUM, 0 }, { "shl", 0, BF, 2, 2, K_NUM, 0 },
+	{ "shr", 0, BF, 2, 2, K_NUM, 0 }, { "sin", 0, BF, 1, 1, K_NUM, 0 }, { "sleep", 0, BS, 1, 1, 0, 0 },
+	{ "slider", 0, BF, 8, 9, K_ANY, 0 }, { "sort", 0, BS, 1, 2, 0, 0 }, { "sorted", 0, BL, 0, 0, K_NUM, MS_SORTED },
+	{ "sortkeys", 0, BF, 1, 2, K_ANY, 0 }, { "space$", 0, BF, 1, 1, K_STR, 0 }, { "split", 0, BF, 1, 2, K_ANY, 0 },
+	{ "sqr", 0, BF, 1, 1, K_NUM, 0 }, { "str$", 0, BF, 1, 1, K_STR, 0 }, { "string$", 0, BF, 2, 2, K_STR, 0 },
+	{ "table", 0, BF, 5, 6, K_ANY, 0 }, { "tabs", 0, BF, 6, 7, K_ANY, 0 }, { "tall", 0, BL, 0, 0, K_NUM, MS_TALL },
+	{ "tan", 0, BF, 1, 1, K_NUM, 0 }, { "ticks", 0, BF, 0, 0, K_NUM, 0 }, { "time$", 0, BF, 0, 0, K_STR, 0 },
+	{ "timeout", 0, BL, 0, 0, K_NUM, MS_TIMEOUT }, { "timer", 0, BF, 0, 0, K_NUM, 0 },
+	{ "trim", "trim$", BF, 1, 1, K_STR, 0 }, { "trim$", 0, BF, 1, 1, K_STR, 0 }, { "ubound", 0, BF, 1, 2, K_NUM, 0 },
+	{ "ucase", "ucase$", BF, 1, 1, K_STR, 0 }, { "ucase$", 0, BF, 1, 1, K_STR, 0 },
+	{ "using$", 0, BF, 1, VA, K_STR, 0 }, { "val", 0, BF, 1, 1, K_NUM, 0 }, { "wide", 0, BL, 0, 0, K_NUM, MS_WIDE },
+	{ "width", 0, BF, 0, 0, K_NUM, 0 }, { "window", 0, BF, 3, 4, K_ANY, 0 }, { "writefile", 0, BS, 2, 2, 0, 0 },
 };
 #define NBI ((int)(sizeof BI / sizeof BI[0]))
 
@@ -614,6 +637,7 @@ static struct ex call_builtin(struct tr *t, int b)
 	int line = t->x.line;
 	next(t);
 	struct ex r = { NULL, f->res };
+	if (f->kind == BL || (f->val && !is_op(t, '('))) { r.s = a_fmt(t, "%ld", (long)f->val); r.k = K_NUM; return r; }
 	if (f->kind == BC) { r.s = bi_lua(t, b); return r; }
 	if (f->kind == BS) fail(t, line, T(108, "%s is a statement, not a function"), up(f->name));
 	const char *a = "";
@@ -1400,7 +1424,7 @@ static void st_call(struct tr *t, struct name *s, int line)
 static void st_builtin(struct tr *t, int b, int line)
 {
 	const struct bi *f = &BI[b];
-	if (f->kind == BC) fail(t, line, T(142, "%s is a constant"), f->name);
+	if (f->kind == BC || f->kind == BL) fail(t, line, T(142, "%s is a constant"), up(f->name));
 	next(t);
 	const char *a = "";
 	int n = 0;
@@ -1529,6 +1553,9 @@ static void statement(struct tr *t)
 		expect_id(t, "as", "AS");
 		if (is_op(t, '#')) next(t);
 		putf(t, "%s(%s, \"%s\", %s)", rt(t, R_FOPEN), p.s, mode, expr(t).s);
+	} else if (!strcmp(k, "close") && is_id(t, "window")) {   /* CLOSE WINDOW w */
+		next(t);
+		putf(t, "R.close_window(%s)", expr(t).s);
 	} else if (!strcmp(k, "close")) {
 		const char *a = "";
 		int n = 0;

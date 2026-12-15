@@ -53,6 +53,14 @@ int bas_run(struct lua_State *L, const char *name, const char *src, int argc, ch
 void bas_open(struct lua_State *L, int argc, char **argv);
 int bas_exec(struct lua_State *L, const char *name, const struct tr_out *o, int line0, int *ended);
 void bas_close_files(struct lua_State *L);          /* the end of a run / of the dialogue */
+int bas_break(struct lua_State *L);                 /* raises Ctrl+C's stop (TRY does not catch it) */
+int bas_array(struct lua_State *L);                 /* the sequence on the top made an array from 0 */
+/* basui.c: windows (О10.3) - os/script's module mv in R, the error box, the end */
+void bas_ui_open(struct lua_State *L);              /* R on the top */
+void bas_ui_sync(void);                             /* what changed in the windows shown (SLEEP) */
+void bas_ui_end(void);                              /* the windows closed */
+void bas_ui_error(const char *name, int line, const char *text);   /* a runtime error: a box over the windows */
+int bas_ui_message(const char *m, char *out, size_t size);         /* mv's error in the language: its code, 0 */
 /* repl.c: the dialogue (basic without a file) on stdin / stdout; the exit code */
 int bas_repl(struct lua_State *L);
 

@@ -69,6 +69,28 @@
 40 RUN "файл.bas"
 # too many subprograms
 41 слишком много подпрограмм
+# An error in the program
+50 Ошибка в программе
+# %s, line %d:\n%s\nThe program is stopped.
+51 %s, строка %d:\n%s\nПрограмма остановлена.
+# %s\nThe program is stopped.
+52 %s\nПрограмма остановлена.
+# Close
+53 Закрыть
+# no such window or element
+54 нет такого окна или элемента
+# not for this kind of element
+55 не для этого вида элемента
+# too many windows or elements
+56 слишком много окон или элементов
+# the window cannot be opened
+57 окно не открывается
+# a window or an element expected
+58 нужно окно или элемент
+# too many arguments
+59 слишком много аргументов
+# an element has no property %s
+60 у элемента нет свойства %s
 # out of memory
 100 не хватает памяти
 # the statement is too long

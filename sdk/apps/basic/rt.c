@@ -146,7 +146,8 @@ static int msgh(lua_State *L)
 		raw[n] = 0;
 		demangle(nm, sizeof nm, raw);
 	}
-	if (strstr(m, "attempt to perform arithmetic") || strstr(m, "attempt to compare") || strstr(m, "attempt to concatenate")
+	if ((code = bas_ui_message(m, text, sizeof text)) != 0) ;   /* the windows' (os/script) */
+	else if (code = 51, strstr(m, "attempt to perform arithmetic") || strstr(m, "attempt to compare") || strstr(m, "attempt to concatenate")
 	    || strstr(m, "attempt to get length")) {
 		code = 13;
 		snprintf(text, sizeof text, "%s", T(2, "the types do not match"));
@@ -380,6 +381,7 @@ static int r_fclose(lua_State *L)
 	int n = lua_gettop(L);
 	if (!n) {
 		for (int i = 1; i <= NFILES; i++) if (S->files[i].f) { fclose(S->files[i].f); S->files[i].f = NULL; }
+	bas_ui_end();                               /* its windows closed */
 		return 0;
 	}
 	for (int i = 1; i <= n; i++) {
@@ -1333,6 +1335,7 @@ static int r_time(lua_State *L)
 static int r_sleep(lua_State *L)
 {
 	double s = narg(L, 1);
+	bas_ui_sync();                              /* a program that changes its window and sleeps: shown */
 	if (s > 0 && bsys_sleep((uint32_t)(s * 1000))) break_error(L);
 	return 0;
 }
@@ -1566,7 +1569,16 @@ static int r_finish(lua_State *L)
 	lua_setfield(L, -2, "exit");
 	return lua_error(L);
 }
-static int r_wait_event(lua_State *L) { return fail(L, 5, "%s", T(32, "this program has no windows")); }
+int bas_break(lua_State *L) { return break_error(L); }
+/* the sequence 1..n on the top made an array 0..n-1 (an element's rows: basui.c) */
+int bas_array(lua_State *L)
+{
+	lua_Integer n = (lua_Integer)lua_rawlen(L, -1);
+	for (lua_Integer i = 0; i < n; i++) { lua_rawgeti(L, -1, i + 1); lua_rawseti(L, -2, i); }
+	if (n) { lua_pushnil(L); lua_rawseti(L, -2, n); }
+	set_bounds(L, -1, 0, n - 1);
+	return 1;
+}
 
 /* Ctrl+C: a hook every 1000 VM instructions */
 static void hook(lua_State *L, lua_Debug *ar)
@@ -1582,7 +1594,7 @@ static const luaL_Reg FN[] = {
 	{ "t", r_t }, { "cat", r_cat }, { "pr", r_pr }, { "fpr", r_fpr }, { "inp", r_inp }, { "finp", r_finp },
 	{ "linp", r_linp }, { "flinp", r_flinp }, { "fopen", r_fopen }, { "fclose", r_fclose }, { "dim", r_dim },
 	{ "redim", r_redim }, { "each", r_each }, { "try", r_try }, { "rethrow", r_rethrow }, { "finish", r_finish },
-	{ "raise", r_raise }, { "rename", r_rename }, { "wait_event", r_wait_event },
+	{ "raise", r_raise }, { "rename", r_rename },
 	{ "abs", r_abs }, { "appendfile", r_appendfile }, { "argc", r_argc }, { "argv$", r_argv }, { "asc", r_asc },
 	{ "atn", r_atn }, { "atn2", r_atn2 }, { "band", r_band }, { "bin$", r_bin }, { "bnot", r_bnot }, { "bor", r_bor },
 	{ "bxor", r_bxor }, { "chdir", r_chdir }, { "chr$", r_chr }, { "cls", r_cls }, { "color", r_color },
@@ -1657,6 +1669,7 @@ static void open_rt(lua_State *L)
 	lua_pushvalue(L, -1);
 	lua_pushcclosure(L, r_caught, 1);
 	lua_setfield(L, -2, "caught");
+	bas_ui_open(L);                             /* the windows (basui.c) */
 }
 
 static void say_error(lua_State *L, const char *name, int line, const char *text)
@@ -1711,13 +1724,14 @@ int bas_exec(lua_State *L, const char *name, const struct tr_out *o, int line0, 
 			if (lua_pcall(L, 1, 1, 0) != LUA_OK) { lua_pop(L, 1); lua_pushstring(L, T(6, "out of memory")); }
 		}
 		const char *text = NULL;
-		int line = 0;
+		int line = 0, ctrl_c = 0;
 		if (lua_istable(L, -1)) {
 			lua_getfield(L, -1, "exit");
 			if (!lua_isnil(L, -1)) {
 				code = (int)lua_tointeger(L, -1);
 				if (code == -2) {               /* Ctrl+C */
 					text = T(33, "stopped (Ctrl+C)");
+					ctrl_c = 1;
 					lua_getfield(L, -2, "line");
 					line = (int)lua_tointeger(L, -1);
 					code = 1;
@@ -1734,6 +1748,7 @@ int bas_exec(lua_State *L, const char *name, const struct tr_out *o, int line0, 
 			code = 1;
 		}
 		if (text) say_error(L, name, line > line0 ? line - line0 : 0, text);
+		if (text && !ctrl_c) bas_ui_error(name, line > line0 ? line - line0 : 0, text);   /* over its windows too */
 	}
 	if (!name && st(L)->col) { fputc('\n', stdout); st(L)->col = 0; }   /* the dialogue: its prompt on a line of its own */
 	fflush(stdout);
@@ -1760,4 +1775,5 @@ void bas_close_files(lua_State *L)
 {
 	struct state *S = st(L);
 	for (int i = 1; i <= NFILES; i++) if (S->files[i].f) { fclose(S->files[i].f); S->files[i].f = NULL; }
+	bas_ui_end();                               /* its windows closed */
 }

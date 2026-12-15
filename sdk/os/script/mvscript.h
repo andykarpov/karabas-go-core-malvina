@@ -1,0 +1,114 @@
+/* Malvina OS: mvscript (О10.3) - windows and ui elements for script languages, the same for every language: BASIC
+ * (apps/basic) now, Lua (the module mv, lmv.c) in О11. A script holds handles, never pointers: a handle is a slot
+ * and its generation, checked at every call - a closed window's or element's handle is an error, not a crash.
+ * The events of all the windows come through one pump (ms_wait) as one structure. No OS call here: the machine
+ * is under msb.h (msb_mv.c; the PC's tests have a fake), so the PC tests all of this file.
+ * Statically in each program that uses it (OS-PLAN О10: no OS-API library for it yet). */
+#ifndef OS_SCRIPT_MVSCRIPT_H
+#define OS_SCRIPT_MVSCRIPT_H
+#include <stdint.h>
+
+typedef int32_t ms_h;                   /* a handle: generation << MS_SLOT_BITS | slot (1..); 0: none */
+#define MS_SLOT_BITS 8
+#define MS_OBJS 256                     /* windows and elements at once (slot 0 unused) */
+#define MS_WINDOWS 8                    /* windows at once (the window server's) */
+
+/* the kinds: a window, or ui's elements (the numbers of os/ui_types.h MV_UI_*) */
+#define MS_WINDOW   0
+#define MS_LABEL    1
+#define MS_BUTTON   2
+#define MS_FIELD    3
+#define MS_CHECK    4
+#define MS_RADIO    5
+#define MS_LIST     6
+#define MS_TABS     7
+#define MS_DROP     9
+#define MS_TABLE    10
+#define MS_NUMBER   13
+#define MS_PROGRESS 14
+#define MS_SLIDER   15
+#define MS_CANVAS   16                  /* MV_UI_OWN: the program's own place */
+
+/* flags: an element's are ui's (MV_UI_*); a window's from bit 16 */
+#define MS_RIGHT    0x0001
+#define MS_BOTTOM   0x0002
+#define MS_WIDE     0x0004
+#define MS_TALL     0x0008
+#define MS_OFF      0x0010
+#define MS_DEFAULT  0x0020
+#define MS_CANCEL   0x0040
+#define MS_HIDDEN   0x0080
+#define MS_MULTI    0x0200
+#define MS_EL_FLAGS 0x02FF              /* the ones an element takes */
+#define MS_RESIZE   0x10000             /* a window the user may resize */
+#define MS_FIXED    0x20000             /* not (as without RESIZE) */
+
+/* the events (ms_event.kind) */
+#define MS_PRESSED  1                   /* a button */
+#define MS_CHANGED  2                   /* a value changed by the user: value */
+#define MS_EDITED   3                   /* a field's text */
+#define MS_ENTERED  4                   /* Enter in a field; a double click / Enter on a row: value */
+#define MS_SORTED   5                   /* a table's column title: value its number (+ 256: down) */
+#define MS_CONTEXT  6                   /* the right button on a list / table: value the row, x, y */
+#define MS_MENU     7                   /* source the window, value the item's number (1..), text the item */
+#define MS_KEY      8                   /* (О10.4: the program's own place) */
+#define MS_RESIZED  9                   /* source the window, x, y its new size */
+#define MS_CLOSED   10                  /* the user asked to close the window (it stays open: the program decides) */
+#define MS_TIMEOUT  11                  /* ms_wait's time passed */
+
+/* errors (< 0) */
+#define MS_EHANDLE  (-1)                /* no such window or element (closed, or never) */
+#define MS_EKIND    (-2)                /* not for this kind */
+#define MS_EFULL    (-3)                /* too many windows or elements */
+#define MS_ENOMEM   (-4)
+#define MS_ENOWIN   (-5)                /* the program has no windows */
+#define MS_EBREAK   (-6)                /* Ctrl+C while waiting (taken) */
+#define MS_EARG     (-7)
+#define MS_EBUSY    (-8)                /* the window server said no (no room for a window, a dialog open) */
+
+/* the properties (ms_get / ms_set) */
+enum { MS_P_VALUE, MS_P_MIN, MS_P_MAX, MS_P_ENABLED, MS_P_VISIBLE, MS_P_COUNT };
+
+struct ms_item {                        /* an element's start */
+	int32_t x, y, w, h;             /* in the window's content; h 0: the kind's own */
+	uint32_t flags;                 /* MS_RIGHT .. */
+	const char *text;               /* a label's, a button's ...; a list's, a drop-down's, tabs' rows by '|' */
+	const char *hint;               /* a field's (grey while empty) */
+	int32_t value, min, max;        /* a number's, a slider's; a progress bar: max */
+};
+
+struct ms_event {
+	int32_t kind;                   /* MS_PRESSED .. */
+	ms_h source;                    /* the element or the window (0: MS_TIMEOUT) */
+	int32_t value, x, y;
+	char text[64];                  /* MS_MENU: the item's text */
+};
+
+ms_h ms_window(const char *title, int32_t w, int32_t h, uint32_t flags);   /* or MS_E */
+int ms_close(ms_h win);                 /* the window and its elements */
+ms_h ms_add(ms_h win, int kind, const struct ms_item *it);
+int ms_page(ms_h tabs, int32_t page);  /* the elements added next to the window of tabs: on its page (1..); 0: on all */
+int ms_get(ms_h h, int prop, int32_t *v);
+int ms_set(ms_h h, int prop, int32_t v);   /* MS_P_VALUE, MS_P_ENABLED, MS_P_VISIBLE */
+int ms_text(ms_h h, char *buf, int32_t size);   /* its length (may be >= size: cut); a list's, a drop-down's: the
+                                                 * chosen row ("" none); a window's: its title */
+int ms_set_text(ms_h h, const char *s);
+int ms_row(ms_h h, int32_t i, const char **s);  /* a list's, a table's (cells by '\t'), a drop-down's, tabs' row i (0..) */
+int ms_add_row(ms_h h, const char *s);
+int ms_clear(ms_h h);                   /* no rows */
+int ms_column(ms_h table, const char *title, int32_t width, uint32_t flags);   /* width 0: what the others leave; MS_RIGHT */
+int ms_focus(ms_h h);
+int ms_menu(ms_h win, const char *title, const char *const *items, int n);   /* a title in the top bar and its items:
+                                                 * "text", "text|Ctrl+O" (a shortcut: Ctrl, Shift, Alt + a letter,
+                                                 * a digit, F1..F12), "-" (a line) */
+int ms_wait(int32_t ms, struct ms_event *e);    /* ms < 0: no limit; 0, MS_ENOWIN (nothing to wait for), MS_EBREAK */
+int ms_ask(const char *title, const char *text, const char *const *buttons, int n);   /* the answer (1..n; the last:
+                                                 * Esc, the window's close), or MS_E; over the current window */
+int ms_file(int save, const char *path, const char *types, char *out, int32_t size);  /* 1 chosen (out), 0 cancelled */
+int ms_error_box(const char *title, const char *text, const char *button);   /* 0 answered, MS_E: none shown */
+int ms_windows(void);                   /* open */
+void ms_sync(void);                     /* what changed shown now (the pump does it; a program that only sleeps) */
+int ms_kind_of(ms_h h);                 /* MS_WINDOW .. or MS_EHANDLE */
+void ms_free_all(void);                 /* every window closed; the program's name its file's again */
+const char *ms_error(int e);            /* English, for the languages to translate */
+#endif
