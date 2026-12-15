@@ -1,6 +1,6 @@
 #!/bin/bash
 # О10.3 o10ui: windows from BASIC in the emulator (tests/o10ui/uimain.c): the sketches' programs, frames against ref/
-# (check.py; O10UI_UPDATE=1 O10UI_NO_MUTANTS=1 make o10ui: the references written, after a look), then broken copies of
+# (check.py; the date from --rtc: DATE$ is in the frames; O10UI_UPDATE=1 O10UI_NO_MUTANTS=1 make o10ui: the references written, after a look), then broken copies of
 # os/script/msb_mv.c (the machine's part: mvscript.c and lmv.c are the PC's, tests/o10lang) and of os/wm/wm.c (a program
 # names itself, OS-API 84), each must fail.
 #   run.sh <build dir> <emulator> <kernel test .mvx> <basic.mvx> <font.img> "<make for a mutant: BAS_SRC=... BAS_OBJ=... BAS_OUT=...>"
@@ -17,7 +17,7 @@ export MTOOLS_SKIP_CHECK=1
 passes() {   # $1 = basic.mvx, $2 = the output
 	rm -f -- "$T"/*_000.png
 	"$HERE/mkimg.sh" "$T/disk.img" "$FONT" "$1"
-	(cd "$T" && timeout "${O10_TIMEOUT:-300}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 30000 --quiet --debug-fifo 8 > "$2" 2>&1) || true
+	(cd "$T" && timeout "${O10_TIMEOUT:-300}" "$EMU" --load "$TEST" --disk "$T/disk.img" --rtc "2026-12-16 12:00:00" --frames 30000 --quiet --debug-fifo 8 > "$2" 2>&1) || true
 	! grep -aq 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|CRASH\|  WRONG$' "$2" && [ "$(grep -ac '^O10UI END' "$2")" = 1 ] \
 		&& grep -aqx 'O10UI END 0 WRONG' "$2" && grep -aqx 'KERNEL HALT 0' "$2" \
 		&& python3 "$HERE/check.py" "$2" "$T" "$HERE/ref" $UPDATE > "$O/o10ui_check.txt" 2>&1
@@ -29,8 +29,8 @@ if ! passes "$BAS" "$o"; then
 	echo "o10ui: FAILED (frames: $O/o10ui_fail)"; exit 1
 fi
 echo "o10ui: $(grep -ac ' ok$' "$o") checks ok"
-for k in 0 1 2 3 4 5 6; do cp "$T/u${k}_000.png" "$O/o10ui_u$k.png"; done
-echo "o10ui: frames to look at: $O/o10ui_u0.png .. u6.png"
+for k in 0 1 2 3 4 5 6 7; do cp "$T/u${k}_000.png" "$O/o10ui_u$k.png"; done
+echo "o10ui: frames to look at: $O/o10ui_u0.png .. u7.png"
 grep -a '^cost:' "$o" | sed 's/^/o10ui: /'
 sed 's/^o10uicheck/o10ui/' "$O/o10ui_check.txt"
 
@@ -67,6 +67,9 @@ kmutant() {   # $1 = what, $2 = sed script on os/wm/wm.c: the test kernel built 
 	TEST=$keep
 	n=$((n + 1))
 }
+kmutant "the top bar not drawn again"        '/^static int32_t app_rename/,/^}/{s/^\tbar_dirty = dock_dirty = 1;$/\tdock_dirty = 1;/}'
+kmutant "the name cut inside a letter"       's/while (m \&\& ((uint8_t)name\[m\] \& 0xC0) == 0x80) m--; }   \/\* a whole character \*\//}/'
+kmutant "the name never reset"               's/	} else if (k >= 0 \&\& onames\[k\].p == p) onames\[k\].p = 0;/	}/'
 kmutant "the program's own name not used"    's/		if (onames\[k\].p == p \&\& __mv_alive(p)) { strncpy(out, onames\[k\].name, n - 1);/		if (0) { strncpy(out, onames[k].name, n - 1);/'
 echo "o10ui: $n mutants caught"
 

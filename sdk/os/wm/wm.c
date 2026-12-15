@@ -2381,9 +2381,8 @@ static int32_t app_rename(mv_tid_t p, const char *name)
 		onames[k].p = p;
 	} else if (k >= 0 && onames[k].p == p) onames[k].p = 0;
 	for (int j = 0; j < nln; j++) if (lnames[j].p == p) lnames[j].p = 0;   /* read again */
-	for (int j = 0; j < napps; j++) if (apps[j].proc == p) app_name(p, apps[j].name, sizeof apps[j].name);
 	bar_dirty = dock_dirty = 1;
-	dock_gen++;
+	dock_gen++;                             /* dock_update reads the names again */
 	return 0;
 }
 static void app_name(mv_tid_t p, char *out, uint32_t n)   /* a running program's name in the language */

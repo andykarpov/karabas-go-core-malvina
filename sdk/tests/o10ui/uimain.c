@@ -5,9 +5,11 @@
  *  spiral.bas:  «Пуск»: the timer (WAIT EVENT e, 40) runs the progress bar to its end (u3); another program's name;
  *               Ctrl+C while it waits for events: stopped, no error box, its window gone;
  *  money.bas:   started with a file (5 rows), an item added, the window's menu in the top bar (u4), its close: the
- *               question (u5), Esc: it stays, «Не сохранять»: it ends;
+ *               question (u5), Esc: it stays, «Не сохранять»: it ends; again: Ctrl+C while the question waits;
  *               with a broken file: the error box over the window (u6), «Закрыть»: the program ends with 1;
  *  close.bas:   a window closed in the middle of the loop: its queued click left, its old handle an error;
+ *  the test's own shown window: mv_app_name (OS-API 84) - the Dock, the top bar (u7), the cut to a whole letter,
+ *               MV_EINVAL over 255 bytes, NULL: the name before;
  * memory back after all (as after the first: the libraries, fonts loaded once). Frames: tests/o10ui/check.py against ref/ (cropped by UISHOT x y w h). */
 #include <stdarg.h>
 #include <stdio.h>
@@ -232,6 +234,21 @@ int32_t k_init_task(void *arg)
 	point(mx + 2 + 80 + 241, my + 50 + 138 + 64 + 13, 0);
 	check("  «Не сохранять»: ended, code 0", ended(100) && code == 0, 1);
 
+	run(m_av);                                                      /* again: Ctrl+C while ASK waits */
+	check("money.bas again", win_of("Расходы", 560, 380), 1);
+	settled();
+	click(124, 60);
+	keys("23 23u");
+	click(444, 54);
+	click(497, 60);
+	close_button();
+	check("  the question", two("Расходы"), 1);
+	mv_signal(app, MV_SIG_BREAK);
+	check("  Ctrl+C in ASK: ended, code 1", ended(50) && code == 1, 1);
+	check("  its windows gone, no error box", __mv_wm_titled("Расходы") + __mv_wm_titled("Ошибка в программе"), 0);
+	o = file("/ram/o");
+	check("  said: «money.bas:N: остановлено (Ctrl+C)»", !strncmp(o, "money.bas:", 10) && strstr(o, ": остановлено (Ctrl+C)\n") != 0, 1);
+
 	const char *b_av[] = { "basic", "money.bas", "/disk/w/плохой.csv", 0 };
 	run(b_av);
 	check("money.bas with a broken file: the error box", win_of("Ошибка в программе", 300, 122), 1);
@@ -265,6 +282,38 @@ int32_t k_init_task(void *arg)
 	check_s("  its queued click left, the old handle an error", file("/ram/close.txt"),
 	        "второе: нажато 1\nвторое закрыто\nстарая ручка: нет такого окна или элемента\nконец 1\n");
 	check_s("  nothing said", file("/ram/o"), "");
+
+	/* --- OS-API 84 directly: a shown window's program renames itself (the Dock, the top bar), the cut, the reset */
+	struct mv_win_new nw = { sizeof nw, "Тест", 300, 200, 200, 100, MV_WIN_DECOR | MV_WIN_HIDDEN, MV_FMT_RGB565, 255, 0, 0 };
+	mv_win_t *tw = mv_win_open(&nw);
+	check("a window of the test itself", tw != 0, 1);
+	if (tw) {
+		mv_fill(mv_win_surface(tw), 0, 0xFFFF);
+		mv_win_update(tw, 0);
+		mv_win_show(tw, 2);
+		quiet(300);
+		mv_tid_t me = mv_task_self();
+		char was[64];
+		strcpy(was, name_of(me));
+		check("  its name before: in the Dock, not empty", was[0] != 0, 1);
+		check("  mv_app_name(«Имя теста»)", mv_app_name("Имя теста"), 0);
+		quiet(300);
+		check_s("  the Dock's name", name_of(me), "Имя теста");
+		shot("u7", 0, 0, 400, 24);
+		char l[300];
+		memset(l, 0, sizeof l);
+		for (int k = 0; k < 40; k++) memcpy(l + 2 * k, "Я", 2);               /* 80 bytes of 2-byte letters */
+		check("  a name of 80 bytes", mv_app_name(l), 0);
+		check("  cut to 62 (a whole letter within 63)", (long)strlen(name_of(me)), 62);
+		memset(l, 'a', 256);
+		l[256] = 0;
+		check("  a name over 255 bytes: MV_EINVAL", mv_app_name(l), MV_EINVAL);
+		check("  mv_app_name(NULL)", mv_app_name(0), 0);
+		quiet(300);
+		check_s("  the name before again", name_of(me), was);
+		mv_win_close(tw);
+		quiet(200);
+	}
 
 	mv_unlink("/ram/close.txt");
 	check("memory back after the 4 programs (as after the first)", (long)m0 - (long)sram_free(), 0);
