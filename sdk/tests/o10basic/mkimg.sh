@@ -1,7 +1,7 @@
 #!/bin/bash
 # О10.2 o10basic: the FAT16 image: /System/Bin: basic, sh; for each case of tests/o10lang/cases: /w/NAME (its .bas,
 # the files of NAME.d), /in/NAME (stdin), /ref/NAME (the PC's output, the same reference), a line of /cases.txt
-# ("NAME args..."; "NAME -" the dialogue: basic without a file)
+# ("NAME args..."; "NAME -" the dialogue: basic without a file; its reference without the echo: noecho.py)
 #   mkimg.sh <image> <basic.mvx> <sh.mvx> <cases dir>
 set -e
 IMG=$1; BAS=$2; SHX=$3; C=$4
@@ -21,7 +21,12 @@ one() {   # one NAME FILE-OR-EMPTY STDIN ARGS...
 	[ -n "$f" ] && mcopy -i "$IMG" "$f" "::w/$n/"
 	[ -d "$C/$n.d" ] && mcopy -s -i "$IMG" "$C/$n.d/"* "::w/$n/"
 	mcopy -i "$IMG" "$in" "::in/$n"
-	mcopy -i "$IMG" "$C/$n.out" "::ref/$n"
+	if [ "$in" = "$C/$n.repl" ]; then   # the dialogue: the PC's reference without the echo of its lines
+		python3 "$(dirname "$0")/noecho.py" "$in" "$C/$n.out" "$T/ref"
+		mcopy -i "$IMG" "$T/ref" "::ref/$n"
+	else
+		mcopy -i "$IMG" "$C/$n.out" "::ref/$n"
+	fi
 	echo "$n $*" >> "$T/cases.txt"
 }
 for f in "$C"/*.bas; do

@@ -94,10 +94,7 @@ int bsys_readline(char *b, int n, const char *prompt)
 {
 	fputs(prompt, stdout);
 	fflush(stdout);
-	if (fgets(b, n, stdin)) {
-		if (!isatty(0)) { fputs(b, stdout); if (!strchr(b, '\n')) fputc('\n', stdout); }   /* from a file: shown */
-		return 1;
-	}
+	if (fgets(b, n, stdin)) return 1;       /* the terminal echoes; a pipe shows nothing (the PC's test layer does) */
 	if (feof(stdin)) return 0;
 	clearerr(stdin);                        /* Ctrl+C: the read ended with EINTR (the terminal echoed ^C) */
 	mv_signal_check(MV_SIG_BREAK);

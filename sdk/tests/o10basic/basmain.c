@@ -334,7 +334,7 @@ int32_t k_init_task(void *arg)
 		mv_write(p[1], "PRINT 6\n", 8);
 		mv_close(p[1]);
 		finish(t, 50);
-		const char *want = "> DO: LOOP\nостановлено (Ctrl+C)\n> PRINT 5\n5\n> > PRINT 6\n6\n> ";
+		const char *want = "> остановлено (Ctrl+C)\n> 5\n> > 6\n> ";   /* a pipe: no echo (a terminal gives it) */
 		int ok = !strcmp(out, want) && code == 0;
 		say("%-56s %s\n", "the dialogue: Ctrl+C in a piece, at the prompt", ok ? "ok" : "WRONG");
 		if (!ok) { bad++; say("   got  '%s' (code %ld)\n", vis(out, 300), (long)code); say("   want '%s'\n", vis(want, 300)); }

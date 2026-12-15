@@ -1088,7 +1088,7 @@ $(O10)/basic.mvx: $(BASOBJ) $(O5L)/tab/lua.imp $(OP)/crt0.o $(O2)/c.imp tools/mk
 	python3 tools/mkmvx2.py $(O10)/basic.elf $@ --name basic --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp --imp $(KB)/locale.imp >/dev/null
 basicmvx: $(O10)/basic.mvx
 .PHONY: basicmvx
-$(O10)/disk.img: $(O10S)/mkimg.sh $(O10)/basic.mvx $(O5S)/sh.mvx $(wildcard tests/o10lang/cases/*) $(RUCATS) tests/l10n/add_ru.sh
+$(O10)/disk.img: $(O10S)/mkimg.sh $(O10S)/noecho.py $(O10)/basic.mvx $(O5S)/sh.mvx $(wildcard tests/o10lang/cases/*) $(RUCATS) tests/l10n/add_ru.sh
 	$(O10S)/mkimg.sh $@ $(O10)/basic.mvx $(O5S)/sh.mvx tests/o10lang/cases
 	@tests/l10n/add_ru.sh $@
 $(O10)/o10basic.mvx: $(O10S)/basmain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
