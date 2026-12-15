@@ -87,3 +87,6 @@ include "os/exec_types.h"
 
 # --- Н1.3: entropy for the seed of a random generator (TLS keys)
 51 uint32_t mv_entropy(void *buf, uint32_t n)  # up to 32 bytes of the raw entropy pool (every interrupt's microsecond time stirred in; not uniform: hash it); how many interrupts went in so far
+
+# --- correction 83 (О10.2): the CPU time of a process without mv_task_info's costly fields (libc's clock / times)
+52 mv_err_t mv_proc_cpu(mv_tid_t p, uint64_t *us)  # p 0: the caller's process; all its tasks, ended ones too; MV_ESRCH: no such process

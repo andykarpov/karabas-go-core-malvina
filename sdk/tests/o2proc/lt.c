@@ -145,6 +145,18 @@ int main(int argc, char **argv)
 	volatile unsigned long spin = 0;
 	for (unsigned long i = 0; i < 20000; i++) spin += i;
 	ok("clock", clock() > 0);
+	/* correction 83: clock is mv_proc_cpu (one call: before, mv_task_info of every task, ~100 ms with a big stack) */
+	{
+		uint64_t c0 = 0, c1 = 0, w0 = mv_time_us();
+		clock_t k0 = clock();
+		int calls = 0;
+		while (mv_time_us() - w0 < 100000) { (void)clock(); calls++; }
+		clock_t k1 = clock();
+		ok("clock: cheap (100 calls in 0.1 s)", calls >= 100);
+		ok("clock: grows with the work", k1 - k0 >= 50000 && k1 - k0 <= 150000);
+		ok("mv_proc_cpu of the caller", mv_proc_cpu(0, &c0) == 0 && mv_proc_cpu(mv_task_self(), &c1) == 0 && c1 >= c0 && c0 > 0);
+		ok("mv_proc_cpu of no process", mv_proc_cpu(0x7F3F, &c0) == MV_ESRCH);
+	}
 	ok("ffs", ffs(0) == 0 && ffs(8) == 4);
 	/* the heap */
 	char *m = malloc(10);

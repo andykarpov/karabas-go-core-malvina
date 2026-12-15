@@ -95,6 +95,11 @@ int32_t k_init_task(void *arg)
 		              "for i = 1, 60000 do end debug.sethook() "           /* ~0.6 s: the watch looks 6 times */
 		              "os.exit(n >= 600 and 0 or 3)", 0);
 		check("debug.sethook of a program: still called", ends(c, 5000000), 0);
+		/* os.clock: one mv_proc_cpu (correction 83; before ~100 ms a call: 6 in 0.6 s) */
+		c = lua("-e", "local t, k = os.clock(), 0 while os.clock() - t < 0.3 do k = k + 1 end os.exit(math.min(k // 10, 250))", 0);
+		int32_t k10 = ends(c, 5000000);
+		say("cost: os.clock: %ld calls in 0.3 s\n", (long)k10 * 10);
+		check("os.clock is cheap (100 calls in 0.3 s at least)", k10 >= 10, 1);
 	}
 
 	/* the C stack: the deepest of deep.lua (each limit an error, no crash) */

@@ -61,14 +61,8 @@ int nanosleep(const struct timespec *rq, struct timespec *rm)
 
 clock_t times(struct tms *t)
 {
-	uint32_t ids[64];
-	struct mv_task_info me, ti;
-	me.size = ti.size = sizeof ti;
-	if (mv_task_info(mv_task_self(), &me) < 0) { errno = EINVAL; return (clock_t)-1; }
-	uint64_t cpu = 0;
-	int32_t n = mv_task_list(ids, 64);
-	for (int32_t i = 0; i < n && i < 64; i++)
-		if (mv_task_info(ids[i], &ti) == 0 && ti.process == me.process) cpu += ti.cpu_us;
+	uint64_t cpu = 0;                                 /* correction 83: one call (mv_task_info per task: ~100 ms) */
+	if (mv_proc_cpu(0, &cpu) < 0) { errno = EINVAL; return (clock_t)-1; }
 	if (t) { t->tms_utime = (clock_t)cpu; t->tms_stime = t->tms_cutime = t->tms_cstime = 0; }
 	return (clock_t)mv_time_us();                     /* CLOCKS_PER_SEC = 1000000 */
 }

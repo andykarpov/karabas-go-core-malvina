@@ -35,6 +35,9 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	if passes "$T/m.mvx"; then echo "o2proc: mutation '$1' PASSED the tests"; exit 1; fi
 	n=$((n + 1))
 }
+mutant "mv_proc_cpu: the running slice left out" kernel/task.c 's/		us += t->cpu_us + (t == c ? SYS_US - switch_us : 0);/		us += t->cpu_us;/'
+mutant "mv_proc_cpu: any process found"     kernel/task.c 's/	if (!found) return MV_ESRCH;/	(void)found;/'
+mutant "mv_proc_cpu: nothing written"       kernel/task.c 's/	if (a\[1\]) \*(uint64_t \*)a\[1\] = us;/	(void)us;/'
 mutant "an ended process holds its libraries" exec/libs.c 's/return t->id == id \&\& (t->state == T_RUN/return t->id == id \&\& (t->state == T_DONE || t->state == T_RUN/'
 mutant "a process does not hold its libraries" exec/libs.c 's/^\tint f = -1;$/\tif (holder > 0) return 0;\n\tint f = -1;/'
 mutant "resident libraries unloaded too"  exec/libs.c 's/ \&\& !(l->flags \& MVX2_F_RESIDENT) \&\& !held(i)/ \&\& !held(i)/'
