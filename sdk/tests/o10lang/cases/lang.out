@@ -1,0 +1,21 @@
+3.5 3 -4 1 1 1024 0.5
+7 9 -4 512 3
+-2147483648 3000000000 0.3 1000 0.0015 255 10 -1
+2 0.33333333333333 1e+20 0
+wrap: 705082704 float: 5000050000
+Мальвина Мальвина12.5TRUE N=2.5
+TRUE FALSE TRUE TRUE TRUE TRUE FALSE
+TRUE FALSE FALSE FALSE FALSE FALSE TRUE TRUE TRUE
+0 ложь
+пусто ложь
+"0" истина
+0.5 истина
+больше 2 TRUE
+9 TRUE
+6 6 100
+xy 0 2
+6
+ab
+1             2             три
+конец
+exit 0

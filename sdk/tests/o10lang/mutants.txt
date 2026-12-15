@@ -1,0 +1,47 @@
+# О10.1 o10lang: mutants of apps/basic (file TAB sed expression TAB name); each must make a case differ
+lex.c	s/{ a = 0xD1; b -= 0x20; }/{ a = 0xD1; b -= 0x1F; }/	lex: Р-Я not folded
+lex.c	s/{ a = 0xD1; b = 0x91; }/{ a = 0xD1; b = 0x90; }/	lex: Ё not folded
+lex.c	s/if (\*x->p == '\\n') { x->p++; x->nextline++; }/if (*x->p == '\\n') x->p++;/	lex: a continued line not counted
+tr.c	s/(hex ? 16 : 2)/(hex ? 16 : 8)/	lex: \&B in base 8
+lex.c	s/{ x->op = OP_NE; x->len = 2; }/{ x->op = OP_LE; x->len = 2; }/	lex: <> as <=
+lex.c	s/if (p\[1\] == '"') { p += 2; continue; }/if (p[1] == '"') { p += 1; continue; }/	lex: "" in a string
+tr.c	s/struct ex b = unary(t);                 \/\* 2 ^ -1/struct ex b = primary(t);                 \/* 2 ^ -1/	tr: ^ without a sign after it
+tr.c	s/else if (is_op(t, '\\\\')) op = "\/\/";/else if (is_op(t, '\\\\')) op = "\/";/	tr: \\ as /
+tr.c	s/else if (is_id(t, "mod")) op = "%";/else if (is_id(t, "mod")) op = "\/\/";/	tr: MOD as \\
+tr.c	s/a.s = a_fmt(t, "(%s and %s)", truth(t, a), truth(t, b));/a.s = a_fmt(t, "(%s or %s)", truth(t, a), truth(t, b));/	tr: AND as OR
+tr.c	s/a_fmt(t, "(%s ~= %s)", truth(t, a), truth(t, b))/a_fmt(t, "(%s == %s)", truth(t, a), truth(t, b))/	tr: XOR as =
+tr.c	s/return e.k == K_BOOL ? e.s : a_fmt/return 1 ? e.s : a_fmt/	tr: no truth of a number
+tr.c	s/c = a_fmt(t, "(__s%d >= %s and __s%d <= %s)"/c = a_fmt(t, "(__s%d >= %s and __s%d < %s)"/	tr: CASE a TO b without b
+tr.c	s/do %s = __f%d", b->label, a.s, z.s, step, v, b->label);/do", b->label, a.s, z.s, step);/	tr: FOR counter not set
+tr.c	s/if (t->blk\[i\].kind == B_FOR || t->blk\[i\].kind == B_WHILE || t->blk\[i\].kind == B_DO) inner = 0;/;/	tr: EXIT of an outer loop by break
+tr.c	s/putf(t, "do return %d end", c->jumps\[k\].code);/putf(t, "do return 0 end");/	tr: EXIT out of a TRY lost
+tr.c	s/if (closure) putf(t, "do return 1, %s end", val ? val : "nil");/if (closure) putf(t, "do return 2, %s end", val ? val : "nil");/	tr: RETURN out of a TRY lost
+tr.c	s/if (sub \&\& (assign_ctx == 3 || assign_ctx == 4)) n->flags |= NF_FORCED;/;/	tr: FOR counters, LOCAL shared
+tr.c	s/if (!strcmp(id, "for") || !strcmp(id, "each") || !strcmp(id, "local")) assign_ctx/if (!strcmp(id, "for") || !strcmp(id, "each")) assign_ctx/	tr: LOCAL not local
+tr.c	s/t->spill = count > LOCALS_MAX;/t->spill = 0;/	tr: no spill of many names
+tr.c	s/return a_fmt(t, "G.%s", m);/return a_fmt(t, "%s", m);/	tr: spilled names as Lua globals
+tr.c	s/put(t, any ? "else" : "do");/put(t, any ? "do" : "else");/	tr: CASE ELSE alone
+tr.c	s/static const char \*init_of(const char \*id) { return id\[strlen(id) - 1\] == '\$' ? "\\"\\"" : "0"; }/static const char *init_of(const char *id) { (void)id; return "0"; }/	tr: $ names start as 0
+tr.c	s/kinds\[n\] = str ? 's' : 'n';/kinds[n] = 's';/	tr: INPUT of a number as a text
+tr.c	s/else if (is_op(t, ',')) { pat\[n++\] = ','; next(t); }/else if (is_op(t, ',')) { pat[n++] = ';'; next(t); }/	tr: PRINT , as ;
+tr.c	s/putf(t, "if not __o%d then %s(__c%d) end", lab, rt(t, R_RETHROW), lab);/;/	tr: an error through FINALLY lost
+tr.c	s/if (c == '"') { o\[n++\] = '\\\\'; o\[n++\] = '"'; i++; continue; }/if (c == '"') { o[n++] = '\\\\'; o[n++] = '"'; continue; }/	tr: "" as two quotes
+tr.c	s/b->lines\[b->nl++\] = line;/b->lines[b->nl++] = line + 1;/	tr: the line map off by one
+tr.c	s/if (t->strict \&\& !(n->flags \& NF_SET))/if (0)/	tr: OPTION STRICT ignored
+tr.c	s/if (n != s->nparams) fail(t, line, T(115/if (0) fail(t, line, T(115/	tr: a FUNCTION's arguments not counted
+rt.c	s/case LUA_TNUMBER: r = lua_tonumber(L, 1) != 0; break;/case LUA_TNUMBER: r = 1; break;/	rt: 0 is true
+rt.c	s/if (k == 0) return i; k--;/if (k == 1) return i; k--;/	rt: characters off by one
+rt.c	s/if (c == 0xD0 \&\& d >= 0xB0) { z = d - 0x20; }/if (c == 0xD0 \&\& d >= 0xB0) { z = d - 0x1F; }/	rt: а-п not upper
+rt.c	s/if (lua_gettop(L) >= 4 \&\& !lua_isnone(L, 1)) lua_pushvalue(L, 1); else lua_pushinteger(L, 0);/if (lua_gettop(L) >= 4 \&\& !lua_isnone(L, 1)) lua_pushvalue(L, 1); else lua_pushinteger(L, 1);/	rt: a map's default 1
+rt.c	s/if (ta != tb) return ta == LUA_TNUMBER ? -1 : 1;/if (ta != tb) return ta == LUA_TNUMBER ? 1 : -1;/	rt: keys: texts first
+rt.c	s/snprintf(b, n, "%.14g", d);/snprintf(b, n, "%.15g", d);/	rt: 15 digits
+rt.c	s/#define ZONE 14 /#define ZONE 15 /	rt: zones of 15
+rt.c	s/if (s\[i\] == '\\n' || s\[i\] == '\\r') S->col = 0;/if (s[i] == '\\r') S->col = 0;/	rt: the column not reset by a new line
+rt.c	s/code = 11;/code = 12;/	rt: division by zero's code
+rt.c	s/while (\*p \&\& \*p != ',' \&\& \*p != ' ' \&\& \*p != '\\t') p++;/while (*p \&\& *p != ',' \&\& *p != '\\t') p++;/	rt: a number field to the comma only
+rt.c	s/(intlen - j - 1) % 3 == 0/(intlen - j - 1) % 4 == 0/	rt: thousands by 4
+rt.c	s/x ^= x << 13;/x ^= x << 12;/	rt: another RND
+rt.c	s/push_whole(L, round(d \/ p) \* p);/push_whole(L, floor(d \/ p + 0.5) * p);/	rt: ROUND half up
+rt.c	s/push_whole(L, floor(narg(L, 1))); return 1; }/push_whole(L, trunc(narg(L, 1))); return 1; }/	rt: INT as FIX
+rt.c	s/lua_setfield(L, -2, "__newindex");/lua_setfield(L, -2, "__newindex_");/	rt: writes outside an array allowed
+rt.c	s/else if (g_desc) c = -c;/else if (0) c = -c;/	rt: SORTKEYS desc ignored

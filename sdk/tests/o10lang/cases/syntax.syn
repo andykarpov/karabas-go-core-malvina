@@ -1,0 +1,129 @@
+PRINT "ok"
+@@
+PRINT "нет кавычки
+@@
+x = 12abc
+@@
+x = &H1G
+@@
+IF x THEN
+  PRINT 1
+@@
+FOR i = 1 TO 3
+NEXT j
+@@
+x = (1 + 2
+@@
+x = 1 +
+@@
+log = 5
+@@
+SUB A
+END SUB
+SUB A
+END SUB
+@@
+x = F(1, 2)
+FUNCTION F(a)
+END FUNCTION
+@@
+S
+x = S
+SUB S
+END SUB
+@@
+OPTION STRICT
+count = 1
+PRINT cuont
+@@
+CONST K = 1
+K = 2
+@@
+EXIT FOR
+@@
+RETURN 5
+@@
+FUNCTION F
+  RETURN
+END FUNCTION
+@@
+SUB S
+  RETURN 1
+END SUB
+@@
+NEXT
+@@
+END IF
+@@
+IF 1 THEN
+  FOR i = 1 TO 2
+END IF
+@@
+SELECT CASE 1
+PRINT 2
+END SELECT
+@@
+SELECT CASE 1
+CASE ELSE
+CASE 2
+END SELECT
+@@
+DO WHILE 1
+LOOP UNTIL 1
+@@
+IF 1 THEN
+  SUB X
+  END SUB
+END IF
+@@
+LOCAL a
+@@
+x = 1 y = 2
+@@
+PRINT 1 2
+@@
+x = LEFT$("a")
+@@
+x = RND 5
+@@
+CLS = 1
+@@
+x = CLS
+@@
+CALL Nope
+@@
+DIM a(1, 2, 3, 4, 5, 6, 7, 8, 9)
+@@
+REDIM a
+@@
+OPEN "f" FOR READ AS 1
+@@
+x = ((((((((((((((((((((((((((((((((((((((((((((1))))))))))))))))))))))))))))))))))))))))))))
+@@
+INPUT "a" b
+@@
+PRINT USING "#" 5
+@@
+x = 1 @ 2
+@@
+x = 99999999999
+y = &HFFFFFFFFF
+@@
+TRY
+  PRINT 1
+@@
+WHILE 1
+WEND
+WEND
+@@
+x.
+@@
+END SUB
+@@
+x = .5 + 1.e
+@@
+x = NOT
+@@
+FUNCTION F$(a)
+  F$ = 1
+END FUNCTION
