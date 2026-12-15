@@ -1,13 +1,20 @@
 /* О10.3 o10ui, the first task of the OS image: windows from BASIC (basic.mvx, os/script) on the fonts' disk in Russian.
- * The programs are the approved sketches (docs/sketches/o10-basic) without their drawing (О10.4; tests/o10ui/strip.py):
+ * The programs are the approved sketches (docs/sketches/o10-basic), with their drawing since О10.4:
+ *  sound.bas:   (first: its sounds the first in the emulator's --wav) BEEP waits, PLAY a WAV, a MIDI, a MOD, PLAY STOP
+ *               (tests/o10ui/sndcheck.py reads the sound and the MIDI bytes);
  *  counter.bas: its window, the top bar's name «Счётчик» (u0), a name typed, «Нажми» three times, a row chosen (u1),
  *               Enter on it: the message (u2), the close button: the program ends, its name gone;
  *  spiral.bas:  «Пуск»: the timer (WAIT EVENT e, 40) runs the progress bar to its end (u3); another program's name;
  *               Ctrl+C while it waits for events: stopped, no error box, its window gone;
  *  money.bas:   started with a file (5 rows), an item added, the window's menu in the top bar (u4), its close: the
- *               question (u5), Esc: it stays, «Не сохранять»: it ends; again: Ctrl+C while the question waits;
+ *               question (u5), Esc: it stays, the tab «Итоги»: the chart (u8), «Не сохранять»: it ends; again: Ctrl+C
+ *               while the question waits;
  *               with a broken file: the error box over the window (u6), «Закрыть»: the program ends with 1;
  *  close.bas:   a window closed in the middle of the loop: its queued click left, its old handle an error;
+ *  draw.bas:    strokes by the mouse, the keys 2 and + (its canvas has the focus), a colour from the palette (u9), the
+ *               window grown by its corner: the picture kept, the new place white, a stroke there (u10), Ctrl+Q;
+ *  save.bas:    SAVEIMAGE a PNG (read here: its size, its pixels), IMAGE it into another canvas, a missing file; a
+ *               canvas on a tab shown, the other tab, back: it is there (u11);
  *  the test's own shown window: mv_app_name (OS-API 84) - the Dock, the top bar (u7), the cut to a whole letter,
  *               MV_EINVAL over 255 bytes, NULL: the name before;
  * memory back after all (as after the first: the libraries, fonts loaded once). Frames: tests/o10ui/check.py against ref/ (cropped by UISHOT x y w h). */
@@ -25,6 +32,8 @@ void __mv_kdebug(const char *s);
 int32_t __mv_fs_start(void);
 mv_err_t __mv_fs_quit(void);
 int __mv_alive(mv_tid_t id);
+int32_t __mv_snd_start(void);
+mv_err_t __mv_snd_quit(void);
 extern int32_t __mv_wm_pointer[2];
 extern int __mv_wm_no_cursor;
 int __mv_wm_titled(const char *t);
@@ -157,7 +166,15 @@ int32_t k_init_task(void *arg)
 	check("the wm task starts", __mv_wm_start(), 0);
 	quiet(40);
 	check("the desktop on", __mv_wm_desktop(1), 0);
+	check("the snd task starts", __mv_snd_start(), 0);
 	quiet(100);
+
+	/* --- sound.bas (О10.4): the sound itself in tests/o10ui/sndcheck.py */
+	const char *n_av[] = { "basic", "sound.bas", 0 };
+	run(n_av);
+	say("SNDMARK start %lu\n", (unsigned long)(mv_time_us() / 1000));
+	check("sound.bas: BEEP, PLAY, PLAY STOP: ended, code 0", ended(100) && code == 0, 1);
+	check_s("  said: «конец»", file("/ram/o"), "конец\n");
 
 	/* --- counter.bas */
 	const char *c_av[] = { "basic", "counter.bas", 0 };
@@ -228,6 +245,9 @@ int32_t k_init_task(void *arg)
 	shot("u5", 100, 100, 600, 400);
 	keys("41 41u");                                                 /* Esc: «Отмена» - it stays */
 	check("  Esc: «Отмена», it stays", __mv_alive(app) && __mv_wm_titled("Расходы") == 1, 1);
+	win_of("Расходы", 560, 380);
+	click(12 + (b13 ? mv_text_width(b13, "Список", -1) : 50) + 24 + 2 + 12, 10 + 14);   /* the tab «Итоги»: the chart */
+	shot("u8", wx, wy, ww, wh);
 	close_button();
 	two("Расходы");
 	point(mx + 2 + 80 + 241, my + 50 + 138 + 64 + 13, 1);           /* «Не сохранять»: the middle one; the dialog placed by the content rect as the outer one */
@@ -315,11 +335,75 @@ int32_t k_init_task(void *arg)
 		quiet(200);
 	}
 
+	/* --- draw.bas (О10.4): the mouse and the keys in a canvas, the window grown */
+	const char *d_av[] = { "basic", "draw.bas", 0 };
+	run(d_av);
+	check("draw.bas: «Рисунок» 600 x 420", win_of("Рисунок", 600, 420), 1);
+	settled();
+	int px = wx + 1 + 12, py = wy + 25 + 12;                        /* the picture's top left */
+	point(px + 40, py + 60, 0);
+	point(px + 40, py + 60, 1);                                     /* a stroke: black, 2 */
+	for (int k = 1; k <= 8; k++) point(px + 40 + k * 25, py + 60 + k * 10, 1);
+	point(px + 240, py + 140, 0);
+	settled();
+	keys("31 31u");                                                 /* 2: red */
+	keys("225 46 46u 46 46u 46 46u 225u");                          /* + three times: 5 */
+	point(px + 60, py + 250, 1);
+	for (int k = 1; k <= 10; k++) point(px + 60 + k * 30, py + 250 - (k * (10 - k)) * 4, 1);
+	point(px + 360, py + 250, 0);
+	settled();
+	click(12 + 3 * 30 + 15, 384 + 12);                              /* the palette: blue */
+	point(px + 450, py + 30, 1);
+	for (int k = 1; k <= 6; k++) point(px + 450 + k * 15, py + 30 + k * 40, 1);
+	point(px + 540, py + 270, 0);
+	shot("u9", wx, wy, ww, wh);
+	point(wx + ww - 1 + 2, wy + wh - 1 + 2, 0);                     /* the corner: + 80, + 40 */
+	point(wx + ww - 1 + 2, wy + wh - 1 + 2, 1);
+	point(wx + ww - 1 + 2 + 80, wy + wh - 1 + 2 + 40, 1);
+	point(wx + ww - 1 + 2 + 80, wy + wh - 1 + 2 + 40, 0);
+	quiet(200);
+	check("  its corner dragged: 680 x 460", win_of("Рисунок", 680, 460), 1);
+	settled();
+	point(px + 500, py + 360, 1);                                   /* a stroke into the new place */
+	for (int k = 1; k <= 5; k++) point(px + 500 + k * 25, py + 360 + k * 5, 1);
+	point(px + 625, py + 385, 0);
+	shot("u10", wx, wy, ww, wh);
+	keys("224 20 20u 224u");                                        /* Ctrl+Q: the menu's «Выход» */
+	check("  Ctrl+Q: ended, code 0", ended(100) && code == 0, 1);
+	check_s("  nothing said", file("/ram/o"), "");
+
+	/* --- save.bas (О10.4): SAVEIMAGE, IMAGE */
+	const char *v_av[] = { "basic", "save.bas", 0 };
+	run(v_av);
+	check("save.bas: «Сохранить» 160 x 100", win_of("Сохранить", 160, 100), 1);
+	settled();
+	click(10, 44 + 14);                                             /* the tab «А», then «Б» again: its canvas back */
+	click((b13 ? mv_text_width(b13, "А", -1) : 10) + 24 + 2 + 8, 44 + 14);
+	shot("u11", wx, wy, ww, wh);
+	close_button();
+	check("  its close: ended, code 0", ended(100) && code == 0, 1);
+	check_s("  a missing file: an error", file("/ram/o"), "нет: файл не читается или не пишется\n");
+	mv_surface_t *sv = mv_image_load("/ram/s.png", MV_FMT_RGB565);
+	struct mv_surface_info si = { sizeof si, 0, 0, 0, 0, 0 };
+	check("  /ram/s.png read", sv && mv_surface_info(sv, &si) == 0, 1);
+	if (sv) {
+		check("  its size: the canvas's, 40 x 30", (long)(si.w * 100 + si.h), 4030);
+		const uint8_t *p = mv_surface_lock(sv);
+		uint16_t c0 = *(const uint16_t *)p, c1 = *(const uint16_t *)(p + 8 * si.stride + 15 * 2), c2 = *(const uint16_t *)(p + 29 * si.stride + 39 * 2);
+		mv_surface_unlock(sv);
+		check("  its pixel 0, 0: red", c0, 0xF800);
+		check("  15, 8: blue (the box)", c1, 0x001F);
+		check("  39, 29: green (the last)", c2, 0x07E0);
+		mv_surface_free(sv);
+	}
+	mv_unlink("/ram/s.png");
+
 	mv_unlink("/ram/close.txt");
-	check("memory back after the 4 programs (as after the first)", (long)m0 - (long)sram_free(), 0);
+	check("memory back after the programs (as after the first)", (long)m0 - (long)sram_free(), 0);
 end:
 	say("O10UI END %d WRONG\n", bad);
 	__mv_wm_quit(0);
+	__mv_snd_quit();
 	__mv_fs_quit();
 	return 0;
 }

@@ -64,3 +64,22 @@ script/mvscript.c	s/\tif (c >= 'A' \&\& c <= 'Z') \*key = 4u + (uint32_t)(c - 'A
 script/lmv.c	s/\tlua_Integer i = lua_rawgeti(L, 3, 0) != LUA_TNIL ? 0 : 1;/\tlua_Integer i = lua_rawgeti(L, 3, 0) != LUA_TNIL ? 1 : 1;/	lmv: rows of a BASIC array without its (0)
 script/lmv.c	s/\tif (i > 2) luaL_addchar(\&b, '\\t');/\tif (i > 2) luaL_addchar(\&b, ' ');/	lmv: ADDROW's cells not by TAB
 basui.c	s/\tlmv_hooks(L, bas_break, bas_array);/\tlmv_hooks(L, bas_break, NULL);/	basui: .rows not a BASIC array
+# О10.4: drawing, the canvas's events, sound
+script/mvscript.c	s/\tif (w < 0) { x += w + 1; w = -w; }/\tif (w < 0) { x += w; w = -w; }/	mvscript: BOX from its corner one too far
+script/mvscript.c	s/\tif (fill || w < 3 || h < 3) return/\tif (w < 3 || h < 3) return/	mvscript: BOX FILL an outline
+script/mvscript.c	s/msb_fill(b, o->id, x + w - 1, y + 1, 1, h - 2, rgb)/msb_fill(b, o->id, x + w - 2, y + 1, 1, h - 2, rgb)/	mvscript: BOX's right side inside
+script/mvscript.c	s/isqrt(r \* r + r - dy \* dy)/isqrt(r * r - dy * dy)/	mvscript: CIRCLE FILL with points
+script/mvscript.c	s/else { x--; d += 2 \* (y - x) + 1; }/else { x--; d += 2 * (y - x); }/	mvscript: CIRCLE's midpoint rule off
+script/mvscript.c	s/px ? px : 13)/px ? px : 12)/	mvscript: TEXT's size not 13
+script/mvscript.c	s/(px < 10 || px > 24)/(px < 10 || px > 25)/	mvscript: TEXT of size 25
+script/mvscript.c	s/b->what == 2 ? MS_DRAGGED : MS_RELEASED/b->what == 2 ? MS_RELEASED : MS_DRAGGED/	mvscript: DRAGGED and RELEASED swapped
+script/mvscript.c	s/if (el == MS_OBJS || O\[el\].kind != MS_CANVAS) return 0;/if (el == MS_OBJS) return 0;/	mvscript: the mouse of any element
+script/mvscript.c	s/\tif (o->kind == MS_CANVAS) return msb_canvas_focus(win_of(o)->b, o->id);/\t;/	mvscript: FOCUS c not the keys
+script/lmv.c	s/if (c < 0 || c > 0xFFFFFF)/if (c < 0 || c > 0x1000000)/	lmv: a colour over &HFFFFFF
+script/lmv.c	s/\tif (fill \&\& c == FILL_FLAG) return def;/\tif (c == FILL_FLAG) return def;/	lmv: -1 a colour everywhere
+script/lmv.c	s/int r = byte(L, 1, 255), g = byte(L, 2, 255)/int r = byte(L, 1, 255) \& 127, g = byte(L, 2, 255)/	lmv: RGB's red cut wrong
+script/lmv.c	s/\tcase 2: r = 0; g = c; b = x; break;/\tcase 2: r = x; g = c; b = 0; break;/	lmv: HSV's 120..180 wrong
+tr.c	s/if (shape \&\& n >= 4 \&\& is_id(t, \"fill\"))/if (shape \&\& n >= 5 \&\& is_id(t, \"fill\"))/	tr: CIRCLE c, x, y, r, FILL
+tr.c	s/putf(t, \"R.play_stop()\"); return;/putf(t, \"R.play()\"); return;/	tr: PLAY STOP a PLAY
+basui.c	s/lua_upvalueindex(lua_gettop(L) ? 2 : 1)/lua_upvalueindex(1)/	basui: CLS c the terminal's
+basui.c	s/\tlua_setfield(L, -2, \"key_S\");/\tlua_pop(L, 1);/	basui: no e.key$

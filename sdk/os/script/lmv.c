@@ -213,8 +213,153 @@ static int l_wait(lua_State *L)                  /* wait([ms]): { kind, source, 
 	lua_setfield(L, -2, "x");
 	lua_pushinteger(L, e.y);
 	lua_setfield(L, -2, "y");
+	lua_pushstring(L, e.kind == MS_KEY ? e.text : "");   /* О10.4: the key's letter or name */
+	lua_setfield(L, -2, "key");
 	return 1;
 }
+
+/* ---------------------------------------------------------------------------------------------- drawing (О10.4) */
+#define FILL_FLAG (-1)                          /* mv.FILL: BASIC's FILL (no colour is negative) */
+static uint32_t colour(lua_State *L, int i, uint32_t def, int fill)   /* absent (or FILL where it may stand): def */
+{
+	if (lua_isnoneornil(L, i) || (fill && lua_type(L, i) == LUA_TBOOLEAN)) return def;
+	lua_Integer c = num(L, i);
+	if (fill && c == FILL_FLAG) return def;
+	if (c < 0 || c > 0xFFFFFF) luaL_error(L, "mv: a colour is 0..&HFFFFFF");
+	return (uint32_t)c;
+}
+static int fill_at(lua_State *L, int i)                /* [colour] [, FILL] from i: FILL given */
+{
+	if (lua_type(L, i) == LUA_TBOOLEAN) return lua_toboolean(L, i);
+	if (lua_isinteger(L, i) && lua_tointeger(L, i) == FILL_FLAG) return 1;
+	if (lua_isnoneornil(L, i + 1)) return 0;
+	if (lua_type(L, i + 1) == LUA_TBOOLEAN) return lua_toboolean(L, i + 1);
+	if (num(L, i + 1) != FILL_FLAG) luaL_error(L, "mv: a bad argument");   /* after the colour: FILL only */
+	return 1;
+}
+static int l_cls(lua_State *L)                   /* cls(c [, colour]): white without one */
+{
+	ms_h c = obj(L, 1);
+	uint32_t rgb = colour(L, 2, 0xFFFFFF, 0);
+	args_end(L, 3);
+	check(L, ms_cls(c, rgb));
+	return 0;
+}
+static int l_pset(lua_State *L)
+{
+	ms_h c = obj(L, 1);
+	int32_t x = num(L, 2), y = num(L, 3);
+	uint32_t rgb = colour(L, 4, 0, 0);
+	args_end(L, 5);
+	check(L, ms_pset(c, x, y, rgb));
+	return 0;
+}
+static int l_line(lua_State *L)
+{
+	ms_h c = obj(L, 1);
+	int32_t x1 = num(L, 2), y1 = num(L, 3), x2 = num(L, 4), y2 = num(L, 5);
+	uint32_t rgb = colour(L, 6, 0, 0);
+	args_end(L, 7);
+	check(L, ms_line(c, x1, y1, x2, y2, rgb));
+	return 0;
+}
+static int l_box(lua_State *L)                   /* box(c, x, y, w, h [, colour] [, FILL]) */
+{
+	ms_h c = obj(L, 1);
+	int32_t x = num(L, 2), y = num(L, 3), w = num(L, 4), h = num(L, 5);
+	uint32_t rgb = colour(L, 6, 0, 1);
+	int f = fill_at(L, 6);
+	args_end(L, 8);
+	check(L, ms_box(c, x, y, w, h, rgb, f));
+	return 0;
+}
+static int l_circle(lua_State *L)                /* circle(c, x, y, r [, colour] [, FILL]) */
+{
+	ms_h c = obj(L, 1);
+	int32_t x = num(L, 2), y = num(L, 3), r = num(L, 4);
+	uint32_t rgb = colour(L, 5, 0, 1);
+	int f = fill_at(L, 5);
+	args_end(L, 7);
+	check(L, ms_circle(c, x, y, r, rgb, f));
+	return 0;
+}
+static int l_text(lua_State *L)                  /* text(c, x, y, s [, colour [, size]]) */
+{
+	ms_h c = obj(L, 1);
+	int32_t x = num(L, 2), y = num(L, 3);
+	const char *t = str(L, 4);
+	uint32_t rgb = colour(L, 5, 0, 0);
+	int32_t px = lua_isnoneornil(L, 6) ? 0 : num(L, 6);
+	args_end(L, 7);
+	check(L, ms_draw_text(c, x, y, t, rgb, px));
+	return 0;
+}
+static int l_image(lua_State *L)                 /* image(c, x, y, path) */
+{
+	ms_h c = obj(L, 1);
+	int32_t x = num(L, 2), y = num(L, 3);
+	const char *p = str(L, 4);
+	args_end(L, 5);
+	check(L, ms_image(c, x, y, p));
+	return 0;
+}
+static int l_saveimage(lua_State *L)
+{
+	ms_h c = obj(L, 1);
+	const char *p = str(L, 2);
+	args_end(L, 3);
+	check(L, ms_save_image(c, p));
+	return 0;
+}
+static int byte(lua_State *L, int i, int max)
+{
+	lua_Integer v = num(L, i);
+	return v < 0 ? 0 : v > max ? max : (int)v;
+}
+static int l_rgb(lua_State *L)                   /* rgb(r, g, b): 0..255 each (cut) */
+{
+	int r = byte(L, 1, 255), g = byte(L, 2, 255), b = byte(L, 3, 255);
+	args_end(L, 4);
+	lua_pushinteger(L, (lua_Integer)(r << 16 | g << 8 | b));
+	return 1;
+}
+static int l_hsv(lua_State *L)                   /* hsv(h, s, v): h 0..360 (round), s, v 0..100 */
+{
+	double h = luaL_checknumber(L, 1), sat = byte(L, 2, 100) / 100.0, val = byte(L, 3, 100) / 100.0;
+	args_end(L, 4);
+	h = fmod(h, 360.0);
+	if (h < 0) h += 360.0;
+	double c = val * sat, x = c * (1 - fabs(fmod(h / 60.0, 2.0) - 1)), m = val - c, r, g, b;
+	int part = (int)(h / 60.0);
+	switch (part) {
+	case 0: r = c; g = x; b = 0; break;
+	case 1: r = x; g = c; b = 0; break;
+	case 2: r = 0; g = c; b = x; break;
+	case 3: r = 0; g = x; b = c; break;
+	case 4: r = x; g = 0; b = c; break;
+	default: r = c; g = 0; b = x;
+	}
+	int R = (int)((r + m) * 255 + 0.5), G = (int)((g + m) * 255 + 0.5), B = (int)((b + m) * 255 + 0.5);
+	lua_pushinteger(L, (lua_Integer)(R << 16 | G << 8 | B));
+	return 1;
+}
+
+/* ---------------------------------------------------------------------------------------------- sound (О10.4) */
+static int l_beep(lua_State *L)                  /* beep(hz, ms): waits */
+{
+	int32_t hz = num(L, 1), ms = num(L, 2);
+	args_end(L, 3);
+	check(L, ms_beep(hz, ms));
+	return 0;
+}
+static int l_play(lua_State *L)
+{
+	const char *p = str(L, 1);
+	args_end(L, 2);
+	check(L, ms_play(p));
+	return 0;
+}
+static int l_playstop(lua_State *L) { args_end(L, 1); ms_play_stop(); return 0; }
 
 /* ---------------------------------------------------------------------------------------------- properties */
 static void push_text(lua_State *L, ms_h h)
@@ -309,7 +454,10 @@ static const struct { const char *name; int kind; } KINDS[] = {
 static const luaL_Reg FN[] = {
 	{ "window", l_window }, { "close", l_close }, { "page", l_page }, { "column", l_column }, { "addrow", l_addrow },
 	{ "clear", l_clear }, { "focus", l_focus }, { "menu", l_menu }, { "msgbox", l_msgbox }, { "ask", l_ask },
-	{ "openfile", l_openfile }, { "savefile", l_savefile }, { "wait", l_wait }, { "sync", l_sync }, { NULL, NULL },
+	{ "openfile", l_openfile }, { "savefile", l_savefile }, { "wait", l_wait }, { "sync", l_sync },
+	{ "cls", l_cls }, { "pset", l_pset }, { "line", l_line }, { "box", l_box }, { "circle", l_circle }, { "text", l_text },
+	{ "image", l_image }, { "saveimage", l_saveimage }, { "rgb", l_rgb }, { "hsv", l_hsv }, { "beep", l_beep },
+	{ "play", l_play }, { "playstop", l_playstop }, { NULL, NULL },
 };
 static const struct { const char *name; int v; } CONSTS[] = {
 	{ "RIGHT", MS_RIGHT }, { "BOTTOM", MS_BOTTOM }, { "WIDE", MS_WIDE }, { "TALL", MS_TALL }, { "OFF", MS_OFF },
@@ -317,6 +465,7 @@ static const struct { const char *name; int v; } CONSTS[] = {
 	{ "RESIZE", MS_RESIZE }, { "FIXED", MS_FIXED }, { "PRESSED", MS_PRESSED }, { "CHANGED", MS_CHANGED },
 	{ "EDITED", MS_EDITED }, { "ENTERED", MS_ENTERED }, { "SORTED", MS_SORTED }, { "CONTEXT", MS_CONTEXT },
 	{ "MENU", MS_MENU }, { "KEY", MS_KEY }, { "RESIZED", MS_RESIZED }, { "CLOSED", MS_CLOSED }, { "TIMEOUT", MS_TIMEOUT },
+	{ "DRAGGED", MS_DRAGGED }, { "RELEASED", MS_RELEASED }, { "FILL", FILL_FLAG },
 };
 int luaopen_mv(lua_State *L)
 {

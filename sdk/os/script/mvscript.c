@@ -1,4 +1,5 @@
-/* Malvina OS: mvscript (О10.3, mvscript.h) - the handles, the rows, the menus, the pump of events, the dialogs.
+/* Malvina OS: mvscript (О10.3, mvscript.h) - the handles, the rows, the menus, the pump of events, the dialogs;
+ * О10.4: drawing on a canvas (circles and boxes made of the machine's points and spans here), sound.
  * No OS call: the machine is msb.h's. One task (the script's). */
 #include <stdlib.h>
 #include <string.h>
@@ -374,9 +375,99 @@ int ms_focus(ms_h h)
 {
 	struct obj *o = get(h);
 	if (!o) return MS_EHANDLE;
-	if (o->kind == MS_WINDOW || o->kind == MS_LABEL || o->kind == MS_CANVAS || o->kind == MS_PROGRESS) return MS_EKIND;
+	if (o->kind == MS_WINDOW || o->kind == MS_LABEL || o->kind == MS_PROGRESS) return MS_EKIND;
+	if (o->kind == MS_CANVAS) return msb_canvas_focus(win_of(o)->b, o->id);   /* О10.4: the keys to it */
 	return msb_focus(win_of(o)->b, o->id);
 }
+
+/* ------------------------------------------------------------------------------------------- drawing (О10.4) */
+static struct obj *canvas(ms_h h, int *r)
+{
+	struct obj *o = get(h);
+	*r = !o ? MS_EHANDLE : o->kind != MS_CANVAS ? MS_EKIND : 0;
+	return *r ? NULL : o;
+}
+#define CANVAS_OR_ERR(c) int r_; struct obj *o = canvas(c, &r_); if (!o) return r_; msb_win *b = win_of(o)->b
+int ms_cls(ms_h c, uint32_t rgb) { CANVAS_OR_ERR(c); return msb_cls(b, o->id, rgb & 0xFFFFFF); }
+int ms_pset(ms_h c, int32_t x, int32_t y, uint32_t rgb) { CANVAS_OR_ERR(c); return msb_plot(b, o->id, x, y, rgb & 0xFFFFFF); }
+int ms_line(ms_h c, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t rgb)
+{
+	CANVAS_OR_ERR(c);
+	return msb_line(b, o->id, x1, y1, x2, y2, rgb & 0xFFFFFF);
+}
+int ms_box(ms_h c, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t rgb, int fill)
+{
+	CANVAS_OR_ERR(c);
+	if (w < 0) { x += w + 1; w = -w; }      /* from any corner */
+	if (h < 0) { y += h + 1; h = -h; }
+	if (!w || !h) return 0;
+	rgb &= 0xFFFFFF;
+	if (fill || w < 3 || h < 3) return msb_fill(b, o->id, x, y, w, h, rgb);
+	int e = msb_fill(b, o->id, x, y, w, 1, rgb);
+	if (!e) e = msb_fill(b, o->id, x, y + h - 1, w, 1, rgb);
+	if (!e) e = msb_fill(b, o->id, x, y + 1, 1, h - 2, rgb);
+	if (!e) e = msb_fill(b, o->id, x + w - 1, y + 1, 1, h - 2, rgb);
+	return e;
+}
+static int32_t isqrt(int32_t v)          /* the largest d with d * d <= v (v >= 0) */
+{
+	int32_t d = 0;
+	for (int32_t bit = 1 << 15; bit; bit >>= 1) if ((d + bit) * (d + bit) <= v) d += bit;
+	return d;
+}
+int ms_circle(ms_h c, int32_t cx, int32_t cy, int32_t r, uint32_t rgb, int fill)
+{
+	CANVAS_OR_ERR(c);
+	if (r < 0 || r > 4000) return MS_EARG;
+	rgb &= 0xFFFFFF;
+	if (fill) {                             /* spans: the points with dx*dx + dy*dy <= r*r + r (rounder than <= r*r) */
+		for (int32_t dy = -r; dy <= r; dy++) {
+			int32_t dx = isqrt(r * r + r - dy * dy);
+			int e = msb_fill(b, o->id, cx - dx, cy + dy, 2 * dx + 1, 1, rgb);
+			if (e) return e;
+		}
+		return 0;
+	}
+	for (int32_t x = r, y = 0, d = 1 - r; x >= y;) {   /* the midpoint rule: 8 points an octant step */
+		const int32_t p[8][2] = { { x, y }, { y, x }, { -y, x }, { -x, y }, { -x, -y }, { -y, -x }, { y, -x }, { x, -y } };
+		for (int k = 0; k < 8; k++) {
+			if (k && p[k][0] == p[k - 1][0] && p[k][1] == p[k - 1][1]) continue;   /* the same point twice: once */
+			int e = msb_plot(b, o->id, cx + p[k][0], cy + p[k][1], rgb);
+			if (e) return e;
+		}
+		y++;
+		if (d < 0) d += 2 * y + 1;
+		else { x--; d += 2 * (y - x) + 1; }
+	}
+	return 0;
+}
+int ms_draw_text(ms_h c, int32_t x, int32_t y, const char *s, uint32_t rgb, int32_t px)
+{
+	CANVAS_OR_ERR(c);
+	if (!s || px < 0 || (px && (px < 10 || px > 24))) return MS_EARG;
+	return msb_print(b, o->id, x, y, s, rgb & 0xFFFFFF, px ? px : 13);
+}
+int ms_image(ms_h c, int32_t x, int32_t y, const char *path)
+{
+	CANVAS_OR_ERR(c);
+	return path ? msb_image(b, o->id, x, y, path) : MS_EARG;
+}
+int ms_save_image(ms_h c, const char *path)
+{
+	CANVAS_OR_ERR(c);
+	return path ? msb_save(b, o->id, path) : MS_EARG;
+}
+
+/* ---------------------------------------------------------------------------------------------- sound (О10.4) */
+int ms_beep(int32_t hz, int32_t ms)
+{
+	if (hz < 20 || hz > 20000 || ms < 0 || ms > 60000) return MS_EARG;
+	if (!ms) return 0;
+	ms_sync();                              /* what was drawn before the tone: seen while it sounds */
+	return msb_beep(hz, ms) < 0 ? MS_EBREAK : 0;
+}
+int ms_play(const char *path) { return path ? msb_play(path) : MS_EARG; }
+void ms_play_stop(void) { msb_play_stop(); }
 
 /* ------------------------------------------------------------------------------------------------- menus */
 static int word_is(const char *p, size_t n, const char *w) { return strlen(w) == n && !strncmp(p, w, n); }
@@ -475,6 +566,24 @@ static int convert(const struct msb_ev *b, struct ms_event *e)
 		e->kind = MS_MENU;
 		e->value = b->id;
 		memcpy(e->text, w->menu[b->id - 1].text, sizeof e->text);
+		break;
+	}
+	case MSB_MOUSE: case MSB_KEY: {         /* О10.4: a canvas's */
+		int el;
+		for (el = 1; el < MS_OBJS && !(O[el].used && O[el].win == s && el != s && O[el].id == b->id); el++) ;
+		if (el == MS_OBJS || O[el].kind != MS_CANVAS) return 0;
+		e->source = handle(el);
+		e->value = b->value;
+		if (b->type == MSB_KEY) {
+			e->kind = MS_KEY;
+			memcpy(e->text, b->key, sizeof b->key);
+			e->text[sizeof b->key - 1] = 0;
+		} else {
+			if (b->what < 1 || b->what > 3) return 0;
+			e->kind = b->what == 1 ? MS_PRESSED : b->what == 2 ? MS_DRAGGED : MS_RELEASED;
+			e->x = b->x;
+			e->y = b->y;
+		}
 		break;
 	}
 	case MSB_ACT: {
@@ -589,6 +698,7 @@ void ms_free_all(void)
 	for (int k = 0; k < MS_WINDOWS; k++) if (W[k].b) win_close(W[k].slot);
 	npend = 0;
 	cur = -1;
+	msb_play_stop();
 	if (named) { msb_app_name(NULL); named = 0; }
 }
 const char *ms_error(int e)
@@ -601,6 +711,7 @@ const char *ms_error(int e)
 	case MS_ENOWIN: return "this program has no windows";
 	case MS_EBREAK: return "interrupted";
 	case MS_EBUSY: return "the window cannot be opened";
+	case MS_EFILE: return "the file cannot be read or written";
 	}
 	return "a bad argument";
 }

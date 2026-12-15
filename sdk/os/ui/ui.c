@@ -1095,6 +1095,7 @@ static void set_focus(mv_ui_t *u, int i)
 }
 mv_err_t mv_ui_focus(mv_ui_t *u, int32_t id)
 {
+	if (u && id == 0) { set_focus(u, -1); return 0; }   /* OS-API 85: none (the program's own place takes the keys) */
 	struct el *e = get(u, id);
 	if (!e || !focusable(u, e)) return MV_EINVAL;
 	set_focus(u, id - 1);

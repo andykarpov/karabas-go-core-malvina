@@ -70,7 +70,7 @@ SUB Pie                                               ' доли категор�
   FOR EACH k IN KEYS(by)
     h = 240 * by(k) / MAX(all, 1)
     BOX chart, 40 + i * 110, 270 - h, 70, h, HSV(i * 80, 55, 85), FILL
-    TEXT chart, 40 + i * 110, 292, k & ": " & by(k)
+    TEXT chart, 40 + i * 110, 278, k & ": " & by(k)
     i = i + 1
   NEXT
 END SUB

@@ -1074,10 +1074,10 @@ o5shlang:
 # О10.2 basic.mvx: the translator, the runtime, the dialogue (apps/basic) over the library lua
 O10 := $(ROOT)/build/o10basic
 O10S := tests/o10basic
-BASUIIMP := $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld
-BASUIIMPS := --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp
+BASUIIMP := $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld
+BASUIIMPS := --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp
 BASAPP := apps/basic
-BASOBJ := $(addprefix $(O10)/,lex.o tr.o rt.o repl.o sys_mv.o main.o luabreak.o basui.o mvscript.o lmv.o msb_mv.o)
+BASOBJ := $(addprefix $(O10)/,lex.o tr.o rt.o repl.o sys_mv.o main.o luabreak.o basui.o mvscript.o lmv.o msb_mv.o msb_snd.o micromod.o)
 MVSCRIPT_H := os/script/mvscript.h os/script/msb.h os/script/lmv.h
 $(O10)/%.o: $(BASAPP)/%.c $(BASAPP)/basic.h $(MVSCRIPT_H) $(KB)/lua/luaconf.h $(KB)/dos.h $(KB)/exec.h $(KB)/locale.h os/include/l10n.h
 	@mkdir -p $(O10)
@@ -1087,6 +1087,12 @@ $(O10)/%.o: os/script/%.c $(MVSCRIPT_H) $(KB)/lua/luaconf.h $(KB)/gfx.h $(KB)/wm
 	@mkdir -p $(O10)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(KB)/lua -Ios/script -c -o $@ $<
 $(O10)/sys_mv.o: os/lua/luabreak.h
+# О10.4 PLAY: micromod (third_party, as play's); the sound's includes
+$(O10)/msb_snd.o: $(KB)/snd.h $(KB)/dos.h third_party/micromod-20260303/micromod.h
+$(O10)/msb_snd.o: OSCFLAGS += -Ithird_party/micromod-20260303
+$(O10)/micromod.o: third_party/micromod-20260303/micromod.c third_party/micromod-20260303/micromod.h
+	@mkdir -p $(O10)
+	$(CC) $(OSCFLAGS) -w -c -o $@ $<
 $(O10)/luabreak.o: os/lua/luabreak.c os/lua/luabreak.h $(KB)/lua/luaconf.h $(KB)/exec.h
 	@mkdir -p $(O10)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(KB)/lua -Ios/lua -c -o $@ $<
@@ -1108,7 +1114,7 @@ o10basic: $(O10)/o10basic.mvx $(O10)/disk.img $(EMU) $(O10)/basic.mvx
 	@$(O10S)/run.sh $(O10) $(EMU) "$(MAKE) -s basic-mut"
 # basic-mut: basic.mvx from BAS_SRC (a broken sys_mv.c) into BAS_OUT.mvx, the other objects as built (tests/o10basic/run.sh)
 basic-mut:
-	$(CC) $(OSCFLAGS) -Wno-sign-compare -w -Ios/include -I$(KB) -I$(KB)/lua -iquote $(BASAPP) -Ios/lua -Ios/script -c -o $(BAS_OUT).o $(BAS_SRC)
+	$(CC) $(OSCFLAGS) -Wno-sign-compare -w -Ios/include -I$(KB) -I$(KB)/lua -iquote $(BASAPP) -Ios/lua -Ios/script -Ithird_party/micromod-20260303 -c -o $(BAS_OUT).o $(BAS_SRC)
 	$(O2LD) -o $(BAS_OUT).elf $(OP)/crt0.o $(filter-out $(O10)/$(or $(BAS_OBJ),sys_mv.o),$(BASOBJ)) $(BAS_OUT).o $(OPIMP) $(O5L)/tab/lua_imports.ld $(KB)/locale_imports.ld $(BASUIIMP)
 	python3 tools/mkmvx2.py $(BAS_OUT).elf $(BAS_OUT).mvx --name basic --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp --imp $(KB)/locale.imp $(BASUIIMPS) >/dev/null
 .PHONY: basic-mut
@@ -1121,7 +1127,7 @@ $(O10)/o10ui.mvx: $(O10US)/uimain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHD
 	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O10)/uiblobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(O10)/o10ui.elf $(KOBJ) $(O10)/uimain.o $(O10)/uiblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O10)/o10ui.elf $@ --cross $(CROSS) >/dev/null
-o10ui: $(O10)/o10ui.mvx $(O10)/basic.mvx $(O4)/font.img $(EMU) os/wm/wm.c $(O10US)/mkimg.sh $(O10US)/strip.py $(O10US)/check.py $(O10US)/run.sh $(O10US)/close.bas $(wildcard $(O10US)/*.csv) $(wildcard docs/sketches/o10-basic/*.bas) $(wildcard $(O10US)/ref/*)
+o10ui: $(O10)/o10ui.mvx $(O10)/basic.mvx $(O4)/font.img $(EMU) os/wm/wm.c $(O10US)/mkimg.sh $(O10US)/mksnd.py $(O10US)/sndcheck.py tests/o7mod/mkmod.py $(O10US)/check.py $(O10US)/run.sh $(wildcard $(O10US)/*.bas) $(wildcard $(O10US)/*.csv) $(wildcard docs/sketches/o10-basic/*.bas) $(wildcard $(O10US)/ref/*)
 	@$(O10US)/run.sh $(O10) $(EMU) $(O10)/o10ui.mvx $(O10)/basic.mvx $(O4)/font.img "$(MAKE) -s -C $(CURDIR) basic-mut" \
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O10)/uimain.o $(O10)/uiblobs.o" \
 		"-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"

@@ -91,6 +91,10 @@
 59 слишком много аргументов
 # an element has no property %s
 60 у элемента нет свойства %s
+# the file cannot be read or written
+61 файл не читается или не пишется
+# a colour is 0..&HFFFFFF
+62 цвет — от 0 до &HFFFFFF
 # out of memory
 100 не хватает памяти
 # the statement is too long
@@ -217,6 +221,8 @@
 164 %s: аргументов %d или больше, а не %d
 # %s is a statement, not a variable
 165 %s — оператор, а не переменная
+# FILL ends %s
+166 FILL — последнее в %s
 # basic file.bas [args]   run it\nbasic                   the dialogue: a line runs at once (EXIT, Ctrl+D: out)\nbasic -c file.bas       check it only\nbasic -l file.bas       show its Lua\n
 301 basic файл.bas [аргументы]   запустить\nbasic                        диалог: строка исполняется сразу (EXIT, Ctrl+D — выход)\nbasic -c файл.bas            только проверить\nbasic -l файл.bas            показать его Lua\n
 # basic: a file is needed\n

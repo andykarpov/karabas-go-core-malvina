@@ -18,8 +18,28 @@ static const char *const NAMES[][2] = {
 	{ "number", "number" }, { "progress", "progress" }, { "slider", "slider" }, { "canvas", "canvas" },
 	{ "close", "close_window" }, { "page", "page" }, { "column", "column" }, { "addrow", "addrow" },
 	{ "clear", "clear" }, { "focus", "focus" }, { "menu", "menu" }, { "msgbox", "msgbox" }, { "ask", "ask" },
-	{ "openfile", "openfile$" }, { "savefile", "savefile$" }, { "wait", "wait_event" },
+	{ "openfile", "openfile$" }, { "savefile", "savefile$" },
+	{ "pset", "pset" }, { "line", "line" }, { "box", "box" }, { "circle", "circle" }, { "text", "text" },   /* О10.4 */
+	{ "image", "image" }, { "saveimage", "saveimage" }, { "rgb", "rgb" }, { "hsv", "hsv" }, { "beep", "beep" },
+	{ "play", "play" }, { "playstop", "play_stop" },
 };
+
+static int b_cls(lua_State *L)          /* CLS: the terminal's; CLS c [, colour]: the canvas's (О10.4) */
+{
+	lua_pushvalue(L, lua_upvalueindex(lua_gettop(L) ? 2 : 1));
+	lua_insert(L, 1);
+	lua_call(L, lua_gettop(L) - 1, 0);
+	return 0;
+}
+static int b_wait(lua_State *L)         /* WAIT EVENT e: mv's event, its key also as e.key$ */
+{
+	lua_pushvalue(L, lua_upvalueindex(1));
+	lua_insert(L, 1);
+	lua_call(L, lua_gettop(L) - 1, 1);
+	lua_getfield(L, -1, "key");
+	lua_setfield(L, -2, "key_S");
+	return 1;
+}
 
 void bas_ui_open(lua_State *L)          /* R on the top */
 {
@@ -28,6 +48,13 @@ void bas_ui_open(lua_State *L)          /* R on the top */
 		lua_getfield(L, -1, NAMES[i][0]);
 		lua_setfield(L, -3, NAMES[i][1]);
 	}
+	lua_getfield(L, -2, "cls");
+	lua_getfield(L, -2, "cls");
+	lua_pushcclosure(L, b_cls, 2);
+	lua_setfield(L, -3, "cls");
+	lua_getfield(L, -1, "wait");
+	lua_pushcclosure(L, b_wait, 1);
+	lua_setfield(L, -3, "wait_event");
 	lua_pop(L, 1);
 	lmv_hooks(L, bas_break, bas_array);
 }
@@ -62,6 +89,8 @@ int bas_ui_message(const char *m, char *out, size_t size)
 	else if (!strcmp(m, "a window or an element expected")) { t = T(58, "a window or an element expected"); code = 13; }
 	else if (!strcmp(m, "a number expected") || !strcmp(m, "a text expected")) { t = T(2, "the types do not match"); code = 13; }
 	else if (!strcmp(m, "too many arguments")) t = T(59, "too many arguments");
+	else if (!strcmp(m, "the file cannot be read or written")) { t = T(61, "the file cannot be read or written"); code = 53; }
+	else if (!strcmp(m, "a colour is 0..&HFFFFFF")) t = T(62, "a colour is 0..&HFFFFFF");
 	snprintf(out, size, "%s", t);
 	return code;
 }

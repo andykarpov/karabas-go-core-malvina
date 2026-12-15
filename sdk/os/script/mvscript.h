@@ -51,10 +51,15 @@ typedef int32_t ms_h;                   /* a handle: generation << MS_SLOT_BITS 
 #define MS_SORTED   5                   /* a table's column title: value its number (+ 256: down) */
 #define MS_CONTEXT  6                   /* the right button on a list / table: value the row, x, y */
 #define MS_MENU     7                   /* source the window, value the item's number (1..), text the item */
-#define MS_KEY      8                   /* (О10.4: the program's own place) */
+#define MS_KEY      8                   /* a key to the focused canvas: text its letter or name ("LEFT"), value the mods */
 #define MS_RESIZED  9                   /* source the window, x, y its new size */
 #define MS_CLOSED   10                  /* the user asked to close the window (it stays open: the program decides) */
 #define MS_TIMEOUT  11                  /* ms_wait's time passed */
+#define MS_DRAGGED  12                  /* О10.4: the mouse moved with its button held on a canvas: x, y in it */
+#define MS_RELEASED 13                  /* the button let go (MS_PRESSED on a canvas: pressed); value the button */
+#define MS_MOD_SHIFT 1                  /* MS_KEY's value */
+#define MS_MOD_CTRL  2
+#define MS_MOD_ALT   4
 
 /* errors (< 0) */
 #define MS_EHANDLE  (-1)                /* no such window or element (closed, or never) */
@@ -65,6 +70,7 @@ typedef int32_t ms_h;                   /* a handle: generation << MS_SLOT_BITS 
 #define MS_EBREAK   (-6)                /* Ctrl+C while waiting (taken) */
 #define MS_EARG     (-7)
 #define MS_EBUSY    (-8)                /* the window server said no (no room for a window, a dialog open) */
+#define MS_EFILE    (-9)                /* a picture or a sound not read / written */
 
 /* the properties (ms_get / ms_set) */
 enum { MS_P_VALUE, MS_P_MIN, MS_P_MAX, MS_P_ENABLED, MS_P_VISIBLE, MS_P_COUNT };
@@ -81,7 +87,7 @@ struct ms_event {
 	int32_t kind;                   /* MS_PRESSED .. */
 	ms_h source;                    /* the element or the window (0: MS_TIMEOUT) */
 	int32_t value, x, y;
-	char text[64];                  /* MS_MENU: the item's text */
+	char text[64];                  /* MS_MENU: the item's text; MS_KEY: the key */
 };
 
 ms_h ms_window(const char *title, int32_t w, int32_t h, uint32_t flags);   /* or MS_E */
@@ -106,6 +112,21 @@ int ms_ask(const char *title, const char *text, const char *const *buttons, int 
                                                  * Esc, the window's close), or MS_E; over the current window */
 int ms_file(int save, const char *path, const char *types, char *out, int32_t size);  /* 1 chosen (out), 0 cancelled */
 int ms_error_box(const char *title, const char *text, const char *button);   /* 0 answered, MS_E: none shown */
+/* О10.4: drawing on a canvas, kept by the program (shown at the pump, ms_sync); colours 0xRRGGBB; 1 pixel, no
+ * smoothing; what falls outside the canvas: cut */
+int ms_cls(ms_h c, uint32_t rgb);       /* all of it; the colour of the place it gains when it grows */
+int ms_pset(ms_h c, int32_t x, int32_t y, uint32_t rgb);
+int ms_line(ms_h c, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t rgb);
+int ms_box(ms_h c, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t rgb, int fill);
+int ms_circle(ms_h c, int32_t x, int32_t y, int32_t r, uint32_t rgb, int fill);
+int ms_draw_text(ms_h c, int32_t x, int32_t y, const char *s, uint32_t rgb, int32_t px);   /* x, y the top-left; px 10..24,
+                                                 * 0: 13 (the system font) */
+int ms_image(ms_h c, int32_t x, int32_t y, const char *path);   /* BMP / PNG / JPEG at x, y; MS_EFILE */
+int ms_save_image(ms_h c, const char *path);    /* the canvas as PNG; MS_EFILE */
+/* О10.4: sound */
+int ms_beep(int32_t hz, int32_t ms);    /* a tone, waited for; MS_EBREAK (Ctrl+C), MS_EARG */
+int ms_play(const char *path);          /* WAV / MOD / MIDI in the background (the one before stopped); MS_EFILE */
+void ms_play_stop(void);
 int ms_windows(void);                   /* open */
 void ms_sync(void);                     /* what changed shown now (the pump does it; a program that only sleeps) */
 int ms_kind_of(ms_h h);                 /* MS_WINDOW .. or MS_EHANDLE */

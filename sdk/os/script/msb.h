@@ -23,13 +23,15 @@ struct msb_menu { const char *text; uint32_t id; int32_t level, sep; uint32_t ke
 #define MSB_ALT   0x0004
 
 /* an event of the pump */
-enum { MSB_NONE, MSB_ACT, MSB_CLOSE, MSB_MENU, MSB_RESIZE };
+enum { MSB_NONE, MSB_ACT, MSB_CLOSE, MSB_MENU, MSB_RESIZE, MSB_MOUSE, MSB_KEY };
 #define MSB_ANSWER 5                    /* act.what: ui's MV_UI_ANSWER (an alert's, a file dialog's) */
 struct msb_ev {
 	int32_t type;                   /* MSB_ */
 	msb_win *win;
 	int32_t id, what, value, x, y;  /* MSB_ACT: ui's action (id, MV_UI_PRESS .., value, x, y); MSB_MENU: id the item;
-	                                 * MSB_RESIZE: x, y the size */
+	                                 * MSB_RESIZE: x, y the size; MSB_MOUSE: id a canvas, what 1 pressed 2 dragged
+	                                 * 3 released, value the button, x, y in it; MSB_KEY: id a canvas, value the mods */
+	char key[16];                   /* MSB_KEY: the letter (UTF-8) or the name */
 };
 
 msb_win *msb_open(const char *title, int32_t w, int32_t h, int resize);   /* NULL: no room / memory */
@@ -53,6 +55,19 @@ int32_t msb_file_path(msb_win *w, char *buf, int32_t size);   /* its length, < 0
  * (< 0 none). modal: a dialog of it is open: no input to the windows (only their close, their size), the events
  * of other windows to it */
 int msb_wait(struct msb_ev *e, int32_t ms, msb_win *modal);
+/* О10.4: a canvas's picture (its id): kept by the machine, shown at msb_sync / msb_wait; 0xRRGGBB; 0 or MS_E */
+int msb_cls(msb_win *w, int32_t id, uint32_t rgb);
+int msb_fill(msb_win *w, int32_t id, int32_t x, int32_t y, int32_t fw, int32_t fh, uint32_t rgb);
+int msb_plot(msb_win *w, int32_t id, int32_t x, int32_t y, uint32_t rgb);
+int msb_line(msb_win *w, int32_t id, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t rgb);
+int msb_print(msb_win *w, int32_t id, int32_t x, int32_t y, const char *s, uint32_t rgb, int32_t px);
+int msb_image(msb_win *w, int32_t id, int32_t x, int32_t y, const char *path);
+int msb_save(msb_win *w, int32_t id, const char *path);
+int msb_canvas_focus(msb_win *w, int32_t id);   /* the keys to it (MSB_KEY) until a click elsewhere */
+/* О10.4: sound */
+int msb_beep(int32_t hz, int32_t ms);   /* 0, -1 Ctrl+C */
+int msb_play(const char *path);         /* 0, MS_EFILE, MS_ENOMEM */
+void msb_play_stop(void);
 void msb_sync(void);                    /* the windows with new elements drawn now (shown the first time) */
 uint32_t msb_ms(void);                  /* a clock, ms */
 void msb_app_name(const char *name);    /* NULL: the file's again */

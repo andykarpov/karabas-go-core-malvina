@@ -22,3 +22,4 @@
 22 func mv_err_t mv_ui_mark(mv_ui_t *u, int32_t id, int32_t row, int32_t on)
 23 func int32_t mv_ui_file(mv_ui_t *u, const struct mv_ui_file *f)
 24 func int32_t mv_ui_file_path(mv_ui_t *u, char *buf, uint32_t size)
+25 func mv_err_t mv_ui_secret(mv_ui_t *u, int32_t id, int32_t on)

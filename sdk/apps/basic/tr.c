@@ -40,29 +40,29 @@ static const struct bi BI[] = {         /* sorted by name (strcmp): bi_find is a
 	{ "abs", 0, BF, 1, 1, K_NUM, 0 }, { "addrow", 0, BS, 2, VA, 0, 0 }, { "appendfile", 0, BS, 2, 2, 0, 0 },
 	{ "argc", 0, BF, 0, 0, K_NUM, 0 }, { "argv$", 0, BF, 1, 1, K_STR, 0 }, { "asc", 0, BF, 1, 1, K_NUM, 0 },
 	{ "ask", 0, BF, 3, 5, K_NUM, 0 }, { "atn", 0, BF, 1, 1, K_NUM, 0 }, { "atn2", 0, BF, 2, 2, K_NUM, 0 },
-	{ "band", 0, BF, 2, VA, K_NUM, 0 }, { "bin$", 0, BF, 1, 2, K_STR, 0 }, { "bnot", 0, BF, 1, 1, K_NUM, 0 },
-	{ "bor", 0, BF, 2, VA, K_NUM, 0 }, { "bottom", 0, BL, 0, 0, K_NUM, MS_BOTTOM }, { "button", 0, BF, 5, 7, K_ANY, 0 },
+	{ "band", 0, BF, 2, VA, K_NUM, 0 }, { "beep", 0, BS, 2, 2, 0, 0 }, { "bin$", 0, BF, 1, 2, K_STR, 0 }, { "bnot", 0, BF, 1, 1, K_NUM, 0 },
+	{ "bor", 0, BF, 2, VA, K_NUM, 0 }, { "bottom", 0, BL, 0, 0, K_NUM, MS_BOTTOM }, { "box", 0, BS, 5, 7, 0, 0 }, { "button", 0, BF, 5, 7, K_ANY, 0 },
 	{ "bxor", 0, BF, 2, VA, K_NUM, 0 }, { "cancel", 0, BL, 0, 0, K_NUM, MS_CANCEL },
 	{ "canvas", 0, BF, 5, 6, K_ANY, 0 }, { "changed", 0, BL, 0, 0, K_NUM, MS_CHANGED }, { "chdir", 0, BS, 1, 1, 0, 0 },
-	{ "check", 0, BF, 5, 7, K_ANY, 0 }, { "chr", "chr$", BF, 1, 1, K_STR, 0 }, { "chr$", 0, BF, 1, 1, K_STR, 0 },
+	{ "check", 0, BF, 5, 7, K_ANY, 0 }, { "chr", "chr$", BF, 1, 1, K_STR, 0 }, { "chr$", 0, BF, 1, 1, K_STR, 0 }, { "circle", 0, BS, 4, 6, 0, 0 },
 	{ "clear", 0, BS, 1, 1, 0, 0 }, { "closed", 0, BL, 0, 0, K_NUM, MS_CLOSED }, { "cls", 0, BS, 0, 2, 0, 0 },
 	{ "color", 0, BS, 1, 2, 0, 0 }, { "column", 0, BS, 2, 4, 0, 0 }, { "context", 0, BL, 0, 0, K_NUM, MS_CONTEXT },
 	{ "copy", 0, BF, 1, 1, K_ANY, 0 }, { "cos", 0, BF, 1, 1, K_NUM, 0 }, { "curdir", "curdir$", BF, 0, 0, K_STR, 0 },
 	{ "curdir$", 0, BF, 0, 0, K_STR, 0 }, { "date$", 0, BF, 0, 0, K_STR, 0 },
-	{ "default", 0, BL, 0, 0, K_NUM, MS_DEFAULT }, { "dir", 0, BF, 0, 1, K_ANY, 0 }, { "drop", 0, BF, 6, 7, K_ANY, 0 },
+	{ "default", 0, BL, 0, 0, K_NUM, MS_DEFAULT }, { "dir", 0, BF, 0, 1, K_ANY, 0 }, { "dragged", 0, BL, 0, 0, K_NUM, MS_DRAGGED }, { "drop", 0, BF, 6, 7, K_ANY, 0 },
 	{ "edited", 0, BL, 0, 0, K_NUM, MS_EDITED }, { "entered", 0, BL, 0, 0, K_NUM, MS_ENTERED },
 	{ "env", "env$", BF, 1, 1, K_STR, 0 }, { "env$", 0, BF, 1, 1, K_STR, 0 }, { "eof", 0, BF, 1, 1, K_BOOL, 0 },
 	{ "erl", 0, BF, 0, 0, K_NUM, 0 }, { "err", 0, BF, 0, 0, K_NUM, 0 }, { "exists", 0, BF, 1, 1, K_BOOL, 0 },
 	{ "exp", 0, BF, 1, 1, K_NUM, 0 }, { "field", 0, BF, 5, 8, K_ANY, 0 }, { "filelen", 0, BF, 1, 1, K_NUM, 0 },
 	{ "fix", 0, BF, 1, 1, K_NUM, 0 }, { "fixed", 0, BL, 0, 0, K_NUM, MS_FIXED }, { "focus", 0, BS, 1, 1, 0, 0 },
 	{ "freefile", 0, BF, 0, 0, K_NUM, 0 }, { "haskey", 0, BF, 2, 2, K_BOOL, 0 }, { "height", 0, BF, 0, 0, K_NUM, 0 },
-	{ "hex$", 0, BF, 1, 2, K_STR, 0 }, { "hidden", 0, BL, 0, 0, K_NUM, MS_HIDDEN }, { "iif", 0, BF, 3, 3, K_ANY, 0 },
+	{ "hex$", 0, BF, 1, 2, K_STR, 0 }, { "hidden", 0, BL, 0, 0, K_NUM, MS_HIDDEN }, { "hsv", 0, BF, 3, 3, K_NUM, 0 }, { "iif", 0, BF, 3, 3, K_ANY, 0 }, { "image", 0, BS, 4, 4, 0, 0 },
 	{ "inkey$", 0, BF, 0, 0, K_STR, 0 }, { "instr", 0, BF, 2, 3, K_NUM, 0 }, { "int", 0, BF, 1, 1, K_NUM, 0 },
 	{ "isdir", 0, BF, 1, 1, K_BOOL, 0 }, { "join", "join$", BF, 1, 2, K_STR, 0 }, { "join$", 0, BF, 1, 2, K_STR, 0 },
 	{ "key", 0, BL, 0, 0, K_NUM, MS_KEY }, { "keys", 0, BF, 1, 1, K_ANY, 0 }, { "kill", 0, BS, 1, 1, 0, 0 },
 	{ "label", 0, BF, 5, 7, K_ANY, 0 }, { "lbound", 0, BF, 1, 2, K_NUM, 0 }, { "lcase", "lcase$", BF, 1, 1, K_STR, 0 },
 	{ "lcase$", 0, BF, 1, 1, K_STR, 0 }, { "left", "left$", BF, 2, 2, K_STR, 0 }, { "left$", 0, BF, 2, 2, K_STR, 0 },
-	{ "len", 0, BF, 1, 1, K_NUM, 0 }, { "list", 0, BF, 5, 7, K_ANY, 0 }, { "locate", 0, BS, 2, 2, 0, 0 },
+	{ "len", 0, BF, 1, 1, K_NUM, 0 }, { "line", 0, BS, 5, 6, 0, 0 }, { "list", 0, BF, 5, 7, K_ANY, 0 }, { "locate", 0, BS, 2, 2, 0, 0 },
 	{ "log", 0, BF, 1, 1, K_NUM, 0 }, { "log10", 0, BF, 1, 1, K_NUM, 0 }, { "ltrim", "ltrim$", BF, 1, 1, K_STR, 0 },
 	{ "ltrim$", 0, BF, 1, 1, K_STR, 0 }, { "map", 0, BF, 0, 1, K_ANY, 0 }, { "max", 0, BF, 1, VA, K_NUM, 0 },
 	{ "menu", 0, BS, 3, VA, 0, MS_MENU }, { "mid", "mid$", BF, 2, 3, K_STR, 0 }, { "mid$", 0, BF, 2, 3, K_STR, 0 },
@@ -70,22 +70,22 @@ static const struct bi BI[] = {         /* sorted by name (strcmp): bi_find is a
 	{ "multi", 0, BL, 0, 0, K_NUM, MS_MULTI }, { "number", 0, BF, 8, 9, K_ANY, 0 }, { "oct$", 0, BF, 1, 2, K_STR, 0 },
 	{ "off", 0, BL, 0, 0, K_NUM, MS_OFF }, { "openfile", "openfile$", BF, 0, 2, K_STR, 0 },
 	{ "openfile$", 0, BF, 0, 2, K_STR, 0 }, { "pad", "pad$", BF, 2, 2, K_STR, 0 }, { "pad$", 0, BF, 2, 2, K_STR, 0 },
-	{ "page", 0, BS, 1, 2, 0, 0 }, { "pi", 0, BC, 0, 0, K_NUM, 0 }, { "pressed", 0, BL, 0, 0, K_NUM, MS_PRESSED },
-	{ "progress", 0, BF, 6, 7, K_ANY, 0 }, { "radio", 0, BF, 5, 7, K_ANY, 0 }, { "randomize", 0, BS, 0, 1, 0, 0 },
-	{ "readfile$", 0, BF, 1, 1, K_STR, 0 }, { "remove", 0, BS, 2, 2, 0, 0 },
+	{ "page", 0, BS, 1, 2, 0, 0 }, { "pi", 0, BC, 0, 0, K_NUM, 0 }, { "play", 0, BS, 1, 1, 0, 0 }, { "pressed", 0, BL, 0, 0, K_NUM, MS_PRESSED },
+	{ "progress", 0, BF, 6, 7, K_ANY, 0 }, { "pset", 0, BS, 3, 4, 0, 0 }, { "radio", 0, BF, 5, 7, K_ANY, 0 }, { "randomize", 0, BS, 0, 1, 0, 0 },
+	{ "readfile$", 0, BF, 1, 1, K_STR, 0 }, { "released", 0, BL, 0, 0, K_NUM, MS_RELEASED }, { "remove", 0, BS, 2, 2, 0, 0 },
 	{ "replace", "replace$", BF, 3, 3, K_STR, 0 }, { "replace$", 0, BF, 3, 3, K_STR, 0 },
-	{ "resize", 0, BL, 0, 0, K_NUM, MS_RESIZE }, { "resized", 0, BL, 0, 0, K_NUM, MS_RESIZED },
+	{ "resize", 0, BL, 0, 0, K_NUM, MS_RESIZE }, { "resized", 0, BL, 0, 0, K_NUM, MS_RESIZED }, { "rgb", 0, BF, 3, 3, K_NUM, 0 },
 	{ "right", "right$", BF, 2, 2, K_STR, MS_RIGHT }, { "right$", 0, BF, 2, 2, K_STR, 0 },
 	{ "rmdir", 0, BS, 1, 1, 0, 0 }, { "rnd", 0, BF, 0, 1, K_NUM, 0 }, { "round", 0, BF, 1, 2, K_NUM, 0 },
 	{ "rtrim", "rtrim$", BF, 1, 1, K_STR, 0 }, { "rtrim$", 0, BF, 1, 1, K_STR, 0 },
-	{ "savefile", "savefile$", BF, 0, 2, K_STR, 0 }, { "savefile$", 0, BF, 0, 2, K_STR, 0 },
+	{ "savefile", "savefile$", BF, 0, 2, K_STR, 0 }, { "savefile$", 0, BF, 0, 2, K_STR, 0 }, { "saveimage", 0, BS, 2, 2, 0, 0 },
 	{ "sgn", 0, BF, 1, 1, K_NUM, 0 }, { "shell", 0, BF, 1, 1, K_NUM, 0 }, { "shl", 0, BF, 2, 2, K_NUM, 0 },
 	{ "shr", 0, BF, 2, 2, K_NUM, 0 }, { "sin", 0, BF, 1, 1, K_NUM, 0 }, { "sleep", 0, BS, 1, 1, 0, 0 },
 	{ "slider", 0, BF, 8, 9, K_ANY, 0 }, { "sort", 0, BS, 1, 2, 0, 0 }, { "sorted", 0, BL, 0, 0, K_NUM, MS_SORTED },
 	{ "sortkeys", 0, BF, 1, 2, K_ANY, 0 }, { "space$", 0, BF, 1, 1, K_STR, 0 }, { "split", 0, BF, 1, 2, K_ANY, 0 },
 	{ "sqr", 0, BF, 1, 1, K_NUM, 0 }, { "str$", 0, BF, 1, 1, K_STR, 0 }, { "string$", 0, BF, 2, 2, K_STR, 0 },
 	{ "table", 0, BF, 5, 6, K_ANY, 0 }, { "tabs", 0, BF, 6, 7, K_ANY, 0 }, { "tall", 0, BL, 0, 0, K_NUM, MS_TALL },
-	{ "tan", 0, BF, 1, 1, K_NUM, 0 }, { "ticks", 0, BF, 0, 0, K_NUM, 0 }, { "time$", 0, BF, 0, 0, K_STR, 0 },
+	{ "tan", 0, BF, 1, 1, K_NUM, 0 }, { "text", 0, BS, 4, 6, 0, 0 }, { "ticks", 0, BF, 0, 0, K_NUM, 0 }, { "time$", 0, BF, 0, 0, K_STR, 0 },
 	{ "timeout", 0, BL, 0, 0, K_NUM, MS_TIMEOUT }, { "timer", 0, BF, 0, 0, K_NUM, 0 },
 	{ "trim", "trim$", BF, 1, 1, K_STR, 0 }, { "trim$", 0, BF, 1, 1, K_STR, 0 }, { "ubound", 0, BF, 1, 2, K_NUM, 0 },
 	{ "ucase", "ucase$", BF, 1, 1, K_STR, 0 }, { "ucase$", 0, BF, 1, 1, K_STR, 0 },
@@ -1421,16 +1421,31 @@ static void st_call(struct tr *t, struct name *s, int line)
 	putf(t, "%s%s(%s)", t->repl ? "G." : "", m, a);
 }
 
+static void st_builtin_args(struct tr *t, int b, int line);
 static void st_builtin(struct tr *t, int b, int line)
 {
 	const struct bi *f = &BI[b];
 	if (f->kind == BC || f->kind == BL) fail(t, line, T(142, "%s is a constant"), up(f->name));
 	next(t);
+	if (!strcmp(f->name, "play") && is_id(t, "stop")) { next(t); putf(t, "R.play_stop()"); return; }   /* О10.4 */
+	st_builtin_args(t, b, line);
+}
+static void st_builtin_args(struct tr *t, int b, int line)   /* the arguments after the name */
+{
+	const struct bi *f = &BI[b];
 	const char *a = "";
 	int n = 0;
 	if (is_op(t, '(') && f->kind == BF) n = args(t, &a, NULL);
 	else
 		while (!stmt_end(t)) {
+			int shape = !strcmp(f->name, "box") || !strcmp(f->name, "circle");
+			if (shape && n >= 4 && is_id(t, "fill")) {   /* О10.4: BOX / CIRCLE ..., FILL: a word there only */
+				next(t);
+				a = a_fmt(t, "%s, true", a);
+				n++;
+				if (!stmt_end(t)) fail(t, line, T(166, "FILL ends %s"), up(f->name));
+				break;
+			}
 			struct ex e = expr(t);
 			a = n++ ? a_fmt(t, "%s, %s", a, e.s) : e.s;
 			if (!is_op(t, ',')) break;
@@ -1487,8 +1502,8 @@ static void statement(struct tr *t)
 		st_print(t, file);
 	} else if (!strcmp(k, "input")) st_input(t, 0, line);
 	else if (!strcmp(k, "line")) {
-		expect_id(t, "input", "INPUT");
-		st_input(t, 1, line);
+		if (is_id(t, "input")) { next(t); st_input(t, 1, line); }
+		else st_builtin_args(t, bi_find("line"), line);   /* О10.4: LINE c, x1, y1, x2, y2 [, colour] */
 	} else if (!strcmp(k, "dim")) st_dim2(t, 0, line);
 	else if (!strcmp(k, "redim")) st_dim2(t, 1, line);
 	else if (!strcmp(k, "const")) {
