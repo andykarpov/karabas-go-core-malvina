@@ -11,14 +11,20 @@
 #include "mvscript.h"
 #include "lmv.h"
 
-static const char K_META = 'm', K_CACHE = 'c', K_BREAK = 'b', K_ARRAY = 'a', K_CTX = 'x';   /* the registry's keys:
-                                                 * their addresses */
-#define C(L) (*(ms_t **)lua_touserdata(L, lua_upvalueindex(1)))   /* the context, of the running function */
+static const char K_META = 'm', K_CACHE = 'c', K_CTX = 'x';   /* the registry's keys: their addresses */
+static ms_t *C(lua_State *L)            /* the context, the running function's upvalue 1 */
+{
+	ms_t *S = *(ms_t **)lua_touserdata(L, lua_upvalueindex(1));
+	if (!S) luaL_error(L, "mv: the module is closed");   /* a finalizer's call while the state closes */
+	return S;
+}
 
 static int fail(lua_State *L, int e)
 {
 	if (e == MS_EBREAK) {
-		lua_rawgetp(L, LUA_REGISTRYINDEX, &K_BREAK);
+		lua_getfield(L, LUA_REGISTRYINDEX, LMV_SYS);   /* the language's (lmv.h) */
+		lua_getfield(L, -1, "onbreak");
+		lua_remove(L, -2);
 		lua_CFunction f = lua_tocfunction(L, -1);
 		lua_pop(L, 1);
 		if (f) return f(L);
@@ -408,7 +414,9 @@ static int l_index(lua_State *L)
 			lua_pushstring(L, s);
 			lua_rawseti(L, -2, i + 1);
 		}
-		lua_rawgetp(L, LUA_REGISTRYINDEX, &K_ARRAY);
+		lua_getfield(L, LUA_REGISTRYINDEX, LMV_SYS);   /* the language's (lmv.h) */
+		lua_getfield(L, -1, "toarray");
+		lua_remove(L, -2);
 		lua_CFunction f = lua_tocfunction(L, -1);
 		lua_pop(L, 1);
 		if (f) f(L);
@@ -492,16 +500,23 @@ static void push_ctx(lua_State *L)      /* the state's context userdata: made th
 	lua_pushvalue(L, -1);
 	lua_rawsetp(L, LUA_REGISTRYINDEX, &K_CTX);
 }
-ms_t *lmv_ctx(lua_State *L)
+/* LMV_SYS's calls (lmv.h) */
+static int s_windows(lua_State *L) { lua_pushinteger(L, ms_windows(C(L))); return 1; }
+static int s_freeall(lua_State *L) { ms_free_all(C(L)); return 0; }
+static int s_errorbox(lua_State *L)
 {
-	ms_t *S = NULL;
-	if (lua_rawgetp(L, LUA_REGISTRYINDEX, &K_CTX) == LUA_TUSERDATA) S = *(ms_t **)lua_touserdata(L, -1);
-	lua_pop(L, 1);
-	return S;
+	lua_pushinteger(L, ms_error_box(C(L), luaL_checkstring(L, 1), luaL_checkstring(L, 2), luaL_checkstring(L, 3)));
+	return 1;
 }
+static const luaL_Reg SYS[] = { { "windows", s_windows }, { "sync", l_sync }, { "freeall", s_freeall },
+                                { "errorbox", s_errorbox }, { NULL, NULL } };
 int luaopen_mv(lua_State *L)
 {
 	push_ctx(L);                            /* [ctx] */
+	luaL_getsubtable(L, LUA_REGISTRYINDEX, LMV_SYS);
+	lua_pushvalue(L, -2);
+	luaL_setfuncs(L, SYS, 1);
+	lua_pop(L, 1);
 	lua_createtable(L, 0, 5);               /* the handles' metatable */
 	lua_pushvalue(L, -2);
 	lua_pushcclosure(L, l_index, 1);
@@ -536,11 +551,4 @@ int luaopen_mv(lua_State *L)
 	}
 	lua_remove(L, -2);
 	return 1;
-}
-void lmv_hooks(lua_State *L, lua_CFunction on_break, lua_CFunction to_array)
-{
-	if (on_break) lua_pushcfunction(L, on_break); else lua_pushnil(L);
-	lua_rawsetp(L, LUA_REGISTRYINDEX, &K_BREAK);
-	if (to_array) lua_pushcfunction(L, to_array); else lua_pushnil(L);
-	lua_rawsetp(L, LUA_REGISTRYINDEX, &K_ARRAY);
 }
