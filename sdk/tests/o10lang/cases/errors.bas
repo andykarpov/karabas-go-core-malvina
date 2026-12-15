@@ -87,6 +87,41 @@ DO
   PRINT "не здесь"
 LOOP
 PRINT "ERR="; ERR; " ERL="; ERL
+' выходы и ошибки из тела CATCH (оно тоже в замыкании)
+TRY
+  TRY
+    ERROR 5, "первая"
+  CATCH e
+    PRINT "catch: "; e
+    ERROR 6, "из catch"
+  FINALLY
+    PRINT "finally после ошибки в catch"
+  END TRY
+CATCH e
+  PRINT "наружу: "; e; " "; ERR
+END TRY
+FOR i = 1 TO 4
+  TRY
+    ERROR i
+  CATCH
+    IF i = 1 THEN CONTINUE FOR
+    IF i = 3 THEN EXIT FOR
+    PRINT "catch"; i
+  FINALLY
+    PRINT "fin"; i
+  END TRY
+  PRINT "тело"; i
+NEXT
+PRINT "i="; i
+FUNCTION R(x)
+  TRY
+    ERROR 1
+  CATCH
+    RETURN x * 2
+  END TRY
+  RETURN 0
+END FUNCTION
+PRINT R(21)
 ' ошибка без TRY: текст, строка, код выхода 1
 PRINT "до"
 z = UndefinedArr(3)

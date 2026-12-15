@@ -34,7 +34,8 @@ cases() {   # cases <basichost>: 0 all as their .out
 		in=/dev/null; [ -f "$HERE/cases/$n.in" ] && in=$HERE/cases/$n.in
 		args=(a1 "два"); [ -f "$HERE/cases/$n.args" ] && read -r -a args < "$HERE/cases/$n.args"
 		[ -d "$HERE/cases/$n.d" ] && cp -r "$HERE/cases/$n.d/." "$T/w/"
-		(cd "$T/w" && cp "$f" . && { timeout 20 "$1" "$n.bas" "${args[@]}" < "$in" 2>&1; echo "exit $?"; }) > "$T/$n.got" || true
+		mem=; [ -f "$HERE/cases/$n.mem" ] && mem=$(cat "$HERE/cases/$n.mem")   # Lua's memory limit, bytes
+		(cd "$T/w" && cp "$f" . && { BASIC_MEM=$mem timeout 20 "$1" "$n.bas" "${args[@]}" < "$in" 2>&1; echo "exit $?"; }) > "$T/$n.got" || true
 		if [ -n "$UPD" ]; then cp "$T/$n.got" "$HERE/cases/$n.out"; continue; fi
 		if ! cmp -s "$T/$n.got" "$HERE/cases/$n.out"; then
 			bad=$((bad + 1))
@@ -55,7 +56,7 @@ cases() {   # cases <basichost>: 0 all as their .out
 export BASIC_CAT=$SRC/ru.cat
 if ! cases "$B/basichost" say; then echo "o10lang: FAILED"; exit 1; fi
 [ -n "$UPD" ] && { echo "o10lang: .out written"; exit 0; }
-echo "o10lang: $(ls "$HERE"/cases/*.bas | wc -l) programs, $(( $(cat "$HERE"/cases/*.syn | grep -c '^@@') + $(ls "$HERE"/cases/*.syn | wc -l) )) wrong texts as expected"
+echo "o10lang: $(ls "$HERE"/cases/*.bas | wc -l) programs, $(( $(cat "$HERE"/cases/*.syn | grep -c '^@@') + $(ls "$HERE"/cases/*.syn | wc -l) )) texts for the translator as expected"
 n=0; missed=0
 while IFS=$'\t' read -r file expr name; do
 	[ -z "$file" ] && continue

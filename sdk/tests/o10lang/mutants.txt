@@ -45,3 +45,4 @@ rt.c	s/push_whole(L, round(d \/ p) \* p);/push_whole(L, floor(d \/ p + 0.5) * p)
 rt.c	s/push_whole(L, floor(narg(L, 1))); return 1; }/push_whole(L, trunc(narg(L, 1))); return 1; }/	rt: INT as FIX
 rt.c	s/lua_setfield(L, -2, "__newindex");/lua_setfield(L, -2, "__newindex_");/	rt: writes outside an array allowed
 rt.c	s/else if (g_desc) c = -c;/else if (0) c = -c;/	rt: SORTKEYS desc ignored
+tr.c	s/putf(t, "__o%d, __c%d, __v%d = %s(function()", lab/putf(t, "local __o%d, __c%d, __v%d = %s(function()", lab/	tr: the CATCH body's result lost

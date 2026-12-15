@@ -189,3 +189,7 @@
 162 конец текста
 # the end of the line
 163 конец строки
+# %s takes %d or more arguments, not %d
+164 %s: аргументов %d или больше, а не %d
+# %s is a statement, not a variable
+165 %s — оператор, а не переменная

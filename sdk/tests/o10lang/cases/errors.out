@@ -25,6 +25,16 @@ finally без ошибки
 finally при ошибке
 поймано: сквозь finally
 ERR=9 ERL=75
+catch: первая
+finally после ошибки в catch
+наружу: из catch 6
+fin1
+catch2
+fin2
+тело2
+fin3
+i=3
+42
 до
-errors.bas:92: undefinedarr — не массив, не словарь и не элемент
+errors.bas:127: undefinedarr — не массив, не словарь и не элемент
 exit 1

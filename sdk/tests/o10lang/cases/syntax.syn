@@ -127,3 +127,15 @@ x = NOT
 FUNCTION F$(a)
   F$ = 1
 END FUNCTION
+@@
+OPTION STRICT
+LOCAL_ok = 1
+s$ = "a" & LOCAL_ok
+FOR i = 1 TO 2: s$ = s$ & i: NEXT
+PRINT s$
+@@
+x = MIN()
+@@
+x = MID$("a")
+@@
+SIN = 1

@@ -53,6 +53,19 @@ static char *slurp(const char *path)
 	return s;
 }
 
+/* BASIC_MEM=n: Lua gets n bytes at most (the machine's memory is small: its "out of memory" on the PC) */
+static size_t mem_used, mem_max;
+static void *lim_alloc(void *ud, void *p, size_t osize, size_t nsize)
+{
+	(void)ud;
+	if (!p) osize = 0;
+	if (!nsize) { mem_used -= osize; free(p); return NULL; }
+	if (nsize > osize && mem_used + (nsize - osize) > mem_max) return NULL;
+	void *q = realloc(p, nsize);
+	if (q) mem_used += nsize - osize;
+	return q;
+}
+
 int main(int argc, char **argv)
 {
 	load_cat();
@@ -86,7 +99,9 @@ int main(int argc, char **argv)
 	if (argc < 2) { fprintf(stderr, "basichost file.bas\n"); return 2; }
 	char *s = slurp(argv[1]);
 	if (!s) { fprintf(stderr, "%s: no file\n", argv[1]); return 2; }
-	lua_State *L = luaL_newstate();
+	const char *mem = getenv("BASIC_MEM");
+	mem_max = mem ? (size_t)atol(mem) : 0;
+	lua_State *L = mem_max ? lua_newstate(lim_alloc, NULL) : luaL_newstate();
 	luaL_openlibs(L);
 	int r = bas_run(L, argv[1], s, argc - 1, argv + 1);
 	lua_close(L);

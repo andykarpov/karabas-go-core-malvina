@@ -1445,7 +1445,14 @@ static int path_op(lua_State *L, int (*f)(const char *))
 	if (f(p) < 0) return fail(L, 75, T(29, "cannot do it with \"%s\""), p);
 	return 0;
 }
-static int r_kill(lua_State *L) { return path_op(L, bsys_remove); }
+static int r_kill(lua_State *L)
+{
+	int d;
+	long n;
+	const char *p = sarg(L, 1, NULL);
+	if (bsys_stat(p, &d, &n) < 0) return fail(L, 53, T(15, "no file \"%s\""), p);
+	return path_op(L, bsys_remove);
+}
 static int r_mkdir(lua_State *L) { return path_op(L, bsys_mkdir); }
 static int r_rmdir(lua_State *L) { return path_op(L, bsys_rmdir); }
 static int r_chdir(lua_State *L) { return path_op(L, bsys_chdir); }
@@ -1500,6 +1507,11 @@ static int r_try(lua_State *L)               /* (true, code or 0, value) / (fals
 	lua_insert(L, 1);                           /* 1 msgh, 2 f */
 	lua_pushvalue(L, 2);
 	if (lua_pcall(L, 0, LUA_MULTRET, 1) != LUA_OK) {
+		if (!lua_istable(L, -1)) {              /* out of memory: Lua did not call msgh */
+			lua_pushcfunction(L, msgh);
+			lua_insert(L, -2);
+			lua_call(L, 1, 1);
+		}
 		lua_getfield(L, -1, "exit");            /* an END or a Ctrl+C goes on up */
 		int pass = !lua_isnil(L, -1);
 		lua_pop(L, 1);
@@ -1681,6 +1693,11 @@ int bas_run(lua_State *L, const char *name, const char *src, int argc, char **ar
 	r = lua_pcall(L, 1, 0, -3);
 	int code = 0;
 	if (r != LUA_OK) {
+		if (!lua_istable(L, -1)) {              /* out of memory: Lua did not call msgh (the line is lost) */
+			lua_pushcfunction(L, msgh);
+			lua_insert(L, -2);
+			if (lua_pcall(L, 1, 1, 0) != LUA_OK) { lua_pop(L, 1); lua_pushstring(L, T(6, "out of memory")); }
+		}
 		if (lua_istable(L, -1)) {
 			lua_getfield(L, -1, "exit");
 			if (!lua_isnil(L, -1)) {

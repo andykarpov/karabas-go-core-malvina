@@ -473,7 +473,7 @@ static const char *up(const char *id)
 	static int k;
 	char *o = s[k++ & 3];
 	size_t i = 0;
-	int kw = is_kw(id);
+	int kw = is_kw(id) || bi_find(id) >= 0;
 	for (; id[i] && i < 63; i++) o[i] = kw && id[i] >= 'a' && id[i] <= 'z' ? (char)(id[i] - 32) : id[i];
 	o[i] = 0;
 	return o;
@@ -527,6 +527,14 @@ static const char *truth(struct tr *t, struct ex e)
 	return e.k == K_BOOL ? e.s : a_fmt(t, "%s(%s)", rt(t, R_T), e.s);
 }
 
+/* a builtin called with a wrong number of arguments */
+__attribute__((noreturn)) static void arg_count(struct tr *t, const struct bi *f, int n, int line)
+{
+	if (f->max == VA) fail(t, line, T(164, "%s takes %d or more arguments, not %d"), up(f->name), f->min, n);
+	if (f->min == f->max) fail(t, line, T(115, "%s takes %d arguments, not %d"), up(f->name), f->min, n);
+	fail(t, line, T(110, "%s takes %d..%d arguments, not %d"), up(f->name), f->min, f->max, n);
+}
+
 static const char *lua_string(struct tr *t, const char *s, int len)   /* a BASIC "..." as a Lua string */
 {
 	char *o = malloc((size_t)len * 4 + 3);
@@ -541,6 +549,7 @@ static const char *lua_string(struct tr *t, const char *s, int len)   /* a BASIC
 		o[n++] = c;
 	}
 	o[n++] = '"';
+	if (t->ap + n + 1 > ARENA) { free(o); fail(t, t->x.line, T(101, "the statement is too long")); }
 	char *r = a_dup(t, o, (size_t)n);
 	free(o);
 	return r;
@@ -615,7 +624,7 @@ static struct ex call_builtin(struct tr *t, int b)
 	if (is_op(t, '(')) n = args(t, &a, NULL);
 	else if (f->min) fail(t, line, T(109, "%s needs its arguments in parentheses"), f->name);
 	if (n < f->min || (f->max != VA && n > f->max))
-		fail(t, line, T(110, "%s takes %d..%d arguments, not %d"), f->name, f->min, f->max == VA ? 99 : f->max, n);
+		arg_count(t, f, n, line);
 	r.s = a_fmt(t, "%s(%s)", bi_lua(t, b), a);
 	return r;
 }
@@ -840,7 +849,7 @@ static struct block *push(struct tr *t, int kind)
 static const char *lvalue(struct tr *t, int line)
 {
 	if (t->x.kind != TK_ID || is_kw(t->x.id)) fail(t, line, T(120, "a name expected, not \"%s\""), tokname(t));
-	if (bi_find(t->x.id) >= 0) fail(t, line, T(121, "%s is the name of a builtin"), t->x.id);
+	if (bi_find(t->x.id) >= 0) fail(t, line, T(121, "%s is the name of a builtin"), up(t->x.id));
 	if (tab_get(&t->subs, t->x.id)) fail(t, line, T(122, "%s is a subprogram, not a variable"), t->x.id);
 	struct name *n;
 	const char *v = var_lua(t, t->x.id, &n);
@@ -990,7 +999,7 @@ static void st_dim2(struct tr *t, int redim, int line)
 	if (redim && is_id(t, "preserve")) { preserve = 1; next(t); }
 	for (;;) {
 		if (t->x.kind != TK_ID || is_kw(t->x.id)) fail(t, line, T(120, "a name expected, not \"%s\""), tokname(t));
-		if (bi_find(t->x.id) >= 0) fail(t, line, T(121, "%s is the name of a builtin"), t->x.id);
+		if (bi_find(t->x.id) >= 0) fail(t, line, T(121, "%s is the name of a builtin"), up(t->x.id));
 		if (tab_get(&t->subs, t->x.id)) fail(t, line, T(122, "%s is a subprogram, not a variable"), t->x.id);
 		char id[64];
 		strcpy(id, t->x.id);
@@ -1245,7 +1254,7 @@ static void st_sub(struct tr *t, int func, int line)
 		next(t);
 		int n = 0;
 		while (t->x.kind == TK_ID) {
-			if (is_kw(t->x.id) || bi_find(t->x.id) >= 0) fail(t, line, T(121, "%s is the name of a builtin"), t->x.id);
+			if (is_kw(t->x.id) || bi_find(t->x.id) >= 0) fail(t, line, T(121, "%s is the name of a builtin"), up(t->x.id));
 			char p[300];
 			mangle(p, "v_", t->x.id);
 			params = n++ ? a_fmt(t, "%s, %s", params, p) : a_fmt(t, "%s", p);
@@ -1394,7 +1403,7 @@ static void st_builtin(struct tr *t, int b, int line)
 			next(t);
 		}
 	if (n < f->min || (f->max != VA && n > f->max))
-		fail(t, line, T(110, "%s takes %d..%d arguments, not %d"), f->name, f->min, f->max == VA ? 99 : f->max, n);
+		arg_count(t, f, n, line);
 	putf(t, "%s(%s)", bi_lua(t, b), a);
 }
 
@@ -1411,7 +1420,10 @@ static void statement(struct tr *t)
 		if (b >= 0) {
 			const char *q = t->x.p;
 			while (*q == ' ' || *q == '\t') q++;
-			if (*q == '=') fail(t, line, T(121, "%s is the name of a builtin"), id);
+			if (*q == '=') {
+				if (BI[b].kind == BS) fail(t, line, T(165, "%s is a statement, not a variable"), up(id));
+				fail(t, line, T(121, "%s is the name of a builtin"), up(id));
+			}
 			st_builtin(t, b, line);
 			return;
 		}
