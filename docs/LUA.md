@@ -63,7 +63,8 @@ local ok = win:button{ x = 144, y = 188, w = 76, text = "Нажми", default = 
 Свойства (чтение и запись через точку):
 - `e.text` — текст; у `list`, `drop` — выбранная строка (`""` — нет);
 - `e.value` — число; у `check` — `true` / `false`; у `list`, `drop`, `tabs`, `table` — номер выбранного (с 1, 0 — нет);
-- `e.min`, `e.max`, `e.enabled`, `e.visible`;
+- `e.enabled`, `e.visible`; `e.min`, `e.max` — только чтение (задаются в описании; `max` без него — 100 у
+  `number`, `slider`, `progress`);
 - `e.rows` — строки `list`, `table`, `drop`, `tabs`: `e.rows[i]` (ячейки таблицы — через `\t`), `#e.rows`.
 
 Методы: `e:add(строка)` — строка в конец, `e:clear()` — без строк, `e:focus()` — фокус ему (холсту — клавиши).
