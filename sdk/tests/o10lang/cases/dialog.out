@@ -1,0 +1,57 @@
+> x = 5
+> PRINT x * 2
+10
+> y$ = "Маль" & "вина": PRINT y$
+Мальвина
+> FOR i = 1 TO 3
+...   PRINT i;
+... NEXT
+123
+> PRINT
+
+> FUNCTION Sq(n)
+...   RETURN n * n + x
+... END FUNCTION
+> PRINT Sq(3)
+14
+> SUB Show
+...   PRINT "x="; x; " i="; i
+... END SUB
+> Show
+x=5 i=3
+> x = 100: Show
+x=100 i=3
+> FUNCTION Sq(n)
+...   RETURN n * n
+... END FUNCTION
+> PRINT Sq(3) + _
+...   1
+10
+> PRINT 1 +
+строка кончилась посреди выражения
+> PRINT nope(1)
+nope — не массив, не словарь и не элемент
+> IF x > 5 THEN
+...   PRINT "большое"
+...   PRINT 1 / 0; z(2)
+... END IF
+большое
+3: z — не массив, не словарь и не элемент
+> ERROR 5, "своя"
+своя
+> DIM a(3): a(3) = 7: PRINT a(3)
+7
+> PRINT a(3) + LEN(a)
+11
+> RUN "p.bas"
+из файла0
+> RUN "нет.bas"
+нет файла «нет.bas»
+> PRINT "после RUN"; x
+после RUN100
+> ' комментарий
+> 
+> EXIT FOR
+EXIT FOR вне своего цикла
+> END 2
+exit 2

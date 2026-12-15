@@ -46,3 +46,13 @@ rt.c	s/push_whole(L, floor(narg(L, 1))); return 1; }/push_whole(L, trunc(narg(L,
 rt.c	s/lua_setfield(L, -2, "__newindex");/lua_setfield(L, -2, "__newindex_");/	rt: writes outside an array allowed
 rt.c	s/else if (g_desc) c = -c;/else if (0) c = -c;/	rt: SORTKEYS desc ignored
 tr.c	s/putf(t, "__o%d, __c%d, __v%d = %s(function()", lab/putf(t, "local __o%d, __c%d, __v%d = %s(function()", lab/	tr: the CATCH body's result lost
+repl.c	s/\t\t\tif (o.incomplete) continue;              \/\* a block not closed yet \*\//\t\t\tif (0) continue;/	repl: a block run before its end
+repl.c	s/\t\tif (ends_continued(piece.p)) continue;/\t\tif (0) continue;/	repl: " _" not read on
+repl.c	s/\t\tadd(\&names, o.names, strlen(o.names));/\t\t(void)0;/	repl: the session's names forgotten
+repl.c	s/if (strcmp(subs\[i\].name, w2)) add(/if (1) add(/	repl: a SUB said again: twice
+repl.c	s/\t\tif (def) {/\t\tif (0) {/	repl: SUBs not kept
+repl.c	s/\t\t\tif (!strcmp(w, "exit") \&\& !w2\[0\]) break;/\t\t\tif (0) break;/	repl: EXIT not the end
+repl.c	s/\t\t\tif (!strcmp(w, "run") \&\& strchr(rest, .".)) { run_file(rest); continue; }/\t\t\t(void)0;/	repl: no RUN
+repl.c	s/\t\tif (ended) { code = c; break; }/\t\tif (0) { code = c; break; }/	repl: END not the end
+rt.c	s/\tif (!name \&\& st(L)->col) {/\tif (0) {/	rt: the prompt after PRINT ;
+tr.c	s/\tputf(t, "%s%s = function(%s)", t->repl ? "G." : "", m, params);/\tputf(t, "%s%s = function(%s)", "", m, params);/	tr: a SUB of the dialogue a global of Lua

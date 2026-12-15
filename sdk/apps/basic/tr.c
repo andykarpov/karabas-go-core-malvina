@@ -337,7 +337,7 @@ static const char *bi_lua(struct tr *t, int i)
 /* ====================================================================================================== pass 1 */
 static int tok_is(struct lex *x, const char *id) { return x->kind == TK_ID && !strcmp(x->id, id); }
 
-static void pass1(struct tr *t, const char *src)
+static void pass1(struct tr *t, const char *src, const char *known)
 {
 	struct lex x;
 	lex_init(&x, src);
@@ -346,6 +346,17 @@ static void pass1(struct tr *t, const char *src)
 	char prev[64] = "";
 	struct tab cand;
 	memset(&cand, 0, sizeof cand);
+	while (known && *known) {               /* the dialogue's names: the main program's already */
+		while (*known == ' ') known++;
+		size_t n = strcspn(known, " ");
+		if (n && n < 64) {
+			char id[64];
+			memcpy(id, known, n);
+			id[n] = 0;
+			tab_add(t, &cand, id, N_GLOBAL)->flags |= NF_SET;
+		}
+		known += n;
+	}
 	int assign_ctx = 0;                     /* names of this statement get a value (DIM, INPUT, FOR, ...) */
 	for (;;) {
 		lex_next(&x);
@@ -604,7 +615,7 @@ static struct ex call_builtin(struct tr *t, int b)
 	next(t);
 	struct ex r = { NULL, f->res };
 	if (f->kind == BC) { r.s = bi_lua(t, b); return r; }
-	if (f->kind == BS) fail(t, line, T(108, "%s is a statement, not a function"), f->name);
+	if (f->kind == BS) fail(t, line, T(108, "%s is a statement, not a function"), up(f->name));
 	const char *a = "";
 	int n = 0;
 	if (!strcmp(f->name, "iif")) {           /* IIF(c, a, b): only the branch needed */
@@ -1238,7 +1249,6 @@ static void st_select(struct tr *t, int line)
 static void st_sub(struct tr *t, int func, int line)
 {
 	if (t->depth) fail(t, line, T(135, "a %s inside a block"), func ? "FUNCTION" : "SUB");
-	if (t->repl) fail(t, line, T(136, "subprograms are not made in the dialogue yet"));
 	if (t->x.kind != TK_ID) fail(t, line, T(120, "a name expected, not \"%s\""), tokname(t));
 	struct name *s = tab_get(&t->subs, t->x.id);
 	if (!s || s->line != t->x.line) fail(t, line, T(137, "%s is made twice"), t->x.id);
@@ -1264,7 +1274,7 @@ static void st_sub(struct tr *t, int func, int line)
 		}
 		expect_op(t, ')');
 	}
-	putf(t, "%s = function(%s)", m, params);
+	putf(t, "%s%s = function(%s)", t->repl ? "G." : "", m, params);
 	/* its own names */
 	const char *names = "", *inits = "";
 	int k = 0;
@@ -1576,6 +1586,7 @@ static void block(struct tr *t, int kind)
 	int line = t->blk[t->depth - 1].line;
 	for (;;) {
 		while (t->x.kind == TK_NL || is_op(t, ':')) next(t);
+		if (t->x.kind == TK_EOF) t->o->incomplete = 1;
 		if (t->x.kind == TK_EOF) fail(t, line, T(152, "%s of line %d is not closed"), block_name(kind), line);
 		if (is_id(t, "end") && !ends_block(t, kind)) {      /* END IF in a FOR ... */
 			const char *q = t->x.p;
@@ -1703,7 +1714,7 @@ static void join(struct tr *t, struct buf **parts, int n)
 	o->nlines = l - 1;
 }
 
-int tr_translate(const char *src, int flags, struct tr_out *o)
+int tr_translate(const char *src, int flags, const char *names, struct tr_out *o)
 {
 	struct tr *t = calloc(1, sizeof *t);
 	memset(o, 0, sizeof *o);
@@ -1716,12 +1727,22 @@ int tr_translate(const char *src, int flags, struct tr_out *o)
 	if (setjmp(t->fail)) {
 		free(o->lua);
 		free(o->lines);
+		free(o->names);
 		o->lua = NULL;
 		o->lines = NULL;
+		o->names = NULL;
 		r = -1;
 		goto out;
 	}
-	pass1(t, src);
+	pass1(t, src, names);
+	size_t nl = 1;
+	for (int i = 0; i < HASH; i++)
+		for (struct name *n = t->globals.h[i]; n; n = n->next) nl += strlen(n->id) + 1;
+	o->names = malloc(nl);
+	if (!o->names) OOM(t);
+	o->names[0] = 0;
+	for (int i = 0; i < HASH; i++)
+		for (struct name *n = t->globals.h[i]; n; n = n->next) { strcat(o->names, n->id); strcat(o->names, " "); }
 	int count = t->globals.n + t->subs.n + 2 + R_N;
 	for (int i = 0; i < NBI; i++) count += t->used[i];
 	t->spill = count > LOCALS_MAX;
@@ -1747,6 +1768,8 @@ void tr_free(struct tr_out *o)
 {
 	free(o->lua);
 	free(o->lines);
+	free(o->names);
 	o->lua = NULL;
 	o->lines = NULL;
+	o->names = NULL;
 }

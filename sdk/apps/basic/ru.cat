@@ -65,6 +65,10 @@
 32 у этой программы нет окон
 # stopped (Ctrl+C)
 33 остановлено (Ctrl+C)
+# RUN "file.bas"
+40 RUN "файл.bas"
+# too many subprograms
+41 слишком много подпрограмм
 # out of memory
 100 не хватает памяти
 # the statement is too long
@@ -133,8 +137,6 @@
 134 после IS ожидалось сравнение
 # a %s inside a block
 135 %s внутри блока
-# subprograms are not made in the dialogue yet
-136 подпрограммы в диалоге пока не делаются
 # %s is made twice
 137 %s объявлена дважды
 # %s has too many names
@@ -193,3 +195,11 @@
 164 %s: аргументов %d или больше, а не %d
 # %s is a statement, not a variable
 165 %s — оператор, а не переменная
+# basic file.bas [args]   run it\nbasic                   the dialogue: a line runs at once (EXIT, Ctrl+D: out)\nbasic -c file.bas       check it only\nbasic -l file.bas       show its Lua\n
+301 basic файл.bas [аргументы]   запустить\nbasic                        диалог: строка исполняется сразу (EXIT, Ctrl+D — выход)\nbasic -c файл.bas            только проверить\nbasic -l файл.bas            показать его Lua\n
+# basic: a file is needed\n
+302 basic: нужен файл\n
+# basic: out of memory\n
+303 basic: не хватает памяти\n
+# basic: no file "%s"\n
+304 basic: нет файла «%s»\n

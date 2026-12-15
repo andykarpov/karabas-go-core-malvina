@@ -21,7 +21,7 @@ if [ ! -f "$B/lua/.ok" ] || [ "$LUA/luaconf.h" -nt "$B/lua/.ok" ]; then
 fi
 CFLAGS="-std=c99 -D_DEFAULT_SOURCE -O1 -g -Wall -Wextra -Wno-sign-compare -I$B/lua"
 build() {   # build <out> <src dir> [extra flags]
-	cc $CFLAGS $3 -I"$2" -o "$1" "$HERE/host.c" "$HERE/sys_host.c" "$2/lex.c" "$2/tr.c" "$2/rt.c" "$B/lua/liblua.a" -lm
+	cc $CFLAGS $3 -I"$2" -o "$1" "$HERE/host.c" "$HERE/sys_host.c" "$2/lex.c" "$2/tr.c" "$2/rt.c" "$2/repl.c" "$B/lua/liblua.a" -lm
 }
 build "$B/basichost" "$SRC" "-Werror -fsanitize=address,undefined -fno-sanitize-recover=undefined"
 T=$(mktemp -d)
@@ -42,6 +42,17 @@ cases() {   # cases <basichost>: 0 all as their .out
 			[ -n "$2" ] && { echo "o10lang: $n differs:"; diff "$HERE/cases/$n.out" "$T/$n.got" | head -20; }
 		fi
 	done
+	for f in "$HERE"/cases/*.repl; do        # the dialogue: basic without a file, the lines from NAME.repl
+		n=$(basename "$f" .repl)
+		rm -rf -- "${T:?}/w" && mkdir "$T/w"
+		[ -d "$HERE/cases/$n.d" ] && cp -r "$HERE/cases/$n.d/." "$T/w/"
+		(cd "$T/w" && { timeout 20 "$1" < "$f" 2>&1; echo "exit $?"; }) > "$T/$n.got" || true
+		if [ -n "$UPD" ]; then cp "$T/$n.got" "$HERE/cases/$n.out"; continue; fi
+		if ! cmp -s "$T/$n.got" "$HERE/cases/$n.out"; then
+			bad=$((bad + 1))
+			[ -n "$2" ] && { echo "o10lang: $n differs:"; diff "$HERE/cases/$n.out" "$T/$n.got" | head -20; }
+		fi
+	done
 	for f in "$HERE"/cases/*.syn; do         # translation errors: snippets split by @@ lines
 		n=$(basename "$f" .syn)
 		timeout 20 "$1" -s "$f" > "$T/$n.got" 2>&1 || true
@@ -56,7 +67,7 @@ cases() {   # cases <basichost>: 0 all as their .out
 export BASIC_CAT=$SRC/ru.cat
 if ! cases "$B/basichost" say; then echo "o10lang: FAILED"; exit 1; fi
 [ -n "$UPD" ] && { echo "o10lang: .out written"; exit 0; }
-echo "o10lang: $(ls "$HERE"/cases/*.bas | wc -l) programs, $(( $(cat "$HERE"/cases/*.syn | grep -c '^@@') + $(ls "$HERE"/cases/*.syn | wc -l) )) texts for the translator as expected"
+echo "o10lang: $(ls "$HERE"/cases/*.bas | wc -l) programs, $(ls "$HERE"/cases/*.repl | wc -l) dialogues, $(( $(cat "$HERE"/cases/*.syn | grep -c '^@@') + $(ls "$HERE"/cases/*.syn | wc -l) )) texts for the translator as expected"
 n=0; missed=0
 while IFS=$'\t' read -r file expr name; do
 	[ -z "$file" ] && continue

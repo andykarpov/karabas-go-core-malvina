@@ -32,10 +32,13 @@ struct tr_out {
 	int nlines;                     /* Lua lines */
 	int err_line;                   /* on an error: its line, and the text */
 	char err[160];
+	int incomplete;                 /* the error is a block not closed at the end: the dialogue reads on */
+	char *names;                    /* the main program's names, " "-separated (malloc; the dialogue keeps them) */
 };
 /* flags */
 #define TR_REPL 1                       /* a line of the dialogue: names are the session's (R.g), not locals */
-int tr_translate(const char *src, int flags, struct tr_out *o);   /* 0, -1: o->err; frees nothing of o before */
+/* names: NULL, or the dialogue's names so far (" "-separated): the main program's, shared by its subprograms */
+int tr_translate(const char *src, int flags, const char *names, struct tr_out *o);   /* 0, -1: o->err */
 void tr_free(struct tr_out *o);
 
 /* --- the texts: the English in the code, the catalog's (apps/basic/ru.cat) when there is one. The translator's
@@ -45,10 +48,16 @@ const char *basic_text(int id, const char *en);
 /* --- rt.c: the runtime and the run of a program */
 struct lua_State;
 int bas_run(struct lua_State *L, const char *name, const char *src, int argc, char **argv);  /* the exit code */
+/* the dialogue's parts: the runtime once, then the pieces (TR_REPL); name NULL: errors without the file's name,
+ * lines above line0 (the subprograms said before) shown without a line. *ended: END ran (its code returned) */
+void bas_open(struct lua_State *L, int argc, char **argv);
+int bas_exec(struct lua_State *L, const char *name, const struct tr_out *o, int line0, int *ended);
+/* repl.c: the dialogue (basic without a file) on stdin / stdout; the exit code */
+int bas_repl(struct lua_State *L);
 
 /* --- the machine under the runtime (sys_mv.c on Malvina, tests/o10lang/sys_host.c on the PC) */
 uint32_t bsys_ticks(void);                          /* ms from the start */
-void bsys_sleep(uint32_t ms);
+int bsys_sleep(uint32_t ms);                        /* 1: cut by Ctrl+C (taken) */
 int bsys_inkey(char *buf, int size);                /* the bytes of a key pressed (no wait), 0: none */
 void bsys_term_size(int *w, int *h);
 int bsys_shell(const char *cmd);                    /* its exit code, -1: not run */
@@ -61,4 +70,11 @@ int bsys_getcwd(char *buf, int size);
 int bsys_remove(const char *path);
 int bsys_rename(const char *from, const char *to);
 int bsys_break(void);                               /* Ctrl+C came (and is taken) */
+int bsys_readline(char *buf, int size, const char *prompt);   /* 1 a line, 0 the end, -1 Ctrl+C (a new prompt) */
+struct lua_State *bsys_newstate(void);              /* a Lua with its libraries; NULL: no memory */
+void bsys_close(struct lua_State *L);               /* lua_close and the memory of its allocator */
+/* Ctrl+C without slowing Lua down (a count hook makes it trace every instruction): arm(L) is called now and then
+ * (Malvina: a task of the process, every 100 ms) and sets a one-instruction hook that looks for Ctrl+C */
+void bsys_watch_start(struct lua_State *L, void (*arm)(struct lua_State *L));
+void bsys_watch_stop(void);
 #endif

@@ -73,7 +73,7 @@ int main(int argc, char **argv)
 		char *s = slurp(argv[2]);
 		if (!s) { fprintf(stderr, "no file\n"); return 2; }
 		struct tr_out o;
-		if (tr_translate(s, 0, &o) < 0) { printf("%d: %s\n", o.err_line, o.err); free(s); return 1; }
+		if (tr_translate(s, 0, NULL, &o) < 0) { printf("%d: %s\n", o.err_line, o.err); free(s); return 1; }
 		fputs(o.lua, stdout);
 		for (int i = 1; i <= o.nlines; i++) fprintf(stderr, "%d%c", o.lines[i], i == o.nlines ? '\n' : ' ');
 		tr_free(&o);
@@ -88,7 +88,7 @@ int main(int argc, char **argv)
 			char *e = strstr(p, "\n@@");
 			if (e) *e = 0;
 			struct tr_out o;
-			if (tr_translate(p, 0, &o) < 0) printf("%d %d: %s\n", k, o.err_line, o.err);
+			if (tr_translate(p, 0, NULL, &o) < 0) printf("%d %d: %s\n", k, o.err_line, o.err);
 			else { printf("%d ok\n", k); tr_free(&o); }
 			p = e ? strchr(e + 1, '\n') : NULL;
 			if (p) p++;
@@ -96,7 +96,14 @@ int main(int argc, char **argv)
 		free(s);
 		return 0;
 	}
-	if (argc < 2) { fprintf(stderr, "basichost file.bas\n"); return 2; }
+	if (argc < 2) {                         /* the dialogue */
+		lua_State *L = luaL_newstate();
+		luaL_openlibs(L);
+		int r = bas_repl(L);
+		lua_close(L);
+		for (int i = 0; i < 1000; i++) free(cat[i]);
+		return r;
+	}
 	char *s = slurp(argv[1]);
 	if (!s) { fprintf(stderr, "%s: no file\n", argv[1]); return 2; }
 	const char *mem = getenv("BASIC_MEM");

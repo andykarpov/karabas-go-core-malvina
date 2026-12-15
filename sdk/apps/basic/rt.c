@@ -18,7 +18,7 @@
 #define NFILES 16
 #define ZONE 14                         /* PRINT a, b: the columns */
 
-static char K_ARR, K_MAP, K_BOUNDS, K_DEFS, K_FILES, K_MAPS, K_STATE;   /* registry keys (their addresses) */
+static char K_ARR, K_MAP, K_BOUNDS, K_DEFS, K_FILES, K_MAPS, K_STATE, K_R;   /* registry keys (their addresses) */
 
 struct bfile { FILE *f; int mode; };    /* mode: 'r' 'w' 'a' 'b'; f NULL: free */
 struct state {
@@ -403,6 +403,16 @@ static int r_eof(lua_State *L)
 	return 1;
 }
 /* a line of a file / the terminal without its end; 0 at the end of the input */
+/* Ctrl+C: an error that TRY does not catch, its line the running one */
+static int break_error(lua_State *L)
+{
+	lua_createtable(L, 0, 2);
+	lua_pushinteger(L, -2);
+	lua_setfield(L, -2, "exit");
+	lua_pushinteger(L, basic_line(L, 0));
+	lua_setfield(L, -2, "line");
+	return lua_error(L);
+}
 static int read_line(lua_State *L, FILE *f)
 {
 	luaL_Buffer b;
@@ -412,6 +422,10 @@ static int read_line(lua_State *L, FILE *f)
 		any = 1;
 		if (c == '\n') break;
 		if (c != '\r') luaL_addchar(&b, (char)c);
+	}
+	if (c == EOF && ferror(f)) {                /* a read cut by Ctrl+C (EINTR) */
+		clearerr(f);
+		if (bsys_break()) break_error(L);
 	}
 	luaL_pushresult(&b);
 	return any;
@@ -1319,7 +1333,7 @@ static int r_time(lua_State *L)
 static int r_sleep(lua_State *L)
 {
 	double s = narg(L, 1);
-	if (s > 0) bsys_sleep((uint32_t)(s * 1000));
+	if (s > 0 && bsys_sleep((uint32_t)(s * 1000))) break_error(L);
 	return 0;
 }
 static int r_argc(lua_State *L)
@@ -1558,14 +1572,11 @@ static int r_wait_event(lua_State *L) { return fail(L, 5, "%s", T(32, "this prog
 static void hook(lua_State *L, lua_Debug *ar)
 {
 	(void)ar;
-	if (!bsys_break()) return;
-	lua_createtable(L, 0, 2);
-	lua_pushinteger(L, -2);
-	lua_setfield(L, -2, "exit");
-	lua_pushinteger(L, basic_line(L, 0));
-	lua_setfield(L, -2, "line");
-	lua_error(L);
+	lua_sethook(L, NULL, 0, 0);                 /* once: the watch arms it again */
+	if (bsys_break()) break_error(L);
 }
+
+static void arm(lua_State *L) { lua_sethook(L, hook, LUA_MASKCOUNT, 1); }
 
 static const luaL_Reg FN[] = {
 	{ "t", r_t }, { "cat", r_cat }, { "pr", r_pr }, { "fpr", r_fpr }, { "inp", r_inp }, { "finp", r_finp },
@@ -1651,46 +1662,47 @@ static void open_rt(lua_State *L)
 static void say_error(lua_State *L, const char *name, int line, const char *text)
 {
 	fflush(stdout);
-	if (st(L)->col) { fputc('\n', stdout); fflush(stdout); }
-	if (line > 0) fprintf(stderr, "%s:%d: %s\n", name, line, text);
-	else fprintf(stderr, "%s: %s\n", name, text);
-	(void)L;
+	if (st(L)->col) { fputc('\n', stdout); fflush(stdout); st(L)->col = 0; }
+	if (name && line > 0) fprintf(stderr, "%s:%d: %s\n", name, line, text);
+	else if (name) fprintf(stderr, "%s: %s\n", name, text);
+	else if (line > 0) fprintf(stderr, "%d: %s\n", line, text);
+	else fprintf(stderr, "%s\n", text);
 }
 
-int bas_run(lua_State *L, const char *name, const char *src, int argc, char **argv)
+void bas_open(lua_State *L, int argc, char **argv)
 {
-	struct tr_out o;
-	const char *base = strrchr(name, '/');
-	base = base ? base + 1 : name;
-	if (tr_translate(src, 0, &o) < 0) {
-		fprintf(stderr, "%s:%d: %s\n", base, o.err_line, o.err);
-		return 1;
-	}
 	open_rt(L);
-	int R = lua_gettop(L);
+	lua_rawsetp(L, LUA_REGISTRYINDEX, &K_R);
+	lua_createtable(L, argc, 0);
+	for (int i = 0; i < argc; i++) { lua_pushstring(L, argv[i]); lua_rawseti(L, -2, i + 1); }
+	lua_setfield(L, LUA_REGISTRYINDEX, "bas.argv");
+}
+
+int bas_exec(lua_State *L, const char *name, const struct tr_out *o, int line0, int *ended)
+{
+	int top = lua_gettop(L);
+	*ended = 0;
 	/* the line map: [0] its size, then BASIC's line of each Lua line */
-	int *m = lua_newuserdatauv(L, ((size_t)o.nlines + 1) * sizeof *m, 0);
-	memcpy(m + 1, o.lines + 1, (size_t)o.nlines * sizeof *m);
-	m[0] = o.nlines;
+	int *m = lua_newuserdatauv(L, ((size_t)o->nlines + 1) * sizeof *m, 0);
+	memcpy(m + 1, o->lines + 1, (size_t)o->nlines * sizeof *m);
+	m[0] = o->nlines;
 	lua_rawgetp(L, LUA_REGISTRYINDEX, &K_MAPS);
 	lua_insert(L, -2);
 	lua_setfield(L, -2, "=prog");
 	lua_pop(L, 1);
-	lua_createtable(L, argc, 0);
-	for (int i = 0; i < argc; i++) { lua_pushstring(L, argv[i]); lua_rawseti(L, -2, i + 1); }
-	lua_setfield(L, LUA_REGISTRYINDEX, "bas.argv");
-	if (getenv("BASIC_LUA")) fputs(o.lua, stderr);
-	int r = luaL_loadbuffer(L, o.lua, o.len, "=prog");
-	tr_free(&o);
-	if (r != LUA_OK) {
-		fprintf(stderr, "%s: internal: %s\n", base, lua_tostring(L, -1));
+	if (getenv("BASIC_LUA")) fputs(o->lua, stderr);
+	if (luaL_loadbuffer(L, o->lua, o->len, "=prog") != LUA_OK) {
+		say_error(L, name, 0, lua_tostring(L, -1));
+		lua_settop(L, top);
 		return 1;
 	}
-	lua_sethook(L, hook, LUA_MASKCOUNT, 1000);
 	lua_pushcfunction(L, msgh);
 	lua_insert(L, -2);
-	lua_pushvalue(L, R);
-	r = lua_pcall(L, 1, 0, -3);
+	lua_rawgetp(L, LUA_REGISTRYINDEX, &K_R);
+	bsys_watch_start(L, arm);
+	int r = lua_pcall(L, 1, 0, -3);
+	bsys_watch_stop();
+	lua_sethook(L, NULL, 0, 0);
 	int code = 0;
 	if (r != LUA_OK) {
 		if (!lua_istable(L, -1)) {              /* out of memory: Lua did not call msgh (the line is lost) */
@@ -1698,27 +1710,49 @@ int bas_run(lua_State *L, const char *name, const char *src, int argc, char **ar
 			lua_insert(L, -2);
 			if (lua_pcall(L, 1, 1, 0) != LUA_OK) { lua_pop(L, 1); lua_pushstring(L, T(6, "out of memory")); }
 		}
+		const char *text = NULL;
+		int line = 0;
 		if (lua_istable(L, -1)) {
 			lua_getfield(L, -1, "exit");
 			if (!lua_isnil(L, -1)) {
 				code = (int)lua_tointeger(L, -1);
 				if (code == -2) {               /* Ctrl+C */
+					text = T(33, "stopped (Ctrl+C)");
 					lua_getfield(L, -2, "line");
-					say_error(L, base, (int)lua_tointeger(L, -1), T(33, "stopped (Ctrl+C)"));
+					line = (int)lua_tointeger(L, -1);
 					code = 1;
-				}
+				} else *ended = 1;
 			} else {
 				lua_getfield(L, -2, "text");
 				lua_getfield(L, -3, "line");
-				say_error(L, base, (int)lua_tointeger(L, -1), lua_tostring(L, -2));
+				text = lua_tostring(L, -2);
+				line = (int)lua_tointeger(L, -1);
 				code = 1;
 			}
 		} else {
-			say_error(L, base, 0, lua_tostring(L, -1) ? lua_tostring(L, -1) : "?");
+			text = lua_tostring(L, -1) ? lua_tostring(L, -1) : "?";
 			code = 1;
 		}
+		if (text) say_error(L, name, line > line0 ? line - line0 : 0, text);
 	}
+	if (!name && st(L)->col) { fputc('\n', stdout); st(L)->col = 0; }   /* the dialogue: its prompt on a line of its own */
 	fflush(stdout);
+	lua_settop(L, top);
+	return code;
+}
+
+int bas_run(lua_State *L, const char *name, const char *src, int argc, char **argv)
+{
+	struct tr_out o;
+	const char *base = strrchr(name, '/');
+	base = base ? base + 1 : name;
+	if (tr_translate(src, 0, NULL, &o) < 0) {
+		fprintf(stderr, "%s:%d: %s\n", base, o.err_line, o.err);
+		return 1;
+	}
+	bas_open(L, argc, argv);
+	int ended, code = bas_exec(L, base, &o, 0, &ended);
+	tr_free(&o);
 	struct state *S = st(L);
 	for (int i = 1; i <= NFILES; i++) if (S->files[i].f) { fclose(S->files[i].f); S->files[i].f = NULL; }
 	return code;
