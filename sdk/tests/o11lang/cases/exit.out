@@ -1,0 +1,4 @@
+ui: tty raw
+key	[]
+ui: tty cooked
+exit 3

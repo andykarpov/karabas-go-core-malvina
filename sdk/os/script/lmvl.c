@@ -284,11 +284,14 @@ static int32_t next_timer(lua_State *L)
 	lua_pop(L, 1);
 	return best;
 }
-static void fire(lua_State *L)          /* the timers due: called (one shot: stopped first) */
+/* the timers due: called (one shot: stopped first); the pass ends at mv.quit() or when one closed the last window
+ * (the others would draw into it) */
+static void fire(lua_State *L)
 {
 	lua_rawgetp(L, LUA_REGISTRYINDEX, &K_TIMERS);
 	uint32_t now = now_ms(L);
-	for (lua_Integer i = 1, n = (lua_Integer)lua_rawlen(L, -1); i <= n; i++) {
+	int had = ms_windows(S_) > 0;
+	for (lua_Integer i = 1, n = (lua_Integer)lua_rawlen(L, -1); i <= n && !lmv_x(L)->quit && !(had && !ms_windows(S_)); i++) {
 		lua_rawgeti(L, -1, i);
 		lua_getfield(L, -1, "due");
 		int32_t d = (int32_t)((uint32_t)lua_tointeger(L, -1) - now);
@@ -368,8 +371,9 @@ static const char *handler_name(int ev, int kind)
 	(void)kind;
 	return NULL;
 }
-/* the next event (timers called meanwhile); 0 got one, 1 the time ms passed, 2 nothing to wait for */
-static int next_event(lua_State *L, int32_t ms, struct ms_event *e)
+/* the next event (timers called meanwhile); 0 got one, 1 the time ms passed, 2 nothing to wait for (run: no window
+ * left either) */
+static int next_event(lua_State *L, int32_t ms, struct ms_event *e, int run)
 {
 	uint32_t end = now_ms(L) + (uint32_t)(ms > 0 ? ms : 0);
 	for (;;) {
@@ -377,7 +381,7 @@ static int next_event(lua_State *L, int32_t ms, struct ms_event *e)
 		if (ms >= 0 && left < 0) left = 0;
 		int32_t w = t < 0 ? left : left < 0 || t < left ? t : left;
 		if (!ms_windows(S_)) {
-			if (t < 0) return 2;            /* nothing can happen: an error, with a time too */
+			if (t < 0 || run) return 2;            /* nothing can happen: an error, with a time too */
 			lmv_check(L, ms_sleep(S_, w));
 			e->kind = MS_TIMEOUT;
 		} else lmv_check(L, ms_wait(S_, w < 0 ? -1 : w, e));
@@ -393,7 +397,7 @@ static int l_wait(lua_State *L)         /* mv.wait([ms]): { kind, source, value,
 	if (ms <= 0) ms = -1;
 	struct ms_event e;
 	memset(&e, 0, sizeof e);
-	int r = next_event(L, ms, &e);
+	int r = next_event(L, ms, &e, 0);
 	if (r == 2) {
 		if (lmv_x(L)->quit) { lmv_x(L)->quit = 0; lua_pushnil(L); return 1; }
 		return lmv_fail(L, MS_ENOWIN);
@@ -451,7 +455,7 @@ static int l_run(lua_State *L)          /* mv.run(): while a window is open, unt
 	while (!x->quit && ms_windows(S_)) {
 		struct ms_event e;
 		memset(&e, 0, sizeof e);
-		if (next_event(L, -1, &e)) break;
+		if (next_event(L, -1, &e, 1)) break;
 		dispatch(L, &e);
 	}
 	x->quit = 0;
@@ -553,7 +557,8 @@ static int l_ticks(lua_State *L)
 	return 1;
 }
 static int l_sleep(lua_State *L) { lmv_check(L, ms_sleep(S_, lmv_num(L, 1))); return 0; }
-static int io_read(lua_State *L)        /* io.read while raw: the terminal cooked first (upvalue 2: the old one) */
+/* io.read, os.exit while raw: the terminal cooked first (upvalue 2: the old one; os.exit skips the state's __gc) */
+static int cook_call(lua_State *L)
 {
 	msb_cooked(ms_machine(S_));
 	lua_pushvalue(L, lua_upvalueindex(2));
@@ -561,17 +566,22 @@ static int io_read(lua_State *L)        /* io.read while raw: the terminal cooke
 	lua_call(L, lua_gettop(L) - 1, LUA_MULTRET);
 	return lua_gettop(L);
 }
-static int l_inkey(lua_State *L)
+static void cook_first(lua_State *L, const char *lib, const char *fn)   /* lib.fn wrapped by cook_call once */
 {
-	if (lua_getfield(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE) == LUA_TTABLE && lua_getfield(L, -1, "io") == LUA_TTABLE) {
-		if (lua_getfield(L, -1, "read") == LUA_TFUNCTION && lua_tocfunction(L, -1) != io_read) {
+	if (lua_getfield(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE) == LUA_TTABLE && lua_getfield(L, -1, lib) == LUA_TTABLE) {
+		if (lua_getfield(L, -1, fn) == LUA_TFUNCTION && lua_tocfunction(L, -1) != cook_call) {
 			lua_pushvalue(L, lua_upvalueindex(1));
 			lua_insert(L, -2);
-			lua_pushcclosure(L, io_read, 2);
-			lua_setfield(L, -2, "read");
+			lua_pushcclosure(L, cook_call, 2);
+			lua_setfield(L, -2, fn);
 		} else lua_pop(L, 1);
 	}
 	lua_settop(L, 0);
+}
+static int l_inkey(lua_State *L)
+{
+	cook_first(L, "io", "read");
+	cook_first(L, "os", "exit");
 	char b[16];
 	int n = msb_inkey(ms_machine(S_), b, sizeof b);
 	lua_pushlstring(L, b, (size_t)(n > 0 ? n : 0));

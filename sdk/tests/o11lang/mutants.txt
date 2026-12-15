@@ -16,7 +16,7 @@ lmvl.c	s/\tcase MS_DRAGGED: return "on_drag";/\tcase MS_DRAGGED: return "on_pres
 lmvl.c	s/if ((int32_t)(nd - now) <= 0) nd = now + (uint32_t)every;/;/	a late timer bursts
 lmvl.c	s/uint32_t nd = (uint32_t)lua_tointeger(L, -1) + (uint32_t)every;/uint32_t nd = now + (uint32_t)every + 1;/	every drifts
 lmvl.c	s/if (ms >= 0 \&\& (int32_t)(end - now_ms(L)) <= 0) return 1;/if (0) return 1;/	wait(ms) waits past its time with a timer
-lmvl.c	s/\t\t\tif (t < 0) return 2;/\t\t\tif (w < 0) return 2;/	wait(ms) without windows and timers sleeps
+lmvl.c	s/\t\t\tif (t < 0 || run) return 2;/\t\t\tif (w < 0 || run) return 2;/	wait(ms) without windows and timers sleeps
 lmvl.c	s/\twhile (!x->quit \&\& ms_windows(S_)) {/\twhile (ms_windows(S_)) {/	mv.quit ignored
 lmvl.c	s/k1 = "x"; k2 = "y"; k3 = "value"; break;/break;/	wait: a mouse event's x, y as value, x
 lmvl.c	s/case MS_MENU: lua_pushstring(L, e->text); lua_pushinteger(L, e->item);/case MS_MENU: lua_pushstring(L, e->text); lua_pushinteger(L, e->value);/	on_menu: the number over all menus
@@ -44,3 +44,6 @@ lmvl.c	s/if (kind != MS_CANVAS) return 0;/;/	a button's on_press gets a canvas's
 lmvl.c	s/\tlua_setfield(L, 1, "f");/\tlua_pop(L, 1);/	t:stop() stops nothing
 lmvl.c	s/\t\t\tlua_setfield(L, -3, "f");/\t\t\tlua_pop(L, 1);/	mv.after repeats
 lmvl.c	s/\tif (tab_kind(kind) \&\& it.value) it.value--;/\tif (tab_kind(kind)) it.value--;/	a drop without value: -1
+lmvl.c	s/ \&\& !lmv_x(L)->quit \&\& !(had \&\& !ms_windows(S_)); i++) {/; i++) {/	a timer after the last window closed by another
+lmvl.c	s/\tcook_first(L, "os", "exit");/\t;/	os.exit leaves the terminal raw
+lmvl.c	s/\t\t\tif (t < 0 || run) return 2;/\t\t\tif (t < 0) return 2;/	mv.run goes on with timers and no window

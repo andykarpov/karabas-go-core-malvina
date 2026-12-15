@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -1195,6 +1195,17 @@ o10ui: $(O10)/o10ui.mvx $(O10)/basic.mvx $(O4)/font.img $(EMU) os/wm/wm.c $(O10U
 o10lang:
 	@tests/o10lang/run.sh $(ROOT)/build/o10lang
 .PHONY: o10lang
+# О11.4 o11ui: windows from Lua (lua.mvx, the library script) in the emulator: the sketches, frames, events
+O11US := tests/o11ui
+$(O11)/o11ui.mvx: $(O11US)/uimain.c $(O3S)/blobs.S $(O10)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O11)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O11)/uimain.o $(O11US)/uimain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O10)/pack.pak"' -c -o $(O11)/uiblobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O11)/o11ui.elf $(KOBJ) $(O11)/uimain.o $(O11)/uiblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O11)/o11ui.elf $@ --cross $(CROSS) >/dev/null
+o11ui: $(O11)/o11ui.mvx $(O5L)/lua.mvx $(O4)/font.img $(EMU) $(O11US)/mkimg.sh $(O11US)/check.py $(O11US)/run.sh $(O11US)/events.lua $(wildcard $(ROOT)/docs/sketches/o11-lua/*.lua) $(wildcard $(O11US)/ref/*)
+	@$(O11US)/run.sh $(O11) $(EMU) $(O11)/o11ui.mvx $(O5L)/lua.mvx $(O4)/font.img
+.PHONY: o11ui
 # О11.3 o11lang: Lua's module mv on the PC (os/script over o10lang's fake machine), its mutants
 o11lang:
 	@tests/o11lang/run.sh $(ROOT)/build/o11lang
