@@ -1805,7 +1805,18 @@ $(O4)/o7mod.mvx: $(O7DS)/modmain.c $(MMOD)/micromod.c $(MMOD)/micromod.h $(KOBJ)
 	$(CC) $(KCFLAGS) -w -c -o $(O4)/micromod.o $(MMOD)/micromod.c
 	$(LD) $(LDFLAGS) -o $(O4)/o7mod.elf $(KOBJ) $(O4)/modmain.o $(O4)/micromod.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o7mod.elf $@ --cross $(CROSS) >/dev/null
-o7mod: $(O4)/o7mod.mvx $(EMU) $(O7DS)/mkmod.py $(O7DS)/modref.c $(O7DS)/run.sh
+# О11.2: the same kernel over os/script/mmod.c (micromod's state in struct mm, tools/mkmmod.py; mmod.c must be what
+# the tool makes of micromod.c now)
+$(O4)/o7mmod.mvx: $(O7DS)/modmain.c $(O7DS)/mmshim.c os/script/mmod.c os/script/mmod.h $(MMOD)/micromod.c tools/mkmmod.py $(KOBJ) $(KHDR) $(KB)/dos.h ld/mvx.ld
+	@mkdir -p $(O4)/mmgen
+	python3 tools/mkmmod.py $(MMOD)/micromod.c $(O4)/mmgen/mmod.c $(O4)/mmgen/mmod.h >/dev/null
+	@cmp -s $(O4)/mmgen/mmod.c os/script/mmod.c && cmp -s $(O4)/mmgen/mmod.h os/script/mmod.h || { echo "os/script/mmod.c / .h: not what tools/mkmmod.py makes (run it)"; exit 1; }
+	$(CC) $(KCFLAGS) -c -o $(O4)/modmain.o $(O7DS)/modmain.c
+	$(CC) $(KCFLAGS) -c -o $(O4)/mmshim.o $(O7DS)/mmshim.c
+	$(CC) $(KCFLAGS) -w -c -o $(O4)/mmod.o os/script/mmod.c
+	$(LD) $(LDFLAGS) -o $(O4)/o7mmod.elf $(KOBJ) $(O4)/modmain.o $(O4)/mmshim.o $(O4)/mmod.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o7mmod.elf $@ --cross $(CROSS) >/dev/null
+o7mod: $(O4)/o7mod.mvx $(O4)/o7mmod.mvx $(EMU) $(O7DS)/mkmod.py $(O7DS)/modref.c $(O7DS)/run.sh
 	@$(O7DS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/modmain.o $(O4)/micromod.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(MMOD)/micromod.c
 .PHONY: o7mod
