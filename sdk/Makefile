@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -489,7 +489,7 @@ loadtest: linktest tools/mkmvx2.py tools/mvxelf.py os/exec/mvx2load.c os/exec/mv
 	@tests/o2/loadtest.sh $(LT) $(ROOT)/build/o2/loadtest $(CROSS) $(LIBGCC)
 .PHONY: loadtest
 # О2: the heap of a process (os/libc/malloc.c) on the host, ASan, with mutations
-heaptest: os/libc/malloc.c tests/heaptest/heaptest.c tests/heaptest/host/exec.h tests/heaptest/run.sh
+heaptest: os/libc/malloc.c os/libc/heap.h tests/heaptest/heaptest.c tests/heaptest/host/exec.h tests/heaptest/run.sh
 	@tests/heaptest/run.sh $(ROOT)/build/heaptest
 .PHONY: heaptest
 # О2.1 slice: the libc module (TLS picolibc as MVX2) + programs of gcc and vbcc loaded by mvx2load.c
@@ -521,6 +521,7 @@ $(O2)/libc_vbcc_rt.o: $(LIBCSRC)/vbcc_rt.S
 $(O2)/libc_%.o: $(LIBCSRC)/%.c $(OSPICO)/lib/libc.a $(KB)/exec.h $(KB)/dos.h
 	@mkdir -p $(O2)
 	$(CC) $(OSCFLAGS) -Werror -D_LIBC --param=min-pagesize=0 -I$(B)/picolibc-os-src/libc/stdio -Ios/include -I$(KB) -c -o $@ $<
+$(O2)/libc_proc.o $(O2)/libc_malloc.o: $(LIBCSRC)/heap.h
 # Н1.2: + sock.c (BSD sockets on the net library: a program that calls them links $(KB)/net_imports.ld)
 $(O2)/libc_sock.o: $(KB)/net.h os/include/sys/socket.h os/include/netdb.h os/include/netinet/in.h os/include/arpa/inet.h
 $(O2)/libcstatic.a: $(O2)/libc_static.o $(O2)/libc_sock.o $(OSPICO)/lib/libc.a
@@ -781,7 +782,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/basic/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/LiberationSans-13.mvf $(O4)/badfonts
@@ -948,7 +949,7 @@ $(O5M)/term.mvx: $(TERMAPP)/term.c $(TERMAPP)/icon.png $(TERMAPP)/vt.c $(TERMAPP
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(TERMAPP) -c -o $(O5M)/term.o $(TERMAPP)/term.c
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(TERMAPP) -c -o $(O5M)/vt.o $(TERMAPP)/vt.c
 	$(O2LD) -o $(O5M)/term.elf $(OP)/crt0.o $(O5M)/term.o $(O5M)/vt.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(O5M)/term.elf $@ --name Terminal --opens "txt md cfg log ini c h:show lua sh:run" --gui --icon $(TERMAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(O5M)/term.elf $@ --name Terminal --opens "txt md cfg log ini c h:show lua bas sh:run" --gui --icon $(TERMAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/locale.imp >/dev/null
 # О9.7 «Commander» (/disk/Programs): the same terminal running mc (-DTERM_MC), its own name and icon (o97-commander.png A)
 $(O5M)/commander.mvx: $(TERMAPP)/term.c apps/mc/icon.png $(O5M)/term.mvx
 	$(CC) $(OSCFLAGS) -DTERM_MC -Ios/include -I$(KB) -I$(TERMAPP) -c -o $(O5M)/commander.o $(TERMAPP)/term.c
@@ -982,7 +983,7 @@ LUAORIG := lua/src
 LUASRC := $(O5L)/src
 LUASTACK ?= 147456
 LUAOBJ := $(patsubst $(LUAORIG)/%.c,$(O5L)/obj/%.o,$(filter-out $(LUAORIG)/lua.c $(LUAORIG)/luac.c,$(wildcard $(LUAORIG)/*.c))) $(O5L)/obj/mvlua.o
-LUAFLAGS = $(OSCFLAGS) -Wno-sign-compare -Ios/include -I$(KB) -I$(LUASRC) -include os/lua/mvlua.h
+LUAFLAGS = $(OSCFLAGS) -Wno-sign-compare -Ios/include -iquote $(KB) -I$(LUASRC) -include os/lua/mvlua.h   # $(KB) by "": its locale.h (the library) is not <locale.h>
 $(LUASRC)/.ok: $(wildcard $(LUAORIG)/*) lua/SHA256SUMS tools/mkluaconf.sh
 	tools/mkluaconf.sh lua $(LUASRC)
 $(O5L)/obj/%.o: $(LUASRC)/.ok os/lua/mvlua.h
@@ -1006,10 +1007,11 @@ $(O5L)/lualib.mvx: $(O5L)/tab/lua.imp $(LUAOBJ) $(O2)/c.imp tools/mkmvx2.py ld/o
 $(KB)/lua/luaconf.h: $(LUASRC)/.ok
 	@mkdir -p $(KB)/lua
 	cp $(LUASRC)/lua.h $(LUASRC)/lauxlib.h $(LUASRC)/lualib.h $(LUASRC)/luaconf.h $(KB)/lua/
-$(O5L)/lua.mvx: $(LUASRC)/.ok os/lua/luaprog.c os/lua/mvlua.h $(O5L)/tab/lua.imp $(KB)/lua/luaconf.h $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
-	$(CC) $(LUAFLAGS) -c -o $(O5L)/luamain.o $(LUASRC)/lua.c
+$(O5L)/lua.mvx: $(LUASRC)/.ok os/lua/luaprog.c os/lua/luabreak.c os/lua/luabreak.h os/lua/mvlua.h $(O5L)/tab/lua.imp $(KB)/lua/luaconf.h $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
+	$(CC) $(LUAFLAGS) -DMVLUA_PROG -c -o $(O5L)/lua_c.o $(LUASRC)/lua.c   # not luamain.o: the test kernel o5lua.mvx has that one
 	$(CC) $(LUAFLAGS) -c -o $(O5L)/luaprog.o os/lua/luaprog.c
-	$(O2LD) -o $(O5L)/lua.elf $(OP)/crt0.o $(O5L)/luamain.o $(O5L)/luaprog.o $(OPIMP) $(O5L)/tab/lua_imports.ld
+	$(CC) $(LUAFLAGS) -c -o $(O5L)/luabreak.o os/lua/luabreak.c
+	$(O2LD) -o $(O5L)/lua.elf $(OP)/crt0.o $(O5L)/lua_c.o $(O5L)/luaprog.o $(O5L)/luabreak.o $(OPIMP) $(O5L)/tab/lua_imports.ld
 	python3 tools/mkmvx2.py $(O5L)/lua.elf $@ --name lua --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp >/dev/null
 lualib: $(O5L)/lualib.mvx $(O5L)/lua.mvx
 .PHONY: lualib
@@ -1029,8 +1031,14 @@ $(O5L)/suite.mvx: $(O5LS)/suitemain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(K
 	python3 tools/mkmvx.py $(O5L)/suite.elf $@ --cross $(CROSS) >/dev/null
 o5lua: $(O5L)/o5lua.mvx $(O5L)/disk.img $(O5L)/suite.mvx $(EMU) $(O5LS)/suite.sh $(O5LS)/suite.txt
 	@$(O5LS)/luatable.sh $(LUASRC)
-	@$(O5LS)/run.sh $(O5L) $(EMU)
+	@$(O5LS)/run.sh $(O5L) $(EMU) "$(MAKE) -s lua-mut"
 	@$(O5LS)/suite.sh $(O5L) $(EMU) $(O5LS)/suite.txt o5lua-suite
+# lua-mut: lua.mvx with LUA_MUT_SRC (a broken os/lua/LUA_MUT.c: luaprog or luabreak) into LUA_MUT_OUT.mvx (tests/o5lua/run.sh)
+lua-mut:
+	$(CC) $(LUAFLAGS) -w -Ios/lua -c -o $(LUA_MUT_OUT).o $(LUA_MUT_SRC)
+	$(O2LD) -o $(LUA_MUT_OUT).elf $(OP)/crt0.o $(O5L)/lua_c.o $(filter-out $(O5L)/$(LUA_MUT).o,$(O5L)/luaprog.o $(O5L)/luabreak.o) $(LUA_MUT_OUT).o $(OPIMP) $(O5L)/tab/lua_imports.ld
+	python3 tools/mkmvx2.py $(LUA_MUT_OUT).elf $(LUA_MUT_OUT).mvx --name lua --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp >/dev/null
+.PHONY: lua-mut
 # О5.5: sh.mvx, the shell (apps/sh)
 SHAPP := apps/sh
 SHOBJ := $(addprefix $(O5S)/,sh.o parse.o expand.o glob.o edit.o)
@@ -1063,6 +1071,71 @@ o5sh: $(O5S)/o5sh.mvx $(O5S)/disk.img $(EMU)
 o5shlang:
 	@tests/o5sh/sh.sh $(ROOT)/build/o5sh
 .PHONY: o5shlang
+# О10.2 basic.mvx: the translator, the runtime, the dialogue (apps/basic) over the library lua
+O10 := $(ROOT)/build/o10basic
+O10S := tests/o10basic
+BASUIIMP := $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld
+BASUIIMPS := --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp
+BASAPP := apps/basic
+BASOBJ := $(addprefix $(O10)/,lex.o tr.o rt.o repl.o sys_mv.o main.o luabreak.o basui.o mvscript.o lmv.o msb_mv.o msb_snd.o micromod.o)
+MVSCRIPT_H := os/script/mvscript.h os/script/msb.h os/script/lmv.h
+$(O10)/%.o: $(BASAPP)/%.c $(BASAPP)/basic.h $(MVSCRIPT_H) $(KB)/lua/luaconf.h $(KB)/dos.h $(KB)/exec.h $(KB)/locale.h os/include/l10n.h
+	@mkdir -p $(O10)
+	$(CC) $(OSCFLAGS) -Wno-sign-compare -Ios/include -I$(KB) -I$(KB)/lua -I$(BASAPP) -Ios/lua -Ios/script -c -o $@ $<
+# О10.3 os/script: mvscript (windows for scripts), its machine, the Lua module mv
+$(O10)/%.o: os/script/%.c $(MVSCRIPT_H) $(KB)/lua/luaconf.h $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h
+	@mkdir -p $(O10)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(KB)/lua -Ios/script -c -o $@ $<
+$(O10)/sys_mv.o: os/lua/luabreak.h
+# О10.4 PLAY: micromod (third_party, as play's); the sound's includes
+$(O10)/msb_snd.o: $(KB)/snd.h $(KB)/dos.h third_party/micromod-20260303/micromod.h
+$(O10)/msb_snd.o: OSCFLAGS += -Ithird_party/micromod-20260303
+$(O10)/micromod.o: third_party/micromod-20260303/micromod.c third_party/micromod-20260303/micromod.h
+	@mkdir -p $(O10)
+	$(CC) $(OSCFLAGS) -w -c -o $@ $<
+$(O10)/luabreak.o: os/lua/luabreak.c os/lua/luabreak.h $(KB)/lua/luaconf.h $(KB)/exec.h
+	@mkdir -p $(O10)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(KB)/lua -Ios/lua -c -o $@ $<
+$(O10)/basic.mvx: $(BASOBJ) $(O5L)/tab/lua.imp $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
+	$(O2LD) -o $(O10)/basic.elf $(OP)/crt0.o $(BASOBJ) $(OPIMP) $(O5L)/tab/lua_imports.ld $(KB)/locale_imports.ld $(BASUIIMP)
+	python3 tools/mkmvx2.py $(O10)/basic.elf $@ --name basic --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp --imp $(KB)/locale.imp $(BASUIIMPS) >/dev/null
+basicmvx: $(O10)/basic.mvx
+.PHONY: basicmvx
+$(O10)/disk.img: $(O10S)/mkimg.sh $(O10S)/noecho.py $(O10)/basic.mvx $(O5S)/sh.mvx $(wildcard tests/o10lang/cases/*) $(RUCATS) tests/l10n/add_ru.sh
+	$(O10S)/mkimg.sh $@ $(O10)/basic.mvx $(O5S)/sh.mvx tests/o10lang/cases
+	@tests/l10n/add_ru.sh $@
+$(O10)/o10basic.mvx: $(O10S)/basmain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
+	@mkdir -p $(O10)
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O10)/basmain.o $(O10S)/basmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O10)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O10)/o10basic.elf $(KOBJ) $(O10)/basmain.o $(O10)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O10)/o10basic.elf $@ --cross $(CROSS) >/dev/null
+o10basic: $(O10)/o10basic.mvx $(O10)/disk.img $(EMU) $(O10)/basic.mvx
+	@$(O10S)/run.sh $(O10) $(EMU) "$(MAKE) -s basic-mut"
+# basic-mut: basic.mvx from BAS_SRC (a broken sys_mv.c) into BAS_OUT.mvx, the other objects as built (tests/o10basic/run.sh)
+basic-mut:
+	$(CC) $(OSCFLAGS) -Wno-sign-compare -w -Ios/include -I$(KB) -I$(KB)/lua -iquote $(BASAPP) -Ios/lua -Ios/script -Ithird_party/micromod-20260303 -c -o $(BAS_OUT).o $(BAS_SRC)
+	$(O2LD) -o $(BAS_OUT).elf $(OP)/crt0.o $(filter-out $(O10)/$(or $(BAS_OBJ),sys_mv.o),$(BASOBJ)) $(BAS_OUT).o $(OPIMP) $(O5L)/tab/lua_imports.ld $(KB)/locale_imports.ld $(BASUIIMP)
+	python3 tools/mkmvx2.py $(BAS_OUT).elf $(BAS_OUT).mvx --name basic --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp --imp $(KB)/locale.imp $(BASUIIMPS) >/dev/null
+.PHONY: basic-mut
+.PHONY: o10basic
+# О10.3 o10ui: windows from BASIC (os/script) in the emulator: the sketches' programs, frames, events, mutants of msb_mv.c
+O10US := tests/o10ui
+$(O10)/o10ui.mvx: $(O10US)/uimain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O10)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O10)/uimain.o $(O10US)/uimain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O10)/uiblobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O10)/o10ui.elf $(KOBJ) $(O10)/uimain.o $(O10)/uiblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O10)/o10ui.elf $@ --cross $(CROSS) >/dev/null
+o10ui: $(O10)/o10ui.mvx $(O10)/basic.mvx $(O4)/font.img $(EMU) os/wm/wm.c $(O10US)/mkimg.sh $(O10US)/mksnd.py $(O10US)/sndcheck.py tests/o7mod/mkmod.py $(O10US)/check.py $(O10US)/run.sh $(wildcard $(O10US)/*.bas) $(wildcard $(O10US)/*.csv) $(wildcard docs/sketches/o10-basic/*.bas) $(wildcard $(O10US)/ref/*)
+	@$(O10US)/run.sh $(O10) $(EMU) $(O10)/o10ui.mvx $(O10)/basic.mvx $(O4)/font.img "$(MAKE) -s -C $(CURDIR) basic-mut" \
+		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O10)/uimain.o $(O10)/uiblobs.o" \
+		"-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o10ui
+# О10.1 o10lang: BASIC on the PC (apps/basic translator + runtime over a 32-bit-integer Lua), its mutants
+o10lang:
+	@tests/o10lang/run.sh $(ROOT)/build/o10lang
+.PHONY: o10lang
 # О5.6: the commands (apps/cmd), a file each (the name in its header: ps shows it); o5cmdhost: those of them
 # that are plain POSIX on the PC, their mutants; o5cmd: all in the emulator
 $(O5C)/cmd.o $(O5C)/tree.o: $(O5C)/%.o: $(CMDAPP)/%.c $(CMDAPP)/cmd.h $(CMDAPP)/tree.h $(KB)/dos.h $(KB)/exec.h
@@ -2018,7 +2091,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck

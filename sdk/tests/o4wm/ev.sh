@@ -67,7 +67,7 @@ mutant "mv_event: no timeout wait"         wm/wm.c 's/^\t\t\tif (now >= end) ret
 mutant "mv_event: Break not MV_EINTR"      wm/wm.c 's/if (mv_wait(MV_SIG_WINDOW | MV_SIG_BREAK, left) \& MV_SIG_BREAK) return MV_EINTR;/mv_wait(MV_SIG_WINDOW, left);/'
 mutant "mv_event_peek takes it"            wm/wm.c 's/return take(e, 0); }/return take(e, 1); }/'
 mutant "the event size ignored"            wm/wm.c 's/^\tuint32_t n = e->size < sizeof x ? e->size : sizeof x;/\tuint32_t n = sizeof x;/'
-mutant "no MV_EV_MOVE"                     wm/wm.c 's/case WM_MOVE: w->x = q->a; w->y = q->b; push(i, MV_EV_MOVE, q->a, q->b);/case WM_MOVE: w->x = q->a; w->y = q->b;/'
+mutant "no MV_EV_MOVE"                     wm/wm.c 's/\t\tw->x = q->a; w->y = q->b; push(i, MV_EV_MOVE, q->a, q->b); w->maxed = 0;/\t\tw->x = q->a; w->y = q->b; w->maxed = 0;/'
 mutant "no MV_EV_RESIZE"                   wm/wm.c 's/^\t\tpush(i, MV_EV_RESIZE, cw, ch);/\t\t(void)0;/'
 mutant "mv_mods says nothing"              wm/wm.c 's/^uint32_t mv_mods(void) { return mods; }/uint32_t mv_mods(void) { return 0; }/'
 echo "o4ev: $n mutations of input / wm caught"

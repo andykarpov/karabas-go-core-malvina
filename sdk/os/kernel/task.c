@@ -631,6 +631,24 @@ static int32_t c_debug(uint32_t *a, struct k_task *c)       /* (const char *): a
 	return k_debug_line((const char *)a[0]);       /* MV_EAGAIN: no room yet, exec waits a tick */
 }
 
+/* (mv_tid_t p, uint64_t *us): the CPU time of process p (0: the caller's), its tasks ended or not, the caller's slice
+ * so far too; no stack scan, no heap walk (mv_task_info's stack_used / mem_bytes: ~100 ms for libc's clock()) */
+static int32_t c_proccpu(uint32_t *a, struct k_task *c)
+{
+	mv_tid_t p = a[0] ? (mv_tid_t)a[0] : c->process;
+	uint64_t us = 0;
+	int found = 0;
+	for (int i = 0; i < K_TASKS; i++) {
+		struct k_task *t = &tasks[i];
+		if (t->state == T_FREE || t->process != p) continue;
+		found = 1;
+		us += t->cpu_us + (t == c ? SYS_US - switch_us : 0);
+	}
+	if (!found) return MV_ESRCH;
+	if (a[1]) *(uint64_t *)a[1] = us;
+	return 0;
+}
+
 static const k_fn calls[K_PORT_CREATE] = {
 	[K_YIELD] = c_yield, [K_SPAWN] = c_spawn, [K_EXIT] = c_exit, [K_REAP] = c_reap, [K_KILL] = c_kill,
 	[K_INFO] = c_info, [K_LIST] = c_list, [K_PRIORITY] = c_priority,
@@ -645,7 +663,7 @@ int32_t k_call(void)
 	struct k_task *c = CUR;
 	uint32_t n = c->ctx.d[0];
 	uint32_t *a = (uint32_t *)(c->ctx.usp + 4);    /* above the return address of the exec stub */
-	k_fn f = n < K_PORT_CREATE ? calls[n] : n <= K_CLOCKSET ? k_obj_calls[n - K_PORT_CREATE] : n == K_PEXIT ? c_pexit : n == K_DETACH ? c_detach : n == K_BOOTPIC ? c_bootpic : 0;
+	k_fn f = n < K_PORT_CREATE ? calls[n] : n <= K_CLOCKSET ? k_obj_calls[n - K_PORT_CREATE] : n == K_PEXIT ? c_pexit : n == K_DETACH ? c_detach : n == K_BOOTPIC ? c_bootpic : n == K_PROCCPU ? c_proccpu : 0;
 	int32_t r = f ? f(a, c) : MV_ENOSYS;
 	if (c->state == T_RUN) {                /* waiting: whoever wakes it writes d0; ended: nothing */
 		c->ctx.d[0] = (uint32_t)r;

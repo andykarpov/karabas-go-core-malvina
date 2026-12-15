@@ -23,13 +23,16 @@
 # Н1.3: /System/Certs/roots.ta (the roots of lib tls; tls.lib is in o6demo's pack).
 # Н1.6: /Programs/IRC.mvx «Чат IRC».
 # Н3.4: /Programs/Audius.mvx «Audius» (music by ZiFi32; not pinned).
+# О10.5: /System/Bin/basic.mvx (Files, mc, the Terminal run .bas with it) and /Documents/BASIC: the approved sketches
+# (docs/sketches/o10-basic: guess, words, counter, spiral, money + расходы.csv, draw) - not /Programs/BASIC: a
+# directory there is a submenu of the sign's «Программы», of .mvx only.
 # -> build/o6board/
 set -e
 SDK=$(cd "$(dirname "$0")/../.." && pwd)
 B=$(cd "$SDK/../build" && pwd)
 OUT=$B/o6board
 EMU=$SDK/../src/emu/build/malvina-emu
-make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" "$B/sdk/o4/settings.mvx" "$B/sdk/o4/view.mvx" "$B/sdk/o4/play.mvx" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" "$B/o5term/commander.mvx" "$B/sdk/o4/calc.mvx" "$B/sdk/o4/notepad.mvx" "$B/sdk/o4/clock.mvx" "$B/sdk/o4/paint.mvx" "$B/sdk/o4/monitor.mvx" "$B/sdk/o4/charmap.mvx" "$B/sdk/o4/screenshot.mvx" "$B/sdk/o4/mines.mvx" "$B/sdk/o4/cards.mvx" "$B/sdk/o4/cards.deck" "$B/sdk/o4/fifteen.mvx" "$B/sdk/o4/irc.mvx" "$B/sdk/o4/audius.mvx" "$B/o6board/roots.ta" >/dev/null
+make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" "$B/sdk/o4/settings.mvx" "$B/sdk/o4/view.mvx" "$B/sdk/o4/play.mvx" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" "$B/o5term/commander.mvx" "$B/sdk/o4/calc.mvx" "$B/sdk/o4/notepad.mvx" "$B/sdk/o4/clock.mvx" "$B/sdk/o4/paint.mvx" "$B/sdk/o4/monitor.mvx" "$B/sdk/o4/charmap.mvx" "$B/sdk/o4/screenshot.mvx" "$B/sdk/o4/mines.mvx" "$B/sdk/o4/cards.mvx" "$B/sdk/o4/cards.deck" "$B/sdk/o4/fifteen.mvx" "$B/sdk/o4/irc.mvx" "$B/sdk/o4/audius.mvx" "$B/o6board/roots.ta" "$B/o10basic/basic.mvx" >/dev/null
 export MTOOLS_SKIP_CHECK=1
 img=$OUT/malvina_o6demo.img
 rm -f -- "$img"
@@ -90,6 +93,10 @@ python3 "$SDK/tests/o6demo/mkdemosnd.py" "$T/d/Documents/Звуки" "$SDK/tests
 mcopy -s -i "$img" "$T/d/Documents" ::
 mtype -i "$img" ::lua.mvx > "$T/lua.mvx"                  # Files opens .lua with /disk/System/Bin/lua.mvx
 mcopy -i "$img" "$T/lua.mvx" ::System/Bin/lua.mvx
+mcopy -i "$img" "$B/o10basic/basic.mvx" ::System/Bin/basic.mvx   # О10.5
+mmd -i "$img" ::Documents/BASIC
+for p in guess words counter spiral money draw; do mcopy -i "$img" "$SDK/../docs/sketches/o10-basic/$p.bas" ::Documents/BASIC/; done
+mcopy -i "$img" "$SDK/tests/o10ui/расходы.csv" ::Documents/BASIC/
 printf '# the programs pinned in the Dock, in order (wm writes it)\npin = /disk/Programs/Files.mvx\npin = /disk/Programs/Terminal.mvx\npin = /disk/Programs/Commander.mvx\npin = /disk/Programs/Notepad.mvx\npin = /disk/Programs/Paint.mvx\npin = /disk/Programs/Monitor.mvx\npin = /disk/Programs/Settings.mvx\n' > "$T/dock.cfg"
 mcopy -i "$img" "$T/dock.cfg" ::System/Settings/dock.cfg
 python3 "$SDK/tools/mksounds.py" "$T/sounds"                 # О7.2: mv_beep's sounds (tools/mksounds.py)

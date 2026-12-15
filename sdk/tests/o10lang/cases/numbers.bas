@@ -1,0 +1,15 @@
+' О10.1 o10lang: числа (docs/BASIC.md 7)
+PRINT ABS(-5); ABS(2.5); SGN(-3); SGN(0); SGN(0.1)
+PRINT INT(3.7); INT(-3.7); FIX(-3.7); FIX(3.7); INT(5)
+PRINT ROUND(2.5); ROUND(-2.5); ROUND(3.14159, 2); ROUND(1234, -2); ROUND(7)
+PRINT SQR(16); SQR(2); EXP(0); LOG(1); LOG10(1000)
+PRINT ROUND(SIN(PI / 2), 6); ROUND(COS(0), 6); ROUND(TAN(PI / 4), 6); ROUND(ATN(1) * 4, 6); ROUND(ATN2(1, 1), 6)
+PRINT BAND(12, 10); BOR(12, 10); BXOR(12, 10); BNOT(0); SHL(1, 4); SHR(256, 4); SHR(-1, 28); BAND(7, 6, 4)
+RANDOMIZE 1
+a = RND(6): b = RND(6): c = RND
+PRINT a >= 1 AND a <= 6; b >= 1 AND b <= 6; c >= 0 AND c < 1
+RANDOMIZE 1
+PRINT a = RND(6); b = RND(6); c = RND
+x = 2147483647: PRINT x + 1; x * 2; -x - 2
+PRINT 1 / 0; -1 / 0; 0.1 * 3
+PRINT TICKS >= 0; TIMER >= 0; LEN(DATE$) = 10; LEN(TIME$) = 8; MID$(DATE$, 5, 1)

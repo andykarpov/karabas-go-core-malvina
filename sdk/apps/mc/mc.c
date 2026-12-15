@@ -2,7 +2,7 @@
  * in the terminal (term, О5.3): the keyboard first. The screen: scr.c (only the changed cells go out), the keys:
  * keys.c; the file operations shared with Files: apps/common (fileops.h).
  * О9.4: the panels (a folder sorted: folders first, by name / extension / time / size), Up Down PgUp PgDn Home End,
- * Enter (a folder; a .mvx / .lua / .sh runs in the terminal; another file: its program by open.cfg / MVX2, detached),
+ * Enter (a folder; a .mvx / .lua / .bas / .sh runs in the terminal; another file: its program by open.cfg / MVX2, detached),
  * Tab, Ins (selected: yellow, their sum on the panel), Ctrl+R (read again), Ctrl+F3..F6 (the sort), the command
  * line (sh -c on the terminal's main screen, the panels away while it runs; "cd <path>" here), Ctrl+O (the panels
  * away: the terminal as it is), a new size (MV_SIG_WINCH), F10 (out: the terminal's screen back as it was).
@@ -28,6 +28,7 @@
 mv_catalog_t *l10n_cat;
 #define SH "/disk/System/Bin/sh.mvx"
 #define LUA "/disk/System/Bin/lua.mvx"
+#define BASIC "/disk/System/Bin/basic.mvx"   /* О10.5 */
 #define EDIT "/disk/System/Bin/edit.mvx"
 
 /* look A (o9-mc.png): the terminal's 16 colours */
@@ -179,7 +180,7 @@ static uint32_t pool_add(struct panel *p, const char *s)
 static const char *nm(const struct panel *p, const struct ent *e) { return p->pool + e->name; }
 static int is_root(const char *path) { const char *s = strchr(path + 1, '/'); return !s || !s[1]; }   /* "/disk" */
 static const char *ext_of(const char *n) { const char *e = strrchr(n, '.'); return e && e != n ? e + 1 : ""; }
-static int exe_of(const char *n) { const char *e = ext_of(n); return !strcasecmp(e, "mvx") || !strcasecmp(e, "lua") || !strcasecmp(e, "sh"); }
+static int exe_of(const char *n) { const char *e = ext_of(n); return !strcasecmp(e, "mvx") || !strcasecmp(e, "lua") || !strcasecmp(e, "bas") || !strcasecmp(e, "sh"); }
 
 static struct panel *SP;                /* the panel being sorted */
 static int ent_cmp(const void *pa, const void *pb)
@@ -555,6 +556,7 @@ static void open_ent(void)
 	const char *x = ext_of(n);
 	if (!strcasecmp(x, "mvx")) { const char *a[] = { path, 0 }; run_argv(a, p->path, n); return; }
 	if (!strcasecmp(x, "lua")) { const char *a[] = { LUA, path, 0 }; run_argv(a, p->path, n); return; }
+	if (!strcasecmp(x, "bas")) { const char *a[] = { BASIC, path, 0 }; run_argv(a, p->path, n); return; }
 	if (!strcasecmp(x, "sh")) { const char *a[] = { SH, path, 0 }; run_argv(a, p->path, n); return; }
 	int k = prog_default(x);                /* another file: its program, detached (a window) */
 	if (k < 0) return;

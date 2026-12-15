@@ -1314,6 +1314,7 @@ static int32_t do_open(const struct mv_win_new *n, const char *title, mv_tid_t p
 struct copy { struct mv_win_new n; char text[64]; mv_color_t pal[256]; mv_rect_t r; int has_r; char path[256], arg[256]; int has_arg; };
 
 static int32_t grab_screen(const struct wm_req *q, const struct copy *c, mv_tid_t proc, mv_tid_t t);
+static int32_t app_rename(mv_tid_t p, const char *name);
 static int32_t serve_win_at(const struct wm_req *q, mv_tid_t proc, mv_tid_t t);
 static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t)
 {
@@ -1333,6 +1334,7 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 	if (q->m.type == WM_APP_OPEN) return app_send(c->path, c->has_arg ? c->arg : 0);
 	if (q->m.type == WM_GRAB) return grab_screen(q, c, proc, t);
 	if (q->m.type == WM_WIN_AT) return serve_win_at(q, proc, t);
+	if (q->m.type == WM_APP_NAME) return app_rename(proc, c->has_arg ? c->arg : 0);
 	if (q->m.type == WM_SCREEN) {
 		uint32_t sf = 0;
 		for (int k = 1; k < 4; k++) sf += !spr_owner[k];
@@ -2358,8 +2360,35 @@ static uint32_t l10n_gen;
 static int l10n_ok;
 static struct { mv_tid_t p; char name[WM_NAME]; } lnames[WMAX];   /* the running programs' names (a ring) */
 static int nln, lnext;
+/* О10.3 (OS-API 84): the names programs gave themselves (mv_app_name: a script's, its first window's title), before
+ * their files'; a process that ended leaves its place */
+static struct { mv_tid_t p; char name[WM_NAME]; } onames[WMAX];
+static int32_t app_rename(mv_tid_t p, const char *name)
+{
+	int k, free_k = -1;
+	for (k = 0; k < WMAX; k++) {
+		if (onames[k].p && !__mv_alive(onames[k].p)) onames[k].p = 0;
+		if (onames[k].p == p) break;
+		if (!onames[k].p && free_k < 0) free_k = k;
+	}
+	if (k == WMAX) k = free_k;
+	if (name && name[0]) {
+		if (k < 0) return MV_EBUSY;
+		uint32_t m = (uint32_t)strlen(name);
+		if (m > WM_NAME - 1) { m = WM_NAME - 1; while (m && ((uint8_t)name[m] & 0xC0) == 0x80) m--; }   /* a whole character */
+		memcpy(onames[k].name, name, m);
+		onames[k].name[m] = 0;
+		onames[k].p = p;
+	} else if (k >= 0 && onames[k].p == p) onames[k].p = 0;
+	for (int j = 0; j < nln; j++) if (lnames[j].p == p) lnames[j].p = 0;   /* read again */
+	bar_dirty = dock_dirty = 1;
+	dock_gen++;                             /* dock_update reads the names again */
+	return 0;
+}
 static void app_name(mv_tid_t p, char *out, uint32_t n)   /* a running program's name in the language */
 {
+	for (int k = 0; k < WMAX; k++)
+		if (onames[k].p == p && __mv_alive(p)) { strncpy(out, onames[k].name, n - 1); out[n - 1] = 0; return; }
 	for (int k = 0; k < nln; k++) if (lnames[k].p == p) { strncpy(out, lnames[k].name, n - 1); out[n - 1] = 0; return; }
 	mv_forbid();
 	strncpy(out, __mv_alive(p) ? K_PUB->tasks[p & 0xFF].name : "", n - 1);
@@ -3292,6 +3321,10 @@ static int32_t wm_main(void *arg)
 					c.has_r = q.m.type == WM_UPDATE && q.p;
 					if (c.has_r) c.r = *(const mv_rect_t *)q.p;
 					if (q.m.type == WM_GRAB) { c.has_r = q.out2 != 0; if (c.has_r) c.r = *(const mv_rect_t *)q.out2; }
+					if (q.m.type == WM_APP_NAME) {   /* checked by the slot: shorter than 256 */
+						c.has_arg = q.p != 0;
+						if (c.has_arg) strcpy(c.arg, q.p);
+					}
 				} else r = 0;
 			}
 			mv_permit();
@@ -3656,6 +3689,12 @@ mv_err_t mv_screen_grab(mv_surface_t *dst, int32_t x, int32_t y, const mv_rect_t
 	if (!dst) return MV_EINVAL;
 	struct wm_req q = { .p = dst, .a = x, .b = y, .c = (int32_t)flags, .out2 = (void *)r };
 	return call(&q, WM_GRAB);
+}
+mv_err_t mv_app_name(const char *name)
+{
+	if (name && strlen(name) > 255) return MV_EINVAL;
+	struct wm_req r = { .p = name };
+	return call(&r, WM_APP_NAME);
 }
 mv_err_t mv_win_fullscreen(mv_win_t *w, int32_t on) { struct wm_req r = { .win = (uint32_t)w, .a = on != 0 }; return call(&r, WM_FULL); }
 mv_err_t mv_win_at(int32_t x, int32_t y, mv_rect_t *outer, char *name, uint32_t size)

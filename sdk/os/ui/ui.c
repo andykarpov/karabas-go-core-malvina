@@ -1095,6 +1095,7 @@ static void set_focus(mv_ui_t *u, int i)
 }
 mv_err_t mv_ui_focus(mv_ui_t *u, int32_t id)
 {
+	if (u && id == 0) { set_focus(u, -1); return 0; }   /* OS-API 85: none (the program's own place takes the keys) */
 	struct el *e = get(u, id);
 	if (!e || !focusable(u, e)) return MV_EINVAL;
 	set_focus(u, id - 1);
@@ -2242,7 +2243,7 @@ static int fd_kind(const char *name, int dir)
 	if (!e) return FK_DOC;
 	e++;
 	if (!fd_icmp(e, "mvx")) return FK_PROG;
-	if (!fd_icmp(e, "lua")) return FK_LUA;
+	if (!fd_icmp(e, "lua") || !fd_icmp(e, "bas")) return FK_LUA;   /* О10.5: BASIC as a script */
 	if (!fd_icmp(e, "png") || !fd_icmp(e, "bmp") || !fd_icmp(e, "jpg") || !fd_icmp(e, "jpeg") || !fd_icmp(e, "gif")) return FK_IMG;
 	return FK_DOC;
 }

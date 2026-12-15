@@ -35,5 +35,9 @@ int __mv_lua_readline(char *b, int n, const char *prompt);
 #define lua_initreadline(L) ((void)L)
 #define lua_saveline(L, line) { (void)L; (void)line; }
 #define lua_freeline(L, b) { (void)L; (void)b; }
+/* lua.c (lua.mvx, built with MVLUA_PROG): its state is known to the Ctrl+C watch (os/lua/luaprog.c) */
+#ifdef MVLUA_PROG
+#define luaL_newstate __mv_lua_prog_newstate
+#endif
 #endif
 #endif

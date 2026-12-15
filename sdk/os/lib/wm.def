@@ -53,3 +53,6 @@ include "os/wm_types.h"
 
 # --- full screen (Н3.0, OS-API 80)
 32 mv_err_t mv_win_fullscreen(mv_win_t *w, int32_t on)  # 1: the whole screen, no frame (where it was kept); 0: back; MV_EV_RESIZE follows; MV_EINVAL: a dialog
+
+# --- a program's own name (О10.3, OS-API 84): a script names itself (BASIC: its first window's title)
+33 mv_err_t mv_app_name(const char *name)  # the caller's program in the top bar, the Dock, Alt+Tab, instead of its file's name (cut to 63 bytes); NULL or "": its file's again; MV_EBUSY: no place (8 programs named)

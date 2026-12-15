@@ -17,6 +17,7 @@
 	KC	mv_task_kill, K_KILL
 	KC	mv_task_info, K_INFO
 	KC	mv_task_list, K_LIST
+	KC	mv_proc_cpu, K_PROCCPU
 	KC	mv_task_priority, K_PRIORITY
 	KC	mv_signal_alloc, K_SIGALLOC
 	KC	mv_signal_free, K_SIGFREE

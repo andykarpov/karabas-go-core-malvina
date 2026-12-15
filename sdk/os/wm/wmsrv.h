@@ -13,6 +13,7 @@ enum {
 	WM_DESK, WM_MENU, WM_MENU_STATE, WM_POPUP, WM_CLIP_PUT, WM_CLIP_GET, WM_OPENS, WM_APP_OPEN, WM_BOOT,
 	WM_GRAB, WM_WIN_AT,             /* Б1.7 (OS-API 73) */
 	WM_FULL,                        /* Н3.0 (OS-API 80) */
+	WM_APP_NAME,                    /* О10.3 (OS-API 84) */
 };
 struct wm_req {
 	struct mv_msg m;                /* type = WM_* */
@@ -25,7 +26,7 @@ struct wm_req {
 	const void *p;                  /* OPEN: struct mv_win_new; TITLE: the title; PALETTE: the colours;
 	                                 * CURSOR_IMG, SPR_SET: the surface */
 	void *out, *out2;               /* RECT: content, outer; SCREEN: struct mv_screen_info; GRAB: -, the rectangle;
-	                                 * WIN_AT: the rectangle, the name (c: its size) */
+	                                 * WIN_AT: the rectangle, the name (c: its size); APP_NAME: p the name (NULL: none) */
 };
 int32_t __mv_wm_start(void);            /* the window server task; 0 or MV_E* */
 mv_err_t __mv_wm_quit(int32_t keep);

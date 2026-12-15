@@ -453,7 +453,7 @@ static int save_to(const char *p)       /* 0 written (the text unchanged since),
 	title();
 	return 0;
 }
-static const char *types(void) { return T(54, "Text\ttxt md log cfg ini lua sh\nAll files\t*"); }
+static const char *types(void) { return T(54, "Text\ttxt md log cfg ini lua bas sh\nAll files\t*"); }
 static void dialog(int save)
 {
 	if (fdlg) return;

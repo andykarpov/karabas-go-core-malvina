@@ -15,6 +15,7 @@ CORE=$SDK/apps/monitor/moncore.c
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
 export MTOOLS_SKIP_CHECK=1
+FREE=14680064                       # 14 MiB free on /disk for m4 (a multiple of the cluster)
 
 host() {   # $1 = moncore.c: the host checks all pass
 	gcc -std=c99 -D_DEFAULT_SOURCE -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
@@ -33,6 +34,13 @@ passes() {   # $1 = Monitor.mvx
 	mcopy -i "$T/disk.img" "$PAINT" ::Programs/Paint.mvx
 	mcopy -i "$T/disk.img" "$CLOCK" ::Programs/Clock.mvx
 	"$SDK/tests/l10n/add_ru.sh" "$T/disk.img"
+	# /disk filled up to FREE bytes free by a pad: m4 (the bar, "free ... of ...") no longer moves when a catalog grows
+	local free cl pad
+	free=$(mdir -i "$T/disk.img" :: | sed -n 's/^ *\([0-9 ]*\) bytes free.*/\1/p' | tr -d ' ')
+	cl=$(( $(minfo -i "$T/disk.img" :: | sed -n 's/^cluster size: \([0-9]*\) sectors.*/\1/p') * 512 ))
+	pad=$(( (free - FREE) / cl * cl ))
+	[ "$pad" -ge 0 ] || { echo "b1mon: the image has $free bytes free, under $FREE: lower FREE in run.sh (and look at m4)"; return 1; }
+	head -c "$pad" /dev/zero > "$T/pad.bin"; mcopy -i "$T/disk.img" "$T/pad.bin" ::System/pad.bin
 	(cd "$T" && timeout "${O4_TIMEOUT:-180}" "$EMU" --load "$TEST" --disk "$T/disk.img" --rtc "2026-12-11 18:01:00" --frames 9000 \
 		--quiet --debug-fifo 8 > "$O4/mon_out.txt" 2>&1) || true
 	local o=$O4/mon_out.txt

@@ -1,0 +1,52 @@
+x = 5
+PRINT x * 2
+y$ = "Маль" & "вина": PRINT y$
+FOR i = 1 TO 3
+  PRINT i;
+NEXT
+PRINT
+FUNCTION Sq(n)
+  RETURN n * n + x
+END FUNCTION
+PRINT Sq(3)
+SUB Show
+  PRINT "x="; x; " i="; i
+END SUB
+Show
+x = 100: Show
+FUNCTION Sq(n)
+  RETURN n * n
+END FUNCTION
+PRINT Sq(3) + _
+  1
+PRINT 1 +
+PRINT nope(1)
+IF x > 5 THEN
+  PRINT "большое"
+  PRINT 1 / 0; z(2)
+END IF
+ERROR 5, "своя"
+DIM a(3): a(3) = 7: PRINT a(3)
+PRINT a(3) + LEN(a)
+RUN "p.bas"
+RUN "нет.bas"
+PRINT "после RUN"; x
+SUB Показать
+  PRINT "zz="; zz
+END SUB
+zz = 7
+показать
+sub показать
+  PRINT "снова: zz="; zz
+end sub
+ПОКАЗАТЬ
+CONST K = 3
+PRINT K
+K = 4: PRINT K
+OPEN "out.txt" FOR OUTPUT AS #1
+PRINT #1, "в файл"
+' комментарий
+
+EXIT FOR
+EXIT
+PRINT "не дошли"

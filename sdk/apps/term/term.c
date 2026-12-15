@@ -1,8 +1,8 @@
 /* Malvina OS terminal (О5.3, sketch o5-term.png A): a window with a VT100 / ANSI screen (apps/term/vt.c) on
  * the master of a terminal (correction 55); the program it runs gets the slave as its 0-2.
  *   term [-hold] PROGRAM [ARGS...]
- *   term --show FILE | --run FILE (OS-API 61 р: "Открыть с помощью"): -hold cat FILE; -hold lua / sh FILE (by its
- *   extension: .lua, .sh)
+ *   term --show FILE | --run FILE (OS-API 61 р: "Открыть с помощью"): -hold cat FILE; -hold lua / basic / sh FILE (by
+ *   its extension: .lua, .bas (О10.5), .sh)
  * -hold (OS-API 61 ж, "Файлы" open a script / a text with it): the program ended, the window stays with
  * "— Enter закрывает окно —" under its output; Enter or Esc closes it (the history and the selection still work).
  * Two tasks: the main one takes the window's events (keys to the master, the wheel, the size); the reader
@@ -379,9 +379,10 @@ int main(int argc, char **argv)
 	static const char *verb[5];
 	if (argc == 3 && (!strcmp(argv[1], "--show") || !strcmp(argv[1], "--run"))) {   /* OS-API 61 р */
 		size_t l = strlen(argv[2]);
-		int lua = l > 4 && !strcasecmp(argv[2] + l - 4, ".lua");
+		int lua = l > 4 && !strcasecmp(argv[2] + l - 4, ".lua"), bas = l > 4 && !strcasecmp(argv[2] + l - 4, ".bas");
 		verb[0] = argv[0]; verb[1] = "-hold";
-		verb[2] = argv[1][2] == 's' ? "/disk/System/Bin/cat.mvx" : lua ? "/disk/System/Bin/lua.mvx" : "/disk/System/Bin/sh.mvx";
+		verb[2] = argv[1][2] == 's' ? "/disk/System/Bin/cat.mvx" : lua ? "/disk/System/Bin/lua.mvx" :
+		          bas ? "/disk/System/Bin/basic.mvx" : "/disk/System/Bin/sh.mvx";   /* О10.5: .bas */
 		verb[3] = argv[2]; verb[4] = 0;
 		argv = (char **)verb; argc = 4;
 	}

@@ -13,6 +13,7 @@
 #include "local-stdio.h"                 /* picolibc's: struct __file_bufio (the list of open FILEs) */
 #include "exec.h"
 #include "dos.h"
+#include "heap.h"
 
 #define ATEXIT_MAX 32                     /* ISO C asks for 32 at least */
 enum { EX_ATEXIT = 1, EX_ONEXIT, EX_CXA };
@@ -21,7 +22,7 @@ enum { EX_ATEXIT = 1, EX_ONEXIT, EX_CXA };
 #define LIBC_FAIL 127
 struct exitfn { int kind; void *fn; void *arg; };
 struct libc_proc {
-	void *heap;                       /* malloc.c: the free blocks of the process (first, its own) */
+	struct mv_heap heap;              /* malloc.c: the bins of the free blocks of the process */
 	FILE *std[3];                     /* made at the first stdin / stdout / stderr */
 	FILE *files;                      /* picolibc's __stdio_file_list: every open bufio FILE */
 	int nexit;
@@ -45,7 +46,7 @@ static struct libc_proc *proc(void)
 }
 
 FILE **__mv_file_list(void) { return &proc()->files; }
-void **__mv_heap(void) { return &proc()->heap; }
+void **__mv_heap(void) { return (void **)&proc()->heap; }
 
 FILE **__mv_stdio(void)
 {

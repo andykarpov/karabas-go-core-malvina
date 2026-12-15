@@ -26,7 +26,16 @@ static void check(const char *what, long got, long want)
 	say("%-52s %10ld %10ld  %s\n", what, got, want, got == want ? "ok" : "WRONG");
 	if (got != want) bad++;
 }
-static uint32_t sram_free(void) { struct mv_mem_info m = { sizeof m }; mv_mem_info(&m); return m.sram_free; }
+/* the free SRAM once the ends of dead processes are let go (os/exec/stream.c does it at the next call: the shell of
+ * an io.popen of smoke.lua may die after lua's last call), as tests/o5sh */
+static uint32_t sram_free(void)
+{
+	int32_t p[2];
+	if (mv_pipe(p) == 0) { mv_close(p[0]); mv_close(p[1]); }
+	struct mv_mem_info m = { sizeof m };
+	mv_mem_info(&m);
+	return m.sram_free;
+}
 
 static mv_tid_t lua(const char *a1, const char *a2, const char *a3)
 {
@@ -67,6 +76,31 @@ int32_t k_init_task(void *arg)
 	check("print", ends(lua("-e", "print('hi from lua')", 0), 5000000), 0);
 	check("a file", ends(lua("/disk/mini.lua", 0, 0), 5000000), 0);
 	check("smoke.lua", ends(lua("/disk/smoke.lua", 0, 0), 30000000), 0);
+
+	/* Ctrl+C (MV_SIG_BREAK as the terminal sends it): a running chunk stops ("interrupted!", code 1); during
+	 * os.execute it goes on to the command, lua goes on; a hook of the program stays its own */
+	{
+		mv_tid_t c = lua("-e", "while true do end", 0);
+		mv_sleep_us(800000);
+		uint64_t tb = mv_time_us();
+		mv_signal(c, MV_SIG_BREAK);
+		check("Ctrl+C stops a loop (code 1)", ends(c, 3000000), 1);
+		say("cost: Ctrl+C stopped a loop in %lu ms\n", (unsigned long)((mv_time_us() - tb) / 1000));
+		c = lua("-e", "local ok, how, code = os.execute([[/disk/lua.mvx -e 'while true do end']]) "
+		              "os.exit(how == 'exit' and code == 1 and 7 or 3)", 0);
+		mv_sleep_us(1500000);
+		mv_signal(c, MV_SIG_BREAK);
+		check("Ctrl+C in os.execute: to the command, lua goes on", ends(c, 5000000), 7);
+		c = lua("-e", "local n = 0 debug.sethook(function() n = n + 1 end, '', 100) "
+		              "for i = 1, 60000 do end debug.sethook() "           /* ~0.6 s: the watch looks 6 times */
+		              "os.exit(n >= 600 and 0 or 3)", 0);
+		check("debug.sethook of a program: still called", ends(c, 5000000), 0);
+		/* os.clock: one mv_proc_cpu (correction 83; before ~100 ms a call: 6 in 0.6 s) */
+		c = lua("-e", "local t, k = os.clock(), 0 while os.clock() - t < 0.3 do k = k + 1 end os.exit(math.min(k // 10, 250))", 0);
+		int32_t k10 = ends(c, 5000000);
+		say("cost: os.clock: %ld calls in 0.3 s\n", (long)k10 * 10);
+		check("os.clock is cheap (100 calls in 0.3 s at least)", k10 >= 10, 1);
+	}
 
 	/* the C stack: the deepest of deep.lua (each limit an error, no crash) */
 	mv_tid_t t = lua("/disk/deep.lua", 0, 0);

@@ -12,7 +12,7 @@ include "os/ui_types.h"
 7 int32_t mv_ui_text_get(mv_ui_t *u, int32_t id, char *buf, uint32_t size)  # its length in bytes (may be >= size: cut, zero-ended)
 8 mv_err_t mv_ui_enable(mv_ui_t *u, int32_t id, int32_t on)
 9 mv_err_t mv_ui_show(mv_ui_t *u, int32_t id, int32_t on)
-10 mv_err_t mv_ui_focus(mv_ui_t *u, int32_t id)
+10 mv_err_t mv_ui_focus(mv_ui_t *u, int32_t id)  # 0: no element (OS-API 85)
 11 mv_err_t mv_ui_items(mv_ui_t *u, int32_t id, const char *const *rows, uint32_t n)  # a list's rows, tabs' names, a drop-down's rows (copied)
 
 # --- input and drawing

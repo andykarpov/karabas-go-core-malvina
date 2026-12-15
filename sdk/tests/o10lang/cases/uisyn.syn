@@ -1,0 +1,49 @@
+w = WINDOW("а", 10, 10, RESIZE): b = BUTTON(w, 1, 2, 3, 4, "к", RIGHT + DEFAULT): x$ = RIGHT$("аб", 1): CLOSE WINDOW w
+@@
+IF e.kind = MENU THEN MENU w, "Файл", "Выход"
+@@
+tabs = 1
+@@
+changed = FALSE
+@@
+RIGHT = 3
+@@
+PRESSED = 1
+@@
+PRESSED
+@@
+x = MENU(1)
+@@
+x = MSGBOX("а", "б")
+@@
+b = BUTTON(w, 1, 2)
+@@
+x = WINDOW("а", 1, 2, 3, 4)
+@@
+ADDROW h
+@@
+CLOSE WINDOW
+@@
+x = RIGHT(1)
+@@
+LINE c, 1, 2, 3, 4: LINE INPUT a$: PLAY "a.mod": PLAY STOP: BOX c, 1, 2, 3, 4, FILL: x = RGB(1, 2, 3) + HSV(1, 2, 3)
+@@
+LINE c, 1, 2
+@@
+PSET c, 1
+@@
+x = RGB(1, 2)
+@@
+BEEP 440
+@@
+x = PSET(1, 2, 3)
+@@
+FILL = 1
+@@
+PLAY
+@@
+CIRCLE c, 1, 2, 3, 4, FILL, 5
+@@
+BOX c, 1, 2, 3, 4, FILL, 5
+@@
+SUB Fill(a): END SUB: Fill 1: BOX c, 1, 2, 3, 4, 5, FILL: CIRCLE c, 1, 2, 3, FILL
