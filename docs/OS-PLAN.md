@@ -1947,7 +1947,7 @@ F10 — правка OS-API 68 (окно без своего меню получ
 и строки, `counter.bas` окно).** Структурный, без номеров строк, ближе всего к QBasic / FreeBASIC:
 `IF … THEN … ELSEIF … ELSE … END IF` (и в одну строку), `FOR … TO … STEP … NEXT`, `FOR EACH … IN`, `WHILE … WEND`,
 `DO … LOOP [WHILE | UNTIL]`, `EXIT FOR | DO | SUB | FUNCTION`, `SELECT CASE` (`CASE 1, 2 TO 5, IS > 10`, `CASE ELSE`),
-`SUB` / `FUNCTION … RETURN` (новые имена внутри — местные, общие — `GLOBAL`), `:` между операторами, `'` и `REM`.
+`SUB` / `FUNCTION … RETURN` (имена главной программы — общие, новые внутри — местные, `LOCAL`), `:` между операторами, `'` и `REM`.
 Типы: числа (целое или дробное — само), строки UTF-8 (`LEN`, `MID$`, `INSTR` — по символам), массивы `DIM a(10)`
 (0..10), `DIM a(1 TO 10, 3)`, словари `MAP()`; суффикс `$` — по желанию, для привычки; необъявленная переменная —
 0 или "" (в `OPTION STRICT` — ошибка разбора). Ввод-вывод: `PRINT` (`;` `,` `USING`), `INPUT`, `LINE INPUT`, файлы

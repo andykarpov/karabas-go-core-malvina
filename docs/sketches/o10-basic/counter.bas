@@ -5,9 +5,9 @@
 
 win = WINDOW("Счётчик", 320, 236, RESIZE)
 lbl  = LABEL(win, 16, 16, 288, 20, "Нажато: 0")
-name = FIELD(win, 16, 44, 200, 24, "", "твоё имя")
+who  = FIELD(win, 16, 44, 200, 24, "", "твоё имя")
 loud = CHECK(win, 224, 46, 80, 20, "громко")
-log  = LIST(win, 16, 76, 288, 92, WIDE + TALL)
+hist = LIST(win, 16, 76, 288, 92, WIDE + TALL)
 pic  = CANVAS(win, 16, 176, 120, 44, BOTTOM)          ' своё место (MV_UI_OWN): рисует программа
 ok   = BUTTON(win, 144, 188, 76, 28, "Нажми", DEFAULT + BOTTOM + RIGHT)
 quit = BUTTON(win, 228, 188, 76, 28, "Выход", CANCEL + BOTTOM + RIGHT)
@@ -21,11 +21,11 @@ DO
     CASE ok
       n = n + 1
       lbl.text = "Нажато: " & n
-      ADDROW log, IIF(name.text = "", "кто-то", name.text) & " нажал(а) " & n
+      ADDROW hist, IIF(who.text = "", "кто-то", who.text) & " нажал(а) " & n
       IF loud.value THEN BEEP 880, 50
       Bars
-    CASE log
-      IF e.kind = ENTERED THEN MSGBOX "Строка", log.rows(e.value)
+    CASE hist
+      IF e.kind = ENTERED THEN MSGBOX "Строка", hist.rows(e.value)
   END SELECT
 LOOP UNTIL e.kind = CLOSED OR e.source = quit
 

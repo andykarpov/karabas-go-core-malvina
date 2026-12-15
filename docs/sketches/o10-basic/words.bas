@@ -23,5 +23,5 @@ NEXT
 
 PRINT "слов: "; total
 FOR i = 0 TO n - 1
-  PRINT USING "##. "; i + 1; PAD$(top$(i), 16); count(top$(i))
+  PRINT USING$("##. ", i + 1); PAD$(top$(i), 16); count(top$(i))
 NEXT i
