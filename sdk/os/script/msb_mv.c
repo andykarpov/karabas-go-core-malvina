@@ -2,7 +2,9 @@
  * show when first drawn (the pump, a dialog, msb_sync): no empty frame, no redraw per element added.
  * О10.4: a canvas (ui's MV_UI_OWN) keeps its picture in a surface of its own, copied into the window at the pump (ui
  * keeps the window's pixels of its places when it draws, OS-API 82); grown with the window, its new place the colour
- * of its last cls. The mouse on a canvas, the keys while it has the focus: to the script (MSB_MOUSE, MSB_KEY). */
+ * of its last cls. The mouse on a canvas, the keys while it has the focus: to the script (MSB_MOUSE, MSB_KEY).
+ * О11.2: no static state: the program's in msb (msb_mv.h), a window's back to it. */
+#include <stdlib.h>
 #include <string.h>
 #include "exec.h"
 #include "gfx.h"
@@ -10,6 +12,7 @@
 #include "ui.h"
 #include "mvscript.h"
 #include "msb.h"
+#include "msb_mv.h"
 
 _Static_assert(MS_RIGHT == MV_UI_RIGHT && MS_BOTTOM == MV_UI_BOTTOM && MS_WIDE == MV_UI_WIDE && MS_TALL == MV_UI_TALL
                && MS_OFF == MV_UI_OFF && MS_DEFAULT == MV_UI_DEFAULT && MS_CANCEL == MV_UI_CANCEL
@@ -31,6 +34,7 @@ struct cv {
 	uint8_t dirty, was_shown, hidden;
 };
 struct msb_win {
+	msb *M;                         /* its program's */
 	mv_win_t *w;
 	mv_ui_t *u;
 	uint8_t stale;                  /* elements added since its last drawing */
@@ -41,12 +45,29 @@ struct msb_win {
 	int keys;                       /* the canvas with the keys, -1 */
 	int press, button;              /* the canvas the button went down on, -1; which */
 };
-static msb_win wins[MS_WINDOWS];
+
+msb *msb_new(void)
+{
+	msb *M = calloc(1, sizeof *M);
+	if (!M) return 0;
+	if (!(M->wins = calloc(MS_WINDOWS, sizeof *M->wins))) { free(M); return 0; }
+	return M;
+}
+void msb_free(msb *M)
+{
+	if (!M) return;
+	msb_snd_free(M);
+	for (int k = 0; k < MS_WINDOWS; k++) if (M->wins[k].w) msb_close(&M->wins[k]);
+	for (int i = 0; i < 25; i++) if (M->fonts[i]) mv_font_close(M->fonts[i]);
+	free(M->wins);
+	free(M);
+}
 
 static int err(int32_t e) { return e == MV_ENOMEM ? MS_ENOMEM : e == MV_EBUSY ? MS_EBUSY : MS_EARG; }
 
-msb_win *msb_open(const char *title, int32_t w, int32_t h, int resize)
+msb_win *msb_open(msb *M, const char *title, int32_t w, int32_t h, int resize)
 {
+	msb_win *wins = M->wins;
 	int k;
 	for (k = 0; k < MS_WINDOWS && wins[k].w; k++) ;
 	if (k == MS_WINDOWS) return 0;
@@ -58,6 +79,7 @@ msb_win *msb_open(const char *title, int32_t w, int32_t h, int resize)
 	mv_ui_t *u = mv_ui_new(win);
 	if (!u) { mv_win_close(win); return 0; }
 	memset(&wins[k], 0, sizeof wins[k]);
+	wins[k].M = M;
 	wins[k].w = win;
 	wins[k].u = u;
 	wins[k].stale = 1;
@@ -202,8 +224,9 @@ static void present(msb_win *w, int force, int update)
 		if (update) mv_win_update(w->w, &r);
 	}
 }
-static void sync(void)                  /* the windows with new elements drawn (and shown the first time) */
+static void sync(msb *M)                /* the windows with new elements drawn (and shown the first time) */
 {
+	msb_win *wins = M->wins;
 	for (int k = 0; k < MS_WINDOWS; k++) {
 		msb_win *w = &wins[k];
 		if (!w->w) continue;
@@ -253,13 +276,13 @@ int msb_line(msb_win *w, int32_t id, int32_t x1, int32_t y1, int32_t x2, int32_t
 	mv_line(s, x1, y1, x2, y2, 0xFF000000u | rgb);
 	return 0;
 }
-static mv_font_t *fonts[25];            /* by size, opened once */
 int msb_print(msb_win *w, int32_t id, int32_t x, int32_t y, const char *t, uint32_t rgb, int32_t px)
 {
 	int e;
 	mv_surface_t *s = cv_draw(w, id, &e);
 	if (!s) return e;
 	if (px < 10 || px > 24) return MS_EARG;
+	mv_font_t **fonts = w->M->fonts;
 	if (!fonts[px] && !(fonts[px] = mv_font_open(0, (uint32_t)px, 0))) return MS_ENOMEM;
 	struct mv_font_metrics m = { sizeof m, 0, 0, 0, 0, 0, 0 };
 	mv_font_metrics(fonts[px], &m);
@@ -302,16 +325,16 @@ int msb_canvas_focus(msb_win *w, int32_t id)
 	mv_ui_focus(w->u, 0);                   /* OS-API 85: no element of ui has it */
 	return 0;
 }
-void msb_sync(void) { sync(); }
+void msb_sync(msb *M) { sync(M); }
 int32_t msb_alert(msb_win *w, const char *title, const char *text, const char *const *buttons, int32_t n)
 {
-	sync();
+	sync(w->M);
 	int32_t id = mv_ui_alert(w->u, title, text, buttons, (uint32_t)n);
 	return id < 0 ? err(id) : id;
 }
 int32_t msb_file(msb_win *w, int save, const char *path, const char *types)
 {
-	sync();
+	sync(w->M);
 	struct mv_ui_file f = { sizeof f, save ? MV_UI_FILE_SAVE : 0, 0, path, types };
 	int32_t id = mv_ui_file(w->u, &f);
 	return id < 0 ? err(id) : id;
@@ -398,9 +421,10 @@ static int canvas_input(msb_win *w, const struct mv_event *ev, struct msb_ev *e)
 	}
 	return 0;
 }
-int msb_wait(struct msb_ev *e, int32_t ms, msb_win *modal)
+int msb_wait(msb *M, struct msb_ev *e, int32_t ms, msb_win *modal)
 {
-	sync();
+	msb_win *wins = M->wins;
+	sync(M);
 	*e = (struct msb_ev){ MSB_NONE, 0, 0, 0, 0, 0, 0, "" };
 	uint32_t to = ms < 0 ? MV_FOREVER : (uint32_t)ms * 1000u;
 	for (int k = 0; k < MS_WINDOWS; k++) if (wins[k].w) { uint32_t t = mv_ui_timeout(wins[k].u); if (t < to) to = t; }

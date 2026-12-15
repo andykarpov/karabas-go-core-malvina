@@ -56,9 +56,9 @@ repl.c	s/\t\t\tif (!strcmp(w, "run") \&\& w2\[0\] == .?.) { run_file(line); cont
 repl.c	s/\t\tif (ended) { code = c; break; }/\t\tif (0) { code = c; break; }/	repl: END not the end
 rt.c	s/\tif (!name \&\& st(L)->col) {/\tif (0) {/	rt: the prompt after PRINT ;
 tr.c	s/\tputf(t, "%s%s = function(%s)", t->repl ? "G." : "", m, params);/\tputf(t, "%s%s = function(%s)", "", m, params);/	tr: a SUB of the dialogue a global of Lua
-script/mvscript.c	s/\tif (!named) { msb_app_name(title); named = 1; }/\tnamed = 1;/	mvscript: the program not named as its first window
-script/mvscript.c	s/\tif (named) { msb_app_name(NULL); named = 0; }/\tnamed = 0;/	mvscript: the name left to the next program
-script/mvscript.c	s/\tif (!O || h <= 0 || s == 0 || !O\[s\].used || handle(s) != h) return NULL;/\tif (!O || h <= 0 || s == 0 || !O[s].used) return NULL;/	mvscript: an old handle as the new one
+script/mvscript.c	s/\tif (!S->named) { msb_app_name(title); S->named = 1; }/\tS->named = 1;/	mvscript: the program not named as its first window
+script/mvscript.c	s/\tif (S->named) { msb_app_name(NULL); S->named = 0; }/\tS->named = 0;/	mvscript: the name left to the next program
+script/mvscript.c	s/\tif (!S->O || h <= 0 || s == 0 || !S->O\[s\].used || handle(S, s) != h) return NULL;/\tif (!S->O || h <= 0 || s == 0 || !S->O[s].used) return NULL;/	mvscript: an old handle as the new one
 script/mvscript.c	s/\tif (!w->last_radio) w->group++;/\tw->group++;/	mvscript: each radio its own group
 script/mvscript.c	s/\tif (c >= 'A' \&\& c <= 'Z') \*key = 4u + (uint32_t)(c - 'A');/\tif (c >= 'A' \&\& c <= 'Z') *key = 3u + (uint32_t)(c - 'A');/	mvscript: Ctrl+letter one key off
 script/lmv.c	s/\tlua_Integer i = lua_rawgeti(L, 3, 0) != LUA_TNIL ? 0 : 1;/\tlua_Integer i = lua_rawgeti(L, 3, 0) != LUA_TNIL ? 1 : 1;/	lmv: rows of a BASIC array without its (0)
@@ -73,8 +73,8 @@ script/mvscript.c	s/else { x--; d += 2 \* (y - x) + 1; }/else { x--; d += 2 * (y
 script/mvscript.c	s/px ? px : 13)/px ? px : 12)/	mvscript: TEXT's size not 13
 script/mvscript.c	s/(px < 10 || px > 24)/(px < 10 || px > 25)/	mvscript: TEXT of size 25
 script/mvscript.c	s/b->what == 2 ? MS_DRAGGED : MS_RELEASED/b->what == 2 ? MS_RELEASED : MS_DRAGGED/	mvscript: DRAGGED and RELEASED swapped
-script/mvscript.c	s/if (el == MS_OBJS || O\[el\].kind != MS_CANVAS) return 0;/if (el == MS_OBJS) return 0;/	mvscript: the mouse of any element
-script/mvscript.c	s/\tif (o->kind == MS_CANVAS) return msb_canvas_focus(win_of(o)->b, o->id);/\t;/	mvscript: FOCUS c not the keys
+script/mvscript.c	s/if (el == MS_OBJS || S->O\[el\].kind != MS_CANVAS) return 0;/if (el == MS_OBJS) return 0;/	mvscript: the mouse of any element
+script/mvscript.c	s/\tif (o->kind == MS_CANVAS) return msb_canvas_focus(win_of(S, o)->b, o->id);/\t;/	mvscript: FOCUS c not the keys
 script/lmv.c	s/if (c < 0 || c > 0xFFFFFF)/if (c < 0 || c > 0x1000000)/	lmv: a colour over &HFFFFFF
 script/lmv.c	s/\tif (fill \&\& c == FILL_FLAG) return def;/\tif (c == FILL_FLAG) return def;/	lmv: -1 a colour everywhere
 script/lmv.c	s/int r = byte(L, 1, 255), g = byte(L, 2, 255)/int r = byte(L, 1, 255) \& 127, g = byte(L, 2, 255)/	lmv: RGB's red cut wrong

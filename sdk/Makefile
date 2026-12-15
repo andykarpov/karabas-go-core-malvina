@@ -1077,8 +1077,8 @@ O10S := tests/o10basic
 BASUIIMP := $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld
 BASUIIMPS := --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp
 BASAPP := apps/basic
-BASOBJ := $(addprefix $(O10)/,lex.o tr.o rt.o repl.o sys_mv.o main.o luabreak.o basui.o mvscript.o lmv.o msb_mv.o msb_snd.o micromod.o)
-MVSCRIPT_H := os/script/mvscript.h os/script/msb.h os/script/lmv.h
+BASOBJ := $(addprefix $(O10)/,lex.o tr.o rt.o repl.o sys_mv.o main.o luabreak.o basui.o mvscript.o lmv.o msb_mv.o msb_snd.o mmod.o)
+MVSCRIPT_H := os/script/mvscript.h os/script/msb.h os/script/lmv.h os/script/msb_mv.h os/script/mmod.h
 $(O10)/%.o: $(BASAPP)/%.c $(BASAPP)/basic.h $(MVSCRIPT_H) $(KB)/lua/luaconf.h $(KB)/dos.h $(KB)/exec.h $(KB)/locale.h os/include/l10n.h
 	@mkdir -p $(O10)
 	$(CC) $(OSCFLAGS) -Wno-sign-compare -Ios/include -I$(KB) -I$(KB)/lua -I$(BASAPP) -Ios/lua -Ios/script -c -o $@ $<
@@ -1087,10 +1087,9 @@ $(O10)/%.o: os/script/%.c $(MVSCRIPT_H) $(KB)/lua/luaconf.h $(KB)/gfx.h $(KB)/wm
 	@mkdir -p $(O10)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(KB)/lua -Ios/script -c -o $@ $<
 $(O10)/sys_mv.o: os/lua/luabreak.h
-# О10.4 PLAY: micromod (third_party, as play's); the sound's includes
-$(O10)/msb_snd.o: $(KB)/snd.h $(KB)/dos.h third_party/micromod-20260303/micromod.h
-$(O10)/msb_snd.o: OSCFLAGS += -Ithird_party/micromod-20260303
-$(O10)/micromod.o: third_party/micromod-20260303/micromod.c third_party/micromod-20260303/micromod.h
+# О10.4 PLAY; О11.2: micromod with its state in struct mm (os/script/mmod.c, tools/mkmmod.py)
+$(O10)/msb_snd.o: $(KB)/snd.h $(KB)/dos.h
+$(O10)/mmod.o: os/script/mmod.c os/script/mmod.h
 	@mkdir -p $(O10)
 	$(CC) $(OSCFLAGS) -w -c -o $@ $<
 $(O10)/luabreak.o: os/lua/luabreak.c os/lua/luabreak.h $(KB)/lua/luaconf.h $(KB)/exec.h
@@ -1114,7 +1113,7 @@ o10basic: $(O10)/o10basic.mvx $(O10)/disk.img $(EMU) $(O10)/basic.mvx
 	@$(O10S)/run.sh $(O10) $(EMU) "$(MAKE) -s basic-mut"
 # basic-mut: basic.mvx from BAS_SRC (a broken sys_mv.c) into BAS_OUT.mvx, the other objects as built (tests/o10basic/run.sh)
 basic-mut:
-	$(CC) $(OSCFLAGS) -Wno-sign-compare -w -Ios/include -I$(KB) -I$(KB)/lua -iquote $(BASAPP) -Ios/lua -Ios/script -Ithird_party/micromod-20260303 -c -o $(BAS_OUT).o $(BAS_SRC)
+	$(CC) $(OSCFLAGS) -Wno-sign-compare -w -Ios/include -I$(KB) -I$(KB)/lua -iquote $(BASAPP) -Ios/lua -Ios/script -c -o $(BAS_OUT).o $(BAS_SRC)
 	$(O2LD) -o $(BAS_OUT).elf $(OP)/crt0.o $(filter-out $(O10)/$(or $(BAS_OBJ),sys_mv.o),$(BASOBJ)) $(BAS_OUT).o $(OPIMP) $(O5L)/tab/lua_imports.ld $(KB)/locale_imports.ld $(BASUIIMP)
 	python3 tools/mkmvx2.py $(BAS_OUT).elf $(BAS_OUT).mvx --name basic --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp --imp $(KB)/locale.imp $(BASUIIMPS) >/dev/null
 .PHONY: basic-mut

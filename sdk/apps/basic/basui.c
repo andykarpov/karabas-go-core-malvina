@@ -58,17 +58,19 @@ void bas_ui_open(lua_State *L)          /* R on the top */
 	lua_pop(L, 1);
 	lmv_hooks(L, bas_break, bas_array);
 }
-void bas_ui_sync(void) { if (ms_windows()) ms_sync(); }
-void bas_ui_end(void) { ms_free_all(); }
+/* О11.2: the state's mvscript context (lmv.c's, freed with the state) */
+void bas_ui_sync(lua_State *L) { ms_t *S = lmv_ctx(L); if (S && ms_windows(S)) ms_sync(S); }
+void bas_ui_end(lua_State *L) { ms_t *S = lmv_ctx(L); if (S) ms_free_all(S); }
 
 /* a runtime error of a program with windows: in a box over them too (the user may have no terminal) */
-void bas_ui_error(const char *name, int line, const char *text)
+void bas_ui_error(lua_State *L, const char *name, int line, const char *text)
 {
-	if (!ms_windows()) return;
+	ms_t *S = lmv_ctx(L);
+	if (!S || !ms_windows(S)) return;
 	char m[400];
 	if (name && line > 0) snprintf(m, sizeof m, T(51, "%s, line %d:\n%s\nThe program is stopped."), name, line, text);
 	else snprintf(m, sizeof m, T(52, "%s\nThe program is stopped."), text);
-	ms_error_box(T(50, "An error in the program"), m, T(53, "Close"));
+	ms_error_box(S, T(50, "An error in the program"), m, T(53, "Close"));
 }
 
 /* the module's English errors ("mv: ...", lmv.c, mvscript.c ms_error) in the language: its BASIC code, 0 not one */

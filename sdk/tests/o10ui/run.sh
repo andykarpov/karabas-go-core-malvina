@@ -69,10 +69,10 @@ mutant "TEXT at its baseline"                's/	mv_text(s, fonts\[px\], x, y + 
 mutant "SAVEIMAGE an empty picture"          's/	mv_copy(t, 0, 0, c->s, \&(mv_rect_t){ 0, 0, (int16_t)cw, (int16_t)ch });/	;/'
 mutant "a tab's canvas not put back"         's/		if (on \&\& !c->was_shown) c->dirty = 1; /		; /'
 mutant "BEEP does not wait"                  's/	while (mv_snd_played(s) - p0 < total)/	while (0)/' "$SND"
-mutant "a WAV's bytes not swapped"           's/		if (W.bits == 16) for/		if (0) for/' "$SND"
-mutant "PLAY STOP lets the queue play"       's/	if (s) { mv_snd_drop(s); mv_snd_close(s); s = 0; }/	if (s) { mv_snd_close(s); s = 0; }/' "$SND"
-mutant "a MIDI cut keeps its notes"          's/	if (kind == P_MID) midi_quiet();/	;/' "$SND"
-mutant "a MOD never mixed"                   's/		micromod_get_audio(mbuf, 1024);/		;/' "$SND"
+mutant "a WAV's bytes not swapped"           's/		if (P->W.bits == 16) for/		if (0) for/' "$SND"
+mutant "PLAY STOP lets the queue play"       's/	if (P->s) { mv_snd_drop(P->s); mv_snd_close(P->s); P->s = 0; }/	if (P->s) { mv_snd_close(P->s); P->s = 0; }/' "$SND"
+mutant "a MIDI cut keeps its notes"          's/	if (P->kind == P_MID) midi_quiet();/	;/' "$SND"
+mutant "a MOD never mixed"                   's/		mm_get_audio(\&P->mm, P->mbuf, 1024);/		;/' "$SND"
 kmutant() {   # $1 = what, $2 = sed script on os/wm/wm.c: the test kernel built with it
 	local src=$HERE/../../os/wm/wm.c objs="" o found=0
 	mut_gate "$src" || return 0
