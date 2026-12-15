@@ -8,7 +8,7 @@ import os
 import sys
 from PIL import Image
 
-N = 4
+N = 5
 
 
 def main():

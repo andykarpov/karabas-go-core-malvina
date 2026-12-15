@@ -1203,9 +1203,14 @@ $(O11)/o11ui.mvx: $(O11US)/uimain.c $(O3S)/blobs.S $(O10)/pack.pak $(KOBJ) $(KHD
 	$(CC) $(ARCH) -DO2_PACK='"$(O10)/pack.pak"' -c -o $(O11)/uiblobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(O11)/o11ui.elf $(KOBJ) $(O11)/uimain.o $(O11)/uiblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O11)/o11ui.elf $@ --cross $(CROSS) >/dev/null
-o11ui: $(O11)/o11ui.mvx $(O5L)/lua.mvx $(O4)/font.img $(EMU) $(O11US)/mkimg.sh $(O11US)/check.py $(O11US)/run.sh $(O11US)/events.lua $(wildcard $(ROOT)/docs/sketches/o11-lua/*.lua) $(wildcard $(O11US)/ref/*)
-	@$(O11US)/run.sh $(O11) $(EMU) $(O11)/o11ui.mvx $(O5L)/lua.mvx $(O4)/font.img
-.PHONY: o11ui
+o11ui: $(O11)/o11ui.mvx $(O5L)/lua.mvx $(O4)/font.img $(EMU) $(O11US)/mkimg.sh $(O11US)/check.py $(O11US)/run.sh $(wildcard $(O11US)/*.lua $(O11US)/*.bas) $(O5M)/term.mvx $(O10)/basic.mvx $(wildcard $(ROOT)/docs/sketches/o11-lua/*.lua) $(wildcard $(O11US)/ref/*)
+	@$(O11US)/run.sh $(O11) $(EMU) $(O11)/o11ui.mvx $(O5L)/lua.mvx $(O4)/font.img $(O5M)/term.mvx $(O10)/basic.mvx "$(MAKE) -s -C $(CURDIR) term-mut"
+# О11.5: a broken term.mvx (o11ui's mutants): TERM_SRC (a copy of term.c) -> TERM_OUT.mvx
+term-mut: $(O5M)/term.mvx
+	$(CC) $(OSCFLAGS) -w -Ios/include -I$(KB) -I$(TERMAPP) -c -o $(TERM_OUT).o $(TERM_SRC)
+	$(O2LD) -o $(TERM_OUT).elf $(OP)/crt0.o $(TERM_OUT).o $(O5M)/vt.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(TERM_OUT).elf $(TERM_OUT).mvx --name Terminal --gui --icon $(TERMAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: term-mut o11ui
 # О11.3 o11lang: Lua's module mv on the PC (os/script over o10lang's fake machine), its mutants
 o11lang:
 	@tests/o11lang/run.sh $(ROOT)/build/o11lang

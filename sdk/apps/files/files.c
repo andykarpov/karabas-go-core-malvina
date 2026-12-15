@@ -534,7 +534,8 @@ static void back(void)
 	if (!strncasecmp(cur, p, l) && cur[l] == '/') { const char *s = cur + l + 1, *e = strchr(s, '/'); size_t n = e ? (size_t)(e - s) : strlen(s); memcpy(name, s, n); name[n] = 0; }
 	if (go(p, 0, name) < 0) go_say("/disk", 0, 0);
 }
-/* a file opened (OS-API 61 ж): .mvx started; .lua / .bas / .sh / a text in the terminal (-hold: its window stays);
+/* a file opened (OS-API 61 ж): .mvx started; .lua / .bas / .sh / a text in the terminal (-hold: its window stays;
+ * О11.5: .lua, .bas -quiet: hidden until the program writes, a program with windows has no terminal for nothing);
  * a picture: not yet (no viewer); a file with NUL bytes in its first 512: not a text */
 static int32_t run(const char *const *av, const char *path)
 {
@@ -597,7 +598,7 @@ static void open_file(const char *p, int kind, const char *name)
 		if (t < 0) { say_ok(T(0, "Files"), T(57, "The file cannot be read.")); return; }
 		if (!t) { snprintf(what, sizeof what, T(58, "\"%s\" is not a text: nothing to open it with."), name); say_ok(T(0, "Files"), what); return; }
 	}
-	const char *av[] = { TERM, "-hold", cmd, p, 0 };
+	const char *av[] = { TERM, bas || kind == K_LUA ? "-quiet" : "-hold", cmd, p, 0 };   /* О11.5: hidden until it writes */
 	if (run(av, TERM) < 0) say_ok(T(0, "Files"), T(62, "The Terminal does not start."));
 }
 static void open_sel(void)

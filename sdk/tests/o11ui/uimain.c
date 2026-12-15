@@ -9,8 +9,11 @@
  *               «interrupted!», no window left; again: F2 from the menu (on_menu «Заново»), Ctrl+Q «Выход» ends it;
  *  events.lua:  the loop (mv.wait) and the handlers of the elements on the machine (o11lang's on the PC): what it
  *               got, into /ram/ev.txt;
- * memory back after all (as after the first: the libraries, fonts loaded once). Frames: tests/o10ui/check.py's way
- * (check.py here) against ref/. */
+ * memory back after all (as after the first: the libraries, fonts loaded once);
+ * О11.5 term --run (Files' way to open .lua / .bas): the Terminal hidden until the program writes: win.lua, win.bas
+ *               (windows, silent: no Terminal ever shown, the term ends with them), none.lua (silent, code 0: none),
+ *               hi.lua (asks, shown while it waits: a line typed), err.lua (error), code3.lua (silent, os.exit(3): its code said, l4): shown, Enter
+ *               closes it. Frames: tests/o10ui/check.py's way (check.py here) against ref/. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -36,6 +39,7 @@ extern const void *const __mv_wm_apps;
 extern const int *const __mv_wm_napps;
 
 #define LUA "/disk/System/Bin/lua.mvx"
+#define TERM "/disk/System/Bin/term.mvx"
 static int bad;
 static void say(const char *f, ...)
 {
@@ -112,6 +116,13 @@ static void shot_now(const char *name, int x, int y, int w, int h)
 	say("EMU SHOTS 1 %s\n", name);
 	quiet(400);
 }
+static int term_shown(void)             /* the Terminal's window shown (wx ... its outer) */
+{
+	int32_t r[4];
+	if (!__mv_wm_title_rect("Терминал", r) && !__mv_wm_title_rect("Terminal", r)) return 0;
+	wx = r[0]; wy = r[1]; ww = r[2]; wh = r[3];
+	return 1;
+}
 static uint32_t sram_free(void)
 {
 	int32_t p[2];
@@ -170,6 +181,8 @@ int32_t k_init_task(void *arg)
 	check("the desktop on", __mv_wm_desktop(1), 0);
 	check("the snd task starts", __mv_snd_start(), 0);
 	quiet(100);
+	int32_t only = mv_open("/disk/w/term.only", MV_O_RDONLY, 0);   /* run.sh's mutants of term.c: О11.5 alone */
+	if (only >= 0) { mv_close(only); goto term; }
 
 	/* --- counter.lua */
 	const char *c_av[] = { "lua", "counter.lua", 0 };
@@ -256,6 +269,41 @@ int32_t k_init_task(void *arg)
 	mv_unlink("/ram/ev.txt");
 
 	check("memory back after the programs (as after the first)", (long)m0 - (long)sram_free(), 0);
+
+term:
+	/* --- О11.5: term --run (as Files open a .lua / .bas): the Terminal hidden until the program writes */
+	struct { const char *file, *win; int words; long code; } tr[] = {
+		{ "win.lua", "Окно Lua", 0, 0 }, { "win.bas", "Окно Бейсика", 0, 0 }, { "none.lua", 0, 0, 0 },
+		{ "hi.lua", 0, 1, 0 }, { "err.lua", 0, 1, 0 }, { "code3.lua", 0, 1, 0 },
+	};
+	for (unsigned k = 0; k < sizeof tr / sizeof tr[0]; k++) {
+		const char *av[] = { "term", "--run", tr[k].file, 0 };
+		struct mv_exec x = { sizeof x, TERM, av, 0, "/disk/w", { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
+		app = mv_exec(&x);
+		say("%s:\n", tr[k].file);
+		int seen = 0;
+		if (tr[k].win) {
+			check("  its window", win_of(tr[k].win, 200, 100), 1);
+			settled();
+			seen = term_shown();
+			point(wx + ww - 1 - 12, wy + 12, 1);                  /* closed: the program ends, silent */
+			point(wx + ww - 1 - 12, wy + 12, 0);
+		}
+		for (int t = 0; t < 300 && !(seen |= term_shown()) && __mv_alive(app); t++) quiet(10);
+		check("  the Terminal shown", seen, tr[k].words);
+		if (tr[k].words && !strcmp(tr[k].file, "hi.lua")) {   /* shown at its question, it waits: a line typed */
+			quiet(300);
+			keys("27 27u 40 40u");
+		}
+		if (tr[k].words) {
+			settled();                                              /* shown at the first word: its line under the end */
+			quiet(300);
+			if (!strcmp(tr[k].file, "code3.lua")) shot("l4", wx, wy, ww, wh);
+			keys("40 40u");                                         /* Enter closes it */
+		}
+		check("  the terminal ends, code 0", ended(100) && code == 0, 1);
+		check("  no Terminal shown after", term_shown(), 0);
+	}
 end:
 	say("O11UI END %d WRONG\n", bad);
 	__mv_wm_quit(0);
