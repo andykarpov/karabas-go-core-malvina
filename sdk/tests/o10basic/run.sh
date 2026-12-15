@@ -34,8 +34,8 @@ mutant() {   # $1 = what, $2 = sed script on sys_mv.c
 }
 mutant "Ctrl+C never seen"               's/int bsys_break(void) { return mv_signal_check(MV_SIG_BREAK) != 0; }/int bsys_break(void) { return 0; }/'
 mutant "the watch never arms the hook"   's/		if (!w.stop) w.arm(w.L);/		(void)0;/'
-mutant "SLEEP cut: not said"             's/	if (mv_sleep_us(ms \* 1000u) != MV_EINTR) return 0;/	mv_sleep_us(ms * 1000u); return 0;/'
-mutant "SHELL: no system shell"          's/	if (t < 0) {                            \/\* no PATH/	if (0) {                            \/* no PATH/'
+mutant "SLEEP cut: not said"             's/		if (mv_sleep_us(k \* 1000u) == MV_EINTR) {/		if (mv_sleep_us(k * 1000u) == 12345) {/' 
+mutant "SHELL: Ctrl+C not passed on"     's/		if (r == MV_EINTR || mv_signal_check(MV_SIG_BREAK)) mv_signal(t, MV_SIG_BREAK);/		(void)r;/'
 mutant "a block grown: its bytes lost"   's/		memcpy(q, ptr, osize < nsize ? osize : nsize);/		memcpy(q, ptr, 4);/'
 mutant "a freed block not reused"        's/		if (oc < CLASSES) { \*(void \*\*)ptr = p->free\[oc\]; p->free\[oc\] = ptr; }/		if (oc < CLASSES) (void)0;/'
 echo "o10basic: $n mutants caught"

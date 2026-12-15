@@ -52,6 +52,7 @@ int bas_run(struct lua_State *L, const char *name, const char *src, int argc, ch
  * lines above line0 (the subprograms said before) shown without a line. *ended: END ran (its code returned) */
 void bas_open(struct lua_State *L, int argc, char **argv);
 int bas_exec(struct lua_State *L, const char *name, const struct tr_out *o, int line0, int *ended);
+void bas_close_files(struct lua_State *L);          /* the end of a run / of the dialogue */
 /* repl.c: the dialogue (basic without a file) on stdin / stdout; the exit code */
 int bas_repl(struct lua_State *L);
 

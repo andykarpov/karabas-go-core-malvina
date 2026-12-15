@@ -1753,7 +1753,11 @@ int bas_run(lua_State *L, const char *name, const char *src, int argc, char **ar
 	bas_open(L, argc, argv);
 	int ended, code = bas_exec(L, base, &o, 0, &ended);
 	tr_free(&o);
+	bas_close_files(L);
+	return code;
+}
+void bas_close_files(lua_State *L)
+{
 	struct state *S = st(L);
 	for (int i = 1; i <= NFILES; i++) if (S->files[i].f) { fclose(S->files[i].f); S->files[i].f = NULL; }
-	return code;
 }

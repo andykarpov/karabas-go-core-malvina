@@ -31,8 +31,22 @@ PRINT a(3) + LEN(a)
 RUN "p.bas"
 RUN "нет.bas"
 PRINT "после RUN"; x
+SUB Показать
+  PRINT "zz="; zz
+END SUB
+zz = 7
+показать
+sub показать
+  PRINT "снова: zz="; zz
+end sub
+ПОКАЗАТЬ
+CONST K = 3
+PRINT K
+K = 4: PRINT K
+OPEN "out.txt" FOR OUTPUT AS #1
+PRINT #1, "в файл"
 ' комментарий
 
 EXIT FOR
-END 2
+EXIT
 PRINT "не дошли"

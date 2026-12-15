@@ -26,10 +26,11 @@ one() {   # one NAME FILE-OR-EMPTY STDIN ARGS...
 }
 for f in "$C"/*.bas; do
 	n=$(basename "$f" .bas)
-	[ -f "$C/$n.mem" ] && continue          # Lua's limit of the PC: the machine has its own memory
 	in=$T/empty; [ -f "$C/$n.in" ] && in=$C/$n.in
 	if [ -f "$C/$n.args" ]; then one "$n" "$f" "$in" "$n.bas" $(cat "$C/$n.args"); else one "$n" "$f" "$in" "$n.bas" a1 два; fi
 done
 for f in "$C"/*.repl; do one "$(basename "$f" .repl)" "" "$f" -; done
 mcopy -i "$IMG" "$T/cases.txt" ::cases.txt
+echo $(( $(ls "$C"/*.bas | wc -l) + $(ls "$C"/*.repl | wc -l) )) > "$T/count.txt"   # counted apart from the list
+mcopy -i "$IMG" "$T/count.txt" ::count.txt
 fsck.fat -n "$IMG" >/dev/null

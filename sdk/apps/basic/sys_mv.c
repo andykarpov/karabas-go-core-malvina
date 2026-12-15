@@ -15,9 +15,12 @@
 uint32_t bsys_ticks(void) { return (uint32_t)(mv_time_us() / 1000); }
 int bsys_sleep(uint32_t ms)
 {
-	if (mv_sleep_us(ms * 1000u) != MV_EINTR) return 0;
-	mv_signal_check(MV_SIG_BREAK);
-	return 1;
+	for (; ms; ) {                          /* a second at a time: us in 32 bits */
+		uint32_t k = ms < 1000 ? ms : 1000;
+		if (mv_sleep_us(k * 1000u) == MV_EINTR) { mv_signal_check(MV_SIG_BREAK); return 1; }
+		ms -= k;
+	}
+	return 0;
 }
 /* a key without waiting: the terminal raw for a moment (no echo, no lines), a read of what is there */
 int bsys_inkey(char *buf, int size)
@@ -43,20 +46,21 @@ void bsys_term_size(int *w, int *h)
 	*h = 25;
 	if (mv_tty_get(1, &t) == 0 && t.cols && t.rows) { *w = t.cols; *h = t.rows; }
 }
+/* SHELL: the system's shell runs it; while it runs, Ctrl+C goes on to it (as os.execute of lua: os/lua/mvlua.c),
+ * the program goes on with its code */
 int bsys_shell(const char *cmd)
 {
 	const char *av[] = { "sh", "-c", cmd, NULL };
-	struct mv_exec x = { sizeof x, "sh", av, NULL, NULL, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
+	struct mv_exec x = { sizeof x, "/disk/System/Bin/sh.mvx", av, NULL, NULL, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
 	fflush(stdout);
 	mv_tid_t t = mv_exec(&x);
-	if (t < 0) {                            /* no PATH: the system's shell */
-		x.path = "/disk/System/Bin/sh.mvx";
-		t = mv_exec(&x);
-	}
 	if (t < 0) return -1;
 	int32_t code = -1;
-	if (mv_proc_wait(t, &code, MV_FOREVER) != t) return -1;
-	return (int)code;
+	for (;;) {
+		mv_err_t r = mv_proc_wait(t, &code, 50000);
+		if (r == t) return (int)code;
+		if (r == MV_EINTR || mv_signal_check(MV_SIG_BREAK)) mv_signal(t, MV_SIG_BREAK);   /* the wait takes it */
+	}
 }
 int bsys_stat(const char *path, int *isdir, long *size)
 {
@@ -160,7 +164,7 @@ static void *p_alloc(void *ud, void *ptr, size_t osize, size_t nsize)
 			uint32_t sz = (nc + 1) * 8;
 			if (p->left < sz) {
 				uint8_t *s = malloc(SLAB);
-				if (!s) return NULL;
+				if (!s) return ptr && nsize <= osize ? ptr : NULL;
 				*(void **)s = p->slabs;         /* the slabs' list: the first word of each */
 				p->slabs = s;
 				p->cur = s + 8;
@@ -170,7 +174,8 @@ static void *p_alloc(void *ud, void *ptr, size_t osize, size_t nsize)
 			p->cur += sz;
 			p->left -= sz;
 		}
-	} else if (!(q = malloc(nsize))) return NULL;
+	} else q = malloc(nsize);
+	if (!q) return ptr && nsize <= osize ? ptr : NULL;   /* Lua: a block made smaller never fails (it stays) */
 	if (ptr) {
 		memcpy(q, ptr, osize < nsize ? osize : nsize);
 		p_alloc(ud, ptr, osize, 0);

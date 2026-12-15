@@ -3,6 +3,7 @@
  * Ctrl+C in a loop, in INPUT and in SLEEP, the stack of the deepest case, memory back after each run, the costs. */
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "exec.h"
 #include "dos.h"
@@ -30,6 +31,12 @@ static void check(const char *what, long got, long want)
 {
 	say("%-56s %10ld %10ld  %s\n", what, got, want, got == want ? "ok" : "WRONG");
 	if (got != want) bad++;
+}
+static void check_s(const char *what, const char *got, const char *want)
+{
+	int ok = !strcmp(got, want);
+	say("%-56s %s\n", what, ok ? "ok" : "WRONG");
+	if (!ok) { say("   got  '%s'\n", got); say("   want '%s'\n", want); bad++; }
 }
 static uint32_t sram_free(void)
 {
@@ -154,7 +161,7 @@ static void t_out(const char *what, const char *const *av, const char *want, int
 	if (!ok) { bad++; say("   got  '%s' (code %ld)\n", vis(out, 300), (long)code); say("   want '%s' (code %ld)\n", vis(want, 300), (long)want_code); }
 }
 /* Ctrl+C after ms: the text and the code; with a pipe for stdin that never ends (INPUT waits) */
-static void t_break(const char *what, const char *text, uint32_t ms, const char *want)
+static void t_break(const char *what, const char *text, uint32_t ms, const char *want, int32_t want_code)
 {
 	put("/ram/p.bas", text);
 	uint32_t m = sram_free();
@@ -169,7 +176,7 @@ static void t_break(const char *what, const char *text, uint32_t ms, const char 
 	finish(t, 50);
 	uint32_t us = (uint32_t)(mv_time_us() - t0);
 	mv_close(p[1]);
-	int ok = !strcmp(out, want) && code == 1;
+	int ok = !strcmp(out, want) && code == want_code;
 	say("%-56s %s\n", what, ok ? "ok" : "WRONG");
 	if (!ok) { bad++; say("   got  '%s' (code %ld)\n", vis(out, 300), (long)code); say("   want '%s'\n", vis(want, 300)); }
 	say("cost: %s: stopped in %lu ms\n", what, (unsigned long)(us / 1000));
@@ -290,16 +297,50 @@ int32_t k_init_task(void *arg)
 		if (*p) { one_case(p); cases++; }
 		p = e ? e + 1 : p + strlen(p);
 	}
-	check("cases run: all of tests/o10lang but mem (Lua limit of the PC)", cases >= 15, 1);
+	char cnt[16];
+	check("cases run: all of tests/o10lang", cases, slurp("/disk/count.txt", cnt, sizeof cnt) ? atoi(cnt) : -1);
+	/* the dialogue's file without CLOSE: written at EXIT */
+	check_s("dialog: out.txt written at EXIT", slurp("/disk/w/dialog/out.txt", cnt, sizeof cnt) ? cnt : "", "в файл\n");
 	say("stack: the deepest used %lu bytes of %lu\n", (unsigned long)most_stack, (unsigned long)stack_size);
 	check("  the stack: 144 KB", (long)stack_size, STACK);
-	check("  at least 4 KB left", most_stack + 4096 <= stack_size, 1);
+	check("  4 KB left (the deepest: seen in its SLEEP)", most_stack + 4096 <= stack_size, 1);
 
 	/* Ctrl+C: a loop, INPUT, SLEEP; TRY does not catch it */
-	t_break("Ctrl+C in a loop", "i = 0\nDO: i = i + 1: LOOP\n", 400, "p.bas:2: остановлено (Ctrl+C)\n");
-	t_break("Ctrl+C in INPUT", "PRINT \"?\"\nINPUT x\nPRINT x\n", 300, "?\n? \np.bas:2: остановлено (Ctrl+C)\n");
+	t_break("Ctrl+C in a loop", "i = 0\nDO: i = i + 1: LOOP\n", 400, "p.bas:2: остановлено (Ctrl+C)\n", 1);
+	t_break("Ctrl+C in INPUT", "PRINT \"?\"\nINPUT x\nPRINT x\n", 300, "?\n? \np.bas:2: остановлено (Ctrl+C)\n", 1);
 	t_break("Ctrl+C in SLEEP, through TRY", "TRY\n  SLEEP 10\nCATCH\n  PRINT \"caught\"\nEND TRY\n", 300,
-	        "p.bas:2: остановлено (Ctrl+C)\n");
+	        "p.bas:2: остановлено (Ctrl+C)\n", 1);
+	/* in SHELL: Ctrl+C goes on to the command; the program goes on with its code */
+	put("/ram/l.bas", "DO: LOOP\n");
+	t_break("Ctrl+C in SHELL: to the command", "PRINT SHELL(\"/disk/System/Bin/basic.mvx l.bas\"); \" дальше\"\n", 2000,
+	        "l.bas:1: остановлено (Ctrl+C)\n1 дальше\n", 0);
+	mv_unlink("/ram/l.bas");
+	/* the dialogue: Ctrl+C in a piece back to the prompt, at the prompt a new one */
+	{
+		uint32_t m = sram_free();
+		int32_t p[2];
+		mv_pipe(p);
+		const char *av[] = { "basic", 0 };
+		mv_tid_t t = start(av, "/ram", NULL, p[0]);
+		mv_close(p[0]);
+		mv_write(p[1], "DO: LOOP\n", 9);
+		mv_sleep_us(800000);
+		mv_signal(t, MV_SIG_BREAK);
+		mv_sleep_us(300000);
+		mv_write(p[1], "PRINT 5\n", 8);
+		mv_sleep_us(300000);
+		mv_signal(t, MV_SIG_BREAK);       /* at the prompt */
+		mv_sleep_us(300000);
+		mv_write(p[1], "PRINT 6\n", 8);
+		mv_close(p[1]);
+		finish(t, 50);
+		const char *want = "> DO: LOOP\nостановлено (Ctrl+C)\n> PRINT 5\n5\n> > PRINT 6\n6\n> ";
+		int ok = !strcmp(out, want) && code == 0;
+		say("%-56s %s\n", "the dialogue: Ctrl+C in a piece, at the prompt", ok ? "ok" : "WRONG");
+		if (!ok) { bad++; say("   got  '%s' (code %ld)\n", vis(out, 300), (long)code); say("   want '%s'\n", vis(want, 300)); }
+		long d = (long)m - (long)sram_free();
+		if (d) { say("   memory %ld  WRONG\n", d); bad++; }
+	}
 
 	mv_sleep_us(50000);
 	check("memory back, the library gone", (long)m0 - (long)sram_free(), 0);

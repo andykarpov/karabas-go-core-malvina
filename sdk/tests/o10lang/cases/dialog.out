@@ -49,9 +49,27 @@ nope — не массив, не словарь и не элемент
 нет файла «нет.bas»
 > PRINT "после RUN"; x
 после RUN100
+> SUB Показать
+...   PRINT "zz="; zz
+... END SUB
+> zz = 7
+> показать
+zz=7
+> sub показать
+...   PRINT "снова: zz="; zz
+... end sub
+> ПОКАЗАТЬ
+снова: zz=7
+> CONST K = 3
+> PRINT K
+3
+> K = 4: PRINT K
+4
+> OPEN "out.txt" FOR OUTPUT AS #1
+> PRINT #1, "в файл"
 > ' комментарий
 > 
 > EXIT FOR
 EXIT FOR вне своего цикла
-> END 2
-exit 2
+> EXIT
+exit 0

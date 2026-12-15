@@ -37,17 +37,15 @@ static int add(struct text *t, const char *s, size_t n)
 static struct sub { char name[64]; char *text; } subs[SUBS];
 static int nsubs;
 
-/* the first word of a piece, lower case, and the next one (SUB name) */
-static const char *word(const char *s, char *w, size_t n)
+/* the first two words of a text as the lexer folds them (Cyrillic too): "" when not a name */
+static void words(const char *s, char *w1, char *w2)
 {
-	while (*s == ' ' || *s == '\t') s++;
-	size_t k = 0;
-	while (*s && *s != ' ' && *s != '\t' && *s != '(' && *s != '\n' && *s != '\r' && *s != ':') {
-		if (k + 1 < n) w[k++] = (char)(*s >= 'A' && *s <= 'Z' ? *s + 32 : *s);
-		s++;
-	}
-	w[k] = 0;
-	return s;
+	struct lex x;
+	lex_init(&x, s);
+	lex_next(&x);
+	snprintf(w1, 64, "%s", x.kind == TK_ID ? x.id : "");
+	lex_next(&x);
+	snprintf(w2, 64, "%s", x.kind == TK_ID ? x.id : x.kind == TK_NL || x.kind == TK_EOF ? "" : "?");
 }
 static int lines_of(const char *s)
 {
@@ -100,21 +98,19 @@ int bas_repl(lua_State *L)
 		if (r < 0) { piece.n = 0; continue; }       /* Ctrl+C: the piece is dropped */
 		if (r == 0) { if (piece.n) fputc('\n', stdout); break; }
 		char w[64], w2[64];
-		const char *rest = word(line, w, sizeof w);
+		words(line, w, w2);
 		if (!piece.n) {
-			word(rest, w2, sizeof w2);
 			if (!strcmp(w, "exit") && !w2[0]) break;
-			if (!strcmp(w, "run") && strchr(rest, '"')) { run_file(rest); continue; }
-			if (!w[0] && !strchr(line, '\'')) continue;
+			if (!strcmp(w, "run") && w2[0] == '?') { run_file(line); continue; }
+			if (!w[0] && !strchr(line, '\'') && strspn(line, " \t\r\n") == strlen(line)) continue;
 		}
 		if (add(&piece, line, strlen(line)) < 0) { fprintf(stderr, "%s\n", T(6, "out of memory")); piece.n = 0; continue; }
 		if (piece.n && piece.p[piece.n - 1] != '\n') add(&piece, "\n", 1);
 		if (ends_continued(piece.p)) continue;
 		/* the subprograms before the piece (a SUB said again: without its old text) */
-		const char *q = word(piece.p, w, sizeof w);
+		words(piece.p, w, w2);
 		int def = !strcmp(w, "sub") || !strcmp(w, "function");
-		w2[0] = 0;
-		if (def) word(q, w2, sizeof w2);
+		if (!def) w2[0] = 0;
 		all.n = 0;
 		add(&all, "", 0);
 		for (int i = 0; i < nsubs; i++) if (strcmp(subs[i].name, w2)) add(&all, subs[i].text, strlen(subs[i].text));
@@ -152,6 +148,7 @@ int bas_repl(lua_State *L)
 		piece.n = 0;
 		if (ended) { code = c; break; }
 	}
+	bas_close_files(L);
 	for (int i = 0; i < nsubs; i++) free(subs[i].text);
 	nsubs = 0;
 	free(names.p);
