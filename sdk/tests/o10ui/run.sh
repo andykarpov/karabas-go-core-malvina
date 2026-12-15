@@ -4,7 +4,8 @@
 # os/script/msb_mv.c (the machine's part: mvscript.c and lmv.c are the PC's, tests/o10lang) and of os/wm/wm.c (a program
 # names itself, OS-API 84), each must fail. О10.4: the drawing in the frames, the sound (sndcheck.py: the emulator's
 # --wav and --midi), mutants of msb_snd.c.
-#   run.sh <build dir> <emulator> <kernel test .mvx> <basic.mvx> <font.img> "<make for a mutant: BAS_SRC=... BAS_OBJ=... BAS_OUT=...>"
+# О11.2: os/script is the library script (in the test kernel's pack): a mutant is a kernel with a broken library.
+#   run.sh <build dir> <emulator> <kernel test .mvx> <basic.mvx> <font.img> "<make for a mutant: SCRIPT_SRC=... SCRIPT_OBJ=... SCRIPT_OUT=...>"
 #          <cross> "<kernel cflags>" "<ld + flags>" "<the test's objects>" "<libraries>"
 set -e
 . "$(dirname "$0")/../mutgate.sh"
@@ -46,8 +47,12 @@ mutant() {   # $1 = what, $2 = sed script on msb_mv.c ($3: on that file of os/sc
 	mut_gate "$src" || return 0
 	sed "$2" "$src" > "$T/$b"
 	cmp -s "$src" "$T/$b" && { echo "o10ui: mutation '$1' changed nothing"; exit 1; }
-	$MKMUT BAS_SRC="$T/$b" BAS_OBJ="${b%.c}.o" BAS_OUT="$T/m" > "$T/mk.txt" 2>&1 || { cat "$T/mk.txt"; echo "o10ui: mutation '$1' not built"; exit 1; }
-	if passes "$T/m.mvx" "$T/out.txt"; then echo "o10ui: mutation '$1' NOT caught"; exit 1; fi
+	$MKMUT SCRIPT_SRC="$T/$b" SCRIPT_OBJ="${b%.c}.o" SCRIPT_OUT="$T/m" > "$T/mk.txt" 2>&1 || { cat "$T/mk.txt"; echo "o10ui: mutation '$1' not built"; exit 1; }
+	local keep=$TEST; TEST=$T/m.mvx
+	if passes "$BAS" "$T/out.txt"; then TEST=$keep; echo "o10ui: mutation '$1' NOT caught"; exit 1; fi
+	TEST=$keep
+	# caught by its fault, not by a library that did not load: the first program (sound.bas) ran to its end
+	grep -aq '^sound.bas: BEEP, PLAY, PLAY STOP: ended, code 0 .* ok$' "$T/out.txt" || { echo "o10ui: mutation '$1': basic did not run (the library?)"; exit 1; }
 	n=$((n + 1))
 }
 mutant "the program's name never given"      's/^void msb_app_name(const char \*name) { mv_app_name(name); }/void msb_app_name(const char *name) { (void)name; }/'
