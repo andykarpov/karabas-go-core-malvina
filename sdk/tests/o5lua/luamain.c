@@ -77,6 +77,26 @@ int32_t k_init_task(void *arg)
 	check("a file", ends(lua("/disk/mini.lua", 0, 0), 5000000), 0);
 	check("smoke.lua", ends(lua("/disk/smoke.lua", 0, 0), 30000000), 0);
 
+	/* Ctrl+C (MV_SIG_BREAK as the terminal sends it): a running chunk stops ("interrupted!", code 1); during
+	 * os.execute it goes on to the command, lua goes on; a hook of the program stays its own */
+	{
+		mv_tid_t c = lua("-e", "while true do end", 0);
+		mv_sleep_us(800000);
+		uint64_t tb = mv_time_us();
+		mv_signal(c, MV_SIG_BREAK);
+		check("Ctrl+C stops a loop (code 1)", ends(c, 3000000), 1);
+		say("cost: Ctrl+C stopped a loop in %lu ms\n", (unsigned long)((mv_time_us() - tb) / 1000));
+		c = lua("-e", "local ok, how, code = os.execute([[/disk/lua.mvx -e 'while true do end']]) "
+		              "os.exit(how == 'exit' and code == 1 and 7 or 3)", 0);
+		mv_sleep_us(1500000);
+		mv_signal(c, MV_SIG_BREAK);
+		check("Ctrl+C in os.execute: to the command, lua goes on", ends(c, 5000000), 7);
+		c = lua("-e", "local n = 0 debug.sethook(function() n = n + 1 end, '', 100) "
+		              "for i = 1, 60000 do end debug.sethook() "           /* ~0.6 s: the watch looks 6 times */
+		              "os.exit(n >= 600 and 0 or 3)", 0);
+		check("debug.sethook of a program: still called", ends(c, 5000000), 0);
+	}
+
 	/* the C stack: the deepest of deep.lua (each limit an error, no crash) */
 	mv_tid_t t = lua("/disk/deep.lua", 0, 0);
 	uint32_t most = 0, size = 0;

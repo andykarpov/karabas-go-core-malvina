@@ -983,7 +983,7 @@ LUAORIG := lua/src
 LUASRC := $(O5L)/src
 LUASTACK ?= 147456
 LUAOBJ := $(patsubst $(LUAORIG)/%.c,$(O5L)/obj/%.o,$(filter-out $(LUAORIG)/lua.c $(LUAORIG)/luac.c,$(wildcard $(LUAORIG)/*.c))) $(O5L)/obj/mvlua.o
-LUAFLAGS = $(OSCFLAGS) -Wno-sign-compare -Ios/include -I$(KB) -I$(LUASRC) -include os/lua/mvlua.h
+LUAFLAGS = $(OSCFLAGS) -Wno-sign-compare -Ios/include -iquote $(KB) -I$(LUASRC) -include os/lua/mvlua.h   # $(KB) by "": its locale.h (the library) is not <locale.h>
 $(LUASRC)/.ok: $(wildcard $(LUAORIG)/*) lua/SHA256SUMS tools/mkluaconf.sh
 	tools/mkluaconf.sh lua $(LUASRC)
 $(O5L)/obj/%.o: $(LUASRC)/.ok os/lua/mvlua.h
@@ -1007,10 +1007,11 @@ $(O5L)/lualib.mvx: $(O5L)/tab/lua.imp $(LUAOBJ) $(O2)/c.imp tools/mkmvx2.py ld/o
 $(KB)/lua/luaconf.h: $(LUASRC)/.ok
 	@mkdir -p $(KB)/lua
 	cp $(LUASRC)/lua.h $(LUASRC)/lauxlib.h $(LUASRC)/lualib.h $(LUASRC)/luaconf.h $(KB)/lua/
-$(O5L)/lua.mvx: $(LUASRC)/.ok os/lua/luaprog.c os/lua/mvlua.h $(O5L)/tab/lua.imp $(KB)/lua/luaconf.h $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
-	$(CC) $(LUAFLAGS) -c -o $(O5L)/luamain.o $(LUASRC)/lua.c
+$(O5L)/lua.mvx: $(LUASRC)/.ok os/lua/luaprog.c os/lua/luabreak.c os/lua/luabreak.h os/lua/mvlua.h $(O5L)/tab/lua.imp $(KB)/lua/luaconf.h $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
+	$(CC) $(LUAFLAGS) -DMVLUA_PROG -c -o $(O5L)/luamain.o $(LUASRC)/lua.c
 	$(CC) $(LUAFLAGS) -c -o $(O5L)/luaprog.o os/lua/luaprog.c
-	$(O2LD) -o $(O5L)/lua.elf $(OP)/crt0.o $(O5L)/luamain.o $(O5L)/luaprog.o $(OPIMP) $(O5L)/tab/lua_imports.ld
+	$(CC) $(LUAFLAGS) -c -o $(O5L)/luabreak.o os/lua/luabreak.c
+	$(O2LD) -o $(O5L)/lua.elf $(OP)/crt0.o $(O5L)/luamain.o $(O5L)/luaprog.o $(O5L)/luabreak.o $(OPIMP) $(O5L)/tab/lua_imports.ld
 	python3 tools/mkmvx2.py $(O5L)/lua.elf $@ --name lua --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp >/dev/null
 lualib: $(O5L)/lualib.mvx $(O5L)/lua.mvx
 .PHONY: lualib
@@ -1030,8 +1031,14 @@ $(O5L)/suite.mvx: $(O5LS)/suitemain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(K
 	python3 tools/mkmvx.py $(O5L)/suite.elf $@ --cross $(CROSS) >/dev/null
 o5lua: $(O5L)/o5lua.mvx $(O5L)/disk.img $(O5L)/suite.mvx $(EMU) $(O5LS)/suite.sh $(O5LS)/suite.txt
 	@$(O5LS)/luatable.sh $(LUASRC)
-	@$(O5LS)/run.sh $(O5L) $(EMU)
+	@$(O5LS)/run.sh $(O5L) $(EMU) "$(MAKE) -s lua-mut"
 	@$(O5LS)/suite.sh $(O5L) $(EMU) $(O5LS)/suite.txt o5lua-suite
+# lua-mut: lua.mvx with LUA_MUT_SRC (a broken os/lua/LUA_MUT.c: luaprog or luabreak) into LUA_MUT_OUT.mvx (tests/o5lua/run.sh)
+lua-mut:
+	$(CC) $(LUAFLAGS) -w -Ios/lua -c -o $(LUA_MUT_OUT).o $(LUA_MUT_SRC)
+	$(O2LD) -o $(LUA_MUT_OUT).elf $(OP)/crt0.o $(O5L)/luamain.o $(filter-out $(O5L)/$(LUA_MUT).o,$(O5L)/luaprog.o $(O5L)/luabreak.o) $(LUA_MUT_OUT).o $(OPIMP) $(O5L)/tab/lua_imports.ld
+	python3 tools/mkmvx2.py $(LUA_MUT_OUT).elf $(LUA_MUT_OUT).mvx --name lua --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp >/dev/null
+.PHONY: lua-mut
 # О5.5: sh.mvx, the shell (apps/sh)
 SHAPP := apps/sh
 SHOBJ := $(addprefix $(O5S)/,sh.o parse.o expand.o glob.o edit.o)
@@ -1068,10 +1075,14 @@ o5shlang:
 O10 := $(ROOT)/build/o10basic
 O10S := tests/o10basic
 BASAPP := apps/basic
-BASOBJ := $(addprefix $(O10)/,lex.o tr.o rt.o repl.o sys_mv.o main.o)
+BASOBJ := $(addprefix $(O10)/,lex.o tr.o rt.o repl.o sys_mv.o main.o luabreak.o)
 $(O10)/%.o: $(BASAPP)/%.c $(BASAPP)/basic.h $(KB)/lua/luaconf.h $(KB)/dos.h $(KB)/exec.h $(KB)/locale.h os/include/l10n.h
 	@mkdir -p $(O10)
-	$(CC) $(OSCFLAGS) -Wno-sign-compare -Ios/include -I$(KB) -I$(KB)/lua -I$(BASAPP) -c -o $@ $<
+	$(CC) $(OSCFLAGS) -Wno-sign-compare -Ios/include -I$(KB) -I$(KB)/lua -I$(BASAPP) -Ios/lua -c -o $@ $<
+$(O10)/sys_mv.o: os/lua/luabreak.h
+$(O10)/luabreak.o: os/lua/luabreak.c os/lua/luabreak.h $(KB)/lua/luaconf.h $(KB)/exec.h
+	@mkdir -p $(O10)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(KB)/lua -Ios/lua -c -o $@ $<
 $(O10)/basic.mvx: $(BASOBJ) $(O5L)/tab/lua.imp $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
 	$(O2LD) -o $(O10)/basic.elf $(OP)/crt0.o $(BASOBJ) $(OPIMP) $(O5L)/tab/lua_imports.ld $(KB)/locale_imports.ld
 	python3 tools/mkmvx2.py $(O10)/basic.elf $@ --name basic --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp --imp $(KB)/locale.imp >/dev/null
@@ -1090,7 +1101,7 @@ o10basic: $(O10)/o10basic.mvx $(O10)/disk.img $(EMU) $(O10)/basic.mvx
 	@$(O10S)/run.sh $(O10) $(EMU) "$(MAKE) -s basic-mut"
 # basic-mut: basic.mvx from BAS_SRC (a broken sys_mv.c) into BAS_OUT.mvx, the other objects as built (tests/o10basic/run.sh)
 basic-mut:
-	$(CC) $(OSCFLAGS) -Wno-sign-compare -w -Ios/include -I$(KB) -I$(KB)/lua -iquote $(BASAPP) -c -o $(BAS_OUT).o $(BAS_SRC)
+	$(CC) $(OSCFLAGS) -Wno-sign-compare -w -Ios/include -I$(KB) -I$(KB)/lua -iquote $(BASAPP) -Ios/lua -c -o $(BAS_OUT).o $(BAS_SRC)
 	$(O2LD) -o $(BAS_OUT).elf $(OP)/crt0.o $(filter-out $(O10)/sys_mv.o,$(BASOBJ)) $(BAS_OUT).o $(OPIMP) $(O5L)/tab/lua_imports.ld $(KB)/locale_imports.ld
 	python3 tools/mkmvx2.py $(BAS_OUT).elf $(BAS_OUT).mvx --name basic --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: basic-mut

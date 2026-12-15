@@ -36,7 +36,8 @@ char *__mv_lua_setlocale(int cat, const char *l)
 	return NULL;
 }
 
-/* os.execute, io.popen: the shell runs the command. While Lua waits, Ctrl+C (MV_SIG_BREAK) goes on to the shell,
+/* os.execute, io.popen: the shell runs the command. While Lua waits, Ctrl+C (MV_SIG_BREAK: mv_proc_wait takes it
+ * and returns MV_EINTR) goes on to the shell,
  * which sends it to its command (a second one there: the terminal's shell kills this process; its children are
  * not killed with it - the OS has no process groups yet) */
 #define SHELL "/disk/System/Bin/sh.mvx"
@@ -50,8 +51,9 @@ static int wait_sh(mv_tid_t t)
 {
 	int32_t code = -1;
 	for (;;) {
-		if (mv_proc_wait(t, &code, 50000) == t) return code;
-		if (mv_signal_check(MV_SIG_BREAK)) mv_signal(t, MV_SIG_BREAK);
+		mv_err_t r = mv_proc_wait(t, &code, 50000);
+		if (r == t) return code;
+		if (r == MV_EINTR || mv_signal_check(MV_SIG_BREAK)) mv_signal(t, MV_SIG_BREAK);
 	}
 }
 int __mv_lua_system(const char *cmd)
