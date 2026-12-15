@@ -2243,7 +2243,7 @@ static int fd_kind(const char *name, int dir)
 	if (!e) return FK_DOC;
 	e++;
 	if (!fd_icmp(e, "mvx")) return FK_PROG;
-	if (!fd_icmp(e, "lua")) return FK_LUA;
+	if (!fd_icmp(e, "lua") || !fd_icmp(e, "bas")) return FK_LUA;   /* О10.5: BASIC as a script */
 	if (!fd_icmp(e, "png") || !fd_icmp(e, "bmp") || !fd_icmp(e, "jpg") || !fd_icmp(e, "jpeg") || !fd_icmp(e, "gif")) return FK_IMG;
 	return FK_DOC;
 }

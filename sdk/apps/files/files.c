@@ -176,7 +176,7 @@ int kind_of(const char *name, int dir)
 	if (!e) return K_DOC;
 	e++;
 	if (!strcasecmp(e, "mvx")) return K_PROG;
-	if (!strcasecmp(e, "lua")) return K_LUA;
+	if (!strcasecmp(e, "lua") || !strcasecmp(e, "bas")) return K_LUA;   /* О10.5: a BASIC program, the script's icon */
 	if (!strcasecmp(e, "png") || !strcasecmp(e, "bmp") || !strcasecmp(e, "jpg") || !strcasecmp(e, "jpeg") || !strcasecmp(e, "gif")) return K_IMG;
 	return K_DOC;
 }
@@ -534,7 +534,7 @@ static void back(void)
 	if (!strncasecmp(cur, p, l) && cur[l] == '/') { const char *s = cur + l + 1, *e = strchr(s, '/'); size_t n = e ? (size_t)(e - s) : strlen(s); memcpy(name, s, n); name[n] = 0; }
 	if (go(p, 0, name) < 0) go_say("/disk", 0, 0);
 }
-/* a file opened (OS-API 61 ж): .mvx started; .lua / .sh / a text in the terminal (-hold: its window stays);
+/* a file opened (OS-API 61 ж): .mvx started; .lua / .bas / .sh / a text in the terminal (-hold: its window stays);
  * a picture: not yet (no viewer); a file with NUL bytes in its first 512: not a text */
 static int32_t run(const char *const *av, const char *path)
 {
@@ -590,7 +590,8 @@ static void open_file(const char *p, int kind, const char *name)
 	if (kind == K_IMG) { say_ok(T(0, "Files"), T(61, "Pictures cannot be opened yet.")); return; }
 	size_t l = strlen(name);
 	int sh = l > 3 && !strcasecmp(name + l - 3, ".sh"), cat = kind != K_LUA && !sh;
-	const char *cmd = kind == K_LUA ? BIN "/lua.mvx" : sh ? BIN "/sh.mvx" : BIN "/cat.mvx";
+	int bas = l > 4 && !strcasecmp(name + l - 4, ".bas");
+	const char *cmd = bas ? BIN "/basic.mvx" : kind == K_LUA ? BIN "/lua.mvx" : sh ? BIN "/sh.mvx" : BIN "/cat.mvx";
 	if (cat) {                              /* a text only */
 		int t = is_text(p);
 		if (t < 0) { say_ok(T(0, "Files"), T(57, "The file cannot be read.")); return; }

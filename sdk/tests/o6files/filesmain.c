@@ -882,10 +882,10 @@ int32_t k_init_task(void *arg)
 
 	/* OS-API 61 р: who opens what (sketch o6-files-openwith.png) */
 	char ob[300];
-	check_s("mvx2_opens: Terminal's", mvx2_opens("/disk/Programs/Terminal.mvx", ob, sizeof ob) > 0 ? ob : "?", "txt md cfg log ini c h:show lua sh:run");
+	check_s("mvx2_opens: Terminal's", mvx2_opens("/disk/Programs/Terminal.mvx", ob, sizeof ob) > 0 ? ob : "?", "txt md cfg log ini c h:show lua bas sh:run");
 	check("  Files' none: 0", mvx2_opens("/disk/Programs/Files.mvx", ob, sizeof ob), 0);
 	check("  not a program: MV_ENOEXEC", mvx2_opens("/ram/ctx/d/f.txt", ob, sizeof ob), MV_ENOEXEC);
-	const char *o = "txt md cfg log ini c h:show lua sh:run";
+	const char *o = "txt md cfg log ini c h:show lua bas sh:run";
 	check("mvx2_verb: txt show, LUA run, H show, bin / tx / t / empty none",
 	      !strcmp(mvx2_verb(o, "txt"), "show") && !strcmp(mvx2_verb(o, "LUA"), "run") && !strcmp(mvx2_verb(o, "H"), "show")
 	      && !mvx2_verb(o, "bin") && !mvx2_verb(o, "tx") && !mvx2_verb(o, "t") && !mvx2_verb(o, ""), 1);

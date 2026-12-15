@@ -95,8 +95,8 @@
 52 Не хватает памяти, чтобы сохранить
 # Cannot save
 53 Не сохранить
-# Text\ttxt md log cfg ini lua sh\nAll files\t*
-54 Текст\ttxt md log cfg ini lua sh\nВсе файлы\t*
+# Text\ttxt md log cfg ini lua bas sh\nAll files\t*
+54 Текст\ttxt md log cfg ini lua bas sh\nВсе файлы\t*
 # Untitled.txt
 55 Без имени.txt
 # Save the changes to «%s»?
