@@ -26,7 +26,16 @@ static void check(const char *what, long got, long want)
 	say("%-52s %10ld %10ld  %s\n", what, got, want, got == want ? "ok" : "WRONG");
 	if (got != want) bad++;
 }
-static uint32_t sram_free(void) { struct mv_mem_info m = { sizeof m }; mv_mem_info(&m); return m.sram_free; }
+/* the free SRAM once the ends of dead processes are let go (os/exec/stream.c does it at the next call: the shell of
+ * an io.popen of smoke.lua may die after lua's last call), as tests/o5sh */
+static uint32_t sram_free(void)
+{
+	int32_t p[2];
+	if (mv_pipe(p) == 0) { mv_close(p[0]); mv_close(p[1]); }
+	struct mv_mem_info m = { sizeof m };
+	mv_mem_info(&m);
+	return m.sram_free;
+}
 
 static mv_tid_t lua(const char *a1, const char *a2, const char *a3)
 {

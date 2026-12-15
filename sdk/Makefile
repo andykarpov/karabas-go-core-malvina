@@ -489,7 +489,7 @@ loadtest: linktest tools/mkmvx2.py tools/mvxelf.py os/exec/mvx2load.c os/exec/mv
 	@tests/o2/loadtest.sh $(LT) $(ROOT)/build/o2/loadtest $(CROSS) $(LIBGCC)
 .PHONY: loadtest
 # О2: the heap of a process (os/libc/malloc.c) on the host, ASan, with mutations
-heaptest: os/libc/malloc.c tests/heaptest/heaptest.c tests/heaptest/host/exec.h tests/heaptest/run.sh
+heaptest: os/libc/malloc.c os/libc/heap.h tests/heaptest/heaptest.c tests/heaptest/host/exec.h tests/heaptest/run.sh
 	@tests/heaptest/run.sh $(ROOT)/build/heaptest
 .PHONY: heaptest
 # О2.1 slice: the libc module (TLS picolibc as MVX2) + programs of gcc and vbcc loaded by mvx2load.c
@@ -521,6 +521,7 @@ $(O2)/libc_vbcc_rt.o: $(LIBCSRC)/vbcc_rt.S
 $(O2)/libc_%.o: $(LIBCSRC)/%.c $(OSPICO)/lib/libc.a $(KB)/exec.h $(KB)/dos.h
 	@mkdir -p $(O2)
 	$(CC) $(OSCFLAGS) -Werror -D_LIBC --param=min-pagesize=0 -I$(B)/picolibc-os-src/libc/stdio -Ios/include -I$(KB) -c -o $@ $<
+$(O2)/libc_proc.o $(O2)/libc_malloc.o: $(LIBCSRC)/heap.h
 # Н1.2: + sock.c (BSD sockets on the net library: a program that calls them links $(KB)/net_imports.ld)
 $(O2)/libc_sock.o: $(KB)/net.h os/include/sys/socket.h os/include/netdb.h os/include/netinet/in.h os/include/arpa/inet.h
 $(O2)/libcstatic.a: $(O2)/libc_static.o $(O2)/libc_sock.o $(OSPICO)/lib/libc.a
