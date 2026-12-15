@@ -25,6 +25,8 @@ struct obj {
 	uint32_t shown;                 /* when its rows were last given to ui (msb_ms) */
 	struct col *cols;               /* a table's */
 	int32_t ncols;
+	int32_t w0, h0;                 /* О11.3: its size as added */
+	uint32_t flags;
 };
 struct wslot {
 	msb_win *b;                     /* NULL: free */
@@ -36,6 +38,7 @@ struct wslot {
 	uint8_t last_radio;
 	int32_t page_tabs, page;        /* ms_page: ui's id of the tabs, the page */
 	uint32_t order;                 /* when it opened (the newest: the current one) */
+	int32_t bw, bh, cw, ch;         /* О11.3: its content as opened, now */
 };
 
 struct ms {
@@ -146,6 +149,8 @@ ms_h ms_window(ms_t *S, const char *title, int32_t w, int32_t h, uint32_t flags)
 	S->W[k].b = b;
 	S->W[k].slot = (int16_t)s;
 	S->W[k].order = ++S->opened;
+	S->W[k].bw = S->W[k].cw = w;
+	S->W[k].bh = S->W[k].ch = h;
 	size_t n = strlen(title);
 	if (n > sizeof S->W[k].title - 1) { n = sizeof S->W[k].title - 1; while (n && ((uint8_t)title[n] & 0xC0) == 0x80) n--; }
 	memcpy(S->W[k].title, title, n);
@@ -219,6 +224,9 @@ ms_h ms_add(ms_t *S, ms_h win, int kind, const struct ms_item *it)
 	o->max = it->max;
 	o->enabled = !(it->flags & MS_OFF);
 	o->visible = !(it->flags & MS_HIDDEN);
+	o->w0 = it->w;
+	o->h0 = it->h;
+	o->flags = it->flags;
 	struct msb_item b = { kind, it->flags, it->x, it->y, it->w, it->h, w->page ? w->page : 0, w->page ? w->page_tabs : 0,
 	                      0, has_rows(kind) ? NULL : it->text, it->hint, it->value, it->min, it->max };
 	if (kind == MS_PROGRESS) { b.value = 0; b.min = 0; }
@@ -268,6 +276,14 @@ int ms_get(ms_t *S, ms_h h, int prop, int32_t *v)
 		if (!has_rows(o->kind)) return MS_EKIND;
 		*v = o->nrows;
 		return 0;
+	case MS_P_W: case MS_P_H: {
+		const struct wslot *w = win_of(S, o);
+		if (o->kind == MS_WINDOW) { *v = prop == MS_P_W ? w->cw : w->ch; return 0; }
+		if (prop == MS_P_W) *v = o->w0 + ((o->flags & MS_WIDE) ? w->cw - w->bw : 0);
+		else *v = o->h0 + ((o->flags & MS_TALL) ? w->ch - w->bh : 0);
+		if (*v < 0) *v = 0;
+		return 0;
+	}
 	}
 	return MS_EARG;
 }
@@ -563,13 +579,19 @@ static int convert(ms_t *S, const struct msb_ev *b, struct ms_event *e)
 	e->source = handle(S, s);
 	switch (b->type) {
 	case MSB_CLOSE: e->kind = MS_CLOSED; break;
-	case MSB_RESIZE: e->kind = MS_RESIZED; e->x = b->x; e->y = b->y; break;
+	case MSB_RESIZE:
+		e->kind = MS_RESIZED; e->x = b->x; e->y = b->y;
+		S->W[S->O[s].id].cw = b->x;     /* О11.3: win.w, win.h, a WIDE / TALL element's w, h */
+		S->W[S->O[s].id].ch = b->y;
+		break;
 	case MSB_MENU: {
 		struct wslot *w = &S->W[S->O[s].id];
 		if (b->id < 1 || b->id > w->nmenu || !w->menu[b->id - 1].level || w->menu[b->id - 1].sep) return 0;
 		e->kind = MS_MENU;
 		e->value = b->id;
 		memcpy(e->text, w->menu[b->id - 1].text, sizeof e->text);
+		e->item = 0;
+		for (int i = b->id - 1; i >= 0 && w->menu[i].level; i--) e->item++;   /* back to its title */
 		break;
 	}
 	case MSB_MOUSE: case MSB_KEY: {         /* О10.4: a canvas's */
@@ -705,6 +727,13 @@ void ms_free_all(ms_t *S)
 	msb_play_stop(S->M);
 	if (S->named) { msb_app_name(NULL); S->named = 0; }
 }
+uint32_t ms_ticks(ms_t *S) { (void)S; return msb_ms(); }
+int ms_sleep(ms_t *S, int32_t ms)
+{
+	if (ms_windows(S)) ms_sync(S);
+	return ms > 0 && msb_sleep(S->M, ms) < 0 ? MS_EBREAK : 0;
+}
+struct msb *ms_machine(ms_t *S) { return S->M; }
 ms_t *ms_new(void)
 {
 	ms_t *S = calloc(1, sizeof *S);

@@ -1,0 +1,28 @@
+ui: window 1 «Холст» 40x20 resize
+ui: name «Холст»
+ui: 1.1 kind 16 at 0,0 16x8 flags 0x8 value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.1 text 0,0 «Привет» #000000 size 16
+ui: 1.1 image 0,0 «нет.png»: none
+false	mv: the file cannot be read or written
+false	mv: a colour is 0..&HFFFFFF
+ui: 1.1 save «c.ppm»
+size	16	8
+ui: 1.1 picture 16x8:
+    abbbbbbbbbbbbbbb
+    bbcccccbbdddddbb
+    bbcbbbcbbdddddbb
+    bbcbbbcbbdddddeb
+    bbcccccbbddddebe
+    bbbbbbbbbbbbbbeb
+    bbbbbbbbbbbbbbbb
+    beeeeeeeeeeeeeee
+    a #ff0000
+    b #0000ff
+    c #000000
+    d #ffff00
+    e #00ff00
+size	16	18	40	30
+saved	true
+ui: window 1 closed
+ui: name: the file's
+exit 0

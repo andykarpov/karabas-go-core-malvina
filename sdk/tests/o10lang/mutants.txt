@@ -83,3 +83,4 @@ tr.c	s/if (shape \&\& n >= 4 \&\& is_id(t, \"fill\"))/if (shape \&\& n >= 5 \&\&
 tr.c	s/putf(t, \"R.play_stop()\"); return;/putf(t, \"R.play()\"); return;/	tr: PLAY STOP a PLAY
 basui.c	s/lua_upvalueindex(lua_gettop(L) ? 2 : 1)/lua_upvalueindex(1)/	basui: CLS c the terminal's
 basui.c	s/\tlua_setfield(L, -2, \"key_S\");/\tlua_pop(L, 1);/	basui: no e.key$
+script/lmv.c	s/\tlmv_x(L)->basic = 1;/\t;/	lmv: BASIC's table leaves Lua's values (lists from 1)

@@ -3,21 +3,26 @@
  * enabled, visible. The calls take the arguments in BASIC's order (docs/BASIC.md 8): window(title, w, h [, flags]),
  * button(win, x, y, w, h [, text] [, flags]) ... Errors: "mv: ..." (English; a language translates them).
  * О11.2: no static state (the library script): mvscript's context is a userdata in the registry (K_CTX), freed by
- * its __gc when the state closes; every function has it as its upvalue 1. */
+ * its __gc when the state closes; every function has it as its upvalue 1.
+ * О11.3: the module's table is Lua's (docs/LUA.md, lmvl.c); BASIC's calls by position are the table that the
+ * registry's mvscript.basic() gives (lmv.h lmv_basic), and they switch the context to BASIC's values. */
 #include <math.h>
 #include <string.h>
 #include "lua.h"
 #include "lauxlib.h"
 #include "mvscript.h"
 #include "lmv.h"
+#include "lmv_int.h"
 
-static const char K_META = 'm', K_CACHE = 'c', K_CTX = 'x';   /* the registry's keys: their addresses */
+const char K_META = 'm', K_CACHE = 'c', K_CTX = 'x';   /* the registry's keys: their addresses */
+struct lctx *lmv_x(lua_State *L) { return lua_touserdata(L, lua_upvalueindex(1)); }
 static ms_t *C(lua_State *L)            /* the context, the running function's upvalue 1 */
 {
-	ms_t *S = *(ms_t **)lua_touserdata(L, lua_upvalueindex(1));
+	ms_t *S = lmv_x(L)->S;
 	if (!S) luaL_error(L, "mv: the module is closed");   /* a finalizer's call while the state closes */
 	return S;
 }
+ms_t *lmv_S(lua_State *L) { return C(L); }
 
 static int fail(lua_State *L, int e)
 {
@@ -80,6 +85,12 @@ static int truth(lua_State *L, int i)
 	return lua_toboolean(L, i);
 }
 static int check(lua_State *L, int r) { if (r < 0) fail(L, r); return r; }
+void lmv_push_obj(lua_State *L, ms_h h) { push_obj(L, h); }
+ms_h lmv_obj(lua_State *L, int i) { return obj(L, i); }
+int32_t lmv_num(lua_State *L, int i) { return num(L, i); }
+const char *lmv_str(lua_State *L, int i) { return str(L, i); }
+int lmv_check(lua_State *L, int r) { return check(L, r); }
+int lmv_fail(lua_State *L, int e) { return fail(L, e); }
 static void args_end(lua_State *L, int i) { if (!lua_isnone(L, i)) luaL_error(L, "mv: too many arguments"); }
 
 /* ----------------------------------------------------------------------------------------------- creation */
@@ -152,8 +163,8 @@ static int l_addrow(lua_State *L)                /* addrow(el, a [, b ...]): a t
 	check(L, ms_add_row(C(L), h, lua_tostring(L, -1)));
 	return 0;
 }
-static int l_clear(lua_State *L) { check(L, ms_clear(C(L), obj(L, 1))); return 0; }
-static int l_focus(lua_State *L) { check(L, ms_focus(C(L), obj(L, 1))); return 0; }
+int l_clear(lua_State *L) { check(L, ms_clear(C(L), obj(L, 1))); return 0; }
+int l_focus(lua_State *L) { check(L, ms_focus(C(L), obj(L, 1))); return 0; }
 static int l_menu(lua_State *L)                  /* menu(win, title, item ...) */
 {
 	ms_h w = obj(L, 1);
@@ -185,7 +196,7 @@ static int l_ask(lua_State *L)                   /* ask(title, text, button, ...
 	return 1;
 }
 /* openfile([path [, types]]), savefile: the path, "" cancelled; types "Name|ext ext;Name2|ext" */
-static int file(lua_State *L, int save)
+int l_file(lua_State *L, int save, int lua)   /* lua: Lua's (docs/LUA.md 5): nil when cancelled */
 {
 	const char *p = lua_isnoneornil(L, 1) ? NULL : str(L, 1);
 	char types[256], *tp = NULL;
@@ -199,11 +210,11 @@ static int file(lua_State *L, int save)
 	args_end(L, 3);
 	char out[256];
 	int r = check(L, ms_file(C(L), save, p, tp, out, sizeof out));
-	lua_pushstring(L, r ? out : "");
+	if (lua && !r) lua_pushnil(L); else lua_pushstring(L, r ? out : "");
 	return 1;
 }
-static int l_openfile(lua_State *L) { return file(L, 0); }
-static int l_savefile(lua_State *L) { return file(L, 1); }
+static int l_openfile(lua_State *L) { return l_file(L, 0, 0); }
+static int l_savefile(lua_State *L) { return l_file(L, 1, 0); }
 
 /* ---------------------------------------------------------------------------------------------- events */
 static int l_wait(lua_State *L)                  /* wait([ms]): { kind, source, value, x, y }; ms <= 0: no limit */
@@ -247,7 +258,7 @@ static int fill_at(lua_State *L, int i)                /* [colour] [, FILL] from
 	if (num(L, i + 1) != FILL_FLAG) luaL_error(L, "mv: a bad argument");   /* after the colour: FILL only */
 	return 1;
 }
-static int l_cls(lua_State *L)                   /* cls(c [, colour]): white without one */
+int l_cls(lua_State *L)                   /* cls(c [, colour]): white without one */
 {
 	ms_h c = obj(L, 1);
 	uint32_t rgb = colour(L, 2, 0xFFFFFF, 0);
@@ -255,7 +266,7 @@ static int l_cls(lua_State *L)                   /* cls(c [, colour]): white wit
 	check(L, ms_cls(C(L), c, rgb));
 	return 0;
 }
-static int l_pset(lua_State *L)
+int l_pset(lua_State *L)
 {
 	ms_h c = obj(L, 1);
 	int32_t x = num(L, 2), y = num(L, 3);
@@ -264,7 +275,7 @@ static int l_pset(lua_State *L)
 	check(L, ms_pset(C(L), c, x, y, rgb));
 	return 0;
 }
-static int l_line(lua_State *L)
+int l_line(lua_State *L)
 {
 	ms_h c = obj(L, 1);
 	int32_t x1 = num(L, 2), y1 = num(L, 3), x2 = num(L, 4), y2 = num(L, 5);
@@ -273,7 +284,7 @@ static int l_line(lua_State *L)
 	check(L, ms_line(C(L), c, x1, y1, x2, y2, rgb));
 	return 0;
 }
-static int l_box(lua_State *L)                   /* box(c, x, y, w, h [, colour] [, FILL]) */
+int l_box(lua_State *L)                   /* box(c, x, y, w, h [, colour] [, FILL]) */
 {
 	ms_h c = obj(L, 1);
 	int32_t x = num(L, 2), y = num(L, 3), w = num(L, 4), h = num(L, 5);
@@ -283,7 +294,7 @@ static int l_box(lua_State *L)                   /* box(c, x, y, w, h [, colour]
 	check(L, ms_box(C(L), c, x, y, w, h, rgb, f));
 	return 0;
 }
-static int l_circle(lua_State *L)                /* circle(c, x, y, r [, colour] [, FILL]) */
+int l_circle(lua_State *L)                /* circle(c, x, y, r [, colour] [, FILL]) */
 {
 	ms_h c = obj(L, 1);
 	int32_t x = num(L, 2), y = num(L, 3), r = num(L, 4);
@@ -293,7 +304,7 @@ static int l_circle(lua_State *L)                /* circle(c, x, y, r [, colour]
 	check(L, ms_circle(C(L), c, x, y, r, rgb, f));
 	return 0;
 }
-static int l_text(lua_State *L)                  /* text(c, x, y, s [, colour [, size]]) */
+int l_text(lua_State *L)                  /* text(c, x, y, s [, colour [, size]]) */
 {
 	ms_h c = obj(L, 1);
 	int32_t x = num(L, 2), y = num(L, 3);
@@ -304,7 +315,7 @@ static int l_text(lua_State *L)                  /* text(c, x, y, s [, colour [,
 	check(L, ms_draw_text(C(L), c, x, y, t, rgb, px));
 	return 0;
 }
-static int l_image(lua_State *L)                 /* image(c, x, y, path) */
+int l_image(lua_State *L)                 /* image(c, x, y, path) */
 {
 	ms_h c = obj(L, 1);
 	int32_t x = num(L, 2), y = num(L, 3);
@@ -313,7 +324,7 @@ static int l_image(lua_State *L)                 /* image(c, x, y, path) */
 	check(L, ms_image(C(L), c, x, y, p));
 	return 0;
 }
-static int l_saveimage(lua_State *L)
+int l_saveimage(lua_State *L)
 {
 	ms_h c = obj(L, 1);
 	const char *p = str(L, 2);
@@ -326,14 +337,14 @@ static int byte(lua_State *L, int i, int max)
 	lua_Integer v = num(L, i);
 	return v < 0 ? 0 : v > max ? max : (int)v;
 }
-static int l_rgb(lua_State *L)                   /* rgb(r, g, b): 0..255 each (cut) */
+int l_rgb(lua_State *L)                   /* rgb(r, g, b): 0..255 each (cut) */
 {
 	int r = byte(L, 1, 255), g = byte(L, 2, 255), b = byte(L, 3, 255);
 	args_end(L, 4);
 	lua_pushinteger(L, (lua_Integer)(r << 16 | g << 8 | b));
 	return 1;
 }
-static int l_hsv(lua_State *L)                   /* hsv(h, s, v): h 0..360 (round), s, v 0..100 */
+int l_hsv(lua_State *L)                   /* hsv(h, s, v): h 0..360 (round), s, v 0..100 */
 {
 	double h = luaL_checknumber(L, 1), sat = byte(L, 2, 100) / 100.0, val = byte(L, 3, 100) / 100.0;
 	args_end(L, 4);
@@ -355,21 +366,21 @@ static int l_hsv(lua_State *L)                   /* hsv(h, s, v): h 0..360 (roun
 }
 
 /* ---------------------------------------------------------------------------------------------- sound (О10.4) */
-static int l_beep(lua_State *L)                  /* beep(hz, ms): waits */
+int l_beep(lua_State *L)                  /* beep(hz, ms): waits */
 {
 	int32_t hz = num(L, 1), ms = num(L, 2);
 	args_end(L, 3);
 	check(L, ms_beep(C(L), hz, ms));
 	return 0;
 }
-static int l_play(lua_State *L)
+int l_play(lua_State *L)
 {
 	const char *p = str(L, 1);
 	args_end(L, 2);
 	check(L, ms_play(C(L), p));
 	return 0;
 }
-static int l_playstop(lua_State *L) { args_end(L, 1); ms_play_stop(C(L)); return 0; }
+int l_playstop(lua_State *L) { args_end(L, 1); ms_play_stop(C(L)); return 0; }
 
 /* ---------------------------------------------------------------------------------------------- properties */
 static void push_text(lua_State *L, ms_h h)
@@ -389,11 +400,21 @@ static int prop_int(lua_State *L, ms_h h, int p)
 	lua_pushinteger(L, v);
 	return 1;
 }
+static int rows_kind(int k) { return k == MS_LIST || k == MS_TABLE || k == MS_DROP || k == MS_TABS; }
 static int l_index(lua_State *L)
 {
 	ms_h h = obj(L, 1);
 	const char *k = luaL_checkstring(L, 2);
+	int basic = lmv_x(L)->basic, kind = ms_kind_of(C(L), h);
+	if (!basic && lmvl_index(L, h, kind, k)) return 1;   /* О11.3: Lua's methods, handlers, w, h */
 	if (!strcmp(k, "text") || !strcmp(k, "title")) { push_text(L, h); return 1; }
+	if (!strcmp(k, "value") && !basic) {    /* Lua's: a check box true / false, a row from 1 (0 none) */
+		int32_t v;
+		check(L, ms_get(C(L), h, MS_P_VALUE, &v));
+		if (kind == MS_CHECK || kind == MS_RADIO) lua_pushboolean(L, v);
+		else lua_pushinteger(L, rows_kind(kind) ? v + 1 : v);
+		return 1;
+	}
 	if (!strcmp(k, "value")) return prop_int(L, h, MS_P_VALUE);
 	if (!strcmp(k, "count")) return prop_int(L, h, MS_P_COUNT);
 	if (!strcmp(k, "min")) return prop_int(L, h, MS_P_MIN);
@@ -414,6 +435,7 @@ static int l_index(lua_State *L)
 			lua_pushstring(L, s);
 			lua_rawseti(L, -2, i + 1);
 		}
+		if (!basic) return 1;           /* Lua's: from 1 */
 		lua_getfield(L, LUA_REGISTRYINDEX, LMV_SYS);   /* the language's (lmv.h) */
 		lua_getfield(L, -1, "toarray");
 		lua_remove(L, -2);
@@ -429,7 +451,11 @@ static int l_newindex(lua_State *L)
 {
 	ms_h h = obj(L, 1);
 	const char *k = luaL_checkstring(L, 2);
+	int basic = lmv_x(L)->basic;
+	if (!basic && lmvl_newindex(L, h, k)) return 0;   /* О11.3: a handler */
 	if (!strcmp(k, "text") || !strcmp(k, "title")) check(L, ms_set_text(C(L), h, str(L, 3)));
+	else if (!strcmp(k, "value") && !basic && rows_kind(ms_kind_of(C(L), h)))   /* Lua's rows from 1 (0 none) */
+		check(L, ms_set(C(L), h, MS_P_VALUE, num(L, 3) - 1));
 	else if (!strcmp(k, "value")) check(L, ms_set(C(L), h, MS_P_VALUE, lua_type(L, 3) == LUA_TBOOLEAN ? lua_toboolean(L, 3) : num(L, 3)));
 	else if (!strcmp(k, "enabled")) check(L, ms_set(C(L), h, MS_P_ENABLED, truth(L, 3)));
 	else if (!strcmp(k, "visible")) check(L, ms_set(C(L), h, MS_P_VISIBLE, truth(L, 3)));
@@ -481,22 +507,22 @@ static const struct { const char *name; int v; } CONSTS[] = {
 };
 static int ctx_gc(lua_State *L)
 {
-	ms_t **u = lua_touserdata(L, 1);
-	if (*u) ms_delete(*u);
-	*u = NULL;
+	struct lctx *u = lua_touserdata(L, 1);
+	if (u->S) ms_delete(u->S);
+	u->S = NULL;
 	return 0;
 }
 static void push_ctx(lua_State *L)      /* the state's context userdata: made the first time */
 {
 	if (lua_rawgetp(L, LUA_REGISTRYINDEX, &K_CTX) == LUA_TUSERDATA) return;
 	lua_pop(L, 1);
-	ms_t **u = lua_newuserdatauv(L, sizeof *u, 0);
-	*u = NULL;
+	struct lctx *u = lua_newuserdatauv(L, sizeof *u, 0);
+	memset(u, 0, sizeof *u);
 	lua_createtable(L, 0, 1);
 	lua_pushcfunction(L, ctx_gc);
 	lua_setfield(L, -2, "__gc");
 	lua_setmetatable(L, -2);
-	if (!(*u = ms_new())) luaL_error(L, "mv: %s", ms_error(MS_ENOMEM));
+	if (!(u->S = ms_new())) luaL_error(L, "mv: %s", ms_error(MS_ENOMEM));
 	lua_pushvalue(L, -1);
 	lua_rawsetp(L, LUA_REGISTRYINDEX, &K_CTX);
 }
@@ -508,14 +534,34 @@ static int s_errorbox(lua_State *L)
 	lua_pushinteger(L, ms_error_box(C(L), luaL_checkstring(L, 1), luaL_checkstring(L, 2), luaL_checkstring(L, 3)));
 	return 1;
 }
+static int s_basic(lua_State *L)        /* BASIC's table: the calls by position, its constants; its values from now */
+{
+	lmv_x(L)->basic = 1;
+	luaL_newlibtable(L, FN);
+	lua_pushvalue(L, lua_upvalueindex(1));
+	luaL_setfuncs(L, FN, 1);
+	for (unsigned i = 0; i < sizeof KINDS / sizeof KINDS[0]; i++) {
+		lua_pushvalue(L, lua_upvalueindex(1));
+		lua_pushinteger(L, KINDS[i].kind);
+		lua_pushcclosure(L, l_element, 2);
+		lua_setfield(L, -2, KINDS[i].name);
+	}
+	for (unsigned i = 0; i < sizeof CONSTS / sizeof CONSTS[0]; i++) {
+		lua_pushinteger(L, CONSTS[i].v);
+		lua_setfield(L, -2, CONSTS[i].name);
+	}
+	return 1;
+}
 static const luaL_Reg SYS[] = { { "windows", s_windows }, { "sync", l_sync }, { "freeall", s_freeall },
-                                { "errorbox", s_errorbox }, { NULL, NULL } };
+                                { "errorbox", s_errorbox }, { "basic", s_basic }, { NULL, NULL } };
 int luaopen_mv(lua_State *L)
 {
 	push_ctx(L);                            /* [ctx] */
 	luaL_getsubtable(L, LUA_REGISTRYINDEX, LMV_SYS);
 	lua_pushvalue(L, -2);
 	luaL_setfuncs(L, SYS, 1);
+	lua_pop(L, 1);
+	if (lua_rawgetp(L, LUA_REGISTRYINDEX, &K_META) == LUA_TTABLE) goto table;   /* again: the state's handles stay */
 	lua_pop(L, 1);
 	lua_createtable(L, 0, 5);               /* the handles' metatable */
 	lua_pushvalue(L, -2);
@@ -536,19 +582,11 @@ int luaopen_mv(lua_State *L)
 	lua_setfield(L, -2, "__mode");
 	lua_setmetatable(L, -2);
 	lua_rawsetp(L, LUA_REGISTRYINDEX, &K_CACHE);
-	luaL_newlibtable(L, FN);                /* [ctx, mv] */
-	lua_pushvalue(L, -2);
-	luaL_setfuncs(L, FN, 1);
-	for (unsigned i = 0; i < sizeof KINDS / sizeof KINDS[0]; i++) {
-		lua_pushvalue(L, -2);
-		lua_pushinteger(L, KINDS[i].kind);
-		lua_pushcclosure(L, l_element, 2);
-		lua_setfield(L, -2, KINDS[i].name);
-	}
-	for (unsigned i = 0; i < sizeof CONSTS / sizeof CONSTS[0]; i++) {
-		lua_pushinteger(L, CONSTS[i].v);
-		lua_setfield(L, -2, CONSTS[i].name);
-	}
+	lua_pushnil(L);
+table:
+	lua_pop(L, 1);
+	lua_newtable(L);                        /* [ctx, mv]: Lua's (docs/LUA.md, lmvl.c) */
+	lmvl_module(L);
 	lua_remove(L, -2);
 	return 1;
 }

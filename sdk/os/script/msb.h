@@ -75,4 +75,16 @@ void msb_play_stop(msb *M);
 void msb_sync(msb *M);                   /* the windows with new elements drawn now (shown the first time) */
 uint32_t msb_ms(void);                  /* a clock, ms */
 void msb_app_name(const char *name);    /* NULL: the file's again */
+/* О11.3: the system for Lua's module (docs/LUA.md 6, 8, 9); msb_sys.c on Malvina */
+int msb_sleep(msb *M, int32_t ms);      /* 0, -1 Ctrl+C */
+int msb_inkey(msb *M, char *buf, int32_t size);   /* the bytes there (0 none), never waits; the terminal raw from the
+                                         * first call until msb_cooked */
+void msb_cooked(msb *M);                /* the terminal as before msb_inkey (a line read, a command, the end) */
+void msb_termsize(int32_t *cols, int32_t *rows);
+int32_t msb_clip_get(char *buf, int32_t size);  /* the clipboard's text: its length (may be >= size), < 0 none */
+int msb_clip_put(const char *s, int32_t n);     /* 0, < 0 */
+void msb_sound(int kind);               /* a system sound: 0 info, 1 warning, 2 error */
+/* the body of an http(s):// gopher:// URL (malloc'd, *len bytes, a 0 after them; the caller frees it), 0; < 0 and why
+ * (English): MS_EBREAK (Ctrl+C), others */
+int msb_fetch(msb *M, const char *url, char **body, int32_t *len, const char **why);
 #endif

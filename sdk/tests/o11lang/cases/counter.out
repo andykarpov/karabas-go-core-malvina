@@ -1,0 +1,24 @@
+ui: window 1 «Счётчик» 320x236 resize
+ui: name «Счётчик»
+ui: 1.1 kind 1 at 16,16 288x0 flags 0 «Нажато: 0» value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.2 kind 3 at 16,44 200x0 flags 0 hint «твоё имя» value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.3 kind 4 at 224,46 80x0 flags 0 «громко» value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.4 kind 6 at 16,76 288x92 flags 0xc value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.5 kind 16 at 16,176 120x44 flags 0x2 value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.6 kind 2 at 144,188 76x0 flags 0x23 «Нажми» value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.7 kind 2 at 228,188 76x0 flags 0x43 «Выход» value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.5 picture 120x44: sum 54a25845
+ui: 1.1 text «Нажато: 1»
+ui: 1.4 rows 1: кто-то нажал(а) 1
+ui: 1.5 picture 120x44: sum c789dd45
+ui: 1.1 text «Нажато: 2»
+ui: 1.4 rows 2: кто-то нажал(а) 1 | кто-то нажал(а) 2
+ui: 1.5 picture 120x44: sum c0dc7ec5
+ui: 1.1 text «Нажато: 3»
+ui: 1.4 rows 3: кто-то нажал(а) 1 | кто-то нажал(а) 2 | кто-то нажал(а) 3
+ui: beep 880 Hz 50 ms
+ui: 1.5 picture 120x44: sum f0e615c5
+ui: alert over 1 «Строка» «кто-то нажал(а) 2» [OK]
+ui: window 1 closed
+ui: name: the file's
+exit 0

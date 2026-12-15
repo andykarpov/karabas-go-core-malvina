@@ -43,7 +43,7 @@ static int b_wait(lua_State *L)         /* WAIT EVENT e: mv's event, its key als
 
 void bas_ui_open(lua_State *L)          /* R on the top */
 {
-	luaL_requiref(L, "mv", luaopen_mv, 0);
+	lmv_basic(L);
 	for (unsigned i = 0; i < sizeof NAMES / sizeof NAMES[0]; i++) {
 		lua_getfield(L, -1, NAMES[i][0]);
 		lua_setfield(L, -3, NAMES[i][1]);

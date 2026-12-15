@@ -56,6 +56,7 @@ msb *msb_new(void)
 void msb_free(msb *M)
 {
 	if (!M) return;
+	msb_cooked(M);
 	msb_snd_free(M);
 	for (int k = 0; k < MS_WINDOWS; k++) if (M->wins[k].w) msb_close(&M->wins[k]);
 	for (int i = 0; i < 25; i++) if (M->fonts[i]) mv_font_close(M->fonts[i]);

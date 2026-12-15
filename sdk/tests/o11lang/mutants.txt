@@ -1,0 +1,46 @@
+# О11.3 o11lang: file (os/script/), sed expression, what it breaks; each must make a case fail
+lmvl.c	s/\tif (tab_kind(kind) \&\& it.value) it.value--;/\t;/	a drop's value in a descriptor not from 1
+lmvl.c	s/if (field_num(L, 2, FLAGS\[i\].name, 0)) it.flags |= FLAGS\[i\].flag;/if (field_num(L, 2, FLAGS[i].name, 0) \&\& i) it.flags |= FLAGS[i].flag;/	the field right ignored
+lmvl.c	s/if (!ok) luaL_error(L, "mv: no field %s"/if (0) luaL_error(L, "mv: no field %s"/	a misspelt field ignored
+lmvl.c	s/\t\tif (field_num(L, 2, FLAGS\[i\].name, 0))/\t\tif (field_num(L, 2, FLAGS[i].name, 1))/	the flags set when absent
+lmvl.c	s/if (page) ms_page(S_, tabs, 0);/;/	page sticks to the next elements
+lmvl.c	s/lmv_check(L, ms_column(S_, t, s, w, lua_toboolean(L, 4) ? MS_RIGHT : 0));/lmv_check(L, ms_column(S_, t, s, w, 0));/	column right ignored
+lmvl.c	s/int keep = e->kind == MS_CLOSED \&\& lua_type(L, -1) == LUA_TBOOLEAN \&\& !lua_toboolean(L, -1);/int keep = 0;/	on_close returning false closes
+lmvl.c	s/\tif (e->kind == MS_CLOSED \&\& ms_kind_of(S_, e->source) == MS_WINDOW) {/\tif (0) {/	a close without a handler keeps the window
+lmvl.c	s/\t\telse lua_pushinteger(L, tab_kind(kind) ? e->value + 1 : e->value);/\t\telse lua_pushinteger(L, e->value);/	on_change of a list from 0
+lmvl.c	s/if (kind == MS_CHECK || kind == MS_RADIO) lua_pushboolean(L, e->value);/if (0) lua_pushboolean(L, e->value);/	on_change of a check box a number
+lmvl.c	s/case MS_SORTED: lua_pushinteger(L, (e->value \& 0xFF) + 1); lua_pushboolean(L, e->value \& 0x100)/case MS_SORTED: lua_pushinteger(L, e->value + 1); lua_pushboolean(L, 0)/	on_sort: the column with the bit, never down
+lmvl.c	s/case MS_CONTEXT: lua_pushinteger(L, e->value + 1);/case MS_CONTEXT: lua_pushinteger(L, e->value);/	on_context row from 0
+lmvl.c	s/\t\tif (kind == MS_FIELD) {/\t\tif (0) {/	a field's on_edit gets a number
+lmvl.c	s/\tcase MS_DRAGGED: return "on_drag";/\tcase MS_DRAGGED: return "on_press";/	on_drag calls on_press
+lmvl.c	s/if ((int32_t)(nd - now) <= 0) nd = now + (uint32_t)every;/;/	a late timer bursts
+lmvl.c	s/uint32_t nd = (uint32_t)lua_tointeger(L, -1) + (uint32_t)every;/uint32_t nd = now + (uint32_t)every + 1;/	every drifts
+lmvl.c	s/if (ms >= 0 \&\& (int32_t)(end - now_ms(L)) <= 0) return 1;/if (0) return 1;/	wait(ms) waits past its time with a timer
+lmvl.c	s/\t\t\tif (t < 0) return 2;/\t\t\tif (w < 0) return 2;/	wait(ms) without windows and timers sleeps
+lmvl.c	s/\twhile (!x->quit \&\& ms_windows(S_)) {/\twhile (ms_windows(S_)) {/	mv.quit ignored
+lmvl.c	s/k1 = "x"; k2 = "y"; k3 = "value"; break;/break;/	wait: a mouse event's x, y as value, x
+lmvl.c	s/case MS_MENU: lua_pushstring(L, e->text); lua_pushinteger(L, e->item);/case MS_MENU: lua_pushstring(L, e->text); lua_pushinteger(L, e->value);/	on_menu: the number over all menus
+lmvl.c	s/msb_cooked(ms_machine(S_));/;/	io.read leaves the terminal raw
+lmvl.c	s/lua_pushlstring(L, b, (size_t)(n > 0 ? n : 0));/lua_pushlstring(L, b, (size_t)(n > 1 ? 1 : 0));/	inkey: one byte keys lost
+lmvl.c	s/if (n < 0) { lua_pushnil(L); return 1; }/if (n < 0) { lua_pushliteral(L, ""); return 1; }/	an empty clipboard as ""
+lmvl.c	s/if (r < 0) { lua_pushnil(L); lua_pushstring(L, why); return 2; }/if (r < 0) { lua_pushnil(L); return 1; }/	fetch: no reason
+lmvl.c	s/if (r == MS_EBREAK) return lmv_fail(L, r);/;/	fetch: Ctrl+C as a failure
+lmvl.c	s/lua_pushinteger(L, (lua_Integer)(uint32_t)(now_ms(L) - t0));/lua_pushinteger(L, (lua_Integer)now_ms(L));/	ticks not from the start
+lmvl.c	s/if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;/;/	dir lists . and ..
+lmvl.c	s/lua_pushboolean(L, S_ISDIR(s.st_mode));/lua_pushboolean(L, 0);/	stat: dir never
+lmvl.c	s/static int l_openfile(lua_State \*L) { return l_file(L, 0, 1); }/static int l_openfile(lua_State *L) { return l_file(L, 0, 0); }/	openfile cancelled: "" not nil
+lmvl.c	s/msb_sound(luaL_checkoption(L, 1, "info", kinds));/msb_sound(0);/	sound: the kind lost
+lmv.c	s/if (kind == MS_CHECK || kind == MS_RADIO) lua_pushboolean(L, v);/if (0) lua_pushboolean(L, v);/	Lua: a check box's value a number
+lmv.c	s/else lua_pushinteger(L, rows_kind(kind) ? v + 1 : v);/else lua_pushinteger(L, v);/	Lua: a list's value from 0
+lmv.c	s/\t\tcheck(L, ms_set(C(L), h, MS_P_VALUE, num(L, 3) - 1));/\t\tcheck(L, ms_set(C(L), h, MS_P_VALUE, num(L, 3)));/	Lua: a list's value set from 0
+lmv.c	s/if (!basic \&\& lmvl_index(L, h, kind, k)) return 1;/if (0) return 1;/	Lua: no methods
+mvscript.c	s/\t\tif (prop == MS_P_W) \*v = o->w0 + ((o->flags \& MS_WIDE) ? w->cw - w->bw : 0);/\t\tif (prop == MS_P_W) *v = o->w0;/	a wide element's w not grown
+mvscript.c	s/\t\tS->W\[S->O\[s\].id\].ch = b->y;/\t\t;/	the window's h not kept on a resize
+mvscript.c	s/for (int i = b->id - 1; i >= 0 \&\& w->menu\[i\].level; i--) e->item++;/e->item = b->id;/	the menu item's number over the menus
+mvscript.c	s/\treturn ms > 0 \&\& msb_sleep(S->M, ms) < 0 ? MS_EBREAK : 0;/\treturn 0;/	sleep does not sleep
+lmvl.c	s/if (lua_rawgetp(L, LUA_REGISTRYINDEX, \&K_HAND) == LUA_TTABLE) { lua_pop(L, 1); return; }/lua_rawgetp(L, LUA_REGISTRYINDEX, \&K_HAND);/	a second require forgets the handlers
+lmv.c	s/if (lua_rawgetp(L, LUA_REGISTRYINDEX, \&K_META) == LUA_TTABLE) goto table;/lua_rawgetp(L, LUA_REGISTRYINDEX, \&K_META);/	a second require: the old handles not known
+lmvl.c	s/if (kind != MS_CANVAS) return 0;/;/	a button's on_press gets a canvas's x, y
+lmvl.c	s/\tlua_setfield(L, 1, "f");/\tlua_pop(L, 1);/	t:stop() stops nothing
+lmvl.c	s/\t\t\tlua_setfield(L, -3, "f");/\t\t\tlua_pop(L, 1);/	mv.after repeats
+lmvl.c	s/\tif (tab_kind(kind) \&\& it.value) it.value--;/\tif (tab_kind(kind)) it.value--;/	a drop without value: -1

@@ -48,7 +48,7 @@ static struct el *el(msb_win *w, int32_t id) { return id >= 1 && id <= w->ne ? &
 
 struct msb { int unused; };
 static msb one;
-msb *msb_new(void) { return &one; }
+msb *msb_new(void) { if (getenv("MV_CLOCK")) now = (uint32_t)atol(getenv("MV_CLOCK")); return &one; }   /* О11.3: the clock from there */
 void msb_free(msb *M) { (void)M; }
 msb_win *msb_open(msb *M, const char *title, int32_t w, int32_t h, int resize)
 {
@@ -332,3 +332,51 @@ int msb_wait(msb *M, struct msb_ev *e, int32_t ms, msb_win *modal)
 void msb_sync(msb *M) { (void)M; pictures(); }
 uint32_t msb_ms(void) { return now; }
 void msb_app_name(const char *name) { if (name) say("name «%s»", name); else say("name: the file's"); }
+
+/* О11.3: the system for Lua's module. sleep: the clock goes on; inkey: the keys of $MV_KEYS, one a call ("^[" Esc),
+ * then none; the clipboard in memory; fetch: http://fake/X gives "fetched X", http://break Ctrl+C, others fail */
+int msb_sleep(msb *M, int32_t ms) { (void)M; say("sleep %d ms", (int)ms); now += (uint32_t)ms; return 0; }
+static int raw, keys_at;
+int msb_inkey(msb *M, char *buf, int32_t size)
+{
+	(void)M;
+	if (!raw) { raw = 1; say("tty raw"); }
+	const char *k = getenv("MV_KEYS");
+	if (!k || !k[keys_at] || size < 1) return 0;
+	if (k[keys_at] == '^' && k[keys_at + 1] == '[') { keys_at += 2; buf[0] = 27; return 1; }
+	buf[0] = k[keys_at++];
+	return 1;
+}
+void msb_cooked(msb *M) { (void)M; if (raw) say("tty cooked"); raw = 0; }
+void msb_termsize(int32_t *cols, int32_t *rows) { *cols = 80; *rows = 25; }
+static char clip[256];
+static int clip_has;
+int32_t msb_clip_get(char *buf, int32_t size)
+{
+	if (!clip_has) return -2;
+	snprintf(buf, (size_t)size, "%s", clip);
+	return (int32_t)strlen(clip);
+}
+int msb_clip_put(const char *s, int32_t n)
+{
+	say("clipboard «%.*s»", (int)n, s);
+	snprintf(clip, sizeof clip, "%.*s", (int)n, s);
+	clip_has = 1;
+	return 0;
+}
+void msb_sound(int kind) { say("sound %d", kind); }
+int msb_fetch(msb *M, const char *url, char **body, int32_t *len, const char **why)
+{
+	(void)M;
+	say("fetch «%s»", url);
+	*body = 0;
+	*len = 0;
+	if (!strcmp(url, "http://break")) return MS_EBREAK;
+	if (strncmp(url, "http://fake/", 12)) { *why = "no connection"; return MS_EFILE; }
+	char *b = malloc(strlen(url) + 16);
+	if (!b) { *why = "out of memory"; return MS_ENOMEM; }
+	sprintf(b, "fetched %s", url + 12);
+	*body = b;
+	*len = (int32_t)strlen(b);
+	return 0;
+}

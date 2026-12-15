@@ -41,6 +41,9 @@ local ok = win:button{ x = 144, y = 188, w = 76, text = "Нажми", default = 
 - `value`, `min`, `max` — у `number`, `slider`, `progress` (у `progress` — `max`), `check`, `radio`;
 - `page = n` — элемент на n-й странице вкладок окна (без него — на всех).
 
+Поле с опечаткой (`colour =` вместо цвета в описании, `tittle =`) — ошибка «mv: no field …», не молчание; так же
+чтение неизвестного свойства — «mv: no property …». `value` у `list`, `drop`, `tabs` в описании — тоже с 1.
+
 | метод | вид |
 |---|---|
 | `label` | надпись |
@@ -104,8 +107,12 @@ until e.kind == "closed"
 ```
 
 `e.kind` — `"pressed"`, `"changed"`, `"edited"`, `"entered"`, `"sorted"`, `"context"`, `"menu"`, `"key"`,
-`"resized"`, `"closed"`, `"timeout"`, `"dragged"`, `"released"`; `e.source` — элемент или окно; `e.value`, `e.x`,
-`e.y`, `e.text` — как у обработчиков. `mv.wait` без окон и таймеров — ошибка «mv: the program has no windows».
+`"resized"`, `"closed"`, `"timeout"`, `"dragged"`, `"released"`; `e.source` — элемент или окно; значения — как у
+обработчиков, по полям: `value` (`changed`, у `list` / `table` — и `entered`), `text` (`edited` / `entered` поля),
+`value, x, y` (`context`), `value, down` (`sorted`), `text, value` (`menu`: пункт и номер; `key`: клавиша и
+`mods`), `x, y, value` (мышь на холсте, `value` — кнопка), `x, y` (`resized`). `mv.wait` без окон и таймеров —
+ошибка «mv: this program has no windows» (и с `мс`); `mv.quit()` из таймера внутри `mv.wait` — `wait` вернёт `nil`.
+`closed` в цикле окно не закрывает — решает программа (`win:close()`).
 
 ## 4. Рисование (холст)
 

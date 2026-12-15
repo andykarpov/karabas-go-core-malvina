@@ -74,7 +74,8 @@ typedef int32_t ms_h;                   /* a handle: generation << MS_SLOT_BITS 
 #define MS_EFILE    (-9)                /* a picture or a sound not read / written */
 
 /* the properties (ms_get / ms_set) */
-enum { MS_P_VALUE, MS_P_MIN, MS_P_MAX, MS_P_ENABLED, MS_P_VISIBLE, MS_P_COUNT };
+enum { MS_P_VALUE, MS_P_MIN, MS_P_MAX, MS_P_ENABLED, MS_P_VISIBLE, MS_P_COUNT, MS_P_W, MS_P_H };   /* О11.3: W, H the size
+                                         * now (a window: its content; an element: as added, grown by WIDE / TALL) */
 
 typedef struct ms ms_t;                 /* a program's windows, elements, pending events, its machine (msb.h) */
 ms_t *ms_new(void);                     /* NULL: no memory */
@@ -93,6 +94,7 @@ struct ms_event {
 	ms_h source;                    /* the element or the window (0: MS_TIMEOUT) */
 	int32_t value, x, y;
 	char text[64];                  /* MS_MENU: the item's text; MS_KEY: the key */
+	int32_t item;                   /* О11.3 MS_MENU: the item's number in its menu (1.., as in ms_menu's list) */
 };
 
 ms_h ms_window(ms_t *S, const char *title, int32_t w, int32_t h, uint32_t flags);   /* or MS_E */
@@ -137,4 +139,8 @@ void ms_sync(ms_t *S);                     /* what changed shown now (the pump d
 int ms_kind_of(ms_t *S, ms_h h);                 /* MS_WINDOW .. or MS_EHANDLE */
 void ms_free_all(ms_t *S);                 /* every window closed; the program's name its file's again */
 const char *ms_error(int e);            /* English, for the languages to translate */
+/* О11.3 */
+uint32_t ms_ticks(ms_t *S);             /* ms, a clock */
+int ms_sleep(ms_t *S, int32_t ms);      /* what changed shown, then ms; 0, MS_EBREAK */
+struct msb *ms_machine(ms_t *S);        /* its machine (msb.h): the calls of the system for a language's module */
 #endif

@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -1081,7 +1081,7 @@ O10 := $(ROOT)/build/o10basic
 O10S := tests/o10basic
 BASAPP := apps/basic
 BASOBJ := $(addprefix $(O10)/,lex.o tr.o rt.o repl.o sys_mv.o main.o luabreak.o basui.o)
-MVSCRIPT_H := os/script/mvscript.h os/script/msb.h os/script/lmv.h os/script/msb_mv.h os/script/mmod.h
+MVSCRIPT_H := os/script/mvscript.h os/script/msb.h os/script/lmv.h os/script/lmv_int.h os/script/msb_mv.h os/script/mmod.h
 $(O10)/%.o: $(BASAPP)/%.c $(BASAPP)/basic.h $(MVSCRIPT_H) $(KB)/lua/luaconf.h $(KB)/dos.h $(KB)/exec.h $(KB)/locale.h os/include/l10n.h
 	@mkdir -p $(O10)
 	$(CC) $(OSCFLAGS) -Wno-sign-compare -Ios/include -I$(KB) -I$(KB)/lua -I$(BASAPP) -Ios/lua -Ios/script -c -o $@ $<
@@ -1089,13 +1089,14 @@ $(O10)/sys_mv.o: os/lua/luabreak.h
 # О10.3 os/script: mvscript (windows for scripts), its machine, the Lua module mv; О11.2: the library script (id 16,
 # pack script.lib, OS-API 86): its one slot luaopen_mv; no writable data (the state is the process's)
 O11 := $(ROOT)/build/o11lua
-SCRIPTOBJ := $(addprefix $(O11)/,mvscript.o lmv.o msb_mv.o msb_snd.o mmod.o)
-SCRIPTIMP := $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(O5L)/tab/lua_imports.ld
-SCRIPTIMPS := --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(O5L)/tab/lua.imp
+SCRIPTOBJ := $(addprefix $(O11)/,mvscript.o lmv.o lmvl.o msb_mv.o msb_sys.o msb_snd.o mmod.o)
+SCRIPTIMP := $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/net_imports.ld $(O5L)/tab/lua_imports.ld
+SCRIPTIMPS := --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/net.imp --imp $(O5L)/tab/lua.imp
 $(O11)/%.o: os/script/%.c $(MVSCRIPT_H) $(KB)/lua/luaconf.h $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h
 	@mkdir -p $(O11)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(KB)/lua -Ios/script -c -o $@ $<
 $(O11)/msb_snd.o: $(KB)/snd.h $(KB)/dos.h
+$(O11)/msb_sys.o: $(KB)/snd.h $(KB)/dos.h $(KB)/net.h
 # О10.4 PLAY; О11.2: micromod with its state in struct mm (os/script/mmod.c, tools/mkmmod.py)
 $(O11)/mmod.o: os/script/mmod.c os/script/mmod.h
 	@mkdir -p $(O11)
@@ -1194,6 +1195,10 @@ o10ui: $(O10)/o10ui.mvx $(O10)/basic.mvx $(O4)/font.img $(EMU) os/wm/wm.c $(O10U
 o10lang:
 	@tests/o10lang/run.sh $(ROOT)/build/o10lang
 .PHONY: o10lang
+# О11.3 o11lang: Lua's module mv on the PC (os/script over o10lang's fake machine), its mutants
+o11lang:
+	@tests/o11lang/run.sh $(ROOT)/build/o11lang
+.PHONY: o11lang
 # О5.6: the commands (apps/cmd), a file each (the name in its header: ps shows it); o5cmdhost: those of them
 # that are plain POSIX on the PC, their mutants; o5cmd: all in the emulator
 $(O5C)/cmd.o $(O5C)/tree.o: $(O5C)/%.o: $(CMDAPP)/%.c $(CMDAPP)/cmd.h $(CMDAPP)/tree.h $(KB)/dos.h $(KB)/exec.h
