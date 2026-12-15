@@ -29,7 +29,7 @@ passes() {   # $1 = Audius.mvx, $2 = mode
 	echo "$m" > "$T/mode.txt"
 	mcopy -i "$T/disk.img" "$T/mode.txt" ::
 	mcopy -i "$T/disk.img" "$1" ::Programs/Audius.mvx
-	rm -f -- "$T"/*_000.png "$O4/n33_check_$m.txt"
+	rm -f -- "$T"/*_[0-9][0-9][0-9].png "$O4/n33_check_$m.txt"
 	(cd "$T" && timeout "${N33_TIMEOUT:-300}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 40000 --quiet --debug-fifo 8 \
 		$z --zifi-log "$O4/n33_zifi_$m.log" > "$o" 2>&1) || true
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|CRASH\|  WRONG$' "$o" && grep -qx 'N33AUDIUS END 0 WRONG' "$o" \
@@ -42,6 +42,7 @@ for m in main nonet none; do
 		echo "n33audius: FAILED ($m; frames: $O4/n33_fail)"; exit 1; }
 	echo "n33audius: $m: $(grep -c ' ok$' "$O4/n33_out_$m.txt") checks ok ($((SECONDS - s)) s); $(sed 's/^n33check: //' "$O4/n33_check_$m.txt")"
 	for f in "$T"/*_000.png; do [ -f "$f" ] && cp "$f" "$O4/n33_$(basename "$f" _000.png).png"; done
+	[ -f "$T/fl_008.png" ] && cp "$T/fl_008.png" "$O4/n33_f2.png" && rm -f -- "$O4/n33_fl.png"
 done
 cp "$T/srv.log" "$O4/n33_srv.log"
 # the week asked again while the month's was in flight came after the search (asked later, shown first): jl[] per list
@@ -63,8 +64,9 @@ mutant "the grid's genre not marked"        's/if (k == gsel) rect(xx + 1, yy, g
 mutant "no «20 more» in the head"           's/if (v->more && v == &V\[V_TOP\])/if (0)/'
 mutant "the full screen not seen"           's/full = (uint32_t)e.w == si.w && (uint32_t)e.h == si.h;/full = 0;/'
 mutant "the parts not copied to the window" 's/for (int k = 0; k < nrec; k++) mv_copy/for (int k = 0; k < 0; k++) mv_copy/'
-mutant "«Повторить» not on"                 's/if (e_retry && v && v->err && !v->loading) mv_ui_enable(u, e_retry, 1);//' nonet
+mutant "«Повторить» not on"                 's/cv \&\& cv->err \&\& !cv->loading ? 0 : MV_UI_HIDDEN/MV_UI_HIDDEN/' nonet
 mutant "« » not on when their list comes"    's/^\tnav_buttons(0);$//'
 mutant "one list's ask drops another's"     's/jl\[vi\].on = 1; jl\[vi\].gen = v->gen;/memset(jl, 0, sizeof jl); jl[vi].on = 1; jl[vi].gen = v->gen;/'
+mutant "the parts not ui's own places"      's/add(\&id, MV_UI_OWN, 0,/if (0) add(\&id, MV_UI_OWN, 0,/'
 mutant "a playing track's button a play"    's/pstate == P_PLAY \&\& !paused ? MV_UI_MARK_PAUSE/0 ? MV_UI_MARK_PAUSE/'
 [ -n "$MUT_SAID" ] || echo "n33audius: $n mutants caught"

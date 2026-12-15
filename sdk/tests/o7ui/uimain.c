@@ -111,7 +111,7 @@ static int32_t prog(void *arg)
 			break;
 		}
 		case C_BADKIND: {
-			struct mv_ui_item it = { sizeof it, MV_UI_SLIDER + 1, 0, 0, 0, 50, 0, 0, 0, 0, "", 0, 0, 5, 0, 0 };
+			struct mv_ui_item it = { sizeof it, MV_UI_OWN + 1, 0, 0, 0, 50, 0, 0, 0, 0, "", 0, 0, 5, 0, 0 };
 			P.res = mv_ui_add(P.u, &it);
 			break;
 		}
@@ -176,7 +176,7 @@ int32_t k_init_task(void *arg)
 	shot("u1");                                     /* as added: the knobs at 310 / 1000, 192 / 256, 75 / 100, 50 off */
 	check("a slider over max at the start: max", cmd(C_GET, S_OFF, 0), 50);
 	check("a slider: min not below max refused", cmd(C_BADMIN, 0, 0), MV_EINVAL);
-	check("a kind after the slider refused", cmd(C_BADKIND, 0, 0), MV_EINVAL);
+	check("a kind after MV_UI_OWN (OS-API 82) refused", cmd(C_BADKIND, 0, 0), MV_EINVAL);
 	check("mv_ui_set below min: min", (cmd(C_SET, S_VOL, -7), cmd(C_GET, S_VOL, 0)), 0);
 	check("mv_ui_set over max: max", (cmd(C_SET, S_VOL, 999), cmd(C_GET, S_VOL, 0)), 256);
 	cmd(C_SET, S_VOL, 192);

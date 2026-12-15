@@ -26,6 +26,8 @@ typedef struct mv_ui mv_ui_t;
 #define MV_UI_PROGRESS  14              /* OS-API 61: a progress bar: value of max */
 #define MV_UI_SLIDER    15              /* OS-API 63: value min..max; w > h: horizontal, else vertical (min at the bottom);
                                          * the knob dragged or the groove clicked, the wheel and arrows ±1/20, Home / End */
+#define MV_UI_OWN       16              /* OS-API 82: the program's own place: ui never draws it, no focus, no input (its
+                                         * events the program's); mv_ui_draw keeps what the window has there, the elements over it */
 
 #define MV_UI_MARK_UP    1              /* OS-API 61 (л): a button's value: a triangle in it, before its text */
 #define MV_UI_MARK_DOWN  2

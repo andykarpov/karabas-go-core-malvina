@@ -386,12 +386,13 @@ static void rtext(mv_font_t *f, int32_t xr, int32_t y, const char *t, mv_color_t
 /* an area drawn off the screen: begin, draw in the window's coordinates, end (one copy) */
 static mv_surface_t *off_s;
 static int32_t off_w, off_h;
-/* redraw: the program's parts drawn first into whole (the window's size), ui's page then, the parts copied over it
- * at once (else ui's blank page showed till they were drawn again) */
+/* redraw: the program's parts drawn first into whole (the window's size), copied to the window, ui's page then with
+ * them as its own places (OS-API 82: kept as they are, ui's elements over them) */
 static mv_surface_t *whole;
 static int32_t whole_w, whole_h;
 static int to_whole, nrec;
-static mv_rect_t recs[24];
+static mv_rect_t recs[24], own_r[24];   /* the parts drawn; as ui's own places (OS-API 82) */
+static int nown = -1;
 static int begin(int32_t x, int32_t y, int32_t ww, int32_t hh)
 {
 	if (ww <= 0 || hh <= 0) return 0;
@@ -829,8 +830,8 @@ static void draw_bar(void)              /* the bar's own parts (ui's elements ar
 
 /* ---------------------------------------------------------------- the whole window */
 static int has_back(void) { return artist_on || (tab == T_GENRES && in_genre); }
-/* the window drawn again, its ui built anew first (build) or not: the program's parts are drawn off the screen
- * before, copied at once after ui's page (ui_build's mv_ui_items of the tabs draws it: no second mv_ui_draw) */
+/* the window drawn again, its ui built anew (build) or not: the program's parts drawn off the screen and copied
+ * first, then ui's page (ui_build's mv_ui_items of the tabs draws it: no second mv_ui_draw) */
 static void paint(int build)
 {
 	mv_surface_t *ws = mv_win_surface(w);
@@ -843,9 +844,11 @@ static void paint(int build)
 		to_whole = 1; nrec = 0;
 		draw_head(); draw_list(); draw_bar();
 		to_whole = 0;
-		if (build) ui_build();
-		else mv_ui_draw(u);
+		/* the parts first, then ui's page (one copy, the parts kept as own places, OS-API 82): the window never
+		 * blank; parts not as ui was built for: built again */
 		for (int k = 0; k < nrec; k++) mv_copy(ws, recs[k].x, recs[k].y, whole, &recs[k]);
+		if (build || nrec != nown || memcmp(recs, own_r, (size_t)nrec * sizeof recs[0])) ui_build();
+		else mv_ui_draw(u);
 		if (e_scroll) { struct view *cv = cur(); mv_ui_set(u, e_scroll, cv ? cv->top : 0); }
 		if (e_pos && !seek_pending && dur_ms()) mv_ui_set(u, e_pos, (int32_t)((uint64_t)pos_ms() * 1000 / dur_ms()));
 	} else {                                /* no video memory for it: as drawn */
@@ -853,9 +856,7 @@ static void paint(int build)
 		mv_ui_draw(u);
 		draw_head(); draw_list(); draw_bar();
 	}
-	struct view *v = cur();
-	if (e_retry && v && v->err && !v->loading) mv_ui_enable(u, e_retry, 1);   /* over the box (G) */
-	mv_win_update(w, 0);
+	mv_win_update(w, 0);                    /* «Повторить» over the box (G): ui's, over the own place */
 }
 static void redraw(void) { paint(0); }
 static void rebuild(void) { paint(1); }
@@ -879,6 +880,12 @@ static void ui_build(void)
 	e_tabs = e_period = e_field = e_find = e_back = e_scroll = e_retry = 0;
 	e_prev = e_rew = e_play = e_ff = e_next = e_vol = e_pos = e_prog = 0;
 	if (!(u = mv_ui_new(w))) return;
+	for (int k = 0; k < nrec; k++) {        /* OS-API 82: the parts just drawn are the program's: ui keeps them */
+		int32_t id;
+		add(&id, MV_UI_OWN, 0, recs[k].x, recs[k].y, recs[k].w, recs[k].h, "", 0, 0, 0, 0);
+	}
+	nown = nrec;
+	memcpy(own_r, recs, sizeof recs);
 	add(&e_tabs, MV_UI_TABS, 0, 10, 8, W - 20, 0, "", 0, tab, 0, 0);
 	if (!artist_on && (tab == T_TOP || (tab == T_GENRES && in_genre))) {
 		add(&e_period, MV_UI_DROP, 0, W - 10 - 150, 6, 150, 0, "", 0, period, 0, 0);

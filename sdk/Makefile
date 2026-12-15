@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n15net n16cmd n16irc o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own n15net n16cmd n16irc o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd
 CHECK_J ?= 1
 check: all $(EMU)
@@ -1710,6 +1710,19 @@ o7ui: $(O4)/o7ui.mvx $(O4)/font.img $(EMU) $(O7US)/o7uicheck.py $(O4US)/uicheck.
 	@$(O7US)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/o7uimain.o $(O4)/o7uiblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o7ui
+
+# Н3.4 n34own: OS-API 82, the program's own place in ui (MV_UI_OWN; tests/n34own)
+N34OS   := tests/n34own
+$(O4)/n34own.mvx: $(N34OS)/ownmain.c tests/o3fs/blobs.S $(O4)/uipack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/n34ownmain.o $(N34OS)/ownmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O4)/uipack.pak"' -c -o $(O4)/n34ownblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/n34own.elf $(KOBJ) $(O4)/n34ownmain.o $(O4)/n34ownblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/n34own.elf $@ --cross $(CROSS) >/dev/null
+n34own: $(O4)/n34own.mvx $(O4)/font.img $(EMU) $(N34OS)/run.sh
+	@$(N34OS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/n34ownmain.o $(O4)/n34ownblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: n34own
 
 # О7.4 o7mod: micromod on the 68000 (tests/o7mod)
 O7DS    := tests/o7mod

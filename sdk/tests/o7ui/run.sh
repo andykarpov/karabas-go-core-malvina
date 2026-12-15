@@ -50,7 +50,7 @@ mutant "« » as play, pause (OS-API 81)"       ui/ui.c 's/M_TR2 + 16 \* (int)(e
 mutant "a value of 14 gets a sign"            ui/ui.c 's/e->value <= MV_UI_MARK_FF,/e->value <= MV_UI_MARK_FF + 1,/'
 mutant "a sign: grey, not the text's colour"  ui/ui.c 's/off ? UI_OFF : tr ? (mv_color_t)tc : UI_ARROW);/off ? UI_OFF : UI_ARROW);/'
 mutant "the signs not loaded"                 ui/ui.c 's/for (int k = 0; k < 7; k++) mv_put(u->marks, 0, M_TR/for (int k = 0; k < 0; k++) mv_put(u->marks, 0, M_TR/'
-mutant "SLIDER refused by mv_ui_add"          ui/ui.c 's/it->kind > MV_UI_SLIDER) return MV_EINVAL;/it->kind > MV_UI_PROGRESS) return MV_EINVAL;/'
+mutant "SLIDER refused by mv_ui_add"          ui/ui.c 's/it->kind > MV_UI_OWN) return MV_EINVAL;/it->kind > MV_UI_PROGRESS) return MV_EINVAL;/'
 mutant "SLIDER: min = max accepted"           ui/ui.c 's/if (it->kind == MV_UI_SLIDER \&\& min >= it->max) return MV_EINVAL;/(void)0;/'
 mutant "SLIDER: not clamped at the start"     ui/ui.c 's/e->value = it->value < min ? min : it->value > it->max ? it->max : it->value; }/e->value = it->value; }/'
 mutant "SLIDER: mv_ui_set not clamped"        ui/ui.c 's/if (e->kind == MV_UI_SLIDER) return v < e->min ? e->min : v > e->max ? e->max : v;/(void)0;/'
