@@ -497,6 +497,7 @@ static int r_inp(lua_State *L)
 	const char *prompt = lua_tostring(L, 1);
 	int semi = lua_toboolean(L, 2);
 	const char *kinds = luaL_checkstring(L, 3);
+	bsys_cooked();                          /* after INKEY$: the line with its echo */
 	for (;;) {
 		if (prompt) out(L, stdout, prompt, strlen(prompt));
 		if (semi || !prompt) out(L, stdout, "? ", 2);
@@ -519,6 +520,7 @@ static int r_inp(lua_State *L)
 static int r_linp(lua_State *L)
 {
 	const char *prompt = lua_tostring(L, 1);
+	bsys_cooked();
 	if (prompt) { out(L, stdout, prompt, strlen(prompt)); fflush(stdout); }
 	if (!read_line(L, stdin)) return fail(L, 62, "%s", T(18, "the input has ended"));
 	st(L)->col = 0;

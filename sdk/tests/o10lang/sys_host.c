@@ -19,6 +19,7 @@ uint32_t bsys_ticks(void)
 }
 int bsys_sleep(uint32_t ms) { usleep(ms * 1000); return 0; }
 int bsys_inkey(char *buf, int size) { (void)buf; (void)size; return 0; }
+void bsys_cooked(void) {}
 void bsys_term_size(int *w, int *h) { *w = 80; *h = 25; }
 int bsys_shell(const char *cmd) { int r = system(cmd); return r < 0 ? -1 : WEXITSTATUS(r); }
 int bsys_stat(const char *path, int *isdir, long *size)

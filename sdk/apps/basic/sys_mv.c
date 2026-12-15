@@ -23,21 +23,33 @@ int bsys_sleep(uint32_t ms)
 	}
 	return 0;
 }
-/* a key without waiting: the terminal raw for a moment (no echo, no lines), a read of what is there */
+/* a key without waiting, a read of what is there. О10.5 (the board): the terminal stays raw (no echo, no lines) from
+ * the first INKEY$ until a line is read (INPUT, LINE INPUT, the dialogue), SHELL or the end (bsys_cooked): raw only
+ * for the poll left the keys pressed between two polls to the line editing, which echoed them and ate Esc and the
+ * arrows' Esc */
+static struct mv_tty cooked;
+static int raw_on;
+void bsys_cooked(void)
+{
+	if (raw_on) { mv_tty_set(0, &cooked); raw_on = 0; }
+}
 int bsys_inkey(char *buf, int size)
 {
-	struct mv_tty t = { sizeof t, 0, 0, 0, 0 };
-	if (mv_tty_get(0, &t) < 0) return 0;
-	struct mv_tty raw = t;
-	raw.mode &= ~(uint32_t)(MV_TTY_ECHO | MV_TTY_CANON);
-	mv_tty_set(0, &raw);
+	if (!raw_on) {
+		struct mv_tty t = { sizeof t, 0, 0, 0, 0 };
+		if (mv_tty_get(0, &t) < 0) return 0;
+		struct mv_tty raw = t;
+		raw.mode &= ~(uint32_t)(MV_TTY_ECHO | MV_TTY_CANON);
+		if (mv_tty_set(0, &raw) < 0) return 0;
+		cooked = t;
+		raw_on = 1;
+	}
 	struct mv_pollfd p = { 0, MV_POLL_IN, 0 };
 	int n = 0;
 	if (mv_poll(&p, 1, 0) > 0 && (p.revents & MV_POLL_IN)) {
 		int32_t r = mv_read(0, buf, (uint32_t)size);
 		n = r > 0 ? (int)r : 0;
 	}
-	mv_tty_set(0, &t);
 	return n;
 }
 void bsys_term_size(int *w, int *h)
@@ -53,6 +65,7 @@ int bsys_shell(const char *cmd)
 {
 	const char *av[] = { "sh", "-c", cmd, NULL };
 	struct mv_exec x = { sizeof x, "/disk/System/Bin/sh.mvx", av, NULL, NULL, { -1, -1, -1 }, 0, MV_PRI_NORMAL, { 0 } };
+	bsys_cooked();
 	fflush(stdout);
 	mv_tid_t t = mv_exec(&x);
 	if (t < 0) return -1;
@@ -92,6 +105,7 @@ int bsys_rename(const char *a, const char *b) { return rename(a, b); }
 int bsys_break(void) { return mv_signal_check(MV_SIG_BREAK) != 0; }
 int bsys_readline(char *b, int n, const char *prompt)
 {
+	bsys_cooked();
 	fputs(prompt, stdout);
 	fflush(stdout);
 	if (fgets(b, n, stdin)) return 1;       /* the terminal echoes; a pipe shows nothing (the PC's test layer does) */
@@ -118,5 +132,5 @@ lua_State *bsys_newstate(void)
 	luaL_openlibs(L);
 	return L;
 }
-void bsys_close(lua_State *L) { lua_close(L); }
+void bsys_close(lua_State *L) { bsys_cooked(); lua_close(L); }
 

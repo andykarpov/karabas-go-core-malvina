@@ -67,7 +67,8 @@ int bas_repl(struct lua_State *L);
 /* --- the machine under the runtime (sys_mv.c on Malvina, tests/o10lang/sys_host.c on the PC) */
 uint32_t bsys_ticks(void);                          /* ms from the start */
 int bsys_sleep(uint32_t ms);                        /* 1: cut by Ctrl+C (taken) */
-int bsys_inkey(char *buf, int size);                /* the bytes of a key pressed (no wait), 0: none */
+int bsys_inkey(char *buf, int size);                /* the bytes of a key pressed (no wait), 0: none; the terminal raw */
+void bsys_cooked(void);                             /* the terminal back as before INKEY$ (a line is read next) */
 void bsys_term_size(int *w, int *h);
 int bsys_shell(const char *cmd);                    /* its exit code, -1: not run */
 int bsys_stat(const char *path, int *isdir, long *size);    /* 0, -1: none */

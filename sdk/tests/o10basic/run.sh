@@ -36,4 +36,6 @@ mutant "Ctrl+C never seen"               's/int bsys_break(void) { return mv_sig
 mutant "the watch never arms the hook"   's/void bsys_watch_start(lua_State \*L, void (\*arm)(lua_State \*L)) { __mv_lua_break_start(L, arm); }/void bsys_watch_start(lua_State *L, void (*arm)(lua_State *L)) { (void)L; (void)arm; }/'
 mutant "SLEEP cut: not said"             's/		if (mv_sleep_us(k \* 1000u) == MV_EINTR) {/		if (mv_sleep_us(k * 1000u) == 12345) {/' 
 mutant "SHELL: Ctrl+C not passed on"     's/		if (r == MV_EINTR || mv_signal_check(MV_SIG_BREAK)) mv_signal(t, MV_SIG_BREAK);/		(void)r;/'
+mutant "INKEY\$: raw for the poll only (О10.5)" 's/^	return n;$/	bsys_cooked(); return n;/'
+mutant "INKEY\$: never back to cooked"   's/		raw_on = 1;/		raw_on = 0;/'
 echo "o10basic: $n mutants caught"

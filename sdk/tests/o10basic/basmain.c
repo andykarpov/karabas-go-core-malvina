@@ -185,6 +185,50 @@ static void t_break(const char *what, const char *text, uint32_t ms, const char 
 	if (d) { say("   memory %ld  WRONG\n", d); bad++; }
 }
 
+/* О10.5 (found on the board): INKEY$ on a terminal (a pty). The keys come while the program sleeps between two
+ * INKEY$: the terminal must stay raw (no echo; Esc and an arrow whole), and INPUT after it cooked again (its echo) */
+static int32_t pty_read(int32_t m, char *b, int32_t have, int32_t size, const char *until, uint32_t ms)
+{
+	for (uint32_t k = 0; k < ms / 20 && have < size - 1; k++) {
+		b[have] = 0;
+		if (strstr(b, until)) break;
+		struct mv_pollfd pf = { m, MV_POLL_IN, 0 };
+		if (mv_poll(&pf, 1, 20000) > 0) {
+			int32_t n = mv_read(m, b + have, (uint32_t)(size - 1 - have));
+			if (n > 0) have += n;
+		}
+	}
+	b[have] = 0;
+	return have;
+}
+static void t_inkey(void)
+{
+	put("/ram/k.bas", "k$ = INKEY$\nPRINT \"R\"\nSLEEP 0.5\nDO: k$ = INKEY$: LOOP UNTIL k$ <> \"\"\n"
+	                  "PRINT \"L\" & LEN(k$) & \"A\" & ASC(k$)\nSLEEP 0.3\nk$ = INKEY$\nPRINT \"E\" & LEN(k$)\n"
+	                  "INPUT a$\nPRINT \"[\" & a$ & \"]\"\n");
+	int32_t m, sl;
+	if (mv_pty_open(&m, &sl)) { check("INKEY$: a pty", 0, 1); return; }
+	const char *av[] = { "basic", "k.bas", 0 };
+	struct mv_exec x = { sizeof x, BAS, av, 0, "/ram", { sl, sl, sl }, 0, MV_PRI_NORMAL, { 0 } };
+	mv_tid_t t = mv_exec(&x);
+	mv_close(sl);
+	static char b[400];
+	int32_t n = pty_read(m, b, 0, sizeof b, "R\r\n", 20000);
+	mv_write(m, "\x1b[A", 3);                        /* an arrow while the program sleeps */
+	n = pty_read(m, b, n, sizeof b, "A27\r\n", 20000);
+	mv_write(m, "\x1b", 1);                          /* Esc alone */
+	n = pty_read(m, b, n, sizeof b, "? ", 20000);
+	mv_write(m, "xy\r", 3);
+	pty_read(m, b, n, sizeof b, "]\r\n", 20000);
+	int32_t c = -1;
+	if (mv_proc_wait(t, &c, 20000000) != t) { mv_task_kill(t); mv_proc_wait(t, &c, 1000000); }
+	mv_close(m);
+	mv_unlink("/ram/k.bas");
+	for (char *q = b; *q; q++) if (*q == '\r') *q = '|';   /* the CRs seen in a WRONG line */
+	check_s("INKEY$ on a terminal: no echo, an arrow whole, INPUT cooked", b, "R|\nL3A27|\nE1|\n? xy|\n[xy]|\n");
+	check("  its code", c, 0);
+}
+
 /* a program of its own: its output must end with want; its time a cost line */
 static void t_cost(const char *what, const char *text, const char *want)
 {
@@ -248,6 +292,8 @@ int32_t k_init_task(void *arg)
 	check("  stopped by Ctrl+C", code, 1);
 	mv_unlink("/ram/done");
 	mv_unlink("/ram/g.bas");
+
+	t_inkey();
 
 	const char *al[] = { "basic", "-l", "e.bas", 0 };
 	t_out("basic -l: the Lua", al, "local R = ...", 0, 1);
