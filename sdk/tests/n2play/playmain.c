@@ -3,7 +3,9 @@
  * radio) and the HTTP server of n1zifi (tests/n1zifi/servers.py: its port in /disk/ports.txt). The files of the image
  * (mkimg.sh): a.wav (3 s, 44.1 kHz, 16 bit stereo: its frames, as the module played them, run.sh compares with the
  * file), m.xm, m.mod, bad.xm. /disk/mode.txt: "main" (--zifi --zifi-state 1: joined), "unjoined" (--zifi), "none"
- * (no ZiFi32), "restart" (--zifi --zifi-state 1 --zifi-faults 1: it restarts at the 5th STREAM_READ of a fetch). */
+ * (no ZiFi32), "restart" (--zifi --zifi-state 1 --zifi-faults 1: it restarts at the 5th STREAM_READ / READ_OBJECT of a fetch), "old"
+ * (--zifi-faults 2: a firmware without the asynchronous HTTP: only the fetches while the sound plays, by the stream).
+ * Н3.1: fetches while the sound plays (the asynchronous HTTP of the firmware, run.sh counts its commands). */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -135,6 +137,7 @@ int32_t k_init_task(void *arg)
 		mv_close(fd);
 		goto end;
 	}
+	if (!strcmp(mode, "old")) goto fetches;
 	if (!strcmp(mode, "restart")) {          /* the module restarts in a fetch: the sound goes with it */
 		fd = mv_net_play(MV_PLAY_STREAM, 0, 0);
 		check("a stream", fd >= 0, 1);
@@ -352,6 +355,59 @@ int32_t k_init_task(void *arg)
 	state(fd);
 	check("  from there", st.pos >= 580000 && st.pos < 590000, 1);
 	check("  played to the end", wait_state(fd, MV_PLAY_S_ENDED, 4), 1);
+	mv_close(fd);
+fetches:
+	/* Н3.1: fetches while the sound is open: by the asynchronous HTTP (STREAM_READ would hold the module); too big for
+	 * its object (2 MiB), a short body: by the stream; read in part and closed: the object deleted */
+	fd = mv_net_play(MV_PLAY_RADIO, "http://radio.test/live", 0);
+	check("Н3.1: the radio for the fetches", fd >= 0 && wait_state(fd, MV_PLAY_S_PLAY, 3), 1);
+	{
+		struct mv_net_fetch fi = { sizeof fi, 0 };
+		snprintf(url, sizeof url, "http://127.0.0.1:%lu/len/50000", (unsigned long)port_http);
+		fd2 = mv_net_fetch(url, &fi);
+		check("  a fetch of 50000 bytes, its length", fd2 >= 0 ? (long)fi.length : fd2, 50000);
+		long got = 0;
+		int32_t r;
+		/* read slowly, 1000 bytes at a time: the ring full each time, its room kept (an odd room) */
+		while ((r = mv_read(fd2, buf, 1000)) > 0 && (mv_sleep_us(20000), 1))
+			for (int32_t k = 0; k < r; k++, got++) if (buf[k] != pat((uint32_t)got)) { got = -1000000; break; }
+		check("  all of it, the bytes right", got, 50000);
+		check("  then the end (0)", r, 0);
+		mv_close(fd2);
+		state(fd);
+		check("  the sound still plays", st.state, MV_PLAY_S_PLAY);
+		snprintf(url, sizeof url, "http://127.0.0.1:%lu/404", (unsigned long)port_http);
+		check("  404: MV_ENOENT", mv_net_fetch(url, 0), MV_ENOENT);
+		snprintf(url, sizeof url, "http://127.0.0.1:%lu/cut/20000", (unsigned long)port_http);
+		fd2 = mv_net_fetch(url, 0);
+		got = 0;
+		while ((r = mv_read(fd2, buf, sizeof buf)) > 0) got += r;
+		check("  a short body (by the stream): MV_ECONNRESET", fd2 >= 0 ? r : fd2, MV_ECONNRESET);
+		check("  its half", got, 10000);
+		mv_close(fd2);
+		snprintf(url, sizeof url, "http://127.0.0.1:%lu/len/2200000", (unsigned long)port_http);
+		fd2 = mv_net_fetch(url, &fi);
+		check("  2200000 bytes (over 2 MiB: by the stream), its length", fd2 >= 0 ? (long)fi.length : fd2, 2200000);
+		got = 0;
+		while (got < 20000 && (r = mv_read(fd2, buf, sizeof buf)) > 0)
+			for (int32_t k = 0; k < r; k++, got++) if (buf[k] != pat((uint32_t)got)) { got = -1000000; break; }
+		check("  its first bytes right", got >= 20000, 1);
+		mv_close(fd2);
+		snprintf(url, sizeof url, "http://127.0.0.1:%lu/len/30000", (unsigned long)port_http);
+		fd2 = mv_net_fetch(url, 0);
+		got = 0;
+		while (fd2 >= 0 && got < 1000 && (r = mv_read(fd2, buf + got, (uint32_t)(1000 - got))) > 0) got += r;
+		check("  30000 bytes: 1000 read, closed", got == 1000 && buf[999] == pat(999), 1);
+		mv_close(fd2);
+		snprintf(url, sizeof url, "http://127.0.0.1:%lu/len/3000", (unsigned long)port_http);
+		fd2 = mv_net_fetch(url, 0);
+		got = 0;
+		while ((r = mv_read(fd2, buf, sizeof buf)) > 0) got += r;
+		check("  the next fetch: all of it", fd2 >= 0 ? got : fd2, 3000);
+		mv_close(fd2);
+	}
+	state(fd);
+	check("  the sound played on", st.state, MV_PLAY_S_PLAY);
 	mv_close(fd);
 end:
 	wait_free(0);

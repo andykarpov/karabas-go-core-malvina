@@ -162,6 +162,7 @@ static char **pack(const void *base, uint32_t stride, uint32_t n, uint32_t cap, 
 #define M_TR 196                        /* OS-API 63: play, pause, stop, prev, next, speaker, muted: 16 each */
 #define M_KNOB 308                      /* the slider's knob 14: its fill, its ring */
 #define M_KRING 322
+#define M_TR2 336                       /* OS-API 81: rew, ff: 16 each */
 
 #define DS(u) ((u)->d ? (u)->d : (u)->s)
 static void rect(mv_ui_t *u, int32_t x, int32_t y, int32_t w, int32_t h, mv_color_t c)
@@ -258,7 +259,7 @@ static int shown(mv_ui_t *u, const struct el *e)
 }
 static int focusable(mv_ui_t *u, const struct el *e)
 {
-	return e->kind != MV_UI_LABEL && e->kind != MV_UI_SCROLL && e->kind != MV_UI_SIDE && e->kind != MV_UI_PROGRESS && !(e->flags & MV_UI_OFF) && shown(u, e);
+	return e->kind != MV_UI_LABEL && e->kind != MV_UI_SCROLL && e->kind != MV_UI_SIDE && e->kind != MV_UI_PROGRESS && e->kind != MV_UI_OWN && !(e->flags & MV_UI_OFF) && shown(u, e);
 }
 /* the part of the window an element covers (with the focus halo) */
 static mv_rect_t area(mv_ui_t *u, const struct el *e)
@@ -491,7 +492,7 @@ static int32_t sld_value(const struct el *e, int32_t x, int32_t y)   /* the valu
 
 static void draw_el(mv_ui_t *u, struct el *e, int update)
 {
-	if (!u->s || !shown(u, e)) return;     /* another tab's: its place is the shown one's */
+	if (!u->s || !shown(u, e) || e->kind == MV_UI_OWN) return;   /* another tab's: its place is the shown one's; OS-API 82: the program's */
 	mv_rect_t a = area(u, e);
 	int idx = (int)(e - u->e), foc = u->active && u->focus == idx, off = (e->flags & MV_UI_OFF) != 0;
 	if (update && a.w > 0 && a.h > 0 && (a.w > u->scr_w || a.h > u->scr_h)) {   /* the scratch grows to the largest */
@@ -512,11 +513,11 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 		int st = off ? 3 : e->pressed && e->hover ? 2 : e->hover ? 1 : 0, d = (e->flags & MV_UI_DEFAULT) != 0;
 		button_box(u, e, st, d, &tc);
 		mv_font_t *f = d ? u->b13 : u->r13;
-		int32_t sh = st == 2, mk = e->value >= MV_UI_MARK_UP && e->value <= MV_UI_MARK_MUTED, tw = twidth(f, e->text, -1);
+		int32_t sh = st == 2, mk = e->value >= MV_UI_MARK_UP && e->value <= MV_UI_MARK_FF, tw = twidth(f, e->text, -1);
 		int32_t lx = e->x + (e->w - tw - (mk ? 16 + (tw ? 4 : 0) : 0)) / 2 + sh;   /* the mark and the text centred together */
 		if (mk) {                       /* the arrows grey; the signs (OS-API 63) as the text: white on the default */
 			int tr = e->value >= MV_UI_MARK_PLAY;
-			mark(u, lx, e->y + (e->h - 16) / 2 + sh, tr ? M_TR + 16 * (int)(e->value - MV_UI_MARK_PLAY) : M_AR + 16 * (int)(e->value - 1), 16,
+			mark(u, lx, e->y + (e->h - 16) / 2 + sh, tr ? (e->value >= MV_UI_MARK_REW ? M_TR2 + 16 * (int)(e->value - MV_UI_MARK_REW) : M_TR + 16 * (int)(e->value - MV_UI_MARK_PLAY)) : M_AR + 16 * (int)(e->value - 1), 16,
 			     off ? UI_OFF : tr ? (mv_color_t)tc : UI_ARROW);
 			lx += 16 + (tw ? 4 : 0);
 		}
@@ -804,6 +805,17 @@ void mv_ui_draw(mv_ui_t *u)
 	mv_surface_t *w = u->ww > 0 && u->wh > 0 ? mv_surface_new((uint32_t)u->ww, (uint32_t)u->wh, MV_FMT_RGB565, 0) : 0;
 	if (w) { u->d = w; u->ox = u->oy = 0; u->whole = 1; }
 	rect(u, 0, 0, u->ww, u->wh, UI_PAGE);
+	if (w)                                  /* OS-API 82: the program's places as the window has them, the elements over them */
+		for (int i = 0; i < u->n; i++) {
+			struct el *e = &u->e[i];
+			if (e->kind != MV_UI_OWN || !shown(u, e)) continue;
+			int32_t x0 = e->x < 0 ? 0 : e->x, y0 = e->y < 0 ? 0 : e->y;
+			int32_t x1 = e->x + e->w > u->ww ? u->ww : e->x + e->w, y1 = e->y + e->h > u->wh ? u->wh : e->y + e->h;
+			if (x1 > x0 && y1 > y0) {
+				mv_clip(w, 0);
+				mv_copy(w, x0, y0, u->s, &(mv_rect_t){ (int16_t)x0, (int16_t)y0, (int16_t)(x1 - x0), (int16_t)(y1 - y0) });
+			}
+		}
 	for (int i = 0; i < u->n; i++) if (u->e[i].kind == MV_UI_TABS) draw_el(u, &u->e[i], 0);
 	for (int i = 0; i < u->n; i++) if (u->e[i].kind != MV_UI_TABS && shown(u, &u->e[i])) draw_el(u, &u->e[i], 0);
 	if (w) {
@@ -857,7 +869,7 @@ mv_ui_t *mv_ui_new(mv_win_t *w)
 	u->r13 = mv_font_open(0, 13, 0);
 	u->b13 = mv_font_open(0, 13, MV_FONT_BOLD);
 	u->r12 = mv_font_open(0, 12, 0);
-	u->marks = mv_surface_new(28, 336, MV_FMT_A4, 0);
+	u->marks = mv_surface_new(28, 368, MV_FMT_A4, 0);
 	if (u->marks) {
 		const uint8_t *m[5] = { ui_check, ui_dot, ui_ring, ui_disc, ui_down };
 		for (int k = 0; k < 5; k++) mv_put(u->marks, 0, 16 * k, m[k], 16, 16, 8, MV_FMT_A4);
@@ -870,6 +882,8 @@ mv_ui_t *mv_ui_new(mv_win_t *w)
 		for (int k = 0; k < 7; k++) mv_put(u->marks, 0, M_TR + 16 * k, tr[k], 16, 16, 8, MV_FMT_A4);
 		mv_put(u->marks, 0, M_KNOB, ui_knob, 14, 14, 7, MV_FMT_A4);
 		mv_put(u->marks, 0, M_KRING, ui_knob_ring, 14, 14, 7, MV_FMT_A4);
+		mv_put(u->marks, 0, M_TR2, ui_tr_rew, 16, 16, 8, MV_FMT_A4);
+		mv_put(u->marks, 0, M_TR2 + 16, ui_tr_ff, 16, 16, 8, MV_FMT_A4);
 	}
 	return u;
 }
@@ -910,7 +924,7 @@ static struct el *get(mv_ui_t *u, int32_t id) { return u && id >= 1 && id <= u->
 
 int32_t mv_ui_add(mv_ui_t *u, const struct mv_ui_item *it)
 {
-	if (!u || !it || it->size < offsetof(struct mv_ui_item, min) || it->kind < MV_UI_LABEL || it->kind > MV_UI_SLIDER) return MV_EINVAL;   /* min: О6.3 (an older size: 0) */
+	if (!u || !it || it->size < offsetof(struct mv_ui_item, min) || it->kind < MV_UI_LABEL || it->kind > MV_UI_OWN) return MV_EINVAL;   /* min: О6.3 (an older size: 0) */
 	int32_t min = it->size >= sizeof *it ? it->min : 0;
 	if (it->kind == MV_UI_NUMBER && min > it->max) return MV_EINVAL;
 	if (it->kind == MV_UI_SLIDER && min >= it->max) return MV_EINVAL;
@@ -1252,7 +1266,7 @@ static int at(mv_ui_t *u, int32_t x, int32_t y)
 {
 	for (int i = u->n - 1; i >= 0; i--) {
 		struct el *e = &u->e[i];
-		if (!shown(u, e) || e->kind == MV_UI_LABEL) continue;
+		if (!shown(u, e) || e->kind == MV_UI_LABEL || e->kind == MV_UI_OWN) continue;   /* OS-API 82: the program's */
 		mv_rect_t r = area(u, e);
 		if (x >= r.x + 2 && y >= r.y + 2 && x < r.x + r.w - 2 && y < r.y + r.h - 2) return i;
 	}

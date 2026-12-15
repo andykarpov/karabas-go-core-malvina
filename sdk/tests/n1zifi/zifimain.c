@@ -52,6 +52,24 @@ static const char *u(const char *scheme, uint32_t port, const char *path)
 }
 
 /* all of a fetch: the bytes that came (compared with the pattern: bad = -1 at the first wrong one), its end */
+static volatile int32_t lp_r, lp_got, lp_done;
+static int32_t low_main(void *arg)      /* Н3.3: a fetch of a task below hog_main */
+{
+	struct mv_net_fetch f = { sizeof f, 0 };
+	int32_t fd = mv_net_fetch((const char *)arg, &f), n = 0, r;
+	static uint8_t lb[512];
+	lp_r = fd < 0 ? fd : 0;
+	if (fd >= 0) { while ((r = mv_read(fd, lb, sizeof lb)) > 0) n += r; mv_close(fd); lp_got = n; }
+	lp_done = 1;
+	return 0;
+}
+static int32_t hog_main(void *arg)      /* 1.5 s of the CPU (the net task above it, the low caller under) */
+{
+	(void)arg;
+	uint64_t t = mv_time_us();
+	while (mv_time_us() - t < 1500000) { }
+	return 0;
+}
 static long got_n;
 static int32_t drain(int32_t fd, uint32_t piece, uint32_t pause_us)
 {
@@ -198,6 +216,20 @@ int32_t k_init_task(void *arg)
 	check("a slow server", fd >= 0, 1);
 	check("  all of it", drain(fd, 4096, 0) * 1000000 + got_n, 4000);
 	mv_close(fd);
+	{                                       /* Н3.3: a caller below a busy task runs only after all of it came
+	                                         * (the socket DOWN, no error): still opened, all there */
+		static char lurl[160];
+		snprintf(lurl, sizeof lurl, "%s", u("http", port_http, "/len/300"));
+		lp_r = 1; lp_got = -1; lp_done = 0;
+		struct mv_spawn lp = { sizeof lp, low_main, lurl, 4096, MV_PRI_IDLE, { 0 }, "low fetch" };
+		struct mv_spawn hg = { sizeof hg, hog_main, 0, 4096, MV_PRI_NORMAL, { 0 }, "hog" };
+		check("a low caller's fetch starts", mv_task_spawn(&lp) > 0, 1);
+		mv_sleep_us(30000);                 /* it asked and waits */
+		check("  a busy task above it", mv_task_spawn(&hg) > 0, 1);
+		for (int k = 0; k < 400 && !lp_done; k++) mv_sleep_us(10000);
+		check("  the fetch opened after the end (Н3.3)", lp_r, 0);
+		check("  all of it", lp_got, 300);
+	}
 	check("not found: MV_ENOENT", mv_net_fetch(u("http", port_http, "/404"), &fi), MV_ENOENT);
 	check("a redirect: MV_ENOENT (not followed)", mv_net_fetch(u("http", port_http, "/302"), &fi), MV_ENOENT);
 	check("nobody there: MV_EHOSTUNREACH", mv_net_fetch(u("http", 1, "/"), &fi), MV_EHOSTUNREACH);

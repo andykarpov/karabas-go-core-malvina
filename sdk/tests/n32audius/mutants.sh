@@ -1,0 +1,43 @@
+# Н3.2 n32audius: broken sources of the Audius core (sourced by run.sh: mutant "<what>" <file> '<sed script>')
+# the scanner
+mutant "a cut character's head kept"             aujson.c 's/^\tif ((c \& 0xC0) != 0x80) return;$/\tif (c || 1) return;/'
+mutant "no surrogate pairs"                      aujson.c 's/if (j->u >= 0xD800 \&\& j->u < 0xDC00) { j->hi = j->u; return; }/(void)0;/'
+mutant "a skipped string's escapes not seen"     aujson.c 's/else if (c == .\\\\.) j->sk_esc = 1;/else if (0) j->sk_esc = 1;/'
+mutant "a skipped value eats the parent's end"   aujson.c 's/if (!j->sk_depth) { j->st = S_WS; return k; }$/if (!j->sk_depth) { j->st = S_WS; return k + 1; }/'
+mutant "the long buffer not marked cut"          aujson.c 's/^\telse j->lcut = 1;$/\telse (void)0;/'
+mutant "a bare value eats its delimiter"         aujson.c 's/} else { bare_done(j); j->st = S_WS; k = 0; }/} else { bare_done(j); j->st = S_WS; }/'
+mutant "not closed: no error"                    aujson.c 's/if (j->depth || j->st != S_WS) j->err = 1;/(void)0;/'
+mutant "\\n not decoded"                         aujson.c "/^\tcase 'n': c = '\\\\n'; break;$/d"
+mutant "a lone low surrogate taken"              aujson.c 's/if (!j->hi) { j->err = 1; return; }/(void)0;/'
+mutant "too deep: no error"                      aujson.c 's/if (j->depth == AJ_DEPTH) { j->err = 1; return; }/if (j->depth == AJ_DEPTH + 1) { j->err = 1; return; }/'
+mutant "a key not cut"                           aujson.c 's/j->dmax = AJ_KEY - 1;/j->dmax = AJ_VAL - 1;/'
+# the tracks
+mutant "a deleted track kept"                    aucore.c 's/if (!p->access || !p->streamable || p->gone || !t->id\[0\]) return;/if (!p->access || !p->streamable || !t->id[0]) return;/'
+mutant "an unavailable track kept"               aucore.c 's/p->gone |= ev == AJ_FALSE;/(void)0;/'
+mutant "a track twice in a list"                 aucore.c 's/if (au_list_find(p->list, t->id) >= 0) return;/(void)0;/'
+mutant "two picture mirrors only"                aucore.c 's/p->art_n < AU_MIRRORS/p->art_n < 2/'
+mutant "a field cut inside a character"          aucore.c '/^\t\twhile (k \&\& ((uint8_t)s\[k\] \& 0xC0) == 0x80) k--;$/d'
+mutant "the stream not given"                    aucore.c 's/if (p->stream) \*p->stream = p->st;/(void)0;/'
+mutant "a cut stream URL taken"                  aucore.c 's/p->st.cut = j->lcut;/p->st.cut = 0;/'
+mutant "the stream URL not in the long buffer"   aucore.c 's/return IS(k, "url") ? 2 : IS(k, "mirrors");/return IS(k, "url") ? 1 : IS(k, "mirrors");/'
+mutant "a track's fields from the one before"    aucore.c '/^\t\t\tmemset(t, 0, sizeof \*t);$/d'
+mutant "the followers not read"                  aucore.c 's/if (IS(k, "follower_count")) t->followers = num(j->val);/if (0) t->followers = 0;/'
+mutant "no data array taken as fine"             aucore.c 's/return p->j.err || !p->data_seen ? -1 : 0;/return p->j.err ? -1 : 0;/'
+mutant "the avatar's mirrors not read"           aucore.c 's/if (d == 5 \&\& IS(o, "user") \&\& IS(j->key\[5\], "profile_picture")) return IS(k, "150x150") || IS(k, "mirrors");/if (d == 5 \&\& IS(o, "user") \&\& IS(j->key[5], "profile_picture")) return IS(k, "150x150");/'
+# the hosts, the sources, the requests
+mutant "a host failed twice still tried"         aucore.c 's/last = keep_bad ? 1 + FAILS : BAD;/last = keep_bad ? 1 + FAILS : BAD + 1;/'
+mutant "an answer kept after a failure"          aucore.c 's/s = (uint8_t)((s \& FAILS) + 1);/s = (uint8_t)(s + 1);/'
+mutant "the path at the second /"                aucore.c 's/if (url\[i\] == .\/. \&\& ++n == 3) return i;/if (url[i] == '"'"'\/'"'"' \&\& ++n == 2) return i;/'
+mutant "~ encoded"                               aucore.c "s/ || c == '~')/)/"
+mutant "a big picture as the small"              aucore.c 's/if (q) memcpy(q, "480x480", 7);/(void)q;/'
+mutant "a stream's bad hosts left out"           aucore.c 's/m = au_host_order(h, in, m, out, 1);/m = au_host_order(h, in, m, out, 0);/'
+mutant "a page always the first"                 aucore.c 's/putnum(o, offset);/putnum(o, offset * 0);/'
+mutant "a URL one byte over its room"            aucore.c 's/if (o->over || k >= o->n - o->len)/if (o->over || k > o->n - o->len)/'
+# the cache, the numbers
+mutant "the most recent cover evicted"           aucore.c 's/drop(c, c->tail);$/drop(c, c->head);/'
+mutant "a cover got not made recent"             aucore.c '/^int au_cache_get/,/^}/{/^\tunlink_(c, e);$/d}'
+mutant "a cover over the budget kept"            aucore.c 's/if (size + sizeof(struct au_centry) + kl + 1 > c->budget) return -1;/(void)kl;/'
+mutant "a key twice in the cache"                aucore.c 's/if (old) drop(c, old);/(void)old;/'
+mutant "thousands not rounded"                   aucore.c 's/(((uint64_t)v + 50) \/ 100)/((uint64_t)v \/ 100)/'
+mutant "1000 thousand, not 1.0 million"          aucore.c 's/if (t < 1000) { snprintf/if (t <= 1000) { snprintf/'
+mutant "hours not shown"                         aucore.c 's/if (h) snprintf(d, n, "%lu:%02lu:%02lu"/if (0) snprintf(d, n, "%lu:%02lu:%02lu"/'

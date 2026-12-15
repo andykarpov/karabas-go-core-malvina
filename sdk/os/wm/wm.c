@@ -97,6 +97,8 @@ struct win {
 	struct menu *menu;              /* О4.7: its menu (the server's copy) or 0 */
 	uint32_t fseq;                  /* when it last got the focus */
 	uint8_t opens;                  /* О6.2 (OS-API 61 о): it takes MV_EV_OPEN for its program */
+	uint32_t fflags;                /* Н3.0 (OS-API 80): full screen (MV_WIN_FULLSCREEN in flags): its flags and content */
+	int32_t fx, fy, fw, fh;         /* rectangle to go back to */
 };
 static struct win wins[WMAX];
 static uint8_t zorder[WMAX];            /* slots, the topmost first */
@@ -731,6 +733,29 @@ static void maximise(int i)
 	w->rx = rx; w->ry = ry; w->rw = rw; w->rh = rh;
 }
 
+/* Н3.0 (OS-API 80): full screen on / off; MV_EV_RESIZE follows (place) */
+static void hint_show(int i);
+static int32_t full_set(int i, int on)
+{
+	struct win *w = &wins[i];
+	int now = (w->flags & MV_WIN_FULLSCREEN) != 0;
+	if (on == now) return 0;
+	if (w->flags & MV_WIN_DIALOG) return MV_EINVAL;
+	uint32_t f0 = w->flags;
+	int32_t ox = w->ox, oy = w->oy, x = w->fx, y = w->fy, cw = w->fw, ch = w->fh;
+	if (on) {
+		w->fflags = f0; w->fx = w->x; w->fy = w->y; w->fw = content_w(w); w->fh = content_h(w);
+		w->flags = (f0 & ~(MV_WIN_DECOR | MV_WIN_SHADOW)) | MV_WIN_FULLSCREEN;
+		x = y = 0; cw = SW; ch = SH;
+	} else w->flags = w->fflags & ~MV_WIN_FULLSCREEN;
+	w->ox = w->flags & MV_WIN_DECOR ? 1 : 0; w->oy = w->flags & MV_WIN_DECOR ? 1 + DECO_TB : 0;
+	int32_t e = place(i, x, y, cw, ch, 1);
+	if (e) { w->flags = f0; w->ox = ox; w->oy = oy; return e; }   /* no memory: as it was */
+	if (on && w->shown) { z_top(i); if (!(w->flags & MV_WIN_NOFOCUS)) set_focus(i); hint_show(i); }   /* over the others, the keys its */
+	pointer_check();
+	return 0;
+}
+
 static void deco_action(int i, int z)
 {
 	if (z == Z_CLOSE) push(i, MV_EV_CLOSE, 0, 0);
@@ -964,7 +989,8 @@ static mv_surface_t *vol_marks;         /* A4: the speaker, crossed, the check, 
 static int32_t vol_pct(void) { return (int32_t)((vcfg.master * 100 + 128) / 256); }
 static void vol_commit(void);
 extern volatile uint32_t __mv_snd_gen;   /* snd.c: +1 by each change of its settings */
-static int vol_hit(int32_t x, int32_t y) { return desk_on && vol_on && y >= 0 && y < TOPH && x >= VOL_X0 && x < VOL_X0 + 26; }
+static int hit(int32_t x, int32_t y, int *zone);
+static int vol_hit(int32_t x, int32_t y) { int z; return desk_on && vol_on && y >= 0 && y < TOPH && x >= VOL_X0 && x < VOL_X0 + 26 && hit(x, y, &z) < 0; }
 static void bar_draw(void)              /* the top bar: the sign, the focused program's name, the layout, the clock */
 {
 	fonts_desk();
@@ -1174,7 +1200,7 @@ static int32_t desk_set(int on)
 static void minimise(int i)
 {
 	struct win *w = &wins[i];
-	if (!desk_on || !w->shown || w->mini || (w->flags & MV_WIN_DIALOG)) return;
+	if (!desk_on || !w->shown || w->mini || (w->flags & (MV_WIN_DIALOG | MV_WIN_FULLSCREEN))) return;
 	w->mini = 1;
 	w->shown = 0;
 	if (focus == i) push(i, MV_EV_FOCUS_OUT, 0, 0);
@@ -1252,19 +1278,24 @@ static int32_t do_open(const struct mv_win_new *n, const char *title, mv_tid_t p
 	for (i = 0; i < WMAX && wins[i].owner; i++) ;
 	if (i == WMAX) return MV_EMFILE;
 	mv_surface_t *s, *v;
-	int32_t e = make_surfaces(n->flags, n->format, n->w, n->h, &s, &v);
+	int full = (n->flags & MV_WIN_FULLSCREEN) && !(n->flags & MV_WIN_DIALOG);   /* Н3.0: x, y, w, h - where to go back */
+	uint32_t fl = full ? (n->flags & ~(MV_WIN_DECOR | MV_WIN_SHADOW)) | MV_WIN_FULLSCREEN : n->flags & ~MV_WIN_FULLSCREEN;
+	int32_t e = make_surfaces(fl, n->format, full ? SW : n->w, full ? SH : n->h, &s, &v);
 	if (e) return e;
 	struct win *w = &wins[i];
 	w->gen = (w->gen + 1) & 0x3FFFFF;
 	w->owner = proc;
 	w->surf = s; w->view = v;
 	w->w = outer_w(n->flags, n->w); w->h = outer_h(n->flags, n->h);
-	w->ox = n->flags & MV_WIN_DECOR ? 1 : 0; w->oy = n->flags & MV_WIN_DECOR ? 1 + DECO_TB : 0;
+	w->fflags = n->flags & ~MV_WIN_FULLSCREEN;
 	w->min_w = n->min_w; w->min_h = n->min_h;
 	w->hot = w->press = 0; w->maxed = 0; w->mini = 0; w->menu = 0; w->fseq = 0;
 	w->x = n->x == MV_WIN_CENTER ? (SW - w->w) / 2 : n->x;
 	w->y = n->y == MV_WIN_CENTER ? (fy1 - fy0 - w->h > 0 ? fy0 + (fy1 - fy0 - w->h) / 2 : fy0) : n->y;
-	w->flags = n->flags; w->format = n->format;
+	w->fx = w->x; w->fy = w->y; w->fw = n->w; w->fh = n->h;
+	if (full) { w->x = w->y = 0; w->w = SW; w->h = SH; }
+	w->ox = fl & MV_WIN_DECOR ? 1 : 0; w->oy = fl & MV_WIN_DECOR ? 1 + DECO_TB : 0;
+	w->flags = fl; w->format = n->format;
 	w->alpha = n->alpha ? (n->alpha > 255 ? 255 : n->alpha) : 255;
 	w->shown = show;
 	w->task = task;
@@ -1274,6 +1305,7 @@ static int32_t do_open(const struct mv_win_new *n, const char *title, mv_tid_t p
 	z_top(i);
 	if (show && !(n->flags & MV_WIN_NOFOCUS)) set_focus(i);
 	if (focus != i) deco_paint(i);  /* else set_focus did */
+	if (full && show) hint_show(i);
 	pointer_check();
 	return (int32_t)handle(i);
 }
@@ -1352,10 +1384,13 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 			if (x1 > x0 && y1 > y0) { struct brect b = { x0, y0, x1, y1 }; rect_add(&dmg, &b); }
 		}
 		return 0;
-	case WM_MOVE: w->x = q->a; w->y = q->b; push(i, MV_EV_MOVE, q->a, q->b); w->maxed = 0; pointer_check(); return 0;
+	case WM_MOVE:
+		if (w->flags & MV_WIN_FULLSCREEN) { w->fx = q->a; w->fy = q->b; w->maxed = 0; return 0; }   /* Н3.0: where it goes back */
+		w->x = q->a; w->y = q->b; push(i, MV_EV_MOVE, q->a, q->b); w->maxed = 0; pointer_check(); return 0;
 	case WM_RESIZE:
 		if (q->a <= 0 || q->b <= 0 || q->a > 2047 || q->b > 2047) return MV_EINVAL;
 		w->maxed = 0;
+		if (w->flags & MV_WIN_FULLSCREEN) { w->fw = q->a; w->fh = q->b; return 0; }
 		return place(i, w->x, w->y, q->a, q->b, 1);
 	case WM_SHOW:
 		if (w->mini) {                /* minimised: hidden by its program, or back */
@@ -1375,6 +1410,7 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 		else if (q->a == 2 && !(w->flags & MV_WIN_NOFOCUS)) set_focus(i);
 		pointer_check();
 		return 0;
+	case WM_FULL: return full_set(i, q->a != 0);
 	case WM_TITLE: set_title(w, c->text); deco_paint(i); return 0;
 	case WM_ALPHA: {
 		uint32_t a = q->a > 255 ? 255 : (uint32_t)q->a;
@@ -1764,10 +1800,11 @@ static void menu_tick(void)             /* the pointer held on an arrow: a row e
 	menu_scroll(d);
 	if (mtop != o && mhot >= 0 && !row_shown(mhot)) mhot = -1;
 }
+static uint64_t hint_due;               /* Н3.0: the full screen's hint shown until then (0: none) */
 static void layer0_off(void)
 {
 	if (msurf) free_later(msurf);
-	msurf = 0; tip_on = 0;
+	msurf = 0; tip_on = 0; hint_due = 0;
 	if (mopen != 2 && popm.isurf) { free_later(popm.isurf); popm.isurf = 0; }   /* no context menu: its icons go (OS-API 61) */
 	if (mopen != 3 && sysm.isurf) { free_later(sysm.isurf); sysm.isurf = 0; }   /* the sign's menu closed: the programs' icons go */
 }
@@ -2083,7 +2120,9 @@ static int menu_hotkey(uint32_t k)
 {
 	int s = msrc();
 	if (s < 0) return 0;
-	if (k == 0x43 && !(mods & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_SHIFT | MV_MOD_GUI)) && desk_on && bar_tn && drag < 0 && rsz < 0 && !(wins[focus].flags & MV_WIN_FULLSCREEN)) {
+	if (k == 0x43 && !(mods & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_SHIFT | MV_MOD_GUI)) && desk_on && bar_tn && drag < 0 && rsz < 0
+	    && (!(wins[focus].flags & MV_WIN_FULLSCREEN) || (wins[focus].fflags & MV_WIN_RESIZE))) {
+		if ((wins[focus].flags & MV_WIN_FULLSCREEN) && full_set(focus, 0)) return 0;   /* Н3.0: back to the window first */
 		menu_bar_open(0, 1);
 		return 1;
 	}
@@ -2505,8 +2544,29 @@ static void dock_do(uint32_t id)
 }
 
 /* the Dock's tooltip: the item's name after 0.5 s under the pointer (sketch o4-dock.png A) */
+/* Н3.0 (OS-API 80): "Full screen · F11 - back to the window" at the top for 3 s (a window F11 brings back) */
+static void hint_show(int i)
+{
+	if (!(wins[i].fflags & MV_WIN_RESIZE) || mopen || sw_on) return;
+	fonts_desk();
+	if (!f_r13) return;
+	const char *t = T(45, "Full screen · F11 — back to the window");
+	int32_t tw = mv_text_width(f_r13, t, -1), w = tw + 28;
+	mv_surface_t *s = mv_surface_new((uint32_t)w, 28, MV_FMT_RGB565, 0);
+	if (!s) return;
+	mv_fill(s, 0, HINT_BG);
+	mv_text(s, f_r13, 14, 19, t, -1, 0xFFFFFFFFu);
+	layer0_off();
+	msurf = s; mshadow = 0; tip_on = 1; tip_item = -1;
+	mx = (SW - w) / 2; my = 10; mw = w; mh = 28;
+	hint_due = mv_time_us() + 3000000;
+}
 static void tip_check(void)
 {
+	if (hint_due) {
+		if (mv_time_us() >= hint_due && !mopen) layer0_off();
+		return;
+	}
 	int z, it = desk_on && !mopen && !sw_on && !cbuttons && drag < 0 && rsz < 0 && hit(cx, cy, &z) < 0 ? dock_at(cx, cy) : -1;
 	if (it != tip_item) { tip_item = it; tip_t = mv_time_us(); if (tip_on) layer0_off(); }
 	if (it < 0 || tip_on || mopen || mv_time_us() - tip_t < 500000) return;
@@ -2797,6 +2857,9 @@ static void set_focus(int i)
 	if (i == focus) return;
 	if (mopen) menu_close();        /* О4.7: a menu shuts with the focus's change */
 	int old = focus;
+	if (alive_win(old) && i >= 0 && (wins[old].flags & MV_WIN_FULLSCREEN) && wins[i].owner != wins[old].owner
+	    && !((wins[old].flags | wins[i].flags) & MV_WIN_TOPMOST))
+		full_set(old, 0);           /* Н3.0: another program's window: the full screen one back in its place */
 	focus = i;
 	if (i >= 0) wins[i].fseq = ++fseq;
 	rep_key = 0;
@@ -2893,6 +2956,12 @@ static void key_event(uint16_t v)
 	if (k == 0x46 && !up && desk_on && shot_key()) { eaten[k >> 3] |= (uint8_t)(1u << (k & 7)); return; }   /* Б1.7: PrtSc */
 	if (sw_key(k, up)) return;      /* О4.7: Alt+Tab */
 	if (up && (eaten[k >> 3] >> (k & 7) & 1)) { eaten[k >> 3] &= (uint8_t)~(1u << (k & 7)); return; }   /* О4.7: a key the menus took */
+	if (k == 0x44 && !up && !mopen && focus >= 0 && drag < 0 && rsz < 0 && !(mods & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_SHIFT | MV_MOD_GUI))
+	    && ((wins[focus].flags & MV_WIN_FULLSCREEN ? wins[focus].fflags : wins[focus].flags) & MV_WIN_RESIZE) && !(wins[focus].flags & MV_WIN_DIALOG)) {
+		full_set(focus, !(wins[focus].flags & MV_WIN_FULLSCREEN));   /* Н3.0: F11 the server's for a resizable window */
+		eaten[k >> 3] |= (uint8_t)(1u << (k & 7));
+		return;
+	}
 	if (!up && k < 0xE0) {          /* the modifiers go on */
 		int taken = 1;
 		if (mopen) menu_key(k);
@@ -2978,7 +3047,7 @@ static void mouse_event(const struct k_input_ev *m)
 					if (desk_on && b == 0) desk_press();   /* О6.2: a volume's icon: Files on it (a double click) */
 				}
 				grab = z == Z_CONTENT ? u : -1;   /* the frame is the server's */
-				int mov = u >= 0 && b == 0 && !(wins[u].flags & MV_WIN_NOFOCUS);
+				int mov = u >= 0 && b == 0 && !(wins[u].flags & (MV_WIN_NOFOCUS | MV_WIN_FULLSCREEN));
 				static int dc_win = -1;  /* the last press on a title: a second one soon after, near it, maximises */
 				static uint32_t dc_ms;
 				static int32_t dc_x, dc_y;
@@ -3588,6 +3657,7 @@ mv_err_t mv_screen_grab(mv_surface_t *dst, int32_t x, int32_t y, const mv_rect_t
 	struct wm_req q = { .p = dst, .a = x, .b = y, .c = (int32_t)flags, .out2 = (void *)r };
 	return call(&q, WM_GRAB);
 }
+mv_err_t mv_win_fullscreen(mv_win_t *w, int32_t on) { struct wm_req r = { .win = (uint32_t)w, .a = on != 0 }; return call(&r, WM_FULL); }
 mv_err_t mv_win_at(int32_t x, int32_t y, mv_rect_t *outer, char *name, uint32_t size)
 {
 	struct wm_req q = { .a = x, .b = y, .c = (int32_t)size, .out = outer, .out2 = name };

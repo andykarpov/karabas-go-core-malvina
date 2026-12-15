@@ -61,8 +61,9 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it, $4 = mod
 	n=$((n + 1))
 }
 mutant "the URL's padding not sent"              net/net.c 's/for (uint32_t i = n; i \& 3; i++) zx(0);/(void)0;/'
+mutant "a fetch ended before its caller ran: MV_EIO" net/net.c 's/s->state == K_SK_OPEN || (s->state == K_SK_DOWN \&\& !s->err) ? 0/s->state == K_SK_OPEN ? 0/'
 mutant "a short stream taken as whole"           net/net.c 's/k->total != MV_NET_FETCH_UNKNOWN \&\& k->got < k->total ? MV_ECONNRESET : 0/0/'
-mutant "read past the ring"                      net/net.c 's/room >= sizeof Z.buf) { z_cmd(Z_READ/room) { z_cmd(Z_READ/'
+mutant "read past the ring"                      net/net.c 's/room >= 512) { z_cmd(Z_READ/room) { z_cmd(Z_READ/'
 mutant "a restart not seen"                      net/net.c 's/if (s == 0x7E \&\& Z.op != Z_VER \&\& Z.op != Z_CHECK) { z_restarted(); return; }/(void)0;/' restart
 mutant "no join after a restart"                 net/net.c 's/if (Z.have) { z_str(Z_NAME, 0x13, Z.ssid); return; }/(void)0;/; s/^\tZ.tried_saved = 0;$/\t(void)0;/' restart
 mutant "esp32.net not read"                      net/net.c 's/if (!Z.tried_file) z_read_file();/(void)0;/' file
@@ -71,7 +72,7 @@ mutant "the module's network not tried"          net/net.c 's/if (!Z.tried_saved
 mutant "the address not waited for"              net/net.c 's/else if (mv_time_us() < Z.ip_until) Z.ip_next/else if (0) Z.ip_next/'
 mutant "DATA_S2M after R_END taken as new data"  net/net.c 's/(Z.moved \&\& (s == 0x03 || s == 0x04));/0;/'
 mutant "the network not kept"                    net/net.c 's/if (r == 0) z_store(ssid, pwd ? pwd : "");/(void)0;/'
-mutant "a gone fetch never freed"                net/net.c 's/if (i == Z.fetch \&\& Z.stream) continue;/continue;/'
+mutant "a gone fetch never freed"                net/net.c 's/if (i == Z.fetch \&\& (Z.stream || Z.arun || Z.ahave)) continue;/continue;/'
 mutant "the stream never closed"                 net/net.c 's/if (Z.stream \&\& (gone || Z.ended || !k || !open)) { z_cmd(Z_CLOSE/if (0) { z_cmd(Z_CLOSE/'
 mutant "a second fetch let through"              net/net.c 's/if (open) return MV_EBUSY;/(void)0;/; s/if (busy) { mv_permit(); mv_close(fd); return MV_EBUSY; }/(void)0;/'
 mutant "the firmware's errors all MV_EIO"        net/net.c 's/case 0xB3: return MV_ENOENT;/(void)0;/'

@@ -35,7 +35,12 @@
  * file of a URL are the module's (SET_URL, AUDIO_URL / AUDIO_URL_FILE). The state, the spectrum and the radio's texts
  * are read here (every 100 ms, every 20 ms while asked, at a new META_SEQ) and given from that copy. The sound and a
  * fetch's reads take turns (the firmware takes one command at a time: a STREAM_READ that waits holds the pushes). At
- * the module found: the sound of a run before is stopped, then the mixing of SND E0300E on once its frames come. */
+ * the module found: the sound of a run before is stopped, then the mixing of SND E0300E on once its frames come.
+ *
+ * Н3.1: while the sound is open, an http(s) fetch goes by the firmware's asynchronous HTTP (doc/http-async.md; asked
+ * once by HTTP_ASYNC_INFO 33): HTTP_ASYNC_START 30, POLL 31 every 100 ms, the body an object read by READ_OBJECT E2
+ * into the ring, then DELETE_OBJECT E3 (a fetch closed before: CANCEL 32 / the object deleted). Over 2 MiB (B4), no
+ * memory (A0): by the stream after all. Without the sound, gopher, an older firmware: by the stream. */
 #include "exec.h"
 #include "dos.h"
 #include "net.h"
@@ -112,7 +117,9 @@ static struct {
 enum { Z_NONE, Z_CHECK, Z_VER, Z_NAME, Z_PWD, Z_CONN, Z_IP, Z_DISC, Z_SCAN, Z_URL, Z_START, Z_READ, Z_CLOSE, Z_IDLE,
        /* Н2.2: the sound */
        Z_PSTART, Z_PURL, Z_PRADIO, Z_PPUSH, Z_PEND, Z_PMAKE, Z_PWOBJ, Z_PINIT, Z_PPARAMS, Z_PPLAY,
-       Z_PSTATE, Z_PINFO, Z_PVIS, Z_PMETA, Z_PCTL, Z_PQUIET1, Z_PQUIET2, Z_PCLOSE };
+       Z_PSTATE, Z_PINFO, Z_PVIS, Z_PMETA, Z_PCTL, Z_PQUIET1, Z_PQUIET2, Z_PCLOSE,
+       /* Н3.1: a fetch by the asynchronous HTTP */
+       Z_AINFO, Z_ASTART, Z_APOLL, Z_ACANCEL, Z_AREAD, Z_ADEL };
 static struct {
 	volatile uint8_t probing;       /* looked for (the start): the calls wait */
 	uint8_t present, joined, have, tried_file, tried_saved, adopt, left;
@@ -127,7 +134,14 @@ static struct {
 	uint8_t stream;                 /* the firmware's stream is open */
 	uint8_t ended;                  /* the end seen: close it */
 	char url[1024];                 /* the fetch's URL (one fetch at a time) */
-	uint8_t buf[512];
+	/* Н3.1: the firmware's asynchronous HTTP (HTTP_ASYNC_INFO 33 answered): a fetch while the sound is open */
+	uint8_t ainfo, async;           /* asked; it has it */
+	uint8_t arun, acancel;          /* a download running at the module; CANCEL sent */
+	uint8_t ahave, aobj;            /* its object at the module (read, then deleted) */
+	uint8_t aforce;                 /* this fetch by the stream (the object failed: too big, no memory) */
+	uint32_t asize, aoff, an;       /* the object's size, read so far, the piece in flight */
+	uint64_t anext;                 /* POLL then */
+	uint8_t buf[2048];
 	uint8_t scan[2400];             /* WSCAN: 64 networks at most (5 + 32 bytes each) */
 } Z;
 
@@ -1112,6 +1126,7 @@ static void z_lost(int32_t err)         /* the stream is gone (a restart, the mo
 	mv_permit();
 	Z.stream = 0;
 	Z.ended = 0;
+	Z.arun = Z.acancel = Z.ahave = 0;      /* Н3.1: a restart loses the module's objects */
 }
 
 static void z_unjoined(void) { Z.joined = 0; Z.ip = 0; Z.ip_until = 0; Z.next_join = mv_time_us(); }
@@ -1172,8 +1187,8 @@ static void z_timeout(void)
 	Z.op = Z_NONE;
 	if (op == Z_VER || op == Z_CHECK || op == Z_IDLE) { z_gone(); return; }
 	struct k_sock *k = z_fetch_sock();
-	if (op == Z_START || op == Z_URL) { mv_forbid(); if (k && k->state == K_SK_CONNECTING) sock_set(k, K_SK_DOWN, MV_ETIMEDOUT); mv_permit(); }
-	if (op == Z_READ || op == Z_START || op == Z_CLOSE) z_lost(MV_ETIMEDOUT);
+	if (op == Z_START || op == Z_URL || op == Z_ASTART || op == Z_APOLL) { mv_forbid(); if (k && k->state == K_SK_CONNECTING) sock_set(k, K_SK_DOWN, MV_ETIMEDOUT); mv_permit(); }
+	if (op == Z_READ || op == Z_START || op == Z_CLOSE || (op >= Z_ASTART && op <= Z_ADEL)) z_lost(MV_ETIMEDOUT);
 	if (op == Z_NAME || op == Z_PWD || op == Z_CONN || op == Z_IP) z_join_failed(MV_ETIMEDOUT);
 	if (op == Z_PCTL) p_ctl_done(MV_ETIMEDOUT);
 	else if (op >= Z_PSTART && op <= Z_PPLAY) p_down(MV_ETIMEDOUT);
@@ -1215,7 +1230,7 @@ static void z_progress(void)
 	}
 	if (s == 0x04) {                                         /* DATA_S2M: all of it is read */
 		uint32_t n = z_r32(3);
-		if (op == Z_READ) {
+		if (op == Z_READ || op == Z_AREAD) {
 			uint32_t m = n < sizeof Z.buf ? n : sizeof Z.buf;
 			z_rdata(Z.buf, n, m);
 			mv_forbid();
@@ -1261,7 +1276,49 @@ static void z_progress(void)
 		Z.last_check = 0;                                    /* GET_NETSTATE next: joined already? (kept over a core load) */
 		z_unjoined();
 		Z.adopt = 1;
+		Z.ainfo = Z.async = 0;                               /* Н3.1: its firmware asked again */
 		break;
+	case Z_AINFO: {                                          /* Н3.1: 02 = the protocol's version (1) */
+		uint8_t v;
+		z_regs(0x02, &v, 1);
+		Z.async = ok && v >= 1;
+		break;
+	}
+	case Z_ASTART:
+		mv_forbid();
+		if (ok) { Z.arun = 1; Z.acancel = 0; Z.anext = mv_time_us() + 100000; }
+		else if (k && k->state == K_SK_CONNECTING) Z.aforce = 1;   /* by the stream then */
+		mv_permit();
+		break;
+	case Z_APOLL: {                                          /* 02: 0 none, 1 running, 2 an object (0B, 03), 3 an error (0C) */
+		uint8_t v[11];
+		z_regs(0x02, v, 11);
+		uint32_t size = (uint32_t)v[1] | (uint32_t)v[2] << 8 | (uint32_t)v[3] << 16 | (uint32_t)v[4] << 24;
+		mv_forbid();
+		int want = k && !k->gone && k->state == K_SK_CONNECTING && !Z.acancel;
+		if (ok && v[0] == 1) Z.anext = mv_time_us() + 100000;
+		else {
+			Z.arun = 0;
+			if (ok && v[0] == 2) {
+				Z.ahave = 1; Z.aobj = v[9]; Z.asize = size; Z.aoff = 0;
+				if (want) { k->total = size; k->got = 0; sock_set(k, K_SK_OPEN, 0); }
+			} else if (want) {
+				if (ok && v[0] == 3 && v[10] != 0xB4 && v[10] != 0xA0) sock_set(k, K_SK_DOWN, z_err(v[10]));
+				else Z.aforce = 1;                           /* too big for an object, no memory, gone: by the stream */
+			}
+			Z.acancel = 0;
+		}
+		mv_permit();
+		break;
+	}
+	case Z_ACANCEL: break;                                   /* POLL until it is free */
+	case Z_AREAD:
+		mv_forbid();
+		if (!ok) { if (k && k->state == K_SK_OPEN) sock_set(k, K_SK_DOWN, z_err(s)); }
+		else if ((Z.aoff += Z.an) >= Z.asize && k && k->state == K_SK_OPEN) sock_set(k, K_SK_DOWN, 0);   /* all of it */
+		mv_permit();
+		break;
+	case Z_ADEL: break;
 	case Z_CHECK: {                                          /* GET_NETSTATE: 02 = 2 open */
 		uint8_t v;
 		z_regs(0x02, &v, 1);
@@ -1306,6 +1363,10 @@ static void z_progress(void)
 		break;
 	case Z_URL:
 		if (!ok) { mv_forbid(); if (k && k->state == K_SK_CONNECTING) sock_set(k, K_SK_DOWN, z_err(s)); mv_permit(); break; }
+		if (Z.async && !Z.aforce && P.sock >= 0 && Z.url[0] == 'h') {   /* Н3.1: the sound open: STREAM_READ would hold it */
+			z_cmd(Z_ASTART, 0x30, 0, 0, 5000000);
+			break;
+		}
 		{
 			uint8_t c = Z.url[0] == 'h' && Z.url[4] == 's' ? 0x24 : Z.url[0] == 'h' ? 0x23 : 0x25;
 			z_cmd(Z_START, c, 0, 0, 70000000);               /* the firmware: 30 s to open + 30 s for the headers */
@@ -1514,20 +1575,31 @@ static void z_schedule(void)
 	for (int i = 0; i < K_NSOCK; i++) {
 		struct k_sock *o = &__mv_socks[i];
 		if (o->type != MV_NET_FETCH || o->state == K_SK_FREE || !o->gone) continue;
-		if (i == Z.fetch && Z.stream) continue;
+		if (i == Z.fetch && (Z.stream || Z.arun || Z.ahave)) continue;
 		__mv_sock_free(o);
 		if (i == Z.fetch) Z.fetch = -1;
 	}
 	struct k_sock *k = z_fetch_sock();
 	if (k && k->state == K_SK_FREE) { Z.fetch = -1; k = 0; }
 	if (!k || k->state == K_SK_DOWN) for (int i = 0; i < K_NSOCK; i++)
-		if (__mv_socks[i].type == MV_NET_FETCH && __mv_socks[i].state == K_SK_CONNECTING && !Z.stream) { Z.fetch = (int8_t)i; k = &__mv_socks[i]; break; }
+		if (__mv_socks[i].type == MV_NET_FETCH && __mv_socks[i].state == K_SK_CONNECTING && !Z.stream && !Z.arun && !Z.ahave) {
+			Z.fetch = (int8_t)i; k = &__mv_socks[i]; Z.aforce = 0; break;
+		}
 	uint32_t room = k ? ring_room(k) : 0;
 	int gone = k && k->gone, connecting = k && k->state == K_SK_CONNECTING, open = k && k->state == K_SK_OPEN;
 	mv_permit();
 	if (Z.stream && (gone || Z.ended || !k || !open)) { z_cmd(Z_CLOSE, 0x27, 0, 0, 5000000); return; }
+	if (Z.ahave && (gone || !k || !open)) {                 /* Н3.1: read (or not wanted): the object deleted */
+		uint8_t a[10] = { 0 };
+		a[9] = Z.aobj;
+		Z.ahave = 0;
+		z_cmd(Z_ADEL, 0xE3, a, sizeof a, 2000000);
+		return;
+	}
+	if (Z.arun && (gone || !k) && !Z.acancel) { Z.acancel = 1; z_cmd(Z_ACANCEL, 0x32, 0, 0, 2000000); return; }
 	/* a look now and then: joined (by another core, kept over a core load)? still? */
 	if (Z.adopt || now - Z.last_check > 1000000) { Z.last_check = now; z_cmd(Z_CHECK, 0x11, 0, 0, 2000000); return; }
+	if (!Z.ainfo) { Z.ainfo = 1; z_cmd(Z_AINFO, 0x33, 0, 0, 2000000); return; }   /* Н3.1: the asynchronous HTTP? */
 	if (!Z.tried_file) z_read_file();
 	struct req *r = 0;
 	mv_forbid();
@@ -1561,13 +1633,24 @@ static void z_schedule(void)
 		if (!Z.tried_saved) { Z.tried_saved = 1; z_cmd(Z_CONN, 0x16, 0, 0, 25000000); return; }   /* the network it keeps */
 	}
 	if (p_schedule()) return;
+	if (Z.arun && now >= Z.anext) { z_cmd(Z_APOLL, 0x31, 0, 0, 2000000); return; }   /* Н3.1: a POLL every 100 ms */
 	if ((P.turn ^= 1) && p_step(now)) return;        /* the sound and a fetch take turns */
-	if (connecting && !gone) {
+	if (Z.ahave && open && !gone && room >= 512) {          /* Н3.1: the object read into the ring */
+		uint32_t n = Z.asize - Z.aoff;
+		if (n > sizeof Z.buf) n = sizeof Z.buf;
+		if (n > room) n = room;
+		uint8_t a[10] = { 0 };                               /* DATA_SIZE 03, DATA_OFFSET 07, OBJ_HANDLE 0B */
+		put32(a + 1, n); put32(a + 5, Z.aoff); a[9] = Z.aobj;
+		Z.an = n;
+		z_cmd(Z_AREAD, 0xE2, a, sizeof a, 5000000);
+		return;
+	}
+	if (connecting && !gone && !Z.arun) {
 		if (!Z.joined) { mv_forbid(); sock_set(k, K_SK_DOWN, MV_ENETDOWN); mv_permit(); return; }
 		z_size(Z_URL, 0x18, slen(Z.url), 5000000);
 		return;
 	}
-	if (open && !gone && Z.stream && room >= sizeof Z.buf) { z_cmd(Z_READ, 0x26, 0, 0, 35000000); return; }
+	if (open && !gone && Z.stream && room >= 512) { z_cmd(Z_READ, 0x26, 0, 0, 35000000); return; }
 	p_step(now);
 }
 
@@ -1936,8 +2019,8 @@ int32_t mv_net_fetch(const char *url, struct mv_net_fetch *f)
 	s->state = K_SK_CONNECTING;
 	__mv_net_kick();
 	for (;;) {
-		if (s->state != K_SK_CONNECTING) {
-			int32_t r = s->state == K_SK_OPEN ? 0 : s->err ? s->err : MV_EIO;
+		if (s->state != K_SK_CONNECTING) {   /* DOWN with no error: all of it came before the caller ran (Н3.3) */
+			int32_t r = s->state == K_SK_OPEN || (s->state == K_SK_DOWN && !s->err) ? 0 : s->err ? s->err : MV_EIO;
 			uint32_t len = s->total;
 			mv_permit();
 			if (r) { mv_close(fd); return r; }

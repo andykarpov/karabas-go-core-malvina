@@ -7,7 +7,7 @@
  *            ("" = none; default simnet): joined after a reset; its links are sockets of this PC
  * --esp-faults N   1: every 5th AT command after CIPMUX=1 answers "busy p..."; 2: no module, silent (the net server's tests); 4: SNTP never syncs
  * --zifi           the ZiFi32 (ESP32) on the SPI of NET (zifi32.c, Н1.4); --zifi-net SSID its network (simnet);
- * --zifi-faults N  1: it restarts at the 5th STREAM_READ of a stream; --zifi-log file: its commands and URLs
+ * --zifi-faults N  1: it restarts at the 5th STREAM_READ of a stream, 2: an older firmware (no asynchronous HTTP); --zifi-log file: its commands and URLs
  * --zifi-state N   1: joined at the start; 2: keeps the network (AP_CONNECT without a name joins it)
  * --zifi-pcm file  Н2.2: the WAV frames its player plays (raw 16-bit stereo, 44.1 kHz, after its volume)
  *

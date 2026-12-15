@@ -50,3 +50,6 @@ include "os/wm_types.h"
 # --- the screen as shown (Б1.7, OS-API 73)
 30 mv_err_t mv_screen_grab(mv_surface_t *dst, int32_t x, int32_t y, const mv_rect_t *r, uint32_t flags)  # the screen inside r (NULL: all) into an RGB565 surface at x, y: the desktop, the windows with their shadows, menus; the caller's windows left out; MV_GRAB_CURSOR: the pointer; sprites 1..3 not
 31 mv_err_t mv_win_at(int32_t x, int32_t y, mv_rect_t *outer, char *name, uint32_t size)  # the topmost window at a screen point, not the caller's: its outer rectangle, its program's name; MV_ENOENT: none
+
+# --- full screen (Н3.0, OS-API 80)
+32 mv_err_t mv_win_fullscreen(mv_win_t *w, int32_t on)  # 1: the whole screen, no frame (where it was kept); 0: back; MV_EV_RESIZE follows; MV_EINVAL: a dialog

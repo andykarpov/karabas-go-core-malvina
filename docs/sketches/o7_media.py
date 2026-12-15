@@ -23,7 +23,7 @@ DIM = (96, 104, 116)
 
 # ------------------------------------------------------------------ small drawings
 def glyph(kind, col, n=16):
-    """a transport sign: play, pause, stop, prev, next; spk / spk0 (the speaker, muted)"""
+    """a transport sign: play, pause, stop, prev, next; spk / spk0 (the speaker, muted); rew / ff (OS-API 81)"""
     S = 8
     im = Image.new('RGBA', (n * S, n * S), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -43,6 +43,13 @@ def glyph(kind, col, n=16):
             d.polygon(P(13, 3.5, 4.5, 8, 13, 12.5), fill=c)
         else:
             d.polygon(P(3, 3.5, 11.5, 8, 3, 12.5), fill=c)
+    elif kind in ('rew', 'ff'):              # OS-API 81 (Н3.3, n3-audius.png): 10 s back / forward
+        if kind == 'rew':
+            d.polygon(P(8, 3.5, 1, 8, 8, 12.5), fill=c)
+            d.polygon(P(15, 3.5, 8, 8, 15, 12.5), fill=c)
+        else:
+            d.polygon(P(1, 3.5, 8, 8, 1, 12.5), fill=c)
+            d.polygon(P(8, 3.5, 15, 8, 8, 12.5), fill=c)
     elif kind in ('spk', 'spk0'):
         d.polygon(P(2, 6, 5, 6, 9, 2.5, 9, 13.5, 5, 10, 2, 10), fill=c)
         if kind == 'spk':

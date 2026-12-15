@@ -1,7 +1,7 @@
 /* О7.4 o7ui: the ui's slider and the buttons' signs (OS-API 63; sketch o7-media.png): buttons with a sign alone
  * (normal, default, pressed, off) and with a text; sliders horizontal and vertical, min below 0, one off. The mouse
  * (a click on the groove: the value there, the knob dragged, past the ends), the wheel, the keys (← → ↑ ↓ ±1/20, Home,
- * End), mv_ui_set / get clamped; MV_UI_CHANGE at each change, none when the value stays. Frames: o7uicheck.py draws
+ * End), mv_ui_set / get clamped; OS-API 81: « » (12, 13) normal, default, off with a text, 14 none; MV_UI_CHANGE at each change, none when the value stays. Frames: o7uicheck.py draws
  * the window's content again from the library's state (__mv_ui_dump), pixel by pixel. */
 #include <stdarg.h>
 #include <stdio.h>
@@ -74,8 +74,12 @@ static int build(mv_ui_t *u)
 		{ sizeof it[0], MV_UI_SLIDER, 0, 250, 110, 100, 0, 0, 0, 0, "", 0, 192, 256, 0, 0 },
 		{ sizeof it[0], MV_UI_SLIDER, 0, 30, 100, 18, 130, 0, 0, 0, "", 0, 75, 100, 0, 0 },
 		{ sizeof it[0], MV_UI_SLIDER, MV_UI_OFF, 60, 150, 150, 0, 0, 0, 0, "", 0, 99, 50, 0, -50 },   /* clamped to 50 */
+		{ sizeof it[0], MV_UI_BUTTON, 0, 250, 190, 34, 0, 0, 0, 0, "", 0, MV_UI_MARK_REW, 0, 0, 0 },   /* OS-API 81 */
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_DEFAULT, 290, 190, 44, 0, 0, 0, 0, "", 0, MV_UI_MARK_FF, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_OFF, 340, 190, 70, 0, 0, 0, 0, "10 с", 0, MV_UI_MARK_FF, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, 0, 340, 150, 70, 0, 0, 0, 0, "14", 0, 14, 0, 0, 0 },   /* past 13: no sign */
 	};
-	for (int k = 0; k < 11; k++) if (mv_ui_add(u, &it[k]) != k + 1) return 1;
+	for (int k = 0; k < 15; k++) if (mv_ui_add(u, &it[k]) != k + 1) return 1;
 	return 0;
 }
 static void out_line(const char *l) { __mv_kdebug(l); }
@@ -107,7 +111,7 @@ static int32_t prog(void *arg)
 			break;
 		}
 		case C_BADKIND: {
-			struct mv_ui_item it = { sizeof it, MV_UI_SLIDER + 1, 0, 0, 0, 50, 0, 0, 0, 0, "", 0, 0, 5, 0, 0 };
+			struct mv_ui_item it = { sizeof it, MV_UI_OWN + 1, 0, 0, 0, 50, 0, 0, 0, 0, "", 0, 0, 5, 0, 0 };
 			P.res = mv_ui_add(P.u, &it);
 			break;
 		}
@@ -172,7 +176,7 @@ int32_t k_init_task(void *arg)
 	shot("u1");                                     /* as added: the knobs at 310 / 1000, 192 / 256, 75 / 100, 50 off */
 	check("a slider over max at the start: max", cmd(C_GET, S_OFF, 0), 50);
 	check("a slider: min not below max refused", cmd(C_BADMIN, 0, 0), MV_EINVAL);
-	check("a kind after the slider refused", cmd(C_BADKIND, 0, 0), MV_EINVAL);
+	check("a kind after MV_UI_OWN (OS-API 82) refused", cmd(C_BADKIND, 0, 0), MV_EINVAL);
 	check("mv_ui_set below min: min", (cmd(C_SET, S_VOL, -7), cmd(C_GET, S_VOL, 0)), 0);
 	check("mv_ui_set over max: max", (cmd(C_SET, S_VOL, 999), cmd(C_GET, S_VOL, 0)), 256);
 	cmd(C_SET, S_VOL, 192);
