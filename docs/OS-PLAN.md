@@ -2046,6 +2046,11 @@ F10 — правка OS-API 68 (окно без своего меню получ
   найдено попутно: `o9mc` «less F: the file can be written» под нагрузкой `CHECK_J=3` (less не успевает закрыть файл
   за 0,6 с); один прогон отдельно — зелёный.
 - **О10.4 рисование и звук:** `CANVAS` (gfx в своём месте), картинки (`IMAGE` — декодер О7.3), `BEEP`, `PLAY`.
+  Эскизы `docs/sketches/o10-draw.png` (`spiral.bas`, `money.bas` «Итоги», `draw.bas`) приняты пользователем
+  2026-12-15 с решениями: рисунок как у gfx — линия 1 пиксель без сглаживания, RGB565; мышь в `CANVAS` — `PRESSED` /
+  `DRAGGED` / `RELEASED` (e.x, e.y внутри него, e.value — кнопка), клавиши — `KEY`, пока `CANVAS` в фокусе (щелчок,
+  `FOCUS c`; e.key$ — буква или имя, e.value — Shift 1 + Ctrl 2 + Alt 4); `PLAY` — WAV, MOD (micromod), MIDI внутри
+  `basic.mvx` (+20–30 КБ), фоном; `BEEP` ждёт, пока звучит; `SAVEIMAGE c, путь$` — PNG.
 - **О10.5 в систему:** `.bas` в `opens.c` (Файлы, `mc`: запуск в Терминале, как `.lua`), значок файла, примеры в
   `/disk/Programs/BASIC`, справка `basic -h`, `ru.cat`; образ платы, проверка на плате (спросить).
 
