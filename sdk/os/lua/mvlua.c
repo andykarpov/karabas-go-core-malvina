@@ -7,6 +7,8 @@
 #include "exec.h"
 #include "dos.h"
 #include "lua.h"
+#include "lauxlib.h"
+#include "lualib.h"
 
 /* os.tmpname: /ram/lua_<process>_<time>, a name nobody has yet */
 int __mv_lua_tmpnam(char *b)
@@ -114,4 +116,50 @@ int __mv_lua_pclose(lua_State *L, void *f)
 	lua_pop(L, 1);
 	fclose(f);                              /* the shell sees the end of its input / of its readers */
 	return t > 0 ? wait_sh(t) : -1;
+}
+
+/* О11.2 (OS-API 86): require of the OS's Lua modules. The second searcher (after package.preload): a module of the
+ * table (tools/luamods.py, from the .def files marked luamod) is its library's slot 1, the library opened by
+ * mv_lib_open (exec 40) and held to the process's end (never closed: the module's closures, its __gc, its tasks point
+ * into it). Not in the table: nothing (the searchers after it: the Lua files). */
+static const struct { const char *mod, *lib; } MODS[] = {
+#include "luamods.h"
+};
+static int os_searcher(lua_State *L)
+{
+	const char *name = luaL_checkstring(L, 1);
+	for (unsigned i = 0; i < sizeof MODS / sizeof MODS[0]; i++) {
+		if (strcmp(name, MODS[i].mod)) continue;
+		mv_lib_t *l = mv_lib_open(MODS[i].lib, 1);
+		lua_CFunction f = l ? (lua_CFunction)mv_lib_slot(l, 1) : 0;
+		if (!f) {
+			if (l) mv_lib_close(l);
+			lua_pushfstring(L, "no library '%s' in the system", MODS[i].lib);
+			return 1;
+		}
+		lua_pushcfunction(L, f);
+		lua_pushstring(L, MODS[i].lib);
+		return 2;
+	}
+	return 0;
+}
+#undef luaL_openlibs
+void __mv_lua_openlibs(lua_State *L);   /* linit.c's (mvlua.h renamed it) */
+LUALIB_API void luaL_openlibs(lua_State *L)
+{
+	__mv_lua_openlibs(L);
+	luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE);
+	int n = 2;                              /* [loaded, package] */
+	if (lua_getfield(L, -1, LUA_LOADLIBNAME) == LUA_TTABLE) {
+		n = 3;                          /* [loaded, package, searchers] */
+		if (lua_getfield(L, -1, "searchers") == LUA_TTABLE) {
+			for (lua_Integer i = (lua_Integer)lua_rawlen(L, -1); i >= 2; i--) {   /* the second, the others after it */
+				lua_rawgeti(L, -1, i);
+				lua_rawseti(L, -2, i + 1);
+			}
+			lua_pushcfunction(L, os_searcher);
+			lua_rawseti(L, -2, 2);
+		}
+	}
+	lua_pop(L, n);
 }

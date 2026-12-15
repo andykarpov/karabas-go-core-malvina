@@ -4,6 +4,8 @@ A .def file: 'lib <name> <id>', then one line per slot: '<slot> <C declaration>'
 '<slot> data <C declaration>' (an object), '<slot> = <name>' (a name only: a library whose header is not
 made here, as c: picolibc's headers declare it, tools/libcsort.py checks the ABI rules) or
 '<slot> reserved' (a slot left empty: 0 in the table).
+'luamod <module>' (О11.2, OS-API 86): the library is the Lua module's (require "<module>" loads it, the searcher of
+lib lua, tools/luamods.py): its slot 1 must be 'int luaopen_<module>(lua_State *L)'.
 Slots 1..65535. Slots never change: <name>.lock keeps the published lines; a lock line must stay the
 same, new slots only after the last one.
 Programs reach the library through load-time binding: the program links against import symbols of
@@ -57,6 +59,7 @@ def main():
     # the header keeps the order of the file: '# text' lines become comments (the specification),
     # 'include <x>' an #include, '<slot> <declaration>  # text' a declaration with its comment
     lib = None
+    luamod = None
     slots, errs, items = [], [], []
     for raw in open(src):
         l = raw.rstrip('\n')
@@ -74,6 +77,9 @@ def main():
         m = re.match(r'^include\s+(\S+)$', st)
         if m:
             items.append(('include', m.group(1))); continue
+        m = re.match(r'^luamod\s+(\w+)$', st)
+        if m:
+            luamod = m.group(1); continue
         code, _, note = st.partition(' #')
         r = re.match(r'^(\d+)\s+reserved$', code.strip())
         if r:
@@ -97,6 +103,9 @@ def main():
         slots.append((slot, kind, decl, name))
         items.append(('slot', (slot, kind, decl, note.strip())))
     if lib is None: sys.exit(f'{src}: no "lib <name> <id>" line')
+    if luamod and (not slots or slots[0][1] != 'func' or slots[0][3] != f'luaopen_{luamod}'
+                   or not re.match(rf'^int\s+luaopen_{luamod}\s*\(\s*lua_State\s*\*\s*L\s*\)$', slots[0][2])):
+        errs.append(f'luamod {luamod}: slot 1 must be "int luaopen_{luamod}(lua_State *L)"')
     lock = sys.argv[sys.argv.index('--lock') + 1] if '--lock' in sys.argv else os.path.splitext(src)[0] + '.lock'
     published = [l.rstrip('\n') for l in open(lock)] if os.path.exists(lock) else []
     now = [f'{s} {k} {d}'.rstrip() for s, k, d, n in slots]

@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -989,9 +989,14 @@ $(LUASRC)/.ok: $(wildcard $(LUAORIG)/*) lua/SHA256SUMS tools/mkluaconf.sh
 $(O5L)/obj/%.o: $(LUASRC)/.ok os/lua/mvlua.h
 	@mkdir -p $(O5L)/obj
 	$(CC) $(LUAFLAGS) -c -o $@ $(LUASRC)/$*.c
-$(O5L)/obj/mvlua.o: os/lua/mvlua.c os/lua/mvlua.h $(LUASRC)/.ok $(KB)/exec.h $(KB)/dos.h
+# О11.2: the OS's Lua modules (OS-API 86): the .def files marked luamod
+LUAMODS := os/script/script.def
+$(O5L)/luamods.h: $(LUAMODS) tools/luamods.py
+	@mkdir -p $(O5L)
+	@python3 tools/luamods.py $@ $(LUAMODS) >/dev/null
+$(O5L)/obj/mvlua.o: os/lua/mvlua.c os/lua/mvlua.h $(LUASRC)/.ok $(KB)/exec.h $(KB)/dos.h $(O5L)/luamods.h
 	@mkdir -p $(O5L)/obj
-	$(CC) $(LUAFLAGS) -c -o $@ $<
+	$(CC) $(LUAFLAGS) -iquote $(O5L) -c -o $@ $<
 $(O5L)/lua.def: tools/luatable.py $(LUASRC)/.ok os/lib/lua.lock
 	@mkdir -p $(O5L)/tab
 	python3 tools/luatable.py $(LUASRC) $@ --lock os/lib/lua.lock >/dev/null
@@ -1122,6 +1127,30 @@ script-mut: $(O10)/o10ui.mvx
 	$(LD) $(LDFLAGS) -o $(SCRIPT_OUT).elf $(KOBJ) $(O10)/uimain.o $(SCRIPT_OUT)_blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(SCRIPT_OUT).elf $(SCRIPT_OUT).mvx --cross $(CROSS) >/dev/null
 .PHONY: script-mut
+# О11.2 o11lua: require "mv" loads the library script through lib lua's searcher (tests/o11lua), its mutants
+O11S := tests/o11lua
+$(O11)/disk.img: $(O11S)/mkimg.sh $(O5L)/lua.mvx
+	@mkdir -p $(O11)
+	$(O11S)/mkimg.sh $@ $(O5L)/lua.mvx
+$(O11)/o11lua.mvx: $(O11S)/luamain.c $(O3S)/blobs.S $(O10)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
+	@mkdir -p $(O11)
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O11)/luamain.o $(O11S)/luamain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O10)/pack.pak"' -c -o $(O11)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O11)/o11lua.elf $(KOBJ) $(O11)/luamain.o $(O11)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O11)/o11lua.elf $@ --cross $(CROSS) >/dev/null
+o11lua: $(O11)/o11lua.mvx $(O11)/disk.img $(EMU) $(O11S)/run.sh
+	@$(O11S)/run.sh $(O11) $(EMU) $(O11)/o11lua.mvx $(O11)/disk.img "$(MAKE) -s -C $(CURDIR) lualib-mut"
+.PHONY: o11lua
+# lualib-mut: o11lua's test kernel with a lib lua whose mvlua.c is LUALIB_SRC, into LUALIB_OUT.mvx
+lualib-mut: $(O11)/o11lua.mvx
+	$(CC) $(LUAFLAGS) -w -Wno-error -iquote $(O5L) -iquote os/lua -c -o $(LUALIB_OUT)_mvlua.o $(LUALIB_SRC)
+	$(O2LD) -e 0 -o $(LUALIB_OUT)_lib.elf $(O5L)/lua_table.o $(filter-out $(O5L)/obj/mvlua.o,$(LUAOBJ)) $(LUALIB_OUT)_mvlua.o $(O2)/c_imports.ld $(KB)/exec_imports.ld $(KB)/dos_imports.ld
+	python3 tools/mkmvx2.py $(LUALIB_OUT)_lib.elf $(LUALIB_OUT)_lib.mvx --lib 9 --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --name lua --cross $(CROSS) >/dev/null
+	python3 tools/mkpack.py $(LUALIB_OUT).pak c.lib=$(O2)/c.mvx lua.lib=$(LUALIB_OUT)_lib.mvx script.lib=$(O11)/scriptlib.mvx >/dev/null
+	$(CC) $(ARCH) -DO2_PACK='"$(LUALIB_OUT).pak"' -c -o $(LUALIB_OUT)_blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(LUALIB_OUT).elf $(KOBJ) $(O11)/luamain.o $(LUALIB_OUT)_blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(LUALIB_OUT).elf $(LUALIB_OUT).mvx --cross $(CROSS) >/dev/null
+.PHONY: lualib-mut
 $(O10)/luabreak.o: os/lua/luabreak.c os/lua/luabreak.h $(KB)/lua/luaconf.h $(KB)/exec.h
 	@mkdir -p $(O10)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(KB)/lua -Ios/lua -c -o $@ $<
