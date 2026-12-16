@@ -87,9 +87,9 @@ def facts(sh):
 def main():
     fdir_frames, run, lh, sih, fdir = sys.argv[1:6]
     C, MK = UC.look_h(lh)
-    F = {'r13': font(fdir, 'LiberationSans', 'Regular', 13), 'b13': font(fdir, 'LiberationSans', 'Bold', 13),
-         'r12': font(fdir, 'LiberationSans', 'Regular', 12), 'r11': font(fdir, 'LiberationSans', 'Regular', 11),
-         'b11': font(fdir, 'LiberationSans', 'Bold', 11), 'b18': font(fdir, 'LiberationSans', 'Bold', 18)}
+    F = {'r13': font(fdir, 'MalvinaSans', 'Regular', 13), 'b13': font(fdir, 'MalvinaSans', 'Bold', 13),
+         'r12': font(fdir, 'MalvinaSans', 'Regular', 12), 'r11': font(fdir, 'MalvinaSans', 'Regular', 11),
+         'b11': font(fdir, 'MalvinaSans', 'Bold', 11), 'b18': font(fdir, 'MalvinaSans', 'Bold', 18)}
     ic16, logo = sicons(sih)
     ic16 = ic16 + [nicon(sih.replace('sicons.h', 'nicons.h'))]
     shots, cur = [], None

@@ -209,7 +209,7 @@ class View:
 
 
 def check(d, fdir, run, fonts):
-    F = font(fonts, 'LiberationSans', 'Regular', 12)
+    F = font(fonts, 'MalvinaSans', 'Regular', 12)
     pics = pictures(d)
     v = View(d, pics)
     want = {}

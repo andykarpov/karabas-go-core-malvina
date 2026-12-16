@@ -321,7 +321,7 @@ def dialog_check(fdir, name, ax, ay, aw, lh):
 def main():
     fdir_frames, run, lh, fdir = sys.argv[1:5]
     C, MK = look_h(lh)
-    r13, b13 = font(fdir, 'LiberationSans', 'Regular', 13), font(fdir, 'LiberationSans', 'Bold', 13)
+    r13, b13 = font(fdir, 'MalvinaSans', 'Regular', 13), font(fdir, 'MalvinaSans', 'Bold', 13)
     shots, cur = [], None
     for ln in open(run, encoding='utf-8', errors='replace').read().split('\n'):
         p = ln.split()

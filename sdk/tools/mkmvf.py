@@ -26,9 +26,9 @@ FLAGS = {'Regular': 0, 'Bold': 1, 'Italic': 2, 'BoldItalic': 3}
 AW = 512
 
 L = '/usr/share/fonts/truetype/liberation/'
-SET = [('Liberation Sans', 'LiberationSans', s, L + 'LiberationSans-%s.ttf' % s, px)
+SET = [('Malvina Sans', 'MalvinaSans', s, L + 'LiberationSans-%s.ttf' % s, px)
        for s in ('Regular', 'Bold', 'Italic') for px in (10, 11, 12, 13, 14, 16, 18, 20, 24)] \
-    + [('Liberation Mono', 'LiberationMono', s, L + 'LiberationMono-%s.ttf' % s, px) for s in ('Regular', 'Bold') for px in (13, 16)]
+    + [('Malvina Mono', 'MalvinaMono', s, L + 'LiberationMono-%s.ttf' % s, px) for s in ('Regular', 'Bold') for px in (13, 16)]
 
 
 def cmap(path):

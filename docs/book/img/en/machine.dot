@@ -1,0 +1,40 @@
+// O13 chapter 4: the machine (mkbook.sh draws machine.svg next to it)
+digraph machine {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=13, nodesep=0.3, ranksep=0.45, bgcolor="transparent"];
+  node  [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, fillcolor="#eef3fb", color="#3d7be0"];
+  edge  [color="#5a6270", arrowsize=0.6, fontname="DejaVu Sans", fontsize=11, fontcolor="#5a6270"];
+
+  subgraph cluster_fpga {
+    label="FPGA Spartan-6 XC6SLX25"; style="rounded"; color="#9aa3b0"; fontcolor="#3a4250";
+    cpu   [label="CPU\nTG68K (68000)\n25 MHz"];
+    rom   [label="ROM 32 KB\n(boot loader)"];
+    regs  [label="registers\nSYS · INPUT · BLK\nSND · MIDI · RTC · NET"];
+    comp  [label="compositor\n8 windows · 4 sprites\nshadows · alpha"];
+    blit  [label="blitter\nfill · copy\nblend · text"];
+    sdc   [label="SDRAM controller\n100 MHz"];
+    snd   [label="sound\nFIFO + 2 voices\nmixer"];
+  }
+  sram  [label="SRAM 4 MB\ncode and data", fillcolor="#fdf3e1", color="#d08a1c"];
+  sdram [label="SDRAM 32 MB\nvideo memory", fillcolor="#fdf3e1", color="#d08a1c"];
+  hdmi  [label="HDMI\n800×600, 60 Hz", fillcolor="#e9f6ee", color="#2f9a5a"];
+  dac   [label="DAC PCM5102\nADC PCM1808\nSAM2695 (MIDI)", fillcolor="#e9f6ee", color="#2f9a5a"];
+  mcu   [label="the board's MCU\nSD1 · SD2 · USB\nclock DS3231", fillcolor="#e9f6ee", color="#2f9a5a"];
+  esp   [label="ESP8266 (UART)\nZiFi32 (SPI)", fillcolor="#e9f6ee", color="#2f9a5a"];
+
+  sram -> cpu [dir=both];
+  mcu -> regs [dir=both, label="disk, keys, clock"];
+  esp -> regs [dir=both];
+  cpu -> rom;
+  cpu -> regs [dir=both];
+  cpu -> sdc [dir=both, label="4 MB window"];
+  regs -> blit;
+  regs -> comp;
+  regs -> snd;
+  blit -> sdc [dir=both];
+  sdc -> comp;
+  sdc -> sdram [dir=both];
+  comp -> hdmi;
+  snd -> dac [dir=both];
+  {rank=same; sram; mcu; esp}
+  {rank=same; sdram; hdmi; dac}
+}

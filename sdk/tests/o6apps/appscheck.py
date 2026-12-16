@@ -164,7 +164,7 @@ def main():
     fdir_frames, run, lh, dh, fdir, pdir = sys.argv[1:7]
     C, MK = UC.look_h(lh)
     D, IC = DK.desk_h(dh)
-    r13, r12 = font(fdir, 'LiberationSans', 'Regular', 13), font(fdir, 'LiberationSans', 'Regular', 12)
+    r13, r12 = font(fdir, 'MalvinaSans', 'Regular', 13), font(fdir, 'MalvinaSans', 'Regular', 12)
     progs = []
     for fn in sorted(os.listdir(pdir)):
         if fn.lower().endswith('.mvx'):

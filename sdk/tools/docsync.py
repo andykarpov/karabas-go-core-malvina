@@ -2,17 +2,23 @@
 """docs/SDK.md: its code is the checked files. A line `<!-- file: sdk/examples/hello/hello.c -->` is followed
 by a fenced block that must equal that file (sdk make check builds and runs the examples, so the code in the
 document compiles and does what the text says).
-usage: docsync.py docs/SDK.md            check: exit 1 and the names of the blocks that differ
+usage: docsync.py docs/SDK.md [--root REPO]  check: exit 1 and the names of the blocks that differ
        docsync.py docs/SDK.md --update   rewrite the blocks from the files"""
 import os, re, sys
 
 MARK = re.compile(r'^<!-- file: (\S+) -->$')
-LANG = {'.c': 'c', '.h': 'c', '.S': 'asm', '.mk': 'make', '': 'make', '.sh': 'bash', '.ld': 'ld'}
+LANG = {'.c': 'c', '.h': 'c', '.S': 'asm', '.mk': 'make', '': 'make', '.sh': 'bash', '.ld': 'ld', '.lua': 'lua', '.bas': 'basic'}
 
 def main():
     doc = sys.argv[1]
     update = '--update' in sys.argv
-    root = os.path.dirname(os.path.dirname(os.path.abspath(doc)))     # docs/.. = the repository
+    # the repository: --root DIR, else the first dir up from the document with docs/ and sdk/
+    root = sys.argv[sys.argv.index('--root') + 1] if '--root' in sys.argv else os.path.dirname(os.path.abspath(doc))
+    while not (os.path.isdir(os.path.join(root, 'docs')) and os.path.isdir(os.path.join(root, 'sdk'))):
+        if os.path.dirname(root) == root:
+            print(f'{doc}: no repository (docs/ and sdk/) above it; --root')
+            return 1
+        root = os.path.dirname(root)
     lines = open(doc, encoding='utf-8').read().split('\n')
     out, bad, i = [], [], 0
     while i < len(lines):

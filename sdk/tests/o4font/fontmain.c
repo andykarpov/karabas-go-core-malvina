@@ -59,7 +59,7 @@ static int32_t text(const char *fam, uint32_t flags, uint32_t px, int32_t x, int
 	int32_t len = n < 0 ? (int32_t)strlen(s) : n;
 	for (int32_t i = 0; i < len && i < 140; i++) snprintf(hex + 2 * i, 3, "%02x", (uint8_t)s[i]);
 	mv_rect_t cl = CL;
-	say("FONTTEXT %s %s %lu %ld %ld %08lX %d %d %d %d %ld %s\n", (flags & MV_FONT_MONO) ? "LiberationMono" : "LiberationSans",
+	say("FONTTEXT %s %s %lu %ld %ld %08lX %d %d %d %d %ld %s\n", (flags & MV_FONT_MONO) ? "MalvinaMono" : "MalvinaSans",
 	    STYLE[m.style & 3], (unsigned long)m.px, (long)x, (long)y, (unsigned long)c, cl.x, cl.y, cl.w, cl.h, (long)adv, hex);
 	return adv;
 }
@@ -70,7 +70,7 @@ static int32_t opener(void *arg)
 {
 	struct opener *o = arg;
 	o->started = 1;
-	o->f = mv_font_open("Liberation Sans", o->px, o->flags);
+	o->f = mv_font_open("Malvina Sans", o->px, o->flags);
 	o->done = 1;
 	for (;;) quiet(1000);
 	return 0;
@@ -104,10 +104,10 @@ int32_t k_init_task(void *arg)
 	uint32_t below = mv_vram_alloc(1024 * 1024, 0);
 	struct mv_mem_info m0 = mem();
 	uint32_t t0 = (uint32_t)mv_time_us();
-	mv_font_t *f13 = mv_font_open("Liberation Sans", 13, 0);
+	mv_font_t *f13 = mv_font_open("Malvina Sans", 13, 0);
 	uint32_t load_us = (uint32_t)mv_time_us() - t0;
 	struct mv_mem_info m1 = mem();
-	check("Liberation Sans 13 opens (dos up now)", f13 != 0, 1);
+	check("Malvina Sans 13 opens (dos up now)", f13 != 0, 1);
 	struct mv_font_metrics m = metrics(f13);
 	check("  metrics: the size", m.px, 13);
 	check("  metrics: ascent + descent = the line", m.ascent + m.descent, m.line_height);
@@ -120,12 +120,14 @@ int32_t k_init_task(void *arg)
 	check("  the system's (owner 0)", (long)k_vram_owned(0), 256 * 1024);
 	check("the same again: the same font", (long)mv_font_open("liberation sans", 13, 0), (long)f13);
 	t0 = (uint32_t)mv_time_us();
-	for (int i = 0; i < 20; i++) mv_font_open("Liberation Sans", 13, 0);
+	for (int i = 0; i < 20; i++) mv_font_open("Malvina Sans", 13, 0);
 	uint32_t hit_us = ((uint32_t)mv_time_us() - t0) / 20;
 	struct mv_mem_info m2 = mem();
 	check("  no memory taken", m2.sram_free == m1.sram_free && m2.vram_free == mb.vram_free, 1);
-	check("name NULL: the system's (Liberation Sans)", (long)mv_font_open(0, 13, 0), (long)f13);
-	check("\"LiberationSans\" without the space", (long)mv_font_open("LiberationSans", 13, 0), (long)f13);
+	check("name NULL: the system's (Malvina Sans)", (long)mv_font_open(0, 13, 0), (long)f13);
+	check("\"MalvinaSans\" without the space", (long)mv_font_open("MalvinaSans", 13, 0), (long)f13);
+	check("\"Liberation Sans\": the old name, an alias", (long)mv_font_open("Liberation Sans", 13, 0), (long)f13);
+	check("\"Liberation Mono\": the old name, an alias", (long)mv_font_open("Liberation Mono", 13, 0), (long)mv_font_open("Malvina Mono", 13, 0));
 	mv_font_close(f13);
 	check("closed: still in the cache", (long)mv_font_open(0, 13, 0), (long)f13);
 	struct mv_mem_info c0 = mem();
@@ -147,9 +149,9 @@ int32_t k_init_task(void *arg)
 	choice("bold 12", 0, 12, MV_FONT_BOLD, 12, MV_FONT_BOLD);
 	choice("italic 22: 20 (of 20 and 24)", 0, 22, MV_FONT_ITALIC, 20, MV_FONT_ITALIC);
 	choice("bold italic: no such style, bold", 0, 13, MV_FONT_BOLD | MV_FONT_ITALIC, 13, MV_FONT_BOLD);
-	choice("mono 14: Liberation Mono 13", "Liberation Sans", 14, MV_FONT_MONO, 13, 0);
+	choice("mono 14: Malvina Mono 13", "Malvina Sans", 14, MV_FONT_MONO, 13, 0);
 	choice("mono bold 15: bold 16 (of 13 and 16)", 0, 15, MV_FONT_MONO | MV_FONT_BOLD, 16, MV_FONT_BOLD);
-	choice("\"Liberation Mono\" by name", "Liberation Mono", 16, 0, 16, 0);
+	choice("\"Malvina Mono\" by name", "Malvina Mono", 16, 0, 16, 0);
 	check("an unknown family: none", (long)mv_font_open("Comic Sans", 13, 0), 0);
 	check("  errno MV_ENOENT", err(), MV_ENOENT);
 	mv_font_t *mono = mv_font_open(0, 13, MV_FONT_MONO);

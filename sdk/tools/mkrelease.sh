@@ -3,6 +3,8 @@
 #   malvina.kg          the core (src/malvina.kg, as built and checked on the board)
 #   malvina/disk.img    the OS: the board's demo image (tests/o6demo/mk_o6_img.sh), the UI in English by default
 #                       (no locale.cfg: the built-in language; the ru catalogs stay, Settings switch to Russian)
+#   malvina-en.pdf      the book in English (sdk/tools/mkbook.sh: the user guide, scripts, the machine, the OS, the API,
+#                       the SDK, the build)
 #   README.txt          how to put it on the SD card
 #   mkrelease.sh <build, e.g. 26121601>
 set -e
@@ -18,6 +20,8 @@ IMG=$ROOT/build/o6board/malvina_o6demo.img
 mkdir -p "$D/malvina"
 cp "$ROOT/src/malvina.kg" "$D/malvina.kg"
 cp "$IMG" "$D/malvina/disk.img"
+"$SDK/tools/mkbook.sh" >/dev/null
+cp "$ROOT/build/book/malvina-en.pdf" "$D/malvina-en.pdf"
 mdel -i "$D/malvina/disk.img" ::System/Settings/locale.cfg 2>/dev/null || true   # English: the built-in language
 if mdir -i "$D/malvina/disk.img" ::System/esp32.net >/dev/null 2>&1; then echo "mkrelease: Wi-Fi settings in the image"; exit 1; fi
 fsck.fat -n "$D/malvina/disk.img" >/dev/null
@@ -37,9 +41,15 @@ Install (SD card of the Karabas Mini G):
 The UI is in English. Russian: Settings, "Language & keyboard".
 Keys: F12 resets the machine; the mouse and the keyboard of the board.
 
+The book malvina-en.pdf: how to use the system, BASIC and Lua, the machine, the OS,
+the API reference and how to write programs.
+
 Try: Files, Terminal (sh, lua, basic), Notepad, Paint, the games, Documents/Lua and
 Documents/BASIC (programs with windows, opened from Files), the player (Documents/Звуки).
 Network (Wi-Fi of the ESP32 / ZiFi32): Settings, Network.
+
+Sources: https://github.com/andykarpov/karabas-go-core-malvina (GPL 3.0; third-party code under its own
+licences: the book's appendix, sdk/THIRD_PARTY.md).
 EOF
 (cd "$OUT" && rm -f "malvina-$BUILD.zip" && zip -qr "malvina-$BUILD.zip" "malvina-$BUILD")
 ls -la "$OUT/malvina-$BUILD.zip"

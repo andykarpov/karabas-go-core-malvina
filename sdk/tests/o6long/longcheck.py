@@ -23,8 +23,8 @@ W, H, Y0 = 800, 600, 470
 def main():
     fdir_frames, run, dh, fdir, clock = sys.argv[1:6]
     D, IC = DK.desk_h(dh)
-    r13, b13 = font(fdir, 'LiberationSans', 'Regular', 13), font(fdir, 'LiberationSans', 'Bold', 13)
-    b12, r12 = font(fdir, 'LiberationSans', 'Bold', 12), font(fdir, 'LiberationSans', 'Regular', 12)
+    r13, b13 = font(fdir, 'MalvinaSans', 'Regular', 13), font(fdir, 'MalvinaSans', 'Bold', 13)
+    b12, r12 = font(fdir, 'MalvinaSans', 'Bold', 12), font(fdir, 'MalvinaSans', 'Regular', 12)
     val, shots = {}, []
     for ln in open(run, encoding='utf-8', errors='replace').read().split('\n'):
         p = ln.split()

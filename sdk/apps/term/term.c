@@ -401,8 +401,8 @@ int main(int argc, char **argv)
 	int cols = 80, rows = 25;
 	wpx = 2 * PAD + cols * CW + SB;
 	hpx = 2 * PAD + rows * CH;
-	font = mv_font_open("Liberation Mono", 13, 0);
-	bold = mv_font_open("Liberation Mono", 13, MV_FONT_BOLD);
+	font = mv_font_open("Malvina Mono", 13, 0);
+	bold = mv_font_open("Malvina Mono", 13, MV_FONT_BOLD);
 	static void *ring;
 	ring = mv_alloc(vt_size(), 0);
 	lock = mv_sem_create();

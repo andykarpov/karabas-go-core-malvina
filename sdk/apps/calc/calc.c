@@ -656,7 +656,7 @@ int main(int argc, char **argv)
 	b24 = mv_font_open(0, 24, MV_FONT_BOLD);
 	r10 = mv_font_open(0, 10, 0);
 	b10 = mv_font_open(0, 10, MV_FONT_BOLD);
-	mb13 = mv_font_open("Liberation Mono", 13, MV_FONT_BOLD);
+	mb13 = mv_font_open("Malvina Mono", 13, MV_FONT_BOLD);
 	layout();
 	struct mv_win_new n = { sizeof n, title_of(C.mode), MV_WIN_CENTER, MV_WIN_CENTER, cw, ch, MV_WIN_DECOR, MV_FMT_RGB565, 255, 0, 0 };
 	if (!(w = mv_win_open(&n))) return 1;

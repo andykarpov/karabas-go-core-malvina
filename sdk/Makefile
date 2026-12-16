@@ -85,11 +85,12 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
 	python3 tools/docsync.py ../docs/SDK.md && echo "docs/SDK.md: code = the files"
+	python3 tools/bookcheck.py && python3 tools/bookcheck.py --selftest
 	@$(MAKE) -s apicheck
 	@$(MAKE) -s catcheck
 	@python3 tests/mutscan.py
@@ -115,6 +116,14 @@ mutants: all $(EMU)
 	   case $$r in 0) MUT_CHANGED=$(B)/mutlist.txt MALVINA_EMU_STOP_WRONG=1 $(MAKE) -s -j$(CHECK_J) -O check-tests ;; \
 	   2) MALVINA_EMU_STOP_WRONG=1 $(MAKE) -s -j$(CHECK_J) -O check-tests ;; 3) ;; *) exit 1 ;; esac; fi
 .PHONY: check-tests mutants $(addprefix run-,$(CHECK_TESTS))
+
+# О13: the book (docs/book) -> build/book/malvina-ru.pdf, malvina-en.pdf (pandoc + Chrome); bookcheck - in make check,
+# its --selftest: each kind of damage to a copy of the book is caught
+book:
+	tools/mkbook.sh $(BUILD)
+bookcheck:
+	python3 tools/bookcheck.py && python3 tools/bookcheck.py --selftest
+.PHONY: book bookcheck
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
 apicheck: $(PICO)/lib/libc.a
@@ -785,7 +794,7 @@ os-fonts:
 RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/basic/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
-	@python3 $(O4FS)/badfonts.py fonts/LiberationSans-13.mvf $(O4)/badfonts
+	@python3 $(O4FS)/badfonts.py fonts/MalvinaSans-13.mvf $(O4)/badfonts
 	@rm -f -- $@
 	@mkfs.fat -C -F 16 -n O4FONT $@ 16384 >/dev/null
 	@MTOOLS_SKIP_CHECK=1 mmd -i $@ ::System ::System/Fonts
@@ -2230,6 +2239,20 @@ $(ROOT)/build/o6board/o6demo.mvx: tests/o6demo/demomain.c $(O3S)/blobs.S $(ROOT)
 	$(CC) $(ARCH) -DO2_PACK='"$(ROOT)/build/o6board/pack.pak"' -c -o $(ROOT)/build/o6board/demoblobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(ROOT)/build/o6board/o6demo.elf $(KOBJ) $(ROOT)/build/o6board/demomain.o $(ROOT)/build/o6board/demoblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(ROOT)/build/o6board/o6demo.elf $@ --cross $(CROSS) >/dev/null
+# О13 bookshots: the book's frames (tests/o13shots) on the board's image, ru and en -> docs/book/img/<lang>/ (not in
+# make check: the pictures of the book, made again when the look changes)
+O13 := $(ROOT)/build/o13
+$(O13)/o13shots.mvx: tests/o13shots/shotmain.c $(O3S)/blobs.S $(ROOT)/build/o6board/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O13)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O13)/shotmain.o tests/o13shots/shotmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(ROOT)/build/o6board/pack.pak"' -c -o $(O13)/shotblobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O13)/o13shots.elf $(KOBJ) $(O13)/shotmain.o $(O13)/shotblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O13)/o13shots.elf $@ --cross $(CROSS) >/dev/null
+bookshots: $(O13)/o13shots.mvx $(EMU) tests/o13shots/run.sh
+	@MTOOLS_SKIP_CHECK=1 tests/o6demo/mk_o6_img.sh >/dev/null
+	@tests/o13shots/run.sh $(O13) $(EMU) $(O13)/o13shots.mvx $(ROOT)/build/o6board/malvina_o6demo.img $(ROOT)/docs/book/img
+.PHONY: bookshots
+
 # О6.1 o6clock: the RTC empty after a reset for a while (tests/o6clock)
 $(KB)/o6clock.mvx: tests/o6clock/clockmain.c $(KOBJ) $(KHDR) ld/mvx.ld
 	$(CC) $(KCFLAGS) -c -o $(KB)/clockmain.o tests/o6clock/clockmain.c
@@ -2308,3 +2331,45 @@ o9mc: $(O9)/o9mc.mvx $(O9)/mc.mvx $(O9)/edit.mvx $(O5M)/commander.mvx $(O5M)/dis
 o9sc:
 	@tests/o9mc/sc.sh $(ROOT)/build/o9mc
 .PHONY: o9sc
+
+# the board image's products (tests/o6demo/mk_o6_img.sh makes them by o6img-parts, then copies them)
+O6IMG_PARTS := $(ROOT)/build/o6board/o6demo.mvx \
+	$(ROOT)/build/o5term/disk.img \
+	$(ROOT)/build/sdk/o4/icon_paint.mvx \
+	$(ROOT)/build/sdk/o4/icon_clock.mvx \
+	$(ROOT)/build/o5term/term.mvx \
+	$(ROOT)/build/sdk/o4/apps.mvx \
+	$(ROOT)/build/sdk/o4/files.mvx \
+	$(ROOT)/build/sdk/o4/settings.mvx \
+	$(ROOT)/build/sdk/o4/view.mvx \
+	$(ROOT)/build/sdk/o4/play.mvx \
+	$(ROOT)/build/o9mc/mc.mvx \
+	$(ROOT)/build/o9mc/edit.mvx \
+	$(ROOT)/build/o5term/commander.mvx \
+	$(ROOT)/build/sdk/o4/calc.mvx \
+	$(ROOT)/build/sdk/o4/notepad.mvx \
+	$(ROOT)/build/sdk/o4/clock.mvx \
+	$(ROOT)/build/sdk/o4/paint.mvx \
+	$(ROOT)/build/sdk/o4/monitor.mvx \
+	$(ROOT)/build/sdk/o4/charmap.mvx \
+	$(ROOT)/build/sdk/o4/screenshot.mvx \
+	$(ROOT)/build/sdk/o4/mines.mvx \
+	$(ROOT)/build/sdk/o4/cards.mvx \
+	$(ROOT)/build/sdk/o4/cards.deck \
+	$(ROOT)/build/sdk/o4/fifteen.mvx \
+	$(ROOT)/build/sdk/o4/irc.mvx \
+	$(ROOT)/build/sdk/o4/audius.mvx \
+	$(ROOT)/build/o6board/roots.ta \
+	$(ROOT)/build/o10basic/basic.mvx
+o6img-parts: $(O6IMG_PARTS)
+.PHONY: o6img-parts
+# О13.6: the parts an OS program outside the tree links with (mk/app.mk, template-app): crt0, the static libc, the
+# headers / .imp / imports of the libraries, the boot ROM for the emulator
+appsdk: $(OP)/crt0.o $(O2)/libcstatic.a $(O2)/c.imp $(foreach l,exec dos gfx wm ui snd locale net,$(KB)/$(l).h) $(B)/loader.rom
+# the template of an OS program built as a project outside the tree, started from the Terminal of the demo image:
+# its window's content = tests/apptpl/ref.png (the clock and the rest of the screen are not compared)
+apptemplatetest: appsdk $(EMU) $(O6IMG_PARTS) template-app/main.c template-app/Makefile mk/app.mk tools/typekeys.py tests/apptpl/check.py tests/apptpl/ref.png tests/o6demo/mk_o6_img.sh
+	@rm -rf $(B)/tplapp && mkdir -p $(B)/tplapp && cp template-app/* $(B)/tplapp/
+	@$(MAKE) -s -C $(B)/tplapp SDK=$(CURDIR) SHOT_KEYS= shot >/dev/null
+	@python3 tests/apptpl/check.py $(B)/tplapp/build/shot.png tests/apptpl/ref.png
+.PHONY: appsdk apptemplatetest
