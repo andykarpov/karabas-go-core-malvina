@@ -2,8 +2,8 @@
 # О6.1: the board's SD image /malvina_o6demo.img (FAT16 16 MB, AUTORUN.MVX = o6demo): o5term's disk (the fonts,
 # /System/Bin: sh, the commands, lua) + /Programs (Terminal, Рисовалка, Часы) + /System/Settings/dock.cfg (Terminal
 # and Рисовалка pinned; Часы not, to pin by the menu) + /System/Apps.mvx ("Все программы…"). Checked once on the emulator (boots, the terminal opens).
-# О6.2: + /Programs/Files.mvx (pinned first) and files to try it on (Documents: a text, a Lua and a sh script, a folder
-# with a folder, a 1 MB file for «Копирование»).
+# О6.2: + /Programs/Files.mvx (pinned first) and files to try it on (Documents: a text, a Lua and a sh script; О17: the
+# folder with a folder and the 1 MB file for «Копирование» gone, the user: not needed).
 # О7.3: + /Programs/View.mvx («Просмотр», Files opens pictures with it) and Documents/Pictures (a screen 1024 x 640 as
 # PNG, JPEG and BMP).
 # О7.4: + /Programs/Play.mvx («Проигрыватель», Files opens WAV / MOD / MIDI with it) and Documents/Sounds
@@ -75,13 +75,10 @@ mmd -i "$img" ::System/Certs
 mcopy -i "$img" "$B/o6board/roots.ta" ::System/Certs/roots.ta   # Н1.3: the roots of lib tls
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
-mkdir -p "$T/d/Documents/Folder/Inside"
+mkdir -p "$T/d/Documents"
 printf 'This is a text file of Malvina OS.\nDouble-click it to open it in Notepad.\n' > "$T/d/Documents/readme.txt"
 printf 'print("Hello from Lua!")\nfor i = 1, 3 do print(i) end\n' > "$T/d/Documents/hello.lua"
 printf 'echo "Hello from sh"\nls\n' > "$T/d/Documents/demo.sh"
-printf 'one\n' > "$T/d/Documents/Folder/one.txt"
-printf 'two\n' > "$T/d/Documents/Folder/Inside/two.txt"
-head -c 1048576 /dev/zero | tr '\0' 'M' > "$T/d/Documents/big.bin"
 mkdir -p "$T/d/Documents/Pictures"
 python3 - "$SDK/../docs/sketches/o7-media.png" "$T/d/Documents/Pictures" <<'PY'
 import sys
@@ -96,6 +93,7 @@ cp "$SDK/tests/o6demo/media/crushing-enemies.mod" "$SDK/tests/o6demo/media/never
 mcopy -s -i "$img" "$T/d/Documents" ::
 mtype -i "$img" ::lua.mvx > "$T/lua.mvx"                  # Files opens .lua with /disk/System/Bin/lua.mvx
 mcopy -i "$img" "$T/lua.mvx" ::System/Bin/lua.mvx
+mdel -i "$img" ::term.mvx ::sessprog.mvx ::lua.mvx   # О17: o5term's test files (Terminal.mvx, System/Bin/lua.mvx are the real ones)
 mcopy -i "$img" "$B/o10basic/basic.mvx" ::System/Bin/basic.mvx   # О10.5
 mmd -i "$img" ::Documents/BASIC
 for p in guess words counter spiral money draw; do mcopy -i "$img" "$SDK/../docs/sketches/o10-basic/$p.bas" ::Documents/BASIC/; done
