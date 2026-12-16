@@ -90,6 +90,7 @@ CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
 	python3 tools/docsync.py ../docs/SDK.md && echo "docs/SDK.md: code = the files"
+	python3 tools/bookcheck.py && python3 tools/bookcheck.py --selftest
 	@$(MAKE) -s apicheck
 	@$(MAKE) -s catcheck
 	@python3 tests/mutscan.py
@@ -115,6 +116,14 @@ mutants: all $(EMU)
 	   case $$r in 0) MUT_CHANGED=$(B)/mutlist.txt MALVINA_EMU_STOP_WRONG=1 $(MAKE) -s -j$(CHECK_J) -O check-tests ;; \
 	   2) MALVINA_EMU_STOP_WRONG=1 $(MAKE) -s -j$(CHECK_J) -O check-tests ;; 3) ;; *) exit 1 ;; esac; fi
 .PHONY: check-tests mutants $(addprefix run-,$(CHECK_TESTS))
+
+# О13: the book (docs/book) -> build/book/malvina-ru.pdf, malvina-en.pdf (pandoc + Chrome); bookcheck - in make check,
+# its --selftest: each kind of damage to a copy of the book is caught
+book:
+	tools/mkbook.sh $(BUILD)
+bookcheck:
+	python3 tools/bookcheck.py && python3 tools/bookcheck.py --selftest
+.PHONY: book bookcheck
 
 # О0: the OS interface (os/include, os/lib/*.def): ABI rules, mklib, gcc and vbcc compile it, same layouts
 apicheck: $(PICO)/lib/libc.a

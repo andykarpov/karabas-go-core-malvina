@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="$lang$">
+<head>
+<meta charset="utf-8">
+<title>$title$</title>
+$for(css)$
+<link rel="stylesheet" href="$css$">
+$endfor$
+</head>
+<body>
+<section class="cover">
+  <img class="cover-art" src="$cover$" alt="">
+  <p class="cover-subtitle">$subtitle$</p>
+  <p class="cover-build">$build-label$ $build$</p>
+</section>
+<nav class="toc">
+<h1 class="toc-title">$toc-title$</h1>
+$table-of-contents$
+</nav>
+<main>
+$body$
+</main>
+</body>
+</html>
