@@ -32,6 +32,11 @@ The repository is open: `git clone --recursive https://github.com/andykarpov/kar
 Xilinx ISE 14.7 is needed (WebPACK, a free licence), the last one that knows the Spartan-6. Its path is set by
 `ISE_SETTINGS` (by default `/opt/Xilinx/14.7/ISE_DS/settings64.sh`).
 
+The boards: `minig`, `mini` (the Karabas Mini before rev.G) and `go`. The tops, the timing part of the `.ucf` and
+the XST files of the Mini and the Go are made by `python3 src/tools/mktops.py` from those of the Mini G: one machine,
+only the board glue differs (VGA instead of HDMI on the Go, the sound DAC, the pins). Edit the Mini G files and run
+it. All three bitstreams are in the one `malvina.kg`; below, `minig` as the example.
+
 `make -C src minig` goes the whole ISE way: XST (`karabas_minig.prj` lists the sources), `ngdbuild`, `map` and
 `par`, `trce` (the timing check), `bitgen`. Then `make_core.py` makes `malvina.kg`: the bitstream, the boot ROM and
 the OSD menu's description from `core.json` (reset on F12, the choice of the disk image). Single steps:

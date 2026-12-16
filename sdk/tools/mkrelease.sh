@@ -26,13 +26,14 @@ mdel -i "$D/malvina/disk.img" ::System/Settings/locale.cfg 2>/dev/null || true  
 if mdir -i "$D/malvina/disk.img" ::System/esp32.net >/dev/null 2>&1; then echo "mkrelease: Wi-Fi settings in the image"; exit 1; fi
 fsck.fat -n "$D/malvina/disk.img" >/dev/null
 cat > "$D/README.txt" <<EOF
-Malvina $BUILD - a test build for the Karabas Mini G
+Malvina $BUILD - a test build for the Karabas Mini G, Mini and Go
+(checked on the board on the Mini G only so far; the Go shows the picture on VGA)
 
 Malvina is an own machine (a 68000 CPU, a window compositor and a blitter in the FPGA)
 with its own new OS. Early work: please report what breaks, with a photo or a capture
 of the screen and the steps that led to it.
 
-Install (SD card of the Karabas Mini G):
+Install (SD card 1 of the board):
   1. Copy malvina.kg to the card, where the other cores are.
   2. Copy the folder malvina (with disk.img) to the root of the card: /malvina/disk.img.
   3. Pick Malvina in the boot menu. The OS starts from /malvina/disk.img
