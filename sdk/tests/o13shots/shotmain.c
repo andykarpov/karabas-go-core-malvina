@@ -67,8 +67,10 @@ static void type(const char *s)
 	}
 }
 static mv_tid_t app;
+static int anim;                        /* the program animates (a timer): never idle, a second instead */
 static void settled(void)               /* the program idle: its time grows by < 2 ms a 100 ms for 300 ms */
 {
+	if (anim) { quiet(1000); return; }
 	uint64_t us = 0;
 	int still = 0;
 	for (int k = 0; k < 300 && still < 3; k++) {
@@ -130,6 +132,12 @@ static int win_at(int w, int h, int *x, int *y)   /* a window by its size (with 
 {
 	for (int k = 0; k < 7; k++)
 		if ((__mv_wm_hw[k].ctrl & 1) && __mv_wm_hw[k].w == w && __mv_wm_hw[k].h == h) { *x = __mv_wm_hw[k].x + 1; *y = __mv_wm_hw[k].y + 25; return 1; }
+	return 0;
+}
+static int new_win(int *x, int *y)     /* the program's first window: its content's corner */
+{
+	for (int k = 0; k < 8; k++)
+		if ((__mv_wm_hw[k].ctrl & 1) && !(base_set >> k & 1)) { *x = __mv_wm_hw[k].x + 1; *y = __mv_wm_hw[k].y + 25; return 1; }
 	return 0;
 }
 static void one(const char *name, const char *path, const char *a1, const char *a2, const char *a3)
@@ -197,6 +205,52 @@ int32_t k_init_task(void *arg)
 	one("solitaire", "/disk/Programs/Games/Solitaire.mvx", 0, 0, 0);
 	one("fifteen", "/disk/Programs/Games/Fifteen.mvx", 0, 0, 0);
 	one("apps", "/disk/System/Apps.mvx", 0, 0, 0);
+
+	/* chapter 3: scripts (the examples of /disk/Documents/BASIC and /Lua) */
+	cwd = "/disk/Documents/BASIC";
+	start("/disk/Programs/Terminal.mvx", 0, 0, 0);
+	quiet(1000);
+	type("basic\n");
+	quiet(1500);
+	type("PRINT 7 / 2, 7 \\ 2, 2 ^ 10\n");
+	quiet(500);
+	type("FOR i = 1 TO 6: PRINT i * i; \" \";: NEXT: PRINT\n");
+	quiet(500);
+	type("EXIT\n");
+	quiet(800);
+	type("basic words.bas ../readme.txt\n");
+	quiet(3000);
+	shot("basic");
+	stop();
+	int wx = 0, wy = 0;
+	start("/disk/System/Bin/basic.mvx", "/disk/Documents/BASIC/counter.bas", 0, 0);
+	check("counter.bas's window", new_win(&wx, &wy), 1);
+	for (int k = 0; k < 3; k++) click(wx + 144 + 38, wy + 188 + 14);   /* «Нажми» three times */
+	shot("counter-bas");
+	stop();
+	anim = 1;
+	start("/disk/System/Bin/basic.mvx", "/disk/Documents/BASIC/spiral.bas", 0, 0);
+	check("spiral.bas's window", new_win(&wx, &wy), 1);
+	click(wx + 362 + 35, wy + 316 + 14);    /* «Пуск» */
+	quiet(4000);
+	shot("spiral-bas");
+	stop();
+	anim = 0;
+	cwd = "/disk/Documents";
+	start("/disk/Programs/Terminal.mvx", 0, 0, 0);
+	quiet(1000);
+	type("cat hello.lua\n");
+	quiet(500);
+	type("lua hello.lua\n");
+	quiet(1500);
+	type("lua\n");
+	quiet(1500);
+	type("print(2^10, math.pi)\n");
+	quiet(500);
+	type("t = {3, 1, 2}; table.sort(t); print(table.concat(t, \", \"))\n");
+	quiet(800);
+	shot("lua");
+	stop();
 
 	say("O13SHOTS END %d WRONG\n", bad);
 	__mv_wm_quit(0);

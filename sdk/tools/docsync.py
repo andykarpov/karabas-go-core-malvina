@@ -7,7 +7,7 @@ usage: docsync.py docs/SDK.md [--root REPO]  check: exit 1 and the names of the 
 import os, re, sys
 
 MARK = re.compile(r'^<!-- file: (\S+) -->$')
-LANG = {'.c': 'c', '.h': 'c', '.S': 'asm', '.mk': 'make', '': 'make', '.sh': 'bash', '.ld': 'ld'}
+LANG = {'.c': 'c', '.h': 'c', '.S': 'asm', '.mk': 'make', '': 'make', '.sh': 'bash', '.ld': 'ld', '.lua': 'lua', '.bas': 'basic'}
 
 def main():
     doc = sys.argv[1]
