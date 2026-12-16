@@ -185,7 +185,7 @@ int main(void)
 	struct sc_cfg c;
 	sc_cfg_default(&c);
 	check("cfg default: the screen, no delay, no pointer, PNG", c.what == SC_SCREEN && !c.delay && !c.pointer && c.format == SC_PNG, 1);
-	check("cfg default folder", !strcmp(c.folder, "/disk/Documents/Снимки"), 1);
+	check("cfg default folder", !strcmp(c.folder, "/disk/Documents/Screenshots"), 1);
 	sc_cfg_read(&c, "# x\nwhat = 2\ndelay = 3\npointer = 1\nformat = 1\nfolder = /disk/Мои\n");
 	check("cfg read", c.what == 2 && c.delay == 3 && c.pointer == 1 && c.format == 1 && !strcmp(c.folder, "/disk/Мои"), 1);
 	sc_cfg_read(&c, "what = 7\ndelay = 5\nformat = 2\nfolder = relative\n");

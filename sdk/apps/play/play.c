@@ -1094,7 +1094,6 @@ static void z_tick(void)                /* the window's: the module's state, spe
 	struct mv_net_play o = zs;
 	zs.size = sizeof zs;
 	if (mv_net_play_state(pfd, &zs)) return;
-	mv_net_play_vis(pfd, zvis);
 	int top = 0;
 	if (kind == K_NET && zs.meta_seq != zmeta_seq) {
 		zmeta_seq = zs.meta_seq;
@@ -1140,6 +1139,19 @@ static void tick(void)                  /* while playing: the times, the meters,
 	if (at_end_()) { set_state(ST_STOP); buttons(); redraw(); }
 }
 
+/* О15.8: the meters every METER_US (the times and the rest: tick, 100 ms); the module's spectrum: the peaks since
+ * the last read (the net task keeps them, OS-API 87), a band falls by METER_FALL (0.5 dB) a tick */
+#define METER_US 40000
+#define METER_FALL 5
+static void meter_tick(void)
+{
+	uint8_t raw[20];
+	if (meters_n() <= 0) return;
+	if (zifi_kind(kind) && pfd >= 0 && !mv_net_play_vis(pfd, raw))
+		for (int k = 0; k < 20; k++) zvis[k] = raw[k] >= zvis[k] ? raw[k] : zvis[k] > METER_FALL ? (uint8_t)(zvis[k] - METER_FALL) : 0;
+	draw_meters(0);
+	mv_win_update(w, &(mv_rect_t){ 18, MY, CW - 36, MH + 16 });
+}
 static mv_err_t open_kind(const char *path, int k)
 {
 	char a[16];
@@ -1644,15 +1656,16 @@ int main(int argc, char **argv)
 	if (argc > 1) open_path(argv[1]);
 	else redraw();
 	struct mv_event e = { .size = sizeof e };
-	uint64_t last_tick = 0;
+	uint64_t last_tick = 0, last_meter = 0;
 	for (;;) {
 		uint32_t to = MV_FOREVER;
-		if (st == ST_PLAY) to = 100000;      /* the times, the meters (the feeder fills) */
+		if (st == ST_PLAY) to = METER_US;    /* the meters; the times every 100 ms (the feeder fills) */
 		if (seek_pending) to = to < 50000 ? to : 50000;
 		uint32_t ut = mv_ui_timeout(u);
 		if (ut < to) to = ut;
 		int got = mv_event(&e, to) == 1;
 		uint64_t now = mv_time_us();
+		if (st == ST_PLAY && now - last_meter >= METER_US) { last_meter = now; meter_tick(); }   /* О15.8 */
 		if (st == ST_PLAY && now - last_tick >= 100000) { last_tick = now; tick(); }
 		struct mv_ui_act a = { .size = sizeof a };
 		if (!got) {

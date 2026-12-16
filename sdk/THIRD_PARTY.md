@@ -7,6 +7,7 @@
 | `third_party/fatfs-R0.16/` | FAT file system (`ff.c`, `ff.h`, `ffunicode.c`, `diskio.h`); our configuration is `fs/ffconf.h` (the original `ffconf.h` is not kept: `ff.h` would pick it from its own directory) | elm-chan.org/fsw/ff, `ff16.zip`, sha256 `99f7dc1f7e095356e4a9e3dbe29959090d8b948afe2bbc5441e52fdf4b85449e` | FatFs licence (1-clause BSD style, `LICENSE.txt`) |
 | `third_party/bearssl-7bea48e/` | TLS 1.2 client of the library `tls` (Н1.3): `src/`, `inc/` unchanged; MUL15 = `mulu.w` in a build copy of `inner.h` (`README.karabas`) | www.bearssl.org/git/BearSSL, master at `7bea48e` (after 0.6), cloned 2026-12-12 | MIT (`LICENSE.txt`) |
 | `third_party/compiler-rt-18.1.8/` | 64-bit integer helpers, soft float (`float` / `double`: add, sub, mul, compare, conversions) | LLVM, tag `llvmorg-18.1.8`, `compiler-rt/lib/builtins/` | Apache 2.0 with LLVM exception (`LICENSE.TXT`) |
+| `tests/o6demo/media/` | The demo image's music: two MODs, one MP3, a radio playlist (`README.md` there: authors, sources) | OpenGameArt (Victor M. Leao, "Bitcrushing"), Wikimedia Commons (Musopen) | CC BY 4.0 (the MODs), CC0 (the MP3) |
 
 The c library of Malvina OS (О2) is the same picolibc release, exported by `picolibc/build_os.sh` into
 `build/sdk/picolibc-os-src` with `picolibc/patches/*.patch` applied and built with `__MALVINA_OS` (without it the

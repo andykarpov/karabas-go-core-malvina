@@ -1117,7 +1117,6 @@ static void z_tick(void)                /* every 100 ms: the stream's answer, th
 	uint8_t was_flags = zs.flags;
 	zs.size = sizeof zs;
 	if (mv_net_play_state(pfd, &zs)) return;
-	mv_net_play_vis(pfd, zvis);
 	if (zs.state == MV_PLAY_S_ERROR) {      /* this source broke: the next one */
 		int32_t e = zs.error ? zs.error : MV_EIO;
 		mv_close(pfd); pfd = -1;
@@ -1135,9 +1134,22 @@ static void z_tick(void)                /* every 100 ms: the stream's answer, th
 		return;
 	}
 	if ((was_flags ^ zs.flags) & MV_PLAY_F_SEEKABLE) buttons();
-	meters(0);
 	draw_times();
-	mv_win_update(w, 0);
+	mv_win_update(w, &(mv_rect_t){ 0, (int16_t)bar_y(), (int16_t)W, (int16_t)bar_h() });   /* О15.8: the bar only */
+}
+/* О15.8: the meters on their own, every METER_US: the net task keeps the peaks since the last read (OS-API 87);
+ * a band falls by METER_FALL (0.5 dB steps) a tick, so a short peak stays visible */
+#define METER_US 40000
+#define METER_FALL 5
+static void meter_tick(void)
+{
+	uint8_t raw[20];
+	if (pfd < 0) return;
+	if (pstate == P_PLAY && !paused && !mv_net_play_vis(pfd, raw))
+		for (int k = 0; k < 20; k++) zvis[k] = raw[k] >= zvis[k] ? raw[k] : zvis[k] > METER_FALL ? (uint8_t)(zvis[k] - METER_FALL) : 0;
+	meters(0);                              /* paused, connecting: the bands down (only the changed ones drawn) */
+	int32_t mh = full ? 52 : 40;
+	mv_win_update(w, &(mv_rect_t){ (int16_t)meters_x(), (int16_t)(bar_y() + 12), ZB * 9, (int16_t)mh });
 }
 
 /* ---------------------------------------------------------------- the views' moves */
@@ -1571,13 +1583,14 @@ int main(int argc, char **argv)
 	menu_set();
 	redraw();
 	struct mv_event e = { .size = sizeof e };
-	uint64_t last_tick = 0;
+	uint64_t last_tick = 0, last_meter = 0;
 	int quit = 0;
 	while (!quit) {
-		uint32_t to = busy() ? 100000 : 1000000, ut = mv_ui_timeout(u);
+		uint32_t to = pstate == P_PLAY && !paused ? METER_US : busy() ? 100000 : 1000000, ut = mv_ui_timeout(u);
 		if (ut < to) to = ut;
 		int got = mv_event(&e, to) == 1;
 		uint64_t now = mv_time_us();
+		if (now - last_meter >= METER_US) { last_meter = now; meter_tick(); }
 		if (now - last_tick >= 100000) {
 			last_tick = now;
 			spin = (spin + 1) & 7;

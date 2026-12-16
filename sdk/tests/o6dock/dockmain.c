@@ -26,6 +26,7 @@ extern int32_t __mv_wm_sys_started, __mv_wm_pins_read;
 extern uint32_t __mv_wm_pin_us;
 extern mv_tid_t __mv_wm_sys_last;
 extern hw_win_t __mv_wm_hw[8];
+extern int __mv_wm_hw_pop;   /* О15.2: layer 0 is a menu / tooltip / Alt+Tab */
 extern int32_t __mv_wm_clock_delta;
 struct dapp { mv_tid_t proc; char name[64]; int8_t pin; };   /* as wm.c's (WM_NAME) */
 extern const struct dapp *const __mv_wm_apps;
@@ -54,7 +55,7 @@ static void point(int x, int y, int buttons)
 }
 static void click(int x, int y) { point(x, y, 1); point(x, y, 0); quiet(60); }
 static void rclick(int x, int y) { point(x, y, 2); point(x, y, 0); quiet(60); }
-static int menu_on(void) { return (__mv_wm_hw[0].ctrl & 1) && (__mv_wm_hw[0].ctrl & WIN_SHADOW); }
+static int menu_on(void) { return (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw_pop; }
 static int windows_at(int x, int y)
 {
 	int n = 0;

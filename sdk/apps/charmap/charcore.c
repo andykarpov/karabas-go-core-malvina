@@ -35,6 +35,11 @@ int cc_face_parse(const char *file, struct cc_face *f)
 		f->family[k++] = *p;
 	}
 	f->family[k] = 0;
+	if (!strncmp(f->family, "Liberation ", 11)) {   /* О15.10: an old disk's fonts (before f1bbb41) are the same glyphs */
+		char t[sizeof f->family];
+		snprintf(t, sizeof t, "Malvina %s", f->family + 11);
+		memcpy(f->family, t, sizeof t);
+	}
 	memcpy(f->file, file, n + 1);
 	f->bytes = 0;
 	f->style = (uint8_t)style;

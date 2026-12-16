@@ -99,8 +99,6 @@
 57 Файл не читается.
 # "%s" is not a text: nothing to open it with.
 58 «%s» — не текст: открыть нечем.
-# "%s" does not start.
-59 «%s» не запускается.
 # "%s" does not start: it is not a Malvina program.
 60 «%s» не запускается: это не программа Malvina.
 # Pictures cannot be opened yet.
@@ -159,8 +157,6 @@
 87 не создаётся
 # is not renamed
 88 не переименовывается
-# New folder %d
-89 Новая папка %d
 # is not found
 90 не найден
 # is not moved to the Trash
@@ -255,3 +251,15 @@
 135 Путь начинается с «/».
 # Refresh
 136 Обновить
+# not enough memory. Close a program and try again.
+137 не хватает памяти. Закройте какую-нибудь программу и попробуйте снова.
+# a library it needs is missing or too old.
+138 нет нужной ей библиотеки, или библиотека слишком старая.
+# the program is damaged or stopped while loading.
+139 программа повреждена или остановилась при загрузке.
+# the file is not found.
+140 файл не найден.
+# "%s" does not start: %s
+141 «%s» не запускается: %s
+# "%s" does not start (error %d).
+142 «%s» не запускается (ошибка %d).

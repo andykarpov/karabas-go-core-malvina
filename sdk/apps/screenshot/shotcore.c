@@ -207,7 +207,7 @@ void sc_cfg_default(struct sc_cfg *c)
 {
 	memset(c, 0, sizeof *c);
 	c->what = SC_SCREEN;
-	strcpy(c->folder, "/disk/Documents/Снимки");
+	strcpy(c->folder, "/disk/Documents/Screenshots");   /* О15.5: names on the disk in English */
 }
 static int in(int v, int lo, int hi, int d) { return v < lo || v > hi ? d : v; }
 void sc_cfg_read(struct sc_cfg *c, const char *text)

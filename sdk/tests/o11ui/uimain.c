@@ -1,12 +1,12 @@
 /* О11.4 o11ui, the first task of the OS image: windows from Lua (lua.mvx, require "mv": the library script) on the
  * fonts' disk in Russian. The programs are the sketches (docs/sketches/o11-lua), snake.lua with its food fixed
  * (math.randomseed first, mkimg.sh):
- *  counter.lua: its window, the top bar's name «Счётчик» (l0), a name typed, «громко» on, «Нажми» three times (a beep
- *               each), a row chosen (l1), Enter on it: on_enter's message (l2), «Выход»: win:close() ends mv.run,
+ *  counter.lua: its window, the top bar's name «Counter» (l0), a name typed, «loud» on, «Press» three times (a beep
+ *               each), a row chosen (l1), Enter on it: on_enter's message (l2), «Quit»: win:close() ends mv.run,
  *               the program ends, code 0, nothing said, its name gone;
  *  snake.lua:   the timer steps the snake (mv.every), DOWN to the focused canvas (on_key), the window grown by its
  *               corner: the canvas grows (wide, tall: field.w, field.h), stopped by Ctrl+C in mv.run: code 1,
- *               «interrupted!», no window left; again: F2 from the menu (on_menu «Заново»), Ctrl+Q «Выход» ends it;
+ *               «interrupted!», no window left; again: F2 from the menu (on_menu «New»), Ctrl+Q «Quit» ends it;
  *  events.lua:  the loop (mv.wait) and the handlers of the elements on the machine (o11lang's on the PC): what it
  *               got, into /ram/ev.txt;
  * memory back after all (as after the first: the libraries, fonts loaded once);
@@ -188,37 +188,37 @@ int32_t k_init_task(void *arg)
 	const char *c_av[] = { "lua", "counter.lua", 0 };
 	uint64_t t0 = mv_time_us();
 	run(c_av);
-	int came = win_of("Счётчик", 320, 236);
+	int came = win_of("Counter", 320, 236);
 	say("cost: lua counter.lua started, its window came: %lu ms\n", (unsigned long)((mv_time_us() - t0) / 1000));
-	check("counter.lua: its window «Счётчик» 320 x 236", came, 1);
+	check("counter.lua: its window «Counter» 320 x 236", came, 1);
 	if (!came) goto end;
 	settled();
-	check_s("  the program's name: its window's title", name_of(app), "Счётчик");
+	check_s("  the program's name: its window's title", name_of(app), "Counter");
 	shot("l0", 0, 0, 400, 24);
 	click(100, 56);                                                 /* the name: Ann */
 	keys("225 4 4u 225u 17 17u 17 17u");
-	click(230, 54);                                                 /* «громко» */
-	for (int k = 0; k < 3; k++) click(182, 202);                    /* «Нажми»: on_press, a beep of 50 ms each */
+	click(230, 54);                                                 /* «loud» */
+	for (int k = 0; k < 3; k++) click(182, 202);                    /* «Press»: on_press, a beep of 50 ms each */
 	click(100, 76 + 1 + 20 + 10);                                   /* the second row */
 	shot("l1", wx, wy, ww, wh);
 	int mx = wx, my = wy, mw = ww, mh = wh;
 	keys("40 40u");                                                 /* Enter on it: on_enter, mv.msgbox */
-	check("  Enter on a row: on_enter's message «Строка»", win_of("Строка", 300, 104), 1);
+	check("  Enter on a row: on_enter's message «Row»", win_of("Row", 300, 104), 1);
 	shot("l2", mx, my, mw, mh);
 	keys("40 40u");
-	check("  OK: the message gone", __mv_wm_titled("Строка"), 0);
-	win_of("Счётчик", 320, 236);
-	click(228 + 38, 188 + 12);                                      /* «Выход»: win:close() */
-	check("  «Выход»: mv.run ended, the program too, code 0", ended(100) && code == 0, 1);
-	check("  its window gone", __mv_wm_titled("Счётчик"), 0);
-	check("  its name gone", has_name("Счётчик"), 0);
+	check("  OK: the message gone", __mv_wm_titled("Row"), 0);
+	win_of("Counter", 320, 236);
+	click(228 + 38, 188 + 12);                                      /* «Quit»: win:close() */
+	check("  «Quit»: mv.run ended, the program too, code 0", ended(100) && code == 0, 1);
+	check("  its window gone", __mv_wm_titled("Counter"), 0);
+	check("  its name gone", has_name("Counter"), 0);
 	check_s("  nothing said", file("/ram/o"), "");
 
 	uint32_t m0 = sram_free();                                      /* after the first: the libraries, fonts loaded once */
 	/* --- snake.lua: the timer, the keys, the window grown, Ctrl+C in mv.run */
 	const char *s_av[] = { "lua", "snake.lua", 0 };
 	run(s_av);
-	check("snake.lua: «Змейка» 400 x 300", win_of("Змейка", 400, 300), 1);
+	check("snake.lua: «Snake» 400 x 300", win_of("Snake", 400, 300), 1);
 	uint64_t c0 = 0, c1 = 0;
 	mv_proc_cpu(app, &c0);
 	quiet(1000);                                                    /* the snake steps right, 120 ms a step */
@@ -230,23 +230,23 @@ int32_t k_init_task(void *arg)
 	point(wx + ww - 1 + 2, wy + wh - 1 + 2, 1);
 	point(wx + ww - 1 + 2 + 100, wy + wh - 1 + 2 + 60, 1);
 	point(wx + ww - 1 + 2 + 100, wy + wh - 1 + 2 + 60, 0);
-	check("  its corner dragged: 500 x 360", win_of("Змейка", 500, 360), 1);
+	check("  its corner dragged: 500 x 360", win_of("Snake", 500, 360), 1);
 	quiet(500);
 	shot_now("l3", wx, wy, ww, wh);                                 /* it has gone down, the canvas grown */
 	mv_signal(app, MV_SIG_BREAK);
 	check("  Ctrl+C in mv.run: ended, code 1", ended(50) && code == 1, 1);
-	check("  its window gone", __mv_wm_titled("Змейка"), 0);
+	check("  its window gone", __mv_wm_titled("Snake"), 0);
 	const char *o = file("/ram/o");
 	check("  said: «lua: snake.lua:N: interrupted!»", !strncmp(o, "lua: snake.lua:", 15) && strstr(o, "interrupted!") != 0, 1);
 	if (strncmp(o, "lua: snake.lua:", 15)) say("   said '%s'\n", o);
 
-	run(s_av);                                                      /* again: F2 (the menu's «Заново»), Ctrl+Q «Выход» */
-	check("snake.lua again", win_of("Змейка", 400, 300), 1);
+	run(s_av);                                                      /* again: F2 (the menu's «New»), Ctrl+Q «Quit» */
+	check("snake.lua again", win_of("Snake", 400, 300), 1);
 	quiet(500);
 	keys_now("59 59u");
 	quiet(300);
 	keys_now("224 20 20u 224u");
-	check("  Ctrl+Q: on_menu «Выход», win:close(): ended, code 0", ended(100) && code == 0, 1);
+	check("  Ctrl+Q: on_menu «Quit», win:close(): ended, code 0", ended(100) && code == 0, 1);
 	check_s("  nothing said", file("/ram/o"), "");
 
 	/* --- events.lua: the handlers and the loop on the machine */

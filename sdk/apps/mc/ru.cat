@@ -321,3 +321,11 @@
 204 Копия рядом: .bak
 # the command is too long
 205 команда слишком длинная
+# not enough memory
+206 не хватает памяти
+# a library it needs is missing
+207 нет нужной ей библиотеки
+# not a program, or a damaged one
+208 не программа или повреждена
+# Cannot start
+209 Не запускается

@@ -67,7 +67,7 @@ mutant "wm: the boot screen not the desktop"     wm/wm.c 's/	else if (bootpic) m
 mutant "wm: the desktop's buffers plain"         wm/wm.c 's/		mv_copy(desk\[0\], 0, 0, bootpic, \&(mv_rect_t){ 0, 0, SW, SH });/		mv_fill(desk[0], 0, desk_bg);/'
 mutant "wm: the pointer on the boot screen"      wm/wm.c 's/	    || (bootpic \&\& !desk_on)) {         \/\* О8: no pointer on the boot screen \*\//	    ) {/'
 mutant "wm: the step's strip not cleaned"        wm/wm.c 's/	mv_copy(bootpic, 0, BOOT_STRIP_Y, bootpic, \&(mv_rect_t){ 0, SH, SW, BOOT_STRIP_H });/	(void)0;/'
-mutant "wm: the bar not to 75 %"                 wm/wm.c 's/	boot_bar(k == WM_BOOT_SOUND ? 75 : 90);/	boot_bar(k == WM_BOOT_SOUND ? 70 : 90);/'
+mutant "wm: the bar not to 80 %"                 wm/wm.c 's/	boot_bar(k == WM_BOOT_SOUND ? 80 : 100);/	boot_bar(k == WM_BOOT_SOUND ? 70 : 100);/'
 mutant "wm: the steps' texts swapped"            wm/wm.c 's/const char \*t = k == WM_BOOT_SOUND ? /const char *t = k != WM_BOOT_SOUND ? /'
 mutant "wm: a step past the last taken"          wm/wm.c 's/	if (k < WM_BOOT_SOUND || k > WM_BOOT_DESKTOP) return MV_EINVAL;//'
 mutant "wm: no wallpaper"                        wm/wm.c 's/		wall_load();/		(void)0;/'

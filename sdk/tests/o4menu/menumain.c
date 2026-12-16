@@ -24,6 +24,7 @@ extern int32_t __mv_wm_pointer[2];
 extern int __mv_wm_no_cursor;
 extern uint32_t __mv_wm_font_us, __mv_wm_desk_us, __mv_wm_bake_us, __mv_wm_menu_us, __mv_wm_hover_us;
 extern hw_win_t __mv_wm_hw[8];
+extern int __mv_wm_hw_pop;   /* О15.2: layer 0 is a menu / tooltip / Alt+Tab */
 extern int32_t __mv_wm_clock_delta;
 static int bad;
 static void say(const char *f, ...)
@@ -206,7 +207,7 @@ static void hex_of(const char *s, char *out)
 	if (!k) { out[0] = '-'; out[1] = 0; }
 }
 static void keys(const char *s) { emu("EMU KEYS %s\n", s); quiet(60); }
-static int menu_on(void) { return (__mv_wm_hw[0].ctrl & 1) && (__mv_wm_hw[0].ctrl & WIN_SHADOW); }
+static int menu_on(void) { return (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw_pop; }
 static int find_menu(struct cli *c, int from, uint32_t id, int ms)
 {
 	for (int t = 0;; t++) {

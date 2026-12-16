@@ -3,7 +3,7 @@
  *  the rectangle (outline + inside, 3 thick, navy / yellow by the right button) being dragged: p3 (the status: its
  *  size); the filled ellipse green, the line 5 thick, a polygon (clicks, a double click), a pencil stroke by
  *  the right button (the background, yellow), the fill orange in the rectangle, the pipette on the ellipse (back to the fill): p4; Ctrl+Z: the fill undone (p5), Ctrl+Y again;
- *  Ctrl+Shift+S: «Без имени.png» saved (PNG, mv_image_save); Save as b.bmp (BMP by the program); the canvas cropped
+ *  Ctrl+Shift+S: «Untitled.png» saved (PNG, mv_image_save); Save as b.bmp (BMP by the program); the canvas cropped
  *  (PAINTSHOT canvas): paintcheck.py: both files the same as it; Ctrl+4: 400 % with the grid (p6), Ctrl+1; F10: the
  *  File menu (p7); Правка - Размер холста… (p8), Esc; a dot, Ctrl+N: «Сохранить изменения?» (p9), Esc; Ctrl+S
  *  (b.bmp), Ctrl+N: «Новый рисунок» (p10): 320 × 200, Создать; pic.png opened by Files' way (mv_app_open): p11;
@@ -258,9 +258,9 @@ int32_t k_init_task(void *arg)
 	keys("224 28 28u 224u");                /* Ctrl+Y */
 	keys("224 225 22 22u 225u 224u");       /* Ctrl+Shift+S */
 	check("Ctrl+Shift+S: Save as", win_of("Сохранить как", 620, 394), 1);
-	keys("40 40u");                         /* Enter: «Без имени.png» */
-	check("saved: «Без имени.png — Рисовалка»", win_of("Без имени.png — Рисовалка", CW, CH), 1);
-	check("  the file", size_of("/disk/Documents/Без имени.png") > 1000, 1);
+	keys("40 40u");                         /* Enter: «Untitled.png» (О15.5: English in any locale) */
+	check("saved: «Untitled.png — Рисовалка»", win_of("Untitled.png — Рисовалка", CW, CH), 1);
+	check("  the file", size_of("/disk/Documents/Untitled.png") > 1000, 1);
 	keys("224 225 22 22u 225u 224u");
 	win_of("Сохранить как", 620, 394);
 	keys("225 77 77u 225u");                /* Shift+End: all of the name */

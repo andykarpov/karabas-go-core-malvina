@@ -1,4 +1,4 @@
-# эскиз «Счётчик»: два нажатия, флажок «громко», третье (с тоном), Enter по 2-й строке истории, «Выход»
+# the sketch «Counter»: two presses, the check box «loud», the third (with a tone), Enter on the 2nd row of the history, «Quit»
 act 1 6 1 0
 act 1 6 1 0
 act 1 3 2 1

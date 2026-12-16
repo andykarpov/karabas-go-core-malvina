@@ -1,9 +1,9 @@
-Я загадала число от 1 до 100.
-Твоя догадка: Больше.
-Твоя догадка: Нужно число
-Твоя догадка: Меньше.
-Твоя догадка: Больше.
-Твоя догадка: Меньше.
-Твоя догадка: Больше.
-Твоя догадка: Угадал за 6 попыток!
+I'm thinking of a number from 1 to 100.
+Your guess: Higher.
+Your guess: Нужно число
+Your guess: Lower.
+Your guess: Higher.
+Your guess: Lower.
+Your guess: Higher.
+Your guess: You got it in 6 tries!
 exit 0

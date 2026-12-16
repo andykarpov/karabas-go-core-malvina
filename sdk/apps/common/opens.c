@@ -95,8 +95,13 @@ int prog_default(const char *ext)
 	progs_n();
 	int k = cfg_get(ext);
 	if (k >= 0) return k;
-	for (k = 0; k < np; k++) if (mvx2_verb(P[k].opens, ext)) return k;
-	return -1;
+	int best = -1, br = 0;                  /* О15.1: no choice -> run > open > show, then by name (.lua: the Terminal runs it, Notepad only edits) */
+	for (k = 0; k < np; k++) {
+		const char *v = mvx2_verb(P[k].opens, ext);
+		int r = !v ? 0 : !strcmp(v, "run") ? 3 : !strcmp(v, "open") ? 2 : 1;
+		if (r > br) { br = r; best = k; }
+	}
+	return best;
 }
 int progs_for(const char *ext, int *out, int max)   /* the programs that say ext, the default first */
 {

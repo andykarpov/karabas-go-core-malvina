@@ -24,7 +24,7 @@ mutant() {   # $1 = what, $2 = sed script on vt.c
 }
 mutant "no deferred wrap"                 's/^\telse v->wrap = 1;/\telse { v->cx = 0; lf(v); }/'
 mutant "the region ignored by LF"         's/if (v->cy == v->sb) up(v, v->st, v->sb, 1);/if (v->cy == v->rows - 1) up(v, 0, v->rows - 1, 1);/'
-mutant "no history"                       's/if (v->hist < VT_HIST) v->hist++;/(void)0;/'
+mutant "no history"                       's/if (v->hist < v->nl - VT_MAXR) v->hist++;/(void)0;/'
 mutant "dirty marks not moved by a scroll" 's/memmove(v->dirty, v->dirty + n, (size_t)(v->rows - n));/(void)0;/'
 mutant "CUP: rows and columns swapped"    "s/go(v, p(v, 1, 1) - 1, p(v, 0, 1) - 1);/go(v, p(v, 0, 1) - 1, p(v, 1, 1) - 1);/"
 mutant "a parameter 0 not the default"    's/return i < v->np \&\& v->par\[i\] > 0 ? v->par\[i\] : def;/return i < v->np \&\& v->par[i] >= 0 ? v->par[i] : def;/'

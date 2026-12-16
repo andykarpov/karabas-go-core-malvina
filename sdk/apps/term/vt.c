@@ -15,16 +15,17 @@
 
 enum { S_GROUND, S_ESC, S_CSI, S_OSC, S_OSC_ESC, S_SKIP1 };
 
-uint32_t vt_size(void) { return (uint32_t)(VT_LINES + VT_MAXR) * VT_MAXC * sizeof(struct vt_cell); }
-static struct vt_cell *saved(struct vt *v, int r) { return v->ring + (uint32_t)(VT_LINES + r) * VT_MAXC; }
+uint32_t vt_size_h(int hist) { return (uint32_t)(hist + 2 * VT_MAXR) * VT_MAXC * sizeof(struct vt_cell); }   /* О15.4 */
+uint32_t vt_size(void) { return vt_size_h(VT_HIST); }
+static struct vt_cell *saved(struct vt *v, int r) { return v->ring + (uint32_t)(v->nl + r) * VT_MAXC; }
 static void alt_on(struct vt *v);
 static void alt_off(struct vt *v);
 
-static struct vt_cell *line(struct vt *v, int r) { return v->ring + (uint32_t)((v->top + r) % VT_LINES) * VT_MAXC; }
+static struct vt_cell *line(struct vt *v, int r) { return v->ring + (uint32_t)((v->top + r) % v->nl) * VT_MAXC; }
 const struct vt_cell *vt_line(const struct vt *v, int r, int back)
 {
 	if (back > v->hist) back = v->hist;
-	return v->ring + (uint32_t)((v->top + r - back + VT_LINES) % VT_LINES) * VT_MAXC;
+	return v->ring + (uint32_t)((v->top + r - back + v->nl) % v->nl) * VT_MAXC;
 }
 
 static void blank(struct vt *v, struct vt_cell *c, int n)   /* erased: the pen's background, nothing else */
@@ -47,7 +48,8 @@ static void reset(struct vt *v)
 	v->need = 0;
 }
 
-void vt_init(struct vt *v, void *mem, int cols, int rows)
+void vt_init(struct vt *v, void *mem, int cols, int rows) { vt_init_h(v, mem, cols, rows, VT_HIST); }
+void vt_init_h(struct vt *v, void *mem, int cols, int rows, int hist)
 {
 	void (*reply)(void *, const char *, int) = v->reply;
 	void (*title)(void *, const char *) = v->title;
@@ -55,10 +57,11 @@ void vt_init(struct vt *v, void *mem, int cols, int rows)
 	memset(v, 0, sizeof *v);
 	v->reply = reply; v->title = title; v->ctx = ctx;
 	v->ring = mem;
+	v->nl = (hist < 0 ? 0 : hist) + VT_MAXR;
 	v->cols = cols < 1 ? 1 : cols > VT_MAXC ? VT_MAXC : cols;
 	v->rows = rows < 1 ? 1 : rows > VT_MAXR ? VT_MAXR : rows;
 	reset(v);
-	for (int i = 0; i < VT_LINES; i++) blank(v, v->ring + (uint32_t)i * VT_MAXC, VT_MAXC);
+	for (int i = 0; i < v->nl; i++) blank(v, v->ring + (uint32_t)i * VT_MAXC, VT_MAXC);
 	dirty(v, 0, v->rows - 1);
 }
 
@@ -69,8 +72,8 @@ static void up(struct vt *v, int a, int b, int n)
 	if (n > b - a + 1) n = b - a + 1;
 	if (a == 0 && b == v->rows - 1 && !v->alt) {
 		for (int k = 0; k < n; k++) {
-			v->top = (v->top + 1) % VT_LINES;
-			if (v->hist < VT_HIST) v->hist++;
+			v->top = (v->top + 1) % v->nl;
+			if (v->hist < v->nl - VT_MAXR) v->hist++;
 			v->total++;
 			blank(v, line(v, v->rows - 1), VT_MAXC);
 		}
@@ -380,15 +383,15 @@ void vt_resize(struct vt *v, int cols, int rows)
 	} else if (rows < v->rows) {
 		int k = v->cy - rows + 1;
 		if (k > 0) {
-			v->top = (v->top + k) % VT_LINES;
-			v->hist = v->hist + k > VT_HIST ? VT_HIST : v->hist + k;
+			v->top = (v->top + k) % v->nl;
+			v->hist = v->hist + k > v->nl - VT_MAXR ? v->nl - VT_MAXR : v->hist + k;
 			v->total += (uint32_t)k;
 			v->cy -= k;
 		}
 	} else if (rows > v->rows) {
 		int k = rows - v->rows;
 		if (k > v->hist) k = v->hist;
-		v->top = (v->top - k + VT_LINES) % VT_LINES;
+		v->top = (v->top - k + v->nl) % v->nl;
 		v->hist -= k;
 		v->total -= (uint32_t)k;
 		v->cy += k;

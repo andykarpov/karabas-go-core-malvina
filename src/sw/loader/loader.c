@@ -50,6 +50,27 @@ static mv_surf_t pic;                    /* the picture, then the clean strip un
 static mv_surf_t ground;                 /* the picture's ground (GRADV), shown while it is read */
 static int pic_on;
 static void dputs(const char *s);
+static int ru;                           /* О15.7: /System/Settings/locale.cfg says lang = ru (else English) */
+#define L(en, r) (ru ? (r) : (en))
+
+static void lang_read(void)              /* the line "lang = ru" of the OS's locale.cfg (os/locale) */
+{
+	static char b[256];
+	UINT got = 0;
+	ru = 0;
+	if (f_open(&fil, "/System/Settings/locale.cfg", FA_READ) != FR_OK) return;
+	if (f_read(&fil, b, sizeof b - 1, &got) != FR_OK) got = 0;
+	f_close(&fil);
+	b[got] = 0;
+	for (char *p = b; *p; p++) {
+		if ((p != b && p[-1] != '\n') || strncmp(p, "lang", 4)) continue;
+		char *q = p + 4;
+		while (*q == ' ' || *q == '\t') q++;
+		if (*q++ != '=') continue;
+		while (*q == ' ' || *q == '\t') q++;
+		ru = q[0] == 'r' && q[1] == 'u' && (q[2] < 'a' || q[2] > 'z');
+	}
+}
 
 static uint32_t mix(uint32_t a, uint32_t b, int i, int n)   /* a .. b at i of n */
 {
@@ -61,17 +82,23 @@ static uint32_t mix(uint32_t a, uint32_t b, int i, int n)   /* a .. b at i of n 
 	return c;
 }
 
-static void pic_bar(int part)            /* part: 0 .. 100 */
+static int bar_f;                        /* columns filled so far */
+static void pic_bar(int part)            /* part: 0 .. 100; О15.7: only the new columns (and the old end) drawn: no flicker */
 {
 	const int x = BOOT_BAR_X, y = BOOT_BAR_Y, w = BOOT_BAR_W;
-	mv_fill(&pic, x + 1, y, w - 2, 8, BOOT_BAR_EDGE);
-	mv_fill(&pic, x, y + 1, w, 6, BOOT_BAR_EDGE);
-	mv_fill(&pic, x + 1, y + 1, w - 2, 6, BOOT_BAR_TRACK);
 	int f = w * part / 100;
-	for (int i = 1; i < f; i++) {
+	if (!part) {
+		mv_fill(&pic, x + 1, y, w - 2, 8, BOOT_BAR_EDGE);
+		mv_fill(&pic, x, y + 1, w, 6, BOOT_BAR_EDGE);
+		mv_fill(&pic, x + 1, y + 1, w - 2, 6, BOOT_BAR_TRACK);
+		bar_f = 0;
+	}
+	if (f <= bar_f) return;
+	for (int i = bar_f > 2 ? bar_f - 1 : 1; i < f; i++) {
 		int e = i == 1 || i == f - 1;
 		mv_fill(&pic, x + i, y + (e ? 2 : 1), 1, e ? 4 : 6, mix(BOOT_BAR_L, BOOT_BAR_R, i, w - 1));
 	}
+	bar_f = f;
 }
 
 static void pic_step(const char *t)
@@ -101,7 +128,7 @@ static void pic_show(void)               /* reads and shows /System/Boot.mvp; pi
 	mv_vram_write(pic.base, PIC_PX, (uint32_t)PIC_W * PIC_H * 2);   /* stride = PIC_W * 2: one run */
 	mv_copy(&pic, 0, PIC_H, &pic, 0, BOOT_STRIP_Y, PIC_W, BOOT_STRIP_H);
 	pic_bar(0);
-	pic_step(BOOT_S_ESC);
+	pic_step(L(BOOT_S_ESC, BOOT_S_ESC_RU));
 	mv_blit_wait();
 	mv_win_t win = { .x = 0, .y = 0, .surf = pic, .fmt = MV_FMT_RGB565, .alpha = 255, .shadow = 0, .visible = 1 };
 	win.surf.h = PIC_H;
@@ -159,7 +186,8 @@ static void draw_list(void)
 		mv_text(&ui, &mv_font_ui, 40, y + 4, names[i], i == sel ? 0xFFFFFFFF : 0xFF202020);
 	}
 	mv_fill(&ui, 0, UI_H - 28, UI_W, 28, 0xFFE6E2DA);
-	mv_text(&ui, &mv_font_ui, 16, UI_H - 22, "\xe2\x86\x91\xe2\x86\x93  Enter \xe2\x80\x94 \xd0\xb7\xd0\xb0\xd0\xbf\xd1\x83\xd1\x81\xd0\xba    F5 \xe2\x80\x94 \xd0\xbe\xd0\xb1\xd0\xbd\xd0\xbe\xd0\xb2\xd0\xb8\xd1\x82\xd1\x8c", 0xFF606060);
+	mv_text(&ui, &mv_font_ui, 16, UI_H - 22, L("\xe2\x86\x91\xe2\x86\x93  Enter \xe2\x80\x94 run    F5 \xe2\x80\x94 refresh",
+	        "\xe2\x86\x91\xe2\x86\x93  Enter \xe2\x80\x94 \xd0\xb7\xd0\xb0\xd0\xbf\xd1\x83\xd1\x81\xd0\xba    F5 \xe2\x80\x94 \xd0\xbe\xd0\xb1\xd0\xbd\xd0\xbe\xd0\xb2\xd0\xb8\xd1\x82\xd1\x8c"), 0xFF606060);
 }
 
 static void show(void)
@@ -229,17 +257,17 @@ static const char *run(int idx)
 	static uint8_t h[32];
 	UINT got;
 	dputs("loader: "); dputs(name); dputs("\n");
-	if (f_open(&fil, paths[idx], FA_READ) != FR_OK) return failed(name, "\xd0\xbd\xd0\xb5 \xd0\xbe\xd1\x82\xd0\xba\xd1\x80\xd1\x8b\xd0\xb2\xd0\xb0\xd0\xb5\xd1\x82\xd1\x81\xd1\x8f");   /* не открывается */
-	if (f_read(&fil, h, 32, &got) != FR_OK || got != 32 || memcmp(h, "MVX1", 4)) { f_close(&fil); return failed(name, "\xd0\xbd\xd0\xb5 .mvx"); }
+	if (f_open(&fil, paths[idx], FA_READ) != FR_OK) return failed(name, L("does not open", "\xd0\xbd\xd0\xb5 \xd0\xbe\xd1\x82\xd0\xba\xd1\x80\xd1\x8b\xd0\xb2\xd0\xb0\xd0\xb5\xd1\x82\xd1\x81\xd1\x8f"));   /* не открывается */
+	if (f_read(&fil, h, 32, &got) != FR_OK || got != 32 || memcmp(h, "MVX1", 4)) { f_close(&fil); return failed(name, L("not .mvx", "\xd0\xbd\xd0\xb5 .mvx")); }
 	uint32_t load = be32(h + 4), entry = be32(h + 8), size = be32(h + 12), bss = be32(h + 16), stack = be32(h + 20);
 	if (load < 0x10000 || load + size + bss > stack || stack > 0x400000 || entry < load || entry >= load + size) {
 		f_close(&fil);
-		return failed(name, "\xd0\xbd\xd0\xb5 \xd0\xbf\xd0\xbe\xd0\xbc\xd0\xb5\xd1\x89\xd0\xb0\xd0\xb5\xd1\x82\xd1\x81\xd1\x8f");   /* не помещается */
+		return failed(name, L("does not fit", "\xd0\xbd\xd0\xb5 \xd0\xbf\xd0\xbe\xd0\xbc\xd0\xb5\xd1\x89\xd0\xb0\xd0\xb5\xd1\x82\xd1\x81\xd1\x8f"));   /* не помещается */
 	}
-	if (pic_on) pic_step(BOOT_S_LOAD);
-	for (uint32_t done = 0; done < size; done += got) {   /* by 64 KB: the bar moves */
-		uint32_t k = size - done < 0x10000 ? size - done : 0x10000;
-		if (f_read(&fil, (uint8_t *)load + done, k, &got) != FR_OK || got != k) { f_close(&fil); return failed(name, "\xd0\xbe\xd1\x88\xd0\xb8\xd0\xb1\xd0\xba\xd0\xb0 \xd1\x87\xd1\x82\xd0\xb5\xd0\xbd\xd0\xb8\xd1\x8f"); }
+	if (pic_on) pic_step(L(BOOT_S_LOAD, BOOT_S_LOAD_RU));
+	for (uint32_t done = 0; done < size; done += got) {   /* by 16 KB: the bar moves (О15.7: was 64 KB, ~4 % steps) */
+		uint32_t k = size - done < 0x4000 ? size - done : 0x4000;
+		if (f_read(&fil, (uint8_t *)load + done, k, &got) != FR_OK || got != k) { f_close(&fil); return failed(name, L("read error", "\xd0\xbe\xd1\x88\xd0\xb8\xd0\xb1\xd0\xba\xd0\xb0 \xd1\x87\xd1\x82\xd0\xb5\xd0\xbd\xd0\xb8\xd1\x8f")); }
 		if (pic_on) pic_bar((int)((done + k) * BOOT_ROM_PART / size));
 	}
 	f_close(&fil);
@@ -291,20 +319,21 @@ int main(void)
 	for (;;) {
 		/* the disk: present, FAT */
 		if (!mv_blk_present()) {
-			frame("\xd0\x9d\xd0\xb5\xd1\x82 \xd0\xb4\xd0\xb8\xd1\x81\xd0\xba\xd0\xb0: \xd0\xbf\xd0\xbe\xd0\xb4\xd0\xba\xd0\xbb\xd1\x8e\xd1\x87\xd0\xb8\xd1\x82\xd0\xb5 \xd0\xbe\xd0\xb1\xd1\x80\xd0\xb0\xd0\xb7 \xd0\xb2 \xd0\xbc\xd0\xb5\xd0\xbd\xd1\x8e (Disk)");  /* Нет диска: подключите образ в меню (Disk) */
+			frame(L("No disk: choose an image in the menu (Disk)", "\xd0\x9d\xd0\xb5\xd1\x82 \xd0\xb4\xd0\xb8\xd1\x81\xd0\xba\xd0\xb0: \xd0\xbf\xd0\xbe\xd0\xb4\xd0\xba\xd0\xbb\xd1\x8e\xd1\x87\xd0\xb8\xd1\x82\xd0\xb5 \xd0\xbe\xd0\xb1\xd1\x80\xd0\xb0\xd0\xb7 \xd0\xb2 \xd0\xbc\xd0\xb5\xd0\xbd\xd1\x8e (Disk)"));  /* Нет диска: подключите образ в меню (Disk) */
 			show();
 			dputs("loader: no disk\n");
 			while (!mv_blk_present()) wait_ms(100);
 			first = 1;
 		}
 		if (f_mount(&fs, "", 1) != FR_OK) {
-			frame("\xd0\x9d\xd0\xb0 \xd0\xb4\xd0\xb8\xd1\x81\xd0\xba\xd0\xb5 \xd0\xbd\xd0\xb5\xd1\x82 FAT16 / FAT32");  /* На диске нет FAT16 / FAT32 */
+			frame(L("No FAT16 / FAT32 on the disk", "\xd0\x9d\xd0\xb0 \xd0\xb4\xd0\xb8\xd1\x81\xd0\xba\xd0\xb5 \xd0\xbd\xd0\xb5\xd1\x82 FAT16 / FAT32"));  /* На диске нет FAT16 / FAT32 */
 			show();
 			dputs("loader: no FAT on the disk\n");
 			uint32_t n = mv_blk_sectors();
 			while (mv_blk_present() && mv_blk_sectors() == n) wait_ms(200);
 			continue;
 		}
+		lang_read();
 		scan();
 		int autorun = -1;
 		for (int i = 0; i < count; i++) if (is_autorun(names[i])) autorun = i;
@@ -314,7 +343,7 @@ int main(void)
 			uint32_t t0 = mv_us();
 			pic_show();                          /* inside the second: Esc pressed meanwhile waits in the queue */
 			if (!pic_on) {
-				frame("AUTORUN.MVX \xe2\x80\x94 Esc: \xd0\xbc\xd0\xb5\xd0\xbd\xd1\x8e");   /* — Esc: меню */
+				frame(L("AUTORUN.MVX \xe2\x80\x94 Esc: menu", "AUTORUN.MVX \xe2\x80\x94 Esc: \xd0\xbc\xd0\xb5\xd0\xbd\xd1\x8e"));   /* — Esc: меню */
 				show();
 			}
 			int esc = 0;
@@ -330,7 +359,8 @@ int main(void)
 		}
 		first = 0;
 		/* the menu */
-		frame(count ? "\xd0\x9f\xd1\x80\xd0\xbe\xd0\xb3\xd1\x80\xd0\xb0\xd0\xbc\xd0\xbc\xd1\x8b \xd0\xbd\xd0\xb0 \xd0\xb4\xd0\xb8\xd1\x81\xd0\xba\xd0\xb5:" : "\xd0\x9d\xd0\xb0 \xd0\xb4\xd0\xb8\xd1\x81\xd0\xba\xd0\xb5 \xd0\xbd\xd0\xb5\xd1\x82 \xd0\xbf\xd1\x80\xd0\xbe\xd0\xb3\xd1\x80\xd0\xb0\xd0\xbc\xd0\xbc (.mvx)");   /* Программы на диске: / На диске нет программ (.mvx) */
+		frame(count ? L("Programs on the disk:", "\xd0\x9f\xd1\x80\xd0\xbe\xd0\xb3\xd1\x80\xd0\xb0\xd0\xbc\xd0\xbc\xd1\x8b \xd0\xbd\xd0\xb0 \xd0\xb4\xd0\xb8\xd1\x81\xd0\xba\xd0\xb5:")
+		      : L("No programs (.mvx) on the disk", "\xd0\x9d\xd0\xb0 \xd0\xb4\xd0\xb8\xd1\x81\xd0\xba\xd0\xb5 \xd0\xbd\xd0\xb5\xd1\x82 \xd0\xbf\xd1\x80\xd0\xbe\xd0\xb3\xd1\x80\xd0\xb0\xd0\xbc\xd0\xbc (.mvx)"));   /* Программы на диске: / На диске нет программ (.mvx) */
 		if (sel >= count) sel = 0;
 		draw_list();
 		show();

@@ -48,7 +48,7 @@ passes() {   # $1 = Paint.mvx
 	"$SDK/tests/l10n/add_ru.sh" "$T/disk.img"
 	(cd "$T" && timeout "${O4_TIMEOUT:-300}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 20000 \
 		--quiet --debug-fifo 8 > "$O4/paint_out.txt" 2>&1) || true
-	mcopy -n -i "$T/disk.img" "::Documents/Без имени.png" "$T/saved/png.png" 2>/dev/null || true
+	mcopy -n -i "$T/disk.img" "::Documents/Untitled.png" "$T/saved/png.png" 2>/dev/null || true
 	mcopy -n -i "$T/disk.img" ::first.bmp "$T/saved/b.bmp" 2>/dev/null || true
 	local o=$O4/paint_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$' "$o" && [ "$(grep -c '^B1PAINT END' "$o")" = 1 ] \

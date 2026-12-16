@@ -106,6 +106,7 @@ static int nz;
 static mv_port_t *wm_port;
 static volatile int quit, keep_screen;
 hw_win_t __mv_wm_hw[8];                 /* what the server wrote to the window registers (the tests) */
+int __mv_wm_hw_pop;                     /* О15.2: layer 0 of __mv_wm_hw is the menu / tooltip / Alt+Tab (the windows have shadows too) */
 static struct { mv_surface_t *s; uint64_t due; } dead[WMAX * 3];   /* surfaces freed a frame after their layer */
 
 static uint32_t handle(int i) { return WIN_TAG | wins[i].gen << 8 | (uint32_t)i; }
@@ -308,6 +309,30 @@ static void bake_shadow(mv_surface_t *d, const struct win *w, const struct brect
 	uint16_t *p0 = mv_surface_lock(d);
 	int32_t x0 = w->x + SH_DX + SH_IN, x1 = w->x + SH_DX + w->w - 1 - SH_IN;
 	int32_t y0 = w->y + SH_DY + SH_IN, y1 = w->y + SH_DY + w->h - 1 - SH_IN;
+	if (w->alpha < 255) {               /* О15.2: a see-through framed window: the strength times its ALPHA (HW.md) */
+		uint16_t a = (uint16_t)(w->alpha + (w->alpha >> 7));
+		for (int32_t y = b.y0; y < b.y1; y++) {
+			if (y < w->y + 1) continue;
+			int32_t dy = y < y0 ? y0 - y : y > y1 ? y - y1 : 0;
+			if (dy >= 10) continue;
+			uint16_t k = (uint16_t)(mul16((uint16_t)(mul16(sh_tab[dy], 102) >> 8), a) >> 8);
+			uint16_t *row = p0 + (uint32_t)y * SW;
+			int in_rows = y < w->y + w->h;
+			for (int32_t x = b.x0; x < b.x1; x++) {
+				if (in_rows && x >= w->x && x < w->x + w->w) { x = w->x + w->w - 1; continue; }
+				int32_t dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0;
+				if (dx >= 10) continue;
+				uint16_t st = (uint16_t)(mul16(sh_tab[dx], k) >> 8), v = row[x];
+				if (!st) continue;
+				uint16_t r = (uint16_t)(v >> 11 << 3 | v >> 13), g = (uint16_t)((v >> 5 & 63) << 2 | (v >> 9 & 3)), bl = (uint16_t)((v & 31) << 3 | (v >> 2 & 7));
+				r = (uint16_t)(r - (mul16(r, st) >> 8)); g = (uint16_t)(g - (mul16(g, st) >> 8)); bl = (uint16_t)(bl - (mul16(bl, st) >> 8));
+				row[x] = (uint16_t)((r >> 3) << 11 | (g >> 2) << 5 | bl >> 3);
+			}
+		}
+		mv_surface_unlock(d);
+		__mv_wm_shadow_us += SYS_US - t0;
+		return;
+	}
 	for (int32_t y = b.y0; y < b.y1; y++) {
 		if (y < w->y + 1) continue;
 		int32_t dy = y < y0 ? y0 - y : y > y1 ? y - y1 : 0;
@@ -416,6 +441,7 @@ static void write_regs(void)
 	flip_frame = SYS_FRAME;
 	__mv_wm_regs_us = SYS_US;
 	memcpy(__mv_wm_hw, n, sizeof n);
+	__mv_wm_hw_pop = msurf != 0;
 	if (!same) in->drag = want;
 }
 
@@ -1120,7 +1146,7 @@ static int32_t boot_step(int32_t k)     /* WM_BOOT: the bar on from the ROM's 60
 	if (!bootpic || desk_on) return 0;
 	if (k < WM_BOOT_SOUND || k > WM_BOOT_DESKTOP) return MV_EINVAL;
 	mv_copy(bootpic, 0, BOOT_STRIP_Y, bootpic, &(mv_rect_t){ 0, SH, SW, BOOT_STRIP_H });
-	boot_bar(k == WM_BOOT_SOUND ? 75 : 90);
+	boot_bar(k == WM_BOOT_SOUND ? 80 : 100);   /* О15.7: the bar ends full (was 75 / 90, never 100) */
 	if (!f_r14) f_r14 = mv_font_open(0, 14, 0);
 	const char *t = k == WM_BOOT_SOUND ? T(42, "Sound\xe2\x80\xa6") : T(43, "Desktop\xe2\x80\xa6");
 	if (f_r14) mv_text(bootpic, f_r14, (SW - mv_text_width(f_r14, t, -1)) / 2, BOOT_STEP_Y, t, -1, BOOT_STEP_COL);
@@ -1268,8 +1294,11 @@ static void set_title(struct win *w, const char *t)
 	}
 }
 
-static int32_t do_open(const struct mv_win_new *n, const char *title, mv_tid_t proc, mv_tid_t task)
+static int32_t do_open(const struct mv_win_new *n0, const char *title, mv_tid_t proc, mv_tid_t task)
 {
+	struct mv_win_new nn = *n0;             /* О15.2: every framed window has the shadow (fullscreen drops it below) */
+	if (nn.flags & MV_WIN_DECOR) nn.flags |= MV_WIN_SHADOW;
+	const struct mv_win_new *n = &nn;
 	if (n->w <= 0 || n->h <= 0 || n->w > 2047 || n->h > 2047 || n->format > MV_FMT_ARGB4444) return MV_EINVAL;
 	if ((n->flags & MV_WIN_DECOR) && n->format != MV_FMT_RGB565) return MV_EINVAL;   /* the frame is RGB565 */
 	int show = !(n->flags & MV_WIN_HIDDEN);

@@ -9,7 +9,7 @@
 
 #define MV_WIN_DECOR      0x0001        /* title bar, frame, close / minimise by the server */
 #define MV_WIN_RESIZE     0x0002        /* the user may resize it */
-#define MV_WIN_SHADOW     0x0004
+#define MV_WIN_SHADOW     0x0004        /* the soft shadow; О15.2: every MV_WIN_DECOR window has it anyway */
 #define MV_WIN_TOPMOST    0x0008        /* above normal windows (panels, notifications) */
 #define MV_WIN_NOFOCUS    0x0010        /* never takes the keyboard (tooltips, menus of the toolkit) */
 #define MV_WIN_FULLSCREEN 0x0020        /* the whole screen, no desktop behind (games, players) */

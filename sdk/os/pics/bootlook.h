@@ -15,5 +15,7 @@
 #define BOOT_STEP_COL 0xFF96A4C4u
 #define BOOT_STRIP_Y 489   /* the rows under the step kept clean (below the picture) */
 #define BOOT_STRIP_H 24
-#define BOOT_S_ESC "Esc \342\200\224 \320\274\320\265\320\275\321\216"   /* Esc — меню */
-#define BOOT_S_LOAD "\320\227\320\260\320\263\321\200\321\203\320\267\320\272\320\260 \321\201\320\270\321\201\321\202\320\265\320\274\321\213\342\200\246"   /* Загрузка системы… */
+#define BOOT_S_ESC "Esc \342\200\224 menu"   /* Esc — menu */
+#define BOOT_S_LOAD "Loading the system\342\200\246"   /* Loading the system… */
+#define BOOT_S_ESC_RU "Esc \342\200\224 \320\274\320\265\320\275\321\216"   /* Esc — меню */
+#define BOOT_S_LOAD_RU "\320\227\320\260\320\263\321\200\321\203\320\267\320\272\320\260 \321\201\320\270\321\201\321\202\320\265\320\274\321\213\342\200\246"   /* Загрузка системы… */

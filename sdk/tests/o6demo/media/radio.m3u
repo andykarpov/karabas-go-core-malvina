@@ -1,0 +1,15 @@
+#EXTM3U
+#EXTINF:-1,Radio Paradise - eclectic rock / electronica / world
+http://stream.radioparadise.com/mp3-128
+#EXTINF:-1,Radio Paradise Mellow Mix - mellow eclectic (AAC)
+http://stream.radioparadise.com/mellow-128
+#EXTINF:-1,Radio Classique - classical (France)
+http://radioclassique.ice.infomaniak.ch/radioclassique-high.mp3
+#EXTINF:-1,Jazz Radio Classic Jazz - jazz
+http://jazz-wr01.ice.infomaniak.ch/jazz-wr01-128.mp3
+#EXTINF:-1,Record Chillout - chillout / downtempo (AAC, Russia)
+http://radiorecord.hostingradio.ru/chil96.aacp
+#EXTINF:-1,Nashe Radio - Russian rock
+http://nashe1.hostingradio.ru/nashe-128.mp3
+#EXTINF:-1,Radio Kultura - Russian culture / classical
+http://icecast.vgtrk.cdnvideo.ru/kulturafm_mp3_128kbps

@@ -330,12 +330,13 @@ static void about_show(void)
 	char b[80], s1[24], s2[24];
 	mv_os_info(&oi);
 	mv_mem_info(&mi);
-	if (oi.build) snprintf(b, sizeof b, T(98, "build %u"), (unsigned)oi.build);
+	if (oi.release) snprintf(b, sizeof b, T(98, "build %u"), (unsigned)oi.release);   /* О15.6 */
+	else if (oi.build) snprintf(b, sizeof b, T(98, "build %u"), (unsigned)oi.build);
 	else b[0] = 0;
 	mv_ui_text(u, about_l[0], b);
 	snprintf(b, sizeof b, T(99, "TG68K (68000), %lu MHz"), (unsigned long)((oi.cpu_hz + 500000) / 1000000));
 	mv_ui_text(u, about_l[1], b);
-	mv_ui_text(u, about_l[2], "Karabas Mini G");
+	mv_ui_text(u, about_l[2], "Karabas");   /* О15: Mini G, Mini or Go - the board's id is not in SYS yet (PLAN О15) */
 	size_text(s1, sizeof s1, mi.sram_total); size_text(s2, sizeof s2, mi.sram_total - mi.sram_free);
 	snprintf(b, sizeof b, T(100, "%s SRAM: %s used"), s1, s2);
 	mv_ui_text(u, about_l[3], b);

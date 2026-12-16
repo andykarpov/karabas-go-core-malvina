@@ -6,7 +6,7 @@ dialogs. BASIC is the easier start. Lua is a full language with tables and funct
 the `basic` program turns the text into Lua and runs it with the same `lua` library.
 
 The examples of this chapter are on the disk in `/Documents/BASIC` and `/Documents/Lua`. You can open, run and
-change them. Their texts and labels are in Russian.
+change them. Their texts and labels are in English.
 
 ## Running
 
@@ -315,48 +315,43 @@ A colour is `0xRRGGBB`, `mv.rgb(r, g, b)` or `mv.hsv(h, s, v)`. The canvas metho
 | `/Documents/BASIC/words.bas` | a text's frequent words: files, strings, a map |
 | `/Documents/BASIC/counter.bas` | a window with a field, a check box, a list and a canvas |
 | `/Documents/BASIC/spiral.bas` | drawing and animation by a timer |
-| `/Documents/BASIC/money.bas` | expenses: a table, tabs, a menu, file dialogs, `расходы.csv` |
+| `/Documents/BASIC/money.bas` | expenses: a table, tabs, a menu, file dialogs, `expenses.csv` |
 | `/Documents/BASIC/draw.bas` | drawing with the mouse, canvas keys, saving to PNG |
 | `/Documents/Lua/counter.lua` | the same Counter in Lua |
 | `/Documents/Lua/snake.lua` | "Snake": a canvas, keys, a timer, sound |
 
 ### Guess the number
 
-A terminal program: it thinks of a number, answers "more" or "less" and puts the word "attempt" in the right
-Russian form.
+A terminal program: it thinks of a number, answers "higher" or "lower" and puts the word "try" in the singular
+or the plural with its own function.
 
 <!-- file: docs/sketches/o10-basic/guess.bas -->
 ```basic
 #!/disk/System/Bin/basic
-' О10 эскиз 1: консоль. Угадай число (терминал, без окон).
-' Без номеров строк; ключевые слова в любом регистре; ' и REM — комментарий.
+' O10 sketch 1: the console. Guess the number (the terminal, no windows).
+' No line numbers; keywords in any case; ' and REM start a comment.
 
 RANDOMIZE TIMER
 secret = INT(RND * 100) + 1
 tries = 0
 
-PRINT "Я загадала число от 1 до 100."
+PRINT "I'm thinking of a number from 1 to 100."
 DO
-  INPUT "Твоя догадка: ", guess
+  INPUT "Your guess: ", guess
   tries = tries + 1
   SELECT CASE guess
-    CASE IS < secret: PRINT "Больше."
-    CASE IS > secret: PRINT "Меньше."
+    CASE IS < secret: PRINT "Higher."
+    CASE IS > secret: PRINT "Lower."
     CASE ELSE
-      PRINT "Угадал за "; tries; " "; Plural(tries, "попытку", "попытки", "попыток"); "!"
+      PRINT "You got it in "; tries; " "; Plural(tries, "try", "tries"); "!"
       EXIT DO
   END SELECT
 LOOP
 
-' функции и подпрограммы: свои имена внутри — местные
-FUNCTION Plural(n, one$, few$, many$)
-  m = n MOD 100
-  IF m >= 11 AND m <= 14 THEN RETURN many$
-  SELECT CASE n MOD 10
-    CASE 1: RETURN one$
-    CASE 2 TO 4: RETURN few$
-    CASE ELSE: RETURN many$
-  END SELECT
+' functions and subroutines: their own names inside are local
+FUNCTION Plural(n, one$, many$)
+  IF n = 1 THEN RETURN one$
+  RETURN many$
 END FUNCTION
 ```
 
@@ -368,37 +363,37 @@ is closed.
 <!-- file: docs/sketches/o10-basic/counter.bas -->
 ```basic
 #!/disk/System/Bin/basic
-' О10 эскиз 3: окно и элементы ui. Счётчик с полем, флажком, списком и рисунком.
-' Элемент — значение-ручка (не указатель); его свойства — через точку (.text, .value, .rows, .enabled).
-' События — цикл WAIT EVENT (вариант «А» плана); тот же слой окон получит Lua в О11.
+' O10 sketch 3: a window and ui elements. A counter with a field, a check box, a list and a canvas.
+' An element is a value-handle (not a pointer); its properties go after a dot (.text, .value, .rows, .enabled).
+' Events: the WAIT EVENT loop (variant "A" of the plan); Lua gets the same window layer in O11.
 
-win = WINDOW("Счётчик", 320, 236, RESIZE)
-lbl  = LABEL(win, 16, 16, 288, 20, "Нажато: 0")
-who  = FIELD(win, 16, 44, 200, 24, "", "твоё имя")
-loud = CHECK(win, 224, 46, 80, 20, "громко")
+win = WINDOW("Counter", 320, 236, RESIZE)
+lbl  = LABEL(win, 16, 16, 288, 20, "Pressed: 0")
+who  = FIELD(win, 16, 44, 200, 24, "", "your name")
+loud = CHECK(win, 224, 46, 80, 20, "loud")
 hist = LIST(win, 16, 76, 288, 92, WIDE + TALL)
-pic  = CANVAS(win, 16, 176, 120, 44, BOTTOM)          ' своё место (MV_UI_OWN): рисует программа
-ok   = BUTTON(win, 144, 188, 76, 28, "Нажми", DEFAULT + BOTTOM + RIGHT)
-quit = BUTTON(win, 228, 188, 76, 28, "Выход", CANCEL + BOTTOM + RIGHT)
+pic  = CANVAS(win, 16, 176, 120, 44, BOTTOM)          ' its own place (MV_UI_OWN): the program draws it
+ok   = BUTTON(win, 144, 188, 76, 28, "Press", DEFAULT + BOTTOM + RIGHT)
+quit = BUTTON(win, 228, 188, 76, 28, "Quit", CANCEL + BOTTOM + RIGHT)
 
 n = 0
 Bars
 
 DO
-  WAIT EVENT e                    ' e.kind, e.source, e.value; окно закрыли — e.kind = CLOSED
+  WAIT EVENT e                    ' e.kind, e.source, e.value; the window closed: e.kind = CLOSED
   SELECT CASE e.source
     CASE ok
       n = n + 1
-      lbl.text = "Нажато: " & n
-      ADDROW hist, IIF(who.text = "", "кто-то", who.text) & " нажал(а) " & n
+      lbl.text = "Pressed: " & n
+      ADDROW hist, IIF(who.text = "", "someone", who.text) & " pressed " & n
       IF loud.value THEN BEEP 880, 50
       Bars
     CASE hist
-      IF e.kind = ENTERED THEN MSGBOX "Строка", hist.rows(e.value)
+      IF e.kind = ENTERED THEN MSGBOX "Row", hist.rows(e.value)
   END SELECT
 LOOP UNTIL e.kind = CLOSED OR e.source = quit
 
-SUB Bars                          ' рисунок в своём месте: n столбиков
+SUB Bars                          ' the picture in its own place: n bars
   CLS pic, RGB(240, 242, 246)
   FOR i = 0 TO MIN(n, 10) - 1
     BOX pic, 4 + i * 11, 40 - i * 3, 8, i * 3 + 2, RGB(70, 110, 200)
@@ -414,21 +409,21 @@ The same window in Lua: the descriptions are tables, the events go to handlers a
 
 <!-- file: docs/sketches/o11-lua/counter.lua -->
 ```lua
--- О11 эскиз 1: «Счётчик» из О10 (counter.bas) на Lua — вид Lua: таблицы с именованными полями, методы через «:»,
--- обработчики событий (on_press …) и mv.run(); рядом — тот же цикл, что у Бейсика (mv.wait), для сравнения.
+-- O11 sketch 1: the Counter of O10 (counter.bas) in Lua. Lua's way: tables with named fields, methods with ":",
+-- event handlers (on_press …) and mv.run(); below, the same loop as BASIC's (mv.wait), to compare.
 local mv = require "mv"
 
-local win  = mv.window{ title = "Счётчик", w = 320, h = 236, resize = true }
-local lbl  = win:label { x = 16, y = 16, w = 288, text = "Нажато: 0" }
-local who  = win:field { x = 16, y = 44, w = 200, hint = "твоё имя" }
-local loud = win:check { x = 224, y = 46, w = 80, text = "громко" }
+local win  = mv.window{ title = "Counter", w = 320, h = 236, resize = true }
+local lbl  = win:label { x = 16, y = 16, w = 288, text = "Pressed: 0" }
+local who  = win:field { x = 16, y = 44, w = 200, hint = "your name" }
+local loud = win:check { x = 224, y = 46, w = 80, text = "loud" }
 local hist = win:list  { x = 16, y = 76, w = 288, h = 92, wide = true, tall = true }
 local pic  = win:canvas{ x = 16, y = 176, w = 120, h = 44, bottom = true }
-local ok   = win:button{ x = 144, y = 188, w = 76, text = "Нажми", default = true, bottom = true, right = true }
-local quit = win:button{ x = 228, y = 188, w = 76, text = "Выход", cancel = true, bottom = true, right = true }
+local ok   = win:button{ x = 144, y = 188, w = 76, text = "Press", default = true, bottom = true, right = true }
+local quit = win:button{ x = 228, y = 188, w = 76, text = "Quit", cancel = true, bottom = true, right = true }
 
 local n = 0
-local function bars()                       -- рисунок в своём месте: n столбиков
+local function bars()                       -- the picture in its own place: n bars
   pic:cls(mv.rgb(240, 242, 246))
   for i = 0, math.min(n, 10) - 1 do
     pic:box(4 + i * 11, 40 - i * 3, 8, i * 3 + 2, mv.rgb(70, 110, 200))
@@ -438,17 +433,17 @@ bars()
 
 function ok:on_press()
   n = n + 1
-  lbl.text = "Нажато: " .. n
-  hist:add((who.text ~= "" and who.text or "кто-то") .. " нажал(а) " .. n)
+  lbl.text = "Pressed: " .. n
+  hist:add((who.text ~= "" and who.text or "someone") .. " pressed " .. n)
   if loud.value then mv.beep(880, 50) end
   bars()
 end
-function hist:on_enter(row) mv.msgbox("Строка", hist.rows[row]) end
+function hist:on_enter(row) mv.msgbox("Row", hist.rows[row]) end
 function quit:on_press() win:close() end
 
-mv.run()                                    -- события, пока открыто хоть одно окно
+mv.run()                                    -- events while at least one window is open
 
---[[ То же без обработчиков — цикл, как WAIT EVENT в Бейсике (вариант «цикл»):
+--[[ The same without handlers: a loop, like WAIT EVENT in BASIC (the "loop" variant):
 repeat
   local e = mv.wait()                       -- e.kind, e.source, e.value
   if e.source == ok and e.kind == "pressed" then ... end

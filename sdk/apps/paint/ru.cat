@@ -95,8 +95,6 @@
 75 PNG\tpng\nBMP\tbmp
 # Pictures\tpng bmp jpg jpeg\nAll files\t*
 76 Картинки\tpng bmp jpg jpeg\nВсе файлы\t*
-# Untitled.png
-77 Без имени.png
 # Save the changes to «%s»?
 78 Сохранить изменения в «%s»?
 # Save

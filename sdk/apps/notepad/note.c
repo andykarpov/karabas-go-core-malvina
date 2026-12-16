@@ -459,7 +459,7 @@ static void dialog(int save)
 	if (fdlg) return;
 	struct mv_ui_file f = { sizeof f, save ? MV_UI_FILE_SAVE : 0, 0, 0, types() };
 	char p[NPATH + 16];
-	if (save) { snprintf(p, sizeof p, "%s", path[0] ? path : T(55, "Untitled.txt")); f.path = p; }
+	if (save) { snprintf(p, sizeof p, "%s", path[0] ? path : "Untitled.txt"   /* О15.5 */); f.path = p; }
 	else if (path[0]) f.path = path;
 	int32_t id = mv_ui_file(du, &f);
 	if (id > 0) { fdlg = id; fdlg_save = save; }

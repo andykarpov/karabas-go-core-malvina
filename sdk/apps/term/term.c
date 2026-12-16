@@ -403,14 +403,19 @@ int main(int argc, char **argv)
 	hpx = 2 * PAD + rows * CH;
 	font = mv_font_open("Malvina Mono", 13, 0);
 	bold = mv_font_open("Malvina Mono", 13, MV_FONT_BOLD);
+#ifdef TERM_MC
+#define TERM_HIST 100                   /* О15.4: Commander keeps little of its programs' output */
+#else
+#define TERM_HIST VT_HIST
+#endif
 	static void *ring;
-	ring = mv_alloc(vt_size(), 0);
+	ring = mv_alloc(vt_size_h(TERM_HIST), 0);
 	lock = mv_sem_create();
 	rowsurf = mv_surface_new(VT_MAXC * CW, CH, MV_FMT_RGB565, 0);
 	if (!font || !ring || !lock || !rowsurf) return 2;
 	V.reply = on_reply;
 	V.title = on_title;
-	vt_init(&V, ring, cols, rows);
+	vt_init_h(&V, ring, cols, rows, TERM_HIST);
 	l10n_cat = mv_cat_open("terminal");
 	struct mv_win_new n = { sizeof n, WIN_TITLE, 40, 46, wpx, hpx, MV_WIN_DECOR | MV_WIN_RESIZE | MV_WIN_SHADOW | (quiet ? MV_WIN_HIDDEN : 0), MV_FMT_RGB565, 255,
 	                        2 * PAD + 20 * CW + SB, 2 * PAD + 4 * CH };

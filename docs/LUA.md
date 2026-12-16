@@ -17,7 +17,7 @@ local mv = require "mv"
 ## 1. Окна
 
 ```lua
-local win = mv.window{ title = "Счётчик", w = 320, h = 236, resize = true }
+local win = mv.window{ title = "Counter", w = 320, h = 236, resize = true }
 ```
 
 - `mv.window{ title, w, h [, resize] }` — окно: размер содержимого (без рамки), `resize = true` — пользователь может
@@ -30,7 +30,7 @@ local win = mv.window{ title = "Счётчик", w = 320, h = 236, resize = true
 ## 2. Элементы
 
 ```lua
-local ok = win:button{ x = 144, y = 188, w = 76, text = "Нажми", default = true, bottom = true, right = true }
+local ok = win:button{ x = 144, y = 188, w = 76, text = "Press", default = true, bottom = true, right = true }
 ```
 
 Элемент — метод окна, описание — таблица. Поля:
@@ -75,7 +75,7 @@ local ok = win:button{ x = 144, y = 188, w = 76, text = "Нажми", default = 
 `mv.quit()`), и зовёт их:
 
 ```lua
-function ok:on_press() n = n + 1; lbl.text = "Нажато: " .. n end
+function ok:on_press() n = n + 1; lbl.text = "Pressed: " .. n end
 mv.run()
 ```
 

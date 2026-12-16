@@ -1,12 +1,12 @@
 #!/disk/System/Bin/basic
-' О10.4 эскиз 6: мышь и клавиши в CANVAS. Рисовать мышью; цвет — щелчок по образцу или клавиши 1–5,
-' толщина — + и -, C — чисто, Ctrl+S — сохранить картинку (PNG).
-' Мышь в CANVAS: PRESSED (кнопка нажата), DRAGGED (ведут с нажатой), RELEASED; e.x, e.y — внутри CANVAS,
-' e.value — кнопка (1 левая, 2 правая). Клавиши — KEY, пока CANVAS в фокусе (щелчок по нему даёт фокус):
-' e.key$ — буква или имя клавиши ("LEFT", "ENTER", "F1" …), e.value — Shift 1 + Ctrl 2 + Alt 4.
+' O10.4 sketch 6: the mouse and the keys in a CANVAS. Draw with the mouse; the colour: a click on a swatch or the
+' keys 1–5, the size: + and -, C: clear, Ctrl+S: save the picture (PNG).
+' The mouse in a CANVAS: PRESSED (a button down), DRAGGED (moved with it down), RELEASED; e.x, e.y are inside the
+' CANVAS, e.value is the button (1 left, 2 right). The keys: KEY, while the CANVAS has the focus (a click gives it):
+' e.key$ is a letter or a key's name ("LEFT", "ENTER", "F1" …), e.value is Shift 1 + Ctrl 2 + Alt 4.
 
-win  = WINDOW("Рисунок", 600, 420, RESIZE)
-MENU win, "Файл", "Сохранить как…|Ctrl+S", "-", "Выход|Ctrl+Q"
+win  = WINDOW("Drawing", 600, 420, RESIZE)
+MENU win, "File", "Save as…|Ctrl+S", "-", "Quit|Ctrl+Q"
 pic  = CANVAS(win, 12, 12, 576, 360, WIDE + TALL)
 pal  = CANVAS(win, 12, 384, 150, 24, BOTTOM)
 info = LABEL(win, 176, 386, 412, 20, "", BOTTOM + WIDE)
@@ -14,7 +14,7 @@ info = LABEL(win, 176, 386, 412, 20, "", BOTTOM + WIDE)
 DIM colours(4)
 colours(0) = RGB(30, 30, 30):  colours(1) = RGB(210, 60, 50): colours(2) = RGB(40, 150, 90)
 colours(3) = RGB(60, 90, 200): colours(4) = RGB(240, 180, 40)
-nm = SPLIT("чёрный|красный|зелёный|синий|жёлтый", "|")
+nm = SPLIT("black|red|green|blue|yellow", "|")
 ink = 0: size = 2
 CLS pic, RGB(255, 255, 255)
 Palette
@@ -36,8 +36,8 @@ DO
         CASE "c", "C": CLS pic, RGB(255, 255, 255)
       END SELECT
     CASE MENU
-      IF e.value = "Выход" THEN EXIT DO
-      f$ = SAVEFILE$("рисунок.png", "Картинка|png")
+      IF e.value = "Quit" THEN EXIT DO
+      f$ = SAVEFILE$("drawing.png", "Picture|png")
       IF f$ <> "" THEN SAVEIMAGE pic, f$
   END SELECT
 LOOP UNTIL e.kind = CLOSED
@@ -46,7 +46,7 @@ SUB Dot(x, y)
   CIRCLE pic, x, y, size \ 2, colours(ink), FILL
 END SUB
 
-SUB Stroke(x1, y1, x2, y2)                            ' толстая линия: кружки вдоль неё
+SUB Stroke(x1, y1, x2, y2)                            ' a thick line: dots along it
   n = MAX(ABS(x2 - x1), ABS(y2 - y1), 1)
   IF size = 1 THEN LINE pic, x1, y1, x2, y2, colours(ink): EXIT SUB
   FOR k = 1 TO n
@@ -54,11 +54,11 @@ SUB Stroke(x1, y1, x2, y2)                            ' толстая лини�
   NEXT
 END SUB
 
-SUB Palette                                           ' образцы цвета; выбранный — в рамке
+SUB Palette                                           ' the colour swatches; the chosen one framed
   CLS pal, RGB(244, 245, 247)
   FOR i = 0 TO 4
     BOX pal, i * 30 + 3, 3, 24, 18, colours(i), FILL
     IF i = ink THEN BOX pal, i * 30 + 1, 1, 28, 22, RGB(60, 66, 74)
   NEXT
-  info.text = "Цвет: " & nm(ink) & ", толщина " & size & ".  1–5 — цвет, + − толщина, C — чисто"
+  info.text = "Colour: " & nm(ink) & ", size " & size & ".  1–5: colour, + −: size, C: clear"
 END SUB

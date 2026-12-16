@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Б1.4 b1paint: the Paint's frames and paint.cfg against the references (--update: written, after a look); the files
-it saved: «Без имени.png» (mv_image_save) and b.bmp (its own BMP) read by PIL, the same pixels, and as the canvas on
+it saved: «Untitled.png» (mv_image_save) and b.bmp (its own BMP) read by PIL, the same pixels, and as the canvas on
 the screen (PAINTSHOT canvas: the emulator's frame, RGB565 widened its own way: within 7 a channel).
 
   paintcheck.py <run output> <shots dir> <ref dir> <saved dir> [--update]
@@ -77,7 +77,7 @@ def main():
         print('paintcheck: the saved files: %s' % (kinds,))
         bad += 1
     elif png.tobytes() != bmp.tobytes():
-        print('paintcheck: «Без имени.png» and b.bmp differ')
+        print('paintcheck: «Untitled.png» and b.bmp differ')
         bad += 1
     elif canvas is None:
         print('paintcheck: no PAINTSHOT canvas')
