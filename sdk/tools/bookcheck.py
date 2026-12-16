@@ -4,8 +4,12 @@
   - a chapter of en has as many headings of each level, tables and code blocks as its ru;
   - links and pictures to files exist (http links and #anchors are not checked);
   - code under `<!-- file: path -->` equals the file (sdk/tools/docsync.py);
+  - a table under `<!-- hw: SECTION [#k] -->` is the k-th table (1 by default) of the docs/HW.md section whose `## `
+    heading starts with SECTION: in ru the same lines, in en the same rows by their first cell, unless it is Russian words (the register tables
+    of the book follow the hardware contract);
   - the API reference (a chapter NN-api.md) names every slot of every sdk/os/lib/*.def.
 usage: bookcheck.py [book dir]      exit 1 and what is wrong
+       bookcheck.py --update        rewrite the ru tables under `<!-- hw: … -->` from docs/HW.md
        bookcheck.py --selftest      each kind of damage to a copy of the book is caught"""
 import os, re, shutil, subprocess, sys, tempfile
 
@@ -14,6 +18,61 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 LANGS = ('ru', 'en')
 LINK = re.compile(r'!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)')
 DEF_SLOT = re.compile(r'^\d+\s+.*?\b(\w+)\s*\(')
+HW_MARK = re.compile(r'^<!-- hw: (.+?)(?: #(\d+))? -->$')
+
+
+def hw_table(section, k):
+    """the k-th table of the docs/HW.md section `## SECTION…` (its lines), or None"""
+    lines = open(os.path.join(REPO, 'docs', 'HW.md'), encoding='utf-8').read().split('\n')
+    start = next((i for i, ln in enumerate(lines) if ln.startswith('## ' + section)), None)
+    if start is None:
+        return None
+    tables, cur = [], None
+    for ln in lines[start + 1:]:
+        if ln.startswith('## '):
+            break
+        if ln.startswith('|'):
+            if cur is None:
+                cur = []
+                tables.append(cur)
+            cur.append(ln)
+        else:
+            cur = None
+    return tables[k - 1] if k <= len(tables) else None
+
+
+def first_cells(table):
+    return [ln.split('|')[1].strip() for ln in table[2:]]
+
+
+def hw_tables(text, lang, update=False):
+    """(complaints, text with the ru tables rewritten when update)"""
+    lines, bad, i = text.split('\n'), [], 0
+    while i < len(lines):
+        m = HW_MARK.match(lines[i])
+        i += 1
+        if not m:
+            continue
+        want = hw_table(m.group(1), int(m.group(2) or 1))
+        if want is None:
+            bad.append(f'hw: {m.group(1)}: no such table in docs/HW.md')
+            continue
+        j = i
+        while j < len(lines) and lines[j] == '':
+            j += 1
+        k = j
+        while k < len(lines) and lines[k].startswith('|'):
+            k += 1
+        have = lines[j:k]
+        if lang == 'ru' and update:
+            lines[i:k] = [''] + want + ([''] if k < len(lines) and lines[k] != '' else [])
+            continue
+        if lang == 'ru' and have != want:
+            bad.append(f'hw: {m.group(1)}: the table differs from docs/HW.md')
+        if lang == 'en' and (len(have) != len(want) or any(
+                a != b for a, b in zip(first_cells(have), first_cells(want)) if not re.search('[а-яё]', b, re.I))):
+            bad.append(f'hw: {m.group(1)}: the rows differ from docs/HW.md')
+    return bad, '\n'.join(lines)
 
 
 def chapters(d):
@@ -70,6 +129,7 @@ def check(book):
                     continue
                 if not os.path.exists(os.path.join(book, L, target.split('#')[0])):
                     bad.append(f'{L}/{f}: no file {target}')
+            bad += [f'{L}/{f}: {b}' for b in hw_tables(text, L)[0]]
             if '<!-- file: ' in text:
                 r = subprocess.run([sys.executable, os.path.join(HERE, 'docsync.py'), path, '--root', REPO],
                                    capture_output=True, text=True)
@@ -112,6 +172,16 @@ def selftest(book):
         s = open(path, encoding='utf-8').read()
         open(path, 'w', encoding='utf-8').write(re.sub(r'\n(\|[^\n]*\n)+', '\n', s, count=1))
 
+    def hw_damage(d):                    # the last row of the first table under a hw mark goes
+        for f in chapters(d):
+            p = os.path.join(d, f)
+            s = open(p, encoding='utf-8').read()
+            m = re.search(r'<!-- hw: [^\n]*-->\n\n(\|[^\n]*\n)+', s)
+            if m:
+                last = m.group(1)
+                open(p, 'w', encoding='utf-8').write(s[:m.end() - len(last)] + s[m.end():])
+                return
+
     first = chapters(os.path.join(book, 'en'))[0]
     cases = {
         'a chapter only in ru': lambda c: os.remove(os.path.join(c, 'en', first)),
@@ -120,6 +190,8 @@ def selftest(book):
         'a table lost in en': lambda c: drop_table(os.path.join(c, 'en', first)),
         'a code block more in en': lambda c: edit(os.path.join(c, 'en', first), '\n## ', '\n```\nx\n```\n\n## '),
         'a missing picture': lambda c: edit(os.path.join(c, 'ru', first), '\n## ', '\n![x](../img/none.png)\n\n## '),
+        'a register table differs from HW.md': lambda c: hw_damage(os.path.join(c, 'ru')),
+        'an en register table lost a row': lambda c: hw_damage(os.path.join(c, 'en')),
         'code differs from its file': lambda c: edit(os.path.join(c, 'ru', first), '\n## ',
                                                      '\n<!-- file: sdk/tools/mkbook.sh -->\n```bash\nx\n```\n\n## '),
     }
@@ -140,6 +212,15 @@ def selftest(book):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     book = args[0] if args else os.path.join(HERE, '..', '..', 'docs', 'book')
+    if '--update' in sys.argv:
+        d = os.path.join(book, 'ru')
+        for f in chapters(d):
+            p = os.path.join(d, f)
+            text = open(p, encoding='utf-8').read()
+            new = hw_tables(text, 'ru', update=True)[1]
+            if new != text:
+                open(p, 'w', encoding='utf-8').write(new)
+                print(f'bookcheck: {p}: tables rewritten from docs/HW.md')
     if '--selftest' in sys.argv:
         return 1 if selftest(book) else 0
     bad = check(book)

@@ -30,6 +30,14 @@ mask.putdata([int(255 * ramp(min(x, w - 1 - x) / (0.18 * w)) * ramp(min(y, h - 1
               for y in range(h) for x in range(w)])
 Image.composite(art, Image.new('RGB', (w, h), (0x0a, 0x1b, 0x38)), mask).save(sys.argv[2])
 EOF
+# the diagrams: docs/book/img/<lang>/*.dot (graphviz) -> the .svg beside it, committed with it
+for d in "$BOOK"/img/*/*.dot; do
+  [ -e "$d" ] || continue
+  s=${d%.dot}.svg
+  [ "$s" -nt "$d" ] && continue
+  command -v dot >/dev/null || { echo "mkbook: graphviz (dot) is not installed"; exit 1; }
+  dot -Tsvg "$d" -o "$s"
+done
 for L in $LANGS; do
   cd "$BOOK/$L"                     # pictures are ../img/… from the chapters
   pandoc --from markdown --to html5 --standalone --embed-resources \
