@@ -381,7 +381,7 @@ static int r_fclose(lua_State *L)
 	int n = lua_gettop(L);
 	if (!n) {
 		for (int i = 1; i <= NFILES; i++) if (S->files[i].f) { fclose(S->files[i].f); S->files[i].f = NULL; }
-	bas_ui_end();                               /* its windows closed */
+	bas_ui_end(L);                               /* its windows closed */
 		return 0;
 	}
 	for (int i = 1; i <= n; i++) {
@@ -1337,7 +1337,7 @@ static int r_time(lua_State *L)
 static int r_sleep(lua_State *L)
 {
 	double s = narg(L, 1);
-	bas_ui_sync();                              /* a program that changes its window and sleeps: shown */
+	bas_ui_sync(L);                              /* a program that changes its window and sleeps: shown */
 	if (s > 0 && bsys_sleep((uint32_t)(s * 1000))) break_error(L);
 	return 0;
 }
@@ -1750,7 +1750,7 @@ int bas_exec(lua_State *L, const char *name, const struct tr_out *o, int line0, 
 			code = 1;
 		}
 		if (text) say_error(L, name, line > line0 ? line - line0 : 0, text);
-		if (text && !ctrl_c) bas_ui_error(name, line > line0 ? line - line0 : 0, text);   /* over its windows too */
+		if (text && !ctrl_c) bas_ui_error(L, name, line > line0 ? line - line0 : 0, text);   /* over its windows too */
 	}
 	if (!name && st(L)->col) { fputc('\n', stdout); st(L)->col = 0; }   /* the dialogue: its prompt on a line of its own */
 	fflush(stdout);
@@ -1777,5 +1777,5 @@ void bas_close_files(lua_State *L)
 {
 	struct state *S = st(L);
 	for (int i = 1; i <= NFILES; i++) if (S->files[i].f) { fclose(S->files[i].f); S->files[i].f = NULL; }
-	bas_ui_end();                               /* its windows closed */
+	bas_ui_end(L);                               /* its windows closed */
 }

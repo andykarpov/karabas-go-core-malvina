@@ -12,7 +12,7 @@
  * At the end of the file: "ui: no more events" and Ctrl+C (the program stops). # lines: comments.
  * О10.4: a canvas is a buffer of pixels here; changed ones are written at each wait: a small one (up to 48 x 24) as
  * letters ('.' white, a.. the colours, named under it), a bigger one as a sum of its pixels; text, pictures, sound:
- * their calls only. */
+ * their calls only. О11.2: one program's machine here (the statics); msb_new gives the same each time. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -46,8 +46,13 @@ static void say(const char *f, ...)
 }
 static struct el *el(msb_win *w, int32_t id) { return id >= 1 && id <= w->ne ? &w->e[id - 1] : NULL; }
 
-msb_win *msb_open(const char *title, int32_t w, int32_t h, int resize)
+struct msb { int unused; };
+static msb one;
+msb *msb_new(void) { if (getenv("MV_CLOCK")) now = (uint32_t)atol(getenv("MV_CLOCK")); return &one; }   /* О11.3: the clock from there */
+void msb_free(msb *M) { (void)M; }
+msb_win *msb_open(msb *M, const char *title, int32_t w, int32_t h, int resize)
 {
+	(void)M;
 	if (nw == WMAX || getenv("BASIC_NO_WINDOW")) { say("window «%s» refused", title); return NULL; }
 	msb_win *x = &W[nw++];
 	x->n = nw;
@@ -233,19 +238,19 @@ int msb_save(msb_win *w, int32_t id, const char *p)   /* a PPM here (the machine
 	return 0;
 }
 int msb_canvas_focus(msb_win *w, int32_t id) { if (!cv(w, id)) return MS_EKIND; say("%d.%d keys to the canvas", w->n, (int)id); return 0; }
-int msb_beep(int32_t hz, int32_t ms) { say("beep %d Hz %d ms", (int)hz, (int)ms); now += (uint32_t)ms; return 0; }
+int msb_beep(msb *M, int32_t hz, int32_t ms) { (void)M; say("beep %d Hz %d ms", (int)hz, (int)ms); now += (uint32_t)ms; return 0; }
 static int playing;
-int msb_play(const char *p)      /* as the machine: a .wav, .mod, .mid (.midi) that is there; its content not read */
+int msb_play(msb *M, const char *p)      /* as the machine: a .wav, .mod, .mid (.midi) that is there; its content not read */
 {
 	const char *x = strrchr(p, '.');
 	int known = x && (!strcasecmp(x, ".wav") || !strcasecmp(x, ".mod") || !strcasecmp(x, ".mid") || !strcasecmp(x, ".midi"));
-	msb_play_stop();
+	msb_play_stop(M);
 	say("play «%s»%s", p, !exists(p) ? ": none" : !known ? ": not a sound" : "");
 	if (!exists(p) || !known) return MS_EFILE;
 	playing = 1;
 	return 0;
 }
-void msb_play_stop(void) { if (playing) say("play stop"); playing = 0; }
+void msb_play_stop(msb *M) { (void)M; if (playing) say("play stop"); playing = 0; }
 static void pictures(void)              /* the canvases changed since the last wait */
 {
 	for (int k = 0; k < nw; k++)
@@ -280,7 +285,7 @@ static void pictures(void)              /* the canvases changed since the last w
 }
 
 static msb_win *win_n(int n) { return n >= 1 && n <= nw && W[n - 1].open ? &W[n - 1] : NULL; }
-int msb_wait(struct msb_ev *e, int32_t ms, msb_win *modal)
+int msb_wait(msb *M, struct msb_ev *e, int32_t ms, msb_win *modal)
 {
 	pictures();
 	memset(e, 0, sizeof *e);
@@ -319,11 +324,59 @@ int msb_wait(struct msb_ev *e, int32_t ms, msb_win *modal)
 		if (modal) say("(input to window %d under a dialog: not given)", a), memset(e, 0, sizeof *e);
 	}
 	else if (!strncmp(l, "path ", 5)) snprintf(path, sizeof path, "%s", l + 5);
-	else if (sscanf(l, "idle %d", &a) == 1) { idle_left = a; return msb_wait(e, ms, modal); }
+	else if (sscanf(l, "idle %d", &a) == 1) { idle_left = a; return msb_wait(M, e, ms, modal); }
 	else if (!strcmp(l, "break")) return -1;
 	else say("event «%s» not for now", l);
 	return 1;
 }
-void msb_sync(void) { pictures(); }
+void msb_sync(msb *M) { (void)M; pictures(); }
 uint32_t msb_ms(void) { return now; }
 void msb_app_name(const char *name) { if (name) say("name «%s»", name); else say("name: the file's"); }
+
+/* О11.3: the system for Lua's module. sleep: the clock goes on; inkey: the keys of $MV_KEYS, one a call ("^[" Esc),
+ * then none; the clipboard in memory; fetch: http://fake/X gives "fetched X", http://break Ctrl+C, others fail */
+int msb_sleep(msb *M, int32_t ms) { (void)M; say("sleep %d ms", (int)ms); now += (uint32_t)ms; return 0; }
+static int raw, keys_at;
+int msb_inkey(msb *M, char *buf, int32_t size)
+{
+	(void)M;
+	if (!raw) { raw = 1; say("tty raw"); }
+	const char *k = getenv("MV_KEYS");
+	if (!k || !k[keys_at] || size < 1) return 0;
+	if (k[keys_at] == '^' && k[keys_at + 1] == '[') { keys_at += 2; buf[0] = 27; return 1; }
+	buf[0] = k[keys_at++];
+	return 1;
+}
+void msb_cooked(msb *M) { (void)M; if (raw) say("tty cooked"); raw = 0; }
+void msb_termsize(int32_t *cols, int32_t *rows) { *cols = 80; *rows = 25; }
+static char clip[256];
+static int clip_has;
+int32_t msb_clip_get(char *buf, int32_t size)
+{
+	if (!clip_has) return -2;
+	snprintf(buf, (size_t)size, "%s", clip);
+	return (int32_t)strlen(clip);
+}
+int msb_clip_put(const char *s, int32_t n)
+{
+	say("clipboard «%.*s»", (int)n, s);
+	snprintf(clip, sizeof clip, "%.*s", (int)n, s);
+	clip_has = 1;
+	return 0;
+}
+void msb_sound(int kind) { say("sound %d", kind); }
+int msb_fetch(msb *M, const char *url, char **body, int32_t *len, const char **why)
+{
+	(void)M;
+	say("fetch «%s»", url);
+	*body = 0;
+	*len = 0;
+	if (!strcmp(url, "http://break")) return MS_EBREAK;
+	if (strncmp(url, "http://fake/", 12)) { *why = "no connection"; return MS_EFILE; }
+	char *b = malloc(strlen(url) + 16);
+	if (!b) { *why = "out of memory"; return MS_ENOMEM; }
+	sprintf(b, "fetched %s", url + 12);
+	*body = b;
+	*len = (int32_t)strlen(b);
+	return 0;
+}

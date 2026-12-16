@@ -1,0 +1,10 @@
+ui: window 1 «Стоп» 50x50
+ui: name «Стоп»
+false	interrupted!
+ui: no more events
+false	interrupted!
+ui: no more events
+lua: break.lua:6: interrupted!
+ui: window 1 closed
+ui: name: the file's
+exit 1

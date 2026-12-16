@@ -24,7 +24,7 @@ CFLAGS="-std=c99 -D_DEFAULT_SOURCE -O1 -g -Wall -Wextra -Wno-sign-compare -I$B/l
 build() {   # build <out> <src dir> [extra flags]
 	local sc=${4:-$SCRIPT}   # О10.3: os/script (mvscript, the module mv) over the fake machine (msb_fake.c)
 	cc $CFLAGS $3 -I"$2" -I"$sc" -o "$1" "$HERE/host.c" "$HERE/sys_host.c" "$HERE/msb_fake.c" "$2/lex.c" "$2/tr.c" "$2/rt.c" \
-		"$2/repl.c" "$2/basui.c" "$sc/mvscript.c" "$sc/lmv.c" "$B/lua/liblua.a" -lm
+		"$2/repl.c" "$2/basui.c" "$sc/mvscript.c" "$sc/lmv.c" "$sc/lmvl.c" "$B/lua/liblua.a" -lm
 }
 build "$B/basichost" "$SRC" "-Werror -fsanitize=address,undefined -fno-sanitize-recover=undefined"
 T=$(mktemp -d)

@@ -1,0 +1,40 @@
+ui: window 1 «Цикл» 200x100
+ui: name «Цикл»
+ui: 1.1 kind 2 at 4,4 60x0 flags 0 «Да» value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.2 kind 6 at 4,30 100x60 flags 0 value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.2 rows 2: а | б
+ui: 1.3 kind 16 at 110,4 50x50 flags 0 value 0 min 0 max 0 page 0 of 0 group 0
+ui: window 1 menu Файл#1 Новый#2 - Выход#4[2+20]
+kind=pressed source=element 258
+true
+kind=changed source=element 259 value=2
+kind=context source=element 259 value=1 x=10 y=20
+kind=menu source=window 257 text=Выход value=3
+kind=key source=element 260 text=a value=1
+kind=pressed source=element 260 value=2 x=4 y=5
+kind=resized source=window 257 x=220 y=120
+kind=timeout
+ticks	100
+tick	1	150
+tick	2	200
+once	220
+tick	3	250
+tick	4	300
+kind=timeout
+kind=timeout
+tick2	5
+tick2	6
+run quit	6
+quit by the button
+after the button	Цикл
+ui: window 1 closed
+ui: sleep 100 ms
+ui: sleep 10 ms
+kind=timeout
+late timer	1
+false	mv: this program has no windows
+ui: sleep 40 ms
+no windows, a timer	1450
+lua: wait.lua:48: mv: this program has no windows
+ui: name: the file's
+exit 1

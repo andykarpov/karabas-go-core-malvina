@@ -1,0 +1,6 @@
+ui: window 1 «Таймер» 50x50
+ui: name «Таймер»
+lua: timerr.lua:4: в таймере
+ui: window 1 closed
+ui: name: the file's
+exit 1

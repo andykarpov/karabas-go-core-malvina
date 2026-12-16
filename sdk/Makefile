@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -989,9 +989,14 @@ $(LUASRC)/.ok: $(wildcard $(LUAORIG)/*) lua/SHA256SUMS tools/mkluaconf.sh
 $(O5L)/obj/%.o: $(LUASRC)/.ok os/lua/mvlua.h
 	@mkdir -p $(O5L)/obj
 	$(CC) $(LUAFLAGS) -c -o $@ $(LUASRC)/$*.c
-$(O5L)/obj/mvlua.o: os/lua/mvlua.c os/lua/mvlua.h $(LUASRC)/.ok $(KB)/exec.h $(KB)/dos.h
+# О11.2: the OS's Lua modules (OS-API 86): the .def files marked luamod
+LUAMODS := os/script/script.def
+$(O5L)/luamods.h: $(LUAMODS) tools/luamods.py
+	@mkdir -p $(O5L)
+	@python3 tools/luamods.py $@ $(LUAMODS) >/dev/null
+$(O5L)/obj/mvlua.o: os/lua/mvlua.c os/lua/mvlua.h $(LUASRC)/.ok $(KB)/exec.h $(KB)/dos.h $(O5L)/luamods.h
 	@mkdir -p $(O5L)/obj
-	$(CC) $(LUAFLAGS) -c -o $@ $<
+	$(CC) $(LUAFLAGS) -iquote $(O5L) -c -o $@ $<
 $(O5L)/lua.def: tools/luatable.py $(LUASRC)/.ok os/lib/lua.lock
 	@mkdir -p $(O5L)/tab
 	python3 tools/luatable.py $(LUASRC) $@ --lock os/lib/lua.lock >/dev/null
@@ -1071,64 +1076,118 @@ o5sh: $(O5S)/o5sh.mvx $(O5S)/disk.img $(EMU)
 o5shlang:
 	@tests/o5sh/sh.sh $(ROOT)/build/o5sh
 .PHONY: o5shlang
-# О10.2 basic.mvx: the translator, the runtime, the dialogue (apps/basic) over the library lua
+# О10.2 basic.mvx: the translator, the runtime, the dialogue (apps/basic) over the library lua (О11.2: and script)
 O10 := $(ROOT)/build/o10basic
 O10S := tests/o10basic
-BASUIIMP := $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld
-BASUIIMPS := --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp
 BASAPP := apps/basic
-BASOBJ := $(addprefix $(O10)/,lex.o tr.o rt.o repl.o sys_mv.o main.o luabreak.o basui.o mvscript.o lmv.o msb_mv.o msb_snd.o micromod.o)
-MVSCRIPT_H := os/script/mvscript.h os/script/msb.h os/script/lmv.h
+BASOBJ := $(addprefix $(O10)/,lex.o tr.o rt.o repl.o sys_mv.o main.o luabreak.o basui.o)
+MVSCRIPT_H := os/script/mvscript.h os/script/msb.h os/script/lmv.h os/script/lmv_int.h os/script/msb_mv.h os/script/mmod.h
 $(O10)/%.o: $(BASAPP)/%.c $(BASAPP)/basic.h $(MVSCRIPT_H) $(KB)/lua/luaconf.h $(KB)/dos.h $(KB)/exec.h $(KB)/locale.h os/include/l10n.h
 	@mkdir -p $(O10)
 	$(CC) $(OSCFLAGS) -Wno-sign-compare -Ios/include -I$(KB) -I$(KB)/lua -I$(BASAPP) -Ios/lua -Ios/script -c -o $@ $<
-# О10.3 os/script: mvscript (windows for scripts), its machine, the Lua module mv
-$(O10)/%.o: os/script/%.c $(MVSCRIPT_H) $(KB)/lua/luaconf.h $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h
-	@mkdir -p $(O10)
-	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(KB)/lua -Ios/script -c -o $@ $<
 $(O10)/sys_mv.o: os/lua/luabreak.h
-# О10.4 PLAY: micromod (third_party, as play's); the sound's includes
-$(O10)/msb_snd.o: $(KB)/snd.h $(KB)/dos.h third_party/micromod-20260303/micromod.h
-$(O10)/msb_snd.o: OSCFLAGS += -Ithird_party/micromod-20260303
-$(O10)/micromod.o: third_party/micromod-20260303/micromod.c third_party/micromod-20260303/micromod.h
-	@mkdir -p $(O10)
+# О10.3 os/script: mvscript (windows for scripts), its machine, the Lua module mv; О11.2: the library script (id 16,
+# pack script.lib, OS-API 86): its one slot luaopen_mv; no writable data (the state is the process's)
+O11 := $(ROOT)/build/o11lua
+SCRIPTOBJ := $(addprefix $(O11)/,mvscript.o lmv.o lmvl.o msb_mv.o msb_sys.o msb_snd.o mmod.o)
+SCRIPTIMP := $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/net_imports.ld $(O5L)/tab/lua_imports.ld
+SCRIPTIMPS := --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/net.imp --imp $(O5L)/tab/lua.imp
+$(O11)/%.o: os/script/%.c $(MVSCRIPT_H) $(KB)/lua/luaconf.h $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h
+	@mkdir -p $(O11)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(KB)/lua -Ios/script -c -o $@ $<
+$(O11)/msb_snd.o: $(KB)/snd.h $(KB)/dos.h
+$(O11)/msb_sys.o: $(KB)/snd.h $(KB)/dos.h $(KB)/net.h
+# О10.4 PLAY; О11.2: micromod with its state in struct mm (os/script/mmod.c, tools/mkmmod.py)
+$(O11)/mmod.o: os/script/mmod.c os/script/mmod.h
+	@mkdir -p $(O11)
 	$(CC) $(OSCFLAGS) -w -c -o $@ $<
+$(O11)/tab/script.imp: os/script/script.def os/lib/script.lock tools/mklib.py
+	@mkdir -p $(O11)/tab
+	@python3 tools/mklib.py $< $(O11)/tab --lock os/lib/script.lock >/dev/null
+# SCRIPT_SRC / SCRIPT_OBJ: a mutant's source for that object (tests/o10ui/run.sh: script-mut)
+$(O11)/scriptlib.mvx: $(O11)/tab/script.imp $(SCRIPTOBJ) $(O5L)/tab/lua.imp $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
+	$(CC) $(ARCH) -Ios/include -c -o $(O11)/script_table.o $(O11)/tab/script_table.S
+	$(O2LD) -e 0 -o $(O11)/scriptlib.elf $(O11)/script_table.o $(SCRIPTOBJ) $(O2)/c_imports.ld $(KB)/exec_imports.ld $(KB)/dos_imports.ld $(SCRIPTIMP)
+	@$(CROSS)size -A $(O11)/scriptlib.elf | awk '$$1 ~ /^\.(data|bss|sdata|sbss)/ && $$2 > 0 { print "script: writable data in " $$1 ": " $$2 " bytes"; bad = 1 } END { exit bad }'
+	python3 tools/mkmvx2.py $(O11)/scriptlib.elf $@ --lib 16 --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp $(SCRIPTIMPS) --name script --cross $(CROSS) >/dev/null
+scriptlib: $(O11)/scriptlib.mvx
+.PHONY: scriptlib
+# the pack of the О10 / О11 tests: c, lua, script
+$(O10)/pack.pak: $(O2)/c.mvx $(O5L)/lualib.mvx $(O11)/scriptlib.mvx tools/mkpack.py
+	@mkdir -p $(O10)
+	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx lua.lib=$(O5L)/lualib.mvx script.lib=$(O11)/scriptlib.mvx >/dev/null
+# script-mut: o10ui's test kernel with a library script built from SCRIPT_SRC (a broken copy of os/script/SCRIPT_OBJ's
+# source) in its pack, into SCRIPT_OUT.mvx (tests/o10ui/run.sh)
+script-mut: $(O10)/o10ui.mvx
+	$(CC) $(OSCFLAGS) -w -Ios/include -I$(KB) -I$(KB)/lua -iquote os/script -c -o $(SCRIPT_OUT).o $(SCRIPT_SRC)
+	$(O2LD) -e 0 -o $(SCRIPT_OUT)_lib.elf $(O11)/script_table.o $(filter-out $(O11)/$(SCRIPT_OBJ),$(SCRIPTOBJ)) $(SCRIPT_OUT).o $(O2)/c_imports.ld $(KB)/exec_imports.ld $(KB)/dos_imports.ld $(SCRIPTIMP)
+	@$(CROSS)size -A $(SCRIPT_OUT)_lib.elf | awk '$$1 ~ /^\.(data|bss|sdata|sbss)/ && $$2 > 0 { print "script: writable data in " $$1 ": " $$2 " bytes"; bad = 1 } END { exit bad }'
+	python3 tools/mkmvx2.py $(SCRIPT_OUT)_lib.elf $(SCRIPT_OUT)_lib.mvx --lib 16 --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp $(SCRIPTIMPS) --name script --cross $(CROSS) >/dev/null
+	python3 tools/mkpack.py $(SCRIPT_OUT).pak c.lib=$(O2)/c.mvx lua.lib=$(O5L)/lualib.mvx script.lib=$(SCRIPT_OUT)_lib.mvx >/dev/null
+	$(CC) $(ARCH) -DO2_PACK='"$(SCRIPT_OUT).pak"' -c -o $(SCRIPT_OUT)_blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(SCRIPT_OUT).elf $(KOBJ) $(O10)/uimain.o $(SCRIPT_OUT)_blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(SCRIPT_OUT).elf $(SCRIPT_OUT).mvx --cross $(CROSS) >/dev/null
+.PHONY: script-mut
+# О11.2 o11lua: require "mv" loads the library script through lib lua's searcher (tests/o11lua), its mutants
+O11S := tests/o11lua
+$(O11)/disk.img: $(O11S)/mkimg.sh $(O5L)/lua.mvx
+	@mkdir -p $(O11)
+	$(O11S)/mkimg.sh $@ $(O5L)/lua.mvx
+$(O11)/o11lua.mvx: $(O11S)/luamain.c $(O3S)/blobs.S $(O10)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
+	@mkdir -p $(O11)
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O11)/luamain.o $(O11S)/luamain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O10)/pack.pak"' -c -o $(O11)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O11)/o11lua.elf $(KOBJ) $(O11)/luamain.o $(O11)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O11)/o11lua.elf $@ --cross $(CROSS) >/dev/null
+o11lua: $(O11)/o11lua.mvx $(O11)/disk.img $(EMU) $(O11S)/run.sh
+	@$(O11S)/run.sh $(O11) $(EMU) $(O11)/o11lua.mvx $(O11)/disk.img "$(MAKE) -s -C $(CURDIR) lualib-mut"
+.PHONY: o11lua
+# lualib-mut: o11lua's test kernel with a lib lua whose mvlua.c is LUALIB_SRC, into LUALIB_OUT.mvx
+lualib-mut: $(O11)/o11lua.mvx
+	$(CC) $(LUAFLAGS) -w -Wno-error -iquote $(O5L) -iquote os/lua -c -o $(LUALIB_OUT)_mvlua.o $(LUALIB_SRC)
+	$(O2LD) -e 0 -o $(LUALIB_OUT)_lib.elf $(O5L)/lua_table.o $(filter-out $(O5L)/obj/mvlua.o,$(LUAOBJ)) $(LUALIB_OUT)_mvlua.o $(O2)/c_imports.ld $(KB)/exec_imports.ld $(KB)/dos_imports.ld
+	python3 tools/mkmvx2.py $(LUALIB_OUT)_lib.elf $(LUALIB_OUT)_lib.mvx --lib 9 --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --name lua --cross $(CROSS) >/dev/null
+	python3 tools/mkpack.py $(LUALIB_OUT).pak c.lib=$(O2)/c.mvx lua.lib=$(LUALIB_OUT)_lib.mvx script.lib=$(O11)/scriptlib.mvx >/dev/null
+	$(CC) $(ARCH) -DO2_PACK='"$(LUALIB_OUT).pak"' -c -o $(LUALIB_OUT)_blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(LUALIB_OUT).elf $(KOBJ) $(O11)/luamain.o $(LUALIB_OUT)_blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(LUALIB_OUT).elf $(LUALIB_OUT).mvx --cross $(CROSS) >/dev/null
+.PHONY: lualib-mut
 $(O10)/luabreak.o: os/lua/luabreak.c os/lua/luabreak.h $(KB)/lua/luaconf.h $(KB)/exec.h
 	@mkdir -p $(O10)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(KB)/lua -Ios/lua -c -o $@ $<
-$(O10)/basic.mvx: $(BASOBJ) $(O5L)/tab/lua.imp $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
-	$(O2LD) -o $(O10)/basic.elf $(OP)/crt0.o $(BASOBJ) $(OPIMP) $(O5L)/tab/lua_imports.ld $(KB)/locale_imports.ld $(BASUIIMP)
-	python3 tools/mkmvx2.py $(O10)/basic.elf $@ --name basic --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp --imp $(KB)/locale.imp $(BASUIIMPS) >/dev/null
+$(O10)/basic.mvx: $(BASOBJ) $(O5L)/tab/lua.imp $(O11)/tab/script.imp $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld
+	$(O2LD) -o $(O10)/basic.elf $(OP)/crt0.o $(BASOBJ) $(OPIMP) $(O5L)/tab/lua_imports.ld $(KB)/locale_imports.ld $(O11)/tab/script_imports.ld
+	python3 tools/mkmvx2.py $(O10)/basic.elf $@ --name basic --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp --imp $(KB)/locale.imp --imp $(O11)/tab/script.imp >/dev/null
 basicmvx: $(O10)/basic.mvx
 .PHONY: basicmvx
 $(O10)/disk.img: $(O10S)/mkimg.sh $(O10S)/noecho.py $(O10)/basic.mvx $(O5S)/sh.mvx $(wildcard tests/o10lang/cases/*) $(RUCATS) tests/l10n/add_ru.sh
 	$(O10S)/mkimg.sh $@ $(O10)/basic.mvx $(O5S)/sh.mvx tests/o10lang/cases
 	@tests/l10n/add_ru.sh $@
-$(O10)/o10basic.mvx: $(O10S)/basmain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
+$(O10)/o10basic.mvx: $(O10S)/basmain.c $(O3S)/blobs.S $(O10)/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
 	@mkdir -p $(O10)
 	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O10)/basmain.o $(O10S)/basmain.c
-	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O10)/blobs.o $(O3S)/blobs.S
+	$(CC) $(ARCH) -DO2_PACK='"$(O10)/pack.pak"' -c -o $(O10)/blobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(O10)/o10basic.elf $(KOBJ) $(O10)/basmain.o $(O10)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O10)/o10basic.elf $@ --cross $(CROSS) >/dev/null
 o10basic: $(O10)/o10basic.mvx $(O10)/disk.img $(EMU) $(O10)/basic.mvx
 	@$(O10S)/run.sh $(O10) $(EMU) "$(MAKE) -s basic-mut"
 # basic-mut: basic.mvx from BAS_SRC (a broken sys_mv.c) into BAS_OUT.mvx, the other objects as built (tests/o10basic/run.sh)
 basic-mut:
-	$(CC) $(OSCFLAGS) -Wno-sign-compare -w -Ios/include -I$(KB) -I$(KB)/lua -iquote $(BASAPP) -Ios/lua -Ios/script -Ithird_party/micromod-20260303 -c -o $(BAS_OUT).o $(BAS_SRC)
-	$(O2LD) -o $(BAS_OUT).elf $(OP)/crt0.o $(filter-out $(O10)/$(or $(BAS_OBJ),sys_mv.o),$(BASOBJ)) $(BAS_OUT).o $(OPIMP) $(O5L)/tab/lua_imports.ld $(KB)/locale_imports.ld $(BASUIIMP)
-	python3 tools/mkmvx2.py $(BAS_OUT).elf $(BAS_OUT).mvx --name basic --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp --imp $(KB)/locale.imp $(BASUIIMPS) >/dev/null
+	$(CC) $(OSCFLAGS) -Wno-sign-compare -w -Ios/include -I$(KB) -I$(KB)/lua -iquote $(BASAPP) -Ios/lua -Ios/script -c -o $(BAS_OUT).o $(BAS_SRC)
+	$(O2LD) -o $(BAS_OUT).elf $(OP)/crt0.o $(filter-out $(O10)/$(or $(BAS_OBJ),sys_mv.o),$(BASOBJ)) $(BAS_OUT).o $(OPIMP) $(O5L)/tab/lua_imports.ld $(KB)/locale_imports.ld $(O11)/tab/script_imports.ld
+	python3 tools/mkmvx2.py $(BAS_OUT).elf $(BAS_OUT).mvx --name basic --stack $(LUASTACK) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(O5L)/tab/lua.imp --imp $(KB)/locale.imp --imp $(O11)/tab/script.imp >/dev/null
 .PHONY: basic-mut
 .PHONY: o10basic
 # О10.3 o10ui: windows from BASIC (os/script) in the emulator: the sketches' programs, frames, events, mutants of msb_mv.c
 O10US := tests/o10ui
-$(O10)/o10ui.mvx: $(O10US)/uimain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
+$(O10)/o10ui.mvx: $(O10US)/uimain.c $(O3S)/blobs.S $(O10)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
 	@mkdir -p $(O10)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O10)/uimain.o $(O10US)/uimain.c
-	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O10)/uiblobs.o $(O3S)/blobs.S
+	$(CC) $(ARCH) -DO2_PACK='"$(O10)/pack.pak"' -c -o $(O10)/uiblobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(O10)/o10ui.elf $(KOBJ) $(O10)/uimain.o $(O10)/uiblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O10)/o10ui.elf $@ --cross $(CROSS) >/dev/null
 o10ui: $(O10)/o10ui.mvx $(O10)/basic.mvx $(O4)/font.img $(EMU) os/wm/wm.c $(O10US)/mkimg.sh $(O10US)/mksnd.py $(O10US)/sndcheck.py tests/o7mod/mkmod.py $(O10US)/check.py $(O10US)/run.sh $(wildcard $(O10US)/*.bas) $(wildcard $(O10US)/*.csv) $(wildcard docs/sketches/o10-basic/*.bas) $(wildcard $(O10US)/ref/*)
-	@$(O10US)/run.sh $(O10) $(EMU) $(O10)/o10ui.mvx $(O10)/basic.mvx $(O4)/font.img "$(MAKE) -s -C $(CURDIR) basic-mut" \
+	@$(O10US)/run.sh $(O10) $(EMU) $(O10)/o10ui.mvx $(O10)/basic.mvx $(O4)/font.img "$(MAKE) -s -C $(CURDIR) script-mut" \
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O10)/uimain.o $(O10)/uiblobs.o" \
 		"-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o10ui
@@ -1136,6 +1195,26 @@ o10ui: $(O10)/o10ui.mvx $(O10)/basic.mvx $(O4)/font.img $(EMU) os/wm/wm.c $(O10U
 o10lang:
 	@tests/o10lang/run.sh $(ROOT)/build/o10lang
 .PHONY: o10lang
+# О11.4 o11ui: windows from Lua (lua.mvx, the library script) in the emulator: the sketches, frames, events
+O11US := tests/o11ui
+$(O11)/o11ui.mvx: $(O11US)/uimain.c $(O3S)/blobs.S $(O10)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O11)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O11)/uimain.o $(O11US)/uimain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O10)/pack.pak"' -c -o $(O11)/uiblobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O11)/o11ui.elf $(KOBJ) $(O11)/uimain.o $(O11)/uiblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O11)/o11ui.elf $@ --cross $(CROSS) >/dev/null
+o11ui: $(O11)/o11ui.mvx $(O5L)/lua.mvx $(O4)/font.img $(EMU) $(O11US)/mkimg.sh $(O11US)/check.py $(O11US)/run.sh $(wildcard $(O11US)/*.lua $(O11US)/*.bas) $(O5M)/term.mvx $(O10)/basic.mvx $(wildcard $(ROOT)/docs/sketches/o11-lua/*.lua) $(wildcard $(O11US)/ref/*)
+	@$(O11US)/run.sh $(O11) $(EMU) $(O11)/o11ui.mvx $(O5L)/lua.mvx $(O4)/font.img $(O5M)/term.mvx $(O10)/basic.mvx "$(MAKE) -s -C $(CURDIR) term-mut"
+# О11.5: a broken term.mvx (o11ui's mutants): TERM_SRC (a copy of term.c) -> TERM_OUT.mvx
+term-mut: $(O5M)/term.mvx
+	$(CC) $(OSCFLAGS) -w -Ios/include -I$(KB) -I$(TERMAPP) -c -o $(TERM_OUT).o $(TERM_SRC)
+	$(O2LD) -o $(TERM_OUT).elf $(OP)/crt0.o $(TERM_OUT).o $(O5M)/vt.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(TERM_OUT).elf $(TERM_OUT).mvx --name Terminal --gui --icon $(TERMAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: term-mut o11ui
+# О11.3 o11lang: Lua's module mv on the PC (os/script over o10lang's fake machine), its mutants
+o11lang:
+	@tests/o11lang/run.sh $(ROOT)/build/o11lang
+.PHONY: o11lang
 # О5.6: the commands (apps/cmd), a file each (the name in its header: ps shows it); o5cmdhost: those of them
 # that are plain POSIX on the PC, their mutants; o5cmd: all in the emulator
 $(O5C)/cmd.o $(O5C)/tree.o: $(O5C)/%.o: $(CMDAPP)/%.c $(CMDAPP)/cmd.h $(CMDAPP)/tree.h $(KB)/dos.h $(KB)/exec.h
@@ -1805,7 +1884,18 @@ $(O4)/o7mod.mvx: $(O7DS)/modmain.c $(MMOD)/micromod.c $(MMOD)/micromod.h $(KOBJ)
 	$(CC) $(KCFLAGS) -w -c -o $(O4)/micromod.o $(MMOD)/micromod.c
 	$(LD) $(LDFLAGS) -o $(O4)/o7mod.elf $(KOBJ) $(O4)/modmain.o $(O4)/micromod.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o7mod.elf $@ --cross $(CROSS) >/dev/null
-o7mod: $(O4)/o7mod.mvx $(EMU) $(O7DS)/mkmod.py $(O7DS)/modref.c $(O7DS)/run.sh
+# О11.2: the same kernel over os/script/mmod.c (micromod's state in struct mm, tools/mkmmod.py; mmod.c must be what
+# the tool makes of micromod.c now)
+$(O4)/o7mmod.mvx: $(O7DS)/modmain.c $(O7DS)/mmshim.c os/script/mmod.c os/script/mmod.h $(MMOD)/micromod.c tools/mkmmod.py $(KOBJ) $(KHDR) $(KB)/dos.h ld/mvx.ld
+	@mkdir -p $(O4)/mmgen
+	python3 tools/mkmmod.py $(MMOD)/micromod.c $(O4)/mmgen/mmod.c $(O4)/mmgen/mmod.h >/dev/null
+	@cmp -s $(O4)/mmgen/mmod.c os/script/mmod.c && cmp -s $(O4)/mmgen/mmod.h os/script/mmod.h || { echo "os/script/mmod.c / .h: not what tools/mkmmod.py makes (run it)"; exit 1; }
+	$(CC) $(KCFLAGS) -c -o $(O4)/modmain.o $(O7DS)/modmain.c
+	$(CC) $(KCFLAGS) -c -o $(O4)/mmshim.o $(O7DS)/mmshim.c
+	$(CC) $(KCFLAGS) -w -c -o $(O4)/mmod.o os/script/mmod.c
+	$(LD) $(LDFLAGS) -o $(O4)/o7mmod.elf $(KOBJ) $(O4)/modmain.o $(O4)/mmshim.o $(O4)/mmod.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o7mmod.elf $@ --cross $(CROSS) >/dev/null
+o7mod: $(O4)/o7mod.mvx $(O4)/o7mmod.mvx $(EMU) $(O7DS)/mkmod.py $(O7DS)/modref.c $(O7DS)/run.sh
 	@$(O7DS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/modmain.o $(O4)/micromod.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(MMOD)/micromod.c
 .PHONY: o7mod
@@ -2126,11 +2216,11 @@ o6dock: $(O4)/o6dock.mvx $(O4)/o6dock.img $(EMU) $(O6DS)/dockcheck.py $(O6MS)/me
 		"$(KOBJ) $(O4)/dockmain.o $(O4)/dockblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/o6dock.img
 .PHONY: o6dock
 # О6.1 o6demo: the desktop to use on the board (no checks); tests/o6demo/mk_o6_img.sh makes the SD image
-# Н1.3: its pack = c, lua and tls; /System/Certs/roots.ta (Mozilla's roots of 2026-12-03 + the Let's Encrypt
+# Н1.3: its pack = c, lua and tls (О11.2: and script); /System/Certs/roots.ta (Mozilla's roots of 2026-12-03 + the Let's Encrypt
 # intermediates; built = that date: a clock before it is not set)
-$(ROOT)/build/o6board/pack.pak: $(O2)/c.mvx $(O5L)/lualib.mvx $(N1T)/tlslib.mvx tools/mkpack.py
+$(ROOT)/build/o6board/pack.pak: $(O2)/c.mvx $(O5L)/lualib.mvx $(N1T)/tlslib.mvx $(O11)/scriptlib.mvx tools/mkpack.py
 	@mkdir -p $(ROOT)/build/o6board
-	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx lua.lib=$(O5L)/lualib.mvx tls.lib=$(N1T)/tlslib.mvx >/dev/null
+	python3 tools/mkpack.py $@ c.lib=$(O2)/c.mvx lua.lib=$(O5L)/lualib.mvx tls.lib=$(N1T)/tlslib.mvx script.lib=$(O11)/scriptlib.mvx >/dev/null
 $(ROOT)/build/o6board/roots.ta: tools/mkta.py $(wildcard os/tls/certs/*.pem os/tls/certs/le/*.pem)
 	@mkdir -p $(ROOT)/build/o6board
 	python3 tools/mkta.py $@ --time 1796256000 $(wildcard os/tls/certs/*.pem) $(wildcard os/tls/certs/le/*.pem)

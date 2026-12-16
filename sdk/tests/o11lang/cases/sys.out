@@ -1,0 +1,47 @@
+dir	1	a.txt
+dir none	nil	нет: No such file or directory
+stat	13	false	number
+stat dir	true	nil	нет: No such file or directory
+mkdir	true	nil	Новая: File exists
+chdir	true	Новая
+chdir up	true	true	nil	Новая: No such file or directory
+ticks	0
+ui: sleep 250 ms
+ticks	250
+ui: tty raw
+keys	q	27	x	[]
+ui: tty cooked
+read	строка
+ui: tty raw
+keys again	[]
+term	80	25
+clip	nil
+ui: clipboard «текст»
+clip	текст
+ui: clipboard «42»
+clip	nil	42
+ui: fetch «http://fake/a.txt»
+fetch	fetched a.txt
+ui: fetch «http://other/»
+fetch bad	nil	no connection
+ui: sound 1
+ui: sound 0
+false	bad argument #1 to 'mv.sound' (invalid option 'громко')
+ui: beep 440 Hz 100 ms
+ui: play «нет.wav»: none
+false	mv: the file cannot be read or written
+ui: window 1 «Диалоги» 100x50
+ui: name «Диалоги»
+ui: alert over 1 «Вопрос» «Сохранить?» [Да/Нет/Отмена]
+ask	2
+ui: file dialog over 1 open «/disk/Documents» types «Картинки>png bmp»
+open	nil
+ui: file dialog over 1 save «a.txt» types «»
+save	/disk/b.txt
+ui: alert over 1 «Готово» «всё» [OK]
+false	mv: ask has 1..3 buttons
+ui: fetch «http://break»
+false	interrupted!
+ui: window 1 closed
+ui: name: the file's
+exit 0

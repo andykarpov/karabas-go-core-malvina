@@ -1,0 +1,8 @@
+ui: window 1 «Т» 20x10
+ui: name «Т»
+ui: 1.1 kind 16 at 0,0 20x10 flags 0 value 0 min 0 max 0 page 0 of 0 group 0
+close
+ui: window 1 closed
+run ended
+ui: name: the file's
+exit 0

@@ -1,8 +1,10 @@
 /* Malvina OS terminal (О5.3, sketch o5-term.png A): a window with a VT100 / ANSI screen (apps/term/vt.c) on
  * the master of a terminal (correction 55); the program it runs gets the slave as its 0-2.
- *   term [-hold] PROGRAM [ARGS...]
- *   term --show FILE | --run FILE (OS-API 61 р: "Открыть с помощью"): -hold cat FILE; -hold lua / basic / sh FILE (by
- *   its extension: .lua, .bas (О10.5), .sh)
+ *   term [-hold | -quiet] PROGRAM [ARGS...]
+ *   term --show FILE | --run FILE (OS-API 61 р: "Открыть с помощью"): -hold cat FILE; -quiet lua / basic FILE (by
+ *   its extension: .lua, .bas (О10.5)), -hold sh FILE (.sh)
+ * -quiet (О11.5): -hold with the window hidden until the program writes; a program that ends without a word: code 0
+ * - the terminal goes unseen (a program with windows has no extra one), else shown with its code over the line.
  * -hold (OS-API 61 ж, "Файлы" open a script / a text with it): the program ended, the window stays with
  * "— Enter закрывает окно —" under its output; Enter or Esc closes it (the history and the selection still work).
  * Two tasks: the main one takes the window's events (keys to the master, the wheel, the size); the reader
@@ -51,6 +53,8 @@ static mv_surface_t *rowsurf;
 static int32_t master = -1;
 static mv_tid_t self;
 static volatile int ended;
+static int quiet, hidden, said;         /* -quiet; its window not shown yet; the program wrote (under the semaphore) */
+static void show(void) { if (hidden && !mv_win_show(win, 2)) hidden = 0; }   /* MV_EBUSY (no layer): at the next word */
 static int gone;                        /* the window closed: the reader paints no more */
 static int back;                        /* lines of the history the view is up */
 static int32_t wpx, hpx;                /* the content's size */
@@ -181,6 +185,8 @@ static int32_t reader(void *arg)
 		if (n <= 0) break;
 		mv_sem_obtain(lock, MV_FOREVER);
 		vt_write(&V, b, (uint32_t)n);
+		said = 1;
+		show();                         /* -quiet: the first word shows it */
 		int all = back != 0;
 		back = 0;                       /* output: the view goes back to the screen */
 		if (!gone) paint(all);
@@ -380,13 +386,15 @@ int main(int argc, char **argv)
 	if (argc == 3 && (!strcmp(argv[1], "--show") || !strcmp(argv[1], "--run"))) {   /* OS-API 61 р */
 		size_t l = strlen(argv[2]);
 		int lua = l > 4 && !strcasecmp(argv[2] + l - 4, ".lua"), bas = l > 4 && !strcasecmp(argv[2] + l - 4, ".bas");
-		verb[0] = argv[0]; verb[1] = "-hold";
+		verb[0] = argv[0]; verb[1] = argv[1][2] == 'r' && (lua || bas) ? "-quiet" : "-hold";   /* О11.5: a script with windows: no terminal for nothing */
 		verb[2] = argv[1][2] == 's' ? "/disk/System/Bin/cat.mvx" : lua ? "/disk/System/Bin/lua.mvx" :
 		          bas ? "/disk/System/Bin/basic.mvx" : "/disk/System/Bin/sh.mvx";   /* О10.5: .bas */
 		verb[3] = argv[2]; verb[4] = 0;
 		argv = (char **)verb; argc = 4;
 	}
-	int hold = argc > 1 && !strcmp(argv[1], "-hold"), held = 0;
+	quiet = argc > 1 && !strcmp(argv[1], "-quiet");
+	int hold = quiet || (argc > 1 && !strcmp(argv[1], "-hold")), held = 0;
+	hidden = quiet;
 	const char *const *prog = argc < 2 + hold ? shell : (const char *const *)argv + 1 + hold;
 	const char *path = argc < 2 + hold ? DEF_PATH : argv[1 + hold];
 	self = mv_task_self();
@@ -404,7 +412,7 @@ int main(int argc, char **argv)
 	V.title = on_title;
 	vt_init(&V, ring, cols, rows);
 	l10n_cat = mv_cat_open("terminal");
-	struct mv_win_new n = { sizeof n, WIN_TITLE, 40, 46, wpx, hpx, MV_WIN_DECOR | MV_WIN_RESIZE | MV_WIN_SHADOW, MV_FMT_RGB565, 255,
+	struct mv_win_new n = { sizeof n, WIN_TITLE, 40, 46, wpx, hpx, MV_WIN_DECOR | MV_WIN_RESIZE | MV_WIN_SHADOW | (quiet ? MV_WIN_HIDDEN : 0), MV_FMT_RGB565, 255,
 	                        2 * PAD + 20 * CW + SB, 2 * PAD + 4 * CH };
 	win = mv_win_open(&n);
 	if (!win) return 3;
@@ -431,18 +439,27 @@ int main(int argc, char **argv)
 	for (;;) {
 		if (ended && !hold) break;
 		if (ended && !held) {           /* -hold: the program's output kept, the line under it */
-			char line[160];
-			snprintf(line, sizeof line, "\r\n\033[0;90m%s\033[0m\033[?25l", T(1, "— Enter closes the window —"));   /* no cursor */
+			char line[240];
+			int32_t code = 0;
+			int silent = quiet && !said;   /* -quiet, no word: its code decides (the reader has ended: no race) */
+			if (silent && mv_proc_wait(child, &code, 1000000) == child) {
+				child = 0;
+				if (code == 0) break;   /* unseen, its window never shown */
+			} else if (silent) code = -1;   /* still there (its slave closed): shown */
+			int k = silent ? snprintf(line, sizeof line, T(2, "The program ended with code %d."), (int)code) : 0;
+			snprintf(line + k, sizeof line - (size_t)k, "\r\n\033[0;90m%s\033[0m\033[?25l", T(1, "— Enter closes the window —"));   /* no cursor */
 			held = 1;
 			mv_sem_obtain(lock, MV_FOREVER);
-			int nl = V.cx != 0;             /* the output ended with its line: no empty one */
+			show();
+			int nl = silent || V.cx != 0;   /* the output ended with its line: no empty one */
 			vt_write(&V, (const uint8_t *)line + (nl ? 0 : 2), strlen(line) - (nl ? 0 : 2));
 			int all = back != 0;
 			back = 0;
 			paint(all);
 			mv_sem_release(lock);
 		}
-		int32_t r = mv_event(&e, MV_FOREVER);
+		if (held && hidden) show();     /* the end to say, no layer for it yet: again every 0.5 s */
+		int32_t r = mv_event(&e, held && hidden ? 500000 : MV_FOREVER);
 		if (r == MV_EINTR) { mv_wait(MV_SIG_BREAK, 0); continue; }
 		if (r != 1) continue;
 		if (e.type == MV_EV_CLOSE) break;
@@ -476,7 +493,7 @@ int main(int argc, char **argv)
 	/* closed with the program still there: it gets Ctrl+C and the end of its terminal; a moment, then it goes */
 	mv_close(master);
 	int32_t code;
-	if (mv_proc_wait(child, &code, 300000) != child) { mv_task_kill(child); mv_proc_wait(child, &code, 300000); }
+	if (child && mv_proc_wait(child, &code, 300000) != child) { mv_task_kill(child); mv_proc_wait(child, &code, 300000); }
 	mv_sem_obtain(lock, MV_FOREVER);
 	gone = 1;
 	mv_sem_release(lock);

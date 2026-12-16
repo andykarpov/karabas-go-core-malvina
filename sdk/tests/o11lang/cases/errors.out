@@ -1,0 +1,11 @@
+same module	true
+ui: window 1 «Ошибка» 50x50
+ui: name «Ошибка»
+ui: 1.1 kind 2 at 0,0 10x0 flags 0 «b» value 0 min 0 max 0 page 0 of 0 group 0
+again	true	true
+pressed
+close asked
+lua: errors.lua:13: attempt to index a nil value (local 't')
+ui: window 1 closed
+ui: name: the file's
+exit 1

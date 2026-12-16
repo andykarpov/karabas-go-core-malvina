@@ -39,6 +39,11 @@ passes() {   # $1 = .mvx: "O7MOD END 0 WRONG", the kernel halts, the sums the PC
 passes "$O4/o7mod.mvx" || { grep -v ' ok$' "$O4/o7mod_out.txt" | grep -v '^EMU '; diff "$T/ref.txt" <(grep '^MOD ' "$O4/o7mod_out.txt" | cut -d' ' -f1-5); echo "o7mod: FAILED"; exit 1; }
 echo "o7mod: $(wc -l < "$T/ref.txt") cases (4, 6, 8 channels; 8 .. 24 kHz; a whole song and its loop) sample by sample as upstream on the PC"
 grep '^cost:' "$O4/o7mod_out.txt" | sed 's/^/o7mod: /'
+if [ -f "$O4/o7mmod.mvx" ]; then   # О11.2: micromod with its state in struct mm (os/script/mmod.c)
+	passes "$O4/o7mmod.mvx" || { diff "$T/ref.txt" <(grep '^MOD ' "$O4/o7mod_out.txt" | cut -d' ' -f1-5); echo "o7mod: mmod.c FAILED"; exit 1; }
+	echo "o7mod: mmod.c (О11.2, the state in struct mm): the same $(wc -l < "$T/ref.txt") cases as upstream"
+	grep '^cost:' "$O4/o7mod_out.txt" | sed 's/^/o7mod: mmod.c /'
+fi
 
 [ -n "$O4_NO_MUTANTS" ] && exit 0
 n=0

@@ -6,6 +6,10 @@
 #include <stdint.h>
 
 typedef struct msb_win msb_win;
+typedef struct msb msb;                 /* О11.2: the machine of one program (its windows, fonts, sound): no static state,
+                                         * the library script has no writable data (OS-API 86) */
+msb *msb_new(void);                     /* NULL: no memory */
+void msb_free(msb *M);                  /* its sound stopped, its fonts closed (its windows: closed before) */
 
 struct msb_item {
 	int32_t kind;                   /* MS_LABEL .. (ui's MV_UI_*) */
@@ -34,7 +38,7 @@ struct msb_ev {
 	char key[16];                   /* MSB_KEY: the letter (UTF-8) or the name */
 };
 
-msb_win *msb_open(const char *title, int32_t w, int32_t h, int resize);   /* NULL: no room / memory */
+msb_win *msb_open(msb *M, const char *title, int32_t w, int32_t h, int resize);   /* NULL: no room / memory */
 void msb_close(msb_win *w);
 int32_t msb_add(msb_win *w, const struct msb_item *it);   /* ui's id (1..), < 0: an error */
 int msb_set(msb_win *w, int32_t id, int32_t v);
@@ -54,7 +58,7 @@ int32_t msb_file_path(msb_win *w, char *buf, int32_t size);   /* its length, < 0
 /* the next event: 1 (e filled, MSB_NONE: something taken that is nothing to the script), -1 Ctrl+C. ms: at most
  * (< 0 none). modal: a dialog of it is open: no input to the windows (only their close, their size), the events
  * of other windows to it */
-int msb_wait(struct msb_ev *e, int32_t ms, msb_win *modal);
+int msb_wait(msb *M, struct msb_ev *e, int32_t ms, msb_win *modal);
 /* О10.4: a canvas's picture (its id): kept by the machine, shown at msb_sync / msb_wait; 0xRRGGBB; 0 or MS_E */
 int msb_cls(msb_win *w, int32_t id, uint32_t rgb);
 int msb_fill(msb_win *w, int32_t id, int32_t x, int32_t y, int32_t fw, int32_t fh, uint32_t rgb);
@@ -65,10 +69,22 @@ int msb_image(msb_win *w, int32_t id, int32_t x, int32_t y, const char *path);
 int msb_save(msb_win *w, int32_t id, const char *path);
 int msb_canvas_focus(msb_win *w, int32_t id);   /* the keys to it (MSB_KEY) until a click elsewhere */
 /* О10.4: sound */
-int msb_beep(int32_t hz, int32_t ms);   /* 0, -1 Ctrl+C */
-int msb_play(const char *path);         /* 0, MS_EFILE, MS_ENOMEM */
-void msb_play_stop(void);
-void msb_sync(void);                    /* the windows with new elements drawn now (shown the first time) */
+int msb_beep(msb *M, int32_t hz, int32_t ms);   /* 0, -1 Ctrl+C, MS_ENOMEM */
+int msb_play(msb *M, const char *path);       /* 0, MS_EFILE, MS_ENOMEM */
+void msb_play_stop(msb *M);
+void msb_sync(msb *M);                   /* the windows with new elements drawn now (shown the first time) */
 uint32_t msb_ms(void);                  /* a clock, ms */
 void msb_app_name(const char *name);    /* NULL: the file's again */
+/* О11.3: the system for Lua's module (docs/LUA.md 6, 8, 9); msb_sys.c on Malvina */
+int msb_sleep(msb *M, int32_t ms);      /* 0, -1 Ctrl+C */
+int msb_inkey(msb *M, char *buf, int32_t size);   /* the bytes there (0 none), never waits; the terminal raw from the
+                                         * first call until msb_cooked */
+void msb_cooked(msb *M);                /* the terminal as before msb_inkey (a line read, a command, the end) */
+void msb_termsize(int32_t *cols, int32_t *rows);
+int32_t msb_clip_get(char *buf, int32_t size);  /* the clipboard's text: its length (may be >= size), < 0 none */
+int msb_clip_put(const char *s, int32_t n);     /* 0, < 0 */
+void msb_sound(int kind);               /* a system sound: 0 info, 1 warning, 2 error */
+/* the body of an http(s):// gopher:// URL (malloc'd, *len bytes, a 0 after them; the caller frees it), 0; < 0 and why
+ * (English): MS_EBREAK (Ctrl+C), others */
+int msb_fetch(msb *M, const char *url, char **body, int32_t *len, const char **why);
 #endif

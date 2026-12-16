@@ -1,0 +1,10 @@
+lib script 16
+# Malvina OS script (О11.2, OS-API 86): windows, ui's elements, canvases, sound for the script languages - the Lua
+# module mv (docs/LUA.md); BASIC calls it through Lua. A library of the OS pack (script.lib), not resident: a process
+# loads it at require "mv" (Lua) or at its start (basic.mvx). Its state is the process's (the Lua registry), so
+# the library has no writable data. Like lua's, its slot takes int and lua_State * (correction 56): this file is
+# not in os/lib (apicheck), its lock is.
+luamod mv
+include "lua.h"
+
+1 int luaopen_mv(lua_State *L)  # the module's table (os/script/lmv.c)

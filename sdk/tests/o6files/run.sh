@@ -131,6 +131,7 @@ mutant "the status: several as none"         files.c 's/} else if (ns > 1) {    
 mutant "several tops: one name there"        ../common/copy.c 's/C.cur_top = k;/C.cur_top = 0;/'
 mutant "«Всегда» ignored"                 files.c 's/if (mv_ui_get(D.u, D.check) == 1) {/if (0) {/'
 mutant "open.cfg kept without «Всегда»"   files.c 's/if (mv_ui_get(D.u, D.check) == 1) {/if (1) {/'
+mutant "a relative argv[1] kept relative"   files.c 's/argv\[1\]\[0\] != .\/. \&\& getcwd/0 \&\& getcwd/'
 os_mutant "an extension's prefix matches"  exec/mvx2info.c 's/if ((size_t)(qe - q) == el) {/if ((size_t)(qe - q) >= el) {/'
 os_mutant "the extension's case matters"   exec/mvx2info.c 's/return c >= .A. \&\& c <= .Z. ? c + 32 : c;/return c;/'
 os_mutant "no window found: always started" wm/wm.c 's/if (wins\[k\].owner \&\& wins\[k\].opens \&\& mv_proc_path/if (0 \&\& mv_proc_path/'

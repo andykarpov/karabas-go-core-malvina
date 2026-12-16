@@ -1,0 +1,62 @@
+ui: window 1 «Свойства» 300x200
+ui: name «Свойства»
+Свойства	300	200
+ui: window 1 title «Новое»
+ui: 1.1 kind 4 at 0,0 50x0 flags 0 «ф» value 1 min 0 max 0 page 0 of 0 group 0
+check	true
+ui: 1.1 value 0
+check	false
+ui: 1.2 kind 5 at 0,20 50x0 flags 0 «р1» value 0 min 0 max 0 page 0 of 0 group 1
+ui: 1.3 kind 5 at 0,40 50x0 flags 0 «р2» value 1 min 0 max 0 page 0 of 0 group 1
+radio	false	true
+ui: 1.4 kind 6 at 60,0 100x80 flags 0x200 value 0 min 0 max 0 page 0 of 0 group 0
+list empty	0	0	
+ui: 1.4 rows 3: один | два | три
+ui: 1.4 value 1
+list	2	два	3	три
+ui: 1.4 rows 0: 
+ui: 1.4 rows 2: x | y
+list rows	2	x	0
+ui: 1.4 rows 0: 
+cleared	0	0
+ui: 1.5 kind 13 at 170,0 60x0 flags 0 value 3 min 1 max 9 page 0 of 0 group 0
+number	3	1	9
+ui: 1.6 kind 14 at 170,30 100x0 flags 0 value 0 min 0 max 100 page 0 of 0 group 0
+progress max	100
+props.lua:26: mv: no property max
+ui: 1.6 value 40
+ui: 1.7 kind 7 at 0,100 300x100 flags 0 value 1 min 0 max 0 page 0 of 0 group 0
+ui: 1.7 rows 2: Первая | Вторая
+tabs	2	Вторая
+ui: 1.8 kind 1 at 10,130 100x0 flags 0 «на второй» value 0 min 0 max 0 page 2 of 7 group 0
+ui: 1.9 kind 1 at 10,160 100x0 flags 0 «на всех» value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.8 enabled 0
+ui: 1.8 visible 0
+label	false	false	100	0
+ui: 1.10 kind 9 at 240,0 50x0 flags 0 value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.10 rows 2: a | b
+ui: 1.11 kind 7 at 240,30 50x20 flags 0 value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.11 rows 2: 1 | 2
+no value	1	a	1
+ui: 1.4 focus
+function	function	function	function
+props.lua:39: mv: no property cls
+props.lua:40: mv: no property column
+mv: a window needs title, w, h
+mv: no field size
+mv: no field colour
+mv: x is a number
+ui: window 2 «y» 10x10
+props.lua:46: mv: page without tabs in the window
+props.lua:47: mv: on_change is a function
+props.lua:48: mv: no property nothing
+props.lua:49: mv: no property nothing
+props.lua:50: mv: no property cls
+ui: window 1 closed
+props.lua:52: mv: no such window or element
+props.lua:53: mv: no such window or element
+props.lua:54: mv: no such window or element
+props.lua:55: mv: no such window or element
+ui: window 2 closed
+ui: name: the file's
+exit 0

@@ -1,0 +1,14 @@
+ui: window 1 «Змейка» 400x300 resize
+ui: name «Змейка»
+ui: window 1 menu Игра#1 Заново#2[0+59] - Выход#4[2+20]
+ui: 1.1 kind 16 at 0,0 400x300 flags 0xc value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.1 keys to the canvas
+ui: 1.1 picture 400x300: sum d6907665
+ui: 1.1 picture 400x300: sum c8275e25
+ui: 1.1 picture 400x300: sum 03614125
+ui: 1.1 picture 400x300: sum 642d1125
+ui: 1.1 picture 400x300: sum 058b4125
+ui: 1.1 picture 400x300: sum 91d05665
+ui: window 1 closed
+ui: name: the file's
+exit 0

@@ -1,0 +1,28 @@
+-- О11.3: файлы и каталоги, время, клавиши терминала (raw до io.read), размер терминала, буфер обмена, fetch, звуки,
+-- диалоги файлов и вопрос в виде Lua
+local mv = require "mv"
+local d = mv.dir("Docs"); table.sort(d); print("dir", #d, d[1])
+print("dir none", mv.dir("нет"))
+local s = mv.stat("Docs/a.txt"); print("stat", s.size, s.dir, type(s.time))
+print("stat dir", mv.stat("Docs").dir, mv.stat("нет"))
+print("mkdir", mv.mkdir("Новая"), mv.mkdir("Новая"))
+print("chdir", mv.chdir("Новая"), mv.cwd():match("[^/]*$"))
+print("chdir up", mv.chdir(".."), mv.rmdir("Новая"), mv.rmdir("Новая"))
+print("ticks", mv.ticks()); mv.sleep(250); print("ticks", mv.ticks())
+print("keys", mv.inkey(), mv.inkey():byte(), mv.inkey(), "[" .. mv.inkey() .. "]")
+print("read", io.read("l"))
+print("keys again", "[" .. mv.inkey() .. "]")
+print("term", mv.termsize())
+print("clip", mv.clipboard()); mv.clipboard("текст"); print("clip", mv.clipboard())
+mv.clipboard(42); print("clip", math.type(mv.clipboard()), mv.clipboard())
+print("fetch", mv.fetch("http://fake/a.txt"))
+print("fetch bad", mv.fetch("http://other/"))
+mv.sound("warning"); mv.sound(); print(pcall(mv.sound, "громко"))
+mv.beep(440, 100); print(pcall(mv.play, "нет.wav"))
+local win = mv.window{ title = "Диалоги", w = 100, h = 50 }
+print("ask", mv.ask("Вопрос", "Сохранить?", { "Да", "Нет", "Отмена" }))
+print("open", mv.openfile("/disk/Documents", "Картинки|png bmp"))
+print("save", mv.savefile("a.txt"))
+mv.msgbox("Готово", "всё")
+print(pcall(mv.ask, "В", "т", {}))
+print(pcall(mv.fetch, "http://break"))

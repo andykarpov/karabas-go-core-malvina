@@ -26,6 +26,7 @@
 # О10.5: /System/Bin/basic.mvx (Files, mc, the Terminal run .bas with it) and /Documents/BASIC: the approved sketches
 # (docs/sketches/o10-basic: guess, words, counter, spiral, money + расходы.csv, draw) - not /Programs/BASIC: a
 # directory there is a submenu of the sign's «Программы», of .mvx only.
+# О11.5: /Documents/Lua: the sketches docs/sketches/o11-lua (counter, snake); the library script is in the kernel's pack.
 # -> build/o6board/
 set -e
 SDK=$(cd "$(dirname "$0")/../.." && pwd)
@@ -97,6 +98,8 @@ mcopy -i "$img" "$B/o10basic/basic.mvx" ::System/Bin/basic.mvx   # О10.5
 mmd -i "$img" ::Documents/BASIC
 for p in guess words counter spiral money draw; do mcopy -i "$img" "$SDK/../docs/sketches/o10-basic/$p.bas" ::Documents/BASIC/; done
 mcopy -i "$img" "$SDK/tests/o10ui/расходы.csv" ::Documents/BASIC/
+mmd -i "$img" ::Documents/Lua                               # О11.5: the approved sketches (windows from Lua)
+for p in counter snake; do mcopy -i "$img" "$SDK/../docs/sketches/o11-lua/$p.lua" ::Documents/Lua/; done
 printf '# the programs pinned in the Dock, in order (wm writes it)\npin = /disk/Programs/Files.mvx\npin = /disk/Programs/Terminal.mvx\npin = /disk/Programs/Commander.mvx\npin = /disk/Programs/Notepad.mvx\npin = /disk/Programs/Paint.mvx\npin = /disk/Programs/Monitor.mvx\npin = /disk/Programs/Settings.mvx\n' > "$T/dock.cfg"
 mcopy -i "$img" "$T/dock.cfg" ::System/Settings/dock.cfg
 python3 "$SDK/tools/mksounds.py" "$T/sounds"                 # О7.2: mv_beep's sounds (tools/mksounds.py)

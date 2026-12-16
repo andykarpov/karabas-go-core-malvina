@@ -43,7 +43,7 @@ static int b_wait(lua_State *L)         /* WAIT EVENT e: mv's event, its key als
 
 void bas_ui_open(lua_State *L)          /* R on the top */
 {
-	luaL_requiref(L, "mv", luaopen_mv, 0);
+	lmv_basic(L);
 	for (unsigned i = 0; i < sizeof NAMES / sizeof NAMES[0]; i++) {
 		lua_getfield(L, -1, NAMES[i][0]);
 		lua_setfield(L, -3, NAMES[i][1]);
@@ -58,17 +58,21 @@ void bas_ui_open(lua_State *L)          /* R on the top */
 	lua_pop(L, 1);
 	lmv_hooks(L, bas_break, bas_array);
 }
-void bas_ui_sync(void) { if (ms_windows()) ms_sync(); }
-void bas_ui_end(void) { ms_free_all(); }
+/* О11.2: through the module's calls in the registry (lmv.h): the library script has no other slot */
+void bas_ui_sync(lua_State *L) { if (lmv_call(L, "windows", 0)) lmv_call(L, "sync", 0); }
+void bas_ui_end(lua_State *L) { lmv_call(L, "freeall", 0); }
 
 /* a runtime error of a program with windows: in a box over them too (the user may have no terminal) */
-void bas_ui_error(const char *name, int line, const char *text)
+void bas_ui_error(lua_State *L, const char *name, int line, const char *text)
 {
-	if (!ms_windows()) return;
+	if (!lmv_call(L, "windows", 0)) return;
 	char m[400];
 	if (name && line > 0) snprintf(m, sizeof m, T(51, "%s, line %d:\n%s\nThe program is stopped."), name, line, text);
 	else snprintf(m, sizeof m, T(52, "%s\nThe program is stopped."), text);
-	ms_error_box(T(50, "An error in the program"), m, T(53, "Close"));
+	lua_pushstring(L, T(50, "An error in the program"));
+	lua_pushstring(L, m);
+	lua_pushstring(L, T(53, "Close"));
+	lmv_call(L, "errorbox", 3);
 }
 
 /* the module's English errors ("mv: ...", lmv.c, mvscript.c ms_error) in the language: its BASIC code, 0 not one */

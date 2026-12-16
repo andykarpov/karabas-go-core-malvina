@@ -74,6 +74,11 @@ int32_t k_init_task(void *arg)
 	check("  memory back, the library gone", (long)m0 - (long)sram_free(), 0);
 
 	check("print", ends(lua("-e", "print('hi from lua')", 0), 5000000), 0);
+	/* О11.2 (OS-API 86): the searcher of the OS's modules second; require "mv" without the library script in the
+	 * pack: an error of require, not a fall */
+	check("require 'mv', no script in the pack: an error", ends(lua("-e", "assert(#package.searchers == 5)"
+	      " local ok, e = pcall(require, 'mv') assert(not ok and e:find(\"no library 'script' in the system\", 1, true))", 0),
+	      5000000), 0);
 	check("a file", ends(lua("/disk/mini.lua", 0, 0), 5000000), 0);
 	check("smoke.lua", ends(lua("/disk/smoke.lua", 0, 0), 30000000), 0);
 

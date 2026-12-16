@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include "exec.h"
 #include "dos.h"
 #include "gfx.h"
@@ -534,7 +535,8 @@ static void back(void)
 	if (!strncasecmp(cur, p, l) && cur[l] == '/') { const char *s = cur + l + 1, *e = strchr(s, '/'); size_t n = e ? (size_t)(e - s) : strlen(s); memcpy(name, s, n); name[n] = 0; }
 	if (go(p, 0, name) < 0) go_say("/disk", 0, 0);
 }
-/* a file opened (OS-API 61 ж): .mvx started; .lua / .bas / .sh / a text in the terminal (-hold: its window stays);
+/* a file opened (OS-API 61 ж): .mvx started; .lua / .bas / .sh / a text in the terminal (-hold: its window stays;
+ * О11.5: .lua, .bas -quiet: hidden until the program writes, a program with windows has no terminal for nothing);
  * a picture: not yet (no viewer); a file with NUL bytes in its first 512: not a text */
 static int32_t run(const char *const *av, const char *path)
 {
@@ -597,7 +599,7 @@ static void open_file(const char *p, int kind, const char *name)
 		if (t < 0) { say_ok(T(0, "Files"), T(57, "The file cannot be read.")); return; }
 		if (!t) { snprintf(what, sizeof what, T(58, "\"%s\" is not a text: nothing to open it with."), name); say_ok(T(0, "Files"), what); return; }
 	}
-	const char *av[] = { TERM, "-hold", cmd, p, 0 };
+	const char *av[] = { TERM, bas || kind == K_LUA ? "-quiet" : "-hold", cmd, p, 0 };   /* О11.5: hidden until it writes */
 	if (run(av, TERM) < 0) say_ok(T(0, "Files"), T(62, "The Terminal does not start."));
 }
 static void open_sel(void)
@@ -1212,6 +1214,12 @@ int main(int argc, char **argv)
 	columns();
 	if ((watch = mv_port_create(0))) mv_volume_watch(watch, WATCH_TYPE);
 	side_set();
+	static char abs_arg[FPATH];             /* О11.5: a relative argv[1] (Files.mvx Documents/x.lua from the shell) made
+	                                         * absolute: the scripts it opens get their full path */
+	if (argc > 1 && argv[1][0] != '/' && getcwd(abs_arg, sizeof abs_arg)) {
+		size_t l = strlen(abs_arg);
+		if ((size_t)snprintf(abs_arg + l, sizeof abs_arg - l, "%s%s", l && abs_arg[l - 1] == '/' ? "" : "/", argv[1]) < sizeof abs_arg - l) argv[1] = abs_arg;
+	}
 	if (go(argc > 1 ? argv[1] : "/disk", 0, 0) < 0) {   /* a file: its folder, it selected */
 		const char *s = argc > 1 ? strrchr(argv[1], '/') : 0;
 		char d[FPATH];

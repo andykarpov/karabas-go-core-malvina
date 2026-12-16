@@ -39,5 +39,10 @@ int __mv_lua_readline(char *b, int n, const char *prompt);
 #ifdef MVLUA_PROG
 #define luaL_newstate __mv_lua_prog_newstate
 #endif
+/* О11.2 (OS-API 86): linit.c's luaL_openlibs is __mv_lua_openlibs; the library's slot luaL_openlibs (mvlua.c) calls
+ * it, then puts the searcher of the OS's modules (require "mv": the library script) into package.searchers */
+#ifndef MVLUA_PROG
+#define luaL_openlibs __mv_lua_openlibs
+#endif
 #endif
 #endif

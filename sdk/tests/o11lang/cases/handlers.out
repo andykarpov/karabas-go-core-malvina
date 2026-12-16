@@ -1,0 +1,43 @@
+ui: window 1 «Все» 300x200 resize
+ui: name «Все»
+ui: window 1 menu Файл#1 Открыть…#2[2+18] - Выход#4[2+20]
+ui: 1.1 kind 4 at 4,4 80x0 flags 0 «флажок» value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.2 kind 6 at 4,30 100x60 flags 0xc value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.2 rows 3: а | б | в
+ui: 1.3 kind 3 at 110,4 100x0 flags 0 «имя» value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.4 kind 10 at 110,30 180x60 flags 0 value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.4 columns Имя 100
+ui: 1.4 columns Имя 100 | Размер 0 right
+ui: 1.5 kind 15 at 4,100 100x0 flags 0 value 5 min 0 max 10 page 0 of 0 group 0
+ui: 1.6 kind 16 at 110,100 40x20 flags 0 value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.7 kind 9 at 4,130 100x0 flags 0 value 0 min 0 max 0 page 0 of 0 group 0
+ui: 1.7 rows 3: x | y | z
+handler read function nil
+ui: 1.4 rows 2: a.txt>12 | b.txt>7
+check true true
+check false false
+list 3 3 в
+list enter 1
+context 2 33 44
+edit имя
+field enter имя
+sort 2 false
+sort 1 true
+table 2 b.txt	7
+slider 7 7
+drop 3 z
+press 5 6 1
+drag 7 8
+release 9 9 1
+key LEFT 2
+menu Выход 3
+resize 400 260 400 260 200 120 40 20
+close asked 1
+close asked 2
+ui: window 1 closed
+run ended true
+ui: window 2 «Второе» 100x50
+ui: window 2 closed
+second closed closed 513
+ui: name: the file's
+exit 0
