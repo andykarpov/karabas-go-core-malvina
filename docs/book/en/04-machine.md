@@ -314,7 +314,8 @@ after a reset and the desktop by ~4.5 s.
 ## The emulator
 
 Malvina's emulator (`src/emu`) follows the same hardware contract: the 68000 CPU (Musashi), the compositor,
-sprites, the blitter, sound, a disk image, the clock and the network. It opens no window: it writes frames to PNG
-and sound to WAV, and takes keys and the mouse from a script. The frames of the emulator and the FPGA match pixel
+sprites, the blitter, sound, a disk image, the clock and the network. Its usual build opens no window: it writes
+frames to PNG and sound to WAV, and takes keys and the mouse from a script; the `malvina-emu-win` build shows the
+screen in a window. The frames of the emulator and the FPGA match pixel
 for pixel; all OS tests run on it, and this book's frames were taken with it. How to use it is in the chapter
 "SDK".

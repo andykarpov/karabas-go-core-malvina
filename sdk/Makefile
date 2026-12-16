@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -2331,3 +2331,14 @@ o9mc: $(O9)/o9mc.mvx $(O9)/mc.mvx $(O9)/edit.mvx $(O5M)/commander.mvx $(O5M)/dis
 o9sc:
 	@tests/o9mc/sc.sh $(ROOT)/build/o9mc
 .PHONY: o9sc
+
+# О13.6: the parts an OS program outside the tree links with (mk/app.mk, template-app): crt0, the static libc, the
+# headers / .imp / imports of the libraries, the boot ROM for the emulator
+appsdk: $(OP)/crt0.o $(O2)/libcstatic.a $(O2)/c.imp $(foreach l,exec dos gfx wm ui snd locale net,$(KB)/$(l).h) $(B)/loader.rom
+# the template of an OS program built as a project outside the tree, started from the Terminal of the demo image:
+# its window's content = tests/apptpl/ref.png (the clock and the rest of the screen are not compared)
+apptemplatetest: appsdk $(EMU) template-app/main.c template-app/Makefile mk/app.mk tools/typekeys.py tests/apptpl/check.py tests/apptpl/ref.png tests/o6demo/mk_o6_img.sh
+	@rm -rf $(B)/tplapp && mkdir -p $(B)/tplapp && cp template-app/* $(B)/tplapp/
+	@$(MAKE) -s -C $(B)/tplapp SDK=$(CURDIR) SHOT_KEYS= shot >/dev/null
+	@python3 tests/apptpl/check.py $(B)/tplapp/build/shot.png tests/apptpl/ref.png
+.PHONY: appsdk apptemplatetest

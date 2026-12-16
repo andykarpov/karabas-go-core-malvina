@@ -1,0 +1,99 @@
+# Appendices
+
+## Third-party code and licences
+
+Everything else in Malvina was written for it. Third-party code lies in folders of its own, unchanged (except where
+noted), with where it came from, its version and its checksum beside it.
+
+| what | where | origin, version | licence |
+|---|---|---|---|
+| the TG68K CPU | `src/rtl/tg68k` | Tobias Gubener et al., from karabas-go-core-nanomig-aga | LGPL 3 or later |
+| the emulator's 68000 core | `src/emu/musashi` | Musashi, Karl Stenerud, 313ebf1; our own `m68kconf.h` | MIT |
+| the emulator's floating point | `src/emu/musashi/softfloat` | SoftFloat 2, John R. Hauser (part of Musashi) | the SoftFloat licence (free use keeping the notice) |
+| the C library | downloaded by the build | picolibc 1.8.12; for the OS with two patches (`sdk/picolibc/patches`) | BSD |
+| compiler helper functions | `sdk/third_party/gcc-13.3.0` | `lb1sf68.S`, `fpgnulib.c` of GCC 13.3.0 | GPL 3 with the GCC Runtime Library exception |
+| 64-bit arithmetic, soft floating point | `sdk/third_party/compiler-rt-18.1.8` | LLVM 18.1.8 | Apache 2.0 with the LLVM exception |
+| the FAT file system | `sdk/third_party/fatfs-R0.16` | FatFs R0.16, ChaN | BSD (1 clause) |
+| TLS 1.2 | `sdk/third_party/bearssl-7bea48e` | BearSSL 7bea48e | MIT |
+| Lua | `sdk/lua` | Lua 5.4.9, Lua.org, PUC-Rio | MIT |
+| the OS fonts | `sdk/fonts` | Liberation Sans and Mono 2.1.5 (rendered glyphs) | SIL OFL 1.1 |
+| the ROM and `libmv` fonts | `src/sw/fonts` | DejaVu Sans 13 px (rendered glyphs) | the Bitstream Vera licence |
+| root certificates | `sdk/os/tls/certs` | Mozilla's set (through curl) and Let's Encrypt intermediates | MPL 2.0 |
+
+None of these licences extends to the programs built with the SDK. When programs and images are given away, the
+copyright notices of BSD, MIT and the fonts must be kept, and for TG68K the FPGA core's sources must be offered
+(LGPL). The details: `sdk/THIRD_PARTY.md` and the `ORIGIN.md` and `README` files in the folders.
+
+## The repository's documents
+
+The book retells them as one story; when bit-exact precision or the history of a decision is needed, here they are:
+
+| document | what is in it |
+|---|---|
+| `docs/HW.md` | the hardware contract: the memory map, all registers. The emulator, the RTL and the OS follow it |
+| `docs/PLAN.md` | the machine's plan and measurements (phases Ф0–Ф6) |
+| `docs/OS-PLAN.md` | the OS plan (phases О0–О13, Б, Н): decisions, the course of work, measurements |
+| `docs/OS-API.md` | the OS API with the corrections made along the way (its slot counts are old: the right ones are in the `.def` files) |
+| `docs/OS-ARCH.md` | the OS architecture with one diagram (written before the network and `script`) |
+| `docs/SDK.md` | `libmv` and programs without the OS, with examples |
+| `docs/BASIC.md`, `docs/LUA.md` | the references of BASIC and of the `mv` module for Lua |
+| `sdk/os/lib/*.def` | the signatures of the OS libraries' functions: the headers and the chapter "API reference" are made from them |
+
+All documents except the book are in Russian.
+
+## Glossary
+
+**A4, ARGB4444, CLUT8, RGB565**: surface formats: 4 bits of opacity; 4 bits for opacity and each colour; 8 bits,
+a colour's number in the palette; 16 bits of colour without opacity.
+
+**AUTORUN.MVX**: the file in the disk's root the ROM starts after a reset; in Malvina's image it is the OS itself.
+
+**Dock**: the panel at the bottom of the screen: pinned and running programs.
+
+**MCU**: the board's microcontroller: the SD cards, the keyboard, the mouse, the clock, the OSD menu; it talks to the
+FPGA over a link of its own.
+
+**MVX, MVX2**: program formats: MVX is an image for the ROM at a fixed address; MVX2 is an OS program or library
+with relocations and imports by slot.
+
+**OSD**: the core's menu over the picture, common to the Karabas Go cores: reset, the choice of the disk image.
+
+**TG68K**: the 68000 CPU in the FPGA that Malvina runs on.
+
+**ZiFi32, ESP8266**: the board's Wi-Fi modules: the ESP8266 over a UART (AT commands), the ZiFi32 (ESP32) over SPI,
+which does HTTPS and a player itself.
+
+**`.kg`**: a Karabas Go core file: the FPGA bitstream, the ROM and the menu's description.
+
+**Blitter**: the part of the video accelerator that fills, copies and blends rectangles in video memory without the
+CPU.
+
+**Catalog**: a program's translation file `/System/Locale/<language>/<name>.cat`.
+
+**Compositor**: the part of the video that every frame puts the layers (windows), sprites and the background
+together into the picture on the screen; the windows are not copied for that.
+
+**Layer**: a hardware window of the compositor; OS windows have six of them, the other windows are baked into the
+desktop's layer.
+
+**Library**: a `.lib` file (or a part of the OS image) with a slot table; a program calls its functions directly.
+
+**Pack**: the libraries `c`, `lua`, `tls`, `script` inside `AUTORUN.MVX`: loaded from memory, not from the disk.
+
+**Phases Ф, О, Б, Н**: the steps of the plans: Ф the machine (`PLAN.md`), О the OS, Б programs from the backlog,
+Н the network (`OS-PLAN.md`). They show in code comments and in test names.
+
+**Port, message, signal**: the ways tasks talk to each other: a signal is a bit that wakes a task; a port is a
+message queue; a message is a structure that goes into a port and comes back as the answer.
+
+**Process, task**: a task is a thread with its own stack and priority; a process is a program's first task and all
+its tasks, and memory, files and windows belong to it.
+
+**Slot**: a function's number in a library's table; it never changes between versions, new functions are added at
+the end.
+
+**Sprite**: a small 32 × 32 picture over everything; sprite 0 is the mouse pointer.
+
+**Surface**: a rectangle of pixels in video memory: a window, a picture, a buffer.
+
+**Volume**: a mounted disk: `/disk` (the image on SD1), `/sd2` (the second card), `/ram` (a disk in video memory).
