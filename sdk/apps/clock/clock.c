@@ -752,7 +752,10 @@ int main(void)
 		if (e.win != w) { if (mv_ui_event(u, &e, &a) == 1) ui_act(&a); continue; }   /* its alerts */
 		switch (e.type) {
 		case MV_EV_CLOSE: request_close(); break;
-		case MV_EV_MENU: menu_act(e.key); break;
+		case MV_EV_MENU:                        /* О16: a row of the timer's sound (ui's, 1..3; 0: closed) or the program's */
+			if (e.key >= M_CLOSE) menu_act(e.key);
+			else if (mv_ui_event(u, &e, &a) == 1) ui_act(&a);
+			break;
 		case MV_EV_KEY_DOWN:
 			if (page == 1 && !(e.mods & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_GUI))) {   /* the stopwatch's keys before ui's */
 				if (e.key == 0x2C) { sw_key(0); break; }

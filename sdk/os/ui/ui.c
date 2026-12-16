@@ -795,7 +795,22 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 }
 
 /* the surface asked again each time: after a resize the old one may be gone before MV_EV_RESIZE is read */
-static void redraw(mv_ui_t *u, int i) { if (i >= 0 && i < u->n) { u->s = mv_win_surface(u->win); draw_el(u, &u->e[i], 1); } }
+static void redraw(mv_ui_t *u, int i)
+{
+	if (i < 0 || i >= u->n) return;
+	u->s = mv_win_surface(u->win);
+	draw_el(u, &u->e[i], 1);
+	if (u->e[i].kind != MV_UI_TABS) return;
+	/* the tabs' strip is the window's width: the elements on it (Audius' «This week») drawn again over it, else
+	 * a focus on the tabs (a click on the strip's empty part, the window's focus) wiped them (О16) */
+	mv_rect_t t = area(u, &u->e[i]);
+	for (int k = 0; k < u->n; k++) {
+		struct el *e = &u->e[k];
+		if (k == i || e->kind == MV_UI_TABS || !shown(u, e)) continue;
+		mv_rect_t b = area(u, e);
+		if (b.x < t.x + t.w && t.x < b.x + b.w && b.y < t.y + t.h && t.y < b.y + b.h) draw_el(u, e, 1);
+	}
+}
 
 void mv_ui_draw(mv_ui_t *u)
 {

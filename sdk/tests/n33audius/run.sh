@@ -59,6 +59,7 @@ mutant() {   # $1 = what, $2 = sed script on apps/audius/audius.c, $3 = the mode
 	if MALVINA_EMU_STOP_WRONG=1 N33_TIMEOUT=150 passes "$T/m.mvx" "${3:-main}"; then echo "n33audius: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
+mutant "the drop-down's menu not given to ui"  's/if (e.key >= M_CLOSE) { menu_cmd(e.key, \&quit); continue; }/{ menu_cmd(e.key, \&quit); continue; }/' main
 mutant "the covers not drawn"               's/int got = au_cache_get(&cache, key, &d, &sz) && sz > 4;/int got = 0;/'
 mutant "the grid's genre not marked"        's/if (k == gsel) rect(xx + 1, yy, gw - 2, 24, C_ACC);//'
 mutant "no «20 more» in the head"           's/if (v->more && v == &V\[V_TOP\])/if (0)/'
