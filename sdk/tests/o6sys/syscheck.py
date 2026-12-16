@@ -73,8 +73,8 @@ def main():
     fdir_frames, run, dh, fh, mh, fdir, pdir = sys.argv[1:8]
     D, IC = DK.desk_h(dh)
     M, marks = MC.menu_h(mh)
-    r13, b13 = font(fdir, 'LiberationSans', 'Regular', 13), font(fdir, 'LiberationSans', 'Bold', 13)
-    b12, r12 = font(fdir, 'LiberationSans', 'Bold', 12), font(fdir, 'LiberationSans', 'Regular', 12)
+    r13, b13 = font(fdir, 'MalvinaSans', 'Regular', 13), font(fdir, 'MalvinaSans', 'Bold', 13)
+    b12, r12 = font(fdir, 'MalvinaSans', 'Bold', 12), font(fdir, 'MalvinaSans', 'Regular', 12)
     items, icons, table, val, shots = [], [], [None], {}, []
     for ln in open(run, encoding='utf-8', errors='replace').read().split('\n'):
         p = ln.split()

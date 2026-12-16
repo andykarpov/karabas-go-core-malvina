@@ -393,7 +393,7 @@ static int nfdir = -1;
 static uint32_t chunk, chunk_used, chunk_size;   /* the cache's current piece */
 
 static int lower(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
-static int same_family(const char *name, const char *fam)   /* "Liberation Sans" = "LiberationSans" */
+static int same_family(const char *name, const char *fam)   /* "Malvina Sans" = "MalvinaSans" */
 {
 	for (;;) {
 		while (*name == ' ') name++;
@@ -401,7 +401,7 @@ static int same_family(const char *name, const char *fam)   /* "Liberation Sans"
 		if (lower(*name++) != lower(*fam++)) return 0;
 	}
 }
-static void parse_name(const char *n, struct fdir *e)   /* "LiberationSans-Bold-13.mvf" */
+static void parse_name(const char *n, struct fdir *e)   /* "MalvinaSans-Bold-13.mvf" */
 {
 	size_t len = strlen(n);
 	e->px = 0;
@@ -578,10 +578,18 @@ static int pick(const char *fam, uint32_t style, uint32_t px)
 
 mv_font_t *mv_font_open(const char *name, uint32_t px, uint32_t flags)
 {
-	const char *fam = (flags & MV_FONT_MONO) ? "LiberationMono" : (!name || !*name) ? "LiberationSans" : name;
+	const char *fam = (flags & MV_FONT_MONO) ? "MalvinaMono" : (!name || !*name) ? "MalvinaSans" : name;
+	/* the fonts are made from Liberation 2.1.5, whose name is reserved (OFL): renamed for the publication (2026-12-16);
+	 * the old names stay aliases of the programs written before */
+	if (same_family(fam, "LiberationSans")) fam = "MalvinaSans";
+	else if (same_family(fam, "LiberationMono")) fam = "MalvinaMono";
 	mv_sem_obtain(K_PUB->font_sem, MV_FOREVER);
 	if (nfdir < 0) scan();
 	int best = pick(fam, flags & (MV_FONT_BOLD | MV_FONT_ITALIC), px);
+	if (best < 0) {                         /* an image made before the renaming: its files are Liberation*.mvf */
+		const char *old = same_family(fam, "MalvinaSans") ? "LiberationSans" : same_family(fam, "MalvinaMono") ? "LiberationMono" : 0;
+		if (old) best = pick(old, flags & (MV_FONT_BOLD | MV_FONT_ITALIC), px);
+	}
 	struct mv_font *f = 0;
 	mv_err_t err = MV_ENOENT;
 	if (best >= 0) {

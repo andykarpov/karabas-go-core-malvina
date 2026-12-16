@@ -38,12 +38,12 @@ static int idx_of(uint32_t cp) { for (int k = 0; k < ncp; k++) if (cps[k] == cp)
 static void faces(const char *dir)
 {
 	struct cc_face f;
-	check("a face: LiberationSans-Bold-16.mvf", cc_face_parse("LiberationSans-Bold-16.mvf", &f), 1);
-	check_s("  its family spaced", f.family, "Liberation Sans");
+	check("a face: MalvinaSans-Bold-16.mvf", cc_face_parse("MalvinaSans-Bold-16.mvf", &f), 1);
+	check_s("  its family spaced", f.family, "Malvina Sans");
 	check("  bold, 16 px", f.style * 100 + f.px, 116);
-	check("a face: LiberationSans-BoldItalic-12.mvf: bold italic", cc_face_parse("LiberationSans-BoldItalic-12.mvf", &f) && f.style == 3 && f.px == 12, 1);
-	check("a face: LiberationMono-13.mvf: regular", cc_face_parse("LiberationMono-13.mvf", &f) && f.style == 0 && f.px == 13, 1);
-	check_s("  Liberation Mono", f.family, "Liberation Mono");
+	check("a face: MalvinaSans-BoldItalic-12.mvf: bold italic", cc_face_parse("MalvinaSans-BoldItalic-12.mvf", &f) && f.style == 3 && f.px == 12, 1);
+	check("a face: MalvinaMono-13.mvf: regular", cc_face_parse("MalvinaMono-13.mvf", &f) && f.style == 0 && f.px == 13, 1);
+	check_s("  Malvina Mono", f.family, "Malvina Mono");
 	check("a face: Foo-Italic-9.mvf", cc_face_parse("Foo-Italic-9.mvf", &f) && f.style == 2 && f.px == 9 && !strcmp(f.family, "Foo"), 1);
 	check("a face: Bold-16.mvf: the family Bold", cc_face_parse("Bold-16.mvf", &f) && f.style == 0 && !strcmp(f.family, "Bold"), 1);
 	const char *no[] = { "x.mvf", "Foo-.mvf", "Foo-1a.mvf", "-16.mvf", "Foo-16.txt", "Foo-5.mvf", "Foo-100.mvf", "Foo16.mvf",
@@ -57,7 +57,7 @@ static void faces(const char *dir)
 	struct dirent *de;
 	while (d && (de = readdir(d))) cc_faces_add(&s, de->d_name, 0);
 	if (d) closedir(d);
-	cc_faces_add(&s, "LiberationMono-13.mvf", 0);      /* twice: kept once */
+	cc_faces_add(&s, "MalvinaMono-13.mvf", 0);      /* twice: kept once */
 	check("the system fonts: 31 faces", s.n, 31);
 	struct cc_faces s2 = s;
 	cc_faces_drop(&s2, 0);
@@ -80,26 +80,26 @@ static void faces(const char *dir)
 	const char *fam[8];
 	int nf = cc_families(&s, fam, 8);
 	check("  2 families", nf, 2);
-	check_s("  the first Liberation Mono", nf > 0 ? fam[0] : "", "Liberation Mono");
-	check_s("  the second Liberation Sans", nf > 1 ? fam[1] : "", "Liberation Sans");
+	check_s("  the first Malvina Mono", nf > 0 ? fam[0] : "", "Malvina Mono");
+	check_s("  the second Malvina Sans", nf > 1 ? fam[1] : "", "Malvina Sans");
 	int st[4], sz[16];
-	check("  Sans: 3 styles (regular, bold, italic)", cc_styles(&s, "Liberation Sans", st) * 1000 + st[0] * 100 + st[1] * 10 + st[2], 3012);
-	check("  Mono: 2 styles", cc_styles(&s, "Liberation Mono", st) * 100 + st[0] * 10 + st[1], 201);
-	int nz = cc_sizes(&s, "Liberation Sans", 0, sz, 16);
+	check("  Sans: 3 styles (regular, bold, italic)", cc_styles(&s, "Malvina Sans", st) * 1000 + st[0] * 100 + st[1] * 10 + st[2], 3012);
+	check("  Mono: 2 styles", cc_styles(&s, "Malvina Mono", st) * 100 + st[0] * 10 + st[1], 201);
+	int nz = cc_sizes(&s, "Malvina Sans", 0, sz, 16);
 	check("  Sans regular: 9 sizes, 10 .. 24", nz * 10000 + sz[0] * 100 + sz[nz - 1], 91024);
-	check("  sizes cut to max", cc_sizes(&s, "Liberation Sans", 0, sz, 4), 4);
-	check("  Mono bold: 13, 16", cc_sizes(&s, "Liberation Mono", 1, sz, 16) * 10000 + sz[0] * 100 + sz[1], 21316);
-	int k = cc_find(&s, "Liberation Mono", 2, 24);
-	check("find Mono italic 24: Mono regular 16 (no italic, the nearest)", k >= 0 && s.f[k].style == 0 && s.f[k].px == 16 && !strcmp(s.f[k].family, "Liberation Mono"), 1);
-	k = cc_find(&s, "Liberation Sans", 1, 15);
+	check("  sizes cut to max", cc_sizes(&s, "Malvina Sans", 0, sz, 4), 4);
+	check("  Mono bold: 13, 16", cc_sizes(&s, "Malvina Mono", 1, sz, 16) * 10000 + sz[0] * 100 + sz[1], 21316);
+	int k = cc_find(&s, "Malvina Mono", 2, 24);
+	check("find Mono italic 24: Mono regular 16 (no italic, the nearest)", k >= 0 && s.f[k].style == 0 && s.f[k].px == 16 && !strcmp(s.f[k].family, "Malvina Mono"), 1);
+	k = cc_find(&s, "Malvina Sans", 1, 15);
 	check("find Sans bold 15: 14 (the same distance: the smaller)", k >= 0 && s.f[k].style == 1 && s.f[k].px == 14, 1);
 	k = cc_find(&s, "Nope", 0, 16);
-	check("find an unknown family: the first family's", k >= 0 && !strcmp(s.f[k].family, "Liberation Mono") && s.f[k].px == 16, 1);
-	check("find in no faces: -1", cc_find(&(struct cc_faces){ .n = 0 }, "Liberation Sans", 0, 16), -1);
+	check("find an unknown family: the first family's", k >= 0 && !strcmp(s.f[k].family, "Malvina Mono") && s.f[k].px == 16, 1);
+	check("find in no faces: -1", cc_find(&(struct cc_faces){ .n = 0 }, "Malvina Sans", 0, 16), -1);
 	int sc = 0;
-	k = cc_loupe(&s, cc_find(&s, "Liberation Sans", 2, 13), &sc);
+	k = cc_loupe(&s, cc_find(&s, "Malvina Sans", 2, 13), &sc);
 	check("the loupe of Sans italic 13: italic 24, x3", k >= 0 && s.f[k].style == 2 && s.f[k].px == 24 && sc == 3, 1);
-	k = cc_loupe(&s, cc_find(&s, "Liberation Mono", 0, 13), &sc);
+	k = cc_loupe(&s, cc_find(&s, "Malvina Mono", 0, 13), &sc);
 	check("the loupe of Mono 13: Mono 16, x4", k >= 0 && s.f[k].px == 16 && sc == 4, 1);
 	check("the loupe of no face: -1", cc_loupe(&s, -1, &sc), -1);
 
@@ -128,10 +128,10 @@ static void faces(const char *dir)
 static void files(const char *dir)
 {
 	char p[512];
-	snprintf(p, sizeof p, "%s/LiberationSans-16.mvf", dir);
+	snprintf(p, sizeof p, "%s/MalvinaSans-16.mvf", dir);
 	uint32_t len;
 	uint8_t *b = load(p, &len);
-	if (!b) { check("LiberationSans-16.mvf read", 0, 1); return; }
+	if (!b) { check("MalvinaSans-16.mvf read", 0, 1); return; }
 	int need = cc_mvf_need(b, len);
 	check("Sans 16: header + 506 x 20", need, 64 + 506 * 20);
 	ncp = cc_mvf(b, (uint32_t)need, cps, CC_MAX);
@@ -333,9 +333,9 @@ static void cfg(void)
 {
 	struct cc_cfg c, d;
 	cc_cfg_default(&c);
-	check_s("default font", c.family, "Liberation Sans");
+	check_s("default font", c.family, "Malvina Sans");
 	check("default 16 px, all, A", c.px * 1000 + c.group * 100 + (c.cp == 'A'), 16001);
-	strcpy(c.family, "Liberation Mono");
+	strcpy(c.family, "Malvina Mono");
 	c.style = 1; c.px = 13; c.group = CC_G_BOX; c.cp = 0x256C;
 	strcpy(c.line, "╔══╗ ");
 	char b[600];
@@ -343,7 +343,7 @@ static void cfg(void)
 	check("written", n > 0 && n < (int)sizeof b, 1);
 	cc_cfg_default(&d);
 	cc_cfg_read(&d, b);
-	check_s("read: the font", d.family, "Liberation Mono");
+	check_s("read: the font", d.family, "Malvina Mono");
 	check("read: bold, 13, box, U+256C", d.style * 1000000 + d.px * 10000 + d.group * 1000 + (d.cp == 0x256C), 1137001);
 	check_s("read: the line with its space", d.line, "╔══╗ ");
 	c.line[0] = 0;
@@ -354,7 +354,7 @@ static void cfg(void)
 	cc_cfg_default(&d);
 	cc_cfg_read(&d, "style = 7\ngroup = 9\nsize = 2\nchar = 110000\nfont = \nline = ab");
 	check("bad values: the defaults kept", d.style * 1000 + d.group * 100 + d.px + (d.cp == 'A') * 10000, 10016);
-	check_s("  the family kept", d.family, "Liberation Sans");
+	check_s("  the family kept", d.family, "Malvina Sans");
 	check_s("  the last line without a newline: read", d.line, "ab");
 	static char longl[700];
 	memset(longl, 'x', sizeof longl - 1);

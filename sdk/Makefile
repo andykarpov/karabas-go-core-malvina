@@ -794,7 +794,7 @@ os-fonts:
 RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/basic/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
-	@python3 $(O4FS)/badfonts.py fonts/LiberationSans-13.mvf $(O4)/badfonts
+	@python3 $(O4FS)/badfonts.py fonts/MalvinaSans-13.mvf $(O4)/badfonts
 	@rm -f -- $@
 	@mkfs.fat -C -F 16 -n O4FONT $@ 16384 >/dev/null
 	@MTOOLS_SKIP_CHECK=1 mmd -i $@ ::System ::System/Fonts

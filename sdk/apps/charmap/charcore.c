@@ -29,7 +29,7 @@ int cc_face_parse(const char *file, struct cc_face *f)
 	}
 	if (fe == file) return 0;
 	for (const char *p = file; p < fe; p++) if (*p == '-') return 0;   /* "-Bold-16.mvf" */
-	int k = 0;                              /* "LiberationSans" -> "Liberation Sans" */
+	int k = 0;                              /* "MalvinaSans" -> "Malvina Sans" */
 	for (const char *p = file; p < fe && k < (int)sizeof f->family - 2; p++) {
 		if (p > file && *p >= 'A' && *p <= 'Z' && p[-1] >= 'a' && p[-1] <= 'z') f->family[k++] = ' ';
 		f->family[k++] = *p;
@@ -321,7 +321,7 @@ int cc_top(int sel, int top, int n, int cols, int rows)
 void cc_cfg_default(struct cc_cfg *c)
 {
 	memset(c, 0, sizeof *c);
-	strcpy(c->family, "Liberation Sans");
+	strcpy(c->family, "Malvina Sans");
 	c->px = 16;
 	c->group = CC_G_ALL;
 	c->cp = 'A';

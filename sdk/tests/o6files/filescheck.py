@@ -268,9 +268,9 @@ def main():
     fdir_frames, run, lst, lh, fih, fdir = sys.argv[1:7]
     C, MK = UC.look_h(lh)
     IC = ficons(fih)
-    F = {'r13': font(fdir, 'LiberationSans', 'Regular', 13), 'b13': font(fdir, 'LiberationSans', 'Bold', 13),
-         'r12': font(fdir, 'LiberationSans', 'Regular', 12), 'r11': font(fdir, 'LiberationSans', 'Regular', 11),
-         'b11': font(fdir, 'LiberationSans', 'Bold', 11)}
+    F = {'r13': font(fdir, 'MalvinaSans', 'Regular', 13), 'b13': font(fdir, 'MalvinaSans', 'Bold', 13),
+         'r12': font(fdir, 'MalvinaSans', 'Regular', 12), 'r11': font(fdir, 'MalvinaSans', 'Regular', 11),
+         'b11': font(fdir, 'MalvinaSans', 'Bold', 11)}
     ents = {}
     for ln in open(lst, encoding='utf-8').read().split('\n'):
         if ln:

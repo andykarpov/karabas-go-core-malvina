@@ -55,8 +55,8 @@ def render(fdir, S, g, cur, sel, hist, back):
     T = S.THEMES['A']
     bg0, fg0 = argb(T['bg']), argb(T['fg'])
     pal = [argb(c) for c in T['pal']]
-    reg = M.font(fdir, 'LiberationMono', 'Regular', 13)
-    bold = M.font(fdir, 'LiberationMono', 'Bold', 13)
+    reg = M.font(fdir, 'MalvinaMono', 'Regular', 13)
+    bold = M.font(fdir, 'MalvinaMono', 'Bold', 13)
     ref = np.zeros((HPX, WPX, 3), np.int32)
     M.fill(ref, 0, 0, WPX - SB, HPX, bg0)
     for r in range(ROWS):

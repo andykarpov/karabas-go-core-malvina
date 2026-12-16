@@ -539,7 +539,7 @@ static void reap(void)                  /* the windows of ended processes */
 }
 
 /* ---------------------------------------------------------------- О4.7 frames and title bars */
-static mv_font_t *tfont;                /* Liberation Sans Bold 13; none (no disk yet): bars without text */
+static mv_font_t *tfont;                /* Malvina Sans Bold 13; none (no disk yet): bars without text */
 static uint64_t tfont_try;              /* no font: not tried again before this */
 static int need_text;                   /* a title bar drawn without its text */
 uint32_t __mv_wm_font_us;               /* the title font's load (the tests) */

@@ -7,7 +7,7 @@ its colours and button masks, read by this script) and the committed fonts (test
 "DECODESK argb", then "DECOWIN x y w h decorated focused hot argb title-hex" bottom first (the outer
 rectangle; hot: the lit button, 1 minimise .. 3 close, 0 none). A decorated window: a 1-pixel border, the
 title bar DECO_TB high, the buttons at its right (a lit one on its colour, the close glyph white then), the
-title (63 bytes kept, whole characters) in Liberation Sans Bold 13 at (10, 18) cut as mv_text_fit to the buttons less 18; the content: the
+title (63 bytes kept, whole characters) in Malvina Sans Bold 13 at (10, 18) cut as mv_text_fit to the buttons less 18; the content: the
 client's colour, 15 x 15 red at its top left, 10 x 10 blue at its bottom right (clipped fills).
 "DECOGLIDE n": in the next n + 3 latches no window layer above y 0 (VBL moves a window dragged by its title)."""
 import os
@@ -110,7 +110,7 @@ def glide(lines, i, p):
 def main():
     shot, run, fh, fdir = sys.argv[1:5]
     D, icons = frame_h(fh)
-    bold = font(fdir, 'LiberationSans', 'Bold', 13)
+    bold = font(fdir, 'MalvinaSans', 'Bold', 13)
     ref = np.zeros((600, 800, 3), np.int32)
     lines = open(run, encoding='utf-8', errors='replace').read().split('\n')
     nwin = glides = bad = 0

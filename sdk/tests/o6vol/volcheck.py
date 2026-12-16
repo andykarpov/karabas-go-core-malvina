@@ -22,7 +22,7 @@ X0, Y0, Y1 = 680, 30, 200
 def main():
     fdir_frames, run, dh, fdir = sys.argv[1:5]
     D, IC = DK.desk_h(dh)
-    r12 = font(fdir, 'LiberationSans', 'Regular', 12)
+    r12 = font(fdir, 'MalvinaSans', 'Regular', 12)
     shots = [ln.split()[1:] for ln in open(run, encoding='utf-8', errors='replace').read().split('\n') if ln.startswith('VOLSHOT ')]
     if len(shots) < 4:
         print('volcheck: %d VOLSHOT lines' % len(shots))

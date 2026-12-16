@@ -1,10 +1,10 @@
 /* Б1.6 b1chars: CharMap.mvx («Таблица символов», sketch docs/sketches/b16-chars.png) on the fonts' disk in Russian, no
  * charmap.cfg (CM_DUMP: its state after every action, CM_COST: the last drawing's time):
- *  1) the defaults: Liberation Sans 16, all characters, A; the group Кириллица (a click on the list); «Жёлты» pasted
+ *  1) the defaults: Malvina Sans 16, all characters, A; the group Кириллица (a click on the list); «Жёлты» pasted
  *     into the line (Ctrl+V in the field); a click on Ж, Down Down Right x3: й, Enter: «Жёлтый»; back to Ж (ch1, sketch A);
- *  2) the family drop: Liberation Mono (its loupe 16 px x4); Псевдографика; Ctrl+F 256c Enter: ╬; Очистить, ╬ Enter,
+ *  2) the family drop: Malvina Mono (its loupe 16 px x4); Псевдографика; Ctrl+F 256c Enter: ╬; Очистить, ╬ Enter,
  *     Left Enter: «╬╫» (ch2, sketch B);
- *  3) Liberation Sans again, all characters; Ctrl+F 2192 (ch3), Enter: → (ch4, sketch C); Ctrl+F zz: not found, Esc;
+ *  3) Malvina Sans again, all characters; Ctrl+F 2192 (ch3), Enter: → (ch4, sketch C); Ctrl+F zz: not found, Esc;
  *  4) the right button on →: the menu (ch5, sketch D), «Копировать код»: U+2192 in the clipboard; Ctrl+C: →;
  *     Ctrl+Shift+C: the line; in the field Ctrl+A Ctrl+C: its selection; the menu's «как &#…;»;
  *  5) Латиница-1, é clicked, F10 Right: the menu Правка (ch6, sketch E);
@@ -208,12 +208,12 @@ int32_t k_init_task(void *arg)
 	check("  its name in the language: Таблица символов", mvx2_local_name("/disk/Programs/CharMap.mvx", nm, sizeof nm) && !strcmp(nm, "Таблица символов"), 1);
 	check("  the top bar: Таблица символов", !strcmp(__mv_wm_bar_name(), "Таблица символов"), 1);
 	settled();
-	check("  the font: Liberation Sans 16", is("face", "LiberationSans-16.mvf"), 1);
+	check("  the font: Malvina Sans 16", is("face", "MalvinaSans-16.mvf"), 1);
 	check("  35 font files (BadFont-13 .. 16 read when chosen)", num("faces"), 35);
 	check("  all characters: 506", num("n") * 10 + num("group"), 5060);
 	check("  A selected", hex("sel"), 0x41);
 	check("  16 columns, 9 rows of 28 px", num("cols") * 10000 + num("rows") * 100 + num("cell"), 160928);
-	check("  the loupe: Sans 24, x3", is("loupe", "LiberationSans-24.mvf") && num("scale") == 3, 1);
+	check("  the loupe: Sans 24, x3", is("loupe", "MalvinaSans-24.mvf") && num("scale") == 3, 1);
 	check("  the grid has the keys", num("gfocus"), 1);
 	say("cost: the whole grid %ld us, the info %ld us\n", cost("grid"), cost("info"));
 
@@ -239,10 +239,10 @@ int32_t k_init_task(void *arg)
 	check("Up Up Left x3: Ж", hex("sel"), 0x416);
 	shot("ch1", wx, wy, ww, wh);
 
-	/* 2) Bad Font (damaged: out), Liberation Mono, Псевдографика (sketch B) */
+	/* 2) Bad Font (damaged: out), Malvina Mono, Псевдографика (sketch B) */
 	drop_choose(147, 0);
-	check("the family drop: Bad Font: -16, -15, -14, -13 damaged, out; the first family, Mono 16", is("face", "LiberationMono-16.mvf") && num("faces") == 31, 1);
-	check("  its loupe: Mono 16, x4", is("loupe", "LiberationMono-16.mvf") && num("scale") == 4, 1);
+	check("the family drop: Bad Font: -16, -15, -14, -13 damaged, out; the first family, Mono 16", is("face", "MalvinaMono-16.mvf") && num("faces") == 31, 1);
+	check("  its loupe: Mono 16, x4", is("loupe", "MalvinaMono-16.mvf") && num("scale") == 4, 1);
 	check("  Ж kept, Кириллица", hex("sel") == 0x416 && num("group") == 4, 1);
 	group_click(7);
 	check("Псевдографика: 48", num("group") * 1000 + num("n"), 7048);
@@ -260,7 +260,7 @@ int32_t k_init_task(void *arg)
 
 	/* 3) «Перейти» (sketch C) */
 	drop_choose(147, 1);
-	check("Liberation Sans again", is("face", "LiberationSans-16.mvf"), 1);
+	check("Malvina Sans again", is("face", "MalvinaSans-16.mvf"), 1);
 	group_click(0);
 	check("all characters: ╫ kept", hex("sel") == 0x256B && num("group") == 0, 1);
 	keys("224 9 9u 224u 31 31u 30 30u 38 38u 31 31u");              /* Ctrl+F 2192 */
@@ -353,7 +353,7 @@ int32_t k_init_task(void *arg)
 	app = mv_exec(&x);
 	check("started again", win_of("Таблица символов", 658, 474), 1);
 	settled();
-	check("  as it ended: Sans 16, all, ^", is("face", "LiberationSans-16.mvf") && num("group") == 0 && hex("sel") == 0x5E, 1);
+	check("  as it ended: Sans 16, all, ^", is("face", "MalvinaSans-16.mvf") && num("group") == 0 && hex("sel") == 0x5E, 1);
 	say("cost: the font files read at the start: %ld us\n", cost("fonts"));
 	check("  the line «╬╫!»", line_is("╬╫!"), 1);
 	point(wx + ww - 1 - 12, wy + 12, 1);

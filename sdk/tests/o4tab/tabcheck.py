@@ -36,8 +36,8 @@ def main():
     fdir_frames, run, dh, fh, fdir, mdir = sys.argv[1:7]
     D, IC = DK.desk_h(dh)
     FD, ficons = DC.frame_h(fh)
-    r13, b13 = font(fdir, 'LiberationSans', 'Regular', 13), font(fdir, 'LiberationSans', 'Bold', 13)
-    b12, r12 = font(fdir, 'LiberationSans', 'Bold', 12), font(fdir, 'LiberationSans', 'Regular', 12)
+    r13, b13 = font(fdir, 'MalvinaSans', 'Regular', 13), font(fdir, 'MalvinaSans', 'Bold', 13)
+    b12, r12 = font(fdir, 'MalvinaSans', 'Bold', 12), font(fdir, 'MalvinaSans', 'Regular', 12)
     val, wins, shots, own = {}, [], [], {}
     for ln in open(run, encoding='utf-8', errors='replace').read().split('\n'):
         p = ln.split()

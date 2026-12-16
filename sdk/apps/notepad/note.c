@@ -1,6 +1,6 @@
 /* Malvina OS: /disk/Programs/Notepad.mvx, «Блокнот» (Б1.2, the approved sketch docs/sketches/b12-notepad.png).
  * A text in a window: edcore.c's lines, undo and search; notecore.c's rows (word wrap by the window's width), moves and
- * view; drawn here in Liberation Mono 13 or 16. Its own scroll bars (ui's has no changing range), the status line;
+ * view; drawn here in Malvina Mono 13 or 16. Its own scroll bars (ui's has no changing range), the status line;
  * find / replace / go to line: a bar of ui elements at the bottom. Open / Save as: ui's file dialog (OS-API 70); the
  * questions: ui's alerts, in a second ui set (du) that is never built again. The OS clipboard (text/plain).
  * A file: argv[1], MV_EV_OPEN (Files), a dropped path, the recent ones. The settings: /disk/System/Settings/notepad.cfg
@@ -587,7 +587,7 @@ static void menu_set(void)
 static void font_set(void)
 {
 	if (fm) mv_font_close(fm);
-	fm = mv_font_open("Liberation Mono", (uint32_t)fpx, MV_FONT_MONO);
+	fm = mv_font_open("Malvina Mono", (uint32_t)fpx, MV_FONT_MONO);
 	struct mv_font_metrics m = { .size = sizeof m };
 	if (fm) mv_font_metrics(fm, &m);
 	chw = m.max_advance > 0 ? m.max_advance : 8;

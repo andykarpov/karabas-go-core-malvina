@@ -148,7 +148,7 @@ int32_t k_init_task(void *arg)
 	struct mv_stat st = { .size = sizeof st };                      /* run.sh put them in (fixed times: the dialog's frames) */
 	check("/disk/Documents: заметки.txt, long.txt, a folder", !mv_stat("/disk/Documents/заметки.txt", &st) && st.bytes > 800 &&
 	      !mv_stat("/disk/Documents/long.txt", &st) && st.bytes == 49000 && !mv_stat("/disk/Documents/Папка", &st), 1);
-	mv_font_t *mf = mv_font_open("Liberation Mono", 13, MV_FONT_MONO);
+	mv_font_t *mf = mv_font_open("Malvina Mono", 13, MV_FONT_MONO);
 	struct mv_font_metrics m = { .size = sizeof m };
 	if (mf) { mv_font_metrics(mf, &m); cwp = m.max_advance; mv_font_close(mf); }
 
