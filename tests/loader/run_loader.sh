@@ -113,4 +113,24 @@ out=$($EMU --rom "$ROM" --disk "$T/fat.img" --frames 300 --quiet)
 check "broken Boot.mvp: refused" "$out" "loader: Boot.mvp broken"
 check "broken Boot.mvp: the program runs, no boot screen" "$out" "bootpic: no boot screen"
 
+# О15.7: the OS's language (/System/Settings/locale.cfg "lang = ru"): the menu and the boot screen's step in Russian
+# (frames menu_ru, boot_ru); "language = ru" alone (another key) leaves English
+mkpic "$B/bootpic.mvx" "$R/sdk/os/pics/Boot.mvp"
+mmd -i "$T/fat.img" ::System/Settings
+printf 'keymap = us\nlang = ru\n' > "$T/locale.cfg"; mcopy -i "$T/fat.img" "$T/locale.cfg" ::System/Settings/locale.cfg
+out=$($EMU --rom "$ROM" --disk "$T/fat.img" --no-eot --frames 120 --quiet --shot 60:"$T/boot_ru.png")
+check "ru: boot screen shown" "$out" "loader: boot screen"
+same boot_ru
+printf '5 key down 41\n6 key up 41\n' > "$T/esc.script"
+out=$($EMU --rom "$ROM" --disk "$T/fat.img" --no-eot --frames 120 --quiet --script "$T/esc.script" --final-shot "$T/menu_ru.png")
+check "ru: Esc: menu" "$out" "loader: programs"
+same menu_ru
+printf 'language = ru\n' > "$T/locale.cfg"; mcopy -o -i "$T/fat.img" "$T/locale.cfg" ::System/Settings/locale.cfg
+out=$($EMU --rom "$ROM" --disk "$T/fat.img" --no-eot --frames 120 --quiet --script "$T/esc.script" --final-shot "$T/menu_en.png")
+python3 -c "
+import sys; from PIL import Image, ImageChops
+a, b = Image.open(sys.argv[1]).convert('RGB'), Image.open(sys.argv[2]).convert('RGB')
+sys.exit(0 if ImageChops.difference(a, b).getbbox() else 1)" "$T/menu_en.png" "$T/menu_ru.png" \
+	&& echo "ok   'language = ru': not Russian" || { echo "FAIL 'language = ru' read as lang"; fail=1; }
+
 [ $fail = 0 ] && echo "loader OK" || exit 1

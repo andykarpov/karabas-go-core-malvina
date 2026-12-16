@@ -23,6 +23,7 @@ extern int32_t __mv_wm_pointer[2];
 extern int __mv_wm_no_cursor;
 extern uint32_t __mv_wm_font_us, __mv_wm_desk_us, __mv_wm_bake_us, __mv_wm_menu_us, __mv_wm_hover_us, __mv_wm_switch_us;
 extern hw_win_t __mv_wm_hw[8];
+extern int __mv_wm_hw_pop;   /* О15.2: layer 0 is a menu / tooltip / Alt+Tab */
 extern int32_t __mv_wm_clock_delta;
 static int bad;
 static void say(const char *f, ...)
@@ -195,7 +196,7 @@ static void hex_of(const char *s, char *out)
 	if (!k) { out[0] = '-'; out[1] = 0; }
 }
 static void keys(const char *s) { emu("EMU KEYS %s\n", s); quiet(60); }
-static int menu_on(void) { return (__mv_wm_hw[0].ctrl & 1) && (__mv_wm_hw[0].ctrl & WIN_SHADOW); }
+static int menu_on(void) { return (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw_pop; }
 static int find_menu(struct cli *c, int from, uint32_t id, int ms)
 {
 	for (int t = 0;; t++) {
@@ -224,7 +225,7 @@ static void click_title(int k) { int32_t w; int32_t x = title_x(k, &w); click(x 
 static int32_t row_y(int mid) { return __mv_wm_hw[0].y + mid; }   /* a row's middle: its offset in the menu */
 static int32_t row_x(void) { return __mv_wm_hw[0].x + 60; }
 
-static int sw_on_(int w) { return (__mv_wm_hw[0].ctrl & 1) && (__mv_wm_hw[0].ctrl & WIN_SHADOW) && __mv_wm_hw[0].y == 245 && __mv_wm_hw[0].w == w; }
+static int sw_on_(int w) { return (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw_pop && __mv_wm_hw[0].y == 245 && __mv_wm_hw[0].w == w; }
 
 int32_t k_init_task(void *arg)
 {
@@ -266,7 +267,9 @@ int32_t k_init_task(void *arg)
 	say("EMU SHOTS 1 t1\n");
 	quiet(100);
 	keys("226u");
-	check("  Alt released: B's program focused, the switcher gone", find(&B, b0, MV_EV_FOCUS_IN, 300) >= 0 && !(__mv_wm_hw[0].ctrl & WIN_SHADOW), 1);
+	int fo = find(&B, b0, MV_EV_FOCUS_IN, 300) >= 0;
+	quiet(20);                              /* О15.2: the registers after the focus event (by the flag, not the shadow) */
+	check("  Alt released: B's program focused, the switcher gone", fo && !__mv_wm_hw_pop, 1);
 
 	/* by the last focus: B, C, A now */
 	int a0 = A.n;
@@ -278,7 +281,7 @@ int32_t k_init_task(void *arg)
 	a0 = A.n; b0 = B.n;
 	keys("226 43 43u 41 41u 226u");
 	quiet(60);
-	check("Alt+Tab, Esc: nothing", count(&A, a0, MV_EV_FOCUS_IN) + count(&B, b0, MV_EV_FOCUS_IN) == 0 && !(__mv_wm_hw[0].ctrl & WIN_SHADOW), 1);
+	check("Alt+Tab, Esc: nothing", count(&A, a0, MV_EV_FOCUS_IN) + count(&B, b0, MV_EV_FOCUS_IN) == 0 && !__mv_wm_hw_pop, 1);
 
 	a0 = A.n;
 	keys("226 43 43u 43 43u 225 43 43u 225u 226u");
@@ -293,7 +296,7 @@ int32_t k_init_task(void *arg)
 		keys("226 43 43u");
 		point(o.x + 100, o.y + 100, 0);
 		point(o.x + 100, o.y + 100, 1);
-		check("Alt+Tab, then a press: the switcher gone", !(__mv_wm_hw[0].ctrl & WIN_SHADOW), 1);
+		check("Alt+Tab, then a press: the switcher gone", !__mv_wm_hw_pop, 1);
 		point(o.x + 120, o.y + 110, 1);
 		point(o.x + 120, o.y + 110, 0);
 		keys("226u");
@@ -311,7 +314,7 @@ int32_t k_init_task(void *arg)
 	/* an open menu: shut by Alt+Tab */
 	cmd(&A, C_RAISE, 0, 0);
 	click_title(1);
-	check("A's menu open", (__mv_wm_hw[0].ctrl & WIN_SHADOW) && __mv_wm_hw[0].y == 23, 1);
+	check("A's menu open", __mv_wm_hw_pop && __mv_wm_hw[0].y == 23, 1);
 	keys("226 43 43u");
 	check("  Alt+Tab: the menu shut, the switcher shown", sw_on_(320), 1);
 	keys("41 41u 226u");

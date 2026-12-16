@@ -846,7 +846,7 @@ static void dialog(int save)
 	struct mv_ui_file f = { sizeof f, save ? MV_UI_FILE_SAVE : 0, 0, 0, types };
 	char p[NPATH + 16];
 	if (save) {
-		snprintf(p, sizeof p, "%s", path[0] ? path : T(77, "Untitled.png"));
+		snprintf(p, sizeof p, "%s", path[0] ? path : "Untitled.png"   /* О15.5 */);
 		if (ext_is(p, "jpg") || ext_is(p, "jpeg")) { char *d = strrchr(p, '.'); strcpy(d, ".png"); }
 		f.path = p;
 	} else if (path[0]) f.path = path;

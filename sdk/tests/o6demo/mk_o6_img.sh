@@ -4,10 +4,11 @@
 # and Рисовалка pinned; Часы not, to pin by the menu) + /System/Apps.mvx ("Все программы…"). Checked once on the emulator (boots, the terminal opens).
 # О6.2: + /Programs/Files.mvx (pinned first) and files to try it on (Documents: a text, a Lua and a sh script, a folder
 # with a folder, a 1 MB file for «Копирование»).
-# О7.3: + /Programs/View.mvx («Просмотр», Files opens pictures with it) and Documents/Картинки (a screen 1024 x 640 as
+# О7.3: + /Programs/View.mvx («Просмотр», Files opens pictures with it) and Documents/Pictures (a screen 1024 x 640 as
 # PNG, JPEG and BMP).
-# О7.4: + /Programs/Play.mvx («Проигрыватель», Files opens WAV / MOD / MIDI with it) and Documents/Звуки
-# (tests/o6demo/mkdemosnd.py: WAVs, MODs of 4 and 8 channels, a MIDI waltz).
+# О7.4: + /Programs/Play.mvx («Проигрыватель», Files opens WAV / MOD / MIDI with it) and Documents/Sounds
+# (tests/o6demo/mkdemosnd.py: WAVs, a MIDI waltz; О15.9: + tests/o6demo/media: two MODs, an MP3, radio.m3u).
+# О15.5: the content (names, texts) in English in any locale.
 # О8: + /System/Boot.mvp (the boot screen) and /System/Wallpaper.mvp.
 # О9.7: + /System/Bin/mc.mvx and edit.mvx (Malvina Commander from the shell, its F4 editor) and /Programs/Commander.mvx
 # (the terminal running mc, icon o97-commander.png A; pinned after Terminal).
@@ -24,7 +25,7 @@
 # Н1.6: /Programs/IRC.mvx «Чат IRC».
 # Н3.4: /Programs/Audius.mvx «Audius» (music by ZiFi32; not pinned).
 # О10.5: /System/Bin/basic.mvx (Files, mc, the Terminal run .bas with it) and /Documents/BASIC: the approved sketches
-# (docs/sketches/o10-basic: guess, words, counter, spiral, money + расходы.csv, draw) - not /Programs/BASIC: a
+# (docs/sketches/o10-basic: guess, words, counter, spiral, money + expenses.csv, draw) - not /Programs/BASIC: a
 # directory there is a submenu of the sign's «Программы», of .mvx only.
 # О11.5: /Documents/Lua: the sketches docs/sketches/o11-lua (counter, snake); the library script is in the kernel's pack.
 # -> build/o6board/
@@ -63,8 +64,8 @@ mcopy -i "$img" "$B/sdk/o4/cards.deck" ::System/Games/cards.deck
 mcopy -i "$img" "$B/sdk/o4/fifteen.mvx" ::Programs/Games/Fifteen.mvx           # Б1.8 «Пятнашки»
 mcopy -i "$img" "$B/sdk/o4/notepad.mvx" ::Programs/Notepad.mvx     # Б1.2 «Блокнот»
 mmd -i "$img" ::Documents 2>/dev/null || true
-printf 'Блокнот Malvina.\nПеренос строк, поиск и замена (Ctrl+H), отмена (Ctrl+Z).\n' > "$img.txt"
-mcopy -o -i "$img" "$img.txt" "::Documents/заметки.txt"
+printf 'Malvina Notepad.\nWord wrap, find and replace (Ctrl+H), undo (Ctrl+Z).\n' > "$img.txt"   # О15.5: the content in English
+mcopy -o -i "$img" "$img.txt" "::Documents/notes.txt"
 rm -f -- "$img.txt"
 mcopy -i "$img" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" ::System/Bin/  # О9.7 mc and its editor, for the shell too
 mcopy -i "$img" "$SDK/os/locale/keymaps/UA.kmap" ::System/Keymaps/   # О6.3 (RU: in o5term's disk)
@@ -74,30 +75,31 @@ mmd -i "$img" ::System/Certs
 mcopy -i "$img" "$B/o6board/roots.ta" ::System/Certs/roots.ta   # Н1.3: the roots of lib tls
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
-mkdir -p "$T/d/Documents/Папка/Внутри"
-printf 'Это текстовый файл Malvina OS.\nОткрой меня двойным щелчком: cat в Терминале.\n' > "$T/d/Documents/readme.txt"
-printf 'print("Привет из Lua!")\nfor i = 1, 3 do print(i) end\n' > "$T/d/Documents/hello.lua"
-printf 'echo "Привет из sh"\nls\n' > "$T/d/Documents/demo.sh"
-printf 'один\n' > "$T/d/Documents/Папка/один.txt"
-printf 'два\n' > "$T/d/Documents/Папка/Внутри/два.txt"
+mkdir -p "$T/d/Documents/Folder/Inside"
+printf 'This is a text file of Malvina OS.\nDouble-click it to open it in Notepad.\n' > "$T/d/Documents/readme.txt"
+printf 'print("Hello from Lua!")\nfor i = 1, 3 do print(i) end\n' > "$T/d/Documents/hello.lua"
+printf 'echo "Hello from sh"\nls\n' > "$T/d/Documents/demo.sh"
+printf 'one\n' > "$T/d/Documents/Folder/one.txt"
+printf 'two\n' > "$T/d/Documents/Folder/Inside/two.txt"
 head -c 1048576 /dev/zero | tr '\0' 'M' > "$T/d/Documents/big.bin"
-mkdir -p "$T/d/Documents/Картинки"
-python3 - "$SDK/../docs/sketches/o7-media.png" "$T/d/Documents/Картинки" <<'PY'
+mkdir -p "$T/d/Documents/Pictures"
+python3 - "$SDK/../docs/sketches/o7-media.png" "$T/d/Documents/Pictures" <<'PY'
 import sys
 from PIL import Image
 im = Image.open(sys.argv[1]).convert('RGB').crop((0, 40, 1024, 680))
-im.save(sys.argv[2] + '/экран.png', optimize=True)
-im.save(sys.argv[2] + '/экран.jpg', quality=85)
-im.save(sys.argv[2] + '/экран.bmp')
+im.save(sys.argv[2] + '/screen.png', optimize=True)
+im.save(sys.argv[2] + '/screen.jpg', quality=85)
+im.save(sys.argv[2] + '/screen.bmp')
 PY
-python3 "$SDK/tests/o6demo/mkdemosnd.py" "$T/d/Documents/Звуки" "$SDK/tests/o7mod/mkmod.py"
+python3 "$SDK/tests/o6demo/mkdemosnd.py" "$T/d/Documents/Sounds" "$SDK/tests/o7mod/mkmod.py"
+cp "$SDK/tests/o6demo/media/crushing-enemies.mod" "$SDK/tests/o6demo/media/never-give-up.mod" "$SDK/tests/o6demo/media/chopin-mazurka.mp3" "$SDK/tests/o6demo/media/radio.m3u" "$T/d/Documents/Sounds/"   # О15.9: real music (media/README.md)
 mcopy -s -i "$img" "$T/d/Documents" ::
 mtype -i "$img" ::lua.mvx > "$T/lua.mvx"                  # Files opens .lua with /disk/System/Bin/lua.mvx
 mcopy -i "$img" "$T/lua.mvx" ::System/Bin/lua.mvx
 mcopy -i "$img" "$B/o10basic/basic.mvx" ::System/Bin/basic.mvx   # О10.5
 mmd -i "$img" ::Documents/BASIC
 for p in guess words counter spiral money draw; do mcopy -i "$img" "$SDK/../docs/sketches/o10-basic/$p.bas" ::Documents/BASIC/; done
-mcopy -i "$img" "$SDK/tests/o10ui/расходы.csv" ::Documents/BASIC/
+mcopy -i "$img" "$SDK/tests/o10ui/expenses.csv" ::Documents/BASIC/
 mmd -i "$img" ::Documents/Lua                               # О11.5: the approved sketches (windows from Lua)
 for p in counter snake; do mcopy -i "$img" "$SDK/../docs/sketches/o11-lua/$p.lua" ::Documents/Lua/; done
 printf '# the programs pinned in the Dock, in order (wm writes it)\npin = /disk/Programs/Files.mvx\npin = /disk/Programs/Terminal.mvx\npin = /disk/Programs/Commander.mvx\npin = /disk/Programs/Notepad.mvx\npin = /disk/Programs/Paint.mvx\npin = /disk/Programs/Monitor.mvx\npin = /disk/Programs/Settings.mvx\n' > "$T/dock.cfg"

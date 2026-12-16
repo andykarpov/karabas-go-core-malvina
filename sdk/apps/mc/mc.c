@@ -501,7 +501,9 @@ static void run_argv(const char *const *argv, const char *dir, const char *echo)
 	mv_tid_t t = mv_exec(&x);
 	if (t < 0) {
 		char b[300];
-		snprintf(b, sizeof b, "%s: %s\n", argv[0], t == MV_ENOENT ? T(23, "not found") : T(24, "cannot run"));
+		snprintf(b, sizeof b, "%s: %s\n", argv[0], t == MV_ENOENT ? T(23, "not found") : t == MV_ENOMEM ? T(206, "not enough memory")
+		         : t == MV_ELIBBAD ? T(207, "a library it needs is missing") : t == MV_ENOEXEC ? T(208, "not a program, or a damaged one")
+		         : T(24, "cannot run"));   /* О15.3 */
 		outs(b);
 	} else {
 		for (;;) {
@@ -544,6 +546,7 @@ static void run_line(void)
 	argv[0] = SH;
 	run_argv(argv, pan[act].path, s);
 }
+static void err_show(const char *what, const char *name, int32_t r, const char *more);
 static void open_ent(void)
 {
 	struct panel *p = &pan[act];
@@ -562,7 +565,8 @@ static void open_ent(void)
 	if (k < 0) return;
 	const char *a[] = { prog_at(k)->path, path, 0 };
 	struct mv_exec ex = { sizeof ex, a[0], a, 0, p->path, { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
-	mv_exec(&ex);
+	int32_t r = mv_exec(&ex);
+	if (r < 0) err_show(T(209, "Cannot start"), prog_at(k)->name, r, 0);   /* О15.3: it was silent */
 }
 static void edit_ent(void)              /* F4: the console editor (О9.6) on the terminal's main screen */
 {
@@ -651,7 +655,9 @@ static void err_show(const char *what, const char *name, int32_t r, const char *
 	const char *why = r == MV_ENOSPC ? T(100, "no room") : r == MV_EACCES || r == MV_EPERM ? T(101, "no access")
 	                : r == MV_ENOMEDIUM ? T(102, "the card is out") : r == MV_ENOTEMPTY ? T(103, "the folder is not empty")
 	                : r == MV_ENOENT ? T(104, "no such file or folder") : r == MV_EEXIST ? T(105, "the name is taken")
-	                : r == CP_EINTO ? T(106, "into itself") : r == MV_EINVAL ? T(107, "not a name") : T(108, "an error");
+	                : r == CP_EINTO ? T(106, "into itself") : r == MV_EINVAL ? T(107, "not a name")
+	                : r == MV_ENOMEM ? T(206, "not enough memory") : r == MV_ELIBBAD ? T(207, "a library it needs is missing")
+	                : r == MV_ENOEXEC ? T(208, "not a program, or a damaged one") : T(108, "an error");
 	char b[FPATH + 64];
 	dlg_init(&G, T(94, "Error"), 46);
 	snprintf(b, sizeof b, "%s «%s»:", what, name);

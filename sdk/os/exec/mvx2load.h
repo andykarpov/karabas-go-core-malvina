@@ -36,7 +36,7 @@ struct mvx2_loaded {
 
 #define MVX2_EFORMAT  -8                /* = MV_ENOEXEC: not MVX2, or a count / offset outside the file */
 #define MVX2_ENOLIB   -84               /* = MV_ELIBBAD: a required library is not loaded, too few slots, an empty slot */
-#define MVX2_ENOMEM   -2                /* = MV_ENOMEM */
+#define MVX2_ENOMEM   -12               /* = MV_ENOMEM (О15.3: was -2 = MV_ENOENT, so no memory said "not found") */
 
 /* the libraries a file needs: calls need(id, slots, ctx) for each; 0, MVX2_EFORMAT, or the first
  * nonzero result of need (the caller loads / references them before mvx2_load) */

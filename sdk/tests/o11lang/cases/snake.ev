@@ -1,4 +1,4 @@
-# три шага направо, вниз, ещё два шага; F2-«Заново» из меню, шаг; «Выход»
+# three steps right, down, two more steps; F2 «New» from the menu, a step; «Quit»
 idle 360
 key 1 1 0 DOWN
 idle 240

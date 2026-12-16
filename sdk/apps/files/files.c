@@ -543,6 +543,18 @@ static int32_t run(const char *const *av, const char *path)
 	struct mv_exec x = { sizeof x, path, av, 0, cur, { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 	return mv_exec(&x);
 }
+/* О15.3: why a program does not start, from mv_exec's code */
+static void say_nostart(const char *name, int32_t r)
+{
+	char what[FPATH + 128];
+	const char *why = r == MV_ENOMEM ? T(137, "not enough memory. Close a program and try again.")
+		: r == MV_ELIBBAD ? T(138, "a library it needs is missing or too old.")
+		: r == MV_ENOEXEC ? T(139, "the program is damaged or stopped while loading.")
+		: r == MV_ENOENT ? T(140, "the file is not found.") : 0;
+	if (why) snprintf(what, sizeof what, T(141, "\"%s\" does not start: %s"), name, why);
+	else snprintf(what, sizeof what, T(142, "\"%s\" does not start (error %d)."), name, (int)r);
+	say_ok(T(0, "Files"), what);
+}
 static int32_t head(const char *p, uint8_t *b, uint32_t n)   /* the first n bytes: how many, MV_E* */
 {
 	int32_t fd = mv_open(p, MV_O_RDONLY, 0), r = fd < 0 ? fd : mv_read(fd, b, n);
@@ -574,7 +586,7 @@ static void open_with(int k, const char *p, const char *name)   /* OS-API 61 р:
 	int32_t r;
 	if (!strcmp(v, "open")) r = mv_app_open(g->path, p);
 	else { const char *av[] = { g->path, !strcmp(v, "show") ? "--show" : "--run", p, 0 }; r = run(av, g->path); }
-	if (r < 0) { snprintf(what, sizeof what, T(59, "\"%s\" does not start."), g->name); say_ok(T(0, "Files"), what); }
+	if (r < 0) say_nostart(g->name, r);
 }
 static void open_file(const char *p, int kind, const char *name)
 {
@@ -586,7 +598,10 @@ static void open_file(const char *p, int kind, const char *name)
 	if (kind == K_PROG) {
 		const char *av[] = { p, 0 };
 		uint8_t m[4];                   /* the magic first: mv_exec of a big file that is not MVX2 reads it all (~3 s for 2 MB) */
-		if (head(p, m, 4) != 4 || ((uint32_t)m[0] << 24 | (uint32_t)m[1] << 16 | (uint32_t)m[2] << 8 | m[3]) != MVX2_MAGIC || run(av, p) < 0) { snprintf(what, sizeof what, T(60, "\"%s\" does not start: it is not a Malvina program."), name); say_ok(T(0, "Files"), what); }
+		int32_t r = head(p, m, 4);
+		if (r < 0 && r != MV_EIO) { say_nostart(name, r); return; }   /* О15.3: no memory / descriptors is not "not a program" */
+		if (r != 4 || ((uint32_t)m[0] << 24 | (uint32_t)m[1] << 16 | (uint32_t)m[2] << 8 | m[3]) != MVX2_MAGIC) { snprintf(what, sizeof what, T(60, "\"%s\" does not start: it is not a Malvina program."), name); say_ok(T(0, "Files"), what); return; }
+		if ((r = run(av, p)) < 0) say_nostart(name, r);
 		return;
 	}
 	if (kind == K_IMG) { say_ok(T(0, "Files"), T(61, "Pictures cannot be opened yet.")); return; }
@@ -812,8 +827,8 @@ static const char *new_name(void)       /* "Новая папка", "Новая 
 {
 	static char n[40];
 	char p[FPATH];
-	snprintf(n, sizeof n, "%s", T(12, "New folder"));
-	for (int k = 2; join(p, cur, n) && exists(p) && k < 1000; k++) snprintf(n, sizeof n, T(89, "New folder %d"), k);
+	snprintf(n, sizeof n, "New folder");    /* О15.5: names on the disk in English in any locale */
+	for (int k = 2; join(p, cur, n) && exists(p) && k < 1000; k++) snprintf(n, sizeof n, "New folder %d", k);
 	return n;
 }
 

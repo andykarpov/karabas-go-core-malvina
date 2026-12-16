@@ -16,7 +16,8 @@
 #include "../kernel/kernel.h"
 #include "look.h"
 
-#define EMAX 64                         /* elements in one set */
+#define EMAX 256                        /* elements in one set (О15: was 64 in place; Settings with Network had more) */
+#define ECAP0 16                        /* the array's first size: it doubles as elements come (an alert: 16) */
 #define AMAX 4                          /* alerts open at once */
 #define FPATH_UI 256                    /* the file dialog's paths */
 #define ROW 20                          /* a list's row */
@@ -85,7 +86,8 @@ struct mv_ui {
 	mv_win_t *win;
 	mv_surface_t *s;
 	int32_t bw, bh, ww, wh;         /* the window's first size, its size now */
-	struct el e[EMAX];
+	struct el *e;                   /* cap of them, n used (О15: grown by mv_ui_add, was 64 in the set: ~9.6 KB each) */
+	int32_t cap;
 	int32_t n;
 	int32_t focus, hover, press;    /* indices, -1 none */
 	int32_t drop;                   /* a drop-down open by mv_menu_popup: its index, -1 none */
@@ -910,6 +912,7 @@ void mv_ui_free(mv_ui_t *u)
 	sfree(u->fd_path); sfree(u->fd_last);
 	if (u->tip) mv_win_close(u->tip);
 	for (int i = 0; i < u->n; i++) el_free(&u->e[i]);
+	if (u->e) mv_free(u->e);
 	if (u->marks) mv_surface_free(u->marks);
 	if (u->scr) mv_surface_free(u->scr);
 	if (u->r13) mv_font_close(u->r13);
@@ -930,6 +933,13 @@ int32_t mv_ui_add(mv_ui_t *u, const struct mv_ui_item *it)
 	if (it->kind == MV_UI_SLIDER && min >= it->max) return MV_EINVAL;
 	if (it->page && (it->tabs < 1 || it->tabs > u->n || u->e[it->tabs - 1].kind != MV_UI_TABS)) return MV_EINVAL;
 	if (u->n >= EMAX) return MV_ENOMEM;
+	if (u->n >= u->cap) {           /* О15: no pointer to an element is kept across an add: moved freely */
+		int32_t nc = u->cap ? u->cap * 2 : ECAP0;
+		struct el *ne = zalloc((uint32_t)nc * sizeof *ne);
+		if (!ne) return MV_ENOMEM;
+		if (u->e) { memcpy(ne, u->e, (uint32_t)u->n * sizeof *ne); mv_free(u->e); }
+		u->e = ne; u->cap = nc;
+	}
 	struct el *e = &u->e[u->n];
 	memset(e, 0, sizeof *e);
 	e->kind = it->kind; e->flags = it->flags;

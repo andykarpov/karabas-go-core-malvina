@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""О7.4: the demo image's sounds for «Проигрыватель» (Documents/Звуки), generated (nothing taken from elsewhere).
+"""О7.4: the demo image's sounds for «Проигрыватель» (Documents/Sounds; О15.9: the MODs, the MP3 and radio.m3u from media/), generated (nothing taken from elsewhere).
 
   mkdemosnd.py <out dir> <mkmod.py>
 
-колокольчики.wav: 22050 Hz stereo 16 bit, 10 s, bell-like arpeggios (sines with a decay), left and right apart;
-шум.wav: 8 kHz mono 8 bit, 4 s, waves of noise; модуль4.mod / модуль8.mod: tests/o7mod/mkmod.py (4 channels seed 1,
-8 channels seed 2: the 16 kHz path); вальс.mid: SMF 1, a small waltz in C (melody, bass, chords, drums), 32 bars."""
+bells.wav: 22050 Hz stereo 16 bit, 10 s, bell-like arpeggios (sines with a decay), left and right apart;
+noise.wav: 8 kHz mono 8 bit, 4 s, waves of noise; waltz.mid: SMF 1, a small waltz in C (melody, bass, chords, drums), 32 bars."""
 import math
 import os
 import random
@@ -107,11 +106,10 @@ def waltz():
 def main():
     d, mkmod = sys.argv[1], sys.argv[2]
     os.makedirs(d, exist_ok=True)
-    wav(os.path.join(d, 'колокольчики.wav'), 22050, 2, 16, bells())
-    wav(os.path.join(d, 'шум.wav'), 8000, 1, 8, noise())
-    subprocess.check_call([sys.executable, mkmod, os.path.join(d, 'модуль4.mod'), '4', '1'])
-    subprocess.check_call([sys.executable, mkmod, os.path.join(d, 'модуль8.mod'), '8', '2'])
-    open(os.path.join(d, 'вальс.mid'), 'wb').write(waltz())
+    wav(os.path.join(d, 'bells.wav'), 22050, 2, 16, bells())
+    wav(os.path.join(d, 'noise.wav'), 8000, 1, 8, noise())
+    # О15.9: no generated MODs (test vectors, no music): tests/o6demo/media has real ones
+    open(os.path.join(d, 'waltz.mid'), 'wb').write(waltz())
 
 
 if __name__ == '__main__':

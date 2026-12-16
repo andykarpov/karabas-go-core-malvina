@@ -24,6 +24,7 @@ extern int __mv_wm_no_cursor;
 extern uint32_t __mv_wm_menu_us, __mv_wm_hover_us;
 extern int32_t __mv_wm_menu_top;
 extern hw_win_t __mv_wm_hw[8];
+extern int __mv_wm_hw_pop;   /* О15.2: layer 0 is a menu / tooltip / Alt+Tab */
 extern int32_t __mv_wm_clock_delta;
 static int bad;
 static void say(const char *f, ...)
@@ -51,7 +52,10 @@ static void point(int x, int y, int buttons)
 static void wheel(int d) { say("EMU MOUSE 0 0 0 %d\n", d); quiet(80); }
 static void keys(const char *s) { say("EMU KEYS %s\n", s); quiet(60); }
 static void click(int x, int y) { point(x, y, 1); point(x, y, 0); quiet(60); }
-static int menu_on(void) { return (__mv_wm_hw[0].ctrl & 1) && (__mv_wm_hw[0].ctrl & WIN_SHADOW); }
+static int menu_on(void)                /* О15.2: by __mv_wm_hw_pop (windows have shadows too) */
+{
+	return (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw_pop;
+}
 
 /* the icons: 16 x 16 ARGB4444 by a formula menucheck6.py knows too: icon q (1..) */
 static uint16_t icons[40][256];

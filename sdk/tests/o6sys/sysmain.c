@@ -26,6 +26,7 @@ extern uint32_t __mv_wm_sys_us;
 extern int32_t __mv_wm_sys_started, __mv_wm_sys_reads;
 extern mv_tid_t __mv_wm_sys_last;
 extern hw_win_t __mv_wm_hw[8];
+extern int __mv_wm_hw_pop;   /* О15.2: layer 0 is a menu / tooltip / Alt+Tab */
 extern int32_t __mv_wm_clock_delta;
 static int bad;
 static void say(const char *f, ...)
@@ -52,7 +53,7 @@ static void point(int x, int y, int buttons)
 }
 static void click(int x, int y) { point(x, y, 1); point(x, y, 0); quiet(60); }
 static void keys(const char *s) { say("EMU KEYS %s\n", s); quiet(60); }
-static int menu_on(void) { return (__mv_wm_hw[0].ctrl & 1) && (__mv_wm_hw[0].ctrl & WIN_SHADOW); }
+static int menu_on(void) { return (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw_pop; }
 static int32_t row(int mid) { return 23 + mid; }   /* a row's middle in the menu at the sign (under the bar) */
 static int window_at(int x, int y)
 {

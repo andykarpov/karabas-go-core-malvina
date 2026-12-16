@@ -441,7 +441,7 @@ int32_t k_init_task(void *arg)
 	keys("42 42u");                         /* Backspace: /disk */
 	keys("224 225 17 17u 225u 224u");       /* Ctrl+Shift+N */
 	check("Ctrl+Shift+N: the dialog «Новая папка»", dlg_wait(1), 1);
-	dlg_shot("d1", 1, "Новая папка", (int)strlen("Новая папка"), 0);
+	dlg_shot("d1", 1, "New folder", (int)strlen("New folder"), 0);   /* О15.5: the name in English */
 	typed("225 23 23u 225u 8 8u 22 22u 23 23u"); keys("40 40u");   /* "Test", Enter */
 	check("  \"Test\", Enter: made, the dialog gone", dlg_wait(0) && there("/disk/Test"), 1);
 	keys("224 225 17 17u 225u 224u");
@@ -522,7 +522,7 @@ int32_t k_init_task(void *arg)
 	put_file("/disk/Box/in.txt", "inside");
 	keys("76 76u");                         /* Box selected (renamed): to the trash */
 	check("  Delete: the folder in the trash with its file", there("/disk/.Trash/Box/in.txt") && !there("/disk/Box"), 1);
-	keys("224 225 17 17u 225u 224u");       /* a new "Новая папка", deleted: the trash has a Box already -> "Box (2)" */
+	keys("224 225 17 17u 225u 224u");       /* a new "New folder", deleted: the trash has a Box already -> "Box (2)" */
 	dlg_wait(1);
 	typed("225 5 5u 225u 18 18u 27 27u"); keys("40 40u");
 	dlg_wait(0);

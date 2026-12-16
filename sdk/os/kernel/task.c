@@ -612,12 +612,16 @@ static int32_t c_meminfo(uint32_t *a, struct k_task *c)
 	return 0;
 }
 
+/* О15.6: the release build, written into AUTORUN.MVX by sdk/tools/mkrelease.sh (it finds the tag 'MVRB' + 0) */
+#define K_VERSION 0x0002              /* the OS version 0.2 (mv_os_info.version, the log's first line) */
+static const volatile uint32_t rel_tag[2] = { 0x4D565242u, 0 };
 static int32_t c_osinfo(uint32_t *a, struct k_task *c)
 {
 	(void)c;
 	struct mv_os_info oi = { 0 };
 	oi.size = sizeof oi;
-	oi.version = 0x0001;            /* 0.1: О1 */
+	oi.version = K_VERSION;         /* 0.2: О15 (PLAN О15: each GitHub release 0.N + 1) */
+	oi.release = rel_tag[1];
 	oi.cpu_hz = 25000000;           /* the TG68K clock (Ф2.3 PLL: cpu 25 MHz); OS-API 75 */
 	const char *n = "Malvina OS";
 	for (int i = 0; n[i]; i++) oi.name[i] = n[i];
@@ -687,7 +691,7 @@ void k_main(void)
 	p->time_lo_last = SYS_US;
 	k_mem_init(((uint32_t)__bss_end + 15) & ~15u, 0x400000);
 	k_obj_init();
-	kprintf("Malvina OS kernel 0.1: %d tasks, heap %d KB\n", K_TASKS, (0x400000 - (uint32_t)__bss_end) / 1024);
+	kprintf("Malvina OS kernel %d.%d: %d tasks, heap %d KB\n", K_VERSION >> 8, K_VERSION & 255, K_TASKS, (0x400000 - (uint32_t)__bss_end) / 1024);
 	mv_tid_t init = spawn(k_init_task, 0, 0, MV_PRI_NORMAL, "init", 0, 0);
 	if (init > 0) k_find(init)->flags |= K_TF_SYSTEM;    /* correction 72: the system's (starts fs, wm, snd), not killed */
 	SYS_IRQ_STAT = 0x3F;

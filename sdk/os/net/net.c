@@ -167,6 +167,7 @@ static struct {
 	uint32_t free;                  /* FREE of the firmware, as read last */
 	uint32_t n;                     /* the piece in flight */
 	uint64_t next_state, vis_until, next_vis;
+	int vis_read;                           /* О15.8: the program read P.vis since the module's last answer */
 	struct mv_net_play st;          /* mv_net_play_state */
 	uint8_t vis[20];
 	char meta[2][57];
@@ -1426,7 +1427,9 @@ static void z_progress(void)
 			uint8_t v[20];
 			z_regs(0x10, v, sizeof v);
 			mv_forbid();
-			for (uint32_t i = 0; i < sizeof v; i++) P.vis[i] = v[i];
+			for (uint32_t i = 0; i < sizeof v; i++)   /* О15.8: the peaks since the program's last read (it may read every 40-100 ms) */
+				P.vis[i] = P.vis_read || i >= 18 || v[i] > P.vis[i] ? v[i] : P.vis[i];   /* 16 bands, L, R; flags, seq as they are */
+			P.vis_read = 0;
 			mv_permit();
 		}
 		break;
@@ -2197,6 +2200,7 @@ mv_err_t mv_net_play_vis(int32_t fd, uint8_t *lv)
 	mv_forbid();
 	if (!play_of(fd)) { mv_permit(); return MV_EBADF; }
 	for (uint32_t i = 0; i < sizeof P.vis; i++) lv[i] = P.vis[i];
+	P.vis_read = 1;
 	uint64_t now = mv_time_us();
 	int idle = now >= P.vis_until;
 	P.vis_until = now + 1000000;            /* polled while asked: the firmware's analysis runs 1 s after the last */

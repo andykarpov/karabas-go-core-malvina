@@ -2,12 +2,12 @@
  * The programs are the approved sketches (docs/sketches/o10-basic), with their drawing since О10.4:
  *  sound.bas:   (first: its sounds the first in the emulator's --wav) BEEP waits, PLAY a WAV, a MIDI, a MOD, PLAY STOP
  *               (tests/o10ui/sndcheck.py reads the sound and the MIDI bytes);
- *  counter.bas: its window, the top bar's name «Счётчик» (u0), a name typed, «Нажми» three times, a row chosen (u1),
+ *  counter.bas: its window, the top bar's name «Counter» (u0), a name typed, «Press» three times, a row chosen (u1),
  *               Enter on it: the message (u2), the close button: the program ends, its name gone;
- *  spiral.bas:  «Пуск»: the timer (WAIT EVENT e, 40) runs the progress bar to its end (u3); another program's name;
+ *  spiral.bas:  «Start»: the timer (WAIT EVENT e, 40) runs the progress bar to its end (u3); another program's name;
  *               Ctrl+C while it waits for events: stopped, no error box, its window gone;
  *  money.bas:   started with a file (5 rows), an item added, the window's menu in the top bar (u4), its close: the
- *               question (u5), Esc: it stays, the tab «Итоги»: the chart (u8), «Не сохранять»: it ends; again: Ctrl+C
+ *               question (u5), Esc: it stays, the tab «Totals»: the chart (u8), «Don't save»: it ends; again: Ctrl+C
  *               while the question waits;
  *               with a broken file: the error box over the window (u6), «Закрыть»: the program ends with 1;
  *  close.bas:   a window closed in the middle of the loop: its queued click left, its old handle an error;
@@ -180,103 +180,103 @@ int32_t k_init_task(void *arg)
 	const char *c_av[] = { "basic", "counter.bas", 0 };
 	uint64_t t0 = mv_time_us();
 	run(c_av);
-	int came = win_of("Счётчик", 320, 236);
+	int came = win_of("Counter", 320, 236);
 	say("cost: basic counter.bas started, its window came: %lu ms\n", (unsigned long)((mv_time_us() - t0) / 1000));
-	check("counter.bas: its window «Счётчик» 320 x 236", came, 1);
+	check("counter.bas: its window «Counter» 320 x 236", came, 1);
 	if (!came) goto end;
 	settled();
-	check_s("  the program's name: its window's title", name_of(app), "Счётчик");
+	check_s("  the program's name: its window's title", name_of(app), "Counter");
 	shot("u0", 0, 0, 400, 24);
 	click(100, 56);                                                 /* the name: Ann */
 	keys("225 4 4u 225u 17 17u 17 17u");
-	for (int k = 0; k < 3; k++) click(182, 202);                    /* «Нажми» */
+	for (int k = 0; k < 3; k++) click(182, 202);                    /* «Press» */
 	click(100, 76 + 1 + 20 + 10);                                   /* the second row */
 	shot("u1", wx, wy, ww, wh);
 	int mx = wx, my = wy, mw = ww, mh = wh;
-	keys("40 40u");                                                 /* Enter on it: MSGBOX "Строка", its text */
-	check("  Enter on a row: the message «Строка»", win_of("Строка", 300, 104), 1);
+	keys("40 40u");                                                 /* Enter on it: MSGBOX "Row", its text */
+	check("  Enter on a row: the message «Row»", win_of("Row", 300, 104), 1);
 	shot("u2", mx, my, mw, mh);
 	keys("40 40u");
-	check("  OK: the message gone", __mv_wm_titled("Строка"), 0);
-	win_of("Счётчик", 320, 236);
+	check("  OK: the message gone", __mv_wm_titled("Row"), 0);
+	win_of("Counter", 320, 236);
 	close_button();
 	check("  the close button: the program ended, code 0", ended(100) && code == 0, 1);
-	check("  its window gone", __mv_wm_titled("Счётчик"), 0);
+	check("  its window gone", __mv_wm_titled("Counter"), 0);
 	check_s("  nothing said", file("/ram/o"), "");
 
 	uint32_t m0 = sram_free();                                      /* after the first: the libraries, fonts loaded once */
 	/* --- spiral.bas: the timer; another program's name; Ctrl+C */
 	const char *s_av[] = { "basic", "spiral.bas", 0 };
 	run(s_av);
-	check("spiral.bas: «Узоры» 520 x 360", win_of("Узоры", 520, 360), 1);
+	check("spiral.bas: «Patterns» 520 x 360", win_of("Patterns", 520, 360), 1);
 	settled();
-	check_s("  its name: «Узоры» (not the last program's)", name_of(app), "Узоры");
+	check_s("  its name: «Patterns» (not the last program's)", name_of(app), "Patterns");
 	t0 = mv_time_us();
-	click(397, 330);                                                /* «Пуск»: WAIT EVENT e, 40 steps it to 360° */
+	click(397, 330);                                                /* «Start»: WAIT EVENT e, 40 steps it to 360° */
 	settled();
 	say("cost: 120 steps of the timer (WAIT EVENT e, 40): %lu ms\n", (unsigned long)((mv_time_us() - t0) / 1000));
 	shot("u3", wx, wy, ww, wh);
 	mv_signal(app, MV_SIG_BREAK);                                   /* Ctrl+C while it waits (WAIT EVENT without a limit) */
 	check("  Ctrl+C while it waits for events: ended, code 1", ended(50) && code == 1, 1);
-	check("  its window gone, no error box", __mv_wm_titled("Узоры") + __mv_wm_titled("Ошибка в программе"), 0);
+	check("  its window gone, no error box", __mv_wm_titled("Patterns") + __mv_wm_titled("Ошибка в программе"), 0);
 	const char *o = file("/ram/o");
 	check("  said: «spiral.bas:N: остановлено (Ctrl+C)»", !strncmp(o, "spiral.bas:", 11) && strstr(o, ": остановлено (Ctrl+C)\n") != 0, 1);
 
 	/* --- money.bas: a file, the menu, the question, the error box */
-	const char *m_av[] = { "basic", "money.bas", "/disk/w/расходы.csv", 0 };
+	const char *m_av[] = { "basic", "money.bas", "/disk/w/expenses.csv", 0 };
 	run(m_av);
-	check("money.bas with a file: «Расходы» 560 x 380", win_of("Расходы", 560, 380), 1);
+	check("money.bas with a file: «Expenses» 560 x 380", win_of("Expenses", 560, 380), 1);
 	settled();
 	mx = wx; my = wy;
 	click(124, 60);                                                 /* a new item: "tea", 2 by the number's arrow */
 	keys("23 23u 8 8u 4 4u");
 	click(444, 54);
 	click(444, 54);
-	click(497, 60);                                                 /* «Добавить» */
+	click(497, 60);                                                 /* «Add» */
 	mv_font_t *b13 = mv_font_open(0, 13, MV_FONT_BOLD);
-	int fx = 32 + (b13 ? mv_text_width(b13, "Расходы", -1) : 60) + 10;   /* the top bar: the sign, the name, «Файл» */
+	int fx = 32 + (b13 ? mv_text_width(b13, "Expenses", -1) : 60) + 10;   /* the top bar: the sign, the name, «File» */
 	point(fx + 12, 12, 1);
 	point(fx + 12, 12, 0);
 	quiet(200);
 	shot("u4", 0, 0, 700, 500);                                     /* the clock left out */
 	keys("41 41u");                                                 /* Esc: the menu closed */
 	close_button();
-	check("  the close button: the question «Расходы» (two windows of that title)", two("Расходы"), 1);
+	check("  the close button: the question «Expenses» (two windows of that title)", two("Expenses"), 1);
 	shot("u5", 100, 100, 600, 400);
-	keys("41 41u");                                                 /* Esc: «Отмена» - it stays */
-	check("  Esc: «Отмена», it stays", __mv_alive(app) && __mv_wm_titled("Расходы") == 1, 1);
-	win_of("Расходы", 560, 380);
-	click(12 + (b13 ? mv_text_width(b13, "Список", -1) : 50) + 24 + 2 + 12, 10 + 14);   /* the tab «Итоги»: the chart */
+	keys("41 41u");                                                 /* Esc: «Cancel» - it stays */
+	check("  Esc: «Cancel», it stays", __mv_alive(app) && __mv_wm_titled("Expenses") == 1, 1);
+	win_of("Expenses", 560, 380);
+	click(12 + (b13 ? mv_text_width(b13, "List", -1) : 50) + 24 + 2 + 12, 10 + 14);   /* the tab «Totals»: the chart */
 	shot("u8", wx, wy, ww, wh);
 	close_button();
-	two("Расходы");
-	point(mx + 2 + 80 + 241, my + 50 + 138 + 64 + 13, 1);           /* «Не сохранять»: the middle one; the dialog placed by the content rect as the outer one */
+	two("Expenses");
+	point(mx + 2 + 80 + 241, my + 50 + 138 + 64 + 13, 1);           /* «Don't save»: the middle one; the dialog placed by the content rect as the outer one */
 	point(mx + 2 + 80 + 241, my + 50 + 138 + 64 + 13, 0);
-	check("  «Не сохранять»: ended, code 0", ended(100) && code == 0, 1);
+	check("  «Don't save»: ended, code 0", ended(100) && code == 0, 1);
 
 	run(m_av);                                                      /* again: Ctrl+C while ASK waits */
-	check("money.bas again", win_of("Расходы", 560, 380), 1);
+	check("money.bas again", win_of("Expenses", 560, 380), 1);
 	settled();
 	click(124, 60);
 	keys("23 23u");
 	click(444, 54);
 	click(497, 60);
 	close_button();
-	check("  the question", two("Расходы"), 1);
+	check("  the question", two("Expenses"), 1);
 	mv_signal(app, MV_SIG_BREAK);
 	check("  Ctrl+C in ASK: ended, code 1", ended(50) && code == 1, 1);
-	check("  its windows gone, no error box", __mv_wm_titled("Расходы") + __mv_wm_titled("Ошибка в программе"), 0);
+	check("  its windows gone, no error box", __mv_wm_titled("Expenses") + __mv_wm_titled("Ошибка в программе"), 0);
 	o = file("/ram/o");
 	check("  said: «money.bas:N: остановлено (Ctrl+C)»", !strncmp(o, "money.bas:", 10) && strstr(o, ": остановлено (Ctrl+C)\n") != 0, 1);
 
 	const char *b_av[] = { "basic", "money.bas", "/disk/w/плохой.csv", 0 };
 	run(b_av);
 	check("money.bas with a broken file: the error box", win_of("Ошибка в программе", 300, 122), 1);
-	win_of("Расходы", 560, 380);
+	win_of("Expenses", 560, 380);
 	shot("u6", wx, wy, ww, wh);
 	keys("40 40u");                                                 /* «Закрыть» */
 	check("  «Закрыть»: ended, code 1", ended(100) && code == 1, 1);
-	check("  its windows gone", __mv_wm_titled("Расходы") + __mv_wm_titled("Ошибка в программе"), 0);
+	check("  its windows gone", __mv_wm_titled("Expenses") + __mv_wm_titled("Ошибка в программе"), 0);
 	o = file("/ram/o");
 	check("  said too: «money.bas:N: индекс 3 вне массива»", !strncmp(o, "money.bas:", 10) && strstr(o, ": индекс 3 вне массива\n") != 0, 1);
 
@@ -338,7 +338,7 @@ int32_t k_init_task(void *arg)
 	/* --- draw.bas (О10.4): the mouse and the keys in a canvas, the window grown */
 	const char *d_av[] = { "basic", "draw.bas", 0 };
 	run(d_av);
-	check("draw.bas: «Рисунок» 600 x 420", win_of("Рисунок", 600, 420), 1);
+	check("draw.bas: «Drawing» 600 x 420", win_of("Drawing", 600, 420), 1);
 	settled();
 	int px = wx + 1 + 12, py = wy + 25 + 12;                        /* the picture's top left */
 	point(px + 40, py + 60, 0);
@@ -362,13 +362,13 @@ int32_t k_init_task(void *arg)
 	point(wx + ww - 1 + 2 + 80, wy + wh - 1 + 2 + 40, 1);
 	point(wx + ww - 1 + 2 + 80, wy + wh - 1 + 2 + 40, 0);
 	quiet(200);
-	check("  its corner dragged: 680 x 460", win_of("Рисунок", 680, 460), 1);
+	check("  its corner dragged: 680 x 460", win_of("Drawing", 680, 460), 1);
 	settled();
 	point(px + 500, py + 360, 1);                                   /* a stroke into the new place */
 	for (int k = 1; k <= 5; k++) point(px + 500 + k * 25, py + 360 + k * 5, 1);
 	point(px + 625, py + 385, 0);
 	shot("u10", wx, wy, ww, wh);
-	keys("224 20 20u 224u");                                        /* Ctrl+Q: the menu's «Выход» */
+	keys("224 20 20u 224u");                                        /* Ctrl+Q: the menu's «Quit» */
 	check("  Ctrl+Q: ended, code 0", ended(100) && code == 0, 1);
 	check_s("  nothing said", file("/ram/o"), "");
 

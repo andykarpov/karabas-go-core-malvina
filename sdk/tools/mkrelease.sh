@@ -23,6 +23,20 @@ cp "$IMG" "$D/malvina/disk.img"
 "$SDK/tools/mkbook.sh" >/dev/null
 cp "$ROOT/build/book/malvina-en.pdf" "$D/malvina-en.pdf"
 mdel -i "$D/malvina/disk.img" ::System/Settings/locale.cfg 2>/dev/null || true   # English: the built-in language
+T=$(mktemp -d)                         # О15.6: the build into the kernel ('MVRB' + 0 -> 'MVRB' + build: «О Malvina»)
+mtype -i "$D/malvina/disk.img" ::AUTORUN.MVX > "$T/k.mvx"
+python3 - "$T/k.mvx" "$BUILD" <<'PY'
+import struct, sys
+p, b = sys.argv[1], int(sys.argv[2])
+d = bytearray(open(p, 'rb').read())
+tag = b'MVRB' + bytes(4)
+if d.count(tag) != 1: sys.exit('mkrelease: the release tag is not once in AUTORUN.MVX')
+i = d.index(tag)
+d[i + 4:i + 8] = struct.pack('>I', b)
+open(p, 'wb').write(d)
+PY
+mcopy -o -i "$D/malvina/disk.img" "$T/k.mvx" ::AUTORUN.MVX
+rm -r -- "${T:?}"
 if mdir -i "$D/malvina/disk.img" ::System/esp32.net >/dev/null 2>&1; then echo "mkrelease: Wi-Fi settings in the image"; exit 1; fi
 fsck.fat -n "$D/malvina/disk.img" >/dev/null
 cat > "$D/README.txt" <<EOF
@@ -46,8 +60,12 @@ The book malvina-en.pdf: how to use the system, BASIC and Lua, the machine, the 
 the API reference and how to write programs.
 
 Try: Files, Terminal (sh, lua, basic), Notepad, Paint, the games, Documents/Lua and
-Documents/BASIC (programs with windows, opened from Files), the player (Documents/Звуки).
+Documents/BASIC (programs with windows, opened from Files), the player (Documents/Sounds).
 Network (Wi-Fi of the ESP32 / ZiFi32): Settings, Network.
+
+Music in Documents/Sounds: "Crushing Enemies" and "Never Give Up" by Victor M. Leao (CC BY 4.0,
+https://opengameart.org/content/bitcrushing); F. Chopin, Mazurka Op. 7 No. 4, Musopen recording (CC0,
+Wikimedia Commons). radio.m3u: addresses of public radio streams (MP3 and radio need the ZiFi32 module).
 
 Sources: https://github.com/andykarpov/karabas-go-core-malvina (GPL 3.0; third-party code under its own
 licences: the book's appendix, sdk/THIRD_PARTY.md).

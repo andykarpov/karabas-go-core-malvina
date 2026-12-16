@@ -1,9 +1,9 @@
 math.randomseed(7)   -- o11lang: the sketch as it is (docs/sketches/o11-lua/snake.lua), its food fixed
--- О11 эскиз 2: игра на холсте — клавиши, таймер, рисование, звук; окно меняет размер — поле растёт.
+-- O11 sketch 2: a game on a canvas: keys, a timer, drawing, sound; the window resized: the field grows.
 local mv = require "mv"
 
-local win = mv.window{ title = "Змейка", w = 400, h = 300, resize = true }
-win:menu("Игра", { "Заново|F2", "-", "Выход|Ctrl+Q" })
+local win = mv.window{ title = "Snake", w = 400, h = 300, resize = true }
+win:menu("Game", { "New|F2", "-", "Quit|Ctrl+Q" })
 local field = win:canvas{ x = 0, y = 0, w = 400, h = 300, wide = true, tall = true }
 field:focus()
 
@@ -24,10 +24,10 @@ function field:on_key(key)
   if t then dir = { x = t[1], y = t[2] } end
 end
 function win:on_menu(item)
-  if item == "Заново" then new_game() else win:close() end
+  if item == "New" then new_game() else win:close() end
 end
 
-mv.every(120, function()                    -- таймер: шаг игры каждые 120 мс
+mv.every(120, function()                    -- a timer: a game step every 120 ms
   local head = { x = snake[1].x + dir.x, y = snake[1].y + dir.y }
   table.insert(snake, 1, head)
   if head.x == food.x and head.y == food.y then

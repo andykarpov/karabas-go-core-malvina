@@ -15,5 +15,5 @@ mmd -i "$IMG" ::w
 mcopy -i "$IMG" "$BAS" ::System/Bin/basic.mvx
 for p in counter spiral money draw; do mcopy -i "$IMG" "$SK/$p.bas" ::w/; done
 python3 "$HERE/mksnd.py" "$T" "$HERE/../o7mod/mkmod.py" > /dev/null
-mcopy -i "$IMG" "$HERE/close.bas" "$HERE/save.bas" "$HERE/sound.bas" "$T/a.wav" "$T/a.mid" "$T/a.mod" "$HERE/расходы.csv" "$HERE/плохой.csv" ::w/
+mcopy -i "$IMG" "$HERE/close.bas" "$HERE/save.bas" "$HERE/sound.bas" "$T/a.wav" "$T/a.mid" "$T/a.mod" "$HERE/expenses.csv" "$HERE/плохой.csv" ::w/
 fsck.fat -n "$IMG" >/dev/null

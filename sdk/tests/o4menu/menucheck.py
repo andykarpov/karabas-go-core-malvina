@@ -253,8 +253,10 @@ def main():
                     fill(r, tx, 0, tw, 23, M['ACC'])
                 text(r, r13, tx + 8, 17, items[k][5], WHITE if on else D['BAR_TEXT'], (0, 0, W, H))
         DK.desk(ref, D, IC, (r13, b13, b12, r12), val, draw_titles)
+        ns = ref.copy()                 # О15.2: without the focused (layer) window's shadow: the menu's replaces it
         for p in wins:
             DC.window(ref, FD, ficons, b13, p)
+            DC.window(ns, FD, ficons, b13, p, shade=p[6] != '1')
         if bar:
             mn, sub, hot = Menu(items, M, marks, r13, b13), int(shot[3]), int(shot[4])
             rows = mn.rows(titles[open_t][2] + 1, sub)
@@ -268,7 +270,7 @@ def main():
             if my + mhh > H:
                 my = my - mhh if my - mhh >= 0 else H - mhh
         mx, my = max(0, min(mx, W - mw)), max(0, min(my, H - mhh))
-        shadow(ref, mx, my, mw, mhh)
+        DC.shadow(ref, mx, my, mw, mhh, ns)
         mn.draw(ref, mx, my, mw, mhh, rows, sub, hot)
         bad += compare(fdir_frames, shot[0], ref)
     if bad:

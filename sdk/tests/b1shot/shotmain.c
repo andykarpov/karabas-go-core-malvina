@@ -344,7 +344,7 @@ int32_t k_init_task(void *arg)
 	check("  its process", app != 0, 1);
 	settled();
 	check("  saved at once, the window (A) not opened", mode_is("result") && num("main") == 0, 1);
-	check("  /disk/Documents/Снимки/Снимок 2026-12-11 18-01-24.png", is("file", "/disk/Documents/Снимки/Снимок 2026-12-11 18-01-24.png"), 1);
+	check("  /disk/Documents/Screenshots/Screenshot 2026-12-11 18-01-24.png", is("file", "/disk/Documents/Screenshots/Screenshot 2026-12-11 18-01-24.png"), 1);
 	check("  its bytes", num("bytes") > 1000, 1);
 	check("  «Весь экран, 800 × 600, … КБ · сохранён в …»", starts("info", "Весь экран, 800 × 600, "), 1);
 	char f1[300];
@@ -366,7 +366,7 @@ int32_t k_init_task(void *arg)
 	app = find_proc("/disk/Programs/Screenshot.mvx");
 	settled();
 	check("  the Calculator's rectangle, «Окно «Калькулятор», …»", num("rect") == cwx && starts("info", "Окно «Калькулятор», "), 1);
-	check("  the same second: «Снимок 2026-12-11 18-01-24 (2).png»", is("file", "/disk/Documents/Снимки/Снимок 2026-12-11 18-01-24 (2).png"), 1);
+	check("  the same second: «Screenshot 2026-12-11 18-01-24 (2).png»", is("file", "/disk/Documents/Screenshots/Screenshot 2026-12-11 18-01-24 (2).png"), 1);
 	dump_get();
 	snprintf(f1, sizeof f1, "%s", val("file"));
 	file_out(f1, "g1", cwx, cwy, cww, cwh, 0);
@@ -488,7 +488,7 @@ int32_t k_init_task(void *arg)
 	click(172 + 60, RH - 40 + 12);                                  /* again, Files running: the folder */
 	quiet(300);
 	dump_get();
-	check("  again, Files running: the folder (a file would be opened)", is("shown", "/disk/Documents/Снимки"), 1);
+	check("  again, Files running: the folder (a file would be opened)", is("shown", "/disk/Documents/Screenshots"), 1);
 	while ((p = find_proc("/disk/Programs/Files.mvx"))) { mv_task_kill(p); gone(p); }   /* the stand-in takes no
 	                                                                * requests (no mv_win_opens): wm started a second */
 	quiet(300);
@@ -515,7 +515,7 @@ int32_t k_init_task(void *arg)
 	click(100 + 45, 230 + 12);
 	keys("81 81u 40 40u");                                          /* the list opens with no row: Down = its first, PNG */
 	click(TAKE_X, TAKE_Y);
-	check("another folder: made, saved there", result_win() && starts("file", "/disk/Мои/Снимок ") && num("format") == 0, 1);
+	check("another folder: made, saved there", result_win() && starts("file", "/disk/Мои/Screenshot ") && num("format") == 0, 1);
 	settled();
 	struct mv_stat st = { .size = sizeof st };
 	check("  /disk/Мои is a folder", mv_stat("/disk/Мои", &st) == 0 && (st.mode & MV_S_IFDIR), 1);

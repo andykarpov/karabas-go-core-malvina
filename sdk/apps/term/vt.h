@@ -7,24 +7,24 @@
 
 #define VT_MAXC 100                     /* columns stored per line (800 px / 8 = 100) */
 #define VT_MAXR 40                      /* rows of the screen at most (600 px / 16 = 37) */
-#define VT_HIST 500                     /* lines of history */
-#define VT_LINES (VT_HIST + VT_MAXR)
+#define VT_HIST 500                     /* lines of history (vt_init; vt_init_h: as many as asked) */
 #define VT_DEF 16                       /* fg / bg: the theme's own colour, not one of the 16 */
 
 #define VT_BOLD  1
 #define VT_INV   2
 #define VT_UNDER 4
 
-struct vt_cell {
+struct vt_cell {                        /* О15.4: 4 bytes (was 6: the 500-line ring took 348 KB) */
 	uint16_t ch;                    /* Unicode (BMP); 0x20 blank */
-	uint8_t fg, bg;                 /* 0-15 the palette, VT_DEF */
-	uint8_t attr;                   /* VT_* */
-	uint8_t pad;
+	uint16_t fg : 5, bg : 5;        /* 0-15 the palette, VT_DEF */
+	uint16_t attr : 3;              /* VT_* */
+	uint16_t pad : 3;
 };
 
 struct vt {
 	int cols, rows;
-	struct vt_cell *ring;           /* VT_LINES x VT_MAXC (the caller's memory, vt_size() bytes) */
+	struct vt_cell *ring;           /* nl + VT_MAXR lines x VT_MAXC (the caller's memory, vt_size() / vt_size_h() bytes) */
+	int nl;                         /* lines in the ring: the history at most + VT_MAXR (the tail: the alternate screen's saved rows) */
 	int top;                        /* the ring's line of screen row 0 */
 	int hist;                       /* lines of history above it */
 	uint32_t total;                 /* lines ever gone into the history (a line's number: total + row) */
@@ -53,8 +53,10 @@ struct vt {
 	void *ctx;
 };
 
-uint32_t vt_size(void);
+uint32_t vt_size(void);                 /* VT_HIST lines of history */
 void vt_init(struct vt *v, void *mem, int cols, int rows);
+uint32_t vt_size_h(int hist);           /* О15.4: hist lines of history (Commander: few) */
+void vt_init_h(struct vt *v, void *mem, int cols, int rows, int hist);
 void vt_write(struct vt *v, const uint8_t *s, uint32_t n);
 void vt_resize(struct vt *v, int cols, int rows);
 /* screen row r (0..rows-1) seen `back` lines up in the history (0: the screen itself) */

@@ -6,7 +6,7 @@ its colours and button masks, read by this script) and the committed fonts (test
 
 "DECODESK argb", then "DECOWIN x y w h decorated focused hot argb title-hex" bottom first (the outer
 rectangle; hot: the lit button, 1 minimise .. 3 close, 0 none). A decorated window: a 1-pixel border, the
-title bar DECO_TB high, the buttons at its right (a lit one on its colour, the close glyph white then), the
+title bar DECO_TB high, its shadow (О15.2), the buttons at its right (a lit one on its colour, the close glyph white then), the
 title (63 bytes kept, whole characters) in Malvina Sans Bold 13 at (10, 18) cut as mv_text_fit to the buttons less 18; the content: the
 client's colour, 15 x 15 red at its top left, 10 x 10 blue at its bottom right (clipped fills).
 "DECOGLIDE n": in the next n + 3 latches no window layer above y 0 (VBL moves a window dragged by its title)."""
@@ -61,7 +61,31 @@ def content(ref, x, y, w, h, c):
     fill(ref, x + w - 10, y + h - 10, 10, 10, 0xFF2060C0)
 
 
-def window(ref, D, icons, bold, p):
+SH_T = [256, 230, 198, 164, 130, 98, 70, 45, 25, 10]     # docs/HW.md (as tests/o4menu/menucheck.py)
+
+
+def shadow(ref, x, y, w, h, base=None):
+    """О15.2: every decorated window has the hardware shadow on what is under it (docs/HW.md); base: what is under
+    it without the shadows of the layers below (one shadow per layer, no summing: a layer's shadow over another
+    layer's shadow darkens the unshadowed pixel)"""
+    x0, x1, y0, y1 = x + 8, x + 4 + w - 1 - 4, y + 10, y + 6 + h - 1 - 4
+    for py in range(max(0, y + 1), min(600, y + h + 11)):
+        for px in range(max(0, x - 1), min(800, x + w + 9)):
+            if x <= px < x + w and y <= py < y + h:
+                continue
+            dx = x0 - px if px < x0 else px - x1 if px > x1 else 0
+            dy = y0 - py if py < y0 else py - y1 if py > y1 else 0
+            if dx >= 10 or dy >= 10:
+                continue
+            k = (((SH_T[dy] * 102) >> 8) * 256) >> 8
+            st = (SH_T[dx] * k) >> 8
+            r5, g6, b5 = (ref if base is None else base)[py, px]
+            c8 = [(r5 << 3) | (r5 >> 2), (g6 << 2) | (g6 >> 4), (b5 << 3) | (b5 >> 2)]
+            c8 = [c - ((c * st) >> 8) for c in c8]
+            ref[py, px] = [c8[0] >> 3, c8[1] >> 2, c8[2] >> 3]
+
+
+def window(ref, D, icons, bold, p, shade=True):
     """a "DECOWIN" line's window"""
     TB = D['TB']
     x, y, w, h, deco, foc, hot = map(int, p[1:8])
@@ -71,6 +95,8 @@ def window(ref, D, icons, bold, p):
         content(ref, x, y, w, h, col)
         return
     g = lambda k: D[k] if foc else D[k + '_OFF']
+    if shade:
+        shadow(ref, x, y, w, h)
     outline(ref, x, y, w, h, g('BORDER'))
     fill(ref, x + 1, y + 1, w - 2, TB, g('BAR'))
     content(ref, x + 1, y + 1 + TB, w - 2, h - TB - 2, col)

@@ -183,7 +183,7 @@ int32_t k_init_task(void *arg)
 	one("commander", "/disk/Programs/Commander.mvx", 0, 0, 0);
 	cwd = "/disk";
 	one("edit", "/disk/Programs/Terminal.mvx", "/disk/System/Bin/edit.mvx", "/disk/Documents/readme.txt", 0);
-	one("notepad", "/disk/Programs/Notepad.mvx", "/disk/Documents/заметки.txt", 0, 0);
+	one("notepad", "/disk/Programs/Notepad.mvx", "/disk/Documents/notes.txt", 0, 0);
 	start("/disk/Programs/Settings.mvx", 0, 0, 0);   /* its pages: the list on the left, 24 px a row */
 	shot("settings");
 	int sx = 0, sy = 0;
@@ -199,8 +199,8 @@ int32_t k_init_task(void *arg)
 	one("clock", "/disk/Programs/Clock.mvx", 0, 0, 0);
 	one("paint", "/disk/Programs/Paint.mvx", 0, 0, 0);
 	one("charmap", "/disk/Programs/CharMap.mvx", 0, 0, 0);
-	one("view", "/disk/Programs/View.mvx", "/disk/Documents/Картинки/экран.png", 0, 0);
-	one("play", "/disk/Programs/Play.mvx", "/disk/Documents/Звуки/модуль4.mod", 0, 0);
+	one("view", "/disk/Programs/View.mvx", "/disk/Documents/Pictures/screen.png", 0, 0);
+	one("play", "/disk/Programs/Play.mvx", "/disk/Documents/Sounds/crushing-enemies.mod", 0, 0);
 	one("mines", "/disk/Programs/Games/Mines.mvx", 0, 0, 0);
 	one("solitaire", "/disk/Programs/Games/Solitaire.mvx", 0, 0, 0);
 	one("fifteen", "/disk/Programs/Games/Fifteen.mvx", 0, 0, 0);

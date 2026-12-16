@@ -5,7 +5,7 @@
  *    taking hides it first;
  *  - «Окно» / «Область» (B, C): the screen taken first, shown frozen (a full-screen window, darker) - a window under the
  *    pointer lit (a click takes it), an area drawn with the mouse (its handles move the edges; Enter takes it);
- *  - the picture taken (D): saved at once to the folder as «Снимок ГГГГ-ММ-ДД ЧЧ-ММ-СС.png» (BMP: 24 bits, written
+ *  - the picture taken (D): saved at once to the folder as "Screenshot YYYY-MM-DD HH-MM-SS.png" (О15.5: English in any locale) (BMP: 24 bits, written
  *    here), shown reduced, «Открыть в Рисовалке», «Показать в папке», «Новый снимок».
  * wm's keys start it (or tell it, MV_EV_OPEN): PrtSc "screen" (saved at once), Alt+PrtSc "window x y w h" (the
  * focused window), Shift+PrtSc "area"; then only the picture's window, closing it ends the program.
@@ -429,7 +429,7 @@ static int32_t name_pick(void)          /* the file's name: the time, " (n)" whi
 	mkdirs(cfg.folder);
 	struct mv_stat st = { .size = sizeof st };
 	for (int n = 1; n < 100; n++) {
-		if (sc_name(last_name, sizeof last_name, T(30, "Screenshot"), t, n, cfg.format) < 0) return MV_EINVAL;
+		if (sc_name(last_name, sizeof last_name, "Screenshot"   /* О15.5: English in any locale */, t, n, cfg.format) < 0) return MV_EINVAL;
 		snprintf(last_path, sizeof last_path, "%s/%s", cfg.folder, last_name);
 		if (mv_stat(last_path, &st)) return 0;
 	}

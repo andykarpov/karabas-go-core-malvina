@@ -218,7 +218,7 @@ int32_t k_init_task(void *arg)
 	keys("224 225 22 22u 225u 224u");                               /* Ctrl+Shift+S */
 	check("Ctrl+Shift+S: Save as, 620 x 394", win_of("Сохранить как", 620, 394), 1);
 	shot("n7", 0, 0, 700, 600);
-	keys("225 77 77u 225u");                                        /* Shift+End: all of «Без имени.txt» */
+	keys("225 77 77u 225u");                                        /* Shift+End: all of «Untitled.txt» (О15.5) */
 	keys("11 11u 8 8u 15 15u"); keys("15 15u 18 18u"); keys("40 40u");   /* a bare hello, Enter: the dialog adds .txt
 	                                         * (a window's queue is 16 events: a key is 3 of them, keys in short runs) */
 	check("saved: hello.txt", win_of("hello.txt — Блокнот", 640, 460), 1);

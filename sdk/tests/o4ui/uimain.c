@@ -24,6 +24,7 @@ int __mv_alive(mv_tid_t id);
 extern int32_t __mv_wm_pointer[2];
 extern int __mv_wm_no_cursor;
 extern hw_win_t __mv_wm_hw[8];
+extern int __mv_wm_hw_pop;   /* О15.2: layer 0 is a menu / tooltip / Alt+Tab */
 void __mv_ui_dump(mv_ui_t *u, void (*out)(const char *line));
 static int bad;
 static void say(const char *f, ...)
@@ -226,7 +227,7 @@ static void shot(const char *name)
 {
 	cmd(C_RECT, 0, 0);
 	say("UISHOT %s %d %d %d %d\n", name, P.in.x, P.in.y, P.in.w, P.in.h);
-	if ((__mv_wm_hw[0].ctrl & 1) && (__mv_wm_hw[0].ctrl & WIN_SHADOW))   /* a menu over it: not compared there */
+	if ((__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw_pop)   /* a menu over it: not compared there */
 		say("UIMASK %d %d %d %d\n", __mv_wm_hw[0].x - P.in.x - 1, __mv_wm_hw[0].y - P.in.y - 1, __mv_wm_hw[0].w + 10, __mv_wm_hw[0].h + 12);
 	cmd(C_DUMP, 0, 0);
 	say("EMU SHOTS 1 %s\n", name);
@@ -377,14 +378,14 @@ int32_t k_init_task(void *arg)
 	/* the drop-down: mv_menu_popup, the chosen row back */
 	f = P.n;
 	cl(273 + 60, 293 + 13);
-	for (int t = 0; t < 300 && !(__mv_wm_hw[0].ctrl & WIN_SHADOW); t++) quiet(1);   /* the program opens it on the press */
+	for (int t = 0; t < 300 && !__mv_wm_hw_pop; t++) quiet(1);   /* the program opens it on the press */
 	quiet(30);
 	check("a drop-down: its rows as a context menu (layer 0)", (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw[0].x == in_.x + 273 && __mv_wm_hw[0].y == in_.y + 293 + 26, 1);
 	click(__mv_wm_hw[0].x + 40, __mv_wm_hw[0].y + 4 + 24 + 12);
 	check("  the second row: MV_UI_CHANGE 1", last(f, DROP, MV_UI_CHANGE, &v) && v == 1, 1);
 	f = P.n;
 	cl(273 + 60, 293 + 13);
-	for (int t = 0; t < 300 && !(__mv_wm_hw[0].ctrl & WIN_SHADOW); t++) quiet(1);
+	for (int t = 0; t < 300 && !__mv_wm_hw_pop; t++) quiet(1);
 	quiet(30);
 	keys("41 41u");
 	check("  open, Esc: nothing chosen, no Отмена either", acts(f) == 0 && cmd(C_GET, DROP, 0) == 1, 1);
@@ -524,20 +525,20 @@ int32_t k_init_task(void *arg)
 	cmd(C_FOCUS, LIST, 0); shot("u7");
 	cmd(C_FOCUS, DROP, 0); shot("u8");
 	keys("44 44u");
-	for (int t = 0; t < 300 && !(__mv_wm_hw[0].ctrl & WIN_SHADOW); t++) quiet(1);
+	for (int t = 0; t < 300 && !__mv_wm_hw_pop; t++) quiet(1);
 	quiet(40);
 	shot("u9");
 	keys("41 41u");
 	quiet(40);
 	/* Alt+Tab while the drop-down is open: the menu shut, no row taken */
 	keys("44 44u");
-	for (int t = 0; t < 300 && !(__mv_wm_hw[0].ctrl & WIN_SHADOW); t++) quiet(1);
+	for (int t = 0; t < 300 && !__mv_wm_hw_pop; t++) quiet(1);
 	quiet(40);
 	f = P.n;
 	keys("226 43 43u 41 41u 226u");
 	quiet(60);
 	cmd(C_DUMP, 1, 0);
-	check("the drop-down open, Alt+Tab, Esc: the menu shut, ui's drop-down closed (MV_EV_MENU 0)", drop_now == -1 && !(__mv_wm_hw[0].ctrl & WIN_SHADOW) && cmd(C_GET, DROP, 0) == 0, 1);
+	check("the drop-down open, Alt+Tab, Esc: the menu shut, ui's drop-down closed (MV_EV_MENU 0)", drop_now == -1 && !__mv_wm_hw_pop && cmd(C_GET, DROP, 0) == 0, 1);
 
 	/* an arrow under the pointer (u10), one held (u11) */
 	cmd(C_FOCUS, F_TITLE, 0);

@@ -88,6 +88,7 @@ struct mv_os_info {
 	uint32_t cpu_hz;                /* the CPU clock (TG68K, 25 MHz; OS-API 75) */
 	uint32_t boot_flags;            /* MV_BOOT_* */
 	char name[16];                  /* "Malvina OS" */
+	uint32_t release;               /* О15.6 (OS-API 87): the release build YYMMDDNN (mkrelease.sh writes it), 0: a test build */
 };
 #define MV_BOOT_SAFE    0x0001          /* safe mode: no autostart, default settings */
 
