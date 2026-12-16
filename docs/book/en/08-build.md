@@ -25,7 +25,7 @@ with both of them and this book.
 | `docs` | the hardware contract `HW.md`, the plans `PLAN.md` and `OS-PLAN.md` (in Russian), this book (`docs/book`) |
 | `tests` | the Ф1 checks (`run_f1.sh`) and the loader's |
 
-After `git clone` the submodule is fetched separately: `git submodule update --init`.
+The repository is open: `git clone --recursive https://github.com/andykarpov/karabas-go-core-malvina` (one cloned without the submodule: `git submodule update --init`).
 
 ## The FPGA core
 

@@ -25,7 +25,7 @@ Malvina собирается из одного репозитория (`karabas-
 | `docs` | договор железа `HW.md`, планы `PLAN.md` и `OS-PLAN.md`, эта книга (`docs/book`) |
 | `tests` | проверки Ф1 (`run_f1.sh`) и загрузчика |
 
-После `git clone` подмодуль забирают отдельно: `git submodule update --init`.
+Репозиторий открыт: `git clone --recursive https://github.com/andykarpov/karabas-go-core-malvina` (уже скачанный без подмодуля — `git submodule update --init`).
 
 ## Ядро ПЛИС
 

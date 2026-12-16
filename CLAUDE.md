@@ -2,7 +2,8 @@
 
 Malvina: an own machine for an own new OS on the Karabas Mini G (Xilinx Spartan-6 XC6SLX25, ISE 14.7, XST): TG68K (68k) CPU in the SRAM, video accelerator (window compositor + blitter) on the SDRAM. No compatibility with any existing machine. Plan and measurements, in Russian: `docs/PLAN.md`. Follow its phases; record a changed decision there.
 
-**The repository is local only (user, 2026-12-03): no GitHub repo, no push, no publishing.**
+**The repository is public on GitHub (https://github.com/andykarpov/karabas-go-core-malvina, GPL-3.0; user, 2026-12-16; it was local only before).** Push only on
+the user's word; phases still merge into master locally on the user's word.
 
 ## Rules
 

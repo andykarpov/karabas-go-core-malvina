@@ -47,6 +47,9 @@ the API reference and how to write programs.
 Try: Files, Terminal (sh, lua, basic), Notepad, Paint, the games, Documents/Lua and
 Documents/BASIC (programs with windows, opened from Files), the player (Documents/Звуки).
 Network (Wi-Fi of the ESP32 / ZiFi32): Settings, Network.
+
+Sources: https://github.com/andykarpov/karabas-go-core-malvina (GPL 3.0; third-party code under its own
+licences: the book's appendix, sdk/THIRD_PARTY.md).
 EOF
 (cd "$OUT" && rm -f "malvina-$BUILD.zip" && zip -qr "malvina-$BUILD.zip" "malvina-$BUILD")
 ls -la "$OUT/malvina-$BUILD.zip"

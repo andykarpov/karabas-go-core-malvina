@@ -20,13 +20,14 @@
 | Lua | `sdk/lua` | Lua 5.4.9, Lua.org, PUC-Rio | MIT |
 | проигрыватель MOD | `sdk/third_party/micromod-20260303` | micromod, Martin Cameron, 83b5d9a; ускорен для 68000 | BSD (3 пункта) |
 | декодер JPEG | `sdk/third_party/tjpgd-R0.03` | TJpgDec R0.03, ChaN | свободное использование с сохранением уведомления |
-| шрифты ОС | `sdk/fonts` | Liberation Sans и Mono 2.1.5 (отрисованные глифы) | SIL OFL 1.1 |
+| шрифты ОС Malvina Sans и Mono | `sdk/fonts` | отрисованные глифы Liberation Sans и Mono 2.1.5; имя «Liberation» в OFL зарезервировано, поэтому своё | SIL OFL 1.1 |
 | шрифты ПЗУ и `libmv` | `src/sw/fonts` | DejaVu Sans 13 px (отрисованные глифы) | лицензия Bitstream Vera |
 | корневые сертификаты | `sdk/os/tls/certs` | набор Mozilla (через curl) и промежуточные Let's Encrypt | MPL 2.0 |
 
 Ни одна из этих лицензий не распространяется на программы, собранные SDK. При раздаче программ и образов нужно
 сохранять уведомления об авторских правах BSD, MIT и шрифтов. Ядро `malvina.kg` содержит TG68K (LGPL) и передатчик
-HDMI (GPL 3), поэтому вместе с ним нужно давать исходники его RTL.
+HDMI (GPL 3), поэтому вместе с ним нужно давать исходники его RTL: они открыты, https://github.com/andykarpov/karabas-go-core-malvina. Свой код Malvina —
+RTL, ОС, SDK, программы, инструменты и эта книга — под GNU GPL 3.0 (`LICENSE`).
 Подробности — `sdk/THIRD_PARTY.md` и файлы `ORIGIN.md` и `README` в папках.
 
 ## Документы репозитория

@@ -20,13 +20,14 @@ The rest was written for Malvina or taken from other Karabas Go cores (the share
 | Lua | `sdk/lua` | Lua 5.4.9, Lua.org, PUC-Rio | MIT |
 | the MOD player | `sdk/third_party/micromod-20260303` | micromod, Martin Cameron, 83b5d9a; sped up for the 68000 | BSD (3 clauses) |
 | the JPEG decoder | `sdk/third_party/tjpgd-R0.03` | TJpgDec R0.03, ChaN | free use keeping the notice |
-| the OS fonts | `sdk/fonts` | Liberation Sans and Mono 2.1.5 (rendered glyphs) | SIL OFL 1.1 |
+| the OS fonts Malvina Sans and Mono | `sdk/fonts` | rendered glyphs of Liberation Sans and Mono 2.1.5; the name "Liberation" is reserved in the OFL, hence their own | SIL OFL 1.1 |
 | the ROM and `libmv` fonts | `src/sw/fonts` | DejaVu Sans 13 px (rendered glyphs) | the Bitstream Vera licence |
 | root certificates | `sdk/os/tls/certs` | Mozilla's set (through curl) and Let's Encrypt intermediates | MPL 2.0 |
 
 None of these licences extends to the programs built with the SDK. When programs and images are given away, the
 copyright notices of BSD, MIT and the fonts must be kept. The core `malvina.kg` contains TG68K (LGPL) and the HDMI
-transmitter (GPL 3), so the sources of its RTL must be offered with it. The details: `sdk/THIRD_PARTY.md` and the `ORIGIN.md` and `README` files in the folders.
+transmitter (GPL 3), so the sources of its RTL must be offered with it: they are open, https://github.com/andykarpov/karabas-go-core-malvina. Malvina's own
+code, the RTL, the OS, the SDK, the programs, the tools and this book, is under the GNU GPL 3.0 (`LICENSE`). The details: `sdk/THIRD_PARTY.md` and the `ORIGIN.md` and `README` files in the folders.
 
 ## The repository's documents
 
