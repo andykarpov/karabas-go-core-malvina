@@ -9,7 +9,7 @@
 ## Общие правила
 
 - **Результат.** `>= 0` — успех (значение или 0), `< 0` — ошибка `MV_E*`. Коды ошибок — минус `errno` picolibc, так
-  что `MV_ENOENT` = `-ENOENT`. Функции, которые отдают указатель, при ошибке отдают NULL и ставят `errno`.
+  что `MV_ENOENT` = `-ENOENT`. Функции, которые отдают указатель, при ошибке отдают NULL; где в описании сказано «NULL и `errno`», причина — в `errno`.
 - **Время ожидания** — `timeout_us` в микросекундах; `MV_FOREVER` — без предела. Ожидание, прерванное Ctrl+C,
   кончается `MV_EINTR`.
 - **Время.** От запуска машины — микросекунды (`uint64_t`); по часам — секунды с 1970-01-01 UTC (`int64_t`).
@@ -64,7 +64,7 @@
 :   Снимает задачу, а у процесса — всё целиком; системные задачи снять нельзя (`MV_EPERM`).
 
 `mv_err_t mv_task_info(mv_tid_t id, struct mv_task_info *info)`
-:   Сведения о задаче: имя, процесс, состояние, приоритет, время процессора, её SRAM и видеопамять, код выхода и место сбоя; `id` 0 — о себе.
+:   Сведения о задаче: имя, процесс, состояние, приоритет, размер стека и сколько занято, время процессора, её SRAM и видеопамять, код выхода и место сбоя; `id` 0 — о себе.
 
 `int32_t mv_task_list(uint32_t *ids, uint32_t max)`
 :   Номера всех задач в `ids` (до `max`); ответ — сколько их всего.
@@ -202,7 +202,7 @@
 :   Время по часам машины: секунды с 1970 года, UTC.
 
 `mv_err_t mv_clock_set(int64_t t)`
-:   Ставит часы машины (и часы платы).
+:   Ставит часы машины, а с ними часы платы; годы 2000–2099, иначе `MV_EINVAL`.
 
 **Процессы**
 
@@ -220,6 +220,9 @@
 
 `mv_err_t mv_proc_cpu(mv_tid_t p, uint64_t *us)`
 :   Время процессора процесса со всеми его задачами, и кончившимися тоже, в микросекундах; `p` 0 — свой.
+
+Пример — команда `ps`: список задач, их память и время процессора (`mv_task_list`, `mv_task_info`). `outs`, `outf`
+и `cmd_opts` — из `cmd.h`, общих помощников команд оболочки, а не из API.
 
 <!-- file: sdk/apps/cmd/ps.c -->
 ```c
@@ -370,7 +373,7 @@ libc (`open`, `read`, `printf`), а та — эти функции; напрям
 :   Номера томов (1 `/disk`, 2 `/sd2`, 3 `/ram`) — с носителем или без; ответ — сколько их.
 
 `mv_err_t mv_volume_info(uint32_t id, struct mv_volume *v)`
-:   Сведения о томе: точка монтирования, метка, файловая система, флаги, счётчик смен носителя.
+:   Сведения о томе: точка монтирования, метка, файловая система, размер и свободное место, флаги, счётчик смен носителя.
 
 `mv_err_t mv_volume_watch(mv_port_t *p, uint32_t type)`
 :   Подписка: сообщение типа `type` в порт `p` при каждой смене носителя; `p` NULL — отписаться.
@@ -416,6 +419,8 @@ libc (`open`, `read`, `printf`), а та — эти функции; напрям
 
 `mv_err_t mv_dir_watch(mv_port_t *p, uint32_t type, const char *dir)`
 :   Подписка на изменения в папке `dir` (создан, записан, удалён, переименован файл): сообщение типа `type` в порт `p`. Одна папка на порт, не больше 16 подписок (`MV_EBUSY`); свои изменения процесс не получает. `dir` NULL — отписаться.
+
+Пример — команда `df`: тома, их размер и свободное место (`mv_volumes`, `mv_volume_info`).
 
 <!-- file: sdk/apps/cmd/df.c -->
 ```c
@@ -636,7 +641,7 @@ int main(int argc, char **argv)
 **Экран**
 
 `void mv_screen_info(struct mv_screen_info *i)`
-:   Размер и частота экрана, рабочая область без верхней строки.
+:   Размер и частота экрана, аппаратные слои и спрайты (всего и свободных), рабочая область — экран без панели.
 
 `mv_err_t mv_screen_mode(uint32_t w, uint32_t h)`
 :   Режим экрана (системная настройка); всем окнам придёт `MV_EV_SCREEN`.
@@ -696,6 +701,9 @@ int main(int argc, char **argv)
 
 `mv_err_t mv_app_name(const char *name)`
 :   Имя программы в верхней строке, Dock и Alt+Tab вместо имени файла (до 63 байт); NULL или `""` — снова имя файла. `MV_EBUSY` — уже 8 программ с именами.
+
+Пример — тестовая программа `winprog`: окно без рамки, заливка, линии и рамка процессором, ожидание клавиши.
+Ответ программы — код шага, на котором что-то пошло не так.
 
 <!-- file: sdk/tests/o4wm/winprog.c -->
 ```c
@@ -838,6 +846,8 @@ int main(int argc, char **argv)
 `mv_err_t mv_ui_secret(mv_ui_t *u, int32_t id, int32_t on)`
 :   Поле пароля (`MV_UI_SECRET`): скрыть точками или показать текст.
 
+Пример — тестовая программа `uiprog`: окно с рамкой, кнопка и поле, значение и текст обратно.
+
 <!-- file: sdk/tests/o4ui/uiprog.c -->
 ```c
 /* О4.7 o4ui: a real program (MVX2, from the pack via mv_exec) that reaches ui only through its slot table
@@ -940,7 +950,7 @@ int main(void)
 :   Строка `id` каталога или `def`, если её нет (и если `c` NULL).
 
 `int32_t mv_keymap_count(void)`
-:   Сколько раскладок включено.
+:   Сколько раскладок загружено (какие включены — в `mv_locale_get`).
 
 `mv_err_t mv_keymap_name(uint32_t i, char *buf, uint32_t size)`
 :   Короткое имя раскладки `i`: `"EN"`, `"RU"`.
@@ -971,6 +981,81 @@ int main(void)
 
 `mv_err_t mv_keymap_title(uint32_t i, char *buf, uint32_t size)`
 :   Полное имя раскладки: `"русская (ЙЦУКЕН)"`.
+
+Пример — команда `date`: часы (`mv_clock`, `mv_clock_set`), пояс из настроек (`mv_locale_get`) и время из сети
+(`mv_net_time`).
+
+<!-- file: sdk/apps/cmd/date.c -->
+```c
+/* date [+FORMAT] | date -s "YYYY-MM-DD HH:MM[:SS]" | date -n: the clock's time (as the top bar shows it: no time zones
+ * yet), by default "YYYY-MM-DD HH:MM:SS", or as FORMAT says (strftime: %Y %m %d %H %M %S %a %b ...);
+ * -s sets the clock; -n (Н1.6) sets it from the network (the ESP8266's SNTP, UTC): the board's clock in UTC takes it as
+ * it is, a local one with the zone of locale.cfg ("tz", +00:00 when none: said). */
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include "cmd.h"
+#include "exec.h"
+#include "locale.h"
+#include "net.h"
+
+#define USAGE "date [+FORMAT] | date -s \"YYYY-MM-DD HH:MM[:SS]\" | date -n"
+
+static int64_t days(int y, int m, int d)        /* since 1970-01-01, the Gregorian calendar */
+{
+	y -= m <= 2;
+	int64_t era = (y >= 0 ? y : y - 399) / 400;
+	int64_t yoe = y - era * 400;
+	int64_t doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+	int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+	return era * 146097 + doe - 719468;
+}
+
+int main(int argc, char **argv)
+{
+	cmd_name = "date";
+	if (argc == 3 && !strcmp(argv[1], "-s")) {
+		int y, mo, d, h, mi, s = 0;
+		char extra;
+		int k = sscanf(argv[2], "%d-%d-%d %d:%d:%d%c", &y, &mo, &d, &h, &mi, &s, &extra);
+		static const int mdays[] = { 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+		int leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+		if ((k != 5 && k != 6) || y < 1980 || y > 2099 || mo < 1 || mo > 12 || d < 1 || d > mdays[mo - 1]
+		    || (mo == 2 && d == 29 && !leap) || h < 0 || h > 23 || mi < 0 || mi > 59 || s < 0 || s > 59) {
+			errs(argv[2], "not a time");
+			cmd_usage(USAGE);
+		}
+		mv_err_t r = mv_clock_set(days(y, mo, d) * 86400 + h * 3600 + mi * 60 + s);
+		return r < 0 ? err("the clock", (int)-r) : 0;
+	}
+	if (argc == 2 && !strcmp(argv[1], "-n")) {
+		int64_t t;
+		int32_t r = mv_net_time(&t);
+		if (r == MV_EINTR || cmd_break()) cmd_stop();
+		if (r < 0) return err("the network's time", (int)-r);
+		struct mv_locale_cfg c = { .size = sizeof c };
+		mv_locale_get(&c);
+		int local = c.rtc != MV_RTC_UTC;
+		r = mv_clock_set(t + (local ? c.tz : 0));
+		if (r < 0) return err("the clock", (int)-r);
+		int32_t a = c.tz < 0 ? -c.tz : c.tz;
+		if (local) outf("the board's clock is local: the zone %c%02ld:%02ld of locale.cfg taken\n", c.tz < 0 ? '-' : '+', (long)(a / 3600), (long)(a / 60 % 60));
+	}
+	const char *fmt = "%Y-%m-%d %H:%M:%S";
+	if (argc == 2 && argv[1][0] == '+') fmt = argv[1] + 1;
+	else if (argc == 2 && !strcmp(argv[1], "-n")) { }
+	else if (argc != 1) cmd_usage(USAGE);
+	time_t t = (time_t)mv_clock();
+	struct tm tm;
+	char b[256];
+	if (!gmtime_r(&t, &tm)) return errs("the clock", "out of range");
+	size_t n = strftime(b, sizeof b, fmt, &tm);
+	out(b, n);
+	outc('\n');
+	out_flush();
+	return 0;
+}
+```
 
 ## net — сеть
 
@@ -1027,6 +1112,8 @@ int main(void)
 
 `mv_err_t mv_net_play_vis(int32_t fd, uint8_t *lv)`
 :   20 байт для индикатора: 16 полос, пики левого и правого каналов, флаги, счётчик.
+
+Пример — команда `host`: адрес по имени (`mv_net_resolve`).
 
 <!-- file: sdk/apps/cmd/host.c -->
 ```c

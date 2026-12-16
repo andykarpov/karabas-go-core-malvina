@@ -20,6 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 LANGS = ('ru', 'en')
 LINK = re.compile(r'!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)')
+LIB_ROW = re.compile(r'^\| \d+ \| `(\w+)` \| (\d+) \|')
 API_MARK = re.compile(r'^<!-- api: (\w+) -->$')
 SIG = re.compile(r'^`(.+)`$')
 LIB = os.path.join(HERE, '..', 'os', 'lib')
@@ -44,11 +45,21 @@ def api_libs():
 
 
 def api_block(lines, i):
-    """the end of the api block starting after line i: the next heading or mark"""
-    j = i
-    while j < len(lines) and not lines[j].startswith('#') and not lines[j].startswith('<!--'):
-        j += 1
-    return j
+    """the end of the api block starting after line i: the first line that is not blank, a signature, a
+    description (`:   ` and its 4-space continuation) or a **group** line (the prose after it stays the author's);
+    trailing blank lines are left outside"""
+    j, end = i, i
+    while j < len(lines):
+        ln = lines[j]
+        if ln == '':
+            j += 1
+            continue
+        if SIG.match(ln) or ln.startswith(':   ') or ln.startswith('    ') or ln.startswith('**'):
+            j += 1
+            end = j
+            continue
+        break
+    return end
 
 
 def api_blocks(text, update=False):
@@ -95,6 +106,7 @@ def api_blocks(text, update=False):
                 if name in group:
                     out += group[name] + ['']
                 out += ['`' + sig + '`'] + (desc.get(name) or [':   TODO']) + ['']
+            out.pop()                    # the blank after the block is the text's own
             lines[i:j] = out
             i = i + len(out)
             continue
@@ -237,6 +249,14 @@ def check(book):
                 if re.match(r'^\d+ ', ln))
     if total != lines:
         bad.append(f'api: {total} slots read of {lines}')
+    # a library table row "| number | `lib` | functions |": the count of a lib with a .def is its slots
+    counts = {lib: len(def_slots(lib)) for lib in api_libs()}
+    for L in LANGS:
+        for f in names[L]:
+            for ln in open(os.path.join(book, L, f), encoding='utf-8'):
+                m = LIB_ROW.match(ln)
+                if m and m.group(1) in counts and int(m.group(2)) != counts[m.group(1)]:
+                    bad.append(f'{L}/{f}: {m.group(1)}: {m.group(2)} functions, its .def has {counts[m.group(1)]}')
     for L in LANGS:
         api = [f for f in names[L] if f.endswith('-api.md')]
         if not api:
@@ -299,6 +319,9 @@ def selftest(book):
         'a slot dropped from the ru API': lambda c: api_damage(os.path.join(c, 'ru'), 'drop'),
         'a signature changed in the en API': lambda c: api_damage(os.path.join(c, 'en'), 'change'),
         'a function with no description': lambda c: api_damage(os.path.join(c, 'ru'), 'todo'),
+        'a function count differs from its .def': lambda c: edit(
+            os.path.join(c, 'en', [f for f in chapters(os.path.join(c, 'en')) if f.startswith('05')][0]),
+            '| `dos` | 40 |', '| `dos` | 41 |'),
         'a chapter only in ru': lambda c: os.remove(os.path.join(c, 'en', first)),
         'en book.yaml missing': lambda c: os.remove(os.path.join(c, 'en', 'book.yaml')),
         'a heading lost in en': lambda c: edit(os.path.join(c, 'en', first), '\n## ', '\n'),
@@ -319,8 +342,22 @@ def selftest(book):
         if not damaged(fn):
             print(f'selftest: {name}: NOT CAUGHT')
             fails += 1
+    # --update rewrites only the signatures: a paragraph right after a block stays, the book stays the same
+    for L in LANGS:
+        for f in [f for f in chapters(os.path.join(book, L)) if f.endswith('-api.md')]:
+            text = open(os.path.join(book, L, f), encoding='utf-8').read()
+            if api_blocks(text, update=True)[2] != text:
+                print(f'selftest: --update changes {L}/{f}')
+                fails += 1
+            ln = text.split('\n')
+            i = next(k for k, x in enumerate(ln) if API_MARK.match(x)) + 1
+            j = api_block(ln, i)
+            ln[j:j] = ['', 'PROSE-AFTER-BLOCK']
+            if 'PROSE-AFTER-BLOCK' not in api_blocks('\n'.join(ln), update=True)[2]:
+                print(f'selftest: --update loses the text after an API block ({L}/{f})')
+                fails += 1
     if not fails:
-        print(f'bookcheck selftest: {len(cases)} kinds of damage caught')
+        print(f'bookcheck selftest: {len(cases)} kinds of damage caught, --update keeps the text')
     return fails
 
 

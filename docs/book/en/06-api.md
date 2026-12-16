@@ -9,7 +9,7 @@ program includes the library's header — `exec.h`, `dos.h`, `gfx.h`, `wm.h`, `u
 ## Common rules
 
 - **Results.** `>= 0` is success (a value or 0), `< 0` an error `MV_E*`. The error codes are minus picolibc's
-  `errno`, so `MV_ENOENT` = `-ENOENT`. Functions that give a pointer give NULL on an error and set `errno`.
+  `errno`, so `MV_ENOENT` = `-ENOENT`. Functions that give a pointer give NULL on an error; where the description says "NULL and `errno`", `errno` tells why.
 - **Timeouts** — `timeout_us` in microseconds; `MV_FOREVER` means no limit. A wait broken by Ctrl+C ends with
   `MV_EINTR`.
 - **Time.** Since the machine started: microseconds (`uint64_t`); by the clock: seconds since 1970-01-01 UTC
@@ -65,7 +65,7 @@ program never uses `TRAP`. Signals 0–15 are the system's (`MV_SIG_BREAK` is Ct
 :   Stops a task, and a process all of it; system tasks cannot be stopped (`MV_EPERM`).
 
 `mv_err_t mv_task_info(mv_tid_t id, struct mv_task_info *info)`
-:   About a task: name, process, state, priority, CPU time, its SRAM and video memory, exit code and crash address; `id` 0 is the caller.
+:   About a task: name, process, state, priority, stack size and how much is used, CPU time, its SRAM and video memory, exit code and crash address; `id` 0 is the caller.
 
 `int32_t mv_task_list(uint32_t *ids, uint32_t max)`
 :   The ids of all tasks into `ids` (up to `max`); the answer is how many there are.
@@ -203,7 +203,7 @@ program never uses `TRAP`. Signals 0–15 are the system's (`MV_SIG_BREAK` is Ct
 :   The machine's clock: seconds since 1970, UTC.
 
 `mv_err_t mv_clock_set(int64_t t)`
-:   Sets the machine's clock (and the board's).
+:   Sets the machine's clock, and the board's with it; years 2000–2099, else `MV_EINVAL`.
 
 **Processes**
 
@@ -221,6 +221,9 @@ program never uses `TRAP`. Signals 0–15 are the system's (`MV_SIG_BREAK` is Ct
 
 `mv_err_t mv_proc_cpu(mv_tid_t p, uint64_t *us)`
 :   The CPU time of a process with all its tasks, ended ones too, in microseconds; `p` 0: its own.
+
+The example is the `ps` command: the tasks, their memory and CPU time (`mv_task_list`, `mv_task_info`). `outs`,
+`outf` and `cmd_opts` come from `cmd.h`, the shell commands' shared helpers, not from the API.
 
 <!-- file: sdk/apps/cmd/ps.c -->
 ```c
@@ -371,7 +374,7 @@ starting programs and terminals.
 :   The volume ids (1 `/disk`, 2 `/sd2`, 3 `/ram`), with a medium or not; the answer is how many.
 
 `mv_err_t mv_volume_info(uint32_t id, struct mv_volume *v)`
-:   About a volume: mount point, label, file system, flags, the media change counter.
+:   About a volume: mount point, label, file system, size and free space, flags, the media change counter.
 
 `mv_err_t mv_volume_watch(mv_port_t *p, uint32_t type)`
 :   A subscription: a message of type `type` to port `p` at every media change; `p` NULL: unsubscribe.
@@ -417,6 +420,8 @@ starting programs and terminals.
 
 `mv_err_t mv_dir_watch(mv_port_t *p, uint32_t type, const char *dir)`
 :   A subscription to the changes in folder `dir` (a file made, written, deleted, renamed): a message of type `type` to port `p`. One folder a port, at most 16 subscriptions (`MV_EBUSY`); a process does not get its own changes. `dir` NULL: unsubscribe.
+
+The example is the `df` command: the volumes, their size and free space (`mv_volumes`, `mv_volume_info`).
 
 <!-- file: sdk/apps/cmd/df.c -->
 ```c
@@ -637,7 +642,7 @@ tells there is something (for `mv_wait` with other bits).
 **The screen**
 
 `void mv_screen_info(struct mv_screen_info *i)`
-:   The screen's size and refresh rate, the work area without the top bar.
+:   The screen's size and refresh rate, the hardware layers and sprites (all and free), the work area: the screen without the panel.
 
 `mv_err_t mv_screen_mode(uint32_t w, uint32_t h)`
 :   The screen mode (a system setting); all windows get `MV_EV_SCREEN`.
@@ -697,6 +702,9 @@ tells there is something (for `mv_wait` with other bits).
 
 `mv_err_t mv_app_name(const char *name)`
 :   The program's name in the top bar, the Dock and Alt+Tab instead of its file's name (up to 63 bytes); NULL or `""`: the file's name again. `MV_EBUSY`: 8 programs are named already.
+
+The example is the test program `winprog`: a window without a frame, a fill, lines and a frame by the CPU, waiting
+for a key. The program's answer is the number of the step that went wrong.
 
 <!-- file: sdk/tests/o4wm/winprog.c -->
 ```c
@@ -839,6 +847,9 @@ the file dialog open in their own windows, and the program's window keeps workin
 `mv_err_t mv_ui_secret(mv_ui_t *u, int32_t id, int32_t on)`
 :   A password field (`MV_UI_SECRET`): hide as dots or show the text.
 
+The example is the test program `uiprog`: a window with a frame, a button and a field, the value and the text read
+back.
+
 <!-- file: sdk/tests/o4ui/uiprog.c -->
 ```c
 /* О4.7 o4ui: a real program (MVX2, from the pack via mv_exec) that reaches ui only through its slot table
@@ -941,7 +952,7 @@ program keeps the English strings itself and asks the catalog: `mv_str(cat, 12, 
 :   String `id` of the catalog, or `def` when it has none (and when `c` is NULL).
 
 `int32_t mv_keymap_count(void)`
-:   How many keyboard layouts are on.
+:   How many keyboard layouts are loaded (which are on: `mv_locale_get`).
 
 `mv_err_t mv_keymap_name(uint32_t i, char *buf, uint32_t size)`
 :   The short name of layout `i`: `"EN"`, `"RU"`.
@@ -972,6 +983,81 @@ program keeps the English strings itself and asks the catalog: `mv_str(cat, 12, 
 
 `mv_err_t mv_keymap_title(uint32_t i, char *buf, uint32_t size)`
 :   A layout's full name: `"русская (ЙЦУКЕН)"`.
+
+The example is the `date` command: the clock (`mv_clock`, `mv_clock_set`), the zone from the settings
+(`mv_locale_get`) and the time from the network (`mv_net_time`).
+
+<!-- file: sdk/apps/cmd/date.c -->
+```c
+/* date [+FORMAT] | date -s "YYYY-MM-DD HH:MM[:SS]" | date -n: the clock's time (as the top bar shows it: no time zones
+ * yet), by default "YYYY-MM-DD HH:MM:SS", or as FORMAT says (strftime: %Y %m %d %H %M %S %a %b ...);
+ * -s sets the clock; -n (Н1.6) sets it from the network (the ESP8266's SNTP, UTC): the board's clock in UTC takes it as
+ * it is, a local one with the zone of locale.cfg ("tz", +00:00 when none: said). */
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include "cmd.h"
+#include "exec.h"
+#include "locale.h"
+#include "net.h"
+
+#define USAGE "date [+FORMAT] | date -s \"YYYY-MM-DD HH:MM[:SS]\" | date -n"
+
+static int64_t days(int y, int m, int d)        /* since 1970-01-01, the Gregorian calendar */
+{
+	y -= m <= 2;
+	int64_t era = (y >= 0 ? y : y - 399) / 400;
+	int64_t yoe = y - era * 400;
+	int64_t doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+	int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+	return era * 146097 + doe - 719468;
+}
+
+int main(int argc, char **argv)
+{
+	cmd_name = "date";
+	if (argc == 3 && !strcmp(argv[1], "-s")) {
+		int y, mo, d, h, mi, s = 0;
+		char extra;
+		int k = sscanf(argv[2], "%d-%d-%d %d:%d:%d%c", &y, &mo, &d, &h, &mi, &s, &extra);
+		static const int mdays[] = { 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+		int leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+		if ((k != 5 && k != 6) || y < 1980 || y > 2099 || mo < 1 || mo > 12 || d < 1 || d > mdays[mo - 1]
+		    || (mo == 2 && d == 29 && !leap) || h < 0 || h > 23 || mi < 0 || mi > 59 || s < 0 || s > 59) {
+			errs(argv[2], "not a time");
+			cmd_usage(USAGE);
+		}
+		mv_err_t r = mv_clock_set(days(y, mo, d) * 86400 + h * 3600 + mi * 60 + s);
+		return r < 0 ? err("the clock", (int)-r) : 0;
+	}
+	if (argc == 2 && !strcmp(argv[1], "-n")) {
+		int64_t t;
+		int32_t r = mv_net_time(&t);
+		if (r == MV_EINTR || cmd_break()) cmd_stop();
+		if (r < 0) return err("the network's time", (int)-r);
+		struct mv_locale_cfg c = { .size = sizeof c };
+		mv_locale_get(&c);
+		int local = c.rtc != MV_RTC_UTC;
+		r = mv_clock_set(t + (local ? c.tz : 0));
+		if (r < 0) return err("the clock", (int)-r);
+		int32_t a = c.tz < 0 ? -c.tz : c.tz;
+		if (local) outf("the board's clock is local: the zone %c%02ld:%02ld of locale.cfg taken\n", c.tz < 0 ? '-' : '+', (long)(a / 3600), (long)(a / 60 % 60));
+	}
+	const char *fmt = "%Y-%m-%d %H:%M:%S";
+	if (argc == 2 && argv[1][0] == '+') fmt = argv[1] + 1;
+	else if (argc == 2 && !strcmp(argv[1], "-n")) { }
+	else if (argc != 1) cmd_usage(USAGE);
+	time_t t = (time_t)mv_clock();
+	struct tm tm;
+	char b[256];
+	if (!gmtime_r(&t, &tm)) return errs("the clock", "out of range");
+	size_t n = strftime(b, sizeof b, fmt, &tm);
+	out(b, n);
+	outc('\n');
+	out_flush();
+	return 0;
+}
+```
 
 ## net — the network
 
@@ -1028,6 +1114,8 @@ gives it `socket`, `connect`, `send`, `recv`. The modules are `MV_NET_ESP8266` a
 
 `mv_err_t mv_net_play_vis(int32_t fd, uint8_t *lv)`
 :   20 bytes for a level meter: 16 bands, left and right peaks, flags, a counter.
+
+The example is the `host` command: an address by name (`mv_net_resolve`).
 
 <!-- file: sdk/apps/cmd/host.c -->
 ```c
