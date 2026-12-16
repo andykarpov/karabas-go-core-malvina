@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include "exec.h"
 #include "dos.h"
 #include "gfx.h"
@@ -1213,6 +1214,12 @@ int main(int argc, char **argv)
 	columns();
 	if ((watch = mv_port_create(0))) mv_volume_watch(watch, WATCH_TYPE);
 	side_set();
+	static char abs_arg[FPATH];             /* О11.5: a relative argv[1] (Files.mvx Documents/x.lua from the shell) made
+	                                         * absolute: the scripts it opens get their full path */
+	if (argc > 1 && argv[1][0] != '/' && getcwd(abs_arg, sizeof abs_arg)) {
+		size_t l = strlen(abs_arg);
+		if ((size_t)snprintf(abs_arg + l, sizeof abs_arg - l, "%s%s", l && abs_arg[l - 1] == '/' ? "" : "/", argv[1]) < sizeof abs_arg - l) argv[1] = abs_arg;
+	}
 	if (go(argc > 1 ? argv[1] : "/disk", 0, 0) < 0) {   /* a file: its folder, it selected */
 		const char *s = argc > 1 ? strrchr(argv[1], '/') : 0;
 		char d[FPATH];

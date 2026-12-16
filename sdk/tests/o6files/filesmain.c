@@ -1007,6 +1007,15 @@ int32_t k_init_task(void *arg)
 	keys("41 41u");
 	check("  (the dialog closed)", dlg_wait(0), 1);
 	quiet(300);
+	{                                       /* О11.5: Files.mvx cp in /disk (the shell's way): its path made absolute */
+		const char *av2[] = { "Files.mvx", "cp", 0 };
+		struct mv_exec x2 = { sizeof x2, "/disk/Programs/Files.mvx", av2, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+		mv_tid_t f2 = mv_exec(&x2);
+		check("a second Files with a relative path (cp in /disk): on /disk/cp", f2 > 0 && title_is(f2, "Файлы — /disk/cp", 5000), 1);
+		mv_task_kill(f2);
+		quiet(500);
+		click(300, 200);                    /* the first one focused again */
+	}
 
 	keys("224 26 26u 224u");                /* Ctrl+W */
 	for (int k = 0; k < 300 && __mv_alive(files); k++) quiet(10);

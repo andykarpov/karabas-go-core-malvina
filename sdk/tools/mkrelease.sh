@@ -1,0 +1,45 @@
+#!/bin/bash
+# A Malvina build for the testers: build/release/malvina-<build>.zip with
+#   malvina.kg          the core (src/malvina.kg, as built and checked on the board)
+#   malvina/disk.img    the OS: the board's demo image (tests/o6demo/mk_o6_img.sh), the UI in English by default
+#                       (no locale.cfg: the built-in language; the ru catalogs stay, Settings switch to Russian)
+#   README.txt          how to put it on the SD card
+#   mkrelease.sh <build, e.g. 26121601>
+set -e
+BUILD=${1:?the build: YYMMDDNN}
+SDK=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$SDK/.." && pwd)
+OUT=$ROOT/build/release
+D=$OUT/malvina-$BUILD
+export MTOOLS_SKIP_CHECK=1
+"$SDK/tests/o6demo/mk_o6_img.sh" >/dev/null
+IMG=$ROOT/build/o6board/malvina_o6demo.img
+[ -d "$OUT" ] && [ -d "$D" ] && rm -r -- "${D:?}"
+mkdir -p "$D/malvina"
+cp "$ROOT/src/malvina.kg" "$D/malvina.kg"
+cp "$IMG" "$D/malvina/disk.img"
+mdel -i "$D/malvina/disk.img" ::System/Settings/locale.cfg 2>/dev/null || true   # English: the built-in language
+if mdir -i "$D/malvina/disk.img" ::System/esp32.net >/dev/null 2>&1; then echo "mkrelease: Wi-Fi settings in the image"; exit 1; fi
+fsck.fat -n "$D/malvina/disk.img" >/dev/null
+cat > "$D/README.txt" <<EOF
+Malvina $BUILD - a test build for the Karabas Mini G
+
+Malvina is an own machine (a 68000 CPU, a window compositor and a blitter in the FPGA)
+with its own new OS. Early work: please report what breaks, with a photo or a capture
+of the screen and the steps that led to it.
+
+Install (SD card of the Karabas Mini G):
+  1. Copy malvina.kg to the card, where the other cores are.
+  2. Copy the folder malvina (with disk.img) to the root of the card: /malvina/disk.img.
+  3. Pick Malvina in the boot menu. The OS starts from /malvina/disk.img
+     (another image: the core's OSD menu, Disk).
+
+The UI is in English. Russian: Settings, "Language & keyboard".
+Keys: F12 resets the machine; the mouse and the keyboard of the board.
+
+Try: Files, Terminal (sh, lua, basic), Notepad, Paint, the games, Documents/Lua and
+Documents/BASIC (programs with windows, opened from Files), the player (Documents/Звуки).
+Network (Wi-Fi of the ESP32 / ZiFi32): Settings, Network.
+EOF
+(cd "$OUT" && rm -f "malvina-$BUILD.zip" && zip -qr "malvina-$BUILD.zip" "malvina-$BUILD")
+ls -la "$OUT/malvina-$BUILD.zip"
