@@ -1,0 +1,178 @@
+# User guide
+
+## Installing on the board
+
+Malvina runs on the Karabas Mini G board. A build is the archive `malvina-<build>.zip`; it holds:
+
+| file | what it is |
+|---|---|
+| `malvina.kg` | the FPGA core: the machine itself |
+| `malvina/disk.img` | the system disk image: Malvina OS, programs, examples |
+| `README.txt` | a short note |
+
+1. Copy `malvina.kg` to the SD1 card, where the other cores are.
+2. Copy the whole `malvina` folder to the root of the card, so that it is `/malvina/disk.img`.
+3. Pick Malvina in the board's boot menu.
+
+The core itself attaches `/malvina/disk.img` as the system disk. Another image is chosen in the core's menu (OSD),
+item **Disk**. The item **Reset** (and the **F12** key) restarts the machine.
+
+The second card, SD2, is the volume `/sd2` in the system: a good place for your own files. The card must be
+formatted FAT16 or FAT32.
+
+## The first start
+
+First the machine's boot ROM reads the system from the disk and shows the boot screen with a progress bar. Then
+the desktop appears.
+
+![The desktop](../img/en/desktop.png)
+
+The interface language is English in the testers' build and Russian in the developers' image. Settings changes it
+(the page "Language & keyboard"); the language applies to the programs started after.
+
+## The desktop
+
+- **The top bar.** On the left, the Malvina sign: a click opens the programs' menu. Next to it, the name of the
+  program whose window is active and its menus (File, Edit, Help…); F10 opens the first menu from the keyboard. On
+  the right, the volume icon, the keyboard layout (`EN` / `RU`) and the clock.
+- **Disk icons** at the top right: a double click opens the disk in Files.
+- **The Dock** at the bottom of the screen: the pinned programs and the running ones. A click starts the program or
+  raises its window; the right button opens the icon's menu: "New window", "Keep in Dock", "Close all windows".
+- **Windows.** Drag a window by its title, resize it by an edge or a corner. The title buttons: close, minimise to
+  the Dock, maximise to the desktop (a double click on the title does it too). **Alt+Tab** switches windows; F11
+  makes a window full screen and back.
+
+![The programs' menu](../img/en/menu.png)
+
+The sign's menu has "About Malvina", the programs with the "Games" submenu, "All programs…", "Files" and
+"Settings…". All programs live in the folder `/disk/Programs`, the games in `/disk/Programs/Games`. The Programs
+window shows them as icons.
+
+![Programs](../img/en/apps.png)
+
+## Files
+
+Files is the file manager. On the left, the places (Documents, Programs, Trash, the volumes); on the right, the
+folder's contents.
+
+![Files](../img/en/files.png)
+
+- A double click or Enter opens: a folder — goes inside, a `.mvx` program — runs it, a picture — in View, a sound
+  — in Play, a text — in Notepad, a `.lua` / `.bas` / `.sh` script — runs it (the Terminal window appears only if
+  the script writes something).
+- The right button on a file — a menu: Open, Open with, Cut, Copy, Rename, Move to Trash.
+- Keys: Ctrl+C / Ctrl+X / Ctrl+V — copy, cut, paste; F2 — rename; Delete — to the Trash; Ctrl+Shift+N — a new
+  folder; Ctrl+W — close the window.
+- What is deleted lies in its volume's Trash (`.Trash`) and goes back to its old place until the Trash is emptied.
+
+## The Terminal and the shell
+
+The Terminal is a window with a command line. The `sh` shell runs in it: commands, redirections (`>`, `>>`, `<`),
+pipes (`|`), `&&` and `||`, variables, scripts, background jobs (`&`). Tab completes names, the arrows go through
+the history. Ctrl+C interrupts a program, Ctrl+D closes the shell.
+
+![The Terminal](../img/en/terminal.png)
+
+The commands live in `/disk/System/Bin`:
+
+| what | commands |
+|---|---|
+| files and folders | `ls`, `cp`, `mv`, `rm`, `mkdir`, `rmdir`, `touch`, `find`, `du`, `df`, `pwd`, `basename`, `dirname` |
+| text | `cat`, `more`, `less`, `head`, `tail`, `grep`, `sort`, `uniq`, `cut`, `tr`, `wc`, `tee`, `diff`, `cmp`, `hexdump`, `echo`, `seq` |
+| processes | `ps`, `kill`, `sleep`, `env`, `which`, `xargs`, `date`, `true`, `false` |
+| network | `ping`, `host`, `nslookup`, `ifconfig`, `wget`, `curl`, `nc`, `telnet`, `ftp` |
+| programs | `mc`, `edit`, `lua`, `basic` |
+
+## Malvina Commander and the edit editor
+
+Malvina Commander (`mc`, "Commander" in the menu) is a two-panel file manager for the keyboard, in the spirit of
+Norton Commander and Far. Tab goes between the panels, Enter opens, the F keys at the bottom of the screen: F3 —
+view, F4 — edit, F5 — copy, F6 — move or rename, F7 — a new folder, F8 — delete, F9 — the menu, F10 — quit; F2 —
+the user menu. Ctrl+O hides the panels and shows the shell.
+
+![Malvina Commander](../img/en/commander.png)
+
+`edit FILE` is a text editor in the terminal (F4 in `mc` opens it too). The top line shows the file name, the line
+and the column; the bottom one, a hint of the keys: F2 or Ctrl+S — save, F3 — select, F5 / F6 — copy / move the
+block, F7 — find (Shift+F7 — the next), F8 — delete the block, F10, Esc or Ctrl+Q — quit (with a question if the
+file changed), F1 — help. Ctrl+Z / Ctrl+Y (undo / redo), Ctrl+C / Ctrl+X / Ctrl+V, Ctrl+A and Shift with the arrows
+work too.
+
+![The edit editor](../img/en/edit.png)
+
+## Programs
+
+![Notepad](../img/en/notepad.png)
+
+| program | what it does |
+|---|---|
+| Notepad | a simple text editor in a window: `.txt`, `.md`, `.log`, `.cfg`, `.ini` |
+| Calculator | standard, scientific and programmer (bits, 32 bits); the history of the calculations |
+| Clock | a clock, a stopwatch with laps, a timer with a bell |
+| Paint | pencil, brush, eraser, fill, lines, rectangles, ellipses, polygons, spray, colour picker; PNG, BMP, JPEG |
+| System monitor | processes, processor and memory load, disks; "Stop process…" closes a hung program |
+| Character map | every character of the system's fonts by groups; a character or a line to the clipboard |
+| Screenshot | the whole screen, a window or an area; PrtSc, Alt+PrtSc (a window), Shift+PrtSc (an area) |
+| View | PNG, JPEG, BMP pictures |
+| Play | MOD, MIDI, WAV |
+| Audius | music from the network (needs the ZiFi32 module) |
+| IRC | an IRC client |
+| Mines, Solitaire, Fifteen | games (`/disk/Programs/Games`) |
+
+![System monitor](../img/en/monitor.png)
+
+![Calculator](../img/en/calculator.png)
+
+![Clock](../img/en/clock.png)
+
+![Paint](../img/en/paint.png)
+
+![Character map](../img/en/charmap.png)
+
+![View](../img/en/view.png)
+
+![Play](../img/en/play.png)
+
+![Mines](../img/en/mines.png)
+
+![Solitaire](../img/en/solitaire.png)
+
+![Fifteen](../img/en/fifteen.png)
+
+## Settings
+
+![Settings](../img/en/settings.png)
+
+| page | what is there |
+|---|---|
+| Language & keyboard | the system language, the keymaps, the switch keys (Ctrl+Shift by default), a field to try them |
+| Date and time | the date, the time, the time zone; the board's clock in local time or UTC; the time from the network |
+| Sound | the master volume, the MIDI synthesizer and the system sounds, the volume icon in the top bar |
+| Network | looking for Wi-Fi networks, joining with a password, the address, the number of links |
+| About | processor, board, memory, video, disk, build |
+
+The Sound page is there when the sound runs, the Network page always (without a Wi-Fi module it says "Not on this
+board"). The settings are kept in `/disk/System/Settings`.
+
+![Date and time](../img/en/settings-time.png)
+
+![Sound](../img/en/settings-sound.png)
+
+![Network](../img/en/settings-net.png)
+
+![About](../img/en/settings-about.png)
+
+## The network
+
+The network goes through the board's Wi-Fi module: ZiFi32 (ESP32) or ESP8266. In Settings, the Network page:
+"Choose network…", pick a network from the list, type the password, "Connect". The network and the password are
+kept, and at the next start the system joins it by itself. With ZiFi32, HTTPS and Audius work; with the ESP8266 —
+HTTP, gopher and a slow HTTPS.
+
+## When something goes wrong
+
+- A program does not answer — System monitor, pick it, "Stop process…".
+- A script with no windows runs forever — System monitor stops it too.
+- The whole machine does not answer — F12 (or Reset in the core's menu) restarts it; the files on the disks are
+  not lost unless something was writing them at that moment.
+- Testers: please send a screenshot (or a photo) and the steps that led to the error.

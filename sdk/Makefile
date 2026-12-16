@@ -2239,6 +2239,20 @@ $(ROOT)/build/o6board/o6demo.mvx: tests/o6demo/demomain.c $(O3S)/blobs.S $(ROOT)
 	$(CC) $(ARCH) -DO2_PACK='"$(ROOT)/build/o6board/pack.pak"' -c -o $(ROOT)/build/o6board/demoblobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(ROOT)/build/o6board/o6demo.elf $(KOBJ) $(ROOT)/build/o6board/demomain.o $(ROOT)/build/o6board/demoblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(ROOT)/build/o6board/o6demo.elf $@ --cross $(CROSS) >/dev/null
+# О13 bookshots: the book's frames (tests/o13shots) on the board's image, ru and en -> docs/book/img/<lang>/ (not in
+# make check: the pictures of the book, made again when the look changes)
+O13 := $(ROOT)/build/o13
+$(O13)/o13shots.mvx: tests/o13shots/shotmain.c $(O3S)/blobs.S $(ROOT)/build/o6board/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O13)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O13)/shotmain.o tests/o13shots/shotmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(ROOT)/build/o6board/pack.pak"' -c -o $(O13)/shotblobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O13)/o13shots.elf $(KOBJ) $(O13)/shotmain.o $(O13)/shotblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O13)/o13shots.elf $@ --cross $(CROSS) >/dev/null
+bookshots: $(O13)/o13shots.mvx $(EMU) tests/o13shots/run.sh
+	@MTOOLS_SKIP_CHECK=1 tests/o6demo/mk_o6_img.sh >/dev/null
+	@tests/o13shots/run.sh $(O13) $(EMU) $(O13)/o13shots.mvx $(ROOT)/build/o6board/malvina_o6demo.img $(ROOT)/docs/book/img
+.PHONY: bookshots
+
 # О6.1 o6clock: the RTC empty after a reset for a while (tests/o6clock)
 $(KB)/o6clock.mvx: tests/o6clock/clockmain.c $(KOBJ) $(KHDR) ld/mvx.ld
 	$(CC) $(KCFLAGS) -c -o $(KB)/clockmain.o tests/o6clock/clockmain.c

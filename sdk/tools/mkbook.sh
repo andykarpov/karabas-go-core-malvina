@@ -35,7 +35,7 @@ for L in $LANGS; do
   pandoc --from markdown --to html5 --standalone --embed-resources \
     --template "$BOOK/book.html" --css "$BOOK/book.css" \
     --metadata-file book.yaml -M build="$BUILD" -M cover="$OUT/cover.png" \
-    --toc --toc-depth 2 --resource-path ".:$BOOK:$OUT" \
+    --lua-filter "$BOOK/scale.lua" --toc --toc-depth 2 --resource-path ".:$BOOK:$OUT" \
     -o "$OUT/malvina-$L.html" [0-9][0-9]-*.md
   "$CHROME" --headless --disable-gpu --no-sandbox --no-pdf-header-footer \
     --user-data-dir="$OUT/chrome-profile" \
