@@ -2,8 +2,8 @@
 
 ## What Malvina is
 
-Malvina is a machine of its own with an operating system of its own for the **Karabas Mini G** board. The machine
-lives inside the board's FPGA (Xilinx Spartan-6): a 68000-family processor, a video accelerator with hardware
+Malvina is a machine of its own with an operating system of its own for the **Karabas** boards; so far it is built
+and checked only on the **Karabas Mini G**. The machine lives inside the board's FPGA (Xilinx Spartan-6): a 68000-family processor, a video accelerator with hardware
 windows, sound, MIDI, a clock, a disk and a network. It is compatible with no existing computer, on purpose:
 everything, from the hardware registers to the programs, is made for one aim — **a beautiful picture and fast
 windows** on modest hardware.

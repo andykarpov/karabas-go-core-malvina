@@ -9,7 +9,7 @@ from drifting apart.
 
 ## The board and the FPGA
 
-Malvina runs on the **Karabas Mini G** board. The whole machine — the CPU, video, sound and the link to the
+For now Malvina is built for the **Karabas Mini G** board (there is no build for the other Karabas boards yet). The whole machine — the CPU, video, sound and the link to the
 peripherals — is built inside its Xilinx Spartan-6 XC6SLX25 FPGA. Around the FPGA, the board has:
 
 | what | what Malvina uses it for |

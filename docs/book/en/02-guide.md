@@ -2,7 +2,7 @@
 
 ## Installing on the board
 
-Malvina runs on the Karabas Mini G board. A build is the archive `malvina-<build>.zip`; it holds:
+So far Malvina is built only for the Karabas Mini G board. A build is the archive `malvina-<build>.zip`; it holds:
 
 | file | what it is |
 |---|---|
