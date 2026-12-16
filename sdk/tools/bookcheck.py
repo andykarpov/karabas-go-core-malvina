@@ -7,7 +7,10 @@
   - a table under `<!-- hw: SECTION [#k] -->` is the k-th table (1 by default) of the docs/HW.md section whose `## `
     heading starts with SECTION: in ru the same lines, in en the same rows by their first cell, unless it is Russian words (the register tables
     of the book follow the hardware contract);
-  - the API reference (a chapter NN-api.md) names every slot of every sdk/os/lib/*.def.
+  - the API reference (a chapter NN-api.md, both languages) has a block `<!-- api: LIB -->` for every
+    sdk/os/lib/LIB.def: its lines that are a code span alone (`...`) are the .def's signatures in slot order,
+    each followed by its description (a `:   ` line, not TODO); `--update` writes the signatures from the .def and
+    keeps the descriptions and the **group** lines by the function they stand at.
 usage: bookcheck.py [book dir]      exit 1 and what is wrong
        bookcheck.py --update        rewrite the ru tables under `<!-- hw: … -->` from docs/HW.md
        bookcheck.py --selftest      each kind of damage to a copy of the book is caught"""
@@ -17,7 +20,100 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 LANGS = ('ru', 'en')
 LINK = re.compile(r'!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)')
-DEF_SLOT = re.compile(r'^\d+\s+.*?\b(\w+)\s*\(')
+API_MARK = re.compile(r'^<!-- api: (\w+) -->$')
+SIG = re.compile(r'^`(.+)`$')
+LIB = os.path.join(HERE, '..', 'os', 'lib')
+
+
+def def_slots(lib):
+    """[(name, signature)] of sdk/os/lib/<lib>.def in slot order; every slot line must parse"""
+    out, n = [], 0
+    for ln in open(os.path.join(LIB, lib + '.def'), encoding='utf-8'):
+        if not re.match(r'^\d+ ', ln):
+            continue
+        n += 1
+        m = re.match(r'^(\d+)\s+([^#]*?\b(\w+)\s*\([^#]*\))\s*(#.*)?$', ln.rstrip('\n'))
+        if not m or int(m.group(1)) != n:
+            raise SystemExit(f'bookcheck: {lib}.def: a slot line it cannot read: {ln.strip()}')
+        out.append((m.group(3), m.group(2).strip()))
+    return out
+
+
+def api_libs():
+    return sorted(f[:-4] for f in os.listdir(LIB) if f.endswith('.def'))
+
+
+def api_block(lines, i):
+    """the end of the api block starting after line i: the next heading or mark"""
+    j = i
+    while j < len(lines) and not lines[j].startswith('#') and not lines[j].startswith('<!--'):
+        j += 1
+    return j
+
+
+def api_blocks(text, update=False):
+    """(complaints, the libraries with a block, text with the blocks rewritten when update)"""
+    lines, bad, seen, i = text.split('\n'), [], [], 0
+    while i < len(lines):
+        m = API_MARK.match(lines[i])
+        i += 1
+        if not m:
+            continue
+        lib = m.group(1)
+        seen.append(lib)
+        if lib not in api_libs():
+            bad.append(f'api: {lib}: no sdk/os/lib/{lib}.def')
+            continue
+        want = def_slots(lib)
+        j = api_block(lines, i)
+        block = lines[i:j]
+        sigs, desc, group, pend = [], {}, {}, []
+        k = 0
+        while k < len(block):
+            ln = block[k]
+            sm = SIG.match(ln)
+            if sm:
+                name = re.search(r'\b(\w+)\s*\(', sm.group(1))
+                name = name.group(1) if name else sm.group(1)
+                sigs.append((name, sm.group(1)))
+                d = []
+                k += 1
+                while k < len(block) and (block[k].startswith(':   ') or (d and block[k].startswith('    '))):
+                    d.append(block[k])
+                    k += 1
+                desc[name] = d
+                if pend:
+                    group[name] = pend
+                    pend = []
+                continue
+            if ln.startswith('**'):
+                pend.append(ln)
+            k += 1
+        if update:
+            out = ['']
+            for name, sig in want:
+                if name in group:
+                    out += group[name] + ['']
+                out += ['`' + sig + '`'] + (desc.get(name) or [':   TODO']) + ['']
+            lines[i:j] = out
+            i = i + len(out)
+            continue
+        if sigs != want:
+            have = {n for n, _ in sigs}
+            miss = [n for n, _ in want if n not in have]
+            diff = [n for (n, s) in want if n in have and s != dict(sigs)[n]]
+            more = [n for n, _ in sigs if n not in dict(want)]
+            bad.append(f'api: {lib}: not the .def\'s signatures in order'
+                       + (f'; missing {", ".join(miss)}' if miss else '')
+                       + (f'; differ {", ".join(diff)}' if diff else '')
+                       + (f'; not in the .def {", ".join(more)}' if more else ''))
+        for name, _ in sigs:
+            d = desc.get(name)
+            if not d or d[0].strip() in (':', ': TODO', ':   TODO') or 'TODO' in d[0]:
+                bad.append(f'api: {lib}: {name} has no description')
+    return bad, seen, '\n'.join(lines)
+
+
 HW_MARK = re.compile(r'^<!-- hw: (.+?)(?: #(\d+))? -->$')
 
 
@@ -135,19 +231,21 @@ def check(book):
                                    capture_output=True, text=True)
                 if r.returncode:
                     bad.append(r.stdout.strip())
-    lib = os.path.join(HERE, '..', 'os', 'lib')
+    # the slots of every .def parse (a line it cannot read stops the check)
+    total = sum(len(def_slots(lib)) for lib in api_libs())
+    lines = sum(1 for lib in api_libs() for ln in open(os.path.join(LIB, lib + '.def'), encoding='utf-8')
+                if re.match(r'^\d+ ', ln))
+    if total != lines:
+        bad.append(f'api: {total} slots read of {lines}')
     for L in LANGS:
         api = [f for f in names[L] if f.endswith('-api.md')]
         if not api:
             continue
-        text = open(os.path.join(book, L, api[0]), encoding='utf-8').read()
-        for d in sorted(os.listdir(lib)):
-            if not d.endswith('.def'):
-                continue
-            for ln in open(os.path.join(lib, d), encoding='utf-8'):
-                m = DEF_SLOT.match(ln)
-                if m and not re.search(r'\b' + m.group(1) + r'\b', text):
-                    bad.append(f'{L}/{api[0]}: no {m.group(1)} ({d})')
+        b, seen, _ = api_blocks(open(os.path.join(book, L, api[0]), encoding='utf-8').read())
+        bad += [f'{L}/{api[0]}: {x}' for x in b]
+        for lib in api_libs():
+            if lib not in seen:
+                bad.append(f'{L}/{api[0]}: api: no block for {lib}.def')
     return bad
 
 
@@ -182,8 +280,25 @@ def selftest(book):
                 open(p, 'w', encoding='utf-8').write(s[:m.end() - len(last)] + s[m.end():])
                 return
 
+    def api_damage(d, how):              # in the API chapter: a signature dropped or changed
+        f = [f for f in chapters(d) if f.endswith('-api.md')]
+        if not f:
+            return
+        p = os.path.join(d, f[0])
+        s = open(p, encoding='utf-8').read()
+        if how == 'drop':
+            s = re.sub(r'\n`[^`\n]*mv_open\([^\n]*`\n:[^\n]*\n', '\n', s, count=1)
+        elif how == 'change':
+            s = s.replace('`int32_t mv_open(const char *path', '`int32_t mv_open(const char *name', 1)
+        else:
+            s = re.sub(r'(\n`[^`\n]*mv_close\([^\n]*`\n):[^\n]*\n', r'\1:   TODO\n', s, count=1)
+        open(p, 'w', encoding='utf-8').write(s)
+
     first = chapters(os.path.join(book, 'en'))[0]
     cases = {
+        'a slot dropped from the ru API': lambda c: api_damage(os.path.join(c, 'ru'), 'drop'),
+        'a signature changed in the en API': lambda c: api_damage(os.path.join(c, 'en'), 'change'),
+        'a function with no description': lambda c: api_damage(os.path.join(c, 'ru'), 'todo'),
         'a chapter only in ru': lambda c: os.remove(os.path.join(c, 'en', first)),
         'en book.yaml missing': lambda c: os.remove(os.path.join(c, 'en', 'book.yaml')),
         'a heading lost in en': lambda c: edit(os.path.join(c, 'en', first), '\n## ', '\n'),
@@ -221,6 +336,15 @@ def main():
             if new != text:
                 open(p, 'w', encoding='utf-8').write(new)
                 print(f'bookcheck: {p}: tables rewritten from docs/HW.md')
+        for L in LANGS:
+            d = os.path.join(book, L)
+            for f in chapters(d):
+                p = os.path.join(d, f)
+                text = open(p, encoding='utf-8').read()
+                new = api_blocks(text, update=True)[2]
+                if new != text:
+                    open(p, 'w', encoding='utf-8').write(new)
+                    print(f'bookcheck: {p}: the API signatures written from sdk/os/lib/*.def')
     if '--selftest' in sys.argv:
         return 1 if selftest(book) else 0
     bad = check(book)
