@@ -709,7 +709,8 @@ static void decor(void)                 /* after ui's drawing: the page's title 
 		struct mv_os_info oi = { .size = sizeof oi };
 		char b[40];
 		mv_os_info(&oi);
-		snprintf(b, sizeof b, "Malvina %u.%u", (unsigned)(oi.version >> 8), (unsigned)(oi.version & 255));
+		if (oi.patch) snprintf(b, sizeof b, "Malvina %u.%u.%u", (unsigned)(oi.version >> 8), (unsigned)(oi.version & 255), (unsigned)oi.patch);   /* О16 */
+		else snprintf(b, sizeof b, "Malvina %u.%u", (unsigned)(oi.version >> 8), (unsigned)(oi.version & 255));
 		if (logo) mv_blend(s, PX, PY + 4, logo, 0);
 		mv_text(s, b18, PX + 64, PY + 26, b, -1, 0xFF1E2228u);
 	}

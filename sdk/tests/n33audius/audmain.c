@@ -97,6 +97,18 @@ static uint32_t screen_sum(void)        /* every 3rd row, 2 pixels at a time (th
 	mv_surface_unlock(grab);
 	return h | 1;
 }
+static uint32_t rect_sum(int x0, int y0, int w, int h)   /* the screen inside a rect (О16: «За неделю») */
+{
+	struct mv_surface_info si = { .size = sizeof si };
+	uint32_t s = 0;
+	if (!grab || mv_screen_grab(grab, 0, 0, 0, 0) || mv_surface_info(grab, &si)) return 0;
+	const uint8_t *p = mv_surface_lock(grab);
+	if (!p) return 0;
+	for (int y = y0; y < y0 + h; y++)
+		for (int x = x0; x < x0 + w; x++) s = (s << 5 | s >> 27) + ((const uint16_t *)(p + (uint32_t)y * si.stride))[x];
+	mv_surface_unlock(grab);
+	return s | 1;
+}
 static int settle(int max_ms)
 {
 	uint32_t was = 0;
@@ -213,6 +225,18 @@ int32_t k_init_task(void *arg)
 	shot("e1", 1000);
 	key(68, 0);                             /* F11: the window again */
 	shot("a3", 1500);
+	{       /* О16 (the user, the board): «За неделю» opened, nothing picked, two clicks on the tabs' empty strip: the
+		 * tabs took the focus and their strip (the window's width) was drawn over the drop-down: it vanished */
+		uint32_t was = rect_sum(642, 58, 144, 20);
+		point(710, 68); say("EMU MOUSE 0 0 1 0\n"); quiet(40); say("EMU MOUSE 0 0 0 0\n"); quiet(400);   /* opened */
+		for (int k = 0; k < 2; k++) { point(420, 70); say("EMU MOUSE 0 0 1 0\n"); quiet(40); say("EMU MOUSE 0 0 0 0\n"); quiet(400); }
+		point(799, 599); quiet(300);
+		check("«За неделю» still there after two clicks on the tabs' strip, closed (ui got the menu's 0)", rect_sum(642, 58, 144, 20) == was, 1);
+		point(710, 68); say("EMU MOUSE 0 0 1 0\n"); quiet(40); say("EMU MOUSE 0 0 0 0\n"); quiet(400);
+		point(700, 118); say("EMU MOUSE 0 0 1 0\n"); quiet(40); say("EMU MOUSE 0 0 0 0\n"); quiet(400);   /* «За месяц» */
+		point(799, 599);
+		check("the drop-down's row by the mouse: «Audius» asks the month", settle(60000) && rect_sum(642, 58, 144, 20) != was, 1);
+	}
 close:
 	key(26, 224);                           /* Ctrl+W */
 	for (int k = 0; k < 300 && __mv_alive(app); k++) quiet(10);

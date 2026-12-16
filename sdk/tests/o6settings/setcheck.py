@@ -133,7 +133,7 @@ def main():
         S.text(F['b13'], PX, 30, (TITLES_EN if sh['name'] == 's7' else TITLES)[page].encode(), C['TEXT'])
         if page == 4:
             U6.blend(S, logo, PX, PY + 4)
-            S.text(F['b18'], PX + 64, PY + 26, ('Malvina %d.%d' % (sh['version'] >> 8, sh['version'] & 255)).encode(),
+            S.text(F['b18'], PX + 64, PY + 26, (('Malvina %d.%d' % (sh['version'] >> 8 & 255, sh['version'] & 255)) + ('.%d' % (sh['version'] >> 16) if sh['version'] >> 16 else '')).encode(),
                    C['TEXT'])
         for f in facts(sh):
             print('setcheck: %s: %s' % (sh['name'], f))

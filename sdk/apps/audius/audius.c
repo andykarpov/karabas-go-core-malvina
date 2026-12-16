@@ -1608,7 +1608,10 @@ int main(int argc, char **argv)
 		if (e.win != w) continue;
 		switch (e.type) {
 		case MV_EV_CLOSE: quit = 1; continue;
-		case MV_EV_MENU: menu_cmd(e.key, &quit); continue;
+		case MV_EV_MENU:                /* О16: a row of «За неделю» (ui's, 1..3; 0: closed, nothing picked) or the program's */
+			if (e.key >= M_CLOSE) { menu_cmd(e.key, &quit); continue; }
+			if (mv_ui_event(u, &e, &a) == 1) goto act;
+			continue;
 		case MV_EV_KEY_DOWN: if (key_cmd(&e, &quit)) continue; break;
 		case MV_EV_RESIZE:
 			W = e.w; H = e.h;

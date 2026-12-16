@@ -18,6 +18,7 @@ for line in open(out, errors='replace'):
     if moving == '1':
         body = 242 if h >= 242 else 170
         win.paste((255, 0, 255), (1, 25 + body - 92, w + 1, 25 + body - 70))
+        win.paste((255, 0, 255), (78, 62, w + 1, 82))   # О16: «узор N из M, строка K» moves with the song too
     r = os.path.join(ref, name + '.png')
     n += 1
     if update:

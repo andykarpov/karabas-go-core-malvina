@@ -149,12 +149,13 @@ int msb_columns(msb_win *w, int32_t id, const struct msb_col *c, int32_t n)
 	return e < 0 ? err(e) : 0;
 }
 int msb_title(msb_win *w, const char *s) { int32_t e = mv_win_title(w->w, s); return e < 0 ? err(e) : 0; }
+#define MENU_BASE 1000u                 /* О16: menu ids above a drop-down's rows (ui's MV_EV_MENU 1..n) */
 int msb_menu(msb_win *w, const struct msb_menu *m, int32_t n)
 {
 	struct mv_menu_item k[MV_MENU_ITEMS];
 	if (n > MV_MENU_ITEMS) return MS_EFULL;
 	for (int32_t i = 0; i < n; i++)
-		k[i] = (struct mv_menu_item){ m[i].text, m[i].id, (uint16_t)(m[i].sep ? MV_MENU_SEP : 0), (uint8_t)m[i].level, 0,
+		k[i] = (struct mv_menu_item){ m[i].text, m[i].id + MENU_BASE, (uint16_t)(m[i].sep ? MV_MENU_SEP : 0), (uint8_t)m[i].level, 0,
 		                              m[i].key, m[i].mods, 0, 0 };
 	int32_t e = mv_win_menu(w->w, k, (uint32_t)n);
 	return e < 0 ? err(e) : 0;
@@ -455,8 +456,9 @@ int msb_wait(msb *M, struct msb_ev *e, int32_t ms, msb_win *modal)
 		present(w, 1, 1);               /* the canvases over what ui took from the new surface */
 		*e = (struct msb_ev){ MSB_RESIZE, w, 0, 0, 0, ev.w, ev.h, "" };
 		return 1;
-	case MV_EV_MENU:
-		if (!modal && ev.key) { e->type = MSB_MENU; e->win = w; e->id = (int32_t)ev.key; }
+	case MV_EV_MENU:                        /* О16: the program's (MENU_BASE + id) or a drop-down's row (ui's: 1..n, 0 closed) */
+		if (ev.key < MENU_BASE) { if (mv_ui_event(w->u, &ev, &a) == 1) act(e, w, &a); return 1; }
+		if (!modal) { e->type = MSB_MENU; e->win = w; e->id = (int32_t)(ev.key - MENU_BASE); }
 		return 1;
 	}
 	if (modal && input(ev.type)) return 1;  /* under a dialog: no input (a check box would still change) */
