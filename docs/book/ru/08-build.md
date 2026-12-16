@@ -32,6 +32,11 @@ Malvina собирается из одного репозитория (`karabas-
 Нужен Xilinx ISE 14.7 (WebPACK, лицензия бесплатная) — последний, что знает Spartan-6. Путь к нему задаёт
 `ISE_SETTINGS` (по умолчанию `/opt/Xilinx/14.7/ISE_DS/settings64.sh`).
 
+Платы: `minig`, `mini` (Karabas Mini до rev.G) и `go`. Верхние модули, ограничения времени в `.ucf` и файлы XST
+для Mini и Go делает `python3 src/tools/mktops.py` из файлов Mini G: машина одна, меняется только обвязка платы
+(VGA вместо HDMI на Go, ЦАП звука, пины). Правьте файлы Mini G и запускайте его. Все три битовых потока лежат в
+одном `malvina.kg`; ниже — на примере `minig`.
+
 `make -C src minig` проходит весь путь ISE: XST (`karabas_minig.prj` перечисляет исходники), `ngdbuild`, `map` и
 `par`, `trce` (проверка времянок), `bitgen`. Затем `make_core.py` собирает `malvina.kg`: битовый поток, загрузочное
 ПЗУ и описание меню OSD из `core.json` (сброс по F12, выбор образа диска). Отдельные шаги: `minig-xst`,

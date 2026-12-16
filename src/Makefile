@@ -3,14 +3,14 @@
 #   make minig           a board: <board>-xst (.ngc), <board>-impl (.bin), <board>-core (.kg)
 #   make minig-report    LUTs, slices, block RAMs and the timing result of the last build
 #   make rom             the boot ROM of the .kg (roms/boot.rom = build/sdk/loader.rom, the program loader)
-#   Ф2: Mini G only
+#   make mini, make go   Karabas Mini (before rev.G) and Go: tops, ucf timing, prj / xst / ut made by tools/mktops.py from Mini G
 #   make clean           the intermediate files (not the .bin / .kg files)
 #
 # Inputs per board: karabas_<board>.prj (the shared modules as "../modules/rtl/...", rtl/), .xst, .ut, .ucf.
 
 ISE_SETTINGS ?= /opt/Xilinx/14.7/ISE_DS/settings64.sh
 PART = xc6slx25-ftg256-2
-BOARDS = minig
+BOARDS = minig mini go
 
 SHELL = /bin/bash
 .SHELLFLAGS = -e -o pipefail -c
@@ -23,7 +23,7 @@ JSON = core.json
 
 # map / par options (cost table 2 by default, the rule of all the cores)
 MAP_T_go ?= 2
-MAP_T_mini ?= 2
+MAP_T_mini ?= 4
 MAP_T_minig ?= 2
 MAP = -logic_opt off -ol high -xe n -xt 3 -register_duplication off -r 4 -global_opt off -mt 2 -detail -ir off -pr b -lc auto -power off
 PAR = -ol high -xe c -mt 4

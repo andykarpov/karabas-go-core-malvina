@@ -2,7 +2,9 @@
 
 ## Installing on the board
 
-So far Malvina is built only for the Karabas Mini G board. A build is the archive `malvina-<build>.zip`; it holds:
+Malvina is built for the Karabas Mini G, Mini (before rev.G) and Go boards: one core file for all three, checked on
+the board so far only on the Mini G. On the Go the picture goes to the VGA output, on the Mini G and Mini to HDMI; the
+ESP32 shield (ZiFi32) is of the Mini G only, the network through the ESP8266 works on all three. A build is the archive `malvina-<build>.zip`; it holds:
 
 | file | what it is |
 |---|---|

@@ -17,7 +17,7 @@ the programs, is made for one aim, a beautiful picture and fast windows on modes
 - **The SDK:** C programs built on a PC (gcc for the 68000, picolibc), an emulator that matches the FPGA pixel for
   pixel, a template for an OS program, tests in seconds.
 
-Status: built and checked only on the **Karabas Mini G**; there is no build for the other Karabas boards yet.
+Status: built for the **Karabas Mini G**, **Mini** (before rev.G) and **Go**; checked on the board only on the Mini G so far. The Go gives the picture on its VGA output.
 
 ## Getting started
 
