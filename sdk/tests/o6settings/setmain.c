@@ -93,7 +93,7 @@ static void shot(const char *name, const char *state)
 	mv_ui_t *su = __mv_ui_find(SET_W - 2, SET_H - 26);
 	say("UISHOT %s %d %d %d %d\n", name, cx, cy, SET_W - 2, SET_H - 26);
 	if (su) __mv_ui_dump(su, out_line);
-	say("SETSHOT %s %u %s\n", name, (unsigned)oi.version, state);
+	say("SETSHOT %s %u %s\n", name, (unsigned)oi.version | (unsigned)oi.patch << 16, state);   /* О16: the patch above */
 	say("EMU SHOTS 1 %s\n", name);
 	quiet(600);                             /* the dump's lines drain from the debug FIFO first: the frame is taken late */
 }

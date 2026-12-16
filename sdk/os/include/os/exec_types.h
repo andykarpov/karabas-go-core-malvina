@@ -89,6 +89,7 @@ struct mv_os_info {
 	uint32_t boot_flags;            /* MV_BOOT_* */
 	char name[16];                  /* "Malvina OS" */
 	uint32_t release;               /* О15.6 (OS-API 87): the release build YYMMDDNN (mkrelease.sh writes it), 0: a test build */
+	uint32_t patch;                 /* О16 (OS-API 90): the third number, 0.2.1 = 1 (fixes-only releases), 0: none */
 };
 #define MV_BOOT_SAFE    0x0001          /* safe mode: no autostart, default settings */
 
