@@ -33,7 +33,7 @@ SDK=$(cd "$(dirname "$0")/../.." && pwd)
 B=$(cd "$SDK/../build" && pwd)
 OUT=$B/o6board
 EMU=$SDK/../src/emu/build/malvina-emu
-make -s -C "$SDK" "$B/o6board/o6demo.mvx" "$B/o5term/disk.img" "$B/sdk/o4/icon_paint.mvx" "$B/sdk/o4/icon_clock.mvx" "$B/o5term/term.mvx" "$B/sdk/o4/apps.mvx" "$B/sdk/o4/files.mvx" "$B/sdk/o4/settings.mvx" "$B/sdk/o4/view.mvx" "$B/sdk/o4/play.mvx" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" "$B/o5term/commander.mvx" "$B/sdk/o4/calc.mvx" "$B/sdk/o4/notepad.mvx" "$B/sdk/o4/clock.mvx" "$B/sdk/o4/paint.mvx" "$B/sdk/o4/monitor.mvx" "$B/sdk/o4/charmap.mvx" "$B/sdk/o4/screenshot.mvx" "$B/sdk/o4/mines.mvx" "$B/sdk/o4/cards.mvx" "$B/sdk/o4/cards.deck" "$B/sdk/o4/fifteen.mvx" "$B/sdk/o4/irc.mvx" "$B/sdk/o4/audius.mvx" "$B/o6board/roots.ta" "$B/o10basic/basic.mvx" >/dev/null
+make -s -C "$SDK" o6img-parts >/dev/null   # the list: O6IMG_PARTS of sdk/Makefile (apptemplatetest needs it too)
 export MTOOLS_SKIP_CHECK=1
 img=$OUT/malvina_o6demo.img
 rm -f -- "$img"

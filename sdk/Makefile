@@ -2332,12 +2332,43 @@ o9sc:
 	@tests/o9mc/sc.sh $(ROOT)/build/o9mc
 .PHONY: o9sc
 
+# the board image's products (tests/o6demo/mk_o6_img.sh makes them by o6img-parts, then copies them)
+O6IMG_PARTS := $(ROOT)/build/o6board/o6demo.mvx \
+	$(ROOT)/build/o5term/disk.img \
+	$(ROOT)/build/sdk/o4/icon_paint.mvx \
+	$(ROOT)/build/sdk/o4/icon_clock.mvx \
+	$(ROOT)/build/o5term/term.mvx \
+	$(ROOT)/build/sdk/o4/apps.mvx \
+	$(ROOT)/build/sdk/o4/files.mvx \
+	$(ROOT)/build/sdk/o4/settings.mvx \
+	$(ROOT)/build/sdk/o4/view.mvx \
+	$(ROOT)/build/sdk/o4/play.mvx \
+	$(ROOT)/build/o9mc/mc.mvx \
+	$(ROOT)/build/o9mc/edit.mvx \
+	$(ROOT)/build/o5term/commander.mvx \
+	$(ROOT)/build/sdk/o4/calc.mvx \
+	$(ROOT)/build/sdk/o4/notepad.mvx \
+	$(ROOT)/build/sdk/o4/clock.mvx \
+	$(ROOT)/build/sdk/o4/paint.mvx \
+	$(ROOT)/build/sdk/o4/monitor.mvx \
+	$(ROOT)/build/sdk/o4/charmap.mvx \
+	$(ROOT)/build/sdk/o4/screenshot.mvx \
+	$(ROOT)/build/sdk/o4/mines.mvx \
+	$(ROOT)/build/sdk/o4/cards.mvx \
+	$(ROOT)/build/sdk/o4/cards.deck \
+	$(ROOT)/build/sdk/o4/fifteen.mvx \
+	$(ROOT)/build/sdk/o4/irc.mvx \
+	$(ROOT)/build/sdk/o4/audius.mvx \
+	$(ROOT)/build/o6board/roots.ta \
+	$(ROOT)/build/o10basic/basic.mvx
+o6img-parts: $(O6IMG_PARTS)
+.PHONY: o6img-parts
 # О13.6: the parts an OS program outside the tree links with (mk/app.mk, template-app): crt0, the static libc, the
 # headers / .imp / imports of the libraries, the boot ROM for the emulator
 appsdk: $(OP)/crt0.o $(O2)/libcstatic.a $(O2)/c.imp $(foreach l,exec dos gfx wm ui snd locale net,$(KB)/$(l).h) $(B)/loader.rom
 # the template of an OS program built as a project outside the tree, started from the Terminal of the demo image:
 # its window's content = tests/apptpl/ref.png (the clock and the rest of the screen are not compared)
-apptemplatetest: appsdk $(EMU) template-app/main.c template-app/Makefile mk/app.mk tools/typekeys.py tests/apptpl/check.py tests/apptpl/ref.png tests/o6demo/mk_o6_img.sh
+apptemplatetest: appsdk $(EMU) $(O6IMG_PARTS) template-app/main.c template-app/Makefile mk/app.mk tools/typekeys.py tests/apptpl/check.py tests/apptpl/ref.png tests/o6demo/mk_o6_img.sh
 	@rm -rf $(B)/tplapp && mkdir -p $(B)/tplapp && cp template-app/* $(B)/tplapp/
 	@$(MAKE) -s -C $(B)/tplapp SDK=$(CURDIR) SHOT_KEYS= shot >/dev/null
 	@python3 tests/apptpl/check.py $(B)/tplapp/build/shot.png tests/apptpl/ref.png

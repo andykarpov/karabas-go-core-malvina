@@ -52,8 +52,8 @@ include $(SDK)/mk/app.mk
 
 <!-- file: sdk/template-app/main.c -->
 ```c
-/* A Malvina OS program from the template: a window with a text and two buttons; «Ещё» counts, «Закрыть», Esc or the
- * window's close button end it. */
+/* A Malvina OS program from the template: a window with a text and two buttons; More counts, Close, Esc or the window's
+ * close button end it. */
 #include <stdio.h>
 #include "exec.h"
 #include "gfx.h"
@@ -74,11 +74,11 @@ int main(void)
 	if (!u) return 1;
 
 	struct mv_ui_item label = { .size = sizeof label, .kind = MV_UI_LABEL, .x = 16, .y = 20, .w = W - 32,
-	                            .text = "Привет! Hello from a Malvina program." };
+	                            .text = "Hello from a Malvina program." };
 	struct mv_ui_item more = { .size = sizeof more, .kind = MV_UI_BUTTON, .flags = MV_UI_DEFAULT,
-	                           .x = W - 196, .y = H - 44, .w = 84, .text = "Ещё" };
+	                           .x = W - 196, .y = H - 44, .w = 84, .text = "More" };
 	struct mv_ui_item close = { .size = sizeof close, .kind = MV_UI_BUTTON, .flags = MV_UI_CANCEL,
-	                            .x = W - 100, .y = H - 44, .w = 84, .text = "Закрыть" };
+	                            .x = W - 100, .y = H - 44, .w = 84, .text = "Close" };
 	int32_t id_label = mv_ui_add(u, &label), id_more = mv_ui_add(u, &more), id_close = mv_ui_add(u, &close);
 	mv_ui_draw(u);
 	mv_win_update(w, 0);
@@ -93,7 +93,7 @@ int main(void)
 			if (a.id == id_close) break;
 			if (a.id == id_more) {
 				char t[48];
-				snprintf(t, sizeof t, "«Ещё» нажата: %d", ++count);
+				snprintf(t, sizeof t, "More pressed: %d", ++count);
 				mv_ui_text(u, id_label, t);       /* the element draws itself again */
 			}
 		}
@@ -105,7 +105,7 @@ int main(void)
 }
 ```
 
-![Программа из шаблона после одного нажатия «Ещё»](../img/ru/app-template.png)
+![Программа из шаблона после одного нажатия More](../img/ru/app-template.png)
 
 Цели:
 

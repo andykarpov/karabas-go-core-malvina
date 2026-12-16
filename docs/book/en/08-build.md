@@ -9,7 +9,7 @@ with both of them and this book.
 | the FPGA core | `make -C src minig` | `src/malvina.kg` |
 | the boot ROM | `make -C src rom` | `src/roms/boot.rom` (= `build/sdk/loader.rom`) |
 | the disk image | `sdk/tests/o6demo/mk_o6_img.sh` | `build/o6board/malvina_o6demo.img` |
-| the book | `make -C sdk book` | `build/book/malvina-ru.pdf`, `malvina-en.pdf` |
+| the book (needs pandoc, Google Chrome, graphviz) | `make -C sdk book` | `build/book/malvina-ru.pdf`, `malvina-en.pdf` |
 | the build for testers | `sdk/tools/mkrelease.sh YYMMDDNN` | `build/release/malvina-YYMMDDNN.zip` |
 
 ## The repository
@@ -44,7 +44,7 @@ the OSD menu's description from `core.json` (reset on F12, the choice of the dis
 | RAMB16 / RAMB8 | 29 of 52 / 14 of 104 |
 | DSP48A1 | 28 of 38 |
 
-A build takes tens of minutes (one `par` is 15–20 minutes) and the chip is filled densely, so the rules are: before
+A build takes tens of minutes (one `par` is 15–22 minutes) and the chip is filled densely, so the rules are: before
 a build, the checks in simulation and in the emulator; `map` first with cost table 2 (`MAP_T_minig`); one heavy
 build at a time, with `nice`. The build number (`YYMMDDNN`) is written in `core.json`.
 
@@ -85,6 +85,8 @@ OS changed but the programs did not, replacing only `/AUTORUN.MVX` in the image 
   holds, and Russian is turned on in Settings;
 - `malvina-en.pdf`, this book in English;
 - `README.txt`, how to install it.
+
+So besides the core and the image it needs pandoc, Google Chrome and graphviz, as the book does.
 
 The script refuses to make the archive if Wi-Fi settings are left in the image (`/System/esp32.net`): the network's
 password must not get into a build.

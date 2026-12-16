@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """О13.6 apptemplatetest: the window of sdk/template-app (centred, its title and content: 302 x 146 at 249, 219) in the
-final frame = ref.png pixel for pixel (Enter was pressed once: «Ещё» counted). --update: write ref.png (after a look)."""
+final frame = ref.png pixel for pixel (Enter was pressed once: More counted). --update: write ref.png (after a look)."""
 import sys
 from PIL import Image
 
@@ -16,4 +16,4 @@ diff = sum(1 for a, b in zip(got.getdata(), want.getdata()) if a != b)
 if got.size != want.size or diff:
     print(f'apptemplate FAIL: {diff} pixels differ from {ref} ({shot})')
     sys.exit(1)
-print('apptemplate OK: built outside the tree, started from the Terminal, Enter pressed «Ещё»')
+print('apptemplate OK: built outside the tree, started from the Terminal, Enter pressed More')

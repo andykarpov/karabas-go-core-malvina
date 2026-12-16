@@ -9,7 +9,7 @@ Malvina собирается из одного репозитория (`karabas-
 | ядро ПЛИС | `make -C src minig` | `src/malvina.kg` |
 | загрузочное ПЗУ | `make -C src rom` | `src/roms/boot.rom` (= `build/sdk/loader.rom`) |
 | образ диска | `sdk/tests/o6demo/mk_o6_img.sh` | `build/o6board/malvina_o6demo.img` |
-| книга | `make -C sdk book` | `build/book/malvina-ru.pdf`, `malvina-en.pdf` |
+| книга (нужны pandoc, Google Chrome, graphviz) | `make -C sdk book` | `build/book/malvina-ru.pdf`, `malvina-en.pdf` |
 | сборка для тестировщиков | `sdk/tools/mkrelease.sh ГГММДДНН` | `build/release/malvina-ГГММДДНН.zip` |
 
 ## Репозиторий
@@ -44,7 +44,7 @@ Malvina собирается из одного репозитория (`karabas-
 | RAMB16 / RAMB8 | 29 из 52 / 14 из 104 |
 | DSP48A1 | 28 из 38 |
 
-Сборка занимает десятки минут (один `par` — 15–20 минут), а кристалл заполнен плотно, поэтому правила такие: перед сборкой — проверки в
+Сборка занимает десятки минут (один `par` — 15–22 минуты), а кристалл заполнен плотно, поэтому правила такие: перед сборкой — проверки в
 моделировании и эмуляторе; `map` сначала с таблицей стоимости 2 (`MAP_T_minig`); одна тяжёлая сборка за раз,
 с `nice`. Номер сборки (`ГГММДДНН`) пишется в `core.json`.
 
@@ -83,6 +83,8 @@ Malvina собирается из одного репозитория (`karabas-
   а русский включается в Настройках;
 - `malvina-en.pdf` — эта книга по-английски;
 - `README.txt` — как установить.
+
+Поэтому для неё, кроме ядра и образа, нужны pandoc, Google Chrome и graphviz, как для книги.
 
 Скрипт отказывается собирать архив, если в образе остались настройки Wi-Fi (`/System/esp32.net`): пароль сети в
 сборку попасть не должен.

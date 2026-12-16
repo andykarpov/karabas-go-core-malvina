@@ -7,7 +7,8 @@
 #   make disk    build/disk.img: the demo image of the board with the program in /Programs and pinned in the Dock,
 #                its ru.cat (if there is one: the texts of l10n.h's T(n, "…")) as /System/Locale/ru/$(PROG).cat
 #                (put it on the card as /malvina/disk.img, or copy only the .mvx to /Programs of your image)
-#   make run     the emulator in a window with build/disk.img (needs malvina-emu-win: make -C src/emu win)
+#   make run     the emulator in a window with build/disk.img (needs malvina-emu-win: make -C src/emu win); RUN_ARGS:
+#                more options (--scale 2, --sd2 card.img, --frames N)
 #   make shot    headless: the image booted, the program started from the Terminal, build/shot.png (SHOT_FRAMES;
 #                SHOT_KEYS= : Enter pressed in the program's window)
 #   make clean
@@ -72,11 +73,12 @@ disk: build/disk.img
 
 run: build/disk.img
 	@[ -x $(EMUWIN) ] || { echo "no $(EMUWIN): make -C $(ROOT)/src/emu win (needs SDL2)"; exit 1; }
-	$(EMUWIN) --rom $(LOADER) --disk build/disk.img
+	$(EMUWIN) --rom $(LOADER) --disk build/disk.img --window $(RUN_ARGS)
 
 # the Terminal has the focus after the boot: its path typed there, Enter
 build/shot.png: build/disk.img $(EMU)
-	python3 $(SDK)/tools/typekeys.py 600 "/disk/Programs/$(PROG).mvx" > build/keys.txt
+	echo "600 mouse 360 260 0" > build/keys.txt                  # the pointer to the bottom right, out of the way
+	python3 $(SDK)/tools/typekeys.py 600 "/disk/Programs/$(PROG).mvx" >> build/keys.txt
 	python3 $(SDK)/tools/typekeys.py 850 "" $(SHOT_KEYS) >> build/keys.txt
 	$(EMU) --rom $(LOADER) --disk build/disk.img --frames $(SHOT_FRAMES) --script build/keys.txt \
 		--final-shot $@ --quiet > build/shot.log

@@ -2,26 +2,31 @@
 
 ## Чужой код и лицензии
 
-Всё остальное в Malvina написано для неё. Чужой код лежит в отдельных папках без правок (кроме отмеченных), рядом —
-откуда он взят, версия и контрольная сумма.
+Остальное написано для Malvina или взято из других ядер Karabas Go (общие модули `modules`, звук `mv_audio.v`,
+клиент Audius). Чужой код лежит в отдельных папках без правок (кроме отмеченных `karabas:`), рядом — откуда он
+взят, версия и контрольная сумма.
 
 | что | где | откуда, версия | лицензия |
 |---|---|---|---|
 | процессор TG68K | `src/rtl/tg68k` | Tobias Gubener и др., из karabas-go-core-nanomig-aga | LGPL 3 или новее |
+| передатчик HDMI | `modules/rtl/video/hdmi` | zhdmi, Francois Galea; `dvi_encoder` — MVV | GPL 3 или новее |
 | ядро 68000 эмулятора | `src/emu/musashi` | Musashi, Karl Stenerud, 313ebf1; своя `m68kconf.h` | MIT |
-| плавающая точка эмулятора | `src/emu/musashi/softfloat` | SoftFloat 2, John R. Hauser (в составе Musashi) | лицензия SoftFloat (свободное использование с сохранением уведомления) |
+| плавающая точка эмулятора | `src/emu/musashi/softfloat` | SoftFloat 2b, John R. Hauser (в составе Musashi, из MAME) | лицензия SoftFloat (свободное использование с сохранением уведомления) |
 | C-библиотека | скачивается при сборке | picolibc 1.8.12; для ОС — с двумя заплатками (`sdk/picolibc/patches`) | BSD |
 | вспомогательные функции компилятора | `sdk/third_party/gcc-13.3.0` | `lb1sf68.S`, `fpgnulib.c` из GCC 13.3.0 | GPL 3 с исключением GCC Runtime Library |
 | 64-битная арифметика, программная плавающая точка | `sdk/third_party/compiler-rt-18.1.8` | LLVM 18.1.8 | Apache 2.0 с исключением LLVM |
 | файловая система FAT | `sdk/third_party/fatfs-R0.16` | FatFs R0.16, ChaN | BSD (1 пункт) |
 | TLS 1.2 | `sdk/third_party/bearssl-7bea48e` | BearSSL 7bea48e | MIT |
 | Lua | `sdk/lua` | Lua 5.4.9, Lua.org, PUC-Rio | MIT |
+| проигрыватель MOD | `sdk/third_party/micromod-20260303` | micromod, Martin Cameron, 83b5d9a; ускорен для 68000 | BSD (3 пункта) |
+| декодер JPEG | `sdk/third_party/tjpgd-R0.03` | TJpgDec R0.03, ChaN | свободное использование с сохранением уведомления |
 | шрифты ОС | `sdk/fonts` | Liberation Sans и Mono 2.1.5 (отрисованные глифы) | SIL OFL 1.1 |
 | шрифты ПЗУ и `libmv` | `src/sw/fonts` | DejaVu Sans 13 px (отрисованные глифы) | лицензия Bitstream Vera |
 | корневые сертификаты | `sdk/os/tls/certs` | набор Mozilla (через curl) и промежуточные Let's Encrypt | MPL 2.0 |
 
 Ни одна из этих лицензий не распространяется на программы, собранные SDK. При раздаче программ и образов нужно
-сохранять уведомления об авторских правах BSD, MIT и шрифтов, а для TG68K — давать исходники ядра ПЛИС (LGPL).
+сохранять уведомления об авторских правах BSD, MIT и шрифтов. Ядро `malvina.kg` содержит TG68K (LGPL) и передатчик
+HDMI (GPL 3), поэтому вместе с ним нужно давать исходники его RTL.
 Подробности — `sdk/THIRD_PARTY.md` и файлы `ORIGIN.md` и `README` в папках.
 
 ## Документы репозитория
