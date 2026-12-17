@@ -10,6 +10,7 @@
 #   run_soc.sh o2proc     processes + the library registry (О2, sdk/tests/o2proc): TG68K = emulator, ~2.5 min
 #   run_soc.sh loader     the boot ROM loader on TG68K: AUTORUN.MVX runs from a FAT image and returns
 #   run_soc.sh build      only the SoC model (tb_soc; socemu runs it with the emulator's options: the О4 tests)
+#   run_soc.sh llm        О19: Malvina Code's model, 2 steps on TG68K = host, microseconds a step (~3 min)
 #   run_soc.sh sdk        only the SDK runtime tests (sdk/tests/rttest N=20, libctest 5 round trips, ~0.5 s
 #                         of the machine): TG68K output = host output, bit for bit
 set -e
@@ -30,6 +31,27 @@ EMU=$E/malvina-emu
 SW=$R/sw/build
 fail() { echo "FAIL: $*"; exit 1; }
 [ "$1" = build ] && { echo "tb_soc: $SOC"; exit 0; }
+
+if [ "$1" = llm ]; then                 # О19: Malvina Code's model (sdk/llm/code.mvl), 2 steps: TG68K = host, the time of a step
+	make -s -C $R/../sdk $R/../build/sdk/crt0.o all >/dev/null
+	SB=$R/../build/sdk; S=$R/../sdk
+	CF="-m68000 -fno-pic -fno-pie -fno-stack-protector -fno-builtin -ffreestanding -O2 -DSPEED=2 -nostdinc -isystem $SB/picolibc/include -isystem $(m68k-linux-gnu-gcc -print-file-name=include) -I$S/include -iquote $S/apps/mcode"
+	m68k-linux-gnu-gcc $CF -c -o $B/llmspeed.o $S/tests/o19llm/llmtest.c
+	m68k-linux-gnu-gcc $CF -c -o $B/llm.o $S/apps/mcode/llm.c
+	m68k-linux-gnu-gcc -m68000 -c -DMODEL="\"$S/llm/code.mvl\"" -o $B/llmblob.o $S/tests/o19llm/blob.S
+	m68k-linux-gnu-ld -T $S/ld/mvx.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack \
+		-o $B/llmspeed.elf $SB/crt0.o $B/llmspeed.o $B/llm.o $B/llmblob.o -L$SB/picolibc/lib -L$SB/lib --start-group -lmv -lc -lgcc --end-group
+	python3 $S/tools/mkmvx.py $B/llmspeed.elf $B/llmspeed.mvx >/dev/null
+	gcc -DHOST -DSPEED=2 -O2 -iquote $S/apps/mcode -DMODEL="\"$S/llm/code.mvl\"" -o $B/llmspeed_host $S/tests/o19llm/llmtest.c $S/apps/mcode/llm.c $S/tests/o19llm/blob.S
+	want=$($B/llmspeed_host)
+	out=$(nice -n 10 $SOC --load $B/llmspeed.mvx --frames 3000)
+	echo "$out" | grep '^us \|^step '
+	[[ $(echo "$out" | grep -v '^tb_soc\|^us ') == "$want" ]] && echo "llm: TG68K = host" || { echo "$out"; fail "llm: TG68K differs from the host"; }
+	emu=$($EMU --load $B/llmspeed.mvx --frames 3000 --quiet)
+	echo "$emu" | grep '^us ' | sed 's/^/emulator /'
+	[[ $(echo "$emu" | grep -v '^us ') == "$want" ]] && echo "llm: emulator = host" || fail "llm: emulator differs"
+	exit 0
+fi
 
 if [ "$1" = sdk ]; then
 	make -s -C $R/../sdk $R/../build/sdk/crt0.o >/dev/null

@@ -30,6 +30,37 @@ static const char *Q[] = {
 	"\x01 two  spaces, digits 1234, ёЁ, «кавычки» — and ∞ ☃ (not in the font)",
 };
 
+#ifdef SPEED
+/* run_soc.sh llm: the real model (sdk/llm/code.mvl) on TG68K, SPEED steps; "us" lines: the microseconds of a step
+ * (the machine's SYS.US; not on the host), the rest = the host */
+#ifndef HOST
+#include "mv/hw.h"
+#endif
+int main(void)
+{
+	static llm_t m;
+	int e = llm_init(&m, llm_blob, (long)(llm_blob_end - llm_blob));
+	puts_("init "); num(e); out('\n');
+	if (e) return 1;
+	uint16_t ids[16];
+	int n = llm_encode(&m, "\x01привет", ids, 16), tok = ids[0];
+	llm_reset(&m);
+	for (int i = 0; i < SPEED; i++) {
+#ifndef HOST
+		uint32_t t0 = SYS_US;
+#endif
+		llm_step(&m, tok);
+#ifndef HOST
+		uint32_t t1 = SYS_US;
+		puts_("us "); num((long)(t1 - t0)); out('\n');
+#endif
+		tok = i + 1 < n ? ids[i + 1] : llm_pick(&m, 0, 1, 0);
+		puts_("step "); num(i); puts_(" next "); num(tok); out('\n');
+	}
+	puts_("END\n");
+	return 0;
+}
+#else
 int main(void)
 {
 	static llm_t m;
@@ -65,3 +96,4 @@ int main(void)
 	puts_("END\n");
 	return 0;
 }
+#endif

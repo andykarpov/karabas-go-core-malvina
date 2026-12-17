@@ -51,7 +51,7 @@ mutant "the question not folded"           mtext.c 's/\tu8_fold(t, n + 2);/\t(vo
 mutant "punctuation kept"                  mtext.c "s/ \*p = ' ';$/ (void)p;/"
 mutant "never a show for a general one"    mtext.c 's/\tif (mc_rand(m) % 5 == 0) {/\tif (0) {/'
 mutant "a new size: read broken, quit"      code.c  's/\t\tif (r < 0 \&\& errno == EINTR) {          \/\* a new size/\t\tif (0) {  \/* a new size/'
-mutant "a new size while thinking: missed" code.c  's/\t\tif (size()) resized(q);/\t\t(void)q;/'
+mutant "a new size while thinking: missed" code.c  's/\t\tif (size()) { resized(q); if (local \&\& !\*net) room(); }/\t\t(void)q;/'
 mutant "--online: an operand"              code.c  's/\t\tif (!strcmp(argv\[k\], "--online")) argv\[k\] = "-o";/\t\t(void)0;/'
 # О18.2: online (net.c, the server's reply)
 mutant "online: control bytes let through"    net.c   's/if (c >= 0x20 \&\& c != 0x7F \&\& in_font(c))/if (in_font(c) || 1)/'

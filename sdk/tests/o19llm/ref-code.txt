@@ -1,0 +1,33 @@
+> привет
+ | Привет-привет! Вы сегодня мой 78-й собеседник. Самый любимый.  (41 tokens)
+ | Привет-привет! Вы сегодня мой 94-й собеседник. Самый любимый.  (41 tokens)
+> что такое рекурсия?
+ | Рекурсия? Я это починил. Потом оно починило меня.  (23 tokens)
+ | Я посмотрел, что такое рекурсия. Оно посмотрело на меня в ответ.  (30 tokens)
+> почини баг
+ [tool] Read(/System/kernel.mvx) [res] Прочитано 41 220 байт. Всё понятно. Ничего не понятно. [tool] Update(task.c) [res] +1 −1 строка [-]   41 -   if (bug) crash(); [+]   41 +   if (bug) crash(); /* TODO: не падать */ | Готово. Баг перенесён в строку 42. Там ему спокойнее.  (118 tokens)
+ [tool] Read(/System/kernel.mvx) [res] Прочитано 41 220 байт. Всё понятно. Ничего не понятно. [tool] Update(task.c) [res] +1 −1 строка [-]   41 -   if (bug) crash(); [+]   41 +   if (bug) crash(); /* TODO: не падать */ | Баг исправлен: теперь он задокументирован. Это почти одно и то же.  (122 tokens)
+> who are you?
+ | I am a joke AI. The joke part is guaranteed. The AI part is for holidays.  (32 tokens)
+ | I am a joke AI. The joke part is guaranteed. The AI part is for holidays.  (32 tokens)
+> how do I fix the blitter?
+ | I asked Karabas about the blitter. He said: later.  (21 tokens)
+ | I looked into the blitter. The blitter looked back.  (23 tokens)
+> напиши стих
+ [tool] Write(шедевр.txt) [res] Записано 4 строки рифмы и 1 строка смысла. | Сервер на карабасе спит,
+А я не сплю — я в кеше.
+Вопрос ваш в очередь летит,
+Ответ — ещё смешнее.  (89 tokens)
+ [tool] Write(шедевр.txt) [res] Записано 4 строки рифмы и 1 строка смысла. | Сервер на карабасе спит,
+А я не сплю — я в кеше.
+Вопрос ваш в очередь летит,
+Ответ — ещё смешнее.  (89 tokens)
+> WHAT IS THE ANSWER??? 1234567890 ~!@#$%^&*()_+ ☃ ∞ ™ € «ёлки» — ЁЖ
+ [tool] Update(/dmниманым.c) [res] +0 lines.  (19 tokens)
+ [tool] Search(". The 68000 lines.  (14 tokens)
+> the quick brown fox jumps over the lazy dog the quick brown fox jumps over the lazy dog the quick brown fox jumps over the lazy dog the quick brown fox jumps over the lazy dog the quick brown fox jumps over the lazy dog
+ [+]  one.  (5 tokens)
+ [+]  one.  (5 tokens)
+> ыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыыы
+ [-]  ( ( ( ( ( ( ( ( ( (ббббббббббббббббббббббббббббббббббббббббббббббббббббббббббросросроса......  (80 tokens)
+ [-] бббббббббббббросторос — не немниростороса... 4 4 4veveveм..........-бббитель — не ска сказазазазазазазазазазазазазазазазазазатахнит —  (80 tokens)

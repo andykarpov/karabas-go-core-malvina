@@ -229,6 +229,14 @@ int32_t k_init_task(void *arg)
 	key('\n');
 	quiet(150000);
 	shot("c12-local-show");
+	if (ru) { layout(); type_ru("расскажи анекдот"); layout(); }
+	else type("tell me a joke");
+	key('\n');
+	quiet(14000);
+	shot("c13-local-typing");
+	keys("41 41u");                         /* Esc: stopped between tokens */
+	quiet(3000);
+	shot("c14-local-esc");
 
 	keys("224 6 6u 224u");
 	quiet(800);

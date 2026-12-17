@@ -2281,10 +2281,10 @@ $(O19)/llmtest_host: tests/o19llm/llmtest.c tests/o19llm/blob.S tests/o19llm/tin
 	@mkdir -p $(O19)
 	gcc -DHOST -DLLM_CHECK -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -iquote apps/mcode -DMODEL='"tests/o19llm/tiny.mvl"' -o $@ tests/o19llm/llmtest.c apps/mcode/llm.c tests/o19llm/blob.S
 # the model's tool on the host (tests/o19llm/llmhost.c): ask / enc / eval / bench a .mvl
-$(O19)/llmhost: tests/o19llm/llmhost.c apps/mcode/llm.c apps/mcode/llm.h
+$(O19)/llmhost: tests/o19llm/llmhost.c apps/mcode/llm.c apps/mcode/llm.h apps/mcode/local.c apps/mcode/mcode.h
 	@mkdir -p $(O19)
-	gcc -O2 -DLLM_CHECK -Wall -Wextra -iquote apps/mcode -o $@ tests/o19llm/llmhost.c apps/mcode/llm.c -lm
-o19llm: $(O19)/llmtest.mvx $(O19)/llmtest_host $(EMU) tests/o19llm/run.sh tests/o19llm/ref.txt llm/bpe.py llm/tok.json
+	gcc -O2 -DLLM_CHECK -Wall -Wextra -iquote apps/mcode -o $@ tests/o19llm/llmhost.c apps/mcode/llm.c apps/mcode/local.c -lm
+o19llm: $(O19)/llmtest.mvx $(O19)/llmtest_host $(EMU) tests/o19llm/run.sh tests/o19llm/ref.txt tests/o19llm/llmhost.c tests/o19llm/prompts.txt tests/o19llm/ref-code.txt llm/bpe.py llm/tok.json llm/code.mvl apps/mcode/local.c apps/mcode/mcode.h
 	@tests/o19llm/run.sh $(O19) $(EMU)
 .PHONY: o19llm
 # О18 o18shots: Malvina Code's frames (tests/o18mcode/shotmain.c) on the board's image, ru and en -> build/o18mcode/<lang>

@@ -70,7 +70,14 @@ int mc_local_step(void)
 	gen++;
 	int n;
 	const char *p = llm_piece(&L, t, &n);
-	if (t == LLM_TAG_END || ntext + n >= (int)sizeof text - 1 || L.pos >= L.ctx) { done = 1; return 1; }
+	if (t == LLM_TAG_END) { done = 1; return 1; }
+	if (ntext + n >= (int)sizeof text - 1 || L.pos >= L.ctx) {   /* out of room: the unfinished line dropped */
+		int k = ntext;
+		while (k > 0 && !(text[k - 1] >= 2 && text[k - 1] <= 7) && text[k - 1] != '\n') k--;
+		if (k > 1) ntext = k - 1;               /* (the only line: kept as it is) */
+		done = 1;
+		return 1;
+	}
 	memcpy(text + ntext, p, (size_t)n);
 	ntext += n;
 	llm_step(&L, t);
@@ -78,6 +85,7 @@ int mc_local_step(void)
 }
 
 int mc_local_tokens(void) { return gen; }
+const char *mc_local_text(int *n) { *n = ntext; return text; }
 
 /* the answer as the server's reply: a line a tag, a SAY split at its new lines */
 void mc_local_reply(struct mc_reply *r)

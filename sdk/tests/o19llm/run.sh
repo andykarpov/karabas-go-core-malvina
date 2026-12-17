@@ -2,8 +2,9 @@
 # О19 o19llm: Malvina Code's model (apps/mcode/llm.c).
 #   run.sh <build dir> <emulator> [--update]
 # 1. host (LLM_CHECK: every accumulator against int64, ASan / UBSan) = tests/o19llm/ref.txt; 2. the emulator (68000,
-# gcc -O2) = the host byte for byte; 3. the token ids = sdk/llm/bpe.py's (tok.json); 4. mutants of llm.c: each must
-# change the output.
+# gcc -O2) = the host byte for byte; 3. the token ids = sdk/llm/bpe.py's (tok.json); 4. the shipped model
+# (sdk/llm/code.mvl) on prompts.txt (long, odd, out of the corpus; greedy and sampled) under int64 checks and ASan =
+# ref-code.txt; the file cut short anywhere: an error, no overflow; 5. mutants of llm.c: each must change the output.
 set -e
 O19=$1; EMU=$2
 HERE=$(cd "$(dirname "$0")" && pwd); SDK=$(cd "$HERE/../.." && pwd)
@@ -27,6 +28,21 @@ assert len(qs) == len(got) == 4, (len(qs), len(got))
 for q, g in zip(qs, got):
     if t.encode(q) != g: sys.exit('%r: %s != %s' % (q, t.encode(q), g))
 EOF
+gcc -O1 -g -DLLM_CHECK -fsanitize=address,undefined -fno-sanitize-recover=all -iquote apps/mcode -o "$O19/llmhost_asan" \
+	tests/o19llm/llmhost.c apps/mcode/llm.c apps/mcode/local.c -lm
+while IFS= read -r q; do
+	echo "> $q"
+	"$O19/llmhost_asan" llm/code.mvl ask "$q" 0 || fail "code.mvl: '$q'"
+	"$O19/llmhost_asan" llm/code.mvl ask "$q" 205 7 || fail "code.mvl: '$q' sampled"
+done < "$HERE/prompts.txt" > "$O19/code.txt"
+if [ "$3" = --update ]; then cp "$O19/code.txt" "$HERE/ref-code.txt"; fi
+cmp -s "$O19/code.txt" "$HERE/ref-code.txt" || { diff "$HERE/ref-code.txt" "$O19/code.txt" | head; fail "code.mvl: not ref-code.txt"; }
+size=$(stat -c %s llm/code.mvl)
+for n in 0 3 20 700 5000 60000 300000 $((size - 1)); do
+	head -c "$n" llm/code.mvl > "$O19/cut.mvl"
+	"$O19/llmhost_asan" "$O19/cut.mvl" enc hi > /dev/null 2> "$O19/cut.txt" && fail "code.mvl cut to $n bytes: taken"
+	grep -q '^llm_init: -' "$O19/cut.txt" && ! grep -q 'Sanitizer' "$O19/cut.txt" || { cat "$O19/cut.txt"; fail "code.mvl cut to $n bytes"; }
+done
 n=0; caught=0
 mutant() {   # $1 = what, $2 = sed script on llm.c
 	T=$(mktemp -d)
@@ -54,4 +70,4 @@ mutant "encode: a space never joins"     "s/if (\*s == ' ' \&\& s\[1\] \&\& !(s\
 mutant "pick: top-k sorted the wrong way" 's/while (j > 0 \&\& m->logit\[best\[j - 1\]\] < l) j--;/while (j > 0 \&\& m->logit[best[j - 1]] > l) j--;/'
 mutant "pick: temperature ignored"       's/d = d > (1 << 20) ? 256 : d \* 16 \/ temp_q8;/d = d > (1 << 20) ? 256 : d * 16 \/ 256;/'
 [ $caught = $n ] || fail "$((n - caught)) of $n mutants not caught"
-echo "o19llm: OK (host = ref, emulator = host, ids = bpe.py, $n mutants caught)"
+echo "o19llm: OK (host = ref, emulator = host, ids = bpe.py, code.mvl = ref-code.txt, cut files refused, $n mutants caught)"

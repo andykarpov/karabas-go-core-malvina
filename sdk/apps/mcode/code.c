@@ -384,6 +384,21 @@ static void resized(const char *q)
 	layout(1);
 	if (q) { echo(q); outs("\033[?25l"); hint(T(8, "thinking… Esc to stop")); }
 }
+/* local: a row kept free under the spinner for the line the model is typing (scrolls the region when at its bottom) */
+static void room(void) { talk(); outs("\r\n\033[A"); talk_end(); }
+/* local: the line being typed (after the last tag or new line), its last columns, dim, on the row under the spinner */
+static void typing(void)
+{
+	int n;
+	const char *s = mc_local_text(&n), *b = s;
+	for (int i = 0; i < n; i++) if ((s[i] >= 2 && s[i] <= 7) || s[i] == '\n') b = s + i + 1;
+	size_t len = (size_t)(s + n - b);
+	int w = cols - 6, c = u8len(b, len);
+	outs("\r\n\033[2K  " C_DIM);
+	if (c > w) { size_t k = u8cut(b, len, c - w + 1); outs("\xE2\x80\xA6"); b += k; len -= k; }
+	out(b, len);
+	outs(C_OFF);
+}
 /* the spinner; 1 stopped by Esc / Ctrl+C, 2 the server's reply came (online), 3 the local model's answer is made up,
  * 0 the time to answer myself (offline, or the server failed: *net -1, or no model: *net -2). *fr: the frames it ran
  * (offline) or its milliseconds (online, local), *tok: the tokens */
@@ -402,6 +417,7 @@ static int think(const char *q, int *fr, int *tok, int *net)
 		}
 		if (mc_local_load(model)) *net = -2;
 		else {
+			room();
 			mc_local_begin(q, mc_rand(&M), 205);
 			verb = T(83, "Thinking for real");
 			n = 1 << 30;
@@ -433,7 +449,7 @@ static int think(const char *q, int *fr, int *tok, int *net)
 			t = mc_local_tokens();
 			if (end) { *fr = (int)(now_ms() - t0); *tok = t; return 3; }
 		} else if (f && f % 10 == 0) verb = mc_verb(&M);
-		if (size()) resized(q);
+		if (size()) { resized(q); if (local && !*net) room(); }
 		if (!local || *net) t += 7 + (int)(mc_rand(&M) % 23);
 		talk();
 		outs("\033[2K" C_BOW);
@@ -441,6 +457,7 @@ static int think(const char *q, int *fr, int *tok, int *net)
 		outf(" %s\xE2\x80\xA6" C_OFF " " C_DIM, verb);
 		outf(T(9, "(%d s · ↓ %d %s · Esc to stop)"), local && !*net ? (int)((now_ms() - t0) / 1000) : f / 5, t, P(30, t, "token", "tokens"));
 		outs(C_OFF);
+		if (local && !*net && t) typing();
 		out_flush();
 		int c = key_wait(local && !*net ? 1 : frame_ms);
 		if (c == 3) { *fr = f; *tok = t; return 1; }
@@ -461,6 +478,7 @@ static void ask(const char *q)
 	if (net) mc_net_drop();         /* after the reply is read below (the body stays until the next question) */
 	talk();
 	outs("\033[2K\r");
+	if (local && net != -2) { outs("\n\033[2K"); talk(); }      /* the typing row too */
 	M.tokens += tok;
 	M.asked++;
 	if (stopped == 2) {

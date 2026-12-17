@@ -30,6 +30,7 @@ typedef struct llm {
 	int32_t *att;
 	int pos;
 	int nown, bad;
+	const uint8_t *end;                     /* the file's end (llm_init checks every piece against it) */
 	int16_t *own[64];                       /* native copies of the int16 tables */
 } llm_t;
 

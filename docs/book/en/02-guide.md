@@ -89,8 +89,8 @@ The commands live in `/disk/System/Bin`:
 "think" and answer with one of the phrases made up in advance; `/help` lists its commands, Ctrl+C quits. `/online`
 (or `code --online`) sends the questions to karabas.uk, which has more phrases, and they know the time and the weather
 (it needs the network: the ZiFi32 or the ESP8266). `/local` (or `code --local`) has the answers made up by its own
-little language model (half a million parameters) right on the 68000, without the network: token by token, a few a
-second, Esc stops it; `/offline` goes back to the canned phrases.
+little language model (half a million parameters) right on the 68000, without the network: token by token, about three
+a second, Esc stops it; `/offline` goes back to the canned phrases.
 
 ## Malvina Commander and the edit editor
 

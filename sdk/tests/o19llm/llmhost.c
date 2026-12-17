@@ -1,6 +1,7 @@
 /* О19: the host side of Malvina Code's model (sdk/apps/mcode/llm.c built with LLM_CHECK: every accumulator is
  * checked against int64).
- *   llmhost MODEL ask "question" [temp_q8 topk seed]   an answer (tags shown as | [tool] [res] ...)
+ *   llmhost MODEL ask "question" [temp_q8 seed]        an answer as Malvina Code makes it (apps/mcode/local.c: the
+ *                                                       question's start, a tag first; tags shown as | [tool] [res] ...)
  *   llmhost MODEL enc "text"                           token ids
  *   llmhost MODEL eval CORPUS N                        teacher-forced loss / top-1 of the int model on N samples
  *   llmhost MODEL bench                                 the MACs of one token at the full context */
@@ -9,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "llm.h"
+#include "mcode.h"
 
 static uint8_t *slurp(const char *path, long *n)
 {
@@ -38,26 +40,24 @@ int main(int argc, char **argv)
 	uint8_t *d = slurp(argv[1], &n);
 	llm_t m;
 	int e = llm_init(&m, d, n);
-	if (e) { fprintf(stderr, "llm_init: %d\n", e); return 1; }
+	if (e) { fprintf(stderr, "llm_init: %d\n", e); llm_free(&m); free(d); return 1; }
 	uint16_t ids[512];
 	if (!strcmp(argv[2], "enc") && argc > 3) {
 		int k = llm_encode(&m, argv[3], ids, 512);
 		for (int i = 0; i < k; i++) printf("%d%c", ids[i], i + 1 < k ? ' ' : '\n');
 	} else if (!strcmp(argv[2], "ask") && argc > 3) {
-		int temp = argc > 4 ? atoi(argv[4]) : 0, topk = argc > 5 ? atoi(argv[5]) : 20;
-		uint32_t rng = argc > 6 ? (uint32_t)strtoul(argv[6], 0, 0) : 1;
-		char q[600];
-		snprintf(q, sizeof q, "\x01%s", argv[3]);
-		int k = llm_encode(&m, q, ids, 200);
-		llm_reset(&m);
-		for (int i = 0; i < k; i++) llm_step(&m, ids[i]);
-		while (m.pos < m.ctx) {
-			int t = llm_pick(&m, temp, topk, &rng);
-			if (t == LLM_TAG_END || t == LLM_TAG_Q) break;
-			show(&m, t);
-			llm_step(&m, t);
+		int temp = argc > 4 ? atoi(argv[4]) : 0;
+		uint32_t seed = argc > 5 ? (uint32_t)strtoul(argv[5], 0, 0) : 1;
+		if (mc_local_load(argv[1])) { fprintf(stderr, "mc_local_load failed\n"); return 1; }
+		mc_local_begin(argv[3], seed, temp);
+		while (!mc_local_step()) ;
+		int n;
+		const char *t = mc_local_text(&n);
+		for (int i = 0; i < n; i++) {
+			if (t[i] >= 2 && t[i] <= 8) show(&m, t[i]);
+			else putchar(t[i]);
 		}
-		putchar('\n');
+		printf("  (%d tokens)\n", mc_local_tokens());
 	} else if (!strcmp(argv[2], "eval") && argc > 4) {
 		long cn;
 		char *c = (char *)slurp(argv[3], &cn);

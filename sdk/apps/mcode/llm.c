@@ -310,6 +310,7 @@ int llm_encode(const llm_t *m, const char *str, uint16_t *ids, int max)
 /* the int16 tables and gains, big-endian in the file -> native copies (freed by llm_free) */
 static const int16_t *i16(llm_t *m, const uint8_t **pp, long n)
 {
+	if (!*pp || m->end - *pp < 2 * n) { m->bad = 2; *pp = 0; return 0; }
 	int16_t *t = malloc(2 * (size_t)n);
 	if (!t || m->nown >= (int)(sizeof m->own / sizeof m->own[0])) { free(t); m->bad = 1; *pp += 2 * n; return 0; }
 	for (long i = 0; i < n; i++) t[i] = (int16_t)be16(*pp + 2 * i);
@@ -318,8 +319,9 @@ static const int16_t *i16(llm_t *m, const uint8_t **pp, long n)
 	return t;
 }
 
-static const uint8_t *mat(struct llm_mat *M, const uint8_t *p, int rows, int n)
+static const uint8_t *mat(struct llm_mat *M, const uint8_t *p, int rows, int n, const uint8_t *end)
 {
+	if (!p || end - p < (long)rows * n + rows + (rows & 1)) return 0;     /* a file cut short */
 	M->rows = rows; M->n = n;
 	M->w = (const int8_t *)p; p += (long)rows * n;
 	M->sh = (const int8_t *)p; p += rows + (rows & 1);
@@ -334,31 +336,39 @@ int llm_init(llm_t *m, const uint8_t *d, long size)
 	m->dim = be16(p); m->layers = be16(p + 2); m->heads = be16(p + 4); m->hidden = be16(p + 6);
 	m->ctx = be16(p + 8); m->vocab = be16(p + 10); m->nbase = be16(p + 12); m->nmerge = be16(p + 14);
 	p += 16;
+	m->end = d + size;
+	if (m->dim <= 0 || m->heads <= 0 || m->layers <= 0 || m->hidden <= 0 || m->ctx <= 0 || m->vocab <= 9 || m->nbase <= 0
+	    || m->nbase + 9 > m->vocab || m->nmerge < 0 || m->dim > 1024 || m->hidden > 4096 || m->ctx > 1024) return -2;
 	if (m->layers > LLM_MAXL || m->dim % m->heads || (m->dim / m->heads) & 1 || m->dim % 4 || m->hidden % 4) return -2;
+	if (m->end - p < 2L * m->layers) return -4;
 	for (int l = 0; l < m->layers; l++) { m->L[l].ek = (int8_t)p[0]; m->L[l].ev = (int8_t)p[1]; p += 2; }
 	m->piece = malloc(sizeof(*m->piece) * (size_t)m->vocab);
 	m->plen = malloc((size_t)m->vocab);
 	if (!m->piece || !m->plen) return -3;
-	for (int i = 0; i < m->vocab; i++) { m->plen[i] = *p; m->piece[i] = p + 1; p += 1 + *p; }
+	for (int i = 0; i < m->vocab; i++) {
+		if (m->end - p < 1 || m->end - p < 1 + *p) return -4;
+		m->plen[i] = *p; m->piece[i] = p + 1; p += 1 + *p;
+	}
 	if ((p - d) & 1) p++;
+	if (m->end - p < 6L * m->nmerge) return -4;
 	m->merge = p; p += 6L * m->nmerge;
 	int hd = m->dim / m->heads;
 	m->rcos = i16(m, &p, (long)m->ctx * (hd / 2));
 	m->rsin = i16(m, &p, (long)m->ctx * (hd / 2));
 	m->texp = i16(m, &p, 256);
 	m->tsilu = i16(m, &p, 2048);
-	p = mat(&m->emb, p, m->vocab, m->dim);
+	p = mat(&m->emb, p, m->vocab, m->dim, m->end);
 	for (int l = 0; l < m->layers; l++) {
 		struct llm_layer *L = &m->L[l];
 		L->g1 = i16(m, &p, m->dim);
-		p = mat(&L->wq, p, m->dim, m->dim); p = mat(&L->wk, p, m->dim, m->dim);
-		p = mat(&L->wv, p, m->dim, m->dim); p = mat(&L->wo, p, m->dim, m->dim);
+		p = mat(&L->wq, p, m->dim, m->dim, m->end); p = mat(&L->wk, p, m->dim, m->dim, m->end);
+		p = mat(&L->wv, p, m->dim, m->dim, m->end); p = mat(&L->wo, p, m->dim, m->dim, m->end);
 		L->g2 = i16(m, &p, m->dim);
-		p = mat(&L->w1, p, m->hidden, m->dim); p = mat(&L->w3, p, m->hidden, m->dim);
-		p = mat(&L->w2, p, m->dim, m->hidden);
+		p = mat(&L->w1, p, m->hidden, m->dim, m->end); p = mat(&L->w3, p, m->hidden, m->dim, m->end);
+		p = mat(&L->w2, p, m->dim, m->hidden, m->end);
 	}
 	m->gf = i16(m, &p, m->dim);
-	if (m->bad) return -3;
+	if (m->bad) return m->bad == 2 ? -4 : -3;
 	if (p - d != size) return -4;
 	m->data = d;
 	long kv = (long)m->layers * m->ctx * m->dim;

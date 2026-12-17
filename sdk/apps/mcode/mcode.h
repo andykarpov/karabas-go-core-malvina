@@ -56,5 +56,6 @@ long mc_local_params(void);
 void mc_local_begin(const char *q, uint32_t seed, int temp_q8);
 int mc_local_step(void);
 int mc_local_tokens(void);
+const char *mc_local_text(int *n);
 void mc_local_reply(struct mc_reply *r);
 #endif
