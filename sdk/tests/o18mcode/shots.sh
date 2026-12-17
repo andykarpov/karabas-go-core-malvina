@@ -4,14 +4,22 @@
 # The frames against ref/<lang>/ (the emulator is deterministic: the seed, the frames' times; O18SHOTS_UPDATE=1 make
 # o18shots: written, after a look). Not in make check (it makes the board's image again).
 #   shots.sh <build dir> <emulator> <o18shots.mvx> <board image>
+# О18.2: the online frame (c8-online) asks fakesrv.py on this PC through the emulated ZiFi32 (its URL in /disk/url.txt).
 set -e
 OUT=$1; EMU=$2; TEST=$3; IMG=$4
 export MTOOLS_SKIP_CHECK=1
+HERE=$(cd "$(dirname "$0")" && pwd)
 for L in ru en; do
 	T=$(mktemp -d)
+	coproc SRV { exec python3 "$HERE/fakesrv.py" "$T/srv.log" 18018; }   # a port of its own: the same frames
+	read -r PORT <&"${SRV[0]}"
 	cp "$IMG" "$T/disk.img"
 	[ "$L" = en ] && mdel -i "$T/disk.img" ::System/Settings/locale.cfg
-	(cd "$T" && timeout "${O18_TIMEOUT:-600}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 30000 --quiet --debug-fifo 8 > "$OUT/shots_$L.txt" 2>&1) || true
+	printf 'http://127.0.0.1:%s/api/malvina/code' "$PORT" > "$T/url.txt"
+	mcopy -i "$T/disk.img" "$T/url.txt" ::
+	(cd "$T" && timeout "${O18_TIMEOUT:-600}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 30000 --quiet --debug-fifo 8 \
+		--zifi --zifi-state 1 --zifi-log "$OUT/zifi_$L.log" > "$OUT/shots_$L.txt" 2>&1) || true
+	kill "$SRV_PID"; wait "$SRV_PID" 2>/dev/null || true
 	o=$OUT/shots_$L.txt
 	n=$(grep -c '^MCODESHOT ' "$o" || true)
 	if grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|not typed' "$o" || ! grep -qx 'O18SHOTS END 0 WRONG' "$o" \
