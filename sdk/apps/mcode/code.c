@@ -4,8 +4,10 @@
  * verb while it "thinks" (10-25 frames of 200 ms; Esc or Ctrl+C stops it), the answer (mtext.c), its time and tokens.
  * Commands: /help (or ?), /clear, /cost, /model [N], /online, /offline, /about, /exit (and Ctrl+C, Ctrl+D). The line
  * editor is the shell's (apps/sh/edit.c: arrows, history); Esc alone clears the line. Questions as operands, or a
- * stdin / stdout that is not a terminal: the answers as plain text, no waiting. Hidden for the tests: -s SEED (the
- * answers), -f MS (a frame of the spinner; the times shown count 200 ms a frame whatever it is). Exit 0, 2 bad usage. */
+ * stdin / stdout that is not a terminal: the answers as plain text, no waiting. Online (-o, --online, /online; О18.2):
+ * the questions go to karabas.uk (net.c), the spinner turns until the reply (Esc drops it); no reply in 20 s or a bad
+ * one: an answer of mine and a note. Hidden for the tests: -s SEED (the answers), -f MS (a frame of the spinner; the
+ * times shown count 200 ms a frame whatever it is), -u URL (the server), -t MS (its time out). Exit 0, 2 bad usage. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,6 +28,7 @@ mv_catalog_t *l10n_cat;
 #endif
 
 #define USAGE "code [-o | --online] [QUESTION...]"
+#define SERVER "http://karabas.uk/api/malvina/code"     /* О18.2: karabas-go-api (docs/API.md there) */
 #define VERSION "0.1"
 #define FRAMES "\xC2\xB7\xE2\x80\xA2*+*\xE2\x80\xA2"     /* · • * + * • */
 #define BOX 4                           /* the rows of the input box at the bottom */
@@ -40,7 +43,9 @@ mv_catalog_t *l10n_cat;
 #define C_DEL  "\033[31m"
 #define C_ADD  "\033[32m"
 
-static int kfd = 0, rows = 25, cols = 80, frame_ms = 200, tty, online;
+static int kfd = 0, rows = 25, cols = 80, frame_ms = 200, tty, online, net_ms = 20000;
+static const char *server = SERVER;
+static char sid[9];                     /* the session of the server (no repeats there): random */
 static struct termios t0;
 static int raw_on;
 static struct mc M;
@@ -76,6 +81,39 @@ static int size(void)                   /* 1: the size changed */
 	return ch;
 }
 static void ed_out(void *ctx, const char *s, size_t n) { (void)ctx; out(s, n); out_flush(); }
+static long now_ms(void)
+{
+#ifdef __MALVINA_OS
+	return (long)(mv_time_us() / 1000);
+#else
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+#endif
+}
+static void sleep_ms(int ms)
+{
+#ifdef __MALVINA_OS
+	mv_sleep_us((uint32_t)ms * 1000);
+#else
+	usleep((useconds_t)ms * 1000);
+#endif
+}
+static const char *lang(void)           /* the answers' language: the system's, when Malvina Code speaks it */
+{
+#ifdef __MALVINA_OS
+	const char *l = mv_lang();
+	return l10n_cat && l && l[0] == 'r' && l[1] == 'u' && !l[2] ? "ru" : "en";
+#else
+	const char *l = getenv("MCODE_LANG");   /* the host test */
+	return l && !strcmp(l, "ru") ? "ru" : "en";
+#endif
+}
+static const char *hint_text(void)
+{
+	return online ? T(26, "online: karabas.uk   /offline without the network   Ctrl+C to quit")
+	              : T(7, "? for help   Esc to clear   Ctrl+C to quit");
+}
 
 /* ---------------------------------------------------------------- text: columns, wrapping */
 static int u8len(const char *s, size_t n)       /* the columns of n bytes */
@@ -148,7 +186,7 @@ static void banner(void)
 	char cwd[100];
 	if (!getcwd(cwd, sizeof cwd)) strcpy(cwd, "?");
 	snprintf(l[2], sizeof l[2], T(3, "Folder: %s"), cwd);
-	snprintf(l[3], sizeof l[3], "%s", T(4, "Works without the Internet. And without sense."));
+	snprintf(l[3], sizeof l[3], "%s", online ? T(25, "Asks karabas.uk. Sense still not guaranteed.") : T(4, "Works without the Internet. And without sense."));
 	snprintf(l[4], sizeof l[4], "%s", T(5, "/help for help, /exit or Ctrl+C to quit"));
 	int w = 13 + u8len(l[0], strlen(l[0])), tw = cols - 12;
 	for (int i = 1; i < 5; i++) { int c = u8len(l[i], strlen(l[i])); if (c > w) w = c; }
@@ -182,7 +220,7 @@ static void layout(int clear)
 	outs("\r\n\r\n\r\n\r\n\033[4A\033[s");          /* BOX rows free below the talk */
 	outf("\033[1;%dr", rows - BOX);
 	outs("\033[u\033[s");
-	box(T(7, "? for help   Esc to clear   Ctrl+C to quit"));
+	box(hint_text());
 	out_flush();
 }
 
@@ -203,8 +241,78 @@ static void show(const struct mc_show *sh)
 	outs(T(12, "(no files were touched: I only pretend)"));
 	outs("\r\n");
 }
-static void answer_plain(const char *q)          /* not a terminal: no colours, no waiting */
+/* the server's reply (parsed and cleaned by mc_net_parse) */
+static void reply(const struct mc_reply *r)
 {
+	int steps = 0, says = 0;
+	for (int i = 0; i < r->n; i++) {
+		const char *t = r->line[i].text;
+		switch (r->line[i].kind) {
+		case MC_TOOL: {
+			const char *p = strchr(t, '(');
+			if (steps) outs("\r\n");
+			steps = 1;
+			outs(C_TOOL "\xE2\x80\xA2 " C_USR);
+			out(t, p ? (size_t)(p - t) : strlen(t));
+			outs(C_OFF);
+			if (p) outs(p);
+			outs("\r\n");
+			break;
+		}
+		case MC_RES: wrap(t, cols - 4, "  \xE2\x94\x94 ", "    ", C_DIM); break;
+		case MC_DEL:
+		case MC_ADD: {                  /* "  41 -   code": the line's number grey, as show() */
+			size_t n = u8cut(t, strlen(t), cols - 5), k = 0;
+			while (k < n && t[k] == ' ') k++;
+			size_t d = k;
+			while (k < n && t[k] >= '0' && t[k] <= '9') k++;
+			if (k == d || k >= n || t[k] != ' ') k = 0;
+			outs("    " C_DIM);
+			out(t, k);
+			outs(r->line[i].kind == MC_DEL ? C_DEL : C_ADD);
+			out(t + k, n - k);
+			outs(C_OFF "\r\n");
+			break;
+		}
+		case MC_NOTE: wrap(t, cols - 4, "  ", "  ", C_DIM); break;
+		default:
+			if (steps && !says) outs("\r\n");
+			if (says++) wrap(t, cols - 2, "  ", "  ", "");
+			else say(t);
+		}
+	}
+	if (steps) { outs("  "); outs(T(12, "(no files were touched: I only pretend)")); outs("\r\n"); }
+}
+/* asks the server and waits (no spinner: not a terminal); 1 a reply in r */
+static int ask_plain(const char *q, struct mc_reply *r)
+{
+	if (mc_net_ask(server, lang(), M.model + 1, sid, q, net_ms)) return 0;
+	long t0 = now_ms();
+	int s;
+	while (!(s = mc_net_state()) && now_ms() - t0 < net_ms) sleep_ms(50);
+	int ok = 0;
+	if (s == 1) {
+		int n;
+		const char *b = mc_net_body(&n);
+		ok = !mc_net_parse(b, n, r);
+	}
+	mc_net_drop();
+	return ok;
+}
+static void answer_plain(const char *q)          /* not a terminal: no colours, no spinner */
+{
+	if (online) {
+		static struct mc_reply r;
+		if (ask_plain(q, &r)) {
+			for (int i = 0; i < r.n; i++) {
+				const char *t = r.line[i].text;
+				int k = r.line[i].kind;
+				outf("%s%s\n", k == MC_TOOL ? "* " : k == MC_RES ? "  " : k == MC_DEL || k == MC_ADD ? "    " : "", t);
+			}
+			return;
+		}
+		outf("%s\n", T(29, "(the network is silent: I answered myself)"));
+	}
 	struct mc_ans a;
 	mc_answer(&M, q, &a);
 	if (a.text) { outs(a.text); outs("\n"); return; }
@@ -249,16 +357,34 @@ static void resized(const char *q)
 	layout(1);
 	if (q) { echo(q); outs("\033[?25l"); hint(T(8, "thinking… Esc to stop")); }
 }
-static int think(const char *q, int *fr, int *tok)
+/* the spinner; 1 stopped by Esc / Ctrl+C, 2 the server's reply came (online), 0 the time to answer myself (offline,
+ * or the server failed: *net -1). *fr: the frames it ran (offline) or its milliseconds (online), *tok: the tokens */
+static int think(const char *q, int *fr, int *tok, int *net)
 {
 	int n = 10 + (int)(mc_rand(&M) % 16), t = 0;
 	const char *verb = mc_verb(&M);
+	long t0 = now_ms();
+	*net = 0;
+	if (online) {
+		*net = mc_net_ask(server, lang(), M.model + 1, sid, q, net_ms) ? -1 : 1;
+		if (*net > 0) { verb = T(27, "Asking karabas.uk"); n = 1 << 30; }
+	}
 	static const char fs[] = FRAMES;
 	static const int fo[6] = { 0, 2, 5, 6, 7, 8 }, fl[6] = { 2, 3, 1, 1, 1, 3 };
 	outs("\033[?25l");
 	hint(T(8, "thinking… Esc to stop"));
 	for (int f = 0; f < n; f++) {
-		if (f && f % 10 == 0) verb = mc_verb(&M);
+		if (*net > 0) {                 /* online: until the reply (a second at least), Esc, or the time out */
+			int s = mc_net_state();
+			long ms = now_ms() - t0;
+			if ((s && f >= 5) || ms >= net_ms) {
+				*fr = (int)ms;
+				*tok = t;
+				if (s == 1) return 2;
+				*net = -1;
+				return 0;
+			}
+		} else if (f && f % 10 == 0) verb = mc_verb(&M);
 		if (size()) resized(q);
 		t += 7 + (int)(mc_rand(&M) % 23);
 		talk();
@@ -282,13 +408,27 @@ static int think(const char *q, int *fr, int *tok)
 static void ask(const char *q)
 {
 	struct mc_ans a;
-	int fr, tok;
-	int stopped = think(q, &fr, &tok);
+	int fr, tok, net;
+	int stopped = think(q, &fr, &tok, &net);
+	if (net) mc_net_drop();         /* after the reply is read below (the body stays until the next question) */
 	talk();
 	outs("\033[2K\r");
 	M.tokens += tok;
 	M.asked++;
-	if (stopped) {
+	if (stopped == 2) {
+		static struct mc_reply r;
+		int n;
+		const char *b = mc_net_body(&n);
+		if (!mc_net_parse(b, n, &r)) {
+			reply(&r);
+			outs("\r\n  " C_DIM);
+			outf(T(28, "(karabas.uk · %d.%d s)"), fr / 1000, fr % 1000 / 100);
+			outs(C_OFF "\r\n\r\n");
+			return;
+		}
+		net = -1;               /* not a reply: answered here */
+	}
+	if (stopped == 1) {
 		outs("  " C_DIM);
 		outs(T(11, "(interrupted. I was not going to say anything clever anyway)"));
 		outs(C_OFF "\r\n\r\n");
@@ -298,7 +438,8 @@ static void ask(const char *q)
 	if (a.text) say(a.text);
 	else show(a.show);
 	outs("\r\n  " C_DIM);
-	outf(T(10, "(made up in %d.%d s · %d %s · $0.00)"), fr / 5, fr % 5 * 2, tok, P(30, tok, "token", "tokens"));
+	if (net < 0) outs(T(29, "(the network is silent: I answered myself)"));
+	else outf(T(10, "(made up in %d.%d s · %d %s · $0.00)"), fr / 5, fr % 5 * 2, tok, P(30, tok, "token", "tokens"));
 	outs(C_OFF "\r\n\r\n");
 }
 
@@ -335,11 +476,13 @@ static int command(const char *s)
 			outs("\r\n");
 		}
 	} else if (!strcmp(s, "/online")) {
-		say(T(18, "The online mode comes in the next version. For now I think myself (as well as I can)."));
+		say(online ? T(23, "Already online.") : T(18, "Online: the questions go to karabas.uk (plain HTTP; the server keeps no questions). /offline to answer here again."));
 		outs("\r\n");
+		online = 1;
 	} else if (!strcmp(s, "/offline")) {
-		say(T(19, "Already offline. Always have been."));
+		say(online ? T(24, "Offline: I make the answers up myself again.") : T(19, "Already offline."));
 		outs("\r\n");
+		online = 0;
 	} else if (!strcmp(s, "/about")) {
 		say(T(20, "I am Malvina Code, a joke AI assistant of Malvina OS. No neural network was harmed: all the answers were made up in advance. My papa is a 68000, my mama is a Spartan-6."));
 		outs("\r\n");
@@ -359,7 +502,7 @@ static int line(void)
 {
 	if (size()) resized(0);
 	outs("\033[?25h");
-	box(T(7, "? for help   Esc to clear   Ctrl+C to quit"));
+	box(hint_text());
 	outf("\033[%d;1H", rows - 2);
 	out_flush();
 	ed_resize(&E, cols);
@@ -374,7 +517,7 @@ static int line(void)
 				if (size()) {
 					resized(0);
 					outs("\033[?25h");
-					box(T(7, "? for help   Esc to clear   Ctrl+C to quit"));
+					box(hint_text());
 					outf("\033[%d;1H", rows - 2);
 					ed_resize(&E, cols);
 				}
@@ -401,11 +544,6 @@ static void run(void)
 	ed_init(&E, cols);
 	E.out = ed_out;
 	layout(0);
-	if (online) {                           /* О18.2: the server; for now what /online says */
-		talk();
-		command("/online");
-		talk_end();
-	}
 	while (line()) {
 		char *q = E.line;
 		while (*q == ' ') q++;
@@ -445,7 +583,7 @@ int main(int argc, char **argv)
 		if (!strcmp(argv[k], "--online")) argv[k] = "-o";
 		if (!strcmp(argv[k], "--")) break;
 	}
-	int i = cmd_opts(argc, argv, "os:f:", USAGE, on, val);
+	int i = cmd_opts(argc, argv, "os:f:u:t:", USAGE, on, val);   /* hidden for the tests: -u the server, -t its time out */
 #ifdef __MALVINA_OS
 	M.rng = (uint32_t)mv_time_us() ^ (uint32_t)time(0);
 #else
@@ -454,6 +592,14 @@ int main(int argc, char **argv)
 	if (on['s']) M.rng = (uint32_t)strtoul(val['s'], 0, 10);
 	if (on['f']) frame_ms = atoi(val['f']);
 	if (frame_ms < 1) frame_ms = 1;
+	if (on['u']) server = val['u'];
+	if (on['t']) net_ms = atoi(val['t']);
+	if (net_ms < 100) net_ms = 100;
+	online = on['o'] > 0;
+	{
+		uint32_t x = M.rng * 2654435761u ^ 0x5EED;
+		for (int k = 0; k < 8; k++) { sid[k] = "0123456789abcdef"[x & 15]; x = x >> 4 | x << 28; x ^= x << 7; }
+	}
 	M.last = -1;
 	tty = isatty(0) && isatty(1);
 	if (i < argc) {                         /* code QUESTION...: one answer */
@@ -484,7 +630,6 @@ int main(int argc, char **argv)
 		out_flush();
 		return 0;
 	}
-	online = on['o'] > 0;
 #ifndef __MALVINA_OS
 	struct sigaction sa;                    /* the host test: a new size breaks a read, as on Malvina */
 	memset(&sa, 0, sizeof sa);

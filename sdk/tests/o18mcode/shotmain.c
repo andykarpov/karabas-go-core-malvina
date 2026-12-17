@@ -177,6 +177,31 @@ int32_t k_init_task(void *arg)
 	quiet(7000);
 	shot("c7-resized");
 
+	/* О18.2 C6: online, the server (fakesrv.py of shots.sh on this PC) through the ZiFi32 */
+	keys("224 6 6u 224u");
+	quiet(800);
+	static char url[200];
+	int32_t fd = mv_open("/disk/url.txt", MV_O_RDONLY, 0), n = fd < 0 ? 0 : mv_read(fd, url, sizeof url - 1);
+	if (fd >= 0) mv_close(fd);
+	url[n > 0 ? n : 0] = 0;
+	check("the server's URL", n > 20, 1);
+	keys("224 15 15u 224u");                /* Ctrl+L: the shell's screen cleared */
+	quiet(600);
+	type("code -s 7 -o -u ");
+	type(url);
+	key('\n');
+	quiet(2500);
+	if (ru) { layout(); type_ru("привет"); layout(); }
+	else type("hello there");
+	key('\n');
+	quiet(4000);
+	shot("c8-online");
+	if (ru) { layout(); type_ru("покажи что умеешь"); layout(); }
+	else type("show me what you can do");
+	key('\n');
+	quiet(4000);
+	shot("c9-online-show");
+
 	keys("224 6 6u 224u");                  /* Ctrl+C: the Terminal's shell again */
 	quiet(800);
 	type("echo $?\n");

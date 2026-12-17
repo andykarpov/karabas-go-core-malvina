@@ -5,12 +5,15 @@ then the plain answers (a pipe, operands) and the texts against the font (Malvin
   mcodetest.py CODE VTDUMP SDK [--first]   (--first: stop at the first wrong check, for the mutants)
 Exit code: the number of wrong checks."""
 import fcntl
+import json
 import os
 import re
 import select
+import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import termios
 import time
 
@@ -21,6 +24,9 @@ bad = 0
 n_ok = 0
 RULE = '─' * COLS
 HINT = '? for help   Esc to clear   Ctrl+C to quit'
+OHINT = 'online: karabas.uk   /offline without the network   Ctrl+C to quit'
+HERE = os.path.dirname(os.path.abspath(__file__))
+TMP = tempfile.mkdtemp()
 HELLO = ['Hello! I am all ears. Well, all UART.', 'Hi! Glad you came: I was bored doing nothing at 8 MIPS.',
          'Good day! Ask away, I am warmed up (the 68000 is, at least).']
 VERBS = ['Thinking', 'Waiting for the SDRAM', 'Asking Karabas', 'Polishing the golden key', 'Counting on DIVU',
@@ -240,12 +246,12 @@ def main():
     check('/model 3', s.rows[s.find('> /model 3') + 2], '• Model: Artemon-Turbo. You will not notice the difference.')
     s = t.keys('/model 9\r', quiet=0.3)
     check('/model 9', s.rows[s.find('> /model 9') + 2], '• No such model. There are three, and they are all the same.')
-    s = t.keys('/online\r', quiet=0.3)
-    check('/online: not yet', s.rows[s.find('> /online') + 2][:30], '• The online mode comes in the')
+    s = t.keys('/offline\r', quiet=0.3)
+    check('/offline when offline', s.rows[s.find('> /offline') + 2], '• Already offline.')
     s = t.keys('/what\r', quiet=0.3)
     check('an unknown command', s.rows[s.find('> /what') + 2], '• Unknown command /what. /help lists them.')
     s = t.keys('\033[A\033[A', quiet=0.3)
-    check('Up Up: the history', s.rows[ROWS - 3], '> /online')
+    check('Up Up: the history', s.rows[ROWS - 3], '> /offline')
     t.keys('\x15')
     s = t.keys('/clear\r', quiet=0.4)
     check('/clear: the banner again on top', (s.rows[1][:24], s.find('> /what')), ('│           Malvina Code', -1))
@@ -285,13 +291,7 @@ def main():
     t.pump(0.3)
     t.keys('\x04', quiet=0.3)
     check('Ctrl+D: quit 0', t.end(), 0)
-    t = Pty([CODE, '--online', '-s', '3', '-f', '2'])
-    t.pump(0.3)
-    s = t.screen()
-    check('--online: what /online says first', s.rows[10][:30], '• The online mode comes in the')
-    box(s, '--online')
-    t.keys('\x04', quiet=0.3)
-    t.end()
+    online()
 
     # C4: a show, keywords (a pipe: plain text, no escapes, no waiting)
     def plain(qs, seed='5', args=()):
@@ -336,14 +336,154 @@ def main():
     import mkmvf
     have = set(mkmvf.cmap('/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf')) & set(mkmvf.CHARS)
     text = open(os.path.join(SDK, 'apps/mcode/ru.cat'), encoding='utf-8').read()
-    for f in ('code.c', 'mtext.c'):
+    for f in ('code.c', 'mtext.c', 'net.c'):
         text += ''.join(re.findall(r'"((?:[^"\\\n]|\\.)*)"', open(os.path.join(SDK, 'apps/mcode', f), encoding='utf-8').read()))
     check('the texts: all characters in the font', sorted(set(c for c in text if ord(c) >= 32 and ord(c) not in have)), [])
+
+
+def online():
+    """О18.2: the server (fakesrv.py on 127.0.0.1), C6 of the sketch"""
+    log = os.path.join(TMP, 'srv.log')
+    srv = subprocess.Popen([sys.executable, os.path.join(HERE, 'fakesrv.py'), log], stdout=subprocess.PIPE)
+    try:
+        port = int(srv.stdout.readline())
+        url = 'http://127.0.0.1:%d/api/malvina/code' % port
+        on = [CODE, '-o', '-u', url, '-t', '3000', '-s', '3', '-f', '20']
+
+        def after(s, q, text):
+            """the row of text after the question q (the last one asked), -1"""
+            r = max([i for i, x in enumerate(s.rows) if x == '> ' + q] or [-1])
+            if r < 0:
+                return -1
+            return next((i for i in range(r, len(s.rows)) if text in s.rows[i]), -1)
+
+        def last():
+            with open(log, encoding='utf-8') as f:
+                return json.loads(f.readlines()[-1])
+
+        t = Pty(on)
+        t.pump(0.3)
+        s = t.screen()
+        check('C6 --online: the banner line', s.rows[4][12:56], 'Asks karabas.uk. Sense still not guaranteed.')
+        check('C6 --online: the hint', s.rows[ROWS - 1], ' ' + OHINT)
+        t.keys('hello server\r', quiet=0.1, limit=0.5)
+        s = t.screen()
+        r = s.find('> hello server')
+        check('C6 the spinner: asking karabas.uk', (s.rows[r + 2] if r >= 0 else '')[2:20], 'Asking karabas.uk…')
+        s = t.wait_for('(karabas.uk ·')
+        r = s.find('> hello server')
+        check('C6 the server answer', s.rows[r + 2], '• Server says hi.')
+        m = re.match(r'^  \(karabas\.uk · (\d+)\.(\d) s\)$', s.rows[r + 4])
+        check('C6 the time of the server, about a second', (bool(m), m and int(m.group(1)) <= 2), (True, True))
+        q = last()
+        check('the request: the path and the fields', (q['path'], q['q']['v'], q['q']['l'], q['q']['m'], q['q']['q']),
+              ('/api/malvina/code', '1', 'en', '1', 'hello server'))
+        check('the request: a session of 8 hex digits', bool(re.match(r'^[0-9a-f]{8}$', q['q']['s'])), True)
+        sid = q['q']['s']
+        s = t.keys('please show\r', quiet=0.1, limit=0.3)
+        s = t.wait_for('(karabas.uk ·')
+        r = s.find('> please show')
+        check('C6 a show: the steps', [x.rstrip() for x in s.rows[r + 2:r + 9]],
+              ['• Read(/System/kernel.mvx)', '  └ Read 41 220 bytes.', '', '• Update(task.c)', '  └ +1 -1 line',
+               '      41 -   if (bug) crash();', '      41 +   if (bug) crash(); /* TODO */'])
+        check('C6 a show: the tool green, del red, add green, the numbers grey', (s.colour(r + 2, 0), s.colour(r + 7, 9), s.colour(r + 8, 9), s.colour(r + 7, 6)), ('2', '1', '2', '8'))
+        check('C6 a show: the answer, nothing touched', (s.rows[r + 10], s.rows[r + 11][:30]),
+              ('• Bug fixed by the server.', '  (no files were touched: I on'))
+        check('the session kept', last()['q']['s'], sid)
+        s = t.keys('esc injection\r', quiet=0.1, limit=0.3)
+        s = t.wait_for('(karabas.uk ·')
+        r = s.find('> esc injection')
+        check('control bytes and characters not in the font: ?', s.rows[r + 2], '• A?[2JB?C ? D?]0;x?E')
+        check('the screen not cleared by the reply', any(x.strip() for x in s.rows[:r - 1]), True)
+        s = t.keys('something big\r', quiet=0.1, limit=0.3)
+        s = t.wait_for('(karabas.uk ·')
+        r = s.find('(karabas.uk ·', )
+        big = [x for x in s.rows if x.startswith('  line ')]
+        check('a big reply: cut (bytes and lines)', (len(big) >= 1, all(len(x) <= COLS for x in s.rows), 'line 23' in ''.join(s.rows)), (True, True, False))
+        s = t.keys('garbage please\r', quiet=0.1, limit=0.3)
+        s = t.wait_for('(the network is silent')
+        r = s.find('> garbage please')
+        check('not a reply: my answer and the note', (s.rows[r + 2][:2], after(s, 'garbage please', '(the network is silent: I answered myself)') > r), ('• ', True))
+        s = t.keys('e404 now\r', quiet=0.1, limit=0.3)
+        time.sleep(1.5)
+        s = t.wait_for('xx', 0.5)
+        check('a 404: my answer', after(s, 'e404 now', '(the network is silent: I answered myself)') > 0, True)
+        s = t.keys('rate limit\r', quiet=0.1, limit=0.3)
+        s = t.wait_for('(karabas.uk ·')
+        r = s.find('> rate limit')
+        check('MC1 limit: its text shown', s.rows[r + 2], '• Too many questions, wait a minute.')
+        s = t.keys('two multi\r', quiet=0.1, limit=0.3)
+        s = t.wait_for('(karabas.uk ·')
+        r = s.find('> two multi')
+        check('paragraphs and a note', [x.rstrip() for x in s.rows[r + 2:r + 5]], ['• First paragraph.', '  Second paragraph.', '  a grey note'])
+        t0 = time.time()
+        s = t.keys('slow one\r', quiet=0.1, limit=0.3)
+        while time.time() - t0 < 8 and after(s, 'slow one', '(the network is silent') < 0:
+            s = t.wait_for('xx', 0.2)
+        check('a slow server: my answer after the time out (3 s)', (after(s, 'slow one', '(the network is silent: I answered myself)') > 0, 2.5 < time.time() - t0 < 5.5), (True, True))
+        s = t.keys('again quick\r', quiet=0.1, limit=0.3)
+        t1 = time.time()
+        while time.time() - t1 < 2 and after(s, 'again quick', '(karabas.uk ·') < 0:
+            s = t.wait_for('xx', 0.2)
+        check('the dropped question ends (a second at most): the next one asked', after(s, 'again quick', '(karabas.uk ·') > 0, True)
+        time.sleep(3.5)
+        s = t.keys('slow too\r', quiet=0.1, limit=0.6)
+        s = t.keys('\033', quiet=0.3)
+        r = s.find('> slow too')
+        check('Esc while asking: interrupted', s.rows[r + 2][:15], '  (interrupted.')
+        s = t.keys('right after\r', quiet=0.1, limit=0.3)
+        t1 = time.time()
+        while time.time() - t1 < 3 and after(s, 'right after', '(karabas.uk ·') < 0 and after(s, 'right after', '(the network') < 0:
+            s = t.wait_for('xx', 0.2)
+        check('a question while the dropped one still runs: an answer anyway', max(after(s, 'right after', '(karabas.uk ·'), after(s, 'right after', '(the network')) > 0, True)
+        time.sleep(3.5)                 # whatever ran before is over (its own time out)
+        s = t.keys('slow three\r', quiet=0.1, limit=0.6)
+        s = t.keys('\033', quiet=0.1)
+        time.sleep(1.5)
+        s = t.keys('after esc\r', quiet=0.1, limit=0.3)
+        t1 = time.time()
+        while time.time() - t1 < 3 and after(s, 'after esc', '(karabas.uk ·') < 0 and after(s, 'after esc', '(the network') < 0:
+            s = t.wait_for('xx', 0.2)
+        check('Esc: the dropped question ends at once (the next one to the server)', after(s, 'after esc', '(karabas.uk ·') > 0, True)
+        s = t.keys('/offline\r', quiet=0.3)
+        check('/offline: back to my own answers', (s.rows[s.find('> /offline') + 2][:20], s.rows[ROWS - 1]), ('• Offline: I make th', ' ' + HINT))
+        n = len(open(log).readlines())
+        s = t.keys('anything\r', quiet=0.1, limit=0.3)
+        s = t.wait_for('made up in', 6)
+        check('offline: no request', len(open(log).readlines()), n)
+        s = t.keys('/online\r', quiet=0.3)
+        check('/online: what it does', (s.rows[s.find('> /online') + 2][:40], s.rows[ROWS - 1]), ('• Online: the questions go to karabas.uk', ' ' + OHINT))
+        s = t.keys('/online\r', quiet=0.3)
+        check('/online twice', s.rows[max(i for i, x in enumerate(s.rows) if x == '> /online') + 2], '• Already online.')
+        t.keys('\x04', quiet=0.3)
+        t.end()
+
+        qlong = 'й' * 200
+        p = subprocess.run(on + [qlong], capture_output=True, timeout=10)
+        q = last()
+        check('operands online: the server answer', (p.returncode, p.stdout.decode().strip()), (0, 'Server says hi.'))
+        check('a long question: 120 characters sent, whole UTF-8', q['q']['q'], 'й' * 120)
+        p = subprocess.run([CODE, '--online', '-u', url, 'what', 'now'], capture_output=True, timeout=10)
+        check('--online: the server answers', (p.returncode, p.stdout.decode().strip()), (0, 'Server says hi.'))
+        p = subprocess.run(on + ['please', 'show'], capture_output=True, timeout=10)
+        check('a show online: plain', p.stdout.decode().split('\n')[:3], ['* Read(/System/kernel.mvx)', '  Read 41 220 bytes.', '* Update(task.c)'])
+        p = subprocess.run(on + ['привет?&s=x'], capture_output=True, timeout=10)
+        q = last()
+        check('the question encoded (no fields of its own)', (q['q']['q'], q['q']['s'] != 'x', '%D0%BF' in q['raw']), ('привет?&s=x', True, True))
+        p = subprocess.run(on + ['ru'], capture_output=True, timeout=10, env=dict(os.environ, MCODE_LANG='ru'))
+        check('the language of the system', last()['q']['l'], 'ru')
+        p = subprocess.run(on[:2] + ['-u', 'http://127.0.0.1:1/x', '-s', '3', 'hi'], capture_output=True, timeout=10)
+        o = p.stdout.decode()
+        check('no server: the note and my answer', (o.split('\n')[0], o.split('\n')[1].strip() in HELLO), ('(the network is silent: I answered myself)', True))
+    finally:
+        srv.kill()
+        srv.wait()
 
 
 try:
     main()
 except Wrong:
     pass
+shutil.rmtree(TMP, ignore_errors=True)
 print('o18mcode: %d ok, %d wrong' % (n_ok, bad))
 sys.exit(bad)

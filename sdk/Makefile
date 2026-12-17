@@ -1239,15 +1239,15 @@ $(CMDMVX): $(O5C)/%.mvx: $(CMDAPP)/%.c $(O5C)/cmd.o $(O5C)/tree.o $(OP)/crt0.o $
 # o18mcode: the test on the host (tests/o18mcode: a pty, the terminal's VT model, mutants of code.c / mtext.c)
 MCODEAPP := apps/mcode
 O18 := $(ROOT)/build/o18mcode
-MCODESRC := $(MCODEAPP)/code.c $(MCODEAPP)/mtext.c apps/sh/edit.c $(CMDAPP)/cmd.c
-$(O18)/code.mvx: $(MCODESRC) $(MCODEAPP)/mcode.h apps/sh/edit.h $(CMDAPP)/cmd.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+MCODESRC := $(MCODEAPP)/code.c $(MCODEAPP)/mtext.c $(MCODEAPP)/net.c apps/sh/edit.c $(CMDAPP)/cmd.c   # О18.2: net.c (karabas.uk)
+$(O18)/code.mvx: $(MCODESRC) $(MCODEAPP)/mcode.h apps/sh/edit.h $(CMDAPP)/cmd.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O18)/obj
 	for f in $(MCODESRC); do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MCODEAPP) -iquote apps/sh -iquote $(CMDAPP) -c -o $(O18)/obj/$$(basename $$f .c).o $$f || exit 1; done
-	$(O2LD) -o $(O18)/code.elf $(OP)/crt0.o $(addprefix $(O18)/obj/,$(notdir $(MCODESRC:.c=.o))) $(OPIMP) $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(O18)/code.elf $@ --name code --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp >/dev/null
+	$(O2LD) -o $(O18)/code.elf $(OP)/crt0.o $(addprefix $(O18)/obj/,$(notdir $(MCODESRC:.c=.o))) $(OPIMP) $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(O18)/code.elf $@ --name code --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 mcodemvx: $(O18)/code.mvx
 .PHONY: mcodemvx
-o18mcode: $(O18)/code.mvx $(MCODESRC) $(MCODEAPP)/mcode.h $(MCODEAPP)/ru.cat tests/o18mcode/run.sh tests/o18mcode/mcodetest.py tests/o18mcode/vtdump.c apps/term/vt.c tools/mkmvf.py
+o18mcode: $(O18)/code.mvx $(MCODESRC) $(MCODEAPP)/mcode.h $(MCODEAPP)/ru.cat tests/o18mcode/run.sh tests/o18mcode/mcodetest.py tests/o18mcode/fakesrv.py tests/o18mcode/vtdump.c apps/term/vt.c tools/mkmvf.py
 	@tests/o18mcode/run.sh $(O18)
 .PHONY: o18mcode
 $(O5C)/curl.mvx: $(CMDAPP)/wget.c         # Н1.6: curl.c, nslookup.c include them
@@ -2205,7 +2205,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck
@@ -2275,7 +2275,7 @@ $(O18)/o18shots.mvx: tests/o18mcode/shotmain.c $(O3S)/blobs.S $(ROOT)/build/o6bo
 	$(CC) $(ARCH) -DO2_PACK='"$(ROOT)/build/o6board/pack.pak"' -c -o $(O18)/shotblobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(O18)/o18shots.elf $(KOBJ) $(O18)/shotmain.o $(O18)/shotblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O18)/o18shots.elf $@ --cross $(CROSS) >/dev/null
-o18shots: $(O18)/o18shots.mvx $(EMU) tests/o18mcode/shots.sh
+o18shots: $(O18)/o18shots.mvx $(EMU) tests/o18mcode/shots.sh tests/o18mcode/fakesrv.py
 	@MTOOLS_SKIP_CHECK=1 tests/o6demo/mk_o6_img.sh >/dev/null
 	@tests/o18mcode/shots.sh $(O18) $(EMU) $(O18)/o18shots.mvx $(ROOT)/build/o6board/malvina_o6demo.img
 .PHONY: o18shots

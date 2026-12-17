@@ -33,16 +33,30 @@
 16 Модель: %s. Разницы вы не заметите.
 # No such model. There are three, and they are all the same.
 17 Такой модели нет. Их три, и все одинаковые.
-# The online mode comes in the next version. For now I think myself (as well as I can).
-18 Онлайн будет в следующей версии. Пока думаю сам (как умею).
-# Already offline. Always have been.
-19 И так без сети. Всегда был.
+# Online: the questions go to karabas.uk (plain HTTP; the server keeps no questions). /offline to answer here again.
+18 Онлайн: вопросы уходят на karabas.uk (простой HTTP; сервер вопросы не хранит). /offline — снова отвечаю сам.
+# Already offline.
+19 И так без сети.
 # I am Malvina Code, a joke AI assistant of Malvina OS. No neural network was harmed: all the answers were made up in advance. My papa is a 68000, my mama is a Spartan-6.
 20 Я Malvina Code, шуточный ИИ-помощник Malvina OS. Ни одна нейросеть не пострадала: все ответы придуманы заранее. Мой папа — 68000, мама — Spartan-6.
 # Unknown command %.40s. /help lists them.
 21 Не знаю команду %.40s. Список — /help.
 # Bye! Come back with more questions.
 22 Пока! Приходите ещё с вопросами.
+# Already online.
+23 И так онлайн.
+# Offline: I make the answers up myself again.
+24 Без сети: снова придумываю ответы сам.
+# Asks karabas.uk. Sense still not guaranteed.
+25 Спрашивает karabas.uk. Смысл всё ещё не обещан.
+# online: karabas.uk   /offline without the network   Ctrl+C to quit
+26 онлайн: karabas.uk   /offline — без сети   Ctrl+C — выход
+# Asking karabas.uk
+27 Спрашиваю karabas.uk
+# (karabas.uk · %d.%d s)
+28 (karabas.uk · %d,%d с)
+# (the network is silent: I answered myself)
+29 (сеть молчит — ответил сам)
 # token
 30 токен
 # tokens
