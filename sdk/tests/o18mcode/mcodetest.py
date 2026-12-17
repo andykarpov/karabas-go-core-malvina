@@ -74,12 +74,38 @@ class Screen:
 
 
 class Pty:
+    """the program on a new pty, its controlling terminal (a new size: SIGWINCH, as Malvina's MV_SIG_WINCH)"""
+
     def __init__(self, argv):
         self.m, s = os.openpty()
+        self.cols, self.rows = COLS, ROWS
         fcntl.ioctl(s, termios.TIOCSWINSZ, struct.pack('HHHH', ROWS, COLS, 0, 0))
-        self.p = subprocess.Popen(argv, cwd='/', stdin=s, stdout=s, stderr=s, close_fds=True, start_new_session=True)
+        name = os.ttyname(s)
+
+        def child():
+            os.setsid()
+            fd = os.open(name, os.O_RDWR)
+            fcntl.ioctl(fd, termios.TIOCSCTTY, 0)
+            os.close(fd)
+        self.p = subprocess.Popen(argv, cwd='/', stdin=s, stdout=s, stderr=s, close_fds=True, preexec_fn=child)
         os.close(s)
         self.out = b''
+
+    def resize(self, cols, rows, quiet=0.3, limit=8.0):
+        self.cols, self.rows = cols, rows
+        fcntl.ioctl(self.m, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
+        self.pump(quiet, limit)
+        return self.screen()
+
+    def wait_for(self, text, limit=10.0):
+        """the output until the screen shows text (the spinner writes all the time: no quiet to wait for)"""
+        t0 = time.time()
+        while time.time() - t0 < limit:
+            self.pump(0.1, 0.5)
+            s = self.screen()
+            if s.find(text) >= 0:
+                return s
+        return self.screen()
 
     def pump(self, quiet=0.15, limit=8.0):
         t0 = last = time.time()
@@ -103,7 +129,7 @@ class Pty:
         return self.screen()
 
     def screen(self):
-        d = subprocess.run([VTDUMP, str(COLS), str(ROWS)], input=self.out, capture_output=True).stdout.decode()
+        d = subprocess.run([VTDUMP, str(self.cols), str(self.rows)], input=self.out, capture_output=True).stdout.decode()
         return Screen(d)
 
     def end(self, timeout=3):
@@ -171,8 +197,7 @@ def main():
         check('C2 the spinner magenta, its numbers grey', (s.colour(r + 2, 0), s.colour(r + 2, len(m.group(2)) + 5)), ('d', '8'))
     check('C2 the hint: thinking', s.rows[ROWS - 1], ' thinking… Esc to stop')
     check('C2 no cursor', s.shown, 0)
-    t.pump(0.4, limit=8)
-    s = t.screen()
+    s = t.wait_for('made up in')
     a = answer_after(s, 'hello there')
     check('C3 hello: a hello answer', a[2:] if a else None, a[2:] if a and a[2:] in HELLO else HELLO[0])
     check('C3 the bullet blue', (a[:2] if a else None, s.colour(r + 2, 0)), ('• ', 'c'))
@@ -231,6 +256,19 @@ def main():
     r = s.find('> ask a question')
     check('a long question wrapped, the rest under it', s.rows[r + 1], '  sketch wraps it')
 
+    # a new size: at the prompt (the screen made again, the line kept), while thinking (the question again)
+    t.keys('abc', quiet=0.2)
+    s = t.resize(97, 29)
+    check('a new size at the prompt: the banner on top again', s.rows[1][:24], '│           Malvina Code')
+    check('a new size: the box at the new bottom, the line kept', (s.rows[25], s.rows[26], s.rows[28]), ('─' * 97, '> abc', ' ' + HINT))
+    check('a new size: the region above it', s.region, (1, 25))
+    t.keys('\x15', quiet=0.2)
+    t.keys('who are you\r', quiet=0.1, limit=0.6)
+    s = t.resize(80, 25, quiet=0.1, limit=0.6)
+    s = t.wait_for('made up in')
+    r = s.find('> who are you')
+    check('a new size while thinking: the question again, the answer', (r > 0, (s.rows[r + 2] if r > 0 else '')[:2], s.rows[ROWS - 4]), (True, '• ', RULE))
+
     # quitting
     s = t.keys('\x03', quiet=0.3)
     code = t.end()
@@ -247,6 +285,13 @@ def main():
     t.pump(0.3)
     t.keys('\x04', quiet=0.3)
     check('Ctrl+D: quit 0', t.end(), 0)
+    t = Pty([CODE, '--online', '-s', '3', '-f', '2'])
+    t.pump(0.3)
+    s = t.screen()
+    check('--online: what /online says first', s.rows[10][:30], '• The online mode comes in the')
+    box(s, '--online')
+    t.keys('\x04', quiet=0.3)
+    t.end()
 
     # C4: a show, keywords (a pipe: plain text, no escapes, no waiting)
     def plain(qs, seed='5', args=()):

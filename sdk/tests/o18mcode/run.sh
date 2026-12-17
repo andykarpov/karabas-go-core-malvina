@@ -35,7 +35,7 @@ mutant() {   # $1 = what, $2 = the file (code.c / mtext.c), $3 = sed script on i
 }
 mutant "Esc alone: the line kept"          code.c  's/if (d < 0) { ed_key(&E, 5); ed_key(&E, 21); continue; }/if (d < 0) continue;/'
 mutant "no scroll region"                  code.c  's/\toutf("\\033\[1;%dr", rows - BOX);/\t(void)0;/'
-mutant "the question under the spinner"    code.c  's/\t\ttalk_end();             \/\* the question stays/\t\t(void)0; \/* /'
+mutant "the question under the spinner"    code.c  's/\ttalk_end();             \/\* the question stays/\t(void)0; \/* /'
 mutant "Esc while thinking: not heard"     code.c  's/\t\t\tif (key_wait(30) < 0) { \*fr = f; \*tok = t; return 1; }/\t\t\t(void)0;/'
 mutant "Ctrl+C while thinking: not heard"  code.c  's/\t\tif (c == 3) { \*fr = f; \*tok = t; return 1; }/\t\t(void)0;/'
 mutant "the thinking hint not shown"       code.c  's/\thint(T(8, "thinking… Esc to stop"));/\thint("");/'
@@ -46,4 +46,7 @@ mutant "the same answer twice"             mtext.c 's/\tif (n > 1 \&\& base + k 
 mutant "the question not folded"           mtext.c 's/\tu8_fold(t, n + 2);/\t(void)0;/'
 mutant "punctuation kept"                  mtext.c "s/ \*p = ' ';$/ (void)p;/"
 mutant "never a show for a general one"    mtext.c 's/\tif (mc_rand(m) % 5 == 0) {/\tif (0) {/'
+mutant "a new size: read broken, quit"      code.c  's/\t\tif (r < 0 \&\& errno == EINTR) {          \/\* a new size/\t\tif (0) {  \/* a new size/'
+mutant "a new size while thinking: missed" code.c  's/\t\tif (size()) resized(q);/\t\t(void)q;/'
+mutant "--online: an operand"              code.c  's/\t\tif (!strcmp(argv\[k\], "--online")) argv\[k\] = "-o";/\t\t(void)0;/'
 echo "o18mcode: $n mutants caught"

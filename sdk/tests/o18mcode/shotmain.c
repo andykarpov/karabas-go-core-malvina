@@ -128,7 +128,7 @@ int32_t k_init_task(void *arg)
 	for (int k = 0; k < 1500 && windows() <= base; k++) quiet(10);
 	check("the Terminal's window", windows() > base, 1);
 	quiet(1500);
-	type("code -s 7\n");
+	type(ru ? "code -s 7\n" : "mcode -s 7\n");   /* both names */
 	quiet(2500);
 	shot("c1-start");
 
@@ -161,6 +161,21 @@ int32_t k_init_task(void *arg)
 	type("/model\n");
 	quiet(800);
 	shot("c5-help");
+
+	/* a new size: the window maximised by its title's middle button (the screen made again, as /clear) */
+	for (int k = 0; k < 8; k++) {
+		const hw_win_t *w = &__mv_wm_hw[k];
+		if (!(w->ctrl & 1) || (base_set >> k & 1)) continue;
+		point(w->x + w->w - 37, w->y + 13, 1);
+		point(w->x + w->w - 37, w->y + 13, 0);
+		break;
+	}
+	quiet(1500);
+	if (ru) { layout(); type_ru("кто ты"); layout(); }
+	else type("who are you");
+	key('\n');
+	quiet(7000);
+	shot("c7-resized");
 
 	keys("224 6 6u 224u");                  /* Ctrl+C: the Terminal's shell again */
 	quiet(800);

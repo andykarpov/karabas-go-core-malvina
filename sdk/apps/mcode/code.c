@@ -1,4 +1,4 @@
-/* code / mcode [-o] [QUESTION...]: Malvina Code (О18, sketch docs/sketches/o18-mcode.png), a joke AI assistant in
+/* code / mcode [-o | --online] [QUESTION...]: Malvina Code (О18, sketch docs/sketches/o18-mcode.png), a joke AI assistant in
  * the manner of Claude Code. On a terminal: a box with the bow, then questions typed on the input line kept at the
  * bottom (rows-3 .. rows: a rule, "> ", a rule, the hint; the talk scrolls in a region above it), a spinner with a
  * verb while it "thinks" (10-25 frames of 200 ms; Esc or Ctrl+C stops it), the answer (mtext.c), its time and tokens.
@@ -13,6 +13,8 @@
 #include <poll.h>
 #include <termios.h>
 #include <time.h>
+#include <errno.h>
+#include <signal.h>
 #include "cmd.h"
 #include "edit.h"
 #include "mcode.h"
@@ -23,7 +25,7 @@ mv_catalog_t *l10n_cat;
 #include <sys/ioctl.h>
 #endif
 
-#define USAGE "code [-o] [QUESTION...]"
+#define USAGE "code [-o | --online] [QUESTION...]"
 #define VERSION "0.1"
 #define FRAMES "\xC2\xB7\xE2\x80\xA2*+*\xE2\x80\xA2"     /* · • * + * • */
 #define BOX 4                           /* the rows of the input box at the bottom */
@@ -214,15 +216,40 @@ static void answer_plain(const char *q)          /* not a terminal: no colours, 
 	outf("%s\n%s\n", TT(a.show->ans), T(12, "(no files were touched: I only pretend)"));
 }
 
-static int key_wait(int ms)              /* a byte within ms, else -1 */
+/* a signal ended a wait (the window's new size): taken; 1 a Ctrl+C (MV_SIG_BREAK) */
+static int sig_taken(void)
+{
+#ifdef __MALVINA_OS
+	mv_signal_check(MV_SIG_WINCH);
+	return mv_signal_check(MV_SIG_BREAK) != 0;
+#else
+	return 0;
+#endif
+}
+static int key_wait(int ms)              /* a byte within ms, else -1 (a signal: -1, Ctrl+C: 3) */
 {
 	struct pollfd p = { kfd, POLLIN, 0 };
 	unsigned char c;
-	if (poll(&p, 1, ms) <= 0 || read(kfd, &c, 1) != 1) return -1;
+	int r = poll(&p, 1, ms);
+	if (r < 0 && errno == EINTR) return sig_taken() ? 3 : -1;
+	if (r <= 0 || read(kfd, &c, 1) != 1) return -1;
 	return c;
 }
 /* the spinner; 1: stopped by Esc / Ctrl+C. *fr: the frames it ran, *tok: the tokens */
-static int think(int *fr, int *tok)
+static void echo(const char *q)
+{
+	talk();
+	wrap(q, cols - 2, C_DIM "> ", "  ", C_DIM);
+	outs("\r\n");
+	talk_end();             /* the question stays: the spinner goes under it */
+}
+/* the window got a new size: the screen made again (as /clear), the question again when one is asked */
+static void resized(const char *q)
+{
+	layout(1);
+	if (q) { echo(q); outs("\033[?25l"); hint(T(8, "thinking… Esc to stop")); }
+}
+static int think(const char *q, int *fr, int *tok)
 {
 	int n = 10 + (int)(mc_rand(&M) % 16), t = 0;
 	const char *verb = mc_verb(&M);
@@ -232,6 +259,7 @@ static int think(int *fr, int *tok)
 	hint(T(8, "thinking… Esc to stop"));
 	for (int f = 0; f < n; f++) {
 		if (f && f % 10 == 0) verb = mc_verb(&M);
+		if (size()) resized(q);
 		t += 7 + (int)(mc_rand(&M) % 23);
 		talk();
 		outs("\033[2K" C_BOW);
@@ -255,7 +283,7 @@ static void ask(const char *q)
 {
 	struct mc_ans a;
 	int fr, tok;
-	int stopped = think(&fr, &tok);
+	int stopped = think(q, &fr, &tok);
 	talk();
 	outs("\033[2K\r");
 	M.tokens += tok;
@@ -329,6 +357,7 @@ static int command(const char *s)
 /* a line typed: 1 got, 0 quit (Ctrl+C, Ctrl+D) */
 static int line(void)
 {
+	if (size()) resized(0);
 	outs("\033[?25h");
 	box(T(7, "? for help   Esc to clear   Ctrl+C to quit"));
 	outf("\033[%d;1H", rows - 2);
@@ -339,7 +368,19 @@ static int line(void)
 		out_flush();
 		unsigned char c;
 		ssize_t r = read(kfd, &c, 1);
-		if (r <= 0) return 0;
+		if (r < 0 && errno == EINTR) {          /* a new size (or a Ctrl+C sent as a signal) */
+			if (sig_taken()) c = 3;
+			else {
+				if (size()) {
+					resized(0);
+					outs("\033[?25h");
+					box(T(7, "? for help   Esc to clear   Ctrl+C to quit"));
+					outf("\033[%d;1H", rows - 2);
+					ed_resize(&E, cols);
+				}
+				continue;
+			}
+		} else if (r <= 0) return 0;
 		if (c == 27 && !E.esc) {
 			int d = key_wait(30);
 			if (d < 0) { ed_key(&E, 5); ed_key(&E, 21); continue; }   /* Esc alone: the line cleared */
@@ -373,16 +414,12 @@ static void run(void)
 		outf("\033[%d;1H\033[2K", rows - 2);
 		if (!n) continue;
 		ed_history_add(&E, q);
-		talk();
-		wrap(q, cols - 2, C_DIM "> ", "  ", C_DIM);
-		outs("\r\n");
-		talk_end();             /* the question stays: the spinner goes under it */
+		echo(q);
 		int r = 1;
 		if (q[0] == '/' || !strcmp(q, "?")) r = command(q);
 		else ask(q);
 		if (!r) break;
 		if (r == 1) talk_end();
-		if (size()) layout(1);
 	}
 	outs("\033[?25h\033[r\033[u\033[J" C_DIM);
 	outs(T(22, "Bye! Come back with more questions."));
@@ -392,6 +429,10 @@ static void run(void)
 	ed_free(&E);
 }
 
+#ifndef __MALVINA_OS
+static void on_winch(int s) { (void)s; }
+#endif
+
 int main(int argc, char **argv)
 {
 	cmd_name = "code";
@@ -400,6 +441,10 @@ int main(int argc, char **argv)
 #endif
 	unsigned char on[128];
 	char *val[128];
+	for (int k = 1; k < argc && argv[k][0] == '-'; k++) {     /* --online: -o (cmd_opts takes letters) */
+		if (!strcmp(argv[k], "--online")) argv[k] = "-o";
+		if (!strcmp(argv[k], "--")) break;
+	}
 	int i = cmd_opts(argc, argv, "os:f:", USAGE, on, val);
 #ifdef __MALVINA_OS
 	M.rng = (uint32_t)mv_time_us() ^ (uint32_t)time(0);
@@ -440,6 +485,12 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	online = on['o'] > 0;
+#ifndef __MALVINA_OS
+	struct sigaction sa;                    /* the host test: a new size breaks a read, as on Malvina */
+	memset(&sa, 0, sizeof sa);
+	sa.sa_handler = on_winch;
+	sigaction(SIGWINCH, &sa, 0);
+#endif
 	run();
 	return 0;
 }

@@ -1,7 +1,8 @@
 #!/bin/bash
 # О18 o18shots: Malvina Code's frames (tests/o18mcode/shotmain.c) on the board's image (tests/o6demo/mk_o6_img.sh), in
 # Russian (the image as it is) and in English (no locale.cfg) -> <build dir>/<lang>/*.png, cut to the Terminal's window.
-# Not a pixel test: frames to look at.
+# The frames against ref/<lang>/ (the emulator is deterministic: the seed, the frames' times; O18SHOTS_UPDATE=1 make
+# o18shots: written, after a look). Not in make check (it makes the board's image again).
 #   shots.sh <build dir> <emulator> <o18shots.mvx> <board image>
 set -e
 OUT=$1; EMU=$2; TEST=$3; IMG=$4
@@ -24,6 +25,18 @@ for L in ru en; do
 p, a = sys.argv[1], [int(v) for v in sys.argv[2:]]
 Image.open(p).crop((max(a[0], 0), max(a[1], 0), min(a[2], 800), min(a[3], 600))).save(p)' "$OUT/$L/$nm.png" $x0 $y0 $x1 $y1
 	done
-	echo "o18shots $L: $(grep -c ' ok$' "$o") checks ok, $n frames -> $OUT/$L"
+	REF=$(dirname "$0")/ref/$L
+	mkdir -p "$REF"
+	nb=0
+	for f in "$OUT/$L"/*.png; do
+		r=$REF/$(basename "$f")
+		if [ -n "$O18SHOTS_UPDATE" ]; then cp "$f" "$r"
+		elif ! cmp -s "$f" "$r" && ! python3 -c 'import sys; from PIL import Image
+a, b = (Image.open(p).convert("RGB") for p in sys.argv[1:3]); sys.exit(a.size != b.size or a.tobytes() != b.tobytes())' "$f" "$r" 2>/dev/null; then
+			echo "o18shots $L: $(basename "$f") not as $r"; nb=$((nb + 1))
+		fi
+	done
+	[ "$nb" = 0 ] || { rm -r -- "${T:?}"; echo "o18shots $L: FAILED"; exit 1; }
+	echo "o18shots $L: $(grep -c ' ok$' "$o") checks ok, $n frames $([ -n "$O18SHOTS_UPDATE" ] && echo written || echo as the references) -> $OUT/$L"
 	rm -r -- "${T:?}"
 done
