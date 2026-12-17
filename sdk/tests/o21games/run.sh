@@ -1,0 +1,60 @@
+#!/bin/bash
+# О21 o21games: the MG1 client on the PC (apps/games/mg1.c, mgsess.c, mghttp.c: tests/o21games/mgtest.c) against
+# fakesrv.py, which replays the protocol's transcripts first (mg1/*.txt = karabas-go-api internal/games/testdata/mg1);
+# then broken copies of mg1.c / mgsess.c, each must fail a check.
+#   run.sh <build dir>
+set -e
+. "$(dirname "$0")/../mutgate.sh"
+mkdir -p "$1"; B=$(cd "$1" && pwd)
+HERE=$(cd "$(dirname "$0")" && pwd)
+SDK=$(cd "$HERE/../.." && pwd)
+SRC=$SDK/apps/games
+CC="cc -std=c99 -D_DEFAULT_SOURCE -O1 -Wall -Wextra -Werror"
+python3 -I "$HERE/fakesrv.py" --replay "$HERE/mg1"
+"$HERE/sync.sh"
+$CC -I"$SRC" -o "$B/mgtest" "$HERE/mgtest.c" "$SRC/mg1.c" "$SRC/mgsess.c" "$SRC/mghttp.c"
+T=$(mktemp -d)
+SRV=
+cleanup() { [ -n "$SRV" ] && kill "$SRV" 2>/dev/null; rm -r -- "${T:?}"; }
+trap cleanup EXIT
+start() {   # a fresh fake server (no games): its port in PORT
+	[ -n "$SRV" ] && kill "$SRV" 2>/dev/null
+	rm -f "$T/port"
+	python3 -I "$HERE/fakesrv.py" "$T/log.txt" > "$T/port" & SRV=$!
+	for _ in $(seq 50); do [ -s "$T/port" ] && break; sleep 0.1; done
+	PORT=$(head -1 "$T/port")
+}
+start
+if ! "$B/mgtest" "http://127.0.0.1:$PORT/api/malvina/game/" > "$B/mgtest_out.txt" 2>&1; then
+	grep FAIL "$B/mgtest_out.txt" | head -20; echo "o21games: FAILED"; exit 1
+fi
+tail -1 "$B/mgtest_out.txt"
+
+[ -n "$O21GAMES_NO_MUTANTS" ] && exit 0
+n=0
+mutant() {   # $1 = what, $2 = the file, $3 = sed script on it
+	mut_gate "$SRC/$2" || return 0
+	cp "$SRC/mg1.c" "$SRC/mgsess.c" "$SRC/mghttp.c" "$SRC"/*.h "$T/"
+	sed "$3" "$SRC/$2" > "$T/$2"
+	cmp -s "$SRC/$2" "$T/$2" && { echo "o21games: mutation '$1' changed nothing"; exit 1; }
+	$CC -I"$T" -o "$T/mgtest" "$HERE/mgtest.c" "$T/mg1.c" "$T/mgsess.c" "$T/mghttp.c" 2> "$T/cc.txt" || { cat "$T/cc.txt"; echo "o21games: mutation '$1' not built"; exit 1; }
+	start
+	if timeout 60 "$T/mgtest" "http://127.0.0.1:$PORT/api/malvina/game/" > "$T/out.txt" 2>&1; then
+		echo "o21games: mutation '$1' NOT caught"; exit 1
+	fi
+	n=$((n + 1))
+}
+mutant "control bytes kept"              mg1.c    's/if (n == 1 \&\& (p\[0\] < 0x20 || p\[0\] == 0x7F)) { i++; continue; }/(void)0;/'
+mutant "broken UTF-8 kept"               mg1.c    's/if (n == 0 || i + n > len) { i++; continue; }/if (n == 0) n = 1;/'
+mutant "values not encoded"              mg1.c    's/int c = \*p, plain = /int c = *p, plain = 1 || /'
+mutant "a code with O / I"               mg1.c    's/"23456789ABCDEFGHJKLMNPQRSTUVWXYZ"/"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"/'
+mutant "events past MG_MAXEV"            mg1.c    's/else if (is(tag, tl, "ev") \&\& r->nev < MG_MAXEV) {/else if (is(tag, tl, "ev") \&\& r->nev < MG_MAXEV + 1000) {/'
+mutant "not MG1 taken as ok"             mg1.c    's/if (!is(tag, tl, "MG1")) return r->status = MG_BAD;/(void)0;/'
+mutant "a lost reply: the write dropped" mgsess.c 's/if (st == MG_S_NET || st == MG_S_LIMIT) return st;/if (st == MG_S_NET || st == MG_S_LIMIT) { s->pend = 0; return st; }/'
+mutant "a write sent at the new length"  mgsess.c 's/snprintf(k, sizeof k, "%ld", (long)s->pk);/snprintf(k, sizeof k, "%ld", (long)s->r.n);/'
+mutant "a write over untaken events"     mgsess.c 's/if (s->pend || !s->code\[0\] || s->known != s->r.n) return 0;/if (s->pend || !s->code[0]) return 0;/'
+mutant "stale seen as refused"           mgsess.c 's/return !strcmp(s->r.why, "stale") ? MG_S_STALE : MG_S_REFUSED;/return MG_S_REFUSED;/'
+mutant "the token not kept"              mgsess.c 's/if (st == MG_S_POLLED \&\& s->r.token\[0\]) memcpy/if (0) memcpy/'
+mutant "no backoff"                      mgsess.c 's/if (!s->fails) return 0;/return 0;/'
+mutant "polls after the end"             mgsess.c 's/if (s->r.state == MG_END) return -1;/(void)0;/'
+echo "o21games: $n mutants caught"

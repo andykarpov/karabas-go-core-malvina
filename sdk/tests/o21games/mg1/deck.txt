@@ -1,0 +1,178 @@
+# MG1: the deck of a card game (durak: 36 cards on the server), a public draw (the trump), private draws, dice.
+> hello?n=a
+< MG1 ok
+< time 1765000000
+< token {A}
+< nick a
+> hello?n=b
+< MG1 ok
+< time 1765000000
+< token {B}
+< nick b
+> new?t={A}&g=durak&r=36&d=36
+< MG1 ok
+< time 1765000000
+< code {C}
+< game durak
+< rules 36
+< state wait
+< side 0
+< turn -
+< deck 36 36
+< last 1765000000
+< n 0
+> join?t={B}&c={C}
+< MG1 ok
+< time 1765000000
+< code {C}
+< game durak
+< rules 36
+< state play
+< side 1
+< opp {IA} a
+< turn -
+< deck 36 36
+< last 1765000000
+< n 0
+> draw?t={A}&c={C}&k=0&cnt=6&w=1
+< MG1 ok
+< time 1765000000
+< code {C}
+< game durak
+< rules 36
+< state play
+< side 0
+< opp {IB} b
+< turn 1
+< deck 30 36
+< last 1765000000
+< n 1
+< ev 0 0 1765000000 draw 6 {H0}
+> draw?t={B}&c={C}&k=1&cnt=6
+< MG1 ok
+< time 1765000000
+< code {C}
+< game durak
+< rules 36
+< state play
+< side 1
+< opp {IA} a
+< turn 1
+< deck 24 36
+< last 1765000000
+< n 2
+< ev 1 1 1765000000 draw 6 {H1}
+# the repeat of a lost draw: the same cards, no new draw
+> draw?t={B}&c={C}&k=1&cnt=6
+< MG1 ok
+< time 1765000000
+< code {C}
+< game durak
+< rules 36
+< state play
+< side 1
+< opp {IA} a
+< turn 1
+< deck 24 36
+< last 1765000000
+< n 2
+< ev 1 1 1765000000 draw 6 {H1}
+> draw?t={B}&c={C}&k=2&cnt=1&pub=1&w=0
+< MG1 ok
+< time 1765000000
+< code {C}
+< game durak
+< rules 36
+< state play
+< side 1
+< opp {IA} a
+< turn 0
+< deck 23 36
+< last 1765000000
+< n 3
+< ev 2 1 1765000000 draw 1 {H2}
+> poll?t={A}&c={C}&k=0
+< MG1 ok
+< time 1765000000
+< code {C}
+< game durak
+< rules 36
+< state play
+< side 0
+< opp {IB} b
+< turn 0
+< deck 23 36
+< last 1765000000
+< n 3
+< ev 0 0 1765000000 draw 6 {H0}
+< ev 1 1 1765000000 draw 6
+< ev 2 1 1765000000 draw 1 {H2}
+> roll?t={A}&c={C}&k=3&cnt=2&f=6
+< MG1 ok
+< time 1765000000
+< code {C}
+< game durak
+< rules 36
+< state play
+< side 0
+< opp {IB} b
+< turn 0
+< deck 23 36
+< last 1765000000
+< n 4
+< ev 3 0 1765000000 roll {R}
+> draw?t={A}&c={C}&k=4&cnt=30
+< MG1 ok
+< time 1765000000
+< code {C}
+< game durak
+< rules 36
+< state play
+< side 0
+< opp {IB} b
+< turn 0
+< deck 0 36
+< last 1765000000
+< n 5
+< ev 4 0 1765000000 draw 23 {H3}
+> draw?t={A}&c={C}&k=5&cnt=1
+< MG1 err empty
+< time 1765000000
+< code {C}
+< game durak
+< rules 36
+< state play
+< side 0
+< opp {IB} b
+< turn 0
+< deck 0 36
+< last 1765000000
+< n 5
+# a private note (a layout kept on the server): only its writer sees it
+> note?t={A}&c={C}&b=layout 1.2.3 salt 99
+< MG1 ok
+< time 1765000000
+< code {C}
+< game durak
+< rules 36
+< state play
+< side 0
+< opp {IB} b
+< turn 0
+< deck 0 36
+< note layout 1.2.3 salt 99
+< last 1765000000
+< n 5
+> poll?t={B}&c={C}&k=6
+< MG1 ok
+< time 1765000000
+< code {C}
+< game durak
+< rules 36
+< state play
+< side 1
+< opp {IA} a
+< turn 0
+< deck 0 36
+< last 1765000000
+< n 5
