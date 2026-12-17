@@ -43,8 +43,37 @@ start:
 	dbra	%d0,6b
 	move.l	#6,MARK			| t6: subroutine call, 68000: bsr 18 + rts 16 + dbra 10 = 44
 	move.w	#N-1,%d0
-7:	bsr.s	8f
+7:	bsr.w	8f
 	dbra	%d0,7b
+	move.l	#7,MARK			| t7 (О19): 4 x MAC int8 weight * int16 activation, 68000 ~4 x (8+4+~54+8) + 10
+	lea	0x4000,%a0
+	lea	0x8000,%a1
+	move.w	#N-1,%d0
+	moveq	#0,%d2
+10:	.rept	4
+	move.b	(%a0)+,%d1
+	ext.w	%d1
+	muls.w	(%a1)+,%d1
+	add.l	%d1,%d2
+	.endr
+	dbra	%d0,10b
+	move.l	#8,MARK			| t8 (О19): 4 x ternary weight as an index list: add activation[idx], 68000 ~4 x (8+14) + 10
+	lea	0x4000,%a0
+	lea	0x8000,%a1
+	move.w	#N-1,%d0
+11:	.rept	4
+	move.w	(%a0)+,%d3
+	add.w	0(%a1,%d3.w),%d2
+	.endr
+	dbra	%d0,11b
+	move.l	#9,MARK			| t9 (О19): 4 x MAC from registers only (muls.w d,d + add.l)
+	move.w	#N-1,%d0
+12:	.rept	4
+	move.w	%d4,%d1
+	muls.w	%d5,%d1
+	add.l	%d1,%d2
+	.endr
+	dbra	%d0,12b
 	move.l	#0,DONE
 9:	bra.s	9b
 8:	rts
