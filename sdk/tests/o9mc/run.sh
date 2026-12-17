@@ -18,8 +18,9 @@ passes() {   # $1 = mc.mvx, $2 = the output
 	mcopy -o -i "$T/disk.img" "$1" ::System/Bin/mc.mvx
 	mcopy -o -i "$T/disk.img" "${EDMVX:-$O9/edit.mvx}" ::System/Bin/edit.mvx
 	mcopy -o -i "$T/disk.img" "$O9/../o5term/commander.mvx" ::Commander.mvx   # О9.7: the terminal running mc
-	# Б3: /disk's free space off the rounding edge (it was ~13,05 MB with less: frames m27-m29 "13" or "13,1" by the run)
-	head -c 65536 /dev/zero > "$T/pad.bin"; mcopy -o -i "$T/disk.img" "$T/pad.bin" ::System/pad.bin
+	# Б3: /disk's free space off the rounding edge (it was ~13,05 MB with less: frames m27-m29 "13" or "13,1" by the run);
+	# О18: 2 KB, not 64 (the catalog mcode.cat took ~18 KB: ~12,84 MB, the edge again; now ~12,90)
+	head -c 2048 /dev/zero > "$T/pad.bin"; mcopy -o -i "$T/disk.img" "$T/pad.bin" ::System/pad.bin
 	rm -f -- "$T"/m*_000.png
 	(cd "$T" && timeout "${O9_TIMEOUT:-180}" "$EMU" --load "$O9/o9mc.mvx" --disk "$T/disk.img" --sd2 none --sd2-alt "$T/sd2a.img" --frames 10000 --quiet --debug-fifo 8 > "$2" 2>&1) || true
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|CRASH' "$2" && [ "$(grep -c '^O9MC END' "$2")" = 1 ] \

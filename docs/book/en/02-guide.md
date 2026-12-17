@@ -83,7 +83,10 @@ The commands live in `/disk/System/Bin`:
 | text | `cat`, `more`, `less`, `head`, `tail`, `grep`, `sort`, `uniq`, `cut`, `tr`, `wc`, `tee`, `diff`, `cmp`, `hexdump`, `echo`, `seq` |
 | processes | `ps`, `kill`, `sleep`, `env`, `which`, `xargs`, `date`, `true`, `false` |
 | network | `ping`, `host`, `nslookup`, `ifconfig`, `wget`, `curl`, `nc`, `telnet`, `ftp` |
-| programs | `mc`, `edit`, `lua`, `basic` |
+| programs | `mc`, `edit`, `lua`, `basic`, `code` (`mcode`) |
+
+`code` (or `mcode`) is Malvina Code, a joke AI assistant in the spirit of Claude Code: ask it anything, it will
+"think" and answer with one of the phrases made up in advance; `/help` lists its commands, Ctrl+C quits.
 
 ## Malvina Commander and the edit editor
 

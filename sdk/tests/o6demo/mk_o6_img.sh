@@ -95,6 +95,8 @@ mtype -i "$img" ::lua.mvx > "$T/lua.mvx"                  # Files opens .lua wit
 mcopy -i "$img" "$T/lua.mvx" ::System/Bin/lua.mvx
 mdel -i "$img" ::term.mvx ::sessprog.mvx ::lua.mvx   # О17: o5term's test files (Terminal.mvx, System/Bin/lua.mvx are the real ones)
 mcopy -i "$img" "$B/o10basic/basic.mvx" ::System/Bin/basic.mvx   # О10.5
+mcopy -i "$img" "$B/o18mcode/code.mvx" ::System/Bin/code.mvx      # О18 Malvina Code: code
+mcopy -i "$img" "$B/o18mcode/code.mvx" ::System/Bin/mcode.mvx     # ... and mcode
 mmd -i "$img" ::Documents/BASIC
 for p in guess words counter spiral money draw; do mcopy -i "$img" "$SDK/../docs/sketches/o10-basic/$p.bas" ::Documents/BASIC/; done
 mcopy -i "$img" "$SDK/tests/o10ui/expenses.csv" ::Documents/BASIC/

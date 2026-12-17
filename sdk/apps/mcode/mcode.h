@@ -1,0 +1,40 @@
+/* Malvina Code (О18): the shared part of code.c (the screen) and mtext.c (what it says). */
+#ifndef MCODE_H
+#define MCODE_H
+#include <stdint.h>
+#ifdef __MALVINA_OS
+#include "locale.h"
+#include "l10n.h"
+extern mv_catalog_t *l10n_cat;
+#else                                   /* the host test: the English texts */
+#define T(n, s) (s)
+struct mv_tstr { unsigned id; const char *s; };
+#define TS(n, s) { (n), (s) }
+#define TT(x) ((x).s)
+#define P(n, k, one, other) ((k) == 1 ? (one) : (other))
+#endif
+
+#define MC_QMAX 1024                    /* bytes of a question looked at */
+#define MC_SHOWS 4
+#define MC_MODELS 3
+#define MC_HELP 7
+
+struct mc {
+	uint32_t rng;
+	int last;                       /* the answer given last (not given twice in a row) */
+	int model;
+	long tokens;                    /* in all */
+	int asked;
+};
+struct mc_step { const char *tool, *arg; struct mv_tstr res; const char *diff[3]; };
+struct mc_show { int n; struct mc_step step[2]; struct mv_tstr ans; };
+struct mc_ans { const char *text; const struct mc_show *show; };   /* one of them */
+struct mc_help { const char *cmd; struct mv_tstr what; };
+
+extern const struct mc_show mc_shows[MC_SHOWS];
+extern const struct mc_help mc_help[MC_HELP];
+uint32_t mc_rand(struct mc *m);
+void mc_answer(struct mc *m, const char *q, struct mc_ans *a);
+const char *mc_verb(struct mc *m);
+const char *mc_model(int k);
+#endif

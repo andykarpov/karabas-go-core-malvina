@@ -81,7 +81,10 @@ Ctrl+C прерывает программу, Ctrl+D закрывает обол
 | текст | `cat`, `more`, `less`, `head`, `tail`, `grep`, `sort`, `uniq`, `cut`, `tr`, `wc`, `tee`, `diff`, `cmp`, `hexdump`, `echo`, `seq` |
 | процессы | `ps`, `kill`, `sleep`, `env`, `which`, `xargs`, `date`, `true`, `false` |
 | сеть | `ping`, `host`, `nslookup`, `ifconfig`, `wget`, `curl`, `nc`, `telnet`, `ftp` |
-| программы | `mc`, `edit`, `lua`, `basic` |
+| программы | `mc`, `edit`, `lua`, `basic`, `code` (`mcode`) |
+
+`code` (или `mcode`) — Malvina Code, шуточный ИИ-помощник в духе Claude Code: спросите что угодно, он «подумает» и
+ответит одной из заготовленных заранее фраз; `/help` — его команды, Ctrl+C — выход.
 
 ## Malvina Commander и редактор edit
 
