@@ -95,12 +95,14 @@
 < code {C}
 < game chess
 < rules -
-< state play
+< state end
 < side 0
 < opp {IB} b
-< turn 0
+< turn -
+< res 1
 < last 1765000000
-< n 2
+< n 3
+< ev 2 0 1765604800 timeout
 @time 1767700000
 @cleanup
 > poll?t={A}&c={C}&k=0

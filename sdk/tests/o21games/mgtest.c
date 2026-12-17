@@ -171,6 +171,17 @@ int main(int argc, char **argv)
 	CHECK(mg_bye(&A) == MG_S_POLLED && !A.code[0], "bye");
 	CHECK(mg_list(&A, it, 8) == MG_S_POLLED && A.r.nitems == 1, "list after bye: %d", A.r.nitems);
 
+	/* 7 days without a move: the side to move loses (the server's clock moved) */
+	CHECK(mg_write(&C, "move", "attack 6", 0, 0, 0, "1", "") && mg_step(&C) == MG_S_SENT && C.turn == 1, "C attacks");
+	take(&C);
+	char clk[40];
+	snprintf(clk, sizeof clk, "clock=%ld", (long)C.r.time + 7 * 86400);
+	control(clk);
+	CHECK(mg_step(&C) == MG_S_POLLED && C.state == MG_END && C.res == '0' && C.r.nev == 1 && C.r.ev[0].side == 1 &&
+	      !strcmp(C.r.ev[0].x, "timeout"), "D silent 7 days: lost (%d %c)", C.state, C.res);
+	CHECK(mg_wait_ms(&C) == -1, "the end: no polls");
+	control("clock=0");
+
 	/* errors */
 	CHECK(mg_join(&D, "ZZZ-ZZZ") == MG_S_ERR && !strcmp(D.r.why, "nogame") && !strcmp(D.code, C.code), "no game: the old one kept");
 	mg_init(&X, mg_http, &H, "http://127.0.0.1:1/api/malvina/game/");

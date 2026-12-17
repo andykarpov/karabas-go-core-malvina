@@ -21,7 +21,7 @@ ABC = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
 MAX_WAITING = 5
 MAX_GAMES, MAX_LIVE, MAX_PLAYERS, MAX_EVENTS, MAX_MOVE, MAX_NOTE, MAX_DECK = 20000, 50, 100000, 2000, 200, 400, 128
 POLL_EVENTS, POLL_BYTES = 64, 3000
-WAIT_TTL, IDLE_TTL, PLAYER_TTL = 7 * 86400, 30 * 86400, 365 * 86400
+WAIT_TTL, IDLE_TTL, PLAYER_TTL, MOVE_TTL = 7 * 86400, 30 * 86400, 365 * 86400, 7 * 86400
 TOKEN = re.compile(r'^[0-9a-f]{32}$')
 GAME = re.compile(r'^[a-z]{2,12}$')
 RULES = re.compile(r'^[a-z0-9.,=+-]{0,40}$')
@@ -85,11 +85,29 @@ class Service:
         if self.dir and os.path.exists(os.path.join(self.dir, code + '.json')):
             os.remove(os.path.join(self.dir, code + '.json'))
 
+    def expire(self, g):
+        """a game in play without moves for MOVE_TTL: the side to move loses (turn -: the side that moved earlier;
+        the same: a draw); a 'timeout' event of the loser (side 0 for a draw); 'last' kept (IDLE_TTL from the last move)"""
+        if g['state'] != 'play' or self.now() - g['last'] < MOVE_TTL:
+            return
+        loser = g['turn']
+        if loser < 0:
+            t = [-1, -1]
+            for e in g['ev']:
+                t[e['s']] = e['t']
+            loser = 0 if t[0] < t[1] else 1 if t[1] < t[0] else -1
+        res, side = ('d', 0) if loser < 0 else (str(1 - loser), loser)
+        g['ev'].append({'s': side, 't': g['last'] + MOVE_TTL, 'x': 'timeout', 'p': ''})  # last kept
+        g['state'], g['res'], g['turn'] = 'end', res, -1
+        self.save_game(g)
+
     def cleanup(self):
         now = self.now()
         for code, g in list(self.games.items()):
             if (g['state'] == 'wait' and now - g['last'] > WAIT_TTL) or now - g['last'] > IDLE_TTL:
                 self.drop(code)
+            else:
+                self.expire(g)
         for t, p in list(self.players.items()):
             if now - p['seen'] > PLAYER_TTL:
                 del self.players[t]
@@ -146,6 +164,7 @@ class Service:
         g = self.games.get(norm_code(g1('c')))
         if g is None:
             return self.fail('nogame')
+        self.expire(g)
         if op == 'peek':
             return self.start('ok') + ['code ' + fmt_code(g['code']), 'game ' + g['game'], 'rules ' + (g['rules'] or '-'),
                                        'state ' + g['state'], 'by ' + g['seats'][0]['nick']]
@@ -320,6 +339,8 @@ class Service:
 
     def list(self, tok):
         mine = [g for g in self.games.values() if self.side(g, tok) >= 0 and not g['seats'][self.side(g, tok)].get('left')]
+        for g in mine:
+            self.expire(g)
         mine.sort(key=lambda g: (-g['last'], g['code']))
         r = self.start('ok')
         for g in mine:
