@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode apptemplatetest
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -1239,15 +1239,15 @@ $(CMDMVX): $(O5C)/%.mvx: $(CMDAPP)/%.c $(O5C)/cmd.o $(O5C)/tree.o $(OP)/crt0.o $
 # o18mcode: the test on the host (tests/o18mcode: a pty, the terminal's VT model, mutants of code.c / mtext.c)
 MCODEAPP := apps/mcode
 O18 := $(ROOT)/build/o18mcode
-MCODESRC := $(MCODEAPP)/code.c $(MCODEAPP)/mtext.c $(MCODEAPP)/net.c apps/sh/edit.c $(CMDAPP)/cmd.c   # О18.2: net.c (karabas.uk)
-$(O18)/code.mvx: $(MCODESRC) $(MCODEAPP)/mcode.h apps/sh/edit.h $(CMDAPP)/cmd.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+MCODESRC := $(MCODEAPP)/code.c $(MCODEAPP)/mtext.c $(MCODEAPP)/net.c $(MCODEAPP)/local.c $(MCODEAPP)/llm.c apps/sh/edit.c $(CMDAPP)/cmd.c   # О18.2: net.c (karabas.uk); О19: local.c + llm.c (its own model)
+$(O18)/code.mvx: $(MCODESRC) $(MCODEAPP)/mcode.h $(MCODEAPP)/llm.h apps/sh/edit.h $(CMDAPP)/cmd.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O18)/obj
 	for f in $(MCODESRC); do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MCODEAPP) -iquote apps/sh -iquote $(CMDAPP) -c -o $(O18)/obj/$$(basename $$f .c).o $$f || exit 1; done
 	$(O2LD) -o $(O18)/code.elf $(OP)/crt0.o $(addprefix $(O18)/obj/,$(notdir $(MCODESRC:.c=.o))) $(OPIMP) $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(O18)/code.elf $@ --name code --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 mcodemvx: $(O18)/code.mvx
 .PHONY: mcodemvx
-o18mcode: $(O18)/code.mvx $(MCODESRC) $(MCODEAPP)/mcode.h $(MCODEAPP)/ru.cat tests/o18mcode/run.sh tests/o18mcode/mcodetest.py tests/o18mcode/fakesrv.py tests/o18mcode/vtdump.c apps/term/vt.c tools/mkmvf.py
+o18mcode: $(O18)/code.mvx $(MCODESRC) $(MCODEAPP)/mcode.h $(MCODEAPP)/llm.h $(MCODEAPP)/ru.cat tests/o18mcode/run.sh tests/o18mcode/mcodetest.py tests/o18mcode/fakesrv.py tests/o18mcode/vtdump.c apps/term/vt.c tools/mkmvf.py
 	@tests/o18mcode/run.sh $(O18)
 .PHONY: o18mcode
 $(O5C)/curl.mvx: $(CMDAPP)/wget.c         # Н1.6: curl.c, nslookup.c include them
@@ -2205,7 +2205,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck
@@ -2267,6 +2267,26 @@ bookshots: $(O13)/o13shots.mvx $(EMU) tests/o13shots/run.sh
 	@MTOOLS_SKIP_CHECK=1 tests/o6demo/mk_o6_img.sh >/dev/null
 	@tests/o13shots/run.sh $(O13) $(EMU) $(O13)/o13shots.mvx $(ROOT)/build/o6board/malvina_o6demo.img $(ROOT)/docs/book/img
 .PHONY: bookshots
+# О19 o19llm: the model's integer inference (apps/mcode/llm.c) = the same bytes on the host and in the emulator (tests/o19llm,
+# a tiny model linked in); the host build also checks every accumulator against int64 (LLM_CHECK) under ASan / UBSan
+O19 := $(ROOT)/build/o19llm
+$(O19)/llmtest.mvx: tests/o19llm/llmtest.c tests/o19llm/blob.S tests/o19llm/tiny.mvl apps/mcode/llm.c apps/mcode/llm.h $(B)/crt0.o $(LIBGCC) $(LIBMV) ld/mvx.ld
+	@mkdir -p $(O19)
+	$(CC) $(CFLAGS) -O2 -iquote apps/mcode -c -o $(O19)/llmtest.o tests/o19llm/llmtest.c
+	$(CC) $(CFLAGS) -O2 -iquote apps/mcode -c -o $(O19)/llm.o apps/mcode/llm.c
+	$(CC) $(ARCH) -c -DMODEL='"tests/o19llm/tiny.mvl"' -o $(O19)/blob.o tests/o19llm/blob.S
+	$(LD) $(LDFLAGS) -o $(O19)/llmtest.elf $(B)/crt0.o $(O19)/llmtest.o $(O19)/llm.o $(O19)/blob.o -L$(PICO)/lib -L$(B)/lib --start-group -lmv -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O19)/llmtest.elf $@ --cross $(CROSS)
+$(O19)/llmtest_host: tests/o19llm/llmtest.c tests/o19llm/blob.S tests/o19llm/tiny.mvl apps/mcode/llm.c apps/mcode/llm.h
+	@mkdir -p $(O19)
+	gcc -DHOST -DLLM_CHECK -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -iquote apps/mcode -DMODEL='"tests/o19llm/tiny.mvl"' -o $@ tests/o19llm/llmtest.c apps/mcode/llm.c tests/o19llm/blob.S
+# the model's tool on the host (tests/o19llm/llmhost.c): ask / enc / eval / bench a .mvl
+$(O19)/llmhost: tests/o19llm/llmhost.c apps/mcode/llm.c apps/mcode/llm.h
+	@mkdir -p $(O19)
+	gcc -O2 -DLLM_CHECK -Wall -Wextra -iquote apps/mcode -o $@ tests/o19llm/llmhost.c apps/mcode/llm.c -lm
+o19llm: $(O19)/llmtest.mvx $(O19)/llmtest_host $(EMU) tests/o19llm/run.sh tests/o19llm/ref.txt llm/bpe.py llm/tok.json
+	@tests/o19llm/run.sh $(O19) $(EMU)
+.PHONY: o19llm
 # О18 o18shots: Malvina Code's frames (tests/o18mcode/shotmain.c) on the board's image, ru and en -> build/o18mcode/<lang>
 # (not in make check: frames to look at)
 $(O18)/o18shots.mvx: tests/o18mcode/shotmain.c $(O3S)/blobs.S $(ROOT)/build/o6board/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld
@@ -2275,7 +2295,7 @@ $(O18)/o18shots.mvx: tests/o18mcode/shotmain.c $(O3S)/blobs.S $(ROOT)/build/o6bo
 	$(CC) $(ARCH) -DO2_PACK='"$(ROOT)/build/o6board/pack.pak"' -c -o $(O18)/shotblobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(O18)/o18shots.elf $(KOBJ) $(O18)/shotmain.o $(O18)/shotblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O18)/o18shots.elf $@ --cross $(CROSS) >/dev/null
-o18shots: $(O18)/o18shots.mvx $(EMU) tests/o18mcode/shots.sh tests/o18mcode/fakesrv.py
+o18shots: $(O18)/o18shots.mvx $(EMU) tests/o18mcode/shots.sh tests/o18mcode/fakesrv.py llm/code.mvl
 	@MTOOLS_SKIP_CHECK=1 tests/o6demo/mk_o6_img.sh >/dev/null
 	@tests/o18mcode/shots.sh $(O18) $(EMU) $(O18)/o18shots.mvx $(ROOT)/build/o6board/malvina_o6demo.img
 .PHONY: o18shots

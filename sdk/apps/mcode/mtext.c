@@ -156,6 +156,7 @@ const struct mc_help mc_help[MC_HELP] = {
 	{ "/cost", TS(42, "what the talk cost") },
 	{ "/model", TS(43, "pick a model: Pinocchio-68k, Malvina-Pro, Artemon-Turbo") },
 	{ "/online", TS(44, "ask karabas.uk (fresher answers), /offline to go back") },
+	{ "/local", TS(47, "my own little model, right on the 68000 (slow, but honest)") },
 	{ "/about", TS(45, "who I am") },
 	{ "/exit", TS(46, "quit (Ctrl+C and Ctrl+D too)") },
 };

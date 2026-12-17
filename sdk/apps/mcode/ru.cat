@@ -271,3 +271,21 @@
 452 Ответ — 42. Вопрос, к сожалению, потерялся.
 # Please read the masterpiece. It is minimalist.
 453 Шедевр готов, прочитайте. Он минималистичный.
+# local: my own model   /offline for the canned answers   Ctrl+C to quit
+81 локально: своя модель   /offline — заготовки   Ctrl+C — выход
+# Thinks with its own model, right on the 68000.
+80 Думает своей моделью — прямо на 68000.
+# Loading the brains…
+82 Загружаю мозги…
+# Thinking for real
+83 Думаю по-настоящему
+# (my own model · %d.%d s · %d %s)
+84 (своя модель · %d,%d с · %d %s)
+# Local: my own little language model answers now, right here on the 68000. Slowly, but honestly made up. /offline for the canned answers.
+85 Локально: теперь отвечает моя собственная маленькая языковая модель — прямо здесь, на 68000. Медленно, зато честно выдумано. /offline — снова заготовки.
+# Already local.
+86 Уже локально.
+# (no model file %s: I answered myself)
+87 (нет файла модели %s — ответил сам)
+# my own little model, right on the 68000 (slow, but honest)
+47 своя маленькая модель прямо на 68000 (медленно, зато честно)

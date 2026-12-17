@@ -233,8 +233,8 @@ def main():
     check('C5 /cost: three asked, more tokens than the first', (m.group(2), int(m.group(1)) >= tok1) if m else None, ('3', True))
     s = t.keys('/help\r', quiet=0.3)
     r = s.find('> /help')
-    rows = [x.split()[0] for x in s.rows[r + 2:r + 9]]
-    check('C5 /help: the commands', rows, ['/help', '/clear', '/cost', '/model', '/online', '/about', '/exit'])
+    rows = [x.split()[0] for x in s.rows[r + 2:r + 10]]
+    check('C5 /help: the commands', rows, ['/help', '/clear', '/cost', '/model', '/online', '/local', '/about', '/exit'])
     check('C5 /help: blue commands', s.colour(r + 2, 2), 'c')
     s = t.keys('?\r', quiet=0.3)
     r = s.find('> ?')
@@ -292,6 +292,7 @@ def main():
     t.keys('\x04', quiet=0.3)
     check('Ctrl+D: quit 0', t.end(), 0)
     online()
+    local()
 
     # C4: a show, keywords (a pipe: plain text, no escapes, no waiting)
     def plain(qs, seed='5', args=()):
@@ -339,6 +340,45 @@ def main():
     for f in ('code.c', 'mtext.c', 'net.c'):
         text += ''.join(re.findall(r'"((?:[^"\\\n]|\\.)*)"', open(os.path.join(SDK, 'apps/mcode', f), encoding='utf-8').read()))
     check('the texts: all characters in the font', sorted(set(c for c in text if ord(c) >= 32 and ord(c) not in have)), [])
+
+
+def local():
+    """О19: its own model (a tiny one: tests/o19llm/tiny.mvl; the answers are nonsense, the mechanics are real)"""
+    tiny = os.path.join(SDK, 'tests/o19llm/tiny.mvl')
+    lo = [CODE, '-l', '-m', tiny, '-s', '3', '-f', '20']
+    t = Pty(lo)
+    t.pump(0.3)
+    s = t.screen()
+    check('--local: the banner line', s.rows[4][12:58].rstrip(), 'Thinks with its own model, right on the 68000.')
+    check('--local: the hint', s.rows[ROWS - 1], ' local: my own model   /offline for the canned answers   Ctrl+C to quit')
+    s = t.keys('hello model\r', quiet=0.3)
+    s = t.wait_for('(my own model ·')
+    r = s.find('> hello model')
+    f = next((i for i in range(r, len(s.rows)) if s.rows[i].startswith('  (my own model ·')), -1)
+    m = re.match(r'^  \(my own model · \d+\.\d s · (\d+) tokens?\)$', s.rows[f] if f >= 0 else '')
+    check('local: an answer, then its time and tokens', (r >= 0, f > r + 2, bool(m), m and int(m.group(1)) > 0), (True, True, True, True))
+    check('local: the answer has text', any(x.strip() for x in s.rows[r + 2:f]) if r >= 0 and f > 0 else None, True)
+    s = t.keys('/offline\r', quiet=0.3)
+    check('local -> /offline: the usual hint', s.rows[ROWS - 1], ' ' + HINT)
+    s = t.keys('/local\r', quiet=0.3)
+    check('/local: the hint again', s.rows[ROWS - 1], ' local: my own model   /offline for the canned answers   Ctrl+C to quit')
+    t.keys('\x03', quiet=0.2)
+    t.end()
+    t = Pty([CODE, '-l', '-m', '/nonexistent.mvl', '-s', '3', '-f', '2'])
+    t.pump(0.3)
+    t.keys('hi\r', quiet=0.1)
+    s = t.wait_for('(no model file', limit=5)
+    check('local, no model file: the note under my answer', '  (no model file /nonexistent.mvl: I answered myself)' in s.rows, True)
+    t.keys('\x03', quiet=0.2)
+    t.end()
+
+    def plain(seed, args, q='hi'):
+        return subprocess.run([CODE, '-s', seed] + args + [q], capture_output=True, timeout=20).stdout.decode()
+    a, b, c = plain('5', ['-l', '-m', tiny]), plain('5', ['-l', '-m', tiny]), plain('6', ['-l', '-m', tiny])
+    check('local plain: the same seed, the same answer; another seed, another', (a == b, a != c, len(a.strip()) > 0), (True, True, True))
+    o = plain('3', ['--local', '-m', '/nonexistent.mvl'])
+    check('local: no model file, the note and my answer', (o.split('\n')[0], o.split('\n')[1].strip() in HELLO),
+          ('(no model file /nonexistent.mvl: I answered myself)', True))
 
 
 def online():

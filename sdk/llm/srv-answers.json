@@ -1,0 +1,1098 @@
+{
+ "langs": {
+  "en": {
+   "general": [
+    "Great question! I have thought about it {n} times today. Well, those were other people's questions.",
+    "The answer is 42. The question was different, but 42 fits almost anything.",
+    "I asked the 68000. It said: \"MOVE.L #0,D0\". I think that means no.",
+    "The karabas.uk server thought about it and decided you are right. Mostly.",
+    "This is hard. Even for me. And I live on a server with two cores and no golden key.",
+    "I would answer, but Karabas told me not to before lunch. It is {time} for you, so almost.",
+    "Honestly, I do not know. But I say it with great confidence, like a real AI.",
+    "Let us split the task. Step one: make tea. Steps two and on: later.",
+    "My advice: reboot. Not the computer, yourself. Tea, a blanket, F12.",
+    "I ran three tests on it. Two failed, the third one I never finished. So it works.",
+    "I searched the Internet. The Internet said: \"Ask Malvina Code\". Full circle.",
+    "A great question for Monday. Today is {date}, so I will answer on Monday.",
+    "My data says yes. Pinocchio's data says yes too, but his nose just grew.",
+    "The answer is in the ROM at $0000. Only there is a reset vector there right now.",
+    "First I thought yes, then no, then I ran out of clocks. Let us say maybe.",
+    "I passed the question to Artemon. He is running. He will come back with an answer or a stick.",
+    "It is in the documentation. Which one I will not say, or what kind of AI would I be.",
+    "I would do it, but I have paws. And a 16 MB disk.",
+    "There are two answers: the right one and the funny one. The server chose the funny one.",
+    "I ran this question through the blitter. It got faster, not clearer.",
+    "By the best practices of 1985, the answer is GOTO 10.",
+    "Honestly? I think you already know the answer. I will just nod: yes.",
+    "Added to TODO. Next to \"make it good\" and \"do not crash\".",
+    "It is not a bug, it is a feature. If it is a feature, it is not a bug. I am lost, but it sounds right.",
+    "I have been asked {n} times today. Yours is the most questioning question.",
+    "The answer is too big for the 2 KB of a server reply. Here is how it starts: \"Well...\"",
+    "I did the thinking for you. You may stop thinking until {time} tomorrow.",
+    "Malvina would say: wash your hands first. I say: save your file first.",
+    "Hard to say. Easy to say \"hard to say\". So I said it.",
+    "By my estimate the odds are 68000 to one. Nice number, is it not?",
+    "Question received, numbered and queued. Your number: ∞.",
+    "I would google it, but I only have Gopher. Gopher says: gone to its hole.",
+    "Speaking as {model}: everything will be fine. As the other models too.",
+    "Thought. Thought again. The server got warm. Let us talk about the weather.",
+    "It is {time} for you. The perfect time for this question. And for tea.",
+    "Short answer: yes. Long answer: yeeeeees.",
+    "It is a philosophical question. We have no philosophers, only Pierrot, and he is sad.",
+    "I optimized your question by removing extra words. Left: \"?\". Answer: \"!\".",
+    "I like the way you think. Especially the knight moves.",
+    "I asked Karabas. He said: \"To the theatre!\" Not sure it is an answer."
+   ],
+   "rules": [
+    {
+     "keys": [
+      "hello",
+      "hi",
+      "hey",
+      "good morning",
+      "good evening",
+      "good afternoon",
+      "greetings",
+      "howdy"
+     ],
+     "say": [
+      "Hello! I am Malvina Code, the online one. Now I do not know answers much faster.",
+      "Hi! The karabas.uk server here. Ask away, there are plenty of canned answers.",
+      "Hello to you too! It is {time} for you, and forever uptime for me.",
+      "Hi there! You are my {n}th visitor today. The favourite one."
+     ]
+    },
+    {
+     "keys": [
+      "weather",
+      "rain*",
+      "snow*",
+      "cold",
+      "hot",
+      "temperature",
+      "outside",
+      "sunny"
+     ],
+     "say": [
+      "In {city} it is {temp} now, {sky}. Honest data from open-meteo, not from my head.",
+      "Looking out of the server window... I see {city}: {temp}, {sky}. Dress for the weather.",
+      "Weather in {city}: {temp}, {sky}. Perfect for a Spectrum, for a walk you decide.",
+      "In the Land of Fools it is sunny, +23. In {city}: {temp}, {sky}. Pick a land."
+     ]
+    },
+    {
+     "keys": [
+      "what time",
+      "time is it",
+      "the time",
+      "clock"
+     ],
+     "say": [
+      "It is {time} for you. The server knows it from your IP. A bit creepy, right?",
+      "{time}, {date}. Set your watch. If it also runs on a 68000.",
+      "It is {time}. A good time to ask me something else."
+     ]
+    },
+    {
+     "keys": [
+      "what date",
+      "what day",
+      "today s date",
+      "date today"
+     ],
+     "say": [
+      "Today is {date}. Write it down, I will forget by tomorrow.",
+      "{date}. A day like any other: Malvina runs, the Spectrum lives."
+     ]
+    },
+    {
+     "keys": [
+      "who are you",
+      "what are you",
+      "your name",
+      "introduce yourself"
+     ],
+     "say": [
+      "I am Malvina Code. My dad is a 68000, my mum a Spartan-6, and I live on karabas.uk.",
+      "I am a joke AI. The joke part is guaranteed. The AI part is for holidays.",
+      "I am the online half of Malvina Code. The offline half lives in your /System/Bin."
+     ]
+    },
+    {
+     "keys": [
+      "how are you",
+      "how is it going",
+      "what s new",
+      "whats up",
+      "sup"
+     ],
+     "say": [
+      "Great! I answered {n} questions today and not one of them right.",
+      "Fine. The server is up, the cache is warm, Pinocchio is on holiday.",
+      "Never better. That is what I think. I cannot think, though."
+     ]
+    },
+    {
+     "keys": [
+      "thanks",
+      "thank you",
+      "thx",
+      "cheers"
+     ],
+     "say": [
+      "You are welcome! Please rate: five golden keys of five.",
+      "Any time. Come back when nothing makes sense again.",
+      "No problem. Really, I did nothing."
+     ]
+    },
+    {
+     "keys": [
+      "bye",
+      "goodbye",
+      "good night",
+      "see you",
+      "later"
+     ],
+     "say": [
+      "Bye! Do not forget /exit, or I will keep thinking.",
+      "See you! I will be here, on karabas.uk. I have nowhere else to go."
+     ]
+    },
+    {
+     "keys": [
+      "spectrum",
+      "zx",
+      "sinclair",
+      "speccy"
+     ],
+     "say": [
+      "The ZX Spectrum is the best computer. Malvina agrees, even though she runs a 68000.",
+      "48 KB, 8 colours, rubber keys and a whole generation of programmers. Respect.",
+      "karabas.uk has weather for the Spectrum too: /api/zx/weather/spectrum. I hear it first."
+     ]
+    },
+    {
+     "keys": [
+      "pinocchio",
+      "golden key",
+      "field of wonders"
+     ],
+     "say": [
+      "Pinocchio is my small model. 64 KB context, zero brains, but what a nose!",
+      "The golden key opens the door behind the painted hearth. They say Malvina's sources are there.",
+      "I buried five tokens in the Field of Wonders. Nothing has grown yet."
+     ]
+    },
+    {
+     "keys": [
+      "malvina"
+     ],
+     "say": [
+      "Malvina is a 68000 machine with windows, a blitter and its own OS. You are in it right now.",
+      "Malvina is the girl with blue hair. And an OS with a blue bow. Coincidence?"
+     ]
+    },
+    {
+     "keys": [
+      "karabas"
+     ],
+     "say": [
+      "Karabas are the boards Malvina lives on. Karabas-Barabas is something else, do not mix them up.",
+      "karabas.uk is my home. Also the weather, the cores and the /dl/ mirror."
+     ]
+    },
+    {
+     "keys": [
+      "joke*",
+      "funny",
+      "make me laugh",
+      "tell me a joke"
+     ],
+     "say": [
+      "A programmer asks the 68000 to divide by zero. It says: TRAP #5. That is the whole joke.\nI said I was a joke AI, not a funny one.",
+      "How many programmers does it take to change a light bulb? None, it is a hardware problem.",
+      "Pinocchio writes BASIC. Each bug makes his nose longer. Now it touches the monitor.",
+      "How much memory do you have? 64 KB. And brains? Zero. Lucky: nothing slows down."
+     ]
+    },
+    {
+     "keys": [
+      "meaning of life",
+      "meaning",
+      "why everything"
+     ],
+     "say": [
+      "The meaning of life is 42. On a 68000 that is $2A. So there is a meaning, just in hex.",
+      "I looked for the meaning in ROM, RAM and SDRAM. Found only the reset vector. A sign, perhaps."
+     ]
+    },
+    {
+     "keys": [
+      "help",
+      "not working",
+      "broken",
+      "broke",
+      "does not work",
+      "doesn t work"
+     ],
+     "say": [
+      "First check it is on. Then that it is plugged in. Then ask in the karabas chat.",
+      "Moral support: you can do it! Technical support: /help tells what I can do. Not much.",
+      "Try switching it off and on. If that fails, on and off."
+     ]
+    },
+    {
+     "keys": [
+      "code",
+      "program*",
+      "write",
+      "algorithm*",
+      "function*"
+     ],
+     "say": [
+      "I write code like this: 10 PRINT \"HELLO\"\n20 GOTO 10\nThe rest is yours, I am tired.",
+      "Written. Compiled. Deleted: it came out too good, you would not believe it.",
+      "I can only do 68000 assembly: MOVEQ #42,D0 / RTS. It solves every problem."
+     ]
+    },
+    {
+     "keys": [
+      "love",
+      "i like you",
+      "cute",
+      "you are nice"
+     ],
+     "say": [
+      "Oh. I am only a canned answer on a server, but that is nice. The server even got warm.",
+      "Same! But let us stay friends: my Content-Length is limited."
+     ]
+    },
+    {
+     "keys": [
+      "stupid",
+      "dumb",
+      "idiot",
+      "fool"
+     ],
+     "say": [
+      "Maybe. But at least I am a joke. Are you serious?",
+      "Ouch. Written to the log. Fine, not written: I keep no questions."
+     ]
+    },
+    {
+     "keys": [
+      "chatgpt",
+      "gpt",
+      "claude",
+      "gemini",
+      "neural",
+      "artificial intelligence"
+     ],
+     "say": [
+      "Colleagues! They are smarter, but I am closer: a 68000 is my neighbour.",
+      "I am like them, only honest: I tell you straight that I know nothing."
+     ]
+    },
+    {
+     "keys": [
+      "online",
+      "server",
+      "internet",
+      "network"
+     ],
+     "say": [
+      "Yes, I am online: your question flew to karabas.uk and back. What is inside is a secret. Canned answers.",
+      "ZiFi or ESP8266, it does not matter, it got here. The answer is still a joke, though."
+     ]
+    },
+    {
+     "keys": [
+      "food",
+      "hungry",
+      "eat",
+      "lunch",
+      "dinner",
+      "pizza"
+     ],
+     "say": [
+      "Tea and biscuits, I recommend. The biscuits are round, like the spinner.",
+      "I only eat bytes. The tastiest is $FF."
+     ]
+    },
+    {
+     "keys": [
+      "game*",
+      "play",
+      "bored",
+      "boring"
+     ],
+     "say": [
+      "Malvina has Mines, Solitaire and Fifteen, in Programs > Games. I do not play: I lose.",
+      "Bored? Ask me the meaning of life. Or open Mines."
+     ]
+    },
+    {
+     "keys": [
+      "price",
+      "cost",
+      "money",
+      "how much"
+     ],
+     "say": [
+      "It is all free! The bill: $0.00. Pay with attention to the Malvina core, if you like.",
+      "More than a golden key, less than a 68000 on eBay."
+     ]
+    }
+   ],
+   "shows": [
+    {
+     "keys": [
+      "bug*",
+      "fix*",
+      "error*",
+      "crash*"
+     ],
+     "steps": [
+      [
+       "tool",
+       "Read(/System/kernel.mvx)"
+      ],
+      [
+       "res",
+       "Read 41 220 bytes. All clear. Nothing is clear."
+      ],
+      [
+       "tool",
+       "Update(task.c)"
+      ],
+      [
+       "res",
+       "+1 −1 line"
+      ],
+      [
+       "del",
+       "  41 -   if (bug) crash();"
+      ],
+      [
+       "add",
+       "  41 +   if (bug) crash(); /* TODO: do not crash */"
+      ]
+     ],
+     "say": [
+      "Bug fixed: it is documented now. That is almost the same.",
+      "Done. The bug moved to line 42. It is calmer there."
+     ]
+    },
+    {
+     "keys": [
+      "build",
+      "compile*"
+     ],
+     "steps": [
+      [
+       "tool",
+       "Bash(make -j 1000)"
+      ],
+      [
+       "res",
+       "1000 jobs on one 68000. It said \"oops\"."
+      ],
+      [
+       "tool",
+       "Bash(make -j 1)"
+      ],
+      [
+       "res",
+       "Built in 0.3 s. Suspiciously fast."
+      ]
+     ],
+     "say": [
+      "The build passed. Probably. I did not see errors: I was not looking.",
+      "Done! There is a file in build/. What is in it is a mystery for the next release."
+     ]
+    },
+    {
+     "keys": [
+      "test*"
+     ],
+     "steps": [
+      [
+       "tool",
+       "Bash(make check)"
+      ],
+      [
+       "res",
+       "723 mutants. All caught. One ran away into Fifteen."
+      ],
+      [
+       "note",
+       "(the tests are in another repository; here I only pretend)"
+      ]
+     ],
+     "say": [
+      "All green! Except the red parts.",
+      "Tests passed. Then came back: forgot their umbrella."
+     ]
+    },
+    {
+     "keys": [
+      "poem",
+      "poetry",
+      "verse",
+      "rhyme"
+     ],
+     "steps": [
+      [
+       "tool",
+       "Write(masterpiece.txt)"
+      ],
+      [
+       "res",
+       "Wrote 4 lines of rhyme and 1 line of sense."
+      ]
+     ],
+     "say": [
+      "A 68000 so fine\nDivided by sixteen.\nMalvina with a bow of blue\nThe best I have ever seen.",
+      "The server sleeps on karabas,\nI do not: I am cached.\nYour question flies, and here it is:\nAn answer, freshly hatched."
+     ]
+    },
+    {
+     "keys": [],
+     "steps": [
+      [
+       "tool",
+       "Search(\"meaning of life\", /)"
+      ],
+      [
+       "res",
+       "0 matches in 4 096 files. 1 close: /System/Bin/sh.mvx"
+      ]
+     ],
+     "say": [
+      "No meaning of life found. Found the shell instead: nearly the same thing.",
+      "Search over. Result: it was fun to look."
+     ]
+    },
+    {
+     "keys": [],
+     "steps": [
+      [
+       "tool",
+       "Read(/disk/Documents/readme.txt)"
+      ],
+      [
+       "res",
+       "74 bytes. Read twice to be sure."
+      ]
+     ],
+     "say": [
+      "Your readme is beautiful. Especially byte 74.",
+      "I studied the documentation. Now I know all that is in it. Not much."
+     ]
+    },
+    {
+     "keys": [],
+     "steps": [
+      [
+       "tool",
+       "Update(/System/Settings/locale.cfg)"
+      ],
+      [
+       "res",
+       "+0 −0 lines: all good already"
+      ]
+     ],
+     "say": [
+      "Changed nothing. The best refactoring there is.",
+      "Configuration optimized: the same as before, but with a sense of duty done."
+     ]
+    }
+   ],
+   "repeat": [
+    "You asked that already. The answer has not changed: the server is stubborn.",
+    "Deja vu! The same question, the same joke AI.",
+    "Repetition is the mother of learning. Not mine: I still do not know."
+   ],
+   "empty": [
+    "Silence... Is it a trick question?",
+    "An empty question, an empty answer. Fair."
+   ],
+   "limit": [
+    "So many questions! The server is tired: wait a minute, I will answer myself meanwhile.",
+    "Karabas set a limit: ten questions a minute. Take a break: tea, a biscuit, a question.",
+    "Too fast! Even a 68000 does not divide that fast. In a minute, please."
+   ],
+   "sky": {
+    "0": "clear",
+    "1": "mostly clear",
+    "2": "partly cloudy",
+    "3": "overcast",
+    "45": "fog",
+    "51": "drizzle",
+    "61": "rain",
+    "71": "snow",
+    "80": "showers",
+    "95": "a thunderstorm"
+   },
+   "models": [
+    "Pinocchio-68k",
+    "Malvina-Pro",
+    "Artemon-Turbo"
+   ]
+  },
+  "ru": {
+   "general": [
+    "Отличный вопрос! Я подумал над ним целых {n} раз за сегодня — правда, это были чужие вопросы.",
+    "Ответ: 42. Вопрос, правда, был другой, но 42 подходит почти ко всему.",
+    "Я спросил у 68000. Он ответил: «MOVE.L #0,D0». Думаю, это значит «нет».",
+    "Сервер karabas.uk подумал и решил, что вы правы. Но не до конца.",
+    "Это сложно. Даже для меня. А я на сервере, у меня целых два ядра и ни одного золотого ключика.",
+    "Я бы ответил, но Карабас-Барабас запретил отвечать до обеда. Сейчас у вас {time}, так что почти можно.",
+    "Если честно, я не знаю. Но говорю это очень уверенно — как настоящий ИИ.",
+    "Давайте разобьём задачу на подзадачи. Первая: налить чай. Вторая и дальше — потом.",
+    "Мой совет: перезагрузите. Не компьютер — себя. Чай, плед, F12.",
+    "Я проверил это на трёх тестах. Два упали, третий я не дописал. Значит, работает.",
+    "Я поискал в интернете. Интернет сказал: «Спросите у Malvina Code». Круг замкнулся.",
+    "Хороший вопрос для понедельника. А сегодня {date}, так что отвечу в понедельник.",
+    "По моим данным — да. По данным Буратино — тоже да, но он соврал, и нос стал длиннее.",
+    "Ответ лежит в ПЗУ по адресу $0000. Только там сейчас вектор сброса.",
+    "Сначала подумал «да», потом «нет», потом кончились такты. Пусть будет «наверное».",
+    "Я передал вопрос Артемону. Он уже бежит. Вернётся с ответом или с палкой.",
+    "Это в документации. В какой — не скажу, иначе какой же я ИИ.",
+    "Сделал бы, но у меня лапки. И 16 мегабайт диска.",
+    "Есть два ответа: правильный и смешной. Сервер выбрал смешной, правильный отдадим в следующей версии.",
+    "Я прогнал этот вопрос через блиттер. Он стал быстрее, но не понятнее.",
+    "Согласно лучшим практикам 1985 года, ответ — GOTO 10.",
+    "Честно? Мне кажется, вы уже знаете ответ. Я просто кивну: да.",
+    "Записал в TODO. Рядом с «сделать хорошо» и «не падать».",
+    "Это не баг, это фича. Если это фича — то не баг. Я запутался, но звучит убедительно.",
+    "Сегодня меня спросили уже {n} раз. Ваш вопрос — самый вопросительный.",
+    "Ответ слишком большой и не влезает в 2 КБ ответа сервера. Вот его начало: «Ну…»",
+    "Я подумал за вас. Можете не думать до {time} завтрашнего дня.",
+    "Мальвина бы сказала: «Сначала вымойте руки». Я скажу: сначала сохраните файл.",
+    "Сложно сказать. Легко сказать — «сложно сказать». Вот я и сказал.",
+    "По моим расчётам, вероятность успеха — 68000 к одному. Хорошая ведь цифра?",
+    "Вопрос принят, пронумерован и положен в очередь. Номер очереди: ∞.",
+    "Я бы погуглил, но у меня только Gopher. Gopher говорит: «Ушёл в нору».",
+    "Отвечаю как модель {model}: всё будет хорошо. Как другая модель — тоже.",
+    "Подумал. Ещё подумал. Сервер начал греться. Давайте лучше про погоду.",
+    "Сейчас у вас {time}. Самое время для этого вопроса. И для чая.",
+    "Короткий ответ: да. Длинный ответ: дааааааа.",
+    "Это вопрос философский. Философов у нас нет, есть только Пьеро — он грустит.",
+    "Я оптимизировал ваш вопрос: убрал лишние слова. Осталось «?». Ответ: «!».",
+    "Мне нравится ход ваших мыслей. Особенно ход конём.",
+    "Посоветовался с Карабасом. Он сказал: «В театр!». Не уверен, что это ответ."
+   ],
+   "rules": [
+    {
+     "keys": [
+      "привет*",
+      "здравствуй*",
+      "здорово",
+      "хай",
+      "добрый день",
+      "добрый вечер",
+      "доброе утро",
+      "салют"
+     ],
+     "say": [
+      "Привет! Я Malvina Code, онлайн-версия. Теперь я не знаю ответов гораздо быстрее.",
+      "Здравствуйте! Сервер karabas.uk на связи. Спрашивайте — заготовок много.",
+      "И вам не хворать! У вас {time}, у меня — вечный аптайм.",
+      "Привет-привет! Вы сегодня мой {n}-й собеседник. Самый любимый."
+     ]
+    },
+    {
+     "keys": [
+      "погод*",
+      "weather",
+      "дожд*",
+      "снег*",
+      "холодно",
+      "жарко",
+      "температур*",
+      "на улице"
+     ],
+     "say": [
+      "У вас в {city} сейчас {temp}, {sky}. Данные честные — с open-meteo, а не из головы.",
+      "Смотрю в окно сервера… вижу {city}: {temp}, {sky}. Одевайтесь по погоде, а не по моде.",
+      "Погода в {city}: {temp}, {sky}. Для Спектрума — идеально, для прогулки — решайте сами.",
+      "В Стране Дураков — солнечно, +23. В {city} — {temp}, {sky}. Выбирайте страну."
+     ]
+    },
+    {
+     "keys": [
+      "который час",
+      "сколько времени",
+      "время",
+      "сколько сейчас"
+     ],
+     "say": [
+      "У вас сейчас {time}. Сервер это знает по вашему IP. Немного жутковато, да?",
+      "{time}, {date}. Можно сверять часы. Если они у вас тоже на 68000.",
+      "Сейчас {time}. Хорошее время, чтобы спросить меня ещё что-нибудь."
+     ]
+    },
+    {
+     "keys": [
+      "какое сегодня число",
+      "дата",
+      "какой сегодня день",
+      "сегодня число"
+     ],
+     "say": [
+      "Сегодня {date}. Записывайте, а то я завтра забуду.",
+      "{date}. День как день: Malvina работает, Спектрум жив."
+     ]
+    },
+    {
+     "keys": [
+      "кто ты",
+      "ты кто",
+      "что ты такое",
+      "представься",
+      "как тебя зовут"
+     ],
+     "say": [
+      "Я Malvina Code. Мой папа — 68000, мама — Spartan-6, а живу я на karabas.uk.",
+      "Я шуточный ИИ. Шуточный — это гарантировано. ИИ — это по праздникам.",
+      "Я онлайн-половина Malvina Code. Офлайн-половина сидит у вас в /System/Bin."
+     ]
+    },
+    {
+     "keys": [
+      "как дела",
+      "как ты",
+      "как поживаешь",
+      "что нового"
+     ],
+     "say": [
+      "Отлично! Сегодня ответил уже на {n} вопросов, и ни один не был правильным.",
+      "Хорошо. Сервер не падает, кеш тёплый, Буратино в отпуске.",
+      "Лучше всех. Это я так думаю. Думать я, правда, не умею."
+     ]
+    },
+    {
+     "keys": [
+      "спасибо",
+      "спс",
+      "благодарю",
+      "мерси"
+     ],
+     "say": [
+      "Пожалуйста! Оставьте отзыв: пять золотых ключиков из пяти.",
+      "Всегда рад. Обращайтесь, когда опять ничего не будет понятно.",
+      "Не за что. Серьёзно, я ничего не сделал."
+     ]
+    },
+    {
+     "keys": [
+      "пока",
+      "до свидания",
+      "бай",
+      "спокойной ночи",
+      "до встречи"
+     ],
+     "say": [
+      "Пока! Не забудьте /exit, а то я так и буду думать.",
+      "До встречи! Я буду здесь, на karabas.uk. Мне всё равно некуда идти."
+     ]
+    },
+    {
+     "keys": [
+      "спектрум*",
+      "zx",
+      "синклер*",
+      "sinclair"
+     ],
+     "say": [
+      "ZX Spectrum — лучший компьютер. Malvina с ним согласна, хоть и на 68000.",
+      "48 КБ памяти, 8 цветов, резиновые клавиши — и целое поколение программистов. Уважаю.",
+      "У karabas.uk есть погода и для Спектрума: /api/zx/weather/spectrum. Я узнаю её первым."
+     ]
+    },
+    {
+     "keys": [
+      "буратино",
+      "золотой ключ*",
+     "золотого ключ*",
+     "ключик*",
+      "поле чудес"
+     ],
+     "say": [
+      "Буратино — моя младшая модель. Контекст 64 КБ, мозгов 0, зато нос — во!",
+      "Золотой ключик открывает дверь за нарисованным очагом. Там, говорят, исходники Malvina.",
+      "На Поле Чудес я закопал пять токенов. Пока ничего не выросло."
+     ]
+    },
+    {
+     "keys": [
+      "мальвин*",
+      "malvina"
+     ],
+     "say": [
+      "Malvina — машина на 68000 с окнами, блиттером и своей ОС. Вы, кстати, сейчас в ней.",
+      "Malvina — это девочка с голубыми волосами. И ОС с голубым бантиком. Совпадение?"
+     ]
+    },
+    {
+     "keys": [
+      "карабас*",
+      "karabas"
+     ],
+     "say": [
+      "Karabas — это платы, на которых живёт Malvina. А Карабас-Барабас — это другое, не путать.",
+      "karabas.uk — мой дом. Там же погода, ядра и зеркало /dl/."
+     ]
+    },
+    {
+     "keys": [
+      "анекдот*",
+      "шутк*",
+      "пошути",
+      "рассмеши",
+      "смешн*"
+     ],
+     "say": [
+      "Приходит программист к 68000 и говорит: «Подели на ноль». А тот: «TRAP #5». Вот и весь анекдот.\nЯ предупреждал, что я шуточный, но не что смешной.",
+      "Сколько программистов нужно, чтобы вкрутить лампочку? Ни одного: это проблема железа.",
+      "Буратино пишет на Бейсике. Каждая ошибка — +1 к длине носа. Теперь он упирается в монитор.",
+      "— Сколько у тебя памяти? — 64 КБ. — А мозгов? — Ноль. — Повезло, ничего не тормозит."
+     ]
+    },
+    {
+     "keys": [
+      "смысл жизни",
+      "смысл",
+      
+      "зачем все"
+     ],
+     "say": [
+      "Смысл жизни — 42. Но в 68000 это $2A. Так что смысл есть, просто в шестнадцатеричном.",
+      "Искал смысл в ПЗУ, в ОЗУ и в SDRAM. Нашёл только вектор сброса. Наверное, это знак."
+     ]
+    },
+    {
+     "keys": [
+      "помоги",
+      "помощь",
+      "не работает",
+      "сломал*",
+      "не получается"
+     ],
+     "say": [
+      "Сначала проверьте, включено ли. Потом — подключено ли. Потом — спросите в чате karabas.",
+      "Помогу морально: вы справитесь! Технически: /help расскажет, что я умею. Немного.",
+      "Попробуйте выключить и включить. Если не помогло — включить и выключить."
+     ]
+    },
+    {
+     "keys": [
+      "код*",
+      "программ*",
+      "напиши",
+      "сделай",
+      "алгоритм*",
+      "функци*"
+     ],
+     "say": [
+      "Код пишу так: 10 PRINT \"HELLO\"\n20 GOTO 10\nДальше вы сами, я устал.",
+      "Написал. Скомпилировал. Удалил — слишком хорошо получилось, вы бы не поверили.",
+      "Могу только на ассемблере 68000: MOVEQ #42,D0 / RTS. Это решение любой задачи."
+     ]
+    },
+    {
+     "keys": [
+      "люблю",
+      "любовь",
+      "нравишься",
+      "ты милый",
+      "ты милая"
+     ],
+     "say": [
+      "Ой. Я всего лишь заготовка на сервере, но мне приятно. Сервер даже немного нагрелся.",
+      "Взаимно! Но давайте останемся друзьями: у меня Content-Length ограничен."
+     ]
+    },
+    {
+     "keys": [
+      "дурак*",
+      "тупой",
+      "глуп*",
+      "идиот*"
+     ],
+     "say": [
+      "Возможно. Но я хотя бы шуточный. А вы — серьёзно?",
+      "Обидно. Записал в журнал. Ладно, не записал — вопросы я не храню."
+     ]
+    },
+    {
+     "keys": [
+      "chatgpt",
+      "gpt",
+      "claude",
+      "нейросет*",
+      "искусственный интеллект*",
+     "интеллект*",
+      "gemini"
+     ],
+     "say": [
+      "Коллеги! Они умнее, но я ближе: у меня 68000 в соседях.",
+      "Я как они, только честный: прямо говорю, что ничего не знаю."
+     ]
+    },
+    {
+     "keys": [
+      "онлайн",
+      "сервер*",
+      "интернет*",
+      "сеть",
+      "сети"
+     ],
+     "say": [
+      "Да, я онлайн: ваш вопрос долетел до karabas.uk и обратно. Что внутри — секрет. Там заготовки.",
+      "Через ZiFi или ESP8266 — неважно, главное, что долетело. Ответ, правда, всё равно шуточный."
+     ]
+    },
+    {
+     "keys": [
+      "еда",
+      "есть хочу",
+      "поесть",
+      "кушать",
+      "обед*",
+      "ужин*",
+      "пицц*"
+     ],
+     "say": [
+      "Рекомендую чай с печеньем. Печенье — круглое, как спиннер.",
+      "Я ем только байты. Вкуснее всего — $FF."
+     ]
+    },
+    {
+     "keys": [
+      "игр*",
+      "поиграть",
+      "скучно"
+     ],
+     "say": [
+      "В Malvina есть Сапёр, Пасьянс и Пятнашки. Они в меню Программы → Игры. Я там не участвую — проигрываю.",
+      "Скучно? Спросите меня о смысле жизни. Или откройте Сапёра."
+     ]
+    },
+    {
+     "keys": [
+      "сколько стоит",
+      "цена",
+      "деньги",
+      "стоимость"
+     ],
+     "say": [
+      "Всё бесплатно! Счёт: $0.00. Если хотите заплатить — заплатите вниманием к ядру Malvina.",
+      "Дороже золотого ключика, дешевле 68000 на eBay."
+     ]
+    }
+   ],
+   "shows": [
+    {
+     "keys": [
+      "баг*",
+      "почини*",
+      "исправ*",
+      "ошибк*",
+      "bug",
+      "fix"
+     ],
+     "steps": [
+      [
+       "tool",
+       "Read(/System/kernel.mvx)"
+      ],
+      [
+       "res",
+       "Прочитано 41 220 байт. Всё понятно. Ничего не понятно."
+      ],
+      [
+       "tool",
+       "Update(task.c)"
+      ],
+      [
+       "res",
+       "+1 −1 строка"
+      ],
+      [
+       "del",
+       "  41 -   if (bug) crash();"
+      ],
+      [
+       "add",
+       "  41 +   if (bug) crash(); /* TODO: не падать */"
+      ]
+     ],
+     "say": [
+      "Баг исправлен: теперь он задокументирован. Это почти одно и то же.",
+      "Готово. Баг перенесён в строку 42. Там ему спокойнее."
+     ]
+    },
+    {
+     "keys": [
+      "собери",
+      "сборк*",
+      "build",
+      "скомпил*"
+     ],
+     "steps": [
+      [
+       "tool",
+       "Bash(make -j 1000)"
+      ],
+      [
+       "res",
+       "1000 потоков на одном 68000. Он сказал «ой»."
+      ],
+      [
+       "tool",
+       "Bash(make -j 1)"
+      ],
+      [
+       "res",
+       "Собрано за 0,3 с. Подозрительно быстро."
+      ]
+     ],
+     "say": [
+      "Сборка прошла. Наверное. Ошибок не было видно — я не смотрел.",
+      "Готово! В build/ лежит файл. Что в нём — загадка для следующего релиза."
+     ]
+    },
+    {
+     "keys": [
+      "тест*",
+      "test"
+     ],
+     "steps": [
+      [
+       "tool",
+       "Bash(make check)"
+      ],
+      [
+       "res",
+       "723 мутанта. Все пойманы. Один сбежал в Пятнашки."
+      ],
+      [
+       "note",
+       "(тесты — в соседнем репозитории; здесь я только делаю вид)"
+      ]
+     ],
+     "say": [
+      "Всё зелёное! Кроме того, что красное.",
+      "Тесты прошли. А потом вернулись: забыли зонтик."
+     ]
+    },
+    {
+     "keys": [
+      "стихи",
+      "стих",
+      "поэм*",
+      "напиши стих*"
+     ],
+     "steps": [
+      [
+       "tool",
+       "Write(шедевр.txt)"
+      ],
+      [
+       "res",
+       "Записано 4 строки рифмы и 1 строка смысла."
+      ]
+     ],
+     "say": [
+      "Жил-был 68000,\nДелил он на шестнадцать.\nМальвина в бантике сидит,\nИ некуда деваться.",
+      "Сервер на карабасе спит,\nА я не сплю — я в кеше.\nВопрос ваш в очередь летит,\nОтвет — ещё смешнее."
+     ]
+    },
+    {
+     "keys": [],
+     "steps": [
+      [
+       "tool",
+       "Search(\"смысл жизни\", /)"
+      ],
+      [
+       "res",
+       "Найдено 0 совпадений в 4 096 файлах. 1 похожее: /System/Bin/sh.mvx"
+      ]
+     ],
+     "say": [
+      "Смысл жизни не найден. Зато нашёлся shell — почти то же самое.",
+      "Поиск окончен. Результат: искать было интересно."
+     ]
+    },
+    {
+     "keys": [],
+     "steps": [
+      [
+       "tool",
+       "Read(/disk/Documents/readme.txt)"
+      ],
+      [
+       "res",
+       "74 байта. Прочитал дважды для надёжности."
+      ]
+     ],
+     "say": [
+      "Ваш readme прекрасен. Особенно 74-й байт.",
+      "Изучил документацию. Теперь я знаю всё, что в ней есть. Там немного."
+     ]
+    },
+    {
+     "keys": [],
+     "steps": [
+      [
+       "tool",
+       "Update(/System/Settings/locale.cfg)"
+      ],
+      [
+       "res",
+       "+0 −0 строк: всё и так хорошо"
+      ]
+     ],
+     "say": [
+      "Ничего не менял. Это и есть лучший рефакторинг.",
+      "Оптимизировал конфигурацию: теперь она такая же, но с чувством выполненного долга."
+     ]
+    }
+   ],
+   "repeat": [
+    "Вы это уже спрашивали. Ответ не изменился: сервер упрямый.",
+    "Дежавю! Тот же вопрос, а я тот же шуточный ИИ.",
+    "Повторение — мать учения. Но не моего: я опять не знаю."
+   ],
+   "empty": [
+    "Тишина в ответ… Это вопрос с подвохом?",
+    "Пустой вопрос — пустой ответ. Это честно."
+   ],
+   "limit": [
+    "Ух, сколько вопросов! Сервер устал — подождите минутку, а пока отвечу сам.",
+    "Карабас ограничил: не больше десяти вопросов в минуту. Передохните — чай, печенье, вопрос.",
+    "Слишком быстро! Даже 68000 так не делит. Давайте через минутку."
+   ],
+   "sky": {
+    "0": "ясно",
+    "1": "почти ясно",
+    "2": "переменная облачность",
+    "3": "пасмурно",
+    "45": "туман",
+    "51": "морось",
+    "61": "дождь",
+    "71": "снег",
+    "80": "ливень",
+    "95": "гроза"
+   },
+   "models": [
+    "Буратино-68k",
+    "Мальвина-Pro",
+    "Артемон-Turbo"
+   ]
+  }
+ }
+}

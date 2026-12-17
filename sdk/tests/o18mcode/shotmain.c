@@ -208,6 +208,30 @@ int32_t k_init_task(void *arg)
 	quiet(800);
 	shot("c6-bye");
 	check("code ended, the Terminal stays", __mv_alive(app) != 0, 1);
+
+	/* О19: local, its own model (sdk/llm/code.mvl, put in the image by shots.sh); the emulator counts MULS as a 68000
+	 * (~70 clocks, TG68K ~12): its times here are ~2-3 times the board's */
+	keys("224 6 6u 224u");
+	quiet(800);
+	keys("224 15 15u 224u");
+	quiet(600);
+	type("code -s 7 -l\n");
+	quiet(2500);
+	if (ru) { layout(); type_ru("что такое рекурсия"); layout(); }
+	else type("what is recursion");
+	key('\n');
+	quiet(9000);
+	shot("c10-local-thinking");
+	quiet(90000);
+	shot("c11-local");
+	if (ru) { layout(); type_ru("почини баг"); layout(); }
+	else type("fix the bug");
+	key('\n');
+	quiet(150000);
+	shot("c12-local-show");
+
+	keys("224 6 6u 224u");
+	quiet(800);
 	mv_task_kill(app);
 	for (int k = 0; k < 500 && (__mv_alive(app) || windows() > base); k++) quiet(10);
 

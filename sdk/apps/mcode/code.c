@@ -6,7 +6,9 @@
  * editor is the shell's (apps/sh/edit.c: arrows, history); Esc alone clears the line. Questions as operands, or a
  * stdin / stdout that is not a terminal: the answers as plain text, no waiting. Online (-o, --online, /online; О18.2):
  * the questions go to karabas.uk (net.c), the spinner turns until the reply (Esc drops it); no reply in 20 s or a bad
- * one: an answer of mine and a note. Hidden for the tests: -s SEED (the answers), -f MS (a frame of the spinner; the
+ * one: an answer of mine and a note. Local (-l, --local, /local; О19): its own little model (local.c, llm.c; the file
+ * /disk/System/Bin/code.mvl, loaded at the first question) makes the answer up a token at a time under the spinner, Esc
+ * stops it between tokens; no model file: an answer of mine and a note. Hidden for the tests: -m FILE (the model), -s SEED (the answers), -f MS (a frame of the spinner; the
  * times shown count 200 ms a frame whatever it is), -u URL (the server), -t MS (its time out). Exit 0, 2 bad usage. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,7 +29,8 @@ mv_catalog_t *l10n_cat;
 #include <sys/ioctl.h>
 #endif
 
-#define USAGE "code [-o | --online] [QUESTION...]"
+#define USAGE "code [-o | --online | -l | --local] [QUESTION...]"
+#define MODEL "/disk/System/Bin/code.mvl"                  /* О19: its own model (sdk/llm/export.py) */
 #define SERVER "http://karabas.uk/api/malvina/code"     /* О18.2: karabas-go-api (docs/API.md there) */
 #define VERSION "0.1"
 #define FRAMES "\xC2\xB7\xE2\x80\xA2*+*\xE2\x80\xA2"     /* · • * + * • */
@@ -43,8 +46,8 @@ mv_catalog_t *l10n_cat;
 #define C_DEL  "\033[31m"
 #define C_ADD  "\033[32m"
 
-static int kfd = 0, rows = 25, cols = 80, frame_ms = 200, tty, online, net_ms = 20000;
-static const char *server = SERVER;
+static int kfd = 0, rows = 25, cols = 80, frame_ms = 200, tty, online, local, net_ms = 20000;
+static const char *server = SERVER, *model = MODEL;
 static char sid[9];                     /* the session of the server (no repeats there): random */
 static struct termios t0;
 static int raw_on;
@@ -112,6 +115,7 @@ static const char *lang(void)           /* the answers' language: the system's, 
 static const char *hint_text(void)
 {
 	return online ? T(26, "online: karabas.uk   /offline without the network   Ctrl+C to quit")
+	     : local ? T(81, "local: my own model   /offline for the canned answers   Ctrl+C to quit")
 	              : T(7, "? for help   Esc to clear   Ctrl+C to quit");
 }
 
@@ -186,7 +190,8 @@ static void banner(void)
 	char cwd[100];
 	if (!getcwd(cwd, sizeof cwd)) strcpy(cwd, "?");
 	snprintf(l[2], sizeof l[2], T(3, "Folder: %s"), cwd);
-	snprintf(l[3], sizeof l[3], "%s", online ? T(25, "Asks karabas.uk. Sense still not guaranteed.") : T(4, "Works without the Internet. And without sense."));
+	snprintf(l[3], sizeof l[3], "%s", online ? T(25, "Asks karabas.uk. Sense still not guaranteed.") : local ?
+	         T(80, "Thinks with its own model, right on the 68000.") : T(4, "Works without the Internet. And without sense."));
 	snprintf(l[4], sizeof l[4], "%s", T(5, "/help for help, /exit or Ctrl+C to quit"));
 	int w = 13 + u8len(l[0], strlen(l[0])), tw = cols - 12;
 	for (int i = 1; i < 5; i++) { int c = u8len(l[i], strlen(l[i])); if (c > w) w = c; }
@@ -299,8 +304,30 @@ static int ask_plain(const char *q, struct mc_reply *r)
 	mc_net_drop();
 	return ok;
 }
+/* the local model's answer, made up whole (no spinner) into r; 0 no model */
+static int local_plain(const char *q, struct mc_reply *r)
+{
+	if (mc_local_load(model)) return 0;
+	mc_local_begin(q, mc_rand(&M), 205);
+	while (!mc_local_step()) ;
+	mc_local_reply(r);
+	return 1;
+}
 static void answer_plain(const char *q)          /* not a terminal: no colours, no spinner */
 {
+	if (local) {
+		static struct mc_reply r;
+		if (local_plain(q, &r)) {
+			for (int i = 0; i < r.n; i++) {
+				const char *t = r.line[i].text;
+				int k = r.line[i].kind;
+				outf("%s%s\n", k == MC_TOOL ? "* " : k == MC_RES ? "  " : k == MC_DEL || k == MC_ADD ? "    " : "", t);
+			}
+			return;
+		}
+		outf(T(87, "(no model file %s: I answered myself)"), model);
+		outs("\n");
+	}
 	if (online) {
 		static struct mc_reply r;
 		if (ask_plain(q, &r)) {
@@ -357,15 +384,30 @@ static void resized(const char *q)
 	layout(1);
 	if (q) { echo(q); outs("\033[?25l"); hint(T(8, "thinking… Esc to stop")); }
 }
-/* the spinner; 1 stopped by Esc / Ctrl+C, 2 the server's reply came (online), 0 the time to answer myself (offline,
- * or the server failed: *net -1). *fr: the frames it ran (offline) or its milliseconds (online), *tok: the tokens */
+/* the spinner; 1 stopped by Esc / Ctrl+C, 2 the server's reply came (online), 3 the local model's answer is made up,
+ * 0 the time to answer myself (offline, or the server failed: *net -1, or no model: *net -2). *fr: the frames it ran
+ * (offline) or its milliseconds (online, local), *tok: the tokens */
 static int think(const char *q, int *fr, int *tok, int *net)
 {
 	int n = 10 + (int)(mc_rand(&M) % 16), t = 0;
 	const char *verb = mc_verb(&M);
 	long t0 = now_ms();
 	*net = 0;
-	if (online) {
+	if (local) {
+		if (!mc_local_ready()) {        /* the first question: the model from the disk (a second or two) */
+			talk();
+			outs("\033[?25l\033[2K" C_BOW "* " C_OFF);
+			outs(T(82, "Loading the brains…"));
+			out_flush();
+		}
+		if (mc_local_load(model)) *net = -2;
+		else {
+			mc_local_begin(q, mc_rand(&M), 205);
+			verb = T(83, "Thinking for real");
+			n = 1 << 30;
+			t0 = now_ms();
+		}
+	} else if (online) {
 		*net = mc_net_ask(server, lang(), M.model + 1, sid, q, net_ms) ? -1 : 1;
 		if (*net > 0) { verb = T(27, "Asking karabas.uk"); n = 1 << 30; }
 	}
@@ -384,17 +426,23 @@ static int think(const char *q, int *fr, int *tok, int *net)
 				*net = -1;
 				return 0;
 			}
+		} else if (local && *net == 0) {        /* local: tokens for a frame's time, at least one */
+			long f0 = now_ms();
+			int end;
+			while (!(end = mc_local_step()) && now_ms() - f0 < frame_ms) ;
+			t = mc_local_tokens();
+			if (end) { *fr = (int)(now_ms() - t0); *tok = t; return 3; }
 		} else if (f && f % 10 == 0) verb = mc_verb(&M);
 		if (size()) resized(q);
-		t += 7 + (int)(mc_rand(&M) % 23);
+		if (!local || *net) t += 7 + (int)(mc_rand(&M) % 23);
 		talk();
 		outs("\033[2K" C_BOW);
 		out(fs + fo[f % 6], (size_t)fl[f % 6]);
 		outf(" %s\xE2\x80\xA6" C_OFF " " C_DIM, verb);
-		outf(T(9, "(%d s · ↓ %d %s · Esc to stop)"), f / 5, t, P(30, t, "token", "tokens"));
+		outf(T(9, "(%d s · ↓ %d %s · Esc to stop)"), local && !*net ? (int)((now_ms() - t0) / 1000) : f / 5, t, P(30, t, "token", "tokens"));
 		outs(C_OFF);
 		out_flush();
-		int c = key_wait(frame_ms);
+		int c = key_wait(local && !*net ? 1 : frame_ms);
 		if (c == 3) { *fr = f; *tok = t; return 1; }
 		if (c == 27) {
 			if (key_wait(30) < 0) { *fr = f; *tok = t; return 1; }
@@ -428,6 +476,15 @@ static void ask(const char *q)
 		}
 		net = -1;               /* not a reply: answered here */
 	}
+	if (stopped == 3) {
+		static struct mc_reply r;
+		mc_local_reply(&r);
+		reply(&r);
+		outs("\r\n  " C_DIM);
+		outf(T(84, "(my own model · %d.%d s · %d %s)"), fr / 1000, fr % 1000 / 100, tok, P(30, tok, "token", "tokens"));
+		outs(C_OFF "\r\n\r\n");
+		return;
+	}
 	if (stopped == 1) {
 		outs("  " C_DIM);
 		outs(T(11, "(interrupted. I was not going to say anything clever anyway)"));
@@ -438,7 +495,8 @@ static void ask(const char *q)
 	if (a.text) say(a.text);
 	else show(a.show);
 	outs("\r\n  " C_DIM);
-	if (net < 0) outs(T(29, "(the network is silent: I answered myself)"));
+	if (net == -2) outf(T(87, "(no model file %s: I answered myself)"), model);
+	else if (net < 0) outs(T(29, "(the network is silent: I answered myself)"));
 	else outf(T(10, "(made up in %d.%d s · %d %s · $0.00)"), fr / 5, fr % 5 * 2, tok, P(30, tok, "token", "tokens"));
 	outs(C_OFF "\r\n\r\n");
 }
@@ -479,10 +537,16 @@ static int command(const char *s)
 		say(online ? T(23, "Already online.") : T(18, "Online: the questions go to karabas.uk (plain HTTP; the server keeps no questions). /offline to answer here again."));
 		outs("\r\n");
 		online = 1;
-	} else if (!strcmp(s, "/offline")) {
-		say(online ? T(24, "Offline: I make the answers up myself again.") : T(19, "Already offline."));
+		local = 0;
+	} else if (!strcmp(s, "/local")) {
+		say(local ? T(86, "Already local.") : T(85, "Local: my own little language model answers now, right here on the 68000. Slowly, but honestly made up. /offline for the canned answers."));
 		outs("\r\n");
+		local = 1;
 		online = 0;
+	} else if (!strcmp(s, "/offline")) {
+		say(online || local ? T(24, "Offline: I make the answers up myself again.") : T(19, "Already offline."));
+		outs("\r\n");
+		online = local = 0;
 	} else if (!strcmp(s, "/about")) {
 		say(T(20, "I am Malvina Code, a joke AI assistant of Malvina OS. No neural network was harmed: all the answers were made up in advance. My papa is a 68000, my mama is a Spartan-6."));
 		outs("\r\n");
@@ -579,11 +643,12 @@ int main(int argc, char **argv)
 #endif
 	unsigned char on[128];
 	char *val[128];
-	for (int k = 1; k < argc && argv[k][0] == '-'; k++) {     /* --online: -o (cmd_opts takes letters) */
+	for (int k = 1; k < argc; k++) {        /* --online: -o, --local: -l (cmd_opts takes letters) */
 		if (!strcmp(argv[k], "--online")) argv[k] = "-o";
+		if (!strcmp(argv[k], "--local")) argv[k] = "-l";
 		if (!strcmp(argv[k], "--")) break;
 	}
-	int i = cmd_opts(argc, argv, "os:f:u:t:", USAGE, on, val);   /* hidden for the tests: -u the server, -t its time out */
+	int i = cmd_opts(argc, argv, "olm:s:f:u:t:", USAGE, on, val);   /* hidden for the tests: -u the server, -t its time out, -m the model */
 #ifdef __MALVINA_OS
 	M.rng = (uint32_t)mv_time_us() ^ (uint32_t)time(0);
 #else
@@ -596,6 +661,8 @@ int main(int argc, char **argv)
 	if (on['t']) net_ms = atoi(val['t']);
 	if (net_ms < 100) net_ms = 100;
 	online = on['o'] > 0;
+	local = on['l'] > 0 && !online;
+	if (on['m']) model = val['m'];
 	{
 		uint32_t x = M.rng * 2654435761u ^ 0x5EED;
 		for (int k = 0; k < 8; k++) { sid[k] = "0123456789abcdef"[x & 15]; x = x >> 4 | x << 28; x ^= x << 7; }

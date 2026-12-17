@@ -20,7 +20,7 @@ struct mv_tstr { unsigned id; const char *s; };
 #define MC_RLINES 24                    /* lines of it */
 #define MC_SHOWS 4
 #define MC_MODELS 3
-#define MC_HELP 7
+#define MC_HELP 8
 
 struct mc {
 	uint32_t rng;
@@ -49,4 +49,12 @@ int mc_net_state(void);
 const char *mc_net_body(int *n);
 void mc_net_drop(void);
 int mc_net_parse(const char *b, int n, struct mc_reply *r);
+/* local.c (О19): its own little model */
+int mc_local_load(const char *path);
+int mc_local_ready(void);
+long mc_local_params(void);
+void mc_local_begin(const char *q, uint32_t seed, int temp_q8);
+int mc_local_step(void);
+int mc_local_tokens(void);
+void mc_local_reply(struct mc_reply *r);
 #endif

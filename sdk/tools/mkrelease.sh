@@ -36,6 +36,7 @@ d[i + 4:i + 8] = struct.pack('>I', b)
 open(p, 'wb').write(d)
 PY
 mcopy -o -i "$D/malvina/disk.img" "$T/k.mvx" ::AUTORUN.MVX
+mcopy -o -i "$D/malvina/disk.img" "$SDK/llm/code.mvl" ::System/Bin/code.mvl   # О19: Malvina Code's own model
 rm -r -- "${T:?}"
 if mdir -i "$D/malvina/disk.img" ::System/esp32.net >/dev/null 2>&1; then echo "mkrelease: Wi-Fi settings in the image"; exit 1; fi
 fsck.fat -n "$D/malvina/disk.img" >/dev/null

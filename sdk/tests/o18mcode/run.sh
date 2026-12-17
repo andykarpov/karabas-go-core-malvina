@@ -12,7 +12,7 @@ SRC=$SDK/apps/mcode
 CC="cc -std=c99 -D_DEFAULT_SOURCE -O1 -Wall -Wextra -Werror"
 INC="-I$SDK/apps/cmd -I$SDK/apps/sh -I$SRC"
 $CC -I"$SDK/apps/term" -o "$B/vtdump" "$HERE/vtdump.c" "$SDK/apps/term/vt.c"
-$CC $INC -o "$B/code" "$SRC/code.c" "$SRC/mtext.c" "$SRC/net.c" "$SDK/apps/sh/edit.c" "$SDK/apps/cmd/cmd.c" -pthread
+$CC $INC -o "$B/code" "$SRC/code.c" "$SRC/mtext.c" "$SRC/net.c" "$SRC/local.c" "$SRC/llm.c" "$SDK/apps/sh/edit.c" "$SDK/apps/cmd/cmd.c" -pthread
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
 if ! timeout 180 python3 "$HERE/mcodetest.py" "$B/code" "$B/vtdump" "$SDK" > "$B/code_out.txt" 2>&1; then
@@ -24,10 +24,10 @@ tail -1 "$B/code_out.txt"
 n=0
 mutant() {   # $1 = what, $2 = the file (code.c / mtext.c / net.c), $3 = sed script on it
 	mut_gate "$SRC/$2" || return 0      # О9.8 (tests/mutgate.sh)
-	cp "$SRC/code.c" "$SRC/mtext.c" "$SRC/net.c" "$T/"
+	cp "$SRC/code.c" "$SRC/mtext.c" "$SRC/net.c" "$SRC/local.c" "$SRC/llm.c" "$SRC/llm.h" "$T/"
 	sed "$3" "$SRC/$2" > "$T/$2"
 	cmp -s "$SRC/$2" "$T/$2" && { echo "o18mcode: mutation '$1' changed nothing"; exit 1; }
-	$CC $INC -o "$T/code" "$T/code.c" "$T/mtext.c" "$T/net.c" "$SDK/apps/sh/edit.c" "$SDK/apps/cmd/cmd.c" -pthread 2> "$T/cc.txt" || { cat "$T/cc.txt"; echo "o18mcode: mutation '$1' not built"; exit 1; }
+	$CC $INC -o "$T/code" "$T/code.c" "$T/mtext.c" "$T/net.c" "$T/local.c" "$T/llm.c" "$SDK/apps/sh/edit.c" "$SDK/apps/cmd/cmd.c" -pthread 2> "$T/cc.txt" || { cat "$T/cc.txt"; echo "o18mcode: mutation '$1' not built"; exit 1; }
 	if timeout 180 python3 "$HERE/mcodetest.py" "$T/code" "$B/vtdump" "$SDK" --first > "$T/out.txt" 2>&1; then
 		echo "o18mcode: mutation '$1' NOT caught"; exit 1
 	fi
@@ -42,6 +42,10 @@ mutant "the thinking hint not shown"       code.c  's/\thint(T(8, "thinking… E
 mutant "the tokens not added up"           code.c  's/\tM.tokens += tok;/\t(void)tok;/'
 mutant "quit: the region left"             code.c  's/outs("\\033\[?25h\\033\[r\\033\[u/outs("\\033[?25h\\033[u/'
 mutant "/clear: no banner"                 code.c  's/\t\tlayout(1);/\t\tbox(T(7, "?"));/'
+mutant "/local: not switched"              code.c  's/^\t\tlocal = 1;$/\t\tlocal = 0;/'
+mutant "local: no footer"                  code.c  's/\t\toutf(T(84, "(my own model/\t\tif (0) outf(T(84, "(my own model/'
+mutant "local: no model, no note"          code.c  's/\tif (net == -2) outf(T(87, "(no model file %s: I answered myself)"), model);/\tif (net == -2) (void)0;/'
+mutant "local: the seed ignored"           local.c 's/\trng = seed ? seed : 1;/\trng = seed * 0 + 1;/'
 mutant "the same answer twice"             mtext.c 's/\tif (n > 1 \&\& base + k == m->last) k = (k + 1) % n;/\t(void)0;/'
 mutant "the question not folded"           mtext.c 's/\tu8_fold(t, n + 2);/\t(void)0;/'
 mutant "punctuation kept"                  mtext.c "s/ \*p = ' ';$/ (void)p;/"
@@ -59,5 +63,5 @@ mutant "online: a 404 taken"                  net.c   's/|| code != 200)/)/'
 mutant "online: the asked one never dropped"  code.c  's/\tif (net) mc_net_drop();/\t(void)0;/'
 mutant "online: no time out"                  code.c  's/\tif (on\[.t.\]) net_ms = atoi(val\[.t.\]);/\t(void)0;/'
 mutant "online: the language always en"       code.c  's/\treturn l \&\& !strcmp(l, "ru") ? "ru" : "en";/\treturn l ? "en" : "en";/'
-mutant "/offline: still online"               code.c  's/^\t\tonline = 0;/\t\t(void)0;/'
+mutant "/offline: still online"               code.c  's/^\t\tonline = local = 0;/\t\tlocal = 0;/'
 echo "o18mcode: $n mutants caught"
