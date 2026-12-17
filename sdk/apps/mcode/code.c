@@ -38,7 +38,7 @@ mv_catalog_t *l10n_cat;
 #define C_DEL  "\033[31m"
 #define C_ADD  "\033[32m"
 
-static int kfd = 0, rows = 25, cols = 80, frame_ms = 200, tty;
+static int kfd = 0, rows = 25, cols = 80, frame_ms = 200, tty, online;
 static struct termios t0;
 static int raw_on;
 static struct mc M;
@@ -360,6 +360,11 @@ static void run(void)
 	ed_init(&E, cols);
 	E.out = ed_out;
 	layout(0);
+	if (online) {                           /* О18.2: the server; for now what /online says */
+		talk();
+		command("/online");
+		talk_end();
+	}
 	while (line()) {
 		char *q = E.line;
 		while (*q == ' ') q++;
@@ -434,7 +439,7 @@ int main(int argc, char **argv)
 		out_flush();
 		return 0;
 	}
-	if (on['o']) M.last = -1;               /* О18.2: the server; for now the same as /online says */
+	online = on['o'] > 0;
 	run();
 	return 0;
 }
