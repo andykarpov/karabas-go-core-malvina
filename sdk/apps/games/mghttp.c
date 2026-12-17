@@ -85,10 +85,12 @@ static int by_socket(const struct mg_http_ctx *c, int tmo, const char *url, char
 }
 
 #ifdef __MALVINA_OS
-static int zifi(void)                   /* the ZiFi32 joined: mv_net_fetch */
+/* the ZiFi32 only when the ESP8266 has no network: a game polls every few seconds, and a fetch holds the ZiFi32's
+ * other work (its radio, Audius: OS-API 79) while it waits */
+static int zifi(void)
 {
 	struct mv_net_status st = { .size = sizeof st };
-	return mv_net_status(&st) == 0 && (st.joined >> MV_NET_ESP32 & 1);
+	return mv_net_status(&st) == 0 && !(st.joined >> MV_NET_ESP8266 & 1) && (st.joined >> MV_NET_ESP32 & 1);
 }
 
 static int by_fetch(const struct mg_http_ctx *c, const char *url, char *body, int max)

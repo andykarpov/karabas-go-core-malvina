@@ -257,3 +257,62 @@
 > poll?t={O}&c={C}&k=0
 < MG1 err notyours
 < time 1765000180
+# at most 5 games waiting for an opponent per player
+> new?t={O}&g=chess
+< MG1 ok
+< time 1765000180
+< code {N1}
+< game chess
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765000180
+< n 0
+> new?t={O}&g=chess
+< MG1 ok
+< time 1765000180
+< code {N2}
+< game chess
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765000180
+< n 0
+> new?t={O}&g=chess
+< MG1 ok
+< time 1765000180
+< code {N3}
+< game chess
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765000180
+< n 0
+> new?t={O}&g=chess
+< MG1 ok
+< time 1765000180
+< code {N4}
+< game chess
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765000180
+< n 0
+> new?t={O}&g=chess
+< MG1 ok
+< time 1765000180
+< code {N5}
+< game chess
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765000180
+< n 0
+> new?t={O}&g=chess
+< MG1 err many
+< time 1765000180

@@ -176,3 +176,40 @@
 < deck 0 36
 < last 1765000000
 < n 5
+# the end: every draw open to both (the cards can be checked)
+> move?t={B}&c={C}&k=5&m=resign&e=0
+< MG1 ok
+< time 1765000000
+< code {C}
+< game durak
+< rules 36
+< state end
+< side 1
+< opp {IA} a
+< turn -
+< res 0
+< deck 0 36
+< last 1765000000
+< n 6
+< ev 5 1 1765000000 resign
+> poll?t={A}&c={C}&k=0
+< MG1 ok
+< time 1765000000
+< code {C}
+< game durak
+< rules 36
+< state end
+< side 0
+< opp {IB} b
+< turn -
+< res 0
+< deck 0 36
+< note layout 1.2.3 salt 99
+< last 1765000000
+< n 6
+< ev 0 0 1765000000 draw 6 {H0}
+< ev 1 1 1765000000 draw 6 {H1}
+< ev 2 1 1765000000 draw 1 {H2}
+< ev 3 0 1765000000 roll {R}
+< ev 4 0 1765000000 draw 23 {H3}
+< ev 5 1 1765000000 resign

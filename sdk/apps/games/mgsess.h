@@ -1,7 +1,10 @@
 /* Malvina OS (О21): one game over MG1 as one player sees it (mg1.h): what it knows of the game's log, one write
  * at a time (a move, a draw, a roll) sent again with the same number until the server answers (a lost reply is not a
  * second move: the server sees the same request), the polls and how often. The transport is the caller's (a function:
- * mg_http in mghttp.c on Malvina and the PC): mg_step is called from the game's net task, never from its window loop.
+ * mg_http in mghttp.c on Malvina and the PC). One task owns a session: every call on it (mg_write, mg_took, mg_list,
+ * mg_step, ...) from the game's net task only; the window loop talks to that task (its own queue), never to the
+ * session. mg_http keeps static buffers: one request at a time per program. The game's state (n, state, turn, res)
+ * is kept in the session, from the replies about its game only (a list, a peek, an error or a limit leave it).
  * No OS calls here: built on the PC too (o21games). */
 #ifndef MGSESS_H
 #define MGSESS_H
@@ -35,7 +38,11 @@ struct mg_sess {
 	char pop[8], parg[MG_MOVE + 1], pw[2], pe[2];
 	int pcnt, pf, ppub;
 	int32_t pk;
-	int fails;                      /* replies missed in a row (the backoff) */
+	int fails;                      /* replies missed or limited in a row (the backoff) */
+	int32_t n;                      /* the game's log: its length, as the last reply about it said */
+	int state, turn;                /* MG_WAIT .. MG_END; the side to move, -1 either */
+	char res;                       /* MG_END: '0', '1', 'd' */
+	int more;                       /* more events wait on the server */
 	char body[MG_BODY + 1];
 	struct mg_reply r;              /* the last reply */
 };

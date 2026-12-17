@@ -14,6 +14,7 @@ static int fails, checks;
 static struct mg_http_ctx H = { 5000, 0 };
 static char base[256], ctl[256];
 static struct mg_sess A, B, C, D, X;
+static struct mg_item it[8];
 
 static void control(const char *q)
 {
@@ -115,6 +116,13 @@ int main(int argc, char **argv)
 	CHECK(mg_wait_ms(&A) == 2500, "the opponent to move, the window open: 2.5 s");
 	A.open = 0;
 	CHECK(mg_wait_ms(&A) == 30000, "closed: 30 s");
+	/* other replies leave the game's state: a list, a peek, a limited poll */
+	CHECK(mg_list(&A, it, 8) == MG_S_POLLED && mg_peek(&A, "ZZZ-ZZZ") == MG_S_ERR, "a list, a peek");
+	CHECK(mg_wait_ms(&A) == 30000 && A.n == 3 && A.state == MG_PLAY && A.turn == 1, "the game's state kept: %d %d", mg_wait_ms(&A), (int)A.n);
+	control("limit=1");
+	CHECK(mg_step(&A) == MG_S_LIMIT && A.n == 3 && A.state == MG_PLAY, "a limited poll: the state kept");
+	CHECK(mg_wait_ms(&A) == 2000, "a limited poll: later (%d)", mg_wait_ms(&A));
+	CHECK(mg_step(&A) == MG_S_POLLED && mg_wait_ms(&A) == 30000, "then as before");
 
 	/* a stale write: B's known is 2, the log 3 */
 	CHECK(mg_write(&B, "move", "miss", 0, 0, 0, "0", ""), "write B (stale)");
@@ -123,6 +131,7 @@ int main(int argc, char **argv)
 	CHECK(mg_write(&B, "move", "miss", 0, 0, 0, "0", ""), "B again");
 	control("limit=1");
 	CHECK(mg_step(&B) == MG_S_LIMIT && B.pend, "over the limit: kept");
+	CHECK(mg_wait_ms(&B) == 1000, "over the limit: not at once (%d)", mg_wait_ms(&B));
 	CHECK(mg_step(&B) == MG_S_SENT && B.r.n == 4 && B.r.nev == 1 && B.r.ev[0].i == 3, "B again, after the limit: at its number (n %d)", (int)B.r.n);
 	take(&B);
 
@@ -155,7 +164,6 @@ int main(int argc, char **argv)
 	CHECK(mg_step(&D) == MG_S_POLLED && !D.r.note[0], "not the other's note");
 
 	/* the list */
-	static struct mg_item it[8];
 	CHECK(mg_list(&A, it, 8) == MG_S_POLLED && A.r.nitems == 2, "list: %d", A.r.nitems);
 	int du = !strcmp(it[0].game, "durak") ? 0 : 1, sh = 1 - du;     /* the same second: either first */
 	CHECK(!strcmp(it[du].game, "durak") && it[du].state == MG_PLAY && !strcmp(it[sh].game, "ships") && it[sh].state == MG_END &&

@@ -18,6 +18,7 @@ import urllib.parse
 
 CODE_LEN = 6
 ABC = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
+MAX_WAITING = 5
 MAX_GAMES, MAX_LIVE, MAX_PLAYERS, MAX_EVENTS, MAX_MOVE, MAX_NOTE, MAX_DECK = 20000, 50, 100000, 2000, 200, 400, 128
 POLL_EVENTS, POLL_BYTES = 64, 3000
 WAIT_TTL, IDLE_TTL, PLAYER_TTL = 7 * 86400, 30 * 86400, 365 * 86400
@@ -184,7 +185,7 @@ class Service:
                 return self.fail('bad')
         if len(self.games) >= MAX_GAMES:
             return self.fail('full')
-        if self.live(tok) >= MAX_LIVE:
+        if self.live(tok) >= MAX_LIVE or sum(1 for g in self.games.values() if g['state'] == 'wait' and g['seats'][0]['token'] == tok) >= MAX_WAITING:
             return self.fail('many')
         prev = None
         if q.get('prev', ''):
@@ -250,7 +251,7 @@ class Service:
                 r.append('more 1')
                 break
             e = g['ev'][i]
-            x = e['p'] if e['s'] == side and e.get('p') else e['x']
+            x = e['p'] if (e['s'] == side or g['state'] == 'end') and e.get('p') else e['x']
             l = '%d %d %d %s' % (i, e['s'], e['t'], x)
             size += len(l)
             r.append('ev ' + l)

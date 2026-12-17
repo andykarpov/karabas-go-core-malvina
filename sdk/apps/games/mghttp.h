@@ -1,5 +1,5 @@
-/* Malvina OS (О21): HTTP GET for MG1 (mgsess.h's transport): the ZiFi32 joined — mv_net_fetch; else a TCP socket
- * (the ESP8266 on Malvina, the host's own on the PC), HTTP/1.0. Waits at most tmo_ms, gives up when *stop is set
+/* Malvina OS (О21): HTTP GET for MG1 (mgsess.h's transport): a TCP socket (the ESP8266 on Malvina, the host's own on
+ * the PC), HTTP/1.0; mv_net_fetch of the ZiFi32 only when the ESP8266 has no network. Waits at most tmo_ms, gives up when *stop is set
  * (polled each second). As apps/mcode/net.c (О18.2), without its task: the caller is the game's net task. */
 #ifndef MGHTTP_H
 #define MGHTTP_H
