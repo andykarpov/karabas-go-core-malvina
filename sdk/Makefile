@@ -1254,7 +1254,7 @@ o18mcode: $(O18)/code.mvx $(MCODESRC) $(MCODEAPP)/mcode.h $(MCODEAPP)/llm.h $(MC
 # О21 o21games: the MG1 client of the games (apps/games/mg1.c, mgsess.c, mghttp.c) on the PC against
 # tests/o21games/fakesrv.py, which first replays the protocol's transcripts (mg1/*.txt, the same as karabas-go-api's)
 O21G := apps/games
-o21games: tests/o21games/run.sh tests/o21games/mgtest.c tests/o21games/fakesrv.py tests/o21games/sync.sh $(wildcard tests/o21games/mg1/*.txt) $(O21G)/mg1.c $(O21G)/mg1.h $(O21G)/mgsess.c $(O21G)/mgsess.h $(O21G)/mghttp.c $(O21G)/mghttp.h
+o21games: tests/o21games/run.sh tests/o21games/mgtest.c tests/o21games/nettest.c $(O21G)/mgnet.c $(O21G)/mgnet.h tests/o21games/fakesrv.py tests/o21games/sync.sh $(wildcard tests/o21games/mg1/*.txt) $(O21G)/mg1.c $(O21G)/mg1.h $(O21G)/mgsess.c $(O21G)/mgsess.h $(O21G)/mghttp.c $(O21G)/mghttp.h
 	@tests/o21games/run.sh $(ROOT)/build/o21games
 .PHONY: o21games
 

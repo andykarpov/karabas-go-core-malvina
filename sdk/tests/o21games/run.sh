@@ -29,18 +29,28 @@ if ! "$B/mgtest" "http://127.0.0.1:$PORT/api/malvina/game/" > "$B/mgtest_out.txt
 	grep FAIL "$B/mgtest_out.txt" | head -20; echo "o21games: FAILED"; exit 1
 fi
 tail -1 "$B/mgtest_out.txt"
+$CC -I"$SRC" -o "$B/nettest" "$HERE/nettest.c" "$SRC/mgnet.c" "$SRC/mg1.c" "$SRC/mgsess.c" "$SRC/mghttp.c" -pthread
+start
+if ! timeout 60 "$B/nettest" "http://127.0.0.1:$PORT/api/malvina/game/" > "$B/nettest_out.txt" 2>&1; then
+	grep FAIL "$B/nettest_out.txt" | head -20; echo "o21games: the net task FAILED"; exit 1
+fi
+tail -1 "$B/nettest_out.txt"
 
 [ -n "$O21GAMES_NO_MUTANTS" ] && exit 0
 n=0
 mutant() {   # $1 = what, $2 = the file, $3 = sed script on it
 	mut_gate "$SRC/$2" || return 0
-	cp "$SRC/mg1.c" "$SRC/mgsess.c" "$SRC/mghttp.c" "$SRC"/*.h "$T/"
+	cp "$SRC/mg1.c" "$SRC/mgsess.c" "$SRC/mghttp.c" "$SRC/mgnet.c" "$SRC"/*.h "$T/"
 	sed "$3" "$SRC/$2" > "$T/$2"
 	cmp -s "$SRC/$2" "$T/$2" && { echo "o21games: mutation '$1' changed nothing"; exit 1; }
 	$CC -I"$T" -o "$T/mgtest" "$HERE/mgtest.c" "$T/mg1.c" "$T/mgsess.c" "$T/mghttp.c" 2> "$T/cc.txt" || { cat "$T/cc.txt"; echo "o21games: mutation '$1' not built"; exit 1; }
+	$CC -I"$T" -o "$T/nettest" "$HERE/nettest.c" "$T/mgnet.c" "$T/mg1.c" "$T/mgsess.c" "$T/mghttp.c" -pthread 2> "$T/cc.txt" || { cat "$T/cc.txt"; echo "o21games: mutation '$1' not built"; exit 1; }
 	start
 	if timeout 60 "$T/mgtest" "http://127.0.0.1:$PORT/api/malvina/game/" > "$T/out.txt" 2>&1; then
-		echo "o21games: mutation '$1' NOT caught"; exit 1
+		start
+		if timeout 60 "$T/nettest" "http://127.0.0.1:$PORT/api/malvina/game/" > "$T/out.txt" 2>&1; then
+			echo "o21games: mutation '$1' NOT caught"; exit 1
+		fi
 	fi
 	n=$((n + 1))
 }
@@ -60,4 +70,9 @@ mutant "stale seen as refused"           mgsess.c 's/return !strcmp(s->r.why, "s
 mutant "the token not kept"              mgsess.c 's/if (st == MG_S_POLLED \&\& s->r.token\[0\]) memcpy/if (0) memcpy/'
 mutant "no backoff"                      mgsess.c 's/if (!s->fails) return 0;/return 0;/'
 mutant "polls after the end"             mgsess.c 's/if (s->state == MG_END) return -1;/(void)0;/'
+mutant "net: a dropped write kept"         mgnet.c  's/^\t\t\t\tset(\&wr, 0);$/\t\t\t\t(void)0;/'
+mutant "net: the moves not taken"          mgnet.c  's/\t\tmg_took(\&S, e->i);/\t\t(void)0;/'
+mutant "net: leave ignored"                mgnet.c  's/if (get(\&leave) \&\& S.code\[0\])/if (0 \&\& get(\&leave))/'
+mutant "net: two calls at once"            mgnet.c  's/if (get(\&call) || get(\&done)) return 0;/if (get(\&done)) return 0;/'
+mutant "net: the opponent not in status"   mgnet.c  's/snprintf(ST.opp, sizeof ST.opp, "%s", S.r.opp);/ST.opp[0] = 0;/'
 echo "o21games: $n mutants caught"

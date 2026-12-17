@@ -1,0 +1,123 @@
+/* О21 o21games: mgnet.c (the net task) on the PC against fakesrv.py: this process plays A through the task, a child
+ * process plays B with a session of its own (mghttp's buffers: one per process). The log in order, a lost reply's
+ * write not doubled, a stale write dropped and seen, the status.   nettest http://127.0.0.1:PORT/api/malvina/game/ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <sys/wait.h>
+#include "mgnet.h"
+#include "mghttp.h"
+
+static int fails, checks;
+#define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+static char base[256], ctl[256];
+static struct mg_http_ctx H = { 5000, 0 };
+
+static void control(const char *q)
+{
+	char url[300], body[64];
+	snprintf(url, sizeof url, "%s?%s", ctl, q);
+	mg_http(&H, url, body, sizeof body - 1);
+}
+static int wait_res(struct mn_result *r)
+{
+	for (int k = 0; k < 500; k++) { if (mn_result(r)) return 1; usleep(10000); }
+	return 0;
+}
+static int wait_for(int32_t moves, int state)  /* the log grown to moves (and the state) */
+{
+	struct mn_status st;
+	for (int k = 0; k < 600; k++) {
+		mn_status(&st);
+		if (st.moves >= moves && (state < 0 || st.state == state)) return 1;
+		if (k % 10 == 0) mn_kick();
+		usleep(10000);
+	}
+	return 0;
+}
+
+/* B: a plain session in the child; its steps come one by one from the pipe */
+static void child(int rd, const char *code)
+{
+	static struct mg_sess B;
+	mg_init(&B, mg_http, &H, base);
+	mg_hello(&B, "Петя");
+	mg_join(&B, code);
+	char c;
+	while (read(rd, &c, 1) == 1) {
+		for (int k = 0; k < 20 && mg_step(&B) != MG_S_NONE; k++) {
+			for (int i = 0; i < B.r.nev; i++) mg_took(&B, B.r.ev[i].i);
+			if (!B.r.more) break;
+		}
+		if (c == 'h') mg_write(&B, "move", "hash bb", 0, 0, 0, "0", "");
+		if (c == 'm') mg_write(&B, "move", "res m", 0, 0, 0, "1", "");
+		if (c == 's') mg_write(&B, "move", "shot 2 2", 0, 0, 0, "0", "");
+		if (c == 'q') break;
+		for (int k = 0; k < 5 && B.pend; k++) mg_step(&B);
+	}
+	_exit(0);
+}
+
+int main(int argc, char **argv)
+{
+	if (argc < 2) return 2;
+	snprintf(base, sizeof base, "%s", argv[1]);
+	snprintf(ctl, sizeof ctl, "%.*s/ctl", (int)(strstr(base, "/api/") - base), base);
+	struct mn_result r;
+	struct mn_status st;
+	CHECK(mn_start(base, ""), "the task");
+	CHECK(mn_call(MN_HELLO, "Андрей", 0, 0) && !mn_call(MN_LIST, 0, 0, 0), "a call; a second one waits");
+	CHECK(wait_res(&r) && r.op == MN_HELLO && r.st == MG_S_POLLED && strlen(mn_token()) == 32, "hello: %d", r.st);
+	CHECK(mn_call(MN_NEW, "ships", "classic,again", 0) && wait_res(&r) && r.st == MG_S_POLLED && r.r.code[0], "new");
+	mn_status(&st);
+	CHECK(!strcmp(st.code, r.r.code) && st.state == MG_WAIT && st.side == 0 && !strcmp(st.game, "ships"), "the status: %s %d", st.code, st.state);
+	CHECK(mn_call(MN_NOTE, "ships1 x", 0, 0) && wait_res(&r) && r.st == MG_S_POLLED, "the note");
+	int p[2];
+	if (pipe(p)) return 2;
+	pid_t kid = fork();
+	if (!kid) { close(p[1]); child(p[0], st.code); }
+	close(p[0]);
+	mn_open(1);
+	CHECK(wait_for(0, MG_PLAY), "B joined");
+	mn_status(&st);
+	CHECK(!strcmp(st.opp, "Петя") && strlen(st.opp_id) == 8 && !strcmp(st.note, "ships1 x"), "the opponent: %s; the note", st.opp);
+	CHECK(mn_write("hash aa", "-", "") && !mn_write("hash zz", "-", ""), "a write; a second one waits");
+	CHECK(wait_for(1, -1), "mine in the log");
+	int side;
+	CHECK(!strcmp(mn_move(0, &side), "hash aa") && side == 0, "move 0");
+	if (write(p[1], "h", 1) != 1) return 2;
+	CHECK(wait_for(2, -1), "B's in the log");
+	CHECK(!strcmp(mn_move(1, &side), "hash bb") && side == 1, "move 1: %s", mn_move(1, &side));
+	/* a lost reply: the write sent again, one move */
+	control("drop=1");
+	CHECK(mn_write("shot 1 1", "1", ""), "a shot");
+	CHECK(wait_for(3, -1), "the shot in");
+	mn_status(&st);
+	usleep(300000);
+	mn_kick();
+	usleep(300000);
+	CHECK(mn_moves() == 3 && !strcmp(mn_move(2, &side), "shot 1 1") && !st.writing, "once: %d moves", (int)mn_moves());
+	/* stale: B answers and shoots; A writes before it has seen them: dropped, the log shows why */
+	if (write(p[1], "m", 1) != 1 || write(p[1], "s", 1) != 1) return 2;
+	usleep(600000);
+	mn_status(&st);
+	int d0 = st.dropped;
+	CHECK(mn_write("shot 5 5", "1", ""), "a write over B's moves");
+	for (int k = 0; k < 300; k++) { mn_status(&st); if (st.dropped > d0 || st.moves >= 6) break; if (k % 10 == 0) mn_kick(); usleep(10000); }
+	CHECK(wait_for(5, -1) && !strcmp(mn_move(3, 0), "res m") && !strcmp(mn_move(4, 0), "shot 2 2"), "B's answer and shot");
+	mn_status(&st);
+	CHECK(st.dropped == d0 + 1 && (!strcmp(st.why, "stale") || !strcmp(st.why, "turn")) && st.moves == 5, "dropped: %d %s %d", st.dropped - d0, st.why, (int)st.moves);
+	CHECK(!st.writing && mn_write("shot 5 5", "1", ""), "written again after the drop");
+	CHECK(wait_for(6, -1) && !strcmp(mn_move(5, &side), "shot 5 5") && side == 0, "in the log");
+	if (write(p[1], "q", 1) != 1) return 2;
+	waitpid(kid, 0, 0);
+	CHECK(mn_call(MN_LIST, 0, 0, 0) && wait_res(&r) && r.st == MG_S_POLLED && r.r.nitems == 1 && !strcmp(r.items[0].game, "ships"), "list");
+	mn_leave();
+	usleep(200000);
+	mn_status(&st);
+	CHECK(!st.code[0] && mn_moves() == 0, "left");
+	mn_stop();
+	printf("o21games nettest: %d checks, %d failed\n", checks, fails);
+	return fails != 0;
+}
