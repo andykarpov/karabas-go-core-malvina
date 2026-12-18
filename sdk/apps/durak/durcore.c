@@ -297,8 +297,7 @@ int du_move(struct du_game *g, int side, const char *t)
 {
 	if (side != 0 && side != 1) return fail(g, side, DU_E_SIDE);
 	if (!t || strlen(t) > 200) return fail(g, side, DU_E_TEXT);
-	if (g->bad) return g->bad;
-	if (!strcmp(t, "timeout")) {           /* the server's: side did not move for 7 days */
+	if (!strcmp(t, "timeout")) {           /* (a broken game too: it ends) */           /* the server's: side did not move for 7 days */
 		if (g->state == DU_END) return fail(g, side, DU_E_OVER);
 		g->state = DU_END;
 		g->how = 2;
@@ -314,6 +313,7 @@ int du_move(struct du_game *g, int side, const char *t)
 		g->moves++;
 		return DU_OK;
 	}
+	if (g->bad) return g->bad;
 	if (g->state == DU_END) return fail(g, side, DU_E_OVER);
 	if (du_turn(g) != side) return fail(g, side, DU_E_TURN);
 	int r;

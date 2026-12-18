@@ -51,5 +51,6 @@ mv_win_t *gu_dlg_open(const char *title, int ww, int hh, mv_ui_t **du);
 int32_t gu_add(mv_ui_t *du, int kind, int fl, int x, int y, int ww, int hh, const char *t, int32_t value, int group);
 void gu_invite(const char *rules, int deck, const char *prev);   /* a game made, its code shown (D) */
 void gu_join(const char *given);        /* «Войти по коду» */
-void gu_my_games(void);                 /* «Мои партии» (E) */
+void gu_my_games(void);                 /* «Мои партии» (E); another game's «Открыть»: its program, "--open CODE" */
+void gu_open(const char *code);         /* a game of this player opened again (a program's "--open CODE") */
 #endif

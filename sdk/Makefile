@@ -791,7 +791,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/basic/ru.cat apps/mcode/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/basic/ru.cat apps/mcode/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/MalvinaSans-13.mvf $(O4)/badfonts
@@ -1675,6 +1675,23 @@ ships-mut:
 	$(O2LD) -o $(SHIPS_OUT).elf $(OP)/crt0.o $(foreach o,$(SHIPS_OBJ),$(SHIPS_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(SHIPS_OUT).elf $(SHIPS_OUT).mvx --name Ships --gui --icon $(SHIPSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: ships-mut
+# О21.3 Durak.mvx: «Дурак» (apps/durak; durcore.c the game, built on the PC too: o21durak; the net dialogs gameui.c and
+# the net task from apps/games; durapics.h, icon.png: docs/sketches/o21_games.py --emit durak, committed); durak-mut:
+# from DURAK_SRC into DURAK_OUT.mvx
+DURAKAPP := apps/durak
+DURAK_SRC ?= $(DURAKAPP)/durak.c
+DURAK_OUT ?= $(O4)/durak
+DURAK_OBJ = durak durcore gameui gamecfg mgnet mgsess mg1 mghttp
+$(O4)/durak.mvx: $(DURAKAPP)/durak.c $(DURAKAPP)/durcore.c $(DURAKAPP)/durcore.h $(DURAKAPP)/durapics.h $(DURAKAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s durak-mut DURAK_SRC=$(DURAKAPP)/durak.c DURAK_OUT=$(O4)/durak
+durak-mut:
+	@mkdir -p $(DURAK_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(DURAKAPP) -iquote $(GAMESD) -c -o $(DURAK_OUT).d/durak.o $(DURAK_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(DURAKAPP) -c -o $(DURAK_OUT).d/durcore.o $(DURAKAPP)/durcore.c
+	for f in gameui gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(DURAK_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
+	$(O2LD) -o $(DURAK_OUT).elf $(OP)/crt0.o $(foreach o,$(DURAK_OBJ),$(DURAK_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(DURAK_OUT).elf $(DURAK_OUT).mvx --name Durak --gui --icon $(DURAKAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+.PHONY: durak-mut
 # Б1.8 Solitaire.mvx: «Косынка» (apps/cards; cardcore.c the game, built on the PC too: b1cards; cardpics.h, icon.png,
 # deckart.png: docs/sketches/b18_games.py --emit cards, committed); cards-mut: from CARDS_SRC / CARDSCORE_SRC into
 # CARDS_OUT.mvx. cards.deck (/disk/System/Games): the «Атласная» faces + the own back, tools/mkdeck.py
@@ -2155,9 +2172,17 @@ $(O4)/o21ships.mvx: $(O21S)/shipmain.c $(SHIPSAPP)/shipcore.c $(SHIPSAPP)/shipco
 o21ships: $(O4)/o21ships.mvx $(O4)/ships.mvx $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21S)/run.sh $(O21S)/shiphost.c $(O21S)/shipbot.c $(O21S)/shipcheck.py $(wildcard $(O21S)/ref/*) tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
 	@$(O21S)/run.sh $(ROOT)/build/o21ships $(O4) $(EMU) $(O4)/o21ships.mvx $(O4)/ships.mvx "$(MAKE) -s -C $(CURDIR) ships-mut"
 .PHONY: o21ships
-# О21.3 o21durak: «Дурак» (tests/o21durak): durcore.c on the PC (durhost.c), its mutants
-o21durak: tests/o21durak/run.sh tests/o21durak/durhost.c apps/durak/durcore.c apps/durak/durcore.h tests/mutgate.sh
-	@tests/o21durak/run.sh $(ROOT)/build/o21durak
+# О21.3 o21durak: «Дурак» (tests/o21durak): durcore.c on the PC (durhost.c), its mutants; then Durak.mvx in the
+# emulator (durmain.c) with the net task, against fakesrv.py and durbot (the other player, on the PC)
+O21D    := tests/o21durak
+$(O4)/o21durak.mvx: $(O21D)/durmain.c tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/durmain.o $(O21D)/durmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/durblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o21durak.elf $(KOBJ) $(O4)/durmain.o $(O4)/durblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o21durak.elf $@ --cross $(CROSS) >/dev/null
+o21durak: $(O4)/o21durak.mvx $(O4)/durak.mvx $(O4)/cards.deck $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21D)/run.sh $(O21D)/durhost.c $(O21D)/durbot.c $(O21D)/durcheck.py $(wildcard $(O21D)/ref/*) apps/durak/durcore.c apps/durak/durcore.h tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
+	@$(O21D)/run.sh $(ROOT)/build/o21durak $(O4) $(EMU) $(O4)/o21durak.mvx $(O4)/durak.mvx
 .PHONY: o21durak
 # Б1.8 b1cards: «Косынка» (tests/b1cards): cardcore.c on the PC, Solitaire.mvx in the emulator (cardcore.c built in: the game played there too)
 B1KD    := tests/b1cards
@@ -2250,7 +2275,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck
@@ -2447,6 +2472,7 @@ O6IMG_PARTS := $(ROOT)/build/o6board/o6demo.mvx \
 	$(ROOT)/build/sdk/o4/screenshot.mvx \
 	$(ROOT)/build/sdk/o4/mines.mvx \
 	$(ROOT)/build/sdk/o4/ships.mvx \
+	$(ROOT)/build/sdk/o4/durak.mvx \
 	$(ROOT)/build/sdk/o4/cards.mvx \
 	$(ROOT)/build/sdk/o4/cards.deck \
 	$(ROOT)/build/sdk/o4/fifteen.mvx \

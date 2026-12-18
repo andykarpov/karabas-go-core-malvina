@@ -1,8 +1,10 @@
 #!/bin/bash
 # О21.3 o21durak: «Дурак». 1) durcore.c on the PC (durhost.c, ASan): the rules on fixed decks, games of the computer
 # against itself (every variant), each seen from both sides over the net, the opened log checked, lies caught, the
-# levels' strength, fuzz; then broken copies of durcore.c (each must fail).
-#   run.sh <build dir>
+# levels' strength, fuzz; then broken copies of durcore.c (each must fail). 2) Durak.mvx in the emulator (durmain.c) with
+# the net task against fakesrv.py and durbot (the other player of the net game, on the PC): frames and games.cfg against
+# ref/ (durcheck.py; O21DURAK_UPDATE=1 O21DURAK_NO_MUTANTS=1 make o21durak: the references written, after a look).
+#   run.sh <build dir> [<O4> <emulator> <kernel test .mvx> <Durak.mvx>]
 set -e
 . "$(dirname "$0")/../mutgate.sh"
 mkdir -p "$1"; B=$(cd "$1" && pwd)
@@ -19,6 +21,52 @@ host() {   # $1 = durcore.c: 0 the checks pass, 1 not, 2 not built
 host "$CORE" || { cat "$T/cc.txt"; grep FAIL "$T/host.txt" | head -20; tail -3 "$T/host.txt"; echo "o21durak: the core FAILED"; exit 1; }
 grep '^o21durak: wins' "$T/host.txt"
 tail -1 "$T/host.txt"
+
+O4=$2; EMU=$3; TEST=$4; APP=$5
+UPDATE=${O21DURAK_UPDATE:+--update}
+GAMES=$SDK/apps/games
+export MTOOLS_SKIP_CHECK=1
+SRV= BOT=
+stop() { for p in $BOT $SRV; do kill "$p" 2>/dev/null || true; wait "$p" 2>/dev/null || true; done; SRV= BOT=; }
+trap 'stop; rm -r -- "${T:?}"' EXIT
+wait_bots() { for _ in $(seq 50); do kill -0 $BOT 2>/dev/null || return 0; sleep 0.1; done; return 0; }
+passes() {   # $1 = Durak.mvx
+	stop
+	rm -f -- "$T"/*_000.png "$T/port" "$O4/durak_check.txt"
+	FAKESRV_SEED=21 python3 -I "$SDK/tests/o21games/fakesrv.py" "$T/srv.log" > "$T/port" & SRV=$!
+	for _ in $(seq 100); do [ -s "$T/port" ] && break; sleep 0.05; done
+	local port; port=$(head -1 "$T/port")
+	timeout "${O4_TIMEOUT:-300}" "$T/durbot" "http://127.0.0.1:$port/api/malvina/game/" join 5 1 1 > "$O4/durak_bot.txt" 2>&1 & BOT=$!
+	echo "$port" > "$T/ports.txt"
+	cp "$T/base.img" "$T/disk.img"
+	mcopy -o -i "$T/disk.img" "$T/ports.txt" ::
+	mmd -i "$T/disk.img" ::Programs/Games ::System/Games 2>/dev/null || true
+	mcopy -o -i "$T/disk.img" "$1" ::Programs/Games/Durak.mvx
+	mcopy -o -i "$T/disk.img" "$O4/cards.deck" ::System/Games/cards.deck
+	(cd "$T" && timeout "${O4_TIMEOUT:-300}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 400000 --quiet --debug-fifo 8 \
+		--esp-net simnet --esp-log "$O4/durak_esp.log" > "$O4/durak_out.txt" 2>&1) || true
+	local o=$O4/durak_out.txt
+	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|CRASH\|  WRONG$' "$o" && [ "$(grep -c '^O21DURAK END' "$o")" = 1 ] \
+		&& grep -qx 'O21DURAK END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
+		&& wait_bots && grep -q '^BOT END [-0-9]* 0 1$' "$O4/durak_bot.txt" \
+		&& python3 "$HERE/durcheck.py" "$o" "$T" "$HERE/ref" $UPDATE > "$O4/durak_check.txt" 2>&1
+}
+if [ -n "$EMU" ]; then
+	gcc -std=c99 -D_DEFAULT_SOURCE -O1 -Wall -Wextra -Werror -iquote "$SDK/apps/durak" -iquote "$GAMES" -o "$T/durbot" "$HERE/durbot.c" \
+		"$CORE" "$GAMES/mgnet.c" "$GAMES/mgsess.c" "$GAMES/mg1.c" "$GAMES/mghttp.c" -pthread
+	cp "$O4/font.img" "$T/base.img"
+	mmd -i "$T/base.img" ::Programs ::System/Settings 2>/dev/null || true
+	"$SDK/tests/l10n/add_ru.sh" "$T/base.img"
+	s=$SECONDS
+	mkdir -p "$HERE/ref"
+	passes "$APP" || { grep -v ' ok$' "$O4/durak_out.txt" | grep -v '^EMU \|^DURSHOT\|^CFG' | tail -30; tail -n 3 "$O4/durak_bot.txt"; cat "$O4/durak_check.txt" 2>/dev/null || true
+		rm -rf -- "${O4:?}/durak_fail"; mkdir -p "$O4/durak_fail"; cp "$T"/*.png "$O4/durak_fail/" 2>/dev/null || true; echo "o21durak: FAILED (frames: $O4/durak_fail)"; exit 1; }
+	echo "o21durak: $(grep -c ' ok$' "$O4/durak_out.txt") checks ok in the emulator ($((SECONDS - s)) s); $(tail -1 "$O4/durak_bot.txt")"
+	grep '^cost:' "$O4/durak_out.txt" | sed 's/^/o21durak: /'
+	for k in 1 2 3 4 5 6 7; do cp "$T/d${k}_000.png" "$O4/durak_d$k.png"; done
+	echo "o21durak: frames to look at: $O4/durak_d1.png .. d7.png"
+	sed 's/^durcheck/o21durak/' "$O4/durak_check.txt"
+fi
 [ -n "$O21DURAK_NO_MUTANTS" ] && exit 0
 n=0
 mutant() {   # $1 = what, $2 = sed script on durcore.c: the host checks must fail

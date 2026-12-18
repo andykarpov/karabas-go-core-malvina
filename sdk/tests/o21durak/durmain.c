@@ -1,0 +1,347 @@
+/* О21.3 o21durak: Durak.mvx («Дурак», sketch docs/sketches/o21-games.png G, H) in Russian on the fonts' disk with
+ * the net task and the emulator's ESP8266 (simnet), against tests/o21games/fakesrv.py on the PC and durbot (the other
+ * player of the net game, durcore.c and mgnet.c: it joins when this test says "go"). DURAK_SEED 7: the local deals the
+ * same; DURAK_FAST: no pause before the computer's move; DURAK_DUMP: the state after every change (its "can=": the
+ * cards that may go now, "btn=": the button's owed move): the test plays by it, the cards clicked where they lie.
+ *   1) the computer (normal): the first frame (d1); played: the first defence with a card to cover (d2); then every
+ *      attack taken till the hand has 14 cards (d3: the big hand), then played to the end (d4);
+ *   2) F2: «Новая игра» (d5);
+ *   3) «По сети — пригласить»: the bot joins; played (d6: my first turn); to the end: the log read again, the bot's
+ *      cards checked: honest (d7); Ctrl+W: games.cfg (the token as <token>).
+ * Frames: durcheck.py against ref/ (cropped by DURSHOT x y w h). */
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "exec.h"
+#include "dos.h"
+#include "gfx.h"
+#include "wm.h"
+#include "net.h"
+#include "wmsrv.h"
+#include "../kernel/kernel.h"
+#include "mv/hw.h"
+
+void __mv_kdebug(const char *s);
+int32_t __mv_fs_start(void);
+mv_err_t __mv_fs_quit(void);
+int32_t __mv_net_start(void);
+mv_err_t __mv_net_quit(void);
+int __mv_alive(mv_tid_t id);
+extern int32_t __mv_wm_pointer[2];
+extern int __mv_wm_no_cursor;
+int __mv_wm_titled(const char *t);
+int __mv_wm_title_rect(const char *t, int32_t r[4]);
+static int bad;
+static void say(const char *f, ...)
+{
+	char b[400];
+	va_list ap;
+	va_start(ap, f);
+	vsnprintf(b, sizeof b, f, ap);
+	va_end(ap);
+	__mv_kdebug(b);
+}
+static void check(const char *what, long got, long want)
+{
+	say("%-72s %10ld %10ld  %s\n", what, got, want, got == want ? "ok" : "WRONG");
+	if (got != want) bad++;
+}
+static void quiet(int ms) { mv_sleep_us((uint32_t)ms * 1000); }
+static void point(int x, int y, int buttons)
+{
+	say("EMU MOUSE %d %d %d 0\n", x - (int)__mv_wm_pointer[0], y - (int)__mv_wm_pointer[1], buttons);
+	for (int k = 0; k < 500 && (__mv_wm_pointer[0] != x || __mv_wm_pointer[1] != y); k++) quiet(1);
+	quiet(40);
+}
+#define CW 678
+#define CH 508
+static int wx, wy, ww, wh;
+static int win_once(const char *t, int w, int h)
+{
+	int32_t r[4];
+	if (!__mv_wm_title_rect(t, r) || r[2] != w + 2 || r[3] != h + 26) return 0;
+	wx = r[0]; wy = r[1]; ww = r[2]; wh = r[3];
+	return 1;
+}
+static int win_of(const char *t, int w, int h)
+{
+	for (int k = 0; k < 600; k++) {
+		if (win_once(t, w, h)) {
+			int x = wx, y = wy;
+			quiet(100);
+			if (win_once(t, w, h) && wx == x && wy == y) return 1;
+		}
+		quiet(10);
+	}
+	return 0;
+}
+static mv_tid_t app;
+static void settled(void)
+{
+	uint64_t us = ~0ull;
+	int still = 0;
+	for (int k = 0; k < 100 && still < 3; k++) {
+		quiet(100);
+		struct mv_task_info ti = { .size = sizeof ti };
+		if (mv_task_info(app, &ti)) return;
+		still = ti.cpu_us == us ? still + 1 : 0;
+		us = ti.cpu_us;
+	}
+}
+static void keys(const char *s) { say("EMU KEYS %s\n", s); quiet(150); settled(); }
+static void shot(const char *name, int x, int y, int w, int h)
+{
+	settled();
+	say("DURSHOT %s %d %d %d %d\n", name, x, y, w, h);
+	say("EMU SHOTS 1 %s\n", name);
+	quiet(400);
+}
+static int MX, MY;
+static void at(int x, int y, int b) { point(MX + x, MY + y, b); }
+static void click(int x, int y) { at(x, y, 1); at(x, y, 0); quiet(60); settled(); }
+static void main_win(void)              /* the title names the net opponent: the bot's */
+{
+	for (int k = 0; k < 300; k++) {
+		if (win_once("Дурак", CW, CH) || win_once("Дурак — Петя", CW, CH) || win_once("Дурак — Маша", CW, CH)) break;
+		quiet(20);
+	}
+	MX = wx + 1; MY = wy + 25;
+}
+
+static char dmp[1600];
+static void dump_get(void)
+{
+	for (int k = 0; k < 40; k++) {
+		int32_t fd = mv_open("/disk/durak.dump", MV_O_RDONLY, 0), n = fd < 0 ? 0 : mv_read(fd, dmp + 1, sizeof dmp - 2);
+		if (fd >= 0) mv_close(fd);
+		dmp[0] = ' ';
+		dmp[n > 0 ? n + 1 : 1] = 0;
+		if (strstr(dmp, "score=")) return;
+		quiet(25);
+	}
+}
+static long num2(const char *key, int second)
+{
+	char k[24];
+	snprintf(k, sizeof k, "%s=", key);
+	dump_get();
+	const char *p = dmp;
+	while ((p = strstr(p, k)) && p[-1] != ' ' && p[-1] != '\n') p++;
+	long a = -999, b = -999;
+	if (p) sscanf(p + strlen(k), "%ld,%ld", &a, &b);
+	return second ? b : a;
+}
+static long num(const char *key) { return num2(key, 0); }
+static int list(const char *key, int *out, int max)   /* "hand=3.17.30": the cards */
+{
+	dump_get();
+	char k[16];
+	snprintf(k, sizeof k, "\n%s=", key);
+	const char *p = strstr(dmp, k);
+	int n = 0;
+	if (!p) return 0;
+	p += strlen(k);
+	while (n < max && *p >= '0' && *p <= '9') {
+		out[n++] = atoi(p);
+		while (*p >= '0' && *p <= '9') p++;
+		if (*p == '.') p++;
+	}
+	return n;
+}
+
+/* the hand's places, as durak.c draws them */
+#define HANDY 356
+#define HANDW (CW - 2 * 130)
+#define HANDW2 (CW - 14 - 130)
+static int hand_step(int n) { int st = 44; if (n > 1 && (n - 1) * st > HANDW2 - 72) st = (HANDW2 - 72) / (n - 1); return st; }
+static int hand_x(int i, int n)
+{
+	int st = hand_step(n), wd = (n - 1) * st + 72;
+	return (wd <= HANDW ? CW / 2 - wd / 2 : 14) + i * st;
+}
+static void wait_mine(int net)          /* till it is my turn with something to do, or the end */
+{
+	for (int k = 0; k < (net ? 2400 : 200); k++) {
+		if (num("phase") != 1 || (num("btn") >= 0 && !num("inflight"))) return;
+		quiet(50);
+	}
+}
+static int moves_made;
+static int step(int take_all, int net)  /* one move of mine by the dump: 0 the game is over */
+{
+	wait_mine(net);
+	if (num("phase") != 1) return 0;
+	int h[64], c[64], nh = list("hand", h, 64), nc = list("can", c, 64), o = (int)num("btn");
+	long ap = num("applied"), n0 = num2("n", 0), n1 = num2("n", 1), nt = num("nt");
+	if (o < 0) return 1;
+	if (net) say("STEP btn=%d can=%d hand=%d n=%ld,%ld nt=%ld applied=%ld\n", o, nc, nh, n0, n1, nt, ap);
+	if (nc && !(take_all && o == 5) && o != 7) {      /* a card (5 DU_O_DEFEND, 7 DU_O_ADD: none added) */
+		int i = 0;
+		while (i < nh && h[i] != c[0]) i++;
+		int st = hand_step(nh), wdt = st < 72 ? st : 72;
+		click(hand_x(i, nh) + wdt / 2, HANDY + 60);
+	} else click(CW - 120 + 52, CH - 24 - 46 + 12);  /* the button: Беру / Бито / Бери */
+	moves_made++;
+	for (int k = 0; k < (net ? 600 : 100); k++) {    /* the move taken */
+		if (num("applied") != ap || num2("n", 0) != n0 || num2("n", 1) != n1 || num("nt") != nt || num("phase") != 1) break;
+		quiet(50);
+	}
+	return 1;
+}
+static int e_up(void) { struct mv_net_status s = { .size = sizeof s }; mv_net_status(&s); return (s.modules & 1) && (s.joined & 1); }
+static uint32_t srv_ip, srv_port;
+static char ctl_body[400];
+static const char *ctl(const char *q)    /* fakesrv's control port: the reply's body */
+{
+	static char r[1200];
+	int got = 0;
+	ctl_body[0] = 0;
+	int32_t s = mv_net_socket(MV_NET_TCP);
+	if (s < 0) return ctl_body;
+	if (!mv_net_connect(s, srv_ip, srv_port)) {
+		char b[200];
+		int n = snprintf(b, sizeof b, "GET /ctl?%s HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n", q);
+		mv_write(s, b, (uint32_t)n);
+		int32_t k;
+		while (got < (int)sizeof r - 1 && (k = mv_read(s, r + got, (uint32_t)(sizeof r - 1 - (size_t)got))) > 0) got += k;
+	}
+	mv_close(s);
+	r[got] = 0;
+	const char *p = strstr(r, "\r\n\r\n");
+	if (p) snprintf(ctl_body, sizeof ctl_body, "%s", p + 4);
+	return ctl_body;
+}
+static char cfgtext[1200];
+static void cfg_lines(void)
+{
+	int32_t fd = mv_open("/disk/System/Settings/games.cfg", MV_O_RDONLY, 0), n = 0;
+	check("  games.cfg written", fd >= 0, 1);
+	if (fd >= 0) { n = mv_read(fd, cfgtext, sizeof cfgtext - 1); mv_close(fd); }
+	cfgtext[n > 0 ? n : 0] = 0;
+	static char t[1200];
+	memcpy(t, cfgtext, sizeof t);
+	for (char *p = t, *e; *p; p = e + 1) {
+		if (!(e = strchr(p, '\n'))) break;
+		*e = 0;
+		if (!strncmp(p, "net.token = ", 12)) say("CFG net.token = %s\n", strlen(p) == 44 ? "<token>" : "WRONG");
+		else if (!strncmp(p, "durak.done = ", 13)) say("CFG durak.done = %s\n", strlen(p) == 20 ? "<code>" : "WRONG");
+		else if (!strncmp(p, "durak.vs.", 9) && strstr(p, " = ")) say("CFG durak.vs.<id>%s\n", strstr(p, " = "));   /* the bot's id */
+		else say("CFG %s\n", p);
+	}
+}
+
+int32_t k_init_task(void *arg)
+{
+	(void)arg;
+	char b[200];
+	check("the fs task starts", __mv_fs_start(), 0);
+	unsigned long port = 0;
+	int32_t fd = mv_open("/disk/ports.txt", MV_O_RDONLY, 0);
+	if (fd >= 0) { int32_t n = mv_read(fd, b, sizeof b - 1); mv_close(fd); b[n > 0 ? n : 0] = 0; sscanf(b, "%lu", &port); }
+	check("ports.txt", port != 0, 1);
+	check("the net task starts", __mv_net_start(), 0);
+	__mv_wm_no_cursor = 1;
+	check("the wm task starts", __mv_wm_start(), 0);
+	quiet(40);
+	check("the desktop on", __mv_wm_desktop(1), 0);
+	int up = 0;
+	for (int k = 0; k < 1000 && !(up = e_up()); k++) quiet(20);
+	check("ESP8266 joined (simnet)", up, 1);
+	check("127.0.0.1", mv_net_resolve("127.0.0.1", &srv_ip), 0);
+	srv_port = (uint32_t)port;
+	ctl("clock=1797012084");
+	mv_clock_set(1797012084);
+	snprintf(b, sizeof b, "http://127.0.0.1:%lu/api/malvina/game/", port);
+	mv_setenv("DURAK_SERVER", b);
+	mv_setenv("DURAK_DUMP", "/disk/durak.dump");
+	mv_setenv("DURAK_SEED", "7");
+	mv_setenv("DURAK_FAST", "1");
+	mv_setenv("DURAK_NOW", "1797012084");
+	const char *pre = "# own\nmines.level = 1\nnet.nick = Андрей\n";
+	fd = mv_open("/disk/System/Settings/games.cfg", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	if (fd >= 0) { mv_write(fd, pre, (uint32_t)strlen(pre)); mv_close(fd); }
+
+	const char *av[] = { "Durak.mvx", 0 };
+	struct mv_exec x = { sizeof x, "/disk/Programs/Games/Durak.mvx", av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+	uint64_t t0 = mv_time_us();
+	app = mv_exec(&x);
+	int came = win_of("Дурак", CW, CH);
+	say("cost: Durak.mvx started, its window came: %lu ms\n", (unsigned long)((mv_time_us() - t0) / 1000));
+	check("Durak.mvx starts: «Дурак», 678 x 508", came, 1);
+	if (!came) goto end;
+	MX = wx + 1; MY = wy + 25;
+	settled();
+	check("  playing against the computer, normal, podkidnoy 36", num("phase") * 1000 + num("opp") * 100 + num("level") * 10 + num("rules"), 1010);
+	check("  dealt: 6 and 6, 23 in the stock", num2("n", 0) * 10000 + num2("n", 1) * 100 + num("stock"), 60623);
+	point(wx + ww / 2, wy + wh + 20, 0);
+	shot("d1", wx, wy, ww, wh);
+
+	/* 1) the computer: the first defence, the big hand, the end */
+	int shot2 = 0, shot3 = 0, k = 0;
+	for (; k < 400; k++) {
+		wait_mine(0);
+		if (num("phase") != 1) break;
+		int c[64];
+		if (!shot2 && num("btn") == 5 && list("can", c, 64) > 0) { point(wx + ww / 2, wy + wh + 20, 0); shot("d2", wx, wy, ww, wh); shot2 = 1; }
+		int h[64], nh = list("hand", h, 64);
+		if (shot2 && !shot3 && nh >= 14 && num("btn") >= 0) { point(wx + ww / 2, wy + wh + 20, 0); shot("d3", wx, wy, ww, wh); shot3 = 1; }
+		if (!step(shot2 && !shot3, 0)) break;
+	}
+	check("the first defence and the big hand seen", shot2 * 10 + shot3, 11);
+	check("the game against the computer ended", num("phase"), 2);
+	{
+		long s[6] = { 0 };
+		dump_get();
+		const char *p = strstr(dmp, "score=");
+		if (p) sscanf(p + 6, "%ld,%ld,%ld,%ld,%ld,%ld", &s[0], &s[1], &s[2], &s[3], &s[4], &s[5]);
+		check("  counted once, in the normal level's score", num("counted") * 100 + s[2] * 10 + s[3], 100 + (num("winner") == 0 ? 10 : 1));
+	}
+	say("cost: the computer's longest move %ld ms\n", num("ai_ms"));
+	point(wx + ww / 2, wy + wh + 20, 0);
+	shot("d4", wx, wy, ww, wh);
+
+	/* 2) F2: «Новая игра» */
+	keys("59 59u");
+	check("F2: «Новая игра», 400 x 304", win_of("Новая игра", 400, 304), 1);
+	shot("d5", wx, wy, ww, wh);
+
+	/* 3) over the net: invite; the bot joins; played to the end */
+	point(wx + 1 + 30, wy + 25 + 40 + 32 + 9, 1); point(wx + 1 + 30, wy + 25 + 40 + 32 + 9, 0);
+	point(wx + 1 + 400 - 110 + 48, wy + 25 + 304 - 40 + 12, 1); point(wx + 1 + 400 - 110 + 48, wy + 25 + 304 - 40 + 12, 0);
+	check("«Пригласить по сети»: its code, 420 x 254", win_of("Пригласить по сети", 420, 254), 1);
+	ctl("go=1");
+	int gone = 0;
+	for (int k2 = 0; k2 < 600 && !(gone = !__mv_wm_titled("Пригласить по сети")); k2++) quiet(50);
+	check("  the bot joined: the dialog closed", gone, 1);
+	main_win();
+	for (int k2 = 0; k2 < 1200 && !(num("state") == 2 && num("btn") >= 0); k2++) { if (num("phase") != 1) break; quiet(50); }
+	check("  dealt over the net: playing, 6 cards each", num("phase") * 100 + num("opp") * 10 + num2("n", 0), 116);
+	int shot6 = 0;
+	for (k = 0; k < 600; k++) {
+		wait_mine(1);
+		if (num("phase") != 1) break;
+		if (!shot6 && num("btn") >= 0) { point(wx + ww / 2, wy + wh + 20, 0); shot("d6", wx, wy, ww, wh); shot6 = 1; }
+		if (!step(0, 1)) break;
+	}
+	for (int k2 = 0; k2 < 600 && num2("check", 1 - (int)num("me")) == 0; k2++) quiet(50);
+	check("the net game over, the log read again: the bot's cards checked, honest",
+	      num("phase") * 100 + num2("check", 1 - (int)num("me")) * 10 + num("mismatch") + num("err"), 210);
+	check("  counted once", num("counted"), 1);
+	for (int k2 = 0; k2 < 600 && num("inflight"); k2++) quiet(50);
+	point(wx + ww / 2, wy + wh + 20, 0);
+	shot("d7", wx, wy, ww, wh);
+	keys("224 26 26u 224u");                            /* Ctrl+W */
+	for (int k2 = 0; k2 < 300 && __mv_alive(app); k2++) quiet(10);
+	check("Ctrl+W: the program ended", __mv_alive(app), 0);
+	cfg_lines();
+	check("  the other game's line kept, durak.* and net.* written",
+	      strstr(cfgtext, "mines.level = 1") && strstr(cfgtext, "durak.level = 1") && strstr(cfgtext, "net.token = "), 1);
+	say("moves made: %d\n", moves_made);
+end:
+	say("O21DURAK END %d WRONG\n", bad);
+	__mv_wm_quit(0);
+	__mv_net_quit();
+	__mv_fs_quit();
+	return 0;
+}

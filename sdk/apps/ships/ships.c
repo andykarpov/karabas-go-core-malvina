@@ -897,7 +897,6 @@ static uint32_t sig(void)               /* what the net task changed: redraw whe
 }
 int main(int argc, char **argv)
 {
-	(void)argc; (void)argv;
 	l10n_cat = mv_cat_open("ships");
 	const char *v;
 	uint32_t seed = (uint32_t)mv_time_us();
@@ -931,6 +930,7 @@ int main(int argc, char **argv)
 	gu_r12 = r12; gu_r13 = r13; gu_b24 = b24;
 	gu_fast = fast;
 	new_local();
+	if (argc == 3 && !strcmp(argv[1], "--open")) { redraw(); if (gu_hello()) gu_open(argv[2]); }   /* «Мои партии» of another game */
 	menu_marks();
 	redraw();
 	dump();

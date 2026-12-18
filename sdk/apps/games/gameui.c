@@ -180,8 +180,10 @@ void gu_invite(const char *rules, int deck, const char *prev)
 		gu_g->local();
 		return;
 	}
+	int side = res->r.side, joined = res->r.state == MG_PLAY;
 	free(res);
-	gu_g->begin(0, rules, GU_INVITE);
+	if (joined) { gu_g->begin(side, rules, GU_JOIN); return; }     /* a rematch the opponent had made: joined */
+	gu_g->begin(side, rules, GU_INVITE);
 	char code[8];
 	struct mn_status NS;
 	mn_status(&NS);
@@ -312,7 +314,7 @@ void gu_join(const char *given)
 	free(res);
 	gu_g->begin(side, peek_rules, GU_JOIN);
 }
-static void open_code(const char *c)    /* «Мои партии»: a game of this player opened again (the server knows the seat) */
+void gu_open(const char *c)             /* «Мои партии»: a game of this player opened again (the server knows the seat) */
 {
 	struct mn_result *res = malloc(sizeof *res);
 	gu_g->quit();
@@ -364,7 +366,7 @@ void gu_my_games(void)
 	int32_t drop = gu_add(du, MV_UI_BUTTON, 0, 176, DH - 46, 140, 0, T(708, "Remove from list"), 0, 0);
 	int32_t openb = gu_add(du, MV_UI_BUTTON, MV_UI_DEFAULT, DW - 116, DH - 46, 100, 0, T(709, "Open"), 0, 0);
 	int n = 0, act = 0;
-	char pick[8] = "";
+	char pick[8] = "", pick_game[16] = "";
 	for (int again = 1; again; ) {
 		again = 0;
 		int ok = res && gu_call(MN_LIST, 0, 0, 0, res);
@@ -424,9 +426,10 @@ void gu_my_games(void)
 			if (a.what == MV_UI_PRESS && a.id == joinb) { act = 2; break; }
 			if (sel < 0 || sel >= n) continue;
 			if ((a.what == MV_UI_PRESS && a.id == openb) || (a.what == MV_UI_ENTER && a.id == tab)) {
-				if (strcmp(res->items[sel].game, gu_g->id)) continue;  /* another game's: opened by its program */
 				snprintf(pick, sizeof pick, "%s", res->items[sel].code);
-				act = 1;
+				snprintf(pick_game, sizeof pick_game, "%s", res->items[sel].game);
+				act = strcmp(pick_game, gu_g->id) ? 3 : 1;  /* another game's: opened by its program */
+				if (act == 3 && strcmp(pick_game, "ships") && strcmp(pick_game, "durak")) { act = 0; continue; }
 				break;
 			}
 			struct mn_status NS;
@@ -446,7 +449,14 @@ void gu_my_games(void)
 	free(res);
 	mv_ui_free(du);
 	mv_win_close(d);
-	if (act == 1) open_code(pick);
+	if (act == 1) gu_open(pick);
+	if (act == 3) {                     /* another game's: its program, the code given (--open) */
+		char path[64];
+		snprintf(path, sizeof path, "/disk/Programs/Games/%s.mvx", !strcmp(pick_game, "ships") ? "Ships" : "Durak");
+		const char *av[4] = { path, "--open", pick, 0 };
+		struct mv_exec x = { sizeof x, path, av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+		if (mv_exec(&x) <= 0) mv_ui_alert(gu_ui, T(700, "My games"), T(741, "The game's program did not start"), gu_okb, 1);
+	}
 	if (act == 2) gu_join(0);
 }
 
