@@ -23,7 +23,7 @@
 | шрифты ОС Malvina Sans и Mono | `sdk/fonts` | отрисованные глифы Liberation Sans и Mono 2.1.5; имя «Liberation» в OFL зарезервировано, поэтому своё | SIL OFL 1.1 |
 | шрифты ПЗУ и `libmv` | `src/sw/fonts` | DejaVu Sans 13 px (отрисованные глифы) | лицензия Bitstream Vera |
 | фигуры «Шахмат» | `sdk/apps/chess/pieces` | наборы lichess: merida (A. H. Marroquin), mpchess (M. Chupin), papercut (N. Anzarov); в программе — уменьшенные | GPL 2+, GPL 3+, CC BY 4.0 |
-| фигуры «Шашек» | `sdk/apps/checkers/pieces` | три набора lidraughts: fabirovsky, flat, wide_crown; в программе — уменьшенные | AGPL 3.0 |
+| фигуры «Шашек» и «Уголков» | `sdk/apps/checkers/pieces` | три набора lidraughts: fabirovsky, flat, wide_crown; в программе — уменьшенные | AGPL 3.0 |
 | корневые сертификаты | `sdk/os/tls/certs` | набор Mozilla (через curl) и промежуточные Let's Encrypt | MPL 2.0 |
 
 Ни одна из этих лицензий не распространяется на программы, собранные SDK. При раздаче программ и образов нужно

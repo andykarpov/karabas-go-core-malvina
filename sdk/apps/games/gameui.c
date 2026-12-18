@@ -345,7 +345,7 @@ static void when_text(char *t, int size, int64_t last)
 }
 static const char *game_prog(const char *g)     /* its program in /disk/Programs/Games, 0: not here */
 {
-	return !strcmp(g, "ships") ? "Ships" : !strcmp(g, "durak") ? "Durak" : !strcmp(g, "chess") ? "Chess" : !strcmp(g, "checkers") ? "Checkers" : 0;
+	return !strcmp(g, "ships") ? "Ships" : !strcmp(g, "durak") ? "Durak" : !strcmp(g, "chess") ? "Chess" : !strcmp(g, "checkers") ? "Checkers" : !strcmp(g, "corners") ? "Corners" : 0;
 }
 static const char *game_name(const char *g)
 {
@@ -353,6 +353,7 @@ static const char *game_name(const char *g)
 	if (!strcmp(g, "durak")) return T(724, "Durak");
 	if (!strcmp(g, "chess")) return T(742, "Chess");
 	if (!strcmp(g, "checkers")) return T(743, "Checkers");
+	if (!strcmp(g, "corners")) return T(744, "Corners");
 	return g;
 }
 void gu_my_games(void)
