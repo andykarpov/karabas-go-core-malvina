@@ -1,8 +1,10 @@
 #!/bin/bash
 # О21.2 o21ships: «Морской бой». 1) shipcore.c on the PC (shiphost.c, ASan): SHA-256, the fleets, the computer's
 # levels, a net game as two machines see its log, a lie, the opponent's bad moves, a replay, fuzz; then broken copies
-# of shipcore.c (each must fail).
-#   run.sh <build dir>
+# of shipcore.c (each must fail). 2) Ships.mvx in the emulator (shipmain.c) with the net task against fakesrv.py and
+# shipbot (the other player of the net game, on the PC): frames and games.cfg against ref/ (shipcheck.py;
+# O21SHIPS_UPDATE=1 O21SHIPS_NO_MUTANTS=1 make o21ships: the references written, after a look), then broken ships.c.
+#   run.sh <build dir> [<O4> <emulator> <kernel test .mvx> <Ships.mvx> <ships rebuild>]
 set -e
 . "$(dirname "$0")/../mutgate.sh"
 mkdir -p "$1"; B=$(cd "$1" && pwd)
@@ -19,6 +21,47 @@ host() {   # $1 = shipcore.c: 0 the checks pass, 1 not, 2 not built
 host "$CORE" || { cat "$T/cc.txt"; grep FAIL "$T/host.txt" | head -20; tail -3 "$T/host.txt"; echo "o21ships: the core FAILED"; exit 1; }
 grep '^shots' "$T/host.txt" | sed 's/^/o21ships: /'
 tail -1 "$T/host.txt"
+
+O4=$2; EMU=$3; TEST=$4; APP=$5; REBUILD=$6
+UPDATE=${O21SHIPS_UPDATE:+--update}
+APPD=$SDK/apps/ships
+GAMES=$SDK/apps/games
+export MTOOLS_SKIP_CHECK=1
+SRV= BOT=
+stop() { for p in $BOT $SRV; do kill "$p" 2>/dev/null && wait "$p" 2>/dev/null; done; SRV= BOT=; true; }
+trap 'stop; rm -r -- "${T:?}"' EXIT
+passes() {   # $1 = Ships.mvx
+	stop
+	rm -f -- "$T"/*_000.png "$T/port" "$O4/ships_check.txt"
+	FAKESRV_SEED=21 python3 -I "$SDK/tests/o21games/fakesrv.py" "$T/srv.log" > "$T/port" & SRV=$!
+	for _ in $(seq 100); do [ -s "$T/port" ] && break; sleep 0.05; done
+	local port; port=$(head -1 "$T/port")
+	timeout "${O4_TIMEOUT:-300}" "$T/shipbot" "http://127.0.0.1:$port/api/malvina/game/" join 5 go > "$O4/ships_bot.txt" 2>&1 & BOT=$!
+	echo "$port" > "$T/ports.txt"
+	cp "$T/base.img" "$T/disk.img"
+	mcopy -o -i "$T/disk.img" "$T/ports.txt" ::
+	mcopy -o -i "$T/disk.img" "$1" ::Programs/Ships.mvx
+	(cd "$T" && timeout "${O4_TIMEOUT:-300}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 40000 --quiet --debug-fifo 8 \
+		--esp-net simnet --esp-log "$O4/ships_esp.log" > "$O4/ships_out.txt" 2>&1) || true
+	local o=$O4/ships_out.txt
+	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|CRASH\|  WRONG$' "$o" && [ "$(grep -c '^O21SHIPS END' "$o")" = 1 ] \
+		&& grep -qx 'O21SHIPS END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
+		&& python3 "$HERE/shipcheck.py" "$o" "$T" "$HERE/ref" $UPDATE > "$O4/ships_check.txt" 2>&1
+}
+if [ -n "$EMU" ]; then
+	gcc -std=c99 -D_DEFAULT_SOURCE -O1 -Wall -Wextra -Werror -iquote "$APPD" -iquote "$GAMES" -o "$T/shipbot" "$HERE/shipbot.c" \
+		"$CORE" "$GAMES/mgnet.c" "$GAMES/mgsess.c" "$GAMES/mg1.c" "$GAMES/mghttp.c" -pthread
+	cp "$O4/font.img" "$T/base.img"
+	mmd -i "$T/base.img" ::Programs ::System/Settings 2>/dev/null || true
+	"$SDK/tests/l10n/add_ru.sh" "$T/base.img"
+	s=$SECONDS
+	passes "$APP" || { grep -v ' ok$' "$O4/ships_out.txt" | grep -v '^EMU \|^SHIPSHOT\|^CFG' | tail -30; tail -5 "$O4/ships_bot.txt"; cat "$O4/ships_check.txt" 2>/dev/null || true
+		rm -rf -- "${O4:?}/ships_fail"; mkdir -p "$O4/ships_fail"; cp "$T"/*.png "$O4/ships_fail/" 2>/dev/null || true; echo "o21ships: FAILED (frames: $O4/ships_fail)"; exit 1; }
+	echo "o21ships: $(grep -c ' ok$' "$O4/ships_out.txt") checks ok in the emulator ($((SECONDS - s)) s); $(tail -1 "$O4/ships_bot.txt")"
+	for k in 1 2 3 4 5 6 7 8; do cp "$T/s${k}_000.png" "$O4/ships_s$k.png"; done
+	echo "o21ships: frames to look at: $O4/ships_s1.png .. s8.png"
+	sed 's/^shipcheck/o21ships/' "$O4/ships_check.txt"
+fi
 
 [ -n "$O21SHIPS_NO_MUTANTS" ] && exit 0
 n=0

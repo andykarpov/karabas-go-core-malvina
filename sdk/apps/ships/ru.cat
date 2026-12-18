@@ -1,0 +1,309 @@
+# Malvina OS: ships texts in "ru" (tools/catcheck.py --update; over each line its English)
+# Battleship
+0 Морской бой
+# Game
+30 Игра
+# New…
+31 Новая…
+# My games…
+32 Мои партии…
+# Join by code…
+33 Войти по коду…
+# Give up
+34 Сдаться
+# Sound
+35 Звук
+# Close
+36 Закрыть
+# Help
+37 Справка
+# Player 1
+80 Игрок 1
+# Player 2
+81 Игрок 2
+# You
+82 Вы
+# Computer
+83 Компьютер
+# against
+84 против
+# no connection
+85 нет связи
+# Placing
+86 Расстановка
+# Game over
+87 Партия окончена
+# Waiting
+88 Ждём
+# Starting
+89 Начало
+# Turn: %s
+90 Ход: %s
+# Your turn
+91 Ваш ход
+# Their turn
+92 Ход соперника
+# four-decker
+93 четырёхпалубный
+# three-decker
+94 трёхпалубный
+# two-decker
+95 двухпалубный
+# one-decker
+96 однопалубный
+# against: the computer
+100 против: компьютер
+# at this computer
+101 за этим компьютером
+# over the net
+102 по сети
+# Place the ships: drag them, Space turns · %s
+103 Расставьте корабли: тяните мышью, пробел — повернуть · %s
+# Move %d · at this computer
+104 Ход %d · за этим компьютером
+# Nobody won
+105 Никто не выиграл
+# Player 2 won
+106 Выиграл игрок 2
+# Player 1 won
+107 Выиграл игрок 1
+# You won!
+108 Вы выиграли!
+# You lost
+109 Вы проиграли
+# %s won · F2: a new game
+110 Выиграл(а) %s · F2 — новая игра
+# the opponent gave up
+111 соперник сдался
+# you gave up
+112 вы сдались
+# no move for 7 days
+113 нет хода 7 дней
+# the opponent's fleet checked: honest
+114 флот соперника проверен: честно
+# the opponent's answers do not match the fleet!
+115 ответы соперника не сходятся с его флотом!
+# the opponent's fleet not opened yet
+116 флот соперника ещё не открыт
+# F2: a new game
+117 F2 — новая игра
+# Waiting for the opponent · game %s
+118 Ждём соперника · партия %s
+# The opponent sent a wrong move: the game cannot go on (Game: Give up)
+119 Соперник прислал неверный ход: партию не продолжить (Игра → Сдаться)
+# Move %d
+120 Ход %d
+# «Miss»
+121 «Мимо»
+# «Hit!»
+122 «Ранен!»
+# «Sunk!»
+123 «Убит!»
+# game %s
+124 партия %s
+# easy
+125 лёгкий
+# normal
+126 обычный
+# strong
+127 сильный
+# against: the computer (%s)
+128 против: компьютер (%s)
+# Ships
+130 Корабли
+# all
+131 все
+# placed
+132 стоит
+# The ships may touch by the corners.
+133 Корабли могут касаться углами.
+# The ships do not touch, even by the corners.
+134 Корабли не касаются даже углами.
+# Your sea
+135 Ваше поле
+# The opponent's sea
+136 Поле соперника
+# Left to the opponent
+137 Осталось у соперника
+# Your ships
+138 Ваши корабли
+# %s places the ships
+140 %s расставляет корабли
+# %s's turn
+141 Ходит %s
+# %s, look away: %s's sea opens now.
+142 %s, отвернитесь — сейчас ходит %s.
+# or Space
+143 или пробел
+# %s, look away: %s places the ships.
+144 %s, отвернитесь: корабли расставляет %s.
+# No such game
+150 Нет такой партии
+# The game has two players already
+151 В партии уже два игрока
+# Too many games wait for you (5 at most)
+152 Вас ждут слишком много партий (не больше 5)
+# The server is busy: try again in a minute
+153 Сервер занят: попробуйте через минуту
+# No answer from karabas.uk
+154 Нет ответа от karabas.uk
+# New game
+160 Новая игра
+# Opponent
+161 Соперник
+# Computer
+162 Компьютер
+# A person at this computer
+163 Человек за этим компьютером
+# Over the net: invite by a code
+164 По сети — пригласить по коду
+# Over the net: join by a friend's code
+165 По сети — войти по коду друга
+# level
+166 уровень
+# Easy
+167 Лёгкий
+# Normal
+168 Обычный
+# Strong
+169 Сильный
+# Your name online:
+170 Ваше имя в сети:
+# a name
+171 имя
+# Rules
+172 Правила
+# Classic: 10 × 10, the ships do not touch
+173 Классика: корабли не касаются
+# The ships may touch by the corners
+174 Касаться углами можно
+# A hit shoots again
+175 Попал — ходишь ещё раз
+# Cancel
+176 Отмена
+# Play
+177 Играть
+# Invite over the net
+180 Пригласить по сети
+# Copy
+181 Копировать
+# Cancel game
+182 Отменить
+# Wait
+183 Ждать
+# The game is made on karabas.uk. Its code:
+184 Партия создана на karabas.uk. Код партии:
+# Give the code to the opponent: they choose
+185 Передайте код сопернику: он выбирает
+# «Game → Join by code» on their Malvina.
+186 «Игра → Войти по коду» на своей Malvina.
+# The game waits for them 7 days; a move a day is fine.
+187 Партия ждёт его 7 дней; ходы — хоть раз в день.
+# Waiting for the opponent…
+188 Ждём соперника…
+# This code is a game of another kind
+190 Этот код — партия другой игры
+# Battleship, %s%s · invited by %s
+191 Морской бой, %s%s · пригласил(а) %s
+# corners
+192 касание углами
+# classic
+193 классика
+# , a hit shoots again
+194 , попал — ходишь ещё раз
+# (checked on karabas.uk as typed)
+195 (проверено на karabas.uk при вводе)
+# Join by code
+196 Войти по коду
+# The game's code from a friend:
+197 Код партии от друга:
+# Join
+198 Войти
+# My games
+200 Мои партии
+# Refresh
+201 Обновить
+# Game
+202 Игра
+# Opponent
+203 Соперник
+# State
+204 Состояние
+# Last move
+205 Последний ход
+# Code
+206 Код
+# Join by code…
+207 Войти по коду…
+# Remove from list
+208 Убрать из списка
+# Open
+209 Открыть
+# Jan
+210 янв
+# Feb
+211 фев
+# Mar
+212 мар
+# Apr
+213 апр
+# May
+214 мая
+# Jun
+215 июн
+# Jul
+216 июл
+# Aug
+217 авг
+# Sep
+218 сен
+# Oct
+219 окт
+# Nov
+220 ноя
+# Dec
+221 дек
+# today %d:%02d
+222 сегодня %d:%02d
+# yesterday %d:%02d
+223 вчера %d:%02d
+# Durak
+224 Дурак
+# Waiting for the opponent
+225 Ждём соперника
+# A draw
+226 Ничья
+# You won
+227 Вы выиграли
+# You lost
+228 Вы проиграли
+# Your turn
+229 Ваш ход
+# Their turn
+230 Ход соперника
+# The net games of all the games · karabas.uk · updated %s
+231 Сетевые партии всех игр · karabas.uk · обновлено %s
+# No game waits for your move
+232 Ход вас не ждёт
+# A game without moves for 30 days is removed from the server.
+233 Партия без ходов 30 дней удаляется с сервера.
+# A move waits for you in %d game
+234 Ход ждёт вас в %d партии
+# A move waits for you in %d games
+235 Ход ждёт вас в %d партиях
+# A move waits for you in %d games
+236 Ход ждёт вас в %d партиях
+# About
+240 О программе
+# With the computer, here or over the net
+241 С компьютером, вдвоём здесь или по сети
+# Random
+250 Случайно
+# Clear
+251 Очистить
+# Ready
+252 Готово
+# Show the sea
+253 Показать поле
+# ABCDEFGHIJ
+260 АБВГДЕЖЗИК

@@ -6,10 +6,13 @@ internal/games/testdata/mg1, checked by sync.sh when that repo is beside this on
   fakesrv.py LOG [PORT]         serve (prints its port); every request's path + query goes to LOG, one JSON line each;
                                 GET /ctl?drop=N: the next N game replies are lost (the request is done, the client
                                 gets no reply); /ctl?limit=N: the next N get "MG1 limit" (not done);
-                                /ctl?clock=T sets the clock (0: real)"""
+                                /ctl?clock=T sets the clock (0: real); /ctl?waiting=GAME: the
+                                codes of the waiting games of GAME, a line each; /ctl?go=V sets a
+                                flag, /ctl?flag=go reads it; FAKESRV_SEED: the codes by it"""
 import hashlib
 import json
 import os
+import random
 import re
 import secrets
 import sys
@@ -62,6 +65,8 @@ class Service:
     def __init__(self, dir_=None, now=None):
         self.dir, self.now = dir_, now or (lambda: int(time.time()))
         self.games, self.players = {}, {}
+        seed = os.environ.get('FAKESRV_SEED')         # the tests' frames: the same codes every run
+        self.rnd = random.Random(int(seed)) if seed else secrets.SystemRandom()
         if dir_:
             os.makedirs(dir_, exist_ok=True)
             p = os.path.join(dir_, 'players.json')
@@ -214,7 +219,7 @@ class Service:
             if prev.get('next') and prev['next'] in self.games:
                 return self.join(tok, p, self.games[prev['next']])
         while True:
-            code = ''.join(secrets.choice(ABC) for _ in range(CODE_LEN))
+            code = ''.join(self.rnd.choice(ABC) for _ in range(CODE_LEN))
             if code not in self.games:
                 break
         now = self.now()
@@ -416,6 +421,7 @@ def serve(log, port):
     lock = threading.Lock()
     drop = [0]
     limit = [0]
+    flags = {}
 
     class H(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.0'
@@ -438,6 +444,12 @@ def serve(log, port):
                     if 'clock' in q:
                         clock[0] = int(q['clock'])
                     body = 'ok\n'
+                    if 'go' in q:            # a flag for a test's other player (shipbot waits for it)
+                        flags['go'] = q['go']
+                    if 'flag' in q:
+                        body = flags.get(q['flag'], '0') + '\n'
+                    if 'waiting' in q:       # the codes of the games of that kind waiting for a second player
+                        body = ''.join(c + '\n' for c, g in s.games.items() if g['state'] == 'wait' and g['game'] == q['waiting'])
                 elif u.path.startswith('/api/malvina/game/') and limit[0] > 0:
                     limit[0] -= 1
                     body = '\n'.join(s.limited()) + '\n'
