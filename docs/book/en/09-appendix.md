@@ -22,6 +22,7 @@ The rest was written for Malvina or taken from other Karabas Go cores (the share
 | the JPEG decoder | `sdk/third_party/tjpgd-R0.03` | TJpgDec R0.03, ChaN | free use keeping the notice |
 | the OS fonts Malvina Sans and Mono | `sdk/fonts` | rendered glyphs of Liberation Sans and Mono 2.1.5; the name "Liberation" is reserved in the OFL, hence their own | SIL OFL 1.1 |
 | the ROM and `libmv` fonts | `src/sw/fonts` | DejaVu Sans 13 px (rendered glyphs) | the Bitstream Vera licence |
+| the pieces of Chess | `sdk/apps/chess/pieces` | lichess sets: merida (A. H. Marroquin), mpchess (M. Chupin), papercut (N. Anzarov); scaled in the program | GPL 2+, GPL 3+, CC BY 4.0 |
 | root certificates | `sdk/os/tls/certs` | Mozilla's set (through curl) and Let's Encrypt intermediates | MPL 2.0 |
 
 None of these licences extends to the programs built with the SDK. When programs and images are given away, the

@@ -181,8 +181,10 @@ void gu_invite(const char *rules, int deck, const char *prev)
 		return;
 	}
 	int side = res->r.side, joined = res->r.state == MG_PLAY;
+	char theirs[44];                    /* a rematch the opponent had made: joined, by its rules (the chess colours) */
+	snprintf(theirs, sizeof theirs, "%s", gu_g->rules_ok(res->r.rules) ? res->r.rules : rules);
 	free(res);
-	if (joined) { gu_g->begin(side, rules, GU_JOIN); return; }     /* a rematch the opponent had made: joined */
+	if (joined) { gu_g->begin(side, theirs, GU_JOIN); return; }
 	gu_g->begin(side, rules, GU_INVITE);
 	char code[8];
 	struct mn_status NS;
@@ -341,10 +343,15 @@ static void when_text(char *t, int size, int64_t last)
 	else if (gc_day(n - 86400) == d) snprintf(t, (size_t)size, T(723, "yesterday %d:%02d"), hm / 60, hm % 60);
 	else snprintf(t, (size_t)size, "%d %s %d:%02d", (int)(d % 100), TT(mon[(d / 100 % 100 + 11) % 12]), hm / 60, hm % 60);
 }
+static const char *game_prog(const char *g)     /* its program in /disk/Programs/Games, 0: not here */
+{
+	return !strcmp(g, "ships") ? "Ships" : !strcmp(g, "durak") ? "Durak" : !strcmp(g, "chess") ? "Chess" : 0;
+}
 static const char *game_name(const char *g)
 {
 	if (!strcmp(g, "ships")) return T(740, "Battleship");
 	if (!strcmp(g, "durak")) return T(724, "Durak");
+	if (!strcmp(g, "chess")) return T(742, "Chess");
 	return g;
 }
 void gu_my_games(void)
@@ -429,7 +436,7 @@ void gu_my_games(void)
 				snprintf(pick, sizeof pick, "%s", res->items[sel].code);
 				snprintf(pick_game, sizeof pick_game, "%s", res->items[sel].game);
 				act = strcmp(pick_game, gu_g->id) ? 3 : 1;  /* another game's: opened by its program */
-				if (act == 3 && strcmp(pick_game, "ships") && strcmp(pick_game, "durak")) { act = 0; continue; }
+				if (act == 3 && !game_prog(pick_game)) { act = 0; continue; }
 				break;
 			}
 			struct mn_status NS;
@@ -452,7 +459,7 @@ void gu_my_games(void)
 	if (act == 1) gu_open(pick);
 	if (act == 3) {                     /* another game's: its program, the code given (--open) */
 		char path[64];
-		snprintf(path, sizeof path, "/disk/Programs/Games/%s.mvx", !strcmp(pick_game, "ships") ? "Ships" : "Durak");
+		snprintf(path, sizeof path, "/disk/Programs/Games/%s.mvx", game_prog(pick_game));
 		const char *av[4] = { path, "--open", pick, 0 };
 		struct mv_exec x = { sizeof x, path, av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 		if (mv_exec(&x) <= 0) mv_ui_alert(gu_ui, T(700, "My games"), T(741, "The game's program did not start"), gu_okb, 1);

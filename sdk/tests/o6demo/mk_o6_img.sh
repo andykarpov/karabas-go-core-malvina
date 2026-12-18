@@ -23,6 +23,7 @@
 # Б1.9: the games in /Programs/Games (the sign's submenu «Игры»); the Dock + Блокнот, Монитор.
 # О21.2: + /Programs/Games/Ships.mvx «Морской бой» (with the computer, here, over the net through karabas.uk).
 # О21.3: + /Programs/Games/Durak.mvx «Дурак» (with the computer, over the net; the cards of Косынка's cards.deck).
+# О21.4: + /Programs/Games/Chess.mvx «Шахматы» (with the computer, here, over the net) + /System/Games/chess.set.
 # Н1.3: /System/Certs/roots.ta (the roots of lib tls; tls.lib is in o6demo's pack).
 # Н1.6: /Programs/IRC.mvx «Чат IRC».
 # Н3.4: /Programs/Audius.mvx «Audius» (music by ZiFi32; not pinned).
@@ -65,6 +66,8 @@ mcopy -i "$img" "$B/sdk/o4/durak.mvx" ::Programs/Games/Durak.mvx             # �
 mcopy -i "$img" "$B/sdk/o4/cards.mvx" ::Programs/Games/Solitaire.mvx         # Б1.8 «Косынка»
 mmd -i "$img" ::System/Games 2>/dev/null || true
 mcopy -i "$img" "$B/sdk/o4/cards.deck" ::System/Games/cards.deck
+mcopy -i "$img" "$B/sdk/o4/chess.mvx" ::Programs/Games/Chess.mvx             # О21.4 «Шахматы»
+mcopy -i "$img" "$B/sdk/o4/chess.set" ::System/Games/chess.set
 mcopy -i "$img" "$B/sdk/o4/fifteen.mvx" ::Programs/Games/Fifteen.mvx           # Б1.8 «Пятнашки»
 mcopy -i "$img" "$B/sdk/o4/notepad.mvx" ::Programs/Notepad.mvx     # Б1.2 «Блокнот»
 mmd -i "$img" ::Documents 2>/dev/null || true

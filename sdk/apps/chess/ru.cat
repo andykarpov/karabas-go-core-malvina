@@ -1,0 +1,369 @@
+# Malvina OS: chess texts in "ru" (tools/catcheck.py --update; over each line its English)
+# Chess
+0 Шахматы
+# N
+1 К
+# B
+2 С
+# R
+3 Л
+# Q
+4 Ф
+# K
+5 Кр
+# x
+6 :
+# #
+7 ×
+# Not an honest game
+8 Нечестная партия
+# The game is not counted
+9 Партия не засчитана
+# White
+10 Белые
+# Black
+11 Чёрные
+# You
+12 Вы
+# The opponent
+13 Соперник
+# Computer
+14 Компьютер
+# against
+15 против
+# no connection
+16 нет связи
+# Game over
+17 Партия окончена
+# Game broken
+18 Партия сломана
+# Game stopped
+19 Партия остановлена
+# Waiting
+20 Ожидание
+# White to move
+21 Ходят белые
+# Black to move
+22 Ходят чёрные
+# Your turn
+23 Ваш ход
+# Their turn
+24 Ход соперника
+# Thinking…
+25 Думает…
+# Checkmate
+30 Мат
+# Stalemate
+31 Пат
+# The position three times
+32 Троекратное повторение
+# 50 moves without a capture
+33 50 ходов без взятия
+# Too few pieces for a mate
+34 Мало фигур для мата
+# The game is too long
+35 Слишком длинная партия
+# No move for 7 days
+36 Нет хода 7 дней
+# By agreement
+37 По согласию
+# Black gave up
+38 Чёрные сдались
+# White gave up
+39 Белые сдались
+# The opponent gave up
+40 Соперник сдался
+# You gave up
+41 Вы сдались
+# You won!
+42 Вы выиграли!
+# You lost
+43 Вы проиграли
+# A draw
+44 Ничья
+# White won
+45 Белые выиграли
+# Black won
+46 Чёрные выиграли
+# Score with the opponent: %d : %d
+47 Счёт с соперником: %d : %d
+# Against the computer: %d : %d
+48 С компьютером: %d : %d
+# Offers a rematch
+49 Предлагает реванш
+# White offers a draw
+50 Белые предлагают ничью
+# Black offers a draw
+51 Чёрные предлагают ничью
+# %s offers a draw
+52 %s предлагает ничью
+# A draw is offered
+53 Предлагают ничью
+# Take back
+54 Ход назад
+# Draw?
+55 Ничья?
+# Rematch
+56 Реванш
+# Again
+57 Ещё раз
+# No such game
+650 Нет такой партии
+# The game has two players already
+651 В партии уже два игрока
+# Too many games wait for you (5 at most)
+652 Вас ждут слишком много партий (не больше 5)
+# The server is busy: try again in a minute
+653 Сервер занят: попробуйте через минуту
+# No answer from karabas.uk
+654 Нет ответа от karabas.uk
+# Cancel
+676 Отмена
+# Invite over the net
+680 Пригласить по сети
+# Copy
+681 Копировать
+# Cancel game
+682 Отменить
+# Wait
+683 Ждать
+# The game is made on karabas.uk. Its code:
+684 Партия создана на karabas.uk. Код партии:
+# Give the code to the opponent: they choose
+685 Передайте код сопернику: он выбирает
+# «Game → Join by code» on their Malvina.
+686 «Игра → Войти по коду» на своей Malvina.
+# The game waits for them 7 days; a move a day is fine.
+687 Партия ждёт его 7 дней; ходы — хоть раз в день.
+# Waiting for the opponent…
+688 Ждём соперника…
+# This code is a game of another kind
+690 Этот код — партия другой игры
+# (checked on karabas.uk as typed)
+695 (проверено на karabas.uk при вводе)
+# Join by code
+696 Войти по коду
+# The game's code from a friend:
+697 Код партии от друга:
+# Join
+698 Войти
+# My games
+58 Мои партии
+# New…
+59 Новая…
+# easy
+60 лёгкий
+# normal
+61 обычный
+# strong
+62 сильный
+# white
+63 белые
+# black
+64 чёрные
+# The opponent sent a wrong move: the game cannot go on (Game: Give up)
+65 Соперник прислал неверный ход: играть дальше нельзя (Игра: Сдаться)
+# The server's end of the game does not follow from the moves: not counted
+66 Конец партии на сервере не следует из ходов: партия не засчитана
+# The server refused the move (%s): the game cannot go on (Game: Give up)
+67 Сервер не принял ход (%s): играть дальше нельзя (Игра: Сдаться)
+# A pawn arrived: choose the piece (Esc: take the move back)
+68 Пешка дошла: выберите фигуру (Esc — отменить ход)
+# The draw offer goes with your move
+69 Предложение ничьей уйдёт вместе с вашим ходом
+# The computer does not agree to a draw
+70 Компьютер не согласен на ничью
+# Game %s · %s
+71 Партия %s · %s
+# Two players at this computer
+72 Вдвоём за этим компьютером
+# Against: computer (%s)
+73 Против: компьютер (%s)
+# \s· waiting for the opponent
+74 \s· ждём соперника
+# \s· move %ld · %s
+75 \s· ход %ld · %s
+# Chess, you play white · invited by %s
+76 Шахматы, вы играете белыми · приглашает %s
+# Chess, you play black · invited by %s
+77 Шахматы, вы играете чёрными · приглашает %s
+# Game
+80 Игра
+# New…
+81 Новая…
+# Invite over the net…
+82 Пригласить по сети…
+# Join by code…
+83 Войти по коду…
+# My games…
+84 Мои партии…
+# Records…
+85 Рекорды…
+# Offer a draw
+86 Предложить ничью
+# Turn the board
+87 Перевернуть доску
+# Show the moves
+88 Показывать ходы
+# Sound
+89 Звук
+# Give up
+90 Сдаться
+# Pieces: Merida
+91 Фигуры: Мерида
+# Pieces: Outline
+92 Фигуры: Контурные
+# Pieces: Paper
+93 Фигуры: Бумажные
+# Copy the moves
+94 Копировать ходы
+# Close
+95 Закрыть
+# Help
+96 Справка
+# Accept
+97 Принять
+# No
+98 Нет
+# New game
+100 Новая игра
+# Opponent
+101 Соперник
+# Computer
+102 Компьютер
+# A person at this computer
+103 Человек за этим компьютером
+# Over the net: invite by a code
+104 По сети — пригласить по коду
+# Over the net: join by a friend's code
+105 По сети — войти по коду друга
+# level
+106 уровень
+# Easy
+107 Лёгкий
+# Normal
+108 Обычный
+# Strong
+109 Сильный
+# Your name online:
+110 Ваше имя в сети:
+# a name
+111 имя
+# I play
+112 Я играю
+# White
+113 Белыми
+# Black
+114 Чёрными
+# By chance
+115 Случайно
+# Cancel
+116 Отмена
+# Play
+117 Играть
+# About
+120 О программе
+# With the computer, together or over the net
+121 С компьютером, вдвоём или по сети
+# The pieces: Merida (A. H. Marroquin),
+122 Фигуры: Merida (A. H. Marroquin),
+# Records
+130 Рекорды
+# Reset…
+131 Сбросить…
+# Close
+132 Закрыть
+# Against the computer
+133 Против компьютера
+# won %d · lost %d · drawn %d
+134 побед %d · поражений %d · ничьих %d
+# Over the net
+135 По сети
+# No net games yet
+136 Сетевых партий ещё не было
+# Reset the records
+139 Сброс рекордов
+# Reset
+140 Сбросить
+# Clear the score with the computer and the opponents?
+141 Очистить счёт с компьютером и соперниками?
+# My games
+700 Мои партии
+# Refresh
+701 Обновить
+# Game
+702 Игра
+# Opponent
+703 Соперник
+# State
+704 Состояние
+# Last move
+705 Последний ход
+# Code
+706 Код
+# Join by code…
+707 Войти по коду…
+# Remove from list
+708 Убрать из списка
+# Open
+709 Открыть
+# Jan
+710 янв
+# Feb
+711 фев
+# Mar
+712 мар
+# Apr
+713 апр
+# May
+714 мая
+# Jun
+715 июн
+# Jul
+716 июл
+# Aug
+717 авг
+# Sep
+718 сен
+# Oct
+719 окт
+# Nov
+720 ноя
+# Dec
+721 дек
+# today %d:%02d
+722 сегодня %d:%02d
+# yesterday %d:%02d
+723 вчера %d:%02d
+# Durak
+724 Дурак
+# Waiting for the opponent
+725 Ждём соперника
+# A draw
+726 Ничья
+# You won
+727 Вы выиграли
+# You lost
+728 Вы проиграли
+# Your turn
+729 Ваш ход
+# Their turn
+730 Ход соперника
+# The net games of all the games · karabas.uk · updated %s
+731 Сетевые партии всех игр · karabas.uk · обновлено %s
+# No game waits for your move
+732 Ход вас не ждёт
+# A game without moves for 30 days is removed from the server.
+733 Партия без ходов 30 дней удаляется с сервера.
+# A move waits for you in %d game
+734 Ход ждёт вас в %d партии
+# A move waits for you in %d games
+735 Ход ждёт вас в %d партиях
+# A move waits for you in %d games
+736 Ход ждёт вас в %d партиях
+# Battleship
+740 Морской бой
+# The game's program did not start
+741 Программа этой игры не запустилась
+# Chess
+742 Шахматы
