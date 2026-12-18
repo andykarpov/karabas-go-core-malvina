@@ -53,6 +53,8 @@ static void child(int rd, const char *code)
 		if (c == 'h') mg_write(&B, "move", "hash bb", 0, 0, 0, "0", "");
 		if (c == 'm') mg_write(&B, "move", "res m", 0, 0, 0, "1", "");
 		if (c == 's') mg_write(&B, "move", "shot 2 2", 0, 0, 0, "0", "");
+		if (c == 'd') mg_write(&B, "draw", 0, 6, 0, 0, "0", "");
+		if (c == 'r') { char o[8]; snprintf(o, sizeof o, "%s", B.code); mg_new(&B, "durak", "podkidnoy,36", 36, o); }
 		if (c == 'q') break;
 		for (int k = 0; k < 5 && B.pend; k++) mg_step(&B);
 	}
@@ -113,6 +115,43 @@ int main(int argc, char **argv)
 	if (write(p[1], "q", 1) != 1) return 2;
 	waitpid(kid, 0, 0);
 	CHECK(mn_call(MN_LIST, 0, 0, 0) && wait_res(&r) && r.st == MG_S_POLLED && r.r.nitems == 1 && !strcmp(r.items[0].game, "ships"), "list");
+
+	/* a deck (Durak): B's draw hidden from A until the end, then the log read again: open; the trump public */
+	CHECK(mn_new("durak", "podkidnoy,36", 36, 0) && wait_res(&r) && r.st == MG_S_POLLED && r.r.code[0], "new with a deck");
+	mn_status(&st);
+	if (pipe(p)) return 2;
+	kid = fork();
+	if (!kid) { close(p[1]); child(p[0], st.code); }
+	close(p[0]);
+	CHECK(wait_for(0, MG_PLAY), "B joined the deck's game");
+	CHECK(mn_draw(6, 0, "1", "") && !mn_draw(1, 0, "1", ""), "my 6 cards; a second draw waits");
+	CHECK(wait_for(1, -1), "my draw in the log");
+	const char *dm = mn_move(0, &side);
+	int nd = 0;
+	for (const char *q = dm ? dm + 7 : ""; *q; q++) nd += *q == '.';
+	CHECK(dm && !strncmp(dm, "draw 6 ", 7) && nd == 5 && side == 0, "my cards seen by me: %s", dm ? dm : "-");
+	if (write(p[1], "d", 1) != 1) return 2;
+	CHECK(wait_for(2, -1) && !strcmp(mn_move(1, &side), "draw 6") && side == 1, "B's draw: its count only: %s", mn_move(1, 0));
+	CHECK(mn_draw(1, 1, "1", ""), "the trump, public");
+	CHECK(wait_for(3, -1) && !strncmp(mn_move(2, 0), "draw 1 ", 7), "public: %s", mn_move(2, 0));
+	mn_status(&st);
+	CHECK(!st.opened, "not opened in play");
+	CHECK(mn_write("resign", "", "1"), "I give up");
+	for (int k = 0; k < 300; k++) { mn_status(&st); if (st.opened) break; if (k % 10 == 0) mn_kick(); usleep(10000); }
+	const char *bm = mn_move(1, 0);
+	nd = 0;
+	for (const char *q = bm && strlen(bm) > 7 ? bm + 7 : ""; *q; q++) nd += *q == '.';
+	CHECK(st.opened && st.state == MG_END && bm && !strncmp(bm, "draw 6 ", 7) && nd == 5 && mn_moves() == 4, "the end: B's cards open: %s", bm ? bm : "-");
+	CHECK(!strcmp(mn_move(0, 0), dm) && !strncmp(mn_move(2, 0), "draw 1 ", 7), "the rest as it was");
+	char old[8];
+	snprintf(old, sizeof old, "%s", st.code);
+	CHECK(mn_new("durak", "podkidnoy,36", 36, old) && wait_res(&r) && r.st == MG_S_POLLED && r.r.code[0] && strcmp(r.r.code, old), "a rematch (prev)");
+	mn_status(&st);
+	CHECK(!st.opened && mn_moves() == 0 && st.state == MG_WAIT, "the new game's log empty");
+	if (write(p[1], "r", 1) != 1) return 2;
+	CHECK(wait_for(0, MG_PLAY), "B's rematch: into mine (the server links them)");
+	if (write(p[1], "q", 1) != 1) return 2;
+	waitpid(kid, 0, 0);
 	mn_leave();
 	usleep(200000);
 	mn_status(&st);

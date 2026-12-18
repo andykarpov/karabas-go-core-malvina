@@ -228,7 +228,7 @@ class Service:
              'res': '', 'next': '', 'deck': [], 'deckn': 0, 'ev': []}
         if d:
             g['deck'] = list(range(d))
-            secrets.SystemRandom().shuffle(g['deck'])
+            self.rnd.shuffle(g['deck'])          # FAKESRV_SEED: the same deck every run (the frames)
             g['deckn'] = d
         self.games[code] = g
         self.save_game(g)

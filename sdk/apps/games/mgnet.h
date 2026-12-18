@@ -33,6 +33,8 @@ struct mn_status {                      /* the game now (copied out whole) */
 	int dropped;                        /* writes dropped so far (the window compares) */
 	char why[16];                       /* the last drop's */
 	int32_t moves;                      /* the log's length */
+	int opened;                         /* the game over and its log read again from the start: the draws of both
+	                                     * sides open (mn_move gives their cards; the opponent's moves can be checked) */
 };
 
 /* the task started for base (MG_BASE or a test's server) with the player's token ("" none yet) */
@@ -46,6 +48,11 @@ int mn_busy(void);                      /* a call runs */
 const char *mn_token(void);             /* after HELLO */
 /* a move of this side: w / e for the server (sh_wire); 0 if one waits */
 int mn_write(const char *move, const char *w, const char *e);
+/* cards of the server's deck to this side (pub: seen by both, the trump): "draw N a.b.c" in the log, "draw N" for the
+ * opponent until the end; 0 if a write waits */
+int mn_draw(int cnt, int pub, const char *w, const char *e);
+/* NEW with a rematch: prev the ended game (the opponent's rematch joined if it made one first); a call as mn_call */
+int mn_new(const char *game, const char *rules, int deck, const char *prev);
 void mn_status(struct mn_status *st);
 int32_t mn_moves(void);                 /* the log's length */
 const char *mn_move(int32_t i, int *side);   /* move i (< mn_moves()) */

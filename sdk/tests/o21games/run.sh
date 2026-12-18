@@ -75,4 +75,8 @@ mutant "net: the moves not taken"          mgnet.c  's/\t\tmg_took(\&S, e->i);/\
 mutant "net: leave ignored"                mgnet.c  's/if (get(\&leave) \&\& S.code\[0\])/if (0 \&\& get(\&leave))/'
 mutant "net: two calls at once"            mgnet.c  's/if (get(\&call) || get(\&done)) return 0;/if (get(\&done)) return 0;/'
 mutant "net: the opponent not in status"   mgnet.c  's/snprintf(ST.opp, sizeof ST.opp, "%s", S.r.opp);/ST.opp[0] = 0;/'
+mutant "net: the end's draws not opened"   mgnet.c  's/if (strcmp(arena + off\[e->i\], e->x) \&\& used/if (0 \&\& used/'
+mutant "net: a draw sent as a move"        mgnet.c  's/if (wcnt ? mg_write(\&S, "draw"/if (0 ? mg_write(\&S, "draw"/'
+mutant "net: the rematch not asked"        mgnet.c  's/mg_new(\&S, ca, cb, cx, cp\[0\] ? cp : 0)/mg_new(\&S, ca, cb, cx, 0)/'
+mutant "net: the log read again in play"   mgnet.c  's/if (S.code\[0\] \&\& S.state == MG_END \&\& !opened/if (S.code[0] \&\& !opened/'
 echo "o21games: $n mutants caught"

@@ -41,13 +41,15 @@ static int stop, running, open_, kick, leave;
 
 /* the call: posted by the window (call = op), run by the task, taken by the window (done) */
 static int call, done;
-static char ca[MG_NOTE + 1], cb[MG_NOTE + 1];
+static char ca[MG_NOTE + 1], cb[MG_NOTE + 1], cp[8];
 static int cx;
 static struct mn_result R;
 
 /* the write */
 static int wr;                          /* 1 posted (wm / ww / we), 2 handed to the session */
 static char wm[MG_MOVE + 1], ww[2], we[2];
+static int wcnt, wpub;                  /* wcnt &gt; 0: a draw */
+static int opened;                      /* the ended game's log read again from 0 */
 
 /* the status: written by the task under a sequence number (odd while it writes) */
 static int seq;
@@ -72,6 +74,7 @@ static void status_put(void)
 	ST.net = S.fails;
 	ST.writing = get(&wr) != 0;
 	ST.moves = get32(&nlog);
+	ST.opened = opened;
 	ST.dropped = dropped;
 	snprintf(ST.why, sizeof ST.why, "%s", drop_why);
 	if (S.r.game_in && !strcmp(S.r.code, S.code)) {
@@ -98,12 +101,23 @@ static void log_reset(void)
 {
 	set32(&nlog, 0);
 	used = 0;
+	opened = 0;
 }
 static void take(void)                  /* the reply's events after the log's end into the log, taken */
 {
 	for (int i = 0; i < S.r.nev; i++) {
 		const struct mg_ev *e = &S.r.ev[i];
 		int32_t n = get32(&nlog);
+		if (e->i < n && opened == 1) {  /* read again after the end: a draw's cards now open */
+			int len = (int)strlen(e->x);
+			if (strcmp(arena + off[e->i], e->x) && used + len + 1 <= MN_ARENA) {
+				memcpy(arena + used, e->x, (size_t)len + 1);   /* the old text stays: a reader may hold it */
+				set32(&off[e->i], used);
+				used += len + 1;
+			}
+			mg_took(&S, e->i);
+			continue;
+		}
 		if (e->i != n) continue;        /* known already, or a gap (asked again from known) */
 		int len = (int)strlen(e->x);
 		if (n >= MN_LOG || used + len + 1 > MN_ARENA) break;   /* full: the game is too long to follow */
@@ -133,7 +147,7 @@ static void run_call(int op)
 	case MN_JOIN: {
 		char old[8];
 		snprintf(old, sizeof old, "%s", S.code);
-		R.st = op == MN_NEW ? mg_new(&S, ca, cb, cx, 0) : mg_join(&S, ca);
+		R.st = op == MN_NEW ? mg_new(&S, ca, cb, cx, cp[0] ? cp : 0) : mg_join(&S, ca);
 		if (R.st == MG_S_POLLED) {
 			log_reset();
 			set(&wr, 0);
@@ -169,11 +183,28 @@ static int32_t task(void *arg)
 		if (get(&leave) && S.code[0]) { S.code[0] = 0; log_reset(); set(&wr, 0); status_put(); }
 		S.open = get(&open_);
 		if (get(&wr) == 1 && S.code[0] && !S.pend) {
-			if (mg_write(&S, "move", wm, 0, 0, 0, ww, we)) { set(&wr, 2); next = 0; }
+			if (wcnt ? mg_write(&S, "draw", 0, wcnt, 0, wpub, ww, we) : mg_write(&S, "move", wm, 0, 0, 0, ww, we)) { set(&wr, 2); next = 0; }
 			else { snprintf(drop_why, sizeof drop_why, "local"); dropped++; set(&wr, 0); status_put(); }
 		}
 		if (get(&kick)) { set(&kick, 0); next = 0; }
 		int64_t t = now_ms();
+		if (S.code[0] && S.state == MG_END && !opened && !S.pend && !get(&wr) && !S.more && t >= next) {
+			opened = 1;                 /* the whole log again: the server opens every draw after the end */
+			int32_t was = S.known;
+			S.known = 0;
+			int st = MG_S_NONE;
+			for (int k = 0; k < 64; k++) {
+				st = mg_step(&S);
+				if (st != MG_S_POLLED) break;
+				take();
+				if (!S.more) break;
+			}
+			if (st == MG_S_POLLED && !S.more && S.known >= was) opened = 2;
+			else { opened = 0; S.known = was > S.known ? was : S.known; }
+			status_put();
+			next = now_ms() + (opened == 2 ? 3600000 : 3000);
+			continue;
+		}
 		if (S.code[0] && t >= next) {
 			int st = mg_step(&S);
 			if (st == MG_S_POLLED || st == MG_S_SENT || st == MG_S_STALE || st == MG_S_REFUSED) take();
@@ -222,7 +253,7 @@ void mn_stop(void)
 	set(&stop, 1);
 	for (int k = 0; k < 300 && get(&running); k++) nap(10);
 }
-int mn_call(int op, const char *a, const char *b, int x)
+static int call_(int op, const char *a, const char *b, int x)
 {
 	if (get(&call) || get(&done)) return 0;
 	snprintf(ca, sizeof ca, "%s", a ? a : "");
@@ -230,6 +261,11 @@ int mn_call(int op, const char *a, const char *b, int x)
 	cx = x;
 	set(&call, op);
 	return 1;
+}
+int mn_call(int op, const char *a, const char *b, int x)
+{
+	if (op == MN_NEW && !get(&call) && !get(&done)) cp[0] = 0;
+	return call_(op, a, b, x);
 }
 int mn_busy(void) { return get(&call) != 0; }
 int mn_result(struct mn_result *out)
@@ -244,11 +280,29 @@ const char *mn_token(void) { return S.token; }
 int mn_write(const char *move, const char *w, const char *e)
 {
 	if (get(&wr) || strlen(move) > MG_MOVE) return 0;
+	wcnt = 0;
 	snprintf(wm, sizeof wm, "%s", move);
 	snprintf(ww, sizeof ww, "%s", w ? w : "");
 	snprintf(we, sizeof we, "%s", e ? e : "");
 	set(&wr, 1);
 	return 1;
+}
+int mn_draw(int cnt, int pub, const char *w, const char *e)
+{
+	if (get(&wr) || cnt < 1 || cnt > 36) return 0;
+	wcnt = cnt;
+	wpub = pub != 0;
+	wm[0] = 0;
+	snprintf(ww, sizeof ww, "%s", w ? w : "");
+	snprintf(we, sizeof we, "%s", e ? e : "");
+	set(&wr, 1);
+	return 1;
+}
+int mn_new(const char *game, const char *rules, int deck, const char *prev)
+{
+	if (get(&call) || get(&done)) return 0;
+	snprintf(cp, sizeof cp, "%s", prev ? prev : "");
+	return call_(MN_NEW, game, rules, deck);
 }
 void mn_open(int o) { set(&open_, o); }
 void mn_kick(void) { set(&kick, 1); }
