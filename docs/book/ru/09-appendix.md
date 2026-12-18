@@ -24,7 +24,7 @@
 | шрифты ПЗУ и `libmv` | `src/sw/fonts` | DejaVu Sans 13 px (отрисованные глифы) | лицензия Bitstream Vera |
 | фигуры «Шахмат» | `sdk/apps/chess/pieces` | наборы lichess: merida (A. H. Marroquin), mpchess (M. Chupin), papercut (N. Anzarov); в программе — уменьшенные | GPL 2+, GPL 3+, CC BY 4.0 |
 | фигуры «Шашек» и «Уголков» | `sdk/apps/checkers/pieces` | три набора lidraughts: fabirovsky, flat, wide_crown; в программе — уменьшенные | AGPL 3.0 |
-| камни «Гомоку» | `sdk/apps/gomoku/pieces` | KDE Kigo (kigo_plain), Shudan, KDE Bovo (scribble); в программе — уменьшенные | GPL, MIT, GPL |
+| камни «Гомоку», рисунок «Крестиков-ноликов» | `sdk/apps/gomoku/pieces` | KDE Kigo (kigo_plain), Shudan, KDE Bovo (scribble); в программе — уменьшенные | GPL, MIT, GPL |
 | доски, шашки и кости «Длинных нард» | `sdk/apps/nardy/pieces` | PlayStrategy (lila, backgammon); в программе — уменьшенные | AGPL 3 |
 | корневые сертификаты | `sdk/os/tls/certs` | набор Mozilla (через curl) и промежуточные Let's Encrypt | MPL 2.0 |
 

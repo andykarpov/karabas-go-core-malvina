@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy apptemplatetest
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -791,7 +791,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/basic/ru.cat apps/mcode/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/basic/ru.cat apps/mcode/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/MalvinaSans-13.mvf $(O4)/badfonts
@@ -1786,6 +1786,24 @@ nardy-mut:
 	$(O2LD) -o $(NARDY_OUT).elf $(OP)/crt0.o $(foreach o,$(NARDY_OBJ),$(NARDY_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(NARDY_OUT).elf $(NARDY_OUT).mvx --name Nardy --gui --icon $(NDAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: nardy-mut
+# О21.9 TicTac.mvx: «Крестики-нолики» (apps/tictac), built as Chess.mvx; tictac.set: tools/mkttset.py
+TTAPP := apps/tictac
+TICTAC_SRC ?= $(TTAPP)/tictac.c
+TICTAC_OUT ?= $(O4)/tictac
+TICTAC_OBJ = tictac ttcore ttai gameui gamecfg mgnet mgsess mg1 mghttp
+$(O4)/tictac.set: tools/mkttset.py $(TTAPP)/marks.png
+	@mkdir -p $(O4)
+	python3 tools/mkttset.py $(TTAPP)/marks.png $@
+$(O4)/tictac.mvx: $(foreach f,tictac.c ttcore.c ttai.c ttcore.h ttpics.h icon.png,$(TTAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s tictac-mut TICTAC_SRC=$(TTAPP)/tictac.c TICTAC_OUT=$(O4)/tictac
+tictac-mut:
+	@mkdir -p $(TICTAC_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(TTAPP) -iquote $(GAMESD) -c -o $(TICTAC_OUT).d/tictac.o $(TICTAC_SRC)
+	for f in ttcore ttai; do $(CC) $(OSCFLAGS) -O2 -iquote $(TTAPP) -c -o $(TICTAC_OUT).d/$$f.o $(TTAPP)/$$f.c || exit 1; done
+	for f in gameui gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(TICTAC_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
+	$(O2LD) -o $(TICTAC_OUT).elf $(OP)/crt0.o $(foreach o,$(TICTAC_OBJ),$(TICTAC_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(TICTAC_OUT).elf $(TICTAC_OUT).mvx --name TicTac --gui --icon $(TTAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+.PHONY: tictac-mut
 # Б1.8 Solitaire.mvx: «Косынка» (apps/cards; cardcore.c the game, built on the PC too: b1cards; cardpics.h, icon.png,
 # deckart.png: docs/sketches/b18_games.py --emit cards, committed); cards-mut: from CARDS_SRC / CARDSCORE_SRC into
 # CARDS_OUT.mvx. cards.deck (/disk/System/Games): the «Атласная» faces + the own back, tools/mkdeck.py
@@ -2369,6 +2387,24 @@ $(O4)/o21nardy.mvx: $(O21L)/ndmain.c tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) 
 o21nardy: $(O4)/ndspeed.mvx $(O4)/o21nardy.mvx $(O4)/nardy.mvx $(O4)/nardy.set $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21L)/run.sh $(O21L)/ndhost.c $(O21L)/ndbot.c $(O21L)/ndcheck.py $(O21L)/ndrules.py $(wildcard $(O21L)/ref/*) tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
 	@$(O21L)/run.sh $(ROOT)/build/o21nardy $(EMU) $(O4)/ndspeed.mvx $(O4) $(O4)/o21nardy.mvx $(O4)/nardy.mvx "$(MAKE) -s -C $(CURDIR) nardy-mut"
 .PHONY: o21nardy
+# О21.9 o21tictac: tictac (tests/o21tictac), as o21chess
+O21T    := tests/o21tictac
+$(O4)/ttspeed.mvx: $(O21T)/ttspeed.c $(TTAPP)/ttcore.c $(TTAPP)/ttai.c $(TTAPP)/ttcore.h $(KOBJ) $(KHDR) ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -D__MALVINA_OS -iquote $(TTAPP) -c -o $(O4)/ttspeed.o $(O21T)/ttspeed.c
+	$(CC) $(KCFLAGS) -iquote $(TTAPP) -c -o $(O4)/ttcore_k.o $(TTAPP)/ttcore.c
+	$(CC) $(KCFLAGS) -iquote $(TTAPP) -c -o $(O4)/ttai_k.o $(TTAPP)/ttai.c
+	$(LD) $(LDFLAGS) -o $(O4)/ttspeed.elf $(KOBJ) $(O4)/ttspeed.o $(O4)/ttcore_k.o $(O4)/ttai_k.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/ttspeed.elf $@ --cross $(CROSS) >/dev/null
+$(O4)/o21tictac.mvx: $(O21T)/ttmain.c tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/ttmain.o $(O21T)/ttmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/ttblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o21tictac.elf $(KOBJ) $(O4)/ttmain.o $(O4)/ttblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o21tictac.elf $@ --cross $(CROSS) >/dev/null
+o21tictac: $(O4)/ttspeed.mvx $(O4)/o21tictac.mvx $(O4)/tictac.mvx $(O4)/tictac.set $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21T)/run.sh $(O21T)/tthost.c $(O21T)/ttbot.c $(O21T)/ttcheck.py $(O21T)/ttrules.py $(wildcard $(O21T)/ref/*) tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
+	@$(O21T)/run.sh $(ROOT)/build/o21tictac $(EMU) $(O4)/ttspeed.mvx $(O4) $(O4)/o21tictac.mvx $(O4)/tictac.mvx "$(MAKE) -s -C $(CURDIR) tictac-mut"
+.PHONY: o21tictac
 # Б1.8 b1cards: «Косынка» (tests/b1cards): cardcore.c on the PC, Solitaire.mvx in the emulator (cardcore.c built in: the game played there too)
 B1KD    := tests/b1cards
 $(O4)/b1cards.mvx: $(B1KD)/cardmain.c $(CARDSAPP)/cardcore.c $(CARDSAPP)/cardcore.h tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
@@ -2460,7 +2496,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck
@@ -2667,6 +2703,8 @@ O6IMG_PARTS := $(ROOT)/build/o6board/o6demo.mvx \
 	$(ROOT)/build/sdk/o4/gomoku.set \
 	$(ROOT)/build/sdk/o4/nardy.mvx \
 	$(ROOT)/build/sdk/o4/nardy.set \
+	$(ROOT)/build/sdk/o4/tictac.mvx \
+	$(ROOT)/build/sdk/o4/tictac.set \
 	$(ROOT)/build/sdk/o4/cards.mvx \
 	$(ROOT)/build/sdk/o4/cards.deck \
 	$(ROOT)/build/sdk/o4/fifteen.mvx \

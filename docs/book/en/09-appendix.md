@@ -24,7 +24,7 @@ The rest was written for Malvina or taken from other Karabas Go cores (the share
 | the ROM and `libmv` fonts | `src/sw/fonts` | DejaVu Sans 13 px (rendered glyphs) | the Bitstream Vera licence |
 | the pieces of Chess | `sdk/apps/chess/pieces` | lichess sets: merida (A. H. Marroquin), mpchess (M. Chupin), papercut (N. Anzarov); scaled in the program | GPL 2+, GPL 3+, CC BY 4.0 |
 | the pieces of Checkers and Corners | `sdk/apps/checkers/pieces` | three lidraughts sets: fabirovsky, flat, wide_crown; scaled in the program | AGPL 3.0 |
-| the stones of Gomoku | `sdk/apps/gomoku/pieces` | KDE Kigo (kigo_plain), Shudan, KDE Bovo (scribble); scaled in the program | GPL, MIT, GPL |
+| the stones of Gomoku, the marks of Noughts and crosses | `sdk/apps/gomoku/pieces` | KDE Kigo (kigo_plain), Shudan, KDE Bovo (scribble); scaled in the program | GPL, MIT, GPL |
 | the boards, pieces and dice of Nardy | `sdk/apps/nardy/pieces` | PlayStrategy (lila, backgammon); scaled in the program | AGPL 3 |
 | root certificates | `sdk/os/tls/certs` | Mozilla's set (through curl) and Let's Encrypt intermediates | MPL 2.0 |
 
