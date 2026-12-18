@@ -432,6 +432,25 @@ int32_t k_init_task(void *arg)
 	check("«Открыть»: that game, over, lost, the second side, its fleet as placed", !strcmp(c3, code2) && num("phase") * 100 + num("winner") * 10 + num("view") == 401 && num2("check", 0) == SH_V_OK, 1);
 	point(wx + ww / 2, wy + wh + 20, 0);
 	shot("s10", wx, wy, ww, wh);
+
+	/* 8) a code of another game (Durak, another player's): told, not joined (Enter does nothing) */
+	const char *dc = ctl("mkgame=durak&r=podkidnoy,36");
+	char dcode[8];
+	snprintf(dcode, sizeof dcode, "%.7s", dc);         /* "K7Q-42M" */
+	check("a Durak game on the server", strlen(dc) >= 7 && dc[3] == '-', 1);
+	main_win();
+	new_game_as(3);
+	check("«По сети — войти по коду» again", win_of("Войти по коду", 400, 190), 1);
+	paste_code(dcode);
+	quiet(500);
+	keys("40 40u");                                     /* Enter: no join */
+	quiet(300);
+	check("  the Durak code: the dialog stays", __mv_wm_titled("Войти по коду") != 0, 1);
+	keys("41 41u");
+	for (int k = 0; k < 100 && __mv_wm_titled("Войти по коду"); k++) quiet(20);
+	main_win();
+	settled();
+	check("  Esc: still the reopened game", num("opp") * 10 + num("phase"), 44);
 	keys("224 26 26u 224u");
 	for (int k = 0; k < 300 && __mv_alive(app); k++) quiet(10);
 	check("  Ctrl+W: ended", __mv_alive(app), 0);

@@ -104,11 +104,13 @@ cmut "the second hash: no play"              's/if (g->hash\[o\]\[0\]) { g->stat
 cmut "timeout: the mover wins"               's/g->winner = g->moves ? o : -1;/g->winner = g->moves ? side : -1;/'
 cmut "the resigner wins"                     's/^\t\tg->winner = o;$/\t\tg->winner = side;/'
 cmut "random fleets not checked"             's/if (sh_fits(f, k, cell % SH_N, cell \/ SH_N, v, rules)) opt\[n++\]/if (rules | 1) opt[n++]/'
-mutant() {   # $1 = what, $2 = sed script on ships.c: Ships.mvx rebuilt, the emulator's run must fail
-	mut_gate "$APPD/ships.c" || return 0
-	sed "$2" "$APPD/ships.c" > "$T/ships.c"
-	cmp -s "$APPD/ships.c" "$T/ships.c" && { echo "o21ships: mutation '$1' changed nothing"; exit 1; }
-	$REBUILD SHIPS_SRC="$T/ships.c" SHIPS_OUT="$T/s" > /dev/null 2>&1 || { echo "o21ships: mutation '$1' does not build"; exit 1; }
+mutant() {   # $1 = what, $2 = sed script on ships.c (gameui.c with $3 = ui): Ships.mvx rebuilt, the emulator's run must fail
+	local src="$APPD/ships.c" var=SHIPS_SRC
+	[ "$3" = ui ] && src="$APPD/../games/gameui.c" && var=GAMEUI_SRC
+	mut_gate "$src" || return 0
+	sed "$2" "$src" > "$T/m.c"
+	cmp -s "$src" "$T/m.c" && { echo "o21ships: mutation '$1' changed nothing"; exit 1; }
+	$REBUILD $var="$T/m.c" SHIPS_OUT="$T/s" > /dev/null 2>&1 || { echo "o21ships: mutation '$1' does not build"; exit 1; }
 	if passes "$T/s.mvx"; then echo "o21ships: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
@@ -117,8 +119,9 @@ if [ -n "$EMU" ]; then
 	mutant "the dialog's choice not taken"           's/else { net_quit_game(); opp = choice; new_local(); }/else { net_quit_game(); new_local(); }/'
 	mutant "the computer never shoots"               's/local_shot(1, sh_ai(\&G, 1, level, \&rng));/(void)sh_ai;/'
 	mutant "the winner never opens its fleet"        's/if (phase == PH_PLAY || phase == PH_END) net_owe();/if (phase == PH_PLAY) net_owe();/'
-	mutant "a paste not checked on the server"       's/if (on \&\& e.key != 0x06) on(\&x);/(void)x;/'
-	mutant "«Мои партии»: the codes the other way"   's/strcmp(p->code, q->code) <= 0/strcmp(p->code, q->code) >= 0/'
+	mutant "a paste not checked on the server"       's/if (on \&\& e.key != 0x06) on(\&x);/(void)x;/' ui
+	mutant "«Мои партии»: the codes the other way"   's/strcmp(p->code, q->code) <= 0/strcmp(p->code, q->code) >= 0/' ui
+	mutant "ui: the code's game not checked"         's/else if (strcmp(res->r.game, gu_g->id) || !gu_g->rules_ok(res->r.rules))/else if (0)/' ui
 	mutant "the end: the opponent lit"               's/int lit_a = phase == PH_END ? 0 : turn_me, lit_b = phase == PH_END || phase == PH_PLACE ? 0 : !turn_me;/int lit_a = turn_me, lit_b = !turn_me;/'
 	mutant "«Случайно» ignored"                      's/if (a.id == e_rand) { hand = -1; sh_random(\&pf, G.rules, \&rng); }/if (a.id == e_rand) hand = -1;/'
 fi

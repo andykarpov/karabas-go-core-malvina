@@ -6,7 +6,8 @@ internal/games/testdata/mg1, checked by sync.sh when that repo is beside this on
   fakesrv.py LOG [PORT]         serve (prints its port); every request's path + query goes to LOG, one JSON line each;
                                 GET /ctl?drop=N: the next N game replies are lost (the request is done, the client
                                 gets no reply); /ctl?limit=N: the next N get "MG1 limit" (not done);
-                                /ctl?clock=T sets the clock (0: real); /ctl?waiting=GAME: the
+                                /ctl?clock=T sets the clock (0: real); /ctl?mkgame=GAME&r=RULES: a game made by
+                                another player, its code; /ctl?waiting=GAME: the
                                 codes of the waiting games of GAME, a line each; /ctl?go=V sets a
                                 flag, /ctl?flag=go reads it; /ctl?note=CODE&side=S: that seat's note; FAKESRV_SEED: the codes by it"""
 import hashlib
@@ -452,6 +453,10 @@ def serve(log, port):
                         g = s.games.get(norm_code(q['note']))
                         sd = atoi(q.get('side', '')) or 0
                         body = (g['seats'][sd].get('note', '') if g and sd in (0, 1) else '') + '\n'
+                    if 'mkgame' in q:        # a game of that kind (rules r) made by another player: its code
+                        tk = re.search(r'^token (\S+)$', s.handle('hello', {'n': 'Тест'}), re.M).group(1)
+                        m = re.search(r'^code (\S+)$', s.handle('new', {'t': tk, 'g': q['mkgame'], 'r': q.get('r', '-')}), re.M)
+                        body = (m.group(1) if m else '') + '\n'
                     if 'waiting' in q:       # the codes of the games of that kind waiting for a second player
                         body = ''.join(c + '\n' for c, g in s.games.items() if g['state'] == 'wait' and g['game'] == q['waiting'])
                 elif u.path.startswith('/api/malvina/game/') and limit[0] > 0:

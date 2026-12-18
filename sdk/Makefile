@@ -1659,16 +1659,18 @@ mines-mut:
 
 # О21.2 Ships.mvx: «Морской бой» (apps/ships; shipcore.c the game, built on the PC too: o21ships; the net task and the
 # MG1 client from apps/games; shippics.h, icon.png: docs/sketches/o21_games.py --emit ships, committed); ships-mut:
-# from SHIPS_SRC into SHIPS_OUT.mvx
+# from SHIPS_SRC (and GAMEUI_SRC, the net dialogs: gameui.c) into SHIPS_OUT.mvx
 SHIPS_SRC ?= $(SHIPSAPP)/ships.c
+GAMEUI_SRC ?= $(GAMESD)/gameui.c
 SHIPS_OUT ?= $(O4)/ships
-SHIPS_OBJ = ships shipcore gamecfg mgnet mgsess mg1 mghttp
-$(O4)/ships.mvx: $(SHIPSAPP)/ships.c $(SHIPSAPP)/shipcore.c $(SHIPSAPP)/shipcore.h $(SHIPSAPP)/shippics.h $(SHIPSAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
-	@$(MAKE) -s ships-mut SHIPS_SRC=$(SHIPSAPP)/ships.c SHIPS_OUT=$(O4)/ships
+SHIPS_OBJ = ships shipcore gameui gamecfg mgnet mgsess mg1 mghttp
+$(O4)/ships.mvx: $(SHIPSAPP)/ships.c $(SHIPSAPP)/shipcore.c $(SHIPSAPP)/shipcore.h $(SHIPSAPP)/shippics.h $(SHIPSAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s ships-mut SHIPS_SRC=$(SHIPSAPP)/ships.c GAMEUI_SRC=$(GAMESD)/gameui.c SHIPS_OUT=$(O4)/ships
 ships-mut:
 	@mkdir -p $(SHIPS_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SHIPSAPP) -iquote $(GAMESD) -c -o $(SHIPS_OUT).d/ships.o $(SHIPS_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SHIPSAPP) -c -o $(SHIPS_OUT).d/shipcore.o $(SHIPSAPP)/shipcore.c
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(SHIPS_OUT).d/gameui.o $(GAMEUI_SRC)
 	for f in gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(SHIPS_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
 	$(O2LD) -o $(SHIPS_OUT).elf $(OP)/crt0.o $(foreach o,$(SHIPS_OBJ),$(SHIPS_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(SHIPS_OUT).elf $(SHIPS_OUT).mvx --name Ships --gui --icon $(SHIPSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
@@ -2150,7 +2152,7 @@ $(O4)/o21ships.mvx: $(O21S)/shipmain.c $(SHIPSAPP)/shipcore.c $(SHIPSAPP)/shipco
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/shipblobs.o tests/o3fs/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o21ships.elf $(KOBJ) $(O4)/shipmain.o $(O4)/shipcore_k.o $(O4)/shipblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o21ships.elf $@ --cross $(CROSS) >/dev/null
-o21ships: $(O4)/o21ships.mvx $(O4)/ships.mvx $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21S)/run.sh $(O21S)/shiphost.c $(O21S)/shipbot.c $(O21S)/shipcheck.py $(wildcard $(O21S)/ref/*) tests/o21games/fakesrv.py $(foreach f,mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
+o21ships: $(O4)/o21ships.mvx $(O4)/ships.mvx $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21S)/run.sh $(O21S)/shiphost.c $(O21S)/shipbot.c $(O21S)/shipcheck.py $(wildcard $(O21S)/ref/*) tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
 	@$(O21S)/run.sh $(ROOT)/build/o21ships $(O4) $(EMU) $(O4)/o21ships.mvx $(O4)/ships.mvx "$(MAKE) -s -C $(CURDIR) ships-mut"
 .PHONY: o21ships
 # Б1.8 b1cards: «Косынка» (tests/b1cards): cardcore.c on the PC, Solitaire.mvx in the emulator (cardcore.c built in: the game played there too)
@@ -2244,7 +2246,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck
