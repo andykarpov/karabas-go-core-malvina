@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """О21.4 sketch for approval: «Шахматы» in the look of o21_games.py:
     o21-chess.png  A: «Новая игра»; B: against the computer, a knight picked; C: over the net, black, a draw offered;
-                   D: a pawn promoted; E: mate, menu «Игра»; F: the pieces in three sets, the icon in two variants
+                   D: a pawn promoted; E: mate, menu «Игра»; F: the three sets of pieces, the icon (o21-chess-sets.png: what they were chosen from)
     python3 docs/sketches/o21_chess.py  ->  docs/sketches/o21-chess.png"""
+import io
 import os
+import subprocess
 import sys
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -18,45 +20,36 @@ SEL = (126, 168, 92)
 RED = (214, 70, 60)
 DOT = (92, 128, 70)
 C = 50
-FONTS = {1: '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
-         2: '/usr/share/fonts/truetype/freefont/FreeSerif.ttf',
-         3: '/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf'}
-KIND = 'kqrbnp'
-cache = {}
+PIECES = os.path.join(HERE, '..', '..', 'sdk', 'apps', 'chess', 'pieces')   # SVG as published; README.md there
+SETS = (('merida', 'Мерида'), ('mpchess', 'Контурные'), ('papercut', 'Бумажные'))   # chosen 2026-12-18, the first by default
+raw, cache = {}, {}
 
 
-def piece(p, n, st=1):
-    """a piece p (FEN letter) in an n x n cell: the filled figure, its outline over it"""
-    key = (p, n, st)
-    if key in cache:
-        return cache[key]
-    S = 6
-    k = KIND.index(p.lower())
-    f = ImageFont.truetype(FONTS[st], int(n * S * {1: .86, 2: .98, 3: .84}[st]))
-    solid, line = chr(0x265A + k), chr(0x2654 + k)
-    im = Image.new('RGBA', (n * S, n * S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    x0, y0, x1, y1 = d.textbbox((0, 0), solid, font=f)
-    x, y = (n * S - x1 - x0) / 2, n * S * .88 - y1
-    w = int(S * n / 42)
-    if p.isupper():
-        d.text((x, y), solid, font=f, fill=(252, 250, 244, 255), stroke_width=w, stroke_fill=(40, 34, 30, 255))
-        d.text((x, y), line, font=f, fill=(40, 34, 30, 255))
-    else:
-        d.text((x, y), solid, font=f, fill=(44, 40, 42, 255), stroke_width=w, stroke_fill=(16, 14, 16, 255))
-        if st == 1:                        # light lines inside
-            m = Image.new('L', im.size, 0)
-            ImageDraw.Draw(m).text((x, y), line, font=f, fill=90)
-            im.paste((150, 146, 150, 255), (0, 0), Image.composite(m, Image.new('L', im.size, 0), im.split()[3]))
-    cache[key] = DS.to4444(im.resize((n, n), Image.LANCZOS))
-    return cache[key]
+def render(st, p):
+    """the figure p (a FEN letter) of the set st, 512 x 512"""
+    if (st, p) not in raw:
+        f = os.path.join(PIECES, st, ('w' if p.isupper() else 'b') + p.upper() + '.svg')
+        raw[st, p] = Image.open(io.BytesIO(subprocess.run(['rsvg-convert', '-w', '512', '-h', '512', '-a', f], check=True,
+                                                          stdout=subprocess.PIPE).stdout)).convert('RGBA')
+    return raw[st, p]
+
+
+def piece(p, n, st='merida'):
+    """a piece in an n x n cell"""
+    if (p, n, st) not in cache:
+        m = n if n < 30 else n - 4
+        q = render(st, p).resize((m, m), Image.LANCZOS)
+        im = Image.new('RGBA', (n, n), (0, 0, 0, 0))
+        im.alpha_composite(q, ((n - q.width) // 2, (n - q.height) // 2))
+        cache[p, n, st] = DS.to4444(im)
+    return cache[p, n, st]
 
 
 def sq(s):
     return 'abcdefgh'.index(s[0]), 8 - int(s[1])
 
 
-def board(b, x, y, fen, flip=False, last=(), sel=None, dots=(), rings=(), check=None, st=1):
+def board(b, x, y, fen, flip=False, last=(), sel=None, dots=(), rings=(), check=None, st='merida'):
     at = {}
     for r, row in enumerate(fen.split('/')):
         c = 0
@@ -223,6 +216,7 @@ def cell_e():
     items = (('Новая…', 'F2'), ('Пригласить по сети…', ''), ('Войти по коду…', ''), ('Мои партии…', 'F5'), ('Рекорды…', ''), None,
              ('Ход назад', 'Ctrl+Z'), ('Предложить ничью', ''), ('Сдаться', ''), None,
              ('Перевернуть доску', 'F'), ('Показывать ходы', '', True), ('Звук', '', True), None,
+             ('Фигуры: Мерида', '', True), ('Фигуры: Контурные', ''), ('Фигуры: Бумажные', ''), None,
              ('Копировать ходы', 'Ctrl+C'), ('Закрыть', 'Ctrl+W'))
     mx, my, mw = 88, 24, 220
     mh = sum(9 if i is None else 22 for i in items) + 8
@@ -246,20 +240,22 @@ def cell_e():
     return b
 
 
-def icon(var, n):
-    S = 8
-    im = Image.new('RGBA', (32 * S, 32 * S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    OL = (20, 24, 30, 255)
-    if var == 'A':                         # a corner of the board, the knight on it
-        d.rounded_rectangle([2 * S, 2 * S, 30 * S, 30 * S], radius=3 * S, fill=DARK + (255,), outline=OL, width=S)
-        for r in range(2):
-            d.rectangle([(3 + 13 * r) * S, (3 + 13 * r) * S, (15 + 14 * r) * S, (15 + 14 * r) * S], fill=LIGHT + (255,))
-        im.alpha_composite(piece('N', 30 * S // 4).resize((28 * S, 28 * S), Image.LANCZOS), (2 * S, 1 * S))
-    else:                                  # the white king, the black one behind
-        im.alpha_composite(piece('k', 60).resize((24 * S, 24 * S), Image.LANCZOS), (9 * S, 2 * S))
-        im.alpha_composite(piece('K', 60).resize((27 * S, 27 * S), Image.LANCZOS), (-1 * S, 4 * S)) if False else \
-            im.paste(piece('K', 60).resize((27 * S, 27 * S), Image.LANCZOS), (0, 4 * S), piece('K', 60).resize((27 * S, 27 * S), Image.LANCZOS))
+def icon(n):
+    """the black knight of merida on the board's squares (C of o21-chess-sets, chosen 2026-12-18)"""
+    N = 384
+    sq4 = Image.new('RGBA', (N, N), LIGHT + (255,))
+    d = ImageDraw.Draw(sq4)
+    d.rectangle([N // 2, 0, N, N // 2 - 1], fill=DARK + (255,))
+    d.rectangle([0, N // 2, N // 2 - 1, N], fill=DARK + (255,))
+    m = Image.new('L', (N, N), 0)
+    ImageDraw.Draw(m).rounded_rectangle([N * .04, N * .04, N * .96, N * .96], radius=N * .17, fill=255)
+    im = Image.new('RGBA', (N, N), (0, 0, 0, 0))
+    im.paste(sq4, (0, 0), m)
+    q = render('merida', 'n')
+    q = q.crop(q.getbbox())
+    k = 300 / max(q.size)
+    q = q.resize((round(q.width * k), round(q.height * k)), Image.LANCZOS)
+    im.alpha_composite(q, ((N - q.width) // 2, (N - q.height) // 2))
     return DS.to4444(im.resize((n, n), Image.LANCZOS))
 
 
@@ -268,28 +264,24 @@ def cell_f():
     OD.topbar(b, 'Программы', ('Файл', 'Вид'))
     OD.dock(b, ['files', 'term', 'settings'], [])
     cx, cy, cw, ch = OD.win(b, 70, 50, 660, 480, 'Фигуры и значок', True, ('close',))
-    for k, st in enumerate((1, 2, 3)):
+    for k, (st, name) in enumerate(SETS):
         y = cy + 20 + k * 118
-        FR.text(b, B, 13, cx + 20, y + 54, 'Набор %d' % st, TXT)
+        FR.text(b, B, 13, cx + 20, y + 54, name, TXT)
         for r, ps in enumerate(('KQRBNP', 'kqrbnp')):
             for j, p in enumerate(ps):
                 x, yy = cx + 110 + j * C, y + r * C
                 TK.rect(b, x, yy, C, C, DARK if (j + r) % 2 else LIGHT)
                 DS.put(b, piece(p, C, st), x, yy)
-        FR.text(b, R, 12, cx + 430, y + 54, {1: 'из DejaVu Sans', 2: 'из FreeSerif', 3: 'из Noto Symbols 2'}[st], DIM)
+        FR.text(b, R, 12, cx + 430, y + 54, st + (' (по умолчанию)' if not k else ''), DIM)
     y = cy + 384
     FR.text(b, B, 13, cx + 20, y + 30, 'Значок', TXT)
-    for j, var in enumerate('AB'):
-        x = cx + 110 + j * 220
-        DS.put(b, icon(var, 48), x, y)
-        DS.put(b, icon(var, 24), x + 60, y + 12)
-        DS.put(b, icon(var, 16), x + 92, y + 16)
-        FR.text(b, R, 12, x + 120, y + 30, var, TXT)
+    for n, dx in ((48, 110), (24, 170), (16, 202)):
+        DS.put(b, icon(n), cx + dx, y + (48 - n) // 2)
     return b
 
 
 _prev = OD.prog_icon
-OD.prog_icon = lambda kind, n: icon('A', n) if kind == 'chess' else _prev(kind, n)
+OD.prog_icon = lambda kind, n: icon(n) if kind == 'chess' else _prev(kind, n)
 
 
 def main():
@@ -299,7 +291,7 @@ def main():
               ('C: по сети, чёрными (доска повёрнута): соперник предложил ничью', cell_c()),
               ('D: вдвоём за этим компьютером: превращение пешки', cell_d()),
               ('E: мат (король красным), меню «Игра»', cell_e()),
-              ('F: три набора фигур (в кадрах набор 1), два значка (в Dock — A)', cell_f())],
+              ('F: три набора фигур (меню «Игра»), значок', cell_f())],
              [
               'Ход: щелчок по фигуре и по клетке, или тянуть мышью; с клавиатуры — стрелки и Enter. Рокировка — ход королём на две клетки.',
               'Справа: взятые фигуры и перевес, запись ходов (Кр Ф Л С К), кнопки. «Ход назад» — только против компьютера и вдвоём.',
