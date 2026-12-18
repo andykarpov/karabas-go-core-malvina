@@ -45,7 +45,14 @@ static int play(int rules, int lv0, int lv1, uint32_t seed)
 		if (o == DU_O_DRAW) du_deck_draw(&k, du_draw_need(&g, &pub), t, sizeof t);
 		else if (o == DU_O_TRUMP || o == DU_O_LOW) du_reply(&g, s, t, sizeof t);
 		else du_ai(&g, s, s ? lv1 : lv0, &rng, t, sizeof t);
+		char wt[200], w[2], e[2];       /* the server's w, e as the mover gets them before (a draw: its count only) */
+		snprintf(wt, sizeof wt, "%s", t);
+		if (!strncmp(wt, "draw ", 5)) { char *sp = strchr(wt + 5, ' '); if (sp) *sp = 0; }
+		int wired = du_wire(&g, s, wt, w, e);
 		if (nlog >= MAXLOG || du_move(&g, s, t) != DU_OK || !conserved(&g)) { printf("bad move %d of side %d: %s\n", nlog, s, t); return -2; }
+		int tn = du_turn(&g);
+		if (!wired || w[0] != (tn < 0 ? '-' : '0' + tn) || (g.state == DU_END) != (e[0] != 0) ||
+		    (e[0] && e[0] != (g.winner < 0 ? 'd' : '0' + g.winner))) { printf("wire %d of side %d: %s -> %s %s\n", nlog, s, t, w, e); return -2; }
 		snprintf(logt[nlog], sizeof logt[nlog], "%s", t);
 		logs[nlog++] = s;
 	}

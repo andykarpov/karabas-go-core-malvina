@@ -54,6 +54,7 @@ static void child(int rd, const char *code)
 		if (c == 'm') mg_write(&B, "move", "res m", 0, 0, 0, "1", "");
 		if (c == 's') mg_write(&B, "move", "shot 2 2", 0, 0, 0, "0", "");
 		if (c == 'd') mg_write(&B, "draw", 0, 6, 0, 0, "0", "");
+		if (c == 'x') mg_write(&B, "move", "resign", 0, 0, 0, "", "0");
 		if (c == 'r') { char o[8]; snprintf(o, sizeof o, "%s", B.code); mg_new(&B, "durak", "podkidnoy,36", 36, o); }
 		if (c == 'q') break;
 		for (int k = 0; k < 5 && B.pend; k++) mg_step(&B);
@@ -137,7 +138,7 @@ int main(int argc, char **argv)
 	mn_status(&st);
 	CHECK(!st.opened, "not opened in play");
 	CHECK(mn_write("resign", "", "1"), "I give up");
-	for (int k = 0; k < 300; k++) { mn_status(&st); if (st.opened) break; if (k % 10 == 0) mn_kick(); usleep(10000); }
+	for (int k = 0; k < 400; k++) { mn_status(&st); if (st.opened) break; usleep(10000); }
 	const char *bm = mn_move(1, 0);
 	nd = 0;
 	for (const char *q = bm && strlen(bm) > 7 ? bm + 7 : ""; *q; q++) nd += *q == '.';
@@ -150,6 +151,16 @@ int main(int argc, char **argv)
 	CHECK(!st.opened && mn_moves() == 0 && st.state == MG_WAIT, "the new game's log empty");
 	if (write(p[1], "r", 1) != 1) return 2;
 	CHECK(wait_for(0, MG_PLAY), "B's rematch: into mine (the server links them)");
+	/* B ends it (resigns): seen and the log read again with no kick from here */
+	CHECK(mn_draw(6, 0, "1", "") && wait_for(1, -1), "my draw in the rematch");
+	if (write(p[1], "x", 1) != 1) return 2;
+	for (int k = 0; k < 400; k++) { mn_status(&st); if (st.opened) break; usleep(10000); }
+	CHECK(st.state == MG_END && st.res == '0' && st.opened == 1 && mn_moves() == 2, "B gave up: over, read again by itself (%d %c %d)", st.state, st.res ? st.res : '-', st.opened);
+	char old2[8];
+	snprintf(old2, sizeof old2, "%s", st.code);
+	if (write(p[1], "r", 1) != 1) return 2;          /* B asks for a rematch of this one: its next seen here */
+	for (int k = 0; k < 800; k++) { mn_status(&st); if (st.next[0]) break; usleep(10000); }
+	CHECK(st.next[0] && strcmp(st.next, old2), "B's rematch seen in the ended game (polled while open): %s", st.next);
 	if (write(p[1], "q", 1) != 1) return 2;
 	waitpid(kid, 0, 0);
 	mn_leave();

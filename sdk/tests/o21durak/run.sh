@@ -47,4 +47,5 @@ mutant "the trump never offered"           's/if (g->n\[s\] < DU_HAND \&\& (g->s
 mutant "the server told the other's turn"  's/w\[0\] = (char)(tn < 0 ? .-. : .0. + tn);/w[0] = (char)(tn < 0 ? 0x2D : 0x31 - tn);/'
 mutant "no search at the end"              's/if (level >= 2 \&\& deck_empty(g) \&\& endgame(g, side, out, size)) return 1;/(void)endgame;/'
 mutant "a played card stays seen"          's/^\tif (g->where\[c\] == DU_W_UNSEEN) g->unseen\[side\]--;/\t(void)0;/'
+mutant "the trump's draw has no wire"      's/if (g->state == DU_DEAL \&\& g->step == 2 \&\& du_turn(g) == side \&\& !strcmp(t, "draw 1")) {/if (0) {/'
 echo "o21durak: $n mutants caught"

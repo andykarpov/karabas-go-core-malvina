@@ -344,6 +344,10 @@ int du_wire(const struct du_game *g, int side, const char *t, char w[2], char e[
 {
 	struct du_game c = *g;
 	c.me = 1 - side;                    /* a draw's text is its count only: as the opponent sees it */
+	if (g->state == DU_DEAL && g->step == 2 && du_turn(g) == side && !strcmp(t, "draw 1")) {
+		w[0] = '1'; w[1] = 0; e[0] = e[1] = 0;   /* the trump turned (its card not known before): side 1 claims */
+		return 1;
+	}
 	if (du_move(&c, side, t) != DU_OK) return 0;
 	int tn = du_turn(&c);
 	w[0] = (char)(tn < 0 ? '-' : '0' + tn); w[1] = 0;
@@ -440,37 +444,46 @@ static int list(char *out, int size, const char *op, const int *c, int k)
 
 /* the strong level's end: the deck gone, every card's place known: a search to the end (a budget of nodes) */
 static int nodes;
-static int ai_moves(const struct du_game *g, int side, char m[][24], int max)
+struct du_mv { char op; int8_t c; };    /* d done, k take, A add (c -1: none), a, b, t */
+static int ai_moves(const struct du_game *g, int side, struct du_mv *m, int max)
 {
-	int h[DU_MAX], k = hand_of(g, side, h), n = 0;
-	int o = du_owes(g, side);
-	if (o == DU_O_THROW) n += snprintf(m[n], 24, "done") > 0;
-	if (o == DU_O_DEFEND) n += snprintf(m[n], 24, "take") > 0;
-	if (o == DU_O_ADD) n += snprintf(m[n], 24, "add") > 0;
-	for (int i = 0; i < k && n < max; i++) {
-		if (!du_can(g, side, h[i])) continue;
+	int n = 0, o = du_owes(g, side);
+	if (o == DU_O_THROW) m[n++] = (struct du_mv){ 'd', -1 };
+	if (o == DU_O_DEFEND) m[n++] = (struct du_mv){ 'k', -1 };
+	if (o == DU_O_ADD) m[n++] = (struct du_mv){ 'A', -1 };
+	for (int c = 0; c < g->d && n < max; c++) {
+		if (g->where[c] != hand_w(side) || !du_can(g, side, c)) continue;
 		if (o == DU_O_DEFEND) {
-			if (du_cover_of(g, h[i]) >= 0) snprintf(m[n++], 24, "b %d", h[i]);
-			if (n < max && (g->rules & DU_TRANSFER) && !g->beaten && du_rank(g, h[i]) == du_rank(g, g->ta[0]) &&
-			    g->nt + 1 <= g->n[g->att] && g->nt + 1 <= DU_TABLE) snprintf(m[n++], 24, "t %d", h[i]);
-		} else snprintf(m[n++], 24, o == DU_O_ADD ? "add %d" : "a %d", h[i]);
+			if (du_cover_of(g, c) >= 0) m[n++] = (struct du_mv){ 'b', (int8_t)c };
+			if (n < max && (g->rules & DU_TRANSFER) && !g->beaten && du_rank(g, c) == du_rank(g, g->ta[0]) &&
+			    g->nt + 1 <= g->n[g->att] && g->nt + 1 <= DU_TABLE) m[n++] = (struct du_mv){ 't', (int8_t)c };
+		} else m[n++] = (struct du_mv){ o == DU_O_ADD ? 'A' : 'a', (int8_t)c };
 	}
 	return n;
+}
+static void mv_text(struct du_mv m, char *t, int size)
+{
+	if (m.op == 'd') snprintf(t, (size_t)size, "done");
+	else if (m.op == 'k') snprintf(t, (size_t)size, "take");
+	else if (m.op == 'A') { if (m.c < 0) snprintf(t, (size_t)size, "add"); else snprintf(t, (size_t)size, "add %d", m.c); }
+	else snprintf(t, (size_t)size, "%c %d", m.op, m.c);
 }
 static int search(const struct du_game *g, int me, int depth, int alpha, int beta)
 {
 	if (g->state == DU_END) return g->winner < 0 ? 0 : g->winner == me ? 1000 - depth : depth - 1000;
-	if (--nodes < 0 || depth > 60) return (g->n[1 - me] - g->n[me]) * 10;
+	if (--nodes < 0 || depth > 40) return (g->n[1 - me] - g->n[me]) * 10;
 	int side = du_turn(g);
 	if (side < 0) return 0;
 	struct du_game c;
-	char m[DU_MAX + 3][24];
+	struct du_mv m[DU_MAX + 3];
+	char t[16];
 	int n = ai_moves(g, side, m, DU_MAX + 3);
 	if (!n) return 0;
 	int best = side == me ? -10000 : 10000;
 	for (int i = 0; i < n; i++) {
 		c = *g;
-		if (du_move(&c, side, m[i]) != DU_OK) continue;
+		mv_text(m[i], t, sizeof t);
+		if (du_move(&c, side, t) != DU_OK) continue;
 		int v = search(&c, me, depth + 1, alpha, beta);
 		if (side == me) { if (v > best) best = v; if (best > alpha) alpha = best; }
 		else { if (v < best) best = v; if (best < beta) beta = best; }
@@ -485,17 +498,20 @@ static int endgame(const struct du_game *g, int side, char *out, int size)
 	for (int i = 0; i < f.d; i++) if (f.where[i] == DU_W_UNSEEN) f.where[i] = (uint8_t)hand_w(o);   /* the rest: its */
 	f.unseen[0] = f.unseen[1] = 0;
 	f.me = -1;
-	char m[DU_MAX + 3][24];
+	struct du_mv m[DU_MAX + 3];
+	char t[16];
 	int n = ai_moves(&f, side, m, DU_MAX + 3), bi = -1, best = -100000;
-	nodes = 6000;                       /* ~a second on the 68000 */
+	nodes = 6000;                       /* the budget: measured in the emulator (o21durak's cost line) */
 	for (int i = 0; i < n; i++) {
 		c = f;
-		if (du_move(&c, side, m[i]) != DU_OK) continue;
+		mv_text(m[i], t, sizeof t);
+		if (du_move(&c, side, t) != DU_OK) continue;
 		int v = search(&c, side, 1, -100000, 100000);
 		if (v > best) { best = v; bi = i; }
 	}
 	if (bi < 0 || nodes < 0) return 0;  /* out of budget: the rules of thumb */
-	return snprintf(out, (size_t)size, "%s", m[bi]) < size;
+	mv_text(m[bi], out, size);
+	return 1;
 }
 
 int du_ai(const struct du_game *g, int side, int level, uint32_t *rng, char *out, int size)

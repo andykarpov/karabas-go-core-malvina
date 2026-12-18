@@ -28,6 +28,7 @@ struct mn_status {                      /* the game now (copied out whole) */
 	char game[16], rules[44];
 	char opp[MG_NICK + 1], opp_id[9];
 	char note[MG_NOTE + 1];
+	char next[8];                       /* the ended game's rematch made by either side ("" none yet) */
 	int net;                            /* replies missed in a row (0: fine) */
 	int writing;                        /* a move waits to be taken */
 	int dropped;                        /* writes dropped so far (the window compares) */

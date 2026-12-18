@@ -79,4 +79,5 @@ mutant "net: the end's draws not opened"   mgnet.c  's/if (strcmp(arena + off\[e
 mutant "net: a draw sent as a move"        mgnet.c  's/if (wcnt ? mg_write(\&S, "draw"/if (0 ? mg_write(\&S, "draw"/'
 mutant "net: the rematch not asked"        mgnet.c  's/mg_new(\&S, ca, cb, cx, cp\[0\] ? cp : 0)/mg_new(\&S, ca, cb, cx, 0)/'
 mutant "net: the log read again in play"   mgnet.c  's/if (S.code\[0\] \&\& S.state == MG_END \&\& !opened/if (S.code[0] \&\& !opened/'
+mutant "net: the end read again only on a kick" mgnet.c 's/w = !opened ? 200 : get(\&open_) ? 5000 : -1;/w = -1;/'
 echo "o21games: $n mutants caught"

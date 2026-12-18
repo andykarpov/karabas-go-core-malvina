@@ -74,7 +74,7 @@ static void status_put(void)
 	ST.net = S.fails;
 	ST.writing = get(&wr) != 0;
 	ST.moves = get32(&nlog);
-	ST.opened = opened;
+	ST.opened = opened == 2;
 	ST.dropped = dropped;
 	snprintf(ST.why, sizeof ST.why, "%s", drop_why);
 	if (S.r.game_in && !strcmp(S.r.code, S.code)) {
@@ -83,6 +83,7 @@ static void status_put(void)
 		snprintf(ST.opp, sizeof ST.opp, "%s", S.r.opp);
 		snprintf(ST.opp_id, sizeof ST.opp_id, "%s", S.r.opp_id);
 		snprintf(ST.note, sizeof ST.note, "%s", S.r.note);
+		snprintf(ST.next, sizeof ST.next, "%s", S.r.next);
 	}
 	set(&seq, get(&seq) + 1);
 }
@@ -202,7 +203,7 @@ static int32_t task(void *arg)
 			if (st == MG_S_POLLED && !S.more && S.known >= was) opened = 2;
 			else { opened = 0; S.known = was > S.known ? was : S.known; }
 			status_put();
-			next = now_ms() + (opened == 2 ? 3600000 : 3000);
+			next = now_ms() + (opened != 2 ? 3000 : get(&open_) ? 5000 : 3600000);
 			continue;
 		}
 		if (S.code[0] && t >= next) {
@@ -216,6 +217,8 @@ static int32_t task(void *arg)
 			}
 			status_put();
 			int w = mg_wait_ms(&S);
+			if (w < 0 && S.state == MG_END)     /* over: read again at once, then (the window open) a rematch looked for */
+				w = !opened ? 200 : get(&open_) ? 5000 : -1;
 			next = w < 0 ? t + 3600000 : now_ms() + w;
 			continue;
 		}
