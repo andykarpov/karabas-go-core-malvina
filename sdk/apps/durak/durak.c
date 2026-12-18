@@ -400,7 +400,7 @@ static void who_bar(mv_surface_t *s)
 {
 	mv_gradient(s, &(mv_rect_t){ 0, 0, CW, BAR }, 0xFFF8F9FBu, 0xFFE8ECF2u);
 	rect(s, 0, BAR - 1, CW, 1, C_LINE);
-	int tm = phase == PH_PLAY && du_turn(&G) == me, lit_a = phase == PH_PLAY && tm, lit_b = phase == PH_PLAY && !tm && NS.state == MG_PLAY;
+	int tm = phase == PH_PLAY && du_turn(&G) == me && !net_err, lit_a = phase == PH_PLAY && tm, lit_b = phase == PH_PLAY && !tm && !net_err && NS.state == MG_PLAY;
 	int x = 12;
 	x += mv_text(s, lit_a ? b13 : r13, x, 22, name_me(), -1, (mv_color_t)(lit_a ? C_ACC : C_TXT)) + 10;
 	x += mv_text(s, r13, x, 22, T(84, "against"), -1, (mv_color_t)C_DIM) + 10;
@@ -414,6 +414,7 @@ static void who_bar(mv_surface_t *s)
 	const char *st;
 	if (phase == PH_END) st = T(87, "Game over");
 	else if (G.bad) st = T(93, "Game broken");
+	else if (net_err) st = T(94, "Game stopped");
 	else if (NS.state == MG_WAIT) st = T(88, "Waiting");
 	else if (G.state == DU_DEAL || G.state == DU_LOW) st = T(89, "Dealing");
 	else st = tm ? T(91, "Your turn") : T(92, "Their turn");
@@ -456,7 +457,7 @@ static void status_text(char *t, int size)
 	char a[160];
 	snprintf(a, sizeof a, "%s, %s", game_rules & DU_TRANSFER ? T(110, "Perevodnoy") : T(111, "Podkidnoy"),
 	         game_rules & DU_52 ? T(112, "52 cards") : T(113, "36 cards"));
-	if (net_err) { snprintf(t, (size_t)size, T(114, "The server refused the move (%s): the game stops here"), err_why); return; }
+	if (net_err) { snprintf(t, (size_t)size, T(114, "The server refused the move (%s): the game cannot go on (Game: Give up)"), err_why); return; }
 	if (mismatch) { snprintf(t, (size_t)size, "%s", T(115, "The server's end of the game does not follow from the moves")); return; }
 	if (G.bad && G.state != DU_END) { snprintf(t, (size_t)size, "%s", T(126, "The opponent sent a wrong move: the game cannot go on (Game: Give up)")); return; }
 	if (!net) {
@@ -562,11 +563,11 @@ static void redraw(void)
 			for (int j = 0; j < KH; j += 8) { rect(s, px, TABY + j, 1, 4, C_FELT_T); rect(s, px + KW - 1, TABY + j, 1, 4, C_FELT_T); }
 			ctext(s, r12, px + KW / 2, TABY + KH / 2 + 4, T(108, "transfer"), C_FELT_T);
 		}
-		if (G.bad && G.state != DU_END) {     /* the opponent's wrong move: only «Сдаться» */
+		if ((G.bad || net_err) && G.state != DU_END) {     /* the opponent's wrong move, or mine refused: only «Сдаться» */
 			int bx2 = CW / 2 - 180, by2 = TABY + 120;
 			rect(s, bx2, by2, 360, 28, 0xFFFCECE8u);
 			frame(s, bx2, by2, 360, 28, C_HIT);
-			ctext(s, b13, bx2 + 180, by2 + 19, T(109, "The opponent sent a wrong move"), C_HIT);
+			ctext(s, b13, bx2 + 180, by2 + 19, G.bad ? T(109, "The opponent sent a wrong move") : T(99, "The server refused the move"), C_HIT);
 		}
 		hint_text(t, sizeof t);
 		if (t[0]) stext(s, b13, TABX, TABY + 155, t, C_HINT, C_SUIT_FELT, CW - TABX - 10);
@@ -643,7 +644,7 @@ static void local_auto(void)            /* here: the draws, the claims, the trum
 static void new_local(void)
 {
 	if (opp > OPP_AI) opp = OPP_AI;     /* a net choice that failed: the computer */
-	net = 0;
+	net = inflight = net_err = mismatch = checked = 0;   /* (a net game stopped by an error: not this one's) */
 	code[0] = 0;
 	opp_name[0] = 0;
 	game_rules = rules;

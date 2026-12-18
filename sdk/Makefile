@@ -2181,7 +2181,7 @@ $(O4)/o21durak.mvx: $(O21D)/durmain.c tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ)
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/durblobs.o tests/o3fs/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o21durak.elf $(KOBJ) $(O4)/durmain.o $(O4)/durblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o21durak.elf $@ --cross $(CROSS) >/dev/null
-o21durak: $(O4)/o21durak.mvx $(O4)/durak.mvx $(O4)/cards.deck $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21D)/run.sh $(O21D)/durhost.c $(O21D)/durbot.c $(O21D)/durcheck.py $(wildcard $(O21D)/ref/*) apps/durak/durcore.c apps/durak/durcore.h tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
+o21durak: $(O4)/o21durak.mvx $(O4)/durak.mvx $(O4)/ships.mvx $(O4)/cards.deck $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21D)/run.sh $(O21D)/durhost.c $(O21D)/durbot.c $(O21D)/durcheck.py $(wildcard $(O21D)/ref/*) apps/durak/durcore.c apps/durak/durcore.h tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
 	@$(O21D)/run.sh $(ROOT)/build/o21durak $(O4) $(EMU) $(O4)/o21durak.mvx $(O4)/durak.mvx "$(MAKE) -s -C $(CURDIR) durak-mut"
 .PHONY: o21durak
 # Б1.8 b1cards: «Косынка» (tests/b1cards): cardcore.c on the PC, Solitaire.mvx in the emulator (cardcore.c built in: the game played there too)

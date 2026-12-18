@@ -8,7 +8,8 @@
  * one the rematch of the last, made by the bot once the last is checked and the flag "go" is GO + its number): h honest; l a liar: at its first attack it
  * swaps a card of its hand for one it has not seen, attacks with that one and gives up at its next move (the end's
  * check must find the lie); b a breaker: at its first attack it plays the open trump under the deck (the other side's
- * core must stop the game at once), then stops. Default "h". */
+ * core must stop the game at once), waits
+ * for the other side to give up. "+" before a letter: the other side makes that rematch, the bot joins it. Default "h". */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -75,9 +76,15 @@ int main(int argc, char **argv)
 	const char *games = argc > 7 ? argv[7] : "h";
 	static struct du_game G;
 	struct mn_status st;
-	for (int gi = 0; games[gi]; gi++) {
-		char kind = games[gi];
-		if (gi) {                           /* the rematch of the last game (once the flag "go" is GO + gi): the opponent joins it */
+	for (int gi = 0; *games; gi++) {
+		int theirs = *games == '+';
+		char kind = games[theirs];
+		games += theirs + 1;
+		if (gi && theirs) {                 /* the other side's rematch: waited for, joined */
+			for (int t = 0; t < 30000; t++) { mn_status(&st); if (st.next[0]) break; if (t % 10 == 0) mn_kick(); usleep(10000); }
+			if (!st.next[0] || !mn_call(MN_JOIN, st.next, 0, 0) || !wait_res(&r) || r.st != MG_S_POLLED) { printf("BOT join of the rematch failed\n"); return 1; }
+			printf("BOT joined the rematch %s\n", r.r.code);
+		} else if (gi) {                           /* the rematch of the last game (once the flag "go" is GO + gi): the opponent joins it */
 			char prev[8], g2[16];
 			snprintf(g2, sizeof g2, "%d", (atoi(go) & 0xFFFF) + gi);
 			wait_go(fl, g2);
@@ -91,7 +98,7 @@ int main(int argc, char **argv)
 		for (int i = 0; i < 4; i++) if (!strcmp(st.rules, rules_text(i))) rules = i;
 		du_new(&G, rules, me);
 		mn_open(1);
-		int32_t applied = 0, seen_drop = st.dropped, waiting = 0, checked = 0, lied = 0;
+		int32_t applied = 0, seen_drop = st.dropped, waiting = 0, checked = 0, lied = 0, broke = 0;
 		for (int t = 0; t < 60000; t++) {     /* 10 min */
 			mn_status(&st);
 			if (st.state == MG_WAIT) { if (t % 10 == 0) mn_kick(); usleep(10000); continue; }
@@ -102,8 +109,14 @@ int main(int argc, char **argv)
 				const char *m = mn_move(applied++, &side);
 				int e = du_move(&G, side, m);
 				if (side == me) waiting = 0;
-				if (e && kind == 'b' && side == me) { printf("BOT END broke\n"); mn_stop(); return 0; }
-				if (e) { printf("BOT bad move %d: %s (%d)\n", side, m, e); printf("BOT END bad\n"); mn_stop(); return 1; }
+				if (e && kind == 'b' && side == me) { printf("BOT END broke\n"); broke = 1; }
+				else if (e && !broke) { printf("BOT bad move %d: %s (%d)\n", side, m, e); printf("BOT END bad\n"); mn_stop(); return 1; }
+			}
+			if (broke) {                        /* till the other side gives up */
+				if (st.state == MG_END) break;
+				if (t % 10 == 0) mn_kick();
+				usleep(10000);
+				continue;
 			}
 			if (G.state == DU_END && st.opened && applied == mn_moves() && !checked) {
 				static const char *lp[MN_LOG];
@@ -152,7 +165,7 @@ int main(int argc, char **argv)
 			if (t % 10 == 0) mn_kick();          /* the test's opponent: polls often */
 			usleep(10000);
 		}
-		printf("BOT END %d %d %d\n", G.winner, G.how, G.check[1 - me]);
+		if (!broke) printf("BOT END %d %d %d\n", G.winner, G.how, G.check[1 - me]);
 	}
 	mn_stop();
 	return 0;

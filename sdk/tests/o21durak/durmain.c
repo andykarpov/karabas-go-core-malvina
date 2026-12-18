@@ -182,11 +182,8 @@ static void wait_mine(int net)          /* till it is my turn with something to 
 static void menu_pick(int down)          /* F10, ↓ down times, Enter */
 {
 	keys("67 67u");
-	char b[200];
-	int n = 0;
-	for (int k = 0; k < down; k++) n += snprintf(b + n, sizeof b - (size_t)n, "81 81u ");
-	snprintf(b + n, sizeof b - (size_t)n, "40 40u");
-	keys(b);
+	for (int k = 0; k < down; k++) keys("81 81u");      /* (a line of EMU KEYS holds 8 keys at most) */
+	keys("40 40u");
 }
 static int moves_made;
 static int step(int take_all, int net)  /* one move of mine by the dump: 0 the game is over */
@@ -233,6 +230,20 @@ static void rematch(void)               /* the end's first button; then its game
 		quiet(50);
 	}
 }
+static void code_get(char c[8])
+{
+	dump_get();
+	const char *p = strstr(dmp, " code=");
+	snprintf(c, 8, "%.7s", p ? p + 6 : "");
+}
+static void open_row(const char *const *all, int n, const char *c)   /* «Мои партии» open: the row of c (one time: by the code), «Открыть» */
+{
+	int row = 0;
+	for (int i = 0; i < n; i++) row += strcmp(all[i], c) < 0;
+	point(wx + 1 + 200, wy + 25 + 44 + 22 + 10 + 20 * row, 1); point(wx + 1 + 200, wy + 25 + 44 + 22 + 10 + 20 * row, 0);
+	point(wx + 1 + 680 - 116 + 50, wy + 25 + 400 - 46 + 12, 1); point(wx + 1 + 680 - 116 + 50, wy + 25 + 400 - 46 + 12, 0);
+	for (int k = 0; k < 200 && __mv_wm_titled("Мои партии"); k++) quiet(50);
+}
 static int e_up(void) { struct mv_net_status s = { .size = sizeof s }; mv_net_status(&s); return (s.modules & 1) && (s.joined & 1); }
 static uint32_t srv_ip, srv_port;
 static char ctl_body[400];
@@ -269,7 +280,7 @@ static void cfg_lines(void)
 		if (!(e = strchr(p, '\n'))) break;
 		*e = 0;
 		if (!strncmp(p, "net.token = ", 12)) say("CFG net.token = %s\n", strlen(p) == 44 ? "<token>" : "WRONG");
-		else if (!strncmp(p, "durak.done = ", 13)) say("CFG durak.done = %s\n", strlen(p) == 20 ? "<code>" : "WRONG");
+		else if (!strncmp(p, "durak.done = ", 13)) say("CFG durak.done = %s\n", strlen(p) == 28 ? "<code> <code>" : "WRONG");
 		else if (!strncmp(p, "durak.vs.", 9) && strstr(p, " = ")) say("CFG durak.vs.<id>%s\n", strstr(p, " = "));   /* the bot's id */
 		else say("CFG %s\n", p);
 	}
@@ -298,6 +309,8 @@ int32_t k_init_task(void *arg)
 	mv_clock_set(1797012084);
 	snprintf(b, sizeof b, "http://127.0.0.1:%lu/api/malvina/game/", port);
 	mv_setenv("DURAK_SERVER", b);
+	mv_setenv("SHIPS_SERVER", b);
+	mv_setenv("SHIPS_FAST", "1");
 	mv_setenv("DURAK_DUMP", "/disk/durak.dump");
 	mv_setenv("DURAK_SEED", "7");
 	mv_setenv("DURAK_FAST", "1");
@@ -380,6 +393,8 @@ int32_t k_init_task(void *arg)
 
 	if (bad) goto end;                                  /* (a mutant: no waiting on what cannot come) */
 	/* 4) the bot's rematch (K): accepted; it lies and gives up (L); its next rematch: it breaks the game (N) */
+	static char cd[4][8];                                /* the net games' codes */
+	code_get(cd[0]);
 	ctl("go=2");                                         /* the bot's rematch now (not before d7) */
 	long vw = num2("vs", 0), vl = num2("vs", 1);
 	check("  the score with the bot: one game", vw + vl, 1);
@@ -389,6 +404,7 @@ int32_t k_init_task(void *arg)
 	shot("d8", wx, wy, ww, wh);
 	rematch();
 	check("  «Принять реванш»: in its game, playing", num("phase") * 10 + num("state"), 12);
+	code_get(cd[1]);
 	play_net();
 	for (int k2 = 0; k2 < 600 && num2("check", 1 - (int)num("me")) == 0; k2++) quiet(50);
 	check("the liar's game over: given up, its cards checked: a lie", num("phase") * 100 + num("how") * 10 + num2("check", 1 - (int)num("me")), 212);
@@ -430,6 +446,31 @@ int32_t k_init_task(void *arg)
 	wx = rx; wy = ry; ww = rw; wh = rh;
 
 	if (bad) goto end;                                  /* (a mutant: no waiting on what cannot come) */
+	/* 5b) the broken game given up; my own rematch, the bot joins; a move refused by the server: the game stops; given up */
+	code_get(cd[2]);
+	menu_pick(9);                                       /* Сдаться */
+	for (int k2 = 0; k2 < 600 && !(num("phase") == 2 && num2("check", 1 - (int)num("me"))); k2++) quiet(50);
+	check("the broken game given up: over, the breaker's log no honest one", num("phase") * 100 + num("how") * 10 + num2("check", 1 - (int)num("me")), 212);
+	check("  not counted", num2("vs", 0) + num2("vs", 1), 0);
+	check("  no rematch offered by the bot", num("next"), 0);
+	rematch();
+	for (int k2 = 0; k2 < 200 && __mv_wm_titled("Пригласить по сети"); k2++) quiet(50);
+	main_win();
+	code_get(cd[3]);
+	check("«Реванш»: mine, the bot joined, the code dialog closed", num("phase") * 100 + num("state") * 10 + (__mv_wm_titled("Пригласить по сети") != 0), 120);
+	for (int k2 = 0; k2 < 1200 && !(num("state") == 2 && num("btn") >= 0); k2++) quiet(50);
+	ctl("refuse=bad");
+	step(0, 1);
+	for (int k2 = 0; k2 < 200 && !num("err"); k2++) quiet(50);
+	check("a move refused by the server (bad): the game stops, no move of mine", num("err") * 100 + (num("btn") < 0) * 10 + num("inflight"), 110);
+	point(wx + ww / 2, wy + wh + 20, 0);
+	shot("d14", wx, wy, ww, wh);
+	menu_pick(9);
+	for (int k2 = 0; k2 < 600 && !(num("phase") == 2 && num2("check", 1 - (int)num("me"))); k2++) quiet(50);
+	check("  given up: over, the bot honest", num("phase") * 100 + num("how") * 10 + num2("check", 1 - (int)num("me")), 211);
+	check("  counted: 0 : 1", num2("vs", 0) * 10 + num2("vs", 1), 1);
+
+	if (bad) goto end;
 	/* 6) переводной against the computer: the place «перевести» (M); a card dropped there passes the attack on */
 	menu_pick(6);                                       /* Переводной */
 	keys("59 59u");
@@ -471,16 +512,52 @@ int32_t k_init_task(void *arg)
 	check("  the strong game ended", num("phase"), 2);
 	say("cost: the strong computer's longest move (the end's search included) %ld ms\n", num("ai_ms"));
 	check("  no move of its longer than 1.5 s (nor hung: the search's stack)", num("ai_ms") <= 1500, 1);
+	if (bad) goto end;
+	/* 8) «Мои партии»: the first game opened again: checked again, not counted again */
+	const char *all[4] = { cd[0], cd[1], cd[2], cd[3] };
+	char c9[8];
+	mv_clock_set(1797012084);
+	keys("62 62u");
+	check("F5: «Мои партии», 680 x 400", win_of("Мои партии", 680, 400), 1);
+	open_row(all, 4, cd[0]);
+	main_win();
+	for (int k2 = 0; k2 < 600 && !(num("phase") == 2 && num("net") && num2("check", 1 - (int)num("me"))); k2++) quiet(50);
+	code_get(c9);
+	check("«Открыть»: the first game, over, honest", !strcmp(c9, cd[0]) && num("phase") == 2 && num("how") == 0 && num2("check", 1 - (int)num("me")) == 1, 1);
+	check("  not counted again: 0 : 1", num2("vs", 0) * 10 + num2("vs", 1), 1);
 	keys("224 26 26u 224u");                            /* Ctrl+W */
 	for (int k2 = 0; k2 < 300 && __mv_alive(app); k2++) quiet(10);
 	check("Ctrl+W: the program ended", __mv_alive(app), 0);
 	cfg_lines();
-	check("  reset (then переводной games counted): no durak.vs; durak.done kept",
-	      !strstr(cfgtext, "durak.vs.") && strstr(cfgtext, "durak.done = ") && !strstr(cfgtext, "durak.done = \n"), 1);
+	check("  after the reset one net game counted; durak.done kept",
+	      strstr(cfgtext, "durak.vs.") && strstr(cfgtext, " = 0 1 Петя") && strstr(cfgtext, "durak.done = ") && !strstr(cfgtext, "durak.done = \n"), 1);
 	check("  the other game's line kept, durak.* and net.* written",
 	      strstr(cfgtext, "mines.level = 1") && strstr(cfgtext, "durak.level = 2") && strstr(cfgtext, "net.token = "), 1);
+
+	if (bad) goto end;
+	/* 9) the same list in Ships.mvx: a Durak game's «Открыть» starts Durak.mvx with it (--open) */
+	const char *av2[] = { "Ships.mvx", 0 };
+	struct mv_exec x2 = { sizeof x2, "/disk/Programs/Games/Ships.mvx", av2, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+	app = mv_exec(&x2);
+	check("Ships.mvx starts: «Морской бой»", win_of("Морской бой", 598, 444), 1);
+	settled();
+	mv_clock_set(1797012084);
+	keys("62 62u");
+	check("  F5: «Мои партии»", win_of("Мои партии", 680, 400), 1);
+	open_row(all, 4, cd[3]);
+	check("  «Открыть»: the Durak's window", win_of("Дурак — Петя", CW, CH), 1);
+	for (int k2 = 0; k2 < 600; k2++) { code_get(c9); if (!strcmp(c9, cd[3]) && num("phase") == 2 && num2("check", 1 - (int)num("me"))) break; quiet(50); }
+	check("  that game, over, honest, not counted again", !strcmp(c9, cd[3]) && num("phase") == 2 && num2("check", 1 - (int)num("me")) == 1 && num2("vs", 0) * 10 + num2("vs", 1) == 1, 1);
+	quiet(500);
+	keys("224 26 26u 224u");
+	for (int k2 = 0; k2 < 300 && __mv_wm_titled("Дурак — Петя"); k2++) quiet(20);
+	check("  Ctrl+W: the Durak closed, Ships stays", (__mv_wm_titled("Дурак — Петя") != 0) * 10 + (__mv_wm_titled("Морской бой") != 0), 1);
+	keys("224 26 26u 224u");
+	for (int k2 = 0; k2 < 300 && __mv_alive(app); k2++) quiet(10);
+	check("  Ctrl+W: Ships ended", __mv_alive(app), 0);
 	say("moves made: %d\n", moves_made);
 end:
+	if (bad && app > 0 && __mv_alive(app)) mv_task_kill(app);   /* (a mutant: the machine stops at once) */
 	say("O21DURAK END %d WRONG\n", bad);
 	__mv_wm_quit(0);
 	__mv_net_quit();

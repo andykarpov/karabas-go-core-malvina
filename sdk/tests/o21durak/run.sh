@@ -38,19 +38,20 @@ passes() {   # $1 = Durak.mvx
 	FAKESRV_SEED=21 python3 -I "$SDK/tests/o21games/fakesrv.py" "$T/srv.log" > "$T/port" & SRV=$!
 	for _ in $(seq 100); do [ -s "$T/port" ] && break; sleep 0.05; done
 	local port; port=$(head -1 "$T/port")
-	timeout "${O4_TIMEOUT:-300}" "$T/durbot" "http://127.0.0.1:$port/api/malvina/game/" join 5 1 1 0 hlb > "$O4/durak_bot.txt" 2>&1 & BOT=$!
+	timeout "${O4_TIMEOUT:-300}" "$T/durbot" "http://127.0.0.1:$port/api/malvina/game/" join 5 1 1 0 hlb+h > "$O4/durak_bot.txt" 2>&1 & BOT=$!
 	echo "$port" > "$T/ports.txt"
 	cp "$T/base.img" "$T/disk.img"
 	mcopy -o -i "$T/disk.img" "$T/ports.txt" ::
 	mmd -i "$T/disk.img" ::Programs/Games ::System/Games 2>/dev/null || true
 	mcopy -o -i "$T/disk.img" "$1" ::Programs/Games/Durak.mvx
+	mcopy -o -i "$T/disk.img" "$O4/ships.mvx" ::Programs/Games/Ships.mvx
 	mcopy -o -i "$T/disk.img" "$O4/cards.deck" ::System/Games/cards.deck
 	(cd "$T" && timeout "${O4_TIMEOUT:-300}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 400000 --quiet --debug-fifo 8 \
 		--esp-net simnet --esp-log "$O4/durak_esp.log" > "$O4/durak_out.txt" 2>&1) || true
 	local o=$O4/durak_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|CRASH\|  WRONG$' "$o" && [ "$(grep -c '^O21DURAK END' "$o")" = 1 ] \
 		&& grep -qx 'O21DURAK END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
-		&& wait_bots && grep -q '^BOT END [-0-9]* 0 1$' "$O4/durak_bot.txt" && grep -q '^BOT END [-0-9]* 1 1$' "$O4/durak_bot.txt" && grep -qx 'BOT END broke' "$O4/durak_bot.txt" \
+		&& wait_bots && grep -q '^BOT END [-0-9]* 0 1$' "$O4/durak_bot.txt" && [ "$(grep -c '^BOT END [-0-9]* 1 1$' "$O4/durak_bot.txt")" = 2 ] && grep -qx 'BOT END broke' "$O4/durak_bot.txt" \
 		&& python3 "$HERE/durcheck.py" "$o" "$T" "$REF" $UPDATE > "$O4/durak_check.txt" 2>&1
 }
 if [ -n "$EMU" ]; then
@@ -65,8 +66,8 @@ if [ -n "$EMU" ]; then
 		rm -rf -- "${O4:?}/durak_fail"; mkdir -p "$O4/durak_fail"; cp "$T"/*.png "$T/srv.log" "$O4/durak_fail/" 2>/dev/null || true; echo "o21durak: FAILED (frames: $O4/durak_fail)"; exit 1; }
 	echo "o21durak: $(grep -c ' ok$' "$O4/durak_out.txt") checks ok in the emulator ($((SECONDS - s)) s); $(tail -1 "$O4/durak_bot.txt")"
 	grep '^cost:' "$O4/durak_out.txt" | sed 's/^/o21durak: /'
-	for k in $(seq 13); do cp "$T/d${k}_000.png" "$O4/durak_d$k.png"; done
-	echo "o21durak: frames to look at: $O4/durak_d1.png .. d13.png"
+	for k in $(seq 14); do cp "$T/d${k}_000.png" "$O4/durak_d$k.png"; done
+	echo "o21durak: frames to look at: $O4/durak_d1.png .. d14.png"
 	sed 's/^durcheck/o21durak/' "$O4/durak_check.txt"
 fi
 [ -n "$O21DURAK_NO_MUTANTS" ] && exit 0
@@ -120,6 +121,9 @@ if [ -n "$EMU" ]; then
 	umutant "a given up game counted before the check" 's/if (G.state == DU_END \&\& was != DU_END) ended(); /if (G.state == DU_END \&\& was != DU_END) { ended(); count_end(); }/'
 	umutant "the place «перевести» never shown"       's/for (int i = 0; i < k; i++) if (transfer_ok(h\[i\])) return h\[i\];/(void)h;/'
 	umutant "a drop on «перевести» taken as a click"   's/card_played(c, was \&\& beside);/card_played(c, 0 \&\& beside);/'
+	umutant "a counted game's code not kept"          's/snprintf(done_codes\[0\], sizeof done_codes\[0\], "%s", code);/(void)0;/'
+	umutant "an error of a net game left to the next"  's/net = inflight = net_err = mismatch = checked = 0;/net = 0;/'
+	umutant "a refused move not told"                 's/if (strcmp(NS.why, "stale")) { net_err = 1;/if (0) { net_err = 1;/'
 	umutant "«Сбросить» keeps the score with opponents" 's/^\t\tnscore = 0;/\t\t(void)0;/'
 fi
 echo "o21durak: $n mutants caught"

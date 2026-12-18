@@ -469,7 +469,7 @@ static void place_start(int side)
 static void new_local(void)
 {
 	if (opp > OPP_HERE) opp = OPP_AI;   /* a net choice that failed: the computer */
-	net = 0;
+	net = inflight = 0;                 /* (a move of a net game never answered: not this one's) */
 	code[0] = 0;
 	sh_new(&G, rules, -1);
 	view = 0;

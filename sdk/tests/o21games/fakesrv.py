@@ -6,6 +6,7 @@ internal/games/testdata/mg1, checked by sync.sh when that repo is beside this on
   fakesrv.py LOG [PORT]         serve (prints its port); every request's path + query goes to LOG, one JSON line each;
                                 GET /ctl?drop=N: the next N game replies are lost (the request is done, the client
                                 gets no reply); /ctl?limit=N: the next N get "MG1 limit" (not done);
+                                /ctl?refuse=WHY: the next move or draw gets "MG1 err WHY" (not done);
                                 /ctl?clock=T sets the clock (0: real); /ctl?mkgame=GAME&r=RULES: a game made by
                                 another player, its code; /ctl?waiting=GAME: the
                                 codes of the waiting games of GAME, a line each; /ctl?go=V sets a
@@ -422,6 +423,7 @@ def serve(log, port):
     lock = threading.Lock()
     drop = [0]
     limit = [0]
+    refuse = ['']
     flags = {}
 
     class H(BaseHTTPRequestHandler):
@@ -442,6 +444,8 @@ def serve(log, port):
                         drop[0] = int(q['drop'])
                     if 'limit' in q:
                         limit[0] = int(q['limit'])
+                    if 'refuse' in q:
+                        refuse[0] = q['refuse']
                     if 'clock' in q:
                         clock[0] = int(q['clock'])
                     body = 'ok\n'
@@ -462,6 +466,9 @@ def serve(log, port):
                 elif u.path.startswith('/api/malvina/game/') and limit[0] > 0:
                     limit[0] -= 1
                     body = '\n'.join(s.limited()) + '\n'
+                elif u.path in ('/api/malvina/game/move', '/api/malvina/game/draw') and refuse[0]:
+                    body = '\n'.join(s.fail(refuse[0])) + '\n'
+                    refuse[0] = ''
                 elif u.path.startswith('/api/malvina/game/'):
                     body = s.handle(u.path.rsplit('/', 1)[1], q)
                     if drop[0] > 0:

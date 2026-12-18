@@ -95,8 +95,8 @@
 112 52 карты
 # 36 cards
 113 36 карт
-# The server refused the move (%s): the game stops here
-114 Сервер отклонил ход (%s): партия остановлена
+# The server refused the move (%s): the game cannot go on (Game: Give up)
+114 Сервер отклонил ход (%s): партию не продолжить (Игра → Сдаться)
 # The server's end of the game does not follow from the moves
 115 Конец партии на сервере не следует из ходов
 # easy
@@ -385,3 +385,7 @@
 220 Обнулить счёт против компьютера и с соперниками?
 # Reset
 221 Сбросить
+# Game stopped
+94 Партия остановлена
+# The server refused the move
+99 Сервер отклонил ход
