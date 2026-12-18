@@ -127,7 +127,7 @@ work too.
 | Audius | music from the network (needs the ZiFi32 module) |
 | IRC | an IRC client |
 | Mines, Solitaire, Fifteen | games (`/disk/Programs/Games`) |
-| Battleship, Durak, Chess, Checkers, Corners | games with an opponent: the computer, or over the net through karabas.uk (an invitation code); all but Durak also for two at one computer. Checkers: Russian, international (10 × 10) or English rules. Corners: 9 or 12 pieces to the far corner; by move 40 the own corner must be left |
+| Battleship, Durak, Chess, Checkers, Corners, Gomoku | games with an opponent: the computer, or over the net through karabas.uk (an invitation code); all but Durak also for two at one computer. Checkers: Russian, international (10 × 10) or English rules. Corners: 9 or 12 pieces to the far corner; by move 40 the own corner must be left. Gomoku: five in a row on 15 × 15 — five or more, five exactly, or renju (the points forbidden to black are marked) |
 
 ![System monitor](../img/en/monitor.png)
 
