@@ -184,6 +184,7 @@ static void count_end(void)             /* the end into the score, once a game (
 /* ---------------------------------------------------------------- the test's dump */
 static int playable(int c);
 static int my_turn(void);
+static int dump_owed;
 static void dump(void)
 {
 	if (!dump_file) return;
@@ -199,10 +200,12 @@ static void dump(void)
 	for (int i = 0; i < G.nt && n < (int)sizeof b - 12; i++) n += snprintf(b + n, sizeof b - (size_t)n, "%s%d/%d", i ? " " : "", G.ta[i], G.tb[i]);
 	n += snprintf(b + n, sizeof b - (size_t)n, "\ncan=");
 	for (int i = 0, f = 0; i < k && n < (int)sizeof b - 8; i++) if (playable(h[i])) n += snprintf(b + n, sizeof b - (size_t)n, f++ ? ".%d" : "%d", h[i]);
-	n += snprintf(b + n, sizeof b - (size_t)n, " btn=%d", my_turn() ? du_owes(&G, me) : -1);
+	n += snprintf(b + n, sizeof b - (size_t)n, " btn=%d net=%d moves=%ld,%ld writing=%d dropped=%d,%d st=%d", my_turn() ? du_owes(&G, me) : -1,
+	              net, (long)NS.moves, (long)mn_moves(), NS.writing, NS.dropped, dropped_seen, NS.state);
 	n += snprintf(b + n, sizeof b - (size_t)n, "\nscore=%d,%d,%d,%d,%d,%d\n", ai_w[0], ai_l[0], ai_w[1], ai_l[1], ai_w[2], ai_l[2]);
 	int32_t fd = mv_open(dump_file, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
-	if (fd >= 0) { mv_write(fd, b, (uint32_t)n); mv_close(fd); }
+	dump_owed = fd < 0;                 /* the test reading it just now: written again on the next turn of the loop */
+	if (fd >= 0) { dump_owed = mv_write(fd, b, (uint32_t)n) != n; mv_close(fd); }
 }
 
 /* ---------------------------------------------------------------- drawing */
@@ -613,7 +616,7 @@ static void net_write(const char *t)    /* a move of mine: the server's w / e fr
 	char ww[2], ee[2];
 	if (!du_wire(&G, me, t, ww, ee)) return;
 	int ok = 0;
-	if (!strncmp(t, "draw ", 5)) { int pub; ok = mn_draw(du_draw_need(&G, &pub), pub, ww, ee); }
+	if (!strncmp(t, "draw ", 5)) { int pub = 0, k = du_draw_need(&G, &pub); ok = mn_draw(k, pub, ww, ee); }   /* (pub set first) */
 	else ok = mn_write(t, ww, ee);
 	if (ok) { inflight = 1; wrote_at = now_us(); }
 }
@@ -997,7 +1000,7 @@ int main(int argc, char **argv)
 	uint32_t last_sig = 0;
 	while (!quit) {
 		uint32_t to = u ? (uint32_t)mv_ui_timeout(u) : MV_FOREVER;
-		if (net && to > 100000) to = 100000;
+		if ((net || dump_owed) && to > 100000) to = 100000;
 		int ai = !net && phase == PH_PLAY && G.state == DU_PLAY && du_turn(&G) == 1;
 		if (ai) { uint64_t t = now_us(); uint32_t us = ai_at > t ? (uint32_t)(ai_at - t) : 0; if (to > us) to = us; }
 		int got = mv_event(&e, to) == 1, dirty = 0;
@@ -1078,6 +1081,7 @@ int main(int argc, char **argv)
 			}
 		}
 		if (dirty) { menu_marks(); title(); redraw(); dump(); }
+		else if (dump_owed) dump();
 	}
 	cfg_write();
 	net_flush();

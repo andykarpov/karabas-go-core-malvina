@@ -80,7 +80,7 @@ int main(int argc, char **argv)
 			const char *m = mn_move(applied++, &side);
 			int e = du_move(&G, side, m);
 			if (side == me) waiting = 0;
-			if (e) printf("BOT bad move %d: %s (%d)\n", side, m, e);
+			if (e) { printf("BOT bad move %d: %s (%d)\n", side, m, e); printf("BOT END bad\n"); mn_stop(); return 1; }
 		}
 		if (G.state == DU_END && st.opened && applied == mn_moves() && !checked) {
 			static const char *lp[MN_LOG];

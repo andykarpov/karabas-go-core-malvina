@@ -4,7 +4,8 @@
 # levels' strength, fuzz; then broken copies of durcore.c (each must fail). 2) Durak.mvx in the emulator (durmain.c) with
 # the net task against fakesrv.py and durbot (the other player of the net game, on the PC): frames and games.cfg against
 # ref/ (durcheck.py; O21DURAK_UPDATE=1 O21DURAK_NO_MUTANTS=1 make o21durak: the references written, after a look).
-#   run.sh <build dir> [<O4> <emulator> <kernel test .mvx> <Durak.mvx>]
+#   run.sh <build dir> [<O4> <emulator> <kernel test .mvx> <Durak.mvx> <durak rebuild>]
+# Then broken copies of durak.c: Durak.mvx rebuilt, the emulator's run must fail.
 set -e
 . "$(dirname "$0")/../mutgate.sh"
 mkdir -p "$1"; B=$(cd "$1" && pwd)
@@ -22,7 +23,7 @@ host "$CORE" || { cat "$T/cc.txt"; grep FAIL "$T/host.txt" | head -20; tail -3 "
 grep '^o21durak: wins' "$T/host.txt"
 tail -1 "$T/host.txt"
 
-O4=$2; EMU=$3; TEST=$4; APP=$5
+O4=$2; EMU=$3; TEST=$4; APP=$5; REBUILD=$6
 UPDATE=${O21DURAK_UPDATE:+--update}
 GAMES=$SDK/apps/games
 export MTOOLS_SKIP_CHECK=1
@@ -60,7 +61,7 @@ if [ -n "$EMU" ]; then
 	s=$SECONDS
 	mkdir -p "$HERE/ref"
 	passes "$APP" || { grep -v ' ok$' "$O4/durak_out.txt" | grep -v '^EMU \|^DURSHOT\|^CFG' | tail -30; tail -n 3 "$O4/durak_bot.txt"; cat "$O4/durak_check.txt" 2>/dev/null || true
-		rm -rf -- "${O4:?}/durak_fail"; mkdir -p "$O4/durak_fail"; cp "$T"/*.png "$O4/durak_fail/" 2>/dev/null || true; echo "o21durak: FAILED (frames: $O4/durak_fail)"; exit 1; }
+		rm -rf -- "${O4:?}/durak_fail"; mkdir -p "$O4/durak_fail"; cp "$T"/*.png "$T/srv.log" "$O4/durak_fail/" 2>/dev/null || true; echo "o21durak: FAILED (frames: $O4/durak_fail)"; exit 1; }
 	echo "o21durak: $(grep -c ' ok$' "$O4/durak_out.txt") checks ok in the emulator ($((SECONDS - s)) s); $(tail -1 "$O4/durak_bot.txt")"
 	grep '^cost:' "$O4/durak_out.txt" | sed 's/^/o21durak: /'
 	for k in 1 2 3 4 5 6 7; do cp "$T/d${k}_000.png" "$O4/durak_d$k.png"; done
@@ -96,4 +97,22 @@ mutant "the server told the other's turn"  's/w\[0\] = (char)(tn < 0 ? .-. : .0.
 mutant "no search at the end"              's/if (level >= 2 \&\& deck_empty(g) \&\& endgame(g, side, out, size)) return 1;/(void)endgame;/'
 mutant "a played card stays seen"          's/^\tif (g->where\[c\] == DU_W_UNSEEN) g->unseen\[side\]--;/\t(void)0;/'
 mutant "the trump's draw has no wire"      's/if (g->state == DU_DEAL \&\& g->step == 2 \&\& du_turn(g) == side \&\& !strcmp(t, "draw 1")) {/if (0) {/'
+umutant() {   # $1 = what, $2 = sed script on durak.c: Durak.mvx rebuilt, the emulator's run must fail
+	local src="$SDK/apps/durak/durak.c"
+	mut_gate "$src" || return 0
+	sed "$2" "$src" > "$T/m.c"
+	cmp -s "$src" "$T/m.c" && { echo "o21durak: mutation '$1' changed nothing"; exit 1; }
+	$REBUILD DURAK_SRC="$T/m.c" DURAK_OUT="$T/d" > /dev/null 2>&1 || { echo "o21durak: mutation '$1' does not build"; exit 1; }
+	if passes "$T/d.mvx"; then echo "o21durak: mutation '$1' NOT caught"; exit 1; fi
+	n=$((n + 1))
+}
+if [ -n "$EMU" ]; then
+	umutant "my move back in the log: still in flight"  's/if (side == me) inflight = 0;/(void)0;/'
+	umutant "the computer never moves"                's/if (!du_ai(\&G, 1, level, \&rng, t, sizeof t)) return;/return;/'
+	umutant "my owed draws not written"               's/if (o == DU_O_DRAW) { snprintf(t, sizeof t, "draw %d"/if (0) { snprintf(t, sizeof t, "draw %d"/'
+	umutant "the end's log not checked"               's/du_check(\&G, lp, sd, (int)n);/(void)lp;/'
+	umutant "the computer's games not counted"        's/if (won) ai_w\[level\]++; else ai_l\[level\]++;/(void)won;/'
+	umutant "a big hand under the button"             's/return (wd <= HANDW ? CW \/ 2 - wd \/ 2 : 14) + i \* st;/return CW \/ 2 - wd \/ 2 + i * st;/'
+	umutant "a cover sent as a transfer"              's/du_cover_of(\&G, c) >= 0 \&\& !transfer ? "b %d" : "t %d"/du_cover_of(\&G, c) >= 0 \&\& !transfer ? "t %d" : "t %d"/'
+fi
 echo "o21durak: $n mutants caught"

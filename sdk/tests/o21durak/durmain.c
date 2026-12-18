@@ -33,6 +33,7 @@ extern int __mv_wm_no_cursor;
 int __mv_wm_titled(const char *t);
 int __mv_wm_title_rect(const char *t, int32_t r[4]);
 static int bad;
+static mv_tid_t app;
 static void say(const char *f, ...)
 {
 	char b[400];
@@ -76,7 +77,6 @@ static int win_of(const char *t, int w, int h)
 	}
 	return 0;
 }
-static mv_tid_t app;
 static void settled(void)
 {
 	uint64_t us = ~0ull;
@@ -162,10 +162,17 @@ static int hand_x(int i, int n)
 }
 static void wait_mine(int net)          /* till it is my turn with something to do, or the end */
 {
-	for (int k = 0; k < (net ? 2400 : 200); k++) {
+	for (int k = 0; k < (net ? 1200 : 200); k++) {
 		if (num("phase") != 1 || (num("btn") >= 0 && !num("inflight"))) return;
 		quiet(50);
 	}
+	dump_get();
+	struct mv_task_info a = { .size = sizeof a }, b = { .size = sizeof b };
+	int ea = mv_task_info(app, &a);
+	quiet(1000);
+	int eb = mv_task_info(app, &b);
+	say("STUCK: alive %d, info %d %d, cpu %lu -> %lu us\n%s\n", __mv_alive(app), ea, eb, (unsigned long)a.cpu_us, (unsigned long)b.cpu_us, dmp);
+	shot("stuck", wx, wy, ww, wh);
 }
 static int moves_made;
 static int step(int take_all, int net)  /* one move of mine by the dump: 0 the game is over */
