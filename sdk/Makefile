@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak apptemplatetest
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -2184,6 +2184,20 @@ $(O4)/o21durak.mvx: $(O21D)/durmain.c tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ)
 o21durak: $(O4)/o21durak.mvx $(O4)/durak.mvx $(O4)/ships.mvx $(O4)/cards.deck $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21D)/run.sh $(O21D)/durhost.c $(O21D)/durbot.c $(O21D)/durcheck.py $(wildcard $(O21D)/ref/*) apps/durak/durcore.c apps/durak/durcore.h tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
 	@$(O21D)/run.sh $(ROOT)/build/o21durak $(O4) $(EMU) $(O4)/o21durak.mvx $(O4)/durak.mvx "$(MAKE) -s -C $(CURDIR) durak-mut"
 .PHONY: o21durak
+# О21.4 o21chess: chess (tests/o21chess): chesscore.c + chessai.c on the PC (chhost.c), their mutants; the same engine on
+# the 68000 (chspeed.c, a kernel test): the PC's moves, the speed
+CHESSAPP := apps/chess
+O21C    := tests/o21chess
+$(O4)/chspeed.mvx: $(O21C)/chspeed.c $(CHESSAPP)/chesscore.c $(CHESSAPP)/chessai.c $(CHESSAPP)/chesscore.h $(CHESSAPP)/chessint.h $(KOBJ) $(KHDR) ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -D__MALVINA_OS -iquote $(CHESSAPP) -c -o $(O4)/chspeed.o $(O21C)/chspeed.c
+	$(CC) $(KCFLAGS) -iquote $(CHESSAPP) -c -o $(O4)/chesscore_k.o $(CHESSAPP)/chesscore.c
+	$(CC) $(KCFLAGS) -iquote $(CHESSAPP) -c -o $(O4)/chessai_k.o $(CHESSAPP)/chessai.c
+	$(LD) $(LDFLAGS) -o $(O4)/chspeed.elf $(KOBJ) $(O4)/chspeed.o $(O4)/chesscore_k.o $(O4)/chessai_k.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/chspeed.elf $@ --cross $(CROSS) >/dev/null
+o21chess: $(O4)/chspeed.mvx $(EMU) $(O21C)/run.sh $(O21C)/chhost.c tests/mutgate.sh
+	@$(O21C)/run.sh $(ROOT)/build/o21chess $(EMU) $(O4)/chspeed.mvx
+.PHONY: o21chess
 # Б1.8 b1cards: «Косынка» (tests/b1cards): cardcore.c on the PC, Solitaire.mvx in the emulator (cardcore.c built in: the game played there too)
 B1KD    := tests/b1cards
 $(O4)/b1cards.mvx: $(B1KD)/cardmain.c $(CARDSAPP)/cardcore.c $(CARDSAPP)/cardcore.h tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
