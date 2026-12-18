@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships apptemplatetest
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -2155,6 +2155,10 @@ $(O4)/o21ships.mvx: $(O21S)/shipmain.c $(SHIPSAPP)/shipcore.c $(SHIPSAPP)/shipco
 o21ships: $(O4)/o21ships.mvx $(O4)/ships.mvx $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21S)/run.sh $(O21S)/shiphost.c $(O21S)/shipbot.c $(O21S)/shipcheck.py $(wildcard $(O21S)/ref/*) tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
 	@$(O21S)/run.sh $(ROOT)/build/o21ships $(O4) $(EMU) $(O4)/o21ships.mvx $(O4)/ships.mvx "$(MAKE) -s -C $(CURDIR) ships-mut"
 .PHONY: o21ships
+# О21.3 o21durak: «Дурак» (tests/o21durak): durcore.c on the PC (durhost.c), its mutants
+o21durak: tests/o21durak/run.sh tests/o21durak/durhost.c apps/durak/durcore.c apps/durak/durcore.h tests/mutgate.sh
+	@tests/o21durak/run.sh $(ROOT)/build/o21durak
+.PHONY: o21durak
 # Б1.8 b1cards: «Косынка» (tests/b1cards): cardcore.c on the PC, Solitaire.mvx in the emulator (cardcore.c built in: the game played there too)
 B1KD    := tests/b1cards
 $(O4)/b1cards.mvx: $(B1KD)/cardmain.c $(CARDSAPP)/cardcore.c $(CARDSAPP)/cardcore.h tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
