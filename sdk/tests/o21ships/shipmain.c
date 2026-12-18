@@ -2,7 +2,7 @@
  * fonts' disk with the net task and the emulator's ESP8266 (simnet), against tests/o21games/fakesrv.py on the PC
  * (FAKESRV_SEED: the codes the same) and shipbot (the other player of the net game, built from shipcore.c and
  * mgnet.c: it joins when this test says "go"). SHIPS_SEED 3: the fleets known here (shipcore.c built in);
- * SHIPS_FAST: no pause before the computer's shot; SHIPS_DUMP: the state after every change.
+ * SHIPS_FAST: no pause before the computer's shot; SHIPS_NOW: the time «Мои партии» show; SHIPS_DUMP: the state after every change.
  *   1) the computer: the four-decker dragged from the list (s1: in hand over the sea), «Случайно», «Готово»; a miss, the
  *      computer's shots; every ship of the computer's fleet hit (s2: half of it), won (s3);
  *   2) F2: «Новая игра» (s4); «Человек за этим компьютером»: the curtain (s5), both fleets, a shot;
@@ -240,6 +240,7 @@ int32_t k_init_task(void *arg)
 	mv_setenv("SHIPS_DUMP", "/disk/ships.dump");
 	mv_setenv("SHIPS_SEED", "3");
 	mv_setenv("SHIPS_FAST", "1");
+	mv_setenv("SHIPS_NOW", "1797012084");   /* «обновлено 18:01» whatever the host's speed */
 	const char *pre = "# own\nmines.level = 1\n";
 	fd = mv_open("/disk/System/Settings/games.cfg", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
 	if (fd >= 0) { mv_write(fd, pre, (uint32_t)strlen(pre)); mv_close(fd); }

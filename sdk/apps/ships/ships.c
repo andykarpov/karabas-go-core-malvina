@@ -7,7 +7,7 @@
  * opponent's sea, or the arrows and Space. Settings: games.cfg ("ships." lines; "net." the player's name and token,
  * shared by the net games). The texts: English, the catalog "ships" (ru: apps/ships/ru.cat).
  * The tests (tests/o21ships): SHIPS_SEED the random numbers, SHIPS_SERVER the game server, SHIPS_DUMP a file of the
- * state, SHIPS_FAST the computer without its pause. */
+ * state, SHIPS_FAST the computer without its pause, SHIPS_NOW the time «Мои партии» show (s). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -950,12 +950,14 @@ static void open_code(const char *c)    /* «Мои партии»: a game of th
 }
 
 /* «Мои партии» (E): the player's net games of every game; Battleship's open here */
+static int64_t now_fix;                 /* SHIPS_NOW */
+static int64_t now_s(void) { return now_fix ? now_fix : mv_clock(); }
 static void when_text(char *t, int size, int64_t last)
 {
 	static const struct mv_tstr mon[12] = {
 		TS(210, "Jan"), TS(211, "Feb"), TS(212, "Mar"), TS(213, "Apr"), TS(214, "May"), TS(215, "Jun"),
 		TS(216, "Jul"), TS(217, "Aug"), TS(218, "Sep"), TS(219, "Oct"), TS(220, "Nov"), TS(221, "Dec") };
-	int64_t now = mv_clock(), l = last + mv_tz_offset(last), n = now + mv_tz_offset(now);
+	int64_t now = now_s(), l = last + mv_tz_offset(last), n = now + mv_tz_offset(now);
 	int32_t d = gc_day(l), dn = gc_day(n);
 	int hm = (int)(((l % 86400) + 86400) % 86400 / 60);
 	if (d == dn) snprintf(t, (size_t)size, T(222, "today %d:%02d"), hm / 60, hm % 60);
@@ -1022,7 +1024,7 @@ static void my_games(void)
 			if (!ok) snprintf(t, sizeof t, "%s", why_text(res && res->st != MG_S_NET ? res->r.why : ""));
 			else {
 				char hm[16];
-				int64_t now = mv_clock(), l = now + mv_tz_offset(now);
+				int64_t now = now_s(), l = now + mv_tz_offset(now);
 				int m = (int)(((l % 86400) + 86400) % 86400 / 60);
 				snprintf(hm, sizeof hm, "%d:%02d", m / 60, m % 60);
 				snprintf(t, sizeof t, T(231, "The net games of all the games · karabas.uk · updated %s"), hm);
@@ -1280,6 +1282,7 @@ int main(int argc, char **argv)
 	server = (v = mv_getenv("SHIPS_SERVER")) ? v : MG_BASE;
 	dump_file = mv_getenv("SHIPS_DUMP");
 	fast = mv_getenv("SHIPS_FAST") != 0;
+	if ((v = mv_getenv("SHIPS_NOW"))) now_fix = strtoll(v, 0, 10);
 	cfg_read();
 	if (opp > OPP_HERE) opp = OPP_AI;
 	const char *lt = T(260, "ABCDEFGHIJ");     /* the columns' letters (ru: АБВГДЕЖЗИК) */
