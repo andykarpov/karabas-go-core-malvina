@@ -524,6 +524,7 @@ int32_t k_init_task(void *arg)
 	for (int k2 = 0; k2 < 600 && !(num("phase") == 2 && num("net") && num2("check", 1 - (int)num("me"))); k2++) quiet(50);
 	code_get(c9);
 	check("«Открыть»: the first game, over, honest", !strcmp(c9, cd[0]) && num("phase") == 2 && num("how") == 0 && num2("check", 1 - (int)num("me")) == 1, 1);
+	check("  its rematch played long ago: no offer", num("next"), 0);
 	check("  not counted again: 0 : 1", num2("vs", 0) * 10 + num2("vs", 1), 1);
 	keys("224 26 26u 224u");                            /* Ctrl+W */
 	for (int k2 = 0; k2 < 300 && __mv_alive(app); k2++) quiet(10);

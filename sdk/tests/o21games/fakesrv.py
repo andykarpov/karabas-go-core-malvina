@@ -218,8 +218,11 @@ class Service:
             prev = self.games.get(norm_code(q['prev']))
             if prev is None or self.side(prev, tok) < 0 or prev['joined'] < 2:
                 return self.fail('prev')
-            if prev.get('next') and prev['next'] in self.games:
-                return self.join(tok, p, self.games[prev['next']])
+            ng = self.games.get(prev.get('next') or '')
+            if ng is not None:               # the other player asked first: theirs; a rematch over: a new one
+                self.expire(ng)
+                if ng['state'] != 'end':
+                    return self.join(tok, p, ng)
         while True:
             code = ''.join(self.rnd.choice(ABC) for _ in range(CODE_LEN))
             if code not in self.games:
@@ -263,7 +266,8 @@ class Service:
         r.append('turn ' + ('-' if g['turn'] < 0 else str(g['turn'])))
         if g['res']:
             r.append('res ' + g['res'])
-        if g['next']:
+        ng = self.games.get(g['next'])
+        if ng is not None and ng['state'] == 'wait' and ng['seats'][0]['token'] != g['seats'][side]['token']:   # an offer
             r.append('next ' + fmt_code(g['next']))
         if g['deckn']:
             r.append('deck %d %d' % (len(g['deck']), g['deckn']))

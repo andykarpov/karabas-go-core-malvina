@@ -1,0 +1,164 @@
+# MG1: "next" is an offer: the rematch the other player made, while it waits.
+> hello?n=Андрей
+< MG1 ok
+< time 1765000000
+< token {A}
+< nick Андрей
+> hello?n=Петя
+< MG1 ok
+< time 1765000000
+< token {B}
+< nick Петя
+> new?t={A}&g=ships
+< MG1 ok
+< time 1765000000
+< code {C}
+< game ships
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765000000
+< n 0
+> join?t={B}&c={C}
+< MG1 ok
+< time 1765000000
+< code {C}
+< game ships
+< rules -
+< state play
+< side 1
+< opp {IA} Андрей
+< turn -
+< last 1765000000
+< n 0
+> move?t={B}&c={C}&k=0&m=resign&e=0
+< MG1 ok
+< time 1765000000
+< code {C}
+< game ships
+< rules -
+< state end
+< side 1
+< opp {IA} Андрей
+< turn -
+< res 0
+< last 1765000000
+< n 1
+< ev 0 1 1765000000 resign
+# B offers a rematch: A sees it, B (its own) does not; asked again: the same game
+> new?t={B}&g=ships&prev={C}
+< MG1 ok
+< time 1765000000
+< code {R}
+< game ships
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765000000
+< n 0
+> poll?t={A}&c={C}&k=1
+< MG1 ok
+< time 1765000000
+< code {C}
+< game ships
+< rules -
+< state end
+< side 0
+< opp {IB} Петя
+< turn -
+< res 0
+< next {R}
+< last 1765000000
+< n 1
+> poll?t={B}&c={C}&k=1
+< MG1 ok
+< time 1765000000
+< code {C}
+< game ships
+< rules -
+< state end
+< side 1
+< opp {IA} Андрей
+< turn -
+< res 0
+< last 1765000000
+< n 1
+> new?t={B}&g=ships&prev={C}
+< MG1 ok
+< time 1765000000
+< code {R}
+< game ships
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765000000
+< n 0
+# A accepts: no offer any more
+> new?t={A}&g=ships&prev={C}
+< MG1 ok
+< time 1765000000
+< code {R}
+< game ships
+< rules -
+< state play
+< side 1
+< opp {IB} Петя
+< turn -
+< last 1765000000
+< n 0
+> poll?t={A}&c={C}&k=1
+< MG1 ok
+< time 1765000000
+< code {C}
+< game ships
+< rules -
+< state end
+< side 0
+< opp {IB} Петя
+< turn -
+< res 0
+< last 1765000000
+< n 1
+# the rematch over: the next one of the same game is a new game
+> move?t={A}&c={R}&k=0&m=resign&e=0
+< MG1 ok
+< time 1765000000
+< code {R}
+< game ships
+< rules -
+< state end
+< side 1
+< opp {IB} Петя
+< turn -
+< res 0
+< last 1765000000
+< n 1
+< ev 0 1 1765000000 resign
+> new?t={A}&g=ships&prev={C}
+< MG1 ok
+< time 1765000000
+< code {S}
+< game ships
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765000000
+< n 0
+> poll?t={B}&c={C}&k=1
+< MG1 ok
+< time 1765000000
+< code {C}
+< game ships
+< rules -
+< state end
+< side 1
+< opp {IA} Андрей
+< turn -
+< res 0
+< next {S}
+< last 1765000000
+< n 1

@@ -194,7 +194,7 @@
 < time 1765000120
 < g {C} ships end:0 0 1765000120 1 {IA} Андрей
 @time 1765000180
-# a rematch: B asks, A asks too and joins B's game
+# a rematch (rematch.txt): B asks, A asks too and joins B's game
 > new?t={B}&g=ships&r=again&prev={C}
 < MG1 ok
 < time 1765000180
@@ -229,7 +229,6 @@
 < opp {IB} Пётр 1
 < turn -
 < res 0
-< next {R}
 < last 1765000120
 < n 5
 # A leaves the old game; B's list still has it
