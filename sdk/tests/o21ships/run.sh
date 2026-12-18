@@ -28,15 +28,20 @@ APPD=$SDK/apps/ships
 GAMES=$SDK/apps/games
 export MTOOLS_SKIP_CHECK=1
 SRV= BOT=
-stop() { for p in $BOT $SRV; do kill "$p" 2>/dev/null && wait "$p" 2>/dev/null; done; SRV= BOT=; true; }
+stop() { for p in $BOT $SRV; do kill "$p" 2>/dev/null || true; wait "$p" 2>/dev/null || true; done; SRV= BOT=; }
 trap 'stop; rm -r -- "${T:?}"' EXIT
+wait_bots() {   # the bots' ends (each found the other honest); a bot still waiting is stopped
+	for _ in $(seq 50); do kill -0 $BOT 2>/dev/null || return 0; sleep 0.1; done
+	return 0
+}
 passes() {   # $1 = Ships.mvx
 	stop
 	rm -f -- "$T"/*_000.png "$T/port" "$O4/ships_check.txt"
 	FAKESRV_SEED=21 python3 -I "$SDK/tests/o21games/fakesrv.py" "$T/srv.log" > "$T/port" & SRV=$!
 	for _ in $(seq 100); do [ -s "$T/port" ] && break; sleep 0.05; done
 	local port; port=$(head -1 "$T/port")
-	timeout "${O4_TIMEOUT:-300}" "$T/shipbot" "http://127.0.0.1:$port/api/malvina/game/" join 5 go > "$O4/ships_bot.txt" 2>&1 & BOT=$!
+	timeout "${O4_TIMEOUT:-300}" "$T/shipbot" "http://127.0.0.1:$port/api/malvina/game/" join 5 1 > "$O4/ships_bot.txt" 2>&1 & BOT=$!
+	timeout "${O4_TIMEOUT:-300}" "$T/shipbot" "http://127.0.0.1:$port/api/malvina/game/" invite 7 2 aim > "$O4/ships_bot2.txt" 2>&1 & BOT="$BOT $!"
 	echo "$port" > "$T/ports.txt"
 	cp "$T/base.img" "$T/disk.img"
 	mcopy -o -i "$T/disk.img" "$T/ports.txt" ::
@@ -46,6 +51,7 @@ passes() {   # $1 = Ships.mvx
 	local o=$O4/ships_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|CRASH\|  WRONG$' "$o" && [ "$(grep -c '^O21SHIPS END' "$o")" = 1 ] \
 		&& grep -qx 'O21SHIPS END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
+		&& wait_bots && grep -qx 'BOT END 0 0 1' "$O4/ships_bot.txt" && grep -qx 'BOT END 0 0 1' "$O4/ships_bot2.txt" \
 		&& python3 "$HERE/shipcheck.py" "$o" "$T" "$HERE/ref" $UPDATE > "$O4/ships_check.txt" 2>&1
 }
 if [ -n "$EMU" ]; then
@@ -55,11 +61,11 @@ if [ -n "$EMU" ]; then
 	mmd -i "$T/base.img" ::Programs ::System/Settings 2>/dev/null || true
 	"$SDK/tests/l10n/add_ru.sh" "$T/base.img"
 	s=$SECONDS
-	passes "$APP" || { grep -v ' ok$' "$O4/ships_out.txt" | grep -v '^EMU \|^SHIPSHOT\|^CFG' | tail -30; tail -5 "$O4/ships_bot.txt"; cat "$O4/ships_check.txt" 2>/dev/null || true
+	passes "$APP" || { grep -v ' ok$' "$O4/ships_out.txt" | grep -v '^EMU \|^SHIPSHOT\|^CFG' | tail -30; tail -n 3 "$O4/ships_bot.txt" "$O4/ships_bot2.txt"; cat "$O4/ships_check.txt" 2>/dev/null || true
 		rm -rf -- "${O4:?}/ships_fail"; mkdir -p "$O4/ships_fail"; cp "$T"/*.png "$O4/ships_fail/" 2>/dev/null || true; echo "o21ships: FAILED (frames: $O4/ships_fail)"; exit 1; }
-	echo "o21ships: $(grep -c ' ok$' "$O4/ships_out.txt") checks ok in the emulator ($((SECONDS - s)) s); $(tail -1 "$O4/ships_bot.txt")"
-	for k in 1 2 3 4 5 6 7 8; do cp "$T/s${k}_000.png" "$O4/ships_s$k.png"; done
-	echo "o21ships: frames to look at: $O4/ships_s1.png .. s8.png"
+	echo "o21ships: $(grep -c ' ok$' "$O4/ships_out.txt") checks ok in the emulator ($((SECONDS - s)) s); $(tail -1 "$O4/ships_bot.txt"), $(tail -1 "$O4/ships_bot2.txt")"
+	for k in 1 2 3 4 5 6 7 8 9 10; do cp "$T/s${k}_000.png" "$O4/ships_s$k.png"; done
+	echo "o21ships: frames to look at: $O4/ships_s1.png .. s10.png"
 	sed 's/^shipcheck/o21ships/' "$O4/ships_check.txt"
 fi
 
@@ -98,4 +104,22 @@ cmut "the second hash: no play"              's/if (g->hash\[o\]\[0\]) { g->stat
 cmut "timeout: the mover wins"               's/g->winner = g->moves ? o : -1;/g->winner = g->moves ? side : -1;/'
 cmut "the resigner wins"                     's/^\t\tg->winner = o;$/\t\tg->winner = side;/'
 cmut "random fleets not checked"             's/if (sh_fits(f, k, cell % SH_N, cell \/ SH_N, v, rules)) opt\[n++\]/if (rules | 1) opt[n++]/'
+mutant() {   # $1 = what, $2 = sed script on ships.c: Ships.mvx rebuilt, the emulator's run must fail
+	mut_gate "$APPD/ships.c" || return 0
+	sed "$2" "$APPD/ships.c" > "$T/ships.c"
+	cmp -s "$APPD/ships.c" "$T/ships.c" && { echo "o21ships: mutation '$1' changed nothing"; exit 1; }
+	$REBUILD SHIPS_SRC="$T/ships.c" SHIPS_OUT="$T/s" > /dev/null 2>&1 || { echo "o21ships: mutation '$1' does not build"; exit 1; }
+	if passes "$T/s.mvx"; then echo "o21ships: mutation '$1' NOT caught"; exit 1; fi
+	n=$((n + 1))
+}
+if [ -n "$EMU" ]; then
+	mutant "my move back in the log: still in flight"  's/if (side == G.me) inflight = 0;     \/\* my write/(void)0;     \/* my write/'
+	mutant "the dialog's choice not taken"           's/else { net_quit_game(); opp = choice; new_local(); }/else { net_quit_game(); new_local(); }/'
+	mutant "the computer never shoots"               's/local_shot(1, sh_ai(\&G, 1, level, \&rng));/(void)sh_ai;/'
+	mutant "the winner never opens its fleet"        's/if (phase == PH_PLAY || phase == PH_END) net_owe();/if (phase == PH_PLAY) net_owe();/'
+	mutant "a paste not checked on the server"       's/if (on \&\& e.key != 0x06) on(\&x);/(void)x;/'
+	mutant "«Мои партии»: the codes the other way"   's/strcmp(p->code, q->code) <= 0/strcmp(p->code, q->code) >= 0/'
+	mutant "the end: the opponent lit"               's/int lit_a = phase == PH_END ? 0 : turn_me, lit_b = phase == PH_END || phase == PH_PLACE ? 0 : !turn_me;/int lit_a = turn_me, lit_b = !turn_me;/'
+	mutant "«Случайно» ignored"                      's/if (a.id == e_rand) { hand = -1; sh_random(\&pf, G.rules, \&rng); }/if (a.id == e_rand) hand = -1;/'
+fi
 echo "o21ships: $n mutants caught"

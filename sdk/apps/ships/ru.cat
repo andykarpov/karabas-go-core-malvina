@@ -137,6 +137,8 @@
 143 или пробел
 # %s, look away: %s places the ships.
 144 %s, отвернитесь: корабли расставляет %s.
+# The server did not keep the fleet: the game cannot start
+145 Сервер не сохранил расстановку: партию не начать
 # No such game
 150 Нет такой партии
 # The game has two players already
@@ -210,7 +212,7 @@
 # classic
 193 классика
 # , a hit shoots again
-194 , попал — ходишь ещё раз
+194 , попал — ещё ход
 # (checked on karabas.uk as typed)
 195 (проверено на karabas.uk при вводе)
 # Join by code

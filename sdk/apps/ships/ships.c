@@ -75,7 +75,7 @@ enum { OPP_AI, OPP_HERE, OPP_INVITE, OPP_JOIN, OPP_RESUME };
 enum { PH_NONE, PH_PLACE, PH_PLAY, PH_CURTAIN, PH_END };
 
 static struct sh_game G;
-static int opp = OPP_AI, level = 1, rules = SH_AGAIN, sound = 1;
+static int opp = OPP_AI, choice = OPP_AI, level = 1, rules = SH_AGAIN, sound = 1;   /* opp: this game's; choice: the dialog's */
 static int phase = PH_NONE, view, placing, curtain_to;
 static char nick[MG_NICK + 1] = "", nick2[MG_NICK + 1] = "", token[33] = "", opp_name[MG_NICK + 1] = "";
 static struct sh_fleet pf;              /* the fleet being placed */
@@ -90,7 +90,9 @@ static char letters[10][8];
 
 /* the net game */
 static uint64_t wrote_at;               /* my last move written: the answer polled for often a while */
-static int net, inflight, dropped_seen, note_state;   /* note_state: 0 to send, 1 sent, 2 kept */
+static int note_fails;                  /* the note not kept: tried again after 2, 4, .. 64 s */
+static uint64_t note_at;
+static int net, inflight, dropped_seen, note_state;   /* note_state: 0 to send, 1 sent, 2 kept, 3 refused */
 static int32_t applied;
 static char code[8], salt[SH_SALT + 1], note[SH_NOTE];
 static struct mn_status NS;
@@ -119,7 +121,7 @@ static void cfg_read(void)
 		int a;
 		if (sscanf(ln, "ships.level = %d", &a) == 1 && a >= 0 && a <= 2) level = a;
 		else if (sscanf(ln, "ships.rules = %d", &a) == 1 && a >= 0 && a <= 3) rules = a;
-		else if (sscanf(ln, "ships.opp = %d", &a) == 1 && a >= 0 && a <= 3) opp = a;
+		else if (sscanf(ln, "ships.opp = %d", &a) == 1 && a >= 0 && a <= 3) choice = a;
 		else if (sscanf(ln, "ships.sound = %d", &a) == 1) sound = a != 0;
 		else if (!strncmp(ln, "ships.nick2 = ", 14)) mg_nick(nick2, ln + 14);
 		else if (!strncmp(ln, "net.nick = ", 11)) mg_nick(nick, ln + 11);
@@ -130,7 +132,7 @@ static void cfg_write(void)
 {
 	char out[400];
 	snprintf(out, sizeof out, "ships.level = %d\nships.rules = %d\nships.opp = %d\nships.sound = %d\nships.nick2 = %s\n",
-	         level, rules, opp > OPP_JOIN ? OPP_AI : opp, sound, nick2);
+	         level, rules, choice, sound, nick2);
 	gc_save("ships.", out);
 	if (nick[0] || token[0]) {
 		snprintf(out, sizeof out, "net.nick = %s\nnet.token = %s\n", nick, token);
@@ -356,6 +358,7 @@ static void status_text(char *t, int size)
 		if (!net) snprintf(t + n, (size_t)(size - n), " · %s", T(117, "F2: a new game"));
 		return;
 	}
+	if (net && note_state == 3) { snprintf(t, (size_t)size, "%s", T(145, "The server did not keep the fleet: the game cannot start")); return; }
 	if (net && NS.state == MG_WAIT) { snprintf(t, (size_t)size, T(118, "Waiting for the opponent · game %s"), code); return; }
 	if (G.bad) { snprintf(t, (size_t)size, "%s", T(119, "The opponent sent a wrong move: the game cannot go on (Game: Give up)")); return; }
 	n = snprintf(t, (size_t)size, T(120, "Move %d"), moves + 1);
@@ -469,6 +472,7 @@ static void place_start(int side)
 }
 static void new_local(void)
 {
+	if (opp > OPP_HERE) opp = OPP_AI;   /* a net choice that failed: the computer */
 	net = 0;
 	code[0] = 0;
 	sh_new(&G, rules, -1);
@@ -521,6 +525,7 @@ static void net_apply(void)             /* the log's new moves into the game */
 		int was = G.state, r0 = G.nshots[0] + G.nshots[1];
 		int e = sh_move(&G, side, m, (int)strlen(m));
 		applied++;
+		if (side == G.me) inflight = 0;     /* my write came back (one at a time: this one) */
 		if (e != SH_OK) continue;           /* the game is broken (G.bad), or a move of no meaning: skipped */
 		if (G.state == SH_END && was != SH_END) phase = PH_END, sfx(G.winner == G.me ? 3 : 4);
 		else if (!strncmp(m, "res", 3) && G.nshots[0] + G.nshots[1] == r0) sfx(G.last_res);
@@ -552,21 +557,22 @@ static void net_tick(void)
 {
 	if (!net) return;
 	static struct mn_result nr;
-	if (note_state == 1 && mn_result(&nr)) note_state = nr.op == MN_NOTE && nr.st == MG_S_POLLED ? 2 : 0;
-	if (note_state == 0 && note[0] && !mn_busy() && mn_call(MN_NOTE, note, 0, 0)) note_state = 1;
-	static uint64_t kicked;                 /* 10 s after my move: polled every 0.8 s (an opponent online answers at once) */
 	uint64_t t = now_us();
+	if (note_state == 1 && mn_result(&nr)) {
+		if (nr.op == MN_NOTE && nr.st == MG_S_POLLED) note_state = 2;
+		else if (nr.st == MG_S_NET || nr.st == MG_S_LIMIT || nr.op != MN_NOTE) {
+			note_state = 0;
+			note_fails += note_fails < 6;
+			note_at = t + (1000000ull << note_fails);
+		} else note_state = 3;              /* refused: the game cannot start (shown) */
+	}
+	if (note_state == 0 && note[0] && t >= note_at && !mn_busy() && mn_call(MN_NOTE, note, 0, 0)) note_state = 1;
+	static uint64_t kicked;                 /* 10 s after my move: polled every 0.8 s (an opponent online answers at once) */
 	if (wrote_at && t - wrote_at < 10000000 && t - kicked > 800000) { kicked = t; mn_kick(); }
 	mn_status(&NS);
 	if (NS.opp[0]) mg_nick(opp_name, NS.opp);
 	if (NS.dropped != dropped_seen) { dropped_seen = NS.dropped; inflight = 0; }
 	net_apply();
-	if (inflight && !NS.writing && mn_moves() == applied) {          /* taken: it came back in the log */
-		int32_t n = mn_moves();
-		int side;
-		const char *m = n ? mn_move(n - 1, &side) : 0;
-		if (m && side == G.me) inflight = 0;
-	}
 	if (G.state == SH_END || (NS.state == MG_END && NS.res)) {      /* timeout / resign came: the server's word */
 		if (G.state == SH_END) phase = PH_END;
 	}
@@ -586,10 +592,28 @@ static void net_begin(int side, const char *rl)  /* a game made / joined: place 
 	opp_name[0] = 0;
 	note[0] = 0;
 	note_state = 0;
+	note_fails = 0;
+	note_at = 0;
+	mn_open(1);
 	if (NS.note[0] && sh_mine(&G, NS.note)) {
 		snprintf(note, sizeof note, "%s", NS.note);
 		note_state = 2; phase = PH_PLAY; net_apply(); if (G.state == SH_END) phase = PH_END; }
 	else place_start(side);
+}
+static void net_flush(void)             /* my last move (the winner's open above all) taken before the game is left */
+{
+	for (int k = 0; net && k < 80; k++) {
+		net_tick();
+		if (!inflight && !NS.writing && note_state != 1 && (G.bad || sh_owes(&G, G.me) != SH_O_OPEN)) break;
+		mv_sleep_us(100000);
+	}
+}
+static void net_quit_game(void)
+{
+	if (!net) return;
+	net_flush();
+	mn_leave();
+	net = 0;
 }
 static void net_placed(void)            /* this side's fleet placed: the note kept on the server, then the hash */
 {
@@ -650,6 +674,12 @@ static int dialog_loop(mv_win_t *d, mv_ui_t *du, int32_t ok, int32_t cancel, int
 		int got = mv_event(&e, du ? mv_ui_timeout(du) : MV_FOREVER) == 1;
 		if (got && e.win != d) continue;
 		if (got && e.type == MV_EV_CLOSE) return 0;
+		if (got && du && e.type == MV_EV_KEY_DOWN && (e.mods & MV_MOD_CTRL) && (e.key == 0x19 || e.key == 0x06 || e.key == 0x1B)) {
+			mv_ui_edit(du, e.key == 0x19 ? MV_UI_PASTE : e.key == 0x06 ? MV_UI_COPY : MV_UI_CUT);   /* Ctrl+V C X */
+			struct mv_ui_act x = { sizeof x, -1, MV_UI_EDIT, 0, 0, 0 };
+			if (on && e.key != 0x06) on(&x);
+			continue;
+		}
 		if (du && mv_ui_event(du, got ? &e : 0, &a) == 1) {
 			if (on) on(&a);
 			if (a.what != MV_UI_PRESS && a.what != MV_UI_ENTER) continue;
@@ -674,6 +704,7 @@ static int32_t add(mv_ui_t *du, int kind, int fl, int x, int y, int ww, int hh, 
 	return mv_ui_add(du, &it);
 }
 
+static const char *const okb[1] = { "OK" };
 static void join_dialog(const char *given);
 static void invite(void);
 static void my_games(void);
@@ -700,26 +731,26 @@ static void new_dialog(void)
 	add(du, MV_UI_LABEL, 0, 20, 20, 200, 16, T(161, "Opponent"), 0, 0);
 	static const struct mv_tstr rn[4] = { TS(162, "Computer"), TS(163, "A person at this computer"),
 		TS(164, "Over the net: invite by a code"), TS(165, "Over the net: join by a friend's code") };
-	for (int k = 0; k < 4; k++) na_r[k] = add(du, MV_UI_RADIO, 0, 20, 40 + 32 * k, 300, 0, TT(rn[k]), opp == k, 1);
+	for (int k = 0; k < 4; k++) na_r[k] = add(du, MV_UI_RADIO, 0, 20, 40 + 32 * k, 300, 0, TT(rn[k]), choice == k, 1);
 	add(du, MV_UI_LABEL, 0, 160, 44, 60, 16, T(166, "level"), 0, 0);
-	na_lv = add(du, MV_UI_DROP, opp ? MV_UI_OFF : 0, 220, 38, 150, 0, 0, level, 0);
+	na_lv = add(du, MV_UI_DROP, choice ? MV_UI_OFF : 0, 220, 38, 150, 0, 0, level, 0);
 	const char *lv[3] = { T(167, "Easy"), T(168, "Normal"), T(169, "Strong") };
 	mv_ui_items(du, na_lv, lv, 3);
 	add(du, MV_UI_LABEL, 0, 44, 172, 120, 16, T(170, "Your name online:"), 0, 0);
-	struct mv_ui_item f = { sizeof f, MV_UI_FIELD, opp >= OPP_INVITE ? 0 : MV_UI_OFF, 160, 166, 210, 0, 0, 0, 0, nick, T(171, "a name"), 0, 40, 0, 0 };
+	struct mv_ui_item f = { sizeof f, MV_UI_FIELD, choice >= OPP_INVITE ? 0 : MV_UI_OFF, 160, 166, 210, 0, 0, 0, 0, nick, T(171, "a name"), 0, 40, 0, 0 };
 	na_nick = mv_ui_add(du, &f);
 	add(du, MV_UI_LABEL, 0, 20, 206, 200, 16, T(172, "Rules"), 0, 0);
-	na_rules = add(du, MV_UI_DROP, opp == OPP_JOIN ? MV_UI_OFF : 0, 20, 224, 350, 0, 0, rules & SH_CORNERS ? 1 : 0, 0);
+	na_rules = add(du, MV_UI_DROP, choice == OPP_JOIN ? MV_UI_OFF : 0, 20, 224, 350, 0, 0, rules & SH_CORNERS ? 1 : 0, 0);
 	const char *rl[2] = { T(173, "Classic: 10 × 10, the ships do not touch"), T(174, "The ships may touch by the corners") };
 	mv_ui_items(du, na_rules, rl, 2);
-	na_again = add(du, MV_UI_CHECK, opp == OPP_JOIN ? MV_UI_OFF : 0, 20, 258, 350, 0, T(175, "A hit shoots again"), (rules & SH_AGAIN) != 0, 0);
+	na_again = add(du, MV_UI_CHECK, choice == OPP_JOIN ? MV_UI_OFF : 0, 20, 258, 350, 0, T(175, "A hit shoots again"), (rules & SH_AGAIN) != 0, 0);
 	int32_t cancel = add(du, MV_UI_BUTTON, MV_UI_CANCEL, 400 - 214, 326 - 40, 96, 0, T(176, "Cancel"), 0, 0);
 	int32_t ok = add(du, MV_UI_BUTTON, MV_UI_DEFAULT, 400 - 110, 326 - 40, 96, 0, T(177, "Play"), 0, 0);
 	mv_ui_draw(du);
 	mv_win_update(d, 0);
 	int go = dialog_loop(d, du, ok, cancel, -1, 0, na_on);
 	if (go) {
-		for (int k = 0; k < 4; k++) if (mv_ui_get(du, na_r[k])) opp = k;
+		for (int k = 0; k < 4; k++) if (mv_ui_get(du, na_r[k])) choice = k;
 		level = mv_ui_get(du, na_lv);
 		if (level < 0 || level > 2) level = 1;
 		rules = (mv_ui_get(du, na_rules) == 1 ? SH_CORNERS : 0) | (mv_ui_get(du, na_again) ? SH_AGAIN : 0);
@@ -732,9 +763,9 @@ static void new_dialog(void)
 	mv_win_close(d);
 	if (!go) { redraw(); return; }
 	cfg_write();
-	if (opp == OPP_INVITE) invite();
-	else if (opp == OPP_JOIN) join_dialog(0);
-	else { if (net) { mn_leave(); net = 0; } new_local(); }
+	if (choice == OPP_INVITE) invite();
+	else if (choice == OPP_JOIN) join_dialog(0);
+	else { net_quit_game(); opp = choice; new_local(); }
 	redraw();
 	dump();
 }
@@ -757,24 +788,20 @@ static void code_box(mv_surface_t *s, int x, int y, const char *c)
 }
 static void invite(void)
 {
-	if (net) { mn_leave(); net = 0; }
-	if (!net_hello()) {
-		mv_ui_alert(u, T(180, "Invite over the net"), why_text(""), 0, 0);
-		new_local();
-		return;
-	}
+	if (!net_hello()) { mv_ui_alert(u, T(180, "Invite over the net"), why_text(""), okb, 1); return; }
+	net_quit_game();
 	struct mn_result *res = malloc(sizeof *res);
 	int ok = res && call_wait(MN_NEW, "ships", rules_text(rules), 0, res) && res->r.code[0];
 	if (!ok) {
 		char why[16] = "";
 		if (res) snprintf(why, sizeof why, "%s", res->st == MG_S_NET ? "" : res->r.why);
-		mv_ui_alert(u, T(180, "Invite over the net"), why_text(why), 0, 0);
+		mv_ui_alert(u, T(180, "Invite over the net"), why_text(why), okb, 1);
 		free(res);
-		opp = OPP_AI;
 		new_local();
 		return;
 	}
 	free(res);
+	opp = OPP_INVITE;
 	net_begin(0, rules_text(rules));
 	redraw();
 	dump();
@@ -810,13 +837,12 @@ static void invite(void)
 		if (e.win != d) continue;
 		if (e.type == MV_EV_CLOSE) break;
 		if (mv_ui_event(du, &e, &a) == 1 && a.what == MV_UI_PRESS) {
-			if (a.id == copy) mv_clip_put("text/plain", code, (uint32_t)strlen(code));
+			if (a.id == copy) mv_clip_put("text/plain;charset=utf-8", code, (uint32_t)strlen(code));   /* ui's type: a field pastes it */
 			if (a.id == wait) quit = 1;
 			if (a.id == cancel) {
 				call_wait(MN_BYE, 0, 0, 0, 0);
 				mn_leave();
 				net = 0;
-				opp = OPP_AI;
 				new_local();
 				quit = 1;
 			}
@@ -865,11 +891,11 @@ static void jd_check(void)
 }
 static void jd_on(const struct mv_ui_act *a)
 {
-	if (a->id == jd_f && a->what == MV_UI_EDIT) jd_check();
+	if ((a->id == jd_f || a->id == -1) && a->what == MV_UI_EDIT) jd_check();
 }
 static void join_dialog(const char *given)
 {
-	if (!net_hello()) { mv_ui_alert(u, T(196, "Join by code"), why_text(""), 0, 0); return; }
+	if (!net_hello()) { mv_ui_alert(u, T(196, "Join by code"), why_text(""), okb, 1); return; }
 	mv_ui_t *du;
 	mv_win_t *d = dlg_open(T(196, "Join by code"), 400, 190, &du);
 	if (!d) return;
@@ -895,12 +921,12 @@ static void join_dialog(const char *given)
 	jd_u = 0;
 	if (!go) return;
 	struct mn_result *res = malloc(sizeof *res);
-	if (net) { mn_leave(); net = 0; }
+	net_quit_game();
 	int ok = res && call_wait(MN_JOIN, c, 0, 0, res) && res->r.code[0];
 	if (!ok) {
-		mv_ui_alert(u, T(196, "Join by code"), why_text(res && res->st != MG_S_NET ? res->r.why : ""), 0, 0);
+		mv_ui_alert(u, T(196, "Join by code"), why_text(res && res->st != MG_S_NET ? res->r.why : ""), okb, 1);
 		free(res);
-		if (!net) new_local();
+		new_local();
 		return;
 	}
 	int side = res->r.side;
@@ -911,10 +937,10 @@ static void join_dialog(const char *given)
 static void open_code(const char *c)    /* «Мои партии»: a game of this player opened again (the server knows the seat) */
 {
 	struct mn_result *res = malloc(sizeof *res);
-	if (net) { mn_leave(); net = 0; }
+	net_quit_game();
 	int ok = res && call_wait(MN_JOIN, c, 0, 0, res) && res->r.code[0];
 	if (ok && (strcmp(res->r.game, "ships") || rules_of(res->r.rules) < 0)) ok = 0;
-	if (!ok) { free(res); mv_ui_alert(u, T(200, "My games"), why_text(""), 0, 0); new_local(); return; }
+	if (!ok) { free(res); mv_ui_alert(u, T(200, "My games"), why_text(""), okb, 1); new_local(); return; }
 	int side = res->r.side;
 	char rl[44];
 	snprintf(rl, sizeof rl, "%s", res->r.rules);
@@ -944,7 +970,7 @@ static const char *game_name(const char *g)
 }
 static void my_games(void)
 {
-	if (!net_hello()) { mv_ui_alert(u, T(200, "My games"), why_text(""), 0, 0); return; }
+	if (!net_hello()) { mv_ui_alert(u, T(200, "My games"), why_text(""), okb, 1); return; }
 	enum { DW = 680, DH = 400 };
 	mv_ui_t *du;
 	mv_win_t *d = dlg_open(T(200, "My games"), DW, DH, &du);
@@ -967,6 +993,13 @@ static void my_games(void)
 		int ok = res && call_wait(MN_LIST, 0, 0, 0, res);
 		n = ok ? res->r.nitems : 0;
 		if (n > MN_ITEMS) n = MN_ITEMS;
+		for (int i = 1; i < n; i++)         /* my move first, then the latest, then by the code */
+			for (int j = i; j > 0; j--) {
+				struct mg_item *p = &res->items[j - 1], *q = &res->items[j];
+				int pm = p->state == MG_PLAY && p->mine, qm = q->state == MG_PLAY && q->mine;
+				if (pm > qm || (pm == qm && (p->last > q->last || (p->last == q->last && strcmp(p->code, q->code) <= 0)))) break;
+				struct mg_item t = *p; *p = *q; *q = t;
+			}
 		int mine = 0;
 		for (int k = 0; k < n; k++) {
 			struct mg_item *it = &res->items[k];
@@ -1306,6 +1339,7 @@ int main(int argc, char **argv)
 			case MV_EV_CLOSE: quit = 1; break;
 			case MV_EV_RESIZE: dirty = 1; break;
 			case MV_EV_FOCUS_IN: if (net) { mn_open(1); mn_kick(); } break;
+			case MV_EV_FOCUS_OUT: if (net) mn_open(0); break;
 			case MV_EV_MENU:
 				switch (e.key) {
 				case M_NEW: new_dialog(); break;
@@ -1336,6 +1370,7 @@ int main(int argc, char **argv)
 		if (dirty) { menu_marks(); title(); redraw(); dump(); }
 	}
 	cfg_write();
+	net_flush();
 	if (net_up) mn_stop();
 	if (u) mv_ui_free(u);
 	mv_win_close(w);

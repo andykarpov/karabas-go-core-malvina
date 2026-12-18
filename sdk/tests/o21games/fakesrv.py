@@ -8,7 +8,7 @@ internal/games/testdata/mg1, checked by sync.sh when that repo is beside this on
                                 gets no reply); /ctl?limit=N: the next N get "MG1 limit" (not done);
                                 /ctl?clock=T sets the clock (0: real); /ctl?waiting=GAME: the
                                 codes of the waiting games of GAME, a line each; /ctl?go=V sets a
-                                flag, /ctl?flag=go reads it; FAKESRV_SEED: the codes by it"""
+                                flag, /ctl?flag=go reads it; /ctl?note=CODE&side=S: that seat's note; FAKESRV_SEED: the codes by it"""
 import hashlib
 import json
 import os
@@ -448,6 +448,10 @@ def serve(log, port):
                         flags['go'] = q['go']
                     if 'flag' in q:
                         body = flags.get(q['flag'], '0') + '\n'
+                    if 'note' in q:          # the seat's note (a test's player that aims: shipbot aim)
+                        g = s.games.get(norm_code(q['note']))
+                        sd = atoi(q.get('side', '')) or 0
+                        body = (g['seats'][sd].get('note', '') if g and sd in (0, 1) else '') + '\n'
                     if 'waiting' in q:       # the codes of the games of that kind waiting for a second player
                         body = ''.join(c + '\n' for c, g in s.games.items() if g['state'] == 'wait' and g['game'] == q['waiting'])
                 elif u.path.startswith('/api/malvina/game/') and limit[0] > 0:

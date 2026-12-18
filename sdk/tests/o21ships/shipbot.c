@@ -3,8 +3,9 @@
  * one ("classic,again") and prints its code. Then: a random fleet (the seed), the note, the hash; answers, shoots
  * (sh_ai level 1) and opens till the game ends; "resign" in the log ends it too. Prints a line per move it writes and
  * "BOT END <winner> <how> <check of the other>" at the end.
- *   shipbot BASE join SEED [go]   (go: joins once fakesrv's flag "go" is 1)
- *   shipbot BASE invite SEED [OUT] (OUT: a file the code is written to) */
+ *   shipbot BASE join|invite SEED [GO [aim]]
+ * GO: starts once fakesrv's flag "go" is GO (0: at once); aim: shoots at the other's ships (their note from fakesrv's
+ * /ctl?note=): wins with 20 hits in a row. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,7 +26,17 @@ int main(int argc, char **argv)
 {
 	if (argc < 4) return 2;
 	snprintf(base, sizeof base, "%s", argv[1]);
-	snprintf(ctl, sizeof ctl, "%.*s/ctl?waiting=ships", (int)(strstr(base, "/api/") - base), base);
+	int root = (int)(strstr(base, "/api/") - base);
+	snprintf(ctl, sizeof ctl, "%.*s/ctl?waiting=ships", root, base);
+	char fl[300], body0[16];
+	snprintf(fl, sizeof fl, "%.*s/ctl?flag=go", root, base);
+	const char *go = argc > 4 ? argv[4] : "0";
+	int aim = argc > 5 && !strcmp(argv[5], "aim");
+	while (strcmp(go, "0")) {             /* the test says when */
+		int n = mg_http(&H, fl, body0, sizeof body0 - 1);
+		if (n > 0) { body0[n] = 0; char *nl = strchr(body0, '\n'); if (nl) *nl = 0; if (!strcmp(body0, go)) break; }
+		usleep(100000);
+	}
 	int invite = !strcmp(argv[2], "invite");
 	uint32_t rng;
 	sh_rand_seed(&rng, (uint32_t)strtoul(argv[3], 0, 10));
@@ -35,11 +46,8 @@ int main(int argc, char **argv)
 	if (invite) {
 		if (!mn_call(MN_NEW, "ships", "classic,again", 0) || !wait_res(&r) || !r.r.code[0]) { printf("BOT new failed\n"); return 1; }
 		printf("BOT code %s\n", r.r.code);
-		if (argc > 4) { FILE *f = fopen(argv[4], "w"); if (f) { fprintf(f, "%s\n", r.r.code); fclose(f); } }
 	} else {
-		char code[64] = "", fl[300], body0[16];
-		snprintf(fl, sizeof fl, "%.*s/ctl?flag=go", (int)(strstr(base, "/api/") - base), base);
-		while (argc > 4 && !strcmp(argv[4], "go") && !(mg_http(&H, fl, body0, sizeof body0 - 1) > 0 && body0[0] == '1')) usleep(100000);
+		char code[64] = "";
 		for (int k = 0; k < 6000 && !code[0]; k++) {   /* 10 min at most */
 			if (k) usleep(100000);
 			char body[256];
@@ -67,6 +75,8 @@ int main(int argc, char **argv)
 	if (!mn_call(MN_NOTE, note, 0, 0) || !wait_res(&r) || r.st != MG_S_POLLED) { printf("BOT note failed\n"); return 1; }
 	mn_open(1);
 	int32_t applied = 0, seen_drop = 0, waiting = 0;
+	static struct sh_fleet theirs;          /* aim: the other's fleet from its note */
+	int known = 0, next = 0;
 	for (int t = 0; t < 60000; t++) {     /* 10 min */
 		mn_status(&st);
 		if (st.dropped != seen_drop) { seen_drop = st.dropped; waiting = 0; printf("BOT dropped (%s)\n", st.why); }
@@ -84,8 +94,23 @@ int main(int argc, char **argv)
 			int o = sh_owes(&G, me);
 			char t1[96], w[2], e[2];
 			int ok = 0;
+			if (aim && !known && G.state == SH_PLAY) {
+				char url[400], b[400];
+				snprintf(url, sizeof url, "%.*s/ctl?note=%s&side=%d", root, base, st.code, 1 - me);
+				int n = mg_http(&H, url, b, sizeof b - 1);
+				if (n > 8) { b[n] = 0; known = sh_fleet_parse(&theirs, b + 7, SH_FLEETTXT - 9); }   /* "ships1 <fleet> <salt>" */
+			}
 			if (o == SH_O_SHOOT) {
 				int c = sh_ai(&G, me, 1, &rng);
+				if (known) {                    /* the next deck of theirs */
+					while (next < SH_DECKS) {
+						int k = 0, i = next;
+						while (i >= sh_len[k]) i -= sh_len[k++];
+						c = (theirs.s[k].r + (theirs.s[k].v ? i : 0)) * SH_N + theirs.s[k].c + (theirs.s[k].v ? 0 : i);
+						if (G.sea[me][c] == SH_UNK) break;
+						next++;
+					}
+				}
 				snprintf(t1, sizeof t1, "shot %d %d", c % SH_N, c / SH_N);
 				ok = 1;
 			} else if (o != SH_O_NONE) ok = sh_reply(&G, me, t1, sizeof t1) > 0;

@@ -102,7 +102,15 @@ static int MX, MY;
 static void at(int x, int y, int b) { point(MX + x, MY + y, b); }
 static void settled(void);
 static void click(int x, int y) { at(x, y, 1); at(x, y, 0); quiet(60); settled(); }
-static void main_win(void) { win_of("Морской бой", 598, 444); MX = wx + 1; MY = wy + 25; }
+static int win_of(const char *t, int w, int h);
+static void main_win(void)              /* the title names the net opponent: the bots' */
+{
+	for (int k = 0; k < 300; k++) {
+		if (win_once("Морской бой", 598, 444) || win_once("Морской бой — Петя", 598, 444) || win_once("Морской бой — Маша", 598, 444)) break;
+		quiet(20);
+	}
+	MX = wx + 1; MY = wy + 25;
+}
 
 static char dmp[2400];
 static void dump_get(void)
@@ -140,17 +148,47 @@ static int fleet_is(const struct sh_fleet *f)
 
 /* the control port of fakesrv: a GET through the emulator's ESP8266 */
 static uint32_t srv_ip, srv_port;
-static void ctl(const char *q)
+static char ctl_body[400];
+static const char *ctl(const char *q)    /* the reply's body */
 {
+	static char r[1200];
+	int got = 0;
+	ctl_body[0] = 0;
 	int32_t s = mv_net_socket(MV_NET_TCP);
-	if (s < 0) return;
+	if (s < 0) return ctl_body;
 	if (!mv_net_connect(s, srv_ip, srv_port)) {
 		char b[200];
 		int n = snprintf(b, sizeof b, "GET /ctl?%s HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n", q);
 		mv_write(s, b, (uint32_t)n);
-		while (mv_read(s, b, sizeof b) > 0) { }
+		int32_t k;
+		while (got < (int)sizeof r - 1 && (k = mv_read(s, r + got, (uint32_t)(sizeof r - 1 - (size_t)got))) > 0) got += k;
 	}
 	mv_close(s);
+	r[got] = 0;
+	const char *p = strstr(r, "\r\n\r\n");
+	if (p) snprintf(ctl_body, sizeof ctl_body, "%s", p + 4);
+	return ctl_body;
+}
+static void dump_code(char out[8])
+{
+	dump_get();
+	const char *p = strstr(dmp, " code=");
+	out[0] = 0;
+	if (p) sscanf(p + 6, "%7s", out);
+}
+static void new_game_as(int radio)      /* F2, a radio of «Новая игра», Играть */
+{
+	keys("59 59u");
+	win_of("Новая игра", 400, 326);
+	int y = wy + 25 + 40 + 32 * radio + 9;
+	point(wx + 1 + 30, y, 1); point(wx + 1 + 30, y, 0);
+	point(wx + 1 + 400 - 110 + 48, wy + 25 + 326 - 40 + 12, 1); point(wx + 1 + 400 - 110 + 48, wy + 25 + 326 - 40 + 12, 0);
+}
+static void paste_code(const char *c)   /* into the join dialog's field: the clipboard, Ctrl+V */
+{
+	mv_clip_put("text/plain;charset=utf-8", c, (uint32_t)strlen(c));
+	point(wx + 1 + 120, wy + 25 + 54, 1); point(wx + 1 + 120, wy + 25 + 54, 0);
+	keys("224 25 25u 224u");
 }
 static int e_up(void) { struct mv_net_status s = { .size = sizeof s }; mv_net_status(&s); return (s.modules & 1) && (s.joined & 1); }
 static char cfgtext[1200];
@@ -287,7 +325,7 @@ int32_t k_init_task(void *arg)
 	dump_get();
 	check("  the game made on the server: placing, waiting", num("phase") * 10 + num("opp") + (strstr(dmp, "code=") && !strstr(dmp, "code= ")) * 100, 100 + 10 + 2);
 	shot("s6", wx, wy, ww, wh);
-	ctl("go=1");                                        /* the bot joins */
+	ctl("go=1");                                        /* the first bot joins */
 	int gone = 0;
 	for (int k = 0; k < 600 && !(gone = !__mv_wm_titled("Пригласить по сети")); k++) quiet(50);
 	check("  the bot joined: the dialog closed", gone, 1);
@@ -326,6 +364,76 @@ int32_t k_init_task(void *arg)
 	check("  the other game's line kept, ships.* and net.* written",
 	      strstr(cfgtext, "mines.level = 1") && strstr(cfgtext, "ships.level = 1") && strstr(cfgtext, "net.token = "), 1);
 	(void)fired;
+	char code1[8] = "CUU-LYF", code2[8] = "";
+
+	/* 5) again: a wrong code, cancelled: the computer's game goes on */
+	app = mv_exec(&x);
+	check("started again: placing against the computer", win_of("Морской бой", 598, 444) && (settled(), num("opp") * 10 + num("phase")) == 1, 1);
+	main_win();
+	new_game_as(3);
+	check("«По сети — войти по коду»: its dialog, 400 x 190", win_of("Войти по коду", 400, 190), 1);
+	paste_code("ZZZ-ZZZ");
+	keys("41 41u");                                     /* Esc */
+	for (int k = 0; k < 100 && __mv_wm_titled("Войти по коду"); k++) quiet(20);
+	main_win();
+	check("  no such game, Esc: still the computer's game, placing", num("opp") * 10 + num("phase"), 1);
+	click(324 + 60, 214 + 12); click(324 + 120, 250 + 12);
+	check("  «Случайно», «Готово»: playing", num("phase"), 2);
+	sh_rand_seed(&rng, 3);
+	sh_random(&mine, SH_AGAIN, &rng);
+	sh_random(&ai, SH_AGAIN, &rng);
+	for (miss = 0; sh_ship_at(&ai, miss) >= 0; miss++) { }
+	fire(miss, 0);
+	for (int k = 0; k < 100 && num("turn") != 0; k++) quiet(50);
+	check("  a miss: the computer shoots (opp not left at a net value)", num2("shots", 1) >= 1 && num("turn") == 0, 1);
+
+	/* 6) the bot invites; its code pasted, checked on the server; joined; the bot aims: lost */
+	ctl("go=2");
+	const char *wc = "";
+	for (int k = 0; k < 200 && strlen(wc = ctl("waiting=ships")) < 6; k++) quiet(50);
+	char bc[8];
+	snprintf(bc, sizeof bc, "%.3s-%.3s", wc, wc + 3);
+	check("the bot's game waits", strlen(wc) >= 6, 1);
+	new_game_as(3);
+	win_of("Войти по коду", 400, 190);
+	paste_code(bc);
+	quiet(500);
+	settled();
+	shot("s9", wx, wy, ww, wh);
+	keys("40 40u");                                     /* Enter: Войти */
+	for (int k = 0; k < 200 && __mv_wm_titled("Войти по коду"); k++) quiet(50);
+	main_win();
+	check("  joined: placing, the second side", wait_num("phase", 1, 5000) && num("opp") == 3 && num("view") == 1, 1);
+	dump_code(code2);
+	click(324 + 60, 214 + 12); click(324 + 120, 250 + 12);
+	for (int k = 0; k < 2400 && !(num("phase") == 4 && num2("check", 0) == SH_V_OK); k++) quiet(50);   /* 20 answers: ~1 s each */
+	check("the bot hit every ship: lost, its fleet opened: honest", num("phase") * 1000 + num("winner") * 100 + num2("check", 0), 4000 + SH_V_OK);
+	check("  20 shots of the bot (side 0), none of mine", num("shots") * 100 + num2("shots", 1), 2000);
+	keys("224 26 26u 224u");
+	for (int k = 0; k < 300 && __mv_alive(app); k++) quiet(10);
+	check("  Ctrl+W: ended", __mv_alive(app), 0);
+
+	/* 7) again: «Мои партии», the lost game opened: the fleet from the note on the server */
+	app = mv_exec(&x);
+	main_win();
+	settled();
+	mv_clock_set(1797012084);
+	keys("62 62u");
+	check("F5: «Мои партии»", win_of("Мои партии", 680, 400), 1);
+	int row = strcmp(code2, code1) < 0 ? 0 : 1;         /* both ended at the same time: by the code */
+	point(wx + 1 + 200, wy + 25 + 44 + 22 + 10 + 20 * row, 1); point(wx + 1 + 200, wy + 25 + 44 + 22 + 10 + 20 * row, 0);
+	point(wx + 1 + 680 - 116 + 50, wy + 25 + 400 - 46 + 12, 1); point(wx + 1 + 680 - 116 + 50, wy + 25 + 400 - 46 + 12, 0);
+	for (int k = 0; k < 200 && __mv_wm_titled("Мои партии"); k++) quiet(50);
+	main_win();
+	char c3[8];
+	for (int k = 0; k < 200 && num("phase") != 4; k++) quiet(50);
+	dump_code(c3);
+	check("«Открыть»: that game, over, lost, the second side, its fleet as placed", !strcmp(c3, code2) && num("phase") * 100 + num("winner") * 10 + num("view") == 401 && num2("check", 0) == SH_V_OK, 1);
+	point(wx + ww / 2, wy + wh + 20, 0);
+	shot("s10", wx, wy, ww, wh);
+	keys("224 26 26u 224u");
+	for (int k = 0; k < 300 && __mv_alive(app); k++) quiet(10);
+	check("  Ctrl+W: ended", __mv_alive(app), 0);
 end:
 	say("O21SHIPS END %d WRONG\n", bad);
 	__mv_wm_quit(0);
