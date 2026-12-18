@@ -124,6 +124,7 @@ work too.
 | Screenshot | the whole screen, a window or an area; PrtSc, Alt+PrtSc (a window), Shift+PrtSc (an area) |
 | View | PNG, JPEG, BMP pictures |
 | Play | MOD, MIDI, WAV |
+| Malvina's Workshop | a puzzle about chain reactions with a level designer (`/disk/Programs/Games`; in the build for testers) |
 | Audius | music from the network (needs the ZiFi32 module) |
 | IRC | an IRC client |
 | Mines, Solitaire, Fifteen | games (`/disk/Programs/Games`) |

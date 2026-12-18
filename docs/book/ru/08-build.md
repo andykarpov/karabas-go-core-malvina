@@ -18,6 +18,7 @@ Malvina собирается из одного репозитория (`karabas-
 |---|---|
 | `src/rtl` | RTL машины: `karabas_minig_top.v`, `mv_soc.v` (процессор, память, шины), `gpu/` (композитор и блиттер), звук, ввод, сеть; `tg68k/` — процессор TG68K |
 | `modules` | подмодуль git `karabas-go-modules`: общие для ядер Karabas Go модули (связь с MCU, память, видео и HDMI, звук, клавиатура и мышь) |
+| `sdk/ext/malvina-workshop` | подмодуль git `malvina-workshop`: игра «Мастерская Мальвины» для сборки тестировщикам |
 | `src/sim` | моделирование: процессор в GHDL, машина целиком в Verilator |
 | `src/emu` | эмулятор |
 | `src/sw` | программы Ф1 (проверки железа) и загрузчик ПЗУ (`src/sw/loader`) |
@@ -25,7 +26,7 @@ Malvina собирается из одного репозитория (`karabas-
 | `docs` | договор железа `HW.md`, планы `PLAN.md` и `OS-PLAN.md`, эта книга (`docs/book`) |
 | `tests` | проверки Ф1 (`run_f1.sh`) и загрузчика |
 
-Репозиторий открыт: `git clone --recursive https://github.com/andykarpov/karabas-go-core-malvina` (уже скачанный без подмодуля — `git submodule update --init`).
+Репозиторий открыт: `git clone --recursive https://github.com/andykarpov/karabas-go-core-malvina` (уже скачанный без подмодулей — `git submodule update --init`).
 
 ## Ядро ПЛИС
 
@@ -86,6 +87,8 @@ Malvina собирается из одного репозитория (`karabas-
 - `malvina.kg` — ядро в том виде, в каком оно проверено на плате;
 - `malvina/disk.img` — образ, но с английским интерфейсом: `locale.cfg` убран, так что действует встроенный язык,
   а русский включается в Настройках;
+- в образе есть ещё игра «Мастерская Мальвины»: у неё свой репозиторий, подмодуль git `sdk/ext/malvina-workshop`
+  (её сборке нужны Python с Pillow и numpy, `rsvg-convert`); в обычный демо-образ она не входит;
 - `malvina-en.pdf` — эта книга по-английски;
 - `README.txt` — как установить.
 

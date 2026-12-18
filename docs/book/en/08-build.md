@@ -18,6 +18,7 @@ with both of them and this book.
 |---|---|
 | `src/rtl` | the machine's RTL: `karabas_minig_top.v`, `mv_soc.v` (the CPU, memory, buses), `gpu/` (the compositor and the blitter), sound, input, network; `tg68k/` is the TG68K CPU |
 | `modules` | the git submodule `karabas-go-modules`: modules shared by the Karabas Go cores (the MCU link, memory, video and HDMI, sound, keyboard and mouse) |
+| `sdk/ext/malvina-workshop` | the git submodule `malvina-workshop`: the game Malvina's Workshop for the build for testers |
 | `src/sim` | simulation: the CPU in GHDL, the whole machine in Verilator |
 | `src/emu` | the emulator |
 | `src/sw` | the Ф1 programs (hardware checks) and the ROM loader (`src/sw/loader`) |
@@ -25,7 +26,7 @@ with both of them and this book.
 | `docs` | the hardware contract `HW.md`, the plans `PLAN.md` and `OS-PLAN.md` (in Russian), this book (`docs/book`) |
 | `tests` | the Ф1 checks (`run_f1.sh`) and the loader's |
 
-The repository is open: `git clone --recursive https://github.com/andykarpov/karabas-go-core-malvina` (one cloned without the submodule: `git submodule update --init`).
+The repository is open: `git clone --recursive https://github.com/andykarpov/karabas-go-core-malvina` (one cloned without the submodules: `git submodule update --init`).
 
 ## The FPGA core
 
@@ -88,6 +89,8 @@ OS changed but the programs did not, replacing only `/AUTORUN.MVX` in the image 
 - `malvina.kg`, the core as checked on the board;
 - `malvina/disk.img`, the image, but with the English interface: `locale.cfg` is removed, so the built-in language
   holds, and Russian is turned on in Settings;
+- the image also has the game Malvina's Workshop, a repository of its own, the git submodule `sdk/ext/malvina-workshop`
+  (its build needs Python with Pillow and numpy, `rsvg-convert`); the usual demo image is without it;
 - `malvina-en.pdf`, this book in English;
 - `README.txt`, how to install it.
 
