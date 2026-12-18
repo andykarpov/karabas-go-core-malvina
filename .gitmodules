@@ -1,3 +1,6 @@
 [submodule "modules"]
 	path = modules
 	url = https://github.com/andykarpov/karabas-go-modules
+[submodule "sdk/ext/malvina-workshop"]
+	path = sdk/ext/malvina-workshop
+	url = https://github.com/andykarpov/malvina-workshop

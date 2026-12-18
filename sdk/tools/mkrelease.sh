@@ -3,6 +3,8 @@
 #   malvina.kg          the core (src/malvina.kg, as built and checked on the board)
 #   malvina/disk.img    the OS: the board's demo image (tests/o6demo/mk_o6_img.sh), the UI in English by default
 #                       (no locale.cfg: the built-in language; the ru catalogs stay, Settings switch to Russian)
+#                       + the game Malvina's Workshop, a repository of its own (submodule sdk/ext/malvina-workshop), here
+#                       only, not in the demo image: the tests' reference frames stay
 #   malvina-en.pdf      the book in English (sdk/tools/mkbook.sh: the user guide, scripts, the machine, the OS, the API,
 #                       the SDK, the build)
 #   README.txt          how to put it on the SD card
@@ -13,8 +15,13 @@ SDK=$(cd "$(dirname "$0")/.." && pwd)
 ROOT=$(cd "$SDK/.." && pwd)
 OUT=$ROOT/build/release
 D=$OUT/malvina-$BUILD
+GAME=$SDK/ext/malvina-workshop
 export MTOOLS_SKIP_CHECK=1
+[ -f "$GAME/Makefile" ] || { echo "mkrelease: no $GAME: git submodule update --init sdk/ext/malvina-workshop"; exit 1; }
+mkdir -p "$ROOT/build"                 # a fresh clone has neither the build directory nor the emulator
+make -s -C "$ROOT/src/emu" >/dev/null
 "$SDK/tests/o6demo/mk_o6_img.sh" >/dev/null
+make -s -C "$GAME" SDK="$SDK" build/Workshop.mvx
 IMG=$ROOT/build/o6board/malvina_o6demo.img
 [ -d "$OUT" ] && [ -d "$D" ] && rm -r -- "${D:?}"
 mkdir -p "$D/malvina"
@@ -37,6 +44,9 @@ open(p, 'wb').write(d)
 PY
 mcopy -o -i "$D/malvina/disk.img" "$T/k.mvx" ::AUTORUN.MVX
 mcopy -o -i "$D/malvina/disk.img" "$SDK/llm/code.mvl" ::System/Bin/code.mvl   # О19: Malvina Code's own model
+mcopy -o -i "$D/malvina/disk.img" "$GAME/build/Workshop.mvx" ::Programs/Games/Workshop.mvx
+mcopy -o -i "$D/malvina/disk.img" "$GAME/build/Workshop.dat" ::System/Games/Workshop.dat       # its pictures and sounds, of the same build
+mcopy -o -i "$D/malvina/disk.img" "$GAME/ru.cat" ::System/Locale/ru/workshop.cat               # its Russian name in the menus
 rm -r -- "${T:?}"
 if mdir -i "$D/malvina/disk.img" ::System/esp32.net >/dev/null 2>&1; then echo "mkrelease: Wi-Fi settings in the image"; exit 1; fi
 fsck.fat -n "$D/malvina/disk.img" >/dev/null
@@ -62,6 +72,8 @@ the API reference and how to write programs.
 
 Try: Files, Terminal (sh, lua, basic), Notepad, Paint, the games, Documents/Lua and
 Documents/BASIC (programs with windows, opened from Files), the player (Documents/Sounds).
+Malvina's Workshop (Programs, Games) is a puzzle game about chain reactions with a level designer;
+its sources: https://github.com/andykarpov/malvina-workshop (GPL 3.0).
 Network (Wi-Fi of the ESP32 / ZiFi32): Settings, Network.
 
 Music in Documents/Sounds: "Crushing Enemies" and "Never Give Up" by Victor M. Leao (CC BY 4.0,
