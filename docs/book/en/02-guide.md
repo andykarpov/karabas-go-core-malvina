@@ -127,7 +127,7 @@ work too.
 | Audius | music from the network (needs the ZiFi32 module) |
 | IRC | an IRC client |
 | Mines, Solitaire, Fifteen | games (`/disk/Programs/Games`) |
-| Battleship, Durak, Chess | games with an opponent: the computer, or over the net through karabas.uk (an invitation code); Battleship and Chess also for two at one computer |
+| Battleship, Durak, Chess, Checkers | games with an opponent: the computer, or over the net through karabas.uk (an invitation code); all but Durak also for two at one computer. Checkers: Russian, international (10 × 10) or English rules |
 
 ![System monitor](../img/en/monitor.png)
 
