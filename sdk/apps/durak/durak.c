@@ -88,7 +88,8 @@ static struct mn_status NS;
 
 /* the score: per opponent (its id), against the computer per level; games counted once (their codes) */
 #define NSCORE 24
-static struct { char id[9]; int w, l; } score[NSCORE];
+struct vs { char id[9]; int w, l; char name[MG_NICK + 1]; };   /* name: the opponent's last */
+static struct vs score[NSCORE];
 static int nscore, ai_w[3], ai_l[3];
 static char done_codes[12][8];
 static int counted;
@@ -96,7 +97,7 @@ static int counted;
 static mv_win_t *w;
 static mv_ui_t *u;
 static int32_t e_act, e_again, e_other;
-static mv_font_t *r12, *r13, *b13, *b18, *b24;
+static mv_font_t *r12, *r13, *b12, *b13, *b18, *b24;
 static mv_surface_t *deck, *tsurf;      /* the deck's faces (video memory); the trump turned */
 static uint32_t key = 0xF81F;
 static int tsurf_of = -1;
@@ -129,9 +130,12 @@ static void cfg_read(void)
 		else if (sscanf(ln, "durak.sound = %d", &a) == 1) sound = a != 0;
 		else if (sscanf(ln, "durak.ai = %d %d %d %d %d %d", &a, &b, &c, &d, &e, &f) == 6) {
 			ai_w[0] = a; ai_l[0] = b; ai_w[1] = c; ai_l[1] = d; ai_w[2] = e; ai_l[2] = f;
-		} else if (sscanf(ln, "durak.vs.%8s = %d %d", id, &a, &b) == 3 && nscore < NSCORE) {
+		} else if (sscanf(ln, "durak.vs.%8s = %d %d%n", id, &a, &b, &c) == 3 && nscore < NSCORE) {
 			snprintf(score[nscore].id, sizeof score[nscore].id, "%s", id);
 			score[nscore].w = a; score[nscore].l = b;
+			const char *nm = ln + c;
+			while (*nm == ' ') nm++;
+			snprintf(score[nscore].name, sizeof score[nscore].name, "%s", nm);
 			nscore++;
 		} else if (!strncmp(ln, "durak.done =", 12)) {
 			const char *q = ln + 12;
@@ -150,20 +154,28 @@ static void cfg_write(void)
 	int p = snprintf(out, sizeof out, "durak.level = %d\ndurak.rules = %d\ndurak.opp = %d\ndurak.sound = %d\ndurak.ai = %d %d %d %d %d %d\n",
 	                 level, rules, choice, sound, ai_w[0], ai_l[0], ai_w[1], ai_l[1], ai_w[2], ai_l[2]);
 	for (int k = 0; k < nscore && p < (int)sizeof out - 64; k++)
-		p += snprintf(out + p, sizeof out - (size_t)p, "durak.vs.%s = %d %d\n", score[k].id, score[k].w, score[k].l);
+		p += snprintf(out + p, sizeof out - (size_t)p, "durak.vs.%s = %d %d %s\n", score[k].id, score[k].w, score[k].l, score[k].name);
 	p += snprintf(out + p, sizeof out - (size_t)p, "durak.done =");
 	for (int k = 0; k < 12 && done_codes[k][0] && p < (int)sizeof out - 16; k++) p += snprintf(out + p, sizeof out - (size_t)p, " %s", done_codes[k]);
 	snprintf(out + p, sizeof out - (size_t)p, "\n");
 	gc_save("durak.", out);
 	gu_cfg_save();
 }
-static int *score_of(const char *id, int make)  /* {w, l} against that opponent */
+static int *score_of(const char *id, int make)  /* {w, l} against that opponent; make: moved last (the latest) */
 {
-	for (int k = 0; k < nscore; k++) if (!strcmp(score[k].id, id)) return &score[k].w;
+	for (int k = 0; k < nscore; k++)
+		if (!strcmp(score[k].id, id)) {
+			if (!make) return &score[k].w;
+			struct vs t = score[k];
+			memmove(score + k, score + k + 1, sizeof score[0] * (size_t)(nscore - 1 - k));
+			score[nscore - 1] = t;
+			return &score[nscore - 1].w;
+		}
 	if (!make) return 0;
 	if (nscore == NSCORE) { memmove(score, score + 1, sizeof score[0] * (NSCORE - 1)); nscore--; }
 	snprintf(score[nscore].id, sizeof score[nscore].id, "%s", id);
 	score[nscore].w = score[nscore].l = 0;
+	score[nscore].name[0] = 0;
 	return &score[nscore++].w;
 }
 static void count_end(void)             /* the end into the score, once a game (a net game: once its code) */
@@ -177,13 +189,19 @@ static void count_end(void)             /* the end into the score, once a game (
 	for (int k = 0; k < 12; k++) if (!strcmp(done_codes[k], code)) return;
 	memmove(done_codes[1], done_codes[0], sizeof done_codes[0] * 11);
 	snprintf(done_codes[0], sizeof done_codes[0], "%s", code);
-	if (NS.opp_id[0]) { int *s = score_of(NS.opp_id, 1); s[won ? 0 : 1]++; }
+	if (NS.opp_id[0]) {
+		int *s = score_of(NS.opp_id, 1);
+		s[won ? 0 : 1]++;
+		if (opp_name[0]) snprintf(score[nscore - 1].name, sizeof score[0].name, "%s", opp_name);   /* (score_of: the last) */
+	}
 	cfg_write();
 }
 
 /* ---------------------------------------------------------------- the test's dump */
 static int playable(int c);
 static int my_turn(void);
+static int transfer_card(void);
+static int transfer_place(void);
 static int dump_owed;
 static void dump(void)
 {
@@ -202,7 +220,9 @@ static void dump(void)
 	for (int i = 0, f = 0; i < k && n < (int)sizeof b - 8; i++) if (playable(h[i])) n += snprintf(b + n, sizeof b - (size_t)n, f++ ? ".%d" : "%d", h[i]);
 	n += snprintf(b + n, sizeof b - (size_t)n, " btn=%d net=%d moves=%ld,%ld writing=%d dropped=%d,%d st=%d", my_turn() ? du_owes(&G, me) : -1,
 	              net, (long)NS.moves, (long)mn_moves(), NS.writing, NS.dropped, dropped_seen, NS.state);
-	n += snprintf(b + n, sizeof b - (size_t)n, "\nscore=%d,%d,%d,%d,%d,%d\n", ai_w[0], ai_l[0], ai_w[1], ai_l[1], ai_w[2], ai_l[2]);
+	int *vs = net && NS.opp_id[0] ? score_of(NS.opp_id, 0) : 0;
+	n += snprintf(b + n, sizeof b - (size_t)n, "\nnext=%d tr=%d vs=%d,%d\nscore=%d,%d,%d,%d,%d,%d\n", net && NS.next[0], transfer_card(),
+	              vs ? vs[0] : 0, vs ? vs[1] : 0, ai_w[0], ai_l[0], ai_w[1], ai_l[1], ai_w[2], ai_l[2]);
 	int32_t fd = mv_open(dump_file, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
 	dump_owed = fd < 0;                 /* the test reading it just now: written again on the next turn of the loop */
 	if (fd >= 0) { dump_owed = mv_write(fd, b, (uint32_t)n) != n; mv_close(fd); }
@@ -350,7 +370,21 @@ static int hand_x(int i, int n)
 static int table_step(void) { int n = G.nt; return n > 1 && (n - 1) * 120 > CW - 20 - TABX - 90 ? (CW - 20 - TABX - 90) / (n - 1) : 120; }
 static int opp_y(void) { return net ? BAR + 6 : 12; }
 
+static int transfer_ok(int c)          /* переводной: c passes the attack on (du_can's other half: not a cover) */
+{
+	return (G.rules & DU_TRANSFER) && !G.beaten && G.nt && du_rank(&G, c) == du_rank(&G, G.ta[0]) &&
+	       G.nt + 1 <= DU_TABLE && G.nt + 1 <= G.n[G.att];
+}
 static int my_turn(void) { return phase == PH_PLAY && G.state == DU_PLAY && du_turn(&G) == me && !inflight && !net_err && !mismatch && !G.bad; }
+static int transfer_card(void)           /* my defence: the first card of mine that passes it on, -1 */
+{
+	if (!my_turn() || G.phase != DU_P_DEFEND) return -1;
+	uint8_t h[DU_MAX];
+	int k = du_cards(&G, me, h);
+	for (int i = 0; i < k; i++) if (transfer_ok(h[i])) return h[i];
+	return -1;
+}
+static int transfer_place(void) { return transfer_card() >= 0; }   /* «перевести» shown */
 static int playable(int c) { return my_turn() && (du_can(&G, me, c) || (G.phase == DU_P_ADD && addsel[c])); }
 
 static void who_bar(mv_surface_t *s)
@@ -370,6 +404,7 @@ static void who_bar(mv_surface_t *s)
 	rx -= tw + 24;
 	const char *st;
 	if (phase == PH_END) st = T(87, "Game over");
+	else if (G.bad) st = T(93, "Game broken");
 	else if (NS.state == MG_WAIT) st = T(88, "Waiting");
 	else if (G.state == DU_DEAL || G.state == DU_LOW) st = T(89, "Dealing");
 	else st = tm ? T(91, "Your turn") : T(92, "Their turn");
@@ -388,6 +423,7 @@ static void hint_text(char *t, int size)  /* the line over my hand: what I may d
 		if (G.phase == DU_P_ADD) snprintf(t, (size_t)size, T(100, "You take; %s may add more"), name_opp());
 		return;
 	}
+	if (G.bad || net_err || mismatch) return;                   /* (the banner, the status line) */
 	if (inflight) { snprintf(t, (size_t)size, "%s", T(101, "The move is on its way…")); return; }
 	switch (G.phase) {
 	case DU_P_ATTACK: snprintf(t, (size_t)size, "%s", T(102, "Your move: any card")); break;
@@ -399,7 +435,8 @@ static void hint_text(char *t, int size)  /* the line over my hand: what I may d
 		if (a < 0) break;
 		char cn[40];
 		snprintf(cn, sizeof cn, "%s %s", rank_name(a), suit_sym(du_suit(&G, a)));
-		if (du_suit(&G, a) == G.tsuit) snprintf(t, (size_t)size, T(105, "Defending: %s — beat it with a higher trump"), cn);
+		if (transfer_place()) snprintf(t, (size_t)size, T(107, "Defending: %s — beat it or transfer it (the card onto «transfer»)"), cn);
+		else if (du_suit(&G, a) == G.tsuit) snprintf(t, (size_t)size, T(105, "Defending: %s — beat it with a higher trump"), cn);
 		else snprintf(t, (size_t)size, T(106, "Defending: %s — beat it with %s or a trump %s"), cn, higher(du_suit(&G, a)), suit_sym(G.tsuit));
 		break;
 	}
@@ -424,7 +461,7 @@ static void status_text(char *t, int size)
 	if (p >= size) return;
 	if (NS.state == MG_WAIT) snprintf(t + p, (size_t)(size - p), "%s", T(122, " · waiting for the opponent"));
 	else if (phase == PH_PLAY && G.tsuit >= 0) snprintf(t + p, (size_t)(size - p), T(120, " · Trump %s · %d in the deck"), suit_sym(G.tsuit), G.stock + !G.trump_taken);
-	else if (phase == PH_END && G.how == 0)
+	else if (phase == PH_END && (G.how == 0 || G.check[1 - me] != DU_V_NONE))   /* (a given up game: once checked) */
 		snprintf(t + p, (size_t)(size - p), "%s", G.check[1 - me] == DU_V_OK ? T(123, " · the opponent's cards checked: honest") :
 		         G.check[1 - me] == DU_V_LIE ? T(124, " · the opponent's cards checked: NOT honest") : T(125, " · the opponent's cards: checking…"));
 }
@@ -436,16 +473,22 @@ static void end_panel(mv_surface_t *s, int *bx, int *by)
 	rect(s, x + 4, y + 4, 320, 130, C_SHADOW);
 	rect(s, x, y, 320, 130, C_WHITE);
 	frame(s, x, y, 320, 130, C_LINE);
-	const char *hd = G.winner < 0 ? T(130, "A draw") : G.winner == me ? T(131, "You won!") : T(132, "You are the durak!");
-	ctext(s, b18, x + 160, y + 36, hd, C_TXT);
+	int lie = net && G.check[1 - me] == DU_V_LIE;
+	const char *hd = lie ? T(137, "Not an honest game") : G.winner < 0 ? T(130, "A draw") : G.winner == me ? T(131, "You won!") : T(132, "You are the durak!");
+	ctext(s, b18, x + 160, y + 36, hd, lie ? C_HIT : C_TXT);
 	char t[160], mv[40];
 	snprintf(mv, sizeof mv, P(200, G.bouts, "%d move", "%d moves"), G.bouts);
+	if (lie) {
+		ctext(s, r13, x + 160, y + 60, T(138, "The opponent's cards do not follow from its moves"), C_DIM);
+		ctext(s, b12, x + 160, y + 78, T(139, "The game is not counted"), C_HIT);
+		return;
+	}
 	if (net) {
 		int *sc = NS.opp_id[0] ? score_of(NS.opp_id, 0) : 0;
 		snprintf(t, sizeof t, T(136, "Score with this opponent: %d : %d · %s"), sc ? sc[0] : 0, sc ? sc[1] : 0, mv);
 	} else snprintf(t, sizeof t, T(134, "Score with the computer: %d : %d · %s"), ai_w[level], ai_l[level], mv);
 	ctext(s, r13, x + 160, y + 60, t, C_DIM);
-	if (net && NS.next[0]) { snprintf(t, sizeof t, T(135, "%s offers a rematch"), name_opp()); ctext(s, r12, x + 160, y + 78, t, C_GREEN); }
+	if (net && NS.next[0]) { snprintf(t, sizeof t, T(135, "%s offers a rematch"), name_opp()); ctext(s, b12, x + 160, y + 78, t, C_GREEN); }
 }
 static void end_line(char *t, int size)   /* over the felt at the end: how it ended */
 {
@@ -504,6 +547,18 @@ static void redraw(void)
 			frame(s, px - 3, TABY + 17, KW + 6, KH + 6, C_GOLD);
 			frame(s, px - 2, TABY + 18, KW + 4, KH + 4, C_GOLD);
 		}
+		if (transfer_place()) {                 /* «перевести»: a dashed card's place beside the pairs */
+			int px = TABX + G.nt * ts + 18;
+			for (int i = 0; i < KW; i += 8) { rect(s, px + i, TABY, 4, 1, C_FELT_T); rect(s, px + i, TABY + KH - 1, 4, 1, C_FELT_T); }
+			for (int j = 0; j < KH; j += 8) { rect(s, px, TABY + j, 1, 4, C_FELT_T); rect(s, px + KW - 1, TABY + j, 1, 4, C_FELT_T); }
+			ctext(s, r12, px + KW / 2, TABY + KH / 2 + 4, T(108, "transfer"), C_FELT_T);
+		}
+		if (G.bad && G.state != DU_END) {     /* the opponent's wrong move: only «Сдаться» */
+			int bx2 = CW / 2 - 180, by2 = TABY + 120;
+			rect(s, bx2, by2, 360, 28, 0xFFFCECE8u);
+			frame(s, bx2, by2, 360, 28, C_HIT);
+			ctext(s, b13, bx2 + 180, by2 + 19, T(109, "The opponent sent a wrong move"), C_HIT);
+		}
 		hint_text(t, sizeof t);
 		if (t[0]) stext(s, b13, TABX, TABY + 155, t, C_HINT, C_SUIT_FELT, CW - TABX - 10);
 		/* my hand */
@@ -541,7 +596,7 @@ static void redraw(void)
 		mv_ui_show(u, e_again, phase == PH_END);
 		mv_ui_show(u, e_other, phase == PH_END);
 		if (phase == PH_END) {
-			mv_ui_text(u, e_again, net ? T(163, "Rematch") : T(164, "Again"));
+			mv_ui_text(u, e_again, net && NS.next[0] ? T(167, "Accept the rematch") : net ? T(163, "Rematch") : T(164, "Again"));
 			mv_ui_text(u, e_other, net ? T(165, "My games") : T(166, "New…"));
 		}
 		mv_ui_draw(u);
@@ -608,7 +663,7 @@ static void net_apply(void)
 		applied++;
 		if (side == me) inflight = 0;    /* my write came back (one at a time: this one) */
 		if (take && side == me) sfx(2);
-		if (G.state == DU_END && was != DU_END) { ended(); if (G.how) count_end(); }   /* a played end: counted once checked */
+		if (G.state == DU_END && was != DU_END) ended();      /* counted once checked (net_tick), a resign too */
 	}
 }
 static void net_write(const char *t)    /* a move of mine: the server's w / e from the core */
@@ -873,8 +928,74 @@ static void about(void)
 	mv_win_close(d);
 }
 
+/* «Рекорды» (sketch o21-durak2 J): against the computer by level, over the net by opponent (the latest first) */
+static int reset_ask(void)
+{
+	mv_ui_t *du;
+	mv_win_t *d = gu_dlg_open(T(219, "Reset the records"), 340, 120, &du);
+	if (!d) return 0;
+	int32_t cancel = gu_add(du, MV_UI_BUTTON, MV_UI_DEFAULT | MV_UI_CANCEL, 340 - 214, 120 - 40, 96, 0, T(189, "Cancel"), 0, 0);
+	int32_t ok = gu_add(du, MV_UI_BUTTON, 0, 340 - 110, 120 - 40, 96, 0, T(221, "Reset"), 0, 0);
+	mv_ui_draw(du);
+	mv_surface_t *s = mv_win_surface(d);
+	if (s) { mv_text(s, r13, 20, 34, T(220, "Clear the score with the computer and the opponents?"), -1, (mv_color_t)C_TXT); mv_win_update(d, 0); }
+	int yes = 0;
+	gu_dialog_loop(d, du, cancel, -1, ok, &yes, 0);   /* (Enter: «Отмена») */
+	mv_ui_free(du);
+	mv_win_close(d);
+	return yes;
+}
+static void records(void)
+{
+	for (;;) {
+		enum { DW = 420, NROWS = 6 };
+		int rows = nscore < 1 ? 1 : nscore > NROWS ? NROWS : nscore, ny = 159 + 22 * rows + 14, DH = ny + 66;
+		mv_ui_t *du;
+		mv_win_t *d = gu_dlg_open(T(210, "Records"), DW, DH, &du);
+		if (!d) return;
+		int32_t reset = gu_add(du, MV_UI_BUTTON, 0, 20, DH - 40, 120, 0, T(216, "Reset…"), 0, 0);
+		int32_t ok = gu_add(du, MV_UI_BUTTON, MV_UI_DEFAULT | MV_UI_CANCEL, DW - 110, DH - 40, 96, 0, T(217, "Close"), 0, 0);
+		mv_ui_draw(du);
+		mv_surface_t *s = mv_win_surface(d);
+		if (s) {
+			char t[80];
+			mv_text(s, b13, 20, 25, T(211, "Against the computer"), -1, (mv_color_t)C_TXT);
+			static const struct mv_tstr lv[3] = { TS(181, "Easy"), TS(182, "Normal"), TS(183, "Strong") };
+			for (int k = 0; k < 3; k++) {
+				int y = 49 + 22 * k;
+				mv_text(s, r13, 30, y, TT(lv[k]), -1, (mv_color_t)C_TXT);
+				snprintf(t, sizeof t, T(213, "won %d · lost %d"), ai_w[k], ai_l[k]);
+				mv_text(s, r13, 160, y, t, -1, (mv_color_t)C_TXT);
+				if (ai_w[k] + ai_l[k]) snprintf(t, sizeof t, "%d%%", (200 * ai_w[k] + ai_w[k] + ai_l[k]) / (2 * (ai_w[k] + ai_l[k])));
+				else snprintf(t, sizeof t, "—");
+				mv_text(s, r13, 350, y, t, -1, (mv_color_t)C_DIM);
+			}
+			mv_text(s, b13, 20, 135, T(214, "Over the net"), -1, (mv_color_t)C_TXT);
+			if (!nscore) mv_text(s, r13, 30, 159, T(218, "No net games yet"), -1, (mv_color_t)C_DIM);
+			for (int k = 0; k < rows && k < nscore; k++) {
+				const struct vs *v = &score[nscore - 1 - k];
+				int y = 159 + 22 * k;
+				mv_text(s, r13, 30, y, v->name[0] ? v->name : T(81, "The opponent"), -1, (mv_color_t)C_TXT);
+				snprintf(t, sizeof t, "%d : %d", v->w, v->l);
+				mv_text(s, r13, 160, y, t, -1, (mv_color_t)C_TXT);
+			}
+			mv_text(s, r12, 20, ny, T(215, "Games whose opponent's cards did not follow from its moves are not counted."), -1, (mv_color_t)C_DIM);
+			mv_win_update(d, 0);
+		}
+		int again = 0;
+		gu_dialog_loop(d, du, ok, -1, reset, &again, 0);
+		mv_ui_free(du);
+		mv_win_close(d);
+		if (!again || !reset_ask()) return;
+		memset(ai_w, 0, sizeof ai_w);
+		memset(ai_l, 0, sizeof ai_l);
+		nscore = 0;
+		cfg_write();
+	}
+}
+
 /* ---------------------------------------------------------------- the menu */
-enum { M_NEW = 1001, M_INVITE, M_JOIN, M_GAMES, M_PODK, M_PEREV, M_36, M_52, M_RESIGN, M_SOUND, M_CLOSE, M_ABOUT, M_SEP = 1090 };
+enum { M_NEW = 1001, M_INVITE, M_JOIN, M_GAMES, M_RECORDS, M_PODK, M_PEREV, M_36, M_52, M_RESIGN, M_SOUND, M_CLOSE, M_ABOUT, M_SEP = 1090 };
 static struct mv_menu_item menu[20];
 static int nmenu;
 static void item(const char *t, uint32_t id, uint16_t fl, uint8_t lv, uint32_t k, uint32_t mods)
@@ -889,6 +1010,7 @@ static void menu_set(void)
 	item(T(32, "Invite over the net…"), M_INVITE, 0, 1, 0, 0);
 	item(T(33, "Join by code…"), M_JOIN, 0, 1, 0, 0);
 	item(T(34, "My games…"), M_GAMES, 0, 1, 0x3E, 0);               /* F5 */
+	item(T(39, "Records…"), M_RECORDS, 0, 1, 0, 0);
 	item("", M_SEP, MV_MENU_SEP, 1, 0, 0);
 	item(T(187, "Podkidnoy"), M_PODK, 0, 1, 0, 0);
 	item(T(188, "Perevodnoy"), M_PEREV, 0, 1, 0, 0);
@@ -973,6 +1095,7 @@ int main(int argc, char **argv)
 	cfg_read();
 	r12 = mv_font_open(0, 12, 0);
 	r13 = mv_font_open(0, 13, 0);
+	b12 = mv_font_open(0, 12, MV_FONT_BOLD);
 	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
 	b18 = mv_font_open(0, 18, MV_FONT_BOLD);
 	b24 = mv_font_open(0, 24, MV_FONT_BOLD);
@@ -1035,6 +1158,7 @@ int main(int argc, char **argv)
 				case M_INVITE: choice = OPP_INVITE; cfg_write(); gu_invite(rules_text(rules), deck_of(rules), 0); break;
 				case M_JOIN: gu_join(0); break;
 				case M_GAMES: gu_my_games(); break;
+				case M_RECORDS: records(); break;
 				case M_PODK: rules &= ~DU_TRANSFER; cfg_write(); break;
 				case M_PEREV: rules |= DU_TRANSFER; cfg_write(); break;
 				case M_36: rules &= ~DU_52; cfg_write(); break;

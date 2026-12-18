@@ -345,3 +345,43 @@
 740 Морской бой
 # The game's program did not start
 741 Программа этой игры не запустилась
+# Records…
+39 Рекорды…
+# Game broken
+93 Партия сломана
+# Defending: %s — beat it or transfer it (the card onto «transfer»)
+107 Бьётесь: %s — побить или перевести (карту — на «перевести»)
+# transfer
+108 перевести
+# The opponent sent a wrong move
+109 Соперник прислал неверный ход
+# Not an honest game
+137 Нечестная партия
+# The opponent's cards do not follow from its moves
+138 Карты соперника не сходятся с его ходами
+# The game is not counted
+139 Партия не засчитана
+# Accept the rematch
+167 Принять реванш
+# Records
+210 Рекорды
+# Against the computer
+211 Против компьютера
+# won %d · lost %d
+213 побед %d · поражений %d
+# Over the net
+214 По сети
+# Games whose opponent's cards did not follow from its moves are not counted.
+215 Партии, где карты соперника не сошлись с ходами, не считаются.
+# Reset…
+216 Сбросить…
+# Close
+217 Закрыть
+# No net games yet
+218 Сетевых партий пока нет
+# Reset the records
+219 Сбросить рекорды
+# Clear the score with the computer and the opponents?
+220 Обнулить счёт против компьютера и с соперниками?
+# Reset
+221 Сбросить

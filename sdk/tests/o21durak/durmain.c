@@ -7,7 +7,11 @@
  *      attack taken till the hand has 14 cards (d3: the big hand), then played to the end (d4);
  *   2) F2: «Новая игра» (d5);
  *   3) «По сети — пригласить»: the bot joins; played (d6: my first turn); to the end: the log read again, the bot's
- *      cards checked: honest (d7); Ctrl+W: games.cfg (the token as <token>).
+ *      cards checked: honest (d7);
+ *   4) the bot's rematch: «Принять реванш» (d8); it lies (a card it never drew) and gives up: «Нечестная партия», not
+ *      counted (d9); its next rematch: it plays the open trump: the game broken (d10);
+ *   5) F10 «Рекорды…» (d11); 6) переводной against the computer: a defence that may pass on (d12: «перевести»), the
+ *      card dragged there passes it on; Ctrl+W: games.cfg (the token as <token>).
  * Frames: durcheck.py against ref/ (cropped by DURSHOT x y w h). */
 #include <stdarg.h>
 #include <stdio.h>
@@ -174,6 +178,15 @@ static void wait_mine(int net)          /* till it is my turn with something to 
 	say("STUCK: alive %d, info %d %d, cpu %lu -> %lu us\n%s\n", __mv_alive(app), ea, eb, (unsigned long)a.cpu_us, (unsigned long)b.cpu_us, dmp);
 	shot("stuck", wx, wy, ww, wh);
 }
+static void menu_pick(int down)          /* F10, ↓ down times, Enter */
+{
+	keys("67 67u");
+	char b[200];
+	int n = 0;
+	for (int k = 0; k < down; k++) n += snprintf(b + n, sizeof b - (size_t)n, "81 81u ");
+	snprintf(b + n, sizeof b - (size_t)n, "40 40u");
+	keys(b);
+}
 static int moves_made;
 static int step(int take_all, int net)  /* one move of mine by the dump: 0 the game is over */
 {
@@ -195,6 +208,29 @@ static int step(int take_all, int net)  /* one move of mine by the dump: 0 the g
 		quiet(50);
 	}
 	return 1;
+}
+static void play_net(void)
+{
+	for (int k = 0; k < 600; k++) {
+		wait_mine(1);
+		if (num("phase") != 1) break;
+		if (!step(0, 1)) break;
+	}
+}
+static void rematch(void)               /* the end's first button; then its game dealt */
+{
+	char was[16];
+	dump_get();
+	const char *p = strstr(dmp, "code=");
+	snprintf(was, sizeof was, "%.12s", p ? p : "");
+	click(CW / 2 - 160 + 20 + 65, 180 + 40 + 130 - 42 + 12);
+	main_win();
+	for (int k = 0; k < 1200; k++) {
+		dump_get();
+		p = strstr(dmp, "code=");
+		if (p && strncmp(p, was, 12) && num("state") == 2) break;
+		quiet(50);
+	}
 }
 static int e_up(void) { struct mv_net_status s = { .size = sizeof s }; mv_net_status(&s); return (s.modules & 1) && (s.joined & 1); }
 static uint32_t srv_ip, srv_port;
@@ -308,11 +344,13 @@ int32_t k_init_task(void *arg)
 	point(wx + ww / 2, wy + wh + 20, 0);
 	shot("d4", wx, wy, ww, wh);
 
+	if (bad) goto end;                                  /* (a mutant: no waiting on what cannot come) */
 	/* 2) F2: «Новая игра» */
 	keys("59 59u");
 	check("F2: «Новая игра», 400 x 304", win_of("Новая игра", 400, 304), 1);
 	shot("d5", wx, wy, ww, wh);
 
+	if (bad) goto end;                                  /* (a mutant: no waiting on what cannot come) */
 	/* 3) over the net: invite; the bot joins; played to the end */
 	point(wx + 1 + 30, wy + 25 + 40 + 32 + 9, 1); point(wx + 1 + 30, wy + 25 + 40 + 32 + 9, 0);
 	point(wx + 1 + 400 - 110 + 48, wy + 25 + 304 - 40 + 12, 1); point(wx + 1 + 400 - 110 + 48, wy + 25 + 304 - 40 + 12, 0);
@@ -338,6 +376,78 @@ int32_t k_init_task(void *arg)
 	for (int k2 = 0; k2 < 600 && num("inflight"); k2++) quiet(50);
 	point(wx + ww / 2, wy + wh + 20, 0);
 	shot("d7", wx, wy, ww, wh);
+
+	if (bad) goto end;                                  /* (a mutant: no waiting on what cannot come) */
+	/* 4) the bot's rematch (K): accepted; it lies and gives up (L); its next rematch: it breaks the game (N) */
+	ctl("go=2");                                         /* the bot's rematch now (not before d7) */
+	long vw = num2("vs", 0), vl = num2("vs", 1);
+	check("  the score with the bot: one game", vw + vl, 1);
+	for (int k2 = 0; k2 < 600 && num("next") != 1; k2++) quiet(50);
+	check("the bot offers a rematch: seen", num("next"), 1);
+	point(wx + ww / 2, wy + wh + 20, 0);
+	shot("d8", wx, wy, ww, wh);
+	rematch();
+	check("  «Принять реванш»: in its game, playing", num("phase") * 10 + num("state"), 12);
+	play_net();
+	for (int k2 = 0; k2 < 600 && num2("check", 1 - (int)num("me")) == 0; k2++) quiet(50);
+	check("the liar's game over: given up, its cards checked: a lie", num("phase") * 100 + num("how") * 10 + num2("check", 1 - (int)num("me")), 212);
+	check("  not counted: the score with the bot as before", num2("vs", 0) * 100 + num2("vs", 1), vw * 100 + vl);
+	point(wx + ww / 2, wy + wh + 20, 0);
+	shot("d9", wx, wy, ww, wh);
+	ctl("go=3");
+	for (int k2 = 0; k2 < 600 && num("next") != 1; k2++) quiet(50);
+	check("the bot offers a rematch again", num("next"), 1);
+	rematch();
+	for (int k2 = 0; k2 < 1200 && !num("bad"); k2++) { if (num("btn") >= 0 && !num("inflight")) step(0, 1); else quiet(50); }
+	check("the breaker's open trump: the game broken, no move of mine", (num("bad") != 0) * 10 + (num("btn") < 0), 11);
+	point(wx + ww / 2, wy + wh + 20, 0);
+	shot("d10", wx, wy, ww, wh);
+
+	if (bad) goto end;                                  /* (a mutant: no waiting on what cannot come) */
+	/* 5) «Рекорды…»: the normal level, the bot (the liar's game not counted) */
+	menu_pick(4);
+	int rx = wx, ry = wy, rw = ww, rh = wh;
+	check("«Рекорды…»: its dialog, 420 x 261", win_of("Рекорды", 420, 261), 1);
+	shot("d11", wx, wy, ww, wh);
+	keys("40 40u");                                     /* Enter: Закрыть */
+	for (int k2 = 0; k2 < 100 && __mv_wm_titled("Рекорды"); k2++) quiet(20);
+	check("  Enter: closed", __mv_wm_titled("Рекорды"), 0);
+	wx = rx; wy = ry; ww = rw; wh = rh;
+
+	if (bad) goto end;                                  /* (a mutant: no waiting on what cannot come) */
+	/* 6) переводной against the computer: the place «перевести» (M); a card dropped there passes the attack on */
+	menu_pick(6);                                       /* Переводной */
+	keys("59 59u");
+	check("F2: «Новая игра»", win_of("Новая игра", 400, 304), 1);
+	point(wx + 1 + 30, wy + 25 + 40 + 9, 1); point(wx + 1 + 30, wy + 25 + 40 + 9, 0);
+	point(wx + 1 + 400 - 110 + 48, wy + 25 + 304 - 40 + 12, 1); point(wx + 1 + 400 - 110 + 48, wy + 25 + 304 - 40 + 12, 0);
+	for (int k2 = 0; k2 < 100 && __mv_wm_titled("Новая игра"); k2++) quiet(20);
+	main_win();
+	settled();
+	check("  against the computer, perevodnoy 36", num("phase") * 1000 + num("opp") * 100 + num("rules") + num("net") * 10, 1001);
+	int tr = -1;
+	for (k = 0; k < 400; k++) {
+		wait_mine(0);
+		if (num("phase") != 1) { click(CW / 2 - 160 + 20 + 65, 180 + 40 + 130 - 42 + 12); continue; }   /* «Ещё раз» */
+		if ((tr = (int)num("tr")) >= 0 && num("btn") == 5) break;
+		step(0, 0);
+	}
+	check("  a defence that may pass on", tr >= 0, 1);
+	if (tr >= 0) {
+		point(wx + ww / 2, wy + wh + 20, 0);
+		shot("d12", wx, wy, ww, wh);
+		int h[64], nh = list("hand", h, 64), i = 0;
+		while (i < nh && h[i] != tr) i++;
+		long nt = num("nt");
+		int st = hand_step(nh), wdt = st < 72 ? st : 72, px = 200 + (int)nt * 120 + 18 + 36;
+		at(hand_x(i, nh) + wdt / 2, HANDY + 60, 1);
+		at(hand_x(i, nh) + wdt / 2, HANDY - 40, 1);
+		at(px, 180 + 54, 1);
+		at(px, 180 + 54, 0);
+		quiet(60);
+		settled();
+		check("  dropped on «перевести»: passed on, the computer defends", (num("nt") - nt) * 100 + num("att") * 10 + (num("tr") < 0), 101);
+	}
 	keys("224 26 26u 224u");                            /* Ctrl+W */
 	for (int k2 = 0; k2 < 300 && __mv_alive(app); k2++) quiet(10);
 	check("Ctrl+W: the program ended", __mv_alive(app), 0);
