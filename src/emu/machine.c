@@ -381,8 +381,9 @@ static void io_write(uint32_t a, uint16_t v)
 		else if (o == 0x06) set_lo(&M->backcol, v);
 		else if (o == 0x08) M->vram_bank = v & 7;
 		else if (o >= 0x400 && o < 0x800) {
-			uint32_t *p = &M->palette[(o - 0x400) >> 2];
-			if (o & 2) set_lo(p, v); else set_hi(p, v);
+			uint32_t p = M->palette[(o - 0x400) >> 2];
+			if (o & 2) set_lo(&p, v); else set_hi(&p, v);
+			pal_write((int)(o - 0x400) >> 2, p);
 		} else if (o >= 0x1000 && o < 0x1000 + 0x20 * N_WIN) {
 			win_t *w = &M->win[(o - 0x1000) >> 5];
 			switch (o & 0x1F) {

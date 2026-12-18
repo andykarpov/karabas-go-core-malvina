@@ -271,6 +271,8 @@ int main(int argc, char **argv)
 #endif
 	static uint8_t rgb[1024 * 768 * 3];
 	uint64_t busy_cycles = 0;
+	extern int (*pal_cycles)(void);
+	pal_cycles = m68k_cycles_run;
 	for (M->frame = 0; M->frame < (uint32_t)frames && !stop_requested; ) {
 		for (int i = 0; i < n_evs; i++) {
 			if (evs[i].frame != (int)M->frame) continue;
@@ -280,6 +282,7 @@ int main(int argc, char **argv)
 		int H, V, lt; double lu;
 		video_timing(M->mode_live, &H, &V, &lt, &lu);
 		double cyc_line = lu * M->mhz, carry = 0;
+		M->line_cyc = cyc_line;
 		for (M->line = 0; M->line < lt; M->line++) {
 			if (M->line == V) {               /* start of vblank: shots of the frame just shown, IRQ */
 				for (int i = 0; i < n_evs; i++)

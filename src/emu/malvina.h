@@ -14,6 +14,7 @@
 #define IO_BASE     0xE00000u
 
 #define N_WIN 8           /* windows (docs/HW.md: 0-7; registers of 8-15 ignored) */
+#define PAL_EVENTS 131072               /* palette writes (words) of a frame kept for video_render */
 #define N_SPR 4
 
 enum { IRQ_INPUT = 1, IRQ_BLK = 2, IRQ_VBL = 4, IRQ_BLIT = 8, IRQ_TIMER = 16, IRQ_SND = 32, IRQ_NET = 64 };
@@ -122,6 +123,11 @@ typedef struct {
 	spr_t spr[N_SPR], spr_live[N_SPR];
 	uint32_t backcol_live;
 	uint16_t mode_live;
+	/* the palette is not latched: a write in the middle of a frame shows from where the compositor is then
+	 * (docs/HW.md). [0] the frame being drawn, [1] the one before (renders after video_latch) */
+	struct { uint32_t base[256]; int n, lost; struct { int16_t row, x; uint8_t i; uint32_t v; } ev[PAL_EVENTS]; } pal[2];
+	double line_pos;            /* tb_soc: the beam in the line, 0..1 (the emulator: from Musashi's clocks) */
+	double line_cyc;            /* main.c: CPU clocks of a line, 0 in tb_soc */
 
 	/* BLIT */
 	uint32_t b_src, b_dst, b_color, b_color2;
@@ -149,6 +155,8 @@ typedef struct {
 } machine_t;
 
 extern machine_t *M;
+
+void pal_write(int i, uint32_t v);      /* gpu.c: palette[i] = v, now */
 
 /* machine.c */
 void machine_reset(void);

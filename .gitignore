@@ -45,3 +45,4 @@ webtalk.log
 src/sim/snd/build/
 __pycache__/
 /src/sim/net/build/
+/demo/tests/*/build/

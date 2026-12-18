@@ -115,6 +115,8 @@ static void emu_line(const char *l)
 
 // external request ports: answered after a few clocks
 static int vr_wait, gr_wait;
+// Д0: the real mv_gpu bridges (run_disp.sh ... pal): TB_GIO=2 TB_VRAM=3; the defaults are slower (older tests' timing)
+static int gio_lat = getenv("TB_GIO") ? atoi(getenv("TB_GIO")) : 3, vram_lat = getenv("TB_VRAM") ? atoi(getenv("TB_VRAM")) : 4;
 
 static FILE *prof;
 static unsigned long we_moves;
@@ -148,7 +150,7 @@ static void tick()
 	sd_comb();
 	t->vram_ack = 0; t->gio_ack = 0;
 	if (t->vram_req) {
-		if (vr_wait == 0) vr_wait = 4;
+		if (vr_wait == 0) vr_wait = vram_lat;
 		else if (--vr_wait == 0) {
 			uint32_t a = t->vram_addr & (VRAM_SIZE - 2);
 			if (t->vram_we) {
@@ -159,7 +161,7 @@ static void tick()
 		}
 	}
 	if (t->gio_req) {
-		if (gr_wait == 0) gr_wait = 3;
+		if (gr_wait == 0) gr_wait = gio_lat;
 		else if (--gr_wait == 0) {
 			uint32_t a = 0xE10000u + t->gio_addr;
 			M->cycle_base = (uint64_t)((double)clocks * M->mhz / mhz);
@@ -306,6 +308,7 @@ int main(int argc, char **argv)
 			carry += lu * mhz / frame_div;
 			int c = (int)carry; carry -= c;
 			for (int k = 0; k < c && !stopped; k++) {
+				M->line_pos = (double)k / c;
 				if (!pend.empty()) {    // the tests' input, one event a clock
 					pev e = pend.front();
 					pend.erase(pend.begin());

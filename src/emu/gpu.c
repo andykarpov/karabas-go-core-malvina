@@ -3,6 +3,10 @@
 #include <png.h>
 #include "malvina.h"
 
+extern int (*pal_cycles)(void);          /* main.c: Musashi's clocks run in this line; 0 in the benches */
+int (*pal_cycles)(void);
+#define m68k_cycles_run_() ((double)(pal_cycles ? pal_cycles() : 0))
+
 /* ---------------------------------------------------------------- timing */
 
 void video_timing(int mode, int *h, int *v, int *lines_total, double *line_us)
@@ -14,8 +18,49 @@ void video_timing(int mode, int *h, int *v, int *lines_total, double *line_us)
 	}
 }
 
+/* ---------------------------------------------------------------- the palette in the middle of a frame
+ * mv_comp builds line y while the beam is on line y - 1: it reads the palette for pixel x when the beam is at
+ * PAL_X0 + x / 2.5 pixels of that line (measured on the RTL, run_disp.sh 0 1 pal: one window; more windows
+ * on the line start up to ~80 px earlier). So a write shows from line + 1 (from x on) or line + 2. */
+#define PAL_X0 281
+
+void pal_write(int i, uint32_t v)
+{
+	int H, V, lt; double lu;
+	video_timing(M->mode_live, &H, &V, &lt, &lu);
+	double pos = M->line_cyc > 0 ? m68k_cycles_run_() / M->line_cyc : M->line_pos;
+	int line = M->line + (int)pos;
+	int x = (int)(((pos - (int)pos) * (M->mode_live ? 800 : 1056) - PAL_X0) * 2.5), row = line + 1;
+	if (x < 0) x = 0;
+	if (x >= H) { x = 0; row++; }
+	M->palette[i] = v;
+	if (M->pal[0].n == PAL_EVENTS) { if (!M->pal[0].lost++ && !M->quiet) fprintf(stderr, "malvina: too many palette writes in a frame for the picture\n"); return; }
+	M->pal[0].ev[M->pal[0].n].row = (int16_t)row;
+	M->pal[0].ev[M->pal[0].n].x = (int16_t)x;
+	M->pal[0].ev[M->pal[0].n].i = (uint8_t)i;
+	M->pal[0].ev[M->pal[0].n++].v = v;
+}
+
+static void pal_latch(void)              /* the frame ends: [0] -> [1]; writes for the first lines of the next one stay */
+{
+	int H, V, lt, n = 0; double lu;
+	video_timing(M->mode_live, &H, &V, &lt, &lu);
+	memcpy(M->pal[1].base, M->pal[0].base, sizeof M->pal[0].base);
+	M->pal[1].n = M->pal[0].n;
+	memcpy(M->pal[1].ev, M->pal[0].ev, (size_t)M->pal[0].n * sizeof M->pal[0].ev[0]);
+	for (int k = 0; k < M->pal[0].n; k++) {
+		if (M->pal[0].ev[k].row < lt) M->pal[0].base[M->pal[0].ev[k].i] = M->pal[0].ev[k].v;
+		else { M->pal[0].ev[n] = M->pal[0].ev[k]; M->pal[0].ev[n++].row -= (int16_t)lt; }
+	}
+	M->pal[0].n = n;
+	M->pal[0].lost = 0;
+}
+
+static uint32_t pal_now[256];            /* video_render: the palette at the pixel being drawn */
+
 void video_latch(void)
 {
+	pal_latch();
 	memcpy(M->win_live, M->win, sizeof M->win);
 	memcpy(M->spr_live, M->spr, sizeof M->spr);
 	M->backcol_live = M->backcol;
@@ -63,7 +108,7 @@ static void win_pixel(const win_t *w, int x, int y, int *r, int *g, int *b, int 
 	uint32_t row = w->base + (uint32_t)y * w->stride;
 	int ga = w->ctrl >> 8;
 	if (fmt == 1) {         /* CLUT8 */
-		uint32_t p = M->palette[M->vram[(row + (uint32_t)x) & (VRAM_SIZE - 1)]];
+		uint32_t p = pal_now[M->vram[(row + (uint32_t)x) & (VRAM_SIZE - 1)]];
 		*r = (p >> 16) & 255; *g = (p >> 8) & 255; *b = p & 255; *a = ga;
 	} else if (fmt == 2) {  /* ARGB4444 */
 		uint16_t p = vr16(row + 2u * (uint32_t)x);
@@ -115,8 +160,19 @@ void video_render(uint8_t *rgb, int *pw, int *ph)
 	video_timing(M->mode_live, &H, &V, &lt, &lu);
 	*pw = H; *ph = V;
 	const win_t *W = M->win_live;
+	/* at the first blank line: the frame just drawn; after video_latch: that same frame's palette if it was
+	 * written in its lines, else the registers as they are (a still palette, and the RTL benches) */
+	const int pf = M->line == V ? 0 : 1, pn = M->pal[pf].n;
+	int pk = 0, raster = pf == 0;
+	for (int k = 0; k < pn; k++) if (M->pal[pf].ev[k].row < V) raster = 1;
+	memcpy(pal_now, raster ? M->pal[pf].base : M->palette, sizeof pal_now);
+	if (!raster) pk = pn;
 	for (int y = 0; y < V; y++) {
 		for (int x = 0; x < H; x++) {
+			while (pk < pn && (M->pal[pf].ev[pk].row < y || (M->pal[pf].ev[pk].row == y && M->pal[pf].ev[pk].x <= x))) {
+				pal_now[M->pal[pf].ev[pk].i] = M->pal[pf].ev[pk].v;
+				pk++;
+			}
 			/* top-down: shadows of the windows above the first covering layer L1 (max), L1;
 			 * a translucent L1 shows the next covering layer L2 as opaque (one translucent layer) */
 			int sh1 = -1, l1 = -1;
