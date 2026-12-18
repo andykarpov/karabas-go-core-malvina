@@ -10,8 +10,8 @@
  *      cards checked: honest (d7);
  *   4) the bot's rematch: «Принять реванш» (d8); it lies (a card it never drew) and gives up: «Нечестная партия», not
  *      counted (d9); its next rematch: it plays the open trump: the game broken (d10);
- *   5) F10 «Рекорды…» (d11); 6) переводной against the computer: a defence that may pass on (d12: «перевести»), the
- *      card dragged there passes it on; Ctrl+W: games.cfg (the token as <token>).
+ *   5) F10 «Рекорды…» (d11), «Сбросить…» (d13: asked), reset; 6) переводной against the computer: a defence that may pass on (d12: «перевести»), a card
+ *      that may also cover dragged there passes it on; 7) the strong computer to the end: its longest move; Ctrl+W: games.cfg (the token as <token>).
  * Frames: durcheck.py against ref/ (cropped by DURSHOT x y w h). */
 #include <stdarg.h>
 #include <stdio.h>
@@ -35,6 +35,7 @@ int __mv_alive(mv_tid_t id);
 extern int32_t __mv_wm_pointer[2];
 extern int __mv_wm_no_cursor;
 int __mv_wm_titled(const char *t);
+int __mv_wm_menu_open(void);
 int __mv_wm_title_rect(const char *t, int32_t r[4]);
 static int bad;
 static mv_tid_t app;
@@ -409,9 +410,23 @@ int32_t k_init_task(void *arg)
 	int rx = wx, ry = wy, rw = ww, rh = wh;
 	check("«Рекорды…»: its dialog, 420 x 261", win_of("Рекорды", 420, 261), 1);
 	shot("d11", wx, wy, ww, wh);
+	point(wx + 1 + 80, wy + 25 + 261 - 40 + 12, 1); point(wx + 1 + 80, wy + 25 + 261 - 40 + 12, 0);   /* «Сбросить…» */
+	check("  «Сбросить…»: asked, 400 x 120", win_of("Сбросить рекорды", 400, 120), 1);
+	shot("d13", wx, wy, ww, wh);
+	point(wx + 1 + 290 + 48, wy + 25 + 80 + 12, 1); point(wx + 1 + 290 + 48, wy + 25 + 80 + 12, 0);    /* «Сбросить» */
+	for (int k2 = 0; k2 < 100 && __mv_wm_titled("Сбросить рекорды"); k2++) quiet(20);
+	check("  reset: «Рекорды» again", win_of("Рекорды", 420, 261), 1);
 	keys("40 40u");                                     /* Enter: Закрыть */
 	for (int k2 = 0; k2 < 100 && __mv_wm_titled("Рекорды"); k2++) quiet(20);
 	check("  Enter: closed", __mv_wm_titled("Рекорды"), 0);
+	settled();
+	{
+		long s[6] = { 1, 1, 1, 1, 1, 1 };
+		dump_get();
+		const char *p = strstr(dmp, "score=");
+		if (p) sscanf(p + 6, "%ld,%ld,%ld,%ld,%ld,%ld", &s[0], &s[1], &s[2], &s[3], &s[4], &s[5]);
+		check("  every score 0, the bot's too", s[0] + s[1] + s[2] + s[3] + s[4] + s[5] + num2("vs", 0) + num2("vs", 1), 0);
+	}
 	wx = rx; wy = ry; ww = rw; wh = rh;
 
 	if (bad) goto end;                                  /* (a mutant: no waiting on what cannot come) */
@@ -420,19 +435,22 @@ int32_t k_init_task(void *arg)
 	keys("59 59u");
 	check("F2: «Новая игра»", win_of("Новая игра", 400, 304), 1);
 	point(wx + 1 + 30, wy + 25 + 40 + 9, 1); point(wx + 1 + 30, wy + 25 + 40 + 9, 0);
+	point(wx + 1 + 220 + 75, wy + 25 + 38 + 12, 1); point(wx + 1 + 220 + 75, wy + 25 + 38 + 12, 0);   /* the level: Сильный */
+	for (int k2 = 0; k2 < 100 && !__mv_wm_menu_open(); k2++) quiet(20);
+	keys("81 81u 81 81u 81 81u 40 40u");               /* (the popup: none lit, then Лёгкий, Обычный, Сильный) */
 	point(wx + 1 + 400 - 110 + 48, wy + 25 + 304 - 40 + 12, 1); point(wx + 1 + 400 - 110 + 48, wy + 25 + 304 - 40 + 12, 0);
 	for (int k2 = 0; k2 < 100 && __mv_wm_titled("Новая игра"); k2++) quiet(20);
 	main_win();
 	settled();
-	check("  against the computer, perevodnoy 36", num("phase") * 1000 + num("opp") * 100 + num("rules") + num("net") * 10, 1001);
+	check("  against the computer, strong, perevodnoy 36", num("phase") * 1000 + num("opp") * 100 + num("level") * 10 + num("rules") + num("net") * 100, 1021);
 	int tr = -1;
 	for (k = 0; k < 400; k++) {
 		wait_mine(0);
 		if (num("phase") != 1) { click(CW / 2 - 160 + 20 + 65, 180 + 40 + 130 - 42 + 12); continue; }   /* «Ещё раз» */
-		if ((tr = (int)num("tr")) >= 0 && num("btn") == 5) break;
+		if ((tr = (int)num("tc")) >= 0 && num("btn") == 5) break;   /* a card that covers and passes on: the drop decides */
 		step(0, 0);
 	}
-	check("  a defence that may pass on", tr >= 0, 1);
+	check("  a defence with a card that may cover and pass on", tr >= 0, 1);
 	if (tr >= 0) {
 		point(wx + ww / 2, wy + wh + 20, 0);
 		shot("d12", wx, wy, ww, wh);
@@ -448,12 +466,19 @@ int32_t k_init_task(void *arg)
 		settled();
 		check("  dropped on «перевести»: passed on, the computer defends", (num("nt") - nt) * 100 + num("att") * 10 + (num("tr") < 0), 101);
 	}
+	/* 7) the strong computer to the end: its longest move (the search at the end of the deck) */
+	for (k = 0; k < 400; k++) if (!step(0, 0)) break;
+	check("  the strong game ended", num("phase"), 2);
+	say("cost: the strong computer's longest move (the end's search included) %ld ms\n", num("ai_ms"));
+	check("  no move of its longer than 1.5 s (nor hung: the search's stack)", num("ai_ms") <= 1500, 1);
 	keys("224 26 26u 224u");                            /* Ctrl+W */
 	for (int k2 = 0; k2 < 300 && __mv_alive(app); k2++) quiet(10);
 	check("Ctrl+W: the program ended", __mv_alive(app), 0);
 	cfg_lines();
+	check("  reset (then переводной games counted): no durak.vs; durak.done kept",
+	      !strstr(cfgtext, "durak.vs.") && strstr(cfgtext, "durak.done = ") && !strstr(cfgtext, "durak.done = \n"), 1);
 	check("  the other game's line kept, durak.* and net.* written",
-	      strstr(cfgtext, "mines.level = 1") && strstr(cfgtext, "durak.level = 1") && strstr(cfgtext, "net.token = "), 1);
+	      strstr(cfgtext, "mines.level = 1") && strstr(cfgtext, "durak.level = 2") && strstr(cfgtext, "net.token = "), 1);
 	say("moves made: %d\n", moves_made);
 end:
 	say("O21DURAK END %d WRONG\n", bad);

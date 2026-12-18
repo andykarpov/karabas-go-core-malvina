@@ -10,8 +10,13 @@ uint32_t du_rand(uint32_t *rng)
 	x ^= x << 13; x ^= x >> 17; x ^= x << 5;
 	return *rng = x;
 }
-int du_rank(const struct du_game *g, int c) { return c % g->per; }
-int du_suit(const struct du_game *g, int c) { return c / g->per; }
+/* c % per, c / per by tables: the 68000's 32-bit division is slow, the search asks them thousands of times */
+static const uint8_t RK[2][DU_MAX] = { { 0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1, 2, 3, 4, 5, 6 },
+                                       { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 } };
+static const uint8_t ST[2][DU_MAX] = { { 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5 },
+                                       { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3 } };
+int du_rank(const struct du_game *g, int c) { return c < 0 ? -1 : RK[g->per == 13][c]; }
+int du_suit(const struct du_game *g, int c) { return c < 0 ? -1 : ST[g->per == 13][c]; }
 static int is_trump(const struct du_game *g, int c) { return g->tsuit >= 0 && du_suit(g, c) == g->tsuit; }
 static int value(const struct du_game *g, int c) { return du_rank(g, c) + (is_trump(g, c) ? g->per : 0); }
 int du_beats(const struct du_game *g, int a, int b)
@@ -461,30 +466,40 @@ static int ai_moves(const struct du_game *g, int side, struct du_mv *m, int max)
 	}
 	return n;
 }
-static void mv_text(struct du_mv m, char *t, int size)
+static void mv_text(struct du_mv m, char *t, int size)   /* (by hand: snprintf was much of the search's time) */
 {
-	if (m.op == 'd') snprintf(t, (size_t)size, "done");
-	else if (m.op == 'k') snprintf(t, (size_t)size, "take");
-	else if (m.op == 'A') { if (m.c < 0) snprintf(t, (size_t)size, "add"); else snprintf(t, (size_t)size, "add %d", m.c); }
-	else snprintf(t, (size_t)size, "%c %d", m.op, m.c);
+	const char *w = m.op == 'd' ? "done" : m.op == 'k' ? "take" : m.op == 'A' ? "add" : 0;
+	int p = 0;
+	(void)size;
+	if (w) while (*w) t[p++] = *w++;
+	else t[p++] = m.op;
+	if (m.c >= 0) {
+		t[p++] = ' ';
+		if (m.c >= 10) t[p++] = (char)('0' + m.c / 10);
+		t[p++] = (char)('0' + m.c % 10);
+	}
+	t[p] = 0;
 }
+#define DEPTH 40
+static struct du_game sg[DEPTH + 1];    /* a position and its moves per depth: not on the stack (an app's is 8-16 KB, */
+static struct du_mv sm[DEPTH + 1][DU_MAX + 3];   /* 40 levels of them overran it: the machine hung) */
 static int search(const struct du_game *g, int me, int depth, int alpha, int beta)
 {
 	if (g->state == DU_END) return g->winner < 0 ? 0 : g->winner == me ? 1000 - depth : depth - 1000;
-	if (--nodes < 0 || depth > 40) return (g->n[1 - me] - g->n[me]) * 10;
+	if (--nodes < 0 || depth > DEPTH) return (g->n[1 - me] - g->n[me]) * 10;
 	int side = du_turn(g);
 	if (side < 0) return 0;
-	struct du_game c;
-	struct du_mv m[DU_MAX + 3];
+	struct du_game *c = &sg[depth];
+	struct du_mv *m = sm[depth];
 	char t[16];
 	int n = ai_moves(g, side, m, DU_MAX + 3);
 	if (!n) return 0;
 	int best = side == me ? -10000 : 10000;
 	for (int i = 0; i < n; i++) {
-		c = *g;
+		*c = *g;
 		mv_text(m[i], t, sizeof t);
-		if (du_move(&c, side, t) != DU_OK) continue;
-		int v = search(&c, me, depth + 1, alpha, beta);
+		if (du_move(c, side, t) != DU_OK) continue;
+		int v = search(c, me, depth + 1, alpha, beta);
 		if (side == me) { if (v > best) best = v; if (best > alpha) alpha = best; }
 		else { if (v < best) best = v; if (best < beta) beta = best; }
 		if (alpha >= beta) break;
@@ -501,7 +516,7 @@ static int endgame(const struct du_game *g, int side, char *out, int size)
 	struct du_mv m[DU_MAX + 3];
 	char t[16];
 	int n = ai_moves(&f, side, m, DU_MAX + 3), bi = -1, best = -100000;
-	nodes = 6000;                       /* the budget: measured in the emulator (o21durak's cost line) */
+	nodes = 2000;                       /* the budget: at most ~1 s a move in the emulator (o21durak's cost line); 6000 plays no better */
 	for (int i = 0; i < n; i++) {
 		c = f;
 		mv_text(m[i], t, sizeof t);

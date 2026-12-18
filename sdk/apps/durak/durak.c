@@ -87,7 +87,7 @@ static char code[8];
 static struct mn_status NS;
 
 /* the score: per opponent (its id), against the computer per level; games counted once (their codes) */
-#define NSCORE 24
+#define NSCORE 12                       /* (12 lines of up to 79 bytes: games.cfg is shared, GC_SIZE) */
 struct vs { char id[9]; int w, l; char name[MG_NICK + 1]; };   /* name: the opponent's last */
 static struct vs score[NSCORE];
 static int nscore, ai_w[3], ai_l[3];
@@ -202,6 +202,7 @@ static int playable(int c);
 static int my_turn(void);
 static int transfer_card(void);
 static int transfer_place(void);
+static int cover_transfer(void);
 static int dump_owed;
 static void dump(void)
 {
@@ -221,7 +222,7 @@ static void dump(void)
 	n += snprintf(b + n, sizeof b - (size_t)n, " btn=%d net=%d moves=%ld,%ld writing=%d dropped=%d,%d st=%d", my_turn() ? du_owes(&G, me) : -1,
 	              net, (long)NS.moves, (long)mn_moves(), NS.writing, NS.dropped, dropped_seen, NS.state);
 	int *vs = net && NS.opp_id[0] ? score_of(NS.opp_id, 0) : 0;
-	n += snprintf(b + n, sizeof b - (size_t)n, "\nnext=%d tr=%d vs=%d,%d\nscore=%d,%d,%d,%d,%d,%d\n", net && NS.next[0], transfer_card(),
+	n += snprintf(b + n, sizeof b - (size_t)n, "\nnext=%d tr=%d tc=%d vs=%d,%d\nscore=%d,%d,%d,%d,%d,%d\n", net && NS.next[0], transfer_card(), cover_transfer(),
 	              vs ? vs[0] : 0, vs ? vs[1] : 0, ai_w[0], ai_l[0], ai_w[1], ai_l[1], ai_w[2], ai_l[2]);
 	int32_t fd = mv_open(dump_file, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
 	dump_owed = fd < 0;                 /* the test reading it just now: written again on the next turn of the loop */
@@ -385,6 +386,14 @@ static int transfer_card(void)           /* my defence: the first card of mine t
 	return -1;
 }
 static int transfer_place(void) { return transfer_card() >= 0; }   /* «перевести» shown */
+static int cover_transfer(void)          /* the test's: a card of mine that both covers and passes on (the drop decides), -1 */
+{
+	if (!transfer_place()) return -1;
+	uint8_t h[DU_MAX];
+	int k = du_cards(&G, me, h);
+	for (int i = 0; i < k; i++) if (transfer_ok(h[i]) && du_cover_of(&G, h[i]) >= 0) return h[i];
+	return -1;
+}
 static int playable(int c) { return my_turn() && (du_can(&G, me, c) || (G.phase == DU_P_ADD && addsel[c])); }
 
 static void who_bar(mv_surface_t *s)
@@ -515,9 +524,9 @@ static void redraw(void)
 		uint8_t oc[DU_MAX];
 		int kn = show ? du_cards(&G, o, oc) : 0;
 		for (int i = 0; i < n; i++) card_at(s, 230 + i * st, oy, i < kn ? oc[i] : 0, i < kn);
-		const char *act = phase != PH_PLAY || G.state != DU_PLAY ? "" : du_turn(&G) != o ? "" :
+		const char *act = phase != PH_PLAY || G.state != DU_PLAY || G.bad ? "" : du_turn(&G) != o ? "" :
 		                  G.phase == DU_P_DEFEND ? T(150, " · defends") : T(151, " · moves");
-		if (G.state == DU_PLAY && G.phase == DU_P_ADD && G.def == o) act = T(152, " · takes");
+		if (G.state == DU_PLAY && G.phase == DU_P_ADD && G.def == o && !G.bad) act = T(152, " · takes");
 		char cn[40];
 		snprintf(cn, sizeof cn, P(203, n, "%d card", "%d cards"), n);
 		snprintf(t, sizeof t, "%s · %s%s", name_opp(), cn, act);
@@ -932,10 +941,10 @@ static void about(void)
 static int reset_ask(void)
 {
 	mv_ui_t *du;
-	mv_win_t *d = gu_dlg_open(T(219, "Reset the records"), 340, 120, &du);
+	mv_win_t *d = gu_dlg_open(T(219, "Reset the records"), 400, 120, &du);
 	if (!d) return 0;
-	int32_t cancel = gu_add(du, MV_UI_BUTTON, MV_UI_DEFAULT | MV_UI_CANCEL, 340 - 214, 120 - 40, 96, 0, T(189, "Cancel"), 0, 0);
-	int32_t ok = gu_add(du, MV_UI_BUTTON, 0, 340 - 110, 120 - 40, 96, 0, T(221, "Reset"), 0, 0);
+	int32_t cancel = gu_add(du, MV_UI_BUTTON, MV_UI_DEFAULT | MV_UI_CANCEL, 400 - 214, 120 - 40, 96, 0, T(189, "Cancel"), 0, 0);
+	int32_t ok = gu_add(du, MV_UI_BUTTON, 0, 400 - 110, 120 - 40, 96, 0, T(221, "Reset"), 0, 0);
 	mv_ui_draw(du);
 	mv_surface_t *s = mv_win_surface(d);
 	if (s) { mv_text(s, r13, 20, 34, T(220, "Clear the score with the computer and the opponents?"), -1, (mv_color_t)C_TXT); mv_win_update(d, 0); }

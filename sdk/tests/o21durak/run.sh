@@ -65,8 +65,8 @@ if [ -n "$EMU" ]; then
 		rm -rf -- "${O4:?}/durak_fail"; mkdir -p "$O4/durak_fail"; cp "$T"/*.png "$T/srv.log" "$O4/durak_fail/" 2>/dev/null || true; echo "o21durak: FAILED (frames: $O4/durak_fail)"; exit 1; }
 	echo "o21durak: $(grep -c ' ok$' "$O4/durak_out.txt") checks ok in the emulator ($((SECONDS - s)) s); $(tail -1 "$O4/durak_bot.txt")"
 	grep '^cost:' "$O4/durak_out.txt" | sed 's/^/o21durak: /'
-	for k in $(seq 12); do cp "$T/d${k}_000.png" "$O4/durak_d$k.png"; done
-	echo "o21durak: frames to look at: $O4/durak_d1.png .. d12.png"
+	for k in $(seq 13); do cp "$T/d${k}_000.png" "$O4/durak_d$k.png"; done
+	echo "o21durak: frames to look at: $O4/durak_d1.png .. d13.png"
 	sed 's/^durcheck/o21durak/' "$O4/durak_check.txt"
 fi
 [ -n "$O21DURAK_NO_MUTANTS" ] && exit 0
@@ -119,5 +119,7 @@ if [ -n "$EMU" ]; then
 	umutant "a liar's game counted"                    's/if (G.check\[1 - me\] == DU_V_LIE) return;  /(void)0;  /'
 	umutant "a given up game counted before the check" 's/if (G.state == DU_END \&\& was != DU_END) ended(); /if (G.state == DU_END \&\& was != DU_END) { ended(); count_end(); }/'
 	umutant "the place «перевести» never shown"       's/for (int i = 0; i < k; i++) if (transfer_ok(h\[i\])) return h\[i\];/(void)h;/'
+	umutant "a drop on «перевести» taken as a click"   's/card_played(c, was \&\& beside);/card_played(c, 0 \&\& beside);/'
+	umutant "«Сбросить» keeps the score with opponents" 's/^\t\tnscore = 0;/\t\t(void)0;/'
 fi
 echo "o21durak: $n mutants caught"
