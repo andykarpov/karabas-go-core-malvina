@@ -27,6 +27,7 @@
 # О21.5: + /Programs/Games/Checkers.mvx «Шашки» + /System/Games/checkers.set.
 # О21.6: + /Programs/Games/Corners.mvx «Уголки» (the pieces: checkers.set).
 # О21.7: + /Programs/Games/Gomoku.mvx «Гомоку» + /System/Games/gomoku.set.
+# О21.8: + /Programs/Games/Nardy.mvx «Длинные нарды» + /System/Games/nardy.set.
 # Н1.3: /System/Certs/roots.ta (the roots of lib tls; tls.lib is in o6demo's pack).
 # Н1.6: /Programs/IRC.mvx «Чат IRC».
 # Н3.4: /Programs/Audius.mvx «Audius» (music by ZiFi32; not pinned).
@@ -76,6 +77,8 @@ mcopy -i "$img" "$B/sdk/o4/checkers.set" ::System/Games/checkers.set
 mcopy -i "$img" "$B/sdk/o4/corners.mvx" ::Programs/Games/Corners.mvx         # О21.6 «Уголки»
 mcopy -i "$img" "$B/sdk/o4/gomoku.mvx" ::Programs/Games/Gomoku.mvx           # О21.7 «Гомоку»
 mcopy -i "$img" "$B/sdk/o4/gomoku.set" ::System/Games/gomoku.set
+mcopy -i "$img" "$B/sdk/o4/nardy.mvx" ::Programs/Games/Nardy.mvx             # О21.8 «Длинные нарды»
+mcopy -i "$img" "$B/sdk/o4/nardy.set" ::System/Games/nardy.set
 mcopy -i "$img" "$B/sdk/o4/fifteen.mvx" ::Programs/Games/Fifteen.mvx           # Б1.8 «Пятнашки»
 mcopy -i "$img" "$B/sdk/o4/notepad.mvx" ::Programs/Notepad.mvx     # Б1.2 «Блокнот»
 mmd -i "$img" ::Documents 2>/dev/null || true

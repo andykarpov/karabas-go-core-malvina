@@ -158,7 +158,7 @@ int main(int argc, char **argv)
 	take(&D);
 	CHECK(mg_step(&C) == MG_S_POLLED && C.r.nev == 1 && !strcmp(C.r.ev[0].x, D.r.ev[0].x), "C sees the trump");
 	take(&C);
-	CHECK(mg_write(&C, "roll", 0, 2, 6, 0, "", "") && mg_step(&C) == MG_S_SENT && !strncmp(C.r.ev[0].x, "roll ", 5), "dice");
+	CHECK(mg_write(&C, "roll", 0, 2, 6, 0, "", "") && mg_step(&C) == MG_S_SENT && !strncmp(C.r.ev[0].x, "roll 6 ", 7) && strlen(C.r.ev[0].x) == 10, "dice");
 	take(&C);
 	CHECK(mg_note(&C, "layout 1.2.3 salt 9") == MG_S_POLLED && !strcmp(C.r.note, "layout 1.2.3 salt 9"), "a note");
 	CHECK(mg_step(&D) == MG_S_POLLED && !D.r.note[0], "not the other's note");

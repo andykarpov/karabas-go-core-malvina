@@ -22,7 +22,7 @@ passes() {   # $1 = mc.mvx, $2 = the output
 	# /disk's free space is in the frames: always the same, whatever the programs and catalogs weigh (Б3, О18, О21.7: each
 	# put it over a rounding edge). The games' catalogs, not needed here, go; the rest is filled up to FREE
 	local c have
-	for c in ships durak chess checkers corners gomoku; do mdel -i "$T/disk.img" "::System/Locale/ru/$c.cat" 2> /dev/null || true; done
+	for c in ships durak chess checkers corners gomoku nardy; do mdel -i "$T/disk.img" "::System/Locale/ru/$c.cat" 2> /dev/null || true; done
 	have=$(mdir -i "$T/disk.img" ::System | grep 'bytes free' | tr -cd 0-9)
 	[ "$have" -gt "$FREE" ] || { echo "o9mc: the image is too full: $have bytes free, $FREE needed" >&2; return 1; }
 	head -c $((have - FREE)) /dev/zero > "$T/pad.bin"; mcopy -o -i "$T/disk.img" "$T/pad.bin" ::System/pad.bin

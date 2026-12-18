@@ -52,6 +52,8 @@ int mn_write(const char *move, const char *w, const char *e);
 /* cards of the server's deck to this side (pub: seen by both, the trump): "draw N a.b.c" in the log, "draw N" for the
  * opponent until the end; 0 if a write waits */
 int mn_draw(int cnt, int pub, const char *w, const char *e);
+/* cnt dice of f faces thrown by the server: "roll F a.b" in the log, seen by both; 0 if a write waits */
+int mn_roll(int cnt, int f, const char *w);
 /* NEW with a rematch: prev the ended game (the opponent's rematch joined if it made one first); a call as mn_call */
 int mn_new(const char *game, const char *rules, int deck, const char *prev);
 void mn_status(struct mn_status *st);

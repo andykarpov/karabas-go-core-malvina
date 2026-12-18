@@ -152,10 +152,13 @@ int main(int argc, char **argv)
 	if (write(p[1], "r", 1) != 1) return 2;
 	CHECK(wait_for(0, MG_PLAY), "B's rematch: into mine (the server links them)");
 	/* B ends it (resigns): seen and the log read again with no kick from here */
-	CHECK(mn_draw(6, 0, "1", "") && wait_for(1, -1), "my draw in the rematch");
+	CHECK(mn_draw(6, 0, "0", "") && wait_for(1, -1), "my draw in the rematch");
+	int a = 0, b = 0;
+	CHECK(mn_roll(2, 6, "1") && !mn_roll(2, 6, "1") && wait_for(2, -1) && sscanf(mn_move(1, &side), "roll 6 %d.%d", &a, &b) == 2 && side == 0 &&
+	      a >= 1 && a <= 6 && b >= 1 && b <= 6, "two dice of the server: %s", mn_move(1, 0));
 	if (write(p[1], "x", 1) != 1) return 2;
 	for (int k = 0; k < 400; k++) { mn_status(&st); if (st.opened) break; usleep(10000); }
-	CHECK(st.state == MG_END && st.res == '0' && st.opened == 1 && mn_moves() == 2, "B gave up: over, read again by itself (%d %c %d)", st.state, st.res ? st.res : '-', st.opened);
+	CHECK(st.state == MG_END && st.res == '0' && st.opened == 1 && mn_moves() == 3, "B gave up: over, read again by itself (%d %c %d)", st.state, st.res ? st.res : '-', st.opened);
 	char old2[8];
 	snprintf(old2, sizeof old2, "%s", st.code);
 	if (write(p[1], "r", 1) != 1) return 2;          /* B asks for a rematch of this one: its next seen here */

@@ -7,7 +7,7 @@ internal/games/testdata/mg1, checked by sync.sh when that repo is beside this on
                                 GET /ctl?drop=N: the next N game replies are lost (the request is done, the client
                                 gets no reply); /ctl?limit=N: the next N get "MG1 limit" (not done);
                                 /ctl?refuse=WHY: the next move or draw gets "MG1 err WHY" (not done);
-                                /ctl?clock=T sets the clock (0: real); /ctl?mkgame=GAME&r=RULES: a game made by
+                                /ctl?dice=3.5.6.6: the next dice; /ctl?clock=T sets the clock (0: real); /ctl?mkgame=GAME&r=RULES: a game made by
                                 another player, its code; /ctl?waiting=GAME: the
                                 codes of the waiting games of GAME, a line each; /ctl?go=V sets a
                                 flag, /ctl?flag=go reads it; /ctl?note=CODE&side=S: that seat's note; FAKESRV_SEED: the codes by it"""
@@ -67,6 +67,7 @@ class Service:
     def __init__(self, dir_=None, now=None):
         self.dir, self.now = dir_, now or (lambda: int(time.time()))
         self.games, self.players = {}, {}
+        self.dice = []                                # /ctl?dice=: the next dice
         seed = os.environ.get('FAKESRV_SEED')         # the tests' frames: the same codes every run
         self.rnd = random.Random(int(seed)) if seed else secrets.SystemRandom()
         if dir_:
@@ -294,7 +295,7 @@ class Service:
         text = priv = ''
         if op == 'move':
             text = q.get('m', '')
-            if len(text.encode()) > MAX_MOVE or not MOVE.match(text):
+            if len(text.encode()) > MAX_MOVE or not MOVE.match(text) or text.startswith(('roll ', 'draw ')):   # the server's own events
                 return self.fail('bad')
         else:
             cnt = atoi(q.get('cnt', ''))
@@ -335,7 +336,7 @@ class Service:
                 text, priv = priv, ''
         elif op == 'roll':
             cnt, f = atoi(q['cnt']), atoi(q['f'])
-            text = 'roll ' + '.'.join(str(1 + secrets.randbelow(f)) for _ in range(cnt))
+            text = 'roll %d ' % f + '.'.join(str(self.dice.pop(0) if self.dice else 1 + secrets.randbelow(f)) for _ in range(cnt))
         now = self.now()
         ev.append({'s': side, 't': now, 'x': text, 'p': priv})
         g['last'] = now
@@ -450,6 +451,8 @@ def serve(log, port):
                         limit[0] = int(q['limit'])
                     if 'refuse' in q:
                         refuse[0] = q['refuse']
+                    if 'dice' in q:          # dice=3.5.6.6: the next dice thrown
+                        s.dice = [int(x) for x in q['dice'].split('.') if x]
                     if 'clock' in q:
                         clock[0] = int(q['clock'])
                     body = 'ok\n'

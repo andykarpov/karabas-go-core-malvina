@@ -120,7 +120,14 @@
 < deck 23 36
 < last 1765000000
 < n 4
-< ev 3 0 1765000000 roll {R}
+< ev 3 0 1765000000 roll 6 {R}
+# a move that looks like the server's own event (forged dice, cards): refused
+> move?t={A}&c={C}&k=4&m=roll%206%206.6
+< MG1 err bad
+< time 1765000000
+> move?t={A}&c={C}&k=4&m=draw%201%205
+< MG1 err bad
+< time 1765000000
 > draw?t={A}&c={C}&k=4&cnt=30
 < MG1 ok
 < time 1765000000
@@ -210,6 +217,6 @@
 < ev 0 0 1765000000 draw 6 {H0}
 < ev 1 1 1765000000 draw 6 {H1}
 < ev 2 1 1765000000 draw 1 {H2}
-< ev 3 0 1765000000 roll {R}
+< ev 3 0 1765000000 roll 6 {R}
 < ev 4 0 1765000000 draw 23 {H3}
 < ev 5 1 1765000000 resign

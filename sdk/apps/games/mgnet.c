@@ -48,7 +48,7 @@ static struct mn_result R;
 /* the write */
 static int wr;                          /* 1 posted (wm / ww / we), 2 handed to the session */
 static char wm[MG_MOVE + 1], ww[2], we[2];
-static int wcnt, wpub;                  /* wcnt &gt; 0: a draw */
+static int wcnt, wpub, wface;           /* wcnt > 0: a draw; with wface a roll */
 static int opened;                      /* the ended game's log read again from 0 */
 
 /* the status: written by the task under a sequence number (odd while it writes) */
@@ -184,7 +184,7 @@ static int32_t task(void *arg)
 		if (get(&leave) && S.code[0]) { S.code[0] = 0; log_reset(); set(&wr, 0); status_put(); }
 		S.open = get(&open_);
 		if (get(&wr) == 1 && S.code[0] && !S.pend) {
-			if (wcnt ? mg_write(&S, "draw", 0, wcnt, 0, wpub, ww, we) : mg_write(&S, "move", wm, 0, 0, 0, ww, we)) { set(&wr, 2); next = 0; }
+			if (wface ? mg_write(&S, "roll", 0, wcnt, wface, 0, ww, we) : wcnt ? mg_write(&S, "draw", 0, wcnt, 0, wpub, ww, we) : mg_write(&S, "move", wm, 0, 0, 0, ww, we)) { set(&wr, 2); next = 0; }
 			else { snprintf(drop_why, sizeof drop_why, "local"); dropped++; set(&wr, 0); status_put(); }
 		}
 		if (get(&kick)) { set(&kick, 0); next = 0; }
@@ -283,7 +283,7 @@ const char *mn_token(void) { return S.token; }
 int mn_write(const char *move, const char *w, const char *e)
 {
 	if (get(&wr) || strlen(move) > MG_MOVE) return 0;
-	wcnt = 0;
+	wcnt = wface = 0;
 	snprintf(wm, sizeof wm, "%s", move);
 	snprintf(ww, sizeof ww, "%s", w ? w : "");
 	snprintf(we, sizeof we, "%s", e ? e : "");
@@ -294,10 +294,21 @@ int mn_draw(int cnt, int pub, const char *w, const char *e)
 {
 	if (get(&wr) || cnt < 1 || cnt > 36) return 0;
 	wcnt = cnt;
+	wface = 0;
 	wpub = pub != 0;
 	wm[0] = 0;
 	snprintf(ww, sizeof ww, "%s", w ? w : "");
 	snprintf(we, sizeof we, "%s", e ? e : "");
+	set(&wr, 1);
+	return 1;
+}
+int mn_roll(int cnt, int f, const char *w)
+{
+	if (get(&wr) || cnt < 1 || cnt > 36 || f < 2 || f > 100) return 0;
+	wcnt = cnt;
+	wface = f;
+	wm[0] = we[0] = 0;
+	snprintf(ww, sizeof ww, "%s", w ? w : "");
 	set(&wr, 1);
 	return 1;
 }
