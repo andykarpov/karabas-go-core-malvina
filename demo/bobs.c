@@ -3,6 +3,7 @@
  * is honest: balls put into the screen on show (an eighth of all), and balls the blitter has really finished in a frame. At the end the circle slows down. */
 #include "demo.h"
 #include "part3.h"
+#include "finale.h"
 
 #define PAGES 8
 #define BOBS 32
@@ -211,6 +212,7 @@ void part_bobs(void)
 out:
 	blt_wait();
 	spare();
+	greet_mem(page[0][0]);                   /* this figure's eight screens: the greetings' */
 #ifdef TEST
 	printf("bobs: a frame's work ends by line %d of 600\n", busy);
 #endif

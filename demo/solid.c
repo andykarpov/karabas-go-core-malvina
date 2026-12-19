@@ -5,6 +5,7 @@
 #include "demo.h"
 #include "part3.h"
 #include "solid.h"
+#include "finale.h"
 
 #define STRIDE 1600
 #define F 600                            /* the eye to the screen; the thing is as far: scale 1 at its middle */
@@ -113,7 +114,10 @@ static box_t used[3][2], *box;           /* what is drawn in each: the thing, it
 static volatile int front, ready;
 static int back;
 static uint32_t base, seen, start;       /* frames */
-static volatile int now_t;
+volatile int now_t;
+volatile uint32_t vbl_us;
+void (*volatile each_frame)(void);
+int torus_at;
 static int skipped;
 static volatile int pictures;
 
@@ -123,15 +127,17 @@ static void logo_show(int t);
 /* the blanking's interrupt, the only one of the demo: the palette and the window, whatever is being drawn */
 static void vbl(void)
 {
-	uint32_t f = SYS_FRAME;
+	uint32_t f = SYS_FRAME, us1 = SYS_US;
 	if (seen && f - seen != 1) skipped += (int)(f - seen - 1);
 	seen = f; now_t = (int)(f - start);
 	pal256(pal);
-	if (ready >= 0) { VID_WIN[1].base = buf[ready]; front = ready; ready = -1; pictures++; }
-	if (logo_t >= 0) logo_show(logo_t++);
+	if (ready >= 0) { VID_WIN[1].base = buf[ready] + (uint32_t)torus_at; front = ready; ready = -1; pictures++; }
+	if (each_frame) each_frame();
+	else if (logo_t >= 0) logo_show(logo_t++);
 	else VID_WIN[1].ctrl = WIN_EN | 2 << 1 | WIN_ALPHA(dark);
 	if (LINE_NOW < 600) skipped++;           /* too late for this one */
 	floor_pal(now_t + 1);
+	vbl_us += SYS_US - us1;
 }
 #ifdef TEST                              /* where the time goes */
 static unsigned long us[8], us0;
@@ -289,6 +295,7 @@ static int lit(int32_t d)                /* 1.14 -> a step of the skin */
 #define SMALL 56
 static pt_t tp[NU][NV], ts[NU][NV];
 static int16_t tz[NU][NV];
+static int no_shadow;
 static int16_t rim[NV][2], rimn[NV][2];  /* a section: out, up; its faces' normals */
 __attribute__((unused)) static void torus(int t)
 {
@@ -308,7 +315,7 @@ __attribute__((unused)) static void torus(int t)
 		for (int j = 0; j < NV; j++) {
 			int16_t o = rim[j][0], z = (int16_t)((MUL(u[2], o) >> 14) + wv[j][2]);
 			tz[i][j] = z;
-			project((int16_t)((MUL(u[0], o) >> 14) + wv[j][0]), (int16_t)((MUL(u[1], o) >> 14) + wv[j][1]), z, &tp[i][j], &ts[i][j]);
+			project((int16_t)((MUL(u[0], o) >> 14) + wv[j][0]), (int16_t)((MUL(u[1], o) >> 14) + wv[j][1]), z, &tp[i][j], no_shadow ? 0 : &ts[i][j]);
 		}
 	}
 	MARK(2);
@@ -319,7 +326,7 @@ __attribute__((unused)) static void torus(int t)
 			int j2 = j + 1 == NV ? 0 : j + 1;
 			const pt_t *p[4] = { &tp[i][j], &tp[i2][j], &tp[i2][j2], &tp[i][j2] };
 			/* the half the light sees throws the shadow; faces twice as long do for it */
-			if (!(j & 1) && MUL(ul[i], COS(j2 * 1024 / NV)) + MUL(wl, SIN(j2 * 1024 / NV)) > 0) {
+			if (!(j & 1) && !no_shadow && MUL(ul[i], COS(j2 * 1024 / NV)) + MUL(wl, SIN(j2 * 1024 / NV)) > 0) {
 				int j3 = j2 + 1 == NV ? 0 : j2 + 1;
 				const pt_t *s[4] = { &ts[i][j], &ts[i2][j], &ts[i2][j3], &ts[i][j3] };
 				cast(s);
@@ -351,7 +358,6 @@ __attribute__((unused)) static void torus(int t)
 #define WORD_UP -84
 #define POR_UP 93
 #define DEEP 13
-typedef struct { uint32_t at; int16_t x, y, w, h; } shot_t;
 static shot_t shots[3][LN];              /* the word, the shadow, the portrait */
 static uint32_t mem, mem_end;
 static int l_i, l_stage, l_k, l_n, l_w;  /* where the work is: the turn, the stage, .. */
@@ -544,12 +550,21 @@ int logo_step(void)                      /* a small piece of the work, at most ~
 	return 0;
 }
 static int logo_len;
-static void logo_win(int n, const shot_t *r, int dx, int dy, int a)
+void show_shot(int n, const shot_t *r, int dx, int dy, int a)
 {
 	volatile hw_win_t *w = &VID_WIN[n];
 	if (!a || !r->w) { w->ctrl = 0; return; }
 	w->x = (int16_t)(r->x + dx); w->y = (int16_t)(r->y + dy); w->w = (uint16_t)r->w; w->h = (uint16_t)r->h;
 	w->base = r->at; w->stride = (uint16_t)(r->w * 2); w->ctrl = WIN_EN | 2 << 1 | WIN_ALPHA(a);
+}
+const shot_t *portrait(int t)            /* the one that swings so at this moment */
+{
+	return &shots[2][((LN - 1) * (16384L + SIN(t * 4)) + 16384) >> 15];
+}
+void torus_small(int t)
+{
+	no_shadow = 1; away = 260; lift = 0; torus_at = (HY - 140) * STRIDE + 260 * 2;
+	begin(); torus(t); end();
 }
 static void logo_show(int t)             /* in the blanking */
 {
@@ -557,14 +572,14 @@ static void logo_show(int t)             /* in the blanking */
 	int w = (int)(((LN - 1) * (16384L + SIN(t * 4)) + 16384) >> 15), p = (int)(((LN - 1) * (16384L + SIN(t * 4 - 90)) + 16384) >> 15);
 	int dy = SIN(t * 7) >> 12, over;
 	shot_t f = shots[2][p], s = shots[1][w];
-	logo_win(1, &shots[0][w], in * in / 4, dy, a);
+	show_shot(1, &shots[0][w], in * in / 4, dy, a);
 	/* under an empty pixel of a window the compositor takes the next one as it is, black: no window may lie on another */
 	over = f.y + f.h + 4 - (shots[0][w].y + dy);
 	if (over > 0) f.h = (int16_t)(f.h - over);
 	over = shots[0][w].y + shots[0][w].h + dy - s.y;
 	if (over > 0) { s.y = (int16_t)(s.y + over); s.h = (int16_t)(s.h - over); s.at += (uint32_t)MUL(over, s.w * 2); }
-	logo_win(2, &f, 0, -(in * in / 12) + (SIN(t * 7 + 300) >> 12), a);
-	logo_win(3, &s, in * in / 4, 0, in ? 0 : t < 60 + 32 ? (t - 60) * a / 32 : a);
+	show_shot(2, &f, 0, -(in * in / 12) + (SIN(t * 7 + 300) >> 12), a);
+	show_shot(3, &s, in * in / 4, 0, in ? 0 : t < 60 + 32 ? (t - 60) * a / 32 : a);
 }
 
 __attribute__((unused)) static int act(void (*draw)(int), int len)
@@ -641,6 +656,7 @@ void part_solid(void)
 	win(1, 0, 0, 0, 0, 0, 0, 0); win(2, 0, 0, 0, 0, 0, 0, 0); win(3, 0, 0, 0, 0, 0, 0, 0);
 	logo_len = LOGO_T; logo_t = 0;
 	while (logo_t < LOGO_T) {
+		greet_step();
 		if (keys()) break;
 #ifdef TEST
 		if (logo_t == LOGO_T - 2) { shot(91); while (logo_t < LOGO_T) ; }
@@ -649,6 +665,10 @@ void part_solid(void)
 #ifndef TEST
 out:
 #endif
+#endif
+#if !defined TEST || PART == 9
+	logo_t = -1; dark = 0;
+	finale();
 #endif
 	mv_irq_disable(); mv_irq_set(MV_IRQ_VBL, 0);
 #ifdef TEST
