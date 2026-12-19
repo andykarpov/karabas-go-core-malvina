@@ -1,0 +1,190 @@
+# MG1: a game in play without moves for 7 days is lost by the side that did not move
+> hello?n=a
+< MG1 ok
+< time 1765000000
+< token {A}
+< nick a
+> hello?n=b
+< MG1 ok
+< time 1765000000
+< token {B}
+< nick b
+# the side to move loses: A moves, B's turn, B is silent
+> new?t={A}&g=chess
+< MG1 ok
+< time 1765000000
+< code {C}
+< game chess
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765000000
+< n 0
+> join?t={B}&c={C}
+< MG1 ok
+< time 1765000000
+< code {C}
+< game chess
+< rules -
+< state play
+< side 1
+< opp {IA} a
+< turn -
+< last 1765000000
+< n 0
+> move?t={A}&c={C}&k=0&m=e2e4&w=1
+< MG1 ok
+< time 1765000000
+< code {C}
+< game chess
+< rules -
+< state play
+< side 0
+< opp {IB} b
+< turn 1
+< last 1765000000
+< n 1
+< ev 0 0 1765000000 e2e4
+# a second before the 7 days: still in play
+@time 1765604799
+> poll?t={A}&c={C}&k=1
+< MG1 ok
+< time 1765604799
+< code {C}
+< game chess
+< rules -
+< state play
+< side 0
+< opp {IB} b
+< turn 1
+< last 1765000000
+< n 1
+@time 1765604800
+> poll?t={A}&c={C}&k=1
+< MG1 ok
+< time 1765604800
+< code {C}
+< game chess
+< rules -
+< state end
+< side 0
+< opp {IB} b
+< turn -
+< res 0
+< last 1765000000
+< n 2
+< ev 1 1 1765604800 timeout
+# a write after it: the state
+> move?t={B}&c={C}&k=2&m=e7e5&w=0
+< MG1 err state
+< time 1765604800
+< code {C}
+< game chess
+< rules -
+< state end
+< side 1
+< opp {IA} a
+< turn -
+< res 0
+< last 1765000000
+< n 2
+# either may move (the ships placed): the one that did not place loses; nobody: a draw
+> new?t={A}&g=ships
+< MG1 ok
+< time 1765604800
+< code {D}
+< game ships
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765604800
+< n 0
+> join?t={B}&c={D}
+< MG1 ok
+< time 1765604800
+< code {D}
+< game ships
+< rules -
+< state play
+< side 1
+< opp {IA} a
+< turn -
+< last 1765604800
+< n 0
+> move?t={B}&c={D}&k=0&m=hash 01
+< MG1 ok
+< time 1765604800
+< code {D}
+< game ships
+< rules -
+< state play
+< side 1
+< opp {IA} a
+< turn -
+< last 1765604800
+< n 1
+< ev 0 1 1765604800 hash 01
+@time 1765604801
+> new?t={A}&g=ships
+< MG1 ok
+< time 1765604801
+< code {E}
+< game ships
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765604801
+< n 0
+> join?t={B}&c={E}
+< MG1 ok
+< time 1765604801
+< code {E}
+< game ships
+< rules -
+< state play
+< side 1
+< opp {IA} a
+< turn -
+< last 1765604801
+< n 0
+# the list ends them too (no poll needed); then the cleanup keeps them 30 days
+@time 1766209601
+> list?t={A}
+< MG1 ok
+< time 1766209601
+< g {E} ships end:d 0 1765604801 0 {IB} b
+< g {D} ships end:1 0 1765604800 0 {IB} b
+< g {C} chess end:0 0 1765000000 0 {IB} b
+@cleanup
+> poll?t={A}&c={D}&k=0
+< MG1 ok
+< time 1766209601
+< code {D}
+< game ships
+< rules -
+< state end
+< side 0
+< opp {IB} b
+< turn -
+< res 1
+< last 1765604800
+< n 2
+< ev 0 1 1765604800 hash 01
+< ev 1 0 1766209600 timeout
+> poll?t={B}&c={E}&k=0
+< MG1 ok
+< time 1766209601
+< code {E}
+< game ships
+< rules -
+< state end
+< side 1
+< opp {IA} a
+< turn -
+< res d
+< last 1765604801
+< n 1
+< ev 0 0 1766209601 timeout

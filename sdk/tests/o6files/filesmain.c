@@ -578,6 +578,7 @@ int32_t k_init_task(void *arg)
 	wait_for(alert3, 0, 3000);
 	wait_for(in_ms_d3, 1, 3000);
 	check("  all three moved (renamed) over the old ones", count_of("/disk/ms") == 1 && in_ms_d3() && !strcmp(slurp("/disk/ms/d/c.txt"), "ccc\n"), 1);
+	quiet(1000);                            /* the files are there before Files has read the folder again and selected them */
 	keys("76 76u");                         /* Delete: the three moved are selected */
 	for (int k = 0; k < 300 && count_of("/disk/ms/d") != 0; k++) quiet(10);
 	check("  Delete: the three in the trash at once, not asked", count_of("/disk/ms/d") == 0 && there("/disk/.Trash/b.txt") && ALERT() == 0, 1);

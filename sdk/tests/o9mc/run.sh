@@ -12,15 +12,20 @@ SRC=$HERE/../../apps/mc
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
 export MTOOLS_SKIP_CHECK=1
+FREE=14573568   # bytes of /disk free when the test starts
 
 passes() {   # $1 = mc.mvx, $2 = the output
 	cp "$IMG" "$T/disk.img"; cp "$CARD" "$T/sd2a.img"
 	mcopy -o -i "$T/disk.img" "$1" ::System/Bin/mc.mvx
 	mcopy -o -i "$T/disk.img" "${EDMVX:-$O9/edit.mvx}" ::System/Bin/edit.mvx
 	mcopy -o -i "$T/disk.img" "$O9/../o5term/commander.mvx" ::Commander.mvx   # О9.7: the terminal running mc
-	# Б3: /disk's free space off the rounding edge (it was ~13,05 MB with less: frames m27-m29 "13" or "13,1" by the run);
-	# О18: 2 KB, not 64 (the catalog mcode.cat took ~18 KB: ~12,84 MB, the edge again; now ~12,90)
-	head -c 2048 /dev/zero > "$T/pad.bin"; mcopy -o -i "$T/disk.img" "$T/pad.bin" ::System/pad.bin
+	# /disk's free space is in the frames: always the same, whatever the programs and catalogs weigh (Б3, О18, О21.7: each
+	# put it over a rounding edge). The games' catalogs, not needed here, go; the rest is filled up to FREE
+	local c have
+	for c in ships durak chess checkers corners gomoku nardy tictac; do mdel -i "$T/disk.img" "::System/Locale/ru/$c.cat" 2> /dev/null || true; done
+	have=$(mdir -i "$T/disk.img" ::System | grep 'bytes free' | tr -cd 0-9)
+	[ "$have" -gt "$FREE" ] || { echo "o9mc: the image is too full: $have bytes free, $FREE needed" >&2; return 1; }
+	head -c $((have - FREE)) /dev/zero > "$T/pad.bin"; mcopy -o -i "$T/disk.img" "$T/pad.bin" ::System/pad.bin
 	rm -f -- "$T"/m*_000.png
 	(cd "$T" && timeout "${O9_TIMEOUT:-180}" "$EMU" --load "$O9/o9mc.mvx" --disk "$T/disk.img" --sd2 none --sd2-alt "$T/sd2a.img" --frames 10000 --quiet --debug-fifo 8 > "$2" 2>&1) || true
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|CRASH' "$2" && [ "$(grep -c '^O9MC END' "$2")" = 1 ] \

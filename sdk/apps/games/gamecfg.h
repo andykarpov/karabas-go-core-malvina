@@ -4,7 +4,7 @@
 #ifndef GAMECFG_H
 #define GAMECFG_H
 #define GC_FILE "/disk/System/Settings/games.cfg"
-#define GC_SIZE 4096
+#define GC_SIZE 8192                    /* the net games keep a dozen opponents each */
 /* old's lines without the prefix, then own (lines ending in '\n'), into out (size): its length; a new file (old empty)
  * starts with a remark; what does not fit is left out, whole lines */
 int gc_merge(char *out, int size, const char *old, const char *prefix, const char *own);

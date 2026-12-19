@@ -75,6 +75,9 @@ Documents/BASIC (programs with windows, opened from Files), the player (Document
 Malvina's Workshop (Programs, Games) is a puzzle game about chain reactions with a level designer;
 its sources: https://github.com/andykarpov/malvina-workshop (GPL 3.0).
 Network (Wi-Fi of the ESP32 / ZiFi32): Settings, Network.
+The games with an opponent (Chess, Checkers, Corners, Gomoku, Battleship, Durak, Nardy, Noughts and crosses): against
+the computer, two players at one machine, or over the network by an invitation code. A network game goes through
+karabas.uk over plain HTTP: the server keeps the name you type there and the moves, for days.
 
 Music in Documents/Sounds: "Crushing Enemies" and "Never Give Up" by Victor M. Leao (CC BY 4.0,
 https://opengameart.org/content/bitcrushing); F. Chopin, Mazurka Op. 7 No. 4, Musopen recording (CC0,

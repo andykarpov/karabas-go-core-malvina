@@ -1,0 +1,114 @@
+# MG1: the server restarts in the middle of a game; old games are dropped.
+> hello?n=a
+< MG1 ok
+< time 1765000000
+< token {A}
+< nick a
+> hello?n=b
+< MG1 ok
+< time 1765000000
+< token {B}
+< nick b
+> new?t={A}&g=chess
+< MG1 ok
+< time 1765000000
+< code {C}
+< game chess
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765000000
+< n 0
+> join?t={B}&c={C}
+< MG1 ok
+< time 1765000000
+< code {C}
+< game chess
+< rules -
+< state play
+< side 1
+< opp {IA} a
+< turn -
+< last 1765000000
+< n 0
+> move?t={A}&c={C}&k=0&m=e2e4&w=1
+< MG1 ok
+< time 1765000000
+< code {C}
+< game chess
+< rules -
+< state play
+< side 0
+< opp {IB} b
+< turn 1
+< last 1765000000
+< n 1
+< ev 0 0 1765000000 e2e4
+@restart
+> poll?t={B}&c={C}&k=0
+< MG1 ok
+< time 1765000000
+< code {C}
+< game chess
+< rules -
+< state play
+< side 1
+< opp {IA} a
+< turn 1
+< last 1765000000
+< n 1
+< ev 0 0 1765000000 e2e4
+> move?t={B}&c={C}&k=1&m=e7e5&w=0
+< MG1 ok
+< time 1765000000
+< code {C}
+< game chess
+< rules -
+< state play
+< side 1
+< opp {IA} a
+< turn 0
+< last 1765000000
+< n 2
+< ev 1 1 1765000000 e7e5
+# a game nobody joins: gone after 7 days; the other after 30 days without moves
+> new?t={A}&g=chess
+< MG1 ok
+< time 1765000000
+< code {D}
+< game chess
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765000000
+< n 0
+@time 1765700000
+@cleanup
+> poll?t={A}&c={D}&k=0
+< MG1 err nogame
+< time 1765700000
+> poll?t={A}&c={C}&k=2
+< MG1 ok
+< time 1765700000
+< code {C}
+< game chess
+< rules -
+< state end
+< side 0
+< opp {IB} b
+< turn -
+< res 1
+< last 1765000000
+< n 3
+< ev 2 0 1765604800 timeout
+@time 1767700000
+@cleanup
+> poll?t={A}&c={C}&k=0
+< MG1 err nogame
+< time 1767700000
+@restart
+> list?t={A}
+< MG1 ok
+< time 1767700000

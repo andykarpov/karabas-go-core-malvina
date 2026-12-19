@@ -21,6 +21,14 @@
 # Б1.7: /Programs/Screenshot.mvx «Снимок экрана» (PrtSc / Alt+PrtSc / Shift+PrtSc start it).
 # Б1.8: /Programs/Mines.mvx «Сапёр», /Programs/Solitaire.mvx «Косынка» + /System/Games/cards.deck, /Programs/Fifteen.mvx «Пятнашки».
 # Б1.9: the games in /Programs/Games (the sign's submenu «Игры»); the Dock + Блокнот, Монитор.
+# О21.2: + /Programs/Games/Ships.mvx «Морской бой» (with the computer, here, over the net through karabas.uk).
+# О21.3: + /Programs/Games/Durak.mvx «Дурак» (with the computer, over the net; the cards of Косынка's cards.deck).
+# О21.4: + /Programs/Games/Chess.mvx «Шахматы» (with the computer, here, over the net) + /System/Games/chess.set.
+# О21.5: + /Programs/Games/Checkers.mvx «Шашки» + /System/Games/checkers.set.
+# О21.6: + /Programs/Games/Corners.mvx «Уголки» (the pieces: checkers.set).
+# О21.7: + /Programs/Games/Gomoku.mvx «Гомоку» + /System/Games/gomoku.set.
+# О21.8: + /Programs/Games/Nardy.mvx «Длинные нарды» + /System/Games/nardy.set.
+# О21.9: + /Programs/Games/TicTac.mvx «Крестики-нолики» + /System/Games/tictac.set.
 # Н1.3: /System/Certs/roots.ta (the roots of lib tls; tls.lib is in o6demo's pack).
 # Н1.6: /Programs/IRC.mvx «Чат IRC».
 # Н3.4: /Programs/Audius.mvx «Audius» (music by ZiFi32; not pinned).
@@ -58,9 +66,22 @@ mcopy -i "$img" "$B/sdk/o4/charmap.mvx" ::Programs/CharMap.mvx     # Б1.6 «Т�
 mcopy -i "$img" "$B/sdk/o4/screenshot.mvx" ::Programs/Screenshot.mvx   # Б1.7 «Снимок экрана» (wm's PrtSc keys start it)
 mmd -i "$img" ::Programs/Games
 mcopy -i "$img" "$B/sdk/o4/mines.mvx" ::Programs/Games/Mines.mvx             # Б1.8 «Сапёр»
+mcopy -i "$img" "$B/sdk/o4/ships.mvx" ::Programs/Games/Ships.mvx             # О21.2 «Морской бой»
+mcopy -i "$img" "$B/sdk/o4/durak.mvx" ::Programs/Games/Durak.mvx             # О21.3 «Дурак»
 mcopy -i "$img" "$B/sdk/o4/cards.mvx" ::Programs/Games/Solitaire.mvx         # Б1.8 «Косынка»
 mmd -i "$img" ::System/Games 2>/dev/null || true
 mcopy -i "$img" "$B/sdk/o4/cards.deck" ::System/Games/cards.deck
+mcopy -i "$img" "$B/sdk/o4/chess.mvx" ::Programs/Games/Chess.mvx             # О21.4 «Шахматы»
+mcopy -i "$img" "$B/sdk/o4/chess.set" ::System/Games/chess.set
+mcopy -i "$img" "$B/sdk/o4/checkers.mvx" ::Programs/Games/Checkers.mvx       # О21.5 «Шашки»
+mcopy -i "$img" "$B/sdk/o4/checkers.set" ::System/Games/checkers.set
+mcopy -i "$img" "$B/sdk/o4/corners.mvx" ::Programs/Games/Corners.mvx         # О21.6 «Уголки»
+mcopy -i "$img" "$B/sdk/o4/gomoku.mvx" ::Programs/Games/Gomoku.mvx           # О21.7 «Гомоку»
+mcopy -i "$img" "$B/sdk/o4/gomoku.set" ::System/Games/gomoku.set
+mcopy -i "$img" "$B/sdk/o4/nardy.mvx" ::Programs/Games/Nardy.mvx             # О21.8 «Длинные нарды»
+mcopy -i "$img" "$B/sdk/o4/nardy.set" ::System/Games/nardy.set
+mcopy -i "$img" "$B/sdk/o4/tictac.mvx" ::Programs/Games/TicTac.mvx           # О21.9 «Крестики-нолики»
+mcopy -i "$img" "$B/sdk/o4/tictac.set" ::System/Games/tictac.set
 mcopy -i "$img" "$B/sdk/o4/fifteen.mvx" ::Programs/Games/Fifteen.mvx           # Б1.8 «Пятнашки»
 mcopy -i "$img" "$B/sdk/o4/notepad.mvx" ::Programs/Notepad.mvx     # Б1.2 «Блокнот»
 mmd -i "$img" ::Documents 2>/dev/null || true

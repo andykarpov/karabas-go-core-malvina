@@ -1,0 +1,317 @@
+# MG1: two players, a game by code, moves in turn, a lost reply repeated, the end, the list.
+# A gets a token
+> hello?v=1&n=Андрей
+< MG1 ok
+< time 1765000000
+< token {A}
+< nick Андрей
+# B gets a token; a known token keeps it, a new nick is taken
+> hello?n=Петя
+< MG1 ok
+< time 1765000000
+< token {B}
+< nick Петя
+> hello?t={B}&n=Пётр 1
+< MG1 ok
+< time 1765000000
+< token {B}
+< nick Пётр 1
+# A: a new game (the battleship, a rule), side 0, waits
+> new?t={A}&g=ships&r=again
+< MG1 ok
+< time 1765000000
+< code {C}
+< game ships
+< rules again
+< state wait
+< side 0
+< turn -
+< last 1765000000
+< n 0
+@time 1765000060
+> peek?t={B}&c={C}
+< MG1 ok
+< time 1765000060
+< code {C}
+< game ships
+< rules again
+< state wait
+< by Андрей
+> join?t={B}&c={C}
+< MG1 ok
+< time 1765000060
+< code {C}
+< game ships
+< rules again
+< state play
+< side 1
+< opp {IA} Андрей
+< turn -
+< last 1765000060
+< n 0
+# B places its ships (either may move: turn -)
+> move?t={B}&c={C}&k=0&m=hash 0a1b
+< MG1 ok
+< time 1765000060
+< code {C}
+< game ships
+< rules again
+< state play
+< side 1
+< opp {IA} Андрей
+< turn -
+< last 1765000060
+< n 1
+< ev 0 1 1765000060 hash 0a1b
+> move?t={A}&c={C}&k=0&m=hash ffff
+< MG1 err stale
+< time 1765000060
+< code {C}
+< game ships
+< rules again
+< state play
+< side 0
+< opp {IB} Пётр 1
+< turn -
+< last 1765000060
+< n 1
+< ev 0 1 1765000060 hash 0a1b
+> move?t={A}&c={C}&k=1&m=hash ffff&w=0
+< MG1 ok
+< time 1765000060
+< code {C}
+< game ships
+< rules again
+< state play
+< side 0
+< opp {IB} Пётр 1
+< turn 0
+< last 1765000060
+< n 2
+< ev 1 0 1765000060 hash ffff
+# the same request again (the reply was lost): ok, no second event
+> move?t={A}&c={C}&k=1&m=hash ffff&w=0
+< MG1 ok
+< time 1765000060
+< code {C}
+< game ships
+< rules again
+< state play
+< side 0
+< opp {IB} Пётр 1
+< turn 0
+< last 1765000060
+< n 2
+< ev 1 0 1765000060 hash ffff
+# A shoots; B may not move out of turn
+> move?t={A}&c={C}&k=2&m=shot 3 4&w=1
+< MG1 ok
+< time 1765000060
+< code {C}
+< game ships
+< rules again
+< state play
+< side 0
+< opp {IB} Пётр 1
+< turn 1
+< last 1765000060
+< n 3
+< ev 2 0 1765000060 shot 3 4
+> move?t={A}&c={C}&k=3&m=shot 3 5&w=1
+< MG1 err turn
+< time 1765000060
+< code {C}
+< game ships
+< rules again
+< state play
+< side 0
+< opp {IB} Пётр 1
+< turn 1
+< last 1765000060
+< n 3
+> move?t={B}&c={C}&k=3&m=miss&w=0
+< MG1 ok
+< time 1765000060
+< code {C}
+< game ships
+< rules again
+< state play
+< side 1
+< opp {IA} Андрей
+< turn 0
+< last 1765000060
+< n 4
+< ev 3 1 1765000060 miss
+# A polls from what it knows
+> poll?t={A}&c={C}&k=3
+< MG1 ok
+< time 1765000060
+< code {C}
+< game ships
+< rules again
+< state play
+< side 0
+< opp {IB} Пётр 1
+< turn 0
+< last 1765000060
+< n 4
+< ev 3 1 1765000060 miss
+> list?t={A}
+< MG1 ok
+< time 1765000060
+< g {C} ships play 1 1765000060 0 {IB} Пётр 1
+# B gives up: A wins
+@time 1765000120
+> move?t={B}&c={C}&k=4&m=resign&e=0
+< MG1 ok
+< time 1765000120
+< code {C}
+< game ships
+< rules again
+< state end
+< side 1
+< opp {IA} Андрей
+< turn -
+< res 0
+< last 1765000120
+< n 5
+< ev 4 1 1765000120 resign
+> move?t={A}&c={C}&k=5&m=shot 1 1
+< MG1 err state
+< time 1765000120
+< code {C}
+< game ships
+< rules again
+< state end
+< side 0
+< opp {IB} Пётр 1
+< turn -
+< res 0
+< last 1765000120
+< n 5
+> list?t={B}
+< MG1 ok
+< time 1765000120
+< g {C} ships end:0 0 1765000120 1 {IA} Андрей
+@time 1765000180
+# a rematch (rematch.txt): B asks, A asks too and joins B's game
+> new?t={B}&g=ships&r=again&prev={C}
+< MG1 ok
+< time 1765000180
+< code {R}
+< game ships
+< rules again
+< state wait
+< side 0
+< turn -
+< last 1765000180
+< n 0
+> new?t={A}&g=ships&r=again&prev={C}
+< MG1 ok
+< time 1765000180
+< code {R}
+< game ships
+< rules again
+< state play
+< side 1
+< opp {IB} Пётр 1
+< turn -
+< last 1765000180
+< n 0
+> poll?t={A}&c={C}&k=5
+< MG1 ok
+< time 1765000180
+< code {C}
+< game ships
+< rules again
+< state end
+< side 0
+< opp {IB} Пётр 1
+< turn -
+< res 0
+< last 1765000120
+< n 5
+# A leaves the old game; B's list still has it
+> bye?t={A}&c={C}
+< MG1 ok
+< time 1765000180
+> list?t={A}
+< MG1 ok
+< time 1765000180
+< g {R} ships play 1 1765000180 1 {IB} Пётр 1
+> list?t={B}
+< MG1 ok
+< time 1765000180
+< g {R} ships play 1 1765000180 0 {IA} Андрей
+< g {C} ships end:0 0 1765000120 1 {IA} Андрей
+# a third player cannot take a seat or look
+> hello?n=Оля
+< MG1 ok
+< time 1765000180
+< token {O}
+< nick Оля
+> join?t={O}&c={C}
+< MG1 err taken
+< time 1765000180
+> poll?t={O}&c={C}&k=0
+< MG1 err notyours
+< time 1765000180
+# at most 5 games waiting for an opponent per player
+> new?t={O}&g=chess
+< MG1 ok
+< time 1765000180
+< code {N1}
+< game chess
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765000180
+< n 0
+> new?t={O}&g=chess
+< MG1 ok
+< time 1765000180
+< code {N2}
+< game chess
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765000180
+< n 0
+> new?t={O}&g=chess
+< MG1 ok
+< time 1765000180
+< code {N3}
+< game chess
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765000180
+< n 0
+> new?t={O}&g=chess
+< MG1 ok
+< time 1765000180
+< code {N4}
+< game chess
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765000180
+< n 0
+> new?t={O}&g=chess
+< MG1 ok
+< time 1765000180
+< code {N5}
+< game chess
+< rules -
+< state wait
+< side 0
+< turn -
+< last 1765000180
+< n 0
+> new?t={O}&g=chess
+< MG1 err many
+< time 1765000180

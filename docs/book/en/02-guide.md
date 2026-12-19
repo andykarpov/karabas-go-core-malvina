@@ -128,6 +128,7 @@ work too.
 | Audius | music from the network (needs the ZiFi32 module) |
 | IRC | an IRC client |
 | Mines, Solitaire, Fifteen | games (`/disk/Programs/Games`) |
+| Battleship, Durak, Chess, Checkers, Corners, Gomoku, Nardy, Noughts and crosses | games with an opponent: the computer, or over the net through karabas.uk (an invitation code); all but Durak also for two at one computer. Checkers: Russian, international (10 × 10) or English rules. Corners: 9 or 12 pieces to the far corner; by move 40 the own corner must be left. Gomoku: five in a row on 15 × 15 — five or more, five exactly, or renju (the points forbidden to black are marked). Nardy (long backgammon): once round the board, nobody is hit; a mars is 2 points; over the net the server throws the dice. Noughts and crosses: plain 3 × 3, vanishing (the fourth mark takes the oldest away) or nine fields (the square of a move names the field of the answer) |
 
 ![System monitor](../img/en/monitor.png)
 
