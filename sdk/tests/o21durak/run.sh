@@ -66,6 +66,7 @@ if [ -n "$EMU" ]; then
 		rm -rf -- "${O4:?}/durak_fail"; mkdir -p "$O4/durak_fail"; cp "$T"/*.png "$T/srv.log" "$O4/durak_fail/" 2>/dev/null || true; echo "o21durak: FAILED (frames: $O4/durak_fail)"; exit 1; }
 	echo "o21durak: $(grep -c ' ok$' "$O4/durak_out.txt") checks ok in the emulator ($((SECONDS - s)) s); $(tail -1 "$O4/durak_bot.txt")"
 	grep '^cost:' "$O4/durak_out.txt" | sed 's/^/o21durak: /'
+	cp "$T/carry_000.png" "$O4/durak_carry.png"
 	for k in $(seq 15); do cp "$T/d${k}_000.png" "$O4/durak_d$k.png"; done
 	echo "o21durak: frames to look at: $O4/durak_d1.png .. d15.png"
 	sed 's/^durcheck/o21durak/' "$O4/durak_check.txt"
@@ -111,6 +112,7 @@ umutant() {   # $1 = what, $2 = sed script on durak.c: Durak.mvx rebuilt, the em
 }
 if [ -n "$EMU" ]; then
 	umutant "my move back in the log: still in flight"  's/if (side == me) inflight = 0;/(void)0;/'
+	umutant "a carried card draws the window anew"    's/else if (dragged \&\& scratch \&\& !dirty) drag_draw();/else if (0) (void)0;/'
 	umutant "the computer never moves"                's/if (!du_ai(\&G, 1, level, \&rng, t, sizeof t)) return;/return;/'
 	umutant "my owed draws not written"               's/if (o == DU_O_DRAW) { snprintf(t, sizeof t, "draw %d"/if (0) { snprintf(t, sizeof t, "draw %d"/'
 	umutant "the end's log not checked"               's/du_check(\&G, lp, sd, (int)n);/(void)lp;/'

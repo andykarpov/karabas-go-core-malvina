@@ -123,6 +123,9 @@ if [ -n "$EMU" ]; then
 	mutant "«Мои партии»: the codes the other way"   's/strcmp(p->code, q->code) <= 0/strcmp(p->code, q->code) >= 0/' ui
 	mutant "ui: the code's game not checked"         's/^\t\t\tif (strcmp(JR.r.game, gu_g->id) || !gu_g->rules_ok(JR.r.rules)) {/\t\t\tif (0) {/' ui
 	mutant "a ship of one cell turned"               's/if (sh_len\[k\] == 1) return; /(void)0; /'
+	mutant "the sight draws the window anew"         's/hover = h; kcur = -1; sea_part(SEA1);/hover = h; kcur = -1; dirty = 1;/'
+	mutant "the sight's sea not copied"              's/^\tmv_copy(s, r.x, r.y, back, &r);/\t(void)s;/'
+	mutant "a sea drawn over the curtain"            's/if (!s || phase == PH_NONE || phase == PH_CURTAIN) return;/if (!s) return;/'
 	mutant "the end: the opponent lit"               's/int lit_a = phase == PH_END ? 0 : turn_me, lit_b = phase == PH_END || phase == PH_PLACE ? 0 : !turn_me;/int lit_a = turn_me, lit_b = !turn_me;/'
 	mutant "«Случайно» ignored"                      's/if (a.id == e_rand) { hand = -1; sh_random(\&pf, G.rules, \&rng); }/if (a.id == e_rand) hand = -1;/'
 fi

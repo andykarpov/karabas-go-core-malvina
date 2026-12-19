@@ -76,6 +76,8 @@ static const char *dump_file;
 static uint8_t addsel[DU_MAX];          /* «вдогонку»: the cards picked */
 static int cur = -1;                    /* the keyboard's card in my hand */
 static int drag = -1, drag_x, drag_y, drag_ox, drag_oy, press_x, press_y, dragged;
+static mv_surface_t *back, *scratch;    /* the window as it is put together; a step of the carried card (0: no memory) */
+static int was_x, was_y, draws, drag_ms;        /* where the carried card was; whole redraws; the longest step of it */
 static int32_t mx = -1, my = -1;
 
 /* the net game */
@@ -208,10 +210,10 @@ static void dump(void)
 {
 	if (!dump_file) return;
 	static char b[1400];
-	int n = snprintf(b, sizeof b, "phase=%d opp=%d state=%d turn=%d phase2=%d att=%d nt=%d n=%d,%d stock=%d trump=%d taken=%d winner=%d how=%d check=%d,%d bad=%d code=%s applied=%ld inflight=%d level=%d rules=%d err=%d mismatch=%d me=%d ai_ms=%d counted=%d\nhand=",
+	int n = snprintf(b, sizeof b, "phase=%d opp=%d state=%d turn=%d phase2=%d att=%d nt=%d n=%d,%d stock=%d trump=%d taken=%d winner=%d how=%d check=%d,%d bad=%d code=%s applied=%ld inflight=%d level=%d rules=%d err=%d mismatch=%d me=%d ai_ms=%d counted=%d draws=%d drag_ms=%d\nhand=",
 	                 phase, opp, G.state, du_turn(&G), G.phase, G.att, G.nt, G.n[0], G.n[1], G.stock, G.trump, G.trump_taken,
 	                 G.winner, G.how, G.check[0], G.check[1], G.bad, code, (long)applied, inflight, level, game_rules,
-	                 net_err, mismatch, me, ai_ms, counted);
+	                 net_err, mismatch, me, ai_ms, counted, draws, drag_ms);
 	uint8_t h[DU_MAX];
 	int k = du_cards(&G, me, h);
 	for (int i = 0; i < k && n < (int)sizeof b - 8; i++) n += snprintf(b + n, sizeof b - (size_t)n, i ? ".%d" : "%d", h[i]);
@@ -510,18 +512,10 @@ static void end_line(char *t, int size)   /* over the felt at the end: how it en
 	else snprintf(t, (size_t)size, "%s", T(145, "You are out: no cards left, the deck is empty."));
 }
 
-static void redraw(void)
+/* The window is put together in back and copied at once. A card carried: back keeps the window without it, a step of the
+ * pointer copies the part under the card only, through scratch: nothing is seen half drawn */
+static void paint(mv_surface_t *s)
 {
-	mv_surface_t *s = mv_win_surface(w);
-	if (!s) return;
-	int o2 = my_turn() ? du_owes(&G, me) : DU_O_NONE;
-	const char *lb = o2 == DU_O_DEFEND ? T(160, "Take") : o2 == DU_O_THROW ? T(161, "Done") : o2 == DU_O_ADD ? T(162, "Take them") : 0;
-	/* before anything is painted: hiding one draws the others, those still to be hidden too */
-	if (u) {
-		mv_ui_show(u, e_act, lb != 0 && phase == PH_PLAY);
-		mv_ui_show(u, e_again, phase == PH_END);
-		mv_ui_show(u, e_other, phase == PH_END);
-	}
 	int o = 1 - me;
 	rect(s, 0, 0, CW, CH - STATUS, C_FELT);
 	if (net) who_bar(s);
@@ -588,7 +582,7 @@ static void redraw(void)
 			card_at(s, x, y, h[i], 1);
 			if (i == cur || addsel[h[i]]) { frame(s, x, y, KW, KH, C_ACC); frame(s, x + 1, y + 1, KW - 2, KH - 2, C_ACC); }
 		}
-		if (drag >= 0 && dragged) card_at(s, drag_x - drag_ox, drag_y - drag_oy, drag, 1);
+		if (drag >= 0 && dragged && !scratch) card_at(s, drag_x - drag_ox, drag_y - drag_oy, drag, 1);
 		char cn2[40];
 		snprintf(cn2, sizeof cn2, P(203, k, "%d card", "%d cards"), k);
 		snprintf(t, sizeof t, "%s · %s", name_me(), cn2);
@@ -606,6 +600,46 @@ static void redraw(void)
 	rect(s, 0, CH - STATUS, CW, STATUS, C_PAGE);
 	rect(s, 0, CH - STATUS, CW, 1, C_SEP);
 	stext(s, r12, 8, CH - STATUS + 16, t, C_STAT, 0xFFC42428u, CW - 16);
+}
+static void drag_draw(void)
+{
+	mv_surface_t *s = mv_win_surface(w);
+	if (!s || !scratch) return;
+	uint64_t t0 = mv_time_us();
+	int x = drag_x - drag_ox, y = drag_y - drag_oy;
+	int ax = x < was_x ? x : was_x, ay = y < was_y ? y : was_y;
+	int bx = (x > was_x ? x : was_x) + KW, by = (y > was_y ? y : was_y) + KH;
+	was_x = x; was_y = y;
+	if (ax < 0) ax = 0;
+	if (ay < 0) ay = 0;
+	if (bx > CW) bx = CW;
+	if (by > CH) by = CH;
+	if (ax >= bx || ay >= by) return;
+	mv_rect_t r = { (int16_t)ax, (int16_t)ay, (int16_t)(bx - ax), (int16_t)(by - ay) };
+	mv_copy(scratch, ax, ay, back, &r);
+	mv_clip(scratch, &r);
+	card_at(scratch, x, y, drag, 1);
+	mv_clip(scratch, 0);
+	mv_copy(s, ax, ay, scratch, &r);
+	mv_win_update(w, &r);
+	int ms = (int)((mv_time_us() - t0) / 1000);
+	if (ms > drag_ms) drag_ms = ms;
+}
+static void redraw(void)
+{
+	mv_surface_t *s = mv_win_surface(w);
+	if (!s) return;
+	draws++;
+	int o2 = my_turn() ? du_owes(&G, me) : DU_O_NONE;
+	const char *lb = o2 == DU_O_DEFEND ? T(160, "Take") : o2 == DU_O_THROW ? T(161, "Done") : o2 == DU_O_ADD ? T(162, "Take them") : 0;
+	/* before anything is painted: hiding one draws the others, those still to be hidden too */
+	if (u) {
+		mv_ui_show(u, e_act, lb != 0 && phase == PH_PLAY);
+		mv_ui_show(u, e_again, phase == PH_END);
+		mv_ui_show(u, e_other, phase == PH_END);
+	}
+	paint(back ? back : s);
+	if (back) mv_copy(s, 0, 0, back, &(mv_rect_t){ 0, 0, CW, CH });
 	if (u) {
 		if (lb) mv_ui_text(u, e_act, lb);
 		if (phase == PH_END) {
@@ -615,6 +649,11 @@ static void redraw(void)
 		mv_ui_draw(u);
 	}
 	mv_win_update(w, 0);
+	if (drag >= 0 && dragged && scratch) {  /* the buttons are in the window only: back takes them too */
+		mv_copy(back, 0, 0, s, &(mv_rect_t){ 0, 0, CW, CH });
+		was_x = drag_x - drag_ox; was_y = drag_y - drag_oy;
+		drag_draw();
+	}
 }
 
 /* ---------------------------------------------------------------- the game */
@@ -1115,6 +1154,7 @@ int main(int argc, char **argv)
 	b24 = mv_font_open(0, 24, MV_FONT_BOLD);
 	struct mv_win_new n = { sizeof n, T(0, "Durak"), MV_WIN_CENTER, MV_WIN_CENTER, CW, CH, MV_WIN_DECOR, MV_FMT_RGB565, 255, 0, 0 };
 	if (!(w = mv_win_open(&n))) return 1;
+	if ((back = mv_surface_new(CW, CH, MV_FMT_RGB565, 0))) scratch = mv_surface_new(CW, CH, MV_FMT_RGB565, 0);
 	menu_set();
 	ui_place();
 	gu_init(&GAME, u);
@@ -1188,9 +1228,11 @@ int main(int argc, char **argv)
 			case MV_EV_MOUSE_MOVE:
 				mx = e.x; my = e.y;
 				if (drag >= 0) {
-					if (!dragged && (e.x - press_x) * (e.x - press_x) + (e.y - press_y) * (e.y - press_y) > 36) dragged = 1;
+					int began = !dragged && (e.x - press_x) * (e.x - press_x) + (e.y - press_y) * (e.y - press_y) > 36;
 					drag_x = e.x; drag_y = e.y;
-					if (dragged) dirty = 1;
+					if (began) dragged = dirty = 1;
+					else if (dragged && scratch && !dirty) drag_draw();
+					else if (dragged) dirty = 1;
 				}
 				break;
 			case MV_EV_BUTTON_DOWN:
