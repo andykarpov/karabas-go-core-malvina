@@ -286,6 +286,8 @@ static void cfg_lines(void)
 	}
 }
 
+#include "../o21games/netwait.h"
+
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
@@ -484,10 +486,14 @@ int32_t k_init_task(void *arg)
 	main_win();
 	settled();
 	check("  against the computer, strong, perevodnoy 36", num("phase") * 1000 + num("opp") * 100 + num("level") * 10 + num("rules") + num("net") * 100, 1021);
-	int tr = -1;
+	int tr = -1, shot15 = 0;
 	for (k = 0; k < 400; k++) {
 		wait_mine(0);
-		if (num("phase") != 1) { click(CW / 2 - 160 + 20 + 65, 180 + 40 + 130 - 42 + 12); continue; }   /* «Ещё раз» */
+		if (num("phase") != 1) {
+			click(CW / 2 - 160 + 20 + 65, 180 + 40 + 130 - 42 + 12);        /* «Ещё раз» */
+			if (!shot15 && num("phase") == 1 && num("att") == 0 && num("nt") == 0) { point(wx + ww / 2, wy + wh + 20, 0); shot("d15", wx, wy, ww, wh); shot15 = 1; }   /* mine to begin, nothing redraws it: the end's buttons gone */
+			continue;
+		}
 		if ((tr = (int)num("tc")) >= 0 && num("btn") == 5) break;   /* a card that covers and passes on: the drop decides */
 		step(0, 0);
 	}
@@ -557,6 +563,19 @@ int32_t k_init_task(void *arg)
 	for (int k2 = 0; k2 < 300 && __mv_alive(app); k2++) quiet(10);
 	check("  Ctrl+W: Ships ended", __mv_alive(app), 0);
 	say("moves made: %d\n", moves_made);
+	{	/* О21.10: the waits of the net, with a game here on the table */
+		static const char *nv[2];
+		nv[0] = "Durak.mvx";
+		struct mv_exec nx = { sizeof nx, "/disk/Programs/Games/Durak.mvx", nv, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+		mv_unlink("/disk/durak.dump");
+		app = mv_exec(&nx);
+		main_win();
+		settled();
+		netwait("durak");
+		keys("224 26 26u 224u");
+		for (int k = 0; k < 300 && __mv_alive(app); k++) quiet(10);
+		check("  Ctrl+W: ended", __mv_alive(app), 0);
+	}
 end:
 	if (bad && app > 0 && __mv_alive(app)) mv_task_kill(app);   /* (a mutant: the machine stops at once) */
 	say("O21DURAK END %d WRONG\n", bad);

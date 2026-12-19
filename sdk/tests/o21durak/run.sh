@@ -66,8 +66,8 @@ if [ -n "$EMU" ]; then
 		rm -rf -- "${O4:?}/durak_fail"; mkdir -p "$O4/durak_fail"; cp "$T"/*.png "$T/srv.log" "$O4/durak_fail/" 2>/dev/null || true; echo "o21durak: FAILED (frames: $O4/durak_fail)"; exit 1; }
 	echo "o21durak: $(grep -c ' ok$' "$O4/durak_out.txt") checks ok in the emulator ($((SECONDS - s)) s); $(tail -1 "$O4/durak_bot.txt")"
 	grep '^cost:' "$O4/durak_out.txt" | sed 's/^/o21durak: /'
-	for k in $(seq 14); do cp "$T/d${k}_000.png" "$O4/durak_d$k.png"; done
-	echo "o21durak: frames to look at: $O4/durak_d1.png .. d14.png"
+	for k in $(seq 15); do cp "$T/d${k}_000.png" "$O4/durak_d$k.png"; done
+	echo "o21durak: frames to look at: $O4/durak_d1.png .. d15.png"
 	sed 's/^durcheck/o21durak/' "$O4/durak_check.txt"
 fi
 [ -n "$O21DURAK_NO_MUTANTS" ] && exit 0

@@ -429,6 +429,7 @@ def serve(log, port):
     drop = [0]
     limit = [0]
     refuse = ['']
+    hold, lose, deny, held = [''], [''], [''], [0]
     flags = {}
 
     class H(BaseHTTPRequestHandler):
@@ -451,6 +452,12 @@ def serve(log, port):
                         limit[0] = int(q['limit'])
                     if 'refuse' in q:
                         refuse[0] = q['refuse']
+                    if 'hold' in q:          # hold=new: every reply of that call waits (the call is done) till hold= ; held: how many wait
+                        hold[0] = q['hold']
+                    if 'lose' in q:          # lose=new: every reply of that call is lost till lose=
+                        lose[0] = q['lose']
+                    if 'deny' in q:          # deny=new.many: that call refused till deny=
+                        deny[0] = q['deny']
                     if 'dice' in q:          # dice=3.5.6.6: the next dice thrown
                         s.dice = [int(x) for x in q['dice'].split('.') if x]
                     if 'clock' in q:
@@ -460,6 +467,8 @@ def serve(log, port):
                         flags['go'] = q['go']
                     if 'flag' in q:
                         body = flags.get(q['flag'], '0') + '\n'
+                    if 'held' in q:
+                        body = '%d\n' % held[0]
                     if 'note' in q:          # the seat's note (a test's player that aims: shipbot aim)
                         g = s.games.get(norm_code(q['note']))
                         sd = atoi(q.get('side', '')) or 0
@@ -476,13 +485,23 @@ def serve(log, port):
                 elif u.path in ('/api/malvina/game/move', '/api/malvina/game/draw') and refuse[0]:
                     body = '\n'.join(s.fail(refuse[0])) + '\n'
                     refuse[0] = ''
+                elif u.path.startswith('/api/malvina/game/') and deny[0].split('.')[0] == u.path.rsplit('/', 1)[1]:
+                    body = '\n'.join(s.fail(deny[0].split('.')[1])) + '\n'
                 elif u.path.startswith('/api/malvina/game/'):
                     body = s.handle(u.path.rsplit('/', 1)[1], q)
+                    lost = lose[0] == u.path.rsplit('/', 1)[1]
                     if drop[0] > 0:
                         drop[0] -= 1
                         lost = True
                 else:
                     body = 'not here\n'
+            op = u.path.rsplit('/', 1)[1]
+            if u.path != '/ctl' and hold[0] == op:      # (not under the lock: /ctl lets it go)
+                held[0] += 1
+                end = time.time() + 30
+                while hold[0] == op and time.time() < end:
+                    time.sleep(0.01)
+                held[0] -= 1
             if lost:
                 self.close_connection = True
                 return

@@ -78,7 +78,8 @@ if [ -n "$EMU" ]; then
 	echo "o21tictac: $(grep -c ' ok$' "$O4/tictac_out.txt") checks ok in the emulator ($((SECONDS - s)) s)"
 	grep '^cost:' "$O4/tictac_out.txt" | sed 's/^/o21tictac: /'
 	for k in $(seq 18); do cp "$T/g${k}_000.png" "$O4/tictac_g$k.png"; done
-	echo "o21tictac: frames to look at: $O4/tictac_g1.png .. g18.png"
+	for k in $(seq 0 13); do cp "$T/w${k}_000.png" "$O4/tictac_w$k.png"; done
+	echo "o21tictac: frames to look at: $O4/tictac_g1.png .. g18.png, tictac_w0.png .. w13.png"
 	sed 's/^ttcheck/o21tictac/' "$O4/tictac_check.txt"
 fi
 [ -n "$O21TICTAC_NO_MUTANTS" ] && exit 0
@@ -111,18 +112,22 @@ mutant "the positions taken for one another"            "$AI" 's/else for (int i
 mutant "the value of nine fields for the crosses only"  "$AI" 's/^\tif (P.side) v = -v;$//'
 mutant "the stop not asked"                             "$AI" 's/if (halt \&\& \*halt) return 0;//'
 mutant "the budget not kept"                            "$AI" 's/if (++nodes >= budget) over = 1;/if (++nodes >= budget * 2) over = 1;/'
-umutant() {   # $1 = what, $2 = sed script on tictac.c: TicTac.mvx rebuilt, the emulator's run must fail
-	local src="$SDK/apps/tictac/tictac.c"
+umutant() {   # $1 = what, $2 = sed script on tictac.c (or $3): TicTac.mvx rebuilt, the emulator's run must fail
+	local src="${3:-$SDK/apps/tictac/tictac.c}" var=TICTAC_SRC
+	[ -n "$3" ] && var=GAMEUI_SRC
 	mut_gate "$src" || return 0
 	[ -n "$O21TICTAC_MUT" ] && [[ "$1" != *"$O21TICTAC_MUT"* ]] && return 0   # (one of them, by its words)
 	sed "$2" "$src" > "$T/m.c"
 	cmp -s "$src" "$T/m.c" && { echo "o21tictac: mutation '$1' changed nothing"; exit 1; }
-	$REBUILD TICTAC_SRC="$T/m.c" TICTAC_OUT="$T/u" > /dev/null 2>&1 || { echo "o21tictac: mutation '$1' does not build"; exit 1; }
+	$REBUILD "$var=$T/m.c" TICTAC_OUT="$T/u" > /dev/null 2>&1 || { echo "o21tictac: mutation '$1' does not build"; exit 1; }
 	if passes "$T/u.mvx"; then echo "o21tictac: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
 if [ -n "$EMU" ]; then
 	UPDATE=
+	umutant "the buttons hidden after the painting"    '/^\t\tmv_ui_show(u, e_\(yes\|no\), ask_me);$/d;s/^\t\tint end = phase == PH_END;$/&\n\t\tmv_ui_show(u, e_yes, ask_me);\n\t\tmv_ui_show(u, e_no, ask_me);/'
+	umutant "a wait given up: the server goes on"      's/return !J.posted || mn_abort();/return 1;/' "$GAMES/gameui.c"
+	umutant "a refusal ends the game on the table"     's/^\t\t\tif (r == J_BAD || (r == J_OK .*$/\t\t\tif (r != J_OK \&\& r != J_RUNS) { st = IV_BAD; gu_g->local(); }/' "$GAMES/gameui.c"
 	umutant "my move back in the log: still in flight" 's/if (sd == side) inflight = has_pend = 0;/(void)0;/'
 	umutant "the search in the window's task"          's/ai_task = mv_task_spawn(&sp);/ai_task = 0;/'
 	umutant "a search not given up for a take-back"    's/^\tai_quit();\n\tint n/\tint n/;s/int n = two_here() || G.side != me ? 1 : 2;/int n = 1;/'

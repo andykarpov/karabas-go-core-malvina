@@ -119,9 +119,10 @@ if [ -n "$EMU" ]; then
 	mutant "the dialog's choice not taken"           's/else { net_quit_game(); opp = choice; new_local(); }/else { net_quit_game(); new_local(); }/'
 	mutant "the computer never shoots"               's/local_shot(1, sh_ai(\&G, 1, level, \&rng));/(void)sh_ai;/'
 	mutant "the winner never opens its fleet"        's/if (phase == PH_PLAY || phase == PH_END) net_owe();/if (phase == PH_PLAY) net_owe();/'
-	mutant "a paste not checked on the server"       's/if (on \&\& e.key != 0x06) on(\&x);/(void)x;/' ui
+	mutant "a paste not checked on the server"       's/edited |= e.key != 0x06;/(void)0;/' ui
 	mutant "«Мои партии»: the codes the other way"   's/strcmp(p->code, q->code) <= 0/strcmp(p->code, q->code) >= 0/' ui
-	mutant "ui: the code's game not checked"         's/else if (strcmp(res->r.game, gu_g->id) || !gu_g->rules_ok(res->r.rules))/else if (0)/' ui
+	mutant "ui: the code's game not checked"         's/^\t\t\tif (strcmp(JR.r.game, gu_g->id) || !gu_g->rules_ok(JR.r.rules)) {/\t\t\tif (0) {/' ui
+	mutant "a ship of one cell turned"               's/if (sh_len\[k\] == 1) return; /(void)0; /'
 	mutant "the end: the opponent lit"               's/int lit_a = phase == PH_END ? 0 : turn_me, lit_b = phase == PH_END || phase == PH_PLACE ? 0 : !turn_me;/int lit_a = turn_me, lit_b = !turn_me;/'
 	mutant "«Случайно» ignored"                      's/if (a.id == e_rand) { hand = -1; sh_random(\&pf, G.rules, \&rng); }/if (a.id == e_rand) hand = -1;/'
 fi

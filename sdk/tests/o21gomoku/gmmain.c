@@ -266,6 +266,8 @@ static void cfg_lines(void)
 	}
 }
 
+#include "../o21games/netwait.h"
+
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
@@ -501,6 +503,9 @@ int32_t k_init_task(void *arg)
 	start(cd[0]);
 	check("--open CODE: the first net game read again", until("phase", 2, 30000) && num("how") == 1 && num("ply") == 9, 1);
 	check("  not counted again", num2("vs", 0) * 10 + num2("vs", 1), sum);
+	quit("Ctrl+W: ended");
+	start(0);                           /* О21.10: the waits of the net, with a game here on the table */
+	netwait("gomoku");
 	quit("Ctrl+W: ended");
 end:
 	if (bad && app > 0 && __mv_alive(app)) { dump_get(); say("%s\n", dmp); shot("bad", 0, 0, 800, 600); mv_task_kill(app); }

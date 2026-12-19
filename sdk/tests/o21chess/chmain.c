@@ -265,6 +265,8 @@ static void cfg_lines(void)
 	}
 }
 
+#include "../o21games/netwait.h"
+
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
@@ -506,6 +508,9 @@ int32_t k_init_task(void *arg)
 		const char *p = (dump_get(), strstr(dmp, "vs="));
 		check("  not counted again", p && !strncmp(p, "vs=0,2,2", 8), 1);
 	}
+	quit("Ctrl+W: ended");
+	start(0);                           /* О21.10: the waits of the net, with a game here on the table */
+	netwait("chess");
 	quit("Ctrl+W: ended");
 end:
 	if (bad && app > 0 && __mv_alive(app)) { dump_get(); say("%s\n", dmp); shot("bad", 0, 0, 800, 600); mv_task_kill(app); }

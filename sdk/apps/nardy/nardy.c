@@ -542,6 +542,11 @@ static void redraw(void)
 {
 	mv_surface_t *s = mv_win_surface(w);
 	if (!s) return;
+	/* before anything is painted: hiding one draws the others, those still to be hidden too */
+	if (u) {
+		mv_ui_show(u, e_go, phase != PH_END);
+		mv_ui_show(u, e_b2, phase == PH_END);
+	}
 	set_load();
 	uint64_t t0 = now_us();
 	rect(s, 0, BAR, CW, CH - STATUS - BAR, C_PAGE);
@@ -558,8 +563,6 @@ static void redraw(void)
 	mv_text(s, r12, 8, CH - STATUS + 16, t, mv_text_fit(r12, t, -1, CW - 16), (mv_color_t)C_STAT);
 	if (u) {
 		int end = phase == PH_END;
-		mv_ui_show(u, e_go, !end);
-		mv_ui_show(u, e_b2, end);
 		mv_ui_text(u, e_b1, end ? (net ? T(56, "Rematch") : T(57, "Again")) : T(54, "Undo"));
 		mv_ui_text(u, e_go, G.rolled ? T(55, "Done") : T(53, "Throw"));
 		mv_ui_text(u, e_b2, net ? T(58, "My games") : T(59, "New…"));
@@ -766,13 +769,14 @@ static void net_begin(int sd, const char *rl, int how_)
 	redraw();
 	dump();
 }
+static int net_idle(void)               /* nothing of mine on its way to the server */
+{
+	if (net) net_tick();
+	return !net || (!inflight && !NS.writing);
+}
 static void net_flush(void)             /* my last move taken before the game is left */
 {
-	for (int k = 0; net && k < 80; k++) {
-		net_tick();
-		if (!inflight && !NS.writing) break;
-		mv_sleep_us(100000);
-	}
+	for (int k = 0; k < 80 && !net_idle(); k++) mv_sleep_us(100000);
 }
 static void net_quit_game(void)
 {
@@ -847,7 +851,7 @@ static void peek_line(char *t, int size, const char *rl, const char *by)
 {
 	snprintf(t, (size_t)size, rules_of(rl) == 1 ? T(78, "Nardy, you play white · invited by %s") : T(77, "Nardy, you play black · invited by %s"), by);
 }
-static const struct gu_game GAME = { "nardy", "NARDY", rules_ok, peek_line, net_begin, net_quit_game, new_local, net_tick, 0, cfg_write };
+static const struct gu_game GAME = { "nardy", "NARDY", rules_ok, peek_line, net_begin, new_local, net_tick, 0, cfg_write, net_idle };
 
 /* «Новая игра» (A) */
 static mv_ui_t *na_u;
@@ -892,7 +896,7 @@ static void new_dialog(void)
 	if (go) {
 		for (int k = 0; k < 4; k++) if (mv_ui_get(du, na_r[k])) choice = k;
 		int v = mv_ui_get(du, na_lv);
-		if (v >= 0 && v <= 2 && v != level) { ai_quit(); level = v; }
+		if (v >= 0 && v <= 2 && v != level && choice == OPP_AI) { ai_quit(); level = v; }
 		v = mv_ui_get(du, na_col);
 		if (v >= 0 && v <= 2) color = v;
 		char nk[MG_NICK * 2];
@@ -1114,7 +1118,7 @@ int main(int argc, char **argv)
 	gu_fast = fast;
 	opp = choice == OPP_HERE ? OPP_HERE : OPP_AI;
 	new_local();
-	if (argc == 3 && !strcmp(argv[1], "--open")) { redraw(); if (gu_hello()) gu_open(argv[2]); }   /* «Мои партии» of another game */
+	if (argc == 3 && !strcmp(argv[1], "--open")) { redraw(); gu_open(argv[2]); }   /* «Мои партии» of another game */
 	menu_marks();
 	redraw();
 	dump();

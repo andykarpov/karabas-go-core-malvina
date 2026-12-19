@@ -1,4 +1,4 @@
-/* Malvina OS (О21): the net half every game with an opponent shares (gameui.c): hello, «Пригласить по сети»,
+/* Malvina OS (О21): the net half every game with an opponent shares (gameui.c): «Пригласить по сети»,
  * «Войти по коду», «Мои партии», the dialogs' loop. The game sets its hooks and calls these from its window's loop;
  * the net task (mgnet.h) runs the calls. */
 #ifndef GAMEUI_H
@@ -22,11 +22,11 @@ struct gu_game {
 	int (*rules_ok)(const char *rules); /* a rules text of this game: 1 */
 	void (*peek_line)(char *t, int size, const char *rules, const char *by);   /* the joined game told: kind, rules, by */
 	void (*begin)(int side, const char *rules, int how);   /* the task's game is now a net game of this side (GU_*) */
-	void (*quit)(void);                 /* the current net game left (its last move waited for), none: nothing */
-	void (*local)(void);                /* a local game again (a call failed, the invitation cancelled) */
+	void (*local)(void);                /* a local game again (the invitation cancelled) */
 	void (*tick)(void);                 /* the invitation's dialog waits: the net game goes on (0: none) */
 	void (*calling)(void);              /* before a dialog's call: a call of the game's own is lost (0: none) */
 	void (*cfg)(void);                  /* the token changed: games.cfg to be written (0: none) */
+	int (*idle)(void);                  /* 1: nothing of the net game on the table is on its way (asked before another is made) */
 };
 
 extern const struct gu_game *gu_g;
@@ -41,9 +41,7 @@ void gu_init(const struct gu_game *g, mv_ui_t *main_ui);
 int gu_cfg_line(const char *ln);        /* a "net." line of games.cfg taken: 1 */
 void gu_cfg_save(void);                 /* the "net." lines written */
 int64_t gu_now(void);                   /* the time (<env>_NOW in the tests) */
-int gu_hello(void);                     /* the task started, the player known to the server */
 void gu_stop(void);                     /* the task stopped (the program ends) */
-int gu_call(int op, const char *a, const char *b, int x, struct mn_result *out);   /* a call waited for */
 const char *gu_why(const char *why);    /* a refusal told */
 int gu_dialog_loop(mv_win_t *d, mv_ui_t *du, int32_t ok, int32_t cancel, int32_t extra, int *pressed_extra,
                    void (*on)(const struct mv_ui_act *a));

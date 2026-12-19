@@ -596,13 +596,14 @@ static void net_begin(int side, const char *rl)  /* a game made / joined: place 
 		note_state = 2; phase = PH_PLAY; net_apply(); if (G.state == SH_END) phase = PH_END; }
 	else place_start(side);
 }
+static int net_idle(void)               /* nothing of mine on its way to the server */
+{
+	if (net) net_tick();
+	return !net || (!inflight && !NS.writing && note_state != 1 && (G.bad || sh_owes(&G, G.me) != SH_O_OPEN));
+}
 static void net_flush(void)             /* my last move (the winner's open above all) taken before the game is left */
 {
-	for (int k = 0; net && k < 80; k++) {
-		net_tick();
-		if (!inflight && !NS.writing && note_state != 1 && (G.bad || sh_owes(&G, G.me) != SH_O_OPEN)) break;
-		mv_sleep_us(100000);
-	}
+	for (int k = 0; k < 80 && !net_idle(); k++) mv_sleep_us(100000);
 }
 static void net_quit_game(void)
 {
@@ -637,7 +638,7 @@ static void g_begin(int side, const char *rl, int how)
 	if (how == GU_INVITE) { redraw(); dump(); }    /* placing goes on behind the invitation */
 }
 static void g_calling(void) { if (note_state == 1) note_state = 0; }   /* its result is overwritten: the note sent again */
-static const struct gu_game GAME = { "ships", "SHIPS", rules_ok, peek_line, g_begin, net_quit_game, new_local, net_tick, g_calling, cfg_write };
+static const struct gu_game GAME = { "ships", "SHIPS", rules_ok, peek_line, g_begin, new_local, net_tick, g_calling, cfg_write, net_idle };
 
 /* «Новая игра» (A) */
 static mv_ui_t *na_u;
@@ -792,13 +793,14 @@ static void place_drop(int x, int y)    /* the ship in hand let go at the mouse 
 		int len = sh_len[k], c = (x - SEA0) / CELL, r = (y - SEAY) / CELL;
 		if (!hand_v && c + len > SH_N) c = SH_N - len;
 		if (hand_v && r + len > SH_N) r = SH_N - len;
-		if (sh_fits(&pf, k, c, r, hand_v, G.rules)) { pf.s[k] = (struct sh_ship){ (int8_t)c, (int8_t)r, (int8_t)hand_v, 1 }; return; }
+		if (sh_fits(&pf, k, c, r, hand_v, G.rules)) { pf.s[k] = (struct sh_ship){ (int8_t)c, (int8_t)r, (int8_t)(hand_v && len > 1), 1 }; return; }
 	}
 	if (hand_had) pf.s[k] = (struct sh_ship){ (int8_t)hand_back_c, (int8_t)hand_back_r, (int8_t)hand_back_v, 1 };
 }
 static void turn_ship(int k)            /* a placed ship turned about its bow, if it fits */
 {
 	struct sh_ship o = pf.s[k];
+	if (sh_len[k] == 1) return;         /* one cell: nothing to turn, and sh_valid takes no turned one */
 	pf.s[k].on = 0;
 	if (sh_fits(&pf, k, o.c, o.r, !o.v, G.rules)) pf.s[k] = (struct sh_ship){ o.c, o.r, (int8_t)!o.v, 1 };
 	else pf.s[k] = o;
@@ -930,7 +932,7 @@ int main(int argc, char **argv)
 	gu_r12 = r12; gu_r13 = r13; gu_b24 = b24;
 	gu_fast = fast;
 	new_local();
-	if (argc == 3 && !strcmp(argv[1], "--open")) { redraw(); if (gu_hello()) gu_open(argv[2]); }   /* «Мои партии» of another game */
+	if (argc == 3 && !strcmp(argv[1], "--open")) { redraw(); gu_open(argv[2]); }   /* «Мои партии» of another game */
 	menu_marks();
 	redraw();
 	dump();

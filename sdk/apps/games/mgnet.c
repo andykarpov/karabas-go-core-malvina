@@ -44,6 +44,8 @@ static int call, done;
 static char ca[MG_NOTE + 1], cb[MG_NOTE + 1], cp[8];
 static int cx;
 static struct mn_result R;
+static int ab, commit;                  /* the window gives the call up / the task is past the point where it may */
+static struct mg_sess was;              /* the session before a call that may be given up */
 
 /* the write */
 static int wr;                          /* 1 posted (wm / ww / we), 2 handed to the session */
@@ -138,7 +140,14 @@ const char *mn_move(int32_t i, int *side)
 	return arena + off[i];
 }
 
-static void run_call(int op)
+/* after the reply: 1 the call was given up. Both write their flag, then read the other's: never both go on */
+static int given_up(void) { set(&commit, 1); return get(&ab); }
+static void back(void)                  /* the session as it was before the call (a token got meanwhile kept) */
+{
+	memcpy(was.token, S.token, sizeof was.token);
+	S = was;
+}
+static int run_call(int op)             /* 0: given up, no result */
 {
 	memset(&R.r, 0, sizeof R.r);
 	R.op = op;
@@ -146,9 +155,14 @@ static void run_call(int op)
 	case MN_HELLO: R.st = mg_hello(&S, ca); break;
 	case MN_NEW:
 	case MN_JOIN: {
-		char old[8];
-		snprintf(old, sizeof old, "%s", S.code);
+		was = S;
 		R.st = op == MN_NEW ? mg_new(&S, ca, cb, cx, cp[0] ? cp : 0) : mg_join(&S, ca);
+		if (given_up()) {               /* made for nobody: removed from the server; a joined one stays in the list */
+			if (op == MN_NEW && R.st == MG_S_POLLED && S.state == MG_WAIT)
+				for (int k = 0; k < 3 && mg_bye(&S) != MG_S_POLLED && !get(&stop); k++) nap(500);
+			back();
+			return 0;
+		}
 		if (R.st == MG_S_POLLED) {
 			log_reset();
 			set(&wr, 0);
@@ -160,12 +174,21 @@ static void run_call(int op)
 	case MN_PEEK: R.st = mg_peek(&S, ca); break;
 	case MN_LIST: R.st = mg_list(&S, R.items, MN_ITEMS); break;
 	case MN_BYE: R.st = mg_bye(&S); if (R.st == MG_S_POLLED) log_reset(); break;
+	case MN_DROP:                       /* another game than the task's left: this one stays */
+		was = S;
+		snprintf(S.code, sizeof S.code, "%.7s", ca);
+		R.st = mg_bye(&S);
+		R.r = S.r;
+		back();
+		return !given_up();
 	case MN_NOTE: R.st = mg_note(&S, ca); break;
 	default: R.st = MG_S_ERR; break;
 	}
+	if (op != MN_NEW && op != MN_JOIN && given_up()) return 0;
 	R.r = S.r;
 	R.r.items = 0;
 	status_put();
+	return 1;
 }
 
 static int32_t task(void *arg)
@@ -175,9 +198,8 @@ static int32_t task(void *arg)
 	while (!get(&stop)) {
 		int op = get(&call);
 		if (op && !get(&done)) {
-			run_call(op);
+			if (run_call(op)) set(&done, 1);        /* (before call: "not busy, no result" = given up) */
 			set(&call, 0);
-			set(&done, 1);
 			next = 0;
 			continue;
 		}
@@ -222,7 +244,7 @@ static int32_t task(void *arg)
 			next = w < 0 ? t + 3600000 : now_ms() + w;
 			continue;
 		}
-		nap(40);
+		nap(20);
 	}
 	set(&running, 0);
 	return 0;
@@ -262,6 +284,8 @@ static int call_(int op, const char *a, const char *b, int x)
 	snprintf(ca, sizeof ca, "%s", a ? a : "");
 	snprintf(cb, sizeof cb, "%s", b ? b : "");
 	cx = x;
+	set(&ab, 0);
+	set(&commit, 0);
 	set(&call, op);
 	return 1;
 }
@@ -270,6 +294,7 @@ int mn_call(int op, const char *a, const char *b, int x)
 	if (op == MN_NEW && !get(&call) && !get(&done)) cp[0] = 0;
 	return call_(op, a, b, x);
 }
+int mn_abort(void) { set(&ab, 1); return !get(&commit); }
 int mn_busy(void) { return get(&call) != 0; }
 int mn_result(struct mn_result *out)
 {

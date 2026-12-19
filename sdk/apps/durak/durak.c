@@ -514,6 +514,14 @@ static void redraw(void)
 {
 	mv_surface_t *s = mv_win_surface(w);
 	if (!s) return;
+	int o2 = my_turn() ? du_owes(&G, me) : DU_O_NONE;
+	const char *lb = o2 == DU_O_DEFEND ? T(160, "Take") : o2 == DU_O_THROW ? T(161, "Done") : o2 == DU_O_ADD ? T(162, "Take them") : 0;
+	/* before anything is painted: hiding one draws the others, those still to be hidden too */
+	if (u) {
+		mv_ui_show(u, e_act, lb != 0 && phase == PH_PLAY);
+		mv_ui_show(u, e_again, phase == PH_END);
+		mv_ui_show(u, e_other, phase == PH_END);
+	}
 	int o = 1 - me;
 	rect(s, 0, 0, CW, CH - STATUS, C_FELT);
 	if (net) who_bar(s);
@@ -599,12 +607,7 @@ static void redraw(void)
 	rect(s, 0, CH - STATUS, CW, 1, C_SEP);
 	stext(s, r12, 8, CH - STATUS + 16, t, C_STAT, 0xFFC42428u, CW - 16);
 	if (u) {
-		int o2 = my_turn() ? du_owes(&G, me) : DU_O_NONE;
-		const char *lb = o2 == DU_O_DEFEND ? T(160, "Take") : o2 == DU_O_THROW ? T(161, "Done") : o2 == DU_O_ADD ? T(162, "Take them") : 0;
-		mv_ui_show(u, e_act, lb != 0 && phase == PH_PLAY);
 		if (lb) mv_ui_text(u, e_act, lb);
-		mv_ui_show(u, e_again, phase == PH_END);
-		mv_ui_show(u, e_other, phase == PH_END);
 		if (phase == PH_END) {
 			mv_ui_text(u, e_again, net && NS.next[0] ? T(167, "Accept the rematch") : net ? T(163, "Rematch") : T(164, "Again"));
 			mv_ui_text(u, e_other, net ? T(165, "My games") : T(166, "New…"));
@@ -747,13 +750,14 @@ static void net_begin(int side, const char *rl, int how)
 	redraw();
 	dump();
 }
+static int net_idle(void)               /* nothing of mine on its way to the server */
+{
+	if (net) net_tick();
+	return !net || (!inflight && !NS.writing);
+}
 static void net_flush(void)             /* my last move taken before the game is left */
 {
-	for (int k = 0; net && k < 80; k++) {
-		net_tick();
-		if (!inflight && !NS.writing) break;
-		mv_sleep_us(100000);
-	}
+	for (int k = 0; k < 80 && !net_idle(); k++) mv_sleep_us(100000);
 }
 static void net_quit_game(void)
 {
@@ -844,7 +848,7 @@ static void peek_line(char *t, int size, const char *rl, const char *by)
 	         r & DU_52 ? T(112, "52 cards") : T(113, "36 cards"), by);
 }
 static void g_begin(int side, const char *rl, int how) { net_begin(side, rl, how); }
-static const struct gu_game GAME = { "durak", "DURAK", rules_ok, peek_line, g_begin, net_quit_game, new_local, net_tick, 0, cfg_write };
+static const struct gu_game GAME = { "durak", "DURAK", rules_ok, peek_line, g_begin, new_local, net_tick, 0, cfg_write, net_idle };
 
 /* «Новая игра» (A, without «at this computer»: the cards would be seen) */
 static mv_ui_t *na_u;
@@ -1123,7 +1127,7 @@ int main(int argc, char **argv)
 	}
 	deck_load();
 	new_local();
-	if (argc == 3 && !strcmp(argv[1], "--open")) { redraw(); if (gu_hello()) gu_open(argv[2]); }   /* «Мои партии» of another game */
+	if (argc == 3 && !strcmp(argv[1], "--open")) { redraw(); gu_open(argv[2]); }   /* «Мои партии» of another game */
 	menu_marks();
 	redraw();
 	dump();

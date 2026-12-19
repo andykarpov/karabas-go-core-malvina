@@ -1795,12 +1795,13 @@ $(O4)/tictac.set: tools/mkttset.py $(TTAPP)/marks.png
 	@mkdir -p $(O4)
 	python3 tools/mkttset.py $(TTAPP)/marks.png $@
 $(O4)/tictac.mvx: $(foreach f,tictac.c ttcore.c ttai.c ttcore.h ttpics.h icon.png,$(TTAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
-	@$(MAKE) -s tictac-mut TICTAC_SRC=$(TTAPP)/tictac.c TICTAC_OUT=$(O4)/tictac
+	@$(MAKE) -s tictac-mut TICTAC_SRC=$(TTAPP)/tictac.c GAMEUI_SRC=$(GAMESD)/gameui.c TICTAC_OUT=$(O4)/tictac
 tictac-mut:
 	@mkdir -p $(TICTAC_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(TTAPP) -iquote $(GAMESD) -c -o $(TICTAC_OUT).d/tictac.o $(TICTAC_SRC)
 	for f in ttcore ttai; do $(CC) $(OSCFLAGS) -O2 -iquote $(TTAPP) -c -o $(TICTAC_OUT).d/$$f.o $(TTAPP)/$$f.c || exit 1; done
-	for f in gameui gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(TICTAC_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(TICTAC_OUT).d/gameui.o $(GAMEUI_SRC)
+	for f in gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(TICTAC_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
 	$(O2LD) -o $(TICTAC_OUT).elf $(OP)/crt0.o $(foreach o,$(TICTAC_OBJ),$(TICTAC_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(TICTAC_OUT).elf $(TICTAC_OUT).mvx --name TicTac --gui --icon $(TTAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: tictac-mut
@@ -2274,7 +2275,7 @@ b1mines: $(O4)/b1mines.mvx $(O4)/mines.mvx $(O4)/font.img $(EMU) $(RUCATS) tests
 # О21.2 o21ships: «Морской бой» (tests/o21ships): shipcore.c on the PC (shiphost.c), then Ships.mvx in the emulator
 # (shipmain.c, shipcore.c built in) with the net task, against fakesrv.py and shipbot (the other player, on the PC)
 O21S    := tests/o21ships
-$(O4)/o21ships.mvx: $(O21S)/shipmain.c $(SHIPSAPP)/shipcore.c $(SHIPSAPP)/shipcore.h tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
+$(O4)/o21ships.mvx: $(O21S)/shipmain.c tests/o21games/netwait.h $(SHIPSAPP)/shipcore.c $(SHIPSAPP)/shipcore.h tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
 	@mkdir -p $(O4)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/shipmain.o $(O21S)/shipmain.c
 	$(CC) $(KCFLAGS) -c -o $(O4)/shipcore_k.o $(SHIPSAPP)/shipcore.c
@@ -2287,7 +2288,7 @@ o21ships: $(O4)/o21ships.mvx $(O4)/ships.mvx $(O4)/font.img $(EMU) $(RUCATS) tes
 # О21.3 o21durak: «Дурак» (tests/o21durak): durcore.c on the PC (durhost.c), its mutants; then Durak.mvx in the
 # emulator (durmain.c) with the net task, against fakesrv.py and durbot (the other player, on the PC)
 O21D    := tests/o21durak
-$(O4)/o21durak.mvx: $(O21D)/durmain.c tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
+$(O4)/o21durak.mvx: $(O21D)/durmain.c tests/o21games/netwait.h tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
 	@mkdir -p $(O4)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/durmain.o $(O21D)/durmain.c
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/durblobs.o tests/o3fs/blobs.S
@@ -2306,7 +2307,7 @@ $(O4)/chspeed.mvx: $(O21C)/chspeed.c $(CHESSAPP)/chesscore.c $(CHESSAPP)/chessai
 	$(CC) $(KCFLAGS) -iquote $(CHESSAPP) -c -o $(O4)/chessai_k.o $(CHESSAPP)/chessai.c
 	$(LD) $(LDFLAGS) -o $(O4)/chspeed.elf $(KOBJ) $(O4)/chspeed.o $(O4)/chesscore_k.o $(O4)/chessai_k.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/chspeed.elf $@ --cross $(CROSS) >/dev/null
-$(O4)/o21chess.mvx: $(O21C)/chmain.c tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
+$(O4)/o21chess.mvx: $(O21C)/chmain.c tests/o21games/netwait.h tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
 	@mkdir -p $(O4)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/chmain.o $(O21C)/chmain.c
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/chblobs.o tests/o3fs/blobs.S
@@ -2324,7 +2325,7 @@ $(O4)/ckspeed.mvx: $(O21K)/ckspeed.c $(CKAPP)/ckcore.c $(CKAPP)/ckai.c $(CKAPP)/
 	$(CC) $(KCFLAGS) -iquote $(CKAPP) -c -o $(O4)/ckai_k.o $(CKAPP)/ckai.c
 	$(LD) $(LDFLAGS) -o $(O4)/ckspeed.elf $(KOBJ) $(O4)/ckspeed.o $(O4)/ckcore_k.o $(O4)/ckai_k.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/ckspeed.elf $@ --cross $(CROSS) >/dev/null
-$(O4)/o21checkers.mvx: $(O21K)/ckmain.c tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
+$(O4)/o21checkers.mvx: $(O21K)/ckmain.c tests/o21games/netwait.h tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
 	@mkdir -p $(O4)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/ckmain.o $(O21K)/ckmain.c
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/ckblobs.o tests/o3fs/blobs.S
@@ -2342,7 +2343,7 @@ $(O4)/cnspeed.mvx: $(O21N)/cnspeed.c $(CNAPP)/cncore.c $(CNAPP)/cnai.c $(CNAPP)/
 	$(CC) $(KCFLAGS) -iquote $(CNAPP) -c -o $(O4)/cnai_k.o $(CNAPP)/cnai.c
 	$(LD) $(LDFLAGS) -o $(O4)/cnspeed.elf $(KOBJ) $(O4)/cnspeed.o $(O4)/cncore_k.o $(O4)/cnai_k.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/cnspeed.elf $@ --cross $(CROSS) >/dev/null
-$(O4)/o21corners.mvx: $(O21N)/cnmain.c tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
+$(O4)/o21corners.mvx: $(O21N)/cnmain.c tests/o21games/netwait.h tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
 	@mkdir -p $(O4)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/cnmain.o $(O21N)/cnmain.c
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/cnblobs.o tests/o3fs/blobs.S
@@ -2360,7 +2361,7 @@ $(O4)/gmspeed.mvx: $(O21M)/gmspeed.c $(GMAPP)/gmcore.c $(GMAPP)/gmai.c $(GMAPP)/
 	$(CC) $(KCFLAGS) -iquote $(GMAPP) -c -o $(O4)/gmai_k.o $(GMAPP)/gmai.c
 	$(LD) $(LDFLAGS) -o $(O4)/gmspeed.elf $(KOBJ) $(O4)/gmspeed.o $(O4)/gmcore_k.o $(O4)/gmai_k.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/gmspeed.elf $@ --cross $(CROSS) >/dev/null
-$(O4)/o21gomoku.mvx: $(O21M)/gmmain.c tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
+$(O4)/o21gomoku.mvx: $(O21M)/gmmain.c tests/o21games/netwait.h tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
 	@mkdir -p $(O4)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/gmmain.o $(O21M)/gmmain.c
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/gmblobs.o tests/o3fs/blobs.S
@@ -2378,7 +2379,7 @@ $(O4)/ndspeed.mvx: $(O21L)/ndspeed.c $(NDAPP)/ndcore.c $(NDAPP)/ndai.c $(NDAPP)/
 	$(CC) $(KCFLAGS) -iquote $(NDAPP) -c -o $(O4)/ndai_k.o $(NDAPP)/ndai.c
 	$(LD) $(LDFLAGS) -o $(O4)/ndspeed.elf $(KOBJ) $(O4)/ndspeed.o $(O4)/ndcore_k.o $(O4)/ndai_k.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/ndspeed.elf $@ --cross $(CROSS) >/dev/null
-$(O4)/o21nardy.mvx: $(O21L)/ndmain.c tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
+$(O4)/o21nardy.mvx: $(O21L)/ndmain.c tests/o21games/netwait.h tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
 	@mkdir -p $(O4)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/ndmain.o $(O21L)/ndmain.c
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/ndblobs.o tests/o3fs/blobs.S
@@ -2396,7 +2397,7 @@ $(O4)/ttspeed.mvx: $(O21T)/ttspeed.c $(TTAPP)/ttcore.c $(TTAPP)/ttai.c $(TTAPP)/
 	$(CC) $(KCFLAGS) -iquote $(TTAPP) -c -o $(O4)/ttai_k.o $(TTAPP)/ttai.c
 	$(LD) $(LDFLAGS) -o $(O4)/ttspeed.elf $(KOBJ) $(O4)/ttspeed.o $(O4)/ttcore_k.o $(O4)/ttai_k.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/ttspeed.elf $@ --cross $(CROSS) >/dev/null
-$(O4)/o21tictac.mvx: $(O21T)/ttmain.c tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
+$(O4)/o21tictac.mvx: $(O21T)/ttmain.c tests/o21games/netwait.h tests/o3fs/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
 	@mkdir -p $(O4)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/ttmain.o $(O21T)/ttmain.c
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/ttblobs.o tests/o3fs/blobs.S

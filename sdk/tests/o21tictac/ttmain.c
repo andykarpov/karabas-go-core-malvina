@@ -282,6 +282,132 @@ static void cfg_lines(void)
 	}
 }
 
+#include "../o21games/netwait.h"
+
+/* the frames of the waits (w1 .. w13): a window that moves is never still, so no settled() here */
+static void wshot(const char *name, const char *title)
+{
+	quiet(250);
+	win_once(title, ww, wh);
+	say("TTSHOT %s %d %d %d %d\n", name, wx, wy, ww, wh);
+	say("EMU SHOTS 1 %s\n", name);
+	quiet(120);
+}
+static void wkeys(const char *s) { say("EMU KEYS %s\n", s); quiet(150); }
+static void wclick(int x, int y) { point(wx + 1 + x, wy + 25 + y, 1); point(wx + 1 + x, wy + 25 + y, 0); }
+static void net_frames(void)
+{
+	static const char *const inv = "Пригласить по сети", *const jn = "Войти по коду", *const my = "Мои партии";
+	char c[8];
+	int w0 = nw_waits("tictac");
+	/* the invitation: the link, the game, a slow server, a refusal */
+	start(0);
+	ctl("hold=hello");
+	nw_open(1);
+	win_of(inv, 420, 254);
+	check("the hello held", nw_held(), 1);
+	wshot("w1", inv);
+	ctl("hold=new");
+	quiet(300);
+	check("  then the game", nw_held(), 1);
+	wshot("w2", inv);
+	quiet(5500);
+	wshot("w3", inv);
+	wkeys("41 41u");
+	nw_closed(inv);
+	ctl("hold=");
+	ctl("deny=new.many");
+	nw_open(1);
+	win_of(inv, 420, 254);
+	quiet(1500);
+	wshot("w4", inv);
+	wkeys("41 41u");
+	nw_closed(inv);
+	ctl("deny=");
+	quit("Ctrl+W: ended");
+	/* no answer, again, the code, the game cancelled */
+	start(0);
+	{
+		keys("67 67u"); keys("81 81u");
+		uint64_t t0 = mv_time_us();
+		say("EMU KEYS 40 40u\n");
+		until("net", 1, 10000);
+		say("cost: a game made: %lu ms from the menu's Enter to its code (the hello and the new)\n", (unsigned long)((mv_time_us() - t0) / 1000));
+		win_of(inv, 420, 254);
+		wclick(200 + 50, 254 - 40 + 12);
+		nw_closed(inv);
+		until("net", 0, 5000);
+	}
+	quit("Ctrl+W: ended");
+	start(0);
+	ctl("lose=hello");
+	nw_open(1);
+	win_of(inv, 420, 254);
+	quiet(1500);
+	wshot("w5", inv);
+	ctl("lose=");
+	wkeys("40 40u");
+	check("no answer, «Повторить»: the game is made in the same window", until("net", 1, 10000) && num("st") == 0 && __mv_wm_titled(inv) && nw_waits("tictac") == w0 + 1, 1);
+	ctl("hold=bye");
+	wclick(200 + 50, 254 - 40 + 12);
+	nw_held();
+	wshot("w6", inv);
+	ctl("hold=");
+	check("  «Отменить»: closed, the game gone from the server, one with the computer here", nw_closed(inv) && until("net", 0, 5000) && nw_waits("tictac") == w0, 1);
+	quit("Ctrl+W: ended");
+	/* the join */
+	start(0);
+	ctl("hold=hello");
+	snprintf(c, sizeof c, "%.7s", ctl("mkgame=tictac&r=3x3,cross"));
+	nw_open(2);
+	win_of(jn, 400, 190);
+	nw_held();
+	wshot("w7", jn);
+	ctl("lose=peek");
+	mv_clip_put("text/plain;charset=utf-8", c, (uint32_t)strlen(c));
+	wkeys("224 25 25u 224u");
+	ctl("hold=peek");
+	quiet(300);
+	check("the code typed while the server is reached: asked then", nw_held(), 1);
+	wshot("w8", jn);
+	ctl("hold=");
+	quiet(1500);
+	wshot("w9", jn);
+	ctl("lose=");
+	ctl("hold=join");
+	wkeys("40 40u");                    /* Повторить: the code asked again */
+	quiet(1500);
+	wkeys("40 40u");                    /* Войти */
+	check("  «Повторить», then «Войти»", nw_held(), 1);
+	wshot("w10", jn);
+	wkeys("41 41u");
+	check("  Esc: closed, the game here stays", nw_closed(jn) && num("net") == 0 && num("phase") == 1, 1);
+	ctl("hold=");
+	quiet(500);
+	/* my games */
+	ctl("hold=list");
+	nw_open(3);
+	win_of(my, 680, 400);
+	nw_held();
+	wshot("w11", my);
+	ctl("hold=bye");
+	quiet(1500);
+	wclick(176 + 70, 400 - 46 + 12);
+	nw_held();
+	wshot("w12", my);
+	ctl("hold=join");
+	quiet(1500);
+	wclick(680 - 116 + 50, 400 - 46 + 12);
+	win_of(my, 340, 130);
+	check("«Открыть»: its window", nw_held(), 1);
+	wshot("w13", my);
+	wkeys("41 41u");
+	check("  Esc: closed, the game here stays", nw_closed(my) && num("net") == 0 && num("phase") == 1, 1);
+	ctl("hold=");
+	main_win();
+	quit("Ctrl+W: ended");
+}
+
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
@@ -379,6 +505,7 @@ int32_t k_init_task(void *arg)
 	check("a draw offered by the noughts", num("offer"), 1);
 	frame_("g6");
 	click(440 + 206 - 100 + 46, 72 + 242 + 12);         /* Нет */
+	wshot("w0", "Крестики-нолики");     /* its buttons gone with it */
 	check("  «Нет»: the game goes on", num("offer") * 10 + num("phase"), -9);
 	menu_pick(6);
 	click(440 + 8 + 46, 72 + 242 + 12);                 /* Принять */
@@ -527,6 +654,15 @@ int32_t k_init_task(void *arg)
 	check("--open CODE: the first net game read again", until("phase", 2, 30000) && num("how") == 1 && num("ply") == 5, 1);
 	check("  not counted again", num2("vs", 0) * 10 + num2("vs", 1), sum);
 	quit("Ctrl+W: ended");
+	start(0);                           /* О21.10: the waits of the net, with a game here on the table */
+	netwait("tictac");
+	quit("Ctrl+W: ended");
+	start(cd[0]);                       /* the same with a net game there */
+	until("phase", 2, 30000);
+	settled();
+	netwait("tictac");
+	quit("Ctrl+W: ended");
+	net_frames();
 end:
 	if (bad && app > 0 && __mv_alive(app)) { dump_get(); say("%s\n", dmp); shot("bad", 0, 0, 800, 600); mv_task_kill(app); }
 	say("O21TICTAC END %d WRONG\n", bad);
