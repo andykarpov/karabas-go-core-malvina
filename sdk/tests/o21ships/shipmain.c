@@ -214,6 +214,9 @@ static void fire(int cell, int net)
 	for (int k = 0; k < (net ? 600 : 100) && (num("shots") == before || num("inflight") || num("pend") >= 0); k++) quiet(50);
 }
 
+#define NW_INVITE new_game_as(2)
+#include "../o21games/netwait.h"
+
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
@@ -323,7 +326,7 @@ int32_t k_init_task(void *arg)
 	point(wx + 1 + 30, wy + 25 + 40 + 64 + 9, 1); point(wx + 1 + 30, wy + 25 + 40 + 64 + 9, 0);
 	point(wx + 1 + 400 - 110 + 48, wy + 25 + 326 - 40 + 12, 1); point(wx + 1 + 400 - 110 + 48, wy + 25 + 326 - 40 + 12, 0);
 	check("«Пригласить по сети»: its code, 420 x 254", win_of("Пригласить по сети", 420, 254), 1);
-	dump_get();
+	wait_num("opp", 2, 20000);
 	check("  the game made on the server: placing, waiting", num("phase") * 10 + num("opp") + (strstr(dmp, "code=") && !strstr(dmp, "code= ")) * 100, 100 + 10 + 2);
 	shot("s6", wx, wy, ww, wh);
 	ctl("go=1");                                        /* the first bot joins */
@@ -454,6 +457,19 @@ int32_t k_init_task(void *arg)
 	keys("224 26 26u 224u");
 	for (int k = 0; k < 300 && __mv_alive(app); k++) quiet(10);
 	check("  Ctrl+W: ended", __mv_alive(app), 0);
+	{	/* О21.10: the waits of the net, with a game here on the table */
+		static const char *nv[2];
+		nv[0] = "Ships.mvx";
+		struct mv_exec nx = { sizeof nx, "/disk/Programs/Ships.mvx", nv, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+		mv_unlink("/disk/ships.dump");
+		app = mv_exec(&nx);
+		main_win();
+		settled();
+		netwait("ships");
+		keys("224 26 26u 224u");
+		for (int k = 0; k < 300 && __mv_alive(app); k++) quiet(10);
+		check("  Ctrl+W: ended", __mv_alive(app), 0);
+	}
 end:
 	say("O21SHIPS END %d WRONG\n", bad);
 	__mv_wm_quit(0);

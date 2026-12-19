@@ -14,7 +14,7 @@
 #define MN_ARENA 32768                  /* their texts' bytes */
 #define MN_ITEMS 64                     /* lines of "list" */
 
-enum { MN_HELLO = 1, MN_NEW, MN_PEEK, MN_JOIN, MN_LIST, MN_BYE, MN_NOTE };
+enum { MN_HELLO = 1, MN_NEW, MN_PEEK, MN_JOIN, MN_LIST, MN_BYE, MN_NOTE, MN_DROP };
 
 struct mn_result {                      /* a call's outcome */
 	int op, st;                         /* MN_*, MG_S_* */
@@ -42,10 +42,13 @@ struct mn_status {                      /* the game now (copied out whole) */
 int mn_start(const char *base, const char *token);
 void mn_stop(void);
 /* a call (one at a time: 0 if one runs): a / b by op — HELLO nick; NEW game, rules (x: the deck; prev: b2);
- * PEEK / JOIN code; NOTE text. NEW / JOIN make it the task's game (its log from the start) */
+ * PEEK / JOIN code; NOTE text; DROP code: another game than the task's left (removed from the list). NEW / JOIN make it the task's game (its log from the start) */
 int mn_call(int op, const char *a, const char *b, int x);
 int mn_result(struct mn_result *out);   /* 1: the call ended, its outcome in out (once) */
 int mn_busy(void);                      /* a call runs */
+/* the call given up (the window does not wait for it): 1: it ends without a result, a game it made is removed from the
+ * server, the task's game stays as it was; 0: too late, its result comes at once (mn_result) */
+int mn_abort(void);
 const char *mn_token(void);             /* after HELLO */
 /* a move of this side: w / e for the server (sh_wire); 0 if one waits */
 int mn_write(const char *move, const char *w, const char *e);

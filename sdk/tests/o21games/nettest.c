@@ -20,6 +20,24 @@ static void control(const char *q)
 	snprintf(url, sizeof url, "%s?%s", ctl, q);
 	mg_http(&H, url, body, sizeof body - 1);
 }
+static int ask(const char *q)           /* the number the control port answers */
+{
+	char url[300], body[64];
+	snprintf(url, sizeof url, "%s?%s", ctl, q);
+	int n = mg_http(&H, url, body, sizeof body - 1);
+	body[n > 0 ? n : 0] = 0;
+	return atoi(body);
+}
+static int waits(const char *g)         /* how many games of that kind wait on the server */
+{
+	char url[300], body[256];
+	snprintf(url, sizeof url, "%s?waiting=%s", ctl, g);
+	int n = mg_http(&H, url, body, sizeof body - 1), c = 0;
+	for (int k = 0; k < n; k++) c += body[k] == '\n';
+	return c;
+}
+static int idle(void) { for (int k = 0; k < 500 && mn_busy(); k++) usleep(10000); return !mn_busy(); }
+static int held(void) { for (int k = 0; k < 300; k++) { if (ask("held=1")) return 1; usleep(10000); } return 0; }
 static int wait_res(struct mn_result *r)
 {
 	for (int k = 0; k < 500; k++) { if (mn_result(r)) return 1; usleep(10000); }
@@ -166,6 +184,39 @@ int main(int argc, char **argv)
 	CHECK(st.next[0] && strcmp(st.next, old2), "B's rematch seen in the ended game (polled while open): %s", st.next);
 	if (write(p[1], "q", 1) != 1) return 2;
 	waitpid(kid, 0, 0);
+	/* О21.10: a call given up by the window; a call that failed: the task's game stays as it is */
+	char now[8];
+	mn_status(&st);
+	snprintf(now, sizeof now, "%s", st.code);
+	int32_t mv = mn_moves();
+	control("hold=new");
+	CHECK(mn_new("chess", "white", 0, 0) && held() && waits("chess") == 1, "a game made, its reply held");
+	CHECK(mn_abort() && mn_busy(), "given up");
+	control("hold=");
+	CHECK(idle() && !mn_result(&r), "ended with no result");
+	mn_status(&st);
+	CHECK(waits("chess") == 0, "the game made for nobody is gone");
+	CHECK(!strcmp(st.code, now) && mn_moves() == mv && st.state == MG_END, "the task's game as it was: %s", st.code);
+	CHECK(mn_new("chess", "white", 0, 0) && mn_abort() && idle() && !mn_result(&r) && waits("chess") == 0, "given up at once");
+	control("deny=new.many");
+	CHECK(mn_new("chess", "white", 0, 0) && wait_res(&r) && r.st == MG_S_ERR && !strcmp(r.r.why, "many"), "refused: %s", r.r.why);
+	control("deny=");
+	control("lose=join");
+	CHECK(mn_call(MN_JOIN, "222-222", 0, 0) && wait_res(&r) && r.st == MG_S_NET, "no answer");
+	control("lose=");
+	mn_status(&st);
+	CHECK(!strcmp(st.code, now) && mn_moves() == mv, "the task's game still: %s", st.code);
+	CHECK(mn_call(MN_JOIN, now, 0, 0) && wait_res(&r) && r.st == MG_S_POLLED && !strcmp(r.r.code, now), "a call after the given up ones");
+	CHECK(!mn_abort(), "its end is not given up");
+	mn_status(&st);
+	CHECK(!strcmp(st.code, now), "stays: %s", st.code);
+	CHECK(mn_new("chess", "white", 0, 0) && wait_res(&r) && r.st == MG_S_POLLED && waits("chess") == 1, "a game of chess");
+	char ch[8];
+	snprintf(ch, sizeof ch, "%s", r.r.code);
+	CHECK(mn_call(MN_JOIN, now, 0, 0) && wait_res(&r) && r.st == MG_S_POLLED, "back");
+	CHECK(mn_call(MN_DROP, ch, 0, 0) && wait_res(&r) && r.st == MG_S_POLLED && waits("chess") == 0, "another game dropped");
+	mn_status(&st);
+	CHECK(!strcmp(st.code, now), "this one stays: %s", st.code);
 	mn_leave();
 	usleep(200000);
 	mn_status(&st);

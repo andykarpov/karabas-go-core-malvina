@@ -596,13 +596,14 @@ static void net_begin(int side, const char *rl)  /* a game made / joined: place 
 		note_state = 2; phase = PH_PLAY; net_apply(); if (G.state == SH_END) phase = PH_END; }
 	else place_start(side);
 }
+static int net_idle(void)               /* nothing of mine on its way to the server */
+{
+	if (net) net_tick();
+	return !net || (!inflight && !NS.writing && note_state != 1 && (G.bad || sh_owes(&G, G.me) != SH_O_OPEN));
+}
 static void net_flush(void)             /* my last move (the winner's open above all) taken before the game is left */
 {
-	for (int k = 0; net && k < 80; k++) {
-		net_tick();
-		if (!inflight && !NS.writing && note_state != 1 && (G.bad || sh_owes(&G, G.me) != SH_O_OPEN)) break;
-		mv_sleep_us(100000);
-	}
+	for (int k = 0; k < 80 && !net_idle(); k++) mv_sleep_us(100000);
 }
 static void net_quit_game(void)
 {
@@ -637,7 +638,7 @@ static void g_begin(int side, const char *rl, int how)
 	if (how == GU_INVITE) { redraw(); dump(); }    /* placing goes on behind the invitation */
 }
 static void g_calling(void) { if (note_state == 1) note_state = 0; }   /* its result is overwritten: the note sent again */
-static const struct gu_game GAME = { "ships", "SHIPS", rules_ok, peek_line, g_begin, net_quit_game, new_local, net_tick, g_calling, cfg_write };
+static const struct gu_game GAME = { "ships", "SHIPS", rules_ok, peek_line, g_begin, new_local, net_tick, g_calling, cfg_write, net_idle };
 
 /* «Новая игра» (A) */
 static mv_ui_t *na_u;
@@ -930,7 +931,7 @@ int main(int argc, char **argv)
 	gu_r12 = r12; gu_r13 = r13; gu_b24 = b24;
 	gu_fast = fast;
 	new_local();
-	if (argc == 3 && !strcmp(argv[1], "--open")) { redraw(); if (gu_hello()) gu_open(argv[2]); }   /* «Мои партии» of another game */
+	if (argc == 3 && !strcmp(argv[1], "--open")) { redraw(); gu_open(argv[2]); }   /* «Мои партии» of another game */
 	menu_marks();
 	redraw();
 	dump();

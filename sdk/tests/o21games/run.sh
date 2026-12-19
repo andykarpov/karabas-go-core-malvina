@@ -81,4 +81,8 @@ mutant "net: a roll sent as a draw"        mgnet.c  's/if (wface ? mg_write/if (
 mutant "net: the rematch not asked"        mgnet.c  's/mg_new(\&S, ca, cb, cx, cp\[0\] ? cp : 0)/mg_new(\&S, ca, cb, cx, 0)/'
 mutant "net: the log read again in play"   mgnet.c  's/if (S.code\[0\] \&\& S.state == MG_END \&\& !opened/if (S.code[0] \&\& !opened/'
 mutant "net: the end read again only on a kick" mgnet.c 's/w = !opened ? 200 : get(\&open_) ? 5000 : -1;/w = -1;/'
+mutant "net: a given up game left on the server" mgnet.c 's/if (op == MN_NEW \&\& R.st == MG_S_POLLED \&\& S.state == MG_WAIT)/if (0)/'
+mutant "net: given up, the old game forgotten"   mgnet.c 's/^\t\t\tback();$//'
+mutant "net: the dropped game stays the task's"  mgnet.c 's/^\t\tback();$//'
+mutant "net: the stop not heard"                 mgnet.c 's/{ set(\&commit, 1); return get(\&ab); }/{ set(\&commit, 1); return 0; }/'
 echo "o21games: $n mutants caught"
