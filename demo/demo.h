@@ -1,0 +1,21 @@
+/* Malvina's tech demo (docs/PLAN.md, Д). Bare machine: interrupts off from the start, the beam is the clock. */
+#ifndef DEMO_H
+#define DEMO_H
+#include <stdint.h>
+#include "mv.h"
+#include "mv/hw.h"
+#include "art.h"
+
+#define V_LINES 628
+#define LINE_NOW (VID_LINE & 0x3FF)
+uint32_t beam(const uint32_t *ground, const uint32_t *ink, void (*step)(void));
+extern uint32_t lost;                   /* lines lost so far: 0, or a step is too long */
+void leave(void) __attribute__((noreturn));   /* a soft reset: the ROM starts AUTORUN.MVX (Malvina) again */
+int keys(void);                         /* Esc: leaves; 1: Space or Enter pressed */
+void win(int n, int x, int y, int w, int h, uint32_t base, int stride, int on);   /* CLUT8, opaque */
+void vram_at(uint32_t a);               /* the bank of the CPU's window */
+#define VRAM(a) (0x800000u + ((a) & 0x3FFFFF))
+void shot(int frame);                   /* test builds: a picture of the frame numbered */
+void part_tape(void);
+void part_bars(void);
+#endif
