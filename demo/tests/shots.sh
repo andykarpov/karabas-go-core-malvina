@@ -19,5 +19,6 @@ for f in *.c *.h *.S Makefile art tests; do ln -sfn "$DEMO/$f" "$W/$f"; done
 cd "$W"; rm -f build/*.o build/*/*.o build/*.png
 rm -f build/malvdemo.mvx; make SDK="$SDK" DEFS="$D" SRCS_EXTRA="$X" 2>&1 | grep -E 'warning|error|mvx:' || true
 [ -f build/malvdemo.mvx ] || { echo "shots: part $P does not build"; exit 1; }
-TB_GIO=2 TB_VRAM=3 nice -n 10 $SOC --load build/malvdemo.mvx --frames ${FRAMES:-130} --wav build/t.wav "$@" < /dev/null     # (it waits for an open stdin in the background)
+TB_GIO=2 TB_VRAM=3 nice -n 10 $SOC --load build/malvdemo.mvx --frames ${FRAMES:-$([ $P = 1 ] && echo 400 || echo 130)} --wav build/t.wav "$@" < /dev/null | tee build/o.txt     # (it waits for an open stdin in the background)
+grep -q '^demo: lines lost' build/o.txt || { echo "shots: part $P did not end"; exit 1; }
 [ $P = 5 ] || cp build/f*.png "$DEMO/build/"

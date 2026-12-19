@@ -85,7 +85,7 @@ void part_tunnel(void)
 		was = f;
 		pal256(pal);
 		/* a slit opens, and closes at the end; the tunnel's end sways */
-		int h = dim(t, TUNNEL_T) * 75 >> 6, y0 = 300 - h;
+		int h = dim(t, TUNNEL_T) * 76 >> 6, y0 = 300 - h;
 		if (h > 300) h = 300;
 		if (y0 < 0) y0 = 0;
 		int ox = (80 + wave[(t + 64) & 255] * 2) & ~1, oy = 60 + wave[(t * 3 / 4) & 255] * 3 / 2;
