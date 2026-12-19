@@ -132,6 +132,11 @@ mv_err_t __mv_fs_quit(void)
 	struct fs_req r = { 0 };
 	return __mv_fs_call(&r, FS_QUIT);
 }
+mv_err_t __mv_fs_end(void)               /* mv_boot: what is open for writing synced, then fs ends; an error: it goes on */
+{
+	struct fs_req r = { .n = 1 };
+	return __mv_fs_call(&r, FS_QUIT);
+}
 
 /* writes (О3.4) */
 int32_t __mv_fs_write(int32_t fd, const void *buf, uint32_t n)

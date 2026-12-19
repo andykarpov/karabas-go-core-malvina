@@ -62,6 +62,7 @@ folder's contents.
 - A double click or Enter opens: a folder — goes inside, a `.mvx` program — runs it, a picture — in View, a sound
   — in Play, a text — in Notepad, a `.lua` / `.bas` / `.sh` script — runs it (the Terminal window appears only if
   the script writes something).
+  A program for the bare machine (a demo) asks first: it takes the whole machine, Malvina closes; F12 brings it back.
 - The right button on a file — a menu: Open, Open with, Cut, Copy, Rename, Move to Trash.
 - Keys: Ctrl+C / Ctrl+X / Ctrl+V — copy, cut, paste; F2 — rename; Delete — to the Trash; Ctrl+Shift+N — a new
   folder; Ctrl+W — close the window.

@@ -236,3 +236,42 @@ k_vec:	.space	2
 k_sstack:	.space	4096
 k_sstack_top:
 	.section .note.GNU-stack,"",@progbits
+
+| k_boot_go(from, to, size, entry, stack) (boot.c, interrupts masked): the copy goes over the kernel itself, its stack
+| and this code, so it runs from 00F000 (free: nothing of the system there, below the boot mailbox) and has all in
+| registers. By longs, up or down as the two overlap.
+	.equ	BOOT_AT, 0xF000
+	.section .text
+	.global	k_boot_go
+k_boot_go:
+	addq.l	#4,%sp
+	movem.l	(%sp)+,%d2-%d6		| from, to, size, entry, stack
+	lea	k_boot_code(%pc),%a0
+	lea	BOOT_AT,%a1
+	moveq	#(k_boot_end - k_boot_code + 3) / 4 - 1,%d0
+1:	move.l	(%a0)+,(%a1)+
+	dbra	%d0,1b
+	move.l	%d2,%a0
+	move.l	%d3,%a1
+	move.l	%d5,%a2
+	addq.l	#3,%d4
+	lsr.l	#2,%d4			| longs
+	jmp	BOOT_AT
+	.balign	4
+k_boot_code:
+	move.l	%d6,%sp
+	cmp.l	%a0,%a1
+	bcc.s	2f
+1:	move.l	(%a0)+,(%a1)+
+	subq.l	#1,%d4
+	bne.s	1b
+	jmp	(%a2)
+2:	move.l	%d4,%d0
+	lsl.l	#2,%d0
+	add.l	%d0,%a0
+	add.l	%d0,%a1
+3:	move.l	-(%a0),-(%a1)
+	subq.l	#1,%d4
+	bne.s	3b
+	jmp	(%a2)
+k_boot_end:

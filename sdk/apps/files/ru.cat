@@ -263,3 +263,7 @@
 141 «%s» не запускается: %s
 # "%s" does not start (error %d).
 142 «%s» не запускается (ошибка %d).
+# "%s" takes the whole machine: Malvina closes, what is not saved is lost. F12 brings Malvina back.
+143 «%s» занимает всю машину: Malvina закроется, несохранённое пропадёт. Вернуться в Malvina — F12.
+# Start
+144 Запустить

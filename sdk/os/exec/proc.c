@@ -101,6 +101,35 @@ int32_t __mv_file_read(const char *path, uint8_t **out, uint32_t *len)
 	*len = (uint32_t)st.bytes;
 	return 0;
 }
+/* correction 91: an MVX1 program (a demo, a test: the whole machine is its own) instead of the system, as the boot ROM
+ * starts it. All that may fail is before fs stops, and the kernel checks the header by itself both times. */
+int32_t __mv_k_boot(const uint8_t *file, uint32_t n, int32_t go);
+mv_err_t __mv_fs_end(void);             /* dos.c */
+mv_err_t mv_boot(const char *path)
+{
+	uint32_t h[8];
+	int32_t fd = mv_open(path, MV_O_RDONLY, 0);
+	if (fd < 0) return fd;
+	struct mv_stat st = { sizeof st };
+	int32_t r = mv_fstat(fd, &st), got = r ? r : mv_read(fd, h, sizeof h);
+	uint8_t *b = 0;
+	uint32_t n = sizeof h + h[3];           /* what follows the program in the file is not read */
+	if (got < 0) r = got;
+	else if (got != (int32_t)sizeof h || h[3] > 0x400000 || st.bytes < n) r = MV_ENOEXEC;
+	else if (!(r = __mv_k_boot((const uint8_t *)h, n, 0))) {
+		if (!(b = mv_alloc(n + 4, 0))) r = MV_ENOMEM;       /* + 4: copied by longs */
+		else {
+			for (uint32_t i = 0; i < 8; i++) ((uint32_t *)b)[i] = h[i];
+			got = mv_read(fd, b + sizeof h, h[3]);
+			r = got < 0 ? got : (uint32_t)got != h[3] ? MV_EIO : 0;
+		}
+	}
+	mv_close(fd);
+	if (!r) r = __mv_fs_end();
+	if (!r) r = __mv_k_boot(b, n, 1);       /* does not return */
+	mv_free(b);
+	return r;
+}
 static int has_slash(const char *s) { for (; *s; s++) if (*s == '/') return 1; return 0; }
 
 static struct pblk *mine(void)

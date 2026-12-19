@@ -217,6 +217,8 @@ Such a program is started by the boot ROM: after a reset it loads `/AUTORUN.MVX`
 the menu of the `.mvx` files in the disk's root. The program gets the whole machine: `libmv` gives the screen, the
 compositor's windows, the blitter, input, sound, MIDI, the disk, the clock, interrupts; `libmvfs` files on FAT;
 picolibc as in the OS. It ends by going back to the ROM's menu.
+From Malvina it can be started in Files (Enter, then Start) or by `mv_boot`: the system stops, and the program gets
+the same machine as from the ROM.
 
 The template is `sdk/template` (`make`, `make run` in the emulator, `make disk` an image with the program as
 `AUTORUN.MVX`), the examples are in `sdk/examples`: `hello`, `window`, `input`, `timer`, `sound`, `midi`, `disk`,

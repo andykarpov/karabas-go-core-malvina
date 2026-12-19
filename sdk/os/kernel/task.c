@@ -669,7 +669,7 @@ int32_t k_call(void)
 	struct k_task *c = CUR;
 	uint32_t n = c->ctx.d[0];
 	uint32_t *a = (uint32_t *)(c->ctx.usp + 4);    /* above the return address of the exec stub */
-	k_fn f = n < K_PORT_CREATE ? calls[n] : n <= K_CLOCKSET ? k_obj_calls[n - K_PORT_CREATE] : n == K_PEXIT ? c_pexit : n == K_DETACH ? c_detach : n == K_BOOTPIC ? c_bootpic : n == K_PROCCPU ? c_proccpu : 0;
+	k_fn f = n < K_PORT_CREATE ? calls[n] : n <= K_CLOCKSET ? k_obj_calls[n - K_PORT_CREATE] : n == K_PEXIT ? c_pexit : n == K_DETACH ? c_detach : n == K_BOOTPIC ? c_bootpic : n == K_PROCCPU ? c_proccpu : n == K_BOOT ? c_boot : 0;
 	int32_t r = f ? f(a, c) : MV_ENOSYS;
 	if (c->state == T_RUN) {                /* waiting: whoever wakes it writes d0; ended: nothing */
 		c->ctx.d[0] = (uint32_t)r;

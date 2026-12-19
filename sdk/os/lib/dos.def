@@ -57,3 +57,5 @@ include "os/dos_types.h"
 39 const char *const *mv_environ(void)  # correction 69 (О9.6а): the process's "NAME=value" list, NULL-ended, read only; good until its next mv_setenv
 # --- correction 71 (Б1.2): a folder's changes
 40 mv_err_t mv_dir_watch(mv_port_t *p, uint32_t type, const char *dir)  # correction 71: a message of this type to p when an entry of dir changes (made, written and closed, removed, renamed, times, attributes); one folder a port (again: another one), dir NULL: stop; not of the caller's own process's changes; 16 at most (MV_EBUSY)
+# --- correction 91: a program on the bare machine instead of the system
+41 mv_err_t mv_boot(const char *path)  # correction 91: the open files of all written, the system stopped, this MVX1 program started as the boot ROM does it; does not return; an error (MV_ENOEXEC: not MVX1 or its header wrong, MV_ENOMEM, MV_EIO ...): nothing has changed. Data the programs have not written to their files is lost

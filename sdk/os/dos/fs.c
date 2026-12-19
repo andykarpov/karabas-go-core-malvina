@@ -646,10 +646,15 @@ static void drop_fd(struct fdent *e)
 	e->o = 0;
 	e->proc = 0;
 }
-static void sync_all(void)
+static mv_err_t sync_all(void)           /* the first error, after all of them */
 {
+	mv_err_t e = 0;
 	for (int i = 0; i < NOBJS; i++)
-		if (obj[i].refs && obj[i].kind == O_FILE && obj[i].wr && !obj[i].stale) f_sync(obj[i].f);
+		if (obj[i].refs && obj[i].kind == O_FILE && obj[i].wr && !obj[i].stale) {
+			mv_err_t r = fr_err(f_sync(obj[i].f));
+			if (!e) e = r;
+		}
+	return e;
 }
 /* the changed volumes (media_pending): their open files stale, their sectors out of the cache, mounted
  * anew at the next use. Never inside a FatFs call. */
@@ -1308,7 +1313,8 @@ static int32_t fs_main(void *arg)
 					res = st_out(&q, t, &st);
 					break;
 				}
-				case FS_QUIT:                   /* the tests: the kernel halts when nothing can run */
+				case FS_QUIT:                   /* the tests: the kernel halts when nothing can run; mv_boot (n = 1): the files of all written first */
+					if (q.n && (res = sync_all()) < 0) break;
 					mv_forbid();
 					__mv_fs_port = 0;
 					K_PUB->blk_task = 0;
