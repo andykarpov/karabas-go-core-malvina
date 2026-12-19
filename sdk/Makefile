@@ -456,7 +456,7 @@ $(KB)/locale_table.o: $(KB)/locale.h
 $(KB)/locale.o: os/locale/locale.c $(KHDR) $(KB)/locale.h $(KB)/exec.h $(KB)/dos.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
 # dos's fs task (О3): FatFs with the OS's own ffconf.h (os/dos), in the kernel image
-DOSHDR  := os/dos/fs.h os/dos/ffconf.h $(FATFS)/ff.h $(FATFS)/diskio.h
+DOSHDR  := os/dos/fs.h os/dos/pkg.h os/dos/ffconf.h $(FATFS)/ff.h $(FATFS)/diskio.h
 # (-Ios/dos first: CFLAGS has -Ifs, the SDK's own ffconf.h - one volume, 8 locks, no exFAT)
 $(KB)/%.o: os/dos/%.c $(DOSHDR) os/exec/libs.h $(KHDR) $(KB)/exec.h $(KB)/dos.h
 	$(CC) -Ios/dos $(KCFLAGS) -Ios/exec -I$(FATFS) -c -o $@ $<
@@ -466,7 +466,7 @@ $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/boot.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
            $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/stream.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/mvx2info.o $(KB)/dos_table.o \
-           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/image.o $(KB)/inflate.o $(KB)/imgsave.o $(KB)/deflate.o $(KB)/mvp.o $(KB)/tjpgd.o $(KB)/wm_table.o $(KB)/wm.o \
+           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/pkg.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/image.o $(KB)/inflate.o $(KB)/imgsave.o $(KB)/deflate.o $(KB)/mvp.o $(KB)/tjpgd.o $(KB)/wm_table.o $(KB)/wm.o \
            $(KB)/ui_table.o $(KB)/ui.o $(KB)/locale_table.o $(KB)/locale.o $(KB)/snd_table.o $(KB)/snd.o $(KB)/net_table.o $(KB)/net.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
@@ -801,7 +801,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/basic/ru.cat apps/mcode/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/catalog/ru.cat apps/basic/ru.cat apps/mcode/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/MalvinaSans-13.mvf $(O4)/badfonts
@@ -1615,6 +1615,52 @@ monitor-mut:
 	$(O2LD) -o $(MON_OUT).elf $(OP)/crt0.o $(MON_OUT).d/monitor.o $(MON_OUT).d/moncore.o $(MON_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
 	python3 tools/mkmvx2.py $(MON_OUT).elf $(MON_OUT).mvx --name Monitor --gui --icon $(MONAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: monitor-mut
+
+# О24 Catalog.mvx: «Каталог программ» (apps/catalog; ccore.c: the signed catalogue, built on the PC too: o24core; cstore.c:
+# the network, the card; os/dos/pkg.c, the kernel's too: o24pkg); the signature by BearSSL. The public key: apps/catalog/
+# key.h (the releases'; its private half is not in the repository), else one made here for the tests. catalog-mut: from
+# CT_SRC / CTS_SRC into CT_OUT.mvx
+CTAPP := apps/catalog
+CT_SRC ?= $(CTAPP)/catalog.c
+CTS_SRC ?= $(CTAPP)/cstore.c
+CT_OUT ?= $(O4)/catalog
+O24 := $(ROOT)/build/o24
+CAT_KEY_H ?= $(if $(wildcard $(CTAPP)/key.h),$(CURDIR)/$(CTAPP)/key.h,$(O24)/key.h)
+$(O24)/key.h: tools/mkcatalog.py
+	@mkdir -p $(O24)
+	@[ -s $(O24)/key.pem ] || openssl genrsa -3 -out $(O24)/key.pem 2048 2>/dev/null
+	@python3 tools/mkcatalog.py --pub $(O24)/key.pem > $@
+CTDEP := $(CTAPP)/ccore.c $(CTAPP)/ccore.h $(CTAPP)/cstore.h $(CTAPP)/icon.png os/dos/pkg.c os/dos/pkg.h $(BSSLB)/libbearssl.a $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/catalog.mvx: $(CTAPP)/catalog.c $(CTAPP)/cstore.c $(CTDEP) $(CAT_KEY_H)
+	@$(MAKE) -s catalog-mut CT_SRC=$(CTAPP)/catalog.c CTS_SRC=$(CTAPP)/cstore.c CT_OUT=$(O4)/catalog
+catalog-mut:
+	@mkdir -p $(CT_OUT).d
+	$(CC) $(OSCFLAGS) -Wno-missing-field-initializers -Ios/include -I$(KB) -iquote $(CTAPP) -c -o $(CT_OUT).d/catalog.o $(CT_SRC)
+	$(CC) $(OSCFLAGS) -Wno-missing-field-initializers -Ios/include -I$(KB) -I$(BSSL)/inc -iquote $(CTAPP) -DCAT_KEY_H='"$(CAT_KEY_H)"' -c -o $(CT_OUT).d/cstore.o $(CTS_SRC)
+	$(CC) $(OSCFLAGS) -I$(BSSL)/inc -c -o $(CT_OUT).d/ccore.o $(CTAPP)/ccore.c
+	$(CC) $(OSCFLAGS) -Wno-missing-field-initializers -Ios/include -I$(KB) -c -o $(CT_OUT).d/pkg.o os/dos/pkg.c
+	$(O2LD) -o $(CT_OUT).elf $(OP)/crt0.o $(CT_OUT).d/catalog.o $(CT_OUT).d/cstore.o $(CT_OUT).d/ccore.o $(CT_OUT).d/pkg.o $(BSSLB)/libbearssl.a $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(CT_OUT).elf $(CT_OUT).mvx --name Catalog --gui --icon $(CTAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+.PHONY: catalog-mut
+# О24 o24pkg, o24core: the packages on SD2 and the catalogue's core on the PC (tests/o24pkg, tests/o24core)
+o24pkg: os/dos/pkg.c os/dos/pkg.h $(wildcard tests/o24pkg/* tests/o24pkg/fake/*) $(KB)/exec.h $(KB)/dos.h
+	@tests/o24pkg/run.sh $(CC) "-Ios/dos $(KCFLAGS) -Ios/exec"
+o24core: $(CTAPP)/ccore.c $(CTAPP)/ccore.h tools/mkcatalog.py $(wildcard tests/o24core/*)
+	@tests/o24core/run.sh $(CC) "$(OSCFLAGS)" $(CURDIR)/$(BSSL)
+.PHONY: o24pkg o24core
+# О24 o24cat: Catalog.mvx in the emulator against a made-up server, with a card and without (tests/o24cat)
+O24S := tests/o24cat
+$(O4)/o24cat.mvx: $(O24S)/catmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h os/dos/pkg.h ld/mvx.ld
+	$(CC) $(KCFLAGS) -c -o $(O4)/o24main.o $(O24S)/catmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/o24blobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o24cat.elf $(KOBJ) $(O4)/o24main.o $(O4)/o24blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o24cat.elf $@ --cross $(CROSS) >/dev/null
+$(O24)/cat/catalog.mvx: $(CTAPP)/catalog.c $(CTAPP)/cstore.c $(CTDEP) $(O24)/key.h
+	@mkdir -p $(O24)/cat
+	@$(MAKE) -s catalog-mut CAT_KEY_H=$(O24)/key.h CT_OUT=$(O24)/cat/catalog
+o24cat: $(O4)/o24cat.mvx $(O24)/cat/catalog.mvx $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh tools/mkcatalog.py $(wildcard $(O24S)/* $(O24S)/ref/*)
+	@$(O24S)/run.sh $(O4) $(EMU) $(O4)/o24cat.mvx $(O24)/cat/catalog.mvx "$(MAKE) -s -C $(CURDIR) catalog-mut CAT_KEY_H=$(O24)/key.h" $(O4)/font.img $(O3)/sd2a.img $(O24)/key.pem $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx
+.PHONY: o24cat
 
 # Б1.6 CharMap.mvx: «Таблица символов» (apps/charmap; charcore.c: the fonts' files and characters, the groups, the
 # names, «Перейти», the grid, built on the PC too: b1chars; cnames.h: tools/mkcharnames.py from fonts/*.mvf; cicon.h,
@@ -2534,7 +2580,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c
+CATS := apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck

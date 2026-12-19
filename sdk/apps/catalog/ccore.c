@@ -100,7 +100,7 @@ int cat_open(char *t, uint32_t n, const uint8_t key[256], struct cat *c)
 		int ru = strlen(s) > 3 && !strcmp(s + strlen(s) - 3, ".ru");
 		if (ru) s[strlen(s) - 3] = 0;
 		if (!strcmp(s, "ver")) { const char *q = num(a, &v); if (!q || *q || v > 999999) return CE_TEXT; p->ver = (int32_t)v; }
-		else if (!strcmp(s, "show")) p->show = a;
+		else if (!strcmp(s, "show")) { if (strlen(a) > 11) return CE_TEXT; p->show = a; }
 		else if (!strcmp(s, "name")) p->name[ru] = a;
 		else if (!strcmp(s, "about")) p->about[ru] = a;
 		else if (!strcmp(s, "news")) p->news[ru] = a;
@@ -164,9 +164,19 @@ int cat_find(const struct cat_pkg *p, const char *q)
 	for (int k = 0; k < 2; k++) if (in(p->name[k], q) || in(p->about[k], q)) return 1;
 	return in(p->id, q);
 }
+int cat_cmp(const char *a, const char *b)
+{
+	uint32_t x = 0, y = 0;
+	while (*a && *b) {
+		a = fold(a, &x);
+		b = fold(b, &y);
+		if (x != y) return x < y ? -1 : 1;
+	}
+	return *a ? 1 : *b ? -1 : 0;
+}
 void cat_do_text(const struct cat *c, const struct cat_pkg *p, char *o, size_t n)
 {
-	size_t at = (size_t)snprintf(o, n, "ver %ld\nos %ld.%ld\n", (long)p->ver, (long)(p->os >> 8), (long)(p->os & 255));
+	size_t at = (size_t)snprintf(o, n, "ver %ld\nshow %s\nos %ld.%ld\n", (long)p->ver, p->show, (long)(p->os >> 8), (long)(p->os & 255));
 	for (int k = 0; k < p->nfiles && at < n; k++) at += (size_t)snprintf(o + at, n - at, "file %s\n", c->file[p->file0 + k].place);
 }
 void cat_url(const char *base, const uint8_t sum[32], char *o, size_t n)

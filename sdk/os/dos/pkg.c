@@ -46,6 +46,10 @@ int pkg_parse(const char *s, struct pkg *p)
 			const char *q = num(s + 3, &a);
 			if (!q || *q != '.' || num(q + 1, &b) != e || a > 255 || b > 255) return 0;
 			p->os = a << 8 | b;
+		} else if (!strncmp(s, "show ", 5)) {
+			if (n - 5 > PKG_SHOW) return 0;
+			memcpy(p->show, s + 5, n - 5);
+			p->show[n - 5] = 0;
 		} else if (!strncmp(s, "file ", 5)) {
 			if (p->nfiles == PKG_FILES || n - 5 > PKG_PATH) return 0;
 			memcpy(p->file[p->nfiles], s + 5, n - 5);

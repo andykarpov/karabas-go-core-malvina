@@ -65,7 +65,7 @@ int main(int argc, char **argv)
 	check("a file", !strcmp(c.file[g->file0 + 1].place, "System/Games/w.dat") && c.file[g->file0 + 1].bytes == 5, 1);
 	char o[2000], u[300];
 	cat_do_text(&c, g, o, sizeof o);
-	check(".do", strcmp(o, "ver 11\nos 0.7\nfile Programs/W.mvx\nfile System/Games/w.dat\n"), 0);
+	check(".do", strcmp(o, "ver 11\nshow 1.1\nos 0.7\nfile Programs/W.mvx\nfile System/Games/w.dat\n"), 0);
 	cat_do_text(&c, g, o, 20);
 	check(".do in a small place", strlen(o), 19);
 	cat_url("http://h/c", c.file[g->file0].sum, u, sizeof u);
@@ -120,6 +120,7 @@ int main(int argc, char **argv)
 	check("found", cat_find(&a, "") && cat_find(&a, "BATTLE") && cat_find(&a, "МОРСК") && cat_find(&a, "бой") && cat_find(&a, "елки") && cat_find(&a, "two") && cat_find(&a, "ships"), 1);
 	check("not found", cat_find(&a, "боя") || cat_find(&a, "x") || cat_find(&a, "Battleshipz"), 0);
 
+	check("names in order", cat_cmp("Ёлка", "ежик") > 0 && cat_cmp("paint", "PAINT") == 0 && cat_cmp("Игра", "Игры") < 0 && cat_cmp("ab", "a") > 0 && cat_cmp("a", "ab") < 0 && cat_cmp("Шахматы", "Чат") > 0, 1);
 	static const struct { const char *t; uint32_t max; int closed, want; const char *body; } H[] = {
 		{ "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello", 100, 0, 1, "hello" },
 		{ "HTTP/1.1 200 OK\r\ncontent-length:5\r\nX: y\r\n\r\nhelloMORE", 100, 0, 1, "hello" },

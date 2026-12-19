@@ -25,14 +25,16 @@ def die(s):
 
 
 def icon4444(path):
+    """32 x 32, then 48 x 48"""
     from PIL import Image
     im = Image.open(path).convert('RGBA')
-    if im.size != (32, 32):
-        die(f'{path}: {im.size}, not 32 x 32')
+    if im.size[0] != im.size[1] or im.size[0] < 48:
+        die(f'{path}: {im.size}, a square of 48 or more is needed')
     out = bytearray()
-    for r, g, b, a in im.getdata():
-        v = (a >> 4) << 12 | (r >> 4) << 8 | (g >> 4) << 4 | b >> 4
-        out += v.to_bytes(2, 'big')
+    for n in (32, 48):
+        for r, g, b, a in (im if im.size == (n, n) else im.resize((n, n), Image.LANCZOS)).getdata():
+            v = (r + 8) // 17 << 8 | (g + 8) // 17 << 4 | (b + 8) // 17 | (a + 8) // 17 << 12
+            out += v.to_bytes(2, 'big')
     return bytes(out)
 
 

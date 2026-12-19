@@ -160,7 +160,7 @@ static void wipe(void)
 	char c[1100];
 	snprintf(c, sizeof c, "rm -rf -- '%s/disk' '%s/sd2'", root, root);
 	if (system(c)) abort();
-	put("/disk/System/packages.txt", "paint 5\nworkshop 10\ndoom2 4\nships 3\n");
+	put("/disk/System/packages.txt", "paint 5 1.4\nworkshop 10 1.0\ndoom2 4 1.0\nships 3\n");
 	if (mkdir(real("/sd2"), 0755) || mkdir(real("/sd2/malvina"), 0755) || mkdir(real(PKG_DIR), 0755)) abort();
 }
 /* a version of "workshop": 1 = three files, 2 = one gone, one added in a new folder */
@@ -207,7 +207,7 @@ static void texts(void)
 		{ "ver 1\nos 0.6\nfile Programs/a.mvx\n", 1 }, { "ver 1\nos 0.6\nfile Programs/a.mvx", 0 }, { "ver 1\nos 0.6\nfile Programs/a.mvx\nfile Programs/b", 0 }, { "ver 0\nos 0.6\nfile Programs/a.mvx\n", 0 },
 		{ "ver 1x\nos 0.6\nfile Programs/a.mvx\n", 0 }, { "ver 1000000\nos 0.6\nfile Programs/a.mvx\n", 0 }, { "ver 1\nfile Programs/a.mvx\n", 0 },
 		{ "ver 1\nos 0.256\nfile Programs/a.mvx\n", 0 }, { "ver 1\nos 0\nfile Programs/a.mvx\n", 0 }, { "ver 1\nos 0.6\n", 0 }, { "", 0 },
-		{ "ver 1\nos 0.6\nfile Programs/a.mvx\nrun x\n", 0 },
+		{ "ver 1\nos 0.6\nfile Programs/a.mvx\nrun x\n", 0 }, { "ver 1\nshow 12345678901\nos 0.6\nfile Programs/a.mvx\n", 1 }, { "ver 1\nshow 123456789012\nos 0.6\nfile Programs/a.mvx\n", 0 },
 		{ "ver 1\nos 0.6\nfile Programs/../a.mvx\n", 0 }, { "ver 1\nos 0.6\nfile System/Settings/net.cfg\n", 0 }, { "ver 1\nos 0.6\nfile /Programs/a.mvx\n", 0 },
 		{ "ver 1\nos 0.6\nfile Programs/\n", 0 }, { "ver 1\nos 0.6\nfile Programs/a/\n", 0 }, { "ver 1\nos 0.6\nfile Programs//a\n", 0 }, { "ver 1\nos 0.6\nfile Programs/.a\n", 0 },
 		{ "ver 1\nos 0.6\nfile Programs/a\\b\n", 0 }, { "ver 1\nos 0.6\nfile Programs/a\tb\n", 0 }, { "ver 1\nos 0.6\nfile System/Bin/ls.mvx\n", 1 },

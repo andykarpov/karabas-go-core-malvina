@@ -3,6 +3,7 @@
  * write into the caller's buffers until it has answered. */
 #include <string.h>
 #include "fs.h"
+#include "pkg.h"
 #include "../kernel/kernel.h"
 
 int32_t __mv_fs_call(struct fs_req *r, uint32_t type)
@@ -284,5 +285,11 @@ int32_t __mv_state_start(void)
 		mv_sleep_us(50000);
 	}
 	struct fs_req r = { 0 };
-	return __mv_fs_call(&r, FS_STATE);
+	int32_t on = __mv_fs_call(&r, FS_STATE);
+	if (on == 1) {                          /* О24: the packages on the card, before any program runs (pkg.h) */
+		struct mv_os_info oi = { .size = sizeof oi };
+		mv_os_info(&oi);
+		pkg_start(oi.version);
+	}
+	return on;
 }

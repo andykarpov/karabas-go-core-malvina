@@ -23,7 +23,7 @@ def make(root, pk):
         open(d + '/package.txt', 'w').write(t)
         open(d + '/a', 'w').write('abc')
         open(d + '/b', 'w').write('hello')
-        Image.new('RGBA', (32, 32), (255, 0, 0, 255)).save(d + '/i.png')
+        Image.new('RGBA', (48, 48), (255, 0, 0, 255)).save(d + '/i.png')
 
 
 def tool(root, out):
@@ -43,13 +43,13 @@ for k, (a, b) in enumerate((('System/Games/w.dat', 'System/Settings/w'), ('ver 1
 
 H = 'a' * 64
 P = f'id a\nver 1\nshow 1\nos 0.1\nkind app\nname A\nabout B\nfile {H} 3 Programs/a\nend\n'
-W = f'malvina-catalog 1\nserial 5\nicons {H} 2048\n' + P + 'done\n'
+W = f'malvina-catalog 1\nserial 5\nicons {H} 6656\n' + P + 'done\n'
 TEXTS = [(0, W), (-3, W.replace('catalog 1', 'catalog 2')), (-2, W.replace('malvina-', 'x-')), (-2, W.replace('serial 5\n', '')), (-2, W.replace('done\n', '')),
-         (-2, W + 'x'), (-2, W + '\0x'), (-2, W.replace('end\n', '')), (-2, W.replace('2048', '4096')), (-2, W.replace('ver 1\n', '')), (-2, W.replace('os 0.1', 'os 0.256')),
+         (-2, W + 'x'), (-2, W + '\0x'), (-2, W.replace('end\n', '')), (-2, W.replace('6656', '4096')), (-2, W.replace('ver 1\n', '')), (-2, W.replace('os 0.1', 'os 0.256')),
          (-2, W.replace('id a', 'id ../a')), (0, W.replace('serial 5\n', 'serial 5\nlater thing\n')), (0, W.replace('ver 1\n', 'ver 1\nlater thing\n')),
          (0, W.replace('kind app', 'kind music')), (-2, W.replace(' 3 Programs', ' 0 Programs')), (-2, W.replace(H + ' 3', H[:-1] + 'g 3')),
-         (-2, W.replace('ver 1\n', 'ver 1000000\n')), (-2, W.replace('serial 5', 'serial 9999999999')), (-2, W.replace('\ndone', '\ndone\0')), (-2, W.replace('name A', 'name')),
-         (-2, W.replace(P, P * 65).replace('2048', str(2048 * 65))), (0, W.replace(P, P * 64).replace('2048', str(2048 * 64))),
+         (-2, W.replace('ver 1\n', 'ver 1000000\n')), (-2, W.replace('serial 5', 'serial 9999999999')), (-2, W.replace('\ndone', '\ndone\0')), (-2, W.replace('name A', 'name')), (-2, W.replace('show 1', 'show 123456789012')),
+         (-2, W.replace(P, P * 65).replace('6656', str(6656 * 65))), (0, W.replace(P, P * 64).replace('6656', str(6656 * 64))),
          (-2, W.replace(f'file {H} 3 Programs/a\n', f'file {H} 3 Programs/a\n' * 17))]
 with open(T + '/n.txt', 'w') as f:
     for k, (want, t) in enumerate(TEXTS):
