@@ -381,8 +381,14 @@ int32_t k_init_task(void *arg)
 	for (int k = 0; k < 100 && __mv_wm_titled("Войти по коду"); k++) quiet(20);
 	main_win();
 	check("  no such game, Esc: still the computer's game, placing", num("opp") * 10 + num("phase"), 1);
-	click(324 + 60, 214 + 12); click(324 + 120, 250 + 12);
-	check("  «Случайно», «Готово»: playing", num("phase"), 2);
+	click(324 + 60, 214 + 12);
+	for (int k = 6; k < SH_SHIPS; k++) {                /* a click turns a ship: one of one cell stays a right one */
+		dump_get();
+		const char *p = strstr(dmp, "fleet=");
+		if (p) click(40 + 22 * (p[6 + 4 * k] - '0') + 11, 90 + 22 * (p[7 + 4 * k] - '0') + 11);
+	}
+	click(324 + 120, 250 + 12);
+	check("  «Случайно», the ships of one cell clicked, «Готово»: playing", num("phase"), 2);
 	sh_rand_seed(&rng, 3);
 	sh_random(&mine, SH_AGAIN, &rng);
 	sh_random(&ai, SH_AGAIN, &rng);

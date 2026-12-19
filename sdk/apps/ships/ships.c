@@ -793,13 +793,14 @@ static void place_drop(int x, int y)    /* the ship in hand let go at the mouse 
 		int len = sh_len[k], c = (x - SEA0) / CELL, r = (y - SEAY) / CELL;
 		if (!hand_v && c + len > SH_N) c = SH_N - len;
 		if (hand_v && r + len > SH_N) r = SH_N - len;
-		if (sh_fits(&pf, k, c, r, hand_v, G.rules)) { pf.s[k] = (struct sh_ship){ (int8_t)c, (int8_t)r, (int8_t)hand_v, 1 }; return; }
+		if (sh_fits(&pf, k, c, r, hand_v, G.rules)) { pf.s[k] = (struct sh_ship){ (int8_t)c, (int8_t)r, (int8_t)(hand_v && len > 1), 1 }; return; }
 	}
 	if (hand_had) pf.s[k] = (struct sh_ship){ (int8_t)hand_back_c, (int8_t)hand_back_r, (int8_t)hand_back_v, 1 };
 }
 static void turn_ship(int k)            /* a placed ship turned about its bow, if it fits */
 {
 	struct sh_ship o = pf.s[k];
+	if (sh_len[k] == 1) return;         /* one cell: nothing to turn, and sh_valid takes no turned one */
 	pf.s[k].on = 0;
 	if (sh_fits(&pf, k, o.c, o.r, !o.v, G.rules)) pf.s[k] = (struct sh_ship){ o.c, o.r, (int8_t)!o.v, 1 };
 	else pf.s[k] = o;
