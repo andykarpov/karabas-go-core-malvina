@@ -200,6 +200,38 @@ int32_t k_init_task(void *arg)
 		say("  the second time: free SRAM %ld, before %ld\n", fr, was);
 		check("  the second time: the memory back (SRAM, one header's slack)", fr >= was - 8, 1);
 	}
+	/* О23.4: the card's programs in the same menu: a new one, one that is on the disk too (once), one in Games */
+	say("EMU MEDIA sd2 swap\n");
+	quiet(1500);
+	mv_mkdir("/sd2/malvina", 0755); mv_mkdir("/sd2/malvina/Programs", 0755); mv_mkdir("/sd2/malvina/Programs/Games", 0755);
+	static const char *const card[] = { "CLOCK.MVX", "Card1.mvx", "Games/Card2.mvx" };
+	for (int k = 0; k < 3; k++) {
+		char p[64];
+		snprintf(p, sizeof p, "/sd2/malvina/Programs/%s", card[k]);
+		in = mv_open("/disk/Programs/Games/Clock.mvx", MV_O_RDONLY, 0); out = mv_open(p, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+		while (in >= 0 && out >= 0 && (n = mv_read(in, buf, sizeof buf)) > 0) mv_write(out, buf, (uint32_t)n);
+		mv_close(in); mv_close(out);
+	}
+	click(16, 12);
+	say("cost: the menu with the card's programs: %lu us\n", (unsigned long)__mv_wm_sys_us);
+	click(60, row(48));
+	check("the card's Card1.mvx in the menu, its CLOCK.MVX not twice: 208 high", menu_on() ? __mv_wm_hw[0].h : 0, 208);
+	click(60, row(72));
+	check("  \"Игры\": one directory of both, 2 programs: 88 high", menu_on() ? __mv_wm_hw[0].h : 0, 88);
+	click(60, row(72));                     /* the second: Card2.mvx, or Clock.mvx (the names are the same) */
+	check("  chosen: started", !menu_on(), 1);
+	quiet(1500);
+	if (__mv_wm_sys_last > 0) {
+		check("  it runs", __mv_alive(__mv_wm_sys_last), 1);
+		mv_task_kill(__mv_wm_sys_last);
+		for (int k = 0; k < 300 && __mv_alive(__mv_wm_sys_last); k++) quiet(10);
+	}
+	say("EMU MEDIA sd2 eject\n");
+	quiet(1500);
+	click(16, 12);
+	click(60, row(48));
+	check("  the card out: as before, 184 high", menu_on() ? __mv_wm_hw[0].h : 0, 184);
+	keys("41 41u");
 	say("O6SYS END %d WRONG\n", bad);
 	__mv_wm_quit(0);
 	__mv_fs_quit();

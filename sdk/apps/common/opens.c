@@ -18,10 +18,11 @@ static uint32_t stamp;                  /* of the folder's .mvx files when read 
 
 void progs_forget(void) { np = -1; }
 static int by_name(const void *a, const void *b) { return strcasecmp(((const struct prog *)a)->name, ((const struct prog *)b)->name); }
-static void scan(void)
+/* О23.4: the card's programs too: listed there, named as in PROGS (fs reads them so, the card's first) */
+static const char *const dirs[2] = { PROGS, "/sd2/malvina/Programs" };
+static void scan_dir(const char *dir)
 {
-	np = 0;
-	int32_t d = mv_opendir(PROGS);
+	int32_t d = mv_opendir(dir);
 	if (d < 0) return;
 	struct mv_dirent de = { .size = sizeof de };
 	while (np < PROGS_MAX && mv_readdir(d, &de) == 0) {
@@ -29,27 +30,39 @@ static void scan(void)
 		if (l < 5 || strcasecmp(de.name + l - 4, ".mvx") || (de.mode & MV_S_IFMT) == MV_S_IFDIR) continue;
 		struct prog *p = &P[np];
 		if ((size_t)snprintf(p->path, sizeof p->path, PROGS "/%s", de.name) >= sizeof p->path) continue;
+		int had = 0;
+		for (int i = 0; i < np && !had; i++) had = !strcasecmp(P[i].path, p->path);
+		if (had) continue;
 		if (mvx2_opens(p->path, p->opens, sizeof p->opens) <= 0) continue;   /* opens nothing */
 		if (mvx2_info(p->path, p->name, sizeof p->name, p->icon, 0) < 0) continue;
 		np++;
 	}
 	mv_close(d);
+}
+static void scan(void)
+{
+	np = 0;
+	scan_dir(dirs[0]);
+	scan_dir(dirs[1]);
 	qsort(P, (size_t)np, sizeof P[0], by_name);
 }
 static uint32_t stamp_now(void)         /* the folder's listing only: cheap */
 {
 	uint32_t h = 2166136261u;
-	int32_t d = mv_opendir(PROGS);
-	if (d < 0) return 0;
-	struct mv_dirent de = { .size = sizeof de };
-	while (mv_readdir(d, &de) == 0) {
-		size_t l = strlen(de.name);
-		if (l < 5 || strcasecmp(de.name + l - 4, ".mvx")) continue;
-		for (const char *p = de.name; *p; p++) h = (h ^ (uint8_t)*p) * 16777619u;
-		h = (h ^ (uint32_t)de.bytes) * 16777619u;
-		h = (h ^ (uint32_t)de.mtime) * 16777619u;
+	for (int k = 0; k < 2; k++) {
+		int32_t d = mv_opendir(dirs[k]);
+		if (d < 0) continue;
+		struct mv_dirent de = { .size = sizeof de };
+		while (mv_readdir(d, &de) == 0) {
+			size_t l = strlen(de.name);
+			if (l < 5 || strcasecmp(de.name + l - 4, ".mvx")) continue;
+			for (const char *p = de.name; *p; p++) h = (h ^ (uint8_t)*p) * 16777619u;
+			h = (h ^ (uint32_t)de.bytes) * 16777619u;
+			h = (h ^ (uint32_t)de.mtime) * 16777619u;
+		}
+		mv_close(d);
+		h = (h ^ (uint32_t)k) * 16777619u;
 	}
-	mv_close(d);
 	return h;
 }
 int progs_n(void)

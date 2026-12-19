@@ -30,6 +30,7 @@
  * where the content starts in it. Positions (open, move, MV_EV_MOVE) are the outer top-left; sizes (open,
  * resize, MV_EV_RESIZE) the content's; mouse events are in the content, the frame's are the server's. */
 #include <string.h>
+#include <strings.h>
 #include "wm.h"
 #include "gfx.h"
 #include "locale.h"
@@ -2179,7 +2180,7 @@ static void menu_gone(int i)            /* window i closed or hidden: its menu s
 /* A click on the sign: "О Malvina", "Программы" (a submenu: the programs in /disk/Programs by their MVX2 name
  * and icon), "Все программы…", "Файлы", "Настройки…"; an item whose program is not on the disk is grey. A
  * choice starts the program detached, from a task of the server's (the server does not wait for the load). */
-#define SYS_PROGS 30
+#define SYS_PROGS 48
 enum { SYS_ABOUT = 1, SYS_ALL, SYS_FILES, SYS_SETTINGS, SYS_NONE = 99, SYS_PROG = 100, DOCK_NEW = 301, DOCK_PIN, DOCK_CLOSE };
 static const char *const sys_paths[] = { 0, "/disk/Programs/Settings.mvx", "/disk/System/Apps.mvx", "/disk/Programs/Files.mvx", "/disk/Programs/Settings.mvx" };
 static char sys_name[SYS_PROGS][WM_NAME], sys_file[SYS_PROGS][48];
@@ -2210,6 +2211,8 @@ static uint32_t sys_sig;                /* the directory's entries as last read 
 static char sys_gdir[SYS_GROUPS][16], sys_gname[SYS_GROUPS][WM_NAME];
 static uint8_t sys_grp[SYS_PROGS];      /* a program's directory: 0 /disk/Programs, g + 1 sys_gdir[g] */
 static int sys_gn;
+static int sys_card;                    /* О23.4: a pass over /sd2/malvina/Programs: its files under the names of /disk/Programs (fs reads
+                                         * them so, the card's first); what is on both: once */
 static uint32_t sys_entries(const char *dir, int g, int list)   /* a pass over a directory: its signature; list: the programs read too;
                                          * g < 0: /disk/Programs (its directories passed too), else the directory sys_gdir[g] */
 {
@@ -2218,7 +2221,9 @@ static uint32_t sys_entries(const char *dir, int g, int list)   /* a pass over a
 	char sub[SYS_GROUPS][16];
 	int ns = 0;
 	size_t dl = strlen(dir);
-	int32_t d = mv_opendir(dir);
+	char real[64] = "/sd2/malvina";
+	strcpy(real + 12, dir + 5);             /* dir: "/disk/Programs", one directory (< 40) more */
+	int32_t d = mv_opendir(sys_card ? real : dir);
 	if (d < 0) return 0;
 	while (mv_readdir(d, &de) == 0) {
 		size_t l = strlen(de.name);
@@ -2234,6 +2239,9 @@ static uint32_t sys_entries(const char *dir, int g, int list)   /* a pass over a
 		char *f = sys_file[sys_n];
 		memcpy(f, dir, dl); f[dl] = '/';
 		memcpy(f + dl + 1, de.name, l + 1);
+		int had = 0;
+		for (int i = 0; i < sys_n && !had; i++) had = !strcasecmp(sys_file[i], f);
+		if (had) continue;
 		if (mvx2_info(f, sys_name[sys_n], sizeof sys_name[0], sys_ic[sys_n], 0) < 0) continue;   /* not a program */
 		int any = 0;
 		for (int i = 0; i < 256 && !any; i++) any = sys_ic[sys_n][i] != 0;
@@ -2259,7 +2267,8 @@ static uint32_t sys_entries(const char *dir, int g, int list)   /* a pass over a
 		for (size_t i = 0; i < l; i++) h = (h ^ (uint8_t)sub[j][i]) * 16777619u;
 		memcpy(p, dir, dl); p[dl] = '/'; memcpy(p + dl + 1, sub[j], l + 1);
 		int gi = -1;
-		if (list && sys_gn < SYS_GROUPS) {
+		for (int i = 0; list && i < sys_gn; i++) if (!strcasecmp(sys_gdir[i], sub[j])) gi = i;
+		if (list && gi < 0 && sys_gn < SYS_GROUPS) {
 			gi = sys_gn++;
 			memcpy(sys_gdir[gi], sub[j], l + 1);
 			const char *nm = sub[j];        /* its name; "Games" in the catalog's language */
@@ -2273,15 +2282,23 @@ static uint32_t sys_entries(const char *dir, int g, int list)   /* a pass over a
 	return sig | 1;
 }
 int32_t __mv_wm_sys_reads;              /* the programs' files read again (the tests) */
+static uint32_t sys_both(int list)      /* /disk/Programs, then the card's */
+{
+	uint32_t a = sys_entries("/disk/Programs", -1, list);
+	sys_card = 1;
+	uint32_t b = sys_entries("/disk/Programs", -1, list);
+	sys_card = 0;
+	return a | b ? (a + b * 3) | 1 : 0;
+}
 static void sys_scan(void)              /* the programs: the .mvx files of /disk/Programs and of its directories, by name; read again only
                                          * when their entries changed (OS-API 61; a FAT directory's own time stays when files come and go:
                                          * the entries' names, sizes, times) */
 {
-	uint32_t sig = sys_entries("/disk/Programs", -1, 0);
+	uint32_t sig = sys_both(0);
 	if (!sig) { sys_n = 0; sys_gn = 0; sys_sig = 0; return; }
 	if (sig == sys_sig) return;
 	sys_n = 0; sys_gn = 0;
-	sys_sig = sys_entries("/disk/Programs", -1, 1);
+	sys_sig = sys_both(1);
 	for (int a = 1; a < sys_gn; a++)        /* the directories by their shown names */
 		for (int b = a; b > 0 && strcmp(sys_gname[b - 1], sys_gname[b]) > 0; b--) {
 			char t[WM_NAME];

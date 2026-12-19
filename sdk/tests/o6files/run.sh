@@ -17,7 +17,7 @@ passes() {   # $1 = image: exactly one "O6FILES END 0 WRONG", the kernel halts, 
 	rm -f -- "$T"/*_000.png
 	cp "$1" "$T/disk.img"; cp "$CARD" "$T/sd2a.img"
 	(cd "$T" && timeout "${O4_TIMEOUT:-180}" "$EMU" --load "$TEST" --disk "$T/disk.img" --sd2 none --sd2-alt "$T/sd2a.img" \
-		--frames 13000 --quiet --debug-fifo 8 > "$O4/files_out.txt" 2>&1) || true
+		--frames 14000 --quiet --debug-fifo 8 > "$O4/files_out.txt" 2>&1) || true
 	local o=$O4/files_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$' "$o" && [ "$(grep -c '^O6FILES END' "$o")" = 1 ] \
 		&& grep -qx 'O6FILES END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
@@ -125,6 +125,7 @@ mutant "В новом окне: nothing"            files.c 's/if (sel_path(p) \
 mutant "open.cfg not read"                ../common/opens.c 's/^\tint k = cfg_get(ext);$/\tint k = -1;/'
 mutant "the programs not read again"      ../common/opens.c 's/if (np < 0 || s != stamp)/if (np < 0)/'
 mutant "open.cfg: the other lines lost"   ../common/opens.c 's/if (!same \&\& \*l \&\& on + strlen(l) + 2 < sizeof o)/if (0)/'
+mutant "О23.4: the card's programs not offered" ../common/opens.c 's/^\tscan_dir(dirs\[1\]);/\t(void)0;/'
 mutant "the default program not used"     files.c 's/if (k >= 0) { open_with(k, p, name); return; }/(void)k;/'
 mutant "several: the first only copied"      files.c 's/for (int32_t k = 0; k < ns \&\& n <= CLIP_BIG; k++)/for (int32_t k = 0; k < 1 \&\& n <= CLIP_BIG; k++)/'
 mutant "a paste: the first path only"        files.c 's/^\t\tnm\[cnt++\] = s + 1;/\t\tif (!cnt) nm[cnt++] = s + 1;/'

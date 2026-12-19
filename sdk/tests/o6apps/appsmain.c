@@ -156,6 +156,20 @@ int32_t k_init_task(void *arg)
 	/* four programs (the copies of Clock deleted): no scroll bar, the columns from 15 */
 	static const char *const copies[] = { "Clock1", "Clock2", "Clock3", "Clock4", "Clock5", "Games/Clock6" };   /* Б1.9: the sixth in Games */
 	int gone = 0;
+	static uint8_t buf[4096];
+	say("EMU MEDIA sd2 swap\n");            /* О23.4: the six copied onto the card, and the Paint that stays */
+	quiet(1500);
+	mv_mkdir("/sd2/malvina", 0755); mv_mkdir("/sd2/malvina/Programs", 0755); mv_mkdir("/sd2/malvina/Programs/Games", 0755);
+	for (int k = 0; k < 7; k++) {
+		char p[64], q[64];
+		snprintf(p, sizeof p, "/disk/Programs/%s.mvx", k < 6 ? copies[k] : "Paint");
+		snprintf(q, sizeof q, "/sd2/malvina/Programs/%s.mvx", k < 6 ? copies[k] : "PAINT");
+		int32_t in = mv_open(p, MV_O_RDONLY, 0), out = mv_open(q, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644), n;
+		while (in >= 0 && out >= 0 && (n = mv_read(in, buf, sizeof buf)) > 0) mv_write(out, buf, (uint32_t)n);
+		mv_close(in); mv_close(out);
+	}
+	say("EMU MEDIA sd2 eject\n");
+	quiet(1500);
 	for (int k = 0; k < 6; k++) {
 		char p[48];
 		snprintf(p, sizeof p, "/disk/Programs/%s.mvx", copies[k]);
@@ -167,6 +181,16 @@ int32_t k_init_task(void *arg)
 	apps = __mv_wm_sys_last;
 	quiet(300);
 	shot("a5", x, y, 48, 0, 0, 4);
+	keys("41 41u");
+	check("  Esc: closed", wait_apps(0, &x, &y) && ended(apps), 1);
+
+	say("EMU MEDIA sd2 insert\n");
+	quiet(1500);
+	open_apps();
+	check("the card in: its six with the four, Paint once: its window", wait_apps(1, &x, &y), 1);
+	apps = __mv_wm_sys_last;
+	quiet(600);
+	shot("a6", x, y, 48, 0, 0, 10);
 	keys("41 41u");
 	check("  Esc: closed", wait_apps(0, &x, &y) && ended(apps), 1);
 

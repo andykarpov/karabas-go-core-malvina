@@ -105,6 +105,33 @@ int32_t k_init_task(void *arg)
 		media("insert");
 		is(SET "/a.cfg", "a = mine\n");
 		check("back: a write", put(SET "/b2.cfg", "back\n"), 0);
+	} else if (!strcmp(mode, "over")) {     /* О23.4: the card's programs over the image's */
+		check("on SD2", s, 1);
+		check("/sd2/malvina/Programs is made", vol_of("/sd2/malvina/Programs"), 2);
+		is("/disk/Programs/p.mvx", "image\n"); check("  of the image", vol_of("/disk/Programs/p.mvx"), 1);
+		check("an update comes", put("/sd2/malvina/Programs/P.MVX", "card, newer\n"), 0);
+		check("a new one", put("/sd2/malvina/Programs/n.mvx", "new\n"), 0);
+		is("/disk/Programs/p.mvx", "card, newer\n"); is("/disk/Programs/n.mvx", "new\n");
+		struct mv_stat st = { .size = sizeof st };
+		check("  stat: the card's", mv_stat("/disk/Programs/p.mvx", &st) == 0 && st.volume == 2 ? (long)st.bytes : -1, 12);
+		check("  the folder is /disk's, as it is", entries("/disk/Programs") * 10 + (long)vol_of("/disk/Programs"), 21);
+		mv_mkdir("/sd2/malvina/Programs/sub", 0755); mv_mkdir("/sd2/malvina/System", 0755); mv_mkdir("/sd2/malvina/System/Games", 0755);
+		check("  a folder of the card: not here", vol_of("/disk/Programs/sub"), 0);
+		check("its data", put("/sd2/malvina/System/Games/d.dat", "data\n"), 0);
+		is("/disk/System/Games/d.dat", "data\n");
+		check("other folders: never", put("/sd2/malvina/System/other.txt", "wrong\n"), 0);
+		is("/disk/System/other.txt", "other\n");
+		check("written: the image's own", put("/disk/Programs/p.mvx", "image 2\n"), 0);
+		is("/sd2/malvina/Programs/P.MVX", "card, newer\n");
+		check("deleted: the image's own", mv_unlink("/disk/Programs/p.mvx"), 0);
+		is("/disk/Programs/p.mvx", "card, newer\n");
+		check("  the card's only: not by this name", mv_unlink("/disk/Programs/n.mvx"), MV_ENOENT);
+		check("  (put back)", put("/disk/Programs/p.mvx", "image 3\n"), 0);
+		media("eject");
+		is("/disk/Programs/p.mvx", "image 3\n");
+		is("/disk/Programs/n.mvx", "(-2)");
+		media("insert");
+		is("/disk/Programs/p.mvx", "card, newer\n");
 	} else if (!strcmp(mode, "again")) {    /* the same card, a new image */
 		check("on SD2", s, 1);
 		is(SET "/a.cfg", "a = mine\n"); is(NET, "ssid = work\n"); is(SET "/b2.cfg", "back\n");

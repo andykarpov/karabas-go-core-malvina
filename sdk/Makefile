@@ -2007,9 +2007,9 @@ apps-mut:
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(APPSAPP) -c -o $(APPS_OUT).o $(APPS_SRC)
 	$(O2LD) -o $(APPS_OUT).elf $(OP)/crt0.o $(APPS_OUT).o $(O4)/apps_info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
 	python3 tools/mkmvx2.py $(APPS_OUT).elf $(APPS_OUT).mvx --name Programs --gui --icon $(APPSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
-o6apps: $(O4)/o6apps.mvx $(O4)/o6apps.img $(EMU) $(O6AS)/appscheck.py $(O4US)/uicheck.py $(O4KS)/deskcheck.py $(O4FS)/mvfdraw.py
+o6apps: $(O4)/o6apps.mvx $(O3)/sd2a.img $(O4)/o6apps.img $(EMU) $(O6AS)/appscheck.py $(O4US)/uicheck.py $(O4KS)/deskcheck.py $(O4FS)/mvfdraw.py
 	@$(O6AS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
-		"$(KOBJ) $(O4)/appsmain.o $(O4)/appsblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/o6apps.img "$(MAKE) -s -C $(CURDIR) apps-mut"
+		"$(KOBJ) $(O4)/appsmain.o $(O4)/appsblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/o6apps.img "$(MAKE) -s -C $(CURDIR) apps-mut" $(O3)/sd2a.img
 .PHONY: o6apps apps-mut
 
 # О6.2 o6ui: the ui's side list, table, grid in a field, progress bar (tests/o6ui)
@@ -2549,9 +2549,9 @@ $(O4)/o6sys.mvx: $(O6YS)/sysmain.c tests/o3fs/blobs.S $(O4)/tabpack.pak $(KOBJ) 
 $(O4)/o6sys.img: $(O6YS)/mkimg.sh $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx $(O5M)/term.mvx $(wildcard fonts/*.mvf) $(RUCATS) tests/l10n/add_ru.sh
 	$(O6YS)/mkimg.sh $@ fonts $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx $(O5M)/term.mvx
 	@tests/l10n/add_ru.sh $@   # О6.3: the Russian texts (ru catalogs, lang = ru)
-o6sys: $(O4)/o6sys.mvx $(O4)/o6sys.img $(EMU) $(O6YS)/syscheck.py $(O6MS)/menucheck6.py $(O4MS)/menucheck.py $(O4KS)/deskcheck.py $(O4FS)/mvfdraw.py
+o6sys: $(O4)/o6sys.mvx $(O3)/sd2a.img $(O4)/o6sys.img $(EMU) $(O6YS)/syscheck.py $(O6MS)/menucheck6.py $(O4MS)/menucheck.py $(O4KS)/deskcheck.py $(O4FS)/mvfdraw.py
 	@$(O6YS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
-		"$(KOBJ) $(O4)/sysmain.o $(O4)/sysblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/o6sys.img
+		"$(KOBJ) $(O4)/sysmain.o $(O4)/sysblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/o6sys.img $(O3)/sd2a.img
 .PHONY: o6sys
 # О6.1 o6dock: the programs pinned in the Dock (tests/o6dock)
 O6DS    := tests/o6dock

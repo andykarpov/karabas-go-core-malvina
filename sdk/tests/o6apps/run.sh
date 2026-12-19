@@ -5,7 +5,7 @@
 # <apps rebuild>: a command that builds Apps.mvx from APPS_SRC=<source> into APPS_OUT=<path without .mvx> (make apps-mut).
 set -e
 . "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
-O4=$1; EMU=$2; CROSS=$3; KCFLAGS=$4; LDCMD=$5; OBJS=$6; LIBS=$7; IMG=$8; REBUILD=$9
+O4=$1; EMU=$2; CROSS=$3; KCFLAGS=$4; LDCMD=$5; OBJS=$6; LIBS=$7; IMG=$8; REBUILD=$9; CARD=${10}
 HERE=$(cd "$(dirname "$0")" && pwd)
 SDK=$HERE/../..
 OS=$SDK/os
@@ -15,9 +15,9 @@ mkdir "$T/progs"
 MTOOLS_SKIP_CHECK=1 mcopy -i "$IMG" ::Programs/*.mvx ::Programs/Games/*.mvx "$T/progs/"   # Б1.9: and the directory's (Games; not Games/Deep)
 
 passes() {   # $1 = .mvx, $2 = image: exactly one "O6APPS END 0 WRONG", no WRONG line, the kernel halts, no panic; the frames right
-	rm -f -- "$T"/a[1-5]_000.png
-	cp "$2" "$T/disk.img"
-	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/disk.img" --frames 4000 --quiet --debug-fifo 8 > "$O4/apps_out.txt" 2>&1) || true
+	rm -f -- "$T"/a[1-6]_000.png
+	cp "$2" "$T/disk.img"; cp "$CARD" "$T/card.img"
+	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/disk.img" --sd2 none --sd2-alt "$T/card.img" --frames 5500 --quiet --debug-fifo 8 > "$O4/apps_out.txt" 2>&1) || true
 	local o=$O4/apps_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$' "$o" && [ "$(grep -c '^O6APPS END' "$o")" = 1 ] \
 		&& grep -qx 'O6APPS END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
@@ -66,6 +66,8 @@ mutant "a double click not Enter"            os/ui/ui.c 's/if (k == e->last_row 
 mutant "a plain grid in a field"             os/ui/ui.c 's/int plain = (e->flags \& MV_UI_PLAIN) != 0;/int plain = 0;/'
 mutant "the icons 32 not their own cells"    os/ui/ui.c 's/int big = !e->isz || e->isz >= 48, p/int big = 1, p/'
 mutant "the programs not sorted"             apps/apps/apps.c 's/while (k > 0 \&\& strcmp(name\[k - 1\], name\[k\]) > 0) {/while (0) {/'
+mutant "О23.4: the card's not listed"        apps/apps/apps.c 's/ card = 1; / /'
+mutant "О23.4: on both: twice"               apps/apps/apps.c 's/^\t\tif (had) continue; /\t\t(void)had; /'
 mutant "no common icon"                      apps/apps/apps.c 's/\treturn desk_win48;/\treturn big;/'
 mutant "not a program listed"                apps/apps/apps.c 's/if (mvx2_info(path\[np\], name\[np\], sizeof name\[0\], 0, 0) < 0) continue;/mvx2_info(path[np], name[np], sizeof name[0], 0, 0);/'
 mutant "the window kept after the start"     apps/apps/apps.c 's/if (r == 1 \&\& a.what == MV_UI_ENTER \&\& a.id == grid \&\& run(a.value)) break;/if (r == 1 \&\& a.what == MV_UI_ENTER \&\& a.id == grid) run(a.value);/'

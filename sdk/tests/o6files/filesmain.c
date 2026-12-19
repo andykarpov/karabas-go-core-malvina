@@ -1020,6 +1020,25 @@ int32_t k_init_task(void *arg)
 	files_focused();
 	mv_unlink("/disk/System/Settings/open.cfg");
 	mv_rename("/disk/Programs/Notes.mvx", "/disk/System/Notes.mvx");
+	say("EMU MEDIA sd2 insert\n");          /* О23.4: the same program on the card: offered as one of /disk/Programs */
+	quiet(1500);
+	mv_mkdir("/sd2/malvina", 0755); mv_mkdir("/sd2/malvina/Programs", 0755);
+	{
+		static uint8_t buf[4096];
+		int32_t in = mv_open("/disk/System/Notes.mvx", MV_O_RDONLY, 0), out = mv_open("/sd2/malvina/Programs/Notes.mvx", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644), n;
+		while (in >= 0 && out >= 0 && (n = mv_read(in, buf, sizeof buf)) > 0) mv_write(out, buf, (uint32_t)n);
+		mv_close(in); mv_close(out);
+	}
+	files_focused();
+	row(1);
+	keys("40 40u");
+	check("a Блокнот on the card: Enter opens f.txt with it", wait_for(two_ctx, 1, 8000), 1);
+	quiet(500);
+	keys("224 26 26u 224u");
+	wait_for(two_ctx, 0, 5000);
+	say("EMU MEDIA sd2 eject\n");
+	quiet(1500);
+	files_focused();
 	go_path("/disk");
 	title_is(files, "Файлы — /disk", 2000);
 

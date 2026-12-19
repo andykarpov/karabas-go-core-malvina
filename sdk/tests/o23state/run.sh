@@ -15,10 +15,11 @@ P=@@1M                                  # the card's partition
 python3 -c "open('$T/big.cfg','wb').write(bytes(i * 7 & 255 for i in range(9000)))"
 printf 'a = image\n' > "$T/a.cfg"; printf 'gone\n' > "$T/gone.cfg"; printf 'ssid = home\n' > "$T/esp32.net"; printf 'other\n' > "$T/other.txt"
 mkfs.fat -C -F 16 -n O23 "$T/disk0.img" 16384 >/dev/null
-mmd -i "$T/disk0.img" ::System ::System/Settings ::System/Settings2 ::Documents
+mmd -i "$T/disk0.img" ::System ::System/Settings ::System/Settings2 ::Documents ::Programs
 mcopy -i "$T/disk0.img" "$T/a.cfg" "$T/big.cfg" "$T/gone.cfg" ::System/Settings/
 mcopy -i "$T/disk0.img" "$T/esp32.net" "$T/other.txt" ::System/
 mcopy -i "$T/disk0.img" "$T/other.txt" ::System/Settings2/x
+printf 'image\n' | mcopy -i "$T/disk0.img" - ::Programs/p.mvx; printf 'q\n' | mcopy -i "$T/disk0.img" - ::Programs/q.mvx
 image() { cp "$T/disk0.img" "$1/disk.img"; printf '%s' "$2" | mcopy -i "$1/disk.img" - ::mode.txt; }
 go() {   # $1 = .mvx, $2 = the directory (disk.img, and sd2.img if there is a card), then more options
 	local m=$1 d=$2; shift 2
@@ -46,6 +47,10 @@ t_first() {   # then "again": the state outlives the image
 		&& [ "$(f "$d/disk.img" System/Settings/gone.cfg)" = gone ] || { echo "  /disk was written"; return 1; }
 	printf 'doc\n' | mcopy -i "$c" - ::malvina/Documents/d.txt
 	image "$d" again; go "$1" "$d" --sd2 "$d/sd2.img"; ok "$d" && sound "$d/sd2.img"
+}
+t_over() {
+	local d=$2; mkdir "$d"; cp "$O3/sd2a.img" "$d/sd2.img"; image "$d" over
+	go "$1" "$d" --sd2 "$d/sd2.img"; ok "$d" && sound "$d/sd2.img"
 }
 t_exfat() {
 	local d=$2; mkdir "$d"; cp "$O3/sd2c.img" "$d/sd2.img"; image "$d" first
@@ -86,12 +91,12 @@ R=
 all() {   # $1 = .mvx, the tests at once into a new directory R
 	local x p=0 pids=""
 	R=$(mktemp -d -p "$T")
-	for x in ${2:-first exfat none full cut}; do "t_$x" "$1" "$R/$x" > "$R/$x.log" 2>&1 & pids="$pids $!"; done
+	for x in ${2:-first over exfat none full cut}; do "t_$x" "$1" "$R/$x" > "$R/$x.log" 2>&1 & pids="$pids $!"; done
 	for x in $pids; do wait "$x" || p=1; done
 	return $p
 }
 all "$O3/o23state.mvx" || { cat "$R"/*.log; echo "o23state: FAILED"; exit 1; }
-echo "o23state: first start, a new image, exFAT, no card, a full card, $(cat "$R/cut/cuts") power cuts: ok"
+echo "o23state: first start, a new image, the card's programs over the image's, exFAT, no card, a full card, $(cat "$R/cut/cuts") power cuts: ok"
 n=0
 mutant() {   # $1 = what, $2 = the tests that must see it, $3 = sed script on dos/fs.c
 	local src=$OS/dos/fs.c o objs=""
@@ -113,4 +118,10 @@ mutant "the old settings win again"       first 's/^\tif (r == FR_NO_FILE || r =
 mutant "copied into its place at once"    cut   's/STATE_DIR "\.new", old/STATE_DIR, old/; s/^\treturn f_rename(nw, STATE_DIR);/\treturn FR_OK;/'
 mutant "a full card not seen"             full  's/ \&\& w != n) r = FR_DENIED;/ \&\& w > n) r = FR_DENIED;/'
 mutant "no Documents"                     first 's/^\tf_mkdir("1:\/malvina\/Documents");.*/\t(void)0;/'
+mutant "the card's programs not read"     over  's/ over_path(path);$/ (void)0;/'
+mutant "stat: the image's"                over  's/^\t\tover_path(path);/\t\t(void)0;/'
+mutant "written into the card's"          over  's/if (acc == MV_O_RDONLY \&\& !(q->flags \& (MV_O_CREAT | MV_O_TRUNC))) over_path/over_path/'
+mutant "a folder taken from the card"     over  's/ || (fi.fattrib \& AM_DIR)) return 0;$/) return 0;/'
+mutant "all of System from the card"      over  's/"System\/Games\/", /"System\/", /'
+mutant "no Programs made"                 over  's/^\tf_mkdir(OVER_DIR "\/Programs");/\t(void)0;/'
 echo "o23state: $n mutations of fs caught"

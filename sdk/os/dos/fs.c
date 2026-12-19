@@ -489,6 +489,30 @@ static int state_path(const char *p, char *out)  /* p: plain, absolute; 1: it li
 	return 1;
 }
 
+/* ---- О23.4: the programs of SD2 over the image's. A file of these folders of /disk that is read (or asked about) is taken
+ * from the same place in /sd2/malvina when it is there: an updated program starts, a new one is found, by the paths the
+ * menus, the Dock and open.cfg know. Only files, only reading: a folder listed, a file written, renamed or deleted is the
+ * one named. The card out: the image's own again. */
+#define OVER_DIR "1:/malvina"
+static int over_path(char *path)        /* path_of's "0:/..."; 1: changed to the card's */
+{
+	static const char *const dirs[] = { "Programs/", "System/Games/", "System/Locale/", "System/Bin/" };
+	static char up[PATH_MAX_];
+	static FILINFO fi;
+	if (path[0] != '0' || !two_disks || !vols[1].sectors) return 0;
+	for (unsigned k = 0; k < sizeof dirs / sizeof dirs[0]; k++) {
+		size_t n = strlen(dirs[k]);
+		if (strncasecmp(path + 3, dirs[k], n) || !path[3 + n]) continue;
+		if (strlen(path) + sizeof OVER_DIR > sizeof up) return 0;
+		strcpy(up, OVER_DIR);
+		strcat(up, path + 2);
+		if (f_stat(up, &fi) != FR_OK || (fi.fattrib & AM_DIR)) return 0;
+		strcpy(path, up);
+		return 1;
+	}
+	return 0;
+}
+
 static mv_tid_t cur_proc;               /* the process of the request being served */
 static char norm[PATH_MAX_];            /* the last path path_of made plain */
 static int32_t path_of(mv_tid_t t, const char *p, char *out)
@@ -776,6 +800,7 @@ static int32_t do_open(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
 	if (r == 1) return MV_EISDIR;           /* "/" */
 	uint32_t acc = q->flags & 3;
 	if (acc == 3) return MV_EINVAL;
+	if (acc == MV_O_RDONLY && !(q->flags & (MV_O_CREAT | MV_O_TRUNC))) over_path(path);
 	BYTE mode = acc == MV_O_RDONLY ? FA_READ : acc == MV_O_WRONLY ? FA_WRITE : FA_READ | FA_WRITE;
 	if (q->flags & MV_O_CREAT) {
 		if (acc == MV_O_RDONLY) mode |= FA_WRITE;   /* FatFs creates only with write access; reads stay refused below */
@@ -1047,6 +1072,7 @@ static int32_t do_stat(const struct fs_req *q, mv_tid_t t)
 	}
 	else {
 		FILINFO fi;
+		over_path(path);
 		FRESULT fr = f_stat(path, &fi);
 		if (fr != FR_OK) return fr_err(fr);
 		stat_fill(&st, mode_of(fi.fattrib), fi.fsize, fat_time(fi.fdate, fi.ftime), fi.fattrib, (uint32_t)(path[0] - '0' + 1));
@@ -1227,6 +1253,7 @@ static int32_t do_state(void)
 	if (r == FR_NO_FILE || r == FR_NO_PATH) r = state_make();
 	if (r != FR_OK) return fr_err(r);       /* not FAT, full, broken: as without a card */
 	f_mkdir("1:/malvina/Documents");        /* there already: as it is */
+	f_mkdir(OVER_DIR "/Programs");
 	state_on = 1;
 	return 1;
 }
