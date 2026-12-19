@@ -280,8 +280,12 @@ int32_t k_init_task(void *arg)
 	static struct sh_fleet mine, ai, bot;
 	at(324 + 20, 82 + 9, 0);
 	at(324 + 20, 82 + 9, 1);                            /* the four-decker from the list */
+	settled();
+	long placed = num("draws");
 	at(40 + 2 * 22 + 11, 90 + 3 * 22 + 11, 1);          /* over (2, 3) */
 	at(40 + 4 * 22 + 11, 90 + 5 * 22 + 11, 1);          /* over (4, 5): in hand */
+	settled();
+	check("a ship carried over the sea: the window not drawn anew", num("draws") - placed, 0);
 	shot("s1", wx, wy, ww, wh);
 	at(40 + 4 * 22 + 11, 90 + 5 * 22 + 11, 0);
 	settled();
