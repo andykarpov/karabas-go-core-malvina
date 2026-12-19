@@ -122,9 +122,14 @@ static void show(uint32_t p, uint32_t b, int a)  /* in the blanking: what the ne
 	VID_WIN[0].base = b; VID_WIN[0].ctrl = b && a == 255 ? WIN_EN | 2 << 1 | WIN_ALPHA(255) : 0;
 }
 
+static void spare(void)                  /* the last figure never shows the other eight screens and the ground: the logo's */
+{
+	logo_mem(page[1][0], ground == page[1][0] + PAGES * STRIDE * 600 ? (PAGES + 1) * STRIDE * 600 : PAGES * STRIDE * 600);
+}
 void part_bobs(void)
 {
 	ready();
+	logo_first();
 	for (int i = 0; i < 2; i++) {
 		bar_clean(bar[i]);
 		put(label[0], bob_lw[0] * 2, bob_lw[0], bar[i] + 24 * 2);
@@ -136,6 +141,7 @@ void part_bobs(void)
 	uint32_t was = 0;
 	for (int g = 0; g < FIGS; g++) {
 		const fig_t *f = &fig[g];
+		if (g == FIGS - 1) spare();
 		uint32_t wipe = 0;                       /* the other eight screens: made clean meanwhile */
 		uint16_t in[PAGES] = { 0 };              /* balls put into each */
 		for (int u = 0; u < FIG_T; u++, t++) {
@@ -165,6 +171,7 @@ void part_bobs(void)
 				wipe += (uint32_t)n;
 			}
 			if (!(VID_LINE & 0x8000) && LINE_NOW < 400) floor_line();
+			while (!(VID_LINE & 0x8000) && LINE_NOW < 420 && logo_step()) ;
 			blt_wait();
 #ifdef TEST
 			if ((VID_LINE & 0x8000) || LINE_NOW > busy) busy = VID_LINE & 0x8000 ? 600 : LINE_NOW;
@@ -192,7 +199,7 @@ void part_bobs(void)
 #endif
 		for (int k = 0; k < n; k++) {
 			while (VID_LINE & 0x8000) ;
-			while (!(VID_LINE & 0x8000)) ;
+			while (!(VID_LINE & 0x8000)) if (LINE_NOW < 500) logo_step();
 			if (keys()) goto out;
 		}
 		if (n < SLOW) n += 1 + n / 8;
@@ -203,6 +210,7 @@ void part_bobs(void)
 	}
 out:
 	blt_wait();
+	spare();
 #ifdef TEST
 	printf("bobs: a frame's work ends by line %d of 600\n", busy);
 #endif
