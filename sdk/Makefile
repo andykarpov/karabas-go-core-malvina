@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot apptemplatetest
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -737,6 +737,16 @@ o3sd2: $(O3)/o3sd2.mvx $(O3)/disk.img $(O3)/sd2a.img $(EMU) tests/o3fs/sd2.sh
 	@tests/o3fs/sd2.sh $(O3) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O3)/sd2main.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o3sd2
+# o23state: the settings and the documents on SD2 (/sd2/malvina), chosen at the start (О23)
+$(O3)/o23state.mvx: tests/o23state/statemain.c $(KOBJ) $(KHDR) $(DOSHDR) ld/mvx.ld
+	@mkdir -p $(O3)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(O3)/statemain.o tests/o23state/statemain.c
+	$(LD) $(LDFLAGS) -o $(O3)/o23state.elf $(KOBJ) $(O3)/statemain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O3)/o23state.elf $@ --cross $(CROSS) >/dev/null
+o23state: $(O3)/o23state.mvx $(O3)/sd2a.img $(O3)/sd2c.img $(EMU) tests/o23state/run.sh
+	@tests/o23state/run.sh $(O3) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O3)/statemain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o23state
 # o3cut: a power cut after every STEP-th sector write of a fixed sequence of writes (STEP=1: all, ~15 s)
 O3CUT_STEP ?= 3
 o3cut: $(O3)/o3cut.mvx $(O3)/disk.img $(EMU) tests/o3fs/cut.sh tests/o3fs/cutcheck.py
