@@ -275,6 +275,58 @@ static void run_to_frame_end()            // until a captured frame is complete
 	while (!cap_done) { step(); if (step_n - s0 > 40000000ull) { ERR("no frame"); exit(1); } }
 }
 
+// Д0: a palette write in the middle of a frame. A full screen CLUT8 window of colour 1; palette[1] is
+// changed k CPU clocks after LINE = 300 is read: where the beam is then, the first pixel of the new colour.
+static int pal_test(int windows)
+{
+	memset(M->win, 0, sizeof M->win);
+	for (int i = 0; i < 4; i++) vreg(0x1200 + 0x10 * i, 0);
+	for (int i = 0; i < N_WIN; i++) vreg(0x1000 + 0x20 * i, 0);
+	memset(sd + (16u << 20), 1, 800 * 600);
+	uint32_t b = 0x1000 + 0x20 * (N_WIN - 1);
+	vreg(b + 2, 0); vreg(b + 4, 0); vreg(b + 6, 800); vreg(b + 8, 600);
+	vreg(b + 0xC, 0x0100); vreg(b + 0xE, 0); vreg(b + 0x10, 800); vreg(b, 1 | 1 << 1 | 255 << 8);
+	for (int i = 0; i < windows; i++) {      // small windows with shadows on every line: a busier line
+		b = 0x1000 + 0x20 * i;
+		vreg(b + 2, (uint16_t)(400 + 50 * i)); vreg(b + 4, 0); vreg(b + 6, 9); vreg(b + 8, 600);
+		vreg(b + 0xC, 0x0100); vreg(b + 0xE, 0); vreg(b + 0x10, 800); vreg(b, 1 | 1 << 1 | 8 | 200 << 8);
+	}
+	vreg(0x404, 0); vreg(0x406, 0x00FF);
+	int vb = vbl_count;
+	while (vbl_count < vb + 2) step();
+	uint64_t wmin = ~0ull, wmax = 0, wsum = 0; int wn = 0;
+	for (int n = 0; n < 14; n++) {
+		uint16_t was = n & 1 ? 0xFF00 : 0x00FF, now = (uint16_t)~was;
+		int vs0 = vs_pulses;
+		while (vs_pulses == vs0) step();
+		py = 0; px = 0; cap_on = 1; cap_done = 0;
+		while (!t->de) step();
+		uint64_t de0 = pix_n;                // the beam's position: pixel clocks from the first pixel
+		while ((gio(0, 0x02, 0) & 0x3FF) != 300) ;
+		for (int k = 0; k < n * 50; k++) cpu_clock();
+		uint64_t c0 = cpu_n;
+		vreg(0x406, now);
+		uint64_t w = cpu_n - c0, beam = pix_n - de0;
+		for (int k = 0; k < 40; k++) { uint64_t c1 = cpu_n; vreg(0x410, 0); uint64_t v = cpu_n - c1; if (v < wmin) wmin = v; if (v > wmax) wmax = v; wsum += v; wn++; }
+		while (!cap_done) step();
+		int fx = -1, fy = -1, mixed = 0;
+		for (int y = 0; y < 600; y++) {
+			int x = 0;
+			bool nw = (uint16_t)(frame[y][x][1] << 8 | frame[y][x][2]) == now;
+			if (fy < 0) for (; x < (windows ? 400 : 800); x++) if ((uint16_t)(frame[y][x][1] << 8 | frame[y][x][2]) == now) { fx = x; fy = y; break; }
+			if (fy >= 0 && y > fy && !nw) mixed++;
+		}
+		printf("pal: write of %d clocks ends at line %d + %4d px -> first new pixel: line %d x %d (%+d lines)%s\n", (int)w,
+		       (int)(beam / 1056), (int)(beam % 1056), fy, fx, fy - (int)(beam / 1056), mixed ? " MIXED" : "");
+	}
+	printf("pal: %d windows, register write min %d max %d mean %.2f CPU clocks, late lines %d\n", windows + 1, (int)wmin, (int)wmax, (double)wsum / wn, t->late_lines);
+	// VRAM window writes with the display running
+	uint64_t c0 = cpu_n; int n = 4000;
+	for (int i = 0; i < n; i++) vram(1, (uint32_t)i * 2, (uint16_t)i, 3);
+	printf("vram: %d sequential word writes, mean %.2f CPU clocks\n", n, (double)(cpu_n - c0) / n);
+	return errors ? 1 : 0;
+}
+
 int main(int argc, char **argv)
 {
 	int scenes = argc > 1 ? atoi(argv[1]) : 2;
@@ -291,6 +343,7 @@ int main(int argc, char **argv)
 	t->rst = 0; t->rst_pix = 0; t->rst_cpu = 0;
 	px = 0; py = 0; errors = 0;
 	while (!t->sd_ready) step();
+	if (argc > 3 && !strcmp(argv[3], "pal")) return pal_test(scenes);   // run_disp.sh <more windows> 1 pal
 	long bad = 0;
 	for (int n = 0; n < scenes; n++) {
 		scene(n);
