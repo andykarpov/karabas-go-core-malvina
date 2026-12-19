@@ -74,7 +74,7 @@ static void pulse(int lines, uint32_t c0, uint32_t c1)
 {
 	up = !up;
 	t.border = up ? c0 : c1;
-	t.sample = up ? 0x23282328u : 0xDCD8DCD8u;       /* +-9000 */
+	t.sample = up ? 0x05DC05DCu : 0xFA24FA24u;       /* +-1500: quiet, the music is the loud one */
 	tape_run(&t, lines);
 }
 static void pilot(int pulses)            /* 24 lines = 634 us: the Spectrum's 2168 T = 619 us */
@@ -114,7 +114,7 @@ static void fall(void)
 	uint32_t r = 0x1234567;
 	for (int i = 0; i < 6; i++) { y[i] = (Y0 + i * 64) * 16; v[i] = 0; }
 	for (int f = 0; f < 75; f++) {
-		int vol = f < 60 ? (60 - f) * 200 : 0;
+		int vol = f < 60 ? (60 - f) * 33 : 0;
 		if (f == 34) SHOT(3)
 		for (int g = 0; g < V_LINES / 4; g++) {
 			r = r << 1 ^ (r & 0x80000000u ? 0x04C11DB7u : 0);
