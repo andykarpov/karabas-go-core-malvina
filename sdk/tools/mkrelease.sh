@@ -77,8 +77,8 @@ Try: Files, Terminal (sh, lua, basic), Notepad, Paint, the games, Documents/Lua 
 Documents/BASIC (programs with windows, opened from Files), the player (Documents/Sounds).
 Malvina's Workshop (Programs, Games) is a puzzle game about chain reactions with a level designer;
 its sources: https://github.com/andykarpov/malvina-workshop (GPL 3.0).
-The tech demo, unfinished yet: Files, Demo, malvdemo.mvx. It takes the whole machine: save your work first; Esc or F12
-brings Malvina back.
+The tech demo: Files, Demo, malvdemo.mvx, about 4 minutes with music on the board's MIDI synthesizer. It takes the whole
+machine: save your work first; Space skips a part, Esc or F12 brings Malvina back.
 Network (Wi-Fi of the ESP32 / ZiFi32): Settings, Network.
 The games with an opponent (Chess, Checkers, Corners, Gomoku, Battleship, Durak, Nardy, Noughts and crosses): against
 the computer, two players at one machine, or over the network by an invitation code. A network game goes through
