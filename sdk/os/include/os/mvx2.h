@@ -25,6 +25,7 @@
 #include <stdint.h>
 
 #define MVX2_MAGIC  0x4D565832u         /* 'MVX2' */
+#define MVX1_MAGIC  0x4D565831u         /* 'MVX1': a program for the bare machine (mv_boot) */
 
 #define MVX2_F_LIBRARY  0x0001          /* a library: lib_id, lib_table are valid */
 #define MVX2_F_GUI      0x0002          /* a program that opens windows (the desktop starts it without a terminal) */

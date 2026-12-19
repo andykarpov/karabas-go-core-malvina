@@ -44,5 +44,6 @@
 #define K_DETACH    39              /* exec: a child process nobody will wait for (MV_EXEC_DETACH) */
 #define K_BOOTPIC   40              /* wm: the boot screen's video memory (О8, include/mv/hw.h MV_BOOT_PIC) */
 #define K_PROCCPU   41              /* О10.2 (correction 83): the CPU time of a process, cheap (mv_proc_cpu) */
-#define K_NCALLS    42
+#define K_BOOT      42              /* dos's mv_boot (correction 91): a bare program (MVX1) instead of the system */
+#define K_NCALLS    43
 #endif

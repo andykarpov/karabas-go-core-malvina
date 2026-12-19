@@ -1,0 +1,45 @@
+/* Malvina OS kernel: K_BOOT (correction 91), the system's end: an MVX1 program from memory started on the bare machine,
+ * which is left as the boot ROM leaves it (src/sw/loader/loader.c run()): what programs may count on is one thing. */
+#include "kernel.h"
+#include "mv/hw.h"
+#include "os/mvx2.h"
+
+void k_boot_go(const void *from, uint32_t to, uint32_t size, uint32_t entry, uint32_t stack) __attribute__((noreturn));   /* entry.S */
+
+/* (file, n, go): n bytes, the 32-byte header first; go 0: only the header is looked at and need be there */
+int32_t c_boot(uint32_t *a, struct k_task *c)
+{
+	(void)c;
+	const uint32_t *h = (const uint32_t *)a[0];
+	uint32_t load = h[1], entry = h[2], size = h[3], bss = h[4], stack = h[5];
+	if (h[0] != MVX1_MAGIC) return MV_ENOEXEC;
+	if (load < 0x10000 || load >= 0x400000 || size > 0x400000 || bss > 0x400000 || stack > 0x400000 || load + size + bss > stack ||
+	    entry < load || entry >= load + size || ((load | entry | stack) & 1) || a[1] < 32 + size) return MV_ENOEXEC;
+	if (!a[2]) return 0;
+
+	__asm__ volatile("move.w #0x2700,%%sr" : : : "cc", "memory");    /* from here nothing of the system runs */
+	SYS_IRQ_MASK = 0; SYS_TIMER = 0;
+	while (BLK_STATUS & 1) ;                /* nothing comes into memory any more */
+	while (BLT_STATUS & 1) ;
+	for (int v = 0; v < SND_VOICES; v++) SNDV_CTRL(v) = 0;
+	SND_THRESH = 0; SND_CTRL = SND_FLUSH; SND_ESP = 0; SND_VOL = 255;
+	SND_VSTAT = 0xFFFF;
+	for (int ch = 0; ch < 16; ch++) {       /* the synthesizer: all sound off, its controllers as at the start */
+		static const uint8_t m[6] = { 0xB0, 120, 0, 0xB0, 121, 0 };
+		for (int i = 0; i < 6; i++) {
+			while ((MIDI_STATUS & 31) >= 15) ;
+			MIDI_DATA = (uint16_t)(m[i] == 0xB0 ? 0xB0 | ch : m[i]);
+		}
+	}
+	while (NET_SPI_CTRL & 0x8000) ;
+	NET_SPI_CTRL = 0x0300; NET_RX_THRESH = 0;
+	for (int i = 0; i < VID_NWIN; i++) VID_WIN[i].ctrl = 0;
+	for (int i = 0; i < 4; i++) VID_SPR[i].ctrl = 0;
+	VID_BACKCOL = 0; VID_MODE = 0; VID_VRAM_BANK = 7;    /* the bank: the ROM's menu leaves 7 */
+	SYS_IRQ_STAT = 0xFFFF;
+	volatile uint32_t *v = (volatile uint32_t *)0;  /* the vectors: the ROM's, not the kernel's, which is about to go */
+	const uint32_t *rom = (const uint32_t *)0xF00000;
+	for (int i = 0; i < 256; i++) v[i] = rom[i];
+	MV_BOOT_MAGIC = 0; MV_BOOT_PROG = 0; MV_BOOT_PICM = 0;
+	k_boot_go(h + 8, load, size, entry, stack);
+}

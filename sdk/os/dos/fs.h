@@ -15,7 +15,7 @@ enum {
 	FS_OPEN = 1, FS_CLOSE, FS_READ, FS_STAT, FS_FSTAT, FS_SEEK,
 	FS_OPENDIR, FS_READDIR, FS_REWINDDIR,
 	FS_WRITE, FS_TRUNCATE, FS_FSYNC, FS_UNLINK, FS_RENAME, FS_MKDIR, FS_RMDIR, FS_UTIME, FS_CHATTR,
-	FS_QUIT,                        /* the tests: fs ends (the kernel halts when nothing can run) */
+	FS_QUIT,                        /* fs ends: the tests (the kernel halts when nothing can run), mv_boot (n = 1: what is open synced first, an error: fs goes on) */
 	FS_CHDIR, FS_GETCWD, FS_INHERIT, /* О3.5; from FS_CHDIR on: no descriptor */
 	FS_VOLUMES, FS_VOLINFO,         /* О3.6 */
 	FS_DUP,                         /* О3: mv_dup / mv_dup2 (fd -> pos, -1: the lowest free number) */

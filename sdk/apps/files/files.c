@@ -588,9 +588,19 @@ static void open_with(int k, const char *p, const char *name)   /* OS-API 61 р:
 	else { const char *av[] = { g->path, !strcmp(v, "show") ? "--show" : "--run", p, 0 }; r = run(av, g->path); }
 	if (r < 0) say_nostart(g->name, r);
 }
+enum { Q_DELETE = 1, Q_EMPTY, Q_GOON, Q_BARE };
+static int32_t q_id = -1;
+static int q_kind;
+static char q_trash[FPATH], q_bare[FPATH];
+static void ask(int kind, const char *title, const char *text, const char *yes)
+{
+	const char *b[] = { yes, T(74, "Cancel") };
+	q_kind = kind;
+	q_id = mv_ui_alert(u, title, text, b, 2);
+}
 static void open_file(const char *p, int kind, const char *name)
 {
-	char what[FPATH + 64];
+	char what[FPATH + 256];
 	if (kind != K_PROG && kind != K_DIR) {   /* OS-API 61 р: the program for its type */
 		int k = prog_default(ext_of(name));
 		if (k >= 0) { open_with(k, p, name); return; }
@@ -600,7 +610,15 @@ static void open_file(const char *p, int kind, const char *name)
 		uint8_t m[4];                   /* the magic first: mv_exec of a big file that is not MVX2 reads it all (~3 s for 2 MB) */
 		int32_t r = head(p, m, 4);
 		if (r < 0 && r != MV_EIO) { say_nostart(name, r); return; }   /* О15.3: no memory / descriptors is not "not a program" */
-		if (r != 4 || ((uint32_t)m[0] << 24 | (uint32_t)m[1] << 16 | (uint32_t)m[2] << 8 | m[3]) != MVX2_MAGIC) { snprintf(what, sizeof what, T(60, "\"%s\" does not start: it is not a Malvina program."), name); say_ok(T(0, "Files"), what); return; }
+		uint32_t magic = r == 4 ? (uint32_t)m[0] << 24 | (uint32_t)m[1] << 16 | (uint32_t)m[2] << 8 | m[3] : 0;
+		if (magic == MVX1_MAGIC) {      /* correction 91: for the bare machine, instead of the system */
+			if (q_id >= 0) return;
+			strcpy(q_bare, p);
+			snprintf(what, sizeof what, T(143, "\"%s\" takes the whole machine: Malvina closes, what is not saved is lost. F12 brings Malvina back."), name);
+			ask(Q_BARE, T(0, "Files"), what, T(144, "Start"));
+			return;
+		}
+		if (magic != MVX2_MAGIC) { snprintf(what, sizeof what, T(60, "\"%s\" does not start: it is not a Malvina program."), name); say_ok(T(0, "Files"), what); return; }
 		if ((r = run(av, p)) < 0) say_nostart(name, r);
 		return;
 	}
@@ -833,16 +851,6 @@ static const char *new_name(void)       /* "Новая папка", "Новая 
 }
 
 /* the questions: Delete for good (in a trash, on /ram), the trash emptied (D) */
-enum { Q_DELETE = 1, Q_EMPTY, Q_GOON };
-static int32_t q_id = -1;
-static int q_kind;
-static char q_trash[FPATH];
-static void ask(int kind, const char *title, const char *text, const char *yes)
-{
-	const char *b[] = { yes, T(74, "Cancel") };
-	q_kind = kind;
-	q_id = mv_ui_alert(u, title, text, b, 2);
-}
 /* OS-API 61 с: В корзину, Удалить навсегда, Восстановить for all the selected, one after another; an error: said, and
  * «Продолжить / Отмена» while more are left. At the end the folder again: after a delete the row where the first was
  * selected, after a restore the ones not restored. */
@@ -957,6 +965,11 @@ static void answered(int32_t button)
 		return;
 	}
 	if (button != 0) return;
+	if (kind == Q_BARE) {                   /* does not come back, unless it cannot */
+		const char *s = strrchr(q_bare, '/');
+		say_nostart(s ? s + 1 : q_bare, mv_boot(q_bare));
+		return;
+	}
 	if (kind == Q_EMPTY) {
 		int32_t r = trash_empty(q_trash);
 		if (r < 0) say_err(T(106, "is not emptied"), T(33, "Trash"), r);

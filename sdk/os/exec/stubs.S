@@ -50,6 +50,7 @@
 	KC	mv_clock, K_CLOCK
 	KC	mv_clock_set, K_CLOCKSET
 	KC	__mv_bootpic_take, K_BOOTPIC   | О8, wm only: not a slot
+	KC	__mv_k_boot, K_BOOT     | correction 91, dos's mv_boot only: not a slot
 
 | __mv_fill(p, value, words): fast fill in user mode (MV_MEM_CLEAR: not inside the kernel, which is
 | not preempted - clearing a megabyte there would hold every task for tens of milliseconds)

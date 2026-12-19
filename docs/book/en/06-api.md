@@ -421,6 +421,11 @@ starting programs and terminals.
 `mv_err_t mv_dir_watch(mv_port_t *p, uint32_t type, const char *dir)`
 :   A subscription to the changes in folder `dir` (a file made, written, deleted, renamed): a message of type `type` to port `p`. One folder a port, at most 16 subscriptions (`MV_EBUSY`); a process does not get its own changes. `dir` NULL: unsubscribe.
 
+**A program instead of the system**
+
+`mv_err_t mv_boot(const char *path)`
+:   Starts a program for the bare machine (MVX1) instead of Malvina, just as the boot ROM would. The files all programs have open for writing are saved to the disk, the system stops, the call does not return. An error (`MV_ENOEXEC`: not MVX1 or a wrong header, `MV_ENOMEM`, `MV_EIO` and others): nothing has changed. What the programs have not yet written to their files is lost.
+
 The example is the `df` command: the volumes, their size and free space (`mv_volumes`, `mv_volume_info`).
 
 <!-- file: sdk/apps/cmd/df.c -->
