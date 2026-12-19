@@ -9,6 +9,8 @@
 #define V_LINES 628
 #define LINE_NOW (VID_LINE & 0x3FF)
 uint32_t beam(const uint32_t *ground, const uint32_t *ink, void (*step)(void));
+uint32_t beam16(const uint32_t *const *lines, void (*step)(void));       /* 600 pointers to 16 colours each */
+void pal256(const uint32_t *p);         /* the whole palette: ~7 lines */
 extern uint32_t lost;                   /* lines lost so far: 0, or a step is too long */
 void leave(void) __attribute__((noreturn));   /* a soft reset: the ROM starts AUTORUN.MVX (Malvina) again */
 int keys(void);                         /* Esc: leaves; 1: Space or Enter pressed */
@@ -18,4 +20,6 @@ void vram_at(uint32_t a);               /* the bank of the CPU's window */
 void shot(int frame);                   /* test builds: a picture of the frame numbered */
 void part_tape(void);
 void part_bars(void);
+void part_plasma(void);
+void part_tunnel(void);
 #endif

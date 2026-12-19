@@ -2,6 +2,7 @@
  * written again: the ground is one line of 800 bytes, the bars are the palette. beam() gives 8 colours a line; in the
  * rest of each line one step of the next frame's work is done: its table of the ground, the logo's 112 blits. */
 #include "demo.h"
+#include "part3.h"
 
 #define GY 600
 #define LW 704                           /* the logo's window; its source has room on both sides */
@@ -9,12 +10,9 @@
 static uint32_t ground[2][GY] __attribute__((aligned(4)));
 static uint32_t ink[(GY + 256) * 7];
 static uint32_t night[GY], bar[9][32];
-static int8_t wave[256];                 /* -40..40 */
 static uint32_t src[2], dst[2], text, line1;
 static int tw, tick, cur, done;
 
-static int tri(int v) { v &= 255; return v < 128 ? v * 2 : 511 - v * 2; }
-static uint8_t sm[256];                  /* a smooth 0..255..0 */
 #define smooth(v) ((int)sm[(v) & 255])
 static uint32_t rgb(int r, int g, int b) { return (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b; }
 
@@ -23,7 +21,7 @@ static void (*job)(void);
 static int jn;
 static uint32_t *jd; static const uint32_t *js;
 static void j_bar(void), j_logo(void);
-static void j_end(void) {}
+static void j_end(void) { gen_job(); }   /* the lines left: part 3 is made */
 static void copy8(uint32_t *d, const uint32_t *s)
 {
 	d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = s[3]; d[4] = s[4]; d[5] = s[5]; d[6] = s[6]; d[7] = s[7];
@@ -54,8 +52,6 @@ static void step(void) { job(); }
 
 static void prepare(void)
 {
-	for (int i = 0; i < 256; i++) { int t = tri(i); sm[i] = (uint8_t)(t * t / 255 * (765 - 2 * t) / 255); }
-	for (int i = 0; i < 256; i++) wave[i] = (int8_t)((smooth(i) - 127) * 40 / 128);
 	line1 = mv_vram_alloc(800);
 	src[0] = mv_vram_alloc(SW * LOGO_H); src[1] = mv_vram_alloc(SW * LOGO_H);
 	dst[0] = mv_vram_alloc(LW * LOGO_H); dst[1] = mv_vram_alloc(LW * LOGO_H);
@@ -119,6 +115,7 @@ void part_bars(void)
 {
 	VID_PALETTE[1] = 0;
 	prepare();
+	gen_start();
 	BLT_SSTRIDE = SW; BLT_DSTRIDE = LW; BLT_W = LW / 2; BLT_H = 1;
 	while (LINE_NOW != 602) ;
 	for (int i = 0; i < 7; i++) win(i, 0, 0, 0, 0, 0, 0, 0);
@@ -133,8 +130,8 @@ void part_bars(void)
 		win(1, (800 - LW) / 2, 90 + wave[(tick * 2 + 2) & 255] / 2, LW, LOGO_H, dst[cur], LW, 1);
 		win(0, 0, 490 + wave[(tick * 4) & 255] / 2, 800, GLYPH_H, text + (uint32_t)sx, tw, 1);
 		sx += 4;
-		if (sx >= tw - 800) sx = 0;
-		if (keys()) return;
+		if (sx >= tw - 800) { if (gen_ready) return; sx = 0; }
+		if (keys() && gen_ready) return;
 #ifdef TEST
 		if (LINE_NOW < 598 || LINE_NOW > 624) lost++;
 		if (tick == 2) sx = 820;

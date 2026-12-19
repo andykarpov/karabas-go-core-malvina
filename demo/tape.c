@@ -36,7 +36,7 @@ static void start(void)                  /* the line known, a little sound ahead
 #ifdef TEST
 #define SHOT(k) { shot(k); t.last = VID_LINE; }          /* its printf takes lines: not counted */
 #else
-#define SHOT(k)
+#define SHOT(k) {}                       /* a statement of its own: "if (..) SHOT(3)" must not take what follows */
 #endif
 
 /* ---- the picture: a byte = 8 x 2 pixels, an attribute = the cell again in its colours */
