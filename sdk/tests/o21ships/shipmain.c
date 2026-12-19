@@ -213,6 +213,20 @@ static void fire(int cell, int net)
 	click(320 + cell % 10 * 22 + 11, 90 + cell / 10 * 22 + 11);
 	for (int k = 0; k < (net ? 600 : 100) && (num("shots") == before || num("inflight") || num("pend") >= 0); k++) quiet(50);
 }
+/* the pointer over the opponent's sea and back to the cell: the sight goes with it, the window is not drawn anew (the frame
+ * after it shows what the steps left) */
+static void sight(int back_to)
+{
+	settled();
+	long d = num("draws");
+	for (int c = 0; c < 100; c += 13) at(320 + c % 10 * 22 + 11, 90 + c / 10 * 22 + 11, 0);
+	settled();
+	check("the pointer over the sea: the sight under it", num("hover"), 91);
+	at(320 + back_to % 10 * 22 + 11, 90 + back_to / 10 * 22 + 11, 0);
+	settled();
+	check("  the window not drawn anew", num("draws") - d, 0);
+	say("cost: the sight moved, at most %ld ms\n", num("hover_ms"));
+}
 
 #define NW_INVITE new_game_as(2)
 #include "../o21games/netwait.h"
@@ -266,8 +280,12 @@ int32_t k_init_task(void *arg)
 	static struct sh_fleet mine, ai, bot;
 	at(324 + 20, 82 + 9, 0);
 	at(324 + 20, 82 + 9, 1);                            /* the four-decker from the list */
+	settled();
+	long placed = num("draws");
 	at(40 + 2 * 22 + 11, 90 + 3 * 22 + 11, 1);          /* over (2, 3) */
 	at(40 + 4 * 22 + 11, 90 + 5 * 22 + 11, 1);          /* over (4, 5): in hand */
+	settled();
+	check("a ship carried over the sea: the window not drawn anew", num("draws") - placed, 0);
 	shot("s1", wx, wy, ww, wh);
 	at(40 + 4 * 22 + 11, 90 + 5 * 22 + 11, 0);
 	settled();
@@ -284,14 +302,15 @@ int32_t k_init_task(void *arg)
 	fire(miss, 0);
 	for (int k = 0; k < 100 && num("turn") != 0; k++) quiet(50);
 	check("a miss: the computer shot till its miss, my turn again", num("shots") == 1 && num2("shots", 1) >= 1 && num("turn") == 0, 1);
-	int fired = 0;
+	int fired = 0, fired_at = 0;
 	for (int s = 0; s < SH_SHIPS; s++) {
 		for (int i = 0; i < sh_len[s]; i++) {
 			int c = (ai.s[s].r + (ai.s[s].v ? i : 0)) * SH_N + ai.s[s].c + (ai.s[s].v ? 0 : i);
 			fire(c, 0);
+			fired_at = c;
 			fired++;
 		}
-		if (s == 3) { check("half the fleet: 4 ships killed, still my turn", num("killed") * 10 + num("turn"), 40); shot("s2", wx, wy, ww, wh); }
+		if (s == 3) { check("half the fleet: 4 ships killed, still my turn", num("killed") * 10 + num("turn"), 40); sight(fired_at); shot("s2", wx, wy, ww, wh); }
 	}
 	check("every ship hit: won, 21 shots", num("phase") * 1000 + num("winner") * 100 + num("shots"), 4021);
 	point(wx + ww / 2, wy + wh + 20, 0);
@@ -319,6 +338,12 @@ int32_t k_init_task(void *arg)
 	check("  Space: Player 1's turn, its sea", num("phase") * 10 + num("view"), 20);
 	fire(0, 0);
 	check("  a shot", num("shots"), 1);
+	for (int c = 1; c < 100 && num("phase") == 2; c++) fire(c, 0);
+	check("  shots till a miss: the curtain", num("phase"), 3);
+	long parts = num("parts");
+	at(320 + 5 * 22 + 11, 90 + 5 * 22 + 11, 0);         /* the sight was on the cell shot at: no sea over the curtain */
+	settled();
+	check("  the pointer moved: no sea drawn over it", num("parts") - parts, 0);
 
 	/* 3) F2: invite over the net; the bot joins; won */
 	keys("59 59u");

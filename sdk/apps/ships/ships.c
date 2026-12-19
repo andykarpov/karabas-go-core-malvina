@@ -82,6 +82,8 @@ static char nick2[MG_NICK + 1] = "", opp_name[MG_NICK + 1] = "";
 static struct sh_fleet pf;              /* the fleet being placed */
 static int hand = -1, hand_v, hand_back_c, hand_back_r, hand_back_v, hand_had, hand_moved;
 static int32_t mx = -1, my = -1;
+static mv_surface_t *back;              /* the window as it is put together (0: no memory, drawn straight on it) */
+static int draws, parts, hover_ms, over = -1;   /* whole redraws; the sea_parts, the longest; placing: the cell under the ship in hand */
 static int hover = -1, kcur = -1;
 static uint32_t rng;
 static uint64_t ai_at;
@@ -141,9 +143,9 @@ static void dump(void)
 {
 	if (!dump_file) return;
 	static char b[2048];
-	int n = snprintf(b, sizeof b, "phase=%d opp=%d view=%d placing=%d state=%d turn=%d pend=%d killed=%d,%d shots=%d,%d winner=%d how=%d check=%d,%d bad=%d code=%s applied=%ld inflight=%d level=%d rules=%d\n",
+	int n = snprintf(b, sizeof b, "phase=%d opp=%d view=%d placing=%d state=%d turn=%d pend=%d killed=%d,%d shots=%d,%d winner=%d how=%d check=%d,%d bad=%d code=%s applied=%ld inflight=%d level=%d rules=%d draws=%d parts=%d hover=%d hover_ms=%d\n",
 	                 phase, opp, view, placing, G.state, G.turn, G.pend, G.killed[0], G.killed[1], G.nshots[0], G.nshots[1],
-	                 G.winner, G.how, G.check[0], G.check[1], G.bad, code, (long)applied, inflight, level, rules);
+	                 G.winner, G.how, G.check[0], G.check[1], G.bad, code, (long)applied, inflight, level, rules, draws, parts, hover, hover_ms);
 	for (int s = 0; s < 2; s++) {           /* what each side knows of the other's sea: . ? o * # */
 		for (int r = 0; r < SH_N; r++) {
 			for (int c = 0; c < SH_N; c++) b[n++] = ".o-x#"[G.sea[s][r * SH_N + c]];
@@ -201,15 +203,15 @@ static void dot(mv_surface_t *s, int x, int y) { rect(s, x + CELL / 2 - 2, y + C
 
 static void sea_grid(mv_surface_t *s, int x0, int y0)
 {
+	const int n = SH_N * CELL + 1;
 	for (int k = 0; k < SH_N; k++) {
 		ctext(s, r12, x0 + k * CELL + CELL / 2, y0 - 5, letters[k], C_DIM);
 		char t[4];
 		snprintf(t, sizeof t, "%d", k + 1);
 		mv_text(s, r12, x0 - 5 - mv_text_width(r12, t, -1), y0 + k * CELL + CELL / 2 + 5, t, -1, (mv_color_t)C_DIM);
 	}
-	rect(s, x0, y0, SH_N * CELL + 1, SH_N * CELL + 1, C_SEA_L);
-	for (int r = 0; r < SH_N; r++)
-		for (int c = 0; c < SH_N; c++) rect(s, x0 + c * CELL + 1, y0 + r * CELL + 1, CELL - 1, CELL - 1, C_SEA);
+	rect(s, x0, y0, n, n, C_SEA);
+	for (int k = 0; k <= SH_N; k++) { rect(s, x0 + k * CELL, y0, 1, n, C_SEA_L); rect(s, x0, y0 + k * CELL, n, 1, C_SEA_L); }
 }
 static int ship_dead(const struct sh_fleet *f, int k, const uint8_t *hurt)
 {
@@ -419,19 +421,10 @@ static void curtain(mv_surface_t *s)
 	ctext(s, r13, CW / 2, 180, t, C_CURT_T);
 	ctext(s, r12, CW / 2, 264, T(143, "or Space"), C_CURT_D);
 }
-static void redraw(void)
+/* The window is put together in back and copied at once: nothing is seen half drawn. The pointer over a sea changes that
+ * sea only (sea_part): no word of the window, no button is touched */
+static void paint(mv_surface_t *s)
 {
-	mv_surface_t *s = mv_win_surface(w);
-	if (!s) return;
-	if (u) {
-		mv_ui_show(u, e_rand, phase == PH_PLACE);
-		mv_ui_show(u, e_clear, phase == PH_PLACE);
-		mv_ui_show(u, e_done, phase == PH_PLACE);
-		mv_ui_show(u, e_show, phase == PH_CURTAIN);
-		int all = 1;
-		for (int k = 0; k < SH_SHIPS; k++) all &= pf.s[k].on && k != hand;
-		mv_ui_enable(u, e_done, all);
-	}
 	mv_fill(s, 0, (mv_color_t)C_PAGE);
 	who_bar(s);
 	if (phase == PH_CURTAIN) {
@@ -449,8 +442,43 @@ static void redraw(void)
 		}
 	}
 	status_draw(s);
+}
+static void redraw(void)
+{
+	mv_surface_t *s = mv_win_surface(w);
+	if (!s) return;
+	draws++;
+	if (u) {
+		mv_ui_show(u, e_rand, phase == PH_PLACE);
+		mv_ui_show(u, e_clear, phase == PH_PLACE);
+		mv_ui_show(u, e_done, phase == PH_PLACE);
+		mv_ui_show(u, e_show, phase == PH_CURTAIN);
+		int all = 1;
+		for (int k = 0; k < SH_SHIPS; k++) all &= pf.s[k].on && k != hand;
+		mv_ui_enable(u, e_done, all);
+	}
+	paint(back ? back : s);
+	if (back) mv_copy(s, 0, 0, back, &(mv_rect_t){ 0, 0, CW, CH });
 	if (u) mv_ui_draw(u);                   /* its buttons over the own drawing (MV_UI_OWN: the whole content) */
 	mv_win_update(w, 0);
+}
+static void sea_part(int x0)            /* SEA0: the ship in hand over another cell; SEA1: the sight */
+{
+	mv_surface_t *s = mv_win_surface(w);
+	mv_rect_t r = { (int16_t)x0, SEAY, SH_N * CELL + 1, SH_N * CELL + 1 };
+	if (!s || phase == PH_NONE || phase == PH_CURTAIN) return;   /* (no sea is seen) */
+	if (!back) { redraw(); return; }
+	uint64_t t0 = now_us();
+	parts++;
+	mv_clip(back, &r);                      /* (what stands around the sea stays) */
+	if (x0 == SEA1) sea_target(back, me_side());
+	else sea_own(back, placing);
+	mv_clip(back, 0);
+	mv_copy(s, r.x, r.y, back, &r);
+	mv_win_update(w, &r);
+	int ms = (int)((now_us() - t0) / 1000);
+	if (ms > hover_ms) hover_ms = ms;
+	dump();
 }
 
 /* ---------------------------------------------------------------- the game */
@@ -926,6 +954,7 @@ int main(int argc, char **argv)
 	b24 = mv_font_open(0, 24, MV_FONT_BOLD);
 	struct mv_win_new n = { sizeof n, T(0, "Battleship"), MV_WIN_CENTER, MV_WIN_CENTER, CW, CH, MV_WIN_DECOR, MV_FMT_RGB565, 255, 0, 0 };
 	if (!(w = mv_win_open(&n))) return 1;
+	back = mv_surface_new(CW, CH, MV_FMT_RGB565, 0);
 	menu_set();
 	ui_place();
 	gu_init(&GAME, u);
@@ -987,10 +1016,14 @@ int main(int argc, char **argv)
 			case MV_EV_KEY_DOWN: key(&e); dirty = 1; break;
 			case MV_EV_MOUSE_MOVE:
 				mx = e.x; my = e.y;
-				if (phase == PH_PLACE) { if (hand >= 0) { hand_moved = 1; dirty = 1; } }
-				else { int h = can_shoot() >= 0 ? cell_at(SEA1, e.x, e.y) : -1; if (h != hover || kcur >= 0) { hover = h; kcur = -1; dirty = 1; } }
+				if (phase == PH_PLACE) {
+					int c = hand >= 0 ? cell_at(SEA0, e.x, e.y) : -1;
+					if (hand >= 0) hand_moved = 1;
+					if (c != over) { over = c; sea_part(SEA0); }
+				}
+				else { int h = can_shoot() >= 0 ? cell_at(SEA1, e.x, e.y) : -1; if (h != hover || kcur >= 0) { hover = h; kcur = -1; sea_part(SEA1); } }
 				break;
-			case MV_EV_LEAVE: mx = my = -1; if (hover >= 0) { hover = -1; dirty = 1; } break;
+			case MV_EV_LEAVE: mx = my = -1; if (hover >= 0 || over >= 0) { hover = over = -1; dirty = 1; } break;
 			case MV_EV_BUTTON_DOWN:
 				if (phase == PH_PLACE) place_down(&e);
 				else if (e.button == 1) shoot(cell_at(SEA1, e.x, e.y));

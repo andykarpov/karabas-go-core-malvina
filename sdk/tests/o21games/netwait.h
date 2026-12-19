@@ -21,7 +21,7 @@ static void nw_table(char *to, int size)        /* the dump, the times out of it
 	int n = 0;
 	for (const char *p = dmp; *p && n < size - 1; ) {
 		to[n++] = *p++;
-		if (n > 3 && !strncmp(to + n - 4, "_ms=", 4)) while (*p == '-' || (*p >= '0' && *p <= '9')) p++;
+		if ((n > 3 && !strncmp(to + n - 4, "_ms=", 4)) || (n > 5 && !strncmp(to + n - 6, "draws=", 6))) while (*p == '-' || (*p >= '0' && *p <= '9')) p++;
 	}
 	to[n] = 0;
 }

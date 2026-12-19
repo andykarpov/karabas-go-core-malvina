@@ -207,6 +207,26 @@ static int step(int take_all, int net)  /* one move of mine by the dump: 0 the g
 	}
 	return 1;
 }
+static void carry(int card)             /* a card carried about the table and put back: drawn anew when taken and when put, no more */
+{
+	int h[64], nh = list("hand", h, 64), i = 0;
+	while (i < nh && h[i] != card) i++;
+	int st = hand_step(nh), x = hand_x(i, nh) + (st < 72 ? st : 72) / 2, y = HANDY + 60;
+	settled();
+	long d = num("draws"), n0 = num2("n", 0), nt = num("nt");
+	at(x, y, 1);
+	for (int k = 0; k < 12; k++) at(CW - 60 - k * 40, 100 + k * 30, 1);       /* (over the button too) */
+	at(330, 260, 1);
+	settled();
+	say("EMU SHOTS 1 carry\n");
+	quiet(400);
+	at(x, y, 1);
+	at(x, y, 0);
+	settled();
+	check("a card carried and put back: two redraws", num("draws") - d, 2);
+	check("  not played", num2("n", 0) == n0 && num("nt") == nt, 1);
+	say("cost: a step of the carried card, at most %ld ms\n", num("drag_ms"));
+}
 static void play_net(void)
 {
 	for (int k = 0; k < 600; k++) {
@@ -342,7 +362,7 @@ int32_t k_init_task(void *arg)
 		wait_mine(0);
 		if (num("phase") != 1) break;
 		int c[64];
-		if (!shot2 && num("btn") == 5 && list("can", c, 64) > 0) { point(wx + ww / 2, wy + wh + 20, 0); shot("d2", wx, wy, ww, wh); shot2 = 1; }
+		if (!shot2 && num("btn") == 5 && list("can", c, 64) > 0) { carry(c[0]); point(wx + ww / 2, wy + wh + 20, 0); shot("d2", wx, wy, ww, wh); shot2 = 1; }
 		int h[64], nh = list("hand", h, 64);
 		if (shot2 && !shot3 && nh >= 14 && num("btn") >= 0) { point(wx + ww / 2, wy + wh + 20, 0); shot("d3", wx, wy, ww, wh); shot3 = 1; }
 		if (!step(shot2 && !shot3, 0)) break;
