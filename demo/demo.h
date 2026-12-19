@@ -23,4 +23,6 @@ void part_bars(void);
 void part_plasma(void);
 void part_tunnel(void);
 void part_bobs(void);
+void floor_line(void);                  /* part 5's floor, a line; part 4 has the time */
+void part_solid(void);
 #endif

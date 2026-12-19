@@ -164,6 +164,7 @@ void part_bobs(void)
 				BLT_SRC = ground + o; BLT_SSTRIDE = STRIDE; BLT_DST = page[~g & 1][wipe / 600] + o; BLT_W = 800; BLT_H = (uint16_t)n; BLT_CMD = BLT_COPY;
 				wipe += (uint32_t)n;
 			}
+			if (!(VID_LINE & 0x8000) && LINE_NOW < 400) floor_line();
 			blt_wait();
 #ifdef TEST
 			if ((VID_LINE & 0x8000) || LINE_NOW > busy) busy = VID_LINE & 0x8000 ? 600 : LINE_NOW;

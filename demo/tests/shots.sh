@@ -1,7 +1,7 @@
 #!/bin/bash
 # The parts on TG68K (Verilator): frames to build/*.png, "lines lost" and "sound gaps" must be 0.
 #   shots.sh 5           the clocks of gen.c's steps (nm build/w5/build/malvdemo.elf names them)
-#   shots.sh 1 | 2 | 3 | 4 | 6   6 the bobs; 1 the tape (the last 60 bytes of the pixels, the crash); 2 the bars, with a taste of each of
+#   shots.sh 1 | 2 | 3 | 4 | 6 | 7 | 8   6 the bobs; 7 the torus; 8 the word; 1 the tape (the last 60 bytes of the pixels, the crash); 2 the bars, with a taste of each of
 #                        gen.c's steps in the lines left; 3 the plasma; 4 the tunnel (3, 4: the pictures made on the PC)
 # Each in a directory of its own (build/w<n>): they may run at once.
 set -e

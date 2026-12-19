@@ -102,5 +102,8 @@ int main(void)
 #if !defined TEST || PART == 6
 	part_bobs();
 #endif
+#if !defined TEST || PART == 7 || PART == 8
+	part_solid();
+#endif
 	leave();
 }
