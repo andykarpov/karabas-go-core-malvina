@@ -832,6 +832,64 @@ int32_t k_init_task(void *arg)
 	quiet(500);
 	check("  Files still there, back on /disk", __mv_alive(files) && files_at(), 1);
 	files_focused();
+	/* О23.3: the Trash shows every volume's; one name on both */
+	say("EMU MEDIA sd2 insert\n");
+	quiet(1500);
+	mv_mkdir("/sd2/td", 0755); mv_mkdir("/disk/td", 0755); mv_mkdir("/ram/tp", 0755);
+	put_file("/sd2/td/tr.txt", "card\n"); put_file("/disk/td/tr.txt", "disk\n"); put_file("/disk/td/zz.txt", "zz\n");
+	go_path("/sd2/td"); row(0); keys("76 76u");
+	for (int k = 0; k < 300 && count_of("/sd2/td") != 0; k++) quiet(10);
+	go_path("/disk/td"); keys("224 4 4u 224u 76 76u");
+	for (int k = 0; k < 300 && count_of("/disk/td") != 0; k++) quiet(10);
+	check("the Trash of two volumes: each file in its own", there("/sd2/.Trash/tr.txt") && there("/disk/.Trash/tr.txt") && there("/disk/.Trash/zz.txt"), 1);
+	click(60, 232);                         /* Корзина: 0 tr.txt (disk), 1 tr.txt (SD2), 2 zz.txt */
+	title_is(files, "Файлы — /disk/.Trash", 2000);
+	keys("224 4 4u 224u"); COPY();
+	check("  shown together", clip_is("copy\n/disk/.Trash/tr.txt\n/sd2/.Trash/tr.txt\n/disk/.Trash/zz.txt"), 1);
+	point(790, 300, 0); quiet(300); say("EMU SHOTS 1 tv\n"); quiet(100);
+	row(1); ctrl_row(2); COPY();
+	go_path("/ram/tp"); PASTE();
+	for (int k = 0; k < 500 && count_of("/ram/tp") != 2; k++) quiet(10);
+	check("  SD2's tr.txt and /disk's zz.txt copied out: both, the right ones", there("/ram/tp/zz.txt") && !strcmp(slurp("/ram/tp/tr.txt"), "card\n"), 1);
+	click(60, 232);
+	title_is(files, "Файлы — /disk/.Trash", 2000);
+	row(1);
+	menu_item(4);                           /* Восстановить */
+	for (int k = 0; k < 300 && !there("/sd2/td/tr.txt"); k++) quiet(10);
+	check("  the second tr.txt restored: to SD2, /disk's kept", there("/sd2/td/tr.txt") && !there("/sd2/.Trash/tr.txt") && there("/disk/.Trash/tr.txt") && !there("/disk/td/tr.txt"), 1);
+	put_file("/sd2/.Trash/new.txt", "n\n");   /* by another program, while shown */
+	quiet(1500);
+	keys("224 4 4u 224u"); COPY();
+	check("  a file come into SD2's trash: shown at once", clip_is("copy\n/sd2/.Trash/new.txt\n/disk/.Trash/tr.txt\n/disk/.Trash/zz.txt"), 1);
+	row(0); keys("76 76u");
+	alert_wait(1);
+	keys("40 40u");
+	alert_wait(0);
+	for (int k = 0; k < 300 && there("/sd2/.Trash/new.txt"); k++) quiet(10);
+	check("  Delete, Enter: SD2's gone for good", !there("/sd2/.Trash/new.txt") && there("/disk/.Trash/tr.txt"), 1);
+	go_path("/sd2/td"); row(0); keys("76 76u");
+	for (int k = 0; k < 300 && count_of("/sd2/td") != 0; k++) quiet(10);
+	click(60, 232);
+	title_is(files, "Файлы — /disk/.Trash", 2000);
+	say("EMU MEDIA sd2 eject\n");
+	quiet(1500);
+	keys("224 4 4u 224u"); COPY();
+	check("  the card out: the Trash still there, /disk's only", clip_is("copy\n/disk/.Trash/tr.txt\n/disk/.Trash/zz.txt") && !strcmp(opens_title(files), "Файлы — /disk/.Trash"), 1);
+	say("EMU MEDIA sd2 insert\n");
+	quiet(1500);
+	keys("224 4 4u 224u"); COPY();
+	check("  back in: both", clip_is("copy\n/disk/.Trash/tr.txt\n/sd2/.Trash/tr.txt\n/disk/.Trash/zz.txt"), 1);
+	menu_item(5);                           /* Очистить корзину */
+	alert_wait(1);
+	keys("40 40u");
+	alert_wait(0);
+	for (int k = 0; k < 300 && (count_of("/disk/.Trash") != 0 || count_of("/sd2/.Trash") != 0); k++) quiet(10);
+	check("  Очистить корзину: both empty", count_of("/disk/.Trash") + count_of("/sd2/.Trash"), 0);
+	mv_rmdir("/disk/td"); mv_clip_put("files", "", 0);
+	say("EMU MEDIA sd2 eject\n");
+	quiet(1500);
+	go_path("/disk");
+	files_focused();
 	check_s("a folder from /ram to /disk (cut): copied, the source gone", !there("/ram/dir") ? slurp("/disk/cp/to/dir/sub/two.txt") : "/ram/dir still there", "two\n");
 	check("Files still there", __mv_alive(files), 1);
 

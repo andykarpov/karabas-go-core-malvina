@@ -39,5 +39,5 @@ mutant "table: rows set only once"           's|	if (h != shown_h \|\| force_row
 mutant "settings: tasks not read"            's|		else if (sscanf(ln, "tasks = %d", \&v) == 1) show_tasks = v != 0;|		else if (0) ;|'
 mutant "sort: numbers small first"           's|sort_down = k != MON_K_NAME \&\& k != MON_K_PID; }|sort_down = 0; }|'
 mutant "info line: not set again"            's|	if (strcmp(t, shown)) { strcpy(shown, t); mv_ui_text(u, e_info, t); }|	if (!shown[0] \&\& 0) { strcpy(shown, t); mv_ui_text(u, e_info, t); }|'
-mutant "volumes: no trash count"             's|		int32_t dd = mv_opendir("/disk/.Trash");|		int32_t dd = -1;|'
+mutant "volumes: no trash count"             's|int32_t dd = mv_opendir(bins\[k\]);|int32_t dd = -1;|'
 mutant "the disks' page takes the tabs' clicks"   's|if (page == 2 \&\& e.button == 1 \&\& e.y >= TOP) {|if (page == 2 \&\& e.button == 1) {|'

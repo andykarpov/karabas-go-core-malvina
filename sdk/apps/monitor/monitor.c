@@ -581,11 +581,13 @@ static int32_t vol_task(void *arg)
 			v->counted = 1;
 		}
 		vin.trash_n = 0; vin.trash_b = 0; vin.trash_ok = 0;
-		int32_t dd = mv_opendir("/disk/.Trash");
-		if (dd >= 0) {
+		static const char *const bins[] = { "/disk/.Trash", "/sd2/.Trash" };   /* О23.3: one Trash of both */
+		for (int k = 0; k < 2; k++) {
+			int32_t dd = mv_opendir(bins[k]);
+			if (dd < 0) continue;
 			struct mv_dirent e = { .size = sizeof e };
 			while (mv_readdir(dd, &e) == 0) {
-				if (!strcmp(e.name, ".") || !strcmp(e.name, "..")) continue;
+				if (!strcmp(e.name, ".") || !strcmp(e.name, "..") || !strcmp(e.name, ".info")) continue;   /* .info: the Trash's own notes */
 				vin.trash_n++;
 				vin.trash_b += e.bytes;
 			}
@@ -649,7 +651,7 @@ static void draw_disks(void)
 	if (vout.trash_ok) {
 		if (vicons) mv_blend(s, x, y + 6, vicons, &(mv_rect_t){ 96, 0, 32, 32 });
 		mv_text(s, b13, x + 44, y + 22, T(95, "Trash"), -1, C_TXT);
-		snprintf(t, sizeof t, T(96, "/disk/.Trash · items: %ld"), (long)vout.trash_n);
+		snprintf(t, sizeof t, T(96, "on all disks · items: %ld"), (long)vout.trash_n);
 		mv_text(s, r12, x + 44 + mv_text_width(b13, T(95, "Trash"), -1) + 10, y + 22, t, -1, C_DIM);
 		size_t_(a, sizeof a, vout.trash_b);
 		rtext(s, r13, ww - 20, y + 22, a, C_TXT);
