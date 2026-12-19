@@ -23,9 +23,15 @@ void part_bars(void);
 void part_plasma(void);
 void part_tunnel(void);
 void part_bobs(void);
+int bobs_step(void);                     /* its preparations, a small piece; 0: all done */
 void floor_line(void);                  /* part 5's floor, a line; part 4 has the time */
 int logo_step(void);                    /* the logo's turns, a small piece; 0: all done */
 void logo_first(void);                   /* before the steps: a clean working picture */
 void logo_mem(uint32_t at, uint32_t n);  /* video memory for them */
 void part_solid(void);
+void music(void);                        /* once a frame, in the blanking: at most 16 bytes to the MIDI port */
+void music_part(int n);                  /* SONG_..: that part's music from its beginning */
+void music_turn(int i);                  /* a note of the bobs' secret; -1: silence */
+void music_setup(void);
+void music_reset(void);
 #endif

@@ -18,5 +18,6 @@ void show_shot(int n, const shot_t *r, int dx, int dy, int a);
 const shot_t *portrait(int t);
 int greet_step(void);                    /* a letter drawn; 0: all done */
 void greet_mem(uint32_t at);
+void finale_ready(void);                 /* the balls, the gauge: while the logo swings */
 void finale(void);
 #endif

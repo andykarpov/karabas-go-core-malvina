@@ -6,6 +6,7 @@
 #include "part3.h"
 #include "solid.h"
 #include "finale.h"
+#include "art/song.h"
 
 #define STRIDE 1600
 #define F 600                            /* the eye to the screen; the thing is as far: scale 1 at its middle */
@@ -23,8 +24,8 @@
 #endif
 #define FADE 2
 #else
-#define TOR_T 720
-#define LOGO_T 900
+#define TOR_T TORUS_FRAMES
+#define LOGO_T LOGO_FRAMES
 #define FADE 30
 #endif
 #ifndef FLOOR_N
@@ -137,6 +138,7 @@ static void vbl(void)
 	else VID_WIN[1].ctrl = WIN_EN | 2 << 1 | WIN_ALPHA(dark);
 	if (LINE_NOW < 600) skipped++;           /* too late for this one */
 	floor_pal(now_t + 1);
+	music();
 	vbl_us += SYS_US - us1;
 }
 #ifdef TEST                              /* where the time goes */
@@ -625,6 +627,7 @@ void part_solid(void)
 	mv_irq_set(MV_IRQ_VBL, vbl);
 	mv_irq_restore(0x2000);
 #if !defined TEST || PART == 7
+	music_part(SONG_TORUS);
 	act(torus, TOR_T);
 #endif
 #ifdef TEST
@@ -654,9 +657,10 @@ void part_solid(void)
 	later = now_t - later; (void)later;
 	blt_wait();
 	win(1, 0, 0, 0, 0, 0, 0, 0); win(2, 0, 0, 0, 0, 0, 0, 0); win(3, 0, 0, 0, 0, 0, 0, 0);
+	music_part(SONG_LOGO);
 	logo_len = LOGO_T; logo_t = 0;
 	while (logo_t < LOGO_T) {
-		greet_step();
+		if (!greet_step()) finale_ready();
 		if (keys()) break;
 #ifdef TEST
 		if (logo_t == LOGO_T - 2) { shot(91); while (logo_t < LOGO_T) ; }

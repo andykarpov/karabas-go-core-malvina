@@ -8,6 +8,8 @@ uint32_t lost;
 
 void leave(void)
 {
+	mv_irq_disable();
+	music_reset();
 	SND_THRESH = 0; SND_CTRL = SND_FLUSH;
 	SYS_TIMER = 0; SYS_IRQ_MASK = 0; SYS_IRQ_STAT = 0xFFFF;
 	while (BLT_STATUS & 1) ;
@@ -71,6 +73,7 @@ int main(void)
 	mv_video_mode(MV_MODE_800x600);
 	mv_irq_disable();
 	VID_BACKCOL = 0;
+	music_reset();
 	tables();
 #if defined TEST && PART == 5            /* gen.c's steps, each alone: clocks, the call included; a line of part 2 has ~400 */
 	static struct { void (*f)(void); uint32_t n, sum, max; } s[16];

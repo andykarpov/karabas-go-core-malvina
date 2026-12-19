@@ -3,6 +3,7 @@
  * rest of each line one step of the next frame's work is done: its table of the ground, the logo's 112 blits. */
 #include "demo.h"
 #include "part3.h"
+#include "art/song.h"
 
 #define GY 600
 #define LW 704                           /* the logo's window; its source has room on both sides */
@@ -114,13 +115,15 @@ static void prepare(void)
 void part_bars(void)
 {
 	VID_PALETTE[1] = 0;
+	music_setup();
 	prepare();
 	gen_start();
 	BLT_SSTRIDE = SW; BLT_DSTRIDE = LW; BLT_W = LW / 2; BLT_H = 1;
 	while (LINE_NOW != 602) ;
 	for (int i = 0; i < 7; i++) win(i, 0, 0, 0, 0, 0, 0, 0);
 	win(7, 0, 0, 800, 600, line1, 0, 1);
-	int sx = 0;
+	int sx = 32;                             /* (so the text has gone by the last bar) */
+	music_part(SONG_BARS);
 	for (tick = 0;; tick++) {
 		jd = ground[!cur]; js = night; jn = 0; job = j_night; done = 0;
 		lost += beam(ground[cur], &ink[(tick & 255) * 7], step);
@@ -129,8 +132,10 @@ void part_bars(void)
 		/* lines 600..624: the registers of the next frame */
 		win(1, (800 - LW) / 2, 90 + wave[(tick * 2 + 2) & 255] / 2, LW, LOGO_H, dst[cur], LW, 1);
 		win(0, 0, 490 + wave[(tick * 4) & 255] / 2, 800, GLYPH_H, text + (uint32_t)sx, tw, 1);
+		music();
 		sx += 4;
-		if (sx >= tw - 800) { if (gen_ready) return; sx = 0; }
+		if (tick >= BARS_FRAMES - 1 && gen_ready) return;     /* the text has just gone */
+		if (sx >= tw - 800) sx = 0;
 		if (keys() && gen_ready) return;
 #ifdef TEST
 		if (LINE_NOW < 598 || LINE_NOW > 624) lost++;

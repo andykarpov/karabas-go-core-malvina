@@ -4,6 +4,7 @@
 #include "demo.h"
 #include "part3.h"
 #include "finale.h"
+#include "art/song.h"
 
 #define PAGES 8
 #define BOBS 32
@@ -24,7 +25,7 @@
 #define SLOW 2
 #define TURNS 4
 #else
-#define FIG_T 480
+#define FIG_T (BOBS_FRAMES / FIGS)
 #define FADE 30
 #define SLOW 25
 #define TURNS 24
@@ -60,39 +61,57 @@ static void place(const fig_t *f, int t, int k, int *x, int *y)
 
 static void cells(uint32_t to, const uint8_t *s, int n)      /* 4 bits a pixel -> white on the bar's ground */
 {
+	static uint16_t c[16];
 	vram_at(to);
 	volatile uint16_t *d = (volatile uint16_t *)VRAM(to);
-	uint16_t c[16];
-	for (int a = 0; a < 16; a++) c[a] = (uint16_t)((9 + a * 6 / 15) << 12 | a << 8 | (1 + a * 14 / 15) << 4 | (3 + a * 12 / 15));
+	if (!c[0]) for (int a = 0; a < 16; a++) c[a] = (uint16_t)((9 + a * 6 / 15) << 12 | a << 8 | (1 + a * 14 / 15) << 4 | (3 + a * 12 / 15));
 	for (; n > 0; n -= 2, s++) { *d++ = c[*s >> 4]; *d++ = c[*s & 15]; }
 }
-static void ready(void)
+static void one_ball(int h)
 {
 	static const uint8_t hue[8][3] = { {255,60,70}, {255,140,30}, {250,215,50}, {90,220,80}, {40,210,200}, {70,140,255}, {150,90,255}, {255,90,190} };
-	for (int s = 0; s < 2; s++) for (int p = 0; p < PAGES; p++) page[s][p] = need(STRIDE * 600);
-	ground = need(STRIDE * 600);
-	ball = need(8 * B * B * 2);
-	for (int i = 0; i < 2; i++) bar[i] = need(STRIDE * BAR_H);
-	const uint8_t *t = bob_text;
-	for (int i = 0; i < 3; i++) { uint32_t n = (uint32_t)bob_lw[i] * BAR_H; label[i] = whole(n * 2); cells(label[i], t, (int)n); t += n / 2; }
-	digit = whole(10 * DIG_W * BAR_H * 2); cells(digit, bob_digit, 10 * DIG_W * BAR_H);
-	vram_at(ball);
-	volatile uint16_t *d = (volatile uint16_t *)VRAM(ball);
-	for (int h = 0; h < 8; h++) {
-		uint16_t ramp[32];
-		ramp[0] = KEY;
-		for (int i = 1; i < 32; i++) {           /* black, the colour at 22, white at 31 */
-			int c[3];
-			for (int q = 0; q < 3; q++) c[q] = i < 22 ? hue[h][q] * i / 22 : hue[h][q] + (255 - hue[h][q]) * (i - 22) / 9;
-			ramp[i] = (uint16_t)(c[0] >> 3 << 11 | c[1] >> 2 << 5 | c[2] >> 3);
-		}
-		for (int i = 0; i < B * B; i++) *d++ = ramp[bob_ball[i]];
+	uint16_t ramp[32];
+	ramp[0] = KEY;
+	for (int i = 1; i < 32; i++) {           /* black, the colour at 22, white at 31 */
+		int c[3];
+		for (int q = 0; q < 3; q++) c[q] = i < 22 ? hue[h][q] * i / 22 : hue[h][q] + (255 - hue[h][q]) * (i - 22) / 9;
+		ramp[i] = (uint16_t)(c[0] >> 3 << 11 | c[1] >> 2 << 5 | c[2] >> 3);
 	}
-	blt_wait();
-	BLT_DST = ground; BLT_DSTRIDE = STRIDE; BLT_W = 800; BLT_H = 600; BLT_COLOR = 0xFF02020C; BLT_COLOR2 = 0xFF1C1040; BLT_CMD = BLT_GRADV;
-	blt_wait();
-	BLT_SRC = ground; BLT_SSTRIDE = STRIDE;
-	for (int p = 0; p < PAGES; p++) { BLT_DST = page[0][p]; BLT_CMD = BLT_COPY; blt_wait(); }
+	vram_at(ball);
+	volatile uint16_t *d = (volatile uint16_t *)VRAM(ball + (uint32_t)h * (B * B * 2));
+	for (int i = 0; i < B * B; i++) *d++ = ramp[bob_ball[i]];
+}
+#define CELLS 1024                       /* pixels a step */
+#define BAND 75                          /* lines a step */
+int bobs_step(void)                      /* what the part needs, a piece a frame while the tunnel runs; 0: all done */
+{
+	static int st, i;
+	static const uint8_t *t;
+	if (BLT_STATUS & 1) return 1;
+	if (st == 0) {
+		for (int s = 0; s < 2; s++) for (int p = 0; p < PAGES; p++) page[s][p] = need(STRIDE * 600);
+		ground = need(STRIDE * 600);
+		ball = need(8 * B * B * 2);
+		for (int k = 0; k < 2; k++) bar[k] = need(STRIDE * BAR_H);
+		for (int k = 0; k < 3; k++) label[k] = whole((uint32_t)bob_lw[k] * BAR_H * 2);
+		digit = whole(10 * DIG_W * BAR_H * 2);
+		t = bob_text; st = 1;
+	} else if (st <= 4) {                    /* the three labels, the digits */
+		int all = st < 4 ? bob_lw[st - 1] * BAR_H : 10 * DIG_W * BAR_H, n = all - i < CELLS ? all - i : CELLS;
+		cells((st < 4 ? label[st - 1] : digit) + (uint32_t)i * 2, (st < 4 ? t : bob_digit) + i / 2, n);
+		if ((i += n) == all) { if (st < 4) t += all / 2; i = 0; st++; }
+	} else if (st == 5) {
+		one_ball(i);
+		if (++i == 8) { i = 0; st = 6; }
+	} else if (st == 6) {
+		BLT_DST = ground; BLT_DSTRIDE = STRIDE; BLT_W = 800; BLT_H = 600; BLT_COLOR = 0xFF02020C; BLT_COLOR2 = 0xFF1C1040; BLT_CMD = BLT_GRADV;
+		st = 7;
+	} else if (st == 7) {
+		uint32_t o = (uint32_t)(i % (600 / BAND)) * BAND * STRIDE;
+		BLT_SRC = ground + o; BLT_SSTRIDE = STRIDE; BLT_DST = page[0][i / (600 / BAND)] + o; BLT_DSTRIDE = STRIDE; BLT_W = 800; BLT_H = BAND; BLT_CMD = BLT_COPY;
+		if (++i == PAGES * 600 / BAND) st = 8;
+	} else return 0;
+	return 1;
 }
 
 static void put(uint32_t src, int ss, int w, uint32_t dst)   /* a piece of the bar */
@@ -129,7 +148,13 @@ static void spare(void)                  /* the last figure never shows the othe
 }
 void part_bobs(void)
 {
-	ready();
+#ifdef TEST
+	unsigned long most = 0;
+	for (int on = 1; on; ) { uint32_t t1 = SYS_US; on = bobs_step(); t1 = SYS_US - t1; if (t1 > most) most = t1; }
+	printf("bobs: a step of the preparations: at most %lu lines\n", most * 10 / 264);
+#else
+	while (bobs_step()) ;
+#endif
 	logo_first();
 	for (int i = 0; i < 2; i++) {
 		bar_clean(bar[i]);
@@ -179,6 +204,7 @@ void part_bobs(void)
 #endif
 			int a = g || u >= FADE ? 255 : (u + 1) * 255 / (FADE + 1);
 			show(to, bar[t & 1], a);
+			if (t) music(); else music_part(SONG_BOBS);
 			uint32_t now = SYS_FRAME;
 			if (t && now - was != 1) lost += now - was - 1;
 			was = now;
@@ -195,6 +221,7 @@ void part_bobs(void)
 	blt_wait();
 	for (int i = 0, n = 2; i < TURNS; i++) {
 		show(page[(FIGS - 1) & 1][(FIG_T + i) & (PAGES - 1)], bar[t & 1], 255);
+		music(); music_turn(i);
 #ifdef TEST
 		if (i == 3) shot(83);
 #endif
@@ -205,6 +232,7 @@ void part_bobs(void)
 		}
 		if (n < SLOW) n += 1 + n / 8;
 	}
+	music_turn(-1);
 	for (int a = FADE; a--; ) {
 		show(page[(FIGS - 1) & 1][(FIG_T + TURNS - 1) & (PAGES - 1)], 0, a * 255 / FADE);
 		while (VID_LINE & 0x8000) ;

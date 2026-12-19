@@ -3,6 +3,7 @@
  * a map of depth x angle, 256 new colours in each blanking, the far end under a half-transparent shade. */
 #include "demo.h"
 #include "part3.h"
+#include "art/song.h"
 
 #define CLUT(a) (WIN_EN | WIN_CLUT8 | WIN_ALPHA(a))
 #ifdef TEST
@@ -10,8 +11,8 @@
 #define TUNNEL_T 8
 #define FADE 2
 #else
-#define PLASMA_T 1100
-#define TUNNEL_T 1100
+#define PLASMA_T PLASMA_FRAMES
+#define TUNNEL_T TUNNEL_FRAMES
 #define FADE 40
 #endif
 
@@ -48,12 +49,14 @@ void part_plasma(void)
 	for (int i = 0; i < VID_NWIN - 1; i++) VID_WIN[i].ctrl = 0;
 	win(7, 0, 0, 800, 600, plasma_at, PW, 1);
 	VID_WIN[7].ctrl = CLUT(0);
+	music_part(SONG_PLASMA);
 	for (int t = 0; t < PLASMA_T; t++) {
 		lp = lines[~t & 1]; p_aim(t + 1);
 		lost += beam16(lines[t & 1], p_step);
 		int ox = 80 + wave[(t / 2 + 64) & 255] * 2, oy = 60 + wave[(t / 3) & 255] * 3 / 2;
 		VID_WIN[7].base = plasma_at + (uint32_t)line_t[oy] + (uint32_t)(ox & ~1);
 		VID_WIN[7].ctrl = CLUT(dim(t + 1, PLASMA_T));
+		music();
 		if (keys()) break;
 #ifdef TEST
 		if (LINE_NOW < 598 || LINE_NOW > 624) lost++;
@@ -94,8 +97,12 @@ void part_tunnel(void)
 		win(6, sx, top, SHW, end - top, shade_at + (uint32_t)line_s[top - sy], SHW * 2, 0);
 		VID_WIN[6].ctrl = h > 0 && end > top ? WIN_EN | 2 << 1 | WIN_ALPHA(255) : 0;
 		if (LINE_NOW < 600 || LINE_NOW > 625) lost++;
+		if (t) music(); else music_part(SONG_TUNNEL);
 		d += 2 + (sm[t / 2 & 255] >> 6);
 		t_pal(d, wave[(t / 2) & 255] * 3 + t / 2);
+#ifndef TEST
+		bobs_step();                             /* (at most ~100 lines, and the tunnel needs no more than the blanking) */
+#endif
 		if (keys()) break;
 #ifdef TEST
 		if (t == 5) { shot(60); while (LINE_NOW >= 600) ; }

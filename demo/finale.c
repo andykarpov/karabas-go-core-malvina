@@ -5,6 +5,7 @@
 #include "demo.h"
 #include "part3.h"
 #include "finale.h"
+#include "art/song.h"
 
 #define ROW 1024                         /* bytes a line of the text; 500 pixels are seen */
 #define VIEW 520
@@ -23,9 +24,9 @@
 #define LETTERS 3
 #define SCROLL 4
 #else
-#define HOLD 420
 #define END_T 80
 #define IN 60
+#define HOLD (FINALE_FRAMES - IN - SCROLL - END_T)
 #define LETTERS greet_n
 #define SCROLL greet_stop
 #endif
@@ -169,15 +170,17 @@ static void balls(void)
 			*d++ = (uint16_t)c;
 		}
 }
+void finale_ready(void) { if (!ball_at) { balls(); gauges(); } }
 void finale(void)                        /* the blanking's interrupt is on, the floor runs */
 {
 	while (greet_step()) if (keys()) return;
-	balls(); gauges();
+	finale_ready();
 	for (int i = 0; i < 6; i++) win(i, 0, 0, 0, 0, 0, 0, 0);
 	win(1, 0, 268, 280, 280, 0, 1600, 0);
 	torus_small(0);
 	int b = 0, mean = 500, t, end = IN + SCROLL + HOLD + END_T;
 	gauge(0, 500, 500);
+	music_part(SONG_FINALE);
 	t0 = now_t; bar_on = 0; each_frame = see;
 	uint32_t from = SYS_US;
 	while ((t = now_t - t0) < end) {
