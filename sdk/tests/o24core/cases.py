@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""О24 o24core: cases.py <folder> <key>: packages for mkcatalog.py (its own refusals checked), and signed texts."""
+import base64
+import os
+import subprocess
+import sys
+from PIL import Image
+
+T, KEY = sys.argv[1], sys.argv[2]
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOL = os.path.join(HERE, '../../tools/mkcatalog.py')
+PK = {
+    'game': ("ver 11\nshow 1.1\nos 0.7\nkind game\nname Malvina's Workshop\nname.ru Мастерская Мальвины\nabout Chains\nabout.ru Игра ёжика\n"
+             'icon i.png\nfile a Programs/W.mvx\nfile b System/Games/w.dat\n'),
+    'paint': 'ver 5\nshow 1.4\nos 0.6\nkind app\nname Paint\nabout Pictures\nnews New\nnews.ru Новое\nicon i.png\nfile b Programs/Paint.mvx\n',
+    'zz-9': 'ver 1\nshow 1.0\nos 0.6\nkind net\nname Zed\nabout The last\nnews Faster\nicon i.png\nfile a System/Bin/z.mvx\n'}
+
+
+def make(root, pk):
+    for k, t in pk.items():
+        d = os.path.join(root, k)
+        os.makedirs(d, exist_ok=True)
+        open(d + '/package.txt', 'w').write(t)
+        open(d + '/a', 'w').write('abc')
+        open(d + '/b', 'w').write('hello')
+        Image.new('RGBA', (32, 32), (255, 0, 0, 255)).save(d + '/i.png')
+
+
+def tool(root, out):
+    return subprocess.run([sys.executable, TOOL, root, out, '--key', KEY, '--serial', '77'], capture_output=True, text=True)
+
+
+make(T + '/pk', PK)
+r = tool(T + '/pk', T + '/out')
+if r.returncode:
+    sys.exit('cases: ' + r.stderr)
+os.replace(T + '/out/catalog.txt', T + '/c.txt')
+for k, (a, b) in enumerate((('System/Games/w.dat', 'System/Settings/w'), ('ver 11', 'ver 0'), ('Programs/W.mvx', 'Programs/../W'), ('kind game', 'kind toy'),
+                            ('about Chains\n', ''), ('Programs/W.mvx', 'Programs/Paint.mvx'), ('show 1.1', 'show 1.1.1.1.1.1.1'))):
+    make(T + f'/bad{k}', dict(PK, game=PK['game'].replace(a, b)))
+    if tool(T + f'/bad{k}', T + '/badout').returncode == 0:
+        sys.exit(f'cases: mkcatalog.py took {a} -> {b}')
+
+H = 'a' * 64
+P = f'id a\nver 1\nshow 1\nos 0.1\nkind app\nname A\nabout B\nfile {H} 3 Programs/a\nend\n'
+W = f'malvina-catalog 1\nserial 5\nicons {H} 2048\n' + P + 'done\n'
+TEXTS = [(0, W), (-3, W.replace('catalog 1', 'catalog 2')), (-2, W.replace('malvina-', 'x-')), (-2, W.replace('serial 5\n', '')), (-2, W.replace('done\n', '')),
+         (-2, W + 'x'), (-2, W + '\0x'), (-2, W.replace('end\n', '')), (-2, W.replace('2048', '4096')), (-2, W.replace('ver 1\n', '')), (-2, W.replace('os 0.1', 'os 0.256')),
+         (-2, W.replace('id a', 'id ../a')), (0, W.replace('serial 5\n', 'serial 5\nlater thing\n')), (0, W.replace('ver 1\n', 'ver 1\nlater thing\n')),
+         (0, W.replace('kind app', 'kind music')), (-2, W.replace(' 3 Programs', ' 0 Programs')), (-2, W.replace(H + ' 3', H[:-1] + 'g 3')),
+         (-2, W.replace('ver 1\n', 'ver 1000000\n')), (-2, W.replace('serial 5', 'serial 9999999999')), (-2, W.replace('\ndone', '\ndone\0')), (-2, W.replace('name A', 'name')),
+         (-2, W.replace(P, P * 65).replace('2048', str(2048 * 65))), (0, W.replace(P, P * 64).replace('2048', str(2048 * 64))),
+         (-2, W.replace(f'file {H} 3 Programs/a\n', f'file {H} 3 Programs/a\n' * 17))]
+with open(T + '/n.txt', 'w') as f:
+    for k, (want, t) in enumerate(TEXTS):
+        s = subprocess.run(['openssl', 'dgst', '-sha256', '-sign', KEY], input=t.encode(), capture_output=True, check=True).stdout
+        open(f'{T}/t{k}', 'wb').write(b'sig ' + base64.b64encode(s) + b'\n' + t.encode())
+        f.write(f'{want} t{k}\n')

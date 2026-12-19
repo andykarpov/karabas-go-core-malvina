@@ -1,0 +1,68 @@
+#!/bin/bash
+# О24 o24core: the core of Catalog.mvx (apps/catalog/ccore.c) and tools/mkcatalog.py on the PC (ASan + UBSan): a
+# catalogue signed by a key made here, every byte of it changed, cut texts, broken signed texts, states, the search, HTTP
+# in pieces. Then mutants, three at a time.
+#   run.sh <cross gcc> "<the programs' cflags>" <BearSSL>
+set -e
+. "$(dirname "$0")/../mutgate.sh"
+XCC=$1; XCFLAGS=$2; BS=$3
+HERE=$(cd "$(dirname "$0")" && pwd)
+A=$HERE/../../apps/catalog
+T=$(mktemp -d)
+trap 'rm -r -- "${T:?}"' EXIT
+$XCC $XCFLAGS -Werror -I"$BS/inc" -iquote "$A" -c -o "$T/ccore.o" "$A/ccore.c"
+openssl genrsa -3 -out "$T/key.pem" 2048 2>/dev/null
+python3 "$HERE/../../tools/mkcatalog.py" --pub "$T/key.pem" > "$T/key.h"
+python3 "$HERE/cases.py" "$T" "$T/key.pem"
+B="rsa/rsa_i15_pub rsa/rsa_i15_pkcs1_vrfy rsa/rsa_pkcs1_sig_unpad hash/sha2small codec/dec32be codec/enc32be codec/ccopy $(cd "$BS/src" && ls int/i15_*.c | sed 's/\.c$//')"
+for f in $B; do echo "$BS/src/$f.c"; done | xargs -P 3 -I{} sh -c 'gcc -O1 -w -I"$1/inc" -I"$1/src" -c -o "$2/$(basename "$3" .c).b.o" "$3"' _ "$BS" "$T" {}
+W="-Wall -Wextra -Werror"
+host() {   # $1 = ccore.c, $2 = the folder to work in
+	gcc -std=gnu99 -O1 $W -fsanitize=address,undefined -fno-sanitize-recover=all \
+		-iquote "$A" -iquote "$T" -I"$BS/inc" -o "$2/h" "$HERE/corehost.c" "$1" "$T"/*.b.o 2> "$2/cc.txt" || return 2
+	timeout 20 "$2/h" "$T" > "$2/out.txt" 2>&1
+}
+mkdir "$T/m0"
+host "$A/ccore.c" "$T/m0" || { cat "$T/m0/cc.txt"; tail -30 "$T/m0/out.txt"; echo "o24core: FAILED"; exit 1; }
+echo "o24core: $(tail -1 "$T/m0/out.txt")"
+W=-w; n=0; FAIL=$T/fail
+mutant() {   # $1 = what, $2 = sed script
+	mut_gate "$A/ccore.c" || return 0
+	n=$((n + 1))
+	local d=$T/m$n
+	mkdir "$d"
+	sed "$2" "$A/ccore.c" > "$d/ccore.c"
+	while [ "$(jobs -rp | wc -l)" -ge 3 ]; do wait -n || true; done
+	(
+		cmp -s "$A/ccore.c" "$d/ccore.c" && { echo "o24core: mutation '$1' changed nothing" >> "$FAIL"; exit; }
+		r=0; host "$d/ccore.c" "$d" || r=$?
+		[ $r = 2 ] && { cat "$d/cc.txt"; echo "o24core: mutation '$1' does not build" >> "$FAIL"; }
+		[ $r = 0 ] && echo "o24core: mutation '$1' NOT caught" >> "$FAIL"
+		true
+	) &
+}
+mutant "the sum not compared" 's/ && !memcmp(want, got, 32)//'
+mutant "the signature not asked" 's/if (!signed_by(key, t, n, sig)) return CE_SIG;//'
+mutant "a later format read" 's/ ? CE_TEXT : CE_NEW;/ ? CE_TEXT : CE_TEXT;/'
+mutant "a zero byte in the text" 's/if (strlen(t) != n) return CE_TEXT;//'
+mutant "no serial" 's/c->n \&\& c->serial/c->n/'
+mutant "the icons' size" 's/c->icons_bytes == (uint32_t)c->n \* CAT_ICON/1/'
+mutant "text after done" 's/ \&\& !e\[1\] ? CE_OK/ ? CE_OK/'
+mutant "a package not ended" 's/return !p \&\& c->n/return c->n/'
+mutant "no version" 's/!p->ver || //'
+mutant "too many packages" 's/c->n == CAT_MAX || //'
+mutant "too many files in one" 's/ || p->nfiles == CAT_FILES//'
+mutant "an id as a path" 's/ || !ids_ok(a)//'
+mutant "the image's newer not seen" 's/sd > img ? sd : img/sd ? sd : img/'
+mutant "an old OS updated" 's/if (p->os > os) return here/if (0) return here/'
+mutant "the search: ё" 's/if (a == 0x401 || a == 0x451) a = 0x435;//'
+mutant "the search: capitals" 's/ || (a >= 0x410 \&\& a <= 0x42F)//'
+mutant "more than the length" 's/if (h->len >= 0 \&\& n > (uint32_t)h->len - h->got).*//'
+mutant "over the most" 's/if (n > h->max - h->got) return -1;//'
+mutant "404 taken" 's/(h->code = atoi(h->line + 9)) != 200/!(h->code = atoi(h->line + 9))/'
+mutant "a cut answer whole" 's/h->len < 0 || h->got == (uint32_t)h->len) ? 1 : -1/1) ? 1 : -1/'
+mutant "chunks taken" 's/else if (!strncasecmp(h->line, "Transfer.*//'
+mutant "a long header line" 's/h->hn < (int)sizeof h->line - 1/1/'
+wait
+[ -s "$FAIL" ] && { cat "$FAIL"; exit 1; }
+echo "o24core: $n mutants caught"

@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""О24: the signed catalogue of programs for Catalog.mvx (apps/catalog/ccore.h has the format).
+    mkcatalog.py <packages> <out> --key key.pem [--serial N]     <out>/catalog.txt, icons.bin by its sum, files/<sha256>
+    mkcatalog.py --pub key.pem                                   the public key as C (apps/catalog/key.h)
+<packages>/<id>/package.txt: the fields "ver", "show", "os", "kind", "name", "about", "news" (+ ".ru"), "icon FILE.png",
+lines "file SOURCE PLACE" (SOURCE beside package.txt, PLACE under /disk). The key: RSA-2048 with the exponent 3
+(openssl genrsa -3: the 68000 checks it in about a second); it never goes into the repository."""
+import argparse
+import base64
+import hashlib
+import os
+import re
+import subprocess
+import sys
+import time
+
+KINDS = ('game', 'app', 'net', 'system')
+ROOTS = ('Programs/', 'System/Games/', 'System/Locale/', 'System/Bin/')
+LIMIT = {'show': 11, 'name': 47, 'name.ru': 47, 'about': 119, 'about.ru': 119, 'news': 159, 'news.ru': 159}   # bytes of UTF-8
+MAX_PKGS, MAX_FILES, MAX_TEXT = 64, 16, 48 * 1024
+
+
+def die(s):
+    sys.exit('mkcatalog: ' + s)
+
+
+def icon4444(path):
+    from PIL import Image
+    im = Image.open(path).convert('RGBA')
+    if im.size != (32, 32):
+        die(f'{path}: {im.size}, not 32 x 32')
+    out = bytearray()
+    for r, g, b, a in im.getdata():
+        v = (a >> 4) << 12 | (r >> 4) << 8 | (g >> 4) << 4 | b >> 4
+        out += v.to_bytes(2, 'big')
+    return bytes(out)
+
+
+def package(folder, pid):
+    """-> (the lines, the icon, {sum: bytes})"""
+    if not re.fullmatch(r'[a-z0-9-]{1,24}', pid):
+        die(f'{pid}: not an id')
+    f, files = {}, []
+    for ln in open(os.path.join(folder, 'package.txt'), encoding='utf-8').read().splitlines():
+        if not ln.strip() or ln.startswith('#'):
+            continue
+        k, _, v = ln.partition(' ')
+        v = v.strip()
+        if k == 'file':
+            src, _, place = v.partition(' ')
+            place = place.strip()
+            if not place.startswith(ROOTS) or re.search(r'//|/\.|[\\:*?"<>|\x00-\x1f]|/$', place) or len(place.encode()) > 80:
+                die(f'{pid}: the place "{place}"')
+            files.append((src, place))
+        elif k in ('ver', 'os', 'kind', 'icon') or k in LIMIT:
+            if k in f:
+                die(f'{pid}: "{k}" twice')
+            if len(v.encode()) > LIMIT.get(k, 200):
+                die(f'{pid}: "{k}" is over {LIMIT[k]} bytes')
+            f[k] = v
+        else:
+            die(f'{pid}: unknown line "{ln}"')
+    for k in ('ver', 'show', 'os', 'kind', 'name', 'about', 'icon'):
+        if not f.get(k):
+            die(f'{pid}: no "{k}"')
+    if not re.fullmatch(r'[1-9][0-9]{0,5}', f['ver']) or not re.fullmatch(r'[0-9]{1,3}\.[0-9]{1,3}', f['os']) or f['kind'] not in KINDS:
+        die(f'{pid}: ver, os or kind')
+    if not 1 <= len(files) <= MAX_FILES or len({p.lower() for _, p in files}) != len(files):
+        die(f'{pid}: its files')
+    out, blobs = [f'id {pid}'], {}
+    for k in ('ver', 'show', 'os', 'kind', 'name', 'name.ru', 'about', 'about.ru', 'news', 'news.ru'):
+        if f.get(k):
+            out.append(f'{k} {f[k]}')
+    for src, place in files:
+        data = open(os.path.join(folder, src), 'rb').read()
+        if not data:
+            die(f'{pid}: {src} is empty')
+        h = hashlib.sha256(data).hexdigest()
+        blobs[h] = data
+        out.append(f'file {h} {len(data)} {place}')
+    return out + ['end'], icon4444(os.path.join(folder, f['icon'])), blobs
+
+
+def sign(key, body):
+    r = subprocess.run(['openssl', 'dgst', '-sha256', '-sign', key], input=body, capture_output=True)
+    if r.returncode or len(r.stdout) != 256:
+        die('openssl: ' + r.stderr.decode(errors='replace') + f' ({len(r.stdout)} bytes, RSA-2048 gives 256)')
+    return r.stdout
+
+
+def modulus(key):
+    r = subprocess.run(['openssl', 'rsa', '-in', key, '-noout', '-text'], capture_output=True, text=True)
+    if r.returncode or not re.search(r'publicExponent: 3 ', r.stdout):
+        die('the key: RSA with the exponent 3 (openssl genrsa -3 2048)')
+    m = subprocess.run(['openssl', 'rsa', '-in', key, '-noout', '-modulus'], capture_output=True, text=True).stdout
+    n = bytes.fromhex(m.strip().split('=')[1])
+    if len(n) != 256:
+        die('the key: RSA-2048')
+    return n
+
+
+def write(path, data):
+    """beside, then renamed: the server never shows a half"""
+    if os.path.exists(path) and open(path, 'rb').read() == data:
+        return
+    with open(path + '.part', 'wb') as f:
+        f.write(data)
+    os.replace(path + '.part', path)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('packages', nargs='?')
+    ap.add_argument('out', nargs='?')
+    ap.add_argument('--key')
+    ap.add_argument('--serial', type=int)
+    ap.add_argument('--pub')
+    a = ap.parse_args()
+    if a.pub:
+        n = modulus(a.pub)
+        print('/* the public key of the catalogue (tools/mkcatalog.py --pub): RSA-2048, the exponent 3 */')
+        print('static const unsigned char CAT_KEY[256] = {')
+        for k in range(0, 256, 16):
+            print('\t' + ' '.join(f'0x{b:02X},' for b in n[k:k + 16]))
+        print('};')
+        return
+    if not (a.packages and a.out and a.key):
+        ap.error('packages, out and --key')
+    modulus(a.key)
+    serial = int(time.time()) // 60 if a.serial is None else a.serial
+    ids = sorted(d for d in os.listdir(a.packages) if os.path.exists(os.path.join(a.packages, d, 'package.txt')))
+    if not 1 <= len(ids) <= MAX_PKGS:
+        die(f'{len(ids)} packages')
+    lines, icons, blobs, places = [], b'', {}, {}
+    for pid in ids:
+        ls, ic, bl = package(os.path.join(a.packages, pid), pid)
+        for ln in ls:
+            if ln.startswith('file '):
+                p = ln.split(' ', 3)[3].lower()
+                if p in places:
+                    die(f'{pid} and {places[p]}: both have {p}')
+                places[p] = pid
+        lines += ls
+        icons += ic
+        blobs.update(bl)
+    h = hashlib.sha256(icons).hexdigest()
+    blobs[h] = icons
+    body = '\n'.join(['malvina-catalog 1', f'serial {serial}', f'icons {h} {len(icons)}'] + lines + ['done', '']).encode()
+    text = b'sig ' + base64.b64encode(sign(a.key, body)) + b'\n' + body
+    if len(text) > MAX_TEXT:
+        die(f'{len(text)} bytes, {MAX_TEXT} at most')
+    os.makedirs(os.path.join(a.out, 'files'), exist_ok=True)
+    for k, d in blobs.items():
+        write(os.path.join(a.out, 'files', k), d)
+    write(os.path.join(a.out, 'catalog.txt'), text)       # last: its files are there
+    print(f'mkcatalog: serial {serial}, {len(ids)} packages, {len(blobs)} files, {sum(map(len, blobs.values()))} bytes')
+
+
+if __name__ == '__main__':
+    main()
