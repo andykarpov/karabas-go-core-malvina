@@ -15,6 +15,7 @@
 #include "dos.h"
 #include "../kernel/kernel.h"
 #include "look.h"
+#include "os/docs.h"
 
 #define EMAX 256                        /* elements in one set (О15: was 64 in place; Settings with Network had more) */
 #define ECAP0 16                        /* the array's first size: it doubles as elements come (an alert: 16) */
@@ -2176,7 +2177,8 @@ static int alert_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *
 enum { FK_DIR, FK_PROG, FK_LUA, FK_IMG, FK_DOC, FK_DISK, FK_SD, FK_RAM };   /* ficons.h's order */
 enum { FS_DISK = 1, FS_SD2, FS_RAM, FS_DOCS = 5, FS_PROGS, FS_N };
 static const char *const fd_place[FS_N] = { [FS_DISK] = "/disk", [FS_SD2] = "/sd2", [FS_RAM] = "/ram",
-	[FS_DOCS] = "/disk/Documents", [FS_PROGS] = "/disk/Programs" };
+	[FS_DOCS] = MV_DOCS_DISK, [FS_PROGS] = "/disk/Programs" };
+static const char *fd_at(int k) { return k == FS_DOCS ? mv_docs_dir() : fd_place[k]; }   /* О23: the documents may be on SD2 */
 
 struct fent { uint32_t name; uint8_t dir, kind; uint64_t bytes; int64_t mtime; };
 #define FD_WATCH 0x7501                 /* Б1.2: mv_dir_watch's message type */
@@ -2425,8 +2427,9 @@ static void fd_where(struct fdlg *d)    /* the path field, the place chosen, bac
 	int s = -1;
 	for (int k = FS_PROGS; k >= FS_DISK && s < 0; k--) {
 		if (!fd_place[k]) continue;
-		int32_t l = (int32_t)strlen(fd_place[k]);
-		if (fd_ieq(d->cur, fd_place[k], l) && (d->cur[l] == 0 || d->cur[l] == '/')) s = k;
+		const char *at = fd_at(k);
+		int32_t l = (int32_t)strlen(at);
+		if (fd_ieq(d->cur, at, l) && (d->cur[l] == 0 || d->cur[l] == '/')) s = k;
 	}
 	mv_ui_set(d->u, d->side, s);
 	mv_ui_enable(d->u, d->back, d->nhist != 0);
@@ -2652,7 +2655,7 @@ static int file_event(mv_ui_t *u, const struct mv_event *ev, struct mv_ui_act *a
 		return fd_pick(u, mv_ui_get(d->u, d->table), a);
 	}
 	if (x.id == d->side && x.what == MV_UI_CHANGE && x.value > 0 && x.value < FS_N && fd_place[x.value]) {
-		if (fd_go(d, fd_place[x.value], 1, 0) < 0) fd_where(d);
+		if (fd_go(d, fd_at(x.value), 1, 0) < 0) fd_where(d);
 	} else if (x.id == d->back) fd_back(d);
 	else if (x.id == d->up) fd_up(d);
 	else if (x.id == d->table && x.what == MV_UI_ENTER) return fd_pick(u, x.value, a);
@@ -2743,7 +2746,7 @@ int32_t mv_ui_file(mv_ui_t *u, const struct mv_ui_file *f)
 	if (d->save && name[0]) mv_ui_text(d->u, d->name, name);
 	strcpy(d->cur, "/disk");
 	if (!(p[0] && fd_go(d, p, 0, name) == 0) && !(u->fd_last && fd_go(d, u->fd_last, 0, 0) == 0) &&
-	    fd_go(d, fd_place[FS_DOCS], 0, 0) < 0 && fd_go(d, "/disk", 0, 0) < 0) fd_where(d);
+	    fd_go(d, fd_at(FS_DOCS), 0, 0) < 0 && fd_go(d, "/disk", 0, 0) < 0) fd_where(d);
 	mv_ui_focus(d->u, d->save ? d->name : d->table);
 	if (d->save && name[0]) {               /* the name without its extension selected (sketch G) */
 		const char *dot = strrchr(name, '.');

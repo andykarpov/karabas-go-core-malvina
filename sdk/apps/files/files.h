@@ -6,7 +6,7 @@
 
 #define NHIST 32                        /* Назад: steps kept */
 #define MAXENT 4096                     /* a folder's entries shown at most (mv_ui_rows' limit) */
-#define DOCS "/disk/Documents"
+#include "os/docs.h"                    /* О23: mv_docs_dir: /disk/Documents or the one on SD2 */
 #define TRASH "/disk/.Trash"
 #define CLIP_FILES "files"              /* the clipboard: "copy\n<path>\n<path>…" / "move\n…" (Правка, slice 4; OS-API 61 с: a path a line) */
 #define CLIP_BIG 65536                  /* the clipboard's record at most (wm's CLIP_MAX) */

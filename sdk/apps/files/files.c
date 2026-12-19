@@ -379,7 +379,8 @@ static void line(void)                  /* the status line's rule: on the page, 
 
 /* the side list: ТОМА (Диск, SD2, RAM: free space once known), МЕСТА (Документы, Программы, Корзина) */
 enum { S_DISK = 1, S_SD2, S_RAM, S_DOCS = 5, S_PROGS, S_TRASH };
-static const char *const place[] = { [S_DISK] = "/disk", [S_SD2] = "/sd2", [S_RAM] = "/ram", [S_DOCS] = DOCS, [S_PROGS] = PROGS, [S_TRASH] = TRASH };
+static const char *const place[] = { [S_DISK] = "/disk", [S_SD2] = "/sd2", [S_RAM] = "/ram", [S_DOCS] = MV_DOCS_DISK, [S_PROGS] = PROGS, [S_TRASH] = TRASH };
+static const char *place_at(int k) { return k == S_DOCS ? mv_docs_dir() : place[k]; }
 static void side_set(void)
 {
 	static char sub[3][40];
@@ -399,8 +400,9 @@ static void side_set(void)
 	mv_ui_rows(u, side, r, 8);
 	int s = -1;
 	for (int k = S_TRASH; k >= S_DOCS && s < 0; k--) {
-		size_t l = strlen(place[k]);
-		if (!strncasecmp(cur, place[k], l) && (cur[l] == 0 || cur[l] == '/')) s = k;
+		const char *at = place_at(k);
+		size_t l = strlen(at);
+		if (!strncasecmp(cur, at, l) && (cur[l] == 0 || cur[l] == '/')) s = k;
 	}
 	if (s < 0) { int vo = vol_of(cur); s = vo < 0 ? -1 : S_DISK + vo; }
 	mv_ui_set(u, side, s);
@@ -485,7 +487,7 @@ static int32_t go(const char *path, int remember, const char *select)
 	strcpy(p, path);
 	size_t l = strlen(p);
 	while (l > 1 && p[l - 1] == '/') p[--l] = 0;
-	if (!strcasecmp(p, DOCS)) mv_mkdir(DOCS, 0755);   /* made at its first opening */
+	if (!strcasecmp(p, MV_DOCS_DISK)) mv_mkdir(p, 0755);   /* made at its first opening */
 	char old[FPATH];
 	strcpy(old, cur);
 	int32_t r = read_dir(p);
@@ -1356,7 +1358,7 @@ int main(int argc, char **argv)
 				case M_BACK: back(); break;
 				case M_UP: up(); break;
 				case M_DISK: case M_SD2: case M_RAM: go_say(place[S_DISK + (int)(e.key - M_DISK)], 1, 0); break;
-				case M_DOCS: go_say(DOCS, 1, 0); break;
+				case M_DOCS: go_say(mv_docs_dir(), 1, 0); break;
 				case M_PROGS: go_say(PROGS, 1, 0); break;
 				case M_TRASHDIR: go_say(TRASH, 1, 0); break;
 				case M_ABOUT: say_ok(T(35, "About"), T(134, "Files: the file manager of Malvina OS.")); break;
@@ -1372,7 +1374,7 @@ int main(int argc, char **argv)
 			int32_t v = a.value & 0xFF, r = cp_answer(v == 0 ? CP_REPLACE : v == 1 ? CP_SKIP : CP_STOP, (a.value & MV_UI_CHECKED) != 0);
 			if (!cp_running()) job_end(r);
 		}
-		else if (a.id == side && a.what == MV_UI_CHANGE && a.value > 0 && a.value <= S_TRASH && place[a.value]) go_say(place[a.value], 1, 0);
+		else if (a.id == side && a.what == MV_UI_CHANGE && a.value > 0 && a.value <= S_TRASH && place[a.value]) go_say(place_at(a.value), 1, 0);
 		else if ((a.id == table || a.id == grid) && a.what == MV_UI_ENTER) open_sel();
 		else if ((a.id == table || a.id == grid) && a.what == MV_UI_CHANGE) status_set();
 		else if ((a.id == table || a.id == grid) && a.what == MV_UI_CONTEXT && !in_field) { status_set(); ctx_menu(a.value, a.x, a.y); }

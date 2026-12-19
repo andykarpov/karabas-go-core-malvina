@@ -23,6 +23,7 @@
 #include "locale.h"
 #include "l10n.h"
 #include "shotcore.h"
+#include "os/docs.h"
 #include "sicon.h"
 
 static mv_catalog_t *l10n_cat;
@@ -104,9 +105,9 @@ static void cfg_read(void)
 	sc_cfg_default(&cfg);
 	int32_t fd = mv_open(CFG, MV_O_RDONLY, 0), n = fd < 0 ? fd : mv_read(fd, b, sizeof b - 1);
 	if (fd >= 0) mv_close(fd);
-	if (n <= 0) return;
-	b[n] = 0;
-	sc_cfg_read(&cfg, b);
+	if (n > 0) { b[n] = 0; sc_cfg_read(&cfg, b); }
+	if (!strcmp(cfg.folder, MV_DOCS_DISK "/Screenshots"))   /* О23: the usual place: with the documents, on SD2 if they are there */
+		snprintf(cfg.folder, sizeof cfg.folder, "%s/Screenshots", mv_docs_dir());
 }
 static void cfg_get(void)                       /* the window's elements -> cfg */
 {
