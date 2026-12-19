@@ -33,7 +33,7 @@ void tables(void)                        /* the smooth waves every part uses */
 	for (int i = 0; i < 256; i++) { int t = i < 128 ? i * 2 : 511 - i * 2; sm[i] = (uint8_t)(t * t / 255 * (765 - 2 * t) / 255); }
 	for (int i = 0; i < 256; i++) wave[i] = (int8_t)((sm[i] - 127) * 40 / 128);
 }
-static uint32_t whole(uint32_t n)        /* not over the edge of the CPU's 4 MB window */
+uint32_t whole(uint32_t n)        /* not over the edge of the CPU's 4 MB window */
 {
 	uint32_t a = mv_vram_alloc(n);
 	return (a ^ (a + n - 1)) >> 22 ? mv_vram_alloc(n) : a;

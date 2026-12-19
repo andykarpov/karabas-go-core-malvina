@@ -99,5 +99,8 @@ int main(void)
 #if !defined TEST || PART == 4
 	part_tunnel();
 #endif
+#if !defined TEST || PART == 6
+	part_bobs();
+#endif
 	leave();
 }

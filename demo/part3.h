@@ -15,4 +15,5 @@ extern int gen_ready;
 extern void (*gen_job)(void);
 void tables(void);
 void gen_start(void);
+uint32_t whole(uint32_t n);              /* VRAM within one 4 MB bank */
 #endif

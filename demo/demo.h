@@ -22,4 +22,5 @@ void part_tape(void);
 void part_bars(void);
 void part_plasma(void);
 void part_tunnel(void);
+void part_bobs(void);
 #endif
