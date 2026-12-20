@@ -135,6 +135,7 @@ void machine_poll_events(void)
 
 /* ---------------------------------------------------------------- input */
 
+void input_joy(unsigned l, unsigned r) { M->joy[0] = (uint16_t)l; M->joy[1] = (uint16_t)r; raise(IRQ_INPUT); }
 void input_key(int hid, int up)
 {
 	if (M->kbd_count < 16) {
@@ -365,7 +366,7 @@ static void dbg_line_byte(int c)
 	}
 	/* О25: "EMU JOY l r", "EMU BTN b", "EMU MIDI 90 3C 40 ...", "EMU SER 68 69 ..." (hex): the pads, the buttons, bytes of LINK */
 	unsigned jl, jr;
-	if (sscanf(M->dbg_line, "EMU JOY %x %x", &jl, &jr) == 2) { M->joy[0] = (uint16_t)jl; M->joy[1] = (uint16_t)jr; raise(IRQ_INPUT); }
+	if (sscanf(M->dbg_line, "EMU JOY %x %x", &jl, &jr) == 2) input_joy(jl, jr);
 	if (sscanf(M->dbg_line, "EMU BTN %x", &jl) == 1) { M->btns = (uint16_t)jl; raise(IRQ_INPUT); }
 	for (int k = 0; k < 2; k++) {
 		if (strncmp(M->dbg_line, k ? "EMU SER " : "EMU MIDI ", k ? 8 : 9)) continue;

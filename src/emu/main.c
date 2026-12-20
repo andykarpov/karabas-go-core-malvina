@@ -18,7 +18,7 @@
  *            28 MHz TG68K ~ 58 MHz here (default).
  * --final-shot file.png   the frame on screen when the run ends (frames or EOT)
  * --script   lines "<frame> key down|up <hid>", "<frame> mouse <dx> <dy> <buttons> [wheel]",
- *            "<frame> shot <file.png>"; '#' comments. Events are applied at the start of the frame.
+ *            "<frame> joy <l> <r>" (hex, MV_JOY_*: what both pads hold), "<frame> shot <file.png>"; '#' comments. Events are applied at the start of the frame.
  * --load prog.mvx   a program (sdk/tools/mkmvx.py) copied into SRAM; the CPU starts at its entry
  *            (no loader run; --rom is then optional). As the ROM loader does it: SR 2700, SP = its stack top.
  * --window [--scale N]   (build/malvina-emu-win) the screen in a window at the board's speed, live
@@ -95,6 +95,9 @@ static void load_script(const char *path)
 			e.kind = 'm';
 			e.d = 0;
 			sscanf(line, "%*d %*s %d %d %i %d", &e.a, &e.b, &e.c, &e.d);
+		} else if (!strcmp(kind, "joy")) {
+			e.kind = 'j';
+			sscanf(line, "%*d %*s %x %x", (unsigned *)&e.a, (unsigned *)&e.b);
 		} else if (!strcmp(kind, "shot")) {
 			e.kind = 's';
 			snprintf(e.file, sizeof e.file, "%s", arg);
@@ -285,6 +288,7 @@ int main(int argc, char **argv)
 			if (evs[i].frame != (int)M->frame) continue;
 			if (evs[i].kind == 'k') input_key(evs[i].a, evs[i].b);
 			if (evs[i].kind == 'm') input_mouse(evs[i].a, evs[i].b, evs[i].c, evs[i].d);
+			if (evs[i].kind == 'j') input_joy((unsigned)evs[i].a, (unsigned)evs[i].b);
 		}
 		int H, V, lt; double lu;
 		video_timing(M->mode_live, &H, &V, &lt, &lu);
