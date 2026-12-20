@@ -40,3 +40,4 @@
 40 func mv_err_t mv_dir_watch(mv_port_t *p, uint32_t type, const char *dir)
 41 func mv_err_t mv_boot(const char *path)
 42 func mv_err_t mv_core_reload(void)
+43 func mv_err_t mv_shutdown(uint32_t how)

@@ -33,3 +33,6 @@
 33 func mv_err_t mv_app_name(const char *name)
 34 func uint32_t mv_joy(uint32_t port)
 35 func mv_err_t mv_matrix(const uint8_t *px, uint32_t bright)
+36 func mv_err_t mv_look(struct mv_look *l)
+37 func mv_err_t mv_look_set(const struct mv_look *l)
+38 func int32_t mv_close_all(uint32_t op, struct mv_closing *c)

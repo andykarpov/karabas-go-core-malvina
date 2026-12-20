@@ -24,3 +24,5 @@
 24 func int32_t mv_text_fit(mv_font_t *f, const char *utf8, int32_t bytes, int32_t width)
 25 func mv_surface_t *mv_image_load(const char *path, uint32_t format)
 26 func mv_err_t mv_image_save(mv_surface_t *s, const char *path)
+27 func mv_err_t mv_image_info(const char *path, struct mv_image_info *info)
+28 func mv_surface_t *mv_image_load_ex(const struct mv_image_load *how)
