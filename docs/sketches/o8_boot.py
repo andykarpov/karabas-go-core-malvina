@@ -221,8 +221,8 @@ def main():
             'o8-boot.png')
 
 
-ROM_TEXTS = [('BOOT_S_ESC', 'Esc — menu'), ('BOOT_S_LOAD', 'Loading the system…'),   # the boot ROM's steps (О15.7: en,
-             ('BOOT_S_ESC_RU', 'Esc — меню'), ('BOOT_S_LOAD_RU', 'Загрузка системы…')]     # ru when locale.cfg says lang = ru)
+ROM_TEXTS = [('BOOT_S_ESC', 'Esc — menu,  F8 — safe mode'), ('BOOT_S_LOAD', 'Loading the system…'), ('BOOT_S_SAFE', 'Safe mode…'),   # the boot ROM's steps (О15.7: en,
+             ('BOOT_S_ESC_RU', 'Esc — меню,  F8 — безопасный режим'), ('BOOT_S_LOAD_RU', 'Загрузка системы…'), ('BOOT_S_SAFE_RU', 'Безопасный режим…')]     # ru when locale.cfg says lang = ru)
 
 
 def emit(out):

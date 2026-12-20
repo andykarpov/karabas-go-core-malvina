@@ -54,6 +54,7 @@ mcopy -i "$img" "$B/o5term/term.mvx" ::Programs/Terminal.mvx
 mcopy -i "$img" "$B/sdk/o4/paint.mvx" ::Programs/Paint.mvx           # Б1.4 «Рисовалка» (the О4 stub icon_paint.mvx: the tests only)
 mcopy -i "$img" "$B/sdk/o4/clock.mvx" ::Programs/Clock.mvx           # Б1.3 «Часы» (the О4 stub icon_clock.mvx: the tests only)
 mcopy -i "$img" "$B/sdk/o4/apps.mvx" ::System/Apps.mvx
+mcopy -i "$img" "$B/sdk/o4/power.mvx" ::System/Power.mvx          # О28: switching off, the safe mode
 mcopy -i "$img" "$B/sdk/o4/files.mvx" ::Programs/Files.mvx
 mcopy -i "$img" "$B/sdk/o4/settings.mvx" ::Programs/Settings.mvx   # О6.3 «Настройки» (pinned after Paint)
 mcopy -i "$img" "$B/sdk/o4/view.mvx" ::Programs/View.mvx           # О7.3 «Просмотр»

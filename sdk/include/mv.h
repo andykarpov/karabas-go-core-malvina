@@ -130,6 +130,7 @@ void mv_mouse_pos(int x, int y);            /* where the pointer is now */
 #define MV_KEY_1 0x1E       /* .. 9 = 0x26, 0 = 0x27 */
 #define MV_KEY_ENTER 0x28
 #define MV_KEY_ESC 0x29
+#define MV_KEY_F8 0x41
 #define MV_KEY_BACKSPACE 0x2A
 #define MV_KEY_TAB 0x2B
 #define MV_KEY_SPACE 0x2C

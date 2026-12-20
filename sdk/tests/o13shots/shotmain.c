@@ -166,6 +166,7 @@ int32_t k_init_task(void *arg)
 	shot("desktop");
 
 	click(16, 10);                          /* the sign's menu: the programs */
+	for (int k = 0; k < 100 && __mv_wm_menu_open() <= 0; k++) quiet(50);   /* О29: put off while wm's task reads them */
 	check("the sign's menu", __mv_wm_menu_open() > 0, 1);
 	shot("menu");
 	keys("41 41u");
@@ -207,6 +208,7 @@ int32_t k_init_task(void *arg)
 	one("solitaire", "/disk/Programs/Games/Solitaire.mvx", 0, 0, 0);
 	one("fifteen", "/disk/Programs/Games/Fifteen.mvx", 0, 0, 0);
 	one("apps", "/disk/System/Apps.mvx", 0, 0, 0);
+	one("power", "/disk/System/Power.mvx", 0, 0, 0);
 
 	/* chapter 3: scripts (the examples of /disk/Documents/BASIC and /Lua) */
 	cwd = "/disk/Documents/BASIC";

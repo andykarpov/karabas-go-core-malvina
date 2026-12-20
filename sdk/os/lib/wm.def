@@ -64,3 +64,6 @@ include "os/wm_types.h"
 # --- the look: the theme, the font, the Dock (О27, OS-API 95)
 36 mv_err_t mv_look(struct mv_look *l)  # the look now; a program that calls it draws by it: ui draws in it for this program, MV_EV_LOOK comes to its windows when it changes (else: the light theme, the normal font)
 37 mv_err_t mv_look_set(const struct mv_look *l)  # another look, at once for the whole system; written to look.cfg (not in safe mode)
+
+# --- the programs asked to close (О28, OS-API 96)
+38 int32_t mv_close_all(uint32_t op, struct mv_closing *c)  # correction 96: MV_CLOSE_START: MV_EV_CLOSE to the windows of every program but the caller's; MV_CLOSE_POLL: how it goes; MV_CLOSE_STOP: not followed any more; the number of programs with windows left, the first of them in c (may be NULL)

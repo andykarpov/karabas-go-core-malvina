@@ -147,4 +147,17 @@ struct mv_menu_item {                   /* fixed: an array, the reserved fields 
 	uint32_t reserved2;
 };
 
+/* О28 (OS-API 96) mv_close_all: the programs asked to close, before the machine is switched off */
+#define MV_CLOSE_START 0
+#define MV_CLOSE_POLL  1
+#define MV_CLOSE_STOP  2
+#define MV_CLOSING_WAIT    0            /* it has been asked, nothing seen yet */
+#define MV_CLOSING_ASKS    1            /* it has opened a window since: its question ("Save the changes?") */
+#define MV_CLOSING_REFUSED 2            /* the question is closed and the program goes on: "Cancel" */
+struct mv_closing {
+	uint32_t size;
+	int32_t proc;                   /* the first program left (one with a question before the others), 0: none */
+	uint32_t state;                 /* MV_CLOSING_* */
+	char name[32];                  /* as in the top bar */
+};
 #endif

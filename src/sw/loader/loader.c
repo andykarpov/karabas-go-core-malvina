@@ -1,6 +1,7 @@
 /* Malvina boot ROM (Ф6.6): the program loader. The programs (.mvx, sdk/tools/mkmvx.py) are files on the
  * disk image (FAT16 / FAT32, mounted in the OSD as "Disk"):
- *  - /AUTORUN.MVX runs by itself after a second (Esc: the menu instead);
+ *  - /AUTORUN.MVX runs by itself after a second (Esc: the menu instead; О28: F8, until it is read: the OS in safe mode,
+ *    told by MV_BOOT_SAFEM, which the OS itself sets too for a restart in it);
  *  - else a menu of the .mvx files of the root: arrows + Enter, or the number keys; the same list goes to
  *    the debug console;
  *  - no disk / no FAT: a message, and the loader waits for one; F5 reads the disk again (another image of
@@ -50,6 +51,7 @@ static mv_surf_t pic;                    /* the picture, then the clean strip un
 static mv_surf_t ground;                 /* the picture's ground (GRADV), shown while it is read */
 static int pic_on;
 static void dputs(const char *s);
+static int safe;                         /* О28: F8, or the OS asked for it: AUTORUN.MVX is told (MV_BOOT_SAFEM) */
 static int ru;                           /* О15.7: /System/Settings/locale.cfg says lang = ru (else English) */
 #define L(en, r) (ru ? (r) : (en))
 
@@ -250,8 +252,9 @@ static void scan(void)
 
 static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 
-/* loads the program; on success does not return */
-static const char *run(int idx)
+static int key(void);
+/* loads the program; on success does not return; autorun: F8 is looked for while it is read */
+static const char *run(int idx, int autorun)
 {
 	const char *name = names[idx];
 	static uint8_t h[32];
@@ -264,14 +267,20 @@ static const char *run(int idx)
 		f_close(&fil);
 		return failed(name, L("does not fit", "\xd0\xbd\xd0\xb5 \xd0\xbf\xd0\xbe\xd0\xbc\xd0\xb5\xd1\x89\xd0\xb0\xd0\xb5\xd1\x82\xd1\x81\xd1\x8f"));   /* не помещается */
 	}
-	if (pic_on) pic_step(L(BOOT_S_LOAD, BOOT_S_LOAD_RU));
+	if (pic_on) pic_step(autorun && safe ? L(BOOT_S_SAFE, BOOT_S_SAFE_RU) : L(BOOT_S_LOAD, BOOT_S_LOAD_RU));
 	for (uint32_t done = 0; done < size; done += got) {   /* by 16 KB: the bar moves (О15.7: was 64 KB, ~4 % steps) */
 		uint32_t k = size - done < 0x4000 ? size - done : 0x4000;
 		if (f_read(&fil, (uint8_t *)load + done, k, &got) != FR_OK || got != k) { f_close(&fil); return failed(name, L("read error", "\xd0\xbe\xd1\x88\xd0\xb8\xd0\xb1\xd0\xba\xd0\xb0 \xd1\x87\xd1\x82\xd0\xb5\xd0\xbd\xd0\xb8\xd1\x8f")); }
 		if (pic_on) pic_bar((int)((done + k) * BOOT_ROM_PART / size));
+		if (autorun && !safe && key() == MV_KEY_F8) {
+			safe = 1;
+			if (pic_on) pic_step(L(BOOT_S_SAFE, BOOT_S_SAFE_RU));
+		}
 	}
 	f_close(&fil);
 	MV_BOOT_PROG = (uint32_t)idx;
+	MV_BOOT_SAFEM = autorun && safe ? MV_BOOT_SAFEOK : 0;
+	if (autorun && safe) dputs("loader: safe mode\n");
 	/* a clean machine for the program */
 	mv_blit_wait();                          /* no blits of the menu into video memory it will reuse */
 	mv_irq_disable();
@@ -316,6 +325,8 @@ int main(void)
 	}
 	MV_BOOT_MAGIC = 0;
 	MV_BOOT_PICM = 0;
+	safe = first && MV_BOOT_SAFEM == MV_BOOT_SAFEOK;   /* SRAM keeps it over a reset: cleared here, set again by run() */
+	MV_BOOT_SAFEM = 0;
 	for (;;) {
 		/* the disk: present, FAT */
 		if (!mv_blk_present()) {
@@ -347,10 +358,14 @@ int main(void)
 				show();
 			}
 			int esc = 0;
-			while (!esc && mv_us() - t0 < AUTORUN_US) esc = key() == MV_KEY_ESC;
+			while (!esc && !safe && mv_us() - t0 < AUTORUN_US) {
+				int k = key();
+				esc = k == MV_KEY_ESC;
+				safe = k == MV_KEY_F8;
+			}
 			if (esc) pic_on = 0;                 /* the menu takes the screen */
 			if (!esc) {
-				const char *err = run(autorun);
+				const char *err = run(autorun, 1);
 				pic_on = 0;
 				frame(err);
 				show();
@@ -383,7 +398,7 @@ int main(void)
 			else continue;
 			draw_list();
 			if (go >= 0) {
-				const char *err = run(go);
+				const char *err = run(go, 0);
 				frame(err);
 				draw_list();
 				dputs("loader: failed\n");

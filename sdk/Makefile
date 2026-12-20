@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look apptemplatetest
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -245,6 +245,13 @@ $(B)/loader.rom: $(LDROBJ) $(LDR)/loader.ld $(LIBMV) $(LIBGCC)
 	  -Map=$(B)/loader.map -o $(B)/loader.elf $(LDROBJ) -L$(PICO)/lib -L$(B)/lib --start-group -lmv -lc -lgcc --end-group
 	$(CROSS)objcopy -O binary $(B)/loader.elf $@
 	@s=$$(stat -c %s $@); echo "loader.rom: $$s bytes of 32768"; test $$s -le 32768
+# from LDM_SRC into LDM_OUT.rom (О28: the mutants of tests/o28power)
+loader-mut:
+	$(CC) -I$(LDR) $(LDRINC) $(CFLAGS) -ffunction-sections -fdata-sections -c -o $(LDM_OUT).o $(LDM_SRC)
+	$(LD) -T $(LDR)/loader.ld -no-pie --build-id=none --no-warn-rwx-segments -z noexecstack --gc-sections \
+	  -o $(LDM_OUT).elf $(subst $(B)/loader/loader.o,$(LDM_OUT).o,$(LDROBJ)) -L$(PICO)/lib -L$(B)/lib --start-group -lmv -lc -lgcc --end-group
+	$(CROSS)objcopy -O binary $(LDM_OUT).elf $(LDM_OUT).rom
+.PHONY: loader-mut
 # the same for the RTL SoC simulation (~150k clocks/s): 20 ms to press Esc instead of a second
 $(B)/loader/loader_soc.o: $(LDR)/loader.c $(LDR)/ffconf.h include/mv.h include/mv/hw.h os/gfx/mvp.h os/pics/bootlook.h $(PICO)/lib/libc.a | $(B)/loader
 	$(CC) $(LDRINC) $(CFLAGS) -DAUTORUN_US=20000 -ffunction-sections -fdata-sections -c -o $@ $<
@@ -802,7 +809,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := apps/devices/ru.cat os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/catalog/ru.cat apps/basic/ru.cat apps/mcode/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := apps/power/ru.cat apps/devices/ru.cat os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/catalog/ru.cat apps/basic/ru.cat apps/mcode/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/MalvinaSans-13.mvf $(O4)/badfonts
@@ -1515,6 +1522,20 @@ $(O4)/apps.mvx: $(APPSAPP)/apps.c $(APPSAPP)/icon.png os/exec/mvx2info.c os/incl
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/apps_info.o os/exec/mvx2info.c
 	$(O2LD) -o $(O4)/apps.elf $(OP)/crt0.o $(O4)/apps.o $(O4)/apps_info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
 	python3 tools/mkmvx2.py $(O4)/apps.elf $@ --name Programs --gui --icon $(APPSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+# О28: /disk/System/Power.mvx, switching off and the safe mode's window (apps/power; os/dos/pkg.c, the kernel's too); power-mut:
+# from PW_SRC into PW_OUT.mvx (its mutants)
+PWAPP := apps/power
+PW_SRC ?= $(PWAPP)/power.c
+PW_OUT ?= $(O4)/power
+$(O4)/power.mvx: $(PWAPP)/power.c $(PWAPP)/icon.png os/dos/pkg.c os/dos/pkg.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/locale.h os/include/l10n.h os/include/theme.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s power-mut PW_SRC=$(PWAPP)/power.c PW_OUT=$(O4)/power
+power-mut:
+	@mkdir -p $(dir $(PW_OUT))
+	$(CC) $(OSCFLAGS) -Wno-missing-field-initializers -Ios/include -I$(KB) -iquote $(PWAPP) -c -o $(PW_OUT).o $(PW_SRC)
+	$(CC) $(OSCFLAGS) -Wno-missing-field-initializers -Ios/include -I$(KB) -c -o $(PW_OUT)_pkg.o os/dos/pkg.c
+	$(O2LD) -o $(PW_OUT).elf $(OP)/crt0.o $(PW_OUT).o $(PW_OUT)_pkg.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(PW_OUT).elf $(PW_OUT).mvx --name Power --gui --icon $(PWAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: power-mut
 # О6.2 Files.mvx: the file manager (apps/files; ficons.h, icon.png: docs/sketches/o6_desk.py --icons, committed)
 FILESAPP := apps/files
 # О9.2: shared by Files and Malvina Commander
@@ -2171,6 +2192,25 @@ o27look: $(O4)/o27look.mvx $(O4)/settings.mvx $(O4)/icon_paint.mvx $(O4)/font.im
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/o27main.o $(O4)/o27blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o27look
 
+# О28 o28power: switching off, restarts, the safe mode (OS-API 96; the kernel, the boot ROM, fs, locale, wm, Power.mvx; tests/o28power)
+O28P    := tests/o28power
+O28     := $(B)/o28
+$(O28)/powermain.mvx: $(O28P)/powermain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/locale.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O28)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O28)/main.o $(O28P)/powermain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O28)/blobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O28)/powermain.elf $(KOBJ) $(O28)/main.o $(O28)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O28)/powermain.elf $@ --bootpic --cross $(CROSS) >/dev/null
+$(O28)/stub.mvx: $(O28P)/stub.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O28)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O28)/stub.o $<
+	$(O2LD) -o $(O28)/stub.elf $(OP)/crt0.o $(O28)/stub.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld
+	python3 tools/mkmvx2.py $(O28)/stub.elf $@ --name Stub --gui --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp >/dev/null
+o28power: $(O28)/powermain.mvx $(O28)/stub.mvx $(O4)/power.mvx $(O4)/font.img $(O3)/sd2a.img $(B)/loader.rom os/pics/Boot.mvp $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O28P)/powercheck.py $(O28P)/run.sh $(wildcard $(O28P)/ref/*)
+	@$(O28P)/run.sh $(O28) $(EMU) $(O4) $(O3)/sd2a.img "$(MAKE) -s -C $(CURDIR)" \
+		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O28)/main.o $(O28)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o28power
+
 # О25.4 o25app: «Проверка устройств» (tests/o25app)
 O25A    := tests/o25app
 $(O4)/o25app.mvx: $(O25A)/appmain.c $(KOBJ) $(KHDR) $(KB)/snd.h $(KB)/dos.h $(KB)/gfx.h $(KB)/wm.h os/wm/wmsrv.h ld/mvx.ld tests/o3fs/blobs.S $(O5L)/pack.pak
@@ -2647,7 +2687,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h os/include/theme.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c
+CATS := apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck
@@ -2705,7 +2745,7 @@ $(O13)/o13shots.mvx: tests/o13shots/shotmain.c $(O3S)/blobs.S $(ROOT)/build/o6bo
 	$(CC) $(ARCH) -DO2_PACK='"$(ROOT)/build/o6board/pack.pak"' -c -o $(O13)/shotblobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(O13)/o13shots.elf $(KOBJ) $(O13)/shotmain.o $(O13)/shotblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O13)/o13shots.elf $@ --cross $(CROSS) >/dev/null
-bookshots: $(O13)/o13shots.mvx $(EMU) tests/o13shots/run.sh
+bookshots: $(O13)/o13shots.mvx $(EMU) tests/o13shots/run.sh $(B)/loader.rom
 	@MTOOLS_SKIP_CHECK=1 tests/o6demo/mk_o6_img.sh >/dev/null
 	@tests/o13shots/run.sh $(O13) $(EMU) $(O13)/o13shots.mvx $(ROOT)/build/o6board/malvina_o6demo.img $(ROOT)/docs/book/img
 .PHONY: bookshots
@@ -2828,6 +2868,7 @@ O6IMG_PARTS := $(ROOT)/build/o6board/o6demo.mvx \
 	$(ROOT)/build/sdk/o4/icon_clock.mvx \
 	$(ROOT)/build/o5term/term.mvx \
 	$(ROOT)/build/sdk/o4/apps.mvx \
+	$(ROOT)/build/sdk/o4/power.mvx \
 	$(ROOT)/build/sdk/o4/files.mvx \
 	$(ROOT)/build/sdk/o4/settings.mvx \
 	$(ROOT)/build/sdk/o4/view.mvx \

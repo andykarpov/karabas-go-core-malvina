@@ -105,7 +105,7 @@ int32_t __mv_file_read(const char *path, uint8_t **out, uint32_t *len)
 /* correction 91: an MVX1 program (a demo, a test: the whole machine is its own) instead of the system, as the boot ROM
  * starts it. All that may fail is before fs stops, and the kernel checks the header by itself both times. */
 int32_t __mv_k_boot(const uint8_t *file, uint32_t n, int32_t go);
-mv_err_t __mv_fs_end(void);             /* dos.c */
+mv_err_t __mv_fs_end(int32_t how);      /* dos.c: 1 synced and ended, 2 also after an error, 3 synced only */
 mv_err_t mv_boot(const char *path)
 {
 	uint32_t h[8];
@@ -126,7 +126,7 @@ mv_err_t mv_boot(const char *path)
 		}
 	}
 	mv_close(fd);
-	if (!r) r = __mv_fs_end();
+	if (!r) r = __mv_fs_end(1);
 	if (!r) r = __mv_k_boot(b, n, 1);       /* does not return */
 	mv_free(b);
 	return r;
@@ -135,10 +135,26 @@ mv_err_t mv_boot(const char *path)
 mv_err_t mv_core_reload(void)
 {
 	if (!FEAT(FEAT_RELOAD)) return MV_ENOSYS;
-	int32_t r = __mv_fs_end();
+	int32_t r = __mv_fs_end(1);
 	if (r) return r;
 	LINK_RELOAD = 0x4B47;
 	for (;;) mv_sleep_us(1000000);
+}
+/* О28 (OS-API 96): the end of the work. The last screen is wm's and needs the disk: the files are tried first, so that an error
+ * leaves the desktop as it was */
+int32_t __mv_k_down(uint32_t how);
+int32_t (*__mv_down_screen)(int32_t on);        /* wm's, set at its start; none in a system without it */
+mv_err_t mv_shutdown(uint32_t how)
+{
+	uint32_t force = how & MV_DOWN_FORCE, to = how & ~MV_DOWN_FORCE;
+	if (to > MV_DOWN_SAFE) return MV_EINVAL;
+	int32_t r = __mv_fs_end(3);
+	if (r && !force) return r;
+	if (to == MV_DOWN_OFF && __mv_down_screen) __mv_down_screen(1);
+	r = __mv_fs_end(force ? 2 : 1);
+	if (!r) r = __mv_k_down(to);            /* does not return */
+	if (to == MV_DOWN_OFF && __mv_down_screen) __mv_down_screen(0);
+	return r;
 }
 static int has_slash(const char *s) { for (; *s; s++) if (*s == '/') return 1; return 0; }
 
@@ -251,7 +267,20 @@ static int32_t __mv_proc_start(void *arg)
 }
 
 /* ---- the parent's side */
+/* О29: the last program started on its own (from the menu, the Dock, Files, Programs ...) and when: wm shows the pointer
+ * "starting" until its first window, its end or 10 s; -1: being read */
+volatile mv_tid_t __mv_start_pid;
+volatile uint32_t __mv_start_us;
+static int32_t exec_do(const struct mv_exec *ue);
 int32_t mv_exec(const struct mv_exec *ue)
+{
+	int det = ue && ue->size >= offsetof(struct mv_exec, flags) + sizeof ue->flags && (ue->flags & MV_EXEC_DETACH);
+	if (det) { __mv_start_us = (uint32_t)mv_time_us(); __mv_start_pid = -1; }
+	int32_t r = exec_do(ue);
+	if (det && __mv_start_pid == -1) __mv_start_pid = r > 0 ? r : 0;
+	return r;
+}
+static int32_t exec_do(const struct mv_exec *ue)
 {
 	struct mv_exec e = { 0 };
 	if (!ue || ue->size < offsetof(struct mv_exec, envp)) return MV_EINVAL;

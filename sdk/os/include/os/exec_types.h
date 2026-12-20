@@ -106,6 +106,6 @@ struct mv_hw_info {                     /* О25 (OS-API 93): the board and its c
 #define MV_HW_RELOAD 0x0020             /* dos mv_core_reload */
 #define MV_HW_PC     0x0040             /* MIDI out to the PC (snd mv_midi_send) */
 
-#define MV_BOOT_SAFE    0x0001          /* safe mode: no autostart, default settings */
+#define MV_BOOT_SAFE    0x0001          /* safe mode (OS-API 96: F8 at the start, dos mv_shutdown): no autostart, the default look, no programs of the catalogue */
 
 #endif

@@ -60,7 +60,7 @@ mutant "a pad's change not told"           kernel/drv.c 's/joy_was\[i\] = v;/joy
 mutant "MIDI's enable left on"             kernel/drv.c 's/link_ctrl_off(1);/(void)0;/'
 mutant "the console speaks over /dev/usb"  kernel/kdebug.c 's/if (K_PUB->usb_open) {/if (0) {/'
 mutant "an old core's FFFF taken"          exec/exec.c 's/int old = (SYS_FEATURES \& 0x8000) != 0;/int old = 0;/'
-mutant "the files not written before the reload" exec/proc.c '/^mv_err_t mv_core_reload/,/^}/s/int32_t r = __mv_fs_end();/int32_t r = 0;/'
+mutant "the files not written before the reload" exec/proc.c '/^mv_err_t mv_core_reload/,/^}/s/int32_t r = __mv_fs_end(1);/int32_t r = 0;/'
 mutant "/dev/usb opened twice"             exec/stream.c 's/int32_t r = usb.ends ? MV_EBUSY :/int32_t r =/'
 mutant "/dev/usb: old bytes kept"          exec/stream.c 's/link_ctrl_on(0x200); /(void)0; /'
 mutant "/dev/usb: full ignored"            exec/stream.c 's/k < 256 \&\& !(LINK_STATUS \& 2)/k < 2560/'

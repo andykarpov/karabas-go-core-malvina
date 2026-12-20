@@ -432,6 +432,9 @@ starting programs and terminals.
 `mv_err_t mv_core_reload(void)`
 :   Loads the Malvina core from the card again: the files all programs have open for writing are saved, the machine starts anew. Does not return; `MV_ENOSYS`: the core cannot do it.
 
+`mv_err_t mv_shutdown(uint32_t how)`
+:   The end of the work: the files all programs have open for writing are written to the disks, and the system stops. `MV_DOWN_OFF`: the screen "The power can be switched off", any key starts Malvina again; `MV_DOWN_RESTART`: a restart; `MV_DOWN_SAFE`: a restart in safe mode. The call does not return. If a file could not be written, an error comes back and the system goes on; with the flag `MV_DOWN_FORCE` it stops all the same. The programs are not told: `mv_close_all` (`wm`) first.
+
 The USB port is the file `/dev/usb`. `mv_open("/dev/usb", MV_O_RDWR, 0)` opens the board's serial port: `mv_read`, `mv_write`, `mv_poll` and `MV_O_NONBLOCK` work as with a pipe. One opener has the port, a second one gets `MV_EBUSY`; an old core: `MV_ENODEV`. While it is open, the debug console, which writes to the same port, is silent, and its text of that time is lost.
 
 The example is the `df` command: the volumes, their size and free space (`mv_volumes`, `mv_volume_info`).
@@ -731,6 +734,9 @@ tells there is something (for `mv_wait` with other bits).
 
 `mv_err_t mv_look_set(const struct mv_look *l)`
 :   Changes the look at once for the whole system and writes it down. `MV_EINVAL`: a wrong value; `MV_ENOMEM`: not enough memory, all as it was.
+
+`int32_t mv_close_all(uint32_t op, struct mv_closing *c)`
+:   Asks every program but the caller's to close. `MV_CLOSE_START` sends `MV_EV_CLOSE` to their windows, the same as the close button; `MV_CLOSE_POLL`: how it goes; `MV_CLOSE_STOP`: not followed any more. Returns the number of programs that still have windows; `c` (may be `NULL`) gets the first of them: `proc`, `name` and `state`. `MV_CLOSING_WAIT`: still closing; `MV_CLOSING_ASKS`: it has asked something in a window of its own; `MV_CLOSING_REFUSED`: the question is gone and the program is still there. `MV_EINVAL`: a wrong `op`, or `MV_CLOSE_POLL` without `MV_CLOSE_START`.
 
 The example is the test program `winprog`: a window without a frame, a fill, lines and a frame by the CPU, waiting
 for a key. The program's answer is the number of the step that went wrong.
