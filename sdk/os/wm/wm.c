@@ -739,9 +739,11 @@ static uint32_t edge_shape(int e)
 }
 
 static void sys_kick(void);
-static void cursor_wait(void);
-int32_t __mv_wm_waits;                  /* О29: the hourglass shown (the tests) */
-static int sys_fg;                      /* sys_scan called by wm itself (the menu waits) */
+extern volatile mv_tid_t __mv_start_pid;   /* О29: os/exec/proc.c */
+extern volatile uint32_t __mv_start_us;
+static int sys_want;                    /* О29: the sign clicked while its task reads the programs: the menu when it is done */
+static uint32_t sys_want_us;            /* since when (the hourglass after 0.3 s) */
+int32_t __mv_wm_sys_wants;              /* the tests: the menu put off so */
 #define CURSOR_START 9                  /* О29: cursors.h's last, wm's own */
 static void update(void);
 /* window i to outer x, y with content cw x ch: new surfaces if the size changed (or forced: mv_win_resize) */
@@ -2714,7 +2716,6 @@ static void sys_scan(void)              /* the programs: the .mvx files of /disk
 	uint32_t sig = sys_both(0);
 	if (!sig) { sys_n = 0; sys_gn = 0; sys_sig = 0; return; }
 	if (sig == sys_sig) return;
-	if (sys_fg) cursor_wait();              /* read here, while the menu waits */
 	sys_n = 0; sys_gn = 0;
 	sys_sig = sys_both(1);
 	for (int a = 1; a < sys_gn; a++)        /* the directories by their shown names */
@@ -2731,13 +2732,21 @@ static void sys_scan(void)              /* the programs: the .mvx files of /disk
 static volatile int sys_busy;
 static volatile uint32_t sys_gen;       /* another language meanwhile: its names are old */
 int32_t __mv_wm_sys_bg;                 /* the lists read by the task (the tests) */
+uint32_t __mv_wm_sys_stack;             /* the deepest its stack went (the tests) */
+int32_t __mv_wm_sys_hold;               /* the tests: the task waits so long first (us; the menu opened meanwhile) */
 static int32_t sys_bg(void *arg)
 {
 	(void)arg;
-	uint32_t g = sys_gen;
-	sys_scan();
-	if (g != sys_gen) sys_sig = 0;
+	if (__mv_wm_sys_hold) mv_sleep_us((uint32_t)__mv_wm_sys_hold);
+	for (;;) {                              /* another language meanwhile: again, with its names */
+		uint32_t g = sys_gen;
+		sys_scan();
+		if (g == sys_gen) break;
+		sys_sig = 0;
+	}
 	__mv_wm_sys_bg++;
+	struct mv_task_info ti = { sizeof ti };
+	if (mv_task_info(mv_task_self(), &ti) == 0) __mv_wm_sys_stack = ti.stack_used;   /* the tests: its 8 KB enough */
 	sys_busy = 0;
 	return 0;
 }
@@ -2759,11 +2768,10 @@ static void sys_open(void)
 {
 	if (mopen || sw_on) return;
 	uint32_t t0 = SYS_US;
-	if (sys_busy) cursor_wait();
-	while (sys_busy) mv_sleep_us(10000);   /* its task is reading them */
-	sys_fg = 1;
-	sys_scan();
-	sys_fg = 0;
+	uint32_t sig = sys_busy ? 0 : sys_both(0);
+	if (!sys_busy && sig != sys_sig) sys_kick();   /* changed: its task reads them again; wm goes on meanwhile */
+	if (sys_busy) { sys_want = 1; sys_want_us = SYS_US; __mv_wm_sys_wants++; return; }
+	if (sig != sys_sig) sys_scan();         /* no task (no memory): read here */
 	sysm.n = 0;
 	sys_item(T(10, "About Malvina"), SYS_ABOUT, sys_have(sys_paths[SYS_ABOUT]) ? 0 : MV_MENU_OFF, 1, 0);
 	sys_item(0, 0, MV_MENU_SEP, 1, 0);
@@ -3186,6 +3194,7 @@ int32_t __mv_wm_autostart(void)
 			mv_sleep_us(10000);
 			for (int j = 0; j < WMAX; j++) if (wins[j].owner == p && wins[j].shown) up = 1;
 		}
+		if (__mv_start_pid == p) __mv_start_pid = 0;   /* О29: one without a window keeps no pointer "starting" */
 	}
 	return n;
 }
@@ -3674,6 +3683,7 @@ static void mouse_event(const struct k_input_ev *m)
 		if (down) {
 			if (!cbuttons) {        /* the first button: the window under the pointer gets the focus and the mouse */
 				__mv_wm_click_us = SYS_US;
+				sys_want = 0;           /* О29: another click: the menu put off is not wanted (the sign again: wanted again) */
 				sw_done(0);             /* О4.7: a press shuts Alt+Tab, nothing chosen (Alt + it drags as before) */
 				int z, u = hit(cx, cy, &z);
 				if (u < 0 && desk_on && (cy < TOPH || dock_in(cx, cy))) {
@@ -3767,9 +3777,8 @@ static int cur_next = CURSOR_N;         /* the next record for a window's own im
 int __mv_wm_no_cursor;                  /* the tests: no cursor (their frames are compared without it) */
 
 /* what the cursor is now: dragging - MOVE; over a window - its own image or shape; else the arrow */
-/* О29 (sketch o29-busy.png): a program started on its own (os/exec/proc.c) and no window of it shown yet, at most 10 s */
-extern volatile mv_tid_t __mv_start_pid;
-extern volatile uint32_t __mv_start_us;
+/* О29 (sketch o29-busy.png): a program started on its own (os/exec/proc.c) and no window of it shown yet, at most 10 s.
+ * Two starts at once: the last one's mark (the first one's end may overwrite the second's -1: still at most 10 s) */
 #define START_US 10000000u
 typedef char start_last[CURSOR_START == CURSOR_N - 1 ? 1 : -1];
 static int starting(void)
@@ -3781,19 +3790,15 @@ static int starting(void)
 	if (!on && __mv_start_pid == p) __mv_start_pid = 0;
 	return on;
 }
-static void cursor_wait(void)           /* О29: wm busy (the menu waiting for its programs): the hourglass until the next update */
-{
-	if (!cur_surf || __mv_wm_no_cursor || (bootpic && !desk_on) || downpic) return;
-	K_PUB->input->cur = 0x80000000u | MV_CURSOR_WAIT;
-	cur_rec = MV_CURSOR_WAIT;
-	__mv_wm_waits++;
-}
 static void cursor_pick(void)
 {
 	struct k_input *in = K_PUB->input;
 	int t = drag >= 0 || rsz >= 0 ? -1 : grab >= 0 ? grab : hover;
 	uint32_t shape = drag >= 0 ? MV_CURSOR_MOVE : rsz >= 0 ? edge_shape(rsz_e) : t >= 0 ? wins[t].cursor : MV_CURSOR_ARROW;
-	if (shape == MV_CURSOR_ARROW && !(t >= 0 && wins[t].cimg) && starting()) shape = CURSOR_START;
+	if (shape == MV_CURSOR_ARROW && !(t >= 0 && wins[t].cimg)) {
+		if (sys_want && (uint32_t)(SYS_US - sys_want_us) > 300000u) shape = MV_CURSOR_WAIT;   /* О29: the menu waits */
+		else if (starting()) shape = CURSOR_START;
+	}
 	if (t < 0 && drag < 0 && rsz < 0 && !mopen) {   /* О4.7: over a frame's edge, the size shape */
 		int z;
 		if (hit(cx, cy, &z) >= 0 && (z & Z_EDGE)) shape = edge_shape(z & 15);
@@ -3942,6 +3947,10 @@ static int32_t wm_main(void *arg)
 		reap();
 		l10n_check();
 		text_later();
+		if (sys_want && !sys_busy) {    /* О29: the programs read: the menu put off */
+			sys_want = 0;
+			if (desk_on) sys_open();
+		}
 		update();
 		for (;;) {
 			struct wm_req q, *r;

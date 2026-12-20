@@ -86,11 +86,28 @@ int32_t k_init_task(void *arg)
 	__mv_wm_clock_delta = (int32_t)(9 * 3600 + 30 * 60 + 2 - t);   /* 09:30 on the frames */
 	mv_font_open(0, 13, 0); mv_font_open(0, 13, MV_FONT_BOLD);
 	mv_font_open(0, 12, 0); mv_font_open(0, 12, MV_FONT_BOLD);
+	extern int32_t __mv_wm_sys_bg, __mv_wm_sys_hold, __mv_wm_sys_wants;
+	__mv_wm_sys_hold = 2000000;             /* О29: the menu opened while wm's task reads the programs (from the desktop on) */
 	check("the desktop on", __mv_wm_desktop(1), 0);
-	extern int32_t __mv_wm_sys_bg;
-	for (int k = 0; k < 300 && !__mv_wm_sys_bg; k++) quiet(10);
-	check("the programs read by wm's own task after the desktop came on", __mv_wm_sys_bg == 1 && __mv_wm_sys_reads == 1, 1);
-	quiet(100);
+	__mv_wm_no_cursor = 0;
+	quiet(800);
+	struct mv_mem_info v0 = mem();         /* the video memory (the task takes none) */
+	click(16, 12);
+	uint64_t c0 = mv_time_us();
+	check("  О29: the sign clicked while they are read: the menu put off", __mv_wm_sys_wants == 1 && !menu_on(), 1);
+	quiet(400);
+	check("  after 0.3 s the hourglass (record 2: chosen by wm's loop, it goes on meanwhile)", ((struct k_input *)K_PUB->input)->cur, (long)0x80000002u);
+	check("  the task still reading", __mv_wm_sys_bg == 0 && !menu_on(), 1);
+	for (int k = 0; k < 300 && !menu_on(); k++) quiet(10);
+	check("  open in 1.6 s: the task began at the desktop, not at the click", menu_on() && mv_time_us() - c0 < 1600000, 1);
+	check("  then it opens with them, read once, by the task", menu_on() && __mv_wm_sys_bg == 1 && __mv_wm_sys_reads == 1, 1);
+	extern uint32_t __mv_wm_sys_stack;
+	say("cost: the task reading the programs: %lu bytes of its stack of 8192\n", (unsigned long)__mv_wm_sys_stack);
+	check("  its stack: less than 6 KB of 8 used", __mv_wm_sys_stack > 0 && __mv_wm_sys_stack < 6144, 1);
+	keys("41 41u");
+	__mv_wm_no_cursor = 1;
+	quiet(300);
+	check("  closed: its icons' video memory back", mem().vram_free, v0.vram_free);
 	struct mv_mem_info m0 = mem();
 
 	item(1, MV_MENU_OFF, 1, "О Malvina", 0);
@@ -156,10 +173,10 @@ int32_t k_init_task(void *arg)
 	while (in >= 0 && out >= 0 && (n = mv_read(in, buf, sizeof buf)) > 0) mv_write(out, buf, (uint32_t)n);
 	mv_close(in); mv_close(out);
 	click(16, 12);
+	for (int k = 0; k < 300 && !menu_on(); k++) quiet(10);
 	click(60, row(48));
 	check("Clock2.mvx copied in: read again, 2 directories + 4 programs (184 high)", __mv_wm_sys_reads == 2 && menu_on() && __mv_wm_hw[0].h == 184, 1);
-	extern int32_t __mv_wm_waits;
-	check("  О29: the hourglass while it was read", __mv_wm_waits, 1);
+	check("  О29: read by the task, the menu put off meanwhile", __mv_wm_sys_wants == 2 && __mv_wm_sys_bg == 2, 1);
 	keys("41 41u");
 
 	/* a program chosen: started detached, its window comes; the menu closed */
@@ -223,6 +240,7 @@ int32_t k_init_task(void *arg)
 		mv_close(in); mv_close(out);
 	}
 	click(16, 12);
+	for (int k = 0; k < 300 && !menu_on(); k++) quiet(10);   /* О29: read by wm's task first */
 	say("cost: the menu with the card's programs: %lu us\n", (unsigned long)__mv_wm_sys_us);
 	click(60, row(48));
 	check("the card's Card1.mvx in the menu, its CLOCK.MVX not twice: 208 high", menu_on() ? __mv_wm_hw[0].h : 0, 208);
@@ -239,6 +257,7 @@ int32_t k_init_task(void *arg)
 	say("EMU MEDIA sd2 eject\n");
 	quiet(1500);
 	click(16, 12);
+	for (int k = 0; k < 300 && !menu_on(); k++) quiet(10);
 	click(60, row(48));
 	check("  the card out: as before, 184 high", menu_on() ? __mv_wm_hw[0].h : 0, 184);
 	keys("41 41u");

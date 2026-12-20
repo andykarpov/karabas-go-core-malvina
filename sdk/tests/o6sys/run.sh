@@ -48,11 +48,14 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	n=$((n + 1))
 }
 mutant "the sign not lit"                  wm/wm.c 's/if (mopen == 3 \&\& sys_lit == 1) mv_fill(base,/if (0) mv_fill(base,/'
-mutant "the entries not compared"           wm/wm.c 's/if (sig == sys_sig) return;/(void)sig;/'
+mutant "the entries not compared"           wm/wm.c 's/if (!sys_busy \&\& sig != sys_sig) sys_kick();/if (!sys_busy) sys_kick();/'
 mutant "a new program not seen"            wm/wm.c 's/sig += h ^ (uint32_t)de.bytes \* 2654435761u ^ (uint32_t)de.mtime;/(void)h;/'
 mutant "the programs read only when the menu opens" wm/wm.c 's/^\t\tsys_kick();                     \/\* the sign/\t\t(void)0;  \/* the sign/'
-mutant "О29: no hourglass while read"       wm/wm.c 's/if (sys_fg) cursor_wait();/(void)0;/'
-mutant "О29: no pointer \"starting\""        wm/wm.c 's/\&\& starting()) shape = CURSOR_START;/\&\& 0) shape = CURSOR_START;/'
+mutant "the menu not put off while read"   wm/wm.c 's/if (sys_busy) { sys_want = 1;/if (0) { sys_want = 1;/'
+mutant "О29: no hourglass while put off"    wm/wm.c 's/if (sys_want \&\& (uint32_t)/if (0 \&\& (uint32_t)/'
+mutant "a changed list read with wm stopped" wm/wm.c 's/if (!sys_busy \&\& sig != sys_sig) sys_kick();/(void)0;/'
+mutant "the menu put off never opened"      wm/wm.c 's/if (sys_want \&\& !sys_busy) {/if (0) {/'
+mutant "О29: no pointer \"starting\""        wm/wm.c 's/else if (starting()) shape = CURSOR_START;/else if (0) shape = CURSOR_START;/'
 mutant "О29: \"starting\" past the window"   wm/wm.c 's/if (wins\[i\].owner == p \&\& wins\[i\].shown) on = 0;/(void)i;/'
 mutant "О29: not marked before the reading" exec/proc.c 's/__mv_start_pid = -1; }/__mv_start_pid = 0; }/'
 mutant "О23.4: the card's not listed"      wm/wm.c 's/^\tsys_card = 1;/\tsys_card = 0;/'
