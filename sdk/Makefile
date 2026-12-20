@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o24pkg o24core o24cat n15net n16cmd n16irc o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
@@ -1518,8 +1518,8 @@ $(O4)/apps.mvx: $(APPSAPP)/apps.c $(APPSAPP)/icon.png os/exec/mvx2info.c os/incl
 FILESAPP := apps/files
 # О9.2: shared by Files and Malvina Commander
 COMMONAPP := apps/common
-FILESSRC := $(FILESAPP)/files.c $(COMMONAPP)/ops.c $(COMMONAPP)/copy.c $(COMMONAPP)/opens.c
-$(O4)/files.mvx: $(FILESSRC) $(COMMONAPP)/icon32.h os/exec/mvx2info.c os/include/os/mvx2info.h $(FILESAPP)/files.h $(COMMONAPP)/fileops.h $(FILESAPP)/ficons.h $(FILESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/locale.h os/include/l10n.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+FILESSRC := $(FILESAPP)/files.c $(FILESAPP)/icons.c $(COMMONAPP)/ops.c $(COMMONAPP)/copy.c $(COMMONAPP)/opens.c
+$(O4)/files.mvx: $(FILESSRC) $(FILESAPP)/icons.h $(COMMONAPP)/icon32.h os/exec/mvx2info.c os/include/os/mvx2info.h $(FILESAPP)/files.h $(COMMONAPP)/fileops.h $(FILESAPP)/ficons.h $(FILESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/locale.h os/include/l10n.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O4)/files
 	for f in $(FILESSRC); do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(FILESAPP) -iquote $(COMMONAPP) -c -o $(O4)/files/$$(basename $$f .c).o $$f || exit 1; done
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/files/mvx2info.o os/exec/mvx2info.c
@@ -1964,6 +1964,10 @@ play-mut:
 	$(O2LD) -o $(PLAY_OUT).elf $(OP)/crt0.o $(PLAY_OUT).d/play.o $(PLAY_OUT).d/micromod.o $(PLAY_OUT).d/plist.o $(PLAY_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(PLAY_OUT).elf $(PLAY_OUT).mvx --name Play --opens "wav mod mid midi mp3 ogg flac aac m4a xm s3m it m3u m3u8 pls:open" --gui --icon $(PLAYAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: play-mut
+# o6icons: Files' icon store on the PC (tests/o6icons)
+o6icons: $(FILESAPP)/icons.c $(FILESAPP)/icons.h $(COMMONAPP)/icon32.h $(wildcard tests/o6icons/* tests/o6icons/fake/* tests/o6icons/fake/os/*)
+	@tests/o6icons/run.sh
+.PHONY: o6icons
 # О6.2 o6files: Files.mvx on an image of known files (tests/o6files); files-mut: Files.mvx from FILES_SRC into FILES_OUT.mvx
 O6FS    := tests/o6files
 $(O4)/o6files.mvx: $(O6FS)/filesmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld

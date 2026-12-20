@@ -21,8 +21,7 @@
 #include "locale.h"
 #include "l10n.h"
 #include "ficons.h"
-#include "icon32.h"
-#include "os/mvx2info.h"
+#include "icons.h"
 #include "files.h"
 
 /* ---------------------------------------------------------------- the window */
@@ -327,77 +326,40 @@ static void mark_names(const char *b, int32_t n)   /* those of them shown select
 		if (r >= 0) mv_ui_mark(u, icons_view ? grid : table, r, 1);
 	}
 }
-/* The programs' own icons: the first ICS programs shown have a place each in the icons' surfaces, after the kinds' row.
- * It holds the common icon till the file is read: one at a time, while no event waits (ic_step), so a folder shows at once.
- * A place is kept for the same file (its path, size, time) when the rows are made again. */
-#define ICS 64
-static struct icp { uint32_t hash; uint64_t bytes; int64_t mtime; int32_t ent; uint8_t used, ask; } icp[ICS];
-static int ic_asked, ic_new;            /* places to read; read ones not drawn yet */
-static uint64_t ic_drawn;
+/* the programs' own icons (icons.c): their places in the surfaces after the kinds' row, read while no event waits */
 static const char *ent_dir(const struct ent *e) { return e->sd ? TRASH2 : cur; }
-static uint32_t path_hash(const char *s, uint32_t h) { for (; *s; s++) h = (h ^ (uint8_t)*s) * 16777619u; return h; }
-static void ic_forget(void) { for (int k = 0; k < ICS; k++) icp[k].hash = 0; }   /* another medium: read again at the next rows */
+int ic_path(int32_t k, char *p, uint32_t size)
+{
+	return k < nent && (size_t)snprintf(p, size, "%s/%s", ent_dir(&ents[k]), pool + ents[k].name) < size;
+}
+void ic_show(int i, const uint16_t *i16, const uint16_t *i32)
+{
+	mv_put(ic16, 16 * (i % 16), 16 * (1 + i / 16), i16 ? i16 : ficon16[K_PROG], 16, 16, 32, MV_FMT_ARGB4444);
+	mv_put(ic32, 32 * (i % 16), 32 * (1 + i / 16), i32 ? i32 : ficon32[K_PROG], 32, 32, 64, MV_FMT_ARGB4444);
+}
+void ic_pixels(int i, uint16_t *i16, uint16_t *i32)
+{
+	mv_get(ic16, &(mv_rect_t){ (int16_t)(16 * (i % 16)), (int16_t)(16 * (1 + i / 16)), 16, 16 }, i16, 32);
+	mv_get(ic32, &(mv_rect_t){ (int16_t)(32 * (i % 16)), (int16_t)(32 * (1 + i / 16)), 32, 32 }, i32, 64);
+}
 static void ic_rows(void)               /* rows[] made: the programs' places */
 {
-	for (int k = 0; k < ICS; k++) icp[k].used = 0;
-	uint32_t at[ICS];
-	int32_t row[ICS];
-	int n = 0;
-	for (int32_t k = 0; k < nshow && n < ICS; k++) {
+	ic_begin(cur);
+	for (int32_t k = 0; k < nshow; k++) {
 		const struct ent *e = &ents[order[k]];
-		if (e->kind != K_PROG) continue;
-		uint32_t h = path_hash(pool + e->name, path_hash("/", path_hash(ent_dir(e), 2166136261u)));
-		at[n] = h ? h : 1;
-		row[n] = k;
-		for (int i = 0; i < ICS; i++) {
-			struct icp *c = &icp[i];
-			if (c->used || c->hash != at[n] || c->bytes != e->bytes || c->mtime != e->mtime) continue;
-			c->used = 1; c->ent = order[k];
-			rows[k].icon = 16 + i;
-			break;
-		}
-		n++;
-	}
-	ic_asked = 0;
-	for (int j = 0, i = 0; j < n; j++) {
-		if (rows[row[j]].icon != K_PROG) continue;      /* had its place */
-		while (icp[i].used) i++;
-		const struct ent *e = &ents[order[row[j]]];
-		icp[i] = (struct icp){ at[j], e->bytes, e->mtime, order[row[j]], 1, 1 };
-		rows[row[j]].icon = 16 + i;
-		mv_put(ic16, 16 * (i % 16), 16 * (1 + i / 16), ficon16[K_PROG], 16, 16, 32, MV_FMT_ARGB4444);
-		mv_put(ic32, 32 * (i % 16), 32 * (1 + i / 16), ficon32[K_PROG], 32, 32, 64, MV_FMT_ARGB4444);
-	}
-	for (int i = 0; i < ICS; i++) {
-		if (!icp[i].used) icp[i] = (struct icp){ 0 };
-		ic_asked += icp[i].ask;
+		int i = e->kind == K_PROG ? ic_place(order[k], ent_dir(e), pool + e->name, (uint32_t)e->bytes, (uint32_t)e->mtime) : -1;
+		if (i >= 0) rows[k].icon = 16 + i;
 	}
 }
-static int ic_step(void)                /* one place read; 1: the rows drawn */
+static int ic_new;                      /* read ones not drawn yet */
+static int ic_idle(void)                /* 1: the rows drawn */
 {
-	static uint16_t big[48 * 48], small[32 * 32], s16[16 * 16];
-	int i = 0;
-	while (i < ICS && !icp[i].ask) i++;
-	if (i < ICS) {
-		char p[FPATH];
-		const struct ent *e = &ents[icp[i].ent];
-		icp[i].ask = 0;
-		ic_asked--;
-		if (icp[i].ent < nent && (size_t)snprintf(p, sizeof p, "%s/%s", ent_dir(e), pool + e->name) < sizeof p && mvx2_info(p, 0, 0, s16, big) >= 0) {
-			int k = 0;
-			while (k < 48 * 48 && !big[k]) k++;
-			if (k < 48 * 48) {              /* its own: else the common one stays */
-				third(big, small);
-				mv_put(ic16, 16 * (i % 16), 16 * (1 + i / 16), s16, 16, 16, 32, MV_FMT_ARGB4444);
-				mv_put(ic32, 32 * (i % 16), 32 * (1 + i / 16), small, 32, 32, 64, MV_FMT_ARGB4444);
-				ic_new = 1;
-			}
-		}
-	}
-	if (!ic_new || (ic_asked && mv_time_us() - ic_drawn < 250000)) return 0;
+	static uint64_t drawn;
+	if (ic_step()) ic_new = 1;
+	if (!ic_new || (ic_left() && mv_time_us() - drawn < 250000)) return 0;
 	ic_new = 0;
 	mv_ui_show(u, icons_view ? grid : table, 1);    /* shown as it is: drawn, its scroll kept */
-	ic_drawn = mv_time_us();
+	drawn = mv_time_us();
 	return 1;
 }
 static void put_rows(int32_t sel)
@@ -1395,12 +1357,12 @@ int main(int argc, char **argv)
 		uint32_t to = mv_ui_timeout(u), t2 = D.u ? mv_ui_timeout(D.u) : MV_FOREVER;
 		if (t2 < to) to = t2;
 		if (P.u && (t2 = mv_ui_timeout(P.u)) < to) to = t2;
-		if (cp_running() ? c_id < 0 : ic_asked || ic_new) to = 0;
+		if (cp_running() ? c_id < 0 : ic_work() || ic_new) to = 0;
 		int got = mv_event(&e, to < 300000 ? to : 300000) == 1;   /* the watch port has no signal of its own: looked at often */
 		struct mv_msg *m;
 		int changed = 0;
 		dirty = got;
-		if (!got && !cp_running() && (ic_asked || ic_new)) dirty = ic_step();
+		if (!got && !cp_running() && (ic_work() || ic_new)) dirty = ic_idle();
 		while (watch && (m = mv_msg_get(watch))) { if (m->type == DIR_TYPE) dir_stale = 1; else changed = 1; mv_free(m); }
 		while (watch2 && (m = mv_msg_get(watch2))) { dir_stale = 1; mv_free(m); }
 		if (changed) {
@@ -1519,6 +1481,7 @@ int main(int argc, char **argv)
 		}
 	}
 out:
+	ic_end();
 	if (cp_running()) cp_cancel();
 	prog_close();
 	dlg_close();
