@@ -40,7 +40,9 @@ static int put_file(const char *p, const void *b, uint32_t n)   /* beside, then 
 	if (fd < 0) return 0;
 	int ok = mv_write(fd, b, n) == (int32_t)n;
 	ok &= mv_close(fd) >= 0;
-	if (!ok || mv_rename(t, p) < 0) { mv_unlink(t); return 0; }
+	int32_t r = ok ? mv_rename(t, p) : -1;
+	for (int k = 0; r == MV_EBUSY && k < 50; k++) { mv_sleep_us(20000); r = mv_rename(t, p); }      /* read by the top bar (wm) just now */
+	if (r < 0) { mv_unlink(t); return 0; }
 	return 1;
 }
 void cs_cfg_read(void)
@@ -247,7 +249,7 @@ void cs_updates_put(const struct cs_set *s, int64_t when, int ru)
 	char *b = malloc(64 * 80 + 40);
 	if (!b) return;
 	if (!when) when = cs_checked();
-	int at = sprintf(b, "checked %lld\n", (long long)when);
+	int at = sprintf(b, "checked %lld%s\n", (long long)when, cs_cfg.daily ? "" : " off");
 	struct mv_os_info oi = { .size = sizeof oi };
 	mv_os_info(&oi);
 	for (int k = 0; s && k < s->c.n; k++)

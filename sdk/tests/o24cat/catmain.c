@@ -19,8 +19,10 @@ int32_t __mv_state_start(void);
 int32_t __mv_net_start(void);
 mv_err_t __mv_net_quit(void);
 int __mv_alive(mv_tid_t id);
+int __mv_wm_titled(const char *t);
 extern int32_t __mv_wm_pointer[2];
 extern int __mv_wm_no_cursor;
+extern uint32_t __mv_wm_upd_first_us, __mv_wm_upd_again_us;
 static int bad;
 static void say(const char *f, ...)
 {
@@ -243,6 +245,30 @@ static void main_(void)
 	put(K "updates.txt", "checked 1797784800\nOld 1\n");
 	check("-check ends", ended(start("ok", "-check"), 30), 1);
 	check("not passed: not asked", !strcmp(text(K "updates.txt"), "checked 1797784800\nOld 1\n"), 1);
+
+	/* the top bar: the arrow, its menu, the check it starts */
+	quiet(500);
+	click(690, 10);
+	shot("f1");
+	key(41, 0);
+	__mv_wm_upd_first_us = 1000000;         /* now it may */
+	put(K "updates.txt", "checked 5 off\n");
+	quiet(6000);
+	check("off: not asked", !strcmp(text(K "updates.txt"), "checked 5 off\n"), 1);
+	shot("f2");
+	put(K "updates.txt", "checked 5\n");
+	for (int k = 0; k < 600 && !strstr(text(K "updates.txt"), "IRC"); k++) quiet(50);
+	check("wm asks: a day passed", strstr(buf, "\nЧат IRC 1.1\n") != 0, 1);
+	quiet(500);
+	click(690, 10);
+	shot("f3");
+	key(81, 0);
+	key(40, 0);
+	check("the menu's row opens the catalogue", __mv_wm_titled("Каталог программ") || (quiet(3000), __mv_wm_titled("Каталог программ")), 1);
+	quiet(4000);
+	key(26, 224);
+	quiet(2000);
+	check("closed", __mv_wm_titled("Каталог программ"), 0);
 }
 static void nocard(void)
 {
@@ -267,6 +293,7 @@ int32_t k_init_task(void *arg)
 	check("the settings on SD2", __mv_state_start(), card);
 	check("the net task starts", __mv_net_start(), 0);
 	__mv_wm_no_cursor = 1;
+	__mv_wm_upd_first_us = 4000000000u;     /* the top bar's check: not yet */
 	check("the wm task starts", __mv_wm_start(), 0);
 	quiet(40);
 	mv_font_open(0, 13, 0); mv_font_open(0, 13, MV_FONT_BOLD); mv_font_open(0, 12, 0); mv_font_open(0, 12, MV_FONT_BOLD);

@@ -1254,6 +1254,7 @@ static int32_t do_state(void)
 	if (r != FR_OK) return fr_err(r);       /* not FAT, full, broken: as without a card */
 	f_mkdir("1:/malvina/Documents");        /* there already: as it is */
 	f_mkdir(OVER_DIR "/Programs");
+	f_mkdir(OVER_DIR "/Packages");          /* О24: pkg.h; wm watches it */
 	state_on = 1;
 	return 1;
 }

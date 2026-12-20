@@ -551,6 +551,7 @@ static void about(void)
 }
 
 /* ---------------------------------------------------------------- the loop */
+static void daily_set(void) { cs_cfg_write(); if (S && V.room) cs_updates_put(S, 0, ru); controls(); }  /* the top bar's check too */
 static void ui_act(const struct mv_ui_act *a)
 {
 	if (a->what == MV_UI_ANSWER) {
@@ -562,7 +563,7 @@ static void ui_act(const struct mv_ui_act *a)
 	if (a->id == e_tabs && a->what == MV_UI_CHANGE) { set_page(a->value); return; }
 	if (a->id == e_find && a->what == MV_UI_EDIT) { mv_ui_text_get(u, e_find, find, sizeof find); top = 0; refresh(); return; }
 	if (a->id == e_kind && a->what == MV_UI_CHANGE) { kind = a->value; top = 0; refresh(); return; }
-	if (a->id == e_daily && a->what == MV_UI_CHANGE) { cs_cfg.daily = a->value; cs_cfg_write(); controls(); return; }
+	if (a->id == e_daily && a->what == MV_UI_CHANGE) { cs_cfg.daily = a->value; daily_set(); return; }
 	if (a->what != MV_UI_PRESS) return;
 	if (a->id == e_do1 || a->id == e_do1p || a->id == e_do2) act(sel_pkg());
 	else if (a->id == e_all) { for (int k = 0; S && k < S->c.n; k++) if (state(k) == CS_UPDATE && !doing(k) && !queued(k)) strcpy(queue[nqueue++], S->c.p[k].id); next_order(); refresh(); }
@@ -580,7 +581,7 @@ static void menu_act(uint32_t id)
 	case M_RUN: run(sel_pkg()); break;
 	case M_TAKE: take(sel_pkg()); break;
 	case M_P0: case M_P1: case M_P2: set_page((int)(id - M_P0)); break;
-	case M_DAILY: cs_cfg.daily = !cs_cfg.daily; mv_ui_set(u, e_daily, cs_cfg.daily); cs_cfg_write(); controls(); break;
+	case M_DAILY: cs_cfg.daily = !cs_cfg.daily; mv_ui_set(u, e_daily, cs_cfg.daily); daily_set(); break;
 	case M_ABOUT: about(); break;
 	}
 }

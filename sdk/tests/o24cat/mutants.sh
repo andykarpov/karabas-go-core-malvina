@@ -1,1 +1,32 @@
-true   # later
+# О24 o24cat: broken sources of Catalog.mvx (sourced by run.sh): the mode "main" must fail. Two at a time.
+n=0; FAIL=$T/fail
+mutant() {   # $1 = what, $2 = catalog.c | cstore.c, $3 = sed script
+	mut_gate "$SDK/apps/catalog/$2" || return 0
+	n=$((n + 1))
+	local d=$T/mut$n src=$SDK/apps/catalog/$2 v=CT_SRC; [ "$2" = cstore.c ] && v=CTS_SRC
+	mkdir "$d"
+	sed "$3" "$src" > "$d/$2"
+	while [ "$(jobs -rp | wc -l)" -ge 2 ]; do wait -n || true; done
+	(
+		cmp -s "$src" "$d/$2" && { echo "o24cat: mutation '$1' changed nothing" >> "$FAIL"; exit; }
+		$REBUILD $v="$d/$2" CT_OUT="$d/m" > "$d/build.txt" 2>&1 || { tail -5 "$d/build.txt"; echo "o24cat: mutation '$1' does not build" >> "$FAIL"; exit; }
+		O24_UPDATE= MALVINA_EMU_STOP_WRONG=1 O24_TIMEOUT=60 passes "$d/m.mvx" main "$d/w" && echo "o24cat: mutation '$1' NOT caught" >> "$FAIL"
+		true
+	) &
+}
+mutant "a damaged file taken" cstore.c 's/ || memcmp(got, f->sum, 32))) r = CSE_SUM/)) r = CSE_SUM/'
+mutant "a lost connection: all fetched again" cstore.c 's/if (have(p, f)) {/if (0) {/'
+mutant "an older catalogue taken" cstore.c 's/old->c.serial > s->c.serial/0/'
+mutant "the kept catalogue not shown" cstore.c 's/if ((s = kept())) {/if (0) {/'
+mutant "the daily check every time" cstore.c 's/if (was \&\& t >= was \&\& t - was < 24 \* 3600) return 0;//'
+mutant "a file being read: not replaced" cstore.c 's/r == MV_EBUSY \&\& k < 50/0/'
+mutant "a running program's removal called done" cstore.c '/^static int do_remove/,/^}/s/CSE_BUSY/CSE_OK/'
+mutant "updates.txt not written after an install" catalog.c 's/cs_here(S); cs_updates_put(S, 0, ru);/cs_here(S);/'
+mutant "the queue forgotten" catalog.c 's/^\t\tnext_order();$//'
+mutant "a removal not asked about" catalog.c 's/if (h->sd > h->img \&\& h->img) {/if (1) {/'
+mutant "the rows not by name" catalog.c 's/cat_cmp(S->c.p\[a\].name\[ru\], S->c.p\[b\].name\[ru\]) <= 0/1/'
+mutant "failures not told" catalog.c 's/if (t\[0\]) tell(t);//'
+mutant "no bar's thumb" catalog.c 's/0xFFB4BCCCu/C_WHITE/'
+wait
+[ -s "$FAIL" ] && { cat "$FAIL"; exit 1; }
+echo "o24cat: $n mutants caught"
