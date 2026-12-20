@@ -170,6 +170,7 @@ double machine_now_us(void);
 void machine_update_irq(void);
 void machine_poll_events(void);
 void input_key(int hid, int up);
+void input_joy(unsigned l, unsigned r);         /* what the pads hold now */
 void input_mouse(int dx, int dy, int buttons, int wheel);
 
 /* snd.c */
