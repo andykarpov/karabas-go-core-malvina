@@ -17,12 +17,16 @@
  * (rec[]: a line, or 0 = Ctrl+D on an empty line), a read gives at most one.
  *
  * A socket (Н1.2, sock.h) is the third kind (ids from SOCK0 on): one object, its ends read and write it; the net task
- * (os/net/net.c) fills `in` and sends `out`, and alone frees it (gone: no ends left), after closing its link. */
+ * (os/net/net.c) fills `in` and sends `out`, and alone frees it (gone: no ends left), after closing its link.
+ *
+ * /dev/usb (О25, OS-API 93) is the fourth (USB0, one object, opened once): the board's USB serial port. The readers and
+ * writers use the hardware's queues themselves (1024 bytes in, 256 out); a waiting reader is woken by the LINK interrupt. */
 #include <string.h>
 #include "exec.h"
 #include "dos.h"
 #include "../kernel/kernel.h"
 #include "sock.h"
+#include "mv/hw.h"
 
 int __mv_alive(mv_tid_t id);
 int32_t __mv_fs_reserve(void);          /* os/dos/dos.c: FS_RESERVE, the lowest free number (claimed here by fs) */
@@ -64,6 +68,9 @@ uint32_t __mv_pty_dropped;              /* the tests: bytes the master's side dr
 #define SOCK0 (NPIPE + NPTY)
 enum { S_SOCK = 5 };
 struct k_sock __mv_socks[K_NSOCK];
+#define USB0 (SOCK0 + K_NSOCK)          /* the last kind: looked for before the sockets */
+enum { S_USB = 6 };
+static struct { uint16_t ends; uint8_t gen; } usb;
 static struct k_sock *sk(uint8_t obj) { return &__mv_socks[obj - SOCK0]; }
 
 static struct end {
@@ -100,8 +107,10 @@ static void wake(int obj)
 
 static void pty_end_free(struct end *e);
 static void sock_end_free(struct end *e);
+static void usb_end_free(struct end *e);
 static void end_free(struct end *e)     /* forbidden */
 {
+	if (e->obj == USB0) { usb_end_free(e); return; }
 	if (e->obj >= SOCK0) { sock_end_free(e); return; }
 	if (e->obj >= NPIPE) { pty_end_free(e); return; }
 	struct pipe *p = &pipes[e->obj];
@@ -600,7 +609,7 @@ struct k_sock *__mv_sock_of(int32_t fd, int *nonblock)   /* forbidden */
 {
 	gc();
 	struct end *e = end_of(proc_self(), fd);
-	if (!e || e->obj < SOCK0) return 0;
+	if (!e || e->obj < SOCK0 || e->obj == USB0) return 0;
 	if (nonblock) *nonblock = (e->fl & E_NONBLOCK) != 0;
 	return sk(e->obj);
 }
@@ -724,6 +733,101 @@ static mv_err_t sock_adopt(mv_tid_t proc, int32_t i, uint8_t obj, uint8_t gen)
 	return r;
 }
 
+/* ---------------------------------------------------------------- /dev/usb (О25) */
+int32_t __mv_usb_open(uint32_t flags)
+{
+	if (!FEAT(FEAT_SER)) return MV_ENODEV;
+	mv_tid_t proc = proc_self();
+	int32_t a = number(proc);
+	if (a < 0) return a;
+	mv_forbid();
+	gc();
+	struct end *d = end_new();
+	int32_t r = usb.ends ? MV_EBUSY : !d ? MV_ENFILE : a;
+	if (r < 0) loc_drop(proc, a);
+	else {
+		usb.ends = 1;
+		usb.gen++;
+		*d = (struct end){ proc, (int8_t)a, USB0, S_USB, flags & MV_O_NONBLOCK ? E_NONBLOCK : 0 };
+		link_ctrl_on(0x200);            /* what came before is nobody's */
+		K_PUB->usb_open = 1;
+	}
+	mv_permit();
+	return r;
+}
+static void usb_end_free(struct end *e) /* forbidden */
+{
+	loc_drop(e->proc, e->fd);
+	e->proc = 0;
+	wake(USB0);
+	if (--usb.ends) return;
+	link_ctrl_off(2);
+	K_PUB->ser_task = 0;
+	K_PUB->usb_open = 0;
+}
+static void usb_arm(void)               /* forbidden: a byte wakes the caller (one task; the others look every WAIT_US) */
+{
+	K_PUB->ser_task = mv_task_self();
+	link_ctrl_on(2);
+}
+static int usb_ready(uint16_t ev)
+{
+	return ((ev & MV_POLL_IN) && LINK_SER_COUNT ? MV_POLL_IN : 0) | ((ev & MV_POLL_OUT) && !(LINK_STATUS & 2) ? MV_POLL_OUT : 0);
+}
+static int32_t usb_read(int32_t fd, uint8_t *b, uint32_t n)
+{
+	for (;;) {
+		mv_forbid();
+		struct end *e = end_of(proc_self(), fd);
+		if (!e) { mv_permit(); return MV_EBADF; }
+		uint32_t k = LINK_SER_COUNT;
+		if (k > n) k = n;
+		for (uint32_t i = 0; i < k; i++) b[i] = (uint8_t)LINK_SER_DATA;
+		if (k || !n) { mv_permit(); return (int32_t)k; }
+		if (e->fl & E_NONBLOCK) { mv_permit(); return MV_EAGAIN; }
+		wait_add(USB0);
+		usb_arm();
+		mv_permit();
+		if (wait_now(WAIT_US)) return MV_EINTR;
+	}
+}
+static int32_t usb_write(int32_t fd, const uint8_t *b, uint32_t n)
+{
+	uint32_t done = 0;
+	for (;;) {
+		mv_forbid();
+		struct end *e = end_of(proc_self(), fd);
+		if (!e) { mv_permit(); return done ? (int32_t)done : MV_EBADF; }
+		for (uint32_t k = 0; done < n && k < 256 && !(LINK_STATUS & 2); k++) SYS_DEBUG = b[done++];
+		int full = (LINK_STATUS & 2) != 0, nb = e->fl & E_NONBLOCK;
+		mv_permit();
+		if (done == n) return (int32_t)n;
+		if (!full) continue;
+		if (nb) return done ? (int32_t)done : MV_EAGAIN;
+		if (wait_now(1000)) return done ? (int32_t)done : MV_EINTR;     /* the MCU takes it by blocks */
+	}
+}
+static mv_err_t usb_adopt(mv_tid_t proc, int32_t i, uint8_t gen)
+{
+	mv_forbid();
+	gc();
+	struct end *d = end_new();
+	mv_err_t r = !usb.ends || usb.gen != gen ? MV_EBADF : !d ? MV_ENFILE : 0;
+	if (!r) {
+		*d = (struct end){ proc, (int8_t)i, USB0, S_USB, 0 };
+		usb.ends++;
+		__mv_loc_claim(proc, i);
+	}
+	mv_permit();
+	return r;
+}
+void __mv_stream_gc(void)               /* wm, after a task ended: the port back to the console though nobody calls dos */
+{
+	mv_forbid();
+	gc();
+	mv_permit();
+}
+
 int32_t __mv_stream_read(int32_t fd, void *buf, uint32_t n)
 {
 	for (;;) {
@@ -731,6 +835,7 @@ int32_t __mv_stream_read(int32_t fd, void *buf, uint32_t n)
 		gc();
 		struct end *e = end_of(proc_self(), fd);
 		if (!e) { mv_permit(); return MV_EBADF; }
+		if (e->obj == USB0) { mv_permit(); return usb_read(fd, buf, n); }
 		if (e->obj >= SOCK0) { mv_permit(); return sock_read(fd, buf, n); }
 		if (e->obj >= NPIPE) { mv_permit(); return pty_read(fd, buf, n); }
 		if (e->side != S_READ) { mv_permit(); return MV_EBADF; }
@@ -761,6 +866,7 @@ int32_t __mv_stream_write(int32_t fd, const void *buf, uint32_t n)
 		mv_forbid();
 		gc();
 		struct end *e = end_of(proc_self(), fd);
+		if (e && e->obj == USB0) { mv_permit(); return usb_write(fd, buf, n); }
 		if (e && e->obj >= SOCK0) { mv_permit(); return sock_write(fd, buf, n); }
 		if (e && e->obj >= NPIPE) { mv_permit(); return pty_write(fd, buf, n); }
 		if (!e || e->side != S_WRITE) { mv_permit(); return done ? (int32_t)done : MV_EBADF; }
@@ -814,7 +920,8 @@ int32_t __mv_stream_dup(int32_t fd, int32_t to)
 	*d = *e;
 	d->fd = (int8_t)to;
 	d->fl &= (uint8_t)~E_CLOEXEC;           /* POSIX: the copy is inherited */
-	if (e->obj >= SOCK0) sk(e->obj)->ends++;
+	if (e->obj == USB0) usb.ends++;
+	else if (e->obj >= SOCK0) sk(e->obj)->ends++;
 	else if (e->obj >= NPIPE) pty_count(e->obj, e->side, 1);
 	else if (e->side == S_READ) pipes[e->obj].readers++; else pipes[e->obj].writers++;
 	mv_permit();
@@ -844,6 +951,7 @@ static int ready(mv_tid_t proc, int32_t fd, uint16_t ev, uint8_t *obj)
 	struct end *e = end_of(proc, fd);
 	if (!e) return -1;
 	*obj = e->obj;
+	if (e->obj == USB0) return usb_ready(ev);
 	if (e->obj >= SOCK0) return sock_ready(sk(e->obj), ev);
 	if (e->obj >= NPIPE) return pty_ready(e, ev);
 	struct pipe *p = &pipes[e->obj];
@@ -877,7 +985,10 @@ int32_t __mv_stream_poll(struct mv_pollfd *fds, uint32_t n, uint32_t timeout_us,
 		if (count || timeout_us == 0 || (timeout_us != MV_FOREVER && spent >= timeout_us)) { mv_permit(); return count; }
 		for (uint32_t i = 0; i < n; i++) {
 			uint8_t obj;
-			if (fds[i].fd >= 0 && ready(proc, fds[i].fd, fds[i].events, &obj) >= 0) wait_add(obj);
+			if (fds[i].fd >= 0 && ready(proc, fds[i].fd, fds[i].events, &obj) >= 0) {
+				wait_add(obj);
+				if (obj == USB0 && (fds[i].events & MV_POLL_IN)) usb_arm();
+			}
 		}
 		mv_permit();
 		uint32_t us = WAIT_US;
@@ -891,7 +1002,7 @@ mv_err_t __mv_stream_fstat(int32_t fd, struct mv_stat *st)
 	mv_forbid();
 	gc();
 	struct end *e = end_of(proc_self(), fd);
-	int tty = e && e->obj >= NPIPE, sock = e && e->obj >= SOCK0;
+	int tty = e && e->obj >= NPIPE, sock = e && e->obj >= SOCK0 && e->obj != USB0;
 	mv_permit();
 	if (!e) return MV_EBADF;
 	if (!st || st->size < 8) return MV_EINVAL;
@@ -907,7 +1018,7 @@ int __mv_stream_peek(int32_t fd, uint8_t *obj, uint8_t *side, uint8_t *gen)
 	mv_forbid();
 	gc();
 	struct end *e = end_of(proc_self(), fd);
-	if (e) { *obj = e->obj; *side = e->side; *gen = e->obj >= SOCK0 ? sk(e->obj)->gen : e->obj >= NPIPE ? ptys[e->obj - NPIPE].gen : pipes[e->obj].gen; }
+	if (e) { *obj = e->obj; *side = e->side; *gen = e->obj == USB0 ? usb.gen : e->obj >= SOCK0 ? sk(e->obj)->gen : e->obj >= NPIPE ? ptys[e->obj - NPIPE].gen : pipes[e->obj].gen; }
 	mv_permit();
 	return e != 0;
 }
@@ -915,6 +1026,7 @@ int __mv_stream_peek(int32_t fd, uint8_t *obj, uint8_t *side, uint8_t *gen)
 mv_err_t __mv_stream_adopt(int32_t i, uint8_t obj, uint8_t side, uint8_t gen)
 {
 	mv_tid_t proc = proc_self();
+	if (obj == USB0) return usb_adopt(proc, i, gen);
 	if (obj >= SOCK0) return sock_adopt(proc, i, obj, gen);
 	if (obj >= NPIPE) return pty_adopt(proc, i, obj, side, gen);
 	mv_forbid();

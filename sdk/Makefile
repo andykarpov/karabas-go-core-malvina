@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state apptemplatetest
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -2119,6 +2119,17 @@ o7midi: $(O4)/o7midi.mvx $(EMU) $(O7MS)/midicheck.py $(O7MS)/run.sh
 	@$(O7MS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/midimain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o7midi
+# О25 o25dev: the pads, the LED matrix, MIDI in, /dev/usb, the reload (OS-API 93; tests/o25dev)
+O25S    := tests/o25dev
+$(O4)/o25dev.mvx: $(O25S)/devmain.c $(KOBJ) $(KHDR) $(KB)/snd.h $(KB)/dos.h $(KB)/gfx.h $(KB)/wm.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(O4)/devmain.o $(O25S)/devmain.c
+	$(LD) $(LDFLAGS) -o $(O4)/o25dev.elf $(KOBJ) $(O4)/devmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o25dev.elf $@ --cross $(CROSS) >/dev/null
+o25dev: $(O4)/o25dev.mvx $(EMU) $(O25S)/devcheck.py $(O25S)/run.sh
+	@$(O25S)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/devmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o25dev
 # О7.4 o7ui: the ui's slider and the buttons' signs (tests/o7ui)
 O7US    := tests/o7ui
 $(O4)/o7ui.mvx: $(O7US)/uimain.c tests/o3fs/blobs.S $(O4)/uipack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h ld/mvx.ld

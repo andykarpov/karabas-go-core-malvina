@@ -56,3 +56,7 @@ include "os/wm_types.h"
 
 # --- a program's own name (О10.3, OS-API 84): a script names itself (BASIC: its first window's title)
 33 mv_err_t mv_app_name(const char *name)  # the caller's program in the top bar, the Dock, Alt+Tab, instead of its file's name (cut to 63 bytes); NULL or "": its file's again; MV_EBUSY: no place (8 programs named)
+
+# --- gamepads, the LED matrix (О25, OS-API 93)
+34 uint32_t mv_joy(uint32_t port)  # MV_JOY_* pressed now: port 0, 1 the gamepads, MV_JOY_PANEL the buttons of the board; 0: none, or an old core
+35 mv_err_t mv_matrix(const uint8_t *px, uint32_t bright)  # the LED matrix: 16 x 8 bytes by rows (MV_LED_*), bright 1..16, 0: as it is; NULL: the level meter again; one process at a time (MV_EBUSY), its end gives it back; MV_ENOSYS: an old core

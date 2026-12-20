@@ -50,3 +50,4 @@
 50 func int32_t mv_proc_path(mv_tid_t p, char *buf, uint32_t n)
 51 func uint32_t mv_entropy(void *buf, uint32_t n)
 52 func mv_err_t mv_proc_cpu(mv_tid_t p, uint64_t *us)
+53 func mv_err_t mv_hw_info(struct mv_hw_info *i)

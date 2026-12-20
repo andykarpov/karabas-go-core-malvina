@@ -31,7 +31,11 @@ struct mv_snd_cfg {                     /* OS-API 67: the sound settings (mv_snd
 	uint32_t midi;                  /* the synth's volume 0..100 (Universal SysEx Master Volume) */
 	uint32_t beep;                  /* 1: mv_beep sounds */
 	uint32_t icon;                  /* 1: the volume icon in the top bar */
+	uint32_t thru;                  /* О25 (OS-API 93): 1: a MIDI keyboard plays the synth while no program reads it; a size without this field is taken too */
 };
+
+#define MV_MIDI_SYNTH 1                 /* mv_midi_send: the board's synthesizer */
+#define MV_MIDI_PC    2                 /* the computer on the USB port (its MIDI input "Karabas MIDI") */
 
 #define MV_BEEP_INFO    0
 #define MV_BEEP_WARNING 1

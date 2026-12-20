@@ -119,6 +119,9 @@
 #define LINK_MTX_ROW    REG16(0xE06014)  /* byte number << 8 | bits */
 #define LINK_RELOAD     REG16(0xE06016)  /* 0x4B47 */
 #define IRQ_LINK  128
+/* CTRL's bits 0, 1 on / off in one instruction: the LINK interrupt changes them too */
+static inline void link_ctrl_on(uint16_t b) { __asm__ volatile("or.w %0,0xE0600E" : : "d"(b) : "cc"); }
+static inline void link_ctrl_off(uint16_t b) { __asm__ volatile("and.w %0,0xE0600E" : : "d"((uint16_t)~b & 3) : "cc"); }
 
 /* BLK */
 #define BLK_LBA       REG32(0xE02000)

@@ -569,15 +569,16 @@ int32_t k_init_task(void *arg)
 
 	/* no lost wake-up: the signal (a timer, set in the tick) lands at every phase of mv_wait's call */
 	int lost = 0;
-	for (int d = 0; d < 60; d++) {
+	for (int d = 0; d < 180; d++) {          /* 70 us by steps of 0.4: the window is a few instructions wide, SYS_US too coarse */
 		uint32_t i1 = K_PUB->irqs;
 		while (K_PUB->irqs == i1) ;      /* a tick just came: the next is 1000 us away */
 		uint32_t tt = SYS_US;
 		mv_timer_start(500, 0, 1u << 23);    /* due at the next tick */
-		while (SYS_US - tt < 1000u - 70 + (uint32_t)d) ;
+		while (SYS_US - tt < 1000u - 85) ;
+		for (int k = d; k; k--) __asm__ volatile("");   /* subq + bne: 10-14 clocks */
 		if (!mv_wait(1u << 23, 3000)) lost++;
 	}
-	check("no lost wake-ups (60 phases)", lost, 0);
+	check("no lost wake-ups (180 phases)", lost, 0);
 
 	/* a signal does not wake a task that waits on a semaphore */
 	sem = mv_sem_create();

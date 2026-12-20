@@ -91,6 +91,20 @@ struct mv_os_info {
 	uint32_t release;               /* О15.6 (OS-API 87): the release build YYMMDDNN (mkrelease.sh writes it), 0: a test build */
 	uint32_t patch;                 /* О16 (OS-API 90): the third number, 0.2.1 = 1 (fixes-only releases), 0: none */
 };
+struct mv_hw_info {                     /* О25 (OS-API 93): the board and its core */
+	uint32_t size;
+	uint32_t features;              /* MV_HW_*; 0: a core before them */
+	uint32_t board;                 /* 1 Karabas Go, 2 Mini, 3 Mini G; 0: not known */
+	char build[12];                 /* the core's build, "YYMMDDNN"; "": not known */
+};
+#define MV_HW_JOY    0x0001             /* gamepads (wm mv_joy) */
+#define MV_HW_MIDI   0x0002             /* MIDI in: a USB keyboard, the PC (snd mv_midi_read) */
+#define MV_HW_SER    0x0004             /* the USB serial port's input (/dev/usb) */
+#define MV_HW_MATRIX 0x0008             /* the LED matrix (wm mv_matrix) */
+#define MV_HW_BTN    0x0010             /* the buttons of the board and of the matrix (mv_joy, MV_JOY_PANEL) */
+#define MV_HW_RELOAD 0x0020             /* dos mv_core_reload */
+#define MV_HW_PC     0x0040             /* MIDI out to the PC (snd mv_midi_send) */
+
 #define MV_BOOT_SAFE    0x0001          /* safe mode: no autostart, default settings */
 
 #endif

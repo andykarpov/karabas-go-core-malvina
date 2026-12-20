@@ -282,6 +282,7 @@ void k_exception(uint32_t vector)
 
 void k_panic(uint32_t vector, uint32_t pc, uint32_t sr, const uint16_t *frame, uint32_t d0)
 {
+	K_PUB->usb_open = 0;                    /* О25: whoever has the port, this is told */
 	k_debug_room(600);
 	kprintf("KERNEL PANIC: %s (vector %d) at %08x, SR %04x\n", exc_name(vector), vector, pc, sr);
 	struct k_task *c = CUR;                 /* О5.8: what the board's panics need */
@@ -699,6 +700,7 @@ void k_main(void)
 	SYS_IRQ_STAT = 0x3F;
 	k_input_init();
 	SYS_IRQ_MASK = IRQ_TIMER | IRQ_BLK | IRQ_INPUT | IRQ_VBL | IRQ_SND;   /* BLK: dos's fs task (О3); INPUT: wm (О4.3); VBL: the cursor (О4.5); SND: the mixer (О7.1); drv.c */
+	if (FEAT(FEAT_MIDI | FEAT_SER)) { LINK_CTRL = 0x300; SYS_IRQ_MASK |= IRQ_LINK; }   /* О25 */
 	SYS_TIMER = K_TICK_US;
 	p->magic = K_PUB_MAGIC;
 }

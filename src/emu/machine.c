@@ -85,6 +85,10 @@ static uint16_t link_read(uint32_t off)
 	switch (off) {
 	case 0x00: return (uint16_t)lq_count(0);
 	case 0x02: return link_get(0);
+	case 0x06: {                            /* DEBUG full, with --debug-fifo */
+		if (M->dbg_period_us <= 0) return 0;
+		return machine_now_us() < M->dbg_next_us && M->dbg_level >= 256 ? 2 : 0;
+	}
 	case 0x08: return (uint16_t)lq_count(1);
 	case 0x0A: return link_get(1);
 	case 0x0E: return M->link_en;

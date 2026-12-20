@@ -126,6 +126,8 @@ static void cursor_init(void);
 static int32_t serve_sprite(const struct wm_req *q, mv_tid_t proc);
 static int sprite_surface(const void *p, uint32_t *base);
 static mv_tid_t spr_owner[4];           /* sprites 1 .. 3: the process that has it */
+static mv_tid_t mtx_owner;              /* О25: the process that draws on the LED matrix (mv_matrix, in its own task) */
+void __mv_stream_gc(void);              /* os/exec/stream.c */
 static int32_t dox, doy;                /* the pointer in it */
 static int32_t drag_lo = -32768, drag_hi = 32767;   /* О4.7: its y kept in the windows' field (dragged by the title) */
 static int32_t fy0 = 0, fy1 = 600;      /* О4.7: the windows' field, rows fy0 .. fy1 - 1 (the desktop: between the top bar and the Dock) */
@@ -563,6 +565,10 @@ static void reap(void)                  /* the windows of ended processes */
 		if (wins[i].owner && !__mv_alive(wins[i].owner)) drop(i);
 	for (int k = 1; k < 4; k++)
 		if (spr_owner[k] && !__mv_alive(spr_owner[k])) { spr_owner[k] = 0; VID_SPR[k].ctrl = 0; }
+	mv_forbid();
+	if (mtx_owner && !__mv_alive(mtx_owner)) { mtx_owner = 0; LINK_MTX_CTL = 9; }
+	mv_permit();
+	__mv_stream_gc();               /* /dev/usb of a process that ended */
 }
 
 /* ---------------------------------------------------------------- О4.7 frames and title bars */
@@ -3366,7 +3372,10 @@ static void input(void)
 		r->tail = (uint16_t)((r->tail + 1) % K_INPUT_N);
 		uint64_t now = mv_time_us();
 		in_ms = (uint32_t)((now - (uint32_t)((uint32_t)now - e.us)) / 1000) | 1;
-		if (e.type == K_IN_KEY) key_event(e.key);
+		if (e.type == K_IN_JOY) {       /* О25: never keys; not while a menu is open */
+			struct wev v = { .type = MV_EV_JOY, .mods = (uint16_t)mods, .key = e.buttons, .win = focus < 0 ? 0 : handle(focus), .ch = e.key };
+			if (focus >= 0 && !mopen) push_ev(wins[focus].task, &v);
+		} else if (e.type == K_IN_KEY) key_event(e.key);
 		else mouse_event(&e);
 	}
 	in_ms = 0;
@@ -3739,6 +3748,7 @@ static int take(struct mv_event *e, int pop)
 	x.x = w.x; x.y = w.y; x.dx = w.dx; x.dy = w.dy; x.w = w.w; x.h = w.h; x.key = w.key; x.ch = w.ch;
 	x.button = w.button; x.buttons = w.buttons;
 	if (w.type == MV_EV_MENU) { x.key = w.ch; x.ch = 0; }   /* the item's id */
+	if (w.type == MV_EV_JOY) { x.buttons = w.ch; x.ch = 0; }
 	memcpy(e, &x, n);
 	return 1;
 }
@@ -3760,6 +3770,39 @@ int32_t mv_event(struct mv_event *e, uint32_t timeout_us)
 int32_t mv_event_peek(struct mv_event *e) { if (!e || e->size < 8) return MV_EINVAL; return take(e, 0); }
 uint32_t mv_key_down(uint32_t key) { return key < 256 && (keys[key >> 3] >> (key & 7) & 1); }
 uint32_t mv_mods(void) { return mods; }
+uint32_t mv_joy(uint32_t port)          /* the registers themselves: right even if an event was lost */
+{
+	if (port < 2) return FEAT(FEAT_JOY) ? JOY_REG(port) & 0x1FFFu : 0;
+	return port == MV_JOY_PANEL && FEAT(FEAT_BTN) ? BTN_REG & 0x3Fu : 0;
+}
+mv_err_t mv_matrix(const uint8_t *px, uint32_t bright)
+{
+	if (!FEAT(FEAT_MATRIX)) return MV_ENOSYS;
+	if (bright > 16) return MV_EINVAL;
+	mv_tid_t me = K_PUB->cur->process;
+	mv_forbid();
+	if (mtx_owner && mtx_owner != me && __mv_alive(mtx_owner)) { mv_permit(); return MV_EBUSY; }
+	if (!px) {
+		if (mtx_owner) LINK_MTX_CTL = 9;        /* dark, the level meter */
+		mtx_owner = 0;
+		mv_permit();
+		return 0;
+	}
+	mtx_owner = me;
+	for (int half = 0; half < 2; half++) for (int y = 0; y < 8; y++) {
+		const uint8_t *p = px + 16 * y + 8 * half;
+		uint32_t r = 0, g = 0;
+		for (int x = 0; x < 8; x++) {
+			if (p[x] == MV_LED_RED || p[x] == MV_LED_YELLOW) r |= 1u << x;
+			if (p[x] == MV_LED_GREEN || p[x] == MV_LED_YELLOW) g |= 1u << x;
+		}
+		LINK_MTX_ROW = (uint16_t)((uint32_t)(half * 16 + y) << 8 | r);
+		LINK_MTX_ROW = (uint16_t)((uint32_t)(half * 16 + 8 + y) << 8 | g);
+	}
+	LINK_MTX_CTL = (uint16_t)(2 | (bright ? 4 | (bright - 1) << 4 : 0));
+	mv_permit();
+	return 0;
+}
 mv_err_t mv_win_cursor(mv_win_t *w, uint32_t shape) { struct wm_req r = { .win = (uint32_t)w, .a = (int32_t)shape }; return call(&r, WM_CURSOR); }
 mv_err_t mv_win_cursor_image(mv_win_t *w, mv_surface_t *s, int32_t hx, int32_t hy)
 {

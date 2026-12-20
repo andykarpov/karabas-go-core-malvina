@@ -11,11 +11,14 @@ __attribute__((weak)) void k_test_irq(uint16_t st) { (void)st; }
 static struct k_input in;
 static uint16_t mx, my, mw, mb;        /* the counters as the last entry left them */
 static uint16_t pmx, pmy;               /* as the pointer took them (it moves even when the ring is full) */
+static uint16_t joy_was[3];             /* О25: the pads and the buttons as the last entries told them */
+static uint16_t joy_now(int p) { return p < 2 ? JOY_REG(p) & 0x1FFF : BTN_REG & 0x3F; }
 void k_input_init(void)
 {
 	mx = MOUSE_X; my = MOUSE_Y; mw = MOUSE_WHEEL; mb = MOUSE_BTN;
 	pmx = mx; pmy = my;
 	in.pos = 400u << 16 | 300;
+	if (FEAT(FEAT_JOY | FEAT_BTN)) for (int p = 0; p < 3; p++) joy_was[p] = joy_now(p);
 	K_PUB->input = &in;
 }
 static struct k_input_ev *slot(void)
@@ -55,6 +58,14 @@ static void input_irq(void)
 			mx = x; my = y; mw = w; mb = b;
 			put();
 		}
+	}
+	if (FEAT(FEAT_JOY | FEAT_BTN)) for (int i = 0; i < 3; i++) {
+		uint16_t v = joy_now(i);
+		struct k_input_ev *e;
+		if (v == joy_was[i] || !(e = slot())) continue;   /* full: told at the next change (mv_joy reads the register) */
+		e->type = K_IN_JOY; e->buttons = (uint8_t)i; e->key = v; e->us = us;
+		joy_was[i] = v;
+		put();
 	}
 	struct k_task *t = k_find(K_PUB->input_task);
 	if (t) k_signal_task(t, K_PUB->input_mask);
@@ -123,6 +134,19 @@ void k_driver_irq(uint16_t st)
 		SYS_IRQ_MASK &= (uint16_t)~IRQ_NET;
 		struct k_task *t = k_find(K_PUB->net_task);
 		if (t) k_signal_task(t, K_PUB->net_mask);
+	}
+	if (st & IRQ_LINK) {                    /* О25: a level: each queue's enable off until its task has read it */
+		uint16_t on = LINK_CTRL;
+		if ((on & 1) && LINK_MIDI_COUNT) {
+			link_ctrl_off(1);
+			struct k_task *t = k_find(K_PUB->midi_task);
+			if (t) k_signal_task(t, K_PUB->midi_mask);
+		}
+		if ((on & 2) && LINK_SER_COUNT) {
+			link_ctrl_off(2);
+			struct k_task *t = k_find(K_PUB->ser_task);
+			if (t) k_signal_task(t, K_SIG_STREAM);
+		}
 	}
 	k_test_irq(st);
 }

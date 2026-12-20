@@ -2,7 +2,7 @@
  * USB serial through the MCU), %d %u %x %08x %s %c only; memset / memcpy. No libc in the kernel.
  *
  * О2: on the board SYS.DEBUG fills a 256-byte FIFO of kg_mcu2 (port 0) that the MCU empties when it
- * gets to it, and the CPU cannot see it full (PORT_IN_FULL is not wired: the hardware is frozen). A
+ * gets to it, and the CPU could not see it full (since О25: LINK STATUS bit 1, the pace stays). A
  * burst (a crash dump) lost bytes. So the text goes into a ring here, and the tick sends at most
  * K_DEBUG_PER_TICK bytes of it; only a halt or a panic empties it at once (at the same pace, waiting
  * on SYS.US). A full ring drops the new text and says how much later. The emulator models the FIFO
@@ -28,6 +28,7 @@ static void puts_raw(const char *s) { while (*s) put(*s++); }
 /* the tick (interrupts masked): send up to n bytes */
 void k_debug_drain(uint32_t n)
 {
+	if (K_PUB->usb_open) { tail = head; lost = 0; return; }   /* О25: the port is a program's (/dev/usb): dropped, nobody waits for room */
 	while (n--) {
 		if (head == tail) {
 			if (!lost) return;
@@ -76,6 +77,7 @@ void k_debug_room(uint32_t n)
 /* a halt, a panic (interrupts masked): everything, at the pace of the tick */
 void k_debug_flush(void)
 {
+	K_PUB->usb_open = 0;
 	while (head != tail || lost) {
 		k_debug_drain(K_DEBUG_PER_TICK);
 		uint32_t t = SYS_US;

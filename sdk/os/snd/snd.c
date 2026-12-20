@@ -17,8 +17,13 @@
  * kept: at its end the task sends "all notes off" (Bn 7B 00) on them. The synth's volume: "midi = 0..100" in sound.cfg,
  * sent (Universal SysEx Master Volume) by __mv_snd_start.
  * The settings (OS-API 67): master, mute, midi, beep, icon kept here; mv_snd_set applies them (VOL = mute ? 0 : master;
- * the synth comes in by the line input, past VOL: its Master Volume = mute ? 0 : midi), writes sound.cfg (the one
- * writer) and moves __mv_snd_gen (wm draws its icon again); __mv_snd_start reads them from sound.cfg. */
+ * the synth comes in by its own ADC, past VOL: its Master Volume = mute ? 0 : midi), writes sound.cfg (the one
+ * writer) and moves __mv_snd_gen (wm draws its icon again); __mv_snd_start reads them from sound.cfg.
+ * MIDI in (О25, OS-API 93): the thread midi of this process takes the bytes of LINK (the interrupt wakes it), makes whole
+ * messages of them (running status written out, Active Sensing dropped) and puts them into the ring of the process that
+ * reads (mv_midi_read: the first one, until it lets go or ends); nobody reads: they play the synth (thru = 1), and the
+ * channels where a note sounded are sent "all notes off" when a program takes the input or thru is turned off. */
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -52,7 +57,7 @@ static struct mv_stream st[NSTREAM];
 static struct { uint8_t *buf; mv_tid_t proc; } zombie[NSTREAM];   /* rings of closed streams played out: freed by their
                                                                     * process's next snd call */
 static mv_tid_t task;
-static uint32_t master = 256, mute, midi_vol = 100, beep_on = 1, icon_on = 1;
+static uint32_t master = 256, mute, midi_vol = 100, beep_on = 1, icon_on = 1, thru_on = 1;
 static int midi_sent;                   /* a Master Volume was sent (midi = in sound.cfg, or mv_snd_set) */
 volatile uint32_t __mv_snd_gen;         /* +1 by each change of the settings (wm's icon) */
 static uint32_t vol_now(void) { return mute ? 0 : master; }static volatile uint16_t go;            /* voices to unpause: the task writes VGO */
@@ -147,6 +152,99 @@ static void notes_off_send(uint16_t ch)
 		midi_out(m, 3);
 	}
 	mv_sem_release(K_PUB->midi_sem);
+}
+
+/* ---------------------------------------------------------------- MIDI in (О25) */
+#define MI_RING 4096                    /* records: the length (2 bytes), a message or a piece of a System Exclusive */
+#define MI_SX 1024                      /* a System Exclusive up to this is one message, a longer one comes in pieces of it */
+static uint8_t mi_ring[MI_RING];
+static uint32_t mi_head, mi_len;        /* under mv_forbid */
+static mv_tid_t mi_proc;                /* the process that reads; 0: the synth plays */
+static volatile mv_tid_t mi_wait;       /* its task that waits */
+static uint16_t thru_ch;                /* channels where the keyboard sounded a note on the synth */
+uint32_t __mv_midi_lost;                /* messages that found no room (the tests) */
+static uint8_t mi_st, mi_have, mi_d[3], mi_insx, mi_cut;   /* the message being made; a piece of this SysEx went already */
+static uint8_t mi_sx[MI_SX];
+static uint32_t mi_sxn;
+
+static void mi_put(uint8_t c) { mi_ring[(mi_head + mi_len++) & (MI_RING - 1)] = c; }
+static void mi_clear(void) { mi_head = mi_len = 0; }
+
+static void thru_stop(void)             /* forbidden: the keyboard's notes off, by the task snd */
+{
+	if (!thru_ch) return;
+	notes_off |= thru_ch;
+	thru_ch = 0;
+	mv_signal(task, MV_SIG_SND);
+}
+
+static void mi_deliver(const uint8_t *b, uint32_t n, int whole)   /* the thread midi */
+{
+	mv_forbid();
+	if (mi_proc) {
+		if (n + 2 > MI_RING - mi_len) __mv_midi_lost++;
+		else {
+			mi_put((uint8_t)(n >> 8)); mi_put((uint8_t)n);
+			for (uint32_t i = 0; i < n; i++) mi_put(b[i]);
+		}
+		if (mi_wait) { mv_signal(mi_wait, MV_SIG_SND); mi_wait = 0; }
+		mv_permit();
+		return;
+	}
+	int play = thru_on && whole;
+	if (play && (b[0] & 0xF0) == 0x90 && b[2]) thru_ch |= (uint16_t)(1u << (b[0] & 15));
+	mv_permit();
+	if (!play) return;
+	mv_sem_obtain(K_PUB->midi_sem, MV_FOREVER);
+	midi_out(b, n);
+	mv_sem_release(K_PUB->midi_sem);
+}
+
+static void mi_byte(uint8_t c)
+{
+	if (c >= 0xF8) {                /* real time: at once, also inside another message; Active Sensing: no use here */
+		if (c != 0xFE) mi_deliver(&c, 1, 1);
+		return;
+	}
+	if (mi_insx) {
+		if (c < 0x80 || c == 0xF7) {
+			mi_sx[mi_sxn++] = c;
+			if (c == 0xF7) { mi_insx = 0; mi_deliver(mi_sx, mi_sxn, !mi_cut); }
+			else if (mi_sxn == MI_SX) { mi_deliver(mi_sx, mi_sxn, 0); mi_sxn = 0; mi_cut = 1; }
+			return;
+		}
+		mi_insx = 0;            /* broken off by a status; a reader that has its pieces gets its end */
+		if (mi_cut) { uint8_t e = 0xF7; mi_deliver(&e, 1, 0); }
+	}
+	if (c == 0xF0) { mi_insx = 1; mi_cut = 0; mi_sx[0] = c; mi_sxn = 1; mi_st = 0; return; }
+	if (c >= 0x80) {
+		mi_have = 0;
+		mi_st = msg_len(c) < 0 ? 0 : c;
+		if (mi_st != 0xF6) return;
+	} else {
+		if (!mi_st) return;
+		mi_d[1 + mi_have++] = c;
+		if (mi_have < msg_len(mi_st)) return;
+	}
+	mi_d[0] = mi_st;
+	mi_deliver(mi_d, 1u + mi_have, 1);
+	mi_have = 0;
+	if (mi_st >= 0xF0) mi_st = 0;   /* no running status after a system message */
+}
+
+static int32_t midi_main(void *arg)
+{
+	(void)arg;
+	mv_forbid();
+	K_PUB->midi_mask = MV_SIG_SND;
+	K_PUB->midi_task = mv_task_self();
+	mv_permit();
+	for (;;) {
+		for (uint32_t n = LINK_MIDI_COUNT; n; n--) mi_byte((uint8_t)LINK_MIDI_DATA);
+		link_ctrl_on(1);        /* a level: what came meanwhile interrupts at once */
+		mv_wait(MV_SIG_SND, MV_FOREVER);
+	}
+	return 0;
 }
 
 /* sound.cfg: "key = number" lines; the value of `key`, or `dflt` */
@@ -262,6 +360,10 @@ static int32_t task_main(void *arg)
 	K_PUB->snd_task = task;
 	K_PUB->snd_mask = MV_SIG_SND;
 	mv_permit();
+	if (FEAT(FEAT_MIDI)) {                  /* a thread of this process: it goes with it */
+		struct mv_spawn sp = { sizeof sp, midi_main, 0, 2048, MV_PRI_AUDIO, { 0, 0, 0 }, "midi" };
+		mv_task_spawn(&sp);
+	}
 	for (;;) {
 		int closing = 0;
 		for (int i = 0; i < NSTREAM; i++) closing |= st[i].used && st[i].closing;
@@ -272,6 +374,8 @@ static int32_t task_main(void *arg)
 			beep_stop();
 			for (int k = 0; k < 3; k++) { if (snd_wav[k].f) mv_free(snd_wav[k].f); snd_wav[k].f = 0; snd_wav[k].tried = 0; }
 			K_PUB->snd_task = 0;
+			link_ctrl_off(1);
+			K_PUB->midi_task = 0;
 			task = 0;
 			mv_permit();
 			return 0;
@@ -320,6 +424,7 @@ int32_t __mv_snd_start(void)
 	mute = cfg_get("mute", 0) != 0;
 	beep_on = cfg_get("beep", 1) != 0;
 	icon_on = cfg_get("icon", 1) != 0;
+	thru_on = cfg_get("thru", 1) != 0;
 	midi_vol = mv < 0 ? 100 : mv > 100 ? 100 : (uint32_t)mv;
 	midi_sent = 0;
 	SND_VOL = (uint16_t)(vol_now() ? vol_now() - 1 : 0);
@@ -343,6 +448,7 @@ int __mv_snd_proc_end(mv_tid_t proc)
 {
 	for (int i = 0; i < NSTREAM; i++) if (st[i].used && st[i].proc == proc) off(&st[i], 0);
 	for (int z = 0; z < NSTREAM; z++) if (zombie[z].buf && zombie[z].proc == proc) zombie[z].buf = 0;
+	if (mi_proc == proc) { mi_proc = 0; mi_wait = 0; mi_clear(); }
 	uint16_t ch = 0;
 	for (int k = 0; k < MCH; k++) if (mch[k].proc == proc) { ch = mch[k].ch; mch[k].proc = 0; mch[k].ch = 0; }
 	if (ch || extra) { ch |= extra; extra = 0; }
@@ -530,27 +636,36 @@ mv_err_t mv_snd_master(uint32_t volume)
 	return 0;
 }
 
+#define CFG_OLD offsetof(struct mv_snd_cfg, thru)       /* the size before О25 */
 mv_err_t mv_snd_get(struct mv_snd_cfg *c)
 {
-	if (!c || c->size < sizeof *c) return MV_EINVAL;
+	if (!c || c->size < CFG_OLD) return MV_EINVAL;
 	if (!task) return MV_ENOSYS;
 	c->master = master; c->mute = mute; c->midi = midi_vol; c->beep = beep_on; c->icon = icon_on;
+	if (c->size >= sizeof *c) c->thru = thru_on;
 	return 0;
 }
 
 mv_err_t mv_snd_set(const struct mv_snd_cfg *c)
 {
-	if (!c || c->size < sizeof *c) return MV_EINVAL;
+	if (!c || c->size < CFG_OLD) return MV_EINVAL;
 	if (!task) return MV_ENOSYS;
 	if (c->master > 256 || c->mute > 1 || c->midi > 100 || c->beep > 1 || c->icon > 1) return MV_EINVAL;
+	uint32_t th = c->size >= sizeof *c ? c->thru : thru_on;
+	if (th > 1) return MV_EINVAL;
+	mv_forbid();
+	thru_on = th;
+	if (!th) thru_stop();
+	mv_permit();
 	int synth = !midi_sent || c->midi != midi_vol || c->mute != mute;
 	master = c->master; mute = c->mute; midi_vol = c->midi; beep_on = c->beep; icon_on = c->icon;
 	vol_apply();
 	if (synth) synth_volume();
 	__mv_snd_gen++;
-	char t[96];
-	int n = snprintf(t, sizeof t, "master = %lu\nmute = %lu\nmidi = %lu\nbeep = %lu\nicon = %lu\n", (unsigned long)master,
-	                 (unsigned long)mute, (unsigned long)midi_vol, (unsigned long)beep_on, (unsigned long)icon_on);
+	char t[112];
+	int n = snprintf(t, sizeof t, "master = %lu\nmute = %lu\nmidi = %lu\nbeep = %lu\nicon = %lu\nthru = %lu\n", (unsigned long)master,
+	                 (unsigned long)mute, (unsigned long)midi_vol, (unsigned long)beep_on, (unsigned long)icon_on,
+	                 (unsigned long)thru_on);
 	int32_t fd = mv_open(SOUND_CFG, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
 	if (fd < 0) return MV_EIO;
 	int32_t w = mv_write(fd, t, (uint32_t)n);
@@ -558,12 +673,26 @@ mv_err_t mv_snd_set(const struct mv_snd_cfg *c)
 	return w == n && !e ? 0 : MV_EIO;
 }
 
-mv_err_t mv_midi_write(const void *bytes, uint32_t n)
+static mv_err_t pc_out(const uint8_t *b, uint32_t n)    /* under midi_sem */
 {
+	for (uint32_t i = 0; i < n; i++) {
+		for (int w = 0; LINK_STATUS & 1; w++) {
+			if (w == 200) return MV_ETIMEDOUT;      /* 0.2 s: the MCU does not take it */
+			mv_sleep_us(1000);
+		}
+		LINK_PC = b[i];
+	}
+	return 0;
+}
+mv_err_t mv_midi_write(const void *bytes, uint32_t n) { return mv_midi_send(MV_MIDI_SYNTH, bytes, n); }
+mv_err_t mv_midi_send(uint32_t to, const void *bytes, uint32_t n)
+{
+	if (!to || (to & ~3u)) return MV_EINVAL;
+	if ((to & MV_MIDI_PC) && !FEAT(FEAT_PC)) return MV_ENOSYS;
 	if (!n) return 0;
 	uint16_t on;
 	if (!bytes || n > 4096 || !midi_check(bytes, n, &on)) return MV_EINVAL;
-	if (on) {                       /* the caller's process: its channels (notes off at its end) */
+	if (on && (to & MV_MIDI_SYNTH)) {                       /* the caller's process: its channels (notes off at its end) */
 		mv_tid_t me = K_PUB->cur->process;
 		mv_forbid();
 		int k, f = -1;
@@ -575,9 +704,45 @@ mv_err_t mv_midi_write(const void *bytes, uint32_t n)
 	}
 	mv_err_t e = mv_sem_obtain(K_PUB->midi_sem, MV_FOREVER);
 	if (e) return e;
-	midi_out(bytes, n);
+	if (to & MV_MIDI_SYNTH) midi_out(bytes, n);
+	if (to & MV_MIDI_PC) e = pc_out(bytes, n);
 	mv_sem_release(K_PUB->midi_sem);
-	return 0;
+	return e;
+}
+
+int32_t mv_midi_read(void *buf, uint32_t n, uint32_t timeout_us)
+{
+	if (!K_PUB->midi_task) return MV_ENOSYS;
+	mv_tid_t me = K_PUB->cur->process;
+	if (n && (!buf || n < 3)) return MV_EINVAL;
+	uint64_t end = timeout_us == MV_FOREVER ? ~0ull : mv_time_us() + timeout_us;
+	uint8_t *b = buf;
+	for (;;) {
+		mv_forbid();
+		if (mi_proc && mi_proc != me) { mv_permit(); return n ? MV_EBUSY : 0; }
+		if (!n) { mi_proc = 0; mi_wait = 0; mi_clear(); mv_permit(); return 0; }
+		if (!mi_proc) { mi_proc = me; mi_clear(); thru_stop(); }
+		uint32_t k = 0;
+		while (mi_len) {
+			uint32_t h = mi_head, len = (uint32_t)mi_ring[h & (MI_RING - 1)] << 8 | mi_ring[(h + 1) & (MI_RING - 1)], m = len;
+			if (len > n - k) { if (k) break; m = n; }       /* the next time; longer than the buffer: its piece */
+			for (uint32_t i = 0; i < m; i++) b[k++] = mi_ring[(h + 2 + i) & (MI_RING - 1)];
+			if (m < len) {                  /* the rest: its length over the bytes taken */
+				mi_head = h + m; mi_len -= m;
+				mi_ring[mi_head & (MI_RING - 1)] = (uint8_t)((len - m) >> 8);
+				mi_ring[(mi_head + 1) & (MI_RING - 1)] = (uint8_t)(len - m);
+				break;
+			}
+			mi_head = h + 2 + len; mi_len -= 2 + len;
+		}
+		uint64_t now = k ? 0 : mv_time_us();
+		if (k || now >= end) { mv_permit(); return (int32_t)k; }
+		mv_signal_check(MV_SIG_SND);
+		mi_wait = K_PUB->cur->id;
+		mv_permit();
+		uint32_t s = mv_wait(MV_SIG_SND | MV_SIG_BREAK, end - now > 100000 ? 100000 : (uint32_t)(end - now));
+		if (s & MV_SIG_BREAK) { mv_signal(K_PUB->cur->id, MV_SIG_BREAK); return MV_EINTR; }
+	}
 }
 
 void mv_beep(uint32_t kind)
