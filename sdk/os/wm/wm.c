@@ -2448,9 +2448,9 @@ static void upd_read(void)
 	}
 	if (upd_n != was) { bar_dirty = 1; if (mopen == 3 && sys_lit == 2) menu_close(); }
 }
+static mv_port_t *upd_port;             /* made at wm's start, kept */
 static void upd_check(void)             /* from input(): the file changed, the card in / out, a day passed */
 {
-	static mv_port_t *port;
 	static int media = -1, watched;
 	static uint64_t look, since, asked;
 	if (!desk_on) return;
@@ -2458,11 +2458,11 @@ static void upd_check(void)             /* from input(): the file changed, the c
 	if (!since) since = now;
 	int m = __mv_fs_media >> 1 & 1, again = 0;
 	if (m != media) { media = m; watched = 0; look = now; again = 1; }
-	if (!port && !(port = mv_port_create(0))) return;
-	for (struct mv_msg *q; (q = mv_msg_get(port)); mv_free(q)) again = 1;
+	if (!upd_port) return;
+	for (struct mv_msg *q; (q = mv_msg_get(upd_port)); mv_free(q)) again = 1;
 	if (m && !watched && now >= look) {     /* no such folder yet: asked again every 10 s */
 		look = now + 10000000;
-		if (mv_dir_watch(port, 1, UPD_DIR) == 0) watched = again = 1;
+		if (mv_dir_watch(upd_port, 1, UPD_DIR) == 0) watched = again = 1;
 	}
 	if (again) upd_read();
 	if (!upd_when || upd_off || now < (asked ? asked + __mv_wm_upd_again_us : since + __mv_wm_upd_first_us)) return;
@@ -3391,6 +3391,7 @@ static int32_t wm_main(void *arg)
 {
 	(void)arg;
 	mv_port_t *port = mv_port_create(0);
+	upd_port = mv_port_create(0);
 	if (!port) return MV_ENOMEM;
 	VID_BACKCOL = 0x203040;
 	shadow_tables();

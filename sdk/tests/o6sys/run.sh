@@ -47,7 +47,7 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	if passes "$T/m.mvx"; then echo "o6sys: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
-mutant "the sign not lit"                  wm/wm.c 's/if (mopen == 3 \&\& sys_lit) mv_fill(base,/if (0) mv_fill(base,/'
+mutant "the sign not lit"                  wm/wm.c 's/if (mopen == 3 \&\& sys_lit == 1) mv_fill(base,/if (0) mv_fill(base,/'
 mutant "the entries not compared"           wm/wm.c 's/if (sig == sys_sig) return;/(void)sig;/'
 mutant "a new program not seen"            wm/wm.c 's/sig += h ^ (uint32_t)de.bytes \* 2654435761u ^ (uint32_t)de.mtime;/(void)h;/'
 mutant "О23.4: the card's not listed"      wm/wm.c 's/^\tsys_card = 1;/\tsys_card = 0;/'

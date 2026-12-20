@@ -42,6 +42,7 @@ mutant() {   # $1 = what, $2 = sed script
 	) &
 }
 mutant "the sum not compared" 's/ && !memcmp(want, got, 32)//'
+mutant "the signature's spare bits" 's/return !(acc \& 15) \&\& /return /'
 mutant "the signature not asked" 's/if (!signed_by(key, t, n, sig)) return CE_SIG;//'
 mutant "a later format read" 's/ ? CE_TEXT : CE_NEW;/ ? CE_TEXT : CE_TEXT;/'
 mutant "a zero byte in the text" 's/if (strlen(t) != n) return CE_TEXT;//'

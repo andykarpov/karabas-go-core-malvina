@@ -21,7 +21,7 @@ static int signature(const char *s, uint8_t sig[256])   /* 344 characters: 256 b
 		if ((k & 3) == 3) for (int i = 16; i >= 0; i -= 8) sig[n++] = (uint8_t)(acc >> i);
 	}
 	sig[n] = (uint8_t)(acc >> 4);
-	return s[342] == '=' && s[343] == '=' && s[344] == '\n';
+	return !(acc & 15) && s[342] == '=' && s[343] == '=' && s[344] == '\n';       /* the last character's spare bits: 0, one text for one signature */
 }
 static int signed_by(const uint8_t key[256], const char *body, uint32_t n, const uint8_t sig[256])
 {

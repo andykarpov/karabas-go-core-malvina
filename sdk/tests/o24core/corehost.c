@@ -79,6 +79,13 @@ int main(int argc, char **argv)
 		taken += cat_open(w, n, CAT_KEY, &c) == CE_OK;
 	}
 	check("a changed byte taken", taken, 0);
+	for (int b = 1; b < 16; b++) {          /* the signature's last character: its 4 spare bits */
+		static const char d[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+		memcpy(w, t, n + 1);
+		w[345] = d[(strchr(d, w[345]) - d) | b];
+		taken += cat_open(w, n, CAT_KEY, &c) == CE_OK;
+	}
+	check("the signature written another way", taken, 0);
 	for (uint32_t k = 0; k < n; k += 1 + k / 16) {
 		char *s = malloc(k + 1);
 		memcpy(s, t, k);
