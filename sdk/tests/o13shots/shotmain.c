@@ -166,6 +166,7 @@ int32_t k_init_task(void *arg)
 	shot("desktop");
 
 	click(16, 10);                          /* the sign's menu: the programs */
+	for (int k = 0; k < 100 && __mv_wm_menu_open() <= 0; k++) quiet(50);   /* О29: put off while wm's task reads them */
 	check("the sign's menu", __mv_wm_menu_open() > 0, 1);
 	shot("menu");
 	keys("41 41u");

@@ -55,6 +55,7 @@ mutant "the menu not put off while read"   wm/wm.c 's/if (sys_busy) { sys_want =
 mutant "О29: no hourglass while put off"    wm/wm.c 's/if (sys_want \&\& (uint32_t)/if (0 \&\& (uint32_t)/'
 mutant "a changed list read with wm stopped" wm/wm.c 's/if (!sys_busy \&\& sig != sys_sig) sys_kick();/(void)0;/'
 mutant "the menu put off never opened"      wm/wm.c 's/if (sys_want \&\& !sys_busy) {/if (0) {/'
+mutant "О29: wm's ended tasks not reaped"   wm/wm.c 's/for (int i = 0; i < nd; i++) __mv_reap(done\[i\], 0);/(void)nd;/'
 mutant "О29: no pointer \"starting\""        wm/wm.c 's/else if (starting()) shape = CURSOR_START;/else if (0) shape = CURSOR_START;/'
 mutant "О29: \"starting\" past the window"   wm/wm.c 's/if (wins\[i\].owner == p \&\& wins\[i\].shown) on = 0;/(void)i;/'
 mutant "О29: not marked before the reading" exec/proc.c 's/__mv_start_pid = -1; }/__mv_start_pid = 0; }/'

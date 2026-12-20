@@ -589,6 +589,7 @@ static void drop(int i)
 }
 
 static uint32_t reaped_at = ~0u;
+int32_t __mv_reap(mv_tid_t t, int32_t *code);   /* os/exec/stubs.S */
 static void reap(void)                  /* the windows of ended processes */
 {
 	uint32_t e = K_PUB->ended;
@@ -600,7 +601,16 @@ static void reap(void)                  /* the windows of ended processes */
 		if (spr_owner[k] && !__mv_alive(spr_owner[k])) { spr_owner[k] = 0; VID_SPR[k].ctrl = 0; }
 	mv_forbid();
 	if (mtx_owner && !__mv_alive(mtx_owner)) { mtx_owner = 0; LINK_MTX_CTL = 9; }
+	mv_tid_t me = K_PUB->tasks[mv_task_self() & 0xFF].process, done[8];
+	int nd = 0;                     /* О29: the server's own tasks that ended ("wm start", "wm programs"): their slots free
+	                                 * (a task of a process that never ends kept its slot until reaped: one per start) */
+	for (int i = 0; i < K_TASKS && nd < 8; i++) {
+		struct k_task *u = &K_PUB->tasks[i];
+		if (u->state == T_DONE && u->process == me && u->id != me) done[nd++] = u->id;
+	}
 	mv_permit();
+	for (int i = 0; i < nd; i++) __mv_reap(done[i], 0);
+	if (nd == 8) reaped_at--;       /* more: again at the next round */
 	__mv_stream_gc();               /* /dev/usb of a process that ended */
 }
 
@@ -2764,11 +2774,12 @@ static void sys_item(const char *text, uint32_t id, uint16_t flags, uint8_t leve
 	if (text) { size_t l = strlen(text); if (l > 63) { l = 63; while (l && ((uint8_t)text[l] & 0xC0) == 0x80) l--; } memcpy(it->text, text, l); }
 	it->id = id; it->flags = flags; it->level = level; it->src = icon;
 }
-static void sys_open(void)
+static void sys_open_as(int fresh)      /* fresh: just read by the task (not compared again: a list that keeps changing
+                                         * would put it off for ever) */
 {
 	if (mopen || sw_on) return;
 	uint32_t t0 = SYS_US;
-	uint32_t sig = sys_busy ? 0 : sys_both(0);
+	uint32_t sig = sys_busy || fresh ? sys_sig : sys_both(0);
 	if (!sys_busy && sig != sys_sig) sys_kick();   /* changed: its task reads them again; wm goes on meanwhile */
 	if (sys_busy) { sys_want = 1; sys_want_us = SYS_US; __mv_wm_sys_wants++; return; }
 	if (sig != sys_sig) sys_scan();         /* no task (no memory): read here */
@@ -2801,6 +2812,7 @@ static void sys_open(void)
 	bar_dirty = 1;
 	__mv_wm_sys_us = SYS_US - t0;
 }
+static void sys_open(void) { sys_open_as(0); }
 mv_tid_t __mv_wm_sys_last;              /* the last program started from it (the tests) */
 const char *__mv_wm_sys_arg;            /* its argument (the tests) */
 int32_t __mv_wm_sys_started;            /* programs started by the server: the sign's menu, the Dock (the tests) */
@@ -3600,6 +3612,7 @@ static void key_event(uint16_t v)
 	uint32_t k = v & 0xFF;
 	int up = (v & 0x8000) != 0;
 	if (up) keys[k >> 3] &= (uint8_t)~(1u << (k & 7)); else keys[k >> 3] |= (uint8_t)(1u << (k & 7));
+	if (!up) sys_want = 0;          /* О29: typed meanwhile: the menu put off would take the keys */
 	if (k >= 0xE0 && k <= 0xE7) {
 		static const uint8_t bit[4] = { MV_MOD_CTRL, MV_MOD_SHIFT, MV_MOD_ALT, MV_MOD_GUI };
 		uint32_t b = bit[k & 3], other = k ^ 4;
@@ -3949,7 +3962,7 @@ static int32_t wm_main(void *arg)
 		text_later();
 		if (sys_want && !sys_busy) {    /* О29: the programs read: the menu put off */
 			sys_want = 0;
-			if (desk_on) sys_open();
+			if (desk_on) sys_open_as(1);
 		}
 		update();
 		for (;;) {

@@ -53,6 +53,7 @@ static void point(int x, int y, int buttons)
 }
 static void click(int x, int y) { point(x, y, 1); point(x, y, 0); quiet(60); }
 static void keys(const char *s) { say("EMU KEYS %s\n", s); quiet(60); }
+static int tasks_used(void) { int n = 0; for (int i = 0; i < K_TASKS; i++) n += K_PUB->tasks[i].state != 0; return n; }
 static int menu_on(void) { return (__mv_wm_hw[0].ctrl & 1) && __mv_wm_hw_pop; }
 static int32_t row(int mid) { return 23 + mid; }   /* a row's middle in the menu at the sign (under the bar) */
 static int window_at(int x, int y)
@@ -89,6 +90,7 @@ int32_t k_init_task(void *arg)
 	extern int32_t __mv_wm_sys_bg, __mv_wm_sys_hold, __mv_wm_sys_wants;
 	__mv_wm_sys_hold = 2000000;             /* О29: the menu opened while wm's task reads the programs (from the desktop on) */
 	check("the desktop on", __mv_wm_desktop(1), 0);
+	int tasks0 = tasks_used();             /* wm's task reading the programs among them */
 	__mv_wm_no_cursor = 0;
 	quiet(800);
 	struct mv_mem_info v0 = mem();         /* the video memory (the task takes none) */
@@ -261,6 +263,7 @@ int32_t k_init_task(void *arg)
 	click(60, row(48));
 	check("  the card out: as before, 184 high", menu_on() ? __mv_wm_hw[0].h : 0, 184);
 	keys("41 41u");
+	check("О29: the tasks' slots back (wm's own tasks that ended reaped: 4 starts, 4 readings)", tasks_used() < tasks0, 1);
 	say("O6SYS END %d WRONG\n", bad);
 	__mv_wm_quit(0);
 	__mv_fs_quit();
