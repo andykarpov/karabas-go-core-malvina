@@ -61,7 +61,7 @@ mutant "the clipboard copied past the buffer"  wm/wm.c 's/uint32_t n = clip_len 
 mutant "the old record's memory kept"          wm/wm.c 's/^\t\tif (clip_data) mv_free(clip_data);$/\t\t(void)0;/'
 mutant "no size limit"                         wm/wm.c 's/|| bytes > CLIP_MAX) return MV_EINVAL;/) return MV_EINVAL;/'
 mutant "Alt+Tab: the common icon for all"        wm/wm.c 's/^\t\tif (ic) mv_blend(s, x + (SW_CELL - 48) \/ 2, 16, ic,/\t\tif (0) mv_blend(s, x + (SW_CELL - 48) \/ 2, 16, ic,/'
-mutant "the Dock: the common icon for all"       wm/wm.c 's/^\t\tif (s) mv_blend(base, x + off, y + top, s,/\t\tif (0) mv_blend(base, x + off, y + top, s,/'
+mutant "the Dock: the common icon for all"       wm/wm.c 's/if (s) { d->s = s; d->row = ic == 24/if (0) { d->s = s; d->row = ic == 24/'
 mutant "no icon: an empty one, not the common"   wm/wm.c 's/if (src \&\& (s = mv_surface_new(48, 88/if ((s = mv_surface_new(48, 88/'
 mutant "the icons never freed"                   wm/wm.c 's/if (ics\[k\].proc == p) { if (ics\[k\].s) free_later(ics\[k\].s);/if (ics[k].proc == p) {/'
 mutant "the Dock's 24 from one pixel of four"    wm/wm.c 's/static void half24(const uint8_t \*ic, uint8_t \*h) { shrink(ic, h, 2); }/static void half24(const uint8_t *ic, uint8_t *h) { for (int y = 0; y < 24; y++) for (int x = 0; x < 24; x++) { h[(y * 24 + x) * 2] = ic[(2 * y * 48 + 2 * x) * 2]; h[(y * 24 + x) * 2 + 1] = ic[(2 * y * 48 + 2 * x) * 2 + 1]; } }/'

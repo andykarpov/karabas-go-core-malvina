@@ -17,6 +17,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "snd.h"
 #include "locale.h"
 #include "l10n.h"
@@ -26,23 +27,24 @@
 
 static mv_catalog_t *l10n_cat;
 
-#define C_PAGE 0xFFF7F7F7u
-#define C_WHITE 0xFFFFFFFFu
-#define C_LINE 0xFF969EAAu
-#define C_TXT 0xFF1E2228u
-#define C_DIM 0xFF646A74u
-#define C_STAT 0xFF5A606Au
-#define C_SEP 0xFFD6DAE0u
-#define C_ACC 0xFF3C5A8Cu
-#define C_CL_T 0xFFD6DEECu              /* a closed cell: its gradient, the hovered one's, the edges */
-#define C_CL_B 0xFFB6C2D6u
-#define C_HV_T 0xFFE8EEF8u
-#define C_HV_B 0xFFC8D4E8u
-#define C_EDGE_L 0xFFF6F8FCu
-#define C_EDGE_D 0xFF96A0B2u
-#define C_OPEN 0xFFF0F2F5u
-#define C_GRID 0xFFD2D6DEu
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
+#define C_WHITE TH(0xFFFFFFFFu, TD_FIELD)
+#define C_LINE TH(0xFF969EAAu, TD_LINE)
+#define C_TXT TH(0xFF1E2228u, TD_TXT)
+#define C_DIM TH(0xFF646A74u, TD_DIM)
+#define C_STAT TH(0xFF5A606Au, TD_DIM)
+#define C_SEP TH(0xFFD6DAE0u, TD_SEP)
+#define C_ACC TH(0xFF3C5A8Cu, TD_ACC)
+#define C_CL_T TH(0xFFD6DEECu, 0xFF50607Au)              /* a closed cell: its gradient, the hovered one's, the edges */
+#define C_CL_B TH(0xFFB6C2D6u, 0xFF3E4C64u)
+#define C_HV_T TH(0xFFE8EEF8u, 0xFF62769Au)
+#define C_HV_B TH(0xFFC8D4E8u, 0xFF4E6080u)
+#define C_EDGE_L TH(0xFFF6F8FCu, 0xFF6E80A0u)
+#define C_EDGE_D TH(0xFF96A0B2u, 0xFF263044u)
+#define C_OPEN TH(0xFFF0F2F5u, 0xFF1A2334u)
+#define C_GRID TH(0xFFD2D6DEu, 0xFF2C384Eu)
 #define C_HIT 0xFFE85046u
+static const uint32_t NUMD[9] = { 0, 0xFF7CA4FFu, 0xFF6CC88Au, 0xFFFF8078u, 0xFFA8A0FFu, 0xFFE0A078u, 0xFF64D0D0u, 0xFFE0E7F2u, 0xFF94A3BAu };
 static const uint32_t NUMC[9] = { 0, 0xFF2850C8u, 0xFF1E8232u, 0xFFC82828u, 0xFF1E2882u, 0xFF82321Eu, 0xFF148282u, 0xFF1E1E1Eu, 0xFF787878u };
 
 #define TOP 52                          /* the counters' strip */
@@ -121,7 +123,7 @@ static void dump(void)
 static mv_surface_t *pic16(const uint16_t *px)
 {
 	mv_surface_t *s = mv_surface_new(16, 16, MV_FMT_ARGB4444, MV_SURF_CLEAR);
-	if (s) mv_put(s, 0, 0, px, 16, 16, 32, MV_FMT_ARGB4444);
+	if (s) th_put(s, 0, 0, px, 16);
 	return s;
 }
 static mv_surface_t *p_mine, *p_flag, *p_cross, *p_clock;
@@ -165,7 +167,7 @@ static void pics_make(void)
 		if (!k) continue;
 		char t[2] = { (char)('0' + k), 0 };
 		int tw = mv_text_width(nf, t, 1);
-		mv_text(pics, nf, (P_OPEN0 + k) * cell + (cell - tw) / 2 + 1, cell >= 24 ? 18 : 15, t, 1, (mv_color_t)NUMC[k]);
+		mv_text(pics, nf, (P_OPEN0 + k) * cell + (cell - tw) / 2 + 1, cell >= 24 ? 18 : 15, t, 1, (mv_color_t)(th_look.dark ? NUMD : NUMC)[k]);
 	}
 }
 
@@ -595,6 +597,14 @@ static void button_up(const struct mv_event *e)
 	} else cells_update(i, k);
 }
 
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&r12, 0, 12, 0);
+	th_font(&r13, 0, 13, 0);
+	th_font(&b13, 0, 13, MV_FONT_BOLD);
+	th_font(&b14, 0, 14, MV_FONT_BOLD);
+	th_font(&b16, 0, 16, MV_FONT_BOLD);
+}
 int main(int argc, char **argv)
 {
 	(void)argc; (void)argv;
@@ -606,11 +616,8 @@ int main(int argc, char **argv)
 	if ((v = mv_getenv("MINES_TIME_CAP"))) time_cap = (int32_t)strtol(v, 0, 10);
 	mc_best_clear(&best);
 	cfg_read();
-	r12 = mv_font_open(0, 12, 0);
-	r13 = mv_font_open(0, 13, 0);
-	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
-	b14 = mv_font_open(0, 14, MV_FONT_BOLD);
-	b16 = mv_font_open(0, 16, MV_FONT_BOLD);
+	th_take();
+	fonts();
 	p_mine = pic16(pic_mine);
 	p_flag = pic16(pic_flag);
 	p_cross = pic16(pic_cross);
@@ -634,6 +641,7 @@ int main(int argc, char **argv)
 			if (to > us) to = us;
 		}
 		int got = mv_event(&e, to) == 1;
+		if (th_new()) { fonts(); if (p_mine) th_put(p_mine, 0, 0, pic_mine, 16); if (p_clock) th_put(p_clock, 0, 0, pic_clock, 16); pics_cell = 0; if (u) mv_ui_draw(u); redraw(); }
 		if (M.state == MC_PLAY && t_end < 0 && secs_now() != t_shown) { counters_draw(1); dump(); }
 		if (u && mv_ui_event(u, got ? &e : 0, &a) == 1) {
 			if (a.id == e_new && a.what == MV_UI_PRESS) new_game(level);

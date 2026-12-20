@@ -41,3 +41,11 @@
 50 Обновлений: %d
 # Open the catalogue…
 51 Открыть каталог…
+# At the bottom
+60 Снизу
+# At the left
+61 Слева
+# At the right
+62 Справа
+# Hide beyond the edge
+63 Прятать за край экрана

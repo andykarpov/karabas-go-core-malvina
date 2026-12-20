@@ -45,9 +45,9 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	if passes "$T/m.mvx"; then echo "o4deco: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
-mutant "the content a row higher"               wm/wm.c 's/w->oy = fl \& MV_WIN_DECOR ? 1 + DECO_TB : 0;/w->oy = fl \& MV_WIN_DECOR ? DECO_TB : 0;/'
+mutant "the content a row higher"               wm/wm.c 's/w->oy = fl \& MV_WIN_DECOR ? 1 + TB : 0;/w->oy = fl \& MV_WIN_DECOR ? TB : 0;/'
 mutant "the view not at the content"            gfx/gfx.c 's/v->vram = s->vram + (uint32_t)y \* s->stride/v->vram = s->vram + (uint32_t)(y - 1) * s->stride/'
-mutant "the view's record never freed"          wm/wm.c 's/if (w->view \&\& w->view != w->surf) free_later(w->view);/(void)0;/'
+mutant "the view's record never freed"          wm/wm.c 's/if (view \&\& view != surf) free_later(view);/(void)0;/'
 mutant "the old focus' bar not repainted"       wm/wm.c 's/if (old >= 0 \&\& wins\[old\].owner) deco_paint(old);/(void)0;/'
 mutant "a hidden window's bar not repainted"    wm/wm.c 's/^\tdeco_paint(i);                  \/\* hidden/\t(void)0; \/* hidden/'
 mutant "VBL: the title dragged above the screen" kernel/drv.c 's/if (y < lo) y = lo;/(void)0;/'
@@ -58,14 +58,14 @@ mutant "RESIZE while resizing"                  wm/wm.c 's/^\t\t\t\t\trsz = u; r
 mutant "no least size"                          wm/wm.c 's/if (ch < mh) {/if (0) {/'
 mutant "the corners' shapes swapped"           wm/wm.c 's/? MV_CURSOR_SIZE_D1 : MV_CURSOR_SIZE_D2;/? MV_CURSOR_SIZE_D2 : MV_CURSOR_SIZE_D1;/'
 mutant "a resize kept after its window died"    wm/wm.c 's/^\tif (rsz == i) rsz = -1;/\t(void)0;/'
-mutant "the button lit on the close: not red"   wm/wm.c 's/hot ? (k == 2 ? DECO_CLOSE_HOVER : DECO_HOVER)/hot ? DECO_HOVER/'
+mutant "the button lit on the close: not red"   wm/wm.c 's/hot ? (k == 2 ? C(DECO_CLOSE_HOVER) : C(DECO_HOVER))/hot ? C(DECO_HOVER)/'
 mutant "the title not cut"                      wm/wm.c 's/int32_t n = mv_text_fit(tfont, w->title, -1, bx - 18);/int32_t n = -1;/'
 mutant "no title retried"                       wm/wm.c 's/^\t\ttext_later();/\t\t(void)0;/'
 mutant "the frame's press to the program"       wm/wm.c 's/grab = z == Z_CONTENT ? u : -1;   \/\* the frame/grab = u;   \/* the frame/'
 mutant "maximise does nothing"                  wm/wm.c 's/^\telse if (z == Z_MAX) maximise(i);/\telse if (0) maximise(i);/'
 mutant "no way back from maximised"             wm/wm.c 's/^\tif (w->maxed) {$/\tif (0) {/'
 mutant "no double click"                        wm/wm.c 's/dc_win == u \&\& in_ms - dc_ms < DCLICK_MS/0/'
-mutant "the field's bottom not kept"            wm/wm.c 's/int32_t hi = fy1 - wins\[u\].h > fy0 ? fy1 - wins\[u\].h : fy0;/int32_t hi = 4095;/'
+mutant "the field's bottom not kept"            wm/wm.c 's/int32_t hi = SH - wins\[u\].h > fy0 ? SH - wins\[u\].h : fy0;/int32_t hi = 4095;/'
 mutant "MV_WIN_DECOR on any format"             wm/wm.c 's/if ((n->flags \& MV_WIN_DECOR) \&\& n->format != MV_FMT_RGB565) return MV_EINVAL;/(void)0;/'
 mutant "a dialog: three buttons"                wm/wm.c 's/return w->flags \& MV_WIN_DIALOG ? 1 : can_max/return can_max/'
 mutant "a window of one size: three buttons"    wm/wm.c 's/MV_WIN_DIALOG ? 1 : can_max(w) ? 3 : 2;/MV_WIN_DIALOG ? 1 : 3;/'

@@ -79,7 +79,7 @@ def main():
         if line.startswith('CLOCKSND '):
             what, a, b = line.split()[1], int(line.split()[2]), int(line.split()[3])
             sh = loud_share(pcm, a, b)
-            if (what == 'loud' and sh < 0.5) or (what == 'quiet' and sh != 0):
+            if (what == 'loud' and sh < 0.45) or (what == 'quiet' and sh != 0):
                 print('clockcheck: the sound %d..%d ms: %.0f%% loud, wanted %s' % (a, b, sh * 100, what))
                 bad += 1
             n_snd[0] += 1

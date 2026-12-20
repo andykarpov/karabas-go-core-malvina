@@ -169,7 +169,7 @@ int32_t k_init_task(void *arg)
 	shot("s2", "kbd ab");
 
 	/* Дата и время: the clock local (offset 0) */
-	SIDE(1);
+	SIDE(2);
 	mv_clock_set(T0 + 7200);                /* the fields run: 17:42 */
 	quiet(600);
 	shot("s3", "time 7 11 2026 17 42");
@@ -213,8 +213,8 @@ int32_t k_init_task(void *arg)
 	check("по местному: rtc local, offset 0", loc().rtc == MV_RTC_LOCAL && mv_tz_offset(0) == 0, 1);
 
 	/* О системе */
-	/* Автозапуск: the 3rd row (no snd, no net in this kernel), empty: tests/o26auto has the rest */
-	SIDE(3);                                /* the 4th */
+	/* Вид: the 2nd row: tests/o27look; Автозапуск: the 4th (no snd, no net in this kernel), empty: tests/o26auto has the rest */
+	SIDE(4);                                /* the 5th */
 	shot("s6", "about");
 	check("  the top bar's clock: the board's as it is (local) 16:42", (long)__mv_wm_bar_minute(), (long)((T0 + 3600) / 60));
 	check("  О системе: the program alive", __mv_alive(app), 1);

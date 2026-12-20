@@ -291,3 +291,35 @@
 194 Добавлять нечего: все программы уже в списке.
 # The list is full: 16 programs at most.
 195 Список полон: не больше 16 программ.
+# Appearance
+196 Вид
+# Theme:
+197 Тема:
+# Light
+198 Светлая
+# Dark
+199 Тёмная
+# Font:
+200 Шрифт:
+# Normal
+201 Обычный
+# Small
+202 Мелкий
+# Dock:
+203 Dock:
+# Bottom
+204 Снизу
+# Left
+205 Слева
+# Right
+206 Справа
+# Hide beyond the screen's edge
+207 Прятать за край экрана
+# Push the pointer against that edge to bring it out.
+208 Выезжает, когда указатель упирается в этот край.
+# Changes are seen at once, in all windows.
+209 Изменения видны сразу, во всех окнах.
+# The choice works now, but could not be saved (look.cfg).
+210 Выбор действует, но сохранить его не удалось (look.cfg).
+# Not enough memory.
+211 Не хватает памяти.

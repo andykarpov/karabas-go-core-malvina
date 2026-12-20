@@ -20,6 +20,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "locale.h"
 #include "l10n.h"
 #include "shotcore.h"
@@ -37,13 +38,13 @@ static mv_catalog_t *l10n_cat;
 #define RH 426
 #define PV_W (RW - 40)                  /* the picture reduced into PV_W x PV_H */
 #define PV_H 300
-#define C_PAGE 0xFFF7F7F7u
-#define C_FIELD 0xFFE4E6EAu
-#define C_TXT 0xFF1E2228u
-#define C_DIM 0xFF646A74u
-#define C_OFF 0xFFA0A6B0u
-#define C_LINE 0xFF969EAAu
-#define C_SEP 0xFFD6DAE0u
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
+#define C_FIELD TH(0xFFE4E6EAu, TD_SIDE)
+#define C_TXT TH(0xFF1E2228u, TD_TXT)
+#define C_DIM TH(0xFF646A74u, TD_DIM)
+#define C_OFF TH(0xFFA0A6B0u, TD_OFF)
+#define C_LINE TH(0xFF969EAAu, TD_LINE)
+#define C_SEP TH(0xFFD6DAE0u, TD_SEP)
 #define C_HI 0xFF5A96F0u                /* the lit window, the area */
 #define C_HINT 0xFF1C222Cu
 #define C_HINT_EDGE 0xFF5A6474u
@@ -464,7 +465,7 @@ static void result_text(int upd)        /* the name, what was taken and where (o
 	if (!s) return;
 	mv_fill(s, &(mv_rect_t){ 10, 334, RW - 20, 46 }, C_PAGE);
 	mv_text(s, b13, 14, 352, last_name, -1, C_TXT);
-	mv_text(s, r13, 14, 372, last_info, -1, last_err ? 0xFFB02020u : C_DIM);
+	mv_text(s, r13, 14, 372, last_info, -1, last_err ? TH(0xFFB02020u, 0xFFF08078u) : C_DIM);
 	if (upd) mv_win_update(rw, &(mv_rect_t){ 10, 334, RW - 20, 46 });
 }
 static void result_draw(void)
@@ -699,6 +700,12 @@ static void result_act(const struct mv_ui_act *a)
 	else if (a->id == e_new) { result_close(); if (!main_open()) quit = 1; }
 	dump();
 }
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&r12, 0, 12, 0);
+	th_font(&r13, 0, 13, 0);
+	th_font(&b13, 0, 13, MV_FONT_BOLD);
+}
 int main(int argc, char **argv)
 {
 	l10n_cat = mv_cat_open("screenshot");   /* named as its file (mvx2_local_name: the top bar, the menus) */
@@ -707,9 +714,8 @@ int main(int argc, char **argv)
 	const char *tn = mv_getenv("SC_NOW");
 	if (tn) for (; *tn >= '0' && *tn <= '9'; tn++) test_now = test_now * 10 + (*tn - '0');
 	cost_file = mv_getenv("SC_COST");
-	r12 = mv_font_open(0, 12, 0);
-	r13 = mv_font_open(0, 13, 0);
-	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
+	th_take();
+	fonts();
 	if (argc > 1) open_arg(argv[1]);
 	if (!w && !rw && !quit && !main_open()) return 1;
 	dump();
@@ -720,6 +726,7 @@ int main(int argc, char **argv)
 		if (u) to = mv_ui_timeout(u);
 		if (ru && mv_ui_timeout(ru) < to) to = mv_ui_timeout(ru);
 		int got = mv_event(&e, to) == 1;
+		if (th_new()) { fonts(); if (u) { mv_ui_draw(u); main_draw(); } if (ru) { mv_ui_draw(ru); result_draw(); } }
 		if (!got) {
 			if (u && mv_ui_event(u, 0, &a) == 1) main_act(&a);
 			if (ru && mv_ui_event(ru, 0, &a) == 1) result_act(&a);

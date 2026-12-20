@@ -16,6 +16,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "snd.h"
 #include "locale.h"
 #include "l10n.h"
@@ -26,19 +27,19 @@
 
 mv_catalog_t *l10n_cat;                 /* gameui.c's texts too */
 
-#define C_PAGE 0xFFF7F7F7u
-#define C_WHITE 0xFFFFFFFFu
-#define C_LINE 0xFFC4CAD4u
-#define C_TXT 0xFF1E2228u
-#define C_DIM 0xFF646A74u
-#define C_STAT 0xFF5A606Au
-#define C_SEP 0xFFD6DAE0u
-#define C_ACC 0xFF3C5A8Cu
-#define C_ACC_L 0xFF9CB4DCu
-#define C_GREEN 0xFF289646u
-#define C_HIT 0xFFCE2E28u
-#define C_BADGE 0xFFDCE8FAu
-#define C_BADGE2 0xFFEEF0F4u
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
+#define C_WHITE TH(0xFFFFFFFFu, TD_FIELD)
+#define C_LINE TH(0xFFC4CAD4u, TD_LINE)
+#define C_TXT TH(0xFF1E2228u, TD_TXT)
+#define C_DIM TH(0xFF646A74u, TD_DIM)
+#define C_STAT TH(0xFF5A606Au, TD_DIM)
+#define C_SEP TH(0xFFD6DAE0u, TD_SEP)
+#define C_ACC TH(0xFF3C5A8Cu, 0xFF8CB0F0u)
+#define C_ACC_L TH(0xFF9CB4DCu, 0xFF50689Au)
+#define C_GREEN TH(0xFF289646u, 0xFF6CC88Au)
+#define C_HIT TH(0xFFCE2E28u, 0xFFF08078u)
+#define C_BADGE TH(0xFFDCE8FAu, 0xFF2E446Au)
+#define C_BADGE2 TH(0xFFEEF0F4u, 0xFF2A3346u)
 #define C_FELT 0xFF246850u
 #define C_FELT_T 0xFFD6ECDEu
 #define C_HINT 0xFFFAE6AAu
@@ -337,13 +338,13 @@ static void card_at(mv_surface_t *s, int x, int y, int c, int up)   /* c: a card
 		mv_copy_key(s, x, y, deck, &(mv_rect_t){ (int16_t)(f % 13 * KW), (int16_t)(f / 13 * KH), KW, KH }, key);
 		return;
 	}
-	rect(s, x, y, KW, KH, up ? C_WHITE : 0xFF36548Cu);
+	rect(s, x, y, KW, KH, up ? 0xFFFFFFFFu : 0xFF36548Cu);
 	frame(s, x, y, KW, KH, 0xFF181C24u);
 	if (up) {                           /* no deck: the rank and the suit as text */
 		static const char *rk[13] = { "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A" };
 		char t[12];
 		snprintf(t, sizeof t, "%s%s", rk[du_rank(&G, c) + (G.d == 36 ? 4 : 0)], suit_sym(du_suit(&G, c)));
-		mv_text(s, b13, x + 6, y + 18, t, -1, (mv_color_t)(du_suit(&G, c) == 1 || du_suit(&G, c) == 2 ? 0xFFC42428u : C_TXT));
+		mv_text(s, b13, x + 6, y + 18, t, -1, (mv_color_t)(du_suit(&G, c) == 1 || du_suit(&G, c) == 2 ? 0xFFC42428u : 0xFF1E2228u));
 	}
 }
 
@@ -400,7 +401,7 @@ static int playable(int c) { return my_turn() && (du_can(&G, me, c) || (G.phase 
 
 static void who_bar(mv_surface_t *s)
 {
-	mv_gradient(s, &(mv_rect_t){ 0, 0, CW, BAR }, 0xFFF8F9FBu, 0xFFE8ECF2u);
+	mv_gradient(s, &(mv_rect_t){ 0, 0, CW, BAR }, TH(0xFFF8F9FBu, 0xFF2A3346u), TH(0xFFE8ECF2u, 0xFF222B3Du));
 	rect(s, 0, BAR - 1, CW, 1, C_LINE);
 	int tm = phase == PH_PLAY && du_turn(&G) == me && !net_err, lit_a = phase == PH_PLAY && tm, lit_b = phase == PH_PLAY && !tm && !net_err && NS.state == MG_PLAY;
 	int x = 12;
@@ -567,7 +568,7 @@ static void paint(mv_surface_t *s)
 		}
 		if ((G.bad || net_err) && G.state != DU_END) {     /* the opponent's wrong move, or mine refused: only «Сдаться» */
 			int bx2 = CW / 2 - 180, by2 = TABY + 120;
-			rect(s, bx2, by2, 360, 28, 0xFFFCECE8u);
+			rect(s, bx2, by2, 360, 28, TH(0xFFFCECE8u, 0xFF402428u));
 			frame(s, bx2, by2, 360, 28, C_HIT);
 			ctext(s, b13, bx2 + 180, by2 + 19, G.bad ? T(109, "The opponent sent a wrong move") : T(99, "The server refused the move"), C_HIT);
 		}
@@ -599,7 +600,7 @@ static void paint(mv_surface_t *s)
 	status_text(t, sizeof t);
 	rect(s, 0, CH - STATUS, CW, STATUS, C_PAGE);
 	rect(s, 0, CH - STATUS, CW, 1, C_SEP);
-	stext(s, r12, 8, CH - STATUS + 16, t, C_STAT, 0xFFC42428u, CW - 16);
+	stext(s, r12, 8, CH - STATUS + 16, t, C_STAT, TH(0xFFC42428u, 0xFFF08078u), CW - 16);
 }
 static void drag_draw(void)
 {
@@ -1134,6 +1135,15 @@ static uint32_t sig(void)               /* what the net task changed: redraw whe
 	       (uint32_t)(unsigned char)NS.next[0] * 13u + (uint32_t)net_err * 19u + (uint32_t)mismatch * 23u + (uint32_t)checked * 29u;
 }
 
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&r12, 0, 12, 0);
+	th_font(&r13, 0, 13, 0);
+	th_font(&b12, 0, 12, MV_FONT_BOLD);
+	th_font(&b13, 0, 13, MV_FONT_BOLD);
+	th_font(&b18, 0, 18, MV_FONT_BOLD);
+	th_font(&b24, 0, 24, MV_FONT_BOLD);
+}
 int main(int argc, char **argv)
 {
 	l10n_cat = mv_cat_open("durak");
@@ -1146,12 +1156,8 @@ int main(int argc, char **argv)
 	dump_file = mv_getenv("DURAK_DUMP");
 	fast = mv_getenv("DURAK_FAST") != 0;
 	cfg_read();
-	r12 = mv_font_open(0, 12, 0);
-	r13 = mv_font_open(0, 13, 0);
-	b12 = mv_font_open(0, 12, MV_FONT_BOLD);
-	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
-	b18 = mv_font_open(0, 18, MV_FONT_BOLD);
-	b24 = mv_font_open(0, 24, MV_FONT_BOLD);
+	th_take();
+	fonts();
 	struct mv_win_new n = { sizeof n, T(0, "Durak"), MV_WIN_CENTER, MV_WIN_CENTER, CW, CH, MV_WIN_DECOR, MV_FMT_RGB565, 255, 0, 0 };
 	if (!(w = mv_win_open(&n))) return 1;
 	if ((back = mv_surface_new(CW, CH, MV_FMT_RGB565, 0))) scratch = mv_surface_new(CW, CH, MV_FMT_RGB565, 0);
@@ -1181,6 +1187,7 @@ int main(int argc, char **argv)
 		int ai = !net && phase == PH_PLAY && G.state == DU_PLAY && du_turn(&G) == 1;
 		if (ai) { uint64_t t = now_us(); uint32_t us = ai_at > t ? (uint32_t)(ai_at - t) : 0; if (to > us) to = us; }
 		int got = mv_event(&e, to) == 1, dirty = 0;
+		if (th_new()) { fonts(); gu_r12 = r12; gu_r13 = r13; gu_b24 = b24; dirty = 1; }
 		if (ai && now_us() >= ai_at) {
 			ai_move();
 			ai_at = now_us() + (fast ? 0 : 600000);

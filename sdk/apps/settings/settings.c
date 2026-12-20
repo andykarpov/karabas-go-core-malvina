@@ -15,6 +15,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "locale.h"
 #include "snd.h"
 #include "net.h"
@@ -22,6 +23,7 @@
 #include "sicons.h"
 #include "nicons.h"
 #include "aicon.h"
+#include "vicon.h"
 #include "os/mvx2info.h"
 #include "autostart.h"
 
@@ -41,9 +43,9 @@ static mv_surface_t *ic16, *logo;
 static struct mv_locale_cfg cfg = { .size = sizeof cfg };
 static int page = -1;
 
-enum { P_KBD, P_TIME, P_SOUND, P_NET, P_START, P_ABOUT, NPAGES };
-static const struct mv_tstr ptitle[NPAGES] = { TS(1, "Language & keyboard"), TS(2, "Date and time"), TS(120, "Sound"), TS(130, "Network"), TS(180, "Startup"), TS(3, "About") };
-static const int picon[NPAGES] = { 0, 1, 3, 4, 5, 2 };   /* their squares in ic16 (sicon16, nicon16[0], aicon16) */
+enum { P_KBD, P_TIME, P_SOUND, P_NET, P_START, P_ABOUT, P_LOOK, NPAGES };
+static const struct mv_tstr ptitle[NPAGES] = { TS(1, "Language & keyboard"), TS(2, "Date and time"), TS(120, "Sound"), TS(130, "Network"), TS(180, "Startup"), TS(3, "About"), TS(196, "Appearance") };
+static const int picon[NPAGES] = { 0, 1, 3, 4, 5, 2, 6 };   /* their squares in ic16 (sicon16, nicon16[0], aicon16, vicon16) */
 static int pg[NPAGES], npg;             /* the pages in the side list (Звук: with snd, Сеть: with the net task) */
 
 /* the pages: ui's tabs, off the window (not drawn, grey: no focus), switched by the side list: an element of page p
@@ -432,11 +434,11 @@ static void sound_test(void)            /* a tone of its own, 0.4 s (not mv_beep
 
 
 /* ---------------------------------------------------------------- the network (Н1.5, sketch n15-net.png) */
-#define C_OK   0xFF2E8C46u
-#define C_WAIT 0xFFD6A028u
-#define C_NONE 0xFFBEC2C8u
-#define C_BAD  0xFFC4342Cu
-#define C_DIM  0xFF606874u
+#define C_OK TH(0xFF2E8C46u, 0xFF6CC88Au)
+#define C_WAIT TH(0xFFD6A028u, 0xFFE6B45Au)
+#define C_NONE TH(0xFFBEC2C8u, TD_OFF)
+#define C_BAD TH(0xFFC4342Cu, 0xFFF08078u)
+#define C_DIM TH(0xFF606874u, TD_DIM)
 static struct mv_net_status ns = { .size = sizeof ns };
 static int has_net, ns_ok;
 static int32_t nm_what[2], nm_state[2], nm_al[2], nm_av[2], nm_ll, nm_lv, nm_pick[2], nm_leave[2], nm_note, nm_note2;
@@ -512,11 +514,11 @@ static void net_decor(mv_surface_t *s)  /* the modules' names (bold), their stat
 {
 	for (int m = 0; m < 2; m++) {
 		int there = ns_ok && (ns.modules >> m & 1), j = there && (ns.joined >> m & 1);
-		mv_fill(s, &(mv_rect_t){ PX, (int16_t)(nm_y[m] - 2), (int16_t)(mv_text_width(b13, mod_name[m], -1) + 4), 20 }, 0xFFF7F7F7u);
-		mv_text(s, b13, PX, nm_y[m] + 13, mod_name[m], -1, there ? 0xFF1E2228u : 0xFFA0A6AEu);
+		mv_fill(s, &(mv_rect_t){ PX, (int16_t)(nm_y[m] - 2), (int16_t)(mv_text_width(b13, mod_name[m], -1) + 4), 20 }, TH(0xFFF7F7F7u, TD_PAGE));
+		mv_text(s, b13, PX, nm_y[m] + 13, mod_name[m], -1, there ? TH(0xFF1E2228u, TD_TXT) : TH(0xFFA0A6AEu, TD_OFF));
 		mv_fill(s, &(mv_rect_t){ PX + 2, (int16_t)(nm_y[m] + 27), 8, 8 }, !there ? C_NONE : j ? C_OK : C_WAIT);
 	}
-	mv_fill(s, &(mv_rect_t){ PX, (int16_t)(nm_y[1] - 10), CW0 - PX - 20, 1 }, 0xFFDCE0E6u);
+	mv_fill(s, &(mv_rect_t){ PX, (int16_t)(nm_y[1] - 10), CW0 - PX - 20, 1 }, TH(0xFFDCE0E6u, TD_SEP));
 }
 static void civil(int32_t z, int32_t *y, int32_t *m, int32_t *d);
 static void net_time_text(void)         /* the time W_TIME got: local with the board's clock in UTC (its zone), else UTC */
@@ -582,7 +584,7 @@ static void d_paint(void)               /* the status line(s): the program's (re
 {
 	mv_surface_t *s = mv_win_surface(dw);
 	if (!s) return;
-	mv_fill(s, &(mv_rect_t){ 16, 186, DW - 32, 44 }, 0xFFF7F7F7u);
+	mv_fill(s, &(mv_rect_t){ 16, 186, DW - 32, 44 }, TH(0xFFF7F7F7u, TD_PAGE));
 	if (d_status) {
 		const char *nl = strchr(d_status, '\n');
 		mv_text(s, r13, 16, 200, d_status, nl ? (int32_t)(nl - d_status) : -1, d_col);
@@ -694,7 +696,7 @@ static int choose(int m)
 			mv_ui_show(du, prog, 1);
 			static char msg[96];
 			snprintf(msg, sizeof msg, T(160, "Connecting to «%s»…"), w_ssid);
-			d_say(msg, 0xFF1E2228u);
+			d_say(msg, TH(0xFF1E2228u, TD_TXT));
 		}
 	}
 	memset(w_pwd, 0, sizeof w_pwd);         /* not kept here (the module / esp32.net keep it) */
@@ -895,18 +897,58 @@ static int start_act(const struct mv_ui_act *a)   /* 1: the page's */
 	return 1;
 }
 
+/* ---------------------------------------------------------------- О27: the look (the approved sketch o27-set.png) */
+static int32_t lk_r[4], lk_dock, lk_hide;       /* light, dark; normal, small */
+static void look_page(void)
+{
+	static const struct mv_tstr rt[4] = { TS(198, "Light"), TS(199, "Dark"), TS(201, "Normal"), TS(202, "Small") };
+	label(P_LOOK, PX, PY, T(197, "Theme:"), 0);
+	label(P_LOOK, PX, PY + 36, T(200, "Font:"), 0);
+	for (int k = 0; k < 4; k++) lk_r[k] = add_g(P_LOOK, MV_UI_RADIO, 0, PX + (k & 1 ? 220 : 110), PY + (k & 2 ? 36 : 0), 0, TT(rt[k]), 0, 0, 0, (uint8_t)(20 + k / 2));
+	label(P_LOOK, PX, PY + 92, T(203, "Dock:"), 0);
+	const char *side_t[3] = { T(204, "Bottom"), T(205, "Left"), T(206, "Right") };
+	lk_dock = add(P_LOOK, MV_UI_DROP, 0, PX + 110, PY + 88, 150, "", 0, 0, 0);
+	mv_ui_items(u, lk_dock, side_t, 3);
+	lk_hide = add(P_LOOK, MV_UI_CHECK, 0, PX + 110, PY + 127, 0, T(207, "Hide beyond the screen's edge"), 0, 0, 0);
+	label(P_LOOK, PX + 134, PY + 146, T(208, "Push the pointer against that edge to bring it out."), 1);
+	label(P_LOOK, PX, CH0 - 29, T(209, "Changes are seen at once, in all windows."), 1);
+}
+static void look_show(void)             /* as the system has it */
+{
+	struct mv_look l = { .size = sizeof l };
+	if (mv_look(&l)) return;
+	mv_ui_set(u, lk_r[l.dark ? 1 : 0], 1);
+	mv_ui_set(u, lk_r[l.small ? 3 : 2], 1);
+	mv_ui_set(u, lk_dock, (int32_t)l.dock);
+	mv_ui_set(u, lk_hide, l.hide != 0);
+}
+static int look_act(const struct mv_ui_act *a)
+{
+	struct mv_look l = { .size = sizeof l };
+	if (a->what != MV_UI_CHANGE || mv_look(&l)) return 0;
+	if (a->id == lk_r[0] || a->id == lk_r[1]) { if (!a->value) return 1; l.dark = a->id == lk_r[1]; }
+	else if (a->id == lk_r[2] || a->id == lk_r[3]) { if (!a->value) return 1; l.small = a->id == lk_r[3]; }
+	else if (a->id == lk_dock) { if (a->value < 0 || a->value > 2) return 1; l.dock = (uint32_t)a->value; }
+	else if (a->id == lk_hide) l.hide = a->value != 0;
+	else return 0;
+	mv_err_t r = mv_look_set(&l);
+	if (r < 0) { look_show(); say_ok(TT(ptitle[P_LOOK]), r == MV_ENOMEM ? T(211, "Not enough memory.") : T(210, "The choice works now, but could not be saved (look.cfg).")); }
+	return 1;
+}
+
 /* ---------------------------------------------------------------- the window */
 static void decor(void)                 /* after ui's drawing: the page's title (13 bold), About's logo and name */
 {
 	mv_surface_t *s = mv_win_surface(w);
 	if (!s || page < 0) return;
-	mv_fill(s, &(mv_rect_t){ PX, 14, CW0 - PX - 8, 22 }, 0xFFF7F7F7u);   /* drawn again over itself (Сеть: every 2 s) */
-	mv_text(s, b13, PX, 30, TT(ptitle[page]), -1, 0xFF1E2228u);
+	mv_fill(s, &(mv_rect_t){ PX, 14, CW0 - PX - 8, 22 }, TH(0xFFF7F7F7u, TD_PAGE));   /* drawn again over itself (Сеть: every 2 s) */
+	mv_text(s, b13, PX, 30, TT(ptitle[page]), -1, TH(0xFF1E2228u, TD_TXT));
 	if (page == P_NET) { net_decor(s); mv_win_update(w, 0); return; }
 	if (page == P_TIME) {           /* Н1.6: the dot before «установлено» */
-		mv_fill(s, &(mv_rect_t){ PX + 288, PY + 73, 8, 8 }, nt_state == 3 ? 0xFF2E8C46u : 0xFFF7F7F7u);
+		mv_fill(s, &(mv_rect_t){ PX + 288, PY + 73, 8, 8 }, nt_state == 3 ? TH(0xFF2E8C46u, 0xFF6CC88Au) : TH(0xFFF7F7F7u, TD_PAGE));
 		mv_win_update(w, &(mv_rect_t){ PX + 288, PY + 73, 8, 8 });
 	}
+	if (page == P_LOOK) mv_fill(s, &(mv_rect_t){ PX, PY + 75, CW0 - PX - 20, 1 }, TH(0xFFD6DAE0u, TD_SEP));   /* between the windows' and the Dock's */
 	if (page == P_ABOUT) {
 		struct mv_os_info oi = { .size = sizeof oi };
 		char b[40];
@@ -914,9 +956,9 @@ static void decor(void)                 /* after ui's drawing: the page's title 
 		if (oi.patch) snprintf(b, sizeof b, "Malvina %u.%u.%u", (unsigned)(oi.version >> 8), (unsigned)(oi.version & 255), (unsigned)oi.patch);   /* О16 */
 		else snprintf(b, sizeof b, "Malvina %u.%u", (unsigned)(oi.version >> 8), (unsigned)(oi.version & 255));
 		if (logo) mv_blend(s, PX, PY + 4, logo, 0);
-		mv_text(s, b18, PX + 64, PY + 26, b, -1, 0xFF1E2228u);
+		mv_text(s, b18, PX + 64, PY + 26, b, -1, TH(0xFF1E2228u, TD_TXT));
 	}
-	mv_win_update(w, &(mv_rect_t){ PX, 0, CW0 - PX, PY + 60 });
+	mv_win_update(w, &(mv_rect_t){ PX, 0, CW0 - PX, PY + 80 });
 }
 static void show(int p)
 {
@@ -926,6 +968,7 @@ static void show(int p)
 	if (p == P_ABOUT) about_show();
 	if (p == P_SOUND) sound_show();
 	if (p == P_START) start_show(0);
+	if (p == P_LOOK) look_show();
 	if (p == P_NET) { nm_vis[0] = nm_vis[1] = -1; net_show(); if (!has_time && ns_ok && (ns.joined & 1)) work(W_TIME, 0); }
 	for (int k = 0; k < npg; k++) if (pg[k] == p) mv_ui_set(u, side, k);
 	char t[64];
@@ -944,6 +987,12 @@ static struct mv_menu_item menu[] = {  /* the texts at the start (the catalog's)
 	{ 0, M_ABOUT, 0, 1, 0, 0, 0, 0, 0 },
 };
 
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&b13, 0, 13, MV_FONT_BOLD);
+	th_font(&b18, 0, 18, MV_FONT_BOLD);
+	th_font(&r13, 0, 13, 0);
+}
 int main(int argc, char **argv)
 {
 	l10n_cat = mv_cat_open("settings");
@@ -952,23 +1001,28 @@ int main(int argc, char **argv)
 	menu[2].text = T(112, "Help");
 	menu[3].text = T(113, "About");
 	struct mv_win_new n = { sizeof n, T(0, "Settings"), 61, 75, CW0, CH0, MV_WIN_DECOR, MV_FMT_RGB565, 255, 0, 0 };
-	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
-	b18 = mv_font_open(0, 18, MV_FONT_BOLD);
-	r13 = mv_font_open(0, 13, 0);
+	th_take();
+	fonts();
 	ic16 = mv_surface_new(256, 16, MV_FMT_ARGB4444, MV_SURF_CLEAR);   /* ui's icons: 16 a row */
 	logo = mv_surface_new(48, 48, MV_FMT_ARGB4444, MV_SURF_CLEAR);
 	if (!ic16 || !(w = mv_win_open(&n)) || !(u = mv_ui_new(w))) return 1;
 	for (int k = 0; k < (int)(sizeof sicon16 / sizeof sicon16[0]); k++) mv_put(ic16, 16 * k, 0, sicon16[k], 16, 16, 32, MV_FMT_ARGB4444);
 	mv_put(ic16, 16 * 4, 0, nicon16[0], 16, 16, 32, MV_FMT_ARGB4444);
 	mv_put(ic16, 16 * 5, 0, aicon16, 16, 16, 32, MV_FMT_ARGB4444);
+	mv_put(ic16, 16 * 6, 0, vicon16, 16, 16, 32, MV_FMT_ARGB4444);
 	int has_snd = mv_snd_get(&sc) == 0;     /* no snd: no Звук */
 	has_net = mv_net_status(&ns) == 0;       /* the net library of the kernel: always (no module: «Нет на этой плате») */
-	for (int k = 0; k < NPAGES; k++) if ((k != P_SOUND || has_snd) && (k != P_NET || has_net)) pg[npg++] = k;
+	static const int order[NPAGES] = { P_KBD, P_LOOK, P_TIME, P_SOUND, P_NET, P_START, P_ABOUT };
+	int by_arg[NPAGES], nargs = 0;          /* «Settings.mvx 3»: the pages counted without «Вид» (О27), as before it */
+	for (int k = 0; k < NPAGES; k++) if ((order[k] != P_SOUND || has_snd) && (order[k] != P_NET || has_net)) {
+		pg[npg++] = order[k];
+		if (order[k] != P_LOOK) by_arg[nargs++] = order[k];
+	}
 	if (logo) mv_put(logo, 0, 0, slogo48, 48, 48, 96, MV_FMT_ARGB4444);
 	mv_win_menu(w, menu, sizeof menu / sizeof menu[0]);
 	mv_locale_get(&cfg);
 	{
-		static const char *const tn[NPAGES] = { "1", "2", "3", "4", "5", "6" };
+		static const char *const tn[NPAGES] = { "1", "2", "3", "4", "5", "6", "7" };
 		struct mv_ui_item it = { sizeof it, MV_UI_TABS, MV_UI_OFF, -2000, 0, 300, 0, 0, 0, 0, "", 0, 0, 0, 0, 0 };
 		tabs = mv_ui_add(u, &it);
 		mv_ui_items(u, tabs, tn, NPAGES);
@@ -986,11 +1040,13 @@ int main(int argc, char **argv)
 	if (has_snd) sound_page();
 	if (has_net) net_page();
 	start_page();
+	look_page();
 	about_page();
 	kbd_show();
 	tz_show();
 	int p0 = argc > 1 && !strcmp(argv[1], "about") ? P_ABOUT
-	       : argc > 1 && argv[1][0] >= '1' && argv[1][0] <= '0' + npg ? pg[argv[1][0] - '1'] : P_KBD;
+	       : argc > 1 && !strcmp(argv[1], "look") ? P_LOOK
+	       : argc > 1 && argv[1][0] >= '1' && argv[1][0] <= '0' + nargs ? by_arg[argv[1][0] - '1'] : P_KBD;
 	show(p0);
 	struct mv_event e = { .size = sizeof e };
 	struct mv_ui_act a = { .size = sizeof a };
@@ -1002,6 +1058,7 @@ int main(int argc, char **argv)
 		if (page == P_START && to > 1000000) to = 1000000;   /* autostart.cfg looked at once a second */
 		if (sc_dirty && to > 100000) to = 100000;
 		int got = mv_event(&e, to) == 1;
+		if (th_new()) { fonts(); mv_ui_draw(u); decor(); }
 		if (page == P_TIME && mv_clock() != shown_t) { shown_t = mv_clock(); time_show(); }
 		if (sc_dirty && mv_time_us() - sc_at >= 300000) sound_apply();
 		if (w_done && w_tid >= 0 && !dw) {      /* a work the dialog left (closed while joining), the time */
@@ -1023,11 +1080,13 @@ int main(int argc, char **argv)
 				if (e.key == M_ABOUT) say_ok(T(113, "About"), T(114, "Settings: the language, the keyboard, the date and time of Malvina OS."));
 				continue;
 			}
+			if (e.type == MV_EV_LOOK && page == P_LOOK) look_show();   /* set here or by the Dock's menu */
 			int r = mv_ui_event(u, &e, &a);
 			if (r != 1) continue;
 		}
 		if (a.id == side && a.what == MV_UI_CHANGE) { if (a.value >= 0 && a.value < npg) show(pg[a.value]); continue; }
 		if (page == P_START && start_act(&a)) continue;
+		if (page == P_LOOK && look_act(&a)) continue;
 		if (page == P_NET && a.what == MV_UI_PRESS && (a.id == nm_pick[0] || a.id == nm_pick[1])) {
 			choose(a.id == nm_pick[1]);
 			net_show();

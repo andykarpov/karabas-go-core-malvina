@@ -74,7 +74,7 @@ a colour's number in the palette; 16 bits of colour without opacity.
 
 **AUTORUN.MVX**: the file in the disk's root the ROM starts after a reset; in Malvina's image it is the OS itself.
 
-**Dock**: the panel at the bottom of the screen: pinned and running programs.
+**Dock**: the panel at the bottom or a side of the screen: pinned and running programs.
 
 **MCU**: the board's microcontroller: the SD cards, the keyboard, the mouse, the clock, the OSD menu; it talks to the
 FPGA over a link of its own.

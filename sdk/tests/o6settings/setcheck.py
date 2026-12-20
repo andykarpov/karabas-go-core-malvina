@@ -20,8 +20,8 @@ from mvfdraw import font  # noqa: E402
 
 TABS = 7
 PX, PY = 190, 50
-TITLES = ['Язык и клавиатура', 'Дата и время', 'Звук', 'Сеть', 'Автозапуск', 'О системе']   # the pages' tabs (Звук: with snd only, О7.4; Сеть: Н1.5)
-TITLES_EN = ['Language & keyboard', 'Date and time', 'Sound', 'Network', 'Startup', 'About']   # s7: started again after English was chosen
+TITLES = ['Язык и клавиатура', 'Дата и время', 'Звук', 'Сеть', 'Автозапуск', 'О системе', 'Вид']   # the pages' tabs (Звук: with snd only, О7.4; Сеть: Н1.5)
+TITLES_EN = ['Language & keyboard', 'Date and time', 'Sound', 'Network', 'Startup', 'About', 'Appearance']   # s7: started again after English was chosen
 TEXT = 0xFF1E2228
 
 
@@ -44,7 +44,7 @@ def nicon(path):
 
 
 def aicon(path):
-    """the page «Автозапуск»'s 16 (aicon.h, О26): the square 5"""
+    """the page «Автозапуск»'s 16 (aicon.h, О26): the square 5; «Вид»'s (vicon.h, О27): 6"""
     return np.array([int(v, 16) for v in re.findall(r'0x([0-9A-F]{4})', open(path).read())], np.int32).reshape(16, 16)
 
 
@@ -96,7 +96,7 @@ def main():
          'r12': font(fdir, 'MalvinaSans', 'Regular', 12), 'r11': font(fdir, 'MalvinaSans', 'Regular', 11),
          'b11': font(fdir, 'MalvinaSans', 'Bold', 11), 'b18': font(fdir, 'MalvinaSans', 'Bold', 18)}
     ic16, logo = sicons(sih)
-    ic16 = ic16 + [nicon(sih.replace('sicons.h', 'nicons.h')), aicon(sih.replace('sicons.h', 'aicon.h'))]
+    ic16 = ic16 + [nicon(sih.replace('sicons.h', 'nicons.h')), aicon(sih.replace('sicons.h', 'aicon.h')), aicon(sih.replace('sicons.h', 'vicon.h'))]
     shots, cur = [], None
     for ln in open(run, encoding='utf-8', errors='replace').read().split('\n'):
         p = ln.split()

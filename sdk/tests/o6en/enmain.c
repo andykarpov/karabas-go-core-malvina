@@ -100,11 +100,11 @@ int32_t k_init_task(void *arg)
 	check_s("  the bar: Settings", __mv_wm_bar_name(), "Settings");
 	point(790, 590, 0);
 	shot("en_set1");
-	click(x + 80, y + 16 + 24);
+	click(x + 80, y + 16 + 48);
 	check("  Date and time", wait_title("Settings — Date and time"), 1);
 	point(790, 590, 0);
 	shot("en_set2");
-	click(x + 80, y + 16 + 72);
+	click(x + 80, y + 16 + 96);
 	check("  About", wait_title("Settings — About"), 1);
 	point(790, 590, 0);
 	shot("en_set3");

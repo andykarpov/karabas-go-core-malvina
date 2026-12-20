@@ -14,6 +14,7 @@ enum {
 	WM_GRAB, WM_WIN_AT,             /* Б1.7 (OS-API 73) */
 	WM_FULL,                        /* Н3.0 (OS-API 80) */
 	WM_APP_NAME,                    /* О10.3 (OS-API 84) */
+	WM_LOOK,                        /* О27 (OS-API 95): a: dark | small << 8, b: dock | hide << 8 */
 };
 struct wm_req {
 	struct mv_msg m;                /* type = WM_* */

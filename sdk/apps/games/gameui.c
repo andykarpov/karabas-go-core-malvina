@@ -201,7 +201,7 @@ static void spinner(mv_surface_t *s, int x, int y, int k0)
 	static const int8_t dx[8] = { 7, 5, 0, -5, -7, -5, 0, 5 }, dy[8] = { 0, 5, 7, 5, 0, -5, -7, -5 };
 	for (int k = 0; k < 8; k++) {
 		int f = (k + k0) % 8 + 1;       /* 1..8 */
-		uint32_t c = 0xFF000000u | (uint32_t)((0x3C * f + 0xF7 * (8 - f)) / 8) << 16 | (uint32_t)((0x5A * f + 0xF7 * (8 - f)) / 8) << 8 | (uint32_t)((0x8C * f + 0xF7 * (8 - f)) / 8);
+		uint32_t c = 0xFF000000u | (uint32_t)((TH(0x3C, 0x8C) * f + TH(0xF7, 0x21) * (8 - f)) / 8) << 16 | (uint32_t)((TH(0x5A, 0xB0) * f + TH(0xF7, 0x28) * (8 - f)) / 8) << 8 | (uint32_t)((TH(0x8C, 0xF0) * f + TH(0xF7, 0x39) * (8 - f)) / 8);
 		rect(s, x + 8 + dx[k] - 1, y + dy[k] - 1, 3, 3, c);
 	}
 }
@@ -214,9 +214,9 @@ static void bar_at(mv_surface_t *s, int x, int y)       /* 182 x 6: how long is 
 {
 	int at = gu_fast ? 34 : beat * 9 % 274;
 	if (at > 137) at = 274 - at;
-	if (at) rect(s, x, y, at, 6, 0xFFDEE4EEu);      /* nothing painted twice: no flicker */
+	if (at) rect(s, x, y, at, 6, TH(0xFFDEE4EEu, 0xFF364358u));      /* nothing painted twice: no flicker */
 	rect(s, x + at, y, 45, 6, GU_ACC);
-	if (at < 137) rect(s, x + at + 45, y, 137 - at, 6, 0xFFDEE4EEu);
+	if (at < 137) rect(s, x + at + 45, y, 137 - at, 6, TH(0xFFDEE4EEu, 0xFF364358u));
 }
 /* the dialog's line that tells how the wait goes: wiped and drawn only when it says another thing (all: on a page just
  * painted), else it would flicker. y its base line */
@@ -237,7 +237,7 @@ static void step_at(mv_surface_t *s, int x, int y, int how, const char *t)
 		for (int k = 0; k < 7; k++) rect(s, x + 5 + k, y - 2 - k, 2, 2, GU_GREEN);
 	} else if (how == ST_BAD) {
 		for (int k = 0; k < 8; k++) { rect(s, x + 3 + k, y - 8 + k, 2, 2, GU_HIT); rect(s, x + 10 - k, y - 8 + k, 2, 2, GU_HIT); }
-	} else rect(s, x + 6, y - 5, 3, 3, 0xFFB4BAC4u);
+	} else rect(s, x + 6, y - 5, 3, 3, TH(0xFFB4BAC4u, TD_OFF));
 	mv_text(s, gu_r13, x + 24, y, t, mv_text_fit(gu_r13, t, -1, 350), (mv_color_t)(how == ST_LATER ? GU_DIM : how == ST_BAD ? GU_HIT : GU_TXT));
 }
 static int tick_due(uint64_t *at)
@@ -617,7 +617,7 @@ void gu_my_games(void)
 					static char was[160];
 					if (first || strcmp(was, t)) {
 						snprintf(was, sizeof was, "%s", t);
-						rect(s, 20, 156, DW - 40, 22, 0xFFFFFFFFu);
+						rect(s, 20, 156, DW - 40, 22, GU_WHITE);
 						mv_text(s, gu_r13, (DW - mv_text_width(gu_r13, t, -1)) / 2, 173, t, -1, (mv_color_t)GU_DIM);
 					}
 					bar_at(s, DW / 2 - 91, 188);

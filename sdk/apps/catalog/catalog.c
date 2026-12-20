@@ -13,6 +13,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "locale.h"
 #include "l10n.h"
 #include "cstore.h"
@@ -24,16 +25,16 @@ static mv_catalog_t *l10n_cat;
 #define ROW 44
 #define LOW 156                         /* from the list's end to the window's: the lower part (132), the status line */
 #define LINE_H 24
-#define C_PAGE 0xFFF7F7F7u
-#define C_WHITE 0xFFFFFFFFu
-#define C_TXT 0xFF1E2228u
-#define C_DIM 0xFF646A74u
-#define C_LINE 0xFF969EAAu
-#define C_SEP 0xFFD6DAE0u
-#define C_ROWSEP 0xFFE8EAEEu
-#define C_SEL 0xFFD6E0F0u
-#define C_ACC 0xFF384E88u
-#define C_AMBER 0xFFBE6E14u
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
+#define C_WHITE TH(0xFFFFFFFFu, TD_FIELD)
+#define C_TXT TH(0xFF1E2228u, TD_TXT)
+#define C_DIM TH(0xFF646A74u, TD_DIM)
+#define C_LINE TH(0xFF969EAAu, TD_LINE)
+#define C_SEP TH(0xFFD6DAE0u, TD_SEP)
+#define C_ROWSEP TH(0xFFE8EAEEu, 0xFF243048u)
+#define C_SEL TH(0xFFD6E0F0u, TD_SEL)
+#define C_ACC TH(0xFF384E88u, TD_ACC)
+#define C_AMBER TH(0xFFBE6E14u, 0xFFE6A850u)
 
 static mv_win_t *w;
 static mv_ui_t *u;
@@ -216,9 +217,9 @@ static void draw_list(void)
 	}
 	if (long_) {                            /* the bar: shown and dragged here */
 		int32_t th = (h - 4) * (h - 2) / (nrow * ROW), ty = 2 + (h - 4 - th) * top / (nrow * ROW - (h - 2));
-		mv_fill(s, &(mv_rect_t){ (int16_t)(lw - 15), 1, 14, (int16_t)(h - 2) }, 0xFFECEEF2u);
+		mv_fill(s, &(mv_rect_t){ (int16_t)(lw - 15), 1, 14, (int16_t)(h - 2) }, TH(0xFFECEEF2u, TD_SIDE));
 		mv_fill(s, &(mv_rect_t){ (int16_t)(lw - 15), 1, 1, (int16_t)(h - 2) }, C_SEP);
-		mv_fill(s, &(mv_rect_t){ (int16_t)(lw - 12), (int16_t)ty, 9, (int16_t)th }, 0xFFB4BCCCu);
+		mv_fill(s, &(mv_rect_t){ (int16_t)(lw - 12), (int16_t)ty, 9, (int16_t)th }, TH(0xFFB4BCCCu, TD_THUMB));
 	}
 	mv_clip(s, 0);
 	mv_frame(s, &(mv_rect_t){ 0, 0, (int16_t)lw, (int16_t)h }, C_LINE);
@@ -638,6 +639,13 @@ static int own(const struct mv_event *e)        /* 1: taken here */
 	}
 	return 0;
 }
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&r12, 0, 12, 0);
+	th_font(&b12, 0, 12, MV_FONT_BOLD);
+	th_font(&r13, 0, 13, 0);
+	th_font(&b13, 0, 13, MV_FONT_BOLD);
+}
 int main(int argc, char **argv)
 {
 	ru = !strcmp(mv_lang(), "ru");
@@ -645,10 +653,8 @@ int main(int argc, char **argv)
 	l10n_cat = mv_cat_open("catalog");
 	mv_os_info(&oi);
 	cs_cfg_read();
-	r12 = mv_font_open(0, 12, 0);
-	b12 = mv_font_open(0, 12, MV_FONT_BOLD);
-	r13 = mv_font_open(0, 13, 0);
-	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
+	th_take();
+	fonts();
 	struct mv_win_new n = { sizeof n, T(0, "Catalogue of programs"), MV_WIN_CENTER, MV_WIN_CENTER, CW, CH, MV_WIN_DECOR | MV_WIN_RESIZE, MV_FMT_RGB565, 255, 520, 380 };
 	if (!(w = mv_win_open(&n)) || !(u = mv_ui_new(w)) || !cs_start()) return 1;
 	checked = cs_checked();
@@ -665,6 +671,7 @@ int main(int argc, char **argv)
 	while (!quit) {
 		uint32_t t = mv_ui_timeout(u);
 		int got = mv_event(&e, t < 100000 ? t : 100000) == 1;
+		if (th_new()) { fonts(); mv_ui_draw(u); refresh(); }
 		tick();
 		for (struct mv_msg *m; watch && (m = mv_msg_get(watch)); mv_free(m)) card = 1;
 		if (card && !V.op && cs_order(CO_LOAD, 0, 0)) { card = 0; cs_look(&V); }

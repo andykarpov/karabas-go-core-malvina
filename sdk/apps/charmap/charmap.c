@@ -20,6 +20,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "locale.h"
 #include "l10n.h"
 #include "charcore.h"
@@ -37,20 +38,20 @@ static mv_catalog_t *l10n_cat;
 #define LOW 177                         /* under the grid: the info (12 + 100), the line row, the status line */
 #define SBW 15                          /* own scroll bar */
 #define LINE_H 24
-#define C_PAGE 0xFFF7F7F7u
-#define C_WHITE 0xFFFFFFFFu
-#define C_TXT 0xFF1E2228u
-#define C_DIM 0xFF646A74u
-#define C_OFF 0xFFA0A6B0u
-#define C_LINE 0xFF969EAAu
-#define C_SEP 0xFFD6DAE0u
-#define C_GRID 0xFFE2E5EAu
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
+#define C_WHITE TH(0xFFFFFFFFu, TD_FIELD)
+#define C_TXT TH(0xFF1E2228u, TD_TXT)
+#define C_DIM TH(0xFF646A74u, TD_DIM)
+#define C_OFF TH(0xFFA0A6B0u, TD_OFF)
+#define C_LINE TH(0xFF969EAAu, TD_LINE)
+#define C_SEP TH(0xFFD6DAE0u, TD_SEP)
+#define C_GRID TH(0xFFE2E5EAu, 0xFF28324Au)
 #define C_ACC 0xFF384E88u
-#define C_SEL_OFF 0xFFD2D8E2u           /* the selected cell while the keys are elsewhere */
-#define C_TRACK 0xFFECEEF2u
-#define C_TRACK_EDGE 0xFFD2D6DCu
-#define C_THUMB_TOP 0xFFC8CED8u
-#define C_THUMB_BOT 0xFFB0B8C4u
+#define C_SEL_OFF TH(0xFFD2D8E2u, 0xFF3A465Eu)           /* the selected cell while the keys are elsewhere */
+#define C_TRACK TH(0xFFECEEF2u, TD_SIDE)
+#define C_TRACK_EDGE TH(0xFFD2D6DCu, TD_SEP)
+#define C_THUMB_TOP TH(0xFFC8CED8u, 0xFF62728Cu)
+#define C_THUMB_BOT TH(0xFFB0B8C4u, 0xFF4C5A72u)
 
 static mv_win_t *w;
 static mv_ui_t *u;
@@ -166,10 +167,10 @@ static void cell_draw(mv_surface_t *s, int i)  /* i: in gidx; at its place in th
 	if (r < 0 || r >= rows || i >= ng) return;
 	int32_t cx = (i % cols) * cell, cy = r * cell;
 	int on = i == sel;
-	mv_color_t bg = on ? (gfocus ? C_ACC : C_SEL_OFF) : C_WHITE, fg = on && gfocus ? C_WHITE : C_TXT;
+	mv_color_t bg = on ? (gfocus ? C_ACC : C_SEL_OFF) : C_WHITE, fg = on && gfocus ? 0xFFFFFFFFu : C_TXT;
 	mv_fill(s, &(mv_rect_t){ (int16_t)(cx + 1), (int16_t)(cy + 1), (int16_t)(cell - 1), (int16_t)(cell - 1) }, bg);
 	uint32_t cp = cps[gidx[i]];
-	if (cp == 0x20 || cp == 0xA0) { space_mark(s, cx, cy, on && gfocus ? C_WHITE : C_OFF); return; }
+	if (cp == 0x20 || cp == 0xA0) { space_mark(s, cx, cy, on && gfocus ? 0xFFFFFFFFu : C_OFF); return; }
 	char u8[4];
 	int n = cc_utf8(cp, u8);
 	struct mv_font_metrics m = { .size = sizeof m };
@@ -652,7 +653,7 @@ static void about(void)
 		mv_ui_draw(au);
 	}
 	mv_surface_t *s = mv_win_surface(d);
-	mv_font_t *b13 = mv_font_open(0, 13, MV_FONT_BOLD);
+	mv_font_t *b13 = mv_font_open(0, TH_PX(13), MV_FONT_BOLD);
 	if (s) {
 		if (ic) { mv_put(ic, 0, 0, cicon48, 48, 48, 96, MV_FMT_ARGB4444); mv_blend(s, 16, 16, ic, 0); }
 		mv_text(s, b13, 80, 34, T(0, "Character map"), -1, C_TXT);
@@ -768,15 +769,20 @@ static void jump(uint32_t ch)           /* a typed character: there (in all, if 
 			return;
 		}
 }
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&r12, 0, 12, 0);
+	th_font(&r13, 0, 13, 0);
+	th_font(&b20, 0, 20, MV_FONT_BOLD);
+}
 int main(void)
 {
 	l10n_cat = mv_cat_open("charmap");      /* named as its file (mvx2_local_name: the top bar, the menus) */
 	cfg_read();
 	dump_file = mv_getenv("CM_DUMP");
 	cost_file = mv_getenv("CM_COST");
-	r12 = mv_font_open(0, 12, 0);
-	r13 = mv_font_open(0, 13, 0);
-	b20 = mv_font_open(0, 20, MV_FONT_BOLD);
+	th_take();
+	fonts();
 	uint64_t t0 = mv_time_us();
 	faces_read();
 	face_take(cfg.family, cfg.style, cfg.px);
@@ -798,6 +804,7 @@ int main(void)
 	int last_i = -1;
 	while (!quit) {
 		int got = mv_event(&e, u ? mv_ui_timeout(u) : MV_FOREVER) == 1;
+		if (th_new()) { fonts(); mv_ui_draw(u); own_draw(); }
 		if (!got) {
 			if (mv_ui_event(u, 0, &a) == 1) ui_act(&a);
 			continue;

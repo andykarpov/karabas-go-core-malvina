@@ -21,6 +21,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "locale.h"
 #include "l10n.h"
 #include "os/mvx2info.h"
@@ -34,23 +35,23 @@ static mv_catalog_t *l10n_cat;
 #define CH 444
 #define TOP 47                          /* the pages under the tabs */
 #define LINE_H 24                       /* the status line */
-#define C_PAGE 0xFFF7F7F7u
-#define C_WHITE 0xFFFFFFFFu
-#define C_TXT 0xFF1E2228u
-#define C_DIM 0xFF646A74u
-#define C_OFF 0xFFA0A6B0u
-#define C_LINE 0xFF969EAAu
-#define C_SEP 0xFFD6DAE0u
-#define C_GRID 0xFFECEEF2u
-#define C_TRACK 0xFFECEEF2u
-#define C_ACC 0xFF384E88u
-#define C_ACC_A 0xFFC8D0E2u             /* the accent's area under the line (60 of 255 over white) */
-#define C_GREEN 0xFF288C46u
-#define C_GREEN_A 0xFFC9E2D0u
-#define C_VIOLET 0xFF8250AAu
-#define C_LILAC 0xFF9678BEu
-#define C_SCREEN 0xFF46669Cu
-#define C_WARN 0xFF6E5414u
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
+#define C_WHITE TH(0xFFFFFFFFu, TD_FIELD)
+#define C_TXT TH(0xFF1E2228u, TD_TXT)
+#define C_DIM TH(0xFF646A74u, TD_DIM)
+#define C_OFF TH(0xFFA0A6B0u, TD_OFF)
+#define C_LINE TH(0xFF969EAAu, TD_LINE)
+#define C_SEP TH(0xFFD6DAE0u, TD_SEP)
+#define C_GRID TH(0xFFECEEF2u, 0xFF243048u)
+#define C_TRACK TH(0xFFECEEF2u, TD_SIDE)
+#define C_ACC TH(0xFF384E88u, TD_ACC)
+#define C_ACC_A TH(0xFFC8D0E2u, 0xFF263A62u)             /* the accent's area under the line (60 of 255 over white) */
+#define C_GREEN TH(0xFF288C46u, 0xFF6CC88Au)
+#define C_GREEN_A TH(0xFFC9E2D0u, 0xFF1E4434u)
+#define C_VIOLET TH(0xFF8250AAu, 0xFFB48CE0u)
+#define C_LILAC TH(0xFF9678BEu, 0xFF8268B0u)
+#define C_SCREEN TH(0xFF46669Cu, 0xFF6E96DCu)
+#define C_WARN TH(0xFF6E5414u, 0xFFE6C878u)
 
 static mv_win_t *w;
 static mv_ui_t *u;
@@ -389,7 +390,7 @@ static void rtext(mv_surface_t *s, mv_font_t *f, int32_t rx, int32_t y, const ch
 /* a graph's plot: kept in a surface of its own; a new sample shifts it left by a step (one mv_copy) and draws the
  * newest segment only; drawn whole when its size changed or samples were missed. The labels go over it on the page. */
 struct plot { mv_surface_t *s; int32_t w, h; uint32_t at; uint32_t line, area; };
-static struct plot pl_cpu = { 0, 0, 0, 0, C_ACC, C_ACC_A }, pl_mem = { 0, 0, 0, 0, C_GREEN, C_GREEN_A };
+static struct plot pl_cpu = { 0 }, pl_mem = { 0 };
 static int32_t step_of(int32_t w) { int32_t s = (w - 1 + MON_HIST - 2) / (MON_HIST - 1); return s > 0 ? s : 1; }   /* up: the oldest past the left edge, no gap */
 static int32_t ypos(const struct plot *p, int16_t v)
 {
@@ -507,6 +508,7 @@ static void draw_load(void)
 	for (int32_t j = 0; j < M.npr; j++) if (!hp || M.p[j].cpu10 > hp->cpu10) hp = &M.p[j];
 	int32_t gh1 = h > 380 ? 110 + (h - 380) / 2 : 110, gh2 = h > 380 ? 70 + (h - 380) / 4 : 70;
 	snprintf(top, sizeof top, "100 %%");
+	pl_cpu.line = C_ACC; pl_cpu.area = C_ACC_A; pl_mem.line = C_GREEN; pl_mem.area = C_GREEN_A;
 	graph(s, x, 30, gw, gh1, &pl_cpu, M.hist_cpu, M.nhist, T(72, "Processor"), v, top, full);
 	struct mv_os_info oi = { .size = sizeof oi };
 	mv_os_info(&oi);
@@ -537,7 +539,7 @@ static void draw_load(void)
 		if (!full) mv_fill(s, &(mv_rect_t){ (int16_t)x, (int16_t)(y3 - 22), (int16_t)gw, 64 }, C_PAGE);
 		mv_text(s, b13, x, y3 - 8, T(76, "Video memory"), -1, C_TXT);
 		rtext(s, b13, x + gw, y3 - 8, v, C_VIOLET);
-		static const uint32_t col[4] = { C_SCREEN, C_VIOLET, C_LILAC, C_TRACK };
+		const uint32_t col[4] = { C_SCREEN, C_VIOLET, C_LILAC, C_TRACK };
 		bar(s, x, y3, gw, part, col, 3, mi.vram_total);
 		static const struct mv_tstr lg[4] = { TS(77, "screen, windows %s"), TS(78, "programs %s"), TS(79, "system, cache %s"), TS(80, "free %s") };
 		for (int k = 0; k < 4; k++) {
@@ -912,6 +914,13 @@ static uint32_t due(void)
 	if (next_us <= now) d = 0;
 	return t < d ? t : d;
 }
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&r11, 0, 11, 0);
+	th_font(&r12, 0, 12, 0);
+	th_font(&r13, 0, 13, 0);
+	th_font(&b13, 0, 13, MV_FONT_BOLD);
+}
 int main(void)
 {
 	l10n_cat = mv_cat_open("monitor");      /* named as its file (mvx2_local_name: the top bar, the menus) */
@@ -920,10 +929,8 @@ int main(void)
 	fake_file = mv_getenv("MON_FAKE");
 	dump_file = mv_getenv("MON_DUMP");
 	cost_file = mv_getenv("MON_COST");
-	r11 = mv_font_open(0, 11, 0);
-	r12 = mv_font_open(0, 12, 0);
-	r13 = mv_font_open(0, 13, 0);
-	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
+	th_take();
+	fonts();
 	mon_init(&M);
 	icons = mv_surface_new(256, 16 * ((NCACHE + 1 + 15) / 16), MV_FMT_ARGB4444, MV_SURF_CLEAR);
 	if (icons) mv_put(icons, 0, 0, SYS_ICON16, 16, 16, 32, MV_FMT_ARGB4444);
@@ -948,6 +955,7 @@ int main(void)
 	static const char *last_click;
 	while (!quit) {
 		int got = mv_event(&e, due()) == 1;
+		if (th_new()) { fonts(); mv_ui_draw(u); draw_page(); }
 		tick();
 		if (!got) {
 			if (mv_ui_event(u, 0, &a) == 1) ui_act(&a);

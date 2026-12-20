@@ -46,18 +46,18 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	n=$((n + 1))
 }
 mutant "the desktop not baked from base"       wm/wm.c 's/if (base) mv_copy(d, r.x0, r.y0, base, \&rr);/if (0) mv_copy(d, r.x0, r.y0, base, \&rr);/'
-mutant "the field under the top bar"           wm/wm.c 's/fy0 = TOPH; fy1 = FIELD_Y1;/fy0 = 0; fy1 = FIELD_Y1;/'
-mutant "the field over the Dock"                wm/wm.c 's/fy0 = TOPH; fy1 = FIELD_Y1;/fy0 = TOPH; fy1 = SH;/'
+mutant "the field under the top bar"           wm/wm.c 's/fy0 = TOPH; fy1 = SH; flx0 = 0;/fy0 = 0; fy1 = SH; flx0 = 0;/'
+mutant "the field over the Dock"                wm/wm.c 's/else fy1 = SH - DOCK_OFF - 4;/else fy1 = SH;/'
 mutant "centred on the screen, not the field"   wm/wm.c 's/? fy0 + (fy1 - fy0 - w->h) \/ 2 : fy0)/? (SH - w->h) \/ 2 : fy0)/'
 mutant "VBL: dragged below the field"           kernel/drv.c 's/if (y > hi) y = hi;/(void)0;/'
 mutant "the bar's name kept after a focus"      wm/wm.c 's/^\tbar_dirty = 1;                  \/\* the top bar/\t(void)0; \/* the top bar/'
 mutant "a click on the bar is the desktop's"    wm/wm.c 's/if (u < 0 \&\& desk_on \&\& (cy < TOPH ||/if (u < 0 \&\& desk_on \&\& (0 ||/'
 mutant "minimise does nothing"                  wm/wm.c 's/else if (z == Z_MIN) minimise(i);/else (void)0;/'
 mutant "restored without a layer"               wm/wm.c 's/^\tif (!bakeable(w) \&\& need_layer_count() >= LAYERS) return MV_EBUSY;/\t(void)0;/'
-mutant "no dot under a program"                 wm/wm.c 's/mv_fill(base, \&(mv_rect_t){ (int16_t)(x + dock_p \/ 2 - 2), (int16_t)(y + 27), 4, 2 }, DESK_DOCK_DOT);/(void)0;/'
+mutant "no dot under a program"                 wm/wm.c 's/if (d.dot) mv_fill(base, \&r, /if (0) mv_fill(base, \&r, /'
 mutant "the minimised not kept to bring back"    wm/wm.c 's/minis\[nmini++\] = (uint8_t)i;/(void)0;/'
-mutant "the minimised drawn in the Dock again"  wm/wm.c 's/int32_t n = napps + 1, room/int32_t n = napps + nmini + 1, room/'
-mutant "the Dock's ground not restored"         wm/wm.c 's/^\tmv_copy(base, 0, DOCK_Y, strip,/\tif (0) mv_copy(base, 0, DOCK_Y, strip,/'
+mutant "the minimised drawn in the Dock again"  wm/wm.c 's/n = napps + 1, room/n = napps + nmini + 1, room/'
+mutant "the Dock's ground not restored"         wm/wm.c 's/mv_copy(base, sr.x, sr.y, strip,/if (0) mv_copy(base, sr.x, sr.y, strip,/'
 mutant "the desktop's memory kept"              wm/wm.c 's/free_later(base); free_later(strip); free_later(icons);/(void)0;/'
 mutant "the clock not the time"                 wm/wm.c 's/int32_t m = (int32_t)((t \/ 60) % (24 \* 60));/int32_t m = 0;/'
 echo "o4desk: $n mutations of the desktop caught"

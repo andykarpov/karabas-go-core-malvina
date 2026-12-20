@@ -32,6 +32,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "snd.h"
 #include "locale.h"
 #include "l10n.h"
@@ -51,11 +52,11 @@ static mv_catalog_t *l10n_cat;
 #define CH_BIG 242
 #define LIST_H 132                      /* n23-play.png D: a list's lines (5 of 24 and the header) under the buttons */
 #define C_BADGE 0xFF3C966Eu             /* n23-play.png: the "ZiFi32" tag after the format */
-#define C_WARN_BG 0xFFFCF4E6u           /* n23-play.png F: the message's box */
-#define C_WARN_LINE 0xFFE6BE78u
-#define C_PAGE 0xFFF7F7F7u
-#define C_TEXT 0xFF1E2228u
-#define C_DIM 0xFF606874u
+#define C_WARN_BG TH(0xFFFCF4E6u, 0xFF3A3222u)           /* n23-play.png F: the message's box */
+#define C_WARN_LINE TH(0xFFE6BE78u, 0xFF8A6E3Cu)
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
+#define C_TEXT TH(0xFF1E2228u, TD_TXT)
+#define C_DIM TH(0xFF606874u, TD_DIM)
 #define C_METER 0xFF282C34u
 #define C_GREEN 0xFF5AC86Eu
 #define C_YELLOW 0xFFF0C846u
@@ -803,7 +804,7 @@ static void rect(int32_t x, int32_t y, int32_t ww, int32_t hh, mv_color_t c)
 static void put_icon(const uint16_t *px, int32_t x, int32_t y, int32_t n)
 {
 	mv_surface_t *sf = dst(), *ic = mv_surface_new((uint32_t)n, (uint32_t)n, MV_FMT_ARGB4444, MV_SURF_CLEAR);
-	if (sf && ic) { mv_put(ic, 0, 0, px, (uint32_t)n, (uint32_t)n, (uint32_t)n * 2, MV_FMT_ARGB4444); mv_blend(sf, x, y, ic, 0); }
+	if (sf && ic) { if (n == 16) th_put(ic, 0, 0, px, 16); else mv_put(ic, 0, 0, px, (uint32_t)n, (uint32_t)n, (uint32_t)n * 2, MV_FMT_ARGB4444); mv_blend(sf, x, y, ic, 0); }
 	if (ic) mv_surface_free(ic);
 }
 static void text(mv_font_t *f, int32_t x, int32_t y, const char *t, mv_color_t c)
@@ -1617,6 +1618,13 @@ static struct mv_menu_item menu[] = {   /* the texts at the start (the catalog's
 #define NMENU (sizeof menu / sizeof menu[0])
 static void toggle(void) { set_state(st == ST_PLAY ? ST_PAUSE : ST_PLAY); buttons(); draw_times(); mv_win_update(w, 0); }
 
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&b13, 0, 13, MV_FONT_BOLD);
+	th_font(&r13, 0, 13, 0);
+	th_font(&r12, 0, 12, 0);
+	th_font(&r11, 0, 11, 0);
+}
 int main(int argc, char **argv)
 {
 	l10n_cat = mv_cat_open("play");
@@ -1637,10 +1645,8 @@ int main(int argc, char **argv)
 	int k0 = argc > 1 ? kind_of(argv[1]) : K_NONE;   /* opened at the file's height: not resized right after */
 	wh = body_h = k0 == K_NONE || k0 == K_WAV ? CH_WAV : CH_BIG;
 	struct mv_win_new n = { sizeof n, T(0, "Player"), MV_WIN_CENTER, MV_WIN_CENTER, CW, wh, MV_WIN_DECOR, MV_FMT_RGB565, 255, 0, 0 };
-	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
-	r13 = mv_font_open(0, 13, 0);
-	r12 = mv_font_open(0, 12, 0);
-	r11 = mv_font_open(0, 11, 0);
+	th_take();
+	fonts();
 	if (!(w = mv_win_open(&n))) return 1;
 	ui_build();
 	if (!u) return 1;
@@ -1664,6 +1670,7 @@ int main(int argc, char **argv)
 		uint32_t ut = mv_ui_timeout(u);
 		if (ut < to) to = ut;
 		int got = mv_event(&e, to) == 1;
+		if (th_new()) { fonts(); if (lit[0]) { for (int k = 0; k < 2; k++) if (lit[k]) { mv_surface_free(lit[k]); lit[k] = 0; } } mv_ui_draw(u); redraw(); }
 		uint64_t now = mv_time_us();
 		if (st == ST_PLAY && now - last_meter >= METER_US) { last_meter = now; meter_tick(); }   /* О15.8 */
 		if (st == ST_PLAY && now - last_tick >= 100000) { last_tick = now; tick(); }

@@ -17,6 +17,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "snd.h"
 #include "locale.h"
 #include "l10n.h"
@@ -27,13 +28,13 @@
 static mv_catalog_t *l10n_cat;
 
 #define DECK "/disk/System/Games/cards.deck"
-#define C_PAGE 0xFFF7F7F7u
-#define C_WHITE 0xFFFFFFFFu
-#define C_LINE 0xFF969EAAu
-#define C_TXT 0xFF1E2228u
-#define C_DIM 0xFF646A74u
-#define C_STAT 0xFF5A606Au
-#define C_SEP 0xFFD6DAE0u
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
+#define C_WHITE TH(0xFFFFFFFFu, TD_FIELD)
+#define C_LINE TH(0xFF969EAAu, TD_LINE)
+#define C_TXT TH(0xFF1E2228u, TD_TXT)
+#define C_DIM TH(0xFF646A74u, TD_DIM)
+#define C_STAT TH(0xFF5A606Au, TD_DIM)
+#define C_SEP TH(0xFFD6DAE0u, TD_SEP)
 #define C_FELT 0xFF246850u
 #define C_LIT 0xFFFAD25Au
 #define C_SHADOW 0x50000000u
@@ -167,12 +168,12 @@ static void card_at(mv_surface_t *s, int x, int y, int code)
 		mv_copy_key(s, x, y, deck, &(mv_rect_t){ (int16_t)(col * CW), (int16_t)(row * CH), CW, CH }, key);
 		return;
 	}
-	mv_fill(s, &(mv_rect_t){ (int16_t)x, (int16_t)y, CW, CH }, code == K_BACK ? 0xFF36548Cu : code >= K_SLOT ? 0xFF1C5440u : C_WHITE);
+	mv_fill(s, &(mv_rect_t){ (int16_t)x, (int16_t)y, CW, CH }, code == K_BACK ? 0xFF36548Cu : code >= K_SLOT ? 0xFF1C5440u : 0xFFFFFFFFu);
 	mv_frame(s, &(mv_rect_t){ (int16_t)x, (int16_t)y, CW, CH }, 0xFF181C24u);
 	if (code < 52) {                        /* no deck: the rank and the suit as text */
 		char t[3] = { 0, 0, 0 };
 		card_code(t, code);
-		mv_text(s, b13, x + 6, y + 18, t, 2, CC_RED(code) ? 0xFFC42428u : C_TXT);
+		mv_text(s, b13, x + 6, y + 18, t, 2, CC_RED(code) ? 0xFFC42428u : 0xFF1E2228u);
 	}
 }
 
@@ -571,6 +572,13 @@ static void button_up(const struct mv_event *e)
 	after(s0);
 }
 
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&r12, 0, 12, 0);
+	th_font(&r13, 0, 13, 0);
+	th_font(&b13, 0, 13, MV_FONT_BOLD);
+	th_font(&b18, 0, 18, MV_FONT_BOLD);
+}
 int main(int argc, char **argv)
 {
 	(void)argc; (void)argv;
@@ -592,10 +600,8 @@ int main(int argc, char **argv)
 	dump_file = mv_getenv("CARDS_DUMP");
 	cc_best_clear(&best);
 	cfg_read();
-	r12 = mv_font_open(0, 12, 0);
-	r13 = mv_font_open(0, 13, 0);
-	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
-	b18 = mv_font_open(0, 18, MV_FONT_BOLD);
+	th_take();
+	fonts();
 	struct mv_win_new n = { sizeof n, T(0, "Solitaire"), MV_WIN_CENTER, MV_WIN_CENTER, WIN_W, WIN_H, MV_WIN_DECOR, MV_FMT_RGB565, 255, 0, 0 };
 	if (!(w = mv_win_open(&n))) return 1;
 	mv_surface_t *s = mv_win_surface(w);
@@ -633,6 +639,7 @@ int main(int argc, char **argv)
 		}
 		if (auto_on) to = to > 60000 ? 60000 : to;              /* the finish by itself: a card every 60 ms */
 		int got = mv_event(&e, to) == 1;
+		if (th_new()) { fonts(); if (u) mv_ui_draw(u); redraw(); }
 		if (G.state == CC_PLAY && t_end < 0 && secs_now() != t_shown) { status_draw(1); dump(); }
 		if (auto_on && mv_time_us() >= auto_next) {
 			auto_next = mv_time_us() + 60000;

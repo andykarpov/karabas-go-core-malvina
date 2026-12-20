@@ -10,6 +10,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "os/mvx2info.h"
 #include "locale.h"
 #include "l10n.h"
@@ -22,7 +23,7 @@
 #define CW 454                          /* the content (the sketch's window 456 x 330) */
 #define CH 304
 #define LINE_Y (CH - 44)
-#define LINE_C 0xFFD6DAE0u
+#define LINE_C TH(0xFFD6DAE0u, TD_SEP)
 #define K_ESC 0x29
 
 static char path[PMAX][48], name[PMAX][32];
@@ -136,6 +137,7 @@ static void size(int big48)
 
 int main(void)
 {
+	th_take();
 	l10n_cat = mv_cat_open("apps");
 	menu[0].text = T(10, "File");
 	menu[1].text = T(11, "Run");
@@ -165,6 +167,7 @@ int main(void)
 	struct mv_ui_act a = { .size = sizeof a };
 	for (;;) {
 		int got = mv_event(&e, mv_ui_timeout(u)) == 1;
+		if (th_new()) { line(); }
 		int r = got ? mv_ui_event(u, &e, &a) : mv_ui_event(u, 0, &a);
 		if (got && e.type == MV_EV_CLOSE && e.win == w) break;
 		if (got && e.type == MV_EV_KEY_DOWN && e.key == K_ESC && !e.mods) break;

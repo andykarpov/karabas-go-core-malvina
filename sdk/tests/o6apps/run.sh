@@ -38,9 +38,10 @@ mutant() {   # $1 = what, $2 = source under sdk/ (apps/apps/apps.c: Apps.mvx reb
 	sed "$3" "$src" > "$T/$base"
 	cmp -s "$src" "$T/$base" && { echo "o6apps: mutation '$1' changed nothing"; exit 1; }
 	case $2 in
-	apps/apps/apps.c)
+	apps/apps/apps.c|apps/common/icon32.h)  # the header beside a copy of apps.c: that one is included
+		[ "$base" = apps.c ] || sed "s,\.\./common/icon32,icon32," "$SDK/apps/apps/apps.c" > "$T/apps.c"
 		cp "$IMG" "$T/m.img"
-		$REBUILD APPS_SRC="$T/$base" APPS_OUT="$T/apps_m" > "$T/rebuild.txt" 2>&1 || { cat "$T/rebuild.txt"; echo "o6apps: mutation '$1' does not build"; exit 1; }
+		$REBUILD APPS_SRC="$T/apps.c" APPS_OUT="$T/apps_m" > "$T/rebuild.txt" 2>&1 || { cat "$T/rebuild.txt"; echo "o6apps: mutation '$1' does not build"; exit 1; }
 		MTOOLS_SKIP_CHECK=1 mcopy -o -i "$T/m.img" "$T/apps_m.mvx" ::System/Apps.mvx
 		if passes "$O4/o6apps.mvx" "$T/m.img"; then echo "o6apps: mutation '$1' NOT caught"; exit 1; fi ;;
 	*)
@@ -57,7 +58,7 @@ mutant() {   # $1 = what, $2 = source under sdk/ (apps/apps/apps.c: Apps.mvx reb
 	esac
 	n=$((n + 1))
 }
-mutant "the selection without its frame"     os/ui/ui.c 's/if (foc) frame(u, xx + 2, yy, g.cw - 4, g.sel, UI_ACC_L, 0);/(void)0;/'
+mutant "the selection without its frame"     os/ui/ui.c 's/if (foc) frame(u, xx + 2, yy, g.cw - 4, g.sel, C(UI_ACC_L), 0);/(void)0;/'
 mutant "a long name not cut"                 os/ui/ui.c 's/\tif (tw > maxw) {/\tif (0) {/'
 mutant "the columns not in the middle"       os/ui/ui.c 's|g->ox = e->x + (p ? 0 : 1) + (room - g->cols \* g->cw) / 2;|g->ox = e->x + (p ? 0 : 1);|'
 mutant "not scrolled to the selection"       os/ui/ui.c 's/if (r >= e->top + g.vis) e->top = r - g.vis + 1;/(void)0;/'
@@ -72,8 +73,8 @@ mutant "no common icon"                      apps/apps/apps.c 's/\treturn desk_w
 mutant "not a program listed"                apps/apps/apps.c 's/if (mvx2_info(path\[np\], name\[np\], sizeof name\[0\], 0, 0) < 0) continue;/mvx2_info(path[np], name[np], sizeof name[0], 0, 0);/'
 mutant "the window kept after the start"     apps/apps/apps.c 's/if (r == 1 \&\& a.what == MV_UI_ENTER \&\& a.id == grid \&\& run(a.value)) break;/if (r == 1 \&\& a.what == MV_UI_ENTER \&\& a.id == grid) run(a.value);/'
 mutant "Esc does nothing"                    apps/apps/apps.c 's/if (got \&\& e.type == MV_EV_KEY_DOWN \&\& e.key == K_ESC \&\& !e.mods) break;/(void)0;/'
-mutant "the icons 32 not averaged by alpha"  apps/apps/apps.c 's/sr += (uint16_t)(m\[q\[i\] >> 8 \& 15\] << sh\[i\]);/sr += (uint16_t)(15 << sh[i]);/'
-mutant "one alpha: not its own way"         apps/apps/apps.c 's/d\[y \* 32 + x\] = (uint16_t)(a0 | d9\[sr\] << 8 | d9\[sg\] << 4 | d9\[sb\]);/d[y * 32 + x] = (uint16_t)(a0 | d9[sr] << 8 | d9[sg] << 4 | d9[sg]);/'
+mutant "the icons 32 not averaged by alpha"  apps/common/icon32.h 's/sr += (uint16_t)(m\[q\[i\] >> 8 \& 15\] << sh\[i\]);/sr += (uint16_t)(15 << sh[i]);/'
+mutant "one alpha: not its own way"         apps/common/icon32.h 's/d\[y \* 32 + x\] = (uint16_t)(a0 | d9\[sr\] << 8 | d9\[sg\] << 4 | d9\[sb\]);/d[y * 32 + x] = (uint16_t)(a0 | d9[sr] << 8 | d9[sg] << 4 | d9[sg]);/'
 mutant "the directories not read (Б1.9)"     apps/apps/apps.c 's/if (top \&\& de.name\[0\] != /if (0 \&\& de.name[0] != /'
 mutant "the directories in Games read"     apps/apps/apps.c 's/if (top \&\& de.name\[0\] != /if (1 \&\& de.name[0] != /'
 echo "o6apps: $n mutations of the grid and Apps.mvx caught"

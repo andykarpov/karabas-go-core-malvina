@@ -114,7 +114,8 @@ def window(ref, D, icons, bold, p, shade=True):
 
 
 def glide(lines, i, p):
-    """"DECOGLIDE n [lo hi]": in the next n + 3 latches every window layer's y in lo .. hi (0 .. 4095)"""
+    """"DECOGLIDE n [lo hi]": in the next n + 3 latches every window layer's y in lo .. hi (0 .. 4095); О27: but the Dock's
+    own layer (y 564: a dragged window went over its place)"""
     want = int(p[1]) + 3
     lo, hi = (int(p[2]), int(p[3])) if len(p) > 3 else (0, 4095)
     got = [l.split() for l in lines[i + 1:] if l.startswith('GLIDE ')][:want]
@@ -125,7 +126,7 @@ def glide(lines, i, p):
     for f in got:
         for L in range(7):
             k = f.index('W%d' % L)
-            if f[k + 1] == '1' and not lo <= int(f[k + 3]) <= hi:
+            if f[k + 1] == '1' and f[k + 3] != '564' and not lo <= int(f[k + 3]) <= hi:
                 print('decocheck: latch %s: layer %d at y %s, not in %d .. %d (dragged by the title out of the field)' % (f[1], L, f[k + 3], lo, hi))
                 bad += 1
     return bad

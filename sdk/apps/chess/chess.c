@@ -16,6 +16,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "snd.h"
 #include "locale.h"
 #include "l10n.h"
@@ -26,19 +27,19 @@
 
 mv_catalog_t *l10n_cat;                 /* gameui.c's texts too */
 
-#define C_PAGE 0xFFF7F7F7u
-#define C_WHITE 0xFFFFFFFFu
-#define C_LINE 0xFFC4CAD4u
-#define C_TXT 0xFF1E2228u
-#define C_DIM 0xFF646A74u
-#define C_STAT 0xFF5A606Au
-#define C_SEP 0xFFD6DAE0u
-#define C_ACC 0xFF3C5A8Cu
-#define C_ACC_L 0xFF9CB4DCu
-#define C_GREEN 0xFF289646u
-#define C_HIT 0xFFCE2E28u
-#define C_BADGE 0xFFDCE8FAu
-#define C_BADGE2 0xFFEEF0F4u
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
+#define C_WHITE TH(0xFFFFFFFFu, TD_FIELD)
+#define C_LINE TH(0xFFC4CAD4u, TD_LINE)
+#define C_TXT TH(0xFF1E2228u, TD_TXT)
+#define C_DIM TH(0xFF646A74u, TD_DIM)
+#define C_STAT TH(0xFF5A606Au, TD_DIM)
+#define C_SEP TH(0xFFD6DAE0u, TD_SEP)
+#define C_ACC TH(0xFF3C5A8Cu, 0xFF8CB0F0u)
+#define C_ACC_L TH(0xFF9CB4DCu, 0xFF50689Au)
+#define C_GREEN TH(0xFF289646u, 0xFF6CC88Au)
+#define C_HIT TH(0xFFCE2E28u, 0xFFF08078u)
+#define C_BADGE TH(0xFFDCE8FAu, 0xFF2E446Au)
+#define C_BADGE2 TH(0xFFEEF0F4u, 0xFF2A3346u)
 #define C_EDGE 0xFF463628u
 #define C_LIGHT 0xFFEEE2CCu             /* the squares */
 #define C_DARK 0xFFAC8662u
@@ -290,7 +291,7 @@ static void piece_at(mv_surface_t *s, int x, int y, int p, int tiny)
 	int z = tiny ? SM : SQ, k = (CH_K - (p & 7)) + (p & CH_BLACK ? 6 : 0);
 	if (f) { mv_blend(s, x, y, f, &(mv_rect_t){ (int16_t)(k * z), 0, (int16_t)z, (int16_t)z }); return; }
 	char t[2] = { "?PNBRQK"[p & 7], 0 };
-	mv_text(s, tiny ? r13 : b24, x + z / 2 - 8, y + z / 2 + 8, t, -1, (mv_color_t)(p & CH_BLACK ? 0xFF000000u : C_ACC));
+	mv_text(s, tiny ? r13 : b24, x + z / 2 - 8, y + z / 2 + 8, t, -1, (mv_color_t)(p & CH_BLACK ? 0xFF000000u : 0xFF3C5A8Cu));
 }
 
 /* ---------------------------------------------------------------- drawing */
@@ -327,7 +328,7 @@ static void promo_xy(int *x, int *y)    /* the four pieces asked: over the board
 }
 static void who_bar(mv_surface_t *s)
 {
-	mv_gradient(s, &(mv_rect_t){ 0, 0, CW, BAR }, 0xFFF8F9FBu, 0xFFE8ECF2u);
+	mv_gradient(s, &(mv_rect_t){ 0, 0, CW, BAR }, TH(0xFFF8F9FBu, 0xFF2A3346u), TH(0xFFE8ECF2u, 0xFF222B3Du));
 	rect(s, 0, BAR - 1, CW, 1, C_LINE);
 	int on = phase == PH_PLAY && !net_err && !broken && !mismatch && (!net || NS.state == MG_PLAY);
 	int tm = two_here() ? G.side == 0 : G.side == me, lit_a = on && tm, lit_b = on && !tm;
@@ -496,7 +497,7 @@ static const char *how_text(void)
 static void end_panel(mv_surface_t *s)
 {
 	int y = LY + 152, cx = PX + PW / 2;
-	rect(s, PX + 1, y, PW - 2, 131, 0xFFF6F8FCu);
+	rect(s, PX + 1, y, PW - 2, 131, TH(0xFFF6F8FCu, 0xFF1C2536u));
 	rect(s, PX + 1, y, PW - 2, 1, C_LINE);
 	const char *hd = how == E_FALSE ? T(8, "Not an honest game") : winner < 0 ? T(44, "A draw") : two_here() ? (winner ? T(46, "Black won") : T(45, "White won")) : winner == me ? T(42, "You won!") : T(43, "You lost");
 	ctext(s, b18, cx, y + 40, hd, C_TXT);
@@ -552,7 +553,7 @@ static void redraw(void)
 	if (ask_me) {
 		int y = LY + 202;
 		char t[100];
-		rect(s, PX, y, PW, 78, 0xFFF0F8F0u);
+		rect(s, PX, y, PW, 78, TH(0xFFF0F8F0u, 0xFF1E3A2Au));
 		frame(s, PX, y, PW, 78, C_GREEN);
 		if (two_here()) snprintf(t, sizeof t, "%s", offer ? T(51, "Black offers a draw") : T(50, "White offers a draw"));
 		else snprintf(t, sizeof t, T(52, "%s offers a draw"), name_opp());
@@ -1137,6 +1138,14 @@ static void release(const struct mv_event *e)
 	if (promo_from < 0) sel = -1;
 }
 
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&r12, 0, 12, 0);
+	th_font(&r13, 0, 13, 0);
+	th_font(&b13, 0, 13, MV_FONT_BOLD);
+	th_font(&b18, 0, 18, MV_FONT_BOLD);
+	th_font(&b24, 0, 24, MV_FONT_BOLD);
+}
 int main(int argc, char **argv)
 {
 	l10n_cat = mv_cat_open("chess");
@@ -1153,11 +1162,8 @@ int main(int argc, char **argv)
 	ch_init();
 	for (tbits = 13; tbits >= 10 && !(tt = calloc((size_t)1 << tbits, sizeof *tt)); tbits--) ;
 	if (!tt) tbits = 0;
-	r12 = mv_font_open(0, 12, 0);
-	r13 = mv_font_open(0, 13, 0);
-	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
-	b18 = mv_font_open(0, 18, MV_FONT_BOLD);
-	b24 = mv_font_open(0, 24, MV_FONT_BOLD);
+	th_take();
+	fonts();
 	struct mv_win_new n = { sizeof n, T(0, "Chess"), MV_WIN_CENTER, MV_WIN_CENTER, CW, CH, MV_WIN_DECOR, MV_FMT_RGB565, 255, 0, 0 };
 	if (!(w = mv_win_open(&n))) return 1;
 	menu_set();
@@ -1180,6 +1186,7 @@ int main(int argc, char **argv)
 		if ((net || dump_owed) && to > 100000) to = 100000;
 		if (thinking() && to > 50000) to = 50000;
 		int got = mv_event(&e, to) == 1, dirty = ai_tick();
+		if (th_new()) { fonts(); gu_r12 = r12; gu_r13 = r13; gu_b24 = b24; dirty = 1; }
 		if (net) {
 			net_tick();
 			uint32_t sg = sig();

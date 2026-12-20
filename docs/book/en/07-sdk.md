@@ -153,6 +153,26 @@ catalog is text: over each line its English original, under it the number and th
 finds forgotten, extra and stale lines. If `ru.cat` lies beside the `Makefile`, `make disk` puts it into the image
 as `/System/Locale/ru/<PROG>.cat`.
 
+## The dark theme and the small font
+
+The system draws the elements of `ui` in the chosen theme by itself. What the program draws by its own hand goes through
+`sdk/os/include/theme.h`:
+
+```c
+#include "theme.h"
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)         /* the light colour, the dark one */
+
+th_take();                                      /* at the start, before any drawing */
+th_font(&r13, 0, 13, 0);                        /* 11 pixels with the small font */
+while (run) {
+	int got = mv_event(&e, MV_FOREVER) == 1;
+	if (th_new()) { fonts(); draw_all(); }  /* another theme: open the fonts, draw again */
+```
+
+The dark theme's colours are there too: `TD_PAGE`, `TD_FIELD`, `TD_TXT`, `TD_LINE` and others. Write them with `TH()` where
+you draw, not in a static table: there the colour is chosen only once. Such a program needs a system version that has
+`mv_look`.
+
 ## The emulator
 
 `make -C src/emu` builds `src/emu/build/malvina-emu`: it runs without a window, writes frames to PNG and sound to
