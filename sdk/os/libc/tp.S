@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* О2: TLS of the libc module. picolibc (local-exec TLS) asks __m68k_read_tp for the thread pointer;
  * here it is the running task's (struct k_task .tls, os/include/os/kabi.h), so the kernel switches
  * nothing. 0 = the task has no block yet: __mv_tls_new makes one (first libc call of a task). Only a0

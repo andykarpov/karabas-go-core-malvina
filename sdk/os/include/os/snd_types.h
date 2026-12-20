@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS: types of the snd library (sound streams through the mixer, MIDI out). О0 specification.
  * The mixer task (priority MV_PRI_AUDIO) mixes all open streams into SND: 48 kHz stereo 16 bit. */
 #ifndef OS_SND_TYPES_H

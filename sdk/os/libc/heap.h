@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS libc: the heap's state in the block of a process (proc.c keeps HEAP_BINS pointers, malloc.c uses them) */
 #ifndef MV_LIBC_HEAP_H
 #define MV_LIBC_HEAP_H

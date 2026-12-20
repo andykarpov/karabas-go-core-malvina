@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* 64-bit division and count of leading zeros for the plain 68000 (Ф6.3). compiler-rt's are generic C: a
  * printf("%d") of picolibc (its integers go through unsigned long long) cost ~7000 instructions, most of
  * them in __udivdi3 / __umoddi3 / __clzsi2. Here:

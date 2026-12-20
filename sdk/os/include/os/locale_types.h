@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS: types of the locale library (language, message catalogs, keymaps, formats). О0.
  * UI languages: en (built in), ru; others by adding catalogs. Catalogs: /disk/System/Locale/<lang>/<name>.cat;
  * keymaps: /disk/System/Keymaps/<name>.kmap (EN, RU first), switched by Ctrl+Shift (a setting). */

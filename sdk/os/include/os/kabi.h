@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS: the few kernel offsets code outside the kernel reads directly (static asserts in
  * os/kernel/kernel.h keep them true): the libc module's TLS pointer (__m68k_read_tp), gdb.c's threads. */
 #ifndef OS_KABI_H

@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* libmvfs — files on the disk image (FAT16 / FAT32), Ф6.5. The C library's stdio and POSIX calls work on
  * it (fopen, fread, fprintf, fseek, remove, rename, stat, mkdir, chdir, getcwd); names are UTF-8, long
  * names and Cyrillic included. Directory listings and other FAT things: FatFs itself (ff.h: f_opendir,

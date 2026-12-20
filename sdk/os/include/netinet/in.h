@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS (Н1.2): IPv4 addresses (sys/socket.h). */
 #ifndef _NETINET_IN_H
 #define _NETINET_IN_H

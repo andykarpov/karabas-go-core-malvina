@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS: the MVX2 file - a relocatable program or library (О0 specification, docs/OS-PLAN.md 3.3).
  * Big-endian. Made from an ELF linked at address 0 with --emit-relocs: on the PC by mkmvx.py, on the
  * machine by the same converter after vlink.

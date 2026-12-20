@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* О23: where the user's documents are. With the second card they live on it (/sd2/malvina/Documents, made by the system at
  * its start), so a new system image does not take them away; without it in /disk/Documents. Asked each time: the card may
  * come and go. /disk/Documents keeps the examples of the image. */

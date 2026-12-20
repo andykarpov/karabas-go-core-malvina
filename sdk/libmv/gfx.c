@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* libmv: drawing with the blitter, text (Ф6.4). Rectangles are clipped to the surfaces; a call waits
  * only for the previous blitter operation, then starts its own and returns. */
 #include "mv.h"

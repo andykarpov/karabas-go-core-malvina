@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS: types of the dos library (files, volumes, processes, pipes, terminals). О0 specification.
  * Paths are Unix-like: /disk (the image on SD1, the system in /disk/System), /sd2 (the second card),
  * /ram (a RAM disk in video memory); names UTF-8, up to 255 bytes; '/' separates, case is kept but not

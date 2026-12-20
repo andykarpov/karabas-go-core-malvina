@@ -1,0 +1,87 @@
+MALVINA PROGRAM EXCEPTION
+Version 1, 20 December 2026
+
+Copyright (C) 2026 Andy Karpov
+
+In short: a program or a game written for Malvina may be released under any
+licence, free or proprietary, with or without its source code, for money or
+for nothing. The exact terms follow.
+
+
+Malvina's own code is licensed under the GNU General Public License,
+version 3 ("GPLv3", the file LICENSE in the root of this repository). This
+document is an additional permission under section 7 of GPLv3. It applies to
+the files listed here and to nothing else.
+
+0. Definitions.
+
+"SDK Parts" are these files of the directory sdk/, as far as they are
+Malvina's own code, and what the SDK's tools and Makefiles make from them
+(headers, object files, libraries, linker scripts, import tables):
+
+    crt/  include/  libmv/  rt/  fs/  ld/  mk/
+    os/crt/  os/include/  os/libc/  os/lib/
+
+"Samples" are the program templates and examples: template/, template-app/
+and examples/ of the directory sdk/; the BASIC, Lua and shell scripts which
+Malvina's disk image has in /Documents; and the code fragments printed in
+docs/SDK.md, docs/OS-API.md and the book (docs/book).
+
+A "Program" is any work for Malvina that uses an interface of the SDK Parts
+or of Malvina, or contains SDK Parts or Samples, but is not otherwise based
+on Malvina's code.
+
+1. Programs built with the SDK.
+
+As an additional permission, the copyright holder allows you to combine SDK
+Parts, modified or not, with a Program by compiling, including or linking
+them, and to convey the result, in source or in binary form, under terms of
+your choice. GPLv3 then does not require you to provide the source code of
+the Program or of the SDK Parts in it.
+
+2. Programs that use the system.
+
+Calling the functions of Malvina OS and its libraries through their published
+interfaces (the numbered slots of the libraries, system calls, messages,
+files) is normal use of the system. So is running a script in its BASIC, Lua
+or shell. The copyright holder does not regard a Program as a work based on
+Malvina for that reason alone and, should it be one, allows you to convey the
+Program under terms of your choice.
+
+The same holds when a Program is conveyed together with Malvina: in one disk
+image, on one card, or in a catalogue of programs.
+
+3. Output of the tools.
+
+The files which the SDK's tools make from your own input (programs, pictures,
+fonts, catalogues of texts) are yours. Malvina's licence does not apply to
+them, except that SDK Parts inside them are covered by section 1.
+
+4. Samples.
+
+You may use, copy, change and convey the Samples, whole or in part, under
+terms of your choice, with no obligation to keep a notice.
+
+5. What stays under GPLv3.
+
+This exception does not cover the rest of Malvina: the kernel, the windows,
+the UI and the other OS libraries, the programs of the system, the tools, the
+emulator and the hardware description (RTL). A work that takes code from them
+is under GPLv3. The SDK Parts conveyed as such (an SDK, a library for other
+developers, a version of Malvina), not as a part of a Program, stay under
+GPLv3 with this exception.
+
+6. Third-party code.
+
+This exception gives no permission for code of other authors; it keeps its
+own licence (THIRD_PARTY.md). What the SDK links into a Program is under
+permissive licences and puts no condition on the Program's own licence, but
+some of it asks to keep a copyright notice: picolibc, FatFs, the DejaVu
+glyphs of libmv. The Program is responsible for any other code, pictures and
+sounds it contains.
+
+7. Modified versions.
+
+If you convey a modified version of the SDK Parts, you may extend this
+exception to your version, but you are not obliged to. If you do not wish to,
+remove this exception from your version.

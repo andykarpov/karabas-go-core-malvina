@@ -1,3 +1,4 @@
+# Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt
 # Malvina SDK: the build of one program (.mvx), for a project outside the SDK tree (sdk/template/Makefile).
 # The project's Makefile sets SDK (the sdk/ directory), PROG (the name) and optionally SRCS (default:
 # every .c / .S here), CFLAGS_EXTRA, then includes this file. Targets:

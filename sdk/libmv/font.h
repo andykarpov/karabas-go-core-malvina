@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* the generated fonts of the boot ROM (src/sw/fonts/font_*.c) built into libmv under the SDK names */
 #include "mv.h"
 typedef mv_glyph_t glyph_t;

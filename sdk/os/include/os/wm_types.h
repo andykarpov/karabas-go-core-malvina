@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS: types of the wm library (windows, events, screen, sprites, clipboard). О0 specification.
  * The window server owns the hardware windows, sprites and the palette; programs ask it by calls that
  * become messages. Each window has its own surface, so moving or covering windows never asks the

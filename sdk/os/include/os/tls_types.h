@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS: types of the tls library (Н1.3, user 2026-12-12). A TLS 1.2 client (BearSSL) over a connected TCP socket
  * of lib net: the library runs in the calling task, so a connection is a handle of the process (not a descriptor:
  * not inherited by mv_exec, no mv_dup). Waiting: mv_poll on the socket, plus mv_tls_pending for what is already

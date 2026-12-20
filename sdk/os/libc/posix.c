@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS libc (О2, О3.5): the POSIX calls on the descriptors, names and environment of dos: those
  * picolibc's stdio makes (bufio: read / write / lseek / close; fopen: open; remove: unlink) and those a
  * program calls itself (stat, mkdir, opendir ...). errno = -MV_E* (the codes are POSIX numbers). The

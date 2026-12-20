@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* __muldi3 for the plain 68000 (Ф6.3): the low 64 bits of a 64 x 64 product from 16 x 16 mulu.w products
  * (4 when both operands fit 32 bits, as in picolibc's 64 x 64 -> 128 of the float printing; 10 at most).
  * compiler-rt's calls __mulsi3 several times (3 mulu.w and a call each). Checked by tests/rttest. */

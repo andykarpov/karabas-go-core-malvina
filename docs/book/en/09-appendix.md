@@ -28,10 +28,27 @@ The rest was written for Malvina or taken from other Karabas Go cores (the share
 | the boards, pieces and dice of Nardy | `sdk/apps/nardy/pieces` | PlayStrategy (lila, backgammon); scaled in the program | AGPL 3 |
 | root certificates | `sdk/os/tls/certs` | Mozilla's set (through curl) and Let's Encrypt intermediates | MPL 2.0 |
 
-None of these licences extends to the programs built with the SDK. When programs and images are given away, the
+The licences of the code the SDK adds to a program do not extend to the program itself. When programs and images are given away, the
 copyright notices of BSD, MIT and the fonts must be kept. The core `malvina.kg` contains TG68K (LGPL) and the HDMI
 transmitter (GPL 3), so the sources of its RTL must be offered with it: they are open, https://github.com/andykarpov/karabas-go-core-malvina. Malvina's own
-code, the RTL, the OS, the SDK, the programs, the tools and this book, is under the GNU GPL 3.0 (`LICENSE`). The details: `sdk/THIRD_PARTY.md` and the `ORIGIN.md` and `README` files in the folders.
+code, the RTL, the OS, the SDK, the programs, the tools and this book, is under the GNU GPL 3.0 (`LICENSE`).
+
+### The licence of your own program
+
+Any. A program or a game for Malvina may be open or closed, free or paid, with its sources or without them. The GPL 3.0
+has an exception for this, `sdk/LICENSE-EXCEPTION.txt` (the exact terms are there):
+
+- the parts of the SDK that get into a program (the start code, `libmv`, the static part of libc, the headers, the
+  import tables) do not change its licence;
+- calling the OS and its libraries and running programs in BASIC, Lua and `sh` is normal use of the system;
+- a program may be given away together with Malvina: in one image, on one card, in the catalogue of programs;
+- the templates, the examples and the code fragments of this book may be copied and changed under any terms.
+
+A program that takes other code of Malvina (the kernel, the windows, `ui`, the ready programs) must be under the GPL 3.0.
+The SDK itself and its changed versions stay under the GPL 3.0 too. The author of a program answers for the third-party
+code, pictures and sounds in it.
+
+The details: `sdk/THIRD_PARTY.md` and the `ORIGIN.md` and `README` files in the folders.
 
 ## The repository's documents
 

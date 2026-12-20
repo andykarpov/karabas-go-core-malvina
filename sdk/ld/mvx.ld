@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina program (.mvx): one image in SRAM from 010000 (text, rodata, data), then bss, the heap up to
  * the stack (__stack_top = the top of SRAM, 4 MB). 000000-0003FF: the vectors (crt0 copies them),
  * 000400-00FFFF: the loader (its data and the boot mailbox at 00FFE0). */

@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* FatFs disk layer on libmv's disk blocks (Ф6.5): one drive, the image the MCU mounted. BLK needs an
  * even buffer address: an odd one (a user buffer FatFs reads into directly) goes through a bounce sector. */
 #include "ff.h"

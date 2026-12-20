@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS (Н1.2): byte order (the 68000 is big-endian: the network's) and IPv4 text (os/libc/sock.c).
  * In place of picolibc's arpa/inet.h, which has the byte order only. */
 #ifndef __ARPA_INET_H__

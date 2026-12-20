@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* __divdf3 for the plain 68000 (Ф6.2): IEEE 754 double division, round to nearest even, exact for all
  * inputs (NaN, inf, zero, denormals). compiler-rt's divdf3 runs Newton iterations on 64 x 64 products,
  * which the 68000 (16 x 16 multiply only) does slowly (8x slower than this); here the quotient comes

@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS libc (О2): the state of a PROCESS in the one libc of the system. TLS (tls.c) is per task;
  * the heap (malloc.c), the open FILEs, stdin / stdout / stderr and the atexit list belong to the
  * process: a thread may open a file or malloc and end, exit() from any task ends the whole process

@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS libc (О2): the clock calls picolibc's time functions make (time, clock, sleep,
  * timespec_get ...), on exec. CLOCK_REALTIME is the RTC (mv_clock: whole seconds), CLOCK_MONOTONIC the
  * time since boot (mv_time_us). times(): the CPU time of every task of the process. */
