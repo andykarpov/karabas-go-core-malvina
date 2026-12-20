@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* libmv: screen mode, video memory, windows, sprites, palette (Ф6.4). The window / sprite / palette
  * registers are write-only: the copies here are what mv_win_get returns. */
 #include "mv.h"

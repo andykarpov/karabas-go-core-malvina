@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* О2: the TLS block of a task, made at its first libc call (tp.S): mv_alloc (owned by the task,
  * so it goes when the task ends), filled from the module's template by picolibc's _init_tls. */
 #include <stdint.h>

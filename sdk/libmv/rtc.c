@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* libmv: the clock (MC146818 registers kept by the MCU from the board's DS3231) and the C library's
  * time functions (Ф6.4). Register B: bit 2 binary (else BCD), bit 1 24 hours. */
 #define _GNU_SOURCE                             /* CLOCK_MONOTONIC (picolibc: GNU visible) */

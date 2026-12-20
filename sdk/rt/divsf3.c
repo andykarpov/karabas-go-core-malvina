@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* __divsf3 for the plain 68000 (Ф6.2): IEEE 754 float division, round to nearest even, exact for all
  * inputs; the quotient bit by bit in 32-bit registers (compiler-rt's Newton iterations need 32 x 32 -> 64
  * products: 7x slower on the 68000). Checked against the host by tests/rttest. */

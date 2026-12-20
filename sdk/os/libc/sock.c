@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS libc (Н1.2): BSD sockets on the net library (sys/socket.h, netdb.h, arpa/inet.h), the static part of
  * programs (libcstatic.a, linked next to crt0; a program that uses them links net_imports.ld). errno = -MV_E*.
  * IPv4 only; one address a name (the module's DNS); UDP connected (sendto with an address: EISCONN unless it is

@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS libc (О2): the static part, linked into every program next to crt0 (libcstatic.a, with
  * picolibc's getopt and getsubopt). What a program reaches directly as data (signgam; getopt's optind
  * ...) is its own, one per process; results of 16 bytes (lldiv, imaxdiv) are no slot of the table:

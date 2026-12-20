@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 | Malvina program start (.mvx, linked by ld/mvx.ld at 010000 in SRAM). The loader jumps to _start
 | with the interrupts masked; the program takes over the machine:
 |  - stack at __stack_top (the top of SRAM);

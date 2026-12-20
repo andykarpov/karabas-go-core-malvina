@@ -1,3 +1,4 @@
+# Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt
 # Malvina SDK: the build of one OS program (MVX2: windows, ui, libc through the slots), for a project outside the SDK
 # tree (sdk/template-app/Makefile; programs without the OS, run by the boot ROM: mk/program.mk). The project's Makefile
 # sets SDK (the sdk/ directory) and PROG (the file name), optionally NAME (shown in the top bar and the menus; default

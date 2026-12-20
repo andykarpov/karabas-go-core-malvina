@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* libmv: time, interrupts, the debug console (Ф6.4). */
 #include "mv.h"
 #include "mv/hw.h"

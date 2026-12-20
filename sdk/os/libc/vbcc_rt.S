@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 | Malvina OS: the helpers vbcc calls, mapped to libgcc. Slots of the c library, as libgcc's own
 | (tools/libcsort.py --helpers): a program of vbcc links none of them (spec correction 36). 54 of the
 | 112 vbcc declares (machines/m68k/machine.c declare_builtin) so far; О9 completes it. The kernel's

@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS: types of the net library (Н1.2, user 2026-12-12). The net task alone talks to the modules: the
  * ESP8266 (AT on the UART of NET, up to 5 links) and, from Н1.4, the ZiFi32 = ESP32 (SPI: its Wi-Fi, mv_net_fetch). A socket is a descriptor of the
  * process like a pipe's end: mv_read / mv_write / mv_poll / mv_close / mv_fcntl (MV_O_NONBLOCK) / mv_dup, inherited

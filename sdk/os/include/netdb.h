@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS (Н1.2): names (the module's DNS: one IPv4 address a name), services by number or a few names. */
 #ifndef _NETDB_H
 #define _NETDB_H

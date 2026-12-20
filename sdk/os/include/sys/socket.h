@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS (Н1.2): BSD sockets, the subset the net library gives (os/libc/sock.c, the static part of programs:
  * link $(KB)/net_imports.ld too). IPv4, TCP and connected UDP, no incoming connections (bind / listen / accept:
  * EOPNOTSUPP). A socket is a descriptor: read / write / close / poll / fcntl(O_NONBLOCK) work on it. */

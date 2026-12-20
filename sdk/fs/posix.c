@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* The POSIX file calls picolibc's stdio needs (fopen / fread / fwrite / fseek / fclose / remove /
  * rename) and a few more (stat, mkdir, chdir, getcwd), on FatFs (Ф6.5). The disk is mounted on the
  * first call. Descriptors 0-2 are the console (keyboard in, debug console out), files are 3 and up. */

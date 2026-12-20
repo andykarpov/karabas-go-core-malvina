@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS: types of the exec library (tasks, signals, ports, semaphores, memory). О0 specification. */
 #ifndef OS_EXEC_TYPES_H
 #define OS_EXEC_TYPES_H

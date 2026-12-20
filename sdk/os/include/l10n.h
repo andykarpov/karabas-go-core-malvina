@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS: a program's texts (OS-API 61, О6.3). The program's own are English; the other languages are its catalog
  * /disk/System/Locale/<lang>/<name>.cat (locale's mv_cat_open; "locale.h": the library's header). In the code:
  *   T(12, "Open")                    the text 12: the catalog's, else the English

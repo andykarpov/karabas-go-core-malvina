@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS (О2): a program or a library as an MVX2 file (os/include/os/mvx2.h, tools/mkmvx2.py).
  * Linked at 0 with --emit-relocs; the loader puts it anywhere and relocates. One image (text, rodata,
  * the init / fini arrays, data, the TLS template of a library), then the bss. No absolute addresses:

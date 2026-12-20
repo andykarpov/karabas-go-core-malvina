@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* libmv: disk blocks (BLK, 512-byte sectors, the image the MCU mounted) (Ф6.4). */
 #include "mv.h"
 #include "mv/hw.h"

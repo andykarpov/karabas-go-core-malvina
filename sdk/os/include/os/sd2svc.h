@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS: the two disks behind BLK (О0 specification, docs/OS-PLAN.md 3.6, needs a firmware PR).
  * With "img_sd2" in core.json the MCU firmware serves BLK slot 0 as two devices:
  *   sectors 0 .. 7FFFFFFF         the image on SD1 (mounted in the OSD)

@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* libmv — the Malvina hardware layer (HAL) of the SDK (Ф6.4); docs/SDK.md describes it with examples.
  *
  * Thin on purpose: every call is a few register writes, no hidden threads. It knows the machine

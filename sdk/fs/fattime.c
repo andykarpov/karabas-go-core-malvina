@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* FatFs: the time stamp of written files, from the clock (Ф6.5). Apart from diskio.c so a read-only
  * FatFs (the boot ROM) does not pull the clock in. */
 #include "ff.h"

@@ -99,6 +99,7 @@ Wikimedia Commons). radio.m3u: addresses of public radio streams (MP3 and radio 
 
 Sources: https://github.com/andykarpov/karabas-go-core-malvina (GPL 3.0; third-party code under its own
 licences: the book's appendix, sdk/THIRD_PARTY.md).
+Your own programs and games for Malvina may have any licence, open or closed: sdk/LICENSE-EXCEPTION.txt there.
 EOF
 (cd "$OUT" && rm -f "malvina-$BUILD.zip" && zip -qr "malvina-$BUILD.zip" "malvina-$BUILD")
 ls -la "$OUT/malvina-$BUILD.zip"

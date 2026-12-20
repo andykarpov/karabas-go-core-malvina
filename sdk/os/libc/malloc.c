@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS libc (О2; О10.2: bins): the heap of a process. Small blocks come from chunks of CHUNK bytes that the
  * process gets from the OS (spec correction 10: not one mv_alloc per malloc); a block of BIG bytes or
  * more, or 16-aligned, is a block of the OS of its own. Both are MV_MEM_PROCESS: any task of the

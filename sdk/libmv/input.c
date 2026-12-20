@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* libmv: keyboard and mouse events (Ф6.4). Polled: the INPUT registers are read when the program asks;
  * keys wait in the 16-event FIFO of the hardware, the mouse is a set of counters (nothing is lost). */
 #include "mv.h"

@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS: types of the ui library (OS-API 51): the elements of a window (sketches o4-toolkit.png B,
  * o4-ui.png). The library keeps the elements: a program adds them once, gives ui its window's events and
  * gets actions back ("button 7 pressed"). All the state is in mv_ui_t, in the program's memory; the code

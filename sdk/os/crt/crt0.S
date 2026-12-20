@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 | Malvina OS program start (MVX2, ld/os_mvx2.ld), for gcc and vbcc programs alike. The process start
 | in exec (os/exec/proc.c) has loaded the program and its libraries and calls _start in the first task
 | of the process (user mode). argc / argv from mv_proc_args (dos); the program's destructors are an

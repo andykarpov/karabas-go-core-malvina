@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS: types shared by all OS libraries (О0 specification, docs/OS-PLAN.md).
  *
  * ABI rules (docs/OS-PLAN.md 3.3, checked by tools/apicheck.py and tools/mklib.py):

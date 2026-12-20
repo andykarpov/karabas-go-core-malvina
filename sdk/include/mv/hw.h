@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina registers (docs/HW.md): the raw hardware. Programs use mv.h; this file is for drivers and tests.
  * Also used by the boot ROM sources (src/sw/hw.h includes it). */
 #ifndef MV_HW_H

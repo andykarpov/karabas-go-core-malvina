@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS: types of the gfx library (surfaces in video memory, the blitter, fonts, images). О0.
  * A surface is a rectangle of pixels in video memory. The blitter draws into RGB565 surfaces only;
  * the other formats are drawn by the CPU (mv_surface_lock) or used as sources / window contents.

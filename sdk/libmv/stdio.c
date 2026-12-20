@@ -1,3 +1,4 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* libmv: picolibc's stdin / stdout / stderr (Ф6.4): output to the debug console (SYS.DEBUG: USB serial
  * through the MCU on the board, the terminal in the emulator), input from the keyboard (mv_getchar). */
 #include <stdio.h>
