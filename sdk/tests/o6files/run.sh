@@ -64,10 +64,10 @@ os_mutant() {   # $1 = what, $2 = source under os/, $3 = sed script: the kernel 
 	TEST=$keep
 	n=$((n + 1))
 }
-mutant "the programs' own icons not read" files.c 's/(ic_asked || ic_new)) dirty = ic_step();/0) dirty = 0;/'
+mutant "the programs' own icons not read" files.c 's/(ic_work() || ic_new)) dirty = ic_idle();/0) dirty = 0;/'
 mutant "the read icons not drawn" files.c 's/mv_ui_show(u, icons_view ? grid : table, 1);    /(void)0; /'
-mutant "every program one place" files.c 's/rows\[row\[j\]\].icon = 16 + i;/rows[row[j]].icon = 16;/'
-mutant "a place's old icon left" files.c 's/mvx2_info(p, 0, 0, s16, big) >= 0/(mvx2_info(p, 0, 0, s16, big), 1)/'
+mutant "every program one place" files.c 's/if (i >= 0) rows\[k\].icon = 16 + i;/if (i >= 0) rows[k].icon = 16;/'
+mutant "the icons of 32 not put" files.c 's/i32 ? i32 : ficon32\[K_PROG\]/ficon32[K_PROG]/'
 mutant "folders not first"                files.c 's/if (a->dir != b->dir) return a->dir ? -1 : 1;/(void)0;/'
 mutant "ё not after е"                    ../common/ops.c 's/if (c == 0x451) c = 0x435 \* 2 + 1;/if (0) c = 0;/'
 mutant "case kept in sorting"             ../common/ops.c "s/? (c) + 32 : (c))/? (c) : (c))/"
