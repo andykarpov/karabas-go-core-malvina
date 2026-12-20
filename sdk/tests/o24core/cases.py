@@ -64,6 +64,25 @@ if open(T + '/out2/catalog.txt').read().splitlines().count('done') != 1:
 if subprocess.run(pub + ['--only', 'game'], capture_output=True).returncode == 0 or subprocess.run(pub + ['--only', 'nosuch'], capture_output=True).returncode == 0:
     sys.exit('cases: --only: a raised version left out, or an unknown package, taken')
 open(T + '/pk/game/' + GF, 'wb').write(was)
+# "outside": as published, its files not needed, until --only names it; never in the image's list
+Z, GONE = T + '/pk/zz-9/package.txt', T + '/pk/zz-9/a'
+zed = lambda f: open(f).read().split('id zz-9\n')[1].split('\nend\n')[0]
+open(Z, 'w').write('outside\n' + PK['zz-9'])
+os.remove(GONE)
+if subprocess.run(pub, capture_output=True).returncode or zed(T + '/out2/catalog.txt') != zed(T + '/c.txt'):
+    sys.exit('cases: outside: not as published')
+if subprocess.run(pub + ['--only', 'paint,zz-9'], capture_output=True).returncode == 0 or tool(T + '/pk', T + '/badout').returncode == 0:
+    sys.exit('cases: outside: published without its files')
+open(GONE, 'w').write('new')
+open(Z, 'w').write('outside\n' + PK['zz-9'].replace('ver 1', 'ver 2'))
+if subprocess.run(pub, capture_output=True).returncode == 0:
+    sys.exit('cases: outside: a raised version left out, not told')
+if subprocess.run(pub + ['--only', 'paint,zz-9'], capture_output=True).returncode or '\nver 2\n' not in '\n' + zed(T + '/out2/catalog.txt') + '\n':
+    sys.exit('cases: outside: --only zz-9: a new version refused')
+r = subprocess.run([sys.executable, TOOL, T + '/pk', '--image'], capture_output=True, text=True)
+if r.stdout != 'game 11 1.1\npaint 6 1.4\n':
+    sys.exit('cases: outside: --image: ' + r.stdout + r.stderr)
+open(Z, 'w').write(PK['zz-9'])
 r = subprocess.run([sys.executable, TOOL, T + '/pk', '--image', '--without', 'game'], capture_output=True, text=True)
 if r.stdout != 'paint 6 1.4\nzz-9 1 1.0\n':
     sys.exit('cases: --image: ' + r.stdout + r.stderr)

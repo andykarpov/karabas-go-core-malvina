@@ -2,7 +2,8 @@
 # О24: the signed catalogue of programs for the server: build/store/ (catalog.txt, files/). The key is outside the
 # repository; its public half must be the one in Catalog.mvx (apps/catalog/key.h).
 #   mkstore.sh <key.pem> [<catalog.txt published before> [<the packages to publish, e.g. devices,settings>]]
-#   with the third the other packages stay as published (tools/mkcatalog.py --only)
+#   with the third the other packages stay as published (tools/mkcatalog.py --only); a package "outside" (valley: built in
+#   ../zx-valley) is taken anew only when named there
 set -e
 KEY=${1:?the private key}
 SDK=$(cd "$(dirname "$0")/.." && pwd)
