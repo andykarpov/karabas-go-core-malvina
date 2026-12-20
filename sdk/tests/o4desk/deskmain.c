@@ -259,21 +259,21 @@ int32_t k_init_task(void *arg)
 	point(100, 590, 1);
 	point(100, 590, 0);
 	rects(&A, &in, &out);
-	check("  down: its bottom at the field's (560 - 226)", out.y, 560 - 226);
+	check("  down: its bottom at the screen's (600 - 226)", out.y, 600 - 226);
 	point(100, out.y + 10, 1);
-	say("DECOGLIDE 25 24 %d\n", 560 - 226);
+	say("DECOGLIDE 25 24 %d\n", 600 - 226);
 	emu("EMU GLIDE 25 0 -20 1\n");
 	quiet(25 * 17 + 120);
 	point(100, 0, 0);
 	rects(&A, &in, &out);
 	check("  a frame at a time up: at 24", out.y, 24);
 	point(100, 34, 1);
-	say("DECOGLIDE 25 24 %d\n", 560 - 226);
+	say("DECOGLIDE 25 24 %d\n", 600 - 226);
 	emu("EMU GLIDE 25 0 20 1\n");
 	quiet(25 * 17 + 120);
 	point(100, 599, 0);
 	rects(&A, &in, &out);
-	check("  a frame at a time down: its bottom at 560", out.y, 560 - 226);
+	check("  a frame at a time down: its bottom at 600", out.y, 600 - 226);
 	cmd(&A, C_MOVE, 40, 60);
 	(void)a0;
 

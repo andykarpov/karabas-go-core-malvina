@@ -65,7 +65,7 @@ mutant "the frame's press to the program"       wm/wm.c 's/grab = z == Z_CONTENT
 mutant "maximise does nothing"                  wm/wm.c 's/^\telse if (z == Z_MAX) maximise(i);/\telse if (0) maximise(i);/'
 mutant "no way back from maximised"             wm/wm.c 's/^\tif (w->maxed) {$/\tif (0) {/'
 mutant "no double click"                        wm/wm.c 's/dc_win == u \&\& in_ms - dc_ms < DCLICK_MS/0/'
-mutant "the field's bottom not kept"            wm/wm.c 's/int32_t hi = fy1 - wins\[u\].h > fy0 ? fy1 - wins\[u\].h : fy0;/int32_t hi = 4095;/'
+mutant "the field's bottom not kept"            wm/wm.c 's/int32_t hi = SH - wins\[u\].h > fy0 ? SH - wins\[u\].h : fy0;/int32_t hi = 4095;/'
 mutant "MV_WIN_DECOR on any format"             wm/wm.c 's/if ((n->flags \& MV_WIN_DECOR) \&\& n->format != MV_FMT_RGB565) return MV_EINVAL;/(void)0;/'
 mutant "a dialog: three buttons"                wm/wm.c 's/return w->flags \& MV_WIN_DIALOG ? 1 : can_max/return can_max/'
 mutant "a window of one size: three buttons"    wm/wm.c 's/MV_WIN_DIALOG ? 1 : can_max(w) ? 3 : 2;/MV_WIN_DIALOG ? 1 : 3;/'

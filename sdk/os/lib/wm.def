@@ -60,3 +60,7 @@ include "os/wm_types.h"
 # --- gamepads, the LED matrix (О25, OS-API 93)
 34 uint32_t mv_joy(uint32_t port)  # MV_JOY_* pressed now: port 0, 1 the gamepads, MV_JOY_PANEL the buttons of the board; 0: none, or an old core
 35 mv_err_t mv_matrix(const uint8_t *px, uint32_t bright)  # the LED matrix: 16 x 8 bytes by rows (MV_LED_*), bright 1..16, 0: as it is; NULL: the level meter again; one process at a time (MV_EBUSY), its end gives it back; MV_ENOSYS: an old core
+
+# --- the look: the theme, the font, the Dock (О27, OS-API 95)
+36 mv_err_t mv_look(struct mv_look *l)  # the look now; a program that calls it draws by it: ui draws in it for this program, MV_EV_LOOK comes to its windows when it changes (else: the light theme, the normal font)
+37 mv_err_t mv_look_set(const struct mv_look *l)  # another look, at once for the whole system; written to look.cfg (not in safe mode)

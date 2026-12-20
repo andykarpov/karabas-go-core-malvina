@@ -132,6 +132,10 @@ void __mv_stream_gc(void);              /* os/exec/stream.c */
 static int32_t dox, doy;                /* the pointer in it */
 static int32_t drag_lo = -32768, drag_hi = 32767;   /* О4.7: its y kept in the windows' field (dragged by the title) */
 static int32_t fy0 = 0, fy1 = 600;      /* О4.7: the windows' field, rows fy0 .. fy1 - 1 (the desktop: between the top bar and the Dock) */
+static int32_t flx0 = 0, flx1 = 800;    /* О27: its columns (the Dock at a side) */
+static struct mv_look look = { sizeof look, 0, 0, MV_DOCK_BOTTOM, 0 };   /* О27 (OS-API 95) */
+static mv_surface_t *dsurf;             /* О27: the Dock on a layer of its own over the windows (dock_plan); 0: only in the desktop */
+static int dock_over(int32_t x, int32_t y);
 static int32_t drag_y(int32_t y) { return y < drag_lo ? drag_lo : y > drag_hi ? drag_hi : y; }
 static int32_t drag_x0, drag_y0;        /* where it was: MV_EV_MOVE only if it moved */
 static int rsz = -1, rsz_e;             /* О4.7: the window resized by its frame, the edges */
@@ -164,6 +168,7 @@ static int32_t serve_menu(const struct wm_req *q, int i, mv_tid_t t);
 static int32_t serve_clip(const struct wm_req *q, mv_tid_t t);
 static void clip_clear(void);
 static int32_t cx = 400, cy = 300;      /* the pointer */
+static uint32_t cbuttons;               /* its buttons held */
 static int alive_win(int i) { return i >= 0 && wins[i].owner && wins[i].shown; }
 
 /* ---------------------------------------------------------------- О4.4 layers and the desktop */
@@ -244,14 +249,15 @@ static struct brect band(const struct win *w)   /* the window and its shadow (th
  * fits. */
 static void plan_layers(void)
 {
+	const int lim = LAYERS - (dsurf != 0);  /* О27: the Dock over the windows takes one */
 	for (int again = 1; again;) {
 		again = 0;
 		int seen = 0, k7 = -1;
 		for (int k = 0; k < nz; k++) {
 			struct win *w = &wins[zorder[k]];
 			if (!w->shown) continue;
-			if (seen == LAYERS - 1) k7 = k;
-			if (seen >= LAYERS && !bakeable(w)) {
+			if (seen == lim - 1) k7 = k;
+			if (seen >= lim && !bakeable(w)) {
 				uint8_t i = zorder[k];
 				memmove(&zorder[k7 + 1], &zorder[k7], (size_t)(k - k7));
 				zorder[k7] = i;
@@ -266,7 +272,7 @@ static void plan_layers(void)
 		struct win *w = &wins[zorder[k]];
 		if (!w->shown) continue;
 		seen++;
-		if (!bakeable(w) || ((zorder[k] == focus || zorder[k] == drag) && seen <= LAYERS)) deep = k;
+		if (!bakeable(w) || ((zorder[k] == focus || zorder[k] == drag) && seen <= lim)) deep = k;
 	}
 	for (int k = 0; k < nz; k++) {
 		struct win *w = &wins[zorder[k]];
@@ -399,6 +405,7 @@ static void frame_begun(void)           /* right after the registers were latche
 	while (SYS_FRAME == f) mv_sleep_us(1000);
 }
 
+static void dock_at_now(int32_t *x, int32_t *y);
 /* the registers: layered windows in z order on 0, 1, ...; the desktop on 7; written only if changed */
 static void write_regs(void)
 {
@@ -411,7 +418,14 @@ static void write_regs(void)
 		n[0] = (hw_win_t){ (uint16_t)(1 | (mshadow ? WIN_SHADOW : 0) | WIN_ALPHA(255)), (int16_t)mx, (int16_t)my, (uint16_t)mw, (uint16_t)mh, 0, in.vram, (uint16_t)in.stride, { 0 } };
 		l = 1;
 	}
-	for (int k = 0; k < nz && l < LAYERS + (msurf ? 1 : 0); k++) {
+	if (dsurf) {                    /* О27: the Dock over the windows */
+		struct mv_surface_info in = { sizeof in };
+		mv_surface_info(dsurf, &in);
+		int32_t dx, dy;
+		dock_at_now(&dx, &dy);
+		n[l++] = (hw_win_t){ (uint16_t)(1 | MV_FMT_ARGB4444 << 1 | WIN_ALPHA(255)), (int16_t)dx, (int16_t)dy, (uint16_t)in.w, (uint16_t)in.h, 0, in.vram, (uint16_t)in.stride, { 0 } };
+	}
+	for (int k = 0; k < nz && l < 7; k++) {   /* plan_layers: at most LAYERS, one less with the Dock */
 		struct win *w = &wins[zorder[k]];
 		if (!w->shown || !w->layered) continue;
 		if (zorder[k] == drag) dl = l;
@@ -452,9 +466,11 @@ static void write_regs(void)
 /* after every change: which windows are layered, what of the desktop to draw again, then the hidden
  * buffer drawn and shown with the layers in one write */
 static void desk_refresh(void);
+static void dock_plan(void);
 static void update(void)
 {
 	desk_refresh();
+	dock_plan();
 	cursor_pick();
 	plan_layers();
 	uint8_t now[WMAX];
@@ -666,6 +682,7 @@ static void deco_paint(int i)
 static int hit(int32_t x, int32_t y, int *zone)
 {
 	*zone = Z_NONE;
+	if (dock_over(x, y)) return -1; /* О27: the Dock over the windows: none there */
 	for (int k = 0; k < nz; k++) {
 		int i = zorder[k];
 		struct win *w = &wins[i];
@@ -741,7 +758,7 @@ static void resize_end(void)            /* the edges follow the pointer since th
 	if (rsz_e & E_T) { ch -= dy; y += dy; }
 	if (rsz_e & E_B) ch += dy;
 	if (y < fy0 && (rsz_e & E_T)) { ch -= fy0 - y; y = fy0; }   /* the edges dragged stay in the field */
-	if ((rsz_e & E_B) && y + outer_h(w->flags, ch) > fy1 && y < fy1) ch -= y + outer_h(w->flags, ch) - fy1;
+	if ((rsz_e & E_B) && y + outer_h(w->flags, ch) > SH && y < SH) ch -= y + outer_h(w->flags, ch) - SH;   /* О27: under the Dock too */
 	if (cw < mw) { if (rsz_e & E_L) x -= mw - cw; cw = mw; }
 	if (ch < mh) { if (rsz_e & E_T) y -= mh - ch; ch = mh; }
 	if (outer_w(w->flags, cw) > 2047) cw = 2047 - 2;
@@ -767,7 +784,7 @@ static void maximise(int i)
 		return;
 	}
 	int32_t rx = w->x, ry = w->y, rw = content_w(w), rh = content_h(w);
-	if (place(i, 0, fy0, SW - 2, fy1 - fy0 - DECO_TB - 2, 0)) return;   /* no memory: as it was */
+	if (place(i, flx0, fy0, flx1 - flx0 - 2, fy1 - fy0 - DECO_TB - 2, 0)) return;   /* no memory: as it was */
 	w->maxed = 1;
 	w->rx = rx; w->ry = ry; w->rw = rw; w->rh = rh;
 }
@@ -814,19 +831,34 @@ static void deco_hot(void)
 	if (i >= 0) { wins[i].hot = (uint8_t)h; deco_cell(i, h - Z_MIN, 1); }
 }
 
+struct mitem { char text[64]; uint32_t id, key; uint16_t flags; uint8_t level, mods; const uint16_t *src; uint8_t icon; };   /* icon: its row in isurf + 1, 0: none */
+struct menu { int32_t n; mv_surface_t *isurf; struct mitem it[MV_MENU_ITEMS]; };   /* isurf: the items' icons, 16 x 16 each, one under another (ARGB4444) */
+static struct menu dockm;               /* О6.1: the Dock's (the right button): a program's, its own (О27) */
+static struct menu *mm;                 /* the open menu */
+static int tip_item = -1, tip_on;       /* the Dock's tooltip shown; the item under the pointer, -1 */
+static void look_load(void);
+
 /* ---------------------------------------------------------------- О4.7 the desktop (sketches o4-desk.png B, o4-dock.png A) */
 /* Off until __mv_wm_desktop(1) (the system's start; the tests): then the background, the top bar and the
  * Dock are drawn once into 'base', and the desktop is baked from it instead of one colour. The windows'
  * field becomes the rows between the bar and the Dock. A change (focus, the clock, the Dock's items)
  * draws its part of 'base' again and marks it damaged. */
 #define TOPH 24
-#define DOCK_Y (SH - 36)                 /* О4.8 (sketch o4-dock-small.png A): 32 high, icons 24 (was 56, 40) */
-#define DOCK_H 32
+#define DOCK_H 32                       /* О4.8 (sketch o4-dock-small.png A): 32 thick, icons 24 (was 56, 40) */
+#define DOCK_OFF 36                     /* its edge to the screen's: 4 pixels beyond it */
 #define ITEM 32
 #define DOCK_M 8                        /* О6.1 (correction 61, the user on the board): even cells - margins 8, */
 #define DOCK_G 8                        /* the line in the middle of an 8 gap before the trash */
-#define FIELD_Y1 (DOCK_Y - 4)           /* the field: TOPH .. 560, 800 x 536 */
-#define DISK_X (SW - 44)                /* the volume's icon: its middle; its top at y 40 */
+#define DOCK_SIDE (look.dock != MV_DOCK_BOTTOM)   /* О27 (sketch o27-dock.png): at the left or the right, its items one under another */
+#define DISK_X (look.dock == MV_DOCK_RIGHT && !look.hide ? SW - 84 : SW - 44)   /* the volume's icon: its middle; its top at y 40 */
+static void field_set(void)             /* the windows' field: without the Dock's strip 800 x 536 (760 x 576), all of it while the Dock hides */
+{
+	fy0 = TOPH; fy1 = SH; flx0 = 0; flx1 = SW;
+	if (look.hide) return;
+	if (look.dock == MV_DOCK_LEFT) flx0 = DOCK_OFF + 4;
+	else if (look.dock == MV_DOCK_RIGHT) flx1 = SW - DOCK_OFF - 4;
+	else fy1 = SH - DOCK_OFF - 4;
+}
 static int desk_on;
 static mv_surface_t *base, *strip, *icons;   /* strip: the gradient under the Dock, kept; icons: ARGB4444 */
 static mv_surface_t *wall;              /* О8: /disk/System/Wallpaper.mvp (MVP1, SW x SH) while the desktop is on; 0: the gradient */
@@ -860,7 +892,9 @@ static int npins, pins_ok;              /* pins_ok: dock.cfg read (or none yet):
 static uint8_t minis[WMAX];             /* minimised windows, in the order they were (correction 54: not in the Dock; its
                                          * program's icon brings the last one back) */
 static int nmini;
-static int32_t dock_x0, dock_w, dock_n; /* as drawn: its left, width, items drawn (apps, the trash) */
+static int32_t dock_x0, dock_y0, dock_w, dock_h, dock_n; /* as drawn: its rectangle, items drawn (apps, the trash) */
+static int32_t dock_out = DOCK_OFF;     /* О27, hidden: how far beyond the edge it is now (0: all of it out on the screen) */
+static int dock_open, dsurf_old;        /* hidden: called out; dsurf is to be drawn again */
 static int32_t dock_p = ITEM;           /* О6.4 (o6-long.png B): its step, 24 (icons 16) when 32 do not fit */
 uint32_t __mv_wm_desk_us;               /* the last redraw of the bar / the Dock into base (the tests) */
 int32_t __mv_wm_clock_delta;            /* the tests: added to mv_clock (a fixed time on the frame) */
@@ -1087,52 +1121,226 @@ static void label_at(int32_t cx, int32_t y, const char *s)   /* an icon's name: 
 	mv_fill(base, &(mv_rect_t){ (int16_t)(cx - tw / 2 - 3), (int16_t)(y - 11), (int16_t)(tw + 6), 15 }, (mv_color_t)DESK_LABEL_A << 24);
 	text_at(f_r12, cx - tw / 2, y, s, DESK_LABEL);
 }
-static void dock_draw(void)             /* the Dock: a program each (a dot: running; its windows minimised into it), a line, the trash */
+static void dock_layout(void)           /* its rectangle and step for the items it has */
 {
-	mv_copy(base, 0, DOCK_Y, strip, &(mv_rect_t){ 0, 0, SW, DOCK_H });
-	int32_t n = napps + 1, room = SW - 2 * DOCK_M - DOCK_G;
-	dock_p = n > room / ITEM ? 24 : ITEM;   /* О6.4: more than 24 items - icons 16 a step 24; more than 32: the last ones not shown */
-	int32_t ic = dock_p == ITEM ? 24 : 16, off = (dock_p - ic) / 2, top = 3 + (24 - ic) / 2;
+	int32_t len = DOCK_SIDE ? SH - TOPH : SW, n = napps + 1, room = len - 2 * DOCK_M - DOCK_G;
+	dock_p = n > room / ITEM ? 24 : ITEM;   /* О6.4: more than 24 items (a side: 17) - icons 16 a step 24; more than 32 (23): the last ones not shown */
 	if (n > room / dock_p) n = room / dock_p;
 	dock_n = n;
-	dock_w = DOCK_M + dock_p * n + DOCK_G + DOCK_M;
-	dock_x0 = (SW - dock_w) / 2;
-	int32_t x0 = dock_x0, y = DOCK_Y, w = dock_w;
-	mv_color_t a = (mv_color_t)DESK_DOCK_A << 24 | (DESK_DOCK & 0xFFFFFFu);
-	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)(y + 1), (int16_t)(w - 2), DOCK_H - 2 }, a);
-	mv_fill(base, &(mv_rect_t){ (int16_t)x0, (int16_t)(y + 1), 1, DOCK_H - 2 }, a);
-	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + w - 1), (int16_t)(y + 1), 1, DOCK_H - 2 }, a);
-	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)(y + DOCK_H - 1), (int16_t)(w - 2), 1 }, a);
-	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)y, (int16_t)(w - 2), 1 }, DESK_DOCK_LINE);
-	int32_t x = x0 + DOCK_M;
-	for (int k = 0; k < napps && k < n - 1; k++, x += dock_p) {
-		mv_surface_t *s = apps[k].proc ? app_icon(apps[k].proc) : 0;
-		if (s) mv_blend(base, x + off, y + top, s, &(mv_rect_t){ 0, (int16_t)(ic == 24 ? 48 : 72), (int16_t)ic, (int16_t)ic });
-		else if (!apps[k].proc && pins[apps[k].pin].ic) mv_blend(base, x + off, y + top, pins[apps[k].pin].ic, &(mv_rect_t){ 0, (int16_t)(ic == 24 ? 0 : 24), (int16_t)ic, (int16_t)ic });   /* a pin not running: from its file */
-		else icon_at(ic == 24 ? IC_WIN : IC_WIN16, ic, x + off, y + top);
-		if (apps[k].proc) mv_fill(base, &(mv_rect_t){ (int16_t)(x + dock_p / 2 - 2), (int16_t)(y + 27), 4, 2 }, DESK_DOCK_DOT);   /* running */
+	int32_t l = DOCK_M + dock_p * n + DOCK_G + DOCK_M;
+	if (DOCK_SIDE) {
+		dock_w = DOCK_H; dock_h = l;
+		dock_x0 = look.dock == MV_DOCK_LEFT ? DOCK_OFF - DOCK_H : SW - DOCK_OFF;
+		dock_y0 = TOPH + (SH - TOPH - l) / 2;
+	} else {
+		dock_w = l; dock_h = DOCK_H;
+		dock_x0 = (SW - l) / 2;
+		dock_y0 = SH - DOCK_OFF;
 	}
-	if (napps) mv_fill(base, &(mv_rect_t){ (int16_t)(x + DOCK_G / 2), (int16_t)(y + 6), 1, DOCK_H - 12 }, DESK_DOCK_LINE);   /* no programs: only the trash */
-	x += DOCK_G;
-	icon_at(ic == 24 ? IC_TRASH : IC_TRASH16, ic, x + off, y + top);
-	rect_add(&dmg, &(struct brect){ 0, DOCK_Y, SW, DOCK_Y + DOCK_H });
+}
+/* what it shows, at (x0, y0) of the target: icon k's surface and place in it (the programs, then the trash), its dot, the line */
+struct dicon { mv_surface_t *s; int32_t row, n, x, y, dot; };
+static int dock_icon(int k, int32_t x0, int32_t y0, struct dicon *d)
+{
+	if (k >= dock_n) return 0;
+	int trash = k == dock_n - 1 || k >= napps;
+	int32_t t = DOCK_M + dock_p * k + (trash ? DOCK_G : 0), ic = dock_p == ITEM ? 24 : 16, off = (dock_p - ic) / 2;
+	d->n = ic; d->dot = 0;
+	d->x = DOCK_SIDE ? x0 + 4 + (24 - ic) / 2 : x0 + t + off;
+	d->y = DOCK_SIDE ? y0 + t + off : y0 + 3 + (24 - ic) / 2;
+	d->s = icons; d->row = trash ? (ic == 24 ? IC_TRASH : IC_TRASH16) : ic == 24 ? IC_WIN : IC_WIN16;
+	if (trash) return 1;
+	mv_surface_t *s = apps[k].proc ? app_icon(apps[k].proc) : 0;
+	if (s) { d->s = s; d->row = ic == 24 ? 48 : 72; }
+	else if (!apps[k].proc && pins[apps[k].pin].ic) { d->s = pins[apps[k].pin].ic; d->row = ic == 24 ? 0 : 24; }   /* a pin not running: from its file */
+	d->dot = apps[k].proc != 0;             /* running */
+	return 1;
+}
+static mv_rect_t dock_dot(const struct dicon *d, int32_t x0, int32_t y0)
+{
+	if (!DOCK_SIDE) return (mv_rect_t){ (int16_t)(d->x + d->n / 2 - 2), (int16_t)(y0 + 27), 4, 2 };
+	return (mv_rect_t){ (int16_t)(x0 + (look.dock == MV_DOCK_LEFT ? 1 : 29)), (int16_t)(d->y + d->n / 2 - 2), 2, 4 };   /* at the screen's edge */
+}
+static mv_rect_t dock_line(int32_t x0, int32_t y0)   /* before the trash */
+{
+	int32_t t = DOCK_M + dock_p * (dock_n - 1) + DOCK_G / 2;
+	return DOCK_SIDE ? (mv_rect_t){ (int16_t)(x0 + 6), (int16_t)(y0 + t), DOCK_H - 12, 1 } : (mv_rect_t){ (int16_t)(x0 + t), (int16_t)(y0 + 6), 1, DOCK_H - 12 };
+}
+static mv_rect_t strip_at(void) { return DOCK_SIDE ? (mv_rect_t){ (int16_t)dock_x0, TOPH, DOCK_H, SH - TOPH } : (mv_rect_t){ 0, (int16_t)dock_y0, SW, DOCK_H }; }
+static void dock_draw(void)             /* the Dock: a program each (a dot: running; its windows minimised into it), a line, the trash */
+{
+	dock_layout();
+	dsurf_old = 1;
+	if (look.hide) return;          /* О27: only on its layer */
+	mv_rect_t sr = strip_at();
+	mv_copy(base, sr.x, sr.y, strip, &(mv_rect_t){ 0, 0, sr.w, sr.h });
+	int32_t x0 = dock_x0, y = dock_y0, w = dock_w, h = dock_h;
+	mv_color_t a = (mv_color_t)DESK_DOCK_A << 24 | (DESK_DOCK & 0xFFFFFFu);
+	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)(y + 1), (int16_t)(w - 2), (int16_t)(h - 2) }, a);
+	mv_fill(base, &(mv_rect_t){ (int16_t)x0, (int16_t)(y + 1), 1, (int16_t)(h - 2) }, a);
+	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + w - 1), (int16_t)(y + 1), 1, (int16_t)(h - 2) }, a);
+	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)(y + h - 1), (int16_t)(w - 2), 1 }, a);
+	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)y, (int16_t)(w - 2), 1 }, DESK_DOCK_LINE);
+	struct dicon d;
+	for (int k = 0; dock_icon(k, x0, y, &d); k++) {
+		mv_blend(base, d.x, d.y, d.s, &(mv_rect_t){ 0, (int16_t)d.row, (int16_t)d.n, (int16_t)d.n });
+		mv_rect_t r = dock_dot(&d, x0, y);
+		if (d.dot) mv_fill(base, &r, DESK_DOCK_DOT);
+	}
+	mv_rect_t l = dock_line(x0, y);
+	if (napps) mv_fill(base, &l, DESK_DOCK_LINE);   /* no programs: only the trash */
+	rect_add(&dmg, &(struct brect){ sr.x, sr.y, sr.x + sr.w, sr.y + sr.h });
+}
+
+/* ---------------------------------------------------------------- О27 the Dock over the windows (sketch o27-dock.png) */
+/* In the desktop it is under every window. While a framed window lies over its place, or it is called out from beyond the
+ * edge, the same picture goes on a hardware layer over the windows (under the menus), denser: the text under it must not
+ * read. The blitter mixes only into RGB565, so that picture (ARGB4444) is made by the CPU, when it changed. A window
+ * without a frame over its place (full screen, a game, the screenshot's veil) keeps it away; six windows that need layers
+ * too. */
+#define DOCK_A4 13                      /* 13 of 15 (the sketch: 226 of 256) */
+uint32_t __mv_wm_dock_us;               /* its picture made (the tests) */
+static inline uint16_t c4(mv_color_t c, uint32_t a) { return (uint16_t)(a << 12 | (c >> 20 & 15) << 8 | (c >> 12 & 15) << 4 | (c >> 4 & 15)); }
+static void px_fill(uint16_t *p, const mv_rect_t *r, uint16_t v)
+{
+	for (int y = r->y; y < r->y + r->h; y++) for (int x = r->x; x < r->x + r->w; x++) p[(int32_t)mul16((uint16_t)y, (uint16_t)dock_w) + x] = v;
+}
+static mv_surface_t *dock_picture(void)
+{
+	uint32_t t0 = SYS_US;
+	uint16_t *p = mv_alloc((uint32_t)(dock_w * dock_h) * 2, 0);
+	mv_surface_t *s = p ? mv_surface_new((uint32_t)dock_w, (uint32_t)dock_h, MV_FMT_ARGB4444, 0) : 0;
+	if (!s) { if (p) mv_free(p); return 0; }
+	const uint16_t bg = c4(DESK_DOCK, DOCK_A4);
+	px_fill(p, &(mv_rect_t){ 0, 0, (int16_t)dock_w, (int16_t)dock_h }, bg);
+	px_fill(p, &(mv_rect_t){ 0, 0, (int16_t)dock_w, 1 }, c4(DESK_DOCK_LINE, 15));
+	p[0] = p[dock_w - 1] = p[dock_w * (dock_h - 1)] = p[dock_w * dock_h - 1] = 0;   /* the corners, as in the desktop */
+	struct dicon d;
+	static uint16_t ic[24 * 24];
+	for (int k = 0; dock_icon(k, 0, 0, &d); k++) {
+		mv_get(d.s, &(mv_rect_t){ 0, (int16_t)d.row, (int16_t)d.n, (int16_t)d.n }, ic, (uint32_t)d.n * 2);
+		const uint16_t *q = ic;
+		for (int y = 0; y < d.n; y++) {
+			uint16_t *o = p + (int32_t)mul16((uint16_t)(d.y + y), (uint16_t)dock_w) + d.x;
+			for (int x = 0; x < d.n; x++, o++, q++) {
+				uint16_t v = *q, a = v >> 12, b = (uint16_t)(15 - a);
+				if (!a) continue;
+				if (a == 15) { *o = v; continue; }
+				uint16_t r = 0;
+				for (int c = 8; c >= 0; c -= 4) r |= (uint16_t)(div16(mul16(v >> c & 15, a) + mul16(bg >> c & 15, b) + 7, 15) << c);
+				*o = (uint16_t)((DOCK_A4 + (a > 7)) << 12 | r);
+			}
+		}
+		mv_rect_t r = dock_dot(&d, 0, 0);
+		if (d.dot) px_fill(p, &r, c4(DESK_DOCK_DOT, 15));
+	}
+	mv_rect_t l = dock_line(0, 0);
+	if (napps) px_fill(p, &l, c4(DESK_DOCK_LINE, 15));
+	mv_put(s, 0, 0, p, (uint32_t)dock_w, (uint32_t)dock_h, (uint32_t)dock_w * 2, MV_FMT_ARGB4444);
+	mv_free(p);
+	__mv_wm_dock_us = SYS_US - t0;
+	return s;
+}
+static void dock_at_now(int32_t *x, int32_t *y)   /* its corner as shown (hidden: on its way) */
+{
+	int32_t o = look.hide ? dock_out : 0;
+	*x = dock_x0 + (look.dock == MV_DOCK_LEFT ? -o : look.dock == MV_DOCK_RIGHT ? o : 0);
+	*y = dock_y0 + (look.dock == MV_DOCK_BOTTOM ? o : 0);
+}
+static int dock_in(int32_t x, int32_t y)          /* (x, y) on the Dock as shown */
+{
+	int32_t dx, dy;
+	if (!desk_on || (look.hide && !dsurf)) return 0;
+	dock_at_now(&dx, &dy);
+	return x >= dx && x < dx + dock_w && y >= dy && y < dy + dock_h;
+}
+static int dock_over(int32_t x, int32_t y) { return dsurf && dock_in(x, y); }
+/* a window over its place: 1 a framed one (near, near: a dragged one is not yet there), 2 one without a frame: the Dock keeps away */
+static int dock_met(int32_t near)
+{
+	int r = 0;
+	for (int i = 0; i < WMAX; i++) {
+		const struct win *w = &wins[i];
+		if (!w->owner || !w->shown) continue;
+		int32_t m = i == drag ? near : 0;
+		if (w->x - m >= dock_x0 + dock_w || w->x + w->w + m <= dock_x0 || w->y - m >= dock_y0 + dock_h || w->y + w->h + m <= dock_y0) continue;
+		if (!decorated(w)) return 2;
+		r = 1;
+	}
+	return r;
+}
+static void dock_plan(void)             /* from update(): is it on its layer now */
+{
+	int want = 0;
+	if (desk_on && need_layer_count() < LAYERS) {
+		int m = dock_met(40);
+		want = m < 2 && (look.hide ? dock_out < DOCK_OFF : m == 1);
+	}
+	mv_surface_t *o = dsurf;
+	if (want && (!o || dsurf_old)) {
+		mv_surface_t *n = dock_picture();
+		if (n) { dsurf = n; dsurf_old = 0; if (o) free_later(o); }   /* no memory: as it was */
+	} else if (!want && o) { dsurf = 0; free_later(o); }
+	if (!o != !dsurf) pointer_check();
+}
+/* hidden: the pointer held at its edge calls it out, gone from it - back (sketch o27-dock.png 3, 4) */
+#define DOCK_CALL_US 200000
+#define DOCK_LEAVE_US 500000
+#define DOCK_MOVE_US 150000
+static void dock_tick(void)
+{
+	static uint64_t at, left, last;
+	static int32_t from;
+	uint64_t now = mv_time_us();
+	if (!desk_on || !look.hide) { at = left = 0; dock_open = 0; dock_out = DOCK_OFF; return; }
+	int edge = look.dock == MV_DOCK_LEFT ? cx <= 0 : look.dock == MV_DOCK_RIGHT ? cx >= SW - 1 : cy >= SH - 1;
+	if (DOCK_SIDE && cy < TOPH) edge = 0;   /* the top bar's corner */
+	if (!dock_open) {
+		if (!edge || cbuttons || drag >= 0 || rsz >= 0 || mopen || sw_on || dock_met(0) > 1) at = 0;
+		else if (!at) at = now;
+		else if (now - at >= DOCK_CALL_US) { dock_open = 1; left = 0; from = dock_out; last = now; }
+	} else {
+		at = 0;
+		int32_t g = DOCK_OFF - DOCK_H;  /* the gap to the edge is its too */
+		int on = edge || (mopen == 3 && mm == &dockm) ||
+		         (cx >= dock_x0 - g && cx < dock_x0 + dock_w + g && cy >= dock_y0 - g && cy < dock_y0 + dock_h + g);
+		if (on) left = 0;
+		else if (!left) left = now;
+		if (dock_met(0) > 1) { dock_open = 0; dock_out = DOCK_OFF; return; }   /* a full screen came: at once */
+		if (left && now - left >= DOCK_LEAVE_US) { dock_open = 0; from = dock_out; last = now; }
+	}
+	int32_t to = dock_open ? 0 : DOCK_OFF;
+	if (dock_out == to) return;
+	int32_t d = (int32_t)(now - last) / (DOCK_MOVE_US / DOCK_OFF) + 1;
+	dock_out = dock_open ? (from > d ? from - d : 0) : from + d < DOCK_OFF ? from + d : DOCK_OFF;
 }
 /* the Dock's item at (x, y): 0 .. napps - 1 a program, 200 the trash, -1 none */
 static int dock_at(int32_t x, int32_t y)
 {
-	if (!desk_on || y < DOCK_Y || y >= DOCK_Y + DOCK_H || x < dock_x0 + DOCK_M || x >= dock_x0 + dock_w - DOCK_M) return -1;
-	int32_t k = (x - dock_x0 - DOCK_M) / dock_p, shown_apps = napps < dock_n - 1 ? napps : dock_n - 1;
+	if (!dock_in(x, y)) return -1;
+	int32_t dx, dy;
+	dock_at_now(&dx, &dy);
+	int32_t t = (DOCK_SIDE ? y - dy : x - dx) - DOCK_M, l = (DOCK_SIDE ? dock_h : dock_w) - 2 * DOCK_M;
+	if (t < 0 || t >= l) return -1;
+	int32_t k = t / dock_p, shown_apps = napps < dock_n - 1 ? napps : dock_n - 1;
 	if (k < shown_apps) return (int)k;
-	int32_t x1 = x - dock_x0 - DOCK_M - shown_apps * dock_p - DOCK_G;
+	int32_t x1 = t - shown_apps * dock_p - DOCK_G;
 	if (x1 < 0) return -1;
 	return x1 < dock_p ? 200 : -1;
+}
+static int32_t dock_mid(int it)         /* an item's middle along the Dock, on the screen */
+{
+	int32_t sa = napps < dock_n - 1 ? napps : dock_n - 1;
+	return (DOCK_SIDE ? dock_y0 : dock_x0) + DOCK_M + (it < 100 ? dock_p * it : dock_p * sa + DOCK_G) + dock_p / 2;
 }
 
 static void desk_draw_all(void)
 {
 	if (wall) mv_copy(base, 0, TOPH, wall, &(mv_rect_t){ 0, TOPH, SW, SH - TOPH });
 	else mv_gradient(base, &(mv_rect_t){ 0, TOPH, SW, SH - TOPH }, DESK_TOP, DESK_BOT);
-	mv_copy(strip, 0, 0, base, &(mv_rect_t){ 0, DOCK_Y, SW, DOCK_H });
+	dock_layout();
+	mv_rect_t sr = strip_at();
+	if (strip) mv_copy(strip, 0, 0, base, &sr);
 	fonts_desk();
 	icon_at(IC_DISK, DESK_DISK_N, DISK_X - 16, 40);
 	label_at(DISK_X, 40 + 46, T(1, "Disk"));   /* /disk (SD1's image) */
@@ -1211,12 +1419,96 @@ static void wall_load(void)             /* О8: the wallpaper, read and unpacked
 	if (f) mv_free(f);
 }
 
+/* ---------------------------------------------------------------- О27 the look (OS-API 95) */
+/* /disk/System/Settings/look.cfg, only the server reads and writes it: "theme = light | dark", "font = normal | small",
+ * "dock = bottom | left | right", "hide = 0 | 1"; '#' a remark; no file, an unknown word: the default. Safe mode: the
+ * defaults, nothing written. */
+static const char look_cfg[] = "/disk/System/Settings/look.cfg";
+static int look_safe(void)
+{
+	struct mv_os_info oi = { sizeof oi };
+	mv_os_info(&oi);
+	return (oi.boot_flags & MV_BOOT_SAFE) != 0;
+}
+static void look_load(void)
+{
+	char t[512];
+	look = (struct mv_look){ sizeof look, 0, 0, MV_DOCK_BOTTOM, 0 };
+	int32_t fd = look_safe() ? -1 : mv_open(look_cfg, MV_O_RDONLY, 0);
+	if (fd < 0) return;
+	int32_t n = mv_read(fd, t, sizeof t - 1);
+	mv_close(fd);
+	if (n < 0) return;
+	t[n] = 0;
+	for (char *p = t, *nx; *p; p = nx) {
+		size_t l = strcspn(p, "\r\n");
+		nx = p[l] ? p + l + 1 : p + l;
+		p[l] = 0;
+		p += strspn(p, " \t");
+		char *v = strchr(p, '=');
+		if (*p == '#' || !v) continue;
+		v += 1 + strspn(v + 1, " \t");
+		if (!strncmp(p, "theme", 5)) look.dark = !strncmp(v, "dark", 4);
+		else if (!strncmp(p, "font", 4)) look.small = !strncmp(v, "small", 5);
+		else if (!strncmp(p, "dock", 4)) look.dock = !strncmp(v, "left", 4) ? MV_DOCK_LEFT : !strncmp(v, "right", 5) ? MV_DOCK_RIGHT : MV_DOCK_BOTTOM;
+		else if (!strncmp(p, "hide", 4)) look.hide = *v == '1';
+	}
+}
+static int32_t look_save(void)
+{
+	if (look_safe()) return 0;
+	mv_mkdir("/disk/System", 0755);
+	mv_mkdir("/disk/System/Settings", 0755);
+	char t[160];
+	strcpy(t, "# the look of the system (wm writes it)\ntheme = ");
+	strcat(t, look.dark ? "dark" : "light");
+	strcat(t, "\nfont = ");
+	strcat(t, look.small ? "small" : "normal");
+	strcat(t, "\ndock = ");
+	strcat(t, look.dock == MV_DOCK_LEFT ? "left" : look.dock == MV_DOCK_RIGHT ? "right" : "bottom");
+	strcat(t, look.hide ? "\nhide = 1\n" : "\nhide = 0\n");
+	int32_t fd = mv_open(look_cfg, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	if (fd < 0) return fd;
+	int32_t r = mv_write(fd, t, (uint32_t)strlen(t));
+	mv_close(fd);
+	return r < 0 ? r : 0;
+}
+static mv_surface_t *strip_new(void) { return DOCK_SIDE ? mv_surface_new(DOCK_H, SH, MV_FMT_RGB565, 0) : mv_surface_new(SW, DOCK_H, MV_FMT_RGB565, 0); }
+static int follows(mv_tid_t p) { return __mv_alive(p) && (K_PUB->tasks[p & 0xFF].flags & K_TF_LOOK); }
+static int32_t look_set(const struct mv_look *l, int save)   /* at once, everywhere */
+{
+	if (!desk_on) return MV_EBUSY;
+	if (l->dark == look.dark && l->small == look.small && l->dock == look.dock && l->hide == look.hide) return 0;
+	int dock = l->dock != look.dock || l->hide != look.hide;
+	if (dock && DOCK_SIDE != (l->dock != MV_DOCK_BOTTOM)) {
+		struct mv_look o = look;
+		look = *l;
+		mv_surface_t *n = strip_new();
+		if (!n) { look = o; return MV_ENOMEM; }
+		free_later(strip);
+		strip = n;
+	}
+	look = *l;
+	look.size = sizeof look;
+	if (tip_on) layer0_off();
+	if (dock) { dock_open = 0; dock_out = DOCK_OFF; tip_item = -1; }
+	field_set();
+	desk_draw_all();
+	if (dock)
+		for (int i = 0; i < WMAX; i++)  /* the maximised ones: over the new field, back where they were as before */
+			if (wins[i].owner && wins[i].maxed && !(wins[i].flags & MV_WIN_FULLSCREEN))
+				place(i, flx0, fy0, flx1 - flx0 - 2, fy1 - fy0 - DECO_TB - 2, 0);
+	for (int i = 0; i < WMAX; i++) if (wins[i].owner && follows(wins[i].owner)) push(i, MV_EV_LOOK, 0, 0);
+	return save ? look_save() : 0;
+}
+
 static int32_t desk_set(int on)
 {
 	if (on == desk_on) return 0;
 	if (on) {
 		base = mv_surface_new(SW, SH, MV_FMT_RGB565, 0);
-		strip = mv_surface_new(SW, DOCK_H, MV_FMT_RGB565, 0);
+		look_load();                    /* О27: look.cfg */
+		strip = strip_new();
 		icons = mv_surface_new(40, IC_TRASH16 + DESK_TRASH16_N, MV_FMT_ARGB4444, MV_SURF_CLEAR);
 		if (!base || !strip || !icons) {
 			if (base) mv_surface_free(base);
@@ -1233,7 +1525,7 @@ static int32_t desk_set(int on)
 		mv_put(icons, 0, IC_WIN16, desk_win16, DESK_WIN16_N, DESK_WIN16_N, DESK_WIN16_N * 2, MV_FMT_ARGB4444);
 		mv_put(icons, 0, IC_TRASH16, desk_trash16, DESK_TRASH16_N, DESK_TRASH16_N, DESK_TRASH16_N * 2, MV_FMT_ARGB4444);
 		desk_on = 1;
-		fy0 = TOPH; fy1 = FIELD_Y1;
+		field_set();
 		pins_load();                    /* О6.1: dock.cfg */
 		dock_update();
 		wall_load();
@@ -1243,7 +1535,8 @@ static int32_t desk_set(int on)
 		if (mopen && mopen != 2) menu_close();   /* the bar's, the sign's */
 		if (!mopen) layer0_off();       /* the tooltip */
 		desk_on = 0;
-		fy0 = 0; fy1 = SH;
+		fy0 = 0; fy1 = SH; flx0 = 0; flx1 = SW;
+		look = (struct mv_look){ sizeof look, 0, 0, MV_DOCK_BOTTOM, 0 };
 		while (nmini) { struct win *w = &wins[minis[0]]; w->mini = 0; w->shown = 1; mini_out(minis[0]); }   /* no Dock: shown again */
 		update();                       /* the desktop no longer read from base */
 		free_later(base); free_later(strip); free_later(icons);
@@ -1354,7 +1647,11 @@ static int32_t do_open(const struct mv_win_new *n0, const char *title, mv_tid_t 
 	w->fflags = n->flags & ~MV_WIN_FULLSCREEN;
 	w->min_w = n->min_w; w->min_h = n->min_h;
 	w->hot = w->press = 0; w->maxed = 0; w->mini = 0; w->menu = 0; w->fseq = 0;
-	w->x = n->x == MV_WIN_CENTER ? (SW - w->w) / 2 : n->x;
+	w->x = n->x == MV_WIN_CENTER ? (flx1 - flx0 - w->w > 0 ? flx0 + (flx1 - flx0 - w->w) / 2 : (SW - w->w) / 2) : n->x;
+	if ((n->flags & MV_WIN_DECOR) && n->x != MV_WIN_CENTER) {   /* О27: beside a Dock at a side, not under it */
+		if (flx1 < SW && w->x < flx1 && w->x + w->w > flx1) w->x = flx1 - w->w > 0 ? flx1 - w->w : 0;
+		if (flx0 > 0 && w->x >= 0 && w->x < flx0) w->x = flx0;
+	}
 	w->y = n->y == MV_WIN_CENTER ? (fy1 - fy0 - w->h > 0 ? fy0 + (fy1 - fy0 - w->h) / 2 : fy0) : n->y;
 	w->fx = w->x; w->fy = w->y; w->fw = n->w; w->fh = n->h;
 	if (full) { w->x = w->y = 0; w->w = SW; w->h = SH; }
@@ -1399,10 +1696,11 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 	if (q->m.type == WM_GRAB) return grab_screen(q, c, proc, t);
 	if (q->m.type == WM_WIN_AT) return serve_win_at(q, proc, t);
 	if (q->m.type == WM_APP_NAME) return app_rename(proc, c->has_arg ? c->arg : 0);
+	if (q->m.type == WM_LOOK) return look_set(&(struct mv_look){ sizeof look, (uint32_t)q->a & 1, (uint32_t)q->a >> 8 & 1, (uint32_t)q->b & 3, (uint32_t)q->b >> 8 & 1 }, 1);
 	if (q->m.type == WM_SCREEN) {
 		uint32_t sf = 0;
 		for (int k = 1; k < 4; k++) sf += !spr_owner[k];
-		struct mv_screen_info si = { sizeof si, 800, 600, 60, 8, (uint32_t)(LAYERS - layered_count()), 4, sf, { 0, (int16_t)fy0, 800, (int16_t)(fy1 - fy0) } };
+		struct mv_screen_info si = { sizeof si, 800, 600, 60, 8, (uint32_t)(LAYERS - (dsurf != 0) - layered_count()), 4, sf, { (int16_t)flx0, (int16_t)fy0, (int16_t)(flx1 - flx0), (int16_t)(fy1 - fy0) } };
 		mv_forbid();
 		if (__mv_alive(t)) { struct mv_screen_info *o = q->out; uint32_t n = o->size < sizeof si ? o->size : sizeof si; si.size = n; memcpy(o, &si, n); }
 		mv_permit();
@@ -1550,7 +1848,6 @@ static struct evq qs[QMAX];
 uint32_t __mv_wm_lost;                  /* events lost to full queues (the tests) */
 static uint8_t keys[32];                /* HID keys held now */
 static volatile uint32_t mods;
-static uint32_t cbuttons;
 static uint16_t rep_key;
 static uint64_t rep_due;
 int32_t __mv_wm_pointer[2];             /* where the server has the pointer (the tests; the cursor is О4.5) */
@@ -1689,13 +1986,9 @@ static void desk_press(void)
  * process with a menu, is focused; a context menu (mv_menu_popup). Either open on layer 0 (the windows'
  * layers start at 1 then) with the hardware shadow; a submenu in the menu's place ("‹" back). An open
  * menu takes the mouse and the keys; the focus stays. The Dock's tooltip uses the same layer. */
-struct mitem { char text[64]; uint32_t id, key; uint16_t flags; uint8_t level, mods; const uint16_t *src; uint8_t icon; };   /* icon: its row in isurf + 1, 0: none */
-struct menu { int32_t n; mv_surface_t *isurf; struct mitem it[MV_MENU_ITEMS]; };   /* isurf: the items' icons, 16 x 16 each, one under another (ARGB4444) */
 static struct menu popm;                /* the context menu */
 static struct menu sysm;                /* О6.1: the menu at the sign (the server's own) */
-static struct menu dockm;               /* О6.1: a Dock program's (the right button) */
 static int mwin = -1;                   /* whose menu (its MV_EV_MENU) */
-static struct menu *mm;
 static int mtitle;                      /* the bar's: the open title's item */
 static int msub = -1;                   /* the item whose submenu is shown in the menu's place, -1: none */
 static int mhot = -1;                   /* the row lit, -1: none */
@@ -1710,7 +2003,6 @@ static mv_surface_t *menu_marks;        /* A4: check, right, left */
 static int32_t bar_tx[8], bar_tw[8], bar_ti[8], bar_tn;   /* the bar's titles as drawn: x, width, the item */
 static uint32_t fseq;                   /* focus order (a window's last focus) */
 static uint8_t eaten[32];               /* keys the menus took (a shortcut, F10, a key in an open menu): their KEY_UP dropped too */
-static int tip_item = -1, tip_on;
 static uint64_t tip_t;
 uint32_t __mv_wm_menu_us, __mv_wm_hover_us;   /* the last menu drawn, the last lit row changed (the tests) */
 
@@ -1892,12 +2184,13 @@ static int32_t menu_build(void)         /* the rows, the size, the place, a surf
 	}
 	if (w > SW) w = SW;
 	int32_t x = mopen == 1 ? mx : mpx, y = mopen == 1 ? TOPH - 1 : mpy;
-	int up = mopen == 3 && mm == &dockm;    /* О6.1: the Dock's menu above it: its room up to the top */
-	int32_t room = up ? mpy : mopen != 2 ? SH - y - 4 : SH;   /* OS-API 61: taller - scrolled, arrows at the top and the bottom */
+	int dk = mopen == 3 && mm == &dockm, up = dk && !DOCK_SIDE;    /* О6.1: the Dock's menu above it: its room up to the top */
+	int32_t room = up ? mpy : dk ? SH - TOPH - 8 : mopen != 2 ? SH - y - 4 : SH;   /* OS-API 61: taller - scrolled, arrows at the top and the bottom */
 	if (h > room) { mscr = 1; h = room; if (mopen == 2) y = 0; }
 	if (mopen == 1) for (int t = 0; t < bar_tn; t++) if (bar_ti[t] == mtitle) x = bar_tx[t];
 	if (mopen == 3 && sys_lit == 2) x = mpx - w;    /* О24: its right edge under the arrow */
 	if (up) y = mpy - h;                    /* О6.1: the Dock's menu above it */
+	if (dk && look.dock == MV_DOCK_RIGHT) x = mpx - w;   /* О27: beside it */
 	if (mopen == 2 && msub < 0 && y + h > SH) y = y - h >= 0 ? y - h : SH - h;   /* no room under the pointer: above it */
 	if (y + h > SH) y = SH - h;
 	if (x + w > SW) x = SW - w;
@@ -2216,7 +2509,7 @@ static void menu_gone(int i)            /* window i closed or hidden: its menu s
  * and icon), "Все программы…", "Файлы", "Настройки…"; an item whose program is not on the disk is grey. A
  * choice starts the program detached, from a task of the server's (the server does not wait for the load). */
 #define SYS_PROGS 48
-enum { SYS_ABOUT = 1, SYS_ALL, SYS_FILES, SYS_SETTINGS, SYS_NONE = 99, SYS_PROG = 100, DOCK_NEW = 301, DOCK_PIN, DOCK_CLOSE, DOCK_AUTO, UPD_OPEN = 400 };
+enum { SYS_ABOUT = 1, SYS_ALL, SYS_FILES, SYS_SETTINGS, SYS_NONE = 99, SYS_PROG = 100, DOCK_NEW = 301, DOCK_PIN, DOCK_CLOSE, DOCK_AUTO, DOCK_PLACE, DOCK_HIDE = DOCK_PLACE + 3, UPD_OPEN = 400 };
 static const char *const sys_paths[] = { 0, "/disk/Programs/Settings.mvx", "/disk/System/Apps.mvx", "/disk/Programs/Files.mvx", "/disk/Programs/Settings.mvx" };
 static char sys_name[SYS_PROGS][WM_NAME], sys_file[SYS_PROGS][48];
 static uint16_t sys_ic[SYS_PROGS][256];
@@ -2695,28 +2988,48 @@ static void dock_item(const char *text, uint32_t id, uint16_t flags)
 	memcpy(it->text, text, l);
 	it->id = id; it->flags = flags; it->level = 1;
 }
+static void dock_menu_open(int32_t at)   /* dockm, from that point along the Dock */
+{
+	mm = &dockm; mwin = -1; mopen = 3; msub = -1; mhot = -1; sys_lit = 0;
+	mpx = look.dock == MV_DOCK_LEFT ? dock_x0 + dock_w + 4 : look.dock == MV_DOCK_RIGHT ? dock_x0 - 4 : at;
+	mpy = DOCK_SIDE ? at : dock_y0 - 4;
+	menu_opened();
+	if (menu_build()) { mopen = 0; mm = 0; }
+}
 static void dock_menu(int it)
 {
-	if (mopen || sw_on || it < 0 || it >= napps) return;
+	if (mopen || sw_on) return;
+	dockm.n = 0;
+	if (it < 0 || it >= napps) {            /* О27: its empty places, the line, the trash: where it is, hidden or not */
+		dock_item(T(60, "At the bottom"), DOCK_PLACE + MV_DOCK_BOTTOM, look.dock == MV_DOCK_BOTTOM ? MV_MENU_CHECKED : 0);
+		dock_item(T(61, "At the left"), DOCK_PLACE + MV_DOCK_LEFT, look.dock == MV_DOCK_LEFT ? MV_MENU_CHECKED : 0);
+		dock_item(T(62, "At the right"), DOCK_PLACE + MV_DOCK_RIGHT, look.dock == MV_DOCK_RIGHT ? MV_MENU_CHECKED : 0);
+		dock_item("", 0, MV_MENU_SEP);
+		dock_item(T(63, "Hide beyond the edge"), DOCK_HIDE, look.hide ? MV_MENU_CHECKED : 0);
+		dock_menu_open(DOCK_SIDE ? cy : cx);
+		return;
+	}
 	struct dapp *a = &apps[it];
 	dock_proc = a->proc;
 	dock_path[0] = 0;
 	if (a->pin >= 0) memcpy(dock_path, pins[a->pin].path, sizeof dock_path);
 	else if (mv_proc_path(a->proc, dock_path, sizeof dock_path) < 0 || dock_path[0] != '/') dock_path[0] = 0;
 	int pinned = dock_path[0] && pin_find(dock_path) >= 0;
-	dockm.n = 0;
 	dock_item(T(20, "New window"), DOCK_NEW, dock_path[0] ? 0 : MV_MENU_OFF);
 	dock_item(T(21, "Keep in Dock"), DOCK_PIN, (uint16_t)((dock_path[0] && pins_ok ? 0 : MV_MENU_OFF) | (pinned ? MV_MENU_CHECKED : 0)));
 	int au = pins_ok && as_load(&autos) == 0;   /* pins_ok: not in safe mode */
 	dock_item(T(23, "Open at startup"), DOCK_AUTO, (uint16_t)((dock_path[0] && au ? 0 : MV_MENU_OFF) | (au && dock_path[0] && as_find(&autos, dock_path) >= 0 ? MV_MENU_CHECKED : 0)));
 	dock_item(T(22, "Close all windows"), DOCK_CLOSE, dock_proc ? 0 : MV_MENU_OFF);
-	mm = &dockm; mwin = -1; mopen = 3; msub = -1; mhot = -1; sys_lit = 0;
-	mpx = dock_x0 + DOCK_M + dock_p * it; mpy = DOCK_Y - 4;
-	menu_opened();
-	if (menu_build()) { mopen = 0; mm = 0; }
+	dock_menu_open(dock_mid(it) - dock_p / 2);
 }
 static void dock_do(uint32_t id)
 {
+	if (id >= DOCK_PLACE && id <= DOCK_HIDE) {
+		struct mv_look l = look;
+		if (id == DOCK_HIDE) l.hide = !l.hide; else l.dock = id - DOCK_PLACE;
+		look_set(&l, 1);
+		return;
+	}
 	if (id == DOCK_NEW && dock_path[0]) {
 		int q = pin_find(dock_path);
 		if (q >= 0 && !dock_proc) pin_start(q);
@@ -2779,11 +3092,10 @@ static void tip_check(void)
 	if (it < 0 || tip_on || mopen || mv_time_us() - tip_t < 500000) return;
 	fonts_desk();
 	if (!f_r12) return;
-	int32_t sa = napps < dock_n - 1 ? napps : dock_n - 1, c;
-	const char *name = T(2, "Trash");
-	if (it < 100) { name = apps[it].name; c = dock_x0 + DOCK_M + dock_p * it + dock_p / 2; }
-	else c = dock_x0 + DOCK_M + dock_p * sa + DOCK_G + dock_p / 2;
+	int32_t c = dock_mid(it);
+	const char *name = it < 100 ? apps[it].name : T(2, "Trash");
 	int32_t tw = mv_text_width(f_r12, name, -1), w = tw + 12, x = c - tw / 2 - 6;
+	if (DOCK_SIDE) x = look.dock == MV_DOCK_LEFT ? dock_x0 + dock_w + 6 : dock_x0 - 6 - w;   /* О27: beside the item */
 	if (x + w > SW) x = SW - w;
 	if (x < 0) x = 0;
 	mv_surface_t *s = mv_surface_new((uint32_t)w, 20, MV_FMT_RGB565, 0);
@@ -2796,7 +3108,7 @@ static void tip_check(void)
 	mv_text(s, f_r12, 6, 14, name, -1, MENU_TIP_TEXT);
 	layer0_off();
 	msurf = s; mshadow = 0; tip_on = 1;
-	mx = x; my = DOCK_Y - 26; mw = w; mh = 20;
+	mx = x; my = DOCK_SIDE ? c - 10 : dock_y0 - 26; mw = w; mh = 20;
 }
 
 static void menu_free(struct menu *m)
@@ -3237,14 +3549,14 @@ static void mouse_event(const struct k_input_ev *m)
 				__mv_wm_click_us = SYS_US;
 				sw_done(0);             /* О4.7: a press shuts Alt+Tab, nothing chosen (Alt + it drags as before) */
 				int z, u = hit(cx, cy, &z);
-				if (u < 0 && desk_on && (cy < TOPH || dock_at(cx, cy) >= 0 || (cy >= DOCK_Y && cy < DOCK_Y + DOCK_H && cx >= dock_x0 && cx < dock_x0 + dock_w))) {
+				if (u < 0 && desk_on && (cy < TOPH || dock_in(cx, cy))) {
 					int t = bar_title_at(cx, cy);
 					if (b == 0 && vol_hit(cx, cy)) vol_open();   /* О7.4: the volume */
 					else if (b == 0 && upd_hit(cx, cy)) { upd_open(); mfresh = mopen; }   /* О24: the updates */
 					else if (b == 0 && t >= 0) { menu_bar_open(t, 0); mfresh = mopen; }   /* О4.7: a title of the bar's menu */
 					else if (b == 0 && cy < TOPH && cx < 32) { sys_open(); mfresh = mopen; }   /* О6.1: the sign */
 					else if (b == 0) dock_click(dock_at(cx, cy));   /* the bar, the Dock: the server's; the focus stays */
-					else if (b == 1 && dock_at(cx, cy) < 100) { dock_menu(dock_at(cx, cy)); mfresh = mopen; }   /* О6.1: a program's menu */
+					else if (b == 1 && cy >= TOPH) { dock_menu(dock_at(cx, cy)); mfresh = mopen; }   /* О6.1: a program's menu; О27: the Dock's */
 					grab = -1;
 					cbuttons |= 1u << b;
 					continue;
@@ -3268,7 +3580,7 @@ static void mouse_event(const struct k_input_ev *m)
 					if (title) { dc_win = u; dc_ms = in_ms; dc_x = cx; dc_y = cy; }
 					if (hover >= 0 && alive_win(hover)) push(hover, MV_EV_LEAVE, 0, 0);
 					hover = -1;
-					int32_t hi = fy1 - wins[u].h > fy0 ? fy1 - wins[u].h : fy0;   /* all of it in the field; taller: its top at the field's */
+					int32_t hi = SH - wins[u].h > fy0 ? SH - wins[u].h : fy0;   /* all of it on the screen (О27: under the Dock too); taller: its top at the field's */
 					drag_lo = title ? fy0 : -32768; drag_hi = title ? hi : 32767;
 					K_PUB->input->dlim = title ? 0x80000000u | (uint32_t)hi << 16 | (uint32_t)fy0 : 0;   /* before the drag word */
 					drag = u; dox = cx - wins[u].x; doy = cy - wins[u].y;
@@ -3414,6 +3726,7 @@ static void input(void)
 	}
 	in_ms = 0;
 	repeat();
+	dock_tick();
 	deco_hot();
 	tip_check();
 	menu_tick();
@@ -3610,6 +3923,12 @@ static int32_t grab_screen(const struct wm_req *q, const struct copy *c, mv_tid_
 	for (int k = nz - 1; k >= 0; k--) {
 		struct win *w = &wins[zorder[k]];
 		if (w->shown && w->owner != proc) grab_win(g, w, w->surf, &r);
+	}
+	if (dsurf) {                    /* О27: the Dock over the windows */
+		struct win m = { 0 };
+		dock_at_now(&m.x, &m.y);
+		m.w = dock_w; m.h = dock_h; m.alpha = 255; m.format = MV_FMT_ARGB4444;
+		grab_win(g, &m, dsurf, &r);
 	}
 	if (msurf) {                    /* a menu, the tooltip, Alt+Tab */
 		struct mv_surface_info mi = { sizeof mi };
@@ -3913,6 +4232,23 @@ mv_err_t mv_app_name(const char *name)
 	if (name && strlen(name) > 255) return MV_EINVAL;
 	struct wm_req r = { .p = name };
 	return call(&r, WM_APP_NAME);
+}
+mv_err_t mv_look(struct mv_look *l)     /* О27: no request: the server's words, read whole under forbid */
+{
+	if (!l || l->size < 8) return MV_EINVAL;
+	uint32_t n = l->size < sizeof look ? l->size : sizeof look;
+	mv_forbid();
+	K_PUB->tasks[K_PUB->cur->process & 0xFF].flags |= K_TF_LOOK;
+	memcpy(l, &look, n);
+	l->size = n;
+	mv_permit();
+	return 0;
+}
+mv_err_t mv_look_set(const struct mv_look *l)
+{
+	if (!l || l->size < sizeof look || l->dark > 1 || l->small > 1 || l->dock > MV_DOCK_RIGHT || l->hide > 1) return MV_EINVAL;
+	struct wm_req q = { .a = (int32_t)(l->dark | l->small << 8), .b = (int32_t)(l->dock | l->hide << 8) };
+	return call(&q, WM_LOOK);
 }
 mv_err_t mv_win_fullscreen(mv_win_t *w, int32_t on) { struct wm_req r = { .win = (uint32_t)w, .a = on != 0 }; return call(&r, WM_FULL); }
 mv_err_t mv_win_at(int32_t x, int32_t y, mv_rect_t *outer, char *name, uint32_t size)

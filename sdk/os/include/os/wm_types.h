@@ -48,6 +48,7 @@ struct mv_win_new {
 #define MV_EV_SCREEN      16            /* the screen mode changed */
 #define MV_EV_MENU        17            /* О4.7: key = the chosen item's id; 0: a context menu closed with no choice */
 #define MV_EV_JOY         19            /* О25 (OS-API 93): a gamepad changed: key = the port (MV_JOY_PANEL: the buttons), buttons = MV_JOY_* now; no repeats */
+#define MV_EV_LOOK        20            /* О27 (OS-API 95): the look changed (mv_look): draw everything again; only to programs that called mv_look */
 #define MV_EV_OPEN        18            /* О6.2 (OS-API 61 о): text = what to open (mv_app_open's arg); to the window of mv_win_opens */
 
 #define MV_MOD_SHIFT  0x0001
@@ -111,6 +112,18 @@ struct mv_screen_info {
 	uint32_t layers, layers_free;   /* hardware windows: 8; windows get at most 6 of them (OS-API 49), layers_free of those */
 	uint32_t sprites, sprites_free; /* 4; sprite 0 is the cursor */
 	mv_rect_t work;                 /* the screen without the panel */
+};
+
+/* О27 (OS-API 95) the look of the system: mv_look, mv_look_set; MV_EV_LOOK when it changed */
+#define MV_DOCK_BOTTOM 0
+#define MV_DOCK_LEFT   1
+#define MV_DOCK_RIGHT  2
+struct mv_look {
+	uint32_t size;
+	uint32_t dark;                  /* 1: the dark theme */
+	uint32_t small;                 /* 1: the small font (11 and 10 pixels for 13 and 12, a list's row 16 for 20) */
+	uint32_t dock;                  /* MV_DOCK_* */
+	uint32_t hide;                  /* 1: the Dock beyond its edge until the pointer comes there */
 };
 
 /* Б1.7 (OS-API 73) mv_screen_grab */
