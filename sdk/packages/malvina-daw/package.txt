@@ -1,0 +1,13 @@
+# Malvina DAW: a repository of its own beside this one (andykarpov/malvina-daw, private): make there (SDK: a worktree at the
+# release it needs). Not in the image. A new version: ver + show here, then mkstore.sh <key> <published catalog.txt> malvina-daw
+outside
+ver 1
+show 1.0
+os 0.9
+kind app
+name Malvina DAW
+about MIDI sequencer: tracks, notes, drums, recording, MIDI clock
+about.ru MIDI-секвенсор: дорожки, ноты, ударные, запись, MIDI clock
+icon sdk/packages/malvina-daw/icon.png
+file ../malvina-daw/build/MalvinaDAW.mvx Programs/MalvinaDAW.mvx
+file ../malvina-daw/ru.cat System/Locale/ru/malvina-daw.cat
