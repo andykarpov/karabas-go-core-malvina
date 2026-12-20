@@ -23,10 +23,14 @@ JSON = core.json
 
 # map / par options (cost table 2 by default, the rule of all the cores)
 MAP_T_go ?= 2
-MAP_T_mini ?= 4
+MAP_T_mini ?= 9
 MAP_T_minig ?= 2
 MAP = -logic_opt off -ol high -xe n -xt 3 -register_duplication off -r 4 -global_opt off -mt 2 -detail -ir off -pr b -lc auto -power off
-PAR = -ol high -xe c -mt 4
+PAR = -ol high -xe c -mt $(PAR_MT_$(1))
+# the router threads: Mini closes with one only (О25.5: four miss by 0.07 ns on the same placement)
+PAR_MT_go ?= 4
+PAR_MT_mini ?= off
+PAR_MT_minig ?= 4
 
 INCLUDES = $(wildcard ../modules/rtl/mcu/*.vh)
 
