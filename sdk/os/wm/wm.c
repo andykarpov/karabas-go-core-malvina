@@ -1922,7 +1922,7 @@ struct wev {                            /* an event as queued (its text, if any,
 	uint32_t win, time_ms, ch;
 	int16_t x, y, dx, dy, w, h;
 };
-struct evq { mv_tid_t task; uint8_t head, n; struct wev ev[QLEN]; };
+struct evq { mv_tid_t task; uint8_t head, n, waits; struct wev ev[QLEN]; };   /* waits: in mv_event, nothing to take (О28) */
 static struct evq qs[QMAX];
 uint32_t __mv_wm_lost;                  /* events lost to full queues (the tests) */
 static uint8_t keys[32];                /* HID keys held now */
@@ -3944,12 +3944,13 @@ static int32_t wm_main(void *arg)
  * comes after is the program's question; gone, and the program still there 2 s later: "Cancel". */
 static mv_tid_t cl_by;                  /* who follows it, 0: nobody */
 static uint32_t cl_old[WMAX], cl_sent[WMAX];    /* handles: the dialogs open at the start, the windows asked */
-static struct { mv_tid_t p; uint64_t gone; uint8_t asked; } cl_p[WMAX];   /* the programs that asked; gone: since when without the question, 0: it is there */
+static struct { mv_tid_t p; uint64_t gone; uint8_t asked; } cl_p[WMAX];   /* the programs that asked; gone: since when without the question
+                                        * and idle (waiting for events: not writing what the answer said), 0: not so */
 uint32_t __mv_wm_refuse_us = 2000000;
 static int cl_mine(int i, mv_tid_t by) { return wins[i].owner && wins[i].owner != by && (wins[i].shown || wins[i].mini); }
 static int32_t cl_ask(mv_tid_t p)       /* what it is to be sent now; its MV_CLOSING_* */
 {
-	int dlg = 0, question = 0, k;
+	int dlg = 0, question = 0, busy = 0, k;
 	for (int z = 0; z < nz; z++) {          /* the topmost first */
 		int i = zorder[z];
 		if (wins[i].owner != p || !cl_mine(i, cl_by) || !(wins[i].flags & MV_WIN_DIALOG)) continue;
@@ -3957,8 +3958,12 @@ static int32_t cl_ask(mv_tid_t p)       /* what it is to be sent now; its MV_CLO
 		else if (!dlg && cl_sent[i] != handle(i)) { cl_sent[i] = handle(i); push(i, MV_EV_CLOSE, 0, 0); }
 		dlg = 1;
 	}
-	for (int i = 0; i < WMAX && !dlg; i++)
-		if (wins[i].owner == p && cl_mine(i, cl_by) && cl_sent[i] != handle(i)) { cl_sent[i] = handle(i); push(i, MV_EV_CLOSE, 0, 0); }
+	for (int i = 0; i < WMAX; i++) {
+		if (wins[i].owner != p || !cl_mine(i, cl_by)) continue;
+		struct evq *q = queue_of(wins[i].task, 0);
+		busy |= !q || !q->waits || q->n;
+		if (!dlg && cl_sent[i] != handle(i)) { cl_sent[i] = handle(i); push(i, MV_EV_CLOSE, 0, 0); }
+	}
 	for (k = 0; k < WMAX && cl_p[k].p != p; k++) ;
 	if (k == WMAX) {
 		if (!question) return MV_CLOSING_WAIT;
@@ -3967,6 +3972,7 @@ static int32_t cl_ask(mv_tid_t p)       /* what it is to be sent now; its MV_CLO
 	}
 	uint64_t now = mv_time_us();
 	if (question) { cl_p[k].gone = 0; return MV_CLOSING_ASKS; }
+	if (busy) { cl_p[k].gone = 0; return MV_CLOSING_WAIT; }   /* saving, say: the answer was not No */
 	if (!cl_p[k].gone) cl_p[k].gone = now;
 	return now - cl_p[k].gone >= __mv_wm_refuse_us ? MV_CLOSING_REFUSED : MV_CLOSING_WAIT;
 }
@@ -4292,7 +4298,11 @@ int32_t mv_event(struct mv_event *e, uint32_t timeout_us)
 			if (now >= end) return 0;
 			left = (uint32_t)(end - now);
 		}
-		if (mv_wait(MV_SIG_WINDOW | MV_SIG_BREAK, left) & MV_SIG_BREAK) return MV_EINTR;
+		struct evq *q = queue_of(mv_task_self(), 0);   /* О28: idle, for mv_close_all */
+		if (q) q->waits = 1;
+		uint32_t got = mv_wait(MV_SIG_WINDOW | MV_SIG_BREAK, left);
+		if (q) q->waits = 0;
+		if (got & MV_SIG_BREAK) return MV_EINTR;
 	}
 }
 int32_t mv_event_peek(struct mv_event *e) { if (!e || e->size < 8) return MV_EINVAL; return take(e, 0); }

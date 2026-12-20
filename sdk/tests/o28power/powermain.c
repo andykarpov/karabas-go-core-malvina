@@ -97,6 +97,15 @@ static long dark(void) { struct mv_look l = { .size = sizeof l }; mv_look(&l); r
 #define OLD "/sd2/malvina/Settings.old/"
 
 /* ---- the run A: a card, the look dark, a program of the catalogue over the image's, one opened at the start */
+static int32_t writer(void *arg)        /* a2: writes, neither synced nor closed */
+{
+	(void)arg;
+	static char b[700];
+	memset(b, 'w', sizeof b);
+	int32_t fd = mv_open("/disk/bg.txt", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	for (;;) { mv_write(fd, b, sizeof b); quiet(5); }
+	return 0;
+}
 static void a0(void)
 {
 	check("an ordinary start", flags(), 0);
@@ -109,11 +118,23 @@ static void a0(void)
 	check("mv_close_all: no such thing to do", mv_close_all(3, 0), MV_EINVAL);
 	check("mv_close_all: nobody follows it", mv_close_all(MV_CLOSE_POLL, &c), MV_EINVAL);
 	check("the old stub's", stub("old") > 0, 1);
-	check("asked: both are there", mv_close_all(MV_CLOSE_START, &c), 2);
+	check("asked: both are there, not the caller", mv_close_all(MV_CLOSE_START, &c), 2);
 	for (int k = 0; k < 100 && mv_close_all(MV_CLOSE_POLL, &c) > 0; k++) quiet(20);
 	check("the dialog that was open first, then its window: all closed", mv_close_all(MV_CLOSE_POLL, &c), 0);
 	check("none of them is named", c.proc, 0);
-	mv_tid_t p = stub("ask");
+	/* yes, and the program works on (writes its file) longer than 2 s: not refused */
+	mv_tid_t p = stub("slow");
+	mv_close_all(MV_CLOSE_START, &c);
+	win("slow question");
+	mv_close_all(MV_CLOSE_POLL, &c);
+	check("its question is seen", c.state, MV_CLOSING_ASKS);
+	key(0x1C);                              /* y */
+	long refused = 0, n = 1;
+	for (int k = 0; k < 60 && n > 0; k++) { quiet(100); n = mv_close_all(MV_CLOSE_POLL, &c); refused |= n > 0 && c.state == MV_CLOSING_REFUSED; }
+	check("busy after the answer: never refused", refused, 0);
+	check("and then closed", n, 0);
+	mv_close_all(MV_CLOSE_STOP, 0);
+	p = stub("ask");
 	mv_close_all(MV_CLOSE_START, &c);
 	for (int k = 0; k < 100 && c.state != MV_CLOSING_ASKS; k++) { quiet(20); mv_close_all(MV_CLOSE_POLL, &c); }
 	check("the question is seen", c.state, MV_CLOSING_ASKS);
@@ -125,7 +146,12 @@ static void a0(void)
 	quiet(2000);
 	check("the program stays: refused", (mv_close_all(MV_CLOSE_POLL, &c), (long)c.state), MV_CLOSING_REFUSED);
 	mv_close_all(MV_CLOSE_STOP, 0);
+	mv_close_all(MV_CLOSE_STOP, 0);
 	check("not followed any more", mv_close_all(MV_CLOSE_POLL, &c), MV_EINVAL);
+	/* an install cut short: an ordinary start finishes it, a safe one does not */
+	mv_mkdir("/sd2/malvina/Packages/cut.new", 0755);
+	put("/sd2/malvina/Packages/cut.new/0", "new");
+	put("/sd2/malvina/Packages/cut.do", "ver 1\nshow 1.0\nos 0.1\nfile Programs/cut.txt\n");
 	/* the same by the hand */
 	stub("quick");
 	power();
@@ -143,7 +169,8 @@ static void a0(void)
 	shot("waits");
 	check("the other has closed", __mv_wm_titled("quick"), 0);
 	key(0x11);                              /* n: the question has the keyboard */
-	check("its No cancels the switching off", gone("Выключение", 4000), 1);
+	quiet(2500);                            /* the box goes when the state changes, then a new one: no gap taken */
+	check("its No cancels the switching off", gone("Выключение", 2000), 1);
 	check("and the program is there", __mv_wm_titled("ask"), 1);
 	/* the safe mode by the check box */
 	power();
@@ -158,10 +185,8 @@ static void a0(void)
 }
 static void a1(void)
 {
-	mv_mkdir("/sd2/malvina/Packages/cut.new", 0755);       /* an install that was cut */
-	put("/sd2/malvina/Packages/cut.new/0", "new");
-	put("/sd2/malvina/Packages/cut.do", "ver 1\nshow 1.0\nos 0.1\nfile Programs/cut.txt\n");
 	check("the safe mode", flags(), MV_BOOT_SAFE);
+	check("the cut install is not finished in safe mode", text("/sd2/malvina/Packages/cut.do") != 0 && text("/sd2/malvina/Programs/cut.txt") == 0, 1);
 	check("the image's program, not the card's", has("/disk/Programs/over.txt", "image"), 1);
 	check("the look by default", dark(), 0);
 	check("the language as chosen", !strcmp(lang(), "ru"), 1);
@@ -183,6 +208,11 @@ static void a1(void)
 	shot("safedark");
 	wclick(425, 25);                        /* grey: nothing */
 	check("not without a choice", win("Безопасный режим"), 1);
+	power();
+	check("«Выключить…» with the window open", win("Выключение"), 1);
+	key(0x29);
+	check("cancelled", gone("Выключение", 1000), 1);
+	win("Безопасный режим");
 	wclick(64, 306 - 146);
 	wclick(64, 306 - 192);
 	next();
@@ -215,9 +245,9 @@ static void a2(void)
 	wclick(90, 25);                         /* the left one */
 	check("cancelled", gone("Выключение", 1000), 1);
 	check("the program goes on", __mv_wm_titled("hung"), 1);
-	/* a file still written by a program without a window */
-	int32_t fd = mv_open("/disk/bg.txt", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
-	mv_write(fd, "the last words\n", 15);
+	/* a file still written by a task without a window, all the time: never 300 ms idle, so only the end's sync writes it */
+	struct mv_spawn sp = { sizeof sp, writer, 0, 4096, MV_PRI_NORMAL, { 0 }, "writer" };
+	mv_task_spawn(&sp);
 	power();
 	win("Выключение");
 	key(0x28);
@@ -232,7 +262,10 @@ static void a2(void)
 static void a3(void)
 {
 	check("started by a key", flags(), 0);
-	check("the last words are on the disk", has("/disk/bg.txt", "the last words"), 1);
+	struct mv_stat st = { .size = sizeof st };
+	long n = mv_stat("/disk/bg.txt", &st) ? -1 : (long)st.bytes;
+	say("bg.txt: %ld bytes\n", n);
+	check("the writer's file on the disk, whole", n >= 7000 && n % 700 == 0, 1);
 }
 
 /* ---- the run B: no card, the system in English, F8 in the boot ROM */
@@ -254,6 +287,9 @@ static void b1(void)
 	check("the look by default", dark(), 0);
 	check("no look.cfg", text(SET "look.cfg") == 0, 1);
 	check("the player", has(SET "games.cfg", "player"), 1);
+	struct mv_locale_cfg lc = { .size = sizeof lc };
+	mv_locale_get(&lc);
+	check("the language's file kept: its key for the keyboards", lc.keysw, MV_KEYSW_CAPS);
 	next();
 	mv_shutdown(MV_DOWN_RESTART);
 	check("restarted by the call", 0, 1);

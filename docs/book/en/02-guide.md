@@ -236,7 +236,7 @@ tick "Restart into safe mode" in the "Switch off…" window.
 
 ![Safe mode](../img/en/safe.png)
 
-In this mode the look and the Dock are the default ones, no programs open at the start, and the programs of the image run
+In this mode the look is the default one, nothing is pinned in the Dock, no programs open at the start, and the programs of the image run
 instead of those from the catalogue. The language stays as chosen. The settings themselves do not change: after an
 ordinary restart all is as before.
 

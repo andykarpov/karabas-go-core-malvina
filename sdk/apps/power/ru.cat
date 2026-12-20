@@ -23,8 +23,8 @@
 11 Закрыть программу
 # Error %d. The card may be full or write-protected.
 12 Ошибка %d. Возможно, карта заполнена или защищена.
-# The settings could not be put back
-13 Не удалось вернуть настройки
+# The repair did not succeed
+13 Исправить не удалось
 # Malvina goes on in safe mode.
 14 Malvina продолжает работать в безопасном режиме.
 # Close

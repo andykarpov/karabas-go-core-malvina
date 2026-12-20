@@ -96,7 +96,7 @@ static int box_open(struct open *o, const struct box *b)
 	o->b = *b;
 	while (n < LINES && b->line[n]) n++;
 	int32_t h = 78 + 18 * n + (b->check ? 30 : 0);
-	struct mv_win_new wn = { sizeof wn, b->title, MV_WIN_CENTER, b->y, b->w, h, MV_WIN_DECOR | MV_WIN_DIALOG | b->flags, MV_FMT_RGB565, 255, 0, 0 };
+	struct mv_win_new wn = { sizeof wn, b->title, MV_WIN_CENTER, b->y, b->w, h, MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_HIDDEN | b->flags, MV_FMT_RGB565, 255, 0, 0 };
 	if (b->y != MV_WIN_CENTER) wn.x = (800 - b->w - 2) / 2;
 	if (!(o->w = mv_win_open(&wn))) return 0;
 	if (!(o->u = mv_ui_new(o->w))) { mv_win_close(o->w); return 0; }
@@ -116,6 +116,7 @@ static int box_open(struct open *o, const struct box *b)
 	if (b->left) o->left = button(o->u, b->left, 14, h - 38, 0, b->esc == 9 ? MV_UI_CANCEL : 0, 0);
 	mv_win_opens(o->w, 1);                  /* "Switch off…" chosen again: this window comes up */
 	paint(o);
+	mv_win_show(o->w, b->flags & MV_WIN_NOFOCUS ? 1 : 2);   /* drawn first: never seen half done */
 	return 1;
 }
 static void box_close(struct open *o) { mv_ui_free(o->u); mv_win_close(o->w); o->w = 0; }
@@ -286,7 +287,7 @@ static int shut(uint32_t how)           /* comes back only when it was cancelled
 		char why[64];
 		if (o.w) box_close(&o);
 		snprintf(why, sizeof why, T(12, "Error %d. The card may be full or write-protected."), (int)r);
-		struct box b = { title, "!", { T(13, "The settings could not be put back"), why, T(14, "Malvina goes on in safe mode.") }, 0, { T(15, "Close") }, 0, RED, 470, MV_WIN_CENTER, 0, 0 };
+		struct box b = { title, "!", { T(13, "The repair did not succeed"), why, T(14, "Malvina goes on in safe mode.") }, 0, { T(15, "Close") }, 0, RED, 470, MV_WIN_CENTER, 0, 0 };
 		box_ask(&b, 0);
 		return 0;
 	}
@@ -317,7 +318,7 @@ static void ask(void)
 #define SH 306
 static void safe_window(void)
 {
-	struct mv_win_new wn = { sizeof wn, T(40, "Safe mode"), MV_WIN_CENTER, MV_WIN_CENTER, SW, SH, MV_WIN_DECOR | MV_WIN_DIALOG, MV_FMT_RGB565, 255, 0, 0 };
+	struct mv_win_new wn = { sizeof wn, T(40, "Safe mode"), MV_WIN_CENTER, MV_WIN_CENTER, SW, SH, MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_HIDDEN, MV_FMT_RGB565, 255, 0, 0 };
 	mv_win_t *w = mv_win_open(&wn);
 	mv_ui_t *u = w ? mv_ui_new(w) : 0;
 	if (!u) return;
@@ -331,7 +332,7 @@ static void safe_window(void)
 	int32_t go = button(u, T(50, "Go on working"), x - 10, SH - 38, 1, MV_UI_DEFAULT | MV_UI_CANCEL, 0);
 	struct mv_event e = { .size = sizeof e };
 	struct mv_ui_act a = { .size = sizeof a };
-	for (int again = 1;;) {
+	for (int again = 1, shown = 0;;) {
 		if (again) {
 			mv_ui_draw(u);
 			mv_surface_t *s = mv_win_surface(w);
@@ -344,6 +345,7 @@ static void safe_window(void)
 			mv_text(s, r13, 79, 172, T(46, "The old ones go to Settings.old; the language and Wi-Fi stay."), -1, C_DIM);
 			mv_text(s, r13, 79, 218, T(48, "They can be installed again. Your documents are not touched."), -1, C_DIM);
 			mv_win_update(w, 0);
+			if (!shown++) mv_win_show(w, 2);
 			again = 0;
 		}
 		int got = mv_event(&e, mv_ui_timeout(u)) == 1;

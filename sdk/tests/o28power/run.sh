@@ -50,7 +50,7 @@ one() {   # $1 the run, $2 the directory, $3 the kernel, $4 Power.mvx, $5 the bo
 	   put "$d/disk.img" System/Settings/locale.cfg 'lang = en\n'
 	   printf '%d shot %s\n%d key down 44\n%d key up 44\n' "$OFF" "$d/off.png" $((OFF + 5)) $((OFF + 8)) > "$d/script" ;;
 	B) o=(--sd2 none)
-	   mdel -i "$d/disk.img" ::System/Settings/locale.cfg
+	   put "$d/disk.img" System/Settings/locale.cfg 'lang = en\nkeysw = caps\n'
 	   put "$d/disk.img" System/Settings/look.cfg 'theme = dark\n'
 	   put "$d/disk.img" System/Settings/games.cfg 'player = me\n'
 	   printf '54 shot %s\n55 key down 65\n56 key up 65\n60 shot %s\n' "$d/rom.png" "$d/romsafe.png" > "$d/script" ;;
@@ -118,6 +118,13 @@ mutant "never refused"                        A $W 's/ >= __mv_wm_refuse_us ? MV
 mutant "the programs of the start in safe mode" A $W 's/if (oi.boot_flags \& MV_BOOT_SAFE) {     /if (0) {     /'
 mutant "the card's programs in safe mode"     A $F 's/safe_mode = __mv_safe_mode();/safe_mode = 0;/'
 mutant "the network lost with the settings"   A $F 's|"/esp32.net", "/games.cfg"|"/games.cfg"|'
+mutant "the open files not synced"           A $F 's/if (q.n \&\& (res = sync_all()) < 0 \&\& q.n != 2) break;//'
+mutant "the cut installs finished in safe mode" A os/dos/dos.c 's/if (on == 1 \&\& !__mv_safe_mode()) {/if (on == 1) {/'
+mutant "an error not told"                    C os/exec/proc.c 's/if (r \&\& !force) return r;/(void)force;/'
+# (FS_QUIT n = 2, an error of sync_all passed over: no run here makes sync_all fail - a taken out card is MV_ESTALE of n = 3)
+mutant "the caller asked too"                 A $W 's/return wins\[i\].owner \&\& wins\[i\].owner != by \&\& /return wins[i].owner \&\& /'
+mutant "busy taken for No"                    A $W 's/if (busy) { cl_p\[k\].gone = 0; return MV_CLOSING_WAIT; }//'
+mutant "the language's file not kept"         B $P 's|^\tif (r >= 0) r = copy(SET_DISK ".old/locale.cfg".*||'
 mutant "a lost file is no error"              C $F 's/obj\[i\].wr \&\& obj\[i\].stale) res = MV_ESTALE/0) res = MV_ESTALE/'
 mutant "the look written in safe mode"        A $W 's/^\tif (look_safe()) return 0;//'
 mutant "the look read in safe mode"           A $W 's/fd = look_safe() ? -1 : mv_open/fd = mv_open/'
