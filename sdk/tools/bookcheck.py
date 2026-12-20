@@ -321,7 +321,7 @@ def selftest(book):
         'a function with no description': lambda c: api_damage(os.path.join(c, 'ru'), 'todo'),
         'a function count differs from its .def': lambda c: edit(
             os.path.join(c, 'en', [f for f in chapters(os.path.join(c, 'en')) if f.startswith('05')][0]),
-            '| `dos` | 42 |', '| `dos` | 42 |'),
+            '| `dos` | 42 |', '| `dos` | 43 |'),
         'a chapter only in ru': lambda c: os.remove(os.path.join(c, 'en', first)),
         'en book.yaml missing': lambda c: os.remove(os.path.join(c, 'en', 'book.yaml')),
         'a heading lost in en': lambda c: edit(os.path.join(c, 'en', first), '\n## ', '\n'),

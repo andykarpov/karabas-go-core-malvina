@@ -432,9 +432,7 @@ starting programs and terminals.
 `mv_err_t mv_core_reload(void)`
 :   Loads the Malvina core from the card again: the files all programs have open for writing are saved, the machine starts anew. Does not return; `MV_ENOSYS`: the core cannot do it.
 
-**The USB port: the file `/dev/usb`**
-
-`mv_open("/dev/usb", MV_O_RDWR, 0)` opens the board's serial port: `mv_read`, `mv_write`, `mv_poll` and `MV_O_NONBLOCK` work as with a pipe. One opener has the port, a second one gets `MV_EBUSY`; an old core: `MV_ENODEV`. While it is open, the debug console, which writes to the same port, is silent, and its text of that time is lost.
+The USB port is the file `/dev/usb`. `mv_open("/dev/usb", MV_O_RDWR, 0)` opens the board's serial port: `mv_read`, `mv_write`, `mv_poll` and `MV_O_NONBLOCK` work as with a pipe. One opener has the port, a second one gets `MV_EBUSY`; an old core: `MV_ENODEV`. While it is open, the debug console, which writes to the same port, is silent, and its text of that time is lost.
 
 The example is the `df` command: the volumes, their size and free space (`mv_volumes`, `mv_volume_info`).
 
