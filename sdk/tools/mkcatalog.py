@@ -3,12 +3,15 @@
     mkcatalog.py <packages> <out> --key key.pem [--serial N]     <out>/catalog.txt, icons.bin by its sum, files/<sha256>
         --root DIR: the packages' files and icons are named from DIR (sdk/packages: the repository), not beside package.txt
         --prev catalog.txt: the one published: a package whose files changed must have a greater "ver"
+        --prev with a package of the line "outside" (its files are built in a repository beside this one): it stays as
+            published until --only names it, and its files need not be there
         --only ID,ID: with --prev: the new packages are these, the others stay as published, line by line (a program built
             again for a newer OS differs in its table of libraries alone, and would not start on the OS it was made for)
-    mkcatalog.py <packages> --image [--without ID]               the image's list, "<id> <ver> <show>" (/disk/System/packages.txt)
+    mkcatalog.py <packages> --image [--without ID]               the image's list, "<id> <ver> <show>" (/disk/System/packages.txt),
+                                                                 without those "outside": they are in the catalogue only
     mkcatalog.py --pub key.pem                                   the public key as C (apps/catalog/key.h)
 <packages>/<id>/package.txt: the fields "ver", "show", "os", "kind", "name", "about", "news" (+ ".ru"), "icon FILE.png",
-lines "file SOURCE PLACE" (SOURCE beside package.txt, PLACE under /disk). The key: RSA-2048 with the exponent 3
+"outside" (see above), lines "file SOURCE PLACE" (SOURCE beside package.txt, PLACE under /disk). The key: RSA-2048 with the exponent 3
 (openssl genrsa -3: the 68000 checks it in about a second); it never goes into the repository."""
 import argparse
 import base64
@@ -43,8 +46,14 @@ def icon4444(path):
     return bytes(out)
 
 
-def package(folder, pid, root=None):
-    """-> (the lines, the icon, {sum: bytes})"""
+def fields(folder):
+    """the lines of package.txt as a dict (of "file" the last)"""
+    rows = (ln.partition(' ') for ln in open(os.path.join(folder, 'package.txt'), encoding='utf-8').read().splitlines())
+    return {k: v.strip() for k, _, v in rows if k}
+
+
+def package(folder, pid, root=None, read=True):
+    """-> (the lines, the icon, {sum: bytes}); read=False: the files not read, no lines of them"""
     if not re.fullmatch(r'[a-z0-9-]{1,24}', pid):
         die(f'{pid}: not an id')
     f, files = {}, []
@@ -53,6 +62,8 @@ def package(folder, pid, root=None):
             continue
         k, _, v = ln.partition(' ')
         v = v.strip()
+        if k == 'outside' and not v:
+            continue
         if k == 'file':
             src, _, place = v.partition(' ')
             place = place.strip()
@@ -78,8 +89,11 @@ def package(folder, pid, root=None):
     for k in ('ver', 'show', 'os', 'kind', 'name', 'name.ru', 'about', 'about.ru', 'news', 'news.ru'):
         if f.get(k):
             out.append(f'{k} {f[k]}')
-    for src, place in files:
-        data = open(os.path.join(root or folder, src), 'rb').read()
+    for src, place in files if read else ():
+        try:
+            data = open(os.path.join(root or folder, src), 'rb').read()
+        except OSError as e:
+            die(f'{pid}: {e}')
         if not data:
             die(f'{pid}: {src} is empty')
         h = hashlib.sha256(data).hexdigest()
@@ -157,8 +171,9 @@ def main():
         for d in sorted(os.listdir(a.packages)):
             p = os.path.join(a.packages, d, 'package.txt')
             if os.path.exists(p) and d not in a.without:
-                f = dict(ln.split(' ', 1) for ln in open(p, encoding='utf-8').read().splitlines() if ' ' in ln)
-                print(d, f['ver'], f['show'])
+                f = fields(os.path.join(a.packages, d))
+                if 'outside' not in f:
+                    print(d, f['ver'], f['show'])
         return
     if not (a.packages and a.out and a.key):
         ap.error('packages, out and --key')
@@ -169,11 +184,11 @@ def main():
         die(f'{len(ids)} packages')
     lines, icons, blobs, places = [], b'', {}, {}
     prev = published(a.prev) if a.prev else {}
-    only = set(a.only.split(',')) if a.only else set(ids)
+    only = set(a.only.split(',')) if a.only else {d for d in ids if d not in prev or 'outside' not in fields(os.path.join(a.packages, d))}
     if a.only and not a.prev or only - set(ids):
         die(f'--only: {"it needs --prev" if not a.prev else "no package " + ", ".join(sorted(only - set(ids)))}')
     for pid in ids:
-        ls, ic, bl = package(os.path.join(a.packages, pid), pid, a.root)
+        ls, ic, bl = package(os.path.join(a.packages, pid), pid, a.root, pid in only)
         ver, files = int(ls[1].split()[1]), sorted(ln for ln in ls if ln.startswith('file '))
         if pid not in only:
             if pid not in prev or ver != prev[pid][0]:

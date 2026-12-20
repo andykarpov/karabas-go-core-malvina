@@ -23,6 +23,7 @@ The rules of the other karabas-go cores apply: standard video timing with syncs 
 - `src/emu` — headless emulator (Musashi 68000 + compositor + blitter), frames to PNG; never opens a window. `make -C src/emu`.
 - `src/sw` — 68000 software: crt0, link.ld, libgcc68k.S (Ubuntu's libgcc is 68020-only: never `-lgcc`), lib, gfx, demo boot ROM. `make -C src/sw`.
 - `sdk/ext/malvina-workshop` — git submodule: the game Malvina's Workshop (own repo); only `sdk/tools/mkrelease.sh` puts it in an image.
+- `sdk/packages/valley` — the game ZX Valley, catalogue only (`outside`): its files come from `../zx-valley/build/malvina` (private repo beside this one).
 - `src/sw/fonts` — generated glyph tables (`make -C src/sw fonts`), committed: frames must not depend on the host FreeType.
 - `make -C sdk check CHECK_J=3` — all OS tests without mutants (~1.5 min; a test whose inputs did not change since its
   green run is skipped, `CHECK_FORCE=1` runs all); `make -C sdk mutants CHECK_J=3` — the mutants of the files changed

@@ -1,0 +1,13 @@
+# ZX Valley: a repository of its own beside this one (andykarpov/zx-valley, private): make malvina SDK=<this sdk>.
+# Not in the image. A new version: ver + show here, then mkstore.sh <key> <published catalog.txt> valley
+outside
+ver 1
+show 1.9
+os 0.7
+kind game
+name ZX Valley
+about Arcade volleyball: against the computer or for two
+about.ru Аркадный волейбол: против компьютера или вдвоём
+icon sdk/packages/valley/icon.png
+file ../zx-valley/build/malvina/Valley.mvx Programs/Games/Valley.mvx
+file ../zx-valley/build/malvina/Valley.dat Programs/Games/Valley.dat
