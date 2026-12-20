@@ -257,3 +257,7 @@
 169 установлено: %02ld:%02ld:%02ld
 # set: %02ld:%02ld (%s)
 170 установлено: %02ld:%02ld (%s)
+# %s, core %s
+171 %s, ядро %s
+# Play from a MIDI keyboard (while no program listens to it)
+172 Играть с MIDI-клавиатуры (пока её не слушает программа)

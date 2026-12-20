@@ -90,3 +90,6 @@ include "os/exec_types.h"
 
 # --- correction 83 (О10.2): the CPU time of a process without mv_task_info's costly fields (libc's clock / times)
 52 mv_err_t mv_proc_cpu(mv_tid_t p, uint64_t *us)  # p 0: the caller's process; all its tasks, ended ones too; MV_ESRCH: no such process
+
+# --- the board and its core (О25, OS-API 93)
+53 mv_err_t mv_hw_info(struct mv_hw_info *i)  # MV_HW_* of the core, the board, the core's build

@@ -17,7 +17,7 @@
 #define PAL_EVENTS 131072               /* palette writes (words) of a frame kept for video_render */
 #define N_SPR 4
 
-enum { IRQ_INPUT = 1, IRQ_BLK = 2, IRQ_VBL = 4, IRQ_BLIT = 8, IRQ_TIMER = 16, IRQ_SND = 32, IRQ_NET = 64 };
+enum { IRQ_INPUT = 1, IRQ_BLK = 2, IRQ_VBL = 4, IRQ_BLIT = 8, IRQ_TIMER = 16, IRQ_SND = 32, IRQ_NET = 64, IRQ_LINK = 128 };
 
 #define SND_FIFO 1024
 #define SND_VOICES 2
@@ -84,6 +84,12 @@ typedef struct {
 
 	/* INPUT */
 	uint16_t kbd_fifo[16];
+	/* the pads, the buttons, LINK E06000 (docs/HW.md); a FIFO holds what the MCU still keeps too (count: up to 1024) */
+	uint16_t joy[2], btns, board;
+	int old_core;               /* --old-core: FEATURES and the rest FFFF, as before О25 */
+	struct linkq { uint8_t b[65536]; uint32_t head, tail; } lq[2];   /* MIDI, SER */
+	uint16_t link_en;
+	FILE *matrix_log, *midi_pc;
 	int kbd_head, kbd_count;
 	uint16_t mouse_x, mouse_y, mouse_btn, mouse_wheel;
 
@@ -95,7 +101,7 @@ typedef struct {
 		int latch;           /* writes refused until the service sector is read */
 	} med[2];
 	int two_disks;
-	char dbg_line[256];
+	char dbg_line[1024];
 	int dbg_len;
 	uint32_t blk_lba, blk_addr;
 	uint16_t blk_count, blk_status;

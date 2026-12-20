@@ -111,3 +111,19 @@ struct mv_msg *mv_msg_wait(mv_port_t *p, uint32_t timeout_us)
 		if (mv_wait(mask | MV_SIG_BREAK, left) & MV_SIG_BREAK) return 0;
 	}
 }
+
+/* О25 (OS-API 93): the board and its core */
+mv_err_t mv_hw_info(struct mv_hw_info *i)
+{
+	if (!i || i->size < sizeof *i) return MV_EINVAL;
+	int old = (SYS_FEATURES & 0x8000) != 0;         /* a core before О25: the registers read FFFF */
+	i->features = old ? 0 : SYS_FEATURES;
+	i->board = old ? 0 : SYS_BOARD;
+	for (int k = 0; k < 12; k++) i->build[k] = 0;
+	if (!old) for (int k = 0; k < 4; k++) {
+		uint16_t v = SYS_BUILD(k);
+		i->build[2 * k] = (char)(v >> 8);
+		i->build[2 * k + 1] = (char)v;
+	}
+	return 0;
+}

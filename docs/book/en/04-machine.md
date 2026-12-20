@@ -18,8 +18,8 @@ peripherals — is built inside its Xilinx Spartan-6 XC6SLX25 FPGA. Around the F
 | SRAM 4 MB, 16 bits, 10 ns | the CPU's memory: the code and data of the OS and the programs |
 | SDRAM 32 MB | video memory: window pictures, fonts, wallpapers |
 | HDMI output | the 800×600 picture and the sound |
-| DAC PCM5102, ADC PCM1808 | the sound output; the line input is mixed into the machine's sound |
-| SAM2695 synthesizer | MIDI: the machine sends it notes, its sound comes back through the line input |
+| DAC PCM5102, ADC PCM1808 | the sound output; the synthesizer is mixed into the machine's sound |
+| SAM2695 synthesizer | MIDI: the machine sends it notes, its sound comes back through the ADC |
 | the board's MCU | the SD1 and SD2 cards, the USB keyboard and mouse, the DS3231 clock, loading the FPGA core |
 | ESP8266, the ZiFi32 (ESP32) socket | Wi-Fi |
 
@@ -62,13 +62,14 @@ cleared by writing 1 to `IRQ_STAT`.
 
 | bit | source | level |
 |---|---|---|
-| 0 | INPUT: a keyboard / mouse event | 2 |
+| 0 | INPUT: a keyboard / mouse / gamepad / button event | 2 |
 | 1 | BLK: a disk transfer finished | 3 |
 | 2 | VBL: the vertical blank starts | 4 |
 | 3 | BLIT: the blitter finished | 5 |
 | 4 | TIMER | 6 |
 | 5 | SND: the sound FIFO went below its threshold | 6 |
 | 6 | NET: a byte from the ESP8266, at least `RX_THRESH` in the receive FIFO | 3 |
+| 7 | LINK: an enabled queue (MIDI, SER) has bytes; the bit is set again while it has | 3 |
 
 ## System registers
 
@@ -85,6 +86,9 @@ cleared by writing 1 to `IRQ_STAT`.
 | `10` | R long | US: microsecond counter |
 | `14` | R long | FRAME: frame counter |
 | `18` | W | DEBUG: the low byte is a character to the debug console (emulator: stdout; board: UART through the MCU) |
+| `1A` | R | FEATURES: what this core has: bit 0 gamepads, 1 MIDI in, 2 SER in, 3 the matrix, 4 buttons, 5 the core's reload, 6 MIDI to the PC. Cores before it (26122002 and older) read `FFFF`: nothing. Bit 15 is always 0 |
+| `1C` | R | BOARD: 1 Go, 2 Mini, 3 Mini G (0: the firmware has not told yet) |
+| `20`–`26` | R | BUILD: the core's build number, 8 ASCII characters, the first in the high byte of `20` |
 
 The long counters `US` and `FRAME` are read with one `move.l`: reading the high word latches the low one, so the
 value never tears on a carry.
@@ -268,6 +272,34 @@ seconds, minutes, hours, 6 the day of the week, 7, 8, 9 the day, month, year; th
 | `06` | R | MOUSE_Y |
 | `08` | R | MOUSE_BTN: bit 0 left, 1 right, 2 middle |
 | `0A` | R | MOUSE_WHEEL: wheel counter |
+| `0C` | R | JOY_L: gamepad 0, what is pressed now |
+| `0E` | R | JOY_R: gamepad 1 |
+| `10` | R | BUTTONS: bits 0, 1 the board's buttons (if the firmware's settings give them to the core), 2–5 the LED matrix's buttons |
+
+JOY: bit 0 the gamepad is connected, 1 up, 2 down, 3 left, 4 right, 5 Start, 6 A, 7 B, 8 C, 9 X, 10 Y, 11 Z, 12 Mode.
+A gamepad connected before the core was loaded is seen from its first press.
+
+## MIDI, the USB port, the LED matrix
+
+Bytes from a USB MIDI keyboard and from the computer, the USB port's input, the 16×8 LED matrix and the core's reload
+are the LINK block (`E06000`). `SYS.FEATURES` tells which of them there are; programs for Malvina OS use not the
+registers but the calls `mv_joy`, `mv_matrix`, `mv_midi_read` and the file `/dev/usb`.
+
+<!-- hw: LINK -->
+
+| offset | | |
+|---|---|---|
+| `00` | R | MIDI_COUNT: bytes received in the queue (up to 1024) |
+| `02` | R | MIDI_DATA: take a byte; bit 8 = there was one, 0: the queue is empty |
+| `04` | W | MIDI_PC: a byte to the PC (the board's USB MIDI interface "Karabas MIDI"); the SAM2695 does not hear it |
+| `06` | R | STATUS: bit 0 the queue to the PC is full (a byte would be lost), bit 1 the DEBUG queue is full |
+| `08` | R | SER_COUNT: bytes from the USB serial port (the one DEBUG goes to) |
+| `0A` | R | SER_DATA: as MIDI_DATA |
+| `0E` | RW | CTRL: bit 0 the interrupt of MIDI, 1 of SER; a write of 1 to bit 8 empties the MIDI queue, to 9 the SER queue |
+| `10` | W | MTX_CTL: bit 0 clear, 1 show what was drawn, 2 set the brightness (bits 7–4), 3 = 1 the level meter, 0 drawing |
+| `12` | W | MTX_PIXEL: bits 14–12 Y, 11–8 X, 1–0 the colour (0 dark, 1 red, 2 yellow, 3 green) |
+| `14` | W | MTX_ROW: bits 12–8 the byte's number, 7–0 the dots (bit n is column n): 0–7 the red rows of the left matrix, 8–15 its green ones, 16–31 the same of the right one |
+| `16` | W | RELOAD: `4B47`: the MCU loads the Malvina core from the card again (through the boot core; the memory is cleared) |
 
 ## Network
 

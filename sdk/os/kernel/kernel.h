@@ -124,7 +124,13 @@ struct k_pub {                          /* at 0x000400, fixed layout: exec and d
 	volatile uint32_t pool[8];      /* Н1.3: the entropy pool: every interrupt stirs its microsecond time into it (k_irq);
 	                                 * mv_entropy (exec) hands it out raw, for a DRBG's seed */
 	volatile uint32_t pool_n;       /* interrupts stirred in */
+	volatile mv_tid_t midi_task;    /* О25: bytes of USB MIDI: the LINK interrupt turns its enable off and signals this task
+	                                 * midi_mask (snd's thread: it empties the queue and turns the enable on again) */
+	volatile uint32_t midi_mask;
+	volatile mv_tid_t ser_task;     /* О25: the task waiting for a byte of /dev/usb (exec's stream.c), K_SIG_STREAM */
+	volatile uint32_t usb_open;     /* /dev/usb is open: the debug console keeps silent (a panic, a halt: 0 again) */
 };
+#define K_SIG_STREAM (1u << 8)          /* internal: exec's stream.c (MV_SIG_STREAM) */
 #define K_SIG_BLIT (1u << 10)           /* internal: the blitter ended (OS bits: 5 dos, 6 wm, 8 streams, 9 snd, 10 gfx, 11 net) */
 #define K_SIG_NET (1u << 11)            /* internal: Н1.2: to the net task (IRQ NET, a socket changed, a request); from it
                                          * to a task waiting for its request */
@@ -134,9 +140,9 @@ struct k_pub {                          /* at 0x000400, fixed layout: exec and d
  * counters are absolute, the next entry carries the whole motion and the buttons as they are then. */
 #define K_INPUT_N 64
 struct k_input_ev {
-	uint8_t type;                   /* K_IN_KEY, K_IN_MOUSE */
-	uint8_t buttons;                /* MOUSE: the buttons now */
-	uint16_t key;                   /* KEY: KBD_DATA (bit 15 = released) */
+	uint8_t type;                   /* K_IN_KEY, K_IN_MOUSE, K_IN_JOY */
+	uint8_t buttons;                /* MOUSE: the buttons now; JOY: the port (2: the board's buttons) */
+	uint16_t key;                   /* KEY: KBD_DATA (bit 15 = released); JOY: its state now */
 	int16_t dx, dy, wheel;          /* MOUSE: since the previous entry */
 	int16_t x, y;                   /* MOUSE: the pointer after it (clamped to the screen by the interrupt) */
 	uint16_t pad;
@@ -144,6 +150,7 @@ struct k_input_ev {
 };
 #define K_IN_KEY 1
 #define K_IN_MOUSE 2
+#define K_IN_JOY 3                      /* О25 */
 /* О4.5: the pointer, the cursor (sprite 0) and a dragged window are the interrupts' own: INPUT moves the
  * pointer, VBL writes sprite 0 and the dragged layer every frame, so they follow the mouse however busy
  * wm is. wm cannot mask interrupts: each state it gives is one long written last (VBL, level 4, may come

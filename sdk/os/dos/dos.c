@@ -22,9 +22,11 @@ int32_t __mv_fs_call(struct fs_req *r, uint32_t type)
 	return r->result;
 }
 
+int32_t __mv_usb_open(uint32_t flags);
 int32_t mv_open(const char *path, uint32_t flags, uint32_t mode)
 {
 	(void)mode;
+	if (path && !strcmp(path, "/dev/usb")) return __mv_usb_open(flags);   /* О25: os/exec/stream.c */
 	struct fs_req r = { .path = path, .flags = flags };
 	return __mv_fs_call(&r, FS_OPEN);
 }

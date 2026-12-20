@@ -164,7 +164,7 @@ int32_t k_init_task(void *arg)
 	char t[120] = { 0 };
 	int32_t fd = mv_open("/disk/System/Settings/sound.cfg", MV_O_RDONLY, 0);
 	if (fd >= 0) { mv_read(fd, t, sizeof t - 1); mv_close(fd); }
-	check("sound.cfg written", !strcmp(t, "master = 128\nmute = 0\nmidi = 80\nbeep = 1\nicon = 0\n"), 1);
+	check("sound.cfg written", !strcmp(t, "master = 128\nmute = 0\nmidi = 80\nbeep = 1\nicon = 0\nthru = 1\n"), 1);
 	uint32_t g = __mv_snd_gen;
 	check("mv_snd_master 64: the generation moved", mv_snd_master(64) == 0 && __mv_snd_gen != g, 1);
 	check("  mv_snd_get 64", mv_snd_get(&c) == 0 && c.master == 64, 1);

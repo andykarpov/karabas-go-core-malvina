@@ -336,7 +336,12 @@ static void about_show(void)
 	mv_ui_text(u, about_l[0], b);
 	snprintf(b, sizeof b, T(99, "TG68K (68000), %lu MHz"), (unsigned long)((oi.cpu_hz + 500000) / 1000000));
 	mv_ui_text(u, about_l[1], b);
-	mv_ui_text(u, about_l[2], "Karabas");   /* О15: Mini G, Mini or Go - the board's id is not in SYS yet (PLAN О15) */
+	struct mv_hw_info hi = { .size = sizeof hi };   /* О25: the board and the core's build (an old core: not known) */
+	static const char *const BOARD[4] = { "Karabas", "Karabas Go", "Karabas Mini", "Karabas Mini G" };
+	mv_hw_info(&hi);
+	if (hi.build[0]) snprintf(b, sizeof b, T(171, "%s, core %s"), BOARD[hi.board < 4 ? hi.board : 0], hi.build);
+	else snprintf(b, sizeof b, "%s", BOARD[hi.board < 4 ? hi.board : 0]);
+	mv_ui_text(u, about_l[2], b);
 	size_text(s1, sizeof s1, mi.sram_total); size_text(s2, sizeof s2, mi.sram_total - mi.sram_free);
 	snprintf(b, sizeof b, T(100, "%s SRAM: %s used"), s1, s2);
 	mv_ui_text(u, about_l[3], b);
@@ -353,7 +358,7 @@ static void about_show(void)
 
 /* ---------------------------------------------------------------- the sound (OS-API 67) */
 static struct mv_snd_cfg sc = { .size = sizeof sc };
-static int32_t vol_s, vol_l, midi_s, midi_l, beep_c, icon_c, test_b, out_l;
+static int32_t vol_s, vol_l, midi_s, midi_l, beep_c, icon_c, thru_c, test_b, out_l;
 static int sc_dirty;                    /* a slider moved: mv_snd_set 300 ms after its last move (not a file a step) */
 static uint64_t sc_at;
 static int32_t pct(uint32_t master) { return (int32_t)((master * 100 + 128) / 256); }
@@ -367,8 +372,11 @@ static void sound_page(void)            /* o7-media.png F; «Линейный в
 	midi_l = label(P_SOUND, PX + 404, PY + 58, "", 1);
 	beep_c = add(P_SOUND, MV_UI_CHECK, 0, PX, PY + 100, 0, T(123, "System sounds (error, warning)"), 0, 0, 0);
 	icon_c = add(P_SOUND, MV_UI_CHECK, 0, PX, PY + 136, 0, T(124, "The volume icon in the top bar"), 0, 0, 0);
-	test_b = add(P_SOUND, MV_UI_BUTTON, 0, PX, PY + 182, 150, T(125, "Test the sound"), 0, 0, 0);
-	out_l = label(P_SOUND, PX, PY + 222, "", 1);
+	struct mv_hw_info hi = { .size = sizeof hi };
+	mv_hw_info(&hi);
+	thru_c = add(P_SOUND, MV_UI_CHECK, hi.features & MV_HW_MIDI ? 0 : MV_UI_OFF, PX, PY + 172, 0, T(172, "Play from a MIDI keyboard (while no program listens to it)"), 0, 0, 0);
+	test_b = add(P_SOUND, MV_UI_BUTTON, 0, PX, PY + 218, 150, T(125, "Test the sound"), 0, 0, 0);
+	out_l = label(P_SOUND, PX, PY + 258, "", 1);
 }
 static void sound_labels(void)
 {
@@ -392,6 +400,7 @@ static void sound_show(void)            /* the controls from the kernel's settin
 	mv_ui_set(u, midi_s, (int32_t)sc.midi);
 	mv_ui_set(u, beep_c, (int32_t)sc.beep);
 	mv_ui_set(u, icon_c, (int32_t)sc.icon);
+	mv_ui_set(u, thru_c, sc.thru != 0);
 	sound_labels();
 }
 static void sound_apply(void)           /* the settings at once; the file: refused, said */
@@ -841,8 +850,9 @@ int main(int argc, char **argv)
 			sound_labels();
 			continue;
 		}
-		if (page == P_SOUND && a.what == MV_UI_CHANGE && (a.id == beep_c || a.id == icon_c)) {
-			if (a.id == beep_c) sc.beep = a.value != 0; else sc.icon = a.value != 0;
+		if (page == P_SOUND && a.what == MV_UI_CHANGE && (a.id == beep_c || a.id == icon_c || a.id == thru_c)) {
+			if (a.id == thru_c) sc.thru = a.value != 0;
+			else if (a.id == beep_c) sc.beep = a.value != 0; else sc.icon = a.value != 0;
 			sound_apply();
 			continue;
 		}

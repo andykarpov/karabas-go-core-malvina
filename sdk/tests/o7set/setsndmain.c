@@ -115,7 +115,7 @@ int32_t k_init_task(void *arg)
 	c = got();
 	check("master 50 %: 128 at once", (long)c.master, 128);
 	quiet(500);
-	check("  sound.cfg written after (master 128)", cfg_is("master = 128\nmute = 0\nmidi = 60\nbeep = 1\nicon = 1\n"), 1);
+	check("  sound.cfg written after (master 128)", cfg_is("master = 128\nmute = 0\nmidi = 60\nbeep = 1\nicon = 1\nthru = 1\n"), 1);
 	click(400 + 9 + 130, 108 + 9);          /* the synth's: 80 % */
 	quiet(500);
 	c = got();
@@ -126,10 +126,14 @@ int32_t k_init_task(void *arg)
 	click(197, 194);                        /* «Значок…» off */
 	c = got();
 	check("beep 0, icon 0 at once", !c.beep && !c.icon, 1);
-	check("  sound.cfg", cfg_is("master = 128\nmute = 0\nmidi = 80\nbeep = 0\nicon = 0\n"), 1);
+	check("  sound.cfg", cfg_is("master = 128\nmute = 0\nmidi = 80\nbeep = 0\nicon = 0\nthru = 1\n"), 1);
 	shot("s2");
 	say("TONE\n");
-	click(265, 244);                        /* «Проверить звук»: 0.4 s */
+	click(197, 230);                        /* О25: «Играть с MIDI-клавиатуры» off, on */
+	check("thru 0 at once, beep and icon as they were", cfg_is("master = 128\nmute = 0\nmidi = 80\nbeep = 0\nicon = 0\nthru = 0\n"), 1);
+	click(197, 230);
+	check("thru 1 again", cfg_is("master = 128\nmute = 0\nmidi = 80\nbeep = 0\nicon = 0\nthru = 1\n"), 1);
+	click(265, 280);                        /* «Проверить звук»: 0.4 s */
 	quiet(800);
 	struct mv_snd_cfg m = got();
 	m.master = 64; m.mute = 1;              /* as the top bar would */
@@ -139,13 +143,13 @@ int32_t k_init_task(void *arg)
 	click(400 + 9 + 121, 68 + 9);           /* muted, the master slider moved (75 %): unmuted at once (user 2026-12-09) */
 	c = got();
 	check("muted, the slider moved: unmuted, 192, at once", !c.mute && c.master == 192, 1);
-	check("  sound.cfg at once", cfg_is("master = 192\nmute = 0\nmidi = 80\nbeep = 0\nicon = 0\n"), 1);
+	check("  sound.cfg at once", cfg_is("master = 192\nmute = 0\nmidi = 80\nbeep = 0\nicon = 0\nthru = 1\n"), 1);
 	say("EMU KEYS 224 26 26u 224u\n");      /* Ctrl+W */
 	for (int k = 0; k < 300 && set_at(); k++) quiet(10);
 	check("Ctrl+W: the window gone", set_at(), 0);
 	quiet(300);
 	check("  the program ended", __mv_alive(app), 0);
-	check("  the settings as they were (Settings wrote nothing more)", cfg_is("master = 192\nmute = 0\nmidi = 80\nbeep = 0\nicon = 0\n"), 1);
+	check("  the settings as they were (Settings wrote nothing more)", cfg_is("master = 192\nmute = 0\nmidi = 80\nbeep = 0\nicon = 0\nthru = 1\n"), 1);
 end:
 	__mv_wm_quit(0);
 	check("snd ends", __mv_snd_quit(), 0);

@@ -16,6 +16,17 @@
 #define SYS_US        REG32(0xE00010)
 #define SYS_FRAME     REG32(0xE00014)
 #define SYS_DEBUG     (*(volatile uint8_t *)0xE00019)
+#define SYS_FEATURES  REG16(0xE0001A)  /* О25: FEAT_*; 0xFFFF: a core before it, none of them: FEAT(bit) */
+#define SYS_BOARD     REG16(0xE0001C)  /* 1 Go, 2 Mini, 3 Mini G, 0 not told yet */
+#define SYS_BUILD(n)  REG16(0xE00020 + 2 * (n))   /* n 0..3: two ASCII characters each */
+#define FEAT_JOY    1
+#define FEAT_MIDI   2
+#define FEAT_SER    4
+#define FEAT_MATRIX 8
+#define FEAT_BTN    16
+#define FEAT_RELOAD 32
+#define FEAT_PC     64
+#define FEAT(b)       (!(SYS_FEATURES & 0x8000) && (SYS_FEATURES & (b)))
 
 /* The boot mailbox in SRAM (above the loader's stack, below the programs): a program's _exit writes
  * MV_BOOT_EXIT and its status before it jumps back to the ROM, so the loader knows a return from a
@@ -92,6 +103,25 @@
 #define MOUSE_Y       REG16(0xE01006)
 #define MOUSE_BTN     REG16(0xE01008)
 #define MOUSE_WHEEL   REG16(0xE0100A)
+#define JOY_REG(n)    REG16(0xE0100C + 2 * (n))   /* n 0, 1: the pads (О25) */
+#define BTN_REG       REG16(0xE01010)
+
+/* LINK (О25): USB MIDI, the USB serial port's input, the LED matrix, the core loaded again */
+#define LINK_MIDI_COUNT REG16(0xE06000)
+#define LINK_MIDI_DATA  REG16(0xE06002)  /* bit 8: a byte (7-0); read as many as COUNT said */
+#define LINK_PC         REG16(0xE06004)
+#define LINK_STATUS     REG16(0xE06006)  /* bit 0 the bytes to the PC full, 1 DEBUG full */
+#define LINK_SER_COUNT  REG16(0xE06008)
+#define LINK_SER_DATA   REG16(0xE0600A)
+#define LINK_CTRL       REG16(0xE0600E)  /* bit 0 / 1 the interrupt of MIDI / SER, 8 / 9 empty them */
+#define LINK_MTX_CTL    REG16(0xE06010)  /* bit 0 clear, 1 show, 2 brightness (7-4), 3 the level meter */
+#define LINK_MTX_PIXEL  REG16(0xE06012)
+#define LINK_MTX_ROW    REG16(0xE06014)  /* byte number << 8 | bits */
+#define LINK_RELOAD     REG16(0xE06016)  /* 0x4B47 */
+#define IRQ_LINK  128
+/* CTRL's bits 0, 1 on / off in one instruction: the LINK interrupt changes them too */
+static inline void link_ctrl_on(uint16_t b) { __asm__ volatile("or.w %0,0xE0600E" : : "d"(b) : "cc"); }
+static inline void link_ctrl_off(uint16_t b) { __asm__ volatile("and.w %0,0xE0600E" : : "d"((uint16_t)~b & 3) : "cc"); }
 
 /* BLK */
 #define BLK_LBA       REG32(0xE02000)

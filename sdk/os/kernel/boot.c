@@ -31,6 +31,8 @@ int32_t c_boot(uint32_t *a, struct k_task *c)
 			MIDI_DATA = (uint16_t)(m[i] == 0xB0 ? 0xB0 | ch : m[i]);
 		}
 	}
+	if (FEAT(FEAT_MIDI | FEAT_SER)) LINK_CTRL = 0x300;
+	if (FEAT(FEAT_MATRIX)) LINK_MTX_CTL = 9;        /* dark, the level meter */
 	while (NET_SPI_CTRL & 0x8000) ;
 	NET_SPI_CTRL = 0x0300; NET_RX_THRESH = 0;
 	for (int i = 0; i < VID_NWIN; i++) VID_WIN[i].ctrl = 0;

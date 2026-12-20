@@ -46,6 +46,7 @@ struct mv_win_new {
 #define MV_EV_DROP        15            /* text: a path dropped on the window */
 #define MV_EV_SCREEN      16            /* the screen mode changed */
 #define MV_EV_MENU        17            /* О4.7: key = the chosen item's id; 0: a context menu closed with no choice */
+#define MV_EV_JOY         19            /* О25 (OS-API 93): a gamepad changed: key = the port (MV_JOY_PANEL: the buttons), buttons = MV_JOY_* now; no repeats */
 #define MV_EV_OPEN        18            /* О6.2 (OS-API 61 о): text = what to open (mv_app_open's arg); to the window of mv_win_opens */
 
 #define MV_MOD_SHIFT  0x0001
@@ -68,6 +69,28 @@ struct mv_event {
 	uint32_t button, buttons;
 	char text[256];                 /* MV_EV_DROP, MV_EV_OPEN */
 };
+
+/* mv_joy(port), MV_EV_JOY: port 0, 1: the gamepads */
+#define MV_JOY_ON     0x0001            /* connected */
+#define MV_JOY_UP     0x0002
+#define MV_JOY_DOWN   0x0004
+#define MV_JOY_LEFT   0x0008
+#define MV_JOY_RIGHT  0x0010
+#define MV_JOY_START  0x0020
+#define MV_JOY_A      0x0040
+#define MV_JOY_B      0x0080
+#define MV_JOY_C      0x0100
+#define MV_JOY_X      0x0200
+#define MV_JOY_Y      0x0400
+#define MV_JOY_Z      0x0800
+#define MV_JOY_MODE   0x1000
+#define MV_JOY_PANEL  2                 /* this port: the buttons, bits 0, 1 on the board, 2..5 on the LED matrix */
+
+/* mv_matrix's pixels */
+#define MV_LED_OFF    0
+#define MV_LED_RED    1
+#define MV_LED_YELLOW 2
+#define MV_LED_GREEN  3
 
 #define MV_CURSOR_ARROW 0
 #define MV_CURSOR_TEXT  1

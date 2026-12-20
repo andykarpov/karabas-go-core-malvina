@@ -222,6 +222,9 @@ program never uses `TRAP`. Signals 0–15 are the system's (`MV_SIG_BREAK` is Ct
 `mv_err_t mv_proc_cpu(mv_tid_t p, uint64_t *us)`
 :   The CPU time of a process with all its tasks, ended ones too, in microseconds; `p` 0: its own.
 
+`mv_err_t mv_hw_info(struct mv_hw_info *i)`
+:   The board and its core: `features` is what there is (`MV_HW_JOY`, `MV_HW_MIDI`, `MV_HW_SER`, `MV_HW_MATRIX`, `MV_HW_BTN`, `MV_HW_RELOAD`, `MV_HW_PC`; 0 on an old core), `board`: 1 Karabas Go, 2 Mini, 3 Mini G, 0 not known, `build`: the core's build number.
+
 The example is the `ps` command: the tasks, their memory and CPU time (`mv_task_list`, `mv_task_info`). `outs`,
 `outf` and `cmd_opts` come from `cmd.h`, the shell commands' shared helpers, not from the API.
 
@@ -425,6 +428,11 @@ starting programs and terminals.
 
 `mv_err_t mv_boot(const char *path)`
 :   Starts a program for the bare machine (MVX1) instead of Malvina, just as the boot ROM would. The files all programs have open for writing are saved to the disk, the system stops, the call does not return. An error (`MV_ENOEXEC`: not MVX1 or a wrong header, `MV_ENOMEM`, `MV_EIO` and others): nothing has changed. What the programs have not yet written to their files is lost.
+
+`mv_err_t mv_core_reload(void)`
+:   Loads the Malvina core from the card again: the files all programs have open for writing are saved, the machine starts anew. Does not return; `MV_ENOSYS`: the core cannot do it.
+
+The USB port is the file `/dev/usb`. `mv_open("/dev/usb", MV_O_RDWR, 0)` opens the board's serial port: `mv_read`, `mv_write`, `mv_poll` and `MV_O_NONBLOCK` work as with a pipe. One opener has the port, a second one gets `MV_EBUSY`; an old core: `MV_ENODEV`. While it is open, the debug console, which writes to the same port, is silent, and its text of that time is lost.
 
 The example is the `df` command: the volumes, their size and free space (`mv_volumes`, `mv_volume_info`).
 
@@ -708,6 +716,14 @@ tells there is something (for `mv_wait` with other bits).
 `mv_err_t mv_app_name(const char *name)`
 :   The program's name in the top bar, the Dock and Alt+Tab instead of its file's name (up to 63 bytes); NULL or `""`: the file's name again. `MV_EBUSY`: 8 programs are named already.
 
+**Gamepads and the LED matrix**
+
+`uint32_t mv_joy(uint32_t port)`
+:   What is pressed now: bits `MV_JOY_ON` (connected), `MV_JOY_UP`, `DOWN`, `LEFT`, `RIGHT`, `START`, `A`, `B`, `C`, `X`, `Y`, `Z`, `MODE`. Ports 0 and 1 are the gamepads, `MV_JOY_PANEL` the buttons: bits 0, 1 on the board, 2–5 on the matrix. No gamepad or an old core: 0. The focused window learns of a change from the event `MV_EV_JOY`: `key` is the port, `buttons` the new state. A gamepad never presses keys.
+
+`mv_err_t mv_matrix(const uint8_t *px, uint32_t bright)`
+:   A picture for the LED matrix: 16×8 bytes by rows, `MV_LED_OFF`, `RED`, `YELLOW`, `GREEN`; brightness 1–16, 0: as it is. NULL: the level meter again. One program has the matrix (`MV_EBUSY`), its end gives it back; `MV_ENOSYS`: an old core.
+
 The example is the test program `winprog`: a window without a frame, a fill, lines and a frame by the CPU, waiting
 for a key. The program's answer is the number of the step that went wrong.
 
@@ -936,6 +952,12 @@ sample per channel, 16 bits signed (high byte first) or 8 bits unsigned.
 
 `mv_err_t mv_snd_set(const struct mv_snd_cfg *c)`
 :   Changes the sound settings at once and writes them to `sound.cfg` (`MV_EIO`: applied, not written).
+
+`int32_t mv_midi_read(void *buf, uint32_t n, uint32_t timeout_us)`
+:   MIDI messages received from a USB keyboard and from the computer: whole ones only, each with its status, as many as fit in `n` (3 or more); the answer is the bytes, 0: the time is out. A SysEx longer than `n` or 1024 bytes comes in pieces, Active Sensing is not passed on. The first call takes the input for the program, others get `MV_EBUSY`; `n` 0 gives it back. While nobody has it, the keyboard plays the board's synthesizer (the field `thru` of `mv_snd_set`).
+
+`mv_err_t mv_midi_send(uint32_t to, const void *bytes, uint32_t n)`
+:   As `mv_midi_write`, with an address: `MV_MIDI_SYNTH` the synthesizer, `MV_MIDI_PC` the computer on the USB port (its input "Karabas MIDI"), or both. `MV_ETIMEDOUT`: the computer does not take it.
 
 ## locale — the language and keyboard layouts
 

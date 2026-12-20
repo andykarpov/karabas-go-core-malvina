@@ -90,7 +90,7 @@ int32_t k_init_task(void *arg)
 	check("the wheel +1 over the icon: 80 % at once (204)", (long)got().master, 204);
 	cfg_is("  sound.cfg not yet", "master = 192\nmidi = 60\n");
 	quiet(1300);
-	cfg_is("  written 1 s after", "master = 204\nmute = 0\nmidi = 60\nbeep = 1\nicon = 1\n");
+	cfg_is("  written 1 s after", "master = 204\nmute = 0\nmidi = 60\nbeep = 1\nicon = 1\nthru = 1\n");
 
 	click(ICON);
 	check("a press on the icon: the popover", __mv_wm_menu_open(), 4);
@@ -98,17 +98,17 @@ int32_t k_init_task(void *arg)
 	click(PX + 30, PY + 214 - 26);          /* «Без звука» */
 	struct mv_snd_cfg c = got();
 	check("«Без звука»: muted at once, the level kept", c.mute && c.master == 204, 1);
-	cfg_is("  written at once", "master = 204\nmute = 1\nmidi = 60\nbeep = 1\nicon = 1\n");
+	cfg_is("  written at once", "master = 204\nmute = 1\nmidi = 60\nbeep = 1\nicon = 1\nthru = 1\n");
 	shot("v3");                             /* «без звука», crossed out */
 	point(PX + 51, KNOB(50), 1, 0);         /* the slider pressed at 50 % */
 	c = got();
 	check("the slider pressed at 50 %: unmuted, 128", !c.mute && c.master == 128, 1);
-	cfg_is("  the unmute written at once", "master = 128\nmute = 0\nmidi = 60\nbeep = 1\nicon = 1\n");
+	cfg_is("  the unmute written at once", "master = 128\nmute = 0\nmidi = 60\nbeep = 1\nicon = 1\nthru = 1\n");
 	point(PX + 51, KNOB(25), 1, 0);         /* dragged to 25 % */
 	check("  dragged to 25 %: 64 at once", (long)got().master, 64);
-	cfg_is("  not written while held", "master = 128\nmute = 0\nmidi = 60\nbeep = 1\nicon = 1\n");
+	cfg_is("  not written while held", "master = 128\nmute = 0\nmidi = 60\nbeep = 1\nicon = 1\nthru = 1\n");
 	point(PX + 51, KNOB(25), 0, 0);
-	cfg_is("  written on the release", "master = 64\nmute = 0\nmidi = 60\nbeep = 1\nicon = 1\n");
+	cfg_is("  written on the release", "master = 64\nmute = 0\nmidi = 60\nbeep = 1\nicon = 1\nthru = 1\n");
 	check("  still open", __mv_wm_menu_open(), 4);
 	shot("v4");                             /* 25 % */
 	say("EMU KEYS 41 41u\n");               /* Esc */
@@ -120,7 +120,7 @@ int32_t k_init_task(void *arg)
 	check("opened again, ↑: 30 % (76)", (long)got().master, 76);
 	click(400, 300);
 	check("a press outside: closed", __mv_wm_menu_open(), 0);
-	cfg_is("  written on the close", "master = 76\nmute = 0\nmidi = 60\nbeep = 1\nicon = 1\n");
+	cfg_is("  written on the close", "master = 76\nmute = 0\nmidi = 60\nbeep = 1\nicon = 1\nthru = 1\n");
 	click(ICON);
 	click(ICON);
 	check("its icon again: closed", __mv_wm_menu_open(), 0);

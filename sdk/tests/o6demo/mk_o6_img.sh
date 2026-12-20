@@ -18,6 +18,7 @@
 # Б1.4: /Programs/Paint.mvx the real «Рисовалка» (png bmp jpg jpeg from Files: «Открыть в…»).
 # Б1.5: /Programs/Monitor.mvx «Системный монитор».
 # Б1.6: /Programs/CharMap.mvx «Таблица символов».
+# О25.4: /Programs/Devices.mvx «Проверка устройств».
 # Б1.7: /Programs/Screenshot.mvx «Снимок экрана» (PrtSc / Alt+PrtSc / Shift+PrtSc start it).
 # Б1.8: /Programs/Mines.mvx «Сапёр», /Programs/Solitaire.mvx «Косынка» + /System/Games/cards.deck, /Programs/Fifteen.mvx «Пятнашки».
 # Б1.9: the games in /Programs/Games (the sign's submenu «Игры»); the Dock + Блокнот, Монитор.
@@ -65,6 +66,7 @@ mcopy -i "$img" "$B/sdk/o4/audius.mvx" ::Programs/Audius.mvx       # Н3.4 «Aud
 mcopy -i "$img" "$B/sdk/o4/catalog.mvx" ::Programs/Catalog.mvx     # О24 «Каталог программ»
 python3 "$SDK/tools/mkcatalog.py" "$SDK/packages" --image --without workshop | mcopy -i "$img" - ::System/packages.txt   # the image's versions (os/dos/pkg.h)
 mcopy -i "$img" "$B/sdk/o4/charmap.mvx" ::Programs/CharMap.mvx     # Б1.6 «Таблица символов»
+mcopy -i "$img" "$B/sdk/o4/devices.mvx" ::Programs/Devices.mvx     # О25.4 «Проверка устройств»
 mcopy -i "$img" "$B/sdk/o4/screenshot.mvx" ::Programs/Screenshot.mvx   # Б1.7 «Снимок экрана» (wm's PrtSc keys start it)
 mmd -i "$img" ::Programs/Games
 mcopy -i "$img" "$B/sdk/o4/mines.mvx" ::Programs/Games/Mines.mvx             # Б1.8 «Сапёр»

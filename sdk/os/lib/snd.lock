@@ -12,3 +12,5 @@
 12 func void mv_beep(uint32_t kind)
 13 func mv_err_t mv_snd_get(struct mv_snd_cfg *c)
 14 func mv_err_t mv_snd_set(const struct mv_snd_cfg *c)
+15 func int32_t mv_midi_read(void *buf, uint32_t n, uint32_t timeout_us)
+16 func mv_err_t mv_midi_send(uint32_t to, const void *bytes, uint32_t n)

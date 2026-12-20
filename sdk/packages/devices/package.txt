@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.8
+kind system
+name Device check
+name.ru Проверка устройств
+about Gamepads, MIDI, the LED matrix, the USB port
+about.ru Геймпады, MIDI, LED-матрица, порт USB
+icon sdk/apps/devices/icon.png
+file build/sdk/o4/devices.mvx Programs/Devices.mvx
+file sdk/apps/devices/ru.cat System/Locale/ru/devices.cat

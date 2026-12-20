@@ -18,6 +18,7 @@
 #include "exec.h"
 #include "dos.h"
 #include "../kernel/kernel.h"
+#include "mv/hw.h"
 #include "os/mvx2.h"
 #include "libs.h"
 
@@ -129,6 +130,15 @@ mv_err_t mv_boot(const char *path)
 	if (!r) r = __mv_k_boot(b, n, 1);       /* does not return */
 	mv_free(b);
 	return r;
+}
+/* О25 (OS-API 93): what is open written, then the MCU loads the core from the card again: the machine starts anew */
+mv_err_t mv_core_reload(void)
+{
+	if (!FEAT(FEAT_RELOAD)) return MV_ENOSYS;
+	int32_t r = __mv_fs_end();
+	if (r) return r;
+	LINK_RELOAD = 0x4B47;
+	for (;;) mv_sleep_us(1000000);
 }
 static int has_slash(const char *s) { for (; *s; s++) if (*s == '/') return 1; return 0; }
 

@@ -19,3 +19,6 @@ include "os/snd_types.h"
 # OS-API 67: the sound settings; snd the one writer of sound.cfg
 13 mv_err_t mv_snd_get(struct mv_snd_cfg *c)  # the kernel's values; MV_ENOSYS: no snd
 14 mv_err_t mv_snd_set(const struct mv_snd_cfg *c)  # applied at once (VOL, the synth's Master Volume), written to sound.cfg (MV_EIO: applied, not written); MV_EINVAL: nothing changed
+# --- MIDI in, MIDI to the PC (О25, OS-API 93)
+15 int32_t mv_midi_read(void *buf, uint32_t n, uint32_t timeout_us)  # whole messages with their status, as many as fit in n (3 or more); 0: the time is out; a SysEx longer than n (or 1024) in pieces; the first call takes the input for the process (MV_EBUSY for others; a keyboard plays the synth while nobody has it), n 0 gives it back; MV_ENOSYS: an old core
+16 mv_err_t mv_midi_send(uint32_t to, const void *bytes, uint32_t n)  # as mv_midi_write, to MV_MIDI_SYNTH | MV_MIDI_PC; MV_ETIMEDOUT: the PC side does not take it
