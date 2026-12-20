@@ -104,7 +104,7 @@ int32_t k_init_task(void *arg)
 	check("  Date and time", wait_title("Settings — Date and time"), 1);
 	point(790, 590, 0);
 	shot("en_set2");
-	click(x + 80, y + 16 + 48);
+	click(x + 80, y + 16 + 72);
 	check("  About", wait_title("Settings — About"), 1);
 	point(790, 590, 0);
 	shot("en_set3");

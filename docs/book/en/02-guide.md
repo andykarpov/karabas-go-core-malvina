@@ -39,9 +39,11 @@ The interface language is English in the testers' build and Russian in the devel
   the right, the volume icon, the keyboard layout (`EN` / `RU`) and the clock.
 - **Disk icons** at the top right: a double click opens the disk in Files.
 - **The Dock** at the bottom of the screen: the pinned programs and the running ones. A click starts the program or
-  raises its window; the right button opens the icon's menu: "New window", "Keep in Dock", "Close all windows".
+  raises its window; the right button opens the icon's menu: "New window", "Keep in Dock",
+  "Open at startup", "Close all windows".
 - **Windows.** Drag a window by its title, resize it by an edge or a corner. The title buttons: close, minimise to
-  the Dock, maximise to the desktop (a double click on the title does it too). **Alt+Tab** switches windows; F11
+  the Dock, maximise to the desktop (a double click on the title does it too). A window of one size has no
+  maximise button. **Alt+Tab** switches windows; F11
   makes a window full screen and back.
 
 ![The programs' menu](../img/en/menu.png)
@@ -184,6 +186,7 @@ You can also put a program on the card yourself, in `/sd2/malvina/Programs`: it 
 | Date and time | the date, the time, the time zone; the board's clock in local time or UTC; the time from the network |
 | Sound | the master volume, the MIDI synthesizer and the system sounds, the volume icon in the top bar; playing from a MIDI keyboard while no program listens to it |
 | Network | looking for Wi-Fi networks, joining with a password, the address, the number of links |
+| Startup | the programs opened with the system, and their order; the list is empty at first, and the system starts with an empty desktop |
 | About | processor, board, memory, video, disk, build |
 
 The Sound page is there when the sound runs, the Network page always (without a Wi-Fi module it says "Not on this

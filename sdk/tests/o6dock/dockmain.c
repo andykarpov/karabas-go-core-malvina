@@ -1,10 +1,10 @@
 /* О6.1 o6dock: the programs pinned in the Dock (OS-API 61): dock.cfg read when the desktop comes (a remark, a missing
  * file kept but not shown, the same path in other letters once); the pins first, with their files' icons, no dot;
  * a click starts one (a second click while it starts: no second copy), its dot in the same cell; the right button:
- * the program's menu above the Dock ("Новое окно", "Закреплён в Dock", "Закрыть все окна"); unpinned: out
+ * the program's menu above the Dock ("Новое окно", "Закреплён в Dock", "Запускать при старте" (tests/o26auto), "Закрыть все окна"); unpinned: out
  * of the Dock when not running, dock.cfg written with the user's other pins (the missing one too); a running
  * program pinned: in dock.cfg at the end; "Закрыть все окна": its windows asked to close, the pin stays.
- * Frames: dockcheck.py (the Dock and its menu: rows 470 .. 599, no window there). */
+ * Frames: dockcheck.py (the Dock and its menu: rows 440 .. 599, no window there). */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -69,7 +69,7 @@ static int wait_windows(int x, int y, int want)
 }
 static int item_x(int k, int n) { return (800 - (8 + 32 * (n + 1) + 8 + 8)) / 2 + 8 + 32 * k + 16; }   /* a Dock item's middle */
 #define DOCK_MID 580
-#define MENU_ROW(r) (480 + 4 + 24 * (r) + 12)  /* the Dock's menu: 3 rows, 80 high, its bottom at 560 */
+#define MENU_ROW(r) (456 + 4 + 24 * (r) + 12)  /* the Dock's menu: 4 rows, 104 high, its bottom at 560 */
 static int pinned(int k, const char *name, int running)   /* item k: a pin, that name, running or not */
 {
 	const struct dapp *a = &__mv_wm_apps[k];
@@ -118,6 +118,7 @@ int32_t k_init_task(void *arg)
 	say("DESKCLOCK 09:30\nDESKBAR -\n");
 	item(0, 301, "Новое окно");
 	item(MV_MENU_CHECKED, 302, "Закреплён в Dock");
+	item(0, 304, "Запускать при старте");
 	item(MV_MENU_OFF, 303, "Закрыть все окна");
 
 	check("dock.cfg read once; 2 pins shown (not the missing file, the same path once)", __mv_wm_pins_read == 1 && *__mv_wm_napps == 2, 1);
@@ -141,8 +142,8 @@ int32_t k_init_task(void *arg)
 
 	/* the right button on a pin not running: its menu; unpinned: out of the Dock, dock.cfg written */
 	rclick(item_x(1, 2), DOCK_MID);
-	check("the right button on \"Рисовалка\": a menu above the Dock (80 high, at 380, 480)",
-	      menu_on() && __mv_wm_hw[0].x == 380 && __mv_wm_hw[0].y == 480 && __mv_wm_hw[0].h == 80, 1);
+	check("the right button on \"Рисовалка\": a menu above the Dock (104 high, at 380, 456)",
+	      menu_on() && __mv_wm_hw[0].x == 380 && __mv_wm_hw[0].y == 456 && __mv_wm_hw[0].h == 104, 1);
 	say("DOCKSHOT d3 Clock.mvx,Paint.mvx 1,0 1\n");
 	say("EMU SHOTS 1 d3\n");
 	quiet(100);
@@ -161,7 +162,7 @@ int32_t k_init_task(void *arg)
 	click(60, 23 + 48);                     /* the sign's menu: Программы, Рисовалка */
 	check("\"Рисовалка\" started from the sign's menu: its window, an item not pinned", wait_windows(120, 330, 1) && *__mv_wm_napps == 2 && __mv_wm_apps[1].pin < 0, 1);
 	rclick(item_x(1, 2), DOCK_MID);
-	check("  the right button on it: its menu", menu_on() && __mv_wm_hw[0].x == 380 && __mv_wm_hw[0].y == 480, 1);
+	check("  the right button on it: its menu", menu_on() && __mv_wm_hw[0].x == 380 && __mv_wm_hw[0].y == 456, 1);
 	click(440, MENU_ROW(1));
 	for (int k = 0; k < 300 && __mv_wm_apps[1].pin < 0; k++) quiet(10);
 	quiet(100);
@@ -170,7 +171,7 @@ int32_t k_init_task(void *arg)
 
 	/* "Закрыть все окна": the program asked, its windows gone, the pin stays */
 	rclick(item_x(0, 2), DOCK_MID);
-	click(440, MENU_ROW(2));
+	click(440, MENU_ROW(3));
 	check("\"Закрыть все окна\" of \"Часы\": its window gone", wait_windows(400, 90, 0), 1);
 	for (int k = 0; k < 100 && __mv_alive(clock); k++) quiet(10);
 	check("  it ended (its close button's way); the pin stays, not running", !__mv_alive(clock) && pinned(0, "Часы", 0) && *__mv_wm_napps == 2, 1);

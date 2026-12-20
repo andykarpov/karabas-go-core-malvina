@@ -198,8 +198,8 @@ int32_t k_init_task(void *arg)
 
 	click(30, TOP + 222 + 8);               /* Повторять: off */
 	click(CW / 2, CH - 46 + 12);            /* Старт (0:00:03) */
-	point(mx + ww - 62, my + 12, 1);        /* minimised */
-	point(mx + ww - 62, my + 12, 0);
+	point(mx + ww - 37, my + 12, 1);        /* minimised */
+	point(mx + ww - 37, my + 12, 0);
 	check("the timer's end while minimised: «Время вышло»", titled("Часы", 2), 1);
 	long e2 = ms();
 	loud(e2 + 100, e2 + 1000);

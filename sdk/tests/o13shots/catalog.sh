@@ -12,7 +12,7 @@ for _ in $(seq 100); do grep -q port "$T/srv.txt" && break; sleep 0.05; done
 PORT=$(sed -n 's/.* port \([0-9]*\).*/\1/p' "$T/srv.txt")
 printf 'server = http://127.0.0.1:%s\n' "$PORT" > "$T/catalog.cfg"
 printf 'pin = /disk/Programs/Catalog.mvx\npin = /disk/Programs/Files.mvx\n' > "$T/dock.cfg"
-printf '600 mouse -2000 -2000 0\n602 mouse 345 578 0\n610 mouse 0 0 1\n612 mouse 0 0 0\n640 mouse 420 -20 0\n2000 shot o.png\n' > "$T/s.txt"
+printf '600 mouse -2000 -2000 0\n602 mouse 364 578 0\n610 mouse 0 0 1\n612 mouse 0 0 0\n640 mouse 420 -20 0\n2000 shot o.png\n' > "$T/s.txt"
 for L in ru en; do
 	cp "$R/build/o6board/malvina_o6demo.img" "$T/disk.img"
 	rm -f "$T/sd2.img"; truncate -s 64M "$T/sd2.img"; mformat -F -i "$T/sd2.img" ::

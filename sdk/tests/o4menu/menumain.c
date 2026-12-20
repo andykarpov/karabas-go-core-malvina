@@ -195,8 +195,8 @@ static void win_line(struct cli *c, int focused, int hot)
 	int k = 0;
 	for (const char *p = c->title; *p && k < 290; p++) k += snprintf(hex + k, sizeof hex - k, "%02X", (uint8_t)*p);
 	hex[k] = 0;
-	say("DECOWIN %d %d %d %d %d %d %d %08lX %s\n", o.x, o.y, o.w, o.h, (c->flags & MV_WIN_DECOR) != 0, focused, hot,
-	    (unsigned long)c->colour, k ? hex : "-");
+	say("DECOWIN %d %d %d %d %d %d %d %08lX %s %d\n", o.x, o.y, o.w, o.h, (c->flags & MV_WIN_DECOR) != 0, focused, hot,
+	    (unsigned long)c->colour, k ? hex : "-", c->flags & MV_WIN_DIALOG ? 1 : c->flags & MV_WIN_RESIZE ? 0 : 2);
 }
 
 static void hex_of(const char *s, char *out)
@@ -449,7 +449,7 @@ int32_t k_init_task(void *arg)
 	hex_of(A.pname, h);
 	say("DESKBAR %s\n", h);
 	say("DESKDOCK 2\n");
-	say("DECOWIN 120 330 222 146 1 0 0 FFE8ECF0 %s\n", "D0A1D0B2D0BED0B9D181D182D0B2D0B0");
+	say("DECOWIN 120 330 222 146 1 0 0 FFE8ECF0 %s 2\n", "D0A1D0B2D0BED0B9D181D182D0B2D0B0");
 	win_line(&B, 0, 0);
 	win_line(&A, 1, 0);
 	click_title(1);

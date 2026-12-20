@@ -184,8 +184,8 @@ static void win_line(struct cli *c, int focused, int hot)
 	int k = 0;
 	for (const char *p = c->title; *p && k < 290; p++) k += snprintf(hex + k, sizeof hex - k, "%02X", (uint8_t)*p);
 	hex[k] = 0;
-	say("DECOWIN %d %d %d %d %d %d %d %08lX %s\n", o.x, o.y, o.w, o.h, (c->flags & MV_WIN_DECOR) != 0, focused, hot,
-	    (unsigned long)c->colour, k ? hex : "-");
+	say("DECOWIN %d %d %d %d %d %d %d %08lX %s %d\n", o.x, o.y, o.w, o.h, (c->flags & MV_WIN_DECOR) != 0, focused, hot,
+	    (unsigned long)c->colour, k ? hex : "-", c->flags & MV_WIN_DIALOG ? 1 : c->flags & MV_WIN_RESIZE ? 0 : 2);
 }
 
 static void hex_of(const char *s, char *out)
@@ -361,7 +361,7 @@ int32_t k_init_task(void *arg)
 		for (int k = 0; k < 2; k++) {
 			char t[130];
 			hex_of(IP[k].name, t);
-			say("DECOWIN %ld %ld %ld %ld 1 %d 0 %08lX %s\n", (long)IP[k].x, (long)IP[k].y, (long)IP[k].w + 2, (long)IP[k].h + 2 + DECO_TB,
+			say("DECOWIN %ld %ld %ld %ld 1 %d 0 %08lX %s 2\n", (long)IP[k].x, (long)IP[k].y, (long)IP[k].w + 2, (long)IP[k].h + 2 + DECO_TB,
 			    k == 1, (unsigned long)IP[k].col, t);
 		}
 		say("TABSHOT t2 1 %s %s %s %s %s\n", hn[0], hn[1], hn[2], hn[3], hn[4]);

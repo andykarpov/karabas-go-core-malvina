@@ -5,7 +5,8 @@
  * Дата и время (the board's clock local or UTC, the zone only for UTC), Звук (О7.4, OS-API 67, sketch o7-media.png F:
  * only with snd running), Сеть (Н1.5, sketch n15-net.png: only with the net task; a block per module - ESP8266, ZiFi32 -,
  * «Выбрать сеть…» a dialog: the networks found, the password (MV_UI_SECRET), mv_net_join in a task of its own, so the
- * windows stay alive for its 20 s), О системе (read only).
+ * windows stay alive for its 20 s), Автозапуск (О26, sketch o26-autostart.png: autostart.cfg, os/wm/autostart.h),
+ * О системе (read only).
  * argv[1]: the page to start on ("1".. its row in the side list; "about": О системе, wm's «О Мальвине»). The texts: English, the catalog "settings" (os/l10n.h; ru: apps/settings/ru.cat). */
 #include <stdio.h>
 #include <string.h>
@@ -20,6 +21,9 @@
 #include "l10n.h"
 #include "sicons.h"
 #include "nicons.h"
+#include "aicon.h"
+#include "os/mvx2info.h"
+#include "autostart.h"
 
 static mv_catalog_t *l10n_cat;
 
@@ -37,9 +41,9 @@ static mv_surface_t *ic16, *logo;
 static struct mv_locale_cfg cfg = { .size = sizeof cfg };
 static int page = -1;
 
-enum { P_KBD, P_TIME, P_SOUND, P_NET, P_ABOUT, NPAGES };
-static const struct mv_tstr ptitle[NPAGES] = { TS(1, "Language & keyboard"), TS(2, "Date and time"), TS(120, "Sound"), TS(130, "Network"), TS(3, "About") };
-static const int picon[NPAGES] = { 0, 1, 3, 4, 2 };   /* their squares in ic16 (sicon16, then nicon16[0]) */
+enum { P_KBD, P_TIME, P_SOUND, P_NET, P_START, P_ABOUT, NPAGES };
+static const struct mv_tstr ptitle[NPAGES] = { TS(1, "Language & keyboard"), TS(2, "Date and time"), TS(120, "Sound"), TS(130, "Network"), TS(180, "Startup"), TS(3, "About") };
+static const int picon[NPAGES] = { 0, 1, 3, 4, 5, 2 };   /* their squares in ic16 (sicon16, nicon16[0], aicon16) */
 static int pg[NPAGES], npg;             /* the pages in the side list (Звук: with snd, Сеть: with the net task) */
 
 /* the pages: ui's tabs, off the window (not drawn, grey: no focus), switched by the side list: an element of page p
@@ -702,6 +706,195 @@ static int choose(int m)
 	return joined;
 }
 
+/* ---------------------------------------------------------------- Автозапуск (О26) */
+#define PROGS 48                        /* as the menu "Программы" shows */
+struct prog { char path[AS_PATH], name[48]; };
+static struct as_list as;               /* as shown */
+static uint64_t as_at;                  /* when it was read */
+static int as_bad;                      /* the file cannot be read: nothing is changed */
+static struct prog progs[PROGS];
+static int nprogs;
+static int32_t as_t, as_b[4];           /* the table; Добавить, Убрать, Выше, Ниже */
+static mv_surface_t *as_ic;             /* 16 a row: 0..15 the list's, 16..63 the dialog's */
+
+static int32_t icon_put(int32_t k, const uint16_t *px)   /* its square, -1: no icon of its own */
+{
+	int any = 0;
+	for (int i = 0; i < 256 && !any; i++) any = px[i] != 0;
+	if (!any || !as_ic) return -1;
+	mv_put(as_ic, 16 * (k % 16), 16 * (k / 16), px, 16, 16, 32, MV_FMT_ARGB4444);
+	return k;
+}
+static void start_page(void)
+{
+	as_ic = mv_surface_new(256, 64, MV_FMT_ARGB4444, MV_SURF_CLEAR);
+	struct mv_ui_item it = { sizeof it, MV_UI_TABLE, 0, PX, PY, 310, 204, P_START + 1, 0, (int16_t)tabs, "", T(183, "Nothing: an empty desktop"), -1, 0, 0, 0 };
+	as_t = mv_ui_add(u, &it);
+	const struct mv_ui_col col[] = { { T(181, "At startup, top to bottom"), 0, 0 }, { "", 80, MV_UI_COL_RIGHT } };
+	mv_ui_columns(u, as_t, col, 2);
+	mv_ui_icons(u, as_t, as_ic);
+	static const struct mv_tstr bt[4] = { TS(184, "Add…"), TS(185, "Remove"), TS(186, "Up"), TS(187, "Down") };
+	static const int by[4] = { 0, 34, 82, 116 };
+	for (int k = 0; k < 4; k++) as_b[k] = add(P_START, MV_UI_BUTTON, 0, PX + 322, PY + by[k], 116, TT(bt[k]), 0, 0, 0);
+	label(P_START, PX, PY + 216, T(188, "A change works from the next start."), 1);
+	label(P_START, PX, PY + 234, T(189, "Also in the Dock: the right button on a program's icon."), 1);
+}
+static void start_buttons(void)
+{
+	int32_t k = mv_ui_get(u, as_t);
+	mv_ui_enable(u, as_b[0], !as_bad && as.n < AS_MAX);
+	mv_ui_enable(u, as_b[1], !as_bad && k >= 0);
+	mv_ui_enable(u, as_b[2], !as_bad && k > 0);
+	mv_ui_enable(u, as_b[3], !as_bad && k >= 0 && k < as.n - 1);
+}
+static void start_show(const char *sel)   /* the file read; sel: the row to choose (0: the one chosen now) */
+{
+	static char t[AS_MAX][100];
+	static struct as_list now;
+	static int shown;
+	struct mv_ui_row row[AS_MAX];
+	uint16_t px[256];
+	char keep[AS_PATH] = "";
+	int32_t k = mv_ui_get(u, as_t);
+	if (sel) strcpy(keep, sel);
+	else if (k >= 0 && k < as.n) strcpy(keep, as.path[k]);
+	as_bad = as_load(&now) != 0;
+	as_at = mv_time_us();
+	if (!sel && shown && now.n == as.n && !memcmp(now.path, as.path, (size_t)now.n * AS_PATH)) { start_buttons(); return; }
+	as = now;
+	shown = 1;
+	for (int32_t i = 0; i < as.n; i++) {
+		char nm[48];
+		int32_t r = mvx2_info(as.path[i], nm, sizeof nm, px, 0);
+		if (r < 0) { strncpy(nm, strrchr(as.path[i], '/') + 1, sizeof nm - 1); nm[sizeof nm - 1] = 0; }
+		snprintf(t[i], sizeof t[i], "%s\t%s", nm, r < 0 ? T(182, "no file") : "");
+		row[i] = (struct mv_ui_row){ t[i], 0, r < 0 ? -1 : icon_put(i, px), r < 0 ? MV_UI_ROW_OFF : 0 };
+	}
+	mv_ui_rows(u, as_t, row, (uint32_t)as.n);
+	k = as_find(&as, keep);
+	mv_ui_set(u, as_t, k >= 0 ? k : as.n ? 0 : -1);
+	start_buttons();
+}
+static void progs_in(const char *real, const char *dir, int sub)   /* the .mvx of a directory and of those in it, by name; the card's
+                                                                     * (real) under the names of /disk/Programs, as the menu does */
+{
+	struct mv_dirent de = { .size = sizeof de };
+	char subs[4][16];
+	int ns = 0;
+	int32_t d = mv_opendir(real);
+	if (d < 0) return;
+	while (mv_readdir(d, &de) == 0) {
+		size_t l = strlen(de.name);
+		if ((de.mode & MV_S_IFMT) == MV_S_IFDIR) {
+			if (sub && de.name[0] != '.' && l < sizeof subs[0] && ns < 4) strcpy(subs[ns++], de.name);
+			continue;
+		}
+		if (l < 5 || strcasecmp(de.name + l - 4, ".mvx") || strlen(dir) + l + 2 > AS_PATH || nprogs >= PROGS) continue;
+		struct prog p;
+		snprintf(p.path, sizeof p.path, "%s/%s", dir, de.name);
+		int had = as_find(&as, p.path) >= 0;
+		for (int i = 0; i < nprogs && !had; i++) had = !strcasecmp(progs[i].path, p.path);
+		if (had || mvx2_info(p.path, p.name, sizeof p.name, 0, 0) < 0) continue;
+		int k = nprogs++;
+		for (; k > 0 && strcmp(progs[k - 1].name, p.name) > 0; k--) progs[k] = progs[k - 1];
+		progs[k] = p;
+	}
+	mv_close(d);
+	for (int i = 0; i < ns; i++) {
+		char r2[64], d2[48];
+		snprintf(r2, sizeof r2, "%s/%s", real, subs[i]);
+		snprintf(d2, sizeof d2, "%s/%s", dir, subs[i]);
+		progs_in(r2, d2, 0);
+	}
+}
+#define AW 338                          /* the dialog's content */
+#define AH 304
+static int32_t start_pick(void)         /* «Добавить…»: the program chosen, -1 */
+{
+	struct mv_win_new n = { sizeof n, T(191, "Add to startup"), MV_WIN_CENTER, MV_WIN_CENTER, AW, AH, MV_WIN_DECOR | MV_WIN_DIALOG, MV_FMT_RGB565, 255, 0, 0 };
+	static struct mv_ui_row row[PROGS];
+	uint16_t px[256];
+	int32_t got = -1;
+	nprogs = 0;
+	progs_in("/disk/Programs", "/disk/Programs", 1);
+	progs_in("/sd2/malvina/Programs", "/disk/Programs", 1);
+	if (!nprogs) { say_ok(T(191, "Add to startup"), T(194, "There is nothing to add: every program is in the list.")); return -1; }
+	for (int k = 0; k < nprogs; k++) {
+		mvx2_info(progs[k].path, 0, 0, px, 0);
+		row[k] = (struct mv_ui_row){ progs[k].name, 0, icon_put(16 + k, px), 0 };
+	}
+	mv_win_t *pw = mv_win_open(&n);
+	mv_ui_t *pu = pw ? mv_ui_new(pw) : 0;
+	if (!pu) { if (pw) mv_win_close(pw); return -1; }
+	struct mv_ui_item it[] = {
+		{ sizeof it[0], MV_UI_LIST, 0, 14, 14, AW - 28, 242, 0, 0, 0, "", 0, 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_DEFAULT, AW - 14 - 110, AH - 38, 110, 0, 0, 0, 0, T(192, "Add"), 0, 0, 0, 0, 0 },
+		{ sizeof it[0], MV_UI_BUTTON, MV_UI_CANCEL, AW - 14 - 220, AH - 38, 100, 0, 0, 0, 0, T(151, "Cancel"), 0, 0, 0, 0, 0 },
+	};
+	int32_t list = mv_ui_add(pu, &it[0]), ok = mv_ui_add(pu, &it[1]), no = mv_ui_add(pu, &it[2]);
+	mv_ui_rows(pu, list, row, (uint32_t)nprogs);
+	mv_ui_icons(pu, list, as_ic);
+	mv_ui_set(pu, list, 0);
+	mv_ui_draw(pu);
+	struct mv_event e = { .size = sizeof e };
+	struct mv_ui_act a = { .size = sizeof a };
+	for (;;) {
+		int ev = mv_event(&e, mv_ui_timeout(pu)) == 1;
+		if (ev && e.win != pw) {        /* the main window waits; its close closes the dialog */
+			if (e.win == w && e.type == MV_EV_CLOSE) break;
+			if (e.win == w) mv_ui_event(u, &e, &a);
+			continue;
+		}
+		if (ev && e.type == MV_EV_CLOSE) break;
+		if (mv_ui_event(pu, ev ? &e : 0, &a) != 1) continue;
+		if (a.id == no && a.what == MV_UI_PRESS) break;
+		if ((a.id == ok && a.what == MV_UI_PRESS) || (a.id == list && a.what == MV_UI_ENTER)) { got = mv_ui_get(pu, list); break; }
+	}
+	mv_ui_free(pu);
+	mv_win_close(pw);
+	return got;
+}
+static void start_saved(int32_t r, const char *sel)
+{
+	if (r < 0) say_ok(T(0, "Settings"), r == MV_ENOSPC && as.n >= AS_MAX ? T(195, "The list is full: 16 programs at most.") : T(193, "Could not save the list (autostart.cfg)."));
+	start_show(sel);
+}
+static int start_act(const struct mv_ui_act *a)   /* 1: the page's */
+{
+	if (a->id == as_t) { if (a->what == MV_UI_CHANGE) start_buttons(); return 1; }
+	int b = 0;
+	while (b < 4 && a->id != as_b[b]) b++;
+	if (b == 4 || a->what != MV_UI_PRESS) return b < 4;
+	char p[AS_PATH];
+	if (b == 0) {
+		start_show(0);
+		int32_t k = start_pick();
+		if (k < 0 || k >= nprogs) return 1;
+		strcpy(p, progs[k].path);
+		start_saved(as_set(&as, p, 1), p);
+		return 1;
+	}
+	int32_t k = mv_ui_get(u, as_t);
+	if (k < 0 || k >= as.n) return 1;
+	strcpy(p, as.path[k]);
+	if (b == 1) {                           /* the next one chosen (the last: the one before) */
+		char q[AS_PATH] = "";
+		if (as.n > 1) strcpy(q, as.path[k < as.n - 1 ? k + 1 : k - 1]);
+		start_saved(as_set(&as, p, 0), q);
+		return 1;
+	}
+	int32_t r = as_load(&as);               /* read again: the Dock's menu writes it too */
+	k = as_find(&as, p);
+	int32_t o = b == 2 ? k - 1 : k + 1;
+	if (!r && k >= 0 && o >= 0 && o < as.n) {
+		strcpy(as.path[k], as.path[o]);
+		strcpy(as.path[o], p);
+		r = as_save(&as);
+	}
+	start_saved(r, p);
+	return 1;
+}
+
 /* ---------------------------------------------------------------- the window */
 static void decor(void)                 /* after ui's drawing: the page's title (13 bold), About's logo and name */
 {
@@ -732,6 +925,7 @@ static void show(int p)
 	if (p == P_TIME) { editing = 0; time_show(); nt_state = -1; nt_show(nt_pending ? 2 : nt_text[0] ? 3 : nt_ready()); nt_at = mv_time_us(); }   /* the values while hidden: drawn once, below */
 	if (p == P_ABOUT) about_show();
 	if (p == P_SOUND) sound_show();
+	if (p == P_START) start_show(0);
 	if (p == P_NET) { nm_vis[0] = nm_vis[1] = -1; net_show(); if (!has_time && ns_ok && (ns.joined & 1)) work(W_TIME, 0); }
 	for (int k = 0; k < npg; k++) if (pg[k] == p) mv_ui_set(u, side, k);
 	char t[64];
@@ -766,6 +960,7 @@ int main(int argc, char **argv)
 	if (!ic16 || !(w = mv_win_open(&n)) || !(u = mv_ui_new(w))) return 1;
 	for (int k = 0; k < (int)(sizeof sicon16 / sizeof sicon16[0]); k++) mv_put(ic16, 16 * k, 0, sicon16[k], 16, 16, 32, MV_FMT_ARGB4444);
 	mv_put(ic16, 16 * 4, 0, nicon16[0], 16, 16, 32, MV_FMT_ARGB4444);
+	mv_put(ic16, 16 * 5, 0, aicon16, 16, 16, 32, MV_FMT_ARGB4444);
 	int has_snd = mv_snd_get(&sc) == 0;     /* no snd: no Звук */
 	has_net = mv_net_status(&ns) == 0;       /* the net library of the kernel: always (no module: «Нет на этой плате») */
 	for (int k = 0; k < NPAGES; k++) if ((k != P_SOUND || has_snd) && (k != P_NET || has_net)) pg[npg++] = k;
@@ -773,7 +968,7 @@ int main(int argc, char **argv)
 	mv_win_menu(w, menu, sizeof menu / sizeof menu[0]);
 	mv_locale_get(&cfg);
 	{
-		static const char *const tn[NPAGES] = { "1", "2", "3", "4", "5" };
+		static const char *const tn[NPAGES] = { "1", "2", "3", "4", "5", "6" };
 		struct mv_ui_item it = { sizeof it, MV_UI_TABS, MV_UI_OFF, -2000, 0, 300, 0, 0, 0, 0, "", 0, 0, 0, 0, 0 };
 		tabs = mv_ui_add(u, &it);
 		mv_ui_items(u, tabs, tn, NPAGES);
@@ -790,6 +985,7 @@ int main(int argc, char **argv)
 	time_page();
 	if (has_snd) sound_page();
 	if (has_net) net_page();
+	start_page();
 	about_page();
 	kbd_show();
 	tz_show();
@@ -803,6 +999,7 @@ int main(int argc, char **argv)
 		uint32_t to = mv_ui_timeout(u);
 		if ((page == P_TIME || page == P_SOUND) && to > 250000) to = 250000;   /* the clock, the sound looked at 4 times a second */
 		if (page == P_NET && to > 250000) to = 250000;   /* the network every 2 s, the time when it comes */
+		if (page == P_START && to > 1000000) to = 1000000;   /* autostart.cfg looked at once a second */
 		if (sc_dirty && to > 100000) to = 100000;
 		int got = mv_event(&e, to) == 1;
 		if (page == P_TIME && mv_clock() != shown_t) { shown_t = mv_clock(); time_show(); }
@@ -812,6 +1009,7 @@ int main(int argc, char **argv)
 			if (page == P_NET) net_show();
 		}
 		if (page == P_NET && mv_time_us() - ns_at >= 2000000) net_show();
+		if (page == P_START && mv_time_us() - as_at >= 1000000) start_show(0);   /* the Dock's menu writes it too (it does not take the focus) */
 		if (page == P_TIME && nt_state < 2 && mv_time_us() - nt_at >= 2000000) { nt_at = mv_time_us(); nt_show(nt_ready()); }
 		if (page == P_SOUND && !sc_dirty) {     /* changed elsewhere (the top bar): shown */
 			struct mv_snd_cfg k = { .size = sizeof k };
@@ -829,6 +1027,7 @@ int main(int argc, char **argv)
 			if (r != 1) continue;
 		}
 		if (a.id == side && a.what == MV_UI_CHANGE) { if (a.value >= 0 && a.value < npg) show(pg[a.value]); continue; }
+		if (page == P_START && start_act(&a)) continue;
 		if (page == P_NET && a.what == MV_UI_PRESS && (a.id == nm_pick[0] || a.id == nm_pick[1])) {
 			choose(a.id == nm_pick[1]);
 			net_show();

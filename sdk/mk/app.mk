@@ -75,12 +75,15 @@ run: build/disk.img
 	@[ -x $(EMUWIN) ] || { echo "no $(EMUWIN): make -C $(ROOT)/src/emu win (needs SDL2)"; exit 1; }
 	$(EMUWIN) --rom $(LOADER) --disk build/disk.img --window $(RUN_ARGS)
 
-# the Terminal has the focus after the boot: its path typed there, Enter
+# the Terminal opened at the start (autostart.cfg, in this image only) has the focus: the program's path typed there, Enter
 build/shot.png: build/disk.img $(EMU)
+	cp build/disk.img build/shot.img
+	echo "run = /disk/Programs/Terminal.mvx" > build/autostart.cfg
+	MTOOLS_SKIP_CHECK=1 mcopy -o -i build/shot.img build/autostart.cfg ::System/Settings/autostart.cfg
 	echo "600 mouse 360 260 0" > build/keys.txt                  # the pointer to the bottom right, out of the way
 	python3 $(SDK)/tools/typekeys.py 600 "/disk/Programs/$(PROG).mvx" >> build/keys.txt
 	python3 $(SDK)/tools/typekeys.py 850 "" $(SHOT_KEYS) >> build/keys.txt
-	$(EMU) --rom $(LOADER) --disk build/disk.img --frames $(SHOT_FRAMES) --script build/keys.txt \
+	$(EMU) --rom $(LOADER) --disk build/shot.img --frames $(SHOT_FRAMES) --script build/keys.txt \
 		--final-shot $@ --quiet > build/shot.log
 shot: build/shot.png
 

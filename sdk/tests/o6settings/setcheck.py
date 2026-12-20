@@ -20,8 +20,8 @@ from mvfdraw import font  # noqa: E402
 
 TABS = 7
 PX, PY = 190, 50
-TITLES = ['Язык и клавиатура', 'Дата и время', 'Звук', 'Сеть', 'О системе']   # the pages' tabs (Звук: with snd only, О7.4; Сеть: Н1.5)
-TITLES_EN = ['Language & keyboard', 'Date and time', 'Sound', 'Network', 'About']   # s7: started again after English was chosen
+TITLES = ['Язык и клавиатура', 'Дата и время', 'Звук', 'Сеть', 'Автозапуск', 'О системе']   # the pages' tabs (Звук: with snd only, О7.4; Сеть: Н1.5)
+TITLES_EN = ['Language & keyboard', 'Date and time', 'Sound', 'Network', 'Startup', 'About']   # s7: started again after English was chosen
 TEXT = 0xFF1E2228
 
 
@@ -41,6 +41,11 @@ def nicon(path):
     m = re.search(r'nicon16\[\d+\]\[16 \* 16\] = \{(.*?)\n\};', s, re.S)
     row = re.findall(r'\{ (.*?) \}', m.group(1))[0]
     return np.array([int(v, 16) for v in re.findall(r'0x([0-9A-F]{4})', row)], np.int32).reshape(16, 16)
+
+
+def aicon(path):
+    """the page «Автозапуск»'s 16 (aicon.h, О26): the square 5"""
+    return np.array([int(v, 16) for v in re.findall(r'0x([0-9A-F]{4})', open(path).read())], np.int32).reshape(16, 16)
 
 
 def rgb(c):
@@ -91,7 +96,7 @@ def main():
          'r12': font(fdir, 'MalvinaSans', 'Regular', 12), 'r11': font(fdir, 'MalvinaSans', 'Regular', 11),
          'b11': font(fdir, 'MalvinaSans', 'Bold', 11), 'b18': font(fdir, 'MalvinaSans', 'Bold', 18)}
     ic16, logo = sicons(sih)
-    ic16 = ic16 + [nicon(sih.replace('sicons.h', 'nicons.h'))]
+    ic16 = ic16 + [nicon(sih.replace('sicons.h', 'nicons.h')), aicon(sih.replace('sicons.h', 'aicon.h'))]
     shots, cur = [], None
     for ln in open(run, encoding='utf-8', errors='replace').read().split('\n'):
         p = ln.split()
@@ -131,7 +136,7 @@ def main():
         pages.append(page)
         S.set_clip(None)
         S.text(F['b13'], PX, 30, (TITLES_EN if sh['name'] == 's7' else TITLES)[page].encode(), C['TEXT'])
-        if page == 4:
+        if page == 5:
             U6.blend(S, logo, PX, PY + 4)
             S.text(F['b18'], PX + 64, PY + 26, (('Malvina %d.%d' % (sh['version'] >> 8 & 255, sh['version'] & 255)) + ('.%d' % (sh['version'] >> 16) if sh['version'] >> 16 else '')).encode(),
                    C['TEXT'])
@@ -140,7 +145,7 @@ def main():
             bad += 1
         bad += UC.compare(fdir_frames, sh['name'], x, y, S, 'settings')
     s7 = [k for k, sh in enumerate(shots) if sh['name'] == 's7']
-    if not s7 or pages[s7[0]] != 4:
+    if not s7 or pages[s7[0]] != 5:
         print('setcheck: s7 (Settings.mvx about): not О системе (pages %s)' % pages)
         bad += 1
     if bad:
