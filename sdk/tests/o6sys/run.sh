@@ -50,6 +50,7 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 mutant "the sign not lit"                  wm/wm.c 's/if (mopen == 3 \&\& sys_lit == 1) mv_fill(base,/if (0) mv_fill(base,/'
 mutant "the entries not compared"           wm/wm.c 's/if (sig == sys_sig) return;/(void)sig;/'
 mutant "a new program not seen"            wm/wm.c 's/sig += h ^ (uint32_t)de.bytes \* 2654435761u ^ (uint32_t)de.mtime;/(void)h;/'
+mutant "the programs read only when the menu opens" wm/wm.c 's/^\t\tsys_kick();                     \/\* the sign/\t\t(void)0;  \/* the sign/'
 mutant "О23.4: the card's not listed"      wm/wm.c 's/^\tsys_card = 1;/\tsys_card = 0;/'
 mutant "О23.4: on both: twice"             wm/wm.c 's/^\t\tif (had) continue;/\t\t(void)had;/'
 mutant "О23.4: Games twice"                wm/wm.c 's/if (!strcasecmp(sys_gdir\[i\], sub\[j\])) gi = i;/if (0) gi = i;/'

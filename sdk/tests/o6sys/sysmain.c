@@ -87,6 +87,9 @@ int32_t k_init_task(void *arg)
 	mv_font_open(0, 13, 0); mv_font_open(0, 13, MV_FONT_BOLD);
 	mv_font_open(0, 12, 0); mv_font_open(0, 12, MV_FONT_BOLD);
 	check("the desktop on", __mv_wm_desktop(1), 0);
+	extern int32_t __mv_wm_sys_bg;
+	for (int k = 0; k < 300 && !__mv_wm_sys_bg; k++) quiet(10);
+	check("the programs read by wm's own task after the desktop came on", __mv_wm_sys_bg == 1 && __mv_wm_sys_reads == 1, 1);
 	quiet(100);
 	struct mv_mem_info m0 = mem();
 

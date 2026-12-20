@@ -738,6 +738,7 @@ static uint32_t edge_shape(int e)
 	return h ? MV_CURSOR_SIZE_H : MV_CURSOR_SIZE_V;
 }
 
+static void sys_kick(void);
 static void update(void);
 /* window i to outer x, y with content cw x ch: new surfaces if the size changed (or forced: mv_win_resize) */
 static int32_t place(int i, int32_t x, int32_t y, int32_t cw, int32_t ch, int force)
@@ -1606,6 +1607,7 @@ static int32_t desk_set(int on)
 		dock_update();
 		wall_load();
 		desk_draw_all();
+		sys_kick();                     /* the sign's programs read meanwhile */
 		if (bootpic) { free_later(bootpic); bootpic = 0; }   /* О8: the start is over */
 	} else {
 		if (mopen && mopen != 2) menu_close();   /* the bar's, the sign's */
@@ -2719,6 +2721,28 @@ static void sys_scan(void)              /* the programs: the .mvx files of /disk
 		}
 	__mv_wm_sys_reads++;
 }
+/* the list read by a task of its own (the user, 2026-12-20: the first menu took seconds): after the desktop came on and after
+ * another language; the menu waits for it if it is not done yet. Only while no menu is open: the menu's items point into it */
+static volatile int sys_busy;
+static volatile uint32_t sys_gen;       /* another language meanwhile: its names are old */
+int32_t __mv_wm_sys_bg;                 /* the lists read by the task (the tests) */
+static int32_t sys_bg(void *arg)
+{
+	(void)arg;
+	uint32_t g = sys_gen;
+	sys_scan();
+	if (g != sys_gen) sys_sig = 0;
+	__mv_wm_sys_bg++;
+	sys_busy = 0;
+	return 0;
+}
+static void sys_kick(void)
+{
+	if (sys_busy || mopen) return;
+	sys_busy = 1;
+	struct mv_spawn sp = { sizeof sp, sys_bg, 0, 8192, MV_PRI_NORMAL, { 0 }, "wm programs" };
+	if (mv_task_spawn(&sp) <= 0) sys_busy = 0;
+}
 static void sys_item(const char *text, uint32_t id, uint16_t flags, uint8_t level, const uint16_t *icon)
 {
 	struct mitem *it = &sysm.it[sysm.n++];
@@ -2730,6 +2754,7 @@ static void sys_open(void)
 {
 	if (mopen || sw_on) return;
 	uint32_t t0 = SYS_US;
+	while (sys_busy) mv_sleep_us(10000);   /* its task is reading them */
 	sys_scan();
 	sysm.n = 0;
 	sys_item(T(10, "About Malvina"), SYS_ABOUT, sys_have(sys_paths[SYS_ABOUT]) ? 0 : MV_MENU_OFF, 1, 0);
@@ -2942,6 +2967,8 @@ static void l10n_check(void)
 	l10n_cat = mv_cat_open("wm");
 	nln = lnext = 0;
 	sys_sig = 0;                            /* the sign's programs: read again with their names */
+	sys_gen++;
+	if (desk_on) sys_kick();
 	for (int i = 0; i < npins; i++) if (pins[i].present) mvx2_info(pins[i].path, pins[i].name, sizeof pins[i].name, 0, 0);
 	for (int k = 0; k < napps; k++) if (apps[k].proc) app_name(apps[k].proc, apps[k].name, sizeof apps[k].name);
 	bar_dirty = dock_dirty = 1;
