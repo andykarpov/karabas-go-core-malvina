@@ -22,6 +22,9 @@ void machine_reset(void)
 	M->snd.mem = M->sram; M->snd.mem_size = SRAM_SIZE;
 	M->midi_head = M->midi_count = 0;
 	M->kbd_head = M->kbd_count = 0;
+	M->link_en = 0;
+	for (int k = 0; k < 2; k++) M->lq[k].head = M->lq[k].tail;
+	if (M->matrix_log) fprintf(M->matrix_log, "60 0009\n");
 	M->blk_status = 0;
 	M->blit_busy = 0;
 	M->vram_bank = 0;
@@ -33,13 +36,13 @@ void machine_reset(void)
 
 /* ---------------------------------------------------------------- interrupts */
 
-static const int irq_level[6] = { 2, 3, 4, 5, 6, 6 };
+static const int irq_level[8] = { 2, 3, 4, 5, 6, 6, 3, 3 };
 
 void machine_update_irq(void)
 {
 	uint16_t p = M->irq_stat & M->irq_mask;
 	int lvl = 0;
-	for (int i = 0; i < 6; i++)
+	for (int i = 0; i < 8; i++)
 		if ((p >> i) & 1 && irq_level[i] > lvl)
 			lvl = irq_level[i];
 	m68k_set_irq(lvl);
@@ -57,6 +60,53 @@ static void raise(uint16_t bits)
 	machine_update_irq();
 }
 
+/* ---------------------------------------------------------------- LINK E06000 */
+static uint32_t lq_count(int k) { uint32_t n = M->lq[k].tail - M->lq[k].head; return n > 1024 ? 1024 : n; }
+static void link_irq(void)              /* a level: the bit stands again while an enabled FIFO has bytes */
+{
+	if (((M->link_en & 1) && lq_count(0)) || ((M->link_en & 2) && lq_count(1))) raise(IRQ_LINK);
+}
+static void link_put(int k, uint8_t b)
+{
+	struct linkq *q = &M->lq[k];
+	if (q->tail - q->head < sizeof q->b) q->b[q->tail++ % sizeof q->b] = b;
+}
+static uint16_t link_get(int k)
+{
+	struct linkq *q = &M->lq[k];
+	return q->tail == q->head ? 0 : (uint16_t)(0x100 | q->b[q->head++ % sizeof q->b]);
+}
+static void matrix_cmd(uint8_t c, uint16_t v)   /* --matrix: the frames to the MCU, as mv_io sends them */
+{
+	if (M->matrix_log) { fprintf(M->matrix_log, "%02X %04X\n", c, v); fflush(M->matrix_log); }
+}
+static uint16_t link_read(uint32_t off)
+{
+	switch (off) {
+	case 0x00: return (uint16_t)lq_count(0);
+	case 0x02: return link_get(0);
+	case 0x08: return (uint16_t)lq_count(1);
+	case 0x0A: return link_get(1);
+	case 0x0E: return M->link_en;
+	}
+	return 0;
+}
+static void link_write(uint32_t off, uint16_t v)
+{
+	switch (off) {
+	case 0x04: if (M->midi_pc) { fprintf(M->midi_pc, "%02X\n", v & 0xFF); fflush(M->midi_pc); } break;
+	case 0x0E:
+		M->link_en = v & 3;
+		for (int k = 0; k < 2; k++) if (v & (0x100 << k)) M->lq[k].head = M->lq[k].tail;
+		link_irq();
+		break;
+	case 0x10: matrix_cmd(0x60, v & 0xFF); break;
+	case 0x12: matrix_cmd(0x61, v); break;
+	case 0x14: matrix_cmd(0x62, v); break;
+	case 0x16: if (v == 0x4B47) { printf("EMU RELOAD\n"); fflush(stdout); malvina_stop(); } break;
+	}
+}
+
 /* timers / DMA ends; called between slices and after register writes */
 void machine_poll_events(void)
 {
@@ -72,6 +122,7 @@ void machine_poll_events(void)
 		raise(IRQ_BLK);
 	}
 	if (net_update(now)) raise(IRQ_NET);
+	link_irq();
 	if (M->blit_busy && now >= (double)M->blit_done_us) {
 		M->blit_busy = 0;
 		raise(IRQ_BLIT);
@@ -204,6 +255,10 @@ static uint16_t io_read(uint32_t a)
 		case 0x12: return M->us_lo;
 		case 0x14: M->frame_lo = (uint16_t)M->frame; return (uint16_t)(M->frame >> 16);
 		case 0x16: return M->frame_lo;
+		case 0x1A: return M->old_core ? 0xFFFF : 0x007F;
+		case 0x1C: return M->old_core ? 0xFFFF : M->board;
+		case 0x20: case 0x22: case 0x24: case 0x26:
+			return M->old_core ? 0xFFFF : (uint16_t)("EMULATOR"[off - 0x20] << 8 | "EMULATOR"[off - 0x1F]);
 		}
 		break;
 	case 0xE01000:
@@ -221,6 +276,9 @@ static uint16_t io_read(uint32_t a)
 		case 0x06: return M->mouse_y;
 		case 0x08: return M->mouse_btn;
 		case 0x0A: return M->mouse_wheel;
+		case 0x0C: return M->old_core ? 0xFFFF : M->joy[0];
+		case 0x0E: return M->old_core ? 0xFFFF : M->joy[1];
+		case 0x10: return M->old_core ? 0xFFFF : M->btns;
 		}
 		break;
 	case 0xE03000:
@@ -239,6 +297,7 @@ static uint16_t io_read(uint32_t a)
 	case 0xE05000:
 		if (net_update(machine_now_us())) raise(IRQ_NET);
 		return off < 0x20 ? net_read(off) : 0;
+	case 0xE06000: return M->old_core ? 0xFFFF : off < 0x20 ? link_read(off) : 0;
 	case 0xE02000:
 		switch (off) {
 		case 0x00: return (uint16_t)(M->blk_lba >> 16);
@@ -300,6 +359,16 @@ static void dbg_line_byte(int c)
 			input_key((int)k, up);
 		}
 	}
+	/* О25: "EMU JOY l r", "EMU BTN b", "EMU MIDI 90 3C 40 ...", "EMU SER 68 69 ..." (hex): the pads, the buttons, bytes of LINK */
+	unsigned jl, jr;
+	if (sscanf(M->dbg_line, "EMU JOY %x %x", &jl, &jr) == 2) { M->joy[0] = (uint16_t)jl; M->joy[1] = (uint16_t)jr; raise(IRQ_INPUT); }
+	if (sscanf(M->dbg_line, "EMU BTN %x", &jl) == 1) { M->btns = (uint16_t)jl; raise(IRQ_INPUT); }
+	for (int k = 0; k < 2; k++) {
+		if (strncmp(M->dbg_line, k ? "EMU SER " : "EMU MIDI ", k ? 8 : 9)) continue;
+		char *p = M->dbg_line + (k ? 8 : 9), *e;
+		for (long b; (b = strtol(p, &e, 16)), e != p; p = e) link_put(k, (uint8_t)b);
+		link_irq();
+	}
 	int sn;
 	if (sscanf(M->dbg_line, "EMU SHOTS %d %199s", &sn, M->shots_prefix) == 2) { M->shots_n = sn; M->shots_k = 0; }
 	int gn, gdx, gdy, gb;
@@ -317,8 +386,8 @@ static void io_write(uint32_t a, uint16_t v)
 	case 0xE00000:
 		switch (off) {
 		case 0x04: M->ctrl = v & 1; break;
-		case 0x08: M->irq_stat &= ~v; machine_update_irq(); break;
-		case 0x0A: M->irq_mask = v & 0x7F; machine_update_irq(); break;
+		case 0x08: M->irq_stat &= ~v; link_irq(); machine_update_irq(); break;
+		case 0x0A: M->irq_mask = v & 0xFF; machine_update_irq(); break;
 		case 0x0C: M->timer_hi = v; break;             /* takes effect with the low word */
 		case 0x0E:
 			M->timer_us = (uint32_t)M->timer_hi << 16 | v;
@@ -364,6 +433,7 @@ static void io_write(uint32_t a, uint16_t v)
 		if (off < 0x20) net_write(off, v);
 		if (net_update(machine_now_us())) raise(IRQ_NET);
 		break;
+	case 0xE06000: if (!M->old_core && off < 0x20) link_write(off, v); break;
 	case 0xE02000:
 		switch (off) {
 		case 0x00: set_hi(&M->blk_lba, v); break;

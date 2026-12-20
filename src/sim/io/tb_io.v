@@ -18,7 +18,7 @@ reg [7:0] last_pc; reg [15:0] v; reg [7:0] pic [0:32];
 always @(posedge clk) begin if (pw) begin pcs = pcs + 1; last_pc = pd; end if (rel) rels = rels + 1; end
 task chk; input [255:0] what; input integer g, w; begin checks = checks + 1; if (g !== w) begin bad = bad + 1; $display("%0s: %0d, not %0d", what, g, w); end end endtask
 task wr; input [3:0] r; input [15:0] d; begin @(negedge clk); a = r; wd = d; we = 1; @(negedge clk); we = 0; end endtask
-task get; input [3:0] r; begin @(negedge clk); a = r; @(negedge clk); v = q; rd = 1; @(negedge clk); rd = 0; end endtask   // as an access of 2 clocks
+task get; input [3:0] r; begin @(negedge clk); a = r; #19 v = q; @(negedge clk); rd = 1; @(negedge clk); rd = 0; end endtask   // mv_soc: seen at the end of clock 0, taken in clock 1
 task aux_read; begin
 	for (j = 0; j < 33; j = j + 1) begin @(negedge clk); sel = 1; cmd = 8'h01; rq = 1; m = j + 1; #1 pic[j] = aq; @(posedge clk); end
 	@(negedge clk); sel = 0; rq = 0;
@@ -33,6 +33,17 @@ initial begin
 	chk("irq off", irq, 0); wr(7, 1); @(negedge clk); chk("irq on", irq, 1);
 	get(0); chk("count", v, 3); get(1); chk("b0", v, 16'h190); get(1); chk("b1", v, 16'h100); get(1); chk("b2", v, 16'h17F);
 	get(1); chk("none left", v, 0); chk("irq gone", irq, 0);
+	// a byte that comes around a read of an empty one: seen then or at the next read, never lost, never an old one
+	for (k = 0; k < 6; k = k + 1) begin
+		fork
+			begin repeat (k) @(negedge clk); md = 8'hA0 + k; mw = 1; @(negedge clk); mw = 0; end
+			begin repeat (2) @(negedge clk); get(1); end
+		join
+		got = v[8];
+		if (v[8]) chk("race: the byte", v, 16'h1A0 + k);
+		else begin repeat (3) @(negedge clk); get(1); chk("race: the byte after", v, 16'h1A0 + k); end
+		get(0); chk("race: then none", v, 0);
+	end
 	// to the brim: the source stops on ready, one late byte as kg_l2_port
 	sent = 0; held = 0;
 	for (k = 0; k < 1100; k = k + 1) begin @(negedge clk); sw = held; if (held) begin sd = sent * 7; sent = sent + 1; end held = sr; end

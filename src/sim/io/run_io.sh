@@ -9,7 +9,9 @@ m() { n=$((n+1)); sed "$2" $R/rtl/mv_io.v > "$T/m$n.v"; cmp -s $R/rtl/mv_io.v "$
 	if t "$T/m$n.v" m$n 2>/dev/null; then echo "io: '$1' NOT caught"; exit 1; fi; }
 m "no hold" "s/count < 11'd1020/1'b1/"
 m "late hold" "s/count < 11'd1020/count < 11'd1024/"
-m "an empty one read" "s/rd \&\& count != 11'd0/rd/"
+m "an empty one read" "s/rd \&\& seen/rd/"
+m "taken though not seen" "s/rd \&\& seen/rd \&\& count != 0/"
+m "an old byte shown" "s/= m_vld ?/= m_count != 0 ?/"
 m "any word reloads" "s/reload <= reg_d == 16'h4B47/reload <= 1'b1/"
 m "the matrix left after a reset" "s/if (was_rst) begin/if (0) begin/"
 m "the enables swapped" "s/en\[0\] \&\& m_count/en[1] \&\& m_count/"

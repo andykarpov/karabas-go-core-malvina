@@ -43,20 +43,21 @@ reg        was_rst;
 wire       flush = reg_we && reg_a == 4'd7;
 wire [10:0] m_count, s_count;
 wire  [7:0] m_q, s_q;
+wire       m_vld, s_vld;
 
 mv_io_fifo midi_f (.clk(clk), .rst(rst || flush && reg_d[8]), .d(midi_d), .wr(midi_wr), .ready(midi_ready),
-	.rd(reg_rd && reg_a == 4'd1), .q(m_q), .count(m_count));
+	.rd(reg_rd && reg_a == 4'd1), .q(m_q), .vld(m_vld), .count(m_count));
 mv_io_fifo ser_f (.clk(clk), .rst(rst || flush && reg_d[9]), .d(ser_d), .wr(ser_wr), .ready(ser_ready),
-	.rd(reg_rd && reg_a == 4'd5), .q(s_q), .count(s_count));
+	.rd(reg_rd && reg_a == 4'd5), .q(s_q), .vld(s_vld), .count(s_count));
 
 assign irq = en[0] && m_count != 11'd0 || en[1] && s_count != 11'd0;
 
 always @* case (reg_a)
 	4'd0: reg_q = {5'd0, m_count};
-	4'd1: reg_q = m_count != 11'd0 ? {8'd1, m_q} : 16'd0;
+	4'd1: reg_q = m_vld ? {8'd1, m_q} : 16'd0;
 	4'd3: reg_q = {14'd0, dbg_full, pc_full};
 	4'd4: reg_q = {5'd0, s_count};
-	4'd5: reg_q = s_count != 11'd0 ? {8'd1, s_q} : 16'd0;
+	4'd5: reg_q = s_vld ? {8'd1, s_q} : 16'd0;
 	4'd7: reg_q = {14'd0, en};
 	default: reg_q = 16'd0;
 endcase
@@ -82,8 +83,8 @@ always @(posedge clk) begin
 end
 endmodule
 
-// 1024 bytes in block RAM; q = the head, two clocks after it came or after the read of the one before (the CPU never
-// reads a register twice without another bus cycle between)
+// 1024 bytes in block RAM; q = the head while vld. The CPU's access is two clocks: it keeps what it sees in the first, the
+// read (rd) comes in the second: a byte is taken only if it was there in the first, so one that comes meanwhile stays.
 module mv_io_fifo (
 	input             clk,
 	input             rst,
@@ -92,16 +93,20 @@ module mv_io_fifo (
 	output            ready,
 	input             rd,
 	output reg  [7:0] q,
+	output reg        vld,
 	output reg [10:0] count
 );
 reg [7:0] mem [0:1023];
 reg [9:0] head, tail;
-wire      pop = rd && count != 11'd0;
+reg       seen;
+wire      pop = rd && seen;
 wire      push = wr && !count[10];
 assign ready = count < 11'd1020;        // a byte may be on its way (kg_l2_port)
 always @(posedge clk) begin
 	if (push) mem[tail] <= d;
 	q <= mem[head];
+	seen <= vld && !rst && !pop;
+	vld <= count != 11'd0 && !rst && !pop;
 	if (rst) begin head <= 10'd0; tail <= 10'd0; count <= 11'd0; end
 	else begin
 		if (pop) head <= head + 10'd1;

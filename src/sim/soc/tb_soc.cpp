@@ -91,7 +91,8 @@ static void sd_edge(int wout_valid, uint8_t wout)
 // "EMU SHOTS n prefix" - the next n frames at the start of the blanking; "EMU GLIDE n dx dy buttons"
 struct pev { char kind; int a, b, c, d; };
 static std::vector<pev> pend;
-static char dline[256];
+static char dline[1024];
+static FILE *mtx_log, *pc_log;
 static int dlen;
 static int shots_n, shots_k, glide_n, glide_dx, glide_dy, glide_b, glide_k, glide_trace;
 static char shots_prefix[200];
@@ -104,6 +105,20 @@ static void emu_line(const char *l)
 			int up = *e == 'u';
 			if (up) e++;
 			pend.push_back({ 'k', (int)k, up, 0, 0 });
+		}
+	}
+	unsigned jl, jr;                // О25: the pads, the buttons, LINK's bytes, 0..40 clocks apart (a byte may come at any clock of a read)
+	if (sscanf(l, "EMU JOY %x %x", &jl, &jr) == 2) pend.push_back({ 'j', (int)jl, (int)jr, 0, 0 });
+	if (sscanf(l, "EMU BTN %x", &jl) == 1) pend.push_back({ 'b', (int)jl, 0, 0, 0 });
+	static uint32_t rnd = 1;
+	for (int k = 0; k < 2; k++) {
+		if (strncmp(l, k ? "EMU SER " : "EMU MIDI ", k ? 8 : 9)) continue;
+		const char *p = l + (k ? 8 : 9);
+		char *e;
+		for (long v; (v = strtol(p, &e, 16)), e != p; p = e) {
+			rnd = rnd * 1103515245 + 12345;
+			for (uint32_t g = (rnd >> 16) % 41; g; g--) pend.push_back({ 'w', 0, 0, 0, 0 });
+			pend.push_back({ k ? 's' : 'i', (int)v, 0, 0, 0 });
 		}
 	}
 	int n, a, b, c;
@@ -193,6 +208,9 @@ static void tick()
 	// kg_mcu_rtc: 256 x 8, the core writes with rtc_wr_n low, rtc_do a clock after rtc_a
 	if (rtc_w) rtc_ram[rtc_a] = (uint8_t)rtc_d;
 	t->rtc_do = rtc_ram[rtc_a];
+	if (t->mtx_wr && mtx_log) fprintf(mtx_log, "%02X %04X\n", t->mtx_cmd >> 16, t->mtx_cmd & 0xFFFF);
+	if (t->pc_wr && pc_log) fprintf(pc_log, "%02X\n", t->pc_d);
+	if (t->reload && !stopped) { printf("EMU RELOAD\n"); stopped = 1; }
 	if (t->dbg_wr) {
 		if (t->dbg_data == 4 && !no_eot) stopped = 1;
 		else {
@@ -243,6 +261,9 @@ int main(int argc, char **argv)
 	}
 	t = new Vmv_soc;
 	t->rst = 1; t->rst_img = 1;
+	t->hw_id = 3; t->build = 0x454D554C41544F52ull;     // "EMULATOR", as the emulator
+	if (getenv("TB_MTX")) mtx_log = fopen(getenv("TB_MTX"), "w");
+	if (getenv("TB_PC")) pc_log = fopen(getenv("TB_PC"), "w");
 	t->uart_rx = 1; t->spi_miso = 1; t->ft_busy = 0;   // NET: an idle line, no ESP32
 	// the boot ROM through the loader port
 	uint8_t rb[32768] = { 0 };
@@ -313,9 +334,14 @@ int main(int argc, char **argv)
 					pev e = pend.front();
 					pend.erase(pend.begin());
 					if (e.kind == 'k') { t->kbd_wr = 1; t->kbd_code = e.a; t->kbd_up = e.b; }
-					else { t->ms_wr = 1; t->ms_dx = (uint16_t)e.a; t->ms_dy = (uint16_t)e.b; t->ms_btn = e.c; t->ms_wheel = (uint16_t)e.d; }
+					else if (e.kind == 'j') { t->joy_l = e.a; t->joy_r = e.b; t->joy_wr = 1; }
+					else if (e.kind == 'b') t->btns = e.a;
+					else if (e.kind == 'i' || e.kind == 's') {
+						if (!(e.kind == 'i' ? t->midi_ready : t->ser_ready)) { pend.insert(pend.begin(), e); tick(); continue; }
+						if (e.kind == 'i') { t->midi_d = e.a; t->midi_wr = 1; } else { t->ser_d = e.a; t->ser_wr = 1; }
+					} else if (e.kind == 'm') { t->ms_wr = 1; t->ms_dx = (uint16_t)e.a; t->ms_dy = (uint16_t)e.b; t->ms_btn = e.c; t->ms_wheel = (uint16_t)e.d; }
 					tick();
-					t->kbd_wr = 0; t->ms_wr = 0;
+					t->kbd_wr = 0; t->ms_wr = 0; t->joy_wr = 0; t->midi_wr = 0; t->ser_wr = 0;
 					continue;
 				}
 				tick();

@@ -1,6 +1,8 @@
 /* Malvina emulator: headless, frames to PNG. Never opens a window.
  *
  *   malvina-emu --rom boot.bin [--disk img] [--frames N] [--mhz F] [--shot N:file.png]...
+ *               [--matrix out.txt] [--midi-pc out.txt] [--board N] [--old-core]  (О25: the matrix' frames, MIDI to the PC,
+ *                BOARD 1 Go / 2 Mini / 3 Mini G, a core without FEATURES)
  *               [--script file] [--stats] [--quiet] [--wav out.wav] [--midi out.txt]
  * --wav      the SND output (48 kHz stereo 16 bit, after VOL); --midi  the MIDI bytes sent, one hex per line
  * --esp-log file   the AT lines sent to the ESP8266 (net.c, esp8266.c); --esp-net SSID  the network in its flash
@@ -170,6 +172,7 @@ int main(int argc, char **argv)
 	const char *rom = NULL, *disk = NULL, *sd2 = NULL, *media[2][4] = { { 0 } }, *final_shot = NULL, *wav = NULL, *midi = NULL, *prog = NULL, *prof = NULL;
 	int frames = 60, stats = 0, gdb_port = 0, window = 0, scale = 1, frames_given = 0;
 	M = calloc(1, sizeof *M);
+	M->board = 3;
 	M->mhz = 58.0;
 	M->vram_penalty = 8;
 	for (int i = 1; i < argc; i++) {
@@ -209,6 +212,10 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--blk-cut") && v) { M->blk_cut = atol(v); i++; }
 		else if (!strcmp(a, "--wav") && v) { wav = v; i++; }
 		else if (!strcmp(a, "--midi") && v) { midi = v; i++; }
+		else if (!strcmp(a, "--midi-pc") && v) { M->midi_pc = fopen(v, "w"); i++; }
+		else if (!strcmp(a, "--matrix") && v) { M->matrix_log = fopen(v, "w"); i++; }
+		else if (!strcmp(a, "--board") && v) { M->board = (uint16_t)atoi(v); i++; }
+		else if (!strcmp(a, "--old-core")) M->old_core = 1;
 		else if (!strcmp(a, "--esp-log") && v) { FILE *f = fopen(v, "w"); if (!f) { perror(v); return 1; } esp_set_log(f); i++; }
 		else if (!strcmp(a, "--esp-net") && v) { esp_set_net(v); i++; }
 		else if (!strcmp(a, "--esp-faults") && v) { esp_set_faults(atoi(v)); i++; }

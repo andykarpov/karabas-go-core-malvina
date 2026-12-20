@@ -1,6 +1,7 @@
 #!/bin/bash
 # Ф2.1: the SoC (Verilator, TG68K netlist) with the ROMs of src/sw; checks like tests/run_f1.sh.
 #   run_soc.sh            divtest + iotest_soc (output, disk image and frame vs the emulator); ~150k clocks/s
+#   run_soc.sh link       О25: the pads, LINK (src/sw/test/linktest.c): TG68K = emulator, ~20 s
 #   run_soc.sh sw         two user tasks switched by the timer interrupt (TG68K)
 #   run_soc.sh exc        exceptions + user mode: TG68K vs emulator (report)
 #   run_soc.sh kernel     the OS kernel's short test (О1): TG68K = emulator
@@ -147,6 +148,15 @@ if [ "$1" = kernel ]; then       # О1: the OS kernel (sdk/tests/ktest/kshort.c)
 	cat $B/kernel_soc.txt
 	grep -qx 'KSHORT END 0 WRONG' $B/kernel_soc.txt && grep -qx 'KERNEL HALT 0' $B/kernel_soc.txt || { echo "kernel: FAILED on TG68K"; exit 1; }
 	diff $B/kernel_emu.txt $B/kernel_soc.txt > /dev/null && echo "kernel: TG68K = emulator" || { echo "kernel: TG68K differs from the emulator:"; diff $B/kernel_emu.txt $B/kernel_soc.txt; exit 1; }
+	exit 0
+fi
+
+if [ "$1" = link ]; then
+	TB_MTX=$B/link_mtx.txt TB_PC=$B/link_pc.txt nice -n 10 $SOC --rom $SW/linktest.rom --frames 30 --frame-div 8 | grep -v '^tb_soc' > $B/link_soc.txt || true
+	$EMU --rom $SW/linktest.rom --frames 30 --quiet --matrix $B/link_mtx_emu.txt --midi-pc $B/link_pc_emu.txt > $B/link_emu.txt
+	grep -q 'LINKTEST OK' $B/link_soc.txt && tail -1 $B/link_soc.txt | grep -qx 'EMU RELOAD' || { grep -v '^EMU' $B/link_soc.txt; fail "link on TG68K"; }
+	diff $B/link_emu.txt $B/link_soc.txt > /dev/null && cmp $B/link_mtx_emu.txt $B/link_mtx.txt && cmp $B/link_pc_emu.txt $B/link_pc.txt || { diff $B/link_emu.txt $B/link_soc.txt; fail "link: TG68K differs from the emulator"; }
+	echo "link: TG68K = emulator"
 	exit 0
 fi
 
