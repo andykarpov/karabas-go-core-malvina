@@ -14,6 +14,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "locale.h"
 #include "l10n.h"
 #include "calccore.h"
@@ -22,16 +23,18 @@
 static mv_catalog_t *l10n_cat;
 
 #define CFG "/disk/System/Settings/calc.cfg"
-#define C_PAGE 0xFFF7F7F7u
-#define C_WHITE 0xFFFFFFFFu
-#define C_LINE 0xFF969EAAu              /* TK.LINE */
-#define C_TXT 0xFF1E2228u
-#define C_OFF 0xFF969AA0u
-#define C_DIM 0xFF646A74u
-#define C_SEP 0xFFD6DAE0u
-#define C_HIST_SEL 0xFFE2E9F4u
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
+#define C_WHITE TH(0xFFFFFFFFu, TD_FIELD)
+#define C_LINE TH(0xFF969EAAu, TD_LINE)              /* TK.LINE */
+#define C_TXT TH(0xFF1E2228u, TD_TXT)
+#define C_OFF TH(0xFF969AA0u, TD_OFF)
+#define C_DIM TH(0xFF646A74u, TD_DIM)
+#define C_SEP TH(0xFFD6DAE0u, TD_SEP)
+#define C_HIST_SEL TH(0xFFE2E9F4u, TD_SEL)
 
 enum { KD_NUM, KD_OP, KD_FN, KD_EQ, KD_OFF, KD_ON };
+static const uint32_t K_TOP_D[] = { 0xFF3C4A64u, 0xFF32405Au, 0xFF2E384Cu, 0xFF5474AAu, 0xFF273144u, 0xFF4468A8u };
+static const uint32_t K_BOT_D[] = { 0xFF2E3A50u, 0xFF283448u, 0xFF273144u, 0xFF3C5A8Cu, 0xFF242D3Fu, 0xFF34528Au };
 static const uint32_t K_TOP[] = { 0xFFFFFFFFu, 0xFFECF0F7u, 0xFFF2F3F5u, 0xFF5474AAu, 0xFFF3F4F6u, 0xFFC4D2E8u };
 static const uint32_t K_BOT[] = { 0xFFEEF0F4u, 0xFFDBE2EDu, 0xFFE2E5EAu, 0xFF3C5A8Cu, 0xFFEEEFF1u, 0xFFACC0DEu };
 
@@ -216,20 +219,20 @@ static void draw_key(int i)
 	int kind = k->kind;
 	if (key_off(k)) kind = KD_OFF;
 	else if (key_on(k)) kind = KD_ON;
-	uint32_t top = K_TOP[kind], bot = K_BOT[kind];
-	if (kind != KD_OFF && i == pressed && i == hover) { top = 0xFFC4CCD8u; bot = 0xFFD4DAE4u; }
-	else if (kind != KD_OFF && kind != KD_EQ && i == hover && pressed < 0) { top = 0xFFFCFDFFu; bot = 0xFFDEE7F5u; }
+	uint32_t top = (th_look.dark ? K_TOP_D : K_TOP)[kind], bot = (th_look.dark ? K_BOT_D : K_BOT)[kind];
+	if (kind != KD_OFF && i == pressed && i == hover) { top = TH(0xFFC4CCD8u, 0xFF1E2636u); bot = TH(0xFFD4DAE4u, 0xFF283246u); }
+	else if (kind != KD_OFF && kind != KD_EQ && i == hover && pressed < 0) { top = TH(0xFFFCFDFFu, 0xFF4A5A78u); bot = TH(0xFFDEE7F5u, 0xFF3A4864u); }
 	fill(k->x, k->y, k->w, k->h, C_PAGE);
 	mv_rect_t r = { k->x + 1, k->y + 1, k->w - 2, k->h - 2 };
 	mv_gradient(S, &r, top, bot);
-	frame_cut(k->x, k->y, k->w, k->h, kind == KD_EQ ? 0xFF24385Cu : kind == KD_OFF ? 0xFFC8CCD2u : C_LINE);
+	frame_cut(k->x, k->y, k->w, k->h, kind == KD_EQ ? 0xFF24385Cu : kind == KD_OFF ? TH(0xFFC8CCD2u, 0xFF364358u) : C_LINE);
 	const char *t = C.inv && k->text2 ? k->text2 : k->text;
 	char b[24];
 	if (k->act == A_BIT) { snprintf(b, sizeof b, "%d", key_on(k)); t = b; }
 	else if (k->act == A_BITS32) t = T(20, "32 bits");
 	else if (k->act == A_SIGN) t = T(21, "signed");
 	else if (k->act == A_KEY && k->arg == K_POINT) { b[0] = C.dec; b[1] = 0; t = b; }
-	uint32_t tc = kind == KD_EQ ? C_WHITE : kind == KD_OFF ? C_OFF : C_TXT;
+	uint32_t tc = kind == KD_EQ ? 0xFFFFFFFFu : kind == KD_OFF ? C_OFF : C_TXT;
 	mv_font_t *f = k->act == A_BIT ? mb13 : kind == KD_EQ ? b16 : font_of(k->px, 0);
 	text_mid(f, k->px, k->x + (i == pressed && i == hover), k->y + (i == pressed && i == hover), k->w, k->h, t, tc);
 }
@@ -272,7 +275,7 @@ static void draw_display(void)
 			if (C.err) v[0] = 0;
 			else calc_int_text(&C, C.iv, bs[k], v, sizeof v);
 			int cur = C.base == bs[k];
-			uint32_t col = cur ? 0xFF3C5A8Cu : C_DIM;
+			uint32_t col = cur ? TH(0xFF3C5A8Cu, TD_ACC) : C_DIM;
 			mv_text(S, cur ? b10 : r10, x + 10, y + 60 + k * 11 + 9, bn[k], -1, col);
 			mv_text(S, cur ? b10 : r10, x + 44, y + 60 + k * 11 + 9, v, -1, col);
 		}
@@ -500,7 +503,7 @@ static void about(void)
 	mv_win_t *d = mv_win_open(&n);
 	if (!d) return;
 	mv_ui_t *u = mv_ui_new(d);
-	mv_font_t *b13 = mv_font_open(0, 13, MV_FONT_BOLD);
+	mv_font_t *b13 = mv_font_open(0, TH_PX(13), MV_FONT_BOLD);
 	mv_surface_t *ic = mv_surface_new(48, 48, MV_FMT_ARGB4444, MV_SURF_CLEAR);
 	int32_t ok = -1;
 	if (u) {
@@ -625,6 +628,19 @@ static void locale_marks(void)          /* the language's marks: its catalog's (
 	C.grp = grouping ? T(15, "1,000")[1] : 0;
 }
 
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&f12, 0, 12, 0);
+	th_font(&f13, 0, 13, 0);
+	th_font(&f14, 0, 14, 0);
+	th_font(&f16, 0, 16, 0);
+	th_font(&b16, 0, 16, MV_FONT_BOLD);
+	th_font(&b20, 0, 20, MV_FONT_BOLD);
+	th_font(&b24, 0, 24, MV_FONT_BOLD);
+	th_font(&r10, 0, 10, 0);
+	th_font(&b10, 0, 10, MV_FONT_BOLD);
+	th_font(&mb13, "Malvina Mono", 13, MV_FONT_BOLD);
+}
 int main(int argc, char **argv)
 {
 	(void)argc; (void)argv;
@@ -647,16 +663,8 @@ int main(int argc, char **argv)
 	C.mode = CM_STD;
 	locale_marks();
 	calc_mode(&C, mode);
-	f12 = mv_font_open(0, 12, 0);
-	f13 = mv_font_open(0, 13, 0);
-	f14 = mv_font_open(0, 14, 0);
-	f16 = mv_font_open(0, 16, 0);
-	b16 = mv_font_open(0, 16, MV_FONT_BOLD);
-	b20 = mv_font_open(0, 20, MV_FONT_BOLD);
-	b24 = mv_font_open(0, 24, MV_FONT_BOLD);
-	r10 = mv_font_open(0, 10, 0);
-	b10 = mv_font_open(0, 10, MV_FONT_BOLD);
-	mb13 = mv_font_open("Malvina Mono", 13, MV_FONT_BOLD);
+	th_take();
+	fonts();
 	layout();
 	struct mv_win_new n = { sizeof n, title_of(C.mode), MV_WIN_CENTER, MV_WIN_CENTER, cw, ch, MV_WIN_DECOR, MV_FMT_RGB565, 255, 0, 0 };
 	if (!(w = mv_win_open(&n))) return 1;
@@ -666,6 +674,7 @@ int main(int argc, char **argv)
 	struct mv_event e = { .size = sizeof e };
 	for (;;) {
 		if (mv_event(&e, MV_FOREVER) != 1) continue;
+		if (th_new()) { fonts(); redraw(); if (hw) hist_draw(); }
 		if (e.win == hw && hw) {
 			if (e.type == MV_EV_CLOSE) { mv_win_close(hw); hw = 0; menu_marks(); }
 			else if (e.type == MV_EV_RESIZE) hist_draw();   /* a new surface */

@@ -367,6 +367,7 @@ int32_t k_init_task(void *arg)
 	check("  the board turned meanwhile", num("flip") - turned + 10 * num("think"), 11);
 	keys("9 9u");
 	keys("224 29 29u 224u");
+	until("think", 0, 2000);            /* its redraws share the CPU with the thinking */
 	check("  my move taken back while it thinks", num("think") * 100 + num("ply") * 10 + num("can"), 11);
 	busy = 0;
 	go("20", "25");

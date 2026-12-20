@@ -14,6 +14,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "locale.h"
 #include "l10n.h"
 #include "notecore.h"
@@ -28,17 +29,17 @@ static mv_catalog_t *l10n_cat;
 #define RECENT 5
 #define SB 16                           /* a scroll bar's thickness */
 #define STATUS_H 22
-#define C_WHITE 0xFFFFFFFFu
-#define C_PAGE 0xFFF7F7F7u
-#define C_TXT 0xFF1E2228u
-#define C_DIM 0xFF5A606Au
-#define C_RULE 0xFFD6DAE0u
-#define C_SEL 0xFFC4D6F0u               /* the selection (sketch: SEL) */
-#define C_SEL_OFF 0xFFDCE0E6u           /* the window without the keyboard */
-#define C_FOUND 0xFFFFE278u             /* the other matches */
-#define C_TRACK 0xFFECEEF2u
-#define C_THUMB 0xFFC4CAD4u
-#define C_THUMB_ON 0xFFA8B0BCu
+#define C_WHITE TH(0xFFFFFFFFu, TD_FIELD)
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
+#define C_TXT TH(0xFF1E2228u, TD_TXT)
+#define C_DIM TH(0xFF5A606Au, TD_DIM)
+#define C_RULE TH(0xFFD6DAE0u, TD_SEP)
+#define C_SEL TH(0xFFC4D6F0u, TD_SEL)               /* the selection (sketch: SEL) */
+#define C_SEL_OFF TH(0xFFDCE0E6u, 0xFF2A3346u)           /* the window without the keyboard */
+#define C_FOUND TH(0xFFFFE278u, 0xFF6A5A1Eu)             /* the other matches */
+#define C_TRACK TH(0xFFECEEF2u, TD_SIDE)
+#define C_THUMB TH(0xFFC4CAD4u, TD_THUMB)
+#define C_THUMB_ON TH(0xFFA8B0BCu, 0xFF7486A2u)
 
 static mv_win_t *w;
 static mv_ui_t *u, *du;                 /* the bar's elements; the alerts and the file dialog */
@@ -819,15 +820,27 @@ static void bar_act(const struct mv_ui_act *a)
 		return;
 	}
 }
+static void bar_rule(void)               /* the line over the search bar, after ui drew it */
+{
+	mv_surface_t *s = bar ? mv_win_surface(w) : 0;
+	if (!s) return;
+	fill(s, 0, ch - (status_on ? STATUS_H : 0) - bar_h(), cw, 1, C_RULE);
+	mv_win_update(w, 0);
+}
 
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&r12, 0, 12, 0);
+	th_font(&f13, 0, 13, 0);
+	th_font(&b13, 0, 13, MV_FONT_BOLD);
+}
 int main(int argc, char **argv)
 {
 	l10n_cat = mv_cat_open("notepad");      /* named as its file (mvx2_local_name: the top bar, the menus) */
 	if (ed_init(&E)) return 1;
 	cfg_read();
-	r12 = mv_font_open(0, 12, 0);
-	f13 = mv_font_open(0, 13, 0);
-	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
+	th_take();
+	fonts();
 	font_set();
 	menu_set();
 	struct mv_win_new n = { sizeof n, T(0, "Notepad"), MV_WIN_CENTER, MV_WIN_CENTER, cfg_w, cfg_h, MV_WIN_DECOR | MV_WIN_RESIZE,
@@ -847,6 +860,7 @@ int main(int argc, char **argv)
 	while (!quit) {
 		uint32_t t1 = u ? mv_ui_timeout(u) : MV_FOREVER, t2 = mv_ui_timeout(du);
 		int got = mv_event(&e, t1 < t2 ? t1 : t2) == 1;
+		if (th_new()) { fonts(); if (u) mv_ui_draw(u); bar_rule(); shown(); }
 		if (!got) {
 			if (u && mv_ui_event(u, 0, &a) == 1) bar_act(&a);
 			if (mv_ui_event(du, 0, &a) == 1) dlg_act(&a);
@@ -862,7 +876,7 @@ int main(int argc, char **argv)
 			cw = e.w; ch = e.h;
 			set_cols();
 			if (u) mv_ui_event(u, &e, &a);  /* the bar placed again, the page drawn */
-			if (bar) { mv_surface_t *s = mv_win_surface(w); int32_t y = ch - (status_on ? STATUS_H : 0) - bar_h(); if (s) { fill(s, 0, y, cw, 1, C_RULE); mv_win_update(w, 0); } }
+			bar_rule();
 			shown();
 			break;
 		case MV_EV_FOCUS_IN: case MV_EV_FOCUS_OUT:

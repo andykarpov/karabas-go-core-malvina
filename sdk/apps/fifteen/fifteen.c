@@ -15,6 +15,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "snd.h"
 #include "locale.h"
 #include "l10n.h"
@@ -24,20 +25,20 @@
 
 static mv_catalog_t *l10n_cat;
 
-#define C_PAGE 0xFFF7F7F7u
-#define C_TXT 0xFF1E2228u
-#define C_DIM 0xFF646A74u
-#define C_STAT 0xFF5A606Au
-#define C_SEP 0xFFD6DAE0u
-#define C_LINE 0xFF969EAAu
-#define C_FIELD 0xFFC4CCDAu             /* the box under the tiles */
-#define C_T_TOP 0xFFFFFFFFu             /* a tile: its gradient, its frame, its number */
-#define C_T_BOT 0xFFDEE4EEu
-#define C_T_FR 0xFF788498u
-#define C_H_TOP 0xFFD6E4FAu             /* a tile in its place */
-#define C_H_BOT 0xFFB0C6ECu
-#define C_H_FR 0xFF5474AAu
-#define C_H_TXT 0xFF3C5A8Cu
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
+#define C_TXT TH(0xFF1E2228u, TD_TXT)
+#define C_DIM TH(0xFF646A74u, TD_DIM)
+#define C_STAT TH(0xFF5A606Au, TD_DIM)
+#define C_SEP TH(0xFFD6DAE0u, TD_SEP)
+#define C_LINE TH(0xFF969EAAu, TD_LINE)
+#define C_FIELD TH(0xFFC4CCDAu, 0xFF182031u)             /* the box under the tiles */
+#define C_T_TOP TH(0xFFFFFFFFu, 0xFF4A5A78u)             /* a tile: its gradient, its frame, its number */
+#define C_T_BOT TH(0xFFDEE4EEu, 0xFF364358u)
+#define C_T_FR TH(0xFF788498u, 0xFF62728Cu)
+#define C_H_TOP TH(0xFFD6E4FAu, 0xFF4468A8u)             /* a tile in its place */
+#define C_H_BOT TH(0xFFB0C6ECu, 0xFF34528Au)
+#define C_H_FR TH(0xFF5474AAu, 0xFF6E96DCu)
+#define C_H_TXT TH(0xFF3C5A8Cu, 0xFFE0EAFCu)
 
 #define FTOP 44                         /* the box's top */
 #define GAP 4
@@ -409,6 +410,14 @@ static void about(void)
 	mv_win_close(d);
 }
 
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&r12, 0, 12, 0);
+	th_font(&r13, 0, 13, 0);
+	th_font(&b13, 0, 13, MV_FONT_BOLD);
+	th_font(&b20, 0, 20, MV_FONT_BOLD);
+	th_font(&b24, 0, 24, MV_FONT_BOLD);
+}
 int main(int argc, char **argv)
 {
 	(void)argc; (void)argv;
@@ -426,13 +435,10 @@ int main(int argc, char **argv)
 	ff_best_clear(&best);
 	cfg_read();
 	if (order_n) size = order_n;
-	r12 = mv_font_open(0, 12, 0);
-	r13 = mv_font_open(0, 13, 0);
-	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
-	b20 = mv_font_open(0, 20, MV_FONT_BOLD);
-	b24 = mv_font_open(0, 24, MV_FONT_BOLD);
+	th_take();
+	fonts();
 	p_clock = mv_surface_new(16, 16, MV_FMT_ARGB4444, MV_SURF_CLEAR);
-	if (p_clock) mv_put(p_clock, 0, 0, pic_clock, 16, 16, 32, MV_FMT_ARGB4444);
+	if (p_clock) th_put(p_clock, 0, 0, pic_clock, 16);
 	new_game(size);
 	struct mv_win_new n = { sizeof n, T(0, "Fifteen"), MV_WIN_CENTER, MV_WIN_CENTER, cw, ch, MV_WIN_DECOR, MV_FMT_RGB565, 255, 0, 0 };
 	if (!(w = mv_win_open(&n))) return 1;
@@ -452,6 +458,7 @@ int main(int argc, char **argv)
 			if (to > us) to = us;
 		}
 		int got = mv_event(&e, to) == 1;
+		if (th_new()) { fonts(); if (p_clock) th_put(p_clock, 0, 0, pic_clock, 16); if (u) mv_ui_draw(u); redraw(); }
 		if (F.state == FF_PLAY && secs_now() != t_shown) { top_draw(1); dump(); }
 		if (u && mv_ui_event(u, got ? &e : 0, &a) == 1) {
 			if (a.id == e_new && a.what == MV_UI_PRESS) new_game(F.n);

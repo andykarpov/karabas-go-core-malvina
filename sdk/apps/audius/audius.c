@@ -26,6 +26,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "locale.h"
 #include "l10n.h"
 #include "net.h"
@@ -36,21 +37,21 @@ static mv_catalog_t *l10n_cat;
 
 #define API_BASE "https://discoveryprovider.audius.co/v1"
 #define APP_NAME "malvina"
-#define C_PAGE 0xFFF7F7F7u               /* ui's page (the bar too: ui's elements are redrawn on it) */
-#define C_WHITE 0xFFFFFFFFu
-#define C_TEXT 0xFF1E2228u
-#define C_DIM 0xFF606874u
-#define C_OFF 0xFF969AA0u
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)               /* ui's page (the bar too: ui's elements are redrawn on it) */
+#define C_WHITE TH(0xFFFFFFFFu, TD_FIELD)
+#define C_TEXT TH(0xFF1E2228u, TD_TXT)
+#define C_DIM TH(0xFF606874u, TD_DIM)
+#define C_OFF TH(0xFF969AA0u, TD_OFF)
 #define C_ACC 0xFF3C5A8Cu
 #define C_SUB_ON 0xFFD6DEECu             /* the sub line on a selected row */
-#define C_LINE 0xFF969EAAu
-#define C_COL_LINE 0xFFC8CCD2u
-#define C_HEAD_TOP 0xFFFAFBFCu
-#define C_HEAD_BOT 0xFFE4E7ECu
-#define C_BAR_LINE 0xFFC8CDD4u
-#define C_NOPIC 0xFFE4E7ECu
-#define C_WARN_BG 0xFFFCF4E6u
-#define C_WARN_LINE 0xFFE6BE78u
+#define C_LINE TH(0xFF969EAAu, TD_LINE)
+#define C_COL_LINE TH(0xFFC8CCD2u, TD_SEP)
+#define C_HEAD_TOP TH(0xFFFAFBFCu, 0xFF2E384Cu)
+#define C_HEAD_BOT TH(0xFFE4E7ECu, 0xFF273144u)
+#define C_BAR_LINE TH(0xFFC8CDD4u, TD_SEP)
+#define C_NOPIC TH(0xFFE4E7ECu, 0xFF2E384Cu)
+#define C_WARN_BG TH(0xFFFCF4E6u, 0xFF3A3222u)
+#define C_WARN_LINE TH(0xFFE6BE78u, 0xFF8A6E3Cu)
 #define C_METER 0xFF282C34u
 #define C_GREEN 0xFF5AC86Eu
 #define C_YELLOW 0xFFF0C846u
@@ -358,7 +359,7 @@ static void frame(int32_t x, int32_t y, int32_t ww, int32_t hh, mv_color_t c)
 static void put_icon(const uint16_t *px, int32_t x, int32_t y, int32_t n)
 {
 	mv_surface_t *sf = dst(), *ic = mv_surface_new((uint32_t)n, (uint32_t)n, MV_FMT_ARGB4444, MV_SURF_CLEAR);
-	if (sf && ic) { mv_put(ic, 0, 0, px, (uint32_t)n, (uint32_t)n, (uint32_t)n * 2, MV_FMT_ARGB4444); mv_blend(sf, x - tox, y - toy, ic, 0); }
+	if (sf && ic) { if (n == 16) th_put(ic, 0, 0, px, 16); else mv_put(ic, 0, 0, px, (uint32_t)n, (uint32_t)n, (uint32_t)n * 2, MV_FMT_ARGB4444); mv_blend(sf, x - tox, y - toy, ic, 0); }
 	if (ic) mv_surface_free(ic);
 }
 static void text(mv_font_t *f, int32_t x, int32_t y, const char *t, mv_color_t c)
@@ -636,7 +637,7 @@ static void draw_list(void)
 			int32_t c = k / rows, r = k % rows, xx = lx + c * gw, yy = ly + 1 + r * 24;
 			if (yy + 24 > ly + lh) continue;
 			if (k == gsel) rect(xx + 1, yy, gw - 2, 24, C_ACC);
-			cut_text(r13, xx + 10, yy + 17, k ? genre_name(k - 1) : T(18, "All genres"), gw - 14, k == gsel ? C_WHITE : C_TEXT);
+			cut_text(r13, xx + 10, yy + 17, k ? genre_name(k - 1) : T(18, "All genres"), gw - 14, k == gsel ? 0xFFFFFFFFu : C_TEXT);
 		}
 		frame(lx, ly, lw - 15, lh, C_LINE);
 		end(lw - 15, lh);
@@ -651,7 +652,7 @@ static void draw_list(void)
 	int32_t cx_[5] = { 0, xt, xg, xl, xp };
 	for (int k = 0; k < 5; k++) {
 		if (k == 2 && !genre_col()) continue;
-		text(r13, lx + cx_[k] + 8, ly + 16, cn_[k], 0xFF3C424Au);
+		text(r13, lx + cx_[k] + 8, ly + 16, cn_[k], TH(0xFF3C424Au, TD_MID));
 		if (k) rect(lx + cx_[k], ly + 3, 1, 16, C_COL_LINE);
 	}
 	int32_t vis = (lh - 23) / rh, y = ly + 23;
@@ -660,7 +661,7 @@ static void draw_list(void)
 	for (int32_t k = v->top; k < (int32_t)v->list.n && k < v->top + vis; k++, y += rh) {
 		const struct au_track *t = &v->list.t[k];
 		int on = k == v->sel;
-		mv_color_t tc = on ? C_WHITE : C_TEXT, dc = on ? C_SUB_ON : C_DIM;
+		mv_color_t tc = on ? 0xFFFFFFFFu : C_TEXT, dc = on ? C_SUB_ON : C_DIM;
 		if (on) rect(lx, y, lw - 15, rh, C_ACC);
 		if (playing_here && !strcmp(t->id, pt.id)) put_icon(on ? aglyph_play_white : aglyph_play_acc, lx + 10, y + (rh - 14) / 2, 14);
 		else { char s[12]; snprintf(s, sizeof s, "%ld", (long)k + 1); rtext(r12, lx + 26, y + rh / 2 + 5, s, dc); }
@@ -1542,6 +1543,15 @@ static void answers(void)               /* the net task's answers: drawn again *
 	mv_win_update(w, 0);
 }
 
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&b13, 0, 13, MV_FONT_BOLD);
+	th_font(&b14, 0, 14, MV_FONT_BOLD);
+	th_font(&b15, 0, 15, MV_FONT_BOLD);
+	th_font(&r13, 0, 13, 0);
+	th_font(&r12, 0, 12, 0);
+	th_font(&r11, 0, 11, 0);
+}
 int main(int argc, char **argv)
 {
 	(void)argc; (void)argv;
@@ -1552,12 +1562,8 @@ int main(int argc, char **argv)
 	au_hosts_reset(&hosts);
 	fbuf = malloc(PIC_MAX);
 	menu_texts();
-	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
-	b14 = mv_font_open(0, 14, MV_FONT_BOLD);
-	b15 = mv_font_open(0, 15, MV_FONT_BOLD);
-	r13 = mv_font_open(0, 13, 0);
-	r12 = mv_font_open(0, 12, 0);
-	r11 = mv_font_open(0, 11, 0);
+	th_take();
+	fonts();
 	struct mv_screen_info si = { .size = sizeof si };
 	mv_screen_info(&si);
 	int32_t ww = si.work.w > 0 ? si.work.w - 2 : 798, wh = si.work.h > 0 ? si.work.h - 24 - 2 : 512;
@@ -1589,6 +1595,7 @@ int main(int argc, char **argv)
 		uint32_t to = pstate == P_PLAY && !paused ? METER_US : busy() ? 100000 : 1000000, ut = mv_ui_timeout(u);
 		if (ut < to) to = ut;
 		int got = mv_event(&e, to) == 1;
+		if (th_new()) { fonts(); if (lit) { mv_surface_free(lit); lit = 0; } rebuild(); }
 		uint64_t now = mv_time_us();
 		if (now - last_meter >= METER_US) { last_meter = now; meter_tick(); }
 		if (now - last_tick >= 100000) {

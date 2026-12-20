@@ -20,6 +20,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "locale.h"
 #include "tls.h"
 #include "l10n.h"
@@ -33,19 +34,20 @@ static mv_catalog_t *l10n_cat;
 #define SIDE_W 160
 #define NICKS_W 122
 #define ROW_H 18
-#define C_PAGE 0xFFF7F7F7u
-#define C_SIDE 0xFFE8EBF0u
-#define C_SEP 0xFFD2D6DCu
-#define C_BOX 0xFFD6DAE0u
-#define C_WHITE 0xFFFFFFFFu
-#define C_NICKBG 0xFFF8F9FBu
-#define C_TXT 0xFF1E2228u
-#define C_DIM 0xFF606874u
-#define C_OFF 0xFFA0A6B0u
-#define C_SYS 0xFF787E88u
-#define C_ERR 0xFFB4342Cu
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
+#define C_SIDE TH(0xFFE8EBF0u, TD_SIDE)
+#define C_SEP TH(0xFFD2D6DCu, TD_SEP)
+#define C_BOX TH(0xFFD6DAE0u, TD_SEP)
+#define C_WHITE TH(0xFFFFFFFFu, TD_FIELD)
+#define C_NICKBG TH(0xFFF8F9FBu, 0xFF182031u)
+#define C_TXT TH(0xFF1E2228u, TD_TXT)
+#define C_DIM TH(0xFF606874u, TD_DIM)
+#define C_OFF TH(0xFFA0A6B0u, TD_OFF)
+#define C_SYS TH(0xFF787E88u, TD_DIM)
+#define C_ERR TH(0xFFB4342Cu, 0xFFF08078u)
 #define C_ACC 0xFF384E88u
 #define C_BADGE 0xFFD65A28u
+static const uint32_t NICK_D[6] = { 0xFF78B0F4u, 0xFFF09478u, 0xFF6CC88Au, 0xFFD08CE4u, 0xFFE6B45Au, 0xFF64C8D0u };
 static const uint32_t NICK_C[6] = { 0xFF2E6EBEu, 0xFFB04628u, 0xFF288250u, 0xFF8C3CA0u, 0xFFB47814u, 0xFF1E828Cu };
 
 static mv_win_t *w;
@@ -355,7 +357,7 @@ static uint32_t nick_col(const char *n)
 	unsigned k = 0;
 	while (*n == '@' || *n == '+' || *n == '%' || *n == '~' || *n == '&') n++;
 	for (; *n; n++) k += (unsigned char)*n;
-	return NICK_C[k % 6];
+	return (th_look.dark ? NICK_D : NICK_C)[k % 6];
 }
 static int talks_order[IRC_TALKS], ntalks;      /* the side list's rows: talk indexes (the server's, then as opened) */
 static void order(void)
@@ -377,7 +379,7 @@ static void draw_side(void)
 		if (y + 22 > h) break;
 		int sel = i == C.cur;
 		if (sel) fill(4, y, 151, 22, C_ACC);
-		uint32_t mc = sel ? C_WHITE : C_DIM;
+		uint32_t mc = sel ? 0xFFFFFFFFu : C_DIM;
 		if (t->kind == IRC_SRV) {               /* a house (the font has no ⌂) */
 			for (int r = 0; r < 5; r++) fill(16 - r, y + 6 + r, 1 + 2 * r, 1, mc);
 			fill(12, y + 11, 9, 6, mc);
@@ -394,10 +396,10 @@ static void draw_side(void)
 		mv_font_t *f = bold ? b13 : r13;
 		int32_t room = 150 - 30 - (bw ? bw + 4 : 0);
 		int32_t fit = mv_text_fit(f, name, -1, room);
-		mv_text(os, f, 30, y + 16, name, fit, sel ? C_WHITE : C_TXT);
+		mv_text(os, f, 30, y + 16, name, fit, sel ? 0xFFFFFFFFu : C_TXT);
 		if (bw) {
 			fill(150 - bw, y + 4, bw, 15, C_BADGE);
-			mv_text(os, b12, 155 - bw, y + 16, badge, -1, C_WHITE);
+			mv_text(os, b12, 155 - bw, y + 16, badge, -1, 0xFFFFFFFFu);
 		}
 	}
 	show(0, 0, SIDE_W, h);
@@ -497,7 +499,7 @@ static void draw_talk(void)
 			const char *m = T(90, "▼ new lines below (PgDn)");
 			int32_t mw = mv_text_width(r11, m, -1) + 12;
 			fill(x + bw - mw - 6, y + bh - 22, mw, 17, C_ACC);
-			mv_text(os, r11, x + bw - mw, y + bh - 9, m, -1, C_WHITE);
+			mv_text(os, r11, x + bw - mw, y + bh - 9, m, -1, 0xFFFFFFFFu);
 		}
 		shown_gen = t->gen;
 	}
@@ -806,6 +808,14 @@ static uint32_t due(void)
 	uint32_t t = u ? mv_ui_timeout(u) : MV_FOREVER, d = N.tid ? 50000 : again_at ? 250000 : MV_FOREVER;
 	return t < d ? t : d;
 }
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&r11, 0, 11, 0);
+	th_font(&r12, 0, 12, 0);
+	th_font(&b12, 0, 12, MV_FONT_BOLD);
+	th_font(&r13, 0, 13, 0);
+	th_font(&b13, 0, 13, MV_FONT_BOLD);
+}
 int main(int argc, char **argv)
 {
 	l10n_cat = mv_cat_open("irc");
@@ -814,11 +824,8 @@ int main(int argc, char **argv)
 	const char *e = mv_getenv("IRC_RECONNECT");
 	if (e && atoi(e) > 0) again_s = (uint32_t)atoi(e);
 	if ((e = mv_getenv("IRC_CLOCK")) && strlen(e) == 5) fixed_clock = e;
-	r11 = mv_font_open(0, 11, 0);
-	r12 = mv_font_open(0, 12, 0);
-	b12 = mv_font_open(0, 12, MV_FONT_BOLD);
-	r13 = mv_font_open(0, 13, 0);
-	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
+	th_take();
+	fonts();
 	irc_init(&C, s_host, s_nick, s_chans, out_line, 0);
 	now_set();
 	struct mv_win_new n = { sizeof n, T(0, "IRC Chat"), MV_WIN_CENTER, MV_WIN_CENTER, CW, CH, MV_WIN_DECOR | MV_WIN_RESIZE,
@@ -845,6 +852,7 @@ int main(int argc, char **argv)
 	struct mv_ui_act a = { .size = sizeof a };
 	while (!quit) {
 		int got = mv_event(&ev, due()) == 1;
+		if (th_new()) { fonts(); mv_ui_draw(u); draw_all(); }
 		net_poll();
 		if (again_at && mv_time_us() >= again_at) { again_at = 0; net_start(0); refresh(); }
 		if (N.tid && N.stage == 4 && in_r >= 0) {      /* ended: what it sent read first (net_poll), then said */

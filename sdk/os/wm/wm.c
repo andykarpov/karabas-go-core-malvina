@@ -52,6 +52,7 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-const-variable"
 #include "../ui/look.h"                 /* О7.4: the volume's popover drawn as ui draws its slider and check */
+#include "../ui/dark.h"                 /* О27: their dark pairs */
 #include "../pics/bootlook.h"           /* О8: the boot screen's bar and step */
 #include "../gfx/mvp.h"                 /* О8: the wallpaper */
 #pragma GCC diagnostic pop
@@ -78,7 +79,8 @@ static int differ32(const void *a, const void *b, uint32_t n)
 struct win {
 	mv_tid_t owner;                 /* its process; 0: a free slot */
 	uint32_t gen;
-	mv_surface_t *surf;
+	mv_surface_t *surf;             /* the outer rectangle: what the layer shows, what is baked */
+	mv_surface_t *all;              /* О27: its memory: with the normal title's height; with the small one surf is a view of its lower rows */
 	int32_t x, y, w, h;
 	uint32_t flags, format, alpha;
 	int shown;
@@ -134,6 +136,9 @@ static int32_t drag_lo = -32768, drag_hi = 32767;   /* О4.7: its y kept in the 
 static int32_t fy0 = 0, fy1 = 600;      /* О4.7: the windows' field, rows fy0 .. fy1 - 1 (the desktop: between the top bar and the Dock) */
 static int32_t flx0 = 0, flx1 = 800;    /* О27: its columns (the Dock at a side) */
 static struct mv_look look = { sizeof look, 0, 0, MV_DOCK_BOTTOM, 0 };   /* О27 (OS-API 95) */
+#define C(t) (look.dark ? t##_D : t)    /* a colour token (frame.h, desk.h, menu.h, look.h) in the theme (dark.h) */
+#define TB_MAX DECO_TB
+#define TB (look.small ? 20 : DECO_TB)  /* О27 (sketch o27-size.png): a title bar, its buttons */
 static mv_surface_t *dsurf;             /* О27: the Dock on a layer of its own over the windows (dock_plan); 0: only in the desktop */
 static int dock_over(int32_t x, int32_t y);
 static int32_t drag_y(int32_t y) { return y < drag_lo ? drag_lo : y > drag_hi ? drag_hi : y; }
@@ -548,11 +553,16 @@ static void pointer_check(void);
 static void set_focus(int i);
 static void push(int i, uint8_t type, int32_t a, int32_t b);
 
+static void surfaces_later(mv_surface_t *all, mv_surface_t *surf, mv_surface_t *view)
+{
+	if (view && view != surf) free_later(view);
+	if (surf && surf != all) free_later(surf);
+	if (all) free_later(all);
+}
 static void free_surfaces(struct win *w)   /* a frame later: the layer may show them until then */
 {
-	if (w->view && w->view != w->surf) free_later(w->view);
-	if (w->surf) free_later(w->surf);
-	w->surf = w->view = 0;
+	surfaces_later(w->all, w->surf, w->view);
+	w->all = w->surf = w->view = 0;
 }
 
 /* a window goes: its layer first, its surface a frame later */
@@ -599,7 +609,7 @@ enum { Z_NONE, Z_CONTENT, Z_TITLE, Z_MIN, Z_MAX, Z_CLOSE, Z_FRAME, Z_EDGE = 0x10
 enum { E_L = 1, E_R = 2, E_T = 4, E_B = 8 };
 #define EDGE_OUT 6                      /* the resize zone outside the border (О4.8: 3 too hard to catch on the board) */
 #define CORNER 12                       /* this near a corner along an edge: both edges */
-#define MIN_CW (3 * DECO_TB + 48)       /* a resized content at least: the buttons and some title */
+#define MIN_CW (3 * TB + 48)       /* a resized content at least: the buttons and some title */
 #define MIN_CH 16
 #define DCLICK_MS 400                   /* a double click on a title: the presses' entries this near in time */
 static int decorated(const struct win *w) { return (w->flags & MV_WIN_DECOR) != 0; }
@@ -610,23 +620,25 @@ static int nbuttons(const struct win *w) { return w->flags & MV_WIN_DIALOG ? 1 :
 static int button_at(const struct win *w, int place) { return place == 0 ? 2 : place == 1 && can_max(w) ? 1 : 0; }
 static int button_place(const struct win *w, int k) { return k == 2 ? 0 : k == 1 ? 1 : nbuttons(w) - 1; }
 static int32_t outer_w(uint32_t flags, int32_t cw) { return flags & MV_WIN_DECOR ? cw + 2 : cw; }
-static int32_t outer_h(uint32_t flags, int32_t ch) { return flags & MV_WIN_DECOR ? ch + DECO_TB + 2 : ch; }
+static int32_t outer_h(uint32_t flags, int32_t ch) { return flags & MV_WIN_DECOR ? ch + TB + 2 : ch; }
 static int32_t content_w(const struct win *w) { return decorated(w) ? w->w - 2 : w->w; }
-static int32_t content_h(const struct win *w) { return decorated(w) ? w->h - DECO_TB - 2 : w->h; }
+static int32_t content_h(const struct win *w) { return decorated(w) ? w->h - TB - 2 : w->h; }
 
 /* the surfaces of a window with content cw x ch: the outer one and the content's view (the same undecorated) */
-static int32_t make_surfaces(uint32_t flags, uint32_t format, int32_t cw, int32_t ch, mv_surface_t **outer, mv_surface_t **view)
+static int32_t make_surfaces(uint32_t flags, uint32_t format, int32_t cw, int32_t ch, mv_surface_t **all, mv_surface_t **outer, mv_surface_t **view)
 {
-	int32_t ow = outer_w(flags, cw), oh = outer_h(flags, ch);
+	int32_t ow = outer_w(flags, cw), oh = flags & MV_WIN_DECOR ? ch + TB_MAX + 2 : ch;
 	if (cw <= 0 || ch <= 0 || ow > 2047 || oh > 2047) return MV_EINVAL;
 	mv_surface_t *s = mv_surface_new((uint32_t)ow, (uint32_t)oh, format, MV_SURF_CLEAR);
 	if (!s) return MV_ENOMEM;
-	mv_surface_t *v = s;
+	mv_surface_t *v = s, *o = s;
 	if (flags & MV_WIN_DECOR) {
-		v = __mv_surface_view(s, 1, 1 + DECO_TB, cw, ch);
-		if (!v) { mv_surface_free(s); return MV_ENOMEM; }
+		v = __mv_surface_view(s, 1, 1 + TB_MAX, cw, ch);
+		if (v && TB != TB_MAX) o = __mv_surface_view(s, 0, TB_MAX - TB, ow, outer_h(flags, ch));
+		if (!v || !o) { if (v) mv_surface_free(v); mv_surface_free(s); return MV_ENOMEM; }
 	}
-	*outer = s;
+	*all = s;
+	*outer = o;
 	*view = v;
 	return 0;
 }
@@ -643,14 +655,15 @@ static void deco_cell(int i, int k, int fill)
 	struct win *w = &wins[i];
 	mv_surface_t *s = w->surf;
 	int on = i == focus, hot = w->hot == Z_MIN + k;
-	int32_t x = w->w - 1 - (button_place(w, k) + 1) * DECO_TB;
-	if (hot || fill) mv_fill(s, &(mv_rect_t){ (int16_t)x, 1, DECO_TB, DECO_TB }, hot ? (k == 2 ? DECO_CLOSE_HOVER : DECO_HOVER) : on ? DECO_BAR : DECO_BAR_OFF);
+	int32_t x = w->w - 1 - (button_place(w, k) + 1) * TB;
+	if (hot || fill) mv_fill(s, &(mv_rect_t){ (int16_t)x, 1, TB, TB }, hot ? (k == 2 ? C(DECO_CLOSE_HOVER) : C(DECO_HOVER)) : on ? C(DECO_BAR) : C(DECO_BAR_OFF));
 	if (deco_glyphs)
-		mv_mask(s, x + 4, 1 + 4, deco_glyphs, &(mv_rect_t){ 0, (int16_t)(k * 16), 16, 16 }, hot && k == 2 ? 0xFFFFFFFFu : on ? DECO_ICON : DECO_ICON_OFF);
-	if (fill) damage(w, x, 1, DECO_TB, DECO_TB);
+		mv_mask(s, x + (TB - 16) / 2, 1 + (TB - 16) / 2, deco_glyphs, &(mv_rect_t){ 0, (int16_t)(k * 16), 16, 16 }, hot && k == 2 ? 0xFFFFFFFFu : on ? C(DECO_ICON) : C(DECO_ICON_OFF));
+	if (fill) damage(w, x, 1, TB, TB);
 }
 
 /* the frame of window i drawn into its surface (on a layer it shows at once; baked: drawn again) */
+#define FPX(n) ((uint32_t)(look.small ? ((n) == 13 ? 11 : 10) : (n)))   /* О27: the small font: 11 for 13, 10 for 12 */
 static void deco_paint(int i)
 {
 	if (i < 0) return;
@@ -658,20 +671,20 @@ static void deco_paint(int i)
 	if (!w->owner || !decorated(w) || !w->surf) return;
 	mv_surface_t *s = w->surf;
 	int on = i == focus;
-	mv_frame(s, &(mv_rect_t){ 0, 0, (int16_t)w->w, (int16_t)w->h }, on ? DECO_BORDER : DECO_BORDER_OFF);
-	mv_fill(s, &(mv_rect_t){ 1, 1, (int16_t)(w->w - 2), DECO_TB }, on ? DECO_BAR : DECO_BAR_OFF);
-	int32_t bx = w->w - 1 - nbuttons(w) * DECO_TB;
+	mv_frame(s, &(mv_rect_t){ 0, 0, (int16_t)w->w, (int16_t)w->h }, on ? C(DECO_BORDER) : C(DECO_BORDER_OFF));
+	mv_fill(s, &(mv_rect_t){ 1, 1, (int16_t)(w->w - 2), TB }, on ? C(DECO_BAR) : C(DECO_BAR_OFF));
+	int32_t bx = w->w - 1 - nbuttons(w) * TB;
 	for (int p = 0; p < nbuttons(w); p++) deco_cell(i, button_at(w, p), 0);
 	if (!tfont && mv_time_us() >= tfont_try) {
 		uint32_t t0 = SYS_US;
-		tfont = mv_font_open(0, 13, MV_FONT_BOLD);
+		tfont = mv_font_open(0, FPX(13), MV_FONT_BOLD);
 		if (!tfont) tfont_try = mv_time_us() + 1000000;
 		else __mv_wm_font_us = SYS_US - t0;
 	}
 	if (!tfont && w->title[0]) need_text = 1;
 	if (tfont) {
 		int32_t n = mv_text_fit(tfont, w->title, -1, bx - 18);
-		mv_text(s, tfont, 10, 1 + 17, w->title, n, on ? DECO_TEXT : DECO_TEXT_OFF);
+		mv_text(s, tfont, 10, TB - 6, w->title, n, on ? C(DECO_TEXT) : C(DECO_TEXT_OFF));
 	}
 	damage(w, 0, 0, w->w, w->h);
 }
@@ -701,9 +714,9 @@ static int hit(int32_t x, int32_t y, int *zone)
 			if (e & (E_T | E_B)) { if (x < w->x + CORNER) e |= E_L; if (x >= w->x + w->w - CORNER) e |= E_R; }
 			if (e) { *zone = Z_EDGE | e; return i; }
 		}
-		int32_t bx = w->x + w->w - 1 - nbuttons(w) * DECO_TB;
-		if (y > w->y && y < w->y + 1 + DECO_TB && x > w->x && x < w->x + w->w - 1)
-			*zone = x >= bx ? Z_MIN + button_at(w, nbuttons(w) - 1 - (int)((x - bx) / DECO_TB)) : Z_TITLE;
+		int32_t bx = w->x + w->w - 1 - nbuttons(w) * TB;
+		if (y > w->y && y < w->y + 1 + TB && x > w->x && x < w->x + w->w - 1)
+			*zone = x >= bx ? Z_MIN + button_at(w, nbuttons(w) - 1 - (int)((x - bx) / TB)) : Z_TITLE;
 		else if (x >= w->x + w->ox && x < w->x + w->ox + content_w(w) && y >= w->y + w->oy && y < w->y + w->oy + content_h(w))
 			*zone = Z_CONTENT;
 		else *zone = Z_FRAME;
@@ -727,16 +740,15 @@ static int32_t place(int i, int32_t x, int32_t y, int32_t cw, int32_t ch, int fo
 	struct win *w = &wins[i];
 	int sized = force || cw != content_w(w) || ch != content_h(w), moved = x != w->x || y != w->y;
 	if (sized) {
-		mv_surface_t *s, *v, *os = w->surf, *ov = w->view;
-		int32_t e = make_surfaces(w->flags, w->format, cw, ch, &s, &v);
+		mv_surface_t *l, *s, *v, *ol = w->all, *os = w->surf, *ov = w->view;
+		int32_t e = make_surfaces(w->flags, w->format, cw, ch, &l, &s, &v);
 		if (e) return e;
-		w->surf = s; w->view = v;
+		w->all = l; w->surf = s; w->view = v;
 		w->w = outer_w(w->flags, cw); w->h = outer_h(w->flags, ch);
 		w->x = x; w->y = y;
 		deco_paint(i);
 		update();                       /* the desktop and the layers no longer read the old surface */
-		if (ov != os) free_later(ov);
-		free_later(os);
+		surfaces_later(ol, os, ov);
 		push(i, MV_EV_RESIZE, cw, ch);
 	}
 	w->x = x; w->y = y;
@@ -762,7 +774,7 @@ static void resize_end(void)            /* the edges follow the pointer since th
 	if (cw < mw) { if (rsz_e & E_L) x -= mw - cw; cw = mw; }
 	if (ch < mh) { if (rsz_e & E_T) y -= mh - ch; ch = mh; }
 	if (outer_w(w->flags, cw) > 2047) cw = 2047 - 2;
-	if (outer_h(w->flags, ch) > 2047) ch = 2047 - DECO_TB - 2;
+	if (outer_h(w->flags, ch) > 2047) ch = 2047 - TB - 2;
 	if (!place(i, x, y, cw, ch, 0)) w->maxed = 0;
 }
 
@@ -784,7 +796,7 @@ static void maximise(int i)
 		return;
 	}
 	int32_t rx = w->x, ry = w->y, rw = content_w(w), rh = content_h(w);
-	if (place(i, flx0, fy0, flx1 - flx0 - 2, fy1 - fy0 - DECO_TB - 2, 0)) return;   /* no memory: as it was */
+	if (place(i, flx0, fy0, flx1 - flx0 - 2, fy1 - fy0 - TB - 2, 0)) return;   /* no memory: as it was */
 	w->maxed = 1;
 	w->rx = rx; w->ry = ry; w->rw = rw; w->rh = rh;
 }
@@ -804,7 +816,7 @@ static int32_t full_set(int i, int on)
 		w->flags = (f0 & ~(MV_WIN_DECOR | MV_WIN_SHADOW)) | MV_WIN_FULLSCREEN;
 		x = y = 0; cw = SW; ch = SH;
 	} else w->flags = w->fflags & ~MV_WIN_FULLSCREEN;
-	w->ox = w->flags & MV_WIN_DECOR ? 1 : 0; w->oy = w->flags & MV_WIN_DECOR ? 1 + DECO_TB : 0;
+	w->ox = w->flags & MV_WIN_DECOR ? 1 : 0; w->oy = w->flags & MV_WIN_DECOR ? 1 + TB : 0;
 	int32_t e = place(i, x, y, cw, ch, 1);
 	if (e) { w->flags = f0; w->ox = ox; w->oy = oy; return e; }   /* no memory: as it was */
 	if (on && w->shown) { z_top(i); if (!(w->flags & MV_WIN_NOFOCUS)) set_focus(i); hint_show(i); }   /* over the others, the keys its */
@@ -843,7 +855,8 @@ static void look_load(void);
  * Dock are drawn once into 'base', and the desktop is baked from it instead of one colour. The windows'
  * field becomes the rows between the bar and the Dock. A change (focus, the clock, the Dock's items)
  * draws its part of 'base' again and marks it damaged. */
-#define TOPH 24
+#define TOPH (look.small ? 20 : 24)
+#define BAR_TY (look.small ? 14 : 17)   /* its texts' baseline */
 #define DOCK_H 32                       /* О4.8 (sketch o4-dock-small.png A): 32 thick, icons 24 (was 56, 40) */
 #define DOCK_OFF 36                     /* its edge to the screen's: 4 pixels beyond it */
 #define ITEM 32
@@ -1032,10 +1045,10 @@ static void fonts_desk(void)
 {
 	if (f_r13 && f_b12 && f_r12) return;
 	if (mv_time_us() < tfont_try) { need_text = 1; return; }
-	if (!f_r13) f_r13 = mv_font_open(0, 13, 0);
-	if (!f_b12) f_b12 = mv_font_open(0, 12, MV_FONT_BOLD);
-	if (!f_r12) f_r12 = mv_font_open(0, 12, 0);
-	if (!tfont) tfont = mv_font_open(0, 13, MV_FONT_BOLD);
+	if (!f_r13) f_r13 = mv_font_open(0, FPX(13), 0);
+	if (!f_b12) f_b12 = mv_font_open(0, FPX(12), MV_FONT_BOLD);
+	if (!f_r12) f_r12 = mv_font_open(0, FPX(12), 0);
+	if (!tfont) tfont = mv_font_open(0, FPX(13), MV_FONT_BOLD);
 	if (!(f_r13 && f_b12 && f_r12 && tfont)) { tfont_try = mv_time_us() + 1000000; need_text = 1; }
 }
 static void text_at(mv_font_t *f, int32_t x, int32_t y, const char *s, mv_color_t c) { if (f) mv_text(base, f, x, y, s, -1, c); }
@@ -1080,37 +1093,39 @@ static int upd_hit(int32_t x, int32_t y) { int z; return desk_on && upd_n && y >
 static void bar_draw(void)              /* the top bar: the sign, the focused program's name, the layout, the clock */
 {
 	fonts_desk();
-	mv_fill(base, &(mv_rect_t){ 0, 0, SW, TOPH - 1 }, DESK_BAR);
-	mv_fill(base, &(mv_rect_t){ 0, TOPH - 1, SW, 1 }, DESK_BAR_LINE);
-	if (mopen == 3 && sys_lit == 1) mv_fill(base, &(mv_rect_t){ 0, 0, 32, TOPH - 1 }, MENU_ACC);   /* О6.1: the menu at the sign open */
-	icon_at(IC_LOGO, DESK_LOGO_N, 6, 2);
+	mv_fill(base, &(mv_rect_t){ 0, 0, SW, TOPH - 1 }, C(DESK_BAR));
+	mv_fill(base, &(mv_rect_t){ 0, TOPH - 1, SW, 1 }, C(DESK_BAR_LINE));
+	if (mopen == 3 && sys_lit == 1) mv_fill(base, &(mv_rect_t){ 0, 0, 32, TOPH - 1 }, C(MENU_ACC));   /* О6.1: the menu at the sign open */
+	if (look.small) mv_blend(base, 8, 2, icons, &(mv_rect_t){ 24, IC_LOGO, 16, 16 });   /* its own small picture */
+	else icon_at(IC_LOGO, DESK_LOGO_N, 6, 2);
 	const char *name = "";
 	if (focus >= 0 && wins[focus].owner)
 		for (int k = 0; k < napps; k++) if (apps[k].proc == wins[focus].owner) name = apps[k].name;
-	text_at(tfont, DESK_BAR_NAME_X, 17, name, DESK_BAR_TEXT);
+	text_at(tfont, DESK_BAR_NAME_X, BAR_TY, name, C(DESK_BAR_TEXT));
 	bar_titles();                   /* О4.7: its menu's titles */
 	char km[8] = "?";
 	mv_keymap_name((uint32_t)mv_keymap_current(), km, sizeof km);
-	text_at(f_b12, SW - 88, 17, km, DESK_BAR_LAYOUT);     /* the keymap (locale, OS-API 59) */
+	text_at(f_b12, SW - 88, BAR_TY, km, C(DESK_BAR_LAYOUT));     /* the keymap (locale, OS-API 59) */
 	if (upd_n) {                            /* О24: the arrow down to a line */
 		static const uint8_t wd[10] = { 2, 2, 2, 2, 2, 10, 8, 6, 4, 2 };
 		int lit = mopen == 3 && sys_lit == 2;
-		mv_color_t c = lit ? 0xFFFFFFFFu : 0xFF286EC8u;
+		mv_color_t c = lit ? 0xFFFFFFFFu : C(DESK_UPD);
+		int32_t y = look.small ? 3 : 5;
 		int32_t x = upd_x();
-		if (lit) mv_fill(base, &(mv_rect_t){ (int16_t)(x - 6), 0, 28, TOPH - 1 }, MENU_ACC);
-		for (int k = 0; k < 10; k++) mv_fill(base, &(mv_rect_t){ (int16_t)(x + 8 - wd[k] / 2), (int16_t)(5 + k), wd[k], 1 }, c);
-		mv_fill(base, &(mv_rect_t){ (int16_t)(x + 1), 17, 14, 2 }, c);
+		if (lit) mv_fill(base, &(mv_rect_t){ (int16_t)(x - 6), 0, 28, TOPH - 1 }, C(MENU_ACC));
+		for (int k = 0; k < 10; k++) mv_fill(base, &(mv_rect_t){ (int16_t)(x + 8 - wd[k] / 2), (int16_t)(y + k), wd[k], 1 }, c);
+		mv_fill(base, &(mv_rect_t){ (int16_t)(x + 1), (int16_t)(y + 12), 14, 2 }, c);
 	}
 	if (vol_on && vol_marks) {              /* О7.4: the volume */
-		if (mopen == 4) mv_fill(base, &(mv_rect_t){ VOL_X0, 0, 26, TOPH - 1 }, MENU_ACC);
+		if (mopen == 4) mv_fill(base, &(mv_rect_t){ VOL_X0, 0, 26, TOPH - 1 }, C(MENU_ACC));
 		int quiet = vcfg.mute || !vol_pct();
-		mv_mask(base, VOL_X0 + 5, 4, vol_marks, &(mv_rect_t){ 0, (int16_t)(quiet ? 16 : 0), 16, 16 }, mopen == 4 ? 0xFFFFFFFFu : DESK_BAR_TEXT);
+		mv_mask(base, VOL_X0 + 5, look.small ? 2 : 4, vol_marks, &(mv_rect_t){ 0, (int16_t)(quiet ? 16 : 0), 16, 16 }, mopen == 4 ? 0xFFFFFFFFu : C(DESK_BAR_TEXT));
 	}
 	int64_t t = now_s();
 	int32_t m = (int32_t)((t / 60) % (24 * 60));
 	if (m < 0) m += 24 * 60;
 	char hm[6] = { (char)('0' + m / 600), (char)('0' + m / 60 % 10), ':', (char)('0' + m % 60 / 10), (char)('0' + m % 10), 0 };
-	text_at(f_r13, SW - 56, 17, hm, DESK_BAR_TEXT);
+	text_at(f_r13, SW - 56, BAR_TY, hm, C(DESK_BAR_TEXT));
 	bar_minute = (int32_t)(t / 60);
 	rect_add(&dmg, &(struct brect){ 0, 0, SW, TOPH });
 }
@@ -1119,7 +1134,7 @@ static void label_at(int32_t cx, int32_t y, const char *s)   /* an icon's name: 
 	if (!f_r12) return;
 	int32_t tw = mv_text_width(f_r12, s, -1);
 	mv_fill(base, &(mv_rect_t){ (int16_t)(cx - tw / 2 - 3), (int16_t)(y - 11), (int16_t)(tw + 6), 15 }, (mv_color_t)DESK_LABEL_A << 24);
-	text_at(f_r12, cx - tw / 2, y, s, DESK_LABEL);
+	text_at(f_r12, cx - tw / 2, y, s, C(DESK_LABEL));
 }
 static void dock_layout(void)           /* its rectangle and step for the items it has */
 {
@@ -1175,20 +1190,20 @@ static void dock_draw(void)             /* the Dock: a program each (a dot: runn
 	mv_rect_t sr = strip_at();
 	mv_copy(base, sr.x, sr.y, strip, &(mv_rect_t){ 0, 0, sr.w, sr.h });
 	int32_t x0 = dock_x0, y = dock_y0, w = dock_w, h = dock_h;
-	mv_color_t a = (mv_color_t)DESK_DOCK_A << 24 | (DESK_DOCK & 0xFFFFFFu);
+	mv_color_t a = (mv_color_t)DESK_DOCK_A << 24 | (C(DESK_DOCK) & 0xFFFFFFu);
 	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)(y + 1), (int16_t)(w - 2), (int16_t)(h - 2) }, a);
 	mv_fill(base, &(mv_rect_t){ (int16_t)x0, (int16_t)(y + 1), 1, (int16_t)(h - 2) }, a);
 	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + w - 1), (int16_t)(y + 1), 1, (int16_t)(h - 2) }, a);
 	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)(y + h - 1), (int16_t)(w - 2), 1 }, a);
-	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)y, (int16_t)(w - 2), 1 }, DESK_DOCK_LINE);
+	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)y, (int16_t)(w - 2), 1 }, C(DESK_DOCK_LINE));
 	struct dicon d;
 	for (int k = 0; dock_icon(k, x0, y, &d); k++) {
 		mv_blend(base, d.x, d.y, d.s, &(mv_rect_t){ 0, (int16_t)d.row, (int16_t)d.n, (int16_t)d.n });
 		mv_rect_t r = dock_dot(&d, x0, y);
-		if (d.dot) mv_fill(base, &r, DESK_DOCK_DOT);
+		if (d.dot) mv_fill(base, &r, C(DESK_DOCK_DOT));
 	}
 	mv_rect_t l = dock_line(x0, y);
-	if (napps) mv_fill(base, &l, DESK_DOCK_LINE);   /* no programs: only the trash */
+	if (napps) mv_fill(base, &l, C(DESK_DOCK_LINE));   /* no programs: only the trash */
 	rect_add(&dmg, &(struct brect){ sr.x, sr.y, sr.x + sr.w, sr.y + sr.h });
 }
 
@@ -1211,9 +1226,9 @@ static mv_surface_t *dock_picture(void)
 	uint16_t *p = mv_alloc((uint32_t)(dock_w * dock_h) * 2, 0);
 	mv_surface_t *s = p ? mv_surface_new((uint32_t)dock_w, (uint32_t)dock_h, MV_FMT_ARGB4444, 0) : 0;
 	if (!s) { if (p) mv_free(p); return 0; }
-	const uint16_t bg = c4(DESK_DOCK, DOCK_A4);
+	const uint16_t bg = c4(C(DESK_DOCK), DOCK_A4);
 	px_fill(p, &(mv_rect_t){ 0, 0, (int16_t)dock_w, (int16_t)dock_h }, bg);
-	px_fill(p, &(mv_rect_t){ 0, 0, (int16_t)dock_w, 1 }, c4(DESK_DOCK_LINE, 15));
+	px_fill(p, &(mv_rect_t){ 0, 0, (int16_t)dock_w, 1 }, c4(C(DESK_DOCK_LINE), 15));
 	p[0] = p[dock_w - 1] = p[dock_w * (dock_h - 1)] = p[dock_w * dock_h - 1] = 0;   /* the corners, as in the desktop */
 	struct dicon d;
 	static uint16_t ic[24 * 24];
@@ -1232,10 +1247,10 @@ static mv_surface_t *dock_picture(void)
 			}
 		}
 		mv_rect_t r = dock_dot(&d, 0, 0);
-		if (d.dot) px_fill(p, &r, c4(DESK_DOCK_DOT, 15));
+		if (d.dot) px_fill(p, &r, c4(C(DESK_DOCK_DOT), 15));
 	}
 	mv_rect_t l = dock_line(0, 0);
-	if (napps) px_fill(p, &l, c4(DESK_DOCK_LINE, 15));
+	if (napps) px_fill(p, &l, c4(C(DESK_DOCK_LINE), 15));
 	mv_put(s, 0, 0, p, (uint32_t)dock_w, (uint32_t)dock_h, (uint32_t)dock_w * 2, MV_FMT_ARGB4444);
 	mv_free(p);
 	__mv_wm_dock_us = SYS_US - t0;
@@ -1337,7 +1352,7 @@ static int32_t dock_mid(int it)         /* an item's middle along the Dock, on t
 static void desk_draw_all(void)
 {
 	if (wall) mv_copy(base, 0, TOPH, wall, &(mv_rect_t){ 0, TOPH, SW, SH - TOPH });
-	else mv_gradient(base, &(mv_rect_t){ 0, TOPH, SW, SH - TOPH }, DESK_TOP, DESK_BOT);
+	else mv_gradient(base, &(mv_rect_t){ 0, TOPH, SW, SH - TOPH }, C(DESK_TOP), C(DESK_BOT));
 	dock_layout();
 	mv_rect_t sr = strip_at();
 	if (strip) mv_copy(strip, 0, 0, base, &sr);
@@ -1479,7 +1494,8 @@ static int32_t look_set(const struct mv_look *l, int save)   /* at once, everywh
 {
 	if (!desk_on) return MV_EBUSY;
 	if (l->dark == look.dark && l->small == look.small && l->dock == look.dock && l->hide == look.hide) return 0;
-	int dock = l->dock != look.dock || l->hide != look.hide;
+	const int dock = l->dock != look.dock || l->hide != look.hide, dark = l->dark != look.dark, small = l->small != look.small, over = dock || small;
+	const int tb0 = TB;                     /* the title's height now, then (tb1) the new one */
 	if (dock && DOCK_SIDE != (l->dock != MV_DOCK_BOTTOM)) {
 		struct mv_look o = look;
 		look = *l;
@@ -1488,16 +1504,34 @@ static int32_t look_set(const struct mv_look *l, int save)   /* at once, everywh
 		free_later(strip);
 		strip = n;
 	}
+	mv_forbid();                            /* mv_look reads it whole */
 	look = *l;
 	look.size = sizeof look;
+	mv_permit();
+	const int tb1 = TB;
+	if (small) { tfont = f_r13 = f_b12 = f_r12 = 0; tfont_try = 0; }   /* the fonts stay in gfx's cache */
+	if (mopen) menu_close();                /* a program's while it is set by another */
 	if (tip_on) layer0_off();
 	if (dock) { dock_open = 0; dock_out = DOCK_OFF; tip_item = -1; }
 	field_set();
 	desk_draw_all();
-	if (dock)
+	for (int i = 0; small && i < WMAX; i++) {   /* the title's height: the content's memory as it is, the outer rectangle another view of it */
+		struct win *w = &wins[i];
+		if (!w->owner || !decorated(w)) continue;
+		mv_surface_t *n = tb1 == TB_MAX ? w->all : __mv_surface_view(w->all, 0, TB_MAX - tb1, w->w, w->h - tb0 + tb1);
+		if (!n) continue;               /* no memory for a view (a few bytes): the next resize makes it */
+		if (w->surf != w->all) free_later(w->surf);
+		w->surf = n;
+		w->h += tb1 - tb0;
+		w->oy = 1 + tb1;
+		if (w->y >= 0 && w->y < fy0) w->y = fy0;
+		if (!w->maxed) push(i, MV_EV_MOVE, w->x, w->y);
+	}
+	if (small || dark) for (int i = 0; i < WMAX; i++) deco_paint(i);
+	if (over)
 		for (int i = 0; i < WMAX; i++)  /* the maximised ones: over the new field, back where they were as before */
 			if (wins[i].owner && wins[i].maxed && !(wins[i].flags & MV_WIN_FULLSCREEN))
-				place(i, flx0, fy0, flx1 - flx0 - 2, fy1 - fy0 - DECO_TB - 2, 0);
+				place(i, flx0, fy0, flx1 - flx0 - 2, fy1 - fy0 - TB - 2, 0);
 	for (int i = 0; i < WMAX; i++) if (wins[i].owner && follows(wins[i].owner)) push(i, MV_EV_LOOK, 0, 0);
 	return save ? look_save() : 0;
 }
@@ -1518,6 +1552,7 @@ static int32_t desk_set(int on)
 			return MV_ENOMEM;
 		}
 		mv_put(icons, 0, IC_LOGO, desk_logo, DESK_LOGO_N, DESK_LOGO_N, DESK_LOGO_N * 2, MV_FMT_ARGB4444);
+		mv_put(icons, 24, IC_LOGO, desk_logo16, 16, 16, 32, MV_FMT_ARGB4444);
 		mv_put(icons, 0, IC_DISK, desk_disk, DESK_DISK_N, DESK_DISK_N, DESK_DISK_N * 2, MV_FMT_ARGB4444);
 		mv_put(icons, 0, IC_WIN, desk_win, DESK_WIN_N, DESK_WIN_N, DESK_WIN_N * 2, MV_FMT_ARGB4444);
 		mv_put(icons, 0, IC_TRASH, desk_trash, DESK_TRASH_N, DESK_TRASH_N, DESK_TRASH_N * 2, MV_FMT_ARGB4444);
@@ -1634,15 +1669,15 @@ static int32_t do_open(const struct mv_win_new *n0, const char *title, mv_tid_t 
 	int i;
 	for (i = 0; i < WMAX && wins[i].owner; i++) ;
 	if (i == WMAX) return MV_EMFILE;
-	mv_surface_t *s, *v;
+	mv_surface_t *l, *s, *v;
 	int full = (n->flags & MV_WIN_FULLSCREEN) && !(n->flags & MV_WIN_DIALOG);   /* Н3.0: x, y, w, h - where to go back */
 	uint32_t fl = full ? (n->flags & ~(MV_WIN_DECOR | MV_WIN_SHADOW)) | MV_WIN_FULLSCREEN : n->flags & ~MV_WIN_FULLSCREEN;
-	int32_t e = make_surfaces(fl, n->format, full ? SW : n->w, full ? SH : n->h, &s, &v);
+	int32_t e = make_surfaces(fl, n->format, full ? SW : n->w, full ? SH : n->h, &l, &s, &v);
 	if (e) return e;
 	struct win *w = &wins[i];
 	w->gen = (w->gen + 1) & 0x3FFFFF;
 	w->owner = proc;
-	w->surf = s; w->view = v;
+	w->all = l; w->surf = s; w->view = v;
 	w->w = outer_w(n->flags, n->w); w->h = outer_h(n->flags, n->h);
 	w->fflags = n->flags & ~MV_WIN_FULLSCREEN;
 	w->min_w = n->min_w; w->min_h = n->min_h;
@@ -1655,7 +1690,7 @@ static int32_t do_open(const struct mv_win_new *n0, const char *title, mv_tid_t 
 	w->y = n->y == MV_WIN_CENTER ? (fy1 - fy0 - w->h > 0 ? fy0 + (fy1 - fy0 - w->h) / 2 : fy0) : n->y;
 	w->fx = w->x; w->fy = w->y; w->fw = n->w; w->fh = n->h;
 	if (full) { w->x = w->y = 0; w->w = SW; w->h = SH; }
-	w->ox = fl & MV_WIN_DECOR ? 1 : 0; w->oy = fl & MV_WIN_DECOR ? 1 + DECO_TB : 0;
+	w->ox = fl & MV_WIN_DECOR ? 1 : 0; w->oy = fl & MV_WIN_DECOR ? 1 + TB : 0;
 	w->flags = fl; w->format = n->format;
 	w->alpha = n->alpha ? (n->alpha > 255 ? 255 : n->alpha) : 255;
 	w->shown = show;
@@ -2029,8 +2064,8 @@ static void bar_titles(void)            /* the bar's titles: drawn into base aft
 		int32_t w = mv_text_width(f_r13, m->it[k].text, -1) + 16;
 		if (x + w > (upd_n ? upd_x() - 8 : SW - 96)) break;     /* the layout and the clock stay */
 		int on = mopen == 1 && mtitle == k;
-		if (on) mv_fill(base, &(mv_rect_t){ (int16_t)x, 0, (int16_t)w, TOPH - 1 }, MENU_ACC);
-		mv_text(base, f_r13, x + 8, 17, m->it[k].text, -1, on ? 0xFFFFFFFFu : DESK_BAR_TEXT);
+		if (on) mv_fill(base, &(mv_rect_t){ (int16_t)x, 0, (int16_t)w, TOPH - 1 }, C(MENU_ACC));
+		mv_text(base, f_r13, x + 8, BAR_TY, m->it[k].text, -1, on ? 0xFFFFFFFFu : C(DESK_BAR_TEXT));
 		bar_tx[bar_tn] = x; bar_tw[bar_tn] = w; bar_ti[bar_tn] = k; bar_tn++;
 		x += w;
 	}
@@ -2071,7 +2106,10 @@ static void menu_rows(void)
 	for (int k = mopen == 1 ? mtitle + 1 : 0; k < mm->n && mm->it[k].level; k++)
 		if (mm->it[k].level == 1) mrow[mrows++] = (int16_t)k;
 }
-static int32_t row_h(int r) { return mline(r) ? 8 : 24; }
+#define MENU_RH (look.small ? 19 : 24) /* О27: a row of a menu */
+#define MENU_TY (look.small ? 13 : 17)  /* its text's baseline */
+#define MENU_IY (look.small ? 1 : 4)    /* its mark, icon */
+static int32_t row_h(int r) { return mline(r) ? 8 : MENU_RH; }
 static int32_t row_top(int r) { int32_t y = mscr ? 20 : 4; for (int j = mtop; j < r; j++) y += row_h(j); return y; }
 static int row_shown(int r) { return r >= mtop && row_top(r) + row_h(r) <= mh - (mscr ? 20 : 4); }
 static void menu_row(int r)             /* row r drawn on its background */
@@ -2079,39 +2117,39 @@ static void menu_row(int r)             /* row r drawn on its background */
 	mv_surface_t *s = msurf;
 	if (!row_shown(r)) return;
 	int32_t y = row_top(r), tx = micon ? 32 : 28;
-	if (mline(r)) { mv_fill(s, &(mv_rect_t){ 8, (int16_t)(y + 4), (int16_t)(mw - 16), 1 }, MENU_SEP); return; }
+	if (mline(r)) { mv_fill(s, &(mv_rect_t){ 8, (int16_t)(y + 4), (int16_t)(mw - 16), 1 }, C(MENU_SEP)); return; }
 	int k = mrow[r], hot = r == mhot;
-	if (hot) mv_gradient(s, &(mv_rect_t){ 3, (int16_t)y, (int16_t)(mw - 6), 24 }, MENU_ACC_L, MENU_ACC);
-	else mv_fill(s, &(mv_rect_t){ 3, (int16_t)y, (int16_t)(mw - 6), 24 }, MENU_BG);
+	if (hot) mv_gradient(s, &(mv_rect_t){ 3, (int16_t)y, (int16_t)(mw - 6), (int16_t)MENU_RH }, C(MENU_ACC_L), C(MENU_ACC));
+	else mv_fill(s, &(mv_rect_t){ 3, (int16_t)y, (int16_t)(mw - 6), (int16_t)MENU_RH }, C(MENU_BG));
 	if (k == -2) {
-		if (menu_marks) mv_mask(s, 8, y + 4, menu_marks, &(mv_rect_t){ 0, 32, 16, 16 }, hot ? 0xFFFFFFFFu : MENU_BACK);
-		if (tfont) mv_text(s, tfont, 28, y + 17, mm->it[msub].text, -1, hot ? 0xFFFFFFFFu : MENU_TEXT);
+		if (menu_marks) mv_mask(s, 8, y + MENU_IY, menu_marks, &(mv_rect_t){ 0, 32, 16, 16 }, hot ? 0xFFFFFFFFu : C(MENU_BACK));
+		if (tfont) mv_text(s, tfont, 28, y + MENU_TY, mm->it[msub].text, -1, hot ? 0xFFFFFFFFu : C(MENU_TEXT));
 		return;
 	}
 	const struct mitem *it = &mm->it[k];
-	mv_color_t tc = hot ? 0xFFFFFFFFu : it->flags & MV_MENU_OFF ? MENU_OFF : MENU_TEXT;
-	if ((it->flags & MV_MENU_CHECKED) && menu_marks) mv_mask(s, 6, y + 4, menu_marks, &(mv_rect_t){ 0, 0, 16, 16 }, tc);
-	if (it->icon && mm->isurf) mv_blend(s, 8, y + 4, mm->isurf, &(mv_rect_t){ 0, (int16_t)(16 * (it->icon - 1)), 16, 16 });
-	if (f_r13) mv_text(s, f_r13, tx, y + 17, it->text, -1, tc);
-	if (it->flags & MV_MENU_SUB) { if (menu_marks) mv_mask(s, mw - 22, y + 4, menu_marks, &(mv_rect_t){ 0, 16, 16, 16 }, tc); }
+	mv_color_t tc = hot ? 0xFFFFFFFFu : it->flags & MV_MENU_OFF ? C(MENU_OFF) : C(MENU_TEXT);
+	if ((it->flags & MV_MENU_CHECKED) && menu_marks) mv_mask(s, 6, y + MENU_IY, menu_marks, &(mv_rect_t){ 0, 0, 16, 16 }, tc);
+	if (it->icon && mm->isurf) mv_blend(s, 8, y + MENU_IY, mm->isurf, &(mv_rect_t){ 0, (int16_t)(16 * (it->icon - 1)), 16, 16 });
+	if (f_r13) mv_text(s, f_r13, tx, y + MENU_TY, it->text, -1, tc);
+	if (it->flags & MV_MENU_SUB) { if (menu_marks) mv_mask(s, mw - 22, y + MENU_IY, menu_marks, &(mv_rect_t){ 0, 16, 16, 16 }, tc); }
 	else if (it->key && f_r13) {
 		char ks[32];
 		key_text(it, ks);
-		mv_text(s, f_r13, mw - 12 - mv_text_width(f_r13, ks, -1), y + 17, ks, -1, hot ? MENU_KEY_HOT : MENU_OFF);
+		mv_text(s, f_r13, mw - 12 - mv_text_width(f_r13, ks, -1), y + MENU_TY, ks, -1, hot ? C(MENU_KEY_HOT) : C(MENU_OFF));
 	}
 }
 static void menu_paint(void)
 {
 	uint32_t t0 = SYS_US;
-	mv_fill(msurf, 0, MENU_BG);
-	mv_frame(msurf, &(mv_rect_t){ 0, 0, (int16_t)mw, (int16_t)mh }, MENU_LINE);
+	mv_fill(msurf, 0, C(MENU_BG));
+	mv_frame(msurf, &(mv_rect_t){ 0, 0, (int16_t)mw, (int16_t)mh }, C(MENU_LINE));
 	for (int r = 0; r < mrows; r++) menu_row(r);
 	if (mscr) {                     /* the arrows: up while rows are above, down while below */
 		int last = mtop;
 		while (last < mrows && row_shown(last)) last++;
 		for (int j = 0; j < 5; j++) {
-			if (mtop > 0) mv_fill(msurf, &(mv_rect_t){ (int16_t)(mw / 2 - j), (int16_t)(9 + j), (int16_t)(2 * j + 1), 1 }, MENU_BACK);
-			if (last < mrows) mv_fill(msurf, &(mv_rect_t){ (int16_t)(mw / 2 - j), (int16_t)(mh - 10 - j), (int16_t)(2 * j + 1), 1 }, MENU_BACK);
+			if (mtop > 0) mv_fill(msurf, &(mv_rect_t){ (int16_t)(mw / 2 - j), (int16_t)(9 + j), (int16_t)(2 * j + 1), 1 }, C(MENU_BACK));
+			if (last < mrows) mv_fill(msurf, &(mv_rect_t){ (int16_t)(mw / 2 - j), (int16_t)(mh - 10 - j), (int16_t)(2 * j + 1), 1 }, C(MENU_BACK));
 		}
 	}
 	__mv_wm_menu_top = mtop;
@@ -2174,7 +2212,7 @@ static int32_t menu_build(void)         /* the rows, the size, the place, a surf
 	for (int r = 0; r < mrows; r++) if (mrow[r] >= 0 && mm->it[mrow[r]].icon && mm->isurf) micon = 1;
 	int32_t w = 160, h = 8;
 	for (int r = 0; r < mrows; r++) {
-		h += mline(r) ? 8 : 24;
+		h += row_h(r);
 		if (mline(r)) continue;
 		int k = mrow[r];
 		int32_t tw = k == -2 ? (tfont ? mv_text_width(tfont, mm->it[msub].text, -1) : 0) : f_r13 ? mv_text_width(f_r13, mm->it[k].text, -1) : 0, kw = 0;
@@ -2358,30 +2396,30 @@ static void vol_paint(void)
 {
 	mv_surface_t *s = msurf;
 	if (mopen != 4 || !s) return;
-	mv_fill(s, 0, MENU_BG);
-	mv_frame(s, &(mv_rect_t){ 0, 0, VOL_W, VOL_H }, MENU_LINE);
+	mv_fill(s, 0, C(MENU_BG));
+	mv_frame(s, &(mv_rect_t){ 0, 0, VOL_W, VOL_H }, C(MENU_LINE));
 	char b[24];
 	int32_t p = vol_pct();
 	if (vcfg.mute) { strncpy(b, T(40, "muted"), sizeof b - 1); b[sizeof b - 1] = 0; }
 	else { b[0] = 0; int32_t n = 0; if (p >= 100) b[n++] = (char)('0' + p / 100); if (p >= 10) b[n++] = (char)('0' + p / 10 % 10);
 	       b[n++] = (char)('0' + p % 10); memcpy(b + n, "\xC2\xA0%", 4); }
-	if (tfont) mv_text(s, tfont, (VOL_W - mv_text_width(tfont, b, -1)) / 2, 22, b, -1, MENU_TEXT);
+	if (tfont) mv_text(s, tfont, (VOL_W - mv_text_width(tfont, b, -1)) / 2, 22, b, -1, C(MENU_TEXT));
 	int32_t k = VOL_SB - p * (VOL_SB - VOL_SA) / 100;
-	mv_fill(s, &(mv_rect_t){ VOL_SX - 2, VOL_SA, 4, VOL_SB - VOL_SA }, UI_GROOVE);
-	mv_fill(s, &(mv_rect_t){ VOL_SX - 2, (int16_t)k, 4, (int16_t)(VOL_SB - k) }, UI_ACC);
+	mv_fill(s, &(mv_rect_t){ VOL_SX - 2, VOL_SA, 4, VOL_SB - VOL_SA }, C(UI_GROOVE));
+	mv_fill(s, &(mv_rect_t){ VOL_SX - 2, (int16_t)k, 4, (int16_t)(VOL_SB - k) }, C(UI_ACC));
 	if (vol_marks) {
-		mv_mask(s, VOL_SX - 7, k - 7, vol_marks, &(mv_rect_t){ 0, 48, 14, 14 }, UI_WHITE);
-		mv_mask(s, VOL_SX - 7, k - 7, vol_marks, &(mv_rect_t){ 0, 62, 14, 14 }, UI_KNOB_LINE);
+		mv_mask(s, VOL_SX - 7, k - 7, vol_marks, &(mv_rect_t){ 0, 48, 14, 14 }, C(UI_WHITE));
+		mv_mask(s, VOL_SX - 7, k - 7, vol_marks, &(mv_rect_t){ 0, 62, 14, 14 }, C(UI_KNOB_LINE));
 	}
 	int32_t cy0 = VOL_H - 34;               /* «Без звука» */
 	if (vcfg.mute) {
-		mv_fill(s, &(mv_rect_t){ 10, (int16_t)cy0, 16, 16 }, UI_ACC);
-		if (vol_marks) mv_mask(s, 10, cy0, vol_marks, &(mv_rect_t){ 0, 32, 16, 16 }, UI_WHITE);
+		mv_fill(s, &(mv_rect_t){ 10, (int16_t)cy0, 16, 16 }, C(UI_ACC));
+		if (vol_marks) mv_mask(s, 10, cy0, vol_marks, &(mv_rect_t){ 0, 32, 16, 16 }, C(UI_WHITE));
 	} else {
-		mv_fill(s, &(mv_rect_t){ 10, (int16_t)cy0, 16, 16 }, UI_FIELD);
-		mv_frame(s, &(mv_rect_t){ 10, (int16_t)cy0, 16, 16 }, UI_LINE);
+		mv_fill(s, &(mv_rect_t){ 10, (int16_t)cy0, 16, 16 }, C(UI_FIELD));
+		mv_frame(s, &(mv_rect_t){ 10, (int16_t)cy0, 16, 16 }, C(UI_LINE));
 	}
-	if (f_r13) mv_text(s, f_r13, 34, cy0 + 13, T(41, "Mute"), -1, MENU_TEXT);
+	if (f_r13) mv_text(s, f_r13, 34, cy0 + 13, T(41, "Mute"), -1, C(MENU_TEXT));
 }
 static void vol_commit(void)            /* the settings written (sound.cfg) */
 {
@@ -3100,12 +3138,12 @@ static void tip_check(void)
 	if (x < 0) x = 0;
 	mv_surface_t *s = mv_surface_new((uint32_t)w, 20, MV_FMT_RGB565, 0);
 	if (!s) return;
-	mv_fill(s, 0, MENU_TIP);
-	mv_fill(s, &(mv_rect_t){ 1, 0, (int16_t)(w - 2), 1 }, MENU_LINE);
-	mv_fill(s, &(mv_rect_t){ 1, 19, (int16_t)(w - 2), 1 }, MENU_LINE);
-	mv_fill(s, &(mv_rect_t){ 0, 1, 1, 18 }, MENU_LINE);
-	mv_fill(s, &(mv_rect_t){ (int16_t)(w - 1), 1, 1, 18 }, MENU_LINE);
-	mv_text(s, f_r12, 6, 14, name, -1, MENU_TIP_TEXT);
+	mv_fill(s, 0, C(MENU_TIP));
+	mv_fill(s, &(mv_rect_t){ 1, 0, (int16_t)(w - 2), 1 }, C(MENU_LINE));
+	mv_fill(s, &(mv_rect_t){ 1, 19, (int16_t)(w - 2), 1 }, C(MENU_LINE));
+	mv_fill(s, &(mv_rect_t){ 0, 1, 1, 18 }, C(MENU_LINE));
+	mv_fill(s, &(mv_rect_t){ (int16_t)(w - 1), 1, 1, 18 }, C(MENU_LINE));
+	mv_text(s, f_r12, 6, 14, name, -1, C(MENU_TIP_TEXT));
 	layer0_off();
 	msurf = s; mshadow = 0; tip_on = 1;
 	mx = x; my = DOCK_SIDE ? c - 10 : dock_y0 - 26; mw = w; mh = 20;
@@ -3277,31 +3315,31 @@ static void sw_draw(void)
 	int32_t w = SW_CELL * m + 20 + 2 * pad, h = more ? 124 : 110;
 	mv_surface_t *s = mv_surface_new((uint32_t)w, (uint32_t)h, MV_FMT_RGB565, 0);
 	if (!s) return;
-	mv_fill(s, 0, DESK_SW_BG);
-	mv_fill(s, &(mv_rect_t){ 1, 0, (int16_t)(w - 2), 1 }, DESK_SW_LINE);
-	mv_fill(s, &(mv_rect_t){ 1, (int16_t)(h - 1), (int16_t)(w - 2), 1 }, DESK_SW_LINE);
-	mv_fill(s, &(mv_rect_t){ 0, 1, 1, (int16_t)(h - 2) }, DESK_SW_LINE);
-	mv_fill(s, &(mv_rect_t){ (int16_t)(w - 1), 1, 1, (int16_t)(h - 2) }, DESK_SW_LINE);
+	mv_fill(s, 0, C(DESK_SW_BG));
+	mv_fill(s, &(mv_rect_t){ 1, 0, (int16_t)(w - 2), 1 }, C(DESK_SW_LINE));
+	mv_fill(s, &(mv_rect_t){ 1, (int16_t)(h - 1), (int16_t)(w - 2), 1 }, C(DESK_SW_LINE));
+	mv_fill(s, &(mv_rect_t){ 0, 1, 1, (int16_t)(h - 2) }, C(DESK_SW_LINE));
+	mv_fill(s, &(mv_rect_t){ (int16_t)(w - 1), 1, 1, (int16_t)(h - 2) }, C(DESK_SW_LINE));
 	for (int k = 0; k < m; k++) {           /* a cell 100 wide: the icon and the name in its middle */
 		int32_t x = 10 + pad + k * SW_CELL;
 		int on = first + k == sw_sel;
-		if (on) mv_fill(s, &(mv_rect_t){ (int16_t)(x + 4), 8, SW_CELL - 8, 94 }, DESK_SW_SEL);
+		if (on) mv_fill(s, &(mv_rect_t){ (int16_t)(x + 4), 8, SW_CELL - 8, 94 }, C(DESK_SW_SEL));
 		mv_surface_t *ic = app_icon(sw_proc[first + k]);
 		if (ic) mv_blend(s, x + (SW_CELL - 48) / 2, 16, ic, &(mv_rect_t){ 0, 0, 48, 48 });
 		else if (icon48) mv_blend(s, x + (SW_CELL - DESK_WIN48_N) / 2, 16, icon48, 0);
 		mv_font_t *f = on ? tfont : f_r13;
-		if (f) sw_label(s, f, x + SW_CELL / 2, sw_name[first + k], on ? DESK_SW_TEXT : DESK_SW_DIM);
+		if (f) sw_label(s, f, x + SW_CELL / 2, sw_name[first + k], on ? C(DESK_SW_TEXT) : C(DESK_SW_DIM));
 	}
 	if (more) {
 		for (int side = 0; side < 2; side++) {   /* light: more that way; the sign of the rest: dim */
 			int lit = side ? first + m < sw_n : first > 0;
 			int32_t cx = side ? w - 14 : 14;
 			for (int j = 0; j < 6; j++)
-				mv_fill(s, &(mv_rect_t){ (int16_t)(side ? cx + 3 - j : cx - 3 + j), (int16_t)(55 - j), 1, (int16_t)(2 * j + 1) }, lit ? DESK_SW_TEXT : DESK_SW_OFF);
+				mv_fill(s, &(mv_rect_t){ (int16_t)(side ? cx + 3 - j : cx - 3 + j), (int16_t)(55 - j), 1, (int16_t)(2 * j + 1) }, lit ? C(DESK_SW_TEXT) : C(DESK_SW_OFF));
 		}
 		char c[32];
 		int2_text(c, sizeof c, T(30, "%d of %d"), sw_sel + 1, sw_n);
-		if (f_r12) mv_text(s, f_r12, w - 10 - mv_text_width(f_r12, c, -1), h - 8, c, -1, DESK_SW_DIM);
+		if (f_r12) mv_text(s, f_r12, w - 10 - mv_text_width(f_r12, c, -1), h - 8, c, -1, C(DESK_SW_DIM));
 	}
 	layer0_off();
 	msurf = s; mshadow = 1;
@@ -4232,6 +4270,11 @@ mv_err_t mv_app_name(const char *name)
 	if (name && strlen(name) > 255) return MV_EINVAL;
 	struct wm_req r = { .p = name };
 	return call(&r, WM_APP_NAME);
+}
+/* О27: ui's: the look for the calling program: bit 0 dark, bit 1 small; 0 for one that never called mv_look */
+uint32_t __mv_wm_look(void)
+{
+	return K_PUB->tasks[K_PUB->cur->process & 0xFF].flags & K_TF_LOOK ? look.dark | look.small << 1 : 0;
 }
 mv_err_t mv_look(struct mv_look *l)     /* О27: no request: the server's words, read whole under forbid */
 {

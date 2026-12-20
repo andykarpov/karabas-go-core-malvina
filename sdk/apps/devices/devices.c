@@ -18,6 +18,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "snd.h"
 #include "locale.h"
 #include "l10n.h"
@@ -30,18 +31,18 @@ static mv_catalog_t *l10n_cat;
 #define TOP 46                          /* the pages under the tabs; own drawing in their coordinates */
 #define LINE_H 24                       /* the status line */
 #define PH (CH - TOP - LINE_H)
-#define C_PAGE 0xFFF7F7F7u
-#define C_WHITE 0xFFFFFFFFu
-#define C_TXT 0xFF1E2228u
-#define C_DIM 0xFF646A74u
-#define C_LINE 0xFF969EAAu
-#define C_SEP 0xFFD6DAE0u
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
+#define C_WHITE TH(0xFFFFFFFFu, TD_FIELD)
+#define C_TXT TH(0xFF1E2228u, TD_TXT)
+#define C_DIM TH(0xFF646A74u, TD_DIM)
+#define C_LINE TH(0xFF969EAAu, TD_LINE)
+#define C_SEP TH(0xFFD6DAE0u, TD_SEP)
 #define C_ACC 0xFF384E88u
 #define C_ACC_D 0xFF24385Cu
-#define C_KEY 0xFFDEE2E8u
-#define C_PAD 0xFFF4F5F8u
-#define C_HELD 0xFFAAC4ECu
-#define C_GREEN 0xFF288C46u
+#define C_KEY TH(0xFFDEE2E8u, 0xFF323E54u)
+#define C_PAD TH(0xFFF4F5F8u, 0xFF1C2536u)
+#define C_HELD TH(0xFFAAC4ECu, 0xFF5474AAu)
+#define C_GREEN TH(0xFF288C46u, 0xFF6CC88Au)
 #define C_BOARD 0xFF1E2126u
 
 enum { P_PADS, P_MIDI, P_MTX, P_USB, NPAGES };
@@ -117,7 +118,7 @@ static void key(int32_t x, int32_t y, int32_t ww, int32_t h, const char *s, int 
 {
 	fill(x, y, ww, h, on ? C_ACC : C_KEY);
 	frame(x, y, ww, h, on ? C_ACC_D : C_LINE);
-	mv_text(ps, b12, x + (ww - mv_text_width(b12, s, -1)) / 2, y + h / 2 + 4, s, -1, on ? C_WHITE : C_DIM);
+	mv_text(ps, b12, x + (ww - mv_text_width(b12, s, -1)) / 2, y + h / 2 + 4, s, -1, on ? 0xFFFFFFFFu : C_DIM);
 }
 static void pad(int32_t x, int32_t y, int n)
 {
@@ -200,9 +201,9 @@ static void log_draw(struct log *g)
 	if (log_max(g)) {
 		int32_t x = LX + LW - 15, h = g->h - 2, th = h * g->rows / g->n;
 		if (th < 16) th = 16;
-		fill(x, g->y + 1, 14, h, 0xFFECEEF2u);
+		fill(x, g->y + 1, 14, h, TH(0xFFECEEF2u, TD_SIDE));
 		fill(x, g->y + 1, 1, h, C_SEP);
-		fill(x + 3, g->y + 1 + (h - th) * g->top / log_max(g), 9, th, 0xFFB4BCC8u);
+		fill(x + 3, g->y + 1 + (h - th) * g->top / log_max(g), 9, th, TH(0xFFB4BCC8u, TD_THUMB));
 	}
 	frame(LX, g->y, LW, g->h, C_LINE);
 	g->dirty = 0;
@@ -341,7 +342,7 @@ static void keys_draw(void)             /* C2 .. B5 */
 	for (int o = 0; o < 4; o++) {
 		char t[8];
 		for (int k = 0; k < 7; k++) {
-			fill(x + (7 * o + k) * 18, y, 18, 74, note_on[36 + 12 * o + WN[k]] ? C_HELD : C_WHITE);
+			fill(x + (7 * o + k) * 18, y, 18, 74, note_on[36 + 12 * o + WN[k]] ? 0xFFAAC4ECu : 0xFFFFFFFFu);
 			frame(x + (7 * o + k) * 18, y, 19, 74, C_LINE);
 		}
 		snprintf(t, sizeof t, "C%d", o + 2);
@@ -749,15 +750,20 @@ static void about(void)
 	if (au) mv_ui_free(au);
 	mv_win_close(d);
 }
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&r11, 0, 11, 0);
+	th_font(&r12, 0, 12, 0);
+	th_font(&r13, 0, 13, 0);
+	th_font(&b12, 0, 12, MV_FONT_BOLD);
+	th_font(&b13, 0, 13, MV_FONT_BOLD);
+}
 int main(void)
 {
 	l10n_cat = mv_cat_open("devices");      /* named as its file (mvx2_local_name: the top bar, the menus) */
 	mv_hw_info(&hw);
-	r11 = mv_font_open(0, 11, 0);
-	r12 = mv_font_open(0, 12, 0);
-	r13 = mv_font_open(0, 13, 0);
-	b12 = mv_font_open(0, 12, MV_FONT_BOLD);
-	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
+	th_take();
+	fonts();
 	struct mv_win_new n = { sizeof n, T(0, "Device check"), MV_WIN_CENTER, MV_WIN_CENTER, CW, CH, MV_WIN_DECOR, MV_FMT_RGB565, 255, 0, 0 };
 	if (!(ps = mv_surface_new(CW, PH, MV_FMT_RGB565, 0)) || !(w = mv_win_open(&n)) || !(u = mv_ui_new(w))) return 1;
 	led_dots();
@@ -768,6 +774,7 @@ int main(void)
 	struct mv_ui_act a = { .size = sizeof a };
 	while (!quit) {
 		int got = mv_event(&e, due()) == 1;
+		if (th_new()) { fonts(); mv_ui_draw(u); draw_page(); status(1); }
 		tick(0);
 		if (got && e.win == w) {
 			if (e.type == MV_EV_CLOSE) { quit = 1; break; }

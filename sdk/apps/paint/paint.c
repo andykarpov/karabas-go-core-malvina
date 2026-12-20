@@ -16,6 +16,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "locale.h"
 #include "l10n.h"
 #include "paintcore.h"
@@ -32,23 +33,23 @@ static mv_catalog_t *l10n_cat;
 #define SB 15                           /* a scroll bar */
 #define UNDO_MAX 20
 #define UNDO_BYTES (2u << 20)
-#define C_PAGE 0xFFF7F7F7u
-#define C_RULE 0xFFD6DAE0u
-#define C_GROUND 0xFFC4C8D0u
-#define C_SHADOW 0xFFA0A4ACu
-#define C_SEL 0xFFD6E2F4u
-#define C_ACC 0xFF3C5A8Cu
-#define C_ACC_L 0xFF5474AAu
-#define C_TXT 0xFF1E2228u
-#define C_DIM 0xFF646A74u
-#define C_INK 0xFF323842u
-#define C_SWF 0xFF969CA6u               /* a swatch's frame */
-#define C_SWF2 0xFF5A606Au
-#define C_WHITE 0xFFFFFFFFu
-#define C_TRACK 0xFFECEEF2u
-#define C_TRACK_L 0xFFD2D6DCu
-#define C_THUMB 0xFFB0B8C4u
-#define C_LINE 0xFF969EAAu
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
+#define C_RULE TH(0xFFD6DAE0u, TD_SEP)
+#define C_GROUND TH(0xFFC4C8D0u, 0xFF151C2Au)
+#define C_SHADOW TH(0xFFA0A4ACu, 0xFF0A0F18u)
+#define C_SEL TH(0xFFD6E2F4u, TD_SEL)
+#define C_ACC TH(0xFF3C5A8Cu, TD_ACC)
+#define C_ACC_L TH(0xFF5474AAu, 0xFF8CB0F0u)
+#define C_TXT TH(0xFF1E2228u, TD_TXT)
+#define C_DIM TH(0xFF646A74u, TD_DIM)
+#define C_INK TH(0xFF323842u, TD_TXT)
+#define C_SWF TH(0xFF969CA6u, TD_LINE)               /* a swatch's frame */
+#define C_SWF2 TH(0xFF5A606Au, TD_LINE)
+#define C_WHITE TH(0xFFFFFFFFu, TD_FIELD)
+#define C_TRACK TH(0xFFECEEF2u, TD_SIDE)
+#define C_TRACK_L TH(0xFFD2D6DCu, TD_SEP)
+#define C_THUMB TH(0xFFB0B8C4u, TD_THUMB)
+#define C_LINE TH(0xFF969EAAu, TD_LINE)
 
 enum { T_PENCIL, T_BRUSH, T_ERASER, T_FILL, T_LINE, T_RECT, T_ELLIPSE, T_PIPETTE, T_SPRAY, T_POLY };
 static const int32_t SIZES[4] = { 2, 4, 8, 14 }, THICK[3] = { 1, 3, 5 };
@@ -265,7 +266,7 @@ static void draw_palette(void)
 	frame(s, 22, y + 15, 22, 22, C_SWF2);
 	fill(s, 10, y + 6, 22, 22, pc_argb(fg));
 	frame(s, 10, y + 6, 22, 22, C_SWF2);
-	frame(s, 9, y + 5, 24, 24, C_WHITE);
+	frame(s, 9, y + 5, 24, 24, 0xFFFFFFFFu);
 	for (int k = 0; k < 28; k++) {
 		int32_t x = 62 + (k % 14) * 20, yy = y + 4 + (k / 14) * 19;
 		uint32_t c = 0xFF000000u | PAL[k];
@@ -1187,22 +1188,31 @@ static void bar_move(int32_t x, int32_t y)
 	}
 }
 
+static void tools_put(void)             /* the tools' pictures, by the theme */
+{
+	for (int k = 0; k < 10; k++) th_put(s_tools, k * 20, 0, TOOL_ICON + k * 400, 20);
+	for (int k = 0; k < 3; k++) th_put(s_opts, k * 20, 0, OPT_ICON + k * 400, 20);
+	for (int k = 0; k < 4; k++) th_put(s_sizes, k * 24, 0, SIZE_ICON + k * 576, 24);
+}
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&r12, 0, 12, 0);
+	th_font(&f13, 0, 13, 0);
+	th_font(&b13, 0, 13, MV_FONT_BOLD);
+}
 int main(int argc, char **argv)
 {
 	l10n_cat = mv_cat_open("paint");        /* named as its file (mvx2_local_name: the top bar, the menus) */
 	cost_file = mv_getenv("PAINT_COST");
 	cfg_read();
-	r12 = mv_font_open(0, 12, 0);
-	f13 = mv_font_open(0, 13, 0);
-	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
+	th_take();
+	fonts();
 	s_tools = mv_surface_new(200, 20, MV_FMT_ARGB4444, MV_SURF_CLEAR);
 	s_opts = mv_surface_new(60, 20, MV_FMT_ARGB4444, MV_SURF_CLEAR);
 	s_sizes = mv_surface_new(96, 24, MV_FMT_ARGB4444, MV_SURF_CLEAR);
 	s_cur = mv_surface_new(32, 32, MV_FMT_ARGB4444, MV_SURF_CLEAR);
 	if (!s_tools || !s_opts || !s_sizes) return 1;
-	for (int k = 0; k < 10; k++) mv_put(s_tools, k * 20, 0, TOOL_ICON + k * 400, 20, 20, 40, MV_FMT_ARGB4444);
-	for (int k = 0; k < 3; k++) mv_put(s_opts, k * 20, 0, OPT_ICON + k * 400, 20, 20, 40, MV_FMT_ARGB4444);
-	for (int k = 0; k < 4; k++) mv_put(s_sizes, k * 24, 0, SIZE_ICON + k * 576, 24, 24, 48, MV_FMT_ARGB4444);
+	tools_put();
 	if (canvas_set(640, 400, 0xFFFF, 0)) return 1;
 	menu_set();
 	struct mv_win_new n = { sizeof n, T(0, "Paint"), MV_WIN_CENTER, MV_WIN_CENTER, cfg_w, cfg_h, MV_WIN_DECOR | MV_WIN_RESIZE,
@@ -1221,6 +1231,7 @@ int main(int argc, char **argv)
 		uint32_t t = mv_ui_timeout(du);
 		if (drag == D_SPRAY && t > 30000) t = 30000;
 		int got = mv_event(&e, t) == 1;
+		if (th_new()) { fonts(); tools_put(); draw_all(); }
 		if (!got) {
 			if (drag == D_SPRAY) spray();
 			if (mv_ui_event(du, 0, &a) == 1) dlg_act(&a);

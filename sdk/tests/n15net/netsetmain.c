@@ -169,7 +169,7 @@ int32_t k_init_task(void *arg)
 	quiet(2600);                            /* the page looks every 2 s */
 	shot("s7");
 	/* Н1.6 «Дата и время» — «Взять время» (sketch n16-time.png): the clock from the ESP8266's SNTP, local (zone 0) */
-	click(80, 16 + 24);                     /* the side list's 2nd row */
+	click(80, 16 + 48);                     /* the side list's 3rd row */
 	quiet(500);
 	shot("s8");
 	mv_clock_set(1000000000);               /* 2001: far off */

@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto apptemplatetest
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -94,6 +94,7 @@ check: all $(EMU)
 	@$(MAKE) -s apicheck
 	@$(MAKE) -s catcheck
 	@python3 tests/mutscan.py
+	@python3 tests/themescan.py --selftest && python3 tests/themescan.py
 	@MUTANTS=0 $(MAKE) -s -j$(CHECK_J) -O check-tests
 	@if pkg-config --exists sdl2; then $(ROOT)/src/emu/wintest.sh; else echo "wintest: no SDL2, skipped"; fi
 # each test through tests/skiprun.py (skipped when its inputs did not change since its last green run; CHECK_FORCE=1
@@ -420,7 +421,7 @@ $(KB)/wm.h: os/lib/wm.def os/lib/wm.lock tools/mklib.py   # published О6.5 (19 
 	@python3 tools/mklib.py $< $(KB) >/dev/null
 $(KB)/wm_table.o: $(KB)/wm.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/wm_table.S
-$(KB)/wm.o: os/wm/wm.c $(wildcard os/wm/*.h) os/ui/look.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h $(KB)/locale.h $(KB)/snd.h os/include/l10n.h
+$(KB)/wm.o: os/wm/wm.c $(wildcard os/wm/*.h) os/ui/look.h os/ui/dark.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h $(KB)/locale.h $(KB)/snd.h os/include/l10n.h os/include/theme.h
 	$(CC) $(KCFLAGS) -Ios/wm -c -o $@ $<
 # ui (О4.7, OS-API 51): a built-in library, run in the caller's process (os/ui; look.h from docs/sketches/o4_ui.py --c)
 $(KB)/ui.h: os/lib/ui.def os/lib/ui.lock tools/mklib.py   # published О6.5
@@ -428,7 +429,7 @@ $(KB)/ui.h: os/lib/ui.def os/lib/ui.lock tools/mklib.py   # published О6.5
 	@python3 tools/mklib.py $< $(KB) >/dev/null
 $(KB)/ui_table.o: $(KB)/ui.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/ui_table.S
-$(KB)/ui.o: os/ui/ui.c os/ui/look.h apps/files/ficons.h os/include/l10n.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/dos.h $(KB)/locale.h
+$(KB)/ui.o: os/ui/ui.c os/ui/look.h os/ui/dark.h apps/files/ficons.h os/include/l10n.h os/include/theme.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/dos.h $(KB)/locale.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
 # locale (О5.7, OS-API 59; published О6.5: os/lib/locale.lock): every slot has its function (10, 11: MV_ENOSYS)
 $(KB)/locale.h: os/lib/locale.def os/lib/locale.lock tools/mklib.py
@@ -963,7 +964,7 @@ CMDTREE := cp mv rm ls find du
 CMDMVX := $(addprefix $(O5C)/,$(addsuffix .mvx,$(CMDS)))
 O5MS := tests/o5term
 TERMAPP := apps/term
-$(O5M)/term.mvx: $(TERMAPP)/term.c $(TERMAPP)/icon.png $(TERMAPP)/vt.c $(TERMAPP)/vt.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/exec.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O5M)/term.mvx: $(TERMAPP)/term.c $(TERMAPP)/icon.png $(TERMAPP)/vt.c $(TERMAPP)/vt.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/exec.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O5M)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(TERMAPP) -c -o $(O5M)/term.o $(TERMAPP)/term.c
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(TERMAPP) -c -o $(O5M)/vt.o $(TERMAPP)/vt.c
@@ -1101,7 +1102,7 @@ O10S := tests/o10basic
 BASAPP := apps/basic
 BASOBJ := $(addprefix $(O10)/,lex.o tr.o rt.o repl.o sys_mv.o main.o luabreak.o basui.o)
 MVSCRIPT_H := os/script/mvscript.h os/script/msb.h os/script/lmv.h os/script/lmv_int.h os/script/msb_mv.h os/script/mmod.h
-$(O10)/%.o: $(BASAPP)/%.c $(BASAPP)/basic.h $(MVSCRIPT_H) $(KB)/lua/luaconf.h $(KB)/dos.h $(KB)/exec.h $(KB)/locale.h os/include/l10n.h
+$(O10)/%.o: $(BASAPP)/%.c $(BASAPP)/basic.h $(MVSCRIPT_H) $(KB)/lua/luaconf.h $(KB)/dos.h $(KB)/exec.h $(KB)/locale.h os/include/l10n.h os/include/theme.h
 	@mkdir -p $(O10)
 	$(CC) $(OSCFLAGS) -Wno-sign-compare -Ios/include -I$(KB) -I$(KB)/lua -I$(BASAPP) -Ios/lua -Ios/script -c -o $@ $<
 $(O10)/sys_mv.o: os/lua/luabreak.h
@@ -1239,7 +1240,7 @@ o11lang:
 $(O5C)/cmd.o $(O5C)/tree.o: $(O5C)/%.o: $(CMDAPP)/%.c $(CMDAPP)/cmd.h $(CMDAPP)/tree.h $(KB)/dos.h $(KB)/exec.h
 	@mkdir -p $(O5C)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(CMDAPP) -c -o $@ $<
-$(CMDMVX): $(O5C)/%.mvx: $(CMDAPP)/%.c $(O5C)/cmd.o $(O5C)/tree.o $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld $(KB)/locale.h os/include/l10n.h $(KB)/net.h $(N1T)/tab/tls.imp
+$(CMDMVX): $(O5C)/%.mvx: $(CMDAPP)/%.c $(O5C)/cmd.o $(O5C)/tree.o $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld $(KB)/locale.h os/include/l10n.h os/include/theme.h $(KB)/net.h $(N1T)/tab/tls.imp
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(N1T)/tab -I$(CMDAPP) -c -o $(O5C)/$*.o $<
 	$(O2LD) -o $(O5C)/$*.elf $(OP)/crt0.o $(O5C)/$*.o $(O5C)/cmd.o $(if $(filter $*,$(CMDTREE)),$(O5C)/tree.o) $(OPIMP) $(if $(filter $*,$(CMDLOC)),$(KB)/locale_imports.ld) \
 		$(if $(filter $*,$(CMDNET)),$(KB)/net_imports.ld) $(if $(filter $*,$(CMDTLS)),$(N1T)/tab/tls_imports.ld)
@@ -1250,7 +1251,7 @@ $(CMDMVX): $(O5C)/%.mvx: $(CMDAPP)/%.c $(O5C)/cmd.o $(O5C)/tree.o $(OP)/crt0.o $
 MCODEAPP := apps/mcode
 O18 := $(ROOT)/build/o18mcode
 MCODESRC := $(MCODEAPP)/code.c $(MCODEAPP)/mtext.c $(MCODEAPP)/net.c $(MCODEAPP)/local.c $(MCODEAPP)/llm.c apps/sh/edit.c $(CMDAPP)/cmd.c   # О18.2: net.c (karabas.uk); О19: local.c + llm.c (its own model)
-$(O18)/code.mvx: $(MCODESRC) $(MCODEAPP)/mcode.h $(MCODEAPP)/llm.h apps/sh/edit.h $(CMDAPP)/cmd.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O18)/code.mvx: $(MCODESRC) $(MCODEAPP)/mcode.h $(MCODEAPP)/llm.h apps/sh/edit.h $(CMDAPP)/cmd.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O18)/obj
 	for f in $(MCODESRC); do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MCODEAPP) -iquote apps/sh -iquote $(CMDAPP) -c -o $(O18)/obj/$$(basename $$f .c).o $$f || exit 1; done
 	$(O2LD) -o $(O18)/code.elf $(OP)/crt0.o $(addprefix $(O18)/obj/,$(notdir $(MCODESRC:.c=.o))) $(OPIMP) $(KB)/locale_imports.ld $(KB)/net_imports.ld
@@ -1508,7 +1509,7 @@ importcheck: $(OP)/lt.mvx $(OP)/ltv.mvx tests/o2/importcheck.sh
 .PHONY: o2proc
 # О6.1: /disk/System/Apps.mvx, "Все программы…" (apps/apps; mvx2_info linked in)
 APPSAPP := apps/apps
-$(O4)/apps.mvx: $(APPSAPP)/apps.c $(APPSAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h os/wm/desk.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/locale.h os/include/l10n.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/apps.mvx: $(APPSAPP)/apps.c $(APPSAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h os/wm/desk.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/locale.h os/include/l10n.h os/include/theme.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O4)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/apps.o $<
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/apps_info.o os/exec/mvx2info.c
@@ -1519,7 +1520,7 @@ FILESAPP := apps/files
 # О9.2: shared by Files and Malvina Commander
 COMMONAPP := apps/common
 FILESSRC := $(FILESAPP)/files.c $(FILESAPP)/icons.c $(COMMONAPP)/ops.c $(COMMONAPP)/copy.c $(COMMONAPP)/opens.c
-$(O4)/files.mvx: $(FILESSRC) $(FILESAPP)/icons.h $(COMMONAPP)/icon32.h os/exec/mvx2info.c os/include/os/mvx2info.h $(FILESAPP)/files.h $(COMMONAPP)/fileops.h $(FILESAPP)/ficons.h $(FILESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/locale.h os/include/l10n.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/files.mvx: $(FILESSRC) $(FILESAPP)/icons.h $(COMMONAPP)/icon32.h os/exec/mvx2info.c os/include/os/mvx2info.h $(FILESAPP)/files.h $(COMMONAPP)/fileops.h $(FILESAPP)/ficons.h $(FILESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/locale.h os/include/l10n.h os/include/theme.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O4)/files
 	for f in $(FILESSRC); do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(FILESAPP) -iquote $(COMMONAPP) -c -o $(O4)/files/$$(basename $$f .c).o $$f || exit 1; done
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/files/mvx2info.o os/exec/mvx2info.c
@@ -1527,7 +1528,7 @@ $(O4)/files.mvx: $(FILESSRC) $(FILESAPP)/icons.h $(COMMONAPP)/icon32.h os/exec/m
 	python3 tools/mkmvx2.py $(O4)/files.elf $@ --name Files --gui --icon $(FILESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 # О6.3 Settings.mvx: «Настройки» (apps/settings; sicons.h, icon.png: docs/sketches/o6_settings_pages.py --icons, committed)
 SETAPP := apps/settings
-$(O4)/settings.mvx: $(SETAPP)/settings.c $(SETAPP)/sicons.h $(SETAPP)/nicons.h $(SETAPP)/aicon.h os/wm/autostart.h $(KB)/net.h $(SETAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/settings.mvx: $(SETAPP)/settings.c $(SETAPP)/sicons.h $(SETAPP)/nicons.h $(SETAPP)/aicon.h $(SETAPP)/vicon.h os/wm/autostart.h $(KB)/net.h $(SETAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O4)/settings
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SETAPP) -iquote os/wm -c -o $(O4)/settings/settings.o $(SETAPP)/settings.c
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/settings/mvx2info.o os/exec/mvx2info.c
@@ -1539,7 +1540,7 @@ CALCAPP := apps/calc
 CALC_SRC ?= $(CALCAPP)/calc.c
 CALCCORE_SRC ?= $(CALCAPP)/calccore.c
 CALC_OUT ?= $(O4)/calc
-$(O4)/calc.mvx: $(CALCAPP)/calc.c $(CALCAPP)/calccore.c $(CALCAPP)/calccore.h $(CALCAPP)/cicon.h $(CALCAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/calc.mvx: $(CALCAPP)/calc.c $(CALCAPP)/calccore.c $(CALCAPP)/calccore.h $(CALCAPP)/cicon.h $(CALCAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s calc-mut CALC_SRC=$(CALCAPP)/calc.c CALCCORE_SRC=$(CALCAPP)/calccore.c CALC_OUT=$(O4)/calc
 calc-mut:
 	@mkdir -p $(CALC_OUT).d
@@ -1555,7 +1556,7 @@ CLOCKAPP := apps/clock
 CLOCK_SRC ?= $(CLOCKAPP)/clock.c
 CLOCKCORE_SRC ?= $(CLOCKAPP)/clockcore.c
 CLOCK_OUT ?= $(O4)/clock
-$(O4)/clock.mvx: $(CLOCKAPP)/clock.c $(CLOCKAPP)/clockcore.c $(CLOCKAPP)/clockcore.h $(CLOCKAPP)/clockart.h $(CLOCKAPP)/clocksin.h $(CLOCKAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/clock.mvx: $(CLOCKAPP)/clock.c $(CLOCKAPP)/clockcore.c $(CLOCKAPP)/clockcore.h $(CLOCKAPP)/clockart.h $(CLOCKAPP)/clocksin.h $(CLOCKAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s clock-mut CLOCK_SRC=$(CLOCKAPP)/clock.c CLOCKCORE_SRC=$(CLOCKAPP)/clockcore.c CLOCK_OUT=$(O4)/clock
 clock-mut:
 	@mkdir -p $(CLOCK_OUT).d
@@ -1572,7 +1573,7 @@ PAINTAPP := apps/paint
 PAINT_SRC ?= $(PAINTAPP)/paint.c
 PAINTCORE_SRC ?= $(PAINTAPP)/paintcore.c
 PAINT_OUT ?= $(O4)/paint
-$(O4)/paint.mvx: $(PAINTAPP)/paint.c $(PAINTAPP)/paintcore.c $(PAINTAPP)/paintcore.h $(PAINTAPP)/paintart.h $(PAINTAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/paint.mvx: $(PAINTAPP)/paint.c $(PAINTAPP)/paintcore.c $(PAINTAPP)/paintcore.h $(PAINTAPP)/paintart.h $(PAINTAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s paint-mut PAINT_SRC=$(PAINTAPP)/paint.c PAINTCORE_SRC=$(PAINTAPP)/paintcore.c PAINT_OUT=$(O4)/paint
 paint-mut:
 	@mkdir -p $(PAINT_OUT).d
@@ -1587,7 +1588,7 @@ IRCAPP := apps/irc
 IRC_SRC ?= $(IRCAPP)/irc.c
 IRCCORE_SRC ?= $(IRCAPP)/irccore.c
 IRC_OUT ?= $(O4)/irc
-$(O4)/irc.mvx: $(IRCAPP)/irc.c $(IRCAPP)/irccore.c $(IRCAPP)/irccore.h $(IRCAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h $(N1T)/tab/tls.imp os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/irc.mvx: $(IRCAPP)/irc.c $(IRCAPP)/irccore.c $(IRCAPP)/irccore.h $(IRCAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h $(N1T)/tab/tls.imp os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s irc-mut IRC_SRC=$(IRCAPP)/irc.c IRCCORE_SRC=$(IRCAPP)/irccore.c IRC_OUT=$(O4)/irc
 irc-mut:
 	@mkdir -p $(IRC_OUT).d
@@ -1605,7 +1606,7 @@ MONAPP := apps/monitor
 MON_SRC ?= $(MONAPP)/monitor.c
 MONCORE_SRC ?= $(MONAPP)/moncore.c
 MON_OUT ?= $(O4)/monitor
-$(O4)/monitor.mvx: $(MONAPP)/monitor.c $(MONAPP)/moncore.c $(MONAPP)/moncore.h $(MONAPP)/monart.h $(MONAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/monitor.mvx: $(MONAPP)/monitor.c $(MONAPP)/moncore.c $(MONAPP)/moncore.h $(MONAPP)/monart.h $(MONAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s monitor-mut MON_SRC=$(MONAPP)/monitor.c MONCORE_SRC=$(MONAPP)/moncore.c MON_OUT=$(O4)/monitor
 monitor-mut:
 	@mkdir -p $(MON_OUT).d
@@ -1621,7 +1622,7 @@ monitor-mut:
 DEVAPP := apps/devices
 DEV_SRC ?= $(DEVAPP)/devices.c
 DEV_OUT ?= $(O4)/devices
-$(O4)/devices.mvx: $(DEVAPP)/devices.c $(DEVAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/devices.mvx: $(DEVAPP)/devices.c $(DEVAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s devices-mut DEV_SRC=$(DEVAPP)/devices.c DEV_OUT=$(O4)/devices
 devices-mut:
 	@mkdir -p $(DEV_OUT).d
@@ -1645,7 +1646,7 @@ $(O24)/key.h: tools/mkcatalog.py
 	@mkdir -p $(O24)
 	@[ -s $(O24)/key.pem ] || openssl genrsa -3 -out $(O24)/key.pem 2048 2>/dev/null
 	@python3 tools/mkcatalog.py --pub $(O24)/key.pem > $@
-CTDEP := $(CTAPP)/ccore.c $(CTAPP)/ccore.h $(CTAPP)/cstore.h $(CTAPP)/icon.png os/dos/pkg.c os/dos/pkg.h $(BSSLB)/libbearssl.a $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+CTDEP := $(CTAPP)/ccore.c $(CTAPP)/ccore.h $(CTAPP)/cstore.h $(CTAPP)/icon.png os/dos/pkg.c os/dos/pkg.h $(BSSLB)/libbearssl.a $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 $(O4)/catalog.mvx: $(CTAPP)/catalog.c $(CTAPP)/cstore.c $(CTDEP) $(CAT_KEY_H)
 	@$(MAKE) -s catalog-mut CT_SRC=$(CTAPP)/catalog.c CTS_SRC=$(CTAPP)/cstore.c CT_OUT=$(O4)/catalog
 catalog-mut:
@@ -1684,7 +1685,7 @@ CMAPP := apps/charmap
 CM_SRC ?= $(CMAPP)/charmap.c
 CMCORE_SRC ?= $(CMAPP)/charcore.c
 CM_OUT ?= $(O4)/charmap
-$(O4)/charmap.mvx: $(CMAPP)/charmap.c $(CMAPP)/charcore.c $(CMAPP)/charcore.h $(CMAPP)/cnames.h $(CMAPP)/cicon.h $(CMAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/charmap.mvx: $(CMAPP)/charmap.c $(CMAPP)/charcore.c $(CMAPP)/charcore.h $(CMAPP)/cnames.h $(CMAPP)/cicon.h $(CMAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s charmap-mut CM_SRC=$(CMAPP)/charmap.c CMCORE_SRC=$(CMAPP)/charcore.c CM_OUT=$(O4)/charmap
 charmap-mut:
 	@mkdir -p $(CM_OUT).d
@@ -1701,7 +1702,7 @@ SSAPP := apps/screenshot
 SS_SRC ?= $(SSAPP)/shot.c
 SSCORE_SRC ?= $(SSAPP)/shotcore.c
 SS_OUT ?= $(O4)/screenshot
-$(O4)/screenshot.mvx: $(SSAPP)/shot.c $(SSAPP)/shotcore.c $(SSAPP)/shotcore.h $(SSAPP)/sicon.h $(SSAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/screenshot.mvx: $(SSAPP)/shot.c $(SSAPP)/shotcore.c $(SSAPP)/shotcore.h $(SSAPP)/sicon.h $(SSAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s screenshot-mut SS_SRC=$(SSAPP)/shot.c SSCORE_SRC=$(SSAPP)/shotcore.c SS_OUT=$(O4)/screenshot
 screenshot-mut:
 	@mkdir -p $(SS_OUT).d
@@ -1717,7 +1718,7 @@ MINES_SRC ?= $(MINESAPP)/mines.c
 MINESCORE_SRC ?= $(MINESAPP)/minecore.c
 MINES_OUT ?= $(O4)/mines
 GAMESD := apps/games
-$(O4)/mines.mvx: $(MINESAPP)/mines.c $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(MINESAPP)/minecore.c $(MINESAPP)/minecore.h $(MINESAPP)/minepics.h $(MINESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/mines.mvx: $(MINESAPP)/mines.c $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(MINESAPP)/minecore.c $(MINESAPP)/minecore.h $(MINESAPP)/minepics.h $(MINESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s mines-mut MINES_SRC=$(MINESAPP)/mines.c MINESCORE_SRC=$(MINESAPP)/minecore.c MINES_OUT=$(O4)/mines
 mines-mut:
 	@mkdir -p $(MINES_OUT).d
@@ -1735,7 +1736,7 @@ SHIPS_SRC ?= $(SHIPSAPP)/ships.c
 GAMEUI_SRC ?= $(GAMESD)/gameui.c
 SHIPS_OUT ?= $(O4)/ships
 SHIPS_OBJ = ships shipcore gameui gamecfg mgnet mgsess mg1 mghttp
-$(O4)/ships.mvx: $(SHIPSAPP)/ships.c $(SHIPSAPP)/shipcore.c $(SHIPSAPP)/shipcore.h $(SHIPSAPP)/shippics.h $(SHIPSAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/ships.mvx: $(SHIPSAPP)/ships.c $(SHIPSAPP)/shipcore.c $(SHIPSAPP)/shipcore.h $(SHIPSAPP)/shippics.h $(SHIPSAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s ships-mut SHIPS_SRC=$(SHIPSAPP)/ships.c GAMEUI_SRC=$(GAMESD)/gameui.c SHIPS_OUT=$(O4)/ships
 ships-mut:
 	@mkdir -p $(SHIPS_OUT).d
@@ -1753,7 +1754,7 @@ DURAKAPP := apps/durak
 DURAK_SRC ?= $(DURAKAPP)/durak.c
 DURAK_OUT ?= $(O4)/durak
 DURAK_OBJ = durak durcore gameui gamecfg mgnet mgsess mg1 mghttp
-$(O4)/durak.mvx: $(DURAKAPP)/durak.c $(DURAKAPP)/durcore.c $(DURAKAPP)/durcore.h $(DURAKAPP)/durapics.h $(DURAKAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/durak.mvx: $(DURAKAPP)/durak.c $(DURAKAPP)/durcore.c $(DURAKAPP)/durcore.h $(DURAKAPP)/durapics.h $(DURAKAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s durak-mut DURAK_SRC=$(DURAKAPP)/durak.c DURAK_OUT=$(O4)/durak
 durak-mut:
 	@mkdir -p $(DURAK_OUT).d
@@ -1775,7 +1776,7 @@ CHESS_SETS = $(foreach s,merida mpchess papercut,$(CHESSAPP)/pieces/$(s).png)
 $(O4)/chess.set: tools/mkchessset.py $(CHESS_SETS)
 	@mkdir -p $(O4)
 	python3 tools/mkchessset.py $(CHESS_SETS) $@
-$(O4)/chess.mvx: $(foreach f,chess.c chesscore.c chessai.c chesscore.h chessint.h chespics.h icon.png,$(CHESSAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/chess.mvx: $(foreach f,chess.c chesscore.c chessai.c chesscore.h chessint.h chespics.h icon.png,$(CHESSAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s chess-mut CHESS_SRC=$(CHESSAPP)/chess.c CHESS_OUT=$(O4)/chess
 chess-mut:
 	@mkdir -p $(CHESS_OUT).d
@@ -1794,7 +1795,7 @@ CHECKERS_SETS = $(foreach s,fabirovsky flat wide_crown,$(CKAPP)/pieces/$(s).png)
 $(O4)/checkers.set: tools/mkckset.py $(CHECKERS_SETS)
 	@mkdir -p $(O4)
 	python3 tools/mkckset.py $(CHECKERS_SETS) $@
-$(O4)/checkers.mvx: $(foreach f,checkers.c ckcore.c ckai.c ckcore.h ckpics.h icon.png,$(CKAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/checkers.mvx: $(foreach f,checkers.c ckcore.c ckai.c ckcore.h ckpics.h icon.png,$(CKAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s checkers-mut CHECKERS_SRC=$(CKAPP)/checkers.c CHECKERS_OUT=$(O4)/checkers
 checkers-mut:
 	@mkdir -p $(CHECKERS_OUT).d
@@ -1809,7 +1810,7 @@ CNAPP := apps/corners
 CORNERS_SRC ?= $(CNAPP)/corners.c
 CORNERS_OUT ?= $(O4)/corners
 CORNERS_OBJ = corners cncore cnai gameui gamecfg mgnet mgsess mg1 mghttp
-$(O4)/corners.mvx: $(foreach f,corners.c cncore.c cnai.c cncore.h cnpics.h icon.png,$(CNAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/corners.mvx: $(foreach f,corners.c cncore.c cnai.c cncore.h cnpics.h icon.png,$(CNAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s corners-mut CORNERS_SRC=$(CNAPP)/corners.c CORNERS_OUT=$(O4)/corners
 corners-mut:
 	@mkdir -p $(CORNERS_OUT).d
@@ -1828,7 +1829,7 @@ GOMOKU_SETS = $(foreach s,kigo shudan scribble,$(GMAPP)/pieces/$(s).png)
 $(O4)/gomoku.set: tools/mkgmset.py $(GOMOKU_SETS)
 	@mkdir -p $(O4)
 	python3 tools/mkgmset.py $(GOMOKU_SETS) $@
-$(O4)/gomoku.mvx: $(foreach f,gomoku.c gmcore.c gmai.c gmcore.h gmpics.h icon.png,$(GMAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/gomoku.mvx: $(foreach f,gomoku.c gmcore.c gmai.c gmcore.h gmpics.h icon.png,$(GMAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s gomoku-mut GOMOKU_SRC=$(GMAPP)/gomoku.c GOMOKU_OUT=$(O4)/gomoku
 gomoku-mut:
 	@mkdir -p $(GOMOKU_OUT).d
@@ -1847,7 +1848,7 @@ NARDY_SETS = $(foreach s,classic contemporary wooden,$(NDAPP)/pieces/$(s).png)
 $(O4)/nardy.set: tools/mkndset.py $(NARDY_SETS)
 	@mkdir -p $(O4)
 	python3 tools/mkndset.py $(NARDY_SETS) $@
-$(O4)/nardy.mvx: $(foreach f,nardy.c ndcore.c ndai.c ndcore.h ndnet.h ndpics.h icon.png,$(NDAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/nardy.mvx: $(foreach f,nardy.c ndcore.c ndai.c ndcore.h ndnet.h ndpics.h icon.png,$(NDAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s nardy-mut NARDY_SRC=$(NDAPP)/nardy.c NARDY_OUT=$(O4)/nardy
 nardy-mut:
 	@mkdir -p $(NARDY_OUT).d
@@ -1865,7 +1866,7 @@ TICTAC_OBJ = tictac ttcore ttai gameui gamecfg mgnet mgsess mg1 mghttp
 $(O4)/tictac.set: tools/mkttset.py $(TTAPP)/marks.png
 	@mkdir -p $(O4)
 	python3 tools/mkttset.py $(TTAPP)/marks.png $@
-$(O4)/tictac.mvx: $(foreach f,tictac.c ttcore.c ttai.c ttcore.h ttpics.h icon.png,$(TTAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/tictac.mvx: $(foreach f,tictac.c ttcore.c ttai.c ttcore.h ttpics.h icon.png,$(TTAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s tictac-mut TICTAC_SRC=$(TTAPP)/tictac.c GAMEUI_SRC=$(GAMESD)/gameui.c TICTAC_OUT=$(O4)/tictac
 tictac-mut:
 	@mkdir -p $(TICTAC_OUT).d
@@ -1886,7 +1887,7 @@ CARDS_OUT ?= $(O4)/cards
 $(O4)/cards.deck: tools/mkdeck.py $(CARDSAPP)/deckart.png $(wildcard ../docs/sketches/b18_cards/*.png)
 	@mkdir -p $(O4)
 	python3 tools/mkdeck.py ../docs/sketches/b18_cards $(CARDSAPP)/deckart.png $@
-$(O4)/cards.mvx: $(CARDSAPP)/cards.c $(CARDSAPP)/cardcore.c $(CARDSAPP)/cardcore.h $(CARDSAPP)/cardpics.h $(CARDSAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/cards.mvx: $(CARDSAPP)/cards.c $(CARDSAPP)/cardcore.c $(CARDSAPP)/cardcore.h $(CARDSAPP)/cardpics.h $(CARDSAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s cards-mut CARDS_SRC=$(CARDSAPP)/cards.c CARDSCORE_SRC=$(CARDSAPP)/cardcore.c CARDS_OUT=$(O4)/cards
 cards-mut:
 	@mkdir -p $(CARDS_OUT).d
@@ -1902,7 +1903,7 @@ FIFAPP := apps/fifteen
 FIFTEEN_SRC ?= $(FIFAPP)/fifteen.c
 FIFCORE_SRC ?= $(FIFAPP)/fifcore.c
 FIFTEEN_OUT ?= $(O4)/fifteen
-$(O4)/fifteen.mvx: $(FIFAPP)/fifteen.c $(FIFAPP)/fifcore.c $(FIFAPP)/fifcore.h $(FIFAPP)/fifpics.h $(FIFAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/fifteen.mvx: $(FIFAPP)/fifteen.c $(FIFAPP)/fifcore.c $(FIFAPP)/fifcore.h $(FIFAPP)/fifpics.h $(FIFAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s fifteen-mut FIFTEEN_SRC=$(FIFAPP)/fifteen.c FIFCORE_SRC=$(FIFAPP)/fifcore.c FIFTEEN_OUT=$(O4)/fifteen
 fifteen-mut:
 	@mkdir -p $(FIFTEEN_OUT).d
@@ -1920,7 +1921,7 @@ NOTEAPP := apps/notepad
 NOTE_SRC ?= $(NOTEAPP)/note.c
 NOTECORE_SRC ?= $(NOTEAPP)/notecore.c
 NOTE_OUT ?= $(O4)/notepad
-$(O4)/notepad.mvx: $(NOTEAPP)/note.c $(NOTEAPP)/notecore.c $(NOTEAPP)/notecore.h $(COMMONAPP)/edcore.c $(COMMONAPP)/edcore.h apps/mc/keys.h $(NOTEAPP)/nicon.h $(NOTEAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/notepad.mvx: $(NOTEAPP)/note.c $(NOTEAPP)/notecore.c $(NOTEAPP)/notecore.h $(COMMONAPP)/edcore.c $(COMMONAPP)/edcore.h apps/mc/keys.h $(NOTEAPP)/nicon.h $(NOTEAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s note-mut NOTE_SRC=$(NOTEAPP)/note.c NOTECORE_SRC=$(NOTEAPP)/notecore.c NOTE_OUT=$(O4)/notepad
 note-mut:
 	@mkdir -p $(NOTE_OUT).d
@@ -1935,7 +1936,7 @@ note-mut:
 VIEWAPP := apps/view
 VIEW_SRC ?= $(VIEWAPP)/view.c
 VIEW_OUT ?= $(O4)/view
-$(O4)/view.mvx: $(VIEWAPP)/view.c $(VIEWAPP)/vicons.h $(VIEWAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/view.mvx: $(VIEWAPP)/view.c $(VIEWAPP)/vicons.h $(VIEWAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s view-mut VIEW_SRC=$(VIEWAPP)/view.c VIEW_OUT=$(O4)/view
 view-mut:
 	@mkdir -p $(VIEW_OUT).d
@@ -1950,7 +1951,7 @@ view-mut:
 AUAPP   := apps/audius
 AUDIUS_SRC ?= $(AUAPP)/audius.c
 AUDIUS_OUT ?= $(O4)/audius
-$(O4)/audius.mvx: $(AUAPP)/audius.c $(AUAPP)/aucore.c $(AUAPP)/aucore.h $(AUAPP)/aujson.c $(AUAPP)/aujson.h $(AUAPP)/aicons.h $(AUAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/audius.mvx: $(AUAPP)/audius.c $(AUAPP)/aucore.c $(AUAPP)/aucore.h $(AUAPP)/aujson.c $(AUAPP)/aujson.h $(AUAPP)/aicons.h $(AUAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s audius-mut AUDIUS_SRC=$(AUAPP)/audius.c AUDIUS_OUT=$(O4)/audius
 audius-mut:
 	@mkdir -p $(AUDIUS_OUT).d
@@ -1968,7 +1969,7 @@ PLAYAPP := apps/play
 MMOD    := third_party/micromod-20260303
 PLAY_SRC ?= $(PLAYAPP)/play.c
 PLAY_OUT ?= $(O4)/play
-$(O4)/play.mvx: $(PLAYAPP)/play.c $(PLAYAPP)/plist.c $(PLAYAPP)/plist.h $(KB)/net.h $(PLAYAPP)/picons.h $(PLAYAPP)/icon.png $(MMOD)/micromod.c $(MMOD)/micromod.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/play.mvx: $(PLAYAPP)/play.c $(PLAYAPP)/plist.c $(PLAYAPP)/plist.h $(KB)/net.h $(PLAYAPP)/picons.h $(PLAYAPP)/icon.png $(MMOD)/micromod.c $(MMOD)/micromod.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s play-mut PLAY_SRC=$(PLAYAPP)/play.c PLAY_OUT=$(O4)/play
 play-mut:
 	@mkdir -p $(PLAY_OUT).d
@@ -2157,6 +2158,18 @@ o26auto: $(O4)/o26auto.mvx $(O4)/settings.mvx $(O4)/icon_paint.mvx $(O4)/icon_cl
 	@$(O26A)/run.sh $(O4) $(EMU) $(O4)/o26auto.mvx $(O4)/settings.mvx "$(MAKE) -s -C $(CURDIR) settings-mut" $(O3)/sd2a.img \
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/o26main.o $(O4)/o26blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o26auto
+# О27 o27look: the look of the system - the theme, the small font, the Dock (OS-API 95; wm, ui, Settings' page; tests/o27look)
+O27L    := tests/o27look
+$(O4)/o27look.mvx: $(O27L)/lookmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/o27main.o $(O27L)/lookmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/o27blobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o27look.elf $(KOBJ) $(O4)/o27main.o $(O4)/o27blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o27look.elf $@ --cross $(CROSS) >/dev/null
+o27look: $(O4)/o27look.mvx $(O4)/settings.mvx $(O4)/icon_paint.mvx $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O27L)/lookcheck.py $(O27L)/run.sh $(wildcard $(O27L)/ref/*)
+	@$(O27L)/run.sh $(O4) $(EMU) $(O4)/o27look.mvx $(O4)/settings.mvx "$(MAKE) -s -C $(CURDIR) settings-mut" \
+		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/o27main.o $(O4)/o27blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o27look
 
 # О25.4 o25app: «Проверка устройств» (tests/o25app)
 O25A    := tests/o25app
@@ -2633,7 +2646,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 	@$(O6SS)/run.sh $(O4) $(EMU) $(O4)/o6settings.mvx $(O4)/settings.mvx "$(MAKE) -s -C $(CURDIR) settings-mut" \
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
-# О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h): "<catalog>:<sources>" for each program, ru
+# О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h os/include/theme.h): "<catalog>:<sources>" for each program, ru
 CATS := apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
@@ -2760,7 +2773,7 @@ o8boot: $(O4)/o8boot.mvx $(O4)/font.img $(B)/loader.rom $(EMU) $(O8BT)/bootcheck
 MCAPP := apps/mc
 O9 := $(ROOT)/build/o9mc
 MCSRC := $(MCAPP)/mc.c $(MCAPP)/scr.c $(MCAPP)/keys.c $(MCAPP)/dlg.c $(MCAPP)/vw.c $(MCAPP)/menu.c $(COMMONAPP)/ops.c $(COMMONAPP)/copy.c $(COMMONAPP)/opens.c
-$(O9)/mc.mvx: $(MCSRC) $(MCAPP)/scr.h $(MCAPP)/keys.h $(MCAPP)/dlg.h $(MCAPP)/vw.h $(MCAPP)/menu.h $(COMMONAPP)/fileops.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O9)/mc.mvx: $(MCSRC) $(MCAPP)/scr.h $(MCAPP)/keys.h $(MCAPP)/dlg.h $(MCAPP)/vw.h $(MCAPP)/menu.h $(COMMONAPP)/fileops.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O9)/mc
 	for f in $(MCSRC); do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MCAPP) -iquote $(COMMONAPP) -c -o $(O9)/mc/$$(basename $$f .c).o $$f || exit 1; done
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O9)/mc/mvx2info.o os/exec/mvx2info.c
@@ -2770,7 +2783,7 @@ mcmvx: $(O9)/mc.mvx
 # О9.6 edit.mvx: the console text editor (apps/edit; the editors' core apps/common/edcore.c, Commander's screen)
 EDAPP := apps/edit
 EDSRC := $(EDAPP)/edit.c $(COMMONAPP)/edcore.c $(MCAPP)/scr.c $(MCAPP)/keys.c $(MCAPP)/dlg.c
-$(O9)/edit.mvx: $(EDSRC) $(COMMONAPP)/edcore.h $(MCAPP)/scr.h $(MCAPP)/keys.h $(MCAPP)/dlg.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O9)/edit.mvx: $(EDSRC) $(COMMONAPP)/edcore.h $(MCAPP)/scr.h $(MCAPP)/keys.h $(MCAPP)/dlg.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O9)/edit
 	for f in $(EDSRC); do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MCAPP) -iquote $(COMMONAPP) -c -o $(O9)/edit/$$(basename $$f .c).o $$f || exit 1; done
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O9)/edit/mvx2info.o os/exec/mvx2info.c

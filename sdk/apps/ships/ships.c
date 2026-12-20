@@ -17,6 +17,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "snd.h"
 #include "locale.h"
 #include "l10n.h"
@@ -27,39 +28,39 @@
 
 mv_catalog_t *l10n_cat;                 /* gameui.c's texts too */
 
-#define C_PAGE 0xFFF7F7F7u
-#define C_WHITE 0xFFFFFFFFu
-#define C_LINE 0xFFC4CAD4u
-#define C_TXT 0xFF1E2228u
-#define C_DIM 0xFF646A74u
-#define C_STAT 0xFF5A606Au
-#define C_SEP 0xFFD6DAE0u
-#define C_ACC 0xFF3C5A8Cu
-#define C_ACC_L 0xFF9CB4DCu
-#define C_SEA 0xFFDCECF8u
-#define C_SEA_L 0xFFB2CCE4u
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
+#define C_WHITE TH(0xFFFFFFFFu, TD_FIELD)
+#define C_LINE TH(0xFFC4CAD4u, TD_LINE)
+#define C_TXT TH(0xFF1E2228u, TD_TXT)
+#define C_DIM TH(0xFF646A74u, TD_DIM)
+#define C_STAT TH(0xFF5A606Au, TD_DIM)
+#define C_SEP TH(0xFFD6DAE0u, TD_SEP)
+#define C_ACC TH(0xFF3C5A8Cu, 0xFF8CB0F0u)
+#define C_ACC_L TH(0xFF9CB4DCu, 0xFF50689Au)
+#define C_SEA TH(0xFFDCECF8u, 0xFF16283Eu)
+#define C_SEA_L TH(0xFFB2CCE4u, 0xFF2A4260u)
 #define C_SHIP 0xFF5C6C88u
 #define C_SHIP_T 0xFF7A8AA6u
 #define C_SHIP_D 0xFF3C465Au
 #define C_SHIP_DT 0xFF5A6478u
 #define C_EDGE 0xFF282E3Cu
-#define C_HIT 0xFFCE2E28u
-#define C_SUNK 0xFFECC4C0u
-#define C_DOT 0xFF5A6E8Cu
-#define C_HOV 0xFFCEE0F4u
-#define C_HOV2 0xFFB0CCF0u
-#define C_GREEN 0xFF289646u
+#define C_HIT TH(0xFFCE2E28u, 0xFFF08078u)
+#define C_SUNK TH(0xFFECC4C0u, 0xFF5A2C30u)
+#define C_DOT TH(0xFF5A6E8Cu, 0xFF8AA4C8u)
+#define C_HOV TH(0xFFCEE0F4u, 0xFF1E3654u)
+#define C_HOV2 TH(0xFFB0CCF0u, 0xFF2C4E7Au)
+#define C_GREEN TH(0xFF289646u, 0xFF6CC88Au)
 #define C_OK_G 0x8096DCA0u
 #define C_BAD_G 0x80F09696u
-#define C_EMPTY 0xFFD6DAE2u
-#define C_EMPTY_E 0xFFBEC4CEu
-#define C_WAIT 0xFFC88214u
+#define C_EMPTY TH(0xFFD6DAE2u, 0xFF2C384Eu)
+#define C_EMPTY_E TH(0xFFBEC4CEu, 0xFF44536Cu)
+#define C_WAIT TH(0xFFC88214u, 0xFFE6A850u)
 #define C_CURT 0xFF364664u
 #define C_CURT_L 0xFF3C4E6Eu
 #define C_CURT_T 0xFFD2DCECu
 #define C_CURT_D 0xFFAAB8D0u
-#define C_BADGE 0xFFDCE8FAu
-#define C_BADGE2 0xFFEEF0F4u
+#define C_BADGE TH(0xFFDCE8FAu, 0xFF2E446Au)
+#define C_BADGE2 TH(0xFFEEF0F4u, 0xFF2A3346u)
 
 #define CW 598                          /* the window's content */
 #define CH 444
@@ -292,7 +293,7 @@ static void fleet_left(mv_surface_t *s, int x, int y, int side_killed, const cha
 }
 static void who_bar(mv_surface_t *s)
 {
-	mv_gradient(s, &(mv_rect_t){ 0, 0, CW, BAR }, 0xFFF8F9FBu, 0xFFE8ECF2u);
+	mv_gradient(s, &(mv_rect_t){ 0, 0, CW, BAR }, TH(0xFFF8F9FBu, 0xFF2A3346u), TH(0xFFE8ECF2u, 0xFF222B3Du));
 	rect(s, 0, BAR - 1, CW, 1, C_LINE);
 	int me = me_side(), other = 1 - me, turn_me;
 	if (phase == PH_PLACE) turn_me = 1;
@@ -415,7 +416,7 @@ static void curtain(mv_surface_t *s)
 	char t[120];
 	int to = curtain_to;
 	snprintf(t, sizeof t, G.state == SH_PLACE ? T(140, "%s places the ships") : T(141, "%s's turn"), name_of(to));
-	ctext(s, b20, CW / 2, 150, t, C_WHITE);
+	ctext(s, b20, CW / 2, 150, t, 0xFFFFFFFFu);
 	if (G.state == SH_PLACE) snprintf(t, sizeof t, T(144, "%s, look away: %s places the ships."), name_of(1 - to), name_of(to));
 	else snprintf(t, sizeof t, T(142, "%s, look away: %s's sea opens now."), name_of(1 - to), name_of(to));
 	ctext(s, r13, CW / 2, 180, t, C_CURT_T);
@@ -925,6 +926,14 @@ static uint32_t sig(void)               /* what the net task changed: redraw whe
 	return (uint32_t)applied * 131u + (uint32_t)NS.state * 17u + (uint32_t)NS.net * 7u + (uint32_t)inflight * 3u +
 	       (uint32_t)note_state + (uint32_t)(unsigned char)opp_name[0] * 1009u + (uint32_t)phase * 5u;
 }
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&r12, 0, 12, 0);
+	th_font(&r13, 0, 13, 0);
+	th_font(&b13, 0, 13, MV_FONT_BOLD);
+	th_font(&b20, 0, 20, MV_FONT_BOLD);
+	th_font(&b24, 0, 24, MV_FONT_BOLD);
+}
 int main(int argc, char **argv)
 {
 	l10n_cat = mv_cat_open("ships");
@@ -947,11 +956,8 @@ int main(int argc, char **argv)
 		letters[k][n] = 0;
 		i += n;
 	}
-	r12 = mv_font_open(0, 12, 0);
-	r13 = mv_font_open(0, 13, 0);
-	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
-	b20 = mv_font_open(0, 20, MV_FONT_BOLD);
-	b24 = mv_font_open(0, 24, MV_FONT_BOLD);
+	th_take();
+	fonts();
 	struct mv_win_new n = { sizeof n, T(0, "Battleship"), MV_WIN_CENTER, MV_WIN_CENTER, CW, CH, MV_WIN_DECOR, MV_FMT_RGB565, 255, 0, 0 };
 	if (!(w = mv_win_open(&n))) return 1;
 	back = mv_surface_new(CW, CH, MV_FMT_RGB565, 0);
@@ -975,6 +981,7 @@ int main(int argc, char **argv)
 		int ai = opp == OPP_AI && phase == PH_PLAY && G.state == SH_PLAY && G.turn == 1 && G.pend < 0;
 		if (ai) { uint64_t t = now_us(); uint32_t us = ai_at > t ? (uint32_t)(ai_at - t) : 0; if (to > us) to = us; }
 		int got = mv_event(&e, to) == 1, dirty = 0;
+		if (th_new()) { fonts(); gu_r12 = r12; gu_r13 = r13; gu_b24 = b24; dirty = 1; }
 		if (ai && now_us() >= ai_at) {
 			local_shot(1, sh_ai(&G, 1, level, &rng));
 			if (G.state == SH_PLAY && G.turn == 1) ai_at = now_us() + (fast ? 0 : 500000);

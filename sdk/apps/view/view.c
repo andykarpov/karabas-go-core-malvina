@@ -17,6 +17,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "locale.h"
 #include "l10n.h"
 #include "vicons.h"
@@ -28,12 +29,12 @@ static mv_catalog_t *l10n_cat;
 #define LINE_H 26
 #define BAR 14                          /* a scroll bar */
 #define C_DARK 0xFF1E2024u              /* around the picture */
-#define C_PAGE 0xFFF7F7F7u              /* ui's page: the line under it */
-#define C_SEP 0xFFD2D6DCu
-#define C_DIM 0xFF606874u
-#define C_TRACK 0xFFECEEF2u
-#define C_TH_T 0xFFC8CED8u              /* a thumb: ui's raised scroll bar */
-#define C_TH_B 0xFFB0B8C4u
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)              /* ui's page: the line under it */
+#define C_SEP TH(0xFFD2D6DCu, TD_SEP)
+#define C_DIM TH(0xFF606874u, TD_DIM)
+#define C_TRACK TH(0xFFECEEF2u, TD_SIDE)
+#define C_TH_T TH(0xFFC8CED8u, 0xFF62728Cu)              /* a thumb: ui's raised scroll bar */
+#define C_TH_B TH(0xFFB0B8C4u, 0xFF4C5A72u)
 #define NAMES_MAX 1000
 
 static mv_win_t *w;
@@ -584,7 +585,7 @@ static void about(void)
 	mv_win_t *d = mv_win_open(&n);
 	if (!d) return;
 	mv_ui_t *u = mv_ui_new(d);
-	mv_font_t *b13 = mv_font_open(0, 13, MV_FONT_BOLD), *r13 = mv_font_open(0, 13, 0);
+	mv_font_t *b13 = mv_font_open(0, TH_PX(13), MV_FONT_BOLD), *r13 = mv_font_open(0, TH_PX(13), 0);
 	mv_surface_t *ic = mv_surface_new(48, 48, MV_FMT_ARGB4444, MV_SURF_CLEAR);
 	int32_t ok = -1;
 	if (u) {
@@ -595,9 +596,9 @@ static void about(void)
 	mv_surface_t *s = mv_win_surface(d);
 	if (s) {
 		if (ic) { mv_put(ic, 0, 0, vicon48, 48, 48, 96, MV_FMT_ARGB4444); mv_blend(s, 16, 16, ic, 0); }
-		mv_text(s, b13, 80, 34, T(0, "View"), -1, 0xFF1E2228u);
-		mv_text(s, r13, 80, 54, T(32, "PNG, BMP, JPEG pictures"), -1, 0xFF606874u);
-		mv_text(s, r13, 80, 72, "Malvina, 2026", -1, 0xFF606874u);
+		mv_text(s, b13, 80, 34, T(0, "View"), -1, TH(0xFF1E2228u, TD_TXT));
+		mv_text(s, r13, 80, 54, T(32, "PNG, BMP, JPEG pictures"), -1, TH(0xFF606874u, TD_DIM));
+		mv_text(s, r13, 80, 72, "Malvina, 2026", -1, TH(0xFF606874u, TD_DIM));
 		mv_win_update(d, 0);
 	}
 	struct mv_event e = { .size = sizeof e };
@@ -642,6 +643,10 @@ static void menu_marks(void)
 	mv_win_menu_state(w, M_100, !fit && pct == 100 ? MV_MENU_CHECKED : 0);
 }
 
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&r12, 0, 12, 0);
+}
 int main(int argc, char **argv)
 {
 	l10n_cat = mv_cat_open("view");
@@ -657,7 +662,8 @@ int main(int argc, char **argv)
 	menu[11].text = T(30, "Help");
 	menu[12].text = T(31, "About");
 	struct mv_win_new n = { sizeof n, T(0, "View"), MV_WIN_CENTER, MV_WIN_CENTER, W0, H0, MV_WIN_DECOR | MV_WIN_RESIZE, MV_FMT_RGB565, 255, 240, 160 };
-	r12 = mv_font_open(0, 12, 0);
+	th_take();
+	fonts();
 	if (!(w = mv_win_open(&n))) return 1;
 	mv_win_menu(w, menu, NMENU);
 	mv_win_opens(w, 1);
@@ -669,6 +675,7 @@ int main(int argc, char **argv)
 	int32_t px = 0, py = 0;
 	for (;;) {
 		int got = mv_event(&e, red_pending() ? 0 : loading ? 100000 : MV_FOREVER) == 1;
+		if (th_new()) { fonts(); redraw(); }
 		if (loading) poll_load();
 		if (!got && red_pending()) red_step();
 		if (!got || e.win != w) continue;

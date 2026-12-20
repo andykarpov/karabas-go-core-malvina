@@ -18,6 +18,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "snd.h"
 #include "locale.h"
 #include "l10n.h"
@@ -30,13 +31,13 @@ static mv_catalog_t *l10n_cat;
 #define CW 338
 #define CH 414
 #define TOP 47                          /* the pages under the tabs */
-#define C_PAGE 0xFFF7F7F7u
-#define C_TXT 0xFF1E2228u
-#define C_DIM 0xFF646A74u
-#define C_LINE 0xFF969EAAu
-#define C_HEAD 0xFFF0F2F5u
-#define C_GREEN 0xFF288C46u
-#define C_RED 0xFFC83228u
+#define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
+#define C_TXT TH(0xFF1E2228u, TD_TXT)
+#define C_DIM TH(0xFF646A74u, TD_DIM)
+#define C_LINE TH(0xFF969EAAu, TD_LINE)
+#define C_HEAD TH(0xFFF0F2F5u, 0xFF2A3346u)
+#define C_GREEN TH(0xFF288C46u, 0xFF6CC88Au)
+#define C_RED TH(0xFFC83228u, 0xFFF08078u)
 #define P565(c) ((uint16_t)(((c) >> 8 & 0xF800) | ((c) >> 5 & 0x07E0) | ((c) >> 3 & 0x001F)))
 #define INK565 0x2966                   /* (40, 44, 54) */
 #define SEC565 0xD185                   /* (210, 50, 40) */
@@ -110,12 +111,8 @@ static int a4at(const uint8_t *m, int32_t stride, int32_t x, int32_t y)
 }
 
 /* ---------------------------------------------------------------- the pictures, once */
-static int art(void)
+static void face_bg(void)               /* the analog clock on the page's colour */
 {
-	facebg = malloc(FACE * FACE * 2);
-	facewk = malloc(FACE * FACE * 2);
-	ringbuf = malloc(RING * RING * 2);
-	if (!facebg || !facewk || !ringbuf) return -1;
 	const uint16_t pg = P565(C_PAGE);
 	const int32_t st = (FACE + 1) / 2;
 	for (int32_t y = 0; y < FACE; y++)
@@ -126,6 +123,14 @@ static int art(void)
 			if (k) c = clk_mix(c, INK565, COV[k]);
 			facebg[y * FACE + x] = c;
 		}
+}
+static int art(void)
+{
+	facebg = malloc(FACE * FACE * 2);
+	facewk = malloc(FACE * FACE * 2);
+	ringbuf = malloc(RING * RING * 2);
+	if (!facebg || !facewk || !ringbuf) return -1;
+	face_bg();
 	int32_t gw = 0;
 	for (int g = 0; DIG_CHARS[g]; g++) { gx[g] = gw; gw += (DIG_W[g] + 1) & ~1; }
 	gs = mv_surface_new((uint32_t)gw, DIG_H, MV_FMT_A4, MV_SURF_CLEAR);
@@ -190,7 +195,7 @@ static void draw_clock(void)
 		clk_hand(facewk, FACE, FACE, FACE, C, C, ang_min(mi, s), R * 78 / 100, 12 << 8, 5 << 8, 3 << 8, INK565);
 		if (secs) clk_hand(facewk, FACE, FACE, FACE, C, C, ang_sec(s), R * 84 / 100, 18 << 8, 400, 400, SEC565);
 		mv_put(os, (CW - FACE) / 2, TOP + 13, facewk, FACE, FACE, FACE * 2, MV_FMT_RGB565);
-		mv_mask(os, (CW - FACE) / 2 + FACE / 2 - DOT / 2, TOP + 13 + FACE / 2 - DOT / 2, ds, 0, secs ? 0xFFD23228u : 0xFF282C36u);
+		mv_mask(os, (CW - FACE) / 2 + FACE / 2 - DOT / 2, TOP + 13 + FACE / 2 - DOT / 2, ds, 0, secs ? TH(0xFFD23228u, 0xFFF0605Au) : TH(0xFF282C36u, TD_TXT));
 		text_c(os, r16, CW / 2, TOP + 305, dl, C_TXT);
 		text_c(os, r13, CW / 2, TOP + 329, zl, C_DIM);
 	} else {
@@ -271,7 +276,7 @@ static void ring_draw(int32_t frac256)  /* into ringbuf: the track, the part lef
 	const uint8_t *p = RING_PX;
 	for (int32_t k = 0; k < RING_N; k++, p += 4) {
 		uint16_t *d = &ringbuf[p[1] * RING + p[0]];
-		*d = clk_mix(*d, p[3] < frac256 ? ACC565 : TRACK565, COV[p[2]]);
+		*d = clk_mix(*d, p[3] < frac256 ? TH(ACC565, 0x6CBB) : TH(TRACK565, 0x2988), COV[p[2]]);
 	}
 }
 static int32_t shown_left = -1;
@@ -714,16 +719,21 @@ static uint32_t due(void)               /* us to the next tick */
 	if (du) { uint32_t dt = mv_ui_timeout(du); if (dt < d) d = dt; }
 	return t < d ? t : d;
 }
+static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
+{
+	th_font(&r11, 0, 11, 0);
+	th_font(&r13, 0, 13, 0);
+	th_font(&b13, 0, 13, MV_FONT_BOLD);
+	th_font(&r16, 0, 16, 0);
+	th_font(&r24, 0, 24, 0);
+}
 int main(void)
 {
 	l10n_cat = mv_cat_open("clock");        /* named as its file (mvx2_local_name: the top bar, the menus) */
 	cfg_read();
 	cost_file = mv_getenv("CLOCK_COST");
-	r11 = mv_font_open(0, 11, 0);
-	r13 = mv_font_open(0, 13, 0);
-	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
-	r16 = mv_font_open(0, 16, 0);
-	r24 = mv_font_open(0, 24, 0);
+	th_take();
+	fonts();
 	sw_reset(&S);
 	tm_reset(&Tm);
 	if (art()) return 1;
@@ -738,6 +748,7 @@ int main(void)
 	struct mv_ui_act a = { .size = sizeof a };
 	while (!quit) {
 		int got = mv_event(&e, due()) == 1;
+		if (th_new()) { fonts(); face_bg(); mv_ui_draw(u); set_page(page); }
 		ticks();
 		if (!got) {
 			if (mv_ui_event(u, 0, &a) == 1) ui_act(&a);

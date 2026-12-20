@@ -7,14 +7,15 @@
 
 enum { GU_INVITE = 1, GU_JOIN, GU_RESUME };   /* how a net game began */
 
-#define GU_PAGE 0xFFF7F7F7u
-#define GU_WHITE 0xFFFFFFFFu
-#define GU_TXT 0xFF1E2228u
-#define GU_DIM 0xFF646A74u
-#define GU_ACC 0xFF3C5A8Cu
-#define GU_ACC_L 0xFF9CB4DCu
-#define GU_HIT 0xFFCE2E28u
-#define GU_GREEN 0xFF289646u
+#include "theme.h"
+#define GU_PAGE TH(0xFFF7F7F7u, TD_PAGE)
+#define GU_WHITE TH(0xFFFFFFFFu, TD_FIELD)
+#define GU_TXT TH(0xFF1E2228u, TD_TXT)
+#define GU_DIM TH(0xFF646A74u, TD_DIM)
+#define GU_ACC TH(0xFF3C5A8Cu, 0xFF8CB0F0u)
+#define GU_ACC_L TH(0xFF9CB4DCu, 0xFF50689Au)
+#define GU_HIT TH(0xFFCE2E28u, 0xFFF08078u)
+#define GU_GREEN TH(0xFF289646u, 0xFF6CC88Au)
 
 struct gu_game {
 	const char *id;                     /* the server's name of the game ("ships"), as «Мои партии» list it */

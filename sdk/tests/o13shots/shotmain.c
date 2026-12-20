@@ -187,10 +187,11 @@ int32_t k_init_task(void *arg)
 	start("/disk/Programs/Settings.mvx", 0, 0, 0);   /* its pages: the list on the left, 24 px a row */
 	shot("settings");
 	int sx = 0, sy = 0;
-	check("Settings' window", win_at(660, 440, &sx, &sy), 1);
-	static const char *const pages[] = { "settings-time", "settings-sound", "settings-net", "settings-startup", "settings-about" };
-	for (int k = 0; k < 5; k++) {
-		click(sx + 80, sy + 16 + 24 * (k + 1));
+	int rh = win_at(660, 440, &sx, &sy) ? 24 : 19;       /* 19: the small font (О27) */
+	check("Settings' window", rh == 24 || win_at(660, 436, &sx, &sy), 1);
+	static const char *const pages[] = { "settings-look", "settings-time", "settings-sound", "settings-net", "settings-startup", "settings-about" };
+	for (int k = 0; k < 6; k++) {
+		click(sx + 80, sy + 4 + rh / 2 + rh * (k + 1));
 		shot(pages[k]);
 	}
 	stop();

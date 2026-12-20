@@ -17,6 +17,7 @@
 #include "gfx.h"
 #include "wm.h"
 #include "ui.h"
+#include "theme.h"
 #include "os/mvx2.h"
 #include "locale.h"
 #include "l10n.h"
@@ -28,7 +29,7 @@
 #define CW0 698                         /* the sketch's window 700 x 476: its content */
 #define CH0 450
 #define SIDE_W 140
-#define LINE_C 0xFFD6DAE0u
+#define LINE_C TH(0xFFD6DAE0u, TD_SEP)
 #define K_ENTER 0x28
 #define K_ESC 0x29
 #define K_BKSP 0x2A
@@ -1302,6 +1303,7 @@ static void open_req(const char *p)     /* MV_EV_OPEN */
 int main(int argc, char **argv)
 {
 	grow(128);
+	th_take();
 	l10n_cat = mv_cat_open("files");
 	menu_texts();
 	struct mv_win_new n = { sizeof n, T(0, "Files"), 24, 40, CW0, CH0, MV_WIN_DECOR | MV_WIN_RESIZE, MV_FMT_RGB565, 255, 480, 300 };
@@ -1359,6 +1361,7 @@ int main(int argc, char **argv)
 		if (P.u && (t2 = mv_ui_timeout(P.u)) < to) to = t2;
 		if (cp_running() ? c_id < 0 : ic_work() || ic_new) to = 0;
 		int got = mv_event(&e, to < 300000 ? to : 300000) == 1;   /* the watch port has no signal of its own: looked at often */
+		if (th_new()) { line(); }
 		struct mv_msg *m;
 		int changed = 0;
 		dirty = got;
