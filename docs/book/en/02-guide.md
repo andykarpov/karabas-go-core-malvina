@@ -123,6 +123,7 @@ work too.
 | Paint | pencil, brush, eraser, fill, lines, rectangles, ellipses, polygons, spray, colour picker; PNG, BMP, JPEG |
 | System monitor | processes, processor and memory load, disks; "Stop process…" closes a hung program |
 | Character map | every character of the system's fonts by groups; a character or a line to the clipboard |
+| Device check | gamepads and the board's buttons, a MIDI keyboard, the LED matrix (draw on it with the mouse), the USB port: what is connected and works |
 | Screenshot | the whole screen, a window or an area; PrtSc, Alt+PrtSc (a window), Shift+PrtSc (an area) |
 | View | PNG, JPEG, BMP pictures |
 | Play | MOD, MIDI, WAV |
@@ -141,6 +142,8 @@ work too.
 ![Paint](../img/en/paint.png)
 
 ![Character map](../img/en/charmap.png)
+
+![Device check](../img/en/devices.png)
 
 ![View](../img/en/view.png)
 
@@ -179,7 +182,7 @@ You can also put a program on the card yourself, in `/sd2/malvina/Programs`: it 
 |---|---|
 | Language & keyboard | the system language, the keymaps, the switch keys (Ctrl+Shift by default), a field to try them |
 | Date and time | the date, the time, the time zone; the board's clock in local time or UTC; the time from the network |
-| Sound | the master volume, the MIDI synthesizer and the system sounds, the volume icon in the top bar |
+| Sound | the master volume, the MIDI synthesizer and the system sounds, the volume icon in the top bar; playing from a MIDI keyboard while no program listens to it |
 | Network | looking for Wi-Fi networks, joining with a password, the address, the number of links |
 | About | processor, board, memory, video, disk, build |
 

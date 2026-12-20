@@ -199,6 +199,7 @@ int32_t k_init_task(void *arg)
 	one("clock", "/disk/Programs/Clock.mvx", 0, 0, 0);
 	one("paint", "/disk/Programs/Paint.mvx", 0, 0, 0);
 	one("charmap", "/disk/Programs/CharMap.mvx", 0, 0, 0);
+	one("devices", "/disk/Programs/Devices.mvx", 0, 0, 0);
 	one("view", "/disk/Programs/View.mvx", "/disk/Documents/Pictures/screen.png", 0, 0);
 	one("play", "/disk/Programs/Play.mvx", "/disk/Documents/Sounds/crushing-enemies.mod", 0, 0);
 	one("mines", "/disk/Programs/Games/Mines.mvx", 0, 0, 0);

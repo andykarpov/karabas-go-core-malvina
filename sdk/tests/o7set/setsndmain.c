@@ -129,7 +129,11 @@ int32_t k_init_task(void *arg)
 	check("  sound.cfg", cfg_is("master = 128\nmute = 0\nmidi = 80\nbeep = 0\nicon = 0\nthru = 1\n"), 1);
 	shot("s2");
 	say("TONE\n");
-	click(265, 244);                        /* «Проверить звук»: 0.4 s */
+	click(197, 230);                        /* О25: «Играть с MIDI-клавиатуры» off, on */
+	check("thru 0 at once, beep and icon as they were", cfg_is("master = 128\nmute = 0\nmidi = 80\nbeep = 0\nicon = 0\nthru = 0\n"), 1);
+	click(197, 230);
+	check("thru 1 again", cfg_is("master = 128\nmute = 0\nmidi = 80\nbeep = 0\nicon = 0\nthru = 1\n"), 1);
+	click(265, 280);                        /* «Проверить звук»: 0.4 s */
 	quiet(800);
 	struct mv_snd_cfg m = got();
 	m.master = 64; m.mute = 1;              /* as the top bar would */

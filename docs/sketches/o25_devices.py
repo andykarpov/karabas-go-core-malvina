@@ -258,4 +258,7 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    if len(sys.argv) > 2 and sys.argv[1] == '--icon':   # the chosen one: the program's file icon, committed
+        dev_icon(sys.argv[2], 48).save(os.path.join(HERE, '../../sdk/apps/devices/icon.png'))
+    else:
+        main()
