@@ -28,7 +28,7 @@ passes() {   # $1 = image: exactly one "O6FILES END 0 WRONG", the kernel halts, 
 
 passes "$IMG" || { grep -v ' ok$' "$O4/files_out.txt" | grep -v '^EMU '; cat "$O4/files_frame.txt" 2>/dev/null; rm -rf -- "${O4:?}/files_fail"; mkdir -p "$O4/files_fail"; cp "$T"/*.png "$O4/files_fail/" 2>/dev/null; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6files: FAILED (frames: $O4/files_fail)"; exit 1; }
 grep -c ' ok$' "$O4/files_out.txt" | sed 's/^/o6files: /; s/$/ checks ok/'
-for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done; for k in d1 d2 f9 tv q1 c1 c2 p1 f10 e1 e2 x1 x2 x3 x4 x5 fm fr mv; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done
+for k in i1 i2; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done; for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done; for k in d1 d2 f9 tv q1 c1 c2 p1 f10 e1 e2 x1 x2 x3 x4 x5 fm fr mv; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done
 echo "o6files: frames to look at: $O4/files_look1.png .. 8, files_look2t.png (the tooltip), files_open1.png .. 3 (hello.lua, readme.txt, data.bin), files_d1 / d2 / f9 / q1.png (the dialogs, the trash, emptied?), files_c1 / c2 / p1.png (taken: 3 buttons, with the check box, «Копирование»), files_f10.png (the Dock's trash), files_e1 / e2.png (no room, the card out), files_x1 / x2 / x3.png (the context menus: a file, a folder, the empty place), files_x4 / x5.png (Открыть с помощью, Чем открыть), files_fm.png (3 selected, the cursor dotted), files_fr.png (/ram: one question for 3), files_mv.png (the menu Вид)"
 grep '^cost:' "$O4/files_out.txt" | sed 's/^/o6files: /'
 sed 's/^filescheck/o6files/' "$O4/files_frame.txt"
@@ -64,6 +64,10 @@ os_mutant() {   # $1 = what, $2 = source under os/, $3 = sed script: the kernel 
 	TEST=$keep
 	n=$((n + 1))
 }
+mutant "the programs' own icons not read" files.c 's/(ic_asked || ic_new)) dirty = ic_step();/0) dirty = 0;/'
+mutant "the read icons not drawn" files.c 's/mv_ui_show(u, icons_view ? grid : table, 1);    /(void)0; /'
+mutant "every program one place" files.c 's/rows\[row\[j\]\].icon = 16 + i;/rows[row[j]].icon = 16;/'
+mutant "a place's old icon left" files.c 's/mvx2_info(p, 0, 0, s16, big) >= 0/(mvx2_info(p, 0, 0, s16, big), 1)/'
 mutant "folders not first"                files.c 's/if (a->dir != b->dir) return a->dir ? -1 : 1;/(void)0;/'
 mutant "ё not after е"                    ../common/ops.c 's/if (c == 0x451) c = 0x435 \* 2 + 1;/if (0) c = 0;/'
 mutant "case kept in sorting"             ../common/ops.c "s/? (c) + 32 : (c))/? (c) : (c))/"
