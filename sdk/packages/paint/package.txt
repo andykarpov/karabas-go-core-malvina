@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.7
+kind app
+name Paint
+name.ru Рисовалка
+about Pictures PNG and BMP: brushes, fill, text
+about.ru Рисунки PNG и BMP: кисти, заливка, текст
+icon sdk/apps/paint/icon.png
+file build/sdk/o4/paint.mvx Programs/Paint.mvx
+file sdk/apps/paint/ru.cat System/Locale/ru/paint.cat

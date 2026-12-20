@@ -41,6 +41,19 @@ for k, (a, b) in enumerate((('System/Games/w.dat', 'System/Settings/w'), ('ver 1
     if tool(T + f'/bad{k}', T + '/badout').returncode == 0:
         sys.exit(f'cases: mkcatalog.py took {a} -> {b}')
 
+pub = [sys.executable, TOOL, T + '/pk', T + '/out2', '--key', KEY, '--prev', T + '/c.txt']   # --prev: the same files, changed, a new version
+if subprocess.run(pub, capture_output=True).returncode:
+    sys.exit('cases: --prev: the same refused')
+open(T + '/pk/paint/b', 'w').write('other')
+if subprocess.run(pub, capture_output=True).returncode == 0:
+    sys.exit('cases: --prev: files changed under the same version')
+open(T + '/pk/paint/package.txt', 'w').write(PK['paint'].replace('ver 5', 'ver 6'))
+if subprocess.run(pub, capture_output=True).returncode:
+    sys.exit('cases: --prev: a new version refused')
+r = subprocess.run([sys.executable, TOOL, T + '/pk', '--image', '--without', 'game'], capture_output=True, text=True)
+if r.stdout != 'paint 6 1.4\nzz-9 1 1.0\n':
+    sys.exit('cases: --image: ' + r.stdout + r.stderr)
+
 H = 'a' * 64
 P = f'id a\nver 1\nshow 1\nos 0.1\nkind app\nname A\nabout B\nfile {H} 3 Programs/a\nend\n'
 W = f'malvina-catalog 1\nserial 5\nicons {H} 6656\n' + P + 'done\n'

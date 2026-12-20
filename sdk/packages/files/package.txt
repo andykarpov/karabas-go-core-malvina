@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.7
+kind system
+name Files
+name.ru Файлы
+about The disks, folders, the Trash
+about.ru Диски, папки, Корзина
+icon sdk/apps/files/icon.png
+file build/sdk/o4/files.mvx Programs/Files.mvx
+file sdk/apps/files/ru.cat System/Locale/ru/files.cat

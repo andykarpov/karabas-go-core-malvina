@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.7
+kind net
+name IRC chat
+name.ru Чат IRC
+about Channels of irc.karabas.uk and other servers
+about.ru Каналы irc.karabas.uk и других серверов
+icon sdk/apps/irc/icon.png
+file build/sdk/o4/irc.mvx Programs/IRC.mvx
+file sdk/apps/irc/ru.cat System/Locale/ru/irc.cat

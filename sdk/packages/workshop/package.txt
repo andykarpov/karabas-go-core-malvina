@@ -1,0 +1,12 @@
+ver 1
+show 1.0
+os 0.7
+kind game
+name Malvina's Workshop
+name.ru Мастерская Мальвины
+about Chain reactions: place the parts, let it go; a level designer
+about.ru Цепные реакции: расставьте детали и запустите; редактор уровней
+icon sdk/ext/malvina-workshop/icon.png
+file sdk/ext/malvina-workshop/build/Workshop.mvx Programs/Games/Workshop.mvx
+file sdk/ext/malvina-workshop/build/Workshop.dat System/Games/Workshop.dat
+file sdk/ext/malvina-workshop/ru.cat System/Locale/ru/workshop.cat

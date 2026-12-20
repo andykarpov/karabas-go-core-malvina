@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.7
+kind system
+name Catalogue of programs
+name.ru Каталог программ
+about Installs and updates the programs
+about.ru Ставит и обновляет программы
+icon sdk/apps/catalog/icon.png
+file build/sdk/o4/catalog.mvx Programs/Catalog.mvx
+file sdk/apps/catalog/ru.cat System/Locale/ru/catalog.cat

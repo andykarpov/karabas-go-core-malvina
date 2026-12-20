@@ -2794,6 +2794,7 @@ O6IMG_PARTS := $(ROOT)/build/o6board/o6demo.mvx \
 	$(ROOT)/build/sdk/o4/fifteen.mvx \
 	$(ROOT)/build/sdk/o4/irc.mvx \
 	$(ROOT)/build/sdk/o4/audius.mvx \
+	$(ROOT)/build/sdk/o4/catalog.mvx \
 	$(ROOT)/build/o6board/roots.ta \
 	$(ROOT)/build/o10basic/basic.mvx \
 	$(ROOT)/build/o18mcode/code.mvx

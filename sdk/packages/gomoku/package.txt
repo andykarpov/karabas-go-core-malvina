@@ -1,0 +1,12 @@
+ver 1
+show 1.0
+os 0.7
+kind game
+name Gomoku
+name.ru Гомоку
+about Five in a row: against the computer, for two, over the network
+about.ru Пять в ряд: против компьютера, вдвоём и по сети
+icon sdk/apps/gomoku/icon.png
+file build/sdk/o4/gomoku.mvx Programs/Games/Gomoku.mvx
+file build/sdk/o4/gomoku.set System/Games/gomoku.set
+file sdk/apps/gomoku/ru.cat System/Locale/ru/gomoku.cat

@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.7
+kind system
+name System monitor
+name.ru Системный монитор
+about The processes, the load, the disks
+about.ru Процессы, загрузка, диски
+icon sdk/apps/monitor/icon.png
+file build/sdk/o4/monitor.mvx Programs/Monitor.mvx
+file sdk/apps/monitor/ru.cat System/Locale/ru/monitor.cat

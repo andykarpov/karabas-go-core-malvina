@@ -1,0 +1,12 @@
+ver 1
+show 1.0
+os 0.7
+kind game
+name Chess
+name.ru Шахматы
+about Against the computer, for two, over the network
+about.ru Против компьютера, вдвоём и по сети
+icon sdk/apps/chess/icon.png
+file build/sdk/o4/chess.mvx Programs/Games/Chess.mvx
+file build/sdk/o4/chess.set System/Games/chess.set
+file sdk/apps/chess/ru.cat System/Locale/ru/chess.cat

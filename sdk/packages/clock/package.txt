@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.7
+kind app
+name Clock
+name.ru Часы
+about The time, the calendar, a timer, a stopwatch, alarms
+about.ru Время, календарь, таймер, секундомер, будильник
+icon sdk/apps/clock/icon.png
+file build/sdk/o4/clock.mvx Programs/Clock.mvx
+file sdk/apps/clock/ru.cat System/Locale/ru/clock.cat

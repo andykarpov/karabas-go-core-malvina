@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.7
+kind game
+name Battleship
+name.ru Морской бой
+about Against the computer or over the network
+about.ru Против компьютера и по сети
+icon sdk/apps/ships/icon.png
+file build/sdk/o4/ships.mvx Programs/Games/Ships.mvx
+file sdk/apps/ships/ru.cat System/Locale/ru/ships.cat

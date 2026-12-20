@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.7
+kind app
+name Character map
+name.ru Таблица символов
+about The characters of the fonts: look, find, copy
+about.ru Символы шрифтов: посмотреть, найти, скопировать
+icon sdk/apps/charmap/icon.png
+file build/sdk/o4/charmap.mvx Programs/CharMap.mvx
+file sdk/apps/charmap/ru.cat System/Locale/ru/charmap.cat

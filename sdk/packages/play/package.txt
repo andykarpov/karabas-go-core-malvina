@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.7
+kind app
+name Player
+name.ru Проигрыватель
+about Music: MOD, WAV, MP3, internet radio
+about.ru Музыка: MOD, WAV, MP3, интернет-радио
+icon sdk/apps/play/icon.png
+file build/sdk/o4/play.mvx Programs/Play.mvx
+file sdk/apps/play/ru.cat System/Locale/ru/play.cat

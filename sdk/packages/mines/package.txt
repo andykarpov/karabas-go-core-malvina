@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.7
+kind game
+name Mines
+name.ru Сапёр
+about Find every mine
+about.ru Найдите все мины
+icon sdk/apps/mines/icon.png
+file build/sdk/o4/mines.mvx Programs/Games/Mines.mvx
+file sdk/apps/mines/ru.cat System/Locale/ru/mines.cat

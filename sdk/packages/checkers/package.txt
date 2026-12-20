@@ -1,0 +1,12 @@
+ver 1
+show 1.0
+os 0.7
+kind game
+name Checkers
+name.ru Шашки
+about Against the computer, for two, over the network
+about.ru Против компьютера, вдвоём и по сети
+icon sdk/apps/checkers/icon.png
+file build/sdk/o4/checkers.mvx Programs/Games/Checkers.mvx
+file build/sdk/o4/checkers.set System/Games/checkers.set
+file sdk/apps/checkers/ru.cat System/Locale/ru/checkers.cat

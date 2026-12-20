@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """О24: the signed catalogue of programs for Catalog.mvx (apps/catalog/ccore.h has the format).
     mkcatalog.py <packages> <out> --key key.pem [--serial N]     <out>/catalog.txt, icons.bin by its sum, files/<sha256>
+        --root DIR: the packages' files and icons are named from DIR (sdk/packages: the repository), not beside package.txt
+        --prev catalog.txt: the one published: a package whose files changed must have a greater "ver"
+    mkcatalog.py <packages> --image [--without ID]               the image's list, "<id> <ver> <show>" (/disk/System/packages.txt)
     mkcatalog.py --pub key.pem                                   the public key as C (apps/catalog/key.h)
 <packages>/<id>/package.txt: the fields "ver", "show", "os", "kind", "name", "about", "news" (+ ".ru"), "icon FILE.png",
 lines "file SOURCE PLACE" (SOURCE beside package.txt, PLACE under /disk). The key: RSA-2048 with the exponent 3
@@ -38,7 +41,7 @@ def icon4444(path):
     return bytes(out)
 
 
-def package(folder, pid):
+def package(folder, pid, root=None):
     """-> (the lines, the icon, {sum: bytes})"""
     if not re.fullmatch(r'[a-z0-9-]{1,24}', pid):
         die(f'{pid}: not an id')
@@ -74,13 +77,13 @@ def package(folder, pid):
         if f.get(k):
             out.append(f'{k} {f[k]}')
     for src, place in files:
-        data = open(os.path.join(folder, src), 'rb').read()
+        data = open(os.path.join(root or folder, src), 'rb').read()
         if not data:
             die(f'{pid}: {src} is empty')
         h = hashlib.sha256(data).hexdigest()
         blobs[h] = data
         out.append(f'file {h} {len(data)} {place}')
-    return out + ['end'], icon4444(os.path.join(folder, f['icon'])), blobs
+    return out + ['end'], icon4444(os.path.join(root or folder, f['icon'])), blobs
 
 
 def sign(key, body):
@@ -101,6 +104,22 @@ def modulus(key):
     return n
 
 
+def published(path):
+    """{id: (ver, its file lines)}"""
+    out, pid, ver, files = {}, None, 0, []
+    for ln in open(path, encoding='utf-8').read().splitlines():
+        k, _, v = ln.partition(' ')
+        if k == 'id':
+            pid, files = v, []
+        elif k == 'ver':
+            ver = int(v)
+        elif k == 'file':
+            files.append(ln)
+        elif k == 'end':
+            out[pid] = (ver, sorted(files))
+    return out
+
+
 def write(path, data):
     """beside, then renamed: the server never shows a half"""
     if os.path.exists(path) and open(path, 'rb').read() == data:
@@ -117,6 +136,10 @@ def main():
     ap.add_argument('--key')
     ap.add_argument('--serial', type=int)
     ap.add_argument('--pub')
+    ap.add_argument('--root')
+    ap.add_argument('--prev')
+    ap.add_argument('--image', action='store_true')
+    ap.add_argument('--without', action='append', default=[])
     a = ap.parse_args()
     if a.pub:
         n = modulus(a.pub)
@@ -126,6 +149,13 @@ def main():
             print('\t' + ' '.join(f'0x{b:02X},' for b in n[k:k + 16]))
         print('};')
         return
+    if a.image:
+        for d in sorted(os.listdir(a.packages)):
+            p = os.path.join(a.packages, d, 'package.txt')
+            if os.path.exists(p) and d not in a.without:
+                f = dict(ln.split(' ', 1) for ln in open(p, encoding='utf-8').read().splitlines() if ' ' in ln)
+                print(d, f['ver'], f['show'])
+        return
     if not (a.packages and a.out and a.key):
         ap.error('packages, out and --key')
     modulus(a.key)
@@ -134,8 +164,12 @@ def main():
     if not 1 <= len(ids) <= MAX_PKGS:
         die(f'{len(ids)} packages')
     lines, icons, blobs, places = [], b'', {}, {}
+    prev = published(a.prev) if a.prev else {}
     for pid in ids:
-        ls, ic, bl = package(os.path.join(a.packages, pid), pid)
+        ls, ic, bl = package(os.path.join(a.packages, pid), pid, a.root)
+        ver, files = int(ls[1].split()[1]), sorted(ln for ln in ls if ln.startswith('file '))
+        if pid in prev and (ver < prev[pid][0] or (ver == prev[pid][0] and files != prev[pid][1])):
+            die(f'{pid}: not as published, its version must be over {prev[pid][0]}')
         for ln in ls:
             if ln.startswith('file '):
                 p = ln.split(' ', 3)[3].lower()
