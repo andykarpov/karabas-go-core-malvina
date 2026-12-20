@@ -541,7 +541,8 @@ int32_t k_init_task(void *arg)
 	shot("m38");                                            /* L5: the help */
 	type("q-N-SF");
 	mv_sleep_us(600000);
-	f = mv_open("/ram/less.txt", MV_O_WRONLY | MV_O_APPEND, 0);   /* less does not keep it open: FAT would refuse */
+	for (int k = 0; k < 50 && (f = mv_open("/ram/less.txt", MV_O_WRONLY | MV_O_APPEND, 0)) < 0; k++) mv_sleep_us(20000);   /* less does not
+	                                                         * keep it open (FAT would refuse); it looks at it now and then: a try may fall on that */
 	check("less F: the file can be written", f >= 0, 1);
 	if (f >= 0) { mv_write(f, "STAT 61 2 41 0 430 43\nSTAT 62 2 45 0 437 42\n", 44); mv_close(f); }
 	mv_sleep_us(1000000);

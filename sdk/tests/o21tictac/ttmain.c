@@ -316,6 +316,8 @@ static void net_frames(void)
 	wkeys("41 41u");
 	nw_closed(inv);
 	ctl("hold=");
+	tap("b2");                              /* a game on the table: a refusal leaves it */
+	int begun = until("ply", 2, 15000);
 	ctl("deny=new.many");
 	nw_open(1);
 	win_of(inv, 420, 254);
@@ -323,6 +325,8 @@ static void net_frames(void)
 	wshot("w4", inv);
 	wkeys("41 41u");
 	nw_closed(inv);
+	quiet(300);
+	check("refused: the game on the table goes on", begun && num("ply") == 2 && num("net") == 0, 1);
 	ctl("deny=");
 	quit("Ctrl+W: ended");
 	/* no answer, again, the code, the game cancelled */

@@ -26,7 +26,7 @@ passes() {   # $1 = mc.mvx, $2 = the output
 	have=$(mdir -i "$T/disk.img" ::System | grep 'bytes free' | tr -cd 0-9)
 	[ "$have" -gt "$FREE" ] || { echo "o9mc: the image is too full: $have bytes free, $FREE needed" >&2; return 1; }
 	head -c $((have - FREE)) /dev/zero > "$T/pad.bin"; mcopy -o -i "$T/disk.img" "$T/pad.bin" ::System/pad.bin
-	rm -f -- "$T"/m*_000.png
+	rm -f -- "$T"/m*_000.png "$O9/mc_check.txt"   # its words of this run only
 	(cd "$T" && timeout "${O9_TIMEOUT:-180}" "$EMU" --load "$O9/o9mc.mvx" --disk "$T/disk.img" --sd2 none --sd2-alt "$T/sd2a.img" --frames 10000 --quiet --debug-fifo 8 > "$2" 2>&1) || true
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|CRASH' "$2" && [ "$(grep -c '^O9MC END' "$2")" = 1 ] \
 		&& grep -qx 'O9MC END 0 WRONG' "$2" && grep -qx 'KERNEL HALT 0' "$2" \
