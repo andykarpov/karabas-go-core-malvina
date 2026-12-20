@@ -92,6 +92,8 @@ static void cost(mv_tid_t p, const char *k, const char *what)   /* keys sent; p'
 static void open_apps(void)
 {
 	click(16, 12);
+	extern int __mv_wm_menu_open(void);
+	for (int k = 0; k < 300 && __mv_wm_menu_open() <= 0; k++) quiet(10);   /* О29: put off while wm's task reads the programs */
 	click(60, 23 + 72);                     /* "Все программы…" */
 }
 
