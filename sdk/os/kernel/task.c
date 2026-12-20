@@ -614,7 +614,7 @@ static int32_t c_meminfo(uint32_t *a, struct k_task *c)
 }
 
 /* О15.6: the release build, written into AUTORUN.MVX by sdk/tools/mkrelease.sh (it finds the tag 'MVRB' + 0) */
-#define K_VERSION 0x0008              /* the OS version 0.8 (mv_os_info.version, the log's first line; О25: gamepads, USB MIDI, the LED matrix) */
+#define K_VERSION 0x0009              /* the OS version 0.9 (mv_os_info.version, the log's first line; О26: the programs opened at the start) */
 #define K_PATCH 0                     /* a fixes-only release: mv_os_info.patch (0.2.2 was О17; 0.3.1: О18.2, code online) */
 static const volatile uint32_t rel_tag[2] = { 0x4D565242u, 0 };
 static int32_t c_osinfo(uint32_t *a, struct k_task *c)

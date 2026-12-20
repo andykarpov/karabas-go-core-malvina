@@ -74,6 +74,7 @@ and a new disk.img does not touch them. Coming from 0.6.1 or older, the settings
 this one last time. The Wi-Fi password is on the card as plain text.
 New programs and updates: Programs, Catalogue of programs (needs the network and SD card 2).
 
+The system starts with an empty desktop: Settings, "Startup" has the programs to open with it.
 The UI is in English. Russian: Settings, "Language & keyboard".
 Keys: F12 resets the machine; the mouse and the keyboard of the board.
 
