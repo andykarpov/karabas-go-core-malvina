@@ -86,6 +86,7 @@ Malvina's Workshop (Programs, Games) is a puzzle game about chain reactions with
 its sources: https://github.com/andykarpov/malvina-workshop (GPL 3.0).
 The tech demo: Files, Demo, malvdemo.mvx, about 4 minutes with music on the board's MIDI synthesizer. It takes the whole
 machine: save your work first; Space skips a part, Esc or F12 brings Malvina back.
+Gamepads, a USB MIDI keyboard (it plays at once: Settings, Sound), the LED matrix: Programs, "Device check".
 Network (Wi-Fi of the ESP32 / ZiFi32): Settings, Network.
 The games with an opponent (Chess, Checkers, Corners, Gomoku, Battleship, Durak, Nardy, Noughts and crosses): against
 the computer, two players at one machine, or over the network by an invitation code. A network game goes through
