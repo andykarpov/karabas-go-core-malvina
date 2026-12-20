@@ -3,6 +3,8 @@
     mkcatalog.py <packages> <out> --key key.pem [--serial N]     <out>/catalog.txt, icons.bin by its sum, files/<sha256>
         --root DIR: the packages' files and icons are named from DIR (sdk/packages: the repository), not beside package.txt
         --prev catalog.txt: the one published: a package whose files changed must have a greater "ver"
+        --only ID,ID: with --prev: the new packages are these, the others stay as published, line by line (a program built
+            again for a newer OS differs in its table of libraries alone, and would not start on the OS it was made for)
     mkcatalog.py <packages> --image [--without ID]               the image's list, "<id> <ver> <show>" (/disk/System/packages.txt)
     mkcatalog.py --pub key.pem                                   the public key as C (apps/catalog/key.h)
 <packages>/<id>/package.txt: the fields "ver", "show", "os", "kind", "name", "about", "news" (+ ".ru"), "icon FILE.png",
@@ -105,18 +107,19 @@ def modulus(key):
 
 
 def published(path):
-    """{id: (ver, its file lines)}"""
-    out, pid, ver, files = {}, None, 0, []
+    """{id: (ver, its file lines, all its lines)}"""
+    out, pid, ver, files, rows = {}, None, 0, [], []
     for ln in open(path, encoding='utf-8').read().splitlines():
         k, _, v = ln.partition(' ')
         if k == 'id':
-            pid, files = v, []
+            pid, files, rows = v, [], []
         elif k == 'ver':
             ver = int(v)
         elif k == 'file':
             files.append(ln)
-        elif k == 'end':
-            out[pid] = (ver, sorted(files))
+        rows.append(ln)
+        if k == 'end' and pid:
+            out[pid] = (ver, sorted(files), rows[:])
     return out
 
 
@@ -138,6 +141,7 @@ def main():
     ap.add_argument('--pub')
     ap.add_argument('--root')
     ap.add_argument('--prev')
+    ap.add_argument('--only')
     ap.add_argument('--image', action='store_true')
     ap.add_argument('--without', action='append', default=[])
     a = ap.parse_args()
@@ -165,10 +169,17 @@ def main():
         die(f'{len(ids)} packages')
     lines, icons, blobs, places = [], b'', {}, {}
     prev = published(a.prev) if a.prev else {}
+    only = set(a.only.split(',')) if a.only else set(ids)
+    if a.only and not a.prev or only - set(ids):
+        die(f'--only: {"it needs --prev" if not a.prev else "no package " + ", ".join(sorted(only - set(ids)))}')
     for pid in ids:
         ls, ic, bl = package(os.path.join(a.packages, pid), pid, a.root)
         ver, files = int(ls[1].split()[1]), sorted(ln for ln in ls if ln.startswith('file '))
-        if pid in prev and (ver < prev[pid][0] or (ver == prev[pid][0] and files != prev[pid][1])):
+        if pid not in only:
+            if pid not in prev or ver != prev[pid][0]:
+                die(f'{pid}: not in --only, but its version {ver} is not the published one')
+            ls, bl = prev[pid][2], {}                     # its files are on the server
+        elif pid in prev and (ver < prev[pid][0] or (ver == prev[pid][0] and files != prev[pid][1])):
             die(f'{pid}: not as published, its version must be over {prev[pid][0]}')
         for ln in ls:
             if ln.startswith('file '):
