@@ -125,7 +125,9 @@ static void cpu_report(const char *kind, uint64_t ms)   /* the tasks that took o
 static char sb[8192];
 static void phase_report(const char *kind, const char *ph, uint64_t from_ms, uint64_t to_ms)
 {
-	int32_t f = mv_open("/disk/stats.txt", MV_O_RDONLY, 0);
+	int32_t f;
+	for (int k = 0; (f = mv_open("/disk/stats.txt", MV_O_RDONLY, 0)) == MV_EBUSY && k < 100; k++) quiet(5);   /* the player writes it now */
+	if (f < 0) say("stats.txt: %ld\n", (long)f);
 	int32_t n = f >= 0 ? mv_read(f, sb, sizeof sb - 1) : 0;
 	if (f >= 0) mv_close(f);
 	sb[n > 0 ? n : 0] = 0;

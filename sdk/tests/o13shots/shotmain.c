@@ -188,8 +188,8 @@ int32_t k_init_task(void *arg)
 	shot("settings");
 	int sx = 0, sy = 0;
 	check("Settings' window", win_at(660, 440, &sx, &sy), 1);
-	static const char *const pages[] = { "settings-time", "settings-sound", "settings-net", "settings-about" };
-	for (int k = 0; k < 4; k++) {
+	static const char *const pages[] = { "settings-time", "settings-sound", "settings-net", "settings-startup", "settings-about" };
+	for (int k = 0; k < 5; k++) {
 		click(sx + 80, sy + 16 + 24 * (k + 1));
 		shot(pages[k]);
 	}

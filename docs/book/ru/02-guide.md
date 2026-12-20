@@ -194,6 +194,8 @@ F5 — копировать, F6 — перенести или переимено
 
 ![Сеть](../img/ru/settings-net.png)
 
+![Автозапуск](../img/ru/settings-startup.png)
+
 ![О системе](../img/ru/settings-about.png)
 
 ## Сеть

@@ -199,6 +199,8 @@ the image, in `/disk/System/Settings`. The Wi-Fi password is there too, as plain
 
 ![Network](../img/en/settings-net.png)
 
+![Startup](../img/en/settings-startup.png)
+
 ![About](../img/en/settings-about.png)
 
 ## The network
