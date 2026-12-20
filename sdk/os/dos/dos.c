@@ -1,7 +1,9 @@
 /* Malvina OS dos (О3): the slots on files, in the calling task: a request to the fs task (os/dos/fs.c),
  * then the wait for its answer. The wait cannot be cut short (not by MV_SIG_BREAK either): fs may still
  * write into the caller's buffers until it has answered. */
+#include <string.h>
 #include "fs.h"
+#include "pkg.h"
 #include "../kernel/kernel.h"
 
 int32_t __mv_fs_call(struct fs_req *r, uint32_t type)
@@ -268,4 +270,26 @@ mv_err_t mv_dir_watch(mv_port_t *p, uint32_t type, const char *dir)   /* correct
 	if (!p) return MV_EINVAL;
 	struct fs_req r = { .buf = p, .n = type, .path = dir };
 	return __mv_fs_call(&r, FS_DIRWATCH);
+}
+/* О23: the firmware looks for the card when it has nothing else to do after the core's load: at a cold start it may be
+ * found after fs has started. Waited for until STATE_WAIT_US of the system's clock, not longer */
+#define STATE_WAIT_US 1500000
+int32_t __mv_state_start(void)
+{
+	struct mv_volume v;
+	for (;;) {
+		memset(&v, 0, sizeof v);
+		v.size = sizeof v;
+		if (mv_volume_info(2, &v) < 0) return 0;        /* not the two-disk mode */
+		if ((v.flags & MV_VOL_PRESENT) || mv_time_us() >= STATE_WAIT_US) break;
+		mv_sleep_us(50000);
+	}
+	struct fs_req r = { 0 };
+	int32_t on = __mv_fs_call(&r, FS_STATE);
+	if (on == 1) {                          /* О24: the packages on the card, before any program runs (pkg.h) */
+		struct mv_os_info oi = { .size = sizeof oi };
+		mv_os_info(&oi);
+		pkg_start(oi.version);
+	}
+	return on;
 }

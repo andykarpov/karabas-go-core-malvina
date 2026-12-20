@@ -66,7 +66,8 @@ folder's contents.
 - The right button on a file — a menu: Open, Open with, Cut, Copy, Rename, Move to Trash.
 - Keys: Ctrl+C / Ctrl+X / Ctrl+V — copy, cut, paste; F2 — rename; Delete — to the Trash; Ctrl+Shift+N — a new
   folder; Ctrl+W — close the window.
-- What is deleted lies in its volume's Trash (`.Trash`) and goes back to its old place until the Trash is emptied.
+- The Trash shows what is deleted on every disk; it goes back to its old place until the Trash is emptied.
+- With an SD2 card the Documents are on it, in `/sd2/malvina/Documents`: a new system image does not touch them.
 
 ## The Terminal and the shell
 
@@ -151,6 +152,23 @@ work too.
 
 ![Fifteen](../img/en/fifteen.png)
 
+## The catalogue of programs
+
+Catalogue of programs installs and updates programs over the network. It needs the network and an SD2 card: the
+programs go to the card, to `/sd2/malvina`, and the system image does not change. Without the card the built-in versions work.
+
+- **Catalogue** — everything there is; below, about the chosen program and the button "Install".
+- **Updates** — which programs have a newer version and what is new in them. "Update all" installs them all.
+- **Installed** — what is on SD2 and what is built in. "Take the update away" brings the built-in version back.
+
+Once a day the system asks whether there are updates, if the catalogue was ever opened. When there are, an arrow appears
+in the top bar. Nothing is installed by itself; the box "Check once a day" turns the check off.
+
+The catalogue's signature and the sum of every file are checked on the machine: what was changed or damaged on the way
+is not installed. If the connection is lost, install again: the files that came whole are not fetched twice.
+
+You can also put a program on the card yourself, in `/sd2/malvina/Programs`: it appears in the menu with the others.
+
 ## Settings
 
 ![Settings](../img/en/settings.png)
@@ -164,7 +182,8 @@ work too.
 | About | processor, board, memory, video, disk, build |
 
 The Sound page is there when the sound runs, the Network page always (without a Wi-Fi module it says "Not on this
-board"). The settings are kept in `/disk/System/Settings`.
+board"). The settings are kept on the SD2 card, in `/sd2/malvina/Settings`, and outlive a new image; without a card, in
+the image, in `/disk/System/Settings`. The Wi-Fi password is there too, as plain text: mind it when you give the card away.
 
 ![Date and time](../img/en/settings-time.png)
 

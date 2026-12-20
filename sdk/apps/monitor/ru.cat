@@ -95,8 +95,8 @@
 94 свободно %s из %s
 # Trash
 95 Корзина
-# /disk/.Trash · items: %ld
-96 /disk/.Trash · объектов: %ld
+# on all disks · items: %ld
+96 на всех дисках · объектов: %ld
 # File
 100 Файл
 # Close

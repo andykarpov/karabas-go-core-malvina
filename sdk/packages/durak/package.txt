@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.7
+kind game
+name Durak
+name.ru Дурак
+about The card game against the computer or over the network
+about.ru Карты против компьютера и по сети
+icon sdk/apps/durak/icon.png
+file build/sdk/o4/durak.mvx Programs/Games/Durak.mvx
+file sdk/apps/durak/ru.cat System/Locale/ru/durak.cat

@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.7
+kind app
+name Notepad
+name.ru Блокнот
+about Plain texts: word wrap, find and replace
+about.ru Тексты: перенос слов, поиск и замена
+icon sdk/apps/notepad/icon.png
+file build/sdk/o4/notepad.mvx Programs/Notepad.mvx
+file sdk/apps/notepad/ru.cat System/Locale/ru/notepad.cat

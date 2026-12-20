@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.7
+kind app
+name Calculator
+name.ru Калькулятор
+about Counts in the decimal, hexadecimal and binary systems
+about.ru Считает в десятичной, шестнадцатеричной и двоичной системах
+icon sdk/apps/calc/icon.png
+file build/sdk/o4/calc.mvx Programs/Calculator.mvx
+file sdk/apps/calc/ru.cat System/Locale/ru/calculator.cat

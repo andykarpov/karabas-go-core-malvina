@@ -18,6 +18,7 @@ D=$OUT/malvina-$BUILD
 GAME=$SDK/ext/malvina-workshop
 export MTOOLS_SKIP_CHECK=1
 [ -f "$GAME/Makefile" ] || { echo "mkrelease: no $GAME: git submodule update --init sdk/ext/malvina-workshop"; exit 1; }
+[ -f "$SDK/apps/catalog/key.h" ] || { echo "mkrelease: no sdk/apps/catalog/key.h (the catalogue's public key: tools/mkcatalog.py --pub)"; exit 1; }   # else the tests' key
 mkdir -p "$ROOT/build"                 # a fresh clone has neither the build directory nor the emulator
 make -s -C "$ROOT/src/emu" >/dev/null
 "$SDK/tests/o6demo/mk_o6_img.sh" >/dev/null
@@ -50,6 +51,7 @@ mcopy -o -i "$D/malvina/disk.img" "$ROOT/demo/build/malvdemo.mvx" ::Demo/malvdem
 mcopy -o -i "$D/malvina/disk.img" "$GAME/build/Workshop.mvx" ::Programs/Games/Workshop.mvx
 mcopy -o -i "$D/malvina/disk.img" "$GAME/build/Workshop.dat" ::System/Games/Workshop.dat       # its pictures and sounds, of the same build
 mcopy -o -i "$D/malvina/disk.img" "$GAME/ru.cat" ::System/Locale/ru/workshop.cat               # its Russian name in the menus
+python3 "$SDK/tools/mkcatalog.py" "$SDK/packages" --image | mcopy -o -i "$D/malvina/disk.img" - ::System/packages.txt   # О24: with the game
 rm -r -- "${T:?}"
 if mdir -i "$D/malvina/disk.img" ::System/esp32.net >/dev/null 2>&1; then echo "mkrelease: Wi-Fi settings in the image"; exit 1; fi
 fsck.fat -n "$D/malvina/disk.img" >/dev/null
@@ -66,6 +68,11 @@ Install (SD card 1 of the board):
   2. Copy the folder malvina (with disk.img) to the root of the card: /malvina/disk.img.
   3. Pick Malvina in the boot menu. The OS starts from /malvina/disk.img
      (another image: the core's OSD menu, Disk).
+
+SD card 2 (FAT16 or FAT32; recommended): the settings, the Documents and the programs you install live on it, in /malvina,
+and a new disk.img does not touch them. Coming from 0.6.1 or older, the settings kept inside the old disk.img are lost
+this one last time. The Wi-Fi password is on the card as plain text.
+New programs and updates: Programs, Catalogue of programs (needs the network and SD card 2).
 
 The UI is in English. Russian: Settings, "Language & keyboard".
 Keys: F12 resets the machine; the mouse and the keyboard of the board.

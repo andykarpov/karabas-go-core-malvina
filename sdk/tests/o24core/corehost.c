@@ -1,0 +1,156 @@
+/* О24 o24core: the core of Catalog.mvx (apps/catalog/ccore.c) on the PC: corehost <folder of run.sh>: c.txt is
+ * mkcatalog.py's, n.txt = signed texts of cases.py ("<want> <file>" a line). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "ccore.h"
+#include "key.h"
+
+static int bad, checks;
+static void check(const char *what, long got, long want)
+{
+	checks++;
+	if (got != want) { printf("%s: %ld, not %ld\n", what, got, want); bad++; }
+}
+static char *load(const char *dir, const char *name, uint32_t *n)
+{
+	char p[600];
+	snprintf(p, sizeof p, "%s/%s", dir, name);
+	FILE *f = fopen(p, "rb");
+	if (!f) { perror(p); exit(2); }
+	char *b = malloc(200000);
+	*n = (uint32_t)fread(b, 1, 199999, f);
+	fclose(f);
+	char *r = malloc(*n + 1);               /* exact: ASan sees a read past its end */
+	memcpy(r, b, *n);
+	r[*n] = 0;
+	free(b);
+	return r;
+}
+static uint8_t body[4096];
+static uint32_t nbody;
+static int sink(void *ctx, const uint8_t *b, uint32_t n)
+{
+	if (ctx) return -7;
+	memcpy(body + nbody, b, n);
+	nbody += n;
+	return 0;
+}
+static int http(const char *t, uint32_t max, uint32_t piece, int closed)        /* the answer in pieces; at the end closed */
+{
+	struct chttp h;
+	uint32_t n = (uint32_t)strlen(t);
+	int r = 0;
+	nbody = 0;
+	h_start(&h, max, sink, 0);
+	for (uint32_t at = 0; at < n && !r; at += piece) r = h_feed(&h, (const uint8_t *)t + at, n - at < piece ? n - at : piece);
+	return r || !closed ? r : h_end(&h);
+}
+
+int main(int argc, char **argv)
+{
+	static struct cat c;
+	uint32_t n;
+	if (argc != 2) return 2;
+	char *t = load(argv[1], "c.txt", &n), *w = malloc(n + 1);
+	memcpy(w, t, n + 1);
+	check("the catalogue", cat_open(w, n, CAT_KEY, &c), CE_OK);
+	check("serial", (long)c.serial, 77);
+	check("packages, files, icons", c.n * 10000 + c.nfiles * 100 + (long)(c.icons_bytes / CAT_ICON), 30403);
+	const struct cat_pkg *g = &c.p[0], *p = &c.p[1], *q = &c.p[2];
+	check("ids in order", !strcmp(g->id, "game") && !strcmp(p->id, "paint") && !strcmp(q->id, "zz-9"), 1);
+	check("game", g->ver == 11 && g->os == 0x0007 && g->kind == CK_GAME && g->nfiles == 2 && g->bytes == 8, 1);
+	check("its texts", !strcmp(g->show, "1.1") && !strcmp(g->name[0], "Malvina's Workshop") && !strcmp(g->name[1], "Мастерская Мальвины") && !strcmp(g->about[1], "Игра ёжика") && !g->news[0] && !g->news[1], 1);
+	check("no Russian: the English", !strcmp(q->name[1], "Zed") && !strcmp(q->about[1], "The last") && !strcmp(q->news[1], "Faster"), 1);
+	check("a file", !strcmp(c.file[g->file0 + 1].place, "System/Games/w.dat") && c.file[g->file0 + 1].bytes == 5, 1);
+	char o[2000], u[300];
+	cat_do_text(&c, g, o, sizeof o);
+	check(".do", strcmp(o, "ver 11\nshow 1.1\nos 0.7\nfile Programs/W.mvx\nfile System/Games/w.dat\n"), 0);
+	cat_do_text(&c, g, o, 20);
+	check(".do in a small place", strlen(o), 19);
+	cat_url("http://h/c", c.file[g->file0].sum, u, sizeof u);
+	check("a file's address", strcmp(u, "http://h/c/files/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"), 0);
+
+	/* any byte changed, any length: not signed (or not read) */
+	int taken = 0;
+	for (uint32_t k = 0; k < n; k++) {
+		memcpy(w, t, n + 1);
+		w[k] ^= 1 << (k % 7);
+		taken += cat_open(w, n, CAT_KEY, &c) == CE_OK;
+	}
+	check("a changed byte taken", taken, 0);
+	for (int b = 1; b < 16; b++) {          /* the signature's last character: its 4 spare bits */
+		static const char d[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+		memcpy(w, t, n + 1);
+		w[345] = d[(strchr(d, w[345]) - d) | b];
+		taken += cat_open(w, n, CAT_KEY, &c) == CE_OK;
+	}
+	check("the signature written another way", taken, 0);
+	for (uint32_t k = 0; k < n; k += 1 + k / 16) {
+		char *s = malloc(k + 1);
+		memcpy(s, t, k);
+		s[k] = 0;
+		taken += cat_open(s, k, CAT_KEY, &c) != CE_SIG;
+		free(s);
+	}
+	check("a cut one taken", taken, 0);
+	uint8_t other[256];
+	memcpy(other, CAT_KEY, 256);
+	other[100] ^= 4;
+	memcpy(w, t, n + 1);
+	check("another key", cat_open(w, n, other, &c), CE_SIG);
+	free(w);
+	free(t);
+
+	uint32_t ln;
+	char *list = load(argv[1], "n.txt", &ln);
+	int cases = 0;
+	for (char *s = strtok(list, "\n"); s; s = strtok(0, "\n"), cases++) {
+		char name[100];
+		int want;
+		sscanf(s, "%d %99s", &want, name);
+		char *x = load(argv[1], name, &n);
+		check(name, cat_open(x, n, CAT_KEY, &c), want);
+		free(x);
+	}
+	free(list);
+
+	static const struct { int ver, img, sd, os, want; } S[] = {
+		{ 5, 0, 0, 7, CS_NEW }, { 5, 0, 0, 6, CS_OLD_OS }, { 5, 5, 0, 7, CS_HAVE }, { 5, 4, 0, 7, CS_UPDATE }, { 5, 4, 5, 7, CS_HAVE },
+		{ 5, 6, 0, 7, CS_HAVE }, { 5, 3, 4, 7, CS_UPDATE }, { 5, 4, 3, 7, CS_UPDATE }, { 5, 4, 0, 6, CS_HAVE }, { 5, 5, 4, 7, CS_HAVE } };
+	for (unsigned k = 0; k < sizeof S / sizeof S[0]; k++) {
+		struct cat_pkg a = { .ver = S[k].ver, .os = 7 };
+		snprintf(u, sizeof u, "state %u", k);
+		check(u, cat_state(&a, S[k].img, S[k].sd, S[k].os), S[k].want);
+	}
+	struct cat_pkg a = { .id = "ships", .name = { "Battleship", "Морской бой" }, .about = { "A game of Two", "Игра Ёлки" } };
+	check("found", cat_find(&a, "") && cat_find(&a, "BATTLE") && cat_find(&a, "МОРСК") && cat_find(&a, "бой") && cat_find(&a, "елки") && cat_find(&a, "two") && cat_find(&a, "ships"), 1);
+	check("not found", cat_find(&a, "боя") || cat_find(&a, "x") || cat_find(&a, "Battleshipz"), 0);
+
+	check("names in order", cat_cmp("Ёлка", "ежик") > 0 && cat_cmp("paint", "PAINT") == 0 && cat_cmp("Игра", "Игры") < 0 && cat_cmp("ab", "a") > 0 && cat_cmp("a", "ab") < 0 && cat_cmp("Шахматы", "Чат") > 0, 1);
+	static const struct { const char *t; uint32_t max; int closed, want; const char *body; } H[] = {
+		{ "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello", 100, 0, 1, "hello" },
+		{ "HTTP/1.1 200 OK\r\ncontent-length:5\r\nX: y\r\n\r\nhelloMORE", 100, 0, 1, "hello" },
+		{ "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhell", 100, 1, -1, "hell" },
+		{ "HTTP/1.1 200 OK\r\n\r\nhello", 100, 1, 1, "hello" }, { "HTTP/1.1 200 OK\r\n\r\nhello", 4, 1, -1, 0 },
+		{ "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello", 4, 0, -1, "" }, { "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n", 4, 1, -1, "" },
+		{ "HTTP/1.1 404 Not Found\r\nContent-Length: 5\r\n\r\nhello", 100, 1, -1, "" }, { "HTTP/1.1 301 Moved\r\n\r\n", 100, 1, -1, "" },
+		{ "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello", 100, 1, -1, "" }, { "HTTP/1.1 200 OK\r\nContent-Le", 100, 1, -1, "" },
+		{ "SSH-2.0-x\r\n\r\n", 100, 1, -1, "" }, { "HTTP/1.1 200 OK\r\nContent-Length: 5x\r\n\r\nhello", 100, 1, -1, "" }, { "", 100, 1, -1, "" } };
+	for (unsigned k = 0; k < sizeof H / sizeof H[0]; k++)
+		for (uint32_t piece = 1; piece < 90; piece += piece < 8 ? 1 : 40) {
+			snprintf(u, sizeof u, "http %u by %u", k, (unsigned)piece);
+			check(u, http(H[k].t, H[k].max, piece, H[k].closed), H[k].want);
+			if (H[k].body) check(u, nbody == strlen(H[k].body) && !memcmp(body, H[k].body, nbody), 1);
+		}
+	struct chttp h;
+	char longl[700];
+	memset(longl, 'a', sizeof longl);
+	h_start(&h, 10, sink, 0);
+	nbody = 0;
+	check("a long header", h_feed(&h, (const uint8_t *)"HTTP/1.1 200 OK\r\nX: ", 20) | h_feed(&h, (const uint8_t *)longl, sizeof longl) | h_feed(&h, (const uint8_t *)"\r\n\r\nab", 6) | (nbody != 2), 0);
+	h_start(&h, 10, sink, &h);
+	check("the sink's no", h_feed(&h, (const uint8_t *)"HTTP/1.1 200 OK\r\n\r\nab", 21), -7);
+	printf("O24CORE END %d WRONG, %d checks, %d signed texts\n", bad, checks, cases);
+	return bad != 0;
+}

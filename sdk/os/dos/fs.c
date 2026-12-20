@@ -19,6 +19,7 @@
  * fsync, and when it has had no request for FS_IDLE_US. Order on the disk: data, then the FAT, then the
  * directory entry - a cut anywhere leaves at most clusters no file owns (fsck: "lost"). */
 #include <string.h>
+#include <strings.h>
 #include "ff.h"
 #include "diskio.h"
 #include "fs.h"
@@ -467,6 +468,51 @@ static int32_t norm_path(const char *dir, const char *p, char *out)
 	return 0;
 }
 
+/* ---- О23: the state on SD2. A new system image replaces /disk whole, so what the user has set lives on the second card:
+ * /disk/System/Settings (and all in it) and /disk/System/esp32.net are /sd2/malvina/Settings and esp32.net in it. Decided
+ * once, at the system's start (FS_STATE), and kept: a card put in later changes nothing under running programs; taken out:
+ * MV_ENOMEDIUM, never a second copy on /disk. No card, or a write-protected one: all stays on /disk. */
+#define STATE_DIR "1:/malvina/Settings"
+static int state_on;
+static int state_path(const char *p, char *out)  /* p: plain, absolute; 1: it lives on SD2, out is where */
+{
+	static const char dir[] = "/disk/System/Settings", net[] = "/disk/System/esp32.net";
+	size_t n = sizeof dir - 1;
+	if (!state_on || strncmp(p, "/disk/", 6)) return 0;           /* a volume is named as it is, FAT names in any case */
+	if (!strncasecmp(p, dir, n) && (!p[n] || p[n] == '/')) {
+		strcpy(out, STATE_DIR);
+		strcpy(out + sizeof STATE_DIR - 1, p + n);      /* shorter than p */
+		return 1;
+	}
+	if (strcasecmp(p, net)) return 0;
+	strcpy(out, STATE_DIR "/esp32.net");
+	return 1;
+}
+
+/* ---- О23.4: the programs of SD2 over the image's. A file of these folders of /disk that is read (or asked about) is taken
+ * from the same place in /sd2/malvina when it is there: an updated program starts, a new one is found, by the paths the
+ * menus, the Dock and open.cfg know. Only files, only reading: a folder listed, a file written, renamed or deleted is the
+ * one named. The card out: the image's own again. */
+#define OVER_DIR "1:/malvina"
+static int over_path(char *path)        /* path_of's "0:/..."; 1: changed to the card's */
+{
+	static const char *const dirs[] = { "Programs/", "System/Games/", "System/Locale/", "System/Bin/" };
+	static char up[PATH_MAX_];
+	static FILINFO fi;
+	if (path[0] != '0' || !two_disks || !vols[1].sectors) return 0;
+	for (unsigned k = 0; k < sizeof dirs / sizeof dirs[0]; k++) {
+		size_t n = strlen(dirs[k]);
+		if (strncasecmp(path + 3, dirs[k], n) || !path[3 + n]) continue;
+		if (strlen(path) + sizeof OVER_DIR > sizeof up) return 0;
+		strcpy(up, OVER_DIR);
+		strcat(up, path + 2);
+		if (f_stat(up, &fi) != FR_OK || (fi.fattrib & AM_DIR)) return 0;
+		strcpy(path, up);
+		return 1;
+	}
+	return 0;
+}
+
 static mv_tid_t cur_proc;               /* the process of the request being served */
 static char norm[PATH_MAX_];            /* the last path path_of made plain */
 static int32_t path_of(mv_tid_t t, const char *p, char *out)
@@ -483,7 +529,7 @@ static int32_t path_of(mv_tid_t t, const char *p, char *out)
 	if (i == sizeof tmp || (uint32_t)p + i >= 0x400000) return MV_EINVAL;
 	if (!tmp[0]) return MV_ENOENT;
 	int32_t r = norm_path(cwd_get(cur_proc), tmp, norm);
-	return r ? r : fat_path(norm, out);
+	return r ? r : state_path(norm, out) ? 0 : fat_path(norm, out);
 }
 
 /* ---- Б1.2 mv_dir_watch (correction 71): a port told when an entry of its folder changes. The folder is kept as
@@ -754,6 +800,7 @@ static int32_t do_open(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
 	if (r == 1) return MV_EISDIR;           /* "/" */
 	uint32_t acc = q->flags & 3;
 	if (acc == 3) return MV_EINVAL;
+	if (acc == MV_O_RDONLY && !(q->flags & (MV_O_CREAT | MV_O_TRUNC))) over_path(path);
 	BYTE mode = acc == MV_O_RDONLY ? FA_READ : acc == MV_O_WRONLY ? FA_WRITE : FA_READ | FA_WRITE;
 	if (q->flags & MV_O_CREAT) {
 		if (acc == MV_O_RDONLY) mode |= FA_WRITE;   /* FatFs creates only with write access; reads stay refused below */
@@ -1025,6 +1072,7 @@ static int32_t do_stat(const struct fs_req *q, mv_tid_t t)
 	}
 	else {
 		FILINFO fi;
+		over_path(path);
 		FRESULT fr = f_stat(path, &fi);
 		if (fr != FR_OK) return fr_err(fr);
 		stat_fill(&st, mode_of(fi.fattrib), fi.fsize, fat_time(fi.fdate, fi.ftime), fi.fattrib, (uint32_t)(path[0] - '0' + 1));
@@ -1145,6 +1193,70 @@ static int32_t do_inherit(const struct fs_req *q, mv_tid_t t, mv_tid_t proc)
 	static char path[PATH_MAX_];
 	int32_t r = path_of(t, q->path, path);
 	return r < 0 ? r : cwd_put(proc, norm);
+}
+
+/* FS_STATE. The first start with this card: the settings of /disk are copied into Settings.new, which then gets its
+ * name: a cut before that leaves nothing that counts, the next start begins again */
+static FRESULT state_copy(const char *from, const char *to)
+{
+	struct two { FIL a, b; } *f = mv_alloc(sizeof *f, 0);
+	UINT n = 0, w;
+	if (!f) return FR_NOT_ENOUGH_CORE;
+	FRESULT r = f_open(&f->a, from, FA_READ), c;
+	if (r == FR_OK) {
+		if ((r = f_open(&f->b, to, FA_WRITE | FA_CREATE_ALWAYS)) == FR_OK) {
+			do {
+				if ((r = f_read(&f->a, xfer, sizeof xfer, &n)) != FR_OK || !n) break;
+				if ((r = f_write(&f->b, xfer, n, &w)) == FR_OK && w != n) r = FR_DENIED;   /* the card is full */
+			} while (r == FR_OK);
+			c = f_close(&f->b);
+			if (r == FR_OK) r = c;
+		}
+		f_close(&f->a);
+	}
+	mv_free(f);
+	return r;
+}
+static FRESULT state_make(void)
+{
+	static const char nw[] = STATE_DIR ".new", old[] = "0:/System/Settings";
+	static DIR d;
+	static FILINFO e;
+	static char a[sizeof old + FF_MAX_LFN + 2], b[sizeof nw + FF_MAX_LFN + 2];
+	FRESULT r = f_mkdir("1:/malvina");
+	if (r != FR_OK && r != FR_EXIST) return r;
+	r = f_mkdir(nw);                        /* there already: of a start that was cut, its files are written again */
+	if (r != FR_OK && r != FR_EXIST) return r;
+	r = f_opendir(&d, old);
+	if (r == FR_OK) {
+		while ((r = f_readdir(&d, &e)) == FR_OK && e.fname[0]) {
+			if (e.fattrib & AM_DIR) continue;
+			strcpy(a, old); strcat(a, "/"); strcat(a, e.fname);
+			strcpy(b, nw); strcat(b, "/"); strcat(b, e.fname);
+			if ((r = state_copy(a, b)) != FR_OK) break;
+		}
+		f_closedir(&d);
+	} else if (r == FR_NO_PATH || r == FR_NO_FILE) r = FR_OK;
+	if (r != FR_OK) return r;
+	strcpy(b, nw); strcat(b, "/esp32.net");
+	r = state_copy("0:/System/esp32.net", b);
+	if (r != FR_OK && r != FR_NO_FILE && r != FR_NO_PATH) return r;
+	return f_rename(nw, STATE_DIR);
+}
+static int32_t do_state(void)
+{
+	static FILINFO fi;
+	if (state_on) return 1;
+	if (!two_disks || !vols[1].sectors || vols[1].wp) return 0;
+	FRESULT r = f_stat(STATE_DIR, &fi);
+	if (r == FR_OK && !(fi.fattrib & AM_DIR)) return MV_ENOTDIR;
+	if (r == FR_NO_FILE || r == FR_NO_PATH) r = state_make();
+	if (r != FR_OK) return fr_err(r);       /* not FAT, full, broken: as without a card */
+	f_mkdir("1:/malvina/Documents");        /* there already: as it is */
+	f_mkdir(OVER_DIR "/Programs");
+	f_mkdir(OVER_DIR "/Packages");          /* О24: pkg.h; wm watches it */
+	state_on = 1;
+	return 1;
 }
 
 /* FS_VOLUMES: the ids of the volumes fs knows (present or not), up to n of them; their number */
@@ -1289,6 +1401,7 @@ static int32_t fs_main(void *arg)
 				case FS_RESERVE: res = do_reserve(proc); break;
 				case FS_WATCH: res = do_watch(&q, t); break;
 				case FS_DIRWATCH: res = do_dirwatch(&q, t, proc); break;
+				case FS_STATE: res = do_state(); break;
 				case FS_VOLUMES: res = do_volumes(&q, t); break;
 				case FS_VOLINFO: res = do_volinfo(&q, t); break;
 				case FS_OPENDIR: res = do_opendir(&q, t, proc); break;

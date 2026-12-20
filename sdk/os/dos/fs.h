@@ -21,6 +21,7 @@ enum {
 	FS_DUP,                         /* О3: mv_dup / mv_dup2 (fd -> pos, -1: the lowest free number) */
 	FS_RESERVE,                     /* О5.1: the lowest free number, claimed for a pipe's end (os/exec/stream.c) */
 	FS_WATCH,                       /* О6.2: mv_volume_watch (buf: the port, n: the type) */
+	FS_STATE,                       /* О23: the settings live on SD2 from now on (the system's start) */
 	FS_DIRWATCH,                    /* Б1.2 (correction 71): mv_dir_watch (buf: the port, n: the type, path: the folder or NULL) */
 };
 
@@ -43,6 +44,7 @@ struct fs_req {
 
 int32_t __mv_fs_call(struct fs_req *r, uint32_t type);   /* dos.c: send, wait, the result */
 int32_t __mv_fs_start(void);                              /* the OS's start: the fs task; 0 or MV_E* */
+int32_t __mv_state_start(void);                           /* О23: before anyone reads a setting; 1: on SD2, 0: no card (on /disk), MV_E*: on /disk */
 extern mv_port_t *__mv_fs_port;
 
 #endif

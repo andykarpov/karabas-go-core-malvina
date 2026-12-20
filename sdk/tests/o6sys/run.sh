@@ -1,10 +1,10 @@
 #!/bin/bash
 # О6.1 o6sys: the menu at the sign (the programs of /disk/Programs); two frames compared pixel by pixel (syscheck.py),
 # then the same test against broken os sources (each must fail).
-#   run.sh <build dir> <emulator> <cross> "<cflags>" "<ld + flags>" "<objects>" "<libraries>" <disk image>
+#   run.sh <build dir> <emulator> <cross> "<cflags>" "<ld + flags>" "<objects>" "<libraries>" <disk image> <card image>
 set -e
 . "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
-O4=$1; EMU=$2; CROSS=$3; KCFLAGS=$4; LDCMD=$5; OBJS=$6; LIBS=$7; IMG=$8
+O4=$1; EMU=$2; CROSS=$3; KCFLAGS=$4; LDCMD=$5; OBJS=$6; LIBS=$7; IMG=$8; CARD=$9
 HERE=$(cd "$(dirname "$0")" && pwd)
 OS=$HERE/../../os
 T=$(mktemp -d)
@@ -13,9 +13,9 @@ mkdir "$T/progs"
 MTOOLS_SKIP_CHECK=1 mcopy -i "$IMG" ::Programs/Paint.mvx ::Programs/Clock.mvx ::Programs/Terminal.mvx "$T/progs/"
 
 passes() {   # $1 = .mvx: exactly one "O6SYS END 0 WRONG", no WRONG line, the kernel halts, no panic; the frames right
-	cp "$IMG" "$T/disk.img"
+	cp "$IMG" "$T/disk.img"; cp "$CARD" "$T/card.img"
 	rm -f -- "$T"/t[1-4]_000.png
-	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/disk.img" --frames 2500 --quiet --debug-fifo 8 > "$O4/sys_out.txt" 2>&1) || true
+	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/disk.img" --sd2 none --sd2-alt "$T/card.img" --frames 3500 --quiet --debug-fifo 8 > "$O4/sys_out.txt" 2>&1) || true
 	local o=$O4/sys_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O6SYS END' "$o")" = 1 ] \
 		&& grep -qx 'O6SYS END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
@@ -47,9 +47,12 @@ mutant() {   # $1 = what, $2 = source under os/, $3 = sed script on it
 	if passes "$T/m.mvx"; then echo "o6sys: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
-mutant "the sign not lit"                  wm/wm.c 's/if (mopen == 3 \&\& sys_lit) mv_fill(base,/if (0) mv_fill(base,/'
+mutant "the sign not lit"                  wm/wm.c 's/if (mopen == 3 \&\& sys_lit == 1) mv_fill(base,/if (0) mv_fill(base,/'
 mutant "the entries not compared"           wm/wm.c 's/if (sig == sys_sig) return;/(void)sig;/'
 mutant "a new program not seen"            wm/wm.c 's/sig += h ^ (uint32_t)de.bytes \* 2654435761u ^ (uint32_t)de.mtime;/(void)h;/'
+mutant "О23.4: the card's not listed"      wm/wm.c 's/^\tsys_card = 1;/\tsys_card = 0;/'
+mutant "О23.4: on both: twice"             wm/wm.c 's/^\t\tif (had) continue;/\t\t(void)had;/'
+mutant "О23.4: Games twice"                wm/wm.c 's/if (!strcasecmp(sys_gdir\[i\], sub\[j\])) gi = i;/if (0) gi = i;/'
 mutant "the programs not sorted"           wm/wm.c 's/while (k > 0 \&\& strcmp(sys_name\[k - 1\], sys_name\[k\]) > 0) {/while (0) {/'
 mutant "a missing program not grey"        wm/wm.c 's/static int sys_have(const char \*p) { struct mv_stat st = { sizeof st }; return mv_stat(p, \&st) == 0; }/static int sys_have(const char *p) { (void)p; return 1; }/'
 mutant "the programs' icons kept"          wm/wm.c 's/if (mopen != 3 \&\& sysm.isurf) { free_later(sysm.isurf); sysm.isurf = 0; }/(void)0;/'

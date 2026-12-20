@@ -1,0 +1,225 @@
+/* Malvina OS (О24): the core of Catalog.mvx (ccore.h). */
+#include <stdio.h>
+#include <string.h>
+#include <strings.h>
+#include <stdlib.h>
+#include "ccore.h"
+#include "bearssl_hash.h"
+#include "bearssl_rsa.h"
+
+static int b64(int c)
+{
+	return c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : -1;
+}
+static int signature(const char *s, uint8_t sig[256])   /* 344 characters: 256 bytes, two '=' */
+{
+	uint32_t acc = 0, n = 0;
+	for (int k = 0; k < 342; k++) {
+		int v = b64((uint8_t)s[k]);
+		if (v < 0) return 0;
+		acc = acc << 6 | (uint32_t)v;
+		if ((k & 3) == 3) for (int i = 16; i >= 0; i -= 8) sig[n++] = (uint8_t)(acc >> i);
+	}
+	sig[n] = (uint8_t)(acc >> 4);
+	return !(acc & 15) && s[342] == '=' && s[343] == '=' && s[344] == '\n';       /* the last character's spare bits: 0, one text for one signature */
+}
+static int signed_by(const uint8_t key[256], const char *body, uint32_t n, const uint8_t sig[256])
+{
+	uint8_t want[32], got[32], e = 3;
+	br_sha256_context h;
+	br_rsa_public_key pk = { (unsigned char *)key, 256, &e, 1 };
+	br_sha256_init(&h);
+	br_sha256_update(&h, body, n);
+	br_sha256_out(&h, got);
+	return br_rsa_i15_pkcs1_vrfy(sig, 256, BR_HASH_OID_SHA256, 32, &pk, want) && !memcmp(want, got, 32);
+}
+
+int cat_hex(const char *s, uint8_t sum[32])
+{
+	for (int k = 0; k < 64; k++) {
+		int c = (uint8_t)s[k], v = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+		if (v < 0) return 0;
+		sum[k / 2] = (uint8_t)(k & 1 ? sum[k / 2] | v : v << 4);
+	}
+	return 1;
+}
+static const char *num(const char *s, uint32_t *v)
+{
+	uint32_t n = 0;
+	int k = 0;
+	for (; *s >= '0' && *s <= '9'; s++) { if (++k > 9) return 0; n = n * 10 + (uint32_t)(*s - '0'); }
+	*v = n;
+	return k ? s : 0;
+}
+static const char *sum_bytes(const char *s, uint8_t sum[32], uint32_t *n)     /* "<sum> <bytes>": what follows */
+{
+	if (!cat_hex(s, sum) || s[64] != ' ') return 0;
+	return num(s + 65, n);
+}
+static int ids_ok(const char *s) { size_t n = strspn(s, "abcdefghijklmnopqrstuvwxyz0123456789-"); return n && n <= 24 && !s[n]; }
+
+int cat_open(char *t, uint32_t n, const uint8_t key[256], struct cat *c)
+{
+	static const char *const kinds[CK_N] = { "game", "app", "net", "system" };
+	uint8_t sig[256];
+	uint32_t v;
+	memset(c, 0, sizeof *c);
+	if (n < 349 || n > CAT_TEXT || strncmp(t, "sig ", 4) || !signature(t + 4, sig)) return CE_SIG;
+	t += 349;
+	n -= 349;
+	if (!signed_by(key, t, n, sig)) return CE_SIG;
+	if (strlen(t) != n) return CE_TEXT;
+	if (strncmp(t, "malvina-catalog 1\n", 18)) return strncmp(t, "malvina-catalog ", 16) ? CE_TEXT : CE_NEW;
+	struct cat_pkg *p = 0;
+	for (char *s = t + 18, *e; *s; s = e + 1) {
+		if (!(e = strchr(s, '\n'))) return CE_TEXT;
+		*e = 0;
+		char *a = strchr(s, ' ');
+		if (a) *a++ = 0;
+		else if (!strcmp(s, "done")) return !p && c->n && c->serial && c->icons_bytes == (uint32_t)c->n * CAT_ICON && !e[1] ? CE_OK : CE_TEXT;
+		else if (!strcmp(s, "end")) {
+			if (!p || !p->ver || !p->show || !p->name[0] || !p->about[0] || !p->nfiles || p->os < 0 || p->kind < 0) return CE_TEXT;
+			if (!p->name[1]) p->name[1] = p->name[0];
+			if (!p->about[1]) p->about[1] = p->about[0];
+			if (!p->news[1]) p->news[1] = p->news[0];
+			p = 0;
+			continue;
+		} else return CE_TEXT;
+		if (!p) {
+			if (!strcmp(s, "serial")) { const char *q = num(a, &c->serial); if (!q || *q) return CE_TEXT; }
+			else if (!strcmp(s, "icons")) { const char *q = sum_bytes(a, c->icons, &c->icons_bytes); if (!q || *q) return CE_TEXT; }
+			else if (!strcmp(s, "id")) {
+				if (c->n == CAT_MAX || !ids_ok(a)) return CE_TEXT;
+				p = &c->p[c->n++];
+				p->id = a;
+				p->os = p->kind = -1;
+				p->file0 = c->nfiles;
+			}
+			continue;                       /* a line of a later catalogue: passed over */
+		}
+		int ru = strlen(s) > 3 && !strcmp(s + strlen(s) - 3, ".ru");
+		if (ru) s[strlen(s) - 3] = 0;
+		if (!strcmp(s, "ver")) { const char *q = num(a, &v); if (!q || *q || v > 999999) return CE_TEXT; p->ver = (int32_t)v; }
+		else if (!strcmp(s, "show")) { if (strlen(a) > 11) return CE_TEXT; p->show = a; }
+		else if (!strcmp(s, "name")) p->name[ru] = a;
+		else if (!strcmp(s, "about")) p->about[ru] = a;
+		else if (!strcmp(s, "news")) p->news[ru] = a;
+		else if (!strcmp(s, "kind")) { for (int k = 0; k < CK_N; k++) if (!strcmp(a, kinds[k])) p->kind = k; if (p->kind < 0) p->kind = CK_APP; }
+		else if (!strcmp(s, "os")) {
+			uint32_t lo;
+			const char *q = num(a, &v);
+			if (!q || *q != '.' || !(q = num(q + 1, &lo)) || *q || v > 255 || lo > 255) return CE_TEXT;
+			p->os = (int32_t)(v << 8 | lo);
+		} else if (!strcmp(s, "file")) {
+			if (c->nfiles == CAT_MAX * 4 || p->nfiles == CAT_FILES) return CE_TEXT;
+			struct cat_file *f = &c->file[c->nfiles];
+			const char *q = sum_bytes(a, f->sum, &f->bytes);
+			if (!q || *q != ' ' || !f->bytes || strlen(q + 1) > 80) return CE_TEXT;
+			f->place = q + 1;
+			c->nfiles++;
+			p->nfiles++;
+			p->bytes += f->bytes;
+		}
+	}
+	return CE_TEXT;                                 /* no "done" */
+}
+
+int cat_state(const struct cat_pkg *p, int32_t img, int32_t sd, int32_t os)
+{
+	int32_t here = sd > img ? sd : img;
+	if (p->ver <= here) return CS_HAVE;
+	if (p->os > os) return here ? CS_HAVE : CS_OLD_OS;
+	return here ? CS_UPDATE : CS_NEW;
+}
+
+static const char *fold(const char *s, uint32_t *c)     /* a character of UTF-8, small; ё = е */
+{
+	uint32_t a = (uint8_t)*s++;
+	if (a >= 0xC0 && a < 0xE0 && ((uint8_t)*s & 0xC0) == 0x80) a = (a & 31) << 6 | ((uint8_t)*s++ & 63);
+	if ((a >= 'A' && a <= 'Z') || (a >= 0x410 && a <= 0x42F)) a += 32;
+	if (a == 0x401 || a == 0x451) a = 0x435;
+	*c = a;
+	return s;
+}
+static int in(const char *s, const char *q)
+{
+	for (; s && *s; ) {
+		const char *a = s, *b = q;
+		uint32_t x, y;
+		while (*b) {
+			const char *nb = fold(b, &y);
+			if (!*a) break;
+			a = fold(a, &x);
+			if (x != y) break;
+			b = nb;
+		}
+		if (!*b) return 1;
+		s = fold(s, &x);
+	}
+	return 0;
+}
+int cat_find(const struct cat_pkg *p, const char *q)
+{
+	if (!*q) return 1;
+	for (int k = 0; k < 2; k++) if (in(p->name[k], q) || in(p->about[k], q)) return 1;
+	return in(p->id, q);
+}
+int cat_cmp(const char *a, const char *b)
+{
+	uint32_t x = 0, y = 0;
+	while (*a && *b) {
+		a = fold(a, &x);
+		b = fold(b, &y);
+		if (x != y) return x < y ? -1 : 1;
+	}
+	return *a ? 1 : *b ? -1 : 0;
+}
+void cat_do_text(const struct cat *c, const struct cat_pkg *p, char *o, size_t n)
+{
+	size_t at = (size_t)snprintf(o, n, "ver %ld\nshow %s\nos %ld.%ld\n", (long)p->ver, p->show, (long)(p->os >> 8), (long)(p->os & 255));
+	for (int k = 0; k < p->nfiles && at < n; k++) at += (size_t)snprintf(o + at, n - at, "file %s\n", c->file[p->file0 + k].place);
+}
+void cat_url(const char *base, const uint8_t sum[32], char *o, size_t n)
+{
+	size_t at = (size_t)snprintf(o, n, "%s/files/", base);
+	for (int k = 0; k < 32 && at + 2 < n; k++) at += (size_t)snprintf(o + at, n - at, "%02x", sum[k]);
+}
+
+void h_start(struct chttp *h, uint32_t max, int (*sink)(void *, const uint8_t *, uint32_t), void *ctx)
+{
+	memset(h, 0, sizeof *h);
+	h->sink = sink;
+	h->ctx = ctx;
+	h->max = max;
+	h->len = -1;
+}
+int h_feed(struct chttp *h, const uint8_t *b, uint32_t n)
+{
+	while (n && !h->body) {
+		char ch = (char)*b++;
+		n--;
+		if (ch != '\n') { if (ch != '\r' && h->hn < (int)sizeof h->line - 1) h->line[h->hn++] = ch; continue; }
+		h->line[h->hn] = 0;
+		if (!h->code) {
+			if (strncmp(h->line, "HTTP/1.", 7) || strlen(h->line) < 12 || (h->code = atoi(h->line + 9)) != 200) return -1;
+		} else if (!h->hn) {
+			h->body = 1;
+			if (!h->len) return -1;
+		} else if (!strncasecmp(h->line, "Content-Length:", 15)) {
+			const char *s = h->line + 15;
+			uint32_t v;
+			while (*s == ' ') s++;
+			if (!(s = num(s, &v)) || *s || v > h->max) return -1;
+			h->len = (int32_t)v;
+		} else if (!strncasecmp(h->line, "Transfer-Encoding:", 18)) return -1;  /* HTTP/1.0 was asked */
+		h->hn = 0;
+	}
+	if (!n) return 0;
+	if (h->len >= 0 && n > (uint32_t)h->len - h->got) n = (uint32_t)h->len - h->got;
+	if (n > h->max - h->got) return -1;
+	int r = h->sink(h->ctx, b, n);
+	if (r < 0) return r;
+	h->got += n;
+	return h->len >= 0 && h->got == (uint32_t)h->len;
+}
+int h_end(const struct chttp *h) { return h->body && h->got && (h->len < 0 || h->got == (uint32_t)h->len) ? 1 : -1; }

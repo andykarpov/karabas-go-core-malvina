@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.7
+kind app
+name Viewer
+name.ru Просмотр
+about Pictures PNG, JPEG and BMP
+about.ru Картинки PNG, JPEG и BMP
+icon sdk/apps/view/icon.png
+file build/sdk/o4/view.mvx Programs/View.mvx
+file sdk/apps/view/ru.cat System/Locale/ru/view.cat

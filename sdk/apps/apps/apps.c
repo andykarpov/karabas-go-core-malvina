@@ -4,6 +4,7 @@
  * their icons 48 or 32 (Вид), the common one for a program without its own; a double click, Enter or
  * Файл > Запустить starts the selected one detached and the window closes; Esc or the close button: closed. */
 #include <string.h>
+#include <strings.h>
 #include "exec.h"
 #include "dos.h"
 #include "gfx.h"
@@ -68,13 +69,16 @@ static void third(const uint16_t *s, uint16_t *d)
 		}
 }
 
+static int card;                        /* О23.4: a pass over /sd2/malvina/Programs, its files under the names of /disk/Programs (fs reads them so) */
 static void scan_dir(const char *dir, int top)   /* top: /disk/Programs, its directories passed too (one level; Б1.9) */
 {
 	struct mv_dirent de = { .size = sizeof de };
 	char sub[4][16];
 	int ns = 0;
 	size_t dl = strlen(dir);
-	int32_t d = mv_opendir(dir);
+	char real[64] = "/sd2/malvina";
+	strcpy(real + 12, dir + 5);
+	int32_t d = mv_opendir(card ? real : dir);
 	if (d < 0) return;
 	while (np < PMAX && mv_readdir(d, &de) == 0) {
 		size_t l = strlen(de.name);
@@ -85,6 +89,9 @@ static void scan_dir(const char *dir, int top)   /* top: /disk/Programs, its dir
 		if (l < 5 || (strcmp(de.name + l - 4, ".mvx") && strcmp(de.name + l - 4, ".MVX")) || dl + 1 + l + 1 > sizeof path[0]) continue;
 		memcpy(path[np], dir, dl); path[np][dl] = '/';
 		memcpy(path[np] + dl + 1, de.name, l + 1);
+		int had = 0;
+		for (int i = 0; i < np && !had; i++) had = !strcasecmp(path[i], path[np]);
+		if (had) continue;              /* on both */
 		if (mvx2_info(path[np], name[np], sizeof name[0], 0, 0) < 0) continue;   /* not a program */
 		int k = np++;                   /* in by name */
 		while (k > 0 && strcmp(name[k - 1], name[k]) > 0) {
@@ -102,7 +109,7 @@ static void scan_dir(const char *dir, int top)   /* top: /disk/Programs, its dir
 		scan_dir(p, 0);
 	}
 }
-static void scan(void) { scan_dir("/disk/Programs", 1); }   /* the programs of /disk/Programs and of its directories, all by name */
+static void scan(void) { scan_dir("/disk/Programs", 1); card = 1; scan_dir("/disk/Programs", 1); card = 0; }   /* the programs of /disk/Programs and of its directories, all by name */
 
 /* the icons: 16 a row (OS-API 61: the side = the width / 16); 48 at the start from the files, 32 from them when first asked for */
 static const uint16_t *icon48(int k)

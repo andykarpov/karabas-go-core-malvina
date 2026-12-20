@@ -1,0 +1,696 @@
+/* Malvina OS (О24): /disk/Programs/Catalog.mvx, «Каталог программ» (the approved sketch docs/sketches/o24-store.png,
+ * icon A). The programs of the signed catalogue (ccore.c) installed on SD2 over the image (os/dos/pkg.h), by the task of
+ * cstore.c: the window is never held. Three tabs (F1 / F2 / F3): «Каталог» (the search, the kinds), «Обновления» (all
+ * at once or one), «Установлено» (on SD2 / built in; an update taken away). The rows, the lower part and the status line
+ * are drawn here, off the screen, then copied.
+ * "-check": no window: the catalogue asked when a day passed (wm starts it), updates.txt for the top bar. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include "exec.h"
+#include "dos.h"
+#include "gfx.h"
+#include "wm.h"
+#include "ui.h"
+#include "locale.h"
+#include "l10n.h"
+#include "cstore.h"
+
+static mv_catalog_t *l10n_cat;
+
+#define CW 618                          /* the content (the sketch's window 620 x 500) */
+#define CH 474
+#define ROW 44
+#define LOW 156                         /* from the list's end to the window's: the lower part (132), the status line */
+#define LINE_H 24
+#define C_PAGE 0xFFF7F7F7u
+#define C_WHITE 0xFFFFFFFFu
+#define C_TXT 0xFF1E2228u
+#define C_DIM 0xFF646A74u
+#define C_LINE 0xFF969EAAu
+#define C_SEP 0xFFD6DAE0u
+#define C_ROWSEP 0xFFE8EAEEu
+#define C_SEL 0xFFD6E0F0u
+#define C_ACC 0xFF384E88u
+#define C_AMBER 0xFFBE6E14u
+
+static mv_win_t *w;
+static mv_ui_t *u;
+static mv_font_t *r12, *b12, *r13, *b13;
+static int32_t ww = CW, wh = CH;
+static int quit, page, ru, kind;        /* kind: 0 all, else CK_* + 1 */
+static char find[64];
+static struct mv_os_info oi = { .size = sizeof oi };
+static int32_t e_tabs, e_find, e_kind, e_do1, e_do1p, e_do2, e_all, e_daily, e_run, e_take;
+
+static struct cs_set *S;                /* the catalogue shown; NULL: none yet */
+static mv_surface_t *ic32, *ic48;       /* its icons, side by side in columns of 16 */
+static int32_t row[CAT_MAX], nrow, top; /* the tab's rows: packages of S */
+static char sel[3][PKG_ID + 1];         /* each tab's chosen package */
+static char queue[CAT_MAX][PKG_ID + 1];
+static int nqueue, removing, busy_seen, asked;   /* asked: «Проверить» pressed: its failure is told */
+static struct cs_view V;
+static int64_t checked;
+
+/* ---------------------------------------------------------------- words */
+static char dec_sign(void) { const char *d = T(1, "."); return d[0] ? d[0] : '.'; }
+static const char *size_of(uint64_t v)
+{
+	static char b[4][24];
+	static int k;
+	k = (k + 1) & 3;
+	if (v < 1000 * 1024) snprintf(b[k], sizeof b[k], "%lu %s", (unsigned long)((v + 1023) / 1024), T(2, "KB"));
+	else {
+		int gb = v >= 1000ull * 1024 * 1024;
+		uint32_t t = (uint32_t)((v >> (gb ? 20 : 10)) * 10 / 1024);
+		snprintf(b[k], sizeof b[k], "%lu%c%lu %s", (unsigned long)(t / 10), dec_sign(), (unsigned long)(t % 10), gb ? T(4, "GB") : T(3, "MB"));
+	}
+	return b[k];
+}
+static const char *when(void)           /* "today at 17:40" */
+{
+	static char b[80];
+	char t[40];
+	struct tm m;
+	if (!checked) return T(5, "never checked");
+	int64_t now = mv_clock() + mv_tz_offset(checked), at = checked + mv_tz_offset(checked), days = now / 86400 - at / 86400;
+	time_t x = (time_t)at;
+	gmtime_r(&x, &m);
+	if (!days || days == 1) {
+		snprintf(t, sizeof t, "%02d:%02d", m.tm_hour, m.tm_min);
+		snprintf(b, sizeof b, days ? T(7, "checked yesterday at %s") : T(6, "checked today at %s"), t);
+	} else {
+		snprintf(t, sizeof t, ru ? "%02d.%02d.%d" : "%02d/%02d/%d", ru ? m.tm_mday : m.tm_mon + 1, ru ? m.tm_mon + 1 : m.tm_mday, m.tm_year + 1900);
+		snprintf(b, sizeof b, T(8, "checked on %s"), t);
+	}
+	return b;
+}
+
+/* ---------------------------------------------------------------- the packages shown */
+static char head[80];                  /* «Обновлений: 2, всего 109 КБ» */
+static int state(int k) { return cat_state(&S->c.p[k], S->here[k].img, S->here[k].sd, oi.version); }
+static const char *here_show(int k) { const struct cs_here *h = &S->here[k]; return h->sd > h->img ? h->sd_show : h->img_show; }
+static int by_id(const char *id) { for (int k = 0; S && k < S->c.n; k++) if (!strcmp(S->c.p[k].id, id)) return k; return -1; }
+static int queued(int k) { for (int i = 0; i < nqueue; i++) if (!strcmp(queue[i], S->c.p[k].id)) return 1; return 0; }
+static int doing(int k) { return (V.op == CO_INSTALL || V.op == CO_REMOVE) && !strcmp(V.id, S->c.p[k].id); }
+static int sel_at(void) { for (int i = 0; i < nrow; i++) if (!strcmp(S->c.p[row[i]].id, sel[page])) return i; return -1; }
+static int sel_pkg(void) { int i = sel_at(); return i < 0 ? -1 : row[i]; }
+static const char *program_of(int k)    /* what «Запустить» starts; NULL none */
+{
+	const struct cat_pkg *p = &S->c.p[k];
+	for (int i = 0; i < p->nfiles; i++) {
+		const char *f = S->c.file[p->file0 + i].place, *e = strrchr(f, '.');
+		if (!strncmp(f, "Programs/", 9) && e && !strcmp(e, ".mvx")) return f;
+	}
+	return 0;
+}
+static int updates(uint32_t *bytes)
+{
+	int n = 0;
+	if (bytes) *bytes = 0;
+	for (int k = 0; S && k < S->c.n; k++) if (state(k) == CS_UPDATE) { n++; if (bytes) *bytes += S->c.p[k].bytes; }
+	return n;
+}
+static void fill_rows(void)
+{
+	nrow = 0;
+	for (int k = 0; S && k < S->c.n; k++) {
+		const struct cat_pkg *p = &S->c.p[k];
+		if (page == 0 && ((kind && p->kind != kind - 1) || !cat_find(p, find))) continue;
+		if (page == 1 && state(k) != CS_UPDATE) continue;
+		if (page == 2 && !S->here[k].img && !S->here[k].sd) continue;
+		row[nrow++] = k;
+	}
+	for (int i = 1; i < nrow; i++)          /* by name; on «Установлено» what is on the card first */
+		for (int j = i; j > 0; j--) {
+			int a = row[j - 1], b = row[j], sa = page == 2 && S->here[a].sd, sb = page == 2 && S->here[b].sd;
+			if (sa > sb || (sa == sb && cat_cmp(S->c.p[a].name[ru], S->c.p[b].name[ru]) <= 0)) break;
+			row[j - 1] = b;
+			row[j] = a;
+		}
+	if (sel_at() < 0) strcpy(sel[page], nrow ? S->c.p[row[0]].id : "");
+}
+
+/* ---------------------------------------------------------------- drawing */
+static int32_t list_y(void) { return page == 2 ? 54 : 84; }
+static int32_t list_h(void) { return wh - LOW - 10 - list_y(); }
+static mv_surface_t *off(int32_t h)     /* a surface as wide as the window, h high at least */
+{
+	static mv_surface_t *s;
+	static int32_t sw, sh;
+	if (s && (sw != ww || sh < h)) { mv_surface_free(s); s = 0; }
+	if (!s) { sw = ww; sh = h > CH ? h : CH; s = mv_surface_new((uint32_t)sw, (uint32_t)sh, MV_FMT_RGB565, 0); }
+	return s;
+}
+static void show(mv_surface_t *s, int32_t x, int32_t y, int32_t wd, int32_t h)
+{
+	mv_surface_t *win = mv_win_surface(w);
+	mv_rect_t r = { (int16_t)x, (int16_t)y, (int16_t)wd, (int16_t)h };
+	if (win) mv_copy(win, x, y, s, &(mv_rect_t){ 0, 0, (int16_t)wd, (int16_t)h });
+	mv_win_update(w, &r);
+}
+static void rtext(mv_surface_t *s, mv_font_t *f, int32_t rx, int32_t y, const char *t, uint32_t c) { mv_text(s, f, rx - mv_text_width(f, t, -1), y, t, -1, c); }
+static void cut_text(mv_surface_t *s, mv_font_t *f, int32_t x, int32_t y, const char *t, int32_t wd, uint32_t c)        /* … when longer */
+{
+	if (mv_text_width(f, t, -1) <= wd) { mv_text(s, f, x, y, t, -1, c); return; }
+	int32_t n = mv_text_fit(f, t, -1, wd - mv_text_width(f, "…", -1));
+	mv_text(s, f, x + mv_text(s, f, x, y, t, n, c), y, "…", -1, c);
+}
+static void scroll_set(void)
+{
+	int32_t most = nrow * ROW - (list_h() - 2);
+	if (top > most) top = most;
+	if (top < 0) top = 0;
+}
+static void draw_list(void)
+{
+	int32_t lw = ww - 20, h = list_h();
+	mv_surface_t *s = off(h);
+	char t[120];
+	if (!s || h < ROW) return;
+	scroll_set();
+	mv_fill(s, &(mv_rect_t){ 0, 0, (int16_t)lw, (int16_t)h }, C_WHITE);
+	int cur = sel_at(), long_ = nrow * ROW > h - 2;
+	int32_t rx = lw - (long_ ? 26 : 12);
+	mv_clip(s, &(mv_rect_t){ 1, 1, (int16_t)(lw - 2), (int16_t)(h - 2) });
+	for (int i = top / ROW; i < nrow && i * ROW - top < h; i++) {
+		int k = row[i], st = state(k);
+		const struct cat_pkg *p = &S->c.p[k];
+		const struct cs_here *hr = &S->here[k];
+		int32_t y = 1 + i * ROW - top;
+		if (i == cur) {
+			mv_fill(s, &(mv_rect_t){ 1, (int16_t)y, (int16_t)(lw - 2), ROW }, C_SEL);
+			mv_fill(s, &(mv_rect_t){ 1, (int16_t)y, 3, ROW }, C_ACC);
+		}
+		if (ic32) mv_blend(s, 12, y + 6, ic32, &(mv_rect_t){ (int16_t)(32 * (k & 15)), (int16_t)(32 * (k >> 4)), 32, 32 });
+		const char *a = "";
+		mv_font_t *f = r12;
+		uint32_t c = C_DIM;
+		if (doing(k)) { a = V.op == CO_REMOVE ? T(10, "being removed…") : T(11, "being installed…"); f = b12; c = C_ACC; }
+		else if (queued(k)) { a = T(12, "in the queue"); c = C_ACC; }
+		else if (page == 1) { snprintf(t, sizeof t, "%s → %s", here_show(k), p->show); a = t; f = b12; c = C_TXT; }
+		else if (page == 2) {
+			if (hr->sd > hr->img && hr->img) { snprintf(t, sizeof t, T(13, "on SD2, over the built-in %s"), hr->img_show); a = t; c = C_TXT; }
+			else if (hr->sd) { a = T(14, "on SD2"); c = C_TXT; }
+			else a = T(15, "built in");
+		}
+		else if (st == CS_UPDATE) { a = T(16, "an update"); f = b12; c = C_AMBER; }
+		else if (st == CS_HAVE) a = T(17, "installed");
+		else if (st == CS_OLD_OS) { snprintf(t, sizeof t, T(18, "needs Malvina %ld.%ld"), (long)(p->os >> 8), (long)(p->os & 255)); a = t; }
+		int32_t aw = mv_text_width(f, a, -1), bw;
+		char b[80];
+		if (page == 1) snprintf(b, sizeof b, "%s", size_of(p->bytes));
+		else snprintf(b, sizeof b, T(19, "version %s · %s"), page == 2 ? here_show(k) : p->show, size_of(p->bytes));
+		bw = mv_text_width(r12, b, -1);
+		rtext(s, f, rx, y + 18, a, c);
+		rtext(s, r12, rx, y + 35, b, C_DIM);
+		cut_text(s, b13, 54, y + 18, p->name[ru], rx - aw - 12 - 54, C_TXT);
+		cut_text(s, r12, 54, y + 35, p->about[ru], rx - bw - 12 - 54, C_DIM);
+		if (i != cur) mv_fill(s, &(mv_rect_t){ 8, (int16_t)(y + ROW - 1), (int16_t)(rx - 8 + 10), 1 }, C_ROWSEP);
+	}
+	if (!nrow) {
+		const char *e = !S ? (V.op ? T(20, "The catalogue is being read…") : T(21, "No catalogue yet: press “Check now”.")) :
+			page == 0 ? T(22, "Nothing found.") : page == 1 ? T(23, "Everything is up to date.") : T(24, "Nothing is installed.");
+		mv_text(s, r13, (lw - mv_text_width(r13, e, -1)) / 2, h / 2, e, -1, C_DIM);
+	}
+	if (long_) {                            /* the bar: shown and dragged here */
+		int32_t th = (h - 4) * (h - 2) / (nrow * ROW), ty = 2 + (h - 4 - th) * top / (nrow * ROW - (h - 2));
+		mv_fill(s, &(mv_rect_t){ (int16_t)(lw - 15), 1, 14, (int16_t)(h - 2) }, 0xFFECEEF2u);
+		mv_fill(s, &(mv_rect_t){ (int16_t)(lw - 15), 1, 1, (int16_t)(h - 2) }, C_SEP);
+		mv_fill(s, &(mv_rect_t){ (int16_t)(lw - 12), (int16_t)ty, 9, (int16_t)th }, 0xFFB4BCCCu);
+	}
+	mv_clip(s, 0);
+	mv_frame(s, &(mv_rect_t){ 0, 0, (int16_t)lw, (int16_t)h }, C_LINE);
+	show(s, 10, list_y(), lw, h);
+	if (page != 1) return;                  /* the line over the updates */
+	mv_fill(s, &(mv_rect_t){ 0, 0, 360, 24 }, C_PAGE);
+	cut_text(s, b13, 2, 16, head, 356, C_TXT);
+	show(s, 10, 52, 360, 24);
+}
+static int32_t para(mv_surface_t *s, int32_t x, int32_t y, const char *t, int32_t wd, int lines, uint32_t c)    /* wrapped at spaces */
+{
+	for (; *t && lines; lines--, y += 17) {
+		int32_t n = mv_text_fit(r12, t, -1, wd), len = (int32_t)strlen(t);
+		if (n < len) { int32_t k = n; while (k > 0 && t[k] != ' ') k--; if (k > 0) n = k; }
+		if (n <= 0) break;
+		if (lines == 1 && n < len) cut_text(s, r12, x, y, t, wd, c);
+		else mv_text(s, r12, x, y, t, n, c);
+		for (t += n; *t == ' '; t++) ;
+	}
+	return y;
+}
+static void draw_low(void)              /* about the chosen one; over the buttons' row */
+{
+	mv_surface_t *s = off(92);
+	char t[200];
+	int k = sel_pkg(), y0 = wh - LOW;
+	if (!s) return;
+	mv_fill(s, &(mv_rect_t){ 0, 0, (int16_t)ww, 92 }, C_PAGE);
+	int bar = 0;
+	if (k >= 0) {
+		const struct cat_pkg *p = &S->c.p[k];
+		const struct cs_here *h = &S->here[k];
+		int busy = doing(k) && V.op == CO_INSTALL;
+		int32_t x = 72;
+		if (page == 1 && !busy) {
+			snprintf(t, sizeof t, T(30, "What is new in “%s” %s"), p->name[ru], p->show);
+			cut_text(s, b13, 12, 16, t, ww - 24, C_TXT);
+			para(s, 12, 36, p->news[ru] ? p->news[ru] : p->about[ru], ww - 24, 3, C_TXT);
+		} else {
+			if (ic48) mv_blend(s, 12, 4, ic48, &(mv_rect_t){ (int16_t)(48 * (k & 15)), (int16_t)(48 * (k >> 4)), 48, 48 });
+			snprintf(t, sizeof t, "%s %s", p->name[ru], page == 2 ? here_show(k) : p->show);
+			cut_text(s, b13, x, 16, t, ww - x - 12, C_TXT);
+			if (busy) {
+				snprintf(t, sizeof t, T(31, "%s of %s · %s"), size_of(V.done), size_of(V.total), V.file);
+				cut_text(s, r12, x, 36, t, ww - x - 12, C_TXT);
+				mv_text(s, r12, x, 80, T(32, "The window can be used meanwhile. If the connection is lost, the rest is fetched later."), -1, C_DIM);
+				bar = 1;
+			} else if (page == 2) {
+				if (h->sd > h->img && h->img) snprintf(t, sizeof t, T(33, "The update is on SD2. Without it the version %s of the image works."), h->img_show);
+				else if (h->sd) snprintf(t, sizeof t, "%s", T(34, "The program is on SD2. What you made in it stays when it is removed."));
+				else snprintf(t, sizeof t, "%s", T(35, "The program is part of the image."));
+				para(s, x, 34, t, ww - x - 12, 2, C_TXT);
+			} else {
+				int32_t y = para(s, x, 34, p->about[ru], ww - x - 12, 2, C_TXT);
+				int st = state(k);
+				if (st == CS_OLD_OS) snprintf(t, sizeof t, T(36, "It needs Malvina %ld.%ld, here is %ld.%ld."), (long)(p->os >> 8), (long)(p->os & 255), (long)(oi.version >> 8), (long)(oi.version & 255));
+				else if (st == CS_HAVE) snprintf(t, sizeof t, "%s", h->sd > h->img ? T(37, "Installed on SD2.") : T(35, "The program is part of the image."));
+				else snprintf(t, sizeof t, T(38, "It takes %s on SD2"), size_of(p->bytes));
+				mv_text(s, r12, x, y + 6, t, -1, C_DIM);
+			}
+		}
+	}
+	if (bar) {                              /* in the same picture: no flicker */
+		int32_t bw = ww - 92, f = V.total ? (int32_t)((uint64_t)(bw - 4) * V.done / V.total) : 0;
+		mv_fill(s, &(mv_rect_t){ 72, 46, (int16_t)bw, 14 }, C_WHITE);
+		mv_frame(s, &(mv_rect_t){ 72, 46, (int16_t)bw, 14 }, C_LINE);
+		if (f > 0) mv_fill(s, &(mv_rect_t){ 74, 48, (int16_t)(f > bw - 4 ? bw - 4 : f), 10 }, C_ACC);
+	}
+	show(s, 0, y0, ww, 92);
+}
+static void draw_line(void)
+{
+	mv_surface_t *s = off(LINE_H);
+	char t[240], r[80];
+	if (!s) return;
+	mv_fill(s, &(mv_rect_t){ 0, 0, (int16_t)ww, LINE_H }, C_PAGE);
+	mv_fill(s, &(mv_rect_t){ 0, 0, (int16_t)ww, 1 }, C_SEP);
+	if (V.op == CO_INSTALL) snprintf(t, sizeof t, T(40, "One program is being installed · in the queue: %ld"), (long)nqueue);
+	else if (V.op == CO_CHECK) snprintf(t, sizeof t, "%s", T(41, "The catalogue is being asked…"));
+	else if (page == 1) snprintf(t, sizeof t, T(42, "The catalogue was %s · nothing is installed by itself"), when());
+	else if (page == 2) {
+		int n = 0;
+		uint32_t b = 0;
+		for (int k = 0; S && k < S->c.n; k++) if (S->here[k].sd) { n++; b += S->c.p[k].bytes; }
+		snprintf(t, sizeof t, T(43, "Programs on SD2: %ld (%s) · the built-in ones cannot be removed"), (long)n, size_of(b));
+	} else {
+		if (V.room) snprintf(r, sizeof r, T(44, "free on SD2: %s"), size_of(V.room));
+		else snprintf(r, sizeof r, "%s", T(45, "no SD2 card"));
+		snprintf(t, sizeof t, T(46, "Programs in the catalogue: %ld · %s · %s"), (long)(S ? S->c.n : 0), when(), r);
+	}
+	cut_text(s, r12, 8, 16, t, ww - 16, C_DIM);
+	show(s, 0, wh - LINE_H, ww, LINE_H);
+}
+
+/* ---------------------------------------------------------------- buttons, menus */
+enum { M_CHECK = 10, M_CLOSE, M_DO, M_ALL, M_RUN, M_TAKE, M_P0, M_P1, M_P2, M_DAILY, M_ABOUT };
+static struct mv_menu_item menu[20];
+static int nmenu;
+static void item(const char *t, uint32_t id, uint16_t fl, uint8_t lv, uint32_t key, uint32_t mods)
+{
+	menu[nmenu++] = (struct mv_menu_item){ t, id, fl, lv, 0, key, mods, 0, 0 };
+}
+enum { D_NONE = 0, D_INSTALL, D_UPDATE, D_RUN, D_STOP, D_UNQUEUE };
+static int act_of(int k)                /* what the button of «Каталог» / «Обновления» does */
+{
+	if (k < 0) return D_NONE;
+	if (doing(k)) return V.op == CO_INSTALL ? D_STOP : D_NONE;
+	if (queued(k)) return D_UNQUEUE;
+	int st = state(k);
+	return st == CS_NEW ? D_INSTALL : st == CS_UPDATE ? D_UPDATE : st == CS_HAVE && program_of(k) ? D_RUN : D_NONE;
+}
+static const char *act_name(int a)
+{
+	return a == D_UPDATE ? T(51, "Update") : a == D_RUN ? T(52, "Run") : a == D_STOP || a == D_UNQUEUE ? T(53, "Cancel") : T(50, "Install");
+}
+static int can_take(int k) { return k >= 0 && S->here[k].sd && !doing(k) && !queued(k) && !V.op && !nqueue; }
+static void controls(void)
+{
+	static char tab2[40], was[40];
+	uint32_t b;
+	int k = sel_pkg(), n = updates(&b), a = act_of(k);
+	const struct cs_here *h = k >= 0 ? &S->here[k] : 0;
+	if (n) snprintf(tab2, sizeof tab2, "%s (%d)", T(61, "Updates"), n);
+	else snprintf(tab2, sizeof tab2, "%s", T(61, "Updates"));
+	if (strcmp(was, tab2)) { const char *tn[3] = { T(60, "Catalogue"), tab2, T(62, "Installed") }; mv_ui_items(u, e_tabs, tn, 3); strcpy(was, tab2); }
+	if (n) snprintf(head, sizeof head, T(63, "Updates: %ld, %s in all"), (long)n, size_of(b));
+	else snprintf(head, sizeof head, "%s", T(64, "No updates"));
+	int blue = a == D_INSTALL || a == D_UPDATE || a == D_NONE;      /* «Установить»: Enter; «Запустить», «Отмена»: plain */
+	mv_ui_text(u, blue ? e_do1 : e_do1p, act_name(a));
+	mv_ui_show(u, e_do1, blue);
+	mv_ui_show(u, e_do1p, !blue);
+	mv_ui_enable(u, e_do1, a != D_NONE);
+	mv_ui_text(u, e_do2, act_name(a == D_RUN || a == D_NONE ? D_UPDATE : a));
+	mv_ui_enable(u, e_do2, a != D_NONE && a != D_RUN);
+	mv_ui_enable(u, e_all, n > 0 && !nqueue && V.op != CO_INSTALL);
+	mv_ui_text(u, e_take, h && h->sd > h->img && h->img ? T(55, "Take the update away") : T(54, "Remove…"));
+	mv_ui_enable(u, e_take, can_take(k));
+	mv_ui_enable(u, e_run, k >= 0 && (h->img || h->sd) && !doing(k) && program_of(k));
+	nmenu = 0;
+	item(T(70, "File"), 1, 0, 0, 0, 0);
+	item(T(71, "Check now"), M_CHECK, V.op ? MV_MENU_OFF : 0, 1, 0x15, MV_MOD_CTRL);
+	item("", 90, MV_MENU_SEP, 1, 0, 0);
+	item(T(72, "Close"), M_CLOSE, 0, 1, 0x1A, MV_MOD_CTRL);
+	item(T(73, "Program"), 2, 0, 0, 0, 0);
+	item(act_name(a == D_RUN ? D_INSTALL : a), M_DO, a == D_NONE || a == D_RUN ? MV_MENU_OFF : 0, 1, 0, 0);
+	item(T(56, "Update all"), M_ALL, n > 0 && !nqueue && V.op != CO_INSTALL ? 0 : MV_MENU_OFF, 1, 0, 0);
+	item(T(52, "Run"), M_RUN, k >= 0 && (h->img || h->sd) && program_of(k) ? 0 : MV_MENU_OFF, 1, 0, 0);
+	item(T(54, "Remove…"), M_TAKE, can_take(k) ? 0 : MV_MENU_OFF, 1, 0x4C, MV_MOD_CTRL);
+	item(T(74, "View"), 3, 0, 0, 0, 0);
+	item(T(60, "Catalogue"), M_P0, page == 0 ? MV_MENU_CHECKED : 0, 1, 0x3A, 0);
+	item(T(61, "Updates"), M_P1, page == 1 ? MV_MENU_CHECKED : 0, 1, 0x3B, 0);
+	item(T(62, "Installed"), M_P2, page == 2 ? MV_MENU_CHECKED : 0, 1, 0x3C, 0);
+	item("", 91, MV_MENU_SEP, 1, 0, 0);
+	item(T(65, "Check once a day"), M_DAILY, cs_cfg.daily ? MV_MENU_CHECKED : 0, 1, 0, 0);
+	item(T(75, "Help"), 4, 0, 0, 0, 0);
+	item(T(76, "About"), M_ABOUT, 0, 1, 0, 0);
+	mv_win_menu(w, menu, (uint32_t)nmenu);
+}
+static void refresh(void)
+{
+	fill_rows();
+	controls();
+	draw_list();
+	draw_low();
+	draw_line();
+}
+static void see(int i)                  /* row i on the screen, chosen */
+{
+	if (!nrow) return;
+	if (i < 0) i = 0;
+	if (i >= nrow) i = nrow - 1;
+	strcpy(sel[page], S->c.p[row[i]].id);
+	if (i * ROW < top) top = i * ROW;
+	if ((i + 1) * ROW - top > list_h() - 2) top = (i + 1) * ROW - (list_h() - 2);
+	controls();
+	draw_list();
+	draw_low();
+}
+static void set_page(int p)
+{
+	page = p;
+	top = 0;
+	mv_ui_set(u, e_tabs, p);
+	refresh();
+}
+static void build(void)
+{
+	struct mv_ui_item it = { .size = sizeof it };
+#define ADD(kind_, fl_, x_, y_, w_, h_, pg_, text_) (it.kind = (kind_), it.flags = (fl_), it.x = (int16_t)(x_), it.y = (int16_t)(y_), \
+	it.w = (int16_t)(w_), it.h = (int16_t)(h_), it.page = (uint8_t)(pg_), it.tabs = (int16_t)e_tabs, it.text = (text_), mv_ui_add(u, &it))
+	e_tabs = ADD(MV_UI_TABS, MV_UI_WIDE, 10, 10, CW - 20, 28, 0, 0);
+	const char *tn[3] = { T(60, "Catalogue"), T(61, "Updates"), T(62, "Installed") };
+	mv_ui_items(u, e_tabs, tn, 3);
+	ADD(MV_UI_OWN, MV_UI_WIDE | MV_UI_TALL, 10, 84, CW - 20, CH - LOW - 10 - 84, 1, 0);
+	ADD(MV_UI_OWN, MV_UI_WIDE | MV_UI_TALL, 10, 84, CW - 20, CH - LOW - 10 - 84, 2, 0);
+	ADD(MV_UI_OWN, MV_UI_WIDE | MV_UI_TALL, 10, 54, CW - 20, CH - LOW - 10 - 54, 3, 0);
+	ADD(MV_UI_OWN, MV_UI_WIDE | MV_UI_BOTTOM, 0, CH - LOW, CW, 92, 0, 0);
+	ADD(MV_UI_OWN, MV_UI_WIDE | MV_UI_BOTTOM, 0, CH - LINE_H, CW, LINE_H, 0, 0);
+	it.hint = T(66, "Find");
+	it.max = sizeof find - 1;
+	e_find = ADD(MV_UI_FIELD, 0, 10, 50, 250, 0, 1, "");
+	it.hint = 0;
+	it.max = 0;
+	e_kind = ADD(MV_UI_DROP, MV_UI_RIGHT, CW - 160, 50, 150, 0, 1, 0);
+	const char *kn[5] = { T(80, "All kinds"), T(81, "Games"), T(82, "Applications"), T(83, "Network"), T(84, "System") };
+	mv_ui_items(u, e_kind, kn, 5);
+	ADD(MV_UI_OWN, 0, 10, 52, 360, 24, 2, 0);
+	e_all = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_DEFAULT, CW - 140, 50, 130, 0, 2, T(56, "Update all"));
+	e_do1 = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM | MV_UI_DEFAULT, CW - 130, CH - 60, 120, 0, 1, T(50, "Install"));
+	e_do1p = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM | MV_UI_HIDDEN, CW - 130, CH - 60, 120, 0, 1, T(52, "Run"));
+	it.value = cs_cfg.daily;
+	e_daily = ADD(MV_UI_CHECK, MV_UI_BOTTOM, 12, CH - 54, 300, 0, 2, T(65, "Check once a day"));
+	it.value = 0;
+	e_do2 = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM, CW - 130, CH - 60, 120, 0, 2, T(51, "Update"));
+	e_run = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM, CW - 290, CH - 60, 120, 0, 3, T(52, "Run"));
+	e_take = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM, CW - 160, CH - 60, 150, 0, 3, T(54, "Remove…"));
+#undef ADD
+}
+
+/* ---------------------------------------------------------------- orders */
+static void tell(const char *t)
+{
+	const char *b[1] = { "OK" };
+	mv_ui_alert(u, T(0, "Catalogue of programs"), t, b, 1);
+}
+static void next_order(void)
+{
+	while (nqueue && !V.op) {
+		int k = by_id(queue[0]);
+		memmove(queue[0], queue[1], sizeof queue[0] * (size_t)--nqueue);
+		if (k >= 0 && cs_order(CO_INSTALL, S, k)) { cs_look(&V); break; }
+	}
+}
+static void order(int k) { if (nqueue < CAT_MAX) strcpy(queue[nqueue++], S->c.p[k].id); next_order(); refresh(); }
+static void check_now(int told) { asked = told; if (cs_order(CO_CHECK, 0, 0)) { cs_look(&V); refresh(); } }
+static void run(int k)
+{
+	char p[120];
+	const char *f = k >= 0 ? program_of(k) : 0;
+	if (!f) return;
+	snprintf(p, sizeof p, "/disk/%s", f);
+	if (mv_app_open(p, 0) < 0) tell(T(90, "The program did not start."));
+}
+static void act(int k)
+{
+	switch (act_of(k)) {
+	case D_INSTALL: case D_UPDATE:
+		if (!V.room && !V.op) { tell(T(91, "There is nowhere to install to: no SD2 card.\nPut the card in and press again.")); cs_order(CO_LOAD, 0, 0); return; }
+		order(k);
+		break;
+	case D_RUN: run(k); break;
+	case D_STOP: cs_stop(); break;
+	case D_UNQUEUE:
+		for (int i = 0; i < nqueue; i++)
+			if (!strcmp(queue[i], S->c.p[k].id)) { memmove(queue[i], queue[i + 1], sizeof queue[0] * (size_t)(--nqueue - i)); break; }
+		refresh();
+		break;
+	}
+}
+static int32_t ask_take;
+static void take(int k)
+{
+	char t[240];
+	if (!can_take(k) || ask_take > 0) return;
+	const struct cs_here *h = &S->here[k];
+	if (h->sd > h->img && h->img) { if (cs_order(CO_REMOVE, S, k)) { cs_look(&V); refresh(); } return; }    /* only the built-in again: not asked */
+	snprintf(t, sizeof t, T(92, "Remove “%s”?\nWhat you made in it stays in Documents."), S->c.p[k].name[ru]);
+	const char *b[2] = { T(93, "Remove"), T(53, "Cancel") };
+	ask_take = mv_ui_alert(u, T(94, "Remove a program"), t, b, 2);
+	removing = k;
+}
+static void icons_up(void)
+{
+	if (ic32) mv_surface_free(ic32);
+	if (ic48) mv_surface_free(ic48);
+	ic32 = ic48 = 0;
+	if (!S || !S->icons) return;
+	uint32_t rows = (uint32_t)(S->c.n + 15) / 16;
+	ic32 = mv_surface_new(512, 32 * rows, MV_FMT_ARGB4444, MV_SURF_CLEAR);
+	ic48 = mv_surface_new(768, 48 * rows, MV_FMT_ARGB4444, MV_SURF_CLEAR);
+	for (int k = 0; k < S->c.n; k++) {
+		const uint8_t *p = S->icons + k * CAT_ICON;
+		if (ic32) mv_put(ic32, 32 * (k & 15), 32 * (k >> 4), p, 32, 32, 64, MV_FMT_ARGB4444);
+		if (ic48) mv_put(ic48, 48 * (k & 15), 48 * (k >> 4), p + 2048, 48, 48, 96, MV_FMT_ARGB4444);
+	}
+	free(S->icons);                         /* in the video memory now */
+	S->icons = 0;
+}
+static void tick(void)                  /* what the task did */
+{
+	struct cs_view was = V;
+	cs_look(&V);
+	struct cs_set *s = cs_take();
+	if (s) {
+		cs_free(S);
+		S = s;
+		icons_up();
+	}
+	if (V.ended != busy_seen) {
+		busy_seen = V.ended;
+		char t[240], nm[80] = "";
+		int k = by_id(V.id), e = V.err;
+		if (k >= 0) snprintf(nm, sizeof nm, "%s", S->c.p[k].name[ru]);
+		if (was.op == CO_CHECK) {
+			if (e == CSE_OK) { checked = mv_clock(); cs_updates_put(S, checked, ru); }
+			else if (e == CSE_NET && asked) tell(S ? T(100, "The catalogue did not open: no connection.\nThe one read before is shown.") : T(101, "The catalogue did not open: no connection.\nThe network is set up in Settings."));
+			else if (e == CSE_SIG) tell(T(102, "The catalogue's signature is wrong.\nIt was not taken."));
+			else if (e == CSE_NEW) tell(T(103, "The catalogue is of a newer kind.\nUpdate Malvina to open it."));
+			else if (e == CSE_DISK) tell(T(104, "Not enough memory."));
+		} else if (was.op == CO_INSTALL || was.op == CO_REMOVE || V.id[0]) {
+			if (S) { cs_here(S); cs_updates_put(S, 0, ru); }
+			if (e != CSE_OK) nqueue = 0;
+			t[0] = 0;
+			if (e == CSE_NET) snprintf(t, sizeof t, T(105, "“%s” is not installed: the connection was lost.\nWhat was fetched stays: install it again later."), nm);
+			else if (e == CSE_SUM) snprintf(t, sizeof t, T(106, "“%s”: a file came damaged.\nIt was deleted, the version before is in its place."), nm);
+			else if (e == CSE_CARD) snprintf(t, sizeof t, "%s", T(107, "The SD2 card is out or cannot be written."));
+			else if (e == CSE_FULL) snprintf(t, sizeof t, "%s", T(108, "Not enough room on SD2."));
+			else if (e == CSE_DISK) snprintf(t, sizeof t, "%s", T(109, "The SD2 card gave an error."));
+			else if (e == CSE_BUSY) snprintf(t, sizeof t, T(110, "“%s” is running.\nIt will be done when Malvina starts next time."), nm);
+			if (t[0]) tell(t);
+		}
+		next_order();
+		refresh();
+	} else if (s) refresh();
+	else if (V.op == CO_INSTALL && (V.done / 4096 != was.done / 4096 || strcmp(V.file, was.file))) draw_low();
+}
+static void about(void)
+{
+	tell(T(120, "Programs for Malvina from karabas.uk.\nThey are installed on SD2; the image does not change."));
+}
+
+/* ---------------------------------------------------------------- the loop */
+static void daily_set(void) { cs_cfg_write(); if (S && V.room) cs_updates_put(S, 0, ru); controls(); }  /* the top bar's check too */
+static void ui_act(const struct mv_ui_act *a)
+{
+	if (a->what == MV_UI_ANSWER) {
+		if (a->id != ask_take) return;
+		ask_take = 0;
+		if (a->value == 0 && S && removing < S->c.n && can_take(removing) && cs_order(CO_REMOVE, S, removing)) { cs_look(&V); refresh(); }
+		return;
+	}
+	if (a->id == e_tabs && a->what == MV_UI_CHANGE) { set_page(a->value); return; }
+	if (a->id == e_find && a->what == MV_UI_EDIT) { mv_ui_text_get(u, e_find, find, sizeof find); top = 0; refresh(); return; }
+	if (a->id == e_kind && a->what == MV_UI_CHANGE) { kind = a->value; top = 0; refresh(); return; }
+	if (a->id == e_daily && a->what == MV_UI_CHANGE) { cs_cfg.daily = a->value; daily_set(); return; }
+	if (a->what != MV_UI_PRESS) return;
+	if (a->id == e_do1 || a->id == e_do1p || a->id == e_do2) act(sel_pkg());
+	else if (a->id == e_all) { for (int k = 0; S && k < S->c.n; k++) if (state(k) == CS_UPDATE && !doing(k) && !queued(k)) strcpy(queue[nqueue++], S->c.p[k].id); next_order(); refresh(); }
+	else if (a->id == e_run) run(sel_pkg());
+	else if (a->id == e_take) take(sel_pkg());
+}
+static void menu_act(uint32_t id)
+{
+	struct mv_ui_act a = { .size = sizeof a, .what = MV_UI_PRESS };
+	switch (id) {
+	case M_CHECK: check_now(1); break;
+	case M_CLOSE: quit = 1; break;
+	case M_DO: act(sel_pkg()); break;
+	case M_ALL: a.id = e_all; ui_act(&a); break;
+	case M_RUN: run(sel_pkg()); break;
+	case M_TAKE: take(sel_pkg()); break;
+	case M_P0: case M_P1: case M_P2: set_page((int)(id - M_P0)); break;
+	case M_DAILY: cs_cfg.daily = !cs_cfg.daily; mv_ui_set(u, e_daily, cs_cfg.daily); daily_set(); break;
+	case M_ABOUT: about(); break;
+	}
+}
+static int drag = -1;                   /* the bar held: where in the thumb */
+static int in_list(const struct mv_event *e) { return e->x >= 10 && e->x < ww - 10 && e->y >= list_y() && e->y < list_y() + list_h(); }
+static void drag_to(int32_t y)
+{
+	int32_t h = list_h(), th = (h - 4) * (h - 2) / (nrow * ROW), room = h - 4 - th;
+	if (room > 0) top = (y - list_y() - 2 - drag) * (nrow * ROW - (h - 2)) / room;
+	draw_list();
+}
+static int own(const struct mv_event *e)        /* 1: taken here */
+{
+	int32_t h = list_h(), full = nrow * ROW;
+	switch (e->type) {
+	case MV_EV_KEY_DOWN: {
+		if (e->mods & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_GUI)) return 0;
+		int i = sel_at(), pg = h / ROW;
+		if (e->key == 0x52) see(i - 1);
+		else if (e->key == 0x51) see(i + 1);
+		else if (e->key == 0x4B) see(i - pg);
+		else if (e->key == 0x4E) see(i + pg);
+		else return 0;
+		return 1;
+	}
+	case MV_EV_WHEEL:
+		if (!in_list(e)) return 0;
+		top -= e->dy * ROW;
+		draw_list();
+		return 1;
+	case MV_EV_BUTTON_DOWN:
+		if (e->button != 1 || !in_list(e)) return 0;
+		mv_ui_focus(u, 0);
+		if (full > h - 2 && e->x >= ww - 10 - 15) {
+			int32_t th = (h - 4) * (h - 2) / full, ty = 2 + (h - 4 - th) * top / (full - (h - 2)), y = e->y - list_y();
+			if (y < ty) { top -= h - ROW; draw_list(); }
+			else if (y >= ty + th) { top += h - ROW; draw_list(); }
+			else drag = y - ty;
+			return 1;
+		}
+		{
+			int i = (e->y - list_y() - 1 + top) / ROW;
+			if (i >= 0 && i < nrow) see(i);
+		}
+		return 1;
+	case MV_EV_MOUSE_MOVE:
+		if (drag < 0) return 0;
+		drag_to(e->y);
+		return 1;
+	case MV_EV_BUTTON_UP:
+		if (drag < 0) return 0;
+		drag = -1;
+		return 1;
+	}
+	return 0;
+}
+int main(int argc, char **argv)
+{
+	ru = !strcmp(mv_lang(), "ru");
+	if (argc > 1 && !strcmp(argv[1], "-check")) return cs_daily(ru);
+	l10n_cat = mv_cat_open("catalog");
+	mv_os_info(&oi);
+	cs_cfg_read();
+	r12 = mv_font_open(0, 12, 0);
+	b12 = mv_font_open(0, 12, MV_FONT_BOLD);
+	r13 = mv_font_open(0, 13, 0);
+	b13 = mv_font_open(0, 13, MV_FONT_BOLD);
+	struct mv_win_new n = { sizeof n, T(0, "Catalogue of programs"), MV_WIN_CENTER, MV_WIN_CENTER, CW, CH, MV_WIN_DECOR | MV_WIN_RESIZE, MV_FMT_RGB565, 255, 520, 380 };
+	if (!(w = mv_win_open(&n)) || !(u = mv_ui_new(w)) || !cs_start()) return 1;
+	checked = cs_checked();
+	build();
+	cs_order(CO_LOAD, 0, 0);
+	cs_look(&V);
+	mv_ui_draw(u);
+	refresh();
+	int loaded = 0, card = 0;
+	mv_port_t *watch = mv_port_create(0);   /* the card put in, taken out */
+	if (watch) mv_volume_watch(watch, 1);
+	struct mv_event e = { .size = sizeof e };
+	struct mv_ui_act a = { .size = sizeof a };
+	while (!quit) {
+		uint32_t t = mv_ui_timeout(u);
+		int got = mv_event(&e, t < 100000 ? t : 100000) == 1;
+		tick();
+		for (struct mv_msg *m; watch && (m = mv_msg_get(watch)); mv_free(m)) card = 1;
+		if (card && !V.op && cs_order(CO_LOAD, 0, 0)) { card = 0; cs_look(&V); }
+		if (!loaded && V.ended) {               /* the card's shown; older than a day: asked again at once */
+			loaded = 1;
+			int64_t now = mv_clock();
+			if (!S || now < checked || now - checked >= 86400) check_now(!S);
+		}
+		if (!got) { if (mv_ui_event(u, 0, &a) == 1) ui_act(&a); continue; }
+		if (e.win == w) {
+			if (e.type == MV_EV_CLOSE) { quit = 1; continue; }
+			if (e.type == MV_EV_MENU && e.key >= M_CHECK && e.key <= M_ABOUT) { menu_act(e.key); continue; }
+			if (e.type == MV_EV_RESIZE) {
+				ww = e.w;
+				wh = e.h;
+				if (mv_ui_event(u, &e, &a) == 1) ui_act(&a);
+				refresh();
+				continue;
+			}
+			if (own(&e)) continue;
+		}
+		if (mv_ui_event(u, &e, &a) == 1) ui_act(&a);
+	}
+	mv_volume_watch(0, 0);
+	cs_quit();
+	mv_ui_free(u);
+	mv_win_close(w);
+	return 0;
+}

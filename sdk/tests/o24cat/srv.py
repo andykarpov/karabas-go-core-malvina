@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""О24 o24cat: srv.py <www> <port file> <log>: the catalogue's made-up server. /ok/, /old/: the folders; over /ok/:
+/slow/ (a big file 8 ms a 2 KB), /bad/ (a byte of each big file changed), /cut/ (a big file's first asking broken off
+in its middle), /sig/ (a letter of the catalogue changed), /none/ (nothing there)."""
+import http.server
+import os
+import sys
+import time
+
+WWW, PORT, LOG = sys.argv[1:4]
+cut = set()
+
+
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        mode, _, path = self.path[1:].partition('/')
+        with open(LOG, 'a') as f:
+            f.write(self.path + '\n')
+        real = os.path.join(WWW, 'old' if mode == 'old' else 'ok', path)
+        if mode == 'none' or '..' in path or not os.path.isfile(real):
+            self.send_error(404)
+            return
+        d = open(real, 'rb').read()
+        big = len(d) == 90000
+        if mode == 'bad' and big:
+            d = d[:70000] + bytes([d[70000] ^ 1]) + d[70001:]
+        if mode == 'sig' and path == 'catalog.txt':
+            d = d.replace(b'Chess', b'Chesz')
+        self.send_response(200)
+        self.send_header('Content-Length', str(len(d)))
+        self.end_headers()
+        if mode == 'cut' and big and path not in cut:
+            cut.add(path)
+            self.wfile.write(d[:40000])
+            return
+        for k in range(0, len(d), 2048):
+            self.wfile.write(d[k:k + 2048])
+            if mode == 'slow' and big:
+                time.sleep(0.008)
+
+    def log_message(self, *a):
+        pass
+
+
+s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
+open(PORT + '.t', 'w').write(str(s.server_port) + '\n')
+os.rename(PORT + '.t', PORT)
+s.serve_forever()

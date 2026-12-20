@@ -1,0 +1,13 @@
+#!/bin/bash
+# О24: the signed catalogue of programs for the server: build/store/ (catalog.txt, files/). The key is outside the
+# repository; its public half must be the one in Catalog.mvx (apps/catalog/key.h).
+#   mkstore.sh <key.pem> [<catalog.txt published before>]
+set -e
+KEY=${1:?the private key}
+SDK=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$SDK/.." && pwd)
+case $(realpath "$KEY") in "$ROOT"/build/*) ;; "$ROOT"/*) echo "mkstore: the key is inside the repository"; exit 1;; esac
+python3 "$SDK/tools/mkcatalog.py" --pub "$KEY" | cmp -s - "$SDK/apps/catalog/key.h" || { echo "mkstore: not the key of sdk/apps/catalog/key.h"; exit 1; }
+make -s -C "$SDK" o6img-parts
+make -s -C "$SDK/ext/malvina-workshop" SDK="$SDK" build/Workshop.mvx
+python3 "$SDK/tools/mkcatalog.py" "$SDK/packages" "$ROOT/build/store" --root "$ROOT" --key "$KEY" ${2:+--prev "$2"}

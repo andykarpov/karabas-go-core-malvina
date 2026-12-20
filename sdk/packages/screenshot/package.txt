@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.7
+kind app
+name Screenshot
+name.ru Снимок экрана
+about The screen, a window or a part of it into a file
+about.ru Экран, окно или часть экрана в файл
+icon sdk/apps/screenshot/icon.png
+file build/sdk/o4/screenshot.mvx Programs/Screenshot.mvx
+file sdk/apps/screenshot/ru.cat System/Locale/ru/screenshot.cat

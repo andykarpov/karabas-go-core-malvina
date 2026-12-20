@@ -1,0 +1,314 @@
+/* О24 o24cat: Catalog.mvx («Каталог программ», the approved sketch o24-store.png) in the emulator in Russian: the ESP8266
+ * dials srv.py on the PC, the card is SD2. /disk/mode.txt: "main", "nocard". Frames: CATSHOT <name> (shots.py). */
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+#include "exec.h"
+#include "dos.h"
+#include "gfx.h"
+#include "wm.h"
+#include "net.h"
+#include "../../os/wm/wmsrv.h"
+#include "../kernel/kernel.h"
+#include "../../os/dos/pkg.h"
+
+void __mv_kdebug(const char *s);
+int32_t __mv_fs_start(void);
+mv_err_t __mv_fs_quit(void);
+int32_t __mv_state_start(void);
+int32_t __mv_net_start(void);
+mv_err_t __mv_net_quit(void);
+int __mv_alive(mv_tid_t id);
+int __mv_wm_titled(const char *t);
+extern int32_t __mv_wm_pointer[2];
+extern int __mv_wm_no_cursor;
+extern uint32_t __mv_wm_upd_first_us, __mv_wm_upd_again_us;
+static int bad;
+static void say(const char *f, ...)
+{
+	char b[400];
+	va_list ap;
+	va_start(ap, f);
+	vsnprintf(b, sizeof b, f, ap);
+	va_end(ap);
+	__mv_kdebug(b);
+}
+static void check(const char *what, long got, long want)
+{
+	say("%-72s %10ld %10ld  %s\n", what, got, want, got == want ? "ok" : "WRONG");
+	if (got != want) bad++;
+}
+static void quiet(int ms) { mv_sleep_us((uint32_t)ms * 1000); }
+static void point(int x, int y)
+{
+	say("EMU MOUSE %d %d 0 0\n", x - (int)__mv_wm_pointer[0], y - (int)__mv_wm_pointer[1]);
+	for (int k = 0; k < 500 && (__mv_wm_pointer[0] != x || __mv_wm_pointer[1] != y); k++) quiet(1);
+	quiet(40);
+}
+static void click(int x, int y) { point(x, y); say("EMU MOUSE 0 0 1 0\n"); quiet(60); say("EMU MOUSE 0 0 0 0\n"); quiet(150); }
+static void key(int k, int mod)
+{
+	if (mod) say("EMU KEYS %d %d %du %du\n", mod, k, k, mod);
+	else say("EMU KEYS %d %du\n", k, k);
+	quiet(150);
+}
+static mv_surface_t *grab;
+static uint32_t screen_sum(void)
+{
+	struct mv_surface_info si = { .size = sizeof si };
+	uint32_t h = 0;
+	if (!grab || mv_screen_grab(grab, 0, 0, 0, 0) || mv_surface_info(grab, &si)) return 0;
+	const uint8_t *p = mv_surface_lock(grab);
+	if (!p) return 0;
+	for (int y = 25; y < 600; y += 3) {
+		const uint32_t *r = (const uint32_t *)(p + (uint32_t)y * si.stride);
+		for (int x = 0; x < 400; x++) h = (h << 5 | h >> 27) + r[x];
+	}
+	mv_surface_unlock(grab);
+	return h | 1;
+}
+static void shot(const char *name)      /* when the screen is still for 0.6 s */
+{
+	uint32_t was = 0;
+	int same = 0;
+	for (int t = 0; t < 100 && same < 3; t++) {
+		uint32_t h = screen_sum();
+		same = h && h == was ? same + 1 : 0;
+		was = h;
+		quiet(200);
+	}
+	check(name, same, 3);
+	say("CATSHOT %s\n", name);
+	say("EMU SHOTS 1 %s\n", name);
+	quiet(200);
+}
+static int there(const char *p) { struct mv_stat st = { .size = sizeof st }; return mv_stat(p, &st) == 0; }
+static int wait_for(const char *p, int on, int s)
+{
+	for (int k = 0; k < s * 20; k++) { if (there(p) == on) return 1; quiet(50); }
+	return 0;
+}
+static char buf[8192];
+static const char *text(const char *p)
+{
+	int32_t fd = mv_open(p, MV_O_RDONLY, 0), r = 0;
+	if (fd >= 0) { r = mv_read(fd, buf, sizeof buf - 1); mv_close(fd); }
+	buf[r > 0 ? r : 0] = 0;
+	return buf;
+}
+static int same(const char *a, const char *b)
+{
+	static char x[4096], y[4096];
+	int32_t f = mv_open(a, MV_O_RDONLY, 0), g = mv_open(b, MV_O_RDONLY, 0), n = 1, ok = f >= 0 && g >= 0;
+	while (ok && n > 0) { n = mv_read(f, x, sizeof x); ok = n >= 0 && mv_read(g, y, sizeof y) == n && !memcmp(x, y, (size_t)n); }
+	if (f >= 0) mv_close(f);
+	if (g >= 0) mv_close(g);
+	return ok;
+}
+static void put(const char *p, const char *t)
+{
+	int32_t fd = mv_open(p, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	mv_write(fd, t, (uint32_t)strlen(t));
+	mv_close(fd);
+}
+static char port[16];
+static mv_tid_t start(const char *server, const char *arg)      /* Catalog.mvx with that server; the clock put back: the frames' "17:40" */
+{
+	char b[160];
+	snprintf(b, sizeof b, "daily = 1\nserver = http://127.0.0.1:%s/%s\n", port, server);
+	put("/disk/System/Settings/catalog.cfg", b);
+	static int first;                       /* forward only: else the catalogue asks by itself */
+	mv_clock_set(1797724800 + 17 * 3600 + (40 + 2 * first++) * 60);      /* 2026-12-20 17:40, 17:42, .. */
+	const char *av[] = { "Catalog.mvx", arg, 0 };
+	struct mv_exec x = { sizeof x, "/disk/Programs/Catalog.mvx", av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+	return mv_exec(&x);
+}
+static int ended(mv_tid_t t, int s) { for (int k = 0; k < s * 20 && __mv_alive(t); k++) quiet(50); return !__mv_alive(t); }
+static void close_it(mv_tid_t t) { key(26, 224); check("Ctrl+W: the program ended", ended(t, 8), 1); }
+
+#define P "/sd2/malvina/"
+#define K PKG_DIR "/"
+static void main_(void)
+{
+	mv_tid_t t = start("ok", 0);
+	check("the first catalogue asked by itself", wait_for(K "updates.txt", 1, 40), 1);
+	shot("a1");
+	check("updates.txt", !strcmp(text(K "updates.txt") + 8 + 10 + 1, "Чат IRC 1.1\nРисовалка 1.4\n"), 1);
+	key(59, 0);
+	shot("b1");
+	key(81, 0);                             /* ↓: «Рисовалка» */
+	shot("b2");
+	key(60, 0);
+	shot("d1");
+	key(58, 0);
+	close_it(t);
+
+	t = start("slow", 0);                   /* the kept catalogue, not asked again */
+	quiet(4000);
+	key(78, 0);                             /* PgDn, then the mouse on «Мастерская» */
+	click(300, 265);
+	shot("a2");
+	key(40, 0);                             /* Enter: «Установить» */
+	check("the install began", wait_for(K "workshop.new/1", 1, 20), 1);
+	quiet(1200);
+	say("CATLOOK c1\n"); say("EMU SHOTS 1 c1\n");
+	check("installed", wait_for(K "workshop.pkg", 1, 60), 1);
+	check("its data", same(P "System/Games/workshop/Workshop.dat", "/disk/w.dat"), 1);
+	check("its program, over the image's folder", there("/disk/Programs/Workshop.mvx") && there(P "System/Locale/ru/workshop.cat"), 1);
+	check("nothing left of the fetch", there(K "workshop.new") + there(K "workshop.do"), 0);
+	shot("a3");
+	check("Paint: the image's", same("/disk/Programs/Paint.mvx", "/disk/m1.mvx"), 1);
+	key(59, 0);
+	key(40, 0);                             /* Enter: «Обновить всё» */
+	check("all updated", wait_for(K "paint.pkg", 1, 30) && wait_for(K "irc.pkg", 1, 30), 1);
+	shot("b3");
+	check("Paint: the card's", same("/disk/Programs/Paint.mvx", "/disk/m2.mvx"), 1);
+	check("updates.txt without them", strchr(text(K "updates.txt"), '\n')[1], 0);
+	key(60, 0);
+	key(75, 0);                             /* PgUp: the first */
+	key(81, 0);
+	shot("d2");
+	click(600, 494);                        /* «Убрать обновление» */
+	check("the update taken away", wait_for(K "paint.pkg", 0, 20), 1);
+	check("Paint: the image's again", same("/disk/Programs/Paint.mvx", "/disk/m1.mvx") && !there(P "Programs/Paint.mvx"), 1);
+	key(75, 0);
+	click(600, 494);                        /* «Удалить…» («Мастерская») */
+	shot("e1");
+	key(40, 0);
+	check("removed", wait_for(K "workshop.pkg", 0, 20), 1);
+	quiet(500);
+	check("all of it", there(P "Programs/Workshop.mvx") + there(P "System/Games/workshop/Workshop.dat") + there(P "System/Locale/ru/workshop.cat") + there(K "workshop.del"), 0);
+	close_it(t);
+
+	t = start("bad", 0);                    /* a damaged file */
+	quiet(4000);
+	click(300, 300);
+	key(40, 0);
+	check("the damaged file deleted", wait_for(K "workshop.new/1", 1, 20) && wait_for(K "workshop.new/1", 0, 40), 1);
+	shot("e2");
+	check("not installed", there(K "workshop.pkg") + there(P "Programs/Workshop.mvx"), 0);
+	check("the good file kept", there(K "workshop.new/0"), 1);
+	key(40, 0);
+	close_it(t);
+
+	t = start("cut", 0);                    /* the connection lost, then again */
+	quiet(4000);
+	click(300, 300);
+	key(40, 0);
+	check("cut off", wait_for(K "workshop.new/1", 1, 20) && wait_for(K "workshop.new/1", 0, 40), 1);
+	shot("e3");
+	key(40, 0);
+	quiet(300);
+	key(40, 0);
+	check("again: installed", wait_for(K "workshop.pkg", 1, 40) && same(P "System/Games/workshop/Workshop.dat", "/disk/w.dat"), 1);
+	close_it(t);
+
+	static char was[8192];
+	strcpy(was, text(K "catalog.txt"));
+	t = start("sig", 0);                    /* asked by the menu's Ctrl+R */
+	quiet(4000);
+	key(21, 224);
+	quiet(4000);
+	shot("e4");
+	key(40, 0);
+	close_it(t);
+	check("a wrong signature: the kept one as it was", !strcmp(was, text(K "catalog.txt")), 1);
+	t = start("old", 0);
+	quiet(4000);
+	key(21, 224);
+	quiet(8000);
+	shot("a4");
+	close_it(t);
+	check("an older catalogue not taken", !strcmp(was, text(K "catalog.txt")), 1);
+	t = start("none", 0);                   /* 404 */
+	quiet(4000);
+	key(21, 224);
+	quiet(6000);
+	shot("e5");
+	key(40, 0);
+	int32_t held = mv_open("/disk/Programs/IRC.mvx", MV_O_RDONLY, 0);       /* as if it ran */
+	key(60, 0);
+	key(75, 0);                             /* «Чат IRC» after «Мастерская»: the second */
+	key(81, 0);
+	click(600, 494);
+	shot("e6");
+	key(40, 0);
+	close_it(t);
+	check("a running program's update: waits", there(K "irc.del") && there(P "Programs/IRC.mvx"), 1);
+	mv_close(held);
+	check("done by the start", pkg_start(0x0006) == 0 && !there(K "irc.del") && !there(P "Programs/IRC.mvx"), 1);
+
+	/* once a day */
+	put(K "updates.txt", "checked 5\nOld 1\n");
+	check("-check ends", ended(start("ok", "-check"), 30), 1);
+	check("a day passed: asked", !strncmp(text(K "updates.txt"), "checked 17977", 13) && strstr(buf, "\nЧат IRC 1.1\n"), 1);
+	put(K "updates.txt", "checked 1797784800\nOld 1\n");
+	check("-check ends", ended(start("ok", "-check"), 30), 1);
+	check("not passed: not asked", !strcmp(text(K "updates.txt"), "checked 1797784800\nOld 1\n"), 1);
+
+	/* the top bar: the arrow, its menu, the check it starts */
+	quiet(500);
+	click(690, 10);
+	shot("f1");
+	key(41, 0);
+	__mv_wm_upd_first_us = 1000000;         /* now it may */
+	put(K "updates.txt", "checked 5 off\n");
+	quiet(6000);
+	check("off: not asked", !strcmp(text(K "updates.txt"), "checked 5 off\n"), 1);
+	shot("f2");
+	put(K "updates.txt", "checked 5\n");
+	for (int k = 0; k < 600 && !strstr(text(K "updates.txt"), "IRC"); k++) quiet(50);
+	check("wm asks: a day passed", strstr(buf, "\nЧат IRC 1.1\n") != 0, 1);
+	quiet(500);
+	click(690, 10);
+	shot("f3");
+	key(81, 0);
+	key(40, 0);
+	check("the menu's row opens the catalogue", __mv_wm_titled("Каталог программ") || (quiet(3000), __mv_wm_titled("Каталог программ")), 1);
+	quiet(4000);
+	key(26, 224);
+	quiet(2000);
+	check("closed", __mv_wm_titled("Каталог программ"), 0);
+}
+static void nocard(void)
+{
+	mv_tid_t t = start("ok", 0);
+	quiet(9000);
+	shot("n1");
+	click(300, 300);
+	key(40, 0);
+	shot("n2");
+	key(40, 0);
+	close_it(t);
+	check("-check without a card ends", ended(start("ok", "-check"), 30), 1);
+}
+
+int32_t k_init_task(void *arg)
+{
+	(void)arg;
+	check("the fs task starts", __mv_fs_start(), 0);
+	int card = !strncmp(text("/disk/mode.txt"), "main", 4);
+	strcpy(port, text("/disk/port.txt"));
+	*strchr(port, '\n') = 0;
+	check("the settings on SD2", __mv_state_start(), card);
+	check("the net task starts", __mv_net_start(), 0);
+	__mv_wm_no_cursor = 1;
+	__mv_wm_upd_first_us = 4000000000u;     /* the top bar's check: not yet */
+	check("the wm task starts", __mv_wm_start(), 0);
+	quiet(40);
+	mv_font_open(0, 13, 0); mv_font_open(0, 13, MV_FONT_BOLD); mv_font_open(0, 12, 0); mv_font_open(0, 12, MV_FONT_BOLD);
+	check("the desktop on", __mv_wm_desktop(1), 0);
+	grab = mv_surface_new(800, 600, MV_FMT_RGB565, 0);
+	struct mv_net_status ns = { .size = sizeof ns };
+	int up = 0;
+	for (int k = 0; k < 2000 && !up; k++) { up = mv_net_status(&ns) == 0 && (ns.joined >> MV_NET_ESP8266 & 1); if (!up) quiet(10); }
+	check("the ESP8266 joined", up, 1);
+	if (card) main_();
+	else nocard();
+	__mv_wm_quit(0);
+	check("net ends", __mv_net_quit(), 0);
+	say("O24CAT END %d WRONG\n", bad);
+	__mv_fs_quit();
+	quiet(60);
+	return bad;
+}

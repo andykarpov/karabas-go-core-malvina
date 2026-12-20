@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.7
+kind system
+name Settings
+name.ru Настройки
+about The language, the sound, the network, the desktop
+about.ru Язык, звук, сеть, рабочий стол
+icon sdk/apps/settings/icon.png
+file build/sdk/o4/settings.mvx Programs/Settings.mvx
+file sdk/apps/settings/ru.cat System/Locale/ru/settings.cat

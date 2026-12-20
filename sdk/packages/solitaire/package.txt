@@ -1,0 +1,12 @@
+ver 1
+show 1.0
+os 0.7
+kind game
+name Solitaire
+name.ru Косынка
+about The cards laid out by suits
+about.ru Разложите карты по мастям
+icon sdk/apps/cards/icon.png
+file build/sdk/o4/cards.mvx Programs/Games/Solitaire.mvx
+file build/sdk/o4/cards.deck System/Games/cards.deck
+file sdk/apps/cards/ru.cat System/Locale/ru/solitaire.cat

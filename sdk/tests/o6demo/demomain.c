@@ -11,6 +11,7 @@
 
 void __mv_kdebug(const char *s);
 int32_t __mv_fs_start(void);
+int32_t __mv_state_start(void);         /* О23: the settings on SD2 (os/dos/fs.h) */
 int32_t __mv_wm_start(void);
 int32_t __mv_snd_start(void);
 int32_t __mv_net_start(void);
@@ -29,9 +30,10 @@ static void say(const char *f, ...)
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
-	long c = __mv_lib_preload("c"), fs = __mv_fs_start(), wm = __mv_wm_start();   /* in this order: wm reads locale.cfg
+	long c = __mv_lib_preload("c"), fs = __mv_fs_start(), st = __mv_state_start(), wm = __mv_wm_start();   /* in this order: wm reads locale.cfg
 	                                        * from the disk (О6.3; the arguments of one call: any order, gcc took wm first) */
 	__mv_wm_boot(1);                        /* О8: «Звук…» on the boot screen */
+	say("o6demo: the settings on SD2: %ld, at %lu ms\n", st, (unsigned long)(mv_time_us() / 1000));
 	long snd = __mv_snd_start();            /* О7.5: the sound (sound.cfg read: the disk is there) */
 	long net = __mv_net_start();            /* Н1.2: does not wait for the module (the calls do) */
 	__mv_wm_boot(2);                        /* «Рабочий стол…» */

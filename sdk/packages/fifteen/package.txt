@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.7
+kind game
+name Fifteen
+name.ru Пятнашки
+about Put the tiles in order
+about.ru Соберите фишки по порядку
+icon sdk/apps/fifteen/icon.png
+file build/sdk/o4/fifteen.mvx Programs/Games/Fifteen.mvx
+file sdk/apps/fifteen/ru.cat System/Locale/ru/fifteen.cat

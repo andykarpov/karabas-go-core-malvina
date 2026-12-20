@@ -62,6 +62,8 @@ mcopy -i "$img" "$B/sdk/o4/calc.mvx" ::Programs/Calculator.mvx     # Б1.1 «К�
 mcopy -i "$img" "$B/sdk/o4/monitor.mvx" ::Programs/Monitor.mvx     # Б1.5 «Системный монитор»
 mcopy -i "$img" "$B/sdk/o4/irc.mvx" ::Programs/IRC.mvx             # Н1.6 «Чат IRC»
 mcopy -i "$img" "$B/sdk/o4/audius.mvx" ::Programs/Audius.mvx       # Н3.4 «Audius»
+mcopy -i "$img" "$B/sdk/o4/catalog.mvx" ::Programs/Catalog.mvx     # О24 «Каталог программ»
+python3 "$SDK/tools/mkcatalog.py" "$SDK/packages" --image --without workshop | mcopy -i "$img" - ::System/packages.txt   # the image's versions (os/dos/pkg.h)
 mcopy -i "$img" "$B/sdk/o4/charmap.mvx" ::Programs/CharMap.mvx     # Б1.6 «Таблица символов»
 mcopy -i "$img" "$B/sdk/o4/screenshot.mvx" ::Programs/Screenshot.mvx   # Б1.7 «Снимок экрана» (wm's PrtSc keys start it)
 mmd -i "$img" ::Programs/Games

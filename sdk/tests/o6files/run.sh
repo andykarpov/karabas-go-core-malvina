@@ -17,7 +17,7 @@ passes() {   # $1 = image: exactly one "O6FILES END 0 WRONG", the kernel halts, 
 	rm -f -- "$T"/*_000.png
 	cp "$1" "$T/disk.img"; cp "$CARD" "$T/sd2a.img"
 	(cd "$T" && timeout "${O4_TIMEOUT:-180}" "$EMU" --load "$TEST" --disk "$T/disk.img" --sd2 none --sd2-alt "$T/sd2a.img" \
-		--frames 13000 --quiet --debug-fifo 8 > "$O4/files_out.txt" 2>&1) || true
+		--frames 14000 --quiet --debug-fifo 8 > "$O4/files_out.txt" 2>&1) || true
 	local o=$O4/files_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$' "$o" && [ "$(grep -c '^O6FILES END' "$o")" = 1 ] \
 		&& grep -qx 'O6FILES END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
@@ -28,7 +28,7 @@ passes() {   # $1 = image: exactly one "O6FILES END 0 WRONG", the kernel halts, 
 
 passes "$IMG" || { grep -v ' ok$' "$O4/files_out.txt" | grep -v '^EMU '; cat "$O4/files_frame.txt" 2>/dev/null; rm -rf -- "${O4:?}/files_fail"; mkdir -p "$O4/files_fail"; cp "$T"/*.png "$O4/files_fail/" 2>/dev/null; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6files: FAILED (frames: $O4/files_fail)"; exit 1; }
 grep -c ' ok$' "$O4/files_out.txt" | sed 's/^/o6files: /; s/$/ checks ok/'
-for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done; for k in d1 d2 f9 q1 c1 c2 p1 f10 e1 e2 x1 x2 x3 x4 x5 fm fr mv; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done
+for k in 1 2 2t 3 4 5 6 7 8; do cp "$T/f${k}_000.png" "$O4/files_look$k.png"; done; for k in 1 2 3; do cp "$T/o${k}_000.png" "$O4/files_open$k.png"; done; for k in d1 d2 f9 tv q1 c1 c2 p1 f10 e1 e2 x1 x2 x3 x4 x5 fm fr mv; do cp "$T/${k}_000.png" "$O4/files_$k.png"; done
 echo "o6files: frames to look at: $O4/files_look1.png .. 8, files_look2t.png (the tooltip), files_open1.png .. 3 (hello.lua, readme.txt, data.bin), files_d1 / d2 / f9 / q1.png (the dialogs, the trash, emptied?), files_c1 / c2 / p1.png (taken: 3 buttons, with the check box, «Копирование»), files_f10.png (the Dock's trash), files_e1 / e2.png (no room, the card out), files_x1 / x2 / x3.png (the context menus: a file, a folder, the empty place), files_x4 / x5.png (Открыть с помощью, Чем открыть), files_fm.png (3 selected, the cursor dotted), files_fr.png (/ram: one question for 3), files_mv.png (the menu Вид)"
 grep '^cost:' "$O4/files_out.txt" | sed 's/^/o6files: /'
 sed 's/^filescheck/o6files/' "$O4/files_frame.txt"
@@ -76,7 +76,12 @@ mutant "Б1.2: told, not read again"       files.c 's/^\t\t\trefresh();$/\t\t\t(
 mutant "Б1.2: the cursor not kept by name" files.c 's/\tput_rows(sel_of(cn));/\tput_rows(-1);/'
 mutant "a gone medium: the folder kept"   files.c 's/if (vol_of(cur) >= 0 \&\& go(cur, 0, 0) < 0) { nhist = 0; go_say("\/disk", 0, 0); }/(void)0;/'
 mutant "no free space in the status"      files.c 's/snprintf(s + n, sizeof s - (size_t)n, T(50, " · %s free of %s"), a, b);/(void)0;/'
-mutant "the trash not made: an error"     files.c 's/if (r == MV_ENOENT \&\& !strcasecmp(p, TRASH)) { nent = 0; pool_n = 0; r = 0; }/(void)0;/'
+mutant "the trash not made: an error"     files.c 's/if (r == MV_ENOENT) { nent = 0; pool_n = 0; cut_off = 0; r = 0; }/(void)0;/'
+mutant "О23.3: SD2's trash not shown"     files.c 's/if (r == 0) read_one(TRASH2, 1);/(void)0;/'
+mutant "О23.3: SD2's entries as /disk's"  files.c 's/return key\[0\] == KEY_SD ? TRASH2 : cur;/return cur;/'
+mutant "О23.3: SD2's trash not watched"   files.c 's/if (watch2) mv_dir_watch(watch2, DIR_TYPE, all_trash() ? TRASH2 : 0);/(void)0;/'
+mutant "О23.3: SD2's trash not emptied"   files.c 's/r2 = trash_empty(TRASH2);/r2 = 0;/'
+mutant "О23.3: one folder pasted only"    files.c 's/if (next \&\& r >= 0) paste_list(next, P.move);/if (0) (void)0;/'
 mutant "times in the local month - 1"     files.c 's/m = mp < 10 ? mp + 3 : mp - 9;/m = mp < 10 ? mp + 2 : mp - 10;/'
 mutant "show and run swapped"              files.c 's/!strcmp(v, "show") ? "--show" : "--run"/!strcmp(v, "show") ? "--run" : "--show"/'
 mutant "a binary file to cat"              files.c 's/if (!t) { snprintf/if (0) { snprintf/'
@@ -90,7 +95,7 @@ mutant "a folder deleted without its files" ../common/ops.c 's/err = join(c, p, 
 mutant "the extension selected too"        files.c 's/if (kind == DLG_REN \&\& dot \&\& dot != name)/if (0)/'
 mutant "a taken name: replaced"            files.c 's/if (exists(p) \&\& !(D.kind == DLG_REN/if (0 \&\& !(D.kind == DLG_REN/'
 mutant "/ram: to a trash"                  files.c 's/int ram = vol_of(cur) == 2;/int ram = 0;/'
-mutant "the trash emptied unasked"         files.c 's/ask(Q_EMPTY, T(33, "Trash"), b, T(103, "Delete"));/trash_empty(q_trash);/'
+mutant "the trash emptied unasked"         files.c 's/ask(Q_EMPTY, T(33, "Trash"), b, T(103, "Delete"));/trash_empty_all();/'
 mutant "a failed restore: selection lost"  files.c 's/mark_names(B.fail, B.nfail); }/(void)0; }/'
 mutant "Пропустить: replaced"              ../common/copy.c 's/if (a == CP_SKIP) {/if (0) {/'
 mutant "cancelled: the half file kept"     ../common/copy.c 's/if (C.out >= 0) { mv_close(C.out); C.out = -1; mv_unlink(C.cur_dst); }/if (C.out >= 0) { mv_close(C.out); C.out = -1; }/'
@@ -120,9 +125,10 @@ mutant "В новом окне: nothing"            files.c 's/if (sel_path(p) \
 mutant "open.cfg not read"                ../common/opens.c 's/^\tint k = cfg_get(ext);$/\tint k = -1;/'
 mutant "the programs not read again"      ../common/opens.c 's/if (np < 0 || s != stamp)/if (np < 0)/'
 mutant "open.cfg: the other lines lost"   ../common/opens.c 's/if (!same \&\& \*l \&\& on + strlen(l) + 2 < sizeof o)/if (0)/'
+mutant "О23.4: the card's programs not offered" ../common/opens.c 's/^\tscan_dir(dirs\[1\]);/\t(void)0;/'
 mutant "the default program not used"     files.c 's/if (k >= 0) { open_with(k, p, name); return; }/(void)k;/'
 mutant "several: the first only copied"      files.c 's/for (int32_t k = 0; k < ns \&\& n <= CLIP_BIG; k++)/for (int32_t k = 0; k < 1 \&\& n <= CLIP_BIG; k++)/'
-mutant "a paste: the first path only"        files.c 's/if (exists(p)) nm\[cnt++\] = s + 1;/if (exists(p) \&\& !cnt) nm[cnt++] = s + 1;/'
+mutant "a paste: the first path only"        files.c 's/^\t\tnm\[cnt++\] = s + 1;/\t\tif (!cnt) nm[cnt++] = s + 1;/'
 mutant "a batch: the first only"             files.c 's/while (B.k < B.n) {/while (B.k < 1) {/'
 mutant "a batch error: not asked to go on"   files.c 's/if (B.k < B.n) {                \/\* more left/if (0) {                \/* more left/'
 mutant "several: Переименовать on"          files.c 's/IT(T(13, "Rename"), M_RENAME, MV_MENU_OFF, K_F2, 0);/IT(T(13, "Rename"), M_RENAME, 0, K_F2, 0);/'

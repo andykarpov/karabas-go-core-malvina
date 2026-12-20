@@ -30,6 +30,7 @@
  * where the content starts in it. Positions (open, move, MV_EV_MOVE) are the outer top-left; sizes (open,
  * resize, MV_EV_RESIZE) the content's; mouse events are in the content, the frame's are the server's. */
 #include <string.h>
+#include <strings.h>
 #include "wm.h"
 #include "gfx.h"
 #include "locale.h"
@@ -841,7 +842,7 @@ static struct pin {
 } pins[PIN_MAX];
 static mv_catalog_t *l10n_cat;          /* О6.3: wm's catalog (l10n_check) */
 static void app_name(mv_tid_t p, char *out, uint32_t n);
-static int sys_lit;                     /* the server's menu open is the sign's (it lit), not a Dock program's */
+static int sys_lit;                     /* the server's menu open: 1 the sign's (it lit), 2 the updates' (О24), 0 a Dock program's */
 static uint32_t dock_gen;               /* Б2.3: + 1 when the pins or the names change (dock_update's key) */
 static int npins, pins_ok;              /* pins_ok: dock.cfg read (or none yet): it may be written */
 static uint8_t minis[WMAX];             /* minimised windows, in the order they were (correction 54: not in the Dock; its
@@ -1017,12 +1018,25 @@ static void vol_commit(void);
 extern volatile uint32_t __mv_snd_gen;   /* snd.c: +1 by each change of its settings */
 static int hit(int32_t x, int32_t y, int *zone);
 static int vol_hit(int32_t x, int32_t y) { int z; return desk_on && vol_on && y >= 0 && y < TOPH && x >= VOL_X0 && x < VOL_X0 + 26 && hit(x, y, &z) < 0; }
+/* О24: the arrow of updates (sketch o24-store.png E), left of the volume: shown while updates.txt of Catalog.mvx names any
+ * ("checked <UTC>[ off]", then a line each); a press: a menu of them, «Открыть каталог…». Once a day Catalog.mvx -check is
+ * started (no window): only when the catalogue was opened once (the file is there) and its «раз в сутки» is on. */
+#define UPD_DIR "/sd2/malvina/Packages"
+#define UPD_FILE UPD_DIR "/updates.txt"
+#define UPD_APP "/disk/Programs/Catalog.mvx"
+#define UPD_SHOWN 8
+static int upd_n, upd_off;              /* updates; the daily check off */
+static int64_t upd_when;                /* asked last, 0: never */
+static char upd_name[UPD_SHOWN][64];
+uint32_t __mv_wm_upd_first_us = 60000000, __mv_wm_upd_again_us = 1800000000;    /* a check: so long after the start, not more often (the tests: less) */
+static int32_t upd_x(void) { return vol_on ? VOL_X0 - 28 : VOL_X0; }
+static int upd_hit(int32_t x, int32_t y) { int z; return desk_on && upd_n && y >= 0 && y < TOPH && x >= upd_x() - 6 && x < upd_x() + 22 && hit(x, y, &z) < 0; }
 static void bar_draw(void)              /* the top bar: the sign, the focused program's name, the layout, the clock */
 {
 	fonts_desk();
 	mv_fill(base, &(mv_rect_t){ 0, 0, SW, TOPH - 1 }, DESK_BAR);
 	mv_fill(base, &(mv_rect_t){ 0, TOPH - 1, SW, 1 }, DESK_BAR_LINE);
-	if (mopen == 3 && sys_lit) mv_fill(base, &(mv_rect_t){ 0, 0, 32, TOPH - 1 }, MENU_ACC);   /* О6.1: the menu at the sign open */
+	if (mopen == 3 && sys_lit == 1) mv_fill(base, &(mv_rect_t){ 0, 0, 32, TOPH - 1 }, MENU_ACC);   /* О6.1: the menu at the sign open */
 	icon_at(IC_LOGO, DESK_LOGO_N, 6, 2);
 	const char *name = "";
 	if (focus >= 0 && wins[focus].owner)
@@ -1032,6 +1046,15 @@ static void bar_draw(void)              /* the top bar: the sign, the focused pr
 	char km[8] = "?";
 	mv_keymap_name((uint32_t)mv_keymap_current(), km, sizeof km);
 	text_at(f_b12, SW - 88, 17, km, DESK_BAR_LAYOUT);     /* the keymap (locale, OS-API 59) */
+	if (upd_n) {                            /* О24: the arrow down to a line */
+		static const uint8_t wd[10] = { 2, 2, 2, 2, 2, 10, 8, 6, 4, 2 };
+		int lit = mopen == 3 && sys_lit == 2;
+		mv_color_t c = lit ? 0xFFFFFFFFu : 0xFF286EC8u;
+		int32_t x = upd_x();
+		if (lit) mv_fill(base, &(mv_rect_t){ (int16_t)(x - 6), 0, 28, TOPH - 1 }, MENU_ACC);
+		for (int k = 0; k < 10; k++) mv_fill(base, &(mv_rect_t){ (int16_t)(x + 8 - wd[k] / 2), (int16_t)(5 + k), wd[k], 1 }, c);
+		mv_fill(base, &(mv_rect_t){ (int16_t)(x + 1), 17, 14, 2 }, c);
+	}
 	if (vol_on && vol_marks) {              /* О7.4: the volume */
 		if (mopen == 4) mv_fill(base, &(mv_rect_t){ VOL_X0, 0, 26, TOPH - 1 }, MENU_ACC);
 		int quiet = vcfg.mute || !vol_pct();
@@ -1700,7 +1723,7 @@ static void bar_titles(void)            /* the bar's titles: drawn into base aft
 	for (int k = 0; k < m->n && bar_tn < 8; k++) {
 		if (m->it[k].level) continue;
 		int32_t w = mv_text_width(f_r13, m->it[k].text, -1) + 16;
-		if (x + w > SW - 96) break;     /* the layout and the clock stay */
+		if (x + w > (upd_n ? upd_x() - 8 : SW - 96)) break;     /* the layout and the clock stay */
 		int on = mopen == 1 && mtitle == k;
 		if (on) mv_fill(base, &(mv_rect_t){ (int16_t)x, 0, (int16_t)w, TOPH - 1 }, MENU_ACC);
 		mv_text(base, f_r13, x + 8, 17, m->it[k].text, -1, on ? 0xFFFFFFFFu : DESK_BAR_TEXT);
@@ -1861,6 +1884,7 @@ static int32_t menu_build(void)         /* the rows, the size, the place, a surf
 	int32_t room = up ? mpy : mopen != 2 ? SH - y - 4 : SH;   /* OS-API 61: taller - scrolled, arrows at the top and the bottom */
 	if (h > room) { mscr = 1; h = room; if (mopen == 2) y = 0; }
 	if (mopen == 1) for (int t = 0; t < bar_tn; t++) if (bar_ti[t] == mtitle) x = bar_tx[t];
+	if (mopen == 3 && sys_lit == 2) x = mpx - w;    /* О24: its right edge under the arrow */
 	if (up) y = mpy - h;                    /* О6.1: the Dock's menu above it */
 	if (mopen == 2 && msub < 0 && y + h > SH) y = y - h >= 0 ? y - h : SH - h;   /* no room under the pointer: above it */
 	if (y + h > SH) y = SH - h;
@@ -2179,8 +2203,8 @@ static void menu_gone(int i)            /* window i closed or hidden: its menu s
 /* A click on the sign: "О Malvina", "Программы" (a submenu: the programs in /disk/Programs by their MVX2 name
  * and icon), "Все программы…", "Файлы", "Настройки…"; an item whose program is not on the disk is grey. A
  * choice starts the program detached, from a task of the server's (the server does not wait for the load). */
-#define SYS_PROGS 30
-enum { SYS_ABOUT = 1, SYS_ALL, SYS_FILES, SYS_SETTINGS, SYS_NONE = 99, SYS_PROG = 100, DOCK_NEW = 301, DOCK_PIN, DOCK_CLOSE };
+#define SYS_PROGS 48
+enum { SYS_ABOUT = 1, SYS_ALL, SYS_FILES, SYS_SETTINGS, SYS_NONE = 99, SYS_PROG = 100, DOCK_NEW = 301, DOCK_PIN, DOCK_CLOSE, UPD_OPEN = 400 };
 static const char *const sys_paths[] = { 0, "/disk/Programs/Settings.mvx", "/disk/System/Apps.mvx", "/disk/Programs/Files.mvx", "/disk/Programs/Settings.mvx" };
 static char sys_name[SYS_PROGS][WM_NAME], sys_file[SYS_PROGS][48];
 static uint16_t sys_ic[SYS_PROGS][256];
@@ -2210,6 +2234,8 @@ static uint32_t sys_sig;                /* the directory's entries as last read 
 static char sys_gdir[SYS_GROUPS][16], sys_gname[SYS_GROUPS][WM_NAME];
 static uint8_t sys_grp[SYS_PROGS];      /* a program's directory: 0 /disk/Programs, g + 1 sys_gdir[g] */
 static int sys_gn;
+static int sys_card;                    /* О23.4: a pass over /sd2/malvina/Programs: its files under the names of /disk/Programs (fs reads
+                                         * them so, the card's first); what is on both: once */
 static uint32_t sys_entries(const char *dir, int g, int list)   /* a pass over a directory: its signature; list: the programs read too;
                                          * g < 0: /disk/Programs (its directories passed too), else the directory sys_gdir[g] */
 {
@@ -2218,7 +2244,9 @@ static uint32_t sys_entries(const char *dir, int g, int list)   /* a pass over a
 	char sub[SYS_GROUPS][16];
 	int ns = 0;
 	size_t dl = strlen(dir);
-	int32_t d = mv_opendir(dir);
+	char real[64] = "/sd2/malvina";
+	strcpy(real + 12, dir + 5);             /* dir: "/disk/Programs", one directory (< 40) more */
+	int32_t d = mv_opendir(sys_card ? real : dir);
 	if (d < 0) return 0;
 	while (mv_readdir(d, &de) == 0) {
 		size_t l = strlen(de.name);
@@ -2234,6 +2262,9 @@ static uint32_t sys_entries(const char *dir, int g, int list)   /* a pass over a
 		char *f = sys_file[sys_n];
 		memcpy(f, dir, dl); f[dl] = '/';
 		memcpy(f + dl + 1, de.name, l + 1);
+		int had = 0;
+		for (int i = 0; i < sys_n && !had; i++) had = !strcasecmp(sys_file[i], f);
+		if (had) continue;
 		if (mvx2_info(f, sys_name[sys_n], sizeof sys_name[0], sys_ic[sys_n], 0) < 0) continue;   /* not a program */
 		int any = 0;
 		for (int i = 0; i < 256 && !any; i++) any = sys_ic[sys_n][i] != 0;
@@ -2259,7 +2290,8 @@ static uint32_t sys_entries(const char *dir, int g, int list)   /* a pass over a
 		for (size_t i = 0; i < l; i++) h = (h ^ (uint8_t)sub[j][i]) * 16777619u;
 		memcpy(p, dir, dl); p[dl] = '/'; memcpy(p + dl + 1, sub[j], l + 1);
 		int gi = -1;
-		if (list && sys_gn < SYS_GROUPS) {
+		for (int i = 0; list && i < sys_gn; i++) if (!strcasecmp(sys_gdir[i], sub[j])) gi = i;
+		if (list && gi < 0 && sys_gn < SYS_GROUPS) {
 			gi = sys_gn++;
 			memcpy(sys_gdir[gi], sub[j], l + 1);
 			const char *nm = sub[j];        /* its name; "Games" in the catalog's language */
@@ -2273,15 +2305,23 @@ static uint32_t sys_entries(const char *dir, int g, int list)   /* a pass over a
 	return sig | 1;
 }
 int32_t __mv_wm_sys_reads;              /* the programs' files read again (the tests) */
+static uint32_t sys_both(int list)      /* /disk/Programs, then the card's */
+{
+	uint32_t a = sys_entries("/disk/Programs", -1, list);
+	sys_card = 1;
+	uint32_t b = sys_entries("/disk/Programs", -1, list);
+	sys_card = 0;
+	return a | b ? (a + b * 3) | 1 : 0;
+}
 static void sys_scan(void)              /* the programs: the .mvx files of /disk/Programs and of its directories, by name; read again only
                                          * when their entries changed (OS-API 61; a FAT directory's own time stays when files come and go:
                                          * the entries' names, sizes, times) */
 {
-	uint32_t sig = sys_entries("/disk/Programs", -1, 0);
+	uint32_t sig = sys_both(0);
 	if (!sig) { sys_n = 0; sys_gn = 0; sys_sig = 0; return; }
 	if (sig == sys_sig) return;
 	sys_n = 0; sys_gn = 0;
-	sys_sig = sys_entries("/disk/Programs", -1, 1);
+	sys_sig = sys_both(1);
 	for (int a = 1; a < sys_gn; a++)        /* the directories by their shown names */
 		for (int b = a; b > 0 && strcmp(sys_gname[b - 1], sys_gname[b]) > 0; b--) {
 			char t[WM_NAME];
@@ -2363,10 +2403,79 @@ static int run_path(const char *p, const char *arg)   /* a program started detac
 	__mv_wm_sys_started++;
 	return k + 1;
 }
+static void int2_text(char *o, uint32_t size, const char *f, int a, int b);
+static void upd_open(void)              /* О24: the menu at the arrow */
+{
+	if (mopen || sw_on) return;
+	char t[40];
+	int2_text(t, sizeof t, T(50, "Updates: %d"), upd_n, 0);
+	sysm.n = 0;
+	sys_item(t, 0, MV_MENU_OFF, 1, 0);
+	sys_item(0, 0, MV_MENU_SEP, 1, 0);
+	for (int k = 0; k < upd_n && k < UPD_SHOWN; k++) sys_item(upd_name[k], UPD_OPEN, 0, 1, 0);
+	if (upd_n > UPD_SHOWN) sys_item("…", UPD_OPEN, 0, 1, 0);
+	sys_item(0, 0, MV_MENU_SEP, 1, 0);
+	sys_item(T(51, "Open the catalogue…"), UPD_OPEN, 0, 1, 0);
+	mm = &sysm; mwin = -1; mopen = 3; msub = -1; mhot = -1; sys_lit = 2;
+	mpx = upd_x() + 40; mpy = TOPH - 1;
+	menu_opened();
+	if (menu_build()) { mopen = 0; mm = 0; return; }
+	bar_dirty = 1;
+}
+static void upd_read(void)
+{
+	static char b[1024];
+	int was = upd_n;
+	upd_n = upd_off = 0;
+	upd_when = 0;
+	int32_t fd = __mv_fs_media >> 1 & 1 ? mv_open(UPD_FILE, MV_O_RDONLY, 0) : -1, n = 0;
+	if (fd >= 0) { n = mv_read(fd, b, sizeof b - 1); mv_close(fd); }
+	if (n > 8 && !memcmp(b, "checked ", 8)) {
+		b[n] = 0;
+		char *s = b + 8;
+		while (*s >= '0' && *s <= '9') upd_when = upd_when * 10 + (*s++ - '0');
+		upd_off = !strncmp(s, " off", 4);
+		while ((s = strchr(s, '\n')) && *++s) {
+			if (upd_n < UPD_SHOWN) {
+				const char *e = strchr(s, '\n');
+				size_t l = e ? (size_t)(e - s) : strlen(s);
+				if (l > 63) { l = 63; while (l && ((uint8_t)s[l] & 0xC0) == 0x80) l--; }
+				memcpy(upd_name[upd_n], s, l);
+				upd_name[upd_n][l] = 0;
+			}
+			upd_n++;
+		}
+	}
+	if (upd_n != was) { bar_dirty = 1; if (mopen == 3 && sys_lit == 2) menu_close(); }
+}
+static mv_port_t *upd_port;             /* made at wm's start, kept */
+static void upd_check(void)             /* from input(): the file changed, the card in / out, a day passed */
+{
+	static int media = -1, watched;
+	static uint64_t look, since, asked;
+	if (!desk_on) return;
+	uint64_t now = mv_time_us();
+	if (!since) since = now;
+	int m = __mv_fs_media >> 1 & 1, again = 0;
+	if (m != media) { media = m; watched = 0; look = now; again = 1; }
+	if (!upd_port) return;
+	for (struct mv_msg *q; (q = mv_msg_get(upd_port)); mv_free(q)) again = 1;
+	if (m && !watched && now >= look) {     /* no such folder yet: asked again every 10 s */
+		look = now + 10000000;
+		if (mv_dir_watch(upd_port, 1, UPD_DIR) == 0) watched = again = 1;
+	}
+	if (again) upd_read();
+	if (!upd_when || upd_off || now < (asked ? asked + __mv_wm_upd_again_us : since + __mv_wm_upd_first_us)) return;
+	int64_t t = mv_clock();
+	if (t >= upd_when && t - upd_when < 86400) return;
+	asked = now;
+	run_path(UPD_APP, "-check");
+}
 static void dock_do(uint32_t id);
 static void sys_do(uint32_t id)
 {
 	const char *p = id >= SYS_PROG && id - SYS_PROG < (uint32_t)sys_n ? sys_file[id - SYS_PROG] : id >= SYS_ABOUT && id <= SYS_SETTINGS ? sys_paths[id] : 0;
+	if (id == UPD_OPEN) { app_open(UPD_APP, 0); return; }
 	if (id >= DOCK_NEW) { dock_do(id); return; }
 	if (!p) return;
 	run_path(p, id == SYS_ABOUT ? "about" : 0);
@@ -3091,6 +3200,7 @@ static void mouse_event(const struct k_input_ev *m)
 				if (u < 0 && desk_on && (cy < TOPH || dock_at(cx, cy) >= 0 || (cy >= DOCK_Y && cy < DOCK_Y + DOCK_H && cx >= dock_x0 && cx < dock_x0 + dock_w))) {
 					int t = bar_title_at(cx, cy);
 					if (b == 0 && vol_hit(cx, cy)) vol_open();   /* О7.4: the volume */
+					else if (b == 0 && upd_hit(cx, cy)) { upd_open(); mfresh = mopen; }   /* О24: the updates */
 					else if (b == 0 && t >= 0) { menu_bar_open(t, 0); mfresh = mopen; }   /* О4.7: a title of the bar's menu */
 					else if (b == 0 && cy < TOPH && cx < 32) { sys_open(); mfresh = mopen; }   /* О6.1: the sign */
 					else if (b == 0) dock_click(dock_at(cx, cy));   /* the bar, the Dock: the server's; the focus stays */
@@ -3265,6 +3375,7 @@ static void input(void)
 	tip_check();
 	menu_tick();
 	vol_check();
+	upd_check();
 	cursor_pick();
 	__mv_wm_pointer[0] = cx; __mv_wm_pointer[1] = cy;
 }
@@ -3280,6 +3391,7 @@ static int32_t wm_main(void *arg)
 {
 	(void)arg;
 	mv_port_t *port = mv_port_create(0);
+	upd_port = mv_port_create(0);
 	if (!port) return MV_ENOMEM;
 	VID_BACKCOL = 0x203040;
 	shadow_tables();

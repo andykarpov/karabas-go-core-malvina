@@ -1,0 +1,12 @@
+ver 1
+show 1.0
+os 0.7
+kind game
+name Noughts and crosses
+name.ru Крестики-нолики
+about Against the computer, for two, over the network
+about.ru Против компьютера, вдвоём и по сети
+icon sdk/apps/tictac/icon.png
+file build/sdk/o4/tictac.mvx Programs/Games/TicTac.mvx
+file build/sdk/o4/tictac.set System/Games/tictac.set
+file sdk/apps/tictac/ru.cat System/Locale/ru/tictac.cat

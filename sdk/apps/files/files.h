@@ -6,8 +6,9 @@
 
 #define NHIST 32                        /* Назад: steps kept */
 #define MAXENT 4096                     /* a folder's entries shown at most (mv_ui_rows' limit) */
-#define DOCS "/disk/Documents"
-#define TRASH "/disk/.Trash"
+#include "os/docs.h"                    /* О23: mv_docs_dir: /disk/Documents or the one on SD2 */
+#define TRASH "/disk/.Trash"           /* О23.3: shown here: what both volumes' trashes hold */
+#define TRASH2 "/sd2/.Trash"
 #define CLIP_FILES "files"              /* the clipboard: "copy\n<path>\n<path>…" / "move\n…" (Правка, slice 4; OS-API 61 с: a path a line) */
 #define CLIP_BIG 65536                  /* the clipboard's record at most (wm's CLIP_MAX) */
 #define TERM "/disk/Programs/Terminal.mvx"
@@ -19,6 +20,7 @@ struct ent {
 	uint32_t name;                  /* in the names' pool */
 	uint32_t attr;
 	uint8_t dir, kind;
+	uint8_t sd;                     /* О23.3: of TRASH2, shown in TRASH: KEY_SD is before its name in the pool */
 	uint64_t bytes;
 	int64_t mtime;
 };

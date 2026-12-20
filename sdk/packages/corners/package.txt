@@ -1,0 +1,11 @@
+ver 1
+show 1.0
+os 0.7
+kind game
+name Corners
+name.ru Уголки
+about Against the computer, for two, over the network
+about.ru Против компьютера, вдвоём и по сети
+icon sdk/apps/corners/icon.png
+file build/sdk/o4/corners.mvx Programs/Games/Corners.mvx
+file sdk/apps/corners/ru.cat System/Locale/ru/corners.cat
