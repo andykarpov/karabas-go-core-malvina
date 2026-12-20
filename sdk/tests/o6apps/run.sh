@@ -57,7 +57,7 @@ mutant() {   # $1 = what, $2 = source under sdk/ (apps/apps/apps.c: Apps.mvx reb
 	esac
 	n=$((n + 1))
 }
-mutant "the selection without its frame"     os/ui/ui.c 's/if (foc) frame(u, xx + 2, yy, g.cw - 4, g.sel, UI_ACC_L, 0);/(void)0;/'
+mutant "the selection without its frame"     os/ui/ui.c 's/if (foc) frame(u, xx + 2, yy, g.cw - 4, g.sel, C(UI_ACC_L), 0);/(void)0;/'
 mutant "a long name not cut"                 os/ui/ui.c 's/\tif (tw > maxw) {/\tif (0) {/'
 mutant "the columns not in the middle"       os/ui/ui.c 's|g->ox = e->x + (p ? 0 : 1) + (room - g->cols \* g->cw) / 2;|g->ox = e->x + (p ? 0 : 1);|'
 mutant "not scrolled to the selection"       os/ui/ui.c 's/if (r >= e->top + g.vis) e->top = r - g.vis + 1;/(void)0;/'

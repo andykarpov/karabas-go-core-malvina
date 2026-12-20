@@ -724,6 +724,14 @@ tells there is something (for `mv_wait` with other bits).
 `mv_err_t mv_matrix(const uint8_t *px, uint32_t bright)`
 :   A picture for the LED matrix: 16×8 bytes by rows, `MV_LED_OFF`, `RED`, `YELLOW`, `GREEN`; brightness 1–16, 0: as it is. NULL: the level meter again. One program has the matrix (`MV_EBUSY`), its end gives it back; `MV_ENOSYS`: an old core.
 
+**The look of the system**
+
+`mv_err_t mv_look(struct mv_look *l)`
+:   What the user chose: `dark` the dark theme, `small` the small font, `dock` one of `MV_DOCK_BOTTOM`, `LEFT`, `RIGHT`, `hide` the Dock hides. The first call tells the system that the program knows of the look: from there on `ui` draws its elements in it, and its windows hear of a change by the event `MV_EV_LOOK`. A program without this call stays light. Ready to use: `theme.h` (the chapter "SDK").
+
+`mv_err_t mv_look_set(const struct mv_look *l)`
+:   Changes the look at once for the whole system and writes it down. `MV_EINVAL`: a wrong value; `MV_ENOMEM`: not enough memory, all as it was.
+
 The example is the test program `winprog`: a window without a frame, a fill, lines and a frame by the CPU, waiting
 for a key. The program's answer is the number of the step that went wrong.
 

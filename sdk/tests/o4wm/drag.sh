@@ -54,7 +54,7 @@ mutant "no MOVE shape while dragging"       wm/wm.c 's/drag >= 0 ? MV_CURSOR_MOV
 mutant "mouse events while dragging"        wm/wm.c '/the left button anywhere in it/,/grab = -1;/s/^\t\t\t\t\thover = -1;$/\t\t\t\t\t(void)0;/'
 mutant "no MV_EV_MOVE after a drag"         wm/wm.c 's/if (wins\[i\].x != drag_x0 || wins\[i\].y != drag_y0) {/if (0) {/'
 mutant "no drag with Alt"                   wm/wm.c 's/if (mov \&\& (((mods \& MV_MOD_ALT) \&\& !(z \& Z_EDGE)) || z == Z_TITLE))/if (mov \&\& z == Z_TITLE)/'
-mutant "the dragged window loses its layer" wm/wm.c 's/((zorder\[k\] == focus || zorder\[k\] == drag) \&\& seen <= LAYERS)/(zorder[k] == focus \&\& seen <= LAYERS)/'
+mutant "the dragged window loses its layer" wm/wm.c 's/((zorder\[k\] == focus || zorder\[k\] == drag) \&\& seen <= lim)/(zorder[k] == focus \&\& seen <= lim)/'
 mutant "the drag off before the frame wait" wm/wm.c 's/^\tif (!differ32(n, __mv_wm_hw, sizeof n)) { if (!same) in->drag = want; return; }/\tif (!same \&\& was) in->drag = 0;\n&/'
 mutant "a 4th sprite"                       wm/wm.c '/^static int32_t serve_sprite/,/^}/s/^\t\treturn MV_EBUSY;/\t\treturn 1;/'
 mutant "the sprites of the dead kept"       wm/wm.c 's/if (spr_owner\[k\] \&\& !__mv_alive(spr_owner\[k\])) {/if (0) {/'
