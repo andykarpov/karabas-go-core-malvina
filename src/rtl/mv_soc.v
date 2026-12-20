@@ -100,7 +100,28 @@ module mv_soc #(
 	input             spi_miso,
 
 	output reg        dbg_wr,
-	output reg  [7:0] dbg_data
+	output reg  [7:0] dbg_data,
+
+	// the pads {Mode Z Y X C B A Start Right Left Down Up, connected}, the buttons, the board (kg_mcu2); LINK (mv_io)
+	input      [15:0] joy_l,
+	input      [15:0] joy_r,
+	input             joy_wr,
+	input       [5:0] btns,
+	input       [7:0] hw_id,
+	input      [63:0] build,         // ASCII
+	input       [7:0] midi_d,
+	input             midi_wr,
+	output            midi_ready,
+	output      [7:0] pc_d,
+	output            pc_wr,
+	input             pc_full,
+	input       [7:0] ser_d,
+	input             ser_wr,
+	output            ser_ready,
+	input             dbg_full,
+	output     [23:0] mtx_cmd,
+	output            mtx_wr,
+	output            reload
 );
 
 // ------------------------------------------------------------------ CPU
@@ -148,6 +169,7 @@ wire r_blk   = a[23:12] == 12'hE02;
 wire r_snd   = a[23:12] == 12'hE03;
 wire r_rtc   = a[23:12] == 12'hE04;
 wire r_net   = a[23:12] == 12'hE05;
+wire r_lnk   = a[23:12] == 12'hE06;
 wire r_ext   = r_vram || r_gio;
 wire r_sramw = r_sram && !r_rom;               // SRAM proper (OVL reads go to the ROM)
 
@@ -219,8 +241,8 @@ always @(posedge clk) begin
 end
 
 // ------------------------------------------------------------------ SYS
-localparam IRQ_INPUT = 0, IRQ_BLK = 1, IRQ_VBL = 2, IRQ_BLIT = 3, IRQ_TIMER = 4, IRQ_SND = 5, IRQ_NET = 6;
-reg  [6:0] irq_stat, irq_mask;
+localparam IRQ_INPUT = 0, IRQ_BLK = 1, IRQ_VBL = 2, IRQ_BLIT = 3, IRQ_TIMER = 4, IRQ_SND = 5, IRQ_NET = 6, IRQ_LINK = 7;
+reg  [7:0] irq_stat, irq_mask;
 reg [31:0] timer_us, timer_left, us, frame;
 reg [15:0] us_lo, frame_lo, timer_hi;   // long registers: low words latched by the high-word read / write
 reg  [7:0] us_pre;
@@ -233,14 +255,16 @@ wire       timer_ev = us_tick && timer_us != 32'd0 && timer_left <= 32'd1;
 reg        raise_blk;
 wire       snd_irq;
 wire       net_irq;
-wire [6:0] irq_set = {net_irq, snd_irq, timer_ev, blit_done, vbl, raise_blk, kbd_wr || ms_wr};
-wire [6:0] irq_clr = io_wr && r_sys && a[11:0] == 12'h008 && !n_uds && !n_lds ? dw[6:0] : 7'd0;
+wire       lnk_irq;
+reg  [5:0] btns_was;
+wire [7:0] irq_set = {lnk_irq, net_irq, snd_irq, timer_ev, blit_done, vbl, raise_blk, kbd_wr || ms_wr || joy_wr || btns != btns_was};
+wire [7:0] irq_clr = io_wr && r_sys && a[11:0] == 12'h008 && !n_uds && !n_lds ? dw[7:0] : 8'd0;
 
 // interrupt level: the highest pending source
-wire [6:0] pend = irq_stat & irq_mask;
+wire [7:0] pend = irq_stat & irq_mask;
 always @(posedge clk)
 	ipl_n <= ~(pend[IRQ_TIMER] || pend[IRQ_SND] ? 3'd6 : pend[IRQ_BLIT] ? 3'd5 : pend[IRQ_VBL] ? 3'd4 :
-	           pend[IRQ_BLK] || pend[IRQ_NET] ? 3'd3 : pend[IRQ_INPUT] ? 3'd2 : 3'd0);
+	           pend[IRQ_BLK] || pend[IRQ_NET] || pend[IRQ_LINK] ? 3'd3 : pend[IRQ_INPUT] ? 3'd2 : 3'd0);
 
 // ------------------------------------------------------------------ SND / MIDI, RTC
 wire [15:0] snd_q;
@@ -259,6 +283,15 @@ mv_net net (
 	.reg_a(a[4:1]), .reg_d(dw), .reg_q(net_q), .irq(net_irq), .spi_wait(net_spi_wait),
 	.uart_rx(uart_rx), .uart_tx(uart_tx), .uart_cts(uart_cts),
 	.ft_busy(ft_busy), .spi_cs_n(spi_cs_n), .spi_sck(spi_sck), .spi_mosi(spi_mosi), .spi_miso(spi_miso)
+);
+wire [15:0] lnk_q;
+mv_io link (
+	.clk(clk), .rst(rst),
+	.reg_we(io_wr && r_lnk && !n_uds && !n_lds && a[11:5] == 7'd0), .reg_rd(io_rd && r_lnk && a[11:5] == 7'd0),
+	.reg_a(a[4:1]), .reg_d(dw), .reg_q(lnk_q), .irq(lnk_irq),
+	.midi_d(midi_d), .midi_wr(midi_wr), .midi_ready(midi_ready), .pc_d(pc_d), .pc_wr(pc_wr), .pc_full(pc_full),
+	.ser_d(ser_d), .ser_wr(ser_wr), .ser_ready(ser_ready), .dbg_full(dbg_full),
+	.mtx_cmd(mtx_cmd), .mtx_wr(mtx_wr), .reload(reload)
 );
 assign net_wait = acc && r_net && a[11:5] == 7'd0 && (a[4:1] == 4'd8 || a[4:1] == 4'd9) && net_spi_wait;
 assign rtc_a = a[8:1];
@@ -297,19 +330,26 @@ always @* begin
 		12'h000: io_mux = 16'h4D56;
 		12'h002: io_mux = 16'h0001;
 		12'h004: io_mux = {15'd0, ovl};
-		12'h008: io_mux = {9'd0, irq_stat};
-		12'h00A: io_mux = {9'd0, irq_mask};
+		12'h008: io_mux = {8'd0, irq_stat};
+		12'h00A: io_mux = {8'd0, irq_mask};
 		12'h00C: io_mux = timer_us[31:16];
 		12'h00E: io_mux = timer_us[15:0];
 		12'h010: io_mux = us[31:16];          // the high word latches the low word (us_lo)
 		12'h012: io_mux = us_lo;
 		12'h014: io_mux = frame[31:16];
 		12'h016: io_mux = frame_lo;
+		12'h01A: io_mux = 16'h007F;           // FEATURES; FFFF on the cores before it
+		12'h01C: io_mux = {8'd0, hw_id};
+		12'h020: io_mux = build[63:48];
+		12'h022: io_mux = build[47:32];
+		12'h024: io_mux = build[31:16];
+		12'h026: io_mux = build[15:0];
 		default: ;
 	endcase
 	if (r_snd) io_mux = a[11:9] == 3'd0 ? snd_q : 16'd0;
 	if (r_rtc) io_mux = a[11:9] == 3'd0 ? {8'd0, rtc_do} : 16'hFFFF;
 	if (r_net) io_mux = a[11:5] == 7'd0 ? net_q : 16'd0;
+	if (r_lnk) io_mux = a[11:5] == 7'd0 ? lnk_q : 16'd0;
 	if (r_inp) case (a[11:0])
 		12'h000: io_mux = {11'd0, k_count};
 		12'h002: io_mux = k_count != 5'd0 ? kfifo[k_head] : 16'd0;
@@ -317,6 +357,9 @@ always @* begin
 		12'h006: io_mux = ms_y;
 		12'h008: io_mux = {13'd0, ms_b};
 		12'h00A: io_mux = ms_w;
+		12'h00C: io_mux = joy_l;
+		12'h00E: io_mux = joy_r;
+		12'h010: io_mux = {10'd0, btns};
 		default: ;
 	endcase
 	if (r_blk) case (a[11:0])
@@ -372,10 +415,11 @@ end
 reg [3:0] dma_st;
 always @(posedge clk) begin
 	dbg_wr <= 1'b0;
+	btns_was <= btns;
 	if (rst) begin
 		ovl <= 1'b1;
 		dbg_data <= 8'd0;
-		irq_stat <= 7'd0; irq_mask <= 7'd0;
+		irq_stat <= 8'd0; irq_mask <= 8'd0;
 		timer_us <= 32'd0; timer_left <= 32'd0;
 		us <= 32'd0; us_pre <= 8'd0; frame <= 32'd0;
 		k_head <= 4'd0; k_count <= 5'd0;
@@ -410,7 +454,7 @@ always @(posedge clk) begin
 			end
 			if (!n_uds && !n_lds) case (a[11:0])
 				12'h004: ovl <= dw[0];
-				12'h00A: irq_mask <= dw[6:0];
+				12'h00A: irq_mask <= dw[7:0];
 				12'h00C: timer_hi <= dw;                      // takes effect with the low word
 				12'h00E: begin timer_us <= {timer_hi, dw}; timer_left <= {timer_hi, dw}; end
 				default: ;

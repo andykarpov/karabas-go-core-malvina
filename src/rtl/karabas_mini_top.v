@@ -223,6 +223,14 @@ wire [4:0] osd_px, osd_ph;
 wire [3:0] osd_py;
 wire [5:0] osd_pw;
 wire [3:0] port_in_full;
+wire [31:0] port_out;             // LINK (mv_io), the pads, the buttons, the board
+wire [3:0] port_out_wr;
+wire [15:0] joy_l, joy_r;
+wire joy_wr, midi_ready, ser_ready, pc_wr, mtx_wr, lnk_reload;
+wire [5:0] btns;
+wire [7:0] hw_id, pc_d;
+wire [63:0] core_build;
+wire [23:0] mtx_cmd;
 wire [23:0] matrix_cmd;
 wire matrix_cmd_wr;
 wire [7:0] rtc_a, rtc_di, rtc_do;
@@ -240,12 +248,12 @@ wire [7:0] dbg_byte;
 kg_mcu2 #(
 	.SW_N(1),
 	.CS_FILTER(3),
-	.CAPS(16'h0000),
+	.CAPS(16'h0200),     // bit 9: MIDI in (port 2)
 	.ENABLE_OSD(1),
 	.ENABLE_IMG(1),      // slot 0: the disk of BLK
 	.IMG_OUT_LATENCY(3), // the sector buffer of mv_soc: address registered here, byte sampled 3 edges later
 	.ENABLE_RTC(1),      // the MC146818 registers of kg_mcu_rtc (rtc_mode 0): RTC E04000
-	.ENABLE_PORTS(4'b0001), // port 0: the USB serial = SYS.DEBUG
+	.ENABLE_PORTS(4'b0101), // port 0: the USB serial = SYS.DEBUG, LINK SER; port 2: USB MIDI = LINK MIDI
 	.PORT_IN_AW(8),      // 256 bytes to the host
 	.ENABLE_AUX(1),      // MATRIX_CMD: the audio peaks; DEBUG_*: the state of the core
 	.ENABLE_FT(1),
@@ -262,13 +270,13 @@ kg_mcu2 #(
 	.MCU_SPI_FT_SS(MCU_IO[3]),
 	.MCU_SPI_SD2_SS(MCU_IO[2]),
 
-	.SW(sw), .SW_WR(), .SW_INDEX(), .SW_VALUE(), .HW_ID(), .DVI_ONLY(dvi_only), .CORE_BUILD(), .FW_BUILD(),
-	.BUSY(), .BTNS(), .RELOAD_REQ(1'b0), .RELOAD_CORE(8'd0),
+	.SW(sw), .SW_WR(), .SW_INDEX(), .SW_VALUE(), .HW_ID(hw_id), .DVI_ONLY(dvi_only), .CORE_BUILD(core_build), .FW_BUILD(),
+	.BUSY(), .BTNS(btns), .RELOAD_REQ(lnk_reload), .RELOAD_CORE(8'd0),
 
 	.KBD(kbd), .KBD_WR(kbd_wr),
 	.PS2_CODE(), .PS2_KIND(), .PS2_WR(),
 	.MS_X(ms_x), .MS_Y(ms_y), .MS_Z(ms_z), .MS_B(ms_b), .MS_WR(ms_wr),
-	.JOY_L(), .JOY_R(), .JOY_WR(),
+	.JOY_L(joy_l), .JOY_R(joy_r), .JOY_WR(joy_wr),
 	.PS2_CMD(16'h0000), .PS2_CMD_WR(1'b0),
 
 	.LD_KIND(ld_kind), .LD_SLOT(), .LD_SIZE(), .LD_EXT(), .LD_START(), .LD_ACTIVE(ld_active), .LD_END(),
@@ -285,10 +293,11 @@ kg_mcu2 #(
 	.FDD_CHNG_WR(), .FDD_CHNG(),
 	.BK_MOUNT(), .BK_FLUSHED(), .BK_SLOT(3'd0), .BK_SIZE(), .BK_KIND(8'd0), .BK_RESULT(),
 	.FDD_CHNG_REQ(1'b0), .FDD_CHNG_DS(2'd0), .IMG_ACTIVE(),
-	.PORT_OUT_DATA(), .PORT_OUT_WR(), .PORT_OUT_READY(4'b1111),
-	.PORT_IN_DATA({ 24'd0, dbg_byte }), .PORT_IN_WR({ 3'd0, dbg_wr }),
+	.PORT_OUT_DATA(port_out), .PORT_OUT_WR(port_out_wr), .PORT_OUT_READY({ 1'b1, midi_ready, 1'b1, ser_ready }),
+	.PORT_IN_DATA({ 8'd0, pc_d, 8'd0, dbg_byte }), .PORT_IN_WR({ 1'b0, pc_wr, 1'b0, dbg_wr }),
 	.PORT_CFG(128'd0), .PORT_IN_FULL(port_in_full), .PORT_STAT(), .PORT_STAT_WR(),
-	.RTC_A(rtc_a), .RTC_DI(rtc_di), .RTC_CS(rtc_cs), .RTC_WR_N(rtc_wr_n), .MATRIX_CMD(matrix_cmd), .MATRIX_CMD_WR(matrix_cmd_wr),
+	.RTC_A(rtc_a), .RTC_DI(rtc_di), .RTC_CS(rtc_cs), .RTC_WR_N(rtc_wr_n), .MATRIX_CMD(mtx_wr ? mtx_cmd : matrix_cmd), .MATRIX_CMD_WR(mtx_wr | matrix_cmd_wr),   // a lost peak: the next one in 42 ms
+
 	.DEBUG_ADDR(dbg_addr), .DEBUG_DATA(dbg_data), .RTC_DO(rtc_do),
 
 	.FT_SPI_ON(ft_spi_on), .FT_VGA_ON(), .FT_RESET(), .FT_SCK(), .FT_MOSI(ft_mosi), .FT_MISO(FT_SPI_MISO),
@@ -367,7 +376,12 @@ mv_soc #(.CLK_MHZ(25), .WAIT(2)) soc (
 	.rtc_a(rtc_a), .rtc_di(rtc_di), .rtc_cs(rtc_cs), .rtc_wr_n(rtc_wr_n), .rtc_do(rtc_do),
 	.uart_rx(UART_RX), .uart_tx(net_tx), .uart_cts(net_cts),
 	.ft_busy(ft_spi_on), .spi_cs_n(net_cs_n), .spi_sck(net_sck), .spi_mosi(net_mosi), .spi_miso(1'b0),   // no ZiFi32: status 00, no answer, no module
-	.dbg_wr(dbg_wr), .dbg_data(dbg_byte)
+	.dbg_wr(dbg_wr), .dbg_data(dbg_byte),
+	.joy_l(joy_l), .joy_r(joy_r), .joy_wr(joy_wr), .btns(btns), .hw_id(hw_id), .build(core_build),
+	.midi_d(port_out[23:16]), .midi_wr(port_out_wr[2]), .midi_ready(midi_ready),
+	.pc_d(pc_d), .pc_wr(pc_wr), .pc_full(port_in_full[2]),
+	.ser_d(port_out[7:0]), .ser_wr(port_out_wr[0]), .ser_ready(ser_ready), .dbg_full(port_in_full[0]),
+	.mtx_cmd(mtx_cmd), .mtx_wr(mtx_wr), .reload(lnk_reload)
 );
 
 // SRAM pins: /WE and the MD drive from the middle of the first clock to the middle of the last

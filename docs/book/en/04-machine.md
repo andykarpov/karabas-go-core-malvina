@@ -18,8 +18,8 @@ peripherals — is built inside its Xilinx Spartan-6 XC6SLX25 FPGA. Around the F
 | SRAM 4 MB, 16 bits, 10 ns | the CPU's memory: the code and data of the OS and the programs |
 | SDRAM 32 MB | video memory: window pictures, fonts, wallpapers |
 | HDMI output | the 800×600 picture and the sound |
-| DAC PCM5102, ADC PCM1808 | the sound output; the line input is mixed into the machine's sound |
-| SAM2695 synthesizer | MIDI: the machine sends it notes, its sound comes back through the line input |
+| DAC PCM5102, ADC PCM1808 | the sound output; the synthesizer is mixed into the machine's sound |
+| SAM2695 synthesizer | MIDI: the machine sends it notes, its sound comes back through the ADC |
 | the board's MCU | the SD1 and SD2 cards, the USB keyboard and mouse, the DS3231 clock, loading the FPGA core |
 | ESP8266, the ZiFi32 (ESP32) socket | Wi-Fi |
 
