@@ -1,7 +1,8 @@
 #!/bin/bash
 # О24: the signed catalogue of programs for the server: build/store/ (catalog.txt, files/). The key is outside the
 # repository; its public half must be the one in Catalog.mvx (apps/catalog/key.h).
-#   mkstore.sh <key.pem> [<catalog.txt published before>]
+#   mkstore.sh <key.pem> [<catalog.txt published before> [<the packages to publish, e.g. devices,settings>]]
+#   with the third the other packages stay as published (tools/mkcatalog.py --only)
 set -e
 KEY=${1:?the private key}
 SDK=$(cd "$(dirname "$0")/.." && pwd)
@@ -10,4 +11,4 @@ case $(realpath "$KEY") in "$ROOT"/build/*) ;; "$ROOT"/*) echo "mkstore: the key
 python3 "$SDK/tools/mkcatalog.py" --pub "$KEY" | cmp -s - "$SDK/apps/catalog/key.h" || { echo "mkstore: not the key of sdk/apps/catalog/key.h"; exit 1; }
 make -s -C "$SDK" o6img-parts
 make -s -C "$SDK/ext/malvina-workshop" SDK="$SDK" build/Workshop.mvx
-python3 "$SDK/tools/mkcatalog.py" "$SDK/packages" "$ROOT/build/store" --root "$ROOT" --key "$KEY" ${2:+--prev "$2"}
+python3 "$SDK/tools/mkcatalog.py" "$SDK/packages" "$ROOT/build/store" --root "$ROOT" --key "$KEY" ${2:+--prev "$2"} ${3:+--only "$3"}

@@ -50,6 +50,20 @@ if subprocess.run(pub, capture_output=True).returncode == 0:
 open(T + '/pk/paint/package.txt', 'w').write(PK['paint'].replace('ver 5', 'ver 6'))
 if subprocess.run(pub, capture_output=True).returncode:
     sys.exit('cases: --prev: a new version refused')
+# --only: the game built again stays as published
+GF = [ln.split()[1] for ln in PK['game'].splitlines() if ln.startswith('file ')][0]
+was = open(T + '/pk/game/' + GF, 'rb').read()
+open(T + '/pk/game/' + GF, 'wb').write(was + b'!')
+entry = lambda f: open(f).read().split('id game\n')[1].split('\nend\n')[0]
+if subprocess.run(pub, capture_output=True).returncode == 0:
+    sys.exit('cases: --prev: the game changed under the same version')
+if subprocess.run(pub + ['--only', 'paint'], capture_output=True).returncode or entry(T + '/out2/catalog.txt') != entry(T + '/c.txt') or '\nver 6\n' not in open(T + '/out2/catalog.txt').read():
+    sys.exit('cases: --only paint: the game must stay as published, paint 6 go in')
+if open(T + '/out2/catalog.txt').read().splitlines().count('done') != 1:
+    sys.exit('cases: --only: one done')
+if subprocess.run(pub + ['--only', 'game'], capture_output=True).returncode == 0 or subprocess.run(pub + ['--only', 'nosuch'], capture_output=True).returncode == 0:
+    sys.exit('cases: --only: a raised version left out, or an unknown package, taken')
+open(T + '/pk/game/' + GF, 'wb').write(was)
 r = subprocess.run([sys.executable, TOOL, T + '/pk', '--image', '--without', 'game'], capture_output=True, text=True)
 if r.stdout != 'paint 6 1.4\nzz-9 1 1.0\n':
     sys.exit('cases: --image: ' + r.stdout + r.stderr)
