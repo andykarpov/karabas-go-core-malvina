@@ -21,7 +21,7 @@ from mvfdraw import font  # noqa: E402
 TABS = 7
 PX, PY = 190, 50
 TITLES = ['Язык и клавиатура', 'Дата и время', 'Звук', 'Сеть', 'Автозапуск', 'О системе', 'Вид']   # the pages' tabs (Звук: with snd only, О7.4; Сеть: Н1.5)
-TITLES_EN = ['Language & keyboard', 'Date and time', 'Sound', 'Network', 'Startup', 'About', 'View']   # s7: started again after English was chosen
+TITLES_EN = ['Language & keyboard', 'Date and time', 'Sound', 'Network', 'Startup', 'About', 'Appearance']   # s7: started again after English was chosen
 TEXT = 0xFF1E2228
 
 

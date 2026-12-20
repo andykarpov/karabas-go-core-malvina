@@ -315,7 +315,7 @@
 206 Справа
 # Hide beyond the screen's edge
 207 Прятать за край экрана
-# It comes out when the pointer is pushed against that edge.
+# Push the pointer against that edge to bring it out.
 208 Выезжает, когда указатель упирается в этот край.
 # Changes are seen at once, in all windows.
 209 Изменения видны сразу, во всех окнах.

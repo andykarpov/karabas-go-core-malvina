@@ -910,7 +910,7 @@ static void look_page(void)
 	lk_dock = add(P_LOOK, MV_UI_DROP, 0, PX + 110, PY + 88, 150, "", 0, 0, 0);
 	mv_ui_items(u, lk_dock, side_t, 3);
 	lk_hide = add(P_LOOK, MV_UI_CHECK, 0, PX + 110, PY + 127, 0, T(207, "Hide beyond the screen's edge"), 0, 0, 0);
-	label(P_LOOK, PX + 134, PY + 146, T(208, "It comes out when the pointer is pushed against that edge."), 1);
+	label(P_LOOK, PX + 134, PY + 146, T(208, "Push the pointer against that edge to bring it out."), 1);
 	label(P_LOOK, PX, CH0 - 29, T(209, "Changes are seen at once, in all windows."), 1);
 }
 static void look_show(void)             /* as the system has it */

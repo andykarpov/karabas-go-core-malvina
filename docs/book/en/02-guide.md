@@ -185,7 +185,7 @@ You can also put a program on the card yourself, in `/sd2/malvina/Programs`: it 
 | page | what is there |
 |---|---|
 | Language & keyboard | the system language, the keymaps, the switch keys (Ctrl+Shift by default), a field to try them |
-| View | the theme, light or dark; the font, normal or small; the place of the Dock; a change is seen at once, in all windows |
+| Appearance | the theme, light or dark; the font, normal or small; the place of the Dock; a change is seen at once, in all windows |
 | Date and time | the date, the time, the time zone; the board's clock in local time or UTC; the time from the network |
 | Sound | the master volume, the MIDI synthesizer and the system sounds, the volume icon in the top bar; playing from a MIDI keyboard while no program listens to it |
 | Network | looking for Wi-Fi networks, joining with a password, the address, the number of links |
@@ -199,7 +199,7 @@ The Sound page is there when the sound runs, the Network page always (without a 
 board"). The settings are kept on the SD2 card, in `/sd2/malvina/Settings`, and outlive a new image; without a card, in
 the image, in `/disk/System/Settings`. The Wi-Fi password is there too, as plain text: mind it when you give the card away.
 
-![View](../img/en/settings-look.png)
+![Appearance](../img/en/settings-look.png)
 
 ![Date and time](../img/en/settings-time.png)
 
