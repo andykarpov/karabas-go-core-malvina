@@ -137,5 +137,5 @@ mcopy -i "$img" "$B/o6board/o6demo.mvx" ::AUTORUN.MVX
 fsck.fat -n "$img" >/dev/null
 cp "$img" "$T/run.img"
 (cd "$T" && timeout 300 "$EMU" --load "$B/o6board/o6demo.mvx" --disk "$T/run.img" --frames 1500 --quiet --debug-fifo 8 > "$OUT/o6demo_emu.txt" 2>&1 && true) || true
-grep -q '^o6demo: terminal [1-9]' "$OUT/o6demo_emu.txt" || { echo "mk_o6_img: o6demo does not start the terminal on the emulator"; cat "$OUT/o6demo_emu.txt"; exit 1; }
+grep -q '^o6demo: started at the start: 0$' "$OUT/o6demo_emu.txt" || { echo "mk_o6_img: o6demo does not come to its end on the emulator (О26: nothing in autostart.cfg)"; cat "$OUT/o6demo_emu.txt"; exit 1; }
 echo "mk_o6_img: $img"

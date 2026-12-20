@@ -47,6 +47,7 @@
 #include "os/mvx2info.h"
 #include "dos.h"
 #include "menu.h"
+#include "autostart.h"
 #include "snd.h"
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-const-variable"
@@ -586,7 +587,12 @@ enum { E_L = 1, E_R = 2, E_T = 4, E_B = 8 };
 #define MIN_CH 16
 #define DCLICK_MS 400                   /* a double click on a title: the presses' entries this near in time */
 static int decorated(const struct win *w) { return (w->flags & MV_WIN_DECOR) != 0; }
-static int nbuttons(const struct win *w) { return w->flags & MV_WIN_DIALOG ? 1 : 3; }   /* the title's buttons: a dialog only "close" */
+static int can_max(const struct win *w) { return (w->flags & MV_WIN_RESIZE) && !(w->flags & MV_WIN_DIALOG); }
+static int nbuttons(const struct win *w) { return w->flags & MV_WIN_DIALOG ? 1 : can_max(w) ? 3 : 2; }   /* the title's buttons: a dialog only
+                                         * "close", a window of one size no "maximise" (О26, sketch o26-autostart.png A) */
+/* the buttons from the right: 0 close, then maximise, minimise; the kinds (0 minimise, 1 maximise, 2 close) by their place and back */
+static int button_at(const struct win *w, int place) { return place == 0 ? 2 : place == 1 && can_max(w) ? 1 : 0; }
+static int button_place(const struct win *w, int k) { return k == 2 ? 0 : k == 1 ? 1 : nbuttons(w) - 1; }
 static int32_t outer_w(uint32_t flags, int32_t cw) { return flags & MV_WIN_DECOR ? cw + 2 : cw; }
 static int32_t outer_h(uint32_t flags, int32_t ch) { return flags & MV_WIN_DECOR ? ch + DECO_TB + 2 : ch; }
 static int32_t content_w(const struct win *w) { return decorated(w) ? w->w - 2 : w->w; }
@@ -621,7 +627,7 @@ static void deco_cell(int i, int k, int fill)
 	struct win *w = &wins[i];
 	mv_surface_t *s = w->surf;
 	int on = i == focus, hot = w->hot == Z_MIN + k;
-	int32_t x = w->w - 1 - (3 - k) * DECO_TB;
+	int32_t x = w->w - 1 - (button_place(w, k) + 1) * DECO_TB;
 	if (hot || fill) mv_fill(s, &(mv_rect_t){ (int16_t)x, 1, DECO_TB, DECO_TB }, hot ? (k == 2 ? DECO_CLOSE_HOVER : DECO_HOVER) : on ? DECO_BAR : DECO_BAR_OFF);
 	if (deco_glyphs)
 		mv_mask(s, x + 4, 1 + 4, deco_glyphs, &(mv_rect_t){ 0, (int16_t)(k * 16), 16, 16 }, hot && k == 2 ? 0xFFFFFFFFu : on ? DECO_ICON : DECO_ICON_OFF);
@@ -639,7 +645,7 @@ static void deco_paint(int i)
 	mv_frame(s, &(mv_rect_t){ 0, 0, (int16_t)w->w, (int16_t)w->h }, on ? DECO_BORDER : DECO_BORDER_OFF);
 	mv_fill(s, &(mv_rect_t){ 1, 1, (int16_t)(w->w - 2), DECO_TB }, on ? DECO_BAR : DECO_BAR_OFF);
 	int32_t bx = w->w - 1 - nbuttons(w) * DECO_TB;
-	for (int k = 3 - nbuttons(w); k < 3; k++) deco_cell(i, k, 0);
+	for (int p = 0; p < nbuttons(w); p++) deco_cell(i, button_at(w, p), 0);
 	if (!tfont && mv_time_us() >= tfont_try) {
 		uint32_t t0 = SYS_US;
 		tfont = mv_font_open(0, 13, MV_FONT_BOLD);
@@ -680,7 +686,7 @@ static int hit(int32_t x, int32_t y, int *zone)
 		}
 		int32_t bx = w->x + w->w - 1 - nbuttons(w) * DECO_TB;
 		if (y > w->y && y < w->y + 1 + DECO_TB && x > w->x && x < w->x + w->w - 1)
-			*zone = x >= bx ? Z_MIN + 3 - nbuttons(w) + (x - bx) / DECO_TB : Z_TITLE;
+			*zone = x >= bx ? Z_MIN + button_at(w, nbuttons(w) - 1 - (int)((x - bx) / DECO_TB)) : Z_TITLE;
 		else if (x >= w->x + w->ox && x < w->x + w->ox + content_w(w) && y >= w->y + w->oy && y < w->y + w->oy + content_h(w))
 			*zone = Z_CONTENT;
 		else *zone = Z_FRAME;
@@ -755,7 +761,7 @@ static void text_later(void)            /* no font when a title was drawn: tried
 static void maximise(int i)
 {
 	struct win *w = &wins[i];
-	if (!decorated(w) || !(w->flags & MV_WIN_RESIZE) || (w->flags & MV_WIN_DIALOG)) return;
+	if (!decorated(w) || !can_max(w)) return;
 	if (w->maxed) {
 		if (!place(i, w->rx, w->ry, w->rw, w->rh, 0)) w->maxed = 0;
 		return;
@@ -2210,7 +2216,7 @@ static void menu_gone(int i)            /* window i closed or hidden: its menu s
  * and icon), "Все программы…", "Файлы", "Настройки…"; an item whose program is not on the disk is grey. A
  * choice starts the program detached, from a task of the server's (the server does not wait for the load). */
 #define SYS_PROGS 48
-enum { SYS_ABOUT = 1, SYS_ALL, SYS_FILES, SYS_SETTINGS, SYS_NONE = 99, SYS_PROG = 100, DOCK_NEW = 301, DOCK_PIN, DOCK_CLOSE, UPD_OPEN = 400 };
+enum { SYS_ABOUT = 1, SYS_ALL, SYS_FILES, SYS_SETTINGS, SYS_NONE = 99, SYS_PROG = 100, DOCK_NEW = 301, DOCK_PIN, DOCK_CLOSE, DOCK_AUTO, UPD_OPEN = 400 };
 static const char *const sys_paths[] = { 0, "/disk/Programs/Settings.mvx", "/disk/System/Apps.mvx", "/disk/Programs/Files.mvx", "/disk/Programs/Settings.mvx" };
 static char sys_name[SYS_PROGS][WM_NAME], sys_file[SYS_PROGS][48];
 static uint16_t sys_ic[SYS_PROGS][256];
@@ -2675,8 +2681,10 @@ static void pin_start(int q)
 	pins[q].start = (uint8_t)run_path(pins[q].path, 0);
 }
 /* the right button on a Dock program: "Новое окно" (the file started again; OS-API 61's "Открыть новое окно" is 34 bytes, the items 31), "Закреплён в Dock" (a mark),
- * "Закрыть все окна" (MV_EV_CLOSE to each); no file known (a program of the OS image's pack): the first two grey */
+ * "Запускать при старте" (a mark, О26: autostart.cfg), "Закрыть все окна" (MV_EV_CLOSE to each); no file known (a program
+ * of the OS image's pack): all but the last grey */
 static char dock_path[48];
+static struct as_list autos;            /* autostart.cfg as last read */
 static mv_tid_t dock_proc;
 static void dock_item(const char *text, uint32_t id, uint16_t flags)
 {
@@ -2699,6 +2707,8 @@ static void dock_menu(int it)
 	dockm.n = 0;
 	dock_item(T(20, "New window"), DOCK_NEW, dock_path[0] ? 0 : MV_MENU_OFF);
 	dock_item(T(21, "Keep in Dock"), DOCK_PIN, (uint16_t)((dock_path[0] && pins_ok ? 0 : MV_MENU_OFF) | (pinned ? MV_MENU_CHECKED : 0)));
+	int au = pins_ok && as_load(&autos) == 0;   /* pins_ok: not in safe mode */
+	dock_item(T(23, "Open at startup"), DOCK_AUTO, (uint16_t)((dock_path[0] && au ? 0 : MV_MENU_OFF) | (au && dock_path[0] && as_find(&autos, dock_path) >= 0 ? MV_MENU_CHECKED : 0)));
 	dock_item(T(22, "Close all windows"), DOCK_CLOSE, dock_proc ? 0 : MV_MENU_OFF);
 	mm = &dockm; mwin = -1; mopen = 3; msub = -1; mhot = -1; sys_lit = 0;
 	mpx = dock_x0 + DOCK_M + dock_p * it; mpy = DOCK_Y - 4;
@@ -2712,8 +2722,32 @@ static void dock_do(uint32_t id)
 		if (q >= 0 && !dock_proc) pin_start(q);
 		else run_path(dock_path, 0);
 	} else if (id == DOCK_PIN && dock_path[0]) pin_set(dock_path, pin_find(dock_path) < 0);
+	else if (id == DOCK_AUTO && dock_path[0]) { if (as_load(&autos) == 0) as_set(&autos, dock_path, as_find(&autos, dock_path) < 0); }
 	else if (id == DOCK_CLOSE && dock_proc)
 		for (int i = 0; i < WMAX; i++) if (wins[i].owner == dock_proc && (wins[i].shown || wins[i].mini)) push(i, MV_EV_CLOSE, 0, 0);
+}
+
+/* О26: the programs of autostart.cfg, once, from the task that starts the system (after the desktop); one after another: the
+ * next when the one before has a window, ended, or after 3 s, so they lie in the list's order. Safe mode: none. The number started */
+int32_t __mv_wm_autostart(void)
+{
+	static struct as_list l;                /* not 'autos': the server's own */
+	struct mv_os_info oi = { sizeof oi };
+	mv_os_info(&oi);
+	if ((oi.boot_flags & MV_BOOT_SAFE) || as_load(&l)) return 0;
+	int32_t n = 0;
+	for (int32_t i = 0; i < l.n; i++) {
+		const char *av[] = { l.path[i], 0 };
+		struct mv_exec x = { sizeof x, l.path[i], av, __mv_wm_run_env, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+		mv_tid_t p = mv_exec(&x);
+		if (p <= 0) continue;           /* no such file, not a program, no memory: the others go on */
+		n++;
+		for (int k = 0, up = 0; k < 300 && !up && __mv_alive(p); k++) {
+			mv_sleep_us(10000);
+			for (int j = 0; j < WMAX; j++) if (wins[j].owner == p && wins[j].shown) up = 1;
+		}
+	}
+	return n;
 }
 
 /* the Dock's tooltip: the item's name after 0.5 s under the pointer (sketch o4-dock.png A) */

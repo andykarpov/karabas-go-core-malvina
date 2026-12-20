@@ -1,13 +1,13 @@
-ver 2
-show 1.1
-os 0.8
+ver 3
+show 1.2
+os 0.9
 kind system
 name Settings
 name.ru Настройки
 about The language, the sound, the network, the desktop
 about.ru Язык, звук, сеть, рабочий стол
-news The switch for a MIDI keyboard; the board and the core in “About”
-news.ru Игра с MIDI-клавиатуры; плата и ядро в «О системе»
+news Startup: the programs opened with the system
+news.ru Автозапуск: программы, которые открываются вместе с системой
 icon sdk/apps/settings/icon.png
 file build/sdk/o4/settings.mvx Programs/Settings.mvx
 file sdk/apps/settings/ru.cat System/Locale/ru/settings.cat

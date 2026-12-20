@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """О6.1 o6dock: the Dock with pinned programs and a program's menu above it (OS-API 61) against the same drawn
 here: ../o4desk/deskcheck.py's Dock (the programs' 24 x 24: their files' 48 x 48 halved; a dot only on a running
-one), ../o6menu/menucheck6.py's menu at the item's left, its bottom at 560. Rows 470 .. 599 compared (the test's
+one), ../o6menu/menucheck6.py's menu at the item's left, its bottom at 560. Rows 440 .. 599 compared (the test's
 windows lie above them).
 
   dockcheck.py <frames dir> <run output> <desk.h> <menu.h> <fonts dir> <programs dir>
@@ -21,7 +21,7 @@ import deskcheck as DK  # noqa: E402
 from tabcheck import mvx_icon  # noqa: E402
 from mvfdraw import font  # noqa: E402
 
-W, H, Y0 = 800, 600, 470
+W, H, Y0 = 800, 600, 440
 
 
 def main():
@@ -41,8 +41,8 @@ def main():
             items.append((int(p[1]), int(p[2]), int(p[3]), int(p[4]), int(p[5]), bytes.fromhex(p[6])))
         elif p[0] == 'DOCKSHOT':
             shots.append(p[1:])
-    if len(val) != 2 or len(items) != 3 or len(shots) < 3:
-        print('dockcheck: no DESK* / 3 MENUITEM / 3 DOCKSHOT lines')
+    if len(val) != 2 or len(items) != 4 or len(shots) < 3:
+        print('dockcheck: no DESK* / 4 MENUITEM / 3 DOCKSHOT lines')
         sys.exit(1)
     bad = 0
     for name, files, dots, it in shots:

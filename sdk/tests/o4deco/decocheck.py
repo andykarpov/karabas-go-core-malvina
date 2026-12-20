@@ -100,14 +100,12 @@ def window(ref, D, icons, bold, p, shade=True):
     outline(ref, x, y, w, h, g('BORDER'))
     fill(ref, x + 1, y + 1, w - 2, TB, g('BAR'))
     content(ref, x + 1, y + 1 + TB, w - 2, h - TB - 2, col)
-    dialog = len(p) > 10 and p[10] == '1'      # MV_WIN_DIALOG: only "close"
-    bx = w - 1 - (1 if dialog else 3) * TB
+    kinds = {'1': (2,), '2': (0, 2)}.get(p[10] if len(p) > 10 else '0', (0, 1, 2))   # a dialog: only "close"; 2 (О26): of one size, no maximise
+    bx = w - 1 - len(kinds) * TB
     clip = (max(x, 0), max(y, 0), min(x + w, 800) - max(x, 0), min(y + h, 600) - max(y, 0))
-    for k in range(3):
-        if dialog and k < 2:
-            continue
+    for at, k in enumerate(kinds):
         lit = hot == k + 1
-        cx = w - 1 - (3 - k) * TB
+        cx = bx + at * TB
         if lit:
             fill(ref, x + cx, y + 1, TB, TB, D['CLOSE_HOVER'] if k == 2 else D['HOVER'])
         mask(ref, icons[k], x + cx + 4, y + 5, 0xFFFFFFFF if lit and k == 2 else g('ICON'), clip)

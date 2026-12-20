@@ -67,7 +67,9 @@ mutant "no way back from maximised"             wm/wm.c 's/^\tif (w->maxed) {$/\
 mutant "no double click"                        wm/wm.c 's/dc_win == u \&\& in_ms - dc_ms < DCLICK_MS/0/'
 mutant "the field's bottom not kept"            wm/wm.c 's/int32_t hi = fy1 - wins\[u\].h > fy0 ? fy1 - wins\[u\].h : fy0;/int32_t hi = 4095;/'
 mutant "MV_WIN_DECOR on any format"             wm/wm.c 's/if ((n->flags \& MV_WIN_DECOR) \&\& n->format != MV_FMT_RGB565) return MV_EINVAL;/(void)0;/'
-mutant "a dialog: three buttons"                wm/wm.c 's/return w->flags \& MV_WIN_DIALOG ? 1 : 3;/return 3;/'
-mutant "a dialog: the zones as of three"         wm/wm.c 's/Z_MIN + 3 - nbuttons(w) + (x - bx)/Z_MIN + (x - bx)/'
-mutant "a dialog maximised"                      wm/wm.c 's/ || (w->flags \& MV_WIN_DIALOG)) return;$/) return;/'
+mutant "a dialog: three buttons"                wm/wm.c 's/return w->flags \& MV_WIN_DIALOG ? 1 : can_max/return can_max/'
+mutant "a window of one size: three buttons"    wm/wm.c 's/MV_WIN_DIALOG ? 1 : can_max(w) ? 3 : 2;/MV_WIN_DIALOG ? 1 : 3;/'
+mutant "its minimise takes for maximise"        wm/wm.c 's/place == 1 \&\& can_max(w) ? 1 : 0;/place == 1 ? 1 : 0;/'
+mutant "the zones from the left"                wm/wm.c 's/button_at(w, nbuttons(w) - 1 - (int)((x - bx)/button_at(w, (int)((x - bx)/'
+mutant "a dialog maximised"                      wm/wm.c 's/return (w->flags \& MV_WIN_RESIZE) \&\& !(w->flags \& MV_WIN_DIALOG);/return (w->flags \& MV_WIN_RESIZE) != 0;/'
 echo "o4deco: $n mutations of the frames caught"

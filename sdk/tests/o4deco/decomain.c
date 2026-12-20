@@ -168,7 +168,9 @@ static int32_t button_x(struct cli *c, int k)   /* screen x of button k's middle
 {
 	mv_rect_t o;
 	rects(c, 0, &o);
-	return o.x + o.w - 1 - (3 - k) * DECO_TB + DECO_TB / 2;
+	int at = 3 - k;                         /* from the right; О26: of one size: no maximise, minimise in its place */
+	if (!k && !(c->flags & (MV_WIN_RESIZE | MV_WIN_DIALOG))) at = 2;
+	return o.x + o.w - 1 - at * DECO_TB + DECO_TB / 2;
 }
 
 #define GW_ 202                         /* the dialog's outer width */
@@ -185,7 +187,7 @@ static void win_line(struct cli *c, int focused, int hot)
 	for (const char *p = c->title; *p && k < 290; p++) k += snprintf(hex + k, sizeof hex - k, "%02X", (uint8_t)*p);
 	hex[k] = 0;
 	say("DECOWIN %d %d %d %d %d %d %d %08lX %s %d\n", o.x, o.y, o.w, o.h, (c->flags & MV_WIN_DECOR) != 0, focused, hot,
-	    (unsigned long)c->colour, k ? hex : "-", (c->flags & MV_WIN_DIALOG) != 0);
+	    (unsigned long)c->colour, k ? hex : "-", c->flags & MV_WIN_DIALOG ? 1 : c->flags & MV_WIN_RESIZE ? 0 : 2);
 }
 
 int32_t k_init_task(void *arg)
@@ -388,7 +390,7 @@ int32_t k_init_task(void *arg)
 	int bx = button_x(&B, 2);
 	point(bx, 210, 0);
 	check("the pointer on B's close button: lit red", outer_px(&B, BW - 1 - DECO_TB + 2, 3), rgb565(DECO_CLOSE_HOVER));
-	check("  maximise not lit", outer_px(&B, BW - 1 - 2 * DECO_TB + 2, 3), rgb565(DECO_BAR));
+	check("  minimise not lit", outer_px(&B, BW - 1 - 2 * DECO_TB + 2, 3), rgb565(DECO_BAR));
 	point(bx, 210, 1);
 	point(bx, 210, 0);
 	check("pressed and released on it: CLOSE", find(&B, b0, MV_EV_CLOSE, 300) >= 0, 1);
@@ -401,10 +403,12 @@ int32_t k_init_task(void *arg)
 	check("  released off it: no CLOSE", find(&B, b0, MV_EV_CLOSE, 100), -1);
 	point(button_x(&B, 0), 210, 1);
 	point(button_x(&B, 0), 210, 0);
-	point(button_x(&B, 1), 210, 1);
-	point(button_x(&B, 1), 210, 0);
+	check("О26: of one size: no third button (the title's colour, not lit)", (point(out.x + BW - 1 - 3 * DECO_TB + 12, 210, 0), outer_px(&B, BW - 1 - 3 * DECO_TB + 2, 3)), rgb565(DECO_BAR));
+	point(button_x(&B, 0), 210, 0);
+	check("  minimise beside close: lit", outer_px(&B, BW - 1 - 2 * DECO_TB + 2, 3), rgb565(DECO_HOVER));
+	point(620, 30, 0);
 	rects(&B, &in, &out);
-	check("minimise, maximise: nothing yet (the desktop's slice)", count(&B, b0, MV_EV_CLOSE) + count(&B, b0, MV_EV_RESIZE) + (out.w != BW), 0);
+	check("minimise: nothing without the desktop; never maximised", count(&B, b0, MV_EV_CLOSE) + count(&B, b0, MV_EV_RESIZE) + (out.w != BW), 0);
 
 	/* hidden while focused, shown without the focus: grey */
 	cmd(&B, C_HIDE, 0, 0);

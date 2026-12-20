@@ -55,6 +55,6 @@ mutant "beep and icon swapped"                 's/if (a.id == beep_c) sc.beep = 
 mutant "the tone not at the master"            's/ph = (ph + 660 \* 65536 \/ 48000) \& 0xFFFF;/ph = (ph + 661 * 65536 \/ 48000) \& 0xFFFF;/'
 mutant "changed elsewhere: not followed"       's/if (mv_snd_get(\&k) == 0 \&\& memcmp(\&k, \&sc, sizeof k)) sound_show();/(void)k;/'
 mutant "muted: not said"                        's/if (sc.mute) snprintf(b, sizeof b, "%s", T(126, "muted"));/if (0) (void)0;/'
-mutant "the side list: Звук not 3rd"            's/static const int picon\[NPAGES\] = { 0, 1, 3, 4, 2 };/static const int picon[NPAGES] = { 0, 1, 2, 4, 3 };/'
+mutant "the side list: Звук not 3rd"            's/static const int picon\[NPAGES\] = { 0, 1, 3, 4, 5, 2 };/static const int picon[NPAGES] = { 0, 1, 2, 4, 5, 3 };/'
 mutant "muted, the slider moved: still muted"   's/if (a.id == vol_s \&\& sc.mute) { sc.mute = 0; sound_apply(); }/if (0) { }/'
 echo "o7set: $n mutants caught"

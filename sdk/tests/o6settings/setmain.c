@@ -213,7 +213,8 @@ int32_t k_init_task(void *arg)
 	check("по местному: rtc local, offset 0", loc().rtc == MV_RTC_LOCAL && mv_tz_offset(0) == 0, 1);
 
 	/* О системе */
-	SIDE(2);                                /* the 3rd row: no snd, no net in this kernel */
+	/* Автозапуск: the 3rd row (no snd, no net in this kernel), empty: tests/o26auto has the rest */
+	SIDE(3);                                /* the 4th */
 	shot("s6", "about");
 	check("  the top bar's clock: the board's as it is (local) 16:42", (long)__mv_wm_bar_minute(), (long)((T0 + 3600) / 60));
 	check("  О системе: the program alive", __mv_alive(app), 1);

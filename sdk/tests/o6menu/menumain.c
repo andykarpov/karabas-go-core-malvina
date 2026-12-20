@@ -174,7 +174,7 @@ int32_t k_init_task(void *arg)
 	cmd(C_RECT, 0, 0);
 	mv_rect_t in = c_in, out = c_out;
 	hex_of("Окно", h);
-	say("DECOWIN %d %d %d %d 1 1 0 FFF7F7F7 %s\n", out.x, out.y, out.w, out.h, h);
+	say("DECOWIN %d %d %d %d 1 1 0 FFF7F7F7 %s 2\n", out.x, out.y, out.w, out.h, h);
 
 	/* the bar's menu: taller than the screen - 573 high (to 4 above the bottom), scrolled */
 	int32_t tx = 40 /* DESK_BAR_NAME_X */ + mv_text_width(mv_font_open(0, 13, MV_FONT_BOLD), "Программы", -1) + 10;

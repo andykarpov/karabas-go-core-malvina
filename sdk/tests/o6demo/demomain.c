@@ -1,6 +1,6 @@
 /* О6.1: the desktop to use on the board (no checks): the menu at the sign (the programs of /disk/Programs), the
- * Dock's pins (/disk/System/Settings/dock.cfg), menus with icons, scrolled; one terminal opened at the start from
- * /disk/Programs/Terminal.mvx (its pin's file: in its cell), the rest by the mouse; О7.5: snd runs (the player, the
+ * Dock's pins (/disk/System/Settings/dock.cfg), menus with icons, scrolled; the programs of autostart.cfg opened at the
+ * start (О26; none at first), the rest by the mouse; О7.5: snd runs (the player, the
  * volume in the top bar, the system sounds); О8: the boot ROM's boot screen goes on with the start's steps until the
  * desktop; Н1.2: the net task (the ESP8266 looked for without waiting). Runs until the machine is reset. */
 #include <stdarg.h>
@@ -16,6 +16,7 @@ int32_t __mv_wm_start(void);
 int32_t __mv_snd_start(void);
 int32_t __mv_net_start(void);
 mv_err_t __mv_wm_desktop(int32_t on);
+int32_t __mv_wm_autostart(void);        /* О26: the programs of autostart.cfg */
 mv_err_t __mv_wm_boot(int32_t step);   /* О8: the boot screen's steps (os/wm/wmsrv.h WM_BOOT_*) */
 static void say(const char *f, ...)
 {
@@ -39,8 +40,6 @@ int32_t k_init_task(void *arg)
 	__mv_wm_boot(2);                        /* «Рабочий стол…» */
 	say("o6demo: c %ld, fs %ld, wm %ld, snd %ld, net %ld\n", c, fs, wm, snd, net);
 	say("o6demo: desktop %ld\n", (long)__mv_wm_desktop(1));
-	const char *av[] = { "term", 0 };
-	struct mv_exec x = { sizeof x, "/disk/Programs/Terminal.mvx", av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
-	say("o6demo: terminal %ld\n", (long)mv_exec(&x));
+	say("o6demo: started at the start: %ld\n", (long)__mv_wm_autostart());   /* О26: autostart.cfg */
 	for (;;) mv_sleep_us(10000000);
 }

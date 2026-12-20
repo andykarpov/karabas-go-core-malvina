@@ -32,5 +32,6 @@ int32_t __mv_wm_start(void);            /* the window server task; 0 or MV_E* */
 mv_err_t __mv_wm_quit(int32_t keep);
 mv_err_t __mv_wm_boot(int32_t step);    /* О8: the boot screen's step (WM_BOOT_*), until the desktop; no screen: nothing */
 enum { WM_BOOT_SOUND = 1, WM_BOOT_DESKTOP };
+int32_t __mv_wm_autostart(void);        /* О26: the programs of autostart.cfg started, one after another (not in safe mode); the number */
 mv_err_t __mv_wm_desktop(int32_t on);   /* О4.7: the desktop (background, top bar, Dock) on / off; the system's start, the tests */    /* the tests: the server closes every window and ends; keep: leaves the screen as it is */
 #endif

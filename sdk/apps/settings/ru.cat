@@ -261,3 +261,33 @@
 171 %s, ядро %s
 # Play from a MIDI keyboard (while no program listens to it)
 172 Играть с MIDI-клавиатуры (пока её не слушает программа)
+# Startup
+180 Автозапуск
+# At startup, top to bottom
+181 При старте, сверху вниз
+# no file
+182 файла нет
+# Nothing: an empty desktop
+183 Ничего: пустой рабочий стол
+# Add…
+184 Добавить…
+# Remove
+185 Убрать
+# Up
+186 Выше
+# Down
+187 Ниже
+# A change works from the next start.
+188 Изменения сработают при следующем старте.
+# Also in the Dock: the right button on a program's icon.
+189 Добавить можно и в Dock: правая кнопка на значке программы.
+# Add to startup
+191 Добавить в автозапуск
+# Add
+192 Добавить
+# Could not save the list (autostart.cfg).
+193 Не удалось сохранить список (autostart.cfg).
+# There is nothing to add: every program is in the list.
+194 Добавлять нечего: все программы уже в списке.
+# The list is full: 16 programs at most.
+195 Список полон: не больше 16 программ.

@@ -19,6 +19,8 @@
 20 Новое окно
 # Keep in Dock
 21 Закреплён в Dock
+# Open at startup
+23 Запускать при старте
 # Close all windows
 22 Закрыть все окна
 # %d of %d

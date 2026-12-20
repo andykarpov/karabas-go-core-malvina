@@ -156,7 +156,8 @@ static int32_t button_x(struct cli *c, int k)   /* screen x of button k's middle
 {
 	mv_rect_t o;
 	rects(c, 0, &o);
-	return o.x + o.w - 1 - (3 - k) * DECO_TB + DECO_TB / 2;
+	int at = !k && !(c->flags & MV_WIN_RESIZE) ? 2 : 3 - k;   /* О26: of one size: no maximise, minimise in its place */
+	return o.x + o.w - 1 - at * DECO_TB + DECO_TB / 2;
 }
 
 /* hot: the button lit, 1 minimise .. 3 close; 0 none */
@@ -168,8 +169,8 @@ static void win_line(struct cli *c, int focused, int hot)
 	int k = 0;
 	for (const char *p = c->title; *p && k < 290; p++) k += snprintf(hex + k, sizeof hex - k, "%02X", (uint8_t)*p);
 	hex[k] = 0;
-	say("DECOWIN %d %d %d %d %d %d %d %08lX %s\n", o.x, o.y, o.w, o.h, (c->flags & MV_WIN_DECOR) != 0, focused, hot,
-	    (unsigned long)c->colour, k ? hex : "-");
+	say("DECOWIN %d %d %d %d %d %d %d %08lX %s %d\n", o.x, o.y, o.w, o.h, (c->flags & MV_WIN_DECOR) != 0, focused, hot,
+	    (unsigned long)c->colour, k ? hex : "-", c->flags & MV_WIN_DIALOG ? 1 : c->flags & MV_WIN_RESIZE ? 0 : 2);
 }
 
 static void hex_of(const char *s, char *out)
