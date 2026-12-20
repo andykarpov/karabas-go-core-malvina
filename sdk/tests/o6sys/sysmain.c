@@ -150,6 +150,7 @@ int32_t k_init_task(void *arg)
 	check("  the video memory back (the icons)", m1.vram_free, m0.vram_free);
 
 	/* a program copied into /disk/Programs: in the menu at its next opening */
+	__mv_wm_no_cursor = 0;                  /* О29: the pointers checked (no frames from here on) */
 	static uint8_t buf[4096];
 	int32_t in = mv_open("/disk/Programs/Clock.mvx", MV_O_RDONLY, 0), out = mv_open("/disk/Programs/Clock2.mvx", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644), n;
 	while (in >= 0 && out >= 0 && (n = mv_read(in, buf, sizeof buf)) > 0) mv_write(out, buf, (uint32_t)n);
@@ -157,6 +158,8 @@ int32_t k_init_task(void *arg)
 	click(16, 12);
 	click(60, row(48));
 	check("Clock2.mvx copied in: read again, 2 directories + 4 programs (184 high)", __mv_wm_sys_reads == 2 && menu_on() && __mv_wm_hw[0].h == 184, 1);
+	extern int32_t __mv_wm_waits;
+	check("  О29: the hourglass while it was read", __mv_wm_waits, 1);
 	keys("41 41u");
 
 	/* a program chosen: started detached, its window comes; the menu closed */
@@ -164,9 +167,13 @@ int32_t k_init_task(void *arg)
 	click(60, row(48));
 	click(60, row(96));                     /* "Рисовалка" */
 	check("\"Рисовалка\" chosen: the menu closed", menu_on(), 0);
+	quiet(20);
+	check("  О29: the pointer \"starting\" (wm's record 9) until its window", ((struct k_input *)K_PUB->input)->cur, (long)0x80000009u);
 	int ok = 0;
 	for (int k = 0; k < 300 && !ok; k++) { quiet(10); ok = window_at(120, 330); }
 	check("  its window comes (at 120, 330)", ok && __mv_wm_sys_started == 1, 1);
+	quiet(60);
+	check("  О29: its window shown: the arrow again", ((struct k_input *)K_PUB->input)->cur, (long)0x80000000u);
 	if (__mv_wm_sys_last > 0) {             /* it ends: detached, nobody waits for it */
 		mv_task_kill(__mv_wm_sys_last);
 		for (int k = 0; k < 300 && __mv_alive(__mv_wm_sys_last); k++) quiet(10);

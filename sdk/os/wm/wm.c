@@ -739,6 +739,10 @@ static uint32_t edge_shape(int e)
 }
 
 static void sys_kick(void);
+static void cursor_wait(void);
+int32_t __mv_wm_waits;                  /* О29: the hourglass shown (the tests) */
+static int sys_fg;                      /* sys_scan called by wm itself (the menu waits) */
+#define CURSOR_START 9                  /* О29: cursors.h's last, wm's own */
 static void update(void);
 /* window i to outer x, y with content cw x ch: new surfaces if the size changed (or forced: mv_win_resize) */
 static int32_t place(int i, int32_t x, int32_t y, int32_t cw, int32_t ch, int force)
@@ -1798,7 +1802,7 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 		return 0;
 	case WM_MENU: case WM_MENU_STATE: case WM_POPUP: return serve_menu(q, i, t);
 	case WM_CURSOR:
-		if (q->a >= CURSOR_N && q->a != MV_CURSOR_NONE) return MV_EINVAL;
+		if (q->a > MV_CURSOR_SIZE_D2 && q->a != MV_CURSOR_NONE) return MV_EINVAL;   /* START (О29) is wm's own */
 		w->cursor = (uint32_t)q->a;
 		return 0;
 	case WM_CURSOR_IMG: {           /* the server's copy: the program may free or change its surface */
@@ -2710,6 +2714,7 @@ static void sys_scan(void)              /* the programs: the .mvx files of /disk
 	uint32_t sig = sys_both(0);
 	if (!sig) { sys_n = 0; sys_gn = 0; sys_sig = 0; return; }
 	if (sig == sys_sig) return;
+	if (sys_fg) cursor_wait();              /* read here, while the menu waits */
 	sys_n = 0; sys_gn = 0;
 	sys_sig = sys_both(1);
 	for (int a = 1; a < sys_gn; a++)        /* the directories by their shown names */
@@ -2754,8 +2759,11 @@ static void sys_open(void)
 {
 	if (mopen || sw_on) return;
 	uint32_t t0 = SYS_US;
+	if (sys_busy) cursor_wait();
 	while (sys_busy) mv_sleep_us(10000);   /* its task is reading them */
+	sys_fg = 1;
 	sys_scan();
+	sys_fg = 0;
 	sysm.n = 0;
 	sys_item(T(10, "About Malvina"), SYS_ABOUT, sys_have(sys_paths[SYS_ABOUT]) ? 0 : MV_MENU_OFF, 1, 0);
 	sys_item(0, 0, MV_MENU_SEP, 1, 0);
@@ -3759,11 +3767,33 @@ static int cur_next = CURSOR_N;         /* the next record for a window's own im
 int __mv_wm_no_cursor;                  /* the tests: no cursor (their frames are compared without it) */
 
 /* what the cursor is now: dragging - MOVE; over a window - its own image or shape; else the arrow */
+/* О29 (sketch o29-busy.png): a program started on its own (os/exec/proc.c) and no window of it shown yet, at most 10 s */
+extern volatile mv_tid_t __mv_start_pid;
+extern volatile uint32_t __mv_start_us;
+#define START_US 10000000u
+typedef char start_last[CURSOR_START == CURSOR_N - 1 ? 1 : -1];
+static int starting(void)
+{
+	mv_tid_t p = __mv_start_pid;
+	if (!p) return 0;
+	int on = (uint32_t)mv_time_us() - __mv_start_us < START_US && (p < 0 || __mv_alive(p));   /* -1: mv_exec reads it */
+	for (int i = 0; on && i < WMAX; i++) if (wins[i].owner == p && wins[i].shown) on = 0;
+	if (!on && __mv_start_pid == p) __mv_start_pid = 0;
+	return on;
+}
+static void cursor_wait(void)           /* О29: wm busy (the menu waiting for its programs): the hourglass until the next update */
+{
+	if (!cur_surf || __mv_wm_no_cursor || (bootpic && !desk_on) || downpic) return;
+	K_PUB->input->cur = 0x80000000u | MV_CURSOR_WAIT;
+	cur_rec = MV_CURSOR_WAIT;
+	__mv_wm_waits++;
+}
 static void cursor_pick(void)
 {
 	struct k_input *in = K_PUB->input;
 	int t = drag >= 0 || rsz >= 0 ? -1 : grab >= 0 ? grab : hover;
 	uint32_t shape = drag >= 0 ? MV_CURSOR_MOVE : rsz >= 0 ? edge_shape(rsz_e) : t >= 0 ? wins[t].cursor : MV_CURSOR_ARROW;
+	if (shape == MV_CURSOR_ARROW && !(t >= 0 && wins[t].cimg) && starting()) shape = CURSOR_START;
 	if (t < 0 && drag < 0 && rsz < 0 && !mopen) {   /* О4.7: over a frame's edge, the size shape */
 		int z;
 		if (hit(cx, cy, &z) >= 0 && (z & Z_EDGE)) shape = edge_shape(z & 15);

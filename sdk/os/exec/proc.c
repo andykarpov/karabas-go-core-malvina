@@ -267,7 +267,20 @@ static int32_t __mv_proc_start(void *arg)
 }
 
 /* ---- the parent's side */
+/* О29: the last program started on its own (from the menu, the Dock, Files, Programs ...) and when: wm shows the pointer
+ * "starting" until its first window, its end or 10 s; -1: being read */
+volatile mv_tid_t __mv_start_pid;
+volatile uint32_t __mv_start_us;
+static int32_t exec_do(const struct mv_exec *ue);
 int32_t mv_exec(const struct mv_exec *ue)
+{
+	int det = ue && ue->size >= offsetof(struct mv_exec, flags) + sizeof ue->flags && (ue->flags & MV_EXEC_DETACH);
+	if (det) { __mv_start_us = (uint32_t)mv_time_us(); __mv_start_pid = -1; }
+	int32_t r = exec_do(ue);
+	if (det && __mv_start_pid == -1) __mv_start_pid = r > 0 ? r : 0;
+	return r;
+}
+static int32_t exec_do(const struct mv_exec *ue)
 {
 	struct mv_exec e = { 0 };
 	if (!ue || ue->size < offsetof(struct mv_exec, envp)) return MV_EINVAL;

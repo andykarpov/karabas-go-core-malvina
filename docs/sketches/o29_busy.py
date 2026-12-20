@@ -12,26 +12,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import o4_cursor as C
 
 
-def start(d, fill, line):
-    """the arrow, and the hourglass of WAIT at 9/16 its size below right of it"""
-    C.arrow(d, fill, line)
-    k, ox, oy = 0.5, 15.5, 13.5
-    S = C.S
-    pts = [(8, 3), (24, 3), (24, 7), (17.5, 16), (24, 25), (24, 29), (8, 29), (8, 25), (14.5, 16), (8, 7)]
-    t = lambda p: [((ox + k * (x - 8)) * S, (oy + k * (y - 3)) * S) for x, y in p]
-    d.polygon(t(pts), fill=fill)
-    d.polygon(t([(11, 8), (21, 8), (16, 14)]), fill=line)
-    d.polygon(t([(16, 20.5), (21, 26), (11, 26)]), fill=line)
-    d.rectangle(t([(6.5, 2.2), (25.5, 3.6)])[0] + t([(6.5, 2.2), (25.5, 3.6)])[1], fill=line)
-    d.rectangle(t([(6.5, 28.4), (25.5, 29.8)])[0] + t([(6.5, 28.4), (25.5, 29.8)])[1], fill=line)
-
-
 def main():
     _, fill, line = C.STYLES[0]
     here = os.path.dirname(os.path.abspath(__file__))
     font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 14)
     bold = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 17)
-    sw, sb, sa = C.sprite(C.wait, fill, line), C.sprite(start, fill, line), C.sprite(C.arrow, fill, line)
+    sw, sb, sa = C.sprite(C.wait, fill, line), C.sprite(C.start, fill, line), C.sprite(C.arrow, fill, line)
     cv = Image.new('RGB', (1240, 600), (255, 255, 255))
     d = ImageDraw.Draw(cv)
     d.text((10, 8), 'О29, эскиз: указатель «занято»', font=bold, fill=(0, 0, 0))
