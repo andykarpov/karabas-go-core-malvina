@@ -83,7 +83,7 @@ mutant "cat: unknown escapes kept"          locale/locale.c 's/^\t\tdefault: ret
 mutant "cat: no blank after the number"     locale/locale.c "s/if (\*p != ' ' \&\& \*p != '\\\\t') return 0;/(void)0;/"
 mutant "cat: numbers unbounded"             locale/locale.c 's/if (v > 9999999) return 0; }/}/'
 mutant "cat: any size"                      locale/locale.c 's/|| st.bytes > CAT_MAX ?/|| 0 ?/'
-mutant "cat: names unchecked"               locale/locale.c 's/if (!name || !cat_name_ok(name) || safe) return 0;/if (!name || safe) return 0;/'
+mutant "cat: names unchecked"               locale/locale.c 's/if (!name || !cat_name_ok(name)) return 0;/if (!name) return 0;/'
 mutant "cat: binary search off by one"      locale/locale.c 's/if (c->e\[m\].id < id) lo = m + 1; else hi = m;/if (c->e[m].id < id) lo = m + 1; else hi = m ? m - 1 : 0;/'
 mutant "cat: always the language en"        locale/locale.c 's/put_s(\&o, lang);/put_s(\&o, "en");/'
 mutant "titles: never the language's"       locale/locale.c 's/maps\[i\].ltitle\[0\] ? maps\[i\].ltitle : maps\[i\].title/maps[i].title/'

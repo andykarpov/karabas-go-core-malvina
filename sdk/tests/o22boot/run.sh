@@ -75,7 +75,7 @@ mutant() {   # $1 what, $2 a source under os/, $3 sed script: the kernel relinke
 	if all "$T/m" > /dev/null 2>&1; then echo "o22boot: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
-mutant "the open files not synced"        dos/fs.c 's/if (q.n \&\& (res = sync_all()) < 0) break;//'
+mutant "the open files not synced"        dos/fs.c 's/if (q.n \&\& (res = sync_all()) < 0 \&\& q.n != 2) break;//'
 mutant "the length not checked"           kernel/boot.c 's/ || a\[1\] < 32 + size) return/) return/; s/load < 0x10000 || //'
 mutant "the stack's end not checked"      kernel/boot.c 's/stack > 0x400000 || //'
 mutant "loaded anywhere"                  kernel/boot.c 's/load < 0x10000 || //'

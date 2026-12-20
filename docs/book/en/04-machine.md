@@ -337,7 +337,7 @@ the reset vectors. The ROM loader:
 
 1. draws the boot screen `/System/Boot.mvp` from the disk image;
 2. waits a second for Esc: with it, instead of the system it shows a menu of the `.mvx` programs in the disk's root
-   (arrows and Enter);
+   (arrows and Enter); F8, also while the system is being read: a start in safe mode;
 3. reads the system image `AUTORUN.MVX`, moving the bar by the bytes read;
 4. hands control to the OS kernel together with the boot picture.
 

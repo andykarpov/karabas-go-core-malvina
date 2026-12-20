@@ -50,11 +50,22 @@ The interface language is English in the testers' build and Russian in the devel
 
 ![The programs' menu](../img/en/menu.png)
 
-The sign's menu has "About Malvina", the programs with the "Games" submenu, "All programs…", "Files" and
-"Settings…". All programs live in the folder `/disk/Programs`, the games in `/disk/Programs/Games`. The Programs
+The sign's menu has "About Malvina", the programs with the "Games" submenu, "All programs…", "Files",
+"Settings…" and "Switch off…". All programs live in the folder `/disk/Programs`, the games in `/disk/Programs/Games`. The Programs
 window shows them as icons.
 
 ![Programs](../img/en/apps.png)
+
+### Switching off and restarting
+
+Before you cut the power, choose "Switch off…" in the sign's menu. The system closes the programs, writes the files to
+the disks and shows "The power can be switched off". Any key on that screen starts Malvina again. The same question has
+"Restart".
+
+![Switching off](../img/en/power.png)
+
+A program with unsaved work asks about it as it does when you close it. "Cancel" in its question cancels the switching
+off too. If a program does not answer, the system offers to close it by force.
 
 ## Files
 
@@ -218,7 +229,27 @@ The network goes through the board's Wi-Fi module: ZiFi32 (ESP32) or ESP8266. In
 kept, and at the next start the system joins it by itself. With ZiFi32, HTTPS and Audius work; with the ESP8266 —
 HTTP, gopher and a slow HTTPS.
 
+## Safe mode
+
+If the system does not start or behaves oddly, start it in safe mode: press **F8** while the boot screen is shown, or
+tick "Restart into safe mode" in the "Switch off…" window.
+
+![Safe mode](../img/en/safe.png)
+
+In this mode the look and the Dock are the default ones, no programs open at the start, and the programs of the image run
+instead of those from the catalogue. The language stays as chosen. The settings themselves do not change: after an
+ordinary restart all is as before.
+
+If an ordinary start still fails, tick what you need in the window and press "Repair and restart":
+
+- **Put the settings back as they were in the image.** The old ones stay beside, in the folder `Settings.old`
+  (`/sd2/malvina/Settings.old`, without a card `/disk/System/Settings.old`), until you do this once more. The language, the
+  time zone, the keyboard layouts, the Wi-Fi network and the player's name in network games are kept.
+- **Remove the programs installed from the catalogue.** They can be installed again. Your documents are not touched.
+
 ## When something goes wrong
+
+- The system does not start: safe mode (F8 at the boot screen).
 
 - A program does not answer — System monitor, pick it, "Stop process…".
 - A script with no windows runs forever — System monitor stops it too.

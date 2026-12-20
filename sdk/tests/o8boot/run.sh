@@ -65,7 +65,7 @@ mutant "K_BOOTPIC gives nothing"                 kernel/obj.c 's/if (vb\[i\].own
 mutant "K_BOOTPIC gives it twice"                kernel/obj.c 's/if (vb\[i\].owner == VBOOT) { vb\[i\].owner = c->process; return/if (vb[i].owner == VBOOT || vb[i].owner == c->process) { vb[i].owner = c->process; return/'
 mutant "wm: the boot screen not the desktop"     wm/wm.c 's/	else if (bootpic) mv_copy(d, r.x0, r.y0, bootpic, \&rr);   \/\* О8: the start \*\//	else if (0) { }/'
 mutant "wm: the desktop's buffers plain"         wm/wm.c 's/		mv_copy(desk\[0\], 0, 0, bootpic, \&(mv_rect_t){ 0, 0, SW, SH });/		mv_fill(desk[0], 0, desk_bg);/'
-mutant "wm: the pointer on the boot screen"      wm/wm.c 's/	    || (bootpic \&\& !desk_on)) {         \/\* О8: no pointer on the boot screen \*\//	    ) {/'
+mutant "wm: the pointer on the boot screen"      wm/wm.c 's/	    || (bootpic \&\& !desk_on) || downpic) {/	    || downpic) {/'
 mutant "wm: the step's strip not cleaned"        wm/wm.c 's/	mv_copy(bootpic, 0, BOOT_STRIP_Y, bootpic, \&(mv_rect_t){ 0, SH, SW, BOOT_STRIP_H });/	(void)0;/'
 mutant "wm: the bar not to 80 %"                 wm/wm.c 's/	boot_bar(k == WM_BOOT_SOUND ? 80 : 100);/	boot_bar(k == WM_BOOT_SOUND ? 70 : 100);/'
 mutant "wm: the steps' texts swapped"            wm/wm.c 's/const char \*t = k == WM_BOOT_SOUND ? /const char *t = k != WM_BOOT_SOUND ? /'
