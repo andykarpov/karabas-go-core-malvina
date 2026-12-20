@@ -154,6 +154,8 @@ work too.
 
 ## The catalogue of programs
 
+![Catalogue of programs](../img/en/catalog.png)
+
 Catalogue of programs installs and updates programs over the network. It needs the network and an SD2 card: the
 programs go to the card, to `/sd2/malvina`, and the system image does not change. Without the card the built-in versions work.
 
