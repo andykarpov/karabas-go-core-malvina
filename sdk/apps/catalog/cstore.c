@@ -15,7 +15,7 @@
 #include "bearssl_hash.h"
 
 #define CFG "/disk/System/Settings/catalog.cfg"
-#define SERVER "http://karabas.uk/dl/malvina"
+#define SERVER "http://dl.karabas.uk/store/malvina"   /* Cloudflare: 10 times the ESP8266's speed from the server itself */
 #define TEXT_F PKG_DIR "/catalog.txt"
 #define ICONS_F PKG_DIR "/icons.bin"
 #define UPD_F PKG_DIR "/updates.txt"

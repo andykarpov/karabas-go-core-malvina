@@ -19,7 +19,7 @@ for f in $B; do echo "$BS/src/$f.c"; done | xargs -P 3 -I{} sh -c 'gcc -O1 -w -I
 W="-Wall -Wextra -Werror"
 host() {   # $1 = ccore.c, $2 = the folder to work in
 	gcc -std=gnu99 -O1 $W -fsanitize=address,undefined -fno-sanitize-recover=all \
-		-iquote "$A" -iquote "$T" -I"$BS/inc" -o "$2/h" "$HERE/corehost.c" "$1" "$T"/*.b.o 2> "$2/cc.txt" || return 2
+		-iquote "$T" -iquote "$A" -I"$BS/inc" -o "$2/h" "$HERE/corehost.c" "$1" "$T"/*.b.o 2> "$2/cc.txt" || return 2
 	timeout 20 "$2/h" "$T" > "$2/out.txt" 2>&1
 }
 mkdir "$T/m0"
