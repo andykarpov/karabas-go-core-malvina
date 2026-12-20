@@ -435,6 +435,13 @@ int32_t k_init_task(void *arg)
 	keys("8 8u 27 27u 12 12u 23 23u 40 40u");   /* exit */
 	check("  exit: it goes", term_wait(0), 1);
 	check("Files still there", __mv_alive(files), 1);
+	quiet(600);                             /* the programs' own icons: a table's, then 32 x 32 */
+	shot("i1", "/disk/Programs", 0, 0, 0, 0, "Terminal.mvx", 1);
+	keys("224 31 31u 224u");
+	quiet(300);
+	shot("i2", "/disk/Programs", 1, 0, 0, 0, "Terminal.mvx", 1);
+	keys("224 30 30u 224u");
+	quiet(300);
 
 	/* slice 3 (sketch o6-files-dlg.png A, B, D; OS-API 61 г): back in /disk; by name now: 0 big, 1 Documents, 2 Programs,
 	 * 3 System, 4 Пустая, 5 AUTORUN.MVX, 6 data.bin, 7 demo.sh, 8 hello.lua, 9 ran.txt, 10 ran_sh.txt, 11 readme.txt, 12 z.txt */

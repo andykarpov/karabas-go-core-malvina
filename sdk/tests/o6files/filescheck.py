@@ -14,6 +14,8 @@
   filescheck.py <frames dir> <run output> <list> <look.h> <ficons.h> <fonts dir>"""
 import os
 import re
+import struct
+import subprocess
 import sys
 import time
 import numpy as np
@@ -28,6 +30,7 @@ CW, CH, SIDE_W = 698, 450, 140
 LABEL, BUTTON, FIELD = 1, 2, 3
 WIDE, TALL, BOTTOM, OFF, HIDDEN = 4, 8, 2, 16, 128
 K_DIR, K_PROG, K_LUA, K_IMG, K_DOC, K_DISK, K_SD, K_RAM, K_TRASHV = range(9)
+ICON_AT = 56                            # struct mvx2_header: icon
 TRASH, DOCS, PROGS = '/disk/.Trash', '/disk/Documents', '/disk/Programs'
 
 
@@ -59,6 +62,39 @@ def fold(name):
             c = c * 2
         out.append(c)
     return out
+
+
+def own_icon(img, path):
+    """the icon of the program path in the image, {16: pixels, 32: pixels} as Files makes them of its 48 x 48, or None"""
+    d = subprocess.run(['mtype', '-i', img, '::' + path[len('/disk'):]], capture_output=True).stdout if path.startswith('/disk/') else b''
+    if d[:4] != b'MVX2':
+        return None
+    off = struct.unpack_from('>I', d, ICON_AT)[0]
+    if not off:
+        return None
+    p = np.frombuffer(d, '>u2', 48 * 48, off).reshape(48, 48).astype(np.int64)
+    ch = [p >> 12, p >> 8 & 15, p >> 4 & 15, p & 15]
+
+    def mean(w, table):                     # the alpha-weighted mean of the taps w, weights 9 in all; table: third()'s rounding
+        rec = np.array([0] + [(32768 + k // 2) // k for k in range(1, 136)])
+        a = sum(ch[0][y][:, x] * k for y, x, k in w)
+        one = np.all([ch[0][y][:, x] == ch[0][w[0][0]][:, w[0][1]] for y, x, _ in w], axis=0)
+        out = (a + 4) // 9 << 12
+        for c, sh in ((1, 8), (2, 4), (3, 0)):
+            s = sum(ch[0][y][:, x] * ch[c][y][:, x] * k for y, x, k in w)
+            v = (s + a // 2) // np.maximum(a, 1)
+            if table:
+                plain = sum(ch[c][y][:, x] * k for y, x, k in w)
+                v = np.where(one, (plain * rec[9] + 16384) >> 15, (s * rec[a] + 16384) >> 15)
+            out = out | v << sh
+        return np.where(a > 0, out, 0)
+    t16 = np.arange(16) * 3
+    i16 = mean([(t16 + j, t16 + i, 1) for j in range(3) for i in range(3)], 0)
+    v = np.arange(32)
+    c0 = v // 2 * 3 + (v & 1) * 2           # the tap of weight 2 (the corner's side), the middle one of weight 1
+    c1 = v // 2 * 3 + 1
+    i32 = mean([(c0, c0, 4), (c0, c1, 2), (c1, c0, 2), (c1, c1, 1)], 1)
+    return {16: i16, 32: i32}
 
 
 def kind(name, d):
@@ -171,7 +207,9 @@ def draw(C, MK, F, IC, ents, st):
     if there:
         status += ' · свободно %s из %s' % (size_text(fr), size_text(tot))
     els.append(el(6, LABEL, BOTTOM | WIDE, 8, CH - 18, CW - 16, 16, text=status.encode()))
-    rows = [(('%s\t%s\t%s' % (n, '' if d else size_text(b), date_text(t))).encode() if not icons else n.encode(), kind(n, d), 0, b'')
+    own = {n: own_icon(st['img'], path + '/' + n) for n, d, *_ in shown if kind(n, d) == K_PROG}
+    mine = [n for n in own if own[n]]
+    rows = [(('%s\t%s\t%s' % (n, '' if d else size_text(b), date_text(t))).encode() if not icons else n.encode(), 100 + mine.index(n) if n in mine else kind(n, d), 0, b'')
             for n, d, b, t in shown]
     cols = [(0, 0, 'Имя'.encode()), (80, 1, 'Размер'.encode()), (130, 0, 'Изменён'.encode())]
     cols[col] = (cols[col][0], cols[col][1] | (4 if down else 2), cols[col][2])
@@ -182,7 +220,7 @@ def draw(C, MK, F, IC, ents, st):
     S = UC.Surf(CW, CH)
     focus = 5 if icons else 4
     UC.draw(S, C, MK, F['r13'], F['b13'], els, focus, 1, -1, CW, CH)
-    O6.draw_into(S, C, MK, F, els, ext, focus, 1, icon=lambda n, k: IC[n][k])
+    O6.draw_into(S, C, MK, F, els, ext, focus, 1, icon=lambda n, k: own[mine[k - 100]][n] if k >= 100 else IC[n][k])
     S.rect(0, CH - 22, CW, 1, 0xFFD6DAE0)
     if st['hov']:                           # its tooltip (OS-API 61 л): under the pointer, as a cut name's
         t = ('Назад (Alt+Left)', 'Вверх (Alt+Up)')[st['hov'] - 1].encode()
@@ -292,6 +330,7 @@ def main():
         sys.exit(1)
     bad = 0
     for st in shots:
+        st['img'] = os.path.join(fdir_frames, 'disk.img')
         S = draw(C, MK, F, IC, moved(ents, st['moves']), st)
         bad += UC.compare(fdir_frames, st['name'], st['x'], st['y'], S, 'files')
     dlgs = 0
