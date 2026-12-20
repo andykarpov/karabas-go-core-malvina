@@ -380,6 +380,7 @@ static void bake_shadow(mv_surface_t *d, const struct win *w, const struct brect
  * strip under the step (rows SH ..); the steps of the start drawn on it (__mv_wm_boot) */
 mv_surface_t *__mv_surface_boot(uint32_t w, uint32_t h);
 static mv_surface_t *bootpic;
+static mv_surface_t *downpic;            /* О28: the last screen ("the power can be switched off"): alone on the screen while it is there */
 
 /* the desktop d inside r again: the background, then the baked windows bottom first (shadow, content) */
 static void bake(mv_surface_t *d, struct brect r)
@@ -417,20 +418,25 @@ static void write_regs(void)
 	hw_win_t n[8];
 	memset(n, 0, sizeof n);
 	int l = 0, dl = -1;
-	if (msurf) {                    /* О4.7: a menu or the tooltip on top; the windows under it */
+	if (downpic) {                  /* О28: nothing else */
+		struct mv_surface_info in = { sizeof in };
+		mv_surface_info(downpic, &in);
+		n[7] = (hw_win_t){ (uint16_t)(1 | WIN_ALPHA(255)), 0, 0, SW, SH, 0, in.vram, (uint16_t)in.stride, { 0 } };
+	}
+	if (msurf && !downpic) {                    /* О4.7: a menu or the tooltip on top; the windows under it */
 		struct mv_surface_info in = { sizeof in };
 		mv_surface_info(msurf, &in);
 		n[0] = (hw_win_t){ (uint16_t)(1 | (mshadow ? WIN_SHADOW : 0) | WIN_ALPHA(255)), (int16_t)mx, (int16_t)my, (uint16_t)mw, (uint16_t)mh, 0, in.vram, (uint16_t)in.stride, { 0 } };
 		l = 1;
 	}
-	if (dsurf) {                    /* О27: the Dock over the windows */
+	if (dsurf && !downpic) {        /* О27: the Dock over the windows */
 		struct mv_surface_info in = { sizeof in };
 		mv_surface_info(dsurf, &in);
 		int32_t dx, dy;
 		dock_at_now(&dx, &dy);
 		n[l++] = (hw_win_t){ (uint16_t)(1 | MV_FMT_ARGB4444 << 1 | WIN_ALPHA(255)), (int16_t)dx, (int16_t)dy, (uint16_t)in.w, (uint16_t)in.h, 0, in.vram, (uint16_t)in.stride, { 0 } };
 	}
-	for (int k = 0; k < nz && l < 7; k++) {   /* plan_layers: at most LAYERS, one less with the Dock */
+	for (int k = 0; k < nz && l < 7 && !downpic; k++) {   /* plan_layers: at most LAYERS, one less with the Dock */
 		struct win *w = &wins[zorder[k]];
 		if (!w->shown || !w->layered) continue;
 		if (zorder[k] == drag) dl = l;
@@ -439,7 +445,7 @@ static void write_regs(void)
 		n[l++] = (hw_win_t){ (uint16_t)(1 | w->format << 1 | (w->flags & MV_WIN_SHADOW ? WIN_SHADOW : 0) | WIN_ALPHA(w->alpha)),
 		                     (int16_t)w->x, (int16_t)w->y, (uint16_t)w->w, (uint16_t)w->h, 0, in.vram, (uint16_t)in.stride, { 0 } };
 	}
-	if (desk[front]) {
+	if (desk[front] && !downpic) {
 		struct mv_surface_info in = { sizeof in };
 		mv_surface_info(desk[front], &in);
 		n[7] = (hw_win_t){ (uint16_t)(1 | WIN_ALPHA(255)), 0, 0, SW, SH, 0, in.vram, (uint16_t)in.stride, { 0 } };
@@ -1090,6 +1096,7 @@ static char upd_name[UPD_SHOWN][64];
 uint32_t __mv_wm_upd_first_us = 60000000, __mv_wm_upd_again_us = 1800000000;    /* a check: so long after the start, not more often (the tests: less) */
 static int32_t upd_x(void) { return vol_on ? VOL_X0 - 28 : VOL_X0; }
 static int upd_hit(int32_t x, int32_t y) { int z; return desk_on && upd_n && y >= 0 && y < TOPH && x >= upd_x() - 6 && x < upd_x() + 22 && hit(x, y, &z) < 0; }
+static int look_safe(void);
 static void bar_draw(void)              /* the top bar: the sign, the focused program's name, the layout, the clock */
 {
 	fonts_desk();
@@ -1106,6 +1113,12 @@ static void bar_draw(void)              /* the top bar: the sign, the focused pr
 	char km[8] = "?";
 	mv_keymap_name((uint32_t)mv_keymap_current(), km, sizeof km);
 	text_at(f_b12, SW - 88, BAR_TY, km, C(DESK_BAR_LAYOUT));     /* the keymap (locale, OS-API 59) */
+	if (look_safe()) {                      /* О28: "Safe mode" beside the marks (sketch o28-safe.png) */
+		const char *t = T(73, "Safe mode");
+		int32_t w = mv_text_width(tfont, t, -1) + 16, x = (upd_n ? upd_x() - 6 : vol_on ? VOL_X0 : SW - 96) - 8 - w;
+		mv_fill(base, &(mv_rect_t){ (int16_t)x, 3, (int16_t)w, (int16_t)(TOPH - 7) }, 0xFFE6A028u);
+		text_at(tfont, x + 8, BAR_TY, t, 0xFFFFFFFFu);
+	}
 	if (upd_n) {                            /* О24: the arrow down to a line */
 		static const uint8_t wd[10] = { 2, 2, 2, 2, 2, 10, 8, 6, 4, 2 };
 		int lit = mopen == 3 && sys_lit == 2;
@@ -1413,13 +1426,11 @@ static int32_t boot_step(int32_t k)     /* WM_BOOT: the bar on from the ROM's 60
 }
 
 #define WALL_MAX 0x80000                /* the file: up to 512 KB (the wallpaper of os/pics: ~190 KB) */
-static void wall_load(void)             /* О8: the wallpaper, read and unpacked once per desktop on; no file, a bad one: none */
+static mv_surface_t *pic_load(const char *file)   /* an MVP1 picture of the screen's size; no file, a bad one: 0 */
 {
-	struct mv_os_info oi = { sizeof oi };
-	mv_os_info(&oi);
-	if (oi.boot_flags & MV_BOOT_SAFE) return;   /* safe mode: the gradient */
-	int32_t fd = mv_open(wall_file, MV_O_RDONLY, 0);
-	if (fd < 0) return;
+	mv_surface_t *pic = 0;
+	int32_t fd = mv_open(file, MV_O_RDONLY, 0);
+	if (fd < 0) return 0;
 	uint8_t *f = mv_alloc(WALL_MAX, 0);
 	uint16_t *px = f ? mv_alloc((uint32_t)SW * SH * 2, 0) : 0;
 	int32_t n = 0, k = 1;
@@ -1427,11 +1438,41 @@ static void wall_load(void)             /* О8: the wallpaper, read and unpacked
 	mv_close(fd);
 	uint16_t w, h;
 	if (px && k >= 0 && n < WALL_MAX && !mvp_info(f, (uint32_t)n, &w, &h) && w == SW && h == SH && !mvp_unpack(f, (uint32_t)n, px)) {
-		wall = mv_surface_new(SW, SH, MV_FMT_RGB565, 0);
-		if (wall) mv_put(wall, 0, 0, px, SW, SH, SW * 2, MV_FMT_RGB565);
+		pic = mv_surface_new(SW, SH, MV_FMT_RGB565, 0);
+		if (pic) mv_put(pic, 0, 0, px, SW, SH, SW * 2, MV_FMT_RGB565);
 	}
 	if (px) mv_free(px);
 	if (f) mv_free(f);
+	return pic;
+}
+static int look_safe(void);
+static void wall_load(void)             /* О8: the wallpaper, read and unpacked once per desktop on */
+{
+	if (!look_safe()) wall = pic_load(wall_file);   /* safe mode: the gradient */
+}
+/* О28: the last screen (sketch o28-power.png 6): the boot screen's picture, what to do under it. Without the picture (no
+ * file, no memory) the boot screen's ground */
+static int32_t down_screen(int32_t on)
+{
+	if (!on) {
+		if (downpic) free_later(downpic);
+		downpic = 0;
+		return 0;
+	}
+	if (downpic) return 0;
+	mv_surface_t *s = pic_load("/disk/System/Boot.mvp");
+	if (!s) {
+		if (!(s = mv_surface_new(SW, SH, MV_FMT_RGB565, 0))) return MV_ENOMEM;
+		mv_fill(s, 0, BOOT_GROUND_BOT);
+	}
+	mv_font_t *big = mv_font_open(0, 20, MV_FONT_BOLD);
+	if (!f_r14) f_r14 = mv_font_open(0, 14, 0);
+	const char *t = T(71, "The power can be switched off"), *k = T(72, "Any key: start Malvina again");
+	if (big) mv_text(s, big, (SW - mv_text_width(big, t, -1)) / 2, 484, t, -1, 0xFFFFFFFFu);
+	if (f_r14) mv_text(s, f_r14, (SW - mv_text_width(f_r14, k, -1)) / 2, 512, k, -1, BOOT_STEP_COL);
+	mv_sync();
+	downpic = s;                    /* shown by the update after this request; no pointer (cursor_pick) */
+	return 0;
 }
 
 /* ---------------------------------------------------------------- О27 the look (OS-API 95) */
@@ -1712,6 +1753,7 @@ struct copy { struct mv_win_new n; char text[64]; mv_color_t pal[256]; mv_rect_t
 static int32_t grab_screen(const struct wm_req *q, const struct copy *c, mv_tid_t proc, mv_tid_t t);
 static int32_t app_rename(mv_tid_t p, const char *name);
 static int32_t serve_win_at(const struct wm_req *q, mv_tid_t proc, mv_tid_t t);
+static int32_t close_all(const struct wm_req *q, mv_tid_t proc, mv_tid_t t);
 static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t)
 {
 	if (q->m.type == WM_OPEN) return do_open(&c->n, c->text, proc, t);
@@ -1730,6 +1772,8 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 	if (q->m.type == WM_APP_OPEN) return app_send(c->path, c->has_arg ? c->arg : 0);
 	if (q->m.type == WM_GRAB) return grab_screen(q, c, proc, t);
 	if (q->m.type == WM_WIN_AT) return serve_win_at(q, proc, t);
+	if (q->m.type == WM_CLOSE_ALL) return close_all(q, proc, t);
+	if (q->m.type == WM_DOWN) return down_screen(q->a);
 	if (q->m.type == WM_APP_NAME) return app_rename(proc, c->has_arg ? c->arg : 0);
 	if (q->m.type == WM_LOOK) return look_set(&(struct mv_look){ sizeof look, (uint32_t)q->a & 1, (uint32_t)q->a >> 8 & 1, (uint32_t)q->b & 3, (uint32_t)q->b >> 8 & 1 }, 1);
 	if (q->m.type == WM_SCREEN) {
@@ -2547,8 +2591,9 @@ static void menu_gone(int i)            /* window i closed or hidden: its menu s
  * and icon), "Все программы…", "Файлы", "Настройки…"; an item whose program is not on the disk is grey. A
  * choice starts the program detached, from a task of the server's (the server does not wait for the load). */
 #define SYS_PROGS 48
-enum { SYS_ABOUT = 1, SYS_ALL, SYS_FILES, SYS_SETTINGS, SYS_NONE = 99, SYS_PROG = 100, DOCK_NEW = 301, DOCK_PIN, DOCK_CLOSE, DOCK_AUTO, DOCK_PLACE, DOCK_HIDE = DOCK_PLACE + 3, UPD_OPEN = 400 };
-static const char *const sys_paths[] = { 0, "/disk/Programs/Settings.mvx", "/disk/System/Apps.mvx", "/disk/Programs/Files.mvx", "/disk/Programs/Settings.mvx" };
+#define POWER_APP "/disk/System/Power.mvx"   /* О28: switching off, the safe mode's window (apps/power) */
+enum { SYS_ABOUT = 1, SYS_ALL, SYS_FILES, SYS_SETTINGS, SYS_POWER, SYS_NONE = 99, SYS_PROG = 100, DOCK_NEW = 301, DOCK_PIN, DOCK_CLOSE, DOCK_AUTO, DOCK_PLACE, DOCK_HIDE = DOCK_PLACE + 3, UPD_OPEN = 400 };
+static const char *const sys_paths[] = { 0, "/disk/Programs/Settings.mvx", "/disk/System/Apps.mvx", "/disk/Programs/Files.mvx", "/disk/Programs/Settings.mvx", POWER_APP };
 static char sys_name[SYS_PROGS][WM_NAME], sys_file[SYS_PROGS][48];
 static uint16_t sys_ic[SYS_PROGS][256];
 static int sys_n;
@@ -2703,6 +2748,10 @@ static void sys_open(void)
 	sys_item(0, 0, MV_MENU_SEP, 1, 0);
 	sys_item(T(14, "Files"), SYS_FILES, sys_have(sys_paths[SYS_FILES]) ? 0 : MV_MENU_OFF, 1, 0);
 	sys_item(T(15, "Settings…"), SYS_SETTINGS, sys_have(sys_paths[SYS_SETTINGS]) ? 0 : MV_MENU_OFF, 1, 0);
+	if (sys_have(POWER_APP)) {              /* О28; a disk without it (the tests): no such item */
+		sys_item(0, 0, MV_MENU_SEP, 1, 0);
+		sys_item(T(70, "Switch off…"), SYS_POWER, 0, 1, 0);
+	}
 	if (menu_icons(&sysm, mv_task_self())) for (int k = 0; k < sysm.n; k++) sysm.it[k].icon = 0;   /* no memory: no icons */
 	mm = &sysm; mwin = -1; mopen = 3; msub = -1; mhot = -1; sys_lit = 1;
 	mpx = 0; mpy = TOPH - 1;
@@ -2819,6 +2868,7 @@ static void sys_do(uint32_t id)
 {
 	const char *p = id >= SYS_PROG && id - SYS_PROG < (uint32_t)sys_n ? sys_file[id - SYS_PROG] : id >= SYS_ABOUT && id <= SYS_SETTINGS ? sys_paths[id] : 0;
 	if (id == UPD_OPEN) { app_open(UPD_APP, 0); return; }
+	if (id == SYS_POWER) { app_open(POWER_APP, ""); return; }   /* open already: brought up */
 	if (id >= DOCK_NEW) { dock_do(id); return; }
 	if (!p) return;
 	run_path(p, id == SYS_ABOUT ? "about" : 0);
@@ -3085,7 +3135,11 @@ int32_t __mv_wm_autostart(void)
 	static struct as_list l;                /* not 'autos': the server's own */
 	struct mv_os_info oi = { sizeof oi };
 	mv_os_info(&oi);
-	if ((oi.boot_flags & MV_BOOT_SAFE) || as_load(&l)) return 0;
+	if (oi.boot_flags & MV_BOOT_SAFE) {     /* О28: its window instead */
+		if (sys_have(POWER_APP)) run_path(POWER_APP, "safe");
+		return 0;
+	}
+	if (as_load(&l)) return 0;
 	int32_t n = 0;
 	for (int32_t i = 0; i < l.n; i++) {
 		const char *av[] = { l.path[i], 0 };
@@ -3688,7 +3742,7 @@ static void cursor_pick(void)
 		if (hit(cx, cy, &z) >= 0 && (z & Z_EDGE)) shape = edge_shape(z & 15);
 	}
 	if (!cur_surf || __mv_wm_no_cursor || (shape >= CURSOR_N && !(t >= 0 && wins[t].cimg))
-	    || (bootpic && !desk_on)) {         /* О8: no pointer on the boot screen */
+	    || (bootpic && !desk_on) || downpic) {  /* no pointer on the boot screen (О8), on the last one (О28) */
 		in->cur = 0;
 		cur_rec = -1;
 		return;
@@ -3884,6 +3938,88 @@ static int32_t wm_main(void *arg)
 	return 0;
 }
 
+/* ---------------------------------------------------------------- О28 (OS-API 96) mv_close_all */
+/* Every program but the caller's is asked as its own close button asks. A program with a dialog open: the dialog first, its
+ * window when the dialog has gone (while a dialog is open most programs lose the close of the window under it). A dialog that
+ * comes after is the program's question; gone, and the program still there 2 s later: "Cancel". */
+static mv_tid_t cl_by;                  /* who follows it, 0: nobody */
+static uint32_t cl_old[WMAX], cl_sent[WMAX];    /* handles: the dialogs open at the start, the windows asked */
+static struct { mv_tid_t p; uint64_t gone; uint8_t asked; } cl_p[WMAX];   /* the programs that asked; gone: since when without the question, 0: it is there */
+uint32_t __mv_wm_refuse_us = 2000000;
+static int cl_mine(int i, mv_tid_t by) { return wins[i].owner && wins[i].owner != by && (wins[i].shown || wins[i].mini); }
+static int32_t cl_ask(mv_tid_t p)       /* what it is to be sent now; its MV_CLOSING_* */
+{
+	int dlg = 0, question = 0, k;
+	for (int z = 0; z < nz; z++) {          /* the topmost first */
+		int i = zorder[z];
+		if (wins[i].owner != p || !cl_mine(i, cl_by) || !(wins[i].flags & MV_WIN_DIALOG)) continue;
+		if (cl_old[i] != handle(i)) question = 1;
+		else if (!dlg && cl_sent[i] != handle(i)) { cl_sent[i] = handle(i); push(i, MV_EV_CLOSE, 0, 0); }
+		dlg = 1;
+	}
+	for (int i = 0; i < WMAX && !dlg; i++)
+		if (wins[i].owner == p && cl_mine(i, cl_by) && cl_sent[i] != handle(i)) { cl_sent[i] = handle(i); push(i, MV_EV_CLOSE, 0, 0); }
+	for (k = 0; k < WMAX && cl_p[k].p != p; k++) ;
+	if (k == WMAX) {
+		if (!question) return MV_CLOSING_WAIT;
+		for (k = 0; k < WMAX - 1 && cl_p[k].p; k++) ;
+		cl_p[k].p = p;
+	}
+	uint64_t now = mv_time_us();
+	if (question) { cl_p[k].gone = 0; return MV_CLOSING_ASKS; }
+	if (!cl_p[k].gone) cl_p[k].gone = now;
+	return now - cl_p[k].gone >= __mv_wm_refuse_us ? MV_CLOSING_REFUSED : MV_CLOSING_WAIT;
+}
+static int32_t close_all(const struct wm_req *q, mv_tid_t proc, mv_tid_t t)
+{
+	if (q->a == MV_CLOSE_STOP) { if (cl_by == proc) cl_by = 0; return 0; }
+	if (q->a == MV_CLOSE_START) {
+		cl_by = proc;
+		memset(cl_sent, 0, sizeof cl_sent);
+		memset(cl_p, 0, sizeof cl_p);
+		for (int i = 0; i < WMAX; i++) cl_old[i] = wins[i].owner ? handle(i) : 0;
+	} else if (q->a != MV_CLOSE_POLL || cl_by != proc) return MV_EINVAL;
+	struct mv_closing c = { sizeof c, 0, MV_CLOSING_WAIT, "" };
+	int32_t n = 0;
+	for (int i = 0; i < WMAX; i++) {
+		int seen = !cl_mine(i, proc);
+		for (int k = 0; k < i && !seen; k++) seen = cl_mine(k, proc) && wins[k].owner == wins[i].owner;
+		if (seen) continue;
+		uint32_t st = (uint32_t)cl_ask(wins[i].owner);
+		n++;
+		if (c.proc && st <= c.state) continue;
+		c.proc = wins[i].owner; c.state = st;
+		const char *nm = wins[i].title;
+		for (int k = 0; k < napps; k++) if (apps[k].proc == c.proc) nm = apps[k].name;
+		strncpy(c.name, nm, sizeof c.name - 1);
+		if (strlen(nm) >= sizeof c.name) {      /* cut: not inside a character */
+			size_t l = sizeof c.name - 1;
+			while (l && ((uint8_t)nm[l] & 0xC0) == 0x80) l--;
+			c.name[l] = 0;
+		}
+	}
+	if (q->out) {
+		mv_forbid();
+		if (__mv_alive(t)) {
+			struct mv_closing *o = q->out;
+			uint32_t s = o->size < sizeof c ? o->size : sizeof c;
+			c.size = s;
+			memcpy(o, &c, s);
+		}
+		mv_permit();
+	}
+	return n;
+}
+static int32_t call(struct wm_req *r, uint32_t type);
+int32_t mv_close_all(uint32_t op, struct mv_closing *c)
+{
+	if (op > MV_CLOSE_STOP || (c && c->size < 12)) return MV_EINVAL;
+	struct wm_req q = { .a = (int32_t)op, .out = c };
+	return call(&q, WM_CLOSE_ALL);
+}
+static int32_t __mv_wm_down(int32_t on) { struct wm_req q = { .a = on }; return call(&q, WM_DOWN); }
+extern int32_t (*__mv_down_screen)(int32_t on);   /* os/exec/proc.c */
+
 int32_t __mv_wm_start(void)
 {
 	if (wm_port) return 0;
@@ -3891,6 +4027,7 @@ int32_t __mv_wm_start(void)
 	mv_tid_t t = mv_task_spawn(&sp);
 	if (t < 0) return t;
 	while (!wm_port && __mv_alive(t)) mv_sleep_us(1000);
+	if (wm_port) __mv_down_screen = __mv_wm_down;
 	if (wm_port) __mv_locale_load();        /* О6.3: the keymaps' files, locale.cfg (in the caller's task: dos calls) */
 	return wm_port ? 0 : MV_ENOMEM;
 }

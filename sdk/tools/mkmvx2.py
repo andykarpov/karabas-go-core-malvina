@@ -4,7 +4,7 @@ Every relocation of the image is classified as bind.py does (mvxelf.relocate): a
 import symbol of an OS library (the .imp files of mklib.py) -> an import (site, library, slot; the word
 keeps the addend); to an absolute or undefined weak symbol -> left; to the image -> a relocation
 (word += base); anything else -> an error. 'requires' lists every library an import uses, with the
-highest slot of that library in its .imp (the version it was built against).
+highest slot of it that is used (О28, OS-API 96): so a program starts on every system that has what it calls.
 usage: mkmvx2.py in.elf out.mvx [--imp lib.imp ...] [--lib ID] [--stack BYTES] [--os MAJ.MIN]
                  [--name TEXT] [--version TEXT] [--opens TEXT] [--gui] [--resident] [--tls] [--icon PICTURE] [--cross m68k-linux-gnu-]
 --opens: the files it opens (OS-API 61 р), the third string: "txt md:open lua sh:run" (extensions:verb groups;
@@ -34,12 +34,11 @@ def main():
     src, out = sys.argv[1:3]
     cross = arg('--cross', 'm68k-linux-gnu-')
     lib_id = int(arg('--lib', '0'))
-    imports, top = {}, {}
+    imports = {}
     for f in args('--imp'):
         for line in open(f):
             name, lid, slot = line.split()
             imports[name] = (int(lid), int(slot))
-            top[int(lid)] = max(top.get(int(lid), 0), int(slot))
     syms, relocs, img = elf_info(cross, src)
     errs, offs = [], []
     def sym(name, need=True):
@@ -78,7 +77,9 @@ def main():
         strings += opens.encode() + b'\0'
     strings = strings.ljust((len(strings) + 3) & ~3, b'\0')
     img = bytes(img).ljust((len(img) + 3) & ~3, b'\0')    # the relocations after it stay aligned
-    req = sorted({lid for _, lid, _ in sites})
+    top = {}                                     # О28 (OS-API 96): the highest slot it uses, not the library's last
+    for _, lid, slot in sites: top[lid] = max(top.get(lid, 0), slot)
+    req = sorted(top)
     icon = icon_bytes(arg('--icon', '')) if arg('--icon', '') else b''
     icon_at = 64 + len(img) + 4 * len(offs) + 8 * len(sites) + 4 * len(req) + len(strings) if icon else 0
     hdr = struct.pack('>IHHIIIIIIIIIHBBII2I', 0x4D565832, 1, flags, 64, len(img), bss_end - bss_start,

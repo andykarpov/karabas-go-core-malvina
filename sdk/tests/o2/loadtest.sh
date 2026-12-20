@@ -41,6 +41,22 @@ assert ref[:pl] == p[:pl] and p[pl:].strip(b'\0') == b'', 'program'
 assert ref[lo:lo + len(l)] == l, 'library'
 PY
 done
+# 1a. requires (О28, OS-API 96): the highest slot used, not the library's last: a newer library with one more call changes nothing
+{ cat "$LT/demo.imp"; echo "__imp_demo_newer 250 4000"; } > "$O/newer.imp"
+python3 "$SDK/tools/mkmvx2.py" "$LT/prog.elf" "$O/prog_newer.mvx" --name prog --imp "$O/newer.imp" --cross "$CROSS" >/dev/null
+cmp -s "$O/prog.mvx" "$O/prog_newer.mvx" || fail "a slot that the program does not use changes it"
+python3 - "$O/prog.mvx" <<'PY' || fail "requires: not the highest slots used"
+import struct, sys
+P = open(sys.argv[1], 'rb').read()
+h = struct.unpack('>IHHIIIIIIIIIHBBII2I', P[:64])
+at = 64 + h[4] + 4 * h[8]
+top = {}
+for k in range(h[9]):
+    _, lid, _, slot = struct.unpack_from('>IBBH', P, at + 8 * k)
+    top[lid] = max(top.get(lid, 0), slot)
+at += 8 * h[9]
+assert h[10] and {lid: n for lid, _, n in (struct.unpack_from('>BBH', P, at + 4 * k) for k in range(h[10]))} == top
+PY
 # 1b. --icon: after the strings, the 48 x 48 of an exact picture as it is (each channel >> 4), the 40 x 40 after it
 python3 - "$O/icon.png" <<'PY'
 import sys

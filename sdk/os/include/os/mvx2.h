@@ -18,7 +18,7 @@
  * a 32-bit absolute word (an 8 / 16-bit absolute address inside the image, a PC-relative reference to
  * an import) is refused by the converter. Prototype: tools/bind.py, tests/linktest (two bases).
  * Every library an import uses is listed in 'requires' with the number of slots the program needs
- * (= the slots of the version it was built against); a library with fewer slots: the program does not start.
+ * (= the highest one it uses: О28, OS-API 96); a library with fewer slots: the program does not start.
  * A library file also has a slot table (lib_table: number of slots, then one address per slot, 0 =
  * an empty slot, as offsets in the image; relocated like any other word). */
 #ifndef OS_MVX2_H

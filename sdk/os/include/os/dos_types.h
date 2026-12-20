@@ -116,4 +116,9 @@ struct mv_pollfd {                      /* fixed */
 	uint16_t events, revents;
 };
 
+/* О28 (OS-API 96) mv_shutdown */
+#define MV_DOWN_OFF     0               /* the screen "the power can be switched off"; a key starts the system again */
+#define MV_DOWN_RESTART 1
+#define MV_DOWN_SAFE    2               /* restarted in safe mode (MV_BOOT_SAFE) */
+#define MV_DOWN_FORCE   0x100           /* with one of them: also when the open files could not be written */
 #endif

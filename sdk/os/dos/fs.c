@@ -494,12 +494,14 @@ static int state_path(const char *p, char *out)  /* p: plain, absolute; 1: it li
  * menus, the Dock and open.cfg know. Only files, only reading: a folder listed, a file written, renamed or deleted is the
  * one named. The card out: the image's own again. */
 #define OVER_DIR "1:/malvina"
+int32_t __mv_safe_mode(void);            /* dos.c */
+static int safe_mode;                    /* О28: the image's own programs only (set with the state, FS_STATE) */
 static int over_path(char *path)        /* path_of's "0:/..."; 1: changed to the card's */
 {
 	static const char *const dirs[] = { "Programs/", "System/Games/", "System/Locale/", "System/Bin/" };
 	static char up[PATH_MAX_];
 	static FILINFO fi;
-	if (path[0] != '0' || !two_disks || !vols[1].sectors) return 0;
+	if (path[0] != '0' || !two_disks || !vols[1].sectors || safe_mode) return 0;
 	for (unsigned k = 0; k < sizeof dirs / sizeof dirs[0]; k++) {
 		size_t n = strlen(dirs[k]);
 		if (strncasecmp(path + 3, dirs[k], n) || !path[3 + n]) continue;
@@ -1241,11 +1243,21 @@ static FRESULT state_make(void)
 	strcpy(b, nw); strcat(b, "/esp32.net");
 	r = state_copy("0:/System/esp32.net", b);
 	if (r != FR_OK && r != FR_NO_FILE && r != FR_NO_PATH) return r;
+	/* О28: the settings were put back to the image's (apps/power: Settings renamed to Settings.old): the language with the
+	 * time zone, the network and the games' player go on */
+	static const char *const keep[] = { "/locale.cfg", "/esp32.net", "/games.cfg" };
+	for (unsigned k = 0; k < sizeof keep / sizeof keep[0]; k++) {
+		strcpy(a, STATE_DIR ".old"); strcat(a, keep[k]);
+		strcpy(b, nw); strcat(b, keep[k]);
+		r = state_copy(a, b);
+		if (r != FR_OK && r != FR_NO_FILE && r != FR_NO_PATH) return r;
+	}
 	return f_rename(nw, STATE_DIR);
 }
 static int32_t do_state(void)
 {
 	static FILINFO fi;
+	safe_mode = __mv_safe_mode();
 	if (state_on) return 1;
 	if (!two_disks || !vols[1].sectors || vols[1].wp) return 0;
 	FRESULT r = f_stat(STATE_DIR, &fi);
@@ -1427,7 +1439,12 @@ static int32_t fs_main(void *arg)
 					break;
 				}
 				case FS_QUIT:                   /* the tests: the kernel halts when nothing can run; mv_boot (n = 1): the files of all written first */
-					if (q.n && (res = sync_all()) < 0) break;
+					if (q.n && (res = sync_all()) < 0 && q.n != 2) break;
+					if (q.n == 3) {                 /* О28: only tried: mv_shutdown, before its screen */
+						for (int i = 0; i < NOBJS && !res; i++)         /* its card was taken out: what was written is lost */
+							if (obj[i].refs && obj[i].kind == O_FILE && obj[i].wr && obj[i].stale) res = MV_ESTALE;
+						break;
+					}
 					mv_forbid();
 					__mv_fs_port = 0;
 					K_PUB->blk_task = 0;

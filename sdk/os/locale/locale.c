@@ -3,7 +3,8 @@
  * read by __mv_locale_load (wm's start, mv_locale_set). One keymap for the system; wm switches the ones on by the
  * chord of the setting (Ctrl+Shift, Alt+Shift, Caps Lock) and asks mv_key_char for each MV_EV_CHAR.
  * The settings: /disk/System/Settings/locale.cfg ("lang = ru": en without it, "tz = +03:00", "keysw = ctrl+shift", "keymaps = EN RU"),
- * written by mv_locale_set only; safe mode (MV_BOOT_SAFE): none read, none written, EN only.
+ * written by mv_locale_set only; safe mode (MV_BOOT_SAFE, OS-API 96): the language, the time zone
+ * and the clock's kind read, the keymaps on: EN and the language's; nothing written.
  * The time zone: a fixed offset (no summer time), dos's file times through __mv_tz_offset_fn; only with the board's clock
  * in UTC ("rtc = utc"): by default it runs in local time (the ZX cores set it so), shown as it is, the offset 0.
  * The texts (OS-API 61, the user 2026-12-07): the programs' own are English; the other languages are catalogs
@@ -34,7 +35,7 @@ struct keymap {
 static struct keymap maps[MV_KEYMAP_MAX], next[MV_KEYMAP_MAX];   /* next: read here, then copied under forbid */
 static volatile int32_t nmaps = 1, cur;  /* words, written whole */
 static struct mv_locale_cfg cfg = { sizeof cfg, "en", 0, MV_KEYSW_CTRL_SHIFT, 1, MV_RTC_LOCAL };
-static int safe;                        /* safe mode: nothing read or written */
+static int safe;                        /* safe mode: nothing written */
 
 static void en_map(struct keymap *m)
 {
@@ -297,7 +298,7 @@ int32_t __mv_locale_load(void)
 	int n = 1;
 	en_map(&next[0]);
 	struct cfg_read r = { { sizeof r.c, "en", 0, MV_KEYSW_CTRL_SHIFT, 0, MV_RTC_LOCAL }, "EN RU" };
-	if (!safe) {
+	{
 		if (slurp(LOCALE_CFG, b, FILE_MAX) >= 0) lines(b, cfg_line, &r);
 		kmap_lang = r.c.lang;
 		int32_t dd = mv_opendir(KEYMAPS);
@@ -319,6 +320,10 @@ int32_t __mv_locale_load(void)
 		}
 		if (dd >= 0) mv_close(dd);
 		kmap_lang = "en";
+	}
+	if (safe) {
+		r.c.keysw = MV_KEYSW_CTRL_SHIFT;
+		strcpy(r.on, !strcmp(r.c.lang, "uk") ? "UA" : !strcmp(r.c.lang, "ru") ? "RU" : "EN");
 	}
 	uint32_t on = 1;                        /* EN always */
 	char *p = r.on, *w;
@@ -433,7 +438,7 @@ static int cat_line(char *l, uint32_t *id, char **txt)
 int32_t __mv_cat_bad;                       /* the lines skipped by the last mv_cat_open (the tests) */
 mv_catalog_t *mv_cat_open(const char *name)
 {
-	if (!name || !cat_name_ok(name) || safe) return 0;
+	if (!name || !cat_name_ok(name)) return 0;
 	char lang[8];
 	mv_forbid();
 	memcpy(lang, cfg.lang, sizeof lang);

@@ -61,3 +61,6 @@ include "os/dos_types.h"
 41 mv_err_t mv_boot(const char *path)  # correction 91: the open files of all written, the system stopped, this MVX1 program started as the boot ROM does it; does not return; an error (MV_ENOEXEC: not MVX1 or its header wrong, MV_ENOMEM, MV_EIO ...): nothing has changed. Data the programs have not written to their files is lost
 # --- the core loaded again (О25, OS-API 93)
 42 mv_err_t mv_core_reload(void)  # the open files of all written, the system stopped, the FPGA's core loaded from the card again; does not return; MV_ENOSYS: an old core
+
+# --- the end of the work (О28, OS-API 96)
+43 mv_err_t mv_shutdown(uint32_t how)  # correction 96: the open files of all written, the system stopped: MV_DOWN_OFF (the screen "the power can be switched off"; a key: started again), MV_DOWN_RESTART, MV_DOWN_SAFE (restarted in safe mode); does not return; a write error: nothing has stopped, unless MV_DOWN_FORCE; programs are not asked (wm mv_close_all)

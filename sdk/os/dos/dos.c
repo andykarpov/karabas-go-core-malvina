@@ -136,9 +136,15 @@ mv_err_t __mv_fs_quit(void)
 	struct fs_req r = { 0 };
 	return __mv_fs_call(&r, FS_QUIT);
 }
-mv_err_t __mv_fs_end(void)               /* mv_boot: what is open for writing synced, then fs ends; an error: it goes on */
+int32_t __mv_safe_mode(void)             /* О28 */
 {
-	struct fs_req r = { .n = 1 };
+	struct mv_os_info oi = { .size = sizeof oi };
+	mv_os_info(&oi);
+	return (oi.boot_flags & MV_BOOT_SAFE) != 0;
+}
+mv_err_t __mv_fs_end(int32_t how)        /* what is open for writing synced, then fs ends: 1 an error: it goes on, 2 it ends all the same; 3: synced only */
+{
+	struct fs_req r = { .n = (uint32_t)how };
 	return __mv_fs_call(&r, FS_QUIT);
 }
 
@@ -288,7 +294,7 @@ int32_t __mv_state_start(void)
 	}
 	struct fs_req r = { 0 };
 	int32_t on = __mv_fs_call(&r, FS_STATE);
-	if (on == 1) {                          /* О24: the packages on the card, before any program runs (pkg.h) */
+	if (on == 1 && !__mv_safe_mode()) {     /* О24: the packages on the card, before any program runs (pkg.h) */
 		struct mv_os_info oi = { .size = sizeof oi };
 		mv_os_info(&oi);
 		pkg_start(oi.version);

@@ -15,6 +15,8 @@ enum {
 	WM_FULL,                        /* Н3.0 (OS-API 80) */
 	WM_APP_NAME,                    /* О10.3 (OS-API 84) */
 	WM_LOOK,                        /* О27 (OS-API 95): a: dark | small << 8, b: dock | hide << 8 */
+	WM_CLOSE_ALL,                   /* О28 (OS-API 96): a: MV_CLOSE_*, out: struct mv_closing */
+	WM_DOWN,                        /* О28: a: the last screen on / off (dos mv_shutdown) */
 };
 struct wm_req {
 	struct mv_msg m;                /* type = WM_* */
