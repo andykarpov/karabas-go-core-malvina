@@ -1,0 +1,441 @@
+# Malvina OS: gomoku texts in "ol" (tools/catcheck.py --update; over each line its English)
+# Gomoku
+0 Гомоку
+# Five or more
+1 Пять и больше
+# Five exactly
+2 Ровно пять
+# Renju
+3 Рэндзю
+# five or more
+4 пять и больше
+# five exactly
+5 ровно пять
+# renju
+6 рэндзю
+# Not an honest game
+8 Нечесная партия
+# The game is not counted
+9 Партия ниасилена
+# White
+10 Белые
+# Black
+11 Чорные
+# You
+12 Ты
+# The opponent
+13 Саперник
+# Computer
+14 Кампутер
+# against
+15 против
+# no connection
+16 нету связи
+# Game over
+17 Кончилась партия
+# Game broken
+18 Партия сломана
+# Game stopped
+19 Партия остановлена
+# Waiting
+20 Ждёмс
+# White to move
+21 Ходят белые
+# Black to move
+22 Ходят чорные
+# Your turn
+23 Твой ход, жги
+# Their turn
+24 Ход саперника
+# Thinking…
+25 Думаит…
+# Five in a row
+30 Пять в ряд, зачот
+# The board is full
+31 Доска заполнена
+# Every point left is forbidden
+32 Остались тока запретные точки
+# two open threes
+33 две аткрытые тройки
+# two fours
+34 две четвёрки
+# six in a row
+35 шесть в ряд
+# No move for 7 days
+36 Нету хода 7 дней
+# By agreement
+37 По согласию
+# Black gave up
+38 Чорные сдались
+# White gave up
+39 Белые сдались
+# The opponent gave up
+40 Саперник слился
+# You gave up
+41 Ты слился
+# You won!
+42 Аффтар жжот! Победа!
+# You lost
+43 Слив защитан
+# A draw
+44 Ничья, фсем йаду
+# White won
+45 Белые выиграли
+# Black won
+46 Чорные выиграли
+# Score with the opponent: %d : %d
+47 Счот с саперником: %d : %d
+# Against the computer: %d : %d
+48 С кампутером: %d : %d
+# Offers a rematch
+49 Хочит реванш
+# White offers a draw
+50 Белые придлагают ничью
+# Black offers a draw
+51 Чорные придлагают ничью
+# %s offers a draw
+52 %s придлагаит ничью
+# A draw is offered
+53 Придлагают ничью
+# Take back
+54 Ход назад
+# Draw?
+55 Ничья, ога?
+# Rematch
+56 Реванш!!!
+# Again
+57 Исчо рас!
+# My games
+58 Мои партии
+# New…
+59 Новая…
+# easy
+60 для нубов
+# normal
+61 нормальный
+# strong
+62 аццкий
+# white
+63 белые
+# black
+64 чорные
+# The opponent sent a wrong move: the game cannot go on (Game: Give up)
+65 Саперник прислал неверный ход: играть дальше низя (Игра: Слицца)
+# The server's end of the game does not follow from the moves: not counted
+66 Конец партии на серваке не следует ис ходов: партия не засчитана
+# The server refused the move (%s): the game cannot go on (Game: Give up)
+67 Сервак не принял ход (%s): играть дальше низя (Игра: Слицца)
+# Black may not go there: %s
+68 Чорным сюда низя: %s
+# The draw offer goes with your move
+69 Предложение ничьей уйдёт вместе с тваим ходом
+# The computer does not agree to a draw
+70 Кампутер не согласен на ничью
+# Game %s · %s
+71 Партия %s · %s
+# Two players at this computer
+72 Вдвоём за этим кампутером
+# Against: computer (%s)
+73 Против: кампутер (%s)
+# \s· waiting for the opponent
+74 \s· ждём жертву
+# \s· move %ld · %s
+75 \s· ход %ld · %s
+# Gomoku (%s), you play white · invited by %s
+76 Гомоку (%s), ты играиш белыми · приглашаит %s
+# Gomoku (%s), you play black · invited by %s
+77 Гомоку (%s), ты играиш чорными · приглашаит %s
+# Game
+80 Игра
+# New…
+81 Новая…
+# Invite over the net…
+82 Пригласить по сети…
+# Join by code…
+83 Войти по коду…
+# My games…
+84 Мои партии…
+# Records…
+85 Рикорды…
+# Offer a draw
+86 Предложыть ничью
+# Show forbidden points
+88 Паказывать запретные точки
+# Sound
+89 Звуг
+# Give up
+90 Слицца
+# Stones
+91 Камни
+# Flat stones
+92 Плоские камни
+# Noughts and crosses
+93 Крестеги-нолеги
+# Copy the moves
+94 Капировать ходы
+# Close
+95 Закрыть
+# Help
+96 Памагите
+# Accept
+97 Ога
+# No
+98 Ниасилил
+# New game
+100 Новая игра
+# Opponent
+101 Саперник
+# Computer
+102 Кампутер
+# A person at this computer
+103 Человек за этим кампутером
+# Over the net: invite by a code
+104 По сети — пригласить по коду
+# Over the net: join by a friend's code
+105 По сети — войти по коду друга
+# level
+106 жосткость
+# Easy
+107 Для нубов
+# Normal
+108 Нормальный
+# Strong
+109 Аццкий
+# Your name online:
+110 Твой ник в тырнете:
+# a name
+111 ник
+# I play
+112 Я играю
+# Black (the first move)
+113 Чорными (первый ход)
+# White
+114 Белыми
+# By chance
+115 Как фишка ляжет
+# Cancel
+116 Ниасилил
+# Play
+117 Жги
+# Rules
+118 Правела
+# About
+120 Пра праграму
+# With the computer, together or over the net
+121 С кампутером, вдвоём или по сети
+# Five in a row win
+122 Побеждают пять в ряд
+# The stones: KDE Kigo and Bovo, Shudan
+123 Камни: KDE Kigo и Bovo, Shudan
+# Version %s
+124 Версия %s
+# Records
+130 Рикорды
+# Reset…
+131 Сбросить…
+# Close
+132 Закрыть
+# The computer
+133 Кампутер
+# Over the net
+135 Па тырнету
+# No net games yet
+136 Сетевых партий исчо не было
+# won : lost : drawn
+137 побед : поражений : ничьих
+# Reset the records
+139 Сброс рекордов
+# Reset
+140 Фтопку
+# Clear the score with the computer and the opponents?
+141 Обнулить счёт с кампутером и саперниками? Точна?
+# Crosses
+150 Крестеги
+# Noughts
+151 Нолеги
+# crosses
+152 крестеги
+# noughts
+153 нолеги
+# Crosses to move
+154 Ходят крестики
+# Noughts to move
+155 Ходят нолики
+# Crosses won
+156 Крестеги рулят
+# Noughts won
+157 Нолеги рулят
+# Crosses gave up
+158 Крестеги слились
+# Noughts gave up
+159 Нолеги слились
+# Crosses offer a draw
+160 Крестики придлагают ничью
+# Noughts offer a draw
+161 Нолики придлагают ничью
+# No such game
+650 Нету такой партии
+# The game has two players already
+651 В партии уже два игрока
+# Too many games wait for you (5 at most)
+652 Тибя ждут слишком многа партий (не больше 5)
+# The server is busy: try again in a minute
+653 Сервак заняд: приходи черес минуту
+# No answer from karabas.uk
+654 karabas.uk молчит
+# Making a game on karabas.uk…
+655 Создаём партию на karabas.uk…
+# the game's code will be here
+656 тут будет код партии
+# The link to the server
+657 Связь с серваком
+# A new game and its code
+658 Новая партия и её код
+# This takes a few seconds.
+659 Обычна это пара секунд.
+# The server is slow to answer — %d s…
+660 Сервак отвечаит дольше обычнова — %d с…
+# The server is slow to answer…
+661 Сервак отвечаит дольше обычнова…
+# The game is not made
+662 Партия не создана
+# Retry
+663 Исчо рас
+# Check the network: «Settings → Network».
+664 Праверь сеть: «Настройги → Сеть».
+# Linking to karabas.uk… type the code meanwhile
+665 Связь с karabas.uk… код можна вводить
+# Looking for the game %s…
+666 Ищем партию %s…
+# Joining the game…
+667 Входим в партию…
+# Loading the list…
+668 Загружаем список…
+# Opening the game %s…
+669 Аткрываем партию %s…
+# Cancelling the game…
+670 Отменяем партию…
+# Removing the game…
+671 Убираем партию…
+# The net games of all the games · karabas.uk
+672 Сетевые партии фсех игр · karabas.uk
+# Cancel
+676 Ниасилил
+# Invite over the net
+680 Пригласить по сети
+# Copy
+681 Скопипастить
+# Cancel game
+682 Ниасилил
+# Wait
+683 Ждать
+# The game is made on karabas.uk. Its code:
+684 Партия создана на karabas.uk. Код партии:
+# Give the code to the opponent: they choose
+685 Передайте код сапернику: он выбираит
+# «Game → Join by code» on their Malvina.
+686 «Игра → Войти по коду» на своей Malvina.
+# The game waits for them 7 days; a move a day is fine.
+687 Партия ждёт ево 7 дней; ходы — хоть раз в день.
+# Waiting for the opponent…
+688 Ждём жертву…
+# This code is a game of another kind
+690 Этот код — партия другой игры
+# (checked on karabas.uk as typed)
+695 (проверено на karabas.uk при вводе)
+# Join by code
+696 Войти по коду
+# The game's code from a friend:
+697 Код партии от друга:
+# Join
+698 Вайти
+# My games
+700 Мои партии
+# Refresh
+701 Абновить
+# Game
+702 Игра
+# Opponent
+703 Саперник
+# State
+704 Состояние
+# Last move
+705 Последний ход
+# Code
+706 Код
+# Join by code…
+707 Войти по коду…
+# Remove from list
+708 Фтопку из списка
+# Open
+709 Аткрыть
+# Jan
+710 янв
+# Feb
+711 фев
+# Mar
+712 мар
+# Apr
+713 апр
+# May
+714 майа
+# Jun
+715 июн
+# Jul
+716 июл
+# Aug
+717 авг
+# Sep
+718 сен
+# Oct
+719 окт
+# Nov
+720 ноя
+# Dec
+721 дек
+# today %d:%02d
+722 севодня %d:%02d
+# yesterday %d:%02d
+723 вчера %d:%02d
+# Durak
+724 Дурагъ
+# Waiting for the opponent
+725 Ждём саперника
+# A draw
+726 Ничья, фсем йаду
+# You won
+727 Аффтар жжот! Победа!
+# You lost
+728 Слив защитан
+# Your turn
+729 Твой ход, жги
+# Their turn
+730 Ход саперника
+# The net games of all the games · karabas.uk · updated %s
+731 Сетевые партии фсех игр · karabas.uk · абнавлено %s
+# No game waits for your move
+732 Никто тебя не ждёт
+# A game without moves for 30 days is removed from the server.
+733 Партия бес ходов 30 дней вылитаит с сервака.
+# A move waits for you in %d game
+734 Ход ждёт тибя в %d партии
+# A move waits for you in %d games
+735 Ход ждёт тибя в %d партиях
+# A move waits for you in %d games
+736 Ход ждёт тибя в %d партиях
+# Battleship
+740 Марской бой
+# The game's program did not start
+741 Праграма этой игры ниасилила запустицца
+# Chess
+742 Шахматы
+# Checkers
+743 Шашки (не наголо)
+# Corners
+744 Угалки
+# Gomoku
+745 Гомоку
+# Nardy
+746 Длиные нарды
+# Noughts and crosses
+747 Крестеги-нолеги

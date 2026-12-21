@@ -1,0 +1,85 @@
+# Malvina OS: solitaire texts in "ol" (tools/catcheck.py --update; over each line its English)
+# Solitaire
+0 Касынка
+# Shuffling the deck…
+1 Тасую калоду…
+# %s · moves %ld · %s
+20 %s · ходов %ld · %s
+# Draw one
+21 Сдача по одной
+# Draw three
+22 Сдача по три
+# Solved!
+30 Пасьянс сашолся! Зачот!
+# New game
+32 Новая игра
+# \s· a new record!
+34 \s· новый рикорд, жжош!
+# \s· best time %s
+35 \s· лутшее время %s
+# %ld move
+36 %ld ход
+# %ld moves
+37 %ld хода
+# %ld moves
+38 %ld ходов
+# Game
+40 Игра
+# New
+41 Новая
+# Undo
+42 Взад ход
+# Draw one
+43 Сдавать по одной
+# Draw three
+44 Сдавать по три
+# Records…
+45 Рикорды…
+# Sound
+46 Звуг
+# Close
+47 Закрыть
+# Help
+48 Памагите
+# About
+49 Пра праграму
+# Records
+50 Рикорды
+# Reset
+51 Фтопку
+# Close
+52 Закрыть
+# About
+53 Пра праграму
+# Dealt by one or by three
+54 Сдача по одной или по три
+# The cards: «Atlasnye», Dmitry Fomin (CC0)
+55 Карты: «Атласная» колода, Дмитрий Фомин (CC0)
+# Version %s
+56 Версия %s
+# January
+60 йанваря
+# February
+61 феврала
+# March
+62 марта
+# April
+63 апреля
+# May
+64 майа
+# June
+65 июня
+# July
+66 июля
+# August
+67 авгузда
+# September
+68 синтября
+# October
+69 актября
+# November
+70 найабря
+# December
+71 дикабря
+# %d %s
+72 %d %s

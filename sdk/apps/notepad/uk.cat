@@ -1,0 +1,115 @@
+# Malvina OS: notepad texts in "uk" (tools/catcheck.py --update; over each line its English)
+# Notepad
+0 Блокнот
+# File
+1 Файл
+# New
+2 Створити
+# Open…
+3 Відкрити…
+# Recent
+4 Недавні
+# Save
+5 Зберегти
+# Save as…
+6 Зберегти як…
+# Close
+7 Закрити
+# Edit
+8 Редагування
+# Undo
+9 Скасувати
+# Redo
+10 Повторити
+# Cut
+11 Вирізати
+# Copy
+12 Копіювати
+# Paste
+13 Вставити
+# Delete
+14 Видалити
+# Select all
+15 Виділити все
+# Find…
+16 Знайти…
+# Find next
+17 Знайти далі
+# Find previous
+18 Знайти назад
+# Replace…
+19 Замінити…
+# Find:
+20 Знайти:
+# Previous (Shift+F3)
+21 Назад (Shift+F3)
+# Next (F3)
+22 Далі (F3)
+# Aa
+23 Аа
+# Close (Esc)
+24 Закрити (Esc)
+# Replace:
+25 Замінити:
+# Replace
+26 Замінити
+# Replace all
+27 Замінити всі
+# Line:
+28 Рядок:
+# Go
+29 Перейти
+# Go to line…
+30 Перейти до рядка…
+# View
+31 Вигляд
+# Word wrap
+32 Перенесення за словами
+# Font 13
+33 Шрифт 13
+# Font 16
+34 Шрифт 16
+# Status bar
+35 Рядок стану
+# Help
+36 Довідка
+# About
+37 Про програму
+# Plain text in UTF-8
+38 Простий текст в UTF-8
+# Version %s
+39 Версія %s
+# Line %ld, column %ld
+40 Рядок %ld, стовпець %ld
+# Untitled
+42 Без імені
+# not found
+43 не знайдено
+# %ld of %ld
+44 %ld із %ld
+# replaced: %ld
+45 замінено: %ld
+# Cannot open
+50 Не відкрити
+# Not enough memory for
+51 Не вистачає пам’яті для
+# Not enough memory to save
+52 Не вистачає пам’яті, щоб зберегти
+# Cannot save
+53 Не зберегти
+# Text\ttxt md log cfg ini lua bas sh\nAll files\t*
+54 Текст\ttxt md log cfg ini lua bas sh\nУсі файли\t*
+# Save the changes to «%s»?
+56 Зберегти зміни в «%s»?
+# Save
+57 Зберегти
+# Don't save
+58 Не зберігати
+# Cancel
+59 Скасувати
+# line
+60 рядок
+# lines
+61 рядки
+# lines
+62 рядків

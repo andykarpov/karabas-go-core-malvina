@@ -1,0 +1,91 @@
+# Malvina OS: edit texts in "ol" (tools/catcheck.py --update; over each line its English)
+# usage
+1 вызов
+# FILE
+2 ФАЙЛ
+# LINE
+3 СТРОКА
+# not a terminal
+4 не терминал
+# no room
+20 нету места
+# no access
+21 нету доступа
+# the card is out
+22 карта вынута
+# a folder
+23 это папка
+# no memory
+24 нету памити
+# too big (1 MB at most)
+25 слишком большой (до 1 МБ)
+# an error
+26 ашыпка
+# line
+30 стр
+# col
+31 кол
+# Insert
+32 Вставка
+# Replace
+33 Замена
+# (new)
+34 (новьё)
+# Help
+40 Памощ
+# Save
+41 Сахр
+# Mark
+42 Выдел
+# Copy
+44 Копия
+# Move
+45 Перен
+# Find
+46 Искал
+# Delete
+47 Фтопк
+# Quit
+49 Выхад
+# OK
+60 OK
+# Not saved «%s»:
+61 Не сахранён «%s»:
+# Error
+62 Ашыпка
+# Save the changes to «%s»?
+63 Сахранить изменения в «%s»?
+# The file is changed
+64 Файл изменён
+# Save
+65 Сахранить
+# Don't save
+66 Забить
+# Cancel
+67 Ниасилил
+# «%s» not found
+70 «%s» нифига не найдено
+# Find
+71 Искал
+# Find:
+72 Найти:
+# Match case
+73 Учитывать регистр
+# Find
+74 Найти!!!
+# Not done:
+75 Ниасилено:
+# Help
+80 Памощ
+# Shift+arrows: select   F3: mark, again: keep the block
+81 Shift+стрелки: выделить   F3: метка, исчо раз: блок
+# F5 / F6: the block copied / moved to the cursor
+82 F5 / F6: блок капировать / перенести к курсору
+# F8: delete it   Ctrl+C / X / V: copy, cut, paste
+83 F8: снести ево   Ctrl+C / X / V: капия, вырезать, вставить
+# Ctrl+Z / Ctrl+Y: undo / redo   Ins: insert / replace
+84 Ctrl+Z / Ctrl+Y: отменить / вернуть   Ins: вставка / замена
+# F7: find, Shift+F7: the next   Ctrl+A: all
+85 F7: поиск, Shift+F7: следующее   Ctrl+A: фсё
+# F2, Ctrl+S: save   F10, Esc, Ctrl+Q: quit
+86 F2, Ctrl+S: сахранить   F10, Esc, Ctrl+Q: выход

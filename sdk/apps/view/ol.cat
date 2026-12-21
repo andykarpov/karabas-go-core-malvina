@@ -1,0 +1,55 @@
+# Malvina OS: view texts in "ol" (tools/catcheck.py --update; over each line its English)
+# View
+0 Пазырить
+# File
+1 Файл
+# Previous
+2 Предыдущяя
+# Next
+3 Следущяя
+# Close
+4 Закрыть
+# View
+5 Вид
+# Fit
+6 По окну
+# Larger
+7 Крупнее
+# Smaller
+8 Мельче
+# %s — %lu × %lu, %s · %ld of %ld
+10 %s — %lu × %lu, %s · %ld ис %ld
+# %s — %s · %ld of %ld
+11 %s — %s · %ld ис %ld
+# Open a picture in Files
+12 Аткрой картенку в «Файлах»
+# Loading… %lu %%
+13 Загрузка… %lu %%
+# This %s cannot be shown
+14 Такой %s не поддержываецца
+# Not enough memory
+15 Мозгов не хватаит
+# Not a picture
+16 Не картинко
+# The file cannot be read
+17 Файл ниасилен
+# Zoom: fit (%lu %%)
+18 Масштаб: по окну (%lu %%)
+# Zoom: %lu %%
+19 Масштаб: %lu %%
+#  B
+20  Б
+#  KB
+21  КБ
+#  MB
+22  МБ
+# .
+23 ,
+# Help
+30 Памагите
+# About
+31 Пра праграму
+# PNG, BMP, JPEG pictures
+32 Картенки PNG, BMP, JPEG
+# Version %s
+33 Версия %s

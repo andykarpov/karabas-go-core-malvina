@@ -1,0 +1,97 @@
+# Malvina OS: power texts in "zm" (tools/catcheck.py --update; over each line its English)
+# Switching off
+1 Виключення
+# Restarting
+2 Перезагрузка
+# Do not switch off
+3 Отмєнить виключення
+# Do not restart
+4 Отмєнить перезагрузку
+# Waiting for “%s” to close
+5 Жду, пока закриється програма «%s»
+# It has a question: answer in its window.
+6 У неї є вопрос: одвіть у її окні.
+# The system asked it to close.
+7 Сістєма попросила її закритися.
+# “%s” does not answer
+8 Програма «%s» мовчить
+# If it is closed now, what is not saved in it is lost.
+9 Як закрить її зараз, несохранєне в ній пропаде.
+# Wait
+10 Подождать ще
+# Close the program
+11 Закрить програму
+# Error %d. The card may be full or write-protected.
+12 Ошибка %d. Можливо, карта заповнена або захищена.
+# The repair did not succeed
+13 Не починилось
+# Malvina goes on in safe mode.
+14 Malvina продовжує працювать в безпечному режимі.
+# Close
+15 Закрить
+# The files could not be written
+16 Не вийшло дописать файли
+# A card was taken out while a program wrote to it.
+18 Карту вийняли, коли програма писала на неї.
+# A disk is full or write-protected.
+19 Диск заповнений або захищений від запису.
+# If you go on, the last changes are lost.
+20 Як продовжить, послєдні зміни пропадуть.
+# Try again
+22 Іще раз
+# Switch off anyway
+23 Всьо равно виключить
+# Restart anyway
+24 Всьо равно перезагрузить
+# Cancel
+25 Отмєна
+# Switch Malvina off?
+30 Виключить Malvina?
+# The programs are closed and the files written to the disks first.
+31 Сістєма закриє програми й допише файли на диски.
+# Restart into safe mode
+32 Після перезагрузки — безпечний режим
+# Switch off
+33 Виключить
+# Restart
+34 Перезагрузить
+# Safe mode
+40 Безопасний режим
+# Malvina has started in safe mode
+41 Malvina запущена в безпечному режимі
+# The default look; no programs opened at the start.
+42 Вид обикновєнний, програми во врем’я старту не одкривались.
+# The programs from the catalogue on SD2 are not used,
+43 Програми з SD2, поставлені з каталогу, не використовуються:
+# only those of the image.
+44 замість них ті, шо в образі.
+# Put the settings back as they were in the image
+45 Повернуть типові настройкі
+# The old ones go to Settings.old; the language and Wi-Fi stay.
+46 Старі остануться в папці «Settings.old»; язик і Wi-Fi сохраняться.
+# Remove the programs installed from the catalogue
+47 Прибрать програми, поставлені з каталогу
+# They can be installed again. Your documents are not touched.
+48 Потім їх можна поставить знову. Документи не зачіпаються.
+# Repair and restart
+49 Виправить й перезагружить
+# Go on working
+50 Робить дальше
+# If the system did not start, you can:
+51 Як сістєма не запускалася, можна:
+# Malvina %d.%d is running, the one before
+60 Працює предидуща Malvina, %d.%d
+# Malvina %d.%d.%d is running, the one before
+61 Працює предидуща Malvina, %d.%d.%d
+# The new one, %s, did not start. Your files and settings are in place.
+62 Нова, %s, не запустилася. Файли й настройкі на місці.
+# It can be removed from SD2 or tried again.
+63 Її можна прибрать з SD2 або попробувать ще раз.
+# Remove %s
+64 Прибрать %s
+# Go on
+65 Їдем дальше
+# Try again
+66 Попробувать ще раз
+# It was not removed
+67 Не вийшло прибрать

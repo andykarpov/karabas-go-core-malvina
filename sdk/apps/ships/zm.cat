@@ -1,0 +1,367 @@
+# Malvina OS: ships texts in "zm" (tools/catcheck.py --update; over each line its English)
+# Battleship
+0 Морской бой
+# Game
+30 Ігра
+# New…
+31 Нова…
+# My games…
+32 Мої партії…
+# Join by code…
+33 Увійти за кодом…
+# Give up
+34 Здаюсь
+# Sound
+35 Звук
+# Close
+36 Закрить
+# Help
+37 Підсказка
+# Player 1
+80 Кум 1
+# Player 2
+81 Кум 2
+# You
+82 Ви
+# Computer
+83 Комп’ютор
+# against
+84 проти
+# no connection
+85 нема связі
+# Placing
+86 Розстановка
+# Game over
+87 Партію закінчено
+# Waiting
+88 Чекаємо
+# Starting
+89 Початок
+# Turn: %s
+90 Ход: %s
+# Your turn
+91 Твій ход, давай
+# Their turn
+92 Ходить соперник
+# four-decker
+93 чотирипалубний
+# three-decker
+94 трипалубний
+# two-decker
+95 двопалубний
+# one-decker
+96 однопалубний
+# against: the computer
+100 проти: комп’ютор
+# at this computer
+101 за цим комп’ютором
+# over the net
+102 по сєті
+# Place the ships: drag them, Space turns · %s
+103 Розставте кораблі: тягніть мишею, пробіл — повернуть · %s
+# Move %d · at this computer
+104 Ход %d · за цим комп’ютором
+# Nobody won
+105 Ніхто не виграв, мирова
+# Player 2 won
+106 Виграв кум 2
+# Player 1 won
+107 Виграв кум 1
+# You won!
+108 Маладєц, виграв!
+# You lost
+109 Програв, буває
+# %s won · F2: a new game
+110 Маладєц %s · F2 — ще раз
+# the opponent gave up
+111 соперник здався
+# you gave up
+112 ти здався
+# no move for 7 days
+113 нема ходу 7 днів
+# the opponent's fleet checked: honest
+114 флот соперника провірено: чесно
+# the opponent's answers do not match the fleet!
+115 відповіді соперника не сходяться з його флотом!
+# the opponent's fleet not opened yet
+116 флот соперника ще не одкрито
+# F2: a new game
+117 F2 — нова ігра
+# Waiting for the opponent · game %s
+118 Чекаємо соперника · партія %s
+# The opponent sent a wrong move: the game cannot go on (Game: Give up)
+119 Соперник прислав нєправильний ход: партію не продовжить (Ігра → Здаюсь)
+# Move %d
+120 Ход %d
+# «Miss»
+121 «Мимо каси!»
+# «Hit!»
+122 «Ой, зачепив!»
+# «Sunk!»
+123 «Гаплик!»
+# game %s
+124 партія %s
+# easy
+125 для дітей
+# normal
+126 нормальний
+# strong
+127 звір
+# against: the computer (%s)
+128 проти: комп’ютор (%s)
+# Ships
+130 Кораблі
+# all
+131 всі
+# placed
+132 стоїть
+# The ships may touch by the corners.
+133 Кораблі можуть торкатися кутами.
+# The ships do not touch, even by the corners.
+134 Кораблі не торкаються навіть кутами.
+# Your sea
+135 Ваше поле
+# The opponent's sea
+136 Поле соперника
+# Left to the opponent
+137 Залишилося в соперника
+# Your ships
+138 Ваші кораблі
+# %s places the ships
+140 %s розставляє кораблі
+# %s's turn
+141 Ходить %s
+# %s, look away: %s's sea opens now.
+142 %s, одвернись — зараз ходить %s.
+# or Space
+143 або пробіл
+# %s, look away: %s places the ships.
+144 %s, відверніться: кораблі розставляє %s.
+# The server did not keep the fleet: the game cannot start
+145 Сервер не зберіг розстановку: партію не почать
+# New game
+160 Нова ігра
+# Opponent
+161 Соперник
+# Computer
+162 Комп’ютор
+# A person at this computer
+163 Людина за цим комп’ютором
+# Over the net: invite by a code
+164 По сєті — запросить за кодом
+# Over the net: join by a friend's code
+165 По сєті — увійти за кодом друга
+# level
+166 рівень
+# Easy
+167 Для дітей
+# Normal
+168 Нормальний
+# Strong
+169 Звір
+# Your name online:
+170 Як тебе в сєті звать:
+# a name
+171 ім’я
+# Rules
+172 Правіла
+# Classic: 10 × 10, the ships do not touch
+173 Класика: кораблі не торкаються
+# The ships may touch by the corners
+174 Торкатися кутами можна
+# A hit shoots again
+175 Попав — ходиш ще раз
+# Cancel
+176 Отмєна
+# Play
+177 Поїхали
+# Battleship, %s%s · invited by %s
+191 Морський бій, %s%s · запрошує %s
+# corners
+192 торкання кутами
+# classic
+193 класика
+# , a hit shoots again
+194 , влучив — ще ход
+# About
+240 Про програму
+# With the computer, here or over the net
+241 З комп’ютором, удвох тут або по сєті
+# Version %s
+242 Вєрсія %s
+# Random
+250 Випадково
+# Clear
+251 Очистить
+# Ready
+252 Готово
+# Show the sea
+253 Показать поле
+# ABCDEFGHIJ
+260 АБВГДЕЖЗИК
+# No such game
+650 Нема такої партії
+# The game has two players already
+651 У партії вже два гравці
+# Too many games wait for you (5 at most)
+652 На вас чекає надто багато партій (не більше 5)
+# The server is busy: try again in a minute
+653 Сервер занятий: заходь через минутку
+# No answer from karabas.uk
+654 karabas.uk мовчить
+# Making a game on karabas.uk…
+655 Створюємо партію на karabas.uk…
+# the game's code will be here
+656 тут буде код партії
+# The link to the server
+657 Связь із сервером
+# A new game and its code
+658 Нова партія та її код
+# This takes a few seconds.
+659 Обично це пару секунд.
+# The server is slow to answer — %d s…
+660 Сервер одвічає довше, ніж зазвичай — %d с…
+# The server is slow to answer…
+661 Сервер одвічає довше, ніж зазвичай…
+# The game is not made
+662 Партію не створено
+# Retry
+663 Повторить
+# Check the network: «Settings → Network».
+664 Провірте сєть: «Настройкі → Сєть».
+# Linking to karabas.uk… type the code meanwhile
+665 Связь із karabas.uk… код можна вводить
+# Looking for the game %s…
+666 Шукаємо партію %s…
+# Joining the game…
+667 Входимо в партію…
+# Loading the list…
+668 Загружаєм список…
+# Opening the game %s…
+669 Одкриваємо партію %s…
+# Cancelling the game…
+670 Отмєняєм партію…
+# Removing the game…
+671 Прибираємо партію…
+# The net games of all the games · karabas.uk
+672 Сєтеві партії всіх ігор · karabas.uk
+# Cancel
+676 Отмєна
+# Invite over the net
+680 Запросить по сєті
+# Copy
+681 Скопірувать
+# Cancel game
+682 Отмєна
+# Wait
+683 Ждать
+# The game is made on karabas.uk. Its code:
+684 Партію створено на karabas.uk. Код партії:
+# Give the code to the opponent: they choose
+685 Передайте код соперникові: він вибирає
+# «Game → Join by code» on their Malvina.
+686 «Ігра → Увійти за кодом» на своїй Malvina.
+# The game waits for them 7 days; a move a day is fine.
+687 Партія чекає його 7 днів; ходи — хоч раз на день.
+# Waiting for the opponent…
+688 Ждем соперника…
+# This code is a game of another kind
+690 Цей код — партія іншої ігри
+# (checked on karabas.uk as typed)
+695 (провірено на karabas.uk во врем’я введення)
+# Join by code
+696 Увійти за кодом
+# The game's code from a friend:
+697 Код партії від друга:
+# Join
+698 Зайти
+# My games
+700 Мої партії
+# Refresh
+701 Обновить
+# Game
+702 Ігра
+# Opponent
+703 Соперник
+# State
+704 Стан
+# Last move
+705 Послєдній ход
+# Code
+706 Код
+# Join by code…
+707 Увійти за кодом…
+# Remove from list
+708 Прибрать зі списку
+# Open
+709 Одкрить
+# Jan
+710 січ
+# Feb
+711 лют
+# Mar
+712 бер
+# Apr
+713 кві
+# May
+714 мая
+# Jun
+715 чер
+# Jul
+716 лип
+# Aug
+717 сер
+# Sep
+718 вер
+# Oct
+719 жов
+# Nov
+720 лис
+# Dec
+721 гру
+# today %d:%02d
+722 сьогодні %d:%02d
+# yesterday %d:%02d
+723 вчора %d:%02d
+# Durak
+724 Дурак
+# Waiting for the opponent
+725 Чекаємо соперника
+# A draw
+726 Нічия, йдем пить чай
+# You won
+727 Маладєц, виграв!
+# You lost
+728 Програв, буває
+# Your turn
+729 Твій ход, давай
+# Their turn
+730 Ходить соперник
+# The net games of all the games · karabas.uk · updated %s
+731 Сєтеві партії всіх ігор · karabas.uk · обновлєно %s
+# No game waits for your move
+732 Ніхто тебе не жде
+# A game without moves for 30 days is removed from the server.
+733 Партія без ходів 30 днів викидається із сервера.
+# A move waits for you in %d game
+734 Ход чекає на вас у %d партії
+# A move waits for you in %d games
+735 Ход чекає на вас у %d партіях
+# A move waits for you in %d games
+736 Ход чекає на вас у %d партіях
+# Battleship
+740 Морской бой
+# The game's program did not start
+741 Програма цієї ігри не запустилася
+# Chess
+742 Шахмати
+# Checkers
+743 Шашкі
+# Corners
+744 Уголки
+# Gomoku
+745 Гомоку
+# Nardy
+746 Длінні нарди
+# Noughts and crosses
+747 Хрестики-нолики

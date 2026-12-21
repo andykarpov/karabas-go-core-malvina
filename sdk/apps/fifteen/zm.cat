@@ -1,0 +1,73 @@
+# Malvina OS: fifteen texts in "zm" (tools/catcheck.py --update; over each line its English)
+# Fifteen
+0 П’ятнашки
+# New
+5 Нова
+# Moves: %ld
+10 Ходи: %ld
+# Solved! %s, %s
+20 Склав! %s, %s
+# \s— a new record %d × %d
+21 \s— новий рєкорд %d × %d
+# \s· F2: a new game
+22 \s· F2 — нова ігра
+# %ld move
+23 %ld ход
+# %ld moves
+24 %ld ходи
+# %ld moves
+25 %ld ходів
+# \s· best: %s, %s
+26 \s· найкраще: %s, %s
+# Game
+30 Ігра
+# New
+31 Нова
+# Records…
+36 Рєкорди…
+# Sound
+37 Звук
+# Close
+38 Закрить
+# Help
+39 Підсказка
+# About
+40 Про програму
+# About
+41 Про програму
+# Put the tiles in order
+42 Розстав фішки по порядку
+# Version %s
+43 Вєрсія %s
+# Records
+50 Рєкорди
+# Reset
+51 Скинуть
+# Close
+52 Закрить
+# January
+60 января
+# February
+61 февраля
+# March
+62 марта
+# April
+63 апрєля
+# May
+64 мая
+# June
+65 іюня
+# July
+66 іюля
+# August
+67 августа
+# September
+68 сентября
+# October
+69 октября
+# November
+70 ноября
+# December
+71 дєкабря
+# %d %s
+72 %d %s

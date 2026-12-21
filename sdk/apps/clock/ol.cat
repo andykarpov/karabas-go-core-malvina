@@ -1,0 +1,143 @@
+# Malvina OS: clock texts in "ol" (tools/catcheck.py --update; over each line its English)
+# Clock
+0 Чясы
+# Clock
+1 Чясы
+# Stopwatch
+2 Секундамер
+# Timer
+3 Таймир
+# h
+4 ч
+# min
+5 мин
+# s
+6 с
+# Quick:
+7 Быстра:
+# %d min
+8 %d мин
+# Sound:
+9 Звук:
+# Listen
+10 Паслушать
+# Start
+11 Пашол
+# Stop
+12 Стоп, снято
+# Lap
+13 Кругъ
+# Reset
+14 Абнулить
+# lap %ld · %s
+15 круг %ld · %s
+# No.
+16 №
+# Lap
+17 Кругъ
+# Total
+18 Фсиво
+# green: the best lap, red: the worst
+19 зелёный — лучшый круг, красный — худшый
+# Time is up
+20 Фсё, время вышло
+# Stop
+21 Стоп, снято
+# 1 more min
+22 Исчо 1 мин
+# Timer for %s
+23 Таймер на %s
+# of %s · paused
+24 ис %s · пауза
+# of %s · at %s
+25 ис %s · в %s
+# the window may be minimised: the timer goes on
+26 акно можна свернуть: таймер идёт
+# Pause
+27 Паузо
+# Resume
+28 Дальше
+# Repeat until «Stop»
+29 Павтарять до «Стоп»
+# .
+30 ,
+# board time
+31 время платы
+# AM
+32 AM
+# PM
+33 PM
+# Bell
+34 Дзынь
+# Chime
+35 Дзинь-дзинь
+# Gong
+36 БУМ
+# The timer is running. Close?
+37 Таймир идёт. Закрыть нафик?
+# Close
+38 Закрыть
+# Cancel
+39 Ниасилил
+# Monday
+40 понидельнег
+# Tuesday
+41 вторнег
+# Wednesday
+42 срида
+# Thursday
+43 читверг
+# Friday
+44 пятнитсо!!!
+# Saturday
+45 суббото
+# Sunday
+46 васкрисенье
+# January
+47 йанваря
+# February
+48 феврала
+# March
+49 марта
+# April
+50 апреля
+# May
+51 майа
+# June
+52 июня
+# July
+53 июля
+# August
+54 авгузда
+# September
+55 синтября
+# October
+56 актября
+# November
+57 найабря
+# December
+58 дикабря
+# %W, %M %d, %Y
+60 %W, %d %M %Y
+# File
+70 Файл
+# Close
+71 Закрыть
+# View
+72 Вид
+# Analog
+73 Стрелочные
+# Digital
+74 Цифровые
+# With seconds
+75 С секундами
+# 24 hours
+76 24 часа
+# Help
+77 Памагите
+# About
+78 Пра праграму
+# A clock, a stopwatch, a timer
+79 Часы, секундомер, таймер
+# Version %s
+80 Версия %s

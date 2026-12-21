@@ -1,0 +1,331 @@
+# Malvina OS: mc texts in "zm" (tools/catcheck.py --update; over each line its English)
+# Name
+1 Ім’я
+# Size
+2 Размєр
+# Date
+3 Дата
+# UP
+4 ВГОРУ
+# FOLDER
+5 ПАПКА
+# Selected
+6 Вибрано
+# byte
+7 байт
+# bytes
+8 байти
+# bytes
+9 байтів
+# folder
+10 папка
+# No medium
+20 Нема носія
+# No such folder
+21 Нема такої папки
+# Cannot read the folder
+22 Папку не прочитать
+# not found
+23 не знайдена
+# cannot run
+24 не запускається
+# not a terminal
+25 не термінал
+# MB
+30 МБ
+# GB
+31 ГБ
+# %s %s free of %s %s
+32 %s %s вільно із %s %s
+# Help
+40 Помощ
+# Menu
+41 Меню
+# View
+42 Прогл
+# Edit
+43 Редагування
+# Copy
+44 Копія
+# RenMov
+45 Перен
+# MkFold
+46 Папка
+# Delete
+47 Викин
+# PullDn
+48 МенюК
+# Quit
+49 Вихід
+# Left panel
+50 Ліва панель
+# Right panel
+51 Права панель
+# Disk
+52 Діск
+# Memory
+53 Пам’ять
+# %s %s of %s
+54 %s %s із %s
+# Alt+F1, without Alt: Ctrl+1
+55 Alt+F1, без Alt — Ctrl+1
+# Alt+F2, without Alt: Ctrl+2
+56 Alt+F2, без Alt — Ctrl+2
+# Move to the Trash %ld %s
+57 Викинуть в мусорку %ld %s
+# To the Trash
+59 В мусорку
+# the RAM disk has no Trash
+61 у RAM-діска мусорки нема
+# it cannot be undone
+62 назад не вернеш
+# (Shift+F8: delete for good)
+64 (Shift+F8 — викинуть зовсім)
+# Delete for good
+65 Викинуть зовсім
+# \sand\s
+66 \sі\s
+# Copy «%s» to:
+67 Копіювать «%s» у:
+# Move «%s» to a folder or a new name:
+68 Перенести «%s» у папку або нове ім’я:
+# Copy %s to:
+69 Копіювать %s у:
+# Move %s to:
+70 Перенести %s у:
+# Copying
+71 Копіювання
+# Moving
+72 Перенесення
+# a name without «/»: renamed here
+73 ім’я без «/» — перейменувать тут
+# Copy
+74 Скопірувать
+# Move
+75 Перенести
+# Cancel
+76 Отмєна
+# File %ld of %ld · %s of %s · %d %%
+77 Файл %ld із %ld · %s із %s · %d %%
+# Stop
+78 Стоп
+# %s has already
+79 У %s вже є
+# there:
+80 там:
+# new:
+81 новий:
+# the same for the others
+82 так само для решти
+# Replace
+83 Замінить
+# Skip
+84 Пропустить
+# New folder
+85 Нова папка
+# Folder name in %s:
+86 Ім’я папки в %s:
+# Create
+87 Створить
+# Deleting
+88 Викидаєм
+# Delete for good the file
+89 Викинуть зовсім файл
+# Delete for good the folder
+90 Викинуть зовсім папку
+# Move to the Trash the file
+91 Викинуть в мусорку файл
+# Move to the Trash the folder
+92 Викинуть в мусорку папку
+# Delete for good %ld %s
+93 Викинуть зовсім %ld %s
+# Error
+94 Ошибка
+# Not copied
+95 Не скопірувалось
+# Not moved
+96 Не перенеслось
+# and %ld more
+97 і ще %ld
+# Not deleted
+98 Не викинулось
+# Not made
+99 Не создалось
+# no room
+100 нема місця
+# no access
+101 нема доступу
+# the card is out
+102 карту вийнято
+# the folder is not empty
+103 папка не порожня
+# no such file or folder
+104 нема такого файлу або папки
+# the name is taken
+105 ім’я заняте
+# into itself
+106 у самого себе
+# not a name
+107 не ім’я
+# an error
+108 ошибка
+# Not moved to the Trash
+109 Не лізе в мусорку
+# object
+120 об’єкт
+# objects
+121 об’єкти
+# objects
+122 об’єктів
+# file
+123 файл
+# files
+124 файли
+# files
+125 файлів
+# folder
+126 папку
+# folders
+127 папки
+# folders
+128 папок
+# Help
+130 Помощ
+# Wrap
+131 Перен
+# Quit
+132 Вихід
+# Hex
+133 Hex
+# Edit
+135 Редагування
+# Find
+136 Пошук
+# Codes
+137 Кодув
+# Quit
+139 Вихід
+# line
+142 строка
+# «%s» not found to the end
+143 «%s» не знайдено до кінця
+# Find
+144 Пошук
+# Find:
+145 Знайти:
+# Match case
+146 Враховувать регістр
+# Find
+147 Шукать
+# Help
+148 Помощ
+# Arrows, PgUp / PgDn, Home / End: move
+149 Стрілки, PgUp / PgDn, Home / End: рух
+# F2: wrap / cut the lines (then Left / Right)
+150 F2: строки переносить / обрізать (тоді Left / Right)
+# F4: hex   F8: UTF-8 / CP1251 / CP866
+151 F4: hex   F8: UTF-8 / CP1251 / CP866
+# F7: find, Shift+F7: the next   F6: edit
+152 F7: пошук, Shift+F7: слєдующе   F6: редагування
+# F3, F10, Esc: back to the panels
+153 F3, F10, Esc: назад до панелей
+# Not opened
+154 Не одкрито
+# Left
+160 Ліва
+# File
+161 Файл
+# Commands
+162 Команди
+# Options
+163 Настройкі
+# Right
+164 Права
+# By name
+165 За іменем
+# By extension
+166 За розширенням
+# By time
+167 За часом
+# By size
+168 За размєром
+# Volume…
+169 Том…
+# Read again
+170 Перечитать
+# View
+171 Дивиться
+# Edit
+172 Редагування
+# Copy
+173 Скопірувать
+# Rename or move
+174 Перенести
+# New folder
+175 Нова папка
+# To the Trash
+176 В мусорку
+# Delete for good
+177 Викинуть зовсім
+# Select all
+178 Вибрать всі
+# Unselect all
+179 Знять вибір
+# Invert the selection
+180 Обернуть вибір
+# User menu
+181 Меню користувача
+# Edit the user menu
+182 Змінить меню користувача
+# Swap the panels
+183 Помінять панелі
+# Panels off
+184 Прибрать панелі
+# Hidden files
+185 Заховані файли
+# Remember the panels' folders
+186 Пам’ятать папки панелей
+# A letter: at once; Enter; F4: edit the menu
+188 літера — одразу; Enter; F4 — змінить меню
+# # The user menu of Malvina Commander (F2).
+189 # Меню користувача Malvina Commander (F2).
+# # A line from its first column is an item: its key, a space, its title.
+190 # Строка із першої колонки — пункт: літера, пробіл, назва.
+# # The lines indented below it: its commands for sh, in the panel's folder.
+191 # Строки з відступом під нею — команди для sh, у папці панелі.
+# #   %f the file under the cursor     %d the panel's folder
+192 #   %f  файл під курсором     %d  папка панелі
+# #   %s the selected (or the cursor's)   %D the other panel's folder
+193 #   %s  вибрані (або під курсором)   %D  папка іншої панелі
+# #   %% the sign itself; what goes in is quoted for sh
+194 #   %%  сам знак %; підставлене — в лапках для sh
+# Last 20 lines
+195 Послєдні 20 строк
+# Page by page
+196 Посторінково
+# Gray +
+197 Сірий +
+# Gray −
+198 Сірий −
+# Gray *
+199 Сірий *
+# Lines, words, bytes
+200 Строки, слова, байти
+# Run in Lua
+201 Запустить в Lua
+# Run as sh
+202 Виконать як sh
+# Space on the volumes
+203 Місце на томах
+# A copy beside it: .bak
+204 Копія поруч: .bak
+# the command is too long
+205 команда надто довга
+# not enough memory
+206 не хватає пам’яті
+# a library it needs is missing
+207 нема нужної їй бібліотеки
+# not a program, or a damaged one
+208 не програма або пошкоджена
+# Cannot start
+209 Не заводиться

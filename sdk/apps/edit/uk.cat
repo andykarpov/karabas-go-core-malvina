@@ -1,0 +1,91 @@
+# Malvina OS: edit texts in "uk" (tools/catcheck.py --update; over each line its English)
+# usage
+1 виклик
+# FILE
+2 ФАЙЛ
+# LINE
+3 РЯДОК
+# not a terminal
+4 не термінал
+# no room
+20 немає місця
+# no access
+21 немає доступу
+# the card is out
+22 картку вийнято
+# a folder
+23 це папка
+# no memory
+24 немає пам’яті
+# too big (1 MB at most)
+25 завеликий (до 1 МБ)
+# an error
+26 помилка
+# line
+30 ряд
+# col
+31 ст
+# Insert
+32 Вставка
+# Replace
+33 Заміна
+# (new)
+34 (новий)
+# Help
+40 Довід
+# Save
+41 Збер
+# Mark
+42 Виділ
+# Copy
+44 Копія
+# Move
+45 Перен
+# Find
+46 Пошук
+# Delete
+47 Видал
+# Quit
+49 Вихід
+# OK
+60 OK
+# Not saved «%s»:
+61 Не збережено «%s»:
+# Error
+62 Помилка
+# Save the changes to «%s»?
+63 Зберегти зміни в «%s»?
+# The file is changed
+64 Файл змінено
+# Save
+65 Зберегти
+# Don't save
+66 Не зберігати
+# Cancel
+67 Скасувати
+# «%s» not found
+70 «%s» не знайдено
+# Find
+71 Пошук
+# Find:
+72 Знайти:
+# Match case
+73 Враховувати регістр
+# Find
+74 Знайти
+# Not done:
+75 Не зроблено:
+# Help
+80 Довід
+# Shift+arrows: select   F3: mark, again: keep the block
+81 Shift+стрілки: виділити   F3: мітка, ще раз: блок
+# F5 / F6: the block copied / moved to the cursor
+82 F5 / F6: блок копіювати / перенести до курсора
+# F8: delete it   Ctrl+C / X / V: copy, cut, paste
+83 F8: видалити його   Ctrl+C / X / V: копія, вирізати, вставити
+# Ctrl+Z / Ctrl+Y: undo / redo   Ins: insert / replace
+84 Ctrl+Z / Ctrl+Y: скасувати / повернути   Ins: вставка / заміна
+# F7: find, Shift+F7: the next   Ctrl+A: all
+85 F7: пошук, Shift+F7: наступне   Ctrl+A: усе
+# F2, Ctrl+S: save   F10, Esc, Ctrl+Q: quit
+86 F2, Ctrl+S: зберегти   F10, Esc, Ctrl+Q: вихід

@@ -1,0 +1,131 @@
+# Malvina OS: paint texts in "ol" (tools/catcheck.py --update; over each line its English)
+# Paint
+0 Рисавалко
+# File
+1 Файл
+# New…
+2 Накреативить…
+# Open…
+3 Аткрыть…
+# Recent
+4 Недавние
+# Save
+5 Сахранить
+# Save as…
+6 Сахранить как…
+# Close
+7 Закрыть
+# Edit
+8 Правка
+# Undo
+9 Взад
+# Redo
+10 Павтарить
+# Clear
+11 Почистить
+# Canvas size…
+12 Размер холста…
+# View
+13 Вид
+# Zoom 100 %
+14 Масштаб 100 %
+# Zoom 200 %
+15 Масштаб 200 %
+# Zoom 400 %
+16 Масштаб 400 %
+# Grid (from 400 %)
+17 Сетка (от 400 %)
+# Help
+18 Памагите
+# About
+19 Пра праграму
+# Pictures PNG, BMP, JPEG: brushes, fill, text
+20 Креативы PNG, BMP, JPEG: кисти, заливка, текст
+# Version %s
+21 Версия %s
+# Pencil
+40 Карандашъ
+# Brush
+41 Кисто
+# Eraser
+42 Стирашка
+# Fill
+43 Заливка
+# Line
+44 Линия
+# Rectangle
+45 Прямоугольник
+# Ellipse
+46 Эллипс
+# Pipette
+47 Пипетко
+# Spray
+48 Пшикалко
+# Polygon
+49 Многоугольник
+# left — main colour, right — background
+50 левая — основной цвет, правая — цвет фона
+# paints with the background colour
+51 стираит цветом фона
+# a click fills the area of one colour
+52 щелчок — залить область однова цвета
+# Shift — by 45°, Esc — cancel
+53 Shift — по 45°, Esc — отменить
+# Shift — square, Esc — cancel
+54 Shift — квадрат, Esc — отменить
+# Shift — circle, Esc — cancel
+55 Shift — круг, Esc — отменить
+# hold the button
+57 держыте кнопку
+# clicks — corners, a double click or Enter — close
+58 щелчки — углы, двойной щелчок или Enter — замкнуть
+# %s (%d %%): wheel — scroll, Ctrl+wheel — zoom
+59 %s (%d %%): колесо — прокрутка, Ctrl+колесо — масштаб
+# Untitled
+60 Бес имени
+# Cannot open
+70 Ниасилил аткрыть
+# Opening «%s»…
+71 Аткрываю «%s»…
+# Saving «%s»…
+72 Сахраняю «%s»…
+# Cannot save
+73 Ниасилил сахранить
+# BMP\tbmp\nPNG\tpng
+74 BMP\tbmp\nPNG\tpng
+# PNG\tpng\nBMP\tbmp
+75 PNG\tpng\nBMP\tbmp
+# Pictures\tpng bmp jpg jpeg\nAll files\t*
+76 Картенки\tpng bmp jpg jpeg\nФсе файлы\t*
+# Save the changes to «%s»?
+78 Сахранить изменения в «%s»?
+# Save
+79 Сахранить
+# Don't save
+80 Забить
+# Cancel
+81 Ниасилил
+# Canvas size
+90 Размер холста
+# New picture
+91 Новый креатив
+# Width:
+92 Шырина:
+# Height:
+93 Высата:
+# points
+94 точек
+# Quick:
+95 Быстра:
+# Background — the background colour (else white)
+96 Фон — цвет фона (иначе белый)
+# Change
+97 Изменить
+# Create
+98 Создать
+# Not enough memory for the canvas. Close other programs.
+99 Мозгов не хватаит для холста. Закрой другие праграмы.
+# Not enough memory to open «%s». Close other programs.
+100 Мозгов не хватаит, штобы аткрыть «%s». Закрой другие праграмы.
+# Not enough memory to save «%s». Close other programs.
+101 Мозгов не хватаит, штобы сахранить «%s». Закрой другие праграмы.

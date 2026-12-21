@@ -1,0 +1,233 @@
+# Malvina OS: basic texts in "zm" (tools/catcheck.py --update; over each line its English)
+# a bad argument
+1 аргумент якийсь не такий
+# the types do not match
+2 типи не збігаються
+# %s is not an array, a map or an element
+3 %s — не масив, не словник і не елемент
+# division by zero
+4 на нуль ділить не можна, ше в школі казали
+# the calls are nested too deep
+5 виклики вкладені надто глибоко
+# out of memory
+6 пам’яті малувато
+# STEP 0 in FOR
+7 STEP 0 у FOR
+# FOR needs numbers
+8 FOR нужні числа
+# the number does not fit in 32 bits
+9 число не влазить в 32 біти
+# a bad key
+10 поганий ключ
+# a bad file number
+11 поганий номер файлу
+# file #%d is not open
+12 файл #%d не одкритий
+# the file is open for reading
+13 файл одкритий для читання
+# file #%d is open already
+14 файл #%d вже одкритий
+# no file "%s"
+15 нема файла «%s», хтось поцупив
+# cannot open "%s"
+16 не одкривається «%s»
+# too many files open
+17 одкрито надто багато файлів
+# the input has ended
+18 введення скінчилося
+# A number is needed
+19 Число давай
+# past the end of the file
+20 файл скінчився
+# a number expected in the file
+21 у файлі очікувалося число
+# an array has no field "%s"
+22 у масиву нема поля «%s»
+# the index %s is outside the array
+23 індекс %s поза масивом
+# bad bounds %d TO %d
+24 погані межі %d TO %d
+# FOR EACH needs an array or a map
+25 FOR EACH потрібен масив або словник
+# not an array
+26 не масив
+# not a map
+27 не словник
+# no folder "%s"
+28 нема папки «%s»
+# cannot do it with "%s"
+29 не виходить із «%s»
+# cannot write "%s"
+30 не записується «%s»
+# error %d
+31 ошибка %d
+# this program has no windows
+32 у цієї програми нема окон
+# stopped (Ctrl+C)
+33 остановлено (Ctrl+C)
+# RUN "file.bas"
+40 RUN "файл.bas"
+# too many subprograms
+41 надто багато підпрограм
+# An error in the program
+50 Ошибка в програмі
+# %s, line %d:\n%s\nThe program is stopped.
+51 %s, строка %d:\n%s\nПрограма стала, як трактор.
+# %s\nThe program is stopped.
+52 %s\nПрограма стала, як трактор.
+# Close
+53 Закрить
+# no such window or element
+54 нема такого окна або елемента
+# not for this kind of element
+55 не для цього виду елемента
+# too many windows or elements
+56 надто багато окон або елементів
+# the window cannot be opened
+57 окно не одкривається
+# a window or an element expected
+58 нужне окно або елемент
+# too many arguments
+59 надто багато аргументів
+# an element has no property %s
+60 в елемента нема властивості %s
+# the file cannot be read or written
+61 файл не читається або не пишеться
+# a colour is 0..&HFFFFFF
+62 цвєт — від 0 до &HFFFFFF
+# out of memory
+100 пам’яті малувато
+# the statement is too long
+101 оператор надто довгий
+# "%c" expected, not "%s"
+103 очікувалося «%c», а не «%s»
+# %s expected, not "%s"
+104 очікувалося %s, а не «%s»
+# unknown name %s
+105 шо таке %s? не знаю такого
+# the number is too big for 32 bits
+106 число не влазить в 32 біти
+# too many arguments
+107 надто багато аргументів
+# %s is a statement, not a function
+108 %s — оператор, а не функція
+# %s needs its arguments in parentheses
+109 %s: аргументи — в дужках
+# %s takes %d..%d arguments, not %d
+110 %s: аргументів %d..%d, а не %d
+# a name expected after "."
+111 після «.» очікувалося ім’я
+# the expression is nested too deep
+112 вираз вкладений надто глибоко
+# %s cannot stand in an expression
+113 %s не може стоять у виразі
+# %s is a SUB: it has no value
+114 %s — підпрограма SUB: значення вона не має
+# %s takes %d arguments, not %d
+115 %s: аргументів %d, а не %d
+# %s never gets a value (OPTION STRICT)
+116 %s ніде не отримує значення (OPTION STRICT)
+# the line ends in the middle of an expression
+117 строка кончилась посеред виразу
+# "%s" cannot stand here
+118 «%s» не може стоять тут
+# blocks are nested too deep
+119 блоки вкладені надто глибоко
+# a name expected, not "%s"
+120 очікувалося ім’я, а не «%s»
+# %s is the name of a builtin
+121 %s — ім’я вбудованої функції
+# %s is a subprogram, not a variable
+122 %s — підпрограма, а не змінна
+# %s is a constant
+123 %s — константа
+# too many jumps out of a TRY
+124 надто багато переходів із TRY
+# ";" expected after the format of USING
+125 після формату USING очікувалася «;»
+# "," or ";" expected after the prompt
+126 після підказки очікувалася «,» або «;»
+# more than 8 dimensions
+128 понад 8 вимірів
+# REDIM needs the bounds
+129 REDIM нужні межі
+# NEXT %s does not close FOR %s
+130 NEXT %s не закриває FOR %s
+# a DO with a condition at both ends
+131 DO з умовою на обох кінцях
+# CASE expected in SELECT, not "%s"
+132 у SELECT очікувалося CASE, а не «%s»
+# a CASE after CASE ELSE
+133 CASE після CASE ELSE
+# a comparison expected after IS
+134 після IS очікувалося порівняння
+# a %s inside a block
+135 %s усередині блоку
+# %s is made twice
+137 %s оголошена двічі
+# %s has too many names
+138 у %s надто багато імен
+# EXIT %s outside a %s
+139 EXIT %s поза %s
+# FOR, DO or WHILE expected after %s
+140 після %s очікувалося FOR, DO або WHILE
+# %s %s outside its loop
+141 %s %s поза своїм циклом
+# %s is a constant
+142 %s — константа
+# a statement expected, not "%s"
+143 очікувався оператор, а не «%s»
+# LOCAL outside a subprogram
+144 LOCAL поза підпрограмою
+# CALL of "%s": no such SUB or FUNCTION
+145 CALL «%s»: нема такої SUB або FUNCTION
+# RETURN outside a subprogram
+146 RETURN поза підпрограмою
+# RETURN of a FUNCTION needs its value
+147 RETURN у FUNCTION нужне значення
+# RETURN of a SUB has no value
+148 RETURN у SUB не має значення
+# END %s without its start
+149 END %s без початку
+# INPUT, OUTPUT, APPEND or BINARY expected after FOR
+150 після FOR очікувалося INPUT, OUTPUT, APPEND або BINARY
+# %s cannot start a statement here
+151 %s не може починать оператор тут
+# %s of line %d is not closed
+152 %s із строки %d не закритий
+# END %.*s does not close %s of line %d
+153 END %.*s не закриває %s із строки %d
+# %s out of place (in %s of line %d)
+154 %s не на своєму місці (у %s із строки %d)
+# the statement goes on: "%s"
+155 оператор триває: «%s»
+# %s without its start
+156 %s без початку
+# a number runs into a name
+157 число впирається в ім’я
+# a bad digit in a number
+158 погана цифра в числі
+# the string has no closing quote
+159 у строки нема закривної лапки
+# the name is too long
+160 ім’я надто довге
+# a character out of place
+161 символ не на своєму місці
+# the end of the text
+162 кінець тексту
+# the end of the line
+163 кінець строки
+# %s takes %d or more arguments, not %d
+164 %s: аргументів %d або більше, а не %d
+# %s is a statement, not a variable
+165 %s — оператор, а не змінна
+# FILL ends %s
+166 FILL — послєднє в %s
+# basic file.bas [args]   run it\nbasic                   the dialogue: a line runs at once (EXIT, Ctrl+D: out)\nbasic -c file.bas       check it only\nbasic -l file.bas       show its Lua\n
+301 basic файл.bas [аргументи]   запустити\nbasic                        діалог: рядок виконується одразу (EXIT, Ctrl+D — вихід)\nbasic -c файл.bas            лише перевірити\nbasic -l файл.bas            показати його Lua\n
+# basic: a file is needed\n
+302 basic: потрібен файл\n
+# basic: out of memory\n
+303 basic: пам’яті малувато\n
+# basic: no file "%s"\n
+304 basic: нема файла «%s»\n

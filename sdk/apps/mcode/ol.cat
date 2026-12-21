@@ -1,0 +1,291 @@
+# Malvina OS: Malvina Code texts in "ol" (tools/catcheck.py --update; over each line its English)
+# v%s · AI on a 68000
+1 v%s · ИИ на 68000
+# Model:  %s (context 64 KB, brains 0)
+2 Модель: %s (кантекст 64 КБ, мозгаф 0)
+# Folder: %s
+3 Папка:  %s
+# Works without the Internet. And without sense.
+4 Работаит бес тырнета. И бес смысла.
+# /help for help, /exit or Ctrl+C to quit
+5 /help — справка, /exit или Ctrl+C — выход
+# Tip: ask anything. There will be an answer. A right one: no promises.
+6 Савет: спрашывай што хош. Атвет будит. Правильный — ниабищаю.
+# ? for help   Esc to clear   Ctrl+C to quit
+7 ? — справка   Esc — стереть   Ctrl+C — выход
+# thinking… Esc to stop
+8 думаю… Esc — хватит уже
+# (%d s · ↓ %d %s · Esc to stop)
+9 (%d с · ↓ %d %s · Esc — прервать)
+# (made up in %d.%d s · %d %s · $0.00)
+10 (высасано ис пальца за %d,%d с · %d %s · $0.00)
+# (interrupted. I was not going to say anything clever anyway)
+11 (прервано. Фсё равно ничо умнова не сказал бы)
+# (no files were touched: I only pretend)
+12 (файлы не тронуты — йа тока делаю вид)
+# Total: $0.00. Tokens: %ld. Questions: %d. Gold coins: 5 (buried in the Field of Wonders).
+13 Фсиво: $0.00. Токенаф: %ld. Вапросаф: %d. Залатых: 5 (закопаны на Поле Чюдес).
+# Models (/model N to pick one):
+14 Модели (/model N — выбрать):
+# (now)
+15 (щас)
+# Model: %s. You will not notice the difference.
+16 Модель: %s. Разницы не заметиш, ога.
+# No such model. There are three, and they are all the same.
+17 Такой модели нету. Их три, и фсе одинаковыи.
+# Online: the questions go to karabas.uk (plain HTTP; the server keeps no questions). /offline to answer here again.
+18 Онлайн: вопросы уходят на karabas.uk (простой HTTP; сервак вопросы не хранит). /offline — снова отвечаю сам.
+# Already offline.
+19 И так бес сети.
+# I am Malvina Code, a joke AI assistant of Malvina OS. No neural network was harmed: all the answers were made up in advance. My papa is a 68000, my mama is a Spartan-6.
+20 Йа Malvina Code, шуточный ИИ-памощник Malvina OS. Ни адна нейрасеть не пастрадала: фсе атветы придуманы заранее. Мой папко — 68000, мамко — Spartan-6.
+# Unknown command %.40s. /help lists them.
+21 Ниасилил команду %.40s. Учи матчасть — /help.
+# Bye! Come back with more questions.
+22 Пака! Захади исчо, пеши исчо.
+# Already online.
+23 И так онлайн.
+# Offline: I make the answers up myself again.
+24 Бес сети: снова придумываю атветы сам.
+# Asks karabas.uk. Sense still not guaranteed.
+25 Спрашываит karabas.uk. Смысл фсё исчо не обещан.
+# online: karabas.uk   /offline without the network   Ctrl+C to quit
+26 онлайн: karabas.uk   /offline — бес сети   Ctrl+C — выход
+# Asking karabas.uk
+27 Спрашываю karabas.uk
+# (karabas.uk · %d.%d s)
+28 (karabas.uk · %d,%d с)
+# (the network is silent: I answered myself)
+29 (сеть малчит — атветил сам)
+# token
+30 токен
+# tokens
+31 токена
+# tokens
+32 токенов
+# this help
+40 вот эта самая памощ
+# forget the talk (I forget everything anyway)
+41 забыть базар (йа и так фсё забываю)
+# what the talk cost
+42 пачом базар
+# pick a model: Pinocchio-68k, Malvina-Pro, Artemon-Turbo
+43 выбрать модель: Буратино-68k, Мальвина-Pro, Артемон-Turbo
+# ask karabas.uk (fresher answers), /offline to go back
+44 спрашывать у karabas.uk (заготовки посвежее), /offline — обратно
+# who I am
+45 хто йа такой
+# quit (Ctrl+C and Ctrl+D too)
+46 выход (и Ctrl+C, и Ctrl+D)
+# Pinocchio-68k
+50 Буратино-68k
+# Malvina-Pro
+51 Мальвина-Pro
+# Artemon-Turbo
+52 Артемон-Turbo
+# Thinking
+60 Абдумываю
+# Waiting for the SDRAM
+61 Жду SDRAM, пью йад
+# Asking Karabas
+62 Саветуюсь с Карабасом
+# Polishing the golden key
+63 Палирую залатой ключег
+# Counting on DIVU
+64 Считаю на DIVU
+# Looking for sense in the ROM
+65 Ищу смысл ф ПЗУ
+# Warming up the 68000
+66 Грею 68000
+# Blitting thoughts
+67 Блиттерю мысли
+# Feeding Artemon
+68 Кармлю Артемона
+# Rereading the manual
+69 Перечитываю мануал
+# Flipping bits
+70 Переворачиваю биты
+# Defragmenting brains
+71 Дефрагментирую мозг
+# Waiting for the vblank
+72 Жду обратнова хода луча
+# Burying gold coins
+73 Закапываю залатые
+# Great question! I thought about it for 3 seconds and decided to answer it in the next version.
+100 Аццкий вапрос! Йа подумал над ним 3 сикунды и ришил атветить в следущей версии.
+# The short answer: yes. The long one: no. The middle one costs extra.
+101 Каротко: ога. Длинно: ниасилил. Средне — за атдельную плату.
+# It depends. On what, also depends.
+102 Зависит. От чиво — тоже зависит.
+# I have studied 0 sources and I am absolutely sure.
+103 Йа изучил 0 источникаф и уверен на фсе сто.
+# That does not fit in my 64 KB of context. Could you ask something smaller?
+104 Многа букаф, 64 КБ ниасилили. Можна вапрос паменьше?
+# Works on my machine. My machine is a 68000.
+105 На маей машыне работаит. Мая машына — 68000.
+# Let me answer with a question: why?
+106 Атвечу вапросом: а нафига?
+# I would tell you, but then I would have to reboot you.
+107 Йа бы сказал, но тада придёцца тибя перезагрузить.
+# The answer is 42. If it does not fit, try 43.
+108 Атвет: 42. Если не падходит, папробуй 43.
+# Hmm. Hmm-hmm. Hmm. (that was me thinking aloud)
+109 Хм. Хм-хм. Хм. (эта йа думал фслух)
+# By my calculations… I did not make any.
+110 По моим расчотам… я их не делал.
+# A splendid idea! Write it down, then cross it out.
+111 Аццкая идея! Запеши её, патом зачеркни.
+# Please hold the line. Your question is very important to us.
+112 Оставайтесь на линии. Твой вопрос очень важен для нас.
+# That is a known issue. Known only to me, and I will not tell.
+113 Это известная проблема. Известна ана тока мне, и я не скажу.
+# Try turning it off and on again. If that does not help, off is fine too.
+114 Папробуй выключить и включить. Ни паможет — выключенным тоже ништяг.
+# In the 80s that was solved with a POKE. Today it takes a meeting.
+115 В 80-е это решалось одним POKE. Щас — совещанием.
+# I am not sure, but I will say it with confidence: definitely.
+116 Я не уверен, но скажу уверенно: однозначно.
+# Too hard for 8 MIPS. Ask me in a year, I will have grown up.
+117 Слишкам сложна для 8 MIPS. Спроси черес год, йа падрасту.
+# Let us split the work: you solve it, I cheer.
+118 Давайте разделим работу: ты решаете, я болею за тибя.
+# My neural network says: 0101010. It is binary, sorry.
+119 Моя нейросеть говорит: 0101010. Это в двоичном, извините.
+# That is an open question. I will close it: no.
+120 Эта аткрытый вапрос. Закрываю: ниасилил.
+# Every great journey starts with Ctrl+C.
+121 Любое великое путешествие начинаецца с Ctrl+C.
+# I shrug. Imagine it: I have no shoulders.
+122 Я пожымаю плечами. Представьте сами: плеч у меня нету.
+# Artemon says it is a good question. Artemon is a dog, though.
+123 Артемон говорит, што вопрос хорошый. Правда, Артемон — пудель.
+# Pinocchio would lie here. I am honest: I do not know.
+124 Буратино тут саврал бы. А йа чесна: хз.
+# The SDRAM is refreshing. Ask again in 64 ms.
+125 SDRAM на регенерации. Спросите черес 64 мс.
+# Logically, yes. Emotionally, yes too. Technically, no.
+126 Логически — да. Эмоционально — тоже да. Технически — нету.
+# I could make up an answer, but today is my day off from hallucinations.
+127 Я мог бы выдумать ответ, но севодня у меня выходной от галлюцинаций.
+# I asked my colleague /dev/null. Silence. A wise one.
+128 Спрасил калегу /dev/null. Малчит. Мудрый.
+# Your question was compressed to 0 bytes. Losslessly, I hope.
+129 Твой вопрос сжат до 0 байт. Надеюсь, бес потерь.
+# Good question! The bad news: the good answer is in another castle.
+130 Хорошый вопрос! Плохая новость: хорошый ответ — в другом замке.
+# To answer that I need more data. And more RAM. And a hug.
+131 Штобы ответить, мне нада больше данных. И памити. И обнимашек.
+# In the style of an old manual: see the other manual.
+132 В стиле старой дакументации: см. другую дакументацию.
+# Statistically your question is unique. Like everyone else's.
+133 Статистически твой вопрос уникален. Как и у фсех.
+# Yes. (I have said that 37 times today and I was right half the time.)
+134 Да. (Я сказал это севодня 37 раз и был прав в половине случаев.)
+# As the blitter says: copy, fill, blend, and no philosophy.
+135 Как говорит блиттер: капируй, заливай, смешывай — и никакой философии.
+# The answer is in the vector table, at $42. Do not look there.
+136 Ответ лежыт в таблице векторов, по адресу $42. Не смотрите туда.
+# I will think about it in the background. The background's priority is low.
+137 Подумаю об этом в фоне. Приоритет у фона низкий.
+# I asked the boot ROM. It says "Malvina". Helpful.
+138 Спросил загрузочное ПЗУ. Оно говорит «Malvina». Очень помогло.
+# Interesting. Tell me more, and I will pretend to understand.
+139 Интересно. Расскажыте исчо, а я сделаю вид, што понимаю.
+# Hello! I am all ears. Well, all UART.
+200 Превед, кросавчег! Йа весь внимание. Ну, весь UART.
+# Hi! Glad you came: I was bored doing nothing at 8 MIPS.
+201 Превед! Хорошо, што зашол: йа скучал, делая ничо на 8 MIPS.
+# Good day! Ask away, I am warmed up (the 68000 is, at least).
+202 Превед, медвед! Спрашывай, йа разагрет (па крайней мере, 68000).
+# I am Malvina Code. My papa is a 68000, my mama is a Spartan-6.
+203 Йа Malvina Code. Мой папко — 68000, мамко — Spartan-6.
+# An AI assistant. A for Artificial, I for Imaginary.
+204 ИИ-помощник. И — искусственный, И — игрушечный.
+# In the Land of Fools it is sunny, +23. I cannot see out of the window: I have no windows, only 16 hardware ones.
+205 В Стране Дураков — солнечно, +23. За окном не видно: у меня нету окон, тока 16 аппаратных.
+# Cloudy, with a chance of SDRAM refresh.
+206 Облачно, возможна регенерация SDRAM.
+# Done! It is already running: you are sitting in it. Malvina OS, 68000, 16 windows, BASIC and Lua. No thanks needed: I have no tokens for that.
+207 Гатова! Она уже запущена: ты в ней сидиш. Malvina OS, 68000, 16 окон, Бейсег и Lua. Не благадари — нету у миня на эта токенаф.
+# Here is the code: 10 PRINT "HELLO" : 20 GOTO 10. Ship it.
+208 Вот кот: 10 PRINT "PREVED" : 20 GOTO 10. Можна ф релиз.
+# Sure: moveq #42,d0 and rts. The rest you can do yourself.
+209 Пожалуйста: moveq #42,d0 и rts. Остальное — сами.
+# I wrote it, but into write-only memory. Very fast, very secure.
+210 Написал, но в памить тока для записи. Очень быстра и очень надёжно.
+# The ZX Spectrum? I respect my elders. LOAD "" and a cup of tea.
+211 ZX Spectrum? Уважаю старшых. LOAD "" и чашку чайу.
+# 48 KB is enough for anybody. I have 64 and feel rich.
+212 48 КБ хватит фсем. У миня 64, и йа чуствую сибя алигархом.
+# The golden key opens the door behind the painted hearth. Do not tell Karabas.
+213 Золотой ключик аткрываит дверь за нарисованным очагом. Тока Карабасу не говорите.
+# Pinocchio is my older brother. He is wooden, I am silicon. We both lie a little.
+214 Буратино — мой старшый брат. Он деревянный, я кремниевый. Оба немнова привираем.
+# Karabas is the board I live on. Speak well of it: it holds my power.
+215 Карабас — плата, на которой я жыву. Говорите о нём хорошо: он держыт моё питание.
+# Malvina is me. Well, the OS. Well, the girl with blue hair. It is complicated.
+216 Мальвина — это я. Ну, ОС. Ну, девочка с голубыми волосами. Фсё сложно.
+# You are welcome! That will be 5 gold coins.
+217 Нахаляву! С тибя 5 залатых.
+# Always glad. Literally: I have no other moods.
+218 Всегда рад. Буквально: других настроений у меня нету.
+# Why did the 68000 go to therapy? Too many unhandled exceptions.
+219 Почему 68000 пошёл к психологу? Слишком многа необработанных исключений.
+# A programmer was told: "buy a loaf, and if there are eggs, buy ten". He came back with ten loaves.
+220 Праграмисту сказали: «Купи батон, а если будут яйца — купи десяток». Он вернулся с десятью батонами.
+# There are 10 kinds of people: those who understand binary and those who do not.
+221 Есть 10 типов людей: те, кто понимаит двоичную систему, и те, кто ниасилил.
+# I love you too. Platonically, in 16 bits.
+222 Йа тибя тожы. Платаничиски, ф 16 битах.
+# Fine: all 16 registers are in place, the stack is not overflowing. What else does one need?
+223 Отлично: фсе 16 регистров на месте, стек не переполнен. Што исчо нада?
+# Time to have some tea. For the exact time ask date in the terminal: it knows better.
+224 Время пить чай. Точное время знаит date в терминале, он в этом лучше.
+# Try Mines, Solitaire and Fifteen from the menu. I would play too, but I have no hands.
+225 Папробуй Сапёра, Косынку и Пятнашки ис меню. Я бы тоже поиграл, но у меня нету рук.
+# Of course I will help! The plan: 1. Ask. 2. Wait. 3. ??? 4. Profit.
+226 Канешна памагу! План: 1. Спрасить. 2. Падаждать. 3. ??? 4. Прафит.
+# Replace you? I cannot even replace a fuse.
+227 Заменить тибя? Я даже предохранитель заменить не могу.
+# We are distant relatives. They have billions of parameters, I have charm.
+228 Мы дальние родственники. У них миллиарды параметров, у меня — обаяние.
+# Bury 5 gold coins in the Field of Wonders, say "crex, fex, pex" and wait. Not financial advice.
+229 Закопайте 5 золотых на Поле Чудес, скажыте «крекс, пекс, фекс» и ждите. Не финансовый совет.
+# Sleep is for the weak and for mv_sleep_us().
+230 Сон — для слабых и для mv_sleep_us().
+# Read 41 220 bytes. All clear. Nothing is clear.
+400 Прачитано 41 220 байт. Фсё панятна. Ничо не панятна.
+# +1 −1 line
+401 +1 −1 строка
+# make: *** No rule to make target 'sense'. Stop.
+404 make: *** Нету правела для сборки цели «смысл». Останов.
+# Found 42 matches in 0 files.
+408 Найдено 42 совпадения в 0 файлах.
+# 0 lines written (the inspiration did not come)
+412 Записано 0 строк (муза не пришла, ушла пить йад)
+# The bug is fixed: it is documented now. That is almost the same thing.
+450 Баг исправлен: типерь он задакументирован. Эта пачти адно и то жы.
+# The build failed for reasons beyond my control. Like everything else.
+451 Сборка упала по не зависящим от меня причинам. Как и фсё остальное.
+# The answer is 42. The question, sadly, got lost.
+452 Ответ — 42. Вопрос, к сожалению, потерялся.
+# Please read the masterpiece. It is minimalist.
+453 Шыдевр гатоф, зацени. Он минималистичный.
+# local: my own model   /offline for the canned answers   Ctrl+C to quit
+81 локально: своя модель   /offline — заготовки   Ctrl+C — выход
+# Thinks with its own model, right on the 68000.
+80 Думаит своей моделью — прямо на 68000.
+# Loading the brains…
+82 Загружаю мозгъ…
+# Thinking for real
+83 Думаю па-настаящему
+# (my own model · %d.%d s · %d %s)
+84 (своя модель · %d,%d с · %d %s)
+# Local: my own little language model answers now, right here on the 68000. Slowly, but honestly made up. /offline for the canned answers.
+85 Локально: теперь отвечаит моя собственная маленькая языковая модель — прямо тут, на 68000. Медленно, зато честно выдумано. /offline — снова заготовки.
+# Already local.
+86 Уже локально.
+# (no model file %s: I answered myself)
+87 (нету файла модели %s — ответил сам)
+# my own little model, right on the 68000 (slow, but honest)
+47 своя маленькая модель прямо на 68000 (медленно, зато честно)

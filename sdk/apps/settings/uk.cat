@@ -1,0 +1,327 @@
+# Malvina OS: settings texts in "uk" (tools/catcheck.py --update; over each line its English)
+# Settings
+0 Налаштування
+# Language & keyboard
+1 Мова та клавіатура
+# Date and time
+2 Дата й час
+# About
+3 Про систему
+# System language:
+4 Мова системи:
+# Keymaps:
+5 Розкладки:
+# Switch with:
+6 Перемикати:
+# Try them:
+7 Перевірка:
+# The keymaps are the files /disk/System/Keymaps/*.kmap;
+8 Розкладки — файли /disk/System/Keymaps/*.kmap;
+# EN is built in: the keyboard works without a disk.
+9 EN вшита: без диска клавіатура працює.
+# The language: for the programs started after.
+10 Мова — для програм, запущених після.
+# Could not save the settings (locale.cfg).
+11 Не вдалося зберегти налаштування (locale.cfg).
+# English (US)
+15 англійська (US)
+# January
+20 січня
+# February
+21 лютого
+# March
+22 березня
+# April
+23 квітня
+# May
+24 травня
+# June
+25 червня
+# July
+26 липня
+# August
+27 серпня
+# September
+28 вересня
+# October
+29 жовтня
+# November
+30 листопада
+# December
+31 грудня
+# Hawaii
+42 Гаваї
+# Alaska
+43 Аляска
+# Los Angeles
+44 Лос-Анджелес
+# Denver
+45 Денвер
+# Mexico City, Chicago
+46 Мехіко, Чикаго
+# New York
+47 Нью-Йорк
+# Halifax
+48 Галіфакс
+# Buenos Aires
+49 Буенос-Айрес
+# Azores
+51 Азорські острови
+# London, Lisbon
+52 Лондон, Лісабон
+# Belgrade, Warsaw
+53 Белград, Варшава
+# Kyiv, Athens
+54 Київ, Афіни
+# Moscow, Istanbul
+55 Москва, Стамбул
+# Samara, Baku
+56 Самара, Баку
+# Yekaterinburg
+57 Єкатеринбург
+# Omsk
+58 Омськ
+# Novosibirsk
+59 Новосибірськ
+# Irkutsk, Beijing
+60 Іркутськ, Пекін
+# Yakutsk, Tokyo
+61 Якутськ, Токіо
+# Vladivostok
+62 Владивосток
+# Magadan
+63 Магадан
+# Kamchatka
+64 Камчатка
+# Tonga
+65 Тонга
+# Kiribati
+66 Кірибаті
+# Date:
+70 Дата:
+# Time:
+71 Час:
+# Set
+72 Встановити
+# Board's clock:
+73 Годинник плати:
+# in local time (as the other cores)
+74 за місцевим часом (як в інших ядер)
+# in UTC
+75 за UTC
+# Time zone:
+76 Часовий пояс:
+# The date and time: by the Set button (while edited, the fields stop)
+78 Дата й час — кнопкою «Встановити» (поки поля правлять, вони не
+# or Get the time; the rest at once. The clock is shared by all
+79 йдуть) або «Взяти час»; решта — одразу. Годинник спільний для всіх
+# The board's clock is not set.
+80 Годинник плати не встановлено.
+# %lu KB
+90 %lu КБ
+# %lu MB
+91 %lu МБ
+# %lu.%lu MB
+92 %lu,%lu МБ
+# CPU:
+93 Процесор:
+# Board:
+94 Плата:
+# Memory:
+95 Пам’ять:
+# Video:
+96 Відео:
+# Disk:
+97 Диск:
+# build %u
+98 збірка %u
+# TG68K (68000), %lu MHz
+99 TG68K (68000), %lu МГц
+# %s SRAM: %s used
+100 %s SRAM: зайнято %s
+# %s SDRAM: %s used
+101 %s SDRAM: зайнято %s
+# %s: %s, %s free
+102 %s: %s, вільно %s
+# /disk: none
+103 /disk: немає
+# File
+110 Файл
+# Close
+111 Закрити
+# Help
+112 Довідка
+# About
+113 Про програму
+# The look, sound, network, clock and language
+114 Вигляд, звук, мережа, годинник і мова
+# Version %s
+115 Версія %s
+# Sound
+120 Звук
+# Master volume
+121 Загальна гучність
+# MIDI synthesizer (SAM2695)
+122 Синтезатор MIDI (SAM2695)
+# System sounds (error, warning)
+123 Системні звуки (помилка, попередження)
+# The volume icon in the top bar
+124 Значок гучності в рядку зверху
+# Test the sound
+125 Перевірити звук
+# muted
+126 без звуку
+# Output: 48 kHz, stereo, 16 bit; latency < 1 ms; streams: %lu of %lu
+127 Вихід: 48 кГц, стерео, 16 біт; затримка < 1 мс; потоків: %lu із %lu
+# Could not save the settings (sound.cfg).
+128 Не вдалося зберегти налаштування (sound.cfg).
+# The sound is busy: two programs play already.
+129 Звук зайнятий: уже грають дві програми.
+# Network
+130 Мережа
+# sockets, up to 5 links
+131 сокети, до 5 з’єднань
+# HTTPS, HTTP, gopher
+132 HTTPS, HTTP, gopher
+# Address:
+133 Адреса:
+# Choose network…
+134 Вибрати мережу…
+# Disconnect
+135 Відключити
+# Links:
+136 З’єднань:
+# Not on this board
+137 Немає на цій платі
+# Connected to «%s»
+138 Підключено до «%s»
+# Connecting…
+139 Підключення…
+# Not connected
+140 Не підключено
+# The network does not run
+141 Мережу не запущено
+# %lu of 5
+142 %lu із 5
+# Without ZiFi32, HTTPS is our own TLS over the ESP8266\n(slow: 9-60 s to connect).
+143 Без ZiFi32 HTTPS — своєю TLS через ESP8266\n(повільно: рукостискання 9–60 с).
+# Time from the network (SNTP over the ESP8266): %s.
+144 Час із мережі (SNTP через ESP8266): %s.
+# Network for %s
+145 Мережа для %s
+# Networks found:
+146 Знайдені мережі:
+# Refresh
+147 Оновити
+# Password:
+148 Пароль:
+# show
+149 показати
+# Connect
+150 Підключити
+# Cancel
+151 Скасувати
+# Looking for networks…
+152 Пошук мереж…
+# Busy: try again in a moment.
+153 Зайнято: спробуйте за хвилину.
+# Could not look for networks: the module does not answer.
+154 Не вдалося знайти мережі: модуль не відповідає.
+# No networks found.
+155 Мереж не знайдено.
+# The network and the password are kept: Malvina joins it at the start.
+156 Мережа й пароль запам’ятовуються: далі — сама.
+# Not connected: a wrong password\nor the network is out of reach.
+157 Не підключилося: неправильний пароль\nабо мережа поза досяжністю.
+# Not connected: no answer in 20 s.
+158 Не підключилося: немає відповіді за 20 с.
+# Not connected: the module does not answer.
+159 Не підключилося: модуль не відповідає.
+# Connecting to «%s»…
+160 Підключення до «%s»…
+# From the network:
+161 З мережі:
+# Get the time
+162 Взяти час
+# not needed by the board's clock: only for the time from the network
+163 годиннику плати не потрібен: лише для часу з мережі
+# the board's cores (MCU).
+164 ядер плати (MCU).
+# no network (the page Network)
+165 немає мережі (сторінка «Мережа»)
+# SNTP over the ESP8266
+166 SNTP через ESP8266
+# asking the module…
+167 питаю модуль…
+# The network gave no time.
+168 Мережа не дала часу.
+# set: %02ld:%02ld:%02ld
+169 встановлено: %02ld:%02ld:%02ld
+# set: %02ld:%02ld (%s)
+170 встановлено: %02ld:%02ld (%s)
+# %s, core %s
+171 %s, ядро %s
+# Play from a MIDI keyboard (while no program listens to it)
+172 Грати з MIDI-клавіатури (поки її не слухає програма)
+# Startup
+180 Автозапуск
+# At startup, top to bottom
+181 Під час старту, згори вниз
+# no file
+182 файлу немає
+# Nothing: an empty desktop
+183 Нічого: порожній робочий стіл
+# Add…
+184 Додати…
+# Remove
+185 Прибрати
+# Up
+186 Вище
+# Down
+187 Нижче
+# A change works from the next start.
+188 Зміни спрацюють під час наступного старту.
+# Also in the Dock: the right button on a program's icon.
+189 Додати можна і в Dock: права кнопка на значку програми.
+# Add to startup
+191 Додати в автозапуск
+# Add
+192 Додати
+# Could not save the list (autostart.cfg).
+193 Не вдалося зберегти список (autostart.cfg).
+# There is nothing to add: every program is in the list.
+194 Додавати нічого: усі програми вже в списку.
+# The list is full: 16 programs at most.
+195 Список повний: не більше 16 програм.
+# Appearance
+196 Вигляд
+# Theme:
+197 Тема:
+# Light
+198 Світла
+# Dark
+199 Темна
+# Font:
+200 Шрифт:
+# Normal
+201 Звичайний
+# Small
+202 Дрібний
+# Dock:
+203 Dock:
+# Bottom
+204 Знизу
+# Left
+205 Ліворуч
+# Right
+206 Праворуч
+# Hide beyond the screen's edge
+207 Ховати за край екрана
+# Push the pointer against that edge to bring it out.
+208 Виїжджає, коли вказівник упирається в цей край.
+# Changes are seen at once, in all windows.
+209 Зміни видно одразу, в усіх вікнах.
+# The choice works now, but could not be saved (look.cfg).
+210 Вибір діє, але зберегти його не вдалося (look.cfg).
+# Not enough memory.
+211 Не вистачає пам’яті.

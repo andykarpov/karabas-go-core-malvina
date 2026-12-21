@@ -1,0 +1,423 @@
+# Malvina OS: checkers texts in "uk" (tools/catcheck.py --update; over each line its English)
+# Checkers
+0 Шашки
+# Russian
+1 Російські
+# International
+2 Міжнародні
+# English
+3 Англійські
+# Russian rules
+4 російські
+# international rules
+5 міжнародні
+# English rules
+6 англійські
+# Not an honest game
+8 Нечесна партія
+# The game is not counted
+9 Партію не зараховано
+# White
+10 Білі
+# Black
+11 Чорні
+# You
+12 Ви
+# The opponent
+13 Суперник
+# Computer
+14 Комп’ютер
+# against
+15 проти
+# no connection
+16 немає зв’язку
+# Game over
+17 Партію закінчено
+# Game broken
+18 Партія зламана
+# Game stopped
+19 Партію зупинено
+# Waiting
+20 Очікування
+# White to move
+21 Ходять білі
+# Black to move
+22 Ходять чорні
+# Your turn
+23 Ваш хід
+# Their turn
+24 Хід суперника
+# Thinking…
+25 Думає…
+# Every piece is taken
+30 Усі шашки побито
+# No move is left
+31 Ходів немає
+# The position three times
+32 Триразове повторення
+# Too many moves of kings only
+33 Довго ходять самі дамки
+# Too few pieces to win
+34 Замало фігур для перемоги
+# The game is too long
+35 Занадто довга партія
+# No move for 7 days
+36 Немає ходу 7 днів
+# By agreement
+37 За згодою
+# Black gave up
+38 Чорні здалися
+# White gave up
+39 Білі здалися
+# The opponent gave up
+40 Суперник здався
+# You gave up
+41 Ви здалися
+# You won!
+42 Ви виграли!
+# You lost
+43 Ви програли
+# A draw
+44 Нічия
+# White won
+45 Білі виграли
+# Black won
+46 Чорні виграли
+# Score with the opponent: %d : %d
+47 Рахунок із суперником: %d : %d
+# Against the computer: %d : %d
+48 З комп’ютером: %d : %d
+# Offers a rematch
+49 Пропонує реванш
+# White offers a draw
+50 Білі пропонують нічию
+# Black offers a draw
+51 Чорні пропонують нічию
+# %s offers a draw
+52 %s пропонує нічию
+# A draw is offered
+53 Пропонують нічию
+# Take back
+54 Хід назад
+# Draw?
+55 Нічия?
+# Rematch
+56 Реванш
+# Again
+57 Ще раз
+# My games
+58 Мої партії
+# New…
+59 Нова…
+# easy
+60 легкий
+# normal
+61 звичайний
+# strong
+62 сильний
+# white
+63 білі
+# black
+64 чорні
+# The opponent sent a wrong move: the game cannot go on (Game: Give up)
+65 Суперник надіслав неправильний хід: грати далі не можна (Гра: Здатися)
+# The server's end of the game does not follow from the moves: not counted
+66 Кінець партії на сервері не випливає з ходів: партію не зараховано
+# The server refused the move (%s): the game cannot go on (Game: Give up)
+67 Сервер не прийняв хід (%s): грати далі не можна (Гра: Здатися)
+# Jump on: the next square (the same one again: the take ends here; Esc: from the start)
+68 Бийте далі: наступна клітинка (та сама ще раз — биття закінчено; Esc — спочатку)
+# The draw offer goes with your move
+69 Пропозиція нічиєї піде разом із вашим ходом
+# The computer does not agree to a draw
+70 Комп’ютер не згоден на нічию
+# Game %s · %s
+71 Партія %s · %s
+# Two players at this computer
+72 Удвох за цим комп’ютером
+# Against: computer (%s)
+73 Проти: комп’ютер (%s)
+# \s· waiting for the opponent
+74 \s· чекаємо суперника
+# \s· move %ld · %s
+75 \s· хід %ld · %s
+# Checkers (%s), you play white · invited by %s
+76 Шашки (%s), ви граєте білими · запрошує %s
+# Checkers (%s), you play black · invited by %s
+77 Шашки (%s), ви граєте чорними · запрошує %s
+# A take is a must
+78 Треба бити
+# Two ways lead there: name the squares between
+79 Туди два шляхи: покажіть клітинки між ними
+# Game
+80 Гра
+# New…
+81 Нова…
+# Invite over the net…
+82 Запросити мережею…
+# Join by code…
+83 Увійти за кодом…
+# My games…
+84 Мої партії…
+# Records…
+85 Рекорди…
+# Offer a draw
+86 Запропонувати нічию
+# Turn the board
+87 Перевернути дошку
+# Show the moves
+88 Показувати ходи
+# Sound
+89 Звук
+# Give up
+90 Здатися
+# Pieces: Classic
+91 Фігури: Класичні
+# Pieces: Wooden
+92 Фігури: Дерев’яні
+# Pieces: Solid
+93 Фігури: Об’ємні
+# Copy the moves
+94 Копіювати ходи
+# Close
+95 Закрити
+# Help
+96 Довідка
+# Accept
+97 Прийняти
+# No
+98 Ні
+# New game
+100 Нова гра
+# Opponent
+101 Суперник
+# Computer
+102 Комп’ютер
+# A person at this computer
+103 Людина за цим комп’ютером
+# Over the net: invite by a code
+104 Мережею — запросити за кодом
+# Over the net: join by a friend's code
+105 Мережею — увійти за кодом друга
+# level
+106 рівень
+# Easy
+107 Легкий
+# Normal
+108 Звичайний
+# Strong
+109 Сильний
+# Your name online:
+110 Ваше ім’я в мережі:
+# a name
+111 ім’я
+# I play
+112 Я граю
+# White
+113 Білими
+# Black
+114 Чорними
+# By chance
+115 Випадково
+# Cancel
+116 Скасувати
+# Play
+117 Грати
+# Rules
+118 Правила
+# About
+120 Про програму
+# With the computer, together or over the net
+121 З комп’ютером, удвох або мережею
+# Russian, international, English rules
+122 Російські, міжнародні, англійські правила
+# The pieces: lidraughts.org
+123 Фігури: lidraughts.org
+# Version %s
+124 Версія %s
+# Records
+130 Рекорди
+# Reset…
+131 Скинути…
+# Close
+132 Закрити
+# The computer
+133 Комп’ютер
+# Over the net
+135 Мережею
+# No net games yet
+136 Мережевих партій ще не було
+# won : lost : drawn
+137 перемог : поразок : нічиїх
+# Reset the records
+139 Скидання рекордів
+# Reset
+140 Скинути
+# Clear the score with the computer and the opponents?
+141 Очистити рахунок із комп’ютером і суперниками?
+# No such game
+650 Немає такої партії
+# The game has two players already
+651 У партії вже два гравці
+# Too many games wait for you (5 at most)
+652 На вас чекає забагато партій (не більше 5)
+# The server is busy: try again in a minute
+653 Сервер зайнятий: спробуйте за хвилину
+# No answer from karabas.uk
+654 Немає відповіді від karabas.uk
+# Making a game on karabas.uk…
+655 Створюємо партію на karabas.uk…
+# the game's code will be here
+656 тут буде код партії
+# The link to the server
+657 Зв’язок із сервером
+# A new game and its code
+658 Нова партія та її код
+# This takes a few seconds.
+659 Зазвичай це кілька секунд.
+# The server is slow to answer — %d s…
+660 Сервер відповідає довше, ніж зазвичай — %d с…
+# The server is slow to answer…
+661 Сервер відповідає довше, ніж зазвичай…
+# The game is not made
+662 Партію не створено
+# Retry
+663 Повторити
+# Check the network: «Settings → Network».
+664 Перевірте мережу: «Налаштування → Мережа».
+# Linking to karabas.uk… type the code meanwhile
+665 Зв’язок із karabas.uk… код можна вводити
+# Looking for the game %s…
+666 Шукаємо партію %s…
+# Joining the game…
+667 Входимо в партію…
+# Loading the list…
+668 Завантажуємо список…
+# Opening the game %s…
+669 Відкриваємо партію %s…
+# Cancelling the game…
+670 Скасовуємо партію…
+# Removing the game…
+671 Прибираємо партію…
+# The net games of all the games · karabas.uk
+672 Мережеві партії всіх ігор · karabas.uk
+# Cancel
+676 Скасувати
+# Invite over the net
+680 Запросити мережею
+# Copy
+681 Копіювати
+# Cancel game
+682 Скасувати
+# Wait
+683 Чекати
+# The game is made on karabas.uk. Its code:
+684 Партію створено на karabas.uk. Код партії:
+# Give the code to the opponent: they choose
+685 Передайте код суперникові: він вибирає
+# «Game → Join by code» on their Malvina.
+686 «Гра → Увійти за кодом» на своїй Malvina.
+# The game waits for them 7 days; a move a day is fine.
+687 Партія чекає його 7 днів; ходи — хоч раз на день.
+# Waiting for the opponent…
+688 Чекаємо суперника…
+# This code is a game of another kind
+690 Цей код — партія іншої гри
+# (checked on karabas.uk as typed)
+695 (перевірено на karabas.uk під час введення)
+# Join by code
+696 Увійти за кодом
+# The game's code from a friend:
+697 Код партії від друга:
+# Join
+698 Увійти
+# My games
+700 Мої партії
+# Refresh
+701 Оновити
+# Game
+702 Гра
+# Opponent
+703 Суперник
+# State
+704 Стан
+# Last move
+705 Останній хід
+# Code
+706 Код
+# Join by code…
+707 Увійти за кодом…
+# Remove from list
+708 Прибрати зі списку
+# Open
+709 Відкрити
+# Jan
+710 січ
+# Feb
+711 лют
+# Mar
+712 бер
+# Apr
+713 кві
+# May
+714 травня
+# Jun
+715 чер
+# Jul
+716 лип
+# Aug
+717 сер
+# Sep
+718 вер
+# Oct
+719 жов
+# Nov
+720 лис
+# Dec
+721 гру
+# today %d:%02d
+722 сьогодні %d:%02d
+# yesterday %d:%02d
+723 вчора %d:%02d
+# Durak
+724 Дурень
+# Waiting for the opponent
+725 Чекаємо суперника
+# A draw
+726 Нічия
+# You won
+727 Ви виграли
+# You lost
+728 Ви програли
+# Your turn
+729 Ваш хід
+# Their turn
+730 Хід суперника
+# The net games of all the games · karabas.uk · updated %s
+731 Мережеві партії всіх ігор · karabas.uk · оновлено %s
+# No game waits for your move
+732 Хід на вас не чекає
+# A game without moves for 30 days is removed from the server.
+733 Партія без ходів 30 днів видаляється із сервера.
+# A move waits for you in %d game
+734 Хід чекає на вас у %d партії
+# A move waits for you in %d games
+735 Хід чекає на вас у %d партіях
+# A move waits for you in %d games
+736 Хід чекає на вас у %d партіях
+# Battleship
+740 Морський бій
+# The game's program did not start
+741 Програма цієї гри не запустилася
+# Chess
+742 Шахи
+# Checkers
+743 Шашки
+# Corners
+744 Куточки
+# Gomoku
+745 Гомоку
+# Nardy
+746 Довгі нарди
+# Noughts and crosses
+747 Хрестики-нулики

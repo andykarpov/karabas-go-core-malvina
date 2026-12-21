@@ -1,0 +1,131 @@
+# Malvina OS: paint texts in "uk" (tools/catcheck.py --update; over each line its English)
+# Paint
+0 Малювалка
+# File
+1 Файл
+# New…
+2 Створити…
+# Open…
+3 Відкрити…
+# Recent
+4 Недавні
+# Save
+5 Зберегти
+# Save as…
+6 Зберегти як…
+# Close
+7 Закрити
+# Edit
+8 Редагування
+# Undo
+9 Скасувати
+# Redo
+10 Повторити
+# Clear
+11 Очистити
+# Canvas size…
+12 Розмір полотна…
+# View
+13 Вигляд
+# Zoom 100 %
+14 Масштаб 100 %
+# Zoom 200 %
+15 Масштаб 200 %
+# Zoom 400 %
+16 Масштаб 400 %
+# Grid (from 400 %)
+17 Сітка (від 400 %)
+# Help
+18 Довідка
+# About
+19 Про програму
+# Pictures PNG, BMP, JPEG: brushes, fill, text
+20 Малюнки PNG, BMP, JPEG: пензлі, заливка, текст
+# Version %s
+21 Версія %s
+# Pencil
+40 Олівець
+# Brush
+41 Пензель
+# Eraser
+42 Гумка
+# Fill
+43 Заливка
+# Line
+44 Лінія
+# Rectangle
+45 Прямокутник
+# Ellipse
+46 Еліпс
+# Pipette
+47 Піпетка
+# Spray
+48 Розпилювач
+# Polygon
+49 Багатокутник
+# left — main colour, right — background
+50 ліва — основний колір, права — колір тла
+# paints with the background colour
+51 стирає кольором тла
+# a click fills the area of one colour
+52 клацання — залити ділянку одного кольору
+# Shift — by 45°, Esc — cancel
+53 Shift — по 45°, Esc — скасувати
+# Shift — square, Esc — cancel
+54 Shift — квадрат, Esc — скасувати
+# Shift — circle, Esc — cancel
+55 Shift — коло, Esc — скасувати
+# hold the button
+57 тримайте кнопку
+# clicks — corners, a double click or Enter — close
+58 клацання — кути, подвійне клацання або Enter — замкнути
+# %s (%d %%): wheel — scroll, Ctrl+wheel — zoom
+59 %s (%d %%): колесо — прокручування, Ctrl+колесо — масштаб
+# Untitled
+60 Без імені
+# Cannot open
+70 Не відкривається
+# Opening «%s»…
+71 Відкриваю «%s»…
+# Saving «%s»…
+72 Зберігаю «%s»…
+# Cannot save
+73 Не зберігається
+# BMP\tbmp\nPNG\tpng
+74 BMP\tbmp\nPNG\tpng
+# PNG\tpng\nBMP\tbmp
+75 PNG\tpng\nBMP\tbmp
+# Pictures\tpng bmp jpg jpeg\nAll files\t*
+76 Картинки\tpng bmp jpg jpeg\nУсі файли\t*
+# Save the changes to «%s»?
+78 Зберегти зміни в «%s»?
+# Save
+79 Зберегти
+# Don't save
+80 Не зберігати
+# Cancel
+81 Скасувати
+# Canvas size
+90 Розмір полотна
+# New picture
+91 Новий малюнок
+# Width:
+92 Ширина:
+# Height:
+93 Висота:
+# points
+94 точок
+# Quick:
+95 Швидко:
+# Background — the background colour (else white)
+96 Тло — колір тла (інакше біле)
+# Change
+97 Змінити
+# Create
+98 Створити
+# Not enough memory for the canvas. Close other programs.
+99 Не вистачає пам’яті для полотна. Закрийте інші програми.
+# Not enough memory to open «%s». Close other programs.
+100 Не вистачає пам’яті, щоб відкрити «%s». Закрийте інші програми.
+# Not enough memory to save «%s». Close other programs.
+101 Не вистачає пам’яті, щоб зберегти «%s». Закрийте інші програми.

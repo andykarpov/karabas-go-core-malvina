@@ -1,0 +1,137 @@
+# Malvina OS: play texts in "uk" (tools/catcheck.py --update; over each line its English)
+# Player
+0 Програвач
+# File
+1 Файл
+# Previous
+2 Попередній
+# Next
+3 Наступний
+# Close
+4 Закрити
+# Playback
+5 Відтворення
+# Pause / Play
+6 Пауза / грати
+# Stop
+8 Стоп
+# Back 5 s
+9 Назад на 5 с
+# Forward 5 s
+10 Вперед на 5 с
+# channel
+11 канал
+# channels
+12 канали
+# channels
+13 каналів
+# stereo
+14 стерео
+# mono
+15 моно
+# bit
+16 біт
+# kHz
+17 кГц
+# pattern %ld of %ld, row %ld
+18 візерунок %ld із %ld, рядок %ld
+# the board's synthesizer (SAM2695)
+19 синтезатор плати (SAM2695)
+# Loading…
+20 Завантаження…
+# The file cannot be read
+21 Файл не читається
+# This kind of the format is not played
+22 Цей різновид формату не грається
+# Not enough memory
+23 Не вистачає пам’яті
+# The sound is busy: two programs play already
+24 Звук зайнятий: уже грають дві програми
+# Not a sound file
+25 Не звуковий файл
+# .
+26 ,
+# Help
+30 Довідка
+# About
+31 Про програму
+# Version %s
+32 Версія %s
+# 40 Hz
+40 40 Гц
+# 16 kHz
+41 16 кГц
+# on the air
+42 в ефірі
+# kbit/s
+43 кбіт/с
+# buffer
+44 буфер
+# The radio
+45 Радіо
+# ZiFi32 does not play the IT format
+46 Формат IT ZiFi32 не грає
+# Its tracker plays XM, S3M, MOD.
+47 Його трекер грає XM, S3M, MOD.
+# %s is played by the ZiFi32 module: there is none.
+48 %s грає модуль ZiFi32 — його немає.
+# This file
+49 Цей файл
+# Without it: WAV, MOD, MIDI.
+50 Без нього: WAV, MOD, MIDI.
+# No network
+51 Немає мережі
+# Wi-Fi: in «Settings».
+52 Wi-Fi — у «Налаштуваннях».
+# The ZiFi32's sound is busy
+53 Звук ZiFi32 зайнятий
+# Another program plays through it.
+54 Через нього грає інша програма.
+# The stream broke off
+55 Потік урвався
+# The address does not answer, or the network is gone.
+56 Адреса не відповідає або зникла мережа.
+# The file could not be decoded
+57 Не вдалося розібрати файл
+# Not the format of its name, or damaged.
+58 Формат не той, що в імені, або файл зіпсований.
+# ZiFi32 restarted
+59 ZiFi32 перезапустився
+# Press Play to play again.
+60 Натисніть «Грати», щоб почати знову.
+# Not enough memory in ZiFi32
+61 Не вистачає пам’яті ZiFi32
+# of
+62 із
+# Connecting…
+63 Підключення…
+# Now:
+64 Зараз:
+# ZiFi32 tracker
+65 трекер ZiFi32
+# MB
+66 МБ
+# KB
+67 КБ
+# Name
+68 Назва
+# Where
+69 Адреса
+# WAV, MOD, MIDI; with ZiFi32 MP3, OGG, FLAC,
+70 WAV, MOD, MIDI; із ZiFi32 — MP3, OGG, FLAC,
+# AAC, XM, S3M, the radio
+71 AAC, XM, S3M, радіо
+# Open address
+72 Відкрити адресу
+# The address of a sound, a radio or a list (http, https, M3U, PLS):
+73 Адреса звуку, радіо або списку (http, https, M3U, PLS):
+# Recent:
+74 Недавні:
+# Cancel
+75 Скасувати
+# Open
+76 Відкрити
+# An address starts with http:// or https:// and has no spaces.
+77 Адреса починається з http:// або https:// і без пробілів.
+# Open address…
+78 Відкрити адресу…

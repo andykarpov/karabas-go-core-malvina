@@ -1,0 +1,149 @@
+# Malvina OS: irc texts in "zm" (tools/catcheck.py --update; over each line its English)
+# IRC Chat
+0 Балачки IRC
+# Connect
+1 Підключення
+# Server:
+2 Сервер:
+# Port:
+3 Порт:
+# Nick:
+4 Нік:
+# Channels:
+5 Канали:
+# TLS (port 6697; slow to start)
+6 TLS (порт 6697; початок небистрий)
+# Remember
+7 Запам’ятать
+# A nick's password (NickServ): /msg NickServ identify …
+8 Пароль ніка (NickServ): /msg NickServ identify …
+# Connect
+9 Підключить
+# Cancel
+10 Отмєна
+# /join #channel, /msg nick text, /me …
+11 /join #канал, /msg нік текст, /me …
+# File
+20 Файл
+# Connect…
+21 Підключить…
+# Disconnect
+22 Одключить
+# Close
+23 Закрить
+# Edit
+24 Редагування
+# Cut
+25 Вирізать
+# Copy
+26 Скопірувать
+# Paste
+27 Вставить
+# Channel
+28 Канал
+# Join…
+29 Увійти…
+# Leave
+30 Вийти
+# Topic…
+31 Тема…
+# Close the talk
+32 Кінчать балачку
+# Help
+33 Підсказка
+# Commands
+34 Команди
+# About
+35 Про програму
+# The channels of irc.karabas.uk and other servers
+37 Канали irc.karabas.uk та інших серверів
+# Version %s
+38 Вєрсія %s
+# the certificate is not trusted
+40 сертифікату нема довіри
+# the certificate is for another name
+41 сертифікат видано іншому імені
+# the certificate has expired
+42 строк сертифіката минув
+# the clock is not set
+43 часи не поставлені
+# the handshake failed
+44 рукостискання не вийшло
+# /join #channel [key] — join a channel
+50 /join #канал [ключ] — увійти в канал
+# /part [message] — leave the channel
+51 /part [повідомлення] — вийти з каналу
+# /msg nick text — a private message (its own talk)
+52 /msg нік текст — особисте повідомлення (своя розмова)
+# /query nick — open a private talk
+53 /query нік — одкрить особисту розмову
+# /me text — an action
+54 /me текст — дія
+# /nick name — change the nick
+55 /nick ім’я — змінить нік
+# /topic [text] — show or set the topic
+56 /topic [текст] — показать або задать тему
+# /close — close the talk, /quit [message] — leave the server
+57 /close — закрить розмову, /quit [повідомлення] — піть із сервера
+# → you joined %s
+60 → заходь, сідай, ти в %s
+# → %s joined
+61 → %s зайшов на огоньок
+# ← %s left
+62 ← %s пішов
+# ← %s quit (%s)
+63 ← %s пішов додому (%s)
+# %s is now %s
+64 %s тепер %s
+# %s was kicked by %s (%s)
+65 %s вигнали, вигнав %s (%s)
+# Topic: %s
+66 Тема: %s
+# %s set the topic: %s
+67 %s змінив тему: %s
+# No topic
+68 Теми нема
+# %s sets mode %s
+69 %s ставить режим %s
+# This is the server's talk: /join #channel, /msg nick text
+70 Це розмова із сервером: /join #канал, /msg нік текст
+# Unknown command: %s (/join, /part, /msg, /query, /me, /nick, /topic, /quit, /close)
+71 Нема такої команди: %s (/join, /part, /msg, /query, /me, /nick, /topic, /quit, /close)
+# The nick %s is taken, trying %s
+72 Нік %s занятий, пробую %s
+# Not connected (File → Connect)
+73 Нема підключення (Файл → Підключить)
+# Too many talks open: close one (/close)
+74 Надто багато розмов: закрийте одну (/close)
+# Usage: %s
+75 Як: %s
+# × you were kicked by %s (%s)
+76 × тебе вигнав %s (%s)
+# you are now %s
+77 тепер ти %s
+# In the channel: %s
+78 У каналі: %s
+# Connecting to %s:%d (TLS)…
+80 Підключення до %s:%d (TLS)…
+# Connecting to %s:%d…
+81 Підключення до %s:%d…
+# × %s: not found
+82 × %s: не знайдено
+# × %s: no connection
+83 × %s: нема з’єднання
+# × the connection is lost
+84 × связь пропала
+# × the server closed the connection
+85 × сервер поклав трубку
+# Reconnecting in %lu s… (File → Connect now)
+86 Перепідключення через %lu с… (Файл → Підключить)
+# TLS handshake (up to a minute)…
+87 Рукостискання TLS (до хвилини)…
+# × disconnected
+88 × відключено
+# ▼ new lines below (PgDn)
+90 ▼ нижче нові строки (PgDn)
+# %u in the channel
+91 %u у каналі
+# not connected
+92 не підключено

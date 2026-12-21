@@ -1,0 +1,83 @@
+# Malvina OS: cmd texts in "zm" (tools/catcheck.py --update; over each line its English)
+# --More--
+1 --Дальше--
+# (END)
+2 (КІНЄЦЬ)
+# next:
+3 слєдующий:
+# Not found:
+4 Не нашов:
+# column %d
+20 стовпець %d
+# file %d of %d
+21 файл %d із %d
+# empty
+22 пусто, як в холодільніку
+# lines %ld–%ld
+23 строки %ld–%ld
+# \sof %ld
+24 \sіз %ld
+# out of memory: the rest not read
+25 мало пам’яті: решту не прочитано
+# Waiting for new lines… Ctrl+C — stop
+26 Чекаю нових строк… Ctrl+C — стоп
+# No previous search
+27 Пошуку ще не було
+# Not found: «%s»
+28 Не знайдено: «%s»
+# found: %ld
+29 знайдено: %ld
+# line numbers: on
+30 номери строк: увімк
+# line numbers: off
+31 номери строк: вимк
+# long lines: cut
+32 довгі строки: обрізаються
+# long lines: wrapped
+33 довгі строки: переносяться
+# -N or -S
+34 -N або -S
+# No next file
+35 Це послєдній файл
+# No previous file
+36 Це перший файл
+# %s · lines: %ld · bytes: %lu · %d %%
+37 %s · строк: %ld · байтів: %lu · %d %%
+# less — keys
+40 less — клавіші
+# a page forward          b PgUp      a page back
+41 сторінка вперед         b PgUp      сторінка назад
+# a line forward          k ↑         a line back
+42 строка вперед           k ↑         строка назад
+# half a page forward     u           half a page back
+43 пів сторінки вперед     u           пів сторінки назад
+# the start               G End >     the end
+44 початок                 G End >     кінець
+# search forward          ?text       search back
+45 шукать вперед           ?текст      шукать назад
+# the next one            N           the previous one
+46 слєдующе                N           предидуще
+# no highlighting
+47 прибрать підсвічування
+# line numbers on / off   -S          long lines cut
+48 номери строк увімк/вимк -S          обрізать довгі строки
+# sideways half a screen (with -S)
+49 вбік на пів екрана (за -S)
+# wait for new lines (as tail -f), Ctrl+C — stop
+50 чекать нових строк (як tail -f), Ctrl+C — стоп
+# the name, lines, bytes, %
+51 ім’я, строки, байти, %
+# the next / previous file
+52 слєдующий / предидущий файл
+# this help               q Q Ctrl+C  out
+53 ця довідка              q Q Ctrl+C  вихід
+# The search ignores case (Latin, Cyrillic) unless the text has a capital.
+54 Пошук без регістру (латиниця, кирилиця); літери в ньому великі — з регістром.
+# less FILE...   less < file   ls -l | less   less -N -S FILE
+55 less ФАЙЛ...   less < файл   ls -l | less   less -N -S ФАЙЛ
+# Help — q back
+56 Довідка — q назад
+# Space f PgDn
+57 пробіл f PgDn
+# /text
+58 /текст

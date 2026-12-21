@@ -1,0 +1,7 @@
+# Malvina OS: term texts in "uk" (tools/catcheck.py --update; over each line its English)
+# Terminal
+0 Термінал
+# — Enter closes the window —
+1 — Enter закриває вікно —
+# The program ended with code %d.
+2 Програма закінчилася з кодом %d.

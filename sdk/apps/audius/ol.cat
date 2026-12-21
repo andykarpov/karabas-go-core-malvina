@@ -1,0 +1,259 @@
+# Malvina OS: audius texts in "ol" (tools/catcheck.py --update; over each line its English)
+# Popular
+1 Ржачное
+# Search
+2 Искалко
+# Genres
+3 Жанры
+# Title or artist
+4 Название или исполнитель
+# Find
+5 Найти!!!
+# Back
+6 Взад
+# Try again
+7 Исчо рас
+# This week
+10 За неделю
+# This month
+11 За месяц
+# All time
+12 За фсё время
+# Popular this week
+13 Популярное за неделю
+# Popular this month
+14 Популярное за месяц
+# Popular of all time
+15 Популярное за фсё время
+# Found: «%s»
+16 Найдено: «%s»
+# Search Audius
+17 Поиск по Audius
+# All genres
+18 Фсе жанры
+# Title
+20 Название
+# Genre
+21 Жанр
+# Length
+22 Длина
+# Plays
+23 Слушали
+# Loading the next 20…
+24 Загрузка следующих 20…
+# Loading the list…
+25 Загрузка списка…
+# Nothing found
+26 Нифига не найдено
+# Type a title or an artist, then Enter
+27 Напеши название или аффтара и жми Enter
+# Connecting…
+30 Падключение…
+# Choose a track: Enter or a double click
+31 Выбери трек: Enter или даблклег
+# Previous track (Ctrl+Left)
+32 Предыдущий трек (Ctrl+Влево)
+# Back 10 s (Left)
+33 Назад на 10 с (Влево)
+# Pause (Space)
+34 Пауза (Пробел)
+# Forward 10 s (Right)
+35 Вперёд на 10 с (Вправо)
+# Next track (Ctrl+Right)
+36 Следующий трек (Ctrl+Вправо)
+# The ZiFi32's sound is busy: another program plays
+37 Звук ZiFi32 занят: играит другая праграма
+# The tracks do not play: Audius or the network does not answer
+38 Треки не играют: Audius или сеть не отвечаит
+# Enter: the genre's popular
+40 Enter — самый сок жанра
+# K
+41 тыс.
+# M
+42 млн
+# .
+43 ,
+# %lu track
+44 %lu трек
+# %lu tracks
+45 %lu трека
+# %lu tracks
+46 %lu треков
+# followers
+47 подписчиков
+# 20 more at the list's end
+51 в конце списка — исчо 20
+# this week
+52 за неделю
+# this month
+53 за месяц
+# all time
+54 за фсё время
+# No ZiFi32: Audius is listened to through the ZiFi32 module
+60 Нету ZiFi32 — Audius слушают черес модуль ZiFi32
+# It plugs into the board's expansion port.
+61 Он ставицца в разъём расшырения платы.
+# No network: ZiFi32 is not on Wi-Fi
+62 Нету сети: ZiFi32 не падключон к Wi-Fi
+# The network is set up in «Settings», page «Network».
+63 Сеть настраиваецца в «Настройгах», страница «Сеть».
+# Not enough memory
+64 Мозгов не хватаит
+# Close another program and try again.
+65 Закрой другую прогу и попробуй снова.
+# Audius does not answer
+66 Audius ниасилил атветить
+# Try again later (error %ld).
+67 Папробуй позже (ашыпка %ld).
+# Its answer could not be read.
+68 Ево ответ ниасилил прочесть.
+# File
+70 Файл
+# Close
+71 Закрыть
+# View
+72 Вид
+# Artist's tracks
+73 Песни аффтара
+# Refresh the list
+74 Абновить список
+# Full screen
+75 Во весь экран
+# Playback
+76 Воспроизведение
+# Pause
+77 Паузо
+# Stop
+78 Стоп, снято
+# Back 10 s
+79 Назад на 10 с
+# Forward 10 s
+80 Вперёд на 10 с
+# To the start
+81 В начало
+# Previous track
+82 Предыдущий трек
+# Next track
+83 Следующий трек
+# Louder
+84 Громчи!
+# Quieter
+85 Ахтунг, тише
+# Help
+86 Памагите
+# About Audius
+87 Об Audius
+# An unofficial client of Audius (audius.co):
+88 Неофициальный клиент Audius (audius.co):
+# the music is Audius' artists', played by ZiFi32.
+89 музыка — исполнителей Audius, играит ZiFi32.
+# Terms: audius.co/legal/terms-of-use
+90 Условия: audius.co/legal/terms-of-use
+# Version %s
+91 Версия %s
+# About
+92 Пра праграму
+# Privacy: audius.co/legal/privacy-policy
+97 Конфиденциальность: audius.co/legal/privacy-policy
+# Electronic
+100 Электроника
+# House
+101 Хаус
+# Techno
+102 Техно
+# Tech House
+103 Тек-хаус
+# Deep House
+104 Дип-хаус
+# Trance
+105 Транс
+# Drum & Bass
+106 Драм-н-бейс
+# Dubstep
+107 Дабстеп
+# Trap
+108 Трэп
+# Hip-Hop/Rap
+109 Хип-хоп / рэп
+# Pop
+110 Поп
+# Rock
+111 Рок
+# Alternative
+112 Альтернатива
+# Metal
+113 Метал
+# Punk
+114 Панк
+# Experimental
+115 Эксперимент
+# Ambient
+116 Эмбиент
+# Downtempo
+117 Даунтемпо
+# Lo-Fi
+118 Лоу-фай
+# Jazz
+119 Джаз
+# Funk
+120 Фанг
+# R&B/Soul
+121 R&B / соул
+# Disco
+122 Диско
+# Electro
+123 Электро
+# Future Bass
+124 Фьюче-бейс
+# Future House
+125 Фьюче-хаус
+# Progressive House
+126 Прогрессив-хаус
+# Tropical House
+127 Тропик-хаус
+# Hardstyle
+128 Хардстайл
+# Glitch Hop
+129 Глитч-хоп
+# Jungle
+130 Джангл
+# Moombahton
+131 Мумбатон
+# Dancehall
+132 Дансхолл
+# Reggae
+133 Регги
+# Latin
+134 Латина
+# World
+135 Мировая музыка
+# Folk
+136 Фолк
+# Acoustic
+137 Акустика
+# Country
+138 Кантри
+# Blues
+139 Блюз
+# Classical
+140 Классика
+# Soundtrack
+141 Саундтрек
+# Vaporwave
+142 Вейпорвейв
+# Hyperpop
+143 Гиперпоп
+# Jersey Club
+144 Джерси-клап
+# Devotional
+145 Духовная
+# Kids
+146 Детская
+# Comedy
+147 Комедия
+# Spoken Word
+148 Спокен-ворд
+# Podcasts
+149 Подкасты для кросавчегов
+# Audiobooks
+150 Аудиокниги

@@ -1,0 +1,115 @@
+# Malvina OS: notepad texts in "ol" (tools/catcheck.py --update; over each line its English)
+# Notepad
+0 Блокнотег
+# File
+1 Файл
+# New
+2 Накреативить
+# Open…
+3 Аткрыть…
+# Recent
+4 Недавние
+# Save
+5 Сахранить
+# Save as…
+6 Сахранить как…
+# Close
+7 Закрыть
+# Edit
+8 Правка
+# Undo
+9 Взад
+# Redo
+10 Павтарить
+# Cut
+11 Вырезать
+# Copy
+12 Скопипастить
+# Paste
+13 Копипаста
+# Delete
+14 Снести
+# Select all
+15 Выделить фсё
+# Find…
+16 Найти…
+# Find next
+17 Найти далее
+# Find previous
+18 Найти назад
+# Replace…
+19 Заменить…
+# Find:
+20 Найти:
+# Previous (Shift+F3)
+21 Назад (Shift+F3)
+# Next (F3)
+22 Далее (F3)
+# Aa
+23 Аа
+# Close (Esc)
+24 Закрыть (Esc)
+# Replace:
+25 Заменить:
+# Replace
+26 Заминить
+# Replace all
+27 Заменить фсе
+# Line:
+28 Строка:
+# Go
+29 Пашли
+# Go to line…
+30 Перейти к строке…
+# View
+31 Вид
+# Word wrap
+32 Перенос по словам
+# Font 13
+33 Шрифт 13
+# Font 16
+34 Шрифт 16
+# Status bar
+35 Строка состояния
+# Help
+36 Памагите
+# About
+37 Пра праграму
+# Plain text in UTF-8
+38 Простой текст в UTF-8
+# Version %s
+39 Версия %s
+# Line %ld, column %ld
+40 Строка %ld, столбец %ld
+# Untitled
+42 Бес имени
+# not found
+43 не найдено
+# %ld of %ld
+44 %ld ис %ld
+# replaced: %ld
+45 заменено: %ld
+# Cannot open
+50 Ниасилил аткрыть
+# Not enough memory for
+51 Мозгов не хватаит для
+# Not enough memory to save
+52 Мозгов не хватаит, штобы сахранить
+# Cannot save
+53 Ниасилил сахранить
+# Text\ttxt md log cfg ini lua bas sh\nAll files\t*
+54 Текст\ttxt md log cfg ini lua bas sh\nФсе файлы\t*
+# Save the changes to «%s»?
+56 Сахранить изменения в «%s»?
+# Save
+57 Сахранить
+# Don't save
+58 Забить
+# Cancel
+59 Ниасилил
+# line
+60 строка
+# lines
+61 строки
+# lines
+62 строк

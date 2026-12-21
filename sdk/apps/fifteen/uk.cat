@@ -1,0 +1,73 @@
+# Malvina OS: fifteen texts in "uk" (tools/catcheck.py --update; over each line its English)
+# Fifteen
+0 П’ятнашки
+# New
+5 Нова
+# Moves: %ld
+10 Ходи: %ld
+# Solved! %s, %s
+20 Складено! %s, %s
+# \s— a new record %d × %d
+21 \s— новий рекорд %d × %d
+# \s· F2: a new game
+22 \s· F2 — нова гра
+# %ld move
+23 %ld хід
+# %ld moves
+24 %ld ходи
+# %ld moves
+25 %ld ходів
+# \s· best: %s, %s
+26 \s· найкраще: %s, %s
+# Game
+30 Гра
+# New
+31 Нова
+# Records…
+36 Рекорди…
+# Sound
+37 Звук
+# Close
+38 Закрити
+# Help
+39 Довідка
+# About
+40 Про програму
+# About
+41 Про програму
+# Put the tiles in order
+42 Розставте фішки по порядку
+# Version %s
+43 Версія %s
+# Records
+50 Рекорди
+# Reset
+51 Скинути
+# Close
+52 Закрити
+# January
+60 січня
+# February
+61 лютого
+# March
+62 березня
+# April
+63 квітня
+# May
+64 травня
+# June
+65 червня
+# July
+66 липня
+# August
+67 серпня
+# September
+68 вересня
+# October
+69 жовтня
+# November
+70 листопада
+# December
+71 грудня
+# %d %s
+72 %d %s

@@ -1,0 +1,97 @@
+# Malvina OS: power texts in "ol" (tools/catcheck.py --update; over each line its English)
+# Switching off
+1 Выключение нафик
+# Restarting
+2 Перезагрузка
+# Do not switch off
+3 Отменить выключение
+# Do not restart
+4 Отменить перезагрузку
+# Waiting for “%s” to close
+5 Жду, пока закроецца праграма «%s»
+# It has a question: answer in its window.
+6 У неё есть вопрос: ответьте в её окне.
+# The system asked it to close.
+7 Система попросила её закрыцца.
+# “%s” does not answer
+8 Праграма «%s» малчит как партизан
+# If it is closed now, what is not saved in it is lost.
+9 Если закрыть её щас, несахранённое в ней пропадёт.
+# Wait
+10 Падаждать исчо
+# Close the program
+11 Закрыть праграму
+# Error %d. The card may be full or write-protected.
+12 Ашыпка %d. Можыт, карта забита или защищена.
+# The repair did not succeed
+13 Ниасилил исправить
+# Malvina goes on in safe mode.
+14 Malvina продолжаит работать в безопасном режыме.
+# Close
+15 Закрыть
+# The files could not be written
+16 Ниасилил дописать файлы
+# A card was taken out while a program wrote to it.
+18 Карту вынули, когда праграма писала на неё.
+# A disk is full or write-protected.
+19 Диск заполнен или защищён от записи.
+# If you go on, the last changes are lost.
+20 Если продолжыть, последние изменения пропадут.
+# Try again
+22 Исчо рас
+# Switch off anyway
+23 Фсё равно выключить
+# Restart anyway
+24 Фсё равно перизагрузить
+# Cancel
+25 Ниасилил
+# Switch Malvina off?
+30 Выключить Malvina? Точна?
+# The programs are closed and the files written to the disks first.
+31 Система закроет праграмы и допишет файлы на диски.
+# Restart into safe mode
+32 При перезагрузке — безопасный режым
+# Switch off
+33 Выключить
+# Restart
+34 Перизагрузить
+# Safe mode
+40 Режым «аццкая астарожность»
+# Malvina has started in safe mode
+41 Malvina запущена в режиме «аццкая астарожность»
+# The default look; no programs opened at the start.
+42 Вид обычный, праграмы при старте не аткрывались.
+# The programs from the catalogue on SD2 are not used,
+43 Праграмы с SD2, поставленные ис каталога, не используюцца:
+# only those of the image.
+44 вместо них те, што в образе.
+# Put the settings back as they were in the image
+45 Вернуть настройги по умолчанию
+# The old ones go to Settings.old; the language and Wi-Fi stay.
+46 Старые остануцца в папке «Settings.old»; язык и Wi-Fi сахранятся.
+# Remove the programs installed from the catalogue
+47 Убрать праграмы, поставленные ис каталога
+# They can be installed again. Your documents are not touched.
+48 Патом их можна поставить снова. Дакументы не трогаюцца.
+# Repair and restart
+49 Исправить и перезагрузить
+# Go on working
+50 Работать дальше
+# If the system did not start, you can:
+51 Если система не запускалась, можна:
+# Malvina %d.%d is running, the one before
+60 Работаит прежняя Malvina, %d.%d
+# Malvina %d.%d.%d is running, the one before
+61 Работаит прежняя Malvina, %d.%d.%d
+# The new one, %s, did not start. Your files and settings are in place.
+62 Новая, %s, не запустилась. Файлы и настройги на месте.
+# It can be removed from SD2 or tried again.
+63 Её можна убрать с SD2 или попробовать исчо раз.
+# Remove %s
+64 Убрать %s
+# Go on
+65 Жжом дальше
+# Try again
+66 Папробовать исчо рас
+# It was not removed
+67 Ниасилил убрать

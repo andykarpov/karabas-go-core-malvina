@@ -1,0 +1,161 @@
+# Malvina OS: devices texts in "zm" (tools/catcheck.py --update; over each line its English)
+# Device check
+0 Провірка пристроїв
+# Gamepads and buttons
+1 Джойстікі та кнопки
+# MIDI
+2 MIDI
+# LED matrix
+3 LED-матриця
+# USB port
+4 Порт USB
+# Clear
+5 Очистить
+# Wipe
+6 Стерти
+# Fill
+7 Залить
+# Send
+8 Одправить
+# Show bytes (hex)
+9 Показувать байти (hex)
+# This core does not know the device.
+10 Це ядро такого пристрою не знає.
+# Put a newer malvina.kg on the board's card.
+11 Запишіть на карту плати новий malvina.kg.
+# Faces
+12 Мармизи
+# Running text
+13 Біжуча строка
+# Fire
+14 Вогонь!
+# All colours
+15 Всі цвєти
+# An old core: it has none of these devices
+20 Старе ядро: жодного з цих пристроїв у ньому нема
+# %s · core %s
+21 %s · ядро %s
+# gamepads
+22 геймпади
+# MIDI input
+23 приймання MIDI
+# MIDI to the computer
+24 MIDI в комп’ютор
+# LED matrix
+25 LED-матриця
+# USB port
+26 порт USB
+# buttons
+27 кнопки
+# it has no:
+28 у ньому нема:
+# all the devices are there
+29 усе на місці, ніхто не вкрав
+# MIDI is taken by another program
+30 MIDI занятий іншою програмою
+# The matrix is taken by another program
+31 Матриця занята іншою програмою
+# The port is taken by another program
+32 Порт занятий іншою програмою
+# Messages received: %lu · this program has the MIDI input
+33 Прийнято повідомлень: %lu · вхід MIDI у цієї програми
+# The matrix 16×8 · this program draws
+34 Матриця 16×8 · малює ця програма
+# Bytes received: %lu · sent: %lu
+35 Прийнято байтів: %lu · надіслано: %lu
+# Gamepad %d
+40 Геймпад %d
+# connected
+41 підключений
+# not connected
+42 не підключений
+# The board's buttons
+43 Кнопки плати
+# The LED matrix's buttons
+44 Кнопки LED-матриці
+# A gamepad plugged in before the start shows after its first press.
+45 Геймпад, підключений до включення, з’явиться після першого натискання.
+# The board's buttons come if the firmware's settings give them to the «core».
+46 Кнопки плати приходять, як в настройках прошивки для них задано «core».
+# note %s, velocity %d, channel %d
+50 нота %s, гучність %d, канал %d
+# note %s released, channel %d
+51 ноту %s відпущено, канал %d
+# note %s, pressure %d, channel %d
+52 нота %s, тиск %d, канал %d
+# (modulation)
+53 (модуляція)
+# (volume)
+54 (гучність)
+# (pan)
+55 (панорама)
+# (expression)
+56 (експресія)
+# (pedal)
+57 (педаль)
+# controller %d%s%s: %d, channel %d
+58 контролер %d%s%s: %d, канал %d
+# instrument %d, channel %d
+59 інструмент %d, канал %d
+# pressure %d, channel %d
+60 тиск %d, канал %d
+# pitch bend %+d, channel %d
+61 висота тону %+d, канал %d
+# system exclusive (SysEx)
+62 сістємне повідомлення SysEx
+# start
+63 старт
+# continue
+64 продовжить
+# stop
+65 стоп
+# a system message
+66 сістємне повідомлення
+# Input: a USB keyboard and the computer
+67 Приймання: USB-клавіатура та комп’ютор
+# Hear it on the board's synthesizer
+68 Чуть на синтезаторі плати
+# A chord to the synthesizer
+69 Акорд на синтезатор
+# %ld of 16
+70 %ld із 16
+# Colour
+71 Цвєт
+# Red
+72 Красний
+# Yellow
+73 Жовтий
+# Green
+74 Зєльоний
+# Off
+75 Погасить
+# Brightness
+76 Яскравість
+# Show:
+77 Показать:
+# Draw with the mouse. Leave the tab: the level meter is back.
+78 Малюйте мишею: на матриці видно одразу. Підете з вкладки — повернеться індикатор гучності.
+# A chord to the computer
+79 Акорд у комп’ютор
+# The board's USB port as a serial one
+80 USB-порт плати як послідовний
+# While this tab is open, the system's debug messages do not go to the port.
+81 Поки вкладка одкрита, налагоджувальні повідомлення сістєми в порт не йдуть.
+# The computer does not take the bytes
+82 Комп’ютор не приймає байти
+# The port is open
+83 Порт одкрито
+# The port is closed
+84 Порт закрито
+# File
+100 Файл
+# Close
+101 Закрить
+# Help
+102 Підсказка
+# About
+103 Про програму
+# Gamepads, MIDI, the matrix, the port
+104 Геймпади, MIDI, матриця, порт
+# Version %s
+105 Вєрсія %s

@@ -1,0 +1,263 @@
+# Malvina OS: catalog texts in "zm" (tools/catcheck.py --update; over each line its English)
+# Catalogue of programs
+0 Каталог програм (базар)
+# .
+1 ,
+# KB
+2 КБ
+# MB
+3 МБ
+# GB
+4 ГБ
+# never checked
+5 ще не провірявся
+# checked today at %s
+6 провірено сьогодні о %s
+# checked yesterday at %s
+7 провірено вчора о %s
+# checked on %s
+8 провірено %s
+# being removed…
+10 викидається…
+# being installed…
+11 ставиться…
+# in the queue
+12 у черзі
+# on SD2, over the built-in %s
+13 на SD2, поверх вбудованої %s
+# on SD2
+14 на SD2
+# built in
+15 вбудована
+# an update
+16 є обновлєння
+# installed
+17 поставлена
+# needs Malvina %ld.%ld
+18 нужна Malvina %ld.%ld
+# version %s · %s
+19 вєрсія %s · %s
+# The catalogue is being read…
+20 Каталог читається…
+# No catalogue yet: press “Check now”.
+21 Каталогу ще нема: тисніть «Провірить зараз».
+# Nothing found.
+22 Нічого не нашлось.
+# Everything is up to date.
+23 Все свіженьке, як з базару.
+# Nothing is installed.
+24 Нічого не стоїть.
+# What is new in “%s” %s
+30 Шо нового в «%s» %s
+# %s of %s · %s
+31 %s із %s · %s
+# The window can be used meanwhile. If the connection is lost, the rest is fetched later.
+32 Окном можна пользуваться дальше. Урветься связь — догрузиться.
+# The update is on SD2. Without it the version %s of the image works.
+33 Обновлєння лежить на SD2. Як його прибрать, запрацює вєрсія %s з образу.
+# The program is on SD2. What you made in it stays when it is removed.
+34 Програма лежить на SD2. Як її викинуть, зроблене в ній залишиться.
+# The program is part of the image.
+35 Програма входить в образ.
+# It needs Malvina %ld.%ld, here is %ld.%ld.
+36 Нужна Malvina %ld.%ld, а тут %ld.%ld.
+# Installed on SD2.
+37 Поставлена на SD2.
+# It takes %s on SD2
+38 Займе %s на SD2
+# One program is being installed · in the queue: %ld
+40 Ставиться 1 програма · у черзі %ld
+# The catalogue is being asked…
+41 Каталог запитується…
+# The catalogue was %s · nothing is installed by itself
+42 Каталог %s · само нічого не ставиться
+# Programs on SD2: %ld (%s) · the built-in ones cannot be removed
+43 На SD2 програм: %ld (%s) · вбудовані викинуть не можна
+# free on SD2: %s
+44 на SD2 вільно %s
+# no SD2 card
+45 нема карти SD2
+# Programs in the catalogue: %ld · %s · %s
+46 Програм у каталозі: %ld · %s · %s
+# from %s
+47 з %s
+# Programs in the catalogue: %ld · %s · %s · %s
+48 Програм у каталозі: %ld · %s · %s · %s
+# Install
+50 Поставить
+# Update
+51 Обновить
+# Run
+52 Запустить
+# Cancel
+53 Отмєна
+# Remove…
+54 Викинуть…
+# Take the update away
+55 Прибрать обновлєніє
+# Update all
+56 Обновить все
+# Catalogue
+60 Каталог
+# Updates
+61 Обновлєнія
+# Installed
+62 Поставлено
+# Updates: %ld, %s in all
+63 Обновлєній: %ld, разом %s
+# No updates
+64 Обновлєній нема
+# Check once a day
+65 Провірять раз на добу
+# Find
+66 Шукать
+# File
+70 Файл
+# Check now
+71 Провірить зараз
+# Close
+72 Закрить
+# Program
+73 Програма
+# View
+74 Вигляд
+# Help
+75 Підсказка
+# About
+76 Про програму
+# Version %s
+77 Вєрсія %s
+# They are installed on SD2; the image does not change.
+78 Ставляться на SD2, образ не змінюється.
+# Mirror…
+79 Зєркало…
+# All kinds
+80 Всі розділи
+# Games
+81 Ігрушки
+# Applications
+82 Застосунки
+# Network
+83 Сєть
+# System
+84 Сістєма
+# The program did not start.
+90 Програма не завелась.
+# There is nowhere to install to: no SD2 card.\nPut the card in and press again.
+91 Нема куди ставить: нема карти SD2.\nВстав карту і тисни ще раз.
+# Remove “%s”?\nWhat you made in it stays in Documents.
+92 Викинуть «%s»?\nШо ти в ній наробив, останеться в «Документах».
+# Remove
+93 Викинуть
+# Remove a program
+94 Викинуть програму
+# The catalogue did not open: no connection.\nThe one read before is shown.
+100 Каталог не одкрився: нема связі.\nПоказано той, шо загружений раньше.
+# The catalogue did not open: no connection.\nThe network is set up in Settings.
+101 Каталог не одкрився: нема связі.\nСєть вмикається в «Настройках».
+# The catalogue's signature is wrong.\nIt was not taken.
+102 Підпис каталога лівий.\nТаке ми не беремо.
+# The catalogue is of a newer kind.\nUpdate Malvina to open it.
+103 Каталог нового вигляду.\nШоб його одкрить, оновіть Malvina.
+# Not enough memory.
+104 Пам’яті не хватило.
+# “%s” is not installed: the connection was lost.\nWhat was fetched stays: install it again later.
+105 «%s» не поставлена: связь урвалась.\nЗагружене осталось, постав ще раз потом.
+# “%s”: a file came damaged.\nIt was deleted, the version before is in its place.
+106 «%s»: файл надійшов пошкодженим.\nЙого видалено, предидуща вєрсія на місці.
+# The SD2 card is out or cannot be written.
+107 Карту SD2 вийнято або на неї не можна писать.
+# Not enough room on SD2.
+108 На SD2 нема місця.
+# The SD2 card gave an error.
+109 Карта SD2 відповіла ошибкою.
+# “%s” is running.\nIt will be done when Malvina starts next time.
+110 «%s» зараз запущена.\nВсе зробиться во врем’я слєдующого запуску Malvina.
+# Programs for Malvina from karabas.uk.
+120 Програми для Malvina з karabas.uk.
+# on SD2, starts after a restart
+130 на SD2, запрацює після перезагрузки
+# What is new in Malvina %s
+131 Шо нового в Malvina %s
+# It did not start last time; the version before works. It can be tried again.
+132 Минулого разу вона не запустилася, працює предидуща. Можна попробувать ще раз.
+# The version before stays: if the new one does not start, the system goes back to it by itself.
+133 Предидуща вєрсія залишається: як нова не запуститься, сістєма повернеться до неї сама.
+# You can go on working: the new version starts after a restart.
+134 Працювать можна дальше: нова вєрсія включеться після перезагрузки.
+# The system is on SD2. If it is taken away, %s works after a restart.
+135 Сістєма лежить на SD2. Як її прибрать, після перезагрузки запрацює %s.
+# The system is part of the image.
+136 Сістєма входить в образ.
+# On SD2: the system, programs: %ld (%s) · the built-in ones cannot be removed
+137 На SD2: сістєма, програм: %ld (%s) · вбудовані викинуть не можна
+# The system: the desktop, the disks, the libraries
+138 Сістєма: робочий стіл, диски, бібліотеки
+# Malvina %s is ready\nIt starts after a restart.\nThe system will close the programs and finish writing to the disks.
+139 Malvina %s готова\nВона запрацює після перезагрузки.\nСістєма закриє програми й допише файли на диски.
+# Malvina %s works after a restart.\nThe system will close the programs and finish writing to the disks.
+140 Після перезагрузки запрацює Malvina %s.\nСістєма закриє програми й допише файли на диски.
+# Restart
+141 Перезапуск
+# Later
+142 Потом
+# Take Malvina %s away?\nPrograms on SD2 that need it go too: %ld.
+143 Прибрать Malvina %s?\nЗ нею підуть програми на SD2, яким вона нужна: %ld.
+# %s of %s fetched · the system
+144 Загружено %s із %s · сістєма
+# the one on SD2 did not start
+145 та, шо на SD2, не запустилася
+# This version works. The one on SD2, %s, did not start: it can be taken away, or tried again in Updates.
+146 Працює ця вєрсія. Та, шо на SD2, %s, не запустилася: її можна прибрать або попробувать ще раз в «Обновлєннях».
+# Not installed: %s.
+147 Не поставлено: %s.
+# Running, ready after a restart: %s.
+148 Запущені, готові після перезагрузки: %s.
+# %s and %ld more
+149 %s і ще %ld
+# What was fetched stays: try again later.
+150 Загружене залишилося, попробуйте ще раз потом.
+# karabas.uk through Cloudflare
+160 karabas.uk через Cloudflare
+# karabas.uk directly
+161 karabas.uk напряму
+# “%s” is not installed.\nThe mirror %s does not have its file yet.
+162 «%s» не поставлена.\nНа зєркалі %s цього файлу поки нема.
+# The mirror %s does not have these files yet.
+163 На зєркалі %s цих файлів поки нема.
+# The catalogue's mirror
+164 Зєркало каталога
+# Where the programs and updates are fetched from
+165 Звідки загружать програми та обновлєння
+# the fastest as a rule
+166 зазвичай найшвидше
+# slower when the server is far
+167 повільніше, як сервер далеко
+# The catalogue's signature is checked from any address.
+168 Підпис каталогу провіряється з любої адреси.
+# The one before stays: %s.
+169 Діє предидущий: %s.
+# An address of your own
+170 Своя адреса
+# http://address/folder
+171 http://адреса/папка
+# Apply
+172 Хай буде
+# An http:// address is needed: https does not work here.
+173 Нужна адреса http://: https тут не працює.
+# This is not an address: http://address/folder is needed.
+174 Це не адреса: нужна на зразок http://адреса/папка.
+# There is no network: it is set up in Settings.
+175 Нема сєті: вона вмикається в «Настройках».
+# Fetching the catalogue from %s…
+176 Загружую каталог з %s…
+# There is no catalogue at this address.
+177 За цією адресою нема каталогу.
+# The catalogue's signature is wrong.
+178 Підпис каталогу нєправильний.
+# The catalogue is of a newer kind: update Malvina.
+179 Каталог нового вигляду: оновіть Malvina.
+# The address does not answer.
+180 Адрес мовчить.
+# The catalogue did not open:\nthe mirror %s does not have it.
+181 Каталог не одкрився:\nна зєркалі %s його нема.

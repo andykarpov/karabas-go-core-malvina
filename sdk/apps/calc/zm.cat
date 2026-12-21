@@ -1,0 +1,49 @@
+# Malvina OS: calculator texts in "zm" (tools/catcheck.py --update; over each line its English)
+# Calculator
+0 Щоти
+# Edit
+1 Редагування
+# Copy
+2 Скопірувать
+# Paste
+3 Вставить
+# View
+4 Вигляд
+# Standard
+5 Обикновєнний
+# Scientific
+6 Для інженєра
+# Programmer
+7 Для програміста
+# Digit grouping
+8 Розділять розряди
+# Error
+10 Ошибка
+# History
+11 Шо було
+# Calculator — scientific
+12 Щоти — для інженєра
+# Calculator — programmer
+13 Щоти — для програміста
+# 0.5
+14 0,5
+# 1,000
+15 1 000
+# 32 bits
+20 32 біти
+# signed
+21 зі знаком
+# click a bit to toggle it
+22 клацання по біту — перемкнуть
+# No calculations yet
+23 Ше нічого не щитали
+# click: back into the calculation
+24 клацання — повернуть в обчислення
+# Help
+30 Підсказка
+# About
+31 Про програму
+# Standard, scientific, programmer
+32 Обикновєнний, для інженєра, для програміста
+# Version %s
+33 Вєрсія %s

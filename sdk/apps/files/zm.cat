@@ -1,0 +1,271 @@
+# Malvina OS: files texts in "zm" (tools/catcheck.py --update; over each line its English)
+# Files
+0 Файли
+# File
+10 Файл
+# Open
+11 Одкрить
+# New folder
+12 Нова папка
+# Rename
+13 Перейменувать
+# Move to Trash
+14 В мусорку
+# Restore
+15 Дістать із мусорки
+# Empty Trash
+16 Винести мусор
+# Close
+17 Закрить
+# Edit
+18 Редагування
+# Cut
+19 Вирізать
+# Copy
+20 Скопірувать
+# Paste
+21 Вставить
+# Select all
+22 Виділить все
+# View
+23 Вигляд
+# As a list
+24 Списком
+# As icons
+25 Значками
+# Hidden files
+26 Заховані файли
+# Go
+27 Пішли
+# Back
+28 Назад
+# Up
+29 Вверх
+# Disk
+30 Діск
+# Documents
+31 Документи
+# Programs
+32 Програми
+# Trash
+33 Мусорка
+# Help
+34 Підсказка
+# About
+35 Про програму
+#  B
+36  Б
+#  KB
+37  КБ
+# .
+38 ,
+#  GB
+39  ГБ
+#  MB
+40  МБ
+# empty
+41 пусто, як в холодільніку
+# object
+42 об’єкт
+# objects
+43 об’єкти
+# objects
+44 об’єктів
+# , a folder selected
+45 , виділено папку
+# , 1 selected (%s)
+46 , виділено 1 (%s)
+# , %ld selected (%s)
+47 , виділено %ld (%s)
+# , %ld selected
+48 , виділено %ld
+# \s(the first %d shown)
+49 \s(показано перші %d)
+# \s· %s free of %s
+50 \s· вільно %s із %s
+# no card
+51 нема карти
+# %s free
+52 %s свободно
+# VOLUMES
+53 ТОМА
+# PLACES
+54 МЄСТА
+# No card.
+55 Нема карти.
+# No such folder.
+56 Нема такої папки.
+# The file cannot be read.
+57 Файл не читається.
+# "%s" is not a text: nothing to open it with.
+58 «%s» — не текст: одкрить нічим.
+# Version %s
+59 Вєрсія %s
+# "%s" does not start: it is not a Malvina program.
+60 «%s» не запускається: це не програма Malvina.
+# Pictures cannot be opened yet.
+61 Картинки поки одкрить нічим.
+# The Terminal does not start.
+62 Термінал не запускається.
+# Name
+63 Ім’я
+# Size
+64 Размєр
+# Modified
+65 Ізмєнєно
+# no room
+66 нема місця
+# no access
+67 нема доступу
+# the card is out
+68 карту висмикнули
+# the folder is not empty
+69 папка не порожня
+# an error
+70 ошибка
+# "%s" %s: %s.
+71 «%s»: %s — %s.
+# Folder name:
+72 Ім’я папки:
+# New name:
+73 Нове ім’я:
+# Cancel
+74 Отмєна
+# Create
+75 Створить
+# Choose a program
+76 Чим одкрить
+# Open "%s" with:
+77 Чим одкрить «%s»:
+# Always open the .%s files so
+78 Всігда одкривать файли .%s так
+# open
+79 одкрить
+# show
+80 показать
+# run
+81 запустить
+# \s(default)
+82 \s(типово)
+# is not remembered: open.cfg
+83 не запам’ятовується: open.cfg
+# Such a name is not allowed: no / \\ : * ? " < > | in it.
+84 Таке ім’я не можна: у ньому не буває / \\ : * ? " < > |.
+# The path is too long.
+85 Надто довгий шлях.
+# "%s" is there already.
+86 «%s» вже є.
+# is not created
+87 не створюється
+# is not renamed
+88 не перейменовується
+# is not found
+90 не знайдено
+# is not moved to the Trash
+91 не лізе в мусорку
+# is not deleted
+92 не викидається
+# is not restored
+93 не відновлюється
+# Where "%s" came from is not known: the Trash has no note of it.
+94 Невідомо, звідки «%s»: у мусоркє нема запису про нього.
+# Its old place has "%s" already.
+95 На старому місці вже є «%s».
+# \sGo on?
+96 \sЇдем дальше?
+# Go on
+97 Їдем дальше
+# Delete "%s" for good? The RAM disk has no Trash.
+98 Викинуть назавжди «%s»? На RAM-діскє мусорки нема.
+# Delete "%s" for good?
+99 Викинуть назавжди «%s»?
+# Delete %ld %s%s for good?%s
+100 Викинуть назавжди %ld %s%s?%s
+# \sThe RAM disk has no Trash.
+101 \sНа RAM-діскє мусорки нема.
+# Deleting
+102 Викидаєм
+# Delete
+103 Викинуть
+# The Trash is empty.
+104 Мусорка пуста, чистота.
+# Delete %ld %s from the Trash for good?
+105 Викинуть назавжди %ld %s із мусорки?
+# is not emptied
+106 не очищається
+# Too much for the clipboard.
+107 Надто багато для буфера обміну.
+# To %s: %ld of %ld %s
+108 У %s: %ld із %ld %s
+# file
+109 файли
+# files
+110 файлів
+# files
+111 файлів
+# Moving
+112 Перенесення
+# Copying
+113 Копіювання
+# is not moved
+114 не переноситься
+# is not copied
+115 не копіюється
+# "%s" is not moved into itself.
+116 «%s» не переноситься в саму себе.
+# "%s" is not copied into itself.
+117 «%s» не копіюється в саму себе.
+# Replace
+118 Замінить
+# Skip
+119 Пропустить
+# "%s" has "%s" already. Replace it?
+120 У «%s» вже є «%s». Замінить його?
+# The same for the other matches
+121 Так само для решти збігів
+# What was copied is gone.
+122 Того, шо скопійовано, вже нема.
+# Delete for good
+123 Викинуть назавжди
+# Restore (%ld)
+124 Дістать (%ld)
+# Properties
+125 Шо воно таке
+# Open in a new window
+126 Одкрить в новому окні
+# Paste into the folder
+127 Вставить в папку
+# Open with
+128 Одкрить за допомогою
+# Choose the default…
+129 Вибрать типову…
+# Back (Alt+Left)
+130 Назад (Alt+Left)
+# Up (Alt+Up)
+131 Вверх (Alt+Up)
+# The folder is empty
+132 Папка пуста, як гаманець
+# The second window does not open.
+133 Друге окно не одкривається.
+# Disks, folders, the Trash
+134 Діски, папки, Мусорка
+# A path begins with "/".
+135 Шлях починається з «/».
+# Refresh
+136 Обновить
+# not enough memory. Close a program and try again.
+137 пам’яті малувато. Закрий якусь програму і попробуй знов.
+# a library it needs is missing or too old.
+138 нема нужної їй бібліотеки, або бібліотека надто стара.
+# the program is damaged or stopped while loading.
+139 програма пошкоджена або зупинилася во врем’я загрузки.
+# the file is not found.
+140 файл не знайдено.
+# "%s" does not start: %s
+141 «%s» не запускається: %s
+# "%s" does not start (error %d).
+142 «%s» не запускається (ошибка %d).
+# "%s" takes the whole machine: Malvina closes, what is not saved is lost. F12 brings Malvina back.
+143 «%s» забере всю машину: Malvina закриється, шо не сохранив — пропаде. Вернуться в Malvina — F12.
+# Start
+144 Запустить
