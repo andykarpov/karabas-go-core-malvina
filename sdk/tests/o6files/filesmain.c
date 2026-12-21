@@ -140,6 +140,14 @@ static void put_file(const char *p, const char *s)
 	int32_t fd = mv_open(p, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
 	if (fd >= 0) { mv_write(fd, s, (uint32_t)strlen(s)); mv_close(fd); }
 }
+static int listed(const char *dir, const char *name)   /* О34: in dir's own list (a stat of /disk/Programs/x may be the card's: fs) */
+{
+	int32_t d = mv_opendir(dir), f = 0;
+	struct mv_dirent de = { .size = sizeof de };
+	while (d >= 0 && !f && mv_readdir(d, &de) == 0) f = !strcmp(de.name, name);
+	if (d >= 0) mv_close(d);
+	return f;
+}
 static int count_of(const char *dir)    /* its entries (not . / ..), -1: none */
 {
 	int32_t d = mv_opendir(dir), n = 0;
@@ -1064,6 +1072,26 @@ int32_t k_init_task(void *arg)
 	check("  Delete: the card's one to SD2's trash, the image's kept", there("/sd2/.Trash/Terminal.mvx") && !there("/sd2/malvina/Programs/Terminal.mvx") && there("/disk/Programs/Terminal.mvx"), 1);
 	keys("224 4 4u 224u"); COPY();
 	check("  the image's Terminal shown again, still the place", clip_is("copy\n/sd2/malvina/Programs/Games\n/disk/Programs/Files.mvx\n/sd2/malvina/Programs/Notes.mvx\n/disk/Programs/Terminal.mvx") && title_is(files, "Файлы — Программы", 500), 1);
+	keys("224 225 17 17u 225u 224u");      /* the user's: a new folder, a paste in the place go to the card */
+	quiet(500); keys("40 40u");
+	for (int k = 0; k < 300 && !there("/sd2/malvina/Programs/New folder"); k++) quiet(10);
+	check("  Ctrl+Shift+N: the folder on the card", there("/sd2/malvina/Programs/New folder") && !there("/disk/Programs/New folder"), 1);
+	mv_rmdir("/sd2/malvina/Programs/New folder");
+	mv_clip_put("files", "copy\n/disk/z.txt", 16);
+	quiet(500);
+	keys("224 25 25u 224u");                /* Ctrl+V */
+	for (int k = 0; k < 300 && !there("/sd2/malvina/Programs/z.txt"); k++) quiet(10);
+	check("  Ctrl+V: onto the card", there("/sd2/malvina/Programs/z.txt") && !listed("/disk/Programs", "z.txt") && there("/disk/z.txt"), 1);
+	mv_unlink("/sd2/malvina/Programs/z.txt");
+	quiet(800);
+	row(2); keys("59 59u");                 /* F2 on the card's Notes (Games, Files, Notes, Terminal) */
+	quiet(500);
+	typed("17 17u 5 5u");
+	keys("40 40u");
+	for (int k = 0; k < 300 && !there("/sd2/malvina/Programs/nb.mvx"); k++) quiet(10);
+	check("  F2 on the card's row: renamed there", there("/sd2/malvina/Programs/nb.mvx") && !there("/sd2/malvina/Programs/Notes.mvx") && !listed("/disk/Programs", "nb.mvx"), 1);
+	mv_rename("/sd2/malvina/Programs/nb.mvx", "/sd2/malvina/Programs/Notes.mvx");
+	quiet(800);
 	row(0); keys("40 40u");                 /* Games: the card's only */
 	check("  a folder of it: «Программы › Games»", title_is(files, "Файлы — Программы › Games", 3000), 1);
 	keys("42 42u");
@@ -1076,6 +1104,13 @@ int32_t k_init_task(void *arg)
 	quiet(300);
 	keys("224 4 4u 224u"); COPY();
 	check("  typed /disk/programs: that folder alone", title_is(files, "Файлы — /disk/programs", 3000) && clip_is("copy\n/disk/programs/Files.mvx\n/disk/programs/Terminal.mvx"), 1);
+	static const char *const places[3][2] = { { "Программы › Games", "Файлы — Программы › Games" }, { "Программы/Games", "Файлы — Программы › Games" }, { "Корзина", "Файлы — Корзина" } };
+	for (int k = 0; k < 3; k++) {           /* a place's name typed (pasted: the keys type ASCII only) */
+		mv_clip_put("text/plain;charset=utf-8", places[k][0], (uint32_t)strlen(places[k][0]));
+		click(400, 20);
+		keys("74 74u 225 77 77u 225u 224 25 25u 224u 40 40u");
+		check_s("  the place's name in the field", title_is(files, places[k][1], 3000) ? places[k][1] : opens_title(files), places[k][1]);
+	}
 	mv_unlink("/sd2/.Trash/Terminal.mvx");
 	say("EMU MEDIA sd2 eject\n");
 	quiet(1500);

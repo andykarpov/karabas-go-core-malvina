@@ -1,5 +1,5 @@
-ver 6
-show 1.4
+ver 7
+show 1.5
 os 0.10
 kind system
 name Catalogue of programs
@@ -8,9 +8,9 @@ name.uk Каталог програм
 about Installs and updates the programs
 about.ru Ставит и обновляет программы
 about.uk Встановлює та оновлює програми
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
+news No Ukrainian text of a program: the English one; the system's row in Ukrainian too
+news.ru Нет украинского текста у программы — английский; строка системы на украинском
+news.uk Немає українського тексту програми — англійський; рядок системи українською
 icon sdk/apps/catalog/icon.png
 file build/sdk/o4/catalog.mvx Programs/Catalog.mvx
 file sdk/apps/catalog/ru.cat System/Locale/ru/catalog.cat

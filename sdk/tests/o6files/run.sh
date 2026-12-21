@@ -92,6 +92,9 @@ mutant "О34: a typed path as the place"    files.c 's/if (p\[0\] == .\/.) go_sa
 mutant "О34: the field shows the path"     files.c 's/mv_ui_text(u, path_f, shown_path());/mv_ui_text(u, path_f, cur);/'
 mutant "О34: the place lost after a change" files.c 's/return go_m(path, merged \&\& in_progs(path), remember, select);/return go_m(path, 0, remember, select);/'
 mutant "О34: a typed place not known"      files.c 's/else if (typed_place(p, pl)) go_say_m(pl, 1, 1, 0);/else if (0) (void)pl;/'
+mutant "О34: «Программы/Games» not known"  files.c "s/else if (\*p == '\/') p++;/else if (0) p++;/"
+mutant "О34: new things on the image"      files.c 's/if (!merged || !cur2\[0\] || !card_in()) return cur;/return cur;/'
+mutant "О34: F2 on the card's row: the image's" files.c 's/if (sel_name(nm)) dlg_open(DLG_REN, key_dir(key_of(sel_v\[0\])), nm);/if (sel_name(nm)) dlg_open(DLG_REN, cur, nm);/'
 mutant "О23.3: one folder pasted only"    files.c 's/if (next \&\& r >= 0) paste_list(next, P.move);/if (0) (void)0;/'
 mutant "times in the local month - 1"     files.c 's/m = mp < 10 ? mp + 3 : mp - 9;/m = mp < 10 ? mp + 2 : mp - 10;/'
 mutant "show and run swapped"              files.c 's/!strcmp(v, "show") ? "--show" : "--run"/!strcmp(v, "show") ? "--run" : "--show"/'

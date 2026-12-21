@@ -309,9 +309,12 @@ static int32_t read_one(const char *path, int sd)
 }
 /* the folder read again: 0, or MV_E* (the old listing kept); the Trash: SD2's too (no card, no trash there: none);
  * О34: m, a folder of «Программы»: PROGS2's too (one of the two is enough). two: the other folder, "" none */
+static char *infos[2];                  /* О34: the Trash's .info texts (/disk's, SD2's) as read with it */
 static int32_t read_dir(const char *path, int m, char *two)
 {
 	char o[FPATH];
+	for (int k = 0; k < 2; k++) { free(infos[k]); infos[k] = 0; }
+	if (!strcasecmp(path, TRASH)) { trash_info(TRASH, &infos[0]); trash_info(TRASH2, &infos[1]); }
 	int has = second_of(path, m, o), prog = has && strcasecmp(path, TRASH);
 	int32_t r = read_one(path, 0);
 	if (!has) { if (r == 0 && two) two[0] = 0; return r; }
@@ -444,13 +447,14 @@ static int vol_of(const char *p)        /* 0 /disk, 1 /sd2, 2 /ram, -1 */
 	return -1;
 }
 static void menu_states(void);
-/* О34: one entry of «Программы», of the Trash selected: where it is, where it came from (sketch o34-places.png) */
+/* О34: one entry of «Программы», of the Trash selected: where it is, where it came from (sketch o34-places.png); the
+ * trashes' .info read with the folder (infos), not at every move of the cursor */
 static int where_text(char *s, size_t size, const struct ent *e)
 {
 	const char *nm = pool + e->name;
 	if (all_trash()) {
 		char old[FPATH];
-		int has = trash_from(e->sd ? TRASH2 : TRASH, nm, old) == 0;
+		int has = trash_note(infos[e->sd], nm, old);
 		char *sl = has ? strrchr(old, '/') : 0;
 		if (sl) { if (sl == old) sl[1] = 0; else *sl = 0; }
 		if (e->sd) return snprintf(s, size, has ? T(145, "%s — on SD2, from %s") : T(146, "%s — on SD2"), nm, old);
@@ -740,7 +744,8 @@ static void back(void)
  * a picture: not yet (no viewer); a file with NUL bytes in its first 512: not a text */
 static int32_t run(const char *const *av, const char *path)
 {
-	struct mv_exec x = { sizeof x, path, av, 0, cur, { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+	const char *wd = merged && cur2[0] && !exists(cur) ? cur2 : cur;   /* О34: a folder of the card's only: there */
+	struct mv_exec x = { sizeof x, path, av, 0, wd, { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 	return mv_exec(&x);
 }
 /* О15.3: why a program does not start, from mv_exec's code */
@@ -841,7 +846,7 @@ static void open_sel(void)
 	int32_t v = sel_v[0];
 	const struct ent *e = &ents[order[v]];
 	char p[FPATH];
-	if (!join(p, merged ? cur : key_dir(key_of(v)), pool + e->name)) return;   /* О34: the card's by the image's name: fs takes it */
+	if (!join(p, merged && (e->dir || e->kind == K_PROG) ? cur : key_dir(key_of(v)), pool + e->name)) return;   /* О34: a program, a folder of the card's by the image's name (fs runs the card's); a file: its own path (saved there) */
 	if (e->dir) { go_say(p, 1, 0); return; }
 	open_file(p, e->kind, pool + e->name);
 }
@@ -1049,16 +1054,20 @@ static void dlg_ok(void)
 	go(cur, 0, key_in(d, name));
 }
 /* О34: where a new folder, a paste goes: in «Программы» the card's folder (made: it outlives the image), else cur */
-static const char *put_dir(void)
+static void mk_tree(char *p)            /* p's folders under /sd2/malvina made */
 {
-	if (!merged || !cur2[0] || !card_in()) return cur;
-	for (char *s = cur2 + sizeof SD2_HOME - 1; ; s = strchr(s + 1, '/')) {   /* /sd2/malvina is there; its folders made */
+	for (char *s = p + sizeof SD2_HOME - 1; ; s = strchr(s + 1, '/')) {
 		char c = s ? *s : 0;
 		if (s) *s = 0;
-		mv_mkdir(cur2, 0755);
+		mv_mkdir(p, 0755);
 		if (!s) break;
 		*s = c;
 	}
+}
+static const char *put_dir(void)
+{
+	if (!merged || !cur2[0] || !card_in()) return cur;
+	mk_tree(cur2);
 	return cur2;
 }
 static const char *new_name(const char *dir)   /* "Новая папка", "Новая папка 2"… not taken */
@@ -1584,7 +1593,13 @@ int main(int argc, char **argv)
 					break;
 				}
 				case M_CHOOSE: { char p[FPATH], nm[FPATH]; if (sel_name(nm) && sel_path(p)) with_open(p, nm); break; }
-				case M_PASTEIN: { char p[FPATH]; if (q_id < 0 && !cp_running() && sel_path(p)) paste_to(p); break; }
+				case M_PASTEIN: {       /* О34: in «Программы» into the card's folder of that name (made) */
+					char p[FPATH], nm[FPATH];
+					if (q_id >= 0 || cp_running() || !sel_path(p)) break;
+					if (put_dir() == cur2 && sel_name(nm) && join(p, cur2, nm)) mk_tree(p);
+					paste_to(p);
+					break;
+				}
 				case M_NEWDIR: { const char *d = put_dir(); dlg_open(DLG_NEW, d, new_name(d)); break; }
 				case M_RENAME: { char nm[FPATH]; if (sel_name(nm)) dlg_open(DLG_REN, key_dir(key_of(sel_v[0])), nm); break; }
 				case M_TRASH: if (q_id < 0) to_trash(); break;
