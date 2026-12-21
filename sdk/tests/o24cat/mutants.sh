@@ -29,7 +29,11 @@ mutant "updates.txt not written after an install" catalog.c 's/cs_here(S); cs_up
 mutant "the queue forgotten" catalog.c 's/^\t\tnext_order();$//'
 mutant "a removal not asked about" catalog.c 's/if (fell(k) || (h->sd > h->img \&\& h->img)) {/if (1) {/'
 mutant "the rows not by name" catalog.c 's/cat_cmp(S->c.p\[a\].name\[ru\], S->c.p\[b\].name\[ru\]) <= 0/1/'
-mutant "failures not told" catalog.c 's/if (t\[0\]) tell(t);//'
+mutant "failures not told" catalog.c 's/^\tif (t\[0\]) {/\tif (0) {/'
+mutant "a running program empties the queue" catalog.c 's/put_id(waits, \&nwaits, id); return;/put_id(waits, \&nwaits, id); nqueue = 0; return;/' queue
+mutant "not tried again" catalog.c 's/(e == CSE_NET || e == CSE_SUM) \&\& !halt/0/' queue
+mutant "tried again for ever" catalog.c 's/ \&\& !in_ids(again, nagain, id)) {/) {/' queue
+mutant "no connection: all asked" catalog.c 's/ || in_row >= 2;/;/' queue
 mutant "no bar's thumb" catalog.c 's/0xFFB4BCCCu/C_WHITE/'
 mutant "the system not in updates.txt" cstore.c 's/s->sys->now.fell != s->sys->d.ver \&\&/0 \&\&/' system
 mutant "the system not the first" catalog.c 's/if (!is_sys(b) \&\& /if (/' system

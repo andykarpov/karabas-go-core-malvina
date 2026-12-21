@@ -1,5 +1,5 @@
 /* О24 o24cat: Catalog.mvx («Каталог программ», the approved sketch o24-store.png) in the emulator in Russian: the ESP8266
- * dials srv.py on the PC, the card is SD2. /disk/mode.txt: "main", "nocard". Frames: CATSHOT <name> (shots.py). */
+ * dials srv.py on the PC, the card is SD2. /disk/mode.txt: "main", "nocard", "system", "queue". Frames: CATSHOT <name> (shots.py). */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -375,6 +375,38 @@ static void system_(void)
 	shot("s8");
 	close_it(t);
 }
+/* «Обновить всё» over failures: the queue goes on, one message at its end */
+static void queue_(void)
+{
+	mv_tid_t t = start("gone", 0);          /* no file comes: two asked for (run.sh), not all five */
+	check("the catalogue asked", wait_for(K "updates.txt", 1, 40), 1);
+	quiet(500);
+	key(59, 0);
+	key(40, 0);                             /* Enter: «Обновить всё» */
+	quiet(3000);
+	shot("q1");                             /* «Не установлено: ..» */
+	key(40, 0);
+	close_it(t);
+	check("nothing installed", there(K "audius.pkg") + there(K "irc.pkg") + there(K "nardy.pkg") + there(K "paint.pkg"), 0);
+
+	t = start("many", 0);
+	quiet(4000);
+	mv_mkdir(P "Programs", 0755);
+	put(P "Programs/IRC.mvx", "old\n");
+	int32_t held = mv_open(P "Programs/IRC.mvx", MV_O_RDONLY, 0);           /* as if it ran */
+	key(59, 0);
+	key(40, 0);
+	check("the one after three failures: installed", wait_for(K "paint.pkg", 1, 40), 1);
+	check("broken off once: tried again", wait_for(K "audius.pkg", 1, 40), 1);
+	quiet(3000);
+	shot("q2");                             /* one message: Chess, Nardy damaged, IRC waits */
+	check("the damaged ones not", there(K "chess.pkg") + there(K "nardy.pkg"), 0);
+	check("the running one waits", there(K "irc.do") && !there(K "irc.pkg"), 1);
+	key(40, 0);
+	mv_close(held);
+	check("  done by the start", pkg_start(0x0006) == 0 && !there(K "irc.do") && there(K "irc.pkg"), 1);
+	close_it(t);
+}
 static void nocard(void)
 {
 	mv_tid_t t = start("ok", 0);
@@ -392,7 +424,7 @@ int32_t k_init_task(void *arg)
 {
 	(void)arg;
 	check("the fs task starts", __mv_fs_start(), 0);
-	int sys = !strncmp(text("/disk/mode.txt"), "system", 6), card = sys || !strncmp(buf, "main", 4);
+	int sys = !strncmp(text("/disk/mode.txt"), "system", 6), many = !strncmp(buf, "queue", 5), card = sys || many || !strncmp(buf, "main", 4);
 	strcpy(port, text("/disk/port.txt"));
 	*strchr(port, '\n') = 0;
 	check("the settings on SD2", __mv_state_start(), card);
@@ -409,6 +441,7 @@ int32_t k_init_task(void *arg)
 	for (int k = 0; k < 2000 && !up; k++) { up = mv_net_status(&ns) == 0 && (ns.joined >> MV_NET_ESP8266 & 1); if (!up) quiet(10); }
 	check("the ESP8266 joined", up, 1);
 	if (sys) system_();
+	else if (many) queue_();
 	else if (card) main_();
 	else nocard();
 	__mv_wm_quit(0);

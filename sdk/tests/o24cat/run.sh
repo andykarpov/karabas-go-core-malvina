@@ -1,7 +1,7 @@
 #!/bin/bash
 # О24 o24cat: Catalog.mvx in the emulator (catmain.c) with a made-up server (srv.py) and a card: the first catalogue, an
 # install, updates, removals, a damaged file, a lost connection, a wrong signature, an older catalogue, a running
-# program, the daily check; without a card; a newer system (О31). The whole screen against ref/ (O24_UPDATE=1 MUTANTS=0: written, after a look).
+# program, the daily check; without a card; a newer system (О31); «Обновить всё» over failures (queue). The whole screen against ref/ (O24_UPDATE=1 MUTANTS=0: written, after a look).
 #   run.sh <build dir> <emulator> <kernel test> <Catalog.mvx> "<its rebuild>" <fonts image> <card image> <key.pem> <m1> <m2>
 set -e
 . "$(dirname "$0")/../mutgate.sh"
@@ -36,16 +36,17 @@ passes() {   # $1 = Catalog.mvx, $2 = the mode, $3 = the folder to work in
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|CRASH\|  WRONG$' "$d/out.txt" && grep -qx 'O24CAT END 0 WRONG' "$d/out.txt" || return 1
 	[ "$2" != main ] || [ "$(grep -c '^/cut/files' "$d/srv.log")" = 3 ] || { echo "srv.log: not 3 files asked of /cut/" >> "$d/out.txt"; return 1; }   # the first of the three stayed from /bad/
 	[ "$2" != main ] || [ "$(grep -c '^/next/files' "$d/srv.log")" = 2 ] || { echo "srv.log: not 2 files asked of /next/ (a changed one, a new one)" >> "$d/out.txt"; return 1; }   # О31
+	[ "$2" != queue ] || { [ "$(grep -c '^/gone/files' "$d/srv.log")" = 3 ] && [ "$(grep -c '^/many/files' "$d/srv.log")" = 8 ]; } || { echo "srv.log: not the icons and 2 files asked of /gone/, not 8 of /many/ (three of them again)" >> "$d/out.txt"; return 1; }
 	[ -n "$LOOKLESS" ] || python3 "$HERE/shots.py" "$d/out.txt" "$d" "$HERE/ref" ${O24_UPDATE:+--update} > "$d/shots.txt" 2>&1
 }
-for m in main nocard system; do passes "$APP" $m "$T/$m" & eval "P_$m=\$!"; done
-R_main=0; R_nocard=0; R_system=0
-wait $P_main || R_main=$?; wait $P_nocard || R_nocard=$?; wait $P_system || R_system=$?
-for m in main nocard system; do
+for m in main nocard system queue; do passes "$APP" $m "$T/$m" & eval "P_$m=\$!"; done
+R_main=0; R_nocard=0; R_system=0; R_queue=0
+wait $P_main || R_main=$?; wait $P_nocard || R_nocard=$?; wait $P_system || R_system=$?; wait $P_queue || R_queue=$?
+for m in main nocard system queue; do
 	for f in "$T/$m"/*_000.png; do [ -f "$f" ] && cp "$f" "$O4/o24_$(basename "$f" _000.png).png"; done
 	cp "$T/$m/out.txt" "$O4/o24_out_$m.txt"; cp "$T/$m/srv.log" "$O4/o24_srv_$m.log" 2>/dev/null || true
 done
-for m in main nocard system; do
+for m in main nocard system queue; do
 	eval "r=\$R_$m"
 	[ $r = 0 ] || { grep 'WRONG\|PANIC\|CRASH\|srv.log' "$T/$m/out.txt" | head -30; tail -3 "$T/$m/out.txt"; cat "$T/$m/shots.txt" 2>/dev/null; echo "o24cat: FAILED ($m; frames: $O4/o24_*.png)"; exit 1; }
 	echo "o24cat: $m: $(grep -c ' ok$' "$T/$m/out.txt") checks ok; $(cat "$T/$m/shots.txt")"

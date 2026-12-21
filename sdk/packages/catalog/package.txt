@@ -1,13 +1,13 @@
-ver 3
-show 1.2
+ver 4
+show 1.2.1
 os 0.10
 kind system
 name Catalogue of programs
 name.ru Каталог программ
 about Installs and updates the programs
 about.ru Ставит и обновляет программы
-news Updates Malvina itself: the new system is fetched to SD2, the one before stays in the image
-news.ru Обновляет и саму Malvina: новая система ставится на SD2, прежняя остаётся в образе
+news Update all: a program that failed does not stop the others, it is tried once more
+news.ru «Обновить всё»: сбой одной программы не останавливает остальные, она пробуется ещё раз
 icon sdk/apps/catalog/icon.png
 file build/sdk/o4/catalog.mvx Programs/Catalog.mvx
 file sdk/apps/catalog/ru.cat System/Locale/ru/catalog.cat

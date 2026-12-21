@@ -52,6 +52,9 @@ static mv_surface_t *ic32, *ic48;       /* its icons, side by side in columns of
 static int32_t row[CAT_MAX + 1], nrow, top; /* the tab's rows: packages of S */
 static char sel[3][PKG_ID + 1];         /* each tab's chosen package */
 static char queue[CAT_MAX + 1][PKG_ID + 1];
+static char again[CAT_MAX + 1][PKG_ID + 1], missed[CAT_MAX + 1][PKG_ID + 1], waits[CAT_MAX + 1][PKG_ID + 1];
+static int nagain, nmissed, nwaits, missed_e, in_row;   /* the queue goes on over a failure: tried twice; not done, the first one's error; by the next start */
+static char ready[240];                 /* the system is there: a restart offered when the queue has ended */
 static int nqueue, removing, busy_seen, asked;   /* asked: «Проверить» pressed: its failure is told */
 static struct cs_view V;
 static int64_t checked;
@@ -478,6 +481,74 @@ static void next_order(void)
 		if (k >= 0 && cs_order(CO_INSTALL, S, k)) { cs_look(&V); break; }
 	}
 }
+static int in_ids(char (*l)[PKG_ID + 1], int n, const char *id) { for (int i = 0; i < n; i++) if (!strcmp(l[i], id)) return 1; return 0; }
+static void put_id(char (*l)[PKG_ID + 1], int *n, const char *id) { if (*n <= CAT_MAX && !in_ids(l, *n, id)) snprintf(l[(*n)++], sizeof *l, "%s", id); }
+static void done_with(const char *id, int e)    /* one of the queue ended: does the rest go on? */
+{
+	in_row = e == CSE_NET || e == CSE_DISK ? in_row + 1 : 0;
+	if (e == CSE_OK) return;
+	if (e == CSE_STOP) { nqueue = 0; return; }
+	if (e == CSE_BUSY) { put_id(waits, &nwaits, id); return; }
+	int halt = e == CSE_CARD || in_row >= 2;        /* no card; no connection: not each of the rest in its turn */
+	if ((e == CSE_NET || e == CSE_SUM) && !halt && nqueue && nqueue <= CAT_MAX && !in_ids(again, nagain, id)) {     /* once more, after the others; the system stays the last */
+		int at = is_sys(by_id(queue[nqueue - 1])) ? nqueue - 1 : nqueue;
+		put_id(again, &nagain, id);
+		memmove(queue[at + 1], queue[at], sizeof queue[0] * (size_t)(nqueue++ - at));
+		snprintf(queue[at], sizeof queue[at], "%s", id);
+		return;
+	}
+	if (!nmissed || halt) missed_e = e;
+	put_id(missed, &nmissed, id);
+	for (int i = 0; halt && i < nqueue; i++) put_id(missed, &nmissed, queue[i]);
+	if (halt) nqueue = 0;
+}
+static const char *names(char (*l)[PKG_ID + 1], int n)  /* «Audius, Шахматы и ещё 3» */
+{
+	static char b[2][300];
+	static int w;
+	char *s = b[w ^= 1];
+	int at = 0, show = n > 3 ? 2 : n;
+	for (int i = 0; i < show; i++) {
+		int k = by_id(l[i]);
+		at += snprintf(s + at, sizeof b[0] - (size_t)at, "%s%s", i ? ", " : "", k >= 0 ? S->c.p[k].name[ru] : l[i]);
+		if (at > 220) { show = i + 1; break; }
+	}
+	if (n == show) return s;
+	static char m[340];
+	snprintf(m, sizeof m, T(149, "%s and %ld more"), s, (long)(n - show));
+	return m;
+}
+static int32_t ask_told;
+static void offer_restart(const char *t);
+static void report(void)                /* the queue has ended: what was not done, in one message; then the restart */
+{
+	static char t[800];
+	int e = missed_e, one = nmissed + nwaits == 1, at = 0;
+	t[0] = 0;
+	if (nmissed && e == CSE_CARD) at = snprintf(t, sizeof t, "%s", T(107, "The SD2 card is out or cannot be written."));
+	else if (nmissed && e == CSE_FULL) at = snprintf(t, sizeof t, "%s", T(108, "Not enough room on SD2."));
+	else if (nmissed && e == CSE_DISK) at = snprintf(t, sizeof t, "%s", T(109, "The SD2 card gave an error."));
+	else if (one && nmissed && e == CSE_NET) snprintf(t, sizeof t, T(105, "“%s” is not installed: the connection was lost.\nWhat was fetched stays: install it again later."), names(missed, 1));
+	else if (one && nmissed) snprintf(t, sizeof t, T(106, "“%s”: a file came damaged.\nIt was deleted, the version before is in its place."), names(missed, 1));
+	else if (one) snprintf(t, sizeof t, T(110, "“%s” is running.\nIt will be done when Malvina starts next time."), names(waits, 1));
+	int why = at;                           /* the window has 4 lines: the shortest that says it */
+	if (!one && nmissed) {
+		if (at) at += snprintf(t + at, sizeof t - (size_t)at, "\n");
+		at += snprintf(t + at, sizeof t - (size_t)at, T(147, "Not installed: %s."), names(missed, nmissed));
+		if (!why && !nwaits) snprintf(t + at, sizeof t - (size_t)at, "\n%s", T(150, "What was fetched stays: try again later."));
+	}
+	if (!one && nwaits && !why) {
+		if (at) at += snprintf(t + at, sizeof t - (size_t)at, "\n");
+		snprintf(t + at, sizeof t - (size_t)at, T(148, "Running, ready after a restart: %s."), names(waits, nwaits));
+	}
+	nagain = nmissed = nwaits = in_row = 0;
+	if (t[0]) {
+		const char *b[1] = { "OK" };
+		ask_told = mv_ui_alert(u, T(0, "Catalogue of programs"), t, b, 1);
+		if (ask_told > 0) return;       /* the restart after its answer */
+	}
+	if (ready[0]) { offer_restart(ready); ready[0] = 0; }
+}
 static void order(int k) { if (nqueue <= CAT_MAX) strcpy(queue[nqueue++], S->c.p[k].id); next_order(); refresh(); }
 static void check_now(int told) { asked = told; if (cs_order(CO_CHECK, 0, 0)) { cs_look(&V); refresh(); } }
 static void run(int k)
@@ -566,9 +637,7 @@ static void tick(void)                  /* what the task did */
 	}
 	if (V.ended != busy_seen) {
 		busy_seen = V.ended;
-		char t[240], nm[80] = "";
 		int k = by_id(V.id), e = V.err;
-		if (k >= 0) snprintf(nm, sizeof nm, "%s", S->c.p[k].name[ru]);
 		if (was.op == CO_CHECK) {
 			if (e == CSE_OK) { checked = mv_clock(); cs_updates_put(S, checked, ru); }
 			else if (e == CSE_NET && asked) tell(S ? T(100, "The catalogue did not open: no connection.\nThe one read before is shown.") : T(101, "The catalogue did not open: no connection.\nThe network is set up in Settings."));
@@ -577,24 +646,16 @@ static void tick(void)                  /* what the task did */
 			else if (e == CSE_DISK) tell(T(104, "Not enough memory."));
 		} else if (was.op == CO_INSTALL || was.op == CO_REMOVE || V.id[0]) {
 			if (S) { cs_here(S); cs_updates_put(S, 0, ru); }
-			if (e != CSE_OK) nqueue = 0;
-			t[0] = 0;
-			if (e == CSE_NET) snprintf(t, sizeof t, T(105, "“%s” is not installed: the connection was lost.\nWhat was fetched stays: install it again later."), nm);
-			else if (e == CSE_SUM) snprintf(t, sizeof t, T(106, "“%s”: a file came damaged.\nIt was deleted, the version before is in its place."), nm);
-			else if (e == CSE_CARD) snprintf(t, sizeof t, "%s", T(107, "The SD2 card is out or cannot be written."));
-			else if (e == CSE_FULL) snprintf(t, sizeof t, "%s", T(108, "Not enough room on SD2."));
-			else if (e == CSE_DISK) snprintf(t, sizeof t, "%s", T(109, "The SD2 card gave an error."));
-			else if (e == CSE_BUSY) snprintf(t, sizeof t, T(110, "“%s” is running.\nIt will be done when Malvina starts next time."), nm);
-			if (t[0]) tell(t);
+			done_with(V.id, e);
+			if (k < 0) ;
 			else if (e == CSE_OK && is_sys(k) && was.op != CO_REMOVE) {
-				snprintf(t, sizeof t, T(139, "Malvina %s is ready\nIt starts after a restart.\nThe system will close the programs and finish writing to the disks."), S->c.p[k].show);
-				offer_restart(t);
+				snprintf(ready, sizeof ready, T(139, "Malvina %s is ready\nIt starts after a restart.\nThe system will close the programs and finish writing to the disks."), S->c.p[k].show);
 			} else if (e == CSE_OK && is_sys(k) && S->sys->now.run && S->sys->now.next != S->sys->now.run) {      /* the one that runs is taken away */
-				snprintf(t, sizeof t, T(140, "Malvina %s works after a restart.\nThe system will close the programs and finish writing to the disks."), S->here[k].sd ? S->here[k].sd_show : S->here[k].img_show);
-				offer_restart(t);
+				snprintf(ready, sizeof ready, T(140, "Malvina %s works after a restart.\nThe system will close the programs and finish writing to the disks."), S->here[k].sd ? S->here[k].sd_show : S->here[k].img_show);
 			}
 		}
 		next_order();
+		if (!V.op && !nqueue) report();
 		refresh();
 	} else if (s) refresh();
 	else if (V.op == CO_INSTALL && (V.done / 4096 != was.done / 4096 || strcmp(V.file, was.file))) draw_low();
@@ -611,6 +672,11 @@ static void daily_set(void) { cs_cfg_write(); if (S && V.room) cs_updates_put(S,
 static void ui_act(const struct mv_ui_act *a)
 {
 	if (a->what == MV_UI_ANSWER) {
+		if (ask_told > 0 && a->id == ask_told) {
+			ask_told = 0;
+			if (ready[0]) { offer_restart(ready); ready[0] = 0; }
+			return;
+		}
 		if (ask_again > 0 && a->id == ask_again) {
 			ask_again = 0;
 			if (a->value == 0) mv_app_open("/disk/System/Power.mvx", "restart");    /* 0.10: it asks what to do */

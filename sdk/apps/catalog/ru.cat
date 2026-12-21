@@ -203,3 +203,11 @@
 145 та, что на SD2, не запустилась
 # This version works. The one on SD2, %s, did not start: it can be taken away, or tried again in Updates.
 146 Работает эта версия. Та, что на SD2, %s, не запустилась: её можно убрать или попробовать ещё раз в «Обновлениях».
+# Not installed: %s.
+147 Не установлено: %s.
+# Running, ready after a restart: %s.
+148 Запущены, готовы после перезагрузки: %s.
+# %s and %ld more
+149 %s и ещё %ld
+# What was fetched stays: try again later.
+150 Скачанное осталось, попробуйте ещё раз позже.

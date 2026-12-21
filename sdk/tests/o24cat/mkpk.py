@@ -44,6 +44,17 @@ PK['workshop'] = ('12', '1.2') + PK['workshop'][2:9] + ([('b.mvx', 'Programs/Wor
 PK['audius'] = ('2', '1.1') + PK['audius'][2:9] + (PK['audius'][9] + [('w.cat', 'System/Locale/ru/audius.cat')],)
 make(T + '/pk1')
 subprocess.run([sys.executable, TOOL, T + '/pk1', T + '/www/next', '--key', KEY, '--serial', '101'], check=True, stdout=subprocess.DEVNULL)
+# the queue of «Обновить всё» (srv.py, /many/): five updates, one's file broken off once, two's always damaged
+PK = dict(now)
+for pid, ver, extra in (('audius', '2', b'CUT once' * 500), ('chess', '4', b'DAMAGED ' * 500), ('irc', '2', None), ('nardy', '2', b'DAMAGED ' * 400), ('paint', '6', None)):
+    PK[pid] = (ver, '2.0') + PK[pid][2:9] + (PK[pid][9] + ([('q.dat', f'System/Games/{pid}.dat')] if extra else []),)
+    if extra:
+        os.makedirs(f'{T}/q', exist_ok=True)
+        open(f'{T}/q/{pid}', 'wb').write(extra)
+make(T + '/pk2')
+for pid in ('audius', 'chess', 'nardy'):
+    shutil.copy(f'{T}/q/{pid}', f'{T}/pk2/{pid}/q.dat')
+subprocess.run([sys.executable, TOOL, T + '/pk2', T + '/www/many', '--key', KEY, '--serial', '102'], check=True, stdout=subprocess.DEVNULL)
 PK = now
 PK['paint'] = ('5', '1.3') + PK['paint'][2:]
 make(T + '/pk0')
