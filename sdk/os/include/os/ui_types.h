@@ -79,6 +79,7 @@ struct mv_ui_row {                      /* fixed (an array): OS-API 61, a row of
 };
 #define MV_UI_ROW_HEAD  0x0001          /* a section's heading (the side list) */
 #define MV_UI_ROW_OFF   0x0002          /* grey (the side list: not chosen; a grid, a table: still chosen) */
+#define MV_UI_ROW_TAG   0x0004          /* О34: a table, a grid: sub is a short mark, framed, after the name (a grid: on the icon's corner) */
 
 struct mv_ui_col {                      /* fixed (an array): OS-API 61, a table's column (mv_ui_columns, copied) */
 	const char *title;              /* UTF-8 */

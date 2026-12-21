@@ -289,7 +289,8 @@ static void draw_low(void)              /* about the chosen one; over the button
 		} else if (page == 1 && !busy) {
 			snprintf(t, sizeof t, T(30, "What is new in “%s” %s"), p->name[ru], p->show);
 			cut_text(s, b13, 12, 16, t, ww - 24, C_TXT);
-			para(s, 12, 36, p->news[ru] ? p->news[ru] : p->about[ru], ww - 24, 3, C_TXT);
+			if (p->new_show) snprintf(t, sizeof t, T(183, "The last version for this system: %s needs Malvina %ld.%ld."), p->new_show, (long)(p->new_os >> 8), (long)(p->new_os & 255));
+			para(s, 12, 36, p->new_show ? t : p->news[ru] ? p->news[ru] : p->about[ru], ww - 24, 3, C_TXT);
 		} else {
 			if (ic48) mv_blend(s, 12, 4, ic48, &(mv_rect_t){ (int16_t)(48 * (k & 15)), (int16_t)(48 * (k >> 4)), 48, 48 });
 			snprintf(t, sizeof t, "%s %s", p->name[ru], page == 2 ? here_show(k) : p->show);
@@ -316,6 +317,9 @@ static void draw_low(void)              /* about the chosen one; over the button
 				if (st == CS_OLD_OS) snprintf(t, sizeof t, T(36, "It needs Malvina %ld.%ld, here is %ld.%ld."), (long)(p->os >> 8), (long)(p->os & 255), (long)(oi.version >> 8), (long)(oi.version & 255));
 				else if (st == CS_HAVE) snprintf(t, sizeof t, "%s", h->sd > h->img ? T(37, "Installed on SD2.") : T(35, "The program is part of the image."));
 				else snprintf(t, sizeof t, T(38, "It takes %s on SD2"), size_of(p->bytes));
+				size_t at = strlen(t);          /* О34: an older version, the last for this system */
+				if (at && t[at - 1] == '.') at--;
+				if (p->new_show && st != CS_OLD_OS) snprintf(t + at, sizeof t - at, T(182, " · %s needs Malvina %ld.%ld"), p->new_show, (long)(p->new_os >> 8), (long)(p->new_os & 255));
 				mv_text(s, r12, x, y + 6, t, -1, C_DIM);
 			}
 		}
@@ -819,7 +823,7 @@ static void tick(void)                  /* what the task did */
 	if (s) {
 		cs_free(S);
 		S = s;
-		if (S->sysk >= 0) S->c.p[S->sysk].about[0] = S->c.p[S->sysk].about[1] = T(138, "The system: the desktop, the disks, the libraries");
+		if (S->sysk >= 0) S->c.p[S->sysk].about[0] = S->c.p[S->sysk].about[1] = S->c.p[S->sysk].about[2] = T(138, "The system: the desktop, the disks, the libraries");
 		icons_up();
 	}
 	if (V.ended != busy_seen) {
@@ -992,9 +996,11 @@ int main(int argc, char **argv)
 	cs_look(&V);
 	mv_ui_draw(u);
 	refresh();
-	int loaded = 0, card = 0;
+	int loaded = 0, card = 0, stale = 0;
 	mv_port_t *watch = mv_port_create(0);   /* the card put in, taken out */
 	if (watch) mv_volume_watch(watch, 1);
+	mv_port_t *dw = mv_port_create(0);      /* О34: the card's catalogue files: a check by another process (wm's "-check") */
+	if (dw) mv_dir_watch(dw, 2, PKG_DIR);
 	struct mv_event e = { .size = sizeof e };
 	struct mv_ui_act a = { .size = sizeof a };
 	while (!quit) {
@@ -1003,7 +1009,13 @@ int main(int argc, char **argv)
 		int got = mv_event(&e, t < 100000 ? t : 100000) == 1;
 		if (th_new()) { fonts(); mv_ui_draw(u); refresh(); if (mw) mirror_draw(); }
 		tick();
-		for (struct mv_msg *m; watch && (m = mv_msg_get(watch)); mv_free(m)) card = 1;
+		for (struct mv_msg *m; watch && (m = mv_msg_get(watch)); mv_free(m)) { card = 1; if (dw) mv_dir_watch(dw, 2, PKG_DIR); }
+		for (struct mv_msg *m; dw && (m = mv_msg_get(dw)); mv_free(m)) stale = 1;
+		if (stale && loaded && !V.op && !mw) {     /* checked since it was read: the card's catalogue again (the list, the updates) */
+			int64_t c = cs_checked();
+			if (c == checked) stale = 0;
+			else if (cs_order(CO_LOAD, 0, 0)) { stale = 0; checked = c; cs_look(&V); }
+		}
 		if (card && !V.op && cs_order(CO_LOAD, 0, 0)) { card = 0; cs_look(&V); }
 		if (mw) mirror_tick();
 		if (!loaded && V.ended && !m_want && !m_try) {               /* the card's shown; older than a day: asked again at once */
@@ -1033,6 +1045,7 @@ int main(int argc, char **argv)
 		if (mv_ui_event(u, &e, &a) == 1) ui_act(&a);
 	}
 	mv_volume_watch(0, 0);
+	if (dw) mv_dir_watch(dw, 0, 0);
 	mirror_close();
 	cs_quit();
 	mv_ui_free(u);

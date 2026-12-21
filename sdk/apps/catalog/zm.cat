@@ -261,3 +261,7 @@
 180 Адрес мовчить.
 # The catalogue did not open:\nthe mirror %s does not have it.
 181 Каталог не одкрився:\nна зєркалі %s його нема.
+# \s· %s needs Malvina %ld.%ld
+182 \s· для %s треба Malvina %ld.%ld
+# The last version for this system: %s needs Malvina %ld.%ld.
+183 Послєдня версія для цієї системи: для %s треба Malvina %ld.%ld.

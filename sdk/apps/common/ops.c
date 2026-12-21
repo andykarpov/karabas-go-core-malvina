@@ -181,6 +181,16 @@ static char *info_find(char *b, const char *name, char **end, char *old)
 	}
 	return 0;
 }
+int32_t trash_info(const char *t, char **out)   /* О34: the trash t's .info text (malloc; NULL none) */
+{
+	int32_t n;
+	return info_read(t, out, &n);
+}
+int trash_note(char *b, const char *name, char *old)   /* О34: where name came from, by that text: 1, 0 no note */
+{
+	char *end;
+	return b && info_find(b, name, &end, old) != 0;
+}
 /* a free name in dir for name: name, "name (2).ext", "name (3).ext"… */
 int free_name(char *o, const char *dir, const char *name)
 {

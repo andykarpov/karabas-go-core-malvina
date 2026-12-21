@@ -243,6 +243,19 @@ static void main_(void)
 	mv_close(held);
 	check("done by the start", pkg_start(0x0006) == 0 && !there(K "irc.del") && !there(P "Programs/IRC.mvx"), 1);
 
+	/* О34: a check by another process (wm's "-check") while the window is open: the list read again, its updates shown */
+	put(K "updates.txt", "checked 1797786000\n");   /* 2026-12-20 17:40: not a day; the window does not ask by itself */
+	t = start("ok", 0);
+	quiet(4000);
+	key(59, 0);                             /* «Обновления»: none */
+	put(K "updates.txt", "checked 5\n");     /* a day passed for "-check" (the window: read again, the same) */
+	mv_tid_t c = start("next", "-check");
+	check("  -check by another process ends", ended(c, 30), 1);
+	check("  it took the next catalogue", strstr(text(K "updates.txt"), "\nAudius 1.1\n") != 0, 1);
+	quiet(3000);
+	shot("u1");                             /* the open window: Workshop 1.2 and Audius 1.1 to update */
+	close_it(t);
+
 	/* О31: what did not change is not fetched (run.sh counts /next/files) */
 	t = start("next", 0);
 	quiet(4000);
@@ -318,6 +331,23 @@ static void main_(void)
 	key(26, 224);
 	quiet(2000);
 	check("closed", __mv_wm_titled("Каталог программ"), 0);
+
+	/* О34: «Будущее» 3.0 needs Malvina 9.0; 2.9 (made for 0.6) is the last for this system, 2.8 installed */
+	put(K "future.pkg", "ver 1\nshow 2.8\nos 0.6\nfile System/Bin/future.mvx\n");
+	t = start("olds", 0);
+	quiet(4000);
+	key(21, 224);                           /* Ctrl+R: the catalogue with "old" lines */
+	quiet(6000);
+	check("the catalogue with old taken", strstr(text(K "catalog.txt"), "\nold 2 2.9 0.6\n") != 0, 1);
+	key(59, 0);
+	shot("o1");                             /* «Обновления»: Будущее 2.8 -> 2.9 */
+	click(600, 494);                        /* «Обновить» */
+	check("2.9 installed", wait_for(K "future.pkg", 1, 30) && (quiet(3000), strstr(text(K "future.pkg"), "ver 2\nshow 2.9\nos 0.6\n") != 0), 1);
+	check("  its file, not 3.0's", same(P "System/Bin/future.mvx", "/disk/m2.mvx"), 1);
+	key(58, 0);
+	key(81, 0);                             /* ↓: «Будущее» */
+	shot("o2");                             /* «Каталог»: «Будущее» 2.9, installed, 3.0 needs 9.0 */
+	close_it(t);
 }
 /* О31: a newer system: the image is one without the starter (its version told by version.txt: the test's kernel has none) */
 static void system_(void)

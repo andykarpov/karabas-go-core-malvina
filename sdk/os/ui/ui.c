@@ -238,6 +238,16 @@ static void cell(mv_ui_t *u, mv_font_t *f, int32_t x, int32_t y, const char *s, 
 	text(u, f, x, y, s, len, c);
 	if (ew) text(u, f, x + tw, y, "…", -1, c);
 }
+/* О34: MV_UI_ROW_TAG's mark ("SD2"): framed, its top left at x, y; on a lit row white */
+#define TAG_H(u) ((u)->sm ? 12 : 14)
+static int32_t tag_w(mv_ui_t *u, const char *s) { return twidth(u->b11, s, -1) + 8; }
+static void tag_draw(mv_ui_t *u, int32_t x, int32_t y, const char *s, int lit)
+{
+	int32_t w = tag_w(u, s), h = TAG_H(u);
+	if (!lit) rect(u, x + 1, y + 1, w - 2, h - 2, C(UI_FIELD));
+	frame(u, x, y, w, h, lit ? C(UI_WHITE) : C(UI_ACC), 1);
+	text(u, u->b11, x + 4, y + (u->sm ? 9 : 11), s, -1, lit ? C(UI_WHITE) : C(UI_ACC));
+}
 static void cut_text(mv_ui_t *u, mv_font_t *f, int32_t cx, int32_t y, const char *s, int32_t maxw, mv_color_t c)
 {
 	cell(u, f, cx, y, s, (int32_t)strlen(s), maxw, 2, c);
@@ -660,7 +670,13 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 				mv_color_t tc = lit && foc ? C(UI_WHITE) : grey ? C(UI_OFF) : c ? C(UI_CELL) : C(UI_TEXT);
 				int right = c < e->ncols && (e->cols[c].flags & MV_UI_COL_RIGHT);
 				int32_t lx = c ? x0 + cx[c] + 8 : e->x + (ic ? 28 : 8), rx = x0 + cx[c + 1] - 8;
-				cell(u, u->r13, right ? rx : lx, yy + (u->sm ? 12 : 15), p, len, rx - lx, right, tc);
+				const char *tg = !c && e->rsub && e->rflag && (e->rflag[r] & MV_UI_ROW_TAG) ? e->rsub[r] : 0;
+				if (tg) {                       /* О34: the name, cut before its mark */
+					int32_t m = len, ew, tw = fit(u->r13, p, &m, rx - lx - tag_w(u, tg) - 6, &ew);
+					text(u, u->r13, lx, yy + (u->sm ? 12 : 15), p, m, tc);
+					if (ew) text(u, u->r13, lx + tw, yy + (u->sm ? 12 : 15), "…", -1, tc);
+					tag_draw(u, lx + tw + ew + 6, yy + (ROW(e) - TAG_H(u)) / 2, tg, lit && foc);
+				} else cell(u, u->r13, right ? rx : lx, yy + (u->sm ? 12 : 15), p, len, rx - lx, right, tc);
 				p = t ? t + 1 : 0;
 			}
 		}
@@ -731,6 +747,8 @@ static void draw_el(mv_ui_t *u, struct el *e, int update)
 					mv_blend(DS(u), xx + (g.cw - e->isz) / 2 - u->ox, yy + g.iy - u->oy, e->icons,
 					         &(mv_rect_t){ (int16_t)(e->isz * (ic % 16)), (int16_t)(e->isz * (ic / 16)), (int16_t)e->isz, (int16_t)e->isz });
 				cut_text(u, f, xx + g.cw / 2, yy + g.ty, e->rows[k], g.tw, off || (e->rflag && (e->rflag[k] & MV_UI_ROW_OFF)) ? C(UI_OFF) : C(UI_TEXT));
+				if (e->rsub && e->rflag && (e->rflag[k] & MV_UI_ROW_TAG) && e->rsub[k])   /* О34: on the icon's lower right corner */
+					tag_draw(u, xx + (g.cw + e->isz) / 2 - 8, yy + g.iy + e->isz - TAG_H(u) + 3, e->rsub[k], 0);
 			}
 		clip(u, &a);
 		struct bar b;
@@ -1181,12 +1199,15 @@ mv_err_t mv_ui_rows(mv_ui_t *u, int32_t id, const struct mv_ui_row *rows, uint32
 	struct el *e = get(u, id);
 	if (!e || (n && !rows) || n > 4096 || (!LISTLIKE(e) && e->kind != MV_UI_GRID && e->kind != MV_UI_SIDE)) return MV_EINVAL;
 	char **t = n ? pack(&rows[0].text, sizeof *rows, n, 0, 0) : 0;
-	char **sb = n && e->kind == MV_UI_SIDE ? pack(&rows[0].sub, sizeof *rows, n, 0, 1) : 0;
+	int tags = 0;                           /* О34: a table's, a grid's marks (MV_UI_ROW_TAG) */
+	for (uint32_t k = 0; k < n && !tags && e->kind != MV_UI_SIDE; k++) tags = (rows[k].flags & MV_UI_ROW_TAG) && rows[k].sub;
+	if (tags && !u->b11) { u->b11 = mv_font_open(0, u->sm ? 10 : 11, MV_FONT_BOLD); u->r11 = mv_font_open(0, u->sm ? 10 : 11, 0); }
+	char **sb = n && (e->kind == MV_UI_SIDE || tags) ? pack(&rows[0].sub, sizeof *rows, n, 0, 1) : 0;
 	int32_t *ic = n ? zalloc(n * sizeof *ic) : 0;
 	uint8_t *fl = n ? zalloc(n) : 0;
 	int wm = n && (e->flags & MV_UI_MULTI) && e->kind != MV_UI_SIDE;
 	uint8_t *mk = wm ? zalloc((n + 7) / 8) : 0;
-	if (n && (!t || !ic || !fl || (e->kind == MV_UI_SIDE && !sb) || (wm && !mk))) {
+	if (n && (!t || !ic || !fl || ((e->kind == MV_UI_SIDE || tags) && !sb) || (wm && !mk))) {
 		if (mk) mv_free(mk);
 		if (t) mv_free(t);
 		if (sb) mv_free(sb);

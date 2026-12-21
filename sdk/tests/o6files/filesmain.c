@@ -140,6 +140,14 @@ static void put_file(const char *p, const char *s)
 	int32_t fd = mv_open(p, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
 	if (fd >= 0) { mv_write(fd, s, (uint32_t)strlen(s)); mv_close(fd); }
 }
+static int listed(const char *dir, const char *name)   /* О34: in dir's own list (a stat of /disk/Programs/x may be the card's: fs) */
+{
+	int32_t d = mv_opendir(dir), f = 0;
+	struct mv_dirent de = { .size = sizeof de };
+	while (d >= 0 && !f && mv_readdir(d, &de) == 0) f = !strcmp(de.name, name);
+	if (d >= 0) mv_close(d);
+	return f;
+}
 static int count_of(const char *dir)    /* its entries (not . / ..), -1: none */
 {
 	int32_t d = mv_opendir(dir), n = 0;
@@ -590,7 +598,7 @@ int32_t k_init_task(void *arg)
 	for (int k = 0; k < 300 && count_of("/disk/ms/d") != 0; k++) quiet(10);
 	check("  Delete: the three in the trash at once, not asked", count_of("/disk/ms/d") == 0 && there("/disk/.Trash/b.txt") && ALERT() == 0, 1);
 	click(60, 232);                         /* Корзина (go_path types no capitals) */
-	title_is(files, "Файлы — /disk/.Trash", 2000);
+	title_is(files, "Файлы — Корзина", 2000);
 	keys("224 4 4u 224u");                  /* Ctrl+A (Правка ▸ Выделить всё) */
 	menu_item(4);                           /* Восстановить */
 	for (int k = 0; k < 300 && !in_ms_d3(); k++) quiet(10);
@@ -601,7 +609,7 @@ int32_t k_init_task(void *arg)
 	for (int k = 0; k < 300 && count_of("/disk/ms/d") != 1; k++) quiet(10);
 	put_file("/disk/ms/d/a.txt", "new\n");  /* its place taken: a.txt is not restored */
 	click(60, 232);                         /* Корзина (go_path types no capitals) */
-	title_is(files, "Файлы — /disk/.Trash", 2000);
+	title_is(files, "Файлы — Корзина", 2000);
 	keys("224 4 4u 224u");
 	menu_item(4);
 	check("  Восстановить a, b: a's place taken: said, «Продолжить?»", alert_wait(1), 1);
@@ -850,7 +858,7 @@ int32_t k_init_task(void *arg)
 	for (int k = 0; k < 300 && count_of("/disk/td") != 0; k++) quiet(10);
 	check("the Trash of two volumes: each file in its own", there("/sd2/.Trash/tr.txt") && there("/disk/.Trash/tr.txt") && there("/disk/.Trash/zz.txt"), 1);
 	click(60, 232);                         /* Корзина: 0 tr.txt (disk), 1 tr.txt (SD2), 2 zz.txt */
-	title_is(files, "Файлы — /disk/.Trash", 2000);
+	title_is(files, "Файлы — Корзина", 2000);
 	keys("224 4 4u 224u"); COPY();
 	check("  shown together", clip_is("copy\n/disk/.Trash/tr.txt\n/sd2/.Trash/tr.txt\n/disk/.Trash/zz.txt"), 1);
 	point(790, 300, 0); quiet(300); say("EMU SHOTS 1 tv\n"); quiet(100);
@@ -859,7 +867,7 @@ int32_t k_init_task(void *arg)
 	for (int k = 0; k < 500 && count_of("/ram/tp") != 2; k++) quiet(10);
 	check("  SD2's tr.txt and /disk's zz.txt copied out: both, the right ones", there("/ram/tp/zz.txt") && !strcmp(slurp("/ram/tp/tr.txt"), "card\n"), 1);
 	click(60, 232);
-	title_is(files, "Файлы — /disk/.Trash", 2000);
+	title_is(files, "Файлы — Корзина", 2000);
 	row(1);
 	menu_item(4);                           /* Восстановить */
 	for (int k = 0; k < 300 && !there("/sd2/td/tr.txt"); k++) quiet(10);
@@ -877,11 +885,11 @@ int32_t k_init_task(void *arg)
 	go_path("/sd2/td"); row(0); keys("76 76u");
 	for (int k = 0; k < 300 && count_of("/sd2/td") != 0; k++) quiet(10);
 	click(60, 232);
-	title_is(files, "Файлы — /disk/.Trash", 2000);
+	title_is(files, "Файлы — Корзина", 2000);
 	say("EMU MEDIA sd2 eject\n");
 	quiet(1500);
 	keys("224 4 4u 224u"); COPY();
-	check("  the card out: the Trash still there, /disk's only", clip_is("copy\n/disk/.Trash/tr.txt\n/disk/.Trash/zz.txt") && !strcmp(opens_title(files), "Файлы — /disk/.Trash"), 1);
+	check("  the card out: the Trash still there, /disk's only", clip_is("copy\n/disk/.Trash/tr.txt\n/disk/.Trash/zz.txt") && !strcmp(opens_title(files), "Файлы — Корзина"), 1);
 	say("EMU MEDIA sd2 insert\n");
 	quiet(1500);
 	keys("224 4 4u 224u"); COPY();
@@ -1043,6 +1051,67 @@ int32_t k_init_task(void *arg)
 	quiet(500);
 	keys("224 26 26u 224u");
 	wait_for(two_ctx, 0, 5000);
+	/* О34 (sketch o34-places.png): the place «Программы»: /disk/Programs and the card's at once, a file of both once (the
+	 * card's), its actions on the card's file; the title and the field name the place; a typed path: that folder alone */
+	{
+		static uint8_t buf[4096];
+		int32_t in = mv_open("/disk/System/Notes.mvx", MV_O_RDONLY, 0), out = mv_open("/sd2/malvina/Programs/Terminal.mvx", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644), n;
+		while (in >= 0 && out >= 0 && (n = mv_read(in, buf, sizeof buf)) > 0) mv_write(out, buf, (uint32_t)n);
+		mv_close(in); mv_close(out);
+		mv_mkdir("/sd2/malvina/Programs/Games", 0755);
+	}
+	files_focused();
+	click(60, 208);                         /* МЕСТА: Программы */
+	check("О34: «Программы»: the place's name in the title", title_is(files, "Файлы — Программы", 3000), 1);
+	quiet(300);
+	keys("224 4 4u 224u"); COPY();
+	check("  both folders: the card's Games, Notes, its Terminal over the image's", clip_is("copy\n/sd2/malvina/Programs/Games\n/disk/Programs/Files.mvx\n/sd2/malvina/Programs/Notes.mvx\n/sd2/malvina/Programs/Terminal.mvx"), 1);
+	row(3); keys("76 76u");                 /* Delete: the card's Terminal to the Trash */
+	for (int k = 0; k < 300 && !there("/sd2/.Trash/Terminal.mvx"); k++) quiet(10);
+	quiet(500);
+	check("  Delete: the card's one to SD2's trash, the image's kept", there("/sd2/.Trash/Terminal.mvx") && !there("/sd2/malvina/Programs/Terminal.mvx") && there("/disk/Programs/Terminal.mvx"), 1);
+	keys("224 4 4u 224u"); COPY();
+	check("  the image's Terminal shown again, still the place", clip_is("copy\n/sd2/malvina/Programs/Games\n/disk/Programs/Files.mvx\n/sd2/malvina/Programs/Notes.mvx\n/disk/Programs/Terminal.mvx") && title_is(files, "Файлы — Программы", 500), 1);
+	keys("224 225 17 17u 225u 224u");      /* the user's: a new folder, a paste in the place go to the card */
+	quiet(500); keys("40 40u");
+	for (int k = 0; k < 300 && !there("/sd2/malvina/Programs/New folder"); k++) quiet(10);
+	check("  Ctrl+Shift+N: the folder on the card", there("/sd2/malvina/Programs/New folder") && !there("/disk/Programs/New folder"), 1);
+	mv_rmdir("/sd2/malvina/Programs/New folder");
+	mv_clip_put("files", "copy\n/disk/z.txt", 16);
+	quiet(500);
+	keys("224 25 25u 224u");                /* Ctrl+V */
+	for (int k = 0; k < 300 && !there("/sd2/malvina/Programs/z.txt"); k++) quiet(10);
+	check("  Ctrl+V: onto the card", there("/sd2/malvina/Programs/z.txt") && !listed("/disk/Programs", "z.txt") && there("/disk/z.txt"), 1);
+	mv_unlink("/sd2/malvina/Programs/z.txt");
+	quiet(800);
+	row(2); keys("59 59u");                 /* F2 on the card's Notes (Games, Files, Notes, Terminal) */
+	quiet(500);
+	typed("17 17u 5 5u");
+	keys("40 40u");
+	for (int k = 0; k < 300 && !there("/sd2/malvina/Programs/nb.mvx"); k++) quiet(10);
+	check("  F2 on the card's row: renamed there", there("/sd2/malvina/Programs/nb.mvx") && !there("/sd2/malvina/Programs/Notes.mvx") && !listed("/disk/Programs", "nb.mvx"), 1);
+	mv_rename("/sd2/malvina/Programs/nb.mvx", "/sd2/malvina/Programs/Notes.mvx");
+	quiet(800);
+	row(0); keys("40 40u");                 /* Games: the card's only */
+	check("  a folder of it: «Программы › Games»", title_is(files, "Файлы — Программы › Games", 3000), 1);
+	keys("42 42u");
+	check("  Backspace: the place again", title_is(files, "Файлы — Программы", 3000), 1);
+	keys("42 42u");
+	check("  Backspace at its top: /sd2/malvina", title_is(files, "Файлы — /sd2/malvina", 3000), 1);
+	keys("226 80 80u 226u");                /* Назад (Alt+Left): «Программы» */
+	check("  Назад: the place, not /disk/Programs", title_is(files, "Файлы — Программы", 3000), 1);
+	go_path("/disk/programs");
+	quiet(300);
+	keys("224 4 4u 224u"); COPY();
+	check("  typed /disk/programs: that folder alone", title_is(files, "Файлы — /disk/programs", 3000) && clip_is("copy\n/disk/programs/Files.mvx\n/disk/programs/Terminal.mvx"), 1);
+	static const char *const places[3][2] = { { "Программы › Games", "Файлы — Программы › Games" }, { "Программы/Games", "Файлы — Программы › Games" }, { "Корзина", "Файлы — Корзина" } };
+	for (int k = 0; k < 3; k++) {           /* a place's name typed (pasted: the keys type ASCII only) */
+		mv_clip_put("text/plain;charset=utf-8", places[k][0], (uint32_t)strlen(places[k][0]));
+		click(400, 20);
+		keys("74 74u 225 77 77u 225u 224 25 25u 224u 40 40u");
+		check_s("  the place's name in the field", title_is(files, places[k][1], 3000) ? places[k][1] : opens_title(files), places[k][1]);
+	}
+	mv_unlink("/sd2/.Trash/Terminal.mvx");
 	say("EMU MEDIA sd2 eject\n");
 	quiet(1500);
 	files_focused();
@@ -1053,7 +1122,7 @@ int32_t k_init_task(void *arg)
 	check_s("Files' window takes the requests (mv_win_opens)", opens_title(files), "Файлы — /disk");
 	int32_t started = __mv_wm_sys_started;
 	point(420, 580, 1); point(420, 580, 0);  /* step г: the Dock's trash: the open Files go to /disk/.Trash */
-	check("the Dock's trash: sent to the open Files", title_is(files, "Файлы — /disk/.Trash", 3000) && __mv_wm_app_sent == files, 1);
+	check("the Dock's trash: sent to the open Files", title_is(files, "Файлы — Корзина", 3000) && __mv_wm_app_sent == files, 1);
 	check("  no second Files started", __mv_wm_sys_started - started, 0);
 	quiet(300);
 	point(790, 300, 0);

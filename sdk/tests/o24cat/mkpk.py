@@ -38,6 +38,15 @@ def make(root):
 
 make(T + '/pk')
 subprocess.run([sys.executable, TOOL, T + '/pk', T + '/www/ok', '--key', KEY, '--serial', '100'], check=True, stdout=subprocess.DEVNULL)
+# О34 olds: «Будущее» 2.9 published for 0.6, then 3.0 for 9.0: 2.9 stays as "old", the last for this system
+was = PK['future']
+PK['future'] = ('2', '2.9', '0.6') + was[3:9] + ([('b.mvx', 'System/Bin/future.mvx')],)
+make(T + '/pkf0')
+subprocess.run([sys.executable, TOOL, T + '/pkf0', T + '/www/olds0', '--key', KEY, '--serial', '103'], check=True, stdout=subprocess.DEVNULL)
+PK['future'] = ('3', '3.0', '9.0') + was[3:]
+make(T + '/pkf1')
+subprocess.run([sys.executable, TOOL, T + '/pkf1', T + '/www/olds', '--key', KEY, '--serial', '104', '--prev', T + '/www/olds0/catalog.txt'], check=True, stdout=subprocess.DEVNULL)
+PK['future'] = was
 # О31 next: Workshop 1.2: another program, its data and texts the same; Audius 1.1: the image's program and one file more
 now = dict(PK)
 PK['workshop'] = ('12', '1.2') + PK['workshop'][2:9] + ([('b.mvx', 'Programs/Workshop.mvx')] + PK['workshop'][9][1:],)

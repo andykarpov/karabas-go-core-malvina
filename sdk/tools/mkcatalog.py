@@ -3,7 +3,10 @@
     mkcatalog.py <packages> <out> --key key.pem [--serial N]     <out>/catalog.txt, icons.bin by its sum, files/<sha256>
         --root DIR: the packages' files and icons are named from DIR (sdk/packages: the repository), not beside package.txt
         --prev catalog.txt: the one published: a package whose files changed must have a greater "ver"
-        --prev with a package of the line "outside" (its files are built in a repository beside this one): it stays as
+        --prev: О34: a package whose "os" grew keeps the version before as "old" (with its "ofile" lines): the last version for each
+        older system, newest first, the files already on the server; --hist catalog.txt (again and again): older catalogues, read
+        for these too
+    --prev with a package of the line "outside" (its files are built in a repository beside this one): it stays as
             published until --only names it, and its files need not be there
         --only ID,ID: with --prev: the new packages are these, the others stay as published, line by line (a program built
             again for a newer OS differs in its table of libraries alone, and would not start on the OS it was made for)
@@ -105,6 +108,8 @@ def package(folder, pid, root=None, read=True):
     for k in ('ver', 'show', 'os', 'kind', 'name', 'about', 'icon'):
         if not f.get(k):
             die(f'{pid}: no "{k}"')
+    if re.search(r'\s', f['show']):
+        die(f'{pid}: "show" with a blank (the line "old" is cut at blanks)')
     if not re.fullmatch(r'[1-9][0-9]{0,5}', f['ver']) or not re.fullmatch(r'[0-9]{1,3}\.[0-9]{1,3}', f['os']) or f['kind'] not in KINDS:
         die(f'{pid}: ver, os or kind')
     if not 1 <= len(files) <= MAX_FILES or len({p.lower() for _, p in files}) != len(files):
@@ -164,6 +169,39 @@ def published(path):
     return out
 
 
+def versions(rows):
+    """the latest and the "old" of a package's lines: [(ver, show, (major, minor), [the file lines as "ofile .."])]"""
+    out = []
+    for ln in rows:
+        k, _, v = ln.partition(' ')
+        if k == 'id' or k == 'old':
+            out.append([0, '', (0, 0), []])
+            if k == 'old':
+                ver, show, osv = v.split(' ')
+                out[-1][:3] = int(ver), show, tuple(map(int, osv.split('.')))
+        elif k == 'ver' and len(out) == 1:
+            out[0][0] = int(v)
+        elif k == 'show' and len(out) == 1:
+            out[0][1] = v
+        elif k == 'os' and len(out) == 1:
+            out[0][2] = tuple(map(int, v.split('.')))
+        elif k in ('file', 'ofile'):
+            out[-1][3].append('ofile ' + v)
+    return out
+
+
+def with_olds(ls, known):
+    """ls (one package's lines, without "old") with the last version for each older system of known (versions())"""
+    ver, _, osv, _ = versions(ls)[0]
+    olds, low = [], osv
+    for v, show, o, files in sorted(known, key=lambda e: -e[0]):
+        if v < ver and o < low and files and not any(v == x[0] for x in olds):
+            olds.append((v, show, o, files))
+            low = o
+    add = [ln for v, show, o, files in olds for ln in [f'old {v} {show} {o[0]}.{o[1]}'] + files]
+    return ls[:-1] + add + ['end']
+
+
 def write(path, data):
     """beside, then renamed: the server never shows a half"""
     if os.path.exists(path) and open(path, 'rb').read() == data:
@@ -184,6 +222,7 @@ def main():
     ap.add_argument('--root')
     ap.add_argument('--prev')
     ap.add_argument('--only')
+    ap.add_argument('--hist', action='append', default=[])
     ap.add_argument('--image', action='store_true')
     ap.add_argument('--without', action='append', default=[])
     a = ap.parse_args()
@@ -221,6 +260,7 @@ def main():
         die('malvina: the id of the system\'s own row (tools/mksystem.py)')
     lines, icons, blobs, places = [], b'', {}, {}
     prev = published(a.prev) if a.prev else {}
+    hist = [published(h) for h in a.hist]
     only = set(a.only.split(',')) if a.only else {d for d in ids if d not in prev or 'outside' not in fields(os.path.join(a.packages, d))}
     if a.only and not a.prev or only - set(ids):
         die(f'--only: {"it needs --prev" if not a.prev else "no package " + ", ".join(sorted(only - set(ids)))}')
@@ -233,6 +273,8 @@ def main():
             ls, bl = prev[pid][2], {}                     # its files are on the server
         elif pid in prev and (ver < prev[pid][0] or (ver == prev[pid][0] and files != prev[pid][1])):
             die(f'{pid}: not as published, its version must be over {prev[pid][0]}')
+        ls = [ln for ln in ls if not ln.startswith(('old ', 'ofile '))]   # О34: made again from what was published
+        ls = with_olds(ls, [e for h in [prev] + hist if pid in h for e in versions(h[pid][2])])
         for ln in ls:
             if ln.startswith('file '):
                 p = ln.split(' ', 3)[3].lower()

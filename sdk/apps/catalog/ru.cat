@@ -261,3 +261,7 @@
 180 Адрес не отвечает.
 # The catalogue did not open:\nthe mirror %s does not have it.
 181 Каталог не открылся:\nна зеркале %s его нет.
+# \s· %s needs Malvina %ld.%ld
+182 \s· для %s нужна Malvina %ld.%ld
+# The last version for this system: %s needs Malvina %ld.%ld.
+183 Последняя версия для этой системы: для %s нужна Malvina %ld.%ld.

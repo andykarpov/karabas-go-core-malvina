@@ -10,6 +10,11 @@ ROM=$(cd "$(dirname "$0")/../.." && pwd)/../build/sdk/loader.rom
 for L in ru en; do
 	T=$(mktemp -d)
 	cp "$IMG" "$T/disk.img"
+	# the files View and Play are shown with (the image has none since 2026-12-21)
+	mkdir -p "$T/m/Pictures" "$T/m/Sounds"
+	python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).convert("RGB").crop((0, 40, 1024, 680)).save(sys.argv[2], optimize=True)' "$(dirname "$0")/../../../docs/sketches/o7-media.png" "$T/m/Pictures/screen.png"
+	cp "$(dirname "$0")/../o6demo/media/crushing-enemies.mod" "$T/m/Sounds/"
+	mcopy -s -o -i "$T/disk.img" "$T/m/Pictures" "$T/m/Sounds" ::Documents/
 	[ "$L" = en ] && mdel -i "$T/disk.img" ::System/Settings/locale.cfg
 	# О28: the safe mode of the board's own system, by F8 at the boot screen (its window with 12 px around)
 	cp "$T/disk.img" "$T/safe.img"

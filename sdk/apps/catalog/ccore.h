@@ -7,7 +7,9 @@
  *   serial <N>                          grows: a catalogue older than the one kept is not taken
  *   icons <sha256> <bytes>              ARGB4444 big-endian: 32 x 32, then 48 x 48 of each, in the packages'
  *                                     order
- *   id .. ver .. show .. os .. kind .. name .. name.ru .. about .. news ..; file <sha256> <bytes> <place>; end
+ *   id .. ver .. show .. os .. kind .. name .. name.ru .. about .. news ..; file <sha256> <bytes> <place>;
+ *     О34: then, newest first, the last versions for older systems: old <ver> <show> <os>; ofile <sha256> <bytes> <place> ..
+ *     (a Catalogue before 1.5 passes these lines over); end
  *   done
  * Every file: <base>/files/<sha256>. */
 #ifndef CCORE_H
@@ -26,6 +28,8 @@ struct cat_pkg {
 	const char *id, *show, *name[3], *about[3], *news[3];   /* [0] English, [1] Russian ([0] when there is none), [2] Ukrainian ([1]) */
 	int32_t ver, os, kind, nfiles, file0;                   /* files: file[file0 ..] */
 	uint32_t bytes;
+	const char *new_show;                   /* О34: an "old" taken for this system: the latest version, its OS (new_os); else 0 */
+	int32_t new_os, olds;                   /* olds: "old" lines read, the last taken: -1 */
 };
 struct cat {
 	uint32_t serial, icons_bytes;
@@ -35,7 +39,8 @@ struct cat {
 	struct cat_file file[CAT_MAX * 4];
 };
 enum { CE_OK = 0, CE_SIG = -1, CE_TEXT = -2, CE_NEW = -3 };     /* CE_NEW: a later format: the program is too old for it */
-int cat_open(char *text, uint32_t n, const uint8_t key[256], struct cat *c);    /* text (n bytes, text[n] = 0) is cut into strings, c points into it */
+int cat_open(char *text, uint32_t n, const uint8_t key[256], int32_t os, struct cat *c);    /* text (n bytes, text[n] = 0) is cut into strings, c points into
+                                                                                         * it; os: this system's, the "old" for it taken */
 
 /* О31: system.txt, a newer system (tools/mksystem.py), signed the same way:
  *   malvina-system 1; ver, show; news, news.ru, news.uk; file <sha256> <bytes> <place>: SYSD_KERNEL, SYSD_START, then the places as

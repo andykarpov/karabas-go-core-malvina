@@ -261,3 +261,7 @@
 180 Адрес молчит как партизан.
 # The catalogue did not open:\nthe mirror %s does not have it.
 181 Каталог не аткрылся:\nна зеркале %s ево нету.
+# \s· %s needs Malvina %ld.%ld
+182 \s· для %s нада Malvina %ld.%ld
+# The last version for this system: %s needs Malvina %ld.%ld.
+183 Паследняя версия для этай систимы: для %s нада Malvina %ld.%ld.

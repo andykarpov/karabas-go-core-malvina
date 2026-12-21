@@ -81,6 +81,10 @@ folder's contents.
 - Keys: Ctrl+C / Ctrl+X / Ctrl+V — copy, cut, paste; F2 — rename; Delete — to the Trash; Ctrl+Shift+N — a new
   folder; Ctrl+W — close the window.
 - The Trash shows what is deleted on every disk; it goes back to its old place until the Trash is emptied.
+- Programs shows both the image's programs (`/disk/Programs`) and those installed on the card (`/sd2/malvina/Programs`);
+  the card's are marked "SD2", and when the image has one of the same name, the card's is the one that runs. Here and in the
+  Trash the path field shows the place's name; where the selected file is shows in the status line. A typed
+  `/disk/Programs` opens the image's folder alone.
 - With an SD2 card the Documents are on it, in `/sd2/malvina/Documents`: a new system image does not touch them.
 
 ## The Terminal and the shell

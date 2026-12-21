@@ -70,7 +70,25 @@ static char *body_of(char *t, uint32_t n, uint32_t max, const uint8_t key[256], 
 	*e = CE_TEXT;
 	return strlen(t) == n ? t : 0;
 }
-int cat_open(char *t, uint32_t n, const uint8_t key[256], struct cat *c)
+static int os_of(const char *a, int32_t *os)             /* "0.12" */
+{
+	uint32_t v, lo;
+	const char *q = num(a, &v);
+	if (!q || *q != '.' || !(q = num(q + 1, &lo)) || *q || v > 255 || lo > 255) return 0;
+	*os = (int32_t)(v << 8 | lo);
+	return 1;
+}
+static int file_of(struct cat *c, struct cat_pkg *p, const char *a, int keep)
+{
+	struct cat_file x, *f = keep ? &c->file[c->nfiles] : &x;
+	if (keep && (c->nfiles == CAT_MAX * 4 || p->nfiles == CAT_FILES)) return 0;
+	const char *q = sum_bytes(a, f->sum, &f->bytes);
+	if (!q || *q != ' ' || !f->bytes || strlen(q + 1) > 80) return 0;
+	f->place = q + 1;
+	if (keep) { c->nfiles++; p->nfiles++; p->bytes += f->bytes; }
+	return 1;
+}
+int cat_open(char *t, uint32_t n, const uint8_t key[256], int32_t os, struct cat *c)
 {
 	static const char *const kinds[CK_N] = { "game", "app", "net", "system" };
 	uint32_t v;
@@ -90,9 +108,10 @@ int cat_open(char *t, uint32_t n, const uint8_t key[256], struct cat *c)
 			if (!p->name[1]) p->name[1] = p->name[0];
 			if (!p->about[1]) p->about[1] = p->about[0];
 			if (!p->news[1]) p->news[1] = p->news[0];
-			if (!p->name[2]) p->name[2] = p->name[1];
-			if (!p->about[2]) p->about[2] = p->about[1];
-			if (!p->news[2]) p->news[2] = p->news[1];
+			if (!p->name[2]) p->name[2] = p->name[0];   /* no Ukrainian: the English (user, 2026-12-21) */
+			if (!p->about[2]) p->about[2] = p->about[0];
+			if (!p->news[2]) p->news[2] = p->news[0];
+			if (p->new_show) p->news[0] = p->news[1] = p->news[2] = 0;     /* the news are of the latest */
 			p = 0;
 			continue;
 		} else return CE_TEXT;
@@ -117,21 +136,30 @@ int cat_open(char *t, uint32_t n, const uint8_t key[256], struct cat *c)
 		else if (!strcmp(s, "about")) p->about[ru] = a;
 		else if (!strcmp(s, "news")) p->news[ru] = a;
 		else if (!strcmp(s, "kind")) { for (int k = 0; k < CK_N; k++) if (!strcmp(a, kinds[k])) p->kind = k; if (p->kind < 0) p->kind = CK_APP; }
-		else if (!strcmp(s, "os")) {
-			uint32_t lo;
+		else if (!strcmp(s, "os")) { if (p->olds || !os_of(a, &p->os)) return CE_TEXT; }
+		else if (!strcmp(s, "file")) { if (p->olds || !file_of(c, p, a, 1)) return CE_TEXT; }
+		else if (!strcmp(s, "old")) {           /* О34: "<ver> <show> <os>", newest first */
+			char *sh = strchr(a, ' '), *o = sh ? strchr(sh + 1, ' ') : 0;
+			int32_t oos;
+			if (!o || p->os < 0 || !p->nfiles) return CE_TEXT;
+			*sh++ = 0;
+			*o++ = 0;
 			const char *q = num(a, &v);
-			if (!q || *q != '.' || !(q = num(q + 1, &lo)) || *q || v > 255 || lo > 255) return CE_TEXT;
-			p->os = (int32_t)(v << 8 | lo);
-		} else if (!strcmp(s, "file")) {
-			if (c->nfiles == CAT_MAX * 4 || p->nfiles == CAT_FILES) return CE_TEXT;
-			struct cat_file *f = &c->file[c->nfiles];
-			const char *q = sum_bytes(a, f->sum, &f->bytes);
-			if (!q || *q != ' ' || !f->bytes || strlen(q + 1) > 80) return CE_TEXT;
-			f->place = q + 1;
-			c->nfiles++;
-			p->nfiles++;
-			p->bytes += f->bytes;
-		}
+			int32_t before = p->olds < 0 ? -p->olds : p->olds ? p->olds : p->ver;     /* each older than the one before */
+			if (!q || *q || !v || v >= (uint32_t)before || !*sh || strlen(sh) > 11 || !os_of(o, &oos)) return CE_TEXT;
+			int take = p->os > os && oos <= os;     /* the first that fits: the latest for this system */
+			if (take) {
+				p->new_show = p->show;
+				p->new_os = p->os;
+				p->ver = (int32_t)v;
+				p->show = sh;
+				p->os = oos;
+				c->nfiles = p->file0;
+				p->nfiles = 0;
+				p->bytes = 0;
+			}
+			p->olds = take ? -(int32_t)v : (int32_t)v;
+		} else if (!strcmp(s, "ofile")) { if (!p->olds || !file_of(c, p, a, p->olds < 0)) return CE_TEXT; }
 	}
 	return CE_TEXT;                                 /* no "done" */
 }
@@ -156,7 +184,7 @@ int sysd_open(char *t, uint32_t n, const uint8_t key[256], uint32_t img, struct 
 		const char *q;
 		if (!a) {
 			if (strcmp(s, "done") || e[1] || !d->ver || !d->show || d->n <= SYSD_START || ru != d->nnews || (uk && uk != ru)) return CE_TEXT;
-			for (int k = uk; k < ru; k++) d->news[k][2] = d->news[k][1];
+			for (int k = uk; k < ru; k++) d->news[k][2] = d->news[k][0];
 			for (int k = 0; k < d->n; k++) {
 				if (!named) d->want[k] = k != SYSD_START;
 				if (d->want[k]) d->bytes += d->file[k].bytes;

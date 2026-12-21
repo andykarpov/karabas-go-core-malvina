@@ -19,7 +19,7 @@ done
 if [ "$2" != --no-cfg ]; then
 	mmd -i "$IMG" ::System/Settings 2>/dev/null || true
 	T=$(mktemp)
-	printf 'lang = ru\n' > "$T"
+	printf 'lang = %s\n' "${L10N_LANG:-ru}" > "$T"   # L10N_LANG: another language for a look
 	mcopy -o -i "$IMG" "$T" ::System/Settings/locale.cfg
 	rm -f -- "$T"
 fi
