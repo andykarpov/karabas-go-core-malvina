@@ -992,9 +992,11 @@ int main(int argc, char **argv)
 	cs_look(&V);
 	mv_ui_draw(u);
 	refresh();
-	int loaded = 0, card = 0;
+	int loaded = 0, card = 0, stale = 0;
 	mv_port_t *watch = mv_port_create(0);   /* the card put in, taken out */
 	if (watch) mv_volume_watch(watch, 1);
+	mv_port_t *dw = mv_port_create(0);      /* О34: the card's catalogue files: a check by another process (wm's "-check") */
+	if (dw) mv_dir_watch(dw, 2, PKG_DIR);
 	struct mv_event e = { .size = sizeof e };
 	struct mv_ui_act a = { .size = sizeof a };
 	while (!quit) {
@@ -1003,7 +1005,13 @@ int main(int argc, char **argv)
 		int got = mv_event(&e, t < 100000 ? t : 100000) == 1;
 		if (th_new()) { fonts(); mv_ui_draw(u); refresh(); if (mw) mirror_draw(); }
 		tick();
-		for (struct mv_msg *m; watch && (m = mv_msg_get(watch)); mv_free(m)) card = 1;
+		for (struct mv_msg *m; watch && (m = mv_msg_get(watch)); mv_free(m)) { card = 1; if (dw) mv_dir_watch(dw, 2, PKG_DIR); }
+		for (struct mv_msg *m; dw && (m = mv_msg_get(dw)); mv_free(m)) stale = 1;
+		if (stale && loaded && !V.op && !mw) {     /* checked since it was read: the card's catalogue again (the list, the updates) */
+			int64_t c = cs_checked();
+			if (c == checked) stale = 0;
+			else if (cs_order(CO_LOAD, 0, 0)) { stale = 0; checked = c; cs_look(&V); }
+		}
 		if (card && !V.op && cs_order(CO_LOAD, 0, 0)) { card = 0; cs_look(&V); }
 		if (mw) mirror_tick();
 		if (!loaded && V.ended && !m_want && !m_try) {               /* the card's shown; older than a day: asked again at once */
@@ -1033,6 +1041,7 @@ int main(int argc, char **argv)
 		if (mv_ui_event(u, &e, &a) == 1) ui_act(&a);
 	}
 	mv_volume_watch(0, 0);
+	if (dw) mv_dir_watch(dw, 0, 0);
 	mirror_close();
 	cs_quit();
 	mv_ui_free(u);

@@ -243,6 +243,19 @@ static void main_(void)
 	mv_close(held);
 	check("done by the start", pkg_start(0x0006) == 0 && !there(K "irc.del") && !there(P "Programs/IRC.mvx"), 1);
 
+	/* О34: a check by another process (wm's "-check") while the window is open: the list read again, its updates shown */
+	put(K "updates.txt", "checked 1797786000\n");   /* 2026-12-20 17:40: not a day; the window does not ask by itself */
+	t = start("ok", 0);
+	quiet(4000);
+	key(59, 0);                             /* «Обновления»: none */
+	put(K "updates.txt", "checked 5\n");     /* a day passed for "-check" (the window: read again, the same) */
+	mv_tid_t c = start("next", "-check");
+	check("  -check by another process ends", ended(c, 30), 1);
+	check("  it took the next catalogue", strstr(text(K "updates.txt"), "\nAudius 1.1\n") != 0, 1);
+	quiet(3000);
+	shot("u1");                             /* the open window: Workshop 1.2 and Audius 1.1 to update */
+	close_it(t);
+
 	/* О31: what did not change is not fetched (run.sh counts /next/files) */
 	t = start("next", 0);
 	quiet(4000);

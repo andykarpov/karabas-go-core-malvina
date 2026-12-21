@@ -14,6 +14,8 @@ mutant() {   # $1 = what, $2 = catalog.c | cstore.c, $3 = sed script, $4 = the m
 		true
 	) &
 }
+mutant "О34: the open window not told of a check" catalog.c 's/^\tif (dw) mv_dir_watch(dw, 2, PKG_DIR);$/\t(void)0;/'
+mutant "О34: told, not read again" catalog.c 's/if (c == checked) stale = 0;/if (1) stale = 0;/'
 mutant "a damaged file taken" cstore.c 's/ || memcmp(got, f->sum, 32))) r = CSE_SUM/)) r = CSE_SUM/'
 mutant "a lost connection: all fetched again" cstore.c 's/if (have(p, f)) {/if (0) {/'
 mutant "an unchanged file fetched again" cstore.c 's/(uint8_t)have(at, &ord.f\[k\])/0/'
