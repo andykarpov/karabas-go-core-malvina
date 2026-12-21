@@ -1,6 +1,6 @@
 /* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS (OS-API 61): a program's name and icon read from its MVX2 file, without starting it (the
- * menu at the sign, "All programs", "Files"). Plain file reads (os/mvx2.h is the format); not a slot of the
+ * menu at the sign, "Files"; "All programs" until О30). Plain file reads (os/mvx2.h is the format); not a slot of the
  * OS - the code is linked into who uses it (wm in the kernel image, the programs). */
 #ifndef OS_MVX2INFO_H
 #define OS_MVX2INFO_H

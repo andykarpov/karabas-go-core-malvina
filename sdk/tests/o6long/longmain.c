@@ -1,4 +1,4 @@
-/* О6.4 o6long: many programs at once on o6apps' disk with Clock copied (tests/o6long/run.sh): 10 of them pinned
+/* О6.4 o6long: many programs at once on its disk (once o6apps') with Clock copied (tests/o6long/run.sh): 10 of them pinned
  * (dock.cfg) and NPROG running - the Dock with 26 programs in icons 16 a step 24 (o6-long.png B; longcheck.py draws
  * its rows again); frames to look at: the sign's Programs submenu (40 programs, scrolled), Alt+Tab (16). */
 #ifndef NPROG

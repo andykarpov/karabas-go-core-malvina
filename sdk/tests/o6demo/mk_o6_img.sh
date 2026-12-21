@@ -1,7 +1,7 @@
 #!/bin/bash
 # О6.1: the board's SD image /malvina_o6demo.img (FAT16 16 MB, AUTORUN.MVX = o6demo): o5term's disk (the fonts,
 # /System/Bin: sh, the commands, lua) + /Programs (Terminal, Рисовалка, Часы) + /System/Settings/dock.cfg (Terminal
-# and Рисовалка pinned; Часы not, to pin by the menu) + /System/Apps.mvx ("Все программы…"). Checked once on the emulator (boots, the terminal opens).
+# and Рисовалка pinned; Часы not, to pin by the menu). Checked once on the emulator (boots, the terminal opens).
 # О6.2: + /Programs/Files.mvx (pinned first) and files to try it on (Documents: a text, a Lua and a sh script; О17: the
 # folder with a folder and the 1 MB file for «Копирование» gone, the user: not needed).
 # О7.3: + /Programs/View.mvx («Просмотр», Files opens pictures with it) and Documents/Pictures (a screen 1024 x 640 as
@@ -53,7 +53,6 @@ mmd -i "$img" ::System/Settings 2>/dev/null || true   # О6.3: tests/l10n/add_ru
 mcopy -i "$img" "$B/o5term/term.mvx" ::Programs/Terminal.mvx
 mcopy -i "$img" "$B/sdk/o4/paint.mvx" ::Programs/Paint.mvx           # Б1.4 «Рисовалка» (the О4 stub icon_paint.mvx: the tests only)
 mcopy -i "$img" "$B/sdk/o4/clock.mvx" ::Programs/Clock.mvx           # Б1.3 «Часы» (the О4 stub icon_clock.mvx: the tests only)
-mcopy -i "$img" "$B/sdk/o4/apps.mvx" ::System/Apps.mvx
 mcopy -i "$img" "$B/sdk/o4/power.mvx" ::System/Power.mvx          # О28: switching off, the safe mode
 mcopy -i "$img" "$B/sdk/o4/files.mvx" ::Programs/Files.mvx
 mcopy -i "$img" "$B/sdk/o4/settings.mvx" ::Programs/Settings.mvx   # О6.3 «Настройки» (pinned after Paint)

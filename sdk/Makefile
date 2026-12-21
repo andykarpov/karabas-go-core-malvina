@@ -82,7 +82,7 @@ $(EMU):
 # user's word), a caught mutant's emulator stopping at its first WRONG. CHECK_J tests at a time (2-3: the rules).
 CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc importcheck o3fs o3cut \
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
-	o4menu o6menu o6sys o6dock o6apps o6clock o4tab o4ui o6ui o6vol \
+	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power apptemplatetest
@@ -809,7 +809,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := apps/power/ru.cat apps/devices/ru.cat os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/apps/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/catalog/ru.cat apps/basic/ru.cat apps/mcode/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := apps/power/ru.cat apps/devices/ru.cat os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/catalog/ru.cat apps/basic/ru.cat apps/mcode/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/MalvinaSans-13.mvf $(O4)/badfonts
@@ -1514,14 +1514,6 @@ importcheck: $(OP)/lt.mvx $(OP)/ltv.mvx tests/o2/importcheck.sh
 	@tests/o2/importcheck.sh "$(O2LD)" $(OP) $(O2) $(KB) $(CROSS)
 .PHONY: importcheck
 .PHONY: o2proc
-# О6.1: /disk/System/Apps.mvx, "Все программы…" (apps/apps; mvx2_info linked in)
-APPSAPP := apps/apps
-$(O4)/apps.mvx: $(APPSAPP)/apps.c $(APPSAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h os/wm/desk.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/locale.h os/include/l10n.h os/include/theme.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
-	@mkdir -p $(O4)
-	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/apps.o $<
-	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/apps_info.o os/exec/mvx2info.c
-	$(O2LD) -o $(O4)/apps.elf $(OP)/crt0.o $(O4)/apps.o $(O4)/apps_info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(O4)/apps.elf $@ --name Programs --gui --icon $(APPSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 # О28: /disk/System/Power.mvx, switching off and the safe mode's window (apps/power; os/dos/pkg.c, the kernel's too); power-mut:
 # from PW_SRC into PW_OUT.mvx (its mutants)
 PWAPP := apps/power
@@ -2063,8 +2055,8 @@ $(O4)/o6en.mvx: tests/o6en/enmain.c tests/o3fs/blobs.S $(O4)/tabpack.pak $(KOBJ)
 	$(CC) $(ARCH) -DO2_PACK='"$(O4)/tabpack.pak"' -c -o $(O4)/enblobs.o tests/o3fs/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o6en.elf $(KOBJ) $(O4)/enmain.o $(O4)/enblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o6en.elf $@ --cross $(CROSS) >/dev/null
-o6en: $(O4)/o6en.mvx $(O4)/o6files.img $(O4)/settings.mvx $(O4)/apps.mvx $(EMU) tests/o6en/run.sh
-	@tests/o6en/run.sh $(O4) $(EMU) $(O4)/o6en.mvx $(O4)/o6files.img $(O4)/settings.mvx $(O4)/apps.mvx
+o6en: $(O4)/o6en.mvx $(O4)/o6files.img $(O4)/settings.mvx $(EMU) tests/o6en/run.sh
+	@tests/o6en/run.sh $(O4) $(EMU) $(O4)/o6en.mvx $(O4)/o6files.img $(O4)/settings.mvx
 .PHONY: o6en
 # О6.4 o6long: many programs at once (tests/o6long): the Dock, the sign's submenu, Alt+Tab
 $(O4)/o6long.mvx: tests/o6long/longmain.c tests/o3fs/blobs.S $(O4)/tabpack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
@@ -2073,31 +2065,15 @@ $(O4)/o6long.mvx: tests/o6long/longmain.c tests/o3fs/blobs.S $(O4)/tabpack.pak $
 	$(CC) $(ARCH) -DO2_PACK='"$(O4)/tabpack.pak"' -c -o $(O4)/longblobs.o tests/o3fs/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o6long.elf $(KOBJ) $(O4)/longmain.o $(O4)/longblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o6long.elf $@ --cross $(CROSS) >/dev/null
-o6long: $(O4)/o6long.mvx $(O4)/o6apps.img $(O4)/icon_clock.mvx $(EMU) tests/o6long/run.sh tests/o6long/longcheck.py $(O4KS)/deskcheck.py
-	@tests/o6long/run.sh $(O4) $(EMU) $(O4)/o6long.mvx $(O4)/o6apps.img $(O4)/icon_clock.mvx $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+o6long: $(O4)/o6long.mvx $(O4)/o6long.img $(O4)/icon_clock.mvx $(EMU) tests/o6long/run.sh tests/o6long/longcheck.py $(O4KS)/deskcheck.py
+	@tests/o6long/run.sh $(O4) $(EMU) $(O4)/o6long.mvx $(O4)/o6long.img $(O4)/icon_clock.mvx $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/longmain.o $(O4)/longblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6long
-# О6.1 o6apps: "Все программы…" (tests/o6apps); apps-mut: Apps.mvx from APPS_SRC into APPS_OUT.mvx (its mutants)
-O6AS    := tests/o6apps
 $(O4)/longname.mvx: $(O5M)/term.mvx tools/mkmvx2.py
 	python3 tools/mkmvx2.py $(O5M)/term.elf $@ --name "Монитор памяти XL" --gui --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/locale.imp >/dev/null
-$(O4)/o6apps.mvx: $(O6AS)/appsmain.c tests/o3fs/blobs.S $(O4)/tabpack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
-	@mkdir -p $(O4)
-	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/appsmain.o $<
-	$(CC) $(ARCH) -DO2_PACK='"$(O4)/tabpack.pak"' -c -o $(O4)/appsblobs.o tests/o3fs/blobs.S
-	$(LD) $(LDFLAGS) -o $(O4)/o6apps.elf $(KOBJ) $(O4)/appsmain.o $(O4)/appsblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
-	python3 tools/mkmvx.py $(O4)/o6apps.elf $@ --cross $(CROSS) >/dev/null
-$(O4)/o6apps.img: $(O6AS)/mkimg.sh $(O4)/apps.mvx $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx $(O5M)/term.mvx $(O4)/longname.mvx $(wildcard fonts/*.mvf) $(RUCATS) tests/l10n/add_ru.sh
-	$(O6AS)/mkimg.sh $@ fonts $(O4)/apps.mvx $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx $(O5M)/term.mvx $(O4)/longname.mvx
+$(O4)/o6long.img: tests/o6long/mkimg.sh $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx $(O5M)/term.mvx $(O4)/longname.mvx $(wildcard fonts/*.mvf) $(RUCATS) tests/l10n/add_ru.sh
+	tests/o6long/mkimg.sh $@ fonts $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx $(O5M)/term.mvx $(O4)/longname.mvx
 	@tests/l10n/add_ru.sh $@   # О6.3: the Russian texts (ru catalogs, lang = ru)
-apps-mut:
-	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(APPSAPP) -c -o $(APPS_OUT).o $(APPS_SRC)
-	$(O2LD) -o $(APPS_OUT).elf $(OP)/crt0.o $(APPS_OUT).o $(O4)/apps_info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(APPS_OUT).elf $(APPS_OUT).mvx --name Programs --gui --icon $(APPSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
-o6apps: $(O4)/o6apps.mvx $(O3)/sd2a.img $(O4)/o6apps.img $(EMU) $(O6AS)/appscheck.py $(O4US)/uicheck.py $(O4KS)/deskcheck.py $(O4FS)/mvfdraw.py
-	@$(O6AS)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
-		"$(KOBJ) $(O4)/appsmain.o $(O4)/appsblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/o6apps.img "$(MAKE) -s -C $(CURDIR) apps-mut" $(O3)/sd2a.img
-.PHONY: o6apps apps-mut
 
 # О6.2 o6ui: the ui's side list, table, grid in a field, progress bar (tests/o6ui)
 O6US    := tests/o6ui
@@ -2687,7 +2663,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h os/include/theme.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/apps/ru.cat:apps/apps/apps.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c
+CATS := apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c
 catcheck:
 	@for c in $(CATS); do python3 tools/catcheck.py ru $$(echo $$c | tr ':' ' ') || exit 1; done
 .PHONY: catcheck
@@ -2867,7 +2843,6 @@ O6IMG_PARTS := $(ROOT)/build/o6board/o6demo.mvx \
 	$(ROOT)/build/sdk/o4/icon_paint.mvx \
 	$(ROOT)/build/sdk/o4/icon_clock.mvx \
 	$(ROOT)/build/o5term/term.mvx \
-	$(ROOT)/build/sdk/o4/apps.mvx \
 	$(ROOT)/build/sdk/o4/power.mvx \
 	$(ROOT)/build/sdk/o4/files.mvx \
 	$(ROOT)/build/sdk/o4/settings.mvx \

@@ -50,11 +50,9 @@ The interface language is English in the testers' build and Russian in the devel
 
 ![The programs' menu](../img/en/menu.png)
 
-The sign's menu has "About Malvina", the programs with the "Games" submenu, "All programs…", "Files",
-"Settings…" and "Switch off…". All programs live in the folder `/disk/Programs`, the games in `/disk/Programs/Games`. The Programs
-window shows them as icons.
-
-![Programs](../img/en/apps.png)
+The sign's menu has "About Malvina", the programs with the "Games" submenu, "Files", "Settings…" and "Switch off…".
+The programs live in the folder `/disk/Programs`, the games in `/disk/Programs/Games`; the "Programs" submenu shows the ones
+installed from the catalogue too.
 
 ### Switching off and restarting
 

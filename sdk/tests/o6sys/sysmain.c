@@ -122,20 +122,19 @@ int32_t k_init_task(void *arg)
 	item(2, 0, 100, "Рисовалка", "Paint.mvx");
 	item(2, 0, 102, "Терминал", "Terminal.mvx");
 	item(2, 0, 103, "Часы", "Clock.mvx");
-	item(1, MV_MENU_OFF, 2, "Все программы…", 0);
 	item(1, MV_MENU_SEP, 0, 0, 0);
 	item(1, MV_MENU_OFF, 3, "Файлы", 0);
 	item(1, MV_MENU_OFF, 4, "Настройки…", 0);
 	say("CTXITEM 1 0 1 0 0 - 0\nDESKCLOCK 09:30\nDESKDOCK 0\nDESKBAR -\nDECOWIN none\n");
 
 	click(16, 12);
-	check("a click on the sign: a menu under it, 144 high (5 rows, 2 lines)", menu_on() && __mv_wm_hw[0].x == 0 && __mv_wm_hw[0].y == 23 && __mv_wm_hw[0].h == 144, 1);
+	check("a click on the sign: a menu under it, 120 high (4 rows, 2 lines; О30: no «Все программы…»)", menu_on() && __mv_wm_hw[0].x == 0 && __mv_wm_hw[0].y == 23 && __mv_wm_hw[0].h == 120, 1);
 	say("cost: the menu at the sign built (the disk read, 5 programs, 3 directories + one in one): %lu us\n", (unsigned long)__mv_wm_sys_us);
 	point(60, row(48), 0);
 	say("MENUSHOT t1 sys -1 2 0\n");        /* the frame, sys, the submenu's item, the row lit, the top row */
 	say("EMU SHOTS 1 t1\n");
 	quiet(100);
-	click(60, row(104));
+	click(60, row(80));
 	check("  \"Файлы\" (grey: no Files.mvx) clicked: still open, nothing started", menu_on() && __mv_wm_sys_started == 0, 1);
 	click(60, row(48));
 	check("  \"Программы\": Tools, \"Игры\" + 3 programs in its place (not Broken.mvx, Dir.mvx, readme.txt): 160 high", menu_on() && __mv_wm_hw[0].h == 160, 1);
@@ -155,7 +154,7 @@ int32_t k_init_task(void *arg)
 	say("EMU SHOTS 1 t4\n");
 	quiet(100);
 	keys("80 80u");
-	check("  ← again: the menu (144 high)", menu_on() && __mv_wm_hw[0].h == 144, 1);
+	check("  ← again: the menu (120 high)", menu_on() && __mv_wm_hw[0].h == 120, 1);
 	click(16, 12);
 	check("  the sign clicked again: closed", menu_on(), 0);
 	click(16, 12);

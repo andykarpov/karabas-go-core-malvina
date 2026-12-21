@@ -821,6 +821,7 @@ static mv_err_t usb_adopt(mv_tid_t proc, int32_t i, uint8_t gen)
 	mv_permit();
 	return r;
 }
+int32_t __mv_usb_held(void) { return usb.ends; }   /* the tests: /dev/usb's open ends, read without a gc (o25dev) */
 void __mv_stream_gc(void)               /* wm, after a task ended: the port back to the console though nobody calls dos */
 {
 	mv_forbid();

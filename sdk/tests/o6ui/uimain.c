@@ -287,6 +287,10 @@ int32_t k_init_task(void *arg)
 	f = P.n;
 	keys("78 78u");                         /* PgDn: a page of rows down */
 	check("Tab: the grid (3 columns beside its scroll bar); PgDn: a row down (2 -> 5)", last(f, GRID, MV_UI_CHANGE, 5), 1);
+	keys("82 82u");                         /* О30 (from o6apps): Up a row (5 -> 2), Down a row back (2 -> 5) */
+	f = P.n;
+	keys("81 81u");
+	check("  Down: the cell a row below (2 -> 5), not the next", last(f, GRID, MV_UI_CHANGE, 5), 1);
 	cmd(C_SET, PROG, 100);
 	check("the progress bar: 100", cmd(C_GET, PROG, 0), 100);
 	cmd(C_SET, PROG, 140);
@@ -348,6 +352,10 @@ int32_t k_init_task(void *arg)
 	point(gx + 88, gy, 0, 0);
 	quiet(800);
 	check("  the next cell (\"term.mvx\", whole): none", tip(), 0);
+	f = P.n;                                /* О30 (from o6apps): a double click on a cell: MV_UI_ENTER of it */
+	point(gx + 88, gy, 1, 0); point(gx + 88, gy, 0, 0); point(gx + 88, gy, 1, 0); point(gx + 88, gy, 0, 0);
+	quiet(100);
+	check("  a double click on a grid's cell: MV_UI_ENTER of it (the one selected)", P.n >= f + 2 && P.log[P.n - 1].what == MV_UI_ENTER && P.log[P.n - 1].id == GRID && P.log[P.n - 1].value == cmd(C_GET, GRID, 0), 1);
 	point(P.in.x + 60, P.in.y + 4 + 24 + 40 + 10, 0, 0);
 	quiet(800);
 	check("the side list: SD2's name not cut: none", tip(), 0);
