@@ -238,6 +238,45 @@ static void main_(void)
 	mv_close(held);
 	check("done by the start", pkg_start(0x0006) == 0 && !there(K "irc.del") && !there(P "Programs/IRC.mvx"), 1);
 
+	/* О31: what did not change is not fetched (run.sh counts /next/files) */
+	t = start("next", 0);
+	quiet(4000);
+	key(21, 224);
+	quiet(6000);
+	held = mv_open("/disk/Programs/Workshop.mvx", MV_O_RDONLY, 0);          /* as if it ran */
+	click(300, 300);
+	key(40, 0);                             /* Enter: «Обновить» */
+	check("Workshop 1.2: waits for its program", wait_for(K "workshop.do", 1, 30), 1);
+	quiet(1500);
+	check("  only the program fetched", there(K "workshop.new/0") && !there(K "workshop.new/1") && !there(K "workshop.new/2"), 1);
+	key(40, 0);                             /* told: OK */
+	mv_close(held);
+	check("  done by the start", pkg_start(0x0006) == 0 && !there(K "workshop.do") && strstr(text(K "workshop.pkg"), "ver 12\n") != 0, 1);
+	check("  the new program, the data as they were", same(P "Programs/Workshop.mvx", "/disk/m2.mvx") && same(P "System/Games/workshop/Workshop.dat", "/disk/w.dat")
+	      && there(P "System/Locale/ru/workshop.cat"), 1);
+	put(K "audius.do", "ver 2\nshow 2.0\nos 0.6\nfile Programs/none.mvx\n");       /* one never to be finished */
+	key(58, 0);
+	key(75, 0);                             /* PgUp: «Audius» */
+	key(40, 0);
+	check("Audius 1.1: its program from the image", wait_for(K "audius.pkg", 1, 30) && same(P "Programs/Audius.mvx", "/disk/m1.mvx") && there(P "System/Locale/ru/audius.cat"), 1);
+	check("  nothing left", there(K "audius.do") + there(K "audius.new"), 0);
+	/* a removal over an update that waits: the update dropped, the rest by the start */
+	quiet(1000);
+	put(K "workshop.do", "ver 13\nshow 1.3\nos 0.6\nfile Programs/Workshop.mvx\nfile Programs/New.mvx\n");
+	put(P "Programs/New.mvx", "new\n");
+	held = mv_open("/disk/Programs/Workshop.mvx", MV_O_RDONLY, 0);
+	key(60, 0);                             /* «Установлено»: Audius, «Мастерская» */
+	key(75, 0);
+	key(81, 0);
+	click(600, 494);                        /* «Удалить…» */
+	key(40, 0);
+	check("removed while it runs and an update waits", wait_for(K "workshop.del", 1, 20) && !there(K "workshop.do") && !there(P "Programs/New.mvx"), 1);
+	shot("e7");
+	key(40, 0);
+	mv_close(held);
+	check("  gone by the start", pkg_start(0x0006) == 0 && there(K "workshop.del") + there(K "workshop.pkg") + there(P "Programs/Workshop.mvx") + there(P "System/Games/workshop/Workshop.dat") == 0, 1);
+	close_it(t);
+
 	/* once a day */
 	put(K "updates.txt", "checked 5\nOld 1\n");
 	check("-check ends", ended(start("ok", "-check"), 30), 1);

@@ -320,24 +320,73 @@ static void unstage(const char *id)
 	snprintf(p, sizeof p, PKG_DIR "/%s.new", id);
 	mv_rmdir(p);
 }
-static int install(void)
+static int copied(const char *from, const char *to, const struct cat_file *f)  /* the image's file, when it is this one */
 {
-	char p[120], url[240];
-	uint64_t room;
-	if (!card(&room)) return CSE_CARD;
-	if (room < (uint64_t)ord.bytes + 65536) return CSE_FULL;
-	struct pkg *left = malloc(sizeof *left);        /* put in its place by the next start yet (CSE_BUSY): finished first */
+	static uint8_t b[4096];
+	struct mv_stat st = { .size = sizeof st };
+	uint8_t got[32];
+	int32_t n = -1, in;
+	if (mv_stat(from, &st) < 0 || st.bytes != f->bytes || (in = mv_open(from, MV_O_RDONLY, 0)) < 0) return 0;
+	struct to_file t;
+	uint32_t before = view.done;
+	if ((t.fd = mv_open(to, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644)) >= 0) {
+		br_sha256_init(&t.h);
+		while (!stop && (n = mv_read(in, b, sizeof b)) > 0) if (into_file(&t, b, (uint32_t)n)) { n = -1; break; }
+		if (mv_close(t.fd) < 0) n = -1;
+		br_sha256_out(&t.h, got);
+	}
+	mv_close(in);
+	if (!n && view.done - before == f->bytes && !memcmp(got, f->sum, 32)) return 1;
+	mv_unlink(to);
+	view.done = before;
+	return 0;
+}
+static int32_t finish(void)             /* a new version not in its place yet (CSE_BUSY: by the next start): now; 0: none left */
+{
+	char p[120];
+	struct pkg *left = malloc(sizeof *left);
 	int32_t c = !left ? MV_ENOMEM : pkg_read(ord.id, ".do", left) == 0 ? pkg_commit(ord.id) : 0;
 	free(left);
+	if (c != MV_ENOENT) return c;
+	snprintf(p, sizeof p, PKG_DIR "/%s.do", ord.id);        /* a file of it is nowhere: never to be finished */
+	mv_unlink(p);
+	unstage(ord.id);
+	return 0;
+}
+static void file_shown(int k)
+{
+	const char *nm = strrchr(ord.place[k], '/');
+	snprintf(view.file, sizeof view.file, "%s", nm ? nm + 1 : ord.place[k]);
+}
+static int install(void)
+{
+	char p[120], at[sizeof PKG_ROOT + PKG_PATH + 1], url[240];
+	uint8_t stays[CAT_FILES];
+	uint64_t room;
+	if (!card(0)) return CSE_CARD;
+	int32_t c = finish();
 	if (c < 0) return c == MV_EBUSY ? CSE_BUSY : CSE_DISK;
+	uint32_t need = 0;
+	for (int k = 0; k < ord.n && !stop; k++) {       /* О31: in its place already, the same: stays (pkg_commit: not staged, there) */
+		file_shown(k);
+		snprintf(at, sizeof at, PKG_ROOT "%s", ord.place[k]);
+		if ((stays[k] = (uint8_t)have(at, &ord.f[k]))) view.done += ord.f[k].bytes;
+		else need += ord.f[k].bytes;
+	}
+	if (stop) { unstage(ord.id); return CSE_STOP; }
+	if (!card(&room)) return CSE_CARD;
+	if (room < (uint64_t)need + 65536) return CSE_FULL;
 	snprintf(p, sizeof p, PKG_DIR "/%s.new", ord.id);
 	mv_mkdir(p, 0755);
 	for (int k = 0; k < ord.n; k++) {
 		const struct cat_file *f = &ord.f[k];
-		const char *nm = strrchr(ord.place[k], '/');
-		snprintf(view.file, sizeof view.file, "%s", nm ? nm + 1 : ord.place[k]);
+		file_shown(k);
 		snprintf(p, sizeof p, PKG_DIR "/%s.new/%d", ord.id, k);
+		if (stays[k]) { mv_unlink(p); continue; }        /* an older fetch of another version there: not over it */
 		if (have(p, f)) { view.done += f->bytes; continue; }
+		snprintf(at, sizeof at, "/disk/%s", ord.place[k]);
+		if (copied(at, p, f)) continue;
+		if (stop) { unstage(ord.id); return CSE_STOP; }
 		struct to_file t;
 		uint32_t before = view.done;
 		uint8_t got[32];
@@ -360,9 +409,22 @@ static int install(void)
 	c = pkg_commit(ord.id);
 	return c == MV_EBUSY ? CSE_BUSY : c < 0 ? CSE_DISK : CSE_OK;
 }
+static void drop(void)                  /* a new version not in its place yet: not wanted any more, with what it put already */
+{
+	char p[sizeof PKG_ROOT + PKG_PATH + 1];
+	struct pkg *n = malloc(sizeof *n);
+	if (n && pkg_read(ord.id, ".do", n) == 0) {
+		snprintf(p, sizeof p, PKG_DIR "/%s.do", ord.id);
+		mv_unlink(p);                   /* first: the next start would look for its files */
+		for (int k = 0; k < n->nfiles; k++) { snprintf(p, sizeof p, PKG_ROOT "%s", n->file[k]); mv_unlink(p); }   /* a running one: pkg_remove's */
+		unstage(ord.id);
+	}
+	free(n);
+}
 static int do_remove(void)
 {
 	if (!card(0)) return CSE_CARD;
+	drop();
 	int32_t c = pkg_remove(ord.id);
 	return c == MV_EBUSY ? CSE_BUSY : c < 0 ? CSE_DISK : CSE_OK;
 }

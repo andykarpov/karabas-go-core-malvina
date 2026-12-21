@@ -33,6 +33,7 @@ passes() {   # $1 = Catalog.mvx, $2 = the mode, $3 = the folder to work in
 	kill $s 2>/dev/null || true; wait $s 2>/dev/null || true
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|CRASH\|  WRONG$' "$d/out.txt" && grep -qx 'O24CAT END 0 WRONG' "$d/out.txt" || return 1
 	[ "$2" != main ] || [ "$(grep -c '^/cut/files' "$d/srv.log")" = 3 ] || { echo "srv.log: not 3 files asked of /cut/" >> "$d/out.txt"; return 1; }   # the first of the three stayed from /bad/
+	[ "$2" != main ] || [ "$(grep -c '^/next/files' "$d/srv.log")" = 2 ] || { echo "srv.log: not 2 files asked of /next/ (a changed one, a new one)" >> "$d/out.txt"; return 1; }   # О31
 	[ -n "$LOOKLESS" ] || python3 "$HERE/shots.py" "$d/out.txt" "$d" "$HERE/ref" ${O24_UPDATE:+--update} > "$d/shots.txt" 2>&1
 }
 for m in main nocard; do passes "$APP" $m "$T/$m" & eval "P_$m=\$!"; done

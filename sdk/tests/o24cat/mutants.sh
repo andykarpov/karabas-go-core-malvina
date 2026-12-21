@@ -16,6 +16,10 @@ mutant() {   # $1 = what, $2 = catalog.c | cstore.c, $3 = sed script
 }
 mutant "a damaged file taken" cstore.c 's/ || memcmp(got, f->sum, 32))) r = CSE_SUM/)) r = CSE_SUM/'
 mutant "a lost connection: all fetched again" cstore.c 's/if (have(p, f)) {/if (0) {/'
+mutant "an unchanged file fetched again" cstore.c 's/(uint8_t)have(at, &ord.f\[k\])/0/'
+mutant "the image's file fetched" cstore.c 's/if (copied(at, p, f)) continue;//'
+mutant "a removal over a waiting update" cstore.c 's/^\tdrop();$//'
+mutant "a broken .do for ever" cstore.c 's/if (c != MV_ENOENT) return c;/return c;/'
 mutant "an older catalogue taken" cstore.c 's/old->c.serial > s->c.serial/0/'
 mutant "the kept catalogue not shown" cstore.c 's/if ((s = kept())) {/if (0) {/'
 mutant "the daily check every time" cstore.c 's/if (was \&\& t >= was \&\& t - was < 24 \* 3600) return 0;//'

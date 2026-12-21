@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""О24 o24cat: srv.py <www> <port file> <log>: the catalogue's made-up server. /ok/, /old/: the folders; over /ok/:
+"""О24 o24cat: srv.py <www> <port file> <log>: the catalogue's made-up server. /ok/, /old/, /next/: the folders; over /ok/:
 /slow/ (a big file 8 ms a 2 KB), /bad/ (a byte of each big file changed), /cut/ (a big file's first asking broken off
 in its middle), /sig/ (a letter of the catalogue changed), /none/ (nothing there)."""
 import http.server
@@ -16,7 +16,7 @@ class H(http.server.BaseHTTPRequestHandler):
         mode, _, path = self.path[1:].partition('/')
         with open(LOG, 'a') as f:
             f.write(self.path + '\n')
-        real = os.path.join(WWW, 'old' if mode == 'old' else 'ok', path)
+        real = os.path.join(WWW, mode if mode in ('old', 'next') else 'ok', path)
         if mode == 'none' or '..' in path or not os.path.isfile(real):
             self.send_error(404)
             return
