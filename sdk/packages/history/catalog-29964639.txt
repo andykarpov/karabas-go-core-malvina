@@ -1,0 +1,366 @@
+sig Guqt6Z8X70lV6gOOXkDxTPfGAdZgTq1RFIZKwC35Z/gZSy2S0RyMq/E7GT0q2l48koaZrPokqyw+0FSHQm+zeZH9t+jVhKBM09HGF/MghPiC80kix8IvIbUq9IdPbZCDbIxUh0dun2GfB/JAiQj2IkK8AWz4Q5TWc23mT+Wjf0UORT6QcFZ6BTnBRqi1Hq+5oxqRduZ2FfZHwh+4uL+FCloXtsc2XYVTsTmNcB+JKJOpcYqWd2Z3IEFpfym3CRvN98HEC1H7R1H+CP8CPP60PL5B5oumtLNwsG6cUcDVESVEWKIO0HRhg9smDuy4G6o50Bqz2ag8Rr26tZuNvw9M0g==
+malvina-catalog 1
+serial 29964639
+icons 8c99d6e5c099d778d03ed4406dba0e375b3f0380b58d9c5ee328d4a5679e0ad6 193024
+id audius
+ver 2
+show 1.1
+os 0.10
+kind net
+name Audius
+name.ru Audius
+about Music from the Audius network; needs a ZiFi32
+about.ru Музыка из сети Audius, нужен ZiFi32
+file 493fac0b15e0ece12172d6584fea5c12ccda26f2f339d78edcb87af7bdc9c899 59060 Programs/Audius.mvx
+file 4a21ebca42b12400fadf294dc0a3d744c42ab8bf5adf6c7d2224a50016169a4e 5906 System/Locale/ru/audius.cat
+end
+id calculator
+ver 2
+show 1.1
+os 0.10
+kind app
+name Calculator
+name.ru Калькулятор
+about Counts in the decimal, hexadecimal and binary systems
+about.ru Считает в десятичной, шестнадцатеричной и двоичной системах
+file 86064c1d512b5102405afb2391ed449ffef9c65e2ad65880b09a735caec26372 39168 Programs/Calculator.mvx
+file 81ac0905386404167c4b61a5fc8d72e5e4d1431e2a2f5b7398b118a6a3b74eeb 1098 System/Locale/ru/calculator.cat
+end
+id catalog
+ver 4
+show 1.2.1
+os 0.10
+kind system
+name Catalogue of programs
+name.ru Каталог программ
+about Installs and updates the programs
+about.ru Ставит и обновляет программы
+news Update all: a program that failed does not stop the others, it is tried once more
+news.ru «Обновить всё»: сбой одной программы не останавливает остальные, она пробуется ещё раз
+file f15a9b82bbbf69daa0fc5567614f37fcfde8d1be888b72a3327f43f2e3b2e6ed 80336 Programs/Catalog.mvx
+file 866a85830de02788e57f0cd0449d321238fc8197b13998d16237b05223f2e0d4 9340 System/Locale/ru/catalog.cat
+end
+id charmap
+ver 2
+show 1.1
+os 0.10
+kind app
+name Character map
+name.ru Таблица символов
+about The characters of the fonts: look, find, copy
+about.ru Символы шрифтов: посмотреть, найти, скопировать
+file 5506aec936f07907f3544f8cbca0da87613c274bc18b4dff2be86fd95ac2caab 41280 Programs/CharMap.mvx
+file e017f69153f3cfc20f5acc5de785a9b40a2c38913fbd3776e348ebd5109d2772 2166 System/Locale/ru/charmap.cat
+end
+id checkers
+ver 2
+show 1.1
+os 0.10
+kind game
+name Checkers
+name.ru Шашки
+about Against the computer, for two, over the network
+about.ru Против компьютера, вдвоём и по сети
+file 50be61f21632777f834c8c17c7368b9d7139ecd96b6864c8a2e9328e56216d72 96816 Programs/Games/Checkers.mvx
+file 40e14741746069becfb82a70fa43c1438cf43c31be07b3dc48580c7eb5665e9f 110032 System/Games/checkers.set
+file ef7676921ae12aa07ec7314b855c54880564f25b584e1496913a3ee1d95f8ace 11486 System/Locale/ru/checkers.cat
+end
+id chess
+ver 2
+show 1.1
+os 0.10
+kind game
+name Chess
+name.ru Шахматы
+about Against the computer, for two, over the network
+about.ru Против компьютера, вдвоём и по сети
+file 9259981a6709a5569338da585328af83a614f64cfef88b71139f8837a087e84d 99476 Programs/Games/Chess.mvx
+file 953e4a332dca1fc7cd1129f809500816dcf75ba15394e0f3d24bb5a5631984ce 214864 System/Games/chess.set
+file bb7ac1874c5cdc9b55261e1283e4d486996505e332bc2ae28c4180c665b15c65 10893 System/Locale/ru/chess.cat
+end
+id clock
+ver 2
+show 1.1
+os 0.10
+kind app
+name Clock
+name.ru Часы
+about The time, the calendar, a timer, a stopwatch, alarms
+about.ru Время, календарь, таймер, секундомер, будильник
+file d3c010086009fc29e42304437f997f0cc46b0f2a74dd849b3d2e3a446a9550a7 141452 Programs/Clock.mvx
+file 0bbc1c309bac553e323432b2242cc2cf3b2022e0e7c8ff843873f355d55d8afe 2201 System/Locale/ru/clock.cat
+end
+id corners
+ver 2
+show 1.1
+os 0.10
+kind game
+name Corners
+name.ru Уголки
+about Against the computer, for two, over the network
+about.ru Против компьютера, вдвоём и по сети
+file ee0fb05199ec0aec8f55635e6b79a6c979e3e9c17d0e5f7c7ba9401aa4890d5a 91168 Programs/Games/Corners.mvx
+file 531a6e1e292186f8599cdef5059b1de1b431a882856782ac9555a8b4abb2f0e4 11352 System/Locale/ru/corners.cat
+end
+id devices
+ver 2
+show 1.1
+os 0.10
+kind system
+name Device check
+name.ru Проверка устройств
+about Gamepads, MIDI, the LED matrix, the USB port
+about.ru Геймпады, MIDI, LED-матрица, порт USB
+file c01c282422d1a4d82be61a9f3dfbd62b3cc1651c9ff25335dd1fab1d7ba47515 80436 Programs/Devices.mvx
+file 1099969272ec2e8de0b575ddb245042dcb8535b31c81f4d06c295cb50e60245b 4964 System/Locale/ru/devices.cat
+end
+id durak
+ver 2
+show 1.1
+os 0.10
+kind game
+name Durak
+name.ru Дурак
+about The card game against the computer or over the network
+about.ru Карты против компьютера и по сети
+file d7c124af703a48b27d1a19fb62280967608d16cd5c1db5eee8ef614f1e24e90e 92880 Programs/Games/Durak.mvx
+file ed50298bd7e4ef76f429ae0a0858172960036120bc319a200815c04daf50ea65 12135 System/Locale/ru/durak.cat
+end
+id fifteen
+ver 2
+show 1.1
+os 0.10
+kind game
+name Fifteen
+name.ru Пятнашки
+about Put the tiles in order
+about.ru Соберите фишки по порядку
+file d743c8373e208a1e01dfb62c5cb4655b178d027a5ce4513c8958abfa93764aba 24880 Programs/Games/Fifteen.mvx
+file 811b9e66c838c6d4a4273db9e2369328b09db8728432161b4a2be09d8dfd8e3e 1194 System/Locale/ru/fifteen.cat
+end
+id files
+ver 4
+show 1.3
+os 0.10
+kind system
+name Files
+name.ru Файлы
+about The disks, folders, the Trash
+about.ru Диски, папки, Корзина
+news The programs are shown with their own icons, kept on SD2: they come at once
+news.ru У программ свои значки; они хранятся на SD2 и появляются сразу
+file 285b5185b654dc51fcdeb48eddf6b34f3e8c1a70c8d3626864815685c137c76e 87124 Programs/Files.mvx
+file e76dde086fedab02604d2448eaa23440acbe6f0f2424c69b28e2cd8b96dab619 7086 System/Locale/ru/files.cat
+end
+id gomoku
+ver 2
+show 1.1
+os 0.10
+kind game
+name Gomoku
+name.ru Гомоку
+about Five in a row: against the computer, for two, over the network
+about.ru Пять в ряд: против компьютера, вдвоём и по сети
+file 6ebc7105b4166ba602b60455697ad1f1c6b6baf870efee5bcc8d5719ba1cdafc 94368 Programs/Games/Gomoku.mvx
+file c4bac4f57b3b78950a580032f70b49b11b0acc473e40ab4307974df382929c7a 54496 System/Games/gomoku.set
+file 38a79f1ee9e3423386030ac213fa72bc3dc4e2ea9c030225eeb780c561474378 11561 System/Locale/ru/gomoku.cat
+end
+id irc
+ver 2
+show 1.1
+os 0.10
+kind net
+name IRC chat
+name.ru Чат IRC
+about Channels of irc.karabas.uk and other servers
+about.ru Каналы irc.karabas.uk и других серверов
+file c0c4eb7c5930eb9921db41029fb04a3e24fbf611359390c5002d3597a46aa32c 46884 Programs/IRC.mvx
+file 91d98520e761767a3f3c926152ce339ea4a0c08bacccdae75e6aeff803a423f3 4594 System/Locale/ru/irc.cat
+end
+id malvina-daw
+ver 3
+show 1.0.2
+os 0.10
+kind app
+name Malvina DAW
+about MIDI sequencer: tracks, notes, drums, recording, MIDI clock
+about.ru MIDI-секвенсор: дорожки, ноты, ударные, запись, MIDI clock
+file 6b1914061914015d47b10ab166d125f517bc5f0d5eb928e3c2e8855a9095c8a9 170424 Programs/MalvinaDAW.mvx
+file 57e60edea13fb9d9318227d85cffdae2296158a2fc6f38de09f33aa0c940aafd 14428 System/Locale/ru/malvina-daw.cat
+end
+id mines
+ver 2
+show 1.1
+os 0.10
+kind game
+name Mines
+name.ru Сапёр
+about Find every mine
+about.ru Найдите все мины
+file f52516b86a3af8c6abfae89f3745237c2f4bcf515f7214d23d8ebf41c54931ed 31864 Programs/Games/Mines.mvx
+file f463554c098c049afef8a60e1eaeef4e720fe23a7146f5f05398b2a38c54b611 1859 System/Locale/ru/mines.cat
+end
+id monitor
+ver 2
+show 1.1
+os 0.10
+kind system
+name System monitor
+name.ru Системный монитор
+about The processes, the load, the disks
+about.ru Процессы, загрузка, диски
+file 9b5acb9046c34603fca5ba4a06fb7e5e35dffc0dea440a3b692a61eb584ac347 48028 Programs/Monitor.mvx
+file 0a0c2fc14d4c495b8683c442c76219b73df9e99427c8af06b4a3ba5f75cf6893 2853 System/Locale/ru/monitor.cat
+end
+id nardy
+ver 2
+show 1.1
+os 0.10
+kind game
+name Long nardy
+name.ru Длинные нарды
+about Against the computer, for two, over the network
+about.ru Против компьютера, вдвоём и по сети
+file 7d6c30559fb65d53c038de8adba7435a525cda3e76d84ba13dfd90861e805757 88752 Programs/Games/Nardy.mvx
+file fd429aeef7277ff1e24bd2e82a9c9d7dcb2be659a143a64568e297ce2a4936b9 1098416 System/Games/nardy.set
+file a32b7609d0a87d9aa32b54a402d029d6b72571b18671468499f73a1022feb8de 10269 System/Locale/ru/nardy.cat
+end
+id notepad
+ver 2
+show 1.1
+os 0.10
+kind app
+name Notepad
+name.ru Блокнот
+about Plain texts: word wrap, find and replace
+about.ru Тексты: перенос слов, поиск и замена
+file 9fe1157914f799dacffe96f2406f0e6fbd368bb39d75cf3374f631b0488c597b 44712 Programs/Notepad.mvx
+file 1ba3e80befb750ca7f9cc20bf5fdbc84df71d6d7e301d53fa402ac3a5fa899aa 2163 System/Locale/ru/notepad.cat
+end
+id paint
+ver 2
+show 1.1
+os 0.10
+kind app
+name Paint
+name.ru Рисовалка
+about Pictures PNG and BMP: brushes, fill, text
+about.ru Рисунки PNG и BMP: кисти, заливка, текст
+file caf1d38827ec3db66acf1b77218b05defbee7e3beec858f8e48d0f8701107b60 60660 Programs/Paint.mvx
+file dd0c21599552ddf5b61b8b0a10da23c00e4f118a03119ada687c7b33098f6e77 3527 System/Locale/ru/paint.cat
+end
+id play
+ver 2
+show 1.1
+os 0.10
+kind app
+name Player
+name.ru Проигрыватель
+about Music: MOD, WAV, MP3, internet radio
+about.ru Музыка: MOD, WAV, MP3, интернет-радио
+file 28218f75cab5f9ce45e367ca9c53c34a2e68897157e902279ab76093054ad32f 85808 Programs/Play.mvx
+file e58e702a694d89c8e3f15d91939ce4bee9195550983d8ec01472ff8ae9e49c73 3467 System/Locale/ru/play.cat
+end
+id screenshot
+ver 2
+show 1.1
+os 0.10
+kind app
+name Screenshot
+name.ru Снимок экрана
+about The screen, a window or a part of it into a file
+about.ru Экран, окно или часть экрана в файл
+file 042632dee2892b1f67c285074581fd0945da176750ecda2451adce4610cce896 31088 Programs/Screenshot.mvx
+file 6d94c0ecd6038af5ae68fb95248dbf8210e31895ac247b5253ed83aee9a188f6 2158 System/Locale/ru/screenshot.cat
+end
+id settings
+ver 4
+show 1.3
+os 0.10
+kind system
+name Settings
+name.ru Настройки
+about The language, the sound, the network, the desktop
+about.ru Язык, звук, сеть, рабочий стол
+news Startup: the programs opened with the system
+news.ru Автозапуск: программы, которые открываются вместе с системой
+file 949eb4418a5544ff76bf9346df0bbb2c99b83f038fd03c7237dcd52373acfd9b 61236 Programs/Settings.mvx
+file e74e08bc3591e8e0521983d9502a3c3209432f967f556d63674bd88570b387e7 9333 System/Locale/ru/settings.cat
+end
+id ships
+ver 2
+show 1.1
+os 0.10
+kind game
+name Battleship
+name.ru Морской бой
+about Against the computer or over the network
+about.ru Против компьютера и по сети
+file d986bad334e51f8d63828c91815abc6385a1d95cbc39d3916753c1a3c69c216e 84480 Programs/Games/Ships.mvx
+file 3b3f6ae357c46ce90189115727b8877e302afcb0952e04b0b1bd0d1c8f28e468 9888 System/Locale/ru/ships.cat
+end
+id solitaire
+ver 2
+show 1.1
+os 0.10
+kind game
+name Solitaire
+name.ru Косынка
+about The cards laid out by suits
+about.ru Разложите карты по мастям
+file 7cb657c8c0d60572ec7c2bb058198674e5ed729a26130eedfa842c67a0dfe4e3 29040 Programs/Games/Solitaire.mvx
+file 528c5162fa57b917324e9de5c4a53df5fcc2aa3253fa5e63839c2027be8c2648 1010900 System/Games/cards.deck
+file ce9397f8bf80c8c37a89fbe5c4d8c705bead9b8c877d8bcb7595de463db80c6c 1546 System/Locale/ru/solitaire.cat
+end
+id tictac
+ver 2
+show 1.1
+os 0.10
+kind game
+name Noughts and crosses
+name.ru Крестики-нолики
+about Against the computer, for two, over the network
+about.ru Против компьютера, вдвоём и по сети
+file 9c1f85cd12262d2342bfe863749c7d1b2ae7adf27a89bc5ac6746aff9cd2d203 89332 Programs/Games/TicTac.mvx
+file 7b4bbed1629f807d8592fb98200beb85a246e1aa39f34a036a1020c5653dca66 624016 System/Games/tictac.set
+file ad3a347ee393a61c2c290642e884944ed6fb02dd9de765f59b1bed268e0eda5e 10946 System/Locale/ru/tictac.cat
+end
+id valley
+ver 3
+show 1.9.2
+os 0.8
+kind game
+name ZX Valley
+about Arcade volleyball: against the computer or for two
+about.ru Аркадный волейбол: против компьютера или вдвоём
+news The version is in CREDITS
+news.ru Версия игры видна в CREDITS
+file 7ee60e869348fb8676ecc57488a611a8f81d2fe0118ae4a864188a2560b37ec3 145312 Programs/Games/Valley.mvx
+file 16bfc92e0b1d20304a23ae9026d8bbb5b094e6a948d68b32f5ea42cd1a849690 2251982 Programs/Games/Valley.dat
+end
+id view
+ver 2
+show 1.1
+os 0.10
+kind app
+name Viewer
+name.ru Просмотр
+about Pictures PNG, JPEG and BMP
+about.ru Картинки PNG, JPEG и BMP
+file ee334bdb718fffca0c66d0e2552c3d8a2344b2ec0c9ef67fe434b3c9e4429916 27396 Programs/View.mvx
+file 16707564022d8de7f903c00cb1f1442263f5e5f806acd7090c44ea240333a72a 1123 System/Locale/ru/view.cat
+end
+id workshop
+ver 2
+show 1.1
+os 0.7
+kind game
+name Malvina's Workshop
+name.ru Мастерская Мальвины
+about Chain reactions: place the parts, let it go; a level designer
+about.ru Цепные реакции: расставьте детали и запустите; редактор уровней
+file 940f396a657d75b28d88891d27fc8361221e721dd48904e2e2986fff464a8169 121720 Programs/Games/Workshop.mvx
+file fd20d843b002d533b6c8c396ef30ddf70f43f9e8e4c80a702ae2258d0b9deed7 780430 System/Games/Workshop.dat
+file 7a93ae095c6d55e56985cd427f709f851c34824675d62f9d30ea0a34d42b6281 259 System/Locale/ru/workshop.cat
+end
+done
