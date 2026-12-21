@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """О24 o24core: cases.py <folder> <key>: packages for mkcatalog.py (its own refusals checked), and signed texts."""
 import base64
+import hashlib
 import os
 import subprocess
 import sys
@@ -99,6 +100,34 @@ r = subprocess.run([sys.executable, TOOL, T + '/pk', '--image', '--without', 'ga
 if r.stdout != 'paint 6 1.4\nzz-9 1 1.0\n':
     sys.exit('cases: --image: ' + r.stdout + r.stderr)
 
+# О34: the last version for each older system kept as "old" when "os" grows; --hist: older catalogues read for them too
+def step(d, ver, osv, data, prev=None, extra=()):
+    make(d, dict(PK, game=PK['game'].replace('ver 11', f'ver {ver}').replace('show 1.1', f'show 1.{ver}').replace('os 0.7', 'os ' + osv) + 'news Better\n'))
+    open(d + '/game/a', 'w').write(data)
+    r = subprocess.run([sys.executable, TOOL, d, d + '/out', '--key', KEY, '--serial', '78'] + (['--prev', prev] if prev else []) + list(extra), capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(f'cases: old: ver {ver}: {r.stderr}')
+    return d + '/out/catalog.txt'
+
+
+game = lambda f: [ln for ln in entry(f).splitlines() if ln.startswith(('old', 'ofile'))]
+o1 = step(T + '/old-v11', 11, '0.7', 'abc')
+o2 = step(T + '/old-v12', 12, '0.9', 'abcd', o1)
+o3 = step(T + '/old-v13', 13, '0.9', 'abcde', o2)
+o4 = step(T + '/old-v14', 14, '0.10', 'abcdef', o3)
+SUM = lambda s: hashlib.sha256(s.encode()).hexdigest()
+OLD13 = ['old 13 1.13 0.9', f'ofile {SUM("abcde")} 5 Programs/W.mvx', f'ofile {SUM("hello")} 5 System/Games/w.dat']
+OLD11 = ['old 11 1.11 0.7', f'ofile {SUM("abc")} 3 Programs/W.mvx', f'ofile {SUM("hello")} 5 System/Games/w.dat']
+if game(o2) != OLD11 or game(o3) != OLD11 or game(o4) != OLD13 + OLD11:
+    sys.exit(f'cases: old: {game(o2)} {game(o3)} {game(o4)}')
+if game(step(T + '/old-h14', 14, '0.10', 'abcdef', o1, ['--hist', o3])) != OLD13 + OLD11:
+    sys.exit('cases: old: --hist not read')
+if game(step(T + '/old-p14', 14, '0.10', 'abcdef', o4, ['--only', 'paint'])) != OLD13 + OLD11:
+    sys.exit('cases: old: not in --only, its olds lost')
+if game(step(T + '/old-s15', 15, '0.10', 'abcdefg', o4)) != OLD13 + OLD11 or game(step(T + '/old-u16', 16, '0.11', 'abcdefgh', o4)) != ['old 14 1.14 0.10'] + [f'ofile {SUM("abcdef")} 6 Programs/W.mvx', f'ofile {SUM("hello")} 5 System/Games/w.dat'] + OLD13 + OLD11:
+    sys.exit('cases: old: the same os kept no new old, a grown one keeps all')
+os.replace(o4, T + '/o.txt')
+
 H = 'a' * 64
 P = f'id a\nver 1\nshow 1\nos 0.1\nkind app\nname A\nabout B\nfile {H} 3 Programs/a\nend\n'
 W = f'malvina-catalog 1\nserial 5\nicons {H} 6656\n' + P + 'done\n'
@@ -109,6 +138,13 @@ TEXTS = [(0, W), (-3, W.replace('catalog 1', 'catalog 2')), (-2, W.replace('malv
          (-2, W.replace('ver 1\n', 'ver 1000000\n')), (-2, W.replace('serial 5', 'serial 9999999999')), (-2, W.replace('\ndone', '\ndone\0')), (-2, W.replace('name A', 'name')), (-2, W.replace('show 1', 'show 123456789012')),
          (-2, W.replace(P, P * 65).replace('6656', str(6656 * 65))), (0, W.replace(P, P * 64).replace('6656', str(6656 * 64))),
          (-2, W.replace(f'file {H} 3 Programs/a\n', f'file {H} 3 Programs/a\n' * 17))]
+PO = P.replace('ver 1\nshow 1\nos 0.1', 'ver 3\nshow 3\nos 0.13').replace('end\n', f'old 2 2 0.12\nofile {H} 4 Programs/a\nold 1 1 0.1\nofile {H} 5 Programs/a\nend\n')
+WO = W.replace(P, PO)        # corehost: this system 0.12
+TEXTS += [(0, WO), (0, WO.replace('os 0.13', 'os 0.12')), (-2, WO.replace('old 2 2', 'old 3 2')), (-2, WO.replace('old 1 1', 'old 2 1')), (-2, WO.replace('old 2 2 0.12', 'old 2 2')),
+          (-2, WO.replace('0.12\n', '0.256\n')), (-2, WO.replace('old 2 2 ', 'old 2 123456789012 ')), (-2, WO.replace('old 1 1 0.1\n', 'old 1 1 0.1\nfile ' + H + ' 3 Programs/b\n')),
+          (-2, WO.replace('old 1 1 0.1\n', 'old 1 1 0.1\nos 0.1\n')), (-2, W.replace('end\n', f'ofile {H} 3 Programs/a\nend\n')), (-2, WO.replace(f'ofile {H} 5', f'ofile {H} 0')),
+          (-2, WO.replace(f'ofile {H} 4 Programs/a\n', '')), (0, WO.replace(f'ofile {H} 5 Programs/a\n', '')), (-2, WO.replace(f'ofile {H} 4', f'ofile {H[:-1]}g 4')),
+          (-2, WO.replace(f'ofile {H} 4 Programs/a\n', f'ofile {H} 4 Programs/a\n' * 17)), (0, WO.replace(f'ofile {H} 5 Programs/a\n', f'ofile {H} 5 Programs/a\n' * 17)), (-2, WO.replace('old 2 2', 'old 0 2'))]
 SF = f'file {H} 7 kernel.mvx\nfile {H} 2 start.mvx\nfile {H} 3 System/Bin/a.mvx\nfile {H} 4 Programs/T.mvx\n'
 Y = 'malvina-system 1\nver 26122500\nshow 0.11\nnews One\nnews Two\nnews.ru Раз\nnews.ru Два\n' + SF + 'base 26122108 0 3\nbase 26122002 0 2 3\ndone\n'
 SYS = [(0, Y), (0, Y.replace('show', 'later x\nshow').replace('news.ru Два\n', 'news.ru Два\nnews.uk Раз-у\nnews.uk Два-у\n')), (-3, Y.replace('system 1', 'system 2')), (-2, Y.replace('system 1', 'catalog 1')), (-2, Y.replace('done\n', '')), (-2, Y + 'x\n'), (-2, Y.replace('ver 26122500\n', '')),

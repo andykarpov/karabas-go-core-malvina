@@ -331,6 +331,23 @@ static void main_(void)
 	key(26, 224);
 	quiet(2000);
 	check("closed", __mv_wm_titled("Каталог программ"), 0);
+
+	/* О34: «Будущее» 3.0 needs Malvina 9.0; 2.9 (made for 0.6) is the last for this system, 2.8 installed */
+	put(K "future.pkg", "ver 1\nshow 2.8\nos 0.6\nfile System/Bin/future.mvx\n");
+	t = start("olds", 0);
+	quiet(4000);
+	key(21, 224);                           /* Ctrl+R: the catalogue with "old" lines */
+	quiet(6000);
+	check("the catalogue with old taken", strstr(text(K "catalog.txt"), "\nold 2 2.9 0.6\n") != 0, 1);
+	key(59, 0);
+	shot("o1");                             /* «Обновления»: Будущее 2.8 -> 2.9 */
+	click(600, 494);                        /* «Обновить» */
+	check("2.9 installed", wait_for(K "future.pkg", 1, 30) && (quiet(3000), strstr(text(K "future.pkg"), "ver 2\nshow 2.9\nos 0.6\n") != 0), 1);
+	check("  its file, not 3.0's", same(P "System/Bin/future.mvx", "/disk/m2.mvx"), 1);
+	key(58, 0);
+	key(81, 0);                             /* ↓: «Будущее» */
+	shot("o2");                             /* «Каталог»: «Будущее» 2.9, installed, 3.0 needs 9.0 */
+	close_it(t);
 }
 /* О31: a newer system: the image is one without the starter (its version told by version.txt: the test's kernel has none) */
 static void system_(void)

@@ -54,7 +54,7 @@ int main(int argc, char **argv)
 	if (argc != 2) return 2;
 	char *t = load(argv[1], "c.txt", &n), *w = malloc(n + 1);
 	memcpy(w, t, n + 1);
-	check("the catalogue", cat_open(w, n, CAT_KEY, &c), CE_OK);
+	check("the catalogue", cat_open(w, n, CAT_KEY, 0x000C, &c), CE_OK);
 	check("serial", (long)c.serial, 77);
 	check("packages, files, icons", c.n * 10000 + c.nfiles * 100 + (long)(c.icons_bytes / CAT_ICON), 30403);
 	const struct cat_pkg *g = &c.p[0], *p = &c.p[1], *q = &c.p[2];
@@ -66,7 +66,7 @@ int main(int argc, char **argv)
 	check("  none: the English", !strcmp(g->about[2], "Chains") && !strcmp(q->name[2], "Zed") && !strcmp(q->news[2], "Faster"), 1);
 	check("  found by it, capitals folded", cat_find(g, "МАЙСТЕРНЯ МАЛЬВІНИ"), 1);
 	check("a file", !strcmp(c.file[g->file0 + 1].place, "System/Games/w.dat") && c.file[g->file0 + 1].bytes == 5, 1);
-	char o[2000], u[300];
+	char o[2000], o2[2000], u[300];
 	cat_do_text(&c, g, o, sizeof o);
 	check(".do", strcmp(o, "ver 11\nshow 1.1\nos 0.7\nfile Programs/W.mvx\nfile System/Games/w.dat\n"), 0);
 	cat_do_text(&c, g, o, 20);
@@ -74,26 +74,49 @@ int main(int argc, char **argv)
 	cat_url("http://h/c", c.file[g->file0].sum, u, sizeof u);
 	check("a file's address", strcmp(u, "http://h/c/files/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"), 0);
 
+	/* О34: the last version for this system ("old"): 0.10 (the latest), 0.9, 0.7, none (0.6) */
+	uint32_t on;
+	char *ot = load(argv[1], "o.txt", &on), *ow = malloc(on + 1);
+	static const long want[][5] = { { 0x000A, 14, 11, 2, 0 }, { 0x0009, 13, 10, 2, 0x000A }, { 0x0008, 11, 8, 2, 0x000A }, { 0x0007, 11, 8, 2, 0x000A }, { 0x0006, 14, 11, 2, 0 } };
+	for (int k = 0; k < 5; k++) {
+		char what[80];
+		memcpy(ow, ot, on + 1);
+		snprintf(what, sizeof what, "old: on %ld.%ld", want[k][0] >> 8, want[k][0] & 255);
+		check(what, cat_open(ow, on, CAT_KEY, (int32_t)want[k][0], &c), CE_OK);
+		const struct cat_pkg *o = &c.p[0];
+		check("  the version, its bytes, files", o->ver * 10000L + (long)o->bytes * 100 + o->nfiles, want[k][1] * 10000 + want[k][2] * 100 + want[k][3]);
+		check("  the latest told", o->new_show ? o->new_os * 100L + (long)strlen(o->new_show) + !strcmp(o->new_show, "1.14") * 10 : 0, want[k][4] ? want[k][4] * 100 + 14 : 0);
+		check("  its news: of the latest", o->news[0] && !strcmp(o->news[0], "Better") && o->news[2] == o->news[0], !want[k][4]);
+		check("  the files of it", c.file[o->file0].bytes == (uint32_t)(want[k][2] - 5) && !strcmp(c.file[o->file0 + 1].place, "System/Games/w.dat") && c.nfiles == 4, 1);
+		check("  the others after it", c.n == 3 && c.p[1].file0 == o->file0 + o->nfiles && !strcmp(c.p[1].id, "paint"), 1);
+		snprintf(what, sizeof what, "ver %ld\nshow 1.%ld\nos %ld.%ld\nfile Programs/W.mvx\nfile System/Games/w.dat\n", want[k][1], want[k][1], (long)(o->os >> 8), (long)(o->os & 255));
+		cat_do_text(&c, o, o2, sizeof o2);
+		check("  .do of it", strcmp(o2, what), 0);
+		check("  its state", cat_state(o, 0, 0, (int32_t)want[k][0]), want[k][0] == 6 ? CS_OLD_OS : CS_NEW);
+	}
+	free(ot);
+	free(ow);
+
 	/* any byte changed, any length: not signed (or not read) */
 	int taken = 0;
 	for (uint32_t k = 0; k < n; k++) {
 		memcpy(w, t, n + 1);
 		w[k] ^= 1 << (k % 7);
-		taken += cat_open(w, n, CAT_KEY, &c) == CE_OK;
+		taken += cat_open(w, n, CAT_KEY, 0x000C, &c) == CE_OK;
 	}
 	check("a changed byte taken", taken, 0);
 	for (int b = 1; b < 16; b++) {          /* the signature's last character: its 4 spare bits */
 		static const char d[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 		memcpy(w, t, n + 1);
 		w[345] = d[(strchr(d, w[345]) - d) | b];
-		taken += cat_open(w, n, CAT_KEY, &c) == CE_OK;
+		taken += cat_open(w, n, CAT_KEY, 0x000C, &c) == CE_OK;
 	}
 	check("the signature written another way", taken, 0);
 	for (uint32_t k = 0; k < n; k += 1 + k / 16) {
 		char *s = malloc(k + 1);
 		memcpy(s, t, k);
 		s[k] = 0;
-		taken += cat_open(s, k, CAT_KEY, &c) != CE_SIG;
+		taken += cat_open(s, k, CAT_KEY, 0x000C, &c) != CE_SIG;
 		free(s);
 	}
 	check("a cut one taken", taken, 0);
@@ -101,7 +124,7 @@ int main(int argc, char **argv)
 	memcpy(other, CAT_KEY, 256);
 	other[100] ^= 4;
 	memcpy(w, t, n + 1);
-	check("another key", cat_open(w, n, other, &c), CE_SIG);
+	check("another key", cat_open(w, n, other, 0x000C, &c), CE_SIG);
 	free(w);
 	free(t);
 
@@ -113,7 +136,7 @@ int main(int argc, char **argv)
 		int want;
 		sscanf(s, "%d %99s", &want, name);
 		char *x = load(argv[1], name, &n);
-		check(name, cat_open(x, n, CAT_KEY, &c), want);
+		check(name, cat_open(x, n, CAT_KEY, 0x000C, &c), want);
 		free(x);
 	}
 	free(list);

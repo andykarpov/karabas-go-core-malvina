@@ -16,7 +16,7 @@ class H(http.server.BaseHTTPRequestHandler):
         mode, _, path = self.path[1:].partition('/')
         with open(LOG, 'a') as f:
             f.write(self.path + '\n')
-        real = os.path.join(WWW, mode if mode in ('old', 'next', 'many') else 'many' if mode == 'gone' else 'sys' if mode[:3] == 'sys' else 'ok', path)
+        real = os.path.join(WWW, mode if mode in ('old', 'next', 'many', 'olds') else 'many' if mode == 'gone' else 'sys' if mode[:3] == 'sys' else 'ok', path)
         if mode == 'gone' and path.startswith('files/'):
             self.send_error(503)
             return

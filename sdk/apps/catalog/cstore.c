@@ -282,6 +282,12 @@ static void icons(struct cs_set *s, int net)    /* the card's when they are the 
 	free(s->icons);
 	s->icons = 0;
 }
+static int32_t this_os(void)                   /* О34: the "old" for it taken */
+{
+	struct mv_os_info oi = { .size = sizeof oi };
+	mv_os_info(&oi);
+	return oi.version;
+}
 static struct cs_set *kept(void)                /* the card's catalogue */
 {
 	struct cs_set *s = malloc(sizeof *s);
@@ -292,7 +298,7 @@ static struct cs_set *kept(void)                /* the card's catalogue */
 	int32_t n = get_file(TEXT_F, s->text, CAT_TEXT);
 	if (n > 0) {
 		s->text[n] = 0;
-		if (cat_open(s->text, (uint32_t)n, CAT_KEY, &s->c) == CE_OK) return s;
+		if (cat_open(s->text, (uint32_t)n, CAT_KEY, this_os(), &s->c) == CE_OK) return s;
 	}
 	free(s);
 	return 0;
@@ -340,7 +346,7 @@ static int ask(struct cs_set **out)             /* the server's catalogue; *out:
 		}
 		if (r == CSE_OK) {
 			memcpy(s->text, raw, m.n + 1);
-			int c = cat_open(s->text, m.n, CAT_KEY, &s->c);
+			int c = cat_open(s->text, m.n, CAT_KEY, this_os(), &s->c);
 			r = c == CE_OK ? CSE_OK : c == CE_NEW ? CSE_NEW : CSE_SIG;
 		}
 		if (r == CSE_OK && (old = kept())) {

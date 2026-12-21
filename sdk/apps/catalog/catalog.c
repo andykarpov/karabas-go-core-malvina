@@ -289,7 +289,8 @@ static void draw_low(void)              /* about the chosen one; over the button
 		} else if (page == 1 && !busy) {
 			snprintf(t, sizeof t, T(30, "What is new in “%s” %s"), p->name[ru], p->show);
 			cut_text(s, b13, 12, 16, t, ww - 24, C_TXT);
-			para(s, 12, 36, p->news[ru] ? p->news[ru] : p->about[ru], ww - 24, 3, C_TXT);
+			if (p->new_show) snprintf(t, sizeof t, T(183, "The last version for this system: %s needs Malvina %ld.%ld."), p->new_show, (long)(p->new_os >> 8), (long)(p->new_os & 255));
+			para(s, 12, 36, p->new_show ? t : p->news[ru] ? p->news[ru] : p->about[ru], ww - 24, 3, C_TXT);
 		} else {
 			if (ic48) mv_blend(s, 12, 4, ic48, &(mv_rect_t){ (int16_t)(48 * (k & 15)), (int16_t)(48 * (k >> 4)), 48, 48 });
 			snprintf(t, sizeof t, "%s %s", p->name[ru], page == 2 ? here_show(k) : p->show);
@@ -316,6 +317,9 @@ static void draw_low(void)              /* about the chosen one; over the button
 				if (st == CS_OLD_OS) snprintf(t, sizeof t, T(36, "It needs Malvina %ld.%ld, here is %ld.%ld."), (long)(p->os >> 8), (long)(p->os & 255), (long)(oi.version >> 8), (long)(oi.version & 255));
 				else if (st == CS_HAVE) snprintf(t, sizeof t, "%s", h->sd > h->img ? T(37, "Installed on SD2.") : T(35, "The program is part of the image."));
 				else snprintf(t, sizeof t, T(38, "It takes %s on SD2"), size_of(p->bytes));
+				size_t at = strlen(t);          /* О34: an older version, the last for this system */
+				if (at && t[at - 1] == '.') at--;
+				if (p->new_show && st != CS_OLD_OS) snprintf(t + at, sizeof t - at, T(182, " · %s needs Malvina %ld.%ld"), p->new_show, (long)(p->new_os >> 8), (long)(p->new_os & 255));
 				mv_text(s, r12, x, y + 6, t, -1, C_DIM);
 			}
 		}

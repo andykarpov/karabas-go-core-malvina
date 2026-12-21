@@ -25,6 +25,17 @@ host() {   # $1 = ccore.c, $2 = the folder to work in
 mkdir "$T/m0"
 host "$A/ccore.c" "$T/m0" || { cat "$T/m0/cc.txt"; tail -30 "$T/m0/out.txt"; echo "o24core: FAILED"; exit 1; }
 echo "o24core: $(tail -1 "$T/m0/out.txt")"
+for tag in v26122002 v26122110; do     # О34: the Catalogues of 0.7 (the first) and 0.12 read a catalogue with "old" lines as before
+	d=$T/$tag
+	mkdir "$d"
+	git -C "$HERE" show "$tag:sdk/apps/catalog/ccore.c" > "$d/ccore.c" 2> /dev/null && git -C "$HERE" show "$tag:sdk/apps/catalog/ccore.h" > "$d/ccore.h" ||
+		{ echo "o24core: no $tag here: its Catalogue not tried"; continue; }
+	gcc -std=gnu99 -O1 -w -fsanitize=address,undefined -fno-sanitize-recover=all -iquote "$d" -iquote "$T" -iquote "$A" -I"$BS/inc" \
+		-o "$d/h" "$HERE/oldhost.c" "$d/ccore.c" "$T"/*.b.o
+	got=$("$d/h" "$T")
+	[ "$got" = "0 3 4 14 2 11" ] || { echo "o24core: the Catalogue of $tag: $got, not 0 3 4 14 2 11"; exit 1; }
+	echo "o24core: the Catalogue of $tag reads the \"old\" lines over"
+done
 W=-w; n=0; FAIL=$T/fail
 mutant() {   # $1 = what, $2 = sed script
 	mut_gate "$A/ccore.c" || return 0
@@ -81,6 +92,17 @@ mutant "/catalog.txt kept" 's/if (len > 12 .*len -= 12;//'
 mutant "404 taken" 's/(h->code = atoi(h->line + 9)) != 200/!(h->code = atoi(h->line + 9))/'
 mutant "a cut answer whole" 's/h->len < 0 || h->got == (uint32_t)h->len) ? 1 : -1/1) ? 1 : -1/'
 mutant "chunks taken" 's/else if (!strncasecmp(h->line, "Transfer.*//'
+mutant "old: the latest kept on an older system" 's/int take = p->os > os \&\& oos <= os;/int take = 0;/'
+mutant "old: one for a newer system taken" 's/int take = p->os > os \&\& oos <= os;/int take = p->os > os;/'
+mutant "old: each taken, not the first" 's/int take = p->os > os \&\& /int take = /'
+mutant "old: the news of the latest kept" 's/if (p->new_show) p->news\[0\].*//'
+mutant "old: the latest's files kept" 's/c->nfiles = p->file0;//'
+mutant "old: the latest's bytes kept" 's/^\t\t\t\tp->bytes = 0;//'
+mutant "old: the latest not told" 's/p->new_show = p->show;//'
+mutant "old: files of one not taken kept" 's/file_of(c, p, a, p->olds < 0)/file_of(c, p, a, 1)/'
+mutant "old: a file after it" 's/if (p->olds || !file_of(c, p, a, 1))/if (!file_of(c, p, a, 1))/'
+mutant "old: ofile without it" 's/if (!p->olds || !file_of/if (!file_of/'
+mutant "old: not older than the one before" 's/v >= (uint32_t)before/v > (uint32_t)before/'
 mutant "a long header line" 's/h->hn < (int)sizeof h->line - 1/1/'
 wait
 [ -s "$FAIL" ] && { cat "$FAIL"; exit 1; }

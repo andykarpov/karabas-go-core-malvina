@@ -8,9 +8,9 @@ name.uk Каталог програм
 about Installs and updates the programs
 about.ru Ставит и обновляет программы
 about.uk Встановлює та оновлює програми
-news The open window shows what the background check found; no Ukrainian text: the English one
-news.ru Окно сразу показывает найденное проверкой в фоне; нет украинского текста — английский
-news.uk Вікно одразу бачить знайдене перевіркою у фоні; без українського тексту — англійський
+news Shows what the background check found at once; on an older system offers the last version made for it
+news.ru Сразу видит найденное фоновой проверкой; старой системе — последняя версия для неё
+news.uk Одразу бачить знайдене фоновою перевіркою; старій системі — остання версія для неї
 icon sdk/apps/catalog/icon.png
 file build/sdk/o4/catalog.mvx Programs/Catalog.mvx
 file sdk/apps/catalog/ru.cat System/Locale/ru/catalog.cat
