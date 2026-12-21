@@ -304,7 +304,7 @@ int64_t cs_checked(void)
 }
 void cs_updates_put(const struct cs_set *s, int64_t when, int ru)
 {
-	char *b = malloc(64 * 80 + 40);
+	char *b = malloc((CAT_MAX + 1) * 80 + 40);
 	if (!b) return;
 	if (!when) when = cs_checked();
 	int at = sprintf(b, "checked %lld%s\n", (long long)when, cs_cfg.daily ? "" : " off");

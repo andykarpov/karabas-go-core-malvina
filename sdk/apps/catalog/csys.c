@@ -29,7 +29,7 @@ void csys_now(struct sys_now *n)
 	n->back = n->img;
 	if (sys_state(&s) < 0) return;
 	if (s.phase != SYS_BAD && s.prev && sys_version(s.prev, &v) == 0 && usable(n, &v)) n->back = v;
-	if (s.phase == SYS_BAD && sys_version(s.slot, &v) == 0) n->fell = v.ver;
+	if (s.phase == SYS_BAD && sys_version(s.slot, &v) == 0) { n->fell = v.ver; strcpy(n->fell_show, v.show); }
 	int k = s.phase == SYS_BAD ? s.prev : s.slot;
 	if (k && sys_version(k, &v) == 0 && usable(n, &v)) { n->next = k; n->card = v; }
 }

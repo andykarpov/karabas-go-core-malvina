@@ -11,6 +11,7 @@
 | `sdk/os/include/os/<имя>_types.h` | структуры и константы библиотеки |
 | `sdk/os/include/os/mvx2.h` | формат файла программы и библиотеки MVX2 |
 | `sdk/os/include/os/sd2svc.h` | служебный сектор двух дисков (протокол с прошивкой MCU) |
+| `sdk/os/include/os/sysslot.h` | система на SD2: места A и B, `state.bin`, `version.txt`, слово пускателя |
 
 Сгенерированные заголовки: `make -C sdk apicheck` → `build/o0/os/*.h`.
 

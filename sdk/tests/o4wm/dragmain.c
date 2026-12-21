@@ -236,7 +236,17 @@ int32_t k_init_task(void *arg)
 			glide_x("drag, a window opens", 40, 3, 2, 1, 16, 16, MV_CURSOR_MOVE, 9, ax, ay, 0, 0);
 			quiet(10 * 17);
 			start(&C);
+			uint32_t f1 = SYS_FRAME;
+			for (int k = 1; k < 4; k++) {   /* closed and open again, at other places of the frame: each time A changes its layer */
+				mv_task_kill(C.t);
+				while (__mv_alive(C.t)) quiet(1);
+				quiet(30 + 5 * k);
+				C.ready = 0;
+				start(&C);
+			}
+			f1 = SYS_FRAME - f1;
 			quiet(40 * 17 + 120 - 10 * 17);
+			check("  C opened four times within the drag", f1 < 28, 1);
 			check("  the window opened while dragging: on layer 0, A on 1 (the drag's)", __mv_wm_hw[0].x == C.x && ((in()->drag >> 24) & 7) == 1, 1);
 		}
 		emu("EMU MOUSE 0 0 0 0\n");

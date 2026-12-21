@@ -27,14 +27,16 @@ mutant "a file being read: not replaced" cstore.c 's/r == MV_EBUSY \&\& k < 50/0
 mutant "a running program's removal called done" cstore.c '/^static int do_remove/,/^}/s/CSE_BUSY/CSE_OK/'
 mutant "updates.txt not written after an install" catalog.c 's/cs_here(S); cs_updates_put(S, 0, ru);/cs_here(S);/'
 mutant "the queue forgotten" catalog.c 's/^\t\tnext_order();$//'
-mutant "a removal not asked about" catalog.c 's/if (h->sd > h->img \&\& h->img) {/if (1) {/'
+mutant "a removal not asked about" catalog.c 's/if (fell(k) || (h->sd > h->img \&\& h->img)) {/if (1) {/'
 mutant "the rows not by name" catalog.c 's/cat_cmp(S->c.p\[a\].name\[ru\], S->c.p\[b\].name\[ru\]) <= 0/1/'
 mutant "failures not told" catalog.c 's/if (t\[0\]) tell(t);//'
 mutant "no bar's thumb" catalog.c 's/0xFFB4BCCCu/C_WHITE/'
 mutant "the system not in updates.txt" cstore.c 's/s->sys->now.fell != s->sys->d.ver \&\&/0 \&\&/' system
 mutant "the system not the first" catalog.c 's/if (!is_sys(b) \&\& /if (/' system
-mutant "no word of the restart" catalog.c 's/else if (is_sys(k) \&\& was.op != CO_REMOVE) {/else if (0) {/' system
+mutant "no word of the restart" catalog.c 's/else if (e == CSE_OK \&\& is_sys(k) \&\& was.op != CO_REMOVE) {/else if (0) {/' system
 mutant "the system's row on the card as any" catalog.c 's/S->sys->now.next != S->sys->now.run) {/0) {/' system
+mutant "a cancelled system called ready" catalog.c 's/else if (e == CSE_OK \&\& is_sys(k)/else if (is_sys(k)/' system
+mutant "a fallen system kept for ever" catalog.c 's/(S->here\[k\].sd || fell(k))/S->here[k].sd/' system
 mutant "the system not taken away" cstore.c 's/r = ord.sys ? remove_sys() : do_remove();/r = do_remove();/' system
 wait
 [ -s "$FAIL" ] && { cat "$FAIL"; exit 1; }

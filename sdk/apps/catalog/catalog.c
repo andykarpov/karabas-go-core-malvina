@@ -95,6 +95,7 @@ static char head[80];                  /* «Обновлений: 2, всего 
 static int state(int k) { return cat_state(&S->c.p[k], S->here[k].img, S->here[k].sd, oi.version); }
 static const char *here_show(int k) { const struct cs_here *h = &S->here[k]; return h->sd > h->img ? h->sd_show : h->img_show; }
 static int is_sys(int k) { return S && k >= 0 && k == S->sysk; }        /* О31: the row of the system */
+static int fell(int k) { return is_sys(k) && S->sys->now.fell; }        /* the card's system did not come up: another one runs */
 static int by_id(const char *id) { for (int k = 0; S && k < S->c.n; k++) if (!strcmp(S->c.p[k].id, id)) return k; return -1; }
 static int queued(int k) { for (int i = 0; i < nqueue; i++) if (!strcmp(queue[i], S->c.p[k].id)) return 1; return 0; }
 static int doing(int k) { return (V.op == CO_INSTALL || V.op == CO_REMOVE) && !strcmp(V.id, S->c.p[k].id); }
@@ -196,7 +197,8 @@ static void draw_list(void)
 		else if (queued(k)) { a = T(12, "in the queue"); c = C_ACC; }
 		else if (page == 1) { snprintf(t, sizeof t, "%s → %s", here_show(k), p->show); a = t; f = b12; c = C_TXT; }
 		else if (page == 2) {
-			if (is_sys(k) && hr->sd > hr->img && S->sys->now.next != S->sys->now.run) { a = T(130, "on SD2, starts after a restart"); c = C_ACC; }
+			if (fell(k)) { a = T(145, "the one on SD2 did not start"); c = C_AMBER; }
+			else if (is_sys(k) && hr->sd > hr->img && S->sys->now.next != S->sys->now.run) { a = T(130, "on SD2, starts after a restart"); c = C_ACC; }
 			else if (hr->sd > hr->img && hr->img) { snprintf(t, sizeof t, T(13, "on SD2, over the built-in %s"), hr->img_show); a = t; c = C_TXT; }
 			else if (hr->sd) { a = T(14, "on SD2"); c = C_TXT; }
 			else a = T(15, "built in");
@@ -279,7 +281,7 @@ static void draw_low(void)              /* about the chosen one; over the button
 			snprintf(t, sizeof t, "%s %s", p->name[ru], page == 2 ? here_show(k) : p->show);
 			cut_text(s, b13, x, 16, t, ww - x - 12, C_TXT);
 			if (busy) {
-				if (is_sys(k)) snprintf(t, sizeof t, T(144, "%s of %s · the system"), size_of(V.done), size_of(V.total));
+				if (is_sys(k)) snprintf(t, sizeof t, T(144, "%s of %s fetched · the system"), size_of(V.done), size_of(V.total));
 				else snprintf(t, sizeof t, T(31, "%s of %s · %s"), size_of(V.done), size_of(V.total), V.file);
 				cut_text(s, r12, x, 36, t, ww - x - 12, C_TXT);
 				if (is_sys(k)) cut_text(s, r12, x, 80, T(134, "You can go on working: the new version starts after a restart."), ww - x - 12, C_DIM);
@@ -287,7 +289,8 @@ static void draw_low(void)              /* about the chosen one; over the button
 				bar = 1;
 			} else if (page == 2) {
 				if (is_sys(k)) {
-					if (h->sd > h->img) snprintf(t, sizeof t, T(135, "The system is on SD2. If it is taken away, %s works after a restart."), S->sys->now.back.show);
+					if (fell(k)) snprintf(t, sizeof t, T(146, "This version works. The one on SD2, %s, did not start: it can be taken away, or tried again in Updates."), S->sys->now.fell_show);
+					else if (h->sd > h->img) snprintf(t, sizeof t, T(135, "The system is on SD2. If it is taken away, %s works after a restart."), S->sys->now.back.show);
 					else snprintf(t, sizeof t, "%s", T(136, "The system is part of the image."));
 				} else if (h->sd > h->img && h->img) snprintf(t, sizeof t, T(33, "The update is on SD2. Without it the version %s of the image works."), h->img_show);
 				else if (h->sd) snprintf(t, sizeof t, "%s", T(34, "The program is on SD2. What you made in it stays when it is removed."));
@@ -357,7 +360,7 @@ static const char *act_name(int a)
 {
 	return a == D_UPDATE ? T(51, "Update") : a == D_RUN ? T(52, "Run") : a == D_STOP || a == D_UNQUEUE ? T(53, "Cancel") : T(50, "Install");
 }
-static int can_take(int k) { return k >= 0 && S->here[k].sd && !doing(k) && !queued(k) && !V.op && !nqueue; }
+static int can_take(int k) { return k >= 0 && (S->here[k].sd || fell(k)) && !doing(k) && !queued(k) && !V.op && !nqueue; }
 static void controls(void)
 {
 	static char tab2[40], was[40];
@@ -377,7 +380,7 @@ static void controls(void)
 	mv_ui_text(u, e_do2, act_name(a == D_RUN || a == D_NONE ? D_UPDATE : a));
 	mv_ui_enable(u, e_do2, a != D_NONE && a != D_RUN);
 	mv_ui_enable(u, e_all, n > 0 && !nqueue && V.op != CO_INSTALL);
-	mv_ui_text(u, e_take, h && h->sd > h->img && h->img ? T(55, "Take the update away") : T(54, "Remove…"));
+	mv_ui_text(u, e_take, h && ((h->sd > h->img && h->img) || fell(k)) ? T(55, "Take the update away") : T(54, "Remove…"));
 	mv_ui_enable(u, e_take, can_take(k));
 	mv_ui_enable(u, e_run, k >= 0 && (h->img || h->sd) && !doing(k) && program_of(k));
 	nmenu = 0;
@@ -519,14 +522,14 @@ static void take(int k)
 	char t[240];
 	if (!can_take(k) || ask_take > 0) return;
 	const struct cs_here *h = &S->here[k];
-	if (is_sys(k) && lost()) {
+	if (is_sys(k) && !fell(k) && lost()) {
 		snprintf(t, sizeof t, T(143, "Take Malvina %s away?\nPrograms on SD2 that need it go too: %ld."), h->sd_show, (long)lost());
 		const char *b[2] = { T(93, "Remove"), T(53, "Cancel") };
 		ask_take = mv_ui_alert(u, T(55, "Take the update away"), t, b, 2);
 		removing = k;
 		return;
 	}
-	if (h->sd > h->img && h->img) { if (cs_order(CO_REMOVE, S, k)) { cs_look(&V); refresh(); } return; }    /* only the built-in again: not asked */
+	if (fell(k) || (h->sd > h->img && h->img)) { if (cs_order(CO_REMOVE, S, k)) { cs_look(&V); refresh(); } return; }    /* only the built-in again: not asked */
 	snprintf(t, sizeof t, T(92, "Remove “%s”?\nWhat you made in it stays in Documents."), S->c.p[k].name[ru]);
 	const char *b[2] = { T(93, "Remove"), T(53, "Cancel") };
 	ask_take = mv_ui_alert(u, T(94, "Remove a program"), t, b, 2);
@@ -573,7 +576,7 @@ static void tick(void)                  /* what the task did */
 			else if (e == CSE_NEW) tell(T(103, "The catalogue is of a newer kind.\nUpdate Malvina to open it."));
 			else if (e == CSE_DISK) tell(T(104, "Not enough memory."));
 		} else if (was.op == CO_INSTALL || was.op == CO_REMOVE || V.id[0]) {
-			int was_run = is_sys(k) && S->here[k].sd && S->sys->now.next == S->sys->now.run;        /* the system taken away: the one that runs */
+			int was_run = is_sys(k) && S->here[k].sd && S->sys->now.next == S->sys->now.run && !S->sys->now.fell;       /* the system taken away: the one that runs */
 			if (S) { cs_here(S); cs_updates_put(S, 0, ru); }
 			if (e != CSE_OK) nqueue = 0;
 			t[0] = 0;
@@ -584,10 +587,10 @@ static void tick(void)                  /* what the task did */
 			else if (e == CSE_DISK) snprintf(t, sizeof t, "%s", T(109, "The SD2 card gave an error."));
 			else if (e == CSE_BUSY) snprintf(t, sizeof t, T(110, "“%s” is running.\nIt will be done when Malvina starts next time."), nm);
 			if (t[0]) tell(t);
-			else if (is_sys(k) && was.op != CO_REMOVE) {
+			else if (e == CSE_OK && is_sys(k) && was.op != CO_REMOVE) {
 				snprintf(t, sizeof t, T(139, "Malvina %s is ready\nIt starts after a restart.\nThe system will close the programs and finish writing to the disks."), S->c.p[k].show);
 				offer_restart(t);
-			} else if (was_run) {
+			} else if (e == CSE_OK && was_run) {
 				snprintf(t, sizeof t, T(140, "Malvina %s works after a restart.\nThe system will close the programs and finish writing to the disks."), S->here[k].sd ? S->here[k].sd_show : S->here[k].img_show);
 				offer_restart(t);
 			}

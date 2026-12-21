@@ -197,5 +197,9 @@
 142 Позже
 # Take Malvina %s away?\nPrograms on SD2 that need it go too: %ld.
 143 Убрать Malvina %s?\nС ней уйдут программы на SD2, которым она нужна: %ld.
-# %s of %s · the system
-144 %s из %s · система
+# %s of %s fetched · the system
+144 Скачано %s из %s · система
+# the one on SD2 did not start
+145 та, что на SD2, не запустилась
+# This version works. The one on SD2, %s, did not start: it can be taken away, or tried again in Updates.
+146 Работает эта версия. Та, что на SD2, %s, не запустилась: её можно убрать или попробовать ещё раз в «Обновлениях».

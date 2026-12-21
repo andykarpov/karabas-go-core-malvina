@@ -33,10 +33,13 @@ class H(http.server.BaseHTTPRequestHandler):
             cut.add(path)
             self.wfile.write(d[:40000])
             return
-        for k in range(0, len(d), 2048):
-            self.wfile.write(d[k:k + 2048])
-            if mode in ('slow', 'sysslow') and big:
-                time.sleep(0.008)
+        try:
+            for k in range(0, len(d), 2048):
+                self.wfile.write(d[k:k + 2048])
+                if mode in ('slow', 'sysslow') and big:
+                    time.sleep(0.008)
+        except OSError:                  # cancelled there
+            pass
 
     def log_message(self, *a):
         pass

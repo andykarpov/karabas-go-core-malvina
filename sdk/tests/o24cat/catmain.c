@@ -320,6 +320,11 @@ static void system_(void)
 	check("the system in updates.txt", strstr(text(K "updates.txt"), "\nMalvina 0.11\n") != 0, 1);
 	key(59, 0);
 	shot("s1");                             /* «Обновления»: the system first */
+	click(600, 494);                        /* «Обновить», then «Отмена» */
+	check("the fetch began", wait_for("/sd2/malvina/System/A/kernel.mvx", 1, 20), 1);
+	click(600, 494);
+	check("cancelled: nothing left", wait_for("/sd2/malvina/System/A", 0, 20) && !there("/sd2" SYS_STATE) && !there("/disk/Malvina.mvx"), 1);
+	shot("s1c");                            /* as before, no word of "ready" */
 	click(600, 494);                        /* «Обновить» */
 	check("the fetch began", wait_for("/sd2/malvina/System/A/kernel.mvx", 1, 20), 1);
 	quiet(300);
@@ -341,6 +346,25 @@ static void system_(void)
 	quiet(500);
 	check("  its files too", there("/sd2/malvina/System/A"), 0);
 	shot("s5");
+	close_it(t);
+
+	/* one that did not come up (an image without the window of Power.mvx) */
+	mv_mkdir("/sd2/malvina/System/A", 0755);
+	put("/sd2/malvina/System/A/version.txt", "ver 26122500\nshow 0.11\nbase 26122108\n");
+	memset(&s, 0, sizeof s);
+	s.slot = SYS_A; s.phase = SYS_BAD;
+	check("one that fell", sys_state_put(&s), 0);
+	t = start("sysslow", 0);
+	quiet(4000);
+	key(59, 0);
+	shot("s6");                             /* «Обновления»: to be tried again */
+	key(60, 0);
+	shot("s7");
+	click(600, 494);                        /* «Убрать обновление» */
+	check("the fallen one taken away", wait_for("/sd2" SYS_STATE, 0, 20), 1);
+	quiet(500);
+	check("  its files too", there("/sd2/malvina/System/A"), 0);
+	shot("s8");
 	close_it(t);
 }
 static void nocard(void)

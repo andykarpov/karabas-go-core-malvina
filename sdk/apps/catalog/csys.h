@@ -19,6 +19,7 @@ struct sys_now {                        /* what is here */
 	int next;                       /* what the next start takes, as the starter does */
 	struct sys_ver img, card;       /* the image's; the card's that "next" is, or the one of a state not started yet */
 	struct sys_ver back;            /* what works when the card's is taken away */
+	char fell_show[12];
 	uint32_t fell;                  /* the version that did not come up, 0 none */
 };
 void csys_now(struct sys_now *n);
