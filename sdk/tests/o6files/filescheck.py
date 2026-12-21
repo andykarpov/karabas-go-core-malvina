@@ -169,7 +169,7 @@ def draw(C, MK, F, IC, ents, st):
                  ('RAM', K_RAM, 0, subs[2]), ('МЕСТА', -1, 1, ''), ('Документы', K_DIR, 0, ''), ('Программы', K_DIR, 0, ''),
                  ('Корзина', K_TRASHV, 0, '')]
     side_sel = -1
-    for k, pl in ((7, TRASH), (6, PROGS), (5, DOCS)):
+    for k, pl in ((7, TRASH), (5, DOCS)):   # О34: /disk/Programs opened as a folder: Диск («Программы» is the place with SD2's)
         if path.lower() == pl.lower() or path.lower().startswith(pl.lower() + '/'):
             side_sel = k
             break
@@ -183,7 +183,7 @@ def draw(C, MK, F, IC, ents, st):
     els = [el(0, O6.SIDE, TALL, 0, 0, SIDE_W, CH - 22, side_sel),
            el(1, BUTTON, 0 if back_on else OFF, SIDE_W + 10, 8, 26, 24, 3, hint='Назад (Alt+Left)'.encode()),
            el(2, BUTTON, OFF if root else 0, SIDE_W + 40, 8, 26, 24, 1, hint='Вверх (Alt+Up)'.encode()),
-           el(3, FIELD, WIDE, SIDE_W + 74, 8, CW - SIDE_W - 84, 24, text=path.encode()),
+           el(3, FIELD, WIDE, SIDE_W + 74, 8, CW - SIDE_W - 84, 24, text=('Корзина' if path.lower() == TRASH.lower() else path).encode()),
            el(4, O6.TABLE, WIDE | TALL | O6.MULTI, SIDE_W + 10, 40, tw, th, si, top, hint='Папка пуста'.encode(), shown=0 if icons else 1),
            el(5, O6.GRID, WIDE | TALL | O6.MULTI, SIDE_W + 10, 40, tw, th, si, 0, shown=1 if icons else 0)]
     if st['hov']:                           # the pointer on the button: lit
@@ -206,6 +206,11 @@ def draw(C, MK, F, IC, ents, st):
     there, (fr, tot) = vols[vo]
     if there:
         status += ' · свободно %s из %s' % (size_text(fr), size_text(tot))
+    if path.lower() == TRASH.lower() and one is not None and 0 <= one < len(shown):   # О34: where it came from (.info)
+        came = {t.split('/')[-1]: f for f, t in (m.split('>') for m in st['moves'].split('|') if m) if f and t.startswith('.Trash/')}
+        if shown[one][0] in came:
+            d = ('/disk/' + came[shown[one][0]]).rsplit('/', 1)[0]
+            status = '%s — из %s · %d %s' % (shown[one][0], d, len(shown), plural(len(shown), 'объект', 'объекта', 'объектов'))
     els.append(el(6, LABEL, BOTTOM | WIDE, 8, CH - 18, CW - 16, 16, text=status.encode()))
     own = {n: own_icon(st['img'], path + '/' + n) for n, d, *_ in shown if kind(n, d) == K_PROG}
     mine = [n for n in own if own[n]]

@@ -1,5 +1,5 @@
-ver 5
-show 1.4
+ver 6
+show 1.5
 os 0.10
 kind system
 name Files
@@ -8,9 +8,9 @@ name.uk Файли
 about The disks, folders, the Trash
 about.ru Диски, папки, Корзина
 about.uk Диски, папки, Кошик
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
+news Programs shows the image's and SD2's programs together; the path field names the place
+news.ru «Программы» показывают программы образа и SD2 вместе; в поле пути — имя места
+news.uk «Програми» показують програми образу та SD2 разом; у полі шляху — назва місця
 icon sdk/apps/files/icon.png
 file build/sdk/o4/files.mvx Programs/Files.mvx
 file sdk/apps/files/ru.cat System/Locale/ru/files.cat

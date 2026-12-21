@@ -29,7 +29,8 @@ int32_t count_in(const char *dir);      /* its entries, MV_E* */
 int trash_of(char *t, const char *p);   /* t = "/<volume>/.Trash" of p */
 int in_a_trash(const char *p);
 int32_t trash_put(const char *p, char *got);   /* moved into its volume's trash (got: its name there), noted in .info */
-int32_t trash_restore(const char *t, const char *name, char *old);   /* back to old; MV_ENOENT not in .info, MV_EEXIST */
+int32_t trash_restore(const char *t, const char *name, char *old);
+int32_t trash_from(const char *t, const char *name, char *old);   /* О34: its old path from .info; MV_ENOENT none */   /* back to old; MV_ENOENT not in .info, MV_EEXIST */
 int32_t trash_forget(const char *t, const char *name);
 int32_t trash_empty(const char *t);
 int free_name(char *o, const char *dir, const char *name);   /* o = name, or "name (2).ext"… free in dir: 1, 0 */

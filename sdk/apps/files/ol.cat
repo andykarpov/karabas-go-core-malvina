@@ -269,3 +269,15 @@
 143 «%s» занимает фсю машину: Malvina закроецца, несахранённое пропадёт. Вернуцца в Malvina — F12.
 # Start
 144 Пустить
+# %s — on SD2, from %s
+145 %s — на SD2, из %s
+# %s — on SD2
+146 %s — на SD2
+# %s — from %s
+147 %s — из %s
+# %s — on SD2: %s, over the image's version
+148 %s — на SD2: %s, паверх версии из образа
+# %s — on SD2: %s
+149 %s — на SD2: %s
+# \s(%ld on SD2)
+150 \s(%ld на SD2)

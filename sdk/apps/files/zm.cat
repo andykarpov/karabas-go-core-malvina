@@ -269,3 +269,15 @@
 143 «%s» забере всю машину: Malvina закриється, шо не сохранив — пропаде. Вернуться в Malvina — F12.
 # Start
 144 Запустить
+# %s — on SD2, from %s
+145 %s — на SD2, із %s
+# %s — on SD2
+146 %s — на SD2
+# %s — from %s
+147 %s — із %s
+# %s — on SD2: %s, over the image's version
+148 %s — на SD2: %s, поверх версії з образа
+# %s — on SD2: %s
+149 %s — на SD2: %s
+# \s(%ld on SD2)
+150 \s(%ld на SD2)
