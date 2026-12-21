@@ -615,8 +615,8 @@ static int32_t c_meminfo(uint32_t *a, struct k_task *c)
 }
 
 /* О15.6: the release build, written into AUTORUN.MVX by sdk/tools/mkrelease.sh (it finds the tag 'MVRB' + 0) */
-#define K_VERSION 0x000A              /* the OS version 0.10 (mv_os_info.version, the log's first line; О27-О29: the look, switching off, safe mode) */
-#define K_PATCH 1                     /* a fixes-only release: mv_os_info.patch (0.2.2 was О17; 0.3.1: О18.2, code online) */
+#define K_VERSION 0x000B              /* the OS version 0.11 (mv_os_info.version, the log's first line; О31: the system updated over the network) */
+#define K_PATCH 0                     /* a fixes-only release: mv_os_info.patch (0.2.2 was О17; 0.3.1: О18.2, code online) */
 static const volatile uint32_t rel_tag[2] = { 0x4D565242u, 0 };
 static uint32_t boot_flags;             /* О28: MV_BOOT_SAFE, from the boot mailbox */
 static uint32_t boot_sys;               /* О31: SYS_A..: the starter took this kernel from the card (os/start) */

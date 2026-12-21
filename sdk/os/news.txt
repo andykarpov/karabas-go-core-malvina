@@ -1,4 +1,4 @@
+The system is updated here, in the Catalogue; if a new one does not start, the one before it comes back
 The About windows of all programs look the same
-Paint opens large pictures when memory is short
+ru Система обновляется здесь, в «Каталоге»; не запустится новая — вернётся прежняя
 ru Окна «О программе» одного вида у всех программ
-ru Рисовалка открывает большие картинки, когда памяти мало

@@ -239,6 +239,7 @@ static void usb(void)                   /* the console is silent while it is ope
 	extern int32_t __mv_usb_held(void);
 	check("  wm gave it back at the child's end (no dos call meanwhile)", __mv_usb_held(), 0);
 	say("USBBACK\n");
+	quiet(60);                              /* as above: said before the open drops it */
 	fd = mv_open("/dev/usb", MV_O_RDONLY, 0);
 	mv_close(fd);
 	check("  it is free again", fd >= 0, 1);
