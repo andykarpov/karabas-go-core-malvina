@@ -46,7 +46,7 @@ def mvx(lib, slot):                      # a program of 4 bytes, one relocation,
     return b'MVX2\0\1\0\0' + w(64, 4, 0, 0, 0, 1, 1, 1) + bytes(24) + bytes(4 + 4 + 8) + bytes([lib, 0]) + slot.to_bytes(2, 'big')
 
 
-for k, (lib, slot, osv, ok) in enumerate(((4, 35, '0.7', 1), (4, 36, '0.7', 0), (4, 36, '0.9', 0), (4, 36, '0.10', 1), (3, 27, '0.9', 0), (7, 741, '0.6', 1), (4, 9999, '0.10', 0))):
+for k, (lib, slot, osv, ok) in enumerate(((4, 33, '0.7', 1), (4, 35, '0.7', 0), (4, 35, '0.8', 1), (4, 36, '0.7', 0), (4, 36, '0.9', 0), (4, 36, '0.10', 1), (3, 28, '0.7', 1), (2, 43, '0.9', 0), (1, 53, '0.7', 0), (7, 741, '0.6', 1), (4, 9999, '0.10', 0))):
     d = T + f'/os{k}'                    # "os" older than the libraries' slots: refused
     make(d, dict(PK, game=PK['game'].replace('os 0.7', 'os ' + osv)))
     open(d + '/game/a', 'wb').write(mvx(lib, slot))

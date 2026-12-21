@@ -26,10 +26,11 @@ KINDS = ('game', 'app', 'net', 'system')
 ROOTS = ('Programs/', 'System/Games/', 'System/Locale/', 'System/Bin/')
 LIMIT = {'show': 11, 'name': 47, 'name.ru': 47, 'about': 119, 'about.ru': 119, 'news': 159, 'news.ru': 159}   # bytes of UTF-8
 MAX_PKGS, MAX_FILES, MAX_TEXT = 64, 16, 48 * 1024
-# the last slot of each library (sdk/os/lib/*.lock) by the OS version that brought it: a program that asks for more slots
-# does not start on an older OS (MV_ELIBBAD). A new slot: a pair here, with the release that has it.
-SLOTS = {1: ('exec', (52, 0, 2), (53, 0, 7)), 2: ('dos', (40, 0, 2), (41, 0, 6), (42, 0, 7), (43, 0, 10)),
-         3: ('gfx', (26, 0, 2), (28, 0, 10)), 4: ('wm', (33, 0, 2), (35, 0, 7), (38, 0, 10)), 5: ('snd', (14, 0, 2), (16, 0, 7))}
+# the slots of each library by the OS version, as the released images have them (os/lib/*.lock may come later: gfx had 28 in
+# 0.7 already): a program that asks for more does not start on an older OS (MV_ELIBBAD). 0.0: what 0.7, the first OS with the
+# catalogue, has. A new slot: a pair here, with the release that brings it.
+SLOTS = {1: ('exec', (52, 0, 0), (53, 0, 8)), 2: ('dos', (41, 0, 0), (42, 0, 8), (43, 0, 10)), 3: ('gfx', (28, 0, 0)),
+         4: ('wm', (33, 0, 0), (35, 0, 8), (38, 0, 10)), 5: ('snd', (14, 0, 0), (16, 0, 8))}
 
 
 def die(s):
