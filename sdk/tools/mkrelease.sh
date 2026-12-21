@@ -70,7 +70,7 @@ The book malvina-en.pdf: how to use the system, BASIC and Lua, the machine, the 
 the API reference and how to write programs.
 
 Try: Files, Terminal (sh, lua, basic), Notepad, Paint, the games, Documents/Lua and
-Documents/BASIC (programs with windows, opened from Files), the player (Documents/Sounds).
+Documents/BASIC (programs with windows, opened from Files), the player (your music on SD card 2).
 Malvina's Workshop (Programs, Games) is a puzzle game about chain reactions with a level designer;
 its sources: https://github.com/andykarpov/malvina-workshop (GPL 3.0).
 The tech demo: Files, Demo, malvdemo.mvx, about 4 minutes with music on the board's MIDI synthesizer. It takes the whole
@@ -80,10 +80,6 @@ Network (Wi-Fi of the ESP32 / ZiFi32): Settings, Network.
 The games with an opponent (Chess, Checkers, Corners, Gomoku, Battleship, Durak, Nardy, Noughts and crosses): against
 the computer, two players at one machine, or over the network by an invitation code. A network game goes through
 karabas.uk over plain HTTP: the server keeps the name you type there and the moves, for days.
-
-Music in Documents/Sounds: "Crushing Enemies" and "Never Give Up" by Victor M. Leao (CC BY 4.0,
-https://opengameart.org/content/bitcrushing); F. Chopin, Mazurka Op. 7 No. 4, Musopen recording (CC0,
-Wikimedia Commons). radio.m3u: addresses of public radio streams (MP3 and radio need the ZiFi32 module).
 
 Sources: https://github.com/andykarpov/karabas-go-core-malvina (GPL 3.0; third-party code under its own
 licences: the book's appendix, sdk/THIRD_PARTY.md).

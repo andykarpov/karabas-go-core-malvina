@@ -8,6 +8,7 @@
 # PNG, JPEG and BMP).
 # О7.4: + /Programs/Play.mvx («Проигрыватель», Files opens WAV / MOD / MIDI with it) and Documents/Sounds
 # (tests/o6demo/mkdemosnd.py: WAVs, a MIDI waltz; О15.9: + tests/o6demo/media: two MODs, an MP3, radio.m3u).
+# 2026-12-21 (user): Documents/Pictures and Documents/Sounds taken out again (2.2 MB of the image).
 # О15.5: the content (names, texts) in English in any locale.
 # О8: + /System/Boot.mvp (the boot screen) and /System/Wallpaper.mvp.
 # О9.7: + /System/Bin/mc.mvx and edit.mvx (Malvina Commander from the shell, its F4 editor) and /Programs/Commander.mvx
@@ -105,17 +106,7 @@ mkdir -p "$T/d/Documents"
 printf 'This is a text file of Malvina OS.\nDouble-click it to open it in Notepad.\n' > "$T/d/Documents/readme.txt"
 printf 'print("Hello from Lua!")\nfor i = 1, 3 do print(i) end\n' > "$T/d/Documents/hello.lua"
 printf 'echo "Hello from sh"\nls\n' > "$T/d/Documents/demo.sh"
-mkdir -p "$T/d/Documents/Pictures"
-python3 - "$SDK/../docs/sketches/o7-media.png" "$T/d/Documents/Pictures" <<'PY'
-import sys
-from PIL import Image
-im = Image.open(sys.argv[1]).convert('RGB').crop((0, 40, 1024, 680))
-im.save(sys.argv[2] + '/screen.png', optimize=True)
-im.save(sys.argv[2] + '/screen.jpg', quality=85)
-im.save(sys.argv[2] + '/screen.bmp')
-PY
-python3 "$SDK/tests/o6demo/mkdemosnd.py" "$T/d/Documents/Sounds" "$SDK/tests/o7mod/mkmod.py"
-cp "$SDK/tests/o6demo/media/crushing-enemies.mod" "$SDK/tests/o6demo/media/never-give-up.mod" "$SDK/tests/o6demo/media/chopin-mazurka.mp3" "$SDK/tests/o6demo/media/radio.m3u" "$T/d/Documents/Sounds/"   # О15.9: real music (media/README.md)
+# 2026-12-21 (user): no Pictures / Sounds in the image (2.2 MB); the book's frames bring their own (tests/o13shots/run.sh)
 mcopy -s -i "$img" "$T/d/Documents" ::
 mtype -i "$img" ::lua.mvx > "$T/lua.mvx"                  # Files opens .lua with /disk/System/Bin/lua.mvx
 mcopy -i "$img" "$T/lua.mvx" ::System/Bin/lua.mvx
