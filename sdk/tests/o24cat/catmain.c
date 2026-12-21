@@ -280,9 +280,9 @@ static void main_(void)
 
 	/* once a day */
 	put(K "updates.txt", "checked 5\nOld 1\n");
-	t = start("ok", "-check");              /* the top bar reads the old one just when the new one is ready */
+	int32_t rd = mv_open(K "updates.txt", MV_O_RDONLY, 0);          /* the top bar reads the old one when the new one is ready: that one waits beside, up to a second */
+	t = start("ok", "-check");
 	check("the new list written beside", wait_for(K "updates.txt.part", 1, 30), 1);
-	int32_t rd = mv_open(K "updates.txt", MV_O_RDONLY, 0);
 	quiet(150);
 	if (rd >= 0) mv_close(rd);
 	check("-check ends", ended(t, 30), 1);
