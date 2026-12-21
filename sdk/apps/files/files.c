@@ -21,6 +21,7 @@
 #include "os/mvx2.h"
 #include "locale.h"
 #include "l10n.h"
+#include "about.h"
 #include "ficons.h"
 #include "icons.h"
 #include "files.h"
@@ -127,6 +128,12 @@ static void say_ok(const char *title, const char *text)
 {
 	static const char *const ok[] = { "OK" };
 	mv_ui_alert(u, title, text, ok, 1);
+}
+
+static void about(void)
+{
+	const char *const what[] = { T(134, "Disks, folders, the Trash"), 0 };
+	mv_about_show(&(struct mv_about){ .title = T(35, "About"), .name = T(0, "Files"), .version = T(59, "Version %s"), .what = what });
 }
 
 /* ---------------------------------------------------------------- the folder */
@@ -1454,7 +1461,7 @@ int main(int argc, char **argv)
 				case M_DOCS: go_say(mv_docs_dir(), 1, 0); break;
 				case M_PROGS: go_say(PROGS, 1, 0); break;
 				case M_TRASHDIR: go_say(TRASH, 1, 0); break;
-				case M_ABOUT: say_ok(T(35, "About"), T(134, "Files: the file manager of Malvina OS.")); break;
+				case M_ABOUT: about(); break;
 				}
 				continue;
 			}

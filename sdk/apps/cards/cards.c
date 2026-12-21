@@ -21,6 +21,7 @@
 #include "snd.h"
 #include "locale.h"
 #include "l10n.h"
+#include "about.h"
 #include "cardcore.h"
 #include "cardpics.h"
 #include "gamecfg.h"
@@ -478,28 +479,9 @@ static void records(void)
 }
 static void about(void)
 {
-	struct mv_win_new n = { sizeof n, T(53, "About"), MV_WIN_CENTER, MV_WIN_CENTER, 340, 144, MV_WIN_DECOR | MV_WIN_DIALOG, MV_FMT_RGB565, 255, 0, 0 };
-	mv_win_t *d = mv_win_open(&n);
-	if (!d) return;
-	mv_ui_t *du = mv_ui_new(d);
-	mv_surface_t *ic = mv_surface_new(48, 48, MV_FMT_ARGB4444, MV_SURF_CLEAR);
-	int32_t ok = -1;
-	if (du) {
-		struct mv_ui_item it = { sizeof it, MV_UI_BUTTON, MV_UI_DEFAULT | MV_UI_CANCEL, 340 - 96, 144 - 40, 80, 0, 0, 0, 0, "OK", 0, 0, 0, 0, 0 };
-		ok = mv_ui_add(du, &it);
-		mv_ui_draw(du);
-	}
-	mv_surface_t *s = mv_win_surface(d);
-	if (s) {
-		if (ic) { mv_put(ic, 0, 0, icon48, 48, 48, 96, MV_FMT_ARGB4444); mv_blend(s, 16, 16, ic, 0); }
-		mv_text(s, b13, 80, 34, T(0, "Solitaire"), -1, C_TXT);
-		mv_text(s, r13, 80, 54, T(54, "Klondike, by one or by three"), -1, C_DIM);
-		mv_text(s, r12, 80, 74, T(55, "The cards: «Atlasnye», Dmitry Fomin (CC0)"), -1, C_DIM);
-		mv_win_update(d, 0);
-	}
-	if (du) { dialog_loop(d, du, ok, -1, 0); mv_ui_free(du); }
-	if (ic) mv_surface_free(ic);
-	mv_win_close(d);
+	const char *const what[] = { T(54, "Dealt by one or by three"), 0 };
+	const char *const more[] = { T(55, "The cards: «Atlasnye», Dmitry Fomin (CC0)"), 0 };
+	mv_about_show(&(struct mv_about){ .title = T(53, "About"), .name = T(0, "Solitaire"), .version = T(56, "Version %s"), .what = what, .more = more });
 }
 
 /* ---------------------------------------------------------------- input */

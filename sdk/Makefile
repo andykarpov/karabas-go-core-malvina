@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power apptemplatetest
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -520,6 +520,8 @@ O2SRC ?= tests/o2
 LIBCSRC ?= os/libc
 LIBCGUARD ?= python3 tools/libcguard.py   # tests/o2proc/libc_mutants.sh: off, to see the run catch them too
 OSPICO := $(B)/picolibc-os
+# О31: a program's version in its file is the catalogue's ("show" of packages/<id>/package.txt): the window "About" shows it
+PKGVER = $(shell sed -n "s/^show //p" packages/$(1)/package.txt)
 OSCFLAGS := $(ARCH) -Os -Wall -Wextra -nostdinc -isystem $(OSPICO)/include -isystem $(shell $(CC) -print-file-name=include) -D__MALVINA_OS
 O2LD := $(LD) -T ld/os_mvx2.ld --emit-relocs --build-id=none --no-warn-rwx-segments -z noexecstack
 $(OSPICO)/lib/libc.a: picolibc/build_os.sh picolibc/cross-malvina.txt $(wildcard picolibc/patches/*.patch)
@@ -1533,34 +1535,34 @@ FILESAPP := apps/files
 # О9.2: shared by Files and Malvina Commander
 COMMONAPP := apps/common
 FILESSRC := $(FILESAPP)/files.c $(FILESAPP)/icons.c $(COMMONAPP)/ops.c $(COMMONAPP)/copy.c $(COMMONAPP)/opens.c
-$(O4)/files.mvx: $(FILESSRC) $(FILESAPP)/icons.h $(COMMONAPP)/icon32.h os/exec/mvx2info.c os/include/os/mvx2info.h $(FILESAPP)/files.h $(COMMONAPP)/fileops.h $(FILESAPP)/ficons.h $(FILESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/locale.h os/include/l10n.h os/include/theme.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/files.mvx: $(FILESSRC) $(FILESAPP)/icons.h $(COMMONAPP)/icon32.h os/exec/mvx2info.c os/include/os/mvx2info.h $(FILESAPP)/files.h $(COMMONAPP)/fileops.h $(FILESAPP)/ficons.h $(FILESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/files/package.txt $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O4)/files
 	for f in $(FILESSRC); do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(FILESAPP) -iquote $(COMMONAPP) -c -o $(O4)/files/$$(basename $$f .c).o $$f || exit 1; done
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/files/mvx2info.o os/exec/mvx2info.c
 	$(O2LD) -o $(O4)/files.elf $(OP)/crt0.o $(addprefix $(O4)/files/,$(notdir $(FILESSRC:.c=.o))) $(O4)/files/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(O4)/files.elf $@ --name Files --gui --icon $(FILESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(O4)/files.elf $@ --name Files --version "$(call PKGVER,files)" --gui --icon $(FILESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 # О6.3 Settings.mvx: «Настройки» (apps/settings; sicons.h, icon.png: docs/sketches/o6_settings_pages.py --icons, committed)
 SETAPP := apps/settings
-$(O4)/settings.mvx: $(SETAPP)/settings.c $(SETAPP)/sicons.h $(SETAPP)/nicons.h $(SETAPP)/aicon.h $(SETAPP)/vicon.h os/wm/autostart.h $(KB)/net.h $(SETAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/settings.mvx: $(SETAPP)/settings.c $(SETAPP)/sicons.h $(SETAPP)/nicons.h $(SETAPP)/aicon.h $(SETAPP)/vicon.h os/wm/autostart.h $(KB)/net.h $(SETAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/settings/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O4)/settings
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SETAPP) -iquote os/wm -c -o $(O4)/settings/settings.o $(SETAPP)/settings.c
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/settings/mvx2info.o os/exec/mvx2info.c
 	$(O2LD) -o $(O4)/settings.elf $(OP)/crt0.o $(O4)/settings/settings.o $(O4)/settings/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
-	python3 tools/mkmvx2.py $(O4)/settings.elf $@ --name Settings --gui --icon $(SETAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
-# Б1.1 Calculator.mvx: «Калькулятор» (apps/calc; calccore.c the numbers, built on the PC too: b1calc; cicon.h, icon.png:
+	python3 tools/mkmvx2.py $(O4)/settings.elf $@ --name Settings --version "$(call PKGVER,settings)" --gui --icon $(SETAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+# Б1.1 Calculator.mvx: «Калькулятор» (apps/calc; calccore.c the numbers, built on the PC too: b1calc; icon.png:
 # docs/sketches/b11_calc.py --icon A, committed); calc-mut: from CALC_SRC / CALCCORE_SRC into CALC_OUT.mvx
 CALCAPP := apps/calc
 CALC_SRC ?= $(CALCAPP)/calc.c
 CALCCORE_SRC ?= $(CALCAPP)/calccore.c
 CALC_OUT ?= $(O4)/calc
-$(O4)/calc.mvx: $(CALCAPP)/calc.c $(CALCAPP)/calccore.c $(CALCAPP)/calccore.h $(CALCAPP)/cicon.h $(CALCAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/calc.mvx: $(CALCAPP)/calc.c $(CALCAPP)/calccore.c $(CALCAPP)/calccore.h $(CALCAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/calculator/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s calc-mut CALC_SRC=$(CALCAPP)/calc.c CALCCORE_SRC=$(CALCAPP)/calccore.c CALC_OUT=$(O4)/calc
 calc-mut:
 	@mkdir -p $(CALC_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CALCAPP) -c -o $(CALC_OUT).d/calc.o $(CALC_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CALCAPP) -c -o $(CALC_OUT).d/calccore.o $(CALCCORE_SRC)
 	$(O2LD) -o $(CALC_OUT).elf $(OP)/crt0.o $(CALC_OUT).d/calc.o $(CALC_OUT).d/calccore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(CALC_OUT).elf $(CALC_OUT).mvx --name Calculator --gui --icon $(CALCAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(CALC_OUT).elf $(CALC_OUT).mvx --name Calculator --version "$(call PKGVER,calculator)" --gui --icon $(CALCAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: calc-mut
 # Б1.3 Clock.mvx: «Часы» (apps/clock; clockcore.c: the stopwatch, the timer, the hands, built on the PC too: b1clock;
 # clockart.h, clocksin.h: tools/mkclockart.py, committed; icon.png: icon A = tests/o4tab/clock.png); clock-mut: from
@@ -1569,14 +1571,14 @@ CLOCKAPP := apps/clock
 CLOCK_SRC ?= $(CLOCKAPP)/clock.c
 CLOCKCORE_SRC ?= $(CLOCKAPP)/clockcore.c
 CLOCK_OUT ?= $(O4)/clock
-$(O4)/clock.mvx: $(CLOCKAPP)/clock.c $(CLOCKAPP)/clockcore.c $(CLOCKAPP)/clockcore.h $(CLOCKAPP)/clockart.h $(CLOCKAPP)/clocksin.h $(CLOCKAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/clock.mvx: $(CLOCKAPP)/clock.c $(CLOCKAPP)/clockcore.c $(CLOCKAPP)/clockcore.h $(CLOCKAPP)/clockart.h $(CLOCKAPP)/clocksin.h $(CLOCKAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/clock/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s clock-mut CLOCK_SRC=$(CLOCKAPP)/clock.c CLOCKCORE_SRC=$(CLOCKAPP)/clockcore.c CLOCK_OUT=$(O4)/clock
 clock-mut:
 	@mkdir -p $(CLOCK_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CLOCKAPP) -c -o $(CLOCK_OUT).d/clock.o $(CLOCK_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CLOCKAPP) -c -o $(CLOCK_OUT).d/clockcore.o $(CLOCKCORE_SRC)
 	$(O2LD) -o $(CLOCK_OUT).elf $(OP)/crt0.o $(CLOCK_OUT).d/clock.o $(CLOCK_OUT).d/clockcore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(CLOCK_OUT).elf $(CLOCK_OUT).mvx --name Clock --gui --icon $(CLOCKAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(CLOCK_OUT).elf $(CLOCK_OUT).mvx --name Clock --version "$(call PKGVER,clock)" --gui --icon $(CLOCKAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: clock-mut
 # Б1.4 Paint.mvx: «Рисовалка» (apps/paint; paintcore.c: the tools as spans, the fill, BMP, the view's rows, built on the
 # PC too: b1paint; paintart.h: tools/mkpaintart.py from the sketch's drawing, committed; icon.png: icon A =
@@ -1586,14 +1588,14 @@ PAINTAPP := apps/paint
 PAINT_SRC ?= $(PAINTAPP)/paint.c
 PAINTCORE_SRC ?= $(PAINTAPP)/paintcore.c
 PAINT_OUT ?= $(O4)/paint
-$(O4)/paint.mvx: $(PAINTAPP)/paint.c $(PAINTAPP)/paintcore.c $(PAINTAPP)/paintcore.h $(PAINTAPP)/paintart.h $(PAINTAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/paint.mvx: $(PAINTAPP)/paint.c $(PAINTAPP)/paintcore.c $(PAINTAPP)/paintcore.h $(PAINTAPP)/paintart.h $(PAINTAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/paint/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s paint-mut PAINT_SRC=$(PAINTAPP)/paint.c PAINTCORE_SRC=$(PAINTAPP)/paintcore.c PAINT_OUT=$(O4)/paint
 paint-mut:
 	@mkdir -p $(PAINT_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(PAINTAPP) -c -o $(PAINT_OUT).d/paint.o $(PAINT_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(PAINTAPP) -c -o $(PAINT_OUT).d/paintcore.o $(PAINTCORE_SRC)
 	$(O2LD) -o $(PAINT_OUT).elf $(OP)/crt0.o $(PAINT_OUT).d/paint.o $(PAINT_OUT).d/paintcore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(PAINT_OUT).elf $(PAINT_OUT).mvx --name Paint --opens "png bmp jpg jpeg:open" --gui --icon $(PAINTAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(PAINT_OUT).elf $(PAINT_OUT).mvx --name Paint --version "$(call PKGVER,paint)" --opens "png bmp jpg jpeg:open" --gui --icon $(PAINTAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: paint-mut
 # Н1.6 IRC.mvx: «Чат IRC» (apps/irc; irccore.c: the protocol, the talks, built on the PC too: n16irc; the approved sketch
 # docs/sketches/n16-irc.png); irc-mut: from IRC_SRC / IRCCORE_SRC into IRC_OUT.mvx (its mutants)
@@ -1601,7 +1603,7 @@ IRCAPP := apps/irc
 IRC_SRC ?= $(IRCAPP)/irc.c
 IRCCORE_SRC ?= $(IRCAPP)/irccore.c
 IRC_OUT ?= $(O4)/irc
-$(O4)/irc.mvx: $(IRCAPP)/irc.c $(IRCAPP)/irccore.c $(IRCAPP)/irccore.h $(IRCAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h $(N1T)/tab/tls.imp os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/irc.mvx: $(IRCAPP)/irc.c $(IRCAPP)/irccore.c $(IRCAPP)/irccore.h $(IRCAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h $(N1T)/tab/tls.imp os/include/l10n.h os/include/theme.h os/include/about.h packages/irc/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s irc-mut IRC_SRC=$(IRCAPP)/irc.c IRCCORE_SRC=$(IRCAPP)/irccore.c IRC_OUT=$(O4)/irc
 irc-mut:
 	@mkdir -p $(IRC_OUT).d
@@ -1609,7 +1611,7 @@ irc-mut:
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(IRCAPP) -c -o $(IRC_OUT).d/irccore.o $(IRCCORE_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(IRC_OUT).d/mvx2info.o os/exec/mvx2info.c
 	$(O2LD) -o $(IRC_OUT).elf $(OP)/crt0.o $(IRC_OUT).d/irc.o $(IRC_OUT).d/irccore.o $(IRC_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld $(N1T)/tab/tls_imports.ld
-	python3 tools/mkmvx2.py $(IRC_OUT).elf $(IRC_OUT).mvx --name IRC --gui --icon $(IRCAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp --imp $(N1T)/tab/tls.imp >/dev/null
+	python3 tools/mkmvx2.py $(IRC_OUT).elf $(IRC_OUT).mvx --name IRC --version "$(call PKGVER,irc)" --gui --icon $(IRCAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp --imp $(N1T)/tab/tls.imp >/dev/null
 .PHONY: irc-mut
 
 # Б1.5 Monitor.mvx: «Системный монитор» (apps/monitor; moncore.c: the samples, the processes, the rows, built on the PC
@@ -1619,7 +1621,7 @@ MONAPP := apps/monitor
 MON_SRC ?= $(MONAPP)/monitor.c
 MONCORE_SRC ?= $(MONAPP)/moncore.c
 MON_OUT ?= $(O4)/monitor
-$(O4)/monitor.mvx: $(MONAPP)/monitor.c $(MONAPP)/moncore.c $(MONAPP)/moncore.h $(MONAPP)/monart.h $(MONAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/monitor.mvx: $(MONAPP)/monitor.c $(MONAPP)/moncore.c $(MONAPP)/moncore.h $(MONAPP)/monart.h $(MONAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/monitor/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s monitor-mut MON_SRC=$(MONAPP)/monitor.c MONCORE_SRC=$(MONAPP)/moncore.c MON_OUT=$(O4)/monitor
 monitor-mut:
 	@mkdir -p $(MON_OUT).d
@@ -1627,7 +1629,7 @@ monitor-mut:
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MONAPP) -c -o $(MON_OUT).d/moncore.o $(MONCORE_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(MON_OUT).d/mvx2info.o os/exec/mvx2info.c
 	$(O2LD) -o $(MON_OUT).elf $(OP)/crt0.o $(MON_OUT).d/monitor.o $(MON_OUT).d/moncore.o $(MON_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(MON_OUT).elf $(MON_OUT).mvx --name Monitor --gui --icon $(MONAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(MON_OUT).elf $(MON_OUT).mvx --name Monitor --version "$(call PKGVER,monitor)" --gui --icon $(MONAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: monitor-mut
 
 # О25.4 Devices.mvx: «Проверка устройств» (apps/devices; icon.png: docs/sketches/o25_devices.py --icon C, committed);
@@ -1635,14 +1637,13 @@ monitor-mut:
 DEVAPP := apps/devices
 DEV_SRC ?= $(DEVAPP)/devices.c
 DEV_OUT ?= $(O4)/devices
-$(O4)/devices.mvx: $(DEVAPP)/devices.c $(DEVAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/devices.mvx: $(DEVAPP)/devices.c $(DEVAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/devices/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s devices-mut DEV_SRC=$(DEVAPP)/devices.c DEV_OUT=$(O4)/devices
 devices-mut:
 	@mkdir -p $(DEV_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(DEV_OUT).d/devices.o $(DEV_SRC)
-	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(DEV_OUT).d/mvx2info.o os/exec/mvx2info.c
-	$(O2LD) -o $(DEV_OUT).elf $(OP)/crt0.o $(DEV_OUT).d/devices.o $(DEV_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(DEV_OUT).elf $(DEV_OUT).mvx --name Devices --gui --icon $(DEVAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
+	$(O2LD) -o $(DEV_OUT).elf $(OP)/crt0.o $(DEV_OUT).d/devices.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(DEV_OUT).elf $(DEV_OUT).mvx --name Devices --version "$(call PKGVER,devices)" --gui --icon $(DEVAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: devices-mut
 
 # О24 Catalog.mvx: «Каталог программ» (apps/catalog; ccore.c: the signed catalogue, built on the PC too: o24core; cstore.c:
@@ -1659,7 +1660,7 @@ $(O24)/key.h: tools/mkcatalog.py
 	@mkdir -p $(O24)
 	@[ -s $(O24)/key.pem ] || openssl genrsa -3 -out $(O24)/key.pem 2048 2>/dev/null
 	@python3 tools/mkcatalog.py --pub $(O24)/key.pem > $@
-CTDEP := $(CTAPP)/ccore.c $(CTAPP)/ccore.h $(CTAPP)/cstore.h $(CTAPP)/icon.png os/dos/pkg.c os/dos/pkg.h $(BSSLB)/libbearssl.a $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+CTDEP := $(CTAPP)/ccore.c $(CTAPP)/ccore.h $(CTAPP)/cstore.h $(CTAPP)/icon.png os/dos/pkg.c os/dos/pkg.h $(BSSLB)/libbearssl.a $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/catalog/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 $(O4)/catalog.mvx: $(CTAPP)/catalog.c $(CTAPP)/cstore.c $(CTDEP) $(CAT_KEY_H)
 	@$(MAKE) -s catalog-mut CT_SRC=$(CTAPP)/catalog.c CTS_SRC=$(CTAPP)/cstore.c CT_OUT=$(O4)/catalog
 catalog-mut:
@@ -1669,7 +1670,7 @@ catalog-mut:
 	$(CC) $(OSCFLAGS) -I$(BSSL)/inc -c -o $(CT_OUT).d/ccore.o $(CTAPP)/ccore.c
 	$(CC) $(OSCFLAGS) -Wno-missing-field-initializers -Ios/include -I$(KB) -c -o $(CT_OUT).d/pkg.o os/dos/pkg.c
 	$(O2LD) -o $(CT_OUT).elf $(OP)/crt0.o $(CT_OUT).d/catalog.o $(CT_OUT).d/cstore.o $(CT_OUT).d/ccore.o $(CT_OUT).d/pkg.o $(BSSLB)/libbearssl.a $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
-	python3 tools/mkmvx2.py $(CT_OUT).elf $(CT_OUT).mvx --name Catalog --gui --icon $(CTAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+	python3 tools/mkmvx2.py $(CT_OUT).elf $(CT_OUT).mvx --name Catalog --version "$(call PKGVER,catalog)" --gui --icon $(CTAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: catalog-mut
 # О24 o24pkg, o24core: the packages on SD2 and the catalogue's core on the PC (tests/o24pkg, tests/o24core)
 o24pkg: os/dos/pkg.c os/dos/pkg.h $(wildcard tests/o24pkg/* tests/o24pkg/fake/*) $(KB)/exec.h $(KB)/dos.h
@@ -1692,37 +1693,37 @@ o24cat: $(O4)/o24cat.mvx $(O24)/cat/catalog.mvx $(O4)/icon_paint.mvx $(O4)/icon_
 .PHONY: o24cat
 
 # Б1.6 CharMap.mvx: «Таблица символов» (apps/charmap; charcore.c: the fonts' files and characters, the groups, the
-# names, «Перейти», the grid, built on the PC too: b1chars; cnames.h: tools/mkcharnames.py from fonts/*.mvf; cicon.h,
+# names, «Перейти», the grid, built on the PC too: b1chars; cnames.h: tools/mkcharnames.py from fonts/*.mvf;
 # icon.png: docs/sketches/b16_chars.py --icon B; all committed); charmap-mut: from CM_SRC / CMCORE_SRC into CM_OUT.mvx
 CMAPP := apps/charmap
 CM_SRC ?= $(CMAPP)/charmap.c
 CMCORE_SRC ?= $(CMAPP)/charcore.c
 CM_OUT ?= $(O4)/charmap
-$(O4)/charmap.mvx: $(CMAPP)/charmap.c $(CMAPP)/charcore.c $(CMAPP)/charcore.h $(CMAPP)/cnames.h $(CMAPP)/cicon.h $(CMAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/charmap.mvx: $(CMAPP)/charmap.c $(CMAPP)/charcore.c $(CMAPP)/charcore.h $(CMAPP)/cnames.h $(CMAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/charmap/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s charmap-mut CM_SRC=$(CMAPP)/charmap.c CMCORE_SRC=$(CMAPP)/charcore.c CM_OUT=$(O4)/charmap
 charmap-mut:
 	@mkdir -p $(CM_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CMAPP) -c -o $(CM_OUT).d/charmap.o $(CM_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CMAPP) -c -o $(CM_OUT).d/charcore.o $(CMCORE_SRC)
 	$(O2LD) -o $(CM_OUT).elf $(OP)/crt0.o $(CM_OUT).d/charmap.o $(CM_OUT).d/charcore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(CM_OUT).elf $(CM_OUT).mvx --name CharMap --gui --icon $(CMAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(CM_OUT).elf $(CM_OUT).mvx --name CharMap --version "$(call PKGVER,charmap)" --gui --icon $(CMAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: charmap-mut
 
 # Б1.7 Screenshot.mvx: «Снимок экрана» (apps/screenshot; shotcore.c: wm's keys' requests, the file's name, BMP, the
-# area and its handles, the reduced picture, the settings, built on the PC too: b1shot; sicon.h, icon.png:
+# area and its handles, the reduced picture, the settings, built on the PC too: b1shot; icon.png:
 # docs/sketches/b17_shot.py --icon B, committed); screenshot-mut: from SS_SRC / SSCORE_SRC into SS_OUT.mvx
 SSAPP := apps/screenshot
 SS_SRC ?= $(SSAPP)/shot.c
 SSCORE_SRC ?= $(SSAPP)/shotcore.c
 SS_OUT ?= $(O4)/screenshot
-$(O4)/screenshot.mvx: $(SSAPP)/shot.c $(SSAPP)/shotcore.c $(SSAPP)/shotcore.h $(SSAPP)/sicon.h $(SSAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/screenshot.mvx: $(SSAPP)/shot.c $(SSAPP)/shotcore.c $(SSAPP)/shotcore.h $(SSAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/screenshot/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s screenshot-mut SS_SRC=$(SSAPP)/shot.c SSCORE_SRC=$(SSAPP)/shotcore.c SS_OUT=$(O4)/screenshot
 screenshot-mut:
 	@mkdir -p $(SS_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SSAPP) -c -o $(SS_OUT).d/shot.o $(SS_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SSAPP) -c -o $(SS_OUT).d/shotcore.o $(SSCORE_SRC)
 	$(O2LD) -o $(SS_OUT).elf $(OP)/crt0.o $(SS_OUT).d/shot.o $(SS_OUT).d/shotcore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(SS_OUT).elf $(SS_OUT).mvx --name Screenshot --gui --icon $(SSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(SS_OUT).elf $(SS_OUT).mvx --name Screenshot --version "$(call PKGVER,screenshot)" --gui --icon $(SSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: screenshot-mut
 # Б1.8 Mines.mvx: «Сапёр» (apps/mines; minecore.c the game, built on the PC too: b1mines; minepics.h, icon.png:
 # docs/sketches/b18_games.py --emit mines, committed); mines-mut: from MINES_SRC / MINESCORE_SRC into MINES_OUT.mvx
@@ -1731,7 +1732,7 @@ MINES_SRC ?= $(MINESAPP)/mines.c
 MINESCORE_SRC ?= $(MINESAPP)/minecore.c
 MINES_OUT ?= $(O4)/mines
 GAMESD := apps/games
-$(O4)/mines.mvx: $(MINESAPP)/mines.c $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(MINESAPP)/minecore.c $(MINESAPP)/minecore.h $(MINESAPP)/minepics.h $(MINESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/mines.mvx: $(MINESAPP)/mines.c $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(MINESAPP)/minecore.c $(MINESAPP)/minecore.h $(MINESAPP)/minepics.h $(MINESAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/mines/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s mines-mut MINES_SRC=$(MINESAPP)/mines.c MINESCORE_SRC=$(MINESAPP)/minecore.c MINES_OUT=$(O4)/mines
 mines-mut:
 	@mkdir -p $(MINES_OUT).d
@@ -1739,7 +1740,7 @@ mines-mut:
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(MINES_OUT).d/gamecfg.o $(GAMESD)/gamecfg.c
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MINESAPP) -c -o $(MINES_OUT).d/minecore.o $(MINESCORE_SRC)
 	$(O2LD) -o $(MINES_OUT).elf $(OP)/crt0.o $(MINES_OUT).d/mines.o $(MINES_OUT).d/minecore.o $(MINES_OUT).d/gamecfg.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(MINES_OUT).elf $(MINES_OUT).mvx --name Mines --gui --icon $(MINESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(MINES_OUT).elf $(MINES_OUT).mvx --name Mines --version "$(call PKGVER,mines)" --gui --icon $(MINESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: mines-mut
 
 # О21.2 Ships.mvx: «Морской бой» (apps/ships; shipcore.c the game, built on the PC too: o21ships; the net task and the
@@ -1749,7 +1750,7 @@ SHIPS_SRC ?= $(SHIPSAPP)/ships.c
 GAMEUI_SRC ?= $(GAMESD)/gameui.c
 SHIPS_OUT ?= $(O4)/ships
 SHIPS_OBJ = ships shipcore gameui gamecfg mgnet mgsess mg1 mghttp
-$(O4)/ships.mvx: $(SHIPSAPP)/ships.c $(SHIPSAPP)/shipcore.c $(SHIPSAPP)/shipcore.h $(SHIPSAPP)/shippics.h $(SHIPSAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/ships.mvx: $(SHIPSAPP)/ships.c $(SHIPSAPP)/shipcore.c $(SHIPSAPP)/shipcore.h $(SHIPSAPP)/shippics.h $(SHIPSAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/ships/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s ships-mut SHIPS_SRC=$(SHIPSAPP)/ships.c GAMEUI_SRC=$(GAMESD)/gameui.c SHIPS_OUT=$(O4)/ships
 ships-mut:
 	@mkdir -p $(SHIPS_OUT).d
@@ -1758,7 +1759,7 @@ ships-mut:
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(SHIPS_OUT).d/gameui.o $(GAMEUI_SRC)
 	for f in gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(SHIPS_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
 	$(O2LD) -o $(SHIPS_OUT).elf $(OP)/crt0.o $(foreach o,$(SHIPS_OBJ),$(SHIPS_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
-	python3 tools/mkmvx2.py $(SHIPS_OUT).elf $(SHIPS_OUT).mvx --name Ships --gui --icon $(SHIPSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+	python3 tools/mkmvx2.py $(SHIPS_OUT).elf $(SHIPS_OUT).mvx --name Ships --version "$(call PKGVER,ships)" --gui --icon $(SHIPSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: ships-mut
 # О21.3 Durak.mvx: «Дурак» (apps/durak; durcore.c the game, built on the PC too: o21durak; the net dialogs gameui.c and
 # the net task from apps/games; durapics.h, icon.png: docs/sketches/o21_games.py --emit durak, committed); durak-mut:
@@ -1767,7 +1768,7 @@ DURAKAPP := apps/durak
 DURAK_SRC ?= $(DURAKAPP)/durak.c
 DURAK_OUT ?= $(O4)/durak
 DURAK_OBJ = durak durcore gameui gamecfg mgnet mgsess mg1 mghttp
-$(O4)/durak.mvx: $(DURAKAPP)/durak.c $(DURAKAPP)/durcore.c $(DURAKAPP)/durcore.h $(DURAKAPP)/durapics.h $(DURAKAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/durak.mvx: $(DURAKAPP)/durak.c $(DURAKAPP)/durcore.c $(DURAKAPP)/durcore.h $(DURAKAPP)/durapics.h $(DURAKAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/durak/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s durak-mut DURAK_SRC=$(DURAKAPP)/durak.c DURAK_OUT=$(O4)/durak
 durak-mut:
 	@mkdir -p $(DURAK_OUT).d
@@ -1775,7 +1776,7 @@ durak-mut:
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(DURAKAPP) -c -o $(DURAK_OUT).d/durcore.o $(DURAKAPP)/durcore.c
 	for f in gameui gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(DURAK_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
 	$(O2LD) -o $(DURAK_OUT).elf $(OP)/crt0.o $(foreach o,$(DURAK_OBJ),$(DURAK_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
-	python3 tools/mkmvx2.py $(DURAK_OUT).elf $(DURAK_OUT).mvx --name Durak --gui --icon $(DURAKAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+	python3 tools/mkmvx2.py $(DURAK_OUT).elf $(DURAK_OUT).mvx --name Durak --version "$(call PKGVER,durak)" --gui --icon $(DURAKAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: durak-mut
 # О21.4 Chess.mvx: «Шахматы» (apps/chess; chesscore.c the rules, chessai.c the computer, built on the PC too: o21chess;
 # the net from apps/games; chespics.h, icon.png, pieces/*.png: docs/sketches/o21_chess.py --emit, committed); chess.set
@@ -1789,7 +1790,7 @@ CHESS_SETS = $(foreach s,merida mpchess papercut,$(CHESSAPP)/pieces/$(s).png)
 $(O4)/chess.set: tools/mkchessset.py $(CHESS_SETS)
 	@mkdir -p $(O4)
 	python3 tools/mkchessset.py $(CHESS_SETS) $@
-$(O4)/chess.mvx: $(foreach f,chess.c chesscore.c chessai.c chesscore.h chessint.h chespics.h icon.png,$(CHESSAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/chess.mvx: $(foreach f,chess.c chesscore.c chessai.c chesscore.h chessint.h chespics.h icon.png,$(CHESSAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/chess/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s chess-mut CHESS_SRC=$(CHESSAPP)/chess.c CHESS_OUT=$(O4)/chess
 chess-mut:
 	@mkdir -p $(CHESS_OUT).d
@@ -1797,7 +1798,7 @@ chess-mut:
 	for f in chesscore chessai; do $(CC) $(OSCFLAGS) -O2 -iquote $(CHESSAPP) -c -o $(CHESS_OUT).d/$$f.o $(CHESSAPP)/$$f.c || exit 1; done
 	for f in gameui gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(CHESS_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
 	$(O2LD) -o $(CHESS_OUT).elf $(OP)/crt0.o $(foreach o,$(CHESS_OBJ),$(CHESS_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
-	python3 tools/mkmvx2.py $(CHESS_OUT).elf $(CHESS_OUT).mvx --name Chess --gui --icon $(CHESSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+	python3 tools/mkmvx2.py $(CHESS_OUT).elf $(CHESS_OUT).mvx --name Chess --version "$(call PKGVER,chess)" --gui --icon $(CHESSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: chess-mut
 # О21.5 Checkers.mvx: «Шашки» (apps/checkers), built as Chess.mvx; checkers.set: tools/mkckset.py
 CKAPP := apps/checkers
@@ -1808,7 +1809,7 @@ CHECKERS_SETS = $(foreach s,fabirovsky flat wide_crown,$(CKAPP)/pieces/$(s).png)
 $(O4)/checkers.set: tools/mkckset.py $(CHECKERS_SETS)
 	@mkdir -p $(O4)
 	python3 tools/mkckset.py $(CHECKERS_SETS) $@
-$(O4)/checkers.mvx: $(foreach f,checkers.c ckcore.c ckai.c ckcore.h ckpics.h icon.png,$(CKAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/checkers.mvx: $(foreach f,checkers.c ckcore.c ckai.c ckcore.h ckpics.h icon.png,$(CKAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/checkers/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s checkers-mut CHECKERS_SRC=$(CKAPP)/checkers.c CHECKERS_OUT=$(O4)/checkers
 checkers-mut:
 	@mkdir -p $(CHECKERS_OUT).d
@@ -1816,14 +1817,14 @@ checkers-mut:
 	for f in ckcore ckai; do $(CC) $(OSCFLAGS) -O2 -iquote $(CKAPP) -c -o $(CHECKERS_OUT).d/$$f.o $(CKAPP)/$$f.c || exit 1; done
 	for f in gameui gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(CHECKERS_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
 	$(O2LD) -o $(CHECKERS_OUT).elf $(OP)/crt0.o $(foreach o,$(CHECKERS_OBJ),$(CHECKERS_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
-	python3 tools/mkmvx2.py $(CHECKERS_OUT).elf $(CHECKERS_OUT).mvx --name Checkers --gui --icon $(CKAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+	python3 tools/mkmvx2.py $(CHECKERS_OUT).elf $(CHECKERS_OUT).mvx --name Checkers --version "$(call PKGVER,checkers)" --gui --icon $(CKAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: checkers-mut
 # О21.6 Corners.mvx: «Уголки» (apps/corners), built as Chess.mvx; the pieces: checkers.set
 CNAPP := apps/corners
 CORNERS_SRC ?= $(CNAPP)/corners.c
 CORNERS_OUT ?= $(O4)/corners
 CORNERS_OBJ = corners cncore cnai gameui gamecfg mgnet mgsess mg1 mghttp
-$(O4)/corners.mvx: $(foreach f,corners.c cncore.c cnai.c cncore.h cnpics.h icon.png,$(CNAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/corners.mvx: $(foreach f,corners.c cncore.c cnai.c cncore.h cnpics.h icon.png,$(CNAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/corners/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s corners-mut CORNERS_SRC=$(CNAPP)/corners.c CORNERS_OUT=$(O4)/corners
 corners-mut:
 	@mkdir -p $(CORNERS_OUT).d
@@ -1831,7 +1832,7 @@ corners-mut:
 	for f in cncore cnai; do $(CC) $(OSCFLAGS) -O2 -iquote $(CNAPP) -c -o $(CORNERS_OUT).d/$$f.o $(CNAPP)/$$f.c || exit 1; done
 	for f in gameui gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(CORNERS_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
 	$(O2LD) -o $(CORNERS_OUT).elf $(OP)/crt0.o $(foreach o,$(CORNERS_OBJ),$(CORNERS_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
-	python3 tools/mkmvx2.py $(CORNERS_OUT).elf $(CORNERS_OUT).mvx --name Corners --gui --icon $(CNAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+	python3 tools/mkmvx2.py $(CORNERS_OUT).elf $(CORNERS_OUT).mvx --name Corners --version "$(call PKGVER,corners)" --gui --icon $(CNAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: corners-mut
 # О21.7 Gomoku.mvx: «Гомоку» (apps/gomoku), built as Chess.mvx; gomoku.set: tools/mkgmset.py
 GMAPP := apps/gomoku
@@ -1842,7 +1843,7 @@ GOMOKU_SETS = $(foreach s,kigo shudan scribble,$(GMAPP)/pieces/$(s).png)
 $(O4)/gomoku.set: tools/mkgmset.py $(GOMOKU_SETS)
 	@mkdir -p $(O4)
 	python3 tools/mkgmset.py $(GOMOKU_SETS) $@
-$(O4)/gomoku.mvx: $(foreach f,gomoku.c gmcore.c gmai.c gmcore.h gmpics.h icon.png,$(GMAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/gomoku.mvx: $(foreach f,gomoku.c gmcore.c gmai.c gmcore.h gmpics.h icon.png,$(GMAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/gomoku/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s gomoku-mut GOMOKU_SRC=$(GMAPP)/gomoku.c GOMOKU_OUT=$(O4)/gomoku
 gomoku-mut:
 	@mkdir -p $(GOMOKU_OUT).d
@@ -1850,7 +1851,7 @@ gomoku-mut:
 	for f in gmcore gmai; do $(CC) $(OSCFLAGS) -O2 -iquote $(GMAPP) -c -o $(GOMOKU_OUT).d/$$f.o $(GMAPP)/$$f.c || exit 1; done
 	for f in gameui gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(GOMOKU_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
 	$(O2LD) -o $(GOMOKU_OUT).elf $(OP)/crt0.o $(foreach o,$(GOMOKU_OBJ),$(GOMOKU_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
-	python3 tools/mkmvx2.py $(GOMOKU_OUT).elf $(GOMOKU_OUT).mvx --name Gomoku --gui --icon $(GMAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+	python3 tools/mkmvx2.py $(GOMOKU_OUT).elf $(GOMOKU_OUT).mvx --name Gomoku --version "$(call PKGVER,gomoku)" --gui --icon $(GMAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: gomoku-mut
 # О21.8 Nardy.mvx: «Длинные нарды» (apps/nardy), built as Chess.mvx; nardy.set: tools/mkndset.py
 NDAPP := apps/nardy
@@ -1861,7 +1862,7 @@ NARDY_SETS = $(foreach s,classic contemporary wooden,$(NDAPP)/pieces/$(s).png)
 $(O4)/nardy.set: tools/mkndset.py $(NARDY_SETS)
 	@mkdir -p $(O4)
 	python3 tools/mkndset.py $(NARDY_SETS) $@
-$(O4)/nardy.mvx: $(foreach f,nardy.c ndcore.c ndai.c ndcore.h ndnet.h ndpics.h icon.png,$(NDAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/nardy.mvx: $(foreach f,nardy.c ndcore.c ndai.c ndcore.h ndnet.h ndpics.h icon.png,$(NDAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/nardy/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s nardy-mut NARDY_SRC=$(NDAPP)/nardy.c NARDY_OUT=$(O4)/nardy
 nardy-mut:
 	@mkdir -p $(NARDY_OUT).d
@@ -1869,7 +1870,7 @@ nardy-mut:
 	for f in ndcore ndai; do $(CC) $(OSCFLAGS) -O2 -iquote $(NDAPP) -c -o $(NARDY_OUT).d/$$f.o $(NDAPP)/$$f.c || exit 1; done
 	for f in gameui gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(NARDY_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
 	$(O2LD) -o $(NARDY_OUT).elf $(OP)/crt0.o $(foreach o,$(NARDY_OBJ),$(NARDY_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
-	python3 tools/mkmvx2.py $(NARDY_OUT).elf $(NARDY_OUT).mvx --name Nardy --gui --icon $(NDAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+	python3 tools/mkmvx2.py $(NARDY_OUT).elf $(NARDY_OUT).mvx --name Nardy --version "$(call PKGVER,nardy)" --gui --icon $(NDAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: nardy-mut
 # О21.9 TicTac.mvx: «Крестики-нолики» (apps/tictac), built as Chess.mvx; tictac.set: tools/mkttset.py
 TTAPP := apps/tictac
@@ -1879,7 +1880,7 @@ TICTAC_OBJ = tictac ttcore ttai gameui gamecfg mgnet mgsess mg1 mghttp
 $(O4)/tictac.set: tools/mkttset.py $(TTAPP)/marks.png
 	@mkdir -p $(O4)
 	python3 tools/mkttset.py $(TTAPP)/marks.png $@
-$(O4)/tictac.mvx: $(foreach f,tictac.c ttcore.c ttai.c ttcore.h ttpics.h icon.png,$(TTAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/tictac.mvx: $(foreach f,tictac.c ttcore.c ttai.c ttcore.h ttpics.h icon.png,$(TTAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/tictac/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s tictac-mut TICTAC_SRC=$(TTAPP)/tictac.c GAMEUI_SRC=$(GAMESD)/gameui.c TICTAC_OUT=$(O4)/tictac
 tictac-mut:
 	@mkdir -p $(TICTAC_OUT).d
@@ -1888,7 +1889,7 @@ tictac-mut:
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(TICTAC_OUT).d/gameui.o $(GAMEUI_SRC)
 	for f in gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(TICTAC_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
 	$(O2LD) -o $(TICTAC_OUT).elf $(OP)/crt0.o $(foreach o,$(TICTAC_OBJ),$(TICTAC_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
-	python3 tools/mkmvx2.py $(TICTAC_OUT).elf $(TICTAC_OUT).mvx --name TicTac --gui --icon $(TTAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+	python3 tools/mkmvx2.py $(TICTAC_OUT).elf $(TICTAC_OUT).mvx --name TicTac --version "$(call PKGVER,tictac)" --gui --icon $(TTAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: tictac-mut
 # Б1.8 Solitaire.mvx: «Косынка» (apps/cards; cardcore.c the game, built on the PC too: b1cards; cardpics.h, icon.png,
 # deckart.png: docs/sketches/b18_games.py --emit cards, committed); cards-mut: from CARDS_SRC / CARDSCORE_SRC into
@@ -1900,7 +1901,7 @@ CARDS_OUT ?= $(O4)/cards
 $(O4)/cards.deck: tools/mkdeck.py $(CARDSAPP)/deckart.png $(wildcard ../docs/sketches/b18_cards/*.png)
 	@mkdir -p $(O4)
 	python3 tools/mkdeck.py ../docs/sketches/b18_cards $(CARDSAPP)/deckart.png $@
-$(O4)/cards.mvx: $(CARDSAPP)/cards.c $(CARDSAPP)/cardcore.c $(CARDSAPP)/cardcore.h $(CARDSAPP)/cardpics.h $(CARDSAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/cards.mvx: $(CARDSAPP)/cards.c $(CARDSAPP)/cardcore.c $(CARDSAPP)/cardcore.h $(CARDSAPP)/cardpics.h $(CARDSAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/solitaire/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s cards-mut CARDS_SRC=$(CARDSAPP)/cards.c CARDSCORE_SRC=$(CARDSAPP)/cardcore.c CARDS_OUT=$(O4)/cards
 cards-mut:
 	@mkdir -p $(CARDS_OUT).d
@@ -1908,7 +1909,7 @@ cards-mut:
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CARDSAPP) -c -o $(CARDS_OUT).d/cardcore.o $(CARDSCORE_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(CARDS_OUT).d/gamecfg.o $(GAMESD)/gamecfg.c
 	$(O2LD) -o $(CARDS_OUT).elf $(OP)/crt0.o $(CARDS_OUT).d/cards.o $(CARDS_OUT).d/cardcore.o $(CARDS_OUT).d/gamecfg.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(CARDS_OUT).elf $(CARDS_OUT).mvx --name Solitaire --gui --icon $(CARDSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(CARDS_OUT).elf $(CARDS_OUT).mvx --name Solitaire --version "$(call PKGVER,solitaire)" --gui --icon $(CARDSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: cards-mut
 # Б1.8 Fifteen.mvx: «Пятнашки» (apps/fifteen; fifcore.c the game, built on the PC too: b1fifteen; fifpics.h, icon.png:
 # docs/sketches/b18_games.py --emit fifteen, committed); fifteen-mut: from FIFTEEN_SRC / FIFCORE_SRC into FIFTEEN_OUT.mvx
@@ -1916,7 +1917,7 @@ FIFAPP := apps/fifteen
 FIFTEEN_SRC ?= $(FIFAPP)/fifteen.c
 FIFCORE_SRC ?= $(FIFAPP)/fifcore.c
 FIFTEEN_OUT ?= $(O4)/fifteen
-$(O4)/fifteen.mvx: $(FIFAPP)/fifteen.c $(FIFAPP)/fifcore.c $(FIFAPP)/fifcore.h $(FIFAPP)/fifpics.h $(FIFAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/fifteen.mvx: $(FIFAPP)/fifteen.c $(FIFAPP)/fifcore.c $(FIFAPP)/fifcore.h $(FIFAPP)/fifpics.h $(FIFAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/fifteen/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s fifteen-mut FIFTEEN_SRC=$(FIFAPP)/fifteen.c FIFCORE_SRC=$(FIFAPP)/fifcore.c FIFTEEN_OUT=$(O4)/fifteen
 fifteen-mut:
 	@mkdir -p $(FIFTEEN_OUT).d
@@ -1924,17 +1925,17 @@ fifteen-mut:
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(FIFAPP) -c -o $(FIFTEEN_OUT).d/fifcore.o $(FIFCORE_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(FIFTEEN_OUT).d/gamecfg.o $(GAMESD)/gamecfg.c
 	$(O2LD) -o $(FIFTEEN_OUT).elf $(OP)/crt0.o $(FIFTEEN_OUT).d/fifteen.o $(FIFTEEN_OUT).d/fifcore.o $(FIFTEEN_OUT).d/gamecfg.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(FIFTEEN_OUT).elf $(FIFTEEN_OUT).mvx --name Fifteen --gui --icon $(FIFAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(FIFTEEN_OUT).elf $(FIFTEEN_OUT).mvx --name Fifteen --version "$(call PKGVER,fifteen)" --gui --icon $(FIFAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: fifteen-mut
 
 # Б1.2 Notepad.mvx: «Блокнот» (apps/notepad; notecore.c the rows, built on the PC too: b1note; the editors' core
-# apps/common/edcore.c; nicon.h, icon.png: docs/sketches/b12_notepad.py --icon B, committed); note-mut: from NOTE_SRC /
+# apps/common/edcore.c; icon.png: docs/sketches/b12_notepad.py --icon B, committed); note-mut: from NOTE_SRC /
 # NOTECORE_SRC into NOTE_OUT.mvx
 NOTEAPP := apps/notepad
 NOTE_SRC ?= $(NOTEAPP)/note.c
 NOTECORE_SRC ?= $(NOTEAPP)/notecore.c
 NOTE_OUT ?= $(O4)/notepad
-$(O4)/notepad.mvx: $(NOTEAPP)/note.c $(NOTEAPP)/notecore.c $(NOTEAPP)/notecore.h $(COMMONAPP)/edcore.c $(COMMONAPP)/edcore.h apps/mc/keys.h $(NOTEAPP)/nicon.h $(NOTEAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/notepad.mvx: $(NOTEAPP)/note.c $(NOTEAPP)/notecore.c $(NOTEAPP)/notecore.h $(COMMONAPP)/edcore.c $(COMMONAPP)/edcore.h apps/mc/keys.h $(NOTEAPP)/icon.png $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/notepad/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s note-mut NOTE_SRC=$(NOTEAPP)/note.c NOTECORE_SRC=$(NOTEAPP)/notecore.c NOTE_OUT=$(O4)/notepad
 note-mut:
 	@mkdir -p $(NOTE_OUT).d
@@ -1942,21 +1943,21 @@ note-mut:
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(NOTEAPP) -iquote $(COMMONAPP) -iquote $(MCAPP) -c -o $(NOTE_OUT).d/notecore.o $(NOTECORE_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(COMMONAPP) -iquote $(MCAPP) -c -o $(NOTE_OUT).d/edcore.o $(COMMONAPP)/edcore.c
 	$(O2LD) -o $(NOTE_OUT).elf $(OP)/crt0.o $(NOTE_OUT).d/note.o $(NOTE_OUT).d/notecore.o $(NOTE_OUT).d/edcore.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(NOTE_OUT).elf $(NOTE_OUT).mvx --name Notepad --opens "txt md log cfg ini csv lua sh bas c h:open" --gui --icon $(NOTEAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(NOTE_OUT).elf $(NOTE_OUT).mvx --name Notepad --version "$(call PKGVER,notepad)" --opens "txt md log cfg ini csv lua sh bas c h:open" --gui --icon $(NOTEAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: note-mut
 
-# О7.3 View.mvx: «Просмотр» (apps/view; vicons.h, icon.png: docs/sketches/o7_view.py --icons, committed); view-mut: from VIEW_SRC into VIEW_OUT.mvx
+# О7.3 View.mvx: «Просмотр» (apps/view; icon.png: docs/sketches/o7_view.py --icons, committed); view-mut: from VIEW_SRC into VIEW_OUT.mvx
 VIEWAPP := apps/view
 VIEW_SRC ?= $(VIEWAPP)/view.c
 VIEW_OUT ?= $(O4)/view
-$(O4)/view.mvx: $(VIEWAPP)/view.c $(VIEWAPP)/vicons.h $(VIEWAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/view.mvx: $(VIEWAPP)/view.c $(VIEWAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/view/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s view-mut VIEW_SRC=$(VIEWAPP)/view.c VIEW_OUT=$(O4)/view
 view-mut:
 	@mkdir -p $(VIEW_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(VIEWAPP) -c -o $(VIEW_OUT).d/view.o $(VIEW_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(VIEW_OUT).d/mvx2info.o os/exec/mvx2info.c
 	$(O2LD) -o $(VIEW_OUT).elf $(OP)/crt0.o $(VIEW_OUT).d/view.o $(VIEW_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(VIEW_OUT).elf $(VIEW_OUT).mvx --name View --opens "png bmp jpg jpeg:open" --gui --icon $(VIEWAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(VIEW_OUT).elf $(VIEW_OUT).mvx --name View --version "$(call PKGVER,view)" --opens "png bmp jpg jpeg:open" --gui --icon $(VIEWAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: view-mut
 # Н3.3 Audius.mvx: «Audius» (apps/audius; aucore.c, aujson.c: the core, built on the PC too: n32audius; the approved
 # sketch docs/sketches/n3-audius.png; aicons.h, icon.png: docs/sketches/n3_audius.py --icons, committed); audius-mut:
@@ -1964,7 +1965,7 @@ view-mut:
 AUAPP   := apps/audius
 AUDIUS_SRC ?= $(AUAPP)/audius.c
 AUDIUS_OUT ?= $(O4)/audius
-$(O4)/audius.mvx: $(AUAPP)/audius.c $(AUAPP)/aucore.c $(AUAPP)/aucore.h $(AUAPP)/aujson.c $(AUAPP)/aujson.h $(AUAPP)/aicons.h $(AUAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/audius.mvx: $(AUAPP)/audius.c $(AUAPP)/aucore.c $(AUAPP)/aucore.h $(AUAPP)/aujson.c $(AUAPP)/aujson.h $(AUAPP)/aicons.h $(AUAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/audius/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s audius-mut AUDIUS_SRC=$(AUAPP)/audius.c AUDIUS_OUT=$(O4)/audius
 audius-mut:
 	@mkdir -p $(AUDIUS_OUT).d
@@ -1973,7 +1974,7 @@ audius-mut:
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(AUAPP) -c -o $(AUDIUS_OUT).d/aujson.o $(AUAPP)/aujson.c
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(AUDIUS_OUT).d/mvx2info.o os/exec/mvx2info.c
 	$(O2LD) -o $(AUDIUS_OUT).elf $(OP)/crt0.o $(AUDIUS_OUT).d/audius.o $(AUDIUS_OUT).d/aucore.o $(AUDIUS_OUT).d/aujson.o $(AUDIUS_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
-	python3 tools/mkmvx2.py $(AUDIUS_OUT).elf $(AUDIUS_OUT).mvx --name Audius --gui --icon $(AUAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+	python3 tools/mkmvx2.py $(AUDIUS_OUT).elf $(AUDIUS_OUT).mvx --name Audius --version "$(call PKGVER,audius)" --gui --icon $(AUAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: audius-mut
 
 # О7.4 Play.mvx: «Проигрыватель» (apps/play; picons.h, icon.png: docs/sketches/o7_media.py --icons, committed; MOD by
@@ -1982,7 +1983,7 @@ PLAYAPP := apps/play
 MMOD    := third_party/micromod-20260303
 PLAY_SRC ?= $(PLAYAPP)/play.c
 PLAY_OUT ?= $(O4)/play
-$(O4)/play.mvx: $(PLAYAPP)/play.c $(PLAYAPP)/plist.c $(PLAYAPP)/plist.h $(KB)/net.h $(PLAYAPP)/picons.h $(PLAYAPP)/icon.png $(MMOD)/micromod.c $(MMOD)/micromod.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/play.mvx: $(PLAYAPP)/play.c $(PLAYAPP)/plist.c $(PLAYAPP)/plist.h $(KB)/net.h $(PLAYAPP)/picons.h $(PLAYAPP)/icon.png $(MMOD)/micromod.c $(MMOD)/micromod.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/play/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s play-mut PLAY_SRC=$(PLAYAPP)/play.c PLAY_OUT=$(O4)/play
 play-mut:
 	@mkdir -p $(PLAY_OUT).d
@@ -1991,7 +1992,7 @@ play-mut:
 	$(CC) $(OSCFLAGS) -c -o $(PLAY_OUT).d/plist.o $(PLAYAPP)/plist.c
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(PLAY_OUT).d/mvx2info.o os/exec/mvx2info.c
 	$(O2LD) -o $(PLAY_OUT).elf $(OP)/crt0.o $(PLAY_OUT).d/play.o $(PLAY_OUT).d/micromod.o $(PLAY_OUT).d/plist.o $(PLAY_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
-	python3 tools/mkmvx2.py $(PLAY_OUT).elf $(PLAY_OUT).mvx --name Play --opens "wav mod mid midi mp3 ogg flac aac m4a xm s3m it m3u m3u8 pls:open" --gui --icon $(PLAYAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+	python3 tools/mkmvx2.py $(PLAY_OUT).elf $(PLAY_OUT).mvx --name Play --version "$(call PKGVER,play)" --opens "wav mod mid midi mp3 ogg flac aac m4a xm s3m it m3u m3u8 pls:open" --gui --icon $(PLAYAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: play-mut
 # o6icons: Files' icon store on the PC (tests/o6icons)
 o6icons: $(FILESAPP)/icons.c $(FILESAPP)/icons.h $(COMMONAPP)/icon32.h $(wildcard tests/o6icons/* tests/o6icons/fake/* tests/o6icons/fake/os/*)
@@ -2016,7 +2017,7 @@ files-mut:
 		$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(FILESAPP) -iquote $(COMMONAPP) -c -o $(FILES_OUT).d/$$(basename $$f .c).o $$s || exit 1; done
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(FILES_OUT).d/mvx2info.o os/exec/mvx2info.c
 	$(O2LD) -o $(FILES_OUT).elf $(OP)/crt0.o $(FILES_OUT).d/*.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(FILES_OUT).elf $(FILES_OUT).mvx --name Files --gui --icon $(FILESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(FILES_OUT).elf $(FILES_OUT).mvx --name Files --version "$(call PKGVER,files)" --gui --icon $(FILESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 o6files: $(O4)/o6files.mvx $(O4)/o6files.img $(O3)/sd2a.img $(EMU) $(O6FS)/filescheck.py tests/o6ui/o6uicheck.py $(O4US)/uicheck.py $(O4FS)/mvfdraw.py
 	@$(O6FS)/run.sh $(O4) $(EMU) $(O4)/o6files.mvx $(O4)/o6files.img $(O4)/o6files.lst $(O3)/sd2a.img "$(MAKE) -s -C $(CURDIR) files-mut" \
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/filesmain.o $(O4)/filesblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
@@ -2167,6 +2168,19 @@ o27look: $(O4)/o27look.mvx $(O4)/settings.mvx $(O4)/icon_paint.mvx $(O4)/font.im
 	@$(O27L)/run.sh $(O4) $(EMU) $(O4)/o27look.mvx $(O4)/settings.mvx "$(MAKE) -s -C $(CURDIR) settings-mut" \
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/o27main.o $(O4)/o27blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o27look
+
+# О31 o31about: the window "About" (os/include/about.h) of every program of packages/ built here (tests/o31about)
+O31A    := tests/o31about
+O31APPS := $(foreach p,audius calc catalog charmap clock devices files irc monitor notepad paint play screenshot settings view cards checkers chess corners durak fifteen gomoku mines nardy ships tictac,$(O4)/$(p).mvx)
+$(O4)/o31about.mvx: $(O31A)/aboutmain.c tests/o3fs/blobs.S $(ROOT)/build/o6board/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/locale.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/o31main.o $(O31A)/aboutmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(ROOT)/build/o6board/pack.pak"' -c -o $(O4)/o31blobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o31about.elf $(KOBJ) $(O4)/o31main.o $(O4)/o31blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o31about.elf $@ --cross $(CROSS) >/dev/null
+o31about: $(O4)/o31about.mvx $(O31APPS) $(O4)/font.img $(EMU) os/include/about.h $(wildcard packages/*/package.txt) $(RUCATS) tests/l10n/add_ru.sh $(O31A)/aboutcheck.py $(O31A)/run.sh $(wildcard $(O31A)/ref/*)
+	@$(O31A)/run.sh $(O4) $(EMU) $(O4)/o31about.mvx "$(MAKE) -s -C $(CURDIR) chess-mut" "$(MAKE) -s -C $(CURDIR) play-mut"
+.PHONY: o31about
 
 # О28 o28power: switching off, restarts, the safe mode (OS-API 96; the kernel, the boot ROM, fs, locale, wm, Power.mvx; tests/o28power)
 O28P    := tests/o28power
@@ -2657,7 +2671,7 @@ settings-mut:
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SETAPP) -iquote os/wm -c -o $(SET_OUT).d/settings.o $(SET_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(SET_OUT).d/mvx2info.o os/exec/mvx2info.c
 	$(O2LD) -o $(SET_OUT).elf $(OP)/crt0.o $(SET_OUT).d/settings.o $(SET_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
-	python3 tools/mkmvx2.py $(SET_OUT).elf $(SET_OUT).mvx --name Settings --gui --icon $(SETAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+	python3 tools/mkmvx2.py $(SET_OUT).elf $(SET_OUT).mvx --name Settings --version "$(call PKGVER,settings)" --gui --icon $(SETAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETAPP)/ru.cat $(O6SS)/setcheck.py tests/o6ui/o6uicheck.py $(O4US)/uicheck.py os/locale/keymaps/RU.kmap os/locale/keymaps/UA.kmap
 	@$(O6SS)/run.sh $(O4) $(EMU) $(O4)/o6settings.mvx $(O4)/settings.mvx "$(MAKE) -s -C $(CURDIR) settings-mut" \
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"

@@ -22,7 +22,7 @@
 #include "snd.h"
 #include "locale.h"
 #include "l10n.h"
-#include "os/mvx2info.h"
+#include "about.h"
 
 static mv_catalog_t *l10n_cat;
 
@@ -710,45 +710,16 @@ static void ui_act(const struct mv_ui_act *a)
 	else if (a->id == e_uclr) { log_clear(&lu); n_in = n_out = 0; tick(1); }
 	else if (a->id == e_wipe || a->id == e_fill) { anim = -1; memset(led, a->id == e_fill ? color : MV_LED_OFF, sizeof led); led_show(); }
 }
+static uint32_t about_tick(int got)     /* the devices go on under it */
+{
+	(void)got;
+	tick(0);
+	return due();
+}
 static void about(void)
 {
-	struct mv_win_new n = { sizeof n, T(103, "About"), MV_WIN_CENTER, MV_WIN_CENTER, 340, 144, MV_WIN_DECOR | MV_WIN_DIALOG, MV_FMT_RGB565, 255, 0, 0 };
-	mv_win_t *d = mv_win_open(&n);
-	if (!d) return;
-	mv_ui_t *au = mv_ui_new(d);
-	static uint16_t px[48 * 48];
-	char p[96];
-	mv_surface_t *ic = 0;
-	if (mv_proc_path(mv_task_self(), p, sizeof p) > 0 && mvx2_info(p, 0, 0, 0, px) >= 0 && (ic = mv_surface_new(48, 48, MV_FMT_ARGB4444, 0)))
-		mv_put(ic, 0, 0, px, 48, 48, 96, MV_FMT_ARGB4444);
-	int32_t ok = -1;
-	if (au) {
-		struct mv_ui_item it = { sizeof it, MV_UI_BUTTON, MV_UI_DEFAULT, 340 - 96, 144 - 40, 80, 0, 0, 0, 0, "OK", 0, 0, 0, 0, 0 };
-		ok = mv_ui_add(au, &it);
-		mv_ui_draw(au);
-	}
-	mv_surface_t *s = mv_win_surface(d);
-	if (s) {
-		if (ic) mv_blend(s, 16, 16, ic, 0);
-		mv_text(s, b13, 80, 34, T(0, "Device check"), -1, C_TXT);
-		mv_text(s, r13, 80, 54, T(104, "Gamepads, MIDI, the matrix, the port"), -1, C_DIM);
-		mv_text(s, r13, 80, 72, "Malvina, 2026", -1, C_DIM);
-		mv_win_update(d, 0);
-	}
-	struct mv_event e = { .size = sizeof e };
-	struct mv_ui_act a = { .size = sizeof a };
-	for (;;) {
-		uint32_t t = due(), t2 = au ? mv_ui_timeout(au) : MV_FOREVER;
-		int got = mv_event(&e, t < t2 ? t : t2) == 1;
-		tick(0);                        /* the devices go on under it */
-		if (got && e.win != d) continue;        /* modal */
-		if (got && e.type == MV_EV_CLOSE) break;
-		if (got && e.type == MV_EV_KEY_DOWN && (e.key == 0x29 || e.key == 0x28)) break;
-		if (au && mv_ui_event(au, got ? &e : 0, &a) == 1 && a.id == ok && a.what == MV_UI_PRESS) break;
-	}
-	if (ic) mv_surface_free(ic);
-	if (au) mv_ui_free(au);
-	mv_win_close(d);
+	const char *const what[] = { T(104, "Gamepads, MIDI, the matrix, the port"), 0 };
+	mv_about_show(&(struct mv_about){ .title = T(103, "About"), .name = T(0, "Device check"), .version = T(105, "Version %s"), .what = what, .tick = about_tick });
 }
 static void fonts(void)                  /* the program's, by the system's look: at the start, at a new look */
 {

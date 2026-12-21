@@ -74,7 +74,7 @@ if [ -n "$EMU" ]; then
 		rm -rf -- "${O4:?}/corners_fail"; mkdir -p "$O4/corners_fail"; cp "$T"/*.png "$T/srv.log" "$O4/corners_fail/" 2>/dev/null || true; echo "o21corners: FAILED (frames: $O4/corners_fail)"; exit 1; }
 	echo "o21corners: $(grep -c ' ok$' "$O4/corners_out.txt") checks ok in the emulator ($((SECONDS - s)) s)"
 	grep '^cost:' "$O4/corners_out.txt" | sed 's/^/o21corners: /'
-	for k in $(seq 16); do cp "$T/u${k}_000.png" "$O4/corners_u$k.png"; done
+	for k in $(seq 16); do [ ! -f "$T/u${k}_000.png" ] || cp "$T/u${k}_000.png" "$O4/corners_u$k.png"; done
 	echo "o21corners: frames to look at: $O4/corners_u1.png .. u16.png"
 	sed 's/^cncheck/o21corners/' "$O4/corners_check.txt"
 fi

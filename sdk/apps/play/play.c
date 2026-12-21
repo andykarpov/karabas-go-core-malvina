@@ -36,6 +36,7 @@
 #include "snd.h"
 #include "locale.h"
 #include "l10n.h"
+#include "about.h"
 #include "picons.h"
 #include "micromod.h"
 #include "net.h"
@@ -1468,41 +1469,10 @@ static void jump(int32_t d_ms)
 /* ---------------------------------------------------------------- about */
 static void about(void)
 {
-	struct mv_win_new n = { sizeof n, T(31, "About"), MV_WIN_CENTER, MV_WIN_CENTER, 340, 160, MV_WIN_DECOR | MV_WIN_DIALOG, MV_FMT_RGB565, 255, 0, 0 };
-	mv_win_t *d = mv_win_open(&n);
-	if (!d) return;
-	mv_ui_t *du = mv_ui_new(d);
-	mv_surface_t *ic = mv_surface_new(48, 48, MV_FMT_ARGB4444, MV_SURF_CLEAR);
-	int32_t ok = -1;
-	if (du) {
-		struct mv_ui_item it = { sizeof it, MV_UI_BUTTON, MV_UI_DEFAULT, 340 - 96, 160 - 40, 80, 0, 0, 0, 0, "OK", 0, 0, 0, 0, 0 };
-		ok = mv_ui_add(du, &it);
-		mv_ui_draw(du);
-	}
-	mv_surface_t *sf = mv_win_surface(d);
-	if (sf) {
-		if (ic) { mv_put(ic, 0, 0, picon48_wav, 48, 48, 96, MV_FMT_ARGB4444); mv_blend(sf, 16, 16, ic, 0); }
-		mv_text(sf, b13, 80, 34, T(0, "Player"), -1, C_TEXT);
-		mv_text(sf, r13, 80, 54, T(70, "WAV, MOD, MIDI; with ZiFi32 MP3, OGG, FLAC,"), -1, C_DIM);
-		mv_text(sf, r13, 80, 72, T(71, "AAC, XM, S3M, the radio"), -1, C_DIM);
-		mv_text(sf, r13, 80, 90, "Malvina, 2026 · micromod (c) M. Cameron", -1, C_DIM);
-		mv_win_update(d, 0);
-	}
-	struct mv_event e = { .size = sizeof e };
-	struct mv_ui_act a = { .size = sizeof a };
-	for (;;) {
-		int got = mv_event(&e, st == ST_PLAY ? 20000 : du ? mv_ui_timeout(du) : MV_FOREVER) == 1;
-		if (got && e.win != d) {
-			if (e.type == MV_EV_CLOSE && e.win == w) break;
-			continue;
-		}
-		if (got && e.type == MV_EV_CLOSE) break;
-		if (got && e.type == MV_EV_KEY_DOWN && (e.key == 0x29 || e.key == 0x28)) break;
-		if (du && mv_ui_event(du, got ? &e : 0, &a) == 1 && a.id == ok && a.what == MV_UI_PRESS) break;
-	}
-	if (ic) mv_surface_free(ic);
-	if (du) mv_ui_free(du);
-	mv_win_close(d);
+	const char *const what[] = { T(70, "WAV, MOD, MIDI; with ZiFi32 MP3, OGG, FLAC,"),
+		T(71, "AAC, XM, S3M, the radio"), 0 };
+	const char *const more[] = { "micromod (c) M. Cameron", 0 };
+	mv_about_show(&(struct mv_about){ .title = T(31, "About"), .name = T(0, "Player"), .version = T(32, "Version %s"), .what = what, .more = more });
 	redraw();
 }
 

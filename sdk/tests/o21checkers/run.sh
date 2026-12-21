@@ -74,7 +74,7 @@ if [ -n "$EMU" ]; then
 		rm -rf -- "${O4:?}/checkers_fail"; mkdir -p "$O4/checkers_fail"; cp "$T"/*.png "$T/srv.log" "$O4/checkers_fail/" 2>/dev/null || true; echo "o21checkers: FAILED (frames: $O4/checkers_fail)"; exit 1; }
 	echo "o21checkers: $(grep -c ' ok$' "$O4/checkers_out.txt") checks ok in the emulator ($((SECONDS - s)) s)"
 	grep '^cost:' "$O4/checkers_out.txt" | sed 's/^/o21checkers: /'
-	for k in $(seq 16); do cp "$T/k${k}_000.png" "$O4/checkers_k$k.png"; done
+	for k in $(seq 16); do [ ! -f "$T/k${k}_000.png" ] || cp "$T/k${k}_000.png" "$O4/checkers_k$k.png"; done
 	echo "o21checkers: frames to look at: $O4/checkers_k1.png .. k16.png"
 	sed 's/^ckcheck/o21checkers/' "$O4/checkers_check.txt"
 fi

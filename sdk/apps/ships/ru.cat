@@ -187,6 +187,8 @@
 240 О программе
 # With the computer, here or over the net
 241 С компьютером, вдвоём здесь или по сети
+# Version %s
+242 Версия %s
 # Random
 250 Случайно
 # Clear
@@ -349,7 +351,6 @@
 736 Ход ждёт вас в %d партиях
 # Battleship
 740 Морской бой
-# The game's program did not start
 # The game's program did not start
 741 Программа этой игры не запустилась
 # Chess

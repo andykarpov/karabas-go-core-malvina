@@ -39,8 +39,10 @@
 18 Справка
 # About
 19 О программе
-# Pictures: PNG, BMP, JPEG
-20 Картинки: PNG, BMP, JPEG
+# Pictures PNG, BMP, JPEG: brushes, fill, text
+20 Рисунки PNG, BMP, JPEG: кисти, заливка, текст
+# Version %s
+21 Версия %s
 # Pencil
 40 Карандаш
 # Brush

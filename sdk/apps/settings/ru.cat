@@ -153,8 +153,10 @@
 112 Справка
 # About
 113 О программе
-# Settings: the language, the keyboard, the date and time of Malvina OS.
-114 Настройки — язык, клавиатура, дата и время Malvina OS.
+# The look, sound, network, clock and language
+114 Вид, звук, сеть, часы и язык
+# Version %s
+115 Версия %s
 # Sound
 120 Звук
 # Master volume

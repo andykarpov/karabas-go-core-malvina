@@ -20,6 +20,7 @@
 #include "snd.h"
 #include "locale.h"
 #include "l10n.h"
+#include "about.h"
 #include "durcore.h"
 #include "durapics.h"
 #include "gamecfg.h"
@@ -962,24 +963,9 @@ static void again(void)                 /* the end's first button: a rematch ove
 
 static void about(void)
 {
-	mv_ui_t *du;
-	mv_win_t *d = gu_dlg_open(T(195, "About"), 318, 144, &du);
-	if (!d) return;
-	mv_surface_t *ic = mv_surface_new(48, 48, MV_FMT_ARGB4444, MV_SURF_CLEAR), *s = mv_win_surface(d);
-	int32_t ok = gu_add(du, MV_UI_BUTTON, MV_UI_DEFAULT | MV_UI_CANCEL, 318 - 96, 144 - 40, 80, 0, "OK", 0, 0);
-	mv_ui_draw(du);
-	if (s) {
-		if (ic) { mv_put(ic, 0, 0, icon48, 48, 48, 96, MV_FMT_ARGB4444); mv_blend(s, 16, 16, ic, 0); }
-		mv_text(s, b13, 80, 34, T(0, "Durak"), -1, (mv_color_t)C_TXT);
-		mv_text(s, r13, 80, 54, T(196, "With the computer or over the net"), -1, (mv_color_t)C_DIM);
-		mv_text(s, r13, 80, 72, T(197, "The cards: «Атласная», Dmitry Fomin"), -1, (mv_color_t)C_DIM);
-		mv_text(s, r13, 80, 90, "Malvina, 2026", -1, (mv_color_t)C_DIM);
-		mv_win_update(d, 0);
-	}
-	gu_dialog_loop(d, du, ok, -1, -1, 0, 0);
-	if (ic) mv_surface_free(ic);
-	mv_ui_free(du);
-	mv_win_close(d);
+	const char *const what[] = { T(196, "With the computer or over the net"), 0 };
+	const char *const more[] = { T(197, "The cards: «Атласная», Dmitry Fomin"), 0 };
+	mv_about_show(&(struct mv_about){ .title = T(195, "About"), .name = T(0, "Durak"), .version = T(198, "Version %s"), .what = what, .more = more });
 }
 
 /* «Рекорды» (sketch o21-durak2 J): against the computer by level, over the net by opponent (the latest first) */

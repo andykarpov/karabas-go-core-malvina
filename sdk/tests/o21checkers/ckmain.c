@@ -8,7 +8,7 @@
  *      wooden set, turned); the moves copied; the solid set;
  *   4) over the net: a game to its end by the first moves (k10); the bot's rematch: it offers a draw (k11), accepted;
  *      mine: my offer taken; a wrong move: broken (k12), given up; a false end: not counted (k13); a move refused, given up;
- *   5) «Рекорды» (k14), «О программе» (k15), games.cfg; 6) --open CODE: a game read again, not counted again.
+ *   5) «Рекорды» (k14), «О программе» (its frame: o31about), games.cfg; 6) --open CODE: a game read again, not counted again.
  * Frames: ckcheck.py against ref/ (cropped by CKSHOT x y w h). */
 #include <stdarg.h>
 #include <stdlib.h>
@@ -530,8 +530,7 @@ int32_t k_init_task(void *arg)
 	main_win();
 	keys("67 67u");                     /* F10, →: Справка */
 	keys("79 79u"); keys("40 40u");
-	check("«О программе»: 400 x 162", win_of("О программе", 400, 162), 1);
-	frame_("k15");
+	check("«О программе»: 382 x 206", win_of("О программе", 382, 206), 1);
 	keys("40 40u");
 	for (int k = 0; k < 100 && __mv_wm_titled("О программе"); k++) quiet(20);
 	main_win();

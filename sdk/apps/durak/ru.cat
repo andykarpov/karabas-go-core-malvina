@@ -19,6 +19,8 @@
 37 Закрыть
 # Help
 38 Справка
+# Records…
+39 Рекорды…
 # two
 60 двойка
 # three
@@ -73,6 +75,12 @@
 91 Ваш ход
 # Their turn
 92 Ход соперника
+# Game broken
+93 Партия сломана
+# Game stopped
+94 Партия остановлена
+# The server refused the move
+99 Сервер отклонил ход
 # You take; %s may add more
 100 Вы берёте; %s может подкинуть ещё
 # The move is on its way…
@@ -87,6 +95,12 @@
 105 Бьётесь: %s — побить старшим козырем
 # Defending: %s — beat it with %s or a trump %s
 106 Бьётесь: %s — побить %s или козырем %s
+# Defending: %s — beat it or transfer it (the card onto «transfer»)
+107 Бьётесь: %s — побить или перевести (карту — на «перевести»)
+# transfer
+108 перевести
+# The opponent sent a wrong move
+109 Соперник прислал неверный ход
 # Perevodnoy
 110 Переводной
 # Podkidnoy
@@ -133,6 +147,12 @@
 135 %s предлагает реванш
 # Score with this opponent: %d : %d · %s
 136 Счёт с этим соперником: %d : %d · %s
+# Not an honest game
+137 Нечестная партия
+# The opponent's cards do not follow from its moves
+138 Карты соперника не сходятся с его ходами
+# The game is not counted
+139 Партия не засчитана
 # %s gave up.
 141 %s сдался.
 # %s did not move for 7 days.
@@ -171,6 +191,8 @@
 165 Мои партии
 # New…
 166 Новая…
+# Accept the rematch
+167 Принять реванш
 # Durak, %s, %s · invited by %s
 170 Дурак, %s, %s · приглашает %s
 # perevodnoy
@@ -215,6 +237,8 @@
 196 С компьютером или по сети
 # The cards: «Атласная», Dmitry Fomin
 197 Карты: «Атласная», Дмитрий Фомин
+# Version %s
+198 Версия %s
 # %d move
 200 %d ход
 # %d moves
@@ -227,6 +251,28 @@
 204 %d карты
 # %d cards
 205 %d карт
+# Records
+210 Рекорды
+# Against the computer
+211 Против компьютера
+# won %d · lost %d
+213 побед %d · поражений %d
+# Over the net
+214 По сети
+# Games whose opponent's cards did not follow from its moves are not counted.
+215 Партии, где карты соперника не сошлись с ходами, не считаются.
+# Reset…
+216 Сбросить…
+# Close
+217 Закрыть
+# No net games yet
+218 Сетевых партий пока нет
+# Reset the records
+219 Сбросить рекорды
+# Clear the score with the computer and the opponents?
+220 Обнулить счёт против компьютера и с соперниками?
+# Reset
+221 Сбросить
 # No such game
 650 Нет такой партии
 # The game has two players already
@@ -381,50 +427,6 @@
 740 Морской бой
 # The game's program did not start
 741 Программа этой игры не запустилась
-# Records…
-39 Рекорды…
-# Game broken
-93 Партия сломана
-# Defending: %s — beat it or transfer it (the card onto «transfer»)
-107 Бьётесь: %s — побить или перевести (карту — на «перевести»)
-# transfer
-108 перевести
-# The opponent sent a wrong move
-109 Соперник прислал неверный ход
-# Not an honest game
-137 Нечестная партия
-# The opponent's cards do not follow from its moves
-138 Карты соперника не сходятся с его ходами
-# The game is not counted
-139 Партия не засчитана
-# Accept the rematch
-167 Принять реванш
-# Records
-210 Рекорды
-# Against the computer
-211 Против компьютера
-# won %d · lost %d
-213 побед %d · поражений %d
-# Over the net
-214 По сети
-# Games whose opponent's cards did not follow from its moves are not counted.
-215 Партии, где карты соперника не сошлись с ходами, не считаются.
-# Reset…
-216 Сбросить…
-# Close
-217 Закрыть
-# No net games yet
-218 Сетевых партий пока нет
-# Reset the records
-219 Сбросить рекорды
-# Clear the score with the computer and the opponents?
-220 Обнулить счёт против компьютера и с соперниками?
-# Reset
-221 Сбросить
-# Game stopped
-94 Партия остановлена
-# The server refused the move
-99 Сервер отклонил ход
 # Chess
 742 Шахматы
 # Checkers

@@ -77,9 +77,9 @@ if [ -n "$EMU" ]; then
 		rm -rf -- "${O4:?}/tictac_fail"; mkdir -p "$O4/tictac_fail"; cp "$T"/*.png "$T/srv.log" "$O4/tictac_fail/" 2>/dev/null || true; echo "o21tictac: FAILED (frames: $O4/tictac_fail)"; exit 1; }
 	echo "o21tictac: $(grep -c ' ok$' "$O4/tictac_out.txt") checks ok in the emulator ($((SECONDS - s)) s)"
 	grep '^cost:' "$O4/tictac_out.txt" | sed 's/^/o21tictac: /'
-	for k in $(seq 18); do cp "$T/g${k}_000.png" "$O4/tictac_g$k.png"; done
+	for k in $(seq 18); do [ ! -f "$T/g${k}_000.png" ] || cp "$T/g${k}_000.png" "$O4/tictac_g$k.png"; done
 	for k in $(seq 0 13); do cp "$T/w${k}_000.png" "$O4/tictac_w$k.png"; done
-	echo "o21tictac: frames to look at: $O4/tictac_g1.png .. g18.png, tictac_w0.png .. w13.png"
+	echo "o21tictac: frames to look at: $O4/tictac_g1.png .. g17.png, tictac_w0.png .. w13.png"
 	sed 's/^ttcheck/o21tictac/' "$O4/tictac_check.txt"
 fi
 [ -n "$O21TICTAC_NO_MUTANTS" ] && exit 0

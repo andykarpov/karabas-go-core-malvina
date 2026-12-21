@@ -1,7 +1,7 @@
 /* Н3.3 n33audius: Audius.mvx (sketch n3-audius.png) in the emulator, its ZiFi32 dialling srv.py on the PC (the API
  * base by AUDIUS_API from /disk/api.txt), on the fonts' disk in Russian. The mode in /disk/mode.txt:
  * - "main" (--zifi --zifi-state 1): a1 the popular of the week (the covers in); F10 →: m1 «Вид», →: m2
- *   «Воспроизведение», → Enter: h1 «Об Audius»; ↓ ↓ Enter: the 3rd played, 120 frames
+ *   «Воспроизведение», → Enter: «О программе» (its frame: o31about); ↓ ↓ Enter: the 3rd played, 120 frames
  *   from it (the list in each; f2 «Подключение…» the 8th), a2 (the bar, the ▶ row);
  *   Space: paused; T: f1 the month's list loading (srv.py: 1.5 s); T T: the week asked, F2 the search asked while
  *   it is in flight (one list's ask keeps another's; the week's comes after the search's: « » then on in b1); F2, "lumen" Enter: b1 found; F3: c1 the genres; ↓ Enter: c2 the genre's list; Esc; F1, A: d1 the
@@ -183,9 +183,9 @@ int32_t k_init_task(void *arg)
 	shot("m1", 300);
 	key(79, 0);                             /* →: «Воспроизведение» */
 	shot("m2", 300);
-	key(79, 0); key(40, 0);                 /* →: «Справка», Enter: «Об Audius» */
-	check("Справка → «Об Audius»", titled("Об Audius", 2000), 1);
-	shot("h1", 300);
+	key(79, 0); key(40, 0);                 /* →: «Справка», Enter: «О программе» */
+	check("Справка → «О программе»", titled("О программе", 2000), 1);
+	quiet(300);
 	key(41, 0);
 	point(799, 599);
 	key(81, 0); key(81, 0);

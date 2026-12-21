@@ -5,7 +5,7 @@
  *   2) two here (NARDY_FEN): nothing can go (g6); off the board, the wooden set (g7), the keyboard; a mars (g8); copied;
  *   3) over the net: won (g9); the bot's rematch: its throw and mine (g10), given up; a wrong turn (g11), a turn without a
  *      throw, two throws: broken; the game claimed: not honest (g12); a turn refused (g13), given up;
- *   4) «Рекорды» (g14), «О программе» (g15), games.cfg; 5) --open CODE: a game read again, not counted again.
+ *   4) «Рекорды» (g14), «О программе» (its frame: o31about), games.cfg; 5) --open CODE: a game read again, not counted again.
  * Frames: ndcheck.py against ref/ (cropped by NDSHOT x y w h). */
 #include <stdarg.h>
 #include <stdlib.h>
@@ -525,8 +525,7 @@ int32_t k_init_task(void *arg)
 	main_win();
 	keys("67 67u");                     /* F10, →: Справка */
 	keys("79 79u"); keys("40 40u");
-	check("«О программе»: 400 x 162", win_of("О программе", 400, 162), 1);
-	frame_("g15");
+	check("«О программе»: 338 x 206", win_of("О программе", 338, 206), 1);
 	keys("40 40u");
 	for (int k = 0; k < 100 && __mv_wm_titled("О программе"); k++) quiet(20);
 	main_win();

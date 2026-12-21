@@ -17,8 +17,8 @@
 #include "theme.h"
 #include "locale.h"
 #include "l10n.h"
+#include "about.h"
 #include "calccore.h"
-#include "cicon.h"
 
 static mv_catalog_t *l10n_cat;
 
@@ -499,38 +499,8 @@ static void set_mode(int mode)
 
 static void about(void)
 {
-	struct mv_win_new n = { sizeof n, T(31, "About"), MV_WIN_CENTER, MV_WIN_CENTER, 318, 144, MV_WIN_DECOR | MV_WIN_DIALOG, MV_FMT_RGB565, 255, 0, 0 };
-	mv_win_t *d = mv_win_open(&n);
-	if (!d) return;
-	mv_ui_t *u = mv_ui_new(d);
-	mv_font_t *b13 = mv_font_open(0, TH_PX(13), MV_FONT_BOLD);
-	mv_surface_t *ic = mv_surface_new(48, 48, MV_FMT_ARGB4444, MV_SURF_CLEAR);
-	int32_t ok = -1;
-	if (u) {
-		struct mv_ui_item it = { sizeof it, MV_UI_BUTTON, MV_UI_DEFAULT, 318 - 96, 144 - 40, 80, 0, 0, 0, 0, "OK", 0, 0, 0, 0, 0 };
-		ok = mv_ui_add(u, &it);
-		mv_ui_draw(u);
-	}
-	mv_surface_t *s = mv_win_surface(d);
-	if (s) {
-		if (ic) { mv_put(ic, 0, 0, cicon48, 48, 48, 96, MV_FMT_ARGB4444); mv_blend(s, 16, 16, ic, 0); }
-		mv_text(s, b13, 80, 34, T(0, "Calculator"), -1, C_TXT);
-		mv_text(s, f13, 80, 54, T(32, "Standard, scientific, programmer"), -1, C_DIM);
-		mv_text(s, f13, 80, 72, "Malvina, 2026", -1, C_DIM);
-		mv_win_update(d, 0);
-	}
-	struct mv_event e = { .size = sizeof e };
-	struct mv_ui_act a = { .size = sizeof a };
-	for (;;) {
-		int got = mv_event(&e, u ? mv_ui_timeout(u) : MV_FOREVER) == 1;
-		if (got && e.win != d) continue;                /* modal */
-		if (got && e.type == MV_EV_CLOSE) break;
-		if (got && e.type == MV_EV_KEY_DOWN && (e.key == 0x29 || e.key == 0x28)) break;
-		if (u && mv_ui_event(u, got ? &e : 0, &a) == 1 && a.id == ok && a.what == MV_UI_PRESS) break;
-	}
-	if (ic) mv_surface_free(ic);
-	if (u) mv_ui_free(u);
-	mv_win_close(d);
+	const char *const what[] = { T(32, "Standard, scientific, programmer"), 0 };
+	mv_about_show(&(struct mv_about){ .title = T(31, "About"), .name = T(0, "Calculator"), .version = T(33, "Version %s"), .what = what });
 	redraw();
 }
 

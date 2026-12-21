@@ -77,6 +77,8 @@
 37 О программе
 # Plain text in UTF-8
 38 Простой текст в UTF-8
+# Version %s
+39 Версия %s
 # Line %ld, column %ld
 40 Строка %ld, столбец %ld
 # Untitled

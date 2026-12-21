@@ -55,10 +55,10 @@
 34 Команды
 # About
 35 О программе
-# OK
-36 OK
-# Malvina IRC 1.0: channels and private talks over the ESP8266 (TLS: own).\nKarabas Go, 2026.
-37 Malvina IRC 1.0: каналы и личные разговоры через ESP8266 (TLS — своя).\nKarabas Go, 2026.
+# The channels of irc.karabas.uk and other servers
+37 Каналы irc.karabas.uk и других серверов
+# Version %s
+38 Версия %s
 # the certificate is not trusted
 40 сертификату нет доверия
 # the certificate is for another name

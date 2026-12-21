@@ -77,8 +77,8 @@ if [ -n "$EMU" ]; then
 		rm -rf -- "${O4:?}/nardy_fail"; mkdir -p "$O4/nardy_fail"; cp "$T"/*.png "$T/srv.log" "$O4/nardy_fail/" 2>/dev/null || true; echo "o21nardy: FAILED (frames: $O4/nardy_fail)"; exit 1; }
 	echo "o21nardy: $(grep -c ' ok$' "$O4/nardy_out.txt") checks ok in the emulator ($((SECONDS - s)) s)"
 	grep '^cost:' "$O4/nardy_out.txt" | sed 's/^/o21nardy: /'
-	for k in $(seq 15); do cp "$T/g${k}_000.png" "$O4/nardy_g$k.png"; done
-	echo "o21nardy: frames to look at: $O4/nardy_g1.png .. g15.png"
+	for k in $(seq 15); do [ ! -f "$T/g${k}_000.png" ] || cp "$T/g${k}_000.png" "$O4/nardy_g$k.png"; done
+	echo "o21nardy: frames to look at: $O4/nardy_g1.png .. g14.png"
 	sed 's/^ndcheck/o21nardy/' "$O4/nardy_check.txt"
 fi
 [ -n "$O21NARDY_NO_MUTANTS" ] && exit 0

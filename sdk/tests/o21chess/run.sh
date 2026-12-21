@@ -74,7 +74,7 @@ if [ -n "$EMU" ]; then
 		rm -rf -- "${O4:?}/chess_fail"; mkdir -p "$O4/chess_fail"; cp "$T"/*.png "$T/srv.log" "$O4/chess_fail/" 2>/dev/null || true; echo "o21chess: FAILED (frames: $O4/chess_fail)"; exit 1; }
 	echo "o21chess: $(grep -c ' ok$' "$O4/chess_out.txt") checks ok in the emulator ($((SECONDS - s)) s)"
 	grep '^cost:' "$O4/chess_out.txt" | sed 's/^/o21chess: /'
-	for k in $(seq 16); do cp "$T/c${k}_000.png" "$O4/chess_c$k.png"; done
+	for k in $(seq 16); do [ ! -f "$T/c${k}_000.png" ] || cp "$T/c${k}_000.png" "$O4/chess_c$k.png"; done
 	echo "o21chess: frames to look at: $O4/chess_c1.png .. c16.png"
 	sed 's/^chcheck/o21chess/' "$O4/chess_check.txt"
 fi

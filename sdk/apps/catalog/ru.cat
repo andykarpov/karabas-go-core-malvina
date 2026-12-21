@@ -1,250 +1,171 @@
 # Malvina OS: catalog texts in "ru" (tools/catcheck.py --update; over each line its English)
 # Catalogue of programs
-# Catalogue of programs
 0 Каталог программ
-# .
 # .
 1 ,
 # KB
-# KB
 2 КБ
-# MB
 # MB
 3 МБ
 # GB
-# GB
 4 ГБ
-# never checked
 # never checked
 5 ещё не проверялся
 # checked today at %s
-# checked today at %s
 6 проверен сегодня в %s
-# checked yesterday at %s
 # checked yesterday at %s
 7 проверен вчера в %s
 # checked on %s
-# checked on %s
 8 проверен %s
-# being removed…
 # being removed…
 10 удаляется…
 # being installed…
-# being installed…
 11 ставится…
-# in the queue
 # in the queue
 12 в очереди
 # on SD2, over the built-in %s
-# on SD2, over the built-in %s
 13 на SD2, поверх встроенной %s
-# on SD2
 # on SD2
 14 на SD2
 # built in
-# built in
 15 встроенная
-# an update
 # an update
 16 есть обновление
 # installed
-# installed
 17 установлена
-# needs Malvina %ld.%ld
 # needs Malvina %ld.%ld
 18 нужна Malvina %ld.%ld
 # version %s · %s
-# version %s · %s
 19 версия %s · %s
-# The catalogue is being read…
 # The catalogue is being read…
 20 Каталог читается…
 # No catalogue yet: press “Check now”.
-# No catalogue yet: press “Check now”.
 21 Каталога ещё нет: нажмите «Проверить сейчас».
-# Nothing found.
 # Nothing found.
 22 Ничего не нашлось.
 # Everything is up to date.
-# Everything is up to date.
 23 Всё обновлено.
-# Nothing is installed.
 # Nothing is installed.
 24 Ничего не установлено.
 # What is new in “%s” %s
-# What is new in “%s” %s
 30 Что нового в «%s» %s
-# %s of %s · %s
 # %s of %s · %s
 31 %s из %s · %s
 # The window can be used meanwhile. If the connection is lost, the rest is fetched later.
-# The window can be used meanwhile. If the connection is lost, the rest is fetched later.
 32 Окном можно пользоваться дальше. Прервётся связь — докачается.
-# The update is on SD2. Without it the version %s of the image works.
 # The update is on SD2. Without it the version %s of the image works.
 33 Обновление лежит на SD2. Если его убрать, заработает версия %s из образа.
 # The program is on SD2. What you made in it stays when it is removed.
-# The program is on SD2. What you made in it stays when it is removed.
 34 Программа лежит на SD2. Если её удалить, сделанное в ней останется.
-# The program is part of the image.
 # The program is part of the image.
 35 Программа входит в образ.
 # It needs Malvina %ld.%ld, here is %ld.%ld.
-# It needs Malvina %ld.%ld, here is %ld.%ld.
 36 Нужна Malvina %ld.%ld, а здесь %ld.%ld.
-# Installed on SD2.
 # Installed on SD2.
 37 Установлена на SD2.
 # It takes %s on SD2
-# It takes %s on SD2
 38 Займёт %s на SD2
-# One program is being installed · in the queue: %ld
 # One program is being installed · in the queue: %ld
 40 Ставится 1 программа · в очереди %ld
 # The catalogue is being asked…
-# The catalogue is being asked…
 41 Каталог запрашивается…
-# The catalogue was %s · nothing is installed by itself
 # The catalogue was %s · nothing is installed by itself
 42 Каталог %s · само ничего не ставится
 # Programs on SD2: %ld (%s) · the built-in ones cannot be removed
-# Programs on SD2: %ld (%s) · the built-in ones cannot be removed
 43 На SD2 программ: %ld (%s) · встроенные удалить нельзя
-# free on SD2: %s
 # free on SD2: %s
 44 на SD2 свободно %s
 # no SD2 card
-# no SD2 card
 45 нет карты SD2
-# Programs in the catalogue: %ld · %s · %s
 # Programs in the catalogue: %ld · %s · %s
 46 Программ в каталоге: %ld · %s · %s
 # Install
-# Install
 50 Установить
-# Update
 # Update
 51 Обновить
 # Run
-# Run
 52 Запустить
-# Cancel
 # Cancel
 53 Отмена
 # Remove…
-# Remove…
 54 Удалить…
-# Take the update away
 # Take the update away
 55 Убрать обновление
 # Update all
-# Update all
 56 Обновить всё
-# Catalogue
 # Catalogue
 60 Каталог
 # Updates
-# Updates
 61 Обновления
-# Installed
 # Installed
 62 Установлено
 # Updates: %ld, %s in all
-# Updates: %ld, %s in all
 63 Обновлений: %ld, всего %s
-# No updates
 # No updates
 64 Обновлений нет
 # Check once a day
-# Check once a day
 65 Проверять раз в сутки
-# Find
 # Find
 66 Найти
 # File
-# File
 70 Файл
-# Check now
 # Check now
 71 Проверить сейчас
 # Close
-# Close
 72 Закрыть
-# Program
 # Program
 73 Программа
 # View
-# View
 74 Вид
-# Help
 # Help
 75 Справка
 # About
-# About
 76 О программе
-# All kinds
+# Version %s
+77 Версия %s
+# They are installed on SD2; the image does not change.
+78 Ставятся на SD2, образ не меняется.
 # All kinds
 80 Все разделы
 # Games
-# Games
 81 Игры
-# Applications
 # Applications
 82 Приложения
 # Network
-# Network
 83 Сеть
-# System
 # System
 84 Система
 # The program did not start.
-# The program did not start.
 90 Программа не запустилась.
-# There is nowhere to install to: no SD2 card.\nPut the card in and press again.
 # There is nowhere to install to: no SD2 card.\nPut the card in and press again.
 91 Ставить некуда: нет карты SD2.\nВставьте карту и нажмите ещё раз.
 # Remove “%s”?\nWhat you made in it stays in Documents.
-# Remove “%s”?\nWhat you made in it stays in Documents.
 92 Удалить «%s»?\nСделанное в ней останется в «Документах».
-# Remove
 # Remove
 93 Удалить
 # Remove a program
-# Remove a program
 94 Удалить программу
-# The catalogue did not open: no connection.\nThe one read before is shown.
 # The catalogue did not open: no connection.\nThe one read before is shown.
 100 Каталог не открылся: нет связи.\nПоказан тот, что загружен раньше.
 # The catalogue did not open: no connection.\nThe network is set up in Settings.
-# The catalogue did not open: no connection.\nThe network is set up in Settings.
 101 Каталог не открылся: нет связи.\nСеть включается в «Настройках».
-# The catalogue's signature is wrong.\nIt was not taken.
 # The catalogue's signature is wrong.\nIt was not taken.
 102 Подпись каталога неверна.\nОн не принят.
 # The catalogue is of a newer kind.\nUpdate Malvina to open it.
-# The catalogue is of a newer kind.\nUpdate Malvina to open it.
 103 Каталог нового вида.\nЧтобы его открыть, обновите Malvina.
-# Not enough memory.
 # Not enough memory.
 104 Не хватило памяти.
 # “%s” is not installed: the connection was lost.\nWhat was fetched stays: install it again later.
-# “%s” is not installed: the connection was lost.\nWhat was fetched stays: install it again later.
 105 «%s» не установлена: связь прервалась.\nСкачанное осталось, поставьте ещё раз позже.
-# “%s”: a file came damaged.\nIt was deleted, the version before is in its place.
 # “%s”: a file came damaged.\nIt was deleted, the version before is in its place.
 106 «%s»: файл пришёл повреждённым.\nОн удалён, прежняя версия на месте.
 # The SD2 card is out or cannot be written.
-# The SD2 card is out or cannot be written.
 107 Карта SD2 вынута или на неё нельзя писать.
-# Not enough room on SD2.
 # Not enough room on SD2.
 108 На SD2 не хватает места.
 # The SD2 card gave an error.
-# The SD2 card gave an error.
 109 Карта SD2 ответила ошибкой.
 # “%s” is running.\nIt will be done when Malvina starts next time.
-# “%s” is running.\nIt will be done when Malvina starts next time.
 110 «%s» сейчас запущена.\nВсё сделается при следующем запуске Malvina.
-# Programs for Malvina from karabas.uk.\nThey are installed on SD2; the image does not change.
-# Programs for Malvina from karabas.uk.\nThey are installed on SD2; the image does not change.
-120 Программы для Malvina с karabas.uk.\nСтавятся на SD2, образ не меняется.
+# Programs for Malvina from karabas.uk.
+120 Программы для Malvina с karabas.uk.

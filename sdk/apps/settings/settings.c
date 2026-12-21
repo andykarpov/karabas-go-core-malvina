@@ -20,6 +20,7 @@
 #include "snd.h"
 #include "net.h"
 #include "l10n.h"
+#include "about.h"
 #include "sicons.h"
 #include "nicons.h"
 #include "aicon.h"
@@ -107,6 +108,11 @@ static void say_ok(const char *title, const char *text)
 {
 	static const char *const ok[] = { "OK" };
 	mv_ui_alert(u, title, text, ok, 1);
+}
+static void about(void)
+{
+	const char *const what[] = { T(114, "The look, sound, network, clock and language"), 0 };
+	mv_about_show(&(struct mv_about){ .title = T(113, "About"), .name = T(0, "Settings"), .version = T(115, "Version %s"), .what = what });
 }
 static void tz_show(void);
 static void decor(void);
@@ -1077,7 +1083,7 @@ int main(int argc, char **argv)
 			if (e.type == MV_EV_CLOSE && e.win == w) break;
 			if (e.type == MV_EV_MENU && e.key >= M_CLOSE) {
 				if (e.key == M_CLOSE) break;
-				if (e.key == M_ABOUT) say_ok(T(113, "About"), T(114, "Settings: the language, the keyboard, the date and time of Malvina OS."));
+				if (e.key == M_ABOUT) about();
 				continue;
 			}
 			if (e.type == MV_EV_LOOK && page == P_LOOK) look_show();   /* set here or by the Dock's menu */

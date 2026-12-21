@@ -107,82 +107,6 @@
 56 Реванш
 # Again
 57 Ещё раз
-# No such game
-650 Нет такой партии
-# The game has two players already
-651 В партии уже два игрока
-# Too many games wait for you (5 at most)
-652 Вас ждут слишком много партий (не больше 5)
-# The server is busy: try again in a minute
-653 Сервер занят: попробуйте через минуту
-# No answer from karabas.uk
-654 Нет ответа от karabas.uk
-# Making a game on karabas.uk…
-655 Создаём партию на karabas.uk…
-# the game's code will be here
-656 здесь будет код партии
-# The link to the server
-657 Связь с сервером
-# A new game and its code
-658 Новая партия и её код
-# This takes a few seconds.
-659 Обычно это несколько секунд.
-# The server is slow to answer — %d s…
-660 Сервер отвечает дольше обычного — %d с…
-# The server is slow to answer…
-661 Сервер отвечает дольше обычного…
-# The game is not made
-662 Партия не создана
-# Retry
-663 Повторить
-# Check the network: «Settings → Network».
-664 Проверьте сеть: «Настройки → Сеть».
-# Linking to karabas.uk… type the code meanwhile
-665 Связь с karabas.uk… код можно вводить
-# Looking for the game %s…
-666 Ищем партию %s…
-# Joining the game…
-667 Входим в партию…
-# Loading the list…
-668 Загружаем список…
-# Opening the game %s…
-669 Открываем партию %s…
-# Cancelling the game…
-670 Отменяем партию…
-# Removing the game…
-671 Убираем партию…
-# The net games of all the games · karabas.uk
-672 Сетевые партии всех игр · karabas.uk
-# Cancel
-676 Отмена
-# Invite over the net
-680 Пригласить по сети
-# Copy
-681 Копировать
-# Cancel game
-682 Отменить
-# Wait
-683 Ждать
-# The game is made on karabas.uk. Its code:
-684 Партия создана на karabas.uk. Код партии:
-# Give the code to the opponent: they choose
-685 Передайте код сопернику: он выбирает
-# «Game → Join by code» on their Malvina.
-686 «Игра → Войти по коду» на своей Malvina.
-# The game waits for them 7 days; a move a day is fine.
-687 Партия ждёт его 7 дней; ходы — хоть раз в день.
-# Waiting for the opponent…
-688 Ждём соперника…
-# This code is a game of another kind
-690 Этот код — партия другой игры
-# (checked on karabas.uk as typed)
-695 (проверено на karabas.uk при вводе)
-# Join by code
-696 Войти по коду
-# The game's code from a friend:
-697 Код партии от друга:
-# Join
-698 Войти
 # My games
 58 Мои партии
 # New…
@@ -303,6 +227,8 @@
 121 С компьютером, вдвоём или по сети
 # The pieces: Merida (A. H. Marroquin),
 122 Фигуры: Merida (A. H. Marroquin),
+# Version %s
+123 Версия %s
 # Records
 130 Рекорды
 # Reset…
@@ -323,6 +249,82 @@
 140 Сбросить
 # Clear the score with the computer and the opponents?
 141 Очистить счёт с компьютером и соперниками?
+# No such game
+650 Нет такой партии
+# The game has two players already
+651 В партии уже два игрока
+# Too many games wait for you (5 at most)
+652 Вас ждут слишком много партий (не больше 5)
+# The server is busy: try again in a minute
+653 Сервер занят: попробуйте через минуту
+# No answer from karabas.uk
+654 Нет ответа от karabas.uk
+# Making a game on karabas.uk…
+655 Создаём партию на karabas.uk…
+# the game's code will be here
+656 здесь будет код партии
+# The link to the server
+657 Связь с сервером
+# A new game and its code
+658 Новая партия и её код
+# This takes a few seconds.
+659 Обычно это несколько секунд.
+# The server is slow to answer — %d s…
+660 Сервер отвечает дольше обычного — %d с…
+# The server is slow to answer…
+661 Сервер отвечает дольше обычного…
+# The game is not made
+662 Партия не создана
+# Retry
+663 Повторить
+# Check the network: «Settings → Network».
+664 Проверьте сеть: «Настройки → Сеть».
+# Linking to karabas.uk… type the code meanwhile
+665 Связь с karabas.uk… код можно вводить
+# Looking for the game %s…
+666 Ищем партию %s…
+# Joining the game…
+667 Входим в партию…
+# Loading the list…
+668 Загружаем список…
+# Opening the game %s…
+669 Открываем партию %s…
+# Cancelling the game…
+670 Отменяем партию…
+# Removing the game…
+671 Убираем партию…
+# The net games of all the games · karabas.uk
+672 Сетевые партии всех игр · karabas.uk
+# Cancel
+676 Отмена
+# Invite over the net
+680 Пригласить по сети
+# Copy
+681 Копировать
+# Cancel game
+682 Отменить
+# Wait
+683 Ждать
+# The game is made on karabas.uk. Its code:
+684 Партия создана на karabas.uk. Код партии:
+# Give the code to the opponent: they choose
+685 Передайте код сопернику: он выбирает
+# «Game → Join by code» on their Malvina.
+686 «Игра → Войти по коду» на своей Malvina.
+# The game waits for them 7 days; a move a day is fine.
+687 Партия ждёт его 7 дней; ходы — хоть раз в день.
+# Waiting for the opponent…
+688 Ждём соперника…
+# This code is a game of another kind
+690 Этот код — партия другой игры
+# (checked on karabas.uk as typed)
+695 (проверено на karabas.uk при вводе)
+# Join by code
+696 Войти по коду
+# The game's code from a friend:
+697 Код партии от друга:
+# Join
+698 Войти
 # My games
 700 Мои партии
 # Refresh

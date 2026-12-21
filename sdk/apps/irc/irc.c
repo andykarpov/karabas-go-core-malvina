@@ -24,6 +24,7 @@
 #include "locale.h"
 #include "tls.h"
 #include "l10n.h"
+#include "about.h"
 #include "irccore.h"
 
 static mv_catalog_t *l10n_cat;
@@ -679,6 +680,11 @@ static void help(void)
 	now_set();
 	for (int k = 0; k < 8; k++) irc_add(&C, C.cur, IRC_L_SYS, 0, "%s", h[k]);
 }
+static void about(void)
+{
+	const char *const what[] = { T(37, "The channels of irc.karabas.uk and other servers"), 0 };
+	mv_about_show(&(struct mv_about){ .title = T(35, "About"), .name = T(0, "IRC Chat"), .version = T(38, "Version %s"), .what = what });
+}
 static void act(uint32_t id)
 {
 	switch (id) {
@@ -704,12 +710,7 @@ static void act(uint32_t id)
 	case A_TOPIC: field_put("/topic "); break;
 	case A_CLOSE: now_set(); irc_input(&C, "/close"); break;
 	case A_HELP: help(); break;
-	case A_ABOUT: {
-		static const char *b[1];
-		b[0] = T(36, "OK");
-		mv_ui_alert(u, T(0, "IRC Chat"), T(37, "Malvina IRC 1.0: channels and private talks over the ESP8266 (TLS: own).\nKarabas Go, 2026."), b, 1);
-		break;
-	}
+	case A_ABOUT: about(); break;
 	}
 	refresh();
 	menu_set();

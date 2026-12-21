@@ -16,6 +16,7 @@
 #include "theme.h"
 #include "locale.h"
 #include "l10n.h"
+#include "about.h"
 #include "cstore.h"
 
 static mv_catalog_t *l10n_cat;
@@ -548,7 +549,9 @@ static void tick(void)                  /* what the task did */
 }
 static void about(void)
 {
-	tell(T(120, "Programs for Malvina from karabas.uk.\nThey are installed on SD2; the image does not change."));
+	const char *const what[] = { T(120, "Programs for Malvina from karabas.uk."),
+		T(78, "They are installed on SD2; the image does not change."), 0 };
+	mv_about_show(&(struct mv_about){ .title = T(76, "About"), .name = T(0, "Catalogue of programs"), .version = T(77, "Version %s"), .what = what });
 }
 
 /* ---------------------------------------------------------------- the loop */

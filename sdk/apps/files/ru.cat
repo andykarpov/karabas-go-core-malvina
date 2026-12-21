@@ -99,6 +99,8 @@
 57 Файл не читается.
 # "%s" is not a text: nothing to open it with.
 58 «%s» — не текст: открыть нечем.
+# Version %s
+59 Версия %s
 # "%s" does not start: it is not a Malvina program.
 60 «%s» не запускается: это не программа Malvina.
 # Pictures cannot be opened yet.
@@ -245,8 +247,8 @@
 132 Папка пуста
 # The second window does not open.
 133 Второе окно не открывается.
-# Files: the file manager of Malvina OS.
-134 Файлы — файловый менеджер Malvina OS.
+# Disks, folders, the Trash
+134 Диски, папки, Корзина
 # A path begins with "/".
 135 Путь начинается с «/».
 # Refresh

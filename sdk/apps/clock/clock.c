@@ -22,6 +22,7 @@
 #include "snd.h"
 #include "locale.h"
 #include "l10n.h"
+#include "about.h"
 #include "clockcore.h"
 #include "clockart.h"
 
@@ -593,42 +594,16 @@ static void menu_set(void)
 	if (w) mv_win_menu(w, menu, (uint32_t)nmenu);
 }
 static int ticks(void);
+static uint32_t about_tick(int got)     /* the timer and the sound go on under it */
+{
+	(void)got;
+	ticks();
+	return 100000;
+}
 static void about(void)
 {
-	struct mv_win_new n = { sizeof n, T(78, "About"), MV_WIN_CENTER, MV_WIN_CENTER, 318, 144, MV_WIN_DECOR | MV_WIN_DIALOG, MV_FMT_RGB565, 255, 0, 0 };
-	mv_win_t *d = mv_win_open(&n);
-	if (!d) return;
-	mv_ui_t *au = mv_ui_new(d);
-	mv_surface_t *ic = icon48();
-	int32_t ok = -1;
-	if (au) {
-		struct mv_ui_item it = { sizeof it, MV_UI_BUTTON, MV_UI_DEFAULT, 318 - 96, 144 - 40, 80, 0, 0, 0, 0, "OK", 0, 0, 0, 0, 0 };
-		ok = mv_ui_add(au, &it);
-		mv_ui_draw(au);
-	}
-	mv_surface_t *s = mv_win_surface(d);
-	if (s) {
-		if (ic) mv_blend(s, 16, 16, ic, 0);
-		mv_text(s, b13, 80, 34, T(0, "Clock"), -1, C_TXT);
-		mv_text(s, r13, 80, 54, T(79, "A clock, a stopwatch, a timer"), -1, C_DIM);
-		mv_text(s, r13, 80, 72, "Malvina, 2026", -1, C_DIM);
-		mv_win_update(d, 0);
-	}
-	struct mv_event e = { .size = sizeof e };
-	struct mv_ui_act a = { .size = sizeof a };
-	for (;;) {
-		uint32_t t = au ? mv_ui_timeout(au) : MV_FOREVER;
-		if (t > 100000) t = 100000;
-		int got = mv_event(&e, t) == 1;
-		ticks();                                /* the timer and the sound go on */
-		if (got && e.win != d) continue;        /* modal */
-		if (got && e.type == MV_EV_CLOSE) break;
-		if (got && e.type == MV_EV_KEY_DOWN && (e.key == 0x29 || e.key == 0x28)) break;
-		if (au && mv_ui_event(au, got ? &e : 0, &a) == 1 && a.id == ok && a.what == MV_UI_PRESS) break;
-	}
-	if (ic) mv_surface_free(ic);
-	if (au) mv_ui_free(au);
-	mv_win_close(d);
+	const char *const what[] = { T(79, "A clock, a stopwatch, a timer"), 0 };
+	mv_about_show(&(struct mv_about){ .title = T(78, "About"), .name = T(0, "Clock"), .version = T(80, "Version %s"), .what = what, .tick = about_tick });
 }
 
 /* ---------------------------------------------------------------- the loop */

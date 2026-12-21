@@ -77,7 +77,7 @@ if [ -n "$EMU" ]; then
 		rm -rf -- "${O4:?}/gomoku_fail"; mkdir -p "$O4/gomoku_fail"; cp "$T"/*.png "$T/srv.log" "$O4/gomoku_fail/" 2>/dev/null || true; echo "o21gomoku: FAILED (frames: $O4/gomoku_fail)"; exit 1; }
 	echo "o21gomoku: $(grep -c ' ok$' "$O4/gomoku_out.txt") checks ok in the emulator ($((SECONDS - s)) s)"
 	grep '^cost:' "$O4/gomoku_out.txt" | sed 's/^/o21gomoku: /'
-	for k in $(seq 17); do cp "$T/g${k}_000.png" "$O4/gomoku_g$k.png"; done
+	for k in $(seq 17); do [ ! -f "$T/g${k}_000.png" ] || cp "$T/g${k}_000.png" "$O4/gomoku_g$k.png"; done
 	echo "o21gomoku: frames to look at: $O4/gomoku_g1.png .. g17.png"
 	sed 's/^gmcheck/o21gomoku/' "$O4/gomoku_check.txt"
 fi

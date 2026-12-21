@@ -19,6 +19,7 @@
 #include "theme.h"
 #include "locale.h"
 #include "l10n.h"
+#include "about.h"
 #include "paintcore.h"
 #include "paintart.h"
 
@@ -1084,37 +1085,8 @@ static void menu_state(void)
 }
 static void about(void)
 {
-	struct mv_win_new n = { sizeof n, T(19, "About"), MV_WIN_CENTER, MV_WIN_CENTER, 318, 144, MV_WIN_DECOR | MV_WIN_DIALOG, MV_FMT_RGB565, 255, 0, 0 };
-	mv_win_t *d = mv_win_open(&n);
-	if (!d) return;
-	mv_ui_t *au = mv_ui_new(d);
-	mv_surface_t *ic = mv_surface_new(48, 48, MV_FMT_ARGB4444, MV_SURF_CLEAR);
-	int32_t ok = -1;
-	if (au) {
-		struct mv_ui_item it = { sizeof it, MV_UI_BUTTON, MV_UI_DEFAULT, 318 - 96, 144 - 40, 80, 0, 0, 0, 0, "OK", 0, 0, 0, 0, 0 };
-		ok = mv_ui_add(au, &it);
-		mv_ui_draw(au);
-	}
-	mv_surface_t *s = mv_win_surface(d);
-	if (s) {
-		if (ic) { mv_put(ic, 0, 0, PAINT_ICON48, 48, 48, 96, MV_FMT_ARGB4444); mv_blend(s, 16, 16, ic, 0); }
-		mv_text(s, b13, 80, 34, T(0, "Paint"), -1, C_TXT);
-		mv_text(s, f13, 80, 54, T(20, "Pictures: PNG, BMP, JPEG"), -1, C_DIM);
-		mv_text(s, f13, 80, 72, "Malvina, 2026", -1, C_DIM);
-		mv_win_update(d, 0);
-	}
-	struct mv_event e = { .size = sizeof e };
-	struct mv_ui_act a = { .size = sizeof a };
-	for (;;) {
-		int got = mv_event(&e, au ? mv_ui_timeout(au) : MV_FOREVER) == 1;
-		if (got && e.win != d) continue;
-		if (got && e.type == MV_EV_CLOSE) break;
-		if (got && e.type == MV_EV_KEY_DOWN && (e.key == 0x29 || e.key == 0x28)) break;
-		if (au && mv_ui_event(au, got ? &e : 0, &a) == 1 && a.id == ok && a.what == MV_UI_PRESS) break;
-	}
-	if (ic) mv_surface_free(ic);
-	if (au) mv_ui_free(au);
-	mv_win_close(d);
+	const char *const what[] = { T(20, "Pictures PNG, BMP, JPEG: brushes, fill, text"), 0 };
+	mv_about_show(&(struct mv_about){ .title = T(19, "About"), .name = T(0, "Paint"), .version = T(21, "Version %s"), .what = what });
 }
 static void menu_act(uint32_t id)
 {

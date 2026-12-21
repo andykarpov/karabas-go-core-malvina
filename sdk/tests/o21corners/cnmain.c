@@ -8,7 +8,7 @@
  *      set, the board turned (u9); the arrows; the moves copied; the solid set;
  *   4) over the net, from a late position: a game to its end (u10); the bot's rematch: it offers a draw (u11), accepted;
  *      mine: my offer taken; a wrong move: broken (u12), given up; a false end: not counted (u13); a move refused, given up;
- *   5) «Рекорды» (u14), «О программе» (u15), games.cfg; 6) --open CODE: a game read again, not counted again.
+ *   5) «Рекорды» (u14), «О программе» (its frame: o31about), games.cfg; 6) --open CODE: a game read again, not counted again.
  * Frames: cncheck.py against ref/ (cropped by CNSHOT x y w h). */
 #include <stdarg.h>
 #include <stdlib.h>
@@ -520,8 +520,7 @@ int32_t k_init_task(void *arg)
 	main_win();
 	keys("67 67u");                     /* F10, →: Справка */
 	keys("79 79u"); keys("40 40u");
-	check("«О программе»: 400 x 162", win_of("О программе", 400, 162), 1);
-	frame_("u15");
+	check("«О программе»: 383 x 206", win_of("О программе", 383, 206), 1);
 	keys("40 40u");
 	for (int k = 0; k < 100 && __mv_wm_titled("О программе"); k++) quiet(20);
 	main_win();

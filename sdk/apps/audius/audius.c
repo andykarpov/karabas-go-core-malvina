@@ -29,6 +29,7 @@
 #include "theme.h"
 #include "locale.h"
 #include "l10n.h"
+#include "about.h"
 #include "net.h"
 #include "aucore.h"
 #include "aicons.h"
@@ -1469,46 +1470,19 @@ static int key_cmd(const struct mv_event *e, int *quit)
 	return 0;
 }
 
+static uint32_t about_tick(int got)     /* the stream goes on under it */
+{
+	if (!got) z_tick();
+	return pfd >= 0 || pstate == P_ASK ? 100000 : MV_FOREVER;
+}
 static void about(void)
 {
-	struct mv_win_new n = { sizeof n, T(87, "About Audius"), MV_WIN_CENTER, MV_WIN_CENTER, 440, 196, MV_WIN_DECOR | MV_WIN_DIALOG, MV_FMT_RGB565, 255, 0, 0 };
-	mv_win_t *d = mv_win_open(&n);
-	if (!d) return;
-	mv_ui_t *du = mv_ui_new(d);
-	mv_surface_t *ic = mv_surface_new(48, 48, MV_FMT_ARGB4444, MV_SURF_CLEAR);
-	int32_t ok = -1;
-	if (du) {
-		struct mv_ui_item it = { sizeof it, MV_UI_BUTTON, MV_UI_DEFAULT, 440 - 96, 196 - 40, 80, 0, 0, 0, 0, "OK", 0, 0, 0, 0, 0 };
-		ok = mv_ui_add(du, &it);
-		mv_ui_draw(du);
-	}
-	mv_surface_t *sf = mv_win_surface(d);
-	if (sf) {
-		if (ic) { mv_put(ic, 0, 0, aicon48, 48, 48, 96, MV_FMT_ARGB4444); mv_blend(sf, 16, 16, ic, 0); }
-		mv_text(sf, b13, 80, 34, "Audius", -1, C_TEXT);
-		mv_text(sf, r13, 80, 54, T(88, "An unofficial client of Audius (audius.co):"), -1, C_DIM);
-		mv_text(sf, r13, 80, 72, T(89, "the music is Audius' artists', played by ZiFi32."), -1, C_DIM);
-		mv_text(sf, r12, 80, 96, T(90, "Terms: audius.co/legal/terms-of-use"), -1, C_DIM);
-		mv_text(sf, r12, 80, 112, T(97, "Privacy: audius.co/legal/privacy-policy"), -1, C_DIM);
-		mv_text(sf, r12, 80, 136, "Malvina, 2026 · discoveryprovider.audius.co", -1, C_DIM);
-		mv_win_update(d, 0);
-	}
-	struct mv_event e = { .size = sizeof e };
-	struct mv_ui_act a = { .size = sizeof a };
-	for (;;) {
-		int got = mv_event(&e, pfd >= 0 || pstate == P_ASK ? 100000 : du ? mv_ui_timeout(du) : MV_FOREVER) == 1;
-		if (!got) z_tick();
-		if (got && e.win != d) {
-			if (e.type == MV_EV_CLOSE && e.win == w) break;
-			continue;
-		}
-		if (got && e.type == MV_EV_CLOSE) break;
-		if (got && e.type == MV_EV_KEY_DOWN && (e.key == 0x29 || e.key == 0x28)) break;
-		if (du && mv_ui_event(du, got ? &e : 0, &a) == 1 && a.id == ok && a.what == MV_UI_PRESS) break;
-	}
-	if (ic) mv_surface_free(ic);
-	if (du) mv_ui_free(du);
-	mv_win_close(d);
+	const char *const what[] = { T(88, "An unofficial client of Audius (audius.co):"),
+		T(89, "the music is Audius' artists', played by ZiFi32."), 0 };
+	const char *const more[] = { T(90, "Terms: audius.co/legal/terms-of-use"),
+		T(97, "Privacy: audius.co/legal/privacy-policy"),
+		"discoveryprovider.audius.co", 0 };
+	mv_about_show(&(struct mv_about){ .title = T(92, "About"), .name = "Audius", .version = T(91, "Version %s"), .what = what, .more = more, .tick = about_tick });
 	redraw();
 }
 

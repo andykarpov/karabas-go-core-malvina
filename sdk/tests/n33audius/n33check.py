@@ -2,7 +2,7 @@
 
   n33check.py <run output> <shots dir> <ref dir> [--update]
 
-Each AUDSHOT line: <name>_000.png, 800 x 600 (the menus, «Об Audius» and the full screen go past the window), pixel by
+Each AUDSHOT line: <name>_000.png, 800 x 600 (the menus and the full screen go past the window), pixel by
 pixel, taken when the screen was still (audmain.c settle). The made-up API answers at the PC's pace, so masked: the top
 bar's clock, the bar's place (its time and slider: where the pause caught it), a2's meters (it plays); f1 «Загрузка
 списка…» and f2 «Подключение…» are moments of that race: copied to look at, not compared. AUDSERIES <prefix> <n>:
