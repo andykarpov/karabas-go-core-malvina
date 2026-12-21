@@ -1,0 +1,99 @@
+# Malvina OS: mines texts in "uk" (tools/catcheck.py --update; over each line its English)
+# Mines
+0 Сапер
+# New
+5 Нова
+# Beginner
+10 Новачок
+# Intermediate
+11 Аматор
+# Expert
+12 Профі
+# Custom
+13 Своя
+# Blown up in %s · F2: a new game
+20 Підірвалися за %s · F2 — нова гра
+# Cleared in %s · F2: a new game
+21 Розміновано за %s · F2 — нова гра
+# Cleared in %s: a new record!
+22 Розміновано за %s — новий рекорд!
+# «%s» %d × %d, %d mines
+23 «%s» %d × %d, %d мін
+# \s· best time %s
+24 \s· найкращий час %s
+# Game
+30 Гра
+# New
+31 Нова
+# Beginner: 9 × 9, 10 mines
+32 Новачок: 9 × 9, 10 мін
+# Intermediate: 16 × 16, 40 mines
+33 Аматор: 16 × 16, 40 мін
+# Expert: 30 × 16, 99 mines
+34 Профі: 30 × 16, 99 мін
+# Custom size…
+35 Свій розмір…
+# Records…
+36 Рекорди…
+# Sound
+37 Звук
+# Close
+38 Закрити
+# Help
+39 Довідка
+# About
+40 Про програму
+# About
+41 Про програму
+# Find the mines by the numbers
+42 Знайдіть міни за числами
+# Version %s
+43 Версія %s
+# Custom size
+50 Свій розмір
+# Width:
+51 Ширина:
+# Height:
+52 Висота:
+# Mines:
+53 Мін:
+# Cancel
+54 Скасувати
+# Play
+55 Грати
+# Records
+56 Рекорди
+# Reset
+57 Скинути
+# Close
+58 Закрити
+# Custom
+59 Свій розмір
+# January
+60 січня
+# February
+61 лютого
+# March
+62 березня
+# April
+63 квітня
+# May
+64 травня
+# June
+65 червня
+# July
+66 липня
+# August
+67 серпня
+# September
+68 вересня
+# October
+69 жовтня
+# November
+70 листопада
+# December
+71 грудня
+# %d %s
+72 %d %s
+# Custom %d × %d, %d
+73 Свій %d × %d, %d

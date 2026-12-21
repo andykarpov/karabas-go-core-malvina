@@ -1,0 +1,55 @@
+# Malvina OS: ui texts in "zm" (tools/catcheck.py --update; over each line its English)
+# Open
+1 Одкрить
+# Save as
+2 Сохранить як
+# Back (Alt+Left)
+3 Назад (Alt+Left)
+# Up (Alt+Up)
+4 Вверх (Alt+Up)
+# The folder is empty
+5 Папка пуста, як гаманець
+# Name:
+6 Ім’я:
+# Type:
+7 Тіп:
+# Save
+8 Сохранить
+# no card
+9 нема карти
+# %s free
+10 %s свободно
+# VOLUMES
+11 ТОМА
+# Disk
+12 Діск
+# PLACES
+13 МЄСТА
+# Documents
+14 Документи
+# Programs
+15 Програми
+# «%s» already exists. Replace it?
+16 «%s» вже є. Замінить?
+# Replace
+17 Замінить
+# Cancel
+18 Отмєна
+# All files
+19 Всі файли
+#  B
+20  Б
+#  KB
+21  КБ
+# .
+22 ,
+#  GB
+23  ГБ
+#  MB
+24  МБ
+# Name
+25 Ім’я
+# Size
+26 Размєр
+# Modified
+27 Ізмєнєно

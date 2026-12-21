@@ -10,7 +10,7 @@ kept, the missing ones as "#TODO <n> <English>" remarks (still errors)."""
 import re
 import sys
 
-SLAVIC = ('ru', 'uk', 'be')
+SLAVIC = ('ru', 'uk', 'be', 'ol', 'zm')
 
 
 def c_unescape(body):

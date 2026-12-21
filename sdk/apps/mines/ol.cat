@@ -1,0 +1,99 @@
+# Malvina OS: mines texts in "ol" (tools/catcheck.py --update; over each line its English)
+# Mines
+0 Сапёръ
+# New
+5 Новая
+# Beginner
+10 Нуб
+# Intermediate
+11 Кросавчег
+# Expert
+12 Аццкий сотона
+# Custom
+13 Свой
+# Blown up in %s · F2: a new game
+20 Бабах за %s, фтопку · F2 — ещо рас
+# Cleared in %s · F2: a new game
+21 Разминиравано за %s, зачот · F2 — ещо
+# Cleared in %s: a new record!
+22 Разминиравано за %s — рекорд, пеши исчо!
+# «%s» %d × %d, %d mines
+23 «%s» %d × %d, %d мин
+# \s· best time %s
+24 \s· лутшее время %s
+# Game
+30 Игра
+# New
+31 Новая
+# Beginner: 9 × 9, 10 mines
+32 Нуб: 9 × 9, 10 мин
+# Intermediate: 16 × 16, 40 mines
+33 Кросавчег: 16 × 16, 40 мин
+# Expert: 30 × 16, 99 mines
+34 Аццкий сотона: 30 × 16, 99 мин
+# Custom size…
+35 Свой размер…
+# Records…
+36 Рикорды…
+# Sound
+37 Звуг
+# Close
+38 Закрыть
+# Help
+39 Памагите
+# About
+40 Пра праграму
+# About
+41 Пра праграму
+# Find the mines by the numbers
+42 Найди мины па цыфрам
+# Version %s
+43 Версия %s
+# Custom size
+50 Свой размер
+# Width:
+51 Шырина:
+# Height:
+52 Высата:
+# Mines:
+53 Мин:
+# Cancel
+54 Ниасилил
+# Play
+55 Жги
+# Records
+56 Рикорды
+# Reset
+57 Фтопку
+# Close
+58 Закрыть
+# Custom
+59 Свой размер
+# January
+60 йанваря
+# February
+61 феврала
+# March
+62 марта
+# April
+63 апреля
+# May
+64 майа
+# June
+65 июня
+# July
+66 июля
+# August
+67 авгузда
+# September
+68 синтября
+# October
+69 актября
+# November
+70 найабря
+# December
+71 дикабря
+# %d %s
+72 %d %s
+# Custom %d × %d, %d
+73 Свой %d × %d, %d

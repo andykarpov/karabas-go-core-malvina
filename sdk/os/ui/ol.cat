@@ -1,0 +1,55 @@
+# Malvina OS: ui texts in "ol" (tools/catcheck.py --update; over each line its English)
+# Open
+1 Аткрыть
+# Save as
+2 Сахранить как
+# Back (Alt+Left)
+3 Взад (Alt+Left)
+# Up (Alt+Up)
+4 Ввырх (Alt+Up)
+# The folder is empty
+5 Папка пустая, аффтар ленив
+# Name:
+6 Имячко:
+# Type:
+7 Тип:
+# Save
+8 Сахранить
+# no card
+9 нету карты
+# %s free
+10 %s свабодна
+# VOLUMES
+11 ТАМЫ
+# Disk
+12 Дискъ
+# PLACES
+13 МЕСТА
+# Documents
+14 Дакументы
+# Programs
+15 Праграмы
+# «%s» already exists. Replace it?
+16 «%s» уже есть. Заминить?
+# Replace
+17 Заминить
+# Cancel
+18 Ниасилил
+# All files
+19 Фсе файлы
+#  B
+20  Б
+#  KB
+21  КБ
+# .
+22 ,
+#  GB
+23  ГБ
+#  MB
+24  МБ
+# Name
+25 Имячко
+# Size
+26 Размер
+# Modified
+27 Изменен

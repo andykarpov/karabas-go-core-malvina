@@ -1,0 +1,57 @@
+# Malvina OS: wm texts in "uk" (tools/catcheck.py --update; over each line its English)
+# Disk
+1 Диск
+# Trash
+2 Кошик
+# About Malvina
+10 Про Malvina
+# Programs
+11 Програми
+# no programs
+12 немає програм
+# Files
+14 Файли
+# Settings…
+15 Налаштування…
+# New window
+20 Нове вікно
+# Keep in Dock
+21 Закріплено в Dock
+# Open at startup
+23 Запускати під час старту
+# Close all windows
+22 Закрити всі вікна
+# %d of %d
+30 %d з %d
+# muted
+40 без звуку
+# Mute
+41 Без звуку
+# Sound…
+42 Звук…
+# Desktop…
+43 Робочий стіл…
+# Games
+44 Ігри
+# Full screen · F11 — back to the window
+45 На весь екран · F11 — назад у вікно
+# Updates: %d
+50 Оновлень: %d
+# Open the catalogue…
+51 Відкрити каталог…
+# At the bottom
+60 Знизу
+# At the left
+61 Ліворуч
+# At the right
+62 Праворуч
+# Hide beyond the edge
+63 Ховати за край екрана
+# Switch off…
+70 Вимкнути…
+# The power can be switched off
+71 Живлення можна вимкнути
+# Any key: start Malvina again
+72 Будь-яка клавіша — увімкнути Malvina знову
+# Safe mode
+73 Безпечний режим
