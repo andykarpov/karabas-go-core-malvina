@@ -58,17 +58,24 @@ static const char *sum_bytes(const char *s, uint8_t sum[32], uint32_t *n)     /*
 }
 static int ids_ok(const char *s) { size_t n = strspn(s, "abcdefghijklmnopqrstuvwxyz0123456789-"); return n && n <= 24 && !s[n]; }
 
+static char *body_of(char *t, uint32_t n, uint32_t max, const uint8_t key[256], int *e)    /* what follows the signature, when it is right */
+{
+	uint8_t sig[256];
+	*e = CE_SIG;
+	if (n < 349 || n > max || strncmp(t, "sig ", 4) || !signature(t + 4, sig)) return 0;
+	t += 349;
+	n -= 349;
+	if (!signed_by(key, t, n, sig)) return 0;
+	*e = CE_TEXT;
+	return strlen(t) == n ? t : 0;
+}
 int cat_open(char *t, uint32_t n, const uint8_t key[256], struct cat *c)
 {
 	static const char *const kinds[CK_N] = { "game", "app", "net", "system" };
-	uint8_t sig[256];
 	uint32_t v;
+	int bad;
 	memset(c, 0, sizeof *c);
-	if (n < 349 || n > CAT_TEXT || strncmp(t, "sig ", 4) || !signature(t + 4, sig)) return CE_SIG;
-	t += 349;
-	n -= 349;
-	if (!signed_by(key, t, n, sig)) return CE_SIG;
-	if (strlen(t) != n) return CE_TEXT;
+	if (!(t = body_of(t, n, CAT_TEXT, key, &bad))) return bad;
 	if (strncmp(t, "malvina-catalog 1\n", 18)) return strncmp(t, "malvina-catalog ", 16) ? CE_TEXT : CE_NEW;
 	struct cat_pkg *p = 0;
 	for (char *s = t + 18, *e; *s; s = e + 1) {
@@ -122,6 +129,57 @@ int cat_open(char *t, uint32_t n, const uint8_t key[256], struct cat *c)
 		}
 	}
 	return CE_TEXT;                                 /* no "done" */
+}
+
+static int sys_place(const char *s, int k)
+{
+	if (k <= SYSD_START) return !strcmp(s, k ? "start.mvx" : "kernel.mvx");
+	if (strlen(s) > 80 || (strncmp(s, "Programs/", 9) && strncmp(s, "System/", 7)) || !strncmp(s, "System/Settings/", 16)) return 0;
+	for (; *s; s++) if ((uint8_t)*s < 32 || strchr("\\:*?\"<>|", *s) || (*s == '/' && (!s[1] || s[1] == '/' || s[1] == '.'))) return 0;
+	return 1;
+}
+int sysd_open(char *t, uint32_t n, const uint8_t key[256], uint32_t img, struct sysd *d)
+{
+	int bad, named = 0, ru = 0;
+	memset(d, 0, sizeof *d);
+	if (!(t = body_of(t, n, SYSD_TEXT, key, &bad))) return bad;
+	if (strncmp(t, "malvina-system 1\n", 17)) return strncmp(t, "malvina-system ", 15) ? CE_TEXT : CE_NEW;
+	for (char *s = t + 17, *e; *s; s = e + 1) {
+		if (!(e = strchr(s, '\n'))) return CE_TEXT;
+		*e = 0;
+		char *a = strchr(s, ' ');
+		const char *q;
+		if (!a) {
+			if (strcmp(s, "done") || e[1] || !d->ver || !d->show || d->n <= SYSD_START || ru != d->nnews) return CE_TEXT;
+			for (int k = 0; k < d->n; k++) {
+				if (!named) d->want[k] = k != SYSD_START;
+				if (d->want[k]) d->bytes += d->file[k].bytes;
+			}
+			return CE_OK;
+		}
+		*a++ = 0;
+		if (!strcmp(s, "ver")) { if (!(q = num(a, &d->ver)) || *q) return CE_TEXT; }
+		else if (!strcmp(s, "show")) { if (strlen(a) > 11) return CE_TEXT; d->show = a; }
+		else if (!strcmp(s, "news")) { if (d->nnews == SYSD_NEWS) return CE_TEXT; d->news[d->nnews++][0] = a; }
+		else if (!strcmp(s, "news.ru")) { if (ru == SYSD_NEWS) return CE_TEXT; d->news[ru++][1] = a; }
+		else if (!strcmp(s, "file")) {
+			if (d->n == SYSD_FILES) return CE_TEXT;
+			struct cat_file *f = &d->file[d->n];
+			if (!(q = sum_bytes(a, f->sum, &f->bytes)) || *q != ' ' || !f->bytes || !sys_place(q + 1, d->n)) return CE_TEXT;
+			f->place = q + 1;
+			d->n++;
+		} else if (!strcmp(s, "base")) {
+			uint32_t v;
+			if (!(q = num(a, &v))) return CE_TEXT;
+			if (v != img) continue;
+			for (named = 1; *q; ) {
+				if (*q != ' ' || !(q = num(q + 1, &v)) || v >= (uint32_t)d->n || v == SYSD_START) return CE_TEXT;
+				d->want[v] = 1;
+			}
+			if (!d->want[SYSD_KERNEL]) return CE_TEXT;
+		}                                       /* else a line of a later one: passed over */
+	}
+	return CE_TEXT;
 }
 
 int cat_state(const struct cat_pkg *p, int32_t img, int32_t sd, int32_t os)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """О24 o24cat: srv.py <www> <port file> <log>: the catalogue's made-up server. /ok/, /old/, /next/: the folders; over /ok/:
 /slow/ (a big file 8 ms a 2 KB), /bad/ (a byte of each big file changed), /cut/ (a big file's first asking broken off
-in its middle), /sig/ (a letter of the catalogue changed), /none/ (nothing there)."""
+in its middle), /sig/ (a letter of the catalogue changed), /none/ (nothing there). /sys/: with a newer system; /sysslow/."""
 import http.server
 import os
 import sys
@@ -16,7 +16,7 @@ class H(http.server.BaseHTTPRequestHandler):
         mode, _, path = self.path[1:].partition('/')
         with open(LOG, 'a') as f:
             f.write(self.path + '\n')
-        real = os.path.join(WWW, mode if mode in ('old', 'next') else 'ok', path)
+        real = os.path.join(WWW, mode if mode in ('old', 'next') else 'sys' if mode[:3] == 'sys' else 'ok', path)
         if mode == 'none' or '..' in path or not os.path.isfile(real):
             self.send_error(404)
             return
@@ -35,7 +35,7 @@ class H(http.server.BaseHTTPRequestHandler):
             return
         for k in range(0, len(d), 2048):
             self.wfile.write(d[k:k + 2048])
-            if mode == 'slow' and big:
+            if mode in ('slow', 'sysslow') and big:
                 time.sleep(0.008)
 
     def log_message(self, *a):

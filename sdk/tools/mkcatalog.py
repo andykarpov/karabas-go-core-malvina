@@ -9,6 +9,7 @@
             again for a newer OS differs in its table of libraries alone, and would not start on the OS it was made for)
     mkcatalog.py <packages> --image [--without ID]               the image's list, "<id> <ver> <show>" (/disk/System/packages.txt),
                                                                  without those "outside": they are in the catalogue only
+    mkcatalog.py --icon FILE.png                              C: an icon as in icons.bin (О31: the system's row)
     mkcatalog.py --pub key.pem                                   the public key as C (apps/catalog/key.h)
 <packages>/<id>/package.txt: the fields "ver", "show", "os", "kind", "name", "about", "news" (+ ".ru"), "icon FILE.png",
 "outside" (see above), lines "file SOURCE PLACE" (SOURCE beside package.txt, PLACE under /disk). The key: RSA-2048 with the exponent 3
@@ -179,12 +180,20 @@ def main():
     ap.add_argument('--key')
     ap.add_argument('--serial', type=int)
     ap.add_argument('--pub')
+    ap.add_argument('--icon')
     ap.add_argument('--root')
     ap.add_argument('--prev')
     ap.add_argument('--only')
     ap.add_argument('--image', action='store_true')
     ap.add_argument('--without', action='append', default=[])
     a = ap.parse_args()
+    if a.icon:
+        d = icon4444(a.icon)
+        print('/* the system\'s icon in the catalogue, 32 x 32 and 48 x 48 ARGB4444 (tools/mkcatalog.py --icon) */\nstatic const unsigned char SYS_ICON[] = {')
+        for k in range(0, len(d), 32):
+            print('\t' + ' '.join(f'{b},' for b in d[k:k + 32]))
+        print('};')
+        return
     if a.pub:
         n = modulus(a.pub)
         print('/* the public key of the catalogue (tools/mkcatalog.py --pub): RSA-2048, the exponent 3 */')
@@ -208,6 +217,8 @@ def main():
     ids = sorted(d for d in os.listdir(a.packages) if os.path.exists(os.path.join(a.packages, d, 'package.txt')))
     if not 1 <= len(ids) <= MAX_PKGS:
         die(f'{len(ids)} packages')
+    if 'malvina' in ids:
+        die('malvina: the id of the system\'s own row (tools/mksystem.py)')
     lines, icons, blobs, places = [], b'', {}, {}
     prev = published(a.prev) if a.prev else {}
     only = set(a.only.split(',')) if a.only else {d for d in ids if d not in prev or 'outside' not in fields(os.path.join(a.packages, d))}

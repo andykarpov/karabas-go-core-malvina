@@ -422,6 +422,7 @@ int main(int argc, char **argv)
 	mv_app_name(back ? "Malvina" : safe ? T(40, "Safe mode") : T(1, "Switching off"));
 	if (safe) safe_window();
 	else if (back) fell();
+	else if (argc > 1 && !strcmp(argv[1], "restart")) shut(MV_DOWN_RESTART);        /* О31: of the Catalogue: asked already */
 	else ask();
 	return 0;
 }

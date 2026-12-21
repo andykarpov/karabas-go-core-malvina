@@ -1,6 +1,6 @@
-# О24 o24cat: broken sources of Catalog.mvx (sourced by run.sh): the mode "main" must fail. Two at a time.
+# О24 o24cat: broken sources of Catalog.mvx (sourced by run.sh): the mode "main" (or the one named) must fail. Two at a time.
 n=0; FAIL=$T/fail
-mutant() {   # $1 = what, $2 = catalog.c | cstore.c, $3 = sed script
+mutant() {   # $1 = what, $2 = catalog.c | cstore.c, $3 = sed script, $4 = the mode (main)
 	mut_gate "$SDK/apps/catalog/$2" || return 0
 	n=$((n + 1))
 	local d=$T/mut$n src=$SDK/apps/catalog/$2 v=CT_SRC; [ "$2" = cstore.c ] && v=CTS_SRC
@@ -10,7 +10,7 @@ mutant() {   # $1 = what, $2 = catalog.c | cstore.c, $3 = sed script
 	(
 		cmp -s "$src" "$d/$2" && { echo "o24cat: mutation '$1' changed nothing" >> "$FAIL"; exit; }
 		$REBUILD $v="$d/$2" CT_OUT="$d/m" > "$d/build.txt" 2>&1 || { tail -5 "$d/build.txt"; echo "o24cat: mutation '$1' does not build" >> "$FAIL"; exit; }
-		O24_UPDATE= MALVINA_EMU_STOP_WRONG=1 O24_TIMEOUT=60 passes "$d/m.mvx" main "$d/w" && echo "o24cat: mutation '$1' NOT caught" >> "$FAIL"
+		O24_UPDATE= MALVINA_EMU_STOP_WRONG=1 O24_TIMEOUT=60 passes "$d/m.mvx" "${4:-main}" "$d/w" && echo "o24cat: mutation '$1' NOT caught" >> "$FAIL"
 		true
 	) &
 }
@@ -31,6 +31,11 @@ mutant "a removal not asked about" catalog.c 's/if (h->sd > h->img \&\& h->img) 
 mutant "the rows not by name" catalog.c 's/cat_cmp(S->c.p\[a\].name\[ru\], S->c.p\[b\].name\[ru\]) <= 0/1/'
 mutant "failures not told" catalog.c 's/if (t\[0\]) tell(t);//'
 mutant "no bar's thumb" catalog.c 's/0xFFB4BCCCu/C_WHITE/'
+mutant "the system not in updates.txt" cstore.c 's/s->sys->now.fell != s->sys->d.ver \&\&/0 \&\&/' system
+mutant "the system not the first" catalog.c 's/if (!is_sys(b) \&\& /if (/' system
+mutant "no word of the restart" catalog.c 's/else if (is_sys(k) \&\& was.op != CO_REMOVE) {/else if (0) {/' system
+mutant "the system's row on the card as any" catalog.c 's/S->sys->now.next != S->sys->now.run) {/0) {/' system
+mutant "the system not taken away" cstore.c 's/r = ord.sys ? remove_sys() : do_remove();/r = do_remove();/' system
 wait
 [ -s "$FAIL" ] && { cat "$FAIL"; exit 1; }
 echo "o24cat: $n mutants caught"

@@ -31,19 +31,7 @@ cp "$IMG" "$D/malvina/disk.img"
 "$SDK/tools/mkbook.sh" >/dev/null
 cp "$ROOT/build/book/malvina-en.pdf" "$D/malvina-en.pdf"
 mdel -i "$D/malvina/disk.img" ::System/Settings/locale.cfg 2>/dev/null || true   # English: the built-in language
-T=$(mktemp -d)                         # О15.6: the build into the kernel ('MVRB' + 0 -> 'MVRB' + build: «О Malvina»)
-mtype -i "$D/malvina/disk.img" ::AUTORUN.MVX > "$T/k.mvx"
-python3 - "$T/k.mvx" "$BUILD" <<'PY'
-import struct, sys
-p, b = sys.argv[1], int(sys.argv[2])
-d = bytearray(open(p, 'rb').read())
-tag = b'MVRB' + bytes(4)
-if d.count(tag) != 1: sys.exit('mkrelease: the release tag is not once in AUTORUN.MVX')
-i = d.index(tag)
-d[i + 4:i + 8] = struct.pack('>I', b)
-open(p, 'wb').write(d)
-PY
-mcopy -o -i "$D/malvina/disk.img" "$T/k.mvx" ::AUTORUN.MVX
+"$SDK/tools/imgstart.sh" "$D/malvina/disk.img" "$BUILD"   # О15.6, О31: the build into the kernel, the starter before it
 mcopy -o -i "$D/malvina/disk.img" "$SDK/llm/code.mvl" ::System/Bin/code.mvl   # О19: Malvina Code's own model
 make -s -C "$ROOT/demo" >/dev/null       # the tech demo (a bare program: Files starts it instead of the system, О22)
 mmd -i "$D/malvina/disk.img" ::Demo
@@ -52,7 +40,6 @@ mcopy -o -i "$D/malvina/disk.img" "$GAME/build/Workshop.mvx" ::Programs/Games/Wo
 mcopy -o -i "$D/malvina/disk.img" "$GAME/build/Workshop.dat" ::System/Games/Workshop.dat       # its pictures and sounds, of the same build
 mcopy -o -i "$D/malvina/disk.img" "$GAME/ru.cat" ::System/Locale/ru/workshop.cat               # its Russian name in the menus
 python3 "$SDK/tools/mkcatalog.py" "$SDK/packages" --image | mcopy -o -i "$D/malvina/disk.img" - ::System/packages.txt   # О24: with the game
-rm -r -- "${T:?}"
 if mdir -i "$D/malvina/disk.img" ::System/esp32.net >/dev/null 2>&1; then echo "mkrelease: Wi-Fi settings in the image"; exit 1; fi
 fsck.fat -n "$D/malvina/disk.img" >/dev/null
 cat > "$D/README.txt" <<EOF
@@ -72,7 +59,7 @@ Install (SD card 1 of the board):
 SD card 2 (FAT16 or FAT32; recommended): the settings, the Documents and the programs you install live on it, in /malvina,
 and a new disk.img does not touch them. Coming from 0.6.1 or older, the settings kept inside the old disk.img are lost
 this one last time. The Wi-Fi password is on the card as plain text.
-New programs and updates: Programs, Catalogue of programs (needs the network and SD card 2).
+New programs and updates, of the system too: Programs, Catalogue of programs (needs the network and SD card 2).
 
 The system starts with an empty desktop: Settings, "Startup" has the programs to open with it.
 Switch off: the sign's menu, "Switch off...". F8 on the start screen: safe mode (repairs the settings, the programs).

@@ -41,11 +41,17 @@ mutant() {   # $1 = what, $2 = sed script
 		true
 	) &
 }
+mutant "system: the starter among the image's files" 's/if (!named) d->want\[k\] = k != SYSD_START;/if (!named) d->want[k] = 1;/'
+mutant "system: the image's line not looked for" 's/if (v != img) continue;//'
+mutant "system: a number past the files" 's/ || v >= (uint32_t)d->n || v == SYSD_START/ || v >= SYSD_FILES/'
+mutant "system: the settings written" 's/ || !strncmp(s, "System\/Settings\/", 16)//'
+mutant "system: too many files" 's/if (d->n == SYSD_FILES) return CE_TEXT;//'
+mutant "system: news in one language" 's/ || ru != d->nnews) return/) return/'
 mutant "the sum not compared" 's/ && !memcmp(want, got, 32)//'
 mutant "the signature's spare bits" 's/return !(acc \& 15) \&\& /return /'
-mutant "the signature not asked" 's/if (!signed_by(key, t, n, sig)) return CE_SIG;//'
+mutant "the signature not asked" 's/if (!signed_by(key, t, n, sig)) return 0;//'
 mutant "a later format read" 's/ ? CE_TEXT : CE_NEW;/ ? CE_TEXT : CE_TEXT;/'
-mutant "a zero byte in the text" 's/if (strlen(t) != n) return CE_TEXT;//'
+mutant "a zero byte in the text" 's/return strlen(t) == n ? t : 0;/return t;/'
 mutant "no serial" 's/c->n \&\& c->serial/c->n/'
 mutant "the icons' size" 's/c->icons_bytes == (uint32_t)c->n \* CAT_ICON/1/'
 mutant "text after done" 's/ \&\& !e\[1\] ? CE_OK/ ? CE_OK/'

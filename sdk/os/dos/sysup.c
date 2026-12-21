@@ -99,13 +99,14 @@ int32_t sys_take(int now)
 	} else r = mv_unlink(STATE_F);
 	return r < 0 || k == now ? r : sys_drop(k);     /* after the state: a cut here leaves files that nothing starts (sys_clean) */
 }
+static int whole(int k) { struct sys_ver v; return sys_version(k, &v) == 0; }  /* a fetch that was cut has no version.txt: it goes on later */
 int32_t sys_clean(int now)
 {
 	struct sysstate s;
 	int32_t r = sys_state(&s), e = 0;
 	if (r < 0 && r != MV_ENOENT && r != MV_EINVAL) return r;
 	for (int k = SYS_A; k <= SYS_B; k++)
-		if (k != now && (r < 0 || (k != s.slot && k != s.prev))) { int32_t x = sys_drop(k); if (x < 0) e = x; }
+		if (k != now && (r < 0 || (k != s.slot && k != s.prev)) && whole(k)) { int32_t x = sys_drop(k); if (x < 0) e = x; }
 	return e;
 }
 int32_t sys_up(int now)

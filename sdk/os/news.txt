@@ -1,0 +1,4 @@
+The About windows of all programs look the same
+Paint opens large pictures when memory is short
+ru Окна «О программе» одного вида у всех программ
+ru Рисовалка открывает большие картинки, когда памяти мало

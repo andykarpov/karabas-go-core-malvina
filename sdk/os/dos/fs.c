@@ -497,7 +497,7 @@ static int state_path(const char *p, char *out)  /* p: plain, absolute; 1: it li
 int32_t __mv_safe_mode(void);            /* dos.c */
 static int safe_mode;                    /* О28: the image's own programs only (set with the state, FS_STATE) */
 int32_t __mv_system(void);               /* dos.c */
-static int sys_card;                     /* О31: SYS_A..: this system is the card's: its files of /disk/System from its own place */
+static int sys_card;                     /* О31: SYS_A..: this system is the card's: its files of /disk/System, /disk/Programs from its own place */
 static int over_try(char *path, const char *dir)
 {
 	static char up[PATH_MAX_];
@@ -519,7 +519,7 @@ static int over_path(char *path)        /* path_of's "0:/..."; 1: changed to the
 		if (over_try(path, OVER_DIR)) return 1;         /* a package's */
 		break;
 	}
-	return sys_card && !strncasecmp(path + 3, "System/", 7) && over_try(path, sys_card == 1 ? "1:/malvina/System/A" : "1:/malvina/System/B");
+	return sys_card && (!strncasecmp(path + 3, "System/", 7) || !strncasecmp(path + 3, "Programs/", 9)) && over_try(path, sys_card == 1 ? "1:/malvina/System/A" : "1:/malvina/System/B");
 }
 
 static mv_tid_t cur_proc;               /* the process of the request being served */

@@ -115,6 +115,29 @@ int main(int argc, char **argv)
 	}
 	free(list);
 
+	static struct sysd d;                   /* О31: a system's description */
+	list = load(argv[1], "s.txt", &ln);
+	for (char *s = strtok(list, "\n"); s; s = strtok(0, "\n"), cases++) {
+		char name[100];
+		int want;
+		sscanf(s, "%d %99s", &want, name);
+		char *x = load(argv[1], name, &n);
+		check(name, sysd_open(x, n, CAT_KEY, 26122108, &d), want);
+		free(x);
+	}
+	free(list);
+	static const struct { uint32_t img, bytes; const char *want; } B[] = { { 26122108, 11, "1001" }, { 26122002, 14, "1011" }, { 26121900, 14, "1011" } };
+	for (unsigned k = 0; k < sizeof B / sizeof B[0]; k++) {
+		char *x = load(argv[1], "s0", &n);
+		check("a system", sysd_open(x, n, CAT_KEY, B[k].img, &d), CE_OK);
+		check("its texts", d.ver == 26122500 && !strcmp(d.show, "0.11") && d.nnews == 2 && !strcmp(d.news[1][0], "Two") && !strcmp(d.news[1][1], "Два") && d.n == 4 && !strcmp(d.file[3].place, "Programs/T.mvx"), 1);
+		for (int i = 0; i < 4; i++) check("its files for that image", d.want[i], B[k].want[i] - '0');
+		check("their bytes", d.bytes, B[k].bytes);
+		x[400] ^= 1;
+		check("changed", sysd_open(x, n, CAT_KEY, B[k].img, &d), CE_SIG);
+		free(x);
+	}
+
 	static const struct { int ver, img, sd, os, want; } S[] = {
 		{ 5, 0, 0, 7, CS_NEW }, { 5, 0, 0, 6, CS_OLD_OS }, { 5, 5, 0, 7, CS_HAVE }, { 5, 4, 0, 7, CS_UPDATE }, { 5, 4, 5, 7, CS_HAVE },
 		{ 5, 6, 0, 7, CS_HAVE }, { 5, 3, 4, 7, CS_UPDATE }, { 5, 4, 3, 7, CS_UPDATE }, { 5, 4, 0, 6, CS_HAVE }, { 5, 5, 4, 7, CS_HAVE } };

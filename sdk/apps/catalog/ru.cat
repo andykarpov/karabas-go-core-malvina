@@ -169,3 +169,33 @@
 110 «%s» сейчас запущена.\nВсё сделается при следующем запуске Malvina.
 # Programs for Malvina from karabas.uk.
 120 Программы для Malvina с karabas.uk.
+# on SD2, starts after a restart
+130 на SD2, заработает после перезагрузки
+# What is new in Malvina %s
+131 Что нового в Malvina %s
+# It did not start last time; the version before works. It can be tried again.
+132 В прошлый раз она не запустилась, работает прежняя. Можно попробовать ещё раз.
+# The version before stays: if the new one does not start, the system goes back to it by itself.
+133 Прежняя версия остаётся: если новая не запустится, система вернётся к ней сама.
+# You can go on working: the new version starts after a restart.
+134 Работать можно дальше: новая версия включится после перезагрузки.
+# The system is on SD2. If it is taken away, %s works after a restart.
+135 Система лежит на SD2. Если её убрать, после перезагрузки заработает %s.
+# The system is part of the image.
+136 Система входит в образ.
+# On SD2: the system, programs: %ld (%s) · the built-in ones cannot be removed
+137 На SD2: система, программ: %ld (%s) · встроенные удалить нельзя
+# The system: the desktop, the disks, the libraries
+138 Система: рабочий стол, диски, библиотеки
+# Malvina %s is ready\nIt starts after a restart.\nThe system will close the programs and finish writing to the disks.
+139 Malvina %s готова\nОна заработает после перезагрузки.\nСистема закроет программы и допишет файлы на диски.
+# Malvina %s works after a restart.\nThe system will close the programs and finish writing to the disks.
+140 После перезагрузки заработает Malvina %s.\nСистема закроет программы и допишет файлы на диски.
+# Restart
+141 Перезапуск
+# Later
+142 Позже
+# Take Malvina %s away?\nPrograms on SD2 that need it go too: %ld.
+143 Убрать Malvina %s?\nС ней уйдут программы на SD2, которым она нужна: %ld.
+# %s of %s · the system
+144 %s из %s · система

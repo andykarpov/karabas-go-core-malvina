@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys apptemplatetest
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -1684,6 +1684,7 @@ devices-mut:
 CTAPP := apps/catalog
 CT_SRC ?= $(CTAPP)/catalog.c
 CTS_SRC ?= $(CTAPP)/cstore.c
+CSY_SRC ?= $(CTAPP)/csys.c
 CT_OUT ?= $(O4)/catalog
 O24 := $(ROOT)/build/o24
 CAT_KEY_H ?= $(if $(wildcard $(CTAPP)/key.h),$(CURDIR)/$(CTAPP)/key.h,$(O24)/key.h)
@@ -1691,16 +1692,21 @@ $(O24)/key.h: tools/mkcatalog.py
 	@mkdir -p $(O24)
 	@[ -s $(O24)/key.pem ] || openssl genrsa -3 -out $(O24)/key.pem 2048 2>/dev/null
 	@python3 tools/mkcatalog.py --pub $(O24)/key.pem > $@
-CTDEP := $(CTAPP)/ccore.c $(CTAPP)/ccore.h $(CTAPP)/cstore.h $(CTAPP)/icon.png os/dos/pkg.c os/dos/pkg.h $(BSSLB)/libbearssl.a $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/catalog/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+$(O24)/sysicon.h: $(CTAPP)/system.png tools/mkcatalog.py
+	@mkdir -p $(O24)
+	@python3 tools/mkcatalog.py --icon $(CTAPP)/system.png > $@
+CTDEP := $(CTAPP)/ccore.c $(CTAPP)/ccore.h $(CTAPP)/csys.c $(CTAPP)/csys.h $(CTAPP)/cstore.h $(CTAPP)/icon.png $(O24)/sysicon.h os/dos/pkg.c os/dos/pkg.h os/dos/sysup.c os/dos/sysup.h os/include/os/sysslot.h $(BSSLB)/libbearssl.a $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/catalog/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 $(O4)/catalog.mvx: $(CTAPP)/catalog.c $(CTAPP)/cstore.c $(CTDEP) $(CAT_KEY_H)
 	@$(MAKE) -s catalog-mut CT_SRC=$(CTAPP)/catalog.c CTS_SRC=$(CTAPP)/cstore.c CT_OUT=$(O4)/catalog
 catalog-mut:
 	@mkdir -p $(CT_OUT).d
-	$(CC) $(OSCFLAGS) -Wno-missing-field-initializers -Ios/include -I$(KB) -iquote $(CTAPP) -c -o $(CT_OUT).d/catalog.o $(CT_SRC)
+	$(CC) $(OSCFLAGS) -Wno-missing-field-initializers -Ios/include -I$(KB) -iquote $(CTAPP) -iquote $(O24) -c -o $(CT_OUT).d/catalog.o $(CT_SRC)
 	$(CC) $(OSCFLAGS) -Wno-missing-field-initializers -Ios/include -I$(KB) -I$(BSSL)/inc -iquote $(CTAPP) -DCAT_KEY_H='"$(CAT_KEY_H)"' -c -o $(CT_OUT).d/cstore.o $(CTS_SRC)
 	$(CC) $(OSCFLAGS) -I$(BSSL)/inc -c -o $(CT_OUT).d/ccore.o $(CTAPP)/ccore.c
 	$(CC) $(OSCFLAGS) -Wno-missing-field-initializers -Ios/include -I$(KB) -c -o $(CT_OUT).d/pkg.o os/dos/pkg.c
-	$(O2LD) -o $(CT_OUT).elf $(OP)/crt0.o $(CT_OUT).d/catalog.o $(CT_OUT).d/cstore.o $(CT_OUT).d/ccore.o $(CT_OUT).d/pkg.o $(BSSLB)/libbearssl.a $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	$(CC) $(OSCFLAGS) -Wno-missing-field-initializers -Ios/include -I$(KB) -c -o $(CT_OUT).d/sysup.o os/dos/sysup.c
+	$(CC) $(OSCFLAGS) -Wno-missing-field-initializers -Ios/include -I$(KB) -iquote $(CTAPP) -c -o $(CT_OUT).d/csys.o $(CSY_SRC)
+	$(O2LD) -o $(CT_OUT).elf $(OP)/crt0.o $(CT_OUT).d/catalog.o $(CT_OUT).d/cstore.o $(CT_OUT).d/ccore.o $(CT_OUT).d/csys.o $(CT_OUT).d/pkg.o $(CT_OUT).d/sysup.o $(BSSLB)/libbearssl.a $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(CT_OUT).elf $(CT_OUT).mvx --name Catalog --version "$(call PKGVER,catalog)" --gui --icon $(CTAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: catalog-mut
 # О24 o24pkg, o24core: the packages on SD2 and the catalogue's core on the PC (tests/o24pkg, tests/o24core)
@@ -1708,7 +1714,10 @@ o24pkg: os/dos/pkg.c os/dos/pkg.h $(wildcard tests/o24pkg/* tests/o24pkg/fake/*)
 	@tests/o24pkg/run.sh $(CC) "-Ios/dos $(KCFLAGS) -Ios/exec"
 o24core: $(CTAPP)/ccore.c $(CTAPP)/ccore.h tools/mkcatalog.py $(wildcard tests/o24core/*)
 	@tests/o24core/run.sh $(CC) "$(OSCFLAGS)" $(CURDIR)/$(BSSL)
-.PHONY: o24pkg o24core
+# О31 o31inst: a system fetched to the SD2 card, on the PC, cut at each write (tests/o31inst)
+o31inst: $(CTAPP)/csys.c $(CTAPP)/csys.h $(CTAPP)/ccore.h os/dos/sysup.c os/dos/sysup.h os/include/os/sysslot.h $(wildcard tests/o31inst/* tests/o31inst/fake/*) $(KB)/exec.h $(KB)/dos.h
+	@tests/o31inst/run.sh $(CC) "-Ios/dos $(KCFLAGS) -Ios/exec"
+.PHONY: o24pkg o24core o31inst
 # О24 o24cat: Catalog.mvx in the emulator against a made-up server, with a card and without (tests/o24cat)
 O24S := tests/o24cat
 $(O4)/o24cat.mvx: $(O24S)/catmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h os/dos/pkg.h ld/mvx.ld
@@ -1719,7 +1728,7 @@ $(O4)/o24cat.mvx: $(O24S)/catmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $
 $(O24)/cat/catalog.mvx: $(CTAPP)/catalog.c $(CTAPP)/cstore.c $(CTDEP) $(O24)/key.h
 	@mkdir -p $(O24)/cat
 	@$(MAKE) -s catalog-mut CAT_KEY_H=$(O24)/key.h CT_OUT=$(O24)/cat/catalog
-o24cat: $(O4)/o24cat.mvx $(O24)/cat/catalog.mvx $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh tools/mkcatalog.py $(wildcard $(O24S)/* $(O24S)/ref/*)
+o24cat: $(O4)/o24cat.mvx $(O24)/cat/catalog.mvx $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh tools/mkcatalog.py tools/mksystem.py $(wildcard $(O24S)/* $(O24S)/ref/*)
 	@$(O24S)/run.sh $(O4) $(EMU) $(O4)/o24cat.mvx $(O24)/cat/catalog.mvx "$(MAKE) -s -C $(CURDIR) catalog-mut CAT_KEY_H=$(O24)/key.h" $(O4)/font.img $(O3)/sd2a.img $(O24)/key.pem $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx
 .PHONY: o24cat
 

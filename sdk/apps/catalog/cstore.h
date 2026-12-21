@@ -4,12 +4,17 @@
 #define CSTORE_H
 #include <stdint.h>
 #include "ccore.h"
+#include "csys.h"
 #include "../../os/dos/pkg.h"
 
 struct cs_here { int32_t img, sd; char img_show[PKG_SHOW + 1], sd_show[PKG_SHOW + 1]; };
+struct cs_sys { struct sysd d; struct sys_now now; char text[SYSD_TEXT + 1]; };
+#define SYS_ID "malvina"                /* its row's id: no package has it (tools/mkcatalog.py) */
 struct cs_set {                         /* a catalogue read: the window's once taken */
-	struct cat c;
-	struct cs_here here[CAT_MAX];
+	struct cat c;                   /* О31: the last of c.p may be the system: sysk */
+	struct cs_here here[CAT_MAX + 1];
+	struct cs_sys *sys;             /* NULL: none told, a test build */
+	int sysk;                       /* its row, -1 */
 	char text[CAT_TEXT + 1];
 	uint8_t *icons;                 /* CAT_ICON each; NULL: not read */
 };

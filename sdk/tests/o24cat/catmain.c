@@ -11,6 +11,7 @@
 #include "../../os/wm/wmsrv.h"
 #include "../kernel/kernel.h"
 #include "../../os/dos/pkg.h"
+#include "../../os/dos/sysup.h"
 
 void __mv_kdebug(const char *s);
 int32_t __mv_fs_start(void);
@@ -309,6 +310,39 @@ static void main_(void)
 	quiet(2000);
 	check("closed", __mv_wm_titled("Каталог программ"), 0);
 }
+/* О31: a newer system: the image is one without the starter (its version told by version.txt: the test's kernel has none) */
+static void system_(void)
+{
+	struct sysstate s;
+	struct sys_ver v;
+	mv_tid_t t = start("sysslow", 0);
+	check("the catalogue asked", wait_for(K "updates.txt", 1, 40), 1);
+	check("the system in updates.txt", strstr(text(K "updates.txt"), "\nMalvina 0.11\n") != 0, 1);
+	key(59, 0);
+	shot("s1");                             /* «Обновления»: the system first */
+	click(600, 494);                        /* «Обновить» */
+	check("the fetch began", wait_for("/sd2/malvina/System/A/kernel.mvx", 1, 20), 1);
+	quiet(300);
+	say("CATLOOK s2\n"); say("EMU SHOTS 1 s2\n");
+	for (int k = 0; k < 600 && sys_state(&s) < 0; k++) quiet(50);
+	check("to be tried at the next start", s.slot == SYS_A && s.phase == SYS_NEW && s.prev == SYS_IMAGE, 1);
+	check("its version", sys_version(SYS_A, &v) == 0 && v.ver == 26122500 && v.base == 26122108 && !strcmp(v.show, "0.11"), 1);
+	check("the kernel, the files", same("/sd2/malvina/System/A/kernel.mvx", "/disk/kernel.new") && !strcmp(text("/sd2/malvina/System/A/System/Bin/cat.mvx"), "cat 1") && !strcmp(text("/sd2/malvina/System/A/Programs/Terminal.mvx"), "terminal 1"), 1);
+	check("not what the image has", there("/sd2/malvina/System/A/System/Bin/ls.mvx") + there("/sd2/malvina/System/A/start.mvx"), 0);
+	check("the image: the starter, its system beside", !strcmp(text("/disk/AUTORUN.MVX"), "the starter") && same("/disk/Malvina.mvx", "/disk/kernel.old") && !there("/disk/AUTORUN.NEW"), 1);
+	shot("s3");                             /* «Malvina 0.11 готова» */
+	key(43, 0);
+	key(44, 0);                             /* «Позже» */
+	key(60, 0);
+	shot("s4");                             /* «Установлено» */
+	check("no more in updates.txt", strstr(text(K "updates.txt"), "Malvina") == 0, 1);
+	click(600, 494);                        /* «Убрать обновление» */
+	check("taken away", wait_for("/sd2" SYS_STATE, 0, 20), 1);
+	quiet(500);
+	check("  its files too", there("/sd2/malvina/System/A"), 0);
+	shot("s5");
+	close_it(t);
+}
 static void nocard(void)
 {
 	mv_tid_t t = start("ok", 0);
@@ -326,7 +360,7 @@ int32_t k_init_task(void *arg)
 {
 	(void)arg;
 	check("the fs task starts", __mv_fs_start(), 0);
-	int card = !strncmp(text("/disk/mode.txt"), "main", 4);
+	int sys = !strncmp(text("/disk/mode.txt"), "system", 6), card = sys || !strncmp(buf, "main", 4);
 	strcpy(port, text("/disk/port.txt"));
 	*strchr(port, '\n') = 0;
 	check("the settings on SD2", __mv_state_start(), card);
@@ -342,7 +376,8 @@ int32_t k_init_task(void *arg)
 	int up = 0;
 	for (int k = 0; k < 2000 && !up; k++) { up = mv_net_status(&ns) == 0 && (ns.joined >> MV_NET_ESP8266 & 1); if (!up) quiet(10); }
 	check("the ESP8266 joined", up, 1);
-	if (card) main_();
+	if (sys) system_();
+	else if (card) main_();
 	else nocard();
 	__mv_wm_quit(0);
 	check("net ends", __mv_net_quit(), 0);

@@ -48,5 +48,29 @@ PK = now
 PK['paint'] = ('5', '1.3') + PK['paint'][2:]
 make(T + '/pk0')
 subprocess.run([sys.executable, TOOL, T + '/pk0', T + '/www/old', '--key', KEY, '--serial', '99'], check=True, stdout=subprocess.DEVNULL)
+# О31: a system: the image it is fetched over (no starter in it), the new one, its description in /sys/
+ENV = dict(os.environ, MTOOLS_SKIP_CHECK='1')
+
+
+def disk(name, files):
+    p = f'{T}/{name}.img'
+    subprocess.run(['mformat', '-C', '-i', p, '-h', '16', '-s', '63', '-t', '32', '::'], check=True, env=ENV)
+    for k in ('System', 'System/Bin', 'Programs'):
+        subprocess.run(['mmd', '-i', p, '::' + k], check=True, env=ENV)
+    for k, d in files.items():
+        subprocess.run(['mcopy', '-i', p, '-', '::' + k], input=d, check=True, env=ENV)
+    return p
+
+
+kern = lambda v: b'MVRB' + v.to_bytes(4, 'big') + bytes((k * 11 + v) & 255 for k in range(89992))
+one = disk('sys0', {'AUTORUN.MVX': kern(26122108), 'System/Bin/cat.mvx': b'cat 0', 'System/Bin/ls.mvx': b'ls 0'})
+two = disk('sys1', {'AUTORUN.MVX': b'the starter', 'Malvina.mvx': kern(26122500), 'System/version.txt': b'ver 26122500\nshow 0.11\n', 'System/Bin/cat.mvx': b'cat 1',
+                    'System/Bin/ls.mvx': b'ls 0', 'Programs/Terminal.mvx': b'terminal 1'})
+open(T + '/news.txt', 'w').write('One look of the About windows\nPaint opens big pictures when memory is short\n'
+                                 'ru окна «О программе» одного вида\nru Рисовалка открывает большие картинки, когда памяти мало\n')
+shutil.copytree(T + '/www/ok', T + '/www/sys')
+subprocess.run([sys.executable, os.path.join(os.path.dirname(TOOL), 'mksystem.py'), two, T + '/www/sys', '--key', KEY, '--news', T + '/news.txt', '--base', one], check=True, stdout=subprocess.DEVNULL)
+open(T + '/kernel.old', 'wb').write(kern(26122108))
+open(T + '/kernel.new', 'wb').write(kern(26122500))
 open(T + '/packages.txt', 'w').write('audius 1 1.0\nchess 3 1.2\nirc 1 1.0\nnardy 1 1.0\npaint 5 1.3\n')
 open(T + '/w.dat', 'wb').write(GAME)
