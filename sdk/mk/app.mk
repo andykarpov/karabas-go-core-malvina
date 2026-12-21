@@ -2,7 +2,7 @@
 # Malvina SDK: the build of one OS program (MVX2: windows, ui, libc through the slots), for a project outside the SDK
 # tree (sdk/template-app/Makefile; programs without the OS, run by the boot ROM: mk/program.mk). The project's Makefile
 # sets SDK (the sdk/ directory) and PROG (the file name), optionally NAME (shown in the top bar and the menus; default
-# PROG), LIBS (the OS libraries it calls besides exec, dos and c; default gfx wm ui), ICON (a PNG, 48 x 48 or scaled),
+# PROG), VERSION (its text for the window "About", os/include/about.h), LIBS (the OS libraries it calls besides exec, dos and c; default gfx wm ui), ICON (a PNG, 48 x 48 or scaled),
 # SRCS (default: every .c here), CFLAGS_EXTRA; then includes this file. Targets:
 #   make         build/$(PROG).mvx
 #   make disk    build/disk.img: the demo image of the board with the program in /Programs and pinned in the Dock,
@@ -54,6 +54,7 @@ build/$(PROG).mvx: $(OBJS) $(SDKPARTS) $(ICON)
 	$(LD) -T $(SDK)/ld/os_mvx2.ld --emit-relocs --build-id=none --no-warn-rwx-segments -z noexecstack \
 		-o build/$(PROG).elf $(filter %.o,$(LINK)) $(OBJS) $(filter-out %.o,$(LINK))
 	python3 $(SDK)/tools/mkmvx2.py build/$(PROG).elf $@ --name "$(NAME)" --gui $(if $(ICON),--icon $(ICON)) \
+		$(if $(VERSION),--version "$(VERSION)") \
 		--cross $(CROSS) $(foreach i,$(IMPS),--imp $(i))
 
 # the demo image, brought up to date every time (two seconds when nothing changed; the first time builds every program)

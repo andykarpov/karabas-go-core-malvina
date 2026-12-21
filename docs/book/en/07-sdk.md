@@ -46,7 +46,7 @@ include $(SDK)/mk/app.mk
 
 `PROG` is the file name, `NAME` the name in the top bar, the menus and Alt+Tab, `LIBS` the OS libraries the
 program calls besides `exec`, `dos` and `c` (out of `gfx wm ui snd locale net`). You can also set `ICON`, a PNG
-48 × 48 (another size is scaled), `SRCS`, the list of `.c` files (by default all in the folder), and `CFLAGS_EXTRA`.
+48 × 48 (another size is scaled), `VERSION`, the version for the window "About" (`os/include/about.h`), `SRCS`, the list of `.c` files (by default all in the folder), and `CFLAGS_EXTRA`.
 
 The program is a window with a text and two buttons:
 

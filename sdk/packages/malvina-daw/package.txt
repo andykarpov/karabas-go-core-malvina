@@ -1,8 +1,8 @@
 # Malvina DAW: a repository of its own beside this one (andykarpov/malvina-daw, private): make there (SDK: a worktree at the
 # release it needs). Not in the image. A new version: ver + show here, then mkstore.sh <key> <published catalog.txt> malvina-daw
 outside
-ver 2
-show 1.0.1
+ver 3
+show 1.0.2
 os 0.10
 kind app
 name Malvina DAW
