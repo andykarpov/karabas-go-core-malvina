@@ -45,7 +45,7 @@ static mv_win_t *w;
 static mv_ui_t *u;
 static mv_font_t *r12, *b12, *r13, *b13;
 static int32_t ww = CW, wh = CH;
-static int quit, page, ru, kind;        /* kind: 0 all, else CK_* + 1 */
+static int quit, page, ru, kind; /* ru: the texts of the catalogue: 0 English, 1 Russian, 2 Ukrainian */        /* kind: 0 all, else CK_* + 1 */
 static char find[64];
 static struct mv_os_info oi = { .size = sizeof oi };
 static int32_t e_tabs, e_find, e_kind, e_do1, e_do1p, e_do2, e_all, e_daily, e_run, e_take;
@@ -57,7 +57,7 @@ static char sel[3][PKG_ID + 1];         /* each tab's chosen package */
 static char queue[CAT_MAX + 1][PKG_ID + 1];
 static char again[CAT_MAX + 1][PKG_ID + 1], missed[CAT_MAX + 1][PKG_ID + 1], waits[CAT_MAX + 1][PKG_ID + 1];
 static int nagain, nmissed, nwaits, nnone, missed_e, in_row;   /* the queue goes on over a failure: tried twice; not done, the first one's error; by the next start; nnone: of the missed, not on the server */
-static char ready[240];                 /* the system is there: a restart offered when the queue has ended */
+static char ready[320];                 /* the system is there: a restart offered when the queue has ended */
 static int nqueue, removing, busy_seen, asked;   /* asked: «Проверить» pressed: its failure is told */
 static struct cs_view V;
 static int64_t checked;
@@ -265,7 +265,7 @@ static int32_t para(mv_surface_t *s, int32_t x, int32_t y, const char *t, int32_
 static void draw_low(void)              /* about the chosen one; over the buttons' row */
 {
 	mv_surface_t *s = off(92);
-	char t[200];
+	char t[320];
 	int k = sel_pkg(), y0 = wh - LOW;
 	if (!s) return;
 	mv_fill(s, &(mv_rect_t){ 0, 0, (int16_t)ww, 92 }, C_PAGE);
@@ -976,7 +976,8 @@ static void fonts(void)                  /* the program's, by the system's look:
 }
 int main(int argc, char **argv)
 {
-	ru = !strcmp(mv_lang(), "ru");
+	const char *l = mv_lang();
+	ru = !strcmp(l, "ru") || !strcmp(l, "ol") ? 1 : !strcmp(l, "uk") || !strcmp(l, "zm") ? 2 : 0;
 	if (argc > 1 && !strcmp(argv[1], "-check")) return cs_daily(ru);
 	l10n_cat = mv_cat_open("catalog");
 	mv_os_info(&oi);

@@ -5,12 +5,12 @@
 The system: the kernel (/Malvina.mvx, "kernel.mvx" here), the starter (/AUTORUN.MVX, "start.mvx": for an image without one) and the files of
 /System and /Programs that no package has (sdk/packages/*/package.txt: those are updated by themselves), without the
 settings and the lists of the image. --base: the images released before: which of the files differ from theirs; the machine
-fetches only these. --news: lines "text" and "ru text", a change each.
+fetches only these. --news: lines "text", "ru text" and "uk text", a change each.
 The text, signed as catalog.txt:
     malvina-system 1
     ver 26122500                        the release build
     show 0.11
-    news ..                             news.ru ..
+    news ..                             news.ru ..  news.uk ..
     file <sha256> <bytes> <place>       the places as under /disk; the first two: kernel.mvx, start.mvx
     base <ver> <n> <n> ..               of an image with this version: the files (from 0) that are not the same there
     done"""
@@ -97,13 +97,13 @@ def main():
     if not show or not re.search(rf'^ver {ver}$', text, re.M):
         die('System/version.txt is not of this kernel')
     out = ['malvina-system 1', f'ver {ver}', f'show {show[1]}']
-    en, ru = [], []
+    en, ru, uk = [], [], []
     for ln in open(a.news, encoding='utf-8').read().splitlines():
         if ln.strip():
-            (ru if ln.startswith('ru ') else en).append(ln[3:] if ln.startswith('ru ') else ln)
-    if not 1 <= len(en) <= MAX_NEWS or len(ru) != len(en) or any(len(s.encode()) > 159 for s in en + ru):
-        die(f'--news: 1..{MAX_NEWS} lines of 159 bytes at most, each in both languages')
-    out += [f'news {s}' for s in en] + [f'news.ru {s}' for s in ru]
+            (ru if ln.startswith('ru ') else uk if ln.startswith('uk ') else en).append(ln[3:] if ln[:3] in ('ru ', 'uk ') else ln)
+    if not 1 <= len(en) <= MAX_NEWS or len(ru) != len(en) or len(uk) not in (0, len(en)) or any(len(s.encode()) > 159 for s in en + ru + uk):
+        die(f'--news: 1..{MAX_NEWS} lines of 159 bytes at most, each in English and Russian, Ukrainian for all or none')
+    out += [f'news {s}' for s in en] + [f'news.ru {s}' for s in ru] + [f'news.uk {s}' for s in uk]
     places = list(files)
     if len(places) > MAX_FILES:
         die(f'{len(places)} files, {MAX_FILES} at most')

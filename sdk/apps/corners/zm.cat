@@ -22,7 +22,7 @@
 # Black
 11 Чорні
 # You
-12 Ви
+12 Ти
 # The opponent
 13 Соперник
 # Computer
@@ -144,7 +144,7 @@
 # Corners (%s), you play black · invited by %s
 77 Куточки (%s), ви граєте чорними · запрошує %s
 # in the far corner: %d of %d
-78 у куті соперника: %d із %d
+78 в куті соперника: %d із %d
 # Game
 80 Ігра
 # New…
@@ -204,7 +204,7 @@
 # Strong
 109 Звір
 # Your name online:
-110 Як тебе в сєті звать:
+110 Як тебе звать:
 # a name
 111 ім’я
 # I play

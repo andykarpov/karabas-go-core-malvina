@@ -1,11 +1,19 @@
-ver 2
-show 1.1
+ver 3
+show 1.2
 os 0.10
 kind system
 name Device check
 name.ru Проверка устройств
+name.uk Перевірка пристроїв
 about Gamepads, MIDI, the LED matrix, the USB port
 about.ru Геймпады, MIDI, LED-матрица, порт USB
+about.uk Геймпади, MIDI, LED-матриця, порт USB
+news Ukrainian and two joke languages
+news.ru Украинский и два шуточных языка
+news.uk Українська та дві жартівливі мови
 icon sdk/apps/devices/icon.png
 file build/sdk/o4/devices.mvx Programs/Devices.mvx
 file sdk/apps/devices/ru.cat System/Locale/ru/devices.cat
+file sdk/apps/devices/uk.cat System/Locale/uk/devices.cat
+file sdk/apps/devices/ol.cat System/Locale/ol/devices.cat
+file sdk/apps/devices/zm.cat System/Locale/zm/devices.cat

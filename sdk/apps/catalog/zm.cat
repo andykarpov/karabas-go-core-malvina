@@ -120,7 +120,7 @@
 # Program
 73 Програма
 # View
-74 Вигляд
+74 Вид
 # Help
 75 Підсказка
 # About
@@ -194,7 +194,7 @@
 # The system: the desktop, the disks, the libraries
 138 Сістєма: робочий стіл, диски, бібліотеки
 # Malvina %s is ready\nIt starts after a restart.\nThe system will close the programs and finish writing to the disks.
-139 Malvina %s готова\nВона запрацює після перезагрузки.\nСістєма закриє програми й допише файли на диски.
+139 Malvina %s готова\nЗапрацює після перезапуску.\nСістєма закриє програми й допише файли на диски.
 # Malvina %s works after a restart.\nThe system will close the programs and finish writing to the disks.
 140 Після перезагрузки запрацює Malvina %s.\nСістєма закриє програми й допише файли на диски.
 # Restart

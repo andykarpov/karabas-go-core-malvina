@@ -96,6 +96,7 @@ mcopy -i "$img" "$B/o9mc/mc.mvx" "$B/o9mc/edit.mvx" ::System/Bin/  # О9.7 mc an
 mcopy -i "$img" "$SDK/os/locale/keymaps/UA.kmap" ::System/Keymaps/   # О6.3 (RU: in o5term's disk)
 mcopy -i "$img" "$SDK/os/pics/Boot.mvp" ::System/Boot.mvp           # О8: the boot screen (the boot ROM, then wm)
 mcopy -i "$img" "$SDK/os/pics/Wallpaper.mvp" ::System/Wallpaper.mvp # О8: the desktop's wallpaper
+L10N_LANGS="uk ol zm" "$SDK/tests/l10n/add_ru.sh" "$img" --no-cfg      # О33 (ru: in o5term's disk)
 mmd -i "$img" ::System/Certs
 mcopy -i "$img" "$B/o6board/roots.ta" ::System/Certs/roots.ta   # Н1.3: the roots of lib tls
 T=$(mktemp -d)

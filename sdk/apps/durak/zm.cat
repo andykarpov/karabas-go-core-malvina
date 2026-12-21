@@ -56,7 +56,7 @@
 # a higher club
 76 старшою трефовою
 # You
-80 Ви
+80 Ти
 # The opponent
 81 Соперник
 # Computer
@@ -162,7 +162,7 @@
 # %s is out: no cards left, the deck is empty.
 144 %s вийшов: карт нема, колода порожня.
 # You are out: no cards left, the deck is empty.
-145 Ви вийшли: карт нема, колода порожня.
+145 Ви вийшли: карти кончились.
 # \s· defends
 150 \s· б’ється
 # \s· moves
@@ -218,7 +218,7 @@
 # Strong
 183 Звір
 # Your name online:
-184 Як тебе в сєті звать:
+184 Як тебе звать:
 # a name
 185 ім’я
 # Rules

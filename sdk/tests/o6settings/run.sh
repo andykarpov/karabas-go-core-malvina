@@ -19,6 +19,7 @@ passes() {   # $1 = Settings.mvx: exactly one "O6SETTINGS END 0 WRONG", the kern
 	mmd -i "$T/disk.img" ::System/Keymaps ::Programs
 	mcopy -i "$T/disk.img" "$SDK/os/locale/keymaps/RU.kmap" "$SDK/os/locale/keymaps/UA.kmap" ::System/Keymaps/
 	mcopy -i "$T/disk.img" "$1" ::Programs/Settings.mvx
+	L10N_LANGS="uk ol zm" "$SDK/tests/l10n/add_ru.sh" "$T/disk.img" --no-cfg
 	(cd "$T" && timeout "${O4_TIMEOUT:-180}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 6000 --quiet --debug-fifo 8 > "$O4/settings_out.txt" 2>&1) || true
 	local o=$O4/settings_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$' "$o" && [ "$(grep -c '^O6SETTINGS END' "$o")" = 1 ] \
@@ -46,7 +47,8 @@ mutant() {   # $1 = what, $2 = sed script on apps/settings/settings.c: Settings.
 mutant "EN not grey"                          's/k ? 0 : MV_UI_OFF, PX + 140/0, PX + 140/'
 mutant "a keymap's bit one over"              's/cfg.keymaps | 1u << k : cfg.keymaps \& ~(1u << k)/cfg.keymaps | 1u << (k + 1) : cfg.keymaps \& ~(1u << (k + 1))/'
 mutant "the switch always Ctrl + Shift"       's/{ cfg.keysw = (uint32_t)k; apply(); }/{ cfg.keysw = 0; apply(); }/'
-mutant "the languages swapped"                's/lang_id\[\] = { "ru", "en" }/lang_id[] = { "en", "ru" }/'
+mutant "the languages swapped"                's/lang_id\[\] = { "ru", "en",/lang_id[] = { "en", "ru",/'
+mutant "the joke languages swapped"           's/"uk", "ol", "zm" }/"uk", "zm", "ol" }/'
 mutant "the zone not taken"                   's/cfg.tz = zone\[a.value\];/(void)0;/'
 mutant "Установить: the offset added"         's/mv_clock_set(t - mv_tz_offset(t))/mv_clock_set(t + mv_tz_offset(t))/'
 mutant "the fields edited still run"          's/			editing = 1;/			(void)0;/'

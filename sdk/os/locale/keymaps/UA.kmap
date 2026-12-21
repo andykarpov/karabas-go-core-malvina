@@ -3,6 +3,8 @@ name = UA
 title = Ukrainian (ЙЦУКЕН)
 title.ru = українська (ЙЦУКЕН)
 title.uk = українська (ЙЦУКЕН)
+title.ol = украинскайа (ЙЦУКЕН)
+title.zm = українська (ЙЦУКЕН)
 # <HID usage hex> <char> <with Shift> [caps: Caps Lock turns its case]; the keys not here: as EN
 04 ф Ф caps
 05 и И caps

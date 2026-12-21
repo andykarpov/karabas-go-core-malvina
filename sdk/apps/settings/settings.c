@@ -66,15 +66,16 @@ static int32_t label(int p, int x, int y, const char *t, int grey) { return add(
 
 /* ---------------------------------------------------------------- the language and the keymaps */
 static int32_t lang_d, map_c[MV_KEYMAP_MAX], sw_r[3], nmaps;
-static const char *const langs[] = { "Русский", "English" };   /* each in its own language: not translated */
-static const char *const lang_id[] = { "ru", "en" };
+static const char *const langs[] = { "Русский", "English", "Українська", "Олбанский", "Жмеринський" };   /* each in its own language: not translated */
+static const char *const lang_id[] = { "ru", "en", "uk", "ol", "zm" };
+#define NLANG ((int)(sizeof lang_id / sizeof lang_id[0]))
 
 static void kbd_page(void)
 {
 	static char mt[MV_KEYMAP_MAX][64];
 	label(P_KBD, PX, PY + 4, T(4, "System language:"), 0);
 	lang_d = add(P_KBD, MV_UI_DROP, 0, PX + 140, PY, 200, "", 0, 0, 0);
-	mv_ui_items(u, lang_d, langs, 2);
+	mv_ui_items(u, lang_d, langs, NLANG);
 	label(P_KBD, PX, PY + 43, T(5, "Keymaps:"), 0);
 	nmaps = mv_keymap_count();
 	if (nmaps > MV_KEYMAP_MAX) nmaps = MV_KEYMAP_MAX;
@@ -99,7 +100,9 @@ static void kbd_page(void)
 }
 static void kbd_show(void)              /* the controls from cfg */
 {
-	mv_ui_set(u, lang_d, !strcmp(cfg.lang, "en"));
+	int l = 1;                              /* one it does not know: English, as the programs show it */
+	for (int k = 0; k < NLANG; k++) if (!strcmp(cfg.lang, lang_id[k])) l = k;
+	mv_ui_set(u, lang_d, l);
 	for (int32_t k = 0; k < nmaps; k++) mv_ui_set(u, map_c[k], k == 0 || (cfg.keymaps >> k & 1));
 	for (int k = 0; k < 3; k++) mv_ui_set(u, sw_r[k], (uint32_t)k == cfg.keysw);
 }
@@ -1121,7 +1124,7 @@ int main(int argc, char **argv)
 			continue;
 		}
 		if (page == P_SOUND && a.id == test_b && a.what == MV_UI_PRESS) { if (sc_dirty) sound_apply(); sound_test(); continue; }
-		if (a.id == lang_d && a.what == MV_UI_CHANGE && a.value >= 0 && a.value < 2) {
+		if (a.id == lang_d && a.what == MV_UI_CHANGE && a.value >= 0 && a.value < NLANG) {
 			strcpy(cfg.lang, lang_id[a.value]);
 			apply();
 			continue;

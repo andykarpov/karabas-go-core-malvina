@@ -10,9 +10,9 @@ T, KEY = sys.argv[1], sys.argv[2]
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.join(HERE, '../../tools/mkcatalog.py')
 PK = {
-    'game': ("ver 11\nshow 1.1\nos 0.7\nkind game\nname Malvina's Workshop\nname.ru Мастерская Мальвины\nabout Chains\nabout.ru Игра ёжика\n"
+    'game': ("ver 11\nshow 1.1\nos 0.7\nkind game\nname Malvina's Workshop\nname.ru Мастерская Мальвины\nname.uk Майстерня Мальвіни\nabout Chains\nabout.ru Игра ёжика\n"
              'icon i.png\nfile a Programs/W.mvx\nfile b System/Games/w.dat\n'),
-    'paint': 'ver 5\nshow 1.4\nos 0.6\nkind app\nname Paint\nabout Pictures\nnews New\nnews.ru Новое\nicon i.png\nfile b Programs/Paint.mvx\n',
+    'paint': 'ver 5\nshow 1.4\nos 0.6\nkind app\nname Paint\nabout Pictures\nnews New\nnews.ru Новое\nnews.uk Нове\nicon i.png\nfile b Programs/Paint.mvx\n',
     'zz-9': 'ver 1\nshow 1.0\nos 0.6\nkind net\nname Zed\nabout The last\nnews Faster\nicon i.png\nfile a System/Bin/z.mvx\n'}
 
 
@@ -111,8 +111,8 @@ TEXTS = [(0, W), (-3, W.replace('catalog 1', 'catalog 2')), (-2, W.replace('malv
          (-2, W.replace(f'file {H} 3 Programs/a\n', f'file {H} 3 Programs/a\n' * 17))]
 SF = f'file {H} 7 kernel.mvx\nfile {H} 2 start.mvx\nfile {H} 3 System/Bin/a.mvx\nfile {H} 4 Programs/T.mvx\n'
 Y = 'malvina-system 1\nver 26122500\nshow 0.11\nnews One\nnews Two\nnews.ru Раз\nnews.ru Два\n' + SF + 'base 26122108 0 3\nbase 26122002 0 2 3\ndone\n'
-SYS = [(0, Y), (0, Y.replace('show', 'later x\nshow')), (-3, Y.replace('system 1', 'system 2')), (-2, Y.replace('system 1', 'catalog 1')), (-2, Y.replace('done\n', '')), (-2, Y + 'x\n'), (-2, Y.replace('ver 26122500\n', '')),
-       (-2, Y.replace('show 0.11\n', '')), (-2, Y.replace('0.11', '0.11.11.11.11')), (-2, Y.replace('news.ru Два\n', '')), (-2, Y.replace('news One', 'news One\nnews 1')), (-2, Y.replace('news.ru Раз', 'news.ru Раз\nnews.ru 1')),
+SYS = [(0, Y), (0, Y.replace('show', 'later x\nshow').replace('news.ru Два\n', 'news.ru Два\nnews.uk Раз-у\nnews.uk Два-у\n')), (-3, Y.replace('system 1', 'system 2')), (-2, Y.replace('system 1', 'catalog 1')), (-2, Y.replace('done\n', '')), (-2, Y + 'x\n'), (-2, Y.replace('ver 26122500\n', '')),
+       (-2, Y.replace('show 0.11\n', '')), (-2, Y.replace('0.11', '0.11.11.11.11')), (-2, Y.replace('news.ru Два\n', '')), (-2, Y.replace('news.ru Два\n', 'news.ru Два\nnews.uk Раз-у\n')), (-2, Y.replace('news One', 'news One\nnews 1')), (-2, Y.replace('news.ru Раз', 'news.ru Раз\nnews.ru 1')),
        (-2, Y.replace('kernel.mvx', 'k.mvx')), (-2, Y.replace('start.mvx', 'System/s')), (-2, Y.replace('Programs/T', 'Programs/../T')), (-2, Y.replace('Programs/T', 'Demo/T')), (-2, Y.replace('Programs/T.mvx', 'System/Settings/x.cfg')),
        (-2, Y.replace('108 0 3', '108 0 4')), (-2, Y.replace('108 0 3', '108 0 1')), (-2, Y.replace('108 0 3', '108 3')), (-2, Y.replace('108 0 3', '108 0 x')), (-2, Y.replace(' 4 Programs', ' 0 Programs')),
        (-2, Y.replace(SF, SF + f'file {H} 1 System/z\n' * 197)), (0, Y.replace(SF, SF + f'file {H} 1 System/z\n' * 196))]

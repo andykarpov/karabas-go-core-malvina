@@ -102,11 +102,11 @@ static void sleep_ms(int ms)
 	usleep((useconds_t)ms * 1000);
 #endif
 }
-static const char *lang(void)           /* the answers' language: the system's, when Malvina Code speaks it */
+static const char *lang(void)           /* the answers' language: Russian for each with a catalog (О33: uk, ol, zm too, the user 2026-12-21), else English */
 {
 #ifdef __MALVINA_OS
 	const char *l = mv_lang();
-	return l10n_cat && l && l[0] == 'r' && l[1] == 'u' && !l[2] ? "ru" : "en";
+	return l10n_cat && l && strcmp(l, "en") ? "ru" : "en";
 #else
 	const char *l = getenv("MCODE_LANG");   /* the host test */
 	return l && !strcmp(l, "ru") ? "ru" : "en";

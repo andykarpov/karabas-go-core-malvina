@@ -162,7 +162,7 @@
 # %s is out: no cards left, the deck is empty.
 144 %s вийшов: карт немає, колода порожня.
 # You are out: no cards left, the deck is empty.
-145 Ви вийшли: карт немає, колода порожня.
+145 Ви вийшли: карти скінчилися.
 # \s· defends
 150 \s· б’ється
 # \s· moves

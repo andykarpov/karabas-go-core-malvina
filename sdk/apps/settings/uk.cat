@@ -244,11 +244,11 @@
 # Get the time
 162 Взяти час
 # not needed by the board's clock: only for the time from the network
-163 годиннику плати не потрібен: лише для часу з мережі
+163 годиннику плати не потрібен: лише для мережі
 # the board's cores (MCU).
 164 ядер плати (MCU).
 # no network (the page Network)
-165 немає мережі (сторінка «Мережа»)
+165 немає (сторінка «Мережа»)
 # SNTP over the ESP8266
 166 SNTP через ESP8266
 # asking the module…

@@ -31,6 +31,7 @@ the desktop appears.
 
 The interface language is English in the testers' build and Russian in the developers' image. Settings changes it
 (the page "Language & keyboard"); the language applies to the programs started after.
+Besides English and Russian there are Ukrainian and two joke languages, Olbanian and Zhmerynian.
 
 ## The desktop
 

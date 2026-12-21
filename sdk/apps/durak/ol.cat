@@ -162,7 +162,7 @@
 # %s is out: no cards left, the deck is empty.
 144 %s вышел: карт нету, колода пуста.
 # You are out: no cards left, the deck is empty.
-145 Ты вышли: карт нету, колода пуста.
+145 Ты вышел: карты кончились.
 # \s· defends
 150 \s· бьётся
 # \s· moves
@@ -210,7 +210,7 @@
 # Over the net: join by a friend's code
 179 По сети — войти по коду друга
 # level
-180 жосткость
+180 левел
 # Easy
 181 Для нубов
 # Normal
@@ -218,7 +218,7 @@
 # Strong
 183 Аццкий
 # Your name online:
-184 Твой ник в тырнете:
+184 Твой ник:
 # a name
 185 ник
 # Rules

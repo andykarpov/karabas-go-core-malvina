@@ -1,4 +1,6 @@
-The system is updated here, in the Catalogue; if a new one does not start, the one before it comes back
-The About windows of all programs look the same
-ru Система обновляется здесь, в «Каталоге»; не запустится новая — вернётся прежняя
-ru Окна «О программе» одного вида у всех программ
+Three more languages in Settings: Ukrainian and two joke ones, Olbanian and Zhmerynian
+The mirror for programs and updates is chosen in the Catalogue: File, Mirror…
+ru В «Настройках» три новых языка: украинский и два шуточных — олбанский и жмеринский
+ru Зеркало для программ и обновлений выбирается в «Каталоге»: «Файл → Зеркало…»
+uk У «Налаштуваннях» три нові мови: українська та дві жартівливі — олбанська і жмеринська
+uk Дзеркало для програм і оновлень вибирається в «Каталозі»: «Файл → Дзеркало…»

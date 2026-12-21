@@ -248,7 +248,7 @@
 # the board's cores (MCU).
 164 ядер плати (MCU).
 # no network (the page Network)
-165 нема сєті (сторінка «Сєть»)
+165 нема (сторінка «Сєть»)
 # SNTP over the ESP8266
 166 SNTP через ESP8266
 # asking the module…
@@ -294,7 +294,7 @@
 # The list is full: 16 programs at most.
 195 Список повний: не більше 16 програм.
 # Appearance
-196 Вигляд
+196 Вид
 # Theme:
 197 Тема:
 # Light

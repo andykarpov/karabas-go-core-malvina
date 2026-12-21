@@ -103,13 +103,13 @@ static void version(const char *path, struct ver *v)
 	v->base = number(after(b, "base "));
 	if ((s = after(b, "show "))) for (int i = 0; i < 11 && s[i] > ' '; i++) v->show[i] = s[i];
 }
-static int lang(const char *path)       /* "lang = ru" of locale.cfg: 1, another: 0, no file: -1 */
+static int lang(const char *path)       /* "lang = ru" of locale.cfg (uk, ol, zm: Russian here too): 1, another: 0, no file: -1 */
 {
 	char b[256];
 	if (!text(path, b, sizeof b)) return -1;
 	const char *s = after(b, "lang");
 	while (s && (*s == ' ' || *s == '\t' || *s == '=')) s++;
-	return s && s[0] == 'r' && s[1] == 'u' && (s[2] < 'a' || s[2] > 'z');
+	return s && (!strncmp(s, "ru", 2) || !strncmp(s, "uk", 2) || !strncmp(s, "ol", 2) || !strncmp(s, "zm", 2)) && (s[2] < 'a' || s[2] > 'z');
 }
 
 /* ---------------------------------------------------------------- the card */

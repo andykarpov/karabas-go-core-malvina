@@ -20,7 +20,7 @@
 # EN is built in: the keyboard works without a disk.
 9 EN вшыта: бес диска клавиатура работаит.
 # The language: for the programs started after.
-10 Язык — для праграм, запущенных посли.
+10 Йазык — для праграм, запущенных посли.
 # Could not save the settings (locale.cfg).
 11 Ниасилил сахранить настройге (locale.cfg).
 # English (US)
@@ -248,7 +248,7 @@
 # the board's cores (MCU).
 164 ядер платы (MCU).
 # no network (the page Network)
-165 нету сети (страница «Сеть»)
+165 нету (страница «Сеть»)
 # SNTP over the ESP8266
 166 SNTP черес ESP8266
 # asking the module…

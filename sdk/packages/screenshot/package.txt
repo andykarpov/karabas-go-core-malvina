@@ -1,11 +1,19 @@
-ver 2
-show 1.1
+ver 3
+show 1.2
 os 0.10
 kind app
 name Screenshot
 name.ru Снимок экрана
+name.uk Знімок екрана
 about The screen, a window or a part of it into a file
 about.ru Экран, окно или часть экрана в файл
+about.uk Екран, вікно або частина екрана у файл
+news Ukrainian and two joke languages
+news.ru Украинский и два шуточных языка
+news.uk Українська та дві жартівливі мови
 icon sdk/apps/screenshot/icon.png
 file build/sdk/o4/screenshot.mvx Programs/Screenshot.mvx
 file sdk/apps/screenshot/ru.cat System/Locale/ru/screenshot.cat
+file sdk/apps/screenshot/uk.cat System/Locale/uk/screenshot.cat
+file sdk/apps/screenshot/ol.cat System/Locale/ol/screenshot.cat
+file sdk/apps/screenshot/zm.cat System/Locale/zm/screenshot.cat

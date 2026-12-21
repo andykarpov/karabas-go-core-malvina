@@ -1,12 +1,20 @@
-ver 2
-show 1.1
+ver 3
+show 1.2
 os 0.10
 kind game
 name Noughts and crosses
 name.ru Крестики-нолики
+name.uk Хрестики-нулики
 about Against the computer, for two, over the network
 about.ru Против компьютера, вдвоём и по сети
+about.uk Проти комп’ютера, удвох і мережею
+news Ukrainian and two joke languages
+news.ru Украинский и два шуточных языка
+news.uk Українська та дві жартівливі мови
 icon sdk/apps/tictac/icon.png
 file build/sdk/o4/tictac.mvx Programs/Games/TicTac.mvx
 file build/sdk/o4/tictac.set System/Games/tictac.set
 file sdk/apps/tictac/ru.cat System/Locale/ru/tictac.cat
+file sdk/apps/tictac/uk.cat System/Locale/uk/tictac.cat
+file sdk/apps/tictac/ol.cat System/Locale/ol/tictac.cat
+file sdk/apps/tictac/zm.cat System/Locale/zm/tictac.cat

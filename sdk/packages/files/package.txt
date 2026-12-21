@@ -1,13 +1,19 @@
-ver 4
-show 1.3
+ver 5
+show 1.4
 os 0.10
 kind system
 name Files
 name.ru Файлы
+name.uk Файли
 about The disks, folders, the Trash
 about.ru Диски, папки, Корзина
-news The programs are shown with their own icons, kept on SD2: they come at once
-news.ru У программ свои значки; они хранятся на SD2 и появляются сразу
+about.uk Диски, папки, Кошик
+news Ukrainian and two joke languages
+news.ru Украинский и два шуточных языка
+news.uk Українська та дві жартівливі мови
 icon sdk/apps/files/icon.png
 file build/sdk/o4/files.mvx Programs/Files.mvx
 file sdk/apps/files/ru.cat System/Locale/ru/files.cat
+file sdk/apps/files/uk.cat System/Locale/uk/files.cat
+file sdk/apps/files/ol.cat System/Locale/ol/files.cat
+file sdk/apps/files/zm.cat System/Locale/zm/files.cat

@@ -323,7 +323,7 @@ int32_t __mv_locale_load(void)
 	}
 	if (safe) {
 		r.c.keysw = MV_KEYSW_CTRL_SHIFT;
-		strcpy(r.on, !strcmp(r.c.lang, "uk") ? "UA" : !strcmp(r.c.lang, "ru") ? "RU" : "EN");
+		strcpy(r.on, !strcmp(r.c.lang, "uk") || !strcmp(r.c.lang, "zm") ? "UA" : !strcmp(r.c.lang, "ru") || !strcmp(r.c.lang, "ol") ? "RU" : "EN");
 	}
 	uint32_t on = 1;                        /* EN always */
 	char *p = r.on, *w;

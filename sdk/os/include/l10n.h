@@ -25,14 +25,15 @@ struct mv_tstr {                        /* fixed: a text of a static table (TS) 
 #define TT(x)            mv_str(L10N_CAT, (x).id, (x).s)
 #define P(n, k, one, other) mv_plural(L10N_CAT, (n), (k), (one), (other))
 
-/* the form of k: ru / uk / be: 0 one (1, 21), 1 few (2-4, 22-24), 2 many (0, 5-20, 25); else 0 for 1, 1 for the rest.
+/* the form of k: ru / uk / be, ol / zm (О33: the joke ones): 0 one (1, 21), 1 few (2-4, 22-24), 2 many (0, 5-20, 25); else 0 for 1, 1 for the rest.
  * No catalog: the English forms by the English rule. */
 static inline const char *mv_plural(mv_catalog_t *c, uint32_t id, int32_t k, const char *one, const char *other)
 {
 	uint32_t a = k < 0 ? (uint32_t)-k : (uint32_t)k, f;
 	const char *l = mv_lang();
 	uint32_t slav = c && l && l[0] && l[1] && !l[2] &&
-	           ((l[0] == 'r' && l[1] == 'u') || (l[0] == 'u' && l[1] == 'k') || (l[0] == 'b' && l[1] == 'e'));
+	           ((l[0] == 'r' && l[1] == 'u') || (l[0] == 'u' && l[1] == 'k') || (l[0] == 'b' && l[1] == 'e') ||
+	            (l[0] == 'o' && l[1] == 'l') || (l[0] == 'z' && l[1] == 'm'));
 	if (slav) f = a % 10 == 1 && a % 100 != 11 ? 0 : a % 10 >= 2 && a % 10 <= 4 && (a % 100 < 12 || a % 100 > 14) ? 1 : 2;
 	else f = a == 1 ? 0 : 1;
 	return mv_str(c, id + f, f ? other : one);

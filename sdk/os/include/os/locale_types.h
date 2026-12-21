@@ -23,7 +23,7 @@
 #define MV_TZ_MAX           (14 * 3600)
 struct mv_locale_cfg {
 	uint32_t size;
-	char lang[8];                   /* "ru" (the programs' own texts), "en" (catalogs) */
+	char lang[8];                   /* "en" (the programs' own texts), "ru", "uk", "ol", "zm" (catalogs) */
 	int32_t tz;                     /* seconds east of UTC, MV_TZ_MIN..MV_TZ_MAX, whole minutes; no summer time */
 	uint32_t keysw;                 /* MV_KEYSW_* */
 	uint32_t keymaps;               /* the keymaps on (bit i: mv_keymap_name(i)); EN always */

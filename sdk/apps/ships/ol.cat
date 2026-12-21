@@ -152,7 +152,7 @@
 # Over the net: join by a friend's code
 165 По сети — войти по коду друга
 # level
-166 жосткость
+166 левел
 # Easy
 167 Для нубов
 # Normal
@@ -160,7 +160,7 @@
 # Strong
 169 Аццкий
 # Your name online:
-170 Твой ник в тырнете:
+170 Твой ник:
 # a name
 171 ник
 # Rules
@@ -190,7 +190,7 @@
 # Version %s
 242 Версия %s
 # Random
-250 Случайно
+250 Как фишка ляжет
 # Clear
 251 Почистить
 # Ready

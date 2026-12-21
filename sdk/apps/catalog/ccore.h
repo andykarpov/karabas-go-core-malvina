@@ -23,7 +23,7 @@
 struct cat_file { uint8_t sum[32]; uint32_t bytes; const char *place; };
 enum { CK_GAME = 0, CK_APP, CK_NET, CK_SYSTEM, CK_N };
 struct cat_pkg {
-	const char *id, *show, *name[2], *about[2], *news[2];   /* [0] English, [1] Russian ([0] when there is none) */
+	const char *id, *show, *name[3], *about[3], *news[3];   /* [0] English, [1] Russian ([0] when there is none), [2] Ukrainian ([1]) */
 	int32_t ver, os, kind, nfiles, file0;                   /* files: file[file0 ..] */
 	uint32_t bytes;
 };
@@ -38,7 +38,7 @@ enum { CE_OK = 0, CE_SIG = -1, CE_TEXT = -2, CE_NEW = -3 };     /* CE_NEW: a lat
 int cat_open(char *text, uint32_t n, const uint8_t key[256], struct cat *c);    /* text (n bytes, text[n] = 0) is cut into strings, c points into it */
 
 /* О31: system.txt, a newer system (tools/mksystem.py), signed the same way:
- *   malvina-system 1; ver, show; news, news.ru; file <sha256> <bytes> <place>: SYSD_KERNEL, SYSD_START, then the places as
+ *   malvina-system 1; ver, show; news, news.ru, news.uk; file <sha256> <bytes> <place>: SYSD_KERNEL, SYSD_START, then the places as
  *   under /disk; base <ver> <n> <n> ..: over the image of that version only these files; done */
 #define SYSD_FILES 200
 #define SYSD_TEXT (40 * 1024)
@@ -46,7 +46,7 @@ int cat_open(char *text, uint32_t n, const uint8_t key[256], struct cat *c);    
 enum { SYSD_KERNEL = 0, SYSD_START = 1 };       /* "kernel.mvx", "start.mvx": not of /disk */
 struct sysd {
 	uint32_t ver, bytes;                    /* bytes: of the wanted files */
-	const char *show, *news[SYSD_NEWS][2];
+	const char *show, *news[SYSD_NEWS][3];
 	int32_t n, nnews;
 	uint8_t want[SYSD_FILES];               /* to be on the card over the image "img" */
 	struct cat_file file[SYSD_FILES];

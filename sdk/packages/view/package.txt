@@ -1,11 +1,19 @@
-ver 2
-show 1.1
+ver 3
+show 1.2
 os 0.10
 kind app
 name Viewer
 name.ru Просмотр
+name.uk Перегляд
 about Pictures PNG, JPEG and BMP
 about.ru Картинки PNG, JPEG и BMP
+about.uk Картинки PNG, JPEG і BMP
+news Ukrainian and two joke languages
+news.ru Украинский и два шуточных языка
+news.uk Українська та дві жартівливі мови
 icon sdk/apps/view/icon.png
 file build/sdk/o4/view.mvx Programs/View.mvx
 file sdk/apps/view/ru.cat System/Locale/ru/view.cat
+file sdk/apps/view/uk.cat System/Locale/uk/view.cat
+file sdk/apps/view/ol.cat System/Locale/ol/view.cat
+file sdk/apps/view/zm.cat System/Locale/zm/view.cat

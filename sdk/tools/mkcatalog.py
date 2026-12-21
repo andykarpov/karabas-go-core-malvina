@@ -11,7 +11,7 @@
                                                                  without those "outside": they are in the catalogue only
     mkcatalog.py --icon FILE.png                              C: an icon as in icons.bin (О31: the system's row)
     mkcatalog.py --pub key.pem                                   the public key as C (apps/catalog/key.h)
-<packages>/<id>/package.txt: the fields "ver", "show", "os", "kind", "name", "about", "news" (+ ".ru"), "icon FILE.png",
+<packages>/<id>/package.txt: the fields "ver", "show", "os", "kind", "name", "about", "news" (+ ".ru", ".uk"), "icon FILE.png",
 "outside" (see above), lines "file SOURCE PLACE" (SOURCE beside package.txt, PLACE under /disk). The key: RSA-2048 with the exponent 3
 (openssl genrsa -3: the 68000 checks it in about a second); it never goes into the repository."""
 import argparse
@@ -25,7 +25,7 @@ import time
 
 KINDS = ('game', 'app', 'net', 'system')
 ROOTS = ('Programs/', 'System/Games/', 'System/Locale/', 'System/Bin/')
-LIMIT = {'show': 11, 'name': 47, 'name.ru': 47, 'about': 119, 'about.ru': 119, 'news': 159, 'news.ru': 159}   # bytes of UTF-8
+LIMIT = {'show': 11} | {k + l: n for k, n in (('name', 47), ('about', 119), ('news', 159)) for l in ('', '.ru', '.uk')}   # bytes of UTF-8
 MAX_PKGS, MAX_FILES, MAX_TEXT = 64, 16, 48 * 1024
 # the slots of each library by the OS version, as the released images have them (os/lib/*.lock may come later: gfx had 28 in
 # 0.7 already): a program that asks for more does not start on an older OS (MV_ELIBBAD). 0.0: what 0.7, the first OS with the
@@ -110,7 +110,7 @@ def package(folder, pid, root=None, read=True):
     if not 1 <= len(files) <= MAX_FILES or len({p.lower() for _, p in files}) != len(files):
         die(f'{pid}: its files')
     out, blobs = [f'id {pid}'], {}
-    for k in ('ver', 'show', 'os', 'kind', 'name', 'name.ru', 'about', 'about.ru', 'news', 'news.ru'):
+    for k in ('ver', 'show', 'os', 'kind', 'name', 'name.ru', 'name.uk', 'about', 'about.ru', 'about.uk', 'news', 'news.ru', 'news.uk'):
         if f.get(k):
             out.append(f'{k} {f[k]}')
     for src, place in files if read else ():

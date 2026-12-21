@@ -36,7 +36,7 @@
 # Genre
 21 Жанр
 # Length
-22 Тривалість
+22 Врем’я
 # Plays
 23 Слухали
 # Loading the next 20…
@@ -112,7 +112,7 @@
 # Close
 71 Закрить
 # View
-72 Вигляд
+72 Вид
 # Artist's tracks
 73 Треки виконавця
 # Refresh the list
@@ -120,7 +120,7 @@
 # Full screen
 75 На весь екран
 # Playback
-76 Відтворення
+76 Грать
 # Pause
 77 Пєрєкур
 # Stop

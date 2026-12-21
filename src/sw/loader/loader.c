@@ -70,7 +70,7 @@ static void lang_read(void)              /* the line "lang = ru" of the OS's loc
 		while (*q == ' ' || *q == '\t') q++;
 		if (*q++ != '=') continue;
 		while (*q == ' ' || *q == '\t') q++;
-		ru = q[0] == 'r' && q[1] == 'u' && (q[2] < 'a' || q[2] > 'z');
+		ru = (!strncmp(q, "ru", 2) || !strncmp(q, "uk", 2) || !strncmp(q, "ol", 2) || !strncmp(q, "zm", 2)) && (q[2] < 'a' || q[2] > 'z');   /* О33: Russian for these too */
 	}
 }
 

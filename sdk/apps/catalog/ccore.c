@@ -90,6 +90,9 @@ int cat_open(char *t, uint32_t n, const uint8_t key[256], struct cat *c)
 			if (!p->name[1]) p->name[1] = p->name[0];
 			if (!p->about[1]) p->about[1] = p->about[0];
 			if (!p->news[1]) p->news[1] = p->news[0];
+			if (!p->name[2]) p->name[2] = p->name[1];
+			if (!p->about[2]) p->about[2] = p->about[1];
+			if (!p->news[2]) p->news[2] = p->news[1];
 			p = 0;
 			continue;
 		} else return CE_TEXT;
@@ -105,7 +108,8 @@ int cat_open(char *t, uint32_t n, const uint8_t key[256], struct cat *c)
 			}
 			continue;                       /* a line of a later catalogue: passed over */
 		}
-		int ru = strlen(s) > 3 && !strcmp(s + strlen(s) - 3, ".ru");
+		const char *end = strlen(s) > 3 ? s + strlen(s) - 3 : s;
+		int ru = !strcmp(end, ".ru") ? 1 : !strcmp(end, ".uk") ? 2 : 0;
 		if (ru) s[strlen(s) - 3] = 0;
 		if (!strcmp(s, "ver")) { const char *q = num(a, &v); if (!q || *q || v > 999999) return CE_TEXT; p->ver = (int32_t)v; }
 		else if (!strcmp(s, "show")) { if (strlen(a) > 11) return CE_TEXT; p->show = a; }
@@ -141,7 +145,7 @@ static int sys_place(const char *s, int k)
 }
 int sysd_open(char *t, uint32_t n, const uint8_t key[256], uint32_t img, struct sysd *d)
 {
-	int bad, named = 0, ru = 0;
+	int bad, named = 0, ru = 0, uk = 0;
 	memset(d, 0, sizeof *d);
 	if (!(t = body_of(t, n, SYSD_TEXT, key, &bad))) return bad;
 	if (strncmp(t, "malvina-system 1\n", 17)) return strncmp(t, "malvina-system ", 15) ? CE_TEXT : CE_NEW;
@@ -151,7 +155,8 @@ int sysd_open(char *t, uint32_t n, const uint8_t key[256], uint32_t img, struct 
 		char *a = strchr(s, ' ');
 		const char *q;
 		if (!a) {
-			if (strcmp(s, "done") || e[1] || !d->ver || !d->show || d->n <= SYSD_START || ru != d->nnews) return CE_TEXT;
+			if (strcmp(s, "done") || e[1] || !d->ver || !d->show || d->n <= SYSD_START || ru != d->nnews || (uk && uk != ru)) return CE_TEXT;
+			for (int k = uk; k < ru; k++) d->news[k][2] = d->news[k][1];
 			for (int k = 0; k < d->n; k++) {
 				if (!named) d->want[k] = k != SYSD_START;
 				if (d->want[k]) d->bytes += d->file[k].bytes;
@@ -163,6 +168,7 @@ int sysd_open(char *t, uint32_t n, const uint8_t key[256], uint32_t img, struct 
 		else if (!strcmp(s, "show")) { if (strlen(a) > 11) return CE_TEXT; d->show = a; }
 		else if (!strcmp(s, "news")) { if (d->nnews == SYSD_NEWS) return CE_TEXT; d->news[d->nnews++][0] = a; }
 		else if (!strcmp(s, "news.ru")) { if (ru == SYSD_NEWS) return CE_TEXT; d->news[ru++][1] = a; }
+		else if (!strcmp(s, "news.uk")) { if (uk == SYSD_NEWS) return CE_TEXT; d->news[uk++][2] = a; }
 		else if (!strcmp(s, "file")) {
 			if (d->n == SYSD_FILES) return CE_TEXT;
 			struct cat_file *f = &d->file[d->n];
@@ -196,7 +202,9 @@ static const char *fold(const char *s, uint32_t *c)     /* a character of UTF-8,
 	uint32_t a = (uint8_t)*s++;
 	if (a >= 0xC0 && a < 0xE0 && ((uint8_t)*s & 0xC0) == 0x80) a = (a & 31) << 6 | ((uint8_t)*s++ & 63);
 	if ((a >= 'A' && a <= 'Z') || (a >= 0x410 && a <= 0x42F)) a += 32;
-	if (a == 0x401 || a == 0x451) a = 0x435;
+	if (a >= 0x400 && a <= 0x40F) a += 0x50;        /* Ё, Є, І, Ї .. */
+	if (a == 0x490) a = 0x491;
+	if (a == 0x451) a = 0x435;
 	*c = a;
 	return s;
 }
@@ -220,7 +228,7 @@ static int in(const char *s, const char *q)
 int cat_find(const struct cat_pkg *p, const char *q)
 {
 	if (!*q) return 1;
-	for (int k = 0; k < 2; k++) if (in(p->name[k], q) || in(p->about[k], q)) return 1;
+	for (int k = 0; k < 3; k++) if (in(p->name[k], q) || in(p->about[k], q)) return 1;
 	return in(p->id, q);
 }
 int cat_cmp(const char *a, const char *b)

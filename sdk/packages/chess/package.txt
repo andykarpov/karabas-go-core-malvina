@@ -1,12 +1,20 @@
-ver 2
-show 1.1
+ver 3
+show 1.2
 os 0.10
 kind game
 name Chess
 name.ru Шахматы
+name.uk Шахи
 about Against the computer, for two, over the network
 about.ru Против компьютера, вдвоём и по сети
+about.uk Проти комп’ютера, удвох і мережею
+news Ukrainian and two joke languages
+news.ru Украинский и два шуточных языка
+news.uk Українська та дві жартівливі мови
 icon sdk/apps/chess/icon.png
 file build/sdk/o4/chess.mvx Programs/Games/Chess.mvx
 file build/sdk/o4/chess.set System/Games/chess.set
 file sdk/apps/chess/ru.cat System/Locale/ru/chess.cat
+file sdk/apps/chess/uk.cat System/Locale/uk/chess.cat
+file sdk/apps/chess/ol.cat System/Locale/ol/chess.cat
+file sdk/apps/chess/zm.cat System/Locale/zm/chess.cat

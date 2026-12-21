@@ -1,11 +1,19 @@
-ver 2
-show 1.1
+ver 3
+show 1.2
 os 0.10
 kind app
 name Paint
 name.ru Рисовалка
+name.uk Малювалка
 about Pictures PNG and BMP: brushes, fill, text
 about.ru Рисунки PNG и BMP: кисти, заливка, текст
+about.uk Малюнки PNG і BMP: пензлі, заливка, текст
+news Ukrainian and two joke languages
+news.ru Украинский и два шуточных языка
+news.uk Українська та дві жартівливі мови
 icon sdk/apps/paint/icon.png
 file build/sdk/o4/paint.mvx Programs/Paint.mvx
 file sdk/apps/paint/ru.cat System/Locale/ru/paint.cat
+file sdk/apps/paint/uk.cat System/Locale/uk/paint.cat
+file sdk/apps/paint/ol.cat System/Locale/ol/paint.cat
+file sdk/apps/paint/zm.cat System/Locale/zm/paint.cat

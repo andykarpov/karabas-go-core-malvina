@@ -158,6 +158,21 @@ int32_t k_init_task(void *arg)
 	SW(1);
 	check("Alt + Shift", loc().keysw == MV_KEYSW_ALT_SHIFT && cfg_has("keysw = alt+shift"), 1);
 	click(400, 62);                         /* the language: its list, English */
+	keys("81 81u 81 81u 81 81u 81 81u 81 81u 40 40u");
+	check("Zhmerynian: lang zm", !strcmp(loc().lang, "zm") && cfg_has("lang = zm"), 1);
+	quiet(100);
+	check_s("  wm at once: the bar's name", __mv_wm_bar_name(), "Настройкі");
+	check_s("  wm's own texts: Disk", __mv_wm_text(1, "Disk"), "Діск");
+	check_s("  the keymaps' titles", ktitle(1), "руська (ЙЦУКЕН)");
+	click(400, 62);
+	keys("81 81u 81 81u 81 81u 81 81u 40 40u");
+	check("Olbanian: lang ol", !strcmp(loc().lang, "ol") && cfg_has("lang = ol"), 1);
+	click(400, 62);
+	keys("81 81u 81 81u 81 81u 40 40u");
+	check("Ukrainian: lang uk", !strcmp(loc().lang, "uk") && cfg_has("lang = uk"), 1);
+	quiet(100);
+	check_s("  the bar's name", __mv_wm_bar_name(), "Налаштування");
+	click(400, 62);
 	keys("81 81u 81 81u 40 40u");
 	check("English: lang en", !strcmp(loc().lang, "en") && cfg_has("lang = en"), 1);
 	quiet(100);

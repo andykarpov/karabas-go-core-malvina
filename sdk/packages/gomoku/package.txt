@@ -1,12 +1,20 @@
-ver 2
-show 1.1
+ver 3
+show 1.2
 os 0.10
 kind game
 name Gomoku
 name.ru Гомоку
+name.uk Гомоку
 about Five in a row: against the computer, for two, over the network
 about.ru Пять в ряд: против компьютера, вдвоём и по сети
+about.uk П’ять у ряд: проти комп’ютера, удвох і мережею
+news Ukrainian and two joke languages
+news.ru Украинский и два шуточных языка
+news.uk Українська та дві жартівливі мови
 icon sdk/apps/gomoku/icon.png
 file build/sdk/o4/gomoku.mvx Programs/Games/Gomoku.mvx
 file build/sdk/o4/gomoku.set System/Games/gomoku.set
 file sdk/apps/gomoku/ru.cat System/Locale/ru/gomoku.cat
+file sdk/apps/gomoku/uk.cat System/Locale/uk/gomoku.cat
+file sdk/apps/gomoku/ol.cat System/Locale/ol/gomoku.cat
+file sdk/apps/gomoku/zm.cat System/Locale/zm/gomoku.cat

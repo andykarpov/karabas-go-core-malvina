@@ -22,7 +22,7 @@
 # Player 2
 81 Кум 2
 # You
-82 Ви
+82 Ти
 # Computer
 83 Комп’ютор
 # against
@@ -120,13 +120,13 @@
 # The ships do not touch, even by the corners.
 134 Кораблі не торкаються навіть кутами.
 # Your sea
-135 Ваше поле
+135 Твоє поле
 # The opponent's sea
 136 Поле соперника
 # Left to the opponent
 137 Залишилося в соперника
 # Your ships
-138 Ваші кораблі
+138 Твої кораблі
 # %s places the ships
 140 %s розставляє кораблі
 # %s's turn
@@ -160,7 +160,7 @@
 # Strong
 169 Звір
 # Your name online:
-170 Як тебе в сєті звать:
+170 Як тебе звать:
 # a name
 171 ім’я
 # Rules
@@ -190,7 +190,7 @@
 # Version %s
 242 Вєрсія %s
 # Random
-250 Випадково
+250 Як карта ляже
 # Clear
 251 Очистить
 # Ready
