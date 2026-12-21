@@ -3,6 +3,7 @@
  * cstore.c: the window is never held. Three tabs (F1 / F2 / F3): «Каталог» (the search, the kinds), «Обновления» (all
  * at once or one), «Установлено» (on SD2 / built in; an update taken away). The rows, the lower part and the status line
  * are drawn here, off the screen, then copied.
+ * О32: «Файл», «Зеркало…» (docs/sketches/o32-mirror.png): another address is asked first, kept when its catalogue came.
  * "-check": no window: the catalogue asked when a day passed (wm starts it), updates.txt for the top bar. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,6 +16,7 @@
 #include "ui.h"
 #include "theme.h"
 #include "locale.h"
+#include "net.h"
 #include "l10n.h"
 #include "about.h"
 #include "cstore.h"
@@ -37,6 +39,7 @@ static mv_catalog_t *l10n_cat;
 #define C_SEL TH(0xFFD6E0F0u, TD_SEL)
 #define C_ACC TH(0xFF384E88u, TD_ACC)
 #define C_AMBER TH(0xFFBE6E14u, 0xFFE6A850u)
+#define C_RED TH(0xFFBE2828u, 0xFFF08070u)
 
 static mv_win_t *w;
 static mv_ui_t *u;
@@ -53,11 +56,13 @@ static int32_t row[CAT_MAX + 1], nrow, top; /* the tab's rows: packages of S */
 static char sel[3][PKG_ID + 1];         /* each tab's chosen package */
 static char queue[CAT_MAX + 1][PKG_ID + 1];
 static char again[CAT_MAX + 1][PKG_ID + 1], missed[CAT_MAX + 1][PKG_ID + 1], waits[CAT_MAX + 1][PKG_ID + 1];
-static int nagain, nmissed, nwaits, missed_e, in_row;   /* the queue goes on over a failure: tried twice; not done, the first one's error; by the next start */
+static int nagain, nmissed, nwaits, nnone, missed_e, in_row;   /* the queue goes on over a failure: tried twice; not done, the first one's error; by the next start; nnone: of the missed, not on the server */
 static char ready[240];                 /* the system is there: a restart offered when the queue has ended */
 static int nqueue, removing, busy_seen, asked;   /* asked: «Проверить» pressed: its failure is told */
 static struct cs_view V;
 static int64_t checked;
+static mv_win_t *mw;                    /* О32: «Зеркало каталога»; NULL: closed */
+static mv_ui_t *mu;
 
 /* ---------------------------------------------------------------- words */
 static char dec_sign(void) { const char *d = T(1, "."); return d[0] ? d[0] : '.'; }
@@ -91,6 +96,12 @@ static const char *when(void)           /* "today at 17:40" */
 		snprintf(b, sizeof b, T(8, "checked on %s"), t);
 	}
 	return b;
+}
+
+static const char *host(void) { static char b[CS_ADDR]; cat_host(cs_cfg.server, b, sizeof b); return b; }
+static const char *mirror_name(void)
+{
+	return !strcmp(cs_cfg.server, CS_CDN) ? T(160, "karabas.uk through Cloudflare") : !strcmp(cs_cfg.server, CS_DIRECT) ? T(161, "karabas.uk directly") : host();
 }
 
 /* ---------------------------------------------------------------- the packages shown */
@@ -320,12 +331,12 @@ static void draw_low(void)              /* about the chosen one; over the button
 static void draw_line(void)
 {
 	mv_surface_t *s = off(LINE_H);
-	char t[240], r[80];
+	char t[400], r[80];
 	if (!s) return;
 	mv_fill(s, &(mv_rect_t){ 0, 0, (int16_t)ww, LINE_H }, C_PAGE);
 	mv_fill(s, &(mv_rect_t){ 0, 0, (int16_t)ww, 1 }, C_SEP);
 	if (V.op == CO_INSTALL) snprintf(t, sizeof t, T(40, "One program is being installed · in the queue: %ld"), (long)nqueue);
-	else if (V.op == CO_CHECK) snprintf(t, sizeof t, "%s", T(41, "The catalogue is being asked…"));
+	else if (V.op == CO_CHECK || V.op == CO_TRY) snprintf(t, sizeof t, "%s", T(41, "The catalogue is being asked…"));
 	else if (page == 1) snprintf(t, sizeof t, T(42, "The catalogue was %s · nothing is installed by itself"), when());
 	else if (page == 2) {
 		int n = 0;
@@ -336,15 +347,22 @@ static void draw_line(void)
 	} else {
 		if (V.room) snprintf(r, sizeof r, T(44, "free on SD2: %s"), size_of(V.room));
 		else snprintf(r, sizeof r, "%s", T(45, "no SD2 card"));
-		snprintf(t, sizeof t, T(46, "Programs in the catalogue: %ld · %s · %s"), (long)(S ? S->c.n - (S->sysk >= 0) : 0), when(), r);
+		long n = S ? S->c.n - (S->sysk >= 0) : 0;
+		if (!strcmp(cs_cfg.server, CS_CDN)) snprintf(t, sizeof t, T(46, "Programs in the catalogue: %ld · %s · %s"), n, when(), r);
+		else {
+			char m[CS_ADDR + 20];
+			if (!strcmp(cs_cfg.server, CS_DIRECT)) snprintf(m, sizeof m, "%s", mirror_name());
+			else snprintf(m, sizeof m, T(47, "from %s"), host());
+			snprintf(t, sizeof t, T(48, "Programs in the catalogue: %ld · %s · %s · %s"), n, when(), m, r);
+		}
 	}
 	cut_text(s, r12, 8, 16, t, ww - 16, C_DIM);
 	show(s, 0, wh - LINE_H, ww, LINE_H);
 }
 
 /* ---------------------------------------------------------------- buttons, menus */
-enum { M_CHECK = 10, M_CLOSE, M_DO, M_ALL, M_RUN, M_TAKE, M_P0, M_P1, M_P2, M_DAILY, M_ABOUT };
-static struct mv_menu_item menu[20];
+enum { M_CHECK = 10, M_CLOSE, M_DO, M_ALL, M_RUN, M_TAKE, M_P0, M_P1, M_P2, M_DAILY, M_MIRROR, M_ABOUT };
+static struct mv_menu_item menu[24];
 static int nmenu;
 static void item(const char *t, uint32_t id, uint16_t fl, uint8_t lv, uint32_t key, uint32_t mods)
 {
@@ -389,6 +407,7 @@ static void controls(void)
 	nmenu = 0;
 	item(T(70, "File"), 1, 0, 0, 0, 0);
 	item(T(71, "Check now"), M_CHECK, V.op ? MV_MENU_OFF : 0, 1, 0x15, MV_MOD_CTRL);
+	item(T(79, "Mirror…"), M_MIRROR, V.op == CO_INSTALL || V.op == CO_REMOVE || nqueue || mw ? MV_MENU_OFF : 0, 1, 0, 0);
 	item("", 90, MV_MENU_SEP, 1, 0, 0);
 	item(T(72, "Close"), M_CLOSE, 0, 1, 0x1A, MV_MOD_CTRL);
 	item(T(73, "Program"), 2, 0, 0, 0, 0);
@@ -473,6 +492,11 @@ static void tell(const char *t)
 	const char *b[1] = { "OK" };
 	mv_ui_alert(u, T(0, "Catalogue of programs"), t, b, 1);
 }
+static int32_t tell_mirror(const char *t)       /* with «Зеркало…»: the answer in ui_act */
+{
+	const char *b[2] = { "OK", T(79, "Mirror…") };
+	return mv_ui_alert(u, T(0, "Catalogue of programs"), t, b, 2);
+}
 static void next_order(void)
 {
 	while (nqueue && !V.op) {
@@ -498,6 +522,7 @@ static void done_with(const char *id, int e)    /* one of the queue ended: does 
 		return;
 	}
 	if (!nmissed || halt) missed_e = e;
+	nnone += e == CSE_NONE;                  /* asked and answered: the rest goes on, not tried again */
 	put_id(missed, &nmissed, id);
 	for (int i = 0; halt && i < nqueue; i++) put_id(missed, &nmissed, queue[i]);
 	if (halt) nqueue = 0;
@@ -518,33 +543,37 @@ static const char *names(char (*l)[PKG_ID + 1], int n)  /* «Audius, Шахма�
 	snprintf(m, sizeof m, T(149, "%s and %ld more"), s, (long)(n - show));
 	return m;
 }
-static int32_t ask_told;
+static int32_t ask_told, ask_mirror;
 static void offer_restart(const char *t);
 static void report(void)                /* the queue has ended: what was not done, in one message; then the restart */
 {
 	static char t[800];
-	int e = missed_e, one = nmissed + nwaits == 1, at = 0;
+	int e = missed_e, one = nmissed + nwaits == 1, at = 0, net = nmissed && (e == CSE_NET || e == CSE_NONE);
 	t[0] = 0;
 	if (nmissed && e == CSE_CARD) at = snprintf(t, sizeof t, "%s", T(107, "The SD2 card is out or cannot be written."));
 	else if (nmissed && e == CSE_FULL) at = snprintf(t, sizeof t, "%s", T(108, "Not enough room on SD2."));
 	else if (nmissed && e == CSE_DISK) at = snprintf(t, sizeof t, "%s", T(109, "The SD2 card gave an error."));
 	else if (one && nmissed && e == CSE_NET) snprintf(t, sizeof t, T(105, "“%s” is not installed: the connection was lost.\nWhat was fetched stays: install it again later."), names(missed, 1));
+	else if (one && nmissed && e == CSE_NONE) snprintf(t, sizeof t, T(162, "“%s” is not installed.\nThe mirror %s does not have its file yet."), names(missed, 1), host());
 	else if (one && nmissed) snprintf(t, sizeof t, T(106, "“%s”: a file came damaged.\nIt was deleted, the version before is in its place."), names(missed, 1));
 	else if (one) snprintf(t, sizeof t, T(110, "“%s” is running.\nIt will be done when Malvina starts next time."), names(waits, 1));
 	int why = at;                           /* the window has 4 lines: the shortest that says it */
 	if (!one && nmissed) {
 		if (at) at += snprintf(t + at, sizeof t - (size_t)at, "\n");
 		at += snprintf(t + at, sizeof t - (size_t)at, T(147, "Not installed: %s."), names(missed, nmissed));
-		if (!why && !nwaits) snprintf(t + at, sizeof t - (size_t)at, "\n%s", T(150, "What was fetched stays: try again later."));
+		if (!why && !nwaits && nnone == nmissed) {
+			t[at++] = '\n';
+			snprintf(t + at, sizeof t - (size_t)at, T(163, "The mirror %s does not have these files yet."), host());
+		} else if (!why && !nwaits) snprintf(t + at, sizeof t - (size_t)at, "\n%s", T(150, "What was fetched stays: try again later."));
 	}
 	if (!one && nwaits && !why) {
 		if (at) at += snprintf(t + at, sizeof t - (size_t)at, "\n");
 		snprintf(t + at, sizeof t - (size_t)at, T(148, "Running, ready after a restart: %s."), names(waits, nwaits));
 	}
-	nagain = nmissed = nwaits = in_row = 0;
+	nagain = nmissed = nwaits = nnone = in_row = 0;
 	if (t[0]) {
 		const char *b[1] = { "OK" };
-		ask_told = mv_ui_alert(u, T(0, "Catalogue of programs"), t, b, 1);
+		ask_told = net ? tell_mirror(t) : mv_ui_alert(u, T(0, "Catalogue of programs"), t, b, 1);
 		if (ask_told > 0) return;       /* the restart after its answer */
 	}
 	if (ready[0]) { offer_restart(ready); ready[0] = 0; }
@@ -624,6 +653,164 @@ static void icons_up(void)
 	free(S->icons);                         /* in the video memory now */
 	S->icons = 0;
 }
+/* ---------------------------------------------------------------- О32: «Зеркало каталога» */
+#define MW 458
+#define MH 280
+static int32_t m_r[3], m_own, m_bar, m_ok, m_no;
+static int m_want, m_try;               /* an address to be asked when the task is free; being asked */
+static uint64_t m_t0;
+static char m_addr[CS_ADDR], m_msg[2][160];
+static int m_bad;
+static void mirror_msg(void)
+{
+	mv_surface_t *s = mv_win_surface(mw);
+	int busy = m_want || m_try, h = busy ? 24 : 46;         /* the bar under it */
+	if (!s) return;
+	mv_fill(s, &(mv_rect_t){ 18, 188, MW - 36, (int16_t)h }, C_PAGE);
+	cut_text(s, r12, 18, busy ? 206 : 200, m_msg[0], MW - 36, m_bad ? C_RED : C_TXT);
+	cut_text(s, r12, 18, 217, busy ? "" : m_msg[1], MW - 36, C_TXT);
+	mv_win_update(mw, &(mv_rect_t){ 18, 188, MW - 36, (int16_t)h });
+}
+static void mirror_text(void)           /* what ui does not know: gone whenever it draws the window (mv_ui_show too) */
+{
+	mv_surface_t *s = mv_win_surface(mw);
+	if (!s) return;
+	mv_fill(s, &(mv_rect_t){ 18, 12, MW - 36, 20 }, C_PAGE);        /* drawn again: not over itself */
+	mv_fill(s, &(mv_rect_t){ MW - 218, 44, 200, 46 }, C_PAGE);
+	mv_fill(s, &(mv_rect_t){ 42, 156, MW - 60, 20 }, C_PAGE);
+	cut_text(s, b13, 18, 26, T(165, "Where the programs and updates are fetched from"), MW - 36, C_TXT);
+	rtext(s, r12, MW - 18, 57, T(166, "the fastest as a rule"), C_DIM);
+	rtext(s, r12, MW - 18, 85, T(167, "slower when the server is far"), C_DIM);
+	cut_text(s, r12, 42, 170, T(168, "The catalogue's signature is checked from any address."), MW - 60, C_DIM);
+	mirror_msg();
+	mv_win_update(mw, 0);
+}
+static void mirror_draw(void) { mv_ui_draw(mu); mirror_text(); }
+static int mirror_pick(void) { return mv_ui_get(mu, m_r[2]) > 0 ? 2 : mv_ui_get(mu, m_r[1]) > 0; }
+static void mirror_state(void)          /* the elements by what is going on */
+{
+	int busy = m_want || m_try;
+	for (int k = 0; k < 3; k++) mv_ui_enable(mu, m_r[k], !busy);
+	mv_ui_enable(mu, m_own, !busy && mirror_pick() == 2);
+	mv_ui_enable(mu, m_ok, !busy);
+	mv_ui_show(mu, m_bar, busy);
+	mirror_text();
+}
+static void mirror_fail(const char *t)
+{
+	m_bad = 1;
+	snprintf(m_msg[0], sizeof m_msg[0], "%s", t);
+	snprintf(m_msg[1], sizeof m_msg[1], T(169, "The one before stays: %s."), mirror_name());
+	mirror_state();
+	if (mirror_pick() == 2) mv_ui_focus(mu, m_own);
+}
+static void mirror_close(void)
+{
+	if (!mw) return;
+	if (m_try) cs_stop();
+	m_want = m_try = 0;
+	mv_ui_free(mu);
+	mv_win_close(mw);
+	mu = 0;
+	mw = 0;
+	controls();
+}
+static void mirror_open(void)
+{
+	if (mw || V.op == CO_INSTALL || V.op == CO_REMOVE || nqueue) return;
+	mv_rect_t c;
+	mv_win_rect(w, &c, 0);
+	struct mv_win_new n = { sizeof n, T(164, "The catalogue's mirror"), c.x + (c.w - MW) / 2, c.y + (c.h - MH) / 2, MW, MH, MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_SHADOW, MV_FMT_RGB565, 255, 0, 0 };
+	if (!(mw = mv_win_open(&n))) return;
+	if (!(mu = mv_ui_new(mw))) { mv_win_close(mw); mw = 0; return; }
+	int at = !strcmp(cs_cfg.server, CS_CDN) ? 0 : !strcmp(cs_cfg.server, CS_DIRECT) ? 1 : 2;
+	const char *rn[3] = { T(160, "karabas.uk through Cloudflare"), T(161, "karabas.uk directly"), T(170, "An address of your own") };
+	struct mv_ui_item it = { .size = sizeof it };
+#define ADD(kind_, fl_, x_, y_, w_, text_) (it.kind = (kind_), it.flags = (fl_), it.x = (int16_t)(x_), it.y = (int16_t)(y_), it.w = (int16_t)(w_), it.text = (text_), mv_ui_add(mu, &it))
+	it.group = 1;
+	for (int k = 0; k < 3; k++) { it.value = k == at; m_r[k] = ADD(MV_UI_RADIO, 0, 18, 44 + 28 * k, 0, rn[k]); }
+	it.group = 0;
+	it.value = 0;
+	it.hint = T(171, "http://address/folder");
+	it.max = CS_ADDR - 1;
+	m_own = ADD(MV_UI_FIELD, 0, 42, 126, MW - 60, cs_cfg.own);
+	it.hint = 0;
+	it.max = 200;
+	m_bar = ADD(MV_UI_PROGRESS, MV_UI_HIDDEN, 18, 214, MW - 36, "");
+	it.max = 0;
+	m_no = ADD(MV_UI_BUTTON, MV_UI_CANCEL, MW - 224, MH - 38, 90, T(53, "Cancel"));
+	m_ok = ADD(MV_UI_BUTTON, MV_UI_DEFAULT, MW - 124, MH - 38, 110, T(172, "Apply"));
+#undef ADD
+	m_want = m_try = m_bad = 0;
+	m_msg[0][0] = m_msg[1][0] = 0;
+	mirror_state();
+	mv_ui_focus(mu, m_r[at]);
+	mirror_draw();
+	controls();
+}
+static void mirror_apply(void)
+{
+	char t[256];
+	int k = mirror_pick();
+	mv_ui_text_get(mu, m_own, t, sizeof t);
+	int r = k == 2 ? cat_addr(t, m_addr, sizeof m_addr) : CA_OK;
+	if (k < 2) strcpy(m_addr, k ? CS_DIRECT : CS_CDN);
+	if (r != CA_OK) { mirror_fail(r == CA_HTTPS ? T(173, "An http:// address is needed: https does not work here.") : T(174, "This is not an address: http://address/folder is needed.")); return; }
+	if (k == 2) mv_ui_text(mu, m_own, m_addr);
+	struct mv_net_status st = { .size = sizeof st };
+	if (mv_net_status(&st) < 0 || !st.joined) { mirror_fail(T(175, "There is no network: it is set up in Settings.")); return; }
+	if (V.op == CO_CHECK) cs_stop();        /* of the address before: not waited for */
+	m_want = 1;
+	m_bad = 0;
+	m_t0 = mv_time_us();
+	cat_host(m_addr, t, sizeof t);
+	snprintf(m_msg[0], sizeof m_msg[0], T(176, "Fetching the catalogue from %s…"), t);
+	mv_ui_set(mu, m_bar, 0);
+	mirror_state();
+}
+static void mirror_done(int e)          /* CO_TRY ended */
+{
+	if (!mw || !m_try) return;              /* cancelled meanwhile */
+	m_try = 0;
+	if (e != CSE_OK) {
+		mirror_fail(e == CSE_NONE ? T(177, "There is no catalogue at this address.") : e == CSE_SIG ? T(178, "The catalogue's signature is wrong.") : e == CSE_NEW ? T(179, "The catalogue is of a newer kind: update Malvina.")
+			    : e == CSE_DISK ? T(104, "Not enough memory.") : T(180, "The address does not answer."));
+		return;
+	}
+	strcpy(cs_cfg.server, m_addr);
+	if (strcmp(m_addr, CS_CDN) && strcmp(m_addr, CS_DIRECT)) strcpy(cs_cfg.own, m_addr);
+	cs_cfg_write();
+	checked = mv_clock();
+	cs_updates_put(S, checked, ru);
+	mirror_close();
+}
+static void mirror_tick(void)
+{
+	if (m_want && !V.op && cs_try(m_addr)) { m_want = 0; m_try = 1; cs_look(&V); draw_line(); }
+	if (!m_want && !m_try) return;
+	uint32_t d = (uint32_t)((mv_time_us() - m_t0) / 100000);        /* 20 s: the time an answer is waited for */
+	mv_ui_set(mu, m_bar, d > 195 ? 195 : (int32_t)d);
+}
+static void mirror_event(const struct mv_event *e)      /* 0: the time only */
+{
+	struct mv_ui_act a = { .size = sizeof a };
+	if (e && e->type == MV_EV_CLOSE) { mirror_close(); return; }
+	if (e && e->type == MV_EV_KEY_DOWN && (e->mods & MV_MOD_CTRL) && !(e->mods & (MV_MOD_ALT | MV_MOD_GUI))) {      /* the field's: ui leaves them to the program */
+		uint32_t op = e->key == 0x04 ? MV_UI_ALL : e->key == 0x06 ? MV_UI_COPY : e->key == 0x1B ? MV_UI_CUT : e->key == 0x19 ? MV_UI_PASTE : e->key == 0x1D ? MV_UI_UNDO : 0;
+		if (op) { mv_ui_edit(mu, op); return; }
+	}
+	int r = mv_ui_event(mu, e, &a);
+	if (e && e->type == MV_EV_LOOK) mirror_draw();
+	if (r != 1) return;
+	if (a.what == MV_UI_PRESS && a.id == m_no) mirror_close();
+	else if (a.what == MV_UI_PRESS && a.id == m_ok) mirror_apply();
+	else if (a.what == MV_UI_CHANGE) {
+		m_msg[0][0] = m_msg[1][0] = 0;
+		mirror_state();
+		if (a.id == m_r[2]) mv_ui_focus(mu, m_own);
+	}
+}
+
 static void tick(void)                  /* what the task did */
 {
 	struct cs_view was = V;
@@ -640,11 +827,18 @@ static void tick(void)                  /* what the task did */
 		int k = by_id(V.id), e = V.err;
 		if (was.op == CO_CHECK) {
 			if (e == CSE_OK) { checked = mv_clock(); cs_updates_put(S, checked, ru); }
-			else if (e == CSE_NET && asked) tell(S ? T(100, "The catalogue did not open: no connection.\nThe one read before is shown.") : T(101, "The catalogue did not open: no connection.\nThe network is set up in Settings."));
+			else if (mw) ;                  /* another address is being chosen: told there */
+			else if (e == CSE_NET && asked) ask_mirror = tell_mirror(S ? T(100, "The catalogue did not open: no connection.\nThe one read before is shown.") : T(101, "The catalogue did not open: no connection.\nThe network is set up in Settings."));
+			else if (e == CSE_NONE && asked) {
+				static char t[240];
+				snprintf(t, sizeof t, T(181, "The catalogue did not open:\nthe mirror %s does not have it."), host());
+				ask_mirror = tell_mirror(t);
+			}
 			else if (e == CSE_SIG) tell(T(102, "The catalogue's signature is wrong.\nIt was not taken."));
 			else if (e == CSE_NEW) tell(T(103, "The catalogue is of a newer kind.\nUpdate Malvina to open it."));
 			else if (e == CSE_DISK) tell(T(104, "Not enough memory."));
-		} else if (was.op == CO_INSTALL || was.op == CO_REMOVE || V.id[0]) {
+		} else if (was.op == CO_TRY) mirror_done(e);
+		else if (was.op == CO_INSTALL || was.op == CO_REMOVE || V.id[0]) {
 			if (S) { cs_here(S); cs_updates_put(S, 0, ru); }
 			done_with(V.id, e);
 			if (k < 0) ;
@@ -669,12 +863,19 @@ static void about(void)
 
 /* ---------------------------------------------------------------- the loop */
 static void daily_set(void) { cs_cfg_write(); if (S && V.room) cs_updates_put(S, 0, ru); controls(); }  /* the top bar's check too */
+static int by_esc;                      /* the event was Esc or the window's cross: as OK, not the last button */
 static void ui_act(const struct mv_ui_act *a)
 {
 	if (a->what == MV_UI_ANSWER) {
 		if (ask_told > 0 && a->id == ask_told) {
 			ask_told = 0;
 			if (ready[0]) { offer_restart(ready); ready[0] = 0; }
+			else if (a->value == 1 && !by_esc) mirror_open();
+			return;
+		}
+		if (ask_mirror > 0 && a->id == ask_mirror) {
+			ask_mirror = 0;
+			if (a->value == 1 && !by_esc) mirror_open();
 			return;
 		}
 		if (ask_again > 0 && a->id == ask_again) {
@@ -709,6 +910,7 @@ static void menu_act(uint32_t id)
 	case M_TAKE: take(sel_pkg()); break;
 	case M_P0: case M_P1: case M_P2: set_page((int)(id - M_P0)); break;
 	case M_DAILY: cs_cfg.daily = !cs_cfg.daily; mv_ui_set(u, e_daily, cs_cfg.daily); daily_set(); break;
+	case M_MIRROR: mirror_open(); break;
 	case M_ABOUT: about(); break;
 	}
 }
@@ -795,18 +997,26 @@ int main(int argc, char **argv)
 	struct mv_event e = { .size = sizeof e };
 	struct mv_ui_act a = { .size = sizeof a };
 	while (!quit) {
-		uint32_t t = mv_ui_timeout(u);
+		uint32_t t = mv_ui_timeout(u), mt = mw ? mv_ui_timeout(mu) : t;
+		if (mt < t) t = mt;
 		int got = mv_event(&e, t < 100000 ? t : 100000) == 1;
-		if (th_new()) { fonts(); mv_ui_draw(u); refresh(); }
+		if (th_new()) { fonts(); mv_ui_draw(u); refresh(); if (mw) mirror_draw(); }
 		tick();
 		for (struct mv_msg *m; watch && (m = mv_msg_get(watch)); mv_free(m)) card = 1;
 		if (card && !V.op && cs_order(CO_LOAD, 0, 0)) { card = 0; cs_look(&V); }
-		if (!loaded && V.ended) {               /* the card's shown; older than a day: asked again at once */
+		if (mw) mirror_tick();
+		if (!loaded && V.ended && !m_want && !m_try) {               /* the card's shown; older than a day: asked again at once */
 			loaded = 1;
 			int64_t now = mv_clock();
 			if (!S || now < checked || now - checked >= 86400) check_now(!S);
 		}
-		if (!got) { if (mv_ui_event(u, 0, &a) == 1) ui_act(&a); continue; }
+		by_esc = got && (e.type == MV_EV_CLOSE || (e.type == MV_EV_KEY_DOWN && e.key == 0x29));
+		if (!got) { if (mw) mirror_event(0); if (mv_ui_event(u, 0, &a) == 1) ui_act(&a); continue; }
+		if (mw && e.win == mw) { mirror_event(&e); continue; }
+		if (mw && e.win == w) {                 /* under it nothing is pressed */
+			if (e.type == MV_EV_BUTTON_DOWN) mv_win_show(mw, 2);
+			if (e.type == MV_EV_BUTTON_DOWN || e.type == MV_EV_WHEEL || e.type == MV_EV_KEY_DOWN || e.type == MV_EV_CHAR || (e.type == MV_EV_MENU && e.key != M_CLOSE)) continue;
+		}
 		if (e.win == w) {
 			if (e.type == MV_EV_CLOSE) { quit = 1; continue; }
 			if (e.type == MV_EV_MENU && e.key >= M_CHECK && e.key <= M_ABOUT) { menu_act(e.key); continue; }
@@ -822,6 +1032,7 @@ int main(int argc, char **argv)
 		if (mv_ui_event(u, &e, &a) == 1) ui_act(&a);
 	}
 	mv_volume_watch(0, 0);
+	mirror_close();
 	cs_quit();
 	mv_ui_free(u);
 	mv_win_close(w);

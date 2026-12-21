@@ -1,5 +1,5 @@
 /* О24 o24cat: Catalog.mvx («Каталог программ», the approved sketch o24-store.png) in the emulator in Russian: the ESP8266
- * dials srv.py on the PC, the card is SD2. /disk/mode.txt: "main", "nocard", "system", "queue". Frames: CATSHOT <name> (shots.py). */
+ * dials srv.py on the PC, the card is SD2. /disk/mode.txt: "main", "nocard", "system", "queue", "mirror". Frames: CATSHOT <name> (shots.py). */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -113,16 +113,20 @@ static void put(const char *p, const char *t)
 	mv_close(fd);
 }
 static char port[16];
-static mv_tid_t start(const char *server, const char *arg)      /* Catalog.mvx with that server; the clock put back: the frames' "17:40" */
+static mv_tid_t start_cfg(const char *b, const char *arg)       /* Catalog.mvx with that catalog.cfg; the clock put back: the frames' "17:40" */
 {
-	char b[160];
-	snprintf(b, sizeof b, "daily = 1\nserver = http://127.0.0.1:%s/%s\n", port, server);
 	put("/disk/System/Settings/catalog.cfg", b);
 	static int first;                       /* forward only: else the catalogue asks by itself */
 	mv_clock_set(1797724800 + 17 * 3600 + (40 + 2 * first++) * 60);      /* 2026-12-20 17:40, 17:42, .. */
 	const char *av[] = { "Catalog.mvx", arg, 0 };
 	struct mv_exec x = { sizeof x, "/disk/Programs/Catalog.mvx", av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 	return mv_exec(&x);
+}
+static mv_tid_t start(const char *server, const char *arg)
+{
+	char b[160];
+	snprintf(b, sizeof b, "daily = 1\nserver = http://127.0.0.1:%s/%s\n", port, server);
+	return start_cfg(b, arg);
 }
 static int ended(mv_tid_t t, int s) { for (int k = 0; k < s * 20 && __mv_alive(t); k++) quiet(50); return !__mv_alive(t); }
 static void close_it(mv_tid_t t) { key(26, 224); check("Ctrl+W: the program ended", ended(t, 8), 1); }
@@ -407,6 +411,107 @@ static void queue_(void)
 	check("  done by the start", pkg_start(0x0006) == 0 && !there(K "irc.do") && there(K "irc.pkg"), 1);
 	close_it(t);
 }
+/* О32: «Зеркало каталога» */
+#define CFG_F "/disk/System/Settings/catalog.cfg"
+#define DEAD "http://127.0.0.1:1/x"
+#define CDN "http://dl.karabas.uk/store/malvina"        /* never dialled here: the catalogue kept is of today */
+static void type(const char *s)         /* over what the field has; small letters, digits, . / : */
+{
+	key(4, 224);
+	for (; *s; s++) {
+		if (*s == ':') { key(51, 225); continue; }
+		key(*s == '.' ? 55 : *s == '/' ? 56 : *s == '0' ? 39 : *s >= '1' && *s <= '9' ? *s - '1' + 30 : *s - 'a' + 4, 0);
+	}
+}
+static void type_at(const char *mode) { char b[80]; snprintf(b, sizeof b, "127.0.0.1:%s/%s", port, mode); type(b); }
+static int cfg_has(const char *what, const char *mode)
+{
+	char b[160];
+	if (mode) snprintf(b, sizeof b, "\n%s = http://127.0.0.1:%s/%s\n", what, port, mode);
+	else snprintf(b, sizeof b, "\n%s\n", what);
+	return strstr(text(CFG_F), b) != 0;
+}
+#define MIRROR "Зеркало каталога"
+static void menu_mirror(void) { click(192, 12); click(230, 60); }
+static void mirror_(void)
+{
+	mv_tid_t t = start_cfg("daily = 1\nserver = " DEAD "\n", 0);
+	quiet(3000);
+	shot("m1");                             /* no connection: «Зеркало…» in the message */
+	key(41, 0);
+	quiet(500);
+	check("Esc: no window of mirrors", __mv_wm_titled(MIRROR), 0);
+	click(192, 12);
+	shot("m2");
+	click(230, 60);
+	check("the menu's row opens it", __mv_wm_titled(MIRROR), 1);
+	shot("m3");                             /* one's own address: from the server's line */
+	key(43, 0);                             /* Tab: the field */
+	type("https://a.b/c");
+	key(40, 0);
+	shot("m4");                             /* https: refused at once */
+	type_at("late");
+	key(40, 0);
+	quiet(1000);
+	say("CATLOOK m\n"); say("EMU SHOTS 1 mlook\n");
+	quiet(200);
+	key(41, 0);                             /* Esc while it is asked */
+	quiet(500);
+	check("cancelled: closed", __mv_wm_titled(MIRROR), 0);
+	quiet(5000);
+	check("  the address before stays", cfg_has("server = " DEAD, 0), 1);
+	menu_mirror();
+	key(43, 0);
+	type_at("none");
+	key(40, 0);
+	shot("m5");                             /* no catalogue there */
+	type_at("sig");
+	key(4, 224);                            /* cut and pasted: the same */
+	key(27, 224);
+	key(25, 224);
+	key(40, 0);
+	shot("m6");                             /* a wrong signature */
+	check("  the address before stays", cfg_has("server = " DEAD, 0) && !there(K "catalog.txt"), 1);
+	type_at("ok/catalog.txt");
+	key(40, 0);
+	check("taken", wait_for(K "updates.txt", 1, 30), 1);
+	quiet(500);
+	check("  closed", __mv_wm_titled(MIRROR), 0);
+	check("  written, remembered", cfg_has("server", "ok") && cfg_has("own", "ok"), 1);
+	shot("m7");                             /* named in the line below */
+	close_it(t);
+
+	t = start_cfg("daily = 1\nserver = " CDN "\nown = " DEAD "\n", 0);
+	quiet(4000);
+	menu_mirror();
+	shot("m8");                             /* Cloudflare; one's own grey */
+	key(81, 0);
+	key(81, 0);                             /* ↓ ↓: one's own */
+	quiet(300);
+	key(40, 0);
+	shot("m9");                             /* no answer; the one before named */
+	check("  the address before stays", cfg_has("server = " CDN, 0), 1);
+	key(41, 0);
+	close_it(t);
+
+	t = start("behind", 0);                 /* a mirror without the files */
+	quiet(4000);
+	key(78, 0);
+	click(300, 265);                        /* «Мастерская» */
+	key(40, 0);
+	quiet(3000);
+	shot("m10");
+	click(390, 372);                        /* «Зеркало…» of the message */
+	check("the message's button opens it", __mv_wm_titled(MIRROR), 1);
+	key(41, 0);
+	quiet(500);
+	key(59, 0);
+	key(40, 0);                             /* «Обновить всё»: each asked (run.sh) */
+	quiet(3000);
+	shot("m11");
+	key(40, 0);
+	close_it(t);
+}
 static void nocard(void)
 {
 	mv_tid_t t = start("ok", 0);
@@ -424,7 +529,7 @@ int32_t k_init_task(void *arg)
 {
 	(void)arg;
 	check("the fs task starts", __mv_fs_start(), 0);
-	int sys = !strncmp(text("/disk/mode.txt"), "system", 6), many = !strncmp(buf, "queue", 5), card = sys || many || !strncmp(buf, "main", 4);
+	int sys = !strncmp(text("/disk/mode.txt"), "system", 6), many = !strncmp(buf, "queue", 5), mirror = !strncmp(buf, "mirror", 6), card = sys || many || mirror || !strncmp(buf, "main", 4);
 	strcpy(port, text("/disk/port.txt"));
 	*strchr(port, '\n') = 0;
 	check("the settings on SD2", __mv_state_start(), card);
@@ -442,6 +547,7 @@ int32_t k_init_task(void *arg)
 	check("the ESP8266 joined", up, 1);
 	if (sys) system_();
 	else if (many) queue_();
+	else if (mirror) mirror_();
 	else if (card) main_();
 	else nocard();
 	__mv_wm_quit(0);

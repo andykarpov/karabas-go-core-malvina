@@ -79,6 +79,10 @@
 45 нет карты SD2
 # Programs in the catalogue: %ld · %s · %s
 46 Программ в каталоге: %ld · %s · %s
+# from %s
+47 с %s
+# Programs in the catalogue: %ld · %s · %s · %s
+48 Программ в каталоге: %ld · %s · %s · %s
 # Install
 50 Установить
 # Update
@@ -125,6 +129,8 @@
 77 Версия %s
 # They are installed on SD2; the image does not change.
 78 Ставятся на SD2, образ не меняется.
+# Mirror…
+79 Зеркало…
 # All kinds
 80 Все разделы
 # Games
@@ -211,3 +217,47 @@
 149 %s и ещё %ld
 # What was fetched stays: try again later.
 150 Скачанное осталось, попробуйте ещё раз позже.
+# karabas.uk through Cloudflare
+160 karabas.uk через Cloudflare
+# karabas.uk directly
+161 karabas.uk напрямую
+# “%s” is not installed.\nThe mirror %s does not have its file yet.
+162 «%s» не установлена.\nНа зеркале %s этого файла пока нет.
+# The mirror %s does not have these files yet.
+163 На зеркале %s этих файлов пока нет.
+# The catalogue's mirror
+164 Зеркало каталога
+# Where the programs and updates are fetched from
+165 Откуда загружать программы и обновления
+# the fastest as a rule
+166 обычно быстрее всего
+# slower when the server is far
+167 медленнее, если сервер далеко
+# The catalogue's signature is checked from any address.
+168 Подпись каталога проверяется с любого адреса.
+# The one before stays: %s.
+169 Действует прежний: %s.
+# An address of your own
+170 Свой адрес
+# http://address/folder
+171 http://адрес/папка
+# Apply
+172 Применить
+# An http:// address is needed: https does not work here.
+173 Нужен адрес http://: https здесь не работает.
+# This is not an address: http://address/folder is needed.
+174 Это не адрес: нужен вида http://адрес/папка.
+# There is no network: it is set up in Settings.
+175 Нет сети: она включается в «Настройках».
+# Fetching the catalogue from %s…
+176 Загружаю каталог с %s…
+# There is no catalogue at this address.
+177 По этому адресу нет каталога.
+# The catalogue's signature is wrong.
+178 Подпись каталога неверна.
+# The catalogue is of a newer kind: update Malvina.
+179 Каталог нового вида: обновите Malvina.
+# The address does not answer.
+180 Адрес не отвечает.
+# The catalogue did not open:\nthe mirror %s does not have it.
+181 Каталог не открылся:\nна зеркале %s его нет.

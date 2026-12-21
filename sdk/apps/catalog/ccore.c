@@ -1,4 +1,5 @@
 /* Malvina OS (О24): the core of Catalog.mvx (ccore.h). */
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -241,6 +242,41 @@ void cat_url(const char *base, const uint8_t sum[32], char *o, size_t n)
 {
 	size_t at = (size_t)snprintf(o, n, "%s/files/", base);
 	for (int k = 0; k < 32 && at + 2 < n; k++) at += (size_t)snprintf(o + at, n - at, "%02x", sum[k]);
+}
+int cat_addr(const char *in, char *o, size_t n)
+{
+	while (*in == ' ') in++;
+	size_t len = strlen(in);
+	while (len && in[len - 1] == ' ') len--;
+	if (len >= 8 && !strncasecmp(in, "https://", 8)) return CA_HTTPS;
+	if (len >= 7 && !strncasecmp(in, "http://", 7)) { in += 7; len -= 7; }
+	while (len && in[len - 1] == '/') len--;
+	if (len > 12 && !strncmp(in + len - 12, "/catalog.txt", 12)) len -= 12;
+	while (len && in[len - 1] == '/') len--;
+	if (len + 8 > n) return CA_BAD;
+	size_t k = 0;
+	while (k < len && (isalnum((unsigned char)in[k]) || in[k] == '.' || in[k] == '-')) k++;
+	if (!k) return CA_BAD;
+	if (k < len && in[k] == ':') {
+		uint32_t port = 0;
+		size_t d = ++k;
+		while (k < len && k - d < 5 && in[k] >= '0' && in[k] <= '9') port = port * 10 + (uint32_t)(in[k++] - '0');
+		if (!port || port > 65535) return CA_BAD;
+	}
+	if (k < len && in[k] != '/') return CA_BAD;
+	for (; k < len; k++) if ((unsigned char)in[k] <= ' ' || (unsigned char)in[k] >= 127 || strchr("?#\"\\<>", in[k])) return CA_BAD;
+	memcpy(o, "http://", 7);
+	memcpy(o + 7, in, len);
+	o[7 + len] = 0;
+	return CA_OK;
+}
+void cat_host(const char *addr, char *o, size_t n)
+{
+	if (!strncmp(addr, "http://", 7)) addr += 7;
+	size_t k = strcspn(addr, ":/");
+	if (k >= n) k = n - 1;
+	memcpy(o, addr, k);
+	o[k] = 0;
 }
 
 void h_start(struct chttp *h, uint32_t max, int (*sink)(void *, const uint8_t *, uint32_t), void *ctx)

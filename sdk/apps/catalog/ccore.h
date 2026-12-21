@@ -61,6 +61,11 @@ int cat_cmp(const char *a, const char *b);              /* two names, folded: < 
 void cat_do_text(const struct cat *c, const struct cat_pkg *p, char *o, size_t n);     /* os/dos/pkg.h's .do */
 void cat_url(const char *base, const uint8_t sum[32], char *o, size_t n);
 int cat_hex(const char *s, uint8_t sum[32]);            /* 64 digits */
+/* О32: a mirror's address as typed -> "http://host[:port][/folder]" (n bytes with the 0): spaces around, "/" and "/catalog.txt" at
+ * the end dropped, http:// added */
+enum { CA_OK = 0, CA_HTTPS = -1, CA_BAD = -2 };
+int cat_addr(const char *in, char *o, size_t n);
+void cat_host(const char *addr, char *o, size_t n);     /* its host, without the port */
 
 /* an HTTP answer in pieces: h_feed gives the body to sink; 0 more, 1 whole, < 0 bad (or the sink's) */
 struct chttp {

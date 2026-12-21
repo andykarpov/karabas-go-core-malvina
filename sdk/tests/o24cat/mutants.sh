@@ -42,6 +42,13 @@ mutant "the system's row on the card as any" catalog.c 's/S->sys->now.next != S-
 mutant "a cancelled system called ready" catalog.c 's/else if (e == CSE_OK \&\& is_sys(k)/else if (is_sys(k)/' system
 mutant "a fallen system kept for ever" catalog.c 's/(S->here\[k\].sd || fell(k))/S->here[k].sd/' system
 mutant "the system not taken away" cstore.c 's/r = ord.sys ? remove_sys() : do_remove();/r = do_remove();/' system
+mutant "an address not tried kept" catalog.c 's/^\tif (e != CSE_OK) {/\tif (0) {/' mirror
+mutant "a cancelled address taken" catalog.c 's/if (!mw || !m_try) return; /if (!m_try) m_try = 1; /;s/^\tm_want = m_try = 0;$/\tm_want = 0;/;s/if (m_try) cs_stop();//' mirror
+mutant "the address not written" catalog.c 's/^\tcs_cfg_write();$//' mirror
+mutant "one's own address forgotten" cstore.c 's/if (cs_cfg.own\[0\]) n += /if (0) n += /' mirror
+mutant "the files of the address before" cstore.c 's/cat_url(srv, f->sum/cat_url(CS_CDN, f->sum/' mirror
+mutant "404 as no connection" cstore.c 's/h->code >= 300 \&\& h->code < 500 ? CSE_NONE : CSE_NET/CSE_NET/' mirror
+mutant "Esc as the last button" catalog.c 's/^\t\tby_esc = .*$/\t\tby_esc = 0;/' mirror
 wait
 [ -s "$FAIL" ] && { cat "$FAIL"; exit 1; }
 echo "o24cat: $n mutants caught"

@@ -185,6 +185,17 @@ in the top bar. Nothing is installed by itself; the box "Check once a day" turns
 The catalogue's signature and the sum of every file are checked on the machine: what was changed or damaged on the way
 is not installed. If the connection is lost, install again: the files that came whole are not fetched twice.
 
+If the programs come badly from karabas.uk or the catalogue does not open at all, choose "File", "Mirror…":
+
+- **karabas.uk through Cloudflare** — as it is after the installation; the fastest as a rule.
+- **karabas.uk directly** — past Cloudflare. Slower when the server is far.
+- **An address of your own** — a copy of the catalogue on any HTTP server, for example `http://192.168.1.5:8080/malvina`.
+  `https://` addresses do not work.
+
+"Apply" fetches the catalogue from the new address first; if that fails, the one before stays. Only the chosen address is asked, for
+the updates of the system too. A copy of your own needs `catalog.txt`, `system.txt` and the folder `files` from
+`http://karabas.uk/store/malvina/`, unchanged: the signature is checked here as well.
+
 You can also put a program on the card yourself, in `/sd2/malvina/Programs`: it appears in the menu with the others.
 
 ## Settings

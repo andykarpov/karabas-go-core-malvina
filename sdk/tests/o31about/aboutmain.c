@@ -79,6 +79,7 @@ static int about(void)                  /* F10, to the left: the last menu; up: 
 }
 static void shot(const char *n)
 {
+	for (int k = 0; k < 150 && layers() < base + 2; k++) quiet(10);        /* told by its title, not on the screen yet: a program still busy with its start (nardy) */
 	say("ABOUTSHOT %s %d %d %d %d\nEMU SHOTS 1 %s\n", n, (int)W[0], (int)W[1], (int)W[2], (int)W[3], n);
 	quiet(120);
 }

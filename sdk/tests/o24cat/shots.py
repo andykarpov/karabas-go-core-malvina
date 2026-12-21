@@ -13,6 +13,8 @@ for line in open(run, errors='replace'):
     name = line.split()[1]
     im = Image.open(f'{shots}/{name}_000.png').convert('RGB')
     im.paste((255, 0, 255), (735, 0, 800, 25))
+    if name in ('m5', 'm6'):                  # О32: the made-up server's port in the field
+        im.paste((255, 0, 255), (216, 317, 610, 337))
     rp = f'{ref}/{name}.png'
     n += 1
     if '--update' in sys.argv:

@@ -150,6 +150,24 @@ int main(int argc, char **argv)
 	check("found", cat_find(&a, "") && cat_find(&a, "BATTLE") && cat_find(&a, "МОРСК") && cat_find(&a, "бой") && cat_find(&a, "елки") && cat_find(&a, "two") && cat_find(&a, "ships"), 1);
 	check("not found", cat_find(&a, "боя") || cat_find(&a, "x") || cat_find(&a, "Battleshipz"), 0);
 
+	static const struct { const char *in, *out; int r; } AD[] = {          /* О32 */
+		{ "http://h/a", "http://h/a", CA_OK }, { "  192.168.1.5:8080/m/  ", "http://192.168.1.5:8080/m", CA_OK }, { "HTTP://H.uk//", "http://H.uk", CA_OK },
+		{ "h/a/catalog.txt", "http://h/a", CA_OK }, { "h/catalog.txt", "http://h", CA_OK }, { "h:65535", "http://h:65535", CA_OK },
+		{ "https://h/a", 0, CA_HTTPS }, { "HTTPS://h", 0, CA_HTTPS }, { "", 0, CA_BAD }, { "http://", 0, CA_BAD }, { "/a", 0, CA_BAD }, { "ftp://h", 0, CA_BAD },
+		{ "h:", 0, CA_BAD }, { "h:0/a", 0, CA_BAD }, { "h:65536", 0, CA_BAD }, { "h:123456", 0, CA_BAD }, { "h/a b", 0, CA_BAD }, { "h/a?b", 0, CA_BAD }, { "h/п", 0, CA_BAD },
+		{ "h/23456789", "http://h/23456789", CA_OK }, { "h/234567890", 0, CA_BAD } };
+	for (unsigned k = 0; k < sizeof AD / sizeof AD[0]; k++) {
+		char *x = malloc(k < 19 ? 26 : 18);              /* the last two: just as long as fits, one more */
+		check(AD[k].in, cat_addr(AD[k].in, x, k < 19 ? 26 : 18), AD[k].r);
+		if (AD[k].out) check(AD[k].out, strcmp(x, AD[k].out), 0);
+		free(x);
+	}
+	char hs[8];
+	cat_host("http://ab.uk:80/c", hs, sizeof hs);
+	check("a host", strcmp(hs, "ab.uk"), 0);
+	cat_host("http://abcdefghij/c", hs, sizeof hs);
+	check("a long host cut", strcmp(hs, "abcdefg"), 0);
+
 	check("names in order", cat_cmp("Ёлка", "ежик") > 0 && cat_cmp("paint", "PAINT") == 0 && cat_cmp("Игра", "Игры") < 0 && cat_cmp("ab", "a") > 0 && cat_cmp("a", "ab") < 0 && cat_cmp("Шахматы", "Чат") > 0, 1);
 	static const struct { const char *t; uint32_t max; int closed, want; const char *body; } H[] = {
 		{ "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello", 100, 0, 1, "hello" },

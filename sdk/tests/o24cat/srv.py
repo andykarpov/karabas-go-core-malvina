@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """О24 o24cat: srv.py <www> <port file> <log>: the catalogue's made-up server. /ok/, /old/, /next/: the folders; over /ok/:
 /slow/ (a big file 8 ms a 2 KB), /bad/ (a byte of each big file changed), /cut/ (a big file's first asking broken off
-in its middle), /sig/ (a letter of the catalogue changed), /none/ (nothing there). /many/: updates, one broken off once, two always damaged; /gone/: its files not there. /sys/: with a newer system; /sysslow/."""
+in its middle), /sig/ (a letter of the catalogue changed), /none/ (nothing there). /many/: updates, one broken off once, two always damaged; /gone/: its files 503; /behind/: over /ok/, its files not there (404); /late/: the catalogue after 3 s (О32). /sys/: with a newer system; /sysslow/."""
 import http.server
 import os
 import sys
@@ -17,7 +17,12 @@ class H(http.server.BaseHTTPRequestHandler):
         with open(LOG, 'a') as f:
             f.write(self.path + '\n')
         real = os.path.join(WWW, mode if mode in ('old', 'next', 'many') else 'many' if mode == 'gone' else 'sys' if mode[:3] == 'sys' else 'ok', path)
-        if mode == 'none' or mode == 'gone' and path.startswith('files/') or '..' in path or not os.path.isfile(real):
+        if mode == 'gone' and path.startswith('files/'):
+            self.send_error(503)
+            return
+        if mode == 'late':
+            time.sleep(3)
+        if mode == 'none' or mode == 'behind' and path.startswith('files/') or '..' in path or not os.path.isfile(real):
             self.send_error(404)
             return
         d = open(real, 'rb').read()

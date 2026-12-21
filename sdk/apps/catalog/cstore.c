@@ -15,14 +15,14 @@
 #include "bearssl_hash.h"
 
 #define CFG "/disk/System/Settings/catalog.cfg"
-#define SERVER "http://dl.karabas.uk/store/malvina"   /* Cloudflare: 10 times the ESP8266's speed from the server itself */
 #define TEXT_F PKG_DIR "/catalog.txt"
 #define ICONS_F PKG_DIR "/icons.bin"
 #define UPD_F PKG_DIR "/updates.txt"
 #define SYS_F PKG_DIR "/system.txt"
 #define WAIT_MS 20000
 
-struct cs_cfg cs_cfg = { 1, SERVER };
+struct cs_cfg cs_cfg = { 1, CS_CDN, "" };
+static char srv[CS_ADDR];               /* the order's server: one for all of it */
 
 /* ---------------------------------------------------------------- files */
 static int32_t get_file(const char *p, void *b, uint32_t max)
@@ -48,7 +48,7 @@ static int put_file(const char *p, const void *b, uint32_t n)   /* beside, then 
 }
 void cs_cfg_read(void)
 {
-	char b[512], s[120];
+	char b[800], s[CS_ADDR];
 	int32_t n = get_file(CFG, b, sizeof b - 1);
 	if (n <= 0) return;
 	b[n] = 0;
@@ -56,12 +56,15 @@ void cs_cfg_read(void)
 		int v;
 		if (sscanf(l, "daily = %d", &v) == 1) cs_cfg.daily = v != 0;
 		else if (sscanf(l, "server = %119s", s) == 1 && !strncmp(s, "http://", 7)) strcpy(cs_cfg.server, s);
+		else if (sscanf(l, "own = %119s", s) == 1 && !strncmp(s, "http://", 7)) strcpy(cs_cfg.own, s);
 	}
+	if (strcmp(cs_cfg.server, CS_CDN) && strcmp(cs_cfg.server, CS_DIRECT)) strcpy(cs_cfg.own, cs_cfg.server);      /* one written by hand too */
 }
 void cs_cfg_write(void)
 {
-	char b[400];
+	char b[600];
 	int n = snprintf(b, sizeof b, "# The catalogue of programs: asked once a day (0: only by the button); the server (its catalogue is signed)\ndaily = %d\nserver = %s\n", cs_cfg.daily, cs_cfg.server);
+	if (cs_cfg.own[0]) n += snprintf(b + n, sizeof b - (size_t)n, "own = %s\n", cs_cfg.own);
 	mv_mkdir("/disk/System/Settings", 0755);
 	int32_t fd = mv_open(CFG, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
 	if (fd >= 0) { mv_write(fd, b, (uint32_t)n); mv_close(fd); }
@@ -114,7 +117,7 @@ static int by_socket(const char *url, struct chttp *h)
 		ssize_t k = recv(fd, b, sizeof b, 0);
 		if (k < 0) { if (errno != EINTR) r = CSE_NET; }
 		else if (!k) r = h_end(h) == 1 ? 1 : CSE_NET;
-		else if ((r = h_feed(h, b, (uint32_t)k)) == -1) r = CSE_NET;
+		else if ((r = h_feed(h, b, (uint32_t)k)) == -1) r = h->code >= 300 && h->code < 500 ? CSE_NONE : CSE_NET;
 	}
 	if (fd >= 0) close(fd);
 	return r;
@@ -124,7 +127,7 @@ static int by_fetch(const char *url, struct chttp *h)   /* the ZiFi32: the body 
 	static uint8_t b[2048];
 	struct mv_net_fetch f = { .size = sizeof f };
 	int32_t fd = mv_net_fetch(url, &f);
-	if (fd < 0) return CSE_NET;
+	if (fd < 0) return fd == MV_ENOENT ? CSE_NONE : CSE_NET;
 	int r = 0;
 	h->body = 1;
 	h->code = 200;
@@ -240,7 +243,7 @@ static void sys_row(struct cs_set *s, char *b, int net)         /* b: CAT_TEXT +
 	if (net) {
 		struct mem m = { (uint8_t *)b, 0, CAT_TEXT };
 		char url[160];
-		snprintf(url, sizeof url, "%s/system.txt", cs_cfg.server);
+		snprintf(url, sizeof url, "%s/system.txt", srv);
 		if (get(url, CAT_TEXT, to_mem, &m) == CSE_OK) { b[m.n] = 0; z = sys_read(b, m.n); }
 		if (z && (!y || z->d.ver > y->d.ver)) { put_file(SYS_F, b, m.n); free(y); y = z; }
 		else free(z);
@@ -274,7 +277,7 @@ static void icons(struct cs_set *s, int net)    /* the card's when they are the 
 	if (get_file(ICONS_F, s->icons, n + 1) == (int32_t)n && sum_ok(s->icons, n, s->c.icons)) return;
 	struct mem m = { s->icons, 0, n };
 	char url[240];
-	cat_url(cs_cfg.server, s->c.icons, url, sizeof url);
+	cat_url(srv, s->c.icons, url, sizeof url);
 	if (net && get(url, n, to_mem, &m) == CSE_OK && m.n == n && sum_ok(s->icons, n, s->c.icons)) { put_file(ICONS_F, s->icons, n); return; }
 	free(s->icons);
 	s->icons = 0;
@@ -330,9 +333,12 @@ static int ask(struct cs_set **out)             /* the server's catalogue; *out:
 		s->icons = 0;
 		s->sys = 0;
 		s->sysk = -1;
-		snprintf(url, sizeof url, "%s/catalog.txt", cs_cfg.server);
+		snprintf(url, sizeof url, "%s/catalog.txt", srv);
 		if ((r = get(url, CAT_TEXT, to_mem, &m)) == CSE_OK) {
 			raw[m.n] = 0;
+			if (strncmp(raw, "sig ", 4)) r = CSE_NONE;              /* some page */
+		}
+		if (r == CSE_OK) {
 			memcpy(s->text, raw, m.n + 1);
 			int c = cat_open(s->text, m.n, CAT_KEY, &s->c);
 			r = c == CE_OK ? CSE_OK : c == CE_NEW ? CSE_NEW : CSE_SIG;
@@ -341,7 +347,9 @@ static int ask(struct cs_set **out)             /* the server's catalogue; *out:
 			if (old->c.serial > s->c.serial) { cs_free(s); s = old; }       /* an old one sent again: not taken */
 			else { if (old->c.serial != s->c.serial) put_file(TEXT_F, raw, m.n); cs_free(old); }
 		} else if (r == CSE_OK) put_file(TEXT_F, raw, m.n);
-		if (r == CSE_OK) { icons(s, 1); sys_row(s, raw, 1); cs_here(s); *out = s; s = 0; }
+		if (r == CSE_OK) { icons(s, 1); sys_row(s, raw, 1); cs_here(s); }
+		if (r == CSE_OK && stop) r = CSE_STOP;
+		if (r == CSE_OK) { *out = s; s = 0; }
 	}
 	free(raw);
 	cs_free(s);
@@ -410,7 +418,7 @@ static int fetch(const char *to, const struct cat_file *f)      /* CSE_*: nothin
 	uint8_t got[32];
 	if ((t.fd = mv_open(to, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644)) < 0) return card(0) ? CSE_DISK : CSE_CARD;
 	br_sha256_init(&t.h);
-	cat_url(cs_cfg.server, f->sum, url, sizeof url);
+	cat_url(srv, f->sum, url, sizeof url);
 	int r = get(url, f->bytes, into_file, &t);
 	if (mv_close(t.fd) < 0 && r == CSE_OK) r = CSE_DISK;
 	br_sha256_out(&t.h, got);
@@ -537,7 +545,7 @@ static int32_t store_task(void *arg)
 			if ((s = kept())) { icons(s, 0); if (b) sys_row(s, b, 0); cs_here(s); }
 			free(b);
 		}
-		else if (ord.op == CO_CHECK) { card(0); r = ask(&s); }
+		else if (ord.op == CO_CHECK || ord.op == CO_TRY) { card(0); r = ask(&s); }
 		else if (ord.op == CO_INSTALL) r = ord.sys ? install_sys() : install();
 		else r = ord.sys ? remove_sys() : do_remove();
 		if (s) give(s);
@@ -568,9 +576,10 @@ void cs_quit(void)
 		mv_sleep_us(10000);
 	}
 }
-int cs_order(int op, const struct cs_set *s, int k)
+static int order_at(const char *server, int op, const struct cs_set *s, int k)
 {
 	if (ord.op) return 0;
+	snprintf(srv, sizeof srv, "%s", server);
 	stop = 0;
 	view.done = view.total = 0;
 	view.file[0] = view.id[0] = ord.id[0] = 0;
@@ -590,6 +599,8 @@ int cs_order(int op, const struct cs_set *s, int k)
 	mv_permit();
 	return 1;
 }
+int cs_order(int op, const struct cs_set *s, int k) { return order_at(cs_cfg.server, op, s, k); }
+int cs_try(const char *server) { return order_at(server, CO_TRY, 0, 0); }
 void cs_stop(void) { stop = 1; }
 void cs_look(struct cs_view *v) { mv_forbid(); *v = view; mv_permit(); }
 
@@ -597,6 +608,7 @@ int cs_daily(int ru)
 {
 	int64_t t = mv_clock(), was;
 	cs_cfg_read();
+	strcpy(srv, cs_cfg.server);
 	if (!cs_cfg.daily || !card(0)) return 0;
 	was = cs_checked();
 	if (was && t >= was && t - was < 24 * 3600) return 0;

@@ -1,13 +1,13 @@
-ver 4
-show 1.2.1
+ver 5
+show 1.3
 os 0.10
 kind system
 name Catalogue of programs
 name.ru Каталог программ
 about Installs and updates the programs
 about.ru Ставит и обновляет программы
-news Update all: a program that failed does not stop the others, it is tried once more
-news.ru «Обновить всё»: сбой одной программы не останавливает остальные, она пробуется ещё раз
+news File, Mirror…: programs and updates past Cloudflare or from an address of your own
+news.ru «Файл», «Зеркало…»: программы и обновления мимо Cloudflare или со своего адреса
 icon sdk/apps/catalog/icon.png
 file build/sdk/o4/catalog.mvx Programs/Catalog.mvx
 file sdk/apps/catalog/ru.cat System/Locale/ru/catalog.cat

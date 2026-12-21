@@ -18,8 +18,9 @@ struct cs_set {                         /* a catalogue read: the window's once t
 	char text[CAT_TEXT + 1];
 	uint8_t *icons;                 /* CAT_ICON each; NULL: not read */
 };
-enum { CO_NONE = 0, CO_LOAD, CO_CHECK, CO_INSTALL, CO_REMOVE };
-enum { CSE_OK = 0, CSE_NET = -1, CSE_SIG = -2, CSE_SUM = -3, CSE_CARD = -4, CSE_FULL = -5, CSE_DISK = -6, CSE_BUSY = -7, CSE_STOP = -8, CSE_NEW = -9 };
+enum { CO_NONE = 0, CO_LOAD, CO_CHECK, CO_INSTALL, CO_REMOVE, CO_TRY };        /* CO_TRY: CO_CHECK of another address (cs_try) */
+enum { CSE_OK = 0, CSE_NET = -1, CSE_SIG = -2, CSE_SUM = -3, CSE_CARD = -4, CSE_FULL = -5, CSE_DISK = -6, CSE_BUSY = -7, CSE_STOP = -8, CSE_NEW = -9,
+	CSE_NONE = -10 };               /* the server answers, the file is not there (a mirror that lags; no catalogue at that address) */
 struct cs_view {
 	int op;                         /* the order being done, CO_NONE: none */
 	int ended, err;                 /* ended: +1 by each order done, err: how (CSE_*) */
@@ -27,7 +28,10 @@ struct cs_view {
 	uint64_t room;                  /* free on the card, 0: no card */
 	char id[PKG_ID + 1], file[40];
 };
-struct cs_cfg { int daily; char server[120]; };
+#define CS_ADDR 120
+#define CS_CDN "http://dl.karabas.uk/store/malvina"     /* Cloudflare: 10 times the ESP8266's speed from the server itself */
+#define CS_DIRECT "http://karabas.uk/store/malvina"     /* О32: past it */
+struct cs_cfg { int daily; char server[CS_ADDR], own[CS_ADDR]; };       /* own: the address typed last, kept while another is chosen; "" none */
 extern struct cs_cfg cs_cfg;
 void cs_cfg_read(void);
 void cs_cfg_write(void);
@@ -35,6 +39,7 @@ void cs_cfg_write(void);
 int cs_start(void);                     /* the task; 0 no */
 void cs_quit(void);                     /* waits for it (a stop told: about a second at most) */
 int cs_order(int op, const struct cs_set *s, int k);    /* CO_INSTALL: package k of s; CO_REMOVE: too; 0: busy */
+int cs_try(const char *server);          /* the catalogue asked there, cs_cfg as it is; cs_stop: nothing is given; 0: busy */
 void cs_stop(void);
 void cs_look(struct cs_view *v);
 struct cs_set *cs_take(void);           /* a new catalogue, once; NULL none */
