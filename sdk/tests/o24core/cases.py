@@ -37,7 +37,7 @@ if r.returncode:
     sys.exit('cases: ' + r.stderr)
 os.replace(T + '/out/catalog.txt', T + '/c.txt')
 for k, (a, b) in enumerate((('System/Games/w.dat', 'System/Settings/w'), ('ver 11', 'ver 0'), ('Programs/W.mvx', 'Programs/../W'), ('kind game', 'kind toy'),
-                            ('about Chains\n', ''), ('Programs/W.mvx', 'Programs/Paint.mvx'), ('show 1.1', 'show 1.1.1.1.1.1.1'))):
+                            ('about Chains\n', ''), ('Programs/W.mvx', 'Programs/Paint.mvx'), ('show 1.1', 'show 1.1.1.1.1.1.1'), ('show 1.1', 'show 1 1'))):
     make(T + f'/bad{k}', dict(PK, game=PK['game'].replace(a, b)))
     if tool(T + f'/bad{k}', T + '/badout').returncode == 0:
         sys.exit(f'cases: mkcatalog.py took {a} -> {b}')

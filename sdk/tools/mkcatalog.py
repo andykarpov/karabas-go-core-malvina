@@ -108,6 +108,8 @@ def package(folder, pid, root=None, read=True):
     for k in ('ver', 'show', 'os', 'kind', 'name', 'about', 'icon'):
         if not f.get(k):
             die(f'{pid}: no "{k}"')
+    if re.search(r'\s', f['show']):
+        die(f'{pid}: "show" with a blank (the line "old" is cut at blanks)')
     if not re.fullmatch(r'[1-9][0-9]{0,5}', f['ver']) or not re.fullmatch(r'[0-9]{1,3}\.[0-9]{1,3}', f['os']) or f['kind'] not in KINDS:
         die(f'{pid}: ver, os or kind')
     if not 1 <= len(files) <= MAX_FILES or len({p.lower() for _, p in files}) != len(files):
