@@ -17,6 +17,7 @@ import subprocess
 import sys
 import select
 import struct
+import time
 
 stamps, test, cmd = sys.argv[1], sys.argv[2], sys.argv[3:]
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
@@ -109,11 +110,13 @@ def drain():
                     read.setdefault(p, 'file')
 
 
+began = time.time()
 child = subprocess.Popen(cmd, close_fds=False)   # make's jobserver to the test's inner makes
 while child.poll() is None:
     select.select([ino], [], [], 0.2)
     drain()
 drain()
+print('time %4d s  %s' % (time.time() - began, test), flush=True)      # grep ^time build/check.log | sort -rn -k2
 if child.returncode:
     sys.exit(child.returncode)
 if lost:

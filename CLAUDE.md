@@ -28,6 +28,10 @@ The rules of the other karabas-go cores apply: standard video timing with syncs 
 - `make -C sdk check CHECK_J=3` — all OS tests without mutants (~1.5 min; a test whose inputs did not change since its
   green run is skipped, `CHECK_FORCE=1` runs all); `make -C sdk mutants CHECK_J=3` — the mutants of the files changed
   against master (`MUT_ALL=1`: all; ask before, it runs long).
+- **How much to test (user, 2026-12-21: no long runs for trivial changes).** A small change: only the test of what changed,
+  once (`make -C sdk <test>`, no mutants). Text, version, package or docs only: no OS tests. The full check: once, before a merge
+  into master; not again after a small fix found by it, only the test that failed. Mutants: only for a new or rewritten test, of that
+  test (`MUTANTS=1 make -C sdk <test>`). Anything over ~5 minutes: say how long and ask first. No repeats "to be sure".
 - `tests/run_f1.sh` — Ф1 checks, ~0.3 s: divtest, iotest, one-frame latency, frames by hash (`--update` after a look check).
 
 ## Memory

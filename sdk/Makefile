@@ -112,10 +112,10 @@ $(addprefix run-,$(CHECK_TESTS)): run-%:
 mutants: all $(EMU)
 	@python3 tests/mutscan.py
 	@if [ -n "$(MUT_ALL)" ]; then echo "mutants: all (MUT_ALL)"; \
-	   MALVINA_EMU_STOP_WRONG=1 $(MAKE) -s -j$(CHECK_J) -O check-tests; \
+	   MUTANTS=1 MALVINA_EMU_STOP_WRONG=1 $(MAKE) -s -j$(CHECK_J) -O check-tests; \
 	 else r=0; tests/mutlist.sh $(B)/mutlist.txt || r=$$?; \
-	   case $$r in 0) MUT_CHANGED=$(B)/mutlist.txt MALVINA_EMU_STOP_WRONG=1 $(MAKE) -s -j$(CHECK_J) -O check-tests ;; \
-	   2) MALVINA_EMU_STOP_WRONG=1 $(MAKE) -s -j$(CHECK_J) -O check-tests ;; 3) ;; *) exit 1 ;; esac; fi
+	   case $$r in 0) MUT_CHANGED=$(B)/mutlist.txt MUTANTS=1 MALVINA_EMU_STOP_WRONG=1 $(MAKE) -s -j$(CHECK_J) -O check-tests ;; \
+	   2) MUTANTS=1 MALVINA_EMU_STOP_WRONG=1 $(MAKE) -s -j$(CHECK_J) -O check-tests ;; 3) ;; *) exit 1 ;; esac; fi
 .PHONY: check-tests mutants $(addprefix run-,$(CHECK_TESTS))
 
 # О13: the book (docs/book) -> build/book/malvina-ru.pdf, malvina-en.pdf (pandoc + Chrome); bookcheck - in make check,
