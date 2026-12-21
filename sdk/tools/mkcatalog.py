@@ -26,10 +26,32 @@ KINDS = ('game', 'app', 'net', 'system')
 ROOTS = ('Programs/', 'System/Games/', 'System/Locale/', 'System/Bin/')
 LIMIT = {'show': 11, 'name': 47, 'name.ru': 47, 'about': 119, 'about.ru': 119, 'news': 159, 'news.ru': 159}   # bytes of UTF-8
 MAX_PKGS, MAX_FILES, MAX_TEXT = 64, 16, 48 * 1024
+# the last slot of each library (sdk/os/lib/*.lock) by the OS version that brought it: a program that asks for more slots
+# does not start on an older OS (MV_ELIBBAD). A new slot: a pair here, with the release that has it.
+SLOTS = {1: ('exec', (52, 0, 2), (53, 0, 7)), 2: ('dos', (40, 0, 2), (41, 0, 6), (42, 0, 7), (43, 0, 10)),
+         3: ('gfx', (26, 0, 2), (28, 0, 10)), 4: ('wm', (33, 0, 2), (35, 0, 7), (38, 0, 10)), 5: ('snd', (14, 0, 2), (16, 0, 7))}
 
 
 def die(s):
     sys.exit('mkcatalog: ' + s)
+
+
+def needs(data):
+    """the oldest OS (major, minor) whose libraries have the slots an MVX2 program asks for, and the library that says so"""
+    if data[:4] != b'MVX2' or len(data) < 64:
+        return (0, 0), ''
+    w = lambda at: int.from_bytes(data[at:at + 4], 'big')
+    at = w(8) + w(12) + 4 * w(28) + 8 * w(32)             # after the header, the image, the relocations and the imports
+    old, why = (0, 0), ''
+    for k in range(w(36)):
+        lib, n = data[at + 4 * k], int.from_bytes(data[at + 4 * k + 2:at + 4 * k + 4], 'big')
+        name, *had = SLOTS.get(lib, ('', (65535, 0, 0)))
+        since = next((s[1:] for s in had if n <= s[0]), None)
+        if not since:
+            die(f'a program asks for slot {n} of {name}: SLOTS here does not say which OS has it')
+        if since > old:
+            old, why = since, f'slot {n} of {name}'
+    return old, why
 
 
 def icon4444(path):
@@ -96,6 +118,9 @@ def package(folder, pid, root=None, read=True):
             die(f'{pid}: {e}')
         if not data:
             die(f'{pid}: {src} is empty')
+        since, why = needs(data)
+        if since > tuple(map(int, f['os'].split('.'))):
+            die(f'{pid}: {place} needs Malvina {since[0]}.{since[1]} ({why}), its "os" says {f["os"]}')
         h = hashlib.sha256(data).hexdigest()
         blobs[h] = data
         out.append(f'file {h} {len(data)} {place}')

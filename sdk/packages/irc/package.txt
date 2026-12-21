@@ -1,6 +1,6 @@
 ver 2
 show 1.1
-os 0.7
+os 0.10
 kind net
 name IRC chat
 name.ru Чат IRC
