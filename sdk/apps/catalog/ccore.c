@@ -90,9 +90,9 @@ int cat_open(char *t, uint32_t n, const uint8_t key[256], struct cat *c)
 			if (!p->name[1]) p->name[1] = p->name[0];
 			if (!p->about[1]) p->about[1] = p->about[0];
 			if (!p->news[1]) p->news[1] = p->news[0];
-			if (!p->name[2]) p->name[2] = p->name[1];
-			if (!p->about[2]) p->about[2] = p->about[1];
-			if (!p->news[2]) p->news[2] = p->news[1];
+			if (!p->name[2]) p->name[2] = p->name[0];   /* no Ukrainian: the English (user, 2026-12-21) */
+			if (!p->about[2]) p->about[2] = p->about[0];
+			if (!p->news[2]) p->news[2] = p->news[0];
 			p = 0;
 			continue;
 		} else return CE_TEXT;
@@ -156,7 +156,7 @@ int sysd_open(char *t, uint32_t n, const uint8_t key[256], uint32_t img, struct 
 		const char *q;
 		if (!a) {
 			if (strcmp(s, "done") || e[1] || !d->ver || !d->show || d->n <= SYSD_START || ru != d->nnews || (uk && uk != ru)) return CE_TEXT;
-			for (int k = uk; k < ru; k++) d->news[k][2] = d->news[k][1];
+			for (int k = uk; k < ru; k++) d->news[k][2] = d->news[k][0];
 			for (int k = 0; k < d->n; k++) {
 				if (!named) d->want[k] = k != SYSD_START;
 				if (d->want[k]) d->bytes += d->file[k].bytes;

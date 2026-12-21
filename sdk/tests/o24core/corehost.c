@@ -63,7 +63,7 @@ int main(int argc, char **argv)
 	check("its texts", !strcmp(g->show, "1.1") && !strcmp(g->name[0], "Malvina's Workshop") && !strcmp(g->name[1], "Мастерская Мальвины") && !strcmp(g->about[1], "Игра ёжика") && !g->news[0] && !g->news[1], 1);
 	check("no Russian: the English", !strcmp(q->name[1], "Zed") && !strcmp(q->about[1], "The last") && !strcmp(q->news[1], "Faster"), 1);
 	check("Ukrainian", !strcmp(g->name[2], "Майстерня Мальвіни") && !strcmp(p->news[2], "Нове"), 1);
-	check("  none: the Russian, else the English", !strcmp(g->about[2], "Игра ёжика") && !strcmp(q->name[2], "Zed") && !strcmp(q->news[2], "Faster"), 1);
+	check("  none: the English", !strcmp(g->about[2], "Chains") && !strcmp(q->name[2], "Zed") && !strcmp(q->news[2], "Faster"), 1);
 	check("  found by it, capitals folded", cat_find(g, "МАЙСТЕРНЯ МАЛЬВІНИ"), 1);
 	check("a file", !strcmp(c.file[g->file0 + 1].place, "System/Games/w.dat") && c.file[g->file0 + 1].bytes == 5, 1);
 	char o[2000], u[300];
@@ -133,7 +133,7 @@ int main(int argc, char **argv)
 	for (unsigned k = 0; k < sizeof B / sizeof B[0]; k++) {
 		char *x = load(argv[1], "s0", &n);
 		check("a system", sysd_open(x, n, CAT_KEY, B[k].img, &d), CE_OK);
-		check("its texts", d.ver == 26122500 && !strcmp(d.show, "0.11") && d.nnews == 2 && !strcmp(d.news[1][0], "Two") && !strcmp(d.news[1][1], "Два") && !strcmp(d.news[1][2], "Два") && d.n == 4 && !strcmp(d.file[3].place, "Programs/T.mvx"), 1);
+		check("its texts", d.ver == 26122500 && !strcmp(d.show, "0.11") && d.nnews == 2 && !strcmp(d.news[1][0], "Two") && !strcmp(d.news[1][1], "Два") && !strcmp(d.news[1][2], "Two") && d.n == 4 && !strcmp(d.file[3].place, "Programs/T.mvx"), 1);
 		for (int i = 0; i < 4; i++) check("its files for that image", d.want[i], B[k].want[i] - '0');
 		check("their bytes", d.bytes, B[k].bytes);
 		uint32_t m;
