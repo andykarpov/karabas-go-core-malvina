@@ -130,7 +130,7 @@ int csys_install(const struct sysd *d, const struct sys_now *n, const struct sys
 		if (io->have(p, f)) { io->done(f); continue; }
 		dirs_of(p);
 		place(q, sizeof q, keep ? keep : t, f->place);
-		if (keep && io->copy(q, p, f)) continue;
+		if (keep && k != SYSD_KERNEL && io->copy(q, p, f)) continue;     /* the kernel has the build in it: always another one, and half a minute to find that out */
 		if ((r = io->fetch(p, f))) return r;
 	}
 	if (io->halt()) return CSE_STOP;

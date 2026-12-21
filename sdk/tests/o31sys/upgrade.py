@@ -128,6 +128,12 @@ try:
     out = go('2', 23, 17000, [(1500, F2), (1700, ENTER), (12000, ENTER), (15000, F3)], {1650: '_updates', 11900: '_ready', 16900: '_installed'})
     want('the first one, then the second', systems(out) == ['1', '2'] and out.count('desktop 0') == 2)
     want('only the kernel fetched, the rest copied', open(W + '/srv.log').read().count('/sys/files/') == 1)
+    for k in 'ds':                       # both taken away in one go: the restart is offered after each; then as before that
+        run('cp', f'{W}/{k}.img', f'{W}/{k}2.img')
+    out = go('2b', 23, 9000, [(1500, F3), (2000, CTRL), (2003, DEL), (2700, 41), (3000, CTRL), (3003, DEL), (3700, ENTER)], {2600: '_one', 3600: '_two', 8900: '_image'})
+    want('both taken away at once: the image\'s', systems(out) == ['2', '0'])
+    for k in 'ds':
+        os.replace(f'{W}/{k}2.img', f'{W}/{k}.img')
     out = go('3', 23, 7000, [(1500, F3), (2000, CTRL), (2003, DEL), (2700, ENTER)], {2600: '_taken', 6900: '_back'})
     want('the second, taken away: the first', systems(out) == ['2', '1'])
     out = go('4', 23, 7000, [(1500, F3), (2000, CTRL), (2003, DEL), (2700, ENTER)], {2600: '_taken', 6900: '_back'})

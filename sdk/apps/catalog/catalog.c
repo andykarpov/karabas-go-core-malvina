@@ -576,7 +576,6 @@ static void tick(void)                  /* what the task did */
 			else if (e == CSE_NEW) tell(T(103, "The catalogue is of a newer kind.\nUpdate Malvina to open it."));
 			else if (e == CSE_DISK) tell(T(104, "Not enough memory."));
 		} else if (was.op == CO_INSTALL || was.op == CO_REMOVE || V.id[0]) {
-			int was_run = is_sys(k) && S->here[k].sd && S->sys->now.next == S->sys->now.run && !S->sys->now.fell;       /* the system taken away: the one that runs */
 			if (S) { cs_here(S); cs_updates_put(S, 0, ru); }
 			if (e != CSE_OK) nqueue = 0;
 			t[0] = 0;
@@ -590,7 +589,7 @@ static void tick(void)                  /* what the task did */
 			else if (e == CSE_OK && is_sys(k) && was.op != CO_REMOVE) {
 				snprintf(t, sizeof t, T(139, "Malvina %s is ready\nIt starts after a restart.\nThe system will close the programs and finish writing to the disks."), S->c.p[k].show);
 				offer_restart(t);
-			} else if (e == CSE_OK && was_run) {
+			} else if (e == CSE_OK && is_sys(k) && S->sys->now.run && S->sys->now.next != S->sys->now.run) {      /* the one that runs is taken away */
 				snprintf(t, sizeof t, T(140, "Malvina %s works after a restart.\nThe system will close the programs and finish writing to the disks."), S->here[k].sd ? S->here[k].sd_show : S->here[k].img_show);
 				offer_restart(t);
 			}

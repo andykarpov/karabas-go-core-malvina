@@ -340,9 +340,12 @@ static void system_(void)
 	check("the kernel, the files", same("/sd2/malvina/System/A/kernel.mvx", "/disk/kernel.new") && !strcmp(text("/sd2/malvina/System/A/System/Bin/cat.mvx"), "cat 1") && !strcmp(text("/sd2/malvina/System/A/Programs/Terminal.mvx"), "terminal 1"), 1);
 	check("not what the image has", there("/sd2/malvina/System/A/System/Bin/ls.mvx") + there("/sd2/malvina/System/A/start.mvx"), 0);
 	check("the image: the starter, its system beside", !strcmp(text("/disk/AUTORUN.MVX"), "the starter") && same("/disk/Malvina.mvx", "/disk/kernel.old") && !there("/disk/AUTORUN.NEW"), 1);
+	key(60, 0);
+	key(76, 224);                           /* under a question the menu's keys do nothing: not «Установлено», not «Удалить» */
+	quiet(1500);
+	check("under a question: not taken away", there("/sd2" SYS_STATE), 1);
 	shot("s3");                             /* «Malvina 0.11 готова» */
-	key(43, 0);
-	key(44, 0);                             /* «Позже» */
+	key(41, 0);                             /* Esc: as «Позже» */
 	key(60, 0);
 	shot("s4");                             /* «Установлено» */
 	check("no more in updates.txt", strstr(text(K "updates.txt"), "Malvina") == 0, 1);

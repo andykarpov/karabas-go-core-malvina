@@ -144,7 +144,7 @@ static int save(const char *p, const char *t)
 	mv_close(fd);
 	return 0;
 }
-static int copy(const char *a, const char *b, const struct cat_file *f) { if (!have(a, f)) return 0; copied_++; return !save(b, body(f->sum[0], f->sum[1])); }
+static int copy(const char *a, const char *b, const struct cat_file *f) { if (!f->sum[0]) check("the kernel: not looked for on the card", 0, 1); if (!have(a, f)) return 0; copied_++; return !save(b, body(f->sum[0], f->sum[1])); }
 static int fetch(const char *p, const struct cat_file *f) { fetched++; return save(p, body(f->sum[0], f->sum[1])); }
 static int room_is;
 static int room(uint32_t need) { return room_is && need > (uint32_t)room_is ? CSE_FULL : 0; }
