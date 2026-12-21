@@ -819,7 +819,7 @@ static void tick(void)                  /* what the task did */
 	if (s) {
 		cs_free(S);
 		S = s;
-		if (S->sysk >= 0) S->c.p[S->sysk].about[0] = S->c.p[S->sysk].about[1] = T(138, "The system: the desktop, the disks, the libraries");
+		if (S->sysk >= 0) S->c.p[S->sysk].about[0] = S->c.p[S->sysk].about[1] = S->c.p[S->sysk].about[2] = T(138, "The system: the desktop, the disks, the libraries");
 		icons_up();
 	}
 	if (V.ended != busy_seen) {

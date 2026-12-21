@@ -253,8 +253,8 @@ static void sys_row(struct cs_set *s, char *b, int net)         /* b: CAT_TEXT +
 	memset(p, 0, sizeof *p);
 	p->id = SYS_ID;
 	p->show = y->d.show;
-	p->name[0] = p->name[1] = "Malvina";
-	p->about[0] = p->about[1] = "";
+	p->name[0] = p->name[1] = p->name[2] = "Malvina";
+	p->about[0] = p->about[1] = p->about[2] = "";
 	p->ver = (int32_t)y->d.ver;
 	p->kind = CK_SYSTEM;
 	p->bytes = y->d.bytes;
