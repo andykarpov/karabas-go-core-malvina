@@ -3,7 +3,7 @@ Russian (text 0 of its catalog, named as its file in lowercase without .mvx), as
 import os
 
 SDK = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
-CATS = {'wm': 'os/wm', 'settings': 'apps/settings', 'files': 'apps/files', 'terminal': 'apps/term', 'apps': 'apps/apps'}
+CATS = {'wm': 'os/wm', 'settings': 'apps/settings', 'files': 'apps/files', 'terminal': 'apps/term'}
 
 
 def text(cat, n):

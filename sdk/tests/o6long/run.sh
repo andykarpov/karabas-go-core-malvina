@@ -1,7 +1,7 @@
 #!/bin/bash
 # О6.4 o6long: many programs at once (tests/o6long/longmain.c): 10 Clock copies pinned (dock.cfg), 16 running; the Dock's
 # rows compared pixel by pixel (longcheck.py); the submenu and Alt+Tab frames to look at; then broken wm sources.
-#   run.sh <build dir> <emulator> <kernel test .mvx> <o6apps image> <clock.mvx> <cross> "<cflags>" "<ld>" "<objects>" "<libraries>"
+#   run.sh <build dir> <emulator> <kernel test .mvx> <o6long image> <clock.mvx> <cross> "<cflags>" "<ld>" "<objects>" "<libraries>"
 set -e
 . "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
 O4=$1; EMU=$2; TEST=$3; IMG=$4; CLOCK=$5; CROSS=$6; KCFLAGS=$7; LDCMD=$8; OBJS=$9; LIBS=${10}
@@ -11,7 +11,7 @@ T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
 export MTOOLS_SKIP_CHECK=1
 cp "$IMG" "$T/base.img"
-for k in $(seq 6 40); do   # 6: the o6apps image has its Clock6 in Games (Б1.9)
+for k in $(seq 6 40); do   # 6: the image has its Clock6 in Games (Б1.9)
  mcopy -o -i "$T/base.img" "$CLOCK" "::Programs/Clock$k.mvx"; done
 { echo '# the programs pinned in the Dock, in order (wm writes it)'; for k in $(seq 17 26); do echo "pin = /disk/Programs/Clock$k.mvx"; done; } > "$T/dock.cfg"
 mmd -i "$T/base.img" ::System/Settings 2>/dev/null || true

@@ -2606,12 +2606,12 @@ static void menu_gone(int i)            /* window i closed or hidden: its menu s
 
 /* ---------------------------------------------------------------- О6.1 the menu at the sign (OS-API 61; sketch o6-launch.png A) */
 /* A click on the sign: "О Malvina", "Программы" (a submenu: the programs in /disk/Programs by their MVX2 name
- * and icon), "Все программы…", "Файлы", "Настройки…"; an item whose program is not on the disk is grey. A
+ * and icon), "Файлы", "Настройки…" (О30: "Все программы…" gone, the user: Files and this submenu do it); an item whose program is not on the disk is grey. A
  * choice starts the program detached, from a task of the server's (the server does not wait for the load). */
 #define SYS_PROGS 48
 #define POWER_APP "/disk/System/Power.mvx"   /* О28: switching off, the safe mode's window (apps/power) */
 enum { SYS_ABOUT = 1, SYS_ALL, SYS_FILES, SYS_SETTINGS, SYS_POWER, SYS_NONE = 99, SYS_PROG = 100, DOCK_NEW = 301, DOCK_PIN, DOCK_CLOSE, DOCK_AUTO, DOCK_PLACE, DOCK_HIDE = DOCK_PLACE + 3, UPD_OPEN = 400 };
-static const char *const sys_paths[] = { 0, "/disk/Programs/Settings.mvx", "/disk/System/Apps.mvx", "/disk/Programs/Files.mvx", "/disk/Programs/Settings.mvx", POWER_APP };
+static const char *const sys_paths[] = { 0, "/disk/Programs/Settings.mvx", 0 /* SYS_ALL: gone (О30) */, "/disk/Programs/Files.mvx", "/disk/Programs/Settings.mvx", POWER_APP };
 static char sys_name[SYS_PROGS][WM_NAME], sys_file[SYS_PROGS][48];
 static uint16_t sys_ic[SYS_PROGS][256];
 static int sys_n;
@@ -2796,7 +2796,6 @@ static void sys_open_as(int fresh)      /* fresh: just read by the task (not com
 	}
 	for (int k = 0; k < sys_n; k++) if (!sys_grp[k]) sys_item(sys_name[k], SYS_PROG + (uint32_t)k, 0, 2, sys_ic[k]);
 	if (!sys_n) sys_item(T(12, "no programs"), SYS_NONE, MV_MENU_OFF, 2, 0);
-	sys_item(T(13, "All programs…"), SYS_ALL, sys_have(sys_paths[SYS_ALL]) ? 0 : MV_MENU_OFF, 1, 0);
 	sys_item(0, 0, MV_MENU_SEP, 1, 0);
 	sys_item(T(14, "Files"), SYS_FILES, sys_have(sys_paths[SYS_FILES]) ? 0 : MV_MENU_OFF, 1, 0);
 	sys_item(T(15, "Settings…"), SYS_SETTINGS, sys_have(sys_paths[SYS_SETTINGS]) ? 0 : MV_MENU_OFF, 1, 0);

@@ -236,6 +236,8 @@ static void usb(void)                   /* the console is silent while it is ope
 	quiet(400);                             /* what waits for the console would go with the open */
 	check("a child opens it and ends", in_child(c_usb), 5);
 	quiet(60);
+	extern int32_t __mv_usb_held(void);
+	check("  wm gave it back at the child's end (no dos call meanwhile)", __mv_usb_held(), 0);
 	say("USBBACK\n");
 	fd = mv_open("/dev/usb", MV_O_RDONLY, 0);
 	mv_close(fd);

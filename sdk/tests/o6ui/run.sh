@@ -89,4 +89,11 @@ mutant "NUMBER: the text kept on leaving"     ui/ui.c 's/if (o->kind == MV_UI_NU
 mutant "NUMBER: a letter typed"               ui/ui.c "s/(ev->ch >= '0' \&\& ev->ch <= '9' \&\&/(ev->ch >= '0' \&\&/"
 mutant "NUMBER: a refused key cuts the selected" ui/ui.c 's/if (!ok) { memcpy(e->text, was, sizeof was); e->cur = wc; e->anchor = wa; return 0; }/if (!ok) { redraw(u, u->focus); return 0; }/'
 mutant "NUMBER: no MV_UI_EDIT when typed"     ui/ui.c 's/: act(a, u->focus, MV_UI_EDIT, 0);   \/\* EDIT/: 0;   \/* EDIT/'
+mutant "О30 from o6apps: the grid's selection without its frame"  ui/ui.c 's/if (foc) frame(u, xx + 2, yy, g.cw - 4, g.sel, C(UI_ACC_L), 0);/(void)0;/'
+mutant "О30 from o6apps: a long name not cut"          ui/ui.c 's/\tif (tw > maxw) {/\tif (0) {/'
+mutant "О30 from o6apps: the columns not in the middle" ui/ui.c 's|g->ox = e->x + (p ? 0 : 1) + (room - g->cols \* g->cw) / 2;|g->ox = e->x + (p ? 0 : 1);|'
+mutant "О30 from o6apps: not scrolled to the selection" ui/ui.c 's/if (r >= e->top + g.vis) e->top = r - g.vis + 1;/(void)0;/'
+mutant "О30 from o6apps: the icons 32 not their own cells" ui/ui.c 's/int big = !e->isz || e->isz >= 48, p/int big = 1, p/'
+mutant "О30 from o6apps: down: the next, not the row below" ui/ui.c 's/v = v < 0 ? 0 : v + g.cols < n ? v + g.cols : v;/v = v < 0 ? 0 : v + 1 < n ? v + 1 : v;/'
+mutant "О30 from o6apps: a double click not Enter"     ui/ui.c 's/if (k == e->last_row \&\& ms - e->last_ms < DCLICK) {/if (0) {/'
 echo "o6ui: $n mutants caught"

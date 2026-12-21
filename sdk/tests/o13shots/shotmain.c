@@ -207,7 +207,6 @@ int32_t k_init_task(void *arg)
 	one("mines", "/disk/Programs/Games/Mines.mvx", 0, 0, 0);
 	one("solitaire", "/disk/Programs/Games/Solitaire.mvx", 0, 0, 0);
 	one("fifteen", "/disk/Programs/Games/Fifteen.mvx", 0, 0, 0);
-	one("apps", "/disk/System/Apps.mvx", 0, 0, 0);
 	one("power", "/disk/System/Power.mvx", 0, 0, 0);
 
 	/* chapter 3: scripts (the examples of /disk/Documents/BASIC and /Lua) */

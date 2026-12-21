@@ -1,5 +1,5 @@
 /* О6.3 o6en: the system in English, its built-in language (no locale.cfg; the user 2026-12-07): Settings' three pages,
- * Files with its File menu and the context menu of the empty place, Programs (Apps.mvx), the sign's menu, the desktop.
+ * Files with its File menu and the context menu of the empty place, the sign's menu, the desktop.
  * The texts checked by the windows' titles and wm's; the frames en_*.png are for a look (tests/o6en/run.sh). */
 #include <stdarg.h>
 #include <stdio.h>
@@ -140,20 +140,12 @@ int32_t k_init_task(void *arg)
 	quiet(300);
 	check("  ended", __mv_alive(f), 0);
 
-	/* the sign's menu, Programs */
+	/* the sign's menu (О30: "All programs…" gone) */
 	click(16, 10);
+	for (int k = 0; k < 100 && __mv_wm_menu_open() != 3; k++) quiet(50);   /* О29: put off while wm's task reads the programs */
 	check("the sign's menu", __mv_wm_menu_open(), 3);
 	shot("en_sign");
 	keys("41 41u");
-	mv_tid_t a = start("/disk/System/Apps.mvx");
-	check("Programs", wait_title("Programs"), 1);
-	quiet(400);
-	point(790, 590, 0);
-	shot("en_apps");
-	keys("41 41u");
-	check("  Esc: gone", gone_title("Programs"), 1);
-	quiet(300);
-	check("  ended", __mv_alive(a), 0);
 
 	mv_clock_set(clk0 + (int64_t)((mv_time_us() - us0) / 1000000));
 	say("O6EN END %d WRONG\n", bad);
