@@ -1,6 +1,7 @@
 /* Malvina OS kernel (О1): tasks, the scheduler, signals, time, exceptions, kernel calls (kernel.h). */
 #include "kernel.h"
 #include "mv/hw.h"
+#include "os/sysslot.h"
 
 
 static struct k_task tasks[K_TASKS];
@@ -618,6 +619,7 @@ static int32_t c_meminfo(uint32_t *a, struct k_task *c)
 #define K_PATCH 1                     /* a fixes-only release: mv_os_info.patch (0.2.2 was О17; 0.3.1: О18.2, code online) */
 static const volatile uint32_t rel_tag[2] = { 0x4D565242u, 0 };
 static uint32_t boot_flags;             /* О28: MV_BOOT_SAFE, from the boot mailbox */
+static uint32_t boot_sys;               /* О31: SYS_A..: the starter took this kernel from the card (os/start) */
 static int32_t c_osinfo(uint32_t *a, struct k_task *c)
 {
 	(void)c;
@@ -627,6 +629,7 @@ static int32_t c_osinfo(uint32_t *a, struct k_task *c)
 	oi.release = rel_tag[1];
 	oi.patch = K_PATCH;
 	oi.boot_flags = boot_flags;
+	oi.system = boot_sys;
 	oi.cpu_hz = 25000000;           /* the TG68K clock (Ф2.3 PLL: cpu 25 MHz); OS-API 75 */
 	const char *n = "Malvina OS";
 	for (int i = 0; n[i]; i++) oi.name[i] = n[i];
@@ -691,6 +694,8 @@ void k_main(void)
 	for (uint32_t i = 0; i < sizeof *p; i++) b[i] = 0;
 	boot_flags = MV_BOOT_SAFEM == MV_BOOT_SAFEOK ? MV_BOOT_SAFE : 0;
 	MV_BOOT_SAFEM = 0;                      /* this start only */
+	boot_sys = (MV_BOOT_SYS & ~3u) == SYS_TOLD && (MV_BOOT_SYS & 3) <= SYS_B ? MV_BOOT_SYS & 3 : SYS_IMAGE;
+	MV_BOOT_SYS = 0;
 	p->version = K_PUB_VERSION;
 	p->task_size = sizeof(struct k_task);
 	p->tasks = tasks;
@@ -700,6 +705,7 @@ void k_main(void)
 	k_obj_init();
 	kprintf("Malvina OS kernel %d.%d.%d: %d tasks, heap %d KB\n", K_VERSION >> 8, K_VERSION & 255, K_PATCH, K_TASKS, (0x400000 - (uint32_t)__bss_end) / 1024);
 	if (boot_flags) kprintf("safe mode\n");
+	if (boot_sys) kprintf("the system %c of SD2\n", (int)('A' + boot_sys - 1));
 	mv_tid_t init = spawn(k_init_task, 0, 0, MV_PRI_NORMAL, "init", 0, 0);
 	if (init > 0) k_find(init)->flags |= K_TF_SYSTEM;    /* correction 72: the system's (starts fs, wm, snd), not killed */
 	SYS_IRQ_STAT = 0x3F;

@@ -79,3 +79,19 @@
 50 Продолжить работу
 # If the system did not start, you can:
 51 Если система не запускалась, можно:
+# Malvina %d.%d is running, the one before
+60 Работает прежняя Malvina, %d.%d
+# Malvina %d.%d.%d is running, the one before
+61 Работает прежняя Malvina, %d.%d.%d
+# The new one, %s, did not start. Your files and settings are in place.
+62 Новая, %s, не запустилась. Файлы и настройки на месте.
+# It can be removed from SD2 or tried again.
+63 Её можно убрать с SD2 или попробовать ещё раз.
+# Remove %s
+64 Убрать %s
+# Go on
+65 Продолжить
+# Try again
+66 Попробовать ещё раз
+# It was not removed
+67 Не удалось убрать

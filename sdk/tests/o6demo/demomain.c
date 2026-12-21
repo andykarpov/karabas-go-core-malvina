@@ -16,6 +16,7 @@ int32_t __mv_wm_start(void);
 int32_t __mv_snd_start(void);
 int32_t __mv_net_start(void);
 mv_err_t __mv_wm_desktop(int32_t on);
+int32_t __mv_sys_up(void);              /* О31: a system of the SD2 card came up: started without a trial from now on */
 int32_t __mv_wm_autostart(void);        /* О26: the programs of autostart.cfg */
 mv_err_t __mv_wm_boot(int32_t step);   /* О8: the boot screen's steps (os/wm/wmsrv.h WM_BOOT_*) */
 static void say(const char *f, ...)
@@ -40,6 +41,7 @@ int32_t k_init_task(void *arg)
 	__mv_wm_boot(2);                        /* «Рабочий стол…» */
 	say("o6demo: c %ld, fs %ld, wm %ld, snd %ld, net %ld\n", c, fs, wm, snd, net);
 	say("o6demo: desktop %ld\n", (long)__mv_wm_desktop(1));
+	__mv_sys_up();
 	say("o6demo: started at the start: %ld\n", (long)__mv_wm_autostart());   /* О26: autostart.cfg */
 	for (;;) mv_sleep_us(10000000);
 }

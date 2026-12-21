@@ -13,6 +13,7 @@
 #include "locale.h"
 #include "l10n.h"
 #include "../../os/dos/pkg.h"
+#include "../../os/dos/sysup.h"
 
 #define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
 #define C_TEXT TH(0xFF1E2228u, TD_TXT)
@@ -148,7 +149,7 @@ static int box_ask(const struct box *b, int *checked)   /* waits for the answer;
 /* ---- the settings put back, the catalogue's programs taken away (the safe mode's window) */
 #define SET_CARD "/sd2/malvina/Settings"
 #define SET_DISK "/disk/System/Settings"
-static int fix_set, fix_pkg;
+static int fix_set, fix_pkg, fix_sys;   /* fix_sys: О31, the card's system is to be tried again */
 static int there(const char *p) { struct mv_stat st = { .size = sizeof st }; return mv_stat(p, &st) == 0; }
 static int32_t tree_del(const char *dir, int deep)      /* a folder with all in it */
 {
@@ -228,6 +229,50 @@ static int32_t packages_remove(void)
 	return 0;
 }
 
+/* ---- О31: the system fetched to the SD2 card did not come up, this is the one before (os/start, os/sysslot.h) */
+static int32_t system_again(void)
+{
+	struct sysstate s;
+	int32_t r = sys_state(&s);
+	if (r < 0) return r;
+	s.phase = SYS_NEW;
+	s.told = 0;
+	return sys_state_put(&s);
+}
+static int shut(uint32_t how);
+static void fell(void)
+{
+	static char l0[80], l1[120], take[60], why[64];
+	struct mv_os_info oi = { .size = sizeof oi };
+	struct sysstate s;
+	struct sys_ver v;
+	mv_os_info(&oi);
+	if (sys_state(&s) < 0 || s.phase != SYS_BAD) return;
+	sys_version(s.slot, &v);
+	if (!oi.patch) snprintf(l0, sizeof l0, T(60, "Malvina %d.%d is running, the one before"), oi.version >> 8, oi.version & 255);
+	else snprintf(l0, sizeof l0, T(61, "Malvina %d.%d.%d is running, the one before"), oi.version >> 8, oi.version & 255, (int)oi.patch);
+	snprintf(l1, sizeof l1, T(62, "The new one, %s, did not start. Your files and settings are in place."), v.show);
+	snprintf(take, sizeof take, T(64, "Remove %s"), v.show);
+	struct box b = { "Malvina", "!", { l0, l1, T(63, "It can be removed from SD2 or tried again.") }, 0, { T(65, "Go on"), T(66, "Try again") }, take, ORANGE, 560, MV_WIN_CENTER, 0, 0 };
+	for (;;) {
+		int r = box_ask(&b, 0);
+		int32_t e = 0;
+		if (r == 1) {
+			fix_sys = 1;
+			shut(MV_DOWN_RESTART);
+			fix_sys = 0;
+			if (sys_state(&s) == 0 && s.phase == SYS_NEW) { s.phase = SYS_BAD; sys_state_put(&s); }         /* not restarted after all */
+			continue;
+		}
+		if (r == 9) e = sys_take((int)oi.system);
+		else { s.told = 1; e = sys_state_put(&s); }
+		if (e >= 0 || r != 9) return;
+		snprintf(why, sizeof why, T(12, "Error %d. The card may be full or write-protected."), (int)e);
+		struct box x = { "Malvina", "!", { T(67, "It was not removed"), why }, 0, { T(15, "Close") }, 0, RED, 470, MV_WIN_CENTER, 0, 0 };
+		box_ask(&x, 0);
+	}
+}
+
 /* ---- the end of the work */
 static int shut(uint32_t how)           /* comes back only when it was cancelled */
 {
@@ -283,11 +328,12 @@ static int shut(uint32_t how)           /* comes back only when it was cancelled
 	int32_t r = 0;
 	if (fix_set) r = settings_reset();
 	if (r >= 0 && fix_pkg) r = packages_remove();
+	if (r >= 0 && fix_sys) r = system_again();
 	if (r < 0) {
 		char why[64];
 		if (o.w) box_close(&o);
 		snprintf(why, sizeof why, T(12, "Error %d. The card may be full or write-protected."), (int)r);
-		struct box b = { title, "!", { T(13, "The repair did not succeed"), why, T(14, "Malvina goes on in safe mode.") }, 0, { T(15, "Close") }, 0, RED, 470, MV_WIN_CENTER, 0, 0 };
+		struct box b = { title, "!", { T(13, "The repair did not succeed"), why, fix_sys ? 0 : T(14, "Malvina goes on in safe mode.") }, 0, { T(15, "Close") }, 0, RED, 470, MV_WIN_CENTER, 0, 0 };
 		box_ask(&b, 0);
 		return 0;
 	}
@@ -372,9 +418,10 @@ int main(int argc, char **argv)
 	l10n_cat = mv_cat_open("power");
 	fonts();
 	if (!r13 || !b13) return 1;
-	int safe = argc > 1 && !strcmp(argv[1], "safe");
-	mv_app_name(safe ? T(40, "Safe mode") : T(1, "Switching off"));
+	int safe = argc > 1 && !strcmp(argv[1], "safe"), back = argc > 1 && !strcmp(argv[1], "fell");
+	mv_app_name(back ? "Malvina" : safe ? T(40, "Safe mode") : T(1, "Switching off"));
 	if (safe) safe_window();
+	else if (back) fell();
 	else ask();
 	return 0;
 }

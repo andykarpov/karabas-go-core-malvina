@@ -22,7 +22,7 @@ enum {                                          /* of the system "slot": */
 	SYS_TRY = 2,                            /* being tried: the system writes SYS_GOOD at its desktop. Seen by the starter: it did not get there */
 	SYS_BAD = 3,                            /* it did not: "prev" is started */
 };
-struct sysstate {                               /* big-endian, 512 bytes */
+struct sysstate {                               /* fixed: big-endian, 512 bytes */
 	uint32_t magic;
 	uint8_t slot, phase;                    /* SYS_A.., SYS_GOOD.. */
 	uint8_t prev;                           /* what works when it does not: the other slot, SYS_IMAGE */

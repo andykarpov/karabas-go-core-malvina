@@ -91,6 +91,7 @@ struct mv_os_info {
 	char name[16];                  /* "Malvina OS" */
 	uint32_t release;               /* О15.6 (OS-API 87): the release build YYMMDDNN (mkrelease.sh writes it), 0: a test build */
 	uint32_t patch;                 /* О16 (OS-API 90): the third number, 0.2.1 = 1 (fixes-only releases), 0: none */
+	uint32_t system;                /* О31 (OS-API 97): which system runs: 0 the image's, 1, 2 one on the SD2 card (os/sysslot.h SYS_A, SYS_B) */
 };
 struct mv_hw_info {                     /* О25 (OS-API 93): the board and its core */
 	uint32_t size;

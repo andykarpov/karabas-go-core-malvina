@@ -68,7 +68,7 @@ def main():
     libs = [os.path.splitext(os.path.basename(d))[0] for d in defs]
     c = os.path.join(outdir, 'layout.c')
     with open(c, 'w') as f:
-        f.write('#include <stddef.h>\n#include "os/mvx2.h"\n#include "os/sd2svc.h"\n')
+        f.write('#include <stddef.h>\n#include "os/mvx2.h"\n#include "os/sd2svc.h"\n#include "os/sysslot.h"\n')
         for l in libs: f.write(f'#include "{l}.h"\n')
         f.write('unsigned long mv_layout[] = {\n')
         for name, fields in allstructs:
@@ -84,8 +84,8 @@ def main():
     with open(k, 'w') as f:
         f.write('#include <errno.h>\n#include <fcntl.h>\n#include <stdio.h>\n#include <sys/stat.h>\n'
                 '#include "os/types.h"\n#include "os/dos_types.h"\n')
-        f.write('#include "os/mvx2.h"\n#include "os/sd2svc.h"\n')
-        for st, n in (('mvx2_header', 64), ('mvx2_import', 8), ('mvx2_require', 4), ('sd2svc', 512)):
+        f.write('#include "os/mvx2.h"\n#include "os/sd2svc.h"\n#include "os/sysslot.h"\n')
+        for st, n in (('mvx2_header', 64), ('mvx2_import', 8), ('mvx2_require', 4), ('sd2svc', 512), ('sysstate', 512)):
             f.write(f'_Static_assert(sizeof(struct {st}) == {n}, "struct {st} is not {n} bytes");\n')
         for h in ('types.h', 'dos_types.h'):
             for name in re.findall(r'^#define MV_(E[A-Z]+|O_[A-Z]+|S_IF[A-Z]+|SEEK_[A-Z]+|F_[A-Z]+|FD_CLOEXEC)\s', open(os.path.join(OS, 'include', 'os', h)).read(), re.M):

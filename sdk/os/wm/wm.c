@@ -3184,6 +3184,7 @@ static void dock_do(uint32_t id)
 
 /* О26: the programs of autostart.cfg, once, from the task that starts the system (after the desktop); one after another: the
  * next when the one before has a window, ended, or after 3 s, so they lie in the list's order. Safe mode: none. The number started */
+int32_t __mv_sys_fell(void);             /* os/dos/dos.c */
 int32_t __mv_wm_autostart(void)
 {
 	static struct as_list l;                /* not 'autos': the server's own */
@@ -3193,6 +3194,7 @@ int32_t __mv_wm_autostart(void)
 		if (sys_have(POWER_APP)) run_path(POWER_APP, "safe");
 		return 0;
 	}
+	if (__mv_sys_fell() && sys_have(POWER_APP)) run_path(POWER_APP, "fell");       /* О31: the new system did not start, this is the one before */
 	if (as_load(&l)) return 0;
 	int32_t n = 0;
 	for (int32_t i = 0; i < l.n; i++) {

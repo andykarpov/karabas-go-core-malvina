@@ -4,6 +4,7 @@
 #include <string.h>
 #include "fs.h"
 #include "pkg.h"
+#include "sysup.h"
 #include "../kernel/kernel.h"
 
 int32_t __mv_fs_call(struct fs_req *r, uint32_t type)
@@ -142,6 +143,15 @@ int32_t __mv_safe_mode(void)             /* О28 */
 	mv_os_info(&oi);
 	return (oi.boot_flags & MV_BOOT_SAFE) != 0;
 }
+static int32_t sys_now(void)             /* О31: SYS_A..: a system of the card runs */
+{
+	struct mv_os_info oi = { .size = sizeof oi };
+	mv_os_info(&oi);
+	return (int32_t)oi.system;
+}
+int32_t __mv_system(void) { return sys_now(); }
+int32_t __mv_sys_up(void) { return __mv_safe_mode() ? 0 : sys_up(sys_now()); }          /* the desktop is there: this system works */
+int32_t __mv_sys_fell(void) { return __mv_safe_mode() ? 0 : sys_fell(); }
 mv_err_t __mv_fs_end(int32_t how)        /* what is open for writing synced, then fs ends: 1 an error: it goes on, 2 it ends all the same; 3: synced only */
 {
 	struct fs_req r = { .n = (uint32_t)how };

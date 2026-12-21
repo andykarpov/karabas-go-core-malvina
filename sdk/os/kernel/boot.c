@@ -36,7 +36,7 @@ static void quiesce(int keep)
 	volatile uint32_t *v = (volatile uint32_t *)0;  /* the vectors: the ROM's, not the kernel's, which is about to go */
 	const uint32_t *rom = (const uint32_t *)0xF00000;
 	for (int i = 0; i < 256; i++) v[i] = rom[i];
-	MV_BOOT_MAGIC = 0; MV_BOOT_PROG = 0; MV_BOOT_PICM = 0; MV_BOOT_SAFEM = 0;
+	MV_BOOT_MAGIC = 0; MV_BOOT_PROG = 0; MV_BOOT_PICM = 0; MV_BOOT_SAFEM = 0; MV_BOOT_SYS = 0;
 }
 
 /* (file, n, go): n bytes, the 32-byte header first; go 0: only the header is looked at and need be there */

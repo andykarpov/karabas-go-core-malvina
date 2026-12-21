@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start apptemplatetest
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -493,7 +493,7 @@ $(KB)/locale_table.o: $(KB)/locale.h
 $(KB)/locale.o: os/locale/locale.c $(KHDR) $(KB)/locale.h $(KB)/exec.h $(KB)/dos.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
 # dos's fs task (О3): FatFs with the OS's own ffconf.h (os/dos), in the kernel image
-DOSHDR  := os/dos/fs.h os/dos/pkg.h os/dos/ffconf.h $(FATFS)/ff.h $(FATFS)/diskio.h
+DOSHDR  := os/dos/fs.h os/dos/pkg.h os/dos/sysup.h os/dos/ffconf.h $(FATFS)/ff.h $(FATFS)/diskio.h
 # (-Ios/dos first: CFLAGS has -Ifs, the SDK's own ffconf.h - one volume, 8 locks, no exFAT)
 $(KB)/%.o: os/dos/%.c $(DOSHDR) os/exec/libs.h $(KHDR) $(KB)/exec.h $(KB)/dos.h
 	$(CC) -Ios/dos $(KCFLAGS) -Ios/exec -I$(FATFS) -c -o $@ $<
@@ -503,7 +503,7 @@ $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/boot.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
            $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/stream.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/mvx2info.o $(KB)/dos_table.o \
-           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/pkg.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/image.o $(KB)/inflate.o $(KB)/imgsave.o $(KB)/deflate.o $(KB)/mvp.o $(KB)/tjpgd.o $(KB)/wm_table.o $(KB)/wm.o \
+           $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/pkg.o $(KB)/sysup.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/image.o $(KB)/inflate.o $(KB)/imgsave.o $(KB)/deflate.o $(KB)/mvp.o $(KB)/tjpgd.o $(KB)/wm_table.o $(KB)/wm.o \
            $(KB)/ui_table.o $(KB)/ui.o $(KB)/locale_table.o $(KB)/locale.o $(KB)/snd_table.o $(KB)/snd.o $(KB)/net_table.o $(KB)/net.o
 $(KB)/exec_table.o: $(KB)/exec.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/exec_table.S
@@ -1549,14 +1549,16 @@ importcheck: $(OP)/lt.mvx $(OP)/ltv.mvx tests/o2/importcheck.sh
 # from PW_SRC into PW_OUT.mvx (its mutants)
 PWAPP := apps/power
 PW_SRC ?= $(PWAPP)/power.c
+PW_SYSUP ?= os/dos/sysup.c
 PW_OUT ?= $(O4)/power
-$(O4)/power.mvx: $(PWAPP)/power.c $(PWAPP)/icon.png os/dos/pkg.c os/dos/pkg.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/locale.h os/include/l10n.h os/include/theme.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/power.mvx: $(PWAPP)/power.c $(PWAPP)/icon.png os/dos/pkg.c os/dos/pkg.h os/dos/sysup.c os/dos/sysup.h os/include/os/sysslot.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/locale.h os/include/l10n.h os/include/theme.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s power-mut PW_SRC=$(PWAPP)/power.c PW_OUT=$(O4)/power
 power-mut:
 	@mkdir -p $(dir $(PW_OUT))
 	$(CC) $(OSCFLAGS) -Wno-missing-field-initializers -Ios/include -I$(KB) -iquote $(PWAPP) -c -o $(PW_OUT).o $(PW_SRC)
 	$(CC) $(OSCFLAGS) -Wno-missing-field-initializers -Ios/include -I$(KB) -c -o $(PW_OUT)_pkg.o os/dos/pkg.c
-	$(O2LD) -o $(PW_OUT).elf $(OP)/crt0.o $(PW_OUT).o $(PW_OUT)_pkg.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
+	$(CC) $(OSCFLAGS) -Wno-missing-field-initializers -Ios/include -I$(KB) -c -o $(PW_OUT)_sysup.o $(PW_SYSUP)
+	$(O2LD) -o $(PW_OUT).elf $(OP)/crt0.o $(PW_OUT).o $(PW_OUT)_pkg.o $(PW_OUT)_sysup.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
 	python3 tools/mkmvx2.py $(PW_OUT).elf $(PW_OUT).mvx --name Power --gui --icon $(PWAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: power-mut
 # О6.2 Files.mvx: the file manager (apps/files; ficons.h, icon.png: docs/sketches/o6_desk.py --icons, committed)
@@ -2749,6 +2751,13 @@ $(ROOT)/build/o6board/pack.pak: $(O2)/c.mvx $(O5L)/lualib.mvx $(N1T)/tlslib.mvx 
 $(ROOT)/build/o6board/roots.ta: tools/mkta.py $(wildcard os/tls/certs/*.pem os/tls/certs/le/*.pem)
 	@mkdir -p $(ROOT)/build/o6board
 	python3 tools/mkta.py $@ --time 1796256000 $(wildcard os/tls/certs/*.pem) $(wildcard os/tls/certs/le/*.pem)
+# О31 o31sys: a system on the SD2 card, the ROM - the starter - the desktop, one that does not start (tests/o31sys)
+o31sys: $(ROOT)/build/o6board/o6demo.mvx $(ROOT)/build/o6board/malvina_o6demo.img $(STO)/start.mvx $(STO)/probe.mvx $(O4)/power.mvx $(B)/loader.rom os/pics/Boot.mvp $(EMU) $(wildcard tests/o31sys/* tests/o31sys/ref/*) apps/power/ru.cat
+	@tests/o31sys/run.sh $(B) $(EMU) $(ROOT)/build/o6board/malvina_o6demo.img $< "$(MAKE) -s -C $(CURDIR)" $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(ROOT)/build/o6board/demomain.o $(ROOT)/build/o6board/demoblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+$(ROOT)/build/o6board/malvina_o6demo.img:   # none yet: made; an older one will do (the test puts in what it looks at)
+	tests/o6demo/mk_o6_img.sh
+.PHONY: o31sys
 $(ROOT)/build/o6board/o6demo.mvx: tests/o6demo/demomain.c $(O3S)/blobs.S $(ROOT)/build/o6board/pack.pak $(KOBJ) $(KHDR) ld/mvx.ld
 	@mkdir -p $(ROOT)/build/o6board
 	$(CC) $(KCFLAGS) -Ios/exec -c -o $(ROOT)/build/o6board/demomain.o tests/o6demo/demomain.c

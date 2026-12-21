@@ -496,23 +496,30 @@ static int state_path(const char *p, char *out)  /* p: plain, absolute; 1: it li
 #define OVER_DIR "1:/malvina"
 int32_t __mv_safe_mode(void);            /* dos.c */
 static int safe_mode;                    /* О28: the image's own programs only (set with the state, FS_STATE) */
+int32_t __mv_system(void);               /* dos.c */
+static int sys_card;                     /* О31: SYS_A..: this system is the card's: its files of /disk/System from its own place */
+static int over_try(char *path, const char *dir)
+{
+	static char up[PATH_MAX_];
+	static FILINFO fi;
+	if (strlen(path) + strlen(dir) >= sizeof up) return 0;
+	strcpy(up, dir);
+	strcat(up, path + 2);
+	if (f_stat(up, &fi) != FR_OK || (fi.fattrib & AM_DIR)) return 0;
+	strcpy(path, up);
+	return 1;
+}
 static int over_path(char *path)        /* path_of's "0:/..."; 1: changed to the card's */
 {
 	static const char *const dirs[] = { "Programs/", "System/Games/", "System/Locale/", "System/Bin/" };
-	static char up[PATH_MAX_];
-	static FILINFO fi;
 	if (path[0] != '0' || !two_disks || !vols[1].sectors || safe_mode) return 0;
 	for (unsigned k = 0; k < sizeof dirs / sizeof dirs[0]; k++) {
 		size_t n = strlen(dirs[k]);
 		if (strncasecmp(path + 3, dirs[k], n) || !path[3 + n]) continue;
-		if (strlen(path) + sizeof OVER_DIR > sizeof up) return 0;
-		strcpy(up, OVER_DIR);
-		strcat(up, path + 2);
-		if (f_stat(up, &fi) != FR_OK || (fi.fattrib & AM_DIR)) return 0;
-		strcpy(path, up);
-		return 1;
+		if (over_try(path, OVER_DIR)) return 1;         /* a package's */
+		break;
 	}
-	return 0;
+	return sys_card && !strncasecmp(path + 3, "System/", 7) && over_try(path, sys_card == 1 ? "1:/malvina/System/A" : "1:/malvina/System/B");
 }
 
 static mv_tid_t cur_proc;               /* the process of the request being served */
@@ -1258,6 +1265,7 @@ static int32_t do_state(void)
 {
 	static FILINFO fi;
 	safe_mode = __mv_safe_mode();
+	sys_card = safe_mode ? 0 : __mv_system();
 	if (state_on) return 1;
 	if (!two_disks || !vols[1].sectors || vols[1].wp) return 0;
 	FRESULT r = f_stat(STATE_DIR, &fi);
