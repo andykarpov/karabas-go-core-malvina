@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about apptemplatetest
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -260,6 +260,35 @@ $(B)/loader_soc.rom: $(subst loader.o,loader_soc.o,$(LDROBJ)) $(LDR)/loader.ld $
 	  -o $(B)/loader_soc.elf $(subst loader.o,loader_soc.o,$(LDROBJ)) -L$(PICO)/lib -L$(B)/lib --start-group -lmv -lc -lgcc --end-group
 	$(CROSS)objcopy -O binary $(B)/loader_soc.elf $@
 loader: $(B)/loader.rom $(B)/loader_soc.rom
+# О31: the starter, /AUTORUN.MVX of the image: the image's system or the newer one on SD2 (os/start, os/include/os/sysslot.h)
+STO := $(B)/start
+STH := os/start/ffconf.h os/start/startfont.h os/include/os/sysslot.h os/include/os/sd2svc.h os/pics/bootlook.h include/mv.h include/mv/hw.h
+STC  = $(CC) -Ios/start -Ios/include -Ios/pics -Ilibmv $(CFLAGS) -Werror -ffunction-sections -fdata-sections
+STF := $(STO)/startfont.o $(STO)/diskio.o $(STO)/ff.o $(STO)/ffunicode.o
+$(STO)/%.o: os/start/%.c $(STH) $(PICO)/lib/libc.a
+	@mkdir -p $(STO)
+	$(STC) -c -o $@ $<
+$(STO)/ff.o $(STO)/ffunicode.o: $(STO)/%.o: $(FATFS)/%.c os/start/ffconf.h
+	@mkdir -p $(STO)
+	$(CC) -Ios/start $(CFLAGS) -ffunction-sections -fdata-sections -w -c -o $@ $<
+STL  = $(LD) $(subst ld/mvx.ld,ld/start.ld,$(LDFLAGS)) --gc-sections -u __mvx_bootpic
+$(STO)/start.mvx: $(STO)/start.o $(STF) $(B)/crt0.o $(LIBMV) $(LIBGCC) ld/start.ld tools/mkmvx.py
+	$(STL) -o $(STO)/start.elf $(B)/crt0.o $(STO)/start.o $(STF) -L$(PICO)/lib -L$(B)/lib --start-group -lmv -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(STO)/start.elf $@ --cross $(CROSS)
+# from STM_SRC into STM_OUT.mvx (the mutants of tests/o31start)
+start-mut:
+	$(STC) -c -o $(STM_OUT).o $(STM_SRC)
+	$(STL) -o $(STM_OUT).elf $(B)/crt0.o $(STM_OUT).o $(STF) -L$(PICO)/lib -L$(B)/lib --start-group -lmv -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(STM_OUT).elf $(STM_OUT).mvx --cross $(CROSS)
+.PHONY: start-mut
+$(STO)/probe.mvx: tests/o31start/probe.c $(B)/crt0.o $(LIBMV) $(LIBGCC) ld/mvx.ld include/mv/hw.h tools/mkmvx.py
+	@mkdir -p $(STO)
+	$(CC) $(CFLAGS) -c -o $(STO)/probe.o $<
+	$(LD) $(LDFLAGS) -u __mvx_bootpic -o $(STO)/probe.elf $(B)/crt0.o $(STO)/probe.o -L$(PICO)/lib -L$(B)/lib --start-group -lmv -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(STO)/probe.elf $@ --cross $(CROSS)
+o31start: $(STO)/start.mvx $(STO)/probe.mvx $(B)/loader.rom os/pics/Boot.mvp $(EMU) $(wildcard tests/o31start/*)
+	@tests/o31start/run.sh $(STO) $(EMU) $(B)/loader.rom
+.PHONY: o31start
 $(B)/exit7.mvx: ../tests/loader/exit7.c $(B)/crt0.o $(LIBMV) $(LIBMVFS) $(LIBGCC) ld/mvx.ld
 	$(CC) $(CFLAGS) -c -o $(B)/exit7.o $<
 	$(LD) $(LDFLAGS) -o $(B)/exit7.elf $(B)/crt0.o $(B)/exit7.o $(LIBS)

@@ -47,6 +47,8 @@
 /* О28: the OS starts in safe mode (F8 in the loader, dos mv_shutdown): the kernel reads the word at its start and clears it */
 #define MV_BOOT_SAFEM   (*(volatile uint32_t *)0x00FFF8)
 #define MV_BOOT_SAFEOK  0x53414645u                          /* 'SAFE' */
+/* О31: the starter tells which system it starts (os/sysslot.h SYS_TOLD | SYS_A..); the kernel reads and clears it */
+#define MV_BOOT_SYS     (*(volatile uint32_t *)0x00FFFC)
 #define MVX_F_BOOTPIC   1u                                   /* MVX1 header word 6 (byte 24): keeps the boot screen */
 #define CTRL_OVL      1
 #define IRQ_INPUT 1

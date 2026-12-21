@@ -22,7 +22,7 @@ def main():
         img = os.path.join(d, 'img.bin')
         subprocess.run([cross + 'objcopy', '-O', 'binary', '-R', '.bss', elf, img], check=True)
         data = open(img, 'rb').read()
-    load, entry = 0x010000, syms['_start']
+    load, entry = syms.get('__start_at', 0x010000), syms['_start']   # __start_at: О31, the starter lies high (ld/start.ld)
     bss = syms['__bss_end'] - syms['__bss_start']
     if syms['__bss_start'] != load + len(data):
         # padding between data and bss (alignment): keep the image up to the bss
