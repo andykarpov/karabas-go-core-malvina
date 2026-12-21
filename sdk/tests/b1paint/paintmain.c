@@ -7,6 +7,8 @@
  *  (PAINTSHOT canvas): paintcheck.py: both files the same as it; Ctrl+4: 400 % with the grid (p6), Ctrl+1; F10: the
  *  File menu (p7); Правка - Размер холста… (p8), Esc; a dot, Ctrl+N: «Сохранить изменения?» (p9), Esc; Ctrl+S
  *  (b.bmp), Ctrl+N: «Новый рисунок» (p10): 320 × 200, Создать; pic.png opened by Files' way (mv_app_open): p11;
+ *  the memory eaten: b.bmp opened in the old canvas' place, cut.png (broken: p12, b.bmp still) and big.png (no
+ *  memory, said in words: p13) not opened, a dot on b.bmp (p14); given back:
  *  big.png (1024 x 700): reduced, so Ctrl+S asks for a name; a dot, closed: asked, «Не сохранять»: ended,
  *  paint.cfg (PAINTCFG lines).
  * PAINT_COST: the costs (the fill, the views, the saves, the openings) as cost: lines. */
@@ -159,6 +161,19 @@ static void costs(void)                 /* PAINT_COST's lines: "what us" */
 	}
 	mv_unlink("/disk/paint.cost");
 }
+static void *eaten[64];
+static int neaten;
+static void eat(uint32_t keep)          /* the memory taken so that no free piece is bigger than keep */
+{
+	struct mv_mem_info m = { .size = sizeof m };
+	for (mv_mem_info(&m); m.sram_largest > keep && neaten < 64; mv_mem_info(&m))
+		if (!(eaten[neaten] = mv_alloc(m.sram_largest - keep > 64 ? m.sram_largest - keep : 64, 0))) break;
+		else neaten++;
+	mv_mem_info(&m);
+	say("memory: %lu free, the largest piece %lu\n", (unsigned long)m.sram_free, (unsigned long)m.sram_largest);
+	check("  no piece for a 640 x 400 canvas", m.sram_largest < 640 * 400 * 2, 1);
+}
+static void eat_free(void) { while (neaten) mv_free(eaten[--neaten]); }
 static void ask_answer(int b)           /* «Сохранить изменения?» (400 x 104, titled Рисовалка): button b (0 the right one) */
 {
 	int32_t r[4];
@@ -310,6 +325,35 @@ int32_t k_init_task(void *arg)
 	check("  drawn", wait_cost("open"), 1);
 	shot_win("p11");
 	costs();
+	/* О31: too little memory for a second canvas: the old one's place is used; not opened: the old picture back */
+	check("Untitled.png (640 x 400)", mv_app_open("/disk/Programs/Paint.mvx", "/disk/Documents/Untitled.png") > 0, 1);
+	check("  opened", win_of("Untitled.png — Рисовалка", CW, CH), 1);
+	check("  drawn", wait_cost("open"), 1);
+	costs();
+	eat(300000);
+	check("b.bmp, little memory", mv_app_open("/disk/Programs/Paint.mvx", "/disk/Documents/b.bmp") > 0, 1);
+	check("  opened in the old canvas' place", win_of("b.bmp — Рисовалка", CW, CH), 1);
+	check("  drawn", wait_cost("open"), 1);
+	costs();
+	eat(300000);
+	check("cut.png (its half), little memory", mv_app_open("/disk/Programs/Paint.mvx", "/disk/Documents/cut.png") > 0, 1);
+	check("  said", titled("Рисовалка", 1), 1);
+	keys("41 41u");
+	check("  still b.bmp", titled("Рисовалка", 0) && win_of("b.bmp — Рисовалка", CW, CH), 1);
+	shot_win("p12");
+	check("big.png, little memory", mv_app_open("/disk/Programs/Paint.mvx", "/disk/Documents/big.png") > 0, 1);
+	check("  said", titled("Рисовалка", 1), 1);
+	shot_win("p13");                        /* in words, over b.bmp */
+	keys("41 41u");
+	check("  still b.bmp", titled("Рисовалка", 0) && win_of("b.bmp — Рисовалка", CW, CH), 1);
+	tool(0);
+	click(CX + 600, CY + 40);               /* a dot: it draws on */
+	check("  a dot: changed", win_of("*b.bmp — Рисовалка", CW, CH), 1);
+	shot_win("p14");
+	keys("224 22 22u 224u");                /* Ctrl+S */
+	check("  saved", win_of("b.bmp — Рисовалка", CW, CH), 1);
+	costs();
+	eat_free();
 	check("big.png (1024 x 700)", mv_app_open("/disk/Programs/Paint.mvx", "/disk/Documents/big.png") > 0, 1);
 	int big = 0;
 	for (int k = 0; k < 6 && !big; k++) big = win_of("big.png — Рисовалка", CW, CH);   /* 30 s: decoded, reduced */

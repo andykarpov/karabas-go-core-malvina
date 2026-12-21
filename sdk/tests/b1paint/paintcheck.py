@@ -4,12 +4,13 @@ it saved: «Untitled.png» (mv_image_save) and b.bmp (its own BMP) read by PIL, 
 the screen (PAINTSHOT canvas: the emulator's frame, RGB565 widened its own way: within 7 a channel).
 
   paintcheck.py <run output> <shots dir> <ref dir> <saved dir> [--update]
-  paintcheck.py make <dir>      the pictures to open: pic.png 300 x 200, big.png 1024 x 700"""
+  paintcheck.py make <dir>      the pictures to open: pic.png 300 x 200, big.png 1024 x 700, cut.png the first half of a
+                               640 x 400 one"""
 import os
 import sys
 from PIL import Image, ImageDraw
 
-FRAMES = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10', 'p11']
+FRAMES = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10', 'p11', 'p12', 'p13', 'p14']
 
 
 def make(d):
@@ -28,6 +29,10 @@ def make(d):
         for x in range(1024):
             px[x, y] = ((x // 64) * 16, (y // 50) * 18, 200 - (x + y) % 200)
     big.save(os.path.join(d, 'big.png'))
+    cut = os.path.join(d, 'cut.png')
+    big.crop((0, 0, 640, 400)).save(cut)
+    data = open(cut, 'rb').read()
+    open(cut, 'wb').write(data[:len(data) // 2])
 
 
 def main():

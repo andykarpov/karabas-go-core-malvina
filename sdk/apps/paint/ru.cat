@@ -121,5 +121,9 @@
 97 Изменить
 # Create
 98 Создать
-# Not enough memory for the canvas
-99 Не хватает памяти для холста
+# Not enough memory for the canvas. Close other programs.
+99 Не хватает памяти для холста. Закройте другие программы.
+# Not enough memory to open «%s». Close other programs.
+100 Не хватает памяти, чтобы открыть «%s». Закройте другие программы.
+# Not enough memory to save «%s». Close other programs.
+101 Не хватает памяти, чтобы сохранить «%s». Закройте другие программы.

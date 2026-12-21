@@ -44,7 +44,7 @@ passes() {   # $1 = Paint.mvx
 	mmd -i "$T/disk.img" ::Documents 2>/dev/null || true
 	mmd -i "$T/disk.img" ::System/Settings 2>/dev/null || true
 	mcopy -i "$T/disk.img" "$1" ::Programs/Paint.mvx
-	mcopy -o -i "$T/disk.img" "$T/pics/pic.png" "$T/pics/big.png" ::Documents/
+	mcopy -o -i "$T/disk.img" "$T/pics/pic.png" "$T/pics/big.png" "$T/pics/cut.png" ::Documents/
 	"$SDK/tests/l10n/add_ru.sh" "$T/disk.img"
 	(cd "$T" && timeout "${O4_TIMEOUT:-300}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 20000 \
 		--quiet --debug-fifo 8 > "$O4/paint_out.txt" 2>&1) || true
@@ -58,8 +58,8 @@ passes() {   # $1 = Paint.mvx
 
 passes "$APP" || { grep -v ' ok$' "$O4/paint_out.txt" | grep -v '^EMU \|^PAINT' | tail -30; cat "$O4/paint_check.txt" 2>/dev/null || true; rm -rf -- "${O4:?}/paint_fail"; mkdir -p "$O4/paint_fail"; cp "$T"/*.png "$O4/paint_fail/" 2>/dev/null || true; echo "b1paint: FAILED (frames: $O4/paint_fail)"; exit 1; }
 grep -c ' ok$' "$O4/paint_out.txt" | sed 's/^/b1paint: /; s/$/ checks ok/'
-for k in 1 2 3 4 5 6 7 8 9 10 11; do cp "$T/p${k}_000.png" "$O4/paint_p$k.png"; done
-echo "b1paint: frames to look at: $O4/paint_p1.png .. p11.png"
+for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do cp "$T/p${k}_000.png" "$O4/paint_p$k.png"; done
+echo "b1paint: frames to look at: $O4/paint_p1.png .. p14.png"
 grep '^cost:' "$O4/paint_out.txt" | sed 's/^/b1paint: /'
 sed 's/^paintcheck/b1paint/' "$O4/paint_check.txt"
 

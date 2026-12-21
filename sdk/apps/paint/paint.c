@@ -713,6 +713,20 @@ static void say(const char *what, const char *name, int32_t err)
 	const char *ok[1] = { "OK" };
 	mv_ui_alert(du, T(0, "Paint"), t, ok, 1);
 }
+/* no memory for it: in words (fmt: %s the file's name), any other error with its code */
+static void say_err(const char *what, const char *fmt, const char *p, int32_t err)
+{
+	char t[NPATH + 160];
+	const char *b = strrchr(p, '/'), *ok[1] = { "OK" };
+	if (err != MV_ENOMEM) { say(what, p, err); return; }
+	snprintf(t, sizeof t, fmt, b ? b + 1 : p);
+	mv_ui_alert(du, T(0, "Paint"), t, ok, 1);
+}
+static void say_canvas(void)
+{
+	const char *ok[1] = { "OK" };
+	mv_ui_alert(du, T(0, "Paint"), T(99, "Not enough memory for the canvas. Close other programs."), ok, 1);
+}
 static void recent_add(const char *p)
 {
 	int k;
@@ -729,7 +743,8 @@ static int ext_is(const char *p, const char *e)
 	for (size_t k = 0; k < n; k++) if ((p[l - n + k] | 0x20) != e[k]) return 0;
 	return 1;
 }
-struct ld { uint16_t *old; int32_t ow, oh; int started; uint64_t us; };
+/* old: the canvas before it (0: freed, its picture is in ref); np: the new one's place, nw x nh */
+struct ld { uint16_t *old, *np; int32_t ow, oh, nw, nh; int started; uint64_t us; };
 static int32_t band(void *arg, mv_surface_t *s, uint32_t y0, uint32_t y1)   /* the picture so far: shown */
 {
 	struct ld *l = arg;
@@ -737,8 +752,8 @@ static int32_t band(void *arg, mv_surface_t *s, uint32_t y0, uint32_t y1)   /* t
 	struct mv_surface_info si = { .size = sizeof si };
 	mv_surface_info(s, &si);
 	if (!l->started) {
-		uint16_t *np = malloc((size_t)si.w * si.h * 2);
-		if (!np) return 1;
+		uint16_t *np = l->np;
+		if ((int32_t)si.w != l->nw || (int32_t)si.h != l->nh) return 1;
 		l->started = 1;
 		for (uint32_t k = 0; k < si.w * si.h; k++) np[k] = 0xFFFF;
 		pc_canvas_init(&cv, np, (int32_t)si.w, (int32_t)si.h);
@@ -757,12 +772,43 @@ static int32_t band(void *arg, mv_surface_t *s, uint32_t y0, uint32_t y1)   /* t
 	l->us += mv_time_us() - t0;
 	return 0;
 }
+static void fit(int32_t iw, int32_t ih, int32_t *nw, int32_t *nh)   /* its size here: as mv_image_load_ex reduces it */
+{
+	*nw = iw; *nh = ih;
+	if (iw <= PC_MAXW && ih <= PC_MAXH) return;
+	if (iw * PC_MAXH >= ih * PC_MAXW) { *nw = PC_MAXW; *nh = (ih * PC_MAXW + iw / 2) / iw; }
+	else { *nh = PC_MAXH; *nw = (iw * PC_MAXH + ih / 2) / ih; }
+	if (!*nw) *nw = 1;
+	if (!*nh) *nh = 1;
+}
+static void old_back(struct ld *l)      /* not opened: the canvas before it again */
+{
+	free(l->np);
+	pix = l->old;
+	if (!pix && (pix = malloc((size_t)l->ow * (size_t)l->oh * 2)) != 0) {
+		mv_rect_t all = { 0, 0, (int16_t)l->ow, (int16_t)l->oh };
+		mv_sync();
+		mv_get(ref, &all, pix, (uint32_t)l->ow * 2);
+	}
+	if (pix) { pc_canvas_init(&cv, pix, l->ow, l->oh); return; }
+	path[0] = 0;                            /* its place taken by another program meanwhile: a new small one */
+	changed = save_as_only = 0;
+	if (canvas_set(320, 200, 0xFFFF, 0)) { pc_canvas_init(&cv, 0, 0, 0); quit = 1; }
+	title();
+	menu_state();
+}
 static int load(const char *p)
 {
 	struct mv_image_info ii = { .size = sizeof ii };
 	int32_t e = mv_image_info(p, &ii);
-	if (e < 0) { say(T(70, "Cannot open"), p, e); return -1; }
-	struct ld l = { pix, cv.w, cv.h, 0, 0 };
+	const char *nomem = T(100, "Not enough memory to open «%s». Close other programs.");
+	if (e < 0) { say_err(T(70, "Cannot open"), nomem, p, e); return -1; }
+	struct ld l = { .old = pix, .ow = cv.w, .oh = cv.h };
+	fit((int32_t)ii.w, (int32_t)ii.h, &l.nw, &l.nh);
+	size_t nb = (size_t)l.nw * (size_t)l.nh * 2;
+	/* its place first, before the decoder's buffers; none: the old canvas' (ref, in the video memory, has the same) */
+	if (!(l.np = malloc(nb)) && ref) { free(pix); pix = l.old = 0; l.np = malloc(nb); }
+	if (!l.np) { old_back(&l); draw_all(); say_err(T(70, "Cannot open"), nomem, p, MV_ENOMEM); return -1; }
 	const char *b = strrchr(p, '/');
 	snprintf(st_left, sizeof st_left, T(71, "Opening «%s»…"), b ? b + 1 : p);
 	st_prog = 0;
@@ -777,9 +823,9 @@ static int load(const char *p)
 	if (s && (!l.started || si.w != (uint32_t)cv.w || si.h != (uint32_t)cv.h)) { mv_surface_free(s); s = 0; err = MV_ENOMEM; }
 	st_prog = -1;
 	if (!s) {
-		if (l.started) { free(pix); pix = l.old; pc_canvas_init(&cv, pix, l.ow, l.oh); }
+		old_back(&l);
 		draw_all();
-		say(T(70, "Cannot open"), p, err ? err : MV_EIO);
+		say_err(T(70, "Cannot open"), nomem, p, err ? err : MV_EIO);
 		return -1;
 	}
 	free(l.old);
@@ -830,7 +876,7 @@ static int save_to(const char *p)       /* 0 written, -1 (said) */
 	int32_t e = bmp ? bmp_write(p) : ref ? mv_image_save(ref, p) : MV_ENOMEM;
 	cost_put(bmp ? "save bmp" : "save png", mv_time_us() - t0);
 	status();
-	if (e) { say(T(73, "Cannot save"), p, e); return -1; }
+	if (e) { say_err(T(73, "Cannot save"), T(101, "Not enough memory to save «%s». Close other programs."), p, e); return -1; }
 	if (strcmp(path, p)) snprintf(path, sizeof path, "%s", p);
 	recent_add(p);
 	changed = 0;
@@ -979,10 +1025,10 @@ static int new_dialog(int resize)       /* 1: done */
 	if (!done) return 0;
 	if (resize) {
 		if (nw == cv.w && nh == cv.h) return 0;
-		if (canvas_set(nw, nh, bg, 1)) { say(T(99, "Not enough memory for the canvas"), "", MV_ENOMEM); return 0; }
+		if (canvas_set(nw, nh, bg, 1)) { say_canvas(); return 0; }
 		changed = 1;
 	} else {
-		if (canvas_set(nw, nh, use_bg ? bg : 0xFFFF, 0)) { say(T(99, "Not enough memory for the canvas"), "", MV_ENOMEM); return 0; }
+		if (canvas_set(nw, nh, use_bg ? bg : 0xFFFF, 0)) { say_canvas(); return 0; }
 		path[0] = 0;
 		changed = 0;
 		save_as_only = 0;

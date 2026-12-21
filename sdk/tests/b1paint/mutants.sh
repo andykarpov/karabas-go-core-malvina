@@ -52,3 +52,6 @@ mutant "changes: not asked"                   's/	if (!changed) { act(a); return
 mutant "saved: still changed"                 '/^	recent_add(p);$/,/^	changed = 0;$/{/^	changed = 0;$/s//	(void)0;/}'
 mutant "b.bmp: saved as PNG"                  's/	int bmp = ext_is(p, "bmp");/	int bmp = 0;/'
 mutant "recent: not kept"                     's/^	recent_add(p);$/	(void)0;/'
+mutant "no memory: the old canvas held"       's/^	if (!(l.np = malloc(nb)) \&\& ref) {.*$/	l.np = malloc(nb);/'
+mutant "not opened: the old picture not back" 's/^		mv_get(ref, \&all, pix, (uint32_t)l->ow \* 2);$/		(void)all;/'
+mutant "no memory: said by its code"          's/^	if (err != MV_ENOMEM) { say(what, p, err); return; }$/	{ say(what, p, err); return; }/'
