@@ -14,6 +14,9 @@ typedef struct mv_tls mv_tls_t;
 /* mv_tls_open flags */
 #define MV_TLS_MONO     1               /* one buffer for both directions (~16 KB less): request, then answer (HTTP) */
 #define MV_TLS_NOVERIFY 2               /* no check of the certificate (own servers, tests): a program must show it */
+#define MV_TLS_KEEP     4               /* OS-API 98, with NOVERIFY only: the session kept all the same (a program that checks the
+                                         * certificate itself, by mv_tls_info's peer; a resumed one brings none); such a session is
+                                         * resumed only with NOVERIFY again. An older system: MV_EINVAL (open again without it) */
 
 /* why (mv_tls_info.reason) */
 #define MV_TLS_OK        0

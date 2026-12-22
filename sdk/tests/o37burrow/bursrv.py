@@ -2,7 +2,7 @@
 "ports G M C": Gopher, Gemini (TLS 1.2, tests/n1tlsc/certs/srv-rsa.pem; "cert ec" switches to srv-ec.pem: another
 certificate, as a server that changed it), the control port.
 
-Every request is kept ("g> SELECTOR[<TAB>QUERY]", "m> URL"; a TLS handshake done: "tls> rsa" / "tls> ec") and written
+Every request is kept ("g> SELECTOR[<TAB>QUERY]", "m> URL"; a TLS handshake done: "tls> rsa" / "tls> ec", "... resumed") and written
 to argv[1].
 The control port (the test in the emulator): a line each, the answer a line:
   wait REGEX        "ok" when a kept line matches (from the start; 60 s at most: "timeout")
@@ -161,7 +161,7 @@ def gemini(c):
     except (ssl.SSLError, OSError):
         c.close()
         return
-    keep('tls> ' + ctx['name'])
+    keep('tls> ' + ctx['name'] + (' resumed' if s.session_reused else ''))
     try:
         b = b''
         while not b.endswith(b'\r\n') and len(b) < 1100:

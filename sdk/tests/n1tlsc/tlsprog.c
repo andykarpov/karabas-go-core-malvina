@@ -235,6 +235,23 @@ static void main_checks(void)
 	check("noverify: then checked: unknown CA", (long)info(t).reason, MV_TLS_UNTRUSTED);
 	{ struct mv_tls_info vi = info(t); check("unknown CA: its certificate's SHA-256 still given", peer_is("untrusted", &vi), 1); }
 	done(t, fd);
+	/* OS-API 98: MV_TLS_KEEP: an unchecked session kept, resumed only unchecked */
+	check("keep without noverify: MV_EINVAL", mv_tls_open(&t, 0, HOST, MV_TLS_KEEP, &nv), MV_EINVAL);
+	memset(&nv, 0, sizeof nv);
+	nv.size = sizeof nv;
+	r = open_at(P_UNTR, HOST, MV_TLS_NOVERIFY | MV_TLS_KEEP, &nv, &t, &fd);
+	check("keep: handshake", r, 0);
+	check("keep: the session kept", !strcmp(nv.host, HOST), 1);
+	done(t, fd);
+	r = open_at(P_UNTR, HOST, MV_TLS_NOVERIFY | MV_TLS_KEEP, &nv, &t, &fd);
+	check("keep: resumed", r == 0 && info(t).resumed == 1, 1);
+	{ struct mv_tls_info vi = info(t); check("keep: resumed: no certificate", vi.peer[0] == 0 && vi.peer[31] == 0 && vi.peer_until == 0, 1); }
+	echo("keep", t, 100);
+	done(t, fd);
+	r = open_at(P_UNTR, HOST, 0, &nv, &t, &fd);   /* offered to a checked open: not resumed, checked */
+	check("keep: then checked: MV_EPROTO", r, MV_EPROTO);
+	check("keep: then checked: unknown CA, not resumed", (long)info(t).reason == MV_TLS_UNTRUSTED && info(t).resumed == 0, 1);
+	done(t, fd);
 	r = open_at(P_UNTR, "wrong.malvina", MV_TLS_NOVERIFY, 0, &t, &fd);
 	check("noverify: another name: handshake", r, 0);
 	check("noverify: the flag in info", (long)info(t).flags, MV_TLS_NOVERIFY);

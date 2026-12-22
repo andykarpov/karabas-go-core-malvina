@@ -264,7 +264,9 @@ static int32_t net_task(void *arg)
 		if (N.stop) goto end;
 		if (N.gemini) {
 			N.stage = 2;
-			int32_t r = mv_tls_open(&t, fd, N.host, MV_TLS_NOVERIFY, N.sess);
+			/* KEEP (OS-API 98): the session kept, a resumed one is the host whose certificate was checked here before */
+			int32_t r = mv_tls_open(&t, fd, N.host, MV_TLS_NOVERIFY | MV_TLS_KEEP, N.sess);
+			if (r == MV_EINVAL && !t) r = mv_tls_open(&t, fd, N.host, MV_TLS_NOVERIFY, N.sess);   /* an older system */
 			struct mv_tls_info i;
 			memset(&i, 0, sizeof i);
 			i.size = sizeof i;
@@ -275,7 +277,12 @@ static int32_t net_task(void *arg)
 			if (N.has_peer) { memcpy(N.peer, i.peer, 32); N.until = i.peer_until; }
 			int any = 0;
 			for (int k = 0; k < 32; k++) any |= N.peer[k];
-			if (N.has_peer && any && N.have_want && memcmp(N.peer, N.want, 32)) { N.code = FE_CERT; goto out; }
+			if (N.has_peer && any && N.have_want && memcmp(N.peer, N.want, 32)) {
+				memset(N.sess, 0, sizeof *N.sess);     /* not resumed later past the question */
+				N.sess->size = sizeof *N.sess;
+				N.code = FE_CERT;
+				goto out;
+			}
 		}
 		const char *q = N.req;
 		uint32_t len = (uint32_t)strlen(q);

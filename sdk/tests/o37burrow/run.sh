@@ -80,7 +80,8 @@ cmutant "a line without tabs dropped"            's/i->type = .i.; i->text = ln;
 cmutant "a Gemini header's meta kept with its space" 's/uint32_t m = k > 3 ? 3 : k;/uint32_t m = k > 2 ? 2 : k;/'
 cmutant "preformatted lines parsed"              's/else if (pre) { g->kind = G_PRE; g->text = ln; k++; }/else if (0) {}/'
 cmutant "words broken anywhere"                  's/if (words) for (int32_t k = lo; k > 0; k--) if (s\[k\] == . .) return k;/(void)0;/'
-mutant "no TOFU: a changed certificate opens"    's/if (N.has_peer \&\& any \&\& N.have_want \&\& memcmp(N.peer, N.want, 32)) { N.code = FE_CERT; goto out; }/(void)any;/' esp
+mutant "no TOFU: a changed certificate opens"    's/if (N.has_peer \&\& any \&\& N.have_want \&\& memcmp(N.peer, N.want, 32)) {/if (0) {/' esp
+mutant "no session kept (each page a handshake)"  's/MV_TLS_NOVERIFY | MV_TLS_KEEP, N.sess)/MV_TLS_NOVERIFY, N.sess)/' esp
 mutant "the certificate not remembered"          's/^\t\tknown_write();\n\t\tsnprintf(b, n, "%s", T(83/X/; s/^\t\tk->until = N.until;$/\t\tk->until = N.until; nkn--;/' esp
 mutant "a redirect not followed"                 's/^\t\tgo(to, 2);/\t\t(void)to;/' esp
 mutant "a question's answer not in the query"    's/snprintf(to + L, sizeof to - L, "?%s", enc);/(void)L;/' esp

@@ -457,13 +457,15 @@ static const uint16_t suites[] = {
 	BR_TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, BR_TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
 };
 
-_Static_assert(sizeof(br_ssl_session_parameters) <= sizeof(((struct mv_tls_session *)0)->data), "session");
+_Static_assert(sizeof(br_ssl_session_parameters) < sizeof(((struct mv_tls_session *)0)->data), "session");   /* + the mark */
+#define SESS_NOVERIFY 0x4Eu             /* OS-API 98: data's last byte: kept with MV_TLS_KEEP (unchecked): resumed only with NOVERIFY */
 
 mv_err_t mv_tls_open(mv_tls_t **tp, int32_t fd, const char *host, uint32_t flags, struct mv_tls_session *sess)
 {
 	if (!tp) return MV_EFAULT;
 	*tp = 0;
-	if (!host || !host[0] || strlen(host) > 63 || (flags & ~(uint32_t)(MV_TLS_MONO | MV_TLS_NOVERIFY))) return MV_EINVAL;
+	if (!host || !host[0] || strlen(host) > 63 || (flags & ~(uint32_t)(MV_TLS_MONO | MV_TLS_NOVERIFY | MV_TLS_KEEP))) return MV_EINVAL;
+	if ((flags & MV_TLS_KEEP) && !(flags & MV_TLS_NOVERIFY)) return MV_EINVAL;
 	struct mv_tls *t = calloc(1, sizeof *t);
 	if (!t) return MV_ENOMEM;
 	size_t iolen = flags & MV_TLS_MONO ? BR_SSL_BUFSIZE_MONO : BR_SSL_BUFSIZE_BIDI;
@@ -516,7 +518,8 @@ mv_err_t mv_tls_open(mv_tls_t **tp, int32_t fd, const char *host, uint32_t flags
 	seed(t);
 
 	int resume = 0;
-	if (sess && sess->size == sizeof *sess && !strcmp(sess->host, host)) {
+	if (sess && sess->size == sizeof *sess && !strcmp(sess->host, host)
+	    && (flags & MV_TLS_NOVERIFY || sess->data[sizeof sess->data - 1] != SESS_NOVERIFY)) {   /* an unchecked one never resumed checked */
 		br_ssl_session_parameters p;
 		memcpy(&p, sess->data, sizeof p);
 		br_ssl_engine_set_session_parameters(e, &p);
@@ -531,7 +534,7 @@ mv_err_t mv_tls_open(mv_tls_t **tp, int32_t fd, const char *host, uint32_t flags
 	if (r == 1) return fail(t, MV_TLS_PROTO);   /* closed in the handshake */
 	if (r < 0) return r;
 	t->resumed = !t->xw.chain;
-	if (sess && (flags & MV_TLS_NOVERIFY)) {   /* never kept: resumed later, it would skip the check */
+	if (sess && (flags & MV_TLS_NOVERIFY) && !(flags & MV_TLS_KEEP)) {   /* not kept: resumed later, it would skip the check */
 		memset(sess, 0, sizeof *sess);
 		sess->size = sizeof *sess;
 	} else if (sess) {
@@ -541,6 +544,7 @@ mv_err_t mv_tls_open(mv_tls_t **tp, int32_t fd, const char *host, uint32_t flags
 		sess->size = sizeof *sess;
 		memcpy(sess->host, host, strlen(host) + 1);
 		memcpy(sess->data, &p, sizeof p);
+		if (flags & MV_TLS_NOVERIFY) sess->data[sizeof sess->data - 1] = SESS_NOVERIFY;
 	}
 	return 0;
 }

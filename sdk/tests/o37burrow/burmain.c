@@ -272,6 +272,7 @@ int32_t k_init_task(void *arg)
 	type("zx\n");
 	snprintf(rx, sizeof rx, "^m> gemini://localhost:%lu/search\\?zx$", pm);
 	check("gemini 10: the answer in the query", waits(rx), 1);
+	check("gemini: the next page resumes the session (MV_TLS_KEEP)", count("^tls> rsa resumed$") >= 1, 1);
 	settled();
 	key(0x50, 226);
 	snprintf(rx, sizeof rx, "^m> gemini://localhost:%lu/$", pm);
