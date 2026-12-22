@@ -209,6 +209,8 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--stats")) stats = 1;
 		else if (!strcmp(a, "--quiet")) M->quiet = 1;
 		else if (!strcmp(a, "--no-eot")) M->no_eot = 1;
+		else if (!strcmp(a, "--rtc-stop") && v) { M->rtc_stop_s = atof(v); i++; }
+		else if (!strcmp(a, "--rtc-jump") && v) { if (sscanf(v, "%ld@%lf", &M->rtc_jump_s, &M->rtc_jump_at) != 2) M->rtc_jump_at = 0; i++; }
 		else if (!strcmp(a, "--us-tear") && v) { M->us_tear_us = (uint32_t)atoi(v); i++; }
 		else if (!strcmp(a, "--rtc-late") && v) { M->rtc_late_us = atof(v) * 1000; i++; }
 		else if (!strcmp(a, "--rtc") && v) { M->rtc_at = v; i++; }

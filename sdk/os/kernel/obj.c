@@ -442,6 +442,14 @@ static uint64_t clock_base_us;
 static uint8_t clock_ok;                /* the RTC gave a date (the board: its registers come from the MCU some time after a reset) */
 static uint64_t clock_try_us;
 #define CLOCK_RETRY_US 250000           /* no date yet: mv_clock reads the RTC again at most this often */
+/* О39: the time runs by SYS.US between looks at the RTC (seconds only, its registers filled by the MCU one by one);
+ * every CLOCK_SYNC_US mv_clock reads it (twice the same) and takes its time when it is 2 s or more off ours by the
+ * same (±1 s) at two looks in a row: the crystal's drift, a time set in the board's menu. An RTC that stands still
+ * (the MCU's I2C hung: its last time sent on and on) is off by 10 s more at each look: not taken. */
+#define CLOCK_SYNC_US 10000000
+static uint64_t clock_sync_us;
+static int64_t rtc_off;                 /* the RTC's time - ours at the last look */
+static uint8_t rtc_off_ok;              /* rtc_off is there (0: no look yet since the start / a set) */
 
 static int from_reg(uint8_t v, int bin) { return bin ? v : (v >> 4) * 10 + (v & 15); }
 static uint8_t to_reg(int v, int bin) { return (uint8_t)(bin ? v : (v / 10) << 4 | v % 10); }
@@ -456,29 +464,55 @@ static int64_t days_from_civil(int y, int m, int d)
 	return (int64_t)era * 146097 + doe - 719468;
 }
 
-static void rtc_read(void)
+static int rtc_get(int64_t *t)          /* the RTC's time: 0 = none (empty, or changing under both reads) */
 {
-	uint8_t r[10], s2;
-	do {
+	uint8_t r[10], q[10];
+	int same = 0;
+	for (int n = 0; n < 4 && !same; n++) {  /* the MCU writes the registers one by one: two reads the same */
 		for (int i = 0; i < 10; i++) r[i] = (uint8_t)RTC_REG(i);
-		s2 = (uint8_t)RTC_REG(0);
-	} while (s2 != r[0]);
+		same = 1;
+		for (int i = 0; i < 10; i++) if ((q[i] = (uint8_t)RTC_REG(i)) != r[i]) same = 0;
+	}
+	if (!same) return 0;
 	uint8_t b = (uint8_t)RTC_REG(0x0B);
 	int bin = (b & 4) != 0;
 	int h = from_reg(r[4] & 0x7F, bin);
 	if (!(b & 2)) { if (h == 12) h = 0; if (r[4] & 0x80) h += 12; }
 	int y = 2000 + from_reg(r[9], bin), mo = from_reg(r[8], bin), d = from_reg(r[7], bin);
-	clock_ok = !(mo < 1 || mo > 12 || d < 1 || d > 31);
-	if (!clock_ok) { y = 2026; mo = 1; d = 1; }   /* no clock (yet): a sane date, read again later */
-	clock_try_us = k_time();
-	clock_base_s = days_from_civil(y, mo, d) * 86400 + h * 3600 + from_reg(r[2], bin) * 60 + from_reg(r[0], bin);
-	clock_base_us = k_time();
+	int mi = from_reg(r[2], bin), s = from_reg(r[0], bin);
+	if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 59) return 0;
+	*t = days_from_civil(y, mo, d) * 86400 + h * 3600 + mi * 60 + s;
+	return 1;
+}
+
+static void rtc_read(void)              /* the start, and while the RTC has no date */
+{
+	int64_t t;
+	clock_ok = (uint8_t)rtc_get(&t);
+	if (!clock_ok) t = days_from_civil(2026, 1, 1) * 86400;   /* no clock (yet): a sane date, read again later */
+	rtc_off_ok = 0;
+	clock_base_s = t;
+	clock_try_us = clock_sync_us = clock_base_us = k_time();
+}
+
+static void rtc_sync(uint64_t now)      /* О39: the RTC's time when ours is 2 s or more off it, the same at two looks */
+{
+	int64_t t;
+	clock_sync_us = now;
+	if (!rtc_get(&t)) return;
+	int64_t d = t - (clock_base_s + (int64_t)((now - clock_base_us) / 1000000u));
+	int same = rtc_off_ok && d - rtc_off <= 1 && rtc_off - d <= 1;
+	rtc_off = d;
+	rtc_off_ok = 1;
+	if (same && (d >= 2 || d <= -2)) { clock_base_s = t; clock_base_us = now; rtc_off = 0; }
 }
 
 static int32_t c_clock(uint32_t *a, struct k_task *c)      /* int64: d0 high, d1 low */
 {
 	(void)a;
-	if (!clock_ok && k_time() - clock_try_us >= CLOCK_RETRY_US) rtc_read();
+	uint64_t now = k_time();
+	if (!clock_ok && now - clock_try_us >= CLOCK_RETRY_US) rtc_read();
+	else if (clock_ok && now - clock_sync_us >= CLOCK_SYNC_US) rtc_sync(now);
 	int64_t t = clock_base_s + (int64_t)((k_time() - clock_base_us) / 1000000u);
 	c->ctx.d[1] = (uint32_t)t;
 	return (int32_t)(t >> 32);
@@ -513,7 +547,7 @@ static int32_t c_clockset(uint32_t *a, struct k_task *c)   /* (int64 t: high wor
 	RTC_REG(9) = to_reg(y - 2000, bin);
 	RTC_REG(0x0B) = (uint16_t)((b | 0x02) & 0x7F);
 	clock_base_s = t;
-	clock_base_us = k_time();
+	clock_base_us = clock_sync_us = k_time();   /* the next look 10 s on (one at once: two looks needed anyway) */
 	clock_ok = 1;
 	return 0;
 }

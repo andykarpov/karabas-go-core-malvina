@@ -438,7 +438,8 @@ static void io_write(uint32_t a, uint16_t v)
 		}
 		break;
 	case 0xE04000:
-		if (off < 0x200) M->rtc[off >> 1] = (uint8_t)v;
+		if (off == 0x16 && (M->rtc[0x0B] & 0x80) && !(v & 0x80)) { M->rtc[0x0B] = (uint8_t)v; rtc_commit(); }
+		else if (off < 0x200) M->rtc[off >> 1] = (uint8_t)v;
 		break;
 	case 0xE05000:
 		if (off < 0x20) net_write(off, v);

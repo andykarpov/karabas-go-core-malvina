@@ -433,8 +433,10 @@ always @(posedge clk) begin
 			if (timer_us != 32'd0) timer_left <= timer_ev ? timer_us : timer_left - 32'd1;
 		end
 		if (vbl) frame <= frame + 32'd1;
-		if (io_rd && r_sys && a[11:0] == 12'h010) us_lo <= us[15:0];
-		if (io_rd && r_sys && a[11:0] == 12'h014) frame_lo <= frame[15:0];
+		// О39: the low words latched in the clock that registers the high word (io_q): not at the access's end, a clock
+		// later (a read at the carry was 65536 us behind: the high word old, the low new; the OS took it for a wrap)
+		if (acc && !wr && !ce && r_sys && a[11:0] == 12'h010) us_lo <= us[15:0];
+		if (acc && !wr && !ce && r_sys && a[11:0] == 12'h014) frame_lo <= frame[15:0];
 		irq_stat <= (irq_stat & ~irq_clr) | irq_set;
 		// input
 		if (kbd_pop) begin k_head <= k_head + 4'd1; end
