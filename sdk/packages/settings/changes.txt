@@ -1,3 +1,7 @@
+= 1.5 2026-12-22
+Opens on the page asked: the keyboard or the date and time (from the top bar)
+ru Открываются на нужной странице: клавиатура или дата и время (из верхней строки)
+uk Відкриваються на потрібній сторінці: клавіатура або дата й час (з верхнього рядка)
 = 1.4 2026-12-21
 Ukrainian and two joke languages
 ru Украинский и два шуточных языка

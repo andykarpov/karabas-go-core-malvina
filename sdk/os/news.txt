@@ -1,6 +1,6 @@
-Burrow 1.1: loading is seen, a hand over links, keys over links as in Lynx
-Programs may show the busy pointer (the arrow with an hourglass)
-ru «Норка» 1.1: видно загрузку, «палец» над ссылками, клавиши по ссылкам как в Lynx
-ru Программы могут показывать указатель «стрелка с часиками»
-uk «Нірка» 1.1: видно завантаження, «палець» над посиланнями, клавіші як у Lynx
-uk Програми можуть показувати вказівник «стрілка з годинником»
+The clock no longer runs 71 minutes ahead and follows the board's clock
+A click on the keymap switches it, on the clock opens a calendar; the right button: a menu
+ru Часы больше не убегают на 71 минуту и сверяются с часами платы
+ru Щелчок по раскладке переключает её, по часам — календарь; правая кнопка — меню
+uk Годинник більше не тікає на 71 хвилину і звіряється з годинником плати
+uk Клацання по розкладці перемикає її, по годиннику — календар; права кнопка — меню

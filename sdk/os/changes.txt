@@ -1,5 +1,15 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.15 2026-12-22
+The clock no longer jumps 1 h 11 min 35 s ahead now and then; every 10 s it looks at the board's clock and follows it.
+ru Часы больше не прыгают иногда на 1 ч 11 мин 35 с вперёд; раз в 10 с они сверяются с часами платы и идут по ним.
+uk Годинник більше не стрибає часом на 1 год 11 хв 35 с уперед; раз на 10 с він звіряється з годинником плати.
+The top bar: a click on the keymap switches it, the right button lists them; a click on the clock opens the calendar.
+ru Верхняя строка: щелчок по раскладке переключает её, правая кнопка — список; щелчок по часам открывает календарь.
+uk Верхній рядок: клацання по розкладці перемикає її, права кнопка — список; клацання по годиннику відкриває календар.
+The names asked of the network are kept for 10 minutes: pages of the same server open sooner.
+ru Адреса имён из сети помнятся 10 минут: страницы того же сервера открываются быстрее.
+uk Адреси імен з мережі пам'ятаються 10 хвилин: сторінки того самого сервера відкриваються швидше.
 = 0.14 2026-12-22
 Burrow 1.1 in the image: loading is seen, a hand over links, ↑ ↓ over links as in Lynx, the page stays until the new one comes.
 ru «Норка» 1.1 в образе: видно загрузку, «палец» над ссылками, ↑ ↓ по ссылкам как в Lynx, страница не прыгает.
