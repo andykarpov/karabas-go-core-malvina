@@ -86,5 +86,5 @@ mutant "a redirect not followed"                 's/^\t\tgo(to, 2);/\t\t(void)to
 mutant "a question's answer not in the query"    's/snprintf(to + L, sizeof to - L, "?%s", enc);/(void)L;/' esp
 mutant "Backspace does not go back"              's/case 0x2A: back(-1); return; /case 0x2A: return; /' esp
 mutant "the ZiFi32 asked for a search"           's/if (bu.scheme == BU_GOPHER \&\& zifi_only() \&\& !zifi_can(\&bu)) {/if (0) {/' zifi
-mutant "Ctrl+D writes nothing"                   's/^\tbm_add(cur, P.title\[0\] ? P.title : cur);\n\tcfg_write();/X/; s/^\tbm_add(cur, P.title\[0\] ? P.title : cur);/\tbm_add(cur, P.title[0] ? P.title : cur); nbm--;/' esp
+mutant "Ctrl+D writes nothing"                   's/^\tbm_add(P.url, P.title\[0\] ? P.title : P.url);/\tbm_add(P.url, P.title[0] ? P.title : P.url); nbm--;/' esp
 echo "o37burrow: $n mutations caught"

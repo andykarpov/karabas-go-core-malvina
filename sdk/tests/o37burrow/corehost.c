@@ -131,7 +131,7 @@ int main(void)
 	ck("lay: UTF-8 by characters", p.row[p.nrow - 1].len == (int)strlen("два слова"));
 	bu_link_url(&p, "gemini://h/a/b", 1, o, sizeof o); cks("lay: link url", o, "gemini://h/x");
 	ck("lay: not a link", bu_link_url(&p, "gemini://h/a/b", 0, o, sizeof o) == -1);
-	char t[] = "short\r\nabcdefghijklmnopqrstuvwxyz\r\n\r\nend\n";
+	char t[] = "short\r\nabcdefghijklmnopqrstuvwxyz\r\n\r\nend\n.\r\n";
 	struct bu_page tp = { 0 };
 	tp.kind = BU_P_TEXT;
 	tp.text = t;

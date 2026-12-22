@@ -109,8 +109,8 @@
 78 Нет такова сервака: %s.
 # %s does not answer on port %d.
 79 %s ни атвичает на порту %d.
-# the certificate not checked (the system is older than 0.13)
-80 сиртификат ни правирен (систимка старше 0.13)
+# the certificate not checked (the system is too old for it)
+80 сиртификат ни правирен (систимка для ентава слишкам старая)
 # the certificate known since %s
 81 сиртификат знаком с %s
 # the session resumed

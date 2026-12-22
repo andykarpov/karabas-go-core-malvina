@@ -40,7 +40,7 @@ static mv_catalog_t *l10n_cat;
 #define ST_H 20                         /* the status line */
 #define SB_W 14                         /* the scroll bar */
 #define PX 16                           /* the page's margin */
-#define MAXBODY (1536u * 1024u)
+#define MAXBODY (1024u * 1024u)        /* programs share 2.75 MB: an answer and its doubling realloc */
 #define C_PAGE TH(0xFFFFFFFFu, TD_FIELD)
 #define C_BAR TH(0xFFF3F4F6u, TD_PAGE)
 #define C_SEP TH(0xFFD2D6DCu, TD_SEP)
@@ -148,6 +148,11 @@ static void cfg_write(void)
 		if (n > 0 && n < (int)sizeof l) mv_write(fd, l, (uint32_t)n);
 	}
 	mv_close(fd);
+}
+static int64_t since_now(void)                     /* BURROW_NOW=<seconds> (the test's frames): the clock fixed */
+{
+	const char *e = mv_getenv("BURROW_NOW");
+	return e && atol(e) > 0 ? (int64_t)atol(e) : mv_clock();
 }
 static int hexv(int c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; }
 static void known_read(void)
@@ -311,7 +316,7 @@ static void net_stop(void)
 	N.stop = 1;
 	mv_signal(N.tid, MV_SIG_BREAK);
 	int32_t code;
-	mv_task_wait(N.tid, &code, 30000000);
+	if (mv_task_wait(N.tid, &code, 30000000) != 0) mv_task_kill(N.tid);   /* stuck: stopped before its buffer goes */
 	N.tid = 0;
 	free(N.buf);
 	N.buf = 0;
@@ -342,10 +347,11 @@ static struct {
 	int32_t total;
 	int sel;                        /* the selected link (-1) */
 	char fname[96];
+	char url[BU_URL + 300];          /* the address of the page shown (its links resolve against it) */
 } P;
 static int32_t scroll;
 static char cur[BU_URL + 300];          /* the address shown */
-static int loading, redirects;
+static int loading, redirects, load_pushed;     /* load_pushed: this load put its own entry in the history */
 static char load_url[BU_URL + 300];
 /* the history */
 #define NHIST 64
@@ -504,7 +510,7 @@ static void draw_tools(void)
 	text(r11, 140 + (56 - bw) / 2 + 5, 22, bt, -1, bc);
 	/* the star */
 	int on = 0;
-	for (int i = 0; i < nbm && cur[0]; i++) if (!strcmp(bms[i].url, cur)) on = 1;
+	for (int i = 0; i < nbm && P.url[0]; i++) if (!strcmp(bms[i].url, P.url)) on = 1;
 	int32_t sx = ww - 36;
 	tool_box(sx, 1, 0);
 	static const int8_t st[10][2] = { { 0, -8 }, { 2, -3 }, { 8, -3 }, { 3, 1 }, { 5, 7 }, { 0, 3 }, { -5, 7 }, { -3, 1 }, { -8, -3 }, { -2, -3 } };
@@ -844,7 +850,7 @@ static void got_body(const struct bu_url *bu, char *body, uint32_t n, int kind) 
 }
 static void cert_status(char *b, size_t n)
 {
-	if (!N.has_peer) { snprintf(b, n, "%s", T(80, "the certificate not checked (the system is older than 0.13)")); return; }
+	if (!N.has_peer) { snprintf(b, n, "%s", T(80, "the certificate not checked (the system is too old for it)")); return; }
 	struct known *k = known_find(N.hp);
 	int any = 0;
 	for (int i = 0; i < 32; i++) any |= N.peer[i];
@@ -855,7 +861,7 @@ static void cert_status(char *b, size_t n)
 		k = &kn[nkn++];
 		snprintf(k->host, sizeof k->host, "%s", N.hp);
 		memcpy(k->h, N.peer, 32);
-		k->since = mv_clock();
+		k->since = since_now();
 		k->until = N.until;
 		known_write();
 		snprintf(b, n, "%s", T(83, "the certificate remembered (the first visit)"));
@@ -994,32 +1000,37 @@ static void go(const char *url, int push)
 		if (push == 1) hist_push(norm);
 		addr_set(norm);
 		msg_page(K_ERR, 0, T(113, "The ZiFi32 cannot ask this"), T(114, "Its firmware sends a Gopher selector without spaces and without a search's words. A search and such pages need the ESP8266 module."), 0, 0);
+		snprintf(P.url, sizeof P.url, "%s", norm);
 		lay(); scroll_set(); title_set(); redraw();
 		return;
 	}
 	if (bu.scheme == BU_GOPHER && bu.type == '7' && !bu.query[0]) { search_ask(norm, 0, 0); return; }   /* the question first: no page yet */
 	if (push == 1) hist_push(bu.scheme == BU_START ? "" : norm);
 	else if (push == 2 && hpos >= 0) { free(hist[hpos].url); hist[hpos].url = strdup(norm); }
+	if (push != 2) load_pushed = push == 1;
 	addr_set(norm);
 	scroll = 0;
 	want_scroll = push == 0 && hpos >= 0 ? hist[hpos].scroll : 0;
-	if (bu.scheme == BU_START) { start_page(); lay(); scroll_set(); title_set(); redraw(); return; }
+	if (bu.scheme == BU_START) { start_page(); P.url[0] = 0; lay(); scroll_set(); title_set(); redraw(); return; }
 	if (bu.scheme == BU_HTTP || bu.scheme == BU_HTTPS || bu.scheme == BU_OTHER) {
 		char t[BU_URL + 200];
 		snprintf(t, sizeof t, T(98, "%s is a page of the web: it will open in a future HTTP browser. The address is in the field above: Ctrl+C copies it."), url);
 		msg_page(K_WEB, 0, T(99, "A link to the web"), t, 0, 0);
 		P.sign = 2;
+		snprintf(P.url, sizeof P.url, "%s", norm);
 		lay(); scroll_set(); title_set(); redraw();
 		return;
 	}
 	if (bu.scheme == BU_GOPHER && (bu.type == '8' || bu.type == 'T')) {
 		msg_page(K_WEB, 0, T(100, "A telnet link"), T(101, "Burrow does not open telnet sessions."), 0, 0);
+		snprintf(P.url, sizeof P.url, "%s", norm);
 		lay(); scroll_set(); title_set(); redraw();
 		return;
 	}
 	if (bu.scheme == BU_GEMINI) {
 		if (!(need_esp8266() & 1 << MV_NET_ESP8266)) {
 			msg_page(K_ERR, 0, T(77, "The page did not open"), T(102, "Gemini needs the ESP8266 module: the ZiFi32 gives no connections of a program's own."), B_RETRY, 0);
+			snprintf(P.url, sizeof P.url, "%s", norm);
 			lay(); scroll_set(); title_set(); redraw();
 			return;
 		}
@@ -1126,7 +1137,7 @@ static void menu_set(void)
 	item(T(14, "Stop"), A_STOP, loading ? 0 : MV_MENU_OFF, 1, 0, 0);
 	item(T(15, "Start page"), A_HOME, 0, 1, 0x4A, MV_MOD_ALT);                      /* Alt+Home */
 	item(T(31, "Bookmarks"), 904, 0, 0, 0, 0);
-	item(T(16, "Add / remove this page"), A_MARK, cur[0] ? 0 : MV_MENU_OFF, 1, 0x07, MV_MOD_CTRL);   /* Ctrl+D */
+	item(T(16, "Add / remove this page"), A_MARK, P.url[0] && !loading ? 0 : MV_MENU_OFF, 1, 0x07, MV_MOD_CTRL);   /* Ctrl+D */
 	item(T(15, "Start page"), A_HOME, 0, 1, 0, 0);
 	if (nbm) item("", 905, MV_MENU_SEP, 1, 0, 0);
 	for (int i = 0; i < nbm && i < 20; i++) item(bms[i].title, A_BM0 + (uint32_t)i, 0, 1, 0, 0);
@@ -1135,10 +1146,10 @@ static void menu_set(void)
 	item(T(19, "About"), A_ABOUT, 0, 1, 0, 0);
 	if (w) mv_win_menu(w, menu, (uint32_t)nmenu);
 }
-static void mark(void)
+static void mark(void)                          /* the page shown, not one still loading */
 {
-	if (!cur[0]) return;
-	for (int i = 0; i < nbm; i++) if (!strcmp(bms[i].url, cur)) {
+	if (!P.url[0] || loading) return;
+	for (int i = 0; i < nbm; i++) if (!strcmp(bms[i].url, P.url)) {
 		free(bms[i].url); free(bms[i].title);
 		memmove(bms + i, bms + i + 1, sizeof bms[0] * (size_t)(nbm - i - 1));
 		nbm--;
@@ -1147,7 +1158,7 @@ static void mark(void)
 		redraw();
 		return;
 	}
-	bm_add(cur, P.title[0] ? P.title : cur);
+	bm_add(P.url, P.title[0] ? P.title : P.url);
 	cfg_write();
 	menu_set();
 	redraw();
@@ -1187,7 +1198,7 @@ static void open_link(int link)
 {
 	char to[BU_URL + 300];
 	if (P.kind == K_START) { if (link >= 0 && link < nbm) go(bms[link].url, 1); return; }
-	if (bu_link_url(&P.p, cur, link, to, sizeof to)) return;
+	if (bu_link_url(&P.p, P.url, link, to, sizeof to)) return;
 	go(to, 1);
 }
 static void sel_visible(void)                   /* the selected link scrolled into the page */
@@ -1240,7 +1251,7 @@ static void press(int b)
 	else if (b == B_SAVE) save_as();
 	else if (b == B_TRUST) {
 		struct known *k = known_find(N.hp);
-		if (k) { memcpy(k->h, N.peer, 32); k->since = mv_clock(); k->until = N.until; known_write(); }
+		if (k) { memcpy(k->h, N.peer, 32); k->since = since_now(); k->until = N.until; known_write(); }
 		reload();
 	}
 }
@@ -1256,7 +1267,16 @@ static void act(uint32_t id)
 	case A_PASTE: mv_ui_edit(u, MV_UI_PASTE); break;
 	case A_ALL: mv_ui_edit(u, MV_UI_ALL); break;
 	case A_RELOAD: reload(); break;
-	case A_STOP: if (loading) { net_stop(); loading = 0; snprintf(P.status, sizeof P.status, "%s", T(71, "Stopped")); if (hpos >= 0 && hist[hpos].url) addr_set(hist[hpos].url); redraw(); } break;
+	case A_STOP:                                    /* the page shown stays: its address, its place in the history */
+		if (!loading) break;
+		net_stop();
+		loading = 0;
+		if (load_pushed && hpos > 0 && hpos == nhist - 1) { free(hist[hpos].url); nhist--; hpos--; }
+		load_pushed = 0;
+		addr_set(P.url);
+		snprintf(P.status, sizeof P.status, "%s", T(71, "Stopped"));
+		redraw();
+		break;
 	case A_HOME: go("about:start", 1); break;
 	case A_BACK: back(-1); break;
 	case A_FWD: back(1); break;
@@ -1355,6 +1375,8 @@ int main(int argc, char **argv)
 		if (th_new()) { fonts(); relay(); draw_all(); }
 		if (loading && N.stage == 4) {
 			fetched();
+			if (!loading && !dw) snprintf(P.url, sizeof P.url, "%s", load_url);   /* a new page came (not a redirect, not a question) */
+			else if (!loading) addr_set(P.url[0] ? P.url : "");
 			lay();
 			scroll = want_scroll;
 			scroll_set();

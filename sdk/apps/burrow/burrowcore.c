@@ -335,7 +335,7 @@ int bu_lay(struct bu_page *p, int32_t width, bu_width_fn wf, void *ctx)
 			char *nl = strchr(s, '\n'), *end = nl ? nl : s + strlen(s);
 			if (end > s && end[-1] == '\r') end[-1] = 0;
 			if (nl) *nl = 0;
-			if (!strcmp(s, ".") && !nl) break;
+			if (!strcmp(s, ".") && (!nl || !nl[1 + strspn(nl + 1, "\r\n")])) break;   /* the end mark: the last line "." */
 			for (char *c = s; *c; c++) if (*c == '\t') *c = ' ';
 			if (wrap(p, s, width, S_MONO, 0, -1, 10, wf, ctx, 0)) return -1;
 			if (!nl) break;

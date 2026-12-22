@@ -109,8 +109,8 @@
 78 Немає такого сервера: %s.
 # %s does not answer on port %d.
 79 %s не відповідає на порту %d.
-# the certificate not checked (the system is older than 0.13)
-80 сертифікат не перевірено (система старша за 0.13)
+# the certificate not checked (the system is too old for it)
+80 сертифікат не перевірено (система для цього застара)
 # the certificate known since %s
 81 сертифікат знайомий з %s
 # the session resumed

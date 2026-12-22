@@ -201,7 +201,7 @@ int32_t k_init_task(void *arg)
 	put_file("/disk/System/Settings/burrow.cfg", b);
 	mv_unlink("/disk/System/Settings/burrow.known");
 	const char *av[] = { "Burrow.mvx", 0 };
-	const char *env[] = { 0 };
+	const char *env[] = { "BURROW_NOW=1798243200", 0 };   /* 2026-12-26: the frames' «знаком с» fixed */
 	struct mv_exec x = { sizeof x, "/disk/Programs/Burrow.mvx", av, env, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 	app = mv_exec(&x);
 	int came = 0;
