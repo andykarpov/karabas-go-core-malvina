@@ -1875,6 +1875,23 @@ mv_err_t mv_net_peer(int32_t fd, uint32_t *ip, uint32_t *port)
 	return r;
 }
 
+/* О39 (the user: «Норка» asked the DNS on every page): the names resolved lately, for every program: a page of the
+ * same host takes no AT+CIPDOMAIN (a UART round trip, the module's DNS). 10 minutes, while the module keeps its IP
+ * (another network: asked again); failures not kept. */
+#define DNS_N 8
+#define DNS_US 600000000ull
+static struct { char name[65]; uint32_t ip, via; uint64_t at; } dns[DNS_N];
+static uint32_t dns_next;
+
+static int dns_eq(const char *a, const char *b)         /* names: case does not matter */
+{
+	for (;; a++, b++) {
+		char x = *a >= 'A' && *a <= 'Z' ? (char)(*a + 32) : *a, y = *b >= 'A' && *b <= 'Z' ? (char)(*b + 32) : *b;
+		if (x != y) return 0;
+		if (!x) return 1;
+	}
+}
+
 mv_err_t mv_net_resolve(const char *name, uint32_t *ip)
 {
 	if (!name || !ip) return MV_EFAULT;
@@ -1884,7 +1901,25 @@ mv_err_t mv_net_resolve(const char *name, uint32_t *ip)
 	for (uint32_t i = 0; i < n; i++) if ((uint8_t)name[i] <= ' ' || name[i] == '"' || name[i] == '\\' || name[i] == ',') return MV_EINVAL;
 	settle();
 	if (K_PUB->net_task && !N.present) return MV_ENETDOWN;
-	return request(R_RESOLVE, name, 0, 0, ip, 0, 0);
+	uint64_t now = mv_time_us();
+	int hit = 0;
+	mv_forbid();
+	for (int i = 0; i < DNS_N && !hit; i++)
+		if (dns[i].ip && dns[i].via == N.ip && N.ip && now - dns[i].at < DNS_US && dns_eq(dns[i].name, name)) { *ip = dns[i].ip; hit = 1; }
+	mv_permit();
+	if (hit) return 0;
+	uint32_t via = N.ip;
+	mv_err_t r = request(R_RESOLVE, name, 0, 0, ip, 0, 0);
+	if (r == 0 && *ip && via && via == N.ip) {
+		mv_forbid();
+		uint32_t k = dns_next++ % DNS_N;
+		for (uint32_t i = 0; i <= n; i++) dns[k].name[i] = name[i];
+		dns[k].ip = *ip;
+		dns[k].via = via;
+		dns[k].at = now;
+		mv_permit();
+	}
+	return r;
 }
 
 mv_err_t mv_net_status(struct mv_net_status *u)
