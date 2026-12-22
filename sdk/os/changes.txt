@@ -1,5 +1,12 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.17 2026-12-23
+The icons of the Dock are moved with the mouse: along the Dock to another place, off it to unpin; Esc puts one back.
+ru Значки в Dock двигаются мышью: вдоль Dock — на другое место, прочь от него — открепить; Esc возвращает.
+uk Значки в Dock пересуваються мишею: уздовж Dock — на інше місце, геть від нього — відкріпити; Esc повертає.
+An icon's menu: move left, right, to the start.
+ru В меню значка: сдвинуть влево, вправо, в начало.
+uk У меню значка: посунути ліворуч, праворуч, на початок.
 = 0.16 2026-12-22
 The weather on the top bar: a picture and the temperature; a click opens today and 5 days ahead. The command weather.
 ru Погода на верхней строке: картинка и температура; щелчок открывает сегодня и 5 дней вперёд. Команда weather.
