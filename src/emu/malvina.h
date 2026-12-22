@@ -119,6 +119,7 @@ typedef struct {
 	double midi_done_us;
 	uint8_t rtc[256];
 	uint16_t us_lo, frame_lo, timer_hi;   /* long registers: low words latched by the high-word read / write */
+	uint32_t us_tear_us;                 /* --us-tear: SYS.US reads this many us after a carry get the old high word */
 
 	/* VIDEO */
 	uint16_t mode;

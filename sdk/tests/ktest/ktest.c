@@ -681,6 +681,17 @@ int32_t k_init_task(void *arg)
 	say("COST kernel call %u.%u us, tick %u us (%u ticks in 100 ms: %u.%u %% of the CPU), spawn 16 KB %u us\n",
 	    call_us / 1000, call_us % 1000 / 100, ni ? nu / ni : 0, ni, nu / 1000, nu % 1000 / 100, spawn_us);
 	check("memcpy / memset / memmove of the OS image (string.S): 0 = all right", string_tests(), 0);
+	{       /* О39: SYS.US read at its carry is 65536 us behind on the board (run.sh: --us-tear widens it): no wrap;
+	         * mv_time_us never steps back nor jumps; 300 ms: four carries and more */
+		uint64_t p = mv_time_us(), e = p + 300000;
+		int bad = 0;
+		while (p < e) {
+			uint64_t q = mv_time_us();
+			if (q < p || q - p > 50000) bad++;
+			p = q;
+		}
+		check("time: torn SYS.US reads are no wraps (steps back / jumps + the kernel's high word)", bad + (long)K_PUB->time_hi, 0);
+	}
 	/* О2: 150 lines (6 KB, more than the kernel's console ring) at once: each must get out whole, at
 	 * the console's pace (run.sh counts them and runs the emulator with the board's FIFO) */
 	mv_signal(mv_task_self(), MV_SIG_BREAK);       /* a Ctrl+C pending while the lines wait for room */

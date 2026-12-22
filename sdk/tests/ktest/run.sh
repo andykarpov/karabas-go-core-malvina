@@ -20,8 +20,15 @@ passes() {   # $1 = .mvx; prints why when it does not pass
 		&& grep -q "^CRASH task .* 'overflow': stack overflow (vector 0)" "$o" && ! grep -q PANIC "$o"
 }
 
+tear_ok() {   # О39: SYS.US torn at its carry (the board: 1 clock; the emulator's --us-tear: 500 us) is no wrap
+	"$EMU" --load "$1" --frames 300 --quiet --debug-fifo 8 --us-tear 500 > "$KB/ktest_tear.txt" 2>&1 || true
+	grep -q '^time: torn SYS.US reads are no wraps.* ok$' "$KB/ktest_tear.txt"
+}
+
 passes "$KB/ktest.mvx" || { cat "$KB/ktest_out.txt"; echo "ktest: FAILED"; exit 1; }
 grep -c ' ok$' "$KB/ktest_out.txt" | sed 's/^/ktest: /; s/$/ checks ok/'
+tear_ok "$KB/ktest.mvx" || { grep '^time:\|KTEST END\|PANIC' "$KB/ktest_tear.txt"; echo "ktest: FAILED (torn SYS.US)"; exit 1; }
+echo "ktest: torn SYS.US reads ok"
 
 # mutations of the kernel: build one source changed, link, run; the tests must notice every one
 T=$(mktemp -d)
@@ -40,7 +47,7 @@ mutant() {   # $1 = what, $2 = source under os/ (kernel/task.c, exec/stubs.S ...
 	local objs=" $OBJS "
 	$LDCMD -o "$T/m.elf" ${objs/ $KB\/$obj / $T/$obj } $LIBS
 	python3 "$HERE/../../tools/mkmvx.py" "$T/m.elf" "$T/m.mvx" --cross "$CROSS" >/dev/null
-	if passes "$T/m.mvx"; then echo "ktest: mutation '$1' PASSED the tests"; exit 1; fi
+	if ${CHK:-passes} "$T/m.mvx"; then echo "ktest: mutation '$1' PASSED the tests"; exit 1; fi
 	n=$((n + 1))
 }
 mutant "VRAM_BANK not kept per task"     kernel/entry.S 's/^\tmove.w\tCTX_BANK(%a0),VRAM_BANK$/\tnop/'
@@ -76,4 +83,6 @@ mutant "console not paced"       kernel/kdebug.c 's/^static void out(char c) { i
 mutant "console waits take MV_SIG_BREAK" exec/exec.c 's/__mv_pause_us(1000);$/mv_sleep_us(1000);/'
 mutant "task lines dropped when full" kernel/kdebug.c 's/if ((n > room || lost) \&\& n <= RING \/ 2) { k_unlock(sr); return MV_EAGAIN; }//'
 mutant "ended children kept"     kernel/task.c 's/^\t\t\tif (u->state == T_DONE) u->state = T_FREE;/\t\t\tif (0) u->state = T_FREE;/'
+CHK=tear_ok mutant "torn SYS.US taken for a wrap" kernel/task.c 's/^\tif ((int32_t)(lo - K_PUB->time_lo_last) < 0) lo += 0x10000;$//'
+CHK=tear_ok mutant "torn SYS.US: mv_time_us jumps" exec/exec.c 's/^\tif ((int32_t)(lo - last) < 0) lo += 0x10000; .*//'
 echo "ktest: $n mutations of the kernel caught"

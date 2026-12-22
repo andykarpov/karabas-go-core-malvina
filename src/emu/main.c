@@ -209,6 +209,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--stats")) stats = 1;
 		else if (!strcmp(a, "--quiet")) M->quiet = 1;
 		else if (!strcmp(a, "--no-eot")) M->no_eot = 1;
+		else if (!strcmp(a, "--us-tear") && v) { M->us_tear_us = (uint32_t)atoi(v); i++; }
 		else if (!strcmp(a, "--rtc-late") && v) { M->rtc_late_us = atof(v) * 1000; i++; }
 		else if (!strcmp(a, "--rtc") && v) { M->rtc_at = v; i++; }
 		else if (!strcmp(a, "--debug-fifo") && v) { M->dbg_period_us = atof(v) * 1000; i++; }
