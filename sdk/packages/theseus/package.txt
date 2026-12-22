@@ -1,0 +1,15 @@
+# Theseus: a repository of its own beside this one (malvina-theseus): make card SDK=<this sdk>.
+# Not in the image. A new version: ver + show here, then mkstore.sh <key> <published catalog.txt> theseus
+outside
+ver 1
+show 0.1
+os 0.12
+kind game
+name Theseus
+name.ru Тесей
+about A mouse learns a maze by relays, after Claude Shannon's machine of 1950
+about.ru Мышь ищет сыр и запоминает лабиринт на реле, а стенки двигаете вы
+icon sdk/packages/theseus/icon.png
+file ../malvina-theseus/build/Theseus.mvx Programs/Games/Theseus.mvx
+file ../malvina-theseus/build/Theseus.dat System/Games/Theseus.dat
+file ../malvina-theseus/ru.cat System/Locale/ru/theseus.cat
