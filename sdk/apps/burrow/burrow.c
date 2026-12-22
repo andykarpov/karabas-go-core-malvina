@@ -115,7 +115,7 @@ static void bm_defaults(void)
 	bm_add("gemini://geminiprotocol.net/", "Project Gemini");
 	bm_add("gopher://sdf.org/", T(62, "SDF — a community since 1987"));
 	bm_add("gemini://bbs.geminispace.org/", T(63, "Geminispace BBS"));
-	bm_add("gemini://gemini.circumlunar.space/", T(64, "Circumlunar outpost"));
+	bm_add("gemini://gemini.circumlunar.space/", T(64, "Circumlunar Space, the first Gemini server"));
 }
 static void cfg_read(void)
 {

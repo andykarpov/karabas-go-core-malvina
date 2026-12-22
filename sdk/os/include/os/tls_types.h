@@ -50,8 +50,8 @@ struct mv_tls_info {
 	int64_t time;                   /* the time the certificate was checked at (seconds since 1970) */
 	uint32_t time_from_net;         /* 1: the clock was not set, the time came from the module (mv_net_time) */
 	/* OS-API 98 (О37): a program older than it passes a smaller size and gets none of these */
-	uint8_t peer[32];               /* the SHA-256 of the server's certificate (DER) as it came, checked or not (MV_TLS_NOVERIFY);
-	                                 * zeros: none came (a resumed session: the one of the session's first handshake) */
+	/* peer: the SHA-256 of the server's certificate (DER), checked or not (MV_TLS_NOVERIFY); zeros: none (a resumed session) */
+	uint8_t peer[32];
 	int64_t peer_until;             /* its notAfter, seconds since 1970; 0: unknown */
 };
 
