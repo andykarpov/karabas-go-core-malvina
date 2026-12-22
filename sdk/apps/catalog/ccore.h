@@ -10,6 +10,8 @@
  *   id .. ver .. show .. os .. kind .. name .. name.ru .. about .. news ..; file <sha256> <bytes> <place>;
  *     О34: then, newest first, the last versions for older systems: old <ver> <show> <os>; ofile <sha256> <bytes> <place> ..
  *     (a Catalogue before 1.5 passes these lines over); end
+ *     О34: changes <sha256> <bytes>: its history (below), in the block before "old"
+ *   changes <sha256> <bytes>            О34, outside the blocks: the system's releases (os/changes.txt)
  *   done
  * Every file: <base>/files/<sha256>. */
 #ifndef CCORE_H
@@ -29,15 +31,28 @@ struct cat_pkg {
 	int32_t ver, os, kind, nfiles, file0;                   /* files: file[file0 ..] */
 	uint32_t bytes;
 	const char *new_show;                   /* О34: an "old" taken for this system: the latest version, its OS (new_os); else 0 */
+	uint8_t chg[32];                        /* О34: the history's file; chg_bytes 0: none */
+	uint32_t chg_bytes;
 	int32_t new_os, olds;                   /* olds: "old" lines read, the last taken: -1 */
 };
 struct cat {
 	uint32_t serial, icons_bytes;
-	uint8_t icons[32];
+	uint8_t icons[32], chg[32];             /* chg: the system's releases, chg_bytes 0: none */
+	uint32_t chg_bytes;
 	int32_t n, nfiles;
 	struct cat_pkg p[CAT_MAX + 1];          /* one more: the system (cstore.h) */
 	struct cat_file file[CAT_MAX * 4];
 };
+/* О34: a history (packages/<id>/changes.txt, os/changes.txt as published; not signed, its sum is in the catalogue):
+ *   = <show> <YYYY-MM-DD>     a version, the newest first
+ *   <English>                 a change; then "ru <text>", "uk <text>" of it (none: the English); "#" and blank lines passed */
+#define CHG_TEXT (32 * 1024)
+#define CHG_VERS 80
+#define CHG_ITEMS 600
+struct chg_ver { const char *show, *date; int32_t item0, n; };
+struct chg { int32_t nv, ni; struct chg_ver v[CHG_VERS]; const char *item[CHG_ITEMS][3]; };
+int chg_open(char *text, uint32_t n, struct chg *h);   /* CE_OK, CE_TEXT; text cut into strings, h points into it */
+
 enum { CE_OK = 0, CE_SIG = -1, CE_TEXT = -2, CE_NEW = -3 };     /* CE_NEW: a later format: the program is too old for it */
 int cat_open(char *text, uint32_t n, const uint8_t key[256], int32_t os, struct cat *c);    /* text (n bytes, text[n] = 0) is cut into strings, c points into
                                                                                          * it; os: this system's, the "old" for it taken */

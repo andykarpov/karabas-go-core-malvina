@@ -128,6 +128,48 @@ if game(step(T + '/old-s15', 15, '0.10', 'abcdefg', o4)) != OLD13 + OLD11 or gam
     sys.exit('cases: old: the same os kept no new old, a grown one keeps all')
 os.replace(o4, T + '/o.txt')
 
+# О34: changes.txt: "news" from its newest version, the line "changes"; --os-changes: the system's
+HP = '= 1.4 2026-12-21\nFill stays inside\nru Заливка не выходит\nuk Заливка не виходить\nSave as remembers\nru «Сохранить как» помнит\n\n# old\n= 1.3 2026-12-20\nFirst\n'
+HO = '= 0.12 2026-12-21\nUkrainian\nru Украинский\nuk Українська\n= 0.1 2026-11-01\nThe start\n'
+
+
+def hist(name, paint_txt, changes, extra=()):
+    d = T + '/' + name
+    make(d, dict(PK, paint=paint_txt))
+    if changes is not None:
+        open(d + '/paint/changes.txt', 'w').write(changes)
+    open(d + '/os.txt', 'w').write(HO)
+    return subprocess.run([sys.executable, TOOL, d, d + '/out', '--key', KEY, '--serial', '79', '--os-changes', d + '/os.txt'] + list(extra), capture_output=True, text=True), d
+
+
+NONEWS = PK['paint'].replace('news New\nnews.ru Новое\nnews.uk Нове\n', '')
+r, d = hist('h0', NONEWS, HP)
+if r.returncode:
+    sys.exit('cases: changes: ' + r.stderr)
+cat = open(d + '/out/catalog.txt').read()
+hp, ho = hashlib.sha256(HP.encode()).hexdigest(), hashlib.sha256(HO.encode()).hexdigest()
+blk = cat.split('id paint\n')[1].split('\nend\n')[0].splitlines()
+if f'changes {hp} {len(HP.encode())}' not in blk or f'\nchanges {ho} {len(HO.encode())}\nid ' not in cat or 'news Fill stays inside Save as remembers' not in blk or 'news.ru Заливка не выходит «Сохранить как» помнит' not in blk or any(ln.startswith('news.uk') for ln in blk):
+    sys.exit('cases: changes: ' + '\n'.join(blk))
+if open(f'{d}/out/files/{hp}').read() != HP or open(f'{d}/out/files/{ho}').read() != HO:
+    sys.exit('cases: changes: the files')
+os.replace(d + '/out/catalog.txt', T + '/h.txt')
+open(T + '/hp.txt', 'w').write(HP)
+for k, (p, c) in enumerate(((PK['paint'], HP), (NONEWS, HP.replace('= 1.4', '= 1.5')), (NONEWS, HP.replace('2026-12-20', '2026-12-22')), (NONEWS, HP.replace('= 1.3', '= 1.4')),
+                            (NONEWS, 'Before\n' + HP), (NONEWS, HP.replace('\nFirst\n', '\nFirst\nru Раз\nru Два\n')), (NONEWS, HP.replace('Fill stays inside', 'Fill ' * 40)),
+                            (NONEWS, HP.replace('\n# old\n= 1.3 2026-12-20\nFirst', '\n= 1.3 2026-12-20')), (NONEWS, HP.replace('2026-12-20', '2026-12-2')), (NONEWS, HP.replace('\n', '\r\n')),
+                            (NONEWS, HP.replace('= 1.3 ', '= 1 3 ')), (NONEWS, HP + '= 1.2 2026-12-19\n'))):
+    if hist(f'hb{k}', p, c)[0].returncode == 0:
+        sys.exit(f'cases: changes: bad {k} taken')
+CH = [(0, HP), (0, HO), (0, HP.replace('\nuk Заливка не виходить', '')), (-2, ''), (-2, 'Before\n' + HP), (-2, HP.replace('ru Заливка не выходит\n', 'ru Заливка не выходит\nru Ещё\n')),
+      (-2, HP.replace('= 1.3 2026-12-20\nFirst\n', '= 1.3 2026-12-20\n')), (-2, HP.replace('2026-12-20', '2026-12-2x')), (-2, HP.replace('2026-12-20', '2026-12-200')), (-2, HP.replace('= 1.3 2026', '= 1.3.1.1.1.1.1 2026')),
+      (-2, HP[:-1]), (-2, HP.replace('Fill', 'Fi\tll')), (-2, HP.replace('= 1.4 2026-12-21\n', '= 1.4 2026-12-21\nru Раньше\n')), (-2, HP.replace('uk Заливка не виходить', 'uk ')),
+      (0, HP.replace('Save as remembers', 'ru')), (-2, HP.replace('= 1.3 2026', '=  2026')), (-2, '= 1 2026-01-01\nx\n' * 81), (0, '= 1 2026-01-01\nx\n' * 80), (-2, '= 1 2026-01-01\n' + 'x\n' * 601), (0, '= 1 2026-01-01\n' + 'x\n' * 600), (-2, '= 1.5 2026-12-22\n' + HP)]
+with open(T + '/hc.txt', 'w') as f:
+    for k, (want, t) in enumerate(CH):
+        open(f'{T}/hc{k}', 'w').write(t)
+        f.write(f'{want} hc{k}\n')
+
 H = 'a' * 64
 P = f'id a\nver 1\nshow 1\nos 0.1\nkind app\nname A\nabout B\nfile {H} 3 Programs/a\nend\n'
 W = f'malvina-catalog 1\nserial 5\nicons {H} 6656\n' + P + 'done\n'

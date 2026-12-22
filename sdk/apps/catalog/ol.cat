@@ -265,3 +265,25 @@
 182 \s· для %s нада Malvina %ld.%ld
 # The last version for this system: %s needs Malvina %ld.%ld.
 183 Паследняя версия для этай систимы: для %s нада Malvina %ld.%ld.
+# History of changes…
+184 Историйа изминений…
+# Close
+185 Закрыть
+# History of changes — %s
+186 Историйа изминений — %s
+# Try again
+187 Ищо рас
+# The history did not load: no connection.
+188 Историйа ни загрузилась: связи нету.
+# The history did not load: the server does not have it.
+189 Историйа ни загрузилась: на сервири ейо нету.
+# It is fetched from the catalogue's server when it is opened; then it is kept on SD2.
+190 Ана качаеццо с сервира каталога, кагда ейо аткрывают; патом лижит на SD2.
+# The history is being fetched…
+191 Историйа грузиццо…
+# new
+192 новайа
+# installed
+193 устоновлина
+# running
+194 робит

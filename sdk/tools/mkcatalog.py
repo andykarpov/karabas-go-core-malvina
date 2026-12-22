@@ -6,6 +6,8 @@
         --prev: О34: a package whose "os" grew keeps the version before as "old" (with its "ofile" lines): the last version for each
         older system, newest first, the files already on the server; --hist catalog.txt (again and again): older catalogues, read
         for these too
+    --os-changes os/changes.txt: О34, the system's releases (a line "changes" of the catalogue); a package's changes.txt beside
+        package.txt: its history, and "news" from its newest version
     --prev with a package of the line "outside" (its files are built in a repository beside this one): it stays as
             published until --only names it, and its files need not be there
         --only ID,ID: with --prev: the new packages are these, the others stay as published, line by line (a program built
@@ -30,6 +32,7 @@ KINDS = ('game', 'app', 'net', 'system')
 ROOTS = ('Programs/', 'System/Games/', 'System/Locale/', 'System/Bin/')
 LIMIT = {'show': 11} | {k + l: n for k, n in (('name', 47), ('about', 119), ('news', 159)) for l in ('', '.ru', '.uk')}   # bytes of UTF-8
 MAX_PKGS, MAX_FILES, MAX_TEXT = 64, 16, 48 * 1024
+MAX_CHG = 32 * 1024                     # О34: a history (ccore.h CHG_TEXT; CHG_VERS, CHG_ITEMS)
 # the slots of each library by the OS version, as the released images have them (os/lib/*.lock may come later: gfx had 28 in
 # 0.7 already): a program that asks for more does not start on an older OS (MV_ELIBBAD). 0.0: what 0.7, the first OS with the
 # catalogue, has. A new slot: a pair here, with the release that brings it.
@@ -73,6 +76,39 @@ def icon4444(path):
     return bytes(out)
 
 
+def history(path):
+    """О34: changes.txt -> (its bytes, [(show, date, [[en, ru, uk]])]); as ccore.c chg_open reads it, stricter"""
+    data = open(path, 'rb').read()
+    text = data.decode('utf-8')
+    if len(data) > MAX_CHG or '\r' in text or (text and not text.endswith('\n')):
+        die(f'{path}: over {MAX_CHG} bytes, CR or no last newline')
+    out = []
+    for ln in text.split('\n')[:-1]:
+        if any(ord(c) < 32 for c in ln):
+            die(f'{path}: a control character')
+        if not ln or ln.startswith('#'):
+            continue
+        if ln.startswith('= '):
+            m = re.fullmatch(r'= (\S{1,11}) (\d{4}-\d\d-\d\d)', ln)
+            if not m or (out and not out[-1][2]):
+                die(f'{path}: "{ln}"')
+            if out and (m[2] > out[-1][1] or m[1] in [v[0] for v in out]):
+                die(f'{path}: {m[1]}: the newest first, each version once')
+            out.append((m[1], m[2], []))
+        elif not out:
+            die(f'{path}: a change before "= <version> <date>"')
+        elif ln[:3] in ('ru ', 'uk '):
+            k = 1 if ln[:2] == 'ru' else 2
+            if not out[-1][2] or out[-1][2][-1][k] or not ln[3:]:
+                die(f'{path}: "{ln}": a translation of no change, or twice')
+            out[-1][2][-1][k] = ln[3:]
+        else:
+            out[-1][2].append([ln, None, None])
+    if not out or not out[-1][2] or len(out) > 80 or sum(len(v[2]) for v in out) > 600:
+        die(f'{path}: no versions, an empty one, or too many')
+    return data, out
+
+
 def fields(folder):
     """the lines of package.txt as a dict (of "file" the last)"""
     rows = (ln.partition(' ') for ln in open(os.path.join(folder, 'package.txt'), encoding='utf-8').read().splitlines())
@@ -105,6 +141,22 @@ def package(folder, pid, root=None, read=True):
             f[k] = v
         else:
             die(f'{pid}: unknown line "{ln}"')
+    chg = os.path.join(folder, 'changes.txt')
+    cdata = None
+    if os.path.exists(chg):                                 # О34: "news" from its newest version
+        cdata, vers = history(chg)
+        if any(k.startswith('news') for k in f):
+            die(f'{pid}: "news" in package.txt and changes.txt: one of them')
+        if vers[0][0] != f.get('show'):
+            die(f'{pid}: changes.txt begins with {vers[0][0]}, "show" is {f.get("show")}')
+        for k, l in (('news', 0), ('news.ru', 1), ('news.uk', 2)):
+            items = vers[0][2]
+            if l and not all(i[l] for i in items):
+                continue
+            v = ' '.join(i[l] for i in items)
+            if len(v.encode()) > LIMIT[k]:
+                die(f'{pid}: the newest version of changes.txt as "{k}" is over {LIMIT[k]} bytes')
+            f[k] = v
     for k in ('ver', 'show', 'os', 'kind', 'name', 'about', 'icon'):
         if not f.get(k):
             die(f'{pid}: no "{k}"')
@@ -131,6 +183,10 @@ def package(folder, pid, root=None, read=True):
         h = hashlib.sha256(data).hexdigest()
         blobs[h] = data
         out.append(f'file {h} {len(data)} {place}')
+    if read and cdata:
+        h = hashlib.sha256(cdata).hexdigest()
+        blobs[h] = cdata
+        out.append(f'changes {h} {len(cdata)}')
     return out + ['end'], icon4444(os.path.join(root or folder, f['icon'])), blobs
 
 
@@ -223,6 +279,7 @@ def main():
     ap.add_argument('--prev')
     ap.add_argument('--only')
     ap.add_argument('--hist', action='append', default=[])
+    ap.add_argument('--os-changes')
     ap.add_argument('--image', action='store_true')
     ap.add_argument('--without', action='append', default=[])
     a = ap.parse_args()
@@ -286,7 +343,13 @@ def main():
         blobs.update(bl)
     h = hashlib.sha256(icons).hexdigest()
     blobs[h] = icons
-    body = '\n'.join(['malvina-catalog 1', f'serial {serial}', f'icons {h} {len(icons)}'] + lines + ['done', '']).encode()
+    top = []
+    if a.os_changes:                                        # О34: the system's releases
+        cdata, _ = history(a.os_changes)
+        ch = hashlib.sha256(cdata).hexdigest()
+        blobs[ch] = cdata
+        top = [f'changes {ch} {len(cdata)}']
+    body = '\n'.join(['malvina-catalog 1', f'serial {serial}', f'icons {h} {len(icons)}'] + top + lines + ['done', '']).encode()
     text = b'sig ' + base64.b64encode(sign(a.key, body)) + b'\n' + body
     if len(text) > MAX_TEXT:
         die(f'{len(text)} bytes, {MAX_TEXT} at most')

@@ -19,6 +19,13 @@ mutant "О34: told, not read again" catalog.c 's/if (c == checked) stale = 0;/if
 mutant "О34: the old for this system not taken" cstore.c 's/CAT_KEY, this_os(), /CAT_KEY, 0x7FFF, /g'
 mutant "О34: the card does not tell of the latest" catalog.c 's/if (p->new_show \&\& st != CS_OLD_OS) snprintf/if (0) snprintf/'
 mutant "О34: the old's news: the latest's" catalog.c 's/para(s, 12, 36, p->new_show ? t : /para(s, 12, 36, /'
+mutant "О34: the history not kept on the card" cstore.c 's/if (card(0)) put_file(p, b, n); }/}/'
+mutant "О34: no mark of the one here" catalog.c 's/if (hl\[i\].v == cur) tag_at/if (0) tag_at/'
+mutant "О34: no mark of the newer" catalog.c 's/else if (cur > hl\[i\].v) tag_at/else if (0) tag_at/'
+mutant "О34: no Ctrl+H" catalog.c 's/1, 0x0B, MV_MOD_CTRL/1, 0, 0/'
+mutant "О34: no «Повторить»" catalog.c 's/mv_ui_show(hu, h_again, h_err \&\& !h_busy \&\& !h_want);/mv_ui_show(hu, h_again, 0);/'
+mutant "О34: PgDn not in the history" catalog.c 's/else if (key == 0x4E) h_top += pg;//'
+mutant "О34: the system's mark by the image" catalog.c 's/if (is_sys(k)) snprintf(h_cur/if (0) snprintf(h_cur/' system
 mutant "a damaged file taken" cstore.c 's/ || memcmp(got, f->sum, 32))) r = CSE_SUM/)) r = CSE_SUM/'
 mutant "a lost connection: all fetched again" cstore.c 's/if (have(p, f)) {/if (0) {/'
 mutant "an unchanged file fetched again" cstore.c 's/(uint8_t)have(at, &ord.f\[k\])/0/'
