@@ -17,3 +17,6 @@ for d in "$ROOT"/build/release/malvina-*/malvina/disk.img; do
 	mdir -b -i "$d" ::Programs/Catalog.mvx > /dev/null 2>&1 && BASE+=("$d")
 done
 python3 "$SDK/tools/mksystem.py" "$ROOT/build/release/malvina-$BUILD/malvina/disk.img" "$ROOT/build/store" --key "$KEY" --news "$SDK/os/news.txt" --base "${BASE[@]}"
+SHOW=$(sed -n 's/^show //p' "$ROOT/build/store/system.txt" | head -1)        # О34: the Catalogue shows os/changes.txt as its releases
+TOP=$(sed -n 's/^= \([^ ]*\) .*/\1/p' "$SDK/os/changes.txt" | head -1)
+[ "$SHOW" = "$TOP" ] || { echo "mksysstore: sdk/os/changes.txt begins with $TOP, the system is $SHOW: add its release there (as in os/news.txt)"; exit 1; }

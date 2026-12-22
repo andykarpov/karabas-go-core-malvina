@@ -8,9 +8,6 @@ name.uk Годинник
 about The time, the calendar, a timer, a stopwatch, alarms
 about.ru Время, календарь, таймер, секундомер, будильник
 about.uk Час, календар, таймер, секундомір, будильник
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
 icon sdk/apps/clock/icon.png
 file build/sdk/o4/clock.mvx Programs/Clock.mvx
 file sdk/apps/clock/ru.cat System/Locale/ru/clock.cat

@@ -8,9 +8,6 @@ name.uk Перегляд
 about Pictures PNG, JPEG and BMP
 about.ru Картинки PNG, JPEG и BMP
 about.uk Картинки PNG, JPEG і BMP
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
 icon sdk/apps/view/icon.png
 file build/sdk/o4/view.mvx Programs/View.mvx
 file sdk/apps/view/ru.cat System/Locale/ru/view.cat

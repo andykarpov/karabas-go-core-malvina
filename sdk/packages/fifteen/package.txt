@@ -8,9 +8,6 @@ name.uk П’ятнашки
 about Put the tiles in order
 about.ru Соберите фишки по порядку
 about.uk Складіть фішки по порядку
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
 icon sdk/apps/fifteen/icon.png
 file build/sdk/o4/fifteen.mvx Programs/Games/Fifteen.mvx
 file sdk/apps/fifteen/ru.cat System/Locale/ru/fifteen.cat

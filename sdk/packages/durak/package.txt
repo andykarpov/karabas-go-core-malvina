@@ -8,9 +8,6 @@ name.uk Дурень
 about The card game against the computer or over the network
 about.ru Карты против компьютера и по сети
 about.uk Карти проти комп’ютера й мережею
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
 icon sdk/apps/durak/icon.png
 file build/sdk/o4/durak.mvx Programs/Games/Durak.mvx
 file sdk/apps/durak/ru.cat System/Locale/ru/durak.cat

@@ -8,8 +8,6 @@ kind game
 name ZX Valley
 about Arcade volleyball: against the computer or for two
 about.ru Аркадный волейбол: против компьютера или вдвоём
-news The version is in CREDITS
-news.ru Версия игры видна в CREDITS
 icon sdk/packages/valley/icon.png
 file ../zx-valley/build/malvina/Valley.mvx Programs/Games/Valley.mvx
 file ../zx-valley/build/malvina/Valley.dat Programs/Games/Valley.dat

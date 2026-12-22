@@ -21,9 +21,19 @@ PK = {
 NEWS = {'paint': 'Заливка не выходит за край выделения. «Сохранить как» помнит последнюю папку.', 'irc': 'Каналы запоминаются.'}
 
 
+PAINT_OLD = (('1.3', '2026-12-20', 'Ukrainian', 'Украинский язык. Кисть в 1 точку рисует без разрывов, даже когда мышь движется быстро.'),
+             ('1.2', '2026-12-20', 'English', 'Тексты на английском и русском.'), ('1.1', '2026-12-19', 'BMP', 'Рисунки BMP. Отмена до 8 шагов.'),
+             ('1.0', '2026-12-17', 'The first', 'Первая версия в каталоге.'), ('0.9', '2026-12-16', 'Fill', 'Заливка.'), ('0.8', '2026-12-15', 'Brushes', 'Кисти 1, 3 и 5 точек.'),
+             ('0.7', '2026-12-14', 'Text', 'Текст на рисунке.'), ('0.6', '2026-12-13', 'Zoom', 'Увеличение 2x и 4x.'), ('0.5', '2026-12-12', 'PNG', 'Рисунки PNG.'))
+OS_CHANGES = ''.join(f'= {v} {d}\n{en}\nru {r}\n' for v, d, en, r in (
+    ('0.12', '2026-12-21', 'Ukrainian', 'Украинский и два шуточных языка.'), ('0.11', '2026-12-21', 'Network updates', 'Система обновляется по сети.'),
+    ('0.10', '2026-12-21', 'The look', 'Новый вид, выключение, безопасный режим.'), ('0.9', '2026-12-21', 'Autostart', 'Программы, открытые при запуске.'),
+    ('0.8', '2026-12-21', 'Gamepads', 'Геймпады, USB MIDI, светодиодная матрица.'), ('0.7', '2026-12-20', 'The catalogue', 'Настройки и программы на SD2, каталог программ.')))
+
+
 def make(root):
     for pid, (ver, show, osv, kind, en, ru, aen, aru, icon, files) in PK.items():
-        d = os.path.join(root, pid)
+        d = d0 = os.path.join(root, pid)
         os.makedirs(d)
         shutil.copy(os.path.join(APPS, icon, 'icon.png'), d + '/i.png')
         shutil.copy(M1, d + '/a.mvx')
@@ -31,13 +41,20 @@ def make(root):
         open(d + '/w.dat', 'wb').write(GAME)
         open(d + '/w.cat', 'w').write('0 Мастерская\n')
         t = f'ver {ver}\nshow {show}\nos {osv}\nkind {kind}\nname {en}\nname.ru {ru}\nabout {aen}\nabout.ru {aru}\nicon i.png\n'
-        if pid in NEWS:
+        if pid == 'paint':                  # О34: its history, "news" from it
+            c = f'= {show} 2026-12-21\nNew things\nru {NEWS[pid]}\n'
+            for v, dt, en, rt in PAINT_OLD:
+                if v < show:
+                    c += f'= {v} {dt}\n{en}\nru {rt}\n'
+            open(d0 + '/changes.txt', 'w').write(c)
+        elif pid in NEWS:
             t += f'news New things\nnews.ru {NEWS[pid]}\n'
         open(d + '/package.txt', 'w').write(t + ''.join(f'file {a} {b}\n' for a, b in files))
 
 
 make(T + '/pk')
-subprocess.run([sys.executable, TOOL, T + '/pk', T + '/www/ok', '--key', KEY, '--serial', '100'], check=True, stdout=subprocess.DEVNULL)
+open(T + '/os-changes.txt', 'w').write(OS_CHANGES)
+subprocess.run([sys.executable, TOOL, T + '/pk', T + '/www/ok', '--key', KEY, '--serial', '100', '--os-changes', T + '/os-changes.txt'], check=True, stdout=subprocess.DEVNULL)
 # О34 olds: «Будущее» 2.9 published for 0.6, then 3.0 for 9.0: 2.9 stays as "old", the last for this system
 was = PK['future']
 PK['future'] = ('2', '2.9', '0.6') + was[3:9] + ([('b.mvx', 'System/Bin/future.mvx')],)

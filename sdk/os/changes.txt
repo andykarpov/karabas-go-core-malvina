@@ -1,0 +1,105 @@
+# Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
+# in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.12 2026-12-21
+Ukrainian and two joke languages, Olbanian and Zhmerynian, in Settings, "Language & keyboard".
+ru Украинский и два шуточных языка, олбанский и жмеринский, в «Настройках», «Язык и клавиатура».
+uk Українська і дві жартівливі мови, олбанська і жмеринська, у «Налаштуваннях», «Мова і клавіатура».
+The Catalogue's mirror: Cloudflare, karabas.uk directly or an address of your own.
+ru Зеркало «Каталога»: через Cloudflare, karabas.uk напрямую или свой адрес.
+uk Дзеркало «Каталогу»: через Cloudflare, karabas.uk напряму або своя адреса.
+= 0.11 2026-12-21
+The system is updated over the network, in the Catalogue's "Updates"; if the new one does not start, the one before comes back.
+ru Система обновляется по сети, в «Обновлениях» «Каталога»; если новая не запустится, вернётся прежняя.
+uk Система оновлюється мережею, в «Оновленнях» «Каталогу»; якщо нова не запуститься, повернеться попередня.
+One look of the "About" windows in all programs.
+ru Окна «О программе» одного вида во всех программах.
+uk Вікна «Про програму» одного вигляду в усіх програмах.
+= 0.10.1 2026-12-21
+"All programs…" is gone from the sign's menu: the "Programs" submenu, the Dock and Files start them.
+ru Из меню значка убрано «Все программы…»: программы запускаются из подменю «Программы», Дока и «Файлов».
+uk З меню значка прибрано «Усі програми…»: програми запускаються з підменю «Програми», Доку і «Файлів».
+= 0.10 2026-12-20
+Settings, "Appearance": a dark theme, the Dock on any side or hidden, a small font.
+ru «Настройки», «Оформление»: тёмная тема, Док с любой стороны или скрытый, мелкий шрифт.
+uk «Налаштування», «Оформлення»: темна тема, Док з будь-якого боку або схований, дрібний шрифт.
+Switching off: the programs are asked to close, the cards are written out.
+ru Выключение: программы закрываются по просьбе, карты дописываются.
+uk Вимкнення: програми закриваються на прохання, картки дописуються.
+Safe mode: F8 on the start screen.
+ru Безопасный режим: F8 на экране запуска.
+uk Безпечний режим: F8 на екрані запуску.
+= 0.9 2026-12-20
+Settings, "Startup": the programs that open with the system; the desktop is empty at the start.
+ru «Настройки», «Запуск»: программы, которые открываются вместе с системой; рабочий стол при запуске пустой.
+uk «Налаштування», «Запуск»: програми, що відкриваються разом із системою; робочий стіл при запуску порожній.
+= 0.8 2026-12-20
+Two gamepads, a USB MIDI keyboard and the 16x8 LED matrix.
+ru Два геймпада, MIDI-клавиатура по USB и светодиодная матрица 16x8.
+uk Два геймпади, MIDI-клавіатура через USB і світлодіодна матриця 16x8.
+"Device check", a new program.
+ru Новая программа «Проверка устройств».
+uk Нова програма «Перевірка пристроїв».
+= 0.7 2026-12-20
+Settings, Documents and programs live on SD card 2; a new image does not touch them.
+ru Настройки, документы и программы живут на карте SD2; новый образ их не трогает.
+uk Налаштування, документи і програми живуть на картці SD2; новий образ їх не чіпає.
+The Catalogue of programs: install and update programs from karabas.uk.
+ru «Каталог программ»: программы ставятся и обновляются с karabas.uk.
+uk «Каталог програм»: програми встановлюються й оновлюються з karabas.uk.
+= 0.6.1 2026-12-19
+The tech demo is finished: about 4 minutes, with music for the board's synthesizer.
+ru Техдемо закончено: около 4 минут, с музыкой для синтезатора платы.
+uk Техдемо завершено: близько 4 хвилин, з музикою для синтезатора плати.
+= 0.6 2026-12-19
+Files starts programs for the bare machine (MVX1); a tech demo is on the disk.
+ru «Файлы» запускают программы для голой машины (MVX1); на диске техдемо.
+uk «Файли» запускають програми для голої машини (MVX1); на диску техдемо.
+= 0.5.2 2026-12-19
+Battleship and Durak draw only what changed.
+ru «Морской бой» и «Дурак» перерисовывают только то, что изменилось.
+uk «Морський бій» і «Дурень» перемальовують лише те, що змінилося.
+= 0.5.1 2026-12-19
+Network games show at once what is going on; "Cancel" and "Retry".
+ru Сетевые игры сразу показывают, что происходит; «Отмена» и «Повторить».
+uk Мережеві ігри одразу показують, що відбувається; «Скасувати» і «Повторити».
+= 0.5 2026-12-19
+Eight games with an opponent: against the computer, two at one machine or over the network.
+ru Восемь игр с соперником: против компьютера, вдвоём за одной машиной или по сети.
+uk Вісім ігор із суперником: проти комп'ютера, удвох за однією машиною або мережею.
+Malvina's Workshop, a puzzle of chain reactions.
+ru «Мастерская Мальвины», головоломка цепных реакций.
+uk «Майстерня Мальвіни», головоломка ланцюгових реакцій.
+= 0.4 2026-12-17
+Malvina Code answers with its own little language model, on the 68000, without the network.
+ru Malvina Code отвечает своей маленькой языковой моделью, на 68000, без сети.
+uk Malvina Code відповідає власною маленькою мовною моделлю, на 68000, без мережі.
+= 0.3.1 2026-12-17
+Malvina Code online: answers from karabas.uk.
+ru Malvina Code в сети: ответы с karabas.uk.
+uk Malvina Code в мережі: відповіді з karabas.uk.
+= 0.3 2026-12-17
+Malvina Code, a joke AI in the Terminal.
+ru Malvina Code, шуточный ИИ в «Терминале».
+uk Malvina Code, жартівливий ШІ в «Терміналі».
+= 0.2.2 2026-12-16
+A cleaner disk image.
+ru Образ диска без лишнего.
+uk Образ диска без зайвого.
+= 0.2.1 2026-12-16
+Drop-down lists work with the mouse again.
+ru Выпадающие списки снова работают мышью.
+uk Списки, що випадають, знову працюють мишею.
+= 0.2 2026-12-16
+The boot screen speaks the system's language; music in Documents; "About" shows the version.
+ru Экран загрузки говорит на языке системы; музыка в «Документах»; «О программе» показывает версию.
+uk Екран завантаження говорить мовою системи; музика в «Документах»; «Про програму» показує версію.
+A program that cannot start says why.
+ru Программа, которая не может запуститься, говорит почему.
+uk Програма, яка не може запуститися, каже чому.
+= 0.1 2026-12-16
+The first public build: a 68000, a window compositor and a blitter in the FPGA, with a new OS of its own.
+ru Первая открытая сборка: 68000, компоновщик окон и блиттер в ПЛИС, со своей новой ОС.
+uk Перша відкрита збірка: 68000, компонувальник вікон і блітер у ПЛІС, із власною новою ОС.
+The core for all three Karabas boards in one malvina.kg.
+ru Ядро для всех трёх плат Karabas в одном malvina.kg.
+uk Ядро для всіх трьох плат Karabas в одному malvina.kg.

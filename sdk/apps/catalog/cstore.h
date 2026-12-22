@@ -18,7 +18,8 @@ struct cs_set {                         /* a catalogue read: the window's once t
 	char text[CAT_TEXT + 1];
 	uint8_t *icons;                 /* CAT_ICON each; NULL: not read */
 };
-enum { CO_NONE = 0, CO_LOAD, CO_CHECK, CO_INSTALL, CO_REMOVE, CO_TRY };        /* CO_TRY: CO_CHECK of another address (cs_try) */
+enum { CO_NONE = 0, CO_LOAD, CO_CHECK, CO_INSTALL, CO_REMOVE, CO_TRY, CO_CHANGES };        /* CO_TRY: CO_CHECK of another address (cs_try);
+                                                                                         * CO_CHANGES: a history (cs_changes) */
 enum { CSE_OK = 0, CSE_NET = -1, CSE_SIG = -2, CSE_SUM = -3, CSE_CARD = -4, CSE_FULL = -5, CSE_DISK = -6, CSE_BUSY = -7, CSE_STOP = -8, CSE_NEW = -9,
 	CSE_NONE = -10 };               /* the server answers, the file is not there (a mirror that lags; no catalogue at that address) */
 struct cs_view {
@@ -41,6 +42,9 @@ void cs_quit(void);                     /* waits for it (a stop told: about a se
 int cs_order(int op, const struct cs_set *s, int k);    /* CO_INSTALL: package k of s; CO_REMOVE: too; 0: busy */
 int cs_try(const char *server);          /* the catalogue asked there, cs_cfg as it is; cs_stop: nothing is given; 0: busy */
 void cs_stop(void);
+int cs_changes(const struct cs_set *s, int k);  /* О34: package k's history (the system's row: the catalogue's); 0: busy, or none */
+char *cs_changes_take(uint32_t *n, int *kept);  /* what CO_CHANGES got (the caller frees it), NULL none; kept: the card's of an older
+                                                 * version (no connection) */
 void cs_look(struct cs_view *v);
 struct cs_set *cs_take(void);           /* a new catalogue, once; NULL none */
 void cs_free(struct cs_set *s);

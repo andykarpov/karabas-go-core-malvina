@@ -8,9 +8,6 @@ name.uk Куточки
 about Against the computer, for two, over the network
 about.ru Против компьютера, вдвоём и по сети
 about.uk Проти комп’ютера, удвох і мережею
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
 icon sdk/apps/corners/icon.png
 file build/sdk/o4/corners.mvx Programs/Games/Corners.mvx
 file sdk/apps/corners/ru.cat System/Locale/ru/corners.cat

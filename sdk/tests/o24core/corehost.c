@@ -97,6 +97,35 @@ int main(int argc, char **argv)
 	free(ot);
 	free(ow);
 
+	/* О34: the histories: the lines "changes", chg_open */
+	{
+		static struct chg h;
+		uint32_t hn, pn, xn;
+		char *ht = load(argv[1], "h.txt", &hn), *hp = load(argv[1], "hp.txt", &pn);
+		check("changes: the catalogue", cat_open(ht, hn, CAT_KEY, 0x000C, &c), CE_OK);
+		check("  the system's, paint's", c.chg_bytes > 60 && c.p[1].chg_bytes == pn && !strcmp(c.p[1].id, "paint") && !c.p[0].chg_bytes && c.chg[0] && c.p[1].chg[0], 1);
+		check("  paint: news from it", !strcmp(c.p[1].news[0], "Fill stays inside Save as remembers") && !strcmp(c.p[1].news[2], c.p[1].news[0]), 1);
+		check("chg_open", chg_open(hp, pn, &h), CE_OK);
+		check("  versions, changes", h.nv * 100 + h.ni, 203);
+		check("  1.4", !strcmp(h.v[0].show, "1.4") && !strcmp(h.v[0].date, "2026-12-21") && h.v[0].item0 == 0 && h.v[0].n == 2, 1);
+		check("  1.3", !strcmp(h.v[1].show, "1.3") && !strcmp(h.v[1].date, "2026-12-20") && h.v[1].item0 == 2 && h.v[1].n == 1, 1);
+		check("  its languages", !strcmp(h.item[0][0], "Fill stays inside") && !strcmp(h.item[0][1], "Заливка не выходит") && !strcmp(h.item[0][2], "Заливка не виходить"), 1);
+		check("  none: the English", !strcmp(h.item[1][1], "«Сохранить как» помнит") && !strcmp(h.item[1][2], "Save as remembers") && !strcmp(h.item[2][1], "First") && !strcmp(h.item[2][2], "First"), 1);
+		free(ht);
+		free(hp);
+		FILE *l = fopen(strcat(strcpy(o, argv[1]), "/hc.txt"), "r");
+		char nm[40];
+		int want, k = 0;
+		while (l && fscanf(l, "%d %39s", &want, nm) == 2) {
+			char *x = load(argv[1], nm, &xn), what[60];
+			snprintf(what, sizeof what, "history %d", k++);
+			check(what, chg_open(x, xn, &h), want);
+			free(x);
+		}
+		if (l) fclose(l);
+		check("histories read", k, 21);
+	}
+
 	/* any byte changed, any length: not signed (or not read) */
 	int taken = 0;
 	for (uint32_t k = 0; k < n; k++) {

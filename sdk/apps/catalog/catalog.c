@@ -43,12 +43,12 @@ static mv_catalog_t *l10n_cat;
 
 static mv_win_t *w;
 static mv_ui_t *u;
-static mv_font_t *r12, *b12, *r13, *b13;
+static mv_font_t *r12, *b12, *r13, *b13, *b11;
 static int32_t ww = CW, wh = CH;
 static int quit, page, ru, kind; /* ru: the texts of the catalogue: 0 English, 1 Russian, 2 Ukrainian */        /* kind: 0 all, else CK_* + 1 */
 static char find[64];
 static struct mv_os_info oi = { .size = sizeof oi };
-static int32_t e_tabs, e_find, e_kind, e_do1, e_do1p, e_do2, e_all, e_daily, e_run, e_take;
+static int32_t e_tabs, e_find, e_kind, e_do1, e_do1p, e_do2, e_all, e_daily, e_run, e_take, e_hist, e_hist2;
 
 static struct cs_set *S;                /* the catalogue shown; NULL: none yet */
 static mv_surface_t *ic32, *ic48;       /* its icons, side by side in columns of 16 */
@@ -62,6 +62,8 @@ static int nqueue, removing, busy_seen, asked;   /* asked: «Проверить�
 static struct cs_view V;
 static int64_t checked;
 static mv_win_t *mw;                    /* О32: «Зеркало каталога»; NULL: closed */
+static mv_win_t *hw;                    /* О34: «История изменений»; NULL: closed */
+static int has_history(int k);
 static mv_ui_t *mu;
 
 /* ---------------------------------------------------------------- words */
@@ -365,7 +367,7 @@ static void draw_line(void)
 }
 
 /* ---------------------------------------------------------------- buttons, menus */
-enum { M_CHECK = 10, M_CLOSE, M_DO, M_ALL, M_RUN, M_TAKE, M_P0, M_P1, M_P2, M_DAILY, M_MIRROR, M_ABOUT };
+enum { M_CHECK = 10, M_CLOSE, M_DO, M_ALL, M_RUN, M_TAKE, M_P0, M_P1, M_P2, M_DAILY, M_MIRROR, M_HIST, M_ABOUT };
 static struct mv_menu_item menu[24];
 static int nmenu;
 static void item(const char *t, uint32_t id, uint16_t fl, uint8_t lv, uint32_t key, uint32_t mods)
@@ -407,6 +409,8 @@ static void controls(void)
 	mv_ui_enable(u, e_all, n > 0 && !nqueue && V.op != CO_INSTALL);
 	mv_ui_text(u, e_take, h && ((h->sd > h->img && h->img) || fell(k)) ? T(55, "Take the update away") : T(54, "Remove…"));
 	mv_ui_enable(u, e_take, can_take(k));
+	mv_ui_enable(u, e_hist, has_history(k) && !hw);
+	mv_ui_enable(u, e_hist2, has_history(k) && !hw);
 	mv_ui_enable(u, e_run, k >= 0 && (h->img || h->sd) && !doing(k) && program_of(k));
 	nmenu = 0;
 	item(T(70, "File"), 1, 0, 0, 0, 0);
@@ -419,6 +423,8 @@ static void controls(void)
 	item(T(56, "Update all"), M_ALL, n > 0 && !nqueue && V.op != CO_INSTALL ? 0 : MV_MENU_OFF, 1, 0, 0);
 	item(T(52, "Run"), M_RUN, k >= 0 && (h->img || h->sd) && program_of(k) ? 0 : MV_MENU_OFF, 1, 0, 0);
 	item(T(54, "Remove…"), M_TAKE, can_take(k) ? 0 : MV_MENU_OFF, 1, 0x4C, MV_MOD_CTRL);
+	item("", 92, MV_MENU_SEP, 1, 0, 0);
+	item(T(184, "History of changes…"), M_HIST, has_history(k) && !hw && !mw ? 0 : MV_MENU_OFF, 1, 0x0B, MV_MOD_CTRL);
 	item(T(74, "View"), 3, 0, 0, 0, 0);
 	item(T(60, "Catalogue"), M_P0, page == 0 ? MV_MENU_CHECKED : 0, 1, 0x3A, 0);
 	item(T(61, "Updates"), M_P1, page == 1 ? MV_MENU_CHECKED : 0, 1, 0x3B, 0);
@@ -481,12 +487,14 @@ static void build(void)
 	e_all = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_DEFAULT, CW - 140, 50, 130, 0, 2, T(56, "Update all"));
 	e_do1 = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM | MV_UI_DEFAULT, CW - 130, CH - 60, 120, 0, 1, T(50, "Install"));
 	e_do1p = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM | MV_UI_HIDDEN, CW - 130, CH - 60, 120, 0, 1, T(52, "Run"));
+	e_hist = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM, CW - 310, CH - 60, 170, 0, 1, T(184, "History of changes…"));
 	it.value = cs_cfg.daily;
 	e_daily = ADD(MV_UI_CHECK, MV_UI_BOTTOM, 12, CH - 54, 300, 0, 2, T(65, "Check once a day"));
 	it.value = 0;
 	e_do2 = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM, CW - 130, CH - 60, 120, 0, 2, T(51, "Update"));
 	e_run = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM, CW - 290, CH - 60, 120, 0, 3, T(52, "Run"));
 	e_take = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM, CW - 160, CH - 60, 150, 0, 3, T(54, "Remove…"));
+	e_hist2 = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM, CW - 470, CH - 60, 170, 0, 3, T(184, "History of changes…"));
 #undef ADD
 }
 
@@ -721,7 +729,7 @@ static void mirror_close(void)
 }
 static void mirror_open(void)
 {
-	if (mw || V.op == CO_INSTALL || V.op == CO_REMOVE || nqueue) return;
+	if (mw || hw || V.op == CO_INSTALL || V.op == CO_REMOVE || nqueue) return;
 	mv_rect_t c;
 	mv_win_rect(w, &c, 0);
 	struct mv_win_new n = { sizeof n, T(164, "The catalogue's mirror"), c.x + (c.w - MW) / 2, c.y + (c.h - MH) / 2, MW, MH, MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_SHADOW, MV_FMT_RGB565, 255, 0, 0 };
@@ -815,6 +823,204 @@ static void mirror_event(const struct mv_event *e)      /* 0: the time only */
 	}
 }
 
+/* ---------------------------------------------------------------- О34: «История изменений» (docs/sketches/o34-changes.png) */
+#define HW 540
+#define HH 384
+#define HL_H (HH - 12 - 50)                     /* the list's height */
+#define HL_W (HW - 24)
+#define HN 2400                                 /* lines at most */
+static mv_ui_t *hu;
+static mv_surface_t *hs;
+static int32_t h_close, h_again;
+static char h_id[PKG_ID + 1], h_cur[PKG_SHOW + 1];      /* whose; the version here (its mark) */
+static int h_sys, h_want, h_busy, h_err, h_top, h_full; /* h_err: CSE_*, 1: damaged; 0 shown */
+static char *h_text;
+static struct chg H;
+static struct { const char *t; int16_t n, y; int16_t v; uint8_t kind; } hl[HN];       /* kind 0: a version, 1: a change, 2: its next line */
+static int hn;
+static void hist_lay(void)                      /* the lines, wrapped */
+{
+	int32_t y = 10, wd = HL_W - 28 - 22;
+	hn = 0;
+	for (int v = 0; v < H.nv && hn < HN; v++) {
+		hl[hn].t = H.v[v].show;
+		hl[hn].v = (int16_t)v;
+		hl[hn].kind = 0;
+		hl[hn++].y = (int16_t)y;
+		y += 20;
+		for (int i = H.v[v].item0; i < H.v[v].item0 + H.v[v].n; i++) {
+			const char *t = H.item[i][ru];
+			for (int first = 1; *t && hn < HN; first = 0) {
+				int32_t n = mv_text_fit(r12, t, -1, wd), len = (int32_t)strlen(t);
+				if (n < len) { int32_t k = n; while (k > 0 && t[k] != ' ') k--; if (k > 0) n = k; }
+				if (n <= 0) break;
+				hl[hn].t = t;
+				hl[hn].n = (int16_t)n;
+				hl[hn].kind = first ? 1 : 2;
+				hl[hn++].y = (int16_t)y;
+				y += 17;
+				for (t += n; *t == ' '; t++) ;
+			}
+		}
+		y += 8;
+	}
+	h_full = y;
+}
+static void tag_at(mv_surface_t *s, int32_t x, int32_t y, const char *t, int warm)    /* a mark after a version's date */
+{
+	mv_font_t *f = b11 ? b11 : b12;
+	int32_t w_ = mv_text_width(f, t, -1) + 8;
+	mv_fill(s, &(mv_rect_t){ (int16_t)x, (int16_t)y, (int16_t)w_, 14 }, warm ? TH(0xFFFDF0DEu, TD_SEL) : TH(0xFFE8EEF8u, TD_SEL));
+	mv_frame(s, &(mv_rect_t){ (int16_t)x, (int16_t)y, (int16_t)w_, 14 }, warm ? TH(0xFFD28C3Cu, 0xFFE6A850u) : TH(0xFF788CAAu, TD_LINE));
+	mv_text(s, f, x + 4, y + 11, t, -1, warm ? C_AMBER : C_ACC);
+}
+static void hist_draw(void)
+{
+	mv_surface_t *win = mv_win_surface(hw);
+	if (!win || !hs) return;
+	int32_t most = h_full - (HL_H - 2);
+	if (h_top > most) h_top = most;
+	if (h_top < 0) h_top = 0;
+	mv_fill(hs, &(mv_rect_t){ 0, 0, HL_W, HL_H }, C_WHITE);
+	mv_clip(hs, &(mv_rect_t){ 1, 1, HL_W - 2, HL_H - 2 });
+	if (h_busy || h_want) {
+		const char *t = T(191, "The history is being fetched…");
+		mv_text(hs, r13, (HL_W - mv_text_width(r13, t, -1)) / 2, HL_H / 2, t, -1, C_DIM);
+	} else if (h_err) {
+		cut_text(hs, b13, 12, 24, h_err == CSE_NET ? T(188, "The history did not load: no connection.") : T(189, "The history did not load: the server does not have it."), HL_W - 24, C_TXT);
+		para(hs, 12, 46, T(190, "It is fetched from the catalogue's server when it is opened; then it is kept on SD2."), HL_W - 24, 3, C_DIM);
+	} else {
+		int cur = -1;
+		for (int v = 0; v < H.nv; v++) if (h_cur[0] && !strcmp(H.v[v].show, h_cur)) cur = v;
+		for (int i = 0; i < hn; i++) {
+			int32_t y = hl[i].y - h_top;
+			if (y < -20 || y > HL_H) continue;
+			if (hl[i].kind == 0) {
+				const struct chg_ver *v = &H.v[hl[i].v];
+				char d[16];
+				if (ru) snprintf(d, sizeof d, "%.2s.%.2s.%.4s", v->date + 8, v->date + 5, v->date);
+				else snprintf(d, sizeof d, "%s", v->date);
+				int32_t x = 12 + mv_text(hs, b13, 12, y + 14, v->show, -1, C_TXT) + 8;
+				x += mv_text(hs, r12, x, y + 14, d, -1, C_DIM) + 8;
+				if (hl[i].v == cur) tag_at(hs, x, y + 3, h_sys ? T(194, "running") : T(193, "installed"), 0);
+				else if (cur > hl[i].v) tag_at(hs, x, y + 3, T(192, "new"), 1);
+			} else {
+				if (hl[i].kind == 1) mv_text(hs, r12, 16, y + 13, "•", -1, C_DIM);
+				mv_text(hs, r12, 28, y + 13, hl[i].t, hl[i].n, C_TXT);
+			}
+		}
+		if (h_full > HL_H - 2) {
+			int32_t th = (HL_H - 4) * (HL_H - 2) / h_full, ty = 2 + (HL_H - 4 - th) * h_top / (h_full - (HL_H - 2));
+			mv_fill(hs, &(mv_rect_t){ HL_W - 15, 1, 14, HL_H - 2 }, TH(0xFFECEEF2u, TD_SIDE));
+			mv_fill(hs, &(mv_rect_t){ HL_W - 15, 1, 1, HL_H - 2 }, C_SEP);
+			mv_fill(hs, &(mv_rect_t){ HL_W - 12, (int16_t)ty, 9, (int16_t)th }, TH(0xFFB4BCCCu, TD_THUMB));
+		}
+	}
+	mv_clip(hs, 0);
+	mv_frame(hs, &(mv_rect_t){ 0, 0, HL_W, HL_H }, C_LINE);
+	mv_copy(win, 12, 12, hs, &(mv_rect_t){ 0, 0, HL_W, HL_H });
+	mv_win_update(hw, &(mv_rect_t){ 12, 12, HL_W, HL_H });
+}
+static void hist_state(void)
+{
+	mv_ui_show(hu, h_again, h_err && !h_busy && !h_want);
+	mv_ui_draw(hu);
+	hist_draw();
+}
+static void hist_close(void)
+{
+	if (!hw) return;
+	if (h_busy) cs_stop();                  /* the task free at once: an install, a check need it */
+	mv_ui_free(hu);
+	mv_win_close(hw);
+	if (hs) mv_surface_free(hs);
+	free(h_text);
+	h_text = 0;
+	hs = 0;
+	hu = 0;
+	hw = 0;
+	h_want = h_busy = 0;
+	controls();
+}
+static int has_history(int k) { return S && k >= 0 && (is_sys(k) ? S->c.chg_bytes : S->c.p[k].chg_bytes) > 0; }
+static void hist_open(int k)
+{
+	char t[120];
+	if (hw || mw || !has_history(k)) return;
+	mv_rect_t c;
+	mv_win_rect(w, &c, 0);
+	snprintf(t, sizeof t, T(186, "History of changes — %s"), is_sys(k) ? "Malvina" : S->c.p[k].name[ru]);
+	struct mv_win_new n = { sizeof n, t, c.x + (c.w - HW) / 2, c.y + (c.h - HH) / 2, HW, HH, MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_SHADOW, MV_FMT_RGB565, 255, 0, 0 };
+	if (!(hw = mv_win_open(&n))) return;
+	hs = mv_surface_new(HL_W, HL_H, MV_FMT_RGB565, 0);
+	if (!hs || !(hu = mv_ui_new(hw))) { if (hs) mv_surface_free(hs); hs = 0; mv_win_close(hw); hw = 0; return; }
+	struct mv_ui_item it = { .size = sizeof it };
+	it.kind = MV_UI_OWN;
+	it.x = 12; it.y = 12; it.w = HL_W; it.h = HL_H;
+	mv_ui_add(hu, &it);
+	it.kind = MV_UI_BUTTON;
+	it.flags = MV_UI_HIDDEN;
+	it.x = HW - 12 - 100 - 8 - 120; it.y = HH - 38; it.w = 120; it.h = 0; it.text = T(187, "Try again");
+	h_again = mv_ui_add(hu, &it);
+	it.flags = MV_UI_DEFAULT | MV_UI_CANCEL;
+	it.x = HW - 12 - 100; it.w = 100; it.text = T(185, "Close");
+	h_close = mv_ui_add(hu, &it);
+	snprintf(h_id, sizeof h_id, "%s", S->c.p[k].id);
+	if (is_sys(k) && oi.patch) snprintf(h_cur, sizeof h_cur, "%ld.%ld.%ld", (long)(oi.version >> 8), (long)(oi.version & 255), (long)oi.patch);
+	else if (is_sys(k)) snprintf(h_cur, sizeof h_cur, "%ld.%ld", (long)(oi.version >> 8), (long)(oi.version & 255));      /* the one running */
+	else snprintf(h_cur, sizeof h_cur, "%s", S->here[k].img || S->here[k].sd ? here_show(k) : "");
+	h_sys = is_sys(k);
+	h_want = 1;
+	h_err = h_top = hn = h_full = 0;
+	hist_state();
+	controls();
+}
+static void hist_done(int e)                    /* CO_CHANGES ended */
+{
+	uint32_t n;
+	int kept;
+	char *t = cs_changes_take(&n, &kept);
+	if (!hw || !h_busy) { free(t); return; }
+	h_busy = 0;
+	free(h_text);
+	h_text = t;
+	h_err = !t ? (e == CSE_NET || e == CSE_STOP ? CSE_NET : CSE_NONE) : chg_open(t, n, &H) == CE_OK ? 0 : CSE_NONE;
+	if (!h_err) hist_lay();
+	hist_state();
+}
+static void hist_tick(void)
+{
+	int k = by_id(h_id);
+	if (!h_want || V.op) return;
+	if (k >= 0 && cs_changes(S, k)) { h_want = 0; h_busy = 1; cs_look(&V); }
+	else { h_want = 0; h_err = CSE_NONE; hist_state(); }    /* gone from the catalogue read again, or no history now */
+}
+static void hist_event(const struct mv_event *e)
+{
+	struct mv_ui_act a = { .size = sizeof a };
+	if (e && e->type == MV_EV_CLOSE) { hist_close(); return; }
+	if (e && !h_err && !h_busy && !h_want) {        /* the list scrolled: the wheel, the keys, a click on the bar */
+		int32_t pg = HL_H - 40, sc = 1;
+		int key = e->type == MV_EV_KEY_DOWN && !(e->mods & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_GUI)) ? (int)e->key : 0;
+		if (e->type == MV_EV_WHEEL) h_top -= e->dy * 51;
+		else if (key == 0x52) h_top -= 17;
+		else if (key == 0x51) h_top += 17;
+		else if (key == 0x4B) h_top -= pg;
+		else if (key == 0x4E) h_top += pg;
+		else if (key == 0x4A) h_top = 0;
+		else if (key == 0x4D) h_top = h_full;
+		else if (e->type == MV_EV_BUTTON_DOWN && e->button == 1 && e->x >= 12 + HL_W - 15 && e->x < 12 + HL_W && e->y >= 12 && e->y < 12 + HL_H)
+			h_top += e->y - 12 < HL_H / 2 ? -pg : pg;
+		else sc = 0;
+		if (sc) { hist_draw(); return; }
+	}
+	int r = mv_ui_event(hu, e, &a);
+	if (e && e->type == MV_EV_LOOK) hist_state();
+	if (r != 1 || a.what != MV_UI_PRESS) return;
+	if (a.id == h_close) hist_close();
+	else if (a.id == h_again) { h_want = 1; h_err = 0; hist_state(); }
+}
+
 static void tick(void)                  /* what the task did */
 {
 	struct cs_view was = V;
@@ -842,6 +1048,7 @@ static void tick(void)                  /* what the task did */
 			else if (e == CSE_NEW) tell(T(103, "The catalogue is of a newer kind.\nUpdate Malvina to open it."));
 			else if (e == CSE_DISK) tell(T(104, "Not enough memory."));
 		} else if (was.op == CO_TRY) mirror_done(e);
+		else if (was.op == CO_CHANGES) hist_done(e);
 		else if (was.op == CO_INSTALL || was.op == CO_REMOVE || V.id[0]) {
 			if (S) { cs_here(S); cs_updates_put(S, 0, ru); }
 			done_with(V.id, e);
@@ -901,6 +1108,7 @@ static void ui_act(const struct mv_ui_act *a)
 	else if (a->id == e_all) { for (int k = 0; S && k < S->c.n; k++) if (state(k) == CS_UPDATE && !doing(k) && !queued(k)) strcpy(queue[nqueue++], S->c.p[k].id); next_order(); refresh(); }
 	else if (a->id == e_run) run(sel_pkg());
 	else if (a->id == e_take) take(sel_pkg());
+	else if (a->id == e_hist || a->id == e_hist2) hist_open(sel_pkg());
 }
 static void menu_act(uint32_t id)
 {
@@ -915,6 +1123,7 @@ static void menu_act(uint32_t id)
 	case M_P0: case M_P1: case M_P2: set_page((int)(id - M_P0)); break;
 	case M_DAILY: cs_cfg.daily = !cs_cfg.daily; mv_ui_set(u, e_daily, cs_cfg.daily); daily_set(); break;
 	case M_MIRROR: mirror_open(); break;
+	case M_HIST: hist_open(sel_pkg()); break;
 	case M_ABOUT: about(); break;
 	}
 }
@@ -977,6 +1186,7 @@ static void fonts(void)                  /* the program's, by the system's look:
 	th_font(&b12, 0, 12, MV_FONT_BOLD);
 	th_font(&r13, 0, 13, 0);
 	th_font(&b13, 0, 13, MV_FONT_BOLD);
+	th_font(&b11, 0, 11, MV_FONT_BOLD);
 }
 int main(int argc, char **argv)
 {
@@ -1004,30 +1214,33 @@ int main(int argc, char **argv)
 	struct mv_event e = { .size = sizeof e };
 	struct mv_ui_act a = { .size = sizeof a };
 	while (!quit) {
-		uint32_t t = mv_ui_timeout(u), mt = mw ? mv_ui_timeout(mu) : t;
+		uint32_t t = mv_ui_timeout(u), mt = mw ? mv_ui_timeout(mu) : t, ht = hw ? mv_ui_timeout(hu) : t;
 		if (mt < t) t = mt;
+		if (ht < t) t = ht;
 		int got = mv_event(&e, t < 100000 ? t : 100000) == 1;
-		if (th_new()) { fonts(); mv_ui_draw(u); refresh(); if (mw) mirror_draw(); }
+		if (th_new()) { fonts(); mv_ui_draw(u); refresh(); if (mw) mirror_draw(); if (hw) { if (!h_err && h_text) hist_lay(); hist_state(); } }
 		tick();
 		for (struct mv_msg *m; watch && (m = mv_msg_get(watch)); mv_free(m)) { card = 1; if (dw) mv_dir_watch(dw, 2, PKG_DIR); }
 		for (struct mv_msg *m; dw && (m = mv_msg_get(dw)); mv_free(m)) stale = 1;
-		if (stale && loaded && !V.op && !mw) {     /* checked since it was read: the card's catalogue again (the list, the updates) */
+		if (stale && loaded && !V.op && !mw && !hw) {     /* checked since it was read: the card's catalogue again (the list, the updates) */
 			int64_t c = cs_checked();
 			if (c == checked) stale = 0;
 			else if (cs_order(CO_LOAD, 0, 0)) { stale = 0; checked = c; cs_look(&V); }
 		}
 		if (card && !V.op && cs_order(CO_LOAD, 0, 0)) { card = 0; cs_look(&V); }
 		if (mw) mirror_tick();
+		if (hw) hist_tick();
 		if (!loaded && V.ended && !m_want && !m_try) {               /* the card's shown; older than a day: asked again at once */
 			loaded = 1;
 			int64_t now = mv_clock();
 			if (!S || now < checked || now - checked >= 86400) check_now(!S);
 		}
 		by_esc = got && (e.type == MV_EV_CLOSE || (e.type == MV_EV_KEY_DOWN && e.key == 0x29));
-		if (!got) { if (mw) mirror_event(0); if (mv_ui_event(u, 0, &a) == 1) ui_act(&a); continue; }
+		if (!got) { if (mw) mirror_event(0); if (hw) hist_event(0); if (mv_ui_event(u, 0, &a) == 1) ui_act(&a); continue; }
 		if (mw && e.win == mw) { mirror_event(&e); continue; }
-		if (mw && e.win == w) {                 /* under it nothing is pressed */
-			if (e.type == MV_EV_BUTTON_DOWN) mv_win_show(mw, 2);
+		if (hw && e.win == hw) { hist_event(&e); continue; }
+		if ((mw || hw) && e.win == w) {         /* under it nothing is pressed */
+			if (e.type == MV_EV_BUTTON_DOWN) mv_win_show(mw ? mw : hw, 2);
 			if (e.type == MV_EV_BUTTON_DOWN || e.type == MV_EV_WHEEL || e.type == MV_EV_KEY_DOWN || e.type == MV_EV_CHAR || (e.type == MV_EV_MENU && e.key != M_CLOSE)) continue;
 		}
 		if (e.win == w) {
@@ -1047,6 +1260,7 @@ int main(int argc, char **argv)
 	mv_volume_watch(0, 0);
 	if (dw) mv_dir_watch(dw, 0, 0);
 	mirror_close();
+	hist_close();
 	cs_quit();
 	mv_ui_free(u);
 	mv_win_close(w);

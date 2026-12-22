@@ -171,7 +171,7 @@ struct cs_set *cs_take(void)
 	return s;
 }
 static struct { int op; char id[PKG_ID + 1]; char text[PKG_TEXT]; int n; struct cat_file f[CAT_FILES]; char place[CAT_FILES][PKG_PATH + 1]; uint32_t bytes;
-	struct cs_sys *sys; int sys_left; } ord;        /* sys: the order is the system; sys_left: its set was given back meanwhile */
+	struct cs_sys *sys; int sys_left; uint8_t chg[32]; uint32_t chg_n; } ord;        /* sys: the order is the system; sys_left: its set was given back meanwhile */
 void cs_free(struct cs_set *s)
 {
 	if (!s) return;
@@ -535,6 +535,49 @@ static int remove_sys(void)
 	return sys_take(n.run) < 0 ? CSE_DISK : CSE_OK;
 }
 
+/* ---------------------------------------------------------------- О34: a history, kept on the card as <id>.chg */
+static char *chg_got;
+static uint32_t chg_n;
+static int chg_kept;
+char *cs_changes_take(uint32_t *n, int *kept)
+{
+	mv_forbid();
+	char *b = chg_got;
+	*n = chg_n;
+	*kept = chg_kept;
+	chg_got = 0;
+	mv_permit();
+	return b;
+}
+static int changes(void)
+{
+	char p[80], url[CS_ADDR + 80];
+	uint32_t n = ord.chg_n;
+	char *b = malloc(CHG_TEXT + 1);
+	int r = CSE_OK, kept = 0;
+	if (!b) return CSE_DISK;
+	snprintf(p, sizeof p, PKG_DIR "/%s.chg", ord.id);
+	int32_t got = card(0) ? get_file(p, b, CHG_TEXT) : -1;
+	if (got != (int32_t)n || !sum_ok(b, n, ord.chg)) {
+		struct mem m = { (uint8_t *)b, 0, n };
+		cat_url(srv, ord.chg, url, sizeof url);
+		r = get(url, n, to_mem, &m);
+		if (r == CSE_OK && (m.n != n || !sum_ok(b, n, ord.chg))) r = CSE_SUM;
+		if (r == CSE_OK) { got = (int32_t)n; if (card(0)) put_file(p, b, n); }
+		else { got = card(0) ? get_file(p, b, CHG_TEXT) : -1; kept = 1; }     /* the one kept, older: better than none */
+	}
+	if (got <= 0) { free(b); return r == CSE_OK ? CSE_SUM : r; }
+	b[got] = 0;
+	mv_forbid();
+	char *o = chg_got;
+	chg_got = b;
+	chg_n = (uint32_t)got;
+	chg_kept = kept;
+	mv_permit();
+	free(o);
+	return CSE_OK;
+}
+
 /* ---------------------------------------------------------------- the task */
 static volatile int quit_;
 static mv_tid_t tid;
@@ -552,6 +595,7 @@ static int32_t store_task(void *arg)
 			free(b);
 		}
 		else if (ord.op == CO_CHECK || ord.op == CO_TRY) { card(0); r = ask(&s); }
+		else if (ord.op == CO_CHANGES) r = changes();
 		else if (ord.op == CO_INSTALL) r = ord.sys ? install_sys() : install();
 		else r = ord.sys ? remove_sys() : do_remove();
 		if (s) give(s);
@@ -606,6 +650,24 @@ static int order_at(const char *server, int op, const struct cs_set *s, int k)
 	return 1;
 }
 int cs_order(int op, const struct cs_set *s, int k) { return order_at(cs_cfg.server, op, s, k); }
+int cs_changes(const struct cs_set *s, int k)
+{
+	const struct cat_pkg *p = &s->c.p[k];
+	const uint8_t *sum = k == s->sysk ? s->c.chg : p->chg;
+	uint32_t n = k == s->sysk ? s->c.chg_bytes : p->chg_bytes;
+	if (ord.op || !n) return 0;
+	snprintf(srv, sizeof srv, "%s", cs_cfg.server);
+	stop = 0;
+	view.done = view.total = 0;
+	view.file[0] = view.id[0] = 0;          /* not an install's: tick() tells nothing */
+	memcpy(ord.chg, sum, 32);
+	ord.chg_n = n;
+	snprintf(ord.id, sizeof ord.id, "%s", p->id);
+	mv_forbid();
+	view.op = ord.op = CO_CHANGES;
+	mv_permit();
+	return 1;
+}
 int cs_try(const char *server) { return order_at(server, CO_TRY, 0, 0); }
 void cs_stop(void) { stop = 1; }
 void cs_look(struct cs_view *v) { mv_forbid(); *v = view; mv_permit(); }

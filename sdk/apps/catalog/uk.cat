@@ -265,3 +265,25 @@
 182 \s· для %s потрібна Malvina %ld.%ld
 # The last version for this system: %s needs Malvina %ld.%ld.
 183 Остання версія для цієї системи: для %s потрібна Malvina %ld.%ld.
+# History of changes…
+184 Історія змін…
+# Close
+185 Закрити
+# History of changes — %s
+186 Історія змін — %s
+# Try again
+187 Повторити
+# The history did not load: no connection.
+188 Історія не завантажилась: немає зв'язку.
+# The history did not load: the server does not have it.
+189 Історія не завантажилась: на сервері її немає.
+# It is fetched from the catalogue's server when it is opened; then it is kept on SD2.
+190 Вона завантажується з сервера каталогу, коли її відкривають; потім зберігається на SD2.
+# The history is being fetched…
+191 Історія завантажується…
+# new
+192 нова
+# installed
+193 встановлена
+# running
+194 працює

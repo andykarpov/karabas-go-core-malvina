@@ -8,9 +8,6 @@ name.uk Довгі нарди
 about Against the computer, for two, over the network
 about.ru Против компьютера, вдвоём и по сети
 about.uk Проти комп’ютера, удвох і мережею
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
 icon sdk/apps/nardy/icon.png
 file build/sdk/o4/nardy.mvx Programs/Games/Nardy.mvx
 file build/sdk/o4/nardy.set System/Games/nardy.set

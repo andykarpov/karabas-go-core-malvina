@@ -118,6 +118,7 @@ int cat_open(char *t, uint32_t n, const uint8_t key[256], int32_t os, struct cat
 		if (!p) {
 			if (!strcmp(s, "serial")) { const char *q = num(a, &c->serial); if (!q || *q) return CE_TEXT; }
 			else if (!strcmp(s, "icons")) { const char *q = sum_bytes(a, c->icons, &c->icons_bytes); if (!q || *q) return CE_TEXT; }
+			else if (!strcmp(s, "changes")) { const char *q = sum_bytes(a, c->chg, &c->chg_bytes); if (!q || *q || c->chg_bytes > CHG_TEXT) return CE_TEXT; }
 			else if (!strcmp(s, "id")) {
 				if (c->n == CAT_MAX || !ids_ok(a)) return CE_TEXT;
 				p = &c->p[c->n++];
@@ -138,6 +139,7 @@ int cat_open(char *t, uint32_t n, const uint8_t key[256], int32_t os, struct cat
 		else if (!strcmp(s, "kind")) { for (int k = 0; k < CK_N; k++) if (!strcmp(a, kinds[k])) p->kind = k; if (p->kind < 0) p->kind = CK_APP; }
 		else if (!strcmp(s, "os")) { if (p->olds || !os_of(a, &p->os)) return CE_TEXT; }
 		else if (!strcmp(s, "file")) { if (p->olds || !file_of(c, p, a, 1)) return CE_TEXT; }
+		else if (!strcmp(s, "changes")) { const char *q = sum_bytes(a, p->chg, &p->chg_bytes); if (!q || *q || p->chg_bytes > CHG_TEXT || p->olds) return CE_TEXT; }
 		else if (!strcmp(s, "old")) {           /* О34: "<ver> <show> <os>", newest first */
 			char *sh = strchr(a, ' '), *o = sh ? strchr(sh + 1, ' ') : 0;
 			int32_t oos;
@@ -162,6 +164,44 @@ int cat_open(char *t, uint32_t n, const uint8_t key[256], int32_t os, struct cat
 		} else if (!strcmp(s, "ofile")) { if (!p->olds || !file_of(c, p, a, p->olds < 0)) return CE_TEXT; }
 	}
 	return CE_TEXT;                                 /* no "done" */
+}
+
+int chg_open(char *t, uint32_t n, struct chg *h)
+{
+	memset(h, 0, sizeof *h);
+	if (n > CHG_TEXT || strlen(t) != n) return CE_TEXT;
+	struct chg_ver *v = 0;
+	for (char *s = t, *e; *s; s = e + 1) {
+		if (!(e = strchr(s, '\n'))) return CE_TEXT;
+		*e = 0;
+		for (const char *c = s; *c; c++) if ((uint8_t)*c < 32) return CE_TEXT;
+		if (!*s || *s == '#') continue;
+		if (s[0] == '=' && s[1] == ' ') {
+			char *sh = s + 2, *d = strchr(sh, ' ');
+			if (h->nv == CHG_VERS || (v && !v->n) || !d || d == sh || d - sh > 11) return CE_TEXT;
+			*d++ = 0;
+			for (int k = 0; k < 10; k++) if (k == 4 || k == 7 ? d[k] != '-' : d[k] < '0' || d[k] > '9') return CE_TEXT;
+			if (d[10]) return CE_TEXT;
+			v = &h->v[h->nv++];
+			v->show = sh;
+			v->date = d;
+			v->item0 = h->ni;
+			continue;
+		}
+		int l = (s[0] == 'r' && s[1] == 'u' && s[2] == ' ') ? 1 : (s[0] == 'u' && s[1] == 'k' && s[2] == ' ') ? 2 : 0;
+		if (!v) return CE_TEXT;
+		if (l) {
+			if (!v->n || h->item[h->ni - 1][l] || !s[3]) return CE_TEXT;
+			h->item[h->ni - 1][l] = s + 3;
+		} else {
+			if (h->ni == CHG_ITEMS) return CE_TEXT;
+			h->item[h->ni++][0] = s;
+			v->n++;
+		}
+	}
+	if (!h->nv || !v->n) return CE_TEXT;
+	for (int k = 0; k < h->ni; k++) for (int l = 1; l < 3; l++) if (!h->item[k][l]) h->item[k][l] = h->item[k][0];
+	return CE_OK;
 }
 
 static int sys_place(const char *s, int k)

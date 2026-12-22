@@ -8,9 +8,6 @@ name.uk Блокнот
 about Plain texts: word wrap, find and replace
 about.ru Тексты: перенос слов, поиск и замена
 about.uk Тексти: перенесення слів, пошук і заміна
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
 icon sdk/apps/notepad/icon.png
 file build/sdk/o4/notepad.mvx Programs/Notepad.mvx
 file sdk/apps/notepad/ru.cat System/Locale/ru/notepad.cat

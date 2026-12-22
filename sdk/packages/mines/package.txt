@@ -8,9 +8,6 @@ name.uk Сапер
 about Find every mine
 about.ru Найдите все мины
 about.uk Знайдіть усі міни
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
 icon sdk/apps/mines/icon.png
 file build/sdk/o4/mines.mvx Programs/Games/Mines.mvx
 file sdk/apps/mines/ru.cat System/Locale/ru/mines.cat

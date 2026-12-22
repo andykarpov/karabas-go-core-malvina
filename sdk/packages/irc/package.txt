@@ -8,9 +8,6 @@ name.uk Чат IRC
 about Channels of irc.karabas.uk and other servers
 about.ru Каналы irc.karabas.uk и других серверов
 about.uk Канали irc.karabas.uk та інших серверів
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
 icon sdk/apps/irc/icon.png
 file build/sdk/o4/irc.mvx Programs/IRC.mvx
 file sdk/apps/irc/ru.cat System/Locale/ru/irc.cat

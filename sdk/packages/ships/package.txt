@@ -8,9 +8,6 @@ name.uk Морський бій
 about Against the computer or over the network
 about.ru Против компьютера и по сети
 about.uk Проти комп’ютера й мережею
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
 icon sdk/apps/ships/icon.png
 file build/sdk/o4/ships.mvx Programs/Games/Ships.mvx
 file sdk/apps/ships/ru.cat System/Locale/ru/ships.cat

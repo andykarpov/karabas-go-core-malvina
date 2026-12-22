@@ -32,9 +32,10 @@ for tag in v26122002 v26122110; do     # О34: the Catalogues of 0.7 (the first)
 		{ echo "o24core: no $tag here: its Catalogue not tried"; continue; }
 	gcc -std=gnu99 -O1 -w -fsanitize=address,undefined -fno-sanitize-recover=all -iquote "$d" -iquote "$T" -iquote "$A" -I"$BS/inc" \
 		-o "$d/h" "$HERE/oldhost.c" "$d/ccore.c" "$T"/*.b.o
-	got=$("$d/h" "$T")
+	got=$("$d/h" "$T" o.txt) && got2=$("$d/h" "$T" h.txt)
 	[ "$got" = "0 3 4 14 2 11" ] || { echo "o24core: the Catalogue of $tag: $got, not 0 3 4 14 2 11"; exit 1; }
-	echo "o24core: the Catalogue of $tag reads the \"old\" lines over"
+	[ "$got2" = "0 3 4 11 2 8" ] || { echo "o24core: the Catalogue of $tag, the histories: $got2, not 0 3 4 11 2 8"; exit 1; }
+	echo "o24core: the Catalogue of $tag reads the \"old\" and \"changes\" lines over"
 done
 W=-w; n=0; FAIL=$T/fail
 mutant() {   # $1 = what, $2 = sed script
@@ -103,6 +104,14 @@ mutant "old: files of one not taken kept" 's/file_of(c, p, a, p->olds < 0)/file_
 mutant "old: a file after it" 's/if (p->olds || !file_of(c, p, a, 1))/if (!file_of(c, p, a, 1))/'
 mutant "old: ofile without it" 's/if (!p->olds || !file_of/if (!file_of/'
 mutant "old: not older than the one before" 's/v >= (uint32_t)before/v > (uint32_t)before/'
+mutant "changes: a version line not cut" 's/\*d++ = 0;/d++;/'
+mutant "changes: no date checked" 's/if (k == 4 || k == 7 ? d\[k\] != .-. : d\[k\] < .0. || d\[k\] > .9.) return CE_TEXT;//'
+mutant "changes: an empty version" 's/ || (v \&\& !v->n)//'
+mutant "changes: a translation twice" 's/ || h->item\[h->ni - 1\]\[l\]//'
+mutant "changes: no English in its place" 's/if (!h->item\[k\]\[l\]) h->item\[k\]\[l\] = h->item\[k\]\[0\];//'
+mutant "changes: too many changes" 's/if (h->ni == CHG_ITEMS) return CE_TEXT;//'
+mutant "changes: the system's not read" 's/else if (!strcmp(s, "changes")) { const char \*q = sum_bytes(a, c->chg/else if (0) { const char *q = sum_bytes(a, c->chg/'
+mutant "changes: a package's not read" 's/else if (!strcmp(s, "changes")) { const char \*q = sum_bytes(a, p->chg/else if (0) { const char *q = sum_bytes(a, p->chg/'
 mutant "a long header line" 's/h->hn < (int)sizeof h->line - 1/1/'
 wait
 [ -s "$FAIL" ] && { cat "$FAIL"; exit 1; }

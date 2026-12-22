@@ -146,6 +146,34 @@ static void main_(void)
 	key(60, 0);
 	shot("d1");
 	key(58, 0);
+	/* О34: «История изменений» of Paint (1.3 in the image, 1.4 here): fetched, kept on the card */
+	click(300, 350);                        /* «Рисовалка» */
+	shot("h0");                             /* the card: «История изменений…» */
+	key(11, 224);                           /* Ctrl+H */
+	check("the history fetched, kept", wait_for(K "paint.chg", 1, 20), 1);
+	quiet(1500);
+	shot("h1");                             /* 1.4 new, 1.3 installed, the rest under them */
+	key(78, 0);                             /* PgDn */
+	shot("h2");
+	key(41, 0);                             /* Esc: closed */
+	quiet(500);
+	check("  closed", __mv_wm_titled("История изменений — Рисовалка"), 0);
+	close_it(t);
+	put(K "paint.chg", "= 1.3 2026-12-20\nThe one kept\nru Хранимая на карте, старая\n");   /* no connection: the kept one, older */
+	t = start_cfg("daily = 1\nserver = http://127.0.0.1:1/ok\n", 0);
+	quiet(4000);
+	click(300, 350);
+	key(11, 224);
+	quiet(3000);
+	shot("h5");                             /* «Хранимая на карте, старая» */
+	key(41, 0);
+	quiet(500);
+	mv_unlink(K "paint.chg");               /* none kept, no connection */
+	key(11, 224);
+	quiet(3000);
+	shot("h3");                             /* «История не загрузилась: нет связи», «Повторить» */
+	check("  nothing kept", there(K "paint.chg"), 0);
+	key(41, 0);
 	close_it(t);
 
 	t = start("slow", 0);                   /* the kept catalogue, not asked again */
@@ -359,6 +387,12 @@ static void system_(void)
 	check("the system in updates.txt", strstr(text(K "updates.txt"), "\nMalvina 0.11\n") != 0, 1);
 	key(59, 0);
 	shot("s1");                             /* «Обновления»: the system first */
+	key(11, 224);                           /* О34: Ctrl+H: the system's releases */
+	check("the releases fetched", wait_for(K "malvina.chg", 1, 20), 1);
+	quiet(1500);
+	shot("h4");
+	key(41, 0);
+	quiet(800);
 	click(600, 494);                        /* «Обновить», then «Отмена» */
 	check("the fetch began", wait_for("/sd2/malvina/System/A/kernel.mvx", 1, 20), 1);
 	click(600, 494);
@@ -382,6 +416,12 @@ static void system_(void)
 	key(41, 0);                             /* Esc: as «Позже» */
 	key(60, 0);
 	shot("s4");                             /* «Установлено» */
+	click(320, 494);                        /* О34: «История изменений…» of the row chosen there */
+	quiet(2500);
+	shot("h6");
+	check("  the history from «Установлено»", __mv_wm_titled("История изменений — Malvina"), 1);
+	key(41, 0);
+	quiet(800);
 	check("no more in updates.txt", strstr(text(K "updates.txt"), "Malvina") == 0, 1);
 	click(600, 494);                        /* «Убрать обновление» */
 	check("taken away", wait_for("/sd2" SYS_STATE, 0, 20), 1);

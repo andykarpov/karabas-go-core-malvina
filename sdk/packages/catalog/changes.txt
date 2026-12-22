@@ -1,0 +1,20 @@
+= 1.5 2026-12-22
+History of changes of the programs and of the system.
+ru История изменений программ и системы.
+uk Історія змін програм і системи.
+The open window shows what the background check found.
+ru Открытое окно сразу показывает найденное проверкой в фоне.
+uk Відкрите вікно одразу показує знайдене перевіркою у фоні.
+An older system gets the last version made for it.
+ru Старой системе — последняя версия, сделанная для неё.
+uk Старій системі — остання версія, зроблена для неї.
+No Ukrainian text: the English one.
+ru Нет украинского текста — английский.
+uk Немає українського тексту — англійський.
+= 1.4 2026-12-21
+Ukrainian and two joke languages
+ru Украинский и два шуточных языка
+uk Українська та дві жартівливі мови
+= 1.2.1 2026-12-21
+Update all: a program that failed does not stop the others, it is tried once more
+ru «Обновить всё»: сбой одной программы не останавливает остальные, она пробуется ещё раз
