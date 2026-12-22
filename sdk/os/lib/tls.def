@@ -9,4 +9,4 @@ include "os/tls_types.h"
 3 int32_t mv_tls_write(mv_tls_t *t, const void *buf, uint32_t n)  # bytes taken (sent before it returns)
 4 int32_t mv_tls_pending(mv_tls_t *t)  # bytes decrypted and not read yet
 5 mv_err_t mv_tls_close(mv_tls_t *t)  # close_notify (if the connection is good), frees t; the socket stays open
-6 mv_err_t mv_tls_info(mv_tls_t *t, struct mv_tls_info *i)  # why it failed, version, suite, time of the handshake
+6 mv_err_t mv_tls_info(mv_tls_t *t, struct mv_tls_info *i)  # why it failed, version, suite, time of the handshake; OS-API 98: the server's certificate's SHA-256, notAfter

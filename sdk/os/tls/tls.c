@@ -26,8 +26,9 @@ struct xw {                             /* the X.509 engine the SSL engine sees:
 	const br_x509_class *vtable;
 	struct mv_tls *t;
 	int chain;                      /* a chain came (not a resumed session) */
-	int first, ok;                  /* NOVERIFY: the first certificate, decoded */
+	int first, ok;                  /* the first certificate (the server's): decoded, hashed (OS-API 98); NOVERIFY: its key */
 	br_x509_decoder_context dc;
+	br_sha256_context hc;
 };
 
 struct mv_tls {
@@ -38,6 +39,8 @@ struct mv_tls {
 	int32_t fd;
 	uint32_t flags, reason;
 	int32_t sockerr;
+	unsigned char peer[32];         /* OS-API 98: the server's certificate's SHA-256 (zeros: none came, a resumed session) */
+	int64_t peer_until;             /* its notAfter (0: unknown) */
 	int hs;                         /* in the handshake: waits, breaks */
 	int64_t time;
 	uint32_t time_from_net, hs_ms, resumed;
@@ -280,28 +283,32 @@ static void xw_start_chain(const br_x509_class **ctx, const char *name)
 {
 	struct xw *w = (struct xw *)ctx;
 	w->chain = 1;
-	if (w->t->flags & MV_TLS_NOVERIFY) { w->first = 1; w->ok = 0; }
-	else w->t->xc.vtable->start_chain(&w->t->xc.vtable, name);
+	w->first = 1;
+	w->ok = 0;
+	if (!(w->t->flags & MV_TLS_NOVERIFY)) w->t->xc.vtable->start_chain(&w->t->xc.vtable, name);
 }
 static void xw_start_cert(const br_x509_class **ctx, uint32_t length)
 {
 	struct xw *w = (struct xw *)ctx;
-	if (w->t->flags & MV_TLS_NOVERIFY) { if (w->first) br_x509_decoder_init(&w->dc, 0, 0); }
-	else w->t->xc.vtable->start_cert(&w->t->xc.vtable, length);
+	if (w->first) { br_x509_decoder_init(&w->dc, 0, 0); br_sha256_init(&w->hc); }
+	if (!(w->t->flags & MV_TLS_NOVERIFY)) w->t->xc.vtable->start_cert(&w->t->xc.vtable, length);
 }
 static void xw_append(const br_x509_class **ctx, const unsigned char *buf, size_t len)
 {
 	struct xw *w = (struct xw *)ctx;
-	if (w->t->flags & MV_TLS_NOVERIFY) { if (w->first) br_x509_decoder_push(&w->dc, buf, len); }
-	else w->t->xc.vtable->append(&w->t->xc.vtable, buf, len);
+	if (w->first) { br_x509_decoder_push(&w->dc, buf, len); br_sha256_update(&w->hc, buf, len); }
+	if (!(w->t->flags & MV_TLS_NOVERIFY)) w->t->xc.vtable->append(&w->t->xc.vtable, buf, len);
 }
 static void xw_end_cert(const br_x509_class **ctx)
 {
 	struct xw *w = (struct xw *)ctx;
-	if (w->t->flags & MV_TLS_NOVERIFY) {
-		if (w->first) w->ok = br_x509_decoder_get_pkey(&w->dc) && !br_x509_decoder_last_error(&w->dc);
+	if (w->first) {
+		w->ok = br_x509_decoder_get_pkey(&w->dc) && !br_x509_decoder_last_error(&w->dc);
+		br_sha256_out(&w->hc, w->t->peer);
+		if (w->ok) w->t->peer_until = ((int64_t)w->dc.notafter_days - 719528) * 86400 + w->dc.notafter_seconds;  /* days from 0000-01-01 */
 		w->first = 0;
-	} else w->t->xc.vtable->end_cert(&w->t->xc.vtable);
+	}
+	if (!(w->t->flags & MV_TLS_NOVERIFY)) w->t->xc.vtable->end_cert(&w->t->xc.vtable);
 }
 static unsigned xw_end_chain(const br_x509_class **ctx)
 {
@@ -614,6 +621,8 @@ mv_err_t mv_tls_info(mv_tls_t *t, struct mv_tls_info *i)
 	c.handshake_ms = t->hs_ms;
 	c.time = t->time;
 	c.time_from_net = t->time_from_net;
+	memcpy(c.peer, t->peer, sizeof c.peer);
+	c.peer_until = t->peer_until;
 	uint32_t n = i->size < sizeof c ? i->size : sizeof c;
 	c.size = n;
 	memcpy(i, &c, n);
