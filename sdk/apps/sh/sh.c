@@ -404,6 +404,38 @@ static int found(const char *name, char *out, size_t size)
 	}
 	return 0;
 }
+/* correction 91 in the shell (2026-12-22): a program for the bare machine (MVX1, a demo) is started instead of the system, as
+ * Files do it: asked first on the terminal; only alone (no pipe, no redirection, not in the background), from a terminal */
+#define MVX1_MAGIC 0x4D565831u
+static int is_bare(const char *name, char *file, size_t size)
+{
+	unsigned char m[4];
+	if (!found(name, file, size)) return 0;
+	int32_t f = mv_open(file, MV_O_RDONLY, 0);
+	if (f < 0) return 0;
+	int32_t n = mv_read(f, m, 4);
+	mv_close(f);
+	return n == 4 && ((uint32_t)m[0] << 24 | (uint32_t)m[1] << 16 | (uint32_t)m[2] << 8 | m[3]) == MVX1_MAGIC;
+}
+__attribute__((noinline)) static int run_bare(const char *name, const char *file, int alone)    /* 0 not asked to, 126 */
+{
+	if (!alone || !S.interactive) {
+		err(name, ": a program for the bare machine (Malvina closes): start it alone, from the terminal", 0);
+		return 126;
+	}
+	char q[400], a[16];
+	snprintf(q, sizeof q, "%s takes the whole machine: Malvina closes, what is not saved is lost. F12 brings Malvina back.\n"
+	         "Start it? [y/N] ", name);
+	wr(2, q);
+	int32_t n = mv_read(0, a, sizeof a);
+	int i = 0;
+	while (i < n && (a[i] == ' ' || a[i] == '\t')) i++;
+	if (n <= 0 || i >= n || (a[i] != 'y' && a[i] != 'Y')) { wr(2, "Not started.\n"); return 0; }
+	mv_err_t r = mv_boot(file);             /* does not come back, unless it cannot */
+	err(name, r == MV_ENOMEM ? ": does not start: not enough memory" : r == MV_ENOEXEC ? ": does not start: the program is damaged"
+	    : ": does not start", 0);
+	return 126;
+}
 /* a program by its path, and with .mvx if there is none such */
 static mv_tid_t exec_mvx(struct mv_exec *x)
 {
@@ -553,6 +585,14 @@ static int run_pipeline(const struct sh_node *p, int bg)
 		struct stage *s = &st[i];
 		tid[i] = 0;
 		if (s->nassign == s->n || builtin(s->v[s->nassign])) continue;
+		char bf[260];
+		if (is_bare(s->v[s->nassign], bf, sizeof bf)) {
+			S.errfd = s->fd[2];
+			status = run_bare(s->v[s->nassign], bf, n == 1 && !bg && !cmd[i]->redir && s->fd[0] == 0 && s->fd[1] == 1 && s->fd[2] == 2);
+			S.errfd = 2;
+			close_own(s);
+			continue;
+		}
 		char *old[8];
 		int na = s->nassign < 8 ? s->nassign : 8;
 		for (int a = 0; a < na; a++) {          /* VAR=x cmd: in its environment only */

@@ -14,6 +14,9 @@ typedef struct mv_tls mv_tls_t;
 /* mv_tls_open flags */
 #define MV_TLS_MONO     1               /* one buffer for both directions (~16 KB less): request, then answer (HTTP) */
 #define MV_TLS_NOVERIFY 2               /* no check of the certificate (own servers, tests): a program must show it */
+#define MV_TLS_KEEP     4               /* OS-API 98, with NOVERIFY only: the session kept all the same (a program that checks the
+                                         * certificate itself, by mv_tls_info's peer; a resumed one brings none); such a session is
+                                         * resumed only with NOVERIFY again. An older system: MV_EINVAL (open again without it) */
 
 /* why (mv_tls_info.reason) */
 #define MV_TLS_OK        0
@@ -46,6 +49,10 @@ struct mv_tls_info {
 	uint32_t handshake_ms;
 	int64_t time;                   /* the time the certificate was checked at (seconds since 1970) */
 	uint32_t time_from_net;         /* 1: the clock was not set, the time came from the module (mv_net_time) */
+	/* OS-API 98 (О37): a program older than it passes a smaller size and gets none of these */
+	/* peer: the SHA-256 of the server's certificate (DER), checked or not (MV_TLS_NOVERIFY); zeros: none (a resumed session) */
+	uint8_t peer[32];
+	int64_t peer_until;             /* its notAfter, seconds since 1970; 0: unknown */
 };
 
 #endif

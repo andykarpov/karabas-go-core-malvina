@@ -64,6 +64,8 @@ mutant "an expired certificate: another reason" 's/if (err == BR_ERR_X509_EXPIRE
 mutant "the clock not checked against roots"  's/if (now < built) {/if (0) {/' clocknet --rtc "2020-01-01 00:00:00"
 mutant "every session resumed (reported)"     's/t->resumed = !t->xw.chain;/t->resumed = 1;/' main
 mutant "a session of another host offered"    's/!strcmp(sess->host, host)/1/' main
+mutant "an unchecked session resumed checked"  's/\&\& (flags \& MV_TLS_NOVERIFY || sess->data\[sizeof sess->data - 1\] != SESS_NOVERIFY)//' main
+mutant "MV_TLS_KEEP keeps nothing"             's/\&\& !(flags \& MV_TLS_KEEP)) {/) {/' main
 mutant "no .pem roots"                        's/^\t\tload_pems(t);/\t\t(void)load_pems;/' main
 mutant "the seed file not written anew"       's/if (fd >= 0) { mv_write(fd, h, 32); mv_close(fd); }/(void)fd;/' main
 mutant "a cut socket = a clean end"           's/if (r == 0) return fail(t, MV_TLS_TRUNCATED);/if (r == 0) return 1;/' main
@@ -74,6 +76,6 @@ mutant "a write not flushed"                  's/br_ssl_engine_flush(&t->sc.eng,
 mutant "MONO buffer as two-way"               's/br_ssl_engine_set_buffer(e, t->iobuf, iolen, !(flags \& MV_TLS_MONO));/br_ssl_engine_set_buffer(e, t->iobuf, iolen, 1);/' main
 mutant "the module's time not used"           's/now = nt;/(void)nt;/' clocknet --rtc "2020-01-01 00:00:00"
 mutant "our close_notify to a closed socket: an error" 's/if (br_ssl_engine_current_state(e) \& BR_SSL_CLOSED \&\& br_ssl_engine_last_error(e) == BR_ERR_OK) continue;/(void)0;/' main
-mutant "a NOVERIFY session kept"              's/if (sess \&\& (flags \& MV_TLS_NOVERIFY)) {/if (0) {/' main
+mutant "a NOVERIFY session kept"              's/if (sess \&\& (flags \& MV_TLS_NOVERIFY) \&\& !(flags \& MV_TLS_KEEP)) {/if (0) {/' main
 mutant "no roots: still connects"             's/if (load_ta(t, \&built)) { roots_free(t); return fail(t, MV_TLS_ROOTS); }/load_ta(t, \&built);/' main
 echo "n1tlsc: $n mutations of tls caught"

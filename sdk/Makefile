@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
@@ -840,7 +840,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := apps/power/ru.cat apps/devices/ru.cat os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/catalog/ru.cat apps/basic/ru.cat apps/mcode/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := apps/power/ru.cat apps/devices/ru.cat os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/catalog/ru.cat apps/basic/ru.cat apps/mcode/ru.cat apps/burrow/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/MalvinaSans-13.mvf $(O4)/badfonts
@@ -1474,6 +1474,18 @@ $(O4)/n16irc.mvx: $(N16IS)/ircmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KH
 n16irc: $(O4)/n16irc.mvx $(O4)/irc.mvx $(O4)/font.img $(EMU) apps/irc/ru.cat $(N16IS)/run.sh $(N16IS)/ircsrv.py $(N16IS)/irchost.c $(N16IS)/n16check.py $(wildcard $(N16IS)/ref/*)
 	@$(N16IS)/run.sh $(O4) $(EMU) $(O4)/n16irc.mvx $(O4)/irc.mvx "$(MAKE) -s -C $(CURDIR) irc-mut" $(O4)/font.img
 .PHONY: n16irc
+
+# О37 o37burrow: «Норка» (Burrow.mvx) on the fonts' disk against bursrv.py on the PC; burrowcore.c on the PC (corehost.c)
+O37BS := tests/o37burrow
+$(O4)/o37burrow.mvx: $(O37BS)/burmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/burmain.o $(O37BS)/burmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/burblobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o37burrow.elf $(KOBJ) $(O4)/burmain.o $(O4)/burblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o37burrow.elf $@ --cross $(CROSS) >/dev/null
+o37burrow: $(O4)/o37burrow.mvx $(O4)/burrow.mvx $(O4)/font.img $(EMU) apps/burrow/ru.cat $(O37BS)/run.sh $(O37BS)/bursrv.py $(O37BS)/corehost.c $(O37BS)/o37check.py $(wildcard $(O37BS)/ref/*)
+	@$(O37BS)/run.sh $(O4) $(EMU) $(O4)/o37burrow.mvx $(O4)/burrow.mvx "$(MAKE) -s -C $(CURDIR) burrow-mut" $(O4)/font.img
+.PHONY: o37burrow
 # Н1.4 board: fetchcheck.mvx (tests/n1board) for /System/Bin of the board image (tests/n1board/mk_n1_img.sh)
 $(N1Z)/fetchcheck.mvx: tests/n1board/fetchcheck.c $(OP)/crt0.o $(O2)/c.imp $(KB)/net.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(N1Z)
@@ -1644,6 +1656,23 @@ irc-mut:
 	$(O2LD) -o $(IRC_OUT).elf $(OP)/crt0.o $(IRC_OUT).d/irc.o $(IRC_OUT).d/irccore.o $(IRC_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld $(N1T)/tab/tls_imports.ld
 	python3 tools/mkmvx2.py $(IRC_OUT).elf $(IRC_OUT).mvx --name IRC --version "$(call PKGVER,irc)" --gui --icon $(IRCAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp --imp $(N1T)/tab/tls.imp >/dev/null
 .PHONY: irc-mut
+
+# О37 Burrow.mvx: «Норка», Gopher and Gemini (apps/burrow; burrowcore.c: addresses, menus, gemtext, the rows, built on the
+# PC too: o37burrow; the approved sketch docs/sketches/o37-burrow.png); burrow-mut: from BUR_SRC / BURCORE_SRC into BUR_OUT.mvx
+BURAPP := apps/burrow
+BUR_SRC ?= $(BURAPP)/burrow.c
+BURCORE_SRC ?= $(BURAPP)/burrowcore.c
+BUR_OUT ?= $(O4)/burrow
+$(O4)/burrow.mvx: $(BURAPP)/burrow.c $(BURAPP)/burrowcore.c $(BURAPP)/burrowcore.h $(BURAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h $(N1T)/tab/tls.imp os/include/l10n.h os/include/theme.h os/include/about.h os/include/os/tls_types.h packages/burrow/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s burrow-mut BUR_SRC=$(BURAPP)/burrow.c BURCORE_SRC=$(BURAPP)/burrowcore.c BUR_OUT=$(O4)/burrow
+burrow-mut:
+	@mkdir -p $(BUR_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(N1T)/tab -iquote $(BURAPP) -c -o $(BUR_OUT).d/burrow.o $(BUR_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(BURAPP) -c -o $(BUR_OUT).d/burrowcore.o $(BURCORE_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(BUR_OUT).d/mvx2info.o os/exec/mvx2info.c
+	$(O2LD) -o $(BUR_OUT).elf $(OP)/crt0.o $(BUR_OUT).d/burrow.o $(BUR_OUT).d/burrowcore.o $(BUR_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld $(N1T)/tab/tls_imports.ld
+	python3 tools/mkmvx2.py $(BUR_OUT).elf $(BUR_OUT).mvx --name Burrow --version "$(call PKGVER,burrow)" --gui --icon $(BURAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp --imp $(N1T)/tab/tls.imp >/dev/null
+.PHONY: burrow-mut
 
 # Б1.5 Monitor.mvx: «Системный монитор» (apps/monitor; moncore.c: the samples, the processes, the rows, built on the PC
 # too: b1mon; monart.h, icon.png: tools/mkmonart.py from the sketch's drawing, committed); monitor-mut: from MON_SRC /
@@ -2075,18 +2104,21 @@ $(O22)/probe_%.elf: $(O22S)/probe.S $(O22S)/probe.c ld/mvx.ld include/mv/hw.h
 	$(CC) $(ARCH) -DPATTERN=$(if $(filter H,$*),1228800,$(if $(filter B,$*),1572864,40960)) -c -o $(O22)/ps_$*.o $(O22S)/probe.S
 	$(CC) $(CFLAGS) --param=min-pagesize=0 -DNAME='"$*"' -c -o $(O22)/pc_$*.o $(O22S)/probe.c
 	$(LD) $(subst ld/mvx.ld,$(O22)/$*.ld,$(LDFLAGS)) -o $@ $(O22)/ps_$*.o $(O22)/pc_$*.o
-$(O22)/disk.img: $(O22S)/mkimg.py $(O22)/probe_A.elf $(O22)/probe_B.elf $(O22)/probe_H.elf $(O4)/files.mvx $(wildcard fonts/*.mvf) $(RUCATS) tests/l10n/add_ru.sh
+$(O22)/disk.img: $(O22S)/mkimg.py $(O22)/probe_A.elf $(O22)/probe_B.elf $(O22)/probe_H.elf $(O4)/files.mvx $(O5M)/term.mvx $(O5S)/sh.mvx $(wildcard fonts/*.mvf) $(RUCATS) tests/l10n/add_ru.sh
 	python3 $(O22S)/mkimg.py $@ $(O22) $(O4)/files.mvx fonts $(CROSS)
 	@tests/l10n/add_ru.sh $@
 	MTOOLS_SKIP_CHECK=1 mcopy -o -i $@ ::bare.mvx $(O22)/bare.mvx
-$(O22)/direct.mvx $(O22)/high.mvx $(O22)/ask.mvx: $(O22)/%.mvx: $(O22S)/bootmain.c $(O22)/blobs.o $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
-	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm $(if $(filter direct,$*),-DDIRECT='"bare.mvx"' -DHIGH_AT=0x10000)$(if $(filter high,$*),-DDIRECT='"high.mvx"' -DHIGH_AT=$(O22HIGH)) -c -o $(O22)/$*.o $<
+	MTOOLS_SKIP_CHECK=1 mmd -i $@ ::System/Bin
+	MTOOLS_SKIP_CHECK=1 mcopy -o -i $@ $(O5M)/term.mvx ::Programs/Terminal.mvx
+	MTOOLS_SKIP_CHECK=1 mcopy -o -i $@ $(O5S)/sh.mvx ::System/Bin/sh.mvx
+$(O22)/direct.mvx $(O22)/high.mvx $(O22)/ask.mvx $(O22)/term.mvx: $(O22)/%.mvx: $(O22S)/bootmain.c $(O22)/blobs.o $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm $(if $(filter direct,$*),-DDIRECT='"bare.mvx"' -DHIGH_AT=0x10000)$(if $(filter high,$*),-DDIRECT='"high.mvx"' -DHIGH_AT=$(O22HIGH))$(if $(filter term,$*),-DTERM) -c -o $(O22)/$*.o $<
 	$(LD) $(LDFLAGS) -o $(O22)/$*.elf $(KOBJ) $(O22)/$*.o $(O22)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O22)/$*.elf $@ --cross $(CROSS) >/dev/null
 $(O22)/blobs.o: tests/o3fs/blobs.S $(O5L)/pack.pak
 	@mkdir -p $(O22)
 	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $@ $<
-o22boot: $(O22)/direct.mvx $(O22)/high.mvx $(O22)/ask.mvx $(O22)/disk.img $(B)/loader.rom $(EMU) $(O22S)/run.sh
+o22boot: $(O22)/direct.mvx $(O22)/high.mvx $(O22)/ask.mvx $(O22)/term.mvx $(O22)/disk.img $(B)/loader.rom $(EMU) $(O22S)/run.sh
 	@$(O22S)/run.sh $(O22) $(EMU) $(B)/loader.rom $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ)" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o22boot
 # О6.3 o6en: the system in English, its built-in language (tests/o6en): titles checked, frames en_*.png to look at
@@ -2729,7 +2761,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h os/include/theme.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c
+CATS := apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c apps/burrow/ru.cat:apps/burrow/burrow.c
 catcheck:
 	@for l in ru uk ol zm; do for c in $(CATS); do set -- $$(echo $$c | tr ':' ' '); f=$${1%/ru.cat}/$$l.cat; shift; python3 tools/catcheck.py $$l $$f "$$@" || exit 1; done; done
 .PHONY: catcheck

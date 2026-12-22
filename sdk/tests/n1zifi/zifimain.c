@@ -233,7 +233,7 @@ int32_t k_init_task(void *arg)
 	check("not found: MV_ENOENT", mv_net_fetch(u("http", port_http, "/404"), &fi), MV_ENOENT);
 	check("a redirect: MV_ENOENT (not followed)", mv_net_fetch(u("http", port_http, "/302"), &fi), MV_ENOENT);
 	check("nobody there: MV_EHOSTUNREACH", mv_net_fetch(u("http", 1, "/"), &fi), MV_EHOSTUNREACH);
-	snprintf(url, sizeof url, "gopher://127.0.0.1:%lu/0hello", (unsigned long)port_gopher);
+	snprintf(url, sizeof url, "gopher://127.0.0.1:%lu/0/hello", (unsigned long)port_gopher);   /* the firmware skips "0/" */
 	fd = mv_net_fetch(url, 0);
 	check("gopher (no info asked)", fd >= 0, 1);
 	{

@@ -42,6 +42,24 @@ static int32_t tread_n(mv_tls_t *t, uint8_t *b, uint32_t n)
 	}
 	return (int32_t)got;
 }
+/* OS-API 98: the server's certificate's SHA-256 and notAfter against peer.txt (mkimg.sh, by openssl on the PC) */
+static int peer_is(const char *name, const struct mv_tls_info *i)       /* 1 the same, 0 not, -1 no line */
+{
+	FILE *f = fopen("/disk/peer.txt", "r");
+	char n[32], h[80];
+	long long e;
+	int r = -1;
+	while (f && fscanf(f, "%31s %79s %lld", n, h, &e) == 3) {
+		if (strcmp(n, name)) continue;
+		char got[65];
+		for (int k = 0; k < 32; k++) snprintf(got + 2 * k, 3, "%02x", i->peer[k]);
+		r = !strcmp(got, h) && i->peer_until == e;
+		break;
+	}
+	if (f) fclose(f);
+	return r;
+}
+static int peer_none(const struct mv_tls_info *i) { for (int k = 0; k < 32; k++) if (i->peer[k]) return 0; return i->peer_until == 0; }
 static struct mv_tls_info info(mv_tls_t *t)
 {
 	struct mv_tls_info i;
@@ -136,6 +154,7 @@ static void main_checks(void)
 	check("rsa: the clock's time", (long)i.time_from_net, 0);
 	check("rsa: the time set", i.time > 1765000000, 1);
 	check("rsa: the session kept", !strcmp(sess.host, HOST), 1);
+	check("rsa: the certificate's SHA-256 and notAfter", peer_is("rsa", &i), 1);
 	printf("rsa: handshake %lu ms, suite %04x\n", (unsigned long)i.handshake_ms, (unsigned)i.suite);
 	uint32_t ms_full = i.handshake_ms;
 	check("seed: 32 bytes written", file_size("/disk/System/random.seed"), 32);
@@ -167,6 +186,7 @@ static void main_checks(void)
 	check("resume: handshake", r, 0);
 	i = info(t);
 	check("resume: resumed", (long)i.resumed, 1);
+	check("resume: no certificate came", peer_none(&i), 1);
 	check("resume: much faster", i.handshake_ms * 4 < ms_full, 1);
 	printf("resume: handshake %lu ms\n", (unsigned long)i.handshake_ms);
 	echo("resume", t, 100);
@@ -207,11 +227,30 @@ static void main_checks(void)
 	r = open_at(P_UNTR, HOST, MV_TLS_NOVERIFY, &nv, &t, &fd);
 	check("noverify: handshake", r, 0);
 	check("noverify: no session kept", nv.host[0], 0);
+	{ struct mv_tls_info vi = info(t); check("noverify: the certificate's SHA-256 and notAfter", peer_is("untrusted", &vi), 1); }
 	done(t, fd);
 	strcpy(nv.host, HOST);                  /* a program offers it anyway: a full handshake, checked */
 	r = open_at(P_UNTR, HOST, 0, &nv, &t, &fd);
 	check("noverify: then checked: MV_EPROTO", r, MV_EPROTO);
 	check("noverify: then checked: unknown CA", (long)info(t).reason, MV_TLS_UNTRUSTED);
+	{ struct mv_tls_info vi = info(t); check("unknown CA: its certificate's SHA-256 still given", peer_is("untrusted", &vi), 1); }
+	done(t, fd);
+	/* OS-API 98: MV_TLS_KEEP: an unchecked session kept, resumed only unchecked */
+	check("keep without noverify: MV_EINVAL", mv_tls_open(&t, 0, HOST, MV_TLS_KEEP, &nv), MV_EINVAL);
+	memset(&nv, 0, sizeof nv);
+	nv.size = sizeof nv;
+	r = open_at(P_UNTR, HOST, MV_TLS_NOVERIFY | MV_TLS_KEEP, &nv, &t, &fd);
+	check("keep: handshake", r, 0);
+	check("keep: the session kept", !strcmp(nv.host, HOST), 1);
+	done(t, fd);
+	r = open_at(P_UNTR, HOST, MV_TLS_NOVERIFY | MV_TLS_KEEP, &nv, &t, &fd);
+	check("keep: resumed", r == 0 && info(t).resumed == 1, 1);
+	{ struct mv_tls_info vi = info(t); check("keep: resumed: no certificate", vi.peer[0] == 0 && vi.peer[31] == 0 && vi.peer_until == 0, 1); }
+	echo("keep", t, 100);
+	done(t, fd);
+	r = open_at(P_UNTR, HOST, 0, &nv, &t, &fd);   /* offered to a checked open: not resumed, checked */
+	check("keep: then checked: MV_EPROTO", r, MV_EPROTO);
+	check("keep: then checked: unknown CA, not resumed", (long)info(t).reason == MV_TLS_UNTRUSTED && info(t).resumed == 0, 1);
 	done(t, fd);
 	r = open_at(P_UNTR, "wrong.malvina", MV_TLS_NOVERIFY, 0, &t, &fd);
 	check("noverify: another name: handshake", r, 0);

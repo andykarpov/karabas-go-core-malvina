@@ -1,6 +1,6 @@
 /* wget [-q] [-O FILE] URL | curl [-s] [-o FILE] URL (Н1.6; curl.c is this file): https://, http://, gopher://.
  * With the ZiFi32 joined: its stream (mv_net_fetch: the ESP32's TLS, GET only, no redirects, a non-2xx answer not
- * named). Else over the ESP8266: an HTTP/1.0 GET on a socket (redirects followed, up to 5), https:// through lib tls
+ * named; gopher://host/<type><selector> given to it as /<type>/<selector>, the form its firmware takes). Else over the ESP8266: an HTTP/1.0 GET on a socket (redirects followed, up to 5), https:// through lib tls
  * (slow: its handshake takes 9-60 s), gopher: the selector. wget writes to the URL's last name (index.html), -O -:
  * to stdout, and tells how it goes on stderr (-q: not); curl writes to stdout (-o FILE), says only errors (-s: none).
  * Exit 0: all of it came, 1: an error (the file may hold a part), 2: bad usage, 130: Ctrl+C. */
@@ -240,7 +240,16 @@ int main(int argc, char **argv)
 	uint64_t t0 = mv_time_us();
 	if (zifi) {
 		struct mv_net_fetch fi = { .size = sizeof fi };
-		int32_t fd = mv_net_fetch(argv[i], &fi);
+		static char gu[700];
+		const char *fu = argv[i];
+		if (!strcmp(u.scheme, "gopher")) {      /* the firmware's form: "/<type>/<selector>" ("<type>/" skipped, the rest sent as it is) */
+			char ty = u.path[1] ? u.path[1] : '1';
+			const char *sel = u.path[1] ? u.path + 2 : "";
+			int skip = strchr("0123456789+gIihs", ty) != 0;
+			snprintf(gu, sizeof gu, "gopher://%s:%d/%s%s%s", u.host, u.port, skip ? (char[]){ ty, 0 } : "", skip ? "/" : "", sel);
+			fu = gu;
+		}
+		int32_t fd = mv_net_fetch(fu, &fi);
 		if (fd == MV_EINTR || cmd_break()) cmd_stop();
 		if (fd < 0) {
 			say(argv[i], fd == MV_ENOENT ? "the server did not answer 2xx (the ZiFi32 does not say what)"

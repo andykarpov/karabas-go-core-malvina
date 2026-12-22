@@ -1,0 +1,16 @@
+ver 1
+show 1.0
+os 0.12
+kind net
+name Burrow
+name.ru Норка
+name.uk Нірка
+about Gopher and Gemini: menus, texts, pages, pictures
+about.ru Gopher и Gemini: меню, тексты, страницы, картинки
+about.uk Gopher і Gemini: меню, тексти, сторінки, картинки
+icon sdk/apps/burrow/icon.png
+file build/sdk/o4/burrow.mvx Programs/Burrow.mvx
+file sdk/apps/burrow/ru.cat System/Locale/ru/burrow.cat
+file sdk/apps/burrow/uk.cat System/Locale/uk/burrow.cat
+file sdk/apps/burrow/ol.cat System/Locale/ol/burrow.cat
+file sdk/apps/burrow/zm.cat System/Locale/zm/burrow.cat

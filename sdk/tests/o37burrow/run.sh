@@ -1,0 +1,91 @@
+#!/bin/bash
+# О37 o37burrow: «Норка» — burrowcore.c on the PC (corehost.c), then Burrow.mvx in the emulator (burmain.c) against
+# bursrv.py on this PC: mode esp (the ESP8266: Gopher, Gemini over TLS, the certificates), mode zifi (the ZiFi32 alone:
+# Gopher by mv_net_fetch). Frames against ref/ (o37check.py; O37_UPDATE=1 make o37burrow: written, after a look).
+# Then the same against broken sources of burrowcore.c (on the PC) and burrow.c (in the emulator).
+#   run.sh <build dir> <emulator> <kernel test .mvx> <Burrow.mvx> "<burrow rebuild>" <fonts image>
+set -e
+. "$(dirname "$0")/../mutgate.sh"
+O4=$1; EMU=$2; TEST=$3; APP=$4; REBUILD=$5; FONTS=$6
+UPDATE=${O37_UPDATE:+--update}
+HERE=$(cd "$(dirname "$0")" && pwd)
+SDK=$(cd "$HERE/../.." && pwd)
+T=$(mktemp -d)
+SRV=
+trap '[ -n "$SRV" ] && kill "$SRV" 2>/dev/null; rm -r -- "${T:?}"' EXIT
+export MTOOLS_SKIP_CHECK=1 TZ=UTC
+
+host() {   # $1 = burrowcore.c: corehost passes
+	gcc -std=c99 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$SDK/apps/burrow" -o "$T/corehost" "$HERE/corehost.c" "$1" 2> "$T/cc.log" \
+		&& timeout 30 "$T/corehost" > "$T/host.txt" 2>&1   # a mutant may loop
+}
+host "$SDK/apps/burrow/burrowcore.c" || { cat "$T/cc.log" "$T/host.txt"; echo "o37burrow: FAILED (corehost)"; exit 1; }
+echo "o37burrow: core: $(grep -c ' ok$' "$T/host.txt") checks ok"
+
+cp "$FONTS" "$T/base.img"
+mmd -i "$T/base.img" ::Programs ::System/Settings 2>/dev/null || true
+
+passes() {   # $1 = Burrow.mvx, $2 = mode
+	local m=$2 o=$O4/o37_out_$2.txt z
+	[ -n "$SRV" ] && kill "$SRV" 2>/dev/null && wait "$SRV" 2>/dev/null || true
+	rm -f -- "$T"/*_000.png "$T/ports" "$O4/o37_check_$m.txt"
+	python3 -u "$HERE/bursrv.py" "$O4/o37_srv_$m.log" > "$T/ports" &
+	SRV=$!
+	for i in $(seq 100); do [ -s "$T/ports" ] && break; sleep 0.05; done
+	cut -d' ' -f2- "$T/ports" > "$T/ports.txt"
+	cp "$T/base.img" "$T/disk.img"
+	echo "$m" > "$T/mode.txt"
+	mcopy -o -i "$T/disk.img" "$T/mode.txt" "$T/ports.txt" ::
+	mcopy -o -i "$T/disk.img" "$1" ::Programs/Burrow.mvx
+	case $m in esp) z="--esp-net simnet";; zifi) z="--zifi --zifi-state 1 --esp-faults 2 --zifi-log $O4/o37_zifi.log";; esac
+	(cd "$T" && timeout "${O37_TIMEOUT:-400}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 60000 --quiet --debug-fifo 8 \
+		$z > "$o" 2>&1) || true
+	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|CRASH\|  WRONG$' "$o" && [ "$(grep -c '^O37BURROW' "$o")" = 1 ] \
+		&& grep -qx "O37BURROW $m END 0 WRONG" "$o" && grep -qx 'KERNEL HALT 0' "$o" \
+		&& { [ $m != zifi ] || { grep -qx 'g> ' "$O4/o37_srv_$m.log" && grep -qx 'g> /news.txt' "$O4/o37_srv_$m.log" && ! grep -q '^g> /vs' "$O4/o37_srv_$m.log"; }; } \
+		&& python3 "$HERE/o37check.py" "$o" "$T" "$HERE/ref" $UPDATE > "$O4/o37_check_$m.txt" 2>&1
+}
+for m in esp zifi; do
+	s=$SECONDS
+	passes "$APP" $m || { grep -v ' ok$' "$O4/o37_out_$m.txt" | grep -v '^EMU ' | tail -30; cat "$O4/o37_check_$m.txt" 2>/dev/null || true
+		rm -rf -- "${O4:?}/o37_fail"; mkdir -p "$O4/o37_fail"; cp "$T"/*.png "$O4/o37_fail/" 2>/dev/null || true; echo "o37burrow: FAILED ($m; frames: $O4/o37_fail)"; exit 1; }
+	echo "o37burrow: $m: $(grep -c ' ok$' "$O4/o37_out_$m.txt") checks ok ($((SECONDS - s)) s); $(sed 's/^o37check: //' "$O4/o37_check_$m.txt")"
+	for f in "$T"/*_000.png; do [ -f "$f" ] && cp "$f" "$O4/o37_$(basename "$f" _000.png).png"; done
+done
+echo "o37burrow: frames to look at: $O4/o37_b1.png .. b9.png, o37_z1.png .. z3.png"
+
+[ -n "$O37_NO_MUTANTS" ] && exit 0
+n=0
+cmutant() {   # $1 = what, $2 = sed script on apps/burrow/burrowcore.c: corehost must fail
+	mut_gate "$SDK/apps/burrow/burrowcore.c" || return 0
+	sed "$2" "$SDK/apps/burrow/burrowcore.c" > "$T/burrowcore.c"
+	cmp -s "$SDK/apps/burrow/burrowcore.c" "$T/burrowcore.c" && { echo "o37burrow: mutation '$1' changed nothing"; exit 1; }
+	if host "$T/burrowcore.c"; then echo "o37burrow: mutation '$1' NOT caught"; exit 1; fi
+	n=$((n + 1))
+}
+mutant() {   # $1 = what, $2 = sed script on apps/burrow/burrow.c, $3 = the mode that must fail
+	mut_gate "$SDK/apps/burrow/burrow.c" || return 0
+	sed "$2" "$SDK/apps/burrow/burrow.c" > "$T/burrow.c"
+	cmp -s "$SDK/apps/burrow/burrow.c" "$T/burrow.c" && { echo "o37burrow: mutation '$1' changed nothing"; exit 1; }
+	$REBUILD BUR_SRC="$T/burrow.c" BUR_OUT="$T/m" > /dev/null 2>&1 || { echo "o37burrow: mutation '$1' does not build"; exit 1; }
+	if MALVINA_EMU_STOP_WRONG=1 O37_TIMEOUT=200 passes "$T/m.mvx" "${3:-esp}"; then echo "o37burrow: mutation '$1' NOT caught"; exit 1; fi
+	n=$((n + 1))
+}
+cmutant "a Gopher port by default lost"          's/u->scheme = BU_GOPHER; u->port = 70; p += 9;/u->scheme = BU_GOPHER; p += 9;/'
+cmutant "a search's %09 not split"               's/while (t + 2 < e \&\& !(t\[0\] == .%. \&\& t\[1\] == .0. \&\& t\[2\] == .9.)) t++;/t = e;/'
+cmutant "a Gopher request without its TAB"       's/snprintf(out, n, "%s\\t%s\\r\\n", u->path, u->query);/snprintf(out, n, "%s%s\\r\\n", u->path, u->query);/'
+cmutant "the dots of a path kept"                's/^\tdots(path);/\t(void)dots;/'
+cmutant "'.' does not end a menu"                's/if (!strcmp(ln, ".")) break;/(void)0;/'
+cmutant "a line without tabs dropped"            's/i->type = .i.; i->text = ln; i->sel = i->host = (char \*)""; i->port = 0;/continue;/'
+cmutant "a Gemini header's meta kept with its space" 's/uint32_t m = k > 3 ? 3 : k;/uint32_t m = k > 2 ? 2 : k;/'
+cmutant "preformatted lines parsed"              's/else if (pre) { g->kind = G_PRE; g->text = ln; k++; }/else if (0) {}/'
+cmutant "words broken anywhere"                  's/if (words) for (int32_t k = lo; k > 0; k--) if (s\[k\] == . .) return k;/(void)0;/'
+mutant "no TOFU: a changed certificate opens"    's/if (N.has_peer \&\& any \&\& N.have_want \&\& memcmp(N.peer, N.want, 32)) {/if (0) {/' esp
+mutant "no session kept (each page a handshake)"  's/MV_TLS_NOVERIFY | MV_TLS_KEEP, N.sess)/MV_TLS_NOVERIFY, N.sess)/' esp
+mutant "the certificate not remembered"          's/^\t\tknown_write();\n\t\tsnprintf(b, n, "%s", T(83/X/; s/^\t\tk->until = N.until;$/\t\tk->until = N.until; nkn--;/' esp
+mutant "a redirect not followed"                 's/^\t\tgo(to, 2);/\t\t(void)to;/' esp
+mutant "a question's answer not in the query"    's/snprintf(to + L, sizeof to - L, "?%s", enc);/(void)L;/' esp
+mutant "Backspace does not go back"              's/case 0x2A: back(-1); return; /case 0x2A: return; /' esp
+mutant "the ZiFi32 asked for a search"           's/if (bu.scheme == BU_GOPHER \&\& zifi_only() \&\& !zifi_can(\&bu)) {/if (0) {/' zifi
+mutant "Ctrl+D writes nothing"                   's/^\tbm_add(P.url, P.title\[0\] ? P.title : P.url);/\tbm_add(P.url, P.title[0] ? P.title : P.url); nbm--;/' esp
+echo "o37burrow: $n mutations caught"

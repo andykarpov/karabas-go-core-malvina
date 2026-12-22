@@ -1,0 +1,4 @@
+= 1.0 2026-12-22
+The first version: Gopher and Gemini, bookmarks, certificates by the first visit
+ru Первая версия: Gopher и Gemini, закладки, сертификаты по первому заходу
+uk Перша версія: Gopher і Gemini, закладки, сертифікати за першим заходом
