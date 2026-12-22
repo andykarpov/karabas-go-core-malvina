@@ -224,6 +224,13 @@ int32_t k_init_task(void *arg)
 	calc = run("/disk/Programs/Calc.mvx");
 	at(2, 1); at(1, 1); at(1, 0);
 	is("the calculator pinned second", "CKP", "MCKPG");
+	at(2, 1);
+	key(67);
+	check("a pin pressed, F10: the window's menu", __mv_wm_hw_pop, 1);
+	at(2, 0);
+	key(41);
+	at(1, 0); at(0, 0);
+	check("  released over it, moved on: nothing lifted", slot(), -1);
 	at(1, 2); at(1, 0);
 	shot("menu");
 	key(41);

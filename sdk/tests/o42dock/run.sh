@@ -68,6 +68,7 @@ mutant "the tip always at the right"          dockmove.h 's/> SW ? -1 : 1;/> SW 
 mutant "the carried picture not freed"        dockmove.h 's/^	if (dk_surf) free_later(dk_surf);/	(void)0;/'
 mutant "the programs' change not followed"    wm.c 's/if (other) { dock_dirty = 1; dk_find(); }/if (other) dock_dirty = 1;/'
 mutant "a hidden Dock goes"                   wm.c 's/int on = edge || dk_item >= 0 ||/int on = edge ||/'
+mutant "a press kept under a menu"            wm.c 's/if (mopen || sw_on) dock_cancel();/(void)0;/'
 mutant "forward by two"                       dockmove.h 's/how == 2 ? k + 2 : 0/how == 2 ? k + 3 : 0/'
 mutant "the last row not grey"                wm.c 's/mv \&\& it < pins_shown() - 1 ? 0 : MV_MENU_OFF/0/'
 mutant "a side Dock's words"                  wm.c 's/DOCK_SIDE ? T(26, "Move up") :/0 ? T(26, "Move up") :/'

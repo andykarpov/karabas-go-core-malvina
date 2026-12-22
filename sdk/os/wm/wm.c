@@ -4019,6 +4019,7 @@ static void mouse_event(const struct k_input_ev *m)
 {
 	int moved = m->x != cx || m->y != cy;
 	cx = m->x; cy = m->y;                   /* the interrupt's pointer (the cursor shows it), from every entry */
+	if (mopen || sw_on) dock_cancel();      /* О42: opened by a key while a Dock icon is pressed: the release is theirs */
 	if (mopen == 4) { vol_mouse(m, moved); return; }   /* О7.4: the volume's popover */
 	if (mopen == 5) { cal_mouse(m, moved); return; }   /* О39: the clock's */
 	if (mopen == 6) { wx_mouse(m, moved); return; }    /* О41: the weather's */
