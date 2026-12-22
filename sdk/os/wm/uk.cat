@@ -55,3 +55,95 @@
 72 Будь-яка клавіша — увімкнути Malvina знову
 # Safe mode
 73 Безпечний режим
+# Monday
+80 понеділок
+# Tuesday
+81 вівторок
+# Wednesday
+82 середа
+# Thursday
+83 четвер
+# Friday
+84 п’ятниця
+# Saturday
+85 субота
+# Sunday
+86 неділя
+# Mo
+87 Пн
+# Tu
+88 Вт
+# We
+89 Ср
+# Th
+90 Чт
+# Fr
+91 Пт
+# Sa
+92 Сб
+# Su
+93 Нд
+# January
+94 січня
+# February
+95 лютого
+# March
+96 березня
+# April
+97 квітня
+# May
+98 травня
+# June
+99 червня
+# July
+100 липня
+# August
+101 серпня
+# September
+102 вересня
+# October
+103 жовтня
+# November
+104 листопада
+# December
+105 грудня
+# January
+106 Січень
+# February
+107 Лютий
+# March
+108 Березень
+# April
+109 Квітень
+# May
+110 Травень
+# June
+111 Червень
+# July
+112 Липень
+# August
+113 Серпень
+# September
+114 Вересень
+# October
+115 Жовтень
+# November
+116 Листопад
+# December
+117 Грудень
+# %W, %M %d, %Y
+118 %W, %d %M %Y
+# %N %Y
+119 %N %Y
+# Today
+120 Сьогодні
+# Calendar
+121 Календар
+# Date and time settings…
+122 Налаштування дати й часу…
+# Keyboard settings…
+123 Налаштування клавіатури…
+# Switch:
+124 Перемикати:
+# English (US)
+125 англійська (US)
