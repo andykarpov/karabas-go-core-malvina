@@ -132,6 +132,7 @@ int32_t k_init_task(void *arg)
 	check("again, the first time", about(), 1);
 	key(40);
 	check("  Enter: gone", off(), 1);
+	quiet(100);                             /* the wm frees a closed window's surfaces a frame later (free_later) */
 	long s0 = sram(), v0 = vram();
 	about();
 	click((int)W[0] + (int)W[2] - 14, (int)W[1] + 12);
@@ -140,6 +141,7 @@ int32_t k_init_task(void *arg)
 	click((int)W[0] + (int)W[2] - 50, (int)W[1] + (int)W[3] - 26);
 	check("  OK by the mouse: gone", off(), 1);
 	for (int k = 0; k < 3; k++) { about(); key(41); off(); }
+	quiet(100);
 	check("  5 windows: no memory lost", s0 - sram() <= 0, 1);
 	check("  nor the video memory", v0 - vram() <= 0, 1);
 	about();
