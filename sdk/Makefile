@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather apptemplatetest
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather o42dock apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -2498,6 +2498,18 @@ o41weather: $(O4)/o41weather.mvx $(O4)/font.img $(O4)/settings.mvx $(ROOT)/build
 	@$(O41T)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/wxmain.o $(O4)/wxblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/settings.mvx $(ROOT)/build/o41weather/weather.mvx "$(MAKE) -s -C $(CURDIR) settings-mut"
 .PHONY: o41weather
+# О42 o42dock: the Dock's icons moved, by the mouse and from their menu (os/wm/dockmove.h; tests/o42dock)
+O42T    := tests/o42dock
+$(O4)/o42dock.mvx: $(O42T)/movemain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/o42main.o $(O42T)/movemain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/o42blobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o42dock.elf $(KOBJ) $(O4)/o42main.o $(O4)/o42blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o42dock.elf $@ --cross $(CROSS) >/dev/null
+o42dock: $(O4)/o42dock.mvx $(O4)/settings.mvx $(O4)/calc.mvx $(O4)/icon_paint.mvx $(O4)/icon_clock.mvx $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O42T)/movecheck.py $(O42T)/run.sh $(wildcard $(O42T)/ref/*)
+	@$(O42T)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/o42main.o $(O4)/o42blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o42dock
 
 # О7.4 o7vol: the volume in wm's top bar (tests/o7vol; OS-API 67 E)
 O7VL    := tests/o7vol
@@ -2811,7 +2823,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h os/include/theme.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c:os/wm/wxbar.h os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c apps/burrow/ru.cat:apps/burrow/burrow.c apps/weather/ru.cat:apps/weather/weather.c
+CATS := apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c:os/wm/wxbar.h:os/wm/dockmove.h os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c apps/burrow/ru.cat:apps/burrow/burrow.c apps/weather/ru.cat:apps/weather/weather.c
 catcheck:
 	@for l in ru uk ol zm; do for c in $(CATS); do set -- $$(echo $$c | tr ':' ' '); f=$${1%/ru.cat}/$$l.cat; shift; python3 tools/catcheck.py $$l $$f "$$@" || exit 1; done; done
 .PHONY: catcheck

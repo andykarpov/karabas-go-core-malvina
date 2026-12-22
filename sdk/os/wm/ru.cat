@@ -21,6 +21,18 @@
 22 Закрыть все окна
 # Open at startup
 23 Запускать при старте
+# Move left
+24 Сдвинуть влево
+# Move right
+25 Сдвинуть вправо
+# Move up
+26 Сдвинуть вверх
+# Move down
+27 Сдвинуть вниз
+# Move to the start
+28 В начало
+# Remove from Dock
+29 Убрать из Dock
 # %d of %d
 30 %d из %d
 # muted

@@ -58,5 +58,5 @@ mutant "a pin's 16: its 24"                 wm/wm.c 's/d->row = ic == 24 ? 0 : 2
 mutant "16 by 3 x 3: the first pixel only"  wm/wm.c 's/static void third16(const uint8_t \*ic, uint8_t \*h) { shrink(ic, h, 3); }/static void third16(const uint8_t *ic, uint8_t *h) { for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) { h[(y * 16 + x) * 2] = ic[(3 * y * 48 + 3 * x) * 2]; h[(y * 16 + x) * 2 + 1] = ic[(3 * y * 48 + 3 * x) * 2 + 1]; } }/'
 mutant "Б2.3: the Dock not read again (its key kept)"  wm/wm.c 's/^\t\tif (key\[i\] != v) { key\[i\] = v; same = 0; }/\t\t(void)v;/'
 mutant "the dot as on a step 32"            wm/wm.c 's/(int16_t)(d->x + d->n \/ 2 - 2), (int16_t)(y0 + 27)/(int16_t)(d->x + 10), (int16_t)(y0 + 27)/'
-mutant "the trash 24 in a small Dock"       wm/wm.c 's/trash ? (ic == 24 ? IC_TRASH : IC_TRASH16)/trash ? IC_TRASH/'
+mutant "the trash 24 in a small Dock"       wm/wm.c 's/d->row = ic == 24 ? IC_TRASH : IC_TRASH16;/d->row = IC_TRASH;/'
 echo "o6long: $n mutations of the full Dock caught"
