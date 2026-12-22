@@ -141,6 +141,12 @@ static struct mv_look look = { sizeof look, 0, 0, MV_DOCK_BOTTOM, 0 };   /* О27
 #define TB (look.small ? 20 : DECO_TB)  /* О27 (sketch o27-size.png): a title bar, its buttons */
 static mv_surface_t *dsurf;             /* О27: the Dock on a layer of its own over the windows (dock_plan); 0: only in the desktop */
 static int dock_over(int32_t x, int32_t y);
+/* О42 (dockmove.h): a Dock item under the pressed button (apps[], 200 the trash), -1; lifted; its free cell; carried off: no cell */
+static int dk_item = -1, dk_on, dk_slot, dk_off;
+static mv_surface_t *dk_surf;           /* what is carried, on layer 0; the pointer in it; its size */
+static int32_t dk_ox, dk_oy, dk_w, dk_h;
+static void dock_cancel(void);
+static void dk_find(void);
 static int32_t drag_y(int32_t y) { return y < drag_lo ? drag_lo : y > drag_hi ? drag_hi : y; }
 static int32_t drag_x0, drag_y0;        /* where it was: MV_EV_MOVE only if it moved */
 static int rsz = -1, rsz_e;             /* О4.7: the window resized by its frame, the edges */
@@ -423,7 +429,12 @@ static void write_regs(void)
 		mv_surface_info(downpic, &in);
 		n[7] = (hw_win_t){ (uint16_t)(1 | WIN_ALPHA(255)), 0, 0, SW, SH, 0, in.vram, (uint16_t)in.stride, { 0 } };
 	}
-	if (msurf && !downpic) {                    /* О4.7: a menu or the tooltip on top; the windows under it */
+	if (dk_on && !downpic) {        /* О42: a Dock icon carried; no menu then */
+		struct mv_surface_info in = { sizeof in };
+		mv_surface_info(dk_surf, &in);
+		n[0] = (hw_win_t){ (uint16_t)(1 | MV_FMT_ARGB4444 << 1 | WIN_ALPHA(255)), (int16_t)(cx - dk_ox), (int16_t)(cy - dk_oy), (uint16_t)dk_w, (uint16_t)dk_h, 0, in.vram, (uint16_t)in.stride, { 0 } };
+		l = 1; dl = 0;
+	} else if (msurf && !downpic) {             /* О4.7: a menu or the tooltip on top; the windows under it */
 		struct mv_surface_info in = { sizeof in };
 		mv_surface_info(msurf, &in);
 		n[0] = (hw_win_t){ (uint16_t)(1 | (mshadow ? WIN_SHADOW : 0) | WIN_ALPHA(255)), (int16_t)mx, (int16_t)my, (uint16_t)mw, (uint16_t)mh, 0, in.vram, (uint16_t)in.stride, { 0 } };
@@ -453,7 +464,7 @@ static void write_regs(void)
 	/* О4.5: the dragged layer's place is VBL's. The same layer as published: its x, y are not written (a
 	 * late write here would be latched over VBL's); another one: the drag off, the registers, then on. */
 	struct k_input *in = K_PUB->input;
-	uint32_t want = drag >= 0 && dl >= 0 ? 0x80000000u | (uint32_t)dl << 24 | (uint32_t)(dox & 0xFFF) << 12 | (uint32_t)(doy & 0xFFF) : 0;
+	uint32_t want = dk_on && !dl ? 0x80000000u | (uint32_t)dk_ox << 12 | (uint32_t)dk_oy : drag >= 0 && dl >= 0 ? 0x80000000u | (uint32_t)dl << 24 | (uint32_t)(dox & 0xFFF) << 12 | (uint32_t)(doy & 0xFFF) : 0;
 	uint32_t was = in->drag;
 	int same = want && was == want;
 	if (same) { n[dl].x = __mv_wm_hw[dl].x; n[dl].y = __mv_wm_hw[dl].y; }
@@ -858,7 +869,7 @@ static void deco_action(int i, int z)
 /* the frame button under the pointer lit (a pressed one only while the pointer is on it) */
 static void deco_hot(void)
 {
-	int z = Z_NONE, i = (drag >= 0 || rsz >= 0 || grab >= 0) ? -1 : hit(cx, cy, &z);
+	int z = Z_NONE, i = (drag >= 0 || rsz >= 0 || grab >= 0 || dk_item >= 0) ? -1 : hit(cx, cy, &z);
 	int h = i >= 0 && z >= Z_MIN && z <= Z_CLOSE ? z : 0;
 	if (!h || (press_win >= 0 && (i != press_win || h != wins[i].press))) { i = -1; h = 0; }
 	if (i == hot_win && (i < 0 || wins[i].hot == h)) return;
@@ -1056,9 +1067,10 @@ static void dock_update(void)           /* pinned first (running or not), then t
 			app_name(p, n[m].name, sizeof n[m].name);
 			m++;
 		}
-	if (m != napps || memcmp(n, apps, sizeof n[0] * (size_t)m)) dock_dirty = 1;
+	int other = m != napps || memcmp(n, apps, sizeof n[0] * (size_t)m);
 	memcpy(apps, n, sizeof n[0] * (size_t)m);
 	napps = m;
+	if (other) { dock_dirty = 1; dk_find(); }
 }
 static void mini_out(int i)             /* no longer in the Dock's minimised windows */
 {
@@ -1192,9 +1204,27 @@ static void label_at(int32_t cx, int32_t y, const char *s)   /* an icon's name: 
 	mv_fill(base, &(mv_rect_t){ (int16_t)(cx - tw / 2 - 3), (int16_t)(y - 11), (int16_t)(tw + 6), 15 }, (mv_color_t)DESK_LABEL_A << 24);
 	text_at(f_r12, cx - tw / 2, y, s, C(DESK_LABEL));
 }
+/* О42: while an icon is carried: the program in cell k (-1: the free one); the others slide to their cells */
+#define DK_SLIDE_US 100000u
+static int dk_an;                       /* sliding: since dk_t0, dk_el by now; from where, on the screen along the Dock (-1: at once) */
+static uint32_t dk_t0, dk_el;
+static int16_t dk_from[WMAX + PIN_MAX];
+static int dk_app(int k)
+{
+	if (!dk_on) return k;
+	if (!dk_off) { if (k == dk_slot) return -1; if (k > dk_slot) k--; }
+	return k + (k >= dk_item);
+}
+static int32_t dk_at(int a, int32_t t)  /* program a's place along the Dock, its cell's: t */
+{
+	if (!dk_an || dk_from[a] < 0) return t;
+	int32_t f = dk_from[a] - (DOCK_SIDE ? dock_y0 : dock_x0), hi = (DOCK_SIDE ? dock_h : dock_w) - dock_p;
+	f += (t - f) * (int32_t)(dk_el >> 10) / (int32_t)(DK_SLIDE_US >> 10);
+	return f < 0 ? 0 : f > hi ? hi : f;     /* a shorter Dock: inside it */
+}
 static void dock_layout(void)           /* its rectangle and step for the items it has */
 {
-	int32_t len = DOCK_SIDE ? SH - TOPH : SW, n = napps + 1, room = len - 2 * DOCK_M - DOCK_G;
+	int32_t len = DOCK_SIDE ? SH - TOPH : SW, n = napps + 1 - (dk_on && dk_off), room = len - 2 * DOCK_M - DOCK_G;
 	dock_p = n > room / ITEM ? 24 : ITEM;   /* О6.4: more than 24 items (a side: 17) - icons 16 a step 24; more than 32 (23): the last ones not shown */
 	if (n > room / dock_p) n = room / dock_p;
 	dock_n = n;
@@ -1211,20 +1241,27 @@ static void dock_layout(void)           /* its rectangle and step for the items 
 }
 /* what it shows, at (x0, y0) of the target: icon k's surface and place in it (the programs, then the trash), its dot, the line */
 struct dicon { mv_surface_t *s; int32_t row, n, x, y, dot; };
-static int dock_icon(int k, int32_t x0, int32_t y0, struct dicon *d)
+static void icon_of(int k, struct dicon *d)   /* program k's icon, d->n its size */
 {
-	if (k >= dock_n) return 0;
-	int trash = k == dock_n - 1 || k >= napps;
-	int32_t t = DOCK_M + dock_p * k + (trash ? DOCK_G : 0), ic = dock_p == ITEM ? 24 : 16, off = (dock_p - ic) / 2;
-	d->n = ic; d->dot = 0;
-	d->x = DOCK_SIDE ? x0 + 4 + (24 - ic) / 2 : x0 + t + off;
-	d->y = DOCK_SIDE ? y0 + t + off : y0 + 3 + (24 - ic) / 2;
-	d->s = icons; d->row = trash ? (ic == 24 ? IC_TRASH : IC_TRASH16) : ic == 24 ? IC_WIN : IC_WIN16;
-	if (trash) return 1;
+	int32_t ic = d->n;
+	d->s = icons; d->row = ic == 24 ? IC_WIN : IC_WIN16;
 	mv_surface_t *s = apps[k].proc ? app_icon(apps[k].proc) : 0;
 	if (s) { d->s = s; d->row = ic == 24 ? 48 : 72; }
 	else if (!apps[k].proc && pins[apps[k].pin].ic) { d->s = pins[apps[k].pin].ic; d->row = ic == 24 ? 0 : 24; }   /* a pin not running: from its file */
 	d->dot = apps[k].proc != 0;             /* running */
+}
+static int dock_icon(int k, int32_t x0, int32_t y0, struct dicon *d)
+{
+	if (k >= dock_n) return 0;
+	int trash = k == dock_n - 1 || k >= napps - (dk_on && dk_off), a = trash ? 0 : dk_app(k);
+	int32_t t = DOCK_M + dock_p * k + (trash ? DOCK_G : 0), ic = dock_p == ITEM ? 24 : 16, off = (dock_p - ic) / 2;
+	d->n = ic; d->dot = 0; d->s = 0;
+	if (a < 0) return 1;                    /* О42: the free cell */
+	if (!trash) t = dk_at(a, t);
+	d->x = DOCK_SIDE ? x0 + 4 + (24 - ic) / 2 : x0 + t + off;
+	d->y = DOCK_SIDE ? y0 + t + off : y0 + 3 + (24 - ic) / 2;
+	if (trash) { d->s = icons; d->row = ic == 24 ? IC_TRASH : IC_TRASH16; }
+	else icon_of(a, d);
 	return 1;
 }
 static mv_rect_t dock_dot(const struct dicon *d, int32_t x0, int32_t y0)
@@ -1254,6 +1291,7 @@ static void dock_draw(void)             /* the Dock: a program each (a dot: runn
 	mv_fill(base, &(mv_rect_t){ (int16_t)(x0 + 1), (int16_t)y, (int16_t)(w - 2), 1 }, C(DESK_DOCK_LINE));
 	struct dicon d;
 	for (int k = 0; dock_icon(k, x0, y, &d); k++) {
+		if (!d.s) continue;
 		mv_blend(base, d.x, d.y, d.s, &(mv_rect_t){ 0, (int16_t)d.row, (int16_t)d.n, (int16_t)d.n });
 		mv_rect_t r = dock_dot(&d, x0, y);
 		if (d.dot) mv_fill(base, &r, C(DESK_DOCK_DOT));
@@ -1289,6 +1327,7 @@ static mv_surface_t *dock_picture(void)
 	struct dicon d;
 	static uint16_t ic[24 * 24];
 	for (int k = 0; dock_icon(k, 0, 0, &d); k++) {
+		if (!d.s) continue;
 		mv_get(d.s, &(mv_rect_t){ 0, (int16_t)d.row, (int16_t)d.n, (int16_t)d.n }, ic, (uint32_t)d.n * 2);
 		const uint16_t *q = ic;
 		for (int y = 0; y < d.n; y++) {
@@ -1373,11 +1412,11 @@ static void dock_tick(void)
 	} else {
 		at = 0;
 		int32_t g = DOCK_OFF - DOCK_H;  /* the gap to the edge is its too */
-		int on = edge || (mopen == 3 && mm == &dockm) ||
+		int on = edge || dk_item >= 0 || (mopen == 3 && mm == &dockm) ||
 		         (cx >= dock_x0 - g && cx < dock_x0 + dock_w + g && cy >= dock_y0 - g && cy < dock_y0 + dock_h + g);
 		if (on) left = 0;
 		else if (!left) left = now;
-		if (dock_met(0) > 1) { dock_open = 0; dock_out = DOCK_OFF; return; }   /* a full screen came: at once */
+		if (dock_met(0) > 1) { dock_cancel(); dock_open = 0; dock_out = DOCK_OFF; return; }   /* a full screen came: at once */
 		if (left && now - left >= DOCK_LEAVE_US) { dock_open = 0; from = dock_out; last = now; }
 	}
 	int32_t to = dock_open ? 0 : DOCK_OFF;
@@ -1595,6 +1634,7 @@ static int32_t look_set(const struct mv_look *l, int save)   /* at once, everywh
 	const int tb1 = TB;
 	if (small) { tfont = f_r13 = f_b12 = f_r12 = 0; tfont_try = 0; }   /* the fonts stay in gfx's cache */
 	if (mopen) menu_close();                /* a program's while it is set by another */
+	dock_cancel();
 	if (tip_on) layer0_off();
 	if (dock) { dock_open = 0; dock_out = DOCK_OFF; tip_item = -1; }
 	field_set();
@@ -1654,6 +1694,7 @@ static int32_t desk_set(int on)
 	} else {
 		if (mopen && mopen != 2) menu_close();   /* the bar's, the sign's */
 		if (!mopen) layer0_off();       /* the tooltip */
+		dock_cancel();
 		desk_on = 0;
 		fy0 = 0; fy1 = SH; flx0 = 0; flx1 = SW;
 		look = (struct mv_look){ sizeof look, 0, 0, MV_DOCK_BOTTOM, 0 };
@@ -2833,7 +2874,7 @@ static void menu_gone(int i)            /* window i closed or hidden: its menu s
  * choice starts the program detached, from a task of the server's (the server does not wait for the load). */
 #define SYS_PROGS 48
 #define POWER_APP "/disk/System/Power.mvx"   /* О28: switching off, the safe mode's window (apps/power) */
-enum { SYS_ABOUT = 1, SYS_ALL, SYS_FILES, SYS_SETTINGS, SYS_POWER, SYS_NONE = 99, SYS_PROG = 100, DOCK_NEW = 301, DOCK_PIN, DOCK_CLOSE, DOCK_AUTO, DOCK_PLACE, DOCK_HIDE = DOCK_PLACE + 3, UPD_OPEN = 400,
+enum { SYS_ABOUT = 1, SYS_ALL, SYS_FILES, SYS_SETTINGS, SYS_POWER, SYS_NONE = 99, SYS_PROG = 100, DOCK_NEW = 301, DOCK_PIN, DOCK_CLOSE, DOCK_AUTO, DOCK_PLACE, DOCK_HIDE = DOCK_PLACE + 3, DOCK_BACK, DOCK_FWD, DOCK_FIRST, UPD_OPEN = 400,
        KM_SEL = 500, KM_SET = 540, CLK_CAL, CLK_SET };   /* О39: KM_SEL + a keymap's index */
 static const char *const sys_paths[] = { 0, "/disk/Programs/Settings.mvx", 0 /* SYS_ALL: gone (О30) */, "/disk/Programs/Files.mvx", "/disk/Programs/Settings.mvx", POWER_APP };
 static char sys_name[SYS_PROGS][WM_NAME], sys_file[SYS_PROGS][48];
@@ -3289,13 +3330,8 @@ static void pin_read(struct pin *q)     /* its name and icon from its file */
 	}
 }
 int32_t __mv_wm_pins_read;              /* dock.cfg read (the tests) */
-static void pins_load(void)             /* dock.cfg: "pin = <path>" lines; '#' a remark; safe mode: none, nothing written */
+static void pins_parse(void)            /* the paths of dock.cfg into pins[] */
 {
-	uint8_t st[PIN_MAX];
-	char old[PIN_MAX][48];
-	int on = npins;
-	for (int i = 0; i < on; i++) { memcpy(old[i], pins[i].path, 48); st[i] = pins[i].start; }
-	pins_free();
 	pins_ok = 0;
 	struct mv_os_info oi = { sizeof oi };
 	mv_os_info(&oi);
@@ -3333,10 +3369,24 @@ static void pins_load(void)             /* dock.cfg: "pin = <path>" lines; '#' a
 		l = nx;
 	}
 	pins_ok = 1;
+}
+static int pins_keep;                   /* О42: only the order changes: the names and the icons already read stay (40 ms a program) */
+static void pins_load(void)             /* dock.cfg: "pin = <path>" lines; '#' a remark; safe mode: none, nothing written */
+{
+	static struct pin old[PIN_MAX];
+	int on = npins;
+	memcpy(old, pins, sizeof old[0] * (size_t)on);
+	if (pins_keep) { npins = 0; dock_gen++; }
+	else { pins_free(); for (int i = 0; i < on; i++) old[i].ic = 0; }
+	pins_parse();
 	for (int i = 0; i < npins; i++) {
+		int k = 0;
+		while (k < on && !path_eq(old[k].path, pins[i].path)) k++;
+		if (k < on && pins_keep) { char p[48]; memcpy(p, pins[i].path, sizeof p); pins[i] = old[k]; memcpy(pins[i].path, p, sizeof p); old[k].ic = 0; continue; }
 		pin_read(&pins[i]);
-		for (int k = 0; k < on; k++) if (path_eq(old[k], pins[i].path)) pins[i].start = st[k];   /* starting: still */
+		if (k < on) pins[i].start = old[k].start;   /* starting: still */
 	}
+	for (int k = 0; k < on; k++) if (old[k].ic) free_later(old[k].ic);
 }
 static int32_t pins_save(void)
 {
@@ -3392,6 +3442,9 @@ static void pin_start(int q)
 static char dock_path[48];
 static struct as_list autos;            /* autostart.cfg as last read */
 static mv_tid_t dock_proc;
+static mv_surface_t *tip_new(const char *name, int32_t *w);
+static void update(void);
+#include "dockmove.h"
 static void dock_item(const char *text, uint32_t id, uint16_t flags)
 {
 	struct mitem *it = &dockm.it[dockm.n++];
@@ -3433,6 +3486,11 @@ static void dock_menu(int it)
 	int au = pins_ok && as_load(&autos) == 0;   /* pins_ok: not in safe mode */
 	dock_item(T(23, "Open at startup"), DOCK_AUTO, (uint16_t)((dock_path[0] && au ? 0 : MV_MENU_OFF) | (au && dock_path[0] && as_find(&autos, dock_path) >= 0 ? MV_MENU_CHECKED : 0)));
 	dock_item(T(22, "Close all windows"), DOCK_CLOSE, dock_proc ? 0 : MV_MENU_OFF);
+	int mv = a->pin >= 0 && pins_ok, back = mv && it > 0 ? 0 : MV_MENU_OFF;   /* О42: a pinned one's place */
+	dock_item("", 0, MV_MENU_SEP);
+	dock_item(DOCK_SIDE ? T(26, "Move up") : T(24, "Move left"), DOCK_BACK, (uint16_t)back);
+	dock_item(DOCK_SIDE ? T(27, "Move down") : T(25, "Move right"), DOCK_FWD, mv && it < pins_shown() - 1 ? 0 : MV_MENU_OFF);
+	dock_item(T(28, "Move to the start"), DOCK_FIRST, (uint16_t)back);
 	dock_menu_open(dock_mid(it) - dock_p / 2);
 }
 static void dock_do(uint32_t id)
@@ -3443,6 +3501,7 @@ static void dock_do(uint32_t id)
 		look_set(&l, 1);
 		return;
 	}
+	if (id >= DOCK_BACK && id <= DOCK_FIRST) { dock_shift((int)(id - DOCK_BACK) + 1); return; }
 	if (id == DOCK_NEW && dock_path[0]) {
 		int q = pin_find(dock_path);
 		if (q >= 0 && !dock_proc) pin_start(q);
@@ -3501,6 +3560,22 @@ static void hint_show(int i)
 	mx = (SW - w) / 2; my = 10; mw = w; mh = 28;
 	hint_due = mv_time_us() + 3000000;
 }
+static mv_surface_t *tip_new(const char *name, int32_t *pw)   /* a tip's picture, 20 high */
+{
+	fonts_desk();
+	if (!f_r12) return 0;
+	int32_t w = mv_text_width(f_r12, name, -1) + 12;
+	mv_surface_t *s = mv_surface_new((uint32_t)w, 20, MV_FMT_RGB565, 0);
+	if (!s) return 0;
+	mv_fill(s, 0, C(MENU_TIP));
+	mv_fill(s, &(mv_rect_t){ 1, 0, (int16_t)(w - 2), 1 }, C(MENU_LINE));
+	mv_fill(s, &(mv_rect_t){ 1, 19, (int16_t)(w - 2), 1 }, C(MENU_LINE));
+	mv_fill(s, &(mv_rect_t){ 0, 1, 1, 18 }, C(MENU_LINE));
+	mv_fill(s, &(mv_rect_t){ (int16_t)(w - 1), 1, 1, 18 }, C(MENU_LINE));
+	mv_text(s, f_r12, 6, 14, name, -1, C(MENU_TIP_TEXT));
+	*pw = w;
+	return s;
+}
 static void tip_check(void)
 {
 	if (hint_due) {
@@ -3510,22 +3585,13 @@ static void tip_check(void)
 	int z, it = desk_on && !mopen && !sw_on && !cbuttons && drag < 0 && rsz < 0 && hit(cx, cy, &z) < 0 ? dock_at(cx, cy) : -1;
 	if (it != tip_item) { tip_item = it; tip_t = mv_time_us(); if (tip_on) layer0_off(); }
 	if (it < 0 || tip_on || mopen || mv_time_us() - tip_t < 500000) return;
-	fonts_desk();
-	if (!f_r12) return;
-	int32_t c = dock_mid(it);
-	const char *name = it < 100 ? apps[it].name : T(2, "Trash");
-	int32_t tw = mv_text_width(f_r12, name, -1), w = tw + 12, x = c - tw / 2 - 6;
+	int32_t c = dock_mid(it), w;
+	mv_surface_t *s = tip_new(it < 100 ? apps[it].name : T(2, "Trash"), &w);
+	if (!s) return;
+	int32_t x = c - (w - 12) / 2 - 6;
 	if (DOCK_SIDE) x = look.dock == MV_DOCK_LEFT ? dock_x0 + dock_w + 6 : dock_x0 - 6 - w;   /* О27: beside the item */
 	if (x + w > SW) x = SW - w;
 	if (x < 0) x = 0;
-	mv_surface_t *s = mv_surface_new((uint32_t)w, 20, MV_FMT_RGB565, 0);
-	if (!s) return;
-	mv_fill(s, 0, C(MENU_TIP));
-	mv_fill(s, &(mv_rect_t){ 1, 0, (int16_t)(w - 2), 1 }, C(MENU_LINE));
-	mv_fill(s, &(mv_rect_t){ 1, 19, (int16_t)(w - 2), 1 }, C(MENU_LINE));
-	mv_fill(s, &(mv_rect_t){ 0, 1, 1, 18 }, C(MENU_LINE));
-	mv_fill(s, &(mv_rect_t){ (int16_t)(w - 1), 1, 1, 18 }, C(MENU_LINE));
-	mv_text(s, f_r12, 6, 14, name, -1, C(MENU_TIP_TEXT));
 	layer0_off();
 	msurf = s; mshadow = 0; tip_on = 1;
 	mx = x; my = DOCK_SIDE ? c - 10 : dock_y0 - 26; mw = w; mh = 20;
@@ -3600,7 +3666,7 @@ static int32_t serve_menu(const struct wm_req *q, int i, mv_tid_t t)
 		return 0;
 	}
 	/* WM_POPUP */
-	if (mopen || sw_on || drag >= 0 || rsz >= 0) return MV_EBUSY;   /* a window dragged or resized: not now */
+	if (mopen || sw_on || drag >= 0 || rsz >= 0 || dk_item >= 0) return MV_EBUSY;   /* a window, a Dock icon dragged or resized: not now */
 	if (!w->shown) return MV_EINVAL;
 	if (tip_on) layer0_off();       /* before the copy: with no menu open it takes the old icons (OS-API 61) */
 	int32_t e = menu_copy(&popm, q, t);
@@ -3811,7 +3877,7 @@ static void set_focus(int i)
 
 static void pointer_check(void)        /* ENTER / LEAVE when what is under the pointer changed */
 {
-	if (drag >= 0 || rsz >= 0 || mopen) return;   /* nobody gets the mouse while a window is dragged or resized, a menu is open */
+	if (drag >= 0 || rsz >= 0 || mopen || dk_item >= 0) return;   /* nobody gets the mouse while a window is dragged or resized, a menu is open */
 	int u = grab >= 0 ? grab : win_at(cx, cy);
 	if (u == hover) return;
 	if (alive_win(hover)) push(hover, MV_EV_LEAVE, 0, 0);
@@ -3893,6 +3959,11 @@ static void key_event(uint16_t v)
 	}
 	if (k == 0x39 && !up && __mv_wm_keysw() != MV_KEYSW_CAPS) mods ^= MV_MOD_CAPS;
 	keymap_chord(k, up);
+	if (dk_on && !up && k < 0xE0) {  /* О42: a Dock icon carried: Esc puts it back, the others wait */
+		if (k == 0x29) dock_cancel();
+		eaten[k >> 3] |= (uint8_t)(1u << (k & 7));
+		return;
+	}
 	if (k == 0x46 && !up && desk_on && shot_key()) { eaten[k >> 3] |= (uint8_t)(1u << (k & 7)); return; }   /* Б1.7: PrtSc */
 	if (sw_key(k, up)) return;      /* О4.7: Alt+Tab */
 	if (up && (eaten[k >> 3] >> (k & 7) & 1)) { eaten[k >> 3] &= (uint8_t)~(1u << (k & 7)); return; }   /* О4.7: a key the menus took */
@@ -3948,12 +4019,14 @@ static void mouse_event(const struct k_input_ev *m)
 {
 	int moved = m->x != cx || m->y != cy;
 	cx = m->x; cy = m->y;                   /* the interrupt's pointer (the cursor shows it), from every entry */
+	if (mopen || sw_on) dock_cancel();      /* О42: opened by a key while a Dock icon is pressed: the release is theirs */
 	if (mopen == 4) { vol_mouse(m, moved); return; }   /* О7.4: the volume's popover */
 	if (mopen == 5) { cal_mouse(m, moved); return; }   /* О39: the clock's */
 	if (mopen == 6) { wx_mouse(m, moved); return; }    /* О41: the weather's */
 	if (mopen) { menu_mouse(m, moved); return; }   /* О4.7: an open menu takes the mouse */
 	if (moved || m->dx || m->dy) {
 		if (drag >= 0) { wins[drag].x = cx - dox; wins[drag].y = drag_y(cy - doy); }
+		if (dk_item >= 0) dock_drag();
 		pointer_check();
 		int t = grab >= 0 ? grab : hover;   /* both -1 while a window is dragged */
 		if (t >= 0) {
@@ -3982,7 +4055,7 @@ static void mouse_event(const struct k_input_ev *m)
 					else if (b == 0 && cy < TOPH && cx < 32) { sys_open(); mfresh = mopen; }   /* О6.1: the sign */
 					else if (b < 2 && km_hit(cx, cy)) { if (b) km_menu(); else keymap_next(); mfresh = mopen; }   /* О39 */
 					else if (b < 2 && clk_hit(cx, cy)) { if (b) clk_menu(); else cal_open(); mfresh = mopen; }
-					else if (b == 0) dock_click(dock_at(cx, cy));   /* the bar, the Dock: the server's; the focus stays */
+					else if (b == 0) dock_press(dock_at(cx, cy));   /* the bar, the Dock: the server's; the focus stays; О42: a click on the release */
 					else if (b == 1 && cy >= TOPH) { dock_menu(dock_at(cx, cy)); mfresh = mopen; }   /* О6.1: a program's menu; О27: the Dock's */
 					grab = -1;
 					cbuttons |= 1u << b;
@@ -4032,6 +4105,7 @@ static void mouse_event(const struct k_input_ev *m)
 			}
 			continue;
 		}
+		if (dk_item >= 0) { if (!cbuttons) { dock_release(); pointer_check(); } continue; }
 		if (rsz >= 0) { if (!cbuttons) resize_end(); continue; }
 		if (press_win >= 0) {
 			if (!cbuttons) {        /* a frame button: done if released on it */
@@ -4090,7 +4164,7 @@ static void cursor_pick(void)
 		if (sys_want && (uint32_t)(SYS_US - sys_want_us) > 300000u) shape = MV_CURSOR_WAIT;   /* О29: the menu waits */
 		else if (starting()) shape = CURSOR_START;
 	}
-	if (t < 0 && drag < 0 && rsz < 0 && !mopen) {   /* О4.7: over a frame's edge, the size shape */
+	if (t < 0 && drag < 0 && rsz < 0 && !mopen && !dk_on) {   /* О4.7: over a frame's edge, the size shape */
 		int z;
 		if (hit(cx, cy, &z) >= 0 && (z & Z_EDGE)) shape = edge_shape(z & 15);
 	}
@@ -4173,6 +4247,7 @@ static void input(void)
 	in_ms = 0;
 	repeat();
 	dock_tick();
+	dk_tick();
 	deco_hot();
 	tip_check();
 	menu_tick();

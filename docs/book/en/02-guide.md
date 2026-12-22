@@ -41,7 +41,9 @@ Besides English and Russian there are Ukrainian and two joke languages, Olbanian
 - **Disk icons** at the top right: a double click opens the disk in Files.
 - **The Dock** at the bottom of the screen: the pinned programs and the running ones. A click starts the program or
   raises its window; the right button opens the icon's menu: "New window", "Keep in Dock",
-  "Open at startup", "Close all windows". The right button on the trash opens the Dock's own menu: at the bottom, at
+  "Open at startup", "Close all windows", "Move left", "Move right", "Move to the start". An icon can also be dragged
+  along the Dock: its place is kept, and a program not pinned becomes pinned. Drag an icon off the Dock and let go to
+  unpin it; Esc cancels the drag. The right button on the trash opens the Dock's own menu: at the bottom, at
   the left, at the right, hide beyond the edge. Windows go under the Dock, and a maximised one ends at it. A hidden
   Dock comes out when the pointer is pushed against its edge.
 - **Windows.** Drag a window by its title, resize it by an edge or a corner. The title buttons: close, minimise to

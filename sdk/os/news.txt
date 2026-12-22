@@ -1,6 +1,6 @@
-The weather on the top bar: a click shows today and 5 days ahead
-The place by the network or by name in Settings; °C or °F
-ru Погода на верхней строке: щелчок — сегодня и 5 дней вперёд
-ru Место по сети или по названию в «Настройках»; °C или °F
-uk Погода на верхньому рядку: клацання — сьогодні та 5 днів уперед
-uk Місце за мережею або за назвою в «Налаштуваннях»; °C або °F
+The icons of the Dock are moved with the mouse; off it: unpinned
+An icon's menu: move left, right, to the start
+ru Значки в Dock двигаются мышью; увести прочь — открепить
+ru В меню значка: сдвинуть влево, вправо, в начало
+uk Значки в Dock пересуваються мишею; відвести геть — відкріпити
+uk У меню значка: посунути ліворуч, праворуч, на початок

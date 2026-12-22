@@ -56,7 +56,7 @@ mutant "minimise does nothing"                  wm/wm.c 's/else if (z == Z_MIN) 
 mutant "restored without a layer"               wm/wm.c 's/^\tif (!bakeable(w) \&\& need_layer_count() >= LAYERS) return MV_EBUSY;/\t(void)0;/'
 mutant "no dot under a program"                 wm/wm.c 's/if (d.dot) mv_fill(base, \&r, /if (0) mv_fill(base, \&r, /'
 mutant "the minimised not kept to bring back"    wm/wm.c 's/minis\[nmini++\] = (uint8_t)i;/(void)0;/'
-mutant "the minimised drawn in the Dock again"  wm/wm.c 's/n = napps + 1, room/n = napps + nmini + 1, room/'
+mutant "the minimised drawn in the Dock again"  wm/wm.c 's/n = napps + 1 - (dk_on/n = napps + nmini + 1 - (dk_on/'
 mutant "the Dock's ground not restored"         wm/wm.c 's/mv_copy(base, sr.x, sr.y, strip,/if (0) mv_copy(base, sr.x, sr.y, strip,/'
 mutant "the desktop's memory kept"              wm/wm.c 's/free_later(base); free_later(strip); free_later(icons);/(void)0;/'
 mutant "the clock not the time"                 wm/wm.c 's/int32_t m = (int32_t)((t \/ 60) % (24 \* 60));/int32_t m = 0;/'

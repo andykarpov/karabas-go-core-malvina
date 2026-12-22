@@ -21,6 +21,18 @@
 22 Закрыть фсе окна
 # Open at startup
 23 Пускать сразу
+# Move left
+24 Двинуть влева
+# Move right
+25 Двинуть вправа
+# Move up
+26 Двинуть вверьх
+# Move down
+27 Двинуть внис
+# Move to the start
+28 В начала
+# Remove from Dock
+29 Выпилить из Dock
 # %d of %d
 30 %d ис %d
 # muted
