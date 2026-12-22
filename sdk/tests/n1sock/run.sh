@@ -61,6 +61,8 @@ mutant "more asked of the module than fits"      net/net.c 's/if (!s->gone \&\& 
 mutant "a link ends before its bytes are read"   net/net.c 's/if (l \&\& l->closed \&\& !l->avail \&\& s->state != K_SK_DOWN/if (l \&\& l->closed \&\& s->state != K_SK_DOWN/'
 mutant "no interrupt stirs the entropy pool"   kernel/task.c 's/p->pool\[i\] = ((x << 7 | x >> 25) ^ t0 ^ (uint32_t)st << 16) + p->pool\[(i + 5) \& 7\];/(void)x;/'
 mutant "SNTP time: the month one off"         net/net.c 's/int32_t yy = m < 2 ? y - 1 : y, mm = m + 1;/int32_t yy = m < 2 ? y - 1 : y, mm = m + 2;/'
+mutant "DNS: no cache"                           net/net.c 's/{ \*ip = dns\[i\].ip; hit = 1; }/{ (void)0; }/'
+mutant "DNS: the case of a name matters"         net/net.c 's/char x = \*a >= .A. \&\& \*a <= .Z. ? (char)(\*a + 32) : \*a, y = \*b >= .A. \&\& \*b <= .Z. ? (char)(\*b + 32) : \*b;/char x = *a, y = *b;/'
 mutant "a sixth link let through"                net/net.c 's/if (busy >= NLINK) r = MV_ENFILE;/(void)0;/'
 mutant "close drops what was written"           net/net.c 's/if (s->gone \&\& !l->closed \&\& !(out \&\& s->state == K_SK_OPEN)) {/if (s->gone \&\& !l->closed) {/'
 mutant "a silent module probed for ever"         net/net.c 's/static void up_end(void) { N.up_again = 0; N.timeouts = 0;/static void up_end(void) {/' 2

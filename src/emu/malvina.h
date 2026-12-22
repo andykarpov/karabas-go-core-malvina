@@ -119,6 +119,9 @@ typedef struct {
 	double midi_done_us;
 	uint8_t rtc[256];
 	uint16_t us_lo, frame_lo, timer_hi;   /* long registers: low words latched by the high-word read / write */
+	double rtc_stop_s, rtc_jump_at;      /* О39: --rtc-stop T, --rtc-jump S@T (seconds of machine time) */
+	long rtc_jump_s;
+	uint32_t us_tear_us;                 /* --us-tear: SYS.US reads this many us after a carry get the old high word */
 
 	/* VIDEO */
 	uint16_t mode;
@@ -199,6 +202,7 @@ extern void (*snd_sink)(uint32_t lr);   /* the window's audio (win.c): every 48 
 void midi_write(uint8_t b);
 void rtc_init(void);
 uint8_t rtc_read(int n);
+void rtc_commit(void);
 
 /* main.c */
 void malvina_stop(void);

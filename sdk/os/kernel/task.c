@@ -13,11 +13,15 @@ static int32_t halt_code;
 
 #define CUR (K_PUB->cur)
 
-/* ---- time: SYS.US is 32 bits; the high word counts its wraps (looked at every tick at least) */
+/* ---- time: SYS.US is 32 bits; the high word counts its wraps (looked at every tick at least).
+ * О39: the board's SYS.US gives its high word one clock older than the low word: a read at the carry is 65536 us
+ * behind (the low word new, the high one old). Taken for a wrap, it put the clock 71 min 35 s ahead for good
+ * ("кто-то портит часы"). Behind the last read = such a read: its high word one too small (a wrap is a small step on). */
 uint64_t k_time(void)
 {
 	uint16_t s = k_lock();
 	uint32_t lo = SYS_US;
+	if ((int32_t)(lo - K_PUB->time_lo_last) < 0) lo += 0x10000;
 	if (lo < K_PUB->time_lo_last) K_PUB->time_hi++;
 	K_PUB->time_lo_last = lo;
 	uint64_t t = (uint64_t)K_PUB->time_hi << 32 | lo;

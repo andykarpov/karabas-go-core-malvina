@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst apptemplatetest
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -2450,6 +2450,18 @@ b2prof: $(O4)/b2apps.mvx $(O4)/play.mvx $(O4)/view.mvx $(O4)/paint.mvx $(O4)/not
 b2load: $(O4)/b2load.mvx $(O4)/play.mvx $(O4)/view.mvx $(O4)/paint.mvx $(O4)/notepad.mvx $(O4)/calc.mvx $(O4)/monitor.mvx $(O4)/font.img $(EMU) $(B2LS)/mkfiles.py $(B2LS)/run.sh $(O7DS)/mkmod.py
 	@$(B2LS)/run.sh $(O4) $(EMU) $(O4)/b2load.mvx $(O4)/play.mvx "$(MAKE) -s -C $(CURDIR) play-mut"
 .PHONY: b2load
+# О39 o39bar: the top bar's keymap and clock by the mouse (tests/o39bar)
+O39B    := tests/o39bar
+$(O4)/o39bar.mvx: $(O39B)/barmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/locale.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/barmain.o $(O39B)/barmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/barblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o39bar.elf $(KOBJ) $(O4)/barmain.o $(O4)/barblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o39bar.elf $@ --cross $(CROSS) >/dev/null
+o39bar: $(O4)/o39bar.mvx $(O4)/font.img $(O4)/settings.mvx $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O39B)/barcheck.py $(O39B)/run.sh $(wildcard $(O39B)/ref/*)
+	@$(O39B)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" 		"$(KOBJ) $(O4)/barmain.o $(O4)/barblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/settings.mvx
+.PHONY: o39bar
+
 # О7.4 o7vol: the volume in wm's top bar (tests/o7vol; OS-API 67 E)
 O7VL    := tests/o7vol
 $(O4)/o7vol.mvx: $(O7VL)/volmain.c $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/snd.h os/wm/wmsrv.h ld/mvx.ld

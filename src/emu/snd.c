@@ -262,9 +262,22 @@ static uint8_t bcd(int v) { return (uint8_t)(v / 10 << 4 | v % 10); }
 static time_t rtc_start;
 static int rtc_fixed;                   /* --rtc: rtc_start is the registers' time read as UTC (no host zone) */
 
+static double rtc_now_s(void)           /* О39: --rtc-stop: the MCU's time stands still from then on (its I2C hung) */
+{
+	double s = machine_now_us() / 1e6;
+	return M->rtc_stop_s > 0 && s > M->rtc_stop_s ? M->rtc_stop_s : s;
+}
+
+static time_t rtc_t(void)               /* the clock's time now: --rtc-jump S@T moves it by S seconds at T */
+{
+	time_t t = rtc_start + (time_t)rtc_now_s();
+	if (M->rtc_jump_at > 0 && machine_now_us() / 1e6 >= M->rtc_jump_at) t += M->rtc_jump_s;
+	return t;
+}
+
 static void rtc_time(void)             /* registers 0-9 from the host clock at the start + machine time */
 {
-	time_t t = rtc_start + (time_t)(machine_now_us() / 1e6);
+	time_t t = rtc_t();
 	struct tm *tm = rtc_fixed ? gmtime(&t) : localtime(&t);
 	M->rtc[0] = bcd(tm->tm_sec); M->rtc[2] = bcd(tm->tm_min); M->rtc[4] = bcd(tm->tm_hour);
 	M->rtc[6] = (uint8_t)(tm->tm_wday + 1); M->rtc[7] = bcd(tm->tm_mday); M->rtc[8] = bcd(tm->tm_mon + 1);
@@ -283,6 +296,18 @@ void rtc_init(void)
 	}
 	rtc_time();
 	M->rtc[0x0A] = 0x20; M->rtc[0x0B] = 0x02; M->rtc[0x0D] = 0x80;
+}
+
+/* О39: register B written with SET off after SET on: the time registers written are the clock's time from now on
+ * (as the MCU sets the DS3231) */
+void rtc_commit(void)
+{
+	int bin = (M->rtc[0x0B] & 4) != 0;
+#define R(n) (bin ? M->rtc[n] : (M->rtc[n] >> 4) * 10 + (M->rtc[n] & 15))
+	struct tm a = { .tm_sec = R(0), .tm_min = R(2), .tm_hour = R(4), .tm_mday = R(7), .tm_mon = R(8) - 1, .tm_year = R(9) + 100, .tm_isdst = -1 };
+#undef R
+	time_t t = rtc_fixed ? timegm(&a) : mktime(&a);
+	rtc_start += t - rtc_t();
 }
 
 /* the emulator's clock runs from the host clock (writes of the time registers are kept until the next read) */

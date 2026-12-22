@@ -185,6 +185,13 @@ int32_t k_init_task(void *arg)
 	check("  the address", (long)ip, (long)MV_NET_IP(1, 2, 3, 4));
 	check("resolve localhost (AT+CIPDOMAIN)", mv_net_resolve("localhost", &ip), 0);
 	check("  127.0.0.1", (long)ip, (long)LOCAL);
+	{       /* О39: the name again (another case): the cache, no AT+CIPDOMAIN (its round trip: milliseconds) */
+		uint32_t ip2 = 0;
+		uint64_t q0 = mv_time_us();
+		mv_err_t r2 = mv_net_resolve("LocalHost", &ip2);
+		uint32_t us = (uint32_t)(mv_time_us() - q0);
+		check("  again (LocalHost): from the cache, under 1 ms", r2 == 0 && ip2 == LOCAL && us < 1000, 1);
+	}
 	check("resolve a name nobody knows", mv_net_resolve("no-such-host.invalid", &ip), MV_EHOSTUNREACH);
 	check("resolve a name with a quote", mv_net_resolve("a\"b", &ip), MV_EINVAL);
 	check("ping 127.0.0.1: 1 ms", mv_net_ping(LOCAL), 1);

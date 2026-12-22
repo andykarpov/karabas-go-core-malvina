@@ -7,7 +7,8 @@
  * «Выбрать сеть…» a dialog: the networks found, the password (MV_UI_SECRET), mv_net_join in a task of its own, so the
  * windows stay alive for its 20 s), Автозапуск (О26, sketch o26-autostart.png: autostart.cfg, os/wm/autostart.h),
  * О системе (read only).
- * argv[1]: the page to start on ("1".. its row in the side list; "about": О системе, wm's «О Мальвине»). The texts: English, the catalog "settings" (os/l10n.h; ru: apps/settings/ru.cat). */
+ * argv[1]: the page to start on ("1".. its row in the side list; "about": О системе, wm's «О Мальвине»; "time", "kbd": the top
+ * bar's menus, О39; the same as MV_EV_OPEN's text to the open Settings). The texts: English, the catalog "settings" (os/l10n.h; ru: apps/settings/ru.cat). */
 #include <stdio.h>
 #include <string.h>
 #include "exec.h"
@@ -1002,6 +1003,14 @@ static void fonts(void)                  /* the program's, by the system's look:
 	th_font(&b18, 0, 18, MV_FONT_BOLD);
 	th_font(&r13, 0, 13, 0);
 }
+/* argv[1] / MV_EV_OPEN's text: the page; О39: "kbd", "time" (the top bar's menus) */
+static int by_arg[NPAGES], nargs;
+static int page_of(const char *a)
+{
+	return !strcmp(a, "about") ? P_ABOUT : !strcmp(a, "look") ? P_LOOK : !strcmp(a, "time") ? P_TIME
+	     : a[0] >= '1' && a[0] <= '0' + nargs ? by_arg[a[0] - '1'] : P_KBD;
+}
+
 int main(int argc, char **argv)
 {
 	l10n_cat = mv_cat_open("settings");
@@ -1022,7 +1031,7 @@ int main(int argc, char **argv)
 	int has_snd = mv_snd_get(&sc) == 0;     /* no snd: no Звук */
 	has_net = mv_net_status(&ns) == 0;       /* the net library of the kernel: always (no module: «Нет на этой плате») */
 	static const int order[NPAGES] = { P_KBD, P_LOOK, P_TIME, P_SOUND, P_NET, P_START, P_ABOUT };
-	int by_arg[NPAGES], nargs = 0;          /* «Settings.mvx 3»: the pages counted without «Вид» (О27), as before it */
+	nargs = 0;                              /* «Settings.mvx 3»: the pages counted without «Вид» (О27), as before it */
 	for (int k = 0; k < NPAGES; k++) if ((order[k] != P_SOUND || has_snd) && (order[k] != P_NET || has_net)) {
 		pg[npg++] = order[k];
 		if (order[k] != P_LOOK) by_arg[nargs++] = order[k];
@@ -1053,10 +1062,8 @@ int main(int argc, char **argv)
 	about_page();
 	kbd_show();
 	tz_show();
-	int p0 = argc > 1 && !strcmp(argv[1], "about") ? P_ABOUT
-	       : argc > 1 && !strcmp(argv[1], "look") ? P_LOOK
-	       : argc > 1 && argv[1][0] >= '1' && argv[1][0] <= '0' + nargs ? by_arg[argv[1][0] - '1'] : P_KBD;
-	show(p0);
+	show(page_of(argc > 1 ? argv[1] : ""));
+	mv_win_opens(w, 1);                     /* О39: the top bar's menus ask for a page of the open Settings (MV_EV_OPEN) */
 	struct mv_event e = { .size = sizeof e };
 	struct mv_ui_act a = { .size = sizeof a };
 	int64_t shown_t = mv_clock();
@@ -1090,6 +1097,7 @@ int main(int argc, char **argv)
 				continue;
 			}
 			if (e.type == MV_EV_LOOK && page == P_LOOK) look_show();   /* set here or by the Dock's menu */
+			if (e.type == MV_EV_OPEN) { if (!dw) show(page_of(e.text)); continue; }   /* О39: a dialog open: only raised */
 			int r = mv_ui_event(u, &e, &a);
 			if (r != 1) continue;
 		}

@@ -44,6 +44,7 @@ uint64_t mv_time_us(void)
 		last = K_PUB->time_lo_last;
 		lo = SYS_US;
 	} while (hi != K_PUB->time_hi);
+	if ((int32_t)(lo - last) < 0) lo += 0x10000;    /* О39: a read torn at the carry (task.c k_time) */
 	if (lo < last) hi++;
 	return (uint64_t)hi << 32 | lo;
 }

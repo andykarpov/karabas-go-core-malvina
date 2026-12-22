@@ -256,7 +256,13 @@ static uint16_t io_read(uint32_t a)
 		case 0x0C: return (uint16_t)(M->timer_us >> 16);
 		case 0x0E: return (uint16_t)M->timer_us;
 		/* a read of the high word latches the low word (docs/HW.md: long counters) */
-		case 0x10: { uint32_t u = (uint32_t)machine_now_us(); M->us_lo = (uint16_t)u; return (uint16_t)(u >> 16); }
+		case 0x10: {                        /* --us-tear: the board's RTL gives the high word one clock older than the low
+		                                     * one it latches: a read at the carry gets the old high word; widened to W us */
+			uint32_t u = (uint32_t)machine_now_us();
+			M->us_lo = (uint16_t)u;
+			if (M->us_tear_us && (u & 0xFFFF) < M->us_tear_us) u -= 0x10000;
+			return (uint16_t)(u >> 16);
+		}
 		case 0x12: return M->us_lo;
 		case 0x14: M->frame_lo = (uint16_t)M->frame; return (uint16_t)(M->frame >> 16);
 		case 0x16: return M->frame_lo;
@@ -432,7 +438,8 @@ static void io_write(uint32_t a, uint16_t v)
 		}
 		break;
 	case 0xE04000:
-		if (off < 0x200) M->rtc[off >> 1] = (uint8_t)v;
+		if (off == 0x16 && (M->rtc[0x0B] & 0x80) && !(v & 0x80)) { M->rtc[0x0B] = (uint8_t)v; rtc_commit(); }
+		else if (off < 0x200) M->rtc[off >> 1] = (uint8_t)v;
 		break;
 	case 0xE05000:
 		if (off < 0x20) net_write(off, v);

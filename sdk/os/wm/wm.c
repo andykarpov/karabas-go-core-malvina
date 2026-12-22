@@ -923,7 +923,8 @@ static struct pin {
 } pins[PIN_MAX];
 static mv_catalog_t *l10n_cat;          /* О6.3: wm's catalog (l10n_check) */
 static void app_name(mv_tid_t p, char *out, uint32_t n);
-static int sys_lit;                     /* the server's menu open: 1 the sign's (it lit), 2 the updates' (О24), 0 a Dock program's */
+static int sys_lit;                     /* the server's menu open: 1 the sign's (it lit), 2 the updates' (О24), 0 a Dock program's,
+                                         * 3 the keymap's, 4 the clock's (О39) */
 static uint32_t dock_gen;               /* Б2.3: + 1 when the pins or the names change (dock_update's key) */
 static int npins, pins_ok;              /* pins_ok: dock.cfg read (or none yet): it may be written */
 static uint8_t minis[WMAX];             /* minimised windows, in the order they were (correction 54: not in the Dock; its
@@ -1114,6 +1115,21 @@ static char upd_name[UPD_SHOWN][64];
 uint32_t __mv_wm_upd_first_us = 60000000, __mv_wm_upd_again_us = 1800000000;    /* a check: so long after the start, not more often (the tests: less) */
 static int32_t upd_x(void) { return vol_on ? VOL_X0 - 28 : VOL_X0; }
 static int upd_hit(int32_t x, int32_t y) { int z; return desk_on && upd_n && y >= 0 && y < TOPH && x >= upd_x() - 6 && x < upd_x() + 22 && hit(x, y, &z) < 0; }
+/* О39 (sketch o39-bar.png): the keymap and the clock take the mouse. The keymap: a click - the next one (as the keys'
+ * switch), the right button - a menu of those on (the current ticked), «Настройки клавиатуры…». The clock: a click - a
+ * popover (mopen 5) of the time, the date and the month (◀ ▶, the wheel, «Сегодня»), the right button - a menu */
+#define KM_X0 (SW - 96)                 /* the keymap's place: x KM_X0 .. KM_X0 + 32 */
+#define CLK_X0 (SW - 62)                /* the clock's: to the screen's edge */
+static int km_hit(int32_t x, int32_t y) { int z; return desk_on && y >= 0 && y < TOPH && x >= KM_X0 && x < KM_X0 + 32 && hit(x, y, &z) < 0; }
+static int clk_hit(int32_t x, int32_t y) { int z; return desk_on && y >= 0 && y < TOPH && x >= CLK_X0 && hit(x, y, &z) < 0; }
+static void km_menu(void);
+static void clk_menu(void);
+uint32_t __mv_wm_keysw(void);
+static void keymap_next(void);
+static void cal_open(void);
+static void cal_tick(void);
+struct k_input_ev;
+static void cal_mouse(const struct k_input_ev *m, int moved);
 static int look_safe(void);
 static void bar_draw(void)              /* the top bar: the sign, the focused program's name, the layout, the clock */
 {
@@ -1130,7 +1146,10 @@ static void bar_draw(void)              /* the top bar: the sign, the focused pr
 	bar_titles();                   /* О4.7: its menu's titles */
 	char km[8] = "?";
 	mv_keymap_name((uint32_t)mv_keymap_current(), km, sizeof km);
-	text_at(f_b12, SW - 88, BAR_TY, km, C(DESK_BAR_LAYOUT));     /* the keymap (locale, OS-API 59) */
+	int km_lit = mopen == 3 && sys_lit == 3, clk_lit = mopen == 5 || (mopen == 3 && sys_lit == 4);   /* О39: their menus open */
+	if (km_lit) mv_fill(base, &(mv_rect_t){ KM_X0, 0, 32, TOPH - 1 }, C(MENU_ACC));
+	if (clk_lit) mv_fill(base, &(mv_rect_t){ CLK_X0, 0, SW - CLK_X0, TOPH - 1 }, C(MENU_ACC));
+	text_at(f_b12, SW - 88, BAR_TY, km, km_lit ? 0xFFFFFFFFu : C(DESK_BAR_LAYOUT));     /* the keymap (locale, OS-API 59) */
 	if (look_safe()) {                      /* О28: "Safe mode" beside the marks (sketch o28-safe.png) */
 		const char *t = T(73, "Safe mode");
 		int32_t w = mv_text_width(tfont, t, -1) + 16, x = (upd_n ? upd_x() - 6 : vol_on ? VOL_X0 : SW - 96) - 8 - w;
@@ -1156,7 +1175,7 @@ static void bar_draw(void)              /* the top bar: the sign, the focused pr
 	int32_t m = (int32_t)((t / 60) % (24 * 60));
 	if (m < 0) m += 24 * 60;
 	char hm[6] = { (char)('0' + m / 600), (char)('0' + m / 60 % 10), ':', (char)('0' + m % 60 / 10), (char)('0' + m % 10), 0 };
-	text_at(f_r13, SW - 56, BAR_TY, hm, C(DESK_BAR_TEXT));
+	text_at(f_r13, SW - 56, BAR_TY, hm, clk_lit ? 0xFFFFFFFFu : C(DESK_BAR_TEXT));
 	bar_minute = (int32_t)(t / 60);
 	rect_add(&dmg, &(struct brect){ 0, 0, SW, TOPH });
 }
@@ -2289,7 +2308,7 @@ static int32_t menu_build(void)         /* the rows, the size, the place, a surf
 	int32_t room = up ? mpy : dk ? SH - TOPH - 8 : mopen != 2 ? SH - y - 4 : SH;   /* OS-API 61: taller - scrolled, arrows at the top and the bottom */
 	if (h > room) { mscr = 1; h = room; if (mopen == 2) y = 0; }
 	if (mopen == 1) for (int t = 0; t < bar_tn; t++) if (bar_ti[t] == mtitle) x = bar_tx[t];
-	if (mopen == 3 && sys_lit == 2) x = mpx - w;    /* О24: its right edge under the arrow */
+	if (mopen == 3 && sys_lit >= 2) x = mpx - w;    /* О24: its right edge under the arrow; О39: the keymap's, the clock's */
 	if (up) y = mpy - h;                    /* О6.1: the Dock's menu above it */
 	if (dk && look.dock == MV_DOCK_RIGHT) x = mpx - w;   /* О27: beside it */
 	if (mopen == 2 && msub < 0 && y + h > SH) y = y - h >= 0 ? y - h : SH - h;   /* no room under the pointer: above it */
@@ -2423,8 +2442,10 @@ static void menu_mouse(const struct k_input_ev *m, int moved)
 	if (!mopen) cbuttons = nb;
 }
 static void vol_wheel(int32_t notches);
+static void cal_key(uint32_t k);
 static void menu_key(uint32_t k)
 {
+	if (mopen == 5) { cal_key(k); return; }   /* О39: the clock's popover */
 	if (mopen == 4) {                       /* О7.4: the volume's: Esc closes, ↑ ↓ ± 5 % */
 		if (k == 0x29 || k == 0x28) menu_close();
 		else if (k == 0x52 || k == 0x51) vol_wheel(k == 0x52 ? 1 : -1);
@@ -2576,6 +2597,184 @@ static void vol_check(void)             /* from input(): snd's settings changed 
 	bar_dirty = 1;
 	vol_paint();
 }
+/* О39: the clock's popover (sketch o39-bar.png C-E): the time with its seconds, the date, the month shown (◀ ▶, the wheel,
+ * ← →, PgUp / PgDn), its days from Monday, today lit; «Сегодня» back to this month (grey while it is shown). Esc, Enter, a
+ * press outside or on the clock again: closed. */
+#define CAL_W 236
+#define CAL_H 292
+#define CAL_GX ((CAL_W - 7 * 30) / 2)   /* the days: 7 columns of 30, rows of 22 from y CAL_GY */
+#define CAL_GY 128
+#define CAL_BW 92                       /* «Сегодня» */
+#define CAL_BX ((CAL_W - CAL_BW) / 2)
+#define CAL_BY (CAL_H - 32)
+static int32_t cal_y, cal_m;            /* the month shown */
+static int64_t cal_shown = -1;          /* the second drawn */
+static int cal_hot;                     /* under the pointer: 1 ◀, 2 ▶, 3 «Сегодня», 0 none */
+static mv_font_t *cal_font;             /* the time's (30 px), kept */
+static void civil(int64_t days, int32_t *y, int32_t *m, int32_t *d)   /* days since 1970 -> the date (H. Hinnant) */
+{
+	int64_t z = days + 719468, era = (z >= 0 ? z : z - 146096) / 146097;
+	int32_t doe = (int32_t)(z - era * 146097), yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+	int32_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153;
+	*d = doy - (153 * mp + 2) / 5 + 1;
+	*m = mp + (mp < 10 ? 3 : -9);
+	*y = (int32_t)(yoe + era * 400) + (*m <= 2);
+}
+static int64_t days_of(int32_t y, int32_t m, int32_t d)
+{
+	y -= m <= 2;
+	int32_t era = (y >= 0 ? y : y - 399) / 400, yoe = y - era * 400, doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+	return (int64_t)era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+}
+static int64_t days_now(void) { int64_t t = now_s(); return t >= 0 ? t / 86400 : (t - 86399) / 86400; }
+static const struct mv_tstr cal_wd[7] = { TS(80, "Monday"), TS(81, "Tuesday"), TS(82, "Wednesday"), TS(83, "Thursday"),
+                                          TS(84, "Friday"), TS(85, "Saturday"), TS(86, "Sunday") };
+static const struct mv_tstr cal_wd2[7] = { TS(87, "Mo"), TS(88, "Tu"), TS(89, "We"), TS(90, "Th"), TS(91, "Fr"), TS(92, "Sa"), TS(93, "Su") };
+static const struct mv_tstr cal_of[12] = { TS(94, "January"), TS(95, "February"), TS(96, "March"), TS(97, "April"),   /* ru: of the month */
+                                           TS(98, "May"), TS(99, "June"), TS(100, "July"), TS(101, "August"), TS(102, "September"),
+                                           TS(103, "October"), TS(104, "November"), TS(105, "December") };
+static const struct mv_tstr cal_mn[12] = { TS(106, "January"), TS(107, "February"), TS(108, "March"), TS(109, "April"),   /* ru: the month's name */
+                                           TS(110, "May"), TS(111, "June"), TS(112, "July"), TS(113, "August"), TS(114, "September"),
+                                           TS(115, "October"), TS(116, "November"), TS(117, "December") };
+static void put_s(char **o, char *e, const char *s) { while (*s && *o < e) *(*o)++ = *s++; }
+static void put_n(char **o, char *e, int32_t v, int w)   /* v in decimal, at least w digits */
+{
+	char t[12];
+	int n = 0;
+	do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v || n < w);
+	while (n && *o < e) *(*o)++ = t[--n];
+}
+static void cal_fmt(char *b, uint32_t size, const char *f, int32_t y, int32_t m, int32_t d, int32_t wd)
+{                                       /* %W the weekday, %M the month's (of), %N the month's name, %d, %Y */
+	char *o = b, *e = b + size - 1;
+	for (; *f && o < e; f++) {
+		if (*f != '%' || !f[1]) { *o++ = *f; continue; }
+		switch (*++f) {
+		case 'W': put_s(&o, e, TT(cal_wd[wd])); break;
+		case 'M': put_s(&o, e, TT(cal_of[m - 1])); break;
+		case 'N': put_s(&o, e, TT(cal_mn[m - 1])); break;
+		case 'd': put_n(&o, e, d, 1); break;
+		case 'Y': put_n(&o, e, y, 1); break;
+		default: *o++ = *f;
+		}
+	}
+	*o = 0;
+}
+static void cal_arrow(mv_surface_t *s, int32_t cx, int32_t cy, int left, mv_color_t c)
+{
+	for (int k = 0; k < 4; k++)             /* a triangle: columns of 7, 5, 3, 1 */
+		mv_fill(s, &(mv_rect_t){ (int16_t)(left ? cx + 1 - k : cx - 2 + k), (int16_t)(cy - 3 + k), 1, (int16_t)(7 - 2 * k) }, c);
+}
+static void cal_text(mv_surface_t *s, mv_font_t *f, int32_t cx, int32_t y, const char *t, mv_color_t c)   /* centred at cx */
+{
+	if (f) mv_text(s, f, cx - mv_text_width(f, t, -1) / 2, y, t, -1, c);
+}
+static void cal_paint(void)
+{
+	mv_surface_t *s = msurf;
+	if (mopen != 5 || !s) return;
+	int64_t t = now_s(), dn = days_now();
+	int32_t ty, tm, td, sec = (int32_t)(t - dn * 86400);
+	civil(dn, &ty, &tm, &td);
+	cal_shown = t;
+	mv_color_t white = 0xFFFFFFFFu, wk = look.dark ? 0xFFD68C8Cu : 0xFFBE3C3Cu, other = look.dark ? 0xFF5A6478u : 0xFFB4BAC4u;   /* other months' days */
+	mv_fill(s, 0, C(MENU_BG));
+	mv_frame(s, &(mv_rect_t){ 0, 0, CAL_W, CAL_H }, C(MENU_LINE));
+	char b[64], *o = b;
+	put_n(&o, b + 63, sec / 3600, 2); *o++ = ':'; put_n(&o, b + 63, sec / 60 % 60, 2); *o++ = ':'; put_n(&o, b + 63, sec % 60, 2); *o = 0;
+	cal_text(s, cal_font ? cal_font : tfont, CAL_W / 2, 40, b, C(MENU_TEXT));
+	cal_fmt(b, sizeof b, T(118, "%W, %M %d, %Y"), ty, tm, td, (int32_t)((dn % 7 + 7 + 3) % 7));
+	cal_text(s, f_r13, CAL_W / 2, 63, b, C(MENU_OFF));
+	mv_fill(s, &(mv_rect_t){ 10, 74, CAL_W - 20, 1 }, C(MENU_SEP));
+	cal_fmt(b, sizeof b, T(119, "%N %Y"), cal_y, cal_m, 1, 0);
+	cal_text(s, tfont, CAL_W / 2, 95, b, C(MENU_TEXT));
+	for (int k = 0; k < 2; k++) {
+		int32_t ax = k ? CAL_W - 18 : 18;
+		if (cal_hot == k + 1) mv_fill(s, &(mv_rect_t){ (int16_t)(ax - 10), 80, 21, 21 }, C(MENU_ACC));
+		cal_arrow(s, ax, 90, !k, cal_hot == k + 1 ? white : C(MENU_TEXT));
+	}
+	for (int k = 0; k < 7; k++) cal_text(s, f_r12, CAL_GX + k * 30 + 15, 119, TT(cal_wd2[k]), k >= 5 ? wk : C(MENU_OFF));
+	int64_t first = days_of(cal_y, cal_m, 1);
+	int64_t d0 = first - (first % 7 + 7 + 3) % 7;   /* the Monday of its first week */
+	for (int r = 0; r < 6; r++)
+		for (int k = 0; k < 7; k++) {
+			int64_t dd = d0 + r * 7 + k;
+			int32_t y, m, d;
+			civil(dd, &y, &m, &d);
+			int32_t x = CAL_GX + k * 30, yy = CAL_GY + r * 22;
+			mv_color_t c = m != cal_m ? other : k >= 5 ? wk : C(MENU_TEXT);
+			if (dd == dn) { mv_fill(s, &(mv_rect_t){ (int16_t)(x + 2), (int16_t)(yy - 1), 26, 20 }, C(MENU_ACC)); c = white; }
+			o = b; put_n(&o, b + 8, d, 1); *o = 0;
+			cal_text(s, f_r12, x + 15, yy + 14, b, c);
+		}
+	int here = cal_y == ty && cal_m == tm;
+	if (cal_hot == 3 && !here) mv_fill(s, &(mv_rect_t){ CAL_BX, CAL_BY, CAL_BW, 24 }, C(MENU_ACC));
+	mv_frame(s, &(mv_rect_t){ CAL_BX, CAL_BY, CAL_BW, 24 }, here ? other : C(MENU_LINE));
+	cal_text(s, f_r13, CAL_W / 2, CAL_BY + 17, T(120, "Today"), here ? other : cal_hot == 3 ? white : C(MENU_TEXT));
+}
+static void cal_today(void) { int32_t d; civil(days_now(), &cal_y, &cal_m, &d); }
+static void cal_move(int32_t n)         /* n months on */
+{
+	int32_t k = cal_y * 12 + cal_m - 1 + n;
+	if (k < 1970 * 12 || k > 2099 * 12 + 11) return;
+	cal_y = k / 12; cal_m = k % 12 + 1;
+	cal_paint();
+}
+uint32_t __mv_wm_cal_month(void) { return mopen == 5 ? (uint32_t)(cal_y * 100 + cal_m) : 0; }   /* the month shown (the tests) */
+static void cal_open(void)
+{
+	if (mopen || sw_on) return;
+	mv_surface_t *n = mv_surface_new(CAL_W, CAL_H, MV_FMT_RGB565, 0);
+	if (!n) return;
+	fonts_desk();
+	if (!cal_font) cal_font = mv_font_open(0, look.small ? 24 : 30, 0);
+	mopen = 5; mm = 0; mwin = -1; msub = -1; mhot = -1; mfresh = 1; cal_hot = 0;
+	menu_opened();
+	layer0_off();
+	msurf = n; mshadow = 1;
+	mx = SW - CAL_W - 4; my = TOPH; mw = CAL_W; mh = CAL_H;
+	cal_today();
+	cal_paint();
+	bar_dirty = 1;
+}
+static int cal_at(int32_t x, int32_t y)  /* 1 ◀, 2 ▶, 3 «Сегодня», 0 */
+{
+	if (y >= 80 && y < 101 && x >= 8 && x < 29) return 1;
+	if (y >= 80 && y < 101 && x >= CAL_W - 28 && x < CAL_W - 7) return 2;
+	if (y >= CAL_BY && y < CAL_BY + 24 && x >= CAL_BX && x < CAL_BX + CAL_BW) return 3;
+	return 0;
+}
+static void cal_mouse(const struct k_input_ev *m, int moved)
+{
+	int32_t x = cx - mx, y = cy - my;
+	int in = x >= 0 && x < mw && y >= 0 && y < mh;
+	if (m->wheel && in) cal_move(-m->wheel);       /* + away from the user: the month before */
+	if (moved) { int h = in ? cal_at(x, y) : 0; if (h != cal_hot) { cal_hot = h; cal_paint(); } }
+	uint32_t nb = m->buttons, ch = nb ^ cbuttons;
+	for (uint32_t b = 0; b < 3 && mopen == 5; b++) {
+		if (!(ch & 1u << b)) continue;
+		if ((nb >> b) & 1) {
+			cbuttons |= 1u << b;
+			if (b) continue;
+			if (!in) { if (!clk_hit(cx, cy) || !mfresh) menu_close(); continue; }   /* outside, the clock again: closed */
+			int h = cal_at(x, y);
+			if (h == 1 || h == 2) cal_move(h == 1 ? -1 : 1);
+			else if (h == 3) { cal_today(); cal_paint(); }
+		} else {
+			cbuttons &= ~(1u << b);
+			if (b == 0) mfresh = 0;
+		}
+	}
+	if (!mopen) cbuttons = nb;
+}
+static void cal_key(uint32_t k)
+{
+	if (k == 0x29 || k == 0x28 || k == 0x58) menu_close();   /* Esc, Enter */
+	else if (k == 0x50 || k == 0x4B) cal_move(-1);           /* ←, PgUp */
+	else if (k == 0x4F || k == 0x4E) cal_move(1);            /* →, PgDn */
+	else if (k == 0x4A) { cal_today(); cal_paint(); }        /* Home */
+}
+static void cal_tick(void) { if (mopen == 5 && now_s() != cal_shown) cal_paint(); }   /* its seconds */
 /* a key with no menu open: F10 opens the bar's first menu; a shortcut of the bar's menu is MV_EV_MENU; 1: taken */
 static int menu_hotkey(uint32_t k)
 {
@@ -2611,7 +2810,8 @@ static void menu_gone(int i)            /* window i closed or hidden: its menu s
  * choice starts the program detached, from a task of the server's (the server does not wait for the load). */
 #define SYS_PROGS 48
 #define POWER_APP "/disk/System/Power.mvx"   /* О28: switching off, the safe mode's window (apps/power) */
-enum { SYS_ABOUT = 1, SYS_ALL, SYS_FILES, SYS_SETTINGS, SYS_POWER, SYS_NONE = 99, SYS_PROG = 100, DOCK_NEW = 301, DOCK_PIN, DOCK_CLOSE, DOCK_AUTO, DOCK_PLACE, DOCK_HIDE = DOCK_PLACE + 3, UPD_OPEN = 400 };
+enum { SYS_ABOUT = 1, SYS_ALL, SYS_FILES, SYS_SETTINGS, SYS_POWER, SYS_NONE = 99, SYS_PROG = 100, DOCK_NEW = 301, DOCK_PIN, DOCK_CLOSE, DOCK_AUTO, DOCK_PLACE, DOCK_HIDE = DOCK_PLACE + 3, UPD_OPEN = 400,
+       KM_SEL = 500, KM_SET = 540, CLK_CAL, CLK_SET };   /* О39: KM_SEL + a keymap's index */
 static const char *const sys_paths[] = { 0, "/disk/Programs/Settings.mvx", 0 /* SYS_ALL: gone (О30) */, "/disk/Programs/Files.mvx", "/disk/Programs/Settings.mvx", POWER_APP };
 static char sys_name[SYS_PROGS][WM_NAME], sys_file[SYS_PROGS][48];
 static uint16_t sys_ic[SYS_PROGS][256];
@@ -2867,6 +3067,50 @@ static void upd_open(void)              /* О24: the menu at the arrow */
 	if (menu_build()) { mopen = 0; mm = 0; return; }
 	bar_dirty = 1;
 }
+static void km_menu(void)               /* О39: the right button on the keymap: those on, the current ticked */
+{
+	if (mopen || sw_on) return;
+	struct mv_locale_cfg lc = { sizeof lc };
+	mv_locale_get(&lc);
+	int32_t n = mv_keymap_count(), c = mv_keymap_current();
+	sysm.n = 0;
+	for (int32_t k = 0; k < n && k < KM_SET - KM_SEL && sysm.n < 24; k++) {
+		if (k && !(lc.keymaps >> k & 1)) continue;   /* EN always */
+		char nm[8] = "", tt[48] = "", t[64], *o = t;
+		mv_keymap_name((uint32_t)k, nm, sizeof nm);
+		if (k) mv_keymap_title((uint32_t)k, tt, sizeof tt);
+		else put_s(&(char *){ tt }, tt + 47, T(125, "English (US)"));   /* built in: its title here (as Settings) */
+		put_s(&o, t + 63, nm); put_s(&o, t + 63, "  "); put_s(&o, t + 63, tt); *o = 0;
+		sys_item(t, KM_SEL + (uint32_t)k, k == c ? MV_MENU_CHECKED : 0, 1, 0);
+	}
+	sys_item(0, 0, MV_MENU_SEP, 1, 0);
+	{
+		uint32_t sw = __mv_wm_keysw();
+		char t[64], *o = t;
+		put_s(&o, t + 63, T(124, "Switch:")); put_s(&o, t + 63, " ");
+		put_s(&o, t + 63, sw == MV_KEYSW_CAPS ? "Caps Lock" : sw == MV_KEYSW_ALT_SHIFT ? "Alt+Shift" : "Ctrl+Shift"); *o = 0;
+		sys_item(t, 0, MV_MENU_OFF, 1, 0);
+	}
+	sys_item(T(123, "Keyboard settings…"), KM_SET, sys_have(sys_paths[SYS_SETTINGS]) ? 0 : MV_MENU_OFF, 1, 0);
+	mm = &sysm; mwin = -1; mopen = 3; msub = -1; mhot = -1; sys_lit = 3;
+	mpx = KM_X0 + 46; mpy = TOPH - 1;
+	menu_opened();
+	if (menu_build()) { mopen = 0; mm = 0; return; }
+	bar_dirty = 1;
+}
+static void clk_menu(void)              /* О39: the right button on the clock */
+{
+	if (mopen || sw_on) return;
+	sysm.n = 0;
+	sys_item(T(121, "Calendar"), CLK_CAL, 0, 1, 0);
+	sys_item(0, 0, MV_MENU_SEP, 1, 0);
+	sys_item(T(122, "Date and time settings…"), CLK_SET, sys_have(sys_paths[SYS_SETTINGS]) ? 0 : MV_MENU_OFF, 1, 0);
+	mm = &sysm; mwin = -1; mopen = 3; msub = -1; mhot = -1; sys_lit = 4;
+	mpx = SW - 4; mpy = TOPH - 1;
+	menu_opened();
+	if (menu_build()) { mopen = 0; mm = 0; return; }
+	bar_dirty = 1;
+}
 static void upd_read(void)
 {
 	static char b[1024];
@@ -2921,6 +3165,9 @@ static void sys_do(uint32_t id)
 {
 	const char *p = id >= SYS_PROG && id - SYS_PROG < (uint32_t)sys_n ? sys_file[id - SYS_PROG] : id >= SYS_ABOUT && id <= SYS_SETTINGS ? sys_paths[id] : 0;
 	if (id == UPD_OPEN) { app_open(UPD_APP, 0); return; }
+	if (id >= KM_SEL && id < KM_SET) { mv_keymap_select(id - KM_SEL); bar_dirty = 1; return; }   /* О39 */
+	if (id == KM_SET || id == CLK_SET) { app_open(sys_paths[SYS_SETTINGS], id == KM_SET ? "kbd" : "time"); return; }
+	if (id == CLK_CAL) { cal_open(); return; }
 	if (id == SYS_POWER) { app_open(POWER_APP, ""); return; }   /* open already: brought up */
 	if (id >= DOCK_NEW) { dock_do(id); return; }
 	if (!p) return;
@@ -3679,6 +3926,7 @@ static void mouse_event(const struct k_input_ev *m)
 	int moved = m->x != cx || m->y != cy;
 	cx = m->x; cy = m->y;                   /* the interrupt's pointer (the cursor shows it), from every entry */
 	if (mopen == 4) { vol_mouse(m, moved); return; }   /* О7.4: the volume's popover */
+	if (mopen == 5) { cal_mouse(m, moved); return; }   /* О39: the clock's */
 	if (mopen) { menu_mouse(m, moved); return; }   /* О4.7: an open menu takes the mouse */
 	if (moved || m->dx || m->dy) {
 		if (drag >= 0) { wins[drag].x = cx - dox; wins[drag].y = drag_y(cy - doy); }
@@ -3707,6 +3955,8 @@ static void mouse_event(const struct k_input_ev *m)
 					else if (b == 0 && upd_hit(cx, cy)) { upd_open(); mfresh = mopen; }   /* О24: the updates */
 					else if (b == 0 && t >= 0) { menu_bar_open(t, 0); mfresh = mopen; }   /* О4.7: a title of the bar's menu */
 					else if (b == 0 && cy < TOPH && cx < 32) { sys_open(); mfresh = mopen; }   /* О6.1: the sign */
+					else if (b < 2 && km_hit(cx, cy)) { if (b) km_menu(); else keymap_next(); mfresh = mopen; }   /* О39 */
+					else if (b < 2 && clk_hit(cx, cy)) { if (b) clk_menu(); else cal_open(); mfresh = mopen; }
 					else if (b == 0) dock_click(dock_at(cx, cy));   /* the bar, the Dock: the server's; the focus stays */
 					else if (b == 1 && cy >= TOPH) { dock_menu(dock_at(cx, cy)); mfresh = mopen; }   /* О6.1: a program's menu; О27: the Dock's */
 					grab = -1;
@@ -3902,6 +4152,7 @@ static void input(void)
 	tip_check();
 	menu_tick();
 	vol_check();
+	cal_tick();
 	upd_check();
 	cursor_pick();
 	__mv_wm_pointer[0] = cx; __mv_wm_pointer[1] = cy;

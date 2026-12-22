@@ -55,3 +55,95 @@
 72 Любая клавиша — включить Malvina снова
 # Safe mode
 73 Безопасный режим
+# Monday
+80 понедельник
+# Tuesday
+81 вторник
+# Wednesday
+82 среда
+# Thursday
+83 четверг
+# Friday
+84 пятница
+# Saturday
+85 суббота
+# Sunday
+86 воскресенье
+# Mo
+87 Пн
+# Tu
+88 Вт
+# We
+89 Ср
+# Th
+90 Чт
+# Fr
+91 Пт
+# Sa
+92 Сб
+# Su
+93 Вс
+# January
+94 января
+# February
+95 февраля
+# March
+96 марта
+# April
+97 апреля
+# May
+98 мая
+# June
+99 июня
+# July
+100 июля
+# August
+101 августа
+# September
+102 сентября
+# October
+103 октября
+# November
+104 ноября
+# December
+105 декабря
+# January
+106 Январь
+# February
+107 Февраль
+# March
+108 Март
+# April
+109 Апрель
+# May
+110 Май
+# June
+111 Июнь
+# July
+112 Июль
+# August
+113 Август
+# September
+114 Сентябрь
+# October
+115 Октябрь
+# November
+116 Ноябрь
+# December
+117 Декабрь
+# %W, %M %d, %Y
+118 %W, %d %M %Y
+# %N %Y
+119 %N %Y
+# Today
+120 Сегодня
+# Calendar
+121 Календарь
+# Date and time settings…
+122 Настройки даты и времени…
+# Keyboard settings…
+123 Настройки клавиатуры…
+# Switch:
+124 Переключать:
+# English (US)
+125 английская (US)
