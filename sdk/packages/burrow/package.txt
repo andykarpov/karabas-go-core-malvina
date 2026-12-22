@@ -1,5 +1,5 @@
-ver 2
-show 1.1
+ver 3
+show 1.2
 os 0.12
 kind net
 name Burrow

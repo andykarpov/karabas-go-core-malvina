@@ -1,3 +1,7 @@
+= 1.2 2026-12-22
+New toolbar icons: smooth pictures, the same in the light and the dark theme
+ru Новые значки на панели: гладкие картинки, одинаковые в светлой и тёмной теме
+uk Нові значки на панелі: гладкі картинки, однакові у світлій і темній темі
 = 1.1 2026-12-22
 Loading is seen, a hand over links, ↑ ↓ over links as in Lynx, the page does not jump
 ru Видно загрузку, «палец» над ссылками, ↑ ↓ по ссылкам как в Lynx, страница не прыгает

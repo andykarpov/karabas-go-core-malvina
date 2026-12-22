@@ -1660,10 +1660,15 @@ irc-mut:
 # О37 Burrow.mvx: «Норка», Gopher and Gemini (apps/burrow; burrowcore.c: addresses, menus, gemtext, the rows, built on the
 # PC too: o37burrow; the approved sketch docs/sketches/o37-burrow.png); burrow-mut: from BUR_SRC / BURCORE_SRC into BUR_OUT.mvx
 BURAPP := apps/burrow
+BURICONS := back fwd reload stop home star star_on
+# О40: the toolbar's icons (icons/*.svg -> icons.h, committed: needs rsvg-convert, run by hand after an SVG changes)
+burrow-icons:
+	python3 tools/mkicons.py $(BURAPP)/icons.h bicon 18 --color star_on $(foreach i,$(BURICONS),$(BURAPP)/icons/$(i).svg)
+.PHONY: burrow-icons
 BUR_SRC ?= $(BURAPP)/burrow.c
 BURCORE_SRC ?= $(BURAPP)/burrowcore.c
 BUR_OUT ?= $(O4)/burrow
-$(O4)/burrow.mvx: $(BURAPP)/burrow.c $(BURAPP)/burrowcore.c $(BURAPP)/burrowcore.h $(BURAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h $(N1T)/tab/tls.imp os/include/l10n.h os/include/theme.h os/include/about.h os/include/os/tls_types.h packages/burrow/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/burrow.mvx: $(BURAPP)/burrow.c $(BURAPP)/icons.h $(BURAPP)/burrowcore.c $(BURAPP)/burrowcore.h $(BURAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h $(N1T)/tab/tls.imp os/include/l10n.h os/include/theme.h os/include/about.h os/include/os/tls_types.h packages/burrow/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s burrow-mut BUR_SRC=$(BURAPP)/burrow.c BURCORE_SRC=$(BURAPP)/burrowcore.c BUR_OUT=$(O4)/burrow
 burrow-mut:
 	@mkdir -p $(BUR_OUT).d

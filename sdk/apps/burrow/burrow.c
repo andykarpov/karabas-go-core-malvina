@@ -31,6 +31,7 @@
 #include "l10n.h"
 #include "about.h"
 #include "burrowcore.h"
+#include "icons.h"
 
 static mv_catalog_t *l10n_cat;
 
@@ -481,25 +482,19 @@ static void ico(int32_t x, int32_t y, char t)
 		frame(x + 1, y, 11, 12, ink); fill(x + 3, y + 3, 7, 1, ink); fill(x + 3, y + 6, 7, 1, ink); fill(x + 3, y + 9, 5, 1, ink);
 	}
 }
-static const int8_t cs10[36][2] = {             /* cos, sin * 64 by 10 degrees (y down: clockwise) */
-	{ 64, 0 }, { 63, 11 }, { 60, 22 }, { 55, 32 }, { 49, 41 }, { 41, 49 }, { 32, 55 }, { 22, 60 }, { 11, 63 }, { 0, 64 }, { -11, 63 }, { -22, 60 },
-	{ -32, 55 }, { -41, 49 }, { -49, 41 }, { -55, 32 }, { -60, 22 }, { -63, 11 }, { -64, 0 }, { -63, -11 }, { -60, -22 }, { -55, -32 }, { -49, -41 }, { -41, -49 },
-	{ -32, -55 }, { -22, -60 }, { -11, -63 }, { 0, -64 }, { 11, -63 }, { 22, -60 }, { 32, -55 }, { 41, -49 }, { 49, -41 }, { 55, -32 }, { 60, -22 }, { 63, -11 } };
-static void arrow_arc(int32_t cx, int32_t cy, int a0, int a1)   /* an arc of radius 7 from a0 to a1 (tens of degrees), its head at a1 */
+/* О40 (the approved sketch docs/sketches/o40-burrow-icons.png Б): the toolbar's icons are pictures (icons/<name>.svg -> icons.h by
+ * tools/mkicons.py): an A4 strip painted in the theme's colours by mv_mask, the star of a bookmark in its own colours (ARGB4444) */
+static mv_surface_t *icm, *icstar;
+static void icons_make(void)
 {
-	for (int a = a0; a < a1; a++)
-		for (int32_t r = 6; r <= 7; r++) {
-			const int8_t *p = cs10[a % 36], *q = cs10[(a + 1) % 36];
-			line(cx + (p[0] * r + 32) / 64, cy + (p[1] * r + 32) / 64, cx + (q[0] * r + 32) / 64, cy + (q[1] * r + 32) / 64, C_TXT);
-		}
-	const int8_t *e = cs10[a1 % 36];
-	int32_t ex = cx * 64 + e[0] * 13 / 2, ey = cy * 64 + e[1] * 13 / 2;      /* on the arc's middle */
-	int32_t tx = -e[1], ty = e[0];                  /* the way it goes */
-	int32_t px = ex + tx * 4, py = ey + ty * 4;     /* the tip */
-	for (int k = -4; k <= 4; k++) {                 /* the head: lines from the tip to its base */
-		int32_t bx = ex + e[0] * k * 3 / 4 - tx, by = ey + e[1] * k * 3 / 4 - ty;
-		line((px + 32) / 64, (py + 32) / 64, (bx + 32) / 64, (by + 32) / 64, C_TXT);
-	}
+	if ((icm = mv_surface_new(BICON_SIZE * BICON_N, BICON_SIZE, MV_FMT_A4, MV_SURF_CLEAR)))
+		mv_put(icm, 0, 0, bicon_a4, BICON_SIZE * BICON_N, BICON_SIZE, BICON_SIZE * BICON_N / 2, MV_FMT_A4);
+	if ((icstar = mv_surface_new(BICON_SIZE, BICON_SIZE, MV_FMT_ARGB4444, MV_SURF_CLEAR)))
+		mv_put(icstar, 0, 0, bicon_star_on, BICON_SIZE, BICON_SIZE, BICON_SIZE * 2, MV_FMT_ARGB4444);
+}
+static void icon(int32_t x, int k, uint32_t c)  /* into the box at x (28 x 26 at y 5) */
+{
+	if (icm) mv_mask(os, x + 5, 9, icm, &(mv_rect_t){ (int16_t)(k * BICON_SIZE), 0, BICON_SIZE, BICON_SIZE }, c);
 }
 static void strip_fill(void)                    /* О38: the loading strip at the toolbar's foot: a piece runs */
 {
@@ -522,19 +517,13 @@ static void draw_tools(void)
 	fill(0, TB_H - 1, ww, 1, C_SEP);
 	uint32_t a = hpos > 0 ? C_TXT : C_OFF, f = hpos + 1 < nhist ? C_TXT : C_OFF;
 	tool_box(8, 1, 0);                              /* back */
-	fill(14, 17, 16, 2, a); line(14, 18, 20, 12, a); line(15, 18, 21, 12, a); line(14, 18, 20, 24, a); line(15, 18, 21, 24, a);
+	icon(8, BICON_BACK, a);
 	tool_box(40, 1, 0);                             /* forward */
-	fill(46, 17, 16, 2, f); line(61, 18, 55, 12, f); line(60, 18, 54, 12, f); line(61, 18, 55, 24, f); line(60, 18, 54, 24, f);
-	tool_box(72, 1, 0);
-	if (loading) {                                  /* stop */
-		line(79, 11, 93, 25, C_TXT); line(80, 11, 94, 25, C_TXT); line(93, 11, 79, 25, C_TXT); line(94, 11, 80, 25, C_TXT);
-	} else {                                        /* reload (sketch o37-burrow2 Б): two half arrows round */
-		arrow_arc(86, 18, 20, 33);
-		arrow_arc(86, 18, 2, 15);
-	}
+	icon(40, BICON_FWD, f);
+	tool_box(72, 1, 0);                             /* reload (two half arrows round) / stop */
+	icon(72, loading ? BICON_STOP : BICON_RELOAD, C_TXT);
 	tool_box(104, 1, 0);                            /* the start page: a house */
-	line(110, 18, 118, 10, C_TXT); line(118, 10, 126, 18, C_TXT); line(110, 19, 118, 11, C_TXT); line(118, 11, 126, 19, C_TXT);
-	frame(112, 18, 13, 8, C_TXT); fill(117, 21, 3, 5, C_TXT);
+	icon(104, BICON_HOME, C_TXT);
 	/* the badge */
 	struct bu_url pu;
 	const char *bt = T(30, "start");
@@ -553,17 +542,8 @@ static void draw_tools(void)
 	for (int i = 0; i < nbm && P.url[0]; i++) if (!strcmp(bms[i].url, P.url)) on = 1;
 	int32_t sx = ww - 36;
 	tool_box(sx, 1, 0);
-	static const int8_t st[10][2] = { { 0, -8 }, { 2, -3 }, { 8, -3 }, { 3, 1 }, { 5, 7 }, { 0, 3 }, { -5, 7 }, { -3, 1 }, { -8, -3 }, { -2, -3 } };
-	int32_t cx = sx + 14, cy = 18;
-	if (on) for (int32_t y = -8; y <= 7; y++) {                     /* filled: rows between the outline's crossings */
-		int32_t xs[10], nx = 0;
-		for (int k = 0; k < 10; k++) {
-			int32_t x0 = st[k][0], y0 = st[k][1], x1 = st[(k + 1) % 10][0], y1 = st[(k + 1) % 10][1];
-			if ((y0 <= y && y1 > y) || (y1 <= y && y0 > y)) xs[nx++] = x0 + (y - y0) * (x1 - x0) / (y1 - y0);
-		}
-		for (int a1 = 0; a1 + 1 < nx; a1 += 2) { int32_t l = xs[a1] < xs[a1 + 1] ? xs[a1] : xs[a1 + 1], r = xs[a1] ^ xs[a1 + 1] ^ l; fill(cx + l, cy + y, r - l + 1, 1, C_STAR); }
-	}
-	for (int k = 0; k < 10; k++) line(cx + st[k][0], cy + st[k][1], cx + st[(k + 1) % 10][0], cy + st[(k + 1) % 10][1], on ? 0xFFB88000u : C_DIM);
+	if (on && icstar) mv_blend(os, sx + 5, 9, icstar, 0);
+	else icon(sx, BICON_STAR, C_DIM);
 	strip_fill();
 }
 static void show_tools(void)
@@ -1459,6 +1439,7 @@ int main(int argc, char **argv)
 	known_read();
 	th_take();
 	fonts();
+	icons_make();
 	struct mv_win_new n = { sizeof n, T(0, "Burrow"), MV_WIN_CENTER, MV_WIN_CENTER, CW, CH, MV_WIN_DECOR | MV_WIN_RESIZE, MV_FMT_RGB565, 255, 520, 320 };
 	if (!(w = mv_win_open(&n)) || !(u = mv_ui_new(w))) return 1;
 	resize(CW, CH);
