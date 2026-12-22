@@ -1,5 +1,12 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.14 2026-12-22
+Burrow 1.1 in the image: loading is seen, a hand over links, ↑ ↓ over links as in Lynx, the page stays until the new one comes.
+ru «Норка» 1.1 в образе: видно загрузку, «палец» над ссылками, ↑ ↓ по ссылкам как в Lynx, страница не прыгает.
+uk «Нірка» 1.1 в образі: видно завантаження, «палець» над посиланнями, ↑ ↓ по посиланнях як у Lynx, сторінка не стрибає.
+Programs may show the busy pointer, the arrow with an hourglass (MV_CURSOR_BUSY).
+ru Программы могут показывать указатель «стрелка с часиками» (MV_CURSOR_BUSY).
+uk Програми можуть показувати вказівник «стрілка з годинником» (MV_CURSOR_BUSY).
 = 0.13 2026-12-22
 Burrow, a Gopher and Gemini browser. Programs see the server's TLS certificate and can keep a session they check themselves.
 ru «Норка» — браузер Gopher и Gemini. Программы видят сертификат сервера TLS и могут хранить сессию, которую проверяют сами.

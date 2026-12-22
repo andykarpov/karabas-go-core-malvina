@@ -1,6 +1,6 @@
-Burrow: a Gopher and Gemini browser; Gemini certificates remembered and checked
-Terminal starts MVX1 programs; curl and wget fetch Gopher through the ZiFi32 right
-ru «Норка»: браузер Gopher и Gemini; сертификаты Gemini запоминаются
-ru «Терминал» запускает программы MVX1; curl и wget верно берут Gopher через ZiFi32
-uk «Нірка»: браузер Gopher і Gemini; сертифікати Gemini запам'ятовуються
-uk «Термінал» запускає програми MVX1; curl і wget вірно беруть Gopher через ZiFi32
+Burrow 1.1: loading is seen, a hand over links, keys over links as in Lynx
+Programs may show the busy pointer (the arrow with an hourglass)
+ru «Норка» 1.1: видно загрузку, «палец» над ссылками, клавиши по ссылкам как в Lynx
+ru Программы могут показывать указатель «стрелка с часиками»
+uk «Нірка» 1.1: видно завантаження, «палець» над посиланнями, клавіші як у Lynx
+uk Програми можуть показувати вказівник «стрілка з годинником»

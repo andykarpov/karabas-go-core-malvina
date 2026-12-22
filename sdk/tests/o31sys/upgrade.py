@@ -118,7 +118,8 @@ try:
     # «Обновить всё», «Перезапуск»; the old Power.mvx asks: «Перезагрузить»
     out = go('1', 21, 17000, [(1500, F2), (1700, ENTER), (14100, ENTER), (14900, TAB), (14960, TAB), (14990, TAB), (15020, SPACE)],
              {1650: '_updates', 3000: '_fetch', 14000: '_ready', 14800: '_old_power', 16900: '_new'})
-    want('the old image, then the new system', systems(out) == ['1'] and out.count('desktop 0') == 2)
+    # an old image with the starter (0.11 on) says "system 0" first, an older one nothing
+    want('the old image, then the new system', systems(out) in (['1'], ['0', '1']) and out.count('desktop 0') == 2)
     root = has('/d.img', '')
     want('the starter in the image, its system beside', 'AUTORUN.MVX' in root and 'Malvina.mvx' in root and 'AUTORUN.NEW' not in root)
     want('the image\'s version', text('/d.img', 'System/version.txt').startswith(f'ver {was}\n'))
