@@ -184,6 +184,10 @@ programs go to the card, to `/sd2/malvina`, and the system image does not change
 - **Updates** — which programs have a newer version and what is new in them. "Update all" installs them all.
 - **Installed** — what is on SD2 and what is built in. "Take the update away" brings the built-in version back.
 
+"History of changes…" (a button under the chosen program, Ctrl+H) shows its versions, the newest first: which one is
+installed, which are newer. The row Malvina shows the system's releases. A history is fetched when it is opened and stays
+on SD2. When a program no longer runs on this system, the catalogue offers its last version made for it.
+
 Once a day the system asks whether there are updates, if the catalogue was ever opened. When there are, an arrow appears
 in the top bar. Nothing is installed by itself; the box "Check once a day" turns the check off.
 

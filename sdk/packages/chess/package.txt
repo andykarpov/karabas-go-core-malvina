@@ -8,9 +8,6 @@ name.uk Шахи
 about Against the computer, for two, over the network
 about.ru Против компьютера, вдвоём и по сети
 about.uk Проти комп’ютера, удвох і мережею
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
 icon sdk/apps/chess/icon.png
 file build/sdk/o4/chess.mvx Programs/Games/Chess.mvx
 file build/sdk/o4/chess.set System/Games/chess.set

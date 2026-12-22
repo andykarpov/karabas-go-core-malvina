@@ -8,9 +8,6 @@ name.uk Таблиця символів
 about The characters of the fonts: look, find, copy
 about.ru Символы шрифтов: посмотреть, найти, скопировать
 about.uk Символи шрифтів: подивитися, знайти, скопіювати
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
 icon sdk/apps/charmap/icon.png
 file build/sdk/o4/charmap.mvx Programs/CharMap.mvx
 file sdk/apps/charmap/ru.cat System/Locale/ru/charmap.cat

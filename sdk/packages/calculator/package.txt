@@ -8,9 +8,6 @@ name.uk Калькулятор
 about Counts in the decimal, hexadecimal and binary systems
 about.ru Считает в десятичной, шестнадцатеричной и двоичной системах
 about.uk Рахує в десятковій, шістнадцятковій і двійковій системах
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
 icon sdk/apps/calc/icon.png
 file build/sdk/o4/calc.mvx Programs/Calculator.mvx
 file sdk/apps/calc/ru.cat System/Locale/ru/calculator.cat

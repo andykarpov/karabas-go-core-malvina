@@ -153,9 +153,13 @@ def package(folder, pid, root=None, read=True):
             items = vers[0][2]
             if l and not all(i[l] for i in items):
                 continue
-            v = ' '.join(i[l] for i in items)
+            v = items[0][l]                         # its changes while they fit
+            for i in items[1:]:
+                if len((v + ' ' + i[l]).encode()) > LIMIT[k]:
+                    break
+                v += ' ' + i[l]
             if len(v.encode()) > LIMIT[k]:
-                die(f'{pid}: the newest version of changes.txt as "{k}" is over {LIMIT[k]} bytes')
+                die(f'{pid}: the first change of the newest version of changes.txt, as "{k}", is over {LIMIT[k]} bytes')
             f[k] = v
     for k in ('ver', 'show', 'os', 'kind', 'name', 'about', 'icon'):
         if not f.get(k):

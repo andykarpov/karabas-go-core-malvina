@@ -8,9 +8,6 @@ name.uk Шашки
 about Against the computer, for two, over the network
 about.ru Против компьютера, вдвоём и по сети
 about.uk Проти комп’ютера, удвох і мережею
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
 icon sdk/apps/checkers/icon.png
 file build/sdk/o4/checkers.mvx Programs/Games/Checkers.mvx
 file build/sdk/o4/checkers.set System/Games/checkers.set

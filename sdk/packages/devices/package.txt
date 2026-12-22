@@ -8,9 +8,6 @@ name.uk Перевірка пристроїв
 about Gamepads, MIDI, the LED matrix, the USB port
 about.ru Геймпады, MIDI, LED-матрица, порт USB
 about.uk Геймпади, MIDI, LED-матриця, порт USB
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
 icon sdk/apps/devices/icon.png
 file build/sdk/o4/devices.mvx Programs/Devices.mvx
 file sdk/apps/devices/ru.cat System/Locale/ru/devices.cat

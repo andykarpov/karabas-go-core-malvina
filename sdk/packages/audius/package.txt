@@ -7,9 +7,6 @@ name.ru Audius
 about Music from the Audius network; needs a ZiFi32
 about.ru Музыка из сети Audius, нужен ZiFi32
 about.uk Музика з мережі Audius, потрібен ZiFi32
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
 icon sdk/apps/audius/icon.png
 file build/sdk/o4/audius.mvx Programs/Audius.mvx
 file sdk/apps/audius/ru.cat System/Locale/ru/audius.cat

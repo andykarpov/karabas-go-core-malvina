@@ -13,4 +13,4 @@ case $(realpath "$KEY") in "$ROOT"/build/*) ;; "$ROOT"/*) echo "mkstore: the key
 python3 "$SDK/tools/mkcatalog.py" --pub "$KEY" | cmp -s - "$SDK/apps/catalog/key.h" || { echo "mkstore: not the key of sdk/apps/catalog/key.h"; exit 1; }
 make -s -C "$SDK" o6img-parts
 make -s -C "$SDK/ext/malvina-workshop" SDK="$SDK" build/Workshop.mvx
-python3 "$SDK/tools/mkcatalog.py" "$SDK/packages" "$ROOT/build/store" --root "$ROOT" --key "$KEY" ${2:+--prev "$2"} ${3:+--only "$3"} ${4:+--hist "$4"}
+python3 "$SDK/tools/mkcatalog.py" "$SDK/packages" "$ROOT/build/store" --root "$ROOT" --key "$KEY" ${2:+--prev "$2"} ${3:+--only "$3"} ${4:+--hist "$4"} --os-changes "$SDK/os/changes.txt"

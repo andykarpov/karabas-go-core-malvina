@@ -8,9 +8,6 @@ name.uk Системний монітор
 about The processes, the load, the disks
 about.ru Процессы, загрузка, диски
 about.uk Процеси, навантаження, диски
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
 icon sdk/apps/monitor/icon.png
 file build/sdk/o4/monitor.mvx Programs/Monitor.mvx
 file sdk/apps/monitor/ru.cat System/Locale/ru/monitor.cat

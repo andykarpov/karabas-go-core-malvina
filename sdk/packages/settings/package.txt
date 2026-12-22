@@ -8,9 +8,6 @@ name.uk Налаштування
 about The language, the sound, the network, the desktop
 about.ru Язык, звук, сеть, рабочий стол
 about.uk Мова, звук, мережа, робочий стіл
-news Ukrainian and two joke languages
-news.ru Украинский и два шуточных языка
-news.uk Українська та дві жартівливі мови
 icon sdk/apps/settings/icon.png
 file build/sdk/o4/settings.mvx Programs/Settings.mvx
 file sdk/apps/settings/ru.cat System/Locale/ru/settings.cat
