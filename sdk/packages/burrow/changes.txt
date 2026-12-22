@@ -1,7 +1,7 @@
 = 1.1 2026-12-22
-Loading is seen (a running strip, the busy pointer); a hand over links; ↑ ↓ go over links as in Lynx; the page stays until the new one comes
-ru Видно загрузку (бегущая полоса, указатель с часиками); «палец» над ссылками; ↑ ↓ ходят по ссылкам, как в Lynx; страница не прыгает
-uk Видно завантаження (смуга, вказівник з годинником); «палець» над посиланнями; ↑ ↓ ходять по посиланнях, як у Lynx; сторінка не стрибає
+Loading is seen, a hand over links, ↑ ↓ over links as in Lynx, the page does not jump
+ru Видно загрузку, «палец» над ссылками, ↑ ↓ по ссылкам как в Lynx, страница не прыгает
+uk Видно завантаження, «палець» над посиланнями, ↑ ↓ як у Lynx, сторінка не стрибає
 = 1.0 2026-12-22
 The first version: Gopher and Gemini, bookmarks, certificates by the first visit
 ru Первая версия: Gopher и Gemini, закладки, сертификаты по первому заходу
