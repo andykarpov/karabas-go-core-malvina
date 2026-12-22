@@ -2222,6 +2222,18 @@ o31about: $(O4)/o31about.mvx $(O31APPS) $(O4)/font.img $(EMU) os/include/about.h
 	@$(O31A)/run.sh $(O4) $(EMU) $(O4)/o31about.mvx "$(MAKE) -s -C $(CURDIR) chess-mut" "$(MAKE) -s -C $(CURDIR) play-mut"
 .PHONY: o31about
 
+# О35 o35mem: what every program takes of the memory, a measurement (tests/o35mem; not in check)
+O35M    := tests/o35mem
+$(O4)/o35mem.mvx: $(O35M)/memmain.c tests/o3fs/blobs.S $(ROOT)/build/o6board/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/o35main.o $(O35M)/memmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(ROOT)/build/o6board/pack.pak"' -c -o $(O4)/o35blobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o35mem.elf $(KOBJ) $(O4)/o35main.o $(O4)/o35blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o35mem.elf $@ --cross $(CROSS) >/dev/null
+o35mem: $(O4)/o35mem.mvx $(O31APPS) $(O4)/font.img $(EMU)
+	@$(O35M)/run.sh $(O4) $(EMU) $(O4)/o35mem.mvx
+.PHONY: o35mem
+
 # О28 o28power: switching off, restarts, the safe mode (OS-API 96; the kernel, the boot ROM, fs, locale, wm, Power.mvx; tests/o28power)
 O28P    := tests/o28power
 O28     := $(B)/o28
