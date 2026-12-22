@@ -21,6 +21,9 @@ for d in "$SDK"/packages/*/; do
 		case $b in *.mvx) echo "$id /disk/$b" >> "$T/mem.lst";; esac
 	done < <(grep '^file ' "$d/package.txt")
 done
+if [ -n "$O35_ONLY" ]; then     # only these programs, in this order (O35_ONLY="view audius view")
+	for id in $O35_ONLY; do grep "^$id " "$T/mem.lst"; done > "$T/only.lst"; mv "$T/only.lst" "$T/mem.lst"
+fi
 "$SDK/tests/l10n/add_ru.sh" "$T/disk.img"
 mcopy -o -i "$T/disk.img" "$T/mem.lst" ::mem.lst
 o=$O4/o35mem_out.txt

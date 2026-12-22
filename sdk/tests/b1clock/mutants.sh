@@ -28,7 +28,7 @@ cmut "hand: no tail"                          's/int32_t ce = t + tail + 128, c2
 cmut "hand: not tapered"                      's/int32_t half = (w0 << 15) + K \* (t + tail);/int32_t half = w0 << 15; kst = 0;/'
 cmut "hand: no tip"                           's/if (c2 < cov) cov = c2;/(void)c2;/'
 cmut "hand: span widens past the picture"   's/	if (x1 < \*b) \*b = x1;/	*b = x1;/'
-mutant "no second hand"                       's/if (secs) clk_hand(facewk/if (0) clk_hand(facewk/'
+mutant "no second hand"                       's/if (secs) hand(X/if (0) hand(X/'
 mutant "the hour hand by hours only"          's/ang_hour(h, mi)/ang_hour(h, 0)/'
 mutant "the date's weekday a day off"         's/TT(wdn\[wd\])/TT(wdn[(wd + 1) % 7])/'
 mutant "the date from the catalog's order ignored" 's/const char \*f = T(60, "%W, %M %d, %Y");/const char *f = "%W, %M %d, %Y";/'

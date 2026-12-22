@@ -117,7 +117,7 @@ static uint32_t net_mask;
 static struct { int done; uint32_t gen; int err, n; char src[NSRC][AU_URL]; } sr;
 static uint32_t stream_gen;
 
-static uint8_t *fbuf;                    /* a cover's bytes */
+static uint8_t *fbuf;                    /* a cover's bytes: only while one is fetched (О35: 160 KB not kept) */
 
 struct sink { struct au_parse *p; uint8_t *b; uint32_t n, max; };
 static int32_t fetch(const char *url, struct sink *k, const volatile int *stop)   /* 0, MV_E*, 1 a bad answer */
@@ -188,6 +188,7 @@ static void do_cover(struct cjob *c)
 	if (colon) *colon = 0;
 	const void *d;
 	size_t dn = 0;
+	fbuf = malloc(PIC_MAX);                 /* none: no cover, asked once (as before) */
 	lock();
 	int have = fbuf && au_cache_get(&cache, jkey, &d, &dn);
 	if (have && dn) { memcpy(fbuf, d, dn); len = (uint32_t)dn; }
@@ -198,7 +199,7 @@ static void do_cover(struct cjob *c)
 		struct sink s = { 0, fbuf, 0, PIC_MAX };
 		cover_stop = 0;
 		int32_t r = fetch(url, &s, &cover_stop);
-		if (r == MV_EINTR) { lock(); busy_key[0] = 0; unlock(); return; }   /* asked again when in sight */
+		if (r == MV_EINTR) { lock(); busy_key[0] = 0; unlock(); free(fbuf); fbuf = 0; return; }   /* asked again when in sight */
 		au_host_result(&hosts, h, r == 0 ? AU_HR_OK : r == MV_ENOENT ? AU_HR_MISSING : AU_HR_FAIL);
 		if (!r) { len = s.n; break; }
 		if (r == MV_ENOENT || r == 1) break;
@@ -209,6 +210,8 @@ static void do_cover(struct cjob *c)
 		unlock();
 	}
 	if (len) px = decode(c->n, len, &sz);
+	free(fbuf);
+	fbuf = 0;
 	lock();
 	au_cache_put(&cache, c->key, px, px ? sz : 0);
 	busy_key[0] = 0;
@@ -1534,7 +1537,6 @@ int main(int argc, char **argv)
 	if (b && b[0]) base = b;
 	au_cache_init(&cache, CACHE_BYTES);
 	au_hosts_reset(&hosts);
-	fbuf = malloc(PIC_MAX);
 	menu_texts();
 	th_take();
 	fonts();

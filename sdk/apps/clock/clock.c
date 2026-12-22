@@ -48,7 +48,9 @@ static mv_catalog_t *l10n_cat;
 static mv_win_t *w;
 static mv_ui_t *u;
 static mv_surface_t *os, *gs, *ds;      /* off-screen page; the big digits' glyphs (A4); the axis (A4) */
-static uint16_t *facebg, *facewk, *ringbuf;
+static mv_surface_t *facebg;            /* О35: the face without hands in video memory; the hands drawn over it in os, each in its */
+#define BAND 16                         /* box alone; the ring by bands of rows (was 385 KB of SRAM: the face twice, the ring) */
+static uint16_t band[FACE * BAND];
 static mv_font_t *r11, *r13, *r16, *b13, *r24;
 static int gx[16];                      /* the glyphs' x in gs (even: mv_mask skips an odd first column) */
 
@@ -116,21 +118,54 @@ static void face_bg(void)               /* the analog clock on the page's colour
 {
 	const uint16_t pg = P565(C_PAGE);
 	const int32_t st = (FACE + 1) / 2;
-	for (int32_t y = 0; y < FACE; y++)
-		for (int32_t x = 0; x < FACE; x++) {
-			uint16_t c = pg;
-			int d = a4at(FACE_DISC, st, x, y), k = a4at(FACE_INK, st, x, y);
-			if (d) c = clk_mix(c, 0xFFFF, COV[d]);
-			if (k) c = clk_mix(c, INK565, COV[k]);
-			facebg[y * FACE + x] = c;
-		}
+	for (int32_t y0 = 0; y0 < FACE; y0 += BAND) {
+		int32_t n = FACE - y0 < BAND ? FACE - y0 : BAND;
+		for (int32_t y = y0; y < y0 + n; y++)
+			for (int32_t x = 0; x < FACE; x++) {
+				uint16_t c = pg;
+				int d = a4at(FACE_DISC, st, x, y), k = a4at(FACE_INK, st, x, y);
+				if (d) c = clk_mix(c, 0xFFFF, COV[d]);
+				if (k) c = clk_mix(c, INK565, COV[k]);
+				band[(y - y0) * FACE + x] = c;
+			}
+		mv_put(facebg, 0, y0, band, FACE, n, FACE * 2, MV_FMT_RGB565);
+	}
+}
+/* a hand onto the face at (ox, oy) of os: the pixels of its box read back, drawn over, put again (as clk_hand over the whole
+ * face: its pixels' centres are the same, shifted by whole pixels) */
+static void hand(int32_t ox, int32_t oy, int32_t a, int32_t len, int32_t tail, int32_t w0, int32_t w1, uint16_t col)
+{
+	const int32_t C = FACE * 128;
+	int32_t sn, cs;
+	clk_sincos(a, &sn, &cs);
+	int32_t hw = (w0 > w1 ? w0 : w1) / 2 + 256, lo[2] = { C, C }, hi[2] = { C, C };
+	for (int i = 0; i < 4; i++) {           /* the corners of what it may touch: along -tail-256 .. len+256, across +-hw */
+		int32_t t = i & 1 ? len + 256 : -tail - 256, u = i & 2 ? hw : -hw;
+		int32_t x = C + (int32_t)(((int64_t)t * sn + (int64_t)u * cs) >> 14), y = C + (int32_t)(((int64_t)u * sn - (int64_t)t * cs) >> 14);
+		if (x < lo[0]) lo[0] = x;
+		if (x > hi[0]) hi[0] = x;
+		if (y < lo[1]) lo[1] = y;
+		if (y > hi[1]) hi[1] = y;
+	}
+	int32_t x0 = (lo[0] >> 8) - 2, y0 = (lo[1] >> 8) - 2, x1 = (hi[0] >> 8) + 3, y1 = (hi[1] >> 8) + 3;
+	if (x0 < 0) x0 = 0;
+	if (y0 < 0) y0 = 0;
+	if (x1 > FACE) x1 = FACE;
+	if (y1 > FACE) y1 = FACE;
+	int32_t w = x1 - x0, h = y1 - y0;
+	if (w <= 0 || h <= 0) return;
+	uint16_t *p = malloc((size_t)(w * h * 2));
+	if (!p) return;
+	mv_rect_t r = { (int16_t)(ox + x0), (int16_t)(oy + y0), (int16_t)w, (int16_t)h };
+	if (!mv_get(os, &r, p, (uint32_t)w * 2)) {
+		clk_hand(p, w, w, h, C - (x0 << 8), C - (y0 << 8), a, len, tail, w0, w1, col);
+		mv_put(os, ox + x0, oy + y0, p, (uint32_t)w, (uint32_t)h, (uint32_t)w * 2, MV_FMT_RGB565);
+	}
+	free(p);
 }
 static int art(void)
 {
-	facebg = malloc(FACE * FACE * 2);
-	facewk = malloc(FACE * FACE * 2);
-	ringbuf = malloc(RING * RING * 2);
-	if (!facebg || !facewk || !ringbuf) return -1;
+	if (!(facebg = mv_surface_new(FACE, FACE, MV_FMT_RGB565, 0))) return -1;
 	face_bg();
 	int32_t gw = 0;
 	for (int g = 0; DIG_CHARS[g]; g++) { gx[g] = gw; gw += (DIG_W[g] + 1) & ~1; }
@@ -190,12 +225,11 @@ static void draw_clock(void)
 	zone_line(zl, sizeof zl);
 	fill(os, 0, TOP, CW, CH - TOP, C_PAGE);
 	if (!digital) {
-		memcpy(facewk, facebg, FACE * FACE * 2);
-		const int32_t C = FACE * 128, R = FACE * 128;
-		clk_hand(facewk, FACE, FACE, FACE, C, C, ang_hour(h, mi), R * 52 / 100, 10 << 8, 7 << 8, 4 << 8, INK565);
-		clk_hand(facewk, FACE, FACE, FACE, C, C, ang_min(mi, s), R * 78 / 100, 12 << 8, 5 << 8, 3 << 8, INK565);
-		if (secs) clk_hand(facewk, FACE, FACE, FACE, C, C, ang_sec(s), R * 84 / 100, 18 << 8, 400, 400, SEC565);
-		mv_put(os, (CW - FACE) / 2, TOP + 13, facewk, FACE, FACE, FACE * 2, MV_FMT_RGB565);
+		const int32_t R = FACE * 128, X = (CW - FACE) / 2, Y = TOP + 13;
+		mv_copy(os, X, Y, facebg, &(mv_rect_t){ 0, 0, FACE, FACE });
+		hand(X, Y, ang_hour(h, mi), R * 52 / 100, 10 << 8, 7 << 8, 4 << 8, INK565);
+		hand(X, Y, ang_min(mi, s), R * 78 / 100, 12 << 8, 5 << 8, 3 << 8, INK565);
+		if (secs) hand(X, Y, ang_sec(s), R * 84 / 100, 18 << 8, 400, 400, SEC565);
 		mv_mask(os, (CW - FACE) / 2 + FACE / 2 - DOT / 2, TOP + 13 + FACE / 2 - DOT / 2, ds, 0, secs ? TH(0xFFD23228u, 0xFFF0605Au) : TH(0xFF282C36u, TD_TXT));
 		text_c(os, r16, CW / 2, TOP + 305, dl, C_TXT);
 		text_c(os, r13, CW / 2, TOP + 329, zl, C_DIM);
@@ -270,14 +304,18 @@ static void draw_laps(void)
 }
 
 /* ---------------------------------------------------------------- page 3: the timer */
-static void ring_draw(int32_t frac256)  /* into ringbuf: the track, the part left in the accent */
+static void ring_draw(int32_t frac256, int32_t ox, int32_t oy)  /* into os at (ox, oy) by bands: the track, the part left in the accent */
 {
 	const uint16_t pg = P565(C_PAGE);
-	for (int32_t k = 0; k < RING * RING; k++) ringbuf[k] = pg;
-	const uint8_t *p = RING_PX;
-	for (int32_t k = 0; k < RING_N; k++, p += 4) {
-		uint16_t *d = &ringbuf[p[1] * RING + p[0]];
-		*d = clk_mix(*d, p[3] < frac256 ? TH(ACC565, 0x6CBB) : TH(TRACK565, 0x2988), COV[p[2]]);
+	const uint8_t *p = RING_PX, *e = RING_PX + 4 * RING_N;      /* by rows (tools: sorted by y) */
+	for (int32_t y0 = 0; y0 < RING; y0 += BAND) {
+		int32_t n = RING - y0 < BAND ? RING - y0 : BAND;
+		for (int32_t k = 0; k < RING * n; k++) band[k] = pg;
+		for (; p < e && p[1] < y0 + n; p += 4) {
+			uint16_t *d = &band[(p[1] - y0) * RING + p[0]];
+			*d = clk_mix(*d, p[3] < frac256 ? TH(ACC565, 0x6CBB) : TH(TRACK565, 0x2988), COV[p[2]]);
+		}
+		mv_put(os, ox, oy + y0, band, RING, (uint32_t)n, RING * 2, MV_FMT_RGB565);
 	}
 }
 static int32_t shown_left = -1;
@@ -294,9 +332,8 @@ static void draw_timer(void)
 	shown_left = (int32_t)((left + 999999) / 1000000);
 	int32_t frac = Tm.total > 0 ? (int32_t)(left * 256 / Tm.total) : 0;
 	if (Tm.state == TM_DONE) frac = 0;
-	ring_draw(frac);
 	fill(os, 0, TOP, CW, 270, C_PAGE);
-	mv_put(os, (CW - RING) / 2, TOP + 14, ringbuf, RING, RING, RING * 2, MV_FMT_RGB565);
+	ring_draw(frac, (CW - RING) / 2, TOP + 14);
 	char tb[16], sub[64], tot[16], at[16];
 	clk_fmt_left(tb, left);
 	big(CW / 2, TOP + 152, tb, Tm.state == TM_PAUSE ? C_DIM : C_TXT);
