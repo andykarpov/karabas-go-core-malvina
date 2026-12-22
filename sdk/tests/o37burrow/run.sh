@@ -88,4 +88,10 @@ mutant "a question's answer not in the query"    's/snprintf(to + L, sizeof to -
 mutant "Backspace does not go back"              's/case 0x2A: back(-1); return; /case 0x2A: return; /' esp
 mutant "the ZiFi32 asked for a search"           's/if (bu.scheme == BU_GOPHER \&\& zifi_only() \&\& !zifi_can(\&bu)) {/if (0) {/' zifi
 mutant "Ctrl+D writes nothing"                   's/^\tbm_add(P.url, P.title\[0\] ? P.title : P.url);/\tbm_add(P.url, P.title[0] ? P.title : P.url); nbm--;/' esp
+mutant "no hand over links (О38)"              's/P.hover >= 0 || P.hbut ? MV_CURSOR_HAND/0 ? MV_CURSOR_HAND/' esp
+mutant "no busy pointer while loading"           's/loading ? MV_CURSOR_BUSY : MV_CURSOR_ARROW/MV_CURSOR_ARROW/' esp
+mutant "↓ scrolls only (no Lynx)"                's/case 0x51: if (!lynx(1)) scroll += 20;/case 0x51: scroll += 20;/' esp
+mutant "→ does not open"                         's/case 0x4F: if (P.sel >= 0) open_link(P.sel); return;/case 0x4F: return;/' esp
+mutant "the page jumps to the top at a click"    's/^\twant_scroll = push == 0 \&\& hpos/\tscroll = 0; want_scroll = push == 0 \&\& hpos/' esp
+mutant "the hovered link not underlined"         's/if (r->link >= 0 \&\& r->link == P.hover) fill/if (0) fill/' esp
 echo "o37burrow: $n mutations caught"

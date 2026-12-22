@@ -72,6 +72,8 @@ def menu(g):
     if g.startswith('/vs\t'):
         q = g[4:]
         return info('Найдено по «%s»: 2' % q) + it('1', '%s — каталог' % q, '/files') + it('0', '%s — заметка' % q, '/news.txt') + '.\r\n'
+    if g == '/others':                    # О38: a long menu, its last link answers slowly
+        return ''.join(it('1', 'Сервер Gopher номер %d' % k, '/others') for k in range(1, 41)) + it('0', 'Медленная страница', '/slow') + '.\r\n'
     return info('Пусто: %s' % g) + '.\r\n'
 
 
@@ -90,6 +92,9 @@ def gopher(c):
             c.sendall(PNG)
         elif sel == '/demo.zip':
             c.sendall(bytes((i * 7) & 255 for i in range(3000)))
+        elif sel == '/slow':              # О38: the loading seen (the strip, the pointer, the page kept)
+            time.sleep(4)
+            c.sendall(NEWS.encode())
         elif sel in ('/news.txt', '/rfc.txt'):
             c.sendall(NEWS.encode())
         else:

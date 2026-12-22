@@ -179,3 +179,5 @@
 113 ZiFi32 так не спросит
 # Its firmware sends a Gopher selector without spaces and without a search's words. A search and such pages need the ESP8266 module.
 114 Его прошивка шлёт селектор Gopher без пробелов и без слов поиска. Для поиска и таких страниц нужен модуль ESP8266.
+# ↑ ↓ links · Enter opens · Backspace back
+115 ↑ ↓ ссылки · Enter открыть · Backspace назад

@@ -202,7 +202,9 @@ int32_t k_init_task(void *arg)
 	glide("over A: the arrow", 3, 1, 0, 0, 1, 1, MV_CURSOR_ARROW, -1, 0, 0);
 	check("A's shape TEXT", cmd(&A, C_CURSOR, MV_CURSOR_TEXT, 0, 0), 0);
 	glide("over A: TEXT", 3, 1, 0, 0, 16, 16, MV_CURSOR_TEXT, -1, 0, 0);
-	check("  a shape it has not: MV_EINVAL", cmd(&A, C_CURSOR, 9, 0, 0), MV_EINVAL);
+	check("  a shape it has not: MV_EINVAL", cmd(&A, C_CURSOR, MV_CURSOR_BUSY + 1, 0, 0), MV_EINVAL);
+	check("  BUSY (OS-API 99): a program's too", cmd(&A, C_CURSOR, MV_CURSOR_BUSY, 0, 0), 0);
+	check("  back to TEXT", cmd(&A, C_CURSOR, MV_CURSOR_TEXT, 0, 0), 0);
 	check("  an image not ARGB4444 32 x 32: MV_EINVAL", cmd(&A, C_BADIMG, 0, 0, 0), MV_EINVAL);
 	check("A's own image, hot spot (5, 7)", cmd(&A, C_IMAGE, 5, 7, 0), 0);
 	glide("over A: its own image", 3, 1, 0, 0, 5, 7, -1, -1, 0, 0);

@@ -28,6 +28,7 @@ mv_err_t __mv_net_quit(void);
 int __mv_alive(mv_tid_t id);
 extern int32_t __mv_wm_pointer[2];
 extern int __mv_wm_no_cursor;
+extern uint32_t __mv_wm_shape;
 extern hw_win_t __mv_wm_hw[8];
 static int bad;
 static void say(const char *f, ...)
@@ -255,6 +256,38 @@ int32_t k_init_task(void *arg)
 	click(80, ROW(12));
 	check("gopher: the file asked", upto("^g> /demo.zip$", 1), 1);
 	shot("b6");
+	/* О38 (sketch o37-burrow2): the pointer over links, the keys as in Lynx, the loading seen, the page kept */
+	key(0x50, 226);
+	check("Alt+←: the root again", upto("^g> $", 5), 1);
+	point(cx + 120, cy + ROW(6), 0);
+	quiet(300);
+	check("over a link: the hand", (long)__mv_wm_shape, MV_CURSOR_HAND);
+	shot("b7h");
+	point(cx + 600, cy + ROW(9), 0);
+	quiet(300);
+	check("off the links: the arrow", (long)__mv_wm_shape, MV_CURSOR_ARROW);
+	key(0x51, 0);                           /* ↓: the first link on the screen */
+	key(0x51, 0);                           /* ↓: the next one */
+	shot("b7k");
+	key(40, 0);
+	check("↓ ↓ Enter: the second link opened", upto("^g> /news.txt$", 2), 1);
+	key(0x50, 0);                           /* ←: back */
+	check("←: the root again", upto("^g> $", 6), 1);
+	key(0x52, 0);                           /* ↑: from the end, the last link on the screen (RFC) */
+	key(0x52, 0);                           /* ↑: the one before (the other servers) */
+	key(0x4F, 0);                           /* →: opens */
+	check("↑ →: the last link opened", upto("^g> /others$", 1), 1);
+	key(0x4D, 0);                           /* End */
+	key(0x52, 0);                           /* ↑: the slow link at the bottom */
+	key(40, 0);
+	check("the slow page asked", waits("^g> /slow$"), 1);
+	point(cx + 600, cy + 300, 0);
+	quiet(500);
+	check("loading: the arrow with an hourglass", (long)__mv_wm_shape, MV_CURSOR_BUSY);
+	shot("b7l");                            /* the strip (masked: it runs), ×, the page where it was */
+	quiet(5000);
+	settled();
+	check("loaded: the arrow again", (long)__mv_wm_shape, MV_CURSOR_ARROW);
 	key(0x4A, 226);                         /* Alt+Home: the start page */
 	settled();
 	click(140, BM(1));
