@@ -1,7 +1,7 @@
 {
     "id": "malvina",
     "name": "Malvina",
-    "build": "26122110",
+    "build": "26122201",
     "visible": true,
     "type": "osd",
     "order": 90,
@@ -15,17 +15,17 @@
     "boards": {
         "go": {
             "link": 2,
-            "build": "26122110",
+            "build": "26122201",
             "bitstream": "karabas_go.bin"
         },
         "mini": {
             "link": 2,
-            "build": "26122110",
+            "build": "26122201",
             "bitstream": "karabas_mini.bin"
         },
         "minig": {
             "link": 2,
-            "build": "26122110",
+            "build": "26122201",
             "bitstream": "karabas_minig.bin"
         }
     },

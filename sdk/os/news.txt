@@ -1,6 +1,6 @@
-Three more languages in Settings: Ukrainian and two joke ones, Olbanian and Zhmerynian
-The mirror for programs and updates is chosen in the Catalogue: File, Mirror…
-ru Три новых языка: украинский и шуточные олбанский и жмеринский
-ru Зеркало для программ и обновлений: «Каталог», «Файл → Зеркало…»
-uk Три нові мови: українська та жартівливі олбанська і жмеринська
-uk Дзеркало для програм і оновлень: «Каталог», «Файл → Дзеркало…»
+Burrow: a Gopher and Gemini browser; Gemini certificates remembered and checked
+Terminal starts MVX1 programs; curl and wget fetch Gopher through the ZiFi32 right
+ru «Норка»: браузер Gopher и Gemini; сертификаты Gemini запоминаются
+ru «Терминал» запускает программы MVX1; curl и wget верно берут Gopher через ZiFi32
+uk «Нірка»: браузер Gopher і Gemini; сертифікати Gemini запам'ятовуються
+uk «Термінал» запускає програми MVX1; curl і wget вірно беруть Gopher через ZiFi32

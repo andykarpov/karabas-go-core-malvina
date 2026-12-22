@@ -4,7 +4,7 @@
 #   malvina/disk.img    the OS: the board's demo image (tests/o6demo/mk_o6_img.sh), the UI in English by default
 #                       (no locale.cfg: the built-in language; the ru catalogs stay, Settings switch to Russian)
 #                       + the game Malvina's Workshop, a repository of its own (submodule sdk/ext/malvina-workshop), here
-#                       only, not in the demo image: the tests' reference frames stay
+#                       only, not in the demo image: the tests' reference frames stay; so is «Норка» (Burrow, О37)
 #   malvina-en.pdf      the book in English (sdk/tools/mkbook.sh: the user guide, scripts, the machine, the OS, the API,
 #                       the SDK, the build)
 #   README.txt          how to put it on the SD card
@@ -39,6 +39,8 @@ mcopy -o -i "$D/malvina/disk.img" "$ROOT/demo/build/malvdemo.mvx" ::Demo/malvdem
 mcopy -o -i "$D/malvina/disk.img" "$GAME/build/Workshop.mvx" ::Programs/Games/Workshop.mvx
 mcopy -o -i "$D/malvina/disk.img" "$GAME/build/Workshop.dat" ::System/Games/Workshop.dat       # its pictures and sounds, of the same build
 mcopy -o -i "$D/malvina/disk.img" "$GAME/ru.cat" ::System/Locale/ru/workshop.cat               # its Russian name in the menus
+make -s -C "$SDK" "$ROOT/build/sdk/o4/burrow.mvx"
+mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/burrow.mvx" ::Programs/Burrow.mvx         # О37 «Норка»: here only (the tests' menus stay)
 python3 "$SDK/tools/mkcatalog.py" "$SDK/packages" --image | mcopy -o -i "$D/malvina/disk.img" - ::System/packages.txt   # О24: with the game
 if mdir -i "$D/malvina/disk.img" ::System/esp32.net >/dev/null 2>&1; then echo "mkrelease: Wi-Fi settings in the image"; exit 1; fi
 fsck.fat -n "$D/malvina/disk.img" >/dev/null
