@@ -1,0 +1,181 @@
+# Malvina OS: burrow texts in "ru" (tools/catcheck.py --update; over each line its English)
+# Burrow
+0 Норка
+# View
+10 Вид
+# Back
+11 Назад
+# Forward
+12 Вперёд
+# Reload
+13 Обновить
+# Stop
+14 Остановить
+# Start page
+15 Начальная страница
+# Add / remove this page
+16 Добавить / убрать эту страницу
+# Help
+17 Справка
+# Keys
+18 Клавиши
+# About
+19 О программе
+# File
+20 Файл
+# Open address
+21 Открыть адрес
+# Save as…
+22 Сохранить как…
+# Close
+23 Закрыть
+# Edit
+24 Правка
+# Cut
+25 Вырезать
+# Copy
+26 Копировать
+# Paste
+27 Вставить
+# Select all
+28 Выделить всё
+# start
+30 начало
+# Bookmarks
+31 Закладки
+# No bookmarks yet: the star at the address adds the page.
+32 Закладок пока нет: звезда у адреса добавляет страницу.
+# Start · %d bookmarks
+33 Начало · закладок: %d
+# %s · picture %ld x %ld · %s
+34 %s · картинка %ld × %ld · %s
+# %s, %s. It is not a page: save it and open it with a program of the machine.
+35 %s, %s. Это не страница: сохраните файл и откройте его программой машины.
+# A file
+36 Файл
+# Gopher · menu, %d rows · %s
+37 Gopher · меню, строк: %d · %s
+# %s · text, %d rows · %s
+38 %s · текст, строк: %d · %s
+# Looking up %s…
+40 Ищу адрес %s…
+# Connecting to %s…
+41 Соединяюсь с %s…
+# TLS handshake with %s (up to 30 s): %lu s
+42 Рукопожатие TLS с %s (до 30 с): %lu с
+# Receiving: %lu KB
+43 Получено: %lu КБ
+# %lu bytes
+44 %lu Б
+# %lu.%lu KB
+45 %lu,%lu КБ
+# %lu.%lu MB
+46 %lu,%lu МБ
+# Try again
+50 Повторить
+# Do not open
+51 Не открывать
+# Trust the new certificate
+52 Доверять новому сертификату
+# Save as…
+53 Сохранить как…
+# Floodgap — the main Gopher server
+60 Floodgap — главный сервер Gopher
+# Veronica-2 search
+61 Поиск Veronica-2
+# SDF — a community since 1987
+62 SDF — сообщество с 1987 года
+# Geminispace BBS
+63 BBS Geminispace
+# Circumlunar outpost
+64 Застава Circumlunar
+# The page did not open: no memory
+70 Страница не открылась: нет памяти
+# Stopped
+71 Остановлено
+# %s showed another certificate before (known since %s, valid until %s). It happens when the server changed it itself — but a forgery on the way looks just the same.
+72 %s раньше показывал другой сертификат (знаком с %s, действует до %s). Так бывает, когда сервер сменил его сам, — но так же выглядит и подмена по дороге.
+# The server's certificate has changed
+73 Сертификат сервера изменился
+# Was:
+74 Было:
+# Now:
+75 Стало:
+# the certificate does not match
+76 сертификат не совпал
+# The page did not open
+77 Страница не открылась
+# No such server: %s.
+78 Нет такого сервера: %s.
+# %s does not answer on port %d.
+79 %s не отвечает на порту %d.
+# the certificate not checked (the system is older than 0.13)
+80 сертификат не проверен (система старше 0.13)
+# the certificate known since %s
+81 сертификат знаком с %s
+# the session resumed
+82 сессия продолжена
+# the certificate remembered (the first visit)
+83 сертификат запомнен (первый заход)
+# The network is not connected: check the module and the network in «Settings».
+84 Сеть не подключена: проверьте модуль и сеть в «Настройках».
+# The ZiFi32 is busy with another program's download: try again a little later.
+85 ZiFi32 занят загрузкой другой программы: попробуйте чуть позже.
+# The TLS handshake failed (%ld, BearSSL %ld).
+86 Рукопожатие TLS не удалось (%ld, BearSSL %ld).
+# Not enough memory for the page.
+87 Не хватает памяти для страницы.
+# The connection broke.
+88 Связь оборвалась.
+# The server's answer is not Gemini.
+89 Ответ сервера — не Gemini.
+# Too many redirects.
+90 Слишком много перенаправлений.
+# The server asks:
+91 Сервер спрашивает:
+# The server wants a client certificate
+92 Серверу нужен сертификат клиента
+# Burrow cannot give one yet.
+93 Норка пока так не умеет.
+# The server answered %d: %s
+94 Сервер ответил %d: %s
+# the page is not there
+95 страницы нет
+# try again later
+96 попробуйте позже
+# That is not an address: gopher://…, gemini://… or a server's name.
+97 Это не адрес: gopher://…, gemini://… или имя сервера.
+# %s is a page of the web: it will open in a future HTTP browser. The address is in the field above: Ctrl+C copies it.
+98 %s — страница веба: она откроется в будущем браузере HTTP. Адрес — в строке сверху, Ctrl+C его копирует.
+# A link to the web
+99 Ссылка в веб
+# A telnet link
+100 Ссылка telnet
+# Burrow does not open telnet sessions.
+101 Норка не открывает сеансы telnet.
+# Gemini needs the ESP8266 module: the ZiFi32 gives no connections of a program's own.
+102 Gemini нужен модуль ESP8266: ZiFi32 не даёт программам своих соединений.
+# Search
+103 Поиск
+# What to look for:
+104 Что искать:
+# Find
+105 Найти
+# Cancel
+106 Отмена
+# Saved: %s
+107 Сохранено: %s
+# Not saved: %s
+108 Не сохранено: %s
+# Alt+← / Alt+→ or Backspace: back, forward. F5: again. Esc: stop. Ctrl+L: the address. Ctrl+D: a bookmark. Tab / Shift+Tab: the next link, Enter opens it. ↑ ↓ PgUp PgDn Home End: the page.
+109 Alt+← / Alt+→ или Backspace: назад, вперёд. F5: заново. Esc: остановить. Ctrl+L: адрес. Ctrl+D: закладка. Tab / Shift+Tab: следующая ссылка, Enter открывает. ↑ ↓ PgUp PgDn Home End: страница.
+# Gopher and Gemini: menus, texts, pages, pictures
+110 Gopher и Gemini: меню, тексты, страницы, картинки
+# Version %s
+111 Версия %s
+# gopher://… or gemini://…
+112 gopher://… или gemini://…
+# The ZiFi32 cannot ask this
+113 ZiFi32 так не спросит
+# Its firmware sends a Gopher selector without spaces and without a search's words. A search and such pages need the ESP8266 module.
+114 Его прошивка шлёт селектор Gopher без пробелов и без слов поиска. Для поиска и таких страниц нужен модуль ESP8266.

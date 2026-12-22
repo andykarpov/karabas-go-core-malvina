@@ -1,0 +1,237 @@
+"""О37 o37burrow: a Gopher and a Gemini server for «Норка» in the emulator, on 127.0.0.1 (until killed). Prints
+"ports G M C": Gopher, Gemini (TLS 1.2, tests/n1tlsc/certs/srv-rsa.pem; "cert ec" switches to srv-ec.pem: another
+certificate, as a server that changed it), the control port.
+
+Every request is kept ("g> SELECTOR[<TAB>QUERY]", "m> URL"; a TLS handshake done: "tls> rsa" / "tls> ec") and written
+to argv[1].
+The control port (the test in the emulator): a line each, the answer a line:
+  wait REGEX        "ok" when a kept line matches (from the start; 60 s at most: "timeout")
+  count REGEX       how many kept lines match
+  cert ec           the Gemini server's certificate from now on: srv-ec.pem: "ok" """
+import io
+import os
+import re
+import socket
+import ssl
+import sys
+import threading
+import time
+
+from PIL import Image, ImageDraw
+
+HOST = '127.0.0.1'
+CERTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'n1tlsc', 'certs')
+LOG = open(sys.argv[1], 'w', buffering=1) if len(sys.argv) > 1 else None
+kept = []
+lock = threading.Condition()
+ports = {}
+
+
+def keep(line):
+    with lock:
+        kept.append(line)
+        if LOG:
+            LOG.write(line + '\n')
+        lock.notify_all()
+
+
+def picture():
+    im = Image.new('RGB', (360, 200), (40, 60, 100))
+    d = ImageDraw.Draw(im)
+    for y in range(200):
+        d.line((0, y, 359, y), fill=(40 + y // 4, 60 + y // 3, 100 + y // 2))
+    d.rectangle((40, 50, 320, 150), fill=(30, 110, 60), outline=(220, 200, 80), width=4)
+    for k in range(8):
+        d.rectangle((60 + k * 32, 70, 80 + k * 32, 90), fill=(20, 20, 20))
+    d.ellipse((250, 110, 290, 140), fill=(200, 200, 210))
+    b = io.BytesIO()
+    im.save(b, 'PNG')
+    return b.getvalue()
+
+
+PNG = picture()
+
+
+def menu(g):
+    p = ports['g']
+    def it(t, text, sel=''):
+        return '%s%s\t%s\tlocalhost\t%d\r\n' % (t, text, sel, p)
+    def info(text):
+        return 'i%s\tfake\t(NULL)\t0\r\n' % text
+    if g == '':
+        return ''.join([
+            info(' ' + '_' * 40), info('|' + ' ' * 40 + '|'), info('|   Добро пожаловать на gopher.example.org |'),
+            info('|' + '_' * 40 + '|'), info(''),
+            it('1', 'О сервере и его владельце', '/about'), it('0', 'Новости: что изменилось на этой неделе', '/news.txt'),
+            it('1', 'Архив файлов для ретрокомпьютеров', '/files'), it('7', 'Поиск по всему Gopher (Veronica-2)', '/vs'),
+            info(''), info('Картинки и файлы:'),
+            it('I', 'Фото: плата Karabas Mini G (PNG, %d Б)' % len(PNG), '/board.png'), it('9', 'malvina-demo.zip (3 КБ)', '/demo.zip'),
+            'hСайт проекта в вебе\tURL:https://karabas.uk/\tlocalhost\t%d\r\n' % p,
+            info(''), it('1', 'Другие серверы Gopher', '/others'), it('0', 'Как устроен Gopher: RFC 1436, коротко', '/rfc.txt'),
+            '3Ошибка: так бывает\t\terror.host\t1\r\n', '.\r\n'])
+    if g.startswith('/vs\t'):
+        q = g[4:]
+        return info('Найдено по «%s»: 2' % q) + it('1', '%s — каталог' % q, '/files') + it('0', '%s — заметка' % q, '/news.txt') + '.\r\n'
+    return info('Пусто: %s' % g) + '.\r\n'
+
+
+NEWS = ('НОВОСТИ СЕРВЕРА\r\n===============\r\n\r\n2026-12-20  Добавлен архив файлов для Karabas Mini G:\r\n'
+        '            ядра, образы дисков, документация.\r\n\r\n2026-12-14  Поиск теперь знает и про Gemini.\r\n\r\n'
+        '2026-12-02  Сервер переехал на новую машину. Если какая-то ссылка не открывается, напишите владельцу; '
+        'эта строка нарочно очень длинная, чтобы её перенесло на следующую.\r\n')
+
+
+def gopher(c):
+    try:
+        f = c.makefile('rb')
+        sel = f.readline().decode(errors='replace').rstrip('\r\n')
+        keep('g> ' + sel)
+        if sel == '/board.png':
+            c.sendall(PNG)
+        elif sel == '/demo.zip':
+            c.sendall(bytes((i * 7) & 255 for i in range(3000)))
+        elif sel in ('/news.txt', '/rfc.txt'):
+            c.sendall(NEWS.encode())
+        else:
+            c.sendall(menu(sel).encode())
+    except OSError:
+        pass
+    finally:
+        c.close()
+
+
+GEM_ROOT = '''# Project Gemini
+Gemini — новый протокол сети, проще веба и строже Gopher. Страницы пишутся простой разметкой gemtext: заголовки, абзацы, списки, цитаты и ссылки — каждая отдельной строкой.
+## Что почитать
+=> docs/ Обзор протокола
+=> /faq.gmi Частые вопросы
+=> /search Поиск (вопрос сервера)
+=> /old Старый адрес (перенаправление)
+=> /gone Пропавшая страница
+=> gopher://localhost:%d/ Наш Gopher
+## Список
+* пункт списка с точкой
+* второй пункт
+> Цитата: строка, начатая с «>», видна так.
+```
+$ ping karabas.uk
+64 bytes: time=21 ms
+(блок ``` — моноширинный, без переноса)
+```
+'''
+
+
+def gemini_answer(url):
+    m = re.match(r'gemini://[^/]+(/[^?]*)?(\?.*)?$', url)
+    if not m:
+        return '59 bad request\r\n'
+    path, q = m.group(1) or '/', (m.group(2) or '')[1:]
+    if path == '/':
+        return '20 text/gemini; lang=ru\r\n' + GEM_ROOT % ports['g']
+    if path == '/docs/':
+        return '20 text/gemini\r\n# Обзор протокола\nЗапрос — одна строка с адресом, ответ — строка «код meta», потом тело.\n=> .. Наверх\n'
+    if path == '/search':
+        if not q:
+            return '10 Что искать?\r\n'
+        return '20 text/gemini\r\n# Найдено: %s\nНичего, кроме этой страницы.\n' % q
+    if path == '/old':
+        return '31 /docs/\r\n'
+    if path == '/plain.txt':
+        return '20 text/plain\r\nпросто текст\n'
+    return '51 Нет такой страницы\r\n'
+
+
+ctx = {}
+
+
+def make_ctx(name):
+    c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    c.minimum_version = c.maximum_version = ssl.TLSVersion.TLSv1_2
+    c.load_cert_chain(os.path.join(CERTS, 'srv-%s.pem' % name), os.path.join(CERTS, 'srv-%s.key' % name))
+    return c
+
+
+ctx['now'] = make_ctx('rsa')
+ctx['name'] = 'rsa'
+
+
+def gemini(c):
+    try:
+        s = ctx['now'].wrap_socket(c, server_side=True)
+    except (ssl.SSLError, OSError):
+        c.close()
+        return
+    keep('tls> ' + ctx['name'])
+    try:
+        b = b''
+        while not b.endswith(b'\r\n') and len(b) < 1100:
+            k = s.recv(1)
+            if not k:
+                return
+            b += k
+        url = b.decode(errors='replace').rstrip('\r\n')
+        keep('m> ' + url)
+        s.sendall(gemini_answer(url).encode())
+        s.close()                         # no close_notify on purpose: many servers do the same
+    except (ssl.SSLError, OSError):
+        pass
+
+
+def accept(s, fn):
+    while True:
+        c, _ = s.accept()
+        threading.Thread(target=fn, args=(c,), daemon=True).start()
+
+
+def control(c):
+    f = c.makefile('rb')
+    try:
+        while True:
+            ln = f.readline()
+            if not ln:
+                return
+            verb, _, arg = ln.decode().rstrip('\r\n').partition(' ')
+            if verb == 'wait':
+                rx = re.compile(arg)
+                end = time.time() + 60
+                with lock:
+                    while not any(rx.search(x) for x in kept) and time.time() < end:
+                        lock.wait(0.2)
+                    ok = any(rx.search(x) for x in kept)
+                c.sendall(b'ok\n' if ok else b'timeout\n')
+            elif verb == 'count':
+                rx = re.compile(arg)
+                with lock:
+                    n = sum(1 for x in kept if rx.search(x))
+                c.sendall(b'%d\n' % n)
+            elif verb == 'cert':
+                ctx['now'] = make_ctx(arg)
+                ctx['name'] = arg
+                c.sendall(b'ok\n')
+            else:
+                c.sendall(b'?\n')
+    except OSError:
+        pass
+
+
+def listen():
+    s = socket.socket()
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind((HOST, 0))
+    s.listen(8)
+    return s
+
+
+def main():
+    g, m, k = listen(), listen(), listen()
+    ports['g'], ports['m'] = g.getsockname()[1], m.getsockname()[1]
+    threading.Thread(target=accept, args=(g, gopher), daemon=True).start()
+    threading.Thread(target=accept, args=(m, gemini), daemon=True).start()
+    threading.Thread(target=accept, args=(k, control), daemon=True).start()
+    print('ports %d %d %d' % (ports['g'], ports['m'], k.getsockname()[1]), flush=True)
+    while True:
+        time.sleep(3600)
+
+
+if __name__ == '__main__':
+    main()

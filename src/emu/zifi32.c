@@ -16,7 +16,7 @@
  * HTTPS_STREAM_START 24 / GOPHER_STREAM_START 25: a socket of this PC: http(s)://host[:port]/path - an HTTP/1.0 GET
  * (User-Agent ZiFi/1.0; https:// is plain HTTP to that port: the TLS is the ESP's, not the machine's - the tests'
  * servers speak plain HTTP), only 2xx (else B3, no code), no redirects; DATA_SIZE = Content-Length or FFFFFFFF;
- * gopher://host[:port]/<type><selector>; a refused / unknown host: B2, no network: B0, URL wrong: 81, a stream open:
+ * gopher://host[:port]/[<type>/]<selector> (the firmware's: "<type>/" skipped, nothing decoded); a refused / unknown host: B2, no network: B0, URL wrong: 81, a stream open:
  * the old one closed first; STREAM_READ 26: up to 512 bytes (S2M, DATA_SIZE = n, READ_DATA, R_END, READY), the end
  * and 30 s without data alike: READY with DATA_SIZE 0, no stream: 82; STREAM_CLOSE 27; RESET EE / REBOOT ED: a
  * restart (1 s, then STATUS 7E; the Wi-Fi and the stream are gone). Others: 80.
@@ -188,7 +188,10 @@ static int stream_start(int cmd)         /* the status */
 	char q[1400];
 	uint32_t size = 0xFFFFFFFF;
 	if (cmd == 0x25) {
-		const char *sel = path[0] == '/' && path[1] ? path + 2 : "";   /* /<type><selector> */
+		/* the selector as the firmware takes it (stream_client.cpp stream_gopher_start): what follows the host's slash, a
+		 * leading "<type>/" (one of 0-9 + g I i h s) skipped; not decoded (%XX stays) */
+		const char *sel = path[0] == '/' ? path + 1 : path;
+		if (sel[0] && sel[1] == '/' && strchr("0123456789+gIihs", sel[0])) sel += 2;
 		snprintf(q, sizeof q, "%s\r\n", sel);
 		if (write(s, q, strlen(q)) < 0) { close(s); return 0xB2; }
 	} else {
