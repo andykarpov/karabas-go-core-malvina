@@ -325,3 +325,43 @@
 210 Выбор действует, но сахранить ево ниасилил (look.cfg).
 # Not enough memory.
 211 Мозгов не хватаит.
+# Weather
+212 Пагода
+# On the top bar:
+213 На вирхней строчке:
+# picture and temperature
+214 значег и тимпиратура
+# by the network address (IP) — now: %s
+215 па одресу в сети (IP) — щаз: %s
+# by the network address (IP)
+216 па одресу в сети (IP)
+# Place:
+217 Месда:
+# chosen:
+218 выбраннайа:
+# a city
+219 горат
+# Find
+220 Найти
+# Temperature:
+221 Тимпиратура:
+# The forecast comes from karabas.uk (data by Open-Meteo, CC BY 4.0) every 30 minutes,
+222 Прагноз — с karabas.uk (данные Open-Meteo, CC BY 4.0), рас в 30 минут,
+# while there is a network. The server finds the place by IP; the chosen one is kept
+223 кагда есть сеть. Месда па IP апридиляит сервир; выбраннайа хранитцо
+# in /disk/System/Settings/weather.cfg.
+224 в /disk/System/Settings/weather.cfg.
+# Looking…
+225 Ищу, ищу…
+# Could not save weather.cfg.
+226 Ниасилил схаронить weather.cfg.
+# Busy with the network: try again in a moment.
+227 Сеть занята: папробуй папожжи.
+# No answer from the server.
+228 Сервир ни атвичаит.
+# Nothing found.
+229 Ничиво ни найдено.
+# Choose the place in the list.
+230 Выбири мезда в списке.
+# Type a city's name and press «Find».
+231 Фпиши горат и жмакни «Найти».

@@ -17,10 +17,10 @@
 20 Новае акно
 # Keep in Dock
 21 Прибит к Dock
-# Open at startup
-23 Пускать сразу
 # Close all windows
 22 Закрыть фсе окна
+# Open at startup
+23 Пускать сразу
 # %d of %d
 30 %d ис %d
 # muted
@@ -147,3 +147,75 @@
 124 Пириключать:
 # English (US)
 125 английская (US)
+# Clear
+126 Йасна
+# Mainly clear
+127 Пачти йасна
+# Partly cloudy
+128 Тучки туда-сюда
+# Overcast
+129 Пасмурна
+# Fog
+130 Туманчег
+# Drizzle
+131 Марось
+# Freezing drizzle
+132 Ледяная марось
+# Light rain
+133 Дощик
+# Rain
+134 Дождег
+# Heavy rain
+135 Лиет как из видра
+# Freezing rain
+136 Ледяной дождег
+# Light snow
+137 Снежог
+# Snow
+138 Снек
+# Heavy snow
+139 Снигапат
+# Snow grains
+140 Снежная крупа
+# Showers
+141 Ливни
+# Snow showers
+142 Снигапады
+# Thunderstorm
+143 Гроза
+# Thunderstorm, hail
+144 Гроза, град
+# N
+145 С
+# NE
+146 СВ
+# E
+147 В
+# SE
+148 ЮВ
+# S
+149 Ю
+# SW
+150 ЮЗ
+# W
+151 З
+# NW
+152 СЗ
+# Weather
+153 Пагода
+# by IP · %s
+154 па IP · %s
+# feels like %s
+155 ащущаицо %s
+# wind %d m/s, %s
+156 вецер %d м/с, %s
+# humidity %d %%
+157 влажнасть %d %%
+# pressure %d hPa
+158 давлени %d гПа
+# pressure %d mm
+159 давлени %d мм
+# sunrise %s, sunset %s
+160 васход %s, закат %s
+# %d mm
+161 %d мм

@@ -17,10 +17,10 @@
 20 Нове окно
 # Keep in Dock
 21 Прибито до Dock
-# Open at startup
-23 Запускать зразу
 # Close all windows
 22 Закрить всі окна
+# Open at startup
+23 Запускать зразу
 # %d of %d
 30 %d із %d
 # muted
@@ -147,3 +147,75 @@
 124 Переключать:
 # English (US)
 125 англійська (US)
+# Clear
+126 Ясно
+# Mainly clear
+127 В основном ясно
+# Partly cloudy
+128 Хмарно-нехмарно
+# Overcast
+129 Пасмурно
+# Fog
+130 Туман
+# Drizzle
+131 Мряка
+# Freezing drizzle
+132 Ледяна мряка
+# Light rain
+133 Дощик
+# Rain
+134 Дощ
+# Heavy rain
+135 Сильний дощ
+# Freezing rain
+136 Ледяний дощ
+# Light snow
+137 Сніжок
+# Snow
+138 Сніг
+# Heavy snow
+139 Сильний сніг
+# Snow grains
+140 Снігова крупа
+# Showers
+141 Зливи
+# Snow showers
+142 Снігопади
+# Thunderstorm
+143 Гроза
+# Thunderstorm, hail
+144 Гроза, град
+# N
+145 Пн
+# NE
+146 ПнСх
+# E
+147 Сх
+# SE
+148 ПдСх
+# S
+149 Пд
+# SW
+150 ПдЗх
+# W
+151 Зх
+# NW
+152 ПнЗх
+# Weather
+153 Погода
+# by IP · %s
+154 по IP · %s
+# feels like %s
+155 ощущається %s
+# wind %d m/s, %s
+156 вєтєр %d м/с, %s
+# humidity %d %%
+157 вологість %d %%
+# pressure %d hPa
+158 давлєніє %d гПа
+# pressure %d mm
+159 давлєніє %d мм
+# sunrise %s, sunset %s
+160 восход %s, закат %s
+# %d mm
+161 %d мм

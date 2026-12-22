@@ -17,10 +17,10 @@
 20 Новое окно
 # Keep in Dock
 21 Закреплён в Dock
-# Open at startup
-23 Запускать при старте
 # Close all windows
 22 Закрыть все окна
+# Open at startup
+23 Запускать при старте
 # %d of %d
 30 %d из %d
 # muted
@@ -147,3 +147,75 @@
 124 Переключать:
 # English (US)
 125 английская (US)
+# Clear
+126 Ясно
+# Mainly clear
+127 Преимущественно ясно
+# Partly cloudy
+128 Переменная облачность
+# Overcast
+129 Пасмурно
+# Fog
+130 Туман
+# Drizzle
+131 Морось
+# Freezing drizzle
+132 Ледяная морось
+# Light rain
+133 Небольшой дождь
+# Rain
+134 Дождь
+# Heavy rain
+135 Сильный дождь
+# Freezing rain
+136 Ледяной дождь
+# Light snow
+137 Небольшой снег
+# Snow
+138 Снег
+# Heavy snow
+139 Сильный снег
+# Snow grains
+140 Снежная крупа
+# Showers
+141 Ливни
+# Snow showers
+142 Снегопады
+# Thunderstorm
+143 Гроза
+# Thunderstorm, hail
+144 Гроза, град
+# N
+145 С
+# NE
+146 СВ
+# E
+147 В
+# SE
+148 ЮВ
+# S
+149 Ю
+# SW
+150 ЮЗ
+# W
+151 З
+# NW
+152 СЗ
+# Weather
+153 Погода
+# by IP · %s
+154 по IP · %s
+# feels like %s
+155 ощущается %s
+# wind %d m/s, %s
+156 ветер %d м/с, %s
+# humidity %d %%
+157 влажность %d %%
+# pressure %d hPa
+158 давление %d гПа
+# pressure %d mm
+159 давление %d мм
+# sunrise %s, sunset %s
+160 восход %s, закат %s
+# %d mm
+161 %d мм

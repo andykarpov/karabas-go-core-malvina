@@ -1,5 +1,12 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.16 2026-12-22
+The weather on the top bar: a picture and the temperature; a click opens today and 5 days ahead. The command weather.
+ru Погода на верхней строке: картинка и температура; щелчок открывает сегодня и 5 дней вперёд. Команда weather.
+uk Погода на верхньому рядку: картинка й температура; клацання відкриває сьогодні та 5 днів уперед. Команда weather.
+The place: by the network address or chosen by name in Settings, «Weather»; °C or °F.
+ru Место — по адресу в сети или выбранное по названию в «Настройках», «Погода»; °C или °F.
+uk Місце — за адресою в мережі або вибране за назвою в «Налаштуваннях», «Погода»; °C або °F.
 = 0.15.1 2026-12-22
 The calendar of the top bar no longer flickers every second: it is drawn aside and shown whole.
 ru Календарь в верхней строке больше не мигает каждую секунду: он рисуется в стороне и показывается целиком.

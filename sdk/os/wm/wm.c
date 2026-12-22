@@ -1114,6 +1114,10 @@ static int64_t upd_when;                /* asked last, 0: never */
 static char upd_name[UPD_SHOWN][64];
 uint32_t __mv_wm_upd_first_us = 60000000, __mv_wm_upd_again_us = 1800000000;    /* a check: so long after the start, not more often (the tests: less) */
 static int32_t upd_x(void) { return vol_on ? VOL_X0 - 28 : VOL_X0; }
+static int32_t marks_left(void);        /* О41: the leftmost mark's x (wxbar.h) */
+static int32_t titles_end(void);        /* О41: the menu titles stop there */
+static void wx_bar(void);
+static void wx_key(uint32_t k);
 static int upd_hit(int32_t x, int32_t y) { int z; return desk_on && upd_n && y >= 0 && y < TOPH && x >= upd_x() - 6 && x < upd_x() + 22 && hit(x, y, &z) < 0; }
 /* О39 (sketch o39-bar.png): the keymap and the clock take the mouse. The keymap: a click - the next one (as the keys'
  * switch), the right button - a menu of those on (the current ticked), «Настройки клавиатуры…». The clock: a click - a
@@ -1153,10 +1157,11 @@ static void bar_draw(void)              /* the top bar: the sign, the focused pr
 	text_at(f_b12, SW - 88, BAR_TY, km, km_lit ? 0xFFFFFFFFu : C(DESK_BAR_LAYOUT));     /* the keymap (locale, OS-API 59) */
 	if (look_safe()) {                      /* О28: "Safe mode" beside the marks (sketch o28-safe.png) */
 		const char *t = T(73, "Safe mode");
-		int32_t w = mv_text_width(tfont, t, -1) + 16, x = (upd_n ? upd_x() - 6 : vol_on ? VOL_X0 : SW - 96) - 8 - w;
+		int32_t w = mv_text_width(tfont, t, -1) + 16, x = marks_left() - 8 - w;
 		mv_fill(base, &(mv_rect_t){ (int16_t)x, 3, (int16_t)w, (int16_t)(TOPH - 7) }, 0xFFE6A028u);
 		text_at(tfont, x + 8, BAR_TY, t, 0xFFFFFFFFu);
 	}
+	wx_bar();                               /* О41: the weather */
 	if (upd_n) {                            /* О24: the arrow down to a line */
 		static const uint8_t wd[10] = { 2, 2, 2, 2, 2, 10, 8, 6, 4, 2 };
 		int lit = mopen == 3 && sys_lit == 2;
@@ -2145,7 +2150,7 @@ static void bar_titles(void)            /* the bar's titles: drawn into base aft
 	for (int k = 0; k < m->n && bar_tn < 8; k++) {
 		if (m->it[k].level) continue;
 		int32_t w = mv_text_width(f_r13, m->it[k].text, -1) + 16;
-		if (x + w > (upd_n ? upd_x() - 8 : SW - 96)) break;     /* the layout and the clock stay */
+		if (x + w > titles_end()) break;     /* the layout and the clock stay */
 		int on = mopen == 1 && mtitle == k;
 		if (on) mv_fill(base, &(mv_rect_t){ (int16_t)x, 0, (int16_t)w, TOPH - 1 }, C(MENU_ACC));
 		mv_text(base, f_r13, x + 8, BAR_TY, m->it[k].text, -1, on ? 0xFFFFFFFFu : C(DESK_BAR_TEXT));
@@ -2448,6 +2453,7 @@ static void cal_key(uint32_t k);
 static void menu_key(uint32_t k)
 {
 	if (mopen == 5) { cal_key(k); return; }   /* О39: the clock's popover */
+	if (mopen == 6) { wx_key(k); return; }    /* О41: the weather's */
 	if (mopen == 4) {                       /* О7.4: the volume's: Esc closes, ↑ ↓ ± 5 % */
 		if (k == 0x29 || k == 0x28) menu_close();
 		else if (k == 0x52 || k == 0x51) vol_wheel(k == 0x52 ? 1 : -1);
@@ -2791,6 +2797,7 @@ static void cal_key(uint32_t k)
 	else if (k == 0x4A) { cal_today(); cal_paint(); }        /* Home */
 }
 static void cal_tick(void) { if (mopen == 5 && now_s() != cal_shown) cal_paint_n(0); }   /* its seconds */
+#include "wxbar.h"                      /* О41: the weather's mark and popover (mopen 6) */
 /* a key with no menu open: F10 opens the bar's first menu; a shortcut of the bar's menu is MV_EV_MENU; 1: taken */
 static int menu_hotkey(uint32_t k)
 {
@@ -3943,6 +3950,7 @@ static void mouse_event(const struct k_input_ev *m)
 	cx = m->x; cy = m->y;                   /* the interrupt's pointer (the cursor shows it), from every entry */
 	if (mopen == 4) { vol_mouse(m, moved); return; }   /* О7.4: the volume's popover */
 	if (mopen == 5) { cal_mouse(m, moved); return; }   /* О39: the clock's */
+	if (mopen == 6) { wx_mouse(m, moved); return; }    /* О41: the weather's */
 	if (mopen) { menu_mouse(m, moved); return; }   /* О4.7: an open menu takes the mouse */
 	if (moved || m->dx || m->dy) {
 		if (drag >= 0) { wins[drag].x = cx - dox; wins[drag].y = drag_y(cy - doy); }
@@ -3969,6 +3977,7 @@ static void mouse_event(const struct k_input_ev *m)
 					int t = bar_title_at(cx, cy);
 					if (b == 0 && vol_hit(cx, cy)) vol_open();   /* О7.4: the volume */
 					else if (b == 0 && upd_hit(cx, cy)) { upd_open(); mfresh = mopen; }   /* О24: the updates */
+					else if (b == 0 && wx_hit(cx, cy)) { wx_open(); mfresh = mopen; }     /* О41: the weather */
 					else if (b == 0 && t >= 0) { menu_bar_open(t, 0); mfresh = mopen; }   /* О4.7: a title of the bar's menu */
 					else if (b == 0 && cy < TOPH && cx < 32) { sys_open(); mfresh = mopen; }   /* О6.1: the sign */
 					else if (b < 2 && km_hit(cx, cy)) { if (b) km_menu(); else keymap_next(); mfresh = mopen; }   /* О39 */
@@ -4170,6 +4179,7 @@ static void input(void)
 	vol_check();
 	cal_tick();
 	upd_check();
+	wx_check();
 	cursor_pick();
 	__mv_wm_pointer[0] = cx; __mv_wm_pointer[1] = cy;
 }
@@ -4186,6 +4196,7 @@ static int32_t wm_main(void *arg)
 	(void)arg;
 	mv_port_t *port = mv_port_create(0);
 	upd_port = mv_port_create(0);
+	wx_port = mv_port_create(0);
 	if (!port) return MV_ENOMEM;
 	VID_BACKCOL = 0x203040;
 	shadow_tables();

@@ -26,8 +26,11 @@
 #include "nicons.h"
 #include "aicon.h"
 #include "vicon.h"
+#include "wicon.h"
 #include "os/mvx2info.h"
 #include "autostart.h"
+#include "mghttp.h"                     /* О41: the places on karabas.uk (apps/games/mghttp.c) */
+#include "wxcore.h"
 
 static mv_catalog_t *l10n_cat;
 
@@ -45,9 +48,9 @@ static mv_surface_t *ic16, *logo;
 static struct mv_locale_cfg cfg = { .size = sizeof cfg };
 static int page = -1;
 
-enum { P_KBD, P_TIME, P_SOUND, P_NET, P_START, P_ABOUT, P_LOOK, NPAGES };
-static const struct mv_tstr ptitle[NPAGES] = { TS(1, "Language & keyboard"), TS(2, "Date and time"), TS(120, "Sound"), TS(130, "Network"), TS(180, "Startup"), TS(3, "About"), TS(196, "Appearance") };
-static const int picon[NPAGES] = { 0, 1, 3, 4, 5, 2, 6 };   /* their squares in ic16 (sicon16, nicon16[0], aicon16, vicon16) */
+enum { P_KBD, P_TIME, P_SOUND, P_NET, P_START, P_ABOUT, P_LOOK, P_WEATHER, NPAGES };
+static const struct mv_tstr ptitle[NPAGES] = { TS(1, "Language & keyboard"), TS(2, "Date and time"), TS(120, "Sound"), TS(130, "Network"), TS(180, "Startup"), TS(3, "About"), TS(196, "Appearance"), TS(212, "Weather") };
+static const int picon[NPAGES] = { 0, 1, 3, 4, 5, 2, 6, 7 };   /* their squares in ic16 (sicon16, nicon16[0], aicon16, vicon16) */
 static int pg[NPAGES], npg;             /* the pages in the side list (Звук: with snd, Сеть: with the net task) */
 
 /* the pages: ui's tabs, off the window (not drawn, grey: no focus), switched by the side list: an element of page p
@@ -468,7 +471,9 @@ static mv_tid_t w_tid = -1;
 static char w_ssid[36], w_pwd[68];
 static struct mv_net_ap w_ap[24];
 static int64_t w_time;
-enum { W_SCAN = 1, W_JOIN, W_LEAVE, W_TIME };
+enum { W_SCAN = 1, W_JOIN, W_LEAVE, W_TIME, W_PLACE };
+static int32_t wx_place_work(void);
+static void wx_found_now(void);
 static int32_t worker(void *arg)
 {
 	(void)arg;
@@ -478,6 +483,7 @@ static int32_t worker(void *arg)
 	case W_JOIN: r = mv_net_join((uint32_t)w_mod, w_ssid, w_pwd); break;
 	case W_LEAVE: r = mv_net_join((uint32_t)w_mod, 0, 0); break;
 	case W_TIME: r = mv_net_time(&w_time); break;
+	case W_PLACE: r = wx_place_work(); break;
 	}
 	w_res = r;
 	w_done = 1;
@@ -491,6 +497,7 @@ static void work_reap(void)
 		w_busy = 0;
 		if (w_op == W_TIME && nt_pending) { nt_pending = 0; nt_got(w_res, w_time); }   /* wherever reaped */
 		if (w_op == W_TIME && w_res == 0) { net_delta = w_time - mv_clock(); has_time = 1; }   /* after the clock is set */
+		if (w_op == W_PLACE) wx_found_now();   /* О41: the places found, wherever reaped */
 	}
 }
 static int work(int op, int mod)
@@ -946,6 +953,157 @@ static int look_act(const struct mv_ui_act *a)
 	return 1;
 }
 
+/* ---------------------------------------------------------------- О41: the weather (the approved sketch o41-weather.png C) */
+/* the top bar's mark on / off, the place: by IP or one found by name on karabas.uk (/api/malvina/place: the work task),
+ * °C / °F; weather.cfg written at once (wm reads it again). Only with /disk/System/Bin/weather.mvx (the system 0.16 on). */
+#define WX_PAGE_APP "/disk/System/Bin/weather.mvx"
+static int has_wx;
+static struct wx_cfg wxs;
+static int32_t wx_show_c, wx_ip_r, wx_set_r, wx_field, wx_find_b, wx_list, wx_c_r, wx_f_r, wx_msg;
+static struct wx_place wx_found[WX_PLACES];
+static int wx_nfound;
+static char wx_q[64], wx_body[4096];
+static volatile int wx_blen;
+static char wx_server_line[128];        /* a server = of its own kept as it was */
+static int32_t wx_place_work(void)       /* in the work task */
+{
+	static char url[400], e[200];
+	static const char hx[] = "0123456789ABCDEF";
+	size_t k = 0;
+	for (const char *s = wx_q; *s && k + 4 < sizeof e; s++) {
+		unsigned char c = (unsigned char)*s;
+		if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_') e[k++] = (char)c;
+		else { e[k++] = '%'; e[k++] = hx[c >> 4]; e[k++] = hx[c & 15]; }
+	}
+	e[k] = 0;
+	snprintf(url, sizeof url, "%s/api/malvina/place?l=%s&q=%s", wxs.server, mv_lang(), e);
+	struct mg_http_ctx c = { 20000, 0 };
+	int n = mg_http(&c, url, wx_body, (int)sizeof wx_body - 1);
+	wx_blen = n > 0 && wx_body[n - 1] == '\n' ? n : -1;
+	return 0;
+}
+static void wx_load(void)
+{
+	static char b[1024];
+	int32_t fd = mv_open(WX_CFG, MV_O_RDONLY, 0), n = 0;
+	if (fd >= 0) { n = mv_read(fd, b, sizeof b - 1); mv_close(fd); }
+	if (n < 0) n = 0;
+	b[n] = 0;
+	wx_cfg_parse(b, (size_t)n, &wxs);
+	wx_server_line[0] = 0;
+	char *sl = strstr(b, "server");
+	if (sl && (sl == b || sl[-1] == '\n')) { int l = 0; while (sl[l] && sl[l] != '\n' && l < 126) l++; memcpy(wx_server_line, sl, (size_t)l); wx_server_line[l] = '\n'; wx_server_line[l + 1] = 0; }
+}
+static void wx_save(void)
+{
+	char b[512];
+	int n = snprintf(b, sizeof b, "show = %d\nplace = %s\nlat = %s\nlon = %s\nname = %s\nunits = %s\n%s", wxs.show, wxs.set ? "set" : "ip",
+	                 wxs.lat, wxs.lon, wxs.name, wxs.units_f ? "f" : "c", wx_server_line);
+	int32_t fd = mv_open(WX_CFG, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0);
+	int ok = fd >= 0 && n > 0 && n < (int)sizeof b && mv_write(fd, b, (uint32_t)n) == n;
+	if (fd >= 0) mv_close(fd);
+	if (!ok) say_ok(TT(ptitle[P_WEATHER]), T(226, "Could not save weather.cfg."));
+}
+static void wx_ip_text(void)            /* «по адресу в сети (IP) — сейчас: …» of weather.txt */
+{
+	static char b[4096], t[160];
+	int32_t fd = mv_open(WX_TXT, MV_O_RDONLY, 0), n = 0;
+	if (fd >= 0) { n = mv_read(fd, b, sizeof b); mv_close(fd); }
+	struct wx w;
+	if (n > 0 && wx_parse(b, (size_t)n, &w) && w.src_ip && w.place[0]) snprintf(t, sizeof t, T(215, "by the network address (IP) — now: %s"), w.place);
+	else snprintf(t, sizeof t, "%s", T(216, "by the network address (IP)"));
+	mv_ui_text(u, wx_ip_r, t);
+}
+static void wx_page(void)
+{
+	label(P_WEATHER, PX, PY + 4, T(213, "On the top bar:"), 0);
+	wx_show_c = add(P_WEATHER, MV_UI_CHECK, 0, PX + 150, PY + 4, 0, T(214, "picture and temperature"), 0, 0, 0);
+	label(P_WEATHER, PX, PY + 44, T(217, "Place:"), 0);
+	wx_ip_r = add_g(P_WEATHER, MV_UI_RADIO, 0, PX + 150, PY + 44, 0, T(216, "by the network address (IP)"), 0, 0, 0, 2);
+	wx_set_r = add_g(P_WEATHER, MV_UI_RADIO, 0, PX + 150, PY + 72, 0, T(218, "chosen:"), 0, 0, 0, 2);
+	struct mv_ui_item f = { sizeof f, MV_UI_FIELD, 0, PX + 252, PY + 68, 140, 0, P_WEATHER + 1, 0, (int16_t)tabs, "", T(219, "a city"), 0, 60, 0, 0 };
+	wx_field = mv_ui_add(u, &f);
+	wx_find_b = add(P_WEATHER, MV_UI_BUTTON, 0, PX + 398, PY + 68, 62, T(220, "Find"), 0, 0, 0);
+	struct mv_ui_item l = { sizeof l, MV_UI_LIST, 0, PX + 150, PY + 102, 310, 74, P_WEATHER + 1, 0, (int16_t)tabs, "", 0, -1, 0, 0, 0 };
+	wx_list = mv_ui_add(u, &l);
+	wx_msg = label(P_WEATHER, PX + 150, PY + 186, "", 1);
+	label(P_WEATHER, PX, PY + 222, T(221, "Temperature:"), 0);
+	wx_c_r = add_g(P_WEATHER, MV_UI_RADIO, 0, PX + 150, PY + 222, 0, "°C", 0, 0, 0, 3);
+	wx_f_r = add_g(P_WEATHER, MV_UI_RADIO, 0, PX + 220, PY + 222, 0, "°F", 0, 0, 0, 3);
+	label(P_WEATHER, PX, PY + 268, T(222, "The forecast comes from karabas.uk (data by Open-Meteo, CC BY 4.0) every 30 minutes,"), 1);
+	label(P_WEATHER, PX, PY + 286, T(223, "while there is a network. The server finds the place by IP; the chosen one is kept"), 1);
+	label(P_WEATHER, PX, PY + 304, T(224, "in /disk/System/Settings/weather.cfg."), 1);
+}
+static void wx_rows(void)
+{
+	static char rt[WX_PLACES][240];
+	static const char *rows[WX_PLACES];
+	for (int k = 0; k < wx_nfound; k++) {
+		snprintf(rt[k], sizeof rt[k], wx_found[k].detail[0] ? "%s, %s" : "%s", wx_found[k].name, wx_found[k].detail);
+		rows[k] = rt[k];
+	}
+	mv_ui_items(u, wx_list, rows, (uint32_t)wx_nfound);
+	mv_ui_set(u, wx_list, -1);
+}
+static void wx_show(void)
+{
+	wx_load();
+	mv_ui_set(u, wx_show_c, wxs.show);
+	mv_ui_set(u, wx_ip_r, !wxs.set);
+	mv_ui_set(u, wx_set_r, wxs.set);
+	mv_ui_set(u, wx_c_r, !wxs.units_f);
+	mv_ui_set(u, wx_f_r, wxs.units_f);
+	if (wxs.name[0]) mv_ui_text(u, wx_field, wxs.name);
+	wx_ip_text();
+}
+static int wx_searching;
+static void wx_search(void)
+{
+	mv_ui_text_get(u, wx_field, wx_q, sizeof wx_q);
+	if (!wx_q[0] || wx_searching) return;
+	if (work(W_PLACE, 0) < 0) { mv_ui_text(u, wx_msg, T(227, "Busy with the network: try again in a moment.")); return; }
+	wx_searching = 1;
+	wx_nfound = 0;
+	wx_rows();
+	mv_ui_text(u, wx_msg, T(225, "Looking…"));
+	mv_ui_enable(u, wx_find_b, 0);
+}
+static void wx_found_now(void)          /* the work done: its rows */
+{
+	wx_searching = 0;
+	mv_ui_enable(u, wx_find_b, 1);
+	int n = wx_blen > 0 ? wx_places(wx_body, (size_t)wx_blen, wx_found, WX_PLACES) : -1;
+	wx_nfound = n > 0 ? n : 0;
+	wx_rows();
+	mv_ui_text(u, wx_msg, n < 0 ? T(228, "No answer from the server.") : n == 0 ? T(229, "Nothing found.") : T(230, "Choose the place in the list."));
+}
+static int wx_act(const struct mv_ui_act *a)
+{
+	if (a->id == wx_show_c && a->what == MV_UI_CHANGE) { wxs.show = a->value != 0; wx_save(); return 1; }
+	if (a->id == wx_c_r || a->id == wx_f_r) { if (a->what == MV_UI_CHANGE && a->value) { wxs.units_f = a->id == wx_f_r; wx_save(); } return 1; }
+	if (a->id == wx_ip_r && a->what == MV_UI_CHANGE && a->value) { wxs.set = 0; wx_save(); return 1; }
+	if (a->id == wx_set_r && a->what == MV_UI_CHANGE && a->value) {
+		if (wxs.lat[0] && wxs.lon[0]) { wxs.set = 1; wx_save(); }
+		else { mv_ui_set(u, wx_set_r, 0); mv_ui_set(u, wx_ip_r, 1); mv_ui_focus(u, wx_field); mv_ui_text(u, wx_msg, T(231, "Type a city's name and press «Find».")); }
+		return 1;
+	}
+	if ((a->id == wx_find_b && a->what == MV_UI_PRESS) || (a->id == wx_field && a->what == MV_UI_ENTER)) { wx_search(); return 1; }
+	if (a->id == wx_list && (a->what == MV_UI_CHANGE || a->what == MV_UI_ENTER) && a->value >= 0 && a->value < wx_nfound) {
+		const struct wx_place *p = &wx_found[a->value];
+		snprintf(wxs.lat, sizeof wxs.lat, "%s", p->lat);
+		snprintf(wxs.lon, sizeof wxs.lon, "%s", p->lon);
+		snprintf(wxs.name, sizeof wxs.name, "%s", p->name);
+		wxs.set = 1;
+		wx_save();
+		mv_ui_text(u, wx_field, wxs.name);
+		mv_ui_set(u, wx_set_r, 1);
+		mv_ui_set(u, wx_ip_r, 0);
+		mv_ui_text(u, wx_msg, "");
+		return 1;
+	}
+	return a->id == wx_field || a->id == wx_list;
+}
+
 /* ---------------------------------------------------------------- the window */
 static void decor(void)                 /* after ui's drawing: the page's title (13 bold), About's logo and name */
 {
@@ -979,6 +1137,7 @@ static void show(int p)
 	if (p == P_SOUND) sound_show();
 	if (p == P_START) start_show(0);
 	if (p == P_LOOK) look_show();
+	if (p == P_WEATHER) wx_show();
 	if (p == P_NET) { nm_vis[0] = nm_vis[1] = -1; net_show(); if (!has_time && ns_ok && (ns.joined & 1)) work(W_TIME, 0); }
 	for (int k = 0; k < npg; k++) if (pg[k] == p) mv_ui_set(u, side, k);
 	char t[64];
@@ -1008,6 +1167,7 @@ static int by_arg[NPAGES], nargs;
 static int page_of(const char *a)
 {
 	return !strcmp(a, "about") ? P_ABOUT : !strcmp(a, "look") ? P_LOOK : !strcmp(a, "time") ? P_TIME
+	     : !strcmp(a, "weather") && has_wx ? P_WEATHER
 	     : a[0] >= '1' && a[0] <= '0' + nargs ? by_arg[a[0] - '1'] : P_KBD;
 }
 
@@ -1028,19 +1188,24 @@ int main(int argc, char **argv)
 	mv_put(ic16, 16 * 4, 0, nicon16[0], 16, 16, 32, MV_FMT_ARGB4444);
 	mv_put(ic16, 16 * 5, 0, aicon16, 16, 16, 32, MV_FMT_ARGB4444);
 	mv_put(ic16, 16 * 6, 0, vicon16, 16, 16, 32, MV_FMT_ARGB4444);
+	mv_put(ic16, 16 * 7, 0, wicon16, 16, 16, 32, MV_FMT_ARGB4444);
+	{
+		struct mv_stat st = { .size = sizeof st };
+		has_wx = mv_stat(WX_PAGE_APP, &st) == 0;   /* О41: the system's weather there */
+	}
 	int has_snd = mv_snd_get(&sc) == 0;     /* no snd: no Звук */
 	has_net = mv_net_status(&ns) == 0;       /* the net library of the kernel: always (no module: «Нет на этой плате») */
-	static const int order[NPAGES] = { P_KBD, P_LOOK, P_TIME, P_SOUND, P_NET, P_START, P_ABOUT };
-	nargs = 0;                              /* «Settings.mvx 3»: the pages counted without «Вид» (О27), as before it */
-	for (int k = 0; k < NPAGES; k++) if ((order[k] != P_SOUND || has_snd) && (order[k] != P_NET || has_net)) {
+	static const int order[NPAGES] = { P_KBD, P_LOOK, P_TIME, P_SOUND, P_NET, P_WEATHER, P_START, P_ABOUT };
+	nargs = 0;                              /* «Settings.mvx 3»: the pages counted without «Вид» (О27), «Погода» (О41), as before them */
+	for (int k = 0; k < NPAGES; k++) if ((order[k] != P_SOUND || has_snd) && (order[k] != P_NET || has_net) && (order[k] != P_WEATHER || has_wx)) {
 		pg[npg++] = order[k];
-		if (order[k] != P_LOOK) by_arg[nargs++] = order[k];
+		if (order[k] != P_LOOK && order[k] != P_WEATHER) by_arg[nargs++] = order[k];
 	}
 	if (logo) mv_put(logo, 0, 0, slogo48, 48, 48, 96, MV_FMT_ARGB4444);
 	mv_win_menu(w, menu, sizeof menu / sizeof menu[0]);
 	mv_locale_get(&cfg);
 	{
-		static const char *const tn[NPAGES] = { "1", "2", "3", "4", "5", "6", "7" };
+		static const char *const tn[NPAGES] = { "1", "2", "3", "4", "5", "6", "7", "8" };
 		struct mv_ui_item it = { sizeof it, MV_UI_TABS, MV_UI_OFF, -2000, 0, 300, 0, 0, 0, 0, "", 0, 0, 0, 0, 0 };
 		tabs = mv_ui_add(u, &it);
 		mv_ui_items(u, tabs, tn, NPAGES);
@@ -1059,6 +1224,7 @@ int main(int argc, char **argv)
 	if (has_net) net_page();
 	start_page();
 	look_page();
+	if (has_wx) wx_page();
 	about_page();
 	kbd_show();
 	tz_show();
@@ -1072,6 +1238,7 @@ int main(int argc, char **argv)
 		if ((page == P_TIME || page == P_SOUND) && to > 250000) to = 250000;   /* the clock, the sound looked at 4 times a second */
 		if (page == P_NET && to > 250000) to = 250000;   /* the network every 2 s, the time when it comes */
 		if (page == P_START && to > 1000000) to = 1000000;   /* autostart.cfg looked at once a second */
+		if (wx_searching && to > 100000) to = 100000;       /* О41: the places found */
 		if (sc_dirty && to > 100000) to = 100000;
 		int got = mv_event(&e, to) == 1;
 		if (th_new()) { fonts(); mv_ui_draw(u); decor(); }
@@ -1104,6 +1271,7 @@ int main(int argc, char **argv)
 		if (a.id == side && a.what == MV_UI_CHANGE) { if (a.value >= 0 && a.value < npg) show(pg[a.value]); continue; }
 		if (page == P_START && start_act(&a)) continue;
 		if (page == P_LOOK && look_act(&a)) continue;
+		if (page == P_WEATHER && wx_act(&a)) continue;
 		if (page == P_NET && a.what == MV_UI_PRESS && (a.id == nm_pick[0] || a.id == nm_pick[1])) {
 			choose(a.id == nm_pick[1]);
 			net_show();

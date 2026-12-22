@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar apptemplatetest
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -457,7 +457,7 @@ $(KB)/wm.h: os/lib/wm.def os/lib/wm.lock tools/mklib.py   # published О6.5 (19 
 	@python3 tools/mklib.py $< $(KB) >/dev/null
 $(KB)/wm_table.o: $(KB)/wm.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/wm_table.S
-$(KB)/wm.o: os/wm/wm.c $(wildcard os/wm/*.h) os/ui/look.h os/ui/dark.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h $(KB)/locale.h $(KB)/snd.h os/include/l10n.h os/include/theme.h
+$(KB)/wm.o: os/wm/wm.c $(wildcard os/wm/*.h) apps/weather/wxcore.h os/ui/look.h os/ui/dark.h $(KHDR) $(KB)/exec.h $(KB)/gfx.h $(KB)/wm.h $(KB)/locale.h $(KB)/snd.h os/include/l10n.h os/include/theme.h
 	$(CC) $(KCFLAGS) -Ios/wm -c -o $@ $<
 # ui (О4.7, OS-API 51): a built-in library, run in the caller's process (os/ui; look.h from docs/sketches/o4_ui.py --c)
 $(KB)/ui.h: os/lib/ui.def os/lib/ui.lock tools/mklib.py   # published О6.5
@@ -840,7 +840,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := apps/power/ru.cat apps/devices/ru.cat os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/catalog/ru.cat apps/basic/ru.cat apps/mcode/ru.cat apps/burrow/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := apps/power/ru.cat apps/devices/ru.cat os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/catalog/ru.cat apps/basic/ru.cat apps/mcode/ru.cat apps/burrow/ru.cat apps/weather/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/MalvinaSans-13.mvf $(O4)/badfonts
@@ -1586,11 +1586,12 @@ $(O4)/files.mvx: $(FILESSRC) $(FILESAPP)/icons.h $(COMMONAPP)/icon32.h os/exec/m
 	python3 tools/mkmvx2.py $(O4)/files.elf $@ --name Files --version "$(call PKGVER,files)" --gui --icon $(FILESAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 # О6.3 Settings.mvx: «Настройки» (apps/settings; sicons.h, icon.png: docs/sketches/o6_settings_pages.py --icons, committed)
 SETAPP := apps/settings
-$(O4)/settings.mvx: $(SETAPP)/settings.c $(SETAPP)/sicons.h $(SETAPP)/nicons.h $(SETAPP)/aicon.h $(SETAPP)/vicon.h os/wm/autostart.h $(KB)/net.h $(SETAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/settings/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/settings.mvx: $(SETAPP)/settings.c apps/weather/wxcore.h apps/games/mghttp.c apps/games/mghttp.h $(SETAPP)/sicons.h $(SETAPP)/nicons.h $(SETAPP)/aicon.h $(SETAPP)/vicon.h $(SETAPP)/wicon.h os/wm/autostart.h $(KB)/net.h $(SETAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/settings/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O4)/settings
-	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SETAPP) -iquote os/wm -c -o $(O4)/settings/settings.o $(SETAPP)/settings.c
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SETAPP) -iquote os/wm -iquote apps/weather -iquote apps/games -c -o $(O4)/settings/settings.o $(SETAPP)/settings.c
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/settings/mvx2info.o os/exec/mvx2info.c
-	$(O2LD) -o $(O4)/settings.elf $(OP)/crt0.o $(O4)/settings/settings.o $(O4)/settings/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote apps/games -c -o $(O4)/settings/mghttp.o apps/games/mghttp.c
+	$(O2LD) -o $(O4)/settings.elf $(OP)/crt0.o $(O4)/settings/settings.o $(O4)/settings/mvx2info.o $(O4)/settings/mghttp.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(O4)/settings.elf $@ --name Settings --version "$(call PKGVER,settings)" --gui --icon $(SETAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 # Б1.1 Calculator.mvx: «Калькулятор» (apps/calc; calccore.c the numbers, built on the PC too: b1calc; icon.png:
 # docs/sketches/b11_calc.py --icon A, committed); calc-mut: from CALC_SRC / CALCCORE_SRC into CALC_OUT.mvx
@@ -1665,6 +1666,24 @@ BURICONS := back fwd reload stop home star star_on
 burrow-icons:
 	python3 tools/mkicons.py $(BURAPP)/icons.h bicon 18 --color star_on $(foreach i,$(BURICONS),$(BURAPP)/icons/$(i).svg)
 .PHONY: burrow-icons
+# О41: the weather pictures of the top bar (os/wm/wxicons/<name>.svg, drawn from docs/sketches/o41_weather.py): one PNG,
+# committed, put on the disk as /System/Weather/icons.png (wm loads it when the weather is shown; not in the kernel)
+WXICONS := clear clear_n partly partly_n cloudy fog drizzle rain snow thunder
+wx-icons:
+	python3 tools/mkicons.py os/wm/wxicons.png --strip 48,24,16 $(foreach i,$(WXICONS),os/wm/wxicons/$(i).svg)
+	python3 tools/mkicons.py os/wm/wxicons.png --tile 72 32 16 wicon16 apps/settings/wicon.h "«малооблачно» 16, the page «Погода» of Settings"
+.PHONY: wx-icons
+weather-mvx: $(ROOT)/build/o41weather/weather.mvx
+.PHONY: weather-mvx
+# О41: the command weather (apps/weather; its HTTP: apps/games/mghttp.c), /disk/System/Bin/weather.mvx
+WXAPP := apps/weather
+O41 := $(ROOT)/build/o41weather
+$(O41)/weather.mvx: $(WXAPP)/weather.c $(WXAPP)/wxcore.h apps/games/mghttp.c apps/games/mghttp.h $(O5C)/cmd.o $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h tools/mkmvx2.py ld/os_mvx2.ld
+	@mkdir -p $(O41)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(CMDAPP) -I$(WXAPP) -iquote apps/games -c -o $(O41)/weather.o $(WXAPP)/weather.c
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote apps/games -c -o $(O41)/mghttp.o apps/games/mghttp.c
+	$(O2LD) -o $(O41)/weather.elf $(OP)/crt0.o $(O41)/weather.o $(O41)/mghttp.o $(O5C)/cmd.o $(OPIMP) $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(O41)/weather.elf $@ --name weather --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 BUR_SRC ?= $(BURAPP)/burrow.c
 BURCORE_SRC ?= $(BURAPP)/burrowcore.c
 BUR_OUT ?= $(O4)/burrow
@@ -2466,6 +2485,19 @@ $(O4)/o39bar.mvx: $(O39B)/barmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $
 o39bar: $(O4)/o39bar.mvx $(O4)/font.img $(O4)/settings.mvx $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O39B)/barcheck.py $(O39B)/run.sh $(wildcard $(O39B)/ref/*)
 	@$(O39B)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" 		"$(KOBJ) $(O4)/barmain.o $(O4)/barblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/settings.mvx
 .PHONY: o39bar
+# О41 o41weather: the weather of the top bar (wxcore.h on the PC, wm's mark and popover, Settings' «Погода», the command
+# weather -check) against tests/o41weather/wxsrv.py
+O41T    := tests/o41weather
+$(O4)/o41weather.mvx: $(O41T)/wxmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/locale.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/wxmain.o $(O41T)/wxmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/wxblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o41weather.elf $(KOBJ) $(O4)/wxmain.o $(O4)/wxblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o41weather.elf $@ --cross $(CROSS) >/dev/null
+o41weather: $(O4)/o41weather.mvx $(O4)/font.img $(O4)/settings.mvx $(ROOT)/build/o41weather/weather.mvx os/wm/wxicons.png $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O41T)/wxhost.c $(O41T)/wxsrv.py $(O41T)/wxcheck.py $(O41T)/run.sh $(wildcard $(O41T)/ref/*)
+	@$(O41T)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(O4)/wxmain.o $(O4)/wxblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(O4)/settings.mvx $(ROOT)/build/o41weather/weather.mvx "$(MAKE) -s -C $(CURDIR) settings-mut"
+.PHONY: o41weather
 
 # О7.4 o7vol: the volume in wm's top bar (tests/o7vol; OS-API 67 E)
 O7VL    := tests/o7vol
@@ -2769,16 +2801,17 @@ $(O4)/o6settings.mvx: $(O6SS)/setmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOB
 	python3 tools/mkmvx.py $(O4)/o6settings.elf $@ --cross $(CROSS) >/dev/null
 settings-mut:
 	@mkdir -p $(SET_OUT).d
-	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SETAPP) -iquote os/wm -c -o $(SET_OUT).d/settings.o $(SET_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SETAPP) -iquote os/wm -iquote apps/weather -iquote apps/games -c -o $(SET_OUT).d/settings.o $(SET_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(SET_OUT).d/mvx2info.o os/exec/mvx2info.c
-	$(O2LD) -o $(SET_OUT).elf $(OP)/crt0.o $(SET_OUT).d/settings.o $(SET_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote apps/games -c -o $(SET_OUT).d/mghttp.o apps/games/mghttp.c
+	$(O2LD) -o $(SET_OUT).elf $(OP)/crt0.o $(SET_OUT).d/settings.o $(SET_OUT).d/mvx2info.o $(SET_OUT).d/mghttp.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(SET_OUT).elf $(SET_OUT).mvx --name Settings --version "$(call PKGVER,settings)" --gui --icon $(SETAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETAPP)/ru.cat $(foreach l,uk ol zm,$(SETAPP)/$(l).cat os/wm/$(l).cat) tests/l10n/add_ru.sh $(O6SS)/setcheck.py tests/o6ui/o6uicheck.py $(O4US)/uicheck.py os/locale/keymaps/RU.kmap os/locale/keymaps/UA.kmap
 	@$(O6SS)/run.sh $(O4) $(EMU) $(O4)/o6settings.mvx $(O4)/settings.mvx "$(MAKE) -s -C $(CURDIR) settings-mut" \
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h os/include/theme.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c apps/burrow/ru.cat:apps/burrow/burrow.c
+CATS := apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c:os/wm/wxbar.h os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c apps/burrow/ru.cat:apps/burrow/burrow.c apps/weather/ru.cat:apps/weather/weather.c
 catcheck:
 	@for l in ru uk ol zm; do for c in $(CATS); do set -- $$(echo $$c | tr ':' ' '); f=$${1%/ru.cat}/$$l.cat; shift; python3 tools/catcheck.py $$l $$f "$$@" || exit 1; done; done
 .PHONY: catcheck
@@ -2968,6 +3001,7 @@ O6IMG_PARTS := $(ROOT)/build/o6board/o6demo.mvx \
 	$(ROOT)/build/sdk/o4/power.mvx \
 	$(ROOT)/build/sdk/o4/files.mvx \
 	$(ROOT)/build/sdk/o4/settings.mvx \
+	$(ROOT)/build/o41weather/weather.mvx \
 	$(ROOT)/build/sdk/o4/view.mvx \
 	$(ROOT)/build/sdk/o4/play.mvx \
 	$(ROOT)/build/o9mc/mc.mvx \

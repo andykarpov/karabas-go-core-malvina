@@ -1,0 +1,89 @@
+# Malvina OS: weather texts in "ru" (tools/catcheck.py --update; over each line its English)
+# no answer from the server
+2 нет ответа от сервера
+# here
+3 здесь
+# chosen
+4 выбранное
+# by IP
+5 по IP
+# Now %s, %s; feels like %s\n
+6 Сейчас %s, %s; ощущается как %s\n
+# wind %d m/s %s
+7 ветер %d м/с %s
+# , humidity %d %%
+8 , влажность %d %%
+# , pressure %d mm\n
+9 , давление %d мм\n
+# clear
+10 ясно
+# mainly clear
+11 преимущественно ясно
+# partly cloudy
+12 переменная облачность
+# overcast
+13 пасмурно
+# fog
+14 туман
+# drizzle
+15 морось
+# freezing drizzle
+16 ледяная морось
+# light rain
+17 небольшой дождь
+# rain
+18 дождь
+# heavy rain
+19 сильный дождь
+# freezing rain
+20 ледяной дождь
+# light snow
+21 небольшой снег
+# snow
+22 снег
+# heavy snow
+23 сильный снег
+# snow grains
+24 снежная крупа
+# showers
+25 ливни
+# snow showers
+26 снегопады
+# thunderstorm
+27 гроза
+# thunderstorm, hail
+28 гроза, град
+# Mo
+30 Пн
+# Tu
+31 Вт
+# We
+32 Ср
+# Th
+33 Чт
+# Fr
+34 Пт
+# Sa
+35 Сб
+# Su
+36 Вс
+# sunrise %s, sunset %s\n
+37 восход %s, закат %s\n
+# , %d mm
+38 , %d мм
+# N
+40 С
+# NE
+41 СВ
+# E
+42 В
+# SE
+43 ЮВ
+# S
+44 Ю
+# SW
+45 ЮЗ
+# W
+46 З
+# NW
+47 СЗ

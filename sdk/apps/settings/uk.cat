@@ -325,3 +325,43 @@
 210 Вибір діє, але зберегти його не вдалося (look.cfg).
 # Not enough memory.
 211 Не вистачає пам’яті.
+# Weather
+212 Погода
+# On the top bar:
+213 На верхньому рядку:
+# picture and temperature
+214 значок і температура
+# by the network address (IP) — now: %s
+215 за адресою в мережі (IP) — зараз: %s
+# by the network address (IP)
+216 за адресою в мережі (IP)
+# Place:
+217 Місце:
+# chosen:
+218 обране:
+# a city
+219 місто
+# Find
+220 Знайти
+# Temperature:
+221 Температура:
+# The forecast comes from karabas.uk (data by Open-Meteo, CC BY 4.0) every 30 minutes,
+222 Прогноз — з karabas.uk (дані Open-Meteo, CC BY 4.0), раз на 30 хвилин,
+# while there is a network. The server finds the place by IP; the chosen one is kept
+223 коли є мережа. Місце за IP визначає сервер; обране зберігається
+# in /disk/System/Settings/weather.cfg.
+224 у /disk/System/Settings/weather.cfg.
+# Looking…
+225 Шукаю…
+# Could not save weather.cfg.
+226 Не вдалося зберегти weather.cfg.
+# Busy with the network: try again in a moment.
+227 Мережа зайнята: спробуйте трохи згодом.
+# No answer from the server.
+228 Немає відповіді від сервера.
+# Nothing found.
+229 Нічого не знайдено.
+# Choose the place in the list.
+230 Виберіть місце у списку.
+# Type a city's name and press «Find».
+231 Введіть назву міста й натисніть «Знайти».
