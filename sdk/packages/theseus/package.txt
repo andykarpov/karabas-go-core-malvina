@@ -2,7 +2,7 @@
 # Not in the image. A new version: ver + show here, then mkstore.sh <key> <published catalog.txt> theseus
 outside
 ver 1
-show 0.1
+show 1.0
 os 0.12
 kind game
 name Theseus
