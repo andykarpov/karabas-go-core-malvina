@@ -42,19 +42,20 @@ print('%08X' % s)")
 	[ "$s" -ge 7000 ] && [ $((s % 700)) = 0 ] || { echo "  open.txt is not whole: $s"; return 1; }
 }
 R=
-all() {   # the three at a time, into a new directory R
+all() {   # the four at a time, into a new directory R
 	local k ok=0 pids=""
 	R=$(mktemp -d -p "$T")
 	try "$1/direct.mvx" B 1572864 "$R/direct" & pids="$!"
 	try "$1/high.mvx" H 1228800 "$R/high" & pids="$pids $!"
 	try "$1/ask.mvx" B 1572864 "$R/ask" & pids="$pids $!"
+	try "$1/term.mvx" B 1572864 "$R/term" & pids="$pids $!"
 	for k in $pids; do wait "$k" || ok=1; done
 	return $ok
 }
 all "$O" || { cat "$R"/*/out.txt; mkdir -p "$O/fail"; cp -r "$R"/. "$O/fail/"; echo "o22boot: FAILED"; exit 1; }
-cp "$R/ask/ask_000.png" "$O/ask.png"
+cp "$R/ask/ask_000.png" "$O/ask.png"; cp "$R/term/term_000.png" "$O/term.png"
 echo "o22boot: the machine as the ROM leaves it ($(wc -l < "$T/want.txt") lines, the frame), the program whole (copied up, down), the disk synced, back through the ROM: ok"
-echo "o22boot: to look at: $O/ask.png"
+echo "o22boot: to look at: $O/ask.png, $O/term.png (the Terminal's shell)"
 
 [ -n "$O4_NO_MUTANTS" ] && exit 0
 n=0
@@ -66,7 +67,7 @@ mutant() {   # $1 what, $2 a source under os/, $3 sed script: the kernel relinke
 	cmp -s "$src" "$T/$base" && { echo "o22boot: mutation '$1' changed nothing"; exit 1; }
 	${CROSS}gcc -I"$(dirname "$src")" -I"$SDK/os/exec" $KCFLAGS -w -Wno-error -c -o "$T/$obj" "$T/$base"
 	mkdir -p "$T/m"
-	for v in direct high ask; do
+	for v in direct high ask term; do
 		objs=""
 		for o in $OBJS; do if [ "$(basename "$o")" = "$obj" ]; then objs="$objs $T/$obj"; else objs="$objs $o"; fi; done
 		$LDCMD -o "$T/m.elf" $objs "$O/$v.o" "$O/blobs.o" $LIBS

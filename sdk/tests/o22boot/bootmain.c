@@ -25,6 +25,16 @@ static void check(const char *what, long got, long want)
 }
 static void quiet(int ms) { mv_sleep_us((uint32_t)ms * 1000); }
 __attribute__((unused)) static void keys(const char *s) { __mv_kdebug("EMU KEYS "); __mv_kdebug(s); __mv_kdebug("\n"); quiet(250); }
+__attribute__((unused)) static void typed(const char *s)   /* US keys: a-z, '/', '.', ' ', '|', '\n' */
+{
+	char b[40];
+	for (; *s; s++) {
+		int k = *s >= 'a' && *s <= 'z' ? 4 + *s - 'a' : *s == '/' ? 56 : *s == '.' ? 55 : *s == ' ' ? 44 : *s == '\n' ? 40 : 0;
+		if (*s == '|') snprintf(b, sizeof b, "225 49 49u 225u");
+		else snprintf(b, sizeof b, "%d %du", k, k);
+		keys(b);
+	}
+}
 static int windows(int w, int h)
 {
 	int n = 0;
@@ -82,6 +92,32 @@ int32_t k_init_task(void *arg)
 	check("  up / down", to > at, DIRECT[0] == 'h');
 	__mv_kdebug(bad ? "O22BOOT WRONG\n" : "O22BOOT GO\n");
 	check("does not come back", mv_boot("/disk/" DIRECT), 12345);
+#elif defined(TERM)
+	/* the shell of the Terminal (2026-12-22): the same question on the terminal; "n": not started, the system goes on; "y": started */
+	const char *av[] = { "Terminal.mvx", 0 };
+	struct mv_exec x = { sizeof x, "/disk/Programs/Terminal.mvx", av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
+	check("the Terminal starts", mv_exec(&x) > 0, 1);
+	quiet(3000);
+	int base = 0;
+	for (int k = 0; k < 7; k++) base += __mv_wm_hw[k].ctrl & 1;
+	typed("/disk/zbare.mvx\n");
+	quiet(1000);
+	typed("n\n");
+	quiet(800);
+	struct mv_stat st = { sizeof st };
+	check("n: the system goes on", mv_stat("/disk/zbare.mvx", &st), 0);
+	typed("/disk/zbare.mvx | cat\n");      /* not alone: told, not asked */
+	quiet(1000);
+	check("  a pipe: the system goes on", mv_stat("/disk/zbare.mvx", &st), 0);
+	typed("/disk/zbare.mvx\n");
+	quiet(1000);
+	__mv_kdebug("EMU SHOTS 1 term\n");
+	quiet(100);
+	check("its window", base > 0, 1);
+	__mv_kdebug(bad ? "O22BOOT WRONG\n" : "O22BOOT GO\n");
+	typed("y\n");
+	quiet(5000);
+	check("does not come back", 0, 1);
 #else
 	const char *av[] = { "Files.mvx", 0 };
 	struct mv_exec x = { sizeof x, "/disk/Programs/Files.mvx", av, 0, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };

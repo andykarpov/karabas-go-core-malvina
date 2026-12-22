@@ -2075,18 +2075,21 @@ $(O22)/probe_%.elf: $(O22S)/probe.S $(O22S)/probe.c ld/mvx.ld include/mv/hw.h
 	$(CC) $(ARCH) -DPATTERN=$(if $(filter H,$*),1228800,$(if $(filter B,$*),1572864,40960)) -c -o $(O22)/ps_$*.o $(O22S)/probe.S
 	$(CC) $(CFLAGS) --param=min-pagesize=0 -DNAME='"$*"' -c -o $(O22)/pc_$*.o $(O22S)/probe.c
 	$(LD) $(subst ld/mvx.ld,$(O22)/$*.ld,$(LDFLAGS)) -o $@ $(O22)/ps_$*.o $(O22)/pc_$*.o
-$(O22)/disk.img: $(O22S)/mkimg.py $(O22)/probe_A.elf $(O22)/probe_B.elf $(O22)/probe_H.elf $(O4)/files.mvx $(wildcard fonts/*.mvf) $(RUCATS) tests/l10n/add_ru.sh
+$(O22)/disk.img: $(O22S)/mkimg.py $(O22)/probe_A.elf $(O22)/probe_B.elf $(O22)/probe_H.elf $(O4)/files.mvx $(O5M)/term.mvx $(O5S)/sh.mvx $(wildcard fonts/*.mvf) $(RUCATS) tests/l10n/add_ru.sh
 	python3 $(O22S)/mkimg.py $@ $(O22) $(O4)/files.mvx fonts $(CROSS)
 	@tests/l10n/add_ru.sh $@
 	MTOOLS_SKIP_CHECK=1 mcopy -o -i $@ ::bare.mvx $(O22)/bare.mvx
-$(O22)/direct.mvx $(O22)/high.mvx $(O22)/ask.mvx: $(O22)/%.mvx: $(O22S)/bootmain.c $(O22)/blobs.o $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
-	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm $(if $(filter direct,$*),-DDIRECT='"bare.mvx"' -DHIGH_AT=0x10000)$(if $(filter high,$*),-DDIRECT='"high.mvx"' -DHIGH_AT=$(O22HIGH)) -c -o $(O22)/$*.o $<
+	MTOOLS_SKIP_CHECK=1 mmd -i $@ ::System/Bin
+	MTOOLS_SKIP_CHECK=1 mcopy -o -i $@ $(O5M)/term.mvx ::Programs/Terminal.mvx
+	MTOOLS_SKIP_CHECK=1 mcopy -o -i $@ $(O5S)/sh.mvx ::System/Bin/sh.mvx
+$(O22)/direct.mvx $(O22)/high.mvx $(O22)/ask.mvx $(O22)/term.mvx: $(O22)/%.mvx: $(O22S)/bootmain.c $(O22)/blobs.o $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm $(if $(filter direct,$*),-DDIRECT='"bare.mvx"' -DHIGH_AT=0x10000)$(if $(filter high,$*),-DDIRECT='"high.mvx"' -DHIGH_AT=$(O22HIGH))$(if $(filter term,$*),-DTERM) -c -o $(O22)/$*.o $<
 	$(LD) $(LDFLAGS) -o $(O22)/$*.elf $(KOBJ) $(O22)/$*.o $(O22)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O22)/$*.elf $@ --cross $(CROSS) >/dev/null
 $(O22)/blobs.o: tests/o3fs/blobs.S $(O5L)/pack.pak
 	@mkdir -p $(O22)
 	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $@ $<
-o22boot: $(O22)/direct.mvx $(O22)/high.mvx $(O22)/ask.mvx $(O22)/disk.img $(B)/loader.rom $(EMU) $(O22S)/run.sh
+o22boot: $(O22)/direct.mvx $(O22)/high.mvx $(O22)/ask.mvx $(O22)/term.mvx $(O22)/disk.img $(B)/loader.rom $(EMU) $(O22S)/run.sh
 	@$(O22S)/run.sh $(O22) $(EMU) $(B)/loader.rom $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ)" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o22boot
 # О6.3 o6en: the system in English, its built-in language (tests/o6en): titles checked, frames en_*.png to look at
