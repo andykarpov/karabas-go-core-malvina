@@ -1,5 +1,9 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.15.1 2026-12-22
+The calendar of the top bar no longer flickers every second: it is drawn aside and shown whole.
+ru Календарь в верхней строке больше не мигает каждую секунду: он рисуется в стороне и показывается целиком.
+uk Календар у верхньому рядку більше не блимає щосекунди: він малюється окремо й показується цілим.
 = 0.15 2026-12-22
 The clock no longer jumps 1 h 11 min 35 s ahead now and then; every 10 s it looks at the board's clock and follows it.
 ru Часы больше не прыгают иногда на 1 ч 11 мин 35 с вперёд; раз в 10 с они сверяются с часами платы и идут по ним.

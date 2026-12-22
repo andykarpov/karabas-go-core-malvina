@@ -1,6 +1,3 @@
-The clock no longer runs 71 minutes ahead and follows the board's clock
-A click on the keymap switches it, on the clock opens a calendar; the right button: a menu
-ru Часы больше не убегают на 71 минуту и сверяются с часами платы
-ru Щелчок по раскладке переключает её, по часам — календарь; правая кнопка — меню
-uk Годинник більше не тікає на 71 хвилину і звіряється з годинником плати
-uk Клацання по розкладці перемикає її, по годиннику — календар; права кнопка — меню
+The calendar of the top bar no longer flickers every second
+ru Календарь в верхней строке больше не мигает каждую секунду
+uk Календар у верхньому рядку більше не блимає щосекунди
