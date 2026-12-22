@@ -1128,6 +1128,7 @@ uint32_t __mv_wm_keysw(void);
 static void keymap_next(void);
 static void cal_open(void);
 static void cal_tick(void);
+static mv_surface_t *cal_bk;            /* О40: the calendar drawn here, then copied to the shown one: no half-drawn frame seen */
 struct k_input_ev;
 static void cal_mouse(const struct k_input_ev *m, int moved);
 static int look_safe(void);
@@ -2282,7 +2283,8 @@ static uint64_t hint_due;               /* Н3.0: the full screen's hint shown u
 static void layer0_off(void)
 {
 	if (msurf) free_later(msurf);
-	msurf = 0; tip_on = 0; hint_due = 0;
+	if (cal_bk) free_later(cal_bk);
+	msurf = 0; cal_bk = 0; tip_on = 0; hint_due = 0;
 	if (mopen != 2 && popm.isurf) { free_later(popm.isurf); popm.isurf = 0; }   /* no context menu: its icons go (OS-API 61) */
 	if (mopen != 3 && sysm.isurf) { free_later(sysm.isurf); sysm.isurf = 0; }   /* the sign's menu closed: the programs' icons go */
 }
@@ -2602,6 +2604,9 @@ static void vol_check(void)             /* from input(): snd's settings changed 
  * press outside or on the clock again: closed. */
 #define CAL_W 236
 #define CAL_H 292
+#define CAL_TX 1                        /* the rows of the time (its seconds: copied alone) */
+#define CAL_TY 1
+#define CAL_TH 50
 #define CAL_GX ((CAL_W - 7 * 30) / 2)   /* the days: 7 columns of 30, rows of 22 from y CAL_GY */
 #define CAL_GY 128
 #define CAL_BW 92                       /* «Сегодня» */
@@ -2609,6 +2614,7 @@ static void vol_check(void)             /* from input(): snd's settings changed 
 #define CAL_BY (CAL_H - 32)
 static int32_t cal_y, cal_m;            /* the month shown */
 static int64_t cal_shown = -1;          /* the second drawn */
+static int64_t cal_day = -1;            /* the day drawn (a new one: all again) */
 static int cal_hot;                     /* under the pointer: 1 ◀, 2 ▶, 3 «Сегодня», 0 none */
 static mv_font_t *cal_font;             /* the time's (30 px), kept */
 static void civil(int64_t days, int32_t *y, int32_t *m, int32_t *d)   /* days since 1970 -> the date (H. Hinnant) */
@@ -2669,11 +2675,20 @@ static void cal_text(mv_surface_t *s, mv_font_t *f, int32_t cx, int32_t y, const
 {
 	if (f) mv_text(s, f, cx - mv_text_width(f, t, -1) / 2, y, t, -1, c);
 }
-static void cal_paint(void)
+static void cal_paint_draw(mv_surface_t *s, int64_t t, int64_t dn);
+static void cal_paint_n(int full)       /* full 0: the second only - the time's rows copied, if the day is the same */
 {
-	mv_surface_t *s = msurf;
-	if (mopen != 5 || !s) return;
+	if (mopen != 5 || !msurf) return;
 	int64_t t = now_s(), dn = days_now();
+	if (!cal_bk) { cal_paint_draw(msurf, t, dn); cal_day = dn; return; }
+	cal_paint_draw(cal_bk, t, dn);
+	if (!full && dn == cal_day) mv_copy(msurf, CAL_TX, CAL_TY, cal_bk, &(mv_rect_t){ CAL_TX, CAL_TY, CAL_W - 2 * CAL_TX, CAL_TH });
+	else mv_copy(msurf, 0, 0, cal_bk, 0);
+	cal_day = dn;
+}
+static void cal_paint(void) { cal_paint_n(1); }
+static void cal_paint_draw(mv_surface_t *s, int64_t t, int64_t dn)
+{
 	int32_t ty, tm, td, sec = (int32_t)(t - dn * 86400);
 	civil(dn, &ty, &tm, &td);
 	cal_shown = t;
@@ -2732,6 +2747,7 @@ static void cal_open(void)
 	menu_opened();
 	layer0_off();
 	msurf = n; mshadow = 1;
+	cal_bk = mv_surface_new(CAL_W, CAL_H, MV_FMT_RGB565, 0);   /* none: drawn straight */
 	mx = SW - CAL_W - 4; my = TOPH; mw = CAL_W; mh = CAL_H;
 	cal_today();
 	cal_paint();
@@ -2774,7 +2790,7 @@ static void cal_key(uint32_t k)
 	else if (k == 0x4F || k == 0x4E) cal_move(1);            /* →, PgDn */
 	else if (k == 0x4A) { cal_today(); cal_paint(); }        /* Home */
 }
-static void cal_tick(void) { if (mopen == 5 && now_s() != cal_shown) cal_paint(); }   /* its seconds */
+static void cal_tick(void) { if (mopen == 5 && now_s() != cal_shown) cal_paint_n(0); }   /* its seconds */
 /* a key with no menu open: F10 opens the bar's first menu; a shortcut of the bar's menu is MV_EV_MENU; 1: taken */
 static int menu_hotkey(uint32_t k)
 {
