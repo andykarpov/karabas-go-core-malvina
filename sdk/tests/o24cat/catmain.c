@@ -416,6 +416,12 @@ static void system_(void)
 	key(41, 0);                             /* Esc: as «Позже» */
 	key(60, 0);
 	shot("s4");                             /* «Установлено» */
+	click(320, 494);                        /* О34: «История изменений…» of the row chosen there */
+	quiet(2500);
+	shot("h6");
+	check("  the history from «Установлено»", __mv_wm_titled("История изменений — Malvina"), 1);
+	key(41, 0);
+	quiet(800);
 	check("no more in updates.txt", strstr(text(K "updates.txt"), "Malvina") == 0, 1);
 	click(600, 494);                        /* «Убрать обновление» */
 	check("taken away", wait_for("/sd2" SYS_STATE, 0, 20), 1);

@@ -48,7 +48,7 @@ static int32_t ww = CW, wh = CH;
 static int quit, page, ru, kind; /* ru: the texts of the catalogue: 0 English, 1 Russian, 2 Ukrainian */        /* kind: 0 all, else CK_* + 1 */
 static char find[64];
 static struct mv_os_info oi = { .size = sizeof oi };
-static int32_t e_tabs, e_find, e_kind, e_do1, e_do1p, e_do2, e_all, e_daily, e_run, e_take, e_hist;
+static int32_t e_tabs, e_find, e_kind, e_do1, e_do1p, e_do2, e_all, e_daily, e_run, e_take, e_hist, e_hist2;
 
 static struct cs_set *S;                /* the catalogue shown; NULL: none yet */
 static mv_surface_t *ic32, *ic48;       /* its icons, side by side in columns of 16 */
@@ -410,6 +410,7 @@ static void controls(void)
 	mv_ui_text(u, e_take, h && ((h->sd > h->img && h->img) || fell(k)) ? T(55, "Take the update away") : T(54, "Remove…"));
 	mv_ui_enable(u, e_take, can_take(k));
 	mv_ui_enable(u, e_hist, has_history(k) && !hw);
+	mv_ui_enable(u, e_hist2, has_history(k) && !hw);
 	mv_ui_enable(u, e_run, k >= 0 && (h->img || h->sd) && !doing(k) && program_of(k));
 	nmenu = 0;
 	item(T(70, "File"), 1, 0, 0, 0, 0);
@@ -493,6 +494,7 @@ static void build(void)
 	e_do2 = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM, CW - 130, CH - 60, 120, 0, 2, T(51, "Update"));
 	e_run = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM, CW - 290, CH - 60, 120, 0, 3, T(52, "Run"));
 	e_take = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM, CW - 160, CH - 60, 150, 0, 3, T(54, "Remove…"));
+	e_hist2 = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM, CW - 470, CH - 60, 170, 0, 3, T(184, "History of changes…"));
 #undef ADD
 }
 
@@ -1106,7 +1108,7 @@ static void ui_act(const struct mv_ui_act *a)
 	else if (a->id == e_all) { for (int k = 0; S && k < S->c.n; k++) if (state(k) == CS_UPDATE && !doing(k) && !queued(k)) strcpy(queue[nqueue++], S->c.p[k].id); next_order(); refresh(); }
 	else if (a->id == e_run) run(sel_pkg());
 	else if (a->id == e_take) take(sel_pkg());
-	else if (a->id == e_hist) hist_open(sel_pkg());
+	else if (a->id == e_hist || a->id == e_hist2) hist_open(sel_pkg());
 }
 static void menu_act(uint32_t id)
 {
