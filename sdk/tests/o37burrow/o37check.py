@@ -4,14 +4,16 @@
 
 Each O37SHOT line: the window (or the question) at x y w h of <name>_000.png; pixel by pixel. The servers' ports (free
 ones each run) are masked: the address field (b2 .. b9, z1), the start page's addresses (b1) and the Gopher link in the
-Gemini page's text is not shown (only its label)."""
+Gemini page's text is not shown (only its label). The loading strip runs: masked in b7l."""
 import os
 import sys
 
 from PIL import Image
 
 FIELD = (1 + 202, 25 + 5, 740 - 202 - 44, 26)
-MASK = {'b1': [FIELD, (1 + 96, 25 + 36 + 56, 400, 3 * 44)], 'b4': []}
+STATUS = (1, 25 + 510 - 19, 740, 19)
+MASK = {'b1': [FIELD, (1 + 96, 25 + 36 + 56, 400, 3 * 44)], 'b4': [], 'b7l': [FIELD, (1, 25 + 33, 740, 2)],
+        'b7h': [FIELD, STATUS], 'b7k': [FIELD, STATUS]}   # b7h, b7k: the link's address (the port) in the status line   # b7l: the strip runs
 
 
 def main():

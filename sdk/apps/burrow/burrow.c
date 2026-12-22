@@ -50,6 +50,9 @@ static mv_catalog_t *l10n_cat;
 #define C_OFF TH(0xFFA0A6B0u, TD_OFF)
 #define C_LINK TH(0xFF2850A0u, 0xFF8CB0F0u)
 #define C_SEL TH(0xFFDCE6F6u, TD_SEL)
+#define C_SELB TH(0xFF78A0D7u, 0xFF5A82C8u)     /* О38: the selected link's band, its edge */
+#define C_TRACK TH(0xFFE1E8F2u, TD_SEP)         /* О38: the loading strip */
+#define C_RUN TH(0xFF3C78D2u, 0xFF5A8CDCu)
 #define C_PRE TH(0xFFF1F2F4u, 0xFF182031u)
 #define C_QUOTE TH(0xFFB8BEC8u, TD_LINE)
 #define C_ACC 0xFF3C5A8Cu
@@ -352,7 +355,8 @@ static struct {
 	int32_t but_y;                  /* where draw_msg put them (the page's y) */
 	int32_t *rowy;                  /* the rows' tops (and one past) */
 	int32_t total;
-	int sel;                        /* the selected link (-1) */
+	int sel;                        /* the selected link (-1): the keys' (a click does not set it) */
+	int hover, hbut;                /* О38: the link under the pointer (-1), the button under it (0) */
 	char fname[96];
 	char url[BU_URL + 300];          /* the address of the page shown (its links resolve against it) */
 } P;
@@ -403,7 +407,7 @@ static void page_free(void)
 	free(P.rowy);
 	if (P.img) mv_surface_free(P.img);
 	memset(&P, 0, sizeof P);
-	P.sel = -1;
+	P.sel = P.hover = -1;
 }
 static void lay(void)
 {
@@ -477,6 +481,35 @@ static void ico(int32_t x, int32_t y, char t)
 		frame(x + 1, y, 11, 12, ink); fill(x + 3, y + 3, 7, 1, ink); fill(x + 3, y + 6, 7, 1, ink); fill(x + 3, y + 9, 5, 1, ink);
 	}
 }
+static const int8_t cs10[36][2] = {             /* cos, sin * 64 by 10 degrees (y down: clockwise) */
+	{ 64, 0 }, { 63, 11 }, { 60, 22 }, { 55, 32 }, { 49, 41 }, { 41, 49 }, { 32, 55 }, { 22, 60 }, { 11, 63 }, { 0, 64 }, { -11, 63 }, { -22, 60 },
+	{ -32, 55 }, { -41, 49 }, { -49, 41 }, { -55, 32 }, { -60, 22 }, { -63, 11 }, { -64, 0 }, { -63, -11 }, { -60, -22 }, { -55, -32 }, { -49, -41 }, { -41, -49 },
+	{ -32, -55 }, { -22, -60 }, { -11, -63 }, { 0, -64 }, { 11, -63 }, { 22, -60 }, { 32, -55 }, { 41, -49 }, { 49, -41 }, { 55, -32 }, { 60, -22 }, { 63, -11 } };
+static void arrow_arc(int32_t cx, int32_t cy, int a0, int a1)   /* an arc of radius 7 from a0 to a1 (tens of degrees), its head at a1 */
+{
+	for (int a = a0; a < a1; a++)
+		for (int32_t r = 6; r <= 7; r++) {
+			const int8_t *p = cs10[a % 36], *q = cs10[(a + 1) % 36];
+			line(cx + (p[0] * r + 32) / 64, cy + (p[1] * r + 32) / 64, cx + (q[0] * r + 32) / 64, cy + (q[1] * r + 32) / 64, C_TXT);
+		}
+	const int8_t *e = cs10[a1 % 36];
+	int32_t ex = cx * 64 + e[0] * 13 / 2, ey = cy * 64 + e[1] * 13 / 2;      /* on the arc's middle */
+	int32_t tx = -e[1], ty = e[0];                  /* the way it goes */
+	int32_t px = ex + tx * 4, py = ey + ty * 4;     /* the tip */
+	for (int k = -4; k <= 4; k++) {                 /* the head: lines from the tip to its base */
+		int32_t bx = ex + e[0] * k * 3 / 4 - tx, by = ey + e[1] * k * 3 / 4 - ty;
+		line((px + 32) / 64, (py + 32) / 64, (bx + 32) / 64, (by + 32) / 64, C_TXT);
+	}
+}
+static void strip_fill(void)                    /* О38: the loading strip at the toolbar's foot: a piece runs */
+{
+	int32_t y = TB_H - 3;
+	fill(0, y, ww, 2, loading ? C_TRACK : C_BAR);
+	if (!loading) return;
+	int32_t seg = 160, x = (int32_t)((uint32_t)(mv_time_us() / 1000) % 1600u * (uint32_t)(ww + seg) / 1600u) - seg;
+	int32_t x0 = x < 0 ? 0 : x, x1 = x + seg > ww ? ww : x + seg;
+	if (x1 > x0) fill(x0, y, x1 - x0, 2, C_RUN);
+}
 static void tool_box(int32_t x, int32_t on, int pressed)
 {
 	fill(x, 5, 28, 26, pressed ? C_SEL : C_PAGE);
@@ -495,9 +528,9 @@ static void draw_tools(void)
 	tool_box(72, 1, 0);
 	if (loading) {                                  /* stop */
 		line(79, 11, 93, 25, C_TXT); line(80, 11, 94, 25, C_TXT); line(93, 11, 79, 25, C_TXT); line(94, 11, 80, 25, C_TXT);
-	} else {                                        /* reload: a ring with an arrow */
-		disc(86, 18, 7, C_TXT); disc(86, 18, 5, C_PAGE); fill(86, 10, 8, 7, C_PAGE);
-		line(86, 11, 90, 8, C_TXT); line(86, 11, 90, 14, C_TXT); line(87, 11, 91, 8, C_TXT); line(87, 11, 91, 14, C_TXT);
+	} else {                                        /* reload (sketch o37-burrow2 Б): two half arrows round */
+		arrow_arc(86, 18, 20, 33);
+		arrow_arc(86, 18, 2, 15);
 	}
 	tool_box(104, 1, 0);                            /* the start page: a house */
 	line(110, 18, 118, 10, C_TXT); line(118, 10, 126, 18, C_TXT); line(110, 19, 118, 11, C_TXT); line(118, 11, 126, 19, C_TXT);
@@ -531,12 +564,19 @@ static void draw_tools(void)
 		for (int a1 = 0; a1 + 1 < nx; a1 += 2) { int32_t l = xs[a1] < xs[a1 + 1] ? xs[a1] : xs[a1 + 1], r = xs[a1] ^ xs[a1 + 1] ^ l; fill(cx + l, cy + y, r - l + 1, 1, C_STAR); }
 	}
 	for (int k = 0; k < 10; k++) line(cx + st[k][0], cy + st[k][1], cx + st[(k + 1) % 10][0], cy + st[(k + 1) % 10][1], on ? 0xFFB88000u : C_DIM);
+	strip_fill();
 }
 static void show_tools(void)
 {
 	show(0, 0, 200, TB_H);
 	show(ww - 42, 0, 42, TB_H);
-	show(0, TB_H - 1, ww, 1);
+	show(0, TB_H - 3, ww, 3);
+}
+static int link_url(int l, char *b, size_t n)  /* a link's address: 1 */
+{
+	if (P.kind == K_START) { if (l < 0 || l >= nbm) return 0; snprintf(b, n, "%s", bms[l].url); return 1; }
+	if (P.kind != K_MENU && P.kind != K_GEM) return 0;
+	return !bu_link_url(&P.p, P.url, l, b, n);
 }
 static void draw_status(void)
 {
@@ -551,6 +591,10 @@ static void draw_status(void)
 		else if (N.stage == 1) snprintf(b, sizeof b, T(41, "Connecting to %s…"), N.host[0] ? N.host : "ZiFi32");
 		else if (N.stage == 2) snprintf(b, sizeof b, T(42, "TLS handshake with %s (up to 30 s): %lu s"), N.host, (unsigned long)s);
 		else snprintf(b, sizeof b, T(43, "Receiving: %lu KB"), (unsigned long)((N.n + 1023) / 1024));
+	} else if (P.hover >= 0 && link_url(P.hover, b, sizeof b)) {
+	} else if (P.sel >= 0 && link_url(P.sel, b, sizeof b)) {
+		size_t l = strlen(b);
+		snprintf(b + l, sizeof b - l, " · %s", T(115, "↑ ↓ links · Enter opens · Backspace back"));
 	} else snprintf(b, sizeof b, "%s", P.status);
 	text(r11, 8, wh - 6, b, -1, C_DIM);
 }
@@ -615,7 +659,7 @@ static void draw_page(void)
 		for (int i = 0; i < nbm; i++) {
 			int32_t y = oy + 56 + i * 44;
 			if (y + 44 < top || y > top + ph) continue;
-			if (P.sel == i) fill(PX, y, pw - 2 * PX, 42, C_SEL);
+			if (P.sel == i) { fill(PX, y, pw - 2 * PX, 42, C_SEL); frame(PX, y, pw - 2 * PX, 42, C_SELB); }
 			struct bu_url bu;
 			int g = !bu_parse(bms[i].url, &bu) && bu.scheme == BU_GEMINI;
 			const char *bt = g ? "gemini" : "gopher";
@@ -623,6 +667,7 @@ static void draw_page(void)
 			frame(PX + 10, y + 8, bw, 15, g ? C_GEM : C_GOPH);
 			text(r11, PX + 15, y + 19, bt, -1, g ? C_GEM : C_GOPH);
 			text(b13, PX + 80, y + 18, bms[i].title, -1, C_LINK);
+			if (P.hover == i && b13) fill(PX + 80, y + 20, mv_text_width(b13, bms[i].title, -1), 1, C_LINK);
 			const char *sh = bms[i].url + (strncmp(bms[i].url, "gopher://", 9) && strncmp(bms[i].url, "gemini://", 9) ? 0 : 9);
 			text(r11, PX + 80, y + 34, sh, -1, C_DIM);
 		}
@@ -636,13 +681,14 @@ static void draw_page(void)
 			int32_t y = oy + P.rowy[i], h = row_h(r->style);
 			int32_t x = PX + r->indent;
 			if (r->style == S_MONO && P.kind == K_GEM) fill(PX, y, pw - 2 * PX, h, C_PRE);
-			if (r->link >= 0 && r->link == P.sel) fill(PX, y, pw - 2 * PX, h, C_SEL);
+			if (r->link >= 0 && r->link == P.sel) { fill(PX, y, pw - 2 * PX, h, C_SEL); frame(PX, y, pw - 2 * PX, h, C_SELB); }
 			if (r->style == S_QUOTE) fill(PX + 2, y + 1, 3, h - 2, C_QUOTE);
 			if (r->icon == '*') disc(PX + 9, y + h / 2, 2, C_TXT);
 			else if (r->icon) ico(PX + 2 + (r->icon == '>' ? 2 : 0), y + (h - 12) / 2, r->icon);
 			uint32_t c = r->link >= 0 ? C_LINK : r->style == S_QUOTE ? C_DIM : C_TXT;
 			int32_t base = r->style == S_H1 ? 26 : r->style == S_H2 ? 21 : r->style == S_H3 ? 18 : r->style == S_MONO || r->style == S_INFO || r->style == S_MLINK ? 13 : 14;
 			text(font_of(r->style), x, y + base, r->s, r->len, c);
+			if (r->link >= 0 && r->link == P.hover) fill(x, y + base + 2, wf(0, r->style, r->s, r->len), 1, C_LINK);
 		}
 	} else if (P.kind == K_IMAGE && P.img) {
 		mv_rect_t from = { 0, 0, P.img_w, P.img_h };
@@ -999,6 +1045,7 @@ static void go(const char *url, int push)
 	page_focus = 1;
 	if (bu_parse(url, &bu)) {
 		msg_page(K_ERR, 0, T(77, "The page did not open"), T(97, "That is not an address: gopher://…, gemini://… or a server's name."), 0, 0);
+		lay(); scroll = 0; scroll_set();
 		redraw();
 		return;
 	}
@@ -1008,7 +1055,7 @@ static void go(const char *url, int push)
 		addr_set(norm);
 		msg_page(K_ERR, 0, T(113, "The ZiFi32 cannot ask this"), T(114, "Its firmware sends a Gopher selector without spaces and without a search's words. A search and such pages need the ESP8266 module."), 0, 0);
 		snprintf(P.url, sizeof P.url, "%s", norm);
-		lay(); scroll_set(); title_set(); redraw();
+		lay(); scroll = 0; scroll_set(); title_set(); redraw();
 		return;
 	}
 	if (bu.scheme == BU_GOPHER && bu.type == '7' && !bu.query[0]) { search_ask(norm, 0, 0); return; }   /* the question first: no page yet */
@@ -1016,29 +1063,28 @@ static void go(const char *url, int push)
 	else if (push == 2 && hpos >= 0) { free(hist[hpos].url); hist[hpos].url = strdup(norm); }
 	if (push != 2) load_pushed = push == 1;
 	addr_set(norm);
-	scroll = 0;
-	want_scroll = push == 0 && hpos >= 0 ? hist[hpos].scroll : 0;
-	if (bu.scheme == BU_START) { start_page(); P.url[0] = 0; lay(); scroll_set(); title_set(); redraw(); return; }
+	want_scroll = push == 0 && hpos >= 0 ? hist[hpos].scroll : 0;   /* О38: the page shown keeps its place until the new one comes */
+	if (bu.scheme == BU_START) { start_page(); P.url[0] = 0; lay(); scroll = want_scroll; scroll_set(); title_set(); redraw(); return; }
 	if (bu.scheme == BU_HTTP || bu.scheme == BU_HTTPS || bu.scheme == BU_OTHER) {
 		char t[BU_URL + 200];
 		snprintf(t, sizeof t, T(98, "%s is a page of the web: it will open in a future HTTP browser. The address is in the field above: Ctrl+C copies it."), url);
 		msg_page(K_WEB, 0, T(99, "A link to the web"), t, 0, 0);
 		P.sign = 2;
 		snprintf(P.url, sizeof P.url, "%s", norm);
-		lay(); scroll_set(); title_set(); redraw();
+		lay(); scroll = want_scroll; scroll_set(); title_set(); redraw();
 		return;
 	}
 	if (bu.scheme == BU_GOPHER && (bu.type == '8' || bu.type == 'T')) {
 		msg_page(K_WEB, 0, T(100, "A telnet link"), T(101, "Burrow does not open telnet sessions."), 0, 0);
 		snprintf(P.url, sizeof P.url, "%s", norm);
-		lay(); scroll_set(); title_set(); redraw();
+		lay(); scroll = want_scroll; scroll_set(); title_set(); redraw();
 		return;
 	}
 	if (bu.scheme == BU_GEMINI) {
 		if (!(need_esp8266() & 1 << MV_NET_ESP8266)) {
 			msg_page(K_ERR, 0, T(77, "The page did not open"), T(102, "Gemini needs the ESP8266 module: the ZiFi32 gives no connections of a program's own."), B_RETRY, 0);
 			snprintf(P.url, sizeof P.url, "%s", norm);
-			lay(); scroll_set(); title_set(); redraw();
+			lay(); scroll = want_scroll; scroll_set(); title_set(); redraw();
 			return;
 		}
 	}
@@ -1218,6 +1264,30 @@ static void sel_visible(void)                   /* the selected link scrolled in
 	else if (y1 > scroll + page_h()) scroll = y1 - page_h() + 8;
 	scroll_set();
 }
+static int link_n(void) { return P.kind == K_START ? nbm : P.kind == K_MENU || P.kind == K_GEM ? P.p.nitem : 0; }
+static int link_is(int s)
+{
+	return P.kind == K_START ? s < nbm : P.kind == K_MENU ? P.p.it[s].type != 'i' && P.p.it[s].type != '3' : P.kind == K_GEM && P.p.gl[s].kind == G_LINK;
+}
+static int link_span(int s, int32_t *y0, int32_t *y1)   /* the page rows of link s: 1 */
+{
+	*y0 = *y1 = -1;
+	if (P.kind == K_START) { *y0 = 56 + s * 44; *y1 = *y0 + 44; return 1; }
+	if (P.rowy) for (int i = 0; i < P.p.nrow; i++) if (P.p.row[i].link == s) { if (*y0 < 0) *y0 = P.rowy[i]; *y1 = P.rowy[i + 1]; }
+	return *y0 >= 0;
+}
+static int lynx(int d)                          /* О38, ↑ ↓ as in Lynx: the next link on the screen selected; 0: none there */
+{
+	int n = link_n();
+	int32_t top = scroll, bot = scroll + page_h();
+	for (int s = P.sel < 0 ? (d > 0 ? 0 : n - 1) : P.sel + d; s >= 0 && s < n; s += d) {
+		int32_t y0, y1;
+		if (!link_is(s) || !link_span(s, &y0, &y1)) continue;
+		if (y0 >= top && y1 <= bot) { P.sel = s; return 1; }
+		if (d > 0 ? y0 >= bot : y1 <= top) return 0;   /* beyond the screen */
+	}
+	return 0;
+}
 static void next_link(int d)
 {
 	int n = P.kind == K_START ? nbm : P.p.nitem;
@@ -1320,7 +1390,7 @@ static void resize(int32_t nw, int32_t nh)
 }
 static uint32_t due(void)
 {
-	uint32_t t = u ? mv_ui_timeout(u) : MV_FOREVER, d = loading ? 250000 : MV_FOREVER;
+	uint32_t t = u ? mv_ui_timeout(u) : MV_FOREVER, d = loading ? 80000 : MV_FOREVER;   /* the strip runs */
 	return t < d ? t : d;
 }
 static void fonts(void)
@@ -1338,8 +1408,10 @@ static void page_key(uint32_t k, uint32_t m)
 {
 	int32_t ph = page_h();
 	switch (k) {
-	case 0x51: scroll += 40; break;                 /* ↓ */
-	case 0x52: scroll -= 40; break;                 /* ↑ */
+	case 0x51: if (!lynx(1)) scroll += 20; break;  /* ↓: the next link on the screen, else a line on */
+	case 0x52: if (!lynx(-1)) scroll -= 20; break; /* ↑ */
+	case 0x4F: if (P.sel >= 0) open_link(P.sel); return;   /* →: opens */
+	case 0x50: back(-1); return;                    /* ←: back */
 	case 0x4E: case 0x2C: scroll += ph - 40; break; /* PgDn, Space */
 	case 0x4B: scroll -= ph - 40; break;            /* PgUp */
 	case 0x4A: scroll = 0; break;                   /* Home */
@@ -1355,6 +1427,29 @@ static void page_key(uint32_t k, uint32_t m)
 	scroll_set();
 	draw_page();
 	show_page();
+	draw_status();
+	show(0, wh - ST_H, ww, ST_H);
+}
+static uint32_t cur_shape = 0xFFFFFFFFu;
+static int busy_ok = 1;
+static void cursor_set(void)                    /* О38: a hand over a link, the arrow with an hourglass while loading */
+{
+	uint32_t s = P.hover >= 0 || P.hbut ? MV_CURSOR_HAND : loading ? MV_CURSOR_BUSY : MV_CURSOR_ARROW;
+	if (s == MV_CURSOR_BUSY && !busy_ok) s = MV_CURSOR_WAIT;
+	if (s == cur_shape) return;
+	cur_shape = s;
+	if (mv_win_cursor(w, s) && s == MV_CURSOR_BUSY) { busy_ok = 0; cur_shape = MV_CURSOR_WAIT; mv_win_cursor(w, MV_CURSOR_WAIT); }   /* older than OS-API 99 */
+}
+static void hover_at(int32_t x, int32_t y)
+{
+	int l = link_at(x, y), b = l < 0 ? but_at(x, y) : 0;
+	if (l == P.hover && b == P.hbut) return;
+	P.hover = l;
+	P.hbut = b;
+	draw_page();
+	show_page();
+	draw_status();
+	show(0, wh - ST_H, ww, ST_H);
 }
 int main(int argc, char **argv)
 {
@@ -1396,6 +1491,8 @@ int main(int argc, char **argv)
 			draw_status();
 			show(0, wh - ST_H, ww, ST_H);
 		}
+		if (loading) { strip_fill(); show(0, TB_H - 3, ww, 2); }
+		cursor_set();
 		if (!got) {
 			if (mv_ui_event(u, 0, &a) == 1 && a.id == e_scroll) scroll_to(a.value);
 			continue;
@@ -1437,6 +1534,11 @@ int main(int argc, char **argv)
 			}
 			break;
 		}
+		case MV_EV_MOUSE_MOVE:
+			hover_at(ev.x, ev.y);
+			cursor_set();
+			if (mv_ui_event(u, &ev, &a) == 1 && a.id == e_scroll) scroll_to(a.value);
+			break;
 		case MV_EV_WHEEL:
 			scroll += ev.dy > 0 ? -48 : 48;
 			scroll_set();
@@ -1459,7 +1561,7 @@ int main(int argc, char **argv)
 				int b = but_at(ev.x, ev.y);
 				if (b) { press(b); menu_set(); break; }
 				int l = link_at(ev.x, ev.y);
-				if (l >= 0) { P.sel = l; open_link(l); menu_set(); }
+				if (l >= 0) { open_link(l); menu_set(); }   /* О38: the selection is the keys' */
 				break;
 			}
 			if (mv_ui_event(u, &ev, &a) == 1) { if (a.id == e_scroll) scroll_to(a.value); }

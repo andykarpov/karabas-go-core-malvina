@@ -103,6 +103,7 @@ struct mv_event {
 #define MV_CURSOR_SIZE_V 6
 #define MV_CURSOR_SIZE_D1 7            /* О4.7: the diagonal from the top left to the bottom right */
 #define MV_CURSOR_SIZE_D2 8            /* from the top right to the bottom left */
+#define MV_CURSOR_BUSY  9               /* OS-API 99 (О38): the arrow with an hourglass: works, the window still answers (older: MV_EINVAL) */
 #define MV_CURSOR_NONE  255
 
 struct mv_screen_info {

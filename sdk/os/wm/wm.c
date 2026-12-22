@@ -754,7 +754,8 @@ extern volatile uint32_t __mv_start_us;
 static int sys_want;                    /* О29: the sign clicked while its task reads the programs: the menu when it is done */
 static uint32_t sys_want_us;            /* since when (the hourglass after 0.3 s) */
 int32_t __mv_wm_sys_wants;              /* the tests: the menu put off so */
-#define CURSOR_START 9                  /* О29: cursors.h's last, wm's own */
+#define CURSOR_START 9                  /* О29: cursors.h's last; OS-API 99: programs too, as MV_CURSOR_BUSY */
+typedef char busy_is_start[CURSOR_START == MV_CURSOR_BUSY ? 1 : -1];
 static void update(void);
 /* window i to outer x, y with content cw x ch: new surfaces if the size changed (or forced: mv_win_resize) */
 static int32_t place(int i, int32_t x, int32_t y, int32_t cw, int32_t ch, int force)
@@ -1814,7 +1815,7 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 		return 0;
 	case WM_MENU: case WM_MENU_STATE: case WM_POPUP: return serve_menu(q, i, t);
 	case WM_CURSOR:
-		if (q->a > MV_CURSOR_SIZE_D2 && q->a != MV_CURSOR_NONE) return MV_EINVAL;   /* START (О29) is wm's own */
+		if (q->a > MV_CURSOR_BUSY && q->a != MV_CURSOR_NONE) return MV_EINVAL;   /* BUSY (OS-API 99) = wm's START (О29) */
 		w->cursor = (uint32_t)q->a;
 		return 0;
 	case WM_CURSOR_IMG: {           /* the server's copy: the program may free or change its surface */
@@ -3789,6 +3790,7 @@ static mv_surface_t *cur_surf;          /* the 7 shapes (cursors.h), one under a
 static int cur_rec = -1;                /* the record of K_PUB->input->ctab published, -1: none */
 static int cur_next = CURSOR_N;         /* the next record for a window's own image */
 int __mv_wm_no_cursor;                  /* the tests: no cursor (their frames are compared without it) */
+uint32_t __mv_wm_shape;                 /* the tests: the shape picked last (also with no cursor drawn) */
 
 /* what the cursor is now: dragging - MOVE; over a window - its own image or shape; else the arrow */
 /* О29 (sketch o29-busy.png): a program started on its own (os/exec/proc.c) and no window of it shown yet, at most 10 s.
@@ -3817,6 +3819,7 @@ static void cursor_pick(void)
 		int z;
 		if (hit(cx, cy, &z) >= 0 && (z & Z_EDGE)) shape = edge_shape(z & 15);
 	}
+	__mv_wm_shape = shape;
 	if (!cur_surf || __mv_wm_no_cursor || (shape >= CURSOR_N && !(t >= 0 && wins[t].cimg))
 	    || (bootpic && !desk_on) || downpic) {  /* no pointer on the boot screen (О8), on the last one (О28) */
 		in->cur = 0;
