@@ -26,6 +26,7 @@ mutant "О34: no Ctrl+H" catalog.c 's/1, 0x0B, MV_MOD_CTRL/1, 0, 0/'
 mutant "О34: no «Повторить»" catalog.c 's/mv_ui_show(hu, h_again, h_err \&\& !h_busy \&\& !h_want);/mv_ui_show(hu, h_again, 0);/'
 mutant "О34: PgDn not in the history" catalog.c 's/else if (key == 0x4E) h_top += pg;//'
 mutant "О34: the system's mark by the image" catalog.c 's/if (is_sys(k)) snprintf(h_cur/if (0) snprintf(h_cur/' system
+mutant "О34: no connection: the kept history not shown" cstore.c 's/else { got = card(0) ? get_file(p, b, CHG_TEXT) : -1; kept = 1; }/else { got = -1; kept = 1; }/'
 mutant "a damaged file taken" cstore.c 's/ || memcmp(got, f->sum, 32))) r = CSE_SUM/)) r = CSE_SUM/'
 mutant "a lost connection: all fetched again" cstore.c 's/if (have(p, f)) {/if (0) {/'
 mutant "an unchanged file fetched again" cstore.c 's/(uint8_t)have(at, &ord.f\[k\])/0/'

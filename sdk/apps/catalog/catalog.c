@@ -866,10 +866,11 @@ static void hist_lay(void)                      /* the lines, wrapped */
 }
 static void tag_at(mv_surface_t *s, int32_t x, int32_t y, const char *t, int warm)    /* a mark after a version's date */
 {
-	int32_t w_ = mv_text_width(b11, t, -1) + 8;
+	mv_font_t *f = b11 ? b11 : b12;
+	int32_t w_ = mv_text_width(f, t, -1) + 8;
 	mv_fill(s, &(mv_rect_t){ (int16_t)x, (int16_t)y, (int16_t)w_, 14 }, warm ? TH(0xFFFDF0DEu, TD_SEL) : TH(0xFFE8EEF8u, TD_SEL));
 	mv_frame(s, &(mv_rect_t){ (int16_t)x, (int16_t)y, (int16_t)w_, 14 }, warm ? TH(0xFFD28C3Cu, 0xFFE6A850u) : TH(0xFF788CAAu, TD_LINE));
-	mv_text(s, b11, x + 4, y + 11, t, -1, warm ? C_AMBER : C_ACC);
+	mv_text(s, f, x + 4, y + 11, t, -1, warm ? C_AMBER : C_ACC);
 }
 static void hist_draw(void)
 {
@@ -927,6 +928,7 @@ static void hist_state(void)
 static void hist_close(void)
 {
 	if (!hw) return;
+	if (h_busy) cs_stop();                  /* the task free at once: an install, a check need it */
 	mv_ui_free(hu);
 	mv_win_close(hw);
 	if (hs) mv_surface_free(hs);
@@ -962,7 +964,8 @@ static void hist_open(int k)
 	it.x = HW - 12 - 100; it.w = 100; it.text = T(185, "Close");
 	h_close = mv_ui_add(hu, &it);
 	snprintf(h_id, sizeof h_id, "%s", S->c.p[k].id);
-	if (is_sys(k)) snprintf(h_cur, sizeof h_cur, "%ld.%ld", (long)(oi.version >> 8), (long)(oi.version & 255));      /* the one running */
+	if (is_sys(k) && oi.patch) snprintf(h_cur, sizeof h_cur, "%ld.%ld.%ld", (long)(oi.version >> 8), (long)(oi.version & 255), (long)oi.patch);
+	else if (is_sys(k)) snprintf(h_cur, sizeof h_cur, "%ld.%ld", (long)(oi.version >> 8), (long)(oi.version & 255));      /* the one running */
 	else snprintf(h_cur, sizeof h_cur, "%s", S->here[k].img || S->here[k].sd ? here_show(k) : "");
 	h_sys = is_sys(k);
 	h_want = 1;
@@ -986,7 +989,9 @@ static void hist_done(int e)                    /* CO_CHANGES ended */
 static void hist_tick(void)
 {
 	int k = by_id(h_id);
-	if (h_want && !V.op && k >= 0 && cs_changes(S, k)) { h_want = 0; h_busy = 1; cs_look(&V); }
+	if (!h_want || V.op) return;
+	if (k >= 0 && cs_changes(S, k)) { h_want = 0; h_busy = 1; cs_look(&V); }
+	else { h_want = 0; h_err = CSE_NONE; hist_state(); }    /* gone from the catalogue read again, or no history now */
 }
 static void hist_event(const struct mv_event *e)
 {

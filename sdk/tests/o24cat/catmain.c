@@ -159,10 +159,16 @@ static void main_(void)
 	quiet(500);
 	check("  closed", __mv_wm_titled("История изменений — Рисовалка"), 0);
 	close_it(t);
-	mv_unlink(K "paint.chg");               /* none kept, no connection */
+	put(K "paint.chg", "= 1.3 2026-12-20\nThe one kept\nru Хранимая на карте, старая\n");   /* no connection: the kept one, older */
 	t = start_cfg("daily = 1\nserver = http://127.0.0.1:1/ok\n", 0);
 	quiet(4000);
 	click(300, 350);
+	key(11, 224);
+	quiet(3000);
+	shot("h5");                             /* «Хранимая на карте, старая» */
+	key(41, 0);
+	quiet(500);
+	mv_unlink(K "paint.chg");               /* none kept, no connection */
 	key(11, 224);
 	quiet(3000);
 	shot("h3");                             /* «История не загрузилась: нет связи», «Повторить» */
