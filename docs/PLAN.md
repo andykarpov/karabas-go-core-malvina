@@ -1156,7 +1156,7 @@ Enter); «плоская сетка в поле» (`MV_UI_PLAIN`) больше �
 
 **Система**
 - ~~**«Выключить»**, **безопасный режим**~~ — сделано в О28 (выше).
-- **Виртуальная память, файл подкачки** — подумать. Цель: запускать больше программ, чем помещается в память.
+- **Виртуальная память, файл подкачки** — отдельный план `docs/SWAP-PLAN.md` (2026-12-22, не начат). Подумать. Цель: запускать больше программ, чем помещается в память.
   - Подкачки по страницам на этом процессоре не выйдет: TG68K собран как 68000, MMU нет, `berr` не подключён, а 68000 и
     не умеет продолжить команду после ошибки шины. Программы лежат в памяти по настоящим адресам.
   - Что можно: **выгружать процесс целиком** (свёрнутый, спящий) и возвращать на те же адреса; мешают указатели, отданные
@@ -1333,3 +1333,88 @@ sdk/store-history/catalog-29964639.txt` (копия выложенного ка�
   существующем образе ОС на диске остаётся старой. Нужен механизм: прошивка спрашивает в OSD «обновить системный
   диск?» или распаковывает рядом `disk.new`, а Malvina при загрузке переносит системные файлы, оставляя `Documents`.
 - Сначала решить: вариант, обновления системы, размер в karabas-go.
+
+## О35 — память (пользователь, 2026-12-22), ветка `o35-memory`
+
+Пункт бэклога «Виртуальная память» (выше): сначала замер. `make -C sdk o35mem` (`tests/o35mem`, ~5 с, не в `check`): каждая программа
+пакетов одна на столе (тестовое ядро, без Dock и верхней строки), через 1,5 с — что владеют её задачи, стеки, видеопамять, падение
+свободной памяти; потом все подряд без закрытия. Итог 2026-12-22:
+- SRAM для программ 2,75 МБ (из 4), на пустом столе свободно 2,65 МБ. Видеопамяти свободно 29,6 МБ.
+- Разом помещаются 7–8 программ (Audius, Калькулятор, Каталог, Таблица символов, Шашки, Шахматы, Устройства, Пятнашки); дальше
+  ни одна не стартует. Видеопамяти при этом свободно 22 МБ.
+- Своя память всех программ: bss 46 %, куча 29 %, код и данные 17 %, стеки 6 %. Отсюда: общий код второй копии и оверлеи дают мало.
+- Игры: состояние сетевой игры (`games/mgnet.c`: `S`, `was`, `arena`, `R`, `JR`, `raw`) ~165 КБ лежит в bss каждой из 9 сетевых игр
+  и без сети. Ещё таблицы ИИ: нарды `mem` 242 КБ, шашки `pool` 70 + `hist` 41, гомоку `shape` 64.
+- Куча: Рисовалка 514 КБ (холст), Часы 394 КБ (циферблат, кольцо, звук таймера), Audius 179.
+- После закрытия всех не вернулось 396 КБ: шрифты (кэш навсегда, ~12 КБ на файл в SRAM, их 31) и 249 КБ после Audius (одна
+  библиотека осталась загруженной) — разобрать.
+
+Исправлено (пользователь: «сделай фиксы в audius, часах и рисовалке, сразу публикуй»): 249 КБ после Audius — не утечка: столько
+один раз оставляет первая запущенная программа (общая часть системы; `O35_ONLY="view audius view"`: вторая — 0). Audius 1.2.1: буфер
+обложки 160 КБ — только пока она качается (своя память 297 → 137 КБ). Часы 1.2.1: циферблат в видеопамяти, стрелки — каждая в своём
+прямоугольнике (`mv_get` / `mv_put`), кольцо таймера — полосами по 16 строк; кадры пиксель в пиксель прежние, своя память 537 →
+185 КБ, перерисовка 138 → 87 мс в секунду. Рисовалка: 514 КБ — сам холст 640 × 400; событий «свёрнуто» у программ нет (вопрос
+пользователю).
+
+Таблица (КБ):
+```
+SRAM 2748 KB, free on the desktop 2652.6 KB (largest 2647.4); video 32768 KB, free 29611.4 KB
+KB: file = the .mvx; image = code + data; bss; stacks (deepest used); owned = SRAM its tasks own (image + bss + stacks + heap);
+heap = owned - image - bss - stacks; system = the rest of the drop (libraries, records); kept = the drop after its end
+program         file   image     bss  stacks  (used)    heap   owned  system    drop    vram    kept tasks
+checkers        94.6    72.0   470.6    16.0     6.4   121.7   680.3    17.6   697.8   710.0    12.3     1
+nardy           86.7    65.8   507.3    16.0     6.4    24.2   613.3     5.3   618.6  1296.1     0.0     1
+paint           59.2    45.1     9.0    16.0     6.4   513.5   583.6     5.3   588.9  1325.9     0.0     1
+chess           97.2    75.0   348.8    16.0     6.4   121.1   560.9     5.3   566.1   756.6     0.0     1
+audius          57.7    42.0    43.7    32.0     7.2   179.1   296.8   262.7   559.5  1749.5   248.7     2
+gomoku          92.2    69.9   341.7    16.0     6.4   121.9   549.5     5.3   554.8   704.4     0.0     1
+clock          138.1   125.9     1.8    16.0     6.3   393.6   537.2     5.3   542.5   589.7     0.0     1
+tictac          87.3    65.6   272.7    16.0     6.5   153.0   507.4     5.3   512.6  1296.1     0.0     1
+corners         89.1    67.3   248.5    16.0     6.4   121.6   453.4     5.3   458.7   710.0     0.0     1
+durak           90.8    68.8   284.6    16.0     6.5    26.5   395.8     5.9   401.7  3059.8     0.6     1
+ships           82.5    62.2   244.7    16.0     6.4    23.7   346.5     5.3   351.8  1099.4     0.0     1
+catalog         95.9    74.6    68.0    32.0     7.8    31.2   205.8    17.7   223.4  1286.7    12.3     2
+files           88.9    68.6    75.3    16.0     7.8    45.5   205.4     5.3   210.7  1925.3     0.0     1
+irc             45.8    31.3     9.7    16.0     6.7    48.0   105.0    98.4   203.4  1718.9    93.1     1
+monitor         46.9    33.7   116.6    20.0     9.7    15.5   185.8     5.3   191.1  1036.6     0.0     2
+play            83.8    66.4    68.3    20.0     6.8    15.8   170.5     5.3   175.8   314.0     0.0     2
+calculator      38.2    25.8    16.5    16.0     6.4     9.8    68.2   103.5   171.7   477.7    98.3     1
+settings        59.9    44.6    54.9    16.0     7.0    41.1   156.6     5.3   161.9   792.2     0.0     1
+charmap         40.3    27.2    57.1    16.0     7.1    14.6   114.9    17.5   132.5  1390.1    12.3     1
+devices         78.6    66.9     5.3    16.0     6.4    19.9   108.0     5.3   113.3   874.0     0.0     1
+screenshot      30.4    18.2    57.9    16.0     7.2    14.1   106.3     5.2   111.5   255.3     0.0     1
+solitaire       28.4    17.1    56.6    16.0     1.6    10.6   100.3     0.7   101.0  1649.3     0.6     1
+notepad         43.7    30.1     5.2    16.0     6.4    28.4    79.7    17.5    97.2  1164.9    12.3     1
+mines           31.1    19.4    30.0    16.0     6.8    13.8    79.2     5.3    84.4   230.0     0.0     1
+fifteen         24.3    13.6    25.8    16.0     6.4    12.7    68.1     5.3    73.4   292.1     0.0     1
+view            26.8    15.1    25.1    16.0     6.4    10.0    66.2     5.3    71.4   479.5     0.0     1
+all of them: image 1312.1, bss 3445.7, stacks 456.0, heap 2130.8 KB (of their own SRAM: image 17 %, bss 46 %, stacks 6 %, heap 29 %)
+all started, none stopped:
+  audius       runs  SRAM free  1954.4 (largest  1911.7)  video free 27349.9
+  calculator   runs  SRAM free  1880.9 (largest  1831.1)  video free 27128.2
+  catalog      runs  SRAM free  1669.8 (largest  1592.6)  video free 25841.5
+  charmap      runs  SRAM free  1549.6 (largest  1508.3)  video free 24707.4
+  checkers     runs  SRAM free   864.0 (largest   775.1)  video free 23997.4
+  chess        runs  SRAM free   297.9 (largest   254.1)  video free 23240.8
+  clock        NOT STARTED  SRAM free   297.9 (largest   254.1)  video free 23240.8
+  corners      NOT STARTED  SRAM free   297.9 (largest   254.1)  video free 23240.8
+  devices      runs  SRAM free   184.6 (largest   103.4)  video free 22366.7
+  durak        NOT STARTED  SRAM free   184.6 (largest   103.4)  video free 22366.7
+  fifteen      runs  SRAM free   111.2 (largest    64.0)  video free 22074.6
+  files        NOT STARTED  SRAM free   111.2 (largest    64.0)  video free 22074.6
+  gomoku       NOT STARTED  SRAM free   111.2 (largest    64.0)  video free 22074.6
+  irc          NOT STARTED  SRAM free   111.2 (largest    64.0)  video free 22074.6
+  mines        NOT STARTED  SRAM free   111.2 (largest    64.0)  video free 22074.6
+  monitor      NOT STARTED  SRAM free   111.2 (largest    64.0)  video free 22074.6
+  nardy        NOT STARTED  SRAM free   111.2 (largest    64.0)  video free 22074.6
+  notepad      NOT STARTED  SRAM free   111.2 (largest    64.0)  video free 22074.6
+  paint        NOT STARTED  SRAM free   111.2 (largest    64.0)  video free 22074.6
+  play         NOT STARTED  SRAM free   111.2 (largest    64.0)  video free 22074.6
+  screenshot   NOT STARTED  SRAM free   111.2 (largest    64.0)  video free 22074.6
+  settings     NOT STARTED  SRAM free   111.2 (largest    64.0)  video free 22074.6
+  ships        NOT STARTED  SRAM free   111.2 (largest    64.0)  video free 22074.6
+  solitaire    NOT STARTED  SRAM free   111.2 (largest    64.0)  video free 22074.6
+  tictac       NOT STARTED  SRAM free   111.2 (largest    64.0)  video free 22074.6
+  view         NOT STARTED  SRAM free   111.2 (largest    64.0)  video free 22074.6
+all stopped: SRAM free 2256.3 KB; one more started and stopped (libraries nobody uses go): SRAM free 2256.4 KB, video free 29099.4 KB
+```

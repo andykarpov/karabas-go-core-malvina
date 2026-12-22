@@ -127,6 +127,7 @@ def main():
     out.append('static const uint16_t DIG_OFF[%d] = { %s };' % (len(glyphs), ', '.join(str(o) for o in offs)))
     out.append(carray('DIG_A4', 'uint8_t', allb))
     rp = ring()
+    assert all(rp[i + 1] >= rp[i - 3] for i in range(4, len(rp), 4)), 'RING_PX by rows: clock.c ring_draw reads it by bands'
     out.append('#define RING_N %d' % (len(rp) // 4))
     out.append(carray('RING_PX', 'uint8_t', rp))
     N = 12 * S
