@@ -1,5 +1,12 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.18 2026-12-23
+The menu Programs has groups: Internet, Multimedia, Utilities, beside Games; a program written for no group is in the list itself.
+ru «Программы» в меню — по группам: Интернет, Мультимедиа, Утилиты и Игры; программа без группы — в самом списке.
+uk «Програми» в меню — за групами: Інтернет, Мультимедіа, Утиліти та Ігри; програма без групи — у самому списку.
+A program's group comes with its new version: «Update all» in the Catalogue of programs.
+ru Группа программы приходит с её новой версией: «Обновить всё» в «Каталоге программ».
+uk Група програми приходить з її новою версією: «Оновити все» в «Каталозі програм».
 = 0.17.1 2026-12-23
 IRC chat 1.3 in the image: the nick's password, the channels of irc.karabas.uk in its menu Channel.
 ru В образе «Чат IRC» 1.3: пароль ника, каналы irc.karabas.uk в его меню «Канал».

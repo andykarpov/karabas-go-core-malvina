@@ -1,3 +1,6 @@
-IRC chat 1.3: the nick's password, the channels of irc.karabas.uk
-ru «Чат IRC» 1.3: пароль ника, каналы irc.karabas.uk
-uk «Чат IRC» 1.3: пароль ніка, канали irc.karabas.uk
+The programs of the menu in groups: Internet, Multimedia, Utilities
+ru Программы в меню по группам: Интернет, Мультимедиа, Утилиты
+uk Програми в меню за групами: Інтернет, Мультимедіа, Утиліти
+Update the programs too: their groups are in them
+ru Обновите и программы: группы записаны в них
+uk Оновіть і програми: групи записані в них

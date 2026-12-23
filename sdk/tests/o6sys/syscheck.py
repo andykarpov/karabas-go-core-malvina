@@ -50,6 +50,12 @@ def folder16(path):
     return np.array(v, np.int32).reshape(16, 16)
 
 
+def group16(path, k):
+    """О44: a group's icon of wm (os/wm/groups.h, o44_groups.py --c): 0 Games, 1.. MVX2_G_*"""
+    v = [int(x, 16) for x in re.findall(r'0x([0-9A-F]{4})', open(path).read().split('= {', 1)[1])]
+    return np.array(v, np.int32).reshape(4, 16, 16)[k]
+
+
 def icon16(path, win):
     """the 16 x 16 icon of an MVX2 program: the common one when it has none"""
     b = open(path, 'rb').read()
@@ -87,6 +93,9 @@ def main():
                 icons.append(0)
             elif p[7] == 'FOLDER':          # Б1.9: a directory of /disk/Programs (os/wm/folder.h)
                 table.append(folder16(os.path.join(os.path.dirname(dh), 'folder.h')))
+                icons.append(len(table) - 1)
+            elif p[7].startswith('GROUP'):
+                table.append(group16(os.path.join(os.path.dirname(dh), 'groups.h'), int(p[7][5:])))
                 icons.append(len(table) - 1)
             else:
                 table.append(icon16(os.path.join(pdir, p[7]), IC['win']))

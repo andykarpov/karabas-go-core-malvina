@@ -133,7 +133,8 @@ with a reference.
    and `*_imports.ld`, the libraries' functions as import symbols.
 3. **MVX2**: `sdk/tools/mkmvx2.py` turns the ELF into MVX2: the relocations, the list of imports, for each library
    the highest slot the program needs (its version), the name, flags, icon. Options: `--name`, `--gui` (its own
-   window, not the Terminal), `--icon`, `--opens "txt md:open"` (which files the program opens from Files).
+   window, not the Terminal), `--icon`, `--opens "txt md:open"` (which files the program opens from Files),
+   `--group internet | media | utilities` (the group in the menu "Programs"; none: in the list itself; `GROUP` in the `Makefile`).
 
 At the start the OS loader puts the program into free memory, fixes the relocations, opens the libraries it needs
 and writes in the slot addresses. A library newer than needed fits; an older one ends the start with `MV_ELIBBAD`.

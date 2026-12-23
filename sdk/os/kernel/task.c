@@ -619,8 +619,8 @@ static int32_t c_meminfo(uint32_t *a, struct k_task *c)
 }
 
 /* О15.6: the release build, written into AUTORUN.MVX by sdk/tools/mkrelease.sh (it finds the tag 'MVRB' + 0) */
-#define K_VERSION 0x0011              /* the OS version 0.17 (mv_os_info.version, the log's first line; О42: the icons of the Dock are moved) */
-#define K_PATCH 1                     /* a fixes-only release: mv_os_info.patch (0.2.2 was О17; 0.3.1: О18.2, code online; 0.15.1: О40, the calendar;
+#define K_VERSION 0x0012              /* the OS version 0.18 (mv_os_info.version, the log's first line; О44: the programs in groups) */
+#define K_PATCH 0                     /* a fixes-only release: mv_os_info.patch (0.2.2 was О17; 0.3.1: О18.2, code online; 0.15.1: О40, the calendar;
                                          0.17.1: О43, IRC chat 1.3 in the image) */
 static const volatile uint32_t rel_tag[2] = { 0x4D565242u, 0 };
 static uint32_t boot_flags;             /* О28: MV_BOOT_SAFE, from the boot mailbox */

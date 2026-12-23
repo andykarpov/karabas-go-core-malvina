@@ -32,6 +32,12 @@
 #define MVX2_F_GUI      0x0002          /* a program that opens windows (the desktop starts it without a terminal) */
 #define MVX2_F_RESIDENT 0x0004          /* a library that stays loaded when unused */
 
+/* the program's group in "Programs" of the sign's menu (OS-API 101; 0 before 0.18): others and 0: in the list itself */
+#define MVX2_G_NONE      0
+#define MVX2_G_INTERNET  1
+#define MVX2_G_MEDIA     2
+#define MVX2_G_UTILITIES 3
+
 /* the icon: 48 x 48 (Alt+Tab), then 40 x 40 (the Dock), ARGB4444 big-endian, rows without gaps */
 #define MVX2_ICON_BYTES (48 * 48 * 2 + 40 * 40 * 2)
 
@@ -50,7 +56,7 @@ struct mvx2_header {                    /* fixed: a new version of the format ge
 	uint32_t strings_size;          /* after the requires: name, then version text, zero-terminated */
 	uint16_t os_version;            /* the oldest OS that runs it: major << 8 | minor */
 	uint8_t  lib_id;                /* a library: its id (1..255) */
-	uint8_t  reserved0;
+	uint8_t  group;                 /* a program: its group in the sign's menu, MVX2_G_* (OS-API 101); a library: 0 */
 	uint32_t lib_table;             /* a library: offset of its slot table in the image */
 	uint32_t tls_size;              /* reserved for TLS of the file itself (0; libc's TLS is the OS's) */
 	uint32_t icon;                  /* the program's icon (correction 52): its offset in the file, 0 = none */
