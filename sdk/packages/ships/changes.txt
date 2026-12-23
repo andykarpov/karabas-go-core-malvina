@@ -1,3 +1,7 @@
+= 1.2.1 2026-12-23
+The dark theme: the network windows (invite, join by code, my games) are readable.
+ru Тёмная тема: сетевые окна (приглашение, вход по коду, «Мои партии») читаются.
+uk Темна тема: мережеві вікна (запрошення, вхід за кодом, «Мої партії») читаються.
 = 1.2 2026-12-21
 Ukrainian and two joke languages
 ru Украинский и два шуточных языка

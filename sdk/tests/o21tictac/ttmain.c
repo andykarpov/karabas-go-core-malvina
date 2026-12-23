@@ -295,6 +295,9 @@ static void wshot(const char *name, const char *title)
 }
 static void wkeys(const char *s) { say("EMU KEYS %s\n", s); quiet(150); }
 static void wclick(int x, int y) { point(wx + 1 + x, wy + 25 + y, 1); point(wx + 1 + x, wy + 25 + y, 0); }
+/* О45: the look changed under an open dialog: all of it anew in the dark theme, then light again */
+static void dark(int on) { struct mv_look l = { sizeof l, (uint32_t)on, 0, MV_DOCK_BOTTOM, 0 }; check(on ? "the dark theme under the dialog" : "  light again", mv_look_set(&l), 0); quiet(1000); }
+static void dshot(const char *name, const char *title) { dark(1); wshot(name, title); dark(0); }
 static void net_frames(void)
 {
 	static const char *const inv = "Пригласить по сети", *const jn = "Войти по коду", *const my = "Мои партии";
@@ -313,6 +316,7 @@ static void net_frames(void)
 	wshot("w2", inv);
 	quiet(5500);
 	wshot("w3", inv);
+	dshot("d1", inv);
 	wkeys("41 41u");
 	nw_closed(inv);
 	ctl("hold=");
@@ -384,6 +388,7 @@ static void net_frames(void)
 	wkeys("40 40u");                    /* Войти */
 	check("  «Повторить», then «Войти»", nw_held(), 1);
 	wshot("w10", jn);
+	dshot("d2", jn);
 	wkeys("41 41u");
 	check("  Esc: closed, the game here stays", nw_closed(jn) && num("net") == 0 && num("phase") == 1, 1);
 	ctl("hold=");
@@ -401,10 +406,12 @@ static void net_frames(void)
 	wshot("w12", my);
 	ctl("hold=join");
 	quiet(1500);
+	dshot("d3", my);
 	wclick(680 - 116 + 50, 400 - 46 + 12);
 	win_of(my, 340, 130);
 	check("«Открыть»: its window", nw_held(), 1);
 	wshot("w13", my);
+	dshot("d4", my);
 	wkeys("41 41u");
 	check("  Esc: closed, the game here stays", nw_closed(my) && num("net") == 0 && num("phase") == 1, 1);
 	ctl("hold=");

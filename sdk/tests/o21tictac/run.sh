@@ -79,6 +79,7 @@ if [ -n "$EMU" ]; then
 	grep '^cost:' "$O4/tictac_out.txt" | sed 's/^/o21tictac: /'
 	for k in $(seq 18); do [ ! -f "$T/g${k}_000.png" ] || cp "$T/g${k}_000.png" "$O4/tictac_g$k.png"; done
 	for k in $(seq 0 13); do cp "$T/w${k}_000.png" "$O4/tictac_w$k.png"; done
+	for k in 1 2 3 4; do cp "$T/d${k}_000.png" "$O4/tictac_d$k.png"; done
 	echo "o21tictac: frames to look at: $O4/tictac_g1.png .. g17.png, tictac_w0.png .. w13.png"
 	sed 's/^ttcheck/o21tictac/' "$O4/tictac_check.txt"
 fi
@@ -127,6 +128,7 @@ if [ -n "$EMU" ]; then
 	UPDATE=
 	umutant "the buttons hidden after the painting"    '/^\t\tmv_ui_show(u, e_\(yes\|no\), ask_me);$/d;s/^\t\tint end = phase == PH_END;$/&\n\t\tmv_ui_show(u, e_yes, ask_me);\n\t\tmv_ui_show(u, e_no, ask_me);/'
 	umutant "a wait given up: the server goes on"      's/return !J.posted || mn_abort();/return 1;/' "$GAMES/gameui.c"
+	umutant "the net dialogs do not ask the theme"    's/^\(\t*\)th_take();.*$/\1;/' "$GAMES/gameui.c"
 	umutant "a refusal ends the game on the table"     's/^\t\t\tif (r == J_BAD || (r == J_OK .*$/\t\t\tif (r != J_OK \&\& r != J_RUNS) { st = IV_BAD; gu_g->local(); }/' "$GAMES/gameui.c"
 	umutant "my move back in the log: still in flight" 's/if (sd == side) inflight = has_pend = 0;/(void)0;/'
 	umutant "the search in the window's task"          's/ai_task = mv_task_spawn(&sp);/ai_task = 0;/'

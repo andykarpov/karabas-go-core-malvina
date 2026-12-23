@@ -450,6 +450,7 @@ static void taken(mv_surface_t *s, int by, int y)   /* what that colour took, it
 	if (adv > 0 && n) snprintf(t, sizeof t, "+%d", adv);
 	int tw = t[0] ? mv_text_width(r12, t, -1) + 8 : 0, st = 13, x = PX;
 	if (n > 1 && (n - 1) * st + SM + tw > PW) st = (PW - SM - tw) / (n - 1);
+	if (n && th_look.dark) rect(s, x - 1, y - 1, (n - 1) * st + SM + 2, SM + 2, C_DARK);   /* the black ones are lost on the dark page */
 	for (int p = CH_P; p <= CH_Q; p++)
 		for (int k = 0; k < cnt[p]; k++) { piece_at(s, x, y, p | (by ? 0 : CH_BLACK), 1); x += st; }
 	if (t[0]) mv_text(s, r12, x - st + SM + 4, y + 16, t, -1, (mv_color_t)C_DIM);

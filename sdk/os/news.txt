@@ -1,6 +1,6 @@
-The programs of the menu in groups: Internet, Multimedia, Utilities
-ru Программы в меню по группам: Интернет, Мультимедиа, Утилиты
-uk Програми в меню за групами: Інтернет, Мультимедіа, Утиліти
-Update the programs too: their groups are in them
-ru Обновите и программы: группы записаны в них
-uk Оновіть і програми: групи записані в них
+The dark theme: the games' network windows, the list of Wi-Fi networks
+Update the programs too: the fixes are in them
+ru Тёмная тема: сетевые окна игр, список сетей Wi-Fi
+ru Обновите и программы: исправления в них
+uk Темна тема: мережеві вікна ігор, список мереж Wi-Fi
+uk Оновіть і програми: виправлення в них
