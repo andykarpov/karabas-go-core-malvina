@@ -3055,6 +3055,23 @@ o8boot: $(O4)/o8boot.mvx $(O4)/font.img $(B)/loader.rom $(EMU) $(O8BT)/bootcheck
 	@$(O8BT)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/bootmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(B)/loader.rom
 .PHONY: o8boot
+# disktest: a program for the board: does the machine flip bits (memory, SD2, the net)? tests/disktest; not in make check
+DTT := $(ROOT)/build/disktest
+$(DTT)/disktest.mvx: tests/disktest/disktest.c $(O5C)/cmd.o $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld $(KB)/net.h
+	@mkdir -p $(DTT)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(CMDAPP) -c -o $(DTT)/disktest.o $<
+	$(O2LD) -o $(DTT)/disktest.elf $(OP)/crt0.o $(DTT)/disktest.o $(O5C)/cmd.o $(OPIMP) $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(DTT)/disktest.elf $@ --name disktest --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/net.imp >/dev/null
+$(DTT)/dtmain.mvx: tests/disktest/dtmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/net.h ld/mvx.ld
+	@mkdir -p $(DTT)
+	$(CC) $(KCFLAGS) -Ios/exec -c -o $(DTT)/dtmain.o $<
+	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(DTT)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(DTT)/dtmain.elf $(KOBJ) $(DTT)/dtmain.o $(DTT)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(DTT)/dtmain.elf $@ --cross $(CROSS) >/dev/null
+disktest: $(DTT)/disktest.mvx $(DTT)/dtmain.mvx $(EMU)
+	@tests/disktest/run.sh $(DTT) $(EMU)
+.PHONY: disktest
+
 # О47 o47diag: the trouble on the screen (os/kernel/diag.c): a slow start, a panic, a system task crashed (tests/o47diag)
 O47     := $(ROOT)/build/o47diag
 $(O47)/diag.mvx: tests/o47diag/diagmain.c $(KOBJ) $(KHDR) $(KB)/dos.h ld/mvx.ld
