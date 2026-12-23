@@ -1,0 +1,16 @@
+ver 1
+show 1.0
+os 0.12
+kind net
+name Videotex
+name.ru Видеотекс
+name.uk Відеотекс
+about Viewdata, the network pages of the 1980s: NXtel, Telstar, TeeFax, CCl4
+about.ru Видеотекс, сетевые страницы 1980-х: NXtel, Telstar, TeeFax, CCl4
+about.uk Відеотекс, мережеві сторінки 1980-х: NXtel, Telstar, TeeFax, CCl4
+icon sdk/apps/videotex/icon.png
+file build/sdk/o4/videotex.mvx Programs/Videotex.mvx
+file sdk/apps/videotex/ru.cat System/Locale/ru/videotex.cat
+file sdk/apps/videotex/uk.cat System/Locale/uk/videotex.cat
+file sdk/apps/videotex/ol.cat System/Locale/ol/videotex.cat
+file sdk/apps/videotex/zm.cat System/Locale/zm/videotex.cat

@@ -1,0 +1,131 @@
+# Malvina OS: videotex texts in "ru" (tools/catcheck.py --update; over each line its English)
+# Videotex
+0 Видеотекс
+# connecting…
+11 соединение…
+# not connected
+12 нет связи
+# Home — start
+13 Home — начало
+# F5 — again
+14 F5 — ещё раз
+# F2 — hidden
+15 F2 — скрытое
+# Viewdata services:
+16 Службы видеотекса:
+# File
+20 Файл
+# Services…
+21 Службы…
+# Disconnect
+22 Отключиться
+# Close
+24 Закрыть
+# Edit
+25 Правка
+# Copy the text
+26 Копировать текст
+# Paste
+27 Вставить
+# View
+28 Вид
+# Full screen
+29 Во весь экран
+# As on a television (16 × 20)
+30 Как на телевизоре (16 × 20)
+# Narrow characters (12 × 20)
+31 Узкие знаки (12 × 20)
+# Page
+32 Страница
+# Start
+33 Начало
+# Back
+34 Назад
+# Show again
+35 Показать ещё раз
+# Page number…
+36 Номер страницы…
+# Show what is hidden
+37 Показать скрытое
+# Save as a picture…
+38 Сохранить картинкой…
+# Help
+39 Справка
+# Keys
+40 Клавиши
+# About
+41 О программе
+# The page
+42 Страница
+# Page number:
+43 Номер страницы:
+# Go
+44 Перейти
+# Again
+45 Снова
+# Services
+46 К службам
+# Enter or #: the key # of the service, the next page. A digit: a line of the page's menu. * number #: that page (Ctrl+G). *#: back (Alt+Left). TeeFax is teletext: there the three digits of a page are typed as they are. The letters are English in any layout.
+47 Enter или # — клавиша # службы, следующая страница. Цифра — строка меню на странице. * номер # — эта страница (Ctrl+G). *# — назад (Alt+←). TeeFax — телетекст: там три цифры страницы набирают просто так. Буквы английские в любой раскладке.
+# A terminal of viewdata, the network pages
+48 Терминал видеотекса — сетевых страниц
+# of the 1970s – 80s on a television
+49 1970–80-х годов на экране телевизора
+# Characters of the SAA5050 from Bedstead by Ben Harris and others
+52 Знаки SAA5050 из шрифта Bedstead (Ben Harris и другие)
+# Version %s
+53 Версия %s
+# The picture was not saved
+54 Картинка не сохранилась
+# Soft colours
+55 Мягкие цвета
+# The colours of a picture tube
+56 Цвета кинескопа
+# Pure colours
+57 Чистые цвета
+# The ZX Spectrum Next community
+60 Сообщество ZX Spectrum Next
+# News, weather, articles
+61 Новости, погода, статьи
+# Teletext kept by enthusiasts
+62 Телетекст, который ведут любители
+# A board of 1986; humour for adults; a guest: Guest
+63 Доска 1986 года; юмор для взрослых; гость: Guest
+# %s: not found
+200 %s: не найден
+# %s:%s: no connection
+201 %s:%s: нет соединения
+# The server closed the connection
+202 Сервер закрыл соединение
+# The connection is lost
+203 Связь потеряна
+# Needs the ESP8266 module. The server itself asks the name; the program does not keep it.
+204 Нужен модуль ESP8266. Имя и группу спрашивает сам сервер; программа их не хранит.
+# Cancel
+205 Отмена
+# Connect
+206 Подключить
+# Add…
+207 Добавить…
+# Remove
+208 Удалить
+# It needs the ESP8266 module: the ZiFi32 gives programs no connections
+209 Нужен модуль ESP8266: ZiFi32 не даёт программам своих соединений
+# Connecting to %s:%d…
+210 Соединение с %s:%d…
+# Not enough memory
+211 Не хватает памяти
+# A new service
+212 Новая служба
+# Name:
+213 Имя:
+# Address:
+214 Адрес:
+# Port:
+215 Порт:
+# Add
+216 Добавить
+# The address: a name or numbers, without the port
+217 Адрес: имя или цифры, без порта
+# The port: 1 to 65535
+218 Порт: от 1 до 65535

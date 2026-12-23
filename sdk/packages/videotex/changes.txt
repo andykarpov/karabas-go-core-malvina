@@ -1,0 +1,4 @@
+= 1.0 2026-12-23
+The first version: colours, mosaics, double height, blinking and hidden text, as on a television; three sets of colours
+ru Первая версия: мозаика, двойная высота, мигание и скрытый текст; три набора цветов
+uk Перша версія: мозаїка, блимання, прихований текст, три набори кольорів

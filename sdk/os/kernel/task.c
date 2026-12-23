@@ -13,7 +13,7 @@ static int32_t halt_code;
 
 #define CUR (K_PUB->cur)
 
-#define K_VERSION 0x0013              /* the OS version 0.19 (mv_os_info.version, the log's first line; О46: «Плазма» in the image) */
+#define K_VERSION 0x0014              /* the OS version 0.20 (mv_os_info.version, the log's first line; О46: «Видеотекс» in the image) */
 #define K_PATCH 0                     /* a fixes-only release: mv_os_info.patch (0.2.2 was О17; 0.3.1: О18.2, code online; 0.15.1: О40, the calendar;
                                          0.17.1: О43, IRC chat 1.3 in the image; 0.18.2: О47, the trouble on the screen) */
 
