@@ -5,6 +5,8 @@
 #include <string.h>
 #include "rip.h"
 #include "ripcmd.h"
+#include "bbscore.h"
+#include "riptext.h"
 
 static struct rip R;
 static uint32_t mem[RIP_W * RIP_H_ / 4 + 64];
@@ -163,6 +165,68 @@ static void templates(void)
 	num("20000 commands of rubbish: too long, asking for ever", high, 0);
 }
 
+/* ---- the text window (riptext.c): RIPterm's ways, looked at beside it, 2026-12-23 */
+static struct ript X;
+static char back[200];
+static int often;
+static void xtext(void *c, const uint8_t *b, uint32_t n) { (void)c; if (!often) ript_feed(&X, b, n); else while (n--) { ript_feed(&X, b++, 1); ript_flush(&X); } }
+static void xother(void *c, const char *s, int n) { (void)c; ript_command(&X, s, n); }
+static void xbefore(void *c) { (void)c; ript_flush(&X); }
+static void xsend(void *c, const uint8_t *b, uint32_t n) { (void)c; add(back, (const char *)b, n); }
+static void xquery(void *c) { (void)c; add(back, "Q", 1); }
+static void win(void) { fresh(); ript_init(&X, &R, BB_CP437); X.send = xsend; R.text = xtext; R.other = xother; R.before = xbefore; R.query = xquery; back[0] = 0; }
+static int two(int cx, int cy)          /* a place of 8 x 8: its colours, the ground * 16 + the letter's; a blank: ground * 17 */
+{
+	int n[16] = { 0 }, g = 0, f = -1;
+	ript_flush(&X);
+	for (int i = 0; i < 64; i++) n[at(cx * 8 + (i & 7), cy * 8 + (i >> 3))]++;
+	for (int i = 0; i < 16; i++) if (n[i] > n[g]) g = i;
+	for (int i = 0; i < 16; i++) if (i != g && n[i]) f = f < 0 ? i : 99;
+	return g * 16 + (f < 0 ? g : f);
+}
+static void window(void)
+{
+	win(); in("ab\033[1;34;47mc\033[0;5;31md\033[0;7me"); num("a letter: light grey on black", two(0, 0), 7); num("bold blue on grey", two(2, 0), 0x79); num("blinking: a bright one", two(3, 0), 12); num("inverse", two(4, 0), 0x70);
+	num("the cursor", X.x, 5); in("\r\nx\r\n!|*\r\ny"); num("*: white, home", two(0, 0), 15); num("... empty", two(0, 1), 0);
+	win(); in("!|S0104|B0000HR9P|w020214050|1\r\n"); in("!|w02020605000\r\nabcdefg"); num("no wrap: the last one is written over", two(6, 2) == 0x07, 1); num("... nothing behind it", two(7, 2), 0x44); num("only the letters' places are painted", two(2, 3), 0x44);
+	win(); in("!|w0202060510\r\nabcde"); num("the last place taken: the cursor waits", X.y * 10 + X.x, 5); in("f"); num("... the next one is below", X.y * 10 + X.x, 11); in("\r\n!|w0202060510\r\n"); num("the same window: the cursor stays", X.y * 10 + X.x, 20); in("\r\n!|w0202060410\r\n"); num("another one: home", X.y * 10 + X.x, 0);
+	win(); in("!|S0104|B0000HR9P|w0202060310\r\n\033[42m1\r\n2\r\n3"); num("scrolled: the new line in the ground's colour", two(5, 3), 0x22); num("... the others as they were", two(5, 2), 0x44); in("\033[45m\033[2J"); num("2J: the same", two(6, 2), 0x55); in("\r\n!|e\r\nz"); num("e: black, white letters", two(2, 2), 15); in("\033[44mz!\r\n!|g0401|>\r\n"); num("g, >: the text's ground", two(6, 3), 0x11);
+	win(); in("!|S0104|B0000HR9P|w0000000000\r\nabc"); num("no window: the text is lost", two(0, 0), 0x44); in("\r\n!|w0000050500\r\nabc"); num("... again one", two(0, 0), 7);
+	win(); in("!|wZZZZZZZZ19\r\nabc"); num("a window outside of the screen: not taken", two(0, 0), 7); in("\r\n!|w0Z0M1Z1Z14\r\nabcdefgh\r\ni\r\nj"); num("... cut at the edge", X.x1 * 100 + X.y1, 3924);
+	win(); in("\033[!\033[0!"); ok("ESC[!, ESC[0!: we are asked twice", back, "QQ"); in("\r\n\033[1!!|X0101\r\n\033[!"); ok("ESC[1! off: no commands, but it may ask", back, "QQQ"); num("... seen as text", two(0, 1) != 0, 1); in("\033[2!!|c04|X3030\r\n"); num("ESC[2! on, still at the line's start", at(108, 108), 4);
+	win(); in("abc\033[1;1H!|X3030\r\n"); num("!| behind letters and a sequence: text", at(108, 108), 0); in("\r\n\033[0m\033[5C!|X3030\r\n"); num("... behind sequences alone: a command", at(108, 108), 15); in("\t!|X3131\r\n"); num("... behind a tab", at(109, 109), 15);
+	win(); in("\033[3;7H\033[6n\033[5n\033[255n"); ok("where the cursor is, the size", back, "\033[3;7R\033[0n\033[43;80R");
+	win(); X.cp = BB_UTF8; in("\xD0\x96\xE2\x96\x88"); num("UTF-8: two places", X.x, 2); num("... a full block", two(1, 0), 0x77);
+	win(); in("\033(Bz\033]0;name\007\033[?25l"); num("a charset, a title, the cursor off: no letters of them", X.x, 1); num("... it is off", X.cursor, 0);
+	/* kept as characters or painted at once: the same picture */
+	static uint8_t one[RIP_W * RIP_H_];
+	static const char *const w[] = { "\r\n", "\r\n\n", "\n", "\033[L", "\033[2M", "\033[M", "\033M", "\033[2;4r", "\033[r", "\033[44m", "\033[0;1m", "\033[7m", "\033[K", "\033[1K", "\033[J", "\033[1J", "\033[2J", "\033[S", "\033[3T", "\033[2@", "\033[P", "\033[4X", "\033[H", "\033[3;5H",
+		"\033[A", "\033[2B", "\t", "\b", "\f", "abc", "Hello", "\xB0\xDB\xC4", "\r\n!|e\r\n", "\r\n!|w0203080712\r\n", "\r\n!|w0A050K0810\r\n", "\r\n!|w0503090711\r\n", "\r\n!|w1A021J0A13\r\n", "\r\n!|w020C0A0H14\r\n", "\r\n!|c04|B05053A2A\r\n", "\r\n!|g0201|>\r\n", "\r\n!|*\r\n", "\033[99;99Hx" };
+	int wrong = 0, out = 0;
+	for (int k = 0; k < 1500; k++) {
+		static char s[4000];
+		s[0] = 0;
+		seed = (uint32_t)k * 13 + 1;
+		for (int i = 0; i < 8; i++) strcat(s, "row of text\r\n");
+		for (int n = rnd(60); n; n--) strcat(s, w[rnd((int)(sizeof w / sizeof w[0]))]);
+		for (often = 1; often >= 0; often--) {
+			win();
+			in("!|S0105|B0000HR9P|w0101080510\r\n");
+			in(s);
+			ript_flush(&X);
+			out += X.y < 0 || X.y > X.y1 - X.y0 || X.x < 0 || X.x > X.x1 - X.x0 + 1;
+			if (often) memcpy(one, pic, sizeof one);
+		}
+		often = 0;
+		wrong += memcmp(one, pic, sizeof one) != 0;
+	}
+	num("1500 texts: painted at once and later: not the same", wrong, 0); num("... the cursor outside", out, 0);
+	win();
+	for (int k = 0; k < 3000; k++) { uint8_t b[200]; seed = (uint32_t)k; int n = rnd(200); for (int i = 0; i < n; i++) b[i] = (uint8_t)(rnd(3) ? "\033[;0123456789HJKLMPSTXr@m!|w\r\n"[rnd(31)] : rnd(256)); X.cp = k & 3; rip_feed(&R, b, (uint32_t)n); if (k & 1) ript_flush(&X); out += X.y < 0 || X.y >= RIPT_H || X.x < 0 || X.x > RIPT_W; }
+	for (int i = 0; i < 32; i++) out += mem[i] != 0x5A5A5A5A || mem[32 + RIP_W * RIP_H_ / 4 + i] != 0x5A5A5A5A;
+	num("3000 texts of rubbish: outside of the picture", out, 0);
+}
+
 static uint8_t ref[RIP_W * RIP_H_];
 static int q[RIP_W * RIP_H_];
 static void slow(int x, int y, int border)      /* on the whole screen */
@@ -235,7 +299,7 @@ static void rubbish(void)
 int main(int argc, char **argv)
 {
 	static const struct { const char *f; uint32_t sum; } S[] = { { "figs.rip", 0x98380f99 }, { "lines.rip", 0x70664aa8 }, { "fonts.rip", 0x99500953 },
-		{ "buttons.rip", 0xc1b30c89 }, { "labels.rip", 0x633eebb6 }, { "labels2.rip", 0x98cf1087 }, { "clip.rip", 0x75c133d7 }, { "region.rip", 0x7fea3c89 } };
+		{ "buttons.rip", 0xc1b30c89 }, { "labels.rip", 0x633eebb6 }, { "labels2.rip", 0x98cf1087 }, { "clip.rip", 0x75c133d7 }, { "region.rip", 0x7fea3c89 }, { "text.rip", 0x12b67c8b } };
 	if (argc < 2) return 2;
 	parser();
 	fields();
@@ -243,6 +307,7 @@ int main(int argc, char **argv)
 	templates();
 	floods();
 	rubbish();
+	window();
 	for (unsigned i = 0; i < sizeof S / sizeof S[0]; i++) {
 		char p[400], g[20], w[20];
 		static char b[20000];
@@ -250,8 +315,9 @@ int main(int argc, char **argv)
 		FILE *f = fopen(p, "rb");
 		size_t n = f ? fread(b, 1, sizeof b, f) : 0;
 		if (f) fclose(f);
-		fresh();
+		win();
 		rip_feed(&R, (uint8_t *)b, (uint32_t)n);
+		ript_flush(&X);
 		sprintf(g, "%08x", sum());
 		sprintf(w, "%08x", S[i].sum);
 		if (argc > 2) printf("{ \"%s\", 0x%s },\n", S[i].f, g); else ok(S[i].f, g, w);

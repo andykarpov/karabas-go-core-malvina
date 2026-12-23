@@ -1785,13 +1785,13 @@ bbs-mut:
 	$(O2LD) -o $(BBS_OUT).elf $(OP)/crt0.o $(BBS_OUT).d/bbs.o $(BBS_OUT).d/bbscore.o $(BBS_OUT).d/zmodem.o $(BBS_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(BBS_OUT).elf $(BBS_OUT).mvx --name BBS --version "$(call PKGVER,bbs)" --group internet --gui --icon $(BBSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: bbs-mut
-# О53 o53rip: RIPscrip (apps/bbs/rip.c; ripfont.h: apps/bbs/mkripfont.py from Hershey's .jhf, font8x8 and u_vga16.bdf) on the PC;
+# О53 o53rip: RIPscrip (apps/bbs/rip.c, ripcmd.c, riptext.c; ripcell.h: mkripcell.py from unscii-8.hex; ripfont.h: apps/bbs/mkripfont.py from Hershey's .jhf, font8x8 and u_vga16.bdf) on the PC;
 # by hand beside RIPterm 1.54 itself: tests/o53rip/ripterm.py, ripview.c, ripcmp.py
 O53 := $(ROOT)/build/o53rip
 O53S := tests/o53rip
-$(O53)/riphost: $(O53S)/riphost.c $(BBSAPP)/rip.c $(BBSAPP)/rip.h $(BBSAPP)/ripfont.h $(BBSAPP)/ripcmd.c $(BBSAPP)/ripcmd.h
+$(O53)/riphost: $(O53S)/riphost.c $(BBSAPP)/rip.c $(BBSAPP)/rip.h $(BBSAPP)/ripfont.h $(BBSAPP)/ripcmd.c $(BBSAPP)/ripcmd.h $(BBSAPP)/riptext.c $(BBSAPP)/riptext.h $(BBSAPP)/ripcell.h $(BBSAPP)/bbscore.c $(BBSAPP)/bbscore.h $(BBSAPP)/bbfont.h
 	@mkdir -p $(O53)
-	gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -Wall -Wextra -I$(BBSAPP) -o $@ $(O53S)/riphost.c $(BBSAPP)/rip.c $(BBSAPP)/ripcmd.c
+	gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -Wall -Wextra -I$(BBSAPP) -o $@ $(O53S)/riphost.c $(BBSAPP)/rip.c $(BBSAPP)/ripcmd.c $(BBSAPP)/riptext.c $(BBSAPP)/bbscore.c
 o53rip: $(O53)/riphost $(wildcard $(O53S)/*.rip)
 	@$(O53)/riphost $(O53S)
 .PHONY: o53rip

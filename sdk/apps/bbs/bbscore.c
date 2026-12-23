@@ -95,6 +95,8 @@ static int find(uint32_t c)             /* a character's glyph, or -1 */
 	}
 	return -1;
 }
+int bb_glyph(uint32_t c) { return find(c == 0xA0 ? ' ' : c); }
+int bb_byte(int cp, uint8_t c) { return BB_CP[cp][c]; }
 static void uni(struct bb *b, uint32_t c)
 {
 	int g = find(c == 0xA0 ? ' ' : c);
@@ -378,6 +380,8 @@ void bb_send(const struct bb *b, const uint8_t *s, uint32_t n)
 		if (k > sizeof t - 2 || !n) { b->send(b->ctx, t, k); k = 0; }
 	}
 }
+void bb_put(struct bb *b, const uint8_t *s, uint32_t n) { while (n--) byte(b, *s++); }
+static void out(struct bb *b, uint8_t c) { if (b->pic) b->pic(b->ctx, &c, 1); else byte(b, c); }
 static void text(struct bb *b, uint8_t c)               /* the screen's, but for ZMODEM's start */
 {
 	static const uint8_t held[] = { 24, 'B', '0' };
@@ -388,18 +392,19 @@ static void text(struct bb *b, uint8_t c)               /* the screen's, but for
 	if (b->found) {
 		if (b->zn == 3 && (c == '0' || c == '1')) {
 			b->zn = 0;
+			for (; b->pic && b->stars; b->stars--) b->pic(b->ctx, (const uint8_t *)"\b \b", 3);
 			for (; b->stars && b->x; b->stars--) blank(b, line(b, b->y) + --b->x, 1);
 			b->stars = 0;
 			b->found(b->ctx, c == '1');
 			return;
 		}
 		if (b->zn ? b->zn < 3 && c == held[b->zn] : b->stars && c == held[0]) { b->zn++; return; }
-		for (int i = 0; i < b->zn; i++) byte(b, held[i]);
+		for (int i = 0; i < b->zn; i++) out(b, held[i]);
 		if (b->zn) b->stars = 0;
 		b->zn = 0;
 		b->stars = c != '*' ? 0 : b->stars < 2 ? b->stars + 1 : 2;
 	}
-	byte(b, c);
+	out(b, c);
 }
 void bb_feed(struct bb *b, const uint8_t *s, uint32_t n)
 {

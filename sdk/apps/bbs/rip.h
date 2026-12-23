@@ -44,12 +44,15 @@ struct rip {
 	int ton, tx0, tx1, ty, ty1;
 	/* the parser */
 	uint8_t off, bol, st, esc, cont;        /* off: ESC [ 1 !; bol: at a line's start */
+	uint8_t ansi, held, hold[3];        /* ESC [ 1 not given on yet */
 	int len, over;
 	char cmd[RIP_CMD + 1];
 	/* the caller's: what is no RIPscrip (the text window's), a command not drawn here, a rest during a long command */
 	void (*text)(void *ctx, const uint8_t *b, uint32_t n);
 	void (*other)(void *ctx, const char *cmd, int n);
 	void (*rest)(void *ctx);
+	void (*before)(void *ctx);      /* a command comes: the text before it goes into the picture first */
+	void (*query)(void *ctx);       /* ESC [ !: the BBS asks for "RIPSCRIP015400" */
 	void (*field)(void *ctx, int i);        /* a radio button or a box came chosen */
 	int (*icon)(void *ctx, const char *name, int n, int x, int y, int *x1, int *y1);        /* a button's picture drawn: 1; x1, y1: behind it */
 	void *ctx;
@@ -60,6 +63,7 @@ void rip_init(struct rip *r, uint8_t *pic);     /* text, other, rest, ctx: set a
 void rip_feed(struct rip *r, const uint8_t *b, uint32_t n);
 void rip_reset(struct rip *r);                  /* RIP_RESET_WINDOWS */
 void rip_seen(struct rip *r);
+void rip_touch(struct rip *r, int x0, int y0, int x1, int y1);  /* the caller has drawn there */
 int rip_num(const char *s, int n, int at, int w);       /* w digits of base 36 at "at"; what is not there: 0 */
 int rip_width(const struct rip *r, const char *s, int n);       /* the text's width in the font set, dots */
 void rip_text(struct rip *r, const char *s, int n);     /* at x, y; they move behind it */

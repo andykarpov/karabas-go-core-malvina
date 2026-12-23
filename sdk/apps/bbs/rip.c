@@ -12,17 +12,20 @@
 
 /* ---------------------------------------------------------------- dots, lines */
 static int iabs(int v) { return v < 0 ? -v : v; }
+void rip_touch(struct rip *r, int x0, int y0, int x1, int y1)
+{
+	if (x0 < r->dx0) r->dx0 = x0;
+	if (y0 < r->dy0) r->dy0 = y0;
+	if (x1 > r->dx1) r->dx1 = x1;
+	if (y1 > r->dy1) r->dy1 = y1;
+}
 static void dirty(struct rip *r, int x0, int y0, int x1, int y1)        /* on the screen */
 {
 	if (x0 < r->vx0) x0 = r->vx0;
 	if (y0 < r->vy0) y0 = r->vy0;
 	if (x1 > r->vx1) x1 = r->vx1;
 	if (y1 > r->vy1) y1 = r->vy1;
-	if (x0 > x1 || y0 > y1) return;
-	if (x0 < r->dx0) r->dx0 = x0;
-	if (y0 < r->dy0) r->dy0 = y0;
-	if (x1 > r->dx1) r->dx1 = x1;
-	if (y1 > r->dy1) r->dy1 = y1;
+	if (x0 <= x1 && y0 <= y1) rip_touch(r, x0, y0, x1, y1);
 }
 static void dirty2(struct rip *r, int x0, int y0, int x1, int y1, int m)        /* two corners in any order, m around them */
 {
@@ -874,6 +877,7 @@ static void run(struct rip *r)
 enum { S_TEXT, S_BANG, S_CMD, S_SKIP };
 static void done(struct rip *r)
 {
+	if (r->before) r->before(r->ctx);
 	if (!r->over) run(r);
 	r->len = r->over = 0;
 }
@@ -883,17 +887,37 @@ void rip_feed(struct rip *r, const uint8_t *b, uint32_t n)
 #define FLUSH() do { if (from && r->text && b > from) r->text(r->ctx, from, (uint32_t)(b - from)); from = 0; } while (0)
 	for (; n; n--, b++) {
 		uint8_t c = *b;
+		if (r->held) {                  /* ESC [ 0 ! asks what we are, 1 switches off, 2 on; a line's start stays one */
+			if (r->held == 1 ? c == '[' : r->held == 2 && c >= '0' && c <= '2') { r->hold[r->held++] = c; continue; }
+			if (r->held > 1 && c == '!') {
+				int k = r->held == 3 ? r->hold[2] - '0' : 0;
+				r->held = 0;
+				if (k) r->off = k == 1;
+				else if (r->query) r->query(r->ctx);
+				continue;
+			}
+			if (r->text) r->text(r->ctx, r->hold, r->held);
+			r->ansi = r->held > 1 ? 2 : 1;
+			r->held = 0;
+		}
+		if (c == 27 && r->st == S_TEXT) { FLUSH(); r->hold[0] = c; r->held = 1; r->ansi = 0; continue; }
 		switch (r->st) {
 		case S_TEXT:
+			if (r->ansi && c >= ' ') {      /* inside a sequence: as if it were not there */
+				if (!from) from = b;
+				if (r->ansi == 1 || (c >= '@' && c <= '~')) r->ansi = 0;
+				break;
+			}
+			r->ansi = 0;
 			if (!r->off && ((c == '!' && r->bol) || c == 1 || c == 2)) { FLUSH(); r->st = S_BANG; r->esc = c; break; }
 			if (!from) from = b;
-			r->bol = c == '\n' || c == '\r';
+			r->bol = c < ' ';               /* RIPterm: behind any control character */
 			break;
 		case S_BANG:
 			if (c == '|') { r->st = S_CMD; r->len = r->over = 0; r->esc = r->cont = 0; break; }
 			if (r->text) r->text(r->ctx, &r->esc, 1);
 			r->st = S_TEXT;
-			r->bol = c == '\n' || c == '\r';
+			r->bol = c < ' ';
 			from = b;
 			break;
 		case S_CMD:

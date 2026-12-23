@@ -43,12 +43,16 @@ struct bb {
 	uint8_t stars, zn;
 	void (*found)(void *ctx, int waits);
 	uint32_t (*take)(void *ctx, const uint8_t *b, uint32_t n);
+	void (*pic)(void *ctx, const uint8_t *b, uint32_t n);   /* О53: set: what is for the screen goes there, bb_put() brings it here */
 	void *ctx;
 };
 
 extern const uint8_t bb_font[][16];
 void bb_init(struct bb *b, uint32_t *ring, int cp);     /* send, ctx: set after it */
 void bb_feed(struct bb *b, const uint8_t *s, uint32_t n);
+void bb_put(struct bb *b, const uint8_t *s, uint32_t n);        /* on the screen, no telnet */
+int bb_glyph(uint32_t c);                               /* of bb_font, -1: none */
+int bb_byte(int cp, uint8_t c);                         /* a byte's glyph, not in UTF-8 */
 void bb_binary(struct bb *b);                           /* 8 bits asked for, both ways */
 void bb_send(const struct bb *b, const uint8_t *s, uint32_t n);  /* a file's bytes: 255 twice, CR NUL when it is not 8 bits */
 void bb_cp(struct bb *b, int cp);                       /* another code page: what is on the screen read anew */
