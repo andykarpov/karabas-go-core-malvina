@@ -1,0 +1,156 @@
+/* О49 o49bbs: apps/bbs/bbscore.c on the PC: bytes in, the screen as text and what is answered against what they must be.
+ * What the codes mean was checked by eye on the streams of twelve live BBSes too (2026-12-23; not kept here: they are not ours). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "bbscore.h"
+
+static uint32_t ring[BB_LINES * BB_W];
+static struct bb B;
+static char sent[400];
+static int bad;
+static void got(void *c, const uint8_t *b, uint32_t n)
+{
+	(void)c;
+	while (n--) sprintf(sent + strlen(sent), "%02x", *b++);
+}
+static void fresh(int cp) { bb_init(&B, ring, cp); B.send = got; sent[0] = 0; }
+static void ok(const char *what, const char *g, const char *want)
+{
+	int good = !strcmp(g, want);
+	printf("%-70s %s\n", what, good ? "ok" : "WRONG");
+	if (!good) { printf("  got  %s\n  want %s\n", g, want); bad++; }
+}
+static void in(const char *s, int n) { bb_feed(&B, (const uint8_t *)s, (uint32_t)n); }
+#define IN(s) in(s, (int)sizeof(s) - 1)
+static void num(const char *what, int g, int want) { char a[16], b[16]; sprintf(a, "%d", g); sprintf(b, "%d", want); ok(what, a, b); }
+static void at(const char *what, int x, int y) { char a[24], b[24]; sprintf(a, "%d,%d", B.x, B.y); sprintf(b, "%d,%d", x, y); ok(what, a, b); }
+static void text(const char *what, const char *want) { static char b[BB_H * (BB_W * 3 + 1) + 8]; bb_text(&B, 0, b, sizeof b); ok(what, b, want); }
+static void look(const char *what, int x, int y, const char *want)      /* colours: letters, ground, ! blinking */
+{
+	uint32_t c = bb_line(&B, y, 0)[x];
+	char a[24];
+	sprintf(a, "%d on %d%s", (int)BB_FG(c), (int)BB_BG(c), c & BB_BLINK ? " !" : "");
+	ok(what, a, want);
+}
+static void key(const char *what, uint32_t c, const char *want)
+{
+	uint8_t b[8];
+	char a[20] = "";
+	int n = bb_key(&B, c, b);
+	for (int i = 0; i < n; i++) sprintf(a + 2 * i, "%02x", b[i]);
+	ok(what, a, want);
+}
+
+int main(void)
+{
+	char s[200];
+	fresh(BB_CP437);
+	IN("Hello\r\nWorld");
+	text("text, a line's end", "Hello\nWorld\n");
+	at("the cursor after it", 5, 1);
+	fresh(BB_CP437);
+	memset(s, 'a', 80);
+	in(s, 80);
+	at("the 80th character: the next line at once", 0, 1);
+	IN("\033[?7l");
+	in(s, 80);
+	IN("b");
+	at("? 7 l: it stays at the edge", 79, 1);
+	fresh(BB_CP437);
+	IN("\033[5;10Hx\033[2A\033[3Cy\033[Dz\033[20B\033[99C");
+	at("moves stop at the edges", 79, 22);
+	num("x, y, z in their places", BB_GLYPH(bb_line(&B, 4, 0)[9]) == 'x' - 32 && BB_GLYPH(bb_line(&B, 2, 0)[13]) == 'z' - 32, 1);
+	IN("\033[s\033[H\033[u");
+	at("s, u: the place kept", 79, 22);
+
+	fresh(BB_CP437);
+	IN("\033[1;33;44mA\033[0;5mB\033[7mC\033[0;91;102mD\033[mE\033[1;30mF\033[31;7mG\033[0;38;5;9;48;5;21mH\033[0;38;2;170;85;0mI\033[0;32m\033[1;255;80;80tJ\033[0;8mK");
+	look("bold is bright, on blue", 0, 0, "11 on 4");
+	look("blinking", 1, 0, "7 on 0 !");
+	look("the other way round", 2, 0, "0 on 7 !");
+	look("90 .., 100 ..", 3, 0, "9 on 10");
+	look("m alone: the usual", 4, 0, "7 on 0");
+	look("bright black", 5, 0, "8 on 0");
+	look("bold red the other way: the ground is dark", 6, 0, "0 on 1");
+	look("256 colours to the nearest", 7, 0, "9 on 4");
+	look("24 bits: brown", 8, 0, "3 on 0");
+	look("PabloDraw's 24 bits", 9, 0, "9 on 0");
+	look("hidden", 10, 0, "0 on 0");
+	IN("\033[0;42m\033[K");
+	look("cleared: the ground's colour", 40, 0, "7 on 2");
+	IN("\033[?33h\033[0;5;41m\033[Hi");
+	look("? 33 h: a bright ground, no blinking", 0, 0, "7 on 9");
+
+	fresh(BB_CP437);
+	IN("one\r\ntwo\033[2Jthree");
+	text("ESC[2J: clears and goes home", "three\n");
+	IN("\014four");
+	text("^L too", "four\n");
+	IN("\r\nabcdef\033[4D\033[2Pxy\033[2@\033[D\033[K");
+	text("P, @, K", "four\nabx\n");
+	IN("\033[2J1\r\n2\r\n3\r\n4\033[2;1H\033[L\033[4;1H\033[M");
+	text("L, M: lines in and out", "1\n\n2\n4\n");
+	IN("\033[2J1\r\n2\r\n3\r\n4\033[2;3r\033[3;1H\n");
+	text("a region scrolls alone", "1\n3\n\n4\n");
+	num("and not into the history", (int)B.total, 0);
+
+	fresh(BB_CP437);
+	for (int i = 0; i < 400; i++) { sprintf(s, "%s%d", i ? "\r\n" : "", i); in(s, (int)strlen(s)); }
+	num("the history: full", B.hist, BB_HIST);
+	num("lines gone up", (int)B.total, 375);
+	num("the first row: line 375", BB_GLYPH(bb_line(&B, 0, 0)[0]) == '3' - 32 && BB_GLYPH(bb_line(&B, 0, 0)[2]) == '5' - 32, 1);
+	bb_text(&B, 300, s, 20);
+	ok("the oldest line kept", strtok(s, "\n"), "75");
+
+	fresh(BB_CP437);
+	IN("\001\x80\xDB\xFF\xFF|\x7F");
+	text("CP437: signs below 32, letters, blocks, a hard space, 7F", "☺Ç█ |⌂\n");
+	bb_cp(&B, BB_CP866);
+	text("then CP866: what is on the screen read anew", "☺А█ |⌂\n");
+	num("telnet's 255 255 is one 255; alone it begins a command", B.x, 6);
+	key("typed in CP866: Ю", 0x42E, "9e");
+	key("not there: ю of another alphabet", 0x3C9, "");
+	bb_cp(&B, BB_KOI8);
+	key("KOI8-R: Ъ is 255, sent twice", 0x42A, "ffff");
+	key("KOI8-R: a letter", 'q', "71");
+	fresh(BB_UTF8);
+	IN("Щ─\xE2\x94x\xC0y\xF0\x9F\x98\x80");
+	text("UTF-8, broken UTF-8, not in the font", "Щ─�x�y�\n");
+	key("UTF-8 typed", 0x429, "d0a9");
+
+	fresh(BB_CP437);
+	IN("a\033_SyncTERM:Q;JXL\033\\b\033]4;0;?\007c\033P$qm\033\\d\033[0;40 De\033[|CDEFG\016f\033[!\ra\033[1Cg");
+	text("strings, fonts, music, ESC[! for other terminals: skipped", "abgdef\n");
+	IN("\033[2J\033_");
+	for (int i = 0; i < 50; i++) { memset(s, 'x', 100); in(s, 100); }
+	num("a string without its end: the text comes back", B.x > 0, 1);
+	fresh(BB_CP437);
+	IN("\033[3;7H\033[6n\033[5n\033[255n\033[c");
+	ok("the answers: the place, all well, the size, what we are", sent, "1b5b333b3752" "1b5b306e" "1b5b32353b383052" "1b5b3f313b3063");
+
+	fresh(BB_CP437);
+	IN("a\xFF\xFD\x18" "b\xFF\xFA\x18\x01\xFF\xF0" "c\xFF\xFD\x1F" "d");
+	text("telnet: not on the screen", "abcd\n");
+	ok("the terminal's type, the size", sent, "fffb18" "fffa1800414e5349fff0" "fffb1f" "fffa1f00500019fff0");
+	sent[0] = 0;
+	IN("\xFF\xFB\x01\xFF\xFB\x01\xFF\xFB\x03\xFF\xFD\x00");
+	IN("\xFF\xFB\x00\xFF\xFD\x01\xFF\xFB\x56\xFF\xFC\x56\xFF\xFC\x01");
+	ok("echo, no go-ahead, 8 bits taken; the rest not; each once", sent, "fffd01" "fffd03" "fffb00" "fffd00" "fffc01" "fffe56" "fffe01");
+
+	srand(1);
+	fresh(BB_CP437);
+	for (int i = 0; i < 400000; i++) {
+		static const char C[] = "\033\033\033[[[[;;?!0123456789ABCDHJKLMPSTX@rsumnt|\r\n\b\t\014\xFF\xFA\xF0x";
+		uint8_t c = rand() % 8 ? (uint8_t)C[(unsigned)rand() % (sizeof C - 1)] : (uint8_t)rand();
+		if (i % 5000 == 0) { B.cp = rand() % BB_CPS; sent[0] = 0; B.send = 0; }
+		bb_feed(&B, &c, 1);
+		if (B.x < 0 || B.x >= BB_W || B.y < 0 || B.y >= BB_H || B.st >= B.sb) { bad++; printf("  WRONG at %d\n", i); break; }
+	}
+	num("400000 random bytes: the cursor on the screen", bad, bad);
+	const char *q = "aЩ─\xE2", *e = q + strlen(q);
+	uint32_t c, sum = 0;
+	while (bb_utf(&q, e, &c)) sum = sum * 31 + c;
+	num("a text for the BBS, cut short: read to its end", q == e && sum != 0, 1);
+	return bad != 0;
+}

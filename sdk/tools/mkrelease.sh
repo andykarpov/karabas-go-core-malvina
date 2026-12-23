@@ -1,11 +1,11 @@
 #!/bin/bash
 # A Malvina build for the testers: build/release/malvina-<build>.zip with
 #   malvina.kg          the core (src/malvina.kg, as built and checked on the board)
-#   malvina/disk.img    the OS: the board's demo image (tests/o6demo/mk_o6_img.sh), the UI in English by default
+#   malvina/disk.img    the OS, 32 MB: the board's demo image (tests/o6demo/mk_o6_img.sh), the UI in English by default
 #                       (no locale.cfg: the built-in language; the ru catalogs stay, Settings switch to Russian)
 #                       + the game Malvina's Workshop, a repository of its own (submodule sdk/ext/malvina-workshop), here
 #                       only, not in the demo image: the tests' reference frames stay; so are «Норка» (Burrow, О37)
-#                       and «Плазма», «Видеотекс» (Plasma, Videotex, О46)
+#                       and «Плазма», «Видеотекс» (Plasma, Videotex, О46), «BBS» (О49), and the packages "outside": Malvina DAW, ZX Valley, «Тесей»
 #   malvina-en.pdf      the book in English (sdk/tools/mkbook.sh: the user guide, scripts, the machine, the OS, the API,
 #                       the SDK, the build)
 #   README.txt          how to put it on the SD card
@@ -28,7 +28,13 @@ IMG=$ROOT/build/o6board/malvina_o6demo.img
 [ -d "$OUT" ] && [ -d "$D" ] && rm -r -- "${D:?}"
 mkdir -p "$D/malvina"
 cp "$ROOT/src/malvina.kg" "$D/malvina.kg"
-cp "$IMG" "$D/malvina/disk.img"
+# the user, 2026-12-23: 32 MB (the demo image and the tests' stay 16: their frames show the disk's size); its tree moved into an empty one
+TREE=$(mktemp -d)
+trap 'rm -r -- "${TREE:?}"' EXIT
+mcopy -s -m -n -i "$IMG" "::*" "$TREE/"
+mkfs.fat -C -F 16 -s 4 -n MALVINA "$D/malvina/disk.img" 32768 >/dev/null
+mcopy -s -m -i "$D/malvina/disk.img" "$TREE"/* ::
+[ "$(mdir -/ -b -i "$IMG" :: | sort)" = "$(mdir -/ -b -i "$D/malvina/disk.img" :: | sort)" ] || { echo "mkrelease: the 32 MB image has not the files of $IMG"; exit 1; }
 "$SDK/tools/mkbook.sh" >/dev/null
 cp "$ROOT/build/book/malvina-en.pdf" "$D/malvina-en.pdf"
 mdel -i "$D/malvina/disk.img" ::System/Settings/locale.cfg 2>/dev/null || true   # English: the built-in language
@@ -46,7 +52,21 @@ make -s -C "$SDK" "$ROOT/build/sdk/o4/plasma.mvx"
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/plasma.mvx" ::Programs/Plasma.mvx         # О46 «Плазма»: the same
 make -s -C "$SDK" "$ROOT/build/sdk/o4/videotex.mvx"
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/videotex.mvx" ::Programs/Videotex.mvx     # О46 «Видеотекс»: the same
-python3 "$SDK/tools/mkcatalog.py" "$SDK/packages" --image > "$D/packages.txt"      # a file, not a pipe: its error stops here
+make -s -C "$SDK" "$ROOT/build/sdk/o4/bbs.mvx"
+mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/bbs.mvx" ::Programs/BBS.mvx               # О49 «BBS»: the same
+# the packages of other repositories ("outside": Malvina DAW, ZX Valley, Theseus; the user, 2026-12-23): their files as published
+for p in "$SDK"/packages/*/package.txt; do
+	grep -qx outside "$p" || continue
+	id=$(basename "$(dirname "$p")")
+	while read -r _ src place; do
+		[ -f "$ROOT/$src" ] || { echo "mkrelease: $id: no $src (built in its own repository)"; exit 1; }
+		sum=$(sha256sum "$ROOT/$src" | cut -d' ' -f1)
+		[ ! -f "$ROOT/build/store/catalog.txt" ] || grep -q "^file $sum [0-9]* $place$" "$ROOT/build/store/catalog.txt" \
+			|| { echo "mkrelease: $id: $src is not the one in the catalogue"; exit 1; }
+		mcopy -o -i "$D/malvina/disk.img" "$ROOT/$src" "::$place" < /dev/null
+	done < <(grep '^file ' "$p")
+done
+python3 "$SDK/tools/mkcatalog.py" "$SDK/packages" --image --outside > "$D/packages.txt"      # a file, not a pipe: its error stops here
 mcopy -o -i "$D/malvina/disk.img" "$D/packages.txt" ::System/packages.txt   # О24: with the game
 rm -- "$D/packages.txt"
 if mdir -i "$D/malvina/disk.img" ::System/esp32.net >/dev/null 2>&1; then echo "mkrelease: Wi-Fi settings in the image"; exit 1; fi
@@ -80,13 +100,17 @@ the API reference and how to write programs.
 
 Try: Files, Terminal (sh, lua, basic), Notepad, Paint, the games, Documents/Lua and
 Documents/BASIC (programs with windows, opened from Files), the player (your music on SD card 2).
+Malvina DAW (Programs, Multimedia) is a MIDI sequencer (MIT licence). ZX Valley (Programs, Games) is arcade volleyball, against
+the computer or for two (MIT licence; music by Shiru, CC BY 3.0). Theseus (Programs, Games): a mouse learns a maze by relays, after Claude Shannon's machine
+of 1950; its sources: https://github.com/andykarpov/malvina-theseus (GPL 3.0).
 Malvina's Workshop (Programs, Games) is a puzzle game about chain reactions with a level designer;
 its sources: https://github.com/andykarpov/malvina-workshop (GPL 3.0).
 The tech demo: Files, Demo, malvdemo.mvx, about 4 minutes with music on the board's MIDI synthesizer. It takes the whole
 machine: save your work first; Space skips a part, Esc or F12 brings Malvina back.
 Gamepads, a USB MIDI keyboard (it plays at once: Settings, Sound), the LED matrix: Programs, "Device check".
 Network (Wi-Fi of the ESP32 / ZiFi32): Settings, Network. Programs, Internet: Burrow (Gopher and Gemini), IRC chat, Plasma (a
-terminal of PLATO, the learning network of the 1970s: choose IRATA.ONLINE; its line in the list has the guest's name), Videotex (viewdata pages of the 1980s: NXtel, Telstar, TeeFax).
+terminal of PLATO, the learning network of the 1970s: choose IRATA.ONLINE; its line in the list has the guest's name), Videotex (viewdata pages of the 1980s: NXtel, Telstar, TeeFax),
+BBS (a telnet terminal for bulletin boards with ANSI pictures).
 The games with an opponent (Chess, Checkers, Corners, Gomoku, Battleship, Durak, Nardy, Noughts and crosses): against
 the computer, two players at one machine, or over the network by an invitation code. A network game goes through
 karabas.uk over plain HTTP: the server keeps the name you type there and the moves, for days.

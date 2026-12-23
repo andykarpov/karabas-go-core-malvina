@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""О49 o49bbs: a BBS with screens made up here, and a control port (../o46plasma/platosrv.py's: wait, count, close).
+
+  bbssrv.py [LOG]               prints "ports BBS CONTROL"
+
+Telnet's options are asked at the start. A key: 0 the start, 1 a page in CP866, 2 sixty lines, 3 three lines more. Kept for the control port:
+"conn", "key XX" (each byte), "tel XX XX" (an option answered), "sub HEX" (a subnegotiation), "page N" (sent)."""
+import os
+import sys
+import threading
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../o46plasma'))
+import platosrv as P  # noqa: E402
+
+ASK = bytes([255, 253, 24, 255, 251, 1, 255, 251, 3, 255, 253, 31, 255, 253, 0, 255, 251, 0])
+
+
+def go(x, y):
+    return '\x1b[%d;%dH' % (y, x)
+
+
+def start():
+    s = '\x1b[0m\x1b[2J\x1b[1;37;44m' + ' Test board '.center(79, '░') + '\x1b[0m'
+    for k, c in enumerate((37, 36, 34)):
+        s += go(12, 3 + k) + '\x1b[%d;%dm' % (k < 2, c) + ('▄█▀█▄ ' * 9)
+    s += go(4, 8) + ''.join('\x1b[0;%dm██\x1b[1;%dm▓▒░ ' % (30 + c, 30 + c) for c in range(8))
+    s += go(4, 10) + ''.join('\x1b[0;30;%dm %d ' % (40 + c, c) for c in range(8)) + '\x1b[0;1;5;33;41m blinks \x1b[0;7m inverse \x1b[0;1;30m dark '
+    s += go(4, 12) + '\x1b[0;36m╔' + '═' * 30 + '╗' + go(4, 13) + '║\x1b[0m [\x1b[1;33m1\x1b[0m] Кириллица'.replace('Кириллица', 'Cyrillic') + go(35, 13) + '\x1b[36m║'
+    s += go(4, 14) + '╚' + '═' * 30 + '╝'
+    s += go(4, 16) + '\x1b[0m☺ ♥ ♫ ► ≡ ± ÷ √ π Σ ½ é ñ' + go(4, 20) + '\x1b[1;36mCommand: \x1b[0m'
+    out = b''
+    for c in s:
+        n = '☺☻♥♦♣♠•◘○◙♂♀♪♫☼►◄'.find(c)
+        out += bytes([n + 1]) if n >= 0 else c.encode('cp437')
+    return out
+
+
+def cyr():
+    s = '\x1b[0;33m\x1b[2J┌' + '─' * 40 + '┐\r\n│ \x1b[1mСтанция проверки, узел 1\x1b[0;33m' + ' ' * 15 + '│\r\n└' + '─' * 40 + '┘\r\n\r\n'
+    return (s + '\x1b[0mСъешь ещё этих мягких французских булок\r\nда выпей чаю № 5.\r\n\r\nВаш выбор: ').encode('cp866')
+
+
+def lines():
+    return b'\x1b[0m\x1b[2J' + b''.join(b'\x1b[%dmline %02d of 60 %s\r\n' % (31 + k % 7, k, b'.' * (k % 30)) for k in range(1, 61)) + b'\x1b[0mEnd: '
+
+
+def few():
+    return b''.join(b'\r\n\x1b[1;33mmore %d' % k for k in range(1, 4))
+
+
+PAGES = {0x30: start, 0x31: cyr, 0x32: lines, 0x33: few}
+
+
+def serve(c):
+    with P.lock:
+        P.conns.append(c)
+    P.keep('conn')
+    try:
+        c.sendall(ASK + start())
+        P.keep('page 0')
+        f = c.makefile('rb')
+        while True:
+            k = f.read(1)
+            if not k:
+                return
+            if k == b'\xff':
+                v = f.read(1)[0]
+                if v == 250:
+                    s = b''
+                    while not s.endswith(b'\xff\xf0'):
+                        s += f.read(1)
+                    P.keep('sub ' + s[:-2].hex())
+                    continue
+                if v != 255:
+                    P.keep('tel %02x %02x' % (v, f.read(1)[0]))
+                    continue
+            P.keep('key %02x' % k[0])
+            if k[0] in PAGES:
+                c.sendall(PAGES[k[0]]())
+                P.keep('page %c' % k[0])
+    except (OSError, IndexError):
+        pass
+
+
+def main():
+    s = []
+    for fn in (serve, P.control):
+        k = P.socket.socket()
+        k.bind(('127.0.0.1', 0))
+        k.listen(8)
+        s.append(k)
+        threading.Thread(target=P.accept, args=(k, fn), daemon=True).start()
+    print('ports %d %d' % tuple(k.getsockname()[1] for k in s), flush=True)
+    while True:
+        time.sleep(60)
+
+
+if __name__ == '__main__':
+    main()

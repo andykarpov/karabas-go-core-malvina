@@ -1,0 +1,127 @@
+# Malvina OS: bbs texts in "ol" (tools/catcheck.py --update; over each line its English)
+# BBS
+0 BBS
+# connected %s
+10 на связе %s
+# connecting…
+11 саединение…
+# not connected
+12 связи нету
+# %d lines up    Shift+PgDn — down
+13 вышэ на %d строк    Shift+PgDn — внис
+# F11 — a window
+14 F11 — в акно
+# F11 — full screen
+15 F11 — ва весь икран
+# Where to call:
+16 Куда званить:
+# File
+20 Файл
+# Close
+24 Закрыть
+# Edit
+25 Правка
+# Copy the text
+26 Скапиравать текст
+# Paste
+27 Фставить
+# View
+28 Вид
+# Full screen
+29 Ва весь икран
+# Characters: %s
+30 Кадировка: %s
+# Blinking
+31 Миганье
+# What has scrolled away
+32 Пракрученное
+# Connection
+33 Связь
+# The list of BBSes
+34 Списак BBS
+# Call again
+35 Пазванить исчо
+# Hang up
+36 Бросить трупку
+# Help
+39 Памагите
+# Keys
+40 Кнопачки
+# About
+41 А праграмме
+# Again
+45 Исчо раз
+# The list
+46 К списку
+# Every key goes to the BBS: Ctrl + a letter, Esc, F1 – F9 too. For the program: Alt+D the list, Alt+R call again, Alt+H hang up, Alt+X close; Ctrl+Ins copy, Shift+Ins paste; Shift+PgUp, Shift+PgDn or the wheel: what has scrolled away; F10 the menu, F11 the whole screen. Wrong letters: choose other characters in «View».
+47 Фсе кнопки ухадят на BBS, и Ctrl + буква, Esc, F1 – F9 тожэ. Праграмме: Alt+D — списак, Alt+R — пазванить исчо, Alt+H — бросить трупку, Alt+X — закрыть; Ctrl+Ins — скапиравать, Shift+Ins — фставить; Shift+PgUp, Shift+PgDn или калисо — пракрученное; F10 — меню, F11 — ва весь икран. Буквы ни те — смини кадировку в меню «Вид».
+# A telnet terminal for bulletin boards,
+48 Telnet-терминал для электронных досак
+# the networks before the web
+49 абьявлений — сетей да паявления веба
+# Characters: the VGA font by Dmitry Bolkhovityanov
+52 Шрифт VGA: Дмитрий Болховитянов
+# Version %s
+53 Версия %s
+# Characters:
+60 Кадировка:
+# Change…
+61 Паминять…
+# Save
+62 Сахранить
+# A BBS of your own
+63 Свая BBS
+# Needs the ESP8266 module. The BBS itself asks the name and the password. The connection is not encrypted.
+64 Нужын модуль ESP8266. Имя и пароль спрашываит сама BBS. Связь ни шыфруицца.
+# RetroBattlestations; a guest: VISITOR
+70 RetroBattlestations; гость: VISITOR
+# The home of Synchronet; a guest: Guest
+71 Дамашняя BBS праграммы Synchronet; гость: Guest
+# Searchlight BBS, a program of the 1990s
+72 Searchlight BBS, праграмма 1990-х
+# Pictures of the ACiD group; press Esc twice at the start
+73 Графика групы ACiD; в начале два раза жми Esc
+# For old machines; press Esc twice at the start
+74 Для старых машын; в начале два раза жми Esc
+# In Russian; a guest: Guest
+75 Па-русски; гость: Guest
+# In Russian; runs on a Pentagon 512
+76 Па-русски; работаит на Pentagon 512
+# %s: not found
+200 %s: ни найден
+# %s:%s: no connection
+201 %s:%s: саединения нету
+# The server closed the connection
+202 Сервак закрыл саединение
+# The connection is lost
+203 Связь патирялась
+# Needs the ESP8266 module. The server itself asks the name; the program does not keep it.
+204 Нужын модуль ESP8266. Имя и пароль спрашываит сама BBS; праграма их ни хранит.
+# Cancel
+205 Ниасилил
+# Connect
+206 Камон
+# Add…
+207 Дабавить…
+# Remove
+208 Удолить
+# It needs the ESP8266 module: the ZiFi32 gives programs no connections
+209 Нужын модуль ESP8266: ZiFi32 ни дайот праграмкам сваих саединений
+# Connecting to %s:%d…
+210 Саединяимся с %s:%d…
+# Not enough memory
+211 Памяти нихватает
+# A new service
+212 Новая BBS
+# Name:
+213 Названье:
+# Address:
+214 Адрес:
+# Port:
+215 Порт:
+# Add
+216 Дабавить
+# The address: a name or numbers, without the port
+217 Адрес: имя или цыфры, бес порта
+# The port: 1 to 65535
+218 Порт: ат 1 да 65535

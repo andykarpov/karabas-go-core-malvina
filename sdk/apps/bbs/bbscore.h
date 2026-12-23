@@ -1,0 +1,51 @@
+/* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
+/* О49: a BBS's terminal, no calls of the OS (built on the PC too: tests/o49bbs/bbhost.c): telnet, the code page, the screen of
+ * ANSI.SYS, 80 x 25 characters of a PC with its 16 colours, and what has scrolled away. */
+#ifndef BBSCORE_H
+#define BBSCORE_H
+#include <stdint.h>
+
+#define BB_W 80
+#define BB_H 25
+#define BB_HIST 300                     /* lines kept above the screen */
+#define BB_LINES (BB_H + BB_HIST)
+enum { BB_CP437, BB_CP866, BB_KOI8, BB_UTF8, BB_CPS };
+
+/* a character on the screen: its glyph, the byte it came as (0: by UTF-8), the colours, blinking */
+#define BB_GLYPH(c) ((c) & 0x3FF)
+#define BB_BYTE(c) ((c) >> 10 & 0xFF)
+#define BB_FG(c) ((c) >> 18 & 15)
+#define BB_BG(c) ((c) >> 22 & 15)
+#define BB_BLINK (1u << 26)
+
+struct bb {
+	uint32_t *ring;                 /* BB_LINES x BB_W, the caller's */
+	int top, hist;                  /* the ring's line of the screen's row 0; the lines above it */
+	uint32_t total;                 /* the lines ever gone up */
+	int x, y, cursor, wrap;
+	int st, sb;                     /* the region that scrolls */
+	uint8_t fg, bg, bold, blink, inv, hide, ice;    /* ice: bright grounds instead of blinking (? 33 h) */
+	int sx, sy;
+	int cp;
+	/* the parser */
+	int state, np, len;
+	uint8_t priv, inter;
+	int par[16];
+	uint32_t u;
+	int need;
+	/* telnet */
+	uint8_t iac, verb, sbn, sbb[2], us[4], him[4];
+	/* its answers to the server */
+	void (*send)(void *ctx, const uint8_t *b, uint32_t n);
+	void *ctx;
+};
+
+extern const uint8_t bb_font[][16];
+void bb_init(struct bb *b, uint32_t *ring, int cp);     /* send, ctx: set after it */
+void bb_feed(struct bb *b, const uint8_t *s, uint32_t n);
+void bb_cp(struct bb *b, int cp);                       /* another code page: what is on the screen read anew */
+const uint32_t *bb_line(const struct bb *b, int r, int back);   /* the row r with the screen "back" lines up */
+int bb_text(const struct bb *b, int back, char *out, int n);    /* the 25 rows as UTF-8, no spaces at the ends */
+int bb_key(const struct bb *b, uint32_t c, uint8_t out[8]);     /* a character typed -> its bytes; 0: not in the code page */
+int bb_utf(const char **s, const char *end, uint32_t *c);       /* the next character of a UTF-8 text; 0: the end */
+#endif

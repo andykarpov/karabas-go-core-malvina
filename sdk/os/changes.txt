@@ -1,5 +1,12 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.21 2026-12-23
+BBS, a terminal for bulletin boards, is in the image; on older systems install it from the Catalogue.
+ru «BBS», терминал для электронных досок объявлений, теперь в образе; в прежней системе ставится из «Каталога».
+uk «BBS», термінал для електронних дощок оголошень, тепер в образі; у старій системі ставиться з «Каталогу».
+The disk image is 32 MB and has all the programs of the Catalogue: Malvina DAW, ZX Valley and Theseus too.
+ru Образ диска — 32 МБ, в нём все программы «Каталога»: и Malvina DAW, и ZX Valley, и «Тесей».
+uk Образ диска — 32 МБ, у ньому всі програми «Каталогу»: і Malvina DAW, і ZX Valley, і «Тесей».
 = 0.20 2026-12-23
 Videotex, a terminal of viewdata, the network pages of the 1980s, is in the image; on older systems install it from the Catalogue.
 ru «Видеотекс», терминал сетевых страниц 1980-х, теперь в образе; в прежней системе ставится из «Каталога».

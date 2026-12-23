@@ -1,0 +1,14 @@
+ver 1
+show 1.0
+os 0.12
+kind net
+name BBS
+about A telnet terminal for bulletin boards: ANSI pictures, 80 x 25, CP437, CP866
+about.ru Telnet-терминал для BBS: ANSI-графика, 80 × 25, CP437, CP866
+about.uk Telnet-термінал для BBS: ANSI-графіка, 80 × 25, CP437, CP866
+icon sdk/apps/bbs/icon.png
+file build/sdk/o4/bbs.mvx Programs/BBS.mvx
+file sdk/apps/bbs/ru.cat System/Locale/ru/bbs.cat
+file sdk/apps/bbs/uk.cat System/Locale/uk/bbs.cat
+file sdk/apps/bbs/ol.cat System/Locale/ol/bbs.cat
+file sdk/apps/bbs/zm.cat System/Locale/zm/bbs.cat
