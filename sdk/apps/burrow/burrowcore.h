@@ -27,6 +27,11 @@ int bu_item_url(const struct bu_item *it, char *out, size_t n); /* 0; -1: info, 
 
 /* Gemini: "<2 digits> <meta>CRLF" at the start of the answer */
 int bu_gem_header(const char *b, uint32_t n, int *status, char *meta, size_t mn);   /* its length with CRLF; 0 not whole yet; -1 wrong */
+/* a file to download, not a page (О48) */
+int bu_file_type(char t);                                       /* a Gopher item's type is one */
+int bu_file_meta(const char *meta);                             /* a Gemini answer's: neither text/ nor image/ */
+uint32_t bu_meta_size(const char *meta);                        /* its "; size=N", which some servers add; 0 none */
+void bu_file_name(const struct bu_url *u, char *out, size_t n); /* the name to save it as: the path's last part, safe on FAT */
 enum { G_TEXT, G_LINK, G_H1, G_H2, G_H3, G_ITEM, G_QUOTE, G_PRE };
 struct bu_gline { uint8_t kind; char *text, *url; };            /* G_LINK: url, text (the label or the url) */
 int bu_gemtext(char *b, uint32_t n, struct bu_gline *l, int max);   /* in place; the ``` lines are not kept */

@@ -3,13 +3,17 @@
  * bookmark), the page, the status line. The start page: the bookmarks. A Gopher menu and a text: monospaced; a Gemini page:
  * proportional, its links one a row with an arrow. Errors are pages in the window.
  *
+ * A file (О48, the approved sketch o48-burrow-download.png) is not fetched by a click: a page with its name asks; confirmed, the
+ * same task writes it to the card as "<name>.part" with its progress seen, whole it gets its name. Gopher: known by the
+ * item's type before any request; Gemini: by the answer's header, there the task stops. Leaving the page then asks.
+ *
  * The fetch: a task of its own (burrow net) does all that waits: the name, connect, the TLS handshake (Gemini; seconds:
  * the session of a host is kept and resumed), the request, the answer into memory. Gopher by a socket of the ESP8266 or,
  * without one, by the ZiFi32's mv_net_fetch; Gemini needs the ESP8266's socket (the ZiFi32 gives none).
  * Gemini's certificates: by the first visit (TOFU, OS-API 98: mv_tls_info's peer): host:port, its SHA-256, since when; a
  * changed one is a page asking. A system older than OS-API 98 gives none: the page opens unchecked, the status says so.
  * Parsing and the rows: burrowcore.c (built on the PC: tests/o37burrow). Settings: /sd2/malvina/Settings/burrow.cfg (the
- * bookmarks) and burrow.known (the certificates); without SD2 /disk/System/Settings.
+ * bookmarks, the folder of the downloads) and burrow.known (the certificates); without SD2 /disk/System/Settings.
  * The texts: English, the catalog "burrow" (apps/burrow/ru.cat ...). */
 #include <stdio.h>
 #include <stdlib.h>
@@ -72,7 +76,7 @@ static int32_t e_addr, e_scroll;
 
 /* ---------------------------------------------------------------- settings: bookmarks, certificates */
 #define NBM 64
-struct bm { char *url, *title; };
+struct bm { char *url, *title; };        /* title 0: one given at the first start, its title in the system's language (bm_title) */
 static struct bm bms[NBM];
 static int nbm;
 #define NKNOWN 96
@@ -83,9 +87,7 @@ static char cfg_dir[64];
 
 static void dir_pick(void)
 {
-	struct mv_stat st;
-	if (mv_stat("/sd2/malvina", &st) == 0) snprintf(cfg_dir, sizeof cfg_dir, "/sd2/malvina/Settings");
-	else snprintf(cfg_dir, sizeof cfg_dir, "/disk/System/Settings");
+	snprintf(cfg_dir, sizeof cfg_dir, "/disk/System/Settings");     /* with SD2 the system itself keeps this folder there */
 }
 static char *slurp(const char *path, int32_t *len)
 {
@@ -105,22 +107,47 @@ static char *slurp(const char *path, int32_t *len)
 	if (len) *len = (int32_t)n;
 	return b;
 }
+/* the bookmarks of the first start. Until 1.2.1 their titles were written down in the language of that day: a title out of
+ * BM_OLD at such an address is taken for none (a user's own stays) */
+static const char *const BM_URL[] = { "gopher://gopher.floodgap.com/", "gopher://gopher.floodgap.com/7/v2/vs", "gemini://geminiprotocol.net/", "gopher://sdf.org/",
+	"gemini://bbs.geminispace.org/", "gemini://gemini.circumlunar.space/" };
+#define NDEF ((int)(sizeof BM_URL / sizeof BM_URL[0]))
+static const struct { uint8_t k; const char *t; } BM_OLD[] = {
+	{ 0, "Floodgap — the main Gopher server" }, { 0, "Floodgap — главный сервер Gopher" }, { 0, "Floodgap — головний сервер Gopher" },
+	{ 0, "Floodgap — глафный сервак Gopher" }, { 0, "Floodgap — главний сервер Gopher" },
+	{ 1, "Veronica-2 search" }, { 1, "Поиск Veronica-2" }, { 1, "Пошук Veronica-2" }, { 2, "Project Gemini" },
+	{ 3, "SDF — a community since 1987" }, { 3, "SDF — сообщество с 1987 года" }, { 3, "SDF — спільнота з 1987 року" },
+	{ 3, "SDF — тусофка с 1987 гада" }, { 3, "SDF — общество з 1987 года" },
+	{ 4, "Geminispace BBS" }, { 4, "BBS Geminispace" },
+	{ 5, "Circumlunar Space, the first Gemini server" }, { 5, "Circumlunar Space — первый сервер Gemini" }, { 5, "Circumlunar Space — перший сервер Gemini" },
+	{ 5, "Circumlunar Space — первый сирвир Gemini" }, { 5, "Circumlunar Space — самый первый сервер Gemini, шоб вы знали" },
+	{ 5, "Circumlunar outpost" }, { 5, "Застава Circumlunar" },
+};
+static int bm_def(const char *url) { for (int k = 0; k < NDEF; k++) if (!strcmp(BM_URL[k], url)) return k; return -1; }
+static const char *bm_title(int i)
+{
+	if (bms[i].title) return bms[i].title;
+	switch (bm_def(bms[i].url)) {
+	case 0: return T(60, "Floodgap — the main Gopher server");
+	case 1: return T(61, "Veronica-2 search");
+	case 2: return "Project Gemini";
+	case 3: return T(62, "SDF — a community since 1987");
+	case 4: return T(63, "Geminispace BBS");
+	case 5: return T(64, "Circumlunar Space, the first Gemini server");
+	}
+	return bms[i].url;
+}
 static void bm_add(const char *url, const char *title)
 {
 	if (nbm == NBM) return;
+	int d = bm_def(url);
+	for (size_t k = 0; d >= 0 && title && k < sizeof BM_OLD / sizeof BM_OLD[0]; k++) if (BM_OLD[k].k == d && !strcmp(BM_OLD[k].t, title)) title = 0;
 	bms[nbm].url = strdup(url);
-	bms[nbm].title = strdup(title && *title ? title : url);
-	if (bms[nbm].url && bms[nbm].title) nbm++;
+	bms[nbm].title = title && *title ? strdup(title) : 0;
+	if (bms[nbm].url) nbm++;
 }
-static void bm_defaults(void)
-{
-	bm_add("gopher://gopher.floodgap.com/", T(60, "Floodgap — the main Gopher server"));
-	bm_add("gopher://gopher.floodgap.com/7/v2/vs", T(61, "Veronica-2 search"));
-	bm_add("gemini://geminiprotocol.net/", "Project Gemini");
-	bm_add("gopher://sdf.org/", T(62, "SDF — a community since 1987"));
-	bm_add("gemini://bbs.geminispace.org/", T(63, "Geminispace BBS"));
-	bm_add("gemini://gemini.circumlunar.space/", T(64, "Circumlunar Space, the first Gemini server"));
-}
+static void bm_defaults(void) { for (int k = 0; k < NDEF; k++) bm_add(BM_URL[k], 0); }
+static char dl_dir[200];                /* the folder of the last download ("folder" in burrow.cfg) */
 static void cfg_read(void)
 {
 	char p[96];
@@ -130,6 +157,7 @@ static void cfg_read(void)
 	for (char *ln = b, *nl; ln && *ln; ln = nl) {
 		nl = strchr(ln, '\n');
 		if (nl) *nl++ = 0;
+		if (!strncmp(ln, "folder ", 7)) snprintf(dl_dir, sizeof dl_dir, "%s", ln + 7);
 		if (strncmp(ln, "bookmark ", 9)) continue;
 		char *t = strchr(ln + 9, '\t');
 		if (t) *t++ = 0;
@@ -144,11 +172,12 @@ static void cfg_write(void)
 	snprintf(p, sizeof p, "%s/burrow.cfg", cfg_dir);
 	int32_t fd = mv_open(p, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
 	if (fd < 0) return;
-	const char *h = "# «Норка»: bookmarks, one a line: bookmark <address><TAB><title>\n";
+	const char *h = "# «Норка»: bookmarks, one a line: bookmark <address><TAB><title>; folder: of the last download\n";
 	mv_write(fd, h, (uint32_t)strlen(h));
+	if (dl_dir[0]) { mv_write(fd, "folder ", 7); mv_write(fd, dl_dir, (uint32_t)strlen(dl_dir)); mv_write(fd, "\n", 1); }
 	for (int i = 0; i < nbm; i++) {
 		char l[BU_URL + 300];
-		int n = snprintf(l, sizeof l, "bookmark %s\t%s\n", bms[i].url, bms[i].title);
+		int n = snprintf(l, sizeof l, "bookmark %s\t%s\n", bms[i].url, bms[i].title ? bms[i].title : "");
 		if (n > 0 && n < (int)sizeof l) mv_write(fd, l, (uint32_t)n);
 	}
 	mv_close(fd);
@@ -206,7 +235,7 @@ static struct known *known_find(const char *hp)
 }
 
 /* ---------------------------------------------------------------- the fetch (its own task) */
-enum { FE_OK, FE_NAME, FE_CONNECT, FE_TLS, FE_CERT, FE_NONET, FE_NOGEM, FE_IO, FE_BIG, FE_BUSY, FE_NOMEM, FE_STOP };
+enum { FE_OK, FE_NAME, FE_CONNECT, FE_TLS, FE_CERT, FE_NONET, FE_NOGEM, FE_IO, FE_BIG, FE_BUSY, FE_NOMEM, FE_STOP, FE_FILE, FE_WRITE, FE_ANSWER, FE_EMPTY };
 #define NSESS 8
 static struct { char hp[136]; struct mv_tls_session s; } sess[NSESS];
 static int sess_next;
@@ -216,6 +245,10 @@ static struct {
 	int code;
 	int32_t reason, bearssl;
 	int gemini, by_fetch;
+	int save;                       /* О48: the body to this file (its descriptor + 1), n: how much of it came; 0: into buf */
+	int st;                         /* save: the Gemini answer that is no file */
+	char meta[200];
+	volatile uint32_t total;        /* the size the server told; 0: it did not */
 	char host[128], port[8], hp[136];
 	char req[BU_URL + 400];
 	char furl[BU_URL + 400];
@@ -232,6 +265,7 @@ static struct {
 	uint64_t t0;
 } N;
 
+#define SAVEBUF 16384u                  /* a download is written by so much */
 static int grow(uint32_t need)
 {
 	if (need <= N.cap) return 0;
@@ -297,21 +331,67 @@ static int32_t net_task(void *arg)
 		}
 	}
 	N.stage = 3;
+	int head = N.gemini;                    /* the header not seen yet */
+	uint32_t have = 0;                      /* save: what buf holds, not written yet (the header first) */
+	uint64_t last = mv_time_us();
+	if (N.save && grow(SAVEBUF)) { N.code = FE_NOMEM; goto out; }
 	for (;;) {
 		if (N.stop) { N.code = FE_STOP; break; }
 		int ready = t && mv_tls_pending(t) > 0;
 		if (!ready) {
 			struct pollfd p = { fd, POLLIN, 0 };
 			int r = poll(&p, 1, 200);
-			if (r <= 0) continue;
+			if (r <= 0) {
+				if (N.save && mv_time_us() - last > 60000000) { N.code = FE_IO; break; }       /* a dead link says nothing */
+				continue;
+			}
 		}
 		int32_t k = t ? mv_tls_read(t, b, sizeof b) : N.by_fetch ? mv_read(fd, b, sizeof b) : (int32_t)recv(fd, b, sizeof b, 0);
 		if (k == 0) break;
-		if (k < 0) { if (!(t && N.n > 0)) N.code = N.stop ? FE_STOP : FE_IO; break; }   /* a Gemini server's close without close_notify: the end */
+		if (k < 0) {                    /* a Gemini server's close without close_notify: the end */
+			struct mv_tls_info i;
+			memset(&i, 0, sizeof i);
+			i.size = sizeof i;
+			if (t) mv_tls_info(t, &i);
+			if (!(t && (N.save ? i.reason == MV_TLS_TRUNCATED : N.n > 0))) N.code = N.stop ? FE_STOP : FE_IO;
+			break;
+		}
+		last = mv_time_us();
+		if (N.save) {
+			if (have + (uint32_t)k > N.cap) {
+				if (mv_write(N.save - 1, N.buf, have) != (int32_t)have) { N.code = FE_WRITE; break; }
+				have = 0;
+			}
+			memcpy(N.buf + have, b, (size_t)k);
+			have += (uint32_t)k;
+			if (head) {
+				int hl = bu_gem_header(N.buf, have, &N.st, N.meta, sizeof N.meta);
+				if (!hl) continue;
+				if (hl < 0) N.st = 0;
+				if (hl < 0 || N.st / 10 != 2) { N.code = FE_ANSWER; break; }
+				head = 0;
+				N.total = bu_meta_size(N.meta);
+				have -= (uint32_t)hl;
+				memmove(N.buf, N.buf + hl, have);
+				N.n = have;
+			} else N.n += (uint32_t)k;
+			continue;
+		}
 		if (N.n + (uint32_t)k > MAXBODY) { N.code = FE_BIG; break; }
 		if (grow(N.n + (uint32_t)k + 1)) { N.code = FE_NOMEM; break; }
 		memcpy(N.buf + N.n, b, (size_t)k);
 		N.n += (uint32_t)k;
+		if (head) {                     /* a file: no more of it, the page asks */
+			int hl = bu_gem_header(N.buf, N.n, &N.st, N.meta, sizeof N.meta);
+			if (hl) head = 0;
+			if (hl > 0 && N.st / 10 == 2 && bu_file_meta(N.meta)) { N.total = bu_meta_size(N.meta); N.code = FE_FILE; break; }
+		}
+	}
+	if (N.save && N.code == FE_OK) {
+		if (head) { N.st = 0; N.code = FE_ANSWER; }
+		else if (have && mv_write(N.save - 1, N.buf, have) != (int32_t)have) N.code = FE_WRITE;
+		else if (N.total && N.n != N.total) N.code = FE_IO;
+		else if (!N.n) N.code = FE_EMPTY;
 	}
 out:
 	if (t) mv_tls_close(t);
@@ -336,7 +416,7 @@ static void net_stop(void)
 
 /* ---------------------------------------------------------------- the page */
 enum { K_NONE, K_START, K_MENU, K_TEXT, K_GEM, K_IMAGE, K_ERR, K_FILE, K_WEB };
-enum { B_NONE, B_RETRY, B_NOOPEN, B_TRUST, B_SAVE };
+enum { B_NONE, B_RETRY, B_NOOPEN, B_TRUST, B_SAVE, B_DOWN, B_BACK, B_CANCEL, B_SHOW, B_AGAIN };
 static struct {
 	int kind;
 	struct bu_page p;
@@ -346,8 +426,10 @@ static struct {
 	int32_t img_w, img_h;
 	char title[160];
 	char status[200];
-	/* K_ERR, K_FILE, K_WEB: a sign, a heading, the text, buttons */
-	int sign;                       /* 0 grey ×, 1 orange ! */
+	/* K_ERR, K_FILE, K_WEB: a sign, a heading, the text, a dim line, buttons */
+	int sign;                       /* 0 grey ×, 1 orange !, 2 a file, 3 done */
+	char dim[320];
+	int32_t bar_y;                  /* О48: the download's progress there (the page's y); 0: none */
 	char head[160];
 	char text[700];
 	char mono[2][120];
@@ -361,6 +443,17 @@ static struct {
 	char fname[96];
 	char url[BU_URL + 300];          /* the address of the page shown (its links resolve against it) */
 } P;
+/* О48: the download. Its page is K_FILE without raw; the file belongs to the main task, the net task only writes it */
+enum { DL_ASK, DL_RUN, DL_DONE, DL_FAIL };
+static struct {
+	int state;
+	int32_t fd;                     /* open while DL_RUN */
+	char path[300], part[308];
+	uint32_t total, got;            /* the size told (0: not); DL_DONE, DL_FAIL: what came */
+	uint32_t secs, n1;              /* n1: what came at t1 */
+	uint64_t t1, t_line;            /* the first byte came; the line below the bar made */
+	char line[160], why[300];
+} D = { .fd = -1 };
 static int32_t scroll;
 static char cur[BU_URL + 300];          /* the address shown */
 static int loading, redirects, load_pushed;     /* load_pushed: this load put its own entry in the history */
@@ -499,8 +592,9 @@ static void icon(int32_t x, int k, uint32_t c)  /* into the box at x (28 x 26 at
 static void strip_fill(void)                    /* О38: the loading strip at the toolbar's foot: a piece runs */
 {
 	int32_t y = TB_H - 3;
-	fill(0, y, ww, 2, loading ? C_TRACK : C_BAR);
-	if (!loading) return;
+	int run = loading && D.state != DL_RUN;  /* a download has its own bar */
+	fill(0, y, ww, 2, run ? C_TRACK : C_BAR);
+	if (!run) return;
 	int32_t seg = 160, x = (int32_t)((uint32_t)(mv_time_us() / 1000) % 1600u * (uint32_t)(ww + seg) / 1600u) - seg;
 	int32_t x0 = x < 0 ? 0 : x, x1 = x + seg > ww ? ww : x + seg;
 	if (x1 > x0) fill(x0, y, x1 - x0, 2, C_RUN);
@@ -558,18 +652,19 @@ static int link_url(int l, char *b, size_t n)  /* a link's address: 1 */
 	if (P.kind != K_MENU && P.kind != K_GEM) return 0;
 	return !bu_link_url(&P.p, P.url, l, b, n);
 }
+static const char *proto(void) { return strncmp(P.url, "gemini:", 7) ? "Gopher" : "Gemini"; }
+static void fsize(char *b, size_t n, uint32_t v);
 static void draw_status(void)
 {
 	fill(0, wh - ST_H, ww, ST_H, C_BAR);
 	fill(0, wh - ST_H, ww, 1, C_SEP);
 	char b[240];
 	if (loading) {
-		static const char *const what[4] = { 0, 0, 0, 0 };
-		(void)what;
 		uint32_t s = (uint32_t)((mv_time_us() - N.t0) / 1000000);
 		if (N.stage == 0) snprintf(b, sizeof b, T(40, "Looking up %s…"), N.host);
 		else if (N.stage == 1) snprintf(b, sizeof b, T(41, "Connecting to %s…"), N.host[0] ? N.host : "ZiFi32");
 		else if (N.stage == 2) snprintf(b, sizeof b, T(42, "TLS handshake with %s (up to 30 s): %lu s"), N.host, (unsigned long)s);
+		else if (D.state == DL_RUN) { char sz[32]; fsize(sz, sizeof sz, N.n); snprintf(b, sizeof b, T(135, "%s · downloading: %s"), proto(), sz); }
 		else snprintf(b, sizeof b, T(43, "Receiving: %lu KB"), (unsigned long)((N.n + 1023) / 1024));
 	} else if (P.hover >= 0 && link_url(P.hover, b, sizeof b)) {
 	} else if (P.sel >= 0 && link_url(P.sel, b, sizeof b)) {
@@ -578,14 +673,23 @@ static void draw_status(void)
 	} else snprintf(b, sizeof b, "%s", P.status);
 	text(r11, 8, wh - 6, b, -1, C_DIM);
 }
-static int32_t but_w(int b)
+static const char *but_text(int b)
 {
-	const char *t = b == B_RETRY ? T(50, "Try again") : b == B_NOOPEN ? T(51, "Do not open") : b == B_TRUST ? T(52, "Trust the new certificate") : T(53, "Save as…");
-	return (b13 ? mv_text_width(b13, t, -1) : 100) + 30;
+	switch (b) {
+	case B_RETRY: case B_AGAIN: return T(50, "Try again");
+	case B_NOOPEN: return T(51, "Do not open");
+	case B_TRUST: return T(52, "Trust the new certificate");
+	case B_DOWN: return T(116, "Download…");
+	case B_BACK: return T(11, "Back");
+	case B_CANCEL: return T(106, "Cancel");
+	case B_SHOW: return T(117, "Show in Files");
+	}
+	return T(53, "Save as…");
 }
+static int32_t but_w(int b) { return (b13 ? mv_text_width(b13, but_text(b), -1) : 100) + 30; }
 static void but_draw(int b, int32_t x, int32_t y, int main_, int focus)
 {
-	const char *t = b == B_RETRY ? T(50, "Try again") : b == B_NOOPEN ? T(51, "Do not open") : b == B_TRUST ? T(52, "Trust the new certificate") : T(53, "Save as…");
+	const char *t = but_text(b);
 	int32_t bw = but_w(b);
 	fill(x, y, bw, 26, main_ ? C_ACC : C_PAGE);
 	frame(x, y, bw, 26, main_ ? 0xFF2C4470u : C_BOX);
@@ -598,6 +702,25 @@ static int32_t but_x(int k)                     /* the error page's buttons: x o
 	for (int i = 0; i < k; i++) x += but_w(P.but[i]) + 10;
 	return x;
 }
+static int dl_here(void) { return P.kind == K_FILE && !P.raw; }        /* the page of a download (asked, running, ended) */
+static void dl_bar(int32_t top)                 /* its progress: the size told, a part of it; else a piece runs there and back */
+{
+	int32_t x = PX + 64, y = top + P.bar_y, bw = page_w() - x - PX, a = 0, b;
+	if (bw > 460) bw = 460;
+	if (bw < 40) return;
+	int32_t in = bw - 4;
+	uint32_t n = N.n, tot = N.total;
+	if (tot) b = n >= tot ? in : (int32_t)((uint64_t)n * (uint32_t)in / tot);
+	else {
+		int32_t seg = in / 4, span = in - seg, t = (int32_t)(mv_time_us() / 6000 % (uint32_t)(2 * span));
+		a = t < span ? t : 2 * span - t;
+		b = a + seg;
+	}
+	fill(x, y, page_w() - x, 40, C_PAGE);
+	frame(x, y, bw, 14, C_BOX);
+	if (b > a) fill(x + 2 + a, y + 2, b - a, 10, C_ACC);
+	text(r13, x, y + 33, D.line, -1, C_TXT);
+}
 static void draw_msg(int32_t top)
 {
 	int32_t x = PX + 64, y = top + 26;
@@ -605,6 +728,9 @@ static void draw_msg(int32_t top)
 		disc(PX + 30, top + 40, 20, 0xFF4A78C0u);
 		fill(PX + 28, top + 28, 4, 16, 0xFFFFFFFFu);
 		for (int32_t k = 0; k < 7; k++) fill(PX + 30 - 7 + k, top + 42 + k, 15 - 2 * k, 1, 0xFFFFFFFFu);
+	} else if (P.sign == 3) {               /* done: green, a tick */
+		disc(PX + 30, top + 40, 20, 0xFF4A965Au);
+		for (int32_t k = 0; k < 4; k++) { line(PX + 21, top + 39 + k, PX + 27, top + 45 + k, 0xFFFFFFFFu); line(PX + 27, top + 45 + k, PX + 39, top + 33 + k, 0xFFFFFFFFu); }
 	} else if (P.sign) { disc(PX + 30, top + 40, 20, C_WARN); fill(PX + 28, top + 28, 4, 15, 0xFFFFFFFFu); fill(PX + 28, top + 47, 4, 4, 0xFFFFFFFFu); }
 	else { disc(PX + 30, top + 40, 20, 0xFFA0A6B0u); line(PX + 23, top + 33, PX + 37, top + 47, 0xFFFFFFFFu); line(PX + 24, top + 33, PX + 38, top + 47, 0xFFFFFFFFu);
 	       line(PX + 37, top + 33, PX + 23, top + 47, 0xFFFFFFFFu); line(PX + 38, top + 33, PX + 24, top + 47, 0xFFFFFFFFu); }
@@ -624,6 +750,8 @@ static void draw_msg(int32_t top)
 		if (*s == '\n') s++;
 	}
 	for (int i = 0; i < 2; i++) if (P.mono[i][0]) { text(m13, x, y + 8, P.mono[i], -1, C_TXT); y += 19; }
+	if (P.dim[0]) { text(r13, x, y, P.dim, -1, C_DIM); y += 19; }
+	if (dl_here() && D.state == DL_RUN) { P.bar_y = y - 6 - top; dl_bar(top); y += 42; }
 	P.but_y = y + 12 - top;
 	for (int i = 0; i < 2; i++) if (P.but[i]) but_draw(P.but[i], but_x(i), y + 12, i == 0, P.bsel == i && P.but[1]);
 }
@@ -646,8 +774,8 @@ static void draw_page(void)
 			int32_t bw = r11 ? mv_text_width(r11, bt, -1) + 10 : 50;
 			frame(PX + 10, y + 8, bw, 15, g ? C_GEM : C_GOPH);
 			text(r11, PX + 15, y + 19, bt, -1, g ? C_GEM : C_GOPH);
-			text(b13, PX + 80, y + 18, bms[i].title, -1, C_LINK);
-			if (P.hover == i && b13) fill(PX + 80, y + 20, mv_text_width(b13, bms[i].title, -1), 1, C_LINK);
+			text(b13, PX + 80, y + 18, bm_title(i), -1, C_LINK);
+			if (P.hover == i && b13) fill(PX + 80, y + 20, mv_text_width(b13, bm_title(i), -1), 1, C_LINK);
 			const char *sh = bms[i].url + (strncmp(bms[i].url, "gopher://", 9) && strncmp(bms[i].url, "gemini://", 9) ? 0 : 9);
 			text(r11, PX + 80, y + 34, sh, -1, C_DIM);
 		}
@@ -784,6 +912,7 @@ static void fetch(const struct bu_url *bu, const char *url)
 	snprintf(N.port, sizeof N.port, "%d", bu->port);
 	snprintf(N.hp, sizeof N.hp, "%s:%d", bu->host, bu->port);
 	N.gemini = bu->scheme == BU_GEMINI;
+	N.save = D.state == DL_RUN ? D.fd + 1 : 0;
 	bu_request(bu, N.req, sizeof N.req);
 	if (!N.gemini && zifi_only()) {         /* Gopher by the ZiFi32: its firmware skips a leading "<type>/", sends the rest as it is */
 		N.by_fetch = 1;
@@ -807,11 +936,179 @@ static void fetch(const struct bu_url *bu, const char *url)
 	redraw();
 }
 static void search_ask(const char *url, const char *prompt, int secret);
-static void got_body(const struct bu_url *bu, char *body, uint32_t n, int kind)   /* kind: K_MENU, K_TEXT, K_GEM, K_IMAGE, K_FILE */
+static void menu_set(void);
+/* ---------------------------------------------------------------- О48: a file asked about, downloaded */
+static void why_text(char *t, size_t n, const struct bu_url *bu)       /* N.code in words */
 {
+	switch (N.code) {
+	case FE_NAME: snprintf(t, n, T(78, "No such server: %s."), bu->host); break;
+	case FE_CONNECT: snprintf(t, n, T(79, "%s does not answer on port %d."), bu->host, bu->port); break;
+	case FE_NONET: snprintf(t, n, "%s", T(84, "The network is not connected: check the module and the network in «Settings».")); break;
+	case FE_BUSY: snprintf(t, n, "%s", T(85, "The ZiFi32 is busy with another program's download: try again a little later.")); break;
+	case FE_TLS: snprintf(t, n, T(86, "The TLS handshake failed (%ld, BearSSL %ld)."), (long)N.reason, (long)N.bearssl); break;
+	case FE_NOMEM: snprintf(t, n, "%s", T(87, "Not enough memory for the page.")); break;
+	case FE_WRITE: snprintf(t, n, "%s", T(129, "The file is not written: no room on the card, or it does not let write.")); break;
+	case FE_EMPTY: snprintf(t, n, "%s", T(130, "The server sent nothing.")); break;
+	case FE_ANSWER:
+		if (N.st) snprintf(t, n, T(94, "The server answered %d: %s"), N.st, N.meta);
+		else snprintf(t, n, "%s", T(89, "The server's answer is not Gemini."));
+		break;
+	default: snprintf(t, n, "%s", T(88, "The connection broke.")); break;
+	}
+}
+static void dl_page(void)                       /* the page by D.state; its address, its file's name stay */
+{
+	static char url[sizeof P.url];
+	char fname[sizeof P.fname], h[160], t[700] = "", sz[32];
+	snprintf(url, sizeof url, "%s", P.url);
+	snprintf(fname, sizeof fname, "%s", P.fname);
+	struct bu_url bu;
+	if (bu_parse(url, &bu)) bu.host[0] = 0;
+	int b0 = B_BACK, b1 = hpos > 0 ? B_BACK : 0;
+	snprintf(h, sizeof h, "%s", fname);
+	switch (D.state) {
+	case DL_ASK: {
+		int l = snprintf(t, sizeof t, T(118, "A file from %s. It is not a page: it can be downloaded to a card and opened with a program of the machine."), bu.host);
+		if (l > 0 && l + 1 < (int)sizeof t) t[l++] = ' ';
+		fsize(sz, sizeof sz, D.total);
+		if (D.total) snprintf(t + l, sizeof t - (size_t)l, T(120, "Its size: %s."), sz);
+		else snprintf(t + l, sizeof t - (size_t)l, "%s", T(119, "The server does not tell its size."));
+		b0 = B_DOWN;
+		break; }
+	case DL_RUN: snprintf(h, sizeof h, T(121, "Downloading %s"), fname); b0 = B_CANCEL; b1 = 0; break;
+	case DL_DONE:
+		snprintf(h, sizeof h, T(125, "%s is downloaded"), fname);
+		fsize(sz, sizeof sz, D.got);
+		snprintf(t, sizeof t, T(126, "%s in %lu:%02lu"), sz, (unsigned long)(D.secs / 60), (unsigned long)(D.secs % 60));
+		b0 = B_SHOW;
+		break;
+	default:
+		snprintf(h, sizeof h, T(127, "%s is not downloaded"), fname);
+		fsize(sz, sizeof sz, D.got);
+		snprintf(t, sizeof t, D.got ? T(128, "%s Received: %s. The unfinished file is deleted.") : "%s", D.why, sz);
+		b0 = B_AGAIN;
+	}
+	msg_page(K_FILE, D.state == DL_DONE ? 3 : D.state == DL_FAIL ? 1 : 2, h, t, b0, b1);
+	snprintf(P.url, sizeof P.url, "%s", url);
+	snprintf(P.fname, sizeof P.fname, "%s", fname);
+	snprintf(P.title, sizeof P.title, "%s", fname);
+	if (D.state == DL_RUN) {
+		const char *s = strrchr(D.path, '/');
+		char dir[300];
+		snprintf(dir, sizeof dir, "%.*s", (int)(s ? s - D.path : 0), D.path);
+		snprintf(P.dim, sizeof P.dim, T(122, "To the folder %s"), dir);
+	} else if (D.state == DL_DONE) snprintf(P.dim, sizeof P.dim, "%s", D.path);
+	if (D.state == DL_DONE) snprintf(P.status, sizeof P.status, T(136, "%s · saved: %s"), proto(), D.path);
+	else snprintf(P.status, sizeof P.status, D.state == DL_FAIL ? T(137, "%s · the download failed") : T(134, "%s · a file, not downloaded yet"), proto());
+}
+static void dl_show(void)                       /* the page made anew, seen */
+{
+	dl_page();
+	lay();
+	scroll = want_scroll = 0;
+	scroll_set();
+	title_set();
+	menu_set();
+	redraw();
+}
+static void file_card(const char *url, const struct bu_url *bu, uint32_t total)        /* a file met: nothing of it asked for */
+{
+	page_free();
+	snprintf(P.url, sizeof P.url, "%s", url);
+	bu_file_name(bu, P.fname, sizeof P.fname);
+	D.state = DL_ASK;
+	D.total = total;
+	want_scroll = 0;
+	dl_page();
+}
+static int dl_close(int keep)                   /* the file closed: under its name, or gone. 0, -1 */
+{
+	if (D.fd < 0) return -1;
+	int bad = mv_close(D.fd) < 0;
+	D.fd = -1;
+	if (keep && !bad && mv_rename(D.part, D.path) == 0) return 0;
+	mv_unlink(D.part);
+	return -1;
+}
+static void dl_start(const char *path)
+{
+	static char url[sizeof P.url];
+	struct bu_url bu;
+	snprintf(url, sizeof url, "%s", P.url);
+	if (bu_parse(url, &bu)) return;
+	net_stop();
+	if (path != D.path) snprintf(D.path, sizeof D.path, "%s", path);
+	snprintf(D.part, sizeof D.part, "%s.part", D.path);
+	D.got = D.secs = 0;
+	D.t1 = D.t_line = 0;
+	D.line[0] = 0;
+	D.fd = mv_open(D.part, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	if (D.fd < 0) {
+		N.code = FE_WRITE;
+		why_text(D.why, sizeof D.why, &bu);
+		D.state = DL_FAIL;
+		dl_show();
+		return;
+	}
+	D.state = DL_RUN;
+	load_pushed = 0;
+	dl_show();
+	fetch(&bu, url);
+	if (N.tid <= 0) { dl_close(0); D.state = DL_ASK; }      /* no task: fetch's page says it */
+}
+static void dl_cancel(void)
+{
+	net_stop();
+	loading = 0;
+	dl_close(0);
+	D.state = DL_ASK;
+}
+static void dl_end(const struct bu_url *bu)     /* the task ended by itself */
+{
+	free(N.buf);
+	N.buf = 0;
+	D.got = N.n;
+	D.secs = D.t1 ? (uint32_t)((mv_time_us() - D.t1) / 1000000) : 0;
+	if (dl_close(N.code == FE_OK) && N.code == FE_OK) N.code = FE_WRITE;
+	D.state = N.code == FE_OK ? DL_DONE : DL_FAIL;
+	if (N.code != FE_OK) why_text(D.why, sizeof D.why, bu);
+	want_scroll = 0;
+	dl_page();
+}
+static void dl_tick(void)                       /* the bar, twice a second the line under it */
+{
+	uint64_t now = mv_time_us();
+	uint32_t n = N.n, tot = N.total;
+	if (n && !D.t1) { D.t1 = now; D.n1 = n; }
+	if (n && (!D.t_line || now - D.t_line >= 500000)) {
+		char got[32], all[32], sp[32];
+		uint64_t us = now - D.t1;
+		uint32_t s = (uint32_t)(us / 1000000), rate = us > 200000 ? (uint32_t)((uint64_t)(n > D.n1 ? n - D.n1 : n) * 1000000u / us) : 0;
+		D.t_line = now;
+		fsize(got, sizeof got, n);
+		fsize(all, sizeof all, tot);
+		fsize(sp, sizeof sp, rate);
+		if (tot && rate) {
+			s = n < tot ? (tot - n) / rate : 0;
+			snprintf(D.line, sizeof D.line, T(124, "Received %s of %s   ·   %d %%   ·   %s/s   ·   %lu:%02lu left"), got, all,
+			         n < tot ? (int)((uint64_t)n * 100 / tot) : 100, sp, (unsigned long)(s / 60), (unsigned long)(s % 60));
+		} else snprintf(D.line, sizeof D.line, T(123, "Received %s   ·   %s/s   ·   %lu:%02lu"), got, sp, (unsigned long)(s / 60), (unsigned long)(s % 60));
+	}
+	mv_rect_t clip = { 0, TB_H, page_w(), page_h() };
+	int32_t y = TB_H - scroll + P.bar_y;
+	mv_clip(os, &clip);
+	dl_bar(TB_H - scroll);
+	mv_clip(os, 0);
+	if (y >= TB_H && y + 40 <= TB_H + page_h()) show(PX + 64, y, page_w() - PX - 64, 40);
+	else show_page();
+}
+
+static void got_body(const struct bu_url *bu, char *body, uint32_t n, int kind)   /* kind: K_MENU, K_TEXT, K_GEM, K_IMAGE, K_FILE (a picture that did not open) */
+{
+	if (kind == K_IMAGE && N.code == FE_BIG) { free(body); file_card(load_url, bu, 0); return; }   /* too big to show: only a part of it is here */
 	char sz[32];
 	fsize(sz, sizeof sz, n);
-	const char *proto = bu->scheme == BU_GEMINI ? "Gemini" : "Gopher";
+	const char *pro = bu->scheme == BU_GEMINI ? "Gemini" : "Gopher";
 	if (kind == K_IMAGE) {
 		mv_mkdir("/ram", 0755);
 		int32_t fd = mv_open("/ram/burrow.img", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
@@ -829,7 +1126,8 @@ static void got_body(const struct bu_url *bu, char *body, uint32_t n, int kind) 
 			P.img_h = (int32_t)si.h;
 			P.raw = body;
 			P.nraw = n;
-			snprintf(P.status, sizeof P.status, T(34, "%s · picture %ld x %ld · %s"), proto, (long)P.img_w, (long)P.img_h, sz);
+			snprintf(P.status, sizeof P.status, T(34, "%s · picture %ld x %ld · %s"), pro, (long)P.img_w, (long)P.img_h, sz);
+			bu_file_name(bu, P.fname, sizeof P.fname);
 			const char *nm = strrchr(bu->path, '/');
 			snprintf(P.title, sizeof P.title, "%s", nm && nm[1] ? nm + 1 : bu->host);
 			return;
@@ -845,9 +1143,9 @@ static void got_body(const struct bu_url *bu, char *body, uint32_t n, int kind) 
 		P.sign = 2;
 		P.raw = body;
 		P.nraw = n;
-		snprintf(P.fname, sizeof P.fname, "%s", *nm ? nm : "file");
+		bu_file_name(bu, P.fname, sizeof P.fname);
 		snprintf(P.title, sizeof P.title, "%s", P.fname);
-		snprintf(P.status, sizeof P.status, "%s · %s · %s", proto, T(36, "A file"), sz);
+		snprintf(P.status, sizeof P.status, "%s · %s · %s", pro, T(36, "A file"), sz);
 		return;
 	}
 	page_free();
@@ -868,7 +1166,7 @@ static void got_body(const struct bu_url *bu, char *body, uint32_t n, int kind) 
 		P.p.kind = BU_P_TEXT;
 		int lines = 1;
 		for (uint32_t i = 0; i < n; i++) lines += body[i] == '\n';
-		snprintf(P.status, sizeof P.status, T(38, "%s · text, %d rows · %s"), proto, lines, sz);
+		snprintf(P.status, sizeof P.status, T(38, "%s · text, %d rows · %s"), pro, lines, sz);
 		const char *nm = strrchr(bu->path, '/');
 		snprintf(P.title, sizeof P.title, "%s", nm && nm[1] ? nm + 1 : bu->host);
 	} else {
@@ -915,6 +1213,13 @@ static void fetched(void)                       /* the task ended: its answer to
 	mv_task_wait(N.tid, &code, 1000000);
 	N.tid = 0;
 	loading = 0;
+	if (N.save) {                           /* a download; a changed certificate asks as for a page */
+		struct bu_url fu;
+		if (bu_parse(load_url, &fu)) fu.host[0] = 0;
+		if (N.code != FE_CERT) { dl_end(&fu); return; }
+		dl_close(0);
+		D.state = DL_ASK;
+	}
 	char *body = N.buf;
 	uint32_t n = N.n;
 	N.buf = 0;
@@ -941,18 +1246,18 @@ static void fetched(void)                       /* the task ended: its answer to
 		snprintf(P.title, sizeof P.title, "%s", bu.host);
 		return;
 	}
+	if (N.code == FE_FILE) {                /* Gemini: its header says so */
+		char cs[160];
+		free(body);
+		cert_status(cs, sizeof cs);     /* the first visit remembered */
+		redirects = 0;
+		file_card(load_url, &bu, N.total);
+		return;
+	}
 	if (N.code != FE_OK && !(N.code == FE_BIG && n)) {
 		free(body);
 		const char *h = T(77, "The page did not open");
-		switch (N.code) {
-		case FE_NAME: snprintf(t, sizeof t, T(78, "No such server: %s."), bu.host); break;
-		case FE_CONNECT: snprintf(t, sizeof t, T(79, "%s does not answer on port %d."), bu.host, bu.port); break;
-		case FE_NONET: snprintf(t, sizeof t, "%s", T(84, "The network is not connected: check the module and the network in «Settings».")); break;
-		case FE_BUSY: snprintf(t, sizeof t, "%s", T(85, "The ZiFi32 is busy with another program's download: try again a little later.")); break;
-		case FE_TLS: snprintf(t, sizeof t, T(86, "The TLS handshake failed (%ld, BearSSL %ld)."), (long)N.reason, (long)N.bearssl); break;
-		case FE_NOMEM: snprintf(t, sizeof t, "%s", T(87, "Not enough memory for the page.")); break;
-		default: snprintf(t, sizeof t, "%s", T(88, "The connection broke.")); break;
-		}
+		why_text(t, sizeof t, &bu);
 		msg_page(K_ERR, 0, h, t, B_RETRY, 0);
 		snprintf(P.title, sizeof P.title, "%s", bu.host);
 		return;
@@ -963,8 +1268,7 @@ static void fetched(void)                       /* the task ended: its answer to
 	body[n] = 0;
 	if (bu.scheme == BU_GOPHER) {
 		char ty = bu.type;
-		int k = ty == '1' || ty == '7' ? K_MENU : ty == 'I' || ty == 'g' || ty == 'p' ? K_IMAGE
-		      : ty == '9' || ty == '5' || ty == 's' || ty == ';' || ty == 'd' || ty == '4' || ty == '6' ? K_FILE : K_TEXT;
+		int k = ty == '1' || ty == '7' ? K_MENU : ty == 'I' || ty == 'g' || ty == 'p' ? K_IMAGE : K_TEXT;   /* files: go() */
 		got_body(&bu, body, n, k);
 		return;
 	}
@@ -1016,9 +1320,12 @@ static void fetched(void)                       /* the task ended: its answer to
 }
 
 /* push: 1 a new page in the history, 0 the same entry (back, forward, reload), 2 a redirect (the entry replaced) */
+enum { LV_GO, LV_BACK, LV_FWD, LV_QUIT };
+static int leaving(int what, const char *url);
 static void go(const char *url, int push)
 {
 	struct bu_url bu;
+	if (push == 1 && leaving(LV_GO, url)) return;
 	char norm[BU_URL + 300];
 	net_stop();
 	loading = 0;
@@ -1054,6 +1361,11 @@ static void go(const char *url, int push)
 		lay(); scroll = want_scroll; scroll_set(); title_set(); redraw();
 		return;
 	}
+	if (bu.scheme == BU_GOPHER && bu_file_type(bu.type)) {
+		file_card(norm, &bu, 0);
+		lay(); scroll = 0; scroll_set(); title_set(); redraw();
+		return;
+	}
 	if (bu.scheme == BU_GOPHER && (bu.type == '8' || bu.type == 'T')) {
 		msg_page(K_WEB, 0, T(100, "A telnet link"), T(101, "Burrow does not open telnet sessions."), 0, 0);
 		snprintf(P.url, sizeof P.url, "%s", norm);
@@ -1070,10 +1382,10 @@ static void go(const char *url, int push)
 	}
 	fetch(&bu, norm);
 }
-static void reload(void) { if (hpos >= 0) go(hist[hpos].url[0] ? hist[hpos].url : "about:start", 0); }
+static void reload(void) { if (hpos >= 0 && D.state != DL_RUN) go(hist[hpos].url[0] ? hist[hpos].url : "about:start", 0); }
 static void back(int d)
 {
-	if (hpos + d < 0 || hpos + d >= nhist) return;
+	if (hpos + d < 0 || hpos + d >= nhist || leaving(d < 0 ? LV_BACK : LV_FWD, 0)) return;
 	hist[hpos].scroll = scroll;
 	hpos += d;
 	go(hist[hpos].url[0] ? hist[hpos].url : "about:start", 0);
@@ -1155,7 +1467,7 @@ static void menu_set(void)
 	nmenu = 0;
 	item(T(20, "File"), 900, 0, 0, 0, 0);
 	item(T(21, "Open address"), A_OPEN, 0, 1, 0x0F, MV_MOD_CTRL);                  /* Ctrl+L */
-	item(T(22, "Save as…"), A_SAVE, P.raw && (P.kind == K_FILE || P.kind == K_IMAGE) ? 0 : MV_MENU_OFF, 1, 0x16, MV_MOD_CTRL);
+	item(T(22, "Save as…"), A_SAVE, (P.raw && (P.kind == K_FILE || P.kind == K_IMAGE)) || (dl_here() && D.state != DL_RUN) ? 0 : MV_MENU_OFF, 1, 0x16, MV_MOD_CTRL);
 	item("", 901, MV_MENU_SEP, 1, 0, 0);
 	item(T(23, "Close"), A_QUIT, 0, 1, 0x14, MV_MOD_CTRL);
 	item(T(24, "Edit"), 902, 0, 0, 0, 0);
@@ -1173,7 +1485,7 @@ static void menu_set(void)
 	item(T(16, "Add / remove this page"), A_MARK, P.url[0] && !loading ? 0 : MV_MENU_OFF, 1, 0x07, MV_MOD_CTRL);   /* Ctrl+D */
 	item(T(15, "Start page"), A_HOME, 0, 1, 0, 0);
 	if (nbm) item("", 905, MV_MENU_SEP, 1, 0, 0);
-	for (int i = 0; i < nbm && i < 20; i++) item(bms[i].title, A_BM0 + (uint32_t)i, 0, 1, 0, 0);
+	for (int i = 0; i < nbm && i < 20; i++) item(bm_title(i), A_BM0 + (uint32_t)i, 0, 1, 0, 0);
 	item(T(17, "Help"), 906, 0, 0, 0, 0);
 	item(T(18, "Keys"), A_KEYS, 0, 1, 0x3A, 0);                                    /* F1 */
 	item(T(19, "About"), A_ABOUT, 0, 1, 0, 0);
@@ -1196,24 +1508,88 @@ static void mark(void)                          /* the page shown, not one still
 	menu_set();
 	redraw();
 }
+static int32_t file_id = -1, leave_id = -1;     /* the questions open: the file dialog, «break the download off?» */
+static int made_dir;
+static void dl_ask(void)                        /* where to: the folder of the last time, else Downloads on SD2 (/disk has little room) */
+{
+	char p[300];
+	struct mv_stat st = { .size = sizeof st };
+	made_dir = 0;
+	if (!dl_dir[0] || mv_stat(dl_dir, &st) < 0) {
+		int32_t r = mv_mkdir("/sd2/Downloads", 0755);
+		made_dir = r == 0;
+		snprintf(dl_dir, sizeof dl_dir, "%s", r == 0 || r == MV_EEXIST ? "/sd2/Downloads" : "/disk/Documents");
+	}
+	snprintf(p, sizeof p, "%s/%s", dl_dir, P.fname);
+	struct mv_ui_file f = { sizeof f, MV_UI_FILE_SAVE, 0, p, 0 };
+	file_id = mv_ui_file(u, &f);
+}
 static void save_as(void)
 {
+	if (dl_here()) { if (D.state != DL_RUN) dl_ask(); return; }
 	if (!P.raw) return;
 	char p[200];
 	snprintf(p, sizeof p, "/disk/Documents/%s", P.fname[0] ? P.fname : "picture");
 	struct mv_ui_file f = { sizeof f, MV_UI_FILE_SAVE, 0, p, 0 };
-	mv_ui_file(u, &f);
+	file_id = mv_ui_file(u, &f);
 }
-static int32_t file_dlg_id = -1;
-static void save_done(void)
+static void save_done(int ok)                   /* the file dialog answered */
 {
 	char p[300];
-	if (mv_ui_file_path(u, p, sizeof p) <= 0 || !P.raw) return;
+	if (!ok || mv_ui_file_path(u, p, sizeof p) <= 0) {
+		if (made_dir) { mv_rmdir("/sd2/Downloads"); dl_dir[0] = 0; }    /* made for the question only */
+		made_dir = 0;
+		return;
+	}
+	made_dir = 0;
+	if (dl_here() && D.state != DL_RUN) {
+		char *s = strrchr(p, '/');
+		if (s && s > p && (size_t)(s - p) < sizeof dl_dir && (strncmp(dl_dir, p, (size_t)(s - p)) || dl_dir[s - p])) snprintf(dl_dir, sizeof dl_dir, "%.*s", (int)(s - p), p);
+		cfg_write();
+		dl_start(p);
+		return;
+	}
+	if (!P.raw) return;
 	int32_t fd = mv_open(p, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
-	int ok = fd >= 0 && mv_write(fd, P.raw, P.nraw) == (int32_t)P.nraw;
+	ok = fd >= 0 && mv_write(fd, P.raw, P.nraw) == (int32_t)P.nraw;
 	if (fd >= 0) mv_close(fd);
 	snprintf(P.status, sizeof P.status, ok ? T(107, "Saved: %s") : T(108, "Not saved: %s"), p);
 	redraw();
+}
+static int leave_what;
+static char leave_url[BU_URL + 300];
+static int leaving(int what, const char *url)   /* a download runs: 1, asked first (then left_ok) */
+{
+	if (D.state != DL_RUN) return 0;
+	leave_what = what;
+	snprintf(leave_url, sizeof leave_url, "%s", url ? url : "");
+	const char *b[] = { T(133, "Stay"), T(132, "Break off") };       /* Enter: stay; Esc and × too (the main loop) */
+	if (leave_id < 0) leave_id = mv_ui_alert(u, P.fname, T(131, "The file is still being downloaded. Break it off and leave the page?"), b, 2);
+	return 1;
+}
+static void left_ok(void)
+{
+	if (D.state == DL_RUN) dl_cancel();
+	switch (leave_what) {
+	case LV_GO: go(leave_url, 1); break;
+	case LV_BACK: back(-1); break;
+	case LV_FWD: back(1); break;
+	default: quit = 1;
+	}
+	menu_set();
+}
+static void files_show(void)                    /* Files started with the file: its folder, the file selected; Files running: it would open the file, so the folder only */
+{
+	static const char files[] = "/disk/Programs/Files.mvx";
+	uint32_t t[64];
+	char p[300];
+	int32_t n = mv_task_list(t, 64);
+	int run = 0;
+	for (int32_t k = 0; k < n && k < 64; k++) if (mv_proc_path((mv_tid_t)t[k], p, sizeof p) >= 0 && !strcmp(p, files)) run = 1;
+	snprintf(p, sizeof p, "%s", D.path);
+	char *s = strrchr(p, '/');
+	if (run && s && s > p) *s = 0;
+	mv_app_open(files, p);
 }
 static void keys_help(void)
 {
@@ -1301,11 +1677,16 @@ static int but_at(int32_t x, int32_t y)
 	for (int i = 0; i < 2; i++) if (P.but[i] && y >= by && y < by + 26 && x >= but_x(i) && x < but_x(i) + but_w(P.but[i])) return P.but[i];
 	return 0;
 }
+static void act(uint32_t id);
 static void press(int b)
 {
 	if (b == B_RETRY) reload();
 	else if (b == B_NOOPEN) back(-1);
-	else if (b == B_SAVE) save_as();
+	else if (b == B_SAVE || b == B_DOWN) save_as();
+	else if (b == B_BACK) back(-1);
+	else if (b == B_CANCEL) act(A_STOP);
+	else if (b == B_AGAIN) dl_start(D.path);
+	else if (b == B_SHOW) files_show();
 	else if (b == B_TRUST) {
 		struct known *k = known_find(N.hp);
 		if (k) { memcpy(k->h, N.peer, 32); k->since = since_now(); k->until = N.until; known_write(); }
@@ -1318,7 +1699,7 @@ static void act(uint32_t id)
 	switch (id) {
 	case A_OPEN: mv_ui_focus(u, e_addr); mv_ui_edit(u, MV_UI_ALL); page_focus = 0; break;
 	case A_SAVE: save_as(); break;
-	case A_QUIT: quit = 1; break;
+	case A_QUIT: if (!leaving(LV_QUIT, 0)) quit = 1; break;
 	case A_CUT: mv_ui_edit(u, MV_UI_CUT); break;
 	case A_COPY: mv_ui_edit(u, MV_UI_COPY); break;
 	case A_PASTE: mv_ui_edit(u, MV_UI_PASTE); break;
@@ -1326,6 +1707,7 @@ static void act(uint32_t id)
 	case A_RELOAD: reload(); break;
 	case A_STOP:                                    /* the page shown stays: its address, its place in the history */
 		if (!loading) break;
+		if (D.state == DL_RUN) { dl_cancel(); dl_show(); break; }
 		net_stop();
 		loading = 0;
 		if (load_pushed && hpos > 0 && hpos == nhist - 1) { free(hist[hpos].url); nhist--; hpos--; }
@@ -1414,7 +1796,7 @@ static uint32_t cur_shape = 0xFFFFFFFFu;
 static int busy_ok = 1;
 static void cursor_set(void)                    /* О38: a hand over a link, the arrow with an hourglass while loading */
 {
-	uint32_t s = P.hover >= 0 || P.hbut ? MV_CURSOR_HAND : loading ? MV_CURSOR_BUSY : MV_CURSOR_ARROW;
+	uint32_t s = P.hover >= 0 || P.hbut ? MV_CURSOR_HAND : loading && D.state != DL_RUN ? MV_CURSOR_BUSY : MV_CURSOR_ARROW;
 	if (s == MV_CURSOR_BUSY && !busy_ok) s = MV_CURSOR_WAIT;
 	if (s == cur_shape) return;
 	cur_shape = s;
@@ -1472,7 +1854,8 @@ int main(int argc, char **argv)
 			draw_status();
 			show(0, wh - ST_H, ww, ST_H);
 		}
-		if (loading) { strip_fill(); show(0, TB_H - 3, ww, 2); }
+		if (loading && D.state == DL_RUN) dl_tick();
+		else if (loading) { strip_fill(); show(0, TB_H - 3, ww, 2); }
 		cursor_set();
 		if (!got) {
 			if (mv_ui_event(u, 0, &a) == 1 && a.id == e_scroll) scroll_to(a.value);
@@ -1488,12 +1871,15 @@ int main(int argc, char **argv)
 			continue;
 		}
 		if (ev.win != w) {                      /* its alert, the file dialog */
-			if (mv_ui_event(u, &ev, &a) == 1 && a.what == MV_UI_ANSWER && a.id == file_dlg_id && a.value == 0) save_done();
-			else if (a.what == MV_UI_ANSWER && a.value == 0 && P.raw && (P.kind == K_FILE || P.kind == K_IMAGE)) save_done();
+			int esc = ev.type == MV_EV_CLOSE || (ev.type == MV_EV_KEY_DOWN && ev.key == 0x29);     /* ui answers them with the last button */
+			if (mv_ui_event(u, &ev, &a) == 1 && a.what == MV_UI_ANSWER) {
+				if (a.id == file_id) { file_id = -1; save_done(a.value == 0); }
+				else if (a.id == leave_id) { leave_id = -1; if (a.value == 1 && !esc) left_ok(); }
+			}
 			continue;
 		}
 		switch (ev.type) {
-		case MV_EV_CLOSE: quit = 1; break;
+		case MV_EV_CLOSE: if (!leaving(LV_QUIT, 0)) quit = 1; break;
 		case MV_EV_MENU: act(ev.key); menu_set(); break;
 		case MV_EV_RESIZE:
 			resize(ev.w, ev.h);
@@ -1554,6 +1940,7 @@ int main(int argc, char **argv)
 	}
 	dlg_close();
 	net_stop();
+	dl_close(0);
 	page_free();
 	mv_ui_free(u);
 	mv_win_close(w);

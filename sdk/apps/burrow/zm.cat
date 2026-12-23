@@ -181,3 +181,47 @@
 114 Його прошивка шле селектор Gopher без пробєлів і без слів пошуку. Для пошуку і таких сторінок нужен модуль ESP8266.
 # ↑ ↓ links · Enter opens · Backspace back
 115 ↑ ↓ посилання · Enter відкрить · Backspace взад
+# Download…
+116 Скачать…
+# Show in Files
+117 Показать у «Файлах»
+# A file from %s. It is not a page: it can be downloaded to a card and opened with a program of the machine.
+118 Файл з %s. Це не сторінка: його можна скачать на карту й одкрить програмою.
+# The server does not tell its size.
+119 Скіки він важить, сервер мовчить.
+# Its size: %s.
+120 Розмір: %s.
+# Downloading %s
+121 Скачується %s
+# To the folder %s
+122 У папку %s
+# Received %s   ·   %s/s   ·   %lu:%02lu
+123 Прийшло %s   ·   %s/с   ·   %lu:%02lu
+# Received %s of %s   ·   %d %%   ·   %s/s   ·   %lu:%02lu left
+124 Прийшло %s із %s   ·   %d %%   ·   %s/с   ·   осталось %lu:%02lu
+# %s is downloaded
+125 %s скачаний
+# %s in %lu:%02lu
+126 %s за %lu:%02lu
+# %s is not downloaded
+127 %s не скачаний
+# %s Received: %s. The unfinished file is deleted.
+128 %s Прийшло: %s. Недокачаний файл викинули.
+# The file is not written: no room on the card, or it does not let write.
+129 Файл не записався: на карті нема місця або писать не дає.
+# The server sent nothing.
+130 Сервер нічого не прислав.
+# The file is still being downloaded. Break it off and leave the page?
+131 Файл ще скачується. Кинуть це діло й піти зі сторінки?
+# Break off
+132 Кинуть
+# Stay
+133 Остаться
+# %s · a file, not downloaded yet
+134 %s · файл, ще не скачаний
+# %s · downloading: %s
+135 %s · качаємо: %s
+# %s · saved: %s
+136 %s · сохраньоно: %s
+# %s · the download failed
+137 %s · загрузка накрилася
