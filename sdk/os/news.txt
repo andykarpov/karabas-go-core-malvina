@@ -1,6 +1,6 @@
-When the system stops, the screen says where and why
-A long start tells what it waits for: please send us a photo
-ru Если система остановилась, на экране видно, где и почему
-ru Долгий запуск говорит, чего ждёт: пришлите нам фото
-uk Якщо система зупинилась, на екрані видно, де й чому
-uk Довгий запуск каже, на що чекає: надішліть нам фото
+Plasma, a terminal of PLATO of the 1970s, is in the new disk image
+In this system install Plasma from the Catalogue of programs
+ru «Плазма», терминал сети PLATO 1970-х, — в новом образе диска
+ru В этой системе «Плазма» ставится из «Каталога программ»
+uk «Плазма», термінал мережі PLATO 1970-х, — у новому образі диска
+uk У цій системі «Плазма» ставиться з «Каталогу програм»

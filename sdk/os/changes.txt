@@ -1,5 +1,9 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.19 2026-12-23
+Plasma, a terminal of PLATO, the learning network of the 1970s, is in the image; on older systems install it from the Catalogue.
+ru «Плазма», терминал учебной сети PLATO 1970-х, теперь в образе; в прежней системе ставится из «Каталога».
+uk «Плазма», термінал навчальної мережі PLATO 1970-х, тепер в образі; у старій системі ставиться з «Каталогу».
 = 0.18.2 2026-12-23
 When the system stops or its start takes long, the screen says where and why: please send us a photo of it.
 ru Если система остановилась или долго запускается, на экране видно, где и почему: пришлите нам фото.

@@ -11,7 +11,7 @@ mmd -i "$IMG" ::System 2>/dev/null || true
 mmd -i "$IMG" ::System/Locale 2>/dev/null || true
 for l in ${L10N_LANGS:-ru}; do
 mmd -i "$IMG" "::System/Locale/$l" 2>/dev/null || true
-for c in wm:os/wm ui:os/ui commander:apps/mc editor:apps/edit commands:apps/cmd settings:apps/settings files:apps/files terminal:apps/term view:apps/view play:apps/play calculator:apps/calc notepad:apps/notepad clock:apps/clock paint:apps/paint monitor:apps/monitor charmap:apps/charmap devices:apps/devices power:apps/power screenshot:apps/screenshot mines:apps/mines ships:apps/ships durak:apps/durak chess:apps/chess checkers:apps/checkers corners:apps/corners gomoku:apps/gomoku nardy:apps/nardy tictac:apps/tictac solitaire:apps/cards fifteen:apps/fifteen irc:apps/irc audius:apps/audius catalog:apps/catalog basic:apps/basic mcode:apps/mcode burrow:apps/burrow weather:apps/weather; do
+for c in wm:os/wm ui:os/ui commander:apps/mc editor:apps/edit commands:apps/cmd settings:apps/settings files:apps/files terminal:apps/term view:apps/view play:apps/play calculator:apps/calc notepad:apps/notepad clock:apps/clock paint:apps/paint monitor:apps/monitor charmap:apps/charmap devices:apps/devices power:apps/power screenshot:apps/screenshot mines:apps/mines ships:apps/ships durak:apps/durak chess:apps/chess checkers:apps/checkers corners:apps/corners gomoku:apps/gomoku nardy:apps/nardy tictac:apps/tictac solitaire:apps/cards fifteen:apps/fifteen irc:apps/irc audius:apps/audius catalog:apps/catalog basic:apps/basic mcode:apps/mcode burrow:apps/burrow plasma:apps/plasma weather:apps/weather; do
 	f=$SDK/${c#*:}/$l.cat
 	[ -f "$f" ] && mcopy -o -i "$IMG" "$f" "::System/Locale/$l/${c%%:*}.cat"
 done

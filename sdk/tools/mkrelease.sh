@@ -4,7 +4,8 @@
 #   malvina/disk.img    the OS: the board's demo image (tests/o6demo/mk_o6_img.sh), the UI in English by default
 #                       (no locale.cfg: the built-in language; the ru catalogs stay, Settings switch to Russian)
 #                       + the game Malvina's Workshop, a repository of its own (submodule sdk/ext/malvina-workshop), here
-#                       only, not in the demo image: the tests' reference frames stay; so is «Норка» (Burrow, О37)
+#                       only, not in the demo image: the tests' reference frames stay; so are «Норка» (Burrow, О37)
+#                       and «Плазма» (Plasma, О46)
 #   malvina-en.pdf      the book in English (sdk/tools/mkbook.sh: the user guide, scripts, the machine, the OS, the API,
 #                       the SDK, the build)
 #   README.txt          how to put it on the SD card
@@ -41,6 +42,8 @@ mcopy -o -i "$D/malvina/disk.img" "$GAME/build/Workshop.dat" ::System/Games/Work
 mcopy -o -i "$D/malvina/disk.img" "$GAME/ru.cat" ::System/Locale/ru/workshop.cat               # its Russian name in the menus
 make -s -C "$SDK" "$ROOT/build/sdk/o4/burrow.mvx"
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/burrow.mvx" ::Programs/Burrow.mvx         # О37 «Норка»: here only (the tests' menus stay)
+make -s -C "$SDK" "$ROOT/build/sdk/o4/plasma.mvx"
+mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/plasma.mvx" ::Programs/Plasma.mvx         # О46 «Плазма»: the same
 python3 "$SDK/tools/mkcatalog.py" "$SDK/packages" --image > "$D/packages.txt"      # a file, not a pipe: its error stops here
 mcopy -o -i "$D/malvina/disk.img" "$D/packages.txt" ::System/packages.txt   # О24: with the game
 rm -- "$D/packages.txt"
@@ -80,7 +83,8 @@ its sources: https://github.com/andykarpov/malvina-workshop (GPL 3.0).
 The tech demo: Files, Demo, malvdemo.mvx, about 4 minutes with music on the board's MIDI synthesizer. It takes the whole
 machine: save your work first; Space skips a part, Esc or F12 brings Malvina back.
 Gamepads, a USB MIDI keyboard (it plays at once: Settings, Sound), the LED matrix: Programs, "Device check".
-Network (Wi-Fi of the ESP32 / ZiFi32): Settings, Network.
+Network (Wi-Fi of the ESP32 / ZiFi32): Settings, Network. Programs, Internet: Burrow (Gopher and Gemini), IRC chat, Plasma (a
+terminal of PLATO, the learning network of the 1970s: choose IRATA.ONLINE; its line in the list has the guest's name).
 The games with an opponent (Chess, Checkers, Corners, Gomoku, Battleship, Durak, Nardy, Noughts and crosses): against
 the computer, two players at one machine, or over the network by an invitation code. A network game goes through
 karabas.uk over plain HTTP: the server keeps the name you type there and the moves, for days.

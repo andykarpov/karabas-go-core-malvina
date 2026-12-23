@@ -30,6 +30,8 @@ check('a system task crashed: the strip', lines(im['crash']), 4)
 check('the slow start over: the same screen', im['after'].crop((0, 30, 800, 600)).tobytes() == im['good'].crop((0, 30, 800, 600)).tobytes(), True)
 for k, n, rows in (('slow', 3, 1), ('panic', 7, 2), ('crash', 4, 1)):
     crop = im[k].crop((0, 600 - 16 * n, 800 if rows == 2 else 260, 600 - 16 * (n - rows)))
+    if k == 'panic':
+        crop.paste(GROUND, (72, 0, 120, 16))    # "Malvina 0.19.0:": the version changes with every release
     if '--update' in sys.argv:
         crop.save('%s/%s.png' % (ref, k))
     check('%s: its words' % k, crop.tobytes() == Image.open('%s/%s.png' % (ref, k)).convert('RGB').tobytes(), True)
