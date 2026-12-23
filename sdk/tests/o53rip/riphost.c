@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "rip.h"
+#include "ripcmd.h"
 
 static struct rip R;
 static uint32_t mem[RIP_W * RIP_H_ / 4 + 64];
@@ -29,6 +30,7 @@ static int at(int x, int y) { return pic[y * RIP_W + x]; }
 
 static uint32_t seed = 1;
 static int rnd(int n) { seed = seed * 1103515245u + 12345; return (int)((seed >> 16 & 0x7FFF) % (uint32_t)n); }
+static void b36(char *s, int v) { static const char d[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"; s[0] = d[v / 36 % 36]; s[1] = d[v % 36]; s[2] = 0; }
 
 static void parser(void)
 {
@@ -40,7 +42,7 @@ static void parser(void)
 	fresh(); in("a\001|X0101\r\nb"); ok("Ctrl-A and | begin anywhere", plain, "ab"); num("... and draw", at(1, 1), 15);
 	fresh(); in("!|X01\\\r\n01|c0\\\n2|X0202\r\nz"); num("a backslash at the end: the line goes on (CR LF)", at(1, 1), 15); num("... (LF)", at(2, 2), 2); ok("... no text of it", plain, "z");
 	fresh(); for (const char *s = "!|c04|X0101\r\nq"; *s; s++) rip_feed(&R, (const uint8_t *)s, 1); ok("byte by byte: the text", plain, "q"); num("... the dot", at(1, 1), 4);
-	fresh(); in("!|1Zab|1D\\|x|#\r\n"); ok("what is not done here is given on, | behind a backslash inside", other, "1Zab;1D\\|x;#;");
+	fresh(); in("!|1Zab|1D\\|x|#\r\n"); ok("what is not done here is given on, | behind a backslash inside", other, "1Zab;1D|x;#;");
 	fresh(); R.off = 1; in("!|X0101\r\n"); ok("switched off: all is text", plain, "!|X0101\r\n");
 	fresh(); in("!|v0A0A1010|c05|X0000|X5050|E\r\n"); num("E clears the viewport", at(10, 10), 0);
 	fresh(); in("!|v0A0A1010|c05|X0000|X5050\r\n"); num("the viewport moves the origin", at(10, 10), 5); num("... and cuts", (long)sum(), (fresh(), pic[10 * RIP_W + 10] = 5, (long)sum()));
@@ -73,6 +75,94 @@ static void fields(void)
 	fresh(); R.clip = 0; in("!|1C000002020|1P0A0A00\r\n"); num("no memory for a clipboard: nothing", (long)R.cw, 0);
 }
 
+/* ---- what is sent (ripcmd.c): RIPterm's own answers to the same questions, 2026-12-23, but where a comment says else */
+static struct ripc C;
+static char said[6000], vars[600];
+static void env(void *c, struct ripc_env *e) { (void)c; *e = (struct ripc_env){ 2026, 12, 23, 23, 34, 56, 320, 100, 5, 1, 1, 0, 0, 79, 42, 0, 0, 0, 1 }; }
+static void act(void *c, const char *n) { (void)c; add(said, "{", 1); add(said, n, strlen(n)); add(said, "}", 1); }
+static int get(void *c, const char *n, char *b, int size)
+{
+	char k[40];
+	(void)c;
+	snprintf(k, sizeof k, ";%s=", n);
+	const char *p = strstr(vars, k), *e = p ? strchr(p + 1, ';') : 0;
+	if (!e) return -1;
+	return snprintf(b, (size_t)size, "%.*s", (int)(e - p) - (int)strlen(k), p + strlen(k));
+}
+static void set(void *c, const char *n, const char *v) { (void)c; if (!*vars) strcpy(vars, ";"); if (strlen(vars) + strlen(v) < 550) { strcat(vars, n); strcat(vars, "="); strcat(vars, v); strcat(vars, ";"); } }
+static const char *shown(int r)
+{
+	if (r == RIPC_ASK) { add(said, "?", 1); add(said, C.ask.kind == RIPC_VAR ? C.ask.name : C.ask.q, strlen(C.ask.kind == RIPC_VAR ? C.ask.name : C.ask.q)); return said; }
+	for (int i = 0; i < C.n; i++) { char t[8]; uint8_t k = (uint8_t)C.out[i]; snprintf(t, sizeof t, k == 13 ? "\\r" : k < 32 ? "\\x%02x" : "%c", k); add(said, t, strlen(t)); }
+	return said;
+}
+static const char *ask(const char *q) { *said = 0; return shown(ripc_query(&C, q, (int)strlen(q))); }
+static const char *reply(const char *a) { *said = 0; return shown(ripc_answer(&C, a)); }
+static const char *key(int k) { *said = 0; int i = rip_key(&R, k); return i < 0 ? "none" : shown(ripc_click(&C, &R, i)); }
+static void chosen(void *c, int i) { (void)c; ripc_chosen(&C, &R, i); }
+static void anew(void) { fresh(); R.field = chosen; ripc_init(&C); C.env = env; C.act = act; C.get = get; C.set = set; vars[0] = 0; }
+static void but(int k, char style, int grp, int on, const char *cmd)    /* the button of the key k; style 'r' radio, 'c' box, else 0 */
+{
+	char b[700], x0[3], x1[3], key[3], g[3];
+	b36(x0, (k - 'A') * 24);
+	b36(x1, (k - 'A') * 24 + 20);
+	b36(key, k);
+	b36(g, grp);
+	snprintf(b, sizeof b, "!|1B000002%s000F010B0307%s%s0C02000000|1U%s0A%s0U%s%d0<><>%s\n", style == 'r' ? "0DMQ" : "00ZM", g, style == 'c' ? "01" : "00", x0, x1, key, on, cmd);
+	in(b);
+}
+static void answers(void)
+{
+	static const char *const q[][2] = { { "a^m", "a\\r" }, { "^@^A^z^[", "\\x00\\x01\\x1a\\x1b" }, { "^^m`mb``", "^m\\rb`" }, { "^1^ ^{^", "^1^ ^{^" }, { "$$ a $5 b $x", "$$ a $5 b $x" }, { "$RIPVER$", "RIPSCRIP015400" },
+		{ "$date$ $MONTH$ $MONTHNUM$ $DAY$ $DOY$", "12/23/26 December 12 23 357" }, { "$YEAR$ $FYEAR$ $TIME$ $HOUR$ $MHOUR$ $MIN$ $SEC$ $AMPM$", "26 2026 23:34:56 11 23 34 56 PM" }, { "$DATETIME$", "Wed Dec 23 23:34:56 2026" },
+		{ "$DOW$ $ADOW$ $WDAY$ $WOY$ $WOYM$", "Wednesday Wed 3 51 51" }, { "$X$ $Y$ $XY$ $XYM$ $M$ $MSTAT$", "0320 0100 0320:0100 0320:0100:101 101 YES" }, { "$TWIN$ $TWFONT$ $TWH$ $TWW$ $TWX0$ $TWY0$ $TWX1$ $TWY1$", "YES 1 43 80 0 0 79 42" },
+		{ "$CURX$ $CURY$ $CURSOR$ $STATBAR$", "1 1 NO YES" }, { "[1:]A$?$B^m [1]x $?1$", "[1:]A$?$B\\r [1]x $?1$" }, { "(( a)b %~_", "(( a)b %~_" }, { "$TIMEZONE$", "NONE" } };
+	anew();
+	for (unsigned i = 0; i < sizeof q / sizeof q[0]; i++) ok(q[i][0], ask(q[i][0]), q[i][1]);
+	ok("what a variable does comes first, in turn", ask("a$MKILL$b$SAVE3$c$>PIC.RIP$"), "{MKILL}{SAVE3}{>PIC.RIP}abc"); ok("a program of ours is not started: only named", ask("$APP1$"), "{APP1}");
+	ok("a variable not known: asked", ask("I am $full_name$^m"), "?FULL_NAME"); ok("... the answer in its place", reply("Ann"), "I am Ann\\r"); ok("... not asked again", ask("$FULL_NAME$"), "Ann");
+	ok("no answer: empty", (ask("<$OTHER$>"), reply(0)), "<>");
+	ok("a list", ask("s((*To?::Sysop@The _H_ead,Joe,x^m@M))^m"), "?To?"); num("... its lines", C.ask.n, 3); ok("... a line", C.ask.text[0], "The Head"); num("... its letter", C.ask.key[0], 'H'); num("... * : one must be taken", C.ask.must, 1);
+	ok("... the choice", reply(C.ask.val[2]), "sx\\r\\r"); ok("two lists", ask("((A?::a,b))-((B?::c))-$NEW$"), "?A?"); ok("... the second", reply("b"), "?B?"); ok("... then a variable", reply("c"), "?NEW"); ok("... all together", reply("v"), "b-c-v");
+	ok("nothing taken", (ask("x((::a))y"), reply(0)), "xy"); ok("an answer nobody waits for", reply("z"), "");
+	ok("D: asks", (*said = 0, shown(ripc_define(&C, "00300CITY,8:?Where?Rome", 23))), "?CITY"); ok("... the question", C.ask.q, "Where"); ok("... what is there now", C.ask.def, "Rome"); num("... may not be empty", C.ask.must, 1); num("... to be kept", C.ask.save, 1);
+	ok("... nothing is sent", reply("Oslo"), ""); ok("... it is known", ask("$CITY$"), "Oslo"); ok("D, not interactive, known: quiet", (*said = 0, shown(ripc_define(&C, "00400CITY:", 10))), "");
+	ok("D may not change a built-in one", (*said = 0, shown(ripc_define(&C, "00000DATE:?x?y", 14))), "");
+}
+static void templates(void)
+{
+	static const char *const b1[][2] = { { "[1:]A$?$B^m", "" }, { "[1]mid", "AmidB\\r" }, { "[2:]<$?$>", "" }, { "[12]q", "<AqB\\r>" }, { "[21]q", "A<q>B\\r" }, { "[121]q", "A<AqB\\r>B\\r" }, { "x[1]y[]z", "xAyB\\rz" }, { "[1:]K[1]u[]v", "Kv" },
+		{ "$?1$", "K" }, { "$?2$", "<$?$>" }, { "$?9$", "" /* RIPterm: what it had last */ }, { "[9]zz", "zz" /* the same */ }, { "[3:]$?1$!", "" }, { "$?3$", "K!" /* by the specification; RIPterm: as it is */ }, { "[4:]$?3$+$?1$", "" },
+		{ "$?4$", "K!+K" /* the same */ }, { "[4]w", "K!+K" }, { "[]HELLO", "HELLO" }, { "[?]x a[b]c", "[?]x a[b]c" }, { "[1:", "[1:" } };
+	for (unsigned i = 0; i < sizeof b1 / sizeof b1[0]; i++) { if (!i) anew(); in("!|1K\n"); but('A', 0, 0, 0, b1[i][0]); ok(b1[i][0], key('a'), b1[i][1]); }
+	anew(); but('A', 'r', 1, 1, "[1:]r1"); but('B', 'r', 1, 0, "[1:]r2"); but('C', 0, 0, 0, "<$?1$>");
+	const int xa = 10, xb = 34, y = 15;             /* a dot of each: turned round 8, else 7 */
+	ok("a radio button came chosen: its template", key('C'), "<r1>"); num("... it looks so", at(xa, y), 8);
+	ok("another one", key('B'), ""); num("... is chosen", at(xb, y), 8); num("... the first is not", at(xa, y), 7); ok("... its template", key('C'), "<r2>"); key('B'); num("again: it stays", at(xb, y), 8);
+	anew(); but('A', 'c', 2, 1, "[2:]c1"); but('B', 'c', 2, 0, "[2:]c2"); but('C', 0, 0, 0, "<$?2$>"); but('D', 'c', 3, 1, "[2:]other");
+	but('E', 0, 0, 0, "x");
+	ok("a box: both", (key('B'), key('C')), "<c1c2>"); ok("... without the first", (key('A'), key('C')), "<c2>"); num("... it looks so", at(xa, y), 7); ok("... none", (key('B'), key('C')), "<>");
+	anew(); in("!|1M00000014140100000go^M\n"); *said = 0; ok("a field that clears: first that, then its command", shown(ripc_click(&C, &R, 0)), "{RESET}go\\r");
+	anew(); but('A', 0, 0, 0, "[1:]$?2$$?2$$?2$$?2$$?2$$?2$$?2$$?2$$?2$[2:]$?1$$?1$$?1$$?1$$?1$$?1$[1212121212]$?1$"); key('A'); num("templates in a ring: an end, and not too long", C.n <= RIPC_OUT - 1, 1);
+	int high = 0;
+	anew();
+	for (int k = 0; k < 20000; k++) {
+		static const char *const w[] = { "[1:]", "[2:]", "[12]", "[]", "$?1$", "$?2$", "$?$", "((", "))", "::", ",", "@", "_", "*", "^", "^M", "$", "$X$", "$NAME$", "$MKILL$", "[", "]", "abc", "\\", "$>A.RIP$", "(((a::b", "`" };
+		char t[400] = "";
+		seed = (uint32_t)k * 31 + 7;
+		for (int n = rnd(14); n; n--) strcat(t, w[rnd((int)(sizeof w / sizeof w[0]))]);
+		if (rnd(60) == 0) for (int n = 0; n < 390; n++) t[n] = "$?1$$?2$"[n & 7], t[n + 1] = 0;
+		in("!|1K\n");
+		but('A' + rnd(3), "\0rc"[rnd(3)], rnd(3), rnd(2), t);
+		if (!R.nf) { in("\n"); continue; }     /* a \\ at its end: the line went on */
+		int r = rnd(4) ? ripc_click(&C, &R, rnd(R.nf)) : rnd(3) ? ripc_query(&C, t, (int)strlen(t)) : ripc_define(&C, t, (int)strlen(t));
+		for (int i = 0; r == RIPC_ASK && i < 40; i++) r = ripc_answer(&C, rnd(3) ? "v^M" : 0);
+		high += r == RIPC_ASK || C.n < 0 || C.n >= RIPC_OUT || C.nt > RIPC_TPL;
+		vars[0] = said[0] = 0;
+	}
+	num("20000 commands of rubbish: too long, asking for ever", high, 0);
+}
+
 static uint8_t ref[RIP_W * RIP_H_];
 static int q[RIP_W * RIP_H_];
 static void slow(int x, int y, int border)      /* on the whole screen */
@@ -90,7 +180,6 @@ static void slow(int x, int y, int border)      /* on the whole screen */
 		GO(X > R.vx0, i - 1) GO(X < R.vx1, i + 1) GO(Y > R.vy0, i - RIP_W) GO(Y < R.vy1, i + RIP_W)
 	}
 }
-static void b36(char *s, int v) { static const char d[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"; s[0] = d[v / 36 % 36]; s[1] = d[v % 36]; s[2] = 0; }
 static void floods(void)
 {
 	int wrong = 0;
@@ -150,6 +239,8 @@ int main(int argc, char **argv)
 	if (argc < 2) return 2;
 	parser();
 	fields();
+	answers();
+	templates();
 	floods();
 	rubbish();
 	for (unsigned i = 0; i < sizeof S / sizeof S[0]; i++) {

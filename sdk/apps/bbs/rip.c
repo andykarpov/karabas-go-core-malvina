@@ -620,7 +620,9 @@ static void button(struct rip *r, int x0, int y0, int x1, int y1, int key, int h
 	int out = nl && b->orient != 2 ? nl : 0;        /* a text beside the button is kept: a click turns it round too */
 	if (r->npool + nc + 1 + out > RIP_POOL) return;
 	struct rip_field *g = field(r, cx0, cy0, cx1, cy1, key, how, b->group, cmd, nc);
-	if (!g || !out) return;
+	if (!g) return;
+	if (g->how & RIP_DOWN && g->how & (RIP_RADIO | RIP_CHECK) && r->field) r->field(r->ctx, r->nf - 1);
+	if (!out) return;
 	g->lx = f.lx; g->ly = f.ly; g->font = f.font; g->size = f.size; g->fore = f.fore; g->back = f.back; g->uline = f.uline;
 	g->nl = (uint16_t)out;
 	memcpy(r->pool + r->npool, text, (size_t)out);
@@ -805,7 +807,7 @@ static void run(struct rip *r)
 	char c = *s++;
 	n--;
 	if (c == '1' && n && level1(r, s[0], s + 1, n - 1)) return;
-	if (c >= '1' && c <= '9') { if (r->other) r->other(r->ctx, s - 1, n + 1); return; }
+	if (c >= '1' && c <= '9') { if (r->other) r->other(r->ctx, s - 1, unescape(s - 1, n + 1)); return; }
 #define N(k) rip_num(s, n, 2 * (k), 2)
 	for (int i = 0; i < 9; i++) v[i] = N(i);
 	const int X = r->vx0, Y = r->vy0;

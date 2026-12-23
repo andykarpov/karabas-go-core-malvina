@@ -50,6 +50,7 @@ struct rip {
 	void (*text)(void *ctx, const uint8_t *b, uint32_t n);
 	void (*other)(void *ctx, const char *cmd, int n);
 	void (*rest)(void *ctx);
+	void (*field)(void *ctx, int i);        /* a radio button or a box came chosen */
 	int (*icon)(void *ctx, const char *name, int n, int x, int y, int *x1, int *y1);        /* a button's picture drawn: 1; x1, y1: behind it */
 	void *ctx;
 	uint32_t work;

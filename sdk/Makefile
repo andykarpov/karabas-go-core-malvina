@@ -1789,9 +1789,9 @@ bbs-mut:
 # by hand beside RIPterm 1.54 itself: tests/o53rip/ripterm.py, ripview.c, ripcmp.py
 O53 := $(ROOT)/build/o53rip
 O53S := tests/o53rip
-$(O53)/riphost: $(O53S)/riphost.c $(BBSAPP)/rip.c $(BBSAPP)/rip.h $(BBSAPP)/ripfont.h
+$(O53)/riphost: $(O53S)/riphost.c $(BBSAPP)/rip.c $(BBSAPP)/rip.h $(BBSAPP)/ripfont.h $(BBSAPP)/ripcmd.c $(BBSAPP)/ripcmd.h
 	@mkdir -p $(O53)
-	gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -Wall -Wextra -I$(BBSAPP) -o $@ $(O53S)/riphost.c $(BBSAPP)/rip.c
+	gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -Wall -Wextra -I$(BBSAPP) -o $@ $(O53S)/riphost.c $(BBSAPP)/rip.c $(BBSAPP)/ripcmd.c
 o53rip: $(O53)/riphost $(wildcard $(O53S)/*.rip)
 	@$(O53)/riphost $(O53S)
 .PHONY: o53rip
