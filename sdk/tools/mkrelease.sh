@@ -101,7 +101,7 @@ the API reference and how to write programs.
 Try: Files, Terminal (sh, lua, basic), Notepad, Paint, the games, Documents/Lua and
 Documents/BASIC (programs with windows, opened from Files), the player (your music on SD card 2).
 Malvina DAW (Programs, Multimedia) is a MIDI sequencer (MIT licence). ZX Valley (Programs, Games) is arcade volleyball, against
-the computer or for two (MIT licence). Theseus (Programs, Games): a mouse learns a maze by relays, after Claude Shannon's machine
+the computer or for two (MIT licence; music by Shiru, CC BY 3.0). Theseus (Programs, Games): a mouse learns a maze by relays, after Claude Shannon's machine
 of 1950; its sources: https://github.com/andykarpov/malvina-theseus (GPL 3.0).
 Malvina's Workshop (Programs, Games) is a puzzle game about chain reactions with a level designer;
 its sources: https://github.com/andykarpov/malvina-workshop (GPL 3.0).

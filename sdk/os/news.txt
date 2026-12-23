@@ -1,6 +1,6 @@
-Videotex, a terminal of the network pages of the 1980s, is in the new disk image
-In this system install Videotex from the Catalogue of programs
-ru «Видеотекс», терминал сетевых страниц 1980-х, — в новом образе диска
-ru В этой системе «Видеотекс» ставится из «Каталога программ»
-uk «Відеотекс», термінал мережевих сторінок 1980-х, — у новому образі диска
-uk У цій системі «Відеотекс» ставиться з «Каталогу програм»
+BBS, a terminal for bulletin boards, is in the new 32 MB disk image, with all the programs of the Catalogue
+In this system install BBS from the Catalogue of programs
+ru «BBS», терминал для досок объявлений, — в новом образе диска (32 МБ, весь «Каталог»)
+ru В этой системе «BBS» ставится из «Каталога программ»
+uk «BBS», термінал для дощок оголошень, — у новому образі диска (32 МБ, весь «Каталог»)
+uk У цій системі «BBS» ставиться з «Каталогу програм»
