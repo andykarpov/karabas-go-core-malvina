@@ -267,6 +267,7 @@ static void files(void)
 	folder(); in(draw); pc_fail = 2; in("!|1W0HALF\r\n"); pc_fail = -1; ok("a card that is full: no half of it", there("010000HALF.ICN"), "0;");
 	folder(); in(draw); in("!|1W0t13\r\n"); num("over an old one: one file", F.files, 1); num("... its bytes once", F.bytes, 46); F.files = RIPF_FILES; in("!|1W0NEW|1W0T13\r\n"); ok("too many files: no new one", there("010000NEW.ICN"), "0;"); num("... an old one may change", F.files, RIPF_FILES);
 	F.files = 1; F.bytes = RIPF_BYTES - 45; in("!|1W0NEW\r\n"); ok("too many bytes", there("010000NEW.ICN"), "0;"); F.bytes--; in("!|1W0NEW\r\n"); ok("... just enough", there("010000NEW.ICN"), "1;"); num("a size from nowhere", ripf_room(&F, "X", 0xFFFFFFFFu), 0);
+	folder(); in(draw); in("!|1W0RUN.EXE|1W0T.HIC\r\n"); ok("a clipboard is an icon, not a program", there("010000RUN.EXE"), "0;"); ok("... or a pressed one", there("010000T.HIC"), "1;");
 	/* pictures */
 	puts1("A.RIP", "!|c05|X0202"); puts1("B.RIP", "one\r\n!|c03|X03"); puts1("LOOP.RIP", "!|1R00000000LOOP|1R00000000LOOP\r\n"); puts1("ASK.RIP", "\033[!\033[1!!|X0505");
 	folder(); in("!|c04|1R00000000a.rip|X0101\r\n"); num("a picture played", at(2, 2), 5); num("... what follows on the line, in its colour", at(1, 1), 5);

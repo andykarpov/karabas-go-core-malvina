@@ -10,6 +10,7 @@
 #define RIPF_BYTES (4u << 20)
 #define RIPF_DEEP 4                     /* pictures played by pictures */
 #define RIPF_WORK (512u << 10)          /* bytes played between two ripf_tick() */
+#define RIPF_OPEN 4096u                 /* a file opened: as so many bytes */
 
 struct ripf_stat { uint32_t size; int year, mon, day, h, m, s; };
 struct ripf {

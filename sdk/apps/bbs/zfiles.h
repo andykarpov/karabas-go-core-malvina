@@ -25,6 +25,7 @@ static int z_soon_type;
 static int r_rx_open(const char *sent, uint32_t size);  /* z_name, z_path, z_part: 0, 1 not wanted, -1 */
 static int r_rx_more(uint32_t n);                       /* 0, -1: more than it may be */
 static void r_rx_done(int whole);
+static void r_rx_end(void);
 
 static uint32_t z_ms(void) { return (uint32_t)(mv_time_us() / 1000); }
 static int z_busy(void) { return zon && Z.kind != ZM_PEEK; }
@@ -275,7 +276,7 @@ static void z_over(void)
 {
 	const int pic = z_pic;
 	z_off();
-	if (pic) return;
+	if (pic) { r_rx_end(); return; }
 	if (Z.kind == ZM_PEEK) {
 		if (Z.why != ZM_OK) return;
 		z_wait = mv_time_us();

@@ -1,7 +1,7 @@
 /* О49 o49bbs: «BBS» (BBS.mvx, sketch o49-bbs.png A - D) in Russian on the fonts' disk with the net task, against
  * tests/o49bbs/bbssrv.py on the PC, driven through its control port. The list (b1); a BBS of one's own changed (b2); the screen (b3);
  * CP866 chosen for what is there (b4); sixty lines (b5), what has scrolled away (b6), a key: back (b7 = b5); three lines more (b12); no blinking (b10) and
- * blinking again (b11 = b3); the whole screen (b8); a RIPscrip screen (О53; c1 - c7), its files (c8 - c10), Tab (c11), a picture from the card (c12); files by ZMODEM (О52; b13 - b18; run.sh compares them); the keys; the text copied and pasted; the connection lost (b9), again; hung up. */
+ * blinking again (b11 = b3); the whole screen (b8); a RIPscrip screen (О53; c1 - c7), its files (c8 - c10), Tab (c11, c13), a picture from the card (c12); files by ZMODEM (О52; b13 - b18; run.sh compares them); the keys; the text copied and pasted; the connection lost (b9), again; hung up. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -463,9 +463,20 @@ int32_t k_init_task(void *arg)
 	shot_win("c11", RIP_WW, RIP_WH);
 	m0 = count("^key 6d$");
 	key(0x2B, 225);
+	key(0x2C, 0);
+	check("a space goes to the BBS, the choice ends", counted("^key 20$", 1), 1);
+	key(0x2B, 0);
 	key(40, 0);
-	check("Tab, Tab, Tab, back, back: the first button; Enter", counted("^key 6d$", m0 + 1), 1);
+	check("Tab: the first button again; Enter", counted("^key 6d$", m0 + 1), 1);
 	check("... Tab is not sent", count("^key 09$"), n9);
+	type("v");
+	check("a picture shown at once: its questions answered", waits("^shown 1$"), 1);
+	key(0x2B, 0);
+	settled();
+	shot_win("c13", RIP_WW, RIP_WH);
+	key(40, 0);
+	check("a button with a picture that asks: its own command", counted("^key 71$", 1), 1);
+	check("... then what the picture asks", counted("^key 64$", 1), 1);
 	menu(2, 1);
 	settled();
 	key(0x2B, 0);
@@ -508,7 +519,7 @@ int32_t k_init_task(void *arg)
 	check("Alt+D: the list", comes(LIST_W, LIST_H), 1);
 	/* О53: a picture from the card: its icon beside it, nothing is written */
 	static uint8_t icn[8] = { 7, 0, 0, 0, 0xFF, 0xF0, 0, 0xFF };
-	int32_t fi = mv_open("/disk/Documents/DOT.ICN", MV_O_WRONLY | MV_O_CREAT, 0644);
+	int32_t fi = mv_open("/disk/Documents/dot.icn", MV_O_WRONLY | MV_O_CREAT, 0644);
 	mv_write(fi, icn, 8);
 	mv_close(fi);
 	put_file("/disk/Documents/scene.rip", "!|*|S0901|B0000HR9P|c0E|Y01000400|@2020A picture|1I0A0A00010DOT\r\n!|1C00000Z0Z0|1W0BAD.ICN|1B00000201DU030F080F080700000E07000000|1U2050905F4D00<>Dead<>$NAME$\r\n");

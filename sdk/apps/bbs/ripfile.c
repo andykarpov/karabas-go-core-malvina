@@ -142,7 +142,8 @@ int ripf_play(struct ripf *f, const char *s, int n)
 	char name[RIPF_NAME];
 	uint8_t b[256];
 	int32_t k;
-	if (f->deep >= RIPF_DEEP || !ripf_name(name, s, n, ".RIP")) return 0;
+	if (!f->work || f->deep >= RIPF_DEEP || !ripf_name(name, s, n, ".RIP")) return 0;
+	f->work -= f->work < RIPF_OPEN ? f->work : RIPF_OPEN;
 	int fd = f->open(f->ctx, name, 0);
 	if (fd < 0) return 0;
 	rip_aside(f->r, &f->a[f->deep++]);
@@ -164,7 +165,7 @@ int ripf_command(struct ripf *f, const char *s, int n)
 		if (f->r->von && !show(f, name, x, y, rip_num(s, n, 6, 2), rip_num(s, n, 8, 1) == 1, &x1, &y1)) missing(f, "Icon", name, x, y);
 		return 1;
 	}
-	case 'W': if (n > 3 && ripf_name(name, s + 3, n - 3, ".ICN")) save(f, name); return 1;
+	case 'W': if (n > 3 && ripf_name(name, s + 3, n - 3, ".ICN") && (!strcmp(strrchr(name, '.'), ".ICN") || !strcmp(strrchr(name, '.'), ".HIC"))) save(f, name); return 1;
 	case 'R': if (n > 10) ripf_play(f, s + 10, n - 10); return 1;
 	}
 	return 0;

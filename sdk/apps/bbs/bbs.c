@@ -316,7 +316,7 @@ static void menu_set(void)
 	item("", 98, MV_MENU_SEP, 1, 0, 0);
 	for (int i = 0; i < BB_CPS; i++) {
 		snprintf(cp[i], sizeof cp[i], T(30, "Characters: %s"), onl_pages[i]);
-		item(cp[i], (uint32_t)(A_CP + i), scr | (term && B.cp == i ? MV_MENU_CHECKED : 0), 1, 0, 0);
+		item(cp[i], (uint32_t)(A_CP + i), scr | (v_name() ? MV_MENU_OFF : 0) | (term && B.cp == i ? MV_MENU_CHECKED : 0), 1, 0, 0);
 	}
 	item("", 96, MV_MENU_SEP, 1, 0, 0);
 	item(T(31, "Blinking"), A_BLINK, blinks ? MV_MENU_CHECKED : 0, 1, 0, 0);

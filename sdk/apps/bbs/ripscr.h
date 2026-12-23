@@ -25,7 +25,7 @@ static struct rip_field r_was;
 static char r_click1[2][RIP_CMD + 1];   /* what is sent for a click beside the fields: the picture, the text window */
 static int r_nclick[2], r_cells;
 static uint8_t r_q[4096];               /* commands that wait for the answer to a question: length, bytes */
-static int r_nq;
+static int r_nq, r_in;                  /* r_in: a picture of the user's own click is played, ripcmd.c has not ended: its questions wait too */
 static mv_win_t *r_dw;                  /* the question */
 static mv_ui_t *r_du;
 static int32_t r_d_ok, r_d_no, r_d_what, r_d_keep;
@@ -67,10 +67,17 @@ static void r_put(mv_surface_t *s, int x0, int y0, int x1, int y1)
 		d = dots;
 	}
 }
+static int r_seen(const struct rip_field *f, mv_rect_t *r)      /* what the pointer can reach of a field; 0: nothing (1M takes any numbers) */
+{
+	int x0 = f->x0 < 0 ? 0 : f->x0, y0 = f->y0 < 0 ? 0 : f->y0, x1 = f->x1 >= RIP_W ? RIP_W - 1 : f->x1, y1 = f->y1 >= RIP_H_ ? RIP_H_ - 1 : f->y1;
+	*r = (mv_rect_t){ x0, y0, x1 - x0 + 1, y1 - y0 + 1 };
+	return x0 <= x1 && y0 <= y1;
+}
 static int r_sel_ok(void) { return r_sel >= 0 && r_sel < G->nf && up_at && !r_dw && G->f[r_sel].at == r_sf.at && G->f[r_sel].x0 == r_sf.x0 && G->f[r_sel].y0 == r_sf.y0; }
 static void r_frame(mv_surface_t *s)    /* round the field Tab is on: white and black by turns, over the picture */
 {
-	const int x0 = r_sf.x0, x1 = r_sf.x1, y0 = r_y(r_sf.y0), y1 = r_y(r_sf.y1 + 1) - 1;
+	r_seen(&r_sf, &r_fd);
+	const int x0 = r_fd.x, x1 = x0 + r_fd.w - 1, y0 = r_y(r_fd.y), y1 = r_y(r_fd.y + r_fd.h) - 1;
 	uint16_t *h = (uint16_t *)dots;
 	for (int i = 0; i <= x1 - x0; i++) h[i] = i & 2 ? 0 : 0xFFFF;
 	mv_put(s, px0 + x0, py0 + y0, h, (uint32_t)(x1 - x0 + 1), 1, SCR_W * 2, MV_FMT_RGB565);
@@ -78,7 +85,6 @@ static void r_frame(mv_surface_t *s)    /* round the field Tab is on: white and 
 	for (int i = 0; i <= y1 - y0; i++) dots[i] = i & 2 ? 0 : 0xFFFFFFFFu;
 	mv_put(s, px0 + x0, py0 + y0, dots, 1, (uint32_t)(y1 - y0 + 1), 4, MV_FMT_RGB565);
 	mv_put(s, px0 + x1, py0 + y0, dots, 1, (uint32_t)(y1 - y0 + 1), 4, MV_FMT_RGB565);
-	r_fd = (mv_rect_t){ x0, r_sf.y0, x1 - x0 + 1, r_sf.y1 - r_sf.y0 + 1 };
 	mv_rect_t r = { px0 + x0, py0 + y0, x1 - x0 + 1, y1 - y0 + 1 };
 	mv_win_update(w, &r);
 	r_fr = 1;
@@ -99,9 +105,11 @@ static void r_show(void)
 	on = phase && up_at && !r_dw && ript_cursor(X, &x, &y, &cw, &ch);
 	if (r_cur && (!on || x != r_cx || y != r_cy || cw != r_cw || ch != r_ch)) { rip_touch(G, r_cx, r_cy, r_cx + r_cw - 1, r_cy + r_ch - 1); r_cur = 0; }
 	const int sel = r_sel_ok();
-	if (r_fr && (!sel || r_fd.x != r_sf.x0 || r_fd.y != r_sf.y0)) { rip_touch(G, r_fd.x, r_fd.y, r_fd.x + r_fd.w - 1, r_fd.y + r_fd.h - 1); r_fr = 0; }
+	mv_rect_t now;
+	r_seen(&r_sf, &now);
+	if (r_fr && (!sel || r_fd.x != now.x || r_fd.y != now.y || r_fd.w != now.w || r_fd.h != now.h)) { rip_touch(G, r_fd.x, r_fd.y, r_fd.x + r_fd.w - 1, r_fd.y + r_fd.h - 1); r_fr = 0; }
 	int any = G->dx0 <= G->dx1 && G->dy0 <= G->dy1;
-	const int fr = sel && (!r_fr || (any && G->dx0 <= r_sf.x1 && G->dx1 >= r_sf.x0 && G->dy0 <= r_sf.y1 && G->dy1 >= r_sf.y0));
+	const int fr = sel && (!r_fr || (any && G->dx0 < now.x + now.w && G->dx1 >= now.x && G->dy0 < now.y + now.h && G->dy1 >= now.y));
 	if (!any && !fr && (!on || r_cur)) return;
 	mv_rect_t r = { 0, 0, 0, 0 };
 	if (any) {
@@ -166,22 +174,23 @@ static void r_fscan(void *ctx, uint32_t *files, uint32_t *bytes)
 static int r_icon(void *ctx, const char *s, int n, int x, int y, int hot, int *x1, int *y1) { (void)ctx; return ripf_icon(F, s, n, x, y, hot, x1, y1); }
 
 /* |9: it sends pictures (zfiles.h) */
-static char r_in[RIPF_NAME];
+static char r_nm[RIPF_NAME], r_now[8][RIPF_NAME];       /* the file; the pictures to show when all are here */
+static int r_nnow;
 static uint32_t r_left, r_was_size;
 static int r_was_old;
 static int r_rx_open(const char *sent, uint32_t size)
 {
 	struct ripf_stat o = { 0 };
-	if (!F || !*r_dir || z_pic == 4 || !ripf_name(r_in, sent, (int)strlen(sent), z_pic == 3 ? ".ICN" : ".RIP")) return 1;
-	const char *e = strrchr(r_in, '.');
+	if (!F || !*r_dir || z_pic == 4 || !ripf_name(r_nm, sent, (int)strlen(sent), z_pic == 3 ? ".ICN" : ".RIP")) return 1;
+	const char *e = strrchr(r_nm, '.');
 	if (strcmp(e, ".RIP") && strcmp(e, ".ICN") && strcmp(e, ".HIC")) return 1;
-	if (!ripf_room(F, r_in, size)) return 1;
-	r_was_old = r_fstat(0, r_in, &o) == 0;
+	if (!ripf_room(F, r_nm, size)) return 1;
+	r_was_old = r_fstat(0, r_nm, &o) == 0;
 	r_was_size = o.size;
 	r_left = RIPF_BYTES - (F->bytes - (r_was_old && o.size <= F->bytes ? o.size : 0));
 	r_folder();
-	snprintf(z_name, sizeof z_name, "%s", r_in);
-	r_file(z_path, sizeof z_path, r_in);
+	snprintf(z_name, sizeof z_name, "%s", r_nm);
+	r_file(z_path, sizeof z_path, r_nm);
 	snprintf(z_part, sizeof z_part, "%s.part", z_path);
 	return 0;
 }
@@ -190,8 +199,15 @@ static void r_rx_done(int whole)
 {
 	if (!F) return;
 	if (!whole) { F->known = 0; return; }
-	ripf_kept(F, r_in, r_was_size, r_was_old);
-	if ((z_pic == 1 || z_pic == 6) && !strcmp(strrchr(r_in, '.'), ".RIP")) ripf_play(F, r_in, (int)strlen(r_in));     /* types 0, 5: shown at once */
+	ripf_kept(F, r_nm, r_was_size, r_was_old);
+	if ((z_pic == 1 || z_pic == 6) && !strcmp(strrchr(r_nm, '.'), ".RIP") && r_nnow < 8) strcpy(r_now[r_nnow++], r_nm);        /* types 0, 5: shown at once */
+}
+static void r_rx_end(void)              /* the line is the terminal's again: what a picture asks may be answered */
+{
+	int n = r_nnow;
+	r_nnow = 0;
+	for (int i = 0; F && i < n; i++) ripf_play(F, r_now[i], (int)strlen(r_now[i]));
+	if (n && ron) r_show();
 }
 static void r_block(const char *s, int n)               /* |9 ESC mode protocol type:2 .. */
 {
@@ -312,7 +328,7 @@ static void r_act(void *ctx, const char *n)
 	(void)ctx;
 #define IS(s) (!strcmp(n, s))
 	const int all = IS("SAVEALL"), back1 = IS("RESTOREALL") || IS("RESTALL");
-	if (*n == '>') { ripf_play(F, n + 1, (int)strlen(n + 1)); return; }
+	if (*n == '>') { r_in++; ripf_play(F, n + 1, (int)strlen(n + 1)); r_in--; return; }
 	if (!ron) { if (IS("BEEP")) mv_beep(MV_BEEP_INFO); return; }
 	ript_flush(X);
 	if (IS("RESET")) { rip_do(G, "*", 1); return; }
@@ -461,7 +477,8 @@ static void r_command(const char *s, int n)             /* of level 1: a query, 
 static void r_next(void)                /* what has waited */
 {
 	static char b[RIP_CMD + 1];
-	while (r_nq && !r_dw) {
+	const int any = r_nq;
+	while (r_nq && !r_dw && !z_busy()) {
 		int n = r_q[0] << 8 | r_q[1];
 		memcpy(b, r_q + 2, (size_t)n);
 		b[n] = 0;
@@ -469,6 +486,7 @@ static void r_next(void)                /* what has waited */
 		memmove(r_q, r_q + n + 2, (size_t)r_nq);
 		r_command(b, n);
 	}
+	if (any && ron) r_show();
 }
 static void r_done(int r)               /* of ripcmd.c: an answer to send, or the user is asked */
 {
@@ -486,7 +504,7 @@ static void r_other(void *ctx, const char *s, int n)
 	if (ript_command(X, s, n) || n < 2 || (*v_nm && s[0] == '9')) return;
 	if (s[0] == '9') { r_block(s, n); return; }
 	if (ripf_command(F, s, n) || s[0] != '1' || (s[1] != 27 && s[1] != 'D' && s[1] != 'F')) return;
-	if (!r_dw) { r_command(s, n); return; }
+	if (!r_dw && !r_in && !r_nq) { r_command(s, n); return; }
 	if (r_nq + n + 2 > (int)sizeof r_q) return;
 	r_q[r_nq++] = (uint8_t)(n >> 8);
 	r_q[r_nq++] = (uint8_t)n;
@@ -521,15 +539,23 @@ static void r_press(int i)              /* the field i: its command */
 static int r_tab(int d)                 /* to the next field or the one before */
 {
 	if (!ron || !up_at || r_dw || z_busy() || !r_tabs || !G->nf) return 0;
-	r_sel = r_sel_ok() ? (r_sel + d + G->nf) % G->nf : d > 0 ? 0 : G->nf - 1;
-	r_sf = G->f[r_sel];
-	r_show();
-	return 1;
+	mv_rect_t r;
+	int i = r_sel_ok() ? r_sel : d > 0 ? -1 : G->nf;
+	for (int k = 0; k < G->nf; k++) {
+		i = (i + d + G->nf) % G->nf;
+		if (!r_seen(&G->f[i], &r)) continue;
+		r_sel = i;
+		r_sf = G->f[i];
+		r_show();
+		return 1;
+	}
+	return 0;
 }
 static int r_key(int c)                 /* a byte typed: a button's key */
 {
 	if (c == '\t') return r_tab(1);
-	int i = !ron || !up_at || r_dw || z_busy() ? -1 : (c == 13 || c == ' ') && r_sel_ok() ? r_sel : r_hot ? rip_key(G, c) : -1;
+	int i = !ron || !up_at || r_dw || z_busy() ? -1 : c == 13 && r_sel_ok() ? r_sel : r_hot ? rip_key(G, c) : -1;
+	if (r_sel >= 0) { r_sel = -1; if (ron && i < 0) r_show(); }     /* any key ends it, as in RIPterm; Enter presses, the others go to the BBS */
 	if (i < 0) return 0;
 	r_press(i);
 	r_show();
@@ -547,6 +573,7 @@ static int r_mouse(const struct mv_event *e)    /* 1: taken */
 	if (r_held >= 0 && !r_same()) r_held = -1;
 	const int look1 = r_held >= 0 && !(r_was.how & (RIP_RADIO | RIP_CHECK));
 	if (e->type == MV_EV_BUTTON_DOWN && e->button == 1 && in && up_at && !r_dw) {
+		r_sel = -1;
 		if (i >= 0) {
 			r_held = i;
 			r_was = G->f[i];
@@ -588,7 +615,7 @@ static void r_drop(void)
 	*v_nm = *r_dir = 0;
 	z_soon = 0;
 	B.pic = 0;
-	ron = r_new = r_cur = r_nq = r_nclick[0] = r_nclick[1] = r_text.kept = 0;
+	ron = r_new = r_cur = r_nnow = r_nq = r_nclick[0] = r_nclick[1] = r_text.kept = 0;
 	r_held = r_sel = -1;
 	r_fr = 0;
 	r_tabs = r_hot = 1;
@@ -660,6 +687,7 @@ static void v_answer(int32_t v)
 	snprintf(v_nm, sizeof v_nm, "%s", s + 1);
 	snprintf(service, sizeof service, "%s", s + 1);
 	v_fd = fd;
+	G->local = 1;
 	r_new = back = 0;
 	term = 1;
 	window();
