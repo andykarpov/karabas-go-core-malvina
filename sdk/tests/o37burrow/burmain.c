@@ -98,6 +98,52 @@ void settled(void)               /* the program idle: its time not growing for 3
 		us = ti.cpu_us;
 	}
 }
+#define SAVE "/disk/Save"
+static void settled_q(const char *name)         /* the question over a running download */
+{
+	quiet(600);
+	for (int k = 0; k < 7; k++) {
+		hw_win_t *h = &__mv_wm_hw[k];
+		if (!(h->ctrl & 1) || (h->w == APP_W && h->h == APP_H) || h->h <= 100 || h->h >= 500 || h->w <= 200 || h->w >= 700) continue;
+		say("O37SHOT %s %d %d %d %d\n", name, h->x, h->y, h->w, h->h);
+		say("EMU SHOTS 1 %s\n", name);
+	}
+	quiet(400);
+}
+static int over_up(void)                        /* another window over the program's: the file dialog, a question */
+{
+	for (int k = 0; k < 7; k++) {
+		hw_win_t *h = &__mv_wm_hw[k];
+		if ((h->ctrl & 1) && !(h->w == APP_W && h->h == APP_H) && h->h > 100 && h->h < 500 && h->w > 200 && h->w < 700) return 1;
+	}
+	return 0;
+}
+static int over(int want) { for (int k = 0; k < 600 && over_up() != want; k++) quiet(10); return over_up(); }
+static long size_of(const char *p) { struct mv_stat st = { .size = sizeof st }; return mv_stat(p, &st) < 0 ? -1 : (long)st.bytes; }
+static long came_to(const char *p, long want)   /* the file is there under its name with that size */
+{
+	for (int k = 0; k < 3000 && size_of(p) != want; k++) quiet(20);
+	return size_of(p);
+}
+static int same(const char *p, long n, int k)   /* bursrv.py's body(n, k), byte by byte */
+{
+	static unsigned char f[4096];
+	int32_t fd = mv_open(p, MV_O_RDONLY, 0), m;
+	long i = 0;
+	if (fd < 0) return 0;
+	while ((m = mv_read(fd, f, sizeof f)) > 0)
+		for (int32_t j = 0; j < m; j++, i++) if (f[j] != (unsigned char)(i * k + (i >> 8))) { mv_close(fd); return 0; }
+	mv_close(fd);
+	return i == n;
+}
+static void shot_run(const char *name)          /* while a download runs: never idle, its bar moves */
+{
+	point(790, 590, 0);
+	quiet(1200);
+	say("O37SHOT %s %d %d %d %d\n", name, cx - 1, cy - 25, APP_W, APP_H);
+	say("EMU SHOTS 1 %s\n", name);
+	quiet(400);
+}
 static void shot(const char *name)            /* cx, cy stay the main window's */
 {
 	int ax = cx, ay = cy;
@@ -169,6 +215,124 @@ static int title_has(const char *s)             /* the window's title (the task 
 #define ROW(i) (36 + 10 + 17 * (i) + 8)          /* a Gopher menu's row i, the content's y */
 #define BM(i) (36 + 56 + 44 * (i) + 16)          /* the start page's bookmark i */
 
+/* О48: the menu /files: held.bin (Gopher, 1.2 MB, stops after 40000 until "go"), Gemini's file.tar,
+ * sized.tar (its size told, held as well), short.tar (fewer than told) */
+#define FMENU() do { key(0x4A, 226); settled(); click(140, BM(0)); settled(); click(80, ROW(7)); settled(); } while (0)
+static void down(int row)         /* the row's card, «Скачать…», the dialog's «Сохранить» */
+{
+	click(80, ROW(row));
+	settled();
+	key(40, 0);
+	over(1);
+	settled();
+	key(40, 0);
+	over(0);
+}
+static int files_up(int want)                   /* Files.mvx runs */
+{
+	int up = 0;
+	for (int k = 0; k < 600; k++) {
+		uint32_t t[64];
+		char p[96];
+		int32_t n = mv_task_list(t, 64);
+		up = 0;
+		for (int32_t i = 0; i < n && i < 64; i++) if (mv_proc_path((mv_tid_t)t[i], p, sizeof p) >= 0 && !strcmp(p, "/disk/Programs/Files.mvx")) up = 1;
+		if (up == want) break;
+		quiet(20);
+	}
+	return up;
+}
+static void files_test(void)
+{
+	FMENU();
+	down(1);
+	check("О48: running: the first part came", upto("^half held.bin$", 1), 1);
+	quiet(500);
+	check("О48: running: into .part", size_of(SAVE "/held.bin.part") >= 0 && size_of(SAVE "/held.bin") == -1, 1);
+	shot_run("d1");
+	key(0x29, 0);                           /* Esc: «Отмена» */
+	settled();
+	check("О48: cancelled: nothing left", size_of(SAVE "/held.bin.part") == -1 && size_of(SAVE "/held.bin") == -1, 1);
+	shot("d6");                             /* the card again */
+	key(40, 0);
+	over(1);
+	settled();
+	key(40, 0);
+	over(0);
+	check("О48: asked again", upto("^half held.bin$", 2), 1);
+	key(0x2A, 0);                           /* Backspace: the question */
+	check("О48: leaving asks", over(1), 1);
+	key(0x29, 0);                           /* Esc: «Остаться» */
+	check("О48: stayed: the question gone", over(0), 0);
+	key(0x2A, 0);
+	over(1);
+	key(40, 0);                             /* Enter: too */
+	check("О48: stayed by Enter", over(0) == 0 && count("^g> /files$") == 1, 1);
+	ask("go");
+	check("О48: 1.2 MB whole", came_to(SAVE "/held.bin", 1200000), 1200000);
+	check("О48: byte by byte", same(SAVE "/held.bin", 1200000, 7), 1);
+	FMENU();
+	click(80, ROW(2));
+	check("О48: Gemini: asked for its header", upto("^m> .*/file.tar$", 1), 1);
+	settled();
+	quiet(300);
+	check("О48: Gemini: the card, no file yet", size_of(SAVE "/file.tar"), -1);
+	key(40, 0);
+	over(1);
+	settled();
+	key(40, 0);
+	check("О48: Gemini: the file whole", came_to(SAVE "/file.tar", 3000), 3000);
+	check("О48: Gemini: its bytes, no header", same(SAVE "/file.tar", 3000, 5), 1);
+	FMENU();
+	click(80, ROW(3));                      /* its header, then the server holds: the program does not wait for the rest */
+	check("О48: Gemini, the size told", upto("^m> .*/sized.tar$", 1), 1);
+	settled();
+	shot("d7");
+	int half = count("^half sized.tar$");   /* the first answer, broken off: may be there or not */
+	key(40, 0);
+	over(1);
+	settled();
+	key(40, 0);
+	over(0);
+	check("О48: half of it", upto("^half sized.tar$", half + 1), 1);
+	quiet(12000);                           /* its three TLS records, by the machine's clock */
+	shot_run("d5");
+	key(0x4A, 226);                         /* Alt+Home: asked; Tab, Enter: «Прервать» */
+	check("О48: leaving asks again", over(1), 1);
+	settled_q("d2");
+	key(0x2B, 0);
+	key(40, 0);
+	settled();
+	check("О48: broken off: nothing left", size_of(SAVE "/sized.tar.part") == -1 && size_of(SAVE "/sized.tar") == -1, 1);
+	FMENU();
+	put_file(SAVE "/short.tar", "old");
+	click(80, ROW(4));
+	upto("^m> .*/short.tar$", 1);
+	settled();
+	quiet(300);
+	key(40, 0);
+	over(1);
+	settled();
+	key(40, 0);                             /* «Сохранить»: there is one already */
+	quiet(500);
+	settled();
+	key(40, 0);                             /* «Заменить» */
+	check("О48: fewer than told", upto("^m> .*/short.tar$", 2), 1);
+	quiet(3000);
+	settled();
+	shot("d8");
+	check("О48: not whole: the old file stays, no .part", size_of(SAVE "/short.tar") == 3 && size_of(SAVE "/short.tar.part") == -1, 1);
+	FMENU();
+	click(80, ROW(5));
+	check("О48: a picture over 1 MB asked", upto("^g> /big.png$", 1), 1);
+	quiet(50000);                           /* 1 MB, by the machine's clock */
+	settled();
+	key(40, 0);                             /* its card: «Скачать…» */
+	check("О48: a big picture: downloaded as a file", over(1), 1);
+	key(0x29, 0);
+	check("О48: the dialog closed", over(0), 0);
+	check("О48: a big picture: nothing kept", size_of(SAVE "/big.png") == -1 && size_of(SAVE "/big.png.part") == -1, 1);
+}
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
@@ -196,9 +360,11 @@ int32_t k_init_task(void *arg)
 		ctl = mv_net_socket(MV_NET_TCP);
 		check("the control port", ctl >= 0 && mv_net_connect(ctl, ip, (uint32_t)pc) == 0, 1);
 	}
-	snprintf(b, sizeof b, "# test\nbookmark gopher://localhost:%lu/\tНаш Gopher\nbookmark gemini://localhost:%lu/\tProject Gemini (тест)\n"
-	         "bookmark gopher://gopher.floodgap.com/7/v2/vs\tПоиск Veronica-2\n", pg, pm);
+	snprintf(b, sizeof b, "# test\n%sbookmark gopher://localhost:%lu/\tНаш Gopher\nbookmark gemini://localhost:%lu/\tProject Gemini (тест)\n"
+	         "bookmark gopher://gopher.floodgap.com/7/v2/vs\tПошук Veronica-2\n", esp ? "folder " SAVE "\n" : "", pg, pm);
 	mv_mkdir("/disk/System/Settings", 0755);
+	mv_mkdir(SAVE, 0755);
+	mv_mkdir("/disk/Documents", 0755);
 	put_file("/disk/System/Settings/burrow.cfg", b);
 	mv_unlink("/disk/System/Settings/burrow.known");
 	const char *av[] = { "Burrow.mvx", 0 };
@@ -206,6 +372,7 @@ int32_t k_init_task(void *arg)
 	struct mv_exec x = { sizeof x, "/disk/Programs/Burrow.mvx", av, env, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 	app = mv_exec(&x);
 	int came = 0;
+	long n0 = 0;
 	for (int k = 0; k < 1500 && !(came = win_at(APP_W, APP_H)); k++) quiet(10);
 	check("Burrow.mvx: the window", came, 1);
 	if (!esp) {                             /* the ZiFi32: Gopher by the module's stream (run.sh reads the server's log), the rest refused */
@@ -222,6 +389,16 @@ int32_t k_init_task(void *arg)
 		quiet(500);
 		check("zifi: no search's question", dlg_up(), 0);
 		shot("z2");
+		key(0x2A, 0);
+		quiet(3000);
+		settled();
+		click(80, ROW(12));                     /* О48: a file by the module's stream */
+		settled();
+		key(40, 0);
+		check("zifi: the file dialog", over(1), 1);
+		settled();
+		key(40, 0);
+		check("zifi: the file whole, in Documents (no folder chosen, no SD2)", came_to("/disk/Documents/demo.zip", 3000), 3000);
 		key(0x4A, 226);                         /* Alt+Home */
 		settled();
 		click(140, BM(1));
@@ -254,11 +431,34 @@ int32_t k_init_task(void *arg)
 	key(0x50, 226);
 	check("Alt+←: the root again", upto("^g> $", 4), 1);
 	click(80, ROW(12));
-	check("gopher: the file asked", upto("^g> /demo.zip$", 1), 1);
 	shot("b6");
+	check("О48: a file: nothing asked by the click", count("^g> /demo.zip$"), 0);
+	key(40, 0);                             /* «Скачать…» */
+	check("О48: where to: the file dialog", over(1), 1);
+	key(40, 0);
+	check("О48: the file under its name", came_to(SAVE "/demo.zip", 3000), 3000);
+	check("О48: asked once", count("^g> /demo.zip$"), 1);
+	check("О48: no .part left", size_of(SAVE "/demo.zip.part"), -1);
+	shot("d3");
+	key(40, 0);                             /* «Показать в «Файлах»» */
+	check("О48: Files started", files_up(1), 1);
+	quiet(1500);
+	say("EMU SHOTS 1 files\n");
+	quiet(300);
+	click(681, 4);                          /* its × */
+	check("О48: Files gone", files_up(0), 0);
+	settled();
+	files_test();
+	key(0x4A, 226);                         /* Alt+Home, the root: the history shorter to read */
+	settled();
+	click(140, BM(0));
+	settled();
+	n0 = count("^g> $");
+	click(80, ROW(6));
+	settled();
 	/* О38 (sketch o37-burrow2): the pointer over links, the keys as in Lynx, the loading seen, the page kept */
 	key(0x50, 226);
-	check("Alt+←: the root again", upto("^g> $", 5), 1);
+	check("Alt+←: the root again", upto("^g> $", n0 + 1), 1);
 	point(cx + 120, cy + ROW(6), 0);
 	quiet(300);
 	check("over a link: the hand", (long)__mv_wm_shape, MV_CURSOR_HAND);
@@ -270,9 +470,9 @@ int32_t k_init_task(void *arg)
 	key(0x51, 0);                           /* ↓: the next one */
 	shot("b7k");
 	key(40, 0);
-	check("↓ ↓ Enter: the second link opened", upto("^g> /news.txt$", 2), 1);
+	check("↓ ↓ Enter: the second link opened", upto("^g> /news.txt$", 3), 1);
 	key(0x50, 0);                           /* ←: back */
-	check("←: the root again", upto("^g> $", 6), 1);
+	check("←: the root again", upto("^g> $", n0 + 2), 1);
 	key(0x52, 0);                           /* ↑: from the end, the last link on the screen (RFC) */
 	key(0x52, 0);                           /* ↑: the one before (the other servers) */
 	key(0x4F, 0);                           /* →: opens */
@@ -335,6 +535,7 @@ int32_t k_init_task(void *arg)
 	key(0x07, 224);                         /* Ctrl+D */
 	quiet(300);
 	check("Ctrl+D: the bookmark written", get_file("/disk/System/Settings/burrow.cfg", b, sizeof b) > 0 && strstr(b, "/gone\t") != 0, 1);
+	check("О48: a first bookmark: no title kept, the folder kept", strstr(b, "/v2/vs\t\n") != 0 && strstr(b, "folder " SAVE "\n") != 0, 1);
 	(void)title_has;
 quit:
 	key(0x14, 224);                         /* Ctrl+Q */

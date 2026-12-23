@@ -102,6 +102,19 @@ int main(void)
 	ck("header: no meta", bu_gem_header("51\r\n", 4, &st, meta, sizeof meta) == 4 && st == 51 && !meta[0]);
 	ck("header: junk", bu_gem_header("HTTP/1.1 200\r\n", 14, &st, meta, sizeof meta) == -1);
 	ck("header: status 70", bu_gem_header("70 x\r\n", 6, &st, meta, sizeof meta) == -1);
+	/* О48: files */
+	ck("file: Gopher types", bu_file_type('9') && bu_file_type('5') && bu_file_type('s') && !bu_file_type('0') && !bu_file_type('1') && !bu_file_type('I') && !bu_file_type(0));
+	ck("file: Gemini types", bu_file_meta("application/zip") && bu_file_meta("audio/ogg") && !bu_file_meta("text/plain") && !bu_file_meta("image/png") && !bu_file_meta(""));
+	ck("file: size", bu_meta_size("application/zip; size=12345") == 12345 && bu_meta_size("a/b;x=1;size=7;y=2") == 7);
+	ck("file: no size", !bu_meta_size("application/zip") && !bu_meta_size("a/b; size=12x") && !bu_meta_size("a/b; size=99999999999") && !bu_meta_size("a/b; resize=5"));
+	struct bu_url fu;
+	char fn[24];
+	bu_parse("gopher://h/9/files/a:b?.zip", &fu); bu_file_name(&fu, fn, sizeof fn); cks("file: name for FAT", fn, "a_b_.zip");
+	bu_parse("gemini://h/d/%D0%B0%20b.tar", &fu); bu_file_name(&fu, fn, sizeof fn); cks("file: name decoded", fn, "а b.tar");
+	bu_parse("gemini://h/d/%2e%2E%2Fx", &fu); bu_file_name(&fu, fn, sizeof fn); cks("file: name: no way up", fn, ".._x");
+	bu_parse("gemini://h/d/..%20", &fu); bu_file_name(&fu, fn, sizeof fn); cks("file: name: only dots", fn, "file");
+	bu_parse("gopher://h/9/files/", &fu); bu_file_name(&fu, fn, sizeof fn); cks("file: no name", fn, "file");
+	bu_parse("gopher://h/9/ааааааааааааааа", &fu); bu_file_name(&fu, fn, sizeof fn); cks("file: name cut by characters", fn, "ааааааааааа");
 	/* gemtext */
 	char g[] = "# Title\n## Sub\n### Small\nText line\n=> gemini://a/ Label\n=>/rel\n* item\n> quote\n```alt\n# not a head\n```\n=>\n";
 	struct bu_gline gl[32];

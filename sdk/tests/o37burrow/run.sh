@@ -37,6 +37,7 @@ passes() {   # $1 = Burrow.mvx, $2 = mode
 	echo "$m" > "$T/mode.txt"
 	mcopy -o -i "$T/disk.img" "$T/mode.txt" "$T/ports.txt" ::
 	mcopy -o -i "$T/disk.img" "$1" ::Programs/Burrow.mvx
+	mcopy -o -i "$T/disk.img" "$O4/files.mvx" ::Programs/Files.mvx
 	case $m in esp) z="--esp-net simnet";; zifi) z="--zifi --zifi-state 1 --esp-faults 2 --zifi-log $O4/o37_zifi.log";; esac
 	(cd "$T" && timeout "${O37_TIMEOUT:-400}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 60000 --quiet --debug-fifo 8 \
 		$z > "$o" 2>&1) || true
@@ -89,9 +90,19 @@ mutant "Backspace does not go back"              's/case 0x2A: back(-1); return;
 mutant "the ZiFi32 asked for a search"           's/if (bu.scheme == BU_GOPHER \&\& zifi_only() \&\& !zifi_can(\&bu)) {/if (0) {/' zifi
 mutant "Ctrl+D writes nothing"                   's/^\tbm_add(P.url, P.title\[0\] ? P.title : P.url);/\tbm_add(P.url, P.title[0] ? P.title : P.url); nbm--;/' esp
 mutant "no hand over links (О38)"              's/P.hover >= 0 || P.hbut ? MV_CURSOR_HAND/0 ? MV_CURSOR_HAND/' esp
-mutant "no busy pointer while loading"           's/loading ? MV_CURSOR_BUSY : MV_CURSOR_ARROW/MV_CURSOR_ARROW/' esp
+mutant "no busy pointer while loading"           's/loading \&\& D.state != DL_RUN ? MV_CURSOR_BUSY : MV_CURSOR_ARROW/MV_CURSOR_ARROW/' esp
 mutant "↓ scrolls only (no Lynx)"                's/case 0x51: if (!lynx(1)) scroll += 20;/case 0x51: scroll += 20;/' esp
 mutant "→ does not open"                         's/case 0x4F: if (P.sel >= 0) open_link(P.sel); return;/case 0x4F: return;/' esp
 mutant "the page jumps to the top at a click"    's/^\twant_scroll = push == 0 \&\& hpos/\tscroll = 0; want_scroll = push == 0 \&\& hpos/' esp
 mutant "the hovered link not underlined"         's/if (r->link >= 0 \&\& r->link == P.hover) fill/if (0) fill/' esp
+cmutant "a file's name with FAT's bad characters"  's/c == 127 || strchr("[^"]*\\"<>|", c) ? ._. : (char)c/c == 127 ? 0 : (char)c/'
+cmutant "a told size with junk believed"           's/return \*s == 0 || \*s == .;. || \*s == . . ? v : 0;/return v;/'
+mutant "a file fetched by the click (О48)"         's/if (bu.scheme == BU_GOPHER \&\& bu_file_type(bu.type)) {/if (0) {/' esp
+mutant "a Gemini file fetched whole"               's/if (hl > 0 \&\& N.st \/ 10 == 2 \&\& bu_file_meta(N.meta)) {/if (0) {/' esp
+mutant "the .part left"                            's/^\tmv_unlink(D.part);/\t(void)0;/' esp
+mutant "fewer bytes than told taken for the file"  's/else if (N.total \&\& N.n != N.total) N.code = FE_IO;/else if (0) {}/' esp
+mutant "the Gemini header in the file"             's/memmove(N.buf, N.buf + hl, have);/(void)0;/' esp
+mutant "leaving a download not asked"              's/^\tif (D.state != DL_RUN) return 0;/\tif (1) return 0;/' esp
+mutant "Esc leaves"                                's/a.value == 1 \&\& !esc/a.value == 1 || esc/' esp
+mutant "a first bookmark's old title kept"         's/!strcmp(BM_OLD\[k\].t, title)) title = 0;/!strcmp(BM_OLD[k].t, title)) (void)0;/' esp
 echo "o37burrow: $n mutations caught"

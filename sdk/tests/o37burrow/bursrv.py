@@ -7,6 +7,7 @@ to argv[1].
 The control port (the test in the emulator): a line each, the answer a line:
   wait REGEX        "ok" when a kept line matches (from the start; 60 s at most: "timeout")
   count REGEX       how many kept lines match
+  go                the rest of a held file goes: "ok"
   cert ec           the Gemini server's certificate from now on: srv-ec.pem: "ok" """
 import io
 import os
@@ -74,7 +75,28 @@ def menu(g):
         return info('Найдено по «%s»: 2' % q) + it('1', '%s — каталог' % q, '/files') + it('0', '%s — заметка' % q, '/news.txt') + '.\r\n'
     if g == '/others':                    # О38: a long menu, its last link answers slowly
         return ''.join(it('1', 'Сервер Gopher номер %d' % k, '/others') for k in range(1, 41)) + it('0', 'Медленная страница', '/slow') + '.\r\n'
+    if g == '/files':                     # О48: the downloads; the last ones are Gemini's
+        gem = 'gemini://localhost:%d' % ports['m']
+        return ''.join([info('Файлы'), it('9', 'held.bin', '/held.bin')] +
+                       ['h%s\tURL:%s/%s\tlocalhost\t%d\r\n' % (n, gem, n, p) for n in ('file.tar', 'sized.tar', 'short.tar')] + [it('I', 'big.png', '/big.png')]) + '.\r\n'
     return info('Пусто: %s' % g) + '.\r\n'
+
+
+def body(n, k=7):
+    return bytes((i * k + (i >> 8)) & 255 for i in range(n))
+
+
+HELD, FIRST = 1200000, 40000                # held.bin: over the 1 MB of a page; this much, then the rest at the control port's "go"
+gate = threading.Event()
+
+
+def held(send, name, whole):
+    gate.clear()
+    send(whole[:FIRST])
+    keep('half ' + name)
+    gate.wait(60)
+    send(whole[FIRST:])
+    keep('whole ' + name)
 
 
 NEWS = ('НОВОСТИ СЕРВЕРА\r\n===============\r\n\r\n2026-12-20  Добавлен архив файлов для Karabas Mini G:\r\n'
@@ -92,6 +114,10 @@ def gopher(c):
             c.sendall(PNG)
         elif sel == '/demo.zip':
             c.sendall(bytes((i * 7) & 255 for i in range(3000)))
+        elif sel == '/big.png':              # a picture over the 1 MB of a page
+            c.sendall(body(1100000))
+        elif sel == '/held.bin':
+            held(c.sendall, 'held.bin', body(HELD))
         elif sel == '/slow':              # О38: the loading seen (the strip, the pointer, the page kept)
             time.sleep(4)
             c.sendall(NEWS.encode())
@@ -176,7 +202,16 @@ def gemini(c):
             b += k
         url = b.decode(errors='replace').rstrip('\r\n')
         keep('m> ' + url)
-        s.sendall(gemini_answer(url).encode())
+        name = url.rsplit('/', 1)[-1]
+        if name == 'file.tar':
+            s.sendall(b'20 application/x-tar\r\n' + body(3000, 5))
+        elif name == 'sized.tar':
+            s.sendall(b'20 application/x-tar; size=%d\r\n' % (2 * FIRST))
+            held(s.sendall, name, body(2 * FIRST, 3))
+        elif name == 'short.tar':         # fewer than said
+            s.sendall(b'20 application/x-tar; size=5000\r\n' + body(3000))
+        else:
+            s.sendall(gemini_answer(url).encode())
         s.close()                         # no close_notify on purpose: many servers do the same
     except (ssl.SSLError, OSError):
         pass
@@ -209,6 +244,9 @@ def control(c):
                 with lock:
                     n = sum(1 for x in kept if rx.search(x))
                 c.sendall(b'%d\n' % n)
+            elif verb == 'go':
+                gate.set()
+                c.sendall(b'ok\n')
             elif verb == 'cert':
                 ctx['now'] = make_ctx(arg)
                 ctx['name'] = arg

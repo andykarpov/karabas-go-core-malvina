@@ -181,3 +181,49 @@
 114 Иво прашывко шлёт силектор Gopher биз прабелаф и биз слоф поиска. Для поиска и таких страничек нужын модуль ESP8266.
 # ↑ ↓ links · Enter opens · Backspace back
 115 ↑ ↓ ссылачки · Enter аткрыть · Backspace взад
+# Download…
+116 Скачять…
+# Show in Files
+117 Паказать в «Файлах»
+# A file from %s. It is not a page: it can be downloaded to a card and opened with a program of the machine.
+118 Файло с %s. Это ни страничко: иво можна скачять на карту и аткрыть праграммай.
+# The server does not tell its size.
+119 Размер сервак ни гаварит.
+# Its size: %s.
+120 Размер: %s.
+# Downloading %s
+121 Качяется %s
+# To the folder %s
+122 В папачку %s
+# Received %s   ·   %s/s   ·   %lu:%02lu
+123 Принито %s   ·   %s/с   ·   %lu:%02lu
+# Received %s of %s   ·   %d %%   ·   %s/s   ·   %lu:%02lu left
+124 Принито %s из %s   ·   %d %%   ·   %s/с   ·   асталось %lu:%02lu
+# %s is downloaded
+125 %s скачян
+# %s in %lu:%02lu
+126 %s за %lu:%02lu
+# %s is not downloaded
+127 %s ни скачян
+# %s Received: %s. The unfinished file is deleted.
+128 %s Принито: %s. Нидакачяный файл удалён.
+# The file is not written: no room on the card, or it does not let write.
+129 Файл ни записан: на карте нет места или писать низзя.
+# The server sent nothing.
+130 Сервак ничиво ни прислал.
+# The file is still being downloaded. Break it off and leave the page?
+131 Файл исчо качяется. Прирвать и уйти са странички?
+# Break off
+132 Прирвать
+# Stay
+133 Астацца
+# %s · a file, not downloaded yet
+134 %s · файло, исчо ни скачяно
+# %s · downloading: %s
+135 %s · качяем: %s
+# %s · saved: %s
+136 %s · сахранено: %s
+# %s · the download failed
+137 %s · загруска абламалась
+# Files did not start: %ld
+138 «Файлы» ни запустились: %ld

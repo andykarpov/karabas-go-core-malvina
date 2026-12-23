@@ -234,6 +234,40 @@ int bu_gem_header(const char *b, uint32_t n, int *status, char *meta, size_t mn)
 	return (int)k + 2;
 }
 
+int bu_file_type(char t) { return t && strchr("95s;d46", t) != 0; }
+int bu_file_meta(const char *meta) { return meta[0] && strncmp(meta, "text/", 5) && strncmp(meta, "image/", 6); }
+uint32_t bu_meta_size(const char *meta)
+{
+	for (const char *s = meta; (s = strchr(s, ';')) != 0;) {
+		s++;
+		while (*s == ' ') s++;
+		if (strncmp(s, "size=", 5)) continue;
+		uint32_t v = 0;
+		for (s += 5; *s >= '0' && *s <= '9'; s++) {
+			if (v > 400000000u) return 0;           /* past FAT's 4 GB: not to be believed */
+			v = v * 10 + (uint32_t)(*s - '0');
+		}
+		return *s == 0 || *s == ';' || *s == ' ' ? v : 0;
+	}
+	return 0;
+}
+static int hexd(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; }
+void bu_file_name(const struct bu_url *u, char *out, size_t n)
+{
+	const char *s = strrchr(u->path, '/');
+	size_t k = 0;
+	for (s = s ? s + 1 : u->path; *s && k + 1 < n; s++) {
+		unsigned char c = (unsigned char)*s;
+		if (u->scheme == BU_GEMINI && c == '%' && hexd(s[1]) >= 0 && hexd(s[2]) >= 0) { c = (unsigned char)(hexd(s[1]) * 16 + hexd(s[2])); s += 2; }
+		out[k++] = c < ' ' || c == 127 || strchr("/\\:*?\"<>|", c) ? '_' : (char)c;
+	}
+	while (k && ((unsigned char)out[k - 1] & 0xC0) == 0x80 && k + 1 >= n) k--;      /* cut: no half of a character */
+	if (k && k + 1 >= n && (unsigned char)out[k - 1] >= 0xC0) k--;
+	while (k && (out[k - 1] == ' ' || out[k - 1] == '.')) k--;                      /* FAT drops them */
+	out[k] = 0;
+	if (!k) snprintf(out, n, "file");
+}
+
 static char *trim(char *s) { while (*s == ' ' || *s == '\t') s++; return s; }
 int bu_gemtext(char *b, uint32_t n, struct bu_gline *l, int max)
 {
