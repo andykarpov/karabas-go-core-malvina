@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include "rip.h"
 static struct rip R;
-static uint32_t mem[RIP_W * RIP_H_ / 4];
+static uint32_t mem[RIP_W * RIP_H_ / 4], clip[RIP_W * RIP_H_ / 4];
 static void text(void *c, const uint8_t *b, uint32_t n) { (void)c; fwrite(b, 1, n, stderr); }
 int main(int argc, char **argv)
 {
@@ -13,6 +13,7 @@ int main(int argc, char **argv)
 	if (!f) return 2;
 	rip_init(&R, (uint8_t *)mem);
 	R.text = text;
+	R.clip = (uint8_t *)clip;
 	while ((n = fread(b, 1, sizeof b, f)) > 0) rip_feed(&R, b, (uint32_t)n);
 	fclose(f);
 	if (!(f = fopen(argv[2], "wb"))) return 2;

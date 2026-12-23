@@ -9,6 +9,7 @@ port = s.getsockname()[1]
 conf = tempfile.NamedTemporaryFile('w', suffix='.conf', delete=False)
 conf.write(f'''[sdl]
 fullscreen=false
+autolock=false
 output=surface
 [dosbox]
 machine=vgaonly
@@ -64,6 +65,18 @@ try:
     n0 = len(got)
     while time.time() - t < 15 and b'RIPSCRIP' not in got[n0:]: rd()      # it answers when all before is drawn
     time.sleep(0.5); rd()
+    n1 = len(got)
+    for st in os.environ.get('MOUSE', '').split():         # "x,y" press and hold, "u" let go, "p<file>" a picture, "k<key>"
+        W = subprocess.run(['xdotool', 'search', '--name', 'DOSBox'], env=env, capture_output=True, text=True).stdout.split()[-1]
+        X = lambda *a: subprocess.run(['xdotool', *a], env=env)
+        if st == 'u': X('mouseup', '1')
+        elif st[0] == 'p': subprocess.run(['import', '-window', W, st[1:]], env=env)
+        elif st[0] == 'k': key(st[1:])
+        elif st[0] == 'm':
+            mx, my = st[1:].split(','); X('mousemove', '--window', W, '5', '5'); time.sleep(0.2); X('mousemove', '--window', W, mx, my)
+        elif st == 'd': X('mousedown', '1')
+        time.sleep(0.6); rd()
+        print('step', st, got[n1:]); n1 = len(got)
     print('answers', got)
     subprocess.run(['import', '-window', w, sys.argv[2]], env=env)
 finally:

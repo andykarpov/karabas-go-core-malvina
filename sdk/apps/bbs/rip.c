@@ -380,6 +380,8 @@ static void bitmap(struct rip *r, int x, int y, uint8_t c)
 {
 	int z = size_of(r);
 	const uint8_t *g = rip_8x8[c];
+	int x0 = r->dir ? x - 8 * z : x, y0 = r->dir ? y - 8 * z + 1 : y;
+	if (x0 < r->vx0 || x0 + 8 * z - 1 > r->vx1 || y0 < r->vy0 || y0 + 8 * z - 1 > r->vy1) return;   /* whole or not at all */
 	for (int v = 0; v < 8 * z; v++) for (int u = 0; u < 8 * z; u++) {
 		if (!(g[v / z] & 0x80 >> u / z)) continue;
 		if (r->dir) dot(r, x - 8 * z + v, y - u, r->xor); else dot(r, x + u, y + v, r->xor);
@@ -413,6 +415,273 @@ void rip_text(struct rip *r, const char *s, int n)
 		if (r->dir) y -= a; else x += a;
 	}
 	if (!r->dir) r->x += w;
+}
+
+/* ---------------------------------------------------------------- the clipboard, the buttons, the text region (level 1) */
+static const uint16_t MET[11][10][3] = {      /* a cell's rows: a capital's top, the base line, a descender's end (the specification's table, its misprints too: RIPterm has them) */
+	{ { 0, 6, 7 }, { 0, 13, 15 }, { 0, 20, 23 }, { 0, 27, 31 }, { 0, 34, 39 }, { 0, 41, 47 }, { 0, 48, 55 }, { 0, 55, 63 }, { 0, 62, 71 }, { 0, 69, 79 } },
+	{ { 6, 18, 22 }, { 6, 20, 24 }, { 8, 23, 28 }, { 10, 31, 38 }, { 13, 41, 50 }, { 16, 51, 62 }, { 20, 62, 76 }, { 25, 77, 94 }, { 30, 93, 114 }, { 40, 124, 152 } },
+	{ { 2, 5, 6 }, { 2, 6, 7 }, { 2, 6, 7 }, { 3, 9, 11 }, { 4, 12, 14 }, { 5, 15, 18 }, { 6, 13, 22 }, { 7, 22, 27 }, { 9, 27, 33 }, { 12, 36, 44 } },
+	{ { 7, 19, 23 }, { 7, 21, 25 }, { 9, 24, 29 }, { 11, 32, 39 }, { 14, 42, 51 }, { 18, 53, 64 }, { 22, 64, 78 }, { 28, 80, 97 }, { 33, 96, 117 }, { 74, 158, 186 } },
+	{ { 7, 19, 23 }, { 7, 21, 25 }, { 9, 24, 29 }, { 11, 32, 39 }, { 14, 42, 51 }, { 18, 53, 64 }, { 22, 64, 78 }, { 28, 80, 97 }, { 33, 96, 117 }, { 44, 128, 156 } },
+	{ { 10, 22, 29 }, { 10, 24, 32 }, { 12, 27, 36 }, { 16, 37, 49 }, { 21, 49, 65 }, { 26, 61, 80 }, { 32, 74, 98 }, { 40, 92, 122 }, { 48, 111, 147 }, { 63, 147, 195 } },
+	{ { 9, 21, 25 }, { 9, 23, 27 }, { 11, 26, 31 }, { 14, 35, 42 }, { 18, 46, 56 }, { 23, 58, 69 }, { 28, 70, 84 }, { 35, 87, 104 }, { 42, 105, 126 }, { 56, 140, 168 } },
+	{ { 5, 17, 21 }, { 5, 19, 23 }, { 7, 22, 27 }, { 9, 30, 37 }, { 12, 40, 49 }, { 15, 50, 61 }, { 19, 61, 75 }, { 24, 77, 93 }, { 29, 92, 113 }, { 39, 123, 151 } },
+	{ { 8, 20, 24 }, { 8, 22, 26 }, { 10, 25, 30 }, { 13, 34, 41 }, { 17, 45, 54 }, { 22, 57, 68 }, { 27, 69, 83 }, { 34, 86, 103 }, { 41, 104, 125 }, { 54, 139, 167 } },
+	{ { 7, 32, 38 }, { 7, 35, 41 }, { 9, 40, 47 }, { 12, 54, 64 }, { 16, 72, 85 }, { 20, 96, 106 }, { 25, 109, 129 }, { 31, 136, 161 }, { 38, 164, 194 }, { 51, 219, 259 } },
+	{ { 11, 35, 39 }, { 13, 39, 43 }, { 14, 44, 49 }, { 19, 59, 66 }, { 27, 79, 88 }, { 33, 99, 110 }, { 39, 119, 133 }, { 49, 149, 166 }, { 59, 179, 200 }, { 79, 239, 267 } },
+};
+static const uint16_t *met(const struct rip *r) { return MET[r->font][size_of(r) - 1]; }
+static int low(uint8_t c) { return c == 'g' || c == 'j' || c == 'p' || c == 'q' || c == 'y' || c == 'Q'; }
+static void rect(struct rip *r, int x0, int y0, int x1, int y1, int c)  /* filled, on the screen */
+{
+	dirty(r, x0, y0, x1, y1);
+	if (x0 < r->vx0) x0 = r->vx0;
+	if (y0 < r->vy0) y0 = r->vy0;
+	if (x1 > r->vx1) x1 = r->vx1;
+	if (y1 > r->vy1) y1 = r->vy1;
+	if (x0 > x1) return;
+	for (; y0 <= y1; y0++) memset(r->pic + y0 * W + x0, c, (size_t)(x1 - x0 + 1));
+}
+static void frame(struct rip *r, int x0, int y0, int x1, int y1, int lt, int rb, int corner)     /* corner < 0: none */
+{
+	rect(r, x0, y0, x1, y0, lt);
+	rect(r, x0, y0, x0, y1, lt);
+	rect(r, x0, y1, x1, y1, rb);
+	rect(r, x1, y0, x1, y1, rb);
+	if (corner < 0) return;
+	rect(r, x0, y0, x0, y0, corner);
+	rect(r, x1, y0, x1, y0, corner);
+	rect(r, x0, y1, x0, y1, corner);
+	rect(r, x1, y1, x1, y1, corner);
+}
+static void touched(struct rip *r, int x0, int y0, int x1, int y1)      /* dirty() without the viewport */
+{
+	int a = r->vx0, b = r->vy0, c = r->vx1, d = r->vy1;
+	r->vx0 = r->vy0 = 0;
+	r->vx1 = W - 1;
+	r->vy1 = H - 1;
+	dirty(r, x0, y0, x1, y1);
+	r->vx0 = a; r->vy0 = b; r->vx1 = c; r->vy1 = d;
+}
+static void turn(struct rip *r, int x0, int y0, int x1, int y1)         /* the colours turned round: a pressed button */
+{
+	if (x0 < 0) x0 = 0;
+	if (y0 < 0) y0 = 0;
+	if (x1 >= W) x1 = W - 1;
+	if (y1 >= H) y1 = H - 1;
+	if (x0 > x1) return;
+	touched(r, x0, y0, x1, y1);
+	for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) r->pic[y * W + x] ^= 15;
+}
+static void clip_get(struct rip *r, int x0, int y0, int x1, int y1)     /* on the screen */
+{
+	if (!r->clip || x0 < 0 || y0 < 0 || x0 > x1 || y0 > y1 || x1 >= W || y1 >= H) return;
+	r->cw = x1 - x0 + 1;
+	r->ch = y1 - y0 + 1;
+	r->cx = x0;
+	r->cy = y0;
+	for (int y = 0; y < r->ch; y++) memcpy(r->clip + y * r->cw, r->pic + (y0 + y) * W + x0, (size_t)r->cw);
+	rest(r, (uint32_t)(r->cw * r->ch) / 8);
+}
+void rip_paste(struct rip *r, int x, int y, int mode)   /* on the screen, past the viewport; too wide: not at all */
+{
+	if (!r->clip || !r->cw || x < 0 || y < 0 || x + r->cw > W || mode < 0 || mode > 4) return;
+	touched(r, x, y, x + r->cw - 1, y + r->ch - 1);
+	for (int v = 0; v < r->ch && y + v < H; v++) {
+		const uint8_t *s = r->clip + v * r->cw;
+		uint8_t *d = r->pic + (y + v) * W + x;
+		if (!mode) { memcpy(d, s, (size_t)r->cw); continue; }
+		for (int k = r->cw; k; k--, d++, s++) *d = mode == 1 ? *d ^ *s : mode == 2 ? *d | *s : mode == 3 ? *d & *s : *s ^ 15;
+	}
+	rest(r, (uint32_t)(r->cw * r->ch) / 8);
+}
+static void text_at(struct rip *r, int x, int y, const char *s, int n, int c)   /* on the screen, nothing of the state changes */
+{
+	int o[5] = { r->x, r->y, r->color, r->xor, r->dir };
+	r->x = x - r->vx0;
+	r->y = y - r->vy0;
+	r->color = c;
+	r->xor = r->dir = 0;
+	rip_text(r, s, n);
+	r->x = o[0]; r->y = o[1]; r->color = o[2]; r->xor = o[3]; r->dir = o[4];
+}
+static struct rip_field *field(struct rip *r, int x0, int y0, int x1, int y1, int key, int how, int grp, const char *s, int n)
+{
+	if (r->nf >= RIP_FIELDS || r->npool + n + 1 > RIP_POOL) return 0;
+	struct rip_field *f = &r->f[r->nf++];
+	*f = (struct rip_field){ .x0 = (int16_t)x0, .y0 = (int16_t)y0, .x1 = (int16_t)x1, .y1 = (int16_t)y1, .at = (uint16_t)r->npool, .n = (uint16_t)n, .key = (uint8_t)key, .group = (uint8_t)grp, .how = (uint16_t)how };
+	memcpy(r->pool + r->npool, s, (size_t)n);
+	r->pool[r->npool + n] = 0;
+	r->npool += n + 1;
+	return f;
+}
+static int same(uint8_t a, uint8_t b) { return (a >= 'a' && a <= 'z' ? a - 32 : a) == (b >= 'a' && b <= 'z' ? b - 32 : b); }
+static void label(struct rip *r, const struct rip_field *f, const char *s, int on)      /* a button's text in the font set; on: 15 or 0 */
+{
+	if (f->how & RIP_SHADOW) text_at(r, f->lx + 1, f->ly + 1, s, f->nl, f->back ^ on);
+	text_at(r, f->lx, f->ly, s, f->nl, f->fore ^ on);
+	for (int i = 0; f->key && f->how & (RIP_ULINE | RIP_HILITE) && i < f->nl; i++) {       /* the key's letter */
+		if (!same((uint8_t)s[i], f->key)) continue;
+		int a = f->lx + rip_width(r, s, i), e = a + rip_width(r, s + i, 1) - 2, v = f->ly + met(r)[low((uint8_t)s[i]) ? 2 : 1] + 3;
+		if (f->how & RIP_HILITE) text_at(r, a, f->ly, s + i, 1, f->uline ^ on);
+		if (f->how & RIP_ULINE) rect(r, a, v, e, v, f->uline ^ on);
+		break;
+	}
+}
+static int inset(int h) { static const int16_t t[8] = { 12, 25, 40, 75, 150, 200, 250, 300 }; int k = 0; while (k < 8 && h >= t[k]) k++; return k; }
+enum { B_CLIP = 1, B_INVERT = 2, B_RESET = 4, B_CHISEL = 8, B_RECESS = 16, B_SHADOW = 32, B_STAMP = 64, B_ICON = 128, B_PLAIN = 256, B_BEVEL = 512, B_MOUSE = 1024,
+	B_ULINE = 2048, B_HOT = 4096, B_ADJ = 8192, B_RADIO = 16384, B_SUNKEN = 32768 };
+static void cut(const char **s, int *n, int *len)       /* the next block of a text up to "<>" */
+{
+	int k = 0;
+	while (k + 1 < *n && !((*s)[k] == '<' && (*s)[k + 1] == '>')) k++;
+	if (k + 1 >= *n) k = *n;
+	*len = k;
+	if (k < *n) k += 2;
+	*s += k;
+	*n -= k;
+}
+static void button(struct rip *r, int x0, int y0, int x1, int y1, int key, int how, const char *s, int n)
+{
+	struct rip_style *b = &r->sty;
+	const char *icon = s, *text, *cmd;
+	int ni, nl, nc;
+	cut(&s, &n, &ni);
+	text = s;
+	cut(&s, &n, &nl);
+	cmd = s;
+	nc = n;
+	if (!(b->flags & (B_CLIP | B_ICON)) && !(b->w && b->h)) {               /* else the second corner says nothing */
+		if (x0 > x1) { int t = x0; x0 = x1; x1 = t; }
+		if (y0 > y1) { int t = y0; y0 = y1; y1 = t; }
+	}
+	x0 += r->vx0; x1 += r->vx0; y0 += r->vy0; y1 += r->vy0;
+	if (b->flags & B_CLIP) {
+		if (!r->cw) return;
+		rip_paste(r, x0, y0, 0);
+		x1 = x0 + r->cw;
+		y1 = y0 + r->ch;
+	} else if (b->flags & B_ICON) {
+		if (!r->icon || !r->icon(r->ctx, icon, ni, x0, y0, &x1, &y1)) return;   /* it draws it, x1, y1: behind it */
+	} else if (b->flags & B_PLAIN) {
+		if (b->w && b->h) { x1 = x0 + b->w; y1 = y0 + b->h; }
+		rect(r, x0, y0, x1 - 1, y1 - 1, b->surface);
+	} else return;
+	r->xor = 0;                             /* RIPterm forgets it here */
+	x1--;                                   /* its last dot */
+	y1--;
+	int h = y1 - y0 + 1, bev = b->flags & B_BEVEL ? b->size : 0, rec = b->flags & B_RECESS ? 1 : 0;
+	if (b->flags & B_CHISEL) {
+		static const uint8_t in[9][2] = { { 1, 1 }, { 3, 2 }, { 4, 3 }, { 6, 5 }, { 7, 5 }, { 8, 6 }, { 10, 7 }, { 11, 8 }, { 13, 9 } };
+		int ix = in[inset(h)][0], iy = in[inset(h)][1];
+		rect(r, x0 + ix, y0 + iy, x1 - ix, y0 + iy, b->dark);
+		rect(r, x0 + ix, y0 + iy, x0 + ix, y1 - iy, b->dark);
+		frame(r, x0 + ix + 1, y0 + iy + 1, x1 - ix, y1 - iy, b->bright, b->bright, -1);
+		rect(r, x1 - ix - 1, y0 + iy + 2, x1 - ix - 1, y1 - iy - 1, b->dark);
+		rect(r, x0 + ix + 2, y1 - iy - 1, x1 - ix - 1, y1 - iy - 1, b->dark);
+	}
+	if (b->flags & B_SUNKEN) frame(r, x0, y0, x1, y1, b->dark, b->bright, b->corner);
+	if (b->flags & B_BEVEL) for (int k = b->size ? 1 : 0; k <= (b->size ? b->size : 1); k++) frame(r, x0 - k, y0 - k, x1 + k, y1 + k, b->bright, b->dark, b->corner);
+	const int ix0 = x0 - bev, iy0 = y0 - bev, ix1 = x1 + bev, iy1 = y1 + bev;       /* the image: what a click turns round */
+	if (rec) {
+		frame(r, ix0 - 1, iy0 - 1, ix1 + 1, iy1 + 1, 0, 0, -1);
+		frame(r, ix0 - 2, iy0 - 2, ix1 + 2, iy1 + 2, b->dark, b->bright, b->corner);
+	}
+	const int flags = b->flags, on = how & 1 && flags & B_INVERT ? 15 : 0;      /* a chosen one that does not turn round: its picture does all the same */
+	if (flags & B_STAMP) {
+		clip_get(r, ix0, iy0, ix1, iy1);
+		b->flags = (b->flags & ~(B_STAMP | B_ICON | B_PLAIN | B_CHISEL | B_BEVEL | B_SUNKEN)) | B_CLIP;
+	}
+	const int cx0 = ix0 > r->vx0 ? ix0 : r->vx0, cy0 = iy0 > r->vy0 ? iy0 : r->vy0, cx1 = ix1 < r->vx1 ? ix1 : r->vx1, cy1 = iy1 < r->vy1 ? iy1 : r->vy1;
+	if (how & 1) turn(r, cx0, cy0, cx1, cy1);
+	struct rip_field f = { .key = flags & B_MOUSE ? (uint8_t)key : 0, .nl = (uint16_t)nl, .font = (uint8_t)r->font, .size = (uint8_t)size_of(r), .fore = (uint8_t)b->fore, .back = (uint8_t)b->back, .uline = (uint8_t)b->uline,
+		.how = (uint16_t)((flags & B_SHADOW ? RIP_SHADOW : 0) | (flags & B_ULINE ? RIP_ULINE : 0) | (b->flags2 & 2 ? RIP_HILITE : 0)) };
+	if (nl) {
+		const uint16_t *m = met(r);
+		int w = rip_width(r, text, nl), drop = 0, x = x0 + (x1 - x0 + 1 - w) / 2, y, in = flags & B_CHISEL ? 20 : 10;
+		for (int i = 0; i < nl; i++) drop |= low((uint8_t)text[i]);
+		drop = drop && flags & B_ADJ ? m[2] : m[1];
+		if (b->flags2 & 8) x = ix0 + in - 2 * rec;
+		else if (b->flags2 & 16) x = ix1 + 1 - w - in - 2 * rec;
+		switch (b->orient) {
+		case 0: y = iy0 - 7 - drop; break;
+		case 1: x = ix0 - 8 - w - 2 * rec; y = y0 + (h + 1 - m[1] + m[0]) / 2 - m[0]; break;
+		case 3: x = ix1 + 8 + 2 * rec; y = y0 + (h + 1 - m[1] + m[0]) / 2 - m[0]; break;
+		case 4: y = iy1 + 2 + 4 * rec - m[0]; break;
+		default: y = y0 + (h - 1 - drop + m[0]) / 2 - m[0];
+		}
+		f.lx = (int16_t)x;
+		f.ly = (int16_t)y;
+		label(r, &f, text, on);
+	}
+	if (!(flags & B_MOUSE) || cx0 > cx1 || cy0 > cy1) return;
+	how = f.how | RIP_BUTTON | (flags & B_INVERT ? RIP_INVERT : 0) | (flags & B_RESET ? RIP_CLEAR : 0) | (how & 1 ? RIP_DOWN : 0) | (how & 2 ? RIP_DEFAULT : 0) | (flags & B_RADIO ? RIP_RADIO : b->flags2 & 1 ? RIP_CHECK : 0);
+	int out = nl && b->orient != 2 ? nl : 0;        /* a text beside the button is kept: a click turns it round too */
+	if (r->npool + nc + 1 + out > RIP_POOL) return;
+	struct rip_field *g = field(r, cx0, cy0, cx1, cy1, key, how, b->group, cmd, nc);
+	if (!g || !out) return;
+	g->lx = f.lx; g->ly = f.ly; g->font = f.font; g->size = f.size; g->fore = f.fore; g->back = f.back; g->uline = f.uline;
+	g->nl = (uint16_t)out;
+	memcpy(r->pool + r->npool, text, (size_t)out);
+	r->npool += out;
+}
+int rip_hit(const struct rip *r, int x, int y)
+{
+	for (int i = r->nf - 1; i >= 0; i--) if (x >= r->f[i].x0 && x <= r->f[i].x1 && y >= r->f[i].y0 && y <= r->f[i].y1) return i;
+	return -1;
+}
+int rip_key(const struct rip *r, int c)
+{
+	for (int i = r->nf - 1; i >= 0; i--) if (r->f[i].how & RIP_BUTTON && r->f[i].key && (r->f[i].key == 255 || same(r->f[i].key, (uint8_t)c))) return i;
+	if (c == 13) for (int i = r->nf - 1; i >= 0; i--) if (r->f[i].how & RIP_DEFAULT) return i;
+	return -1;
+}
+void rip_press(struct rip *r, int i, int on)
+{
+	if (i < 0 || i >= r->nf) return;
+	struct rip_field *f = &r->f[i];
+	if (!(f->how & RIP_DOWN) == !on) return;
+	f->how ^= RIP_DOWN;
+	if (!(f->how & (RIP_INVERT | RIP_RADIO | RIP_CHECK))) return;
+	int o[7] = { r->vx0, r->vy0, r->vx1, r->vy1, r->font, r->size, r->von };
+	r->vx0 = r->vy0 = 0;
+	r->vx1 = W - 1;
+	r->vy1 = H - 1;
+	turn(r, f->x0, f->y0, f->x1, f->y1);
+	r->font = f->font;
+	r->size = f->size;
+	if (f->nl && f->how & RIP_INVERT) label(r, f, r->pool + f->at + f->n + 1, on ? 15 : 0);
+	r->vx0 = o[0]; r->vy0 = o[1]; r->vx1 = o[2]; r->vy1 = o[3]; r->font = o[4]; r->size = o[5]; r->von = o[6];
+}
+static void region(struct rip *r, const char *s, int n, int both)       /* a line of the text region; both: up to both edges */
+{
+	int x = r->tx0, y = r->ty, w = 0, gaps = 0, k = 0;
+	if (!r->ton) return;
+	const int z = size_of(r), tall = r->font ? scaled(rip_fonts[r->font - 1].up + rip_fonts[r->font - 1].down, z) : 8 * z;
+	r->ty += tall + 3;
+	if (!both) { text_at(r, x, y, s, n, r->color); return; }
+	for (int i = 0; i < n; i++) {
+		if (s[i] == ' ') continue;
+		w += rip_width(r, s + i, 1);
+		if (i + 1 < n && s[i + 1] == ' ') gaps++;
+	}
+	while (n && s[n - 1] == ' ') n--;
+	for (int i = 0; i < n; i++) if (s[i] != ' ' && i + 1 == n) k = 1;
+	if (!k) return;
+	if (n && gaps) { int g = 0; for (int i = 0; i + 1 < n; i++) g += s[i] != ' ' && s[i + 1] == ' '; gaps = g; }
+	int left = r->tx1 - r->tx0 - w;
+	for (int i = 0; i < n;) {
+		int e = i;
+		while (e < n && s[e] != ' ') e++;
+		if (e > i) {
+			text_at(r, x, y, s + i, e - i, r->color);
+			x += rip_width(r, s + i, e - i);
+			if (gaps) { int g = left / gaps; x += g; left -= g; gaps--; }
+		}
+		while (e < n && s[e] == ' ') e++;
+		i = e;
+	}
 }
 
 /* ---------------------------------------------------------------- the commands */
@@ -456,6 +725,7 @@ void rip_reset(struct rip *r)
 	memcpy(r->pal, PAL, sizeof PAL);
 	r->newpal = 1;
 	erase(r);
+	r->nf = r->npool = r->cw = r->ton = 0;
 }
 void rip_init(struct rip *r, uint8_t *pic)
 {
@@ -494,6 +764,39 @@ static void bezier(struct rip *r, const int *v, int cnt)
 		y0 = y;
 	}
 }
+static int level1(struct rip *r, char c, char *s, int n)        /* 0: not done here */
+{
+	int v[8];
+	for (int i = 0; i < 8; i++) v[i] = rip_num(s, n, 2 * i, 2);
+	const int X = r->vx0, Y = r->vy0;
+#define TEXT(k) (n > (k) ? s + (k) : s), (n > (k) ? unescape(s + (k), n - (k)) : 0)
+	switch (c) {
+	case 'K': r->nf = r->npool = 0; return 1;
+	case 'M': field(r, X + v[1], Y + v[2], X + v[3], Y + v[4], 0, (rip_num(s, n, 10, 1) ? RIP_INVERT : 0) | (rip_num(s, n, 11, 1) ? RIP_CLEAR : 0), 0, TEXT(17)); return 1;
+	case 'B': {
+		struct rip_style *b = &r->sty;
+		*b = (struct rip_style){ v[0], v[1], v[2], rip_num(s, n, 6, 4), rip_num(s, n, 10, 2), rip_num(s, n, 12, 2) & 15, rip_num(s, n, 14, 2) & 15, rip_num(s, n, 16, 2) & 15,
+			rip_num(s, n, 18, 2) & 15, rip_num(s, n, 20, 2) & 15, rip_num(s, n, 22, 2), rip_num(s, n, 24, 2), rip_num(s, n, 26, 2) & 15, rip_num(s, n, 28, 2) & 15 };
+		if (b->size > W) b->size = W;
+		return 1;
+	}
+	case 'U': if (r->von) button(r, v[0], v[1], v[2], v[3], v[4], rip_num(s, n, 10, 1), TEXT(12)); return 1;
+	case 'C': clip_get(r, X + v[0], Y + v[1], X + v[2], Y + v[3]); return 1;
+	case 'P': rip_paste(r, X + v[0], Y + v[1], v[2]); return 1;
+	case 'G': {                     /* by 8 dots, cut on the right, not made wider as the specification has it */
+		int x0 = v[0] & ~7, x1 = (v[2] & ~7) - 1, y0 = v[1], y1 = v[3], d = v[5], h = y1 - y0;
+		if (x1 >= W) x1 = W - 1;
+		if (x0 > x1 || h < 0 || y1 >= H || d + h >= H || d == y0) return 1;
+		for (int i = 0; i <= h; i++) { int k = d < y0 ? i : h - i; memcpy(r->pic + (d + k) * W + x0, r->pic + (y0 + k) * W + x0, (size_t)(x1 - x0 + 1)); }
+		touched(r, x0, d, x1, d + h);
+		return 1;
+	}
+	case 'T': r->ton = 1; r->tx0 = X + v[0]; r->ty = Y + v[1]; r->tx1 = X + v[2]; r->ty1 = Y + v[3]; return 1;
+	case 't': if (r->von) region(r, TEXT(1), rip_num(s, n, 0, 1)); return 1;
+	case 'E': r->ton = 0; return 1;
+	}
+	return 0;
+}
 static void run(struct rip *r)
 {
 	char *s = r->cmd;
@@ -501,6 +804,7 @@ static void run(struct rip *r)
 	if (!n) return;
 	char c = *s++;
 	n--;
+	if (c == '1' && n && level1(r, s[0], s + 1, n - 1)) return;
 	if (c >= '1' && c <= '9') { if (r->other) r->other(r->ctx, s - 1, n + 1); return; }
 #define N(k) rip_num(s, n, 2 * (k), 2)
 	for (int i = 0; i < 9; i++) v[i] = N(i);
@@ -522,7 +826,7 @@ static void run(struct rip *r)
 	case 'm': r->x = v[0]; r->y = v[1]; return;
 	case 'Y': r->font = v[0] > 10 ? 0 : v[0]; r->dir = v[1] == 1; r->size = v[2]; return;
 	case '=': r->lpat = v[0] < 4 ? LINES[v[0]] : (uint16_t)rip_num(s, n, 2, 4); r->thick = v[3]; return;
-	case 'S': memcpy(r->fpat, PATTERN[v[0] < 12 ? v[0] : 1], 8); r->fcol = (uint8_t)(v[1] & 15); return;
+	case 'S': if (v[0] > 11) return; memcpy(r->fpat, PATTERN[v[0]], 8); r->fcol = (uint8_t)(v[1] & 15); return;
 	case 's': for (int i = 0; i < 8; i++) r->fpat[i] = (uint8_t)v[i]; r->fcol = (uint8_t)(v[8] & 15); return;
 	case 'w': case 'e': case 'g': case 'H': case '>': case '#': if (r->other) r->other(r->ctx, s - 1, n + 1); return;
 	}

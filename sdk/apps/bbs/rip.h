@@ -9,6 +9,21 @@
 #define RIP_H_ 350
 #define RIP_CMD 2200                    /* the longest command kept: a polygon of 512 corners */
 
+#define RIP_FIELDS 128                  /* places to click at */
+#define RIP_POOL 16384                  /* their commands */
+enum { RIP_BUTTON = 1, RIP_INVERT = 2, RIP_CLEAR = 4, RIP_DOWN = 8, RIP_DEFAULT = 16, RIP_RADIO = 32, RIP_CHECK = 64,
+	RIP_SHADOW = 128, RIP_ULINE = 256, RIP_HILITE = 512 };
+struct rip_field {                      /* on the screen, the edges with it; the last one is on top */
+	int16_t x0, y0, x1, y1;
+	uint16_t at, n;                 /* its command: pool + at */
+	uint8_t key, group;
+	uint16_t how;                   /* RIP_BUTTON .. */
+	int16_t lx, ly;                 /* a button's text beside it (nl letters behind the command's 0): its place, font, colours */
+	uint16_t nl;
+	uint8_t font, size, fore, back, uline;
+};
+struct rip_style { int w, h, orient, flags, size, fore, back, bright, dark, surface, group, flags2, uline, corner; };
+
 struct rip {
 	uint8_t *pic;                   /* RIP_W x RIP_H_, a byte a dot (0 .. 15), the caller's, at an address divisible by 4 */
 	uint8_t pal[16], newpal;        /* the colours: EGA's 64 (rgbRGB); newpal: they changed, the caller clears it */
@@ -19,6 +34,14 @@ struct rip {
 	uint16_t lpat;
 	uint8_t fpat[8], fcol;
 	int font, dir, size;
+	/* level 1: buttons, the clipboard, the text region */
+	struct rip_style sty;
+	struct rip_field f[RIP_FIELDS];
+	char pool[RIP_POOL];
+	int nf, npool;
+	uint8_t *clip;                  /* RIP_W x RIP_H_ bytes, the caller's; 0: no clipboard */
+	int cw, ch, cx, cy;             /* what is on it, where it was */
+	int ton, tx0, tx1, ty, ty1;
 	/* the parser */
 	uint8_t off, bol, st, esc, cont;        /* off: ESC [ 1 !; bol: at a line's start */
 	int len, over;
@@ -27,6 +50,7 @@ struct rip {
 	void (*text)(void *ctx, const uint8_t *b, uint32_t n);
 	void (*other)(void *ctx, const char *cmd, int n);
 	void (*rest)(void *ctx);
+	int (*icon)(void *ctx, const char *name, int n, int x, int y, int *x1, int *y1);        /* a button's picture drawn: 1; x1, y1: behind it */
 	void *ctx;
 	uint32_t work;
 };
@@ -38,5 +62,9 @@ void rip_seen(struct rip *r);
 int rip_num(const char *s, int n, int at, int w);       /* w digits of base 36 at "at"; what is not there: 0 */
 int rip_width(const struct rip *r, const char *s, int n);       /* the text's width in the font set, dots */
 void rip_text(struct rip *r, const char *s, int n);     /* at x, y; they move behind it */
+int rip_hit(const struct rip *r, int x, int y); /* the field at the dot, -1: none */
+int rip_key(const struct rip *r, int c);        /* the button of a key (13: the default one too), -1: none */
+void rip_press(struct rip *r, int i, int on);   /* the field looks pressed or not */
+void rip_paste(struct rip *r, int x, int y, int mode);  /* the clipboard, on the screen */
 uint32_t rip_rgb(int ega);                      /* one of the 64 colours: 0xRRGGBB */
 #endif
