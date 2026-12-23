@@ -1,5 +1,5 @@
-ver 7
-show 1.6
+ver 8
+show 1.6.1
 os 0.12
 kind system
 name Settings

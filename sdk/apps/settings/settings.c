@@ -576,7 +576,7 @@ static void net_show(void)              /* the state now (every 2 s while the pa
 			redraw_all = 1;
 		}
 	}
-	char b[96];
+	char b[200];                        /* (Cyrillic: two bytes a letter) */
 	snprintf(b, sizeof b, T(142, "%lu of 5"), (unsigned long)ns.links);
 	mv_ui_text(u, nm_lv, b);
 	if (ns_ok && !(ns.modules >> MV_NET_ESP32 & 1)) snprintf(b, sizeof b, "%s", T(143, "Without ZiFi32, HTTPS is our own TLS over the ESP8266\n(slow: 9-60 s to connect)."));
@@ -618,7 +618,14 @@ static int choose(int m)
 	if (!(dw = mv_win_open(&n))) return 0;
 	mv_surface_t *ic = mv_surface_new(256, 16, MV_FMT_ARGB4444, MV_SURF_CLEAR);
 	if (!(du = mv_ui_new(dw)) || !ic) { if (du) mv_ui_free(du); if (ic) mv_surface_free(ic); mv_win_close(dw); return 0; }
-	for (int k = 0; k < 10; k++) mv_put(ic, 16 * k, 0, nicon16[1 + k], 16, 16, 32, MV_FMT_ARGB4444);
+	for (int k = 0; k < 10; k++) {          /* all greys: turned over in the dark theme, so the bars that are off stay dim (th_put would not) */
+		static uint16_t b[16 * 16];
+		for (int i = 0; i < 16 * 16; i++) {
+			uint32_t v = nicon16[1 + k][i], r = 16 - (v >> 8 & 15), g = 16 - (v >> 4 & 15), c = 16 - (v & 15);
+			b[i] = (uint16_t)(!th_look.dark ? v : (v & 0xF000) | (r > 15 ? 15 : r) << 8 | (g > 15 ? 15 : g) << 4 | (c > 15 ? 15 : c));
+		}
+		mv_put(ic, 16 * k, 0, b, 16, 16, 32, MV_FMT_ARGB4444);
+	}
 	struct mv_ui_item it[] = {
 		{ sizeof it[0], MV_UI_LABEL, 0, 16, 14, 200, 0, 0, 0, 0, T(146, "Networks found:"), 0, 0, 0, 0, 0 },
 		{ sizeof it[0], MV_UI_BUTTON, 0, DW - 16 - 100, 8, 100, 0, 0, 0, 0, T(147, "Refresh"), 0, 0, 0, 0, 0 },

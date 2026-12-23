@@ -180,9 +180,17 @@ int gu_dialog_loop(mv_win_t *d, mv_ui_t *du, int32_t ok, int32_t cancel, int32_t
 		}
 	}
 }
+/* the system's look changed under a dialog: ui draws its elements anew over the texts; 1: the dialog paints all again */
+static int relook(const struct mv_event *e)
+{
+	if (e->type != MV_EV_LOOK) return 0;
+	th_take();
+	return 1;
+}
 mv_win_t *gu_dlg_open(const char *title, int ww, int hh, mv_ui_t **du)
 {
 	struct mv_win_new n = { sizeof n, title, MV_WIN_CENTER, MV_WIN_CENTER, ww, hh, MV_WIN_DECOR | MV_WIN_DIALOG, MV_FMT_RGB565, 255, 0, 0 };
+	th_take();                          /* the look is each file's own (theme.h: static): the game's th_take is not this one's */
 	mv_win_t *d = mv_win_open(&n);
 	*du = d ? mv_ui_new(d) : 0;
 	if (d && !*du) { mv_win_close(d); d = 0; }
@@ -323,8 +331,9 @@ void gu_invite(const char *rules, int deck, const char *prev)
 	while (!quit) {
 		struct mv_event e = { .size = sizeof e };
 		struct mv_ui_act a = { .size = sizeof a };
-		int got = mv_event(&e, 20000) == 1, was = st, stage = J.stage, stop = 0;
+		int got = mv_event(&e, 20000) == 1, was = st, stage = J.stage, stop = 0, all = 0;
 		if (got && e.win == d) {
+			all = relook(&e);
 			if (e.type == MV_EV_CLOSE) stop = 1;
 			else if (mv_ui_event(du, &e, &a) == 1 && a.what == MV_UI_PRESS) {
 				if (a.id == copy) mv_clip_put("text/plain;charset=utf-8", code, (uint32_t)strlen(code));   /* ui's type: a field pastes it */
@@ -371,7 +380,7 @@ void gu_invite(const char *rules, int deck, const char *prev)
 			mn_status(&NS);
 			if (NS.state != MG_WAIT) quit = 1;      /* the opponent came */
 		}
-		if (st != was) iv_paint(d, du, st, code, 1);
+		if (st != was || all) iv_paint(d, du, st, code, 1);
 		else if ((due || stage != J.stage) && st != IV_BAD) iv_paint(d, du, st, code, 0);
 	}
 	mv_ui_free(du);
@@ -428,6 +437,7 @@ void gu_join(const char *given)
 		if (to < 0 || to > 20000) to = 20000;
 		int got = mv_event(&e, to) == 1;
 		if (got && e.win != d) got = 0;
+		if (got) all = relook(&e);
 		if (got && e.type == MV_EV_CLOSE) stop = 1;
 		else if (got && e.type == MV_EV_KEY_DOWN && (e.mods & MV_MOD_CTRL) && (e.key == 0x19 || e.key == 0x06 || e.key == 0x1B)) {
 			mv_ui_edit(du, e.key == 0x19 ? MV_UI_PASTE : e.key == 0x06 ? MV_UI_COPY : MV_UI_CUT);   /* Ctrl+V C X */
@@ -517,6 +527,7 @@ void gu_open(const char *c)
 		struct mv_ui_act a = { .size = sizeof a };
 		int stop = 0;
 		if (mv_event(&e, 20000) == 1 && e.win == d) {
+			if (relook(&e)) was = -1;
 			if (e.type == MV_EV_CLOSE) stop = 1;
 			else if (mv_ui_event(du, &e, &a) == 1 && a.what == MV_UI_PRESS) {
 				if (a.id == no) stop = 1;
@@ -628,6 +639,7 @@ void gu_my_games(void)
 			struct mv_event e = { .size = sizeof e };
 			struct mv_ui_act a = { .size = sizeof a };
 			if (mv_event(&e, 20000) != 1 || e.win != d) continue;
+			first |= relook(&e);
 			if (e.type == MV_EV_CLOSE || (e.type == MV_EV_KEY_DOWN && e.key == 0x29)) gone = 1;
 			else if (mv_ui_event(du, &e, &a) == 1 && a.what == MV_UI_PRESS && a.id == joinb) { gone = 1; act = 2; }
 		}
@@ -689,7 +701,9 @@ void gu_my_games(void)
 			int got = mv_event(&e, mv_ui_timeout(du)) == 1;
 			if (got && e.win != d) continue;
 			if (got && (e.type == MV_EV_CLOSE || (e.type == MV_EV_KEY_DOWN && e.key == 0x29))) break;   /* Esc */
-			if (mv_ui_event(du, got ? &e : 0, &a) != 1) continue;
+			int look = got && relook(&e), what = mv_ui_event(du, got ? &e : 0, &a);
+			if (look) { job(MN_LIST, 0, 0, 0, 0); again = 1; break; }    /* its texts with the list, as by «Обновить» */
+			if (what != 1) continue;
 			int sel = mv_ui_get(du, tab);
 			if (a.what == MV_UI_PRESS && a.id == refresh) { job(MN_LIST, 0, 0, 0, 0); again = 1; break; }
 			if (a.what == MV_UI_PRESS && a.id == joinb) { act = 2; break; }

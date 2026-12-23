@@ -1,3 +1,10 @@
+= 1.6.1 2026-12-23
+The dark theme: the signal and the lock are seen in the list of Wi-Fi networks.
+ru Тёмная тема: в списке сетей Wi-Fi видны сигнал и замок.
+uk Темна тема: у списку мереж Wi-Fi видно сигнал і замок.
+The line about HTTPS on the page Network is whole.
+ru Строка про HTTPS на странице «Сеть» целая.
+uk Рядок про HTTPS на сторінці «Мережа» цілий.
 = 1.6 2026-12-22
 Weather: the top bar's forecast on / off, the place by IP or by name, °C / °F (with the system 0.16)
 ru Погода: прогноз на верхней строке, место по IP или по названию, °C / °F (с системой 0.16)

@@ -315,6 +315,7 @@ static void piece(mv_surface_t *s, int x, int y, int c, int faint)
 static void mini(mv_surface_t *s, int x, int y, int c, int tiny)
 {
 	int d = tiny ? TINY : SM;
+	if (th_look.dark) rect(s, x, y, d, d, 0xFFB88A58u);     /* on the board's wood: the black one is lost on the dark page */
 	if (strip) mv_blend(s, x, y, strip, &(mv_rect_t){ (int16_t)((tiny ? 172 : 128) + c * d), 0, (int16_t)d, (int16_t)d });
 	else { rect(s, x, y, d, d, c ? 0xFF202020u : 0xFFFFFFFFu); frame(s, x, y, d, d, C_LINE); }
 }

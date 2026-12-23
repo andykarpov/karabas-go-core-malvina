@@ -196,7 +196,7 @@ static void log_draw(struct log *g)
 			mv_text(ps, r12, LX + 10, y, l->t, -1, C_DIM);
 			mv_text(ps, b12, LX + 78, y, l->a, -1, C_TXT);
 			mv_text(ps, r12, LX + 180, y, l->b, mv_text_fit(r12, l->b, -1, LW - 180 - 20), C_TXT);
-		} else mv_text(ps, r12, LX + 10, y, l->b, mv_text_fit(r12, l->b, -1, LW - 30), l->c == 1 ? C_TXT : l->c ? C_ACC : C_DIM);
+		} else mv_text(ps, r12, LX + 10, y, l->b, mv_text_fit(r12, l->b, -1, LW - 30), l->c == 1 ? C_TXT : l->c ? TH(C_ACC, TD_ACC) : C_DIM);
 	}
 	if (log_max(g)) {
 		int32_t x = LX + LW - 15, h = g->h - 2, th = h * g->rows / g->n;
@@ -346,7 +346,7 @@ static void keys_draw(void)             /* C2 .. B5 */
 			frame(x + (7 * o + k) * 18, y, 19, 74, C_LINE);
 		}
 		snprintf(t, sizeof t, "C%d", o + 2);
-		mv_text(ps, r11, x + 7 * o * 18 + 3, y + 69, t, -1, C_DIM);
+		mv_text(ps, r11, x + 7 * o * 18 + 3, y + 69, t, -1, 0xFF646A74u);     /* the keys are white in both themes */
 		for (int k = 0; k < 5; k++) fill(x + (7 * o + BP[k]) * 18 - 5, y, 11, 46, note_on[36 + 12 * o + BN[k]] ? C_ACC : 0xFF282C32u);
 	}
 	keys_dirty = 0;
