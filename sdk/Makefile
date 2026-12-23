@@ -1517,7 +1517,7 @@ $(O4)/o49bbs.mvx: $(O49BS)/bbmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHD
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/bbblobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o49bbs.elf $(KOBJ) $(O4)/bbmain.o $(O4)/bbblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o49bbs.elf $@ --cross $(CROSS) >/dev/null
-o49bbs: $(O4)/o49bbs.mvx $(O4)/bbs.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) apps/bbs/ru.cat $(O49BS)/run.sh $(O49BS)/bbssrv.py tests/o46plasma/platosrv.py $(O49BS)/bbhost.c $(O49BS)/zmhost.c $(O49BS)/zmpy.py $(O49BS)/bbscheck.py $(wildcard $(O49BS)/ref/*)
+o49bbs: $(O4)/o49bbs.mvx $(O4)/bbs.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) apps/bbs/ru.cat $(O49BS)/run.sh $(O49BS)/bbssrv.py tests/o46plasma/platosrv.py $(O49BS)/bbhost.c $(O49BS)/zmhost.c $(O49BS)/zmreal.c $(O49BS)/zmreal.py $(O49BS)/zmpy.py $(O49BS)/bbscheck.py $(wildcard $(O49BS)/ref/*)
 	@$(O49BS)/run.sh $(O4) $(EMU) $(O4)/o49bbs.mvx $(O4)/bbs.mvx "$(MAKE) -s -C $(CURDIR) bbs-mut" $(O4)/font.img $(O3)/sd2a.img
 .PHONY: o49bbs
 # Н1.4 board: fetchcheck.mvx (tests/n1board) for /System/Bin of the board image (tests/n1board/mk_n1_img.sh)

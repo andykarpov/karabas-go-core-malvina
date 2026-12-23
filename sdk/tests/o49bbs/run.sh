@@ -27,6 +27,11 @@ host "$SDK/apps/bbs/bbscore.c" || { cat "$T/cc.log" "$T/host.txt"; echo "o49bbs:
 echo "o49bbs: core: $(grep -c ' ok$' "$T/host.txt") checks ok"
 zhost "$SDK/apps/bbs/zmodem.c" || { cat "$T/cc.log"; grep -v ' ok$' "$T/zhost.txt"; echo "o49bbs: FAILED (zmhost)"; exit 1; }
 echo "o49bbs: ZMODEM: $(grep -c ' ok$' "$T/zhost.txt") checks ok"
+if command -v sz > /dev/null && command -v rz > /dev/null; then       # other people's ZMODEM: lrzsz of this PC
+	gcc -std=gnu99 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$SDK/apps/bbs" -o "$T/zmreal" "$HERE/zmreal.c" "$SDK/apps/bbs/zmodem.c"
+	python3 "$HERE/zmreal.py" "$T/zmreal" "$T" > "$T/real.txt" 2>&1 || { grep -v ' ok$' "$T/real.txt"; echo "o49bbs: FAILED (sz, rz)"; exit 1; }
+	echo "o49bbs: sz and rz: $(grep -c ' ok$' "$T/real.txt") checks ok"
+else echo "o49bbs: no lrzsz here: sz and rz NOT checked"; fi
 
 cp "$FONTS" "$T/base.img"
 mmd -i "$T/base.img" ::Programs ::System/Settings ::Documents 2>/dev/null || true

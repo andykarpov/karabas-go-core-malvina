@@ -6,9 +6,12 @@
 Telnet's options are asked at the start. A key: 0 the start, 1 a page in CP866, 2 sixty lines, 3 three lines more. Files by ZMODEM
 (zmpy.py): 4 one, in its middle "zhalf" and the line "go" waited for; 5 two, a byte damaged; 6 one, stopped in the middle for ever;
 7 one is taken; 8 one, the connection closed in its middle. Kept for the control port: "conn", "key XX" (each byte), "tel XX XX" (an
-option answered), "sub HEX" (a subnegotiation), "page N" (sent), "zsent N" (N: how often back), "zgot NAME TOLD GOT", "zcan"."""
+option answered), "sub HEX" (a subnegotiation), "page N" (sent), "zsent N" (N: how often back), "zgot NAME TOLD GOT", "zcan".
+O49_LRZSZ=1: the two files of 5 and the first of 7 go by sz and rz of this PC (not in make check: its frames are the same)."""
 import os
 import random
+import select
+import subprocess
 import sys
 import threading
 import time
@@ -78,6 +81,32 @@ def put(name, b):
             f.write(b)
 
 
+def real(c, cmd):                               # sz, rz: their stdin and stdout on the connection, 255 twice
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=DIR, bufsize=0)
+    fds, held = [c, p.stdout], b''
+    while p.stdout in fds:
+        for x in select.select(fds, [], [], 60)[0]:
+            b = c.recv(4096) if x is c else os.read(p.stdout.fileno(), 4096)
+            if not b:
+                fds.remove(x)
+            elif x is not c:
+                c.sendall(b.replace(b'\xff', b'\xff\xff'))
+            else:
+                b, held, o = held + b, b'', b''
+                while b:
+                    n = 1 if b[0] != 255 else 2 if b[1:2] == b'\xff' else 3
+                    if len(b) < n:
+                        held = b
+                        break
+                    o += b[:1] if n < 3 else b''
+                    b = b[n:]
+                try:
+                    p.stdin.write(o)
+                except BrokenPipeError:
+                    pass
+    return p.wait()
+
+
 def files(c, f, k):
     ln = zmpy.Line(c, f, lambda v: P.keep('tel %02x %02x' % (v, f.read(1)[0])))
     goes = sum(x == 'go' for x in P.kept)
@@ -94,6 +123,20 @@ def files(c, f, k):
             with P.lock:
                 while sum(x == 'go' for x in P.kept) == goes:
                     P.lock.wait(0.2)
+    if os.environ.get('O49_LRZSZ') and (k == 0x35 or (k == 0x37 and not any(x.startswith('zgot') for x in P.kept))):
+        if k == 0x35:
+            for name, b in SENT[k]:
+                put(os.path.basename(name), b)
+            c.sendall(b'\x1b[0m\x1b[2JSending, ZMODEM...\r\n')
+            P.keep('zsent 1' if real(c, ['sz', '-b', 'readme.txt', 'picture.ans']) == 0 else 'zbad sz')
+        else:
+            c.sendall(b'\x1b[0m\r\nSend your file now.\r\n')
+            r, n = real(c, ['rz', '-b', '-y']), '_______1.txt'
+            os.rename(os.path.join(DIR, n), os.path.join(DIR, 'got'))
+            size = os.path.getsize(os.path.join(DIR, 'got'))
+            P.keep('zgot %s %d %d' % (n, size, size) if r == 0 else 'zbad rz')
+        c.sendall(b'\r\nYour choice: ')
+        return
     try:
         if k == 0x37:
             c.sendall(b'\x1b[0m\r\nSend your file now.\r\n')
