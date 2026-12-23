@@ -179,7 +179,7 @@ int32_t k_init_task(void *arg)
 	check("localhost", mv_net_resolve("localhost", &ip), 0);
 	ctl = mv_net_socket(MV_NET_TCP);
 	check("the control port", ctl >= 0 && mv_net_connect(ctl, ip, (uint32_t)pc) == 0, 1);
-	snprintf(b, sizeof b, "service Наша служба\tlocalhost\t%lu\n", pp);
+	snprintf(b, sizeof b, "colours 7\nservice Наша служба\tlocalhost\t%lu\n", pp);
 	mv_mkdir("/disk/System/Settings", 0755);
 	mv_mkdir("/disk/Pictures", 0755);
 	put_file(CFG, b);
@@ -288,6 +288,16 @@ int32_t k_init_task(void *arg)
 	settled();
 	at(TERM_W, TERM_H, 1);
 	shot_win("v9", TERM_W, TERM_H);
+	menu(2, 5);
+	settled();
+	shot_win("v11", TERM_W, TERM_H);
+	check("pure colours in the settings, the width as it was", get_file(CFG, b, sizeof b) > 0 && strstr(b, "wide 1\ncolours 2\n") != 0, 1);
+	menu(2, 4);
+	settled();
+	shot_win("v12", TERM_W, TERM_H);
+	menu(2, 3);
+	settled();
+	shot_win("v13", TERM_W, TERM_H);
 	key(0x44, 0);
 	settled();
 	shot("v10", 0, 0, 800, 600);

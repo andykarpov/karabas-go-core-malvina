@@ -45,7 +45,7 @@ passes "$APP" || { grep -v ' ok$' "$O4/o46v_out.txt" | grep -v '^EMU ' | tail -3
 	rm -rf -- "${O4:?}/o46v_fail"; mkdir -p "$O4/o46v_fail"; cp "$T"/*.png "$O4/o46v_fail/" 2>/dev/null || true; echo "o46videotex: FAILED (frames: $O4/o46v_fail)"; exit 1; }
 echo "o46videotex: $(grep -c ' ok$' "$O4/o46v_out.txt") checks ok ($((SECONDS - s)) s); $(sed 's/^vtxcheck: //' "$O4/o46v_check.txt")"
 for f in "$T"/*_000.png; do [ -f "$f" ] && cp "$f" "$O4/o46v_$(basename "$f" _000.png).png"; done
-echo "o46videotex: frames to look at: $O4/o46v_v1.png .. v10.png"
+echo "o46videotex: frames to look at: $O4/o46v_v1.png .. v13.png"
 
 [ -n "$O46_NO_MUTANTS" ] && exit 0
 n=0
@@ -87,5 +87,8 @@ mutant "the halves of double height the same"     's/l \& VD_BOTTOM ? 2 \* NGLYP
 mutant "a page number without its end"            's/"\*0_", "\*_", "\*00_", "\*%s_", 0 },$/"*0_", "*_", "*00_", "*%s", 0 },/'
 mutant "a letter as a page number"                's/(int)strspn(v, .*) != n || //'
 mutant "lost: not said"                           's/if (term) lost(); else onl_fail();/if (!term) onl_fail();/'
-mutant "the width not in the settings"            's/^\tcfg_save();\n\tif (term) window/XX/; s/"wide %d\\n", wide/"wide %d\\n", 1/'
+mutant "the width not in the settings"            's/wide, colours);/1, colours);/'
+mutant "the colours not in the settings"          's/wide, colours);/wide, 0);/'
+mutant "a colour set not there taken"             's/ \&\& v >= 0 \&\& v < 3//'
+mutant "new colours: not drawn at once"           's/^\tif (term) term_draw();$//'
 echo "o46videotex: $n mutations caught"

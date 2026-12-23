@@ -55,7 +55,13 @@ static uint8_t have[NGLYPH * 3];
 static int phase = 1;                   /* the blinking places seen */
 static int cur_x = -1, cur_y;           /* where the cursor is drawn; -1: nowhere */
 static int dx0 = SX, dy0 = SY, dx1, dy1;        /* changed, not shown yet, in the window */
-static const uint32_t RGB[8] = { 0xFF000000u, 0xFFFF0000u, 0xFF00FF00u, 0xFFFFFF00u, 0xFF0000FFu, 0xFFFF00FFu, 0xFF00FFFFu, 0xFFFFFFFFu };
+static int colours;                     /* the setting: the row of PAL */
+static const uint32_t PAL[3][8] = {     /* docs/sketches/o46-videotex-palette.png; black red green yellow blue magenta cyan white */
+	{ 0xFF101216u, 0xFFCC4A44u, 0xFF62BE6Cu, 0xFFECD272u, 0xFF3E62CCu, 0xFFC468C0u, 0xFF5CC4CCu, 0xFFECEAE2u },
+	{ 0xFF08080Au, 0xFFE63A2Eu, 0xFF40CC50u, 0xFFF6DA3Cu, 0xFF2F55E6u, 0xFFDC50CCu, 0xFF40D0E0u, 0xFFF6F4ECu },
+	{ 0xFF000000u, 0xFFFF0000u, 0xFF00FF00u, 0xFFFFFF00u, 0xFF0000FFu, 0xFFFF00FFu, 0xFF00FFFFu, 0xFFFFFFFFu },
+};
+#define RGB PAL[colours]
 
 static int scr_w(void) { return VD_W * cw; }
 static void dirty(int x, int y, int rw, int rh)
@@ -97,7 +103,7 @@ static void cursor(void)                /* drawn where it is now, when it is to 
 	cur_y = V.y;
 	if (x < 0) return;
 	mv_rect_t r = { px0 + x * cw, py0 + V.y * 20 + 18, cw, 2 };
-	mv_fill(s, &r, 0xFFFFFFFFu);
+	mv_fill(s, &r, RGB[7]);
 	dirty(r.x, r.y, cw, 2);
 }
 static void again_places(uint32_t which)        /* the places with one of these bits drawn again; 0: all */
@@ -197,7 +203,7 @@ static void term_draw(void)
 	if (full) {                             /* round the screen: black */
 		int32_t ch = SCR_H + FOOT;
 		mv_rect_t r[4] = { { 0, 0, SX, py0 }, { 0, py0 + ch, SX, SY - py0 - ch }, { 0, py0, px0, ch }, { px0 + scr_w(), py0, SX - px0 - scr_w(), ch } };
-		for (int i = 0; i < 4; i++) mv_fill(s, &r[i], 0xFF000000u);
+		for (int i = 0; i < 4; i++) mv_fill(s, &r[i], RGB[0]);
 	}
 	cur_x = -1;
 	again_places(0);
@@ -251,16 +257,20 @@ static void to_services(void)
 }
 
 /* ---------------------------------------------------------------- the settings */
-static void cfg_line(const char *k, int v) { if (!strcmp(k, "wide")) wide = v != 0; }
+static void cfg_line(const char *k, int v)
+{
+	if (!strcmp(k, "wide")) wide = v != 0;
+	if (!strcmp(k, "colours") && v >= 0 && v < 3) colours = v;
+}
 static void cfg_save(void)
 {
 	char b[32];
-	snprintf(b, sizeof b, "wide %d\n", wide);
+	snprintf(b, sizeof b, "wide %d\ncolours %d\n", wide, colours);
 	onl_cfg_write(b);
 }
 
 /* ---------------------------------------------------------------- the menu */
-enum { A_SERV = 1, A_OFF, A_QUIT, A_COPY, A_PASTE, A_FULL, A_WIDE, A_NARROW, A_HOME, A_BACK, A_AGAIN, A_NUMBER, A_REVEAL, A_SAVE, A_HELP, A_ABOUT };
+enum { A_SERV = 1, A_OFF, A_QUIT, A_COPY, A_PASTE, A_FULL, A_WIDE, A_NARROW, A_SOFT, A_TUBE, A_PURE, A_HOME, A_BACK, A_AGAIN, A_NUMBER, A_REVEAL, A_SAVE, A_HELP, A_ABOUT };
 static struct mv_menu_item menu[MV_MENU_ITEMS];
 static int nmenu;
 static void item(const char *t, uint32_t id, int fl, int lv, uint32_t key, uint32_t mods)
@@ -284,6 +294,10 @@ static void menu_set(void)
 	item("", 95, MV_MENU_SEP, 1, 0, 0);
 	item(T(30, "As on a television (16 × 20)"), A_WIDE, wide ? MV_MENU_CHECKED : 0, 1, 0, 0);
 	item(T(31, "Narrow characters (12 × 20)"), A_NARROW, wide ? 0 : MV_MENU_CHECKED, 1, 0, 0);
+	item("", 100, MV_MENU_SEP, 1, 0, 0);
+	item(T(55, "Soft colours"), A_SOFT, colours == 0 ? MV_MENU_CHECKED : 0, 1, 0, 0);
+	item(T(56, "The colours of a picture tube"), A_TUBE, colours == 1 ? MV_MENU_CHECKED : 0, 1, 0, 0);
+	item(T(57, "Pure colours"), A_PURE, colours == 2 ? MV_MENU_CHECKED : 0, 1, 0, 0);
 	item(T(32, "Page"), 96, 0, 0, 0, 0);
 	item(T(33, "Start"), A_HOME, srv->home ? off : MV_MENU_OFF, 1, 0x4A, 0);
 	item(T(34, "Back"), A_BACK, srv->back ? off : MV_MENU_OFF, 1, 0x50, MV_MOD_ALT);
@@ -402,6 +416,14 @@ static void wide_set(int on)
 	cfg_save();
 	if (term) window(); else menu_set();
 }
+static void colours_set(int k)
+{
+	if (k == colours) return;
+	colours = k;
+	cfg_save();
+	if (term) term_draw();
+	menu_set();
+}
 static void ended(void)                 /* no connection any more */
 {
 	onl_stop();
@@ -448,6 +470,7 @@ static void act(uint32_t id)
 	case A_FULL: full_set(!full); break;
 	case A_WIDE: wide_set(1); break;
 	case A_NARROW: wide_set(0); break;
+	case A_SOFT: case A_TUBE: case A_PURE: colours_set((int)(id - A_SOFT)); break;
 	case A_HOME: say(srv->home); break;
 	case A_BACK: say(srv->back); break;
 	case A_AGAIN: say(srv->again); break;

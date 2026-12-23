@@ -1,6 +1,6 @@
-Plasma, a terminal of PLATO of the 1970s, is in the new disk image
-In this system install Plasma from the Catalogue of programs
-ru «Плазма», терминал сети PLATO 1970-х, — в новом образе диска
-ru В этой системе «Плазма» ставится из «Каталога программ»
-uk «Плазма», термінал мережі PLATO 1970-х, — у новому образі диска
-uk У цій системі «Плазма» ставиться з «Каталогу програм»
+Videotex, a terminal of the network pages of the 1980s, is in the new disk image
+In this system install Videotex from the Catalogue of programs
+ru «Видеотекс», терминал сетевых страниц 1980-х, — в новом образе диска
+ru В этой системе «Видеотекс» ставится из «Каталога программ»
+uk «Відеотекс», термінал мережевих сторінок 1980-х, — у новому образі диска
+uk У цій системі «Відеотекс» ставиться з «Каталогу програм»

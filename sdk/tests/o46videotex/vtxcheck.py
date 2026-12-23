@@ -9,7 +9,7 @@ import sys
 from PIL import Image
 
 MASK = {'v1': [(400, 25 + 42 + 160, 140, 20)], 'v8': [(600, 0, 200, 24)]}
-SAME = [('v3', 'v5'), ('v3', 'v9')]             # hidden again; the width there and back
+SAME = [('v3', 'v5'), ('v3', 'v9'), ('v3', 'v13')]     # hidden again; the width, the colours there and back
 
 
 def main():
