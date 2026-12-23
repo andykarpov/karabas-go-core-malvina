@@ -71,6 +71,8 @@
 62 Зберегти
 # A BBS of your own
 63 Своя BBS
+# Needs the ESP8266 module. The BBS itself asks the name and the password. The connection is not encrypted.
+64 Треба модуль ESP8266. Ім’я та пароль питає сама BBS. Зв’язок не шифрується.
 # RetroBattlestations; a guest: VISITOR
 70 RetroBattlestations; гість: VISITOR
 # The home of Synchronet; a guest: Guest
@@ -79,8 +81,8 @@
 72 Searchlight BBS, програма 1990-х
 # Pictures of the ACiD group; press Esc twice at the start
 73 Графіка групи ACiD; спочатку два рази натисніть Esc
-# For old machines and new terminals
-74 Для старих машин і нових терміналів
+# For old machines; press Esc twice at the start
+74 Для старих машин; спочатку два рази натисніть Esc
 # In Russian; a guest: Guest
 75 По-руськи; гість: Guest
 # In Russian; runs on a Pentagon 512
@@ -112,7 +114,7 @@
 # A new service
 212 Нова BBS
 # Name:
-213 Ім’я:
+213 Назва:
 # Address:
 214 Адреса:
 # Port:

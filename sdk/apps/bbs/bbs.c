@@ -31,6 +31,7 @@ static mv_font_t *r11, *r13, *b13;
 #define ONL_T_EDIT T(61, "Change…")
 #define ONL_T_SAVE T(62, "Save")
 #define ONL_T_CHANGE T(63, "A BBS of your own")
+#define ONL_T_NEEDS T(64, "Needs the ESP8266 module. The BBS itself asks the name and the password. The connection is not encrypted.")
 #include "../online/online.h"
 static const char *const onl_pages[ONL_PAGES] = { "CP437", "CP866", "KOI8-R", "UTF-8" };
 
@@ -510,7 +511,7 @@ int main(void)
 	bbs("Vertrauen", "vert.synchro.net", 23, BB_CP437, T(71, "The home of Synchronet; a guest: Guest"));
 	bbs("Lost Chord", "tlcbbs.synchro.net", 6023, BB_CP437, T(72, "Searchlight BBS, a program of the 1990s"));
 	bbs("Black Flag", "blackflag.acid.org", 23, BB_CP437, T(73, "Pictures of the ACiD group; press Esc twice at the start"));
-	bbs("20 For Beers", "20forbeers.com", 1337, BB_CP437, T(74, "For old machines and new terminals"));
+	bbs("20 For Beers", "20forbeers.com", 1337, BB_CP437, T(74, "For old machines; press Esc twice at the start"));
 	bbs("OldChat", "bbs.oldchat.ru", 23, BB_CP866, T(75, "In Russian; a guest: Guest"));
 	bbs("Hobbit Station", "wfido.ru", 1234, BB_CP866, T(76, "In Russian; runs on a Pentagon 512"));
 	onl_cfg_read(cfg_line);

@@ -6,7 +6,7 @@
  * The program gives ONL_NAME ("plasma"), ONL_PORT (a new service's), l10n_cat, the window w, its ui u and the fonts r11, r13,
  * b13. The texts 200 .. 239 are here.
  * ONL_PAGES (apps/bbs, О49): a service has a code page, onl_pages[] its names; the user's own one can be changed: the program gives
- * ONL_T_PAGE, ONL_T_EDIT, ONL_T_SAVE, ONL_T_CHANGE (its texts) too. ONL_W, ONL_ROWS: another size of the first page. */
+ * ONL_T_PAGE, ONL_T_EDIT, ONL_T_SAVE, ONL_T_CHANGE, ONL_T_NEEDS (its texts) too. ONL_W, ONL_ROWS: another size of the first page. */
 #ifndef ONLINE_H
 #define ONLINE_H
 #include <netdb.h>
@@ -274,8 +274,9 @@ static void onl_draw_list(void)
 		if (v->cp) {                    /* not the usual one */
 			int32_t tw = mv_text_width(r11, onl_pages[v->cp], -1);
 			mv_rect_t box = { ONL_W - 30 - tw - 10, y + 20, tw + 10, 15 };
-			mv_frame(s, &box, sel ? 0xFFD2DCF0u : ONL_C_LINE);
-			mv_text(s, r11, box.x + 5, y + 31, onl_pages[v->cp], -1, sel ? 0xFFD2DCF0u : ONL_C_DIM);
+			uint32_t c = sel ? 0xFFD2DCF0u : TH(ONL_C_ACC, TD_ACC);
+			mv_frame(s, &box, c);
+			mv_text(s, r11, box.x + 5, y + 31, onl_pages[v->cp], -1, c);
 		}
 #endif
 	}
@@ -285,7 +286,11 @@ static void onl_draw_list(void)
 		mv_fill(s, &b, ONL_C_LINE);
 	}
 	mv_fill(s, &t, ONL_C_PAGE);
+#ifdef ONL_PAGES
+	const char *n = *onl_note ? onl_note : ONL_T_NEEDS;
+#else
 	const char *n = *onl_note ? onl_note : T(204, "Needs the ESP8266 module. The server itself asks the name; the program does not keep it.");
+#endif
 	mv_text(s, r11, 16, ONL_NOTE + 20, n, mv_text_fit(r11, n, -1, ONL_W - 32), onl_bad ? ONL_C_ERR : ONL_C_DIM);
 	mv_win_update(w, &r);
 	mv_win_update(w, &t);

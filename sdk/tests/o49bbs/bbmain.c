@@ -275,6 +275,11 @@ int32_t k_init_task(void *arg)
 	shot("b8", 0, 0, 800, 600);
 	key(0x43, 0);
 	check("F10: the window back", comes(TERM_W, TERM_H), 1);
+	key(0x44, 0);
+	settled();
+	check("F11: no window", at(TERM_W, TERM_H, 0), 0);
+	key(0x44, 0);
+	check("F11 again: the window back", comes(TERM_W, TERM_H), 1);
 
 	/* lost, again, hung up, the list */
 	settled();
