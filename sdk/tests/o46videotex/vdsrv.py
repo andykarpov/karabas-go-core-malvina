@@ -4,7 +4,7 @@
   vdsrv.py [LOG]                prints "ports SERVICE CONTROL"
 
 A page by "*n_": 0 the start, 1 the attributes; "*_" back, "*00_" the page again, "_" the next one. Kept for the control
-port: "key XX" (each byte), "cmd ..." (up to _), "conn"."""
+port: "key XX" (each byte), "cmd ..." (up to _), "conn", "page n" (sent)."""
 import os
 import sys
 import threading
@@ -79,6 +79,7 @@ def serve(c):
             c.sendall(PAGES[n]())
         else:
             c.sendall(at(0, 23) + b' ' * 30 + at(0, 23) + YELLOW + b'No page' + b'\x11')
+        P.keep('page ' + n)
     try:
         go('0')
         f = c.makefile('rb')

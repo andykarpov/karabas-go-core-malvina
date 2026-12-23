@@ -132,6 +132,8 @@ static const char *ask(const char *fmt, ...)
 }
 static int waits(const char *rx) { return !strcmp(ask("wait %s", rx), "ok"); }
 static long count(const char *rx) { return atol(ask("count %s", rx)); }
+/* the server lives by the PC's clock, quiet() by the emulator's: what depends on the server is asked, not slept for */
+static int counted(const char *rx, long n) { for (int k = 0; k < 1500 && count(rx) < n; k++) quiet(20); return count(rx) >= n; }
 static void put_file(const char *path, const char *s)
 {
 	int32_t fd = mv_open(path, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
@@ -190,15 +192,15 @@ int32_t k_init_task(void *arg)
 	click(200, ROW(4));
 	key(40, 0);
 	check("Enter: the screen's window", comes(TERM_W, TERM_H), 1);
-	check("connected", waits("^conn$"), 1);
+	check("connected", waits("^conn$") && waits("^page 0$"), 1);
 	settled();
 	at(TERM_W, TERM_H, 1);
 	check("the place in the sketch: 60, 26", (cx - 1) * 1000 + cy - 25, 60026);
 	shot_win("v2", TERM_W, TERM_H);
 
 	type("1");
-	check("a digit", waits("^key 31$"), 1);
-	quiet(500);
+	check("a digit", waits("^key 31$") && waits("^page 1$"), 1);
+	settled();
 	shot_win("v3", TERM_W, TERM_H);
 	key(0x3B, 0);                           /* F2 */
 	shot_win("v4", TERM_W, TERM_H);
@@ -215,8 +217,7 @@ int32_t k_init_task(void *arg)
 	key(40, 0);
 	check("Enter: #", waits("^cmd _$"), 1);
 	key(0x20, 225);
-	int w2 = 0;
-	for (; w2 < 500 && count("^cmd _$") < 2; w2++) quiet(20);
+	counted("^cmd _$", 2);
 	check("the key # of the keyboard: # as well", count("^cmd _$"), 2);
 	type("a");
 	check("a typed letter", waits("^key 61$"), 1);
@@ -229,7 +230,8 @@ int32_t k_init_task(void *arg)
 	key(0x25, 225);
 	check("*", waits("^key 2a$"), 1);
 	type("7\n");
-	check("* 7 Enter: a page asked", waits("^cmd \\*7_$"), 1);
+	check("* 7 Enter: a page asked", waits("^cmd \\*7_$") && waits("^page 7$"), 1);
+	settled();
 
 	/* a page by its number */
 	key(0x0A, 224);
@@ -243,7 +245,8 @@ int32_t k_init_task(void *arg)
 	quiet(300);
 	check("the number typed: the window gone", at(NUM_W, NUM_H, 0), 0);
 	check("asked", waits("^cmd \\*1_$"), 1);
-	quiet(500);
+	counted("^page", count("^cmd") + 2);
+	settled();
 
 	/* the text, the picture */
 	comes(TERM_W, TERM_H);
@@ -258,10 +261,12 @@ int32_t k_init_task(void *arg)
 	check("pasted: a letter, the pound, a line's end", waits("^key 71$") && waits("^key 23$") && waits("^key 5f$"), 1);
 	quiet(300);
 	check("its end: one #", count("^key 5f$") - k0, 1);
+	long pg = count("^page");
 	key(0x4A, 0);
-	quiet(300);
+	counted("^page", pg + 1);
 	type("1");
-	quiet(300);
+	counted("^page", pg + 2);
+	settled();
 	key(0x16, 224);
 	quiet(1500);
 	key(40, 0);
@@ -275,11 +280,13 @@ int32_t k_init_task(void *arg)
 	menu(2, 2);
 	check("narrow: the window", comes(NARROW_W, TERM_H), 1);
 	settled();
+	at(NARROW_W, TERM_H, 1);
 	shot_win("v7", NARROW_W, TERM_H);
 	check("in the settings", get_file(CFG, b, sizeof b) > 0 && strstr(b, "wide 0\n") != 0 && strstr(b, "service Наша служба\t") != 0, 1);
 	menu(2, 1);
 	check("wide again", comes(TERM_W, TERM_H), 1);
 	settled();
+	at(TERM_W, TERM_H, 1);
 	shot_win("v9", TERM_W, TERM_H);
 	key(0x44, 0);
 	settled();
@@ -293,8 +300,10 @@ int32_t k_init_task(void *arg)
 	quiet(1000);
 	shot("v8", 0, 0, 800, 600);
 	key(40, 0);
-	quiet(1500);
+	counted("^conn$", 2);
 	check("«Снова»: connected again", count("^conn$"), 2);
+	comes(TERM_W, TERM_H);
+	settled();
 	key(0x12, 224);
 	check("Ctrl+O: the services", comes(LIST_W, LIST_H), 1);
 	key(0x14, 224);
