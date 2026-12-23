@@ -30,6 +30,7 @@ static void put(void) { in.head = (uint16_t)((in.head + 1) % K_INPUT_N); }
 static void input_irq(void)
 {
 	uint32_t us = SYS_US;
+	K_PUB->input_us = us;
 	while (KBD_COUNT) {
 		uint16_t v = KBD_DATA;
 		if (!v) break;
@@ -98,6 +99,7 @@ static void vbl_irq(void)
 		w->x = (int16_t)(px - (int16_t)((d >> 12) & 0xFFF));
 		w->y = y;
 	}
+	k_diag_vbl();
 	in.vbls++;
 	in.vbl_us += SYS_US - t0;
 	uint16_t l = VID_LINE;                  /* still in the blanking: the writes above are latched at its end */

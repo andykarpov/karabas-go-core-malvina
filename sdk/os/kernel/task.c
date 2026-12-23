@@ -13,6 +13,10 @@ static int32_t halt_code;
 
 #define CUR (K_PUB->cur)
 
+#define K_VERSION 0x0012              /* the OS version 0.18 (mv_os_info.version, the log's first line; О44: the programs in groups) */
+#define K_PATCH 2                     /* a fixes-only release: mv_os_info.patch (0.2.2 was О17; 0.3.1: О18.2, code online; 0.15.1: О40, the calendar;
+                                         0.17.1: О43, IRC chat 1.3 in the image; 0.18.2: О47, the trouble on the screen) */
+
 /* ---- time: SYS.US is 32 bits; the high word counts its wraps (looked at every tick at least).
  * О39: the board's SYS.US gives its high word one clock older than the low word: a read at the carry is 65536 us
  * behind (the low word new, the high one old). Taken for a wrap, it put the clock 71 min 35 s ahead for good
@@ -63,6 +67,7 @@ static void timed_del(struct k_task *t)
 /* a waiting task gets its result in d0 (and a0) and becomes ready */
 static void wake(struct k_task *t, uint32_t result)
 {
+	if (t->state != T_WAIT) k_panic(102, t->ctx.pc, t->ctx.sr, (const uint16_t *)t, t->state);  /* О47: twice in the ready list = a silent endless loop */
 	if (t->deadline) { timed_del(t); t->deadline = 0; }
 	t->wait_obj = 0;
 	t->sig_wait = 0;
@@ -152,6 +157,7 @@ static void crash(struct k_task *t, uint32_t vector, const char *why)
 	        t->ctx.d[3], t->ctx.d[4], t->ctx.d[5], t->ctx.d[6], t->ctx.d[7]);
 	kprintf("  a0-a7 %08x %08x %08x %08x %08x %08x %08x %08x\n", t->ctx.a[0], t->ctx.a[1], t->ctx.a[2],
 	        t->ctx.a[3], t->ctx.a[4], t->ctx.a[5], t->ctx.a[6], t->ctx.usp);
+	k_diag_crash(t, why, vector);
 	int32_t code = MV_EXIT_CRASHED | (int32_t)(vector << 16);
 	t->crash_pc = t->ctx.pc;
 	struct k_task *p = k_find(t->process);
@@ -218,6 +224,8 @@ void k_schedule(void)
 static void tick(void)
 {
 	uint64_t now = k_time();
+	uint16_t s = k_lock();                  /* О47: a tick seen by a lower interrupt's handler runs at that level: a disk's
+	                                         * interrupt in between could wake the same task twice */
 	while (timed && timed->deadline <= now) {
 		struct k_task *t = timed;
 		timed = t->tnext;
@@ -228,6 +236,8 @@ static void tick(void)
 	}
 	k_obj_tick(now);
 	k_debug_drain(K_DEBUG_PER_TICK);
+	k_unlock(s);
+	k_diag_tick(now);
 	struct k_task *c = CUR;
 	if (c && c->slice && !--c->slice) need = 1;
 	if (c && !guards_ok(c)) need = 1;    /* k_schedule ends it */
@@ -276,6 +286,7 @@ static const char *exc_name(uint32_t v)
 	case 11: return "line F";
 	case 100: return "a task's context in supervisor mode";
 	case 101: return "an interrupt of supervisor mode in the heap";
+	case 102: return "a task woken that does not wait";
 	default: return v >= 33 && v <= 47 ? "trap" : "exception";
 	}
 }
@@ -287,6 +298,7 @@ void k_exception(uint32_t vector)
 
 void k_panic(uint32_t vector, uint32_t pc, uint32_t sr, const uint16_t *frame, uint32_t d0)
 {
+	__asm__ volatile("move.w #0x2700,%%sr" : : : "cc", "memory");
 	K_PUB->usb_open = 0;                    /* О25: whoever has the port, this is told */
 	k_debug_room(600);
 	kprintf("KERNEL PANIC: %s (vector %d) at %08x, SR %04x\n", exc_name(vector), vector, pc, sr);
@@ -296,6 +308,7 @@ void k_panic(uint32_t vector, uint32_t pc, uint32_t sr, const uint16_t *frame, u
 	kprintf("  d0 %08x, frame at %08x:", d0, (uint32_t)frame);
 	for (int i = 0; i < 16; i++) kprintf(" %04x", frame[i]);
 	kprintf("\n");
+	k_diag_panic(exc_name(vector), vector, pc, sr, frame, d0, K_VERSION, K_PATCH);    /* О47: before the port: it may be the port that hangs */
 	SYS_TIMER = 0;
 	SYS_IRQ_MASK = 0;
 	k_debug_flush();
@@ -619,9 +632,6 @@ static int32_t c_meminfo(uint32_t *a, struct k_task *c)
 }
 
 /* О15.6: the release build, written into AUTORUN.MVX by sdk/tools/mkrelease.sh (it finds the tag 'MVRB' + 0) */
-#define K_VERSION 0x0012              /* the OS version 0.18 (mv_os_info.version, the log's first line; О44: the programs in groups) */
-#define K_PATCH 1                     /* a fixes-only release: mv_os_info.patch (0.2.2 was О17; 0.3.1: О18.2, code online; 0.15.1: О40, the calendar;
-                                         0.17.1: О43, IRC chat 1.3 in the image) */
 static const volatile uint32_t rel_tag[2] = { 0x4D565242u, 0 };
 static uint32_t boot_flags;             /* О28: MV_BOOT_SAFE, from the boot mailbox */
 static uint32_t boot_sys;               /* О31: SYS_A..: the starter took this kernel from the card (os/start) */
@@ -706,6 +716,7 @@ void k_main(void)
 	p->tasks = tasks;
 	p->ntasks = K_TASKS;
 	p->time_lo_last = SYS_US;
+	p->stage = "the kernel";
 	k_mem_init(((uint32_t)__bss_end + 15) & ~15u, 0x400000);
 	k_obj_init();
 	kprintf("Malvina OS kernel %d.%d.%d: %d tasks, heap %d KB\n", K_VERSION >> 8, K_VERSION & 255, K_PATCH, K_TASKS, (0x400000 - (uint32_t)__bss_end) / 1024);

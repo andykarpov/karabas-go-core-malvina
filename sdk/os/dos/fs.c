@@ -41,13 +41,17 @@ static int blk_io(uint16_t cmd, uint32_t lba, void *buf, uint32_t n)
 	while (n) {
 		uint16_t k = n > 64 ? 64 : (uint16_t)n;
 		mv_signal_check(blk_mask);
+		struct k_pub *p = K_PUB;        /* О47: what diag.c shows */
+		p->blk_lba = lba; p->blk_us = SYS_US; p->blk_n++; p->blk_busy = 1;
 		BLK_LBA = lba;
 		BLK_ADDR = (uint32_t)buf;
 		BLK_COUNT = k;
 		BLK_CMD = cmd;
 		while (BLK_STATUS & 1)          /* the timeout: a lost interrupt only slows it */
 			if (!mv_wait(blk_mask, 20000)) __mv_fs_blk_timeouts++;
-		if (BLK_STATUS & 2) return -1;
+		p->blk_took = SYS_US - p->blk_us; p->blk_busy = 0;
+		if (BLK_STATUS & 2) { p->blk_errs++; p->blk_row++; p->blk_bad = lba; return -1; }
+		p->blk_row = 0;
 		lba += k;
 		buf = (uint8_t *)buf + 512u * k;
 		n -= k;
