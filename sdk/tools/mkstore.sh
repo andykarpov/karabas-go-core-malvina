@@ -11,6 +11,6 @@ SDK=$(cd "$(dirname "$0")/.." && pwd)
 ROOT=$(cd "$SDK/.." && pwd)
 case $(realpath "$KEY") in "$ROOT"/build/*) ;; "$ROOT"/*) echo "mkstore: the key is inside the repository"; exit 1;; esac
 python3 "$SDK/tools/mkcatalog.py" --pub "$KEY" | cmp -s - "$SDK/apps/catalog/key.h" || { echo "mkstore: not the key of sdk/apps/catalog/key.h"; exit 1; }
-make -s -C "$SDK" o6img-parts
+make -s -C "$SDK" o6img-parts "$ROOT/build/sdk/o4/plasma.mvx"      # О46 «Плазма»: in the catalogue only
 make -s -C "$SDK/ext/malvina-workshop" SDK="$SDK" build/Workshop.mvx
 python3 "$SDK/tools/mkcatalog.py" "$SDK/packages" "$ROOT/build/store" --root "$ROOT" --key "$KEY" ${2:+--prev "$2"} ${3:+--only "$3"} ${4:+--hist "$4"} --os-changes "$SDK/os/changes.txt"
