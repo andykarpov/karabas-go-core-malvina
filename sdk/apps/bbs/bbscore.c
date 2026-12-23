@@ -340,8 +340,11 @@ static void option(struct bb *b, int verb, int o)       /* answered when it chan
 	int k = known(o);
 	if (verb == WILL || verb == WONT) {
 		if (k < 0) { if (verb == WILL) opt(b, DONT, o); return; }
+		int mine = k == 0 && (b->asked & 1);
+		if (mine) b->asked &= 2;
 		if (b->him[k] == (verb == WILL)) return;
 		b->him[k] = verb == WILL;
+		if (mine) return;                       /* the answer to our question */
 		opt(b, verb == WILL ? DO : DONT, o);
 		return;
 	}
@@ -349,22 +352,80 @@ static void option(struct bb *b, int verb, int o)       /* answered when it chan
 	else if (k == 1) k = -1;                        /* we do not echo */
 	if (k < 0) { if (verb == DO) opt(b, WONT, o); return; }
 	uint8_t bit = o == 31 ? 2 : 1;
-	int was = (b->us[k] & bit) != 0;
+	int was = (b->us[k] & bit) != 0, mine = k == 0 && (b->asked & 2);
+	if (mine) b->asked &= 1;
 	if (was != (verb == DO)) {
 		b->us[k] ^= bit;
-		opt(b, verb == DO ? WILL : WONT, o);
+		if (!mine) opt(b, verb == DO ? WILL : WONT, o);
 	}
 	if (o == 31 && verb == DO && b->send) b->send(b->ctx, (const uint8_t[]){ IAC, SB, 31, 0, BB_W, 0, BB_H, IAC, SE }, 9);
 }
+void bb_binary(struct bb *b)
+{
+	b->asked = 0;
+	if (!b->him[0]) { b->asked |= 1; opt(b, DO, 0); }
+	if (!(b->us[0] & 1)) { b->asked |= 2; opt(b, WILL, 0); }
+}
+void bb_send(const struct bb *b, const uint8_t *s, uint32_t n)
+{
+	uint8_t t[256];
+	uint32_t k = 0;
+	while (n--) {
+		t[k++] = *s;
+		if (*s == IAC) t[k++] = IAC;
+		else if (*s == 13 && !(b->us[0] & 1)) t[k++] = 0;
+		s++;
+		if (k > sizeof t - 2 || !n) { b->send(b->ctx, t, k); k = 0; }
+	}
+}
+static void text(struct bb *b, uint8_t c)               /* the screen's, but for ZMODEM's start */
+{
+	static const uint8_t held[] = { 24, 'B', '0' };
+	if (b->take) {
+		if (b->take(b->ctx, &c, 1)) return;
+		b->take = 0;
+	}
+	if (b->found) {
+		if (b->zn == 3 && (c == '0' || c == '1')) {
+			b->zn = 0;
+			for (; b->stars && b->x; b->stars--) blank(b, line(b, b->y) + --b->x, 1);
+			b->stars = 0;
+			b->found(b->ctx, c == '1');
+			return;
+		}
+		if (b->zn ? b->zn < 3 && c == held[b->zn] : b->stars && c == held[0]) { b->zn++; return; }
+		for (int i = 0; i < b->zn; i++) byte(b, held[i]);
+		if (b->zn) b->stars = 0;
+		b->zn = 0;
+		b->stars = c != '*' ? 0 : b->stars < 2 ? b->stars + 1 : 2;
+	}
+	byte(b, c);
+}
 void bb_feed(struct bb *b, const uint8_t *s, uint32_t n)
 {
-	while (n--) {
+	while (n) {
+		if (b->take && !b->iac) {               /* many at once */
+			uint32_t k = 0;
+			int eight = b->him[0], cr = b->cr;
+			b->cr = 0;
+			if (cr && !*s) { s++; n--; continue; }
+			while (k < n && s[k] != IAC && (eight || s[k] != 13)) k++;
+			if (k < n && s[k] == 13) { k++; b->cr = 1; }
+			if (k) {
+				uint32_t m = b->take(b->ctx, s, k);
+				if (m < k) { b->take = 0; b->cr = 0; }
+				s += m;
+				n -= m;
+				continue;
+			}
+		}
 		uint8_t c = *s++;
+		n--;
 		switch (b->iac) {
-		case 0: if (c == IAC) b->iac = 1; else byte(b, c); break;
+		case 0: if (c == IAC) b->iac = 1; else text(b, c); break;
 		case 1:
 			b->iac = 0;
-			if (c == IAC) byte(b, c);
+			if (c == IAC) text(b, c);
 			else if (c >= WILL && c <= DONT) { b->verb = c; b->iac = 2; }
 			else if (c == SB) { b->sbn = 0; b->iac = 3; }
 			break;

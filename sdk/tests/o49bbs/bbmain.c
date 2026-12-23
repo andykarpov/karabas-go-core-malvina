@@ -1,7 +1,7 @@
 /* О49 o49bbs: «BBS» (BBS.mvx, sketch o49-bbs.png A - D) in Russian on the fonts' disk with the net task, against
  * tests/o49bbs/bbssrv.py on the PC, driven through its control port. The list (b1); a BBS of one's own changed (b2); the screen (b3);
  * CP866 chosen for what is there (b4); sixty lines (b5), what has scrolled away (b6), a key: back (b7 = b5); three lines more (b12); no blinking (b10) and
- * blinking again (b11 = b3); the whole screen (b8); the keys; the text copied and pasted; the connection lost (b9), again; hung up. */
+ * blinking again (b11 = b3); the whole screen (b8); files by ZMODEM (О52; b13 - b18; run.sh compares them); the keys; the text copied and pasted; the connection lost (b9), again; hung up. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -105,6 +105,21 @@ static void shot(const char *name, int x, int y, int w, int h)
 	quiet(400);
 }
 static void shot_win(const char *name, int w, int h) { shot(name, cx - 1, cy - 25, w, h); }
+
+/* О52: a file's window 418 x 154, the file dialog's 620 x 394; the whole screen, without waiting for the program to be idle */
+#define ZWIN_W 420
+#define ZWIN_H 180
+#define FILE_W 622
+#define FILE_H 420
+static void raw_shot(const char *name)
+{
+	point(790, 590, 0);
+	quiet(200);
+	say("O49SHOT %s 0 0 800 600\n", name);
+	say("EMU SHOTS 1 %s\n", name);
+	quiet(400);
+}
+static void click_term(void) { if (at(TERM_W, TERM_H, 1)) click(320, 410); }
 
 /* the control port of bbssrv.py */
 static int32_t ctl = -1;
@@ -281,6 +296,70 @@ int32_t k_init_task(void *arg)
 	key(0x44, 0);
 	check("F11 again: the window back", comes(TERM_W, TERM_H), 1);
 
+	/* О52: files by ZMODEM */
+	settled();
+	type("4");
+	check("a file comes: its window by itself", waits("^zhalf$") && comes(ZWIN_W, ZWIN_H), 1);
+	quiet(3000);                            /* all of the half is here; under 10 s: ZMODEM would ask again */
+	raw_shot("b13");
+	click(-60, 60);
+	type("a");
+	struct mv_task_info t0 = { .size = sizeof t0 }, t1 = { .size = sizeof t1 };
+	mv_task_info(app, &t0);
+	uint64_t us = mv_time_us();
+	ask("keep go");
+	check("the BBS: the file taken", waits("^zsent 0$"), 1);
+	mv_task_info(app, &t1);
+	say("O49 30 KB received in %lu ms, the program's own %lu ms\n", (unsigned long)((mv_time_us() - us) / 1000), (unsigned long)((t1.cpu_us - t0.cpu_us) / 1000));
+	quiet(1000);
+	raw_shot("b14");
+	check("a key meanwhile: not sent", count("^key 61$"), 1);
+	check("... the window in front, though the screen was clicked", at(ZWIN_W, ZWIN_H, 1), 1);
+	click(ZWIN_W - 60, 125);
+	check("«Закрыть»: the window gone", at(ZWIN_W, ZWIN_H, 0), 0);
+	click_term();
+	type("5");
+	check("two files, a byte damaged on the way: once back", waits("^zsent 1$"), 1);
+	comes(ZWIN_W, ZWIN_H);
+	quiet(1000);
+	raw_shot("b15");
+	key(40, 0);
+	quiet(300);
+	check("Enter: the window gone", at(ZWIN_W, ZWIN_H, 0), 0);
+	click_term();
+	type("6");
+	check("another", counted("^zhalf$", 2) && comes(ZWIN_W, ZWIN_H), 1);
+	quiet(500);
+	key(0x29, 0);
+	check("Esc: the BBS knows", waits("^zcan$"), 1);
+	quiet(3000);
+	check("... the window gone", at(ZWIN_W, ZWIN_H, 0), 0);
+	click_term();
+	type("7");
+	check("the BBS waits for a file: the question which", comes(FILE_W, FILE_H), 1);
+	quiet(1500);
+	raw_shot("b16");
+	key(0x4A, 0);
+	key(40, 0);
+	check("sent: in the BBS's characters, whole", waits("^zgot _______1.txt 5000 5000$"), 1);
+	quiet(1500);
+	raw_shot("b17");
+	key(0x29, 0);
+	quiet(300);
+	check("Esc: the window gone", at(ZWIN_W, ZWIN_H, 0), 0);
+	click_term();
+	type("7");
+	comes(FILE_W, FILE_H);
+	quiet(500);
+	key(0x29, 0);
+	check("no file: the BBS need not wait", counted("^zcan$", 2), 1);
+	quiet(1000);
+	click_term();
+	long k2 = count("^key 62$");
+	type("b");
+	check("the keys go to the BBS again", counted("^key 62$", k2 + 1), 1);
+	check("no error seen by the BBS", count("^zbad"), 0);
+
 	/* lost, again, hung up, the list */
 	settled();
 	ask("close");
@@ -300,6 +379,18 @@ int32_t k_init_task(void *arg)
 	key(0x15, 226);
 	counted("^conn$", 3);
 	check("Alt+R: called again", count("^conn$"), 3);
+	settled();
+	type("8");                              /* the connection lost in the middle of a file */
+	counted("^zhalf$", 3);
+	for (int k = 0; k < 1000 && at(ZWIN_W, ZWIN_H, 0) == 0; k++) quiet(20);
+	for (int k = 0; k < 3000 && at(ZWIN_W, ZWIN_H, 0); k++) quiet(20);
+	quiet(1000);
+	raw_shot("b18");
+	check("... its window gone", at(ZWIN_W, ZWIN_H, 0), 0);
+	key(40, 0);
+	counted("^conn$", 4);
+	check("called again", count("^conn$"), 4);
+	comes(TERM_W, TERM_H);
 	settled();
 	key(0x07, 226);
 	check("Alt+D: the list", comes(LIST_W, LIST_H), 1);

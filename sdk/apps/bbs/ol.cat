@@ -87,6 +87,48 @@
 75 Па-русски; гость: Guest
 # In Russian; runs on a Pentagon 512
 76 Па-русски; работаит на Pentagon 512
+# Receiving a file
+80 Качаем файло
+# Sending a file
+81 Шлём файло
+# to SD2, the folder Downloads
+82 на SD2, ф папку Downloads
+# to the disk, the folder Documents
+83 на дизг, ф папку Documents
+# from %s
+84 ис %s
+# %lu of %lu KB
+85 %lu ис %lu КБ
+# %lu KB
+86 %lu КБ
+# %lu:%02lu left
+87 асталось %lu:%02lu
+# Received whole, %lu KB
+88 Фсё скачалось, %lu КБ
+# Files received: %d
+89 Скачано файлаф: %d
+# Sent, %lu KB
+90 Атправлено, %lu КБ
+# The BBS broke it off
+91 BBS фсё абарвала
+# The BBS does not answer
+92 BBS ни атвичаит
+# Too many errors on the line
+93 Слишкам многа ашыбак на линии
+# Could not write: is there room on the card?
+94 Ни записалось: места на карте хватаит?
+# The file cannot be read
+95 Файло ни читаица
+# The BBS does not want this file
+96 BBS это файло ни нужно
+# A file for the BBS
+97 Файло для BBS
+# Send a file…
+98 Паслать файло…
+# First ask the BBS to take a file (Upload), by ZMODEM. When it waits for it, the question which file comes by itself.
+99 Сначала папраси BBS принять файло (Upload) па ZMODEM. Кагда ана будет ждать, вапрос, какое файло слать, вылезет сам.
+# The file was not received whole, it is not kept.
+100 Файло скачалось ни фсё, выкинули.
 # %s: not found
 200 %s: ни найден
 # %s:%s: no connection

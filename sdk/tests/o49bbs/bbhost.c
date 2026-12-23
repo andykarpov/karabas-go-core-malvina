@@ -42,6 +42,19 @@ static void key(const char *what, uint32_t c, const char *want)
 	ok(what, a, want);
 }
 
+/* О52: ZMODEM's start, what follows it */
+static char took[200];
+static int ntake, waits;
+static uint32_t take(void *c, const uint8_t *b, uint32_t n)
+{
+	(void)c;
+	uint32_t k = 0;
+	for (; k < n && ntake; k++, ntake--) sprintf(took + strlen(took), "%02x", b[k]);
+	return k;
+}
+static void found(void *c, int w) { (void)c; waits = w; took[0] = 0; ntake = 6; B.take = take; }
+static void zm(int cp) { fresh(cp); B.found = found; waits = -1; took[0] = 0; }
+
 int main(void)
 {
 	char s[200];
@@ -137,6 +150,41 @@ int main(void)
 	IN("\xFF\xFB\x01\xFF\xFB\x01\xFF\xFB\x03\xFF\xFD\x00");
 	IN("\xFF\xFB\x00\xFF\xFD\x01\xFF\xFB\x56\xFF\xFC\x56\xFF\xFC\x01");
 	ok("echo, no go-ahead, 8 bits taken; the rest not; each once", sent, "fffd01" "fffd03" "fffb00" "fffd00" "fffc01" "fffe56" "fffe01");
+
+	zm(BB_CP437);
+	IN("Go: rz\r**\030B0");
+	at("ZMODEM: its start held back", 2, 0);
+	IN("0ABC\rDEM");
+	text("... not on the screen; then the text goes on", "M : rz\n");
+	ok("... what follows, without telnet", took, "4142430d4445");
+	num("files come", waits, 0);
+	zm(BB_CP437);
+	IN("**\030B01A\xFF\xFF\r\0\r\n" "BCD");
+	ok("255, CR NUL (no 8 bits)", took, "41ff0d0d0a42");
+	num("a file is waited for", waits, 1);
+	text("the rest", "CD\n");
+	zm(BB_CP437);
+	IN("\xFF\xFB\x00" "**\030B00\r\0AB\xFF\xF1" "CDE");
+	ok("8 bits: the NUL is the file's; telnet's commands are not", took, "0d0041424344");
+	zm(BB_CP437);
+	IN("pass: ***");
+	at("stars: at once", 9, 0);
+	IN("\030B2 \030B0 *\030B0*x");
+	text("not quite it: all of it shown", "pass: ***↑B2 ↑B0 *↑B0*x\n");
+	num("... nothing begun", waits, -1);
+	sent[0] = 0;
+	bb_binary(&B);
+	ok("8 bits asked for", sent, "fffd00" "fffb00");
+	bb_send(&B, (const uint8_t *)"a\r\n\xFF", 4);
+	ok("a file's bytes before the answer: CR NUL, 255 twice", sent + 12, "610d000affff");
+	sent[0] = 0;
+	IN("\xFF\xFB\x00\xFF\xFD\x00");
+	ok("the answers: not answered again", sent, "");
+	bb_binary(&B);
+	bb_send(&B, (const uint8_t *)"a\r\n\xFF", 4);
+	ok("8 bits: not asked again, only 255 twice", sent, "610d0affff");
+	IN("\xFF\xFC\x00\xFF\xFE\x00");
+	ok("taken back: answered", sent + 10, "fffe00" "fffc00");
 
 	srand(1);
 	fresh(BB_CP437);

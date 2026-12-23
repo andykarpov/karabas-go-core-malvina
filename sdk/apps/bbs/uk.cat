@@ -87,6 +87,48 @@
 75 Російською; гість: Guest
 # In Russian; runs on a Pentagon 512
 76 Російською; працює на Pentagon 512
+# Receiving a file
+80 Приймання файлу
+# Sending a file
+81 Надсилання файлу
+# to SD2, the folder Downloads
+82 на SD2, до теки Downloads
+# to the disk, the folder Documents
+83 на диск, до теки Documents
+# from %s
+84 з %s
+# %lu of %lu KB
+85 %lu із %lu КБ
+# %lu KB
+86 %lu КБ
+# %lu:%02lu left
+87 лишилося %lu:%02lu
+# Received whole, %lu KB
+88 Прийнято повністю, %lu КБ
+# Files received: %d
+89 Прийнято файлів: %d
+# Sent, %lu KB
+90 Надіслано, %lu КБ
+# The BBS broke it off
+91 BBS перервала передавання
+# The BBS does not answer
+92 BBS не відповідає
+# Too many errors on the line
+93 Забагато помилок на лінії
+# Could not write: is there room on the card?
+94 Не вдалося записати: чи є місце на картці?
+# The file cannot be read
+95 Файл не читається
+# The BBS does not want this file
+96 BBS цей файл не потрібен
+# A file for the BBS
+97 Файл для BBS
+# Send a file…
+98 Надіслати файл…
+# First ask the BBS to take a file (Upload), by ZMODEM. When it waits for it, the question which file comes by itself.
+99 Спершу попросіть BBS прийняти файл (Upload) за протоколом ZMODEM. Коли вона його чекатиме, запитання, який файл надіслати, з’явиться саме.
+# The file was not received whole, it is not kept.
+100 Файл прийнято не повністю, його не збережено.
 # %s: not found
 200 %s: не знайдено
 # %s:%s: no connection
