@@ -1,5 +1,9 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.17.1 2026-12-23
+IRC chat 1.3 in the image: the nick's password, the channels of irc.karabas.uk in its menu Channel.
+ru В образе «Чат IRC» 1.3: пароль ника, каналы irc.karabas.uk в его меню «Канал».
+uk В образі «Чат IRC» 1.3: пароль ніка, канали irc.karabas.uk у його меню «Канал».
 = 0.17 2026-12-23
 The icons of the Dock are moved with the mouse: along the Dock to another place, off it to unpin; Esc puts one back.
 ru Значки в Dock двигаются мышью: вдоль Dock — на другое место, прочь от него — открепить; Esc возвращает.
