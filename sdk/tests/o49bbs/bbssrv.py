@@ -5,7 +5,8 @@
 
 Telnet's options are asked at the start. A key: 0 the start, 1 a page in CP866, 2 sixty lines, 3 three lines more. Files by ZMODEM
 (zmpy.py): 4 one, in its middle "zhalf" and the line "go" waited for; 5 two, a byte damaged; 6 one, stopped in the middle for ever;
-7 one is taken; 8 one, the connection closed in its middle. 9 a RIPscrip screen (О53). Kept for the control port: "conn", "key XX" (each byte), "tel XX XX" (an
+7 one is taken; 8 one, the connection closed in its middle. 9 a RIPscrip screen (О53). x: pictures for the BBS's folder (|9: an icon, in its
+middle "zhalf" and "go", a program, a .RIP), drawn, asked for ("files ..."); w: a file by XMODEM offered ("nox" + what comes back). Kept for the control port: "conn", "key XX" (each byte), "tel XX XX" (an
 option answered), "sub HEX" (a subnegotiation), "page N" (sent), "zsent N" (N: how often back), "zgot NAME TOLD GOT", "zcan".
 O49_LRZSZ=1: the two files of 5 and the first of 7 go by sz and rz of this PC (not in make check: its frames are the same)."""
 import os
@@ -77,6 +78,31 @@ def rip():                                      # О53: the sketch's screen: a l
     return (s + '\x1b[1;32mClick a button or press its key\r\n').encode('cp437')
 
 
+def icon(w, h, dot):                            # О53: an .ICN: dot(x, y) its colour
+    b = bytes([w - 1 & 255, w - 1 >> 8, h - 1 & 255, h - 1 >> 8])
+    for y in range(h):
+        for p in (8, 4, 2, 1):
+            b += bytes(sum(0x80 >> k for k in range(8) if x + k < w and dot(x + k, y) & p) for x in range(0, w, 8))
+    return b + b'\0\0'
+
+
+def tree(x, y):
+    return 6 if y > 90 and 34 <= x < 46 else 10 if y <= 90 and abs(x - 40) * 9 < y * 4 else 1
+
+
+PUSHED = [('art\\tree.icn', icon(80, 110, tree)), ('evil.exe', b'MZ' * 300), ('tree.hic', icon(80, 110, lambda x, y: tree(x, y) ^ 5)),
+          ('note.rip', ('!|c0E|Y01000400|@%sfrom the card|1I%s000' % (b36(230, 150), b36(20, 200)) + '10tree\r\n').encode())]
+
+
+def pushed():
+    s = '\r\n!|*|S0201|B%s|1I%s00010TREE|1I%s00010NONE.ICN\r\n' % (b36(0, 0, 639, 349), b36(20, 20), b36(230, 20))
+    s += '!|c0F|Y00000100|1B000002%s030F080F0807000000000000|1U%s0000TREE<><>t^M|1R00000000note\r\n' % (HOT, b36(120, 20, 0, 0, ord('T')))
+    return s.replace('0000TREE<>', '00TREE<>').encode() + b'!|1F020000TREE.ICN\r\n!|1F010000EVIL.EXE\r\n!|1F010000NOTE.RIP\r\n'
+
+
+HOT = '%s%s' % (b36(5762 // 1296), b36(5762 % 1296))   # 1024 + 128 + 2 + 512 + 4096: a mouse button, an icon, turned round, a bevel, hot
+
+
 PAGES = {0x30: start, 0x31: cyr, 0x32: lines, 0x33: few, 0x39: rip}
 
 
@@ -129,6 +155,12 @@ def real(c, cmd):                               # sz, rz: their stdin and stdout
 
 
 def files(c, f, k):
+    if k == 0x77:
+        c.sendall(b'\r\n!|9\x1b01010000X.ICN<>\r\n')
+        P.keep('nox ' + f.read(18).hex())
+        return
+    if k == 0x78:
+        c.sendall(b'\r\n!|9\x1b07040000<>\r\n')
     ln = zmpy.Line(c, f, lambda v: P.keep('tel %02x %02x' % (v, f.read(1)[0])))
     goes = sum(x == 'go' for x in P.kept)
 
@@ -165,9 +197,17 @@ def files(c, f, k):
             put('got', b)
             P.keep('zgot %s %d %d' % (name.decode('cp437'), told, len(b)))
         else:
-            c.sendall(b'\x1b[0m\x1b[2J' + b'Sending, ZMODEM...\r\n')
-            n = zmpy.send(ln, SENT[k], None if k == 0x35 else half, 1 if k == 0x35 else None)
+            if k != 0x78:
+                c.sendall(b'\x1b[0m\x1b[2J' + b'Sending, ZMODEM...\r\n')
+            n = zmpy.send(ln, PUSHED if k == 0x78 else SENT[k], None if k == 0x35 else half, 1 if k == 0x35 else None)
             P.keep('zsent %d' % n)
+            if k == 0x78:
+                c.sendall(pushed())
+                a = b''
+                while a.count(b'\r') < 3:
+                    a += f.read(1)
+                P.keep('files ' + a.decode().replace('\r', ';'))
+                return
     except zmpy.Cancelled:
         P.keep('zcan')
         c.settimeout(0.5)                       # the rest of the CANs, the backspaces
@@ -204,7 +244,7 @@ def serve(c):
             if k == b'R':                           # the answer to ESC[!
                 P.keep('rip R' + f.read(13).decode('latin-1'))
                 continue
-            if 0x34 <= k[0] <= 0x38:
+            if 0x34 <= k[0] <= 0x38 or k in (b'w', b'x'):
                 files(c, f, k[0])
             if k[0] in PAGES:
                 c.sendall(PAGES[k[0]]())

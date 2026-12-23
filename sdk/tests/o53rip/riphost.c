@@ -7,6 +7,9 @@
 #include "ripcmd.h"
 #include "bbscore.h"
 #include "riptext.h"
+#include "pcfiles.h"
+#include <stdlib.h>
+#include <unistd.h>
 
 static struct rip R;
 static uint32_t mem[RIP_W * RIP_H_ / 4 + 64];
@@ -52,6 +55,12 @@ static void parser(void)
 	fresh(); rip_seen(&R); in("!|X0101|X0303\r\n"); num("what has changed: from", R.dx0, 1); num("... to", R.dy1, 3);
 	fresh(); in("!|Y01000400|m0000|TAB\r\n"); num("the place behind a text", R.x, 19 + 20); num("a text's width", rip_width(&R, "AB", 2), 39);
 	fresh(); num("light grey", (long)rip_rgb(R.pal[7]), 0xAAAAAA); num("brown", (long)rip_rgb(R.pal[6]), 0xAA5500); num("yellow", (long)rip_rgb(R.pal[14]), 0xFFFF55);
+}
+
+static void aside(void)                 /* what a click does comes between two pieces of what the BBS sends */
+{
+	fresh(); in("!|c04|X01"); rip_do(&R, "1K", 2); in("01\r\nq");
+	num("half a command, a click's own, the rest: the dot", at(1, 1), 4); ok("... no text of it", plain, "q");
 }
 
 static const char *command(int i) { static char b[100]; if (i < 0) return "none"; snprintf(b, sizeof b, "%.*s", R.f[i].n, R.pool + R.f[i].at); return b; }
@@ -227,6 +236,73 @@ static void window(void)
 	num("3000 texts of rubbish: outside of the picture", out, 0);
 }
 
+/* ---- ripfile.c: RIPterm's own file, its answers, its screens (ic*.rip were compared dot for dot, 2026-12-24) */
+static const char *named(const char *s, const char *ext) { static char b[RIPF_NAME]; return ripf_name(b, s, (int)strlen(s), ext) ? b : "no"; }
+static const char *there(const char *s) { static char b[200]; int n = ripf_query(&F, s, (int)strlen(s), b, sizeof b); b[n] = 0; for (char *c = b; *c; c++) if (*c == '\r') *c = ';'; return b; }
+static void fother(void *c, const char *s, int n) { if (!ripf_command(&F, s, n)) cmd(c, s, n); }
+static char dir[60];
+static void folder(void) { win(); rip_seen(&R); pc_files(dir, &R); R.other = fother; }
+static void put(const char *name, const void *b, size_t n) { char p[200]; snprintf(p, sizeof p, "%s/%s", dir, name); FILE *f = fopen(p, "wb"); if (f) { fwrite(b, 1, n, f); fclose(f); } }
+static void puts1(const char *name, const char *s) { put(name, s, strlen(s)); }
+static size_t load(const char *name, void *b, size_t n) { char p[200]; snprintf(p, sizeof p, "%s/%s", dir, name); FILE *f = fopen(p, "rb"); size_t k = f ? fread(b, 1, n, f) : 0; if (f) fclose(f); return k; }
+static void files(void)
+{
+	static const uint8_t T13[46] = { 0x0c, 0, 4, 0, 0, 0x78, 3, 0x88, 0x1c, 8, 0xe0, 8, 0, 0x78, 3, 0x88, 0x1c, 8, 0xe0, 8, 0, 0x78, 3, 0x88, 0x1c, 8, 0xe0, 8, 0, 0x78, 3, 0x88, 0x1c, 8, 0xe0, 8, 0, 0x78, 3, 0x88, 0x1c, 8, 0xe0, 8 };
+	static const char draw[] = "!|S0101|B0A0A0C0E|S0102|B0D0A0F0E|S0104|B0G0A0I0E|S0108|B0J0A0L0E|S010F|B0M0A0M0E|1C0A0A0M0E0\r\n";
+	static uint8_t b[120000];
+	strcpy(dir, "/tmp/riphostXXXXXX");
+	if (!mkdtemp(dir)) { bad++; return; }
+	ok("a name", named("t13", ".ICN"), "T13.ICN"); ok("... its own ending", named("t13.hic", ".ICN"), "T13.HIC"); ok("... none", named("t13", 0), "T13"); ok("a folder in it", named("..\\..\\x/C:a.icn", 0), "A.ICN");
+	ok("only dots", named("..", ".ICN"), "no"); ok("only a folder", named("a/", ".ICN"), "no"); ok("empty", named("", ".ICN"), "no"); ok("signs FAT has not", named("a*b?\001\x90.rip", 0), "A_B___.RIP");
+	ok("a long one keeps its ending", named("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz.icn", 0), "ABCDEFGHIJKLMNOPQRSTUVWXYZA.ICN"); ok("dots at the end", named("a.icn. .", 0), "A.ICN");
+	folder(); in(draw); in("!|1W0t13\r\n");
+	num("an icon written: its length", (long)load("T13.ICN", b, sizeof b), 46); num("... RIPterm's own bytes", memcmp(b, T13, 46), 0);
+	folder(); in("!|v0A0A1010|1I0101000" "10T13\r\n"); num("shown: in the viewport's corner", at(11, 11), 1); num("... past its edge", at(23, 15), 15); num("... the clipboard stays empty", R.cw, 0); num("... what changed", R.dx1, 23); num("... to the row", R.dy1, 15);
+	folder(); in("!|1I0101011" "10T13|1P0A0A00\r\n"); num("clipboard 1: on it too", at(22, 14), 15); num("... its width", R.cw, 13);
+	folder(); in("!|1IHG01000" "10T13\r\n"); num("too far right: nothing", at(628, 1) + at(639, 1), 0); folder(); in("!|1IHE019M" "0" "10T13|1I019M000" "10T13\r\n"); num("a mode there is not: nothing", at(626, 1), 0); num("the bottom cuts it", at(1, 349), 1);
+	folder(); in("!|1I0101000" "10nofile\r\n"); num("none: the box, dotted", at(3, 1) + at(4, 1), 24); num("... its corner", at(1, 38), 0);
+	ok("|1F 0", there("000000T13.ICN"), "1"); ok("|1F 1", there("010000t13.icn"), "1;"); ok("|1F 2", there("020000T13.ICN"), "1.46;"); ok("|1F 3", there("030000T13.ICN"), "1.46.12/24/26.00:10:20;"); ok("|1F 4", there("040000T13.ICN"), "1.T13.ICN:46.12/24/26.00:10:20;");
+	ok("... none", there("040000t13"), "0.T13:0.00/00/00.00:00:00;"); ok("... none, 0", there("000000NOFILE.ICN"), "0"); ok("... none, 3", there("030000NOFILE.ICN"), "0;"); ok("... no folder but this one", there("010000/etc/passwd"), "0;"); ok("... no name", there("010000"), "");
+	folder(); in("!|1W0EMPTY\r\n"); ok("no clipboard: no file", there("010000EMPTY.ICN"), "0;");
+	folder(); in(draw); pc_fail = 2; in("!|1W0HALF\r\n"); pc_fail = -1; ok("a card that is full: no half of it", there("010000HALF.ICN"), "0;");
+	folder(); in(draw); in("!|1W0t13\r\n"); num("over an old one: one file", F.files, 1); num("... its bytes once", F.bytes, 46); F.files = RIPF_FILES; in("!|1W0NEW|1W0T13\r\n"); ok("too many files: no new one", there("010000NEW.ICN"), "0;"); num("... an old one may change", F.files, RIPF_FILES);
+	F.files = 1; F.bytes = RIPF_BYTES - 45; in("!|1W0NEW\r\n"); ok("too many bytes", there("010000NEW.ICN"), "0;"); F.bytes--; in("!|1W0NEW\r\n"); ok("... just enough", there("010000NEW.ICN"), "1;"); num("a size from nowhere", ripf_room(&F, "X", 0xFFFFFFFFu), 0);
+	/* pictures */
+	puts1("A.RIP", "!|c05|X0202"); puts1("B.RIP", "one\r\n!|c03|X03"); puts1("LOOP.RIP", "!|1R00000000LOOP|1R00000000LOOP\r\n"); puts1("ASK.RIP", "\033[!\033[1!!|X0505");
+	folder(); in("!|c04|1R00000000a.rip|X0101\r\n"); num("a picture played", at(2, 2), 5); num("... what follows on the line, in its colour", at(1, 1), 5);
+	folder(); R.text = text; in("!|c04|X01"); ripf_play(&F, "B", 1); in("01\r\nq"); num("a picture from a click, amid a command: the command", at(1, 1), 3); num("... its own last one, cut short", at(3, 0), 3); ok("... its text", plain, "one\r\nq");
+	folder(); in("!|1R00000000LOOP\r\n"); num("a picture in itself: an end", F.deep + pc_open, 0); F.work = 40; in("!|1R00000000LOOP\r\n"); num("... not more than its share", F.work, 0);
+	puts1("D1.RIP", "!|1R00000000D2"); puts1("D2.RIP", "!|1R00000000D3"); puts1("D3.RIP", "!|1R00000000D4"); puts1("D4.RIP", "!|X0404|1R00000000D5"); puts1("D5.RIP", "!|X0606");
+	folder(); in("!|1R00000000D1\r\n"); num("a picture in a picture: four deep", at(4, 4), 15); num("... no fifth", at(6, 6), 0);
+	folder(); back[0] = 0; ripf_play(&F, "ASK", 3); ok("a file asks nothing of the BBS", back, ""); num("... switches nothing off", R.off, 0); num("... draws", at(5, 5), 15);
+	/* hot buttons */
+	put("HOT.ICN", T13, 46); memcpy(b, T13, 46); for (int v = 0; v < 5; v++) memset(b + 4 + v * 8, 0, 8), b[4 + v * 8 + 2] = b[4 + v * 8 + 3] = 0xFF; put("HOT.HIC", b, 46);
+	for (int inv = 0; inv < 2; inv++) {
+		folder(); b36((char *)b, 0); char s[200], g[5];
+		int fl = 1024 + 128 + 4096 + 512 + 2 * inv; b36(g, fl / 1296); b36(g + 2, fl % 1296);
+		snprintf(s, sizeof s, "!|1B000002%s010F080F080700000000000000|1U0A0A000041" "00HOT<><>x\r\n", g); in(s);
+		uint32_t was = sum();
+		num(inv ? "a hot button" : "a hot button that is not to be turned round", at(10, 10), 1); num("... its edge", at(12, 9), 15); rip_press(&R, 0, 1); num("... pressed: its other picture as it is", at(10, 10), 4); num("... its edge turned round", at(12, 9), 0); rip_press(&R, 0, 0); num("... let go", (long)sum(), (long)was);
+		snprintf(s, sizeof s, "!|1K|1U0A0A000041" "00T13<><>x\r\n"); in(s); was = sum(); rip_press(&R, 0, 1); num("... without the other picture: turned round", at(10, 10), 14); rip_press(&R, 0, 0); num("... let go", (long)sum(), (long)was);
+	}
+	/* rubbish: broken icons, any names */
+	int high = 0;
+	for (int k = 0; k < 3000; k++) {
+		seed = (uint32_t)k * 77 + 5;
+		int n = rnd(60);
+		for (int i = 0; i < n; i++) b[i] = (uint8_t)(rnd(256) >> rnd(8));
+		if (n > 3 && rnd(2)) b[1] = b[3] = (uint8_t)rnd(3);
+		put("R.ICN", b, (size_t)n);
+		folder();
+		char s[200], x[3], y[3]; b36(x, rnd(1296)); b36(y, rnd(1296));
+		snprintf(s, sizeof s, "!|1I%s%s0%d%d10R|1P0000%02d0|1W0Q%d\r\n", x, y, rnd(6), rnd(2), rnd(5), rnd(3));
+		in(s);
+		high += pc_open != 0 || F.deep || R.cw > RIP_W || R.ch > RIP_H_;
+	}
+	num("broken icons: nothing is broken by them", high, 0);
+	snprintf((char *)b, 100, "rm -r %s", dir); if (system((char *)b)) bad++;
+}
+
 static uint8_t ref[RIP_W * RIP_H_];
 static int q[RIP_W * RIP_H_];
 static void slow(int x, int y, int border)      /* on the whole screen */
@@ -302,12 +378,14 @@ int main(int argc, char **argv)
 		{ "buttons.rip", 0xc1b30c89 }, { "labels.rip", 0x633eebb6 }, { "labels2.rip", 0x98cf1087 }, { "clip.rip", 0x75c133d7 }, { "region.rip", 0x7fea3c89 }, { "text.rip", 0x12b67c8b } };
 	if (argc < 2) return 2;
 	parser();
+	aside();
 	fields();
 	answers();
 	templates();
 	floods();
 	rubbish();
 	window();
+	files();
 	for (unsigned i = 0; i < sizeof S / sizeof S[0]; i++) {
 		char p[400], g[20], w[20];
 		static char b[20000];

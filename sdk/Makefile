@@ -1774,7 +1774,7 @@ BBS_SRC ?= $(BBSAPP)/bbs.c
 BBSCORE_SRC ?= $(BBSAPP)/bbscore.c
 BBSZM_SRC ?= $(BBSAPP)/zmodem.c
 BBS_OUT ?= $(O4)/bbs
-BBSRIP := rip ripcmd riptext
+BBSRIP := rip ripcmd riptext ripfile
 $(O4)/bbs.mvx: $(BBSAPP)/bbs.c $(BBSAPP)/ripscr.h $(BBSRIP:%=$(BBSAPP)/%.c) $(BBSRIP:%=$(BBSAPP)/%.h) $(BBSAPP)/ripfont.h $(BBSAPP)/ripcell.h $(KB)/snd.h $(BBSAPP)/zfiles.h $(BBSAPP)/zmodem.c $(BBSAPP)/zmodem.h $(BBSAPP)/bbscore.c $(BBSAPP)/bbscore.h $(BBSAPP)/bbfont.h apps/online/online.h $(BBSAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/bbs/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s bbs-mut BBS_SRC=$(BBSAPP)/bbs.c BBSCORE_SRC=$(BBSAPP)/bbscore.c BBS_OUT=$(O4)/bbs
 bbs-mut:
@@ -1791,11 +1791,12 @@ bbs-mut:
 # by hand beside RIPterm 1.54 itself: tests/o53rip/ripterm.py, ripview.c, ripcmp.py
 O53 := $(ROOT)/build/o53rip
 O53S := tests/o53rip
-$(O53)/riphost: $(O53S)/riphost.c $(BBSAPP)/rip.c $(BBSAPP)/rip.h $(BBSAPP)/ripfont.h $(BBSAPP)/ripcmd.c $(BBSAPP)/ripcmd.h $(BBSAPP)/riptext.c $(BBSAPP)/riptext.h $(BBSAPP)/ripcell.h $(BBSAPP)/bbscore.c $(BBSAPP)/bbscore.h $(BBSAPP)/bbfont.h
+$(O53)/riphost: $(O53S)/riphost.c $(O53S)/pcfiles.h $(BBSAPP)/ripfile.c $(BBSAPP)/ripfile.h $(BBSAPP)/rip.c $(BBSAPP)/rip.h $(BBSAPP)/ripfont.h $(BBSAPP)/ripcmd.c $(BBSAPP)/ripcmd.h $(BBSAPP)/riptext.c $(BBSAPP)/riptext.h $(BBSAPP)/ripcell.h $(BBSAPP)/bbscore.c $(BBSAPP)/bbscore.h $(BBSAPP)/bbfont.h
 	@mkdir -p $(O53)
-	gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -Wall -Wextra -I$(BBSAPP) -o $@ $(O53S)/riphost.c $(BBSAPP)/rip.c $(BBSAPP)/ripcmd.c $(BBSAPP)/riptext.c $(BBSAPP)/bbscore.c
+	gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -Wall -Wextra -I$(BBSAPP) -o $@ $(O53S)/riphost.c $(BBSAPP)/rip.c $(BBSAPP)/ripcmd.c $(BBSAPP)/riptext.c $(BBSAPP)/ripfile.c $(BBSAPP)/bbscore.c
 o53rip: $(O53)/riphost $(wildcard $(O53S)/*.rip)
 	@$(O53)/riphost $(O53S)
+	@bash $(O53S)/mut.sh $(O53)
 .PHONY: o53rip
 
 # Б1.5 Monitor.mvx: «Системный монитор» (apps/monitor; moncore.c: the samples, the processes, the rows, built on the PC
@@ -2378,7 +2379,7 @@ o27look: $(O4)/o27look.mvx $(O4)/settings.mvx $(O4)/icon_paint.mvx $(O4)/font.im
 
 # О31 o31about: the window "About" (os/include/about.h) of every program of packages/ built here (tests/o31about)
 O31A    := tests/o31about
-O31APPS := $(foreach p,audius calc catalog charmap clock devices files irc monitor notepad paint play screenshot settings view cards checkers chess corners durak fifteen gomoku mines nardy ships tictac,$(O4)/$(p).mvx)
+O31APPS := $(foreach p,audius calc catalog charmap clock devices files irc monitor notepad paint play screenshot settings view cards checkers chess corners durak fifteen gomoku mines nardy ships tictac,$(O4)/$(p).mvx) $(O4)/bbs.mvx $(O4)/plasma.mvx $(O4)/videotex.mvx
 $(O4)/o31about.mvx: $(O31A)/aboutmain.c tests/o3fs/blobs.S $(ROOT)/build/o6board/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/locale.h os/wm/wmsrv.h ld/mvx.ld
 	@mkdir -p $(O4)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/o31main.o $(O31A)/aboutmain.c

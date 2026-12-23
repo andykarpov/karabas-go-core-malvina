@@ -1,7 +1,7 @@
 /* О49 o49bbs: «BBS» (BBS.mvx, sketch o49-bbs.png A - D) in Russian on the fonts' disk with the net task, against
  * tests/o49bbs/bbssrv.py on the PC, driven through its control port. The list (b1); a BBS of one's own changed (b2); the screen (b3);
  * CP866 chosen for what is there (b4); sixty lines (b5), what has scrolled away (b6), a key: back (b7 = b5); three lines more (b12); no blinking (b10) and
- * blinking again (b11 = b3); the whole screen (b8); a RIPscrip screen (О53; c1 - c7); files by ZMODEM (О52; b13 - b18; run.sh compares them); the keys; the text copied and pasted; the connection lost (b9), again; hung up. */
+ * blinking again (b11 = b3); the whole screen (b8); a RIPscrip screen (О53; c1 - c7), its files (c8 - c10), Tab (c11), a picture from the card (c12); files by ZMODEM (О52; b13 - b18; run.sh compares them); the keys; the text copied and pasted; the connection lost (b9), again; hung up. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -423,6 +423,53 @@ int32_t k_init_task(void *arg)
 	settled();
 	shot_win("c7", TERM_W, TERM_H);
 	check("... in the settings", get_file(CFG, b, sizeof b) > 0 && strstr(b, "\t0\t1\n") != 0, 1);
+
+	/* its files: a folder of its own on the card */
+	mv_mkdir("/sd2/malvina", 0755);
+	menu(2, 1);
+	settled();
+	type("x");
+	check("pictures come: the first half", counted("^zhalf$", 3), 1);
+	quiet(3000);
+	check("... no window", at(ZWIN_W, ZWIN_H, 0), 0);
+	raw_shot("c8");
+	ask("keep go");
+	check("... an icon, a picture; no program", waits("^files 1.4406;0;1;$"), 1);
+	comes(RIP_WW, RIP_WH);
+	settled();
+	shot_win("c9", RIP_WW, RIP_WH);
+	char dir[80];
+	snprintf(dir, sizeof dir, "/sd2/malvina/BBS/localhost_%lu", pp);
+	int32_t dd = mv_opendir(dir), nf = 0;
+	struct mv_dirent de = { .size = sizeof de };
+	while (dd >= 0 && mv_readdir(dd, &de) == 0) nf += de.name[0] != '.';
+	mv_close(dd);
+	check("... three files in its folder", nf, 3);
+	point(cx + 150, cy + 60, 1);
+	quiet(300);
+	say("O49SHOT c10 %d %d %d %d\n", cx - 1, cy - 25, RIP_WW, RIP_WH);
+	say("EMU SHOTS 1 c10\n");
+	quiet(300);
+	m0 = count("^key 74$");
+	point(cx + 150, cy + 60, 0);
+	check("a button with an icon", counted("^key 74$", m0 + 1), 1);
+	type("w");
+	check("a file by XMODEM: no", waits("^nox 1818181818181818"), 1);
+	type("9");
+	counted("^page 9$", 2);
+	settled();
+	long n9 = count("^key 09$");
+	key(0x2B, 0); key(0x2B, 0); key(0x2B, 0); key(0x2B, 225);
+	shot_win("c11", RIP_WW, RIP_WH);
+	m0 = count("^key 6d$");
+	key(0x2B, 225);
+	key(40, 0);
+	check("Tab, Tab, Tab, back, back: the first button; Enter", counted("^key 6d$", m0 + 1), 1);
+	check("... Tab is not sent", count("^key 09$"), n9);
+	menu(2, 1);
+	settled();
+	key(0x2B, 0);
+	check("text: it is", counted("^key 09$", n9 + 1), 1);
 	menu(2, 1);
 
 	/* lost, again, hung up, the list */
@@ -459,6 +506,26 @@ int32_t k_init_task(void *arg)
 	settled();
 	key(0x07, 226);
 	check("Alt+D: the list", comes(LIST_W, LIST_H), 1);
+	/* О53: a picture from the card: its icon beside it, nothing is written */
+	static uint8_t icn[8] = { 7, 0, 0, 0, 0xFF, 0xF0, 0, 0xFF };
+	int32_t fi = mv_open("/disk/Documents/DOT.ICN", MV_O_WRONLY | MV_O_CREAT, 0644);
+	mv_write(fi, icn, 8);
+	mv_close(fi);
+	put_file("/disk/Documents/scene.rip", "!|*|S0901|B0000HR9P|c0E|Y01000400|@2020A picture|1I0A0A00010DOT\r\n!|1C00000Z0Z0|1W0BAD.ICN|1B00000201DU030F080F080700000E07000000|1U2050905F4D00<>Dead<>$NAME$\r\n");
+	settled();
+	key(0x12, 226);
+	check("Alt+O: which picture", comes(FILE_W, FILE_H), 1);
+	quiet(500);
+	key(0x4A, 0);
+	key(40, 0);
+	check("... it is shown", comes(RIP_WW, RIP_WH), 1);
+	settled();
+	at(RIP_WW, RIP_WH, 1);
+	shot_win("c12", RIP_WW, RIP_WH);
+	struct mv_stat st = { .size = sizeof st };
+	check("... wrote nothing", mv_stat("/disk/Documents/BAD.ICN", &st), MV_ENOENT);
+	key(0x07, 226);
+	check("Alt+D: the list again", comes(LIST_W, LIST_H), 1);
 	key(0x1B, 226);
 	int alive = 1;
 	for (int k = 0; k < 300 && (alive = __mv_alive(app)); k++) quiet(10);

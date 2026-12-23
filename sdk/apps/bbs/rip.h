@@ -12,7 +12,7 @@
 #define RIP_FIELDS 128                  /* places to click at */
 #define RIP_POOL 16384                  /* their commands */
 enum { RIP_BUTTON = 1, RIP_INVERT = 2, RIP_CLEAR = 4, RIP_DOWN = 8, RIP_DEFAULT = 16, RIP_RADIO = 32, RIP_CHECK = 64,
-	RIP_SHADOW = 128, RIP_ULINE = 256, RIP_HILITE = 512 };
+	RIP_SHADOW = 128, RIP_ULINE = 256, RIP_HILITE = 512, RIP_HOT = 1024, RIP_HOTON = 2048 };
 struct rip_field {                      /* on the screen, the edges with it; the last one is on top */
 	int16_t x0, y0, x1, y1;
 	uint16_t at, n;                 /* its command: pool + at */
@@ -21,8 +21,12 @@ struct rip_field {                      /* on the screen, the edges with it; the
 	int16_t lx, ly;                 /* a button's text beside it (nl letters behind the command's 0): its place, font, colours */
 	uint16_t nl;
 	uint8_t font, size, fore, back, uline;
+	uint8_t ni;                     /* RIP_HOT: its picture's name behind the text, where it stands */
+	int16_t ix, iy;
 };
 struct rip_style { int w, h, orient, flags, size, fore, back, bright, dark, surface, group, flags2, uline, corner; };
+
+struct rip_aside { uint8_t st, bol, esc, cont, ansi, held, hold[3], local; int len, over; char cmd[RIP_CMD + 1]; };
 
 struct rip {
 	uint8_t *pic;                   /* RIP_W x RIP_H_, a byte a dot (0 .. 15), the caller's, at an address divisible by 4; 0: none yet,
@@ -46,6 +50,7 @@ struct rip {
 	/* the parser */
 	uint8_t off, bol, st, esc, cont;        /* off: ESC [ 1 !; bol: at a line's start */
 	uint8_t ansi, held, hold[3];        /* ESC [ 1 not given on yet */
+	uint8_t local;                  /* a file of the user's is played: the BBS is not answered */
 	int len, over;
 	char cmd[RIP_CMD + 1];
 	/* the caller's: what is no RIPscrip (the text window's), a command not drawn here, a rest during a long command */
@@ -55,7 +60,7 @@ struct rip {
 	void (*before)(void *ctx);      /* a command comes: the text before it goes into the picture first */
 	void (*query)(void *ctx);       /* ESC [ !: the BBS asks for "RIPSCRIP015400" */
 	void (*field)(void *ctx, int i);        /* a radio button or a box came chosen */
-	int (*icon)(void *ctx, const char *name, int n, int x, int y, int *x1, int *y1);        /* a button's picture drawn: 1; x1, y1: behind it */
+	int (*icon)(void *ctx, const char *name, int n, int x, int y, int hot, int *x1, int *y1);       /* a button's picture drawn: 1; x1, y1: behind it; hot: as it looks pressed, 0: there is none */
 	void *ctx;
 	uint32_t work;
 };
@@ -63,6 +68,10 @@ struct rip {
 void rip_init(struct rip *r, uint8_t *pic);     /* text, other, rest, ctx: set after it */
 void rip_feed(struct rip *r, const uint8_t *b, uint32_t n);
 void rip_do(struct rip *r, const char *s, int n);       /* one command, without its |: from a callback of other() too */
+void rip_aside(struct rip *r, struct rip_aside *a);     /* the bytes of a file come now, from a line's start; what was begun waits */
+void rip_back(struct rip *r, const struct rip_aside *a);        /* the file ended, as with a line's end */
+void rip_blit(struct rip *r, int x, int y, const uint8_t *s, int w, int mode); /* a row of dots on the screen as 1P has it; the caller: rip_touch */
+void rip_missing(struct rip *r, int x, int y, const char *what);        /* the box "<what> / not available" */
 void rip_reset(struct rip *r);                  /* RIP_RESET_WINDOWS */
 void rip_seen(struct rip *r);
 void rip_touch(struct rip *r, int x0, int y0, int x1, int y1);  /* the caller has drawn there */

@@ -171,6 +171,8 @@ static int32_t a_lost;
 static uint32_t shown_s = ~0u;
 static int z_busy(void);
 static int r43;
+static const char *r_foot(char *b, size_t n);   /* ripscr.h: a picture that comes; 0: none */
+static const char *v_name(void);                /* a picture from the card is looked at: its name, else 0 */
 
 static void foot(void)                  /* the line under the screen: the connection, how it is read */
 {
@@ -184,13 +186,14 @@ static void foot(void)                  /* the line under the screen: the connec
 	mv_fill(s, &l, C_SEP);
 	snprintf(t, sizeof t, "%02d:%02d:%02d", (int)(e / 3600 % 100), (int)(e / 60 % 60), (int)(e % 60));
 	if (up_at) snprintf(b, sizeof b, T(10, "connected %s"), fixed_time ? fixed_time : t);
-	else snprintf(b, sizeof b, "%s", onl_busy() ? T(11, "connecting…") : T(12, "not connected"));
-	uint32_t c = up_at ? C_ON : onl_busy() ? C_DIM : ONL_C_ERR;
+	else snprintf(b, sizeof b, "%s", v_name() ? v_name() : onl_busy() ? T(11, "connecting…") : T(12, "not connected"));
+	uint32_t c = up_at ? C_ON : v_name() || onl_busy() ? C_DIM : ONL_C_ERR;
 	mv_rect_t dot[2] = { { x, y + 12, 6, 4 }, { x + 1, y + 11, 4, 6 } };
 	mv_fill(s, &dot[0], c);
 	mv_fill(s, &dot[1], c);
 	mv_text(s, r11, x + 10, y + 18, b, -1, c);
-	if (back) snprintf(b, sizeof b, T(13, "%d lines up    Shift+PgDn — down"), back);
+	if (r_foot(b, sizeof b)) {}
+	else if (back) snprintf(b, sizeof b, T(13, "%d lines up    Shift+PgDn — down"), back);
 	else {
 		const char *k = z_busy() ? "ZMODEM" : full ? T(14, "F11 — a window") : T(15, "F11 — full screen");
 		if (ron) snprintf(b, sizeof b, "RIP %s    %s", r43 ? "4:3" : "640×350", k);
@@ -228,12 +231,12 @@ static void term_page(void)
 }
 static void menu_set(void);
 static void z_drop(void);
-static int32_t z_file;
+static int32_t z_file, v_file;
 static mv_rect_t home;                  /* the list's window */
 static void page(void)                  /* the page's elements anew, for the window as it is now */
 {
 	if (u) mv_ui_free(u);
-	a_lost = z_file = 0;
+	a_lost = z_file = v_file = 0;
 	if (!(u = mv_ui_new(w))) { quit = 1; return; }
 	if (term) term_page();
 	else onl_page(T(16, "Where to call:"));
@@ -287,7 +290,7 @@ static void cfg_save(void)
 }
 
 /* ---------------------------------------------------------------- the menu */
-enum { A_LIST = 1, A_AGAIN, A_OFF, A_QUIT, A_COPY, A_PASTE, A_FULL, A_BLINK, A_BACK, A_HELP, A_ABOUT, A_SEND, A_RIP, A_43, A_CP };
+enum { A_LIST = 1, A_AGAIN, A_OFF, A_QUIT, A_COPY, A_PASTE, A_FULL, A_BLINK, A_BACK, A_HELP, A_ABOUT, A_SEND, A_RIP, A_43, A_OPEN, A_CP };
 static struct mv_menu_item menu[MV_MENU_ITEMS];
 static int nmenu;
 static void item(const char *t, uint32_t id, int fl, int lv, uint32_t key, uint32_t mods)
@@ -300,6 +303,7 @@ static void menu_set(void)
 	char cp[BB_CPS][40];
 	nmenu = 0;
 	item(T(20, "File"), 90, 0, 0, 0, 0);
+	item(T(120, "Open a picture .rip…"), A_OPEN, onl_busy() ? MV_MENU_OFF : 0, 1, 0x12, MV_MOD_ALT);        /* Alt+O */
 	item(T(24, "Close"), A_QUIT, 0, 1, 0x1B, MV_MOD_ALT);                   /* Alt+X */
 	item(T(25, "Edit"), 93, 0, 0, 0, 0);
 	item(T(26, "Copy the text"), A_COPY, ron ? MV_MENU_OFF : scr, 1, 0x49, MV_MOD_CTRL);        /* Ctrl+Ins */
@@ -307,7 +311,7 @@ static void menu_set(void)
 	item(T(28, "View"), 94, 0, 0, 0, 0);
 	item(T(29, "Full screen"), A_FULL, scr | (full ? MV_MENU_CHECKED : 0), 1, 0x44, 0);
 	item("", 95, MV_MENU_SEP, 1, 0, 0);
-	item(T(101, "RIP graphics"), A_RIP, scr | (term && !onl_s[onl_sel].plain ? MV_MENU_CHECKED : 0), 1, 0, 0);
+	item(T(101, "RIP graphics"), A_RIP, scr | (v_name() ? MV_MENU_OFF : 0) | (term && !onl_s[onl_sel].plain ? MV_MENU_CHECKED : 0), 1, 0, 0);
 	item(T(102, "Proportions 4:3"), A_43, r43 ? MV_MENU_CHECKED : 0, 1, 0, 0);
 	item("", 98, MV_MENU_SEP, 1, 0, 0);
 	for (int i = 0; i < BB_CPS; i++) {
@@ -319,7 +323,7 @@ static void menu_set(void)
 	item(T(32, "What has scrolled away"), A_BACK, ron ? MV_MENU_OFF : scr, 1, 0x4B, MV_MOD_SHIFT);
 	item(T(33, "Connection"), 97, 0, 0, 0, 0);
 	item(T(34, "The list of BBSes"), A_LIST, scr, 1, 0x07, MV_MOD_ALT);     /* Alt+D */
-	item(T(35, "Call again"), A_AGAIN, term && !onl_busy() ? 0 : MV_MENU_OFF, 1, 0x15, MV_MOD_ALT);  /* Alt+R */
+	item(T(35, "Call again"), A_AGAIN, term && !onl_busy() && !v_name() ? 0 : MV_MENU_OFF, 1, 0x15, MV_MOD_ALT);  /* Alt+R */
 	item(T(98, "Send a file…"), A_SEND, z_busy() ? MV_MENU_OFF : off, 1, 0, 0);
 	item(T(36, "Hang up"), A_OFF, off, 1, 0x0B, MV_MOD_ALT);                /* Alt+H */
 	item(T(39, "Help"), 99, 0, 0, 0, 0);
@@ -397,7 +401,7 @@ static void lost(void)
 {
 	const char *b[3] = { T(45, "Again"), T(46, "The list"), T(24, "Close") };
 	char t[300];
-	int half = z_busy() && Z.why == ZM_RUN && Z.kind == ZM_RECV && z_fd >= 0;
+	int half = z_busy() && !z_pic && Z.why == ZM_RUN && Z.kind == ZM_RECV && z_fd >= 0;
 	snprintf(t, sizeof t, half ? "%s. %s" : "%s", onl_why(), T(100, "The file was not received whole, it is not kept."));
 	ended();
 	a_lost = mv_ui_alert(u, service, t, b, 3);
@@ -414,6 +418,7 @@ static void act(uint32_t id)
 	static const char *const ok[] = { "OK" };
 	switch (id) {
 	case A_LIST: to_list(); break;
+	case A_OPEN: v_ask(); break;
 	case A_AGAIN: connect_again(); break;
 	case A_OFF: ended(); break;
 	case A_QUIT: quit = 1; break;
@@ -439,9 +444,13 @@ static void act(uint32_t id)
 	}
 	case A_BLINK: blinks = !blinks; cfg_save(); show(); menu_set(); break;
 	case A_BACK: look_back(BB_H - 1); break;
-	case A_HELP:
-		mv_ui_alert(u, T(40, "Keys"), T(47, "Every key goes to the BBS: Ctrl + a letter, Esc, F1 – F9 too. For the program: Alt+D the list, Alt+R call again, Alt+H hang up, Alt+X close; Ctrl+Ins copy, Shift+Ins paste; Shift+PgUp, Shift+PgDn or the wheel: what has scrolled away; F10 the menu, F11 the whole screen. Wrong letters: choose other characters in «View»."), ok, 1);
+	case A_HELP: {
+		char t[1400];
+		snprintf(t, sizeof t, ron ? "%s %s" : "%s", T(47, "Every key goes to the BBS: Ctrl + a letter, Esc, F1 – F9 too. For the program: Alt+D the list, Alt+R call again, Alt+H hang up, Alt+X close; Ctrl+Ins copy, Shift+Ins paste; Shift+PgUp, Shift+PgDn or the wheel: what has scrolled away; F10 the menu, F11 the whole screen. Wrong letters: choose other characters in «View»."),
+			T(124, "On a RIP picture Tab goes from button to button, Enter presses it."));
+		mv_ui_alert(u, T(40, "Keys"), t, ok, 1);
 		break;
+	}
 	case A_ABOUT: {
 		const char *const what[] = { T(48, "A telnet terminal for bulletin boards,"), T(49, "the networks before the web"), 0 };
 		const char *const more[] = { T(52, "Characters: the VGA font by Dmitry Bolkhovityanov"), T(118, "RIP: letters by A. V. Hershey, Unscii by Viznut"), T(119, "RIPscrip is a trademark of TeleGrafix Communications, Inc."), 0 };
@@ -470,6 +479,7 @@ static void key_down(const struct mv_event *e)
 	};
 	uint32_t k = e->key, m = e->mods;
 	last_key = k;
+	if (z_busy() && z_pic) { if (k == 0x29) zm_cancel(&Z); return; }
 	if (m & (MV_MOD_ALT | MV_MOD_GUI)) return;
 	if (m & MV_MOD_CTRL) {
 		char c = k >= 0x04 && k <= 0x1D ? (char)(k - 3) : k == 0x2F ? 27 : k == 0x31 ? 28 : k == 0x30 ? 29 : 0;
@@ -477,7 +487,7 @@ static void key_down(const struct mv_event *e)
 		return;
 	}
 	if ((m & MV_MOD_SHIFT) && k == 0x4E) { look_back(1 - BB_H); return; }
-	if ((m & MV_MOD_SHIFT) && k == 0x2B) { say("\033[Z", 3); return; }
+	if ((m & MV_MOD_SHIFT) && k == 0x2B) { if (!r_tab(-1)) say("\033[Z", 3); return; }
 	if (k == 0x43 && full) { full_set(0); return; }         /* F10: back to the window with its menu, as the system does */
 	for (unsigned i = 0; i < sizeof K / sizeof K[0]; i++) if (K[i].key == k) { if (!K[i].s[1] && r_key((uint8_t)K[i].s[0])) return; say(K[i].s, (uint32_t)strlen(K[i].s)); return; }
 }
@@ -500,6 +510,7 @@ static void typed(const struct mv_event *e)     /* a character; not in the BBS's
 }
 static void action(const struct mv_ui_act *a)
 {
+	if (a->what == MV_UI_ANSWER && v_file && a->id == v_file) { v_answer(a->value); return; }
 	if (!term) {
 		if (a->what != MV_UI_PRESS) return;
 		if (a->id == onl_b_go) { onl_go(); if (onl_busy()) cfg_save(); }
@@ -520,7 +531,7 @@ static void net(void)
 	static uint8_t b[1024];
 	static int stage;
 	int news = 0;
-	if (!onl_busy()) { stage = 0; return; }
+	if (!onl_busy()) { stage = 0; v_go(); return; }
 	if (onl_n.stage == ONL_UP && stage != ONL_UP) {         /* in */
 		stage = ONL_UP;
 		snprintf(service, sizeof service, "%s", onl_s[onl_sel].name);
@@ -536,6 +547,7 @@ static void net(void)
 		if (!term || pic) { term = 1; window(); } else { menu_set(); show(); foot(); }
 	}
 	if (zon) zm_tick(&Z, z_ms());
+	if (F) ripf_tick(F);
 	r_next();
 	for (int i = 0; i < 4 && !r_dw; i++) {  /* a question of the BBS: what follows it waits */           /* at most 4 KB at a time: the window stays alive */
 		int32_t k = onl_read(b, sizeof b);
@@ -570,6 +582,7 @@ static uint32_t due(void)
 	if (zw && (d = mv_ui_timeout(zu)) < t) t = d;
 	if (r_dw && (d = mv_ui_timeout(r_du)) < t) t = d;
 	if (z_busy() && t > 4000) t = 4000;
+	if (v_fd >= 0) t = 0;
 	if (term && !fixed_time && t > 100000) t = 100000;
 	return onl_busy() && t > 20000 ? 20000 : t;
 }

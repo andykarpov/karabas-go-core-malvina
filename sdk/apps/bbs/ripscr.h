@@ -5,10 +5,16 @@
 #include "rip.h"
 #include "riptext.h"
 #include "ripcmd.h"
+#include "ripfile.h"
 
 static struct rip *G;                   /* 0: no RIPscrip */
 static struct ript *X;
 static struct ripc *C;
+static struct ripf *F;
+static char r_dir[120];                 /* the BBS's own folder on the card, a looked at picture's; "": there is none */
+static char v_nm[80];                   /* a picture from the card is looked at, no BBS */
+static int32_t v_fd = -1;               /* it is read */
+static const char *v_name(void) { return *v_nm ? v_nm : 0; }
 static int ron, r_new;                  /* the picture is the screen; it has just become it */
 static int r43;                         /* the setting: 4:3 */
 static uint32_t r_lut[256];             /* two dots -> two of RGB565 */
@@ -23,6 +29,11 @@ static int r_nq;
 static mv_win_t *r_dw;                  /* the question */
 static mv_ui_t *r_du;
 static int32_t r_d_ok, r_d_no, r_d_what, r_d_keep;
+
+static int r_tabs, r_hot;               /* Tab goes from field to field, the buttons have keys: the BBS may switch them off */
+static int r_sel = -1, r_fr;            /* the field Tab is on; its frame is drawn: there */
+static struct rip_field r_sf;
+static mv_rect_t r_fd;
 
 static int scr_h(void) { return !ron ? SCR_H : r43 ? 480 : RIP_H_; }
 static int r_y(int y) { return r43 ? y * 48 / 35 : y; } /* a line of the picture -> of the window */
@@ -56,6 +67,22 @@ static void r_put(mv_surface_t *s, int x0, int y0, int x1, int y1)
 		d = dots;
 	}
 }
+static int r_sel_ok(void) { return r_sel >= 0 && r_sel < G->nf && up_at && !r_dw && G->f[r_sel].at == r_sf.at && G->f[r_sel].x0 == r_sf.x0 && G->f[r_sel].y0 == r_sf.y0; }
+static void r_frame(mv_surface_t *s)    /* round the field Tab is on: white and black by turns, over the picture */
+{
+	const int x0 = r_sf.x0, x1 = r_sf.x1, y0 = r_y(r_sf.y0), y1 = r_y(r_sf.y1 + 1) - 1;
+	uint16_t *h = (uint16_t *)dots;
+	for (int i = 0; i <= x1 - x0; i++) h[i] = i & 2 ? 0 : 0xFFFF;
+	mv_put(s, px0 + x0, py0 + y0, h, (uint32_t)(x1 - x0 + 1), 1, SCR_W * 2, MV_FMT_RGB565);
+	mv_put(s, px0 + x0, py0 + y1, h, (uint32_t)(x1 - x0 + 1), 1, SCR_W * 2, MV_FMT_RGB565);
+	for (int i = 0; i <= y1 - y0; i++) dots[i] = i & 2 ? 0 : 0xFFFFFFFFu;
+	mv_put(s, px0 + x0, py0 + y0, dots, 1, (uint32_t)(y1 - y0 + 1), 4, MV_FMT_RGB565);
+	mv_put(s, px0 + x1, py0 + y0, dots, 1, (uint32_t)(y1 - y0 + 1), 4, MV_FMT_RGB565);
+	r_fd = (mv_rect_t){ x0, r_sf.y0, x1 - x0 + 1, r_sf.y1 - r_sf.y0 + 1 };
+	mv_rect_t r = { px0 + x0, py0 + y0, x1 - x0 + 1, y1 - y0 + 1 };
+	mv_win_update(w, &r);
+	r_fr = 1;
+}
 static void r_show(void)
 {
 	mv_surface_t *s = term ? mv_win_surface(w) : 0;
@@ -71,8 +98,11 @@ static void r_show(void)
 	}
 	on = phase && up_at && !r_dw && ript_cursor(X, &x, &y, &cw, &ch);
 	if (r_cur && (!on || x != r_cx || y != r_cy || cw != r_cw || ch != r_ch)) { rip_touch(G, r_cx, r_cy, r_cx + r_cw - 1, r_cy + r_ch - 1); r_cur = 0; }
+	const int sel = r_sel_ok();
+	if (r_fr && (!sel || r_fd.x != r_sf.x0 || r_fd.y != r_sf.y0)) { rip_touch(G, r_fd.x, r_fd.y, r_fd.x + r_fd.w - 1, r_fd.y + r_fd.h - 1); r_fr = 0; }
 	int any = G->dx0 <= G->dx1 && G->dy0 <= G->dy1;
-	if (!any && (!on || r_cur)) return;
+	const int fr = sel && (!r_fr || (any && G->dx0 <= r_sf.x1 && G->dx1 >= r_sf.x0 && G->dy0 <= r_sf.y1 && G->dy1 >= r_sf.y0));
+	if (!any && !fr && (!on || r_cur)) return;
 	mv_rect_t r = { 0, 0, 0, 0 };
 	if (any) {
 		int x0 = G->dx0 & ~1, x1 = G->dx1 | 1;
@@ -81,6 +111,7 @@ static void r_show(void)
 		mv_win_update(w, &r);
 		rip_seen(G);
 	}
+	if (fr) r_frame(s);
 	r_cur = 0;
 	if (on) {
 		r = (mv_rect_t){ px0 + x, py0 + r_y(y + ch) - 2, cw, 2 };
@@ -88,6 +119,92 @@ static void r_show(void)
 		mv_win_update(w, &r);
 		r_cur = 1; r_cx = x; r_cy = y; r_cw = cw; r_ch = ch;
 	}
+}
+
+/* ---------------------------------------------------------------- the BBS's files: /sd2/malvina/BBS/<host>_<port>, no others (ripfile.c) */
+static char r_wrote[160];
+static const char *r_file(char *b, size_t n, const char *name) { snprintf(b, n, "%s/%s", r_dir, name); return b; }
+static void r_folder(void) { mv_mkdir("/sd2/malvina/BBS", 0755); mv_mkdir(r_dir, 0755); }
+static int r_fopen(void *ctx, const char *name, int write)
+{
+	char p[160];
+	(void)ctx;
+	if (!*r_dir || (write && *v_nm)) return -1;
+	if (!write) return mv_open(r_file(p, sizeof p, name), MV_O_RDONLY, 0);
+	r_folder();
+	return mv_open(r_file(r_wrote, sizeof r_wrote, name), MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+}
+static int32_t r_fread(void *ctx, int h, uint8_t *b, uint32_t n) { (void)ctx; return mv_read(h, b, n); }
+static int r_fwrite(void *ctx, int h, const uint8_t *b, uint32_t n) { (void)ctx; return mv_write(h, b, n) == (int32_t)n ? 0 : -1; }
+static int r_fclose(void *ctx, int h, int whole)
+{
+	(void)ctx;
+	int no = mv_close(h) < 0;
+	if (!whole) mv_unlink(r_wrote);
+	return no ? -1 : 0;
+}
+static int r_fstat(void *ctx, const char *name, struct ripf_stat *s)
+{
+	char p[160];
+	struct mv_stat st = { .size = sizeof st };
+	(void)ctx;
+	if (!*r_dir || mv_stat(r_file(p, sizeof p, name), &st) < 0 || (st.mode & MV_S_IFMT) == MV_S_IFDIR) return -1;
+	time_t t = (time_t)st.mtime;
+	const struct tm *d = localtime(&t);
+	*s = (struct ripf_stat){ st.bytes > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)st.bytes, d->tm_year + 1900, d->tm_mon + 1, d->tm_mday, d->tm_hour, d->tm_min, d->tm_sec };
+	return 0;
+}
+static void r_fscan(void *ctx, uint32_t *files, uint32_t *bytes)
+{
+	struct mv_dirent e = { .size = sizeof e };
+	(void)ctx;
+	int32_t d = *r_dir ? mv_opendir(r_dir) : -1;
+	if (d < 0) return;
+	while (mv_readdir(d, &e) == 0) if ((e.mode & MV_S_IFMT) != MV_S_IFDIR) { ++*files; *bytes += e.bytes > RIPF_BYTES ? RIPF_BYTES : (uint32_t)e.bytes; }
+	mv_close(d);
+}
+static int r_icon(void *ctx, const char *s, int n, int x, int y, int hot, int *x1, int *y1) { (void)ctx; return ripf_icon(F, s, n, x, y, hot, x1, y1); }
+
+/* |9: it sends pictures (zfiles.h) */
+static char r_in[RIPF_NAME];
+static uint32_t r_left, r_was_size;
+static int r_was_old;
+static int r_rx_open(const char *sent, uint32_t size)
+{
+	struct ripf_stat o = { 0 };
+	if (!F || !*r_dir || z_pic == 4 || !ripf_name(r_in, sent, (int)strlen(sent), z_pic == 3 ? ".ICN" : ".RIP")) return 1;
+	const char *e = strrchr(r_in, '.');
+	if (strcmp(e, ".RIP") && strcmp(e, ".ICN") && strcmp(e, ".HIC")) return 1;
+	if (!ripf_room(F, r_in, size)) return 1;
+	r_was_old = r_fstat(0, r_in, &o) == 0;
+	r_was_size = o.size;
+	r_left = RIPF_BYTES - (F->bytes - (r_was_old && o.size <= F->bytes ? o.size : 0));
+	r_folder();
+	snprintf(z_name, sizeof z_name, "%s", r_in);
+	r_file(z_path, sizeof z_path, r_in);
+	snprintf(z_part, sizeof z_part, "%s.part", z_path);
+	return 0;
+}
+static int r_rx_more(uint32_t n) { if (n > r_left) return -1; r_left -= n; return 0; }
+static void r_rx_done(int whole)
+{
+	if (!F) return;
+	if (!whole) { F->known = 0; return; }
+	ripf_kept(F, r_in, r_was_size, r_was_old);
+	if ((z_pic == 1 || z_pic == 6) && !strcmp(strrchr(r_in, '.'), ".RIP")) ripf_play(F, r_in, (int)strlen(r_in));     /* types 0, 5: shown at once */
+}
+static void r_block(const char *s, int n)               /* |9 ESC mode protocol type:2 .. */
+{
+	if (n < 6 || s[1] != 27) return;
+	if (s[2] == '0' && s[3] == '7') { z_soon = mv_time_us() + 60000000; z_soon_type = rip_num(s, n, 4, 2); }
+	else if (s[2] == '0') say("\30\30\30\30\30\30\30\30\b\b\b\b\b\b\b\b\b\b", 18);    /* by XMODEM and such: we have ZMODEM only */
+}                                       /* mode 1, it wants a file: its rz begins, the question which one comes by itself (zfiles.h) */
+static const char *r_foot(char *b, size_t n)
+{
+	if (!zon || !z_pic || z_fd < 0) return 0;
+	if (Z.size) snprintf(b, n, T(122, "receiving a picture: %s, %d %%"), z_name, (int)((uint64_t)(Z.pos < Z.size ? Z.pos : Z.size) * 100 / Z.size));
+	else snprintf(b, n, T(123, "receiving a picture: %s"), z_name);
+	return b;
 }
 
 /* ---------------------------------------------------------------- the answers kept for a BBS: <Settings>/bbs.ans */
@@ -195,6 +312,7 @@ static void r_act(void *ctx, const char *n)
 	(void)ctx;
 #define IS(s) (!strcmp(n, s))
 	const int all = IS("SAVEALL"), back1 = IS("RESTOREALL") || IS("RESTALL");
+	if (*n == '>') { ripf_play(F, n + 1, (int)strlen(n + 1)); return; }
 	if (!ron) { if (IS("BEEP")) mv_beep(MV_BEEP_INFO); return; }
 	ript_flush(X);
 	if (IS("RESET")) { rip_do(G, "*", 1); return; }
@@ -204,6 +322,8 @@ static void r_act(void *ctx, const char *n)
 	if (IS("DTW")) { ript_off(X); return; }
 	if (IS("CON") || IS("COFF")) { X->cursor = IS("CON"); return; }
 	if (IS("PCB")) { rip_paste(G, G->cx, G->cy, 0); return; }
+	if (IS("TABON") || IS("TABOFF")) { r_tabs = IS("TABON"); if (!r_tabs) r_sel = -1; return; }
+	if (IS("HKEYON") || IS("HKEYOFF")) { r_hot = IS("HKEYON"); return; }
 	if (IS("BEEP") || IS("BLIP") || IS("MUSIC") || IS("PHASER") || !strncmp(n, "REVPHASER", 9)) { mv_beep(MV_BEEP_INFO); return; }
 	if (IS("ALARM")) { mv_beep(MV_BEEP_ERROR); return; }
 	if ((all || IS("SMF")) && (r_fields || (r_fields = malloc(sizeof *r_fields)))) {
@@ -327,7 +447,9 @@ static void r_d_event(const struct mv_event *ev)        /* its window's (0: a ti
 /* ---------------------------------------------------------------- the commands */
 static void r_command(const char *s, int n)             /* of level 1: a query, a variable */
 {
-	if (s[1] == 'D') r_done(ripc_define(C, s + 2, n - 2));
+	if (*v_nm) return;
+	if (s[1] == 'F') { char b[120]; int k = ripf_query(F, s + 2, n - 2, b, sizeof b); if (k) say(b, (uint32_t)k); }
+	else if (s[1] == 'D') r_done(ripc_define(C, s + 2, n - 2));
 	else if (n >= 6 && s[2] == '0') { r_cells = 0; r_done(ripc_query(C, s + 6, n - 6)); }
 	else if (n >= 6 && (s[2] == '1' || s[2] == '2')) {
 		int k = s[2] - '1';
@@ -361,7 +483,9 @@ static void r_done(int r)               /* of ripcmd.c: an answer to send, or th
 static void r_other(void *ctx, const char *s, int n)
 {
 	(void)ctx;
-	if (ript_command(X, s, n) || n < 2 || s[0] != '1' || (s[1] != 27 && s[1] != 'D')) return;
+	if (ript_command(X, s, n) || n < 2 || (*v_nm && s[0] == '9')) return;
+	if (s[0] == '9') { r_block(s, n); return; }
+	if (ripf_command(F, s, n) || s[0] != '1' || (s[1] != 27 && s[1] != 'D' && s[1] != 'F')) return;
 	if (!r_dw) { r_command(s, n); return; }
 	if (r_nq + n + 2 > (int)sizeof r_q) return;
 	r_q[r_nq++] = (uint8_t)(n >> 8);
@@ -394,9 +518,18 @@ static void r_press(int i)              /* the field i: its command */
 	r_cells = 0;
 	if (up_at && !r_dw && !z_busy()) r_done(ripc_click(C, G, i));
 }
+static int r_tab(int d)                 /* to the next field or the one before */
+{
+	if (!ron || !up_at || r_dw || z_busy() || !r_tabs || !G->nf) return 0;
+	r_sel = r_sel_ok() ? (r_sel + d + G->nf) % G->nf : d > 0 ? 0 : G->nf - 1;
+	r_sf = G->f[r_sel];
+	r_show();
+	return 1;
+}
 static int r_key(int c)                 /* a byte typed: a button's key */
 {
-	int i = ron && up_at && !r_dw && !z_busy() ? rip_key(G, c) : -1;
+	if (c == '\t') return r_tab(1);
+	int i = !ron || !up_at || r_dw || z_busy() ? -1 : (c == 13 || c == ' ') && r_sel_ok() ? r_sel : r_hot ? rip_key(G, c) : -1;
 	if (i < 0) return 0;
 	r_press(i);
 	r_show();
@@ -445,23 +578,30 @@ static void r_drop(void)
 	free(G);
 	free(X);
 	free(C);
+	free(F);
 	G = 0;
 	X = 0;
 	C = 0;
+	F = 0;
+	if (v_fd >= 0) mv_close(v_fd);
+	v_fd = -1;
+	*v_nm = *r_dir = 0;
+	z_soon = 0;
 	B.pic = 0;
 	ron = r_new = r_cur = r_nq = r_nclick[0] = r_nclick[1] = r_text.kept = 0;
-	r_held = -1;
+	r_held = r_sel = -1;
+	r_fr = 0;
+	r_tabs = r_hot = 1;
 	if (r_hand) { r_hand = 0; mv_win_cursor(w, MV_CURSOR_ARROW); }
 }
-static void r_start(void)               /* a connection to a BBS with RIPscrip on */
+static int r_new_all(void)              /* 0: no memory */
 {
-	const struct onl_service *s = &onl_s[onl_sel];
 	r_drop();
-	if (s->plain) return;
 	G = malloc(sizeof *G);
 	X = malloc(sizeof *X);
 	C = malloc(sizeof *C);
-	if (!G || !X || !C) { r_drop(); return; }
+	F = malloc(sizeof *F);
+	if (!G || !X || !C || !F) { r_drop(); return 0; }
 	rip_init(G, 0);
 	G->text = r_words;
 	G->other = r_other;
@@ -475,7 +615,62 @@ static void r_start(void)               /* a connection to a BBS with RIPscrip o
 	C->act = r_act;
 	C->get = r_get;
 	C->set = r_set;
+	ripf_init(F, G);
+	F->open = r_fopen; F->read = r_fread; F->write = r_fwrite; F->close = r_fclose; F->stat = r_fstat; F->scan = r_fscan;
+	G->icon = r_icon;
+	return 1;
+}
+static void r_start(void)               /* a connection to a BBS with RIPscrip on */
+{
+	const struct onl_service *s = &onl_s[onl_sel];
+	struct mv_stat st = { .size = sizeof st };
+	r_drop();
+	if (s->plain || !r_new_all()) return;
+	if (mv_stat("/sd2/malvina", &st) == 0) {
+		int n = snprintf(r_dir, sizeof r_dir, "/sd2/malvina/BBS/");
+		for (const char *h = s->host; *h && n < 90; h++) r_dir[n++] = (*h >= 'a' && *h <= 'z') || (*h >= 'A' && *h <= 'Z') || (*h >= '0' && *h <= '9') || *h == '-' || *h == '.' ? *h : '_';
+		snprintf(r_dir + n, sizeof r_dir - (size_t)n, "_%d", s->port);
+	}
 	snprintf(r_who, sizeof r_who, "%s:%d", s->host, s->port);
 	r_load();
 	B.pic = r_feed;
+}
+
+/* ---------------------------------------------------------------- a picture from the card, no BBS: its icons beside it, nothing is written */
+static void v_ask(void)
+{
+	struct mv_ui_file f = { sizeof f, 0, T(121, "A RIPscrip picture"), 0, "RIP\trip" };
+	if (v_file || onl_busy()) return;
+	v_file = mv_ui_file(u, &f);
+	if (v_file < 0) v_file = 0;
+}
+static void v_answer(int32_t v)
+{
+	static const char *const ok[] = { "OK" };
+	char p[300];
+	v_file = 0;
+	if (v != 0 || mv_ui_file_path(u, p, sizeof p) <= 0 || onl_busy()) return;
+	char *s = strrchr(p, '/');
+	int32_t fd = mv_open(p, MV_O_RDONLY, 0);
+	if (!s || fd < 0) { if (fd >= 0) mv_close(fd); mv_ui_alert(u, T(121, "A RIPscrip picture"), T(95, "The file cannot be read"), ok, 1); return; }
+	if (r_new_all()) r_before(0);
+	if (!ron) { mv_close(fd); to_list(); mv_ui_alert(u, T(121, "A RIPscrip picture"), T(211, "Not enough memory"), ok, 1); return; }
+	*s = 0;
+	if (strlen(p) < sizeof r_dir) strcpy(r_dir, p);
+	snprintf(v_nm, sizeof v_nm, "%s", s + 1);
+	snprintf(service, sizeof service, "%s", s + 1);
+	v_fd = fd;
+	r_new = back = 0;
+	term = 1;
+	window();
+}
+static void v_go(void)                  /* some more of it: the window stays alive */
+{
+	static uint8_t b[1024];
+	if (v_fd < 0) return;
+	int32_t k = mv_read(v_fd, b, sizeof b);
+	ripf_tick(F);
+	if (k > 0) rip_feed(G, b, (uint32_t)k);
+	else { mv_close(v_fd); v_fd = -1; rip_feed(G, (const uint8_t *)"\r\n", 2); }
+	r_show();
 }
