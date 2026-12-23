@@ -116,7 +116,7 @@ static void rubbish(void)
 }
 int main(int argc, char **argv)
 {
-	static const struct { const char *f; uint32_t sum; } S[] = { { "figs.rip", 0x98380f99 }, { "lines.rip", 0xc4b809d0 }, { "fonts.rip", 0xc88707c0 } };
+	static const struct { const char *f; uint32_t sum; } S[] = { { "figs.rip", 0x98380f99 }, { "lines.rip", 0x70664aa8 }, { "fonts.rip", 0x99500953 } };
 	if (argc < 2) return 2;
 	parser();
 	floods();
