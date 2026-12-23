@@ -14,6 +14,7 @@ mutant() {   # $1 = what, $2 = catalog.c | cstore.c, $3 = sed script, $4 = the m
 		true
 	) &
 }
+mutant "О50: «Проверить» does nothing" catalog.c 's/^\telse if (a->id == e_check) check_now(1);$//'
 mutant "О34: the open window not told of a check" catalog.c 's/^\tif (dw) mv_dir_watch(dw, 2, PKG_DIR);$/\t(void)0;/'
 mutant "О34: told, not read again" catalog.c 's/if (c == checked) stale = 0;/if (1) stale = 0;/'
 mutant "О34: the old for this system not taken" cstore.c 's/CAT_KEY, this_os(), /CAT_KEY, 0x7FFF, /g'

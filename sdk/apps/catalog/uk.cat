@@ -39,8 +39,8 @@
 19 версія %s · %s
 # The catalogue is being read…
 20 Каталог читається…
-# No catalogue yet: press “Check now”.
-21 Каталогу ще немає: натисніть «Перевірити зараз».
+# No catalogue yet: press “Check”.
+21 Каталогу ще немає: натисніть «Перевірити».
 # Nothing found.
 22 Нічого не знайшлося.
 # Everything is up to date.
@@ -111,6 +111,8 @@
 65 Перевіряти раз на добу
 # Find
 66 Знайти
+# Check
+67 Перевірити
 # File
 70 Файл
 # Check now

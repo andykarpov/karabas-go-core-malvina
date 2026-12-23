@@ -238,9 +238,9 @@ static void main_(void)
 
 	static char was[8192];
 	strcpy(was, text(K "catalog.txt"));
-	t = start("sig", 0);                    /* asked by the menu's Ctrl+R */
+	t = start("sig", 0);                    /* asked by the button «Проверить» (О50); below: by the menu's Ctrl+R */
 	quiet(4000);
-	key(21, 224);
+	click(644, 86);
 	quiet(4000);
 	shot("e4");
 	key(40, 0);
