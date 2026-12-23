@@ -123,6 +123,12 @@ void ript_init(struct ript *t, struct rip *r, int cp)
 	place(t, 0, 0, 0, 79, 42);
 }
 void ript_off(struct ript *t) { ript_flush(t); t->on = 0; }
+void ript_window(struct ript *t, int on, int font, int wrap, int x0, int y0, int x1, int y1)
+{
+	if (!on) { ript_off(t); return; }
+	t->wrap = wrap;
+	place(t, font, x0, y0, x1, y1);
+}
 static void to(struct ript *t, int x, int y)
 {
 	t->x = x < 0 ? 0 : x >= COLS(t) ? COLS(t) - 1 : x;

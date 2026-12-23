@@ -59,5 +59,6 @@ void bb_cp(struct bb *b, int cp);                       /* another code page: wh
 const uint32_t *bb_line(const struct bb *b, int r, int back);   /* the row r with the screen "back" lines up */
 int bb_text(const struct bb *b, int back, char *out, int n);    /* the 25 rows as UTF-8, no spaces at the ends */
 int bb_key(const struct bb *b, uint32_t c, uint8_t out[8]);     /* a character typed -> its bytes; 0: not in the code page */
+int bb_utf8(int cp, const char *s, char *out, int n);   /* a line in the BBS's characters -> UTF-8; its length */
 int bb_utf(const char **s, const char *end, uint32_t *c);       /* the next character of a UTF-8 text; 0: the end */
 #endif

@@ -80,7 +80,7 @@ static void fields(void)
 /* ---- what is sent (ripcmd.c): RIPterm's own answers to the same questions, 2026-12-23, but where a comment says else */
 static struct ripc C;
 static char said[6000], vars[600];
-static void env(void *c, struct ripc_env *e) { (void)c; *e = (struct ripc_env){ 2026, 12, 23, 23, 34, 56, 320, 100, 5, 1, 1, 0, 0, 79, 42, 0, 0, 0, 1 }; }
+static void env(void *c, struct ripc_env *e) { (void)c; *e = (struct ripc_env){ 2026, 12, 23, 23, 34, 56, 320, 100, 5, 0, 1, 1, 0, 0, 79, 42, 0, 0, 0, 1 }; }
 static void act(void *c, const char *n) { (void)c; add(said, "{", 1); add(said, n, strlen(n)); add(said, "}", 1); }
 static int get(void *c, const char *n, char *b, int size)
 {

@@ -129,6 +129,30 @@
 99 Сначала попросите BBS принять файл (Upload) по протоколу ZMODEM. Когда она будет его ждать, вопрос, какой файл отправить, появится сам.
 # The file was not received whole, it is not kept.
 100 Файл принят не целиком, он не сохранён.
+# RIP graphics
+101 Графика RIP
+# Proportions 4:3
+102 Пропорции 4:3
+# The BBS offers a choice
+110 BBS предлагает выбрать
+# The BBS asks
+111 BBS спрашивает
+# Choose:
+112 Выберите:
+# Remember the answer for this BBS
+113 Запомнить ответ для этой BBS
+# The variable %s. Without your answer the BBS gets an empty line.
+114 Переменная %s. Без вашего ответа на BBS уйдёт пустая строка.
+# Choose
+115 Выбрать
+# Answer
+116 Ответить
+# Do not answer
+117 Не отвечать
+# RIP: letters by A. V. Hershey, Unscii by Viznut
+118 RIP: буквы А. В. Херши и Unscii (Viznut)
+# RIPscrip is a trademark of TeleGrafix Communications, Inc.
+119 RIPscrip — товарный знак TeleGrafix Communications, Inc.
 # %s: not found
 200 %s: не найден
 # %s:%s: no connection

@@ -25,7 +25,8 @@ struct rip_field {                      /* on the screen, the edges with it; the
 struct rip_style { int w, h, orient, flags, size, fore, back, bright, dark, surface, group, flags2, uline, corner; };
 
 struct rip {
-	uint8_t *pic;                   /* RIP_W x RIP_H_, a byte a dot (0 .. 15), the caller's, at an address divisible by 4 */
+	uint8_t *pic;                   /* RIP_W x RIP_H_, a byte a dot (0 .. 15), the caller's, at an address divisible by 4; 0: none yet,
+	                                 * before() gives it, empty, or sets over */
 	uint8_t pal[16], newpal;        /* the colours: EGA's 64 (rgbRGB); newpal: they changed, the caller clears it */
 	int dx0, dy0, dx1, dy1;         /* what was drawn since rip_seen(): dx1 < dx0: nothing */
 	/* the state of the drawing */
@@ -61,6 +62,7 @@ struct rip {
 
 void rip_init(struct rip *r, uint8_t *pic);     /* text, other, rest, ctx: set after it */
 void rip_feed(struct rip *r, const uint8_t *b, uint32_t n);
+void rip_do(struct rip *r, const char *s, int n);       /* one command, without its |: from a callback of other() too */
 void rip_reset(struct rip *r);                  /* RIP_RESET_WINDOWS */
 void rip_seen(struct rip *r);
 void rip_touch(struct rip *r, int x0, int y0, int x1, int y1);  /* the caller has drawn there */

@@ -463,6 +463,17 @@ static int utf(char *o, uint32_t c)
 	o[0] = (char)(0xE0 | c >> 12); o[1] = (char)(0x80 | (c >> 6 & 0x3F)); o[2] = (char)(0x80 | (c & 0x3F));
 	return 3;
 }
+int bb_utf8(int cp, const char *s, char *out, int n)
+{
+	int k = 0;
+	for (; *s && k < n - 4; s++) {
+		uint8_t c = (uint8_t)*s;
+		if (c < 0x20) continue;
+		if (cp == BB_UTF8 || c < 0x7F) out[k++] = (char)c; else k += utf(out + k, BB_CODE[BB_CP[cp][c]]);
+	}
+	out[k] = 0;
+	return k;
+}
 int bb_text(const struct bb *b, int back, char *out, int n)
 {
 	int k = 0;

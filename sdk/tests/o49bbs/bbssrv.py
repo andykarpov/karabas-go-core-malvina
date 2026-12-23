@@ -5,7 +5,7 @@
 
 Telnet's options are asked at the start. A key: 0 the start, 1 a page in CP866, 2 sixty lines, 3 three lines more. Files by ZMODEM
 (zmpy.py): 4 one, in its middle "zhalf" and the line "go" waited for; 5 two, a byte damaged; 6 one, stopped in the middle for ever;
-7 one is taken; 8 one, the connection closed in its middle. Kept for the control port: "conn", "key XX" (each byte), "tel XX XX" (an
+7 one is taken; 8 one, the connection closed in its middle. 9 a RIPscrip screen (О53). Kept for the control port: "conn", "key XX" (each byte), "tel XX XX" (an
 option answered), "sub HEX" (a subnegotiation), "page N" (sent), "zsent N" (N: how often back), "zgot NAME TOLD GOT", "zcan".
 O49_LRZSZ=1: the two files of 5 and the first of 7 go by sz and rz of this PC (not in make check: its frames are the same)."""
 import os
@@ -56,7 +56,28 @@ def few():
     return b''.join(b'\r\n\x1b[1;33mmore %d' % k for k in range(1, 4))
 
 
-PAGES = {0x30: start, 0x31: cyr, 0x32: lines, 0x33: few}
+def b36(*v):
+    d = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    return ''.join(d[k // 36] + d[k % 36] for k in v)
+
+
+def rip():                                      # О53: the sketch's screen: a list, a question, a plain button, text
+    def poly(c, *p):
+        return '!|c%s|S01%s|p%s%s\r\n' % (b36(c), b36(c), b36(len(p) // 2), b36(*p))
+    s = '\r\n\x1b[!!|*|S0201|B%s|S0305|B%s\r\n' % (b36(0, 0, 639, 199), b36(0, 130, 639, 199))
+    s += '!|S0108|B%s|c0F|S010E|o%s\r\n' % (b36(0, 200, 639, 349), b36(505, 97, 50, 37))
+    s += poly(3, 0, 199, 90, 110, 150, 160, 240, 80, 380, 199) + poly(2, 280, 199, 400, 130, 470, 172, 540, 140, 639, 199)
+    s += '!|c00|Y01000400|@%sMalvina BBS|c0E|@%sMalvina BBS\r\n' % (b36(30, 15), b36(27, 12))
+    s += '!|Y06000100|1K|1B00000201DU03010F0F0807000000000000\r\n'
+    for x, y, t, k, cmd in ((30, 227, 'Messages', 'M', 'm^M'), (180, 227, 'Files', 'F', '((*File area::new@New files,pic@_Pictures,mus@Music,find@Search by name))^M'),
+                            (330, 227, 'Games', 'G', '$X$^M'), (480, 227, 'Chat', 'C', '<$FULL_NAME$>^M'), (480, 293, 'Bye', 'B', 'b^M')):
+        s += '!|1U%s0000<>%s<>%s\r\n' % (b36(x, y, x + 130, y + 33, ord(k)), t, cmd)
+    s = s.replace('0000<>', '00<>')
+    s += '!|S0100|B%s|c0F|R%s|w%s10\r\n' % (b36(30, 293, 460, 326), b36(30, 293, 460, 326), b36(5, 38, 56, 39))
+    return (s + '\x1b[1;32mClick a button or press its key\r\n').encode('cp437')
+
+
+PAGES = {0x30: start, 0x31: cyr, 0x32: lines, 0x33: few, 0x39: rip}
 
 
 DIR = sys.argv[2] if len(sys.argv) > 2 else None
@@ -180,6 +201,9 @@ def serve(c):
                     P.keep('tel %02x %02x' % (v, f.read(1)[0]))
                     continue
             P.keep('key %02x' % k[0])
+            if k == b'R':                           # the answer to ESC[!
+                P.keep('rip R' + f.read(13).decode('latin-1'))
+                continue
             if 0x34 <= k[0] <= 0x38:
                 files(c, f, k[0])
             if k[0] in PAGES:

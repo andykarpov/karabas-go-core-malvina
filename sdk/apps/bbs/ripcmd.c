@@ -66,11 +66,12 @@ static int value(const struct ripc_env *e, const char *n, char *b, size_t z)    
 	if (IS("WDAY")) F("%d", wd);
 	if (IS("WOY")) F("%02d", (yd + 7 - wd) / 7);
 	if (IS("WOYM")) F("%02d", (yd + 7 - (wd + 6) % 7) / 7);
-	if (IS("X")) F("%04d", e->mx);
-	if (IS("Y")) F("%04d", e->my);
-	if (IS("XY")) F("%04d:%04d", e->mx, e->my);
+	const int m = e->cells ? 2 : 4;
+	if (IS("X")) F("%0*d", m, e->mx);
+	if (IS("Y")) F("%0*d", m, e->my);
+	if (IS("XY")) F("%0*d:%0*d", m, e->mx, m, e->my);
 	if (IS("M")) F("%d%d%d", e->mb & 1, e->mb >> 1 & 1, e->mb >> 2 & 1);
-	if (IS("XYM")) F("%04d:%04d:%d%d%d", e->mx, e->my, e->mb & 1, e->mb >> 1 & 1, e->mb >> 2 & 1);
+	if (IS("XYM")) F("%0*d:%0*d:%d%d%d", m, e->mx, m, e->my, e->mb & 1, e->mb >> 1 & 1, e->mb >> 2 & 1);
 	if (IS("TWFONT")) F("%d", e->tw ? e->font : 0);
 	if (IS("TWW")) F("%d", e->tw ? e->x1 - e->x0 + 1 : 0);
 	if (IS("TWH")) F("%d", e->tw ? e->y1 - e->y0 + 1 : 0);

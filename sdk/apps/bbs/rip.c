@@ -717,7 +717,7 @@ int rip_num(const char *s, int n, int at, int w)
 void rip_seen(struct rip *r) { r->dx0 = W; r->dy0 = H; r->dx1 = r->dy1 = -1; }
 static void erase(struct rip *r)
 {
-	if (!r->von) return;
+	if (!r->von || !r->pic) return;
 	for (int y = r->vy0; y <= r->vy1; y++) memset(r->pic + y * W + r->vx0, 0, (size_t)(r->vx1 - r->vx0 + 1));
 	dirty(r, 0, 0, W - 1, H - 1);
 }
@@ -880,6 +880,13 @@ static void done(struct rip *r)
 	if (r->before) r->before(r->ctx);
 	if (!r->over) run(r);
 	r->len = r->over = 0;
+}
+void rip_do(struct rip *r, const char *s, int n)
+{
+	memcpy(r->cmd, s, (size_t)n);
+	r->len = n;
+	run(r);
+	r->len = 0;
 }
 void rip_feed(struct rip *r, const uint8_t *b, uint32_t n)
 {

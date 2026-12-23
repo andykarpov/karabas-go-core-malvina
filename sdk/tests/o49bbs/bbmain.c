@@ -1,7 +1,7 @@
 /* О49 o49bbs: «BBS» (BBS.mvx, sketch o49-bbs.png A - D) in Russian on the fonts' disk with the net task, against
  * tests/o49bbs/bbssrv.py on the PC, driven through its control port. The list (b1); a BBS of one's own changed (b2); the screen (b3);
  * CP866 chosen for what is there (b4); sixty lines (b5), what has scrolled away (b6), a key: back (b7 = b5); three lines more (b12); no blinking (b10) and
- * blinking again (b11 = b3); the whole screen (b8); files by ZMODEM (О52; b13 - b18; run.sh compares them); the keys; the text copied and pasted; the connection lost (b9), again; hung up. */
+ * blinking again (b11 = b3); the whole screen (b8); a RIPscrip screen (О53; c1 - c7); files by ZMODEM (О52; b13 - b18; run.sh compares them); the keys; the text copied and pasted; the connection lost (b9), again; hung up. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,6 +71,8 @@ static void type(const char *t)
 #define LIST_H 440
 #define TERM_W 642                      /* the screen's: 640 x 426 */
 #define TERM_H 452
+#define RIP_WW 642                      /* a picture's: 640 x 376 */
+#define RIP_WH 402
 #define DLG_W 382                       /* «Своя BBS»: 380 x 230 */
 #define DLG_H 256
 static int at(int w, int h, int set)
@@ -226,7 +228,7 @@ int32_t k_init_task(void *arg)
 	type("1");
 	check("a key", waits("^key 31$") && waits("^page 1$"), 1);
 	settled();
-	menu(2, 2);
+	menu(2, 4);
 	settled();
 	shot_win("b4", TERM_W, TERM_H);
 	snprintf(b + 4096, 200, "service Наша BBS2\tlocalhost\t%lu\t1\n", pp);
@@ -274,15 +276,15 @@ int32_t k_init_task(void *arg)
 	type("0");
 	counted("^page 0$", 2);
 	settled();
-	menu(2, 4);                             /* UTF-8, then CP437 again: the start as it was */
+	menu(2, 6);                             /* UTF-8, then CP437 again: the start as it was */
 	settled();
-	menu(2, 1);
+	menu(2, 3);
 	settled();
-	menu(2, 5);
+	menu(2, 7);
 	settled();
 	shot_win("b10", TERM_W, TERM_H);
 	check("no blinking in the settings", get_file(CFG, b, 4096) > 0 && strstr(b, "blink 0\n") != 0, 1);
-	menu(2, 5);
+	menu(2, 7);
 	settled();
 	shot_win("b11", TERM_W, TERM_H);
 	key(0x44, 0);
@@ -359,6 +361,69 @@ int32_t k_init_task(void *arg)
 	type("b");
 	check("the keys go to the BBS again", counted("^key 62$", k2 + 1), 1);
 	check("no error seen by the BBS", count("^zbad"), 0);
+
+	/* О53: a picture: its window, the buttons, a list, a question */
+	settled();
+	type("9");
+	check("RIPscrip: the window is the picture's", comes(RIP_WW, RIP_WH), 1);
+	settled();
+	shot_win("c1", RIP_WW, RIP_WH);
+	check("the version told", waits("^rip RIPSCRIP015400$"), 1);
+	long m0 = count("^key 6d$");
+	type("m");
+	check("a button's key: its command", counted("^key 6d$", m0 + 1) && counted("^key 0d$", 1), 1);
+	m0 = count("^key 6d$");
+	click(95, 243);
+	check("... by the mouse", counted("^key 6d$", m0 + 1), 1);
+	point(cx + 95, cy + 243, 1);
+	quiet(300);
+	say("O49SHOT c2 %d %d %d %d\n", cx - 1, cy - 25, RIP_WW, RIP_WH);
+	say("EMU SHOTS 1 c2\n");
+	quiet(300);
+	point(cx + 170, cy + 243, 0);
+	quiet(500);
+	check("... let go beside it: nothing", count("^key 6d$"), m0 + 1);
+	click(245, 243);
+	int rx = cx, ry = cy;
+	check("a list: its window", comes(334, 212), 1);
+	raw_shot("c3");
+	key(0x51, 0);
+	key(40, 0);
+	check("the second line's text", waits("^key 70$") && waits("^key 69$") && waits("^key 63$"), 1);
+	cx = rx; cy = ry;
+	click(545, 243);
+	check("a variable not known: a question", comes(432, 214), 1);
+	type("ann");
+	raw_shot("c4");
+	click(24, 82);
+	key(40, 0);
+	check("answered", waits("^key 6e$") && waits("^key 3e$"), 1);
+	quiet(300);
+	check("... kept for this BBS", get_file("/disk/System/Settings/bbs.ans", b, sizeof b) > 0 && strstr(b, "\tFULL_NAME\tann\n") != 0, 1);
+	long g0 = count("^key 3e$");
+	cx = rx; cy = ry;
+	click(545, 243);
+	check("the second time: not asked", counted("^key 3e$", g0 + 1), 1);
+	menu(2, 2);
+	check("4:3: the window", comes(RIP_WW, 532), 1);
+	settled();
+	shot_win("c5", RIP_WW, 532);
+	m0 = count("^key 6d$");
+	click(95, 243 * 48 / 35);
+	check("... a button there", counted("^key 6d$", m0 + 1), 1);
+	menu(2, 2);
+	comes(RIP_WW, RIP_WH);
+	key(0x44, 0);
+	settled();
+	shot("c6", 0, 0, 800, 600);
+	key(0x44, 0);
+	comes(RIP_WW, RIP_WH);
+	menu(2, 1);
+	check("RIP off: the screen of text", comes(TERM_W, TERM_H), 1);
+	settled();
+	shot_win("c7", TERM_W, TERM_H);
+	check("... in the settings", get_file(CFG, b, sizeof b) > 0 && strstr(b, "\t0\t1\n") != 0, 1);
+	menu(2, 1);
 
 	/* lost, again, hung up, the list */
 	settled();

@@ -28,6 +28,7 @@ struct ript {
 void ript_init(struct ript *t, struct rip *r, int cp);  /* send, ctx: set after it */
 void ript_feed(struct ript *t, const uint8_t *b, uint32_t n);
 int ript_command(struct ript *t, const char *s, int n); /* one of rip's other(): w e g H > and *; 0: not for the text */
+void ript_window(struct ript *t, int on, int font, int wrap, int x0, int y0, int x1, int y1);
 void ript_off(struct ript *t);                          /* no window */
 void ript_flush(struct ript *t);                        /* into the picture: before a command draws, before it is shown */
 int ript_cursor(const struct ript *t, int *x, int *y, int *w, int *h);  /* its place in the picture; 0: not seen */

@@ -15,6 +15,7 @@
 struct ripc_env {                       /* the values of the variables */
 	int year, mon, day, h, m, s;    /* mon, day from 1 */
 	int mx, my, mb;                 /* the mouse; 1 left, 2 middle, 4 right */
+	int cells;                      /* mx, my are a character's place */
 	int tw, font, x0, y0, x1, y1, cx, cy, cursor, bar;     /* the text window, on or not; font 1 .. 5; places from 0 */
 };
 enum { RIPC_LIST = 1, RIPC_VAR };
