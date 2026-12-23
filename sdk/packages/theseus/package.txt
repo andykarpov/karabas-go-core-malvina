@@ -1,5 +1,5 @@
 # Theseus: a repository of its own beside this one (malvina-theseus): make card SDK=<this sdk>.
-# Not in the image. A new version: ver + show here, then mkstore.sh <key> <published catalog.txt> theseus
+# In the release image only (tools/mkrelease.sh). A new version: ver + show here, then mkstore.sh <key> <published catalog.txt> theseus
 outside
 ver 1
 show 1.0

@@ -12,8 +12,8 @@
             published until --only names it, and its files need not be there
         --only ID,ID: with --prev: the new packages are these, the others stay as published, line by line (a program built
             again for a newer OS differs in its table of libraries alone, and would not start on the OS it was made for)
-    mkcatalog.py <packages> --image [--without ID]               the image's list, "<id> <ver> <show>" (/disk/System/packages.txt),
-                                                                 without those "outside": they are in the catalogue only
+    mkcatalog.py <packages> --image [--outside] [--without ID]   the image's list, "<id> <ver> <show>" (/disk/System/packages.txt);
+                                                                 those "outside" with --outside only (tools/mkrelease.sh)
     mkcatalog.py --icon FILE.png                              C: an icon as in icons.bin (О31: the system's row)
     mkcatalog.py --pub key.pem                                   the public key as C (apps/catalog/key.h)
 <packages>/<id>/package.txt: the fields "ver", "show", "os", "kind", "name", "about", "news" (+ ".ru", ".uk"), "icon FILE.png",
@@ -285,6 +285,7 @@ def main():
     ap.add_argument('--hist', action='append', default=[])
     ap.add_argument('--os-changes')
     ap.add_argument('--image', action='store_true')
+    ap.add_argument('--outside', action='store_true')
     ap.add_argument('--without', action='append', default=[])
     a = ap.parse_args()
     if a.icon:
@@ -307,7 +308,7 @@ def main():
             p = os.path.join(a.packages, d, 'package.txt')
             if os.path.exists(p) and d not in a.without:
                 f = fields(os.path.join(a.packages, d))
-                if 'outside' not in f:
+                if a.outside or 'outside' not in f:
                     print(d, f['ver'], f['show'])
         return
     if not (a.packages and a.out and a.key):

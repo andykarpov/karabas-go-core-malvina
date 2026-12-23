@@ -95,6 +95,9 @@ if subprocess.run(pub + ['--only', 'paint,zz-9'], capture_output=True).returncod
 r = subprocess.run([sys.executable, TOOL, T + '/pk', '--image'], capture_output=True, text=True)
 if r.stdout != 'game 11 1.1\npaint 6 1.4\n':
     sys.exit('cases: outside: --image: ' + r.stdout + r.stderr)
+r = subprocess.run([sys.executable, TOOL, T + '/pk', '--image', '--outside'], capture_output=True, text=True)
+if r.stdout != 'game 11 1.1\npaint 6 1.4\nzz-9 2 1.0\n':
+    sys.exit('cases: outside: --image --outside: ' + r.stdout + r.stderr)
 open(Z, 'w').write(PK['zz-9'])
 r = subprocess.run([sys.executable, TOOL, T + '/pk', '--image', '--without', 'game'], capture_output=True, text=True)
 if r.stdout != 'paint 6 1.4\nzz-9 1 1.0\n':
