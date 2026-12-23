@@ -1,5 +1,5 @@
-ver 4
-show 1.2.1
+ver 5
+show 1.2.2
 os 0.10
 kind game
 name Chess
@@ -10,7 +10,7 @@ about.ru Против компьютера, вдвоём и по сети
 about.uk Проти комп’ютера, удвох і мережею
 icon sdk/apps/chess/icon.png
 file build/sdk/o4/chess.mvx Programs/Games/Chess.mvx
-file build/sdk/o4/chess.set System/Games/chess.set
+file build/sdk/o4/chess.pak System/Games/chess.pak
 file sdk/apps/chess/ru.cat System/Locale/ru/chess.cat
 file sdk/apps/chess/uk.cat System/Locale/uk/chess.cat
 file sdk/apps/chess/ol.cat System/Locale/ol/chess.cat

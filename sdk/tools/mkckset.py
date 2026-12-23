@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""О21.5: the pieces' file of Checkers (/disk/System/Games/checkers.set) for apps/checkers/checkers.c.
+"""О21.5: the pieces' file of Checkers (checkers.set, packed by gamepak.py into /disk/System/Games/checkers.pak) for apps/checkers/checkers.c.
 
   mkckset.py <fabirovsky.png> <flat.png> <wide_crown.png> <out>
 

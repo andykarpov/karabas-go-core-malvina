@@ -1,5 +1,5 @@
-ver 4
-show 1.2.1
+ver 5
+show 1.2.2
 os 0.10
 kind game
 name Long nardy
@@ -10,7 +10,7 @@ about.ru Против компьютера, вдвоём и по сети
 about.uk Проти комп’ютера, удвох і мережею
 icon sdk/apps/nardy/icon.png
 file build/sdk/o4/nardy.mvx Programs/Games/Nardy.mvx
-file build/sdk/o4/nardy.set System/Games/nardy.set
+file build/sdk/o4/nardy.pak System/Games/nardy.pak
 file sdk/apps/nardy/ru.cat System/Locale/ru/nardy.cat
 file sdk/apps/nardy/uk.cat System/Locale/uk/nardy.cat
 file sdk/apps/nardy/ol.cat System/Locale/ol/nardy.cat

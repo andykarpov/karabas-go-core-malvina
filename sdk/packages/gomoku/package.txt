@@ -1,5 +1,5 @@
-ver 4
-show 1.2.1
+ver 5
+show 1.2.2
 os 0.10
 kind game
 name Gomoku
@@ -10,7 +10,7 @@ about.ru Пять в ряд: против компьютера, вдвоём и 
 about.uk П’ять у ряд: проти комп’ютера, удвох і мережею
 icon sdk/apps/gomoku/icon.png
 file build/sdk/o4/gomoku.mvx Programs/Games/Gomoku.mvx
-file build/sdk/o4/gomoku.set System/Games/gomoku.set
+file build/sdk/o4/gomoku.pak System/Games/gomoku.pak
 file sdk/apps/gomoku/ru.cat System/Locale/ru/gomoku.cat
 file sdk/apps/gomoku/uk.cat System/Locale/uk/gomoku.cat
 file sdk/apps/gomoku/ol.cat System/Locale/ol/gomoku.cat

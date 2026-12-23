@@ -3,7 +3,7 @@
  * Сильный) or over the net through karabas.uk (MG1: apps/games; the server shuffles and deals, each side sees only its
  * own cards until the end, then every move is checked: durcore.c du_check). No game at one computer: the cards would be
  * seen. A card to the table: a click (or dragged up); «Беру» / «Бито» / «Бери» — the button on the right; the cards
- * that may go now are lifted. The cards: the «Атласная» deck of Косынка (/disk/System/Games/cards.deck). Settings and
+ * that may go now are lifted. The cards: the «Атласная» deck of Косынка (/disk/System/Games/cards.pak). Settings and
  * the score: games.cfg ("durak." lines; "net." the player's name and token, shared by the net games). The texts:
  * English, the catalog "durak" (ru: apps/durak/ru.cat); the net dialogs: apps/games/gameui.c.
  * The tests (tests/o21durak): DURAK_SEED the shuffles, DURAK_SERVER the game server, DURAK_DUMP a file of the state,
@@ -24,6 +24,7 @@
 #include "durcore.h"
 #include "durapics.h"
 #include "gamecfg.h"
+#include "gamepak.h"
 #include "gameui.h"
 
 mv_catalog_t *l10n_cat;                 /* gameui.c's texts too */
@@ -60,6 +61,7 @@ mv_catalog_t *l10n_cat;                 /* gameui.c's texts too */
 #define LIFT 14
 #define DECKX 22
 #define DECKY 200
+#define PAK "/disk/System/Games/cards.pak"      /* the pictures (О51: apps/games/gamepak.h); an older image has only the plain: */
 #define DECK "/disk/System/Games/cards.deck"
 
 enum { OPP_AI, OPP_INVITE, OPP_JOIN, OPP_RESUME };
@@ -292,11 +294,12 @@ static int stext(mv_surface_t *s, mv_font_t *f, int x, int y, const char *t, uin
 }
 static int deck_load(void)              /* the faces into video memory, 16 rows at a time (as Косынка) */
 {
-	int32_t fd = mv_open(DECK, MV_O_RDONLY, 0);
+	struct gpak gp;
+	int32_t fd = gp_open(&gp, PAK, DECK);
 	if (fd < 0) return 0;
 	uint8_t h[20];
 	int ok = 0;
-	if (mv_read(fd, h, 20) == 20 && !memcmp(h, "MVDECK1", 8)) {
+	if (gp_read(&gp, h, 20) == 20 && !memcmp(h, "MVDECK1", 8)) {
 		uint32_t cw = (uint32_t)(h[8] << 8 | h[9]), chh = (uint32_t)(h[10] << 8 | h[11]);
 		uint32_t cols = (uint32_t)(h[12] << 8 | h[13]), rows = (uint32_t)(h[14] << 8 | h[15]);
 		key = (uint32_t)(h[16] << 8 | h[17]);
@@ -306,13 +309,13 @@ static int deck_load(void)              /* the faces into video memory, 16 rows 
 			ok = 1;
 			for (uint32_t y = 0; y < hh && ok; y += 16) {
 				uint32_t k = hh - y < 16 ? hh - y : 16, bytes = ww * k * 2;
-				if ((uint32_t)mv_read(fd, band, bytes) != bytes) ok = 0;
+				if ((uint32_t)gp_read(&gp, band, bytes) != bytes) ok = 0;
 				else mv_put(deck, 0, (int32_t)y, band, ww, k, ww * 2, MV_FMT_RGB565);
 			}
 			if (!ok) { mv_surface_free(deck); deck = 0; }
 		}
 	}
-	mv_close(fd);
+	gp_close(&gp);
 	return ok;
 }
 static void trump_load(int c)           /* the trump's face read from the file again and turned a quarter left */
@@ -320,16 +323,17 @@ static void trump_load(int c)           /* the trump's face read from the file a
 	if (tsurf_of == c) return;
 	tsurf_of = c;
 	if (!tsurf) tsurf = mv_surface_new(KH, KW, MV_FMT_RGB565, 0);
-	int32_t fd = mv_open(DECK, MV_O_RDONLY, 0);
-	if (!tsurf || fd < 0) { if (fd >= 0) mv_close(fd); return; }
+	struct gpak gp;
+	int32_t fd = gp_open(&gp, PAK, DECK);
+	if (!tsurf || fd < 0) { gp_close(&gp); return; }
 	static uint16_t row[KW], out[KW * KH];
 	int f = face(c), col = f % 13, rw = f / 13;
 	for (int y = 0; y < KH; y++) {
-		mv_seek(fd, 20 + ((int64_t)(rw * KH + y) * 936 + col * KW) * 2, MV_SEEK_SET, 0);
-		if (mv_read(fd, row, sizeof row) != (int32_t)sizeof row) break;
+		gp_seek(&gp, (uint32_t)(20 + ((rw * KH + y) * 936 + col * KW) * 2));
+		if (gp_read(&gp, row, sizeof row) != (int32_t)sizeof row) break;
 		for (int x = 0; x < KW; x++) out[(KW - 1 - x) * KH + y] = row[x];   /* (x, y) -> (y, KW - 1 - x) */
 	}
-	mv_close(fd);
+	gp_close(&gp);
 	mv_put(tsurf, 0, 0, out, KH, KW, KH * 2, MV_FMT_RGB565);
 }
 static void card_at(mv_surface_t *s, int x, int y, int c, int up)   /* c: a card, up 0: its back */

@@ -2,7 +2,7 @@
  * kinds of rules (cncore.c); against the computer (Лёгкий / Обычный / Сильный: cnai.c in a task of its own, the window
  * never waits), two players at this computer, or over the net through karabas.uk (MG1: apps/games; both machines check
  * every move). The window is that of Checkers (apps/checkers/checkers.c), the pieces its three sets
- * (/disk/System/Games/checkers.set, men only). A move: a click on the piece, then on the square it comes to, or dragged;
+ * (/disk/System/Games/checkers.pak, men only). A move: a click on the piece, then on the square it comes to, or dragged;
  * arrows and Enter. Settings and the score: games.cfg ("corners." lines; "net." the player, shared by the net games). The
  * texts: English, the catalog "corners" (ru: apps/corners/ru.cat); the net dialogs: apps/games/gameui.c.
  * The net game's rules: "3x3,white" (the inviter's colour); its log: "a3-a5"; " =" after it offers a draw; "draw" takes
@@ -25,6 +25,7 @@
 #include "cncore.h"
 #include "cnpics.h"
 #include "gamecfg.h"
+#include "gamepak.h"
 #include "gameui.h"
 
 mv_catalog_t *l10n_cat;                 /* gameui.c's texts too */
@@ -66,6 +67,7 @@ mv_catalog_t *l10n_cat;                 /* gameui.c's texts too */
 #define PX 440                          /* the panel on the right */
 #define PW 206
 #define LY (PY + 28)                    /* the moves */
+#define PAK "/disk/System/Games/checkers.pak"      /* the pictures (О51: apps/games/gamepak.h); an older image has only the plain: */
 #define SETFILE "/disk/System/Games/checkers.set"
 
 enum { OPP_AI, OPP_HERE, OPP_INVITE, OPP_JOIN, OPP_RESUME };
@@ -286,21 +288,22 @@ static void set_load(void)              /* Checkers' file (tools/mkckset.py): th
 	if (big) mv_surface_free(big);
 	big = mv_surface_new((uint32_t)(4 * SQ), (uint32_t)SQ, MV_FMT_ARGB4444, 0);
 	if (!small) small = mv_surface_new(4 * SM, SM, MV_FMT_ARGB4444, 0);
-	int32_t fd = mv_open(SETFILE, MV_O_RDONLY, 0);
+	struct gpak gp;
+	int32_t fd = gp_open(&gp, PAK, SETFILE);
 	uint8_t h[16];
 	const int32_t one = 4 * (50 * 50 + 40 * 40 + SM * SM) * 2;
-	int ok = big && small && fd >= 0 && mv_read(fd, h, 16) == 16 && !memcmp(h, "MVCHECK1", 8) && h[9] == 3 && h[11] == 50 && h[13] == 40 && h[15] == SM;
-	if (ok) mv_seek(fd, 16 + (int64_t)set * one, MV_SEEK_SET, 0);
+	int ok = big && small && fd >= 0 && gp_read(&gp, h, 16) == 16 && !memcmp(h, "MVCHECK1", 8) && h[9] == 3 && h[11] == 50 && h[13] == 40 && h[15] == SM;
+	if (ok) gp_seek(&gp, (uint32_t)(16 + set * one));
 	for (int k = 0; k < 3 && ok; k++) {
 		int z = side_of[k];
 		mv_surface_t *f = k == 2 ? small : z == SQ ? big : 0;
 		for (int y = 0, r; y < z && ok; y += r) {
 			r = z - y < 10 ? z - y : 10;
-			ok = mv_read(fd, band, (uint32_t)(4 * z * r * 2)) == 4 * z * r * 2;
+			ok = gp_read(&gp, band, (uint32_t)(4 * z * r * 2)) == 4 * z * r * 2;
 			if (ok && f) mv_put(f, 0, y, band, 4 * z, r, 4 * z * 2, MV_FMT_ARGB4444);
 		}
 	}
-	if (fd >= 0) mv_close(fd);
+	gp_close(&gp);
 	if (!ok) {                          /* no file: letters (piece_at) */
 		if (big) mv_surface_free(big);
 		if (small) mv_surface_free(small);

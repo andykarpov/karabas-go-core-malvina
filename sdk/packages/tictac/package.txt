@@ -1,5 +1,5 @@
-ver 4
-show 1.2.1
+ver 5
+show 1.2.2
 os 0.10
 kind game
 name Noughts and crosses
@@ -10,7 +10,7 @@ about.ru Против компьютера, вдвоём и по сети
 about.uk Проти комп’ютера, удвох і мережею
 icon sdk/apps/tictac/icon.png
 file build/sdk/o4/tictac.mvx Programs/Games/TicTac.mvx
-file build/sdk/o4/tictac.set System/Games/tictac.set
+file build/sdk/o4/tictac.pak System/Games/tictac.pak
 file sdk/apps/tictac/ru.cat System/Locale/ru/tictac.cat
 file sdk/apps/tictac/uk.cat System/Locale/uk/tictac.cat
 file sdk/apps/tictac/ol.cat System/Locale/ol/tictac.cat

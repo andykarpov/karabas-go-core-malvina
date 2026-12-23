@@ -45,7 +45,7 @@ passes() {   # $1 = Durak.mvx
 	mmd -i "$T/disk.img" ::Programs/Games ::System/Games 2>/dev/null || true
 	mcopy -o -i "$T/disk.img" "$1" ::Programs/Games/Durak.mvx
 	mcopy -o -i "$T/disk.img" "$O4/ships.mvx" ::Programs/Games/Ships.mvx
-	mcopy -o -i "$T/disk.img" "$O4/cards.deck" ::System/Games/cards.deck
+	mcopy -o -i "$T/disk.img" "$O4/cards.pak" ::System/Games/cards.pak
 	(cd "$T" && timeout "${O4_TIMEOUT:-300}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 400000 --quiet --debug-fifo 8 \
 		--esp-net simnet --esp-log "$O4/durak_esp.log" > "$O4/durak_out.txt" 2>&1) || true
 	local o=$O4/durak_out.txt

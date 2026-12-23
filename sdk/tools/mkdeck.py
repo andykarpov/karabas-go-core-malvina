@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Б1.8: the Solitaire's deck file (/disk/System/Games/cards.deck) for apps/cards/cards.c.
+"""Б1.8: the Solitaire's deck file (cards.deck, packed by gamepak.py into /disk/System/Games/cards.pak) for apps/cards/cards.c.
 
   mkdeck.py <faces dir> <deckart.png> <out>
 
