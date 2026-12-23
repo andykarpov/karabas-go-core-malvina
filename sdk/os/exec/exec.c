@@ -23,6 +23,7 @@ void __mv_kdebug(const char *s)
  * alone, MV_SIG_BREAK included (mv_sleep_us would take it: a Ctrl+C lost inside printf). Bit 15 of
  * the OS's signals is never sent by the OS; if a program sends it, the pause just ends early. */
 void __mv_pause_us(uint32_t us) { mv_wait(1u << 15, us); }
+void __mv_stage(const char *s) { K_PUB->stage = s; }   /* О47: a constant text: what the start does now (kernel/diag.c); 0: started */
 
 void *mv_alloc(uint32_t size, uint32_t flags)
 {

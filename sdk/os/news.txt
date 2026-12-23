@@ -1,6 +1,6 @@
-The dark theme: the games' network windows, the list of Wi-Fi networks
-Update the programs too: the fixes are in them
-ru Тёмная тема: сетевые окна игр, список сетей Wi-Fi
-ru Обновите и программы: исправления в них
-uk Темна тема: мережеві вікна ігор, список мереж Wi-Fi
-uk Оновіть і програми: виправлення в них
+When the system stops, the screen says where and why
+A long start tells what it waits for: please send us a photo
+ru Если система остановилась, на экране видно, где и почему
+ru Долгий запуск говорит, чего ждёт: пришлите нам фото
+uk Якщо система зупинилась, на екрані видно, де й чому
+uk Довгий запуск каже, на що чекає: надішліть нам фото

@@ -341,6 +341,7 @@ int32_t k_init_task(void *arg)
 	check("  the pointer followed, no stone to come", num("hover") * 10 + num("think"), CELL(1, 2) * 10 + 1);
 	shot("g17", wx, wy, ww, wh);
 	keys("224 29 29u 224u");
+	until("think", 0, 2000);                /* the three values are asked one after another: once it has stopped */
 	check("  my move taken back while it thinks", num("think") * 100 + num("ply") * 10 + num("can"), 11);
 	busy = 0;
 	tap("i9");

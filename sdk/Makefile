@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o5pipe \
+	o7view o7play o7set o7vol o8mvp loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather o42dock apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
@@ -404,9 +404,9 @@ templatetest: $(LIBMV) $(LIBMVFS) $(LIBGCC) $(B)/crt0.o $(EMU)
 # os/kernel (supervisor) + os/exec (the exec library, user mode; its header from os/lib/exec.def),
 # linked with a test as the first task (k_init_task) into one .mvx: the MVX2 loader comes in О2.
 KB      := $(B)/os
-KSRC    := os/kernel/entry.S os/kernel/task.c os/kernel/mem.c os/kernel/obj.c os/kernel/kdebug.c os/kernel/boot.c os/kernel/drv.c os/kernel/string.S os/exec/stubs.S os/exec/exec.c \
+KSRC    := os/kernel/entry.S os/kernel/diag.c os/kernel/kfont.c os/kernel/task.c os/kernel/mem.c os/kernel/obj.c os/kernel/kdebug.c os/kernel/boot.c os/kernel/drv.c os/kernel/string.S os/exec/stubs.S os/exec/exec.c \
            os/exec/libs.c os/exec/proc.c os/exec/pack.c os/exec/mvx2load.c os/dos/fs.c os/dos/dos.c
-KHDR    := os/kernel/kernel.h os/kernel/kcalls.h $(wildcard os/include/os/*.h) include/mv/hw.h
+KHDR    := os/kernel/kernel.h os/kernel/kfont.h os/kernel/kcalls.h $(wildcard os/include/os/*.h) include/mv/hw.h
 KCFLAGS := $(CFLAGS) -O2 -g -Werror -Wno-missing-field-initializers --param=min-pagesize=0 -Ios/include -Ios/kernel -I$(KB)   # min-pagesize: struct k_pub at 0x400 is not a null pointer
 $(KB)/exec.h: os/lib/exec.def tools/mklib.py
 	@mkdir -p $(KB)
@@ -501,7 +501,7 @@ $(KB)/ff.o: $(FATFS)/ff.c $(DOSHDR)
 	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
 $(KB)/ffunicode.o: $(FATFS)/ffunicode.c $(DOSHDR)
 	$(CC) -Ios/dos $(KCFLAGS) -I$(FATFS) -w -c -o $@ $<
-KOBJ    := $(KB)/entry.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/boot.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
+KOBJ    := $(KB)/entry.o $(KB)/diag.o $(KB)/kfont.o $(KB)/task.o $(KB)/mem.o $(KB)/obj.o $(KB)/boot.o $(KB)/kdebug.o $(KB)/exec_c.o $(KB)/exec_s.o \
            $(KB)/exec_table.o $(KB)/libs.o $(KB)/proc.o $(KB)/fd.o $(KB)/stream.o $(KB)/pack.o $(KB)/mvx2load.o $(KB)/mvx2info.o $(KB)/dos_table.o \
            $(KB)/drv.o $(KB)/fs.o $(KB)/dos.o $(KB)/pkg.o $(KB)/sysup.o $(KB)/ff.o $(KB)/ffunicode.o $(KB)/string.o $(KB)/gfx_table.o $(KB)/gfx.o $(KB)/image.o $(KB)/inflate.o $(KB)/imgsave.o $(KB)/deflate.o $(KB)/mvp.o $(KB)/tjpgd.o $(KB)/wm_table.o $(KB)/wm.o \
            $(KB)/ui_table.o $(KB)/ui.o $(KB)/locale_table.o $(KB)/locale.o $(KB)/snd_table.o $(KB)/snd.o $(KB)/net_table.o $(KB)/net.o
@@ -2951,6 +2951,16 @@ o8boot: $(O4)/o8boot.mvx $(O4)/font.img $(B)/loader.rom $(EMU) $(O8BT)/bootcheck
 	@$(O8BT)/run.sh $(O4) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(O4)/bootmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group" $(B)/loader.rom
 .PHONY: o8boot
+# О47 o47diag: the trouble on the screen (os/kernel/diag.c): a slow start, a panic, a system task crashed (tests/o47diag)
+O47     := $(ROOT)/build/o47diag
+$(O47)/diag.mvx: tests/o47diag/diagmain.c $(KOBJ) $(KHDR) $(KB)/dos.h ld/mvx.ld
+	@mkdir -p $(O47)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O47)/diagmain.o $<
+	$(LD) $(LDFLAGS) -o $(O47)/diag.elf $(KOBJ) $(O47)/diagmain.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O47)/diag.elf $@ --cross $(CROSS) >/dev/null
+o47diag: $(O47)/diag.mvx $(O4)/font.img $(B)/loader.rom $(EMU) os/pics/Boot.mvp $(wildcard tests/o47diag/* tests/o47diag/ref/*)
+	@tests/o47diag/run.sh $(O47)/diag.mvx $(EMU) $(B)/loader.rom $(O4)/font.img $(O47)
+.PHONY: o47diag
 
 # О9.4 mc.mvx: Malvina Commander (apps/mc; a terminal program: no window of its own)
 MCAPP := apps/mc

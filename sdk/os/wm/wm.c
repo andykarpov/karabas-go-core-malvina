@@ -1685,6 +1685,7 @@ static int32_t desk_set(int on)
 		mv_put(icons, 0, IC_WIN16, desk_win16, DESK_WIN16_N, DESK_WIN16_N, DESK_WIN16_N * 2, MV_FMT_ARGB4444);
 		mv_put(icons, 0, IC_TRASH16, desk_trash16, DESK_TRASH16_N, DESK_TRASH16_N, DESK_TRASH16_N * 2, MV_FMT_ARGB4444);
 		desk_on = 1;
+		K_PUB->stage = 0;                       /* О47: the start is over (kernel/diag.c) */
 		field_set();
 		pins_load();                    /* О6.1: dock.cfg */
 		dock_update();

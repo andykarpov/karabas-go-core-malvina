@@ -33,7 +33,6 @@ struct ver { uint32_t ver, base; char show[12]; };
 static struct ver v_img, v_slot[3];
 static uint32_t entry, stack, flags;
 
-void exc_handler(uint32_t pc) { (void)pc; for (;;) ; }
 static void dputs(const char *s) { while (*s) mv_debug_putc(*s++); }
 
 /* ---------------------------------------------------------------- the boot screen (as src/sw/loader/loader.c) */
@@ -61,6 +60,17 @@ static void step(const char *t, uint32_t col)
 	if (!pic_on) return;
 	mv_copy(&pic, 0, BOOT_STRIP_Y, &pic, 0, 600, 800, BOOT_STRIP_H);
 	mv_text(&pic, &start_font, (800 - mv_text_width(&start_font, t)) / 2, BOOT_STEP_TOP, t, col);
+}
+void exc_handler(uint32_t pc)            /* О47: said on the screen, too */
+{
+	static const char h[] = "0123456789";
+	char t[13];                     /* only digits have letters in start_font: the address in decimal */
+	int n = 12;
+	t[n] = 0;
+	do { t[--n] = h[pc % 10]; pc /= 10; } while (pc);
+	dputs("start: exception at "); dputs(t + n); dputs("\n");
+	step(t + n, 0xFFFFFFFFu);
+	for (;;) ;
 }
 static void look(void)
 {
@@ -171,6 +181,7 @@ static void go(int sys)
 	dputs("start: system "); dputs(n); dputs(safe ? ", safe mode\n" : "\n");
 	MV_BOOT_SAFEM = safe ? MV_BOOT_SAFEOK : 0;
 	MV_BOOT_SYS = SYS_TOLD | (uint32_t)sys;
+	bar(BAR_TO);                            /* О47: 80 %: the starter's work is done (79 %: it stands here) */
 	mv_blit_wait();
 	mv_irq_disable();
 	SYS_IRQ_MASK = 0; SYS_TIMER = 0; SYS_IRQ_STAT = 0x3F;

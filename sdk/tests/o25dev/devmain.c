@@ -221,6 +221,7 @@ static void usb(void)                   /* the console is silent while it is ope
 	int32_t wb = mv_write(fd, big, 1000);
 	int32_t d = mv_dup(fd), c1 = mv_close(fd);
 	__mv_kdebug("USBHIDDEN\n");
+	mv_sleep_us(3000);                      /* the tick drops it while the port is open (closed at once, it would be sent) */
 	int32_t wd = mv_write(d, "USBDUP\n", 7), c2 = mv_close(d);
 	quiet(60);
 	check("/dev/usb", fd >= 0, 1);

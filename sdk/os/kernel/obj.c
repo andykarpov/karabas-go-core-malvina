@@ -571,6 +571,10 @@ void k_obj_init(void)
 		if (n && n <= 0x200000 && !(a & 31) && a + n <= VRAM_SIZE && a / VRAM_BANK == (a + n - 1) / VRAM_BANK) {
 			vb[0] = (struct vblk){ a, n, VBOOT };
 			nvb = 1;
+			if (a + n <= K_DIAG_VRAM) {     /* О47: the start of the system, not a test's: diag.c watches, its strip's memory is kept */
+				vb[nvb++] = (struct vblk){ K_DIAG_VRAM, K_DIAG_BYTES, 0 };
+				k_diag_init(a);
+			}
 			kprintf("boot screen: %d KB of video memory at %06x\n", (int)(n / 1024), (unsigned)a);
 		}
 	}

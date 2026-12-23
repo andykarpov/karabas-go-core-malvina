@@ -1,5 +1,9 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.18.2 2026-12-23
+When the system stops or its start takes long, the screen says where and why: please send us a photo of it.
+ru Если система остановилась или долго запускается, на экране видно, где и почему: пришлите нам фото.
+uk Якщо система зупинилась або довго запускається, на екрані видно, де й чому: надішліть нам фото.
 = 0.18.1 2026-12-23
 The dark theme in the image's programs: the games' network windows, the list of Wi-Fi networks, Device check.
 ru Тёмная тема в программах образа: сетевые окна игр, список сетей Wi-Fi, «Проверка устройств».

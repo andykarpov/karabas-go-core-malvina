@@ -292,9 +292,11 @@ mv_err_t mv_dir_watch(mv_port_t *p, uint32_t type, const char *dir)   /* correct
 /* О23: the firmware looks for the card when it has nothing else to do after the core's load: at a cold start it may be
  * found after fs has started. Waited for until STATE_WAIT_US of the system's clock, not longer */
 #define STATE_WAIT_US 1500000
+void __mv_stage(const char *s);
 int32_t __mv_state_start(void)
 {
 	struct mv_volume v;
+	__mv_stage("looking for the SD2 card");
 	for (;;) {
 		memset(&v, 0, sizeof v);
 		v.size = sizeof v;
@@ -303,10 +305,12 @@ int32_t __mv_state_start(void)
 		mv_sleep_us(50000);
 	}
 	struct fs_req r = { 0 };
+	__mv_stage("the settings on the SD2 card");
 	int32_t on = __mv_fs_call(&r, FS_STATE);
 	if (on == 1 && !__mv_safe_mode()) {     /* О24: the packages on the card, before any program runs (pkg.h) */
 		struct mv_os_info oi = { .size = sizeof oi };
 		mv_os_info(&oi);
+		__mv_stage("the programs on the SD2 card");
 		pkg_start(oi.version);
 	}
 	return on;

@@ -130,6 +130,10 @@ struct k_pub {                          /* at 0x000400, fixed layout: exec and d
 	volatile uint32_t midi_mask;
 	volatile mv_tid_t ser_task;     /* О25: the task waiting for a byte of /dev/usb (exec's stream.c), K_SIG_STREAM */
 	volatile uint32_t usb_open;     /* /dev/usb is open: the debug console keeps silent (a panic, a halt: 0 again) */
+	const char *volatile stage;     /* О47: what the start does now (exec __mv_stage); 0: the desktop is there. diag.c shows it, */
+	volatile uint32_t blk_n, blk_errs, blk_row, blk_bad;    /* the disk's requests, errors, errors in a row, the last bad sector, */
+	volatile uint32_t blk_lba, blk_us, blk_took, blk_busy;  /* the request now: its sector, SYS.US at its start; the last one's time (dos/fs.c); */
+	volatile uint32_t input_us;     /* SYS.US of the last INPUT interrupt */
 };
 #define K_SIG_STREAM (1u << 8)          /* internal: exec's stream.c (MV_SIG_STREAM) */
 #define K_SIG_BLIT (1u << 10)           /* internal: the blitter ended (OS bits: 5 dos, 6 wm, 8 streams, 9 snd, 10 gfx, 11 net) */
@@ -174,6 +178,15 @@ struct k_input {
 };
 #define K_PUB ((struct k_pub *)0x400)
 void k_input_init(void);
+
+/* О47 diag.c: the trouble on the screen */
+#define K_DIAG_BYTES 0x40000u           /* the top of the video memory, kept for it when the system starts from the boot screen */
+#define K_DIAG_VRAM (0x2000000u - K_DIAG_BYTES)
+void k_diag_init(uint32_t pic);
+void k_diag_tick(uint64_t now);
+void k_diag_vbl(void);
+void k_diag_crash(const struct k_task *t, const char *why, uint32_t vector);
+void k_diag_panic(const char *why, uint32_t vector, uint32_t pc, uint32_t sr, const uint16_t *f, uint32_t d0, uint32_t version, uint32_t patch);
 
 /* kernel internals */
 void k_schedule(void);                  /* entry.S, with interrupts masked */
