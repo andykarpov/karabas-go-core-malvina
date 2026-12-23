@@ -1510,17 +1510,19 @@ static void mark(void)                          /* the page shown, not one still
 }
 static int32_t file_id = -1, leave_id = -1;     /* the questions open: the file dialog, «break the download off?» */
 static int made_dir;
+static const char *def_dir = "";        /* the folder offered was not the user's choice: not written down (SD2 may come back) */
 static void dl_ask(void)                        /* where to: the folder of the last time, else Downloads on SD2 (/disk has little room) */
 {
 	char p[300];
 	struct mv_stat st = { .size = sizeof st };
 	made_dir = 0;
+	def_dir = "";
 	if (!dl_dir[0] || mv_stat(dl_dir, &st) < 0) {
 		int32_t r = mv_mkdir("/sd2/Downloads", 0755);
 		made_dir = r == 0;
-		snprintf(dl_dir, sizeof dl_dir, "%s", r == 0 || r == MV_EEXIST ? "/sd2/Downloads" : "/disk/Documents");
+		def_dir = r == 0 || r == MV_EEXIST ? "/sd2/Downloads" : "/disk/Documents";
 	}
-	snprintf(p, sizeof p, "%s/%s", dl_dir, P.fname);
+	snprintf(p, sizeof p, "%s/%s", def_dir[0] ? def_dir : dl_dir, P.fname);
 	struct mv_ui_file f = { sizeof f, MV_UI_FILE_SAVE, 0, p, 0 };
 	file_id = mv_ui_file(u, &f);
 }
@@ -1537,15 +1539,18 @@ static void save_done(int ok)                   /* the file dialog answered */
 {
 	char p[300];
 	if (!ok || mv_ui_file_path(u, p, sizeof p) <= 0) {
-		if (made_dir) { mv_rmdir("/sd2/Downloads"); dl_dir[0] = 0; }    /* made for the question only */
+		if (made_dir) mv_rmdir("/sd2/Downloads");       /* made for the question only */
 		made_dir = 0;
 		return;
 	}
 	made_dir = 0;
 	if (dl_here() && D.state != DL_RUN) {
 		char *s = strrchr(p, '/');
-		if (s && s > p && (size_t)(s - p) < sizeof dl_dir && (strncmp(dl_dir, p, (size_t)(s - p)) || dl_dir[s - p])) snprintf(dl_dir, sizeof dl_dir, "%.*s", (int)(s - p), p);
-		cfg_write();
+		char d[sizeof dl_dir];
+		if (s && s > p && (size_t)(s - p) < sizeof d) {
+			snprintf(d, sizeof d, "%.*s", (int)(s - p), p);
+			if (strcmp(d, def_dir) && strcmp(d, dl_dir)) { snprintf(dl_dir, sizeof dl_dir, "%s", d); cfg_write(); }
+		}
 		dl_start(p);
 		return;
 	}
@@ -1589,7 +1594,8 @@ static void files_show(void)                    /* Files started with the file: 
 	snprintf(p, sizeof p, "%s", D.path);
 	char *s = strrchr(p, '/');
 	if (run && s && s > p) *s = 0;
-	mv_app_open(files, p);
+	int32_t r = mv_app_open(files, p);
+	if (r < 0) { snprintf(P.status, sizeof P.status, T(138, "Files did not start: %ld"), (long)r); redraw(); }
 }
 static void keys_help(void)
 {

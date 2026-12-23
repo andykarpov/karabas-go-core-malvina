@@ -37,6 +37,7 @@ passes() {   # $1 = Burrow.mvx, $2 = mode
 	echo "$m" > "$T/mode.txt"
 	mcopy -o -i "$T/disk.img" "$T/mode.txt" "$T/ports.txt" ::
 	mcopy -o -i "$T/disk.img" "$1" ::Programs/Burrow.mvx
+	mcopy -o -i "$T/disk.img" "$O4/files.mvx" ::Programs/Files.mvx
 	case $m in esp) z="--esp-net simnet";; zifi) z="--zifi --zifi-state 1 --esp-faults 2 --zifi-log $O4/o37_zifi.log";; esac
 	(cd "$T" && timeout "${O37_TIMEOUT:-400}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 60000 --quiet --debug-fifo 8 \
 		$z > "$o" 2>&1) || true

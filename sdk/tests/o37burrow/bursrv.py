@@ -78,7 +78,7 @@ def menu(g):
     if g == '/files':                     # О48: the downloads; the last ones are Gemini's
         gem = 'gemini://localhost:%d' % ports['m']
         return ''.join([info('Файлы'), it('9', 'held.bin', '/held.bin')] +
-                       ['h%s\tURL:%s/%s\tlocalhost\t%d\r\n' % (n, gem, n, p) for n in ('file.tar', 'sized.tar', 'short.tar')]) + '.\r\n'
+                       ['h%s\tURL:%s/%s\tlocalhost\t%d\r\n' % (n, gem, n, p) for n in ('file.tar', 'sized.tar', 'short.tar')] + [it('I', 'big.png', '/big.png')]) + '.\r\n'
     return info('Пусто: %s' % g) + '.\r\n'
 
 
@@ -114,6 +114,8 @@ def gopher(c):
             c.sendall(PNG)
         elif sel == '/demo.zip':
             c.sendall(bytes((i * 7) & 255 for i in range(3000)))
+        elif sel == '/big.png':              # a picture over the 1 MB of a page
+            c.sendall(body(1100000))
         elif sel == '/held.bin':
             held(c.sendall, 'held.bin', body(HELD))
         elif sel == '/slow':              # О38: the loading seen (the strip, the pointer, the page kept)

@@ -225,3 +225,5 @@
 136 %s · збережено: %s
 # %s · the download failed
 137 %s · завантаження не вдалося
+# Files did not start: %ld
+138 «Файли» не запустилися: %ld

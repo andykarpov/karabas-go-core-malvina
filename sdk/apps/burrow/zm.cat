@@ -225,3 +225,5 @@
 136 %s · сохраньоно: %s
 # %s · the download failed
 137 %s · загрузка накрилася
+# Files did not start: %ld
+138 «Файли» не завелись: %ld

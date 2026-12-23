@@ -228,6 +228,20 @@ static void down(int row)         /* the row's card, «Скачать…», the 
 	key(40, 0);
 	over(0);
 }
+static int files_up(int want)                   /* Files.mvx runs */
+{
+	int up = 0;
+	for (int k = 0; k < 600; k++) {
+		uint32_t t[64];
+		char p[96];
+		int32_t n = mv_task_list(t, 64);
+		up = 0;
+		for (int32_t i = 0; i < n && i < 64; i++) if (mv_proc_path((mv_tid_t)t[i], p, sizeof p) >= 0 && !strcmp(p, "/disk/Programs/Files.mvx")) up = 1;
+		if (up == want) break;
+		quiet(20);
+	}
+	return up;
+}
 static void files_test(void)
 {
 	FMENU();
@@ -274,13 +288,14 @@ static void files_test(void)
 	check("О48: Gemini, the size told", upto("^m> .*/sized.tar$", 1), 1);
 	settled();
 	shot("d7");
+	int half = count("^half sized.tar$");   /* the first answer, broken off: may be there or not */
 	key(40, 0);
 	over(1);
 	settled();
 	key(40, 0);
 	over(0);
-	check("О48: half of it", upto("^m> .*/sized.tar$", 2), 1);
-	quiet(9000);
+	check("О48: half of it", upto("^half sized.tar$", half + 1), 1);
+	quiet(12000);                           /* its three TLS records, by the machine's clock */
 	shot_run("d5");
 	key(0x4A, 226);                         /* Alt+Home: asked; Tab, Enter: «Прервать» */
 	check("О48: leaving asks again", over(1), 1);
@@ -307,6 +322,16 @@ static void files_test(void)
 	settled();
 	shot("d8");
 	check("О48: not whole: the old file stays, no .part", size_of(SAVE "/short.tar") == 3 && size_of(SAVE "/short.tar.part") == -1, 1);
+	FMENU();
+	click(80, ROW(5));
+	check("О48: a picture over 1 MB asked", upto("^g> /big.png$", 1), 1);
+	quiet(50000);                           /* 1 MB, by the machine's clock */
+	settled();
+	key(40, 0);                             /* its card: «Скачать…» */
+	check("О48: a big picture: downloaded as a file", over(1), 1);
+	key(0x29, 0);
+	check("О48: the dialog closed", over(0), 0);
+	check("О48: a big picture: nothing kept", size_of(SAVE "/big.png") == -1 && size_of(SAVE "/big.png.part") == -1, 1);
 }
 int32_t k_init_task(void *arg)
 {
@@ -335,10 +360,11 @@ int32_t k_init_task(void *arg)
 		ctl = mv_net_socket(MV_NET_TCP);
 		check("the control port", ctl >= 0 && mv_net_connect(ctl, ip, (uint32_t)pc) == 0, 1);
 	}
-	snprintf(b, sizeof b, "# test\nfolder " SAVE "\nbookmark gopher://localhost:%lu/\tНаш Gopher\nbookmark gemini://localhost:%lu/\tProject Gemini (тест)\n"
-	         "bookmark gopher://gopher.floodgap.com/7/v2/vs\tПошук Veronica-2\n", pg, pm);
+	snprintf(b, sizeof b, "# test\n%sbookmark gopher://localhost:%lu/\tНаш Gopher\nbookmark gemini://localhost:%lu/\tProject Gemini (тест)\n"
+	         "bookmark gopher://gopher.floodgap.com/7/v2/vs\tПошук Veronica-2\n", esp ? "folder " SAVE "\n" : "", pg, pm);
 	mv_mkdir("/disk/System/Settings", 0755);
 	mv_mkdir(SAVE, 0755);
+	mv_mkdir("/disk/Documents", 0755);
 	put_file("/disk/System/Settings/burrow.cfg", b);
 	mv_unlink("/disk/System/Settings/burrow.known");
 	const char *av[] = { "Burrow.mvx", 0 };
@@ -372,7 +398,7 @@ int32_t k_init_task(void *arg)
 		check("zifi: the file dialog", over(1), 1);
 		settled();
 		key(40, 0);
-		check("zifi: the file whole", came_to(SAVE "/demo.zip", 3000), 3000);
+		check("zifi: the file whole, in Documents (no folder chosen, no SD2)", came_to("/disk/Documents/demo.zip", 3000), 3000);
 		key(0x4A, 226);                         /* Alt+Home */
 		settled();
 		click(140, BM(1));
@@ -414,6 +440,14 @@ int32_t k_init_task(void *arg)
 	check("О48: asked once", count("^g> /demo.zip$"), 1);
 	check("О48: no .part left", size_of(SAVE "/demo.zip.part"), -1);
 	shot("d3");
+	key(40, 0);                             /* «Показать в «Файлах»» */
+	check("О48: Files started", files_up(1), 1);
+	quiet(1500);
+	say("EMU SHOTS 1 files\n");
+	quiet(300);
+	click(681, 4);                          /* its × */
+	check("О48: Files gone", files_up(0), 0);
+	settled();
 	files_test();
 	key(0x4A, 226);                         /* Alt+Home, the root: the history shorter to read */
 	settled();

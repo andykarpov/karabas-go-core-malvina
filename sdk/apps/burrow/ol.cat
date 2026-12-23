@@ -225,3 +225,5 @@
 136 %s · сахранено: %s
 # %s · the download failed
 137 %s · загруска абламалась
+# Files did not start: %ld
+138 «Файлы» ни запустились: %ld
