@@ -1,0 +1,125 @@
+# Malvina OS: videotex texts in "ol" (tools/catcheck.py --update; over each line its English)
+# Videotex
+0 Видиатекс
+# connecting…
+11 каннектимся…
+# not connected
+12 нету каннекта
+# Home — start
+13 Home — начало
+# F5 — again
+14 F5 — исчо раз
+# F2 — hidden
+15 F2 — спрятаное
+# Viewdata services:
+16 Службы видиатекса:
+# File
+20 Файл
+# Services…
+21 Службы…
+# Disconnect
+22 Атвалицца
+# Close
+24 Закрыть
+# Edit
+25 Правка
+# Copy the text
+26 Скопипастить тэкст
+# Paste
+27 Копипаста
+# View
+28 Вит
+# Full screen
+29 Ва весь экран
+# As on a television (16 × 20)
+30 Как в тиливизаре (16 × 20)
+# Narrow characters (12 × 20)
+31 Уские буковки (12 × 20)
+# Page
+32 Страничко
+# Start
+33 Начало
+# Back
+34 Взад
+# Show again
+35 Паказать исчо раз
+# Page number…
+36 Номир странички…
+# Show what is hidden
+37 Паказать спрятаное
+# Save as a picture…
+38 Сахранить картинкай…
+# Help
+39 Памагите
+# Keys
+40 Кнопки
+# About
+41 Пра праграму
+# The page
+42 Страничко
+# Page number:
+43 Номир странички:
+# Go
+44 Пашли
+# Again
+45 Исчо раз
+# Services
+46 К службам
+# Enter or #: the key # of the service, the next page. A digit: a line of the page's menu. * number #: that page (Ctrl+G). *#: back (Alt+Left). TeeFax is teletext: there the three digits of a page are typed as they are. The letters are English in any layout.
+47 Enter или # — кнопко # у службы, следущая страничко. Цыфра — строчко миню. * номир # — эта страничко (Ctrl+G). *# — взад (Alt+←). TeeFax — тилитекст: там три цыфры прасто набирай. Буквы аглицкие в любой раскладке.
+# A terminal of viewdata, the network pages
+48 Тирминал видиатекса — сетивых страничег
+# of the 1970s – 80s on a television
+49 1970–80-х гадов на экране тиливизара
+# Characters of the SAA5050 from Bedstead by Ben Harris and others
+52 Буковки SAA5050 ис шрифта Bedstead (Ben Harris и другие)
+# Version %s
+53 Версия %s
+# The picture was not saved
+54 Картинко ниасилилась
+# The ZX Spectrum Next community
+60 Тусофка ZX Spectrum Next
+# News, weather, articles
+61 Новасти, пагода, статьи
+# Teletext kept by enthusiasts
+62 Тилитекст ат любитилей
+# A board of 1986; humour for adults; a guest: Guest
+63 Даска 1986 года; йумар для взрослых; гость: Guest
+# %s: not found
+200 %s: ни найден
+# %s:%s: no connection
+201 %s:%s: саединения нету
+# The server closed the connection
+202 Сервак закрыл саединение
+# The connection is lost
+203 Связь патирялась
+# Needs the ESP8266 module. The server itself asks the name; the program does not keep it.
+204 Нужын модуль ESP8266. Имя и групу спрашываит сам сервак; праграма их ни хранит.
+# Cancel
+205 Ниасилил
+# Connect
+206 Камон
+# Add…
+207 Дабавить…
+# Remove
+208 Удолить
+# It needs the ESP8266 module: the ZiFi32 gives programs no connections
+209 Нужын модуль ESP8266: ZiFi32 ни дайот праграмкам сваих саединений
+# Connecting to %s:%d…
+210 Саединяимся с %s:%d…
+# Not enough memory
+211 Памяти нихватает
+# A new service
+212 Новая служба
+# Name:
+213 Имя:
+# Address:
+214 Адрес:
+# Port:
+215 Порт:
+# Add
+216 Дабавить
+# The address: a name or numbers, without the port
+217 Адрес: имя или цыфры, бес порта
+# The port: 1 to 65535
+218 Порт: ат 1 да 65535

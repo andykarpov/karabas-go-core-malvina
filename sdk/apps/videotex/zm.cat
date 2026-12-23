@@ -1,0 +1,125 @@
+# Malvina OS: videotex texts in "zm" (tools/catcheck.py --update; over each line its English)
+# Videotex
+0 Відеотекс
+# connecting…
+11 з’єднуємось…
+# not connected
+12 нема зв’язку
+# Home — start
+13 Home — на початок
+# F5 — again
+14 F5 — іще раз
+# F2 — hidden
+15 F2 — сховане
+# Viewdata services:
+16 Служби відеотекса:
+# File
+20 Файл
+# Services…
+21 Служби…
+# Disconnect
+22 Від’єднаться
+# Close
+24 Закрить
+# Edit
+25 Правка
+# Copy the text
+26 Скопіювать текст
+# Paste
+27 Вставить
+# View
+28 Вид
+# Full screen
+29 На весь екран
+# As on a television (16 × 20)
+30 Як у телевізорі (16 × 20)
+# Narrow characters (12 × 20)
+31 Вузенькі буквочки (12 × 20)
+# Page
+32 Сторінка
+# Start
+33 Початок
+# Back
+34 Назад
+# Show again
+35 Показать іще раз
+# Page number…
+36 Номер сторінки…
+# Show what is hidden
+37 Показать сховане
+# Save as a picture…
+38 Зберегти картінкою…
+# Help
+39 Поміч
+# Keys
+40 Кнопки
+# About
+41 Про програму
+# The page
+42 Сторінка
+# Page number:
+43 Номер сторінки:
+# Go
+44 Гайда
+# Again
+45 Іще раз
+# Services
+46 До служб
+# Enter or #: the key # of the service, the next page. A digit: a line of the page's menu. * number #: that page (Ctrl+G). *#: back (Alt+Left). TeeFax is teletext: there the three digits of a page are typed as they are. The letters are English in any layout.
+47 Enter чи # — кнопка # у служби, слідуюча сторінка. Цифра — строчка меню. * номер # — оця сторінка (Ctrl+G). *# — назад (Alt+←). TeeFax — телетекст: там три цифри набирай просто так. Букви англійські в любій розкладці.
+# A terminal of viewdata, the network pages
+48 Термінал відеотекса — сітьових сторінок
+# of the 1970s – 80s on a television
+49 1970–80-х років на екрані телевізора
+# Characters of the SAA5050 from Bedstead by Ben Harris and others
+52 Букви SAA5050 зі шрифта Bedstead (Ben Harris і другі)
+# Version %s
+53 Версія %s
+# The picture was not saved
+54 Картінка не збереглась
+# The ZX Spectrum Next community
+60 Громада ZX Spectrum Next
+# News, weather, articles
+61 Новості, погода, статті
+# Teletext kept by enthusiasts
+62 Телетекст, шо ведуть любителі
+# A board of 1986; humour for adults; a guest: Guest
+63 Дошка 1986 року; юмор для взрослих; гість: Guest
+# %s: not found
+200 %s: не найшли
+# %s:%s: no connection
+201 %s:%s: нема з’єднання
+# The server closed the connection
+202 Сервер закрив з’єднання
+# The connection is lost
+203 Зв’язок пропав
+# Needs the ESP8266 module. The server itself asks the name; the program does not keep it.
+204 Треба модуль ESP8266. Ім’я та групу питає сам сервер; програма їх не береже.
+# Cancel
+205 Отмєна
+# Connect
+206 Підключить
+# Add…
+207 Добавить…
+# Remove
+208 Удалить
+# It needs the ESP8266 module: the ZiFi32 gives programs no connections
+209 Треба модуль ESP8266: ZiFi32 не дає програмам своїх з’єднань
+# Connecting to %s:%d…
+210 З’єднуємось із %s:%d…
+# Not enough memory
+211 Не хвата пам’яті
+# A new service
+212 Нова служба
+# Name:
+213 Ім’я:
+# Address:
+214 Адреса:
+# Port:
+215 Порт:
+# Add
+216 Добавить
+# The address: a name or numbers, without the port
+217 Адреса: ім’я чи цифри, без порту
+# The port: 1 to 65535
+218 Порт: од 1 до 65535
