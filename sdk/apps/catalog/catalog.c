@@ -48,7 +48,7 @@ static int32_t ww = CW, wh = CH;
 static int quit, page, ru, kind; /* ru: the texts of the catalogue: 0 English, 1 Russian, 2 Ukrainian */        /* kind: 0 all, else CK_* + 1 */
 static char find[64];
 static struct mv_os_info oi = { .size = sizeof oi };
-static int32_t e_tabs, e_find, e_kind, e_do1, e_do1p, e_do2, e_all, e_daily, e_run, e_take, e_hist, e_hist2;
+static int32_t e_tabs, e_find, e_kind, e_do1, e_do1p, e_do2, e_all, e_daily, e_run, e_take, e_hist, e_hist2, e_check;
 
 static struct cs_set *S;                /* the catalogue shown; NULL: none yet */
 static mv_surface_t *ic32, *ic48;       /* its icons, side by side in columns of 16 */
@@ -234,7 +234,7 @@ static void draw_list(void)
 		if (i != cur) mv_fill(s, &(mv_rect_t){ 8, (int16_t)(y + ROW - 1), (int16_t)(rx - 8 + 10), 1 }, C_ROWSEP);
 	}
 	if (!nrow) {
-		const char *e = !S ? (V.op ? T(20, "The catalogue is being read…") : T(21, "No catalogue yet: press “Check now”.")) :
+		const char *e = !S ? (V.op ? T(20, "The catalogue is being read…") : T(21, "No catalogue yet: press “Check”.")) :
 			page == 0 ? T(22, "Nothing found.") : page == 1 ? T(23, "Everything is up to date.") : T(24, "Nothing is installed.");
 		mv_text(s, r13, (lw - mv_text_width(r13, e, -1)) / 2, h / 2, e, -1, C_DIM);
 	}
@@ -412,6 +412,7 @@ static void controls(void)
 	mv_ui_enable(u, e_hist, has_history(k) && !hw);
 	mv_ui_enable(u, e_hist2, has_history(k) && !hw);
 	mv_ui_enable(u, e_run, k >= 0 && (h->img || h->sd) && !doing(k) && program_of(k));
+	mv_ui_enable(u, e_check, !V.op);
 	nmenu = 0;
 	item(T(70, "File"), 1, 0, 0, 0, 0);
 	item(T(71, "Check now"), M_CHECK, V.op ? MV_MENU_OFF : 0, 1, 0x15, MV_MOD_CTRL);
@@ -495,6 +496,7 @@ static void build(void)
 	e_run = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM, CW - 290, CH - 60, 120, 0, 3, T(52, "Run"));
 	e_take = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM, CW - 160, CH - 60, 150, 0, 3, T(54, "Remove…"));
 	e_hist2 = ADD(MV_UI_BUTTON, MV_UI_RIGHT | MV_UI_BOTTOM, CW - 470, CH - 60, 170, 0, 3, T(184, "History of changes…"));
+	e_check = ADD(MV_UI_BUTTON, MV_UI_RIGHT, CW - 120, 6, 110, 0, 0, T(67, "Check"));      /* О50: in the row of the tabs, on every page */
 #undef ADD
 }
 
@@ -1106,6 +1108,7 @@ static void ui_act(const struct mv_ui_act *a)
 	if (a->what != MV_UI_PRESS) return;
 	if (a->id == e_do1 || a->id == e_do1p || a->id == e_do2) act(sel_pkg());
 	else if (a->id == e_all) { for (int k = 0; S && k < S->c.n; k++) if (state(k) == CS_UPDATE && !doing(k) && !queued(k)) strcpy(queue[nqueue++], S->c.p[k].id); next_order(); refresh(); }
+	else if (a->id == e_check) check_now(1);
 	else if (a->id == e_run) run(sel_pkg());
 	else if (a->id == e_take) take(sel_pkg());
 	else if (a->id == e_hist || a->id == e_hist2) hist_open(sel_pkg());

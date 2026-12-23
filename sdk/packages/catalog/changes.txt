@@ -1,3 +1,7 @@
+= 1.6 2026-12-23
+The button "Check" in the row of the tabs.
+ru Кнопка «Проверить» в ряду вкладок.
+uk Кнопка «Перевірити» в ряду вкладок.
 = 1.5 2026-12-22
 History of changes of the programs and of the system.
 ru История изменений программ и системы.

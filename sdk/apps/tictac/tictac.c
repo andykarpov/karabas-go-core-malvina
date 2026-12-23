@@ -2,7 +2,7 @@
  * three kinds of rules (ttcore.c): 3 x 3, vanishing marks, nine fields; against the computer (Лёгкий / Обычный /
  * Сильный: ttai.c in a task of its own, the window never waits), two players at this computer, or over the net through
  * karabas.uk (MG1: apps/games; both machines check every move). The window is that of Gomoku (apps/gomoku/gomoku.c), the
- * marks KDE Bovo's on squared paper (/disk/System/Games/tictac.set, tools/mkttset.py). A move: a click; the mark to come
+ * marks KDE Bovo's on squared paper (/disk/System/Games/tictac.pak, tools/mkttset.py). A move: a click; the mark to come
  * is seen under the pointer; arrows and Enter. Settings and the score: games.cfg ("tictac." lines; "net." the player,
  * shared by the net games). The texts: English, the catalog "tictac" (ru: apps/tictac/ru.cat); the net dialogs:
  * apps/games/gameui.c.
@@ -26,6 +26,7 @@
 #include "ttcore.h"
 #include "ttpics.h"
 #include "gamecfg.h"
+#include "gamepak.h"
 #include "gameui.h"
 
 mv_catalog_t *l10n_cat;                 /* gameui.c's texts too */
@@ -69,6 +70,7 @@ mv_catalog_t *l10n_cat;                 /* gameui.c's texts too */
 #define PX 440                          /* the panel on the right */
 #define PW 206
 #define LY (PY + 28)                    /* the moves */
+#define PAK "/disk/System/Games/tictac.pak"      /* the pictures (О51: apps/games/gamepak.h); an older image has only the plain: */
 #define SETFILE "/disk/System/Games/tictac.set"
 
 enum { OPP_AI, OPP_HERE, OPP_INVITE, OPP_JOIN, OPP_RESUME };
@@ -288,14 +290,15 @@ static void set_load(void)              /* into video memory, once */
 	if (tried) return;
 	tried = 1;
 	marks = mv_surface_new(520, 600, MV_FMT_ARGB4444, 0);
-	int32_t fd = mv_open(SETFILE, MV_O_RDONLY, 0);
+	struct gpak gp;
+	int32_t fd = gp_open(&gp, PAK, SETFILE);
 	uint8_t h[16];
-	int ok = marks && fd >= 0 && mv_read(fd, h, 16) == 16 && !memcmp(h, "MVTICTC1", 8);
+	int ok = marks && fd >= 0 && gp_read(&gp, h, 16) == 16 && !memcmp(h, "MVTICTC1", 8);
 	for (int y = 0; y < 600 && ok; y += 24) {
-		ok = mv_read(fd, band, sizeof band) == (int32_t)sizeof band;
+		ok = gp_read(&gp, band, sizeof band) == (int32_t)sizeof band;
 		if (ok) mv_put(marks, 0, y, band, 520, 24, 520 * 2, MV_FMT_ARGB4444);
 	}
-	if (fd >= 0) mv_close(fd);
+	gp_close(&gp);
 	if (!ok && marks) { mv_surface_free(marks); marks = 0; }        /* no file: letters */
 }
 enum { P_FULL, P_PALE, P_COME };

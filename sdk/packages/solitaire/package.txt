@@ -1,5 +1,5 @@
-ver 3
-show 1.2
+ver 4
+show 1.2.1
 os 0.10
 kind game
 name Solitaire
@@ -10,7 +10,7 @@ about.ru Разложите карты по мастям
 about.uk Розкладіть карти за мастями
 icon sdk/apps/cards/icon.png
 file build/sdk/o4/cards.mvx Programs/Games/Solitaire.mvx
-file build/sdk/o4/cards.deck System/Games/cards.deck
+file build/sdk/o4/cards.pak System/Games/cards.pak
 file sdk/apps/cards/ru.cat System/Locale/ru/solitaire.cat
 file sdk/apps/cards/uk.cat System/Locale/uk/solitaire.cat
 file sdk/apps/cards/ol.cat System/Locale/ol/solitaire.cat

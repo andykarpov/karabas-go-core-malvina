@@ -8,6 +8,7 @@ The control port (the test in the emulator): a line each, the answer a line:
   wait REGEX    "ok" when a kept line matches (60 s at most: "timeout")
   count REGEX   how many kept lines match
   close         the PLATO connections closed: "ok"
+  keep LINE     kept too, for a server that waits for the test (o49bbs): "ok"
   more N        N rows of text sent to them (longer than what the terminal keeps for another look): "ok" """
 import math
 import re
@@ -160,6 +161,9 @@ def control(c):
             with lock:
                 n = sum(1 for x in kept if re.search(arg, x))
             c.sendall(b'%d\n' % n)
+        elif verb == 'keep':
+            keep(arg)
+            c.sendall(b'ok\n')
         elif verb == 'close':
             drop()
             c.sendall(b'ok\n')

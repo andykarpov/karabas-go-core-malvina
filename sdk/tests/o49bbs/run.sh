@@ -2,10 +2,11 @@
 # О49 o49bbs: «BBS» — bbscore.c on the PC (bbhost.c), then BBS.mvx in the emulator (bbmain.c) against bbssrv.py on this PC (made-up
 # screens). Frames against ref/ (bbscheck.py; O49_UPDATE=1 make o49bbs: written, after a look). Then the same against broken
 # sources of bbscore.c (on the PC) and bbs.c (in the emulator).
-#   run.sh <build dir> <emulator> <kernel test .mvx> <BBS.mvx> "<bbs rebuild>" <fonts image>
+# О52: files by ZMODEM: zmodem.c's two sides on the PC (zmhost.c), then BBS.mvx with an SD2 card against zmpy.py: the files compared.
+#   run.sh <build dir> <emulator> <kernel test .mvx> <BBS.mvx> "<bbs rebuild>" <fonts image> <SD2 image>
 set -e
 . "$(dirname "$0")/../mutgate.sh"
-O4=$1; EMU=$2; TEST=$3; APP=$4; REBUILD=$5; FONTS=$6
+O4=$1; EMU=$2; TEST=$3; APP=$4; REBUILD=$5; FONTS=$6 SD2=$7
 UPDATE=${O49_UPDATE:+--update}
 HERE=$(cd "$(dirname "$0")" && pwd)
 SDK=$(cd "$HERE/../.." && pwd)
@@ -18,34 +19,61 @@ host() {   # $1 = bbscore.c: bbhost passes
 	gcc -std=c99 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$SDK/apps/bbs" -o "$T/bbhost" "$HERE/bbhost.c" "$1" 2> "$T/cc.log" \
 		&& timeout 30 "$T/bbhost" > "$T/host.txt" 2>&1   # a mutant may loop
 }
+zhost() {  # $1 = zmodem.c: zmhost passes
+	gcc -std=c99 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$SDK/apps/bbs" -DZMC="\"$1\"" -o "$T/zmhost" "$HERE/zmhost.c" 2> "$T/cc.log" \
+		&& timeout 30 "$T/zmhost" > "$T/zhost.txt" 2>&1
+}
 host "$SDK/apps/bbs/bbscore.c" || { cat "$T/cc.log" "$T/host.txt"; echo "o49bbs: FAILED (bbhost)"; exit 1; }
 echo "o49bbs: core: $(grep -c ' ok$' "$T/host.txt") checks ok"
+zhost "$SDK/apps/bbs/zmodem.c" || { cat "$T/cc.log"; grep -v ' ok$' "$T/zhost.txt"; echo "o49bbs: FAILED (zmhost)"; exit 1; }
+echo "o49bbs: ZMODEM: $(grep -c ' ok$' "$T/zhost.txt") checks ok"
+if command -v sz > /dev/null && command -v rz > /dev/null; then       # other people's ZMODEM: lrzsz of this PC
+	gcc -std=gnu99 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$SDK/apps/bbs" -o "$T/zmreal" "$HERE/zmreal.c" "$SDK/apps/bbs/zmodem.c"
+	python3 "$HERE/zmreal.py" "$T/zmreal" "$T" > "$T/real.txt" 2>&1 || { grep -v ' ok$' "$T/real.txt"; echo "o49bbs: FAILED (sz, rz)"; exit 1; }
+	echo "o49bbs: sz and rz: $(grep -c ' ok$' "$T/real.txt") checks ok"
+else echo "o49bbs: no lrzsz here: sz and rz NOT checked"; fi
 
 cp "$FONTS" "$T/base.img"
-mmd -i "$T/base.img" ::Programs ::System/Settings 2>/dev/null || true
+mmd -i "$T/base.img" ::Programs ::System/Settings ::Documents 2>/dev/null || true
+python3 -c "import sys; sys.stdout.buffer.write(bytes(i * i >> 3 & 255 for i in range(5000)))" > "$T/up"
+touch -d "2026-12-20 12:00:00" "$T/up"
+mcopy -o -m -i "$T/base.img" "$T/up" "::Documents/письмо 1.txt"
+
+zfiles() {   # the files on the card: whole, under the right names, nothing else
+	local f=$T/sd2.img@@1M n; rm -f -- "$T"/z_*
+	mdir -b -i "$f" ::Downloads > "$T/z_dir" 2>&1
+	n=$(grep -c . "$T/z_dir")
+	mcopy -n -i "$f" ::Downloads/picture.ans "$T/z_40" && mcopy -n -i "$f" ::Downloads/readme.txt "$T/z_50" \
+		&& mcopy -n -i "$f" "::Downloads/picture (2).ans" "$T/z_51" \
+		&& cmp "$T/z_40" "$T/zd/40" && cmp "$T/z_50" "$T/zd/50" && cmp "$T/z_51" "$T/zd/51" && cmp "$T/up" "$T/zd/got" && [ "$n" = 3 ] \
+		|| { echo "o49bbs: the files on SD2 are wrong: $(tr '\n' ' ' < "$T/z_dir")"; return 1; }
+}
 
 passes() {   # $1 = BBS.mvx
 	local o=$O4/o49b_out.txt
 	[ -n "$SRV" ] && kill "$SRV" 2>/dev/null && wait "$SRV" 2>/dev/null || true
-	rm -f -- "$T"/*_000.png "$T/ports" "$O4/o49b_check.txt"
-	python3 -u "$HERE/bbssrv.py" "$O4/o49b_srv.log" > "$T/ports" &
+	rm -f -- "$T"/*_000.png "$T/ports" "$O4/o49b_check.txt" "$T"/zd/*
+	mkdir -p "$T/zd"
+	python3 -u "$HERE/bbssrv.py" "$O4/o49b_srv.log" "$T/zd" > "$T/ports" &
 	SRV=$!
 	for i in $(seq 100); do [ -s "$T/ports" ] && break; sleep 0.05; done
 	cut -d' ' -f2- "$T/ports" > "$T/ports.txt"
 	cp "$T/base.img" "$T/disk.img"
+	cp "$SD2" "$T/sd2.img"
 	mcopy -o -i "$T/disk.img" "$T/ports.txt" ::
 	mcopy -o -i "$T/disk.img" "$1" ::Programs/BBS.mvx
-	(cd "$T" && timeout "${O49_TIMEOUT:-400}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 60000 --quiet --debug-fifo 8 \
+	(cd "$T" && timeout "${O49_TIMEOUT:-400}" "$EMU" --load "$TEST" --disk "$T/disk.img" --sd2 "$T/sd2.img" --frames 90000 --quiet --debug-fifo 8 \
 		--esp-net simnet > "$o" 2>&1) || true
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|CRASH\|  WRONG$' "$o" && grep -qx "O49BBS END 0 WRONG" "$o" && grep -qx 'KERNEL HALT 0' "$o" \
-		&& python3 "$HERE/bbscheck.py" "$o" "$T" "$HERE/ref" $UPDATE > "$O4/o49b_check.txt" 2>&1
+		&& python3 "$HERE/bbscheck.py" "$o" "$T" "$HERE/ref" $UPDATE > "$O4/o49b_check.txt" 2>&1 \
+		&& zfiles >> "$O4/o49b_check.txt" 2>&1
 }
 s=$SECONDS
 passes "$APP" || { grep -v ' ok$' "$O4/o49b_out.txt" | grep -v '^EMU ' | tail -30; cat "$O4/o49b_check.txt" 2>/dev/null || true
 	rm -rf -- "${O4:?}/o49b_fail"; mkdir -p "$O4/o49b_fail"; cp "$T"/*.png "$O4/o49b_fail/" 2>/dev/null || true; echo "o49bbs: FAILED (frames: $O4/o49b_fail)"; exit 1; }
 echo "o49bbs: $(grep -c ' ok$' "$O4/o49b_out.txt") checks ok ($((SECONDS - s)) s); $(sed 's/^bbscheck: //' "$O4/o49b_check.txt")"
 for f in "$T"/*_000.png; do [ -f "$f" ] && cp "$f" "$O4/o49b_$(basename "$f" _000.png).png"; done
-echo "o49bbs: frames to look at: $O4/o49b_b1.png .. b12.png"
+echo "o49bbs: frames to look at: $O4/o49b_b1.png .. b18.png"
 
 [ -n "$O49_NO_MUTANTS" ] && exit 0
 n=0
@@ -54,6 +82,23 @@ cmutant() {   # $1 = what, $2 = sed script on apps/bbs/bbscore.c: bbhost must fa
 	sed "$2" "$SDK/apps/bbs/bbscore.c" > "$T/bbscore.c"
 	cmp -s "$SDK/apps/bbs/bbscore.c" "$T/bbscore.c" && { echo "o49bbs: mutation '$1' changed nothing"; exit 1; }
 	if host "$T/bbscore.c"; then echo "o49bbs: mutation '$1' NOT caught"; exit 1; fi
+	n=$((n + 1))
+}
+zcmutant() {  # $1 = what, $2 = sed script on apps/bbs/zmodem.c: zmhost must fail
+	mut_gate "$SDK/apps/bbs/zmodem.c" || return 0
+	sed "$2" "$SDK/apps/bbs/zmodem.c" > "$T/zmodem.c"
+	cmp -s "$SDK/apps/bbs/zmodem.c" "$T/zmodem.c" && { echo "o49bbs: mutation '$1' changed nothing"; exit 1; }
+	if zhost "$T/zmodem.c"; then echo "o49bbs: mutation '$1' NOT caught"; exit 1; fi
+	[ -s "$T/cc.log" ] && { cat "$T/cc.log"; echo "o49bbs: mutation '$1' does not build"; exit 1; }
+	n=$((n + 1))
+}
+zmutant() {   # $1 = what, $2 = sed script on apps/bbs/zfiles.h
+	mut_gate "$SDK/apps/bbs/zfiles.h" || return 0
+	sed "$2" "$SDK/apps/bbs/zfiles.h" > "$T/zfiles.h"
+	cmp -s "$SDK/apps/bbs/zfiles.h" "$T/zfiles.h" && { echo "o49bbs: mutation '$1' changed nothing"; exit 1; }
+	sed "s|\"../online/online.h\"|\"$SDK/apps/online/online.h\"|; s|\"zfiles.h\"|\"$T/zfiles.h\"|" "$SDK/apps/bbs/bbs.c" > "$T/bbs.c"
+	$REBUILD BBS_SRC="$T/bbs.c" BBS_OUT="$T/m" > /dev/null 2>&1 || { echo "o49bbs: mutation '$1' does not build"; exit 1; }
+	if MALVINA_EMU_STOP_WRONG=1 O49_TIMEOUT=200 passes "$T/m.mvx"; then echo "o49bbs: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
 mutant() {   # $1 = what, $2 = sed script on apps/bbs/bbs.c
@@ -83,4 +128,20 @@ mutant "the characters not kept"                   's/^\t\tonl_s\[onl_sel\].cp =
 mutant "no blinking: nothing instead"              's/if (!blinks) g |= 8;/if (!blinks) g |= 0;/'
 mutant "lost: not said"                            's/if (term) lost(); else onl_fail();/if (!term) onl_fail();/'
 mutant "Enter pasted as LF"                        's/^\t\tif (c == .*) say("\\r", 1);$/\t\tif (c == 10) say("\\n", 1);/'
+cmutant "ZMODEM's start on the screen"             's/^\t\t\tfor (; b->stars \&\& b->x; .*$//'
+cmutant "a NUL after CR is the file's"             's/^\t\t\tif (cr \&\& !\*s) .*$//'
+cmutant "255 of a file sent once"                  's/^\t\tif (\*s == IAC) t\[k++\] = IAC;$/\t\tif (0) {}/'
+zcmutant "a subpacket's check not looked at"       's/^\t\t\tif (fcs_ok(z->buf, .*$/\t\t\ttake_data(z);/'
+zcmutant "ZDATA from another place taken"          's/^\t\tif (v != z->pos) { if (++z->errs .*$//'
+zcmutant "ZEOF of another length taken"            's/^\t\tif (v != z->pos) break; .*$//'
+zcmutant "ZFIN in the middle: all well"            's/broken ? ZM_PEER : ZM_OK/broken ? ZM_OK : ZM_OK/'
+zcmutant "a folder in a name"                      "s/if (\*q == '\/' || /if (/"
+zcmutant "CR as it is"                             's/ || k == 0x0D//'
+zcmutant "any ZACK lets it go on"                  's/if (z->st == S_ACK \&\& v == z->pos)/if (z->st == S_ACK)/'
+zcmutant "a command read on"                       's/^\tcase ZCOMMAND: .*$//'
+zcmutant "silence: for ever"                       's/^\tif (++z->tries > TRIES) give_up(z, ZM_SILENT);$/\tif (0) {}/'
+zmutant "a broken file stays"                      's/^\tmv_unlink(z_part);$//'
+zmutant "over a file that is there"                's/if (!z_there(z_path) \&\& !z_there(z_part)) break;/break;/'
+zmutant "the end of the buffer not written"        's/int no = whole ? z_flush() : 0;/int no = 0;/'
+mutant "a file's window behind the screen's"       's/^\t\t\tif (ev.type == MV_EV_FOCUS_IN .*$//'
 echo "o49bbs: $n mutations caught"

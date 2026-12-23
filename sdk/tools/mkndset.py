@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""О21.8: the boards', pieces' and dice's file of Nardy (/disk/System/Games/nardy.set) for apps/nardy/nardy.c.
+"""О21.8: the boards', pieces' and dice's file of Nardy (nardy.set, packed by gamepak.py into /disk/System/Games/nardy.pak) for apps/nardy/nardy.c.
 
   mkndset.py <classic.png> <contemporary.png> <wooden.png> <out>
 

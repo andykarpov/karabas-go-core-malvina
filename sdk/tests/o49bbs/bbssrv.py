@@ -1,17 +1,24 @@
 #!/usr/bin/env python3
 """О49 o49bbs: a BBS with screens made up here, and a control port (../o46plasma/platosrv.py's: wait, count, close).
 
-  bbssrv.py [LOG]               prints "ports BBS CONTROL"
+  bbssrv.py [LOG [DIR]]         prints "ports BBS CONTROL"; DIR: the files sent and got are put there
 
-Telnet's options are asked at the start. A key: 0 the start, 1 a page in CP866, 2 sixty lines, 3 three lines more. Kept for the control port:
-"conn", "key XX" (each byte), "tel XX XX" (an option answered), "sub HEX" (a subnegotiation), "page N" (sent)."""
+Telnet's options are asked at the start. A key: 0 the start, 1 a page in CP866, 2 sixty lines, 3 three lines more. Files by ZMODEM
+(zmpy.py): 4 one, in its middle "zhalf" and the line "go" waited for; 5 two, a byte damaged; 6 one, stopped in the middle for ever;
+7 one is taken; 8 one, the connection closed in its middle. Kept for the control port: "conn", "key XX" (each byte), "tel XX XX" (an
+option answered), "sub HEX" (a subnegotiation), "page N" (sent), "zsent N" (N: how often back), "zgot NAME TOLD GOT", "zcan".
+O49_LRZSZ=1: the two files of 5 and the first of 7 go by sz and rz of this PC (not in make check: its frames are the same)."""
 import os
+import random
+import select
+import subprocess
 import sys
 import threading
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../o46plasma'))
 import platosrv as P  # noqa: E402
+import zmpy  # noqa: E402
 
 ASK = bytes([255, 253, 24, 255, 251, 1, 255, 251, 3, 255, 253, 31, 255, 253, 0, 255, 251, 0])
 
@@ -52,6 +59,103 @@ def few():
 PAGES = {0x30: start, 0x31: cyr, 0x32: lines, 0x33: few}
 
 
+DIR = sys.argv[2] if len(sys.argv) > 2 else None
+R = random.Random(52)
+ODD = b'\x18\x18\xff\xff\r\0\r\n@\r\x11\x13\x91\x93\x10\x90**\x18B00\x7f'
+
+
+def stuff(n):                                   # a file's bytes: with all that ZMODEM and telnet care for
+    b = b''
+    while len(b) < n:
+        b += ODD + bytes(R.randrange(256) for _ in range(200)) + b'text ' * 20
+    return b[:n]
+
+
+SENT = {0x34: [('picture.ans', stuff(60000))], 0x35: [('../readme.txt', stuff(3000)), ('picture.ans', stuff(20000))],
+        0x36: [('never.zip', stuff(90000))], 0x38: [('cut.zip', stuff(90000))]}
+
+
+def put(name, b):
+    if DIR:
+        with open(os.path.join(DIR, name), 'wb') as f:
+            f.write(b)
+
+
+def real(c, cmd):                               # sz, rz: their stdin and stdout on the connection, 255 twice
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=DIR, bufsize=0)
+    fds, held = [c, p.stdout], b''
+    while p.stdout in fds:
+        for x in select.select(fds, [], [], 60)[0]:
+            b = c.recv(4096) if x is c else os.read(p.stdout.fileno(), 4096)
+            if not b:
+                fds.remove(x)
+            elif x is not c:
+                c.sendall(b.replace(b'\xff', b'\xff\xff'))
+            else:
+                b, held, o = held + b, b'', b''
+                while b:
+                    n = 1 if b[0] != 255 else 2 if b[1:2] == b'\xff' else 3
+                    if len(b) < n:
+                        held = b
+                        break
+                    o += b[:1] if n < 3 else b''
+                    b = b[n:]
+                try:
+                    p.stdin.write(o)
+                except BrokenPipeError:
+                    pass
+    return p.wait()
+
+
+def files(c, f, k):
+    ln = zmpy.Line(c, f, lambda v: P.keep('tel %02x %02x' % (v, f.read(1)[0])))
+    goes = sum(x == 'go' for x in P.kept)
+
+    def half():
+        P.keep('zhalf')
+        if k == 0x36:
+            ln.head()                           # until it is cancelled
+        elif k == 0x38:
+            time.sleep(1)
+            c.shutdown(P.socket.SHUT_RDWR)
+            raise EOFError
+        else:
+            with P.lock:
+                while sum(x == 'go' for x in P.kept) == goes:
+                    P.lock.wait(0.2)
+    if os.environ.get('O49_LRZSZ') and (k == 0x35 or (k == 0x37 and not any(x.startswith('zgot') for x in P.kept))):
+        if k == 0x35:
+            for name, b in SENT[k]:
+                put(os.path.basename(name), b)
+            c.sendall(b'\x1b[0m\x1b[2JSending, ZMODEM...\r\n')
+            P.keep('zsent 1' if real(c, ['sz', '-b', 'readme.txt', 'picture.ans']) == 0 else 'zbad sz')
+        else:
+            c.sendall(b'\x1b[0m\r\nSend your file now.\r\n')
+            r, n = real(c, ['rz', '-b', '-y']), '_______1.txt'
+            os.rename(os.path.join(DIR, n), os.path.join(DIR, 'got'))
+            size = os.path.getsize(os.path.join(DIR, 'got'))
+            P.keep('zgot %s %d %d' % (n, size, size) if r == 0 else 'zbad rz')
+        c.sendall(b'\r\nYour choice: ')
+        return
+    try:
+        if k == 0x37:
+            c.sendall(b'\x1b[0m\r\nSend your file now.\r\n')
+            name, told, b = zmpy.receive(ln)
+            put('got', b)
+            P.keep('zgot %s %d %d' % (name.decode('cp437'), told, len(b)))
+        else:
+            c.sendall(b'\x1b[0m\x1b[2J' + b'Sending, ZMODEM...\r\n')
+            n = zmpy.send(ln, SENT[k], None if k == 0x35 else half, 1 if k == 0x35 else None)
+            P.keep('zsent %d' % n)
+    except zmpy.Cancelled:
+        P.keep('zcan')
+        c.settimeout(0.5)                       # the rest of the CANs, the backspaces
+        for _ in range(13):
+            f.read(1)
+        c.settimeout(None)
+    c.sendall(b'\r\nYour choice: ')
+
+
 def serve(c):
     with P.lock:
         P.conns.append(c)
@@ -76,15 +180,23 @@ def serve(c):
                     P.keep('tel %02x %02x' % (v, f.read(1)[0]))
                     continue
             P.keep('key %02x' % k[0])
+            if 0x34 <= k[0] <= 0x38:
+                files(c, f, k[0])
             if k[0] in PAGES:
                 c.sendall(PAGES[k[0]]())
                 P.keep('page %c' % k[0])
-    except (OSError, IndexError):
+    except (OSError, IndexError, EOFError):
         pass
+    except zmpy.Bad as e:
+        P.keep('zbad %s' % e)
+        c.close()
 
 
 def main():
     s = []
+    for k, v in SENT.items():
+        for i, (name, b) in enumerate(v):
+            put('%c%d' % (k, i), b)
     for fn in (serve, P.control):
         k = P.socket.socket()
         k.bind(('127.0.0.1', 0))

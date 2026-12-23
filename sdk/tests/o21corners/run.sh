@@ -67,7 +67,7 @@ if [ -n "$EMU" ]; then
 	mmd -i "$T/base.img" ::Programs ::System/Settings 2>/dev/null || true
 	mmd -i "$T/base.img" ::Programs/Games ::System/Games 2>/dev/null || true
 	"$SDK/tests/l10n/add_ru.sh" "$T/base.img"
-	mcopy -o -i "$T/base.img" "$O4/checkers.set" ::System/Games/checkers.set
+	mcopy -o -i "$T/base.img" "$O4/checkers.pak" ::System/Games/checkers.pak
 	s=$SECONDS
 	mkdir -p "$REF"
 	passes "$APP" || { grep -v ' ok$' "$O4/corners_out.txt" | grep -v '^EMU \|^CNSHOT\|^CFG' | tail -40; cat "$O4/corners_bot.txt" "$O4/corners_check.txt" 2>/dev/null || true

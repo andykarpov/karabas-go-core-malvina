@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""О21.4: the chess pieces' file (/disk/System/Games/chess.set) for apps/chess/chess.c.
+"""О21.4: the chess pieces' file (chess.set, packed by gamepak.py into /disk/System/Games/chess.pak) for apps/chess/chess.c.
 
   mkchessset.py <merida.png> <mpchess.png> <papercut.png> <out>
 

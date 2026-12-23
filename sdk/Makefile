@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o5pipe \
+	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather o42dock o46plasma o46videotex o49bbs apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
@@ -793,6 +793,7 @@ o3cut: $(O3)/o3cut.mvx $(O3)/disk.img $(EMU) tests/o3fs/cut.sh tests/o3fs/cutche
 .PHONY: o3cut
 # О4.2 o4wm: the window server's slice (tests/o4wm); the last scene's frame by hash
 O4      := $(B)/o4
+GPAK    := $(O4)/gamepak.d/gamepak.o $(O4)/gamepak.d/mvp.o     # О51: the games' packed pictures (below)
 O4WS    := tests/o4wm
 $(O4)/winprog.mvx: $(O4WS)/winprog.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/exec.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O4)
@@ -1516,8 +1517,8 @@ $(O4)/o49bbs.mvx: $(O49BS)/bbmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHD
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/bbblobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o49bbs.elf $(KOBJ) $(O4)/bbmain.o $(O4)/bbblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o49bbs.elf $@ --cross $(CROSS) >/dev/null
-o49bbs: $(O4)/o49bbs.mvx $(O4)/bbs.mvx $(O4)/font.img $(EMU) apps/bbs/ru.cat $(O49BS)/run.sh $(O49BS)/bbssrv.py tests/o46plasma/platosrv.py $(O49BS)/bbhost.c $(O49BS)/bbscheck.py $(wildcard $(O49BS)/ref/*)
-	@$(O49BS)/run.sh $(O4) $(EMU) $(O4)/o49bbs.mvx $(O4)/bbs.mvx "$(MAKE) -s -C $(CURDIR) bbs-mut" $(O4)/font.img
+o49bbs: $(O4)/o49bbs.mvx $(O4)/bbs.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) apps/bbs/ru.cat $(O49BS)/run.sh $(O49BS)/bbssrv.py tests/o46plasma/platosrv.py $(O49BS)/bbhost.c $(O49BS)/zmhost.c $(O49BS)/zmreal.c $(O49BS)/zmreal.py $(O49BS)/zmpy.py $(O49BS)/bbscheck.py $(wildcard $(O49BS)/ref/*)
+	@$(O49BS)/run.sh $(O4) $(EMU) $(O4)/o49bbs.mvx $(O4)/bbs.mvx "$(MAKE) -s -C $(CURDIR) bbs-mut" $(O4)/font.img $(O3)/sd2a.img
 .PHONY: o49bbs
 # Н1.4 board: fetchcheck.mvx (tests/n1board) for /System/Bin of the board image (tests/n1board/mk_n1_img.sh)
 $(N1Z)/fetchcheck.mvx: tests/n1board/fetchcheck.c $(OP)/crt0.o $(O2)/c.imp $(KB)/net.h $(KB)/exec.h $(KB)/dos.h tools/mkmvx2.py ld/os_mvx2.ld
@@ -1771,15 +1772,17 @@ videotex-mut:
 BBSAPP := apps/bbs
 BBS_SRC ?= $(BBSAPP)/bbs.c
 BBSCORE_SRC ?= $(BBSAPP)/bbscore.c
+BBSZM_SRC ?= $(BBSAPP)/zmodem.c
 BBS_OUT ?= $(O4)/bbs
-$(O4)/bbs.mvx: $(BBSAPP)/bbs.c $(BBSAPP)/bbscore.c $(BBSAPP)/bbscore.h $(BBSAPP)/bbfont.h apps/online/online.h $(BBSAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/bbs/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/bbs.mvx: $(BBSAPP)/bbs.c $(BBSAPP)/zfiles.h $(BBSAPP)/zmodem.c $(BBSAPP)/zmodem.h $(BBSAPP)/bbscore.c $(BBSAPP)/bbscore.h $(BBSAPP)/bbfont.h apps/online/online.h $(BBSAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/bbs/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s bbs-mut BBS_SRC=$(BBSAPP)/bbs.c BBSCORE_SRC=$(BBSAPP)/bbscore.c BBS_OUT=$(O4)/bbs
 bbs-mut:
 	@mkdir -p $(BBS_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(BBSAPP) -c -o $(BBS_OUT).d/bbs.o $(BBS_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(BBSAPP) -c -o $(BBS_OUT).d/bbscore.o $(BBSCORE_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(BBSAPP) -c -o $(BBS_OUT).d/zmodem.o $(BBSZM_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(BBS_OUT).d/mvx2info.o os/exec/mvx2info.c
-	$(O2LD) -o $(BBS_OUT).elf $(OP)/crt0.o $(BBS_OUT).d/bbs.o $(BBS_OUT).d/bbscore.o $(BBS_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	$(O2LD) -o $(BBS_OUT).elf $(OP)/crt0.o $(BBS_OUT).d/bbs.o $(BBS_OUT).d/bbscore.o $(BBS_OUT).d/zmodem.o $(BBS_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(BBS_OUT).elf $(BBS_OUT).mvx --name BBS --version "$(call PKGVER,bbs)" --group internet --gui --icon $(BBSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: bbs-mut
 
@@ -1946,14 +1949,14 @@ DURAKAPP := apps/durak
 DURAK_SRC ?= $(DURAKAPP)/durak.c
 DURAK_OUT ?= $(O4)/durak
 DURAK_OBJ = durak durcore gameui gamecfg mgnet mgsess mg1 mghttp
-$(O4)/durak.mvx: $(DURAKAPP)/durak.c $(DURAKAPP)/durcore.c $(DURAKAPP)/durcore.h $(DURAKAPP)/durapics.h $(DURAKAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/durak/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/durak.mvx: $(DURAKAPP)/durak.c $(DURAKAPP)/durcore.c $(DURAKAPP)/durcore.h $(DURAKAPP)/durapics.h $(DURAKAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/durak/package.txt tools/mkmvx2.py ld/os_mvx2.ld $(GPAK) $(GAMESD)/gamepak.h
 	@$(MAKE) -s durak-mut DURAK_SRC=$(DURAKAPP)/durak.c DURAK_OUT=$(O4)/durak
-durak-mut:
+durak-mut: $(GPAK)
 	@mkdir -p $(DURAK_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(DURAKAPP) -iquote $(GAMESD) -c -o $(DURAK_OUT).d/durak.o $(DURAK_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(DURAKAPP) -c -o $(DURAK_OUT).d/durcore.o $(DURAKAPP)/durcore.c
 	for f in gameui gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(DURAK_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
-	$(O2LD) -o $(DURAK_OUT).elf $(OP)/crt0.o $(foreach o,$(DURAK_OBJ),$(DURAK_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	$(O2LD) -o $(DURAK_OUT).elf $(OP)/crt0.o $(foreach o,$(DURAK_OBJ),$(DURAK_OUT).d/$(o).o) $(GPAK) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(DURAK_OUT).elf $(DURAK_OUT).mvx --name Durak --version "$(call PKGVER,durak)" --gui --icon $(DURAKAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: durak-mut
 # О21.4 Chess.mvx: «Шахматы» (apps/chess; chesscore.c the rules, chessai.c the computer, built on the PC too: o21chess;
@@ -1968,16 +1971,27 @@ CHESS_SETS = $(foreach s,merida mpchess papercut,$(CHESSAPP)/pieces/$(s).png)
 $(O4)/chess.set: tools/mkchessset.py $(CHESS_SETS)
 	@mkdir -p $(O4)
 	python3 tools/mkchessset.py $(CHESS_SETS) $@
-$(O4)/chess.mvx: $(foreach f,chess.c chesscore.c chessai.c chesscore.h chessint.h chespics.h icon.png,$(CHESSAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/chess/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/chess.mvx: $(foreach f,chess.c chesscore.c chessai.c chesscore.h chessint.h chespics.h icon.png,$(CHESSAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/chess/package.txt tools/mkmvx2.py ld/os_mvx2.ld $(GPAK) $(GAMESD)/gamepak.h
 	@$(MAKE) -s chess-mut CHESS_SRC=$(CHESSAPP)/chess.c CHESS_OUT=$(O4)/chess
-chess-mut:
+chess-mut: $(GPAK)
 	@mkdir -p $(CHESS_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CHESSAPP) -iquote $(GAMESD) -c -o $(CHESS_OUT).d/chess.o $(CHESS_SRC)
 	for f in chesscore chessai; do $(CC) $(OSCFLAGS) -O2 -iquote $(CHESSAPP) -c -o $(CHESS_OUT).d/$$f.o $(CHESSAPP)/$$f.c || exit 1; done
 	for f in gameui gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(CHESS_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
-	$(O2LD) -o $(CHESS_OUT).elf $(OP)/crt0.o $(foreach o,$(CHESS_OBJ),$(CHESS_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	$(O2LD) -o $(CHESS_OUT).elf $(OP)/crt0.o $(foreach o,$(CHESS_OBJ),$(CHESS_OUT).d/$(o).o) $(GPAK) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(CHESS_OUT).elf $(CHESS_OUT).mvx --name Chess --version "$(call PKGVER,chess)" --gui --icon $(CHESSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: chess-mut
+# О51: the games' pictures packed (tools/gamepak.py) and their reader (apps/games/gamepak.c, os/gfx/mvp.c), linked into eight games
+$(O4)/gamepak.d/gamepak.o: $(GAMESD)/gamepak.c $(GAMESD)/gamepak.h os/gfx/mvp.h $(KB)/dos.h $(KB)/exec.h
+	@mkdir -p $(@D)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $@ $<
+$(O4)/gamepak.d/mvp.o: os/gfx/mvp.c os/gfx/mvp.h
+	@mkdir -p $(@D)
+	$(CC) $(OSCFLAGS) -O2 -c -o $@ $<
+$(O4)/%.pak: $(O4)/%.set tools/gamepak.py tools/mvp.py
+	python3 tools/gamepak.py $< $@
+$(O4)/%.pak: $(O4)/%.deck tools/gamepak.py tools/mvp.py
+	python3 tools/gamepak.py $< $@
 # О21.5 Checkers.mvx: «Шашки» (apps/checkers), built as Chess.mvx; checkers.set: tools/mkckset.py
 CKAPP := apps/checkers
 CHECKERS_SRC ?= $(CKAPP)/checkers.c
@@ -1987,14 +2001,14 @@ CHECKERS_SETS = $(foreach s,fabirovsky flat wide_crown,$(CKAPP)/pieces/$(s).png)
 $(O4)/checkers.set: tools/mkckset.py $(CHECKERS_SETS)
 	@mkdir -p $(O4)
 	python3 tools/mkckset.py $(CHECKERS_SETS) $@
-$(O4)/checkers.mvx: $(foreach f,checkers.c ckcore.c ckai.c ckcore.h ckpics.h icon.png,$(CKAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/checkers/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/checkers.mvx: $(foreach f,checkers.c ckcore.c ckai.c ckcore.h ckpics.h icon.png,$(CKAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/checkers/package.txt tools/mkmvx2.py ld/os_mvx2.ld $(GPAK) $(GAMESD)/gamepak.h
 	@$(MAKE) -s checkers-mut CHECKERS_SRC=$(CKAPP)/checkers.c CHECKERS_OUT=$(O4)/checkers
-checkers-mut:
+checkers-mut: $(GPAK)
 	@mkdir -p $(CHECKERS_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CKAPP) -iquote $(GAMESD) -c -o $(CHECKERS_OUT).d/checkers.o $(CHECKERS_SRC)
 	for f in ckcore ckai; do $(CC) $(OSCFLAGS) -O2 -iquote $(CKAPP) -c -o $(CHECKERS_OUT).d/$$f.o $(CKAPP)/$$f.c || exit 1; done
 	for f in gameui gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(CHECKERS_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
-	$(O2LD) -o $(CHECKERS_OUT).elf $(OP)/crt0.o $(foreach o,$(CHECKERS_OBJ),$(CHECKERS_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	$(O2LD) -o $(CHECKERS_OUT).elf $(OP)/crt0.o $(foreach o,$(CHECKERS_OBJ),$(CHECKERS_OUT).d/$(o).o) $(GPAK) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(CHECKERS_OUT).elf $(CHECKERS_OUT).mvx --name Checkers --version "$(call PKGVER,checkers)" --gui --icon $(CKAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: checkers-mut
 # О21.6 Corners.mvx: «Уголки» (apps/corners), built as Chess.mvx; the pieces: checkers.set
@@ -2002,14 +2016,14 @@ CNAPP := apps/corners
 CORNERS_SRC ?= $(CNAPP)/corners.c
 CORNERS_OUT ?= $(O4)/corners
 CORNERS_OBJ = corners cncore cnai gameui gamecfg mgnet mgsess mg1 mghttp
-$(O4)/corners.mvx: $(foreach f,corners.c cncore.c cnai.c cncore.h cnpics.h icon.png,$(CNAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/corners/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/corners.mvx: $(foreach f,corners.c cncore.c cnai.c cncore.h cnpics.h icon.png,$(CNAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/corners/package.txt tools/mkmvx2.py ld/os_mvx2.ld $(GPAK) $(GAMESD)/gamepak.h
 	@$(MAKE) -s corners-mut CORNERS_SRC=$(CNAPP)/corners.c CORNERS_OUT=$(O4)/corners
-corners-mut:
+corners-mut: $(GPAK)
 	@mkdir -p $(CORNERS_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CNAPP) -iquote $(GAMESD) -c -o $(CORNERS_OUT).d/corners.o $(CORNERS_SRC)
 	for f in cncore cnai; do $(CC) $(OSCFLAGS) -O2 -iquote $(CNAPP) -c -o $(CORNERS_OUT).d/$$f.o $(CNAPP)/$$f.c || exit 1; done
 	for f in gameui gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(CORNERS_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
-	$(O2LD) -o $(CORNERS_OUT).elf $(OP)/crt0.o $(foreach o,$(CORNERS_OBJ),$(CORNERS_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	$(O2LD) -o $(CORNERS_OUT).elf $(OP)/crt0.o $(foreach o,$(CORNERS_OBJ),$(CORNERS_OUT).d/$(o).o) $(GPAK) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(CORNERS_OUT).elf $(CORNERS_OUT).mvx --name Corners --version "$(call PKGVER,corners)" --gui --icon $(CNAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: corners-mut
 # О21.7 Gomoku.mvx: «Гомоку» (apps/gomoku), built as Chess.mvx; gomoku.set: tools/mkgmset.py
@@ -2021,14 +2035,14 @@ GOMOKU_SETS = $(foreach s,kigo shudan scribble,$(GMAPP)/pieces/$(s).png)
 $(O4)/gomoku.set: tools/mkgmset.py $(GOMOKU_SETS)
 	@mkdir -p $(O4)
 	python3 tools/mkgmset.py $(GOMOKU_SETS) $@
-$(O4)/gomoku.mvx: $(foreach f,gomoku.c gmcore.c gmai.c gmcore.h gmpics.h icon.png,$(GMAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/gomoku/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/gomoku.mvx: $(foreach f,gomoku.c gmcore.c gmai.c gmcore.h gmpics.h icon.png,$(GMAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/gomoku/package.txt tools/mkmvx2.py ld/os_mvx2.ld $(GPAK) $(GAMESD)/gamepak.h
 	@$(MAKE) -s gomoku-mut GOMOKU_SRC=$(GMAPP)/gomoku.c GOMOKU_OUT=$(O4)/gomoku
-gomoku-mut:
+gomoku-mut: $(GPAK)
 	@mkdir -p $(GOMOKU_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GMAPP) -iquote $(GAMESD) -c -o $(GOMOKU_OUT).d/gomoku.o $(GOMOKU_SRC)
 	for f in gmcore gmai; do $(CC) $(OSCFLAGS) -O2 -iquote $(GMAPP) -c -o $(GOMOKU_OUT).d/$$f.o $(GMAPP)/$$f.c || exit 1; done
 	for f in gameui gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(GOMOKU_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
-	$(O2LD) -o $(GOMOKU_OUT).elf $(OP)/crt0.o $(foreach o,$(GOMOKU_OBJ),$(GOMOKU_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	$(O2LD) -o $(GOMOKU_OUT).elf $(OP)/crt0.o $(foreach o,$(GOMOKU_OBJ),$(GOMOKU_OUT).d/$(o).o) $(GPAK) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(GOMOKU_OUT).elf $(GOMOKU_OUT).mvx --name Gomoku --version "$(call PKGVER,gomoku)" --gui --icon $(GMAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: gomoku-mut
 # О21.8 Nardy.mvx: «Длинные нарды» (apps/nardy), built as Chess.mvx; nardy.set: tools/mkndset.py
@@ -2040,14 +2054,14 @@ NARDY_SETS = $(foreach s,classic contemporary wooden,$(NDAPP)/pieces/$(s).png)
 $(O4)/nardy.set: tools/mkndset.py $(NARDY_SETS)
 	@mkdir -p $(O4)
 	python3 tools/mkndset.py $(NARDY_SETS) $@
-$(O4)/nardy.mvx: $(foreach f,nardy.c ndcore.c ndai.c ndcore.h ndnet.h ndpics.h icon.png,$(NDAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/nardy/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/nardy.mvx: $(foreach f,nardy.c ndcore.c ndai.c ndcore.h ndnet.h ndpics.h icon.png,$(NDAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/nardy/package.txt tools/mkmvx2.py ld/os_mvx2.ld $(GPAK) $(GAMESD)/gamepak.h
 	@$(MAKE) -s nardy-mut NARDY_SRC=$(NDAPP)/nardy.c NARDY_OUT=$(O4)/nardy
-nardy-mut:
+nardy-mut: $(GPAK)
 	@mkdir -p $(NARDY_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(NDAPP) -iquote $(GAMESD) -c -o $(NARDY_OUT).d/nardy.o $(NARDY_SRC)
 	for f in ndcore ndai; do $(CC) $(OSCFLAGS) -O2 -iquote $(NDAPP) -c -o $(NARDY_OUT).d/$$f.o $(NDAPP)/$$f.c || exit 1; done
 	for f in gameui gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(NARDY_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
-	$(O2LD) -o $(NARDY_OUT).elf $(OP)/crt0.o $(foreach o,$(NARDY_OBJ),$(NARDY_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	$(O2LD) -o $(NARDY_OUT).elf $(OP)/crt0.o $(foreach o,$(NARDY_OBJ),$(NARDY_OUT).d/$(o).o) $(GPAK) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(NARDY_OUT).elf $(NARDY_OUT).mvx --name Nardy --version "$(call PKGVER,nardy)" --gui --icon $(NDAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: nardy-mut
 # О21.9 TicTac.mvx: «Крестики-нолики» (apps/tictac), built as Chess.mvx; tictac.set: tools/mkttset.py
@@ -2058,15 +2072,15 @@ TICTAC_OBJ = tictac ttcore ttai gameui gamecfg mgnet mgsess mg1 mghttp
 $(O4)/tictac.set: tools/mkttset.py $(TTAPP)/marks.png
 	@mkdir -p $(O4)
 	python3 tools/mkttset.py $(TTAPP)/marks.png $@
-$(O4)/tictac.mvx: $(foreach f,tictac.c ttcore.c ttai.c ttcore.h ttpics.h icon.png,$(TTAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/tictac/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/tictac.mvx: $(foreach f,tictac.c ttcore.c ttai.c ttcore.h ttpics.h icon.png,$(TTAPP)/$(f)) $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h) $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/tictac/package.txt tools/mkmvx2.py ld/os_mvx2.ld $(GPAK) $(GAMESD)/gamepak.h
 	@$(MAKE) -s tictac-mut TICTAC_SRC=$(TTAPP)/tictac.c GAMEUI_SRC=$(GAMESD)/gameui.c TICTAC_OUT=$(O4)/tictac
-tictac-mut:
+tictac-mut: $(GPAK)
 	@mkdir -p $(TICTAC_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(TTAPP) -iquote $(GAMESD) -c -o $(TICTAC_OUT).d/tictac.o $(TICTAC_SRC)
 	for f in ttcore ttai; do $(CC) $(OSCFLAGS) -O2 -iquote $(TTAPP) -c -o $(TICTAC_OUT).d/$$f.o $(TTAPP)/$$f.c || exit 1; done
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(TICTAC_OUT).d/gameui.o $(GAMEUI_SRC)
 	for f in gamecfg mgnet mgsess mg1 mghttp; do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(TICTAC_OUT).d/$$f.o $(GAMESD)/$$f.c || exit 1; done
-	$(O2LD) -o $(TICTAC_OUT).elf $(OP)/crt0.o $(foreach o,$(TICTAC_OBJ),$(TICTAC_OUT).d/$(o).o) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	$(O2LD) -o $(TICTAC_OUT).elf $(OP)/crt0.o $(foreach o,$(TICTAC_OBJ),$(TICTAC_OUT).d/$(o).o) $(GPAK) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(TICTAC_OUT).elf $(TICTAC_OUT).mvx --name TicTac --version "$(call PKGVER,tictac)" --gui --icon $(TTAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: tictac-mut
 # Б1.8 Solitaire.mvx: «Косынка» (apps/cards; cardcore.c the game, built on the PC too: b1cards; cardpics.h, icon.png,
@@ -2079,14 +2093,14 @@ CARDS_OUT ?= $(O4)/cards
 $(O4)/cards.deck: tools/mkdeck.py $(CARDSAPP)/deckart.png $(wildcard ../docs/sketches/b18_cards/*.png)
 	@mkdir -p $(O4)
 	python3 tools/mkdeck.py ../docs/sketches/b18_cards $(CARDSAPP)/deckart.png $@
-$(O4)/cards.mvx: $(CARDSAPP)/cards.c $(CARDSAPP)/cardcore.c $(CARDSAPP)/cardcore.h $(CARDSAPP)/cardpics.h $(CARDSAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/solitaire/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/cards.mvx: $(CARDSAPP)/cards.c $(CARDSAPP)/cardcore.c $(CARDSAPP)/cardcore.h $(CARDSAPP)/cardpics.h $(CARDSAPP)/icon.png $(GAMESD)/gamecfg.c $(GAMESD)/gamecfg.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/snd.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/solitaire/package.txt tools/mkmvx2.py ld/os_mvx2.ld $(GPAK) $(GAMESD)/gamepak.h
 	@$(MAKE) -s cards-mut CARDS_SRC=$(CARDSAPP)/cards.c CARDSCORE_SRC=$(CARDSAPP)/cardcore.c CARDS_OUT=$(O4)/cards
-cards-mut:
+cards-mut: $(GPAK)
 	@mkdir -p $(CARDS_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CARDSAPP) -iquote $(GAMESD) -c -o $(CARDS_OUT).d/cards.o $(CARDS_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(CARDSAPP) -c -o $(CARDS_OUT).d/cardcore.o $(CARDSCORE_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(GAMESD) -c -o $(CARDS_OUT).d/gamecfg.o $(GAMESD)/gamecfg.c
-	$(O2LD) -o $(CARDS_OUT).elf $(OP)/crt0.o $(CARDS_OUT).d/cards.o $(CARDS_OUT).d/cardcore.o $(CARDS_OUT).d/gamecfg.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
+	$(O2LD) -o $(CARDS_OUT).elf $(OP)/crt0.o $(CARDS_OUT).d/cards.o $(CARDS_OUT).d/cardcore.o $(CARDS_OUT).d/gamecfg.o $(GPAK) $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/snd_imports.ld $(KB)/locale_imports.ld
 	python3 tools/mkmvx2.py $(CARDS_OUT).elf $(CARDS_OUT).mvx --name Solitaire --version "$(call PKGVER,solitaire)" --gui --icon $(CARDSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/snd.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: cards-mut
 # Б1.8 Fifteen.mvx: «Пятнашки» (apps/fifteen; fifcore.c the game, built on the PC too: b1fifteen; fifpics.h, icon.png:
@@ -2704,7 +2718,7 @@ $(O4)/o21durak.mvx: $(O21D)/durmain.c tests/o21games/netwait.h tests/o3fs/blobs.
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/durblobs.o tests/o3fs/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o21durak.elf $(KOBJ) $(O4)/durmain.o $(O4)/durblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o21durak.elf $@ --cross $(CROSS) >/dev/null
-o21durak: $(O4)/o21durak.mvx $(O4)/durak.mvx $(O4)/ships.mvx $(O4)/cards.deck $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21D)/run.sh $(O21D)/durhost.c $(O21D)/durbot.c $(O21D)/durcheck.py $(wildcard $(O21D)/ref/*) apps/durak/durcore.c apps/durak/durcore.h tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
+o21durak: $(O4)/o21durak.mvx $(O4)/durak.mvx $(O4)/ships.mvx $(O4)/cards.pak $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21D)/run.sh $(O21D)/durhost.c $(O21D)/durbot.c $(O21D)/durcheck.py $(wildcard $(O21D)/ref/*) apps/durak/durcore.c apps/durak/durcore.h tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
 	@$(O21D)/run.sh $(ROOT)/build/o21durak $(O4) $(EMU) $(O4)/o21durak.mvx $(O4)/durak.mvx "$(MAKE) -s -C $(CURDIR) durak-mut"
 .PHONY: o21durak
 # О21.4 o21chess: chess (tests/o21chess): chesscore.c + chessai.c on the PC (chhost.c), their mutants; the same engine on
@@ -2723,7 +2737,7 @@ $(O4)/o21chess.mvx: $(O21C)/chmain.c tests/o21games/netwait.h tests/o3fs/blobs.S
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/chblobs.o tests/o3fs/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o21chess.elf $(KOBJ) $(O4)/chmain.o $(O4)/chblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o21chess.elf $@ --cross $(CROSS) >/dev/null
-o21chess: $(O4)/chspeed.mvx $(O4)/o21chess.mvx $(O4)/chess.mvx $(O4)/chess.set $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21C)/run.sh $(O21C)/chhost.c $(O21C)/chbot.c $(O21C)/chcheck.py $(wildcard $(O21C)/ref/*) tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
+o21chess: $(O4)/chspeed.mvx $(O4)/o21chess.mvx $(O4)/chess.mvx $(O4)/chess.pak $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21C)/run.sh $(O21C)/chhost.c $(O21C)/chbot.c $(O21C)/chcheck.py $(wildcard $(O21C)/ref/*) tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
 	@$(O21C)/run.sh $(ROOT)/build/o21chess $(EMU) $(O4)/chspeed.mvx $(O4) $(O4)/o21chess.mvx $(O4)/chess.mvx "$(MAKE) -s -C $(CURDIR) chess-mut"
 .PHONY: o21chess
 # О21.5 o21checkers: checkers (tests/o21checkers), as o21chess
@@ -2741,7 +2755,7 @@ $(O4)/o21checkers.mvx: $(O21K)/ckmain.c tests/o21games/netwait.h tests/o3fs/blob
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/ckblobs.o tests/o3fs/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o21checkers.elf $(KOBJ) $(O4)/ckmain.o $(O4)/ckblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o21checkers.elf $@ --cross $(CROSS) >/dev/null
-o21checkers: $(O4)/ckspeed.mvx $(O4)/o21checkers.mvx $(O4)/checkers.mvx $(O4)/checkers.set $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21K)/run.sh $(O21K)/ckhost.c $(O21K)/ckbot.c $(O21K)/ckcheck.py $(wildcard $(O21K)/ref/*) tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
+o21checkers: $(O4)/ckspeed.mvx $(O4)/o21checkers.mvx $(O4)/checkers.mvx $(O4)/checkers.pak $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21K)/run.sh $(O21K)/ckhost.c $(O21K)/ckbot.c $(O21K)/ckcheck.py $(wildcard $(O21K)/ref/*) tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
 	@$(O21K)/run.sh $(ROOT)/build/o21checkers $(EMU) $(O4)/ckspeed.mvx $(O4) $(O4)/o21checkers.mvx $(O4)/checkers.mvx "$(MAKE) -s -C $(CURDIR) checkers-mut"
 .PHONY: o21checkers
 # О21.6 o21corners: corners (tests/o21corners), as o21chess
@@ -2759,7 +2773,7 @@ $(O4)/o21corners.mvx: $(O21N)/cnmain.c tests/o21games/netwait.h tests/o3fs/blobs
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/cnblobs.o tests/o3fs/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o21corners.elf $(KOBJ) $(O4)/cnmain.o $(O4)/cnblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o21corners.elf $@ --cross $(CROSS) >/dev/null
-o21corners: $(O4)/cnspeed.mvx $(O4)/o21corners.mvx $(O4)/corners.mvx $(O4)/checkers.set $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21N)/run.sh $(O21N)/cnhost.c $(O21N)/cnbot.c $(O21N)/cncheck.py $(wildcard $(O21N)/ref/*) tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
+o21corners: $(O4)/cnspeed.mvx $(O4)/o21corners.mvx $(O4)/corners.mvx $(O4)/checkers.pak $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21N)/run.sh $(O21N)/cnhost.c $(O21N)/cnbot.c $(O21N)/cncheck.py $(wildcard $(O21N)/ref/*) tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
 	@$(O21N)/run.sh $(ROOT)/build/o21corners $(EMU) $(O4)/cnspeed.mvx $(O4) $(O4)/o21corners.mvx $(O4)/corners.mvx "$(MAKE) -s -C $(CURDIR) corners-mut"
 .PHONY: o21corners
 # О21.7 o21gomoku: gomoku (tests/o21gomoku), as o21chess
@@ -2777,7 +2791,7 @@ $(O4)/o21gomoku.mvx: $(O21M)/gmmain.c tests/o21games/netwait.h tests/o3fs/blobs.
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/gmblobs.o tests/o3fs/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o21gomoku.elf $(KOBJ) $(O4)/gmmain.o $(O4)/gmblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o21gomoku.elf $@ --cross $(CROSS) >/dev/null
-o21gomoku: $(O4)/gmspeed.mvx $(O4)/o21gomoku.mvx $(O4)/gomoku.mvx $(O4)/gomoku.set $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21M)/run.sh $(O21M)/gmhost.c $(O21M)/gmbot.c $(O21M)/gmcheck.py $(O21M)/gmrules.py $(wildcard $(O21M)/ref/*) tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
+o21gomoku: $(O4)/gmspeed.mvx $(O4)/o21gomoku.mvx $(O4)/gomoku.mvx $(O4)/gomoku.pak $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21M)/run.sh $(O21M)/gmhost.c $(O21M)/gmbot.c $(O21M)/gmcheck.py $(O21M)/gmrules.py $(wildcard $(O21M)/ref/*) tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
 	@$(O21M)/run.sh $(ROOT)/build/o21gomoku $(EMU) $(O4)/gmspeed.mvx $(O4) $(O4)/o21gomoku.mvx $(O4)/gomoku.mvx "$(MAKE) -s -C $(CURDIR) gomoku-mut"
 .PHONY: o21gomoku
 # О21.8 o21nardy: nardy (tests/o21nardy), as o21chess
@@ -2795,7 +2809,7 @@ $(O4)/o21nardy.mvx: $(O21L)/ndmain.c tests/o21games/netwait.h tests/o3fs/blobs.S
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/ndblobs.o tests/o3fs/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o21nardy.elf $(KOBJ) $(O4)/ndmain.o $(O4)/ndblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o21nardy.elf $@ --cross $(CROSS) >/dev/null
-o21nardy: $(O4)/ndspeed.mvx $(O4)/o21nardy.mvx $(O4)/nardy.mvx $(O4)/nardy.set $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21L)/run.sh $(O21L)/ndhost.c $(O21L)/ndbot.c $(O21L)/ndcheck.py $(O21L)/ndrules.py $(wildcard $(O21L)/ref/*) tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
+o21nardy: $(O4)/ndspeed.mvx $(O4)/o21nardy.mvx $(O4)/nardy.mvx $(O4)/nardy.pak $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21L)/run.sh $(O21L)/ndhost.c $(O21L)/ndbot.c $(O21L)/ndcheck.py $(O21L)/ndrules.py $(wildcard $(O21L)/ref/*) tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
 	@$(O21L)/run.sh $(ROOT)/build/o21nardy $(EMU) $(O4)/ndspeed.mvx $(O4) $(O4)/o21nardy.mvx $(O4)/nardy.mvx "$(MAKE) -s -C $(CURDIR) nardy-mut"
 .PHONY: o21nardy
 # О21.9 o21tictac: tictac (tests/o21tictac), as o21chess
@@ -2813,7 +2827,7 @@ $(O4)/o21tictac.mvx: $(O21T)/ttmain.c tests/o21games/netwait.h tests/o3fs/blobs.
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/ttblobs.o tests/o3fs/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o21tictac.elf $(KOBJ) $(O4)/ttmain.o $(O4)/ttblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o21tictac.elf $@ --cross $(CROSS) >/dev/null
-o21tictac: $(O4)/ttspeed.mvx $(O4)/o21tictac.mvx $(O4)/tictac.mvx $(O4)/tictac.set $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21T)/run.sh $(O21T)/tthost.c $(O21T)/ttbot.c $(O21T)/ttcheck.py $(O21T)/ttrules.py $(wildcard $(O21T)/ref/*) tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
+o21tictac: $(O4)/ttspeed.mvx $(O4)/o21tictac.mvx $(O4)/tictac.mvx $(O4)/tictac.pak $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(O21T)/run.sh $(O21T)/tthost.c $(O21T)/ttbot.c $(O21T)/ttcheck.py $(O21T)/ttrules.py $(wildcard $(O21T)/ref/*) tests/mutgate.sh tests/o21games/fakesrv.py $(foreach f,gameui mgnet mgsess mg1 mghttp,$(GAMESD)/$(f).c $(GAMESD)/$(f).h)
 	@$(O21T)/run.sh $(ROOT)/build/o21tictac $(EMU) $(O4)/ttspeed.mvx $(O4) $(O4)/o21tictac.mvx $(O4)/tictac.mvx "$(MAKE) -s -C $(CURDIR) tictac-mut"
 .PHONY: o21tictac
 # Б1.8 b1cards: «Косынка» (tests/b1cards): cardcore.c on the PC, Solitaire.mvx in the emulator (cardcore.c built in: the game played there too)
@@ -2825,8 +2839,8 @@ $(O4)/b1cards.mvx: $(B1KD)/cardmain.c $(CARDSAPP)/cardcore.c $(CARDSAPP)/cardcor
 	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/cardblobs.o tests/o3fs/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/b1cards.elf $(KOBJ) $(O4)/cardmain.o $(O4)/cardcore_k.o $(O4)/cardblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/b1cards.elf $@ --cross $(CROSS) >/dev/null
-b1cards: $(O4)/b1cards.mvx $(O4)/cards.mvx $(O4)/cards.deck $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(B1KD)/cardhost.c $(B1KD)/cardcheck.py $(B1KD)/mutants.sh $(B1KD)/run.sh $(wildcard $(B1KD)/ref/*)
-	@$(B1KD)/run.sh $(O4) $(EMU) $(O4)/b1cards.mvx $(O4)/cards.mvx "$(MAKE) -s -C $(CURDIR) cards-mut" $(O4)/cards.deck
+b1cards: $(O4)/b1cards.mvx $(O4)/cards.mvx $(O4)/cards.pak $(O4)/font.img $(EMU) $(RUCATS) tests/l10n/add_ru.sh $(B1KD)/cardhost.c $(B1KD)/cardcheck.py $(B1KD)/mutants.sh $(B1KD)/run.sh $(wildcard $(B1KD)/ref/*)
+	@$(B1KD)/run.sh $(O4) $(EMU) $(O4)/b1cards.mvx $(O4)/cards.mvx "$(MAKE) -s -C $(CURDIR) cards-mut" $(O4)/cards.pak
 .PHONY: b1cards
 # Б1.8 b1fifteen: «Пятнашки» (tests/b1fifteen): fifcore.c on the PC, Fifteen.mvx in the emulator (fifcore.c built in)
 B1FF    := tests/b1fifteen
@@ -2908,7 +2922,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h os/include/theme.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c:os/wm/wxbar.h:os/wm/dockmove.h os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c apps/burrow/ru.cat:apps/burrow/burrow.c apps/plasma/ru.cat:apps/plasma/plasma.c:apps/online/online.h apps/videotex/ru.cat:apps/videotex/videotex.c:apps/online/online.h apps/bbs/ru.cat:apps/bbs/bbs.c:apps/online/online.h apps/weather/ru.cat:apps/weather/weather.c
+CATS := apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c:os/wm/wxbar.h:os/wm/dockmove.h os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c apps/burrow/ru.cat:apps/burrow/burrow.c apps/plasma/ru.cat:apps/plasma/plasma.c:apps/online/online.h apps/videotex/ru.cat:apps/videotex/videotex.c:apps/online/online.h apps/bbs/ru.cat:apps/bbs/bbs.c:apps/bbs/zfiles.h:apps/online/online.h apps/weather/ru.cat:apps/weather/weather.c
 catcheck:
 	@for l in ru uk ol zm; do for c in $(CATS); do set -- $$(echo $$c | tr ':' ' '); f=$${1%/ru.cat}/$$l.cat; shift; python3 tools/catcheck.py $$l $$f "$$@" || exit 1; done; done
 .PHONY: catcheck
@@ -3019,6 +3033,11 @@ o6clock: $(KB)/o6clock.mvx $(EMU)
 	@tests/o6clock/run.sh $(KB) $(EMU) $(CROSS) "$(KCFLAGS)" "$(LD) $(LDFLAGS)" "$(KOBJ) $(KB)/clockmain.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6clock
 
+# О51 o51pak: the games' packed pictures (tests/o51pak): apps/games/gamepak.c on the PC
+O51SETS := $(foreach f,chess.set checkers.set gomoku.set nardy.set tictac.set cards.deck,$(O4)/$(f)) $(foreach f,chess checkers gomoku nardy tictac cards,$(O4)/$(f).pak)
+o51pak: $(O51SETS) $(wildcard tests/o51pak/*) $(GAMESD)/gamepak.c $(GAMESD)/gamepak.h os/gfx/mvp.c os/gfx/mvp.h tools/gamepak.py tools/mvp.py
+	@tests/o51pak/run.sh $(O4)
+.PHONY: o51pak
 # О8.1 o8mvp: MVP1 pictures (os/pics: the boot screen, the wallpaper; docs/sketches/o8_boot.py --mvp os/pics), os/gfx/mvp.c
 # on the PC with ASan against the packer (tools/mvp.py), broken files, mutants
 o8mvp: tests/o8mvp/run.sh tests/o8mvp/mvptest.c os/gfx/mvp.c os/gfx/mvp.h tools/mvp.py $(wildcard os/pics/*.mvp)
@@ -3126,18 +3145,18 @@ O6IMG_PARTS := $(ROOT)/build/o6board/o6demo.mvx \
 	$(ROOT)/build/sdk/o4/ships.mvx \
 	$(ROOT)/build/sdk/o4/durak.mvx \
 	$(ROOT)/build/sdk/o4/chess.mvx \
-	$(ROOT)/build/sdk/o4/chess.set \
+	$(ROOT)/build/sdk/o4/chess.pak \
 	$(ROOT)/build/sdk/o4/checkers.mvx \
-	$(ROOT)/build/sdk/o4/checkers.set \
+	$(ROOT)/build/sdk/o4/checkers.pak \
 	$(ROOT)/build/sdk/o4/corners.mvx \
 	$(ROOT)/build/sdk/o4/gomoku.mvx \
-	$(ROOT)/build/sdk/o4/gomoku.set \
+	$(ROOT)/build/sdk/o4/gomoku.pak \
 	$(ROOT)/build/sdk/o4/nardy.mvx \
-	$(ROOT)/build/sdk/o4/nardy.set \
+	$(ROOT)/build/sdk/o4/nardy.pak \
 	$(ROOT)/build/sdk/o4/tictac.mvx \
-	$(ROOT)/build/sdk/o4/tictac.set \
+	$(ROOT)/build/sdk/o4/tictac.pak \
 	$(ROOT)/build/sdk/o4/cards.mvx \
-	$(ROOT)/build/sdk/o4/cards.deck \
+	$(ROOT)/build/sdk/o4/cards.pak \
 	$(ROOT)/build/sdk/o4/fifteen.mvx \
 	$(ROOT)/build/sdk/o4/irc.mvx \
 	$(ROOT)/build/sdk/o4/audius.mvx \

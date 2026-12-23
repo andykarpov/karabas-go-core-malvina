@@ -2,7 +2,7 @@
  * against the computer (Лёгкий / Обычный / Сильный: chessai.c in a task of its own, the window never waits), two
  * players at this computer, or over the net through karabas.uk (MG1: apps/games; both machines check every move). A
  * move: a click on the piece, then on the square, or dragged; arrows and Enter. The pieces: three ready sets
- * (pieces/README.md: merida, mpchess, papercut) in /disk/System/Games/chess.set. Settings and the score: games.cfg
+ * (pieces/README.md: merida, mpchess, papercut) in /disk/System/Games/chess.pak. Settings and the score: games.cfg
  * ("chess." lines; "net." the player, shared by the net games). The texts: English, the catalog "chess" (ru:
  * apps/chess/ru.cat); the net dialogs: apps/games/gameui.c.
  * The net game's log: "e2e4", "e7e8q"; " =" after it offers a draw; "draw" takes it; "resign"; "timeout" (the server).
@@ -24,6 +24,7 @@
 #include "chesscore.h"
 #include "chespics.h"
 #include "gamecfg.h"
+#include "gamepak.h"
 #include "gameui.h"
 
 mv_catalog_t *l10n_cat;                 /* gameui.c's texts too */
@@ -62,6 +63,7 @@ mv_catalog_t *l10n_cat;                 /* gameui.c's texts too */
 #define PX 440                          /* the panel on the right */
 #define PW 206
 #define LY (BY + 28)                    /* the moves */
+#define PAK "/disk/System/Games/chess.pak"      /* the pictures (О51: apps/games/gamepak.h); an older image has only the plain: */
 #define SETFILE "/disk/System/Games/chess.set"
 
 enum { OPP_AI, OPP_HERE, OPP_INVITE, OPP_JOIN, OPP_RESUME };
@@ -267,19 +269,20 @@ static void set_load(void)              /* chess.set (tools/mkchessset.py): the 
 	set_shown = set;
 	if (!big) big = mv_surface_new(12 * SQ, SQ, MV_FMT_ARGB4444, 0);
 	if (!small) small = mv_surface_new(12 * SM, SM, MV_FMT_ARGB4444, 0);
-	int32_t fd = mv_open(SETFILE, MV_O_RDONLY, 0);
+	struct gpak gp;
+	int32_t fd = gp_open(&gp, PAK, SETFILE);
 	uint8_t h[16];
 	static uint16_t band[12 * SQ * 10];
 	const int32_t one = 12 * (SQ * SQ + SM * SM) * 2;
-	int ok = big && small && fd >= 0 && mv_read(fd, h, 16) == 16 && !memcmp(h, "MVCHESS1", 8) && h[9] == 3 && h[11] == SQ && h[13] == SM;
-	if (ok) mv_seek(fd, 16 + (int64_t)set * one, MV_SEEK_SET, 0);
+	int ok = big && small && fd >= 0 && gp_read(&gp, h, 16) == 16 && !memcmp(h, "MVCHESS1", 8) && h[9] == 3 && h[11] == SQ && h[13] == SM;
+	if (ok) gp_seek(&gp, (uint32_t)(16 + set * one));
 	for (int y = 0; y < SQ && ok; y += 10) {
-		ok = mv_read(fd, band, sizeof band) == (int32_t)sizeof band;
+		ok = gp_read(&gp, band, sizeof band) == (int32_t)sizeof band;
 		if (ok) mv_put(big, 0, y, band, 12 * SQ, 10, 12 * SQ * 2, MV_FMT_ARGB4444);
 	}
-	if (ok) ok = mv_read(fd, band, 12 * SM * SM * 2) == 12 * SM * SM * 2;
+	if (ok) ok = gp_read(&gp, band, 12 * SM * SM * 2) == 12 * SM * SM * 2;
 	if (ok) mv_put(small, 0, 0, band, 12 * SM, SM, 12 * SM * 2, MV_FMT_ARGB4444);
-	if (fd >= 0) mv_close(fd);
+	gp_close(&gp);
 	if (!ok) {                          /* no file: letters (piece_at) */
 		if (big) mv_surface_free(big);
 		if (small) mv_surface_free(small);

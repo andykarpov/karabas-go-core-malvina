@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""О21.9: the marks' file of «Крестики-нолики» (/disk/System/Games/tictac.set) for apps/tictac/tictac.c.
+"""О21.9: the marks' file of «Крестики-нолики» (tictac.set, packed by gamepak.py into /disk/System/Games/tictac.pak) for apps/tictac/tictac.c.
 
   mkttset.py <marks.png> <out>
 

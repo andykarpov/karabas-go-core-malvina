@@ -1,3 +1,7 @@
+= 1.2.1 2026-12-23
+The pictures are packed: they take less room, the start is faster.
+ru Картинки сжаты: занимают меньше места, запуск быстрее.
+uk Картинки стиснуто: займають менше місця, запуск швидший.
 = 1.2 2026-12-21
 Ukrainian and two joke languages
 ru Украинский и два шуточных языка

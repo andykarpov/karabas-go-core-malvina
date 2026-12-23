@@ -35,14 +35,22 @@ struct bb {
 	int need;
 	/* telnet */
 	uint8_t iac, verb, sbn, sbb[2], us[4], him[4];
+	uint8_t asked, cr;              /* our own questions about 8 bits not answered yet (1: his, 2: ours); a CR before: its NUL */
 	/* its answers to the server */
 	void (*send)(void *ctx, const uint8_t *b, uint32_t n);
+	/* О52: ZMODEM's start seen: "**" ZDLE "B00" (files come: 0) or "B01" (one is waited for: 1); it is not on the screen, found()
+	 * sets take: all that follows goes there (without telnet) until it takes fewer than it was given */
+	uint8_t stars, zn;
+	void (*found)(void *ctx, int waits);
+	uint32_t (*take)(void *ctx, const uint8_t *b, uint32_t n);
 	void *ctx;
 };
 
 extern const uint8_t bb_font[][16];
 void bb_init(struct bb *b, uint32_t *ring, int cp);     /* send, ctx: set after it */
 void bb_feed(struct bb *b, const uint8_t *s, uint32_t n);
+void bb_binary(struct bb *b);                           /* 8 bits asked for, both ways */
+void bb_send(const struct bb *b, const uint8_t *s, uint32_t n);  /* a file's bytes: 255 twice, CR NUL when it is not 8 bits */
 void bb_cp(struct bb *b, int cp);                       /* another code page: what is on the screen read anew */
 const uint32_t *bb_line(const struct bb *b, int r, int back);   /* the row r with the screen "back" lines up */
 int bb_text(const struct bb *b, int back, char *out, int n);    /* the 25 rows as UTF-8, no spaces at the ends */

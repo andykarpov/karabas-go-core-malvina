@@ -2,7 +2,7 @@
 
 Готовые наборы без изменений, взяты 2026-12-18. Выбор пользователя 2026-12-18 (эскиз `docs/sketches/o21-gomoku.png`); значок —
 чёрный и белый камень Kigo (B). `kigo.png`, `shudan.png`, `scribble.png` — они же в размере программы
-(`docs/sketches/o21_gomoku.py --emit`), из них `tools/mkgmset.py` собирает `/disk/System/Games/gomoku.set`.
+(`docs/sketches/o21_gomoku.py --emit`), из них `tools/mkgmset.py` собирает `gomoku.set`, а `tools/gamepak.py` сжимает его в `/disk/System/Games/gomoku.pak`.
 
 | Каталог | В меню | Откуда | Лицензия |
 |---|---|---|---|

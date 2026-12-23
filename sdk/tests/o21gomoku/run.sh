@@ -70,7 +70,7 @@ if [ -n "$EMU" ]; then
 	mmd -i "$T/base.img" ::Programs ::System/Settings 2>/dev/null || true
 	mmd -i "$T/base.img" ::Programs/Games ::System/Games 2>/dev/null || true
 	"$SDK/tests/l10n/add_ru.sh" "$T/base.img"
-	mcopy -o -i "$T/base.img" "$O4/gomoku.set" ::System/Games/gomoku.set
+	mcopy -o -i "$T/base.img" "$O4/gomoku.pak" ::System/Games/gomoku.pak
 	s=$SECONDS
 	mkdir -p "$REF"
 	passes "$APP" || { grep -v ' ok$' "$O4/gomoku_out.txt" | grep -v '^EMU \|^GMSHOT\|^CFG' | tail -40; cat "$O4/gomoku_bot.txt" "$O4/gomoku_check.txt" 2>/dev/null || true

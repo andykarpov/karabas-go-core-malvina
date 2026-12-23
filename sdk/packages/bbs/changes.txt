@@ -1,3 +1,7 @@
+= 1.1 2026-12-23
+Files by ZMODEM: reception begins by itself, into Downloads of SD2; a file is sent when the BBS asks for one.
+ru Файлы по ZMODEM: приём начинается сам, в папку Downloads на SD2; отправка — когда BBS ждёт файл.
+uk Файли за ZMODEM: приймання починається саме, до теки Downloads на SD2; надсилання — коли BBS чекає на файл.
 = 1.0 2026-12-23
 The first version: 80 x 25 with the colours of a PC, four sets of characters, what has scrolled away, a list of seven BBSes.
 ru Первая версия: 80 × 25 в цветах ПК, четыре кодировки, прокрученное, список из семи BBS.

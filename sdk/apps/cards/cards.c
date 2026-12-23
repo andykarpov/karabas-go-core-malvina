@@ -3,7 +3,7 @@
  * ace), seven columns. The mouse carries a card or a face-up run (the place it may go lit); a double click sends a
  * card home; a column's top turns by itself; when nothing is hidden and the stock is out the rest goes home by itself.
  * Ctrl+Z takes moves back without a limit, F2 a new game, Space deals. The cards: the «Атласная» deck (Dmitry Fomin,
- * CC0) and the own back, /disk/System/Games/cards.deck (tools/mkdeck.py), in video memory, copied with a colour key.
+ * CC0) and the own back, /disk/System/Games/cards.pak (tools/mkdeck.py), in video memory, copied with a colour key.
  * Carried cards: the table without them kept in a surface, the moved part composed off the screen and copied.
  * The draw, the sound and the records (per draw): /disk/System/Settings/games.cfg ("cards." lines: apps/games/gamecfg.c).
  * The texts: English, the catalog "solitaire" (as the file: Solitaire.mvx; ru: apps/cards/ru.cat).
@@ -25,9 +25,11 @@
 #include "cardcore.h"
 #include "cardpics.h"
 #include "gamecfg.h"
+#include "gamepak.h"
 
 static mv_catalog_t *l10n_cat;
 
+#define PAK "/disk/System/Games/cards.pak"      /* the pictures (О51: apps/games/gamepak.h); an older image has only the plain: */
 #define DECK "/disk/System/Games/cards.deck"
 #define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
 #define C_WHITE TH(0xFFFFFFFFu, TD_FIELD)
@@ -138,11 +140,12 @@ static void dump(void)
 static int deck_load(void)              /* the file into video memory, 16 rows at a time */
 {
 	uint64_t t0 = mv_time_us();
-	int32_t fd = mv_open(DECK, MV_O_RDONLY, 0);
+	struct gpak gp;
+	int32_t fd = gp_open(&gp, PAK, DECK);
 	if (fd < 0) return 0;
 	uint8_t h[20];
 	int ok = 0;
-	if (mv_read(fd, h, 20) == 20 && !memcmp(h, "MVDECK1", 8)) {
+	if (gp_read(&gp, h, 20) == 20 && !memcmp(h, "MVDECK1", 8)) {
 		uint32_t cw = (uint32_t)(h[8] << 8 | h[9]), chh = (uint32_t)(h[10] << 8 | h[11]);
 		uint32_t cols = (uint32_t)(h[12] << 8 | h[13]), rows = (uint32_t)(h[14] << 8 | h[15]);
 		key = (uint32_t)(h[16] << 8 | h[17]);
@@ -152,13 +155,13 @@ static int deck_load(void)              /* the file into video memory, 16 rows a
 			ok = 1;
 			for (uint32_t y = 0; y < hh && ok; y += 16) {
 				uint32_t k = hh - y < 16 ? hh - y : 16, bytes = ww * k * 2;
-				if ((uint32_t)mv_read(fd, band, bytes) != bytes) ok = 0;
+				if ((uint32_t)gp_read(&gp, band, bytes) != bytes) ok = 0;
 				else mv_put(deck, 0, (int32_t)y, band, ww, k, ww * 2, MV_FMT_RGB565);
 			}
 			if (!ok) { mv_surface_free(deck); deck = 0; }
 		}
 	}
-	mv_close(fd);
+	gp_close(&gp);
 	deck_us = (int64_t)(mv_time_us() - t0);
 	return ok;
 }

@@ -2,7 +2,7 @@
 # Б1.8 b1cards: «Косынка». 1) cardcore.c on the PC (cardhost.c, ASan), then against broken sources of it (each must
 # fail); 2) Solitaire.mvx in the emulator (cardmain.c): frames and games.cfg against ref/ (cardcheck.py;
 # B1CARDS_UPDATE=1 B1CARDS_NO_MUTANTS=1 make b1cards: the references written, after a look), then broken cards.c.
-#   run.sh <build dir> <emulator> <kernel test .mvx> <Solitaire.mvx> <cards rebuild> <cards.deck>
+#   run.sh <build dir> <emulator> <kernel test .mvx> <Solitaire.mvx> <cards rebuild> <cards.pak>
 # <cards rebuild>: builds Solitaire.mvx from CARDS_SRC=<source> into CARDS_OUT=<path without .mvx> (make cards-mut)
 set -e
 . "$(dirname "$0")/../mutgate.sh"   # О9.8: which mutants run
@@ -32,7 +32,7 @@ passes() {   # $1 = Solitaire.mvx
 	mmd -i "$T/disk.img" ::System/Settings 2>/dev/null || true
 	mcopy -i "$T/disk.img" "$1" ::Programs/Solitaire.mvx
 	mmd -i "$T/disk.img" ::System/Games 2>/dev/null || true
-	mcopy -i "$T/disk.img" "$DECK" ::System/Games/cards.deck
+	mcopy -i "$T/disk.img" "$DECK" ::System/Games/cards.pak
 	"$SDK/tests/l10n/add_ru.sh" "$T/disk.img"
 	(cd "$T" && timeout "${O4_TIMEOUT:-240}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 20000 --quiet --debug-fifo 8 > "$O4/cards_out.txt" 2>&1) || true
 	local o=$O4/cards_out.txt

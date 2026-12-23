@@ -1,7 +1,7 @@
 /* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS: /disk/Programs/BBS.mvx, «BBS» (О49, the approved sketch docs/sketches/o49-bbs.png A - D): a telnet terminal for
  * bulletin boards. The first page: the BBSes (apps/online/online.h); then the screen, 80 x 25 characters of 8 x 16 dots, and a
- * line under it. Telnet, the code pages and the screen: bbscore.c (built on the PC too: tests/o49bbs).
+ * line under it. Telnet, the code pages and the screen: bbscore.c (built on the PC too: tests/o49bbs). Files by ZMODEM: zfiles.h.
  * What is seen is compared with what should be, a run of changed places is drawn in SRAM and put into the window.
  * The BBS takes nearly every Ctrl + letter, Esc and the F keys: the program's own keys are with Alt, Shift or Ins. */
 #include <stdio.h>
@@ -17,6 +17,7 @@
 #include "l10n.h"
 #include "about.h"
 #include "bbscore.h"
+#include "zmodem.h"
 
 static mv_catalog_t *l10n_cat;
 static mv_win_t *w;
@@ -161,6 +162,7 @@ static void blink(void)
 #define C_ON TH(0xFF288250u, 0xFF6CC88Au)
 static int32_t a_lost;
 static uint32_t shown_s = ~0u;
+static int z_busy(void);
 
 static void foot(void)                  /* the line under the screen: the connection, how it is read */
 {
@@ -181,7 +183,7 @@ static void foot(void)                  /* the line under the screen: the connec
 	mv_fill(s, &dot[1], c);
 	mv_text(s, r11, x + 10, y + 18, b, -1, c);
 	if (back) snprintf(b, sizeof b, T(13, "%d lines up    Shift+PgDn — down"), back);
-	else snprintf(b, sizeof b, "ANSI 80×25    %s    %s", onl_pages[B.cp], full ? T(14, "F11 — a window") : T(15, "F11 — full screen"));
+	else snprintf(b, sizeof b, "ANSI 80×25    %s    %s", onl_pages[B.cp], z_busy() ? "ZMODEM" : full ? T(14, "F11 — a window") : T(15, "F11 — full screen"));
 	mv_text(s, r11, px0 + SCR_W - 8 - mv_text_width(r11, b, -1), y + 18, b, -1, C_DIM);
 	mv_win_update(w, &r);
 }
@@ -211,11 +213,13 @@ static void term_page(void)
 	term_draw();
 }
 static void menu_set(void);
+static void z_drop(void);
+static int32_t z_file;
 static mv_rect_t home;                  /* the list's window */
 static void page(void)                  /* the page's elements anew, for the window as it is now */
 {
 	if (u) mv_ui_free(u);
-	a_lost = 0;
+	a_lost = z_file = 0;
 	if (!(u = mv_ui_new(w))) { quit = 1; return; }
 	if (term) term_page();
 	else onl_page(T(16, "Where to call:"));
@@ -236,6 +240,7 @@ static void window(void)                /* its size and title by the page */
 }
 static void to_list(void)
 {
+	z_drop();
 	onl_stop();
 	up_at = 0;
 	term = back = 0;
@@ -262,7 +267,7 @@ static void cfg_save(void)
 }
 
 /* ---------------------------------------------------------------- the menu */
-enum { A_LIST = 1, A_AGAIN, A_OFF, A_QUIT, A_COPY, A_PASTE, A_FULL, A_BLINK, A_BACK, A_HELP, A_ABOUT, A_CP };
+enum { A_LIST = 1, A_AGAIN, A_OFF, A_QUIT, A_COPY, A_PASTE, A_FULL, A_BLINK, A_BACK, A_HELP, A_ABOUT, A_SEND, A_CP };
 static struct mv_menu_item menu[MV_MENU_ITEMS];
 static int nmenu;
 static void item(const char *t, uint32_t id, int fl, int lv, uint32_t key, uint32_t mods)
@@ -292,6 +297,7 @@ static void menu_set(void)
 	item(T(33, "Connection"), 97, 0, 0, 0, 0);
 	item(T(34, "The list of BBSes"), A_LIST, scr, 1, 0x07, MV_MOD_ALT);     /* Alt+D */
 	item(T(35, "Call again"), A_AGAIN, term && !onl_busy() ? 0 : MV_MENU_OFF, 1, 0x15, MV_MOD_ALT);  /* Alt+R */
+	item(T(98, "Send a file…"), A_SEND, z_busy() ? MV_MENU_OFF : off, 1, 0, 0);
 	item(T(36, "Hang up"), A_OFF, off, 1, 0x0B, MV_MOD_ALT);                /* Alt+H */
 	item(T(39, "Help"), 99, 0, 0, 0, 0);
 	item(T(40, "Keys"), A_HELP, 0, 1, 0, 0);
@@ -300,9 +306,16 @@ static void menu_set(void)
 }
 
 /* ---------------------------------------------------------------- the keys, the clipboard */
-static void to_server(void *ctx, const uint8_t *b, uint32_t n) { (void)ctx; if (up_at) onl_send(b, n); }
+static void z_put(const uint8_t *b, uint32_t n);
+static void to_server(void *ctx, const uint8_t *b, uint32_t n)
+{
+	(void)ctx;
+	if (!up_at) return;
+	if (z_busy()) z_put(b, n); else onl_send(b, n);
+}
 static void say(const char *s, uint32_t n)
 {
+	if (z_busy()) return;
 	if (back) look_back(-back);
 	to_server(0, (const uint8_t *)s, n);
 }
@@ -335,6 +348,8 @@ static void paste_some(void)
 	apaste = (int)(s - paste);
 }
 
+#include "zfiles.h"
+
 /* ---------------------------------------------------------------- what the user does */
 static void full_set(int on)
 {
@@ -345,6 +360,7 @@ static void full_set(int on)
 }
 static void ended(void)                 /* no connection any more */
 {
+	z_drop();
 	onl_stop();
 	up_at = 0;
 	npaste = 0;
@@ -355,8 +371,9 @@ static void ended(void)                 /* no connection any more */
 static void lost(void)
 {
 	const char *b[3] = { T(45, "Again"), T(46, "The list"), T(24, "Close") };
-	char t[200];
-	snprintf(t, sizeof t, "%s", onl_why());
+	char t[300];
+	int half = z_busy() && Z.why == ZM_RUN && Z.kind == ZM_RECV && z_fd >= 0;
+	snprintf(t, sizeof t, half ? "%s. %s" : "%s", onl_why(), T(100, "The file was not received whole, it is not kept."));
 	ended();
 	a_lost = mv_ui_alert(u, service, t, b, 3);
 }
@@ -375,6 +392,10 @@ static void act(uint32_t id)
 	case A_AGAIN: connect_again(); break;
 	case A_OFF: ended(); break;
 	case A_QUIT: quit = 1; break;
+	case A_SEND:
+		if (z_wait && mv_time_us() - z_wait < 120000000) z_ask();
+		else mv_ui_alert(u, T(97, "A file for the BBS"), T(99, "First ask the BBS to take a file (Upload), by ZMODEM. When it waits for it, the question which file comes by itself."), ok, 1);
+		break;
 	case A_COPY: copy_text(); break;
 	case A_PASTE: paste_take(); break;
 	case A_FULL: full_set(!full); break;
@@ -447,6 +468,7 @@ static void action(const struct mv_ui_act *a)
 		else if (a->id == onl_b_del) { onl_remove(); cfg_save(); }
 		return;
 	}
+	if (a->what == MV_UI_ANSWER && z_file && a->id == z_file) { z_answer(a->value); return; }
 	if (a->what == MV_UI_ANSWER && a->id == a_lost) {
 		a_lost = 0;
 		if (a->value == 0) connect_again();
@@ -467,8 +489,10 @@ static void net(void)
 		bb_init(&B, ring, onl_s[onl_sel].cp);
 		seen_total = 0;
 		B.send = to_server;
+		B.found = z_found;
 		if (!term) { term = 1; window(); } else { menu_set(); show(); foot(); }
 	}
+	if (zon) zm_tick(&Z, z_ms());
 	for (int i = 0; i < 4; i++) {           /* at most 4 KB at a time: the window stays alive */
 		int32_t k = onl_read(b, sizeof b);
 		if (!k) break;
@@ -478,9 +502,11 @@ static void net(void)
 			if (term) lost(); else onl_fail();
 			return;
 		}
+		int file = z_busy();
 		bb_feed(&B, b, (uint32_t)k);
-		news = 1;
+		if (!file || !z_busy() || !Z.on) news = 1;      /* a file's bytes: nothing on the screen */
 	}
+	z_go();
 	int was = back;
 	if (news) show();               /* 2000 places to compare: not at each look */
 	paste_some();
@@ -496,6 +522,8 @@ static uint32_t due(void)
 {
 	uint32_t t = mv_ui_timeout(u), d = onl_dw ? mv_ui_timeout(onl_du) : MV_FOREVER;
 	if (d < t) t = d;
+	if (zw && (d = mv_ui_timeout(zu)) < t) t = d;
+	if (z_busy() && t > 4000) t = 4000;
 	if (term && !fixed_time && t > 100000) t = 100000;
 	return onl_busy() && t > 20000 ? 20000 : t;
 }
@@ -528,19 +556,22 @@ int main(void)
 	struct mv_ui_act a = { .size = sizeof a };
 	while (!quit) {
 		int got = mv_event(&ev, due()) == 1;
-		if (th_new()) { fonts(); if (term) term_draw(); else onl_draw(); }
+		if (th_new()) { fonts(); if (term) term_draw(); else onl_draw(); if (zw) { mv_ui_draw(zu); z_text(); } }
 		net();
 		blink();
 		if (!got) {
 			if (mv_ui_event(u, 0, &a) == 1) action(&a);
 			if (onl_dw && onl_dlg_event(0)) cfg_save();
+			if (zw) z_event(0);
 			continue;
 		}
+		if (zw && ev.win == zw) { z_event(&ev); continue; }
 		if (onl_dw && ev.win == onl_dw) { if (onl_dlg_event(&ev)) cfg_save(); continue; }
 		if (ev.win == w) {
 			if (ev.type == MV_EV_CLOSE) { quit = 1; continue; }
 			if (ev.type == MV_EV_MENU) { act(ev.key); continue; }
 			if (ev.type == MV_EV_RESIZE) { page(); continue; }
+			if (ev.type == MV_EV_FOCUS_IN && zw) mv_win_show(zw, 2);        /* a file's window is not lost behind this one */
 			if (!term && onl_event(&ev)) { if (onl_busy()) cfg_save(); continue; }
 			if (term && ev.type == MV_EV_KEY_DOWN) { key_down(&ev); continue; }
 			if (term && ev.type == MV_EV_CHAR) { typed(&ev); continue; }
@@ -548,6 +579,7 @@ int main(void)
 		}
 		if (mv_ui_event(u, &ev, &a) == 1) action(&a);
 	}
+	z_drop();
 	onl_stop();
 	return 0;
 }

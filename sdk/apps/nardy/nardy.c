@@ -2,7 +2,7 @@
  * the rules ndcore.c; against the computer (Лёгкий / Обычный / Сильный: ndai.c in a task of its own, the window never
  * waits), two players at this computer, or over the net through karabas.uk (MG1: apps/games; the server throws the dice,
  * both machines check every turn). The window is that of Checkers; the boards, pieces and dice three ready sets
- * (/disk/System/Games/nardy.set, tools/mkndset.py). A turn: «Бросить», a click on a piece, then where it goes (each die
+ * (/disk/System/Games/nardy.pak, tools/mkndset.py). A turn: «Бросить», a click on a piece, then where it goes (each die
  * shown), «Отменить» a step, «Готово»; a piece off the board: to the board's right edge. Arrows, Space (pick), Enter
  * (the button), Ctrl+Z. Settings and the score: games.cfg ("nardy." lines; "net." the player, shared by the net games).
  * The texts: English, the catalog "nardy" (ru: apps/nardy/ru.cat); the net dialogs: apps/games/gameui.c.
@@ -27,6 +27,7 @@
 #include "ndcore.h"
 #include "ndpics.h"
 #include "gamecfg.h"
+#include "gamepak.h"
 #include "gameui.h"
 
 mv_catalog_t *l10n_cat;                 /* gameui.c's texts too */
@@ -66,6 +67,7 @@ mv_catalog_t *l10n_cat;                 /* gameui.c's texts too */
 #define PX 554
 #define PW 206
 #define LY (PY + 28)                    /* the turns */
+#define PAK "/disk/System/Games/nardy.pak"      /* the pictures (О51: apps/games/gamepak.h); an older image has only the plain: */
 #define SETFILE "/disk/System/Games/nardy.set"
 #define MAXT 400                        /* turns kept */
 
@@ -257,13 +259,13 @@ static void dump(void)
 }
 
 /* ---------------------------------------------------------------- the set's pictures */
-static int rows_in(int32_t fd, mv_surface_t *s, int ww, int hh, uint32_t fmt)      /* a picture from the file by bands */
+static int rows_in(struct gpak *gp, mv_surface_t *s, int ww, int hh, uint32_t fmt)      /* a picture from the file by bands */
 {
 	static uint16_t band[BW * 20];
 	int step = BW * 20 / ww;
 	for (int y = 0; y < hh; y += step) {
 		int n = hh - y < step ? hh - y : step;
-		if (mv_read(fd, band, (uint32_t)(ww * n * 2)) != ww * n * 2) return 0;
+		if (gp_read(gp, band, (uint32_t)(ww * n * 2)) != ww * n * 2) return 0;
 		mv_put(s, 0, y, band, (uint32_t)ww, (uint32_t)n, (uint32_t)ww * 2, fmt);
 	}
 	return 1;
@@ -275,16 +277,17 @@ static void set_load(void)              /* the chosen set into video memory; the
 	set_shown = set;
 	if (!strip) strip = mv_surface_new(STRIPW, STRIPH, MV_FMT_ARGB4444, 0);
 	if (!wood) wood = mv_surface_new(BW, BH, MV_FMT_RGB565, 0);
-	int32_t fd = mv_open(SETFILE, MV_O_RDONLY, 0);
+	struct gpak gp;
+	int32_t fd = gp_open(&gp, PAK, SETFILE);
 	uint8_t h[16];
-	int bd = set == 1, ok = strip && fd >= 0 && mv_read(fd, h, 16) == 16 && !memcmp(h, "MVNARDY1", 8) && h[9] == 3 && h[13] == STRIPH;
-	if (ok) { mv_seek(fd, 16 + (int64_t)set * STRIPW * STRIPH * 2, MV_SEEK_SET, 0); ok = rows_in(fd, strip, STRIPW, STRIPH, MV_FMT_ARGB4444); }
+	int bd = set == 1, ok = strip && fd >= 0 && gp_read(&gp, h, 16) == 16 && !memcmp(h, "MVNARDY1", 8) && h[9] == 3 && h[13] == STRIPH;
+	if (ok) { gp_seek(&gp, (uint32_t)(16 + set * STRIPW * STRIPH * 2)); ok = rows_in(&gp, strip, STRIPW, STRIPH, MV_FMT_ARGB4444); }
 	if (ok && wood && bd != board_shown) {
-		mv_seek(fd, 16 + (int64_t)3 * STRIPW * STRIPH * 2 + (int64_t)bd * BW * BH * 2, MV_SEEK_SET, 0);
-		ok = rows_in(fd, wood, BW, BH, MV_FMT_RGB565);
+		gp_seek(&gp, (uint32_t)(16 + 3 * STRIPW * STRIPH * 2 + bd * BW * BH * 2));
+		ok = rows_in(&gp, wood, BW, BH, MV_FMT_RGB565);
 		board_shown = bd;
 	}
-	if (fd >= 0) mv_close(fd);
+	gp_close(&gp);
 	if (!ok) {                          /* no file: plain pieces and points */
 		if (strip) mv_surface_free(strip);
 		if (wood) mv_surface_free(wood);

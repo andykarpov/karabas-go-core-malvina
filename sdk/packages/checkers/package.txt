@@ -1,5 +1,5 @@
-ver 4
-show 1.2.1
+ver 5
+show 1.2.2
 os 0.10
 kind game
 name Checkers
@@ -10,7 +10,7 @@ about.ru Против компьютера, вдвоём и по сети
 about.uk Проти комп’ютера, удвох і мережею
 icon sdk/apps/checkers/icon.png
 file build/sdk/o4/checkers.mvx Programs/Games/Checkers.mvx
-file build/sdk/o4/checkers.set System/Games/checkers.set
+file build/sdk/o4/checkers.pak System/Games/checkers.pak
 file sdk/apps/checkers/ru.cat System/Locale/ru/checkers.cat
 file sdk/apps/checkers/uk.cat System/Locale/uk/checkers.cat
 file sdk/apps/checkers/ol.cat System/Locale/ol/checkers.cat

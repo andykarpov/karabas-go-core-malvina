@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""О21.7: the stones' file of Gomoku (/disk/System/Games/gomoku.set) for apps/gomoku/gomoku.c.
+"""О21.7: the stones' file of Gomoku (gomoku.set, packed by gamepak.py into /disk/System/Games/gomoku.pak) for apps/gomoku/gomoku.c.
 
   mkgmset.py <kigo.png> <shudan.png> <scribble.png> <out>
 
