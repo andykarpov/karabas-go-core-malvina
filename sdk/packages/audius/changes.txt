@@ -1,3 +1,7 @@
+= 1.2.2 2026-12-23
+In the group "Multimedia" of the menu Programs (Malvina 0.18)
+ru В группе «Мультимедиа» меню «Программы» (Malvina 0.18)
+uk У групі «Мультимедіа» меню «Програми» (Malvina 0.18)
 = 1.2.1 2026-12-22
 Takes 160 KB less memory: the buffer of a cover only while it is fetched
 ru Занимает на 160 КБ меньше памяти: буфер обложки — только пока она качается

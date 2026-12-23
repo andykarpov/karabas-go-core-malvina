@@ -1,3 +1,7 @@
+= 1.2.1 2026-12-23
+In the group "Internet" of the menu Programs (Malvina 0.18)
+ru В группе «Интернет» меню «Программы» (Malvina 0.18)
+uk У групі «Інтернет» меню «Програми» (Malvina 0.18)
 = 1.2 2026-12-22
 New toolbar icons: smooth pictures, the same in the light and the dark theme
 ru Новые значки на панели: гладкие картинки, одинаковые в светлой и тёмной теме

@@ -6,11 +6,12 @@ keeps the addend); to an absolute or undefined weak symbol -> left; to the image
 (word += base); anything else -> an error. 'requires' lists every library an import uses, with the
 highest slot of it that is used (О28, OS-API 96): so a program starts on every system that has what it calls.
 usage: mkmvx2.py in.elf out.mvx [--imp lib.imp ...] [--lib ID] [--stack BYTES] [--os MAJ.MIN]
-                 [--name TEXT] [--version TEXT] [--opens TEXT] [--gui] [--resident] [--tls] [--icon PICTURE] [--cross m68k-linux-gnu-]
+                 [--name TEXT] [--version TEXT] [--opens TEXT] [--gui] [--resident] [--tls] [--icon PICTURE] [--group GROUP] [--cross m68k-linux-gnu-]
 --opens: the files it opens (OS-API 61 р), the third string: "txt md:open lua sh:run" (extensions:verb groups;
 verbs open / show / run).
 --icon: the program's icon (correction 52) from one picture: 48 x 48 and 40 x 40 ARGB4444 (each channel >> 4)
 after the strings; a picture of another size is scaled (Lanczos).
+--group: the program's group in the sign's menu (OS-API 101): internet, media or utilities; none: in the list itself.
 --tls: the file may have TLS data (the c library: its template is the TLS block of every task).
 A library (--lib ID): its slot table is __lib_table, its init (if any) __lib_init; a program: _start."""
 import struct, sys, os
@@ -75,6 +76,10 @@ def main():
         if len(opens.encode()) > 255:
             print('mkmvx2: --opens: at most 255 bytes', file=sys.stderr); sys.exit(1)
         strings += opens.encode() + b'\0'
+    groups = {'': 0, 'internet': 1, 'media': 2, 'utilities': 3}      # MVX2_G_*
+    group = arg('--group', '')
+    if group not in groups or (group and lib_id):
+        print('mkmvx2: --group: internet, media or utilities, of a program:', repr(group), file=sys.stderr); sys.exit(1)
     strings = strings.ljust((len(strings) + 3) & ~3, b'\0')
     img = bytes(img).ljust((len(img) + 3) & ~3, b'\0')    # the relocations after it stay aligned
     top = {}                                     # О28 (OS-API 96): the highest slot it uses, not the library's last
@@ -84,7 +89,7 @@ def main():
     icon_at = 64 + len(img) + 4 * len(offs) + 8 * len(sites) + 4 * len(req) + len(strings) if icon else 0
     hdr = struct.pack('>IHHIIIIIIIIIHBBII2I', 0x4D565832, 1, flags, 64, len(img), bss_end - bss_start,
                       int(arg('--stack', '0'), 0), entry, len(offs), len(sites), len(req), len(strings),
-                      maj << 8 | mnr, lib_id, 0, table, 0, icon_at, 0)
+                      maj << 8 | mnr, lib_id, groups[group], table, 0, icon_at, 0)
     assert len(hdr) == 64
     body = b''.join(struct.pack('>I', o) for o in sorted(offs))
     body += b''.join(struct.pack('>IBBH', s, lid, 0, slot) for s, lid, slot in sorted(sites))

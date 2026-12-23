@@ -92,7 +92,7 @@ int32_t mvx2_info(const char *path, char *name, uint32_t size, uint16_t *icon16,
 		name[l] = 0;
 	}
 	if (name && size) mvx2_local_name(path, name, size);
-	return h.flags;
+	return (int32_t)((uint32_t)h.group << 16 | h.flags);
 }
 
 int32_t mvx2_opens(const char *path, char *buf, uint32_t size)

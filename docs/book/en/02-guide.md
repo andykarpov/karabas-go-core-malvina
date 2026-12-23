@@ -53,7 +53,8 @@ Besides English and Russian there are Ukrainian and two joke languages, Olbanian
 
 ![The programs' menu](../img/en/menu.png)
 
-The sign's menu has "About Malvina", the programs with the "Games" submenu, "Files", "Settings…" and "Switch off…".
+The sign's menu has "About Malvina", "Programs", "Files", "Settings…" and "Switch off…". "Programs" has groups ("Games",
+"Internet", "Multimedia", "Utilities") and the other programs under them. A folder of your own in `/disk/Programs` is one more group.
 The programs live in the folder `/disk/Programs`, the games in `/disk/Programs/Games`; the "Programs" submenu shows the ones
 installed from the catalogue too.
 

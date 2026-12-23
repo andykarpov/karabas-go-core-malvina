@@ -14,7 +14,7 @@ MTOOLS_SKIP_CHECK=1 mcopy -i "$IMG" ::Programs/Paint.mvx ::Programs/Clock.mvx ::
 
 passes() {   # $1 = .mvx: exactly one "O6SYS END 0 WRONG", no WRONG line, the kernel halts, no panic; the frames right
 	cp "$IMG" "$T/disk.img"; cp "$CARD" "$T/card.img"
-	rm -f -- "$T"/t[1-4]_000.png
+	rm -f -- "$T"/t[1-5]_000.png
 	(cd "$T" && timeout "${O4_TIMEOUT:-120}" "$EMU" --load "$1" --disk "$T/disk.img" --sd2 none --sd2-alt "$T/card.img" --frames 3500 --quiet --debug-fifo 8 > "$O4/sys_out.txt" 2>&1) || true
 	local o=$O4/sys_out.txt
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|  WRONG$\|started while busy' "$o" && [ "$(grep -c '^O6SYS END' "$o")" = 1 ] \
@@ -22,9 +22,9 @@ passes() {   # $1 = .mvx: exactly one "O6SYS END 0 WRONG", no WRONG line, the ke
 		&& python3 "$HERE/syscheck.py" "$T" "$o" "$OS/wm/desk.h" "$OS/wm/frame.h" "$OS/wm/menu.h" "$HERE/../../fonts" "$T/progs" > "$O4/sys_frame.txt" 2>&1
 }
 
-passes "$O4/o6sys.mvx" || { grep -v ' ok$' "$O4/sys_out.txt" | grep -v '^EMU \|^MENUITEM '; cat "$O4/sys_frame.txt"; for k in 1 2 3 4; do cp "$T/t${k}_000.png" "$O4/sys_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6sys: FAILED"; exit 1; }
+passes "$O4/o6sys.mvx" || { grep -v ' ok$' "$O4/sys_out.txt" | grep -v '^EMU \|^MENUITEM '; cat "$O4/sys_frame.txt"; for k in 1 2 3 4 5; do cp "$T/t${k}_000.png" "$O4/sys_look$k.png" 2>/dev/null; done; cp "$T"/*_ref.png "$O4/" 2>/dev/null; echo "o6sys: FAILED"; exit 1; }
 grep -c ' ok$' "$O4/sys_out.txt" | sed 's/^/o6sys: /; s/$/ checks ok/'
-for k in 1 2 3 4; do cp "$T/t${k}_000.png" "$O4/sys_look$k.png"; done; echo "o6sys: frames to look at: $O4/sys_look1.png .. 4"
+for k in 1 2 3 4 5; do cp "$T/t${k}_000.png" "$O4/sys_look$k.png"; done; echo "o6sys: frames to look at: $O4/sys_look1.png .. 5"
 grep '^cost:' "$O4/sys_out.txt" | sed 's/^/o6sys: /'
 sed 's/^syscheck/o6sys/' "$O4/sys_frame.txt"
 
@@ -82,5 +82,14 @@ mutant "a directory sorted, not its items" wm/wm.c 's/sys_grp\[k\] = sys_grp\[k 
 mutant "Games not in the catalog's words"  wm/wm.c 's/nm = T(44, "Games");/(void)0;/'
 mutant "a submenu with the deeper items"   wm/wm.c 's/if (mm->it\[k\].level == l + 1) mrow\[mrows++\]/if (1) mrow[mrows++]/'
 mutant "back from a level 3 to the top"    wm/wm.c 's/if (l > 1) for (int j = b - 1;/if (0) for (int j = b - 1;/'
-mutant "the folder without its icon"       wm/wm.c 's/sys_item(sys_gname\[g\], 0, MV_MENU_SUB, 2, desk_folder16);/sys_item(sys_gname[g], 0, MV_MENU_SUB, 2, 0);/'
+mutant "the folder without its icon"       wm/wm.c 's/desk_group16\[sys_gic\[g\] - 1\] : desk_folder16);/desk_group16[sys_gic[g] - 1] : 0);/'
+# О44: the groups written in the programs
+mutant "О44: the programs' groups not read" wm/wm.c 's/int own = MVX2_INFO_GROUP(info);/int own = 0;/'
+mutant "О44: the group before the directory" wm/wm.c 's/g < 0 \&\& own <= SYS_OWN ? own : g + 1/own \&\& own <= SYS_OWN ? own : g + 1/'
+mutant "О44: an unknown group: lost"       wm/wm.c 's/g < 0 \&\& own <= SYS_OWN ? own : g + 1/g < 0 ? own : g + 1/'
+mutant "О44: the groups with the folder"   wm/wm.c 's/sys_gic\[i\] = (uint8_t)(i + 2);/sys_gic[i] = 0;/'
+mutant "О44: Games with the folder"        wm/wm.c 's/nm = T(44, "Games"); sys_gic\[gi\] = 1;/nm = T(44, "Games");/'
+mutant "О44: the icons not sorted"         wm/wm.c 's/uint8_t ti = sys_gic\[b\]; sys_gic\[b\] = sys_gic\[b - 1\]; sys_gic\[b - 1\] = ti;//'
+mutant "О44: the groups not in the catalog's words" wm/wm.c 's/T(162, "Internet")/"Internet"/'
+mutant "О44: the group not given back"     exec/mvx2info.c 's/(uint32_t)h.group << 16 | h.flags/h.flags/'
 echo "o6sys: $n mutations of the menu at the sign caught"
