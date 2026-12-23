@@ -1,0 +1,125 @@
+# Malvina OS: bbs texts in "ru" (tools/catcheck.py --update; over each line its English)
+# BBS
+0 BBS
+# connected %s
+10 на связи %s
+# connecting…
+11 соединение…
+# not connected
+12 нет связи
+# %d lines up    Shift+PgDn — down
+13 выше на %d строк    Shift+PgDn — вниз
+# F11 — a window
+14 F11 — в окно
+# F11 — full screen
+15 F11 — во весь экран
+# Where to call:
+16 Куда позвонить:
+# File
+20 Файл
+# Close
+24 Закрыть
+# Edit
+25 Правка
+# Copy the text
+26 Копировать текст
+# Paste
+27 Вставить
+# View
+28 Вид
+# Full screen
+29 Во весь экран
+# Characters: %s
+30 Кодировка: %s
+# Blinking
+31 Мигание
+# What has scrolled away
+32 Показать прокрученное
+# Connection
+33 Связь
+# The list of BBSes
+34 Список BBS
+# Call again
+35 Позвонить ещё раз
+# Hang up
+36 Повесить трубку
+# Help
+39 Справка
+# Keys
+40 Клавиши
+# About
+41 О программе
+# Again
+45 Ещё раз
+# The list
+46 К списку
+# Every key goes to the BBS: Ctrl + a letter, Esc, F1 – F9 too. For the program: Alt+D the list, Alt+R call again, Alt+H hang up, Alt+X close; Ctrl+Ins copy, Shift+Ins paste; Shift+PgUp, Shift+PgDn or the wheel: what has scrolled away; F10 the menu, F11 the whole screen. Wrong letters: choose other characters in «View».
+47 Все клавиши уходят на BBS, и Ctrl + буква, Esc, F1 – F9 тоже. Программе: Alt+D — список, Alt+R — позвонить ещё раз, Alt+H — повесить трубку, Alt+X — закрыть; Ctrl+Ins — копировать, Shift+Ins — вставить; Shift+PgUp, Shift+PgDn или колесо — прокрученное; F10 — меню, F11 — во весь экран. Буквы не те — смените кодировку в меню «Вид».
+# A telnet terminal for bulletin boards,
+48 Telnet-терминал для электронных досок
+# the networks before the web
+49 объявлений — сетей до появления веба
+# Characters: the VGA font by Dmitry Bolkhovityanov
+52 Шрифт VGA: Дмитрий Болховитянов
+# Version %s
+53 Версия %s
+# Characters:
+60 Кодировка:
+# Change…
+61 Изменить…
+# Save
+62 Сохранить
+# A BBS of your own
+63 Своя BBS
+# RetroBattlestations; a guest: VISITOR
+70 RetroBattlestations; гость: VISITOR
+# The home of Synchronet; a guest: Guest
+71 Домашняя BBS программы Synchronet; гость: Guest
+# Searchlight BBS, a program of the 1990s
+72 Searchlight BBS, программа 1990-х
+# Pictures of the ACiD group; press Esc twice at the start
+73 Графика группы ACiD; в начале дважды нажмите Esc
+# For old machines and new terminals
+74 Для старых машин и новых терминалов
+# In Russian; a guest: Guest
+75 По-русски; гость: Guest
+# In Russian; runs on a Pentagon 512
+76 По-русски; работает на Pentagon 512
+# %s: not found
+200 %s: не найден
+# %s:%s: no connection
+201 %s:%s: нет соединения
+# The server closed the connection
+202 Сервер закрыл соединение
+# The connection is lost
+203 Связь потеряна
+# Needs the ESP8266 module. The server itself asks the name; the program does not keep it.
+204 Нужен модуль ESP8266. Имя и пароль спрашивает сама BBS; программа их не хранит.
+# Cancel
+205 Отмена
+# Connect
+206 Подключить
+# Add…
+207 Добавить…
+# Remove
+208 Удалить
+# It needs the ESP8266 module: the ZiFi32 gives programs no connections
+209 Нужен модуль ESP8266: ZiFi32 не даёт программам своих соединений
+# Connecting to %s:%d…
+210 Соединение с %s:%d…
+# Not enough memory
+211 Не хватает памяти
+# A new service
+212 Новая BBS
+# Name:
+213 Имя:
+# Address:
+214 Адрес:
+# Port:
+215 Порт:
+# Add
+216 Добавить
+# The address: a name or numbers, without the port
+217 Адрес: имя или цифры, без порта
+# The port: 1 to 65535
+218 Порт: от 1 до 65535
