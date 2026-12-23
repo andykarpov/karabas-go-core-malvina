@@ -1,5 +1,9 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.18.1 2026-12-23
+The dark theme in the image's programs: the games' network windows, the list of Wi-Fi networks, Device check.
+ru Тёмная тема в программах образа: сетевые окна игр, список сетей Wi-Fi, «Проверка устройств».
+uk Темна тема в програмах образу: мережеві вікна ігор, список мереж Wi-Fi, «Перевірка пристроїв».
 = 0.18 2026-12-23
 The menu Programs has groups: Internet, Multimedia, Utilities, beside Games; a program written for no group is in the list itself.
 ru «Программы» в меню — по группам: Интернет, Мультимедиа, Утилиты и Игры; программа без группы — в самом списке.
