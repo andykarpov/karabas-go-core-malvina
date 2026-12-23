@@ -1,0 +1,111 @@
+# Malvina OS: plasma texts in "zm" (tools/catcheck.py --update; over each line its English)
+# Plasma
+0 Плазма
+# connected %s
+10 на зв’язку %s
+# connecting…
+11 балакаєм…
+# not connected
+12 нема зв’язку
+# touch is on
+13 тикать можна
+# touch is off
+14 тикать не можна
+# with SHIFT
+15 із SHIFT
+# PLATO services:
+16 Служби PLATO:
+# File
+20 Файл
+# Services…
+21 Служби…
+# Disconnect
+22 Одключить
+# Save the screen…
+23 Зберегти екран…
+# Close
+24 Закрить
+# Edit
+25 Правка
+# Copy the text
+26 Скопірувать текст
+# Paste
+27 Вставить
+# View
+28 Вигляд
+# Full screen
+29 На весь екран
+# PLATO keys at the side
+30 Кнопки PLATO збоку
+# The server's colours
+31 Кольори сервера
+# Orange plasma
+32 Оранжева плазма
+# Keys
+33 Кнопки
+# Help
+34 Підсказка
+# PLATO keys
+35 Кнопки PLATO
+# About
+36 Про програму
+# A terminal of PLATO: lessons, talks and games
+37 Термінал PLATO: уроки, балачки та ігри
+# of the computer learning system of the 1960s – 80s
+38 системи комп’ютерного навчання 1960–80-х
+# After PAD by Steve Peltz; characters from PLATOTerm by Thomas Cherryhomes
+39 По PAD (Steve Peltz); букви з PLATOTerm (Thomas Cherryhomes)
+# Again
+40 Ще раз
+# Services
+41 До служб
+# Close
+42 Закрить
+# Enter: NEXT. Backspace: ERASE. Tab: TAB. Esc: ASSIGN. The arrows: w, a, d, x, as on the PLATO keyboard. Ctrl + a letter: the keys of the menu Keys; with Shift: the second ones (SHIFT-NEXT, SHIFT-BACK…). A click on the screen: a touch, when the lesson asks for it. The letters are English in any layout.
+43 Enter — NEXT. Backspace — ERASE. Tab — TAB. Esc — ASSIGN. Стрілки — w, a, d, x, як на клавіатурі PLATO. Ctrl і буква — кнопки з меню «Кнопки»; разом із Shift — другі (SHIFT-NEXT, SHIFT-BACK…). Клац по екрану — тик, якщо урок його жде. Букви англійські в любій розкладці.
+# Version %s
+44 Версія %s
+# The picture was not saved
+45 Картинка не збереглась
+# For retro computers; a guest: guest / guest
+50 Для ретрокомп’ютерів; гість: guest / guest
+# The classic PLATO: lessons and games of the 1970s – 80s
+51 Класична PLATO: уроки та ігри 1970–80-х
+# %s: not found
+200 %s: не найшли
+# %s:%s: no connection
+201 %s:%s: нема з’єднання
+# The server closed the connection
+202 Сервер закрив з’єднання
+# The connection is lost
+203 Зв’язок пропав
+# Needs the ESP8266 module. The server itself asks the name; the program does not keep it.
+204 Треба модуль ESP8266. Ім’я та групу питає сам сервер; програма їх не береже.
+# Cancel
+205 Отмєна
+# Connect
+206 Підключить
+# Add…
+207 Добавить…
+# Remove
+208 Удалить
+# It needs the ESP8266 module: the ZiFi32 gives programs no connections
+209 Треба модуль ESP8266: ZiFi32 не дає програмам своїх з’єднань
+# Connecting to %s:%d…
+210 З’єднуємось із %s:%d…
+# Not enough memory
+211 Не хвата пам’яті
+# A new service
+212 Нова служба
+# Name:
+213 Ім’я:
+# Address:
+214 Адреса:
+# Port:
+215 Порт:
+# Add
+216 Добавить
+# The address: a name or numbers, without the port
+217 Адреса: ім’я чи цифри, без порту
+# The port: 1 to 65535
+218 Порт: од 1 до 65535

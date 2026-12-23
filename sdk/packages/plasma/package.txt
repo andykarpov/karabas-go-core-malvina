@@ -1,0 +1,16 @@
+ver 1
+show 1.0
+os 0.12
+kind net
+name Plasma
+name.ru Плазма
+name.uk Плазма
+about A PLATO terminal: lessons, talks and games of IRATA.ONLINE and Cyber1
+about.ru Терминал PLATO: уроки, общение и игры IRATA.ONLINE и Cyber1
+about.uk Термінал PLATO: уроки, спілкування та ігри IRATA.ONLINE і Cyber1
+icon sdk/apps/plasma/icon.png
+file build/sdk/o4/plasma.mvx Programs/Plasma.mvx
+file sdk/apps/plasma/ru.cat System/Locale/ru/plasma.cat
+file sdk/apps/plasma/uk.cat System/Locale/uk/plasma.cat
+file sdk/apps/plasma/ol.cat System/Locale/ol/plasma.cat
+file sdk/apps/plasma/zm.cat System/Locale/zm/plasma.cat

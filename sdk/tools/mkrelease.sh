@@ -41,7 +41,7 @@ mcopy -o -i "$D/malvina/disk.img" "$GAME/build/Workshop.dat" ::System/Games/Work
 mcopy -o -i "$D/malvina/disk.img" "$GAME/ru.cat" ::System/Locale/ru/workshop.cat               # its Russian name in the menus
 make -s -C "$SDK" "$ROOT/build/sdk/o4/burrow.mvx"
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/burrow.mvx" ::Programs/Burrow.mvx         # О37 «Норка»: here only (the tests' menus stay)
-python3 "$SDK/tools/mkcatalog.py" "$SDK/packages" --image > "$D/packages.txt"      # a file, not a pipe: its error stops here
+python3 "$SDK/tools/mkcatalog.py" "$SDK/packages" --image --without plasma > "$D/packages.txt"      # a file, not a pipe: its error stops here
 mcopy -o -i "$D/malvina/disk.img" "$D/packages.txt" ::System/packages.txt   # О24: with the game
 rm -- "$D/packages.txt"
 if mdir -i "$D/malvina/disk.img" ::System/esp32.net >/dev/null 2>&1; then echo "mkrelease: Wi-Fi settings in the image"; exit 1; fi
