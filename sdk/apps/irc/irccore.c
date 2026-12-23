@@ -25,6 +25,7 @@ const char *irc_text[M_COUNT] = {
 	[M_SELF_KICK] = "you were kicked by %s (%s)",
 	[M_SELF_NICK] = "you are now %s",
 	[M_NAMES] = "In the channel: %s",
+	[M_DENIED] = "Not let in: a wrong nick or password",
 };
 
 /* ---------------------------------------------------------------- small things */
@@ -310,6 +311,7 @@ void irc_register(struct irc *c, const char *pass)
 	c->nin = 0;
 	c->over = 0;
 	c->quit = 0;
+	c->denied = 0;
 	copy(c->nick, c->want, sizeof c->nick);
 	if (pass && *pass) send(c, "PASS %s", pass);
 	send(c, "NICK %s", c->nick);
@@ -436,8 +438,14 @@ static void privmsg(struct irc *c, struct msg *m, int notice)
 	if (!priv && mentions(c, text)) kind |= IRC_L_HL;
 	irc_add(c, i, kind, m->nick, "%s", text);
 }
+static void denied(struct irc *c)
+{
+	if (!c->denied) irc_add(c, 0, IRC_L_ERR, 0, "%s", irc_text[M_DENIED]);
+	c->denied = 1;
+}
 static void numeric(struct irc *c, int code, struct msg *m)
 {
+	if (code == 464 && !c->registered) { denied(c); return; }
 	switch (code) {
 	case 1:                                 /* welcome: the nick as the server took it, the channels joined */
 		c->registered = 1;
@@ -619,6 +627,11 @@ void irc_line(struct irc *c, char *line)
 			}
 		}
 		c->list_gen++;
+		return;
+	}
+	if (!strcmp(cmd, "FAIL") && m.n >= 2) {         /* IRCv3: FAIL command code [context] :text (Ergo) */
+		if (!c->registered && !strcmp(m.p[1], "ACCOUNT_REQUIRED")) denied(c);
+		else irc_add(c, c->cur, IRC_L_ERR, 0, "%s", m.p[m.n - 1]);
 		return;
 	}
 	if (!strcmp(cmd, "ERROR")) { irc_add(c, 0, IRC_L_ERR, 0, "%s", m.n ? m.p[0] : "ERROR"); return; }

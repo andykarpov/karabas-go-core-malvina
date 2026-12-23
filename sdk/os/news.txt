@@ -1,6 +1,3 @@
-The icons of the Dock are moved with the mouse; off it: unpinned
-An icon's menu: move left, right, to the start
-ru Значки в Dock двигаются мышью; увести прочь — открепить
-ru В меню значка: сдвинуть влево, вправо, в начало
-uk Значки в Dock пересуваються мишею; відвести геть — відкріпити
-uk У меню значка: посунути ліворуч, праворуч, на початок
+IRC chat 1.3: the nick's password, the channels of irc.karabas.uk
+ru «Чат IRC» 1.3: пароль ника, каналы irc.karabas.uk
+uk «Чат IRC» 1.3: пароль ніка, канали irc.karabas.uk

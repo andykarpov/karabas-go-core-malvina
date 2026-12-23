@@ -5,7 +5,10 @@
  * with its nicks, another channel's unread, a private one; a line typed (i2), sent; CTCP VERSION answered; the
  * private talk (i3), /me; the connection lost: said, «Переподключение» (i4); Ctrl+N: again, the channels joined
  * again; Ctrl+Q: QUIT sent, the program ended. mode "tls": the same server over TLS (lib tls: the test CA in
- * roots.ta), the nick taken (busy_nick -> busy_nick_), a line both ways (t1). Frames against ref/ (n16check.py). */
+ * roots.ta), the nick taken (busy_nick -> busy_nick_), a line both ways (t1). mode "pass" (О43): irc.cfg of another
+ * server; the menu «Канал» → #karabas (IRC_HOME: ircsrv.py): «Подключение» filled in, the other's password not (p1); a
+ * wrong password: said, no reconnecting (p2); Ctrl+N, the right one: PASS nick:password, kept in irc.cfg; the menu (p3):
+ * #zx joined and shown, #karabas shown. Frames against ref/ (n16check.py). */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -77,8 +80,8 @@ static void type(const char *t)
 }
 #define APP_W 760                       /* the window: 758 x 474 content */
 #define APP_H 500
-#define DLG_W 402                       /* «Подключение»: 400 x 276 */
-#define DLG_H 302
+#define DLG_W 402                       /* «Подключение»: 400 x 312 */
+#define DLG_H 338
 static int win_at(int w, int h)
 {
 	for (int k = 0; k < 7; k++)
@@ -107,6 +110,16 @@ static void shot(const char *name)
 	say("N16SHOT %s %d %d %d %d\n", name, cx - 1, cy - 25, d ? DLG_W : APP_W, d ? DLG_H : APP_H);
 	say("EMU SHOTS 1 %s\n", name);
 	quiet(400);
+}
+
+static void menu_open(void) { point(223, 12, 1); point(223, 12, 0); quiet(300); }       /* «Канал» in the top bar */
+static void menu_pre(int k)             /* its k-th channel of irc.karabas.uk (0..2) */
+{
+	menu_open();
+	int y = 24 + 4 + 4 * 24 + 8 + 24 + 24 * k + 12;
+	point(250, y, 1);
+	point(250, y, 0);
+	quiet(300);
 }
 
 /* the control port of ircsrv.py */
@@ -149,7 +162,7 @@ int32_t k_init_task(void *arg)
 	check("the fs task starts", __mv_fs_start(), 0);
 	int32_t fd = mv_open("/disk/mode.txt", MV_O_RDONLY, 0);
 	if (fd >= 0) { int32_t n = mv_read(fd, mode, sizeof mode - 1); mv_close(fd); mode[n > 0 ? n : 0] = 0; char *nl = strchr(mode, '\n'); if (nl) *nl = 0; }
-	int tls = !strcmp(mode, "tls");
+	int tls = !strcmp(mode, "tls"), pass = !strcmp(mode, "pass");
 	unsigned long pi = 0, pt = 0, pc = 0;
 	fd = mv_open("/disk/ports.txt", MV_O_RDONLY, 0);
 	if (fd >= 0) { int32_t n = mv_read(fd, b, sizeof b - 1); mv_close(fd); b[n > 0 ? n : 0] = 0; sscanf(b, "%lu %lu %lu", &pi, &pt, &pc); }
@@ -169,14 +182,58 @@ int32_t k_init_task(void *arg)
 
 	snprintf(b, sizeof b, "# test\nserver = localhost\nport = %lu\nnick = %s\nchannels = %s\ntls = %d\n", tls ? pt : pi,
 	         tls ? "busy_nick" : "malvina", tls ? "#karabas" : "#karabas #zx", tls);
+	if (pass) snprintf(b, sizeof b, "server = other.test\nport = 6697\nnick = guest43\npassword = others\nchannels = #other\ntls = 1\n");
+	else if (!tls) strcat(b, "password = pw:43\n");
 	put_file("/disk/System/Settings/irc.cfg", b);
+	char home[40];
+	snprintf(home, sizeof home, "IRC_HOME=localhost:%lu", pi);
 	const char *av[] = { "IRC.mvx", 0 };
-	const char *env[] = { "IRC_CLOCK=14:07", "IRC_RECONNECT=30", 0 };
+	const char *env[] = { "IRC_CLOCK=14:07", pass ? "IRC_RECONNECT=1" : "IRC_RECONNECT=30", home, 0 };
 	struct mv_exec x = { sizeof x, "/disk/Programs/IRC.mvx", av, env, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 	app = mv_exec(&x);
 	int came = 0;
 	for (int k = 0; k < 1500 && !(came = win_at(DLG_W, DLG_H)); k++) quiet(10);
 	check("IRC.mvx: «Подключение» at the start", came, 1);
+	if (pass) {
+		menu_pre(0);                    /* #karabas: not connected: the dialog for it */
+		check("pass: «Подключение» for the channel", win_at(DLG_W, DLG_H), 1);
+		shot("p1");
+		win_at(DLG_W, DLG_H);
+		click(200, 12 + 36 * 3 + 12);   /* the password's field */
+		type("wrong\n");
+		check("pass: PASS nick:password", waits("^c1> PASS guest43:wrong$"), 1);
+		quiet(4000);
+		check("pass: not let in: no reconnecting", count("^c2> "), 0);
+		shot("p2");
+		key(0x11, 224);                 /* Ctrl+N: the password's field has the focus */
+		quiet(400);
+		key(0x04, 224);
+		type("right1\n");
+		check("pass: the right one", waits("^c2> PASS guest43:right1$"), 1);
+		check("pass: the menu's channel joined", waits("^c2> JOIN #karabas$"), 1);
+		quiet(500);
+		fd = mv_open("/disk/System/Settings/irc.cfg", MV_O_RDONLY, 0);
+		int32_t n = fd >= 0 ? mv_read(fd, b, sizeof b - 1) : 0;
+		mv_close(fd);
+		b[n > 0 ? n : 0] = 0;
+		check("pass: kept in irc.cfg", strstr(b, "\nserver = localhost\n") && strstr(b, "\npassword = right1\n"), 1);
+		menu_open();
+		settled();
+		say("N16SHOT p3 190 24 250 230\nEMU SHOTS 1 p3\n");
+		quiet(400);
+		key(0x29, 0);                   /* Esc */
+		quiet(200);
+		menu_pre(2);
+		check("pass: #zx of the menu joined", waits("^c2> JOIN #zx$"), 1);
+		quiet(300);
+		type("in zx\n");
+		check("pass: and shown", waits("^c2> PRIVMSG #zx :in zx$"), 1);
+		menu_pre(0);
+		type("in karabas\n");
+		check("pass: #karabas, joined already: shown", waits("^c2> PRIVMSG #karabas :in karabas$"), 1);
+		check("pass: not joined twice", count("^c2> JOIN #karabas"), 1);
+		goto quit;
+	}
 	if (!tls) shot("i1");
 	key(40, 0);                             /* Enter: «Подключить» */
 	if (tls) {
@@ -190,6 +247,7 @@ int32_t k_init_task(void *arg)
 		shot("t1");
 		goto quit;
 	}
+	check("plain: PASS nick:password (a : in it)", waits("^c1> PASS malvina:pw:43$"), 1);
 	check("plain: NICK, USER", waits("^c1> USER malvina 0 \\* :Malvina IRC$") && count("^c1> NICK malvina$") == 1, 1);
 	check("plain: PONG", waits("^c1> PONG :tok1$"), 1);
 	check("plain: the channels joined at once", waits("^c1> JOIN #karabas,#zx$"), 1);

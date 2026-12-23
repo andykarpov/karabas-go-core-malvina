@@ -13,16 +13,18 @@
 5 Канали:
 # TLS (port 6697; slow to start)
 6 TLS (порт 6697; початок небистрий)
-# Remember
-7 Запам’ятать
-# A nick's password (NickServ): /msg NickServ identify …
-8 Пароль ніка (NickServ): /msg NickServ identify …
+# Remember (the password too)
+7 Запам’ятать (і пароль)
+# No nick yet? Register it: https://irc.karabas.uk/
+8 Нема ніка? Реєстрація: https://irc.karabas.uk/
 # Connect
 9 Підключить
 # Cancel
 10 Отмєна
 # /join #channel, /msg nick text, /me …
 11 /join #канал, /msg нік текст, /me …
+# Password:
+12 Пароль:
 # File
 20 Файл
 # Connect…
@@ -123,6 +125,8 @@
 77 тепер ти %s
 # In the channel: %s
 78 У каналі: %s
+# × not let in: a wrong nick or password (File → Connect)
+79 × сервер не пустив: не той нік чи пароль (Файл → Підключить)
 # Connecting to %s:%d (TLS)…
 80 Підключення до %s:%d (TLS)…
 # Connecting to %s:%d…

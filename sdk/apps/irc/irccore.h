@@ -21,7 +21,7 @@ enum { IRC_L_SYS, IRC_L_MSG, IRC_L_ACT, IRC_L_ERR, IRC_L_NOTICE };   /* a line's
 
 /* the texts said by the core (English; the program puts its catalog's in irc_text[]); %s: a nick, a channel, a text */
 enum { M_JOINED, M_JOIN, M_PART, M_QUIT, M_NICK, M_KICK, M_TOPIC, M_TOPIC_SET, M_NO_TOPIC, M_MODE, M_NOT_CHAN, M_UNKNOWN,
-       M_NICK_USED, M_NOT_CONN, M_FULL, M_USAGE, M_SELF_KICK, M_SELF_NICK, M_NAMES, M_COUNT };
+       M_NICK_USED, M_NOT_CONN, M_FULL, M_USAGE, M_SELF_KICK, M_SELF_NICK, M_NAMES, M_DENIED, M_COUNT };
 extern const char *irc_text[M_COUNT];
 
 struct irc_talk {
@@ -55,6 +55,7 @@ struct irc {
 	void (*out)(void *ctx, const char *line);
 	void *ctx;
 	uint32_t list_gen;              /* grows when talks come / go / change (the side list) */
+	int denied;                     /* the server let us not in: the nick / the password (FAIL ACCOUNT_REQUIRED, 464) */
 	int quit;                       /* /quit typed: the program closes the connection when the server does */
 	char join_show[64];             /* /join typed: that channel shown when joined (the ones of 001: the first only) */
 };

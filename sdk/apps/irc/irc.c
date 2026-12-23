@@ -2,7 +2,9 @@
  * the talks on the left (the server's, channels #, private @; unread: bold with a count, orange), the talk shown
  * (time, nick in its colour, the text wrapped), the channel's nicks on the right, the line to type at the bottom
  * (ui's field: Enter sends, Tab completes a nick, PgUp / PgDn scroll, Alt+1..9 / Ctrl+PgUp/PgDn the talks).
- * «Подключение» (a dialog: server, port, nick, channels, TLS, remember) at the start and by Файл → Подключить….
+ * «Подключение» (a dialog: server, port, nick, its password, channels, TLS, remember) at the start and by Файл → Подключить….
+ * irc.karabas.uk (О43, the sketch o43-irc.png): its permanent channels in the menu «Канал»; the password goes as PASS
+ * nick:password (it lets in nobody else); not let in: said, no reconnecting.
  * The connection: a task of its own (irc net) does all that waits: the name, connect, the TLS handshake (lib tls,
  * seconds; ZiFi32 gives no sockets), reads and writes; it hands what came through a pipe and takes the lines to send
  * through another. Lost: said in the talks, again after 30 s (IRC_RECONNECT=<s> for the test). The protocol, the
@@ -64,8 +66,13 @@ static uint32_t shown_gen = ~0u, shown_list = ~0u;
 static int shown_cur = -1;
 
 /* the settings */
-static char s_host[64] = "irc.libera.chat", s_nick[IRC_NICK] = "malvina", s_chans[200] = "";
-static int s_port = 6697, s_tls = 1, s_remember = 1;
+static char s_host[64] = "irc.karabas.uk", s_nick[IRC_NICK] = "malvina", s_chans[200] = "#karabas #malvina #zx", s_pass[72] = "";
+static int s_port = 6667, s_tls = 0, s_remember = 1;
+/* irc.karabas.uk's permanent channels (karabas-go-irc: deploy/channels.txt); IRC_HOME=host:port: the test's server */
+static char k_host[64] = "irc.karabas.uk";
+static int k_port = 6667;
+static const char *const PRE[] = { "#karabas", "#malvina", "#zx" };
+#define NPRE ((int)(sizeof PRE / sizeof PRE[0]))
 
 /* ---------------------------------------------------------------- the connection: its task */
 static struct {
@@ -187,6 +194,7 @@ static void texts(void)
 	irc_text[M_SELF_KICK] = T(76, "× you were kicked by %s (%s)");
 	irc_text[M_SELF_NICK] = T(77, "you are now %s");
 	irc_text[M_NAMES] = T(78, "In the channel: %s");
+	irc_text[M_DENIED] = T(79, "× not let in: a wrong nick or password (File → Connect)");
 }
 
 /* ---------------------------------------------------------------- the time of the lines */
@@ -268,7 +276,7 @@ static void lost(void)
 	case N_NAME: snprintf(why, sizeof why, T(82, "× %s: not found"), N.why); break;
 	case N_CONNECT: snprintf(why, sizeof why, T(83, "× %s: no connection"), N.why); break;
 	case N_TLS: snprintf(why, sizeof why, "× TLS: %s", N.why[0] ? tls_why(N.why) : T(44, "the handshake failed")); break;
-	default: snprintf(why, sizeof why, "%s", connected ? T(84, "× the connection is lost") : T(85, "× the server closed the connection"));
+	default: snprintf(why, sizeof why, "%s", connected && !C.denied ? T(84, "× the connection is lost") : T(85, "× the server closed the connection"));
 	}
 	int was = connected;
 	int32_t code;
@@ -278,11 +286,20 @@ static void lost(void)
 	N.tid = 0;
 	connected = 0;
 	irc_lost(&C, why);
-	if (!user_off && !C.quit && (was || N.code != N_TLS)) {
+	if (!user_off && !C.quit && !C.denied && (was || N.code != N_TLS)) {
 		again_at = mv_time_us() + (uint64_t)again_s * 1000000;
 		irc_add(&C, 0, IRC_L_SYS, 0, T(86, "Reconnecting in %lu s… (File → Connect now)"), (unsigned long)again_s);
 	}
 	title();
+}
+static const char *pass(void)            /* PASS's text: nick:password (typed whole: as it is); 0 none */
+{
+	static char b[IRC_NICK + sizeof s_pass];
+	size_t l = strlen(s_nick);
+	if (!*s_pass) return 0;
+	if (!strncmp(s_pass, s_nick, l) && s_pass[l] == ':') return s_pass;
+	snprintf(b, sizeof b, "%s:%s", s_nick, s_pass);
+	return b;
 }
 static void net_poll(void)
 {
@@ -291,7 +308,7 @@ static void net_poll(void)
 		shown_stage = N.stage;
 		now_set();
 		if (N.stage == 2) irc_add(&C, 0, IRC_L_SYS, 0, "%s", T(87, "TLS handshake (up to a minute)…"));
-		if (N.stage == 3) { connected = 1; irc_register(&C, 0); title(); }
+		if (N.stage == 3) { connected = 1; irc_register(&C, pass()); title(); }
 	}
 	if (in_r < 0) return;
 	static char b[1024];
@@ -309,7 +326,7 @@ static void net_poll(void)
 /* ---------------------------------------------------------------- the settings */
 static void cfg_read(void)
 {
-	char b[512];
+	char b[700];
 	int32_t fd = mv_open(CFG, MV_O_RDONLY, 0), n = fd < 0 ? fd : mv_read(fd, b, sizeof b - 1);
 	if (fd >= 0) mv_close(fd);
 	if (n <= 0) return;
@@ -324,15 +341,16 @@ static void cfg_read(void)
 		if (!strcmp(ln, "server")) snprintf(s_host, sizeof s_host, "%s", v);
 		else if (!strcmp(ln, "port")) s_port = atoi(v) > 0 && atoi(v) < 65536 ? atoi(v) : s_port;
 		else if (!strcmp(ln, "nick")) snprintf(s_nick, sizeof s_nick, "%s", v);
+		else if (!strcmp(ln, "password")) snprintf(s_pass, sizeof s_pass, "%s", v);
 		else if (!strcmp(ln, "channels")) snprintf(s_chans, sizeof s_chans, "%s", v);
 		else if (!strcmp(ln, "tls")) s_tls = atoi(v) != 0;
 	}
 }
 static void cfg_write(void)
 {
-	char b[512];
+	char b[700];
 	int n = snprintf(b, sizeof b, "# «Чат IRC»: the connection (written when «Запомнить» is ticked)\nserver = %s\nport = %d\nnick = %s\n"
-	                 "channels = %s\ntls = %d\n", s_host, s_port, s_nick, s_chans, s_tls);
+	                 "password = %s\nchannels = %s\ntls = %d\n", s_host, s_port, s_nick, s_pass, s_chans, s_tls);
 	mv_mkdir("/disk/System/Settings", 0755);
 	int32_t fd = mv_open(CFG, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
 	if (fd >= 0) { mv_write(fd, b, (uint32_t)n); mv_close(fd); }
@@ -562,7 +580,8 @@ static void refresh(void)
 /* ---------------------------------------------------------------- «Подключение» */
 static mv_win_t *dw;
 static mv_ui_t *du;
-static int32_t d_host, d_port, d_nick, d_chans, d_tls, d_rem, d_ok, d_cancel;
+static const char *d_pre;                /* opened by a channel of the menu: that one shown when joined */
+static int32_t d_host, d_port, d_nick, d_pass, d_chans, d_tls, d_rem, d_ok, d_cancel;
 static void dlg_close(void)
 {
 	if (du) mv_ui_free(du);
@@ -570,40 +589,59 @@ static void dlg_close(void)
 	du = 0;
 	dw = 0;
 }
-static void dlg_open(void)
+static void dlg_open(const char *pre)   /* pre: a channel of k_host: its server, port and the channel filled in */
 {
-	if (dw) return;
-	const int32_t aw = 400, ah = 276;
+	if (dw && !pre) return;
+	dlg_close();
+	d_pre = pre;
+	int same = !irc_cmp(s_host, k_host), port = s_port, tls = s_tls;
+	const char *host = s_host, *pw = s_pass;
+	char chans[200];
+	snprintf(chans, sizeof chans, "%s", s_chans);
+	if (pre && !same) {                     /* another server: its password is not for this one */
+		host = k_host;
+		port = k_port;
+		tls = 0;
+		pw = "";
+		snprintf(chans, sizeof chans, "%s", pre);
+	} else if (pre) {
+		size_t l = strlen(pre), at = strlen(chans);
+		const char *p = chans;
+		while ((p = strstr(p, pre)) && p[l] && p[l] != ' ' && p[l] != ',') p += l;
+		if (!p) snprintf(chans + at, sizeof chans - at, "%s%s", at ? " " : "", pre);
+	}
+	const int32_t aw = 400, ah = 312;
 	struct mv_win_new n = { sizeof n, T(1, "Connect"), MV_WIN_CENTER, MV_WIN_CENTER, aw, ah, MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_SHADOW,
 	                        MV_FMT_RGB565, 255, 0, 0 };
 	if (!(dw = mv_win_open(&n))) return;
 	if (!(du = mv_ui_new(dw))) { dlg_close(); return; }
 	struct mv_ui_item it = { .size = sizeof it };
-	const char *labs[4] = { T(2, "Server:"), T(3, "Port:"), T(4, "Nick:"), T(5, "Channels:") };
-	char port[8];
-	snprintf(port, sizeof port, "%d", s_port);
-	const char *vals[4] = { s_host, port, s_nick, s_chans };
-	int32_t *ids[4] = { &d_host, &d_port, &d_nick, &d_chans };
-	for (int k = 0; k < 4; k++) {
+	const char *labs[5] = { T(2, "Server:"), T(3, "Port:"), T(4, "Nick:"), T(12, "Password:"), T(5, "Channels:") };
+	char ports[8];
+	snprintf(ports, sizeof ports, "%d", port);
+	const char *vals[5] = { host, ports, s_nick, pw, chans };
+	int32_t *ids[5] = { &d_host, &d_port, &d_nick, &d_pass, &d_chans };
+	for (int k = 0; k < 5; k++) {
 		it.kind = MV_UI_LABEL; it.x = 15; it.y = 18 + 36 * k; it.w = 90; it.h = 0; it.text = labs[k]; it.flags = 0; it.max = 0;
 		mv_ui_add(du, &it);
 		it.kind = MV_UI_FIELD; it.x = 109; it.y = 12 + 36 * k; it.w = k == 1 ? 80 : aw - 128; it.text = vals[k];
-		it.max = k == 1 ? 5 : k == 2 ? IRC_NICK - 1 : k == 0 ? 63 : 199;
-		it.hint = k == 3 ? "#channel #other" : 0;
+		it.max = k == 1 ? 5 : k == 2 ? IRC_NICK - 1 : k == 0 ? 63 : k == 3 ? (int32_t)sizeof s_pass - 1 : 199;
+		it.hint = k == 4 ? "#channel #other" : 0;
+		it.flags = k == 3 ? MV_UI_SECRET : 0;
 		*ids[k] = mv_ui_add(du, &it);
 		it.hint = 0;
 	}
-	it.kind = MV_UI_CHECK; it.x = 109; it.y = 158; it.w = aw - 120; it.text = T(6, "TLS (port 6697; slow to start)"); it.value = s_tls; it.max = 0;
+	it.kind = MV_UI_CHECK; it.x = 109; it.y = 194; it.flags = 0; it.w = aw - 120; it.text = T(6, "TLS (port 6697; slow to start)"); it.value = tls; it.max = 0;
 	d_tls = mv_ui_add(du, &it);
-	it.y = 182; it.text = T(7, "Remember"); it.value = s_remember;
+	it.y = 218; it.text = T(7, "Remember (the password too)"); it.value = s_remember;
 	d_rem = mv_ui_add(du, &it);
-	it.kind = MV_UI_LABEL; it.x = 15; it.y = 210; it.w = aw - 30; it.text = T(8, "A nick's password (NickServ): /msg NickServ identify …"); it.value = 0;
+	it.kind = MV_UI_LABEL; it.x = 15; it.y = 246; it.w = aw - 30; it.text = T(8, "No nick yet? Register it: https://irc.karabas.uk/"); it.value = 0;
 	mv_ui_add(du, &it);
 	it.kind = MV_UI_BUTTON; it.y = ah - 38; it.x = aw - 14 - 120; it.w = 120; it.flags = MV_UI_DEFAULT; it.text = T(9, "Connect");
 	d_ok = mv_ui_add(du, &it);
 	it.x = aw - 14 - 120 - 10 - 100; it.w = 100; it.flags = MV_UI_CANCEL; it.text = T(10, "Cancel");
 	d_cancel = mv_ui_add(du, &it);
-	mv_ui_focus(du, d_nick);
+	mv_ui_focus(du, C.denied ? d_pass : d_nick);
 	mv_ui_draw(du);
 }
 static void dlg_ok(void)
@@ -625,27 +663,44 @@ static void dlg_ok(void)
 	h[strcspn(h, " ")] = 0;
 	if (!*h) { mv_ui_focus(du, d_nick); return; }
 	snprintf(s_nick, sizeof s_nick, "%s", h);
+	mv_ui_text_get(du, d_pass, s_pass, sizeof s_pass);
 	mv_ui_text_get(du, d_chans, b, sizeof b);
 	snprintf(s_chans, sizeof s_chans, "%s", b);
 	s_remember = mv_ui_get(du, d_rem) != 0;
 	if (s_remember) cfg_write();
+	const char *pre = d_pre;
 	dlg_close();
 	net_start(1);
+	if (pre) snprintf(C.join_show, sizeof C.join_show, "%s", pre);
 	draw_all();
 	mv_ui_focus(u, e_field);
 }
 
 /* ---------------------------------------------------------------- the menu */
-enum { A_CONNECT = 1, A_OFF, A_QUIT, A_CUT, A_COPY, A_PASTE, A_JOIN, A_PART, A_TOPIC, A_CLOSE, A_HELP, A_ABOUT };
-static struct mv_menu_item menu[24];
+enum { A_CONNECT = 1, A_OFF, A_QUIT, A_CUT, A_COPY, A_PASTE, A_JOIN, A_PART, A_TOPIC, A_CLOSE, A_HELP, A_ABOUT, A_PRE = 200 };
+static struct mv_menu_item menu[32];
 static int nmenu;
+static unsigned menu_sig;
 static void item(const char *t, uint32_t id, uint16_t fl, uint8_t lv, uint32_t key, uint32_t mods)
 {
 	struct mv_menu_item m = { t, id, fl, lv, 0, key, mods, 0, 0 };
 	menu[nmenu++] = m;
 }
+static int at_home(void) { return connected && C.registered && !irc_cmp(N.host, k_host); }
+static int pre_in(int k)                 /* in the k-th channel of k_host: its talk, else 0 */
+{
+	int i = at_home() ? irc_find(&C, PRE[k]) : -1;
+	return i > 0 && C.t[i]->joined ? i : 0;
+}
+static unsigned menu_state(void)         /* what the menu depends on */
+{
+	unsigned s = (unsigned)(has_nicks() != 0) | (unsigned)(N.tid || again_at) << 1 | (unsigned)(C.cur != 0) << 2;
+	for (int k = 0; k < NPRE; k++) s |= (unsigned)(pre_in(k) != 0) << (3 + k);
+	return s;
+}
 static void menu_set(void)
 {
+	menu_sig = menu_state();
 	nmenu = 0;
 	item(T(20, "File"), 100, 0, 0, 0, 0);
 	item(T(21, "Connect…"), A_CONNECT, 0, 1, 0x11, MV_MOD_CTRL);          /* Ctrl+N */
@@ -661,6 +716,11 @@ static void menu_set(void)
 	item(T(30, "Leave"), A_PART, has_nicks() ? 0 : MV_MENU_OFF, 1, 0, 0);
 	item(T(31, "Topic…"), A_TOPIC, has_nicks() ? 0 : MV_MENU_OFF, 1, 0, 0);
 	item(T(32, "Close the talk"), A_CLOSE, C.cur ? 0 : MV_MENU_OFF, 1, 0x1A, MV_MOD_CTRL);   /* Ctrl+W */
+	item("", 105, MV_MENU_SEP, 1, 0, 0);
+	char head[72];
+	snprintf(head, sizeof head, "%s:", k_host);
+	item(head, 106, MV_MENU_OFF, 1, 0, 0);
+	for (int k = 0; k < NPRE; k++) item(PRE[k], A_PRE + (uint32_t)k, pre_in(k) ? MV_MENU_CHECKED : 0, 1, 0, 0);
 	item(T(33, "Help"), 104, 0, 0, 0, 0);
 	item(T(34, "Commands"), A_HELP, 0, 1, 0x3A, 0);                         /* F1 */
 	item(T(35, "About"), A_ABOUT, 0, 1, 0, 0);
@@ -685,12 +745,23 @@ static void about(void)
 	const char *const what[] = { T(37, "The channels of irc.karabas.uk and other servers"), 0 };
 	mv_about_show(&(struct mv_about){ .title = T(35, "About"), .name = T(0, "IRC Chat"), .version = T(38, "Version %s"), .what = what });
 }
+static void pre_go(int k)                /* a channel of k_host: shown, joined, or «Подключение» for it */
+{
+	int i = pre_in(k);
+	if (i) { irc_show(&C, i); return; }
+	if (!at_home()) { dlg_open(PRE[k]); return; }
+	char b[80];
+	snprintf(b, sizeof b, "/join %s", PRE[k]);
+	now_set();
+	irc_input(&C, b);
+}
 static void act(uint32_t id)
 {
+	if (id >= A_PRE && id < A_PRE + (uint32_t)NPRE) pre_go((int)(id - A_PRE));
 	switch (id) {
 	case A_CONNECT:
 		if (again_at) { again_at = 0; net_start(0); break; }   /* «Подключить сейчас» while waiting to reconnect */
-		dlg_open();
+		dlg_open(0);
 		break;
 	case A_OFF:
 		user_off = 1;
@@ -825,6 +896,11 @@ int main(int argc, char **argv)
 	const char *e = mv_getenv("IRC_RECONNECT");
 	if (e && atoi(e) > 0) again_s = (uint32_t)atoi(e);
 	if ((e = mv_getenv("IRC_CLOCK")) && strlen(e) == 5) fixed_clock = e;
+	if ((e = mv_getenv("IRC_HOME"))) {
+		snprintf(k_host, sizeof k_host, "%s", e);
+		char *pt = strchr(k_host, ':');
+		if (pt) { *pt++ = 0; k_port = atoi(pt); }
+	}
 	th_take();
 	fonts();
 	irc_init(&C, s_host, s_nick, s_chans, out_line, 0);
@@ -844,11 +920,14 @@ int main(int argc, char **argv)
 		if (ch) { *ch++ = 0; if (*ch) snprintf(s_chans, sizeof s_chans, "%s%s", *ch == '#' ? "" : "#", ch); }
 		char *pt = strrchr(b, ':');
 		if (pt) { *pt++ = 0; s_port = atoi(pt) > 0 ? atoi(pt) : s_port; }
-		if (*b) snprintf(s_host, sizeof s_host, "%s", b);
+		if (*b && irc_cmp(b, s_host)) {         /* another server: not our password to it */
+			s_pass[0] = 0;
+			snprintf(s_host, sizeof s_host, "%s", b);
+		}
 		net_start(1);
 		draw_all();
 		mv_ui_focus(u, e_field);
-	} else dlg_open();
+	} else dlg_open(0);
 	struct mv_event ev = { .size = sizeof ev };
 	struct mv_ui_act a = { .size = sizeof a };
 	while (!quit) {
@@ -864,6 +943,7 @@ int main(int argc, char **argv)
 			if (mv_ui_event(u, 0, &a) == 1 && a.id == e_field && a.what == MV_UI_ENTER) send_line();
 			if (du && mv_ui_event(du, 0, &a) == 1) { if (a.id == d_ok) dlg_ok(); else if (a.id == d_cancel) dlg_close(); }
 			refresh();
+			if (menu_state() != menu_sig) menu_set();
 			continue;
 		}
 		if (dw && ev.win == dw) {
@@ -926,6 +1006,7 @@ int main(int argc, char **argv)
 			if (mv_ui_event(u, &ev, &a) == 1 && a.id == e_field && a.what == MV_UI_ENTER) send_line();
 		}
 		refresh();
+		if (menu_state() != menu_sig) menu_set();
 	}
 	if (connected) out_line(0, "QUIT :Malvina IRC");
 	user_off = 1;

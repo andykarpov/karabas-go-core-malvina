@@ -2,7 +2,8 @@
 plain, IRC over TLS (tests/n1tlsc/certs/srv-rsa.pem: names test.malvina, localhost; CA ca-rsa), the control port.
 
 IRC: the n-th connection is "c<n>"; every line it sends is kept ("c<n>> LINE") and written to argv[1]. NICK busy_nick:
-433 (taken). NICK + USER: 001 (the nick), 002, the MOTD, PING :tok<n>. JOIN a,b: for each its JOIN, 332 (the topic),
+433 (taken). NICK guest43: let in only with PASS guest43:right1, else as Ergo: FAIL ACCOUNT_REQUIRED, ERROR, closed.
+NICK + USER: 001 (the nick), 002, the MOTD, PING :tok<n>. JOIN a,b: for each its JOIN, 332 (the topic),
 353 (the nicks), 366. QUIT: ERROR, closed. A PRIVMSG "drop": closed (no ERROR: the connection lost).
 The control port (the test in the emulator): a line each, the answer a line:
   wait REGEX        "ok" when a kept line matches (from the start; 60 s at most: "timeout")
@@ -37,7 +38,7 @@ def keep(line):
 
 def irc(c, n):
     name = 'c%d' % n
-    nick = user = None
+    nick = user = pw = None
     reg = False
     f = c.makefile('rb')
 
@@ -59,8 +60,14 @@ def irc(c, n):
                 if reg:
                     say(':%s!u@h NICK :%s' % (nick, arg))
                 nick = arg
+            elif verb == 'PASS':
+                pw = arg
             elif verb == 'USER':
                 user = arg
+                if nick == 'guest43' and pw != 'guest43:right1':
+                    say(':irc.test FAIL * ACCOUNT_REQUIRED :You must log in with SASL to join this server')
+                    say('ERROR :You must log in with SASL to join this server')
+                    return
             elif verb == 'JOIN':
                 for ch in arg.split()[0].split(','):
                     say(':%s!u@malvina JOIN :%s' % (nick, ch))

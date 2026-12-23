@@ -4,13 +4,13 @@
 
 Each N16SHOT line: the window (or the dialog) at x y w h of <name>_000.png; pixel by pixel (the lines' time is fixed:
 IRC_CLOCK; the top bar's clock is outside the window). The server's port (a free one each run) is masked: the dialog's
-port field (i1), the line "Подключение к localhost:<port>…" (i4: the 8th from the talk's end)."""
+port field (i1, p1), the line "Подключение к localhost:<port>…" (i4: the 8th from the talk's end, p2: the 4th)."""
 import os
 import sys
 
 from PIL import Image
 
-MASK = {'i1': [(1 + 109, 25 + 48, 80, 24)], 'i4': [(1 + 170 + 48, 25 + 293 - 14, 500, 18)]}   # x y w h in the crop
+MASK = {'i1': [(1 + 109, 25 + 48, 80, 24)], 'p1': [(1 + 109, 25 + 48, 80, 24)], 'p2': [(1 + 170 + 48, 25 + 365 - 14, 500, 18)], 'i4': [(1 + 170 + 48, 25 + 293 - 14, 500, 18)]}   # x y w h in the crop
 
 
 def main():

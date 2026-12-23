@@ -46,7 +46,7 @@ passes() {   # $1 = IRC.mvx, $2 = mode
 		&& grep -qx "N16IRC $m END 0 WRONG" "$o" && grep -qx 'KERNEL HALT 0' "$o" \
 		&& python3 "$HERE/n16check.py" "$o" "$T" "$HERE/ref" $UPDATE > "$O4/n16i_check_$m.txt" 2>&1
 }
-for m in plain tls; do
+for m in plain tls pass; do
 	s=$SECONDS
 	passes "$APP" $m || { grep -v ' ok$' "$O4/n16i_out_$m.txt" | grep -v '^EMU ' | tail -30; cat "$O4/n16i_check_$m.txt" 2>/dev/null || true
 		rm -rf -- "${O4:?}/n16i_fail"; mkdir -p "$O4/n16i_fail"; cp "$T"/*.png "$O4/n16i_fail/" 2>/dev/null || true; echo "n16irc: FAILED ($m; frames: $O4/n16i_fail)"; exit 1; }
@@ -57,15 +57,16 @@ echo "n16irc: frames to look at: $O4/n16i_i1.png .. i5.png, n16i_t1.png"
 
 [ -n "$N1_NO_MUTANTS" ] && exit 0
 n=0
+only() { [ -z "$N16I_MUT" ] || [[ $1 =~ $N16I_MUT ]]; }      # N16I_MUT=<regex>: only the mutants so named
 cmutant() {   # $1 = what, $2 = sed script on apps/irc/irccore.c: irchost must fail
-	mut_gate "$SDK/apps/irc/irccore.c" || return 0
+	mut_gate "$SDK/apps/irc/irccore.c" && only "$1" || return 0
 	sed "$2" "$SDK/apps/irc/irccore.c" > "$T/irccore.c"
 	cmp -s "$SDK/apps/irc/irccore.c" "$T/irccore.c" && { echo "n16irc: mutation '$1' changed nothing"; exit 1; }
 	if host "$T/irccore.c"; then echo "n16irc: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
 mutant() {   # $1 = what, $2 = sed script on apps/irc/irc.c, $3 = the mode that must fail
-	mut_gate "$SDK/apps/irc/irc.c" || return 0
+	mut_gate "$SDK/apps/irc/irc.c" && only "$1" || return 0
 	sed "$2" "$SDK/apps/irc/irc.c" > "$T/irc.c"
 	cmp -s "$SDK/apps/irc/irc.c" "$T/irc.c" && { echo "n16irc: mutation '$1' changed nothing"; exit 1; }
 	$REBUILD IRC_SRC="$T/irc.c" IRC_OUT="$T/m" > /dev/null 2>&1 || { echo "n16irc: mutation '$1' does not build"; exit 1; }
@@ -86,6 +87,11 @@ cmutant "/join without #"                        's/snprintf(n, sizeof n, "%s%s"
 cmutant "mIRC colours kept"                      's/^\t\tif (k == 3) {/\t\tif (k == 99) {/'
 cmutant "channels not joined again"              's/\t\t\t\tsend(c, "JOIN %s", c->t\[i\]->name);/\t\t\t\t(void)0;/'
 cmutant "001: channels not joined"               's/\t\t\tsend(c, "JOIN %s", b);/\t\t\t(void)b;/'
+cmutant "О43: FAIL not taken as denied"          's/"ACCOUNT_REQUIRED")) denied(c);/"ACCOUNT_REQUIRED")) (void)0;/'
+mutant "О43: the password not sent"              's/irc_register(&C, pass())/irc_register(\&C, 0)/' pass
+mutant "О43: not let in: again and again"        's/ \&\& !C.denied//' pass
+mutant "О43: another server's password filled in" 's/^\t\tpw = "";$/\t\t(void)0;/' pass
+mutant "О43: a channel joined already: not shown" 's/if (i) { irc_show(&C, i); return; }/if (i) return;/' pass
 mutant "Enter in the field sends nothing"        's/if (mv_ui_event(u, \&ev, \&a) == 1 \&\& a.id == e_field \&\& a.what == MV_UI_ENTER) send_line();\n\t\t\tbreak;\n\t\t}/X/; s/^\tint r = irc_input(\&C, b);/\tint r = 0;/' plain
 mutant "lost: no reconnect"                      's/again_at = mv_time_us() + (uint64_t)again_s \* 1000000;/again_at = 0;/' plain
 mutant "the reconnect drops the talks"           's/^\tif (fresh) {/\tif (1) {/' plain

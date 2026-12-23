@@ -175,6 +175,21 @@ int main(void)
 	feed(&c, ":srv.test 001 malvina :hi\r\n");
 	check("again: PASS, NICK as asked, channels joined", was_sent("PASS pw") && was_sent("NICK malvina") && was_sent("JOIN #karabas,#zx"));
 	check("again: a channel of /join joined too", was_sent("JOIN #linux"));
+	/* О43: not let in (Ergo's FAIL before 001, 464): said once, denied until the next try; FAIL after 001: its text */
+	nsent = 0;
+	irc_register(&c, "malvina:bad");
+	check("PASS before NICK", nsent >= 2 && !strcmp(sent[0], "PASS malvina:bad") && !strcmp(sent[1], "NICK malvina") && !c.denied);
+	feed(&c, ":srv.test FAIL * ACCOUNT_REQUIRED :You must log in with SASL to join this server\r\n");
+	check("FAIL ACCOUNT_REQUIRED: denied, said", c.denied && last(&c, 0, IRC_L_ERR, 0, irc_text[M_DENIED]));
+	feed(&c, "ERROR :Bye\r\n");
+	check("ERROR after it: the server's text", last(&c, 0, IRC_L_ERR, 0, "Bye"));
+	irc_register(&c, 0);
+	check("the next try: not denied", !c.denied);
+	feed(&c, ":srv.test 464 malvina :Password incorrect\r\n");
+	check("464: denied", c.denied && last(&c, 0, IRC_L_ERR, 0, irc_text[M_DENIED]));
+	irc_register(&c, 0);
+	feed(&c, ":srv.test 001 malvina :hi\r\n:srv.test FAIL JOIN SOME_CODE #x :No such thing\r\n");
+	check("FAIL after 001: its text, not denied", !c.denied && last(&c, c.cur, IRC_L_ERR, 0, "No such thing"));
 	/* talks: 16 at most */
 	int full = 0;
 	for (int j = 0; j < 20; j++) {
