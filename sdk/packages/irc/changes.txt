@@ -1,7 +1,10 @@
 = 1.3 2026-12-23
-The nick's password; the channels of irc.karabas.uk in the menu Channel; a wrong password is said, no endless reconnecting
-ru Пароль ника; каналы irc.karabas.uk в меню «Канал»; о неверном пароле говорится, без бесконечных переподключений
-uk Пароль ніка; канали irc.karabas.uk у меню «Канал»; про хибний пароль сказано, без нескінченних перепідключень
+The nick's password; the channels of irc.karabas.uk in the menu Channel.
+ru Пароль ника; каналы irc.karabas.uk в меню «Канал».
+uk Пароль ніка; канали irc.karabas.uk у меню «Канал».
+A wrong password is said, without endless reconnecting.
+ru О неверном пароле говорится, без бесконечных переподключений.
+uk Про хибний пароль сказано, без нескінченних перепідключень.
 = 1.2 2026-12-21
 Ukrainian and two joke languages
 ru Украинский и два шуточных языка
