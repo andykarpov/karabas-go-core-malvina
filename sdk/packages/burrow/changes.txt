@@ -1,10 +1,10 @@
 = 1.3 2026-12-23
-Files are downloaded when you ask, straight to the card, of any size; the progress is seen
-ru Файлы скачиваются по кнопке, сразу на карту, любого размера; виден ход
-uk Файли завантажуються за кнопкою, одразу на картку; видно хід
-The titles of the first bookmarks follow the system's language
-ru Подписи первых закладок — на языке системы
-uk Підписи перших закладок — мовою системи
+Files are downloaded when you ask, straight to the card, of any size; the progress is seen.
+ru Файлы скачиваются по кнопке, сразу на карту, любого размера; виден ход.
+uk Файли завантажуються за кнопкою, одразу на картку; видно хід.
+The titles of the first bookmarks follow the system's language.
+ru Подписи первых закладок — на языке системы.
+uk Підписи перших закладок — мовою системи.
 = 1.2.1 2026-12-23
 In the group "Internet" of the menu Programs (Malvina 0.18)
 ru В группе «Интернет» меню «Программы» (Malvina 0.18)
