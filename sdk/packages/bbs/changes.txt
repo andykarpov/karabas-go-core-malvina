@@ -1,4 +1,4 @@
 = 1.0 2026-12-23
-The first version: 80 x 25 with the colours of a PC, four sets of characters, what has scrolled away, a list of seven BBSes
-ru Первая версия: 80 × 25 в цветах ПК, четыре кодировки, прокрученное, список из семи BBS
-uk Перша версія: 80 × 25 у кольорах ПК, чотири кодування, прокручене, список із семи BBS
+The first version: 80 x 25 with the colours of a PC, four sets of characters, what has scrolled away, a list of seven BBSes.
+ru Первая версия: 80 × 25 в цветах ПК, четыре кодировки, прокрученное, список из семи BBS.
+uk Перша версія: 80 × 25 у кольорах ПК, чотири кодування, прокручене, список із семи BBS.
