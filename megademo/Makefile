@@ -1,7 +1,7 @@
 # Malvina Megademo (docs/PLAN.md, О57): build/megademo.mvx (MVX1, the bare machine). make / make disk / make art
 SDK  := ../sdk
 PROG := megademo
-SRCS := main.c music.c beam.S part1.c part2.c part3.c art/part1.c art/part2.c art/part3.c art/song1.c art/song2.c art/song3.c
+SRCS := main.c music.c beam.S part1.c part2.c part3.c dots.S art/part1.c art/part2.c art/part3.c art/song1.c art/song2.c art/song3.c
 CFLAGS_EXTRA := -I. $(DEFS)
 include $(SDK)/mk/program.mk
 build/art/part1.o build/art/part2.o build/art/part3.o build/art/song1.o build/art/song2.o build/art/song3.o: | build/art
