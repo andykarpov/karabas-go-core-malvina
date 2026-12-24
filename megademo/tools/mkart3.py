@@ -52,7 +52,7 @@ BOX, SIZES, MATS = 28, 18, 32; NDARK = 20
 mats = [(round(255 * (.16 + .84 * i / (NDARK - 1))), 0) for i in range(NDARK)] + [(255, round(255 * (i + 1) / (MATS - NDARK))) for i in range(MATS - NDARK)]
 balls = []
 for k in range(SIZES):
-    d = 9 + k; r = d / 2; n = d + 2; c = n / 2; Q = 8; v = (np.arange(n * Q) + .5) / Q - c; X, Y = np.meshgrid(v, v); q = (X * X + Y * Y) / (r * r); inside = q < 1
+    d = 9 + k; r = d / 2; n = d; c = n / 2; Q = 8; v = (np.arange(n * Q) + .5) / Q - c; X, Y = np.meshgrid(v, v); q = (X * X + Y * Y) / (r * r); inside = q < 1
     Z = np.sqrt(np.clip(1 - q, 0, 1)); l = np.array([-.42, -.55, .72]); l /= np.linalg.norm(l); nl = np.clip((X * l[0] + Y * l[1]) / r + Z * l[2], 0, 1)
     rim = np.clip(((X * .5 + Y * .62) / r - .42) * 1.1, 0, 1) * .22; sh = np.clip(.2 + .86 * nl + rim, 0, 1); sp = np.clip((nl - .86) / .13, 0, 1) ** 1.6
     f = lambda a: a.reshape(n, Q, n, Q).mean((1, 3)); al = f(inside * 1.); w = np.where(al > 0, al, 1); sh = f(sh * inside) / w; sp = f(sp * inside) / w
@@ -66,7 +66,7 @@ font = {e[0]: bytes.fromhex(e[2:]) for e in FONT.replace('\n', '|').split('|')}
 # ---------------------------------------------------------------- the reflections: the ball upside down, flatter, pale
 FLAT = 18; pale = []
 for k in range(SIZES):
-    n = 11 + k; h = max(5, round(n * .6)); src = np.array(balls[k * BOX * BOX * 2:(k + 1) * BOX * BOX * 2]).reshape(BOX, BOX, 2)[:n, :n][::-1]
+    n = 9 + k; h = max(5, round(n * .5)); src = np.array(balls[k * BOX * BOX * 2:(k + 1) * BOX * BOX * 2]).reshape(BOX, BOX, 2)[:n, :n][::-1]
     b = np.zeros((FLAT, BOX, 2), int)
     for y in range(h): r = src[min(n - 1, int((y + .5) * n / h))]; b[y, :n, 0] = np.round(r[:, 0] * .36); b[y, :n, 1] = r[:, 1]
     pale += b.reshape(-1).tolist()

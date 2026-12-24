@@ -16,6 +16,7 @@
  * --mhz      68000-equivalent clock: Musashi counts 68000 cycles; TG68K on the SRAM (2 clocks per
  *            word) does a 68000 cycle budget about 2.1x faster per clock (docs/PLAN.md Ф0.2), so
  *            28 MHz TG68K ~ 58 MHz here (default).
+ * --blit-cost S[,R[,O]]   the blitter S times slower a pixel, R us more a row, O us more an operation (docs/PLAN.md О57.4: fitted to the board)
  * --final-shot file.png   the frame on screen when the run ends (frames or EOT)
  * --script   lines "<frame> key down|up <hid>", "<frame> mouse <dx> <dy> <buttons> [wheel]",
  *            "<frame> joy <l> <r>" (hex, MV_JOY_*: what both pads hold), "<frame> shot <file.png>"; '#' comments. Events are applied at the start of the frame.
@@ -209,6 +210,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--stats")) stats = 1;
 		else if (!strcmp(a, "--quiet")) M->quiet = 1;
 		else if (!strcmp(a, "--no-eot")) M->no_eot = 1;
+		else if (!strcmp(a, "--blit-cost") && v) { extern double blit_slow, blit_row_us, blit_op_us; sscanf(v, "%lf,%lf,%lf", &blit_slow, &blit_row_us, &blit_op_us); i++; }
 		else if (!strcmp(a, "--rtc-stop") && v) { M->rtc_stop_s = atof(v); i++; }
 		else if (!strcmp(a, "--rtc-jump") && v) { if (sscanf(v, "%ld@%lf", &M->rtc_jump_s, &M->rtc_jump_at) != 2) M->rtc_jump_at = 0; i++; }
 		else if (!strcmp(a, "--us-tear") && v) { M->us_tear_us = (uint32_t)atoi(v); i++; }

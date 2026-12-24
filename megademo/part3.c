@@ -175,15 +175,15 @@ static void make_ball(void)                  /* one size of one colour: ~0.5 ms 
 		uint32_t own = mix(c[p >> 8], c[(p >> 8) + 1], p & 255);
 		for (int i = 0; i < MATS; i++) m[i] = (uint16_t)(argb4(mix(mix(0, own, p3_mat[i][0] + 1), 0xFFFFFF, p3_mat[i][1] + (p3_mat[i][1] >> 7)), 0) & 0xFFF);
 	}
-	sprite(ball + (uint32_t)(h * SIZES + s) * BALL, p3_ball[s][0], SMALL + 2 + s, SMALL + 2 + s, m);
-	if (!(h & 1)) sprite(pale + (uint32_t)((h >> 1) * SIZES + s) * PALE, p3_pale[s][0], SMALL + 2 + s, flat[s], m);
+	sprite(ball + (uint32_t)(h * SIZES + s) * BALL, p3_ball[s][0], SMALL + s, SMALL + s, m);
+	if (!(h & 1)) sprite(pale + (uint32_t)((h >> 1) * SIZES + s) * PALE, p3_pale[s][0], SMALL + s, flat[s], m);
 	if (++ball_size == SIZES) { ball_size = 0; ball_set += SPARSE; }
 }
 static void make_balls(void)
 {
 	blt_wait();
 	BLT_COLOR = 0xFF000000; BLT_DST = pale; BLT_DSTRIDE = BOX * 2; BLT_W = BOX; BLT_H = 0;
-	for (int s = 0; s < SIZES; s++) { int n = SMALL + 2 + s; flat[s] = (uint8_t)((n * 154 + 128) >> 8); if (flat[s] < 5) flat[s] = 5; }
+	for (int s = 0; s < SIZES; s++) { int n = SMALL + s; flat[s] = (uint8_t)((n + 1) >> 1); if (flat[s] < 5) flat[s] = 5; }
 	for (ball_set = ball_size = 0; ball_set < HUES; ) make_ball();
 	for (int y = 0; y < 600; y++) hue_at[y] = (uint8_t)((uint32_t)(y + 154 * 4 - 180) * HUES / 154 % HUES / SPARSE * SPARSE);     /* white at the top of the wave */
 	for (int i = 0; i < TURN; i++) phase[i] = (uint16_t)(i * 1024 / TURN);
@@ -236,7 +236,7 @@ static void pump(void)
 }
 #define PUMP() do { if (!(BLT_STATUS & 1)) pump(); } while (0)
 static void drain(void) { while (stage != DONE) PUMP(); blt_wait(); }
-/* ---------------------------------------------------------------- the sky: a strip of 12 lines a frame while its colours change */
+/* ---------------------------------------------------------------- the sky: a strip of 12 lines every other frame */
 static int strip, dirty[2] = { -1, -1 };
 static uint32_t of_sky(int l, int h)         /* so much of the dark, so much of the light colour */
 {
@@ -346,23 +346,23 @@ static void make_shapes(void)
 	for (int a = 0; a < 1024; a++) {
 		int dy = 2970 + (int)(M(S(a + 214), 1587) >> 14);     /* the original's: the height and the turn are two sines, 101 degrees apart */
 		wave_t[a].y = (int16_t)(292 * PX + (M(S(a - 74), 92) >> 9)); wave_t[a].dy = (int16_t)(dy >> 3);
-		wave_t[a].s = (int16_t)(17 * 256 + (int)(M(dy - 1382, 184) >> 8));
+		wave_t[a].s = (int16_t)(17 * 256 + (int)(M(dy - 1382, 166) >> 8));
 		uint32_t f = (uint32_t)(M(S(a), 204) >> 8);          /* 65536 a turn */
 		rock_t[a].dy = (int16_t)(M(sine((f + 16384) & 65535), 704) >> 14);
 		rock_t[a].ds = (int16_t)(M(sine(f & 65535), 512) >> 14); rock_t[a].s = (int16_t)(5120 - 3 * rock_t[a].ds);
 		sway_t[a] = (int16_t)(315 * PX + (M(S(a), 34) >> 9));
 	}
 	for (int i = 0; i < 800 + 2 * ENDS; i++) {
-		uint32_t a = (uint32_t)((i - ENDS - 400) * 36) & 65535; int k = (int)sine((a + 16384) & 65535), dy = 2778 + (int)(M(k, 1702) >> 14);
+		uint32_t a = (uint32_t)((i - ENDS - 400) * 38) & 65535; int k = (int)sine((a + 16384) & 65535), dy = 2778 + (int)(M(k, 1702) >> 14);
 		ring_t[i].x = (int16_t)(400 * PX + (M(sine(a), 352) >> 9)); ring_t[i].dy = (int16_t)(dy >> 3);
-		ring_t[i].y = (int16_t)(250 * PX + (M(k, 130) >> 9) - (3 * dy >> 3)); ring_t[i].s = (int16_t)(4224 + (int)(M(k, 1920) >> 14));
+		ring_t[i].y = (int16_t)(250 * PX + (M(k, 130) >> 9) - (3 * dy >> 3)); ring_t[i].s = (int16_t)(3840 + (int)(M(k, 1536) >> 14));
 	}
 	for (int i = 0; i < 600; i++) {
 		int h = hue_at[i];
 		tint[i][0] = ball + (uint32_t)h * (SIZES * BALL); tint[i][1] = pale + (uint32_t)(h >> 1) * (SIZES * PALE);
 	}
 	for (int i = 0; i < SIZES; i++) {
-		struct size *z = sizes + i; int n = i + SMALL + 2;
+		struct size *z = sizes + i; int n = i + SMALL;
 		z->n = (int16_t)n; z->half = (int16_t)(n * (PX / 2) - PX / 2); z->xmax = (int16_t)(800 - n); z->ymax = (int16_t)(600 - n); z->fmax = (int16_t)(600 - flat[i]);
 		z->foot = (int16_t)(2 * (HOR + 6) + HOR - (n >> 1) - 2 * (flat[i] >> 1)); z->ball = (uint32_t)i * BALL; z->pale = (uint32_t)i * PALE;
 		z->nn = (uint32_t)n << 16 | (uint32_t)n; z->nf = (uint32_t)n << 16 | flat[i];
@@ -415,7 +415,7 @@ static inline __attribute__((always_inline)) void on_globe(int i, int16_t *x, in
 	if (swell) { X += (int16_t)(M(X, swell) >> 8); Y += (int16_t)(M(Y, swell) >> 8); }
 	*x = 400 * PX + X; *y = 318 * PX + Y; *s = globe_t[i].s + z + (z >> 5);
 }
-static int mirror;                           /* smaller than this: no reflection (the far half of the globe) */
+static int mirror;                           /* smaller than this: no reflection (the far half of the globe and of the ring) */
 static void put_one(int16_t x, int16_t y, int16_t s) { blit_t *p = work.pale; put(x, y, s); if (s < mirror) work.pale = p; }
 static int16_t loose[64 + 7][2];
 static blit_t *wiped;                        /* 0: the balls are wiped one by one */
@@ -437,7 +437,7 @@ static void wipe_column(uint8_t bits, int16_t dy, const blit_t *q, const blit_t 
 	int bytes = runs_of[bits].dots * (int)sizeof *q, pales_ = (char *)work.pale - (char *)p;
 	if ((char *)work.ball - (char *)q != bytes) { w = one_by_one(w, q, work.ball); wiped = one_by_one(w, p, work.pale); return; }
 	if (pales_ && pales_ != bytes) { w = one_by_one(w, p, work.pale); pales_ = 0; }
-	uint32_t size = q->size + 1, low = (q->size & 0xFFFF0000u) | (uint32_t)(flat[(uint16_t)q->size - SMALL - 2] + 2);      /* (the first reflection may be cut by the screen) */
+	uint32_t size = q->size + 1, low = (q->size & 0xFFFF0000u) | (uint32_t)(flat[(uint16_t)q->size - SMALL] + 2);      /* (the first reflection may be cut by the screen) */
 	for (int i = runs_of[bits].n; i; i--, r += 2) {      /* dots with none missing between them: one rectangle */
 		uint16_t far = (uint16_t)(M(r[1], dy) >> 5);
 		w->dst = q[r[0]].dst; w->size = size + far; w++;
@@ -449,15 +449,16 @@ static __attribute__((noinline)) void line(uint32_t sx, int form, int next, int 
 {
 	int globe = form == GLOBE ? 256 - m : next == GLOBE ? m : 0, shown = form == GLOBE ? next : form, ring = form == RING || (m && next == RING), k = 0;
 	int burst = m > 0 && m < 256;            /* on the way the balls lose their order */
-	mirror = globe * 18;                     /* in the globe 18 * 256 is the middle */
+	mirror = globe * 18;                     /* in the globe 18 * 256 is the middle, on the ring 3840 */
+	if (ring && !globe) mirror = (form == RING ? 256 - m : m) * 15;
 	wiped = globe || shown == TWIST || (m && next == TWIST) ? 0 : wipes[spare];
 	if (burst) {
 		int b = (int)(M(S(m * 2), globe ? 90 * PX : 26 * PX) >> 14); unsigned p = 0, q = 0;
 		for (int i = 0; i < 64 + 7; i++, p += 277, q += 375) { loose[i][0] = (int16_t)(M(S(p), b) >> 14); loose[i][1] = (int16_t)(M(S(q), b) >> 14); PUMP(); }
 	}
 	if (globe < 256) {
-		int32_t from = (int32_t)(globe ? anchor : sx) + (ring ? -510 : -20); if (from < 0) from = 0;
-		int c0 = (int)((uint32_t)from / CELL), ch = c0 / 6 - 5, in = c0 % 6, p = (int)((int32_t)((uint32_t)c0 * CELL) - (int32_t)sx), last = ring ? 1310 : 820;
+		int32_t from = (int32_t)(globe ? anchor : sx) + (ring ? -466 : -20); if (from < 0) from = 0;
+		int c0 = (int)((uint32_t)from / CELL), ch = c0 / 6 - 5, in = c0 % 6, p = (int)((int32_t)((uint32_t)c0 * CELL) - (int32_t)sx), last = ring ? 1264 : 820;
 		if (globe) last += 340 - (int)(sx - anchor);     /* the same balls all the way, though the line runs: those that come in meanwhile too */
 		for (; p < last; p += CELL, c0++) {
 			uint8_t bits = in < 5 && ch >= 0 && ch < CHARS ? p3_font[p3_text[ch]][in] : 0;
@@ -465,6 +466,7 @@ static __attribute__((noinline)) void line(uint32_t sx, int form, int next, int 
 				col_t c, d;
 				PUMP();
 				shape(shown, p, &c);
+				PUMP();
 				if (m && !globe) {
 					shape(next, p, &d);
 					PUMP();
@@ -480,6 +482,8 @@ static __attribute__((noinline)) void line(uint32_t sx, int form, int next, int 
 					}
 					const blit_t *q = work.ball, *z = work.pale;
 					dots();
+					if (c.s < mirror) work.pale = (blit_t *)z;
+					PUMP();
 					if (wiped) wipe_column(bits, c.dy, q, z);
 				} else for (; bits; bits >>= 1, h++, c.y += c.dy, c.s += c.ds) {
 					if (!(bits & 1)) continue;
@@ -563,14 +567,14 @@ void part3(void)
 		rock_ += 283; sway_ += 213; spin_ += 277;
 		/* the picture */
 		int run = t >= 442;                      /* the line comes 7.2 s after the logo */
-		int bars = (bar + 4) & 7;                /* the new colours come in four bars */
+		int bars = (bar + 4) & 7;                /* the new colours come in seven bars, the last one ends the sweep */
 		static uint32_t most, busy, idle; static int late, balls_n, bar_was;
 		if (bar != bar_was) {                    /* a line for the PC's log once a bar */
 			if (late || DIAG) printf("bar %d shape %d: %lu us, counting %lu, then waiting %lu, balls %d, late %d\n", bar_was, p3_form[bar_was], (unsigned long)most, (unsigned long)busy, (unsigned long)idle, balls_n, late);
 			bar_was = bar; most = 0; late = 0;
 		}
 		blt_wait(); stars_off(b);
-		if (bars < 5 && skies) { int w = bars < 4 ? bars << 6 | in >> 6 : 256; sky_colours(skies - 1, w); sky(b, 1); } else sky(b, 0);
+		if (skies && (t & 1)) { sky_colours(skies - 1, bars < 7 ? (bars << 12 | in) / 112 : 256); sky(b, 1); } else sky(b, 0);     /* every other frame: with the ring it was too much */
 		page_now = b; stage = 0; work.q = work.end = 0; work.draw = 0; work.delta = ground - page[b];
 		for (int s = 0; s < SIZES; s++) { heads[s] = sizes[s].head; sizes[s].head = 0; }
 		counted = 0; seens[b] = stars_fly(seen[b], star, VRAM(page[b]), STARS); counted = 1;
