@@ -18,6 +18,7 @@ one() {   # $1 = the case, $2 = the frame's name, $3 = frames
 one good good 1300
 one slow slow 900
 one slow after 1700
+one long long 900
 one panic panic 1000
 one crash crash 1000
 grep -q '^KERNEL PANIC: a task.s context in supervisor mode (vector 100)' "$O/panic.txt" || { tail "$O/panic.txt"; echo "o47diag: FAILED: no panic"; exit 1; }

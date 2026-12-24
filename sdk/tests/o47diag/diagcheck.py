@@ -21,9 +21,10 @@ def check(what, got, want):
     print('%-60s %-8s %-8s %s' % (what, got, want, 'ok' if ok else 'WRONG'))
 
 
-im = {k: Image.open('%s/%s.png' % (out, k)).convert('RGB') for k in ('good', 'slow', 'after', 'panic', 'crash')}
+im = {k: Image.open('%s/%s.png' % (out, k)).convert('RGB') for k in ('good', 'slow', 'long', 'after', 'panic', 'crash')}
 check('nothing wrong: no strip', lines(im['good']), 0)
 check('a slow start: the strip', lines(im['slow']), 3)
+check('a long start that goes on: no strip', lines(im['long']), 0)
 check('the slow start over: no strip', lines(im['after']), 0)
 check('a panic: the strip', lines(im['panic']), 7)
 check('a system task crashed: the strip', lines(im['crash']), 4)

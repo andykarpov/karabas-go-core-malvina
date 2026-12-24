@@ -1,5 +1,5 @@
 /* О47 o47diag: the trouble on the screen (os/kernel/diag.c), the system started by the boot ROM with its boot screen.
- * /disk/case.txt: "slow" the start stands for 14 s, then goes on; "panic" a task's context in supervisor mode; "crash" a task of
+ * /disk/case.txt: "slow" the start stands for 14 s, then goes on; "long" (О55) it takes 14 s, but goes on all the time (the disk works); "panic" a task's context in supervisor mode; "crash" a task of
  * the system crashes after the desktop; "good" nothing wrong. The frames: the emulator's --final-shot (run.sh). */
 #include <stdio.h>
 #include <string.h>
@@ -29,6 +29,13 @@ int32_t k_init_task(void *arg)
 	if (!strncmp(b, "slow", 4)) {
 		mv_sleep_us(14000000);
 		__mv_kdebug("O47 the start goes on\n");
+	}
+	if (!strncmp(b, "long", 4)) {
+		for (int i = 0; i < 28; i++) {
+			mv_sleep_us(500000);
+			if ((fd = mv_open("/disk/long.txt", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0)) >= 0) { mv_write(fd, b, 4); mv_close(fd); }   /* a write: a read is cached */
+		}
+		__mv_kdebug("O47 the long start goes on\n");
 	}
 	__mv_wm_start();
 	__mv_wm_boot(1);
