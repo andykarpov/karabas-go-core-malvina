@@ -1,7 +1,7 @@
 /* Shick, part 3 (Shock Megademo: "WE ARE THE CHAMPIONS OF THE WORLD"): the letters E S I lean from side to side, a line of dots
  * runs under them and takes its colours from the height. There the line has one shape, a band that turns; here (the user's
  * wish) the shape changes with the music: the band, a ring behind the logo, a band that rocks, letters that hop, and in the
- * quiet bars the balls fly together into a globe. Stars fly, the sky drifts, the floor mirrors, the balls glow with the drums.
+ * quiet bars the balls fly together into a globe. Stars fly, the sky drifts, the floor mirrors, the horizon and the globe answer the drums.
  *
  * The leaning logo is ready pictures: the period is 77 frames, the lean is a sine, so 39 of them are enough and each is exact
  * (tools/mkart3.py: the logo four times, a quarter of a pixel apart; a picture is made of its lines by the blitter).
@@ -22,9 +22,6 @@
 #define FRAME ((uint32_t)FW * 2 * LH)
 #define LOGO_Y 7
 #define HUES 64
-#define GLOWS 32                             /* the colours of a glowing ball, LEVELS strengths */
-#define LEVELS 5
-#define SETS (HUES + LEVELS * GLOWS)
 #define SMALL 9                              /* the smallest ball */
 #define CELL 28                              /* between the dots, across */
 #define RUN 9                                /* pixels a frame, a whole number, or it judders; there it is 8.77 (3.125 letters of 6 columns a second) */
@@ -33,9 +30,12 @@
 #define LINE_PX ((uint32_t)(CHARS * 6 + 30) * CELL)     /* 5 letters of nothing first: it comes in from the right */
 #define MOST 330
 #define STARS 130
-#define GLOBES 110
+#define GLOBES 96
 #define STEP_US 120000u
-enum { WAVE, RING, TWIST, LIGHTS, GLOBE };
+enum { WAVE, RING, TWIST, CALM, GLOBE };
+#ifndef DIAG
+#define DIAG 0                               /* 1: every bar is told, with the time of its longest frame */
+#endif
 #ifdef FROM                                  /* (the core's model is slow: one lean, 8 colours; from the bar FROM) */
 #define SPARSE 8
 #define LEANED 1
@@ -171,13 +171,12 @@ static void make_ball(void)                  /* one size of one colour: ~0.5 ms 
 	static uint16_t m[MATS];
 	int h = ball_set, s = ball_size;
 	if (!s) {
-		int k = h < HUES ? h : (h - HUES) % GLOWS * 2, p = k * 7 * 4;     /* 256 a colour */
+		int p = h * 7 * 4;     /* 256 a colour */
 		uint32_t own = mix(c[p >> 8], c[(p >> 8) + 1], p & 255);
-		if (h >= HUES) own = mix(own, 0xFFFFFF, ((h - HUES) / GLOWS + 1) * 30);
 		for (int i = 0; i < MATS; i++) m[i] = (uint16_t)(argb4(mix(mix(0, own, p3_mat[i][0] + 1), 0xFFFFFF, p3_mat[i][1] + (p3_mat[i][1] >> 7)), 0) & 0xFFF);
 	}
 	sprite(ball + (uint32_t)(h * SIZES + s) * BALL, p3_ball[s][0], SMALL + 2 + s, SMALL + 2 + s, m);
-	if (h < HUES && !(h & 1)) sprite(pale + (uint32_t)((h >> 1) * SIZES + s) * PALE, p3_pale[s][0], SMALL + 2 + s, flat[s], m);
+	if (!(h & 1)) sprite(pale + (uint32_t)((h >> 1) * SIZES + s) * PALE, p3_pale[s][0], SMALL + 2 + s, flat[s], m);
 	if (++ball_size == SIZES) { ball_size = 0; ball_set += SPARSE; }
 }
 static void make_balls(void)
@@ -185,7 +184,7 @@ static void make_balls(void)
 	blt_wait();
 	BLT_COLOR = 0xFF000000; BLT_DST = pale; BLT_DSTRIDE = BOX * 2; BLT_W = BOX; BLT_H = 0;
 	for (int s = 0; s < SIZES; s++) { int n = SMALL + 2 + s; flat[s] = (uint8_t)((n * 154 + 128) >> 8); if (flat[s] < 5) flat[s] = 5; }
-	for (ball_set = ball_size = 0; ball_set < HUES; ) make_ball();      /* the glowing ones: while only the logo is there */
+	for (ball_set = ball_size = 0; ball_set < HUES; ) make_ball();
 	for (int y = 0; y < 600; y++) hue_at[y] = (uint8_t)((uint32_t)(y + 154 * 4 - 180) * HUES / 154 % HUES / SPARSE * SPARSE);     /* white at the top of the wave */
 	for (int i = 0; i < TURN; i++) phase[i] = (uint16_t)(i * 1024 / TURN);
 	vram_at(glint);
@@ -304,7 +303,7 @@ static void stars_on(int b)
 
 /* ---------------------------------------------------------------- the balls: gathered by size, drawn small to big */
 #define PX 32
-static uint32_t tint[LEVELS + 1][600][2];    /* by the glow */
+static uint32_t tint[600][2];                /* by the height: the ball's pictures, the reflection's */
 static int clip(blit_t *q, uint32_t src, int x, int y, int w, int h)
 {
 	if (y < 0) { src += (uint32_t)(-y * BOX * 2); h += y; y = 0; }
@@ -335,7 +334,7 @@ static void put(int16_t x, int16_t y, int16_t s) { work.x = x; work.y = y; work.
 
 /* ---------------------------------------------------------------- the shapes: where a column of the line is */
 typedef struct { int16_t x, y, dy, s, ds; } col_t;       /* the top dot, from dot to dot, the size and how it changes */
-static int ph, rock, sway, beat, kick, level;        /* the phases, 1024 a turn; the drum 0..256, the glow 0..LEVELS */
+static int ph, rock, sway, kick;       /* the phases, 1024 a turn; the drum 0..256 */
 static uint32_t anchor;                      /* where the line was when the balls began to fly to the globe, or back */
 static struct { int16_t y, dy, s; } wave_t[1024];
 static struct { int16_t dy, s, ds; } rock_t[1024];
@@ -358,11 +357,10 @@ static void make_shapes(void)
 		ring_t[i].x = (int16_t)(400 * PX + (M(sine(a), 352) >> 9)); ring_t[i].dy = (int16_t)(dy >> 3);
 		ring_t[i].y = (int16_t)(250 * PX + (M(k, 130) >> 9) - (3 * dy >> 3)); ring_t[i].s = (int16_t)(4224 + (int)(M(k, 1920) >> 14));
 	}
-	for (int k = 0; k <= LEVELS; k++)
-		for (int i = 0; i < 600; i++) {
-			int h = hue_at[i];
-			tint[k][i][0] = ball + (uint32_t)(k && SPARSE == 1 ? HUES + (k - 1) * GLOWS + (h >> 1) : h) * (SIZES * BALL); tint[k][i][1] = pale + (uint32_t)(h >> 1) * (SIZES * PALE);
-		}
+	for (int i = 0; i < 600; i++) {
+		int h = hue_at[i];
+		tint[i][0] = ball + (uint32_t)h * (SIZES * BALL); tint[i][1] = pale + (uint32_t)(h >> 1) * (SIZES * PALE);
+	}
 	for (int i = 0; i < SIZES; i++) {
 		struct size *z = sizes + i; int n = i + SMALL + 2;
 		z->n = (int16_t)n; z->half = (int16_t)(n * (PX / 2) - PX / 2); z->xmax = (int16_t)(800 - n); z->ymax = (int16_t)(600 - n); z->fmax = (int16_t)(600 - flat[i]);
@@ -388,7 +386,7 @@ static void shape(int form, int p, col_t *c)     /* p: along the line, 0..800 is
 		c->dy = rock_t[a].dy; c->s = rock_t[a].s; c->ds = rock_t[a].ds;
 		c->y = (int16_t)(sway_t[(sway + (int)(M(p, 328) >> 8)) & 1023] - 3 * c->dy);
 		break;
-	default:                                 /* LIGHTS: calm letters on a long wave, the light runs over them (line()) */
+	default:                                 /* CALM: the letters on a long wave */
 		c->y = (int16_t)(sway_t[(sway + (int)(M(p, 200) >> 8)) & 1023] - (315 - 268) * PX);
 		c->dy = 18 * PX + PX / 2; c->s = 23 * 256;
 	}
@@ -417,6 +415,8 @@ static inline __attribute__((always_inline)) void on_globe(int i, int16_t *x, in
 	if (swell) { X += (int16_t)(M(X, swell) >> 8); Y += (int16_t)(M(Y, swell) >> 8); }
 	*x = 400 * PX + X; *y = 318 * PX + Y; *s = globe_t[i].s + z + (z >> 5);
 }
+static int mirror;                           /* smaller than this: no reflection (the far half of the globe) */
+static void put_one(int16_t x, int16_t y, int16_t s) { blit_t *p = work.pale; put(x, y, s); if (s < mirror) work.pale = p; }
 static int16_t loose[64 + 7][2];
 static blit_t *wiped;                        /* 0: the balls are wiped one by one */
 static struct { uint8_t dots, n, run[4][2]; } runs_of[128];      /* of a column's bits: the first dot of each run, by the order of the list, and its length - 1 */
@@ -447,15 +447,15 @@ static void wipe_column(uint8_t bits, int16_t dy, const blit_t *q, const blit_t 
 }
 static __attribute__((noinline)) void line(uint32_t sx, int form, int next, int m)     /* m 0..256 of the way from one shape to the other */
 {
-	int globe = form == GLOBE ? 256 - m : next == GLOBE ? m : 0, shown = form == GLOBE ? next : form, lights = form == LIGHTS ? 256 - m : next == LIGHTS ? m : 0, ring = form == RING || (m && next == RING), k = 0;
+	int globe = form == GLOBE ? 256 - m : next == GLOBE ? m : 0, shown = form == GLOBE ? next : form, ring = form == RING || (m && next == RING), k = 0;
 	int burst = m > 0 && m < 256;            /* on the way the balls lose their order */
+	mirror = globe * 18;                     /* in the globe 18 * 256 is the middle */
 	wiped = globe || shown == TWIST || (m && next == TWIST) ? 0 : wipes[spare];
 	if (burst) {
 		int b = (int)(M(S(m * 2), globe ? 90 * PX : 26 * PX) >> 14); unsigned p = 0, q = 0;
 		for (int i = 0; i < 64 + 7; i++, p += 277, q += 375) { loose[i][0] = (int16_t)(M(S(p), b) >> 14); loose[i][1] = (int16_t)(M(S(q), b) >> 14); PUMP(); }
 	}
 	if (globe < 256) {
-		static const uint8_t lit[16] = { 5, 5, 4, 3, 2, 1, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5 };
 		int32_t from = (int32_t)(globe ? anchor : sx) + (ring ? -510 : -20); if (from < 0) from = 0;
 		int c0 = (int)((uint32_t)from / CELL), ch = c0 / 6 - 5, in = c0 % 6, p = (int)((int32_t)((uint32_t)c0 * CELL) - (int32_t)sx), last = ring ? 1310 : 820;
 		if (globe) last += 340 - (int)(sx - anchor);     /* the same balls all the way, though the line runs: those that come in meanwhile too */
@@ -464,10 +464,6 @@ static __attribute__((noinline)) void line(uint32_t sx, int form, int next, int 
 			if (bits) {
 				col_t c, d;
 				PUMP();
-				if (lights) {
-					int l = lit[(beat - ch * 128) >> 6 & 15] * lights >> 8;
-					work.tint = tint[l > level ? l : level];
-				}
 				shape(shown, p, &c);
 				if (m && !globe) {
 					shape(next, p, &d);
@@ -491,7 +487,7 @@ static __attribute__((noinline)) void line(uint32_t sx, int form, int next, int 
 					on_globe(k++, &gx, &gy, &gs);
 					x += (int16_t)(M(gx - x, globe) >> 8); y += (int16_t)(M(gy - y, globe) >> 8); s += (int16_t)(M(gs - s, globe) >> 8);
 					if (burst) { x += loose[h & 63][0]; y += loose[h & 63][1]; }
-					put(x, y, s);
+					put_one(x, y, s);
 				}
 			}
 			if (++in == 6) { in = 0; ch++; }
@@ -503,7 +499,7 @@ static __attribute__((noinline)) void line(uint32_t sx, int form, int next, int 
 			int16_t x, y, s;
 			on_globe(k, &x, &y, &s);
 			if (g) { int16_t v = S(a); if (v < 0) v = -v; x += (int16_t)(M(up2(M(S(a + 256), 600)), g) >> 3); y -= (int16_t)(M(up2(M(v, 520)) + 60, g) >> 3); }
-			put(x, y, s);
+			put_one(x, y, s);
 		}
 	}
 }
@@ -511,12 +507,11 @@ static __attribute__((noinline)) void line(uint32_t sx, int form, int next, int 
 void part3(void)
 {
 	static const uint8_t push[24] = { 60, 130, 195, 240, 255, 250, 235, 215, 192, 168, 145, 124, 105, 88, 73, 60, 48, 38, 29, 21, 14, 9, 5, 2 };
-	static const uint8_t glows[24] = { 1, 3, 4, 5, 5, 5, 5, 4, 4, 4, 3, 3, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1, 1, 0 };
 	uint32_t from = SYS_US;
 	loader(3);
 	for (int y = 0; y < 600; y++) row_at[y] = (uint32_t)y * 1600;
 	ground = whole(1600 * 640); page[0] = whole(1600 * 640); page[1] = whole(1600 * 640);     /* (a column is wiped a little past the end) */
-	ball = whole(BALL * SETS * SIZES); pale = whole(PALE * (HUES / 2) * SIZES); glint = whole(8 * 2048); glow = whole(1600 * 40);
+	ball = whole(BALL * HUES * SIZES); pale = whole(PALE * (HUES / 2) * SIZES); glint = whole(8 * 2048); glow = whole(1600 * 40);
 	lean = mv_vram_alloc(FRAME * LEANS);
 	if (!lean) { printf("megademo: no video memory for the logo\n"); leave(); }
 	make_logo(); make_balls(); make_shapes(); make_runs(); make_globe(); make_stars();
@@ -537,7 +532,7 @@ void part3(void)
 	uint32_t sx = 0;
 	int t = 0, step = 0;
 #endif
-	int dots_n = 0, f = t % TURN, b = 0, frac = 0, v = 256, skies = 0, since_k = 99, since_s = 99;
+	int dots_n = 0, f = t % TURN, b = 0, frac = 0, v = 256, skies = 0, since_k = 99;
 	uint32_t part = 0, last, at; uint16_t rock_ = 0, sway_ = 0, spin_ = 0;
 	song_start(song3, 1);
 	at = SYS_US;
@@ -553,7 +548,6 @@ void part3(void)
 			if (++step == BARS3 * 16) step = 0;
 			if ((step & 127) == 64) skies++;             /* with the shape: the bars 4, 12, 20... */
 			if (p3_hits[step >> 4][0] >> (step & 15) & 1) since_k = 0;
-			if (p3_hits[step >> 4][1] >> (step & 15) & 1) since_s = 0;
 		}
 		frac = (int)((last - at) * 35 >> 14); if (frac > 255) frac = 255;
 		int bar = step >> 4, form = p3_form[bar], next = p3_form[bar == BARS3 - 1 ? 0 : bar + 1], in = (step & 15) << 8 | frac, m = 0;
@@ -564,29 +558,33 @@ void part3(void)
 		}
 		if (form == GLOBE ? !m : !m || next != GLOBE) anchor = sx;
 		v = form == GLOBE ? (m > 128 ? 2 * m - 256 : 0) : next == GLOBE ? 256 - m : 256;      /* the line stands while there is the globe */
-		kick = since_k < 24 ? push[since_k] : 0; level = since_k < 24 ? glows[since_k++] : 0;
-		if (since_s < 24) { int l = glows[since_s++] * 3 >> 2; if (l > level) level = l; }
-		if (level > (ball_set - HUES) / GLOWS) level = (ball_set - HUES) / GLOWS;
-		ph = phase[f]; rock = rock_ >> 6; sway = sway_ >> 6; spin = spin_ >> 4; swell = kick * 18 >> 8; beat = (step & 7) << 7 | frac >> 1;
+		kick = since_k < 24 ? push[since_k++] : 0;
+		ph = phase[f]; rock = rock_ >> 6; sway = sway_ >> 6; spin = spin_ >> 4; swell = kick * 18 >> 8;
 		rock_ += 283; sway_ += 213; spin_ += 277;
 		/* the picture */
 		int run = t >= 442;                      /* the line comes 7.2 s after the logo */
 		int bars = (bar + 4) & 7;                /* the new colours come in four bars */
+		static uint32_t most, busy, idle; static int late, balls_n, bar_was;
+		if (bar != bar_was) {                    /* a line for the PC's log once a bar */
+			if (late || DIAG) printf("bar %d shape %d: %lu us, counting %lu, then waiting %lu, balls %d, late %d\n", bar_was, p3_form[bar_was], (unsigned long)most, (unsigned long)busy, (unsigned long)idle, balls_n, late);
+			bar_was = bar; most = 0; late = 0;
+		}
 		blt_wait(); stars_off(b);
 		if (bars < 5 && skies) { int w = bars < 4 ? bars << 6 | in >> 6 : 256; sky_colours(skies - 1, w); sky(b, 1); } else sky(b, 0);
 		page_now = b; stage = 0; work.q = work.end = 0; work.draw = 0; work.delta = ground - page[b];
 		for (int s = 0; s < SIZES; s++) { heads[s] = sizes[s].head; sizes[s].head = 0; }
 		counted = 0; seens[b] = stars_fly(seen[b], star, VRAM(page[b]), STARS); counted = 1;
-		work.page = page[b ^ 1]; work.ball = balls[spare]; work.pale = pales[spare]; work.tint = tint[level];     /* the next frame's */
+		work.page = page[b ^ 1]; work.ball = balls[spare]; work.pale = pales[spare]; work.tint = tint;     /* the next frame's */
 		if (run) line(sx, form, next, m);
 		wipe_n[spare] = run && wiped ? (int)(wiped - wipes[spare]) : -1;
 		if (work.pale > pales[spare]) work.pale[-1].next = 0;
 		ball_n[spare] = dots_n = (int)(work.ball - balls[spare]); pale_n[spare] = (int)(work.pale - pales[spare]);
+		uint32_t mid = SYS_US;
 		drain();
-		if (SPARSE == 1) while (ball_set < SETS && SYS_US - last < 9000) make_ball();
 		int old = set_of[b]; set_of[b] = coming; coming = spare; spare = old;
 		if (run) { part += (uint32_t)(RUN * v); sx += part >> 8; part &= 255; if (sx >= LINE_PX) sx = 0; }
 		blt_wait();
+		{ uint32_t now = SYS_US; if (now - last > most) { most = now - last; busy = mid - last; idle = now - mid; balls_n = dots_n; } }
 #if defined STAT
 		static uint32_t top[10]; static int topn[10]; u0 = SYS_US - u0; { int q = form + (m ? 5 : 0); if (u0 > top[q]) { top[q] = u0; topn[q] = dots_n; } }
 		if (t % STAT == STAT - 1) {
@@ -603,7 +601,7 @@ void part3(void)
 		while (!(VID_LINE & 0x8000)) ;
 		uint32_t now = SYS_US;
 		if (now - last > 25000) lost++;
-		if (now - last > 25000) printf("late: bar %d, shape %d > %d, %d of 256\n", bar, form, next, m);     /* (on the board: into the PC's log) */
+		if (now - last > 25000) late++;
 		last = now;
 		win(7, 0, 0, 800, 600, page[b], 1600, WIN_EN | WIN_RGB565 | WIN_ALPHA(255));
 		int drop = t < 48 ? (48 - t) * (48 - t) / 11 : 0;
