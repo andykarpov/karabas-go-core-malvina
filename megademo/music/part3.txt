@@ -1,0 +1,83 @@
+# Shick, part 3: the tune of Ziutek (E.S.I., 1992) by steps of 0.12 s, 16 a bar. - held, . silent; A: k s a drum on it (A10-A15: the second voice);
+# B: * the arpeggio, ! the buzzing bass, t T toms, else the tune; C: the root of the fifth that hums
+A0  F1 F1 F2 F2 F1 F1 F2 F2 F1 F1 F2 F2 F1 F1 F2 F2
+A1  F1k F1 F2 F2 F1s F1 F2 F2 F1k F1 F2 F2 F1s F1 F2 F2
+A2  F1k F1 F2 F2 F1s F1 F2 F2 F1k F1 F2 F2 F1s F1s F2s F2s
+A3  F1k F1 F2 F2 F1s F1 F2 F2 F1k F1 F2 F2 F1s F1 F2 F2
+A4  F1k F1 F2 F2 F1s F1 F2 F2 F1s F1s F2 F2s F1s F1 F2s F2s
+A5  G#1k G#1 G#2 G#2 G#1s G#1 G#2 G#2 G#1k G#1 G#2 G#2 G#1s G#1 G#2 G#2
+A6  F1s F1s F2 F2 F1s F1 F2 F2 F1s F1s F2 F2 F1s F1s F2s F2s
+A7  F1k F1 F2 F2 F1s F1 F2 F2 G#1k G#1 G#2 G#2 G#1s G#1 G#2 G#2
+A8  A#1k A#1 A#2 A#2 A#1s A#1 A#2 A#2 C2k C2 C3 C3 C2s C2 C3k C3s
+A9  F1k F1 F2 F2 F1s F1 F2 F2 G#1k G#1 G#2 G#2 G#1s G#1 G#2 G#2
+A10 C6 - - F5 - F5 G5 G#5 C6 - - F5 - G5 G#5 C6
+A11 D#6 - - G#5 - G#5 A#5 C6 D#6 - - G#5 - A#5 C6 D#6
+A12 F6 - - A#5 - A#5 C6 D#6 F6 - - A#5 - C6 D#6 F6
+A13 G#6 - - C#6 - C#6 D#6 F6 G#6 - - C#6 - C#6 D#6 F6
+A14 G#6 C#6 D#6 F6 G#6 C#6 D#6 F6 G#6 C#6 D#6 F6 G#6 C#6 D#6 F6
+A15 G#6 C#6 D#6 F6 G#6 C#6 D#6 F6 G#6 C#6 D#6 F6 G#6 F2s G2s G#2s
+B0  . . . . . . . . . . . . . . . .
+B1  t t T t T . t t T t T . t F4 G4 G#4
+B2  C5 - A#4 G#4 A#4 - G#4 G4 G#4 - G4 F4 - F4 G4 G#4
+B3  A#4 - C5 - - - - - - - - - - F4 G4 G#4
+B4  A#4 - C5 F4 - - - - - - - - - F4 G4 G#4
+B5  A#4 - C5 F4 - - - - - - - - - - - F5*
+B6  C6* F5* A#5* F5* G#5* F5* A#5* C6* F5* A#5* C6* F5* A#5* C6* F5* F5*
+B7  C6* F5* A#5* F5* G#5* F5* G#5* A#5* F5* G#5* A#5* F5* G#5* A#5* F5* F5*
+B8  C6* F5* C6* F5* G#5* F5* C6* F5* F5* G#5* C6* F5* G#5* C6* F5* F5*
+B9  C6* F5* C6* F5* G#5* F5* C6* F5* F5* G#5* C6* F5* G#5* F4 G4 G#4
+B10 A#4 - C5 F4 - - - - - - - - - D#5 D#5 D#5
+B11 D#5 - C#5 B4 C#5 - B4 A#4 B4 - A#4 G#4 - D#5 D#5 D#5
+B12 D#5 - C#5 B4 C#5 - B4 A#4 B4 - A#4 G#4 - G#4 A#4 B4
+B13 C#5 - D#5 - - - - - - - - - - G#4 A#4 B4
+B14 C#5 - D#5 G#4 - - - - - - - - - D#5 D#5 D#5
+B15 C#5 - D#5 G#4 - - - - - - - - - F4 G4 G#4
+B16 A#4 - C5 F4 - - - - - - - - - - - -
+B17 F3! F3! F3! F3! F3! F3! F3! F3! G#3! G#3! G#3! G#3! G#3! G#3! G#3! G#3!
+B18 A#3! A#3! A#3! A#3! A#3! A#3! A#3! A#3! C4! C4! C4! C4! C4! C4! C4! C4!
+B19 C5 - - F4 - F4 G4 G#4 C5 - - F4 - G4 G#4 C5
+B20 D#5 - - G#4 - G#4 A#4 C5 D#5 - - G#4 - A#4 C5 D#5
+B21 F5 - - A#4 - A#4 C5 D#5 F5 - - A#4 - C5 D#5 F5
+B22 G#5 - - C#5 - C#5 D#5 F5 G#5 - - C#5 - C#5 D#5 F5
+B23 G#5 C#5 D#5 F5 G#5 C#5 D#5 F5 G#5 C#5 D#5 F5 G#5 C#5 D#5 F5
+B24 G#5 C#5 D#5 F5 G#5 C#5 D#5 F5 G#5 C#5 D#5 F5 G#5 F4 G4 G#4
+C0  F F F F F F F F F F F F F F F F
+C1  F F F F F F F F F F F F F F F F
+C2  G# G# G# G# G# G# G# G# G# G# G# G# G# G# G# G#
+C3  B B B B B B B B B B B B B B B B
+C4  F F F G# G# G# G# G# G# G# G# G# G# G# G# G#
+C5  G# G# G# A# A# A# A# A# A# A# A# A# A# A# A# A#
+C6  A# A# A# C# C# C# C# C# C# C# C# C# C# F F F
+C7  C# C# C# C# C# C# C# C# C# C# C# C# C# C# C# C#
+C8  C# C# C# C# C# C# C# C# C# C# C# C# C# C# C# C#
+order
+A0/B0/C0  A0/B0/C0  A0/B0/C0  A0/B1/C0
+A1/B2/C1  A1/B2/C1  A1/B3/C2  A1/B4/C1
+A1/B2/C1  A1/B2/C1  A1/B3/C2  A2/B5/C1
+A3/B6/C1  A1/B6/C1  A1/B7/C2  A1/B8/C1
+A1/B6/C1  A1/B6/C1  A1/B7/C2  A2/B9/C1
+A3/B2/C1  A1/B2/C1  A1/B3/C2  A1/B4/C1
+A1/B2/C1  A1/B2/C1  A1/B3/C2  A4/B10/C1
+A5/B11/C2  A5/B12/C2  A5/B13/C3  A5/B14/C2
+A5/B11/C2  A5/B12/C2  A5/B13/C3  A5/B15/C2
+A1/B2/C1  A1/B2/C1  A1/B3/C2  A1/B4/C1
+A1/B2/C1  A1/B2/C1  A1/B3/C2  A6/B16/C1
+A7/B17/C0  A8/B18/C0  A9/B17/C0  A8/B18/C0
+A7/B17/C0  A8/B18/C0  A9/B17/C0  A8/B18/C0
+A3/B6/C1  A1/B6/C1  A1/B7/C2  A1/B8/C1
+A1/B6/C1  A1/B6/C1  A1/B7/C2  A2/B9/C1
+A3/B2/C1  A1/B2/C1  A1/B3/C2  A1/B4/C1
+A1/B2/C1  A1/B2/C1  A1/B3/C2  A4/B10/C1
+A5/B11/C2  A5/B12/C2  A5/B13/C3  A5/B14/C2
+A5/B11/C2  A5/B12/C2  A5/B13/C3  A5/B15/C2
+A10/B19/C0  A11/B20/C4  A12/B21/C5  A13/B22/C6
+A13/B22/C7  A13/B22/C7  A14/B23/C7  A15/B24/C8
+A3/B2/C1  A1/B2/C1  A1/B3/C2  A1/B4/C1
+A1/B2/C1  A1/B2/C1  A1/B3/C2  A6/B16/C1
+A7/B17/C0  A8/B18/C0  A9/B17/C0  A8/B18/C0
+A7/B17/C0  A8/B18/C0  A9/B17/C0  A8/B18/C0
+A3/B6/C1  A1/B6/C1  A1/B7/C2  A1/B8/C1
+A1/B6/C1  A1/B6/C1  A1/B7/C2  A2/B9/C1
+A3/B2/C1  A1/B2/C1  A1/B3/C2  A6/B16/C1
+A7/B17/C0  A8/B18/C0  A9/B17/C0  A8/B18/C0
+A7/B17/C0  A8/B18/C0  A9/B17/C0  A8/B18/C0

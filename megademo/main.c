@@ -1,4 +1,4 @@
-/* Malvina Megademo: the parts in their order, the keys, the way out. So far: Shick, parts 1 and 2. */
+/* Malvina Megademo: the parts in their order, the keys, the way out. So far: Shick, parts 1 to 3. */
 #include <stdio.h>
 #include "mega.h"
 
@@ -87,6 +87,7 @@ int main(void)
 #define PART 0
 #endif
 	if (PART <= 1) { part1(); next(); }
-	part2();
+	if (PART <= 2) { part2(); next(); }
+	part3();
 	leave();
 }

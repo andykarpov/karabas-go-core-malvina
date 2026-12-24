@@ -42,7 +42,8 @@ for k in range(24):
         if m > .02: bar[l] = np.clip(col * m ** 1.1 + 200 * max(0, m - .8) * 5 * .75, 0, 255)
 # ---------------------------------------------------------------- the letters
 GH, SIZE, BASE, PAD, CELL = 36, 27, 27, 3, 19.3      # 2 pixels a frame: 6.25 cells a second, as there
-t = [l.rstrip('\n') for l in open(sys.argv[1]) if l[:1] in 'YL']; line, load = t[0][2:], t[1][2:]; chars = sorted(set(line + load) - {' '}); font = []
+t = [l.rstrip('\n') for l in open(sys.argv[1]) if l[:1] == 'Y']; line = t[0][2:]
+say = [(int(l[0]), l[2:].rstrip('\n')) for l in open(sys.argv[1].replace('part2', 'loader')) if l[0] != '#']; chars = sorted(set(line + ''.join(s for _, s in say)) - {' '}); font = []
 for ch in chars:
     m = {}
     def g(c, o):
@@ -73,10 +74,11 @@ out.append('const uint8_t p2_glass[16][3] = { %s };' % ', '.join('{%d,%d,%d}' % 
 gd, go = [], []
 for _, w, q in font: go.append(len(gd)); gd += [int(r[i]) << 4 | int(r[i + 1]) for r in q for i in range(0, w, 2)]
 arr('uint32_t', 'p2_gofs', go); arr('uint8_t', 'p2_gw', [f[1] for f in font]); arr('uint8_t', 'p2_glyph', gd)
-ln, end = place(line); ld, lend = place(load); LOOP = round(max(end + IN[2], (len(line) + 20) * CELL)) & ~1
-for n, p in (('line', ln), ('load', ld)): out.append('const letter2_t p2_%s[%d] = {' % (n, len(p) + 1)); out.extend(' '.join('{%d,%d},' % q for q in p[i:i + 12]) for i in range(0, len(p), 12)); out.append('{0xFFFF,0} };')
+ln, end = place(line); LOOP = round(max(end + IN[2], (len(line) + 20) * CELL)) & ~1
+for n, p in [('line', ln)] + [('say%d' % i, place(s)[0]) for i, (_, s) in enumerate(say)]: out.append('const letter2_t p2_%s[%d] = {' % (n, len(p) + 1)); out.extend(' '.join('{%d,%d},' % q for q in p[i:i + 12]) for i in range(0, len(p), 12)); out.append('{0xFFFF,0} };')
+out.append('const say_t p2_say[%d] = { %s, {0,0,0} };' % (len(say) + 1, ', '.join('{%d,%d,p2_say%d}' % (k, place(s)[1], i) for i, (k, s) in enumerate(say))))
 open(sys.argv[2], 'w').write('\n'.join(out) + '\n')
-open(sys.argv[2].replace('part2.c', 'part2_at.h'), 'w').write('/* made by tools/mkart2.py */\n#define LINE_PX %d\n#define LOAD_PX %d\n#define BARS %d\n#define IN_X %d\n#define IN_Y %d\n#define IN_W %d\n#define IN_H %d\n#define GH2 %d\n' % (LOOP, lend, P, *IN, GH))
+open(sys.argv[2].replace('part2.c', 'part2_at.h'), 'w').write('/* made by tools/mkart2.py */\n#define LINE_PX %d\n#define BARS %d\n#define IN_X %d\n#define IN_Y %d\n#define IN_W %d\n#define IN_H %d\n#define GH2 %d\n' % (LOOP, P, *IN, GH))
 print('picture %d bytes, letters %d of %d bytes, line %d of %d px' % (len(data), len(font), len(gd), end, LOOP))
 if len(sys.argv) > 3:
     s = np.array(SET)[pic - 1]; y = np.arange(H); c = bar[y % P][:, None] * s[..., :1] + bar[(y + 190) % P][:, None] * s[..., 1:2] + 255 * s[..., 2:]; Image.fromarray(np.clip(c, 0, 255).astype(np.uint8)).save(sys.argv[3])

@@ -2,7 +2,7 @@
 """A song against its tune: art/song<n>.c played by its own rules; every bass and lead note must be the tune's (music/part<n>.txt).
 notes.py n [midi.txt from the emulator: the same bytes must have been sent, from the song's beginning]"""
 import re, sys
-SONG = sys.argv.pop(1); T = {'1': 16, '2': 10}[SONG]
+SONG = sys.argv.pop(1); T = {'1': 16, '2': 10, '3': 12}[SONG]
 b = [int(x) for x in re.search(r'\{(.*)\}', open('art/song%s.c' % SONG).read(), re.S).group(1).replace('\n', '').split(',') if x]
 i, t, ev, raw = 1, b[0], [], []
 while b[i] != 255:
@@ -28,13 +28,18 @@ for n1, (a, _, c) in enumerate(order if SONG == '1' else []):
         x = pat[a][s]; y = pat[c][s]
         if x != '.' and x[:2] != 'SL' and not (n1 == len(order) - 1 and s > 7): bass.append(((n1 * 16 + s) * T, num(x) - 12))
         if y not in '.-' and num(y) >= 60: lead.append(((n1 * 16 + s) * T, num(y) + 12))
+for i, (a, g, _) in enumerate(order if SONG == '3' else []):
+    for s in range(16):
+        x = pat[a][s]; y = pat[g][s]
+        if int(a[1:]) < 10 or x[-1] == 's': bass.append(((i * 16 + s) * T, num(x)))
+        if y[-1] not in '*!tT.-': lead.append(((i * 16 + s) * T, num(y)))
 on = lambda *cs: [(a, m[1]) for a, m in ev if m[0] >> 4 == 9 and m[2] and m[0] & 15 in cs]
 gb = on(0); gl = [(a // 16 * 16, p) for a, p in on(3, 5) if a % 16 == 0]; grace = {a for a, p in on(5) if a % 16}
 gl = [(a, p - 2 if any(a < g < a + 16 for g in grace) else p) for a, p in gl]
 left = set()
 for _, m in sorted(ev, key=lambda e: e[0]):
     if m[0] >> 4 == 9 and m[0] & 15 != 9: (left.add if m[2] else left.discard)((m[0] & 15, m[1]))
-if SONG == '2': gl = on(3)
+if SONG != '1': gl = on(3)
 bad = gb != bass or gl != lead or bool(left) or t != len(order) * 16 * T
 print('notes: bass %d of %d %s, lead %d of %d %s, left sounding at the turn %d, length %.2f s' % (len(gb), len(bass), 'ok' if gb == bass else 'DIFFERS', len(gl), len(lead), 'ok' if gl == lead else 'DIFFERS', len(left), t / 100))
 if len(sys.argv) > 1:

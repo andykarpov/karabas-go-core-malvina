@@ -39,21 +39,32 @@ static void write_line(uint32_t at, uint32_t stride, const letter2_t *t, const u
 	for (; t->x != 0xFFFF; t++) glyph(at + (uint32_t)(t->x + 4) * 2, stride, p2_glyph + p2_gofs[t->g], p2_gw[t->g], GH2, ink);
 }
 static void step(void) { song_poll(); }
+static uint16_t ink[GH2][16];
+void loader(int part)                        /* the original's loader says a word: here it stays while the part is made */
+{
+	for (int y = 0; y < GH2; y++)
+		for (int l = 1; l < 16; l++) ink[y][l] = l < 8 ? argb4(0, l * 15 / 7) : argb4(mix(0, mix(0xFFFFFF, 0x8FE4FF, y < 8 ? 0 : y > 28 ? 256 : (y - 8) * 13), (l - 8) * 256 / 7), 15);
+	int n = 0, i = 0;
+	for (const say_t *s = p2_say; s->part; s++) n += s->part == part;
+	for (const say_t *s = p2_say; s->part; s++) {
+		if (s->part != part) continue;
+		uint32_t at = whole(2048 * GH2);
+		blt_wait();
+		BLT_COLOR = 0xFF000000; BLT_DST = at; BLT_DSTRIDE = 2048; BLT_W = 1024; BLT_H = GH2; BLT_CMD = BLT_FILL; blt_wait();
+		write_line(at, 2048, s->t, ink);
+		win(i, (800 - s->w) / 2, 300 - n * 18 + i * 36, s->w + 8, GH2, at, 2048, WIN_EN | WIN_ARGB4444 | WIN_ALPHA(255));
+		i++;
+	}
+}
 
 void part2(void)
 {
-	static uint16_t ink[GH2][16];
 	/* how far down the line is: a soft wave of 0.8 s, two beats (the original jumps harder, twice a second; the user's wish) */
 	static const uint8_t hop[48] = { 0, 0, 0, 1, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 19, 20, 20, 20, 20, 20, 19, 19, 18, 17, 16, 15, 14, 13, 11, 10, 9, 7, 6, 5, 4, 3, 2, 1, 1, 0, 0 };
 	uint32_t from = SYS_US;
-	for (int y = 0; y < GH2; y++)
-		for (int l = 1; l < 16; l++) ink[y][l] = l < 8 ? argb4(0, l * 15 / 7) : argb4(mix(0, mix(0xFFFFFF, 0x8FE4FF, y < 8 ? 0 : y > 28 ? 256 : (y - 8) * 13), (l - 8) * 256 / 7), 15);
-	/* the original's loader says a word: here it stays while the part is made */
-	uint32_t load = whole(1024 * 2 * GH2), pic = whole(800 * 600), text = whole((uint32_t)LINE_W * 2 * GH2);
-	BLT_COLOR = 0xFF000000; BLT_DST = load; BLT_DSTRIDE = 2048; BLT_W = 1024; BLT_H = GH2; BLT_CMD = BLT_FILL; blt_wait();
-	BLT_DST = text; BLT_DSTRIDE = 2048; BLT_H = (uint16_t)((uint32_t)LINE_W * GH2 / 1024 + 1); BLT_CMD = BLT_FILL; blt_wait();
-	write_line(load, 2048, p2_load, ink);
-	win(0, (800 - LOAD_PX) / 2, 282, LOAD_PX + 8, GH2, load, 2048, WIN_EN | WIN_ARGB4444 | WIN_ALPHA(255));
+	loader(2);
+	uint32_t pic = whole(800 * 600), text = whole((uint32_t)LINE_W * 2 * GH2);
+	BLT_COLOR = 0xFF000000; BLT_DST = text; BLT_DSTRIDE = 2048; BLT_W = 1024; BLT_H = (uint16_t)((uint32_t)LINE_W * GH2 / 1024 + 1); BLT_CMD = BLT_FILL; blt_wait();
 #ifdef FROM                                  /* (the core's model is slow: no flashes, no line) */
 	records(0); for (int f = 1; f < FLASH; f++) for (int y = 0; y < BARS + 600; y++) lines[f][y] = lines[0][y];
 #else
@@ -73,12 +84,12 @@ void part2(void)
 	write_line(text, LINE_W * 2, p2_line, ink);
 	while (SYS_US - from < 2500000) if (keys()) break;
 #else
-	(void)from; write_line(text, LINE_W * 2, p2_load, ink);
+	(void)from; write_line(text, LINE_W * 2, p2_say[0].t, ink);
 #endif
 
 	uint16_t irq = mv_irq_disable();         /* the beam is the clock from here on */
 	while ((VID_LINE & 0x3FF) != 601) ;
-	win(0, 0, 0, 0, 0, load, 0, 0);
+	win(0, 0, 0, 0, 0, pic, 0, 0);
 	song_start(song2, 0);
 	int phase = 0, flash = 0;
 #ifdef FROM
