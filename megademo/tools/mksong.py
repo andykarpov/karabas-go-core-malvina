@@ -2,7 +2,7 @@
 """A song of the megademo: the tune by steps (music/*.txt) and the arrangement for the SAM2695 (here) -> MIDI bytes by
 ticks of 10 ms.   mksong.py music/part1.txt song1 art/song1.c [out.mid]"""
 import re, sys
-N = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}; SONG = sys.argv[2]; T = {'song1': 16, 'song2': 10, 'song3': 12, 'song4': 12, 'song5': 10}[SONG]; BAR = 16 * T
+N = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}; SONG = sys.argv[2]; T = {'song1': 16, 'song2': 10, 'song3': 12, 'song4': 12, 'song5': 10, 'song6': 14}[SONG]; BAR = 16 * T
 def num(s): return N[s[0]] + ('#' in s) + 12 * (int(re.search(r'\d', s).group()) + 1)
 #       channel, program, volume, pan, reverb, chorus
 INS = {'bass': (0, 38, 112, 64, 8, 0), 'pluck': (1, 28, 74, 40, 40, 0), 'gtr': (2, 30, 66, 84, 40, 20), 'lead': (3, 81, 78, 60, 86, 44), 'low': (4, 80, 58, 76, 70, 40),
@@ -19,6 +19,9 @@ if SONG == 'song4':
 if SONG == 'song5':
     INS = {'bass': (0, 38, 112, 64, 6, 0), 'gate': (1, 90, 66, 88, 50, 40), 'hook': (2, 80, 72, 40, 80, 50), 'lead': (3, 81, 78, 60, 86, 50), 'high': (4, 80, 46, 76, 96, 60),
            'buzz': (5, 81, 88, 50, 40, 40), 'fifth': (6, 87, 58, 80, 50, 40), 'pad': (7, 89, 78, 64, 96, 60), 'glass': (8, 98, 66, 96, 110, 50), 'rev': (10, 119, 90, 64, 60, 0)}
+if SONG == 'song6':
+    INS = {'bass': (0, 38, 110, 64, 6, 0), 'sub': (1, 39, 78, 64, 10, 0), 'arp': (2, 90, 58, 34, 70, 50), 'lead': (3, 81, 78, 60, 86, 50), 'high': (4, 80, 48, 76, 96, 60),
+           'buzz': (5, 81, 84, 48, 46, 40), 'power': (6, 90, 80, 78, 56, 50), 'pad': (7, 89, 80, 64, 96, 60), 'glass': (8, 98, 70, 94, 110, 50), 'rev': (10, 119, 90, 64, 60, 0)}
 KICK, SNARE, CLAP, HAT, OPEN, CRASH, RIDE, TAMB = 36, 40, 39, 42, 46, 49, 51, 54
 pat, order, o = {}, [], 0
 for l in open(sys.argv[1]):
@@ -233,7 +236,50 @@ def song5():                                             # a wet street at night
         note('lead', st, ln - .12, p, v); note('high', st, ln - .12, p + 12, v - 14)
         if ln >= 6:
             for k in (1, 2): note('glass', st + 3 * k - .5, .4, p + 12, 74 - k * 16) if 3 * k < ln else None
-{'song1': song1, 'song2': song2, 'song3': song3, 'song4': song4, 'song5': song5}[SONG]()
+def song6():                                             # an endless board: a broken beat, crystals that never stand still, a voice over them
+    TRIAD = {'A0': (59, 62, 66), 'A1': (57, 61, 66), 'A2': (59, 64, 67), 'A3': (57, 61, 66)}; OPENS = {'A0': (59, 66, 71), 'A1': (61, 66, 73), 'A2': (59, 64, 71), 'A3': (61, 66, 70)}
+    for b, (a, g, c) in enumerate(order):
+        s0 = b * 16; n = int(g[1:]); riff = 1 <= n <= 4; power = 5 <= n <= 8; song = 9 <= n <= 16; run = 17 <= n <= 20; full = b >= 8; last = b % 8 == 7; end = n == 20
+        for i, tok in enumerate(pat[a]):
+            k = tok[-1]
+            if tok[0] != '.': p = num(tok); note('bass', s0 + i, .8, p, 114 if i % 4 == 0 else 98); note('sub', s0 + i, .7, p + 12, 70 if i % 2 else 84) if power or run else None
+            if b < 2 and k != 'k': continue
+            if k == 'k': drum(s0 + i, KICK, 120)
+            if k == 's' and (i in (4, 12) or full): drum(s0 + i, SNARE, 114 if i in (4, 12) else 74); drum(s0 + i, CLAP, 84) if i in (4, 12) and full else None
+            if k == 'h': drum(s0 + i, OPEN, 74)
+        if full:
+            for i in range(16): drum(s0 + i, RIDE if (power or run) and i % 4 == 0 else HAT, 66 if i % 4 == 0 else 48 if i % 2 == 0 else 36)
+            for i in (6, 11): drum(s0 + i, KICK, 92)
+        chord = OPENS[a] if c in ('C3', 'C4', 'C5', 'C6', 'C7') else TRIAD[a]
+        for p in chord: note('pad', s0, 15.7, p, 70 if full else 48 + b * 3); note('pad', s0, 15.7, p + 12, 54) if song or run else None
+        if c[1] in '012':                                    # the chord, a note a step, up and down
+            for i in range(16):
+                p = chord[(0, 1, 2, 1, 2, 0, 1, 2)[i % 8]] + (24 if i % 8 >= 5 else 12); v = 84 if i % 4 == 0 else 66
+                note('arp', s0 + i, .75, p, v if b >= 4 or run else v - 14)
+                if b % 2 == 0 or full: note('glass', s0 + i + .5, .45, p + 12, 40) if i % 2 else None
+        else:                                                # the drone and its trembling fifth
+            p = num(pat[c][0]); hold = 15.7
+            note('high', s0, hold, p + (0 if p >= 72 else 12), 60); note('arp', s0, hold, p, 72)
+            for i in range(0, 16, 2): note('glass', s0 + i, 1.6, chord[(0, 2, 1, 2)[i // 2 % 4]] + 24, 62 if i % 8 == 0 else 50)
+        for i, ln, tok in line(pat[g]):
+            p = num(tok)
+            if tok[-1] == '!': v = 108 if i % 4 == 0 else 94; note('buzz', s0 + i, .85, p, v); note('buzz', s0 + i, .85, p + 12, v - 18)
+            if tok[-1] == '&':
+                for q in (p, p + 7, p + 12): note('power', s0 + i, ln * .8, q, 104 if i in (0, 7, 12) else 90)
+                note('buzz', s0 + i, ln * .8, p, 80)
+        if last and b < 71:
+            for k, p in enumerate((50, 48, 45, 43)): drum(s0 + 14 + k / 2, p, 92 + k * 6)
+        if end:
+            for i in range(8): drum(s0 + 8 + i, SNARE, 46 + i * 8)
+        if b % 8 == 0 and b: drum(s0, CRASH, 104)
+        if b in (7, 15, 23, 31, 39, 47, 55, 63): note('rev', s0 + 10, 5.5, 60, 92)
+    melody = [t if t in '.-' or t[-1] not in '!&' else '.' for t in whole(1)]; gone = False
+    for i, t in enumerate(melody): gone = t == '.' or (gone and t == '-'); melody[i] = '.' if gone else t
+    for st, ln, tok in line(melody):
+        p = num(tok); v = 106 if st % 4 == 0 else 98; note('lead', st, ln - .12, p + 12, v); note('high', st, ln - .12, p + 24, v - 34)
+        if ln >= 4:
+            for k in (1, 2): note('glass', st + 3 * k - .5, .4, p + 12, 72 - k * 16) if 3 * k < ln else None
+{'song1': song1, 'song2': song2, 'song3': song3, 'song4': song4, 'song5': song5, 'song6': song6}[SONG]()
 END = bars * BAR
 setup = b''.join(bytes((0xC0 | c, pr, 0xB0 | c, 7, vo, 0xB0 | c, 10, pa, 0xB0 | c, 91, re_, 0xB0 | c, 93, ch, 0xB0 | c, 11, 127)) for c, pr, vo, pa, re_, ch in INS.values())
 setup += bytes((0xB9, 7, 112, 0xB9, 91, 50)); ev = [(0, -1, -1, setup)] + sorted(ev)

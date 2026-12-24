@@ -12,12 +12,12 @@ uint32_t whole(uint32_t n);                  /* video memory, not over the edge 
 void win(int n, int x, int y, int w, int h, uint32_t base, int stride, uint16_t ctrl);
 extern uint32_t lost;                        /* frames that came late */
 int keys(void);                              /* Esc: leaves; 1: Space or Enter */
-extern int key_op;                           /* O is held: -1; P: 1 */
+extern int key_op, key_qa;                   /* O is held: -1; P: 1; Q: 1, A: -1 */
 void leave(void) __attribute__((noreturn));
 void song_start(const uint8_t *song, int timer);   /* it goes round by itself; timer 0: the part calls song_poll() */
 int song_poll(void);
 void song_stop(void);                        /* silence, the synthesizer as after power on; waits ~0.1 s */
-extern const uint8_t song1[], song2[], song3[], song4[], song5[];
+extern const uint8_t song1[], song2[], song3[], song4[], song5[], song6[];
 /* A letter, 4 bits a pixel, into an ARGB4444 line of text; ink: 16 colours for each of its h lines */
 void glyph(uint32_t at, uint32_t stride, const uint8_t *s, int w, int h, const uint16_t (*ink)[16]);
 uint16_t argb4(uint32_t rgb, int a);
@@ -28,5 +28,6 @@ void part2(void);
 void part3(void);
 void part4(void);
 void part5(void);
+void part6(void);
 void loader(int part);                       /* the words before a part, in windows 0 and 1 (part2.c) */
 #endif
