@@ -101,6 +101,20 @@ static int get(const char *p, char *b, int n)
 	b[k > 0 ? k : 0] = 0;
 	return k > 0 ? k : 0;
 }
+static int there(const char *p, int k)     /* the file came within k * 10 ms */
+{
+	for (; k > 0; k--) {
+		int32_t fd = mv_open(p, MV_O_RDONLY, 0);
+		if (fd >= 0) { mv_close(fd); return 1; }
+		quiet(10);
+	}
+	return 0;
+}
+static mv_win_t *cover(void)            /* О55: over the whole screen, the keyboard stays where it is */
+{
+	struct mv_win_new n = { .size = sizeof n, .title = "cover", .w = 800, .h = 600, .flags = MV_WIN_NOFOCUS, .format = MV_FMT_RGB565 };
+	return mv_win_open(&n);
+}
 #define CW 618
 #define CH 444
 #define TOP 47
@@ -311,6 +325,16 @@ int32_t k_init_task(void *arg)
 		sscanf(b, "%ld %ld %ld", &us, &s_us, &t_us);
 		say("cost: a sample with the graphs' redraw: %ld ms: the tasks %ld ms, the graphs %ld ms\n", us / 1000, s_us / 1000, t_us / 1000);
 		check("  measured", t_us > 0, 1);
+	}
+	{                                       /* О55: covered: sampled, not drawn */
+		mv_win_t *cv = cover();
+		quiet(800);
+		mv_unlink("/disk/mon.cost");
+		mv_unlink("/disk/mon.dump");
+		check("covered: 2 s, not drawn", cv && !there("/disk/mon.cost", 200), 1);
+		check("  sampled all the same", there("/disk/mon.dump", 1), 1);
+		mv_win_close(cv);
+		check("  seen again: drawn", there("/disk/mon.cost", 80), 1);
 	}
 	keys("58 58u");                         /* F1 */
 	quiet(800);

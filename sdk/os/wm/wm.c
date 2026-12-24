@@ -102,6 +102,8 @@ struct win {
 	struct menu *menu;              /* О4.7: its menu (the server's copy) or 0 */
 	uint32_t fseq;                  /* when it last got the focus */
 	uint8_t opens;                  /* О6.2 (OS-API 61 о): it takes MV_EV_OPEN for its program */
+	struct brect late;              /* О55: drawn again while it was covered: not in the desktop yet (the screen's coordinates) */
+	uint8_t unseen;                 /* О55 (OS-API 102): the last MV_EV_VISIBLE it was sent said 0 */
 	uint32_t fflags;                /* Н3.0 (OS-API 80): full screen (MV_WIN_FULLSCREEN in flags): its flags and content */
 	int32_t fx, fy, fw, fh;         /* rectangle to go back to */
 };
@@ -246,6 +248,31 @@ static int layered_count(void)
 	int n = 0;
 	for (int i = 0; i < WMAX; i++) n += wins[i].owner && wins[i].shown && wins[i].layered;
 	return n;
+}
+/* О55: is r (the screen's coordinates) of window i wholly under one opaque window above it? Its shadow does not count; a
+ * dragged one neither: VBL moves it without update(). Nothing of r on the screen: yes too. */
+static int covered(int i, struct brect r)
+{
+	if (r.x0 < 0) r.x0 = 0;
+	if (r.y0 < 0) r.y0 = 0;
+	if (r.x1 > SW) r.x1 = SW;
+	if (r.y1 > SH) r.y1 = SH;
+	if (empty_r(&r)) return 1;
+	for (int k = 0; k < nz && zorder[k] != i; k++) {
+		const struct win *c = &wins[zorder[k]];
+		if (c->shown && zorder[k] != drag && c->format == MV_FMT_RGB565 && c->alpha == 255 &&
+		    c->x <= r.x0 && c->y <= r.y0 && c->x + c->w >= r.x1 && c->y + c->h >= r.y1) return 1;
+	}
+	return 0;
+}
+/* window i drew r: baked, it is drawn again in the desktop - now, or (covered) when update() finds it is not covered any more */
+static void drawn(int i, const struct brect *r)
+{
+	struct win *w = &wins[i];
+	if (empty_r(&w->bk) || empty_r(r)) return;
+	if (!covered(i, *r)) rect_add(&dmg, r);
+	else if (empty_r(&w->late)) w->late = *r;
+	else bound(&w->late, r);
 }
 static struct brect band(const struct win *w)   /* the window and its shadow (the hardware's reach) */
 {
@@ -490,6 +517,8 @@ static void write_regs(void)
  * buffer drawn and shown with the layers in one write */
 static void desk_refresh(void);
 static void dock_plan(void);
+static void seen_tell(void);
+static int push(int i, uint8_t type, int32_t a, int32_t b);
 static void update(void)
 {
 	desk_refresh();
@@ -502,7 +531,8 @@ static void update(void)
 		struct win *w = &wins[zorder[k]];
 		struct brect want = w->shown && !w->layered ? band(w) : (struct brect){ 0, 0, 0, 0 };
 		if (!empty_r(&want)) now[n++] = zorder[k];
-		if (differ32(&want, &w->bk, sizeof want)) { rect_add(&dmg, &w->bk); rect_add(&dmg, &want); w->bk = want; }
+		if (differ32(&want, &w->bk, sizeof want)) { rect_add(&dmg, &w->bk); rect_add(&dmg, &want); w->bk = want; w->late = (struct brect){ 0, 0, 0, 0 }; }
+		if (!empty_r(&w->late) && !covered(zorder[k], w->late)) { rect_add(&dmg, &w->late); w->late = (struct brect){ 0, 0, 0, 0 }; }   /* О55 */
 	}
 	/* two baked windows changed their order (no layer between): all of it again */
 	int a = 0, b = 0;
@@ -536,6 +566,18 @@ static void update(void)
 		__mv_wm_desk = desk[front];
 	}
 	write_regs();
+	seen_tell();
+}
+/* О55 (OS-API 102): MV_EV_VISIBLE to the MV_WIN_VISIBILITY windows whose state changed: 0 minimised or wholly covered, 1 seen
+ * again. A window its program hid itself hears nothing. A full queue: said at a later round, never lost. */
+static void seen_tell(void)
+{
+	for (int i = 0; i < WMAX; i++) {
+		struct win *w = &wins[i];
+		if (!w->owner || !(w->flags & MV_WIN_VISIBILITY) || !(w->shown || w->mini)) continue;
+		uint8_t un = w->mini || covered(i, (struct brect){ w->x, w->y, w->x + w->w, w->y + w->h });
+		if (un != w->unseen && push(i, MV_EV_VISIBLE, !un, 0)) w->unseen = un;
+	}
 }
 
 static void z_remove(int i)
@@ -569,7 +611,6 @@ static void gone(int i);
 static void icon_drop(mv_tid_t p);
 static void pointer_check(void);
 static void set_focus(int i);
-static void push(int i, uint8_t type, int32_t a, int32_t b);
 
 static void surfaces_later(mv_surface_t *all, mv_surface_t *surf, mv_surface_t *view)
 {
@@ -592,7 +633,7 @@ static void drop(int i)
 	w->owner = 0;
 	icon_drop(was);
 	rect_add(&dmg, &w->bk);         /* the desktop under it is drawn again */
-	w->bk = (struct brect){ 0, 0, 0, 0 };
+	w->bk = w->late = (struct brect){ 0, 0, 0, 0 };
 	if (w->mini) { mini_out(i); w->mini = 0; }
 	free_surfaces(w);
 	if (w->cimg) { free_later(w->cimg); w->cimg = 0; }   /* a frame later: the cursor shown is changed first */
@@ -673,7 +714,7 @@ static int32_t make_surfaces(uint32_t flags, uint32_t format, int32_t cw, int32_
 
 static void damage(const struct win *w, int32_t x, int32_t y, int32_t cw, int32_t ch)   /* baked: drawn again */
 {
-	if (w->bk.x1 > w->bk.x0) rect_add(&dmg, &(struct brect){ w->x + x, w->y + y, w->x + x + cw, w->y + y + ch });
+	drawn((int)(w - wins), &(struct brect){ w->x + x, w->y + y, w->x + x + cw, w->y + y + ch });
 }
 
 /* button k (0 minimise, 1 maximise, 2 close) of window i: its cell, lit if under the pointer; fill: the
@@ -1495,6 +1536,29 @@ static void boot_bar(int part)          /* as the boot ROM draws it (src/sw/load
 		mv_fill(bootpic, &(mv_rect_t){ (int16_t)(x + i), (int16_t)(y + (e ? 2 : 1)), 1, (int16_t)(e ? 4 : 6) }, c);
 	}
 }
+char __mv_wm_boot_ver[48];              /* О55: the version's line on the boot screen, as drawn (the tests) */
+#define BOOT_VER_Y 424                  /* its baseline: between the motto and the bar (sketch o55-version.png) */
+static void boot_version(void)          /* once: over the picture. The kernel's number: right for a system from the Catalogue too */
+{
+	if (__mv_wm_boot_ver[0] || !f_r14) return;
+	struct mv_os_info oi = { .size = sizeof oi };
+	mv_os_info(&oi);
+	const uint32_t v[3] = { oi.version >> 8, oi.version & 255, oi.patch };
+	char *o = __mv_wm_boot_ver, *e = o + sizeof __mv_wm_boot_ver - 12;   /* 12: a number whole */
+	for (const char *f = T(165, "Version %s"); *f && o < e; f++) {
+		if (f[0] != '%' || f[1] != 's') { *o++ = *f; continue; }
+		f++;
+		for (int k = 0; k < (oi.patch ? 3 : 2) && o < e; k++) {   /* 0.22, 0.21.2 */
+			if (k) *o++ = '.';
+			if (v[k] > 99) *o++ = (char)('0' + v[k] / 100 % 10);
+			if (v[k] > 9) *o++ = (char)('0' + v[k] / 10 % 10);
+			*o++ = (char)('0' + v[k] % 10);
+		}
+	}
+	*o = 0;
+	mv_text(bootpic, f_r14, (SW - mv_text_width(f_r14, __mv_wm_boot_ver, -1)) / 2, BOOT_VER_Y, __mv_wm_boot_ver, -1, BOOT_STEP_COL);
+	rect_add(&dmg, &(struct brect){ 0, BOOT_VER_Y - 16, SW, BOOT_VER_Y + 8 });
+}
 static int32_t boot_step(int32_t k)     /* WM_BOOT: the bar on from the ROM's 60 %, the step under it */
 {
 	if (!bootpic || desk_on) return 0;
@@ -1502,6 +1566,7 @@ static int32_t boot_step(int32_t k)     /* WM_BOOT: the bar on from the ROM's 60
 	mv_copy(bootpic, 0, BOOT_STRIP_Y, bootpic, &(mv_rect_t){ 0, SH, SW, BOOT_STRIP_H });
 	boot_bar(k == WM_BOOT_SOUND ? 80 : 100);   /* О15.7: the bar ends full (was 75 / 90, never 100) */
 	if (!f_r14) f_r14 = mv_font_open(0, 14, 0);
+	boot_version();
 	const char *t = k == WM_BOOT_SOUND ? T(42, "Sound\xe2\x80\xa6") : T(43, "Desktop\xe2\x80\xa6");
 	if (f_r14) mv_text(bootpic, f_r14, (SW - mv_text_width(f_r14, t, -1)) / 2, BOOT_STEP_Y, t, -1, BOOT_STEP_COL);
 	rect_add(&dmg, &(struct brect){ 0, BOOT_BAR_Y, SW, BOOT_STRIP_Y + BOOT_STRIP_H });
@@ -1824,7 +1889,8 @@ static int32_t do_open(const struct mv_win_new *n0, const char *title, mv_tid_t 
 	w->shown = show;
 	w->task = task;
 	set_title(w, title);
-	w->bk = (struct brect){ 0, 0, 0, 0 };
+	w->bk = w->late = (struct brect){ 0, 0, 0, 0 };
+	w->unseen = 0;
 	w->cursor = MV_CURSOR_ARROW; w->cimg = 0;
 	z_top(i);
 	if (show && !(n->flags & MV_WIN_NOFOCUS)) set_focus(i);
@@ -1911,7 +1977,7 @@ static int32_t serve(struct wm_req *q, struct copy *c, mv_tid_t proc, mv_tid_t t
 			mv_rect_t r = c->has_r ? c->r : (mv_rect_t){ 0, 0, (int16_t)cw, (int16_t)ch };
 			int32_t x0 = bx + (r.x < 0 ? 0 : r.x), y0 = by + (r.y < 0 ? 0 : r.y);
 			int32_t x1 = bx + (r.x + r.w > cw ? cw : r.x + r.w), y1 = by + (r.y + r.h > ch ? ch : r.y + r.h);
-			if (x1 > x0 && y1 > y0) { struct brect b = { x0, y0, x1, y1 }; rect_add(&dmg, &b); }
+			if (x1 > x0 && y1 > y0) { struct brect b = { x0, y0, x1, y1 }; drawn(i, &b); }
 		}
 		return 0;
 	case WM_MOVE:
@@ -2047,38 +2113,40 @@ static int text_slot(mv_tid_t t, const char *s)   /* under mv_forbid: its slot +
 	return 0;
 }
 static uint32_t in_ms;                  /* != 0: the time of the input entry being handled */
-static void push_ev(mv_tid_t t, struct wev *e)
+static int push_ev(mv_tid_t t, struct wev *e)   /* 1: in the queue */
 {
 	e->time_ms = in_ms ? in_ms : (uint32_t)(mv_time_us() / 1000);
 	mv_forbid();                    /* mv_event takes from the queue under mv_forbid */
 	struct evq *q = __mv_alive(t) ? queue_of(t, 1) : 0;
-	if (!q) { if (e->text) qtext[e->text - 1].task = 0; if (__mv_alive(t)) __mv_wm_lost++; mv_permit(); return; }
+	if (!q) { if (e->text) qtext[e->text - 1].task = 0; if (__mv_alive(t)) __mv_wm_lost++; mv_permit(); return 0; }
 	if (e->type == MV_EV_MOUSE_MOVE && q->n) {
 		struct wev *l = &q->ev[(q->head + q->n - 1) % QLEN];
 		if (l->type == MV_EV_MOUSE_MOVE && l->win == e->win) {
 			l->x = e->x; l->y = e->y; l->dx += e->dx; l->dy += e->dy; l->buttons = e->buttons; l->mods = e->mods;
 			l->time_ms = e->time_ms;
 			mv_permit();
-			return;
+			return 1;
 		}
 	}
-	if (q->n == QLEN) { if (e->text) qtext[e->text - 1].task = 0; __mv_wm_lost++; mv_permit(); return; }
+	if (q->n == QLEN) { if (e->text) qtext[e->text - 1].task = 0; __mv_wm_lost += e->type != MV_EV_VISIBLE; mv_permit(); return 0; }
 	q->ev[(q->head + q->n) % QLEN] = *e;
 	q->n++;
 	mv_signal(t, MV_SIG_WINDOW);
 	mv_permit();
+	return 1;
 }
 
 /* an event for window i; MOUSE_MOVE / ENTER / BUTTON / WHEEL: a, b unused, the pointer in its content */
-static void push(int i, uint8_t type, int32_t a, int32_t b)
+static int push(int i, uint8_t type, int32_t a, int32_t b)
 {
-	if (i < 0 || !wins[i].owner) return;
+	if (i < 0 || !wins[i].owner) return 0;
 	struct win *w = &wins[i];
 	struct wev e = { type, 0, (uint8_t)cbuttons, 0, (uint16_t)mods, 0, handle(i), 0, 0,
 	                 (int16_t)(cx - w->x - w->ox), (int16_t)(cy - w->y - w->oy), 0, 0, 0, 0 };
 	if (type == MV_EV_MOVE) { e.x = (int16_t)a; e.y = (int16_t)b; }
 	if (type == MV_EV_RESIZE) { e.w = (int16_t)a; e.h = (int16_t)b; }
-	push_ev(w->task, &e);
+	if (type == MV_EV_VISIBLE) e.key = (uint16_t)a;
+	return push_ev(w->task, &e);
 }
 
 /* О6.2 (OS-API 61 о): arg to the window of program path that takes MV_EV_OPEN (mv_win_opens): sent, the window up

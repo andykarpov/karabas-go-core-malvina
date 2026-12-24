@@ -60,6 +60,7 @@ static struct sw S;
 static struct tmr Tm;
 static int lap_top;                     /* the laps scrolled: the first shown (from the newest) */
 static int quit;
+static int seen = 1;                    /* О55: 0: the window minimised or covered (MV_EV_VISIBLE): not drawn by the clock's running */
 
 /* the ui's elements */
 static int32_t e_tabs, e_lap, e_go, e_nh, e_nm, e_ns, e_q[5], e_snd, e_listen, e_rep, e_start, e_reset, e_pause;
@@ -641,6 +642,7 @@ static void about(void)
 {
 	const char *const what[] = { T(79, "A clock, a stopwatch, a timer"), 0 };
 	mv_about_show(&(struct mv_about){ .title = T(78, "About"), .name = T(0, "Clock"), .version = T(80, "Version %s"), .what = what, .tick = about_tick });
+	seen = 1;                               /* its loop takes the window's events: MV_EV_VISIBLE too */
 }
 
 /* ---------------------------------------------------------------- the loop */
@@ -667,6 +669,7 @@ static int ticks(void)                  /* the due things; 1: something changed 
 	int64_t n = now_us();
 	if (tm_tick(&Tm, n)) timer_ended();
 	snd_feed();
+	if (!seen) return 0;
 	if (page == 0) {
 		int64_t t = local_s();
 		if ((secs ? t : t / 60) != shown_s) {
@@ -724,8 +727,9 @@ static void menu_act(uint32_t id)
 static uint32_t due(void)               /* us to the next tick */
 {
 	uint32_t t = u ? mv_ui_timeout(u) : MV_FOREVER, d = 200000;
-	if (page == 1 && S.running) d = 50000;
-	if (page == 2 && Tm.state == TM_RUN) d = 100000;
+	if (!seen) d = 1000000;
+	else if (page == 1 && S.running) d = 50000;
+	else if (page == 2 && Tm.state == TM_RUN) d = 100000;
 	if (snd.s) d = 40000;
 	if (Tm.state == TM_RUN) { int64_t l = Tm.end - now_us(); if (l < 0) l = 0; if (l < d) d = (uint32_t)l; }
 	if (du) { uint32_t dt = mv_ui_timeout(du); if (dt < d) d = dt; }
@@ -750,7 +754,7 @@ int main(void)
 	tm_reset(&Tm);
 	if (art()) return 1;
 	menu_set();
-	struct mv_win_new n = { sizeof n, T(0, "Clock"), MV_WIN_CENTER, MV_WIN_CENTER, CW, CH, MV_WIN_DECOR, MV_FMT_RGB565, 255, 0, 0 };
+	struct mv_win_new n = { sizeof n, T(0, "Clock"), MV_WIN_CENTER, MV_WIN_CENTER, CW, CH, MV_WIN_DECOR | MV_WIN_VISIBILITY, MV_FMT_RGB565, 255, 0, 0 };
 	if (!(w = mv_win_open(&n)) || !(u = mv_ui_new(w))) return 1;
 	mv_win_menu(w, menu, (uint32_t)nmenu);
 	build();
@@ -760,6 +764,7 @@ int main(void)
 	struct mv_ui_act a = { .size = sizeof a };
 	while (!quit) {
 		int got = mv_event(&e, due()) == 1;
+		if (got && e.type == MV_EV_VISIBLE && e.win == w) { seen = e.key != 0; shown_s = shown_left = -1; }   /* seen again: ticks() draws */
 		if (th_new()) { fonts(); face_bg(); mv_ui_draw(u); set_page(page); }
 		ticks();
 		if (!got) {

@@ -41,3 +41,6 @@ mutant "sort: numbers small first"           's|sort_down = k != MON_K_NAME \&\&
 mutant "info line: not set again"            's|	if (strcmp(t, shown)) { strcpy(shown, t); mv_ui_text(u, e_info, t); }|	if (!shown[0] \&\& 0) { strcpy(shown, t); mv_ui_text(u, e_info, t); }|'
 mutant "volumes: no trash count"             's|int32_t dd = mv_opendir(bins\[k\]);|int32_t dd = -1;|'
 mutant "the disks' page takes the tabs' clicks"   's|if (page == 2 \&\& e.button == 1 \&\& e.y >= TOP) {|if (page == 2 \&\& e.button == 1) {|'
+mutant "О55: drawn while covered"            's|	if (!seen) { if (dump_file) dump(); return; }|	(void)0;|'
+mutant "О55: not sampled while covered"      's|	if (!seen) { if (dump_file) dump(); return; }|	if (!seen) return;|'
+mutant "О55: never seen again"               's|^			seen = e.key != 0;$|			seen = 0;|'

@@ -120,6 +120,20 @@ static void put(const char *p, const char *s)
 	int32_t fd = mv_open(p, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
 	if (fd >= 0) { mv_write(fd, s, (uint32_t)strlen(s)); mv_close(fd); }
 }
+static int there(const char *p, int k)     /* the file came within k * 10 ms */
+{
+	for (; k > 0; k--) {
+		int32_t fd = mv_open(p, MV_O_RDONLY, 0);
+		if (fd >= 0) { mv_close(fd); return 1; }
+		quiet(10);
+	}
+	return 0;
+}
+static mv_win_t *cover(void)            /* О55: over the whole screen, the keyboard stays where it is */
+{
+	struct mv_win_new n = { .size = sizeof n, .title = "cover", .w = 800, .h = 600, .flags = MV_WIN_NOFOCUS, .format = MV_FMT_RGB565 };
+	return mv_win_open(&n);
+}
 #define SEC_K11 30                      /* the second of k11: the program started again ~10:10:1x */
 #define CW 338
 #define CH 414
@@ -263,6 +277,12 @@ int32_t k_init_task(void *arg)
 	keys("58 58u");                         /* F1: the clock, digital (clock.cfg) */
 	at_second(SEC_K11);
 	shot("k11", mx, my, ww, wh);
+	mv_win_t *cv = cover();                 /* О55: covered: not drawn; seen again: at once */
+	quiet(500);
+	mv_unlink("/disk/clock.cost");
+	check("covered: 2.5 s, the clock not drawn", cv && !there("/disk/clock.cost", 250), 1);
+	mv_win_close(cv);
+	check("  seen again: drawn at once", there("/disk/clock.cost", 30), 1);
 	keys("60 60u");                         /* F3 */
 	click(CW / 2, CH - 46 + 12);            /* Старт */
 	quiet(300);

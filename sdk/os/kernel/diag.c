@@ -2,8 +2,9 @@
  * it tells where the system stands. Text in a strip at the foot of the screen, in the topmost window:
  *	a panic: always; the machine stops;
  *	while the system runs (only a system started from the boot screen: diag_on), looked at by the tick 4 times a second:
- *	  the start takes longer than START_US: its stage (K_PUB->stage) and the disk;
- *	  disk requests failing one after another for BAD_US; the wm task kept from the CPU, or not taking its input;
+ *	  the start stands (О55: no new stage and no disk request for START_US; a slow one that goes on shows nothing until START_MAX):
+ *	  its stage (K_PUB->stage) and the disk;
+ *	  disk requests failing one after another for BAD_US; on the desktop: the wm task kept from the CPU, or not taking its input;
  *	  a task of the system crashed (stays).
  * Drawn by the CPU: the blitter may be what is stuck. The strip's video memory is the top 256 KB, kept from every program. */
 #include <stdarg.h>
@@ -15,6 +16,7 @@
 #define DIAG_LH 16
 #define DIAG_MAX 9                      /* lines */
 #define START_US 12000000u
+#define START_MAX 60000000u
 #define BAD_US 5000000u
 #define STUCK_US 10000000u
 #define LOOK_TICKS 250
@@ -23,7 +25,8 @@ extern hw_win_t __mv_wm_hw[8] __attribute__((weak));    /* wm's copy of the regi
 static int diag_on, shown, lines, dead, crashed;
 static uint16_t ticks;
 static char crash_s[100];
-static uint32_t bad_us, starved_us, input_us, input_tail, last_draw;
+static uint32_t bad_us, starved_us, input_us, input_tail, last_draw, start_us, start_blk;
+static const char *start_stage;
 
 static uint32_t boot_pic;               /* the ROM's screen: in layer 0 until wm writes the registers */
 void k_diag_init(uint32_t pic) { diag_on = 1; boot_pic = pic; }
@@ -190,10 +193,13 @@ void k_diag_tick(uint64_t now)
 	const struct k_input *in = p->input;
 	int tail_same = in && in->head != in->tail && in->tail == input_tail;
 	if (in) input_tail = in->tail;
-	int starting = p->stage && now >= START_US;
+	int stands = p->stage && p->stage == start_stage && p->blk_n == start_blk;      /* since the last look */
+	start_stage = p->stage;
+	start_blk = p->blk_n;
+	int starting = long_for(&start_us, stands, START_US) || (p->stage && now >= START_MAX);
 	int bad = long_for(&bad_us, p->blk_row >= 8, BAD_US);
-	int starved = long_for(&starved_us, w && w->state == T_READY, BAD_US);
-	int stuck = long_for(&input_us, w && tail_same, STUCK_US);
+	int starved = long_for(&starved_us, !p->stage && w && w->state == T_READY, BAD_US);
+	int stuck = long_for(&input_us, !p->stage && w && tail_same, STUCK_US);
 	if (!starting && !bad && !starved && !stuck && !crashed) {
 		if (shown) { shown = 0; window(0); }
 		return;

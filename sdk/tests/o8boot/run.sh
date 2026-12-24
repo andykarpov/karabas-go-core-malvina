@@ -72,4 +72,8 @@ mutant "wm: the steps' texts swapped"            wm/wm.c 's/const char \*t = k =
 mutant "wm: a step past the last taken"          wm/wm.c 's/	if (k < WM_BOOT_SOUND || k > WM_BOOT_DESKTOP) return MV_EINVAL;//'
 mutant "wm: no wallpaper"                        wm/wm.c 's/		wall_load();/		(void)0;/'
 mutant "wm: the wallpaper not under the bar"     wm/wm.c 's/	if (wall) mv_copy(base, 0, TOPH, wall, \&(mv_rect_t){ 0, TOPH, SW, SH - TOPH });/	if (wall) mv_copy(base, 0, TOPH, wall, \&(mv_rect_t){ 0, 0, SW, SH - TOPH });/'
+mutant "wm: no version"                          wm/wm.c 's/^	boot_version();$/	(void)0;/'
+mutant "wm: the version not shown at once"       wm/wm.c 's/^	rect_add(\&dmg, \&(struct brect){ 0, BOOT_VER_Y - 16, SW, BOOT_VER_Y + 8 });/	(void)0;/'
+mutant "wm: the version drawn at every step"     wm/wm.c 's/	if (__mv_wm_boot_ver\[0\] || !f_r14) return;/	if (!f_r14) return;/'
+mutant "wm: the version without the patch"       wm/wm.c 's/k < (oi.patch ? 3 : 2)/k < 2/'
 echo "o8boot: $n mutants caught"

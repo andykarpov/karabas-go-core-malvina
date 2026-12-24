@@ -64,3 +64,5 @@ mutant "Слушать silent"                       's/else if (a->id == e_list
 mutant "the fields not kept at the end"       's/	if (Tm.state == TM_IDLE) { set_h = mv_ui_get(u, e_nh);/	if (0) { set_h = mv_ui_get(u, e_nh);/'
 mutant "the hint while paused"                's/	if (Tm.state == TM_RUN) mv_text(os, r11,/	if (1) mv_text(os, r11,/'
 mutant "the sound's choice from clock.cfg ignored" 's/"sound = %d", \&v) == 1 \&\& v >= 0 \&\& v <= 2) snd_kind = v;/"sound = %d", \&v) == 1 \&\& v >= 0 \&\& v <= 2) (void)0;/'
+mutant "О55: drawn while covered"             's/^	if (!seen) return 0;$/	(void)0;/'
+mutant "О55: never seen again"                's/{ seen = e.key != 0; shown_s = shown_left = -1; }/seen = 0;/'

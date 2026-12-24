@@ -59,6 +59,7 @@ static mv_ui_t *u;
 static mv_font_t *r11, *r12, *r13, *b13;
 static int32_t ww = CW, wh = CH;
 static int quit;
+static int seen = 1;                    /* О55: 0: the window minimised or covered (MV_EV_VISIBLE): sampled, not drawn */
 
 /* settings */
 static int page, show_tasks, show_sys = 1, sort_key = MON_K_CPU, sort_down = 1;
@@ -776,6 +777,7 @@ static void about(void)
 {
 	const char *const what[] = { T(111, "Processes, the load, the disks"), 0 };
 	mv_about_show(&(struct mv_about){ .title = T(110, "About"), .name = T(0, "System monitor"), .version = T(112, "Version %s"), .what = what });
+	seen = 1;                               /* its loop takes the window's events: MV_EV_VISIBLE too */
 }
 
 /* ---------------------------------------------------------------- stopping a process */
@@ -813,12 +815,13 @@ static void tick(void)
 {
 	uint64_t now = mv_time_us();
 	int nv = vol_take();
-	if (page == 2 && nv) { draw_disks(); draw_status(1); mv_win_update(w, 0); }
+	if (page == 2 && nv && seen) { draw_disks(); draw_status(1); mv_win_update(w, 0); }
 	if (now < next_us) return;
 	next_us = now + (uint64_t)every_ms * 1000;
 	uint64_t t0 = now;
 	sample();
 	cache_drop();
+	if (!seen) { if (dump_file) dump(); return; }
 	uint64_t t1 = mv_time_us();
 	if (page == 0) table();
 	else if (page == 1) draw_load();
@@ -904,7 +907,7 @@ int main(void)
 	struct mv_spawn sp = { sizeof sp, vol_task, 0, 4096, MV_PRI_NORMAL, { 0 }, "disks" };
 	mv_tid_t vt = mv_task_spawn(&sp);
 	menu_set();
-	struct mv_win_new n = { sizeof n, T(0, "System monitor"), MV_WIN_CENTER, MV_WIN_CENTER, CW, CH, MV_WIN_DECOR | MV_WIN_RESIZE,
+	struct mv_win_new n = { sizeof n, T(0, "System monitor"), MV_WIN_CENTER, MV_WIN_CENTER, CW, CH, MV_WIN_DECOR | MV_WIN_RESIZE | MV_WIN_VISIBILITY,
 	                        MV_FMT_RGB565, 255, 520, 360 };
 	if (!(w = mv_win_open(&n)) || !(u = mv_ui_new(w))) return 1;
 	mv_win_menu(w, menu, (uint32_t)nmenu);
@@ -918,6 +921,10 @@ int main(void)
 	static const char *last_click;
 	while (!quit) {
 		int got = mv_event(&e, due()) == 1;
+		if (got && e.type == MV_EV_VISIBLE && e.win == w && seen != (e.key != 0)) {
+			seen = e.key != 0;
+			if (seen) { if (page == 0) table(); if (page == 2) v_want = 1; draw_page(); }   /* what came meanwhile */
+		}
 		if (th_new()) { fonts(); mv_ui_draw(u); draw_page(); }
 		tick();
 		if (!got) {

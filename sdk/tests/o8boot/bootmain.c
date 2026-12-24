@@ -7,6 +7,7 @@
  * Frames: whole screens against ref/ (bootcheck.py). */
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 #include "exec.h"
 #include "dos.h"
 #include "gfx.h"
@@ -20,6 +21,7 @@ int32_t __mv_fs_start(void);
 mv_err_t __mv_fs_quit(void);
 int32_t __mv_bootpic_take(void);
 extern int32_t __mv_wm_clock_delta;
+extern char __mv_wm_boot_ver[48];
 static int bad;
 static void say(const char *f, ...)
 {
@@ -57,6 +59,14 @@ int32_t k_init_task(void *arg)
 	shot(pic ? "b2" : "n2");
 	check("the boot screen: taken by wm (K_BOOTPIC: -1)", __mv_bootpic_take(), -1);
 	check("step 1 (sound)", __mv_wm_boot(WM_BOOT_SOUND), 0);
+	{                                       /* О55: the version, from the first step on; its pixels: bootcheck.py */
+		struct mv_os_info oi = { .size = sizeof oi };
+		char v[48];
+		mv_os_info(&oi);
+		if (oi.patch) snprintf(v, sizeof v, "Версия %d.%d.%d", (int)(oi.version >> 8), (int)(oi.version & 255), (int)oi.patch);
+		else snprintf(v, sizeof v, "Версия %d.%d", (int)(oi.version >> 8), (int)(oi.version & 255));
+		check(pic ? "  the version's line: the kernel's number" : "  no boot screen: no version", strcmp(__mv_wm_boot_ver, pic ? v : ""), 0);
+	}
 	if (pic) shot("b3");
 	check("step 2 (desktop)", __mv_wm_boot(WM_BOOT_DESKTOP), 0);
 	if (pic) shot("b4");
