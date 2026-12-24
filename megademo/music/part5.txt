@@ -1,0 +1,49 @@
+# Shick, part 5: the tune of Ziutek (E.S.I., 1992) by steps of 0.1 s, 16 a bar, 112 bars. - held, . silent; A: the bass, k s the drum on it;
+# B: ! the buzzing voice, t the falling toms, * the hook, else the tune; C: the chord that is struck, or the hook under the tune
+A0  D#2k D#2 D#3 D#3 D#2s D#2 D#3 D#3 D#2k D#2 D#3 D#3 D#2s D#2 D#3 D#3
+A1  F#2k F#2 F#3 F#3 F#2s F#2 F#3 F#3 F#2k F#2 F#3 F#3 F#2s F#2 F#3 F#3
+A2  B1k B1 B2 B2 B1s B1 B2 B2 B1k B1 B2 B2 B1s B1 B2 B2
+A3  C#2k C#2 C#3 C#3 C#2s C#2 C#3 C#3 C#2k C#2 C#3 C#3 C#2s C#2 C#3 C#3
+B0  . . . . . . . . . . . . . . . .
+B1  D#4* - - - - - D#4* - - - - - F#4* - - -
+B2  D#4* - - - - - D#4* - - - - - A#4* - - -
+B3  D#3! . D#3! . D#3! . D#3! . F#3! . C#3! D#3! D#3! D#3! . .
+B4  D#3! . D#3! . D#3! . A#3! . G#3! . F#3! D#3! D#3! D#3! . .
+B5  D#3! . D#3! . D#3! . D#3! . F#3! . G#3! D#3! D#3! D#3! . .
+B6  D#3! . D#3! . D#3! . D#3! C#3! . C#3! A#2! A#2! C#3! C#3! D#3! .
+B7  . . . . D#5 - D#5 - D#5 - - - C#5 - F#5 -
+B8  - - D#5 - D#5 - D#5 - - - D#5 - C#5 - A#5 -
+B9  - - - - D#5 - D#5 - D#5 - D#5 - C#5 - A#5 -
+B10 - - G#5 - - - F5 - - - D#5 - C#5 - - -
+B11 - - - - D#5 - D#5 - D#5 - - - C#5 - F#5 -
+B12 - - - - A#5 - - - A#5 - - - G#5 - F#5 -
+B13 - - F#5 - G#5 - - - A#5 - - - A#5 - A#5 -
+B14 A#5 - - - A#5 - G#5 - F#5 - F#5 - G#5 - A#5 -
+B15 - - G#5 - - - F#5 - F#5 - F#5 - G#5 - - -
+B22 D#5 - - - D#5 - - - t t t t t t . .
+B23 . . . . . . D#5 - F#5 - G#5 - A#5 - G#5 -
+B24 - - F#5 - - - F5 - - - - - - - F#5 -
+B25 - - F5 - - - D#5 - - - - - C#5 - D#5 -
+C0  G#5 - - G#5 - - G#5 - - F#5 - - F#5 - F#5 -
+C4  D#5 - - D#5 - - D#5 - - D#5 - - D#5 - D#5 -
+C5  F# - - F# - - F# - - F# - - F# - F# -
+C6  B - - B - - B - - B - - B - B -
+C7  C# - - C# - - C# - - C# - - C# - C# -
+C8  D#4* - - - - - D#4* - - - - - F#4* - - -
+C9  D#4* - - - - - D#4* - - - - - A#4* - - -
+C10 D#4* - - - D#4* - - - . . . . . . . .
+order
+A0/B0/C0 A1/B0/C0 A2/B0/C0 A3/B0/C0 A0/B0/C0 A1/B0/C0 A2/B0/C0 A3/B0/C0
+A0/B1/C8 A1/B2/C9 A2/B1/C8 A3/B2/C9 A0/B1/C8 A1/B2/C9 A2/B1/C8 A3/B2/C9
+A0/B3/C4 A1/B4/C5 A2/B5/C6 A3/B6/C7 A0/B3/C4 A1/B4/C5 A2/B5/C6 A3/B6/C7
+A0/B7/C0 A1/B8/C0 A2/B9/C0 A3/B10/C0 A0/B11/C0 A1/B8/C0 A2/B9/C0 A3/B10/C0
+A0/B12/C0 A1/B13/C0 A2/B14/C0 A3/B15/C0 A0/B12/C0 A1/B13/C0 A2/B14/C0 A3/B15/C0
+A0/B11/C8 A1/B8/C9 A2/B9/C8 A3/B10/C9 A0/B11/C8 A1/B8/C9 A2/B9/C8 A3/B10/C9
+A0/B22/C10 A1/B23/C5 A2/B24/C6 A3/B25/C7 A0/B22/C10 A1/B23/C5 A2/B24/C6 A3/B25/C7
+A0/B22/C10 A1/B23/C5 A2/B24/C6 A3/B25/C7 A0/B22/C10 A1/B23/C5 A2/B24/C6 A3/B25/C7
+A0/B3/C4 A1/B4/C5 A2/B5/C6 A3/B6/C7 A0/B3/C4 A1/B4/C5 A2/B5/C6 A3/B6/C7
+A0/B7/C0 A1/B8/C0 A2/B9/C0 A3/B10/C0 A0/B11/C0 A1/B8/C0 A2/B9/C0 A3/B10/C0
+A0/B12/C0 A1/B13/C0 A2/B14/C0 A3/B15/C0 A0/B12/C0 A1/B13/C0 A2/B14/C0 A3/B15/C0
+A0/B11/C8 A1/B8/C9 A2/B9/C8 A3/B10/C9 A0/B11/C8 A1/B8/C9 A2/B9/C8 A3/B10/C9
+A0/B22/C10 A1/B23/C5 A2/B24/C6 A3/B25/C7 A0/B22/C10 A1/B23/C5 A2/B24/C6 A3/B25/C7
+A0/B22/C10 A1/B23/C5 A2/B24/C6 A3/B25/C7 A0/B22/C10 A1/B23/C5 A2/B24/C6 A3/B25/C7

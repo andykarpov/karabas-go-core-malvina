@@ -2,7 +2,7 @@
 """A song against its tune: art/song<n>.c played by its own rules; every bass and lead note must be the tune's (music/part<n>.txt).
 notes.py n [midi.txt from the emulator: the same bytes must have been sent, from the song's beginning]"""
 import re, sys
-SONG = sys.argv.pop(1); T = {'1': 16, '2': 10, '3': 12, '4': 12}[SONG]
+SONG = sys.argv.pop(1); T = {'1': 16, '2': 10, '3': 12, '4': 12, '5': 10}[SONG]
 b = [int(x) for x in re.search(r'\{(.*)\}', open('art/song%s.c' % SONG).read(), re.S).group(1).replace('\n', '').split(',') if x]
 i, t, ev, raw = 1, b[0], [], []
 while b[i] != 255:
@@ -38,6 +38,11 @@ for i, (a, g, _) in enumerate(order if SONG == '4' else []):
         x = pat[a][s]; y = pat[g][s]
         if x != '.': bass.append(((i * 16 + s) * T, num(x)))
         if y[-1] not in '!t.-': lead.append(((i * 16 + s) * T, num(y) + 12))
+for i, (a, g, _) in enumerate(order if SONG == '5' else []):
+    for s in range(16):
+        x = pat[a][s]; y = pat[g][s]
+        bass.append(((i * 16 + s) * T, num(x)))
+        if y[-1] not in '!t*.-': lead.append(((i * 16 + s) * T, num(y)))
 on = lambda *cs: [(a, m[1]) for a, m in ev if m[0] >> 4 == 9 and m[2] and m[0] & 15 in cs]
 gb = on(0); gl = [(a // 16 * 16, p) for a, p in on(3, 5) if a % 16 == 0]; grace = {a for a, p in on(5) if a % 16}
 gl = [(a, p - 2 if any(a < g < a + 16 for g in grace) else p) for a, p in gl]
@@ -48,8 +53,8 @@ if SONG != '1': gl = on(3)
 bad = gb != bass or gl != lead or bool(left) or t != len(order) * 16 * T
 print('notes: bass %d of %d %s, lead %d of %d %s, left sounding at the turn %d, length %.2f s' % (len(gb), len(bass), 'ok' if gb == bass else 'DIFFERS', len(gl), len(lead), 'ok' if gl == lead else 'DIFFERS', len(left), t / 100))
 if len(sys.argv) > 1:
-    s = [int(x, 16) for x in open(sys.argv[1]).read().split()]; n = 0; h = raw[:12]
-    s = s[next(i for i in range(len(s)) if s[i:i + 12] == h):]
+    s = [int(x, 16) for x in open(sys.argv[1]).read().split()]; n = 0; h = raw[:60]
+    s = s[next(i for i in range(len(s)) if s[i:i + 60] == h):]
     while n < min(len(s), len(raw)) and s[n] == raw[n]: n += 1
     print('sent: %d bytes as in the song, then %d' % (n, len(s) - n)); bad |= n < 1000
     st = set(); k = 0

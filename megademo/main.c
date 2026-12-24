@@ -1,4 +1,4 @@
-/* Malvina Megademo: the parts in their order, the keys, the way out. So far: Shick, parts 1 to 4. */
+/* Malvina Megademo: the parts in their order, the keys, the way out. So far: Shick, parts 1 to 5. */
 #include <stdio.h>
 #include "mega.h"
 
@@ -17,12 +17,14 @@ void win(int n, int x, int y, int w, int h, uint32_t base, int stride, uint16_t 
 	r->x = (int16_t)x; r->y = (int16_t)y; r->w = (uint16_t)w; r->h = (uint16_t)h;
 	r->base = base; r->stride = (uint16_t)stride; r->ctrl = ctrl;
 }
+int key_op;
 int keys(void)
 {
 	int r = 0;
 	while (KBD_COUNT) {
 		uint16_t k = KBD_DATA;
 		if (k == MV_KEY_ESC) leave();
+		if ((k & 0x7FFF) == MV_KEY_A + 'O' - 'A' || (k & 0x7FFF) == MV_KEY_A + 'P' - 'A') { int w = (k & 0x7FFF) == MV_KEY_A + 'P' - 'A' ? 1 : -1; if (!(k & 0x8000)) key_op = w; else if (key_op == w) key_op = 0; }
 #ifdef LEADS                                 /* part 1's lead by ear: 1 saw, 2 quieter, 3 polysynth, 4 square, 5 calliope, 6 flute, 7 brass */
 		extern void song_lead(int k);
 		if (k >= MV_KEY_1 && k < MV_KEY_1 + 7) song_lead(k - MV_KEY_1);
@@ -89,6 +91,7 @@ int main(void)
 	if (PART <= 1) { part1(); next(); }
 	if (PART <= 2) { part2(); next(); }
 	if (PART <= 3) { part3(); next(); }
-	part4();
+	if (PART <= 4) { part4(); next(); }
+	part5();
 	leave();
 }
