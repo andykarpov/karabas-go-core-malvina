@@ -47,7 +47,7 @@ static uint16_t desk_px(int x, int y)
 static uint16_t c565(uint32_t c) { return (uint16_t)(((c >> 19) & 31) << 11 | ((c >> 10) & 63) << 5 | ((c >> 3) & 31)); }
 
 /* a program with a window; it does what it is told in its own task */
-enum { C_DRAW = 1, C_MOVE, C_CLOSE, C_ALPHA, C_SPIN };
+enum { C_DRAW = 1, C_MOVE, C_CLOSE, C_ALPHA, C_SPIN, C_SHOW };
 struct prog {
 	int32_t x, y, w, h;
 	uint32_t colour, flags;
@@ -56,6 +56,7 @@ struct prog {
 	int32_t ca, cb, cc;
 	volatile int32_t res;
 	mv_tid_t t;
+	volatile int32_t seen, told;    /* О55: the last MV_EV_VISIBLE's key; how many came */
 };
 static int32_t program(void *arg)
 {
@@ -71,7 +72,11 @@ static int32_t program(void *arg)
 	mv_win_show(w, 2);              /* shown once drawn */
 	p->ready = 1;
 	for (;;) {
-		while (!p->cmd) mv_sleep_us(20000);
+		while (!p->cmd) {
+			struct mv_event e = { .size = sizeof e };
+			if (!(p->flags & MV_WIN_VISIBILITY)) { mv_sleep_us(20000); continue; }
+			if (mv_event(&e, 20000) == 1 && e.type == MV_EV_VISIBLE) { p->seen = e.win == w ? (int32_t)e.key : -1; p->told++; }
+		}
 		switch (p->cmd) {
 		case C_DRAW: {
 			mv_rect_t r = { (int16_t)p->ca, (int16_t)p->cb, 20, 20 };
@@ -84,6 +89,7 @@ static int32_t program(void *arg)
 		case C_MOVE: p->res = mv_win_move(w, p->ca, p->cb); break;
 		case C_CLOSE: mv_win_close(w); p->res = 0; break;
 		case C_ALPHA: p->res = mv_win_alpha(w, (uint32_t)p->ca); break;
+		case C_SHOW: p->res = mv_win_show(w, p->ca); break;
 		case C_SPIN: {                  /* draws and updates without a pause until told to stop */
 			int k = 0;
 			p->res = 0;
@@ -248,6 +254,103 @@ int32_t k_init_task(void *arg)
 	settle();
 	check("all gone: the desktop is its colour again", desk_px(100, 100) == bg && desk_px(400, 300) == bg && layers_on() == 0, 1);
 	check("  video memory back", vram_free(), v0);
+
+	/* О55: a baked window drawing under an opaque one: the desktop is not drawn again until it is uncovered, whatever uncovers it */
+	static struct prog V = { 200, 150, 200, 150, 0xFFD0D8E0u, MV_WIN_VISIBILITY }, K = { 150, 100, 320, 260, 0xFF405060u }, Z = { 560, 420, 120, 80, 0xFF607040u };
+	V.seen = -2;
+	start(&V);
+	start(&Z);                      /* takes the focus when K goes: V stays baked */
+	settle();
+	check("V, seen: no MV_EV_VISIBLE", V.told, 0);
+	start(&K);
+	settle();
+	check("K (on a layer) covers V: MV_EV_VISIBLE 0, once", V.seen == 0 && V.told == 1, 1);
+	b0 = __mv_wm_bakes;
+	for (int i = 0; i < 5; i++) cmd(&V, C_DRAW, 20, 20, (int32_t)0xFFFF0000u);
+	settle();
+	check("  V draws 5 times: the desktop not drawn again", __mv_wm_bakes - b0, 0);
+	check("    what it drew is not there yet", desk_px(225, 175) != 0xF800, 1);
+	emu("EMU SHOTS 1 s3ref\n");
+	settle();
+	emu("EMU SHOTS 60 s3\n");
+	cmd(&K, C_CLOSE, 0, 0, 0);
+	quiet(1100);
+	emu("EMU SHOTS 1 s3end\n");
+	settle();
+	say("BAKECASE s3 either\n");        /* no frame with K gone and V as it was */
+	check("  K closed: it is there; MV_EV_VISIBLE 1", desk_px(225, 175) == 0xF800 && V.seen == 1 && V.told == 2, 1);
+	cmd(&V, C_DRAW, 60, 20, (int32_t)0xFF0000FFu);
+	settle();
+	check("  and in the other buffer", desk_px(225, 175) == 0xF800 && desk_px(265, 175) == 0x001F, 1);
+
+	static struct prog K2 = { 150, 100, 320, 260, 0xFF405060u };
+	start(&K2);
+	settle();
+	cmd(&V, C_DRAW, 20, 20, (int32_t)0xFF00FF00u);
+	settle();
+	check("covered again, draws: not there", desk_px(225, 175), 0xF800);
+	cmd(&K2, C_ALPHA, 128, 0, 0);
+	settle();
+	check("  K2 translucent: there, MV_EV_VISIBLE 1", desk_px(225, 175) == 0x07E0 && V.seen == 1, 1);
+	cmd(&K2, C_ALPHA, 255, 0, 0);
+	settle();
+	cmd(&V, C_DRAW, 20, 20, (int32_t)0xFF0000FFu);
+	settle();
+	check("  opaque, V draws: not there", desk_px(225, 175) == 0x07E0 && V.seen == 0, 1);
+	cmd(&K2, C_SHOW, 0, 0, 0);
+	settle();
+	check("  K2 hidden: there", desk_px(225, 175) == 0x001F && V.seen == 1, 1);
+	cmd(&K2, C_SHOW, 2, 0, 0);
+	settle();
+	cmd(&V, C_DRAW, 20, 20, (int32_t)0xFFFF0000u);
+	settle();
+	check("  shown, V draws: not there", desk_px(225, 175) == 0x001F && V.seen == 0, 1);
+	cmd(&K2, C_MOVE, 250, 100, 0);
+	settle();
+	check("  K2 moved aside (V half covered): there, MV_EV_VISIBLE 1", desk_px(225, 175) == 0xF800 && V.seen == 1, 1);
+	b0 = __mv_wm_bakes;
+	cmd(&V, C_DRAW, 20, 20, (int32_t)0xFF00FF00u);
+	settle();
+	check("  V draws where it is seen: at once", __mv_wm_bakes - b0 == 1 && desk_px(225, 175) == 0x07E0, 1);
+	cmd(&V, C_DRAW, 100, 20, (int32_t)0xFFFF0000u);
+	settle();
+	check("  where it is covered: not", __mv_wm_bakes - b0, 1);
+	cmd(&K2, C_MOVE, 150, 100, 0);
+	settle();
+	check("  K2 back over V", desk_px(305, 175) != 0xF800 && V.seen == 0, 1);
+	/* dragged with Alt + the left button: what was drawn is there before the button is up */
+	emu("EMU KEYS 226\n");
+	emu("EMU MOUSE 440 330 1 0\n");
+	quiet(300);
+	check("  K2 taken to be dragged, not moved yet: there already", desk_px(305, 175) == 0xF800 && __mv_wm_hw[0].x == 150, 1);   /* VBL may move it before wm runs */
+	emu("EMU MOUSE 200 150 1 0\n");
+	settle();
+	check("  K2 dragged, the button down: there", desk_px(305, 175) == 0xF800 && V.seen == 1, 1);
+	emu("EMU MOUSE 0 0 0 0\n");
+	emu("EMU KEYS 226u\n");
+	settle();
+	check("  dropped beside it", V.seen, 1);
+
+	/* a baked cover: Z on the layer, K3 and V under it in the desktop */
+	static struct prog K3 = { 150, 100, 320, 260, 0xFF405060u };
+	start(&K3);
+	cmd(&Z, C_SHOW, 2, 0, 0);
+	settle();
+	check("K3 baked over V", desk_px(225, 175) == c565(0x405060) && V.seen == 0, 1);
+	b0 = __mv_wm_bakes;
+	cmd(&V, C_DRAW, 20, 20, (int32_t)0xFF0000FFu);
+	settle();
+	check("  V draws: the desktop not drawn again", __mv_wm_bakes - b0, 0);
+	cmd(&K3, C_CLOSE, 0, 0, 0);
+	settle();
+	check("  K3 closed: there", desk_px(225, 175) == 0x001F && V.seen == 1, 1);
+	int told = V.told;
+	cmd(&V, C_SHOW, 0, 0, 0);
+	settle();
+	cmd(&V, C_SHOW, 1, 0, 0);
+	settle();
+	check("V hidden and shown by its own program: no MV_EV_VISIBLE", V.told, told);
+	mv_task_kill(V.t); mv_task_kill(K.t); mv_task_kill(K2.t); mv_task_kill(K3.t); mv_task_kill(Z.t);
 
 	say("O4BAKE END %d WRONG\n", bad);
 	__mv_wm_quit(0);

@@ -16,6 +16,7 @@
 #define MV_WIN_FULLSCREEN 0x0020        /* the whole screen, no desktop behind (games, players) */
 #define MV_WIN_LAYER      0x0040        /* always on its own hardware layer (video): MV_EBUSY if none is free */
 #define MV_WIN_HIDDEN     0x0080        /* opened hidden: mv_win_show later */
+#define MV_WIN_VISIBILITY 0x0200        /* О55 (OS-API 102): it takes MV_EV_VISIBLE; an older system: never sent, take the window as seen */
 #define MV_WIN_DIALOG     0x0100        /* with MV_WIN_DECOR: only "close" in the title, never minimised or maximised */
 
 struct mv_win_new {
@@ -49,6 +50,7 @@ struct mv_win_new {
 #define MV_EV_MENU        17            /* О4.7: key = the chosen item's id; 0: a context menu closed with no choice */
 #define MV_EV_JOY         19            /* О25 (OS-API 93): a gamepad changed: key = the port (MV_JOY_PANEL: the buttons), buttons = MV_JOY_* now; no repeats */
 #define MV_EV_LOOK        20            /* О27 (OS-API 95): the look changed (mv_look): draw everything again; only to programs that called mv_look */
+#define MV_EV_VISIBLE     21            /* О55 (OS-API 102): key 0: nothing of the window is seen (minimised, wholly covered): no need to draw; 1: seen again: draw what changed; only to MV_WIN_VISIBILITY windows */
 #define MV_EV_OPEN        18            /* О6.2 (OS-API 61 о): text = what to open (mv_app_open's arg); to the window of mv_win_opens */
 
 #define MV_MOD_SHIFT  0x0001

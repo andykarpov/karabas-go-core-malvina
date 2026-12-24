@@ -601,7 +601,7 @@ tells there is something (for `mv_wait` with other bits).
 **Windows**
 
 `mv_win_t *mv_win_open(const struct mv_win_new *n)`
-:   Opens a window: title, place (`MV_WIN_CENTER`: centred), content size, flags `MV_WIN_*`, format, transparency, minimum size. NULL and `errno`; `MV_EBUSY`: no free layer when one is needed.
+:   Opens a window: title, place (`MV_WIN_CENTER`: centred), content size, flags `MV_WIN_*`, format, transparency, minimum size. NULL and `errno`; `MV_EBUSY`: no free layer when one is needed. With the flag `MV_WIN_VISIBILITY` the window gets `MV_EV_VISIBLE`: `key` 0: nothing of it is seen (minimised or wholly covered), no need to draw; 1: seen again, draw what changed. An older system never sends it: take the window as seen until a 0 comes.
 
 `void mv_win_close(mv_win_t *w)`
 :   Closes a window.
