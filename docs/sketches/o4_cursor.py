@@ -111,7 +111,7 @@ def sprite(fn, fill, line):
     big = Image.alpha_composite(under, big)
     a = np.asarray(big.split()[3]).astype(np.float32)
     sh = Image.fromarray(a.astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.0 * S))
-    sh = np.roll(np.roll(np.asarray(sh).astype(np.float32), 2 * S, 0), 1 * S, 1) * 0.45
+    sh = np.pad(np.asarray(sh).astype(np.float32), ((2 * S, 0), (S, 0)))[:N * S, :N * S] * 0.45   # shifted, not rolled round to the other edge
     rgb = np.asarray(big.convert('RGB')).astype(np.float32) * (a[..., None] / 255)
     al = a + sh * (1 - a / 255)                           # the shape over its shadow (black)
     out = np.dstack([rgb, al]).reshape(N, S, N, S, 4).mean(axis=(1, 3))

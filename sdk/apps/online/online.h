@@ -138,7 +138,7 @@ static int onl_no_module(void)                  /* a ZiFi32 alone: it gives no s
 #define ONL_MAX 24
 struct onl_service { char name[32], host[64], about[96]; int port, own;
 #ifdef ONL_PAGES
-	int cp;
+	int cp, plain;                  /* plain: without RIPscrip */
 #endif
 };
 static struct onl_service onl_s[ONL_MAX];
@@ -154,6 +154,9 @@ static void onl_add(const char *name, const char *host, int port, const char *ab
 	snprintf(s->about, sizeof s->about, "%s", about);
 	s->port = port;
 	s->own = own;
+#ifdef ONL_PAGES
+	s->cp = s->plain = 0;
+#endif
 }
 static int onl_port(const char *s)              /* 1 .. 65535, else 0 */
 {
@@ -167,7 +170,14 @@ static int onl_port(const char *s)              /* 1 .. 65535, else 0 */
 }
 #ifdef ONL_PAGES
 static const char *const onl_pages[ONL_PAGES];
-static int onl_cp(const char *s) { int v = onl_port(s); return v < ONL_PAGES ? v : 0; }
+static int onl_cp(char *s, int *plain)          /* the code page, <TAB>1: without graphics */
+{
+	char *q = strchr(s, '\t');
+	if (q) *q++ = 0;
+	*plain = q && *q == '1';
+	int v = onl_port(s);
+	return v < ONL_PAGES ? v : 0;
+}
 #endif
 static void onl_cfg_read(void (*line)(const char *key, int v))  /* after the built-in services were added */
 {
@@ -196,13 +206,16 @@ static void onl_cfg_read(void (*line)(const char *key, int v))  /* after the bui
 			if (*v && *h && onl_port(p)) onl_add(v, h, onl_port(p), "", 1);
 #ifdef ONL_PAGES
 			else continue;
-			if (g && onl_ns && onl_s[onl_ns - 1].own && !strcmp(onl_s[onl_ns - 1].host, h)) onl_s[onl_ns - 1].cp = onl_cp(g);
+			if (g && onl_ns && onl_s[onl_ns - 1].own && !strcmp(onl_s[onl_ns - 1].host, h)) onl_s[onl_ns - 1].cp = onl_cp(g, &onl_s[onl_ns - 1].plain);
 		} else if (!strcmp(ln, "page")) {               /* a built-in one's: code page<TAB>host<TAB>port */
 			char *h = strchr(v, '\t'), *p = h ? strchr(h + 1, '\t') : 0;
 			if (!p) continue;
 			*h++ = 0;
 			*p++ = 0;
-			for (int i = 0; i < onl_ns; i++) if (!onl_s[i].own && !strcmp(onl_s[i].host, h) && onl_s[i].port == onl_port(p)) onl_s[i].cp = onl_cp(v);
+			char *f = strchr(p, '\t');
+			if (f) *f++ = 0;
+			int none, cp = onl_cp(v, &none);
+			for (int i = 0; i < onl_ns; i++) if (!onl_s[i].own && !strcmp(onl_s[i].host, h) && onl_s[i].port == onl_port(p)) { onl_s[i].cp = cp; onl_s[i].plain = f && *f == '1'; }
 #endif
 		} else line(ln, atoi(v));
 	}
@@ -215,8 +228,8 @@ static void onl_cfg_write(const char *lines)            /* lines: the program's 
 	if (*onl_last) n += snprintf(b + n, sizeof b - (size_t)n, "last %s\n", onl_last);
 #ifdef ONL_PAGES
 	for (int i = 0; i < onl_ns; i++)
-		if (onl_s[i].own) n += snprintf(b + n, sizeof b - (size_t)n, "service %s\t%s\t%d\t%d\n", onl_s[i].name, onl_s[i].host, onl_s[i].port, onl_s[i].cp);
-		else n += snprintf(b + n, sizeof b - (size_t)n, "page %d\t%s\t%d\n", onl_s[i].cp, onl_s[i].host, onl_s[i].port);
+		if (onl_s[i].own) n += snprintf(b + n, sizeof b - (size_t)n, "service %s\t%s\t%d\t%d%s\n", onl_s[i].name, onl_s[i].host, onl_s[i].port, onl_s[i].cp, onl_s[i].plain ? "\t1" : "");
+		else n += snprintf(b + n, sizeof b - (size_t)n, "page %d\t%s\t%d%s\n", onl_s[i].cp, onl_s[i].host, onl_s[i].port, onl_s[i].plain ? "\t1" : "");
 #else
 	for (int i = 0; i < onl_ns; i++)
 		if (onl_s[i].own) n += snprintf(b + n, sizeof b - (size_t)n, "service %s\t%s\t%d\n", onl_s[i].name, onl_s[i].host, onl_s[i].port);

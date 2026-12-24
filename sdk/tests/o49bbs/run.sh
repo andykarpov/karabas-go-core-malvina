@@ -101,6 +101,15 @@ zmutant() {   # $1 = what, $2 = sed script on apps/bbs/zfiles.h
 	if MALVINA_EMU_STOP_WRONG=1 O49_TIMEOUT=200 passes "$T/m.mvx"; then echo "o49bbs: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
+rmutant() {   # $1 = what, $2 = sed script on apps/bbs/ripscr.h
+	mut_gate "$SDK/apps/bbs/ripscr.h" || return 0
+	sed "$2" "$SDK/apps/bbs/ripscr.h" > "$T/ripscr.h"
+	cmp -s "$SDK/apps/bbs/ripscr.h" "$T/ripscr.h" && { echo "o49bbs: mutation '$1' changed nothing"; exit 1; }
+	sed "s|\"../online/online.h\"|\"$SDK/apps/online/online.h\"|; s|\"ripscr.h\"|\"$T/ripscr.h\"|" "$SDK/apps/bbs/bbs.c" > "$T/bbs.c"
+	$REBUILD BBS_SRC="$T/bbs.c" BBS_OUT="$T/m" > /dev/null 2>&1 || { echo "o49bbs: mutation '$1' does not build"; exit 1; }
+	if MALVINA_EMU_STOP_WRONG=1 O49_TIMEOUT=200 passes "$T/m.mvx"; then echo "o49bbs: mutation '$1' NOT caught"; exit 1; fi
+	n=$((n + 1))
+}
 mutant() {   # $1 = what, $2 = sed script on apps/bbs/bbs.c
 	mut_gate "$SDK/apps/bbs/bbs.c" || return 0
 	sed "$2" "$SDK/apps/bbs/bbs.c" > "$T/bbs.c"
@@ -144,4 +153,12 @@ zmutant "a broken file stays"                      's/^\tmv_unlink(z_part);$//'
 zmutant "over a file that is there"                's/if (!z_there(z_path) \&\& !z_there(z_part)) break;/break;/'
 zmutant "the end of the buffer not written"        's/int no = whole ? z_flush() : 0;/int no = 0;/'
 mutant "a file's window behind the screen's"       's/^\t\t\tif (ev.type == MV_EV_FOCUS_IN .*$//'
+rmutant "a button let go beside it: pressed"        's/^\t\tif (i == k) r_press(k); .*$/\t\tr_press(k);/'
+rmutant "any file into the BBS's folder"           's/^\tif (strcmp(e, ".RIP") .*$//'
+rmutant "a file by XMODEM waited for"              's/^\telse if (s\[2\] == .0.) say(.*$//'
+rmutant "a picture looked at may write"            's/ || (write \&\& \*v_nm)//'
+rmutant "Tab always the picture's"                 's/if (!ron || !up_at || r_dw || z_busy() || !r_tabs || !G->nf) return 0;/if (!ron) return 1;/'
+rmutant "a picture asks in the middle of a click"   's/r_in++; ripf_play(\(.*\); r_in--;/ripf_play(\1;/'
+rmutant "Tab onto a field nobody sees"              's/^\t\tif (!r_seen(&G->f\[i\], &r)) continue;$//'
+rmutant "a space presses too"                       "s/c == 13 && r_sel_ok()/(c == 13 || c == ' ') \&\& r_sel_ok()/"
 echo "o49bbs: $n mutations caught"

@@ -129,6 +129,40 @@
 99 Спершу попросіть BBS принять файл (Upload) по ZMODEM. Як вона буде його ждать, вопрос, який файл слать, вилізе сам.
 # The file was not received whole, it is not kept.
 100 Файл принявся не весь, його не зберегли.
+# RIP graphics
+101 Графіка RIP
+# Proportions 4:3
+102 Пропорції 4:3
+# The BBS offers a choice
+110 BBS дає вибрать
+# The BBS asks
+111 BBS питає
+# Choose:
+112 Вибирайте:
+# Remember the answer for this BBS
+113 Запомнить отвєт для цеї BBS
+# The variable %s. Without your answer the BBS gets an empty line.
+114 Перемінна %s. Без вашого отвєта на BBS піде пустий рядок.
+# Choose
+115 Вибрать
+# Answer
+116 Отвітить
+# Do not answer
+117 Не отвічать
+# RIP: letters by A. V. Hershey, Unscii by Viznut
+118 RIP: букви А. В. Херші та Unscii (Viznut)
+# RIPscrip is a trademark of TeleGrafix Communications, Inc.
+119 RIPscrip — товарний знак TeleGrafix Communications, Inc.
+# Open a picture .rip…
+120 Открить картинку .rip…
+# A RIPscrip picture
+121 Картинка RIPscrip
+# receiving a picture: %s, %d %%
+122 приймаємо картинку: %s, %d %%
+# receiving a picture: %s
+123 приймаємо картинку: %s
+# On a RIP picture Tab goes from button to button, Enter presses it.
+124 На картинці RIP кнопка Tab ходить по кнопках, Enter нажимає.
 # %s: not found
 200 %s: не найшли
 # %s:%s: no connection

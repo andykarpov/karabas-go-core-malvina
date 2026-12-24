@@ -18,6 +18,14 @@ static uint8_t z_q[8192];               /* to the line, telnet and all: a full p
 static uint32_t z_qn, z_qa;
 static uint8_t z_b[16384];              /* to the card: many at once */
 static uint32_t z_bn;
+/* О53: |9 said what comes: pictures for the BBS's own folder (ripscr.h), no window, over older ones; Esc breaks it off */
+static int z_pic;                       /* its type + 1; 0: a file for the user */
+static uint64_t z_soon;                 /* they begin before that */
+static int z_soon_type;
+static int r_rx_open(const char *sent, uint32_t size);  /* z_name, z_path, z_part: 0, 1 not wanted, -1 */
+static int r_rx_more(uint32_t n);                       /* 0, -1: more than it may be */
+static void r_rx_done(int whole);
+static void r_rx_end(void);
 
 static uint32_t z_ms(void) { return (uint32_t)(mv_time_us() / 1000); }
 static int z_busy(void) { return zon && Z.kind != ZM_PEEK; }
@@ -54,6 +62,7 @@ static int z_flush(void)
 static int z_write(void *ctx, const uint8_t *b, uint32_t n)
 {
 	(void)ctx;
+	if (z_pic && r_rx_more(n)) return -1;
 	while (n) {
 		uint32_t k = sizeof z_b - z_bn;
 		if (k > n) k = n;
@@ -73,8 +82,9 @@ static int z_close(void *ctx, int whole)
 	if (mv_close(z_fd) < 0) no = -1;
 	z_fd = -1;
 	z_bn = 0;
-	if (whole && !no && mv_rename(z_part, z_path) == 0) { z_made = 0; return 0; }
+	if (whole && !no && mv_rename(z_part, z_path) == 0) { z_made = 0; if (z_pic) r_rx_done(1); return 0; }
 	mv_unlink(z_part);
+	if (z_pic) r_rx_done(0);
 	if (z_made) mv_rmdir("/sd2/Downloads");
 	z_made = 0;
 	return -1;
@@ -195,7 +205,14 @@ static int z_open(void *ctx, const char *sent, uint32_t size)
 {
 	char n[ZM_NAME], d[24];
 	(void)ctx;
-	(void)size;
+	if (z_pic) {
+		int r = r_rx_open(sent, size);
+		if (r) return r;
+		z_bn = 0;
+		z_fd = mv_open(z_part, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+		foot();
+		return z_fd < 0 ? -1 : 0;
+	}
 	zm_name(n, sizeof n, sent);
 	int32_t r = mv_mkdir("/sd2/Downloads", 0755);
 	int sd2 = r == 0 || r == MV_EEXIST;
@@ -251,12 +268,15 @@ static void z_off(void)                 /* the line is the terminal's again */
 	if (z_qa < z_qn) onl_send(z_q + z_qa, z_qn - z_qa);
 	z_qa = z_qn = 0;
 	if (Z.kind == ZM_SEND && z_fd >= 0) { mv_close(z_fd); z_fd = -1; }
+	z_pic = 0;
 	foot();
 	menu_set();
 }
 static void z_over(void)
 {
+	const int pic = z_pic;
 	z_off();
+	if (pic) { r_rx_end(); return; }
 	if (Z.kind == ZM_PEEK) {
 		if (Z.why != ZM_OK) return;
 		z_wait = mv_time_us();
@@ -271,6 +291,8 @@ static void z_found(void *ctx, int waits)       /* bbscore.c saw a start */
 {
 	(void)ctx;
 	if (zon) z_over();                      /* one just ended, among the same bytes */
+	z_pic = !waits && mv_time_us() < z_soon ? z_soon_type + 1 : 0;
+	z_soon = 0;                             /* for this once */
 	zm_start(&Z, &z_io, waits ? ZM_PEEK : ZM_RECV, z_ms());
 	z_begin();
 	zm_feed(&Z, (const uint8_t *)(waits ? "**\030B01" : "**\030B00"), 6);
@@ -291,6 +313,7 @@ static void z_go(void)                  /* the program's loop: what goes out, wh
 	if (!Z.on) { z_over(); return; }
 	if (Z.why == ZM_CANCEL) z_shut();
 	else if (zw && !*z_said && mv_time_us() - z_shown > 300000) z_text();
+	else if (z_pic && mv_time_us() - z_shown > 300000) { z_shown = mv_time_us(); foot(); }
 }
 static void z_start_send(const char *path)
 {

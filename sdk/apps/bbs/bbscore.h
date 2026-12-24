@@ -43,17 +43,22 @@ struct bb {
 	uint8_t stars, zn;
 	void (*found)(void *ctx, int waits);
 	uint32_t (*take)(void *ctx, const uint8_t *b, uint32_t n);
+	void (*pic)(void *ctx, const uint8_t *b, uint32_t n);   /* О53: set: what is for the screen goes there, bb_put() brings it here */
 	void *ctx;
 };
 
 extern const uint8_t bb_font[][16];
 void bb_init(struct bb *b, uint32_t *ring, int cp);     /* send, ctx: set after it */
 void bb_feed(struct bb *b, const uint8_t *s, uint32_t n);
+void bb_put(struct bb *b, const uint8_t *s, uint32_t n);        /* on the screen, no telnet */
+int bb_glyph(uint32_t c);                               /* of bb_font, -1: none */
+int bb_byte(int cp, uint8_t c);                         /* a byte's glyph, not in UTF-8 */
 void bb_binary(struct bb *b);                           /* 8 bits asked for, both ways */
 void bb_send(const struct bb *b, const uint8_t *s, uint32_t n);  /* a file's bytes: 255 twice, CR NUL when it is not 8 bits */
 void bb_cp(struct bb *b, int cp);                       /* another code page: what is on the screen read anew */
 const uint32_t *bb_line(const struct bb *b, int r, int back);   /* the row r with the screen "back" lines up */
 int bb_text(const struct bb *b, int back, char *out, int n);    /* the 25 rows as UTF-8, no spaces at the ends */
 int bb_key(const struct bb *b, uint32_t c, uint8_t out[8]);     /* a character typed -> its bytes; 0: not in the code page */
+int bb_utf8(int cp, const char *s, char *out, int n);   /* a line in the BBS's characters -> UTF-8; its length */
 int bb_utf(const char **s, const char *end, uint32_t *c);       /* the next character of a UTF-8 text; 0: the end */
 #endif
