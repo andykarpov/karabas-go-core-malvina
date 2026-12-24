@@ -34,12 +34,6 @@ static uint8_t map[WH][WW], line[PAN_W];
 static const uint8_t bayer[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
 
 /* ---------------------------------------------------------------- colours */
-static uint32_t mix(uint32_t a, uint32_t b, int f)       /* f 0..256 */
-{
-	uint32_t r = 0;
-	for (int s = 16; s >= 0; s -= 8) r |= (uint32_t)(((int)(a >> s & 255) * (256 - f) + (int)(b >> s & 255) * f) >> 8) << s;
-	return r;
-}
 static uint32_t ramp(const uint32_t *c, int n, int i, int of)        /* i of 0..of on the way through n colours */
 {
 	if (i < 0) i = 0;
@@ -110,19 +104,7 @@ static uint16_t still(int x, int y, int l)   /* a pixel of the logo that does no
 }
 static void letter(uint32_t strip, uint32_t stride, int x, int g, int k)
 {
-	const uint8_t *s = p1_glyph + p1_gofs[g];
-	int w = p1_gw[g];
-	vram_at(strip);
-	for (int y = 0; y < GH; y++) {
-		volatile uint16_t *d = (volatile uint16_t *)VRAM(strip + (uint32_t)y * stride + (uint32_t)x * 2);
-		const uint16_t *c = ink[k][y];
-		for (int i = 0; i < w; i += 2, s++, d += 2) {
-			if (!*s) continue;
-			int a = *s >> 4, b = *s & 15;            /* an outline does not go over the letter before */
-			if (a && (a > 7 || !d[0])) d[0] = c[a];
-			if (b && (b > 7 || !d[1])) d[1] = c[b];
-		}
-	}
+	glyph(strip + (uint32_t)x * 2, stride, p1_glyph + p1_gofs[g], p1_gw[g], GH, (const uint16_t (*)[16])ink[k]);
 }
 static int stage, count;
 static void next(void) { stage++; count = 0; }
@@ -317,7 +299,7 @@ void part1(void)
 			text = intro; stride = INTRO_W * 2;
 			if (logo_t < 0 && sx >= AT_LOGO) logo_t = 0;
 			if (sea_t < 0 && sx >= AT_MUSIC) {
-				sea_t = 0; song_start(song1);
+				sea_t = 0; song_start(song1, 1);
 #ifdef STAT
 				printf("song at frame %lu\n", (unsigned long)SYS_FRAME);
 #endif

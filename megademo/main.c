@@ -1,4 +1,4 @@
-/* Malvina Megademo: the parts in their order, the keys, the way out. So far: Shick, part 1. */
+/* Malvina Megademo: the parts in their order, the keys, the way out. So far: Shick, parts 1 and 2. */
 #include <stdio.h>
 #include "mega.h"
 
@@ -23,6 +23,10 @@ int keys(void)
 	while (KBD_COUNT) {
 		uint16_t k = KBD_DATA;
 		if (k == MV_KEY_ESC) leave();
+#ifdef LEADS                                 /* part 1's lead by ear: 1 saw, 2 quieter, 3 polysynth, 4 square, 5 calliope, 6 flute, 7 brass */
+		extern void song_lead(int k);
+		if (k >= MV_KEY_1 && k < MV_KEY_1 + 7) song_lead(k - MV_KEY_1);
+#endif
 		if (k == MV_KEY_SPACE || k == MV_KEY_ENTER) r = 1;
 	}
 	return r;
@@ -42,10 +46,47 @@ void leave(void)
 	(*(void (**)(void))0xF00004)();
 	for (;;) ;
 }
+uint32_t mix(uint32_t a, uint32_t b, int f)
+{
+	uint32_t r = 0;
+	for (int s = 16; s >= 0; s -= 8) r |= (uint32_t)(((int)(a >> s & 255) * (256 - f) + (int)(b >> s & 255) * f) >> 8) << s;
+	return r;
+}
+uint16_t argb4(uint32_t c, int a)
+{
+	return (uint16_t)(a << 12 | (((c >> 16 & 255) * 15 + 120) >> 8) << 8 | (((c >> 8 & 255) * 15 + 120) >> 8) << 4 | ((c & 255) * 15 + 120) >> 8);
+}
+void glyph(uint32_t at, uint32_t stride, const uint8_t *s, int w, int h, const uint16_t (*ink)[16])
+{
+	vram_at(at);
+	for (; h; h--, at += stride, ink++) {
+		volatile uint16_t *d = (volatile uint16_t *)VRAM(at);
+		const uint16_t *c = *ink;
+		for (int i = 0; i < w; i += 2, s++, d += 2) {
+			if (!*s) continue;
+			int a = *s >> 4, b = *s & 15;            /* an outline does not go over the letter before */
+			if (a && (a > 7 || !d[0])) d[0] = c[a];
+			if (b && (b > 7 || !d[1])) d[1] = c[b];
+		}
+	}
+}
+static void next(void)                       /* between the parts: dark and silent */
+{
+	song_stop();
+	blt_wait();
+	for (int i = 0; i < VID_NWIN; i++) VID_WIN[i].ctrl = 0;
+	for (int i = 0; i < 4; i++) VID_SPR[i].ctrl = 0;
+	mv_wait_frame(); mv_wait_frame();
+	mv_vram_free_all();
+}
 int main(void)
 {
 	mv_video_mode(MV_MODE_800x600);
 	VID_BACKCOL = 0;
-	part1();
+#ifndef PART
+#define PART 0
+#endif
+	if (PART <= 1) { part1(); next(); }
+	part2();
 	leave();
 }
