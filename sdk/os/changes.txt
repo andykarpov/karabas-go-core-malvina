@@ -1,5 +1,9 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.23 2026-12-24
+Kis-Kis Concert, a children's game about cats, is in the image; on older systems install it from the Catalogue. The system itself is as in 0.22.
+ru «Кис-кис концерт», детская игра про кошек, теперь в образе; в прежней системе ставится из «Каталога». Сама система — как 0.22.
+uk «Кіс-кіс концерт», дитяча гра про котів, тепер в образі; у старій системі ставиться з «Каталогу». Сама система — як 0.22.
 = 0.22 2026-12-24
 Windows that are minimised or wholly covered are not redrawn on the desktop: the system does less work.
 ru Свёрнутые и полностью закрытые окна больше не перерисовываются на столе: система делает меньше лишней работы.
