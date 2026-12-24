@@ -1536,6 +1536,29 @@ static void boot_bar(int part)          /* as the boot ROM draws it (src/sw/load
 		mv_fill(bootpic, &(mv_rect_t){ (int16_t)(x + i), (int16_t)(y + (e ? 2 : 1)), 1, (int16_t)(e ? 4 : 6) }, c);
 	}
 }
+char __mv_wm_boot_ver[48];              /* О55: the version's line on the boot screen, as drawn (the tests) */
+#define BOOT_VER_Y 424                  /* its baseline: between the motto and the bar (sketch o55-version.png) */
+static void boot_version(void)          /* once: over the picture. The kernel's number: right for a system from the Catalogue too */
+{
+	if (__mv_wm_boot_ver[0] || !f_r14) return;
+	struct mv_os_info oi = { .size = sizeof oi };
+	mv_os_info(&oi);
+	const uint32_t v[3] = { oi.version >> 8, oi.version & 255, oi.patch };
+	char *o = __mv_wm_boot_ver, *e = o + sizeof __mv_wm_boot_ver - 12;   /* 12: a number whole */
+	for (const char *f = T(165, "Version %s"); *f && o < e; f++) {
+		if (f[0] != '%' || f[1] != 's') { *o++ = *f; continue; }
+		f++;
+		for (int k = 0; k < (oi.patch ? 3 : 2) && o < e; k++) {   /* 0.22, 0.21.2 */
+			if (k) *o++ = '.';
+			if (v[k] > 99) *o++ = (char)('0' + v[k] / 100 % 10);
+			if (v[k] > 9) *o++ = (char)('0' + v[k] / 10 % 10);
+			*o++ = (char)('0' + v[k] % 10);
+		}
+	}
+	*o = 0;
+	mv_text(bootpic, f_r14, (SW - mv_text_width(f_r14, __mv_wm_boot_ver, -1)) / 2, BOOT_VER_Y, __mv_wm_boot_ver, -1, BOOT_STEP_COL);
+	rect_add(&dmg, &(struct brect){ 0, BOOT_VER_Y - 16, SW, BOOT_VER_Y + 8 });
+}
 static int32_t boot_step(int32_t k)     /* WM_BOOT: the bar on from the ROM's 60 %, the step under it */
 {
 	if (!bootpic || desk_on) return 0;
@@ -1543,6 +1566,7 @@ static int32_t boot_step(int32_t k)     /* WM_BOOT: the bar on from the ROM's 60
 	mv_copy(bootpic, 0, BOOT_STRIP_Y, bootpic, &(mv_rect_t){ 0, SH, SW, BOOT_STRIP_H });
 	boot_bar(k == WM_BOOT_SOUND ? 80 : 100);   /* О15.7: the bar ends full (was 75 / 90, never 100) */
 	if (!f_r14) f_r14 = mv_font_open(0, 14, 0);
+	boot_version();
 	const char *t = k == WM_BOOT_SOUND ? T(42, "Sound\xe2\x80\xa6") : T(43, "Desktop\xe2\x80\xa6");
 	if (f_r14) mv_text(bootpic, f_r14, (SW - mv_text_width(f_r14, t, -1)) / 2, BOOT_STEP_Y, t, -1, BOOT_STEP_COL);
 	rect_add(&dmg, &(struct brect){ 0, BOOT_BAR_Y, SW, BOOT_STRIP_Y + BOOT_STRIP_H });
