@@ -1,5 +1,12 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.22 2026-12-24
+Windows that are minimised or wholly covered are not redrawn on the desktop: the system does less work.
+ru Свёрнутые и полностью закрытые окна больше не перерисовываются на столе: система делает меньше лишней работы.
+uk Згорнуті та повністю закриті вікна більше не перемальовуються на столі: система робить менше зайвого.
+The start screen shows the version; the strip with technical data appears there only if the start stands still.
+ru На экране загрузки видна версия; полоса с техническими данными появляется там, только если запуск стоит.
+uk На екрані завантаження видно версію; смуга з технічними даними з’являється там, лише якщо запуск стоїть.
 = 0.21.2 2026-12-24
 In the image: BBS 1.3 with NAPLPS graphics; on older systems it comes from the Catalogue. The system itself is as in 0.21.1.
 ru В образе — «BBS» 1.3 с графикой NAPLPS; в прежней системе ставится из «Каталога». Сама система — как 0.21.1.

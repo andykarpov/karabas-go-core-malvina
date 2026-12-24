@@ -1,3 +1,7 @@
+= 1.2.3 2026-12-24
+Draws nothing while its window is covered or minimised (Malvina 0.22); alarms and the timer go on.
+ru Не рисует, пока окно закрыто или свёрнуто (Malvina 0.22); будильники и таймер идут.
+uk Не малює, доки вікно закрите або згорнуте (Malvina 0.22); будильники й таймер ідуть.
 = 1.2.2 2026-12-23
 In the group "Utilities" of the menu Programs (Malvina 0.18)
 ru В группе «Утилиты» меню «Программы» (Malvina 0.18)

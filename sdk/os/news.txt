@@ -1,6 +1,6 @@
-BBS 1.3 with NAPLPS graphics is in the disk image; the system itself is as in 0.21.1
-In this system update BBS in the Catalogue of programs
-ru «BBS» 1.3 с графикой NAPLPS — в образе диска; сама система — как 0.21.1
-ru В этой системе обновите «BBS» в «Каталоге программ»
-uk «BBS» 1.3 з графікою NAPLPS — в образі диска; сама система — як 0.21.1
-uk У цій системі оновіть «BBS» у «Каталозі програм»
+Covered and minimised windows are not redrawn: less work for the system
+The version is on the start screen
+ru Закрытые и свёрнутые окна не перерисовываются: меньше лишней работы
+ru На экране загрузки видна версия системы
+uk Закриті та згорнуті вікна не перемальовуються: менше зайвої роботи
+uk На екрані завантаження видно версію системи
