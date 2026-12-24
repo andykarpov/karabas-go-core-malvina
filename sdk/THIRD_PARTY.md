@@ -14,6 +14,7 @@
 | `apps/plasma/platofont.h` | The characters of a PLATO terminal, 8 x 16 (`font.h`, the same bytes in our table) | PLATOTerm for the X68000 (github.com/tschak909/platotermx68000, Thomas Cherryhomes), taken 2026-12-23 | GPL 3 |
 | `apps/videotex/vdfont.h` | The characters of the SAA5050 (`apps/videotex/mkvdfont.py` from `bedstead.c`) | Bedstead (bjh21.me.uk/bedstead, Ben Harris, Simon Tatham and others), taken 2026-12-23 | CC0 |
 | `apps/bbs/bbfont.h` | The characters of a PC, 8 x 16 (`apps/bbs/mkbbfont.py` from `u_vga16.bdf`; the licence is in the file) | The Unicode VGA font by Dmitry Bolkhovityanov, from the Debian package console-setup, taken 2026-12-23 | MIT |
+| `apps/bbs/napfont.h` | The letters of NAPLPS, 8 x 16 to 16 x 32 (`apps/bbs/mknapfont.py`) | Terminus Font Bold by Dimitar Zhekov, from the Debian package console-setup, taken 2026-12-24 | SIL OFL 1.1, `apps/bbs/OFL-Terminus.txt` |
 | `apps/plasma/platocore.c` | The PLATO protocol, written again after PAD (`protocol.c`): the same behaviour, our code | PAD by Steve Peltz, 1990, in PLATOTermAmiga (github.com/tschak909/platotermamiga); its header: "can be considered public domain" | ours |
 | `tests/o6demo/media/` | The demo image's music: two MODs, one MP3, a radio playlist (`README.md` there: authors, sources) | OpenGameArt (Victor M. Leao, "Bitcrushing"), Wikimedia Commons (Musopen) | CC BY 4.0 (the MODs), CC0 (the MP3) |
 

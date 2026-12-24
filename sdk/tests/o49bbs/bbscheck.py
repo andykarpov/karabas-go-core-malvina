@@ -9,8 +9,8 @@ import sys
 from PIL import Image
 
 MASK = {'b1': [(400, 25 + 42 + 240, 160, 20)], 'b2': [(100, 25 + 84, 90, 24)], 'b9': [(600, 0, 200, 24)]}
-MASK.update((k, [(600, 0, 200, 24)]) for k in ('b13', 'b14', 'b15', 'b16', 'b17', 'b18', 'c3', 'c4', 'c8'))
-SAME = [('b5', 'b7'), ('b3', 'b11')]                    # after the history; blinking there and back
+MASK.update((k, [(600, 0, 200, 24)]) for k in ('b13', 'b14', 'b15', 'b16', 'b17', 'b18', 'c3', 'c4', 'c8', 'd2'))
+SAME = [('b5', 'b7'), ('b3', 'b11'), ('d8', 'd10')]                    # after the history; blinking there and back
 
 
 def main():

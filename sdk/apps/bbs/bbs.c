@@ -2,7 +2,7 @@
 /* Malvina OS: /disk/Programs/BBS.mvx, «BBS» (О49, the approved sketch docs/sketches/o49-bbs.png A - D): a telnet terminal for
  * bulletin boards. The first page: the BBSes (apps/online/online.h); then the screen, 80 x 25 characters of 8 x 16 dots, and a
  * line under it. Telnet, the code pages and the screen: bbscore.c (built on the PC too: tests/o49bbs). Files by ZMODEM: zfiles.h.
- * RIPscrip's pictures and buttons: ripscr.h.
+ * RIPscrip's pictures and buttons: ripscr.h. NAPLPS, pictures from the card: napscr.h.
  * What is seen is compared with what should be, a run of changed places is drawn in SRAM and put into the window.
  * The BBS takes nearly every Ctrl + letter, Esc and the F keys: the program's own keys are with Alt, Shift or Ins. */
 #include <stdio.h>
@@ -89,8 +89,9 @@ static void glyph(uint32_t *d, uint32_t c)
 		d[3] = t[v & 3];
 	}
 }
-static int ron;                         /* ripscr.h: a picture is the screen */
+static int ron, non;                    /* a picture is the screen: ripscr.h, napscr.h (it is over the other) */
 static void r_show(void);
+static void n_show(void);
 static int scr_h(void);
 static void forget(void) { memset(seen, 0xFF, sizeof seen); }
 static void show(void)                  /* what has changed: to the window */
@@ -98,6 +99,7 @@ static void show(void)                  /* what has changed: to the window */
 	static int cur_x = -1, cur_y;
 	mv_surface_t *s = term ? mv_win_surface(w) : 0;
 	int x0 = BB_W, y0 = BB_H, x1 = 0, y1 = 0;
+	if (non) { n_show(); return; }
 	if (ron) { r_show(); return; }
 	if (!s) return;
 	uint32_t gone = B.total - seen_total;
@@ -172,6 +174,7 @@ static uint32_t shown_s = ~0u;
 static int z_busy(void);
 static int r43;
 static const char *r_foot(char *b, size_t n);   /* ripscr.h: a picture that comes; 0: none */
+static const char *n_foot(char *b, size_t n);   /* napscr.h: a file is looked at; 0: none */
 static const char *v_name(void);                /* a picture from the card is looked at: its name, else 0 */
 
 static void foot(void)                  /* the line under the screen: the connection, how it is read */
@@ -192,11 +195,12 @@ static void foot(void)                  /* the line under the screen: the connec
 	mv_fill(s, &dot[0], c);
 	mv_fill(s, &dot[1], c);
 	mv_text(s, r11, x + 10, y + 18, b, -1, c);
-	if (r_foot(b, sizeof b)) {}
+	if (r_foot(b, sizeof b) || n_foot(b, sizeof b)) {}
 	else if (back) snprintf(b, sizeof b, T(13, "%d lines up    Shift+PgDn — down"), back);
 	else {
 		const char *k = z_busy() ? "ZMODEM" : full ? T(14, "F11 — a window") : T(15, "F11 — full screen");
-		if (ron) snprintf(b, sizeof b, "RIP %s    %s", r43 ? "4:3" : "640×350", k);
+		if (non) snprintf(b, sizeof b, "NAPLPS    %s", k);
+		else if (ron) snprintf(b, sizeof b, "RIP %s    %s", r43 ? "4:3" : "640×350", k);
 		else snprintf(b, sizeof b, "ANSI 80×25    %s    %s", onl_pages[B.cp], k);
 	}
 	mv_text(s, r11, px0 + SCR_W - 8 - mv_text_width(r11, b, -1), y + 18, b, -1, C_DIM);
@@ -248,7 +252,7 @@ static void window(void)                /* its size and title by the page */
 	if (full && !term) { full = 0; mv_win_fullscreen(w, 0); }
 	if (!full) {
 		mv_win_resize(w, term ? SCR_W : ONL_W, term ? scr_h() + FOOT : ONL_H);
-		if (term) mv_win_move(w, 60, ron && r43 ? 28 : 44);
+		if (term) mv_win_move(w, 60, scr_h() == 480 ? 28 : 44);
 		else mv_win_move(w, home.x, home.y);
 	}
 	snprintf(b, sizeof b, term ? "%s — %s" : "%s", T(0, "BBS"), service);
@@ -256,10 +260,12 @@ static void window(void)                /* its size and title by the page */
 	page();
 }
 static void r_drop(void);
+static void n_drop(void);
 static void to_list(void)
 {
 	z_drop();
 	r_drop();
+	n_drop();
 	onl_stop();
 	up_at = 0;
 	term = back = 0;
@@ -268,7 +274,7 @@ static void to_list(void)
 }
 static void look_back(int lines)        /* up (> 0) or down in what has scrolled away */
 {
-	int k = ron ? 0 : back + lines;
+	int k = ron || non ? 0 : back + lines;
 	k = k < 0 ? 0 : k > B.hist ? B.hist : k;
 	if (k == back) return;
 	back = k;
@@ -290,7 +296,7 @@ static void cfg_save(void)
 }
 
 /* ---------------------------------------------------------------- the menu */
-enum { A_LIST = 1, A_AGAIN, A_OFF, A_QUIT, A_COPY, A_PASTE, A_FULL, A_BLINK, A_BACK, A_HELP, A_ABOUT, A_SEND, A_RIP, A_43, A_OPEN, A_CP };
+enum { A_LIST = 1, A_AGAIN, A_OFF, A_QUIT, A_COPY, A_PASTE, A_FULL, A_BLINK, A_BACK, A_HELP, A_ABOUT, A_SEND, A_RIP, A_43, A_NAP, A_OPEN, A_CP };
 static struct mv_menu_item menu[MV_MENU_ITEMS];
 static int nmenu;
 static void item(const char *t, uint32_t id, int fl, int lv, uint32_t key, uint32_t mods)
@@ -303,24 +309,25 @@ static void menu_set(void)
 	char cp[BB_CPS][40];
 	nmenu = 0;
 	item(T(20, "File"), 90, 0, 0, 0, 0);
-	item(T(120, "Open a picture .rip…"), A_OPEN, onl_busy() ? MV_MENU_OFF : 0, 1, 0x12, MV_MOD_ALT);        /* Alt+O */
+	item(T(120, "Open a picture…"), A_OPEN, onl_busy() ? MV_MENU_OFF : 0, 1, 0x12, MV_MOD_ALT);        /* Alt+O */
 	item(T(24, "Close"), A_QUIT, 0, 1, 0x1B, MV_MOD_ALT);                   /* Alt+X */
 	item(T(25, "Edit"), 93, 0, 0, 0, 0);
-	item(T(26, "Copy the text"), A_COPY, ron ? MV_MENU_OFF : scr, 1, 0x49, MV_MOD_CTRL);        /* Ctrl+Ins */
+	item(T(26, "Copy the text"), A_COPY, ron || non ? MV_MENU_OFF : scr, 1, 0x49, MV_MOD_CTRL);        /* Ctrl+Ins */
 	item(T(27, "Paste"), A_PASTE, off, 1, 0x49, MV_MOD_SHIFT);
 	item(T(28, "View"), 94, 0, 0, 0, 0);
 	item(T(29, "Full screen"), A_FULL, scr | (full ? MV_MENU_CHECKED : 0), 1, 0x44, 0);
 	item("", 95, MV_MENU_SEP, 1, 0, 0);
-	item(T(101, "RIP graphics"), A_RIP, scr | (v_name() ? MV_MENU_OFF : 0) | (term && !onl_s[onl_sel].plain ? MV_MENU_CHECKED : 0), 1, 0, 0);
-	item(T(102, "Proportions 4:3"), A_43, r43 ? MV_MENU_CHECKED : 0, 1, 0, 0);
+	item(T(101, "RIP graphics"), A_RIP, scr | (v_name() ? MV_MENU_OFF : 0) | (term && !(onl_s[onl_sel].plain & 1) ? MV_MENU_CHECKED : 0), 1, 0, 0);
+	item(T(102, "Proportions 4:3"), A_43, (non ? MV_MENU_OFF : 0) | (r43 ? MV_MENU_CHECKED : 0), 1, 0, 0);
+	item(T(103, "NAPLPS graphics"), A_NAP, scr | (v_name() ? MV_MENU_OFF : 0) | (term && !(onl_s[onl_sel].plain & 2) ? MV_MENU_CHECKED : 0), 1, 0, 0);
 	item("", 98, MV_MENU_SEP, 1, 0, 0);
 	for (int i = 0; i < BB_CPS; i++) {
 		snprintf(cp[i], sizeof cp[i], T(30, "Characters: %s"), onl_pages[i]);
-		item(cp[i], (uint32_t)(A_CP + i), scr | (v_name() ? MV_MENU_OFF : 0) | (term && B.cp == i ? MV_MENU_CHECKED : 0), 1, 0, 0);
+		item(cp[i], (uint32_t)(A_CP + i), scr | (v_name() || non ? MV_MENU_OFF : 0) | (term && B.cp == i ? MV_MENU_CHECKED : 0), 1, 0, 0);
 	}
 	item("", 96, MV_MENU_SEP, 1, 0, 0);
-	item(T(31, "Blinking"), A_BLINK, blinks ? MV_MENU_CHECKED : 0, 1, 0, 0);
-	item(T(32, "What has scrolled away"), A_BACK, ron ? MV_MENU_OFF : scr, 1, 0x4B, MV_MOD_SHIFT);
+	item(T(31, "Blinking"), A_BLINK, (non ? MV_MENU_OFF : 0) | (blinks ? MV_MENU_CHECKED : 0), 1, 0, 0);
+	item(T(32, "What has scrolled away"), A_BACK, ron || non ? MV_MENU_OFF : scr, 1, 0x4B, MV_MOD_SHIFT);
 	item(T(33, "Connection"), 97, 0, 0, 0, 0);
 	item(T(34, "The list of BBSes"), A_LIST, scr, 1, 0x07, MV_MOD_ALT);     /* Alt+D */
 	item(T(35, "Call again"), A_AGAIN, term && !onl_busy() && !v_name() ? 0 : MV_MENU_OFF, 1, 0x15, MV_MOD_ALT);  /* Alt+R */
@@ -340,9 +347,11 @@ static void to_server(void *ctx, const uint8_t *b, uint32_t n)
 	if (!up_at) return;
 	if (z_busy()) z_put(b, n); else onl_send(b, n);
 }
+static void n_skip(void);
 static void say(const char *s, uint32_t n)
 {
 	if (z_busy()) return;
+	n_skip();                               /* a pause of the picture ends */
 	if (back) look_back(-back);
 	to_server(0, (const uint8_t *)s, n);
 }
@@ -377,7 +386,8 @@ static void paste_some(void)
 
 #include "zfiles.h"
 #include "ripscr.h"
-static void r_all(void) { if (ron) { r_cur = 0; rip_touch(G, 0, 0, RIP_W - 1, RIP_H_ - 1); } }
+#include "napscr.h"
+static void r_all(void) { if (non) { n_cur = 0; nap_touch(N, 0, 0, NAP_W - 1, NAP_H_ - 1); } else if (ron) { r_cur = 0; rip_touch(G, 0, 0, RIP_W - 1, RIP_H_ - 1); } }
 
 /* ---------------------------------------------------------------- what the user does */
 static void full_set(int on)
@@ -435,25 +445,31 @@ static void act(uint32_t id)
 		if (ron) window(); else menu_set();
 		break;
 	case A_RIP: {
-		int was = ron;
-		onl_s[onl_sel].plain = !onl_s[onl_sel].plain;
+		int was = ron && !non;
+		onl_s[onl_sel].plain ^= 1;
 		cfg_save();
-		if (!onl_s[onl_sel].plain && up_at) r_start(); else r_drop();
+		if (!(onl_s[onl_sel].plain & 1) && up_at) r_start(); else r_drop();
 		if (was) window(); else menu_set();
 		break;
 	}
+	case A_NAP:
+		onl_s[onl_sel].plain ^= 2;
+		n_plain = onl_s[onl_sel].plain >> 1;
+		cfg_save();
+		if (n_plain && non) { n_drop(); window(); } else menu_set();
+		break;
 	case A_BLINK: blinks = !blinks; cfg_save(); show(); menu_set(); break;
 	case A_BACK: look_back(BB_H - 1); break;
 	case A_HELP: {
 		char t[1400];
-		snprintf(t, sizeof t, ron ? "%s %s" : "%s", T(47, "Every key goes to the BBS: Ctrl + a letter, Esc, F1 – F9 too. For the program: Alt+D the list, Alt+R call again, Alt+H hang up, Alt+X close; Ctrl+Ins copy, Shift+Ins paste; Shift+PgUp, Shift+PgDn or the wheel: what has scrolled away; F10 the menu, F11 the whole screen. Wrong letters: choose other characters in «View»."),
+		snprintf(t, sizeof t, ron && !non ? "%s %s" : "%s", T(47, "Every key goes to the BBS: Ctrl + a letter, Esc, F1 – F9 too. For the program: Alt+D the list, Alt+R call again, Alt+H hang up, Alt+X close; Ctrl+Ins copy, Shift+Ins paste; Shift+PgUp, Shift+PgDn or the wheel: what has scrolled away; F10 the menu, F11 the whole screen. Wrong letters: choose other characters in «View»."),
 			T(124, "On a RIP picture Tab goes from button to button, Enter presses it."));
 		mv_ui_alert(u, T(40, "Keys"), t, ok, 1);
 		break;
 	}
 	case A_ABOUT: {
 		const char *const what[] = { T(48, "A telnet terminal for bulletin boards,"), T(49, "the networks before the web"), 0 };
-		const char *const more[] = { T(52, "Characters: the VGA font by Dmitry Bolkhovityanov"), T(118, "RIP: letters by A. V. Hershey, Unscii by Viznut"), T(119, "RIPscrip is a trademark of TeleGrafix Communications, Inc."), 0 };
+		const char *const more[] = { T(52, "Characters: the VGA font by Dmitry Bolkhovityanov"), T(118, "RIP: letters by A. V. Hershey, Unscii by Viznut"), T(119, "RIPscrip is a trademark of TeleGrafix Communications, Inc."), T(127, "NAPLPS: Terminus Font © 2010 Dimitar Zhekov, SIL OFL 1.1"), 0 };
 		mv_about_show(&(struct mv_about){ .title = T(41, "About"), .name = T(0, "BBS"), .version = T(53, "Version %s"), .what = what, .more = more });
 		break;
 	}
@@ -489,6 +505,10 @@ static void key_down(const struct mv_event *e)
 	if ((m & MV_MOD_SHIFT) && k == 0x4E) { look_back(1 - BB_H); return; }
 	if ((m & MV_MOD_SHIFT) && k == 0x2B) { if (!r_tab(-1)) say("\033[Z", 3); return; }
 	if (k == 0x43 && full) { full_set(0); return; }         /* F10: back to the window with its menu, as the system does */
+	if (non && v_name()) {                                  /* a file: F5, the space */
+		if (k == 0x3E) n_again(); else if (k == 0x2C) nap_skip(N);
+		return;
+	}
 	for (unsigned i = 0; i < sizeof K / sizeof K[0]; i++) if (K[i].key == k) { if (!K[i].s[1] && r_key((uint8_t)K[i].s[0])) return; say(K[i].s, (uint32_t)strlen(K[i].s)); return; }
 }
 static void typed(const struct mv_event *e)     /* a character; not in the BBS's code page: the English one of the key */
@@ -499,7 +519,7 @@ static void typed(const struct mv_event *e)     /* a character; not in the BBS's
 	uint8_t b[8];
 	int sh = (e->mods & MV_MOD_SHIFT) != 0, n;
 	if ((e->mods & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_GUI)) || !up_at || e->ch < 32) return;
-	if (!(n = bb_key(&B, e->ch, b))) {
+	if (!(n = non && e->ch > 126 ? 0 : bb_key(&B, e->ch, b))) {     /* a picture's service knows no code pages */
 		if (k >= 0x04 && k <= 0x27) b[0] = (uint8_t)(sh ? hi : lo)[k - 4];
 		else if (k >= 0x2C && k <= 0x38) b[0] = (uint8_t)(sh ? hp : lp)[k - 0x2C];
 		else return;
@@ -537,19 +557,22 @@ static void net(void)
 		snprintf(service, sizeof service, "%s", onl_s[onl_sel].name);
 		up_at = mv_time_us();
 		back = 0;
-		int pic = ron;
+		int pic = ron || non;
 		r_drop();
+		n_drop();
 		bb_init(&B, ring, onl_s[onl_sel].cp);
 		seen_total = 0;
 		B.send = to_server;
 		B.found = z_found;
+		n_plain = onl_s[onl_sel].plain >> 1;
 		r_start();
+		B.pic = n_feed;
 		if (!term || pic) { term = 1; window(); } else { menu_set(); show(); foot(); }
 	}
 	if (zon) zm_tick(&Z, z_ms());
 	if (F) ripf_tick(F);
 	r_next();
-	for (int i = 0; i < 4 && !r_dw; i++) {  /* a question of the BBS: what follows it waits */           /* at most 4 KB at a time: the window stays alive */
+	for (int i = 0; i < 4 && !r_dw && (!non || z_busy() || n_room()); i++) {  /* a question of the BBS: what follows it waits */           /* at most 4 KB at a time: the window stays alive */
 		int32_t k = onl_read(b, sizeof b);
 		if (!k) break;
 		if (k < 0) {
@@ -563,11 +586,12 @@ static void net(void)
 		if (!file || !z_busy() || !Z.on) news = 1;      /* a file's bytes: nothing on the screen */
 	}
 	z_go();
-	if (r_new) { r_new = 0; back = 0; window(); }
+	n_go();
+	if (r_new || n_new) { r_new = n_new = 0; back = 0; window(); }
 	int was = back;
-	if (news) show();               /* 2000 places to compare: not at each look */
+	if (news && !non) show();               /* 2000 places to compare: not at each look */
 	paste_some();
-	if (up_at && ((uint32_t)((mv_time_us() - up_at) / 1000000) != shown_s || back != was)) foot();
+	if (up_at && ((!fixed_time && (uint32_t)((mv_time_us() - up_at) / 1000000) != shown_s) || back != was)) foot();
 }
 static void fonts(void)
 {
@@ -582,7 +606,8 @@ static uint32_t due(void)
 	if (zw && (d = mv_ui_timeout(zu)) < t) t = d;
 	if (r_dw && (d = mv_ui_timeout(r_du)) < t) t = d;
 	if (z_busy() && t > 4000) t = 4000;
-	if (v_fd >= 0) t = 0;
+	if (v_fd >= 0 && !non) t = 0;
+	if (non && (d = n_due()) < t) t = d;
 	if (term && !fixed_time && t > 100000) t = 100000;
 	return onl_busy() && t > 20000 ? 20000 : t;
 }
@@ -597,8 +622,11 @@ int main(void)
 	bbs("Level 29", "bbs.fozztexx.com", 23, BB_CP437, T(70, "RetroBattlestations; a guest: VISITOR"));
 	bbs("Vertrauen", "vert.synchro.net", 23, BB_CP437, T(71, "The home of Synchronet; a guest: Guest"));
 	bbs("Lost Chord", "tlcbbs.synchro.net", 6023, BB_CP437, T(72, "Searchlight BBS, a program of the 1990s"));
+	onl_s[onl_ns - 1].tag = "RIP";
 	bbs("Black Flag", "blackflag.acid.org", 23, BB_CP437, T(73, "Pictures of the ACiD group; press Esc twice at the start"));
 	bbs("20 For Beers", "20forbeers.com", 1337, BB_CP437, T(74, "For old machines; press Esc twice at the start"));
+	bbs("The Teletext", "videotex.teletext.ca", 1983, BB_CP437, T(77, "News and weather of Montreal"));
+	onl_s[onl_ns - 1].tag = "NAPLPS";
 	bbs("OldChat", "bbs.oldchat.ru", 23, BB_CP866, T(75, "In Russian; a guest: Guest"));
 	bbs("Hobbit Station", "wfido.ru", 1234, BB_CP866, T(76, "In Russian; runs on a Pentagon 512"));
 	onl_cfg_read(cfg_line);
@@ -643,6 +671,7 @@ int main(void)
 	}
 	z_drop();
 	r_drop();
+	n_drop();
 	onl_stop();
 	return 0;
 }

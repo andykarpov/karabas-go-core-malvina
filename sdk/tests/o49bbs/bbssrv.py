@@ -6,7 +6,8 @@
 Telnet's options are asked at the start. A key: 0 the start, 1 a page in CP866, 2 sixty lines, 3 three lines more. Files by ZMODEM
 (zmpy.py): 4 one, in its middle "zhalf" and the line "go" waited for; 5 two, a byte damaged; 6 one, stopped in the middle for ever;
 7 one is taken; 8 one, the connection closed in its middle. 9 a RIPscrip screen (О53). x: pictures for the BBS's folder (|9: an icon, in its
-middle "zhalf" and "go", a program, a .RIP), drawn, asked for ("files ..."); w: a file by XMODEM offered ("nox" + what comes back). Kept for the control port: "conn", "key XX" (each byte), "tel XX XX" (an
+middle "zhalf" and "go", a program, a .RIP), drawn, asked for ("files ..."); w: a file by XMODEM offered ("nox" + what comes back). u: a page in NAPLPS (О54; nappage.py), h: the next one, l: a pause of 6 s, then a letter
+in it, o: the text again, ESC % A cut in two before it. Kept for the control port: "conn", "key XX" (each byte), "tel XX XX" (an
 option answered), "sub HEX" (a subnegotiation), "page N" (sent), "zsent N" (N: how often back), "zgot NAME TOLD GOT", "zcan".
 O49_LRZSZ=1: the two files of 5 and the first of 7 go by sz and rz of this PC (not in make check: its frames are the same)."""
 import re
@@ -20,6 +21,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../o46plasma'))
 import platosrv as P  # noqa: E402
+import nappage  # noqa: E402
 import zmpy  # noqa: E402
 
 ASK = bytes([255, 253, 24, 255, 251, 1, 255, 251, 3, 255, 253, 31, 255, 253, 0, 255, 251, 0])
@@ -96,9 +98,9 @@ PUSHED = [('art\\tree.icn', icon(80, 110, tree)), ('evil.exe', b'MZ' * 300), ('t
 
 
 def pushed():
-    s = '\r\n!|*|S0201|B%s|1I%s00010TREE|1I%s00010NONE.ICN\r\n' % (b36(0, 0, 639, 349), b36(20, 20), b36(230, 20))
+    s = '\r\n!|*|S0201|B%s|1I%s00010TREE|1I%s00010NONE.ICN|1I%s00010SHARE\r\n' % (b36(0, 0, 639, 349), b36(20, 20), b36(230, 20), b36(480, 20))
     s += '!|c0F|Y00000100|1B000002%s030F080F080700000000000000|1U%s0000TREE<><>t^M|1R00000000note\r\n' % (HOT, b36(120, 20, 0, 0, ord('T')))
-    return s.replace('0000TREE<>', '00TREE<>').encode() + b'!|1F020000TREE.ICN\r\n!|1F010000EVIL.EXE\r\n!|1F010000NOTE.RIP\r\n'
+    return s.replace('0000TREE<>', '00TREE<>').encode() + b'!|1F020000TREE.ICN\r\n!|1F010000EVIL.EXE\r\n!|1F010000NOTE.RIP\r\n!|1F010000SHARE.ICN\r\n'      # SHARE: the user's own, in Icons: seen, not told
 
 
 SHOWN = [('show.rip', ('!|*|1K|S0101|B%s|Y01000400|c0E|@%sshown at once|1M00ZZZZZZZZ1100000x^M|1M00%s1100000y^M\r\n!|c0F|1B00000201DU03010F0F080700000000000000\r\n!|1U%s00<>Play<>$>ASK.RIP$q^M\r\n\x1b[6n\r\n'
@@ -218,7 +220,7 @@ def files(c, f, k):
             if k == 0x78:
                 c.sendall(pushed())
                 a = b''
-                while a.count(b'\r') < 3:
+                while a.count(b'\r') < 4:
                     a += f.read(1)
                 P.keep('files ' + a.decode().replace('\r', ';'))
                 return
@@ -263,6 +265,22 @@ def serve(c):
             if k[0] in PAGES:
                 c.sendall(PAGES[k[0]]())
                 P.keep('page %c' % k[0])
+            if k == b'u':                           # cut where a program might stumble
+                c.sendall(b'\r\nA picture: \x1b[1m\x1b')
+                time.sleep(0.2)
+                c.sendall(b'%')
+                time.sleep(0.2)
+                c.sendall(b'A' + nappage.menu())
+                P.keep('nap n')
+            if k == b'h':
+                c.sendall(b'\x1b%A\x1f\x0c' + nappage.weather())
+                P.keep('nap m')
+            if k == b'l':                           # much more than a program can keep waits behind the pause
+                c.sendall(b'\x0e\x3d\x40\x7f' + b'\x24\x40\x40\x40\x40' * 4000 + b'\x1b%@\x1b[0m\x1b[2JText again: ')
+                P.keep('nap k')
+            if k == b'o':
+                c.sendall(b'\x1b%@\x1b[0m\x1b[2JThe picture is gone. \x1b%G%% \x1b[1;32mText: \x1b[0m')
+                P.keep('nap u')
     except (OSError, IndexError, EOFError):
         pass
     except zmpy.Bad as e:
