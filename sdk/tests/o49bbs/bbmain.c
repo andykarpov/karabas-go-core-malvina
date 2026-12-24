@@ -179,7 +179,7 @@ static void menu(int title, int down)            /* the bar's title-th menu, its
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
-	static char b[8192];
+	static char b[16384];
 	check("the fs task starts", __mv_fs_start(), 0);
 	unsigned long pp = 0, pc = 0;
 	if (get_file("/disk/ports.txt", b, sizeof b) > 0) sscanf(b, "%lu %lu", &pp, &pc);
@@ -195,7 +195,10 @@ int32_t k_init_task(void *arg)
 	check("localhost", mv_net_resolve("localhost", &ip), 0);
 	ctl = mv_net_socket(MV_NET_TCP);
 	check("the control port", ctl >= 0 && mv_net_connect(ctl, ip, (uint32_t)pc) == 0, 1);
-	snprintf(b, sizeof b, "last Наша BBS\nservice Наша BBS\tlocalhost\t%lu\t0\npage 3\tvert.synchro.net\t23\npage 9\tblackflag.acid.org\t23\n", pp);
+	snprintf(b, sizeof b, "last Наша BBS\nservice Наша BBS\tlocalhost\t%lu\t0\npage 3\tvert.synchro.net\t23\npage 9\tblackflag.acid.org\t23\n"
+		 "service Elevenses\televenses.bbs.io\t23\t2\n", pp);       /* the user's own until it was built in */
+	for (int k = 0; k < 51; k++)            /* 12 built in, his, these: 64, the file longer than 4 KB */
+		snprintf(b + strlen(b), sizeof b - strlen(b), "service One more of my own %02d\ta-long-name-of-a-board-of-somebody.far-away-%02d.example\t23\t0\n", k, k);
 	mv_mkdir("/disk/System/Settings", 0755);
 	put_file(CFG, b);
 	const char *av[] = { "BBS.mvx", 0 };
@@ -211,9 +214,15 @@ int32_t k_init_task(void *arg)
 	type("2\n");
 	quiet(300);
 	check("saved: the window gone", at(DLG_W, DLG_H, 0), 0);
-	snprintf(b + 4096, 200, "service Наша BBS2\tlocalhost\t%lu\t0\n", pp);
-	check("in the settings: the name; the built-in ones' characters", get_file(CFG, b, 4096) > 0 && strstr(b, b + 4096) != 0
+	snprintf(b + 8192, 200, "service Наша BBS2\tlocalhost\t%lu\t0\n", pp);
+	check("in the settings: the name; the built-in ones' characters", get_file(CFG, b, 8192) > 0 && strstr(b, b + 8192) != 0
 	      && strstr(b, "page 3\tvert.synchro.net\t23\n") != 0 && strstr(b, "page 0\tblackflag.acid.org\t23\n") != 0, 1);
+	check("64 of them: the last one is kept", strstr(b, "service One more of my own 50\t") != 0 && b[strlen(b) - 1] == '\n', 1);
+	check("his own that is built in now: once, his characters", strstr(b, "page 2\televenses.bbs.io\t23\n") != 0 && !strstr(b, "service Elevenses"), 1);
+	comes(LIST_W, LIST_H);
+	click(70, 387);
+	quiet(300);
+	check("«Добавить…» is grey: the list is full", at(DLG_W, DLG_H, 0), 0);
 	comes(LIST_W, LIST_H);
 	click(500, 387);
 	check("«Подключить»: the screen's window", comes(TERM_W, TERM_H), 1);
@@ -232,8 +241,8 @@ int32_t k_init_task(void *arg)
 	menu(2, 5);
 	settled();
 	shot_win("b4", TERM_W, TERM_H);
-	snprintf(b + 4096, 200, "service Наша BBS2\tlocalhost\t%lu\t1\n", pp);
-	check("CP866 in the settings", get_file(CFG, b, 4096) > 0 && strstr(b, b + 4096) != 0, 1);
+	snprintf(b + 8192, 200, "service Наша BBS2\tlocalhost\t%lu\t1\n", pp);
+	check("CP866 in the settings", get_file(CFG, b, 8192) > 0 && strstr(b, b + 8192) != 0, 1);
 	key(0x49, 224);
 	quiet(300);
 	int32_t n = mv_clip_get("text/plain;charset=utf-8", b, sizeof b - 1);
