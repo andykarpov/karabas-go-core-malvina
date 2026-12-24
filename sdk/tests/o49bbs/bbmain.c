@@ -1,7 +1,7 @@
 /* О49 o49bbs: «BBS» (BBS.mvx, sketch o49-bbs.png A - D) in Russian on the fonts' disk with the net task, against
  * tests/o49bbs/bbssrv.py on the PC, driven through its control port. The list (b1); a BBS of one's own changed (b2); the screen (b3);
  * CP866 chosen for what is there (b4); sixty lines (b5), what has scrolled away (b6), a key: back (b7 = b5); three lines more (b12); no blinking (b10) and
- * blinking again (b11 = b3); the whole screen (b8); a RIPscrip screen (О53; c1 - c7), its files (c8 - c10), Tab (c11, c13), a picture from the card (c12); files by ZMODEM (О52; b13 - b18; run.sh compares them); the keys; the text copied and pasted; the connection lost (b9), again; hung up. */
+ * blinking again (b11 = b3); the whole screen (b8); a RIPscrip screen (О53; c1 - c7), its files (c8 - c10), Tab (c11, c13), a picture from the card (c12); NAPLPS (О54; d1 - d6, d8 - d10); files by ZMODEM (О52; b13 - b18; run.sh compares them); the keys; the text copied and pasted; the connection lost (b9), again; hung up. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -73,6 +73,7 @@ static void type(const char *t)
 #define TERM_H 452
 #define RIP_WW 642                      /* a picture's: 640 x 376 */
 #define RIP_WH 402
+#define NAP_WH 532                      /* NAPLPS: 640 x 506 */
 #define DLG_W 382                       /* «Своя BBS»: 380 x 230 */
 #define DLG_H 256
 static int at(int w, int h, int set)
@@ -228,7 +229,7 @@ int32_t k_init_task(void *arg)
 	type("1");
 	check("a key", waits("^key 31$") && waits("^page 1$"), 1);
 	settled();
-	menu(2, 4);
+	menu(2, 5);
 	settled();
 	shot_win("b4", TERM_W, TERM_H);
 	snprintf(b + 4096, 200, "service Наша BBS2\tlocalhost\t%lu\t1\n", pp);
@@ -276,15 +277,15 @@ int32_t k_init_task(void *arg)
 	type("0");
 	counted("^page 0$", 2);
 	settled();
-	menu(2, 6);                             /* UTF-8, then CP437 again: the start as it was */
+	menu(2, 7);                             /* UTF-8, then CP437 again: the start as it was */
 	settled();
-	menu(2, 3);
+	menu(2, 4);
 	settled();
-	menu(2, 7);
+	menu(2, 8);
 	settled();
 	shot_win("b10", TERM_W, TERM_H);
 	check("no blinking in the settings", get_file(CFG, b, 4096) > 0 && strstr(b, "blink 0\n") != 0, 1);
-	menu(2, 7);
+	menu(2, 8);
 	settled();
 	shot_win("b11", TERM_W, TERM_H);
 	key(0x44, 0);
@@ -488,6 +489,71 @@ int32_t k_init_task(void *arg)
 	check("text: it is", counted("^key 09$", n9 + 1), 1);
 	menu(2, 1);
 
+	/* О54: NAPLPS: ESC % A of the BBS: the picture is the screen; the menu; a key ends a pause; ESC % @: the text */
+	settled();
+	type("u");
+	check("NAPLPS: the window is the picture's", waits("^nap n$") && comes(RIP_WW, NAP_WH), 1);
+	settled();
+	at(RIP_WW, NAP_WH, 1);
+	check("... its place", (cx - 1) * 1000 + cy - 25, 60028);
+	shot_win("d1", RIP_WW, NAP_WH);
+	key(0x43, 0);
+	key(0x4F, 0); key(0x4F, 0); key(0x51, 0);
+	quiet(300);
+	raw_shot("d2");
+	key(0x29, 0); key(0x29, 0);
+	quiet(300);
+	at(RIP_WW, NAP_WH, 1);
+	click(320, 200);
+	type("h");
+	waits("^nap m$");
+	settled();
+	shot_win("d3", RIP_WW, NAP_WH);
+	key(0x44, 0);
+	settled();
+	shot("d4", 0, 0, 800, 600);
+	key(0x44, 0);
+	comes(RIP_WW, NAP_WH);
+	type("o");
+	check("ESC % @: the window of text", waits("^nap u$") && comes(TERM_W, TERM_H), 1);
+	settled();
+	at(TERM_W, TERM_H, 1);
+	shot_win("d5", TERM_W, TERM_H);
+	type("u");
+	comes(RIP_WW, NAP_WH);
+	settled();
+	type("l");
+	quiet(1500);
+	check("a pause: still the picture", at(RIP_WW, NAP_WH, 0), 1);
+	k2 = count("^key 6a$");
+	us = mv_time_us();
+	type("j");
+	check("... a key goes to the BBS meanwhile", counted("^key 6a$", k2 + 1), 1);
+	check("... and ends it: what waited is read", comes(TERM_W, TERM_H), 1);
+	check("... at once", mv_time_us() - us < 3500000, 1);
+	settled();
+	at(TERM_W, TERM_H, 1);
+	shot_win("d6", TERM_W, TERM_H);
+	menu(2, 3);
+	check("NAPLPS off: in the settings", get_file(CFG, b, sizeof b) > 0 && strstr(b, "\t0\t2\n") != 0, 1);
+	type("u");
+	counted("^nap n$", 3);
+	settled();
+	check("... the window stays the text's", at(TERM_W, TERM_H, 0), 1);
+	menu(2, 3);
+	type("9");
+	comes(RIP_WW, RIP_WH);
+	settled();
+	type("u");
+	check("from RIPscrip into NAPLPS", comes(RIP_WW, NAP_WH), 1);
+	settled();
+	menu(2, 2);                             /* 4:3 is grey: passed over */
+	check("... switched off in it: the text's window", comes(TERM_W, TERM_H), 1);
+	menu(2, 3);
+	n9 = count("^page 0$");
+	type("0");
+	counted("^page 0$", n9 + 1);
+
 	/* lost, again, hung up, the list */
 	settled();
 	ask("close");
@@ -540,6 +606,27 @@ int32_t k_init_task(void *arg)
 	shot_win("c12", RIP_WW, RIP_WH);
 	struct mv_stat st = { .size = sizeof st };
 	check("... wrote nothing", mv_stat("/disk/Documents/BAD.ICN", &st), MV_ENOENT);
+	/* О54: a .nap: its pause, the space, F5 */
+	static char nap[2048];
+	int32_t nn = get_file("/disk/light.nap", nap, sizeof nap);
+	int32_t fp = mv_open("/disk/Documents/LIGHT.NAP", MV_O_WRONLY | MV_O_CREAT, 0644);
+	check("light.nap", nn > 0 && mv_write(fp, nap, (uint32_t)nn) == nn, 1);
+	mv_close(fp);
+	key(0x12, 226);
+	check("Alt+O: which picture", comes(FILE_W, FILE_H), 1);
+	quiet(500);
+	key(0x4A, 0);
+	key(40, 0);
+	check("NAPLPS from the card", comes(RIP_WW, NAP_WH), 1);
+	settled();
+	at(RIP_WW, NAP_WH, 1);
+	shot_win("d8", RIP_WW, NAP_WH);
+	key(0x2C, 0);
+	settled();
+	shot_win("d9", RIP_WW, NAP_WH);
+	key(0x3E, 0);
+	settled();
+	shot_win("d10", RIP_WW, NAP_WH);
 	key(0x07, 226);
 	check("Alt+D: the list again", comes(LIST_W, LIST_H), 1);
 	key(0x1B, 226);

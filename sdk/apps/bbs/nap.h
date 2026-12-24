@@ -75,7 +75,7 @@ struct nap {
 	uint32_t steps;                 /* bytes from macros since the last byte of the line */
 	uint8_t waiting;
 	uint32_t until;
-	uint32_t work;
+	uint32_t work, work0;           /* of this nap_feed(); before the command that is drawn */
 };
 
 void nap_init(struct nap *n, uint8_t *pic);     /* the picture: black */

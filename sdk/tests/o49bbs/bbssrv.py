@@ -6,7 +6,8 @@
 Telnet's options are asked at the start. A key: 0 the start, 1 a page in CP866, 2 sixty lines, 3 three lines more. Files by ZMODEM
 (zmpy.py): 4 one, in its middle "zhalf" and the line "go" waited for; 5 two, a byte damaged; 6 one, stopped in the middle for ever;
 7 one is taken; 8 one, the connection closed in its middle. 9 a RIPscrip screen (О53). x: pictures for the BBS's folder (|9: an icon, in its
-middle "zhalf" and "go", a program, a .RIP), drawn, asked for ("files ..."); w: a file by XMODEM offered ("nox" + what comes back). Kept for the control port: "conn", "key XX" (each byte), "tel XX XX" (an
+middle "zhalf" and "go", a program, a .RIP), drawn, asked for ("files ..."); w: a file by XMODEM offered ("nox" + what comes back). u: a page in NAPLPS (О54; nappage.py), h: the next one, l: a pause of 6 s, then a letter
+in it, o: the text again, ESC % A cut in two before it. Kept for the control port: "conn", "key XX" (each byte), "tel XX XX" (an
 option answered), "sub HEX" (a subnegotiation), "page N" (sent), "zsent N" (N: how often back), "zgot NAME TOLD GOT", "zcan".
 O49_LRZSZ=1: the two files of 5 and the first of 7 go by sz and rz of this PC (not in make check: its frames are the same)."""
 import re
@@ -20,6 +21,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../o46plasma'))
 import platosrv as P  # noqa: E402
+import nappage  # noqa: E402
 import zmpy  # noqa: E402
 
 ASK = bytes([255, 253, 24, 255, 251, 1, 255, 251, 3, 255, 253, 31, 255, 253, 0, 255, 251, 0])
@@ -263,6 +265,22 @@ def serve(c):
             if k[0] in PAGES:
                 c.sendall(PAGES[k[0]]())
                 P.keep('page %c' % k[0])
+            if k == b'u':                           # cut where a program might stumble
+                c.sendall(b'\r\nA picture: \x1b[1m\x1b')
+                time.sleep(0.2)
+                c.sendall(b'%')
+                time.sleep(0.2)
+                c.sendall(b'A' + nappage.menu())
+                P.keep('nap n')
+            if k == b'h':
+                c.sendall(b'\x1b%A\x1f\x0c' + nappage.weather())
+                P.keep('nap m')
+            if k == b'l':                           # much more than a program can keep waits behind the pause
+                c.sendall(b'\x0e\x3d\x40\x7f' + b'\x24\x40\x40\x40\x40' * 4000 + b'\x1b%@\x1b[0m\x1b[2JText again: ')
+                P.keep('nap k')
+            if k == b'o':
+                c.sendall(b'\x1b%@\x1b[0m\x1b[2JThe picture is gone. \x1b%G%% \x1b[1;32mText: \x1b[0m')
+                P.keep('nap u')
     except (OSError, IndexError, EOFError):
         pass
     except zmpy.Bad as e:

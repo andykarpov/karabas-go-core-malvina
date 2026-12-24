@@ -39,6 +39,8 @@ python3 -c "import sys; sys.stdout.buffer.write(bytes(i * i >> 3 & 255 for i in 
 touch -d "2026-12-20 12:00:00" "$T/up"
 mcopy -o -m -i "$T/base.img" "$T/up" "::Documents/письмо 1.txt"
 
+python3 "$HERE/nappage.py" view > "$T/light.nap"
+
 zfiles() {   # the files on the card: whole, under the right names, nothing else
 	local f=$T/sd2.img@@1M n; rm -f -- "$T"/z_*
 	mdir -b -i "$f" ::Downloads > "$T/z_dir" 2>&1
@@ -61,6 +63,7 @@ passes() {   # $1 = BBS.mvx
 	cp "$T/base.img" "$T/disk.img"
 	cp "$SD2" "$T/sd2.img"
 	mcopy -o -i "$T/disk.img" "$T/ports.txt" ::
+	mcopy -o -i "$T/disk.img" "$T/light.nap" ::
 	mcopy -o -i "$T/disk.img" "$1" ::Programs/BBS.mvx
 	(cd "$T" && timeout "${O49_TIMEOUT:-400}" "$EMU" --load "$TEST" --disk "$T/disk.img" --sd2 "$T/sd2.img" --frames 90000 --quiet --debug-fifo 8 \
 		--esp-net simnet > "$o" 2>&1) || true
@@ -106,6 +109,15 @@ rmutant() {   # $1 = what, $2 = sed script on apps/bbs/ripscr.h
 	sed "$2" "$SDK/apps/bbs/ripscr.h" > "$T/ripscr.h"
 	cmp -s "$SDK/apps/bbs/ripscr.h" "$T/ripscr.h" && { echo "o49bbs: mutation '$1' changed nothing"; exit 1; }
 	sed "s|\"../online/online.h\"|\"$SDK/apps/online/online.h\"|; s|\"ripscr.h\"|\"$T/ripscr.h\"|" "$SDK/apps/bbs/bbs.c" > "$T/bbs.c"
+	$REBUILD BBS_SRC="$T/bbs.c" BBS_OUT="$T/m" > /dev/null 2>&1 || { echo "o49bbs: mutation '$1' does not build"; exit 1; }
+	if MALVINA_EMU_STOP_WRONG=1 O49_TIMEOUT=200 passes "$T/m.mvx"; then echo "o49bbs: mutation '$1' NOT caught"; exit 1; fi
+	n=$((n + 1))
+}
+nmutant() {   # $1 = what, $2 = sed script on apps/bbs/napscr.h
+	mut_gate "$SDK/apps/bbs/napscr.h" || return 0
+	sed "$2" "$SDK/apps/bbs/napscr.h" > "$T/napscr.h"
+	cmp -s "$SDK/apps/bbs/napscr.h" "$T/napscr.h" && { echo "o49bbs: mutation '$1' changed nothing"; exit 1; }
+	sed "s|\"../online/online.h\"|\"$SDK/apps/online/online.h\"|; s|\"napscr.h\"|\"$T/napscr.h\"|" "$SDK/apps/bbs/bbs.c" > "$T/bbs.c"
 	$REBUILD BBS_SRC="$T/bbs.c" BBS_OUT="$T/m" > /dev/null 2>&1 || { echo "o49bbs: mutation '$1' does not build"; exit 1; }
 	if MALVINA_EMU_STOP_WRONG=1 O49_TIMEOUT=200 passes "$T/m.mvx"; then echo "o49bbs: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
@@ -157,9 +169,17 @@ rmutant "a button let go beside it: pressed"        's/^\t\tif (i == k) r_press(
 rmutant "any file into the BBS's folder"           's/^\tif (strcmp(e, ".RIP") .*$//'
 rmutant "a file by XMODEM waited for"              's/^\telse if (s\[2\] == .0.) say(.*$//'
 rmutant "a picture looked at may write"            's/ || (write \&\& \*v_nm)//'
-rmutant "Tab always the picture's"                 's/if (!ron || !up_at || r_dw || z_busy() || !r_tabs || !G->nf) return 0;/if (!ron) return 1;/'
+rmutant "Tab always the picture's"                 's/if (!ron || non || !up_at || r_dw || z_busy() || !r_tabs || !G->nf) return 0;/if (!ron) return 1;/'
 rmutant "a picture asks in the middle of a click"   's/r_in++; ripf_play(\(.*\); r_in--;/ripf_play(\1;/'
 rmutant "Tab onto a field nobody sees"              's/^\t\tif (!r_seen(&G->f\[i\], &r)) continue;$//'
 rmutant "the BBS told of the user's own icons"      's/^\tif (!\*r_dir || mv_stat(r_file(p, sizeof p, name), &st) < 0 .*$/\tif (mv_stat(r_file(p, sizeof p, name), \&st) < 0) { snprintf(p, sizeof p, R_ICONS "\/%s", name); if (mv_stat(p, \&st) < 0) return -1; }/'
 rmutant "a space presses too"                       "s/c == 13 && r_sel_ok()/(c == 13 || c == ' ') \&\& r_sel_ok()/"
+nmutant "ESC % A in pieces: not seen"                's/^\t\t} else if (n_held == 1 .*$/\t\t} else if (0) {}/'
+nmutant "ESC before another code lost"               's/n_held = 0; n_text((const uint8_t \*)"\\033", 1);/n_held = 0;/'
+nmutant "what waited at the end lost"                's/^\tif (n) n_feed(0, b, n);$//'
+nmutant "read on though there is no room"            's/return n_nq + 1100 <= sizeof n_q;/return 1;/'
+nmutant "a key does not end a pause"                 's/if (non) nap_skip(N);//'
+nmutant "switched off: all the same"                 's/ || n_plain)) k++;/)) k++;/'
+nmutant "F5: over the old picture"                   's/^\tnap_init(N, N->pic);$//'
+nmutant "the cursor not drawn"                       's/^\tif (on \&\& !n_cur) {$/\tif (0) {/'
 echo "o49bbs: $n mutations caught"

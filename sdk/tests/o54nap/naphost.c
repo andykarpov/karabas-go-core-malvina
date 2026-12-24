@@ -333,6 +333,10 @@ int main(int argc, char **argv)
 	letters();
 	raster();
 	eight();
+	fresh(); op(DOMAIN); d(3 << 2); fine(1000, 1000); at(0, 0); op(ARCF); seven = 1;
+	for (int i = 0; i < 400; i++) fine(i & 1 ? 900 + i : -900, i & 2 ? 700 : -700 - i);
+	op(PSETR);
+	{ int s = 0; uint32_t most = 0; while (s < k) { s += (int)nap_feed(n, q + s, (uint32_t)(k - s)); if (n->work > most) most = n->work; } k = 0; check("a curve by a pel as large as the screen: under a second", most > 200000 && most < 260000, 1); }
 	noise(12);
 	printf("naphost: %d checks, %d WRONG\n", checks, bad);
 	return bad != 0;

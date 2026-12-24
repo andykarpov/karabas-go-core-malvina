@@ -47,4 +47,5 @@ mutant "three bits a colour"                    's/i < k \&\& bits < 5; i++/i < 
 mutant "a colour set: all are new"              's/^\tn->newpal |= (uint16_t)(1u << i);$/\tn->newpal = 0xFFFF;/'
 mutant "a Japanese set drawn"                   "s/^\tif (i == '\$' || n->inter2 == '\$') .*$//"
 mutant "a repeat past the line's end"           's/ || !fits(n, \&r)) n->rep = 0;/) ;/'
+mutant "a command without an end"               's/return n->work - n->work0 > MOST;/return 0;/'
 [ $n = 0 ] || echo "o54nap: $n mutations caught"

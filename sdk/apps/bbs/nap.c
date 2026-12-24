@@ -10,6 +10,7 @@
 #define TOP (NAP_ONE * 25 / 32)         /* 0.78125: the top of what is seen */
 #define FAR (2 * NAP_ONE)
 #define WORK 5000                       /* for one nap_feed(): about 40 ms, and what the last command takes */
+#define MOST 200000                     /* for one command, under a second: the rest of its lines is not drawn; pictures stay under a half of it */
 #define STEPS 200000                    /* bytes of macros a byte of the line may cause */
 enum { RESET, DOMAIN, TEXT, TEXTURE, PSETA, PSETR, POINTA, POINTR, LINEA, LINER, SLINEA, SLINER, ARC, ARCF, SARC, SARCF, RECT, RECTF, SRECT, SRECTF,
 	POLY, POLYF, SPOLY, SPOLYF, FIELD, INCPT, INCLN, INCPOLY, SETCOL, WAIT, SELCOL, BLINK };
@@ -49,6 +50,7 @@ static void took(struct nap *n, int c, int x0, int y0, int x1, int y1)  /* the c
 	if (x1 > n->cx1[c]) n->cx1[c] = (int16_t)x1;
 	if (y1 > n->cy1[c]) n->cy1[c] = (int16_t)y1;
 }
+static int spent(const struct nap *n) { return n->work - n->work0 > MOST; }     /* thousands of strokes by a pel as large as the screen */
 static void drew(struct nap *n, int x0, int y0, int x1, int y1)
 {
 	took(n, n->fg, x0, y0, x1, y1);
@@ -169,7 +171,7 @@ static void area(struct nap *n, int16_t (*p)[2], int k, int solid)
 	}
 	drew(n, x0, y0, x1, y1);
 	int na = 0, next = 0;
-	for (int y = m ? E[0].y0 : n->th; y < n->th && (na || next < m); y++) {
+	for (int y = m ? E[0].y0 : n->th; y < n->th && (na || next < m) && !spent(n); y++) {
 		while (next < m && E[next].y0 == y) act[na++] = (int16_t)next++;
 		int c = 0;
 		for (int i = 0; i < na; i++) {
@@ -234,7 +236,7 @@ static void line(struct nap *n, int x0, int y0, int x1, int y1)         /* with 
 	int u = across ? px(n, ab(n->pw)) : py(n, ab(n->ph));
 	if (!n->ltex || u < 1 || !k) { stroke(n, x0, y0, x1, y1); return; }
 	if (n->mode == 2) { uint8_t f = n->fg; n->fg = n->bg; stroke(n, x0, y0, x1, y1); n->fg = f; }
-	for (; at <= k; i++) {
+	for (; at <= k && !spent(n); i++) {
 		int b = at + dash[n->ltex][i & 3] * u, e = i & 1 ? at : b - u;          /* the pel itself is u long */
 		if (e > k) e = k;
 		if (!(i & 1)) stroke(n, x0 + dx * at / k, y0 + dy * at / k, x0 + dx * e / k, y0 + dy * e / k);
@@ -245,7 +247,7 @@ static void line(struct nap *n, int x0, int y0, int x1, int y1)         /* with 
 static void put(struct nap *n, int i, int32_t x, int32_t y) { P[i][0] = (int16_t)px(n, x); P[i][1] = (int16_t)row_of(n, y); }
 static void outline(struct nap *n, int k, int closed)
 {
-	for (int i = 0; i + 1 < k; i++) line(n, P[i][0], P[i][1], P[i + 1][0], P[i + 1][1]);
+	for (int i = 0; i + 1 < k && !spent(n); i++) line(n, P[i][0], P[i][1], P[i + 1][0], P[i + 1][1]);
 	if (closed && k > 1) line(n, P[k - 1][0], P[k - 1][1], P[0][0], P[0][1]);
 }
 static void figure(struct nap *n, int k, int filled, int closed)        /* the k corners in P */
@@ -1157,6 +1159,7 @@ static void play(struct nap *n, int c)
 }
 static void byte(struct nap *n, int c)
 {
+	n->work0 = n->work;
 	if (n->def && n->def <= 3 && !n->pend) {        /* a macro is written down */
 		int end = c >= 0x80 && c <= 0x85 ? c - 0x80 : -1;
 		if (n->esc == 9) {

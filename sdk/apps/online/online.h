@@ -138,7 +138,8 @@ static int onl_no_module(void)                  /* a ZiFi32 alone: it gives no s
 #define ONL_MAX 24
 struct onl_service { char name[32], host[64], about[96]; int port, own;
 #ifdef ONL_PAGES
-	int cp, plain;                  /* plain: without RIPscrip */
+	int cp, plain;                  /* plain: 1 without RIPscrip, 2 without NAPLPS (bits) */
+	const char *tag;                /* its graphics: shown with it in the list; 0: none */
 #endif
 };
 static struct onl_service onl_s[ONL_MAX];
@@ -156,6 +157,7 @@ static void onl_add(const char *name, const char *host, int port, const char *ab
 	s->own = own;
 #ifdef ONL_PAGES
 	s->cp = s->plain = 0;
+	s->tag = 0;
 #endif
 }
 static int onl_port(const char *s)              /* 1 .. 65535, else 0 */
@@ -170,11 +172,11 @@ static int onl_port(const char *s)              /* 1 .. 65535, else 0 */
 }
 #ifdef ONL_PAGES
 static const char *const onl_pages[ONL_PAGES];
-static int onl_cp(char *s, int *plain)          /* the code page, <TAB>1: without graphics */
+static int onl_cp(char *s, int *plain)          /* the code page, <TAB>plain */
 {
 	char *q = strchr(s, '\t');
 	if (q) *q++ = 0;
-	*plain = q && *q == '1';
+	*plain = q ? atoi(q) & 3 : 0;
 	int v = onl_port(s);
 	return v < ONL_PAGES ? v : 0;
 }
@@ -215,7 +217,7 @@ static void onl_cfg_read(void (*line)(const char *key, int v))  /* after the bui
 			char *f = strchr(p, '\t');
 			if (f) *f++ = 0;
 			int none, cp = onl_cp(v, &none);
-			for (int i = 0; i < onl_ns; i++) if (!onl_s[i].own && !strcmp(onl_s[i].host, h) && onl_s[i].port == onl_port(p)) { onl_s[i].cp = cp; onl_s[i].plain = f && *f == '1'; }
+			for (int i = 0; i < onl_ns; i++) if (!onl_s[i].own && !strcmp(onl_s[i].host, h) && onl_s[i].port == onl_port(p)) { onl_s[i].cp = cp; onl_s[i].plain = f ? atoi(f) & 3 : 0; }
 #endif
 		} else line(ln, atoi(v));
 	}
@@ -227,9 +229,10 @@ static void onl_cfg_write(const char *lines)            /* lines: the program's 
 	int n = snprintf(b, sizeof b, "%s", lines);
 	if (*onl_last) n += snprintf(b + n, sizeof b - (size_t)n, "last %s\n", onl_last);
 #ifdef ONL_PAGES
+	static const char *const plain[4] = { "", "\t1", "\t2", "\t3" };
 	for (int i = 0; i < onl_ns; i++)
-		if (onl_s[i].own) n += snprintf(b + n, sizeof b - (size_t)n, "service %s\t%s\t%d\t%d%s\n", onl_s[i].name, onl_s[i].host, onl_s[i].port, onl_s[i].cp, onl_s[i].plain ? "\t1" : "");
-		else n += snprintf(b + n, sizeof b - (size_t)n, "page %d\t%s\t%d%s\n", onl_s[i].cp, onl_s[i].host, onl_s[i].port, onl_s[i].plain ? "\t1" : "");
+		if (onl_s[i].own) n += snprintf(b + n, sizeof b - (size_t)n, "service %s\t%s\t%d\t%d%s\n", onl_s[i].name, onl_s[i].host, onl_s[i].port, onl_s[i].cp, plain[onl_s[i].plain]);
+		else n += snprintf(b + n, sizeof b - (size_t)n, "page %d\t%s\t%d%s\n", onl_s[i].cp, onl_s[i].host, onl_s[i].port, plain[onl_s[i].plain]);
 #else
 	for (int i = 0; i < onl_ns; i++)
 		if (onl_s[i].own) n += snprintf(b + n, sizeof b - (size_t)n, "service %s\t%s\t%d\n", onl_s[i].name, onl_s[i].host, onl_s[i].port);
@@ -284,12 +287,13 @@ static void onl_draw_list(void)
 		mv_text(s, r11, ONL_W - 30 - aw, y + 16, a, -1, sel ? 0xFFD2DCF0u : ONL_C_DIM);
 		mv_text(s, r11, 28, y + 31, v->about, -1, sel ? 0xFFD2DCF0u : ONL_C_DIM);
 #ifdef ONL_PAGES
-		if (v->cp) {                    /* not the usual one */
-			int32_t tw = mv_text_width(r11, onl_pages[v->cp], -1);
+		if (v->cp || v->tag) {          /* not the usual one */
+			const char *tag = v->cp ? onl_pages[v->cp] : v->tag;
+			int32_t tw = mv_text_width(r11, tag, -1);
 			mv_rect_t box = { ONL_W - 30 - tw - 10, y + 20, tw + 10, 15 };
 			uint32_t c = sel ? 0xFFD2DCF0u : TH(ONL_C_ACC, TD_ACC);
 			mv_frame(s, &box, c);
-			mv_text(s, r11, box.x + 5, y + 31, onl_pages[v->cp], -1, c);
+			mv_text(s, r11, box.x + 5, y + 31, tag, -1, c);
 		}
 #endif
 	}

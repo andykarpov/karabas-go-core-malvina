@@ -1,14 +1,15 @@
-ver 3
-show 1.2
+ver 4
+show 1.3
 os 0.12
 kind net
 name BBS
-about A telnet terminal for bulletin boards: ANSI pictures, 80 x 25, RIPscrip graphics with buttons, files by ZMODEM
-about.ru Telnet-терминал для BBS: ANSI-графика, RIPscrip с кнопками, файлы по ZMODEM
-about.uk Telnet-термінал для BBS: ANSI-графіка, RIPscrip з кнопками, файли за ZMODEM
+about A telnet terminal for bulletin boards: ANSI pictures, 80 x 25, RIPscrip and NAPLPS graphics, files by ZMODEM
+about.ru Telnet-терминал для BBS: ANSI-графика, графика RIPscrip и NAPLPS, файлы по ZMODEM
+about.uk Telnet-термінал для BBS: ANSI-графіка, графіка RIPscrip і NAPLPS, файли за ZMODEM
 icon sdk/apps/bbs/icon.png
 file build/sdk/o4/bbs.mvx Programs/BBS.mvx
 file sdk/apps/bbs/ru.cat System/Locale/ru/bbs.cat
 file sdk/apps/bbs/uk.cat System/Locale/uk/bbs.cat
 file sdk/apps/bbs/ol.cat System/Locale/ol/bbs.cat
 file sdk/apps/bbs/zm.cat System/Locale/zm/bbs.cat
+file sdk/apps/bbs/OFL-Terminus.txt System/Licenses/OFL-Terminus.txt

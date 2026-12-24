@@ -87,6 +87,8 @@
 75 Російською; гість: Guest
 # In Russian; runs on a Pentagon 512
 76 Російською; працює на Pentagon 512
+# News and weather of Montreal
+77 Новини та погода Монреаля
 # Receiving a file
 80 Приймання файлу
 # Sending a file
@@ -133,6 +135,8 @@
 101 Графіка RIP
 # Proportions 4:3
 102 Пропорції 4:3
+# NAPLPS graphics
+103 Графіка NAPLPS
 # The BBS offers a choice
 110 BBS пропонує вибрати
 # The BBS asks
@@ -153,16 +157,22 @@
 118 RIP: літери А. В. Герші та Unscii (Viznut)
 # RIPscrip is a trademark of TeleGrafix Communications, Inc.
 119 RIPscrip — торговельна марка TeleGrafix Communications, Inc.
-# Open a picture .rip…
-120 Відкрити картинку .rip…
-# A RIPscrip picture
-121 Картинка RIPscrip
+# Open a picture…
+120 Відкрити картинку…
+# A picture
+121 Картинка
 # receiving a picture: %s, %d %%
 122 прийом картинки: %s, %d %%
 # receiving a picture: %s
 123 прийом картинки: %s
 # On a RIP picture Tab goes from button to button, Enter presses it.
 124 На картинці RIP клавіша Tab ходить по кнопках, Enter натискає.
+# a pause: %d s    Space — go on    F5 — from the start
+125 пауза: %d с    пробіл — далі    F5 — спочатку
+# F5 — from the start
+126 F5 — спочатку
+# NAPLPS: letters Terminus by Dimitar Zhekov
+127 NAPLPS: літери Terminus Димитра Жекова
 # %s: not found
 200 %s: не знайдено
 # %s:%s: no connection
