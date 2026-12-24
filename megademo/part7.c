@@ -142,7 +142,7 @@ static void place(int curve, uint32_t i, int *x2, int *y2)           /* the ball
 	case 3: x = sine(a); y = sine(2 * b); break;
 	case 4: x = 2 * abs7(sine(a >> 1)) - 16384; y = 2 * abs7(sine((b >> 1) + 16384)) - 16384; break;
 	case 5: x = roof(a); y = sine(b); break;
-	case 6: x = roof(2 * a - 16384); y = -roof(b); break;
+	case 6: x = roof(2 * a); y = -roof(b); break;
 	}
 	*x2 = 2 * CX7 + (int)((M((int16_t)x, 2 * AX7) + 8192) >> 14); *y2 = 2 * CY7 + (int)((M((int16_t)y, 2 * AY7) + 8192) >> 14);
 }
