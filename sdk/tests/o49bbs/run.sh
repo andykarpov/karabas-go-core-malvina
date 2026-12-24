@@ -122,6 +122,15 @@ nmutant() {   # $1 = what, $2 = sed script on apps/bbs/napscr.h
 	if MALVINA_EMU_STOP_WRONG=1 O49_TIMEOUT=200 passes "$T/m.mvx"; then echo "o49bbs: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
+omutant() {   # $1 = what, $2 = sed script on apps/online/online.h
+	mut_gate "$SDK/apps/online/online.h" || return 0
+	sed "$2" "$SDK/apps/online/online.h" > "$T/online.h"
+	cmp -s "$SDK/apps/online/online.h" "$T/online.h" && { echo "o49bbs: mutation '$1' changed nothing"; exit 1; }
+	sed "s|\"../online/online.h\"|\"$T/online.h\"|" "$SDK/apps/bbs/bbs.c" > "$T/bbs.c"
+	$REBUILD BBS_SRC="$T/bbs.c" BBS_OUT="$T/m" > /dev/null 2>&1 || { echo "o49bbs: mutation '$1' does not build"; exit 1; }
+	if MALVINA_EMU_STOP_WRONG=1 O49_TIMEOUT=200 passes "$T/m.mvx"; then echo "o49bbs: mutation '$1' NOT caught"; exit 1; fi
+	n=$((n + 1))
+}
 mutant() {   # $1 = what, $2 = sed script on apps/bbs/bbs.c
 	mut_gate "$SDK/apps/bbs/bbs.c" || return 0
 	sed "$2" "$SDK/apps/bbs/bbs.c" > "$T/bbs.c"
@@ -143,6 +152,10 @@ cmutant "the code page: only what comes"           's/^\t\tif (BB_BYTE(c)) b->ri
 cmutant "255 typed once"                           's/^\t\treturn k == IAC ? 2 : 1;$/\t\treturn 1;/'
 cmutant "an option answered each time"             's/^\t\tif (b->him\[k\] == (verb == WILL)) return;$//'
 cmutant "the size not told"                        's/if (o == 31 \&\& verb == DO \&\& b->send)/if (0)/'
+omutant "the settings: 4 KB of them"                's/^#define ONL_CFG .*$/#define ONL_CFG 4096/'
+omutant "built in now: his own beside it"          's/^\t\t\tif (i < onl_ns) { if (g) .*$//'
+omutant "built in now: his characters lost"        's/^\t\t\tif (i < onl_ns) { if (g) .*$/\t\t\tif (i < onl_ns) continue;/'
+omutant "one more into a full list"                's/!onl_busy() \&\& onl_ns < ONL_MAX/!onl_busy()/; s/ || (onl_d_edit < 0 \&\& onl_ns == ONL_MAX)//'
 mutant "scrolled: the picture stays"               's/^\t\tmv_copy(s, px0, py0, s, &r);$//'
 mutant "in the history: a key does not come back"  's/^\tif (back) look_back(-back);$//'
 mutant "the characters not kept"                   's/^\t\tonl_s\[onl_sel\].cp = B.cp;$//'

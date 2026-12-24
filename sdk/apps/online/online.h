@@ -135,7 +135,10 @@ static int onl_no_module(void)                  /* a ZiFi32 alone: it gives no s
 }
 
 /* ---------------------------------------------------------------- the services, the settings */
+#ifndef ONL_MAX
 #define ONL_MAX 24
+#endif
+#define ONL_CFG (ONL_MAX * 128 > 4096 ? ONL_MAX * 128 : 4096)   /* the settings file: a line of a service is under 116 bytes */
 struct onl_service { char name[32], host[64], about[96]; int port, own;
 #ifdef ONL_PAGES
 	int cp, plain;                  /* plain: 1 without RIPscrip, 2 without NAPLPS (bits) */
@@ -184,7 +187,7 @@ static int onl_cp(char *s, int *plain)          /* the code page, <TAB>plain */
 static void onl_cfg_read(void (*line)(const char *key, int v))  /* after the built-in services were added */
 {
 	struct mv_stat st;
-	static char b[4096];
+	static char b[ONL_CFG];
 	snprintf(onl_cfg, sizeof onl_cfg, "%s/%s.cfg", mv_stat("/sd2/malvina", &st) == 0 ? "/sd2/malvina/Settings" : "/disk/System/Settings", ONL_NAME);
 	int32_t fd = mv_open(onl_cfg, MV_O_RDONLY, 0), n = fd < 0 ? fd : mv_read(fd, b, sizeof b - 1);
 	if (fd >= 0) mv_close(fd);
@@ -204,6 +207,12 @@ static void onl_cfg_read(void (*line)(const char *key, int v))  /* after the bui
 #ifdef ONL_PAGES                                /* ... <TAB>code page */
 			char *g = strchr(p, '\t');
 			if (g) *g++ = 0;
+#endif
+#ifdef ONL_PAGES                                /* built in since then: that one, with its characters */
+			int i = 0;
+			while (i < onl_ns && (onl_s[i].own || strcmp(onl_s[i].name, v) || strcmp(onl_s[i].host, h) || onl_s[i].port != onl_port(p))) i++;
+			if (i < onl_ns) { if (g) onl_s[i].cp = onl_cp(g, &onl_s[i].plain); continue; }
+			if (onl_ns == ONL_MAX) continue;
 #endif
 			if (*v && *h && onl_port(p)) onl_add(v, h, onl_port(p), "", 1);
 #ifdef ONL_PAGES
@@ -225,7 +234,7 @@ static void onl_cfg_read(void (*line)(const char *key, int v))  /* after the bui
 }
 static void onl_cfg_write(const char *lines)            /* lines: the program's own, "key value\n" each */
 {
-	static char b[4096];
+	static char b[ONL_CFG];
 	int n = snprintf(b, sizeof b, "%s", lines);
 	if (*onl_last) n += snprintf(b + n, sizeof b - (size_t)n, "last %s\n", onl_last);
 #ifdef ONL_PAGES

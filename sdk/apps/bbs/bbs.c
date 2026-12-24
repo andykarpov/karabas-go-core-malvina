@@ -31,6 +31,7 @@ static mv_font_t *r11, *r13, *b13;
 #define ONL_W 578
 #define ONL_ROWS 7
 #define ONL_PAGES BB_CPS
+#define ONL_MAX 64
 #define ONL_T_PAGE T(60, "Characters:")
 #define ONL_T_EDIT T(61, "Change…")
 #define ONL_T_SAVE T(62, "Save")
@@ -627,6 +628,10 @@ int main(void)
 	bbs("20 For Beers", "20forbeers.com", 1337, BB_CP437, T(74, "For old machines; press Esc twice at the start"));
 	bbs("The Teletext", "videotex.teletext.ca", 1983, BB_CP437, T(77, "News and weather of Montreal"));
 	onl_s[onl_ns - 1].tag = "NAPLPS";
+	bbs("Elevenses", "elevenses.bbs.io", 23, BB_CP437, T(78, "Drawn in the spirit of Tolkien; a guest: Guest"));
+	bbs("Eternal BBS", "bbs.eternalbbs.com", 2323, BB_CP437, T(79, "A museum of ANSI art; a guest: Guest, then Backspace"));
+	bbs("Star Wars ASCII", "towel.blinkenlights.nl", 23, BB_CP437, T(65, "The film drawn in letters; nothing to type"));
+	bbs("Telehack", "telehack.com", 23, BB_CP437, T(66, "The net of the 1980s; type aquarium, rain or rockets"));
 	bbs("OldChat", "bbs.oldchat.ru", 23, BB_CP866, T(75, "In Russian; a guest: Guest"));
 	bbs("Hobbit Station", "wfido.ru", 1234, BB_CP866, T(76, "In Russian; runs on a Pentagon 512"));
 	onl_cfg_read(cfg_line);
