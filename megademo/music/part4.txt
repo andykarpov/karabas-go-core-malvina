@@ -1,0 +1,42 @@
+# Shick, part 4: the tune of Ziutek (E.S.I., 1992) by steps of 0.12 s, 16 a bar. - held, . silent; A: the bass, k s a drum on it;
+# B: ! the buzzing voice, t the falling toms, else the tune (there with its octave); C: the chord that is struck
+A0  D2k . D2 . D2s D2 D2 . G2k . G2k . F#2s . E2 .
+A1  D2k . D2 . D2s D2 D2 . A2k . A2k . G2s . E2 .
+B0  A3 A3 - A3 - A3 A3 A3 B3 - B3 - A3 - - -
+B1  . . . . . . . . . . . . . . . .
+B2  A3 A3 - A3 - A3 A3 A3 G3 - F#3 - D3 - - -
+B3  . . . . . . . . . . . . . . . .
+B4  . . . . . . . . t t t t t t t t
+B5  G4! A4! . G4! A4! . A4! A4! . B4! B4! . B4! . B4! .
+B6  G4! A4! . G4! A4! . A4! . E4! E4! E4! E4! E4! . G4! G4!
+B7  G4! A4! . G4! A4! . A4! A4! . B4! B4! . B4! . B4! .
+B8  F#4! . F#4! . E4! E4! . D4! D4! D4! D4! D4! . . . .
+B10 D4 - - - - - A3 - G3 - A3 - - - - -
+B11 A3 - - A3 A3 - A3 - G3 - A3 - - - - -
+B12 A3 - - A3 A3 - A3 - G3 - E3 - - - - -
+B13 A3 - - A3 A3 - A3 - t t t t t t t t
+B15 A3! A3! D4! D4! D4! D4! A3! A3! D4! D4! D4! D4! D4! . . .
+B16 A3! A3! D4! D4! D4! D4! A3! A3! D4! D4! D4! D4! D4! D4! D4! .
+B18 A3 A3 - A3 - A3 A3 A3 t t t t t t t t
+C0  D - - D - - D - - G - - G - G -
+C1  D - - D - - D - - A - - A - A -
+C2  D - - D - - D - - d - - d - d -
+order
+A0/B0/C0  A1/B1/C1  A0/B2/C0  A1/B3/C1
+A0/B0/C0  A1/B1/C1  A0/B2/C0  A1/B3/C1
+A0/B0/C0  A1/B1/C1  A0/B2/C0  A1/B3/C1
+A0/B0/C0  A1/B1/C1  A0/B2/C0  A1/B4/C1
+A0/B5/C0  A1/B6/C1  A0/B7/C0  A1/B8/C2
+A0/B5/C0  A1/B6/C1  A0/B7/C0  A1/B8/C2
+A0/B5/C0  A1/B6/C1  A0/B7/C0  A1/B8/C2
+A0/B5/C0  A1/B6/C1  A0/B7/C0  A1/B8/C2
+A0/B10/C0  A1/B11/C1  A0/B10/C0  A1/B12/C1
+A0/B10/C0  A1/B11/C1  A0/B10/C0  A1/B13/C1
+A0/B5/C0  A1/B6/C1  A0/B7/C0  A1/B8/C2
+A0/B5/C0  A1/B6/C1  A0/B7/C0  A1/B8/C2
+A0/B15/C0  A1/B0/C1  A0/B16/C0  A1/B2/C1
+A0/B16/C0  A1/B0/C1  A0/B16/C0  A1/B2/C1
+A0/B16/C0  A1/B0/C1  A0/B16/C0  A1/B2/C1
+A0/B16/C0  A1/B0/C1  A0/B16/C0  A1/B18/C1
+A0/B5/C0  A1/B6/C1  A0/B7/C0  A1/B8/C2
+A0/B5/C0  A1/B6/C1  A0/B7/C0  A1/B8/C2

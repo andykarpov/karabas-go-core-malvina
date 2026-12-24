@@ -2,7 +2,7 @@
 """A song against its tune: art/song<n>.c played by its own rules; every bass and lead note must be the tune's (music/part<n>.txt).
 notes.py n [midi.txt from the emulator: the same bytes must have been sent, from the song's beginning]"""
 import re, sys
-SONG = sys.argv.pop(1); T = {'1': 16, '2': 10, '3': 12}[SONG]
+SONG = sys.argv.pop(1); T = {'1': 16, '2': 10, '3': 12, '4': 12}[SONG]
 b = [int(x) for x in re.search(r'\{(.*)\}', open('art/song%s.c' % SONG).read(), re.S).group(1).replace('\n', '').split(',') if x]
 i, t, ev, raw = 1, b[0], [], []
 while b[i] != 255:
@@ -33,6 +33,11 @@ for i, (a, g, _) in enumerate(order if SONG == '3' else []):
         x = pat[a][s]; y = pat[g][s]
         if int(a[1:]) < 10 or x[-1] == 's': bass.append(((i * 16 + s) * T, num(x)))
         if y[-1] not in '*!tT.-': lead.append(((i * 16 + s) * T, num(y)))
+for i, (a, g, _) in enumerate(order if SONG == '4' else []):
+    for s in range(16):
+        x = pat[a][s]; y = pat[g][s]
+        if x != '.': bass.append(((i * 16 + s) * T, num(x)))
+        if y[-1] not in '!t.-': lead.append(((i * 16 + s) * T, num(y) + 12))
 on = lambda *cs: [(a, m[1]) for a, m in ev if m[0] >> 4 == 9 and m[2] and m[0] & 15 in cs]
 gb = on(0); gl = [(a // 16 * 16, p) for a, p in on(3, 5) if a % 16 == 0]; grace = {a for a, p in on(5) if a % 16}
 gl = [(a, p - 2 if any(a < g < a + 16 for g in grace) else p) for a, p in gl]
