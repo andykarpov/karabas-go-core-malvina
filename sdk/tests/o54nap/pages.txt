@@ -1,0 +1,7 @@
+figures 98a36e7e
+textures 516aae47
+letters abd3f089
+fields 9c111d6d
+signs eecf0a47
+raster 32a0cfba
+eight aedf3a15

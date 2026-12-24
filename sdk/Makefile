@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather o42dock o46plasma o46videotex o49bbs o53rip apptemplatetest
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather o42dock o46plasma o46videotex o49bbs o53rip o54nap apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -1798,6 +1798,13 @@ o53rip: $(O53)/riphost $(wildcard $(O53S)/*.rip)
 	@$(O53)/riphost $(O53S)
 	@bash $(O53S)/mut.sh $(O53)
 .PHONY: o53rip
+# О54 o54nap: NAPLPS (apps/bbs/nap.c; napfont.h: apps/bbs/mknapfont.py from the console fonts of Terminus Bold) on the PC and the same on the 68000
+O54 := $(ROOT)/build/o54nap
+o54nap: $(EMU)
+	@mkdir -p $(O54)/m68k
+	@$(MAKE) -s -C $(O54)/m68k -f $(CURDIR)/tests/o54nap/68.mk SDK=$(CURDIR) > $(O54)/m68k/make.txt 2>&1 || { cat $(O54)/m68k/make.txt; exit 1; }
+	@bash tests/o54nap/run.sh $(O54) $(EMU)
+.PHONY: o54nap
 
 # Б1.5 Monitor.mvx: «Системный монитор» (apps/monitor; moncore.c: the samples, the processes, the rows, built on the PC
 # too: b1mon; monart.h, icon.png: tools/mkmonart.py from the sketch's drawing, committed); monitor-mut: from MON_SRC /

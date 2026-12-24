@@ -141,7 +141,8 @@ static int r_fopen(void *ctx, const char *name, int write)
 	if (!*r_dir || (write && *v_nm)) return -1;
 	if (!write) {
 		int32_t fd = mv_open(r_file(p, sizeof p, name), MV_O_RDONLY, 0);
-		if (fd >= 0 || !strcmp(name + strlen(name) - 4, ".RIP")) return fd;
+		const char *e = strrchr(name, '.');
+		if (fd >= 0 || !e || (strcmp(e, ".ICN") && strcmp(e, ".HIC"))) return fd;
 		snprintf(p, sizeof p, R_ICONS "/%s", name);     /* the user's own; 1F, "is it there?", does not say so to the BBS */
 		return mv_open(p, MV_O_RDONLY, 0);
 	}

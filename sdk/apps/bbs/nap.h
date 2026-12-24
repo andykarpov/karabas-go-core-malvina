@@ -38,12 +38,14 @@ struct nap {
 	uint16_t used;                  /* colours taken in mode 0 */
 	uint8_t rot, path, ics, irs, move, look, rev, under, wrap, scroll, autonl;
 	int32_t cw, ch;                 /* a character's field */
+	int32_t lw;                     /* proportional: the letter's own width while it is drawn, else 0 */
 	uint8_t ltex, high, pat;
 	int32_t mw, mh;
 	int32_t fx, fy, fw, fh;         /* the active field */
 	int32_t x, y, tx, ty;           /* the drawing point, the cursor */
 	uint8_t acc;                    /* an accent waits for its letter */
 	uint8_t last, lastset;
+	uint8_t rep, eol;               /* the last letter so many times more; to the line's end */
 	struct nap_blink bl[NAP_BLINKS];
 	int nbl;
 	/* the parser */
@@ -65,6 +67,8 @@ struct nap {
 	struct nap_def macro[96], drcs[96], mask[4];
 	uint8_t pool[NAP_POOL];
 	uint8_t cell[64 * 64];
+	uint8_t tile[2048], tpat;       /* the mask in use in dots: which, 0: none */
+	int16_t tilew, tileh;
 	int npool;
 	struct { uint16_t at, end; uint8_t name; } play[NAP_DEEP];
 	int deep;

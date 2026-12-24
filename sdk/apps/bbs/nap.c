@@ -9,7 +9,7 @@
 #define H NAP_H_
 #define TOP (NAP_ONE * 25 / 32)         /* 0.78125: the top of what is seen */
 #define FAR (2 * NAP_ONE)
-#define WORK 60000                      /* for one nap_feed() */
+#define WORK 5000                       /* for one nap_feed(): about 40 ms, and what the last command takes */
 #define STEPS 200000                    /* bytes of macros a byte of the line may cause */
 enum { RESET, DOMAIN, TEXT, TEXTURE, PSETA, PSETR, POINTA, POINTR, LINEA, LINER, SLINEA, SLINER, ARC, ARCF, SARC, SARCF, RECT, RECTF, SRECT, SRECTF,
 	POLY, POLYF, SPOLY, SPOLYF, FIELD, INCPT, INCLN, INCPOLY, SETCOL, WAIT, SELCOL, BLINK };
@@ -18,10 +18,11 @@ enum { P_NAME = 1, P_REPEAT, P_APS, P_NSR };
 
 static int32_t lim(int32_t v) { return v < -FAR ? -FAR : v > FAR ? FAR : v; }
 static int32_t ab(int32_t v) { return v < 0 ? -v : v; }
-static int px(const struct nap *n, int32_t x) { return (x >> 4) * n->kx >> 16; }
+/* 32 of a million: 1/40, a character's width, is not a whole number of them, 40 of these are short of 640 dots */
+static int px(const struct nap *n, int32_t x) { return ((x + 32) >> 4) * n->kx >> 16; }
 static int py(const struct nap *n, int32_t y)           /* rows up from the bottom */
 {
-	int32_t v = (y >> 4) * n->ky;
+	int32_t v = ((y + 32) >> 4) * n->ky;
 	return (v >= 0 ? v / 5 : -((4 - v) / 5)) >> 16;
 }
 static int row_of(const struct nap *n, int32_t y) { return n->th - 1 - py(n, y); }
@@ -63,6 +64,11 @@ static void clear(struct nap *n, int c)
 }
 static inline void dot(struct nap *n, int x, int y, int c) { if (x >= 0 && x < n->tw && y >= 0 && y < n->th) n->to[y * n->tw + x] = (uint8_t)c; }
 
+static int masked(const struct nap *n, const struct nap_def *m, int u, int v, int w, int h)     /* a dot of a mask of w x h dots, v from below */
+{
+	int k = (n->mw < 0 ? w - 1 - u : u) * m->w / w, j = (n->mh < 0 ? h - 1 - v : v) * m->h / h;
+	return n->pool[m->at + j * ((m->w + 7) / 8) + (k >> 3)] & 0x80 >> (k & 7);
+}
 /* a row of an area, both ends with it: solid, hatched, by a mask */
 static void row(struct nap *n, int a, int b, int y, int solid)
 {
@@ -96,19 +102,33 @@ static void row(struct nap *n, int a, int b, int y, int solid)
 		int w = px(n, ab(n->mw)), h = py(n, ab(n->mh));
 		if (w < 1) w = 1;
 		if (h < 1) h = 1;
-		int v = up % h, u = a % w, line = (m->w + 7) / 8;
-		if (n->mh < 0) v = h - 1 - v;
-		const uint8_t *s = n->pool + m->at + v * m->h / h * line;
+		int v = up % h, u = a % w;
+		if (w * h <= (int)sizeof n->tile) {     /* the mask in dots, made once */
+			if (n->tpat != pat || n->tilew != w || n->tileh != h) {
+				n->tpat = (uint8_t)pat;
+				n->tilew = (int16_t)w;
+				n->tileh = (int16_t)h;
+				for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) n->tile[j * w + i] = (uint8_t)masked(n, m, i, j, w, h);
+				n->work += (uint32_t)(w * h) * 4;
+			}
+			const uint8_t *s = n->tile + v * w, *t = s + u, *e = s + w;
+			const uint8_t fg = n->fg, bg = n->bg;
+			uint8_t *q = p + a, *z = p + b;
+			if (n->mode == 2) for (; q <= z; q++) { *q = *t ? fg : bg; if (++t == e) t = s; }
+			else for (; q <= z; q++) { if (*t) *q = fg; if (++t == e) t = s; }
+			n->work += (uint32_t)(b - a) / 4 + 6;
+			return;
+		}
 		for (int x = a; x <= b; x++) {
-			int k = (n->mw < 0 ? w - 1 - u : u) * m->w / w;
-			if (s[k >> 3] & 0x80 >> (k & 7)) p[x] = n->fg; else if (n->mode == 2) p[x] = n->bg;
+			if (masked(n, m, u, v, w, h)) p[x] = n->fg; else if (n->mode == 2) p[x] = n->bg;
 			if (++u == w) u = 0;
 		}
-		n->work += (uint32_t)(b - a) * 2;
+		n->work += (uint32_t)(b - a) * 5;
 		return;
 	}
-	memset(p + a, n->fg, (size_t)(b - a + 1));
 	n->work += (uint32_t)(b - a) / 16 + 4;
+	if (b - a < 8) { for (uint8_t *q = p + a, *e = p + b, f = n->fg; q <= e; ) *q++ = f; return; }
+	memset(p + a, n->fg, (size_t)(b - a + 1));
 }
 static void box(struct nap *n, int x0, int y0, int x1, int y1, int solid)
 {
@@ -360,6 +380,7 @@ static void screen(struct nap *n) { n->to = n->pic; n->tw = W; n->th = H; n->kx 
 static void def_begin(struct nap *n, int kind, int name)
 {
 	n->def = (uint8_t)kind;
+	n->tpat = 0;
 	n->name = (uint8_t)name;
 	if (kind <= 3) { drop(n, &n->macro[name]); n->defat = (uint16_t)n->npool; return; }
 	int32_t w = ab(kind == 4 ? n->cw : n->mw), h = ab(kind == 4 ? n->ch : n->mh);
@@ -380,7 +401,7 @@ static void def_begin(struct nap *n, int kind, int name)
 static void def_end(struct nap *n)
 {
 	int kind = n->def;
-	n->def = 0;
+	n->def = n->tpat = 0;
 	if (!kind) return;
 	if (kind <= 3) {
 		n->macro[n->name] = (struct nap_def){ n->defat, (uint16_t)(n->npool - n->defat), (uint8_t)kind, 0 };
@@ -406,9 +427,9 @@ static void store(struct nap *n, int c)
 
 /* ---------------------------------------------------------------- text */
 struct place { int32_t x0, y0, x1, y1; };
-static struct place field_of(const struct nap *n)               /* the character's field on the unit screen */
+static struct place field_of(const struct nap *n)               /* the character's field on the unit screen; proportional: as wide as the letter itself */
 {
-	int32_t w = ab(n->cw), h = ab(n->ch), x = n->tx, y = n->ty;
+	int32_t w = n->ics == 3 ? n->lw : ab(n->cw), h = ab(n->ch), x = n->tx, y = n->ty;
 	switch (n->rot) {
 	case 0: return (struct place){ x, y, x + w, y + h };
 	case 1: return (struct place){ x - h, y, x, y + w };
@@ -504,7 +525,7 @@ static void step(struct nap *n, int32_t d)
 	struct place r = room(n);
 	along(n, d);
 	cursor_moved(n);
-	if (fits(n, &r)) return;
+	if (n->ics == 3 || fits(n, &r)) return;         /* proportional: only the next letter tells if it goes in */
 	along(n, -d);                   /* the room is told by where it was */
 	to_start(n);
 	feed_line(n, 0);
@@ -537,34 +558,63 @@ static void inked(const uint8_t *g, const struct look *l, int *a, int *b)       
 	while (!(any & 0x8000u >> *a)) ++*a;
 	while (!(any & 0x8000u >> *b)) --*b;
 }
+static int32_t shape(struct nap *n, int c, int set, int w, int h, struct look *l, const uint8_t **g)     /* the glyphs of a letter; how wide it is, 0: as its field */
+{
+	int k = set == PRIM ? glyph_of(c) : nap_supp[c - 32] - 1;
+	choose(l, n->ics == 3 ? (w * 3 + 3) / 4 : w, h);        /* proportional: the pages count on letters narrower than their field */
+	if (n->acc) {
+		for (unsigned i = 0; i < sizeof nap_pair / sizeof nap_pair[0]; i++) if (nap_pair[i][0] == n->acc && set == PRIM && nap_pair[i][1] == c) { k = nap_pair[i][2]; n->acc = 0; break; }
+		if (n->acc && nap_acc[n->acc]) g[1] = l->g + (nap_acc[n->acc] - 1) * l->line * l->gh;
+		n->acc = 0;
+	}
+	if (k >= 0) g[0] = l->g + k * l->line * l->gh;
+	if (!g[0]) { g[0] = g[1]; g[1] = 0; }
+	if (n->ics != 3) return 0;
+	int a = 0, b = l->gw / 2 - 2, gap = l->mx + 1;           /* what is inked and a gap */
+	if (!l->mx) l->sw = (w * 2 + 2) / 3;
+	if (g[0]) inked(g[0], l, &a, &b);
+	if (l->mx) { a *= l->mx; b = (b + 1) * l->mx; } else { a = a * l->sw / l->gw; b = ((b + 1) * l->sw + l->gw - 1) / l->gw; }
+	l->ox = gap / 2 - a;
+	return ab(n->cw) / w * (b - a + gap);
+}
+static int cell_w(const struct nap *n) { int v = n->rot & 1 ? py(n, ab(n->cw)) : px(n, ab(n->cw)); return v < 1 ? 1 : v; }
+static int cell_h(const struct nap *n) { int v = n->rot & 1 ? px(n, ab(n->ch)) : py(n, ab(n->ch)); return v < 1 ? 1 : v; }
+static int part(int k, int of, int n) { return (k * of + n - 1) / n; }  /* where the k-th of n parts begins */
+/* a rectangle of a letter's field of w x h dots, u from its left, t from its top, by the turn and the mirrors; the lowest rows are left out */
+static void patch(struct nap *n, int x, int y, int w, int h, int u0, int u1, int t0, int t1, int low)
+{
+	if (u0 < 0) u0 = 0;
+	if (u1 > w) u1 = w;
+	if (t1 > h - low) t1 = h - low;
+	if (u0 >= u1 || t0 >= t1) return;
+	int v0 = h - t1, v1 = h - t0, X0, X1, Y0, Y1;
+	if (n->cw < 0) { int t = w - u1; u1 = w - u0; u0 = t; }
+	if (n->ch < 0) { int t = h - v1; v1 = h - v0; v0 = t; }
+	switch (n->rot) {
+	case 0: X0 = u0; X1 = u1; Y0 = v0; Y1 = v1; break;
+	case 1: X0 = -v1; X1 = -v0; Y0 = u0; Y1 = u1; break;
+	case 2: X0 = -u1; X1 = -u0; Y0 = -v1; Y1 = -v0; break;
+	default: X0 = v0; X1 = v1; Y0 = -u1; Y1 = -u0;
+	}
+	Y1 = y - Y1 + 1;                /* the rows of the picture: from Y1 down to Y0 */
+	Y0 = y - Y0;
+	if (Y1 < 0) Y1 = 0;
+	if (Y0 >= n->th) Y0 = n->th - 1;
+	for (; Y1 <= Y0; Y1++) row(n, x + X0, x + X1 - 1, Y1, 1);
+}
 static void letter(struct nap *n, int c, int set)               /* drawn at the cursor, the cursor goes on */
 {
-	struct look l;
+	struct look l = { 0 };
 	const uint8_t *g[2] = { 0, 0 };
-	int odd = n->rot & 1, w = odd ? py(n, ab(n->cw)) : px(n, ab(n->cw)), h = odd ? px(n, ab(n->ch)) : py(n, ab(n->ch)), over = 0;
+	int w = cell_w(n), h = cell_h(n), over = 0;
 	int32_t wide = 0;
 	const struct nap_def *d = set == DRCS && n->drcs[c - 32].n ? &n->drcs[c - 32] : 0;
-	if (w < 1) w = 1;
-	if (h < 1) h = 1;
-	if (set <= SUPP) {
-		int k = set == PRIM ? glyph_of(c) : nap_supp[c - 32] - 1;
-		if (set == SUPP && c >> 4 == 4) { if (c == 0x40 || c == 0x49 || c == 0x4C) k = -1; else { n->acc = (uint8_t)(c & 15); return; } }
-		choose(&l, n->ics == 3 ? (w * 3 + 3) / 4 : w, h);   /* proportional: the pages count on letters narrower than their field */
-		if (n->acc) {
-			for (unsigned i = 0; i < sizeof nap_pair / sizeof nap_pair[0]; i++) if (nap_pair[i][0] == n->acc && set == PRIM && nap_pair[i][1] == c) { k = nap_pair[i][2]; n->acc = 0; break; }
-			if (n->acc && nap_acc[n->acc]) g[1] = l.g + (nap_acc[n->acc] - 1) * l.line * l.gh;
-			n->acc = 0;
-		}
-		if (k >= 0) g[0] = l.g + k * l.line * l.gh;
-		if (!g[0]) { g[0] = g[1]; g[1] = 0; }
-		if (n->ics == 3) {              /* proportional: what is inked and a gap */
-			if (!l.mx) l.sw = (w * 2 + 2) / 3;
-			int a = 0, b = l.gw / 2 - 2, gap = l.mx + 1;
-			if (g[0]) inked(g[0], &l, &a, &b);
-			if (l.mx) { a *= l.mx; b = (b + 1) * l.mx; } else { a = a * l.sw / l.gw; b = ((b + 1) * l.sw + l.gw - 1) / l.gw; }
-			l.ox = gap / 2 - a;
-			wide = (int32_t)((int64_t)ab(n->cw) * (b - a + gap) / w);
-		}
+	if (set == SUPP && c >> 4 == 4 && c != 0x40 && c != 0x49 && c != 0x4C) { n->acc = (uint8_t)(c & 15); return; }
+	if (set <= SUPP) wide = shape(n, c, set, w, h, &l, g);
+	if (n->ics == 3) {
+		struct place r = room(n);
+		n->lw = wide ? wide : ab(n->cw);
+		if (!fits(n, &r)) { n->lw = 0; to_start(n); feed_line(n, 0); n->lw = wide ? wide : ab(n->cw); }
 	}
 	int x = px(n, n->tx), y = row_of(n, n->ty), quick = !n->rot && n->cw >= 0 && n->ch >= 0, fg = n->fg, bg = n->bg, back = n->mode == 2;
 	struct place f = field_of(n);
@@ -582,41 +632,54 @@ static void letter(struct nap *n, int c, int set)               /* drawn at the 
 	int under = n->under && set != MOSAIC ? py(n, ab(n->ph)) : 0, su = 0, sv = 0;
 	if (n->under && set != MOSAIC && under < 1) under = 1;
 	if (n->under && set == MOSAIC) { su = px(n, ab(n->pw)); sv = py(n, ab(n->ph)); if (su < 1) su = 1; if (sv < 1) sv = 1; }
-	if (quick && !over && set <= SUPP && l.mx && !under && x >= 0 && y < n->th && x + w <= n->tw && y - h + 1 >= 0) {
+	if (quick && !over && set <= SUPP && l.mx && l.mx <= 2 && !under && x >= 0 && y < n->th && x + w <= n->tw && y - h + 1 >= 0) {
 		for (int k = 0; k < 2 && g[k]; k++) for (int v = 0; v < l.gh; v++) {
 			uint32_t b = l.line == 1 ? (uint32_t)g[k][v] << 8 : (uint32_t)(g[k][2 * v] << 8 | g[k][2 * v + 1]);
 			uint8_t *p = n->to + (y - h + 1 + l.oy + v * l.my) * n->tw + x + l.ox, *q = p;
 			if (!b) continue;
 			for (; b & 0xFFFF; b <<= 1, q += l.mx) if (b & 0x8000 && q >= n->to) for (int m = 0; m < l.mx; m++) q[m] = (uint8_t)fg;
-			for (int m = 1; m < l.my; m++) for (int u = 0; u < l.gw * l.mx; u++) if (p[u - (m - 1) * 0] == fg && x + l.ox + u >= 0) p[u + m * n->tw] = (uint8_t)fg;
+			for (int m = 1; m < l.my; m++) for (int u = 0; u < l.gw * l.mx; u++) if (p[u] == fg && x + l.ox + u >= 0) p[u + m * n->tw] = (uint8_t)fg;
 		}
-	} else for (int v = 0; v < h; v++) for (int u = 0; u < w; u++) {        /* v up from the bottom */
-		int on = 0;
-		if (set == MOSAIC) {
-			int cu = 2 * u / w, cv = 3 * (h - 1 - v) / h, bit = cv < 2 ? 1 << (2 * cv + cu) : cu ? 64 : 16;
-			on = c == 0x5F || (c & bit);
-			if (on && su) on = u - (cu * w + 1) / 2 < w / 2 - su && v - ((2 - cv) * h + 2) / 3 < h / 3 - sv;
-		} else if (d) { int k = u * d->w / w; on = n->pool[d->at + v * d->h / h * ((d->w + 7) / 8) + (k >> 3)] >> (7 - (k & 7)) & 1; }
-		else if (set <= SUPP) {
-			int gu, gv;
-			if (l.mx) { gu = u - l.ox; gv = h - 1 - v - l.oy; if (gu < 0 || gv < 0 || gu >= l.gw * l.mx || gv >= l.gh * l.my) gu = -1; else { gu /= l.mx; gv /= l.my; } }
-			else { gu = u - l.ox; gu = gu < 0 || gu >= l.sw ? -1 : gu * l.gw / l.sw; gv = (h - 1 - v) * l.gh / h; }
-			for (int k = 0; gu >= 0 && k < 2 && g[k]; k++) on |= g[k][gv * l.line + (gu >> 3)] >> (7 - (gu & 7)) & 1;
+	} else {                        /* in any size, turned, seen in a mirror: a rectangle for each run of a glyph's row */
+		int rows = set == MOSAIC ? 3 : d ? d->h : set <= SUPP ? l.gh : 0, cols = set == MOSAIC ? 2 : d ? d->w : l.gw;
+		uint8_t f = n->fg;
+		n->fg = (uint8_t)(over ? n->fg : fg);
+		if (over) {                     /* the field round the letter */
+			int in0 = set <= SUPP && l.mx ? l.oy : 0, in1 = set <= SUPP && l.mx ? l.oy + l.gh * l.my : rows ? h : 0;
+			patch(n, x, y, w, h, 0, w, 0, in0, under);
+			patch(n, x, y, w, h, 0, w, in1, h, under);
+		} else if (under) patch(n, x, y, w, h, 0, w, h - under, h, 0);
+		for (int gv = 0; gv < rows; gv++) {     /* from the top */
+			int t0, t1, open = 0, run = 0;
+			if (set == DRCS) { t0 = h - part(rows - gv, h, rows); t1 = h - part(rows - gv - 1, h, rows); }
+			else if (set == MOSAIC || !l.mx) { t0 = part(gv, h, rows); t1 = part(gv + 1, h, rows); }
+			else { t0 = l.oy + gv * l.my; t1 = t0 + l.my; }
+			if (t0 == t1) continue;
+			for (int gu = over ? -1 : 0; gu <= cols + over; gu++) {         /* over: the columns beside it are empty ones */
+				int on = 0;
+				if (gu < 0 || gu >= cols) on = 0;
+				else if (set == MOSAIC) on = c == 0x5F || (c & (gv < 2 ? 1 << (2 * gv + gu) : gu ? 64 : 16));
+				else if (d) on = n->pool[d->at + (rows - 1 - gv) * ((cols + 7) / 8) + (gu >> 3)] >> (7 - (gu & 7)) & 1;
+				else for (int k = 0; k < 2 && g[k]; k++) on |= g[k][gv * l.line + (gu >> 3)] >> (7 - (gu & 7)) & 1;
+				if (over) on = !on && gu <= cols;
+				const int cut = !on || (su && !over);           /* separated mosaics: each by itself */
+				if (on && !run) { open = gu; run = 1; }
+				if (!run || !cut) continue;
+				run = 0;
+				int a = open, e = on ? gu + 1 : gu, u0, u1;
+				if (set > SUPP) { u0 = a < 0 ? 0 : part(a, w, cols); u1 = e > cols ? w : part(e, w, cols); }
+				else if (l.mx) { u0 = a < 0 ? 0 : l.ox + a * l.mx; u1 = e > cols ? w : l.ox + e * l.mx; }
+				else { u0 = a < 0 ? 0 : l.ox + part(a, l.sw, cols); u1 = e > cols ? w : l.ox + part(e, l.sw, cols); }
+				patch(n, x, y, w, h, u0, u1 - (over ? 0 : su), t0 + (over ? 0 : sv), t1, over ? under : 0);
+			}
 		}
-		if (v < under) on = 1;
-		if (over ? on : !on) continue;
-		int a = n->cw < 0 ? w - 1 - u : u, b = n->ch < 0 ? h - 1 - v : v, X, Y;
-		switch (n->rot) {
-		case 0: X = a; Y = b; break;
-		case 1: X = -1 - b; Y = a; break;
-		case 2: X = -1 - a; Y = -1 - b; break;
-		default: X = b; Y = -1 - a;
-		}
-		dot(n, x + X, y - Y, over ? n->fg : fg);
+		n->fg = f;
 	}
 	n->last = (uint8_t)c;
 	n->lastset = (uint8_t)set;
 	n->autonl = 0;
+	wide = n->ics == 3 ? n->lw : 0;
+	n->lw = 0;
 	step(n, advance(n, wide));
 }
 static void word_out(struct nap *n)
@@ -626,7 +689,11 @@ static void word_out(struct nap *n)
 	if (!k) return;
 	struct place r = room(n);
 	int32_t x = n->tx, y = n->ty;
-	along(n, advance(n, 0) * (k - 1));
+	if (n->ics == 3) for (int i = 0; i < k; i++) {
+		struct look l;
+		const uint8_t *g[2] = { 0, 0 };
+		if (n->wset[i] == PRIM || n->word[i] >> 4 != 4) along(n, shape(n, n->word[i], n->wset[i], cell_w(n), cell_h(n), &l, g));
+	} else along(n, advance(n, 0) * (k - 1));
 	int in = fits(n, &r);
 	n->tx = x;
 	n->ty = y;
@@ -692,7 +759,8 @@ static void blink(struct nap *n, int from, int to, int on, int off, int delay)
 	for (int i = n->nbl; i--; ) if (n->bl[i].lit) { base = n->bl[i].next - n->bl[i].on * 100u; break; }
 	for (int i = n->nbl; i--; ) if (n->bl[i].from == from && n->bl[i].to == to) blink_off(n, i);
 	if (!on || !off || n->nbl == NAP_BLINKS) return;
-	n->bl[n->nbl++] = (struct nap_blink){ (uint8_t)from, (uint8_t)to, (uint8_t)on, (uint8_t)off, 0, n->nbl ? base + (uint32_t)delay * 100u : n->now };
+	base = n->nbl ? base + (uint32_t)delay * 100u : n->now;
+	n->bl[n->nbl++] = (struct nap_blink){ (uint8_t)from, (uint8_t)to, (uint8_t)on, (uint8_t)off, 0, base };
 }
 static void blink_stop(struct nap *n, int from) { for (int i = n->nbl; i--; ) if (from < 0 || n->bl[i].from == from) blink_off(n, i); }
 int nap_tick(struct nap *n, uint32_t ms)
@@ -854,7 +922,7 @@ static void reset(struct nap *n, int a, int b)
 		home(n);
 	}
 	if (b & 2) blink_stop(n, -1);
-	if (b & 8) { n->ltex = n->high = n->pat = 0; n->mw = NAP_ONE / 40; n->mh = NAP_ONE / 128 * 5; }
+	if (b & 8) { n->tpat = n->ltex = n->high = n->pat = 0; n->mw = NAP_ONE / 40; n->mh = NAP_ONE / 128 * 5; }
 	if (b & 16) for (int i = 0; i < 96; i++) drop(n, &n->macro[i]);
 	if (b & 32) for (int i = 0; i < 96; i++) drop(n, &n->drcs[i]);
 }
@@ -885,6 +953,7 @@ static void finish(struct nap *n)                               /* the command e
 	case TEXTURE:
 		if (k) { n->ltex = b[0] & 3; n->high = b[0] >> 2 & 1; n->pat = b[0] >> 3 & 7; }
 		if (k > 1) operand(n, b + 1, n->mv, &n->mw, &n->mh);
+		n->tpat = 0;
 		break;
 	case SELCOL:
 		if (!k) { n->mode = 0; break; }
@@ -966,6 +1035,17 @@ static void data(struct nap *n, int v)                          /* six bits for 
 }
 
 /* ---------------------------------------------------------------- controls */
+static void again(struct nap *n)                                /* a letter of a REPEAT */
+{
+	int32_t x = n->tx, y = n->ty;
+	n->rep--;
+	letter(n, n->last, n->lastset);
+	if (!n->eol) return;
+	struct place r = room(n);
+	n->lw = n->ics == 3 ? ab(n->cw) : 0;
+	if (n->autonl || (n->tx == x && n->ty == y) || !fits(n, &r)) n->rep = 0;
+	n->lw = 0;
+}
 static void c1(struct nap *n, int c)                            /* c: 0 .. 31 */
 {
 	static const uint8_t SIZE[6][4] = { { 80, 5 }, { 32, 6 }, { 40, 5 }, { 40, 10 }, { 0, 0 }, { 20, 10 } };
@@ -980,14 +1060,7 @@ static void c1(struct nap *n, int c)                            /* c: 0 .. 31 */
 	}
 	switch (c) {
 	case 6: n->pend = P_REPEAT; break;
-	case 7: {
-		int32_t x = n->tx, y = n->ty;
-		if (n->last) for (int i = 0; i < 100; i++) {
-			letter(n, n->last, n->lastset);
-			if (n->autonl || (n->tx == x && n->ty == y)) break;
-		}
-		break;
-	}
+	case 7: if (n->last) { n->rep = 200; n->eol = 1; } break;
 	case 8: case 9: n->rev = c == 8; break;
 	case 10: case 11: case 12: case 13: case 15: n->cw = NAP_ONE / SIZE[c - 10][0]; n->ch = NAP_ONE / 128 * SIZE[c - 10][1]; break;
 	case 14: blink(n, n->fg, n->mode == 2 ? n->bg : 0, 5, 5, 0); break;
@@ -1042,7 +1115,7 @@ static void c0(struct nap *n, int c)
 	case 13: if (!n->autonl) to_start(n); break;
 	case 14: n->gl = 1; break;
 	case 15: n->gl = 0; break;
-	case 24: n->deep = 0; break;
+	case 24: n->deep = 0; n->rep = 0; break;
 	case 25: n->ss = 2; break;
 	case 28: n->pend = P_APS; n->more = 0; break;
 	case 29: n->ss = 3; break;
@@ -1067,7 +1140,7 @@ static void pending(struct nap *n, int c)
 		if (n->pend1 == 5) { if (c >= 0x41 && c <= 0x44) def_begin(n, 5, c - 0x41); }
 		else if (c >= 32) def_begin(n, n->pend1, c - 32);
 		break;
-	case P_REPEAT: if (c >= 64 && n->last) for (int i = c & 63; i; i--) letter(n, n->last, n->lastset); break;
+	case P_REPEAT: if (c >= 64 && n->last) { n->rep = c & 63; n->eol = 0; } break;
 	default:
 		if (!n->more) { n->more = (uint8_t)c; n->pend = (uint8_t)k; break; }
 		if (k == P_APS) { n->ty = (n->more - 32) * ab(n->ch); n->tx = (c - 32) * ab(n->cw); cursor_moved(n); }
@@ -1145,7 +1218,8 @@ uint32_t nap_feed(struct nap *n, const uint8_t *b, uint32_t len)
 	uint32_t k = 0;
 	n->work = 0;
 	while (!n->waiting && !n->leave && n->work < WORK) {
-		if (n->deep) {
+		if (n->rep) again(n);
+		else if (n->deep) {
 			int d = n->deep - 1;
 			if (n->play[d].at >= n->play[d].end) { n->deep--; continue; }
 			if (++n->steps > STEPS) { n->deep = 0; continue; }
@@ -1156,12 +1230,15 @@ uint32_t nap_feed(struct nap *n, const uint8_t *b, uint32_t len)
 	}
 	return k;
 }
-int nap_busy(const struct nap *n) { return n->waiting || n->deep; }
+int nap_busy(const struct nap *n) { return n->waiting || n->deep || n->rep; }
 void nap_end(struct nap *n) { finish(n); word_out(n); def_end(n); }
 void nap_skip(struct nap *n) { n->waiting = 0; }
 int nap_cursor(const struct nap *n, int *x, int *y, int *w, int *h)
 {
+	struct nap *m = (struct nap *)n;
+	m->lw = ab(n->cw);              /* proportional too: a whole field */
 	struct place f = field_of(n);
+	m->lw = 0;
 	*x = px(n, f.x0);
 	*y = row_of(n, f.y1) + 1;
 	*w = px(n, f.x1) - *x;
