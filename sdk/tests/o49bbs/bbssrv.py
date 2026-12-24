@@ -96,9 +96,9 @@ PUSHED = [('art\\tree.icn', icon(80, 110, tree)), ('evil.exe', b'MZ' * 300), ('t
 
 
 def pushed():
-    s = '\r\n!|*|S0201|B%s|1I%s00010TREE|1I%s00010NONE.ICN\r\n' % (b36(0, 0, 639, 349), b36(20, 20), b36(230, 20))
+    s = '\r\n!|*|S0201|B%s|1I%s00010TREE|1I%s00010NONE.ICN|1I%s00010SHARE\r\n' % (b36(0, 0, 639, 349), b36(20, 20), b36(230, 20), b36(480, 20))
     s += '!|c0F|Y00000100|1B000002%s030F080F080700000000000000|1U%s0000TREE<><>t^M|1R00000000note\r\n' % (HOT, b36(120, 20, 0, 0, ord('T')))
-    return s.replace('0000TREE<>', '00TREE<>').encode() + b'!|1F020000TREE.ICN\r\n!|1F010000EVIL.EXE\r\n!|1F010000NOTE.RIP\r\n'
+    return s.replace('0000TREE<>', '00TREE<>').encode() + b'!|1F020000TREE.ICN\r\n!|1F010000EVIL.EXE\r\n!|1F010000NOTE.RIP\r\n!|1F010000SHARE.ICN\r\n'      # SHARE: the user's own, in Icons: seen, not told
 
 
 SHOWN = [('show.rip', ('!|*|1K|S0101|B%s|Y01000400|c0E|@%sshown at once|1M00ZZZZZZZZ1100000x^M|1M00%s1100000y^M\r\n!|c0F|1B00000201DU03010F0F080700000000000000\r\n!|1U%s00<>Play<>$>ASK.RIP$q^M\r\n\x1b[6n\r\n'
@@ -218,7 +218,7 @@ def files(c, f, k):
             if k == 0x78:
                 c.sendall(pushed())
                 a = b''
-                while a.count(b'\r') < 3:
+                while a.count(b'\r') < 4:
                     a += f.read(1)
                 P.keep('files ' + a.decode().replace('\r', ';'))
                 return

@@ -160,5 +160,6 @@ rmutant "a picture looked at may write"            's/ || (write \&\& \*v_nm)//'
 rmutant "Tab always the picture's"                 's/if (!ron || !up_at || r_dw || z_busy() || !r_tabs || !G->nf) return 0;/if (!ron) return 1;/'
 rmutant "a picture asks in the middle of a click"   's/r_in++; ripf_play(\(.*\); r_in--;/ripf_play(\1;/'
 rmutant "Tab onto a field nobody sees"              's/^\t\tif (!r_seen(&G->f\[i\], &r)) continue;$//'
+rmutant "the BBS told of the user's own icons"      's/^\tif (!\*r_dir || mv_stat(r_file(p, sizeof p, name), &st) < 0 .*$/\tif (mv_stat(r_file(p, sizeof p, name), \&st) < 0) { snprintf(p, sizeof p, R_ICONS "\/%s", name); if (mv_stat(p, \&st) < 0) return -1; }/'
 rmutant "a space presses too"                       "s/c == 13 && r_sel_ok()/(c == 13 || c == ' ') \&\& r_sel_ok()/"
 echo "o49bbs: $n mutations caught"

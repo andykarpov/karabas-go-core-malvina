@@ -130,6 +130,7 @@ static void r_show(void)
 }
 
 /* ---------------------------------------------------------------- the BBS's files: /sd2/malvina/BBS/<host>_<port>, no others (ripfile.c) */
+#define R_ICONS "/sd2/malvina/BBS/Icons"  /* for all: the user puts icons there, RIPterm's own say; no BBS writes there */
 static char r_wrote[160];
 static const char *r_file(char *b, size_t n, const char *name) { snprintf(b, n, "%s/%s", r_dir, name); return b; }
 static void r_folder(void) { mv_mkdir("/sd2/malvina/BBS", 0755); mv_mkdir(r_dir, 0755); }
@@ -138,7 +139,12 @@ static int r_fopen(void *ctx, const char *name, int write)
 	char p[160];
 	(void)ctx;
 	if (!*r_dir || (write && *v_nm)) return -1;
-	if (!write) return mv_open(r_file(p, sizeof p, name), MV_O_RDONLY, 0);
+	if (!write) {
+		int32_t fd = mv_open(r_file(p, sizeof p, name), MV_O_RDONLY, 0);
+		if (fd >= 0 || !strcmp(name + strlen(name) - 4, ".RIP")) return fd;
+		snprintf(p, sizeof p, R_ICONS "/%s", name);     /* the user's own; 1F, "is it there?", does not say so to the BBS */
+		return mv_open(p, MV_O_RDONLY, 0);
+	}
 	r_folder();
 	return mv_open(r_file(r_wrote, sizeof r_wrote, name), MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
 }
@@ -654,6 +660,8 @@ static void r_start(void)               /* a connection to a BBS with RIPscrip o
 	r_drop();
 	if (s->plain || !r_new_all()) return;
 	if (mv_stat("/sd2/malvina", &st) == 0) {
+		mv_mkdir("/sd2/malvina/BBS", 0755);
+		mv_mkdir(R_ICONS, 0755);
 		int n = snprintf(r_dir, sizeof r_dir, "/sd2/malvina/BBS/");
 		for (const char *h = s->host; *h && n < 90; h++) r_dir[n++] = (*h >= 'a' && *h <= 'z') || (*h >= 'A' && *h <= 'Z') || (*h >= '0' && *h <= '9') || *h == '-' || *h == '.' ? *h : '_';
 		snprintf(r_dir + n, sizeof r_dir - (size_t)n, "_%d", s->port);

@@ -428,13 +428,18 @@ int32_t k_init_task(void *arg)
 	mv_mkdir("/sd2/malvina", 0755);
 	menu(2, 1);
 	settled();
+	static uint8_t own[134] = { 15, 0, 15, 0 };     /* 16 x 16, colour 12 */
+	for (int k = 0; k < 128; k++) own[4 + k] = k & 4 ? 0 : 0xFF;
+	int32_t fo = mv_open("/sd2/malvina/BBS/Icons/SHARE.ICN", MV_O_WRONLY | MV_O_CREAT, 0644);
+	check("the folder of icons for all: it is there", mv_write(fo, own, sizeof own), sizeof own);
+	mv_close(fo);
 	type("x");
 	check("pictures come: the first half", counted("^zhalf$", 3), 1);
 	quiet(3000);
 	check("... no window", at(ZWIN_W, ZWIN_H, 0), 0);
 	raw_shot("c8");
 	ask("keep go");
-	check("... an icon, a picture; no program", waits("^files 1.4406;0;1;$"), 1);
+	check("... an icon, a picture; no program", waits("^files 1.4406;0;1;0;$"), 1);
 	comes(RIP_WW, RIP_WH);
 	settled();
 	shot_win("c9", RIP_WW, RIP_WH);
