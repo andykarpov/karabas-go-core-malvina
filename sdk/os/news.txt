@@ -1,6 +1,6 @@
-No stray line over the mouse pointers any more: the hand, the hourglass, the arrows
-BBS 1.2 with RIPscrip graphics: update it in the Catalogue of programs
-ru У указателей мыши (палец, часы, стрелки) больше нет лишней полоски
-ru «BBS» 1.2 с графикой RIPscrip: обновите её в «Каталоге программ»
-uk Вказівники миші (палець, годинник, стрілки) більше не мають зайвої смужки
-uk «BBS» 1.2 з графікою RIPscrip: оновіть її в «Каталозі програм»
+BBS 1.3 with NAPLPS graphics is in the disk image; the system itself is as in 0.21.1
+In this system update BBS in the Catalogue of programs
+ru «BBS» 1.3 с графикой NAPLPS — в образе диска; сама система — как 0.21.1
+ru В этой системе обновите «BBS» в «Каталоге программ»
+uk «BBS» 1.3 з графікою NAPLPS — в образі диска; сама система — як 0.21.1
+uk У цій системі оновіть «BBS» у «Каталозі програм»
