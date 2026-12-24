@@ -1,4 +1,4 @@
-/* Malvina Megademo: the parts in their order, the keys, the way out. So far: Shick, parts 1 to 6. */
+/* Malvina Megademo: the parts in their order, the keys, the way out. So far: Shick, parts 1 to 7. */
 #include <stdio.h>
 #include "mega.h"
 
@@ -30,7 +30,8 @@ int keys(void)
 		extern void song_lead(int k);
 		if (k >= MV_KEY_1 && k < MV_KEY_1 + 7) song_lead(k - MV_KEY_1);
 #endif
-		if (k == MV_KEY_SPACE || k == MV_KEY_ENTER) r = 1;
+		if (k == MV_KEY_SPACE) r = 1;
+		if (k == MV_KEY_ENTER && !r) r = 2;
 	}
 	return r;
 }
@@ -94,6 +95,7 @@ int main(void)
 	if (PART <= 3) { part3(); next(); }
 	if (PART <= 4) { part4(); next(); }
 	if (PART <= 5) { part5(); next(); }
-	part6();
+	if (PART <= 6) { part6(); next(); }
+	part7();
 	leave();
 }

@@ -1,2 +1,2 @@
 /* made by tools/mkdat.py */
-#define DAT_SUM 0xF74E9A1Cu
+#define DAT_SUM 0x06343698u
