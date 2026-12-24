@@ -1,6 +1,6 @@
-BBS, a terminal for bulletin boards, is in the new 32 MB disk image, with all the programs of the Catalogue
-In this system install BBS from the Catalogue of programs
-ru «BBS», терминал для досок объявлений, — в новом образе диска (32 МБ, весь «Каталог»)
-ru В этой системе «BBS» ставится из «Каталога программ»
-uk «BBS», термінал для дощок оголошень, — у новому образі диска (32 МБ, весь «Каталог»)
-uk У цій системі «BBS» ставиться з «Каталогу програм»
+No stray line over the mouse pointers any more: the hand, the hourglass, the arrows
+BBS 1.2 with RIPscrip graphics: update it in the Catalogue of programs
+ru У указателей мыши (палец, часы, стрелки) больше нет лишней полоски
+ru «BBS» 1.2 с графикой RIPscrip: обновите её в «Каталоге программ»
+uk Вказівники миші (палець, годинник, стрілки) більше не мають зайвої смужки
+uk «BBS» 1.2 з графікою RIPscrip: оновіть її в «Каталозі програм»

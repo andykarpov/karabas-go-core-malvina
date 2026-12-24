@@ -1,7 +1,7 @@
 = 1.2 2026-12-24
-RIPscrip graphics: pictures, buttons for the mouse and the keys, lists, icons; .rip files from the card can be looked at.
-ru Графика RIPscrip: картинки, кнопки для мыши и клавиш, списки, значки; файлы .rip можно смотреть и с карты.
-uk Графіка RIPscrip: картинки, кнопки для миші та клавіш, списки, значки; файли .rip можна дивитися і з картки.
+RIPscrip graphics: pictures, buttons for the mouse and the keys, icons; .rip files from the card.
+ru Графика RIPscrip: картинки, кнопки для мыши и клавиш; файлы .rip и с карты.
+uk Графіка RIPscrip: картинки, кнопки для миші та клавіш; файли .rip і з картки.
 = 1.1 2026-12-23
 Files by ZMODEM: reception begins by itself, into Downloads of SD2; a file is sent when the BBS asks for one.
 ru Файлы по ZMODEM: приём сам, в папку Downloads на SD2; отправка — когда BBS ждёт файл.

@@ -110,7 +110,7 @@ machine: save your work first; Space skips a part, Esc or F12 brings Malvina bac
 Gamepads, a USB MIDI keyboard (it plays at once: Settings, Sound), the LED matrix: Programs, "Device check".
 Network (Wi-Fi of the ESP32 / ZiFi32): Settings, Network. Programs, Internet: Burrow (Gopher and Gemini), IRC chat, Plasma (a
 terminal of PLATO, the learning network of the 1970s: choose IRATA.ONLINE; its line in the list has the guest's name), Videotex (viewdata pages of the 1980s: NXtel, Telstar, TeeFax),
-BBS (a telnet terminal for bulletin boards with ANSI pictures).
+BBS (a telnet terminal for bulletin boards with ANSI pictures, RIPscrip graphics and files by ZMODEM).
 The games with an opponent (Chess, Checkers, Corners, Gomoku, Battleship, Durak, Nardy, Noughts and crosses): against
 the computer, two players at one machine, or over the network by an invitation code. A network game goes through
 karabas.uk over plain HTTP: the server keeps the name you type there and the moves, for days.

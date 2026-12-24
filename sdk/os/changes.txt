@@ -1,5 +1,12 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.21.1 2026-12-24
+The mouse pointers have no stray line any more: it was seen over the hand, the hourglass and the arrows.
+ru У указателей мыши больше нет лишней полоски: она была видна над пальцем, часами и стрелками.
+uk Вказівники миші більше не мають зайвої смужки: її було видно над пальцем, годинником і стрілками.
+In the image: BBS 1.2 with RIPscrip graphics, Catalogue 1.6; on older systems they come from the Catalogue.
+ru В образе — «BBS» 1.2 с графикой RIPscrip и «Каталог» 1.6; в прежней системе ставятся из «Каталога».
+uk В образі — «BBS» 1.2 з графікою RIPscrip і «Каталог» 1.6; у старій системі ставляться з «Каталогу».
 = 0.21 2026-12-23
 BBS, a terminal for bulletin boards, is in the image; on older systems install it from the Catalogue.
 ru «BBS», терминал для электронных досок объявлений, теперь в образе; в прежней системе ставится из «Каталога».
