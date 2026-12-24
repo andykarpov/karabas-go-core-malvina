@@ -43,8 +43,8 @@ static void step(void) { song_poll(); }
 void part2(void)
 {
 	static uint16_t ink[GH2][16];
-	/* how far down the line is, by sixteenths of a jump: it rests, then drops and comes back */
-	static const uint8_t hop[30] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 4, 6, 9, 12, 15, 18, 21, 24, 25, 24, 21, 18, 15, 12, 9, 6, 4, 1, 0, 0 };
+	/* how far down the line is: a soft wave of 0.8 s, two beats (the original jumps harder, twice a second; the user's wish) */
+	static const uint8_t hop[48] = { 0, 0, 0, 1, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 19, 20, 20, 20, 20, 20, 19, 19, 18, 17, 16, 15, 14, 13, 11, 10, 9, 7, 6, 5, 4, 3, 2, 1, 1, 0, 0 };
 	uint32_t from = SYS_US;
 	for (int y = 0; y < GH2; y++)
 		for (int l = 1; l < 16; l++) ink[y][l] = l < 8 ? argb4(0, l * 15 / 7) : argb4(mix(0, mix(0xFFFFFF, 0x8FE4FF, y < 8 ? 0 : y > 28 ? 256 : (y - 8) * 13), (l - 8) * 256 / 7), 15);
@@ -91,7 +91,7 @@ void part2(void)
 		/* the blanking: the next frame */
 		win(7, 0, 0, 800, 600, pic, 800, WIN_EN | WIN_CLUT8 | WIN_ALPHA(255));
 		int x0 = sx < 0 ? IN_W : sx < IN_W ? IN_W - sx : 0;     /* it comes in from the right */
-		win(1, IN_X + x0, IN_Y + 6 + hop[t % 30], IN_W - x0, GH2, text + (uint32_t)(sx < IN_W ? 0 : sx - IN_W) * 2, LINE_W * 2, x0 < IN_W ? WIN_EN | WIN_ARGB4444 | WIN_ALPHA(255) : 0);
+		win(1, IN_X + x0, IN_Y + 8 + hop[t % 48], IN_W - x0, GH2, text + (uint32_t)(sx < IN_W ? 0 : sx - IN_W) * 2, LINE_W * 2, x0 < IN_W ? WIN_EN | WIN_ARGB4444 | WIN_ALPHA(255) : 0);
 		if (flash && (t & 1)) flash--;
 		while ((int32_t)(SYS_US - step_at) >= 0) { step_at += 100000; if ((st++ & 7) == 4) flash = FLASH - 1; }
 		if ((phase += RUN) >= BARS) phase -= BARS;
