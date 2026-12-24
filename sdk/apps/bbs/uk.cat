@@ -171,8 +171,8 @@
 125 пауза: %d с    пробіл — далі    F5 — спочатку
 # F5 — from the start
 126 F5 — спочатку
-# NAPLPS: letters Terminus by Dimitar Zhekov
-127 NAPLPS: літери Terminus Димитра Жекова
+# NAPLPS: Terminus Font © 2010 Dimitar Zhekov, SIL OFL 1.1
+127 NAPLPS: Terminus Font © 2010 Dimitar Zhekov, SIL OFL 1.1
 # %s: not found
 200 %s: не знайдено
 # %s:%s: no connection

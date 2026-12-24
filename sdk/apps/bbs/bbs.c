@@ -469,7 +469,7 @@ static void act(uint32_t id)
 	}
 	case A_ABOUT: {
 		const char *const what[] = { T(48, "A telnet terminal for bulletin boards,"), T(49, "the networks before the web"), 0 };
-		const char *const more[] = { T(52, "Characters: the VGA font by Dmitry Bolkhovityanov"), T(118, "RIP: letters by A. V. Hershey, Unscii by Viznut"), T(119, "RIPscrip is a trademark of TeleGrafix Communications, Inc."), T(127, "NAPLPS: letters Terminus by Dimitar Zhekov"), 0 };
+		const char *const more[] = { T(52, "Characters: the VGA font by Dmitry Bolkhovityanov"), T(118, "RIP: letters by A. V. Hershey, Unscii by Viznut"), T(119, "RIPscrip is a trademark of TeleGrafix Communications, Inc."), T(127, "NAPLPS: Terminus Font © 2010 Dimitar Zhekov, SIL OFL 1.1"), 0 };
 		mv_about_show(&(struct mv_about){ .title = T(41, "About"), .name = T(0, "BBS"), .version = T(53, "Version %s"), .what = what, .more = more });
 		break;
 	}

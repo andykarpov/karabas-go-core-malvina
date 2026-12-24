@@ -118,7 +118,8 @@ def picture(p, x, y, w, h):
     box(0, .62, 1, 1, SEA)
     for k in range(5):
         p.line(SKY, *at((.08 + .17 * k, .70 + .05 * (k % 3)), (.17 + .17 * k, .70 + .05 * (k % 3))))
-    p.poly(LEAF, *at((.52, 1), (.70, .74), (.99, .68), (.99, 1)))
+    e = 1 if w == W else .99                    # the pel must not stick out of the frame
+    p.poly(LEAF, *at((.52, 1), (.70, .74), (e, .68), (e, 1)))
     p.poly(WHITE, *at((.80, .74), (.825, .34), (.895, .34), (.92, .74)))
     for k in (.44, .60):
         box(.812, k, .908, k + .06, RED)

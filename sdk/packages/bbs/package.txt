@@ -12,4 +12,3 @@ file sdk/apps/bbs/ru.cat System/Locale/ru/bbs.cat
 file sdk/apps/bbs/uk.cat System/Locale/uk/bbs.cat
 file sdk/apps/bbs/ol.cat System/Locale/ol/bbs.cat
 file sdk/apps/bbs/zm.cat System/Locale/zm/bbs.cat
-file sdk/apps/bbs/OFL-Terminus.txt System/Licenses/OFL-Terminus.txt
