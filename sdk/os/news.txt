@@ -1,6 +1,6 @@
-Kis-Kis Concert, a children's game about cats, is in the disk image; the system itself is as in 0.22
+Aliens vs Humans, a space shooter with ten levels, is in the disk image; the system itself is as in 0.23
 In this system install the game from the Catalogue of programs
-ru «Кис-кис концерт», детская игра про кошек, — в образе диска; сама система — как 0.22
+ru «Инопланетяне и земляне», космическая игра, — в образе диска; система — как 0.23
 ru В этой системе поставьте игру из «Каталога программ»
-uk «Кіс-кіс концерт», дитяча гра про котів, — в образі диска; сама система — як 0.22
+uk «Прибульці й земляни», космічна гра, — в образі диска; система — як 0.23
 uk У цій системі встановіть гру з «Каталогу програм»

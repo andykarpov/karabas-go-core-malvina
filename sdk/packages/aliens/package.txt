@@ -1,0 +1,17 @@
+# Aliens vs Humans: a repository of its own beside this one (andykarpov/malvina-aliens, private): make SDK=<this sdk>.
+# In the release image only (tools/mkrelease.sh). A new version: ver + show here, then mkstore.sh <key> <published catalog.txt> aliens
+outside
+ver 1
+show 1.0
+os 0.12
+kind game
+name Aliens vs Humans
+name.ru Инопланетяне и земляне
+name.uk Прибульці й земляни
+about Fly from the Moon to the aliens' mothership and back to Earth: ten levels with bosses
+about.ru Полёт от Луны до корабля-матки и назад: десять уровней
+about.uk Політ від Місяця до корабля-матки й назад: десять рівнів
+icon sdk/packages/aliens/icon.png
+file ../malvina-aliens/build/Aliens.mvx Programs/Games/Aliens.mvx
+file ../malvina-aliens/build/Aliens.dat Programs/Games/Aliens.dat
+file ../malvina-aliens/ru.cat System/Locale/ru/aliens.cat

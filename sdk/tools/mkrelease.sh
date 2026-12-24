@@ -5,7 +5,7 @@
 #                       (no locale.cfg: the built-in language; the ru catalogs stay, Settings switch to Russian)
 #                       + the game Malvina's Workshop, a repository of its own (submodule sdk/ext/malvina-workshop), here
 #                       only, not in the demo image: the tests' reference frames stay; so are «Норка» (Burrow, О37)
-#                       and «Плазма», «Видеотекс» (Plasma, Videotex, О46), «BBS» (О49), and the packages "outside": Malvina DAW, ZX Valley, «Тесей», «Кис-кис концерт»
+#                       and «Плазма», «Видеотекс» (Plasma, Videotex, О46), «BBS» (О49), and the packages "outside": Malvina DAW, ZX Valley, «Тесей», «Кис-кис концерт», «Инопланетяне и земляне»
 #   malvina-en.pdf      the book in English (sdk/tools/mkbook.sh: the user guide, scripts, the machine, the OS, the API,
 #                       the SDK, the build)
 #   README.txt          how to put it on the SD card
@@ -54,7 +54,7 @@ make -s -C "$SDK" "$ROOT/build/sdk/o4/videotex.mvx"
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/videotex.mvx" ::Programs/Videotex.mvx     # О46 «Видеотекс»: the same
 make -s -C "$SDK" "$ROOT/build/sdk/o4/bbs.mvx"
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/bbs.mvx" ::Programs/BBS.mvx               # О49 «BBS»: the same
-# the packages of other repositories ("outside": Malvina DAW, ZX Valley, Theseus, Kis-Kis Concert; the user, 2026-12-23): their files as published
+# the packages of other repositories ("outside": Malvina DAW, ZX Valley, Theseus, Kis-Kis Concert, Aliens vs Humans; the user, 2026-12-23): their files as published
 for p in "$SDK"/packages/*/package.txt; do
 	grep -qx outside "$p" || continue
 	id=$(basename "$(dirname "$p")")
@@ -103,7 +103,8 @@ Documents/BASIC (programs with windows, opened from Files), the player (your mus
 Malvina DAW (Programs, Multimedia) is a MIDI sequencer (MIT licence). ZX Valley (Programs, Games) is arcade volleyball, against
 the computer or for two (MIT licence; music by Shiru, CC BY 3.0). Theseus (Programs, Games): a mouse learns a maze by relays, after Claude Shannon's machine
 of 1950; its sources: https://github.com/andykarpov/malvina-theseus (GPL 3.0). Kis-Kis Concert (Programs, Games): a children's game about
-cats from a child's drawings; its words are in Russian.
+cats from a child's drawings; its words are in Russian. Aliens vs Humans (Programs, Games): a space shooter with ten levels
+(CC BY-NC-ND 4.0: share it unchanged, with the authors named, not for money).
 Malvina's Workshop (Programs, Games) is a puzzle game about chain reactions with a level designer;
 its sources: https://github.com/andykarpov/malvina-workshop (GPL 3.0).
 The tech demo: Files, Demo, malvdemo.mvx, about 4 minutes with music on the board's MIDI synthesizer. It takes the whole
