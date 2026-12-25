@@ -1,6 +1,6 @@
 #!/bin/bash
 # О37 o37burrow: «Норка» — burrowcore.c on the PC (corehost.c), then Burrow.mvx in the emulator (burmain.c) against
-# bursrv.py on this PC: mode esp (the ESP8266: Gopher, Gemini over TLS, the certificates), mode zifi (the ZiFi32 alone:
+# bursrv.py on this PC: mode esp (the ESP8266: Gopher, Gemini over TLS, the certificates), modes web, zweb (О59: HTTP by each module), mode zifi (the ZiFi32 alone:
 # Gopher by mv_net_fetch). Frames against ref/ (o37check.py; O37_UPDATE=1 make o37burrow: written, after a look).
 # Then the same against broken sources of burrowcore.c (on the PC) and burrow.c (in the emulator).
 #   run.sh <build dir> <emulator> <kernel test .mvx> <Burrow.mvx> "<burrow rebuild>" <fonts image>
@@ -38,7 +38,7 @@ passes() {   # $1 = Burrow.mvx, $2 = mode
 	mcopy -o -i "$T/disk.img" "$T/mode.txt" "$T/ports.txt" ::
 	mcopy -o -i "$T/disk.img" "$1" ::Programs/Burrow.mvx
 	mcopy -o -i "$T/disk.img" "$O4/files.mvx" ::Programs/Files.mvx
-	case $m in esp) z="--esp-net simnet";; zifi) z="--zifi --zifi-state 1 --esp-faults 2 --zifi-log $O4/o37_zifi.log";; esac
+	case $m in esp | web) z="--esp-net simnet";; zifi | zweb) z="--zifi --zifi-state 1 --esp-faults 2 --zifi-log $O4/o37_zifi.log";; esac
 	(cd "$T" && timeout "${O37_TIMEOUT:-400}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 60000 --quiet --debug-fifo 8 \
 		$z > "$o" 2>&1) || true
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|CRASH\|  WRONG$' "$o" && [ "$(grep -c '^O37BURROW' "$o")" = 1 ] \
@@ -46,7 +46,7 @@ passes() {   # $1 = Burrow.mvx, $2 = mode
 		&& { [ $m != zifi ] || { grep -qx 'g> ' "$O4/o37_srv_$m.log" && grep -qx 'g> /news.txt' "$O4/o37_srv_$m.log" && ! grep -q '^g> /vs' "$O4/o37_srv_$m.log"; }; } \
 		&& python3 "$HERE/o37check.py" "$o" "$T" "$HERE/ref" $UPDATE > "$O4/o37_check_$m.txt" 2>&1
 }
-for m in esp zifi; do
+for m in ${O37_MODES:-web zweb esp zifi}; do
 	s=$SECONDS
 	passes "$APP" $m || { grep -v ' ok$' "$O4/o37_out_$m.txt" | grep -v '^EMU ' | tail -30; cat "$O4/o37_check_$m.txt" 2>/dev/null || true
 		rm -rf -- "${O4:?}/o37_fail"; mkdir -p "$O4/o37_fail"; cp "$T"/*.png "$O4/o37_fail/" 2>/dev/null || true; echo "o37burrow: FAILED ($m; frames: $O4/o37_fail)"; exit 1; }
@@ -59,6 +59,7 @@ echo "o37burrow: frames to look at: $O4/o37_b1.png .. b9.png, o37_z1.png .. z3.p
 n=0
 cmutant() {   # $1 = what, $2 = sed script on apps/burrow/burrowcore.c: corehost must fail
 	mut_gate "$SDK/apps/burrow/burrowcore.c" || return 0
+	[[ $1 =~ ${O37_MUT:-.} ]] || return 0
 	sed "$2" "$SDK/apps/burrow/burrowcore.c" > "$T/burrowcore.c"
 	cmp -s "$SDK/apps/burrow/burrowcore.c" "$T/burrowcore.c" && { echo "o37burrow: mutation '$1' changed nothing"; exit 1; }
 	if host "$T/burrowcore.c"; then echo "o37burrow: mutation '$1' NOT caught"; exit 1; fi
@@ -66,6 +67,7 @@ cmutant() {   # $1 = what, $2 = sed script on apps/burrow/burrowcore.c: corehost
 }
 mutant() {   # $1 = what, $2 = sed script on apps/burrow/burrow.c, $3 = the mode that must fail
 	mut_gate "$SDK/apps/burrow/burrow.c" || return 0
+	[[ $1 =~ ${O37_MUT:-.} ]] || return 0         # O37_MUT=regex: only those
 	sed "$2" "$SDK/apps/burrow/burrow.c" > "$T/burrow.c"
 	cmp -s "$SDK/apps/burrow/burrow.c" "$T/burrow.c" && { echo "o37burrow: mutation '$1' changed nothing"; exit 1; }
 	$REBUILD BUR_SRC="$T/burrow.c" BUR_OUT="$T/m" > /dev/null 2>&1 || { echo "o37burrow: mutation '$1' does not build"; exit 1; }
@@ -98,11 +100,18 @@ mutant "the hovered link not underlined"         's/if (r->link >= 0 \&\& r->lin
 cmutant "a file's name with FAT's bad characters"  's/c == 127 || strchr("[^"]*\\"<>|", c) ? ._. : (char)c/c == 127 ? 0 : (char)c/'
 cmutant "a told size with junk believed"           's/return \*s == 0 || \*s == .;. || \*s == . . ? v : 0;/return v;/'
 mutant "a file fetched by the click (О48)"         's/if (bu.scheme == BU_GOPHER \&\& bu_file_type(bu.type)) {/if (0) {/' esp
-mutant "a Gemini file fetched whole"               's/if (hl > 0 \&\& N.st \/ 10 == 2 \&\& bu_file_meta(N.meta)) {/if (0) {/' esp
+mutant "a Gemini file fetched whole"               's/if (hl > 0 \&\& st_ok() \&\& file_meta()) {/if (0) {/' esp
 mutant "the .part left"                            's/^\tmv_unlink(D.part);/\t(void)0;/' esp
 mutant "fewer bytes than told taken for the file"  's/else if (N.total \&\& N.n != N.total) N.code = FE_IO;/else if (0) {}/' esp
 mutant "the Gemini header in the file"             's/memmove(N.buf, N.buf + hl, have);/(void)0;/' esp
 mutant "leaving a download not asked"              's/^\tif (D.state != DL_RUN) return 0;/\tif (1) return 0;/' esp
 mutant "Esc leaves"                                's/a.value == 1 \&\& !esc/a.value == 1 || esc/' esp
 mutant "a first bookmark's old title kept"         's/!strcmp(BM_OLD\[k\].t, title)) title = 0;/!strcmp(BM_OLD[k].t, title)) (void)0;/' esp
+mutant "О59: a redirect of the web not followed"    's/^\t\t\tgo(to, 2);\n\t\t\treturn;/X/; s/if (st \/ 100 == 3 \&\& HH.location\[0\]) {/if (0) {/' web
+mutant "О59: chunks left in the page"              's/if (HH.chunked) { int32_t m/if (0) { int32_t m/' web
+mutant "О59: Content-Length not heeded"            's/if (N.whole \&\& N.n >= N.whole) break;/(void)0;/' web
+mutant "О59: a file of the web fetched whole"      's/return N.meta\[0\] \&\& strncmp(N.meta, "text\/", 5)/return 0 \&\& strncmp(N.meta, "text\/", 5)/' web
+mutant "О59: the head in a web file"               's/int hl = head_of(have);/int hl = head_of(have) > 0 ? 1 : 0;/' web
+mutant "О59: a missing page shown as a page"       's/if (st \/ 100 != 2 \&\& (k/if (0 \&\& (k/' web
+mutant "О59: the charset not guessed (ZiFi32)"     's/bh_sniff(cs, body, n), \&m/bh_sniff("utf-8", body, n), \&m/' zweb
 echo "o37burrow: $n mutations caught"

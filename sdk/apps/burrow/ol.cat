@@ -143,12 +143,12 @@
 95 странички нет
 # try again later
 96 папробуй пожжы
-# That is not an address: gopher://…, gemini://… or a server's name.
-97 Ета ни адрес: gopher://…, gemini://… или имйа сервака.
-# %s is a page of the web: it will open in a future HTTP browser. The address is in the field above: Ctrl+C copies it.
-98 %s — страничко веба: аткроицца в будущем браузере HTTP. Адрес — ф строчке сверху, Ctrl+C иво капируит.
-# A link to the web
-99 Ссылко ф веб
+# That is not an address: http://…, gopher://…, gemini://… or a server's name.
+97 Эта ни адрис: http://…, gopher://…, gemini://… или имя сервира.
+# Burrow does not open such addresses: %s. The address is in the field above: Ctrl+C copies it.
+98 Такие адриса Норко ни аткрываит: %s. Адрес — ф строчке сверху, Ctrl+C иво капируит.
+# Another kind of link
+99 Ссылко другова вида
 # A telnet link
 100 Ссылко telnet
 # Burrow does not open telnet sessions.
@@ -169,12 +169,12 @@
 108 Ни схаранено: %s
 # Alt+← / Alt+→ or Backspace: back, forward. F5: again. Esc: stop. Ctrl+L: the address. Ctrl+D: a bookmark. Tab / Shift+Tab: the next link, Enter opens it. ↑ ↓ PgUp PgDn Home End: the page.
 109 Alt+← / Alt+→ или Backspace: назад, фпирёт. F5: занова. Esc: астанавить. Ctrl+L: адрес. Ctrl+D: закладачка. Tab / Shift+Tab: следущая ссылко, Enter аткрываит. ↑ ↓ PgUp PgDn Home End: страничко.
-# Gopher and Gemini: menus, texts, pages, pictures
-110 Gopher и Gemini: менюшки, текстики, странички, картинки
+# The web, Gopher and Gemini: pages, menus, texts, pictures
+110 Веб, Gopher и Gemini: странички, менюшки, текстики, картинки
 # Version %s
 111 Версийо %s
-# gopher://… or gemini://…
-112 gopher://… или gemini://…
+# http://…, gopher://… or gemini://…
+112 http://…, gopher://… или gemini://…
 # The ZiFi32 cannot ask this
 113 ZiFi32 так ни спросит
 # Its firmware sends a Gopher selector without spaces and without a search's words. A search and such pages need the ESP8266 module.
@@ -227,3 +227,9 @@
 137 %s · загруска абламалась
 # Files did not start: %ld
 138 «Файлы» ни запустились: %ld
+# The server's answer is not HTTP.
+139 Атвет сервира — ни HTTP.
+# scripts build this page: Burrow shows only what is there without them
+140 страничку сабирают скрипты: видно тока то, что есть биз них
+# The ZiFi32 did not get the page and does not tell why: a redirect, no such page or no such server.
+141 ZiFi32 ни палучил страничку и ни гаварит пачиму: перинаправление, нету такой странички или нету такова сервира.

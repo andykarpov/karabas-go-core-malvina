@@ -1725,15 +1725,16 @@ $(O41)/weather.mvx: $(WXAPP)/weather.c $(WXAPP)/wxcore.h apps/games/mghttp.c app
 BUR_SRC ?= $(BURAPP)/burrow.c
 BURCORE_SRC ?= $(BURAPP)/burrowcore.c
 BUR_OUT ?= $(O4)/burrow
-$(O4)/burrow.mvx: $(BURAPP)/burrow.c $(BURAPP)/icons.h $(BURAPP)/burrowcore.c $(BURAPP)/burrowcore.h $(BURAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h $(N1T)/tab/tls.imp os/include/l10n.h os/include/theme.h os/include/about.h os/include/os/tls_types.h packages/burrow/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/burrow.mvx: $(BURAPP)/burrow.c $(BURAPP)/icons.h $(BURAPP)/burrowcore.c $(BURAPP)/burrowcore.h $(BURAPP)/webcore.c $(BURAPP)/webcore.h $(BURAPP)/webtab.h $(BURAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h $(N1T)/tab/tls.imp os/include/l10n.h os/include/theme.h os/include/about.h os/include/os/tls_types.h packages/burrow/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s burrow-mut BUR_SRC=$(BURAPP)/burrow.c BURCORE_SRC=$(BURAPP)/burrowcore.c BUR_OUT=$(O4)/burrow
 burrow-mut:
 	@mkdir -p $(BUR_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(N1T)/tab -iquote $(BURAPP) -c -o $(BUR_OUT).d/burrow.o $(BUR_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(BURAPP) -c -o $(BUR_OUT).d/burrowcore.o $(BURCORE_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(BURAPP) -c -o $(BUR_OUT).d/webcore.o $(BURAPP)/webcore.c
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(BUR_OUT).d/mvx2info.o os/exec/mvx2info.c
-	$(O2LD) -o $(BUR_OUT).elf $(OP)/crt0.o $(BUR_OUT).d/burrow.o $(BUR_OUT).d/burrowcore.o $(BUR_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld $(N1T)/tab/tls_imports.ld
-	python3 tools/mkmvx2.py $(BUR_OUT).elf $(BUR_OUT).mvx --name Burrow --version "$(call PKGVER,burrow)" --group internet --gui --icon $(BURAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp --imp $(N1T)/tab/tls.imp >/dev/null
+	$(O2LD) -o $(BUR_OUT).elf $(OP)/crt0.o $(BUR_OUT).d/burrow.o $(BUR_OUT).d/burrowcore.o $(BUR_OUT).d/webcore.o $(BUR_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld $(N1T)/tab/tls_imports.ld
+	python3 tools/mkmvx2.py $(BUR_OUT).elf $(BUR_OUT).mvx --name Burrow --stack 32768 --version "$(call PKGVER,burrow)" --group internet --gui --icon $(BURAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp --imp $(N1T)/tab/tls.imp >/dev/null
 .PHONY: burrow-mut
 
 # О57.10 the demos' starters, Shick.mvx and TechDemo.mvx for /Programs/Demos (apps/demos/demos.c; icons: docs/sketches/o57_icons.py, committed)

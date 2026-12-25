@@ -143,12 +143,12 @@
 95 сторінки немає
 # try again later
 96 спробуйте пізніше
-# That is not an address: gopher://…, gemini://… or a server's name.
-97 Це не адреса: gopher://…, gemini://… або ім’я сервера.
-# %s is a page of the web: it will open in a future HTTP browser. The address is in the field above: Ctrl+C copies it.
-98 %s — сторінка вебу: вона відкриється в майбутньому браузері HTTP. Адреса — у рядку згори, Ctrl+C її копіює.
-# A link to the web
-99 Посилання у веб
+# That is not an address: http://…, gopher://…, gemini://… or a server's name.
+97 Це не адреса: http://…, gopher://…, gemini://… або ім'я сервера.
+# Burrow does not open such addresses: %s. The address is in the field above: Ctrl+C copies it.
+98 Такі адреси «Нірка» не відкриває: %s. Адреса — у рядку згори, Ctrl+C її копіює.
+# Another kind of link
+99 Посилання іншого виду
 # A telnet link
 100 Посилання telnet
 # Burrow does not open telnet sessions.
@@ -169,12 +169,12 @@
 108 Не збережено: %s
 # Alt+← / Alt+→ or Backspace: back, forward. F5: again. Esc: stop. Ctrl+L: the address. Ctrl+D: a bookmark. Tab / Shift+Tab: the next link, Enter opens it. ↑ ↓ PgUp PgDn Home End: the page.
 109 Alt+← / Alt+→ або Backspace: назад, вперед. F5: знову. Esc: зупинити. Ctrl+L: адреса. Ctrl+D: закладка. Tab / Shift+Tab: наступне посилання, Enter відкриває. ↑ ↓ PgUp PgDn Home End: сторінка.
-# Gopher and Gemini: menus, texts, pages, pictures
-110 Gopher і Gemini: меню, тексти, сторінки, картинки
+# The web, Gopher and Gemini: pages, menus, texts, pictures
+110 Веб, Gopher і Gemini: сторінки, меню, тексти, картинки
 # Version %s
 111 Версія %s
-# gopher://… or gemini://…
-112 gopher://… або gemini://…
+# http://…, gopher://… or gemini://…
+112 http://…, gopher://… або gemini://…
 # The ZiFi32 cannot ask this
 113 ZiFi32 так не запитає
 # Its firmware sends a Gopher selector without spaces and without a search's words. A search and such pages need the ESP8266 module.
@@ -227,3 +227,9 @@
 137 %s · завантаження не вдалося
 # Files did not start: %ld
 138 «Файли» не запустилися: %ld
+# The server's answer is not HTTP.
+139 Відповідь сервера — не HTTP.
+# scripts build this page: Burrow shows only what is there without them
+140 сторінку збирають скрипти: видно лише те, що є без них
+# The ZiFi32 did not get the page and does not tell why: a redirect, no such page or no such server.
+141 ZiFi32 не отримав сторінку і не каже чому: перенаправлення, немає такої сторінки або немає такого сервера.

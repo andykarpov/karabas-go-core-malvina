@@ -35,6 +35,7 @@
 #include "l10n.h"
 #include "about.h"
 #include "burrowcore.h"
+#include "webcore.h"
 #include "icons.h"
 
 static mv_catalog_t *l10n_cat;
@@ -245,12 +246,14 @@ static struct {
 	int code;
 	int32_t reason, bearssl;
 	int gemini, by_fetch;
+	int http, tls;                  /* О59: http, https; tls: Gemini, https */
+	uint32_t whole;                 /* http: head + Content-Length, 0 not told */
 	int save;                       /* О48: the body to this file (its descriptor + 1), n: how much of it came; 0: into buf */
 	int st;                         /* save: the Gemini answer that is no file */
 	char meta[200];
 	volatile uint32_t total;        /* the size the server told; 0: it did not */
 	char host[128], port[8], hp[136];
-	char req[BU_URL + 400];
+	char req[BU_URL + 800];
 	char furl[BU_URL + 400];
 	struct mv_tls_session *sess;
 	int have_want;
@@ -279,6 +282,24 @@ static int grow(uint32_t need)
 	N.cap = c;
 	return 0;
 }
+static struct bh_head HH;               /* the net task's, then (stage 4) the page's */
+static int st_ok(void) { return N.http ? N.st / 100 == 2 : N.st / 10 == 2; }
+static int head_of(uint32_t n)          /* the answer's head in N.buf: its length, 0 not whole, -1 wrong; N.st, N.meta */
+{
+	if (!N.http) return bu_gem_header(N.buf, n, &N.st, N.meta, sizeof N.meta);
+	int hl = bh_http(N.buf, n, &HH);
+	if (hl > 0) {
+		N.st = HH.status;
+		snprintf(N.meta, sizeof N.meta, "%s", HH.type);
+		N.whole = HH.length && !HH.chunked ? (uint32_t)hl + HH.length : 0;
+	}
+	return hl;
+}
+static int file_meta(void)              /* neither a page nor a picture */
+{
+	if (!N.http) return bu_file_meta(N.meta);
+	return N.meta[0] && strncmp(N.meta, "text/", 5) && strncmp(N.meta, "image/", 6) && strncmp(N.meta, "application/xhtml", 17);
+}
 static int32_t net_task(void *arg)
 {
 	(void)arg;
@@ -300,11 +321,11 @@ static int32_t net_task(void *arg)
 		fd = socket(AF_INET, SOCK_STREAM, 0);
 		if (fd < 0 || connect(fd, ai->ai_addr, ai->ai_addrlen) < 0) { N.code = FE_CONNECT; goto end; }
 		if (N.stop) goto end;
-		if (N.gemini) {
+		if (N.tls) {
 			N.stage = 2;
 			/* KEEP (OS-API 98): the session kept, a resumed one is the host whose certificate was checked here before */
-			int32_t r = mv_tls_open(&t, fd, N.host, MV_TLS_NOVERIFY | MV_TLS_KEEP, N.sess);
-			if (r == MV_EINVAL && !t) r = mv_tls_open(&t, fd, N.host, MV_TLS_NOVERIFY, N.sess);   /* an older system */
+			int32_t r = mv_tls_open(&t, fd, N.host, N.http ? MV_TLS_MONO : MV_TLS_NOVERIFY | MV_TLS_KEEP, N.sess);     /* https: checked by the roots */
+			if (r == MV_EINVAL && !t && !N.http) r = mv_tls_open(&t, fd, N.host, MV_TLS_NOVERIFY, N.sess);   /* an older system */
 			struct mv_tls_info i;
 			memset(&i, 0, sizeof i);
 			i.size = sizeof i;
@@ -331,7 +352,7 @@ static int32_t net_task(void *arg)
 		}
 	}
 	N.stage = 3;
-	int head = N.gemini;                    /* the header not seen yet */
+	int head = N.gemini || (N.http && !N.by_fetch);                    /* the header not seen yet */
 	uint32_t have = 0;                      /* save: what buf holds, not written yet (the header first) */
 	uint64_t last = mv_time_us();
 	if (N.save && grow(SAVEBUF)) { N.code = FE_NOMEM; goto out; }
@@ -365,16 +386,17 @@ static int32_t net_task(void *arg)
 			memcpy(N.buf + have, b, (size_t)k);
 			have += (uint32_t)k;
 			if (head) {
-				int hl = bu_gem_header(N.buf, have, &N.st, N.meta, sizeof N.meta);
+				int hl = head_of(have);
 				if (!hl) continue;
 				if (hl < 0) N.st = 0;
-				if (hl < 0 || N.st / 10 != 2) { N.code = FE_ANSWER; break; }
+				if (hl < 0 || !st_ok() || (N.http && HH.chunked)) { N.code = FE_ANSWER; break; }
 				head = 0;
-				N.total = bu_meta_size(N.meta);
+				N.total = N.http ? HH.length : bu_meta_size(N.meta);
 				have -= (uint32_t)hl;
 				memmove(N.buf, N.buf + hl, have);
 				N.n = have;
 			} else N.n += (uint32_t)k;
+			if (N.http && N.total && N.n >= N.total) break;
 			continue;
 		}
 		if (N.n + (uint32_t)k > MAXBODY) { N.code = FE_BIG; break; }
@@ -382,10 +404,11 @@ static int32_t net_task(void *arg)
 		memcpy(N.buf + N.n, b, (size_t)k);
 		N.n += (uint32_t)k;
 		if (head) {                     /* a file: no more of it, the page asks */
-			int hl = bu_gem_header(N.buf, N.n, &N.st, N.meta, sizeof N.meta);
+			int hl = head_of(N.n);
 			if (hl) head = 0;
-			if (hl > 0 && N.st / 10 == 2 && bu_file_meta(N.meta)) { N.total = bu_meta_size(N.meta); N.code = FE_FILE; break; }
+			if (hl > 0 && st_ok() && file_meta()) { N.total = N.http ? HH.length : bu_meta_size(N.meta); N.code = FE_FILE; break; }
 		}
+		if (N.whole && N.n >= N.whole) break;           /* http: a server may keep the connection */
 	}
 	if (N.save && N.code == FE_OK) {
 		if (head) { N.st = 0; N.code = FE_ANSWER; }
@@ -415,11 +438,13 @@ static void net_stop(void)
 }
 
 /* ---------------------------------------------------------------- the page */
-enum { K_NONE, K_START, K_MENU, K_TEXT, K_GEM, K_IMAGE, K_ERR, K_FILE, K_WEB };
+enum { K_NONE, K_START, K_MENU, K_TEXT, K_GEM, K_IMAGE, K_ERR, K_FILE, K_WEB, K_HTML };
 enum { B_NONE, B_RETRY, B_NOOPEN, B_TRUST, B_SAVE, B_DOWN, B_BACK, B_CANCEL, B_SHOW, B_AGAIN };
 static struct {
 	int kind;
 	struct bu_page p;
+	struct bh_doc d;                /* K_HTML; its text: htext (raw: the answer as it came) */
+	char *htext;
 	char *raw;                      /* the answer (a file's, an image's bytes; the text parsed in place) */
 	uint32_t nraw;
 	mv_surface_t *img;
@@ -490,10 +515,23 @@ static int32_t wf(void *ctx, int style, const char *s, int32_t n)
 	if (f == m13) { int32_t c = 0; for (int32_t i = 0; i < n; i++) c += ((unsigned char)s[i] & 0xC0) != 0x80; return c * mono_adv; }
 	return f ? mv_text_width(f, s, n) : n * 7;
 }
+static mv_font_t *web_font(int style)
+{
+	return style == BS_BOLD || style == BS_H3 ? b13 : style == BS_MONO ? m13 : style == BS_H1 ? b18 : style == BS_H2 ? b15 : r13;
+}
+static int32_t web_wf(void *ctx, int style, const char *s, int32_t n)
+{
+	(void)ctx;
+	if (style == BS_MONO) return wf(0, S_MONO, s, n);
+	mv_font_t *f = web_font(style);
+	return f ? mv_text_width(f, s, n) : n * 7;
+}
 static int32_t page_w(void) { return ww - SB_W; }
 static int32_t page_h(void) { return wh - TB_H - ST_H; }
 static void page_free(void)
 {
+	bh_free(&P.d);
+	free(P.htext);
 	free(P.p.row);
 	free(P.p.it);
 	free(P.p.gl);
@@ -517,6 +555,9 @@ static void lay(void)
 		}
 		if (P.rowy) P.rowy[P.p.nrow] = y;
 		P.total = y + 12;
+	} else if (P.kind == K_HTML) {
+		if (bh_lay(&P.d, page_w() - 2 * PX, web_wf, 0)) P.d.cut = 1;
+		P.total = P.d.height + 22;
 	} else if (P.kind == K_START) P.total = 60 + nbm * 44 + 20;
 	else if (P.kind == K_IMAGE) P.total = P.img_h + 20;
 	else P.total = 260;
@@ -646,13 +687,22 @@ static void show_tools(void)
 	show(ww - 42, 0, 42, TB_H);
 	show(0, TB_H - 3, ww, 3);
 }
+static int web_url(int l, char *b, size_t n)   /* О59: a link; from nlink on: the picture of an object (a click shows it) */
+{
+	const char *s = l < 0 ? 0 : l < P.d.nlink ? P.d.link[l] : l - P.d.nlink < P.d.nobj ? P.d.obj[l - P.d.nlink].name : 0;
+	char base[BU_URL + 300];
+	if (!s) return 0;
+	if (!P.d.base[0] || bu_resolve(P.url, P.d.base, base, sizeof base)) snprintf(base, sizeof base, "%s", P.url);
+	return !bu_resolve(base, s, b, n);
+}
 static int link_url(int l, char *b, size_t n)  /* a link's address: 1 */
 {
 	if (P.kind == K_START) { if (l < 0 || l >= nbm) return 0; snprintf(b, n, "%s", bms[l].url); return 1; }
+	if (P.kind == K_HTML) return web_url(l, b, n);
 	if (P.kind != K_MENU && P.kind != K_GEM) return 0;
 	return !bu_link_url(&P.p, P.url, l, b, n);
 }
-static const char *proto(void) { return strncmp(P.url, "gemini:", 7) ? "Gopher" : "Gemini"; }
+static const char *proto(void) { return !strncmp(P.url, "gemini:", 7) ? "Gemini" : !strncmp(P.url, "http", 4) ? "HTTP" : "Gopher"; }
 static void fsize(char *b, size_t n, uint32_t v);
 static void draw_status(void)
 {
@@ -755,6 +805,56 @@ static void draw_msg(int32_t top)
 	P.but_y = y + 12 - top;
 	for (int i = 0; i < 2; i++) if (P.but[i]) but_draw(P.but[i], but_x(i), y + 12, i == 0, P.bsel == i && P.but[1]);
 }
+static void web_obj(const struct bh_obj *o, int32_t x, int32_t y, int link)
+{
+	int32_t bw = o->dw, bh = o->dh, room = bw - 14;
+	const char *t = o->value;
+	uint32_t c = C_TXT;
+	mv_font_t *f = r13;
+	if (o->kind == BO_CHECK || o->kind == BO_RADIO) {
+		frame(x, y, 14, 14, C_BOX);
+		if (o->on) fill(x + 3, y + 3, 8, 8, C_ACC);
+		return;
+	}
+	if (o->kind == BO_IMG) { f = r11; c = link >= 0 ? C_LINK : C_DIM; if (!t[0]) { t = strrchr(o->name, '/'); t = t && t[1] ? t + 1 : o->name; } }
+	else if (o->kind == BO_SUBMIT) { if (!t[0]) t = "OK"; }
+	else if (o->kind == BO_SELECT) {
+		t = "";
+		if (o->nopt) { t = o->opts; for (int k = 0; k < 2 * o->opt + 1; k++) t += strlen(t) + 1; }
+		for (int32_t k = 0; k < 4; k++) fill(x + bw - 16 + k, y + 10 + k, 8 - 2 * k, 1, C_DIM);
+		room -= 16;
+	} else if (o->kind == BO_PASS) t = "";
+	fill(x + 1, y + 1, bw - 2, bh - 2, o->kind == BO_SUBMIT ? C_BAR : C_PAGE);
+	if (o->kind == BO_SELECT) for (int32_t k = 0; k < 4; k++) fill(x + bw - 16 + k, y + 10 + k, 8 - 2 * k, 1, C_DIM);
+	frame(x, y, bw, bh, C_BOX);
+	if (bh < 14 || room < 8 || !f) return;
+	int32_t n = (int32_t)strcspn(t, "\n"), k = mv_text_fit(f, t, n, room);
+	text(f, o->kind == BO_SUBMIT ? x + 15 : x + 7, o->kind == BO_IMG || o->kind == BO_AREA ? y + 16 : y + bh / 2 + 5, t, k < n && o->kind == BO_SUBMIT ? n : k, c);
+}
+static void draw_web(int32_t top, int32_t pw, int32_t ph)
+{
+	const struct bh_doc *d = &P.d;
+	int32_t i = bh_row_at(d, scroll - 10);
+	for (i = i < 0 ? 0 : i; i < d->nrow; i++) {
+		const struct bh_row *r = &d->row[i];
+		int32_t y = top - scroll + 10 + r->y, h = r->h, x0 = PX + r->indent;
+		if (y >= top + ph) break;
+		if (r->kind == BB_RULE) { fill(PX, y + 6, pw - 2 * PX, 1, C_BOX); continue; }
+		for (int q = 0; q < r->quote; q++) fill(x0 - 12 - 14 * q, y, 3, h, C_QUOTE);
+		if (r->kind == BB_PRE) fill(x0 - 4, y, pw - PX - x0 + 4, h, C_PRE);
+		int32_t base = y + h - (r->kind == BB_H1 ? 8 : r->kind == BB_H2 ? 7 : r->kind == BB_H3 ? 6 : r->kind == BB_PRE ? 4 : 5);
+		if (r->num == 0) disc(x0 - 11, base - 5, 2, C_TXT);
+		else if (r->num > 0 && r13) { char b[12]; snprintf(b, sizeof b, "%d.", r->num); text(r13, x0 - 5 - mv_text_width(r13, b, -1), base, b, -1, C_TXT); }
+		for (int32_t k = r->seg; k < r->seg + r->nseg; k++) {
+			const struct bh_seg *g = &d->seg[k];
+			int32_t x = PX + g->x;
+			if (g->link >= 0 && g->link == P.sel) { fill(x - 2, y, g->w + 4, h, C_SEL); frame(x - 2, y, g->w + 4, h, C_SELB); }
+			if (g->obj >= 0) { web_obj(&d->obj[g->obj], x, y + 3 + (h - 6 - d->obj[g->obj].dh) , g->link); continue; }
+			text(web_font(g->style), x, base, g->s, g->len, g->link >= 0 ? C_LINK : r->quote ? C_DIM : C_TXT);
+			if (g->link >= 0) fill(x, base + 2, g->w, g->link == P.hover ? 2 : 1, C_LINK);
+		}
+	}
+}
 static void draw_page(void)
 {
 	int32_t pw = page_w(), top = TB_H, ph = page_h();
@@ -769,8 +869,8 @@ static void draw_page(void)
 			if (y + 44 < top || y > top + ph) continue;
 			if (P.sel == i) { fill(PX, y, pw - 2 * PX, 42, C_SEL); frame(PX, y, pw - 2 * PX, 42, C_SELB); }
 			struct bu_url bu;
-			int g = !bu_parse(bms[i].url, &bu) && bu.scheme == BU_GEMINI;
-			const char *bt = g ? "gemini" : "gopher";
+			int g = !bu_parse(bms[i].url, &bu) && bu.scheme == BU_GEMINI, web = bu.scheme == BU_HTTP || bu.scheme == BU_HTTPS;
+			const char *bt = g ? "gemini" : web ? "http" : "gopher";
 			int32_t bw = r11 ? mv_text_width(r11, bt, -1) + 10 : 50;
 			frame(PX + 10, y + 8, bw, 15, g ? C_GEM : C_GOPH);
 			text(r11, PX + 15, y + 19, bt, -1, g ? C_GEM : C_GOPH);
@@ -798,7 +898,8 @@ static void draw_page(void)
 			text(font_of(r->style), x, y + base, r->s, r->len, c);
 			if (r->link >= 0 && r->link == P.hover) fill(x, y + base + 2, wf(0, r->style, r->s, r->len), 1, C_LINK);
 		}
-	} else if (P.kind == K_IMAGE && P.img) {
+	} else if (P.kind == K_HTML) draw_web(top, pw, ph);
+	else if (P.kind == K_IMAGE && P.img) {
 		mv_rect_t from = { 0, 0, P.img_w, P.img_h };
 		mv_copy(os, (pw - P.img_w) / 2, oy + 10, P.img, &from);
 	} else if (P.kind == K_ERR || P.kind == K_FILE || P.kind == K_WEB) draw_msg(oy);
@@ -896,6 +997,7 @@ static int need_esp8266(void)
 	mv_net_status(&st);
 	return st.modules;
 }
+static int joined(int m) { struct mv_net_status st = { .size = sizeof st }; mv_net_status(&st); return st.joined >> m & 1; }
 static int zifi_only(void) { int m = need_esp8266(); return !(m & 1 << MV_NET_ESP8266) && (m & 1 << MV_NET_ESP32); }
 static int zifi_can(const struct bu_url *bu)   /* the ZiFi32 can ask it: no search, no spaces, a selector of 255 bytes at most */
 {
@@ -903,6 +1005,7 @@ static int zifi_can(const struct bu_url *bu)   /* the ZiFi32 can ask it: no sear
 	for (const char *s = bu->path; *s; s++) if ((unsigned char)*s <= ' ') return 0;
 	return 1;
 }
+static int by_uart;                     /* О59: this https page by the ESP8266: the ZiFi32 did not get it */
 static void fetch(const struct bu_url *bu, const char *url)
 {
 	net_stop();
@@ -913,19 +1016,29 @@ static void fetch(const struct bu_url *bu, const char *url)
 	snprintf(N.hp, sizeof N.hp, "%s:%d", bu->host, bu->port);
 	N.gemini = bu->scheme == BU_GEMINI;
 	N.save = D.state == DL_RUN ? D.fd + 1 : 0;
-	bu_request(bu, N.req, sizeof N.req);
-	if (!N.gemini && zifi_only()) {         /* Gopher by the ZiFi32: its firmware skips a leading "<type>/", sends the rest as it is */
+	N.http = bu->scheme == BU_HTTP || bu->scheme == BU_HTTPS;
+	N.tls = N.gemini || bu->scheme == BU_HTTPS;
+	if (N.http) {
+		char pt[12] = "";
+		if (bu->port != (N.tls ? 443 : 80)) snprintf(pt, sizeof pt, ":%d", bu->port);
+		snprintf(N.req, sizeof N.req, "GET %s%s%s HTTP/1.0\r\nHost: %s%s\r\nUser-Agent: Mozilla/1.0 (Malvina OS; Burrow)\r\nAccept: text/html, text/*, image/png, image/jpeg, */*\r\nConnection: close\r\n\r\n",
+		         bu->path, bu->query[0] ? "?" : "", bu->query, bu->host, pt);
+		/* https: the ESP32's own TLS is many times quicker; a download needs the head, which it does not give */
+		if (zifi_only() || (N.tls && joined(MV_NET_ESP32) && !by_uart && !N.save)) { N.by_fetch = 1; snprintf(N.furl, sizeof N.furl, "%s", url); }
+	} else bu_request(bu, N.req, sizeof N.req);
+	by_uart = 0;
+	if (!N.gemini && !N.http && zifi_only()) {         /* Gopher by the ZiFi32: its firmware skips a leading "<type>/", sends the rest as it is */
 		N.by_fetch = 1;
 		int skip = bu->type && strchr("0123456789+gIihs", bu->type);
 		snprintf(N.furl, sizeof N.furl, "gopher://%s:%d/%s%s%s", bu->host, bu->port, skip ? (char[]){ bu->type, 0 } : "", skip ? "/" : "", bu->path);
 	}
-	if (N.gemini) {
+	if (N.tls && !N.by_fetch) {
 		int k = 0;
 		for (; k < NSESS; k++) if (!strcmp(sess[k].hp, N.hp)) break;
 		if (k == NSESS) { k = sess_next; sess_next = (sess_next + 1) % NSESS; memset(&sess[k], 0, sizeof sess[k]); snprintf(sess[k].hp, sizeof sess[k].hp, "%s", N.hp); }
 		sess[k].s.size = sizeof sess[k].s;
 		N.sess = &sess[k].s;
-		struct known *kk = known_find(N.hp);
+		struct known *kk = N.gemini ? known_find(N.hp) : 0;
 		if (kk) { N.have_want = 1; memcpy(N.want, kk->h, 32); }
 	}
 	N.t0 = mv_time_us();
@@ -942,7 +1055,9 @@ static void why_text(char *t, size_t n, const struct bu_url *bu)       /* N.code
 {
 	switch (N.code) {
 	case FE_NAME: snprintf(t, n, T(78, "No such server: %s."), bu->host); break;
-	case FE_CONNECT: snprintf(t, n, T(79, "%s does not answer on port %d."), bu->host, bu->port); break;
+	case FE_CONNECT:
+		if (N.http && N.by_fetch) { snprintf(t, n, "%s", T(141, "The ZiFi32 did not get the page and does not tell why: a redirect, no such page or no such server.")); break; }
+		snprintf(t, n, T(79, "%s does not answer on port %d."), bu->host, bu->port); break;
 	case FE_NONET: snprintf(t, n, "%s", T(84, "The network is not connected: check the module and the network in «Settings».")); break;
 	case FE_BUSY: snprintf(t, n, "%s", T(85, "The ZiFi32 is busy with another program's download: try again a little later.")); break;
 	case FE_TLS: snprintf(t, n, T(86, "The TLS handshake failed (%ld, BearSSL %ld)."), (long)N.reason, (long)N.bearssl); break;
@@ -1108,7 +1223,7 @@ static void got_body(const struct bu_url *bu, char *body, uint32_t n, int kind) 
 	if (kind == K_IMAGE && N.code == FE_BIG) { free(body); file_card(load_url, bu, 0); return; }   /* too big to show: only a part of it is here */
 	char sz[32];
 	fsize(sz, sizeof sz, n);
-	const char *pro = bu->scheme == BU_GEMINI ? "Gemini" : "Gopher";
+	const char *pro = bu->scheme == BU_GEMINI ? "Gemini" : bu->scheme == BU_GOPHER ? "Gopher" : "HTTP";
 	if (kind == K_IMAGE) {
 		mv_mkdir("/ram", 0755);
 		int32_t fd = mv_open("/ram/burrow.img", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
@@ -1207,6 +1322,67 @@ static void fp_text(char *b, size_t n, const uint8_t *h)       /* 3F:A2:91:0C:�
 {
 	snprintf(b, n, "%02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X:…:%02X:%02X", h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], h[30], h[31]);
 }
+static void web_got(const struct bu_url *bu, char *body, uint32_t n)   /* О59: an answer of http / https (body[n] = 0) */
+{
+	const char *type = "", *cs = "";
+	int st = 200;
+	if (!N.by_fetch) {
+		int hl = bh_http(body, n, &HH);
+		if (hl <= 0) { free(body); redirects = 0; msg_page(K_ERR, 0, T(77, "The page did not open"), T(139, "The server's answer is not HTTP."), B_RETRY, 0); return; }
+		st = HH.status;
+		if (st / 100 == 3 && HH.location[0]) {
+			char to[BU_URL + 300];
+			free(body);
+			if (++redirects > 5 || bu_resolve(load_url, HH.location, to, sizeof to)) {
+				msg_page(K_ERR, 0, T(77, "The page did not open"), T(90, "Too many redirects."), B_RETRY, 0);
+				redirects = 0;
+				return;
+			}
+			go(to, 2);
+			return;
+		}
+		type = HH.type;
+		cs = HH.charset;
+		n -= (uint32_t)hl;
+		memmove(body, body + hl, n);
+		if (HH.chunked) { int32_t m = bh_unchunk(body, n); if (m >= 0) n = (uint32_t)m; }
+		body[n] = 0;
+	}
+	redirects = 0;
+	int k;
+	if (!type[0]) {                         /* not told (the ZiFi32): by the bytes */
+		uint32_t i = 0, z = 0;
+		for (uint32_t q = 0; q < n && q < 1024; q++) z += !body[q];
+		while (i < n && (unsigned char)body[i] <= ' ') i++;
+		if (n > 8 && (!memcmp(body, "\x89PNG", 4) || !memcmp(body, "\xFF\xD8\xFF", 3) || !memcmp(body, "BM", 2) || !memcmp(body, "GIF8", 4))) k = K_IMAGE;
+		else k = z ? K_FILE : i < n && (body[i] == '<' || (unsigned char)body[i] == 0xEF) ? K_HTML : K_TEXT;
+	} else k = !strncmp(type, "image/", 6) ? K_IMAGE : !strcmp(type, "text/html") || !strncmp(type, "application/xhtml", 17) ? K_HTML : !strncmp(type, "text/", 5) || st != 200 ? K_TEXT : K_FILE;
+	if (st / 100 != 2 && (k != K_HTML || n < 40)) {
+		char t[300];
+		free(body);
+		snprintf(t, sizeof t, T(94, "The server answered %d: %s"), st, st == 404 || st == 410 ? T(95, "the page is not there") : T(96, "try again later"));
+		msg_page(K_ERR, 0, T(77, "The page did not open"), t, st / 100 == 5 ? B_RETRY : 0, 0);
+		snprintf(P.title, sizeof P.title, "%s", bu->host);
+		return;
+	}
+	if (k == K_IMAGE || k == K_FILE) { got_body(bu, body, n, k); return; }
+	uint32_t m = 0;
+	char *u8 = bh_utf8(body, n, bh_sniff(cs, body, n), &m);
+	if (!u8) { free(body); msg_page(K_ERR, 0, T(77, "The page did not open"), T(87, "Not enough memory for the page."), B_RETRY, 0); return; }
+	if (k == K_TEXT) { free(body); got_body(bu, u8, m, K_TEXT); return; }
+	char sz[32];
+	fsize(sz, sizeof sz, n);
+	page_free();
+	P.kind = K_HTML;
+	P.raw = body;
+	P.nraw = n;
+	P.htext = u8;
+	if (bh_parse(&P.d, u8, m)) P.d.cut = 1;
+	snprintf(P.title, sizeof P.title, "%s", P.d.title && P.d.title[0] ? P.d.title : bu->host);
+	int l = st == 200 ? snprintf(P.status, sizeof P.status, "%s · %s", bu->scheme == BU_HTTPS ? "HTTPS" : "HTTP", sz) : snprintf(P.status, sizeof P.status, "HTTP %d · %s", st, sz);
+	if (P.d.cut) snprintf(P.status + l, sizeof P.status - (size_t)l, " · %s", T(87, "Not enough memory for the page."));
+	else if (bh_needs_scripts(&P.d)) snprintf(P.status + l, sizeof P.status - (size_t)l, " · %s", T(140, "scripts build this page: Burrow shows only what is there without them"));
+}
 static void fetched(void)                       /* the task ended: its answer to a page */
 {
 	int32_t code;
@@ -1249,13 +1425,24 @@ static void fetched(void)                       /* the task ended: its answer to
 	if (N.code == FE_FILE) {                /* Gemini: its header says so */
 		char cs[160];
 		free(body);
-		cert_status(cs, sizeof cs);     /* the first visit remembered */
+		if (N.gemini) cert_status(cs, sizeof cs);       /* the first visit remembered */
 		redirects = 0;
 		file_card(load_url, &bu, N.total);
 		return;
 	}
+	if (N.code == FE_CONNECT && N.http && N.by_fetch) {      /* the ZiFi32 tells neither a redirect nor why */
+		if (N.tls ? joined(MV_NET_ESP8266) : zifi_only() && bu.port == 80) {
+			char to[BU_URL + 300];
+			free(body);
+			if (N.tls) { by_uart = 1; fetch(&bu, load_url); return; }
+			snprintf(to, sizeof to, "https%s", load_url + 4);      /* the most common redirect */
+			go(to, 2);
+			return;
+		}
+	}
 	if (N.code != FE_OK && !(N.code == FE_BIG && n)) {
 		free(body);
+		redirects = 0;
 		const char *h = T(77, "The page did not open");
 		why_text(t, sizeof t, &bu);
 		msg_page(K_ERR, 0, h, t, B_RETRY, 0);
@@ -1266,6 +1453,7 @@ static void fetched(void)                       /* the task ended: its answer to
 	char *nb = realloc(body, n + 1);
 	if (nb) body = nb;
 	body[n] = 0;
+	if (N.http) { web_got(&bu, body, n); return; }
 	if (bu.scheme == BU_GOPHER) {
 		char ty = bu.type;
 		int k = ty == '1' || ty == '7' ? K_MENU : ty == 'I' || ty == 'g' || ty == 'p' ? K_IMAGE : K_TEXT;   /* files: go() */
@@ -1331,10 +1519,14 @@ static void go(const char *url, int push)
 	loading = 0;
 	page_focus = 1;
 	if (bu_parse(url, &bu)) {
-		msg_page(K_ERR, 0, T(77, "The page did not open"), T(97, "That is not an address: gopher://…, gemini://… or a server's name."), 0, 0);
+		msg_page(K_ERR, 0, T(77, "The page did not open"), T(97, "That is not an address: http://…, gopher://…, gemini://… or a server's name."), 0, 0);
 		lay(); scroll = 0; scroll_set();
 		redraw();
 		return;
+	}
+	if (bu.scheme == BU_HTTP || bu.scheme == BU_HTTPS) {    /* the place on the page: not the server's matter */
+		bu.path[strcspn(bu.path, "#")] = 0;
+		bu.query[strcspn(bu.query, "#")] = 0;
 	}
 	bu_format(&bu, norm, sizeof norm);
 	if (bu.scheme == BU_GOPHER && zifi_only() && !zifi_can(&bu)) {
@@ -1352,10 +1544,10 @@ static void go(const char *url, int push)
 	addr_set(norm);
 	want_scroll = push == 0 && hpos >= 0 ? hist[hpos].scroll : 0;   /* О38: the page shown keeps its place until the new one comes */
 	if (bu.scheme == BU_START) { start_page(); P.url[0] = 0; lay(); scroll = want_scroll; scroll_set(); title_set(); redraw(); return; }
-	if (bu.scheme == BU_HTTP || bu.scheme == BU_HTTPS || bu.scheme == BU_OTHER) {
+	if (bu.scheme == BU_OTHER) {
 		char t[BU_URL + 200];
-		snprintf(t, sizeof t, T(98, "%s is a page of the web: it will open in a future HTTP browser. The address is in the field above: Ctrl+C copies it."), url);
-		msg_page(K_WEB, 0, T(99, "A link to the web"), t, 0, 0);
+		snprintf(t, sizeof t, T(98, "Burrow does not open such addresses: %s. The address is in the field above: Ctrl+C copies it."), url);
+		msg_page(K_WEB, 0, T(99, "Another kind of link"), t, 0, 0);
 		P.sign = 2;
 		snprintf(P.url, sizeof P.url, "%s", norm);
 		lay(); scroll = want_scroll; scroll_set(); title_set(); redraw();
@@ -1606,35 +1798,39 @@ static void keys_help(void)
 }
 static void about(void)
 {
-	const char *const what[] = { T(110, "Gopher and Gemini: menus, texts, pages, pictures"), 0 };
+	const char *const what[] = { T(110, "The web, Gopher and Gemini: pages, menus, texts, pictures"), 0 };
 	mv_about_show(&(struct mv_about){ .title = T(19, "About"), .name = T(0, "Burrow"), .version = T(111, "Version %s"), .what = what });
 }
 static void open_link(int link)
 {
 	char to[BU_URL + 300];
 	if (P.kind == K_START) { if (link >= 0 && link < nbm) go(bms[link].url, 1); return; }
-	if (bu_link_url(&P.p, P.url, link, to, sizeof to)) return;
+	if (P.kind == K_HTML ? !web_url(link, to, sizeof to) : bu_link_url(&P.p, P.url, link, to, sizeof to)) return;
 	go(to, 1);
 }
+static int link_span(int s, int32_t *y0, int32_t *y1);
 static void sel_visible(void)                   /* the selected link scrolled into the page */
 {
 	int32_t y0 = -1, y1 = -1;
 	if (P.kind == K_START && P.sel >= 0) { y0 = 56 + P.sel * 44; y1 = y0 + 44; }
+	else if (P.kind == K_HTML) link_span(P.sel, &y0, &y1);
 	else if (P.rowy) for (int i = 0; i < P.p.nrow; i++) if (P.p.row[i].link == P.sel) { if (y0 < 0) y0 = P.rowy[i]; y1 = P.rowy[i + 1]; }
 	if (y0 < 0) return;
 	if (y0 < scroll) scroll = y0 - 8;
 	else if (y1 > scroll + page_h()) scroll = y1 - page_h() + 8;
 	scroll_set();
 }
-static int link_n(void) { return P.kind == K_START ? nbm : P.kind == K_MENU || P.kind == K_GEM ? P.p.nitem : 0; }
+static int link_n(void) { return P.kind == K_START ? nbm : P.kind == K_HTML ? P.d.nlink : P.kind == K_MENU || P.kind == K_GEM ? P.p.nitem : 0; }
 static int link_is(int s)
 {
-	return P.kind == K_START ? s < nbm : P.kind == K_MENU ? P.p.it[s].type != 'i' && P.p.it[s].type != '3' : P.kind == K_GEM && P.p.gl[s].kind == G_LINK;
+	return P.kind == K_START ? s < nbm : P.kind == K_HTML ? s < P.d.nlink : P.kind == K_MENU ? P.p.it[s].type != 'i' && P.p.it[s].type != '3' : P.kind == K_GEM && P.p.gl[s].kind == G_LINK;
 }
 static int link_span(int s, int32_t *y0, int32_t *y1)   /* the page rows of link s: 1 */
 {
 	*y0 = *y1 = -1;
 	if (P.kind == K_START) { *y0 = 56 + s * 44; *y1 = *y0 + 44; return 1; }
+	if (P.kind == K_HTML) for (int32_t i = 0; i < P.d.nrow; i++) for (int32_t k = P.d.row[i].seg; k < P.d.row[i].seg + P.d.row[i].nseg; k++)
+		if (P.d.seg[k].link == s) { if (*y0 < 0) *y0 = P.d.row[i].y + 10; *y1 = P.d.row[i].y + P.d.row[i].h + 10; }
 	if (P.rowy) for (int i = 0; i < P.p.nrow; i++) if (P.p.row[i].link == s) { if (*y0 < 0) *y0 = P.rowy[i]; *y1 = P.rowy[i + 1]; }
 	return *y0 >= 0;
 }
@@ -1652,14 +1848,13 @@ static int lynx(int d)                          /* О38, ↑ ↓ as in Lynx: the
 }
 static void next_link(int d)
 {
-	int n = P.kind == K_START ? nbm : P.p.nitem;
-	if (P.kind != K_START && P.kind != K_MENU && P.kind != K_GEM) return;
+	int n = link_n();
 	for (int k = 0, s = P.sel; k < n; k++) {
 		s += d;
 		if (s < 0) s = n - 1;
 		if (s >= n) s = 0;
-		int is = P.kind == K_START ? 1 : P.kind == K_MENU ? P.p.it[s].type != 'i' && P.p.it[s].type != '3' : P.p.gl[s].kind == G_LINK;
-		if (is) { P.sel = s; sel_visible(); draw_page(); show_page(); return; }
+		int32_t y0, y1;
+		if (link_is(s) && (P.kind != K_HTML || link_span(s, &y0, &y1))) {       /* a link with nothing in it: not seen */ P.sel = s; sel_visible(); draw_page(); show_page(); return; }
 	}
 }
 static int link_at(int32_t x, int32_t y)        /* the link under the mouse, -1 */
@@ -1667,6 +1862,10 @@ static int link_at(int32_t x, int32_t y)        /* the link under the mouse, -1 
 	if (y < TB_H || y >= wh - ST_H || x >= page_w()) return -1;
 	int32_t py = y - TB_H + scroll;
 	if (P.kind == K_START) { int i = (py - 56) / 44; return py >= 56 && i < nbm ? i : -1; }
+	if (P.kind == K_HTML) {
+		const struct bh_seg *g = bh_seg_at(&P.d, x - PX, py - 10);
+		return !g ? -1 : g->link >= 0 ? g->link : g->obj >= 0 && P.d.obj[g->obj].kind == BO_IMG ? P.d.nlink + g->obj : -1;
+	}
 	if (!P.rowy) return -1;
 	for (int i = 0; i < P.p.nrow; i++) if (py >= P.rowy[i] && py < P.rowy[i + 1]) {
 		struct bu_row *r = &P.p.row[i];
@@ -1736,7 +1935,7 @@ static void build(void)
 {
 	struct mv_ui_item it = { .size = sizeof it };
 	it.kind = MV_UI_FIELD; it.x = 202; it.y = 5; it.w = CW - 202 - 44; it.h = 26;
-	it.flags = MV_UI_WIDE; it.max = BU_URL; it.text = ""; it.hint = T(112, "gopher://… or gemini://…");
+	it.flags = MV_UI_WIDE; it.max = BU_URL; it.text = ""; it.hint = T(112, "http://…, gopher://… or gemini://…");
 	e_addr = mv_ui_add(u, &it);
 	it.kind = MV_UI_SCROLL; it.x = CW - SB_W; it.y = TB_H; it.w = SB_W; it.h = CH - TB_H - ST_H; it.flags = MV_UI_RIGHT | MV_UI_TALL;
 	it.text = 0; it.hint = 0; it.max = 1000; it.page_size = 150; it.value = 0;   /* no call changes a bar's range: 0..1000 of any page */
