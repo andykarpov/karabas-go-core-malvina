@@ -88,11 +88,11 @@ static int dlg_up(void)                         /* the question's window is ther
 }
 static mv_tid_t app;
 void settled(void);
-void settled(void)               /* the program idle: its time not growing for 300 ms */
+void settled(void)               /* the program idle: its time not growing for 600 ms */
 {
 	uint64_t us = ~0ull;
 	int still = 0;
-	for (int k = 0; k < 600 && still < 3; k++) {
+	for (int k = 0; k < 600 && still < 6; k++) {
 		quiet(100);
 		struct mv_task_info ti = { .size = sizeof ti };
 		if (mv_task_info(app, &ti)) return;
@@ -193,6 +193,12 @@ static int upto(const char *rx, long n)         /* the n-th such request came, t
 	settled();
 	return count(rx) >= n;
 }
+static int began(const char *rx, long n)        /* the same with a download running: its bar moves, settled() may wait its 60 s out, and so the download's own limit of silence */
+{
+	for (int k = 0; k < 600 && count(rx) < n; k++) quiet(100);
+	quiet(1000);
+	return count(rx) >= n;
+}
 static void put_file(const char *path, const char *s)
 {
 	int32_t fd = mv_open(path, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
@@ -248,7 +254,7 @@ static void files_test(void)
 {
 	FMENU();
 	down(1);
-	check("О48: running: the first part came", upto("^half held.bin$", 1), 1);
+	check("О48: running: the first part came", began("^half held.bin$", 1), 1);
 	quiet(500);
 	check("О48: running: into .part", size_of(SAVE "/held.bin.part") >= 0 && size_of(SAVE "/held.bin") == -1, 1);
 	shot_run("d1");
@@ -261,7 +267,7 @@ static void files_test(void)
 	settled();
 	key(40, 0);
 	over(0);
-	check("О48: asked again", upto("^half held.bin$", 2), 1);
+	check("О48: asked again", began("^half held.bin$", 2), 1);
 	key(0x2A, 0);                           /* Backspace: the question */
 	check("О48: leaving asks", over(1), 1);
 	key(0x29, 0);                           /* Esc: «Остаться» */
@@ -296,7 +302,7 @@ static void files_test(void)
 	settled();
 	key(40, 0);
 	over(0);
-	check("О48: half of it", upto("^half sized.tar$", half + 1), 1);
+	check("О48: half of it", began("^half sized.tar$", half + 1), 1);
 	quiet(12000);                           /* its three TLS records, by the machine's clock */
 	shot_run("d5");
 	key(0x4A, 226);                         /* Alt+Home: asked; Tab, Enter: «Прервать» */
