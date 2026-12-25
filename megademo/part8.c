@@ -139,7 +139,6 @@ static void unline8(uint32_t pg, int b)      /* wiped along the wave, by columns
 	}
 	start8();
 }
-static const uint8_t in8[GLYPHS8 + 1] = IN8;  /* clear at both sides of a letter, however it leans */
 static int first8, x8;                       /* the first letter that is seen, where it is */
 static void line8(uint32_t pg, int t)
 {
@@ -148,7 +147,8 @@ static void line8(uint32_t pg, int t)
 		if (c) {
 			int m = x + (w >> 1); uint32_t a = (uint32_t)((m * 5325 >> 12) + t * 7 / 2);                  /* a wave in 788 pixels, back by 4.9 s */
 			int y2 = 2 * WAVEY + (int)((M(S(a), 2 * SWING8) + 8192) >> 14), sl = TILT8 / 2 + (int)((M(S(a + 256), TILT8 / 2) + 8192) >> 14);
-			job8(BLT_COPY_KEY, glyph8 + (uint32_t)(((c - 1) * TILT8 + sl) * 2 + (y2 & 1)) * (CW8 * CH8 * 2) + (uint32_t)in8[c] * 2, CW8 * 2, at8(pg, m - CW8 / 2 + in8[c], (y2 >> 1) - BASE8), STR8, CW8 - 2 * in8[c], CH8); feed8();
+			const uint8_t *q = p8_box[(c - 1) * TILT8 + sl];      /* only where the letter is */
+			job8(BLT_COPY_KEY, glyph8 + (uint32_t)(((c - 1) * TILT8 + sl) * 2 + (y2 & 1)) * (CW8 * CH8 * 2) + (uint32_t)(q[1] * CW8 + q[0]) * 2, CW8 * 2, at8(pg, m - CW8 / 2 + q[0], (y2 >> 1) - BASE8 + q[1]), STR8, q[2], q[3]); feed8();
 		}
 		x += w;
 	}
@@ -243,7 +243,7 @@ static void place8(int k, int32_t u, int *y, int *j)
 	int32_t o = u - T8(8 * k); if (o < T8(32)) { *j = o < 0 ? -1 : 32 - (int)(o * 32 / T8(32)); }
 	int32_t s = u - T8(120 + 18 * k), len = T8(180 - 26 * k);
 	if (s >= 0 && s < len && d < in) {       /* it springs up and comes to rest */
-		int32_t a = 104 - k * 13; a = a * (len - s) / len; a = a * (len - s) / len; if (s < 16) a = a * s / 16; h = -(M(S((uint32_t)(s * 1024 / T8(53))), (int16_t)a) >> 14);
+		int32_t a = 104 - k * 13; a = a * (len - s) / len; a = a * (len - s) / len; if (s < 40) a = a * (16384 - S(256 + s * 512 / 40)) >> 15; h = -(M(S((uint32_t)(s * 1024 / T8(53))), (int16_t)a) >> 14);
 	} else if (d >= in) {                    /* two sines: they are together nought when it comes in */
 		uint32_t p = (uint32_t)(d * 1024 / PER8) - (uint32_t)(k * 1024 / 10); int32_t e = d - in, a = e < 60 ? e : 60;
 		h = (M(S(p + 512), 56) + M(S(3 * p), 56)) >> 14; h = h * a / 60;

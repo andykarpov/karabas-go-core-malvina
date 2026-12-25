@@ -56,9 +56,10 @@ for i, ch in enumerate(used):
                 if st: c.set_line_width(st); c.stroke()
                 m.append(box(arr(s, CW * S, CH * S)))
             q = np.where(m[0] > .05, 7 + np.round(m[0] * 8), np.round(m[1] * 7)).astype(np.uint8); cells.append((q[:, 0::2] << 4 | q[:, 1::2]).tobytes())
-side = [0]
-for c in range(len(cells) // (TILT * HALF)):
-    q = np.frombuffer(b''.join(cells[c * TILT * HALF:(c + 1) * TILT * HALF]), np.uint8).reshape(-1, CW // 2); q = np.stack([q >> 4, q & 15], 2).reshape(-1, CW).any(0); q = np.where(q)[0]; side.append(int(min(q[0], CW - 1 - q[-1])) & ~1)
+boxes = []                                                # of both phases: x, y, width, height
+for c in range(0, len(cells), HALF):
+    q = np.frombuffer(b''.join(cells[c:c + HALF]), np.uint8).reshape(HALF, CH, CW // 2); q = np.stack([q >> 4, q & 15], 3).reshape(HALF, CH, CW).any(0)
+    x = np.where(q.any(0))[0]; y = np.where(q.any(1))[0]; boxes.append((int(x[0]), int(y[0]), int(x[-1] - x[0]) + 1, int(y[-1] - y[0]) + 1))
 used_rows = np.where(np.array([np.frombuffer(q, np.uint8).reshape(CH, -1).any(1) for q in cells]).any(0))[0]; print('the words use the rows', used_rows[0], used_rows[-1], 'of', CH)
 open(sys.argv[4], 'wb').write(b''.join(cells))
 # ---- the nebula: 15 hues (teal, blue, violet, rose) x 16 depths of light; the palette is part8.c's
@@ -74,9 +75,9 @@ lum = np.clip(tot * fil, 0, 1.25) / 1.25 * 15; b2 = np.array([[0, 2], [3, 1]]); 
 sky = (np.floor(hue + np.roll(th[:, ::-1], 3, 0)).clip(0, 14).astype(int) << 4 | np.floor(lum + th).clip(0, 15).astype(int)).astype(np.uint8); open(sys.argv[5], 'wb').write(sky.tobytes())
 code = {c: i + 1 for i, c in enumerate(used)}; code[' '] = 0
 def out(name, a): return 'const uint8_t %s[%d] = {\n%s};\n' % (name, len(a), ''.join(','.join(map(str, a[i:i + 60])) + ',\n' for i in range(0, len(a), 60)))
-with open(sys.argv[2], 'w') as o: o.write('/* made by tools/mkart8.py: do not edit */\n#include "part8.h"\n' + out('p8_text', [code[c] for c in text]) + out('p8_adv', [9] + adv))
+with open(sys.argv[2], 'w') as o: o.write('/* made by tools/mkart8.py: do not edit */\n#include "part8.h"\n' + out('p8_text', [code[c] for c in text]) + out('p8_adv', [9] + adv) + 'const uint8_t p8_box[GLYPHS8 * TILT8][4] = {\n' + ''.join('{ %d, %d, %d, %d },%s' % (*q, '\n' if i % 9 == 8 else ' ') for i, q in enumerate(boxes)) + '};\n')
 with open(sys.argv[2].replace('.c', '_at.h'), 'w') as o:
-    o.write('/* made by tools/mkart8.py: do not edit */\n' + ''.join('#define %s %s\n' % q for q in (('IN8', '{ ' + ', '.join(map(str, side)) + ' }'), ('CUT8', '{ %d, %d, %d, %d, %d }' % tuple(cut)), ('ANG8', ANG), ('LW8', LW), ('LH8', LH), ('LCY8', CY), ('CW8', CW), ('CH8', CH), ('BASE8', BASE), ('TILT8', TILT), ('GLYPHS8', len(used)), ('LETTERS8', len(text)), ('TURN8_LEN', len(turn)), ('GLYPH8_LEN', len(b''.join(cells))), ('SKY8W', NW), ('SKY8H', NH))))
+    o.write('/* made by tools/mkart8.py: do not edit */\n' + ''.join('#define %s %s\n' % q for q in (('CUT8', '{ %d, %d, %d, %d, %d }' % tuple(cut)), ('ANG8', ANG), ('LW8', LW), ('LH8', LH), ('LCY8', CY), ('CW8', CW), ('CH8', CH), ('BASE8', BASE), ('TILT8', TILT), ('GLYPHS8', len(used)), ('LETTERS8', len(text)), ('TURN8_LEN', len(turn)), ('GLYPH8_LEN', len(b''.join(cells))), ('SKY8W', NW), ('SKY8H', NH))))
 print('%d letters of %d kinds, turned %d, words %d, sky %d bytes' % (len(text), len(used), len(turn), len(b''.join(cells)), len(sky.tobytes())))
 if len(sys.argv) > 6:
     im = np.zeros((5 * LH, 16 * LW), np.uint8)

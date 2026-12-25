@@ -1,5 +1,4 @@
 /* made by tools/mkart8.py: do not edit */
-#define IN8 { 0, 6, 6, 4, 6, 12, 8, 12, 2, 4, 2, 2, 2, 2, 0, 2, 8, 4, 4, 2, 0, 0, 0, 0, 0, 0, 6, 4, 0, 4, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0 }
 #define CUT8 { 16, 8, 44, 8, 4 }
 #define ANG8 64
 #define LW8 136
