@@ -10,7 +10,7 @@ static uint8_t *out; static size_t n, cap;
 static void put(int c) { if (n == cap) out = realloc(out, cap = cap * 2 + 65536); out[n++] = (uint8_t)c; }
 static void put4(size_t at, uint32_t v) { for (int i = 0; i < 4; i++) out[at + i] = (uint8_t)(v >> (24 - i * 8)); }
 static int more(int v) { return v < 15 ? 0 : 1 + (v - 15) / 255; }
-static uint8_t o[BL * 2]; static int on;
+static uint8_t o[BL * 4]; static int on;
 static void len(int v) { for (v -= 15; v >= 255; v -= 255) o[on++] = 255; o[on++] = (uint8_t)v; }
 static void seq(const uint8_t *s, int lit, int off, int m)
 {
@@ -19,7 +19,7 @@ static void seq(const uint8_t *s, int lit, int off, int m)
 	memcpy(o + on, s, lit); on += lit;
 	if (m) { o[on++] = (uint8_t)off; o[on++] = (uint8_t)(off >> 8); if (b == 15) len(m - 4); }
 }
-static int head[65536], prev[BL], bl[BL], bo[BL], cost[BL + 1], pick[BL];
+static int head[65536], prev[BL * 2], bl[BL * 2], bo[BL * 2], cost[BL * 2 + 1], pick[BL * 2];
 static int pack(const uint8_t *s, int l)     /* the cheapest path, from the end; the best match of a place, by chains */
 {
 	memset(head, -1, sizeof head); on = 0;
@@ -42,8 +42,19 @@ static int pack(const uint8_t *s, int l)     /* the cheapest path, from the end;
 	while (i < l) if (pick[i]) { seq(s + i - lit, lit, bo[i], pick[i]); i += pick[i]; lit = 0; } else { lit++; i++; }
 	seq(s + l - lit, lit, 0, 0); (void)more; return on;
 }
+static uint32_t get4(const uint8_t *p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
+static int frames(const char *from, const char *to)      /* -f in out: {how many, length of each, data} -> {how many, {where, how long packed} of each, data}: pieces to be unpacked one by one */
+{
+	FILE *f = fopen(from, "rb"); if (!f) return 1;
+	fseek(f, 0, SEEK_END); long l = ftell(f); rewind(f); uint8_t *s = malloc(l + 8); if (fread(s, 1, l, f) != (size_t)l) return 1; fclose(f);
+	uint32_t many = get4(s), at = 4 + many * 4; for (uint32_t i = 0; i < 4 + many * 8; i++) put(0);
+	put4(0, many);
+	for (uint32_t i = 0; i < many; i++) { int q = (int)get4(s + 4 + i * 4), z; if (q >= BL * 2) { fprintf(stderr, "%s: a piece of %d\n", from, q); return 1; } z = pack(s + at, q); at += q; put4(4 + i * 8, n); put4(8 + i * 8, z); for (int j = 0; j < z; j++) put(o[j]); }
+	f = fopen(to, "wb"); fwrite(out, 1, n, f); fclose(f); return 0;
+}
 int main(int c, char **v)
 {
+	if (c == 4 && !strcmp(v[1], "-f")) return frames(v[2], v[3]);
 	int many = c - 3; for (int i = 0; i < 12 + many * 24; i++) put(0);
 	memcpy(out, "LRAD", 4); put4(8, many);
 	for (int k = 0; k < many; k++) {

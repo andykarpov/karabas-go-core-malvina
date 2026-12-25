@@ -26,12 +26,12 @@ static void tables(void)
 	inks(ink[0], 64, 0, 64, up, 3, 0x5A2A00); inks(ink[1], 64, 0, 64, low, 3, 0x0A2050);
 	for (int k = 0; k < 2; k++) for (int y = 0; y < 64; y++) for (int b = 0; b < 256; b++) { uint32_t v = (uint32_t)ink[k][y][b >> 4] << 16 | ink[k][y][b & 15]; if (k) v = (v & 0x0FFF0FFF) | ((v >> 1 & 0x70007000) + ((v >> 3) & 0x10001000)); two[k][y][b] = v; }
 }
-static uint8_t raw[1300000] __attribute__((aligned(4))); static const uint8_t *from[TURNS3][CHARS3]; static int done, doing;
+static const uint8_t *from[TURNS3][CHARS3]; static int done, doing;
 static int letters(void)                     /* all of them, as they are in the file */
 {
 	uint32_t at = 0;
 	for (int k = 0; k < 4; k++) {
-		char s[] = "ring3a"; s[5] = (char)('a' + k); uint32_t l = res_ram(s, raw + at, sizeof raw - at); if (!l) return 0;
+		char s[] = "ring3a"; s[5] = (char)('a' + k); uint32_t l = res_ram(s, raw + at, RAW - at); if (!l) return 0;
 		const int16_t *q = (const int16_t *)(raw + at); int n = TURNS3 / 4; const uint8_t *p = raw + at + n * CHARS3 * 8; at = (at + l + 3) & ~3u;
 		for (int t = k * n; t < k * n + n; t++) for (int c = 0; c < CHARS3; c++, q += 4) { turned_t *g = &let[t][c]; g->w = 0; g->h = (int8_t)q[1]; g->x = (int8_t)q[2]; g->y = (int8_t)q[3]; from[t][c] = p; p += (q[0] * q[1]) >> 1; if (c == CHARS3 - 1 || 1) g->at = (uint32_t)q[0]; }
 		still();
@@ -102,7 +102,6 @@ void part3(void)
 	for (int k = 0; k < SWING; k++) { bottle(k); still(); if (keys()) return; }
 	uint32_t c2 = SYS_US; tables(); uint32_t c3 = SYS_US;
 	if (!letters()) return;
-	printf("load %lu swing %lu tables %lu letters %lu\n", (unsigned long)(c1 - c0) / 1000, (unsigned long)(c2 - c1) / 1000, (unsigned long)(c3 - c2) / 1000, (unsigned long)(SYS_US - c3) / 1000);
 	static struct { int k, rise, x, w, t; } now, next; int side = 0; memset(&now, 0, sizeof now); memset(&next, 0, sizeof next); uint32_t head = 0; int first = 0; fresh();
 	for (int t = 0; ; t++, t3++) {
 		int b = t3 & 1, k = t % (2 * SWING), rise = t < 120 ? (int)((16384 + sin16((uint16_t)(16384 + t * 32768 / 120))) * BH >> 15) : 0; if (k >= SWING) k = 2 * SWING - 1 - k;

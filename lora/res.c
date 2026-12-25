@@ -4,7 +4,7 @@
 #include "art/dat.h"
 static FATFS vol[2]; static FIL dat; static int state;       /* 1 open, -1 there is none */
 static struct { char name[16]; uint32_t at, len; } dir[80] __attribute__((aligned(4))); static uint32_t many;
-uint8_t big[BIG] __attribute__((aligned(4)));
+uint8_t big[BIG] __attribute__((aligned(4))), raw[RAW] __attribute__((aligned(4)));
 #define BL 32768
 static uint8_t in[65536] __attribute__((aligned(4))), out[BL + 16] __attribute__((aligned(4))); static uint32_t at, have, left;
 

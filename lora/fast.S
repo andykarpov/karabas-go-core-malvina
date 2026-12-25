@@ -154,3 +154,30 @@ two3:	movem.l	%d2/%a2-%a4,-(%sp)
 	dbra	%d2,1b
 	movem.l	(%sp)+,%d2/%a2-%a4
 	rts
+
+| void one4(const uint8_t *p, const uint32_t *t, volatile uint32_t *a, int rows): 32 pixels of 4 bits a row through tables of pairs, one for each half
+	.globl	one4
+one4:	movem.l	%d2/%a2-%a3,-(%sp)
+	movea.l	16(%sp),%a0
+	movea.l	20(%sp),%a1
+	movea.l	24(%sp),%a2
+	move.l	28(%sp),%d2
+	lea	1024(%a1),%a3
+	subq.w	#1,%d2
+1:	.rept	8
+	moveq	#0,%d0
+	move.b	(%a0)+,%d0
+	add.w	%d0,%d0
+	add.w	%d0,%d0
+	move.l	(%a1,%d0.w),(%a2)+
+	.endr
+	.rept	8
+	moveq	#0,%d0
+	move.b	(%a0)+,%d0
+	add.w	%d0,%d0
+	add.w	%d0,%d0
+	move.l	(%a3,%d0.w),(%a2)+
+	.endr
+	dbra	%d2,1b
+	movem.l	(%sp)+,%d2/%a2-%a3
+	rts
