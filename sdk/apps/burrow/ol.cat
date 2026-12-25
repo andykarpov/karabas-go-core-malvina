@@ -257,17 +257,35 @@
 152 ru
 # Through the gateway
 153 Через шлюс
-# The gateway %s does not answer. Is its program (gate.py) running on that computer? F6 opens the page without it.
-154 Шлюс %s ни атвичает. Запущина ли на том кампе ево праграмма (gate.py)? F6 — аткрыть биз шлюса.
+# The gateway %s does not answer. Is its program (gate.py) running on that computer? «View → Through the gateway» opens the page without it.
+154 Шлюс %s ни атвичает. Запущина ли на том кампе ево праграмма (gate.py)? «Вид → Через шлюс» аткроит страничку биз ниво.
 # %s did not give the page to the gateway in time.
 155 %s ни аддал страничку шлюсу вовримя.
-# The gateway does not open addresses of the home network. F6 opens the page without it.
-156 Адриса дамашней сети шлюс ни аткрываит. F6 — аткрыть биз шлюса.
+# The gateway does not open addresses of the home network. «View → Through the gateway» opens the page without it.
+156 Адриса дамашней сети шлюс ни аткрываит. «Вид → Через шлюс» аткроит страничку биз ниво.
 # The page is too big for the gateway.
 157 Страничка слишкам бальшая для шлюса.
 # The gateway found no text on this page.
 158 Шлюс ни нашол на этай страничке тегста.
-# Gateway, as text · %s · F6: without it
-159 Шлюс, тегстом · %s · F6 — биз шлюса
-# Scripts build this page. The gateway can open it: it loads the site itself and sends the text.\nThe gateway sees the addresses and all that you type on such pages. Type no passwords through it.
-160 Страничку сабирают скрипты. Иё можит аткрыть шлюс: он загрузит сайт у сибя и пришлёт тегст.\nШлюс видит адриса и всё, што вы вводите на таких страничках. Пароли чириз ниво ни вводите.
+# Gateway, as text · %s · F6: as a picture
+159 Шлюс, тегстом · %s · F6 — картинкай
+# Scripts build this page. The gateway can open it: it loads the site itself and sends the text or a picture.\nThe gateway sees the addresses and all that you type on such pages. Type no passwords through it.
+160 Страничку сабирают скрипты. Иё можит аткрыть шлюс: он загрузит сайт у сибя и пришлёт тегст или гатовую картинку.\nШлюс видит адриса и всё, што вы вводите на таких страничках. Пароли чириз ниво ни вводите.
+# gateway
+161 шлюс
+# As a picture
+162 Картинкай
+# There is no Chrome on the gateway's computer: it gives pages as text only. F6: as text.
+163 На кампе шлюса нету Chrome: он аддаёт странички тока тегстом. F6 — тегстом.
+# The gateway could not draw this page. F6: as text.
+164 Шлюс ни смок нарисавать эту страничку. F6 — тегстом.
+# Gateway, as a picture · F6: as text
+165 Шлюс, картинкай · F6 — тегстом
+# Passwords are not typed through the gateway
+166 Пароли чириз шлюс ни вводяцца
+# The text for this field:
+167 Тегст для этава поля:
+# A field of the page
+168 Поле странички
+# As text / as a picture
+169 Тегстом / картинкай

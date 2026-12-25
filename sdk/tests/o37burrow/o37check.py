@@ -13,7 +13,7 @@ from PIL import Image
 FIELD = (1 + 202, 25 + 5, 740 - 202 - 44, 26)
 STATUS = (1, 25 + 510 - 19, 740, 19)
 LINE = (81, 134, 600, 46)     # a download's bar and the line under it
-MASK = {'d1': [FIELD, LINE], 'd2': [LINE], 'd5': [FIELD, (81, 154, 600, 26)], 'b1': [FIELD, (1 + 96, 25 + 36 + 56, 400, 3 * 44)], 'b4': [], 'b7l': [FIELD, (1, 25 + 33, 740, 2)],
+MASK = {'d1': [FIELD, LINE], 'd2': [LINE], 'd5': [FIELD, (81, 154, 600, 26)], 'p5': [], 'b1': [FIELD, (1 + 96, 25 + 36 + 56, 400, 3 * 44)], 'b4': [], 'b7l': [FIELD, (1, 25 + 33, 740, 2)],
         'b7h': [FIELD, STATUS], 'b7k': [FIELD, STATUS]}   # b7h, b7k: the link's address (the port) in the status line   # b7l: the strip runs
 
 

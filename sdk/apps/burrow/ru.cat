@@ -257,17 +257,35 @@
 152 ru
 # Through the gateway
 153 Через шлюз
-# The gateway %s does not answer. Is its program (gate.py) running on that computer? F6 opens the page without it.
-154 Шлюз %s не отвечает. Запущена ли на том компьютере его программа (gate.py)? F6 — открыть без шлюза.
+# The gateway %s does not answer. Is its program (gate.py) running on that computer? «View → Through the gateway» opens the page without it.
+154 Шлюз %s не отвечает. Запущена ли на том компьютере его программа (gate.py)? «Вид → Через шлюз» откроет страницу без него.
 # %s did not give the page to the gateway in time.
 155 %s не отдал страницу шлюзу вовремя.
-# The gateway does not open addresses of the home network. F6 opens the page without it.
-156 Адреса домашней сети шлюз не открывает. F6 — открыть без шлюза.
+# The gateway does not open addresses of the home network. «View → Through the gateway» opens the page without it.
+156 Адреса домашней сети шлюз не открывает. «Вид → Через шлюз» откроет страницу без него.
 # The page is too big for the gateway.
 157 Страница слишком велика для шлюза.
 # The gateway found no text on this page.
 158 Шлюз не нашёл на этой странице текста.
-# Gateway, as text · %s · F6: without it
-159 Шлюз, текстом · %s · F6 — без шлюза
-# Scripts build this page. The gateway can open it: it loads the site itself and sends the text.\nThe gateway sees the addresses and all that you type on such pages. Type no passwords through it.
-160 Страница собирается скриптами. Её может открыть шлюз: он загрузит сайт у себя и пришлёт текст.\nШлюз видит адреса и всё, что вы вводите на таких страницах. Пароли через него не вводите.
+# Gateway, as text · %s · F6: as a picture
+159 Шлюз, текстом · %s · F6 — картинкой
+# Scripts build this page. The gateway can open it: it loads the site itself and sends the text or a picture.\nThe gateway sees the addresses and all that you type on such pages. Type no passwords through it.
+160 Страница собирается скриптами. Её может открыть шлюз: он загрузит сайт у себя и пришлёт текст или готовую картинку.\nШлюз видит адреса и всё, что вы вводите на таких страницах. Пароли через него не вводите.
+# gateway
+161 шлюз
+# As a picture
+162 Картинкой
+# There is no Chrome on the gateway's computer: it gives pages as text only. F6: as text.
+163 На компьютере шлюза нет Chrome: он отдаёт страницы только текстом. F6 — текстом.
+# The gateway could not draw this page. F6: as text.
+164 Шлюз не смог нарисовать эту страницу. F6 — текстом.
+# Gateway, as a picture · F6: as text
+165 Шлюз, картинкой · F6 — текстом
+# Passwords are not typed through the gateway
+166 Пароли через шлюз не вводятся
+# The text for this field:
+167 Текст для этого поля:
+# A field of the page
+168 Поле страницы
+# As text / as a picture
+169 Текстом / картинкой

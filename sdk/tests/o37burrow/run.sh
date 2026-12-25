@@ -37,9 +37,9 @@ passes() {   # $1 = Burrow.mvx, $2 = mode
 	for i in $(seq 100); do [ -s "$T/ports" ] && break; sleep 0.05; done
 	[ -n "$GATE" ] && kill "$GATE" 2>/dev/null && wait "$GATE" 2>/dev/null || true
 	GATE=
-	case $m in gate | zgate)        # О59.2: the web gateway, with dom.py for its Chrome
+	case $m in gate | zgate | pgate | zpgate)        # pgate, zpgate (О59.3): the pictures of pages.py; О59.2: the web gateway, with dom.py for its Chrome
 		rm -f -- "$T/gate.txt"
-		python3 -u "$SDK/../tools/gate/gate.py" --port 0 --bind 127.0.0.1 --allow-private --chrome "$HERE/dom.py" > "$T/gate.txt" 2>&1 &
+		python3 -u "$SDK/../tools/gate/gate.py" --port 0 --bind 127.0.0.1 --allow-private --chrome "$HERE/dom.py" --pages "$HERE/pages.py" > "$T/gate.txt" 2>&1 &
 		GATE=$!
 		for i in $(seq 100); do [ -s "$T/gate.txt" ] && break; sleep 0.05; done;; esac
 	{ cut -d' ' -f2- "$T/ports"; [ -z "$GATE" ] || sed -n 's/^gate: port \([0-9]*\).*/\1/p' "$T/gate.txt"; } > "$T/ports.txt"
@@ -48,16 +48,17 @@ passes() {   # $1 = Burrow.mvx, $2 = mode
 	mcopy -o -i "$T/disk.img" "$T/mode.txt" "$T/ports.txt" ::
 	mcopy -o -i "$T/disk.img" "$1" ::Programs/Burrow.mvx
 	mcopy -o -i "$T/disk.img" "$O4/files.mvx" ::Programs/Files.mvx
-	case $m in esp | web | start | gate | nogate) z="--esp-net simnet";; zifi | zweb | zgate) z="--zifi --zifi-state 1 --esp-faults 2 --zifi-log $O4/o37_zifi.log";; esac
+	case $m in esp | web | start | gate | nogate | pgate) z="--esp-net simnet";; zifi | zweb | zgate | zpgate) z="--zifi --zifi-state 1 --esp-faults 2 --zifi-log $O4/o37_zifi.log";; esac
 	(cd "$T" && timeout "${O37_TIMEOUT:-400}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 60000 --quiet --debug-fifo 8 \
 		$z > "$o" 2>&1) || true
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|CRASH\|  WRONG$' "$o" && [ "$(grep -c '^O37BURROW' "$o")" = 1 ] \
 		&& grep -qx "O37BURROW $m END 0 WRONG" "$o" && grep -qx 'KERNEL HALT 0' "$o" \
 		&& { [ $m != zweb ] || [ "$(grep -c "^h> /gone" "$O4/o37_srv_$m.log")" = 2 ]; } \
+		&& { [ $m != pgate ] || grep -q '^/p [123][0-9][0-9] bytes' "$T/gate.txt"; } \
 		&& { [ $m != zifi ] || { grep -qx 'g> ' "$O4/o37_srv_$m.log" && grep -qx 'g> /news.txt' "$O4/o37_srv_$m.log" && ! grep -q '^g> /vs' "$O4/o37_srv_$m.log"; }; } \
 		&& python3 "$HERE/o37check.py" "$o" "$T" "$HERE/ref" $UPDATE > "$O4/o37_check_$m.txt" 2>&1
 }
-for m in ${O37_MODES:-start web zweb gate zgate nogate esp zifi}; do
+for m in ${O37_MODES:-start web zweb gate zgate nogate pgate zpgate esp zifi}; do
 	s=$SECONDS
 	passes "$APP" $m || { grep -v ' ok$' "$O4/o37_out_$m.txt" | grep -v '^EMU ' | tail -30; cat "$O4/o37_check_$m.txt" 2>/dev/null || true
 		rm -rf -- "${O4:?}/o37_fail"; mkdir -p "$O4/o37_fail"; cp "$T"/*.png "$O4/o37_fail/" 2>/dev/null || true; echo "o37burrow: FAILED ($m; frames: $O4/o37_fail)"; exit 1; }
@@ -140,5 +141,14 @@ mutant "О59.2: a file: not asked by itself"         's/if (!strcmp(w, "direct")
 mutant "О59.2: the site not remembered"             's/gsite_set(bu.host, 1); cfg_write();/(void)0;/' gate
 mutant "О59.2: Space does not tick the box"         's/P.kind == K_ERR \&\& P.box) { box_flip(); return; }/0) return;/' gate
 mutant "О59.2: a remembered site asked directly"    's/gsite_find(bu.host) >= 0) via = 1;/0) via = 1;/' zgate
-mutant "О59.2: F6 does not forget the site"         's/gsite_set(bu.host, 0); cfg_write();/(void)0;/' nogate
+mutant "О59.2: Shift+F6 does not forget the site"         's/gsite_set(bu.host, 0); cfg_write();/(void)0;/' nogate
+mutant "О59.3: the gateway not told what came"      's/^\t\tV.ack = V.askw;/\t\t(void)0;/' pgate
+mutant "О59.3: what comes late not seen"            's/if (V.peek \&\& !m \&\& !V.lost) {/if (0) {/' pgate
+mutant "О59.3: the place on the page lost"          's/if (i.flags \& TC_AT) want_scroll/if (0) want_scroll/' pgate
+mutant "О59.3: a password's field pressed"          's/if (kind == TC_PASS) {/if (0) {/' pgate
+mutant "О59.3: a file of a press not fetched"       's/if (!strncmp(w, "direct http", 11)) {/if (0) {/' pgate
+mutant "О59.3: a press: no new page in the history" 's/if (V.run == V_PRESS) { hist_push(kept);/if (V.run == V_PRESS) {/' pgate
+mutant "О59.3: the next screen not asked before"    's/^\tif (!m \&\& (V.lost/\tif (!m) return;\n\tif (!m \&\& (V.lost/' pgate
+mutant "О59.3: F6 always as text"                   's/int pic = P.via \&\& !P.pic, i/int pic = 0, i/' pgate
+mutant "О59.3: the site remembered as text"         's/pic = gspic\[gsite_find(bu.host)\];/pic = 0;/' zpgate
 echo "o37burrow: $n mutations caught"

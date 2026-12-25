@@ -1,3 +1,10 @@
+= 1.6 2026-12-25
+A site through the gateway opens as a picture too: it looks as in a modern browser, links and fields work. The gateway's program is newer as well.
+ru Сайт через шлюз открывается и картинкой: вид как в современном браузере, ссылки и поля работают. Программу шлюза нужно обновить тоже.
+uk Сайт через шлюз відкривається і картинкою: вигляд як у сучасному браузері, посилання й поля працюють. Програму шлюзу треба оновити теж.
+F6: as text or as a picture. Shift+F6: through the gateway or without it.
+ru F6 — текстом или картинкой. Shift+F6 — через шлюз или без него.
+uk F6 — текстом або картинкою. Shift+F6 — через шлюз або без нього.
 = 1.5 2026-12-25
 Sites built by scripts open as text through a gateway: the program tools/gate/gate.py on a computer of the home network, its address in burrow.cfg.
 ru Сайты на скриптах открываются текстом через шлюз — программу tools/gate/gate.py на домашнем компьютере; её адрес — в burrow.cfg.

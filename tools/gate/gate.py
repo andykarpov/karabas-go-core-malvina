@@ -6,11 +6,13 @@
   GET /t?u=ADDRESS[&l=ru][&p=2]  a part of the page: headings, paragraphs, lists, links, forms, pictures by /i; <base> = where it really is.
                               Always 200 (the ZiFi32 shows nothing else); instead of a page a line "GATE code detail":
                               host, private, connect, time, status N, big, direct (not a page: take it yourself), empty
+  GET /p?...                  the page as a picture in tiles, by a living Chrome: tiles.py
   GET /i?u=ADDRESS[&b=1]      a picture: PNG, 256 colours, within 320 x 240 (b=1: 690 wide)
 
 Needs python3-lxml, python3-pil; Google Chrome or Chromium for the pages built by scripts (without it: as they are).
 It answers only to private addresses, asks only public ones (also after a redirect, and for all that Chrome asks: by a filter
-proxy; --allow-private: the tests), keeps no cookies and writes no addresses down. The way from the machine to here is plain
+proxy; --allow-private: the tests) and writes no addresses down. Text keeps
+no cookies; a page of pictures has its own ones while its session lives (30 minutes idle). The way from the machine to here is plain
 HTTP: no passwords through it."""
 import argparse
 import gzip
@@ -30,6 +32,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import urllib.parse
 import zlib
 
@@ -38,10 +41,10 @@ from PIL import Image
 
 UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'
 MAXIN, MAXPIC = 8 << 20, 16 << 20
-PART, PARTS = 40000, 20                         # bytes of a part of a page (the ESP8266 gives 5-10 KB/s), the most parts
+PART, PARTS = 40000, 20                         # bytes of a part of a page (on the board 35-43 KB/s, but the 68000 lays it out), the most parts
 TILL = 40                                       # seconds for an answer: Burrow gives up after 60 of silence
 Image.MAX_IMAGE_PIXELS = 40000000
-ARGS = argparse.Namespace(allow_private=False, chrome=None, proxy=0)
+ARGS = argparse.Namespace(allow_private=False, chrome=None, proxy=0, pages=None)
 CTX = ssl.create_default_context()
 
 
@@ -585,6 +588,43 @@ def make(url, lang, me):
     return out, url
 
 
+PICS = None                                     # tiles.Tiles; made at the first /p
+
+
+def browser():
+    import chrome
+    if not ARGS.chrome:
+        raise Gone('nochrome')
+    return chrome.Chrome(ARGS.chrome, ARGS.proxy, UA)
+
+
+def tiled(q, lang):
+    global PICS
+    import chrome
+    import tiles
+    if q.get('u'):                              # said before Chrome starts
+        _, host, port, _ = split(q['u'])
+        public(host, port)
+    if not tiles.LOCK.acquire(timeout=TILL - 15):
+        raise Gone('time')
+    try:
+        if not PICS:
+            PICS = tiles.Tiles(ARGS.pages or browser)
+        b = PICS.answer(q, lang)
+        if b is None:
+            raise Gone('session')
+        return b
+    except chrome.Dead:
+        PICS.stop()
+        raise Gone('time')
+    except chrome.Download as e:
+        raise Gone('direct ' + str(e))
+    except chrome.Refused as e:
+        raise Gone('direct' if 'ERR_ABORTED' in str(e) else 'time' if 'TIMED_OUT' in str(e) else 'connect')
+    finally:
+        tiles.LOCK.release()
+
+
 def picture(url, big):
     _, typ, _, b, st = fetch(url, MAXPIC, 'image/png,image/jpeg,image/gif,image/webp;q=0.9,*/*;q=0.1')
     if st != 200:
@@ -619,7 +659,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.close_connection = True
             return
         u = urllib.parse.urlsplit(self.path)
-        q = dict(urllib.parse.parse_qsl(u.query))
+        q = dict(urllib.parse.parse_qsl(u.query, keep_blank_values=True))
         lang = q.get('l') if q.get('l') in WORDS else 'en'
         me = self.headers.get('Host') or ''
         if not re.fullmatch(r'[\w.:\[\]-]{1,100}', me):       # the ZiFi32 may tell none: then the address asked
@@ -631,15 +671,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             if u.path == '/t' and q.get('u'):
                 b = page(q['u'], lang, me, int(q['p']) if re.fullmatch(r'[1-9]\d?', q.get('p') or '') else 1)
+            elif u.path == '/p':
+                b, typ = tiled(q, lang), 'application/x-malvina-tiles'
             elif u.path == '/i' and q.get('u'):
                 b, typ = picture(q['u'], q.get('b') == '1'), 'image/png'
             else:
                 b = b'<title>gate</title><p>The web gateway of Burrow, Malvina OS: /t?u=ADDRESS'
             what = '%d bytes' % len(b)
         except Gone as e:
-            b, typ, what = b'GATE %s\n' % str(e).encode(), 'text/plain; charset=utf-8', str(e)
+            b, typ, what = b'GATE %s\n' % str(e).encode(), 'text/plain; charset=utf-8', ' '.join(w for w in str(e).split() if '//' not in w)
         except Exception as e:                  # a page's oddity: said, the gateway lives on
-            b, typ, what = b'GATE empty\n', 'text/plain; charset=utf-8', 'error %s line %s' % (type(e).__name__, e.__traceback__.tb_lineno if e.__traceback__ else '?')
+            b, typ, what = b'GATE empty\n', 'text/plain; charset=utf-8', 'error %s line %s' % (type(e).__name__, traceback.extract_tb(e.__traceback__)[-1].lineno)
         print('%s %s %.1f s' % (u.path[:3], what, time.time() - t), flush=True)          # no addresses on purpose
         try:
             self.send_response(200)
@@ -669,18 +711,28 @@ def main():
     a.add_argument('--no-chrome', action='store_true')
     a.add_argument('--chrome', help='the browser\'s program (else found by itself)')
     a.add_argument('--allow-private', action='store_true', help='also addresses of the home network (the tests)')
+    a.add_argument('--pages', help='a Python file whose Pages() draws instead of Chrome (the tests)')
     v = a.parse_args()
     ARGS.allow_private = v.allow_private
+    if v.pages:
+        space = {}
+        with open(v.pages) as src:
+            exec(compile(src.read(), v.pages, 'exec'), space)
+        ARGS.pages = space['Pages']
     f = Filter()
     f.start()
     ARGS.proxy = f.port
     ARGS.chrome = None if v.no_chrome else v.chrome or next((p for p in map(shutil.which, ('google-chrome', 'chromium', 'chromium-browser')) if p), None)
     s = Server((v.bind, v.port), Handler)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))                    # Chrome goes with it
     print('gate: port %d, %s' % (s.server_address[1], 'Chrome for the pages of scripts' if ARGS.chrome else 'no Chrome'), flush=True)
     try:
         s.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        if PICS:
+            PICS.stop()
 
 
 if __name__ == '__main__':

@@ -33,6 +33,7 @@ The rules of the other karabas-go cores apply: standard video timing with syncs 
   into master; not again after a small fix found by it, only the test that failed. Mutants: only for a new or rewritten test, of that
   test (`MUTANTS=1 make -C sdk <test>`). Anything over ~5 minutes: say how long and ask first. No repeats "to be sure".
 - `tools/gate/gate.py` — the web gateway of «Норка» (О59.2): runs on a PC of the home network, makes a modern site a small plain page;
+  `tiles.py`, `chrome.py` (О59.3): the page as a picture, by a living Chrome; `sdk/tests/o37burrow/real.sh` opens a real site in the emulator.
   `test_gate.py` beside it (run by `o37burrow` too). Its address goes to `System/Settings/burrow.cfg`: `gateway http://<PC>:8059`.
 - `tests/run_f1.sh` — Ф1 checks, ~0.3 s: divtest, iotest, one-frame latency, frames by hash (`--update` after a look check).
 
