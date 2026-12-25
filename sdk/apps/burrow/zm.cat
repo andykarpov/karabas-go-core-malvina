@@ -247,3 +247,27 @@
 147 Сторінка собирається скриптами, а «Норка» їх не виконує. Без них вона почті пуста.
 # Show as it is
 148 Показати як є
+# text
+149 текст
+# As text
+150 Текстом
+# Remember for this site
+151 Запомнити для цього сайта
+# en
+152 uk
+# Through the gateway
+153 Через шлюз
+# The gateway %s does not answer. Is its program (gate.py) running on that computer? F6 opens the page without it.
+154 Шлюз %s не отвічає. Чи запущена на тому комп’ютері його програма (gate.py)? F6 — открити без шлюза.
+# %s did not give the page to the gateway in time.
+155 %s не отдав сторінку шлюзу вовремя.
+# The gateway does not open addresses of the home network. F6 opens the page without it.
+156 Адреса домашньої сєті шлюз не открива. F6 — открити без шлюза.
+# The page is too big for the gateway.
+157 Сторінка слишком велика для шлюза.
+# The gateway found no text on this page.
+158 Шлюз не найшов на цій сторінці текста.
+# Gateway, as text · %s · F6: without it
+159 Шлюз, текстом · %s · F6 — без шлюза
+# Scripts build this page. The gateway can open it: it loads the site itself and sends the text.\nThe gateway sees the addresses and all that you type on such pages. Type no passwords through it.
+160 Сторінка собирається скриптами. Її може открити шлюз: він загрузить сайт у себе і пришле текст.\nШлюз бачить адреса і все, що ви вводите на таких сторінках. Паролі через нього не вводьте.

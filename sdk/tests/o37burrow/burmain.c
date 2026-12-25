@@ -433,6 +433,84 @@ static void web_test(int esp)
 	shot("w12");
 	check("web: the host told", count("host"), 0);
 }
+static int cfg_has(const char *s)
+{
+	static char f[4096];
+	int32_t fd = mv_open("/disk/System/Settings/burrow.cfg", MV_O_RDONLY, 0);
+	int32_t n = fd >= 0 ? mv_read(fd, f, sizeof f - 1) : 0;
+	if (fd >= 0) mv_close(fd);
+	f[n > 0 ? n : 0] = 0;
+	return strstr(f, s) != 0;
+}
+/* О59.2: tools/gate/gate.py between; its Chrome is dom.py. The server's requests: "/app" by Burrow, then by the gateway */
+static void gate_test(const char *mode)
+{
+	if (!strcmp(mode, "zgate")) {           /* the ZiFi32, the site remembered: at once through it */
+		quiet(20000);                           /* no server to ask: the gateway's Chrome and the picture */
+		settled();
+		quiet(20000);
+		shot("h1");
+		return;
+	}
+	if (!strcmp(mode, "nogate")) {          /* nothing listens there */
+		quiet(3000);
+		shot("n1");
+		check("gate: silent: the site not asked", count("^h> /app$"), 0);
+		key(0x3F, 0);
+		check("gate: F6: without it", upto("^h> /app$", 1), 1);
+		check("gate: F6: not remembered any more", cfg_has("\nthrough "), 0);
+		check("gate: its address kept", cfg_has("gateway http://localhost:1\n"), 1);
+		return;
+	}
+	check("gate: the page asked", upto("^h> /app$", 1), 1);
+	shot("g1");                             /* the question with «Текстом» */
+	key(40, 0);
+	check("gate: as text: its picture came by the gateway", upto("^h> /board.png$", 1), 1);
+	check("gate: the page asked by the gateway", count("^h> /app$"), 2);
+	quiet(1500);
+	shot("g2");
+	tabs(1);
+	key(40, 0);
+	check("gate: a link", upto("^h> /rules$", 1), 1);
+	shot("g3");
+	key(0x2A, 0);
+	check("gate: Backspace: through it again", upto("^h> /board.png$", 2) && count("^h> /app$") == 3, 1);
+	tabs(2);
+	key(40, 0);
+	check("gate: a missing page", upto("^h> /gone$", 1), 1);
+	shot("g4");
+	key(0x2A, 0);
+	upto("^h> /board.png$", 3);
+	tabs(3);
+	key(40, 0);
+	check("gate: a file: asked by the gateway, then by Burrow", upto("^h> /demo.zip$", 2), 1);
+	shot("g5");
+	key(0x2A, 0);
+	upto("^h> /board.png$", 4);
+	quiet(1500);
+	tabs(4);                                /* the form's field: Enter sends it */
+	key(40, 0);
+	check("gate: a form", upto("^h> /find.q=%D0%BB%D0%B5%D0%BD%D1%82%D0%B0$", 1), 1);
+	key(0x2A, 0);
+	upto("^h> /board.png$", 5);
+	quiet(1500);
+	key(0x4D, 0);
+	shot("g6");                             /* the end: the next part, the site's menu */
+	tabs(6);
+	key(40, 0);
+	quiet(3000);
+	shot("g7");                             /* the part 2, not fetched again */
+	check("gate: the part 2 from the gateway's memory", count("^h> /app$"), 6);
+	key(0x3F, 0);                           /* F6: by itself: the question again */
+	check("gate: F6: without it", upto("^h> /app$", 7), 1);
+	key(0x2C, 0);                           /* Space: «Запомнить для этого сайта» */
+	shot("g8");
+	check("gate: not remembered before", cfg_has("\nthrough "), 0);
+	key(40, 0);
+	check("gate: as text again", upto("^h> /board.png$", 6), 1);
+	check("gate: remembered", cfg_has("\nthrough localhost\n"), 1);
+	check("gate: no page of the login asked", count("login"), 0);
+}
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
@@ -440,10 +518,10 @@ int32_t k_init_task(void *arg)
 	check("the fs task starts", __mv_fs_start(), 0);
 	int32_t fd = mv_open("/disk/mode.txt", MV_O_RDONLY, 0);
 	if (fd >= 0) { int32_t n = mv_read(fd, mode, sizeof mode - 1); mv_close(fd); mode[n > 0 ? n : 0] = 0; char *nl = strchr(mode, '\n'); if (nl) *nl = 0; }
-	int webm = strstr(mode, "web") != 0, esp = !strcmp(mode, "esp") || !strcmp(mode, "web") || !strcmp(mode, "start"), start = !strcmp(mode, "start");
-	unsigned long pg = 0, pm = 0, pc = 0, ph = 0;
+	int gatem = strstr(mode, "gate") != 0, webm = strstr(mode, "web") != 0 || gatem, esp = !strcmp(mode, "gate") || !strcmp(mode, "nogate") || !strcmp(mode, "esp") || !strcmp(mode, "web") || !strcmp(mode, "start"), start = !strcmp(mode, "start");
+	unsigned long pg = 0, pm = 0, pc = 0, ph = 0, pw = 0;
 	fd = mv_open("/disk/ports.txt", MV_O_RDONLY, 0);
-	if (fd >= 0) { int32_t n = mv_read(fd, b, sizeof b - 1); mv_close(fd); b[n > 0 ? n : 0] = 0; sscanf(b, "%lu %lu %lu %lu", &pg, &pm, &pc, &ph); }
+	if (fd >= 0) { int32_t n = mv_read(fd, b, sizeof b - 1); mv_close(fd); b[n > 0 ? n : 0] = 0; sscanf(b, "%lu %lu %lu %lu %lu", &pg, &pm, &pc, &ph, &pw); }
 	check("ports.txt", pg && pm && pc, 1);
 	check("the net task starts", __mv_net_start(), 0);
 	__mv_wm_no_cursor = 1;
@@ -462,13 +540,14 @@ int32_t k_init_task(void *arg)
 	}
 	snprintf(b, sizeof b, "# test\n%sbookmark gopher://localhost:%lu/\tНаш Gopher\nbookmark gemini://localhost:%lu/\tProject Gemini (тест)\n"
 	         "bookmark gopher://gopher.floodgap.com/7/v2/vs\tПошук Veronica-2\n", esp ? "folder " SAVE "\n" : "", pg, pm);
+	if (gatem) snprintf(b + strlen(b), sizeof b - strlen(b), "gateway http://localhost:%lu\n%s", !strcmp(mode, "nogate") ? 1 : pw, strcmp(mode, "gate") ? "through localhost\n" : "");
 	mv_mkdir("/disk/System/Settings", 0755);
 	mv_mkdir(SAVE, 0755);
 	mv_mkdir("/disk/Documents", 0755);
 	if (!start) put_file("/disk/System/Settings/burrow.cfg", b);
 	mv_unlink("/disk/System/Settings/burrow.known");
 	char wurl[64];
-	snprintf(wurl, sizeof wurl, "http://localhost:%lu/", ph);
+	snprintf(wurl, sizeof wurl, "http://localhost:%lu/%s", ph, gatem ? "app" : "");
 	const char *av[] = { "Burrow.mvx", webm ? wurl : 0, 0 };
 	const char *env[] = { "BURROW_NOW=1798243200", 0 };   /* 2026-12-26: the frames' «знаком с» fixed */
 	struct mv_exec x = { sizeof x, "/disk/Programs/Burrow.mvx", av, env, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
@@ -477,6 +556,7 @@ int32_t k_init_task(void *arg)
 	long n0 = 0;
 	for (int k = 0; k < 1500 && !(came = win_at(APP_W, APP_H)); k++) quiet(10);
 	check("Burrow.mvx: the window", came, 1);
+	if (gatem) { gate_test(mode); goto quit; }
 	if (webm) { web_test(esp); goto quit; }
 	if (start) { shot("s1"); goto quit; }     /* the bookmarks of the first start */
 	if (!esp) {                             /* the ZiFi32: Gopher by the module's stream (run.sh reads the server's log), the rest refused */

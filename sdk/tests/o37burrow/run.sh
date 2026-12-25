@@ -1,6 +1,6 @@
 #!/bin/bash
 # О37 o37burrow: «Норка» — burrowcore.c on the PC (corehost.c), then Burrow.mvx in the emulator (burmain.c) against
-# bursrv.py on this PC: mode esp (the ESP8266: Gopher, Gemini over TLS, the certificates), modes web, zweb (О59: HTTP by each module), mode zifi (the ZiFi32 alone:
+# bursrv.py on this PC: modes gate, zgate, nogate (О59.2: through tools/gate/gate.py), mode esp (the ESP8266: Gopher, Gemini over TLS, the certificates), modes web, zweb (О59: HTTP by each module), mode zifi (the ZiFi32 alone:
 # Gopher by mv_net_fetch). Frames against ref/ (o37check.py; O37_UPDATE=1 make o37burrow: written, after a look).
 # Then the same against broken sources of burrowcore.c (on the PC) and burrow.c (in the emulator).
 #   run.sh <build dir> <emulator> <kernel test .mvx> <Burrow.mvx> "<burrow rebuild>" <fonts image>
@@ -11,8 +11,8 @@ UPDATE=${O37_UPDATE:+--update}
 HERE=$(cd "$(dirname "$0")" && pwd)
 SDK=$(cd "$HERE/../.." && pwd)
 T=$(mktemp -d)
-SRV=
-trap '[ -n "$SRV" ] && kill "$SRV" 2>/dev/null; rm -r -- "${T:?}"' EXIT
+SRV= GATE=
+trap '[ -n "$SRV" ] && kill "$SRV" 2>/dev/null; [ -n "$GATE" ] && kill "$GATE" 2>/dev/null; rm -r -- "${T:?}"' EXIT
 export MTOOLS_SKIP_CHECK=1 TZ=UTC
 
 host() {   # $1 = burrowcore.c: corehost passes
@@ -21,6 +21,9 @@ host() {   # $1 = burrowcore.c: corehost passes
 }
 host "$SDK/apps/burrow/burrowcore.c" || { cat "$T/cc.log" "$T/host.txt"; echo "o37burrow: FAILED (corehost)"; exit 1; }
 echo "o37burrow: core: $(grep -c ' ok$' "$T/host.txt") checks ok"
+
+python3 -B "$SDK/../tools/gate/test_gate.py" > "$T/gate_t.txt" 2>&1 || { cat "$T/gate_t.txt"; echo "o37burrow: FAILED (test_gate.py)"; exit 1; }
+echo "o37burrow: $(tail -1 "$T/gate_t.txt")"
 
 cp "$FONTS" "$T/base.img"
 mmd -i "$T/base.img" ::Programs ::System/Settings 2>/dev/null || true
@@ -32,13 +35,20 @@ passes() {   # $1 = Burrow.mvx, $2 = mode
 	python3 -u "$HERE/bursrv.py" "$O4/o37_srv_$m.log" > "$T/ports" &
 	SRV=$!
 	for i in $(seq 100); do [ -s "$T/ports" ] && break; sleep 0.05; done
-	cut -d' ' -f2- "$T/ports" > "$T/ports.txt"
+	[ -n "$GATE" ] && kill "$GATE" 2>/dev/null && wait "$GATE" 2>/dev/null || true
+	GATE=
+	case $m in gate | zgate)        # О59.2: the web gateway, with dom.py for its Chrome
+		rm -f -- "$T/gate.txt"
+		python3 -u "$SDK/../tools/gate/gate.py" --port 0 --bind 127.0.0.1 --allow-private --chrome "$HERE/dom.py" > "$T/gate.txt" 2>&1 &
+		GATE=$!
+		for i in $(seq 100); do [ -s "$T/gate.txt" ] && break; sleep 0.05; done;; esac
+	{ cut -d' ' -f2- "$T/ports"; [ -z "$GATE" ] || sed -n 's/^gate: port \([0-9]*\).*/\1/p' "$T/gate.txt"; } > "$T/ports.txt"
 	cp "$T/base.img" "$T/disk.img"
 	echo "$m" > "$T/mode.txt"
 	mcopy -o -i "$T/disk.img" "$T/mode.txt" "$T/ports.txt" ::
 	mcopy -o -i "$T/disk.img" "$1" ::Programs/Burrow.mvx
 	mcopy -o -i "$T/disk.img" "$O4/files.mvx" ::Programs/Files.mvx
-	case $m in esp | web | start) z="--esp-net simnet";; zifi | zweb) z="--zifi --zifi-state 1 --esp-faults 2 --zifi-log $O4/o37_zifi.log";; esac
+	case $m in esp | web | start | gate | nogate) z="--esp-net simnet";; zifi | zweb | zgate) z="--zifi --zifi-state 1 --esp-faults 2 --zifi-log $O4/o37_zifi.log";; esac
 	(cd "$T" && timeout "${O37_TIMEOUT:-400}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 60000 --quiet --debug-fifo 8 \
 		$z > "$o" 2>&1) || true
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|CRASH\|  WRONG$' "$o" && [ "$(grep -c '^O37BURROW' "$o")" = 1 ] \
@@ -47,7 +57,7 @@ passes() {   # $1 = Burrow.mvx, $2 = mode
 		&& { [ $m != zifi ] || { grep -qx 'g> ' "$O4/o37_srv_$m.log" && grep -qx 'g> /news.txt' "$O4/o37_srv_$m.log" && ! grep -q '^g> /vs' "$O4/o37_srv_$m.log"; }; } \
 		&& python3 "$HERE/o37check.py" "$o" "$T" "$HERE/ref" $UPDATE > "$O4/o37_check_$m.txt" 2>&1
 }
-for m in ${O37_MODES:-start web zweb esp zifi}; do
+for m in ${O37_MODES:-start web zweb gate zgate nogate esp zifi}; do
 	s=$SECONDS
 	passes "$APP" $m || { grep -v ' ok$' "$O4/o37_out_$m.txt" | grep -v '^EMU ' | tail -30; cat "$O4/o37_check_$m.txt" 2>/dev/null || true
 		rm -rf -- "${O4:?}/o37_fail"; mkdir -p "$O4/o37_fail"; cp "$T"/*.png "$O4/o37_fail/" 2>/dev/null || true; echo "o37burrow: FAILED ($m; frames: $O4/o37_fail)"; exit 1; }
@@ -123,4 +133,12 @@ mutant "О59: no GIF"                               's/if (n > 13 \&\& !memcmp(b
 mutant "О59: letters do not come to a field"       's/^\tweb_put(o, P.caret, 0, t);\r*$/\t(void)t;/' web
 mutant "О59: Enter does not press the button"      's/else if (o->kind == BO_SUBMIT) { web_send(o->form, k); return; }/else if (0) {}/' web
 mutant "О59: the list's row not taken"             's/P.d.obj\[P.selobj\].opt = (int16_t)(id - A_OPT0);/(void)0;/' web
+mutant "О59.2: links leave the gateway"             's/P.via \&\& web \&\& strncmp/0 \&\& web \&\& strncmp/' gate
+mutant "О59.2: the history forgets the gateway"     's/via ? "text:" : own ? "own:" : ""/""/' gate
+mutant "О59.2: the next part asked of the site"     's/} else if ((via = gate_link(url, of, sizeof of))) url = of;/}/; s/P.via \&\& web \&\& strncmp(to, gate, strlen(gate))/P.via \&\& web/' gate
+mutant "О59.2: a file: not asked by itself"         's/if (!strcmp(w, "direct")) {/if (0) {/' gate
+mutant "О59.2: the site not remembered"             's/gsite_set(bu.host, 1); cfg_write();/(void)0;/' gate
+mutant "О59.2: Space does not tick the box"         's/P.kind == K_ERR \&\& P.box) { box_flip(); return; }/0) return;/' gate
+mutant "О59.2: a remembered site asked directly"    's/gsite_find(bu.host) >= 0) via = 1;/0) via = 1;/' zgate
+mutant "О59.2: F6 does not forget the site"         's/gsite_set(bu.host, 0); cfg_write();/(void)0;/' nogate
 echo "o37burrow: $n mutations caught"

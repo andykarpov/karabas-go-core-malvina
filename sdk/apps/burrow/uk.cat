@@ -247,3 +247,27 @@
 147 Сторінка збирається скриптами, а «Нірка» їх не виконує. Без них вона майже порожня.
 # Show as it is
 148 Показати як є
+# text
+149 текст
+# As text
+150 Текстом
+# Remember for this site
+151 Запам’ятати для цього сайту
+# en
+152 uk
+# Through the gateway
+153 Через шлюз
+# The gateway %s does not answer. Is its program (gate.py) running on that computer? F6 opens the page without it.
+154 Шлюз %s не відповідає. Чи запущено на тому комп’ютері його програму (gate.py)? F6 — відкрити без шлюзу.
+# %s did not give the page to the gateway in time.
+155 %s не віддав сторінку шлюзу вчасно.
+# The gateway does not open addresses of the home network. F6 opens the page without it.
+156 Адреси домашньої мережі шлюз не відкриває. F6 — відкрити без шлюзу.
+# The page is too big for the gateway.
+157 Сторінка завелика для шлюзу.
+# The gateway found no text on this page.
+158 Шлюз не знайшов на цій сторінці тексту.
+# Gateway, as text · %s · F6: without it
+159 Шлюз, текстом · %s · F6 — без шлюзу
+# Scripts build this page. The gateway can open it: it loads the site itself and sends the text.\nThe gateway sees the addresses and all that you type on such pages. Type no passwords through it.
+160 Сторінка збирається скриптами. Її може відкрити шлюз: він завантажить сайт у себе й надішле текст.\nШлюз бачить адреси й усе, що ви вводите на таких сторінках. Паролі через нього не вводьте.

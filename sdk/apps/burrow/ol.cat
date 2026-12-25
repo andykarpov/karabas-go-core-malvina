@@ -247,3 +247,27 @@
 147 Страничку сабирают скрипты, а Норко их ни выпалняит. Биз них ана пачти пустая.
 # Show as it is
 148 Паказать как есть
+# text
+149 текст
+# As text
+150 Тегстом
+# Remember for this site
+151 Запомнить для этава сайта
+# en
+152 ru
+# Through the gateway
+153 Через шлюс
+# The gateway %s does not answer. Is its program (gate.py) running on that computer? F6 opens the page without it.
+154 Шлюс %s ни атвичает. Запущина ли на том кампе ево праграмма (gate.py)? F6 — аткрыть биз шлюса.
+# %s did not give the page to the gateway in time.
+155 %s ни аддал страничку шлюсу вовримя.
+# The gateway does not open addresses of the home network. F6 opens the page without it.
+156 Адриса дамашней сети шлюс ни аткрываит. F6 — аткрыть биз шлюса.
+# The page is too big for the gateway.
+157 Страничка слишкам бальшая для шлюса.
+# The gateway found no text on this page.
+158 Шлюс ни нашол на этай страничке тегста.
+# Gateway, as text · %s · F6: without it
+159 Шлюс, тегстом · %s · F6 — биз шлюса
+# Scripts build this page. The gateway can open it: it loads the site itself and sends the text.\nThe gateway sees the addresses and all that you type on such pages. Type no passwords through it.
+160 Страничку сабирают скрипты. Иё можит аткрыть шлюс: он загрузит сайт у сибя и пришлёт тегст.\nШлюс видит адриса и всё, што вы вводите на таких страничках. Пароли чириз ниво ни вводите.

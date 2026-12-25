@@ -1484,7 +1484,7 @@ $(O4)/o37burrow.mvx: $(O37BS)/burmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/burblobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o37burrow.elf $(KOBJ) $(O4)/burmain.o $(O4)/burblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o37burrow.elf $@ --cross $(CROSS) >/dev/null
-o37burrow: $(O4)/o37burrow.mvx $(O4)/burrow.mvx $(O4)/font.img $(EMU) apps/burrow/ru.cat $(O37BS)/run.sh $(O37BS)/bursrv.py $(O37BS)/corehost.c $(O37BS)/o37check.py $(wildcard $(O37BS)/ref/*)
+o37burrow: $(O4)/o37burrow.mvx $(O4)/burrow.mvx $(O4)/font.img $(EMU) apps/burrow/ru.cat $(O37BS)/run.sh $(O37BS)/bursrv.py $(O37BS)/dom.py ../tools/gate/gate.py ../tools/gate/test_gate.py $(O37BS)/corehost.c $(O37BS)/o37check.py $(wildcard $(O37BS)/ref/*)
 	@$(O37BS)/run.sh $(O4) $(EMU) $(O4)/o37burrow.mvx $(O4)/burrow.mvx "$(MAKE) -s -C $(CURDIR) burrow-mut" $(O4)/font.img
 .PHONY: o37burrow
 # О59 o59web: «Норка»'s web core (HTTP, charsets, HTML, rows) on the PC

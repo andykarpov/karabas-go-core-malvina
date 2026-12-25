@@ -65,6 +65,7 @@ static mv_catalog_t *l10n_cat;
 #define C_GOPH TH(0xFF5A6E96u, 0xFF9AB0DCu)
 #define C_GEM TH(0xFF3C8250u, 0xFF78C890u)
 #define C_WARN 0xFFE08A1Eu
+#define C_GATE TH(0xFF96551Eu, 0xFFE0A060u)
 #define C_STAR 0xFFE6A814u
 
 static mv_win_t *w;
@@ -151,6 +152,22 @@ static void bm_add(const char *url, const char *title)
 }
 static void bm_defaults(void) { for (int k = 0; k < NDEF; k++) bm_add(BM_URL[k], 0); }
 static char dl_dir[200];                /* the folder of the last download ("folder" in burrow.cfg) */
+/* О59.2: the gateway: a program on a computer of the home network (tools/gate) that makes a site of scripts a plain page */
+static char gate[80];                   /* its address, "http://host:port" ("gateway" in burrow.cfg), "" none */
+#define NGSITE 40
+static char *gsite[NGSITE];             /* the sites always opened through it ("through") */
+static int ngsite;
+static int gsite_find(const char *host)
+{
+	for (int i = 0; i < ngsite; i++) if (!strcmp(gsite[i], host)) return i;
+	return -1;
+}
+static void gsite_set(const char *host, int on)
+{
+	int i = gsite_find(host);
+	if (on && i < 0 && *host && ngsite < NGSITE && (gsite[ngsite] = strdup(host))) ngsite++;
+	if (!on && i >= 0) { free(gsite[i]); gsite[i] = gsite[--ngsite]; }
+}
 static void cfg_read(void)
 {
 	char p[96];
@@ -161,6 +178,12 @@ static void cfg_read(void)
 		nl = strchr(ln, '\n');
 		if (nl) *nl++ = 0;
 		if (!strncmp(ln, "folder ", 7)) snprintf(dl_dir, sizeof dl_dir, "%s", ln + 7);
+		if (!strncmp(ln, "gateway ", 8)) {
+			struct bu_url g;
+			ln[strcspn(ln, "\r")] = 0;
+			if (!bu_parse(ln + 8, &g) && g.scheme == BU_HTTP && strlen(g.host) < 64) snprintf(gate, sizeof gate, "http://%s:%d", g.host, g.port);
+		}
+		if (!strncmp(ln, "through ", 8)) { ln[strcspn(ln, "\r")] = 0; gsite_set(ln + 8, 1); }
 		if (strncmp(ln, "bookmark ", 9)) continue;
 		char *t = strchr(ln + 9, '\t');
 		if (t) *t++ = 0;
@@ -175,9 +198,15 @@ static void cfg_write(void)
 	snprintf(p, sizeof p, "%s/burrow.cfg", cfg_dir);
 	int32_t fd = mv_open(p, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
 	if (fd < 0) return;
-	const char *h = "# «Норка»: bookmarks, one a line: bookmark <address><TAB><title>; folder: of the last download\n";
+	const char *h = "# «Норка»: bookmarks, one a line: bookmark <address><TAB><title>; folder: of the last download;\n"
+		"# gateway http://<computer>:8059: for the sites of scripts (tools/gate); through <host>: a site always opened by it\n";
 	mv_write(fd, h, (uint32_t)strlen(h));
 	if (dl_dir[0]) { mv_write(fd, "folder ", 7); mv_write(fd, dl_dir, (uint32_t)strlen(dl_dir)); mv_write(fd, "\n", 1); }
+	for (int i = -1; i < ngsite; i++) {
+		char l[200];
+		int n = i < 0 ? snprintf(l, sizeof l, "gateway %s\n", gate) : snprintf(l, sizeof l, "through %s\n", gsite[i]);
+		if ((i >= 0 || gate[0]) && n > 0 && n < (int)sizeof l) mv_write(fd, l, (uint32_t)n);
+	}
 	for (int i = 0; i < nbm; i++) {
 		char l[BU_URL + 300];
 		int n = snprintf(l, sizeof l, "bookmark %s\t%s\n", bms[i].url, bms[i].title ? bms[i].title : "");
@@ -248,6 +277,7 @@ static struct {
 	int code;
 	int32_t reason, bearssl;
 	int gemini, by_fetch;
+	int via;                        /* О59.2: the gateway asked, not the page's server */
 	int http, tls;                  /* О59: http, https; tls: Gemini, https */
 	uint32_t whole;                 /* http: head + Content-Length, 0 not told */
 	int save;                       /* О48: the body to this file (its descriptor + 1), n: how much of it came; 0: into buf */
@@ -443,7 +473,7 @@ static void net_stop(void)
 
 /* ---------------------------------------------------------------- the page */
 enum { K_NONE, K_START, K_MENU, K_TEXT, K_GEM, K_IMAGE, K_ERR, K_FILE, K_WEB, K_HTML };
-enum { B_NONE, B_RETRY, B_NOOPEN, B_TRUST, B_SAVE, B_DOWN, B_BACK, B_CANCEL, B_SHOW, B_AGAIN, B_ASIS };
+enum { B_NONE, B_RETRY, B_NOOPEN, B_TRUST, B_SAVE, B_DOWN, B_BACK, B_CANCEL, B_SHOW, B_AGAIN, B_ASIS, B_GTEXT };
 static struct {
 	int kind;
 	struct bu_page p;
@@ -467,6 +497,8 @@ static struct {
 	char head[160];
 	char text[700];
 	char mono[2][120];
+	int via;                        /* О59.2: it came through the gateway: its links go there too */
+	int box, boxon;                 /* "Remember for this site" under the buttons */
 	int but[2];
 	int bsel;                       /* the button Enter presses (Tab moves) */
 	int32_t but_y;                  /* where draw_msg put them (the page's y) */
@@ -492,6 +524,7 @@ static int32_t scroll;
 static char cur[BU_URL + 300];          /* the address shown */
 static int loading, redirects, load_pushed;     /* load_pushed: this load put its own entry in the history */
 static char load_url[BU_URL + 300];
+static int load_via;                    /* О59.2: this load goes through the gateway: the page's part, 0 no */
 /* the history */
 #define NHIST 64
 static struct { char *url; int32_t scroll; } hist[NHIST];
@@ -681,7 +714,11 @@ static void draw_tools(void)
 	if (cur[0] && !bu_parse(cur, &pu)) {
 		if (pu.scheme == BU_GOPHER) { bt = "gopher"; bc = C_GOPH; }
 		else if (pu.scheme == BU_GEMINI) { bt = "gemini"; bc = C_GEM; }
-		else if (pu.scheme != BU_START) { bt = "web"; bc = C_DIM; }
+		else if (pu.scheme != BU_START) {
+			int via = loading ? load_via : P.via;
+			bt = via ? T(149, "text") : "web";
+			bc = via ? C_GATE : C_DIM;
+		}
 	}
 	int32_t bw = r11 ? mv_text_width(r11, bt, -1) + 10 : 50;
 	fill(140, 10, 56, 16, C_BAR);
@@ -753,6 +790,7 @@ static const char *but_text(int b)
 	case B_CANCEL: return T(106, "Cancel");
 	case B_SHOW: return T(117, "Show in Files");
 	case B_ASIS: return T(148, "Show as it is");
+	case B_GTEXT: return T(150, "As text");
 	}
 	return T(53, "Save as…");
 }
@@ -791,6 +829,7 @@ static void dl_bar(int32_t top)                 /* its progress: the size told, 
 	if (b > a) fill(x + 2 + a, y + 2, b - a, 10, C_ACC);
 	text(r13, x, y + 33, D.line, -1, C_TXT);
 }
+#define BOX_DY 44                       /* the box under the buttons' top */
 static void draw_msg(int32_t top)
 {
 	int32_t x = PX + 64, y = top + 26;
@@ -824,6 +863,13 @@ static void draw_msg(int32_t top)
 	if (dl_here() && D.state == DL_RUN) { P.bar_y = y - 6 - top; dl_bar(top); y += 42; }
 	P.but_y = y + 12 - top;
 	for (int i = 0; i < 2; i++) if (P.but[i]) but_draw(P.but[i], but_x(i), y + 12, i == 0, P.bsel == i && P.but[1]);
+	if (P.box) {
+		y = top + P.but_y + BOX_DY;
+		fill(x, y, 14, 14, C_PAGE);
+		frame(x, y, 14, 14, C_BOX);
+		if (P.boxon) for (int32_t k = 0; k < 2; k++) { line(x + 3, y + 6 + k, x + 5, y + 8 + k, C_ACC); line(x + 5, y + 8 + k, x + 10, y + 3 + k, C_ACC); }
+		text(r13, x + 21, y + 12, T(151, "Remember for this site"), -1, C_TXT);
+	}
 }
 static struct bh_obj *web_field(void)           /* the text field selected, 0 none; its caret at the end at first */
 {
@@ -1059,6 +1105,7 @@ static void addr_set(const char *s)
 }
 static int32_t want_scroll;
 static void go(const char *url, int push);
+static void go_on(const char *to);
 
 static int need_esp8266(void)
 {
@@ -1076,11 +1123,40 @@ static int zifi_can(const struct bu_url *bu)   /* the ZiFi32 can ask it: no sear
 }
 static int quietly;                     /* О59: a picture for the page shown: nothing of the window changes */
 static int by_uart;                     /* О59: this https page by the ESP8266: the ZiFi32 did not get it */
+static int gate_url(char *o, size_t n, const char *url, int part)       /* О59.2: what the gateway is asked; 0, -1 too long */
+{
+	size_t k = (size_t)snprintf(o, n, "%s/t?l=%s&p=%d&u=", gate, T(152, "en"), part);
+	for (const unsigned char *s = (const unsigned char *)url; *s; s++) {
+		if (k + 4 > n) return -1;
+		if (*s <= ' ' || *s >= 127 || strchr("%&#+\"<>", *s)) k += (size_t)snprintf(o + k, n - k, "%%%02X", *s);
+		else o[k++] = (char)*s;
+	}
+	o[k] = 0;
+	return 0;
+}
+static int gate_link(const char *url, char *o, size_t n)        /* its own link to a page's next part: the part, the page's address; 0 not one */
+{
+	size_t g = strlen(gate);
+	const char *q;
+	if (!g || strncmp(url, gate, g) || strncmp(url + g, "/t?", 3) || !(q = strstr(url + g, "u="))) return 0;
+	const char *p = strstr(url + g, "&p=");
+	size_t k = 0;
+	for (q += 2; *q && *q != '&' && k + 1 < n; q++) {
+		char h[3] = { q[0] == '%' ? q[1] : 0, q[0] == '%' && q[1] ? q[2] : 0, 0 };
+		if (h[0] && h[1]) { o[k++] = (char)strtol(h, 0, 16); q += 2; } else o[k++] = *q;
+	}
+	o[k] = 0;
+	int part = p ? atoi(p + 3) : 1;
+	return part > 0 ? part : 1;
+}
 static void fetch(const struct bu_url *bu, const char *url)
 {
+	static struct bu_url gu;
+	static char gs[1024];                   /* mv_net_fetch takes 1023 */
 	net_stop();
 	memset(&N, 0, sizeof N);
 	snprintf(load_url, sizeof load_url, "%s", url);
+	if (load_via && !quietly && D.state != DL_RUN && !gate_url(gs, sizeof gs, url, load_via) && !bu_parse(gs, &gu)) { N.via = 1; bu = &gu; url = gs; }
 	snprintf(N.host, sizeof N.host, "%s", bu->host);
 	snprintf(N.port, sizeof N.port, "%d", bu->port);
 	snprintf(N.hp, sizeof N.hp, "%s:%d", bu->host, bu->port);
@@ -1124,6 +1200,10 @@ static void menu_set(void);
 /* ---------------------------------------------------------------- О48: a file asked about, downloaded */
 static void why_text(char *t, size_t n, const struct bu_url *bu)       /* N.code in words */
 {
+	if (N.via && (N.code == FE_NAME || N.code == FE_CONNECT)) {
+		snprintf(t, n, T(154, "The gateway %s does not answer. Is its program (gate.py) running on that computer? F6 opens the page without it."), gate + 7);
+		return;
+	}
 	switch (N.code) {
 	case FE_NAME: snprintf(t, n, T(78, "No such server: %s."), bu->host); break;
 	case FE_CONNECT:
@@ -1449,6 +1529,24 @@ static void web_got(const struct bu_url *bu, char *body, uint32_t n)   /* О59: 
 		body[n] = 0;
 	}
 	redirects = 0;
+	if (N.via && st == 200 && n >= 6 && !memcmp(body, "GATE ", 5)) {        /* О59.2: no page: why */
+		char t[400], to[BU_URL + 320];
+		const char *w = body + 5;
+		body[strcspn(body, "\r\n")] = 0;
+		if (!strcmp(w, "direct")) { free(body); snprintf(to, sizeof to, "own:%s", load_url); go(to, 2); return; }        /* a file, a picture */
+		if (!strcmp(w, "host")) snprintf(t, sizeof t, T(78, "No such server: %s."), bu->host);
+		else if (!strcmp(w, "connect")) snprintf(t, sizeof t, T(79, "%s does not answer on port %d."), bu->host, bu->port);
+		else if (!strcmp(w, "time")) snprintf(t, sizeof t, T(155, "%s did not give the page to the gateway in time."), bu->host);
+		else if (!strcmp(w, "private")) snprintf(t, sizeof t, "%s", T(156, "The gateway does not open addresses of the home network. F6 opens the page without it."));
+		else if (!strcmp(w, "big")) snprintf(t, sizeof t, "%s", T(157, "The page is too big for the gateway."));
+		else if (!strncmp(w, "status ", 7)) { int s = atoi(w + 7); snprintf(t, sizeof t, T(94, "The server answered %d: %s"), s, s == 404 || s == 410 ? T(95, "the page is not there") : T(96, "try again later")); }
+		else snprintf(t, sizeof t, "%s", T(158, "The gateway found no text on this page."));
+		free(body);
+		msg_page(K_ERR, 0, T(77, "The page did not open"), t, B_RETRY, 0);
+		snprintf(P.title, sizeof P.title, "%s", bu->host);
+		P.via = 1;
+		return;
+	}
 	int k;
 	if (!type[0]) {                         /* not told (the ZiFi32): by the bytes */
 		uint32_t i = 0, z = 0;
@@ -1475,6 +1573,7 @@ static void web_got(const struct bu_url *bu, char *body, uint32_t n)   /* О59: 
 	fsize(sz, sizeof sz, n);
 	page_free();
 	P.kind = K_HTML;
+	P.via = N.via;
 	P.raw = body;
 	P.nraw = n;
 	P.htext = u8;
@@ -1483,14 +1582,21 @@ static void web_got(const struct bu_url *bu, char *body, uint32_t n)   /* О59: 
 	P.im = P.d.nobj ? calloc((size_t)P.d.nobj, sizeof *P.im) : 0;
 	snprintf(P.title, sizeof P.title, "%s", P.d.title && P.d.title[0] ? P.d.title : bu->host);
 	int l = st == 200 ? snprintf(P.status, sizeof P.status, "%s · %s", bu->scheme == BU_HTTPS ? "HTTPS" : "HTTP", sz) : snprintf(P.status, sizeof P.status, "HTTP %d · %s", st, sz);
+	if (P.via) l = snprintf(P.status, sizeof P.status, T(159, "Gateway, as text · %s · F6: without it"), sz);
 	if (P.d.cut) snprintf(P.status + l, sizeof P.status - (size_t)l, " · %s", T(87, "Not enough memory for the page."));
-	else if (bh_needs_scripts(&P.d)) {      /* the approved sketch o59-web.png, 2: asked; the gateway's buttons come with the gateway */
+	else if (!P.via && bh_needs_scripts(&P.d)) {      /* the approved sketch o59-web.png, 2: asked; the gateway's buttons come with the gateway */
 		snprintf(P.status + l, sizeof P.status - (size_t)l, " · %s", T(140, "scripts build this page: Burrow shows only what is there without them"));
 		P.kind = K_ERR;
 		P.sign = 1;
 		snprintf(P.head, sizeof P.head, "%s", T(146, "Burrow cannot show this site by itself"));
 		snprintf(P.text, sizeof P.text, "%s", T(147, "Scripts build this page, and Burrow runs none. Without them it is almost empty."));
 		P.but[0] = B_ASIS;
+		if (gate[0]) {
+			snprintf(P.text, sizeof P.text, "%s", T(160, "Scripts build this page. The gateway can open it: it loads the site itself and sends the text.\nThe gateway sees the addresses and all that you type on such pages. Type no passwords through it."));
+			P.but[0] = B_GTEXT;
+			P.but[1] = B_ASIS;
+			P.box = 1;
+		}
 	}
 }
 #define IMG_MAX 24                      /* pictures of a page fetched by themselves */
@@ -1615,7 +1721,7 @@ static void fetched(void)                       /* the task ended: its answer to
 		file_card(load_url, &bu, N.total);
 		return;
 	}
-	if (N.code == FE_CONNECT && N.http && N.by_fetch) {      /* the ZiFi32 tells neither a redirect nor why */
+	if (N.code == FE_CONNECT && N.http && N.by_fetch && !N.via) {      /* the ZiFi32 tells neither a redirect nor why */
 		if (N.tls ? joined(MV_NET_ESP8266) : zifi_only()) {
 			char to[BU_URL + 300];
 			free(body);
@@ -1630,7 +1736,9 @@ static void fetched(void)                       /* the task ended: its answer to
 		redirects = 0;
 		const char *h = T(77, "The page did not open");
 		why_text(t, sizeof t, &bu);
+		int via = N.via;
 		msg_page(K_ERR, 0, h, t, B_RETRY, 0);
+		P.via = via;
 		snprintf(P.title, sizeof P.title, "%s", bu.host);
 		return;
 	}
@@ -1699,7 +1807,17 @@ static void go(const char *url, int push)
 {
 	struct bu_url bu;
 	if (push == 1 && leaving(LV_GO, url)) return;
-	char norm[BU_URL + 300];
+	char norm[BU_URL + 300], of[BU_URL + 300], kept[BU_URL + 320];
+	/* О59.2: "text:" or "text:<part>:" before an address: through the gateway; "own:": not, though the site is remembered */
+	int via = 0, own = 0;
+	if (!strncmp(url, "own:", 4)) { own = 1; url += 4; }
+	else if (!strncmp(url, "text:", 5)) {
+		char *e;
+		url += 5;
+		long v = strtol(url, &e, 10);
+		via = 1;
+		if (e != url && *e == ':' && v > 0 && v < 100) { via = (int)v; url = e + 1; }
+	} else if ((via = gate_link(url, of, sizeof of))) url = of;
 	net_stop();
 	loading = 0;
 	page_focus = 1;
@@ -1714,6 +1832,12 @@ static void go(const char *url, int push)
 		bu.query[strcspn(bu.query, "#")] = 0;
 	}
 	bu_format(&bu, norm, sizeof norm);
+	if (!gate[0] || (bu.scheme != BU_HTTP && bu.scheme != BU_HTTPS)) via = own = 0;
+	else if (!via && !own && gsite_find(bu.host) >= 0) via = 1;
+	if (via && gate_url(kept, 1024, norm, via)) via = 0;            /* too long for it */
+	load_via = via;
+	if (via > 1) snprintf(kept, sizeof kept, "text:%d:%s", via, norm);
+	else snprintf(kept, sizeof kept, "%s%s", via ? "text:" : own ? "own:" : "", norm);
 	if (bu.scheme == BU_GOPHER && zifi_only() && !zifi_can(&bu)) {
 		if (push == 1) hist_push(norm);
 		addr_set(norm);
@@ -1723,8 +1847,8 @@ static void go(const char *url, int push)
 		return;
 	}
 	if (bu.scheme == BU_GOPHER && bu.type == '7' && !bu.query[0]) { search_ask(norm, 0, 0); return; }   /* the question first: no page yet */
-	if (push == 1) hist_push(bu.scheme == BU_START ? "" : norm);
-	else if (push == 2 && hpos >= 0) { free(hist[hpos].url); hist[hpos].url = strdup(norm); }
+	if (push == 1) hist_push(bu.scheme == BU_START ? "" : kept);
+	else if (push == 2 && hpos >= 0) { free(hist[hpos].url); hist[hpos].url = strdup(kept); }
 	if (push != 2) load_pushed = push == 1;
 	addr_set(norm);
 	want_scroll = push == 0 && hpos >= 0 ? hist[hpos].scroll : 0;   /* О38: the page shown keeps its place until the new one comes */
@@ -1830,7 +1954,7 @@ static void dlg_ok(void)
 }
 
 /* ---------------------------------------------------------------- the actions */
-enum { A_OPEN = 1, A_SAVE, A_QUIT, A_CUT, A_COPY, A_PASTE, A_ALL, A_RELOAD, A_STOP, A_HOME, A_BACK, A_FWD, A_MARK, A_ABOUT, A_KEYS, A_BM0 = 100, A_OPT0 = 2000 };
+enum { A_OPEN = 1, A_SAVE, A_QUIT, A_CUT, A_COPY, A_PASTE, A_ALL, A_RELOAD, A_STOP, A_HOME, A_BACK, A_FWD, A_MARK, A_ABOUT, A_KEYS, A_GATE, A_BM0 = 100, A_OPT0 = 2000 };
 static struct mv_menu_item menu[48];
 static int nmenu;
 static void item(const char *t, uint32_t id, uint16_t fl, uint8_t lv, uint32_t key, uint32_t mods)
@@ -1856,6 +1980,8 @@ static void menu_set(void)
 	item(T(11, "Back"), A_BACK, hpos > 0 ? 0 : MV_MENU_OFF, 1, 0x50, MV_MOD_ALT);
 	item(T(12, "Forward"), A_FWD, hpos + 1 < nhist ? 0 : MV_MENU_OFF, 1, 0x4F, MV_MOD_ALT);
 	item(T(13, "Reload"), A_RELOAD, 0, 1, 0x3E, 0);                                 /* F5 */
+	{ struct bu_url v; int web = gate[0] && !loading && P.url[0] && !bu_parse(P.url, &v) && (v.scheme == BU_HTTP || v.scheme == BU_HTTPS);
+	  item(T(153, "Through the gateway"), A_GATE, !web ? MV_MENU_OFF : P.via ? MV_MENU_CHECKED : 0, 1, 0x3F, 0); }        /* F6 */
 	item(T(14, "Stop"), A_STOP, loading ? 0 : MV_MENU_OFF, 1, 0, 0);
 	item(T(15, "Start page"), A_HOME, 0, 1, 0x4A, MV_MOD_ALT);                      /* Alt+Home */
 	item(T(31, "Bookmarks"), 904, 0, 0, 0, 0);
@@ -2003,7 +2129,7 @@ static void web_send(int form, int submit)      /* О59: a form: its answers in 
 		} else snprintf(to, sizeof to, "%s", P.url);
 		to[strcspn(to, "?#")] = 0;
 		size_t l = strlen(to);
-		if (l + (size_t)r + 2 < BU_URL) { snprintf(to + l, sizeof to - l, "?%s", q); go(to, 1); return; }
+		if (l + (size_t)r + 2 < BU_URL) { snprintf(to + l, sizeof to - l, "?%s", q); go_on(to); return; }
 		snprintf(P.status, sizeof P.status, "%s", T(143, "The form is too long for an address"));
 	}
 	P.sel = -1;
@@ -2092,13 +2218,29 @@ static void web_paste(struct bh_obj *o)
 	web_put(o, P.caret, 0, t);
 	web_show();
 }
+static void go_on(const char *to)               /* a link, a form of the page shown: from a page of the gateway through it again */
+{
+	static char t[BU_URL + 320];
+	int web = !strncmp(to, "http://", 7) || !strncmp(to, "https://", 8);
+	snprintf(t, sizeof t, "%s%s", P.via && web && strncmp(to, gate, strlen(gate)) ? "text:" : "", to);
+	go(t, 1);
+}
+static void gate_flip(void)                     /* F6: the page through the gateway, or by itself again */
+{
+	static char t[BU_URL + 320];
+	struct bu_url bu;
+	if (!gate[0] || loading || D.state == DL_RUN || bu_parse(P.url, &bu) || (bu.scheme != BU_HTTP && bu.scheme != BU_HTTPS)) return;
+	if (P.via && gsite_find(bu.host) >= 0) { gsite_set(bu.host, 0); cfg_write(); }      /* its "remember" is taken back */
+	snprintf(t, sizeof t, "%s%s", P.via ? "own:" : "text:", P.url);
+	go(t, 2);
+}
 static void open_link(int link)
 {
 	char to[BU_URL + 300];
 	if (P.kind == K_START) { if (link >= 0 && link < nbm) go(bms[link].url, 1); return; }
 	if (P.kind == K_HTML && link >= P.d.nlink && P.d.obj[link - P.d.nlink].kind != BO_IMG) { web_do(link - P.d.nlink); return; }
 	if (P.kind == K_HTML ? !web_url(link, to, sizeof to) : bu_link_url(&P.p, P.url, link, to, sizeof to)) return;
-	go(to, 1);
+	go_on(to);
 }
 static int link_span(int s, int32_t *y0, int32_t *y1);
 static void sel_visible(void)                   /* the selected link scrolled into the page */
@@ -2172,6 +2314,12 @@ static int link_at(int32_t x, int32_t y)        /* the link under the mouse, -1 
 	}
 	return -1;
 }
+static int box_at(int32_t x, int32_t y)         /* "Remember for this site" */
+{
+	int32_t by = TB_H - scroll + P.but_y + BOX_DY;
+	return P.kind == K_ERR && P.box && y >= by - 3 && y < by + 17 && x >= PX + 64 && x < PX + 64 + 21 + (r13 ? mv_text_width(r13, T(151, "Remember for this site"), -1) : 150);
+}
+static void box_flip(void) { P.boxon = !P.boxon; draw_page(); show_page(); }
 static int but_at(int32_t x, int32_t y)
 {
 	if (P.kind != K_ERR && P.kind != K_FILE && P.kind != K_WEB) return 0;
@@ -2189,9 +2337,16 @@ static void press(int b)
 	else if (b == B_CANCEL) act(A_STOP);
 	else if (b == B_AGAIN) dl_start(D.path);
 	else if (b == B_SHOW) files_show();
+	else if (b == B_GTEXT) {
+		static char t[BU_URL + 320];
+		struct bu_url bu;
+		if (P.boxon && !bu_parse(P.url, &bu)) { gsite_set(bu.host, 1); cfg_write(); }
+		snprintf(t, sizeof t, "text:%s", P.url);
+		go(t, 2);
+	}
 	else if (b == B_ASIS) {                 /* О59: the page is behind the question */
 		P.kind = K_HTML;
-		P.sign = P.but[0] = 0;
+		P.sign = P.but[0] = P.but[1] = P.box = 0;
 		lay();
 		scroll = 0;
 		scroll_set();
@@ -2224,6 +2379,7 @@ static void act(uint32_t id)
 	case A_PASTE: mv_ui_edit(u, MV_UI_PASTE); break;
 	case A_ALL: mv_ui_edit(u, MV_UI_ALL); break;
 	case A_RELOAD: reload(); break;
+	case A_GATE: gate_flip(); break;
 	case A_STOP:                                    /* the page shown stays: its address, its place in the history */
 		if (!loading) break;
 		if (D.state == DL_RUN) { dl_cancel(); dl_show(); break; }
@@ -2289,6 +2445,7 @@ static void page_key(uint32_t k, uint32_t m)
 {
 	int32_t ph = page_h();
 	if (web_field() && web_key(web_field(), k)) return;
+	if (k == 0x2C && P.kind == K_ERR && P.box) { box_flip(); return; }
 	if (k == 0x2C && P.kind == K_HTML && P.sel >= P.d.nlink) k = 0x28;      /* a space on a box, a button */
 	switch (k) {
 	case 0x51: if (!lynx(1)) scroll += 20; break;  /* ↓: the next link on the screen, else a line on */
@@ -2326,6 +2483,7 @@ static void cursor_set(void)                    /* О38: a hand over a link, the
 static void hover_at(int32_t x, int32_t y)
 {
 	int l = link_at(x, y), b = l < 0 ? but_at(x, y) : 0;
+	if (l < 0 && !b && box_at(x, y)) b = -1;       /* the hand over the box too */
 	if (l == P.hover && b == P.hbut) return;
 	P.hover = l;
 	P.hbut = b;
@@ -2454,6 +2612,7 @@ int main(int argc, char **argv)
 				page_focus = 1;
 				mv_ui_focus(u, 0);
 				int b = but_at(ev.x, ev.y);
+				if (box_at(ev.x, ev.y)) { box_flip(); break; }
 				if (b) { press(b); menu_set(); break; }
 				int l = link_at(ev.x, ev.y);
 				if (l >= 0) { open_link(l); menu_set(); }   /* О38: the selection is the keys' */
