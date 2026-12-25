@@ -1,6 +1,6 @@
-Covered and minimised windows are not redrawn: less work for the system
-The version is on the start screen
-ru Закрытые и свёрнутые окна не перерисовываются: меньше лишней работы
-ru На экране загрузки видна версия системы
-uk Закриті та згорнуті вікна не перемальовуються: менше зайвої роботи
-uk На екрані завантаження видно версію системи
+Aliens vs Humans, a space shooter with ten levels, is in the disk image; the system itself is as in 0.23
+In this system install the game from the Catalogue of programs
+ru «Инопланетяне и земляне», космическая игра, — в образе диска; система — как 0.23
+ru В этой системе поставьте игру из «Каталога программ»
+uk «Прибульці й земляни», космічна гра, — в образі диска; система — як 0.23
+uk У цій системі встановіть гру з «Каталогу програм»

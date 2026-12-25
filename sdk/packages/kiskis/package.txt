@@ -1,0 +1,17 @@
+# Kis-Kis Concert: a repository of its own beside this one (malvina-cats, local): make SDK=<this sdk>.
+# In the release image only (tools/mkrelease.sh). A new version: ver + show here, then mkstore.sh <key> <published catalog.txt> kiskis
+outside
+ver 1
+show 1.0
+os 0.12
+kind game
+name Kis-Kis Concert
+name.ru Кис-кис концерт
+name.uk Кіс-кіс концерт
+about A cats' concert from a child's drawings: six small games and a stage. In Russian
+about.ru Кошачий концерт по детским рисункам: шесть маленьких игр и сцена
+about.uk Котячий концерт за дитячими малюнками: шість ігор. Російською
+icon sdk/packages/kiskis/icon.png
+file ../malvina-cats/build/KisKis.mvx Programs/Games/KisKis.mvx
+file ../malvina-cats/build/KisKis.dat Programs/Games/KisKis.dat
+file ../malvina-cats/ru.cat System/Locale/ru/kiskis.cat
