@@ -55,7 +55,11 @@ def limbs(m):                             # the arms: thinner than a body, long 
         if len(c) >= 14 and min(y for y, x in c) < 92:
             for y, x in c: r[y, x] = 1
     return r
-def thick(m): a = limbs(m); d = far(ft(m, .8)); return np.maximum(d, far(a) + 1.1) if a.any() else d      # on the Spectrum's grid an arm is one or two dots: a little more flesh
+def thick(m):                             # on the Spectrum's grid an arm is one or two dots: it gets the thickness of an arm along its middle
+    a = limbs(m); d = far(ft(m, .8))
+    if not a.any(): return d
+    e = far(a); top = np.max([np.roll(e, (dy, dx), (0, 1)) for dy in range(-2, 3) for dx in range(-2, 3)], 0); mid = ((a > .5) & (e >= top - .6)) * 1.
+    return np.maximum(d, np.maximum(e + 1.1, far(mid) + 2.9))
 S = []; CACHE = out + '/../morph4.npy'
 for p in [] if os.path.exists(CACHE) and os.path.getmtime(CACHE) > max(os.path.getmtime(HERE + '/poses4.npz'), os.path.getmtime(__file__) if '-again' in sys.argv else 0) else P:
     S.append(thick(np.repeat(p, 3, 0)))
@@ -85,7 +89,7 @@ def big_(d):                              # three times as large, a smooth edge;
         if len(c) >= 14 and min(y for y, x in c) < 92:
             for y, x in c: d[y, x] = -3
     for c in parts_((d > -.5) * 1, 1, 1)[:-1]:
-        if len(c) < 40:
+        if len(c) < 200:
             for y, x in c: d[max(0, y - 1):y + 2, max(0, x - 1):x + 2] = -3
     a = np.asarray(Image.fromarray(d.astype(np.float32), 'F').resize((WW * Z, HH * Z), Image.BICUBIC)).astype(float); f = np.zeros((GH, GW)) - 42; f[8:GH, OX:OX + WW * Z] = (a * Z)[:GH - 8]
     k = np.fft.rfft2(f); yy, xx = np.meshgrid(np.fft.fftfreq(GH), np.fft.rfftfreq(GW), indexing='ij'); f = np.fft.irfft2(k * np.exp(-2 * (math.pi ** 2) * (1.9 ** 2 * xx * xx + 4.6 ** 2 * yy * yy)), (GH, GW)) + .2; dy, dx = np.gradient(f); return f / np.clip(np.hypot(dx, dy), .55, 1.2)

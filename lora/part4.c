@@ -12,7 +12,7 @@ typedef struct { int16_t x, y, h; uint32_t at; } seg_t;              /* x odd: a
 static seg_t seg[SEGS4]; static uint16_t first[GIRLS + 1]; static int nseg, done;       /* done: whole pictures */
 #define BANDS 12                             /* the body goes from ice to rose in so many steps; every fourth line is darker, as on the screen it was filmed from */
 static uint32_t (*tab)[256], skin;           /* two pixels at once: for each band and line, for each half of a strip; skin: a strip of the body alone */
-static inline int cloth(int y) { return (int)((unsigned)y * BANDS / GIRL_H) * 2 + ((y & 3) == 3); }
+static uint8_t cloth[GIRL_H];                /* which band a line is of, and whether it is a dark one */
 static struct { int piece, k, n, row; const uint8_t *p; const int16_t *q; } job; static uint32_t pool, room;
 static uint32_t shade(int k)                 /* the body in a band */
 {
@@ -29,15 +29,17 @@ static void tables(void)
 		for (int i = 6; i < 16; i++) v[i] = argb4(mix(rim, body, (i - 5) * 256 / 10), 15);
 		for (int i = 0; i < 256; i++) (*t)[i] = (uint32_t)v[i >> 4] << 16 | v[i & 15];
 	}
-	skin = whole(64 * GIRL_H); vram_at(skin); for (int y = 0; y < GIRL_H; y++) { uint32_t c = argb4(shade(cloth(y)), 15); for (int x = 0; x < 16; x++) ((volatile uint32_t *)VRAM(skin))[y * 16 + x] = c << 16 | c; }
+	for (int y = 0; y < GIRL_H; y++) cloth[y] = (uint8_t)(y * BANDS / GIRL_H * 2 + ((y & 3) == 3));
+	skin = whole(64 * GIRL_H); vram_at(skin); for (int y = 0; y < GIRL_H; y++) { uint32_t c = argb4(shade(cloth[y]), 15); for (int x = 0; x < 16; x++) ((volatile uint32_t *)VRAM(skin))[y * 16 + x] = c << 16 | c; }
 }
 static void unpack(uint32_t until)           /* as many strips as there is time for */
 {
-	const uint32_t *dir = (const uint32_t *)raw;
+	const uint32_t *dir = (const uint32_t *)raw; static int held;
 	while (done < GIRLS && (int32_t)(until - SYS_US) > 0) {
 		if (!job.p) {
 			if (!(job.piece & 7)) first[job.piece >> 3] = (uint16_t)nseg;
-			if ((int32_t)(until - SYS_US) < 3500) return;
+			if ((int32_t)(until - SYS_US) < (int32_t)(dir[2 + job.piece * 2] * 5 >> 2) && ++held < 20) return;      /* there must be time for the piece; but never wait for a calm frame for ever */
+			held = 0;
 			unlz(raw + dir[1 + job.piece * 2], dir[2 + job.piece * 2], big); job.n = *(int16_t *)big; job.q = (const int16_t *)big + 1; job.p = big + 2 + job.n * 6; job.k = 0; continue;
 		}
 		if (job.k == job.n) { job.p = 0; if (!(++job.piece & 7)) { done++; first[done] = (uint16_t)nseg; } continue; }
@@ -47,8 +49,10 @@ static void unpack(uint32_t until)           /* as many strips as there is time 
 			if (!(s->x & 1)) { uint32_t z = (uint32_t)s->h * 64; if (room < z) { room = 1 << 18; pool = whole(room); } s->at = pool; pool += z; room -= z; }
 		}
 		if (!(s->x & 1)) {
-			int h = s->h - job.row; if (h > 32) h = 32;
-			vram_at(s->at); for (int i = 0; i < h; i++, job.p += 16) one4(job.p, tab[cloth(s->y + job.row + i) * (GIRL_W / 16) + (s->x >> 4)], (volatile uint32_t *)VRAM(s->at + (uint32_t)(job.row + i) * 64), 1); job.row += h; if (job.row < s->h) continue;
+			int h = s->h - job.row; if (h > 16) h = 16;
+			vram_at(s->at); volatile uint32_t *to = (volatile uint32_t *)VRAM(s->at + (uint32_t)job.row * 64); const uint8_t *k = cloth + s->y + job.row; job.row += h;
+			while (h) { int n = 1; while (n < h && k[n] == *k) n++; one4(job.p, tab[*k * (GIRL_W / 16) + (s->x >> 4)], to, n); job.p += n * 16; to += n * 16; k += n; h -= n; }
+			 if (job.row < s->h) continue;
 		}
 		job.row = 0; job.q += 3; job.k++; nseg++;
 	}
@@ -94,7 +98,7 @@ static int pose(void)
 	}
 	if (++tick >= len) {
 		tick = 0;
-		if (++round_ >= d[2]) { round_ = 0; int n = step + 1 == (int)(sizeof dance / sizeof dance[0]) ? 0 : step + 1, need = dance[n][1] == FREEZE ? 174 : from[dance[n][0]] + (dance[n][0] == 3 ? 40 : 58); if (done >= need) step = n; }
+		if (++round_ >= d[2]) { round_ = 0; int n = step + 1 == (int)(sizeof dance / sizeof dance[0]) ? 0 : step + 1, need = dance[n][1] == FREEZE ? 174 : from[dance[n][0]] + (dance[n][0] == 3 ? 40 : 58); if (done >= need) step = n; else if (d[0] == 1) { step = 0; round_ = 5; } }      /* not unpacked yet: the first dance once more */
 	}
 	return r;
 }
@@ -167,7 +171,7 @@ void part4(void)
 		if (seen) { now = pose(); seen++; } else if (done >= 58 && (SYS_US - began4) % 960000u < 17000) { seen = 1; now = pose(); }
 		girl(b, now);
 		for (int y = 0; y < DEEP; y++) blt(BLT_COPY, page[b] + (uint32_t)(GIRL_H - 9 - y - (y >> 1)) * (GIRL_W * 2) + (uint32_t)(4 + wave(t * 7 + y * 60, 1 + (y >> 4))) * 2, GIRL_W * 2, refl[b] + (uint32_t)y * (GIRL_W * 2) + 8, GIRL_W * 2, GIRL_W - 8, 1);
-		line_go(&l4, 5); base4 = ring_go(&r4, 5); unpack(frame_us() + 10400); show(); light(t);
+		line_go(&l4, 5); base4 = ring_go(&r4, 5); unpack(frame_us() + 12700); show(); light(t);
 		int a = seen > 16 ? 255 : seen * 16; if (a > 255) a = 255;
 		win(0, 0, TOP, 800, TALL, base4, r4.stride, WIN_EN | WIN_ARGB4444 | WIN_ALPHA(255));
 		win(1, GX, GY, GIRL_W, GIRL_H, page[b], GIRL_W * 2, a ? WIN_EN | WIN_ARGB4444 | WIN_ALPHA(a) : 0); win(2, GX, GY + GIRL_H, GIRL_W, DEEP, refl[b], GIRL_W * 2, a ? WIN_EN | WIN_ARGB4444 | WIN_ALPHA(a * 90 / 255) : 0);
