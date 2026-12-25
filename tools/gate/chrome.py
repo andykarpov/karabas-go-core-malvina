@@ -154,9 +154,10 @@ class Page:
         r = self.do('Runtime.evaluate', expression=s, returnByValue=True)
         return r.get('result', {}).get('value')
 
-    def size(self, w, h):
-        self.w, self.h = w, h
-        self.do('Emulation.setDeviceMetricsOverride', width=w, height=h, deviceScaleFactor=1, mobile=False)
+    def size(self, w, h, zoom=100):
+        """w, h, and all that comes in and goes out, in the picture's pixels; the site sees a window 100 / zoom times as big"""
+        self.w, self.h, self.k = w, h, zoom / 100
+        self.do('Emulation.setDeviceMetricsOverride', width=-(-w * 100 // zoom), height=-(-h * 100 // zoom), deviceScaleFactor=self.k, mobile=False)
         self.c.pump(self.sid, 0.3)
 
     def settle(self, secs):
@@ -188,35 +189,42 @@ class Page:
         if r.get('errorText'):
             raise Refused(r['errorText'])
         self.come()
-        self.at = self.js('Math.round(scrollY)') or 0           # an address with a place on the page
+        self.at = self.now()                    # an address with a place on the page
         self.scroll(0)
 
     def info(self):
         i = self.js(INFO) or {'title': '', 'url': '', 'h': 1, 'o': []}
-        i['h'] = min(MAXH, max(i['h'], self.h))
+        i['h'] = min(MAXH, max(round(i['h'] * self.k), self.h))
+        i['o'] = [[round(v * self.k) for v in p[:4]] + p[4:] for p in i['o']]
         return i
 
     def scroll(self, y):
-        return self.js('(scrollTo({top:%d,behavior:"instant"}),Math.round(scrollY))' % y) or 0
+        self.js('scrollTo({top:%f,behavior:"instant"})' % (y / self.k))
+        return self.now()
+
+    def now(self):
+        return round((self.js('scrollY') or 0) * self.k)
 
     def shot(self, y0, y1):
         if y0 > 0:                              # pictures that load when they are scrolled to
             self.scroll(y0)
             self.c.pump(self.sid, 0.4)
             self.scroll(0)
-        b = self.do('Page.captureScreenshot', format='png', captureBeyondViewport=True, clip={'x': 0, 'y': y0, 'width': self.w, 'height': y1 - y0, 'scale': 1})
-        return Image.open(io.BytesIO(base64.b64decode(b['data']))).convert('RGB')
+        b = self.do('Page.captureScreenshot', format='png', captureBeyondViewport=True, clip={'x': 0, 'y': y0 / self.k, 'width': self.w / self.k, 'height': (y1 - y0) / self.k, 'scale': 1})
+        im = Image.open(io.BytesIO(base64.b64decode(b['data']))).convert('RGB')
+        return im if im.size == (self.w, y1 - y0) else im.resize((self.w, y1 - y0), Image.Resampling.NEAREST)        # a pixel more or less
 
     def click(self, x, y):
         """True: a new page came; at: where the page scrolled itself (a link to a place on it)"""
         self.c.events.clear()
         self.at = 0
         top = self.scroll(y - self.h // 2) if y >= self.h else self.scroll(0)
-        if not self.js('%s(%d,%d)' % (SELECT, x, y - top)):
+        px, py = x / self.k, (y - top) / self.k
+        if not self.js('%s(%f,%f)' % (SELECT, px, py)):
             for t, b in (('mouseMoved', 'none'), ('mousePressed', 'left'), ('mouseReleased', 'left')):
-                self.do('Input.dispatchMouseEvent', type=t, x=x, y=y - top, button=b, clickCount=0 if b == 'none' else 1)
+                self.do('Input.dispatchMouseEvent', type=t, x=px, y=py, button=b, clickCount=0 if b == 'none' else 1)
         new = self.settle(0.8)
-        now = self.js('Math.round(scrollY)') or 0
+        now = self.now()
         if new or abs(now - top) > 8:
             self.at = now
         self.scroll(0)

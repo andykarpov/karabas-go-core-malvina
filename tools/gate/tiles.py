@@ -50,6 +50,7 @@ def tile(im, most=256):
 class Session:
     def __init__(self, page, w, h):
         self.id, self.page, self.w, self.h = secrets.randbelow(1 << 31) + 1, page, w, h
+        self.zoom = 100
         self.n, self.asked, self.used = 0, 0, time.time()
         self.forget()
 
@@ -101,10 +102,10 @@ class Tiles:
         return s
 
     def answer(self, q, lang):
-        """q: s, a, w, h, y, u (open), c = "x,y" (press), t (type); -> bytes, or None: no such session"""
+        """q: s, a, w, h, y, z (the zoom, per cent), u (open), c = "x,y" (press), t (type); -> bytes, or None: no such session"""
         self.sweep()
         num = lambda k, lo, hi, d: min(hi, max(lo, int(q[k]))) if q.get(k, '').isdigit() else d
-        w, h, y = num('w', 200, 1024, 726), num('h', 100, 768, 454), num('y', 0, 30000, 0)
+        w, h, y, z = num('w', 200, 1024, 726), num('h', 100, 768, 454), num('y', 0, 30000, 0), num('z', 50, 200, 100)
         s = self.all.get(num('s', 0, 1 << 31, 0))
         flags = 0
         if not s:
@@ -121,9 +122,9 @@ class Tiles:
         if 'r' in q:                            # the machine has let its tiles go
             s.forget()
             flags |= 1
-        if (w, h) != (s.w, s.h):
-            s.page.size(w, h)
-            s.w, s.h = w, h
+        if (w, h, z) != (s.w, s.h, s.zoom):
+            s.page.size(w, h, z)
+            s.w, s.h, s.zoom = w, h, z
         if q.get('u'):
             s.page.go(q['u'])
             flags |= 2

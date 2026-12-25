@@ -167,8 +167,8 @@
 107 Схаранено: %s
 # Not saved: %s
 108 Ни схаранено: %s
-# Alt+← / Alt+→ or Backspace: back, forward. F5: again. Esc: stop. Ctrl+L: the address. Ctrl+D: a bookmark. Tab / Shift+Tab: the next link, Enter opens it. ↑ ↓ PgUp PgDn Home End: the page.
-109 Alt+← / Alt+→ или Backspace: назад, фпирёт. F5: занова. Esc: астанавить. Ctrl+L: адрес. Ctrl+D: закладачка. Tab / Shift+Tab: следущая ссылко, Enter аткрываит. ↑ ↓ PgUp PgDn Home End: страничко.
+# Alt+← / Alt+→ or Backspace: back, forward. F5: again. Esc: stop. Ctrl+L: the address. Ctrl+D: a bookmark. Tab / Shift+Tab: the next link, Enter opens it. ↑ ↓ PgUp PgDn Home End: the page. Ctrl + − 0: the size of a page as a picture.
+109 Alt+← / Alt+→ или Backspace: назад, фпирёт. F5: занова. Esc: астанавить. Ctrl+L: адрес. Ctrl+D: закладачка. Tab / Shift+Tab: следущая ссылко, Enter аткрываит. ↑ ↓ PgUp PgDn Home End: страничко. Ctrl + − 0 — размер странички картинкай.
 # The web, Gopher and Gemini: pages, menus, texts, pictures
 110 Веб, Gopher и Gemini: странички, менюшки, текстики, картинки
 # Version %s
@@ -337,3 +337,9 @@
 192 Праверить
 # Gateway…
 193 Шлюс…
+# Bigger
+194 Крупнее
+# Smaller
+195 Мельчи
+# Actual size
+196 Абычный размер

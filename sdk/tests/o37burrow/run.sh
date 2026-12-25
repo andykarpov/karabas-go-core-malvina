@@ -113,7 +113,7 @@ cmutant "a file's name with FAT's bad characters"  's/c == 127 || strchr("[^"]*\
 cmutant "О59.3: a far address with 192.168 in it: home" 's/ \&\& (size_t)n == l)/)/'
 cmutant "a told size with junk believed"           's/return \*s == 0 || \*s == .;. || \*s == . . ? v : 0;/return v;/'
 mutant "a file fetched by the click (О48)"         's/if (bu.scheme == BU_GOPHER \&\& bu_file_type(bu.type)) {/if (0) {/' esp
-mutant "a Gemini file fetched whole"               's/if (hl > 0 \&\& st_ok() \&\& file_meta()) {/if (0) {/' esp
+mutant "a Gemini file fetched whole"               's/if (hl > 0 \&\& st_ok() \&\& !N.pic \&\& file_meta()) {/if (0) {/' esp
 mutant "the .part left"                            's/^\tmv_unlink(D.part);/\t(void)0;/' esp
 mutant "fewer bytes than told taken for the file"  's/else if (N.total \&\& N.n != N.total) N.code = FE_IO;/else if (0) {}/' esp
 mutant "the Gemini header in the file"             's/memmove(N.buf, N.buf + hl, have);/(void)0;/' esp
@@ -128,8 +128,8 @@ mutant "О59: the head in a web file"               's/int hl = head_of(have);/i
 mutant "О59: a missing page shown as a page"       's/if (st \/ 100 != 2 \&\& (k/if (0 \&\& (k/' web
 mutant "О59: the charset not guessed (ZiFi32)"     's/int set = bh_sniff(cs, body, n);/int set = bh_sniff("utf-8", body, n);/' zweb
 mutant "О59: https not tried after http (ZiFi32)"  's/zifi_only()) {$/0) {/' zweb
-mutant "О59: no question about scripts"            's/else if (bh_needs_scripts(\&P.d)) {/else if (0) {/' web
-mutant "О59: pictures wait for the mouse"          's/if (img < 0 \&\& !loading) img_next();/else if (!loading) img_next();/' web
+mutant "О59: no question about scripts"            's/else if (!P.via \&\& bh_needs_scripts(\&P.d)) {/else if (0) {/' web
+mutant "О59: pictures wait for the mouse"          's/if (img < 0 \&\& !loading \&\& !checking) img_next();/else if (!loading) img_next();/' web
 mutant "О59: a big picture fetched by itself"      's/if ((int32_t)o->w \* o->h > 320 \* 240)/if (0)/' web
 mutant "О59: no GIF"                               's/if (n > 13 \&\& !memcmp(b, "GIF8", 4)) {/if (0) {/' web
 mutant "О59: letters do not come to a field"       's/^\tweb_put(o, P.caret, 0, t);\r*$/\t(void)t;/' web
@@ -138,10 +138,10 @@ mutant "О59: the list's row not taken"             's/P.d.obj\[P.selobj\].opt =
 mutant "О59.2: links leave the gateway"             's/P.via \&\& web \&\& strncmp/0 \&\& web \&\& strncmp/' gate
 mutant "О59.2: the history forgets the gateway"     's/via ? "text:" : own ? "own:" : ""/""/' gate
 mutant "О59.2: the next part asked of the site"     's/} else if ((via = gate_link(url, of, sizeof of))) url = of;/}/; s/P.via \&\& web \&\& strncmp(to, gate, strlen(gate))/P.via \&\& web/' gate
-mutant "О59.2: a file: not asked by itself"         's/if (!strcmp(w, "direct")) {/if (0) {/' gate
-mutant "О59.2: the site not remembered"             's/gsite_set(bu.host, 1); cfg_write();/(void)0;/' gate
+mutant "О59.2: a file: not asked by itself"         's/if (!strcmp(w, "direct") || (load_auto/if (0 || (load_auto/' gate
+mutant "О59.2: the site not remembered"             's/gsite_set(bu.host, b == B_GPIC ? 2 : 1); cfg_write();/(void)0;/' gate
 mutant "О59.2: Space does not tick the box"         's/P.kind == K_ERR \&\& P.box) { box_flip(); return; }/0) return;/' gate
-mutant "О59.2: a remembered site asked directly"    's/gsite_find(bu.host) >= 0) via = 1;/0) via = 1;/' zgate
+mutant "О59.2: a remembered site asked directly"    's/gsite_find(bu.host) >= 0) { via = 1;/0) { via = 1;/' zgate
 mutant "О59.2: Shift+F6 does not forget the site"         's/gsite_set(bu.host, 0); cfg_write();/(void)0;/' nogate
 mutant "О59.3: the gateway not told what came"      's/^\t\tV.ack = V.askw;/\t\t(void)0;/' pgate
 mutant "О59.3: what comes late not seen"            's/if (V.peek \&\& !m \&\& !V.lost) {/if (0) {/' pgate
@@ -155,5 +155,8 @@ mutant "О59.3: a file of a press not fetched"       's/if (!strncmp(w, "direct 
 mutant "О59.3: a press: no new page in the history" 's/if (V.run == V_PRESS) { hist_push(kept);/if (V.run == V_PRESS) {/' pgate
 mutant "О59.3: the next screen not asked before"    's/^\tif (!m \&\& (V.lost/\tif (!m) return;\n\tif (!m \&\& (V.lost/' pgate
 mutant "О59.3: F6 always as text"                   's/int pic = P.via \&\& !P.pic, i/int pic = 0, i/' pgate
+mutant "О59.3: a new site not as a picture"          's/!own \&\& view_pic) via/0) via/' pgate
+mutant "О59.3: the zoom not told"                   's/"\&z=%d", zoom/"%s", ""/' pgate
+mutant "О59.3: the zoom not kept"                   's/^\tzoom = z;\r*$/\tzoom = z; if (0)/' pgate
 mutant "О59.3: the site remembered as text"         's/pic = gspic\[gsite_find(bu.host)\];/pic = 0;/' zpgate
 echo "o37burrow: $n mutations caught"

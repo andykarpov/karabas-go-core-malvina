@@ -155,6 +155,8 @@ static void bm_add(const char *url, const char *title)
 static void bm_defaults(void) { for (int k = 0; k < NDEF; k++) bm_add(BM_URL[k], 0); }
 static char dl_dir[200];                /* the folder of the last download ("folder" in burrow.cfg) */
 /* О59.2: the gateway: a program on a computer of the home network (tools/gate) that makes a site of scripts a plain page */
+static int view_pic;                    /* every site at once as a picture: the last choice of the view ("view pictures" in burrow.cfg) */
+static int zoom = 100;                  /* a page as a picture: per cent ("zoom" in burrow.cfg) */
 static char gate[80];                   /* its address, "http://host:port" ("gateway" in burrow.cfg), "" none */
 #define NGSITE 40
 static char *gsite[NGSITE];             /* the sites always opened through it ("through"; as a picture: "pictures") */
@@ -189,6 +191,8 @@ static void cfg_read(void)
 			snprintf(a, sizeof a, "%s%s", strstr(ln + 8, "://") ? "" : "http://", ln + 8);  /* "192.168.1.5:8059" too */
 			if (!bu_parse(a, &g) && g.scheme == BU_HTTP && strlen(g.host) < 64) snprintf(gate, sizeof gate, g.port == 80 ? "http://%s" : "http://%s:%d", g.host, g.port);
 		}
+		if (!strncmp(ln, "view pictures", 13)) view_pic = 1;
+		if (!strncmp(ln, "zoom ", 5)) { int z = atoi(ln + 5); if (z >= 50 && z <= 200) zoom = z; }
 		if (!strncmp(ln, "through ", 8)) { ln[strcspn(ln, "\r")] = 0; gsite_set(ln + 8, 1); }
 		if (!strncmp(ln, "pictures ", 9)) { ln[strcspn(ln, "\r")] = 0; gsite_set(ln + 9, 2); }
 		if (strncmp(ln, "bookmark ", 9)) continue;
@@ -198,6 +202,8 @@ static void cfg_read(void)
 	}
 	free(b);
 }
+static void cfg_write(void);
+static void view_set(int pic) { if (view_pic != pic) { view_pic = pic; cfg_write(); } }
 static void cfg_write(void)
 {
 	char p[96];
@@ -209,6 +215,8 @@ static void cfg_write(void)
 		"# gateway http://<computer>:8059: for the sites of scripts (tools/gate); through <host>, pictures <host>: a site always opened by it\n";
 	mv_write(fd, h, (uint32_t)strlen(h));
 	if (dl_dir[0]) { mv_write(fd, "folder ", 7); mv_write(fd, dl_dir, (uint32_t)strlen(dl_dir)); mv_write(fd, "\n", 1); }
+	if (view_pic) mv_write(fd, "view pictures\n", 14);
+	if (zoom != 100) { char l[20]; int n = snprintf(l, sizeof l, "zoom %d\n", zoom); mv_write(fd, l, (uint32_t)n); }
 	for (int i = -1; i < ngsite; i++) {
 		char l[200];
 		int n = i < 0 ? snprintf(l, sizeof l, "gateway %s\n", gate) : snprintf(l, sizeof l, "%s %s\n", gspic[i] ? "pictures" : "through", gsite[i]);
@@ -539,6 +547,7 @@ static int loading, redirects, load_pushed;     /* load_pushed: this load put it
 static char load_url[BU_URL + 300];
 static int load_via;                    /* О59.2: this load goes through the gateway: the page's part, 0 no */
 static int load_pic;                    /* О59.3: as a picture */
+static int load_auto;                   /* and so only because all sites are */
 /* О59.3: a page as a picture: the gateway's session. The tiles live as long as such pages are shown, one page to the next */
 enum { V_NONE, V_OPEN, V_PRESS, V_MORE };
 #define PIC_BUF 300000u                 /* the gateway sends no more than ~230 KB at once (tiles.py, MOST) */
@@ -551,6 +560,7 @@ static struct {
 	int32_t w, h;                   /* the page's */
 	int32_t row, rows;              /* the rows it told */
 	int32_t askw, y;                /* what was asked */
+	int zoom;                       /* and at what zoom */
 	int same;                       /* times the same y was asked for in turn */
 	int off;                        /* no more by itself: stopped, or no use */
 	int lost;                       /* the gateway's page may be another one: opened again before anything else */
@@ -1645,7 +1655,7 @@ static void web_got(const struct bu_url *bu, char *body, uint32_t n)   /* О59: 
 		const char *w = body + 5;
 		body[strcspn(body, "\r\n")] = 0;
 		if (!strncmp(w, "direct http", 11)) { snprintf(to, sizeof to, "own:%s", w + 7); free(body); go(to, 1); return; }      /* О59.3: a press on the picture gave a file */
-		if (!strcmp(w, "direct")) { free(body); snprintf(to, sizeof to, "own:%s", load_url); go(to, 2); return; }        /* a file, a picture */
+		if (!strcmp(w, "direct") || (load_auto && !strcmp(w, "private"))) { free(body); snprintf(to, sizeof to, "own:%s", load_url); go(to, 2); return; }        /* a file, a picture */
 		if (!strcmp(w, "host")) snprintf(t, sizeof t, T(78, "No such server: %s."), bu->host);
 		else if (!strcmp(w, "connect")) snprintf(t, sizeof t, T(79, "%s does not answer on port %d."), bu->host, bu->port);
 		else if (!strcmp(w, "time")) snprintf(t, sizeof t, T(155, "%s did not give the page to the gateway in time."), bu->host);
@@ -1918,7 +1928,7 @@ static void go(const char *url, int push)
 	char norm[BU_URL + 300];
 	static char of[BU_URL + 300], kept[BU_URL + 320];
 	/* О59.2: "text:" or "text:<part>:" before an address: through the gateway; "own:": not, though the site is remembered */
-	int via = 0, own = 0, pic = 0;
+	int via = 0, own = 0, pic = 0, all = 0;
 	if (!strncmp(url, "own:", 4)) { own = 1; url += 4; }
 	else if (!strncmp(url, "pic:", 4)) { via = pic = 1; url += 4; }      /* О59.3 */
 	else if (!strncmp(url, "text:", 5)) {
@@ -1944,9 +1954,11 @@ static void go(const char *url, int push)
 	bu_format(&bu, norm, sizeof norm);
 	if (!gate[0] || (bu.scheme != BU_HTTP && bu.scheme != BU_HTTPS)) via = own = pic = 0;
 	else if (!via && !own && gsite_find(bu.host) >= 0) { via = 1; pic = gspic[gsite_find(bu.host)]; }
+	else if (!via && !own && view_pic) via = pic = all = 1;
 	if (via && (pic ? pic_ask(norm, 0, 0) : gate_url(kept, 1024, norm, via))) via = pic = 0;            /* too long for it */
 	load_via = via;
 	load_pic = pic;
+	load_auto = all;
 	pic_req[0] = 0;
 	if (via > 1) snprintf(kept, sizeof kept, "text:%d:%s", via, norm);
 	else snprintf(kept, sizeof kept, "%s%s", pic ? "pic:" : via ? "text:" : own ? "own:" : "", norm);
@@ -2013,6 +2025,8 @@ static int pic_ask(const char *open, const char *press, const char *typed)      
 	V.askw = pic_w();
 	size_t k = (size_t)snprintf(pic_req, sizeof pic_req, "%s/p?l=%s&k=%lu&s=%lu&a=%d&w=%ld&h=%ld&y=%ld%s", gate, T(152, "en"), (unsigned long)++V.asked, (unsigned long)V.sid,
 	                            V.ack, (long)V.askw, (long)page_h(), (long)V.y, V.forget ? "&r=1" : "");
+	V.zoom = zoom;
+	if (zoom != 100) k += (size_t)snprintf(pic_req + k, sizeof pic_req - k, "&z=%d", zoom);
 	if (press) k += (size_t)snprintf(pic_req + k, sizeof pic_req - k, "&c=%s", press);
 	if (typed) k += (size_t)snprintf(pic_req + k, sizeof pic_req - k, "&t=");
 	if (typed && pic_put(&k, typed)) return -1;
@@ -2157,7 +2171,8 @@ static int pic_info(uint32_t n)                 /* the first record: the page */
 	P.hover = -1;
 	snprintf(P.title, sizeof P.title, "%.*s", (int)i.ntitle, (const char *)i.title);
 	if (!P.title[0]) snprintf(P.title, sizeof P.title, "%.*s", (int)sizeof P.title - 1, url);
-	snprintf(P.status, sizeof P.status, "%s", T(165, "Gateway, as a picture · F6: as text"));
+	size_t sl = (size_t)snprintf(P.status, sizeof P.status, "%s", T(165, "Gateway, as a picture · F6: as text"));
+	if (zoom != 100) snprintf(P.status + sl, sizeof P.status - sl, " · %d %%", zoom);
 	int32_t was = P.total, sc = scroll;
 	lay();
 	scroll = want_scroll;
@@ -2275,8 +2290,9 @@ static void pic_next(void)                      /* nothing runs: the tiles missi
 	uint64_t t = mv_time_us();
 	int32_t ph = page_h(), y = scroll;
 	if (scroll != V.seen) { V.seen = scroll; V.seen_t = t; V.off = V.same = 0; }
-	if (V.w != pic_w()) {                   /* the window's width: another page to Chrome */
+	if (V.w != pic_w() || V.zoom != zoom) { /* the window's width, the zoom: another page to Chrome */
 		pic_blank();
+		V.zoom = zoom;
 		V.w = pic_w();
 		P.sel = P.hover = -1;
 		V.off = V.same = 0;
@@ -2504,7 +2520,7 @@ static void gate_look(void)                     /* the check's answer, or 15 s w
 		uint32_t n = N.n;
 		const char *t = N.buf;
 		k = GC_NOT;
-		for (uint32_t i = 0; i + 20 < n + 8 && i < 2000; i++) {
+		for (uint32_t i = 0; i < n && i < 2000; i++) {
 			if (i + 14 <= n && !memcmp(t + i, "GATE 2 pictures", 14)) { k = GC_YES; break; }
 			if (i + 10 <= n && !memcmp(t + i, "GATE 2 text", 10)) { k = GC_TEXT; break; }
 			if (i + 11 <= n && !memcmp(t + i, "<title>gate", 11)) { k = GC_OLD; break; }
@@ -2528,7 +2544,7 @@ static void gate_ok(void)
 }
 
 /* ---------------------------------------------------------------- the actions */
-enum { A_OPEN = 1, A_SAVE, A_QUIT, A_CUT, A_COPY, A_PASTE, A_ALL, A_RELOAD, A_STOP, A_HOME, A_BACK, A_FWD, A_MARK, A_ABOUT, A_KEYS, A_GATE, A_FLIP, A_GSET, A_BM0 = 100, A_OPT0 = 2000 };
+enum { A_OPEN = 1, A_SAVE, A_QUIT, A_CUT, A_COPY, A_PASTE, A_ALL, A_RELOAD, A_STOP, A_HOME, A_BACK, A_FWD, A_MARK, A_ABOUT, A_KEYS, A_GATE, A_FLIP, A_GSET, A_BIG, A_SMALL, A_FULL, A_BM0 = 100, A_OPT0 = 2000 };
 static struct mv_menu_item menu[48];
 static int nmenu;
 static void item(const char *t, uint32_t id, uint16_t fl, uint8_t lv, uint32_t key, uint32_t mods)
@@ -2558,6 +2574,12 @@ static void menu_set(void)
 	  item(T(153, "Through the gateway"), A_GATE, !web ? MV_MENU_OFF : P.via ? MV_MENU_CHECKED : 0, 1, 0x3F, MV_MOD_SHIFT);     /* Shift+F6 */
 	  item(T(169, "As text / as a picture"), A_FLIP, !web ? MV_MENU_OFF : 0, 1, 0x3F, 0); }        /* F6 */
 	item(T(193, "Gateway…"), A_GSET, 0, 1, 0, 0);
+	{ uint32_t off = P.kind == K_PIC && !loading ? 0 : MV_MENU_OFF;
+	  item("", 907, MV_MENU_SEP, 1, 0, 0);
+	  item(T(194, "Bigger"), A_BIG, off, 1, 0x2E, MV_MOD_CTRL);                      /* Ctrl+= */
+	  item(T(195, "Smaller"), A_SMALL, off, 1, 0x2D, MV_MOD_CTRL);                   /* Ctrl+- */
+	  item(T(196, "Actual size"), A_FULL, off || zoom == 100 ? MV_MENU_OFF : 0, 1, 0x27, MV_MOD_CTRL);     /* Ctrl+0 */
+	  item("", 908, MV_MENU_SEP, 1, 0, 0); }
 	item(T(14, "Stop"), A_STOP, loading ? 0 : MV_MENU_OFF, 1, 0, 0);
 	item(T(15, "Start page"), A_HOME, 0, 1, 0x4A, MV_MOD_ALT);                      /* Alt+Home */
 	item(T(31, "Bookmarks"), 904, 0, 0, 0, 0);
@@ -2681,7 +2703,7 @@ static void keys_help(void)
 	const char *b[] = { T(106, "Cancel") };
 	(void)b;
 	const char *ok[] = { "OK" };
-	mv_ui_alert(u, T(18, "Keys"), T(109, "Alt+← / Alt+→ or Backspace: back, forward. F5: again. Esc: stop. Ctrl+L: the address. Ctrl+D: a bookmark. Tab / Shift+Tab: the next link, Enter opens it. ↑ ↓ PgUp PgDn Home End: the page."), ok, 1);
+	mv_ui_alert(u, T(18, "Keys"), T(109, "Alt+← / Alt+→ or Backspace: back, forward. F5: again. Esc: stop. Ctrl+L: the address. Ctrl+D: a bookmark. Tab / Shift+Tab: the next link, Enter opens it. ↑ ↓ PgUp PgDn Home End: the page. Ctrl + − 0: the size of a page as a picture."), ok, 1);
 }
 static void about(void)
 {
@@ -2808,8 +2830,25 @@ static void pic_flip(void)                      /* F6: the page through the gate
 	if (!gate[0] || loading || D.state == DL_RUN || bu_parse(P.url, &bu) || (bu.scheme != BU_HTTP && bu.scheme != BU_HTTPS)) return;
 	int pic = P.via && !P.pic, i = gsite_find(bu.host);
 	if (i >= 0 && gspic[i] != pic) { gsite_set(bu.host, pic ? 2 : 1); cfg_write(); }
+	view_set(pic);
 	snprintf(t, sizeof t, "%s%s", pic ? "pic:" : "text:", P.url);
 	go(t, 2);
+}
+static void pic_zoom(int d)                      /* Ctrl + - 0: a step smaller, bigger, 0 as it is; the same place stays at the top */
+{
+	static const uint8_t step[] = { 50, 60, 75, 90, 100, 125, 150, 200 };
+	int z = 100, was = zoom;
+	if (P.kind != K_PIC || loading) return;
+	if (d < 0) { z = step[0]; for (int i = 0; i < 8; i++) if (step[i] < was) z = step[i]; }
+	if (d > 0) { z = step[7]; for (int i = 7; i >= 0; i--) if (step[i] > was) z = step[i]; }
+	if (z == was) return;
+	net_stop();                             /* tiles of the old size */
+	zoom = z;
+	cfg_write();
+	scroll = scroll * z / was;
+	P.total = V.h = V.h * z / was;
+	scroll_set();
+	redraw();
 }
 static void gate_flip(void)                     /* the page through the gateway, or by itself again */
 {
@@ -2817,6 +2856,7 @@ static void gate_flip(void)                     /* the page through the gateway,
 	struct bu_url bu;
 	if (!gate[0] || loading || D.state == DL_RUN || bu_parse(P.url, &bu) || (bu.scheme != BU_HTTP && bu.scheme != BU_HTTPS)) return;
 	if (P.via && gsite_find(bu.host) >= 0) { gsite_set(bu.host, 0); cfg_write(); }      /* its "remember" is taken back */
+	view_set(0);
 	snprintf(t, sizeof t, "%s%s", P.via ? "own:" : "text:", P.url);
 	go(t, 2);
 }
@@ -2941,6 +2981,7 @@ static void press(int b)
 		static char t[BU_URL + 320];
 		struct bu_url bu;
 		if (P.boxon && !bu_parse(P.url, &bu)) { gsite_set(bu.host, b == B_GPIC ? 2 : 1); cfg_write(); }
+		view_set(b == B_GPIC);
 		snprintf(t, sizeof t, "%s%s", b == B_GPIC ? "pic:" : "text:", P.url);
 		go(t, 2);
 	}
@@ -2982,6 +3023,9 @@ static void act(uint32_t id)
 	case A_GATE: gate_flip(); break;
 	case A_FLIP: pic_flip(); break;
 	case A_GSET: gate_ask(); break;
+	case A_BIG: pic_zoom(1); break;
+	case A_SMALL: pic_zoom(-1); break;
+	case A_FULL: pic_zoom(0); break;
 	case A_STOP:                                    /* the page shown stays: its address, its place in the history */
 		if (!loading) break;
 		if (D.state == DL_RUN) { dl_cancel(); dl_show(); break; }
@@ -3119,8 +3163,8 @@ int main(int argc, char **argv)
 	int shown_stage = -1;
 	uint32_t shown_n = 0;
 	while (!quit) {
-		if (img >= 0) img_look();
 		if (checking) gate_look();
+		if (img >= 0) img_look();
 		if (img < 0 && !loading && !checking) img_next();
 		more = V.run && pic_look();
 		pic_next();
@@ -3204,6 +3248,7 @@ int main(int argc, char **argv)
 			if (mv_ui_event(u, &ev, &a) == 1 && a.id == e_scroll) scroll_to(a.value);
 			break;
 		case MV_EV_WHEEL:
+			if ((ev.mods & MV_MOD_CTRL) && P.kind == K_PIC) { pic_zoom(ev.dy > 0 ? 1 : -1); menu_set(); break; }
 			scroll += ev.dy > 0 ? -48 : 48;
 			scroll_set();
 			draw_page();

@@ -24,6 +24,7 @@ class Pages:
 class Page:
     def __init__(self, w, h):
         self.w, self.h, self.at, self.url, self.color, self.typed, self.left = w, h, 0, '', 0, '', -1
+        self.zoom = 100
 
     def say(self, what):
         try:
@@ -34,9 +35,9 @@ class Page:
     def path(self):
         return '/two' if urllib.parse.urlsplit(self.url).path == '/two' else '/app'
 
-    def size(self, w, h):
-        self.w, self.h = w, h
-        self.say('size')
+    def size(self, w, h, zoom=100):
+        self.w, self.h, self.zoom = w, h, zoom
+        self.say('size/%d-%d' % (w, zoom))
 
     def go(self, url):
         self.url, self.at, self.color, self.typed, self.left = url, 0, 0, '', -1
@@ -57,6 +58,8 @@ class Page:
             d.rectangle((self.w - 20 - y // 100 * 10, y - y0 + 40, self.w - 20, y - y0 + 50), fill=(180, 60, 40))
         for x, y, w, h, k, _ in PLACES[self.path()]:
             d.rectangle((x, y - y0, x + w - 1, y - y0 + h - 1), fill=KINDS[k], outline=(0, 0, 0))
+        if self.zoom != 100:
+            d.rectangle((640, 60 - y0, 645, 60 + self.zoom - y0), fill=(200, 0, 200))
         if self.color:
             d.rectangle((400, 200 - y0, 600, 320 - y0), fill=((250, 200, 0), (0, 160, 90))[self.color - 1])
         for i in range(len(self.typed.encode())):

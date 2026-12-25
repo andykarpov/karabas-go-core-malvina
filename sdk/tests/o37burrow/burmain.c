@@ -71,6 +71,7 @@ static void type(const char *t)
 		else if (c >= '1' && c <= '9') key(c - '1' + 30, 0);
 		else if (c == '0') key(39, 0);
 		else if (c == '.') key(55, 0);
+		else if (c == '/') key(56, 0);
 		else if (c == ':') key(51, 0xE1);
 	}
 }
@@ -555,7 +556,7 @@ static void gset_test(unsigned long port)       /* О59.3: no gateway yet: its w
 	key(40, 0);
 	check("gset: as text: by the gateway", upto("^h> /board.png$", 1), 1);
 }
-static void pic_test(int esp)
+static void pic_test(int esp, unsigned long port)
 {
 	int px = cx, py = cy + 36;              /* the page's corner */
 	if (!esp) {                             /* the ZiFi32, the site remembered as pictures; no server to ask */
@@ -637,9 +638,38 @@ static void pic_test(int esp)
 	settled();
 	key(0x3F, 0);                           /* F6 */
 	check("pic: F6: as text", upto("^h> /board.png$", 1), 1);
+	check("pic: F6: text: pictures for all no more", cfg_has("\nview "), 0);
 	key(0x3F, 0);
 	check("pic: F6: as a picture", upto("^h> /pic/go/app$", 4), 1);
 	check("pic: not remembered", cfg_has("\npictures "), 0);
+	quiet(20000);
+	settled();
+	key(0x2D, 0xE0);                        /* Ctrl+-, twice */
+	check("pic: smaller", upto("^h> /pic/size/726-90$", 1), 1);
+	key(0x2D, 0xE0);
+	check("pic: smaller again", upto("^h> /pic/size/726-75$", 1), 1);
+	quiet(20000);
+	shot("pa");
+	check("pic: the zoom kept", cfg_has("\nzoom 75\n"), 1);
+	key(0x27, 0xE0);
+	check("pic: Ctrl+0", upto("^h> /pic/size/726-100$", 1), 1);
+	check("pic: the zoom as at first: no line", cfg_has("\nzoom "), 0);
+	check("pic: pictures for all sites", cfg_has("\nview pictures\n"), 1);
+	quiet(20000);
+	settled();
+	char t[60];
+	snprintf(t, sizeof t, "http://localhost:%lu/two\n", port);
+	key(0x4A, 0xE2);                        /* the start page, then an address typed: as a picture at once */
+	settled();
+	key(0x0F, 0xE0);
+	type(t);
+	check("pic: another page: a picture at once", upto("^h> /pic/go/two$", 1), 1);
+	check("pic: not asked of the site itself", count("^h> /two$"), 0);
+	quiet(20000);
+	settled();
+	key(0x3F, 0xE1);                        /* Shift+F6: without the gateway */
+	check("pic: Shift+F6: by itself", upto("^h> /two$", 1), 1);
+	check("pic: Shift+F6: nor the next ones", cfg_has("\nview "), 0);
 }
 /* О59.3: real sites by hand (tests/o37burrow/real.sh): /disk/script.txt: the address, then a command a line: w <ms>, a (until idle), s <frame>, k <key>,
  * c <x> <y> (in the window), t <letters> */
@@ -658,7 +688,7 @@ static void script_run(char *p)
 			quiet(1500);
 			if (mv_task_info(app, &tj) || tj.cpu_us - ti.cpu_us < 3000) break;
 		}
-		else if (p[0] == 'k') key(a, 0);
+		else if (p[0] == 'k') key(a, z);
 		else if (p[0] == 'c') click(a, z);
 		else if (p[0] == 't') type(p + 2);
 		else if (p[0] == 's') { shot(p + 2); say("script: %s at %lu ms\n", p + 2, (unsigned long)(mv_time_us() / 1000)); }
@@ -717,7 +747,7 @@ int32_t k_init_task(void *arg)
 	for (int k = 0; k < 1500 && !(came = win_at(APP_W, APP_H)); k++) quiet(10);
 	check("Burrow.mvx: the window", came, 1);
 	if (script[0]) { script_run(more); goto quit; }
-	if (strstr(mode, "pgate")) { pic_test(esp); goto quit; }
+	if (strstr(mode, "pgate")) { pic_test(esp, ph); goto quit; }
 	if (gset) { gset_test(pw); goto quit; }
 	if (gatem) { gate_test(mode); goto quit; }
 	if (webm) { web_test(esp); goto quit; }
