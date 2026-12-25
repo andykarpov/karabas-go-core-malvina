@@ -1,8 +1,8 @@
 # Aliens vs Humans: a repository of its own beside this one (andykarpov/malvina-aliens, private): make SDK=<this sdk>.
 # In the release image only (tools/mkrelease.sh). A new version: ver + show here, then mkstore.sh <key> <published catalog.txt> aliens
 outside
-ver 1
-show 1.0
+ver 2
+show 1.1
 os 0.12
 kind game
 name Aliens vs Humans

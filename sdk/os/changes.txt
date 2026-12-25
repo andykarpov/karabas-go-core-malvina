@@ -1,5 +1,9 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.26 2026-12-25
+Aliens vs Humans 1.1 is in the image: three ships, four weapons, difficulty levels. The system itself is as in 0.25.
+ru В образе «Инопланетяне и земляне» 1.1: три корабля, четыре оружия, сложность. Сама система — как 0.25.
+uk В образі «Прибульці й земляни» 1.1: три кораблі, чотири види зброї, складність. Сама система — як 0.25.
 = 0.25 2026-12-25
 Demos, a new group of the menu Programs: Shick Megademo, a remake of a ZX Spectrum megademo, and the tech demo
 ru «Демо», новая группа в меню «Программы»: Shick Megademo, ремейк с ZX Spectrum, и технодемо

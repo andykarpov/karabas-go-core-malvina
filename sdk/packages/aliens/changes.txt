@@ -1,3 +1,10 @@
+= 1.1 2026-12-25
+Three ships and four weapons to choose from, a hangar before every level.
+ru Три корабля и четыре оружия на выбор, ангар перед каждым уровнем.
+uk Три кораблі й чотири види зброї на вибір, ангар перед кожним рівнем.
+Three levels of difficulty; the game saved in 1.0 goes on.
+ru Три уровня сложности; сохранённая в 1.0 игра продолжается.
+uk Три рівні складності; збережена в 1.0 гра продовжується.
 = 1.0 2026-12-25
 The first version: ten levels, a map with saving, Russian and English
 ru Первая версия: десять уровней, карта с сохранением, русский и английский

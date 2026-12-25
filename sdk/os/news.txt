@@ -1,6 +1,6 @@
-Demos, a new group of the menu Programs: the tech demo comes with this update
-Shick Megademo is in the disk image; here install it from the Catalogue of programs
-ru «Демо», новая группа в меню «Программы»: технодемо приходит с этим обновлением
-ru Shick Megademo есть в образе диска, а здесь поставьте его из «Каталога программ»
-uk «Демо», нова група в меню «Програми»: технодемо приходить із цим оновленням
-uk Shick Megademo є в образі диска, а тут встановіть його з «Каталогу програм»
+Aliens vs Humans 1.1 is in the disk image: ships, weapons, difficulty; the system itself is as in 0.25
+In this system update the game from the Catalogue of programs
+ru «Инопланетяне и земляне» 1.1 — в образе диска; сама система — как 0.25
+ru В этой системе обновите игру из «Каталога программ»
+uk «Прибульці й земляни» 1.1 — в образі диска; сама система — як 0.25
+uk У цій системі оновіть гру з «Каталогу програм»
