@@ -8,7 +8,7 @@ static struct { char name[16]; uint32_t at, len; } dir[16]; static uint32_t many
 
 static int look(void)
 {
-	static const char *const path[] = { "1:/shick.dat", "0:/shick.dat", "0:/System/Games/shick.dat" };
+	static const char *const path[] = { "1:/malvina/System/Games/shick.dat", "0:/System/Games/shick.dat", "1:/shick.dat", "0:/shick.dat" };   /* the first: the Catalogue puts it on the card */
 	static uint32_t head[3] __attribute__((aligned(4)));
 	UINT got; int other = 0;
 	for (int i = 0; i < 2; i++) f_mount(&vol[i], i ? "1:" : "0:", 0);

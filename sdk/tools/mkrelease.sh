@@ -40,9 +40,17 @@ cp "$ROOT/build/book/malvina-en.pdf" "$D/malvina-en.pdf"
 mdel -i "$D/malvina/disk.img" ::System/Settings/locale.cfg 2>/dev/null || true   # English: the built-in language
 "$SDK/tools/imgstart.sh" "$D/malvina/disk.img" "$BUILD"   # О15.6, О31: the build into the kernel, the starter before it
 mcopy -o -i "$D/malvina/disk.img" "$SDK/llm/code.mvl" ::System/Bin/code.mvl   # О19: Malvina Code's own model
-make -s -C "$ROOT/demo" >/dev/null       # the tech demo (a bare program: Files starts it instead of the system, О22)
-mmd -i "$D/malvina/disk.img" ::Demo
-mcopy -o -i "$D/malvina/disk.img" "$ROOT/demo/build/malvdemo.mvx" ::Demo/malvdemo.mvx
+# the demos (О57.10; the user, 2026-12-25: in Programs/Demos, so in the menu): programs for the bare machine in System/Games, their starters in Programs/Demos
+make -s -C "$ROOT/demo" >/dev/null
+make -s -C "$ROOT/megademo" >/dev/null
+make -s -C "$SDK" "$ROOT/build/sdk/o4/demo_shick.mvx" "$ROOT/build/sdk/o4/demo_tech.mvx"
+mmd -i "$D/malvina/disk.img" ::Programs/Demos
+mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/demo_tech.mvx" ::Programs/Demos/TechDemo.mvx
+mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/demo_shick.mvx" ::Programs/Demos/Shick.mvx
+mcopy -o -i "$D/malvina/disk.img" "$ROOT/demo/build/malvdemo.mvx" ::System/Games/malvdemo.mvx
+mcopy -o -i "$D/malvina/disk.img" "$ROOT/megademo/build/megademo.mvx" ::System/Games/shick.mvx
+mcopy -o -i "$D/malvina/disk.img" "$ROOT/megademo/build/shick.dat" ::System/Games/shick.dat
+for l in ru uk ol zm; do mcopy -o -i "$D/malvina/disk.img" "$SDK/apps/demos/$l.cat" "::System/Locale/$l/demos.cat"; done
 mcopy -o -i "$D/malvina/disk.img" "$GAME/build/Workshop.mvx" ::Programs/Games/Workshop.mvx
 mcopy -o -i "$D/malvina/disk.img" "$GAME/build/Workshop.dat" ::System/Games/Workshop.dat       # its pictures and sounds, of the same build
 mcopy -o -i "$D/malvina/disk.img" "$GAME/ru.cat" ::System/Locale/ru/workshop.cat               # its Russian name in the menus
@@ -107,8 +115,9 @@ cats from a child's drawings; its words are in Russian. Aliens vs Humans (Progra
 (CC BY-NC-ND 4.0: share it unchanged, with the authors named, not for money).
 Malvina's Workshop (Programs, Games) is a puzzle game about chain reactions with a level designer;
 its sources: https://github.com/andykarpov/malvina-workshop (GPL 3.0).
-The tech demo: Files, Demo, malvdemo.mvx, about 4 minutes with music on the board's MIDI synthesizer. It takes the whole
-machine: save your work first; Space skips a part, Esc or F12 brings Malvina back.
+The demos (Programs, Demos), with music on the board's MIDI synthesizer: Malvina Tech Demo, about 4 minutes, and Shick Megademo, a remake
+of Shock Megademo for the ZX Spectrum (E.S.I., 1992; the pictures and the music follow the authors'), eight parts. A demo takes the whole
+machine: save your work first; Space goes to the next part, Esc or F12 brings Malvina back.
 Gamepads, a USB MIDI keyboard (it plays at once: Settings, Sound), the LED matrix: Programs, "Device check".
 Network (Wi-Fi of the ESP32 / ZiFi32): Settings, Network. Programs, Internet: Burrow (Gopher and Gemini), IRC chat, Plasma (a
 terminal of PLATO, the learning network of the 1970s: choose IRATA.ONLINE; its line in the list has the guest's name), Videotex (viewdata pages of the 1980s: NXtel, Telstar, TeeFax),

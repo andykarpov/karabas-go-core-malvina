@@ -1,0 +1,19 @@
+# Malvina OS: demos texts in "ol" (tools/catcheck.py --update; over each line its English)
+# Space: the next part. Esc: back to Malvina.
+2 Прабел — следущая часть, Esc — абратна в Malvina.
+# Malvina closes: what is not saved is lost.
+3 Malvina закроеццо: несахранённае прападёт.
+# Start
+4 Запустить
+# Cancel
+5 Атмена
+# The demo does not start (%d). Install it again from the Catalogue of programs.
+6 Дема ни запускаеццо (%d). Паставь иё занава ис «Каталога праграм».
+# Shock Megademo for the ZX Spectrum (E.S.I., 1992),
+20 Shock Megademo для ZX Spectrum (E.S.I., 1992),
+# drawn and played anew: eight parts, MIDI music.
+21 нарисавана и сыграна занава: восемь частей, MIDI.
+# What the machine can do: about four minutes of pictures
+30 На што способна машына: четыре минуты картинок
+# and music by MIDI.
+31 и музыки в MIDI.

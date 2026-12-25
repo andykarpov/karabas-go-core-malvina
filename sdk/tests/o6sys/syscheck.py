@@ -53,7 +53,7 @@ def folder16(path):
 def group16(path, k):
     """О44: a group's icon of wm (os/wm/groups.h, o44_groups.py --c): 0 Games, 1.. MVX2_G_*"""
     v = [int(x, 16) for x in re.findall(r'0x([0-9A-F]{4})', open(path).read().split('= {', 1)[1])]
-    return np.array(v, np.int32).reshape(4, 16, 16)[k]
+    return np.array(v, np.int32).reshape(-1, 16, 16)[k]
 
 
 def icon16(path, win):
