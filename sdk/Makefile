@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o5pipe \
+	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather o42dock o46plasma o46videotex o49bbs o53rip o54nap apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
@@ -1487,6 +1487,10 @@ $(O4)/o37burrow.mvx: $(O37BS)/burmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $
 o37burrow: $(O4)/o37burrow.mvx $(O4)/burrow.mvx $(O4)/font.img $(EMU) apps/burrow/ru.cat $(O37BS)/run.sh $(O37BS)/bursrv.py $(O37BS)/corehost.c $(O37BS)/o37check.py $(wildcard $(O37BS)/ref/*)
 	@$(O37BS)/run.sh $(O4) $(EMU) $(O4)/o37burrow.mvx $(O4)/burrow.mvx "$(MAKE) -s -C $(CURDIR) burrow-mut" $(O4)/font.img
 .PHONY: o37burrow
+# О59 o59web: «Норка»'s web core (HTTP, charsets, HTML, rows) on the PC
+o59web: apps/burrow/webcore.c apps/burrow/webcore.h apps/burrow/webtab.h tests/o59web/webhost.c tests/o59web/run.sh
+	@mkdir -p $(O4) && tests/o59web/run.sh $(O4)
+.PHONY: o59web
 # О46 o46plasma: «Плазма» (Plasma.mvx) on the fonts' disk against platosrv.py on the PC; platocore.c on the PC (platohost.c)
 O46PS := tests/o46plasma
 $(O4)/o46plasma.mvx: $(O46PS)/plamain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
