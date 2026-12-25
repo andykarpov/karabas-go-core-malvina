@@ -17,7 +17,7 @@ C = {1: dict(T=12, arp=(0, 1, 2, 3, 1, 2, 3, 2, 0, 1, 2, 3, 4, 3, 2, 1), rounds=
      4: dict(T=12, arp=(0, 1, 2, 1, 3, 1, 2, 1) * 2, rounds=1, four=1, low=69, sound=dict(riff=(5, 81, 74, 48, 46, 40), gate=(2, 90, 62, 42, 60, 50))),
      5: dict(T=12, calm=((0, 4), (56, 64), (76, 80)), arp=(0, 2, 1, 3, 2, 4, 3, 1) * 2, rounds=1, four=1, low=69, sound=dict(riff=(5, 87, 66, 46, 50, 30), high=(4, 80, 44, 78, 100, 60))),
      6: dict(T=12, arp=(0, 3, 1, 3, 2, 3, 1, 4) * 2, rounds=2, four=1, low=99, sound=dict(lead=(3, 80, 82, 60, 90, 54), gate=(2, 81, 54, 40, 50, 40), glass=(8, 98, 66, 92, 112, 50))),
-     7: dict(T=13.42, arp=(0, 2, 1, 2, 3, 1, 2, 4) * 2, rounds=1, four=0, low=74, sound=dict(gate=(2, 62, 70, 44, 50, 30), riff=(5, 87, 70, 54, 56, 40))),
+     7: dict(T=13.42, arp=(0,), rounds=1, four=0, low=0, sound=dict(bass=(0, 34, 124, 64, 8, 0), gate=(2, 30, 108, 26, 22, 0), lead=(3, 29, 120, 58, 54, 10), five=(4, 29, 92, 102, 22, 0), riff=(5, 29, 106, 84, 54, 10), pad=(7, 26, 112, 76, 70, 16), glass=(8, 27, 110, 52, 60, 24))),
      8: dict(T=12, calm=((24, 28), (72, 76), (96, 100), (120, 124)), arp=(0, 1, 2, 3, 2, 1, 3, 4) * 2, rounds=1, four=1, low=60, sound=dict(riff=(5, 81, 80, 50, 60, 44), glass=(8, 98, 64, 92, 112, 50))),
      9: dict(T=16, calm=((28, 32), (60, 64)), W=12, beat=3, arp=(0, 1, 2, 3, 2, 1, 0, 2, 4, 3, 2, 1), rounds=1, four=1, low=54, sound=dict(lead=(3, 82, 74, 60, 92, 54), riff=(5, 81, 74, 50, 60, 44), str=(11, 50, 52, 72, 100, 50)))}[P]
 T = C['T']; W = C.get('W', 16); BEAT = C.get('beat', 4); INS = dict(SOUND, **C['sound'])
@@ -43,7 +43,7 @@ def voice(k):
         elif t != '.':
             d = t[0] if t[0] in 'ksht' else ''; q = t[len(d):]; e = q.endswith('e'); q = q.rstrip('e'); r.append([i, 1, sorted(num(x) for x in q.split('/')) if q else [], d, e])
     return r
-V = [voice(k) for k in range(3)]
+V = [voice(k) for k in range(len(order[0]))]
 def role(n):                                             # of a voice's note
     ps = n[2]; pcs = {p % 12 for p in ps}
     if not ps: return ''
@@ -52,7 +52,7 @@ def role(n):                                             # of a voice's note
     if n[4] and max(ps) < C['low']: return 'riff'
     return 'tune'
 roles = [[(role(n), n) for n in v] for v in V]
-# parts 1 and 7: the tune is moved by octaves a whole phrase at a time (a rest of a bar ends one): one note alone moved falls out of the line and is heard as lost
+# part 1: the tune is moved by octaves a whole phrase at a time (a rest of a bar ends one): one note alone moved falls out of the line and is heard as lost
 MOVE = {}
 for v in roles:
     ph = []
@@ -90,12 +90,8 @@ for h in range(ONE * W // HALF):
             s -= sum(2.5 for p in pc if p not in SCALE); s += 1 if last and last[0] == root else 0
             if best is None or s > best[0]: best = (s, root, q)
     last = (best[1], best[2]); CH.append(last)
-if P == 7: CH = [x for b in order for x in (((5, ''), (3, '')) if b[2] == 'C0' else ((10, ''), (0, '')))]
-# part 7: its chords change where the original's do, off the beat: F, D# at 10, A# at 14; A#, C at 8, D# at 14
-SEG7 = {'C0': ((0, 5), (10, 3), (14, 10)), 'C1': ((0, 10), (8, 0), (14, 3))}
 first = next(c for c in CH if c); CH = [c or first for c in CH]; seat = {}
 def spans(b):                                            # of a bar: (from, how long, the chord)
-    if P == 7: s = SEG7[order[b][2]]; return [(a, (s[i + 1][0] if i + 1 < len(s) else W) - a, (r, '')) for i, (a, r) in enumerate(s)]
     h = b * W // HALF; return [(0, W, CH[h])] if CH[h] == CH[h + 1] else [(0, HALF, CH[h]), (HALF, HALF, CH[h + 1])]
 def at_(b, i): return next(c for a, l, c in spans(b) if a <= i < a + l)
 def chord(c):                                            # its notes near the middle, five of them for the runs
@@ -112,7 +108,7 @@ CALM = {b for a, z in C.get('calm', ()) for b in range(a, z)}
 LEVEL = [0 if not FULL[b] else 1 if 'bass' not in has[b] or b in CALM else 2 for b in range(ONE)]
 new = [b for b in range(ONE) if b % 4 == 0 and (b == 0 or FULL[b] != FULL[b - 1] or LEVEL[b] != LEVEL[b - 1] or has[b] ^ has[b - 1] & {'tune', 'chord', 'riff'} and b % 8 == 0)]
 QUIET = C.get('half'); SW = BEAT == 3
-for rd in range(C['rounds']):
+for rd in range(C['rounds'] if P != 7 else 0):
     R = rd * ONE * W; second = rd > 0 or C['rounds'] == 1
     # the three voices, every note of them
     for v in roles:
@@ -136,10 +132,10 @@ for rd in range(C['rounds']):
             elif r == 'riff':
                 p = ps[-1]; note('riff', s, ln * .82, p, 106 if acc else 90); note('five', s, ln * .7, p + 12, 72 if acc else 58)
             elif r == 'tune':
-                p, tall = MOVE[id(n_)] if P in (1, 7) else (0, 0); p += ps[-1]; lo, hi = (60, 92) if P in (1, 7) else (64, 88)
+                p, tall = MOVE[id(n_)] if P == 1 else (0, 0); p += ps[-1]; lo, hi = (60, 92) if P == 1 else (64, 88)
                 while p < lo: p += 12
                 while p > hi: p -= 12
-                v_ = 106 if acc else 96; note('lead', s, ln - .12 if ln > 1 else .85, p, v_); note('high', s, ln - .14 if ln > 1 else .7, (p - 12 if tall else p + 12) if P in (1, 7) else p + 12 if p < 79 else p, v_ - (30 if not second else 24))
+                v_ = 106 if acc else 96; note('lead', s, ln - .12 if ln > 1 else .85, p, v_); note('high', s, ln - .14 if ln > 1 else .7, (p - 12 if tall else p + 12) if P == 1 else p + 12 if p < 79 else p, v_ - (30 if not second else 24))
                 if ln >= 4:
                     for k in (1, 2, 3): note('glass', s + 3 * k - (0 if SW else .5), .45, p + (12 if p < 80 else 0), 76 - k * 16) if 3 * k < ln else None
                 if ln >= 2 and full and P in (2, 4, 9) : note('five', s, ln * .8, p - 12, 66)
@@ -187,6 +183,38 @@ for rd in range(C['rounds']):
         if turn and (nxt in new): note('rev', s0 + W - 6 if W > 12 else s0 + 7, 5, 60, 92)
         if b in new and (b or rd): drum(s0, CRASH, 104)
         elif b % 8 == 0 and full and b: drum(s0, CRASH, 84)
+# ---------------------------------------------------------------- part 7: a rock band, only what it plays, dry; nothing under it
+def band():
+    for st, ln, ps, d, e in V[0]:
+        i = st % W; b = st // W; fill = order[b][0] in ('A3', 'A9') and i >= 10
+        if ps: note('bass', st, ln * .9 if ln > 1 else .8, ps[0], 112 if i % 4 == 0 else 98)
+        if d == 'k': drum(st, KICK, 120 if i % 8 == 0 else 108)
+        if d == 's':
+            if fill and i > 11: drum(st, (50, 48, 45, 43)[i - 12], 104 + (i - 12) * 5)
+            else: drum(st, SNARE, 118 if i % 8 == 4 else 100)
+    for k, ins in ((1, 'lead'), (3, 'riff')):
+        for st, ln, ps, d, e in V[k]:
+            if ps: note(ins, st, ln - .1 if ln > 1 else .9, ps[0], (112 if st % 4 == 0 else 102) - (6 if ins == 'riff' else 0))
+    for st, ln, ps, d, e in V[2]:                        # two guitars, left and right: the right one leaves the lowest string out
+        for j, p in enumerate(ps):
+            note('gate', st, ln - .12 if ln > 1 else .5, p, 108 if ln > 1 else 80)
+            if j or len(ps) < 3: note('five', st, ln - .12 if ln > 1 else .5, p, 100 if ln > 1 else 70)
+    for b in range(ONE):
+        a, c = order[b][0], order[b][2]; s = b * W; fill = a in ('A3', 'A9'); stop = a == 'A1'; wide = len(c) == 3; end = 10 if fill else W
+        for i in range(0, end, 4 if wide else 2):
+            if stop and 4 < i < 8: continue               # the stop of the riff is silent
+            drum(s + i, RIDE if wide else HAT, (84 if i % 4 == 0 else 62))
+        if wide:
+            for i in range(2, end, 4): drum(s + i, RIDE, 56)
+        if b == 0 or order[b - 1][0] in ('A3', 'A9') or a == 'A1': drum(s, CRASH, 112)
+        if wide and b % 2 == 0: drum(s, CRASH, 100)
+        # before the music is let in these two are heard alone, afterwards they are silent (part7.c): a clean guitar runs over the chords, another one hums the tune
+        for h, (r, q) in enumerate({'C1': ((41, 3), (39, 4)), 'C2': ((46, 4), (48, 3)), 'C4': ((41, 3),), 'C5': ((39, 4),), 'C6': ((46, 4),), 'C7': ((48, 3),), 'C14': ((41, 3),), 'C15': ((39, 4),), 'C17': ((48, 4),), 'C18': ((49, 4),)}[c]):
+            run = (0, 7, 12, 12 + q) if c in ('C1', 'C2') else (0, 7, 12, 12 + q, 19, 12 + q, 12, 7)
+            for i, k in enumerate(run): note('glass', s + h * 8 + 2 * i, 3.4 if i < len(run) - 1 else 1.9, r + k, 96 if i == 0 else 78 if i % 2 == 0 else 70)
+    for st, ln, ps, d, e in V[1]:
+        if ps and order[st // W][1] not in ('B21', 'B22', 'B23', 'B24', 'B31', 'B32', 'B33', 'B34'): note('pad', st, ln - .1, ps[0], 92 if st % 4 == 0 else 82)
+if P == 7: band()
 # ---------------------------------------------------------------- into bytes
 for (ch, p), l in on.items():
     l.sort(); m = []
