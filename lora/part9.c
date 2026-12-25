@@ -53,7 +53,7 @@ void part9(void)
 		show(); pal256(pal); int first = t < STAY && cur == 4;
 		if (first) VID_WIN[0].ctrl = 0; else win(0, -off, 10, 800, CARD9_H, card[cur], 1600, WIN_EN | WIN_ARGB4444 | WIN_ALPHA(255));
 		if (k > 0) win(1, 800 - off, 10, 800, CARD9_H, card[nx], 1600, WIN_EN | WIN_ARGB4444 | WIN_ALPHA(255)); else VID_WIN[1].ctrl = 0;
-		win(2, 0, TXT, 800, ABC9_H, base, r.stride, WIN_EN | WIN_ARGB4444 | WIN_ALPHA(255)); win(7, 0, 0, 800, 600, silk + (uint32_t)(t >> 1) % 800, 1600, WIN_EN | WIN_CLUT8 | WIN_ALPHA(255));
+		win(2, 0, TXT, 800, ABC9_H, base, r.stride, WIN_EN | WIN_ARGB4444 | WIN_ALPHA(255)); win(7, -((t >> 1) % 800), 0, 1600, 600, silk, 1600, WIN_EN | WIN_CLUT8 | WIN_ALPHA(255));
 		for (int i = 0; i < 4; i++) {
 			int g = ++glint[i].g; if (g == 0) { glint[i].x = 440 + any(250); glint[i].y = 66 + any(56); if (first || k > -50) glint[i].g = -30; }
 			if (g > 47) glint[i].g = g = -20 - any(70);

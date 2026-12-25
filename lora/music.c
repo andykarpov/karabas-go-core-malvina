@@ -42,5 +42,11 @@ int song(int n)
 	if (!res_ram(s, tune, sizeof tune)) return 0;
 	go(); return 1;
 }
-void song_again(void) { mv_timer(0, 0); silence(); go(); }
+void song_again(void)                       /* in the middle of a picture: only the notes of the channels that were heard end (silence() takes 120 ms); the tune begins with its own setup */
+{
+	mv_timer(0, 0);
+	for (; left && !(*at & 0x80); at++, left--) if (!hush) mv_midi_send(at, 1);
+	for (int c = 0; c < 16; c++) if (song_mask >> c & 1) { uint8_t m[3] = { (uint8_t)(0xB0 | c), 123, 0 }; mv_midi_send(m, 3); }
+	go();
+}
 void song_stop(void) { mv_timer(0, 0); silence(); while (MIDI_STATUS & 31) ; }

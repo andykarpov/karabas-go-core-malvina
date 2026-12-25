@@ -17,7 +17,7 @@ void part7(void)
 	int loud = 0, was = 0, a1 = 0, a2 = 0, a3 = 0; fresh();
 	for (int t = 0; ; t++) {
 		int speed = 11; uint32_t b0 = ring_go(&r, speed), b1 = ring_go(&q, speed); if (r.i < was) r.i = q.i = YEAH7;       /* round again: from YEEEE ! */
-		was = r.i; if (!loud && r.i >= PLAY7 + 12) { loud = 1; song_mask = 0xFFFF; song_again(); fresh(); }
+		was = r.i; if (!loud && r.i >= PLAY7 + 12) { loud = 1; song_again(); song_mask = 0xFFFF; }
 		if (loud && loud < 256) loud++;
 		a1 += 96 + loud / 2; a2 += 128 + (loud * 3 >> 2); a3 += 24 + (loud >> 2); int o1 = (a1 >> 8) % BAND7, o2 = (a2 >> 8) % BAND7, o3 = a3 >> 8, in = t < 64 ? t * 4 : 256, dim = 150 + (loud * 106 >> 8), fl = loud > 1 && loud < 60 ? (60 - loud) * 4 : 0;
 		for (int i = 0; i < BAND7; i++) { int j = i + o1; if (j >= BAND7) j -= BAND7; uint32_t c = band[j]; if (dim < 256) c = mix(0, c, dim); if (fl) c = mix(c, 0xFFFFFF, fl); pal[i] = in < 256 ? mix(0, c, in) : c; }
