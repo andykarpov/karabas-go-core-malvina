@@ -64,6 +64,13 @@ int bh_parse(struct bh_doc *d, char *b, uint32_t n);            /* b: UTF-8, n b
 void bh_free(struct bh_doc *d);                                 /* not the text */
 int bh_needs_scripts(const struct bh_doc *d);
 
+/* the answers of a form as a GET's query ("a=1&b=2", in the page's charset cs): its length, -1 too long. submit: the button pressed, -1 none */
+int bh_query(const struct bh_doc *d, int form, int submit, int cs, char *out, size_t n);
+const char *bh_option(const struct bh_obj *o, int k, const char **value);      /* BO_SELECT: its label (value: what is sent), 0 none */
+
+/* ---- GIF: the first picture, RGB565 (malloc'd), what it does not cover = bg. 0, -1 not a GIF, over a million pixels or no memory; a cut file: what there is */
+int bh_gif(const uint8_t *b, uint32_t n, uint16_t bg, int *w, int *h, uint16_t **px);
+
 /* ---- rows */
 struct bh_seg { const char *s; int32_t len; int16_t x, w, link, obj; uint8_t style; };
 struct bh_row { int32_t y, seg; int16_t nseg, h, indent, num; uint8_t kind, quote; };   /* num: of the block, at its first row; else -1 */

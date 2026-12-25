@@ -820,3 +820,146 @@ const struct bh_seg *bh_seg_at(const struct bh_doc *d, int32_t x, int32_t y)
 	for (int32_t k = d->row[i].seg; k < d->row[i].seg + d->row[i].nseg; k++) if (x >= d->seg[k].x && x < d->seg[k].x + d->seg[k].w) return &d->seg[k];
 	return 0;
 }
+
+/* ---------------------------------------------------------------- a form's query */
+const char *bh_option(const struct bh_obj *o, int k, const char **value)
+{
+	if (o->kind != BO_SELECT || k < 0 || k >= o->nopt) return 0;
+	const char *t = o->opts;
+	while (k--) { t += strlen(t) + 1; t += strlen(t) + 1; }
+	const char *lb = t + strlen(t) + 1;
+	if (value) *value = t[0] == 1 && !t[1] ? lb : t;
+	return lb;
+}
+struct qs { char *p; size_t o, n; int cs, over; };
+static void q_raw(struct qs *q, const char *s) { for (; *s; s++) if (q->o + 1 < q->n) q->p[q->o++] = *s; else q->over = 1; }
+static void q_byte(struct qs *q, unsigned c)
+{
+	char t[4] = { (char)c, 0, 0, 0 };
+	if (c == ' ') t[0] = '+';
+	else if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '*')) {
+		t[0] = '%'; t[1] = "0123456789ABCDEF"[c >> 4 & 15]; t[2] = "0123456789ABCDEF"[c & 15];
+	}
+	q_raw(q, t);
+}
+static void q_text(struct qs *q, const char *s)
+{
+	const char *e = s + strlen(s);
+	uint32_t cp;
+	for (int k; s < e; s += k) {
+		if (!(k = seq(s, e, &cp))) { k = 1; continue; }
+		if (cp == '\n') { q_byte(q, 13); q_byte(q, 10); continue; }
+		if (cp < 0x80 || q->cs == BC_UTF8 || q->cs == BC_NONE) { for (int i = 0; i < k; i++) q_byte(q, (unsigned char)s[i]); continue; }
+		unsigned c = q->cs == BC_1252 && cp >= 0xA0 && cp < 0x100 ? cp : 0;
+		const uint16_t *t = q->cs == BC_1251 ? C1251 : q->cs == BC_KOI8 ? KOI8 : C1252;
+		for (unsigned i = 0; !c && i < (q->cs == BC_1252 ? 32u : 128u); i++) if (t[i] == cp) c = 128 + i;
+		if (c) { q_byte(q, c); continue; }
+		char num[16], *w = num + sizeof num;            /* not in that charset: as the browsers do, &#1234; */
+		*--w = 0;
+		*--w = ';';
+		do *--w = (char)('0' + cp % 10); while (cp /= 10);
+		*--w = '#';
+		*--w = '&';
+		for (; *w; w++) q_byte(q, (unsigned char)*w);
+	}
+}
+int bh_query(const struct bh_doc *d, int form, int submit, int cs, char *out, size_t n)
+{
+	struct qs q = { out, 0, n, cs, 0 };
+	for (int i = 0; i < d->nobj; i++) {
+		const struct bh_obj *o = &d->obj[i];
+		const char *v = o->value;
+		if (o->form != form || o->kind == BO_IMG || !o->name[0]) continue;
+		if ((o->kind == BO_CHECK || o->kind == BO_RADIO) && !o->on) continue;
+		if ((o->kind == BO_CHECK || o->kind == BO_RADIO) && !v[0]) v = "on";
+		if (o->kind == BO_SUBMIT && i != submit) continue;
+		if (o->kind == BO_SELECT && !bh_option(o, o->opt, &v)) continue;
+		if (q.o) q_raw(&q, "&");
+		q_text(&q, o->name);
+		q_raw(&q, "=");
+		q_text(&q, v);
+	}
+	if (n) out[q.o] = 0;
+	return q.over ? -1 : (int)q.o;
+}
+
+/* ---------------------------------------------------------------- GIF */
+struct lzw { uint16_t pre[4096]; uint8_t suf[4096], stk[4097]; };
+struct sub { const uint8_t *b; uint32_t i, n, left, acc; int bits; };  /* the data sub-blocks as a stream of codes */
+static int code_of(struct sub *s, int size)
+{
+	while (s->bits < size) {
+		if (!s->left) { if (s->i >= s->n || !(s->left = s->b[s->i++])) return -1; }
+		if (s->i >= s->n) return -1;
+		s->acc |= (uint32_t)s->b[s->i++] << s->bits;
+		s->bits += 8;
+		s->left--;
+	}
+	int c = (int)(s->acc & ((1u << size) - 1));
+	s->acc >>= size;
+	s->bits -= size;
+	return c;
+}
+int bh_gif(const uint8_t *b, uint32_t n, uint16_t bg, int *pw, int *ph, uint16_t **px)
+{
+	if (n < 13 || memcmp(b, "GIF8", 4)) return -1;
+	uint32_t w = b[6] | (uint32_t)b[7] << 8, h = b[8] | (uint32_t)b[9] << 8, i = 13;
+	const uint8_t *gct = 0, *ct;
+	uint32_t ng = 0, nc;
+	int clear = -1;                         /* the transparent colour */
+	if (b[10] & 0x80) { ng = 2u << (b[10] & 7); gct = b + i; i += 3 * ng; }
+	if (!w || !h || w > 4096 || h > 4096 || w * h > 1000000u) return -1;
+	for (;;) {
+		if (i + 10 > n) return -1;
+		if (b[i] == 0x2C) break;
+		if (b[i] != 0x21) return -1;
+		if (b[i + 1] == 0xF9 && b[i + 2] >= 4) clear = b[i + 3] & 1 ? b[i + 6] : -1;
+		for (i += 2; i < n && b[i]; i += b[i] + 1u) ;
+		i++;
+	}
+	uint32_t x0 = b[i + 1] | (uint32_t)b[i + 2] << 8, y0 = b[i + 3] | (uint32_t)b[i + 4] << 8;
+	uint32_t iw = b[i + 5] | (uint32_t)b[i + 6] << 8, ih = b[i + 7] | (uint32_t)b[i + 8] << 8;
+	int fl = b[i + 9];
+	i += 10;
+	ct = gct;
+	nc = ng;
+	if (fl & 0x80) { nc = 2u << (fl & 7); ct = b + i; i += 3 * nc; }
+	if (!ct || i >= n || !iw || !ih || b[i] < 1 || b[i] > 8) return -1;
+	int min = b[i++], size = min + 1, cc = 1 << min, next = cc + 2, old = -1, first = 0, c;
+	uint16_t *o = malloc(w * h * 2);
+	struct lzw *z = malloc(sizeof *z);
+	if (!o || !z) { free(o); free(z); return -1; }
+	for (uint32_t k = 0; k < w * h; k++) o[k] = bg;
+	uint16_t pal[256];
+	for (uint32_t k = 0; k < 256; k++) { const uint8_t *q = ct + 3 * k; pal[k] = k < nc ? (uint16_t)((q[0] & 0xF8) << 8 | (q[1] & 0xFC) << 3 | q[2] >> 3) : 0; }
+	struct sub s = { b, i, n, 0, 0, 0 };
+	uint32_t x = 0, y = 0, step = fl & 0x40 ? 8 : 1, pass = 0;
+	while ((c = code_of(&s, size)) >= 0 && c != cc + 1) {
+		if (c == cc) { size = min + 1; next = cc + 2; old = -1; continue; }
+		int in = c, sp = 0;
+		if (c > next || (c == next && old < 0) || (old < 0 && c > cc)) break;   /* broken */
+		if (c == next) { z->stk[sp++] = (uint8_t)first; c = old; }
+		while (c > cc + 1) { z->stk[sp++] = z->suf[c]; c = z->pre[c]; }
+		z->stk[sp++] = (uint8_t)(first = c);
+		if (old >= 0 && next < 4096) {
+			z->pre[next] = (uint16_t)old;
+			z->suf[next++] = (uint8_t)first;
+			if (next == 1 << size && size < 12) size++;
+		}
+		old = in;
+		while (sp && y < ih) {
+			int v = z->stk[--sp];
+			if (v != clear && x0 + x < w && y0 + y < h) o[(y0 + y) * w + x0 + x] = pal[v];
+			if (++x < iw) continue;
+			x = 0;
+			y += step;
+			while (y >= ih && step > 1) { static const uint8_t from[] = { 4, 2, 1 }, by[] = { 8, 4, 2 }; if (pass > 2) break; y = from[pass]; step = by[pass++]; }
+		}
+		if (y >= ih) break;
+	}
+	free(z);
+	*pw = (int)w;
+	*ph = (int)h;
+	*px = o;
+	return 0;
+}

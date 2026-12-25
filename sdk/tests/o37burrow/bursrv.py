@@ -53,6 +53,21 @@ def picture():
 PNG = picture()
 
 
+def logo():                                     # a GIF with a clear ground: the system reads none, «Норка» does
+    im = Image.new('P', (90, 60), 0)
+    im.putpalette([255, 0, 255, 200, 40, 40, 40, 90, 200, 250, 220, 60])
+    d = ImageDraw.Draw(im)
+    d.ellipse((2, 2, 57, 57), fill=1)
+    d.rectangle((30, 20, 87, 40), fill=2)
+    d.line((10, 50, 80, 8), fill=3, width=4)
+    b = io.BytesIO()
+    im.save(b, 'GIF', transparency=0)
+    return b.getvalue()
+
+
+GIF = logo()
+
+
 def menu(g):
     p = ports['g']
     def it(t, text, sel=''):
@@ -227,7 +242,7 @@ WEB = '''<!DOCTYPE html>
 <li>Дисководы: <a href="/demo.zip">чистка головок</a>
 <li>Встреча в субботу<ol><li>адрес<li>время</ol></ul>
 <table><tr><th>Плата<th>Год<tr><td>Karabas Mini G<td>2026</table>
-<img src="/board.png" width=180 height=60 alt="Плата в сборе">
+<img src="/board.png" width=180 height=60 alt="Плата в сборе"> <img src="logo.gif" alt="Клуб"> <img src="/photo.png" width=400 height=200 alt="Большое фото">
 <hr><form action="/find">Поиск по сайту: <input name=q size=24 value="лента"> <select name=s><option>везде<option selected>в архиве</select> <input type=submit value="Найти"></form>
 <blockquote>Цитата: старое железо живёт дольше.</blockquote>
 <pre>10 PRINT "HELLO"
@@ -265,6 +280,10 @@ def web(c):
             typ, b = 'text/html', ('<title>Блок питания</title><h1>Блок питания</h1><p>' + 'Сначала проверьте напряжение без нагрузки. ' * 3).encode('koi8-r')
         elif path == '/board.png':
             typ, b = 'image/png', PNG
+        elif path == '/logo.gif':
+            typ, b = 'image/gif', GIF
+        elif path.startswith('/find?'):
+            b = ('<title>Найдено</title><h1>Найдено</h1><p>' + path[6:].replace('&', '<br>')).encode()
         elif path == '/demo.zip':
             typ, b, more = 'application/zip', body(3000), 'Content-Length: 3000\r\n'
         else:

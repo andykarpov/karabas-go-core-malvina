@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "webcore.h"
+#include "gif.h"
 
 static int bad;
 static void ck(const char *what, int ok) { printf("%s %s\n", what, ok ? "ok" : "WRONG"); bad += !ok; }
@@ -173,6 +174,34 @@ int main(int argc, char **argv)
 	page("<p>one <a href=x>two</a>"); dump(400);
 	const struct bh_seg *g = bh_seg_at(&d, 36, 10);
 	ck("the segment at a point", g && g->link == 0 && bh_seg_at(&d, 4, 10)->link == -1 && !bh_seg_at(&d, 300, 10) && !bh_seg_at(&d, 4, 100));
+	/* a form's query */
+	page("<form action=/s><input name=q value='a b&amp;\xD0\xB6\xE2\x82\xAC\xE4\xB8\xAD'><input type=checkbox name=c checked><input type=checkbox name=d><input type=radio name=r value=2 checked>"
+	     "<select name=s><option value=1>uno<option selected>due</select><input type=submit name=go value=Go><input type=submit name=no value=No></form><input name=z value=1><input value=x>");
+	char q[200];
+	bh_query(&d, 0, 5, BC_UTF8, q, sizeof q); cks("query: utf-8", q, "q=a+b%26%D0%B6%E2%82%AC%E4%B8%AD&c=on&r=2&s=due&go=Go");
+	bh_query(&d, 0, -1, BC_1251, q, sizeof q); cks("query: cp1251, no button", q, "q=a+b%26%E6%88%26%2320013%3B&c=on&r=2&s=due");
+	bh_query(&d, 0, -1, BC_KOI8, q, sizeof q); ck("query: koi8-r", !strncmp(q, "q=a+b%26%D6%26%238364%3B", 24));
+	bh_query(&d, -1, -1, BC_UTF8, q, sizeof q); cks("query: outside the form", q, "z=1");
+	ck("query: too long", bh_query(&d, 0, -1, BC_UTF8, q, 20) == -1 && strlen(q) < 20);
+	const char *ov;
+	ck("option", !strcmp(bh_option(&d.obj[4], 0, &ov), "uno") && !strcmp(ov, "1") && !strcmp(bh_option(&d.obj[4], 1, &ov), "due") && !strcmp(ov, "due") && !bh_option(&d.obj[4], 2, 0));
+	/* GIF: gif.h by mkgif.py (PIL's files, the pixels wanted) */
+	for (unsigned k = 0; k < sizeof GIFS / sizeof GIFS[0]; k++) {
+		int gw = 0, gh = 0;
+		uint16_t *px = 0;
+		int r = bh_gif(GIFS[k].b, GIFS[k].n, 0x1234, &gw, &gh, &px);
+		ck(GIFS[k].name, !r && gw == GIFS[k].w && gh == GIFS[k].h && !memcmp(px, GIFS[k].px, (size_t)gw * (size_t)gh * 2));
+		free(px);
+		for (int f = 0; f < 600; f++) {         /* cut, spoiled: no crash */
+			uint32_t m = f % 2 ? rn(GIFS[k].n) : GIFS[k].n;
+			uint8_t *t = malloc(m + 1);
+			memcpy(t, GIFS[k].b, m);
+			if (m) for (uint32_t i = rn(6); i--;) t[rn(m)] = (uint8_t)rn(256);
+			px = 0;
+			if (!bh_gif(t, m, 0, &gw, &gh, &px)) free(px);
+			free(t);
+		}
+	}
 	/* any bytes: no crash (ASan), the rows sane at any width */
 	int ok = 1;
 	for (int k = 0; k < 4000 && ok; k++) {

@@ -338,7 +338,7 @@ static void files_test(void)
 static void web_test(int esp)
 {
 	if (!esp) {
-		quiet(4000);
+		quiet(9000);                            /* the pictures too */
 		shot("y1");
 		tabs(4);                                /* KOI8-R, no head at all */
 		key(40, 0);
@@ -347,6 +347,8 @@ static void web_test(int esp)
 		return;
 	}
 	check("web: the page asked", upto("^h> /$", 1), 1);
+	check("web: its small pictures after it", upto("^h> /board.png$", 1) && upto("^h> /logo.gif$", 1), 1);
+	quiet(1500);
 	shot("w1");
 	tabs(1);
 	shot("w2");
@@ -388,9 +390,29 @@ static void web_test(int esp)
 	settled();
 	key(0x2A, 0);
 	upto("^h> /$", 6);
+	upto("^h> /logo.gif$", 6);
+	quiet(1500);
 	key(0x4D, 0);                           /* End */
 	shot("w7");
-	check("web: a picture is not fetched by itself", count("^h> /board.png$"), 0);
+	check("web: a big picture is not fetched by itself", count("^h> /photo.png$"), 0);
+	tabs(6);                                /* the form: its field */
+	key(0x4A, 0);                           /* Home, Delete, letters; End, Backspace */
+	key(0x4C, 0);
+	type("zx");
+	key(0x4D, 0);
+	key(0x2A, 0);
+	shot("w8");
+	tabs(1);                                /* the list: the first row instead of the second */
+	key(40, 0);
+	quiet(300);
+	key(0x51, 0);
+	key(40, 0);
+	quiet(300);
+	shot("w9");
+	tabs(1);
+	key(40, 0);                             /* its button */
+	check("web: the form sent", upto("^h> /find.q=zx%D0%B5%D0%BD%D1%82&s=%D0%B2%D0%B5%D0%B7%D0%B4%D0%B5$", 1), 1);
+	shot("w10");
 	check("web: the host told", count("host"), 0);
 }
 int32_t k_init_task(void *arg)

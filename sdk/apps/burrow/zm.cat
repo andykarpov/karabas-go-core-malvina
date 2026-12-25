@@ -233,3 +233,11 @@
 140 сторінку собирають скрипти: видно тільки те, шо є без них
 # The ZiFi32 did not get the page and does not tell why: a redirect, no such page or no such server.
 141 ZiFi32 не получив сторінку і не каже чого: перенаправлення, нема такої сторінки або нема такого сервера.
+# This form is sent by POST: Burrow sends only GET for now
+142 Ця форма отправляється методом POST: «Норка» поки вміє тільки GET
+# The form is too long for an address
+143 Форма не влазить в адрес: дуже довга
+# FrogFind — a search of the web for old computers
+144 FrogFind — пошук у вебі для старих компів
+# Wiby — a search among simple sites
+145 Wiby — пошук по простим сайтам

@@ -111,7 +111,7 @@ static char *slurp(const char *path, int32_t *len)
 /* the bookmarks of the first start. Until 1.2.1 their titles were written down in the language of that day: a title out of
  * BM_OLD at such an address is taken for none (a user's own stays) */
 static const char *const BM_URL[] = { "gopher://gopher.floodgap.com/", "gopher://gopher.floodgap.com/7/v2/vs", "gemini://geminiprotocol.net/", "gopher://sdf.org/",
-	"gemini://bbs.geminispace.org/", "gemini://gemini.circumlunar.space/" };
+	"gemini://bbs.geminispace.org/", "gemini://gemini.circumlunar.space/", "http://frogfind.com/", "http://wiby.me/" };
 #define NDEF ((int)(sizeof BM_URL / sizeof BM_URL[0]))
 static const struct { uint8_t k; const char *t; } BM_OLD[] = {
 	{ 0, "Floodgap — the main Gopher server" }, { 0, "Floodgap — главный сервер Gopher" }, { 0, "Floodgap — головний сервер Gopher" },
@@ -135,6 +135,8 @@ static const char *bm_title(int i)
 	case 3: return T(62, "SDF — a community since 1987");
 	case 4: return T(63, "Geminispace BBS");
 	case 5: return T(64, "Circumlunar Space, the first Gemini server");
+	case 6: return T(144, "FrogFind — a search of the web for old computers");
+	case 7: return T(145, "Wiby — a search among simple sites");
 	}
 	return bms[i].url;
 }
@@ -424,8 +426,10 @@ end:
 	N.stage = 4;
 	return 0;
 }
+static int img = -1;                    /* О59: the net task fetches this object's picture, the page shown */
 static void net_stop(void)
 {
+	img = -1;
 	if (N.tid <= 0) return;
 	N.stop = 1;
 	mv_signal(N.tid, MV_SIG_BREAK);
@@ -445,6 +449,11 @@ static struct {
 	struct bu_page p;
 	struct bh_doc d;                /* K_HTML; its text: htext (raw: the answer as it came) */
 	char *htext;
+	int cs;                         /* its charset: a form is sent in it */
+	struct wimg *im;                /* the pictures, by object */
+	char **own;                     /* a field's new text, by object (the doc's value points there) */
+	int edsel, caret, selobj;       /* the field edited, the caret's byte in it; the list opened */
+	int nim, imoff;                 /* pictures asked for; no more of them */
 	char *raw;                      /* the answer (a file's, an image's bytes; the text parsed in place) */
 	uint32_t nraw;
 	mv_surface_t *img;
@@ -528,8 +537,14 @@ static int32_t web_wf(void *ctx, int style, const char *s, int32_t n)
 }
 static int32_t page_w(void) { return ww - SB_W; }
 static int32_t page_h(void) { return wh - TB_H - ST_H; }
+struct wimg { mv_surface_t *s; uint8_t st, own; int16_t w, h; };       /* st: 0 not asked, 1 shown, 2 no picture, 3 big: by a click */
 static void page_free(void)
 {
+	if (img >= 0) net_stop();
+	for (int i = 0; P.im && i < P.d.nobj; i++) if (P.im[i].own) mv_surface_free(P.im[i].s);
+	for (int i = 0; P.own && i < P.d.nobj; i++) free(P.own[i]);
+	free(P.im);
+	free(P.own);
 	bh_free(&P.d);
 	free(P.htext);
 	free(P.p.row);
@@ -539,7 +554,7 @@ static void page_free(void)
 	free(P.rowy);
 	if (P.img) mv_surface_free(P.img);
 	memset(&P, 0, sizeof P);
-	P.sel = P.hover = -1;
+	P.sel = P.hover = P.edsel = -1;
 }
 static void lay(void)
 {
@@ -687,12 +702,16 @@ static void show_tools(void)
 	show(ww - 42, 0, 42, TB_H);
 	show(0, TB_H - 3, ww, 3);
 }
+static void web_base(char *b, size_t n)
+{
+	if (!P.d.base[0] || bu_resolve(P.url, P.d.base, b, n)) snprintf(b, n, "%s", P.url);
+}
 static int web_url(int l, char *b, size_t n)   /* О59: a link; from nlink on: the picture of an object (a click shows it) */
 {
-	const char *s = l < 0 ? 0 : l < P.d.nlink ? P.d.link[l] : l - P.d.nlink < P.d.nobj ? P.d.obj[l - P.d.nlink].name : 0;
+	const char *s = l < 0 ? 0 : l < P.d.nlink ? P.d.link[l] : l - P.d.nlink < P.d.nobj && P.d.obj[l - P.d.nlink].kind == BO_IMG ? P.d.obj[l - P.d.nlink].name : 0;
 	char base[BU_URL + 300];
 	if (!s) return 0;
-	if (!P.d.base[0] || bu_resolve(P.url, P.d.base, base, sizeof base)) snprintf(base, sizeof base, "%s", P.url);
+	web_base(base, sizeof base);
 	return !bu_resolve(base, s, b, n);
 }
 static int link_url(int l, char *b, size_t n)  /* a link's address: 1 */
@@ -805,8 +824,41 @@ static void draw_msg(int32_t top)
 	P.but_y = y + 12 - top;
 	for (int i = 0; i < 2; i++) if (P.but[i]) but_draw(P.but[i], but_x(i), y + 12, i == 0, P.bsel == i && P.but[1]);
 }
+static struct bh_obj *web_field(void)           /* the text field selected, 0 none; its caret at the end at first */
+{
+	int k = P.sel - P.d.nlink;
+	if (P.kind != K_HTML || P.sel < 0 || k < 0 || k >= P.d.nobj) return 0;
+	struct bh_obj *o = &P.d.obj[k];
+	if (o->kind != BO_FIELD && o->kind != BO_PASS && o->kind != BO_AREA) return 0;
+	if (P.edsel != P.sel) { P.edsel = P.sel; P.caret = (int)strlen(o->value); }
+	return o;
+}
+static int u8next(const char *s) { int k = 1; while (((unsigned char)s[k] & 0xC0) == 0x80) k++; return k; }
+static void web_text(const struct bh_obj *o, int32_t x, int32_t y, int32_t room, int ed)        /* a field's text, the caret always seen */
+{
+	const char *v = o->value;
+	char stars[2 * 64 + 1];
+	int32_t c = ed ? P.caret : 0, st = 0;
+	if (o->kind == BO_PASS) {
+		int n = 0, at = 0;
+		for (const char *s = v; *s && n < 128; s += u8next(s)) { if (s - v < c) at = n + 1; stars[n++] = '*'; }
+		stars[n] = 0;
+		v = stars;
+		c = at;
+	}
+	if (o->kind == BO_AREA) for (int32_t k = 0; k < c; k++) if (v[k] == '\n') st = k + 1;
+	while (st < c && mv_text_width(r13, v + st, c - st) > room - 2) st += u8next(v + st);
+	text(r13, x, y, v + st, mv_text_fit(r13, v + st, (int32_t)strcspn(v + st, "\n"), room), C_TXT);
+	if (ed) fill(x + mv_text_width(r13, v + st, c - st), y - 12, 1, 16, C_TXT);
+}
 static void web_obj(const struct bh_obj *o, int32_t x, int32_t y, int link)
 {
+	const struct wimg *im = o->kind == BO_IMG && P.im ? &P.im[o - P.d.obj] : 0;
+	if (im && im->s) {
+		mv_rect_t from = { 0, 0, im->w < o->dw ? im->w : o->dw, im->h < o->dh ? im->h : o->dh };
+		mv_copy(os, x, y, im->s, &from);
+		return;
+	}
 	int32_t bw = o->dw, bh = o->dh, room = bw - 14;
 	const char *t = o->value;
 	uint32_t c = C_TXT;
@@ -828,8 +880,23 @@ static void web_obj(const struct bh_obj *o, int32_t x, int32_t y, int link)
 	if (o->kind == BO_SELECT) for (int32_t k = 0; k < 4; k++) fill(x + bw - 16 + k, y + 10 + k, 8 - 2 * k, 1, C_DIM);
 	frame(x, y, bw, bh, C_BOX);
 	if (bh < 14 || room < 8 || !f) return;
+	if (o->kind == BO_FIELD || o->kind == BO_PASS || o->kind == BO_AREA) {
+		web_text(o, x + 7, o->kind == BO_AREA ? y + 16 : y + bh / 2 + 5, room, o == web_field());
+		return;
+	}
 	int32_t n = (int32_t)strcspn(t, "\n"), k = mv_text_fit(f, t, n, room);
 	text(f, o->kind == BO_SUBMIT ? x + 15 : x + 7, o->kind == BO_IMG || o->kind == BO_AREA ? y + 16 : y + bh / 2 + 5, t, k < n && o->kind == BO_SUBMIT ? n : k, c);
+}
+static int web_tgt(const struct bh_seg *g)      /* what the keys and a click meet there: a link, an object of a form (nlink + it); -1 */
+{
+	return g->link >= 0 ? g->link : g->obj >= 0 && P.d.obj[g->obj].kind != BO_IMG ? P.d.nlink + g->obj : -1;
+}
+static int web_next(int s, int d)               /* the next one after s in the page's order (s < 0: the first, the last), -1 none */
+{
+	int32_t k = d > 0 ? -1 : P.d.nseg;
+	if (s >= 0) for (int32_t i = 0; i < P.d.nseg; i++) if (web_tgt(&P.d.seg[i]) == s) { k = i; if (d < 0) break; }
+	for (k += d; k >= 0 && k < P.d.nseg; k += d) if (web_tgt(&P.d.seg[k]) >= 0 && web_tgt(&P.d.seg[k]) != s) return web_tgt(&P.d.seg[k]);
+	return -1;
 }
 static void draw_web(int32_t top, int32_t pw, int32_t ph)
 {
@@ -843,12 +910,13 @@ static void draw_web(int32_t top, int32_t pw, int32_t ph)
 		for (int q = 0; q < r->quote; q++) fill(x0 - 12 - 14 * q, y, 3, h, C_QUOTE);
 		if (r->kind == BB_PRE) fill(x0 - 4, y, pw - PX - x0 + 4, h, C_PRE);
 		int32_t base = y + h - (r->kind == BB_H1 ? 8 : r->kind == BB_H2 ? 7 : r->kind == BB_H3 ? 6 : r->kind == BB_PRE ? 4 : 5);
+		for (int32_t k = r->seg; k < r->seg + r->nseg; k++) if (d->seg[k].obj >= 0 && d->obj[d->seg[k].obj].kind != BO_IMG && d->obj[d->seg[k].obj].dh == 24) { base = y + h - 10; break; }     /* as a field's own text */
 		if (r->num == 0) disc(x0 - 11, base - 5, 2, C_TXT);
 		else if (r->num > 0 && r13) { char b[12]; snprintf(b, sizeof b, "%d.", r->num); text(r13, x0 - 5 - mv_text_width(r13, b, -1), base, b, -1, C_TXT); }
 		for (int32_t k = r->seg; k < r->seg + r->nseg; k++) {
 			const struct bh_seg *g = &d->seg[k];
 			int32_t x = PX + g->x;
-			if (g->link >= 0 && g->link == P.sel) { fill(x - 2, y, g->w + 4, h, C_SEL); frame(x - 2, y, g->w + 4, h, C_SELB); }
+			if (web_tgt(g) >= 0 && web_tgt(g) == P.sel) { fill(x - 2, y, g->w + 4, h, C_SEL); frame(x - 2, y, g->w + 4, h, C_SELB); }
 			if (g->obj >= 0) { web_obj(&d->obj[g->obj], x, y + 3 + (h - 6 - d->obj[g->obj].dh) , g->link); continue; }
 			text(web_font(g->style), x, base, g->s, g->len, g->link >= 0 ? C_LINK : r->quote ? C_DIM : C_TXT);
 			if (g->link >= 0) fill(x, base + 2, g->w, g->link == P.hover ? 2 : 1, C_LINK);
@@ -1005,6 +1073,7 @@ static int zifi_can(const struct bu_url *bu)   /* the ZiFi32 can ask it: no sear
 	for (const char *s = bu->path; *s; s++) if ((unsigned char)*s <= ' ') return 0;
 	return 1;
 }
+static int quietly;                     /* О59: a picture for the page shown: nothing of the window changes */
 static int by_uart;                     /* О59: this https page by the ESP8266: the ZiFi32 did not get it */
 static void fetch(const struct bu_url *bu, const char *url)
 {
@@ -1044,6 +1113,7 @@ static void fetch(const struct bu_url *bu, const char *url)
 	N.t0 = mv_time_us();
 	struct mv_spawn sp = { sizeof sp, net_task, 0, 8192, MV_PRI_NORMAL, { 0 }, "burrow net" };
 	N.tid = mv_task_spawn(&sp);
+	if (quietly) { if (N.tid < 0) N.tid = 0; return; }
 	if (N.tid <= 0) { N.tid = 0; msg_page(K_ERR, 0, T(70, "The page did not open: no memory"), "", B_RETRY, 0); redraw(); return; }
 	loading = 1;
 	redraw();
@@ -1218,6 +1288,40 @@ static void dl_tick(void)                       /* the bar, twice a second the l
 	else show_page();
 }
 
+static mv_surface_t *pic_load(char *b, uint32_t n, uint32_t maxw, uint32_t maxh, int inline_, int *big)       /* a picture's bytes; inline_: one of a page, not over 320 x 240 */
+{
+	mv_surface_t *s = 0;
+	if (n > 13 && !memcmp(b, "GIF8", 4)) {  /* the system reads no GIF: the first picture of it (webcore.c) */
+		uint32_t c = C_PAGE;
+		int gw, gh;
+		uint16_t *px;
+		if (inline_ && ((unsigned char)b[6] | (unsigned char)b[7] << 8) * ((unsigned char)b[8] | (unsigned char)b[9] << 8) > 320 * 240) { *big = 1; return 0; }
+		if (bh_gif((const uint8_t *)b, n, (uint16_t)((c >> 8 & 0xF800) | (c >> 5 & 0x7E0) | (c >> 3 & 0x1F)), &gw, &gh, &px)) return 0;
+		int tw = gw, th = gh;
+		if ((uint32_t)tw > maxw) { th = th * (int)maxw / tw; tw = (int)maxw; }
+		if ((uint32_t)th > maxh) { tw = tw * (int)maxh / th; th = (int)maxh; }
+		if (tw < 1) tw = 1;
+		if (th < 1) th = 1;
+		if (tw != gw || th != gh)       /* smaller, in place: a row out is never below the row in */
+			for (int y = 0; y < th; y++) for (int x = 0; x < tw; x++) px[y * tw + x] = px[y * gh / th * gw + x * gw / tw];
+		if ((s = mv_surface_new((uint32_t)tw, (uint32_t)th, MV_FMT_RGB565, 0))) mv_put(s, 0, 0, px, (uint32_t)tw, (uint32_t)th, (uint32_t)tw * 2, MV_FMT_RGB565);
+		free(px);
+		return s;
+	}
+	mv_mkdir("/ram", 0755);
+	int32_t fd = mv_open("/ram/burrow.img", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	if (fd < 0) return 0;
+	mv_write(fd, b, n);
+	mv_close(fd);
+	struct mv_image_info ii = { .size = sizeof ii };
+	if (inline_ && (mv_image_info("/ram/burrow.img", &ii), ii.w * ii.h > 320 * 240)) *big = 1;     /* a JPEG of 1024 x 640 is read for 14 s */
+	else {
+		struct mv_image_load how = { sizeof how, "/ram/burrow.img", MV_FMT_RGB565, maxw, maxh, 0, 0 };
+		s = mv_image_load_ex(&how);
+	}
+	mv_unlink("/ram/burrow.img");
+	return s;
+}
 static void got_body(const struct bu_url *bu, char *body, uint32_t n, int kind)   /* kind: K_MENU, K_TEXT, K_GEM, K_IMAGE, K_FILE (a picture that did not open) */
 {
 	if (kind == K_IMAGE && N.code == FE_BIG) { free(body); file_card(load_url, bu, 0); return; }   /* too big to show: only a part of it is here */
@@ -1225,12 +1329,7 @@ static void got_body(const struct bu_url *bu, char *body, uint32_t n, int kind) 
 	fsize(sz, sizeof sz, n);
 	const char *pro = bu->scheme == BU_GEMINI ? "Gemini" : bu->scheme == BU_GOPHER ? "Gopher" : "HTTP";
 	if (kind == K_IMAGE) {
-		mv_mkdir("/ram", 0755);
-		int32_t fd = mv_open("/ram/burrow.img", MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
-		if (fd >= 0) { mv_write(fd, body, n); mv_close(fd); }
-		struct mv_image_load how = { sizeof how, "/ram/burrow.img", MV_FMT_RGB565, (uint32_t)(page_w() - 2 * PX), 2047, 0, 0 };
-		mv_surface_t *s = fd >= 0 ? mv_image_load_ex(&how) : 0;
-		mv_unlink("/ram/burrow.img");
+		mv_surface_t *s = pic_load(body, n, (uint32_t)(page_w() - 2 * PX), 2047, 0, 0);
 		if (s) {
 			page_free();
 			P.kind = K_IMAGE;
@@ -1367,7 +1466,8 @@ static void web_got(const struct bu_url *bu, char *body, uint32_t n)   /* О59: 
 	}
 	if (k == K_IMAGE || k == K_FILE) { got_body(bu, body, n, k); return; }
 	uint32_t m = 0;
-	char *u8 = bh_utf8(body, n, bh_sniff(cs, body, n), &m);
+	int set = bh_sniff(cs, body, n);
+	char *u8 = bh_utf8(body, n, set, &m);
 	if (!u8) { free(body); msg_page(K_ERR, 0, T(77, "The page did not open"), T(87, "Not enough memory for the page."), B_RETRY, 0); return; }
 	if (k == K_TEXT) { free(body); got_body(bu, u8, m, K_TEXT); return; }
 	char sz[32];
@@ -1377,11 +1477,88 @@ static void web_got(const struct bu_url *bu, char *body, uint32_t n)   /* О59: 
 	P.raw = body;
 	P.nraw = n;
 	P.htext = u8;
+	P.cs = set;
 	if (bh_parse(&P.d, u8, m)) P.d.cut = 1;
+	P.im = P.d.nobj ? calloc((size_t)P.d.nobj, sizeof *P.im) : 0;
 	snprintf(P.title, sizeof P.title, "%s", P.d.title && P.d.title[0] ? P.d.title : bu->host);
 	int l = st == 200 ? snprintf(P.status, sizeof P.status, "%s · %s", bu->scheme == BU_HTTPS ? "HTTPS" : "HTTP", sz) : snprintf(P.status, sizeof P.status, "HTTP %d · %s", st, sz);
 	if (P.d.cut) snprintf(P.status + l, sizeof P.status - (size_t)l, " · %s", T(87, "Not enough memory for the page."));
 	else if (bh_needs_scripts(&P.d)) snprintf(P.status + l, sizeof P.status - (size_t)l, " · %s", T(140, "scripts build this page: Burrow shows only what is there without them"));
+}
+#define IMG_MAX 24                      /* pictures of a page fetched by themselves */
+#define IMG_BYTES 65536
+static void img_next(void)                      /* the page is shown: its next small picture, in the background */
+{
+	if (P.kind != K_HTML || !P.im || P.imoff || P.nim >= IMG_MAX) return;
+	for (int i = 0; i < P.d.nobj; i++) {
+		struct bh_obj *o = &P.d.obj[i];
+		if (o->kind != BO_IMG || P.im[i].st) continue;
+		char to[BU_URL + 300];
+		struct bu_url bu;
+		if ((int32_t)o->w * o->h > 320 * 240) { P.im[i].st = 3; continue; }
+		if (!web_url(P.d.nlink + i, to, sizeof to) || bu_parse(to, &bu) || (bu.scheme != BU_HTTP && bu.scheme != BU_HTTPS)) { P.im[i].st = 2; continue; }
+		if (bu.scheme == BU_HTTPS && !joined(MV_NET_ESP32)) { P.im[i].st = 3; continue; }     /* a handshake of the 68000: 8 - 20 s each */
+		static char keep[sizeof load_url];
+		snprintf(keep, sizeof keep, "%s", load_url);
+		quietly = 1;
+		fetch(&bu, to);
+		quietly = 0;
+		snprintf(load_url, sizeof load_url, "%s", keep);
+		if (!N.tid) { P.imoff = 1; return; }
+		img = i;
+		P.nim++;
+		return;
+	}
+	P.imoff = 1;                            /* all asked */
+}
+static void img_look(void)                      /* the picture on its way: too long, or here */
+{
+	int i = img;
+	if (N.stage != 4) { if (N.n > IMG_BYTES) { net_stop(); P.im[i].st = 3; } return; }
+	int32_t code;
+	mv_task_wait(N.tid, &code, 1000000);
+	N.tid = 0;
+	img = -1;
+	char *b = N.buf;
+	uint32_t n = N.n;
+	N.buf = 0;
+	P.im[i].st = 2;
+	if (N.code == FE_OK && b && !N.by_fetch) {
+		int hl = bh_http(b, n, &HH);
+		if (hl <= 0 || HH.status / 100 != 2) n = 0;
+		else {
+			n -= (uint32_t)hl;
+			memmove(b, b + hl, n);
+			if (HH.chunked) { int32_t m = bh_unchunk(b, n); n = m > 0 ? (uint32_t)m : 0; }
+		}
+	}
+	struct bh_obj *o = &P.d.obj[i];
+	int big = 0;
+	mv_surface_t *s = N.code == FE_OK && b && n ? pic_load(b, n, (uint32_t)(o->w ? o->dw : page_w() - 2 * PX), (uint32_t)(o->h ? o->dh : 2047), 1, &big) : 0;
+	free(b);
+	if (big) P.im[i].st = 3;
+	if (!s) return;
+	struct mv_surface_info si = { .size = sizeof si };
+	mv_surface_info(s, &si);
+	int32_t was = P.total, ry = 0;
+	int fits = o->w && o->h;
+	for (int k = i; k < P.d.nobj; k++) {    /* the same picture elsewhere on the page (a list's points) */
+		struct bh_obj *q = &P.d.obj[k];
+		if (k != i && (q->kind != BO_IMG || P.im[k].st || strcmp(q->name, o->name) || q->w != o->w || q->h != o->h)) continue;
+		P.im[k] = (struct wimg){ s, 1, k == i, (int16_t)si.w, (int16_t)si.h };
+		if (k != i && !fits) { q->w = (int16_t)si.w; q->h = (int16_t)si.h; }
+	}
+	if (!fits) {                            /* its size was not told: the rows again, what is on the screen stays */
+		for (int32_t r = 0; r < P.d.nrow; r++) for (int32_t g = P.d.row[r].seg; g < P.d.row[r].seg + P.d.row[r].nseg; g++) if (P.d.seg[g].obj == i) ry = P.d.row[r].y;
+		o->w = (int16_t)si.w;
+		o->h = (int16_t)si.h;
+		int32_t sc = scroll;
+		lay();
+		scroll = ry + 10 < sc ? sc + P.total - was : sc;
+		scroll_set();
+	}
+	draw_page();
+	show_page();
 }
 static void fetched(void)                       /* the task ended: its answer to a page */
 {
@@ -1645,7 +1822,7 @@ static void dlg_ok(void)
 }
 
 /* ---------------------------------------------------------------- the actions */
-enum { A_OPEN = 1, A_SAVE, A_QUIT, A_CUT, A_COPY, A_PASTE, A_ALL, A_RELOAD, A_STOP, A_HOME, A_BACK, A_FWD, A_MARK, A_ABOUT, A_KEYS, A_BM0 = 100 };
+enum { A_OPEN = 1, A_SAVE, A_QUIT, A_CUT, A_COPY, A_PASTE, A_ALL, A_RELOAD, A_STOP, A_HOME, A_BACK, A_FWD, A_MARK, A_ABOUT, A_KEYS, A_BM0 = 100, A_OPT0 = 2000 };
 static struct mv_menu_item menu[48];
 static int nmenu;
 static void item(const char *t, uint32_t id, uint16_t fl, uint8_t lv, uint32_t key, uint32_t mods)
@@ -1801,10 +1978,117 @@ static void about(void)
 	const char *const what[] = { T(110, "The web, Gopher and Gemini: pages, menus, texts, pictures"), 0 };
 	mv_about_show(&(struct mv_about){ .title = T(19, "About"), .name = T(0, "Burrow"), .version = T(111, "Version %s"), .what = what });
 }
+static void web_show(void) { draw_page(); show_page(); draw_status(); show(0, wh - ST_H, ww, ST_H); }
+static void web_send(int form, int submit)      /* О59: a form: its answers in the address (GET) */
+{
+	static char to[BU_URL + 300], q[BU_URL];
+	if (form < 0 || form >= P.d.nform) return;
+	int r = P.d.form[form].post ? 0 : bh_query(&P.d, form, submit, P.cs, q, sizeof q);
+	if (P.d.form[form].post) snprintf(P.status, sizeof P.status, "%s", T(142, "This form is sent by POST: Burrow sends only GET for now"));
+	else if (r < 0) snprintf(P.status, sizeof P.status, "%s", T(143, "The form is too long for an address"));
+	else {
+		web_base(to, sizeof to);
+		if (P.d.form[form].action[0]) {
+			static char a[BU_URL + 300];
+			if (bu_resolve(to, P.d.form[form].action, a, sizeof a)) return;
+			snprintf(to, sizeof to, "%s", a);
+		} else snprintf(to, sizeof to, "%s", P.url);
+		to[strcspn(to, "?#")] = 0;
+		size_t l = strlen(to);
+		if (l + (size_t)r + 2 < BU_URL) { snprintf(to + l, sizeof to - l, "?%s", q); go(to, 1); return; }
+		snprintf(P.status, sizeof P.status, "%s", T(143, "The form is too long for an address"));
+	}
+	P.sel = -1;
+	web_show();
+}
+static void web_do(int k)                       /* a click, Enter or a space on an object of a form */
+{
+	struct bh_obj *o = &P.d.obj[k];
+	P.sel = P.d.nlink + k;
+	if (o->kind == BO_CHECK) o->on = !o->on;
+	else if (o->kind == BO_RADIO) { for (int i = 0; i < P.d.nobj; i++) if (P.d.obj[i].kind == BO_RADIO && P.d.obj[i].form == o->form && !strcmp(P.d.obj[i].name, o->name)) P.d.obj[i].on = i == k; }
+	else if (o->kind == BO_SUBMIT) { web_send(o->form, k); return; }
+	else if (o->kind == BO_SELECT) {
+		static struct mv_menu_item m[MV_MENU_ITEMS];
+		int n = 0, from = o->nopt > MV_MENU_ITEMS && o->opt > MV_MENU_ITEMS / 2 ? o->opt - MV_MENU_ITEMS / 2 : 0;
+		if (from + MV_MENU_ITEMS > o->nopt && from) from = o->nopt - MV_MENU_ITEMS;
+		memset(m, 0, sizeof m);
+		for (int i = from; i < o->nopt && n < MV_MENU_ITEMS; i++, n++) {
+			m[n].text = bh_option(o, i, 0);
+			if (!m[n].text[0]) m[n].text = " ";
+			m[n].id = A_OPT0 + (uint32_t)i;
+			m[n].level = 1;
+			m[n].flags = i == o->opt ? MV_MENU_CHECKED : 0;
+		}
+		P.selobj = k;
+		for (int32_t r = 0; r < P.d.nrow && n; r++) for (int32_t g = P.d.row[r].seg; g < P.d.row[r].seg + P.d.row[r].nseg; g++)
+			if (P.d.seg[g].obj == k) mv_menu_popup(w, m, (uint32_t)n, PX + P.d.seg[g].x, TB_H - scroll + 10 + P.d.row[r].y + P.d.row[r].h - 3);
+	}
+	web_show();
+}
+static void web_put(struct bh_obj *o, int at, int cut, const char *ins)        /* the field's text: cut bytes at at out, ins in */
+{
+	int k = (int)(o - P.d.obj), n = (int)strlen(o->value), l = (int)strlen(ins);
+	if (!P.own && !(P.own = calloc((size_t)P.d.nobj, sizeof *P.own))) return;
+	char *t = n - cut + l < BU_URL ? malloc((size_t)(n - cut + l + 1)) : 0;
+	if (!t) return;
+	memcpy(t, o->value, (size_t)at);
+	memcpy(t + at, ins, (size_t)l);
+	memcpy(t + at + l, o->value + at + cut, (size_t)(n - at - cut + 1));
+	free(P.own[k]);
+	P.own[k] = o->value = t;
+	P.caret = at + l;
+}
+static int web_key(struct bh_obj *o, uint32_t k)       /* a key in a field: 1 taken (the letters come as MV_EV_CHAR) */
+{
+	const char *v = o->value;
+	int c = P.caret, n = (int)strlen(v), b = c;
+	if (b > 0) do b--; while (b > 0 && ((unsigned char)v[b] & 0xC0) == 0x80);
+	switch (k) {
+	case 0x50: P.caret = b; break;
+	case 0x4F: if (c < n) P.caret = c + u8next(v + c); break;
+	case 0x4A: P.caret = 0; break;
+	case 0x4D: P.caret = n; break;
+	case 0x2A: if (c > b) web_put(o, b, c - b, ""); break;
+	case 0x4C: if (c < n) web_put(o, c, u8next(v + c), ""); break;
+	case 0x28: if (o->kind == BO_AREA) { web_put(o, c, 0, "\n"); break; }
+		{ int s = -1; for (int i = P.d.nobj; i--;) if (P.d.obj[i].kind == BO_SUBMIT && P.d.obj[i].form == o->form) s = i;
+		  web_send(o->form, s); return 1; }     /* as the first button */
+	case 0x2C: return 1;                    /* a space comes as a letter */
+	case 0x29: P.sel = -1; break;
+	default: return 0;
+	}
+	web_show();
+	return 1;
+}
+static void web_char(uint32_t c)
+{
+	struct bh_obj *o = web_field();
+	char t[5] = "";
+	if (!o || c < 32 || c == 127) return;
+	if (c < 0x80) t[0] = (char)c;
+	else if (c < 0x800) { t[0] = (char)(0xC0 | c >> 6); t[1] = (char)(0x80 | (c & 63)); }
+	else if (c < 0x10000) { t[0] = (char)(0xE0 | c >> 12); t[1] = (char)(0x80 | (c >> 6 & 63)); t[2] = (char)(0x80 | (c & 63)); }
+	else { t[0] = (char)(0xF0 | c >> 18); t[1] = (char)(0x80 | (c >> 12 & 63)); t[2] = (char)(0x80 | (c >> 6 & 63)); t[3] = (char)(0x80 | (c & 63)); }
+	web_put(o, P.caret, 0, t);
+	web_show();
+}
+static void web_paste(struct bh_obj *o)
+{
+	static char t[BU_URL];
+	int32_t n = mv_clip_get("text/plain;charset=utf-8", t, sizeof t - 1);
+	if (n <= 0) return;
+	if (n > (int32_t)sizeof t - 1) for (n = sizeof t - 1; n > 0 && ((unsigned char)t[n] & 0xC0) == 0x80;) n--;       /* cut at a whole letter */
+	t[n] = 0;
+	for (char *s = t; *s; s++) if ((unsigned char)*s < 32 && !(*s == '\n' && o->kind == BO_AREA)) *s = ' ';
+	web_put(o, P.caret, 0, t);
+	web_show();
+}
 static void open_link(int link)
 {
 	char to[BU_URL + 300];
 	if (P.kind == K_START) { if (link >= 0 && link < nbm) go(bms[link].url, 1); return; }
+	if (P.kind == K_HTML && link >= P.d.nlink && P.d.obj[link - P.d.nlink].kind != BO_IMG) { web_do(link - P.d.nlink); return; }
 	if (P.kind == K_HTML ? !web_url(link, to, sizeof to) : bu_link_url(&P.p, P.url, link, to, sizeof to)) return;
 	go(to, 1);
 }
@@ -1830,17 +2114,17 @@ static int link_span(int s, int32_t *y0, int32_t *y1)   /* the page rows of link
 	*y0 = *y1 = -1;
 	if (P.kind == K_START) { *y0 = 56 + s * 44; *y1 = *y0 + 44; return 1; }
 	if (P.kind == K_HTML) for (int32_t i = 0; i < P.d.nrow; i++) for (int32_t k = P.d.row[i].seg; k < P.d.row[i].seg + P.d.row[i].nseg; k++)
-		if (P.d.seg[k].link == s) { if (*y0 < 0) *y0 = P.d.row[i].y + 10; *y1 = P.d.row[i].y + P.d.row[i].h + 10; }
+		if (web_tgt(&P.d.seg[k]) == s) { if (*y0 < 0) *y0 = P.d.row[i].y + 10; *y1 = P.d.row[i].y + P.d.row[i].h + 10; }
 	if (P.rowy) for (int i = 0; i < P.p.nrow; i++) if (P.p.row[i].link == s) { if (*y0 < 0) *y0 = P.rowy[i]; *y1 = P.rowy[i + 1]; }
 	return *y0 >= 0;
 }
 static int lynx(int d)                          /* О38, ↑ ↓ as in Lynx: the next link on the screen selected; 0: none there */
 {
-	int n = link_n();
+	int n = P.kind == K_HTML ? P.d.nlink + P.d.nobj : link_n(), web = P.kind == K_HTML;
 	int32_t top = scroll, bot = scroll + page_h();
-	for (int s = P.sel < 0 ? (d > 0 ? 0 : n - 1) : P.sel + d; s >= 0 && s < n; s += d) {
+	for (int s = web ? web_next(P.sel, d) : P.sel < 0 ? (d > 0 ? 0 : n - 1) : P.sel + d; s >= 0 && s < n; s = web ? web_next(s, d) : s + d) {
 		int32_t y0, y1;
-		if (!link_is(s) || !link_span(s, &y0, &y1)) continue;
+		if ((!web && !link_is(s)) || !link_span(s, &y0, &y1)) continue;
 		if (y0 >= top && y1 <= bot) { P.sel = s; return 1; }
 		if (d > 0 ? y0 >= bot : y1 <= top) return 0;   /* beyond the screen */
 	}
@@ -1849,12 +2133,17 @@ static int lynx(int d)                          /* О38, ↑ ↓ as in Lynx: the
 static void next_link(int d)
 {
 	int n = link_n();
+	if (P.kind == K_HTML) {
+		int s = web_next(P.sel, d);
+		if (s < 0) s = web_next(-1, d);
+		if (s >= 0) { P.sel = s; sel_visible(); draw_page(); show_page(); }
+		return;
+	}
 	for (int k = 0, s = P.sel; k < n; k++) {
 		s += d;
 		if (s < 0) s = n - 1;
 		if (s >= n) s = 0;
-		int32_t y0, y1;
-		if (link_is(s) && (P.kind != K_HTML || link_span(s, &y0, &y1))) {       /* a link with nothing in it: not seen */ P.sel = s; sel_visible(); draw_page(); show_page(); return; }
+		if (link_is(s)) { P.sel = s; sel_visible(); draw_page(); show_page(); return; }
 	}
 }
 static int link_at(int32_t x, int32_t y)        /* the link under the mouse, -1 */
@@ -1864,7 +2153,7 @@ static int link_at(int32_t x, int32_t y)        /* the link under the mouse, -1 
 	if (P.kind == K_START) { int i = (py - 56) / 44; return py >= 56 && i < nbm ? i : -1; }
 	if (P.kind == K_HTML) {
 		const struct bh_seg *g = bh_seg_at(&P.d, x - PX, py - 10);
-		return !g ? -1 : g->link >= 0 ? g->link : g->obj >= 0 && P.d.obj[g->obj].kind == BO_IMG ? P.d.nlink + g->obj : -1;
+		return !g ? -1 : g->link >= 0 ? g->link : g->obj >= 0 ? P.d.nlink + g->obj : -1;
 	}
 	if (!P.rowy) return -1;
 	for (int i = 0; i < P.p.nrow; i++) if (py >= P.rowy[i] && py < P.rowy[i + 1]) {
@@ -1901,6 +2190,15 @@ static void press(int b)
 static void act(uint32_t id)
 {
 	if (id >= A_BM0 && id < A_BM0 + (uint32_t)nbm) { go(bms[id - A_BM0].url, 1); return; }
+	if (id >= A_OPT0) {                     /* О59: a row of a form's list */
+		if (P.kind == K_HTML && P.selobj < P.d.nobj && (int)(id - A_OPT0) < P.d.obj[P.selobj].nopt) { P.d.obj[P.selobj].opt = (int16_t)(id - A_OPT0); web_show(); }
+		return;
+	}
+	if (page_focus && web_field() && (id == A_PASTE || id == A_COPY)) {
+		if (id == A_PASTE) web_paste(web_field());
+		else if (web_field()->kind != BO_PASS) mv_clip_put("text/plain;charset=utf-8", web_field()->value, (uint32_t)strlen(web_field()->value));
+		return;
+	}
 	switch (id) {
 	case A_OPEN: mv_ui_focus(u, e_addr); mv_ui_edit(u, MV_UI_ALL); page_focus = 0; break;
 	case A_SAVE: save_as(); break;
@@ -1957,7 +2255,7 @@ static void resize(int32_t nw, int32_t nh)
 }
 static uint32_t due(void)
 {
-	uint32_t t = u ? mv_ui_timeout(u) : MV_FOREVER, d = loading ? 80000 : MV_FOREVER;   /* the strip runs */
+	uint32_t t = u ? mv_ui_timeout(u) : MV_FOREVER, d = loading || img >= 0 ? 80000 : MV_FOREVER;   /* the strip runs */
 	return t < d ? t : d;
 }
 static void fonts(void)
@@ -1974,6 +2272,8 @@ static void relay(void) { int32_t s = scroll; lay(); scroll = s; scroll_set(); }
 static void page_key(uint32_t k, uint32_t m)
 {
 	int32_t ph = page_h();
+	if (web_field() && web_key(web_field(), k)) return;
+	if (k == 0x2C && P.kind == K_HTML && P.sel >= P.d.nlink) k = 0x28;      /* a space on a box, a button */
 	switch (k) {
 	case 0x51: if (!lynx(1)) scroll += 20; break;  /* ↓: the next link on the screen, else a line on */
 	case 0x52: if (!lynx(-1)) scroll -= 20; break; /* ↑ */
@@ -2041,6 +2341,8 @@ int main(int argc, char **argv)
 	int shown_stage = -1;
 	uint32_t shown_n = 0;
 	while (!quit) {
+		if (img >= 0) img_look();
+		if (img < 0 && !loading) img_next();
 		int got = mv_event(&ev, due()) == 1;
 		if (th_new()) { fonts(); relay(); draw_all(); }
 		if (loading && N.stage == 4) {
@@ -2096,6 +2398,7 @@ int main(int argc, char **argv)
 			uint32_t k = ev.key, m = ev.mods & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_GUI | MV_MOD_SHIFT);
 			if (m == MV_MOD_ALT && (k == 0x50 || k == 0x4F)) { back(k == 0x50 ? -1 : 1); menu_set(); break; }
 			if (k == 0x29 && loading) { act(A_STOP); break; }
+			if (k == 0x29 && img >= 0) { net_stop(); P.imoff = 1; break; }
 			if (k == 0x29 && !page_focus) { page_focus = 1; mv_ui_focus(u, 0); addr_set(cur); break; }
 			if (page_focus && !(m & (MV_MOD_CTRL | MV_MOD_ALT | MV_MOD_GUI))) { page_key(k, m); menu_set(); break; }
 			if (mv_ui_event(u, &ev, &a) == 1 && a.id == e_addr && a.what == MV_UI_ENTER) {
@@ -2106,6 +2409,10 @@ int main(int argc, char **argv)
 			}
 			break;
 		}
+		case MV_EV_CHAR:
+			if (page_focus) { if (!(ev.mods & (MV_MOD_CTRL | MV_MOD_GUI))) web_char(ev.ch); }
+			else mv_ui_event(u, &ev, &a);
+			break;
 		case MV_EV_MOUSE_MOVE:
 			hover_at(ev.x, ev.y);
 			cursor_set();

@@ -9,8 +9,9 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 APP=$(cd "$HERE/../../apps/burrow" && pwd)
 T=$(mktemp -d)
 trap 'rm -r -- "${T:?}"' EXIT
+python3 "$HERE/mkgif.py" > "$T/gif.h"
 host() {   # $1 = webcore.c: webhost passes
-	gcc -std=c99 -O1 -Wall -Wextra -Werror -DWEB_TEST -fsanitize=address,undefined -I"$APP" -o "$T/webhost" "$HERE/webhost.c" "$1" 2> "$T/cc.log" \
+	gcc -std=c99 -O1 -Wall -Wextra -Werror -DWEB_TEST -fsanitize=address,undefined -I"$APP" -I"$T" -o "$T/webhost" "$HERE/webhost.c" "$1" 2> "$T/cc.log" \
 		&& timeout 30 "$T/webhost" > "$T/out.txt" 2>&1
 }
 host "$APP/webcore.c" || { cat "$T/cc.log"; grep -v ' ok$' "$T/out.txt"; echo "o59web: FAILED"; exit 1; }
@@ -39,4 +40,10 @@ mutant "a list's point on each row"          's/r->num = l->first ? l->b->num : 
 mutant "a wide picture not made smaller"     's/if (w > max) { h = h \* max \/ w; w = max; }/(void)0;/'
 mutant "a tag in a select ends it"           's/^\t\tif (strcmp(t, "select") \&\& strcmp(t, "input").*$/\t\t(void)0;/'
 mutant "a > in quotes ends the tag"          's/if (w\[-1\] == .=.) qu = \*g;/(void)w;/'
+mutant "a box not ticked is sent"            's/ \&\& !o->on) continue;/ \&\& 0) continue;/'
+mutant "a query in UTF-8 always"             's/if (cp < 0x80 || q->cs == BC_UTF8/if (1 || q->cs == BC_UTF8/'
+mutant "every button sent"                   's/if (o->kind == BO_SUBMIT \&\& i != submit) continue;/(void)submit;/'
+mutant "GIF: the clear colour painted"       's/if (v != clear \&\& /if (clear > -2 \&\& /'
+mutant "GIF: rows in the file's order"       's/step = fl \& 0x40 ? 8 : 1/step = 1/'
+mutant "GIF: the code width off by one"      's/if (next == 1 << size \&\& size < 12) size++;/if (next > 1 << size \&\& size < 12) size++;/'
 [ $n = 0 ] || echo "o59web: $n mutations caught"

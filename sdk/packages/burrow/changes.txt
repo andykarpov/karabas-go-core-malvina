@@ -1,3 +1,10 @@
+= 1.4 2026-12-25
+Simple web sites open: http and https, links, forms, small pictures, GIF.
+ru Открываются простые сайты: http и https, ссылки, формы, мелкие картинки, GIF.
+uk Відкриваються прості сайти: http і https, посилання, форми, невеликі картинки, GIF.
+New first bookmarks: FrogFind and Wiby, a search for old computers.
+ru Новые первые закладки: FrogFind и Wiby — поиск для старых компьютеров.
+uk Нові перші закладки: FrogFind і Wiby — пошук для старих комп'ютерів.
 = 1.3 2026-12-23
 Files are downloaded when you ask, straight to the card, of any size; the progress is seen.
 ru Файлы скачиваются по кнопке, сразу на карту, любого размера; виден ход.

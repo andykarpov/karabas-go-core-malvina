@@ -113,5 +113,11 @@ mutant "О59: Content-Length not heeded"            's/if (N.whole \&\& N.n >= N
 mutant "О59: a file of the web fetched whole"      's/return N.meta\[0\] \&\& strncmp(N.meta, "text\/", 5)/return 0 \&\& strncmp(N.meta, "text\/", 5)/' web
 mutant "О59: the head in a web file"               's/int hl = head_of(have);/int hl = head_of(have) > 0 ? 1 : 0;/' web
 mutant "О59: a missing page shown as a page"       's/if (st \/ 100 != 2 \&\& (k/if (0 \&\& (k/' web
-mutant "О59: the charset not guessed (ZiFi32)"     's/bh_sniff(cs, body, n), \&m/bh_sniff("utf-8", body, n), \&m/' zweb
+mutant "О59: the charset not guessed (ZiFi32)"     's/int set = bh_sniff(cs, body, n);/int set = bh_sniff("utf-8", body, n);/' zweb
+mutant "О59: pictures wait for the mouse"          's/if (img < 0 \&\& !loading) img_next();/else if (!loading) img_next();/' web
+mutant "О59: a big picture fetched by itself"      's/if ((int32_t)o->w \* o->h > 320 \* 240)/if (0)/' web
+mutant "О59: no GIF"                               's/if (n > 13 \&\& !memcmp(b, "GIF8", 4)) {/if (0) {/' web
+mutant "О59: letters do not come to a field"       's/^\tweb_put(o, P.caret, 0, t);\r*$/\t(void)t;/' web
+mutant "О59: Enter does not press the button"      's/else if (o->kind == BO_SUBMIT) { web_send(o->form, k); return; }/else if (0) {}/' web
+mutant "О59: the list's row not taken"             's/P.d.obj\[P.selobj\].opt = (int16_t)(id - A_OPT0);/(void)0;/' web
 echo "o37burrow: $n mutations caught"
