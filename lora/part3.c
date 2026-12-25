@@ -8,14 +8,17 @@
 #define BW 256
 #define BH 176
 #define SWING 72
-#define R3 202
-typedef struct { uint32_t at, flip; int8_t w, h, x, y; } turned_t;
+#define LEFT 144                             /* the page of the letters: 512 wide, from here */
+#define PS 1024
+typedef struct { uint32_t at; int16_t w, h, x, y; } turned_t;
 static void shine(void); static void glints(void);
-static turned_t let[TURNS3][CHARS3]; static uint16_t master[256 * 480] __attribute__((aligned(4)));
+static turned_t let[PLACES3][CHARS3], deep3[PLACES3 / 4 + 1][CHARS3];     /* for the air; for the water, at every fourth place */
+static uint16_t master[256 * 480] __attribute__((aligned(4)));
 static uint32_t pic[SWING]; static int16_t box[SWING][2], tall[SWING];     /* its left edge and width; its height over the water */
 static uint32_t page[2], refl[2]; static int t3;
 static struct { uint32_t at; uint8_t w, h; } was[2][64]; static int nwas[2];
 void two3(const uint8_t *p, const uint32_t *t, volatile uint32_t *a, volatile uint32_t *b, int n);     /* t: 256 for the letter, 64 x 256 further those for the water */
+void one3(const uint8_t *p, const uint32_t *t, volatile uint32_t *a, int n);
 void turn3(const uint16_t *master, int32_t ac, int32_t al, int32_t dac, int32_t dal, volatile uint16_t *a, volatile uint16_t *b, int n);
 
 static uint32_t two[2][64][256];              /* two points of 4 bits -> two words, by the height on the letter; the second is for the water */
@@ -26,33 +29,33 @@ static void tables(void)
 	inks(ink[0], 64, 0, 64, up, 3, 0x5A2A00); inks(ink[1], 64, 0, 64, low, 3, 0x0A2050);
 	for (int k = 0; k < 2; k++) for (int y = 0; y < 64; y++) for (int b = 0; b < 256; b++) { uint32_t v = (uint32_t)ink[k][y][b >> 4] << 16 | ink[k][y][b & 15]; if (k) v = (v & 0x0FFF0FFF) | ((v >> 1 & 0x70007000) + ((v >> 3) & 0x10001000)); two[k][y][b] = v; }
 }
-static const uint8_t *from[TURNS3][CHARS3]; static int done, doing;
-static int letters(void)                     /* all of them, as they are in the file */
+static int done, spent;                      /* pieces unpacked; frames it took */
+static void ready(uint32_t until)            /* the letters into the video memory, those the text needs first go first, while there is time */
 {
-	uint32_t at = 0;
-	for (int k = 0; k < 4; k++) {
-		char s[] = "ring3a"; s[5] = (char)('a' + k); uint32_t l = res_ram(s, raw + at, RAW - at); if (!l) return 0;
-		const int16_t *q = (const int16_t *)(raw + at); int n = TURNS3 / 4; const uint8_t *p = raw + at + n * CHARS3 * 8; at = (at + l + 3) & ~3u;
-		for (int t = k * n; t < k * n + n; t++) for (int c = 0; c < CHARS3; c++, q += 4) { turned_t *g = &let[t][c]; g->w = 0; g->h = (int8_t)q[1]; g->x = (int8_t)q[2]; g->y = (int8_t)q[3]; from[t][c] = p; p += (q[0] * q[1]) >> 1; if (c == CHARS3 - 1 || 1) g->at = (uint32_t)q[0]; }
-		still();
-	}
-	done = 0; doing = 0; return 1;
-}
-static void ready(uint32_t until)            /* into the video memory, the sides needed first go first: while there is time */
-{
-	static uint32_t at, len; if (!done && !doing) len = 0;
-	while (done < TURNS3 && (int32_t)(until - SYS_US) > 0) {
-		turned_t *g = &let[TURNS3 - 1 - done][doing]; const uint8_t *p = from[TURNS3 - 1 - done][doing]; int w = (int)g->at, h = g->h; if (++doing == CHARS3) { doing = 0; done++; }
-		if (!w) continue;
-		uint32_t z = (uint32_t)(w * h) * 2; if (len < z * 2) { len = 1 << 20; at = whole(len); } g->at = at; g->flip = at + z; at += z * 2; len -= z * 2; vram_at(g->at);
-		volatile uint32_t *d = (volatile uint32_t *)VRAM(g->at), *e = (volatile uint32_t *)VRAM(g->flip + z); uint32_t f = 0, df = (64 << 16) / (uint32_t)h;
-		for (int y = 0; y < h; y++, f += df) { e -= w >> 1; two3(p, two[0][f >> 16], d, e, w >> 1); p += w >> 1; d += w >> 1; }
-		g->w = (int8_t)w;
+	static const uint8_t *p; static const int16_t *q; static int n; static uint32_t room, at; const uint32_t *dir = (const uint32_t *)raw;
+	if (done == JOBS3) return;
+	if (!done && !spent) { p = 0; room = 0; }
+	for (spent++; done < JOBS3 && (int32_t)(until - SYS_US) > 0; ) {
+		const job3_t *j = &job3[done]; if (!p) { if ((int32_t)(until - SYS_US) < 3000) return; unlz(raw + dir[1 + done * 2], dir[2 + done * 2], big); q = (const int16_t *)big; p = big + j->n * 8; n = 0; continue; }
+		int i = j->from - n * j->step; turned_t *g = &let[i][j->c], *u = i & 3 ? 0 : &deep3[i >> 2][j->c]; int w = q[0], h = q[1]; g->h = (int16_t)h; g->x = q[2]; g->y = q[3]; q += 4; if (u) *u = *g;
+		uint32_t z = (uint32_t)(w * h) * 2; if (room < z * 2) { room = 1 << 18; at = whole(room); } g->at = at; at += z; room -= z; vram_at(at);
+		volatile uint32_t *d = (volatile uint32_t *)VRAM(g->at), *e = 0; if (u) { u->at = at; at += z; room -= z; e = (volatile uint32_t *)VRAM(at - z) + (z >> 2); } uint32_t f = 0, df = (64u << 16) / (uint32_t)h; int l = w >> 1;
+		for (int y = 0; y < h; y++, f += df, p += l, d += l) if (e) { e -= l; two3(p, two[0][f >> 16], d, e, l); } else one3(p, two[0][f >> 16], d, l);
+		g->w = (int16_t)w; if (u) u->w = (int16_t)w;
+		if (++n == j->n) { p = 0; done++; }
 	}
 }
-static void shine(void)                      /* five depths of the sea, eight moments of its glints */
+static int soon(void)                        /* may the first letter come in: at 0.4 of the pace so far each piece must be ready before its letter comes there */
 {
-	for (int i = 0; i < 40; i++) { int v = wave(t3 * 5 + (i & 7) * 128 + (i >> 3) * 50, 200); pal[216 + i] = mix(glint3[i >> 3], i < 16 ? 0xFFF0C0 : 0xC0D8FF, v < 0 ? 0 : v); }
+	if (done == JOBS3) return 1;
+	if (done < 8) return 0;
+	for (int i = done; i < JOBS3; i++) if ((i + 1 - done) * spent * 5 > ((int)job3[i].when - 4) * done * 2) return 0;
+	return 1;
+}
+static void shine(void)                      /* five depths of the sea, four moments of its glints, each at a pace of its own; two brightnesses */
+{
+	static uint32_t lit[10][33]; if (!lit[0][0]) for (int i = 0; i < 10; i++) for (int k = 0; k < 33; k++) lit[i][k] = mix(glint3[i >> 1], i < 4 ? 0xFFF0C0 : 0xD8E4FF, i & 1 ? k * 7 : k * 21 >> 3);
+	for (int i = 0; i < 40; i++) { int k = i & 3, v = 14 + wave(t3 * (3 + k) + k * 300 + (i >> 3) * 130, 18); pal[216 + i] = lit[i >> 2][v < 0 ? 0 : v]; }
 }
 static void glints(void) { for (int i = 216; i < 256; i++) VID_PALETTE[i] = pal[i]; }
 static void still(void) { static uint32_t f; uint32_t n = SYS_FRAME; if (n != f) { t3 += (int)(n - f) > 8 ? 1 : (int)(n - f); f = n; shine(); glints(); } }
@@ -70,23 +73,24 @@ static void bottle(int k)                    /* the k-th place: the picture and,
 		turn3(master, ac, al, c * 8, -(s >> 4), (volatile uint16_t *)VRAM(pic[k] + (uint32_t)(y * w + x0 - l) * 2), (volatile uint16_t *)VRAM(pic[k] + (uint32_t)((2 * BH - 1 - y) * w + x0 - l) * 2), x1 - x0);
 	}
 }
-static void ring(int b, uint32_t head, int first)
+static inline int apart(int i) { int j = i + 1 == TEXT3_LEN ? 0 : i + 1; return (half3[text3[i]] + half3[text3[j]] + 16) >> 5; }      /* places from a letter to the next one */
+static void ring(int b, int head, int first) /* head: how many places the first letter has gone */
 {
-	int n = 0; uint32_t pg = page[b];
-	for (int k = 0; k < nwas[b]; k++) fill(was[b][k].at, 2048, was[b][k].w, was[b][k].h, 0);
+	int n = 0; uint32_t pg = page[b] - LEFT * 2;
+	for (int k = 0; k < nwas[b]; k++) fill(was[b][k].at, PS, was[b][k].w, was[b][k].h, 0);
 	blt_wait(); BLT_KEY = 0;
-	for (int i = first, z = 0; z < 40; z++) {
-		int c = text3[i]; uint32_t w = adv3[c], a = head - (w >> 1);                    /* 0 at the right edge of the water, 32768 at the left one */
-		if ((int32_t)a < -1400) break;
-		if (c && (int32_t)a < 32768 + 1400) {
-			int32_t s = sin16((uint16_t)a), o = sin16((uint16_t)(a + 16384)); int x = CX + (int)((o * R3 + 8192) >> 14), y = WATER - (int)((s * R3 + 8192) >> 14);
-			int t = (int)(((int32_t)(16384 - (int32_t)a) + 17112) * (TURNS3 - 1) / 34224); if (t < 0) t = 0; if (t >= TURNS3) t = TURNS3 - 1;
-			const turned_t *g = &let[t][c]; int gx = x + g->x, gy = y + g->y, h = g->h; if (gy + h > WATER) h = WATER - gy;
-			if (h > 0) { uint32_t at = pg + (uint32_t)gy * 2048 + (uint32_t)gx * 2; blt(BLT_COPY_KEY, g->at, g->w * 2, at, 2048, g->w, h); was[b][n].at = at; was[b][n].w = (uint8_t)g->w; was[b][n++].h = (uint8_t)h;
-				int y0 = 2 * WATER - gy - h, skip = g->h - h; uint32_t wipe = pg + (uint32_t)y0 * 2048 + (uint32_t)(gx - 12) * 2; was[b][n].at = wipe; was[b][n].w = (uint8_t)(g->w + 24); was[b][n++].h = (uint8_t)h;
-				for (int q = 0; q < h; q += 8) { int yy = y0 + q, d = yy - WATER; blt(BLT_COPY_KEY, g->flip + (uint32_t)((skip + q) * g->w) * 2, g->w * 2, pg + (uint32_t)yy * 2048 + (uint32_t)(gx + wave(d * 13 - t3 * 9, 1 + (d >> 6)) + wave(d * 31 + t3 * 14, 1 + (d >> 7))) * 2, 2048, g->w, h - q < 8 ? h - q : 8); } }
+	for (int i = first, at = head; at >= 0; at -= apart(i), i = i + 1 == TEXT3_LEN ? 0 : i + 1) {
+		int c = text3[i], p = PLACES3 - 1 - at; if (!c || p < 0) continue;
+		const turned_t *g = &let[p][c]; int x = 0, y = 0; if (!g->w && p & 1) { const int8_t *m = near3[p]; g = &let[p + m[0]][c]; x = m[1]; y = m[2]; }
+		if (!g->w) { int f = (p + 2) >> 2 << 2; if (f >= PLACES3) f = (PLACES3 - 1) & ~3; g = &let[f][c]; x = low3[p][0]; y = low3[p][1]; }
+		x += g->x; y += g->y; int h = g->h; if (y + h > WATER) h = WATER - y;
+		if (h > 0) { uint32_t to = pg + (uint32_t)y * PS + (uint32_t)x * 2; blt(BLT_COPY_KEY, g->at, g->w * 2, to, PS, g->w, h); was[b][n].at = to; was[b][n].w = (uint8_t)g->w; was[b][n++].h = (uint8_t)h; }
+		int k = (p + 2) >> 2; if (k > (PLACES3 - 1) / 4) k = (PLACES3 - 1) / 4;
+		g = &deep3[k][c]; x = g->x + low3[p][0]; y = g->y + low3[p][1]; h = g->h; if (y + h > WATER) h = WATER - y;
+		if (h > 0) {
+			int y0 = 2 * WATER - y - h, skip = g->h - h; was[b][n].at = pg + (uint32_t)y0 * PS + (uint32_t)(x - 12) * 2; was[b][n].w = (uint8_t)(g->w + 24); was[b][n++].h = (uint8_t)h;
+			for (int q = 0; q < h; q += 8) { int yy = y0 + q, d = yy - WATER; blt(BLT_COPY_KEY, g->at + (uint32_t)mul((int16_t)(skip + q), g->w) * 2, g->w * 2, pg + (uint32_t)yy * PS + (uint32_t)(x + wave(d * 13 - t3 * 9, 1 + (d >> 6)) + wave(d * 31 + t3 * 14, 1 + (d >> 7))) * 2, PS, g->w, h - q < 8 ? h - q : 8); }
 		}
-		head -= w; if (++i == TEXT3_LEN) i = 0;
 	}
 	nwas[b] = n;
 }
@@ -96,17 +100,17 @@ void part3(void)
 	t3 = 0; shine();
 	pal256(pal); if (!song(3)) return;
 	show(); win(7, 0, 0, 800, 600, sea, 800, WIN_EN | WIN_CLUT8 | WIN_ALPHA(255));
-	for (int k = 0; k < 2; k++) { page[k] = whole(2048 * 600); fill(page[k], 2048, 1000, 600, 0); refl[k] = whole(BW * BH * 2); fill(refl[k], BW * 2, BW, BH, 0); nwas[k] = 0; }
+	for (int k = 0; k < 2; k++) { page[k] = whole(PS * 600); fill(page[k], PS, 512, 600, 0); refl[k] = whole(BW * BH * 2); fill(refl[k], BW * 2, BW, BH, 0); nwas[k] = 0; }
 	if (!res_ram("bottle3", master, sizeof master)) return;
 		for (int k = 0; k < SWING; k++) { bottle(k); still(); if (keys()) return; }
-	tables();
-	if (!letters()) return;
-	static struct { int k, rise, x, w, t; } now, next; int side = 0; memset(&now, 0, sizeof now); memset(&next, 0, sizeof next); uint32_t head = 0; int first = 0; fresh();
+	tables(); if (!res_ram("ring3", raw, RAW)) return;
+	done = spent = 0; memset(let, 0, sizeof let); memset(deep3, 0, sizeof deep3);
+	static struct { int k, rise, x, w, t; } now, next; int side = 0; memset(&now, 0, sizeof now); memset(&next, 0, sizeof next); int head = 0, first = 0, go = 0; fresh();
 	for (int t = 0; ; t++, t3++) {
 		int b = t3 & 1, k = t % (2 * SWING), rise = t < 120 ? (int)((16384 + sin16((uint16_t)(16384 + t * 32768 / 120))) * BH >> 15) : 0; if (k >= SWING) k = 2 * SWING - 1 - k;
-		if (done > 27) head += 82;
-		while (head - adv3[text3[first]] > 34500 && head > 34500) { head -= adv3[text3[first]]; if (++first == TEXT3_LEN) first = 0; }
-		ring(b, head, first);
+		if (go) head++; else if (!(t & 7) && soon()) go = 1;
+		while (head >= PLACES3) { head -= apart(first); if (++first == TEXT3_LEN) first = 0; }
+		if (go) ring(b, head, first);
 		/* the bottle in the water: strips of 3 lines; the picture is made in two frames, a half in each, and shown for two */
 		int half = t & 1; if (!half) { now = next; next.k = k; next.rise = rise; next.x = box[k][0] - 8 < 0 ? 0 : box[k][0] - 8; next.w = box[k][1] + 16; if (next.x + next.w > BW) next.w = BW - next.x; next.t = t3; side ^= 1; }
 		{
@@ -115,12 +119,12 @@ void part3(void)
 			for (int y = y0; y < y1; y += 4) { int d = wave(y * 13 - next.t * 9, 2 + (y >> 6)) + wave(y * 47 + next.t * 14, 1 + (y >> 6)), x = box[kk][0] + d; if (x < 0) x = 0; if (x + pw > BW) x = BW - pw; blt(BLT_COPY, pic[kk] + (uint32_t)((BH + y + next.rise) * pw) * 2, pw * 2, to + (uint32_t)(y * BW + x) * 2, BW * 2, pw, y1 - y < 4 ? y1 - y : 4); }
 		}
 		shine();
-		ready(frame_us() + 13000); show(); glints();
+		ready(frame_us() + 12300); show(); glints();
 		int pw = box[k][1], x0 = now.x < box[k][0] ? now.x : box[k][0], w = now.x + now.w > box[k][0] + pw ? now.x + now.w : box[k][0] + pw; w -= x0;
-		int bx = CX - BW / 2 + x0, px = CX - BW / 2 + box[k][0], top = tall[k] - rise > 0 ? tall[k] - rise : 0, by = WATER - top; uint32_t p = page[b]; const uint16_t on = WIN_EN | WIN_ARGB4444 | WIN_ALPHA(255); int show_b = rise < BH;
+		int bx = CX - BW / 2 + x0, px = CX - BW / 2 + box[k][0], top = tall[k] - rise > 0 ? tall[k] - rise : 0, by = WATER - top; uint32_t p = page[b] - LEFT * 2; const uint16_t on = WIN_EN | WIN_ARGB4444 | WIN_ALPHA(255); int show_b = rise < BH;
 		win(0, px, by, pw, top, pic[k] + (uint32_t)((BH - tall[k]) * pw) * 2, pw * 2, show_b && top ? on : 0); win(1, CX - BW / 2 + now.x, WATER, now.w, BH - rise, refl[side ^ 1] + (uint32_t)now.x * 2, BW * 2, show_b && now.w ? WIN_EN | WIN_ARGB4444 | WIN_ALPHA(150) : 0);
 		/* the side pieces go down to the water by the bottle, and further by its reflection, which is 8 wider each way: so they keep to the reflection's edges */
-		win(2, 0, 0, bx, 600, p, 2048, on); win(3, bx + w, 0, 800 - bx - w, 600, p + (uint32_t)(bx + w) * 2, 2048, on); win(4, bx, 0, w, by, p + (uint32_t)bx * 2, 2048, on); int b1 = WATER + BH - rise; win(5, bx, b1, w, 600 - b1, p + (uint32_t)b1 * 2048 + (uint32_t)bx * 2, 2048, on);
+		win(2, LEFT, 0, bx - LEFT, 600, page[b], PS, on); win(3, bx + w, 0, LEFT + 512 - bx - w, 600, p + (uint32_t)(bx + w) * 2, PS, on); win(4, bx, 0, w, by, p + (uint32_t)bx * 2, PS, on); int b1 = WATER + BH - rise; win(5, bx, b1, w, 600 - b1, p + (uint32_t)b1 * PS + (uint32_t)bx * 2, PS, on);
 		win(7, 0, 0, 800, 600, sea, 800, WIN_EN | WIN_CLUT8 | WIN_ALPHA(255));
 		if (keys()) return;
 	}

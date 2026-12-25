@@ -155,6 +155,24 @@ two3:	movem.l	%d2/%a2-%a4,-(%sp)
 	movem.l	(%sp)+,%d2/%a2-%a4
 	rts
 
+| void one3(const uint8_t *p, const uint32_t *t, volatile uint32_t *a, int n): the same, for the air alone
+	.globl	one3
+one3:	movea.l	4(%sp),%a0
+	move.l	8(%sp),%d1
+	movea.l	12(%sp),%a1
+	move.l	%a2,-(%sp)
+	movea.l	%d1,%a2
+	move.l	20(%sp),%d1
+	subq.w	#1,%d1
+1:	moveq	#0,%d0
+	move.b	(%a0)+,%d0
+	add.w	%d0,%d0
+	add.w	%d0,%d0
+	move.l	(%a2,%d0.w),(%a1)+
+	dbra	%d1,1b
+	movea.l	(%sp)+,%a2
+	rts
+
 | void one4(const uint8_t *p, const uint32_t *t, volatile uint32_t *a, int rows): 32 pixels of 4 bits a row through tables of pairs, one for each half
 	.globl	one4
 one4:	movem.l	%d2/%a2-%a3,-(%sp)

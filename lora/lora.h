@@ -37,7 +37,7 @@ uint32_t res_ram(const char *name, void *to, uint32_t max);      /* how long */
 void unlz(const uint8_t *s, uint32_t n, uint8_t *d); void copy32(void *d, const void *s, uint32_t longs);   /* fast.S */
 #define BIG (640 * 1024)
 extern uint8_t big[BIG];                     /* for what is needed while a part is made */
-#define RAW (1700 * 1024)
+#define RAW (1900 * 1024)
 extern uint8_t raw[RAW];                     /* for what a part unpacks as it goes */
 /* music.c */
 int song(int n);                             /* reads it and plays, round and round, by the timer */

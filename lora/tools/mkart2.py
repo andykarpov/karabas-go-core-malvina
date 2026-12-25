@@ -48,11 +48,11 @@ path(c, 'STAND BY', 690, 529, 15, 'Lato'); c.set_source_rgb(.7, .9, 1); c.fill()
 big = seg; b = over(a, down(img(s))); face3 = b.copy()
 def cell(x, y, w, h, draw):               # a piece of the green display with its light
     global e; f, e = surf(); draw(); v = down(img(f)); q = np.zeros((H, W, 3)) + [3, 13, 10]; return over(q, glow(v, 4, .9), v)[y:y + h, x:x + w]
-o += '#define BIG2_W 48\n#define BIG2_H 80\n#define SMALL2_W 28\n#define SMALL2_H 46\n#define COLON2_W 20\n'
+o += '#define BIG2_W 48\n#define BIG2_H 80\n#define SMALL2_W 28\n#define SMALL2_H 46\n#define COLON2_W 24\n'
 figs = [rgb565(cell(460, 334, 48, 80, lambda: big(462, 340, 64, n))) for n in range(10)] + [rgb565(cell(692, 364, 28, 46, lambda: big(690, 368, 36, n))) for n in range(10)]
 def colon():
-    for y in (358, 386): e.arc(563, y, 3.4, 0, 7); e.set_source_rgb(.25, 1, .55); e.fill()
-figs += [rgb565(cell(553, 344, 20, 60, colon)), rgb565(cell(553, 344, 20, 60, lambda: 0))]; save(out, 'figs2', b''.join(x.tobytes() for x in figs))
+    for y in (358, 386): e.arc(570, y, 3.4, 0, 7); e.set_source_rgb(.25, 1, .55); e.fill()
+figs += [rgb565(cell(558, 344, 24, 60, colon)), rgb565(cell(558, 344, 24, 60, lambda: 0))]; save(out, 'figs2', b''.join(x.tobytes() for x in figs))
 f, e = surf(); rr(e, 738, 518, 18, 10, 3); e.set_source_rgb(1, .7, .1); e.fill(); v = down(img(f)); b = over(b, glow(v, 5, .9), v); save(out, 'deck2', rgb565(b)); view(b, out + '/../deck2.png')
 # the needles: 4 bits of cover, 64 places
 N = np.zeros((64 * 72, 98))

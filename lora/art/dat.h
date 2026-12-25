@@ -1,2 +1,2 @@
 /* made by tools/lzpack.c */
-#define DAT_SUM 0x995FADDBu
+#define DAT_SUM 0x11526823u

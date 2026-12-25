@@ -7,4 +7,4 @@ static const uint8_t text2[TEXT2_LEN] = {23,20,26,26,29,0,1,1,1,0,33,23,24,32,0,
 #define BIG2_H 80
 #define SMALL2_W 28
 #define SMALL2_H 46
-#define COLON2_W 20
+#define COLON2_W 24

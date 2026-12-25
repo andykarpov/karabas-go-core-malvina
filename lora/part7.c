@@ -12,7 +12,7 @@ void part7(void)
 	if (!res_vram("logo7", logo) || !res_vram("over7", over) || !res_vram("strip7", strip) || !res_vram("flash", star) || !cfont(&f, "giant7", giant7_h) || !cfont(&m, "mirror7", mirror7_h) || !res_ram("band7", band, sizeof band) || !res_ram("fix7", pal + 224, 96)) return;
 	for (int i = 0; i < 32; i++) { int v = 128 + wave(i * 32, 127), w = v * v >> 8; arm[0][i] = mix(0x05030C, 0x140A2A, w); arm[1][i] = mix(0x08041A, i < 16 ? 0x4A1890 : 0x18409A, w); }
 	ring_new(&r, &f, text7, TEXT7_LEN, WORD4(DARK7)); ring_new(&q, &m, text7, TEXT7_LEN, WORD4(DARK7)); if (!song(7)) return;
-	song_mask = 1 << 4 | 1 << 11;             /* the chords alone */
+	song_mask = 1 << 7 | 1 << 8 | 1 << 11;    /* the chords alone, and a bell that runs over them */
 	static const int16_t at[10][2] = { { 122, 40 }, { 236, 60 }, { 420, 150 }, { 640, 42 }, { 60, 240 }, { 230, 360 }, { 330, 246 }, { 470, 250 }, { 640, 344 }, { 760, 238 } };
 	int loud = 0, was = 0, a1 = 0, a2 = 0, a3 = 0; fresh();
 	for (int t = 0; ; t++) {

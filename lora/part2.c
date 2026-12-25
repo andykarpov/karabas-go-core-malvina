@@ -32,7 +32,7 @@ void part2(void)
 		}
 		uint32_t ms = (uint32_t)t * 1000u / 603 * 10; int s = (int)(ms / 1000), h = ms % 1000 < 500;
 		if (s != was) { was = s; int c = 3 * 3600 + 49 * 60 + 14 + s; int mm = c / 60 % 60, hh = c / 3600; c %= 60; figure(460, hh / 10); figure(508, hh % 10); figure(584, mm / 10); figure(632, mm % 10); small(692, c / 10); small(720, c % 10); }
-		if (h != half) { half = h; fig(553, 344, COLON2_W, 60, figs + 10u * (BIG2_W * BIG2_H + SMALL2_W * SMALL2_H) * 2 + (h ? 0 : COLON2_W * 60 * 2)); }
+		if (h != half) { half = h; fig(558, 344, COLON2_W, 60,        /* between the figures: 508 + 48 and 584 */  figs + 10u * (BIG2_W * BIG2_H + SMALL2_W * SMALL2_H) * 2 + (h ? 0 : COLON2_W * 60 * 2)); }
 		if (keys()) return;
 	}
 }
