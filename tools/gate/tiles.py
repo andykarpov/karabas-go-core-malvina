@@ -50,7 +50,7 @@ def tile(im, most=256):
 class Session:
     def __init__(self, page, w, h):
         self.id, self.page, self.w, self.h = secrets.randbelow(1 << 31) + 1, page, w, h
-        self.zoom = 100
+        self.zoom, self.nav = 100, None
         self.n, self.asked, self.used = 0, 0, time.time()
         self.forget()
 
@@ -68,6 +68,11 @@ class Session:
             for t in tiles if n > a else ():
                 self.free.append(self.have.pop(t))
         return False
+
+    def gone(self, slots):
+        """the machine had no room and let these tiles go"""
+        for t in [t for t, k in self.have.items() if k in slots]:
+            self.free.append(self.have.pop(t))
 
 
 class Tiles:
@@ -102,7 +107,7 @@ class Tiles:
         return s
 
     def answer(self, q, lang):
-        """q: s, a, w, h, y, z (the zoom, per cent), u (open), c = "x,y" (press), t (type); -> bytes, or None: no such session"""
+        """q: s, a, w, h, y, z (the zoom, per cent), x (the slots let go, two digits of base 36 each), u (open), c = "x,y" (press), t (type); -> bytes, or None: no such session"""
         self.sweep()
         num = lambda k, lo, hi, d: min(hi, max(lo, int(q[k]))) if q.get(k, '').isdigit() else d
         w, h, y, z = num('w', 200, 1024, 726), num('h', 100, 768, 454), num('y', 0, 30000, 0), num('z', 50, 200, 100)
@@ -119,6 +124,8 @@ class Tiles:
             return None
         s.asked = k
         flags |= s.heard(num('a', 0, 65535, 0))
+        if len(q.get('x', '')) % 2 == 0 and q.get('x', '').isalnum() and q['x'].isascii():
+            s.gone({int(q['x'][j:j + 2], 36) for j in range(0, len(q['x']), 2)})
         if 'r' in q:                            # the machine has let its tiles go
             s.forget()
             flags |= 1
@@ -135,6 +142,9 @@ class Tiles:
             if 't' in q and not flags & 2 and s.page.text(q['t']):
                 flags |= 2
         i = s.page.info()
+        if i.get('nav') != s.nav:               # also by itself, between two questions
+            flags |= 2
+        s.nav = i.get('nav')
         at = 0
         if q.get('c') or (q.get('u') and not y):
             at = min(s.page.at, max(0, i['h'] - h))

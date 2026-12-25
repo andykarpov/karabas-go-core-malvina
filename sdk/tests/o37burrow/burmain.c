@@ -667,8 +667,24 @@ static void pic_test(int esp, unsigned long port)
 	check("pic: not asked of the site itself", count("^h> /two$"), 0);
 	quiet(20000);
 	settled();
+	snprintf(t, sizeof t, "http://localhost:%lu/tall\n", port);
+	key(0x0F, 0xE0);
+	type(t);
+	upto("^h> /pic/go/tall$", 1);
+	quiet(20000);
+	settled();
+	n0 = count("^h> /pic/shot");
+	for (int k = 0; k < 24; k++) { key(0x4E, 0); quiet(4000); settled(); }  /* more tiles than there is video memory for */
+	n0 = count("^h> /pic/shot") - n0;
+	say("a long page: %ld questions\n", n0);
+	check("pic: a long page: the screen seen not asked again", n0, 24);
+	shot("pb");
+	key(0x4A, 0);
+	quiet(20000);
+	settled();
+	shot("pc");                             /* its start again: fetched anew */
 	key(0x3F, 0xE1);                        /* Shift+F6: without the gateway */
-	check("pic: Shift+F6: by itself", upto("^h> /two$", 1), 1);
+	check("pic: Shift+F6: by itself", upto("^h> /tall$", 1), 1);
 	check("pic: Shift+F6: nor the next ones", cfg_has("\nview "), 0);
 }
 /* О59.3: real sites by hand (tests/o37burrow/real.sh): /disk/script.txt: the address, then a command a line: w <ms>, a (until idle), s <frame>, k <key>,
@@ -689,6 +705,7 @@ static void script_run(char *p)
 			if (mv_task_info(app, &tj) || tj.cpu_us - ti.cpu_us < 3000) break;
 		}
 		else if (p[0] == 'k') key(a, z);
+		else if (p[0] == 'f') for (int k = 0; k < a; k++) { say("EMU SHOTS 1 f%03d\n", k); quiet((uint32_t)z); }     /* a film */
 		else if (p[0] == 'c') click(a, z);
 		else if (p[0] == 't') type(p + 2);
 		else if (p[0] == 's') { shot(p + 2); say("script: %s at %lu ms\n", p + 2, (unsigned long)(mv_time_us() / 1000)); }

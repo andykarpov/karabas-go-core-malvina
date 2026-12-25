@@ -565,6 +565,7 @@ static struct {
 	int off;                        /* no more by itself: stopped, or no use */
 	int lost;                       /* the gateway's page may be another one: opened again before anything else */
 	int forget;                     /* our tiles are let go, the gateway is not told yet */
+	int hold;                       /* the late answer to a look again: what is seen stays till all of it is here (next) */
 	int peek;                       /* the screen once more a little after a page or a press: 1 to be asked, 2 asked (what came late: a window over the page) */
 	uint64_t peek_t;
 	int want;                       /* tiles are missing on the screen, or below it */
@@ -575,6 +576,8 @@ static struct {
 	uint16_t fresh[TC_SLOTS];       /* those of the answer on its way */
 	int nfresh;
 	int held;                       /* how many tiles are kept */
+	int ngone, sent;                /* tiles let go for want of room (gone), the gateway not told yet; how many of them this question tells */
+	uint16_t gone[64];
 	uint16_t map[TC_ROWS][TC_COLS];         /* the slot + 1, 0 not known */
 	struct tc_place *pl;            /* what can be pressed, as it is read */
 	int npl;
@@ -2025,6 +2028,13 @@ static int pic_ask(const char *open, const char *press, const char *typed)      
 	V.askw = pic_w();
 	size_t k = (size_t)snprintf(pic_req, sizeof pic_req, "%s/p?l=%s&k=%lu&s=%lu&a=%d&w=%ld&h=%ld&y=%ld%s", gate, T(152, "en"), (unsigned long)++V.asked, (unsigned long)V.sid,
 	                            V.ack, (long)V.askw, (long)page_h(), (long)V.y, V.forget ? "&r=1" : "");
+	V.sent = 0;
+	if (!open && V.ngone && !V.forget) {    /* told with the next page's address: not (its length); the gateway hears it later */
+		static const char d[] = "0123456789abcdefghijklmnopqrstuvwxyz";
+		k += (size_t)snprintf(pic_req + k, sizeof pic_req - k, "&x=");
+		for (; V.sent < V.ngone; V.sent++) { pic_req[k++] = d[V.gone[V.sent] / 36]; pic_req[k++] = d[V.gone[V.sent] % 36]; }
+		pic_req[k] = 0;
+	}
 	V.zoom = zoom;
 	if (zoom != 100) k += (size_t)snprintf(pic_req + k, sizeof pic_req - k, "&z=%d", zoom);
 	if (press) k += (size_t)snprintf(pic_req + k, sizeof pic_req - k, "&c=%s", press);
@@ -2093,14 +2103,15 @@ static void pic_forget(void)                    /* the tiles let go: their video
 {
 	for (int i = 0; i < TC_SLOTS; i++) if (V.s[i]) { mv_surface_free(V.s[i]); V.s[i] = 0; }
 	memset(V.ok, 0, sizeof V.ok);
-	V.held = 0;
+	V.held = V.ngone = V.sent = 0;
 	memset(V.map, 0, sizeof V.map);
 	V.forget = V.sid != 0;
 }
 static void pic_cancel(void)                    /* net_stop: an answer cut: the gateway takes its tiles as not sent, and so do we */
 {
 	if (!V.run) return;
-	if (V.info) memset(V.map[V.row], 0, sizeof V.map[0] * (size_t)V.rows);
+	if (V.hold) V.hold = 0;                 /* the old ones are still there */
+	else if (V.info) memset(V.map[V.row], 0, sizeof V.map[0] * (size_t)V.rows);
 	else if (V.run != V_MORE) V.lost = 1;
 	for (int i = 0; i < V.nfresh; i++) if (V.ok[V.fresh[i]]) { V.ok[V.fresh[i]] = 0; V.held--; }
 	V.nfresh = V.run = 0;
@@ -2126,6 +2137,7 @@ static int pic_unpack(uint32_t at, uint32_t zn, uint32_t raw)
 	V.zend = at + zn;
 	return inf_start(&V.z) || inf_read(&V.z, V.raw, raw) ? -1 : 0;
 }
+static uint16_t next[TC_ROWS][TC_COLS];
 static int pic_info(uint32_t n)                 /* the first record: the page */
 {
 	static struct tc_info i;
@@ -2138,10 +2150,17 @@ static int pic_info(uint32_t n)                 /* the first record: the page */
 	if (i.flags & TC_FORGET) pic_forget();
 	V.forget = 0;
 	size_t k = pic_key(url);
-	int other = V.run == V_OPEN || (i.flags & TC_NEW) || k != pic_key(P.url) || memcmp(url, P.url, k);
+	int other = V.run == V_OPEN || (i.flags & TC_NEW) || (V.run == V_PRESS && (k != pic_key(P.url) || memcmp(url, P.url, k)));
+	if (!other && strcmp(url, P.url)) {     /* the same page changed its address, as some do while they are scrolled */
+		if (page_focus && !strcmp(cur, P.url)) addr_set(url);
+		snprintf(P.url, sizeof P.url, "%s", url);
+		if (hpos >= 0) { free(hist[hpos].url); hist[hpos].url = strdup(kept); }
+	}
 	int late = 0;
 	if (V.peek == 2) for (int r = 0; r < i.rows; r++) for (int c = 0; c < i.cols; c++) late |= V.map[i.row + r][c] != tc_slot(&i, r * i.cols + c);
-	if (V.run != V_MORE || other || late) memset(V.map, 0, sizeof V.map);
+	V.hold = late && !other && !(i.flags & TC_FORGET);
+	if (V.hold) memset(next, 0, sizeof next);
+	else if (V.run != V_MORE || other || late) memset(V.map, 0, sizeof V.map);
 	if (other) {                            /* another page */
 		if (V.run == V_PRESS) { hist_push(kept); want_scroll = i.flags & TC_NEW ? 0 : scroll; }
 		else {
@@ -2164,6 +2183,7 @@ static int pic_info(uint32_t n)                 /* the first record: the page */
 	V.rows = i.rows;
 	V.askw = i.seq;                         /* told as "a" when all of it is here */
 	for (int r = 0; r < i.rows; r++) for (int c = 0; c < TC_COLS; c++) {
+		if (V.hold) { next[i.row + r][c] = c < i.cols ? (uint16_t)tc_slot(&i, r * i.cols + c) : 0; continue; }
 		if (V.run == V_MORE && V.peek != 2 && cell_ok(i.row + r, c)) continue;      /* what is seen stays: a page that moves would get a seam */
 		V.map[i.row + r][c] = c < i.cols ? (uint16_t)tc_slot(&i, r * i.cols + c) : 0;
 	}
@@ -2183,11 +2203,36 @@ static int pic_info(uint32_t n)                 /* the first record: the page */
 	redraw();
 	return 0;
 }
+#define KEEP 330                        /* tiles at most: tiles.py has 400 slots, a question takes up to 64 */
+static int pic_room(int s)                      /* a surface for the slot s: a new one, else the farthest tile's; -1 none */
+{
+	static uint16_t far[TC_SLOTS];          /* a slot's rows to the screen; 255: on no page */
+	int top = scroll / TC_T, e = -1;
+	if (V.s[s]) return 0;
+	if (V.held < KEEP && (V.s[s] = mv_surface_new(TC_T, TC_T, MV_FMT_RGB565, 0))) return 0;
+	for (int i = 0; i < TC_SLOTS; i++) far[i] = 255;
+	for (int r = 0; r * TC_T < V.h && r < TC_ROWS; r++) for (int c = 0; c < TC_COLS; c++) {
+		int d = r < top ? top - r : r - top, m = V.map[r][c], x = V.hold ? next[r][c] : 0;
+		if (m && far[m - 1] > d) far[m - 1] = (uint16_t)d;
+		if (x) far[x - 1] = 0;
+	}
+	for (int i = 0; i < TC_SLOTS; i++) if (V.s[i] && (!V.ok[i] || (far[i] > 12 && V.ngone < 64)) && (e < 0 || !V.ok[i] || (V.ok[e] && far[i] > far[e]))) e = i;
+	if (e < 0) return -1;
+	if (V.ok[e]) {
+		V.ok[e] = 0;
+		V.held--;
+		V.gone[V.ngone++] = (uint16_t)e;
+		for (int r = 0; r < TC_ROWS; r++) for (int c = 0; c < TC_COLS; c++) if (V.map[r][c] == e + 1) V.map[r][c] = 0;
+	}
+	V.s[s] = V.s[e];
+	V.s[e] = 0;
+	return 0;
+}
 static int pic_tile(uint32_t n)                 /* the next record: a tile, seen at once */
 {
 	int s, tw, th;
 	if (tc_tile(V.raw, n, &s, &tw, &th, V.px)) return -1;
-	if (!V.s[s] && !(V.s[s] = mv_surface_new(TC_T, TC_T, MV_FMT_RGB565, 0))) return -2;
+	if (pic_room(s)) return -2;
 	mv_put(V.s[s], 0, 0, V.px, (uint32_t)tw, (uint32_t)th, (uint32_t)tw * 2, MV_FMT_RGB565);
 	if (!V.ok[s]) V.held++;
 	V.ok[s] = 1;
@@ -2245,6 +2290,15 @@ static int pic_look(void)                       /* the answer on its way: one re
 		N.buf = 0;
 		V.run = V.nfresh = 0;
 		V.ack = V.askw;
+		V.ngone -= V.sent;                      /* the gateway knows of these */
+		memmove(V.gone, V.gone + V.sent, sizeof V.gone[0] * (size_t)V.ngone);
+		V.sent = 0;
+		if (V.hold) {
+			V.hold = 0;
+			memcpy(V.map, next, sizeof V.map);
+			draw_page();
+			show_page();
+		}
 		loading = 0;
 		if (kind != V_MORE) { menu_set(); V.peek = 1; V.peek_t = mv_time_us(); } else if (V.peek == 2) V.peek = 0;
 		draw_tools();
@@ -2312,6 +2366,7 @@ static void pic_next(void)                      /* nothing runs: the tiles missi
 			return;
 		}
 		V.want = 1;
+		return;                         /* the next screen after it: what comes late often moves the page */
 	}
 	if (!m && (V.lost || !pic_missing(y + ph, y + 2 * ph))) return;
 	if (!m) y += ph;

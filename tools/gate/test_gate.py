@@ -137,6 +137,14 @@ at = ask(k=11, s=s, a=10, c='150,30')
 check('a link to a place on the page', (at[0], at[3][3]), (4, 1000))
 go = ask(k=12, s=s, a=11, c='30,30')
 check('another page', (go[0], go[3][5]), (2, 600))
+held = ask(k=13, s=s, a=12)
+held = held[1][0] - 1
+x = ask(k=14, s=s, a=13, x='%s%s' % ('0123456789abcdefghijklmnopqrstuvwxyz'[held // 36], '0123456789abcdefghijklmnopqrstuvwxyz'[held % 36]))
+check('a tile the machine let go: it alone again', (x[0], len(x[2])), (0, 1))
+check('junk for the slots: nothing', ask(k=15, s=s, a=14, x='0-zzz')[:1], (0,))
+space['Page'].info = lambda self, old=space['Page'].info: {**old(self), 'nav': 7}
+check('the page went on by itself: another page', ask(k=16, s=s, a=15)[0], 2)
+check('once', ask(k=17, s=s, a=16)[0], 0)
 tiles.SLOTS = 26                                # a small store: full, all forgotten
 f1 = ask(k=1, u='http://a.example/app')
 f2 = ask(k=2, s=f1[3][0], a=1, y=454)

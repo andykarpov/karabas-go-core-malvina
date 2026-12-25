@@ -8,6 +8,9 @@ uk F6 — текстом або картинкою. Shift+F6 — через шл
 A page as a picture: Ctrl + − 0 make it bigger or smaller; the choice «as a picture» stays for all sites.
 ru Страница картинкой: Ctrl + − 0 меняют размер; выбор «картинкой» остаётся для всех сайтов.
 uk Сторінка картинкою: Ctrl + − 0 змінюють розмір; вибір «картинкою» лишається для всіх сайтів.
+A page as a picture is not drawn twice any more, and a long one not anew in its middle.
+ru Страница картинкой больше не рисуется дважды, а длинная — заново посередине.
+uk Сторінка картинкою більше не малюється двічі, а довга — заново посередині.
 The gateway's address is set in a window: «View → Gateway…», with a check that it answers.
 ru Адрес шлюза задаётся в окне «Вид → Шлюз…»; там же видно, отвечает ли он.
 uk Адреса шлюзу задається у вікні «Вигляд → Шлюз…»; там же видно, чи він відповідає.

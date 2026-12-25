@@ -34,6 +34,12 @@ SELECT = """((x,y)=>{const e=document.elementFromPoint(x,y),s=e&&e.closest('sele
 let i=s.selectedIndex;for(let n=0;n<s.options.length;n++){i=(i+1)%s.options.length;if(!s.options[i].disabled)break}
 s.selectedIndex=i;s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}));return true})"""
 
+# what stays in its place while the page is scrolled: not seen; what sticks: where it is in the page
+HIDE = """(()=>{const l=window.__gate||(window.__gate=[]),was=new Set(l.map(x=>x[0]));for(const e of document.querySelectorAll('body *')){
+const p=getComputedStyle(e).position;if(p!='fixed'&&p!='sticky'||was.has(e)&&p!='sticky')continue;if(!was.has(e))l.push([e,e.getAttribute('style')]);
+for(const [k,v] of p=='fixed'?[['transition','none'],['opacity','0']]:[['position','relative'],['inset','auto']])e.style.setProperty(k,v,'important')}})()"""
+UNHIDE = """(()=>{for(const [e,s] of window.__gate||[])if(s===null)e.removeAttribute('style');else e.setAttribute('style',s);delete window.__gate})()"""
+
 
 class Dead(Exception):
     """the browser went, or does not answer: it is started again"""
@@ -67,6 +73,7 @@ class Chrome:
         os.close(r1)
         os.close(w2)
         self.w, self.r, self.buf, self.n, self.events = w1, r2, b'', 0, []
+        self.navs = {}                          # how many pages each tab has opened
 
     def send(self, method, sid, p):
         self.n += 1
@@ -93,6 +100,8 @@ class Chrome:
         if m.get('method') == 'Page.javascriptDialogOpening':       # it stops the page: agreed to at once
             self.send('Page.handleJavaScriptDialog', m.get('sessionId'), {'accept': True})
         elif 'method' in m:
+            if m['method'] == 'Page.frameNavigated' and 'parentId' not in m['params']['frame']:
+                self.navs[m.get('sessionId')] = self.navs.get(m.get('sessionId'), 0) + 1
             self.events.append(m)
             del self.events[:-500]
         return m
@@ -194,6 +203,7 @@ class Page:
 
     def info(self):
         i = self.js(INFO) or {'title': '', 'url': '', 'h': 1, 'o': []}
+        i['nav'] = self.c.navs.get(self.sid, 0)
         i['h'] = min(MAXH, max(round(i['h'] * self.k), self.h))
         i['o'] = [[round(v * self.k) for v in p[:4]] + p[4:] for p in i['o']]
         return i
@@ -206,13 +216,24 @@ class Page:
         return round((self.js('scrollY') or 0) * self.k)
 
     def shot(self, y0, y1):
-        if y0 > 0:                              # pictures that load when they are scrolled to
-            self.scroll(y0)
-            self.c.pump(self.sid, 0.4)
-            self.scroll(0)
-        b = self.do('Page.captureScreenshot', format='png', captureBeyondViewport=True, clip={'x': 0, 'y': y0 / self.k, 'width': self.w / self.k, 'height': (y1 - y0) / self.k, 'scale': 1})
-        im = Image.open(io.BytesIO(base64.b64decode(b['data']))).convert('RGB')
-        return im if im.size == (self.w, y1 - y0) else im.resize((self.w, y1 - y0), Image.Resampling.NEAREST)        # a pixel more or less
+        """by windows, scrolled: captureBeyondViewport makes the site's window 1 x 1 for a moment, and the site lays itself out
+        anew at each picture (resize, media queries). What is fixed is seen in the first window only"""
+        im, y = Image.new('RGB', (self.w, y1 - y0), (255, 255, 255)), y0
+        while y < y1:
+            top = self.scroll(y)
+            if y == y0 and y:                   # pictures that load when they are scrolled to
+                self.c.pump(self.sid, 0.4)
+                top = self.now()
+            if top:                             # each time: a window may come meanwhile
+                self.js(HIDE)
+            b = Image.open(io.BytesIO(base64.b64decode(self.do('Page.captureScreenshot', format='png')['data']))).convert('RGB')
+            if not 0 <= y - top < b.height:     # it does not scroll so far
+                break
+            im.paste(b.crop((0, y - top, self.w, b.height)), (0, y - y0))
+            y = top + b.height
+        self.js(UNHIDE)
+        self.scroll(0)
+        return im
 
     def click(self, x, y):
         """True: a new page came; at: where the page scrolled itself (a link to a place on it)"""
