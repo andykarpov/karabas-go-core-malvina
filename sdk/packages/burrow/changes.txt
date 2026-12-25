@@ -1,3 +1,10 @@
+= 1.5 2026-12-25
+Sites built by scripts open as text through a gateway: the program tools/gate/gate.py on a computer of the home network, its address in burrow.cfg.
+ru Сайты на скриптах открываются текстом через шлюз — программу tools/gate/gate.py на домашнем компьютере; её адрес — в burrow.cfg.
+uk Сайти на скриптах відкриваються текстом через шлюз — програму tools/gate/gate.py на домашньому комп'ютері; її адреса — у burrow.cfg.
+F6: a page through the gateway or without it.
+ru F6 — страница через шлюз или без него.
+uk F6 — сторінка через шлюз або без нього.
 = 1.4 2026-12-25
 Simple web sites open: http and https, links, forms, small pictures, GIF.
 ru Открываются простые сайты: http и https, ссылки, формы, мелкие картинки, GIF.
