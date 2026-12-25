@@ -541,11 +541,13 @@ def page(url, lang, me, p):
     with LOCK:
         got = LATE.get(key)
     if p == 1 or not got or time.time() - got[0] > 1800:        # part 1: always the fresh page
-        got = (time.time(), make(url, lang, me))
+        out, last = make(url, lang, me)
+        got = (time.time(), out)
         with LOCK:
-            LATE.pop(key, None)
-            LATE[key] = got
-            while len(LATE) > 8:
+            for k in (key, (last, lang, me)):       # the next part's link has the address after the redirects
+                LATE.pop(k, None)
+                LATE[k] = got
+            while len(LATE) > 16:
                 LATE.pop(next(iter(LATE)))
     if p > len(got[1]):
         raise Gone('empty')
@@ -566,7 +568,9 @@ def make(url, lang, me):
     except Gone:
         pass
     if n < 400 and b.lower().count(b'<script') > 0 or st in (403, 503):           # built by scripts, or it wants to see a browser
+        print('chrome', 'asked' if ARGS.chrome else 'none', flush=True)
         d = dom(url, lang, end)
+        print('chrome gave %d bytes' % len(d or b''), flush=True)
         if d:
             try:
                 o2, n2 = small(url, d, 'utf-8', lang, me, True)
@@ -578,7 +582,7 @@ def make(url, lang, me):
         raise Gone('status %d' % st)
     if not out or (n < 1 and '<img' not in out[0]):
         raise Gone('empty')
-    return out
+    return out, url
 
 
 def picture(url, big):

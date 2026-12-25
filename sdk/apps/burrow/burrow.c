@@ -179,9 +179,11 @@ static void cfg_read(void)
 		if (nl) *nl++ = 0;
 		if (!strncmp(ln, "folder ", 7)) snprintf(dl_dir, sizeof dl_dir, "%s", ln + 7);
 		if (!strncmp(ln, "gateway ", 8)) {
-			struct bu_url g;
+			static struct bu_url g;
+			char a[120];
 			ln[strcspn(ln, "\r")] = 0;
-			if (!bu_parse(ln + 8, &g) && g.scheme == BU_HTTP && strlen(g.host) < 64) snprintf(gate, sizeof gate, "http://%s:%d", g.host, g.port);
+			snprintf(a, sizeof a, "%s%s", strstr(ln + 8, "://") ? "" : "http://", ln + 8);  /* "192.168.1.5:8059" too */
+			if (!bu_parse(a, &g) && g.scheme == BU_HTTP && strlen(g.host) < 64) snprintf(gate, sizeof gate, g.port == 80 ? "http://%s" : "http://%s:%d", g.host, g.port);
 		}
 		if (!strncmp(ln, "through ", 8)) { ln[strcspn(ln, "\r")] = 0; gsite_set(ln + 8, 1); }
 		if (strncmp(ln, "bookmark ", 9)) continue;
@@ -1807,7 +1809,8 @@ static void go(const char *url, int push)
 {
 	struct bu_url bu;
 	if (push == 1 && leaving(LV_GO, url)) return;
-	char norm[BU_URL + 300], of[BU_URL + 300], kept[BU_URL + 320];
+	char norm[BU_URL + 300];
+	static char of[BU_URL + 300], kept[BU_URL + 320];
 	/* О59.2: "text:" or "text:<part>:" before an address: through the gateway; "own:": not, though the site is remembered */
 	int via = 0, own = 0;
 	if (!strncmp(url, "own:", 4)) { own = 1; url += 4; }

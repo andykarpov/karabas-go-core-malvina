@@ -540,7 +540,7 @@ int32_t k_init_task(void *arg)
 	}
 	snprintf(b, sizeof b, "# test\n%sbookmark gopher://localhost:%lu/\tНаш Gopher\nbookmark gemini://localhost:%lu/\tProject Gemini (тест)\n"
 	         "bookmark gopher://gopher.floodgap.com/7/v2/vs\tПошук Veronica-2\n", esp ? "folder " SAVE "\n" : "", pg, pm);
-	if (gatem) snprintf(b + strlen(b), sizeof b - strlen(b), "gateway http://localhost:%lu\n%s", !strcmp(mode, "nogate") ? 1 : pw, strcmp(mode, "gate") ? "through localhost\n" : "");
+	if (gatem) snprintf(b + strlen(b), sizeof b - strlen(b), "gateway %s:%lu\n%s", !strcmp(mode, "gate") ? "127.0.0.1" : "http://localhost", !strcmp(mode, "nogate") ? 1 : pw, strcmp(mode, "gate") ? "through localhost\n" : "");
 	mv_mkdir("/disk/System/Settings", 0755);
 	mv_mkdir(SAVE, 0755);
 	mv_mkdir("/disk/Documents", 0755);
