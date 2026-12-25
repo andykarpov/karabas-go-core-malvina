@@ -77,7 +77,13 @@ if S: np.save(CACHE, np.concatenate(seqs).astype(np.float32))
 q = np.load(CACHE); seqs = [q[sum(LEN[:i]):sum(LEN[:i + 1])] for i in range(4)]
 Z = 3; GW, GH = 384, 446; OX = 12
 def big_(d):                              # three times as large, a smooth edge; what is left of an arm that has gone is taken away
-    d = d.copy()
+    d = d.copy(); b = d > 1.7; o = np.zeros_like(b)
+    for dy in range(-3, 4):
+        for dx in range(-3, 4):
+            if dy * dy + dx * dx <= 9: o |= np.roll(b, (dy, dx), (0, 1))
+    for c in parts_(((d > -.2) & ~o) * 1, 1, 1):      # an arm goes while it is still an arm: it does not become a thread
+        if len(c) >= 14 and min(y for y, x in c) < 92:
+            for y, x in c: d[y, x] = -3
     for c in parts_((d > -.5) * 1, 1, 1)[:-1]:
         if len(c) < 40:
             for y, x in c: d[max(0, y - 1):y + 2, max(0, x - 1):x + 2] = -3
