@@ -289,3 +289,5 @@
 168 Поле страницы
 # As text / as a picture
 169 Текстом / картинкой
+# The gateway's program is too old for pictures: update it (tools/gate). F6: as text.
+170 Программа шлюза слишком стара для картинок: обновите её (tools/gate). F6 — текстом.

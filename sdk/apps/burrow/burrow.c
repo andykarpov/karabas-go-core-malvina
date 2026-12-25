@@ -562,6 +562,7 @@ static struct {
 	uint8_t ok[TC_SLOTS];           /* its picture is the one meant */
 	uint16_t fresh[TC_SLOTS];       /* those of the answer on its way */
 	int nfresh;
+	int held;                       /* how many tiles are kept */
 	uint16_t map[TC_ROWS][TC_COLS];         /* the slot + 1, 0 not known */
 	struct tc_place *pl;            /* what can be pressed, as it is read */
 	int npl;
@@ -1614,6 +1615,13 @@ static void web_got(const struct bu_url *bu, char *body, uint32_t n)   /* О59: 
 		body[n] = 0;
 	}
 	redirects = 0;
+	if (N.pic && st == 200 && (n < 6 || memcmp(body, "GATE ", 5))) {   /* the gateway of 1.5 has only texts */
+		free(body);
+		msg_page(K_ERR, 0, T(77, "The page did not open"), T(170, "The gateway's program is too old for pictures: update it (tools/gate). F6: as text."), B_RETRY, 0);
+		P.via = P.pic = 1;
+		snprintf(P.title, sizeof P.title, "%s", bu->host);
+		return;
+	}
 	if (N.via && st == 200 && n >= 6 && !memcmp(body, "GATE ", 5)) {        /* О59.2: no page: why */
 		char t[400], to[BU_URL + 320];
 		const char *w = body + 5;
@@ -2061,6 +2069,7 @@ static void pic_forget(void)                    /* the tiles let go: their video
 {
 	for (int i = 0; i < TC_SLOTS; i++) if (V.s[i]) { mv_surface_free(V.s[i]); V.s[i] = 0; }
 	memset(V.ok, 0, sizeof V.ok);
+	V.held = 0;
 	memset(V.map, 0, sizeof V.map);
 	V.forget = V.sid != 0;
 }
@@ -2069,7 +2078,7 @@ static void pic_cancel(void)                    /* net_stop: an answer cut: the 
 	if (!V.run) return;
 	if (V.info) memset(V.map[V.row], 0, sizeof V.map[0] * (size_t)V.rows);
 	else if (V.run != V_MORE) V.lost = 1;
-	for (int i = 0; i < V.nfresh; i++) V.ok[V.fresh[i]] = 0;
+	for (int i = 0; i < V.nfresh; i++) if (V.ok[V.fresh[i]]) { V.ok[V.fresh[i]] = 0; V.held--; }
 	V.nfresh = V.run = 0;
 }
 static size_t pic_key(const char *u)            /* an address without its place on the page ("#/..." and "#!..." are pages) */
@@ -2153,8 +2162,9 @@ static int pic_tile(uint32_t n)                 /* the next record: a tile, seen
 {
 	int s, tw, th;
 	if (tc_tile(V.raw, n, &s, &tw, &th, V.px)) return -1;
-	if (!V.s[s] && !(V.s[s] = mv_surface_new(TC_T, TC_T, MV_FMT_RGB565, 0))) return -1;
+	if (!V.s[s] && !(V.s[s] = mv_surface_new(TC_T, TC_T, MV_FMT_RGB565, 0))) return -2;
 	mv_put(V.s[s], 0, 0, V.px, (uint32_t)tw, (uint32_t)th, (uint32_t)tw * 2, MV_FMT_RGB565);
+	if (!V.ok[s]) V.held++;
 	V.ok[s] = 1;
 	if (V.nfresh < TC_SLOTS) V.fresh[V.nfresh++] = (uint16_t)s;
 	mv_rect_t clip = { 0, TB_H, page_w(), page_h() };
@@ -2186,7 +2196,18 @@ static int pic_look(void)                       /* the answer on its way: one re
 		if (l < 0) bad = 1;
 		else if (l && !zn) done = 1;
 		else if (l) {
-			if (pic_unpack(V.at + (uint32_t)l - zn, zn, raw) || (V.info ? pic_tile(raw) : pic_info(raw))) bad = 1;
+			int e = pic_unpack(V.at + (uint32_t)l - zn, zn, raw);
+			if (!e) e = V.info ? pic_tile(raw) : pic_info(raw);
+			if (e == -2 && V.held >= 48) {  /* no video memory (it is shared): the tiles let go, the screen asked for again */
+				net_stop();
+				loading = 0;
+				pic_forget();
+				V.peek = 0;
+				draw_page();
+				redraw();
+				return 0;
+			}
+			if (e) bad = 1;
 			else { V.at += (uint32_t)l; return 1; }
 		}
 	}

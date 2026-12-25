@@ -289,3 +289,5 @@
 168 Поле сторінки
 # As text / as a picture
 169 Текстом / картинкою
+# The gateway's program is too old for pictures: update it (tools/gate). F6: as text.
+170 Програма шлюзу застара для картинок: оновіть її (tools/gate). F6 — текстом.

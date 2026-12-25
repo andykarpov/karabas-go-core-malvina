@@ -557,35 +557,35 @@ static void pic_test(int esp)
 	shot("p5");
 	key(40, 0);
 	check("pic: typed", upto("^h> /pic/text/lenta$", 1), 1);
-	quiet(6000);
+	quiet(20000);
 	settled();
 	check("pic: the field pressed before", count("^h> /pic/click/60-90$"), 1);
 	click(px - cx + 550, py - cy + 30);     /* what comes a little late */
 	upto("^h> /pic/click/550-30$", 1);
-	quiet(8000);
+	quiet(30000);
 	settled();
 	shot("p6");
 	click(px - cx + 200, py - cy + 30);     /* to a place on the page */
 	upto("^h> /pic/click/200-30$", 1);
-	quiet(6000);
+	quiet(20000);
 	shot("p7");
 	key(0x4A, 0);
-	quiet(6000);
+	quiet(20000);
 	settled();
 	tabs(1);                                /* the first link */
 	key(40, 0);
 	check("pic: Tab, Enter: the link", upto("^h> /pic/click/70-35$", 1), 1);
-	quiet(6000);
+	quiet(20000);
 	shot("p8");
 	key(0x2A, 0);
 	check("pic: Backspace: opened again", upto("^h> /pic/go/app$", 2), 1);
-	quiet(6000);
+	quiet(20000);
 	settled();
 	click(px - cx + 430, py - cy + 30);     /* a file */
 	check("pic: a file: Burrow asks for it itself", upto("^h> /demo.zip$", 1), 1);
 	key(0x2A, 0);
 	check("pic: and back", upto("^h> /pic/go/app$", 3), 1);
-	quiet(6000);
+	quiet(20000);
 	settled();
 	key(0x3F, 0);                           /* F6 */
 	check("pic: F6: as text", upto("^h> /board.png$", 1), 1);

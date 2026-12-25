@@ -84,6 +84,7 @@ check('the next part', 'Дальше: часть 2 из %d' % len(out) in a and 
 # О59.3: the pictures: what goes out twice, what is taken back
 import os
 import struct
+import time
 import zlib
 
 import tiles
@@ -145,6 +146,11 @@ check('no slot past the store', max(f1[2] + f2[2] + f3[2]) < 26, True)
 for k in range(5):
     ask(k=1, u='http://a.example/two')
 check('four sessions at most', (len(box.all), ask(k=99, s=s)), (4, None))
+last = max(box.all)
+tiles.IDLE = 0
+time.sleep(0.01)
+check('a session left alone: gone', ask(k=100, s=last), None)
+check('the last one: the browser too', (len(box.all), box.browser), (0, None))
 from PIL import Image
 im = Image.new('RGB', (128, 128))
 im.putdata([(x, y, (x * y) % 256) for y in range(128) for x in range(128)])

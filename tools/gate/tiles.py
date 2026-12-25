@@ -84,10 +84,14 @@ class Tiles:
             self.browser.close()
         self.browser = None
 
-    def session(self, w, h, lang):
-        now = time.time()
-        for s in [s for s in self.all.values() if now - s.used > IDLE]:
+    def sweep(self):
+        """the sessions left alone go, with their cookies; the last one takes the browser along"""
+        for s in [s for s in self.all.values() if time.time() - s.used > IDLE or s.n >= 65000]:
             self.drop(s)
+        if self.browser and not self.all:
+            self.stop()
+
+    def session(self, w, h, lang):
         while len(self.all) >= SESSIONS:
             self.drop(min(self.all.values(), key=lambda s: s.used))
         if not self.browser:
@@ -98,6 +102,7 @@ class Tiles:
 
     def answer(self, q, lang):
         """q: s, a, w, h, y, u (open), c = "x,y" (press), t (type); -> bytes, or None: no such session"""
+        self.sweep()
         num = lambda k, lo, hi, d: min(hi, max(lo, int(q[k]))) if q.get(k, '').isdigit() else d
         w, h, y = num('w', 200, 1024, 726), num('h', 100, 768, 454), num('y', 0, 30000, 0)
         s = self.all.get(num('s', 0, 1 << 31, 0))

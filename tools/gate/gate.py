@@ -598,6 +598,16 @@ def browser():
     return chrome.Chrome(ARGS.chrome, ARGS.proxy, UA)
 
 
+def swept(tiles):
+    while True:
+        time.sleep(60)
+        with tiles.LOCK:
+            try:
+                PICS.sweep()
+            except Exception:                   # the browser is dead already
+                PICS.stop()
+
+
 def tiled(q, lang):
     global PICS
     import chrome
@@ -610,6 +620,7 @@ def tiled(q, lang):
     try:
         if not PICS:
             PICS = tiles.Tiles(ARGS.pages or browser)
+            threading.Thread(target=swept, args=(tiles,), daemon=True).start()
         b = PICS.answer(q, lang)
         if b is None:
             raise Gone('session')
