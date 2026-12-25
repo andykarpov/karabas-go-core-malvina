@@ -38,15 +38,16 @@ passes() {   # $1 = Burrow.mvx, $2 = mode
 	mcopy -o -i "$T/disk.img" "$T/mode.txt" "$T/ports.txt" ::
 	mcopy -o -i "$T/disk.img" "$1" ::Programs/Burrow.mvx
 	mcopy -o -i "$T/disk.img" "$O4/files.mvx" ::Programs/Files.mvx
-	case $m in esp | web) z="--esp-net simnet";; zifi | zweb) z="--zifi --zifi-state 1 --esp-faults 2 --zifi-log $O4/o37_zifi.log";; esac
+	case $m in esp | web | start) z="--esp-net simnet";; zifi | zweb) z="--zifi --zifi-state 1 --esp-faults 2 --zifi-log $O4/o37_zifi.log";; esac
 	(cd "$T" && timeout "${O37_TIMEOUT:-400}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 60000 --quiet --debug-fifo 8 \
 		$z > "$o" 2>&1) || true
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|CRASH\|  WRONG$' "$o" && [ "$(grep -c '^O37BURROW' "$o")" = 1 ] \
 		&& grep -qx "O37BURROW $m END 0 WRONG" "$o" && grep -qx 'KERNEL HALT 0' "$o" \
+		&& { [ $m != zweb ] || [ "$(grep -c "^h> /gone" "$O4/o37_srv_$m.log")" = 2 ]; } \
 		&& { [ $m != zifi ] || { grep -qx 'g> ' "$O4/o37_srv_$m.log" && grep -qx 'g> /news.txt' "$O4/o37_srv_$m.log" && ! grep -q '^g> /vs' "$O4/o37_srv_$m.log"; }; } \
 		&& python3 "$HERE/o37check.py" "$o" "$T" "$HERE/ref" $UPDATE > "$O4/o37_check_$m.txt" 2>&1
 }
-for m in ${O37_MODES:-web zweb esp zifi}; do
+for m in ${O37_MODES:-start web zweb esp zifi}; do
 	s=$SECONDS
 	passes "$APP" $m || { grep -v ' ok$' "$O4/o37_out_$m.txt" | grep -v '^EMU ' | tail -30; cat "$O4/o37_check_$m.txt" 2>/dev/null || true
 		rm -rf -- "${O4:?}/o37_fail"; mkdir -p "$O4/o37_fail"; cp "$T"/*.png "$O4/o37_fail/" 2>/dev/null || true; echo "o37burrow: FAILED ($m; frames: $O4/o37_fail)"; exit 1; }
@@ -114,6 +115,8 @@ mutant "О59: a file of the web fetched whole"      's/return N.meta\[0\] \&\& s
 mutant "О59: the head in a web file"               's/int hl = head_of(have);/int hl = head_of(have) > 0 ? 1 : 0;/' web
 mutant "О59: a missing page shown as a page"       's/if (st \/ 100 != 2 \&\& (k/if (0 \&\& (k/' web
 mutant "О59: the charset not guessed (ZiFi32)"     's/int set = bh_sniff(cs, body, n);/int set = bh_sniff("utf-8", body, n);/' zweb
+mutant "О59: https not tried after http (ZiFi32)"  's/zifi_only()) {$/0) {/' zweb
+mutant "О59: no question about scripts"            's/else if (bh_needs_scripts(\&P.d)) {/else if (0) {/' web
 mutant "О59: pictures wait for the mouse"          's/if (img < 0 \&\& !loading) img_next();/else if (!loading) img_next();/' web
 mutant "О59: a big picture fetched by itself"      's/if ((int32_t)o->w \* o->h > 320 \* 240)/if (0)/' web
 mutant "О59: no GIF"                               's/if (n > 13 \&\& !memcmp(b, "GIF8", 4)) {/if (0) {/' web

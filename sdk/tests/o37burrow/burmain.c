@@ -344,6 +344,12 @@ static void web_test(int esp)
 		key(40, 0);
 		quiet(4000);
 		shot("y2");
+		key(0x2A, 0);
+		quiet(9000);
+		tabs(3);                                /* 404: the module tells no code; http, then once https (run.sh counts) */
+		key(40, 0);
+		quiet(6000);
+		shot("y3");
 		return;
 	}
 	check("web: the page asked", upto("^h> /$", 1), 1);
@@ -413,6 +419,12 @@ static void web_test(int esp)
 	key(40, 0);                             /* its button */
 	check("web: the form sent", upto("^h> /find.q=zx%D0%B5%D0%BD%D1%82&s=%D0%B2%D0%B5%D0%B7%D0%B4%D0%B5$", 1), 1);
 	shot("w10");
+	tabs(1);
+	key(40, 0);
+	check("web: a page of scripts asked", upto("^h> /app$", 1), 1);
+	shot("w11");                            /* the question; Enter: «Показать как есть» */
+	key(40, 0);
+	shot("w12");
 	check("web: the host told", count("host"), 0);
 }
 int32_t k_init_task(void *arg)
@@ -422,7 +434,7 @@ int32_t k_init_task(void *arg)
 	check("the fs task starts", __mv_fs_start(), 0);
 	int32_t fd = mv_open("/disk/mode.txt", MV_O_RDONLY, 0);
 	if (fd >= 0) { int32_t n = mv_read(fd, mode, sizeof mode - 1); mv_close(fd); mode[n > 0 ? n : 0] = 0; char *nl = strchr(mode, '\n'); if (nl) *nl = 0; }
-	int webm = strstr(mode, "web") != 0, esp = !strcmp(mode, "esp") || !strcmp(mode, "web");
+	int webm = strstr(mode, "web") != 0, esp = !strcmp(mode, "esp") || !strcmp(mode, "web") || !strcmp(mode, "start"), start = !strcmp(mode, "start");
 	unsigned long pg = 0, pm = 0, pc = 0, ph = 0;
 	fd = mv_open("/disk/ports.txt", MV_O_RDONLY, 0);
 	if (fd >= 0) { int32_t n = mv_read(fd, b, sizeof b - 1); mv_close(fd); b[n > 0 ? n : 0] = 0; sscanf(b, "%lu %lu %lu %lu", &pg, &pm, &pc, &ph); }
@@ -447,7 +459,7 @@ int32_t k_init_task(void *arg)
 	mv_mkdir("/disk/System/Settings", 0755);
 	mv_mkdir(SAVE, 0755);
 	mv_mkdir("/disk/Documents", 0755);
-	put_file("/disk/System/Settings/burrow.cfg", b);
+	if (!start) put_file("/disk/System/Settings/burrow.cfg", b);
 	mv_unlink("/disk/System/Settings/burrow.known");
 	char wurl[64];
 	snprintf(wurl, sizeof wurl, "http://localhost:%lu/", ph);
@@ -460,6 +472,7 @@ int32_t k_init_task(void *arg)
 	for (int k = 0; k < 1500 && !(came = win_at(APP_W, APP_H)); k++) quiet(10);
 	check("Burrow.mvx: the window", came, 1);
 	if (webm) { web_test(esp); goto quit; }
+	if (start) { shot("s1"); goto quit; }     /* the bookmarks of the first start */
 	if (!esp) {                             /* the ZiFi32: Gopher by the module's stream (run.sh reads the server's log), the rest refused */
 		click(140, BM(0));
 		quiet(3000);

@@ -241,3 +241,9 @@
 144 FrogFind — поиск в вебе для старых компьютеров
 # Wiby — a search among simple sites
 145 Wiby — поиск по простым сайтам
+# Burrow cannot show this site by itself
+146 Этот сайт «Норка» сама не покажет
+# Scripts build this page, and Burrow runs none. Without them it is almost empty.
+147 Страница собирается скриптами, а «Норка» их не выполняет. Без них она почти пуста.
+# Show as it is
+148 Показать как есть

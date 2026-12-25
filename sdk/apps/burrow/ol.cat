@@ -241,3 +241,9 @@
 144 FrogFind — поиск ф вебе для старых кампов
 # Wiby — a search among simple sites
 145 Wiby — поиск по простым сайтикам
+# Burrow cannot show this site by itself
+146 Этат сайт Норко сама ни пакажет
+# Scripts build this page, and Burrow runs none. Without them it is almost empty.
+147 Страничку сабирают скрипты, а Норко их ни выпалняит. Биз них ана пачти пустая.
+# Show as it is
+148 Паказать как есть

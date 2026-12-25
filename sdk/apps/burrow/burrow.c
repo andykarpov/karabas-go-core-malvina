@@ -443,7 +443,7 @@ static void net_stop(void)
 
 /* ---------------------------------------------------------------- the page */
 enum { K_NONE, K_START, K_MENU, K_TEXT, K_GEM, K_IMAGE, K_ERR, K_FILE, K_WEB, K_HTML };
-enum { B_NONE, B_RETRY, B_NOOPEN, B_TRUST, B_SAVE, B_DOWN, B_BACK, B_CANCEL, B_SHOW, B_AGAIN };
+enum { B_NONE, B_RETRY, B_NOOPEN, B_TRUST, B_SAVE, B_DOWN, B_BACK, B_CANCEL, B_SHOW, B_AGAIN, B_ASIS };
 static struct {
 	int kind;
 	struct bu_page p;
@@ -752,6 +752,7 @@ static const char *but_text(int b)
 	case B_BACK: return T(11, "Back");
 	case B_CANCEL: return T(106, "Cancel");
 	case B_SHOW: return T(117, "Show in Files");
+	case B_ASIS: return T(148, "Show as it is");
 	}
 	return T(53, "Save as…");
 }
@@ -1483,7 +1484,14 @@ static void web_got(const struct bu_url *bu, char *body, uint32_t n)   /* О59: 
 	snprintf(P.title, sizeof P.title, "%s", P.d.title && P.d.title[0] ? P.d.title : bu->host);
 	int l = st == 200 ? snprintf(P.status, sizeof P.status, "%s · %s", bu->scheme == BU_HTTPS ? "HTTPS" : "HTTP", sz) : snprintf(P.status, sizeof P.status, "HTTP %d · %s", st, sz);
 	if (P.d.cut) snprintf(P.status + l, sizeof P.status - (size_t)l, " · %s", T(87, "Not enough memory for the page."));
-	else if (bh_needs_scripts(&P.d)) snprintf(P.status + l, sizeof P.status - (size_t)l, " · %s", T(140, "scripts build this page: Burrow shows only what is there without them"));
+	else if (bh_needs_scripts(&P.d)) {      /* the approved sketch o59-web.png, 2: asked; the gateway's buttons come with the gateway */
+		snprintf(P.status + l, sizeof P.status - (size_t)l, " · %s", T(140, "scripts build this page: Burrow shows only what is there without them"));
+		P.kind = K_ERR;
+		P.sign = 1;
+		snprintf(P.head, sizeof P.head, "%s", T(146, "Burrow cannot show this site by itself"));
+		snprintf(P.text, sizeof P.text, "%s", T(147, "Scripts build this page, and Burrow runs none. Without them it is almost empty."));
+		P.but[0] = B_ASIS;
+	}
 }
 #define IMG_MAX 24                      /* pictures of a page fetched by themselves */
 #define IMG_BYTES 65536
@@ -1608,7 +1616,7 @@ static void fetched(void)                       /* the task ended: its answer to
 		return;
 	}
 	if (N.code == FE_CONNECT && N.http && N.by_fetch) {      /* the ZiFi32 tells neither a redirect nor why */
-		if (N.tls ? joined(MV_NET_ESP8266) : zifi_only() && bu.port == 80) {
+		if (N.tls ? joined(MV_NET_ESP8266) : zifi_only()) {
 			char to[BU_URL + 300];
 			free(body);
 			if (N.tls) { by_uart = 1; fetch(&bu, load_url); return; }
@@ -2181,6 +2189,14 @@ static void press(int b)
 	else if (b == B_CANCEL) act(A_STOP);
 	else if (b == B_AGAIN) dl_start(D.path);
 	else if (b == B_SHOW) files_show();
+	else if (b == B_ASIS) {                 /* О59: the page is behind the question */
+		P.kind = K_HTML;
+		P.sign = P.but[0] = 0;
+		lay();
+		scroll = 0;
+		scroll_set();
+		redraw();
+	}
 	else if (b == B_TRUST) {
 		struct known *k = known_find(N.hp);
 		if (k) { memcpy(k->h, N.peer, 32); k->since = since_now(); k->until = N.until; known_write(); }

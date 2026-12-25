@@ -283,7 +283,9 @@ def web(c):
         elif path == '/logo.gif':
             typ, b = 'image/gif', GIF
         elif path.startswith('/find?'):
-            b = ('<title>Найдено</title><h1>Найдено</h1><p>' + path[6:].replace('&', '<br>')).encode()
+            b = ('<title>Найдено</title><h1>Найдено</h1><p>' + path[6:].replace('&', '<br>') + '<p><a href="/app">Лента новостей</a>').encode()
+        elif path == '/app':                    # nothing but scripts
+            b = '<title>Лента новостей</title><div id=root></div><script src="/app.js"></script><p>Загрузка…'.encode()
         elif path == '/demo.zip':
             typ, b, more = 'application/zip', body(3000), 'Content-Length: 3000\r\n'
         else:
