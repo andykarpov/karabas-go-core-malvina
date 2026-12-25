@@ -2,7 +2,7 @@
 """A song of the megademo: the tune by steps (music/*.txt) and the arrangement for the SAM2695 (here) -> MIDI bytes by
 ticks of 10 ms.   mksong.py music/part1.txt song1 art/song1.c [out.mid]"""
 import re, sys
-N = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}; SONG = sys.argv[2]; T = {'song1': 16, 'song2': 10, 'song3': 12, 'song4': 12, 'song5': 10, 'song6': 14, 'song7': 14}[SONG]; BAR = 16 * T
+N = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}; SONG = sys.argv[2]; T = {'song1': 16, 'song2': 10, 'song3': 12, 'song4': 12, 'song5': 10, 'song6': 14, 'song7': 14, 'song8': 12}[SONG]; BAR = 16 * T
 def num(s): return N[s[0]] + ('#' in s) + 12 * (int(re.search(r'\d', s).group()) + 1)
 #       channel, program, volume, pan, reverb, chorus
 INS = {'bass': (0, 38, 112, 64, 8, 0), 'pluck': (1, 28, 74, 40, 40, 0), 'gtr': (2, 30, 66, 84, 40, 20), 'lead': (3, 81, 78, 60, 86, 44), 'low': (4, 80, 58, 76, 70, 40),
@@ -25,6 +25,9 @@ if SONG == 'song6':
 if SONG == 'song7':
     INS = {'bass': (0, 38, 112, 64, 6, 0), 'oct': (1, 39, 70, 70, 16, 10), 'stab': (2, 62, 74, 40, 56, 30), 'lead': (3, 81, 78, 60, 86, 50), 'high': (4, 80, 48, 76, 96, 60),
            'riff': (5, 80, 78, 50, 56, 44), 'five': (6, 90, 74, 80, 60, 50), 'pad': (7, 89, 78, 64, 96, 60), 'arp': (8, 98, 70, 92, 104, 50), 'rev': (10, 119, 90, 64, 60, 0)}
+if SONG == 'song8':
+    INS = {'bass': (0, 38, 112, 64, 6, 0), 'sub': (1, 39, 74, 64, 10, 0), 'gate': (2, 90, 68, 40, 56, 50), 'lead': (3, 81, 80, 60, 90, 54), 'high': (4, 80, 54, 74, 100, 60),
+           'riff': (5, 81, 82, 50, 60, 44), 'five': (6, 80, 60, 82, 70, 50), 'pad': (7, 89, 82, 64, 100, 60), 'arp': (8, 98, 70, 92, 110, 50), 'str': (9 + 2, 50, 62, 70, 100, 50), 'rev': (10, 119, 90, 64, 60, 0)}
 KICK, SNARE, CLAP, HAT, OPEN, CRASH, RIDE, TAMB = 36, 40, 39, 42, 46, 49, 51, 54
 pat, order, o = {}, [], 0
 for l in open(sys.argv[1]):
@@ -344,7 +347,48 @@ def song7():                                             # the ball game goes on
         p = num(tok); v = 106 if st % 4 == 0 else 98; p += 12 if p < 60 else 0; note('lead', st, ln - .12, p, v); note('high', st, ln - .12, p + 12, v - 32)
         if ln >= 4:
             for k in (1, 2): note('riff', st + 3 * k - .5, .4, p, 58 - k * 14) if 3 * k < ln else None
-{'song1': song1, 'song2': song2, 'song3': song3, 'song4': song4, 'song5': song5, 'song6': song6, 'song7': song7}[SONG]()
+def song8():                                             # the last one: a wide farewell on a straight kick, the pad breathes between its beats
+    CH = {('A0', 'C0'): (61, 64, 68), ('A1', 'C1'): (61, 64, 68), ('A0', 'C2'): (59, 63, 66), ('A1', 'C3'): (59, 63, 66), ('A2', 'C4'): (57, 61, 64), ('A3', 'C5'): (57, 61, 64), ('A4', 'C2'): (59, 63, 66), ('A5', 'C3'): (59, 63, 66)}
+    for b, (a, g, c) in enumerate(order):
+        s0 = b * 16; n = int(g[1:]); riff = n == 1; song = n > 1; ch = CH[a, c]; full = b >= 8; high = 32 <= b < 48; out = b >= 52; last = b % 8 == 7
+        for i, ln, tok in line(pat[a]):
+            p = num(tok); note('bass', s0 + i, min(ln, 1.6) * .85, p, 114 if i % 4 == 0 else 98)
+            if tok[-1] == 'k' and i or tok[-1] == 'k' and not full: drum(s0 + i, KICK, 96 if i else 112)
+            if tok[-1] == 's': drum(s0 + i, SNARE, (108 if full else 80)); drum(s0 + i, CLAP, 90) if full else None
+        root = num(pat[a][0])
+        if full and not out:
+            for i in range(0, 16, 4): drum(s0 + i, KICK, 120)
+            for i in range(16):
+                if i % 4 == 2: note('sub', s0 + i, .9, root + 12, 92); drum(s0 + i, OPEN, 80)
+                elif i % 4 == 3: note('sub', s0 + i, .7, root + 12, 70); drum(s0 + i, HAT, 40)
+                else: drum(s0 + i, HAT, 54 if i % 4 == 0 else 36)
+        elif b >= 4 or out:
+            for i in range(0, 16, 2): drum(s0 + i, HAT, 56 if i % 4 == 2 else 38)
+        if b % 2 == 0 or not song:
+            for p in ch: note('pad', s0, 15.7 if not song else 31.4, p, 78 if full else 58 + b * 2)
+        if song or b < 8:
+            for p in (ch[0] + 12, ch[2] + 12) if song else (ch[0] + 12,): note('str', s0, 15.6, p, 64 if song else 50 + b * 2)
+        if full:                                             # the pad breathes: silent on the beat
+            for i in range(16):
+                if i % 4 and (i % 4 != 1 or high):
+                    for p in ch: note('gate', s0 + i, .55, p, {1: 52, 2: 86, 3: 68}[i % 4]) if not riff or i % 4 == 2 else None
+        for i in range(16):                                  # crystals over three octaves, as the chord ran there
+            if (b < 8 or high or riff) and (b >= 2 or i % 2 == 0): note('arp', s0 + i, .8, ch[(0, 1, 2, 1, 2, 0, 1, 2)[i % 8]] + (12, 24, 12, 24)[i // 2 % 4], (80 if i % 4 == 0 else 58) - (0 if not riff else 14))
+        for i, ln, tok in line(pat[g]):
+            if tok[-1] == '!': p = num(tok); v = 108 if i in (0, 4, 7) else 96; note('riff', s0 + i, ln * .8, p - 12, v); note('five', s0 + i, ln * .8, p, v - 16)
+        if last and b != 55:
+            for i in range(8): drum(s0 + 8 + i, SNARE, 44 + i * 8)
+            for k, p in enumerate((50, 48, 45, 43)): drum(s0 + 14 + k / 2, p, 90 + k * 6)
+        if b % 8 == 0 and b or b in (20, 28, 36, 44): drum(s0, CRASH, 106 if b % 8 == 0 else 84)
+        if b in (7, 15, 31, 47): note('rev', s0 + 8, 7.5, 60, 94)
+    melody = [t if t in '.-' or t[-1] != '!' else '.' for t in whole(1)]; gone = False
+    for i, t in enumerate(melody): gone = t == '.' or (gone and t == '-'); melody[i] = '.' if gone else t
+    for st, ln, tok in line(melody):
+        p = num(tok); v = 108 if st % 4 == 0 else 100; note('lead', st, ln - .12, p, v); note('high', st, ln - .12, p + 12, v - (24 if st >= 512 else 36))
+        if st >= 512 and ln >= 2: note('five', st, ln - .12, {'C#5': 68, 'G#5': 76, 'B5': 78, 'E5': 73, 'B4': 66, 'F#5': 71, 'C#6': 80, 'G#4': 64}[tok], 74)
+        if ln >= 6:
+            for k in (1, 2, 3): note('arp', st + 3 * k, .5, p + 12, 74 - k * 14) if 3 * k < ln and st < 512 else None
+{'song1': song1, 'song2': song2, 'song3': song3, 'song4': song4, 'song5': song5, 'song6': song6, 'song7': song7, 'song8': song8}[SONG]()
 END = bars * BAR
 setup = b''.join(bytes((0xC0 | c, pr, 0xB0 | c, 7, vo, 0xB0 | c, 10, pa, 0xB0 | c, 91, re_, 0xB0 | c, 93, ch, 0xB0 | c, 11, 127)) for c, pr, vo, pa, re_, ch in INS.values())
 setup += bytes((0xB9, 7, 112, 0xB9, 91, 50)); ev = [(0, -1, -1, setup)] + sorted(ev)

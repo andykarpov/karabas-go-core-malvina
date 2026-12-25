@@ -1,0 +1,47 @@
+# Shick, part 8: the tune of Ziutek (E.S.I., 1992) by steps of 0.12 s, 16 a bar, 56 bars. - held, . silent; A: the bass, k s the drum on it; B: ! the
+# riff, else the song; C: the chord of a bar, a note a frame there
+A0  C#2k - - C#2k C#2s - C#2 - - C#2 - - E2s F#2 - -
+A1  C#2k - - C#2k C#2s - C#2 - - C#2 G#2 - F#2s E2 B1 -
+A2  F#1k - - F#1k F#1s - F#1 - - F#1 - - A1s E2 - -
+A3  F#1k - - F#1k F#1s - F#1 - - F#1 F#2 - E2s C#2 B1 -
+A4  G#1k - - G#1k G#1s - G#1 - - G#1 - - B1s F#2 - -
+A5  G#1k - - G#1k G#1s - G#1 - - G#1 F#2 - E2s C#2 B1 -
+B0  . . . . . . . . . . . . . . . .
+B1  C#5! C#6! - C#5! C#6! - C#5! B5! - B5! G#5! - F#5! - G#5! -
+B2  C#5 D#5 E5 F#5 G#5 - - - - - - - - - - -
+B3  - - - - - - - - - - - - - - C#6 -
+B4  B5 - - - - - - - - - - - - - - -
+B5  - - - - - - - - - - - - - - - -
+B6  G#5 - - - - - - - - - - - - - - -
+B7  - - - - - - - - E5 - - - - - C#5 -
+B8  B4 - - - - - - - - - - - - - - -
+B9  - - - - - - - - - - - - - - - -
+B10 C#5 - - - - - - - - - - - - - - -
+B11 - - - - - - - - - - - - G#5 F#5 E5 B4
+B12 F#5 - - - - - - - - - - - - - - -
+B13 - - - - - - - - - - - - G#4 B4 - -
+B14 E5 - - - - - - - - - - - - - - -
+B15 - - - - - - - - - - F#5 - - G#5 - -
+B16 C#6 - - B5 - - - - - - - - - - - -
+B17 - - - - - - - - - - - - - - - -
+C0  C#5 - - - - - - - - - - - - - - -
+C1  - - - - - - - - - - - - - - - -
+C2  B4 - - - - - - - - - - - - - - -
+C3  - - - - - - - - - - - - - - - -
+C4  A4 - - - - - - - - - - - - - - -
+C5  - - - - - - - - - - - - - - - -
+order
+A0/B0/C0  A1/B0/C1  A0/B0/C2  A1/B0/C3
+A2/B0/C4  A3/B0/C5  A4/B0/C2  A5/B0/C3
+A0/B1/C0  A1/B1/C1  A0/B1/C2  A1/B1/C3
+A2/B1/C4  A3/B1/C5  A4/B1/C2  A5/B1/C3
+A0/B2/C0  A1/B3/C1  A0/B4/C2  A1/B5/C3
+A2/B6/C4  A3/B7/C5  A4/B8/C2  A5/B9/C3
+A0/B10/C0  A1/B11/C1  A0/B12/C2  A1/B13/C3
+A2/B14/C4  A3/B15/C5  A4/B16/C2  A5/B17/C3
+A0/B2/C0  A1/B3/C1  A0/B4/C2  A1/B5/C3
+A2/B6/C4  A3/B7/C5  A4/B8/C2  A5/B9/C3
+A0/B10/C0  A1/B11/C1  A0/B12/C2  A1/B13/C3
+A2/B14/C4  A3/B15/C5  A4/B16/C2  A5/B17/C3
+A0/B1/C0  A1/B1/C1  A0/B1/C2  A1/B1/C3
+A2/B1/C4  A3/B1/C5  A4/B1/C2  A5/B1/C3
