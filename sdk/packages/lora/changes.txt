@@ -1,0 +1,4 @@
+= 1.0 2026-12-25
+The first version: all nine parts, with the music by MIDI.
+ru Первая версия: все девять частей, музыка в MIDI.
+uk Перша версія: усі дев’ять частин, музика в MIDI.

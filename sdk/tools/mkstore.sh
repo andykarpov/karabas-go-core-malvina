@@ -11,7 +11,8 @@ SDK=$(cd "$(dirname "$0")/.." && pwd)
 ROOT=$(cd "$SDK/.." && pwd)
 case $(realpath "$KEY") in "$ROOT"/build/*) ;; "$ROOT"/*) echo "mkstore: the key is inside the repository"; exit 1;; esac
 python3 "$SDK/tools/mkcatalog.py" --pub "$KEY" | cmp -s - "$SDK/apps/catalog/key.h" || { echo "mkstore: not the key of sdk/apps/catalog/key.h"; exit 1; }
-make -s -C "$SDK" o6img-parts "$ROOT/build/sdk/o4/plasma.mvx" "$ROOT/build/sdk/o4/videotex.mvx" "$ROOT/build/sdk/o4/bbs.mvx" "$ROOT/build/sdk/o4/demo_shick.mvx"      # О46, О49, О57: not in the demo image
+make -s -C "$SDK" o6img-parts "$ROOT/build/sdk/o4/plasma.mvx" "$ROOT/build/sdk/o4/videotex.mvx" "$ROOT/build/sdk/o4/bbs.mvx" "$ROOT/build/sdk/o4/demo_shick.mvx" "$ROOT/build/sdk/o4/demo_lora.mvx"      # О46, О49, О57, О58: not in the demo image
 make -s -C "$ROOT/megademo" > /dev/null      # Shick Megademo itself
+make -s -C "$ROOT/lora" > /dev/null          # The Lora itself
 make -s -C "$SDK/ext/malvina-workshop" SDK="$SDK" build/Workshop.mvx
 python3 "$SDK/tools/mkcatalog.py" "$SDK/packages" "$ROOT/build/store" --root "$ROOT" --key "$KEY" ${2:+--prev "$2"} ${3:+--only "$3"} ${4:+--hist "$4"} --os-changes "$SDK/os/changes.txt"

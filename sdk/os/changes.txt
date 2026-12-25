@@ -1,5 +1,9 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.27 2026-12-25
+The Lora, a remake of The Lyra II Megademo for the ZX Spectrum, is in the image: nine parts. The system itself is as in 0.26.
+ru В образе The Lora, ремейк The Lyra II Megademo с ZX Spectrum: девять частей. Сама система — как 0.26.
+uk В образі The Lora, ремейк The Lyra II Megademo зі ZX Spectrum: дев’ять частин. Сама система — як 0.26.
 = 0.26 2026-12-25
 Aliens vs Humans 1.1 is in the image: three ships, four weapons, difficulty levels. The system itself is as in 0.25.
 ru В образе «Инопланетяне и земляне» 1.1: три корабля, четыре оружия, сложность. Сама система — как 0.25.

@@ -22,7 +22,7 @@ disk() {     # the packages built here (kind app or game, not "outside"), "$@": 
 		id=$(basename "$d")
 		[ $# = 0 ] || [[ " $* " == *" $id "* ]] || continue
 		grep -q '^file build/' "$d/package.txt" || continue
-		[ "$id" != shick ] || continue       # О57.10: a demo's starter is a question window without a menu, no "About" in it
+		[ "$id" != shick ] && [ "$id" != lora ] || continue       # О57.10, О58: a demo's starter is a question window without a menu, no "About" in it
 		while read -r _ a b; do
 			case $b in System/Locale/*) continue;; esac
 			mmd -i "$T/disk.img" "::$(dirname "$b")" 2>/dev/null < /dev/null || true
