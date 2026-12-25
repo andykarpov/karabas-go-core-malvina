@@ -97,10 +97,9 @@ void part3(void)
 	pal256(pal); if (!song(3)) return;
 	show(); win(7, 0, 0, 800, 600, sea, 800, WIN_EN | WIN_CLUT8 | WIN_ALPHA(255));
 	for (int k = 0; k < 2; k++) { page[k] = whole(2048 * 600); fill(page[k], 2048, 1000, 600, 0); refl[k] = whole(BW * BH * 2); fill(refl[k], BW * 2, BW, BH, 0); nwas[k] = 0; }
-	uint32_t c0 = SYS_US; if (!res_ram("bottle3", master, sizeof master)) return;
-	uint32_t c1 = SYS_US;
-	for (int k = 0; k < SWING; k++) { bottle(k); still(); if (keys()) return; }
-	uint32_t c2 = SYS_US; tables(); uint32_t c3 = SYS_US;
+	if (!res_ram("bottle3", master, sizeof master)) return;
+		for (int k = 0; k < SWING; k++) { bottle(k); still(); if (keys()) return; }
+	tables();
 	if (!letters()) return;
 	static struct { int k, rise, x, w, t; } now, next; int side = 0; memset(&now, 0, sizeof now); memset(&next, 0, sizeof next); uint32_t head = 0; int first = 0; fresh();
 	for (int t = 0; ; t++, t3++) {

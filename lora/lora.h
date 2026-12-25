@@ -29,6 +29,7 @@ extern uint32_t lost, tick60;                /* frames that came late; frames si
 uint32_t frame_us(void);                     /* when this frame began */
 void blt(int cmd, uint32_t src, int ss, uint32_t dst, int ds, int w, int h);
 void fill(uint32_t dst, int ds, int w, int h, uint32_t rgb);     /* rgb 0 is ARGB4444's clear too */
+#define WORD4(w) (((uint32_t)(w) & 0xF800) << 8 | ((uint32_t)(w) & 0x7E0) << 5 | ((uint32_t)(w) & 31) << 3)      /* what fill must be told for this word of ARGB4444 */
 void pal256(const uint32_t *p);
 /* res.c */
 int res_vram(const char *name, uint32_t at); /* 0: there is no such thing */

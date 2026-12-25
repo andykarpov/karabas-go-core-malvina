@@ -122,7 +122,6 @@ static int hop(int x, int i)                 /* one letter of some jumps, softly
 	int d = x - 400; if (d < 0) d = -d;
 	return d < 190 ? wave(256 - d * 256 / 190, 32) : 0;
 }
-#define WORD4(w) (((uint32_t)(w) & 0xF800) << 8 | ((uint32_t)(w) & 0x7E0) << 5 | ((uint32_t)(w) & 31) << 3)      /* what the blitter must be told for this word of ARGB4444 */
 static line_t l4; static ring_t r4; static font_t f4; static int level[5]; static uint32_t base4;
 static void letters4(void)                   /* the line lies in the strip that is on the screen; what moves in it is drawn anew before the beam comes there */
 {
