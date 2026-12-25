@@ -48,3 +48,4 @@ __pycache__/
 /demo/tests/*/build/
 /demo/build/
 /megademo/build/
+/lora/build/
