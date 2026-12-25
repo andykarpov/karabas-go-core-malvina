@@ -1,6 +1,6 @@
-Demos, a new group of the menu Programs; Shick Megademo and the tech demo are in the disk image
-In this system install Shick Megademo from the Catalogue of programs
-ru «Демо», новая группа в меню «Программы»: в образе Shick Megademo и технодемо
-ru В этой системе поставьте Shick Megademo из «Каталога программ»
-uk «Демо», нова група в меню «Програми»: в образі Shick Megademo і технодемо
-uk У цій системі встановіть Shick Megademo з «Каталогу програм»
+Demos, a new group of the menu Programs: the tech demo comes with this update
+Shick Megademo is in the disk image; here install it from the Catalogue of programs
+ru «Демо», новая группа в меню «Программы»: технодемо приходит с этим обновлением
+ru Shick Megademo есть в образе диска, а здесь поставьте его из «Каталога программ»
+uk «Демо», нова група в меню «Програми»: технодемо приходить із цим оновленням
+uk Shick Megademo є в образі диска, а тут встановіть його з «Каталогу програм»

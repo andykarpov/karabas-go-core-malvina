@@ -1,6 +1,6 @@
 /* Malvina OS: the starters of the demos, /disk/Programs/Demos (О57.10): Shick.mvx, TechDemo.mvx. A demo itself is a program
  * for the bare machine (MVX1, dos mv_boot, OS-API 91): it takes the whole machine, so this window asks first. One source, a program for
- * each demo (-DDEMO_SHICK / -DDEMO_TECH); the texts are in one catalog, demos.cat. Enter or "Start", Esc or "Cancel". */
+ * each demo (-DDEMO_SHICK / -DDEMO_TECH); the texts are in one catalog. Enter or "Start", Esc or "Cancel". */
 #include <stdio.h>
 #include <string.h>
 #include "exec.h"
@@ -20,12 +20,14 @@
 static mv_catalog_t *l10n_cat;
 #ifdef DEMO_SHICK
 #define NAME "Shick Megademo"
+#define CAT  "demos"
 #define BODY "/disk/System/Games/shick.mvx"
 #define DATA "/disk/System/Games/shick.dat"
 #define L1 T(20, "Shock Megademo for the ZX Spectrum (E.S.I., 1992),")
 #define L2 T(21, "drawn and played anew: eight parts, MIDI music.")
 #else
 #define NAME "Malvina Tech Demo"
+#define CAT  "techdemo"                 /* the same file under a name of its own: demos.cat is the package shick's, this comes with the system */
 #define BODY "/disk/System/Games/malvdemo.mvx"
 #define L1 T(30, "What the machine can do: about four minutes of pictures")
 #define L2 T(31, "and music by MIDI.")
@@ -60,7 +62,7 @@ int main(int argc, char **argv)
 {
 	(void)argc;
 	th_take();
-	l10n_cat = mv_cat_open("demos");
+	l10n_cat = mv_cat_open(CAT);
 	fonts();
 	if (!r13 || !b13) return 1;
 	mv_app_name(NAME);

@@ -50,7 +50,7 @@ mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/demo_shick.mvx" ::Programs
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/demo/build/malvdemo.mvx" ::System/Games/malvdemo.mvx
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/megademo/build/megademo.mvx" ::System/Games/shick.mvx
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/megademo/build/shick.dat" ::System/Games/shick.dat
-for l in ru uk ol zm; do mcopy -o -i "$D/malvina/disk.img" "$SDK/apps/demos/$l.cat" "::System/Locale/$l/demos.cat"; done
+for l in ru uk ol zm; do mcopy -o -i "$D/malvina/disk.img" "$SDK/apps/demos/$l.cat" "::System/Locale/$l/demos.cat"; mcopy -o -i "$D/malvina/disk.img" "$SDK/apps/demos/$l.cat" "::System/Locale/$l/techdemo.cat"; done   # the second: the tech demo's, it comes with the system update
 mcopy -o -i "$D/malvina/disk.img" "$GAME/build/Workshop.mvx" ::Programs/Games/Workshop.mvx
 mcopy -o -i "$D/malvina/disk.img" "$GAME/build/Workshop.dat" ::System/Games/Workshop.dat       # its pictures and sounds, of the same build
 mcopy -o -i "$D/malvina/disk.img" "$GAME/ru.cat" ::System/Locale/ru/workshop.cat               # its Russian name in the menus
