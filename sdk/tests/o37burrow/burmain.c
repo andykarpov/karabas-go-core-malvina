@@ -435,6 +435,7 @@ static void web_test(int esp)
 	key(40, 0);
 	check("web: a page of scripts asked", upto("^h> /app$", 1), 1);
 	shot("w11");                            /* the question; Enter: «Показать как есть» */
+	tabs(1);                                /* «Показать как есть»: after «Указать шлюз…» */
 	key(40, 0);
 	shot("w12");
 	check("web: the host told", count("host"), 0);
