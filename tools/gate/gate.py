@@ -7,13 +7,14 @@
                               Always 200 (the ZiFi32 shows nothing else); instead of a page a line "GATE code detail":
                               host, private, connect, time, status N, big, direct (not a page: take it yourself), empty
   GET /p?...                  the page as a picture in tiles, by a living Chrome: tiles.py
+  GET /v                      "GATE 2 pictures" or "GATE 2 text" (no Chrome): the answer to «Check» in Burrow
   GET /i?u=ADDRESS[&b=1]      a picture: PNG, 256 colours, within 320 x 240 (b=1: 690 wide)
 
 Needs python3-lxml, python3-pil; Google Chrome or Chromium for the pages built by scripts (without it: as they are).
 It answers only to private addresses, asks only public ones (also after a redirect, and for all that Chrome asks: by a filter
 proxy; --allow-private: the tests) and writes no addresses down. Text keeps
 no cookies; a page of pictures has its own ones while its session lives (30 minutes idle). The way from the machine to here is plain
-HTTP: no passwords through it."""
+HTTP: passwords only in the home network, on pages of pictures (a text page keeps no cookies: a login is of no use there)."""
 import argparse
 import gzip
 import http.client
@@ -291,7 +292,7 @@ def scrub(body, scripted):
             lab = next(e.iterancestors('label'), None)
             drop(e if lab is None else lab)
             continue
-        if t == 'form' and e.xpath('.//input[translate(@type,"PASWORD","pasword")="password"]'):     # the way to here is not enciphered
+        if t == 'form' and e.xpath('.//input[translate(@type,"PASWORD","pasword")="password"]'):     # no cookies here: a login works on pages of pictures only
             drop(e)
             continue
         if t in ('html', 'main', 'article', 'form', 'a', 'img', 'input', 'table', 'pre', 'code'):
@@ -682,6 +683,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             if u.path == '/t' and q.get('u'):
                 b = page(q['u'], lang, me, int(q['p']) if re.fullmatch(r'[1-9]\d?', q.get('p') or '') else 1)
+            elif u.path == '/v':                # «Норка» asks if it is there
+                b, typ = ('GATE 2 pictures' if ARGS.chrome or ARGS.pages else 'GATE 2 text').encode(), 'text/plain; charset=utf-8'
             elif u.path == '/p':
                 b, typ = tiled(q, lang), 'application/x-malvina-tiles'
             elif u.path == '/i' and q.get('u'):

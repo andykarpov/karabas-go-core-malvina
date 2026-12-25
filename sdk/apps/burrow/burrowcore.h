@@ -18,6 +18,9 @@ struct bu_url {
 int bu_parse(const char *s, struct bu_url *u);                  /* 0, -1: not an address. "host/..." alone: Gopher */
 void bu_format(const struct bu_url *u, char *out, size_t n);    /* back to text (ports by default left out) */
 int bu_resolve(const char *base, const char *ref, char *out, size_t n);   /* a link of a page at base: absolute; 0, -1 */
+/* a web gateway's address (О59.3) */
+int bu_gate(const char *s, char *out, size_t n);                /* as typed ("192.168.1.5"): "http://192.168.1.5:8059"; "" for none; 0, -1: not an address */
+int bu_home(const char *url);                                   /* it is in the home network: passwords may go there (that way is not enciphered) */
 int bu_request(const struct bu_url *u, char *out, size_t n);    /* what is sent: Gopher selector[TAB query] CRLF, Gemini the URL CRLF */
 
 /* Gopher: a menu's lines, in place (the text cut at tabs); "." alone ends it; a line without tabs: an info line */

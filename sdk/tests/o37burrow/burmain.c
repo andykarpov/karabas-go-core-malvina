@@ -68,6 +68,10 @@ static void type(const char *t)
 		char c = *t;
 		if (c >= 'a' && c <= 'z') key(c - 'a' + 4, 0);
 		else if (c == '\n') key(40, 0);
+		else if (c >= '1' && c <= '9') key(c - '1' + 30, 0);
+		else if (c == '0') key(39, 0);
+		else if (c == '.') key(55, 0);
+		else if (c == ':') key(51, 0xE1);
 	}
 }
 static void tabs(int n) { for (int k = 0; k < n; k++) key(0x2B, 0); }
@@ -75,6 +79,8 @@ static void tabs(int n) { for (int k = 0; k < n; k++) key(0x2B, 0); }
 #define APP_H 536
 #define DLG_W 422                       /* the question: 420 x 150 */
 #define DLG_H 176
+#define GATE_W 462                      /* the gateway's window: 460 x 210 */
+#define GATE_H 236
 static int win_at(int w, int h)
 {
 	for (int k = 0; k < 7; k++)
@@ -151,9 +157,9 @@ static void shot(const char *name)            /* cx, cy stay the main window's *
 	int ax = cx, ay = cy;
 	point(790, 590, 0);
 	settled();
-	int d = win_at(DLG_W, DLG_H);
-	if (!d) { cx = ax; cy = ay; }
-	say("O37SHOT %s %d %d %d %d\n", name, cx - 1, cy - 25, d ? DLG_W : APP_W, d ? DLG_H : APP_H);
+	int d = win_at(DLG_W, DLG_H), g = !d && win_at(GATE_W, GATE_H);
+	if (!d && !g) { cx = ax; cy = ay; }
+	say("O37SHOT %s %d %d %d %d\n", name, cx - 1, cy - 25, g ? GATE_W : d ? DLG_W : APP_W, g ? GATE_H : d ? DLG_H : APP_H);
 	say("EMU SHOTS 1 %s\n", name);
 	quiet(400);
 	cx = ax;
@@ -512,6 +518,42 @@ static void gate_test(const char *mode)
 	check("gate: no page of the login asked", count("login"), 0);
 }
 /* О59.3: the page as a picture: gate.py --pages pages.py, which tells the tests' server each deed ("/pic/...") */
+static void gset_test(unsigned long port)       /* О59.3: no gateway yet: its window */
+{
+	char t[60];
+	check("gset: the page asked", upto("^h> /app$", 1), 1);
+	shot("q1");                             /* the question with «Указать шлюз…» */
+	key(40, 0);
+	check("gset: the window", over(1), 1);
+	shot("q2");
+	tabs(1);
+	key(0x2C, 0);                           /* «Проверить» with nothing typed */
+	shot("q3");
+	key(0x2B, 0xE1);
+	type("localhost:1");
+	tabs(1);
+	key(0x2C, 0);
+	quiet(3000);
+	shot("q4");                             /* nobody there */
+	key(0x2B, 0xE1);
+	key(4, 0xE0);
+	snprintf(t, sizeof t, "127.0.0.1:%lu", port);
+	type(t);
+	tabs(1);
+	key(0x2C, 0);
+	quiet(20000);
+	shot("q5");                             /* it answers */
+	check("gset: not kept before OK", cfg_has("\ngateway "), 0);
+	key(0x2B, 0xE1);
+	key(40, 0);
+	check("gset: OK: closed", over(0), 0);
+	snprintf(t, sizeof t, "\ngateway http://127.0.0.1:%lu\n", port);
+	check("gset: kept", cfg_has(t), 1);
+	shot("q6");                             /* the same question, by the gateway now */
+	check("gset: the page not asked again", count("^h> /app$"), 1);
+	key(40, 0);
+	check("gset: as text: by the gateway", upto("^h> /board.png$", 1), 1);
+}
 static void pic_test(int esp)
 {
 	int px = cx, py = cy + 36;              /* the page's corner */
@@ -546,10 +588,15 @@ static void pic_test(int esp)
 	check("pic: after it once more", upto("^h> /pic/shot/0-512$", 4), 1);
 	shot("p3");
 	click(px - cx + 60, py - cy + 140);     /* the password */
-	quiet(500);
+	quiet(600);
+	check("pic: a password: asked for", dlg_up(), 1);
+	type("tayna");
+	shot("p4");                             /* points, not letters */
+	key(40, 0);
+	check("pic: a password: typed", upto("^h> /pic/text/tayna$", 1), 1);
+	quiet(20000);
 	settled();
-	check("pic: a password: not pressed, not asked", count("^h> /pic/click/60") + dlg_up(), 0);
-	shot("p4");
+	check("pic: a password: its field pressed before", count("^h> /pic/click/60-140$"), 1);
 	click(px - cx + 60, py - cy + 90);      /* the field */
 	quiet(600);
 	check("pic: a field: asked for its text", dlg_up(), 1);
@@ -630,7 +677,7 @@ int32_t k_init_task(void *arg)
 		script[n > 0 ? n : 0] = 0;
 		if ((more = strchr(script, '\n'))) *more++ = 0;
 	}
-	int gatem = strstr(mode, "gate") != 0 || script[0], webm = strstr(mode, "web") != 0 || gatem, esp = script[0] || !strcmp(mode, "gate") || !strcmp(mode, "pgate") || !strcmp(mode, "nogate") || !strcmp(mode, "esp") || !strcmp(mode, "web") || !strcmp(mode, "start"), start = !strcmp(mode, "start");
+	int gset = !strcmp(mode, "gset"), gatem = strstr(mode, "gate") != 0 || script[0] || gset, webm = strstr(mode, "web") != 0 || gatem, esp = script[0] || gset || !strcmp(mode, "gate") || !strcmp(mode, "pgate") || !strcmp(mode, "nogate") || !strcmp(mode, "esp") || !strcmp(mode, "web") || !strcmp(mode, "start"), start = !strcmp(mode, "start");
 	unsigned long pg = 0, pm = 0, pc = 0, ph = 0, pw = 0;
 	fd = mv_open("/disk/ports.txt", MV_O_RDONLY, 0);
 	if (fd >= 0) { int32_t n = mv_read(fd, b, sizeof b - 1); mv_close(fd); b[n > 0 ? n : 0] = 0; sscanf(b, "%lu %lu %lu %lu %lu", &pg, &pm, &pc, &ph, &pw); }
@@ -652,7 +699,7 @@ int32_t k_init_task(void *arg)
 	}
 	snprintf(b, sizeof b, "# test\n%sbookmark gopher://localhost:%lu/\tНаш Gopher\nbookmark gemini://localhost:%lu/\tProject Gemini (тест)\n"
 	         "bookmark gopher://gopher.floodgap.com/7/v2/vs\tПошук Veronica-2\n", esp ? "folder " SAVE "\n" : "", pg, pm);
-	if (gatem) snprintf(b + strlen(b), sizeof b - strlen(b), "gateway %s:%lu\n%s", script[0] || !strcmp(mode, "gate") || !strcmp(mode, "pgate") ? "127.0.0.1" : "http://localhost", !strcmp(mode, "nogate") ? 1 : pw, script[0] || !strcmp(mode, "gate") || !strcmp(mode, "pgate") ? "" : !strcmp(mode, "zpgate") ? "pictures localhost\n" : "through localhost\n");
+	if (gatem && !gset) snprintf(b + strlen(b), sizeof b - strlen(b), "gateway %s:%lu\n%s", script[0] || !strcmp(mode, "gate") || !strcmp(mode, "pgate") ? "127.0.0.1" : "http://localhost", !strcmp(mode, "nogate") ? 1 : pw, script[0] || !strcmp(mode, "gate") || !strcmp(mode, "pgate") ? "" : !strcmp(mode, "zpgate") ? "pictures localhost\n" : "through localhost\n");
 	mv_mkdir("/disk/System/Settings", 0755);
 	mv_mkdir(SAVE, 0755);
 	mv_mkdir("/disk/Documents", 0755);
@@ -670,6 +717,7 @@ int32_t k_init_task(void *arg)
 	check("Burrow.mvx: the window", came, 1);
 	if (script[0]) { script_run(more); goto quit; }
 	if (strstr(mode, "pgate")) { pic_test(esp); goto quit; }
+	if (gset) { gset_test(pw); goto quit; }
 	if (gatem) { gate_test(mode); goto quit; }
 	if (webm) { web_test(esp); goto quit; }
 	if (start) { shot("s1"); goto quit; }     /* the bookmarks of the first start */

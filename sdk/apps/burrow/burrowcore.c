@@ -402,3 +402,30 @@ int bu_link_url(const struct bu_page *p, const char *base, int link, char *out, 
 	if (p->kind == BU_P_GEMTEXT && p->gl[link].kind == G_LINK) return bu_resolve(base, p->gl[link].url, out, n);
 	return -1;
 }
+
+int bu_gate(const char *s, char *o, size_t n)
+{
+	char t[100];
+	struct bu_url g;
+	while (*s == ' ') s++;
+	if (!strncmp(s, "http://", 7)) s += 7;
+	size_t l = strcspn(s, "/ ");
+	o[0] = 0;
+	if (!l) return *s ? -1 : 0;
+	if (l > 70) return -1;
+	snprintf(t, sizeof t, "http://%.*s%s", (int)l, s, memchr(s, ':', l) ? "" : ":8059");
+	if (bu_parse(t, &g) || g.scheme != BU_HTTP || !g.host[0] || strlen(g.host) >= 64 || g.port < 1) return -1;
+	snprintf(o, n, g.port == 80 ? "http://%s" : "http://%s:%d", g.host, g.port);
+	return 0;
+}
+int bu_home(const char *s)
+{
+	const char *h = strstr(s, "://");
+	int a, c, d, e, n = 0;
+	h = h ? h + 3 : s;
+	size_t l = strcspn(h, ":/");
+	if (!l) return 0;
+	if (sscanf(h, "%d.%d.%d.%d%n", &a, &c, &d, &e, &n) == 4 && (size_t)n == l)
+		return a == 10 || a == 127 || (a == 192 && c == 168) || (a == 172 && c >= 16 && c < 32) || (a == 169 && c == 254);
+	return !memchr(h, '.', l) || (l > 6 && !strncmp(h + l - 6, ".local", 6));       /* a name the router gives */
+}

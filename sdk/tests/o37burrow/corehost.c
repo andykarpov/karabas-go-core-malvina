@@ -102,6 +102,14 @@ int main(void)
 	ck("header: no meta", bu_gem_header("51\r\n", 4, &st, meta, sizeof meta) == 4 && st == 51 && !meta[0]);
 	ck("header: junk", bu_gem_header("HTTP/1.1 200\r\n", 14, &st, meta, sizeof meta) == -1);
 	ck("header: status 70", bu_gem_header("70 x\r\n", 6, &st, meta, sizeof meta) == -1);
+	/* О59.3: the gateway's address */
+	char ga[90];
+	ck("gate: a bare address", !bu_gate("192.168.1.5", ga, sizeof ga)); cks("gate: http and the port added", ga, "http://192.168.1.5:8059");
+	ck("gate: its own port", !bu_gate(" http://pc:81/x", ga, sizeof ga)); cks("gate: the port kept", ga, "http://pc:81");
+	ck("gate: none", !bu_gate("", ga, sizeof ga) && !ga[0]);
+	ck("gate: not an address", bu_gate("/x", ga, sizeof ga) && bu_gate("https://pc", ga, sizeof ga) && bu_gate("pc:0", ga, sizeof ga));
+	ck("gate: at home", bu_home("http://192.168.1.5:8059") && bu_home("http://10.0.0.2") && bu_home("http://172.31.0.1:1") && bu_home("http://127.0.0.1:9") && bu_home("http://pc:8059") && bu_home("http://pc.local:8059"));
+	ck("gate: not at home", !bu_home("") && !bu_home("http://8.8.8.8:8059") && !bu_home("http://172.32.0.1") && !bu_home("http://gate.example.org:8059") && !bu_home("http://192.168.1.5.example.org") && !bu_home("http://192.169.1.5"));
 	/* О48: files */
 	ck("file: Gopher types", bu_file_type('9') && bu_file_type('5') && bu_file_type('s') && !bu_file_type('0') && !bu_file_type('1') && !bu_file_type('I') && !bu_file_type(0));
 	ck("file: Gemini types", bu_file_meta("application/zip") && bu_file_meta("audio/ogg") && !bu_file_meta("text/plain") && !bu_file_meta("image/png") && !bu_file_meta(""));

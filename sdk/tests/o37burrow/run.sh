@@ -37,7 +37,7 @@ passes() {   # $1 = Burrow.mvx, $2 = mode
 	for i in $(seq 100); do [ -s "$T/ports" ] && break; sleep 0.05; done
 	[ -n "$GATE" ] && kill "$GATE" 2>/dev/null && wait "$GATE" 2>/dev/null || true
 	GATE=
-	case $m in gate | zgate | pgate | zpgate)        # pgate, zpgate (О59.3): the pictures of pages.py; О59.2: the web gateway, with dom.py for its Chrome
+	case $m in gate | zgate | pgate | zpgate | gset)        # pgate, zpgate (О59.3): the pictures of pages.py; О59.2: the web gateway, with dom.py for its Chrome
 		rm -f -- "$T/gate.txt"
 		python3 -u "$SDK/../tools/gate/gate.py" --port 0 --bind 127.0.0.1 --allow-private --chrome "$HERE/dom.py" --pages "$HERE/pages.py" > "$T/gate.txt" 2>&1 &
 		GATE=$!
@@ -48,7 +48,7 @@ passes() {   # $1 = Burrow.mvx, $2 = mode
 	mcopy -o -i "$T/disk.img" "$T/mode.txt" "$T/ports.txt" ::
 	mcopy -o -i "$T/disk.img" "$1" ::Programs/Burrow.mvx
 	mcopy -o -i "$T/disk.img" "$O4/files.mvx" ::Programs/Files.mvx
-	case $m in esp | web | start | gate | nogate | pgate) z="--esp-net simnet";; zifi | zweb | zgate | zpgate) z="--zifi --zifi-state 1 --esp-faults 2 --zifi-log $O4/o37_zifi.log";; esac
+	case $m in esp | web | start | gate | nogate | pgate | gset) z="--esp-net simnet";; zifi | zweb | zgate | zpgate) z="--zifi --zifi-state 1 --esp-faults 2 --zifi-log $O4/o37_zifi.log";; esac
 	(cd "$T" && timeout "${O37_TIMEOUT:-400}" "$EMU" --load "$TEST" --disk "$T/disk.img" --frames 60000 --quiet --debug-fifo 8 \
 		$z > "$o" 2>&1) || true
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|CRASH\|  WRONG$' "$o" && [ "$(grep -c '^O37BURROW' "$o")" = 1 ] \
@@ -58,7 +58,7 @@ passes() {   # $1 = Burrow.mvx, $2 = mode
 		&& { [ $m != zifi ] || { grep -qx 'g> ' "$O4/o37_srv_$m.log" && grep -qx 'g> /news.txt' "$O4/o37_srv_$m.log" && ! grep -q '^g> /vs' "$O4/o37_srv_$m.log"; }; } \
 		&& python3 "$HERE/o37check.py" "$o" "$T" "$HERE/ref" $UPDATE > "$O4/o37_check_$m.txt" 2>&1
 }
-for m in ${O37_MODES:-start web zweb gate zgate nogate pgate zpgate esp zifi}; do
+for m in ${O37_MODES:-start web zweb gate zgate nogate gset pgate zpgate esp zifi}; do
 	s=$SECONDS
 	passes "$APP" $m || { grep -v ' ok$' "$O4/o37_out_$m.txt" | grep -v '^EMU ' | tail -30; cat "$O4/o37_check_$m.txt" 2>/dev/null || true
 		rm -rf -- "${O4:?}/o37_fail"; mkdir -p "$O4/o37_fail"; cp "$T"/*.png "$O4/o37_fail/" 2>/dev/null || true; echo "o37burrow: FAILED ($m; frames: $O4/o37_fail)"; exit 1; }
@@ -110,6 +110,7 @@ mutant "→ does not open"                         's/case 0x4F: if (P.sel >= 0)
 mutant "the page jumps to the top at a click"    's/^\twant_scroll = push == 0 \&\& hpos/\tscroll = 0; want_scroll = push == 0 \&\& hpos/' esp
 mutant "the hovered link not underlined"         's/if (r->link >= 0 \&\& r->link == P.hover) fill/if (0) fill/' esp
 cmutant "a file's name with FAT's bad characters"  's/c == 127 || strchr("[^"]*\\"<>|", c) ? ._. : (char)c/c == 127 ? 0 : (char)c/'
+cmutant "О59.3: a far address with 192.168 in it: home" 's/ \&\& (size_t)n == l)/)/'
 cmutant "a told size with junk believed"           's/return \*s == 0 || \*s == .;. || \*s == . . ? v : 0;/return v;/'
 mutant "a file fetched by the click (О48)"         's/if (bu.scheme == BU_GOPHER \&\& bu_file_type(bu.type)) {/if (0) {/' esp
 mutant "a Gemini file fetched whole"               's/if (hl > 0 \&\& st_ok() \&\& file_meta()) {/if (0) {/' esp
@@ -145,7 +146,11 @@ mutant "О59.2: Shift+F6 does not forget the site"         's/gsite_set(bu.host,
 mutant "О59.3: the gateway not told what came"      's/^\t\tV.ack = V.askw;/\t\t(void)0;/' pgate
 mutant "О59.3: what comes late not seen"            's/if (V.peek \&\& !m \&\& !V.lost) {/if (0) {/' pgate
 mutant "О59.3: the place on the page lost"          's/if (i.flags \& TC_AT) want_scroll/if (0) want_scroll/' pgate
-mutant "О59.3: a password's field pressed"          's/if (kind == TC_PASS) {/if (0) {/' pgate
+mutant "О59.3: a password seen while typed"         's/secret ? MV_UI_SECRET : 0/0/' pgate
+mutant "О59.3: a password not taken at home"        's/kind == TC_PASS \&\& !bu_home(gate)/kind == TC_PASS/' pgate
+mutant "О59.3: the gateway's address not kept"      's/^\tsnprintf(gate, sizeof gate, "%s", t);/\t(void)0;/' gset
+mutant "О59.3: the question as before the gateway"  's/P.but\[0\] == B_GTEXT)) scripts_ask();/P.but[0] == B_GTEXT)) (void)0;/' gset
+mutant "О59.3: a silent gateway answers"            's/int k = GC_NO;/int k = GC_YES;/' gset
 mutant "О59.3: a file of a press not fetched"       's/if (!strncmp(w, "direct http", 11)) {/if (0) {/' pgate
 mutant "О59.3: a press: no new page in the history" 's/if (V.run == V_PRESS) { hist_push(kept);/if (V.run == V_PRESS) {/' pgate
 mutant "О59.3: the next screen not asked before"    's/^\tif (!m \&\& (V.lost/\tif (!m) return;\n\tif (!m \&\& (V.lost/' pgate

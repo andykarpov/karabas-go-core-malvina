@@ -269,8 +269,8 @@
 158 Шлюз не найшов на цій сторінці текста.
 # Gateway, as text · %s · F6: as a picture
 159 Шлюз, текстом · %s · F6 — картинкою
-# Scripts build this page. The gateway can open it: it loads the site itself and sends the text or a picture.\nThe gateway sees the addresses and all that you type on such pages. Type no passwords through it.
-160 Сторінка собирається скриптами. Її може открити шлюз: він загрузить сайт у себе і пришле текст або готову картинку.\nШлюз бачить адреса і все, що ви вводите на таких сторінках. Паролі через нього не вводьте.
+# Scripts build this page. The gateway can open it: it loads the site itself and sends the text or a picture.\nThe gateway sees the addresses and all that you type on such pages, passwords too.
+160 Сторінка собирається скриптами. Її може открити шлюз: він загрузить сайт у себе і пришле текст або готову картинку.\nШлюз бачить адреса і все, що ви вводите на таких сторінках, паролі тоже.
 # gateway
 161 шлюз
 # As a picture
@@ -281,8 +281,8 @@
 164 Шлюз не зміг нарисувати цю сторінку. F6 — текстом.
 # Gateway, as a picture · F6: as text
 165 Шлюз, картинкою · F6 — текстом
-# Passwords are not typed through the gateway
-166 Паролі через шлюз не вводяться
+# A password is typed only through a gateway of the home network
+166 Пароль вводиться тільки через шлюз домашньої сєті
 # The text for this field:
 167 Текст для цього поля:
 # A field of the page
@@ -291,3 +291,49 @@
 169 Текстом / картинкою
 # The gateway's program is too old for pictures: update it (tools/gate). F6: as text.
 170 Програма шлюза дуже стара для картинок: обновіть її (tools/gate). F6 — текстом.
+# Set a gateway…
+171 Указати шлюз…
+# Such sites are opened by a gateway: a program on your computer.
+172 Такі сайти открива шлюз — програма на вашому комп'ютері.
+# The password for this field:
+173 Пароль для цього поля:
+# The gateway is the program gate.py on your computer: it opens
+174 Шлюз — програма gate.py на вашому комп'ютері: вона открива
+# modern sites and sends them as text or as a picture.
+175 современні сайти і присила їх текстом або картинкою.
+# Asking the gateway…
+176 Питаю шлюз…
+# The gateway answers
+177 Шлюз отвіча
+# Pages as text and as a picture: Chrome is there.
+178 Сторінки — текстом і картинкою: Chrome є.
+# Pages as text only: there is no Chrome.
+179 Сторінки — тільки текстом: Chrome нема.
+# Pages as text only: its program is old, update it.
+180 Сторінки — тільки текстом: програма стара, обновіть її.
+# This is not the gateway
+181 Це не шлюз
+# Another program answers at this address.
+182 По цьому адресу отвіча друга програма.
+# The gateway does not answer
+183 Шлюз не отвіча
+# Is gate.py running? Is the address right?
+184 Чи запущена gate.py? Чи вірний адрес?
+# This is not an address
+185 Це не адрес
+# It looks like this: 192.168.1.5:8059
+186 Він вигляда так: 192.168.1.5:8059
+# A page or a file is being loaded
+187 Загружається сторінка або файл
+# Check when it is here.
+188 Провірте, коли загрузка кончиться.
+# Gateway
+189 Шлюз
+# The gateway's address in the home network:
+190 Адрес шлюза в домашній сєті:
+# An empty field: no gateway.
+191 Пусте поле — без шлюза.
+# Check
+192 Провірити
+# Gateway…
+193 Шлюз…

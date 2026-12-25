@@ -25,7 +25,7 @@ else if(e.tagName=='INPUT'){const t=e.type;if(t=='password')k=3;else if(t=='file
 for(const r of e.getClientRects()){if(r.width<4||r.height<4)continue;o.push([Math.round(r.left+X),Math.round(r.top+Y),Math.round(r.width),Math.round(r.height),k]);if(o.length>=2500)break}}
 const d=document.documentElement,b=document.body;
 return {title:document.title,url:location.href,h:Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0,1),o}})()"""
-FOCUS = """(()=>{const e=document.activeElement;if(!e||e===document.body)return 0;if(e.type=='password')return 3;
+FOCUS = """(()=>{const e=document.activeElement;if(!e||e===document.body)return 0;
 if(e.tagName=='INPUT'||e.tagName=='TEXTAREA'){if(e.select)e.select();const f=e.form;
 if(e.type=='search'||e.enterKeyHint=='search'||e.getAttribute('role')=='searchbox'||e.name=='q'||(!f&&e.tagName=='INPUT'))return 1;if(!f||e.tagName=='TEXTAREA')return 2;
 return [...f.querySelectorAll('input:not([type]),input[type=text],input[type=search],input[type=email],input[type=url],input[type=tel],input[type=password],textarea')].filter(x=>x.offsetParent).length<2?1:2}
@@ -223,9 +223,9 @@ class Page:
         return new
 
     def text(self, s):
-        """into the field pressed before, all of it anew; the only field of a form: Enter too. None: refused (a password)"""
+        """into the field pressed before, all of it anew; the only field of a form: Enter too. None: no field there"""
         k = self.js(FOCUS)
-        if k == 3 or not k:
+        if not k:
             return None
         self.c.events.clear()
         if s:

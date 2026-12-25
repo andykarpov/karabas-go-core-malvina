@@ -5,6 +5,9 @@ uk Сайт через шлюз відкривається і картинкою
 F6: as text or as a picture. Shift+F6: through the gateway or without it.
 ru F6 — текстом или картинкой. Shift+F6 — через шлюз или без него.
 uk F6 — текстом або картинкою. Shift+F6 — через шлюз або без нього.
+The gateway's address is set in a window: «View → Gateway…», with a check that it answers.
+ru Адрес шлюза задаётся в окне «Вид → Шлюз…»; там же видно, отвечает ли он.
+uk Адреса шлюзу задається у вікні «Вигляд → Шлюз…»; там же видно, чи він відповідає.
 = 1.5 2026-12-25
 Sites built by scripts open as text through a gateway: the program tools/gate/gate.py on a computer of the home network, its address in burrow.cfg.
 ru Сайты на скриптах открываются текстом через шлюз — программу tools/gate/gate.py на домашнем компьютере; её адрес — в burrow.cfg.

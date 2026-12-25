@@ -269,8 +269,8 @@
 158 Шлюс ни нашол на этай страничке тегста.
 # Gateway, as text · %s · F6: as a picture
 159 Шлюс, тегстом · %s · F6 — картинкай
-# Scripts build this page. The gateway can open it: it loads the site itself and sends the text or a picture.\nThe gateway sees the addresses and all that you type on such pages. Type no passwords through it.
-160 Страничку сабирают скрипты. Иё можит аткрыть шлюс: он загрузит сайт у сибя и пришлёт тегст или гатовую картинку.\nШлюс видит адриса и всё, што вы вводите на таких страничках. Пароли чириз ниво ни вводите.
+# Scripts build this page. The gateway can open it: it loads the site itself and sends the text or a picture.\nThe gateway sees the addresses and all that you type on such pages, passwords too.
+160 Страничку сабирают скрипты. Иё можит аткрыть шлюс: он загрузит сайт у сибя и пришлёт тегст или гатовую картинку.\nШлюс видит адриса и всё, што вы вводите на таких страничках, пароли тожы.
 # gateway
 161 шлюс
 # As a picture
@@ -281,8 +281,8 @@
 164 Шлюс ни смок нарисавать эту страничку. F6 — тегстом.
 # Gateway, as a picture · F6: as text
 165 Шлюс, картинкай · F6 — тегстом
-# Passwords are not typed through the gateway
-166 Пароли чириз шлюс ни вводяцца
+# A password is typed only through a gateway of the home network
+166 Пароль вводицца тока чириз дамашний шлюс
 # The text for this field:
 167 Тегст для этава поля:
 # A field of the page
@@ -291,3 +291,49 @@
 169 Тегстом / картинкай
 # The gateway's program is too old for pictures: update it (tools/gate). F6: as text.
 170 Праграмма шлюса слишкам старая для картинак: абнавите иё (tools/gate). F6 — тегстом.
+# Set a gateway…
+171 Указать шлюс…
+# Such sites are opened by a gateway: a program on your computer.
+172 Такие сайты аткрываит шлюс — праграмма на вашем кампутере.
+# The password for this field:
+173 Пароль для этава поля:
+# The gateway is the program gate.py on your computer: it opens
+174 Шлюс — праграмма gate.py на вашем кампутере: ана аткрываит
+# modern sites and sends them as text or as a picture.
+175 савременные сайты и присылаит их тегстом или картинкай.
+# Asking the gateway…
+176 Спрашываю шлюс…
+# The gateway answers
+177 Шлюс атвичаит
+# Pages as text and as a picture: Chrome is there.
+178 Странички — тегстом и картинкай: Chrome есть.
+# Pages as text only: there is no Chrome.
+179 Странички — тока тегстом: Chrome нету.
+# Pages as text only: its program is old, update it.
+180 Странички — тока тегстом: праграмма старая, абнавите иё.
+# This is not the gateway
+181 Эта ни шлюс
+# Another program answers at this address.
+182 Па этаму адрису атвичаит другая праграмма.
+# The gateway does not answer
+183 Шлюс ни атвичаит
+# Is gate.py running? Is the address right?
+184 Запущина ли gate.py? Верный ли адрис?
+# This is not an address
+185 Эта ни адрис
+# It looks like this: 192.168.1.5:8059
+186 Он выглидит так: 192.168.1.5:8059
+# A page or a file is being loaded
+187 Загружаицца страничка или файл
+# Check when it is here.
+188 Праверьте, кагда загруска кончицца.
+# Gateway
+189 Шлюс
+# The gateway's address in the home network:
+190 Адрис шлюса в дамашней сети:
+# An empty field: no gateway.
+191 Пустое поле — биз шлюса.
+# Check
+192 Праверить
+# Gateway…
+193 Шлюс…
