@@ -3048,6 +3048,7 @@ static uint32_t sys_entries(const char *dir, int g, int list)   /* a pass over a
 			sys_gic[gi] = 0;
 			const char *nm = sub[j];        /* its name; "Games" in the catalog's language, with its icon */
 			if (!strcmp(sub[j], "Games") || !strcmp(sub[j], "GAMES")) { nm = T(44, "Games"); sys_gic[gi] = 1; }
+			if (!strcasecmp(sub[j], "Demos")) { nm = T(166, "Demos"); sys_gic[gi] = 5; }   /* О57.10 */
 			group_name(gi, nm);
 		}
 		sig += h * 2654435761u ^ sys_entries(p, gi < 0 ? SYS_GROUPS : gi, list && gi >= 0);

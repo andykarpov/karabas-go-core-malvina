@@ -1,5 +1,12 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.25 2026-12-25
+Demos, a new group of the menu Programs: Shick Megademo, a remake of a ZX Spectrum megademo, and the tech demo
+ru «Демо», новая группа в меню «Программы»: Shick Megademo, ремейк с ZX Spectrum, и технодемо
+uk «Демо», нова група в меню «Програми»: Shick Megademo, ремейк зі ZX Spectrum, і технодемо
+The folder Demo is gone from the root of the disk image: the demos start from the menu
+ru Папки Demo в корне образа больше нет: демо запускаются из меню
+uk Папки Demo в корені образу більше немає: демо запускаються з меню
 = 0.24 2026-12-25
 Aliens vs Humans, a space shooter with ten levels, is in the image; on older systems install it from the Catalogue. The system itself is as in 0.23.
 ru «Инопланетяне и земляне», космическая стрелялка, теперь в образе; в прежней системе — из «Каталога». Сама система — как 0.23.

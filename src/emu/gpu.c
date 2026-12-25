@@ -253,6 +253,7 @@ int png_write(const char *path, const uint8_t *rgb, int w, int h)
 /* ---------------------------------------------------------------- blitter */
 
 /* Mpx/s from the Ф0 model (docs/PLAN.md Ф0.3, 100 MHz, 800x600x16) */
+double blit_slow = 1, blit_row_us, blit_op_us;       /* --blit-cost */
 static const double blit_rate[7] = { 1, 55, 27, 27, 18, 18, 55 };
 
 static void blend_px(uint32_t a, int sr, int sg, int sb, int al)
@@ -338,7 +339,7 @@ static void blit_run(int op)
 	}
 	M->blit_px[op] += (uint64_t)W * Hh;
 	M->blit_busy = 1;
-	M->blit_done_us = (uint64_t)(machine_now_us() + 0.5 + (double)W * Hh / blit_rate[op]);
+	M->blit_done_us = (uint64_t)(machine_now_us() + 0.5 + blit_op_us + blit_row_us * Hh + (double)W * Hh * blit_slow / blit_rate[op]);
 }
 
 uint16_t blit_reg_read(uint32_t off)

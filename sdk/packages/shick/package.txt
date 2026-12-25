@@ -1,0 +1,17 @@
+# Shick Megademo (О57): the remake of Shock Megademo (E.S.I., 1992), megademo/; its starter apps/demos
+ver 1
+show 1.0
+os 0.12
+kind app
+name Shick Megademo
+about Shock Megademo for the ZX Spectrum (E.S.I., 1992), drawn and played anew: eight parts
+about.ru Shock Megademo для ZX Spectrum (E.S.I., 1992), нарисованное и сыгранное заново
+about.uk Shock Megademo для ZX Spectrum (E.S.I., 1992), намальоване і зігране заново
+icon sdk/apps/demos/shick.png
+file build/sdk/o4/demo_shick.mvx Programs/Demos/Shick.mvx
+file megademo/build/megademo.mvx System/Games/shick.mvx
+file megademo/build/shick.dat System/Games/shick.dat
+file sdk/apps/demos/ru.cat System/Locale/ru/demos.cat
+file sdk/apps/demos/uk.cat System/Locale/uk/demos.cat
+file sdk/apps/demos/ol.cat System/Locale/ol/demos.cat
+file sdk/apps/demos/zm.cat System/Locale/zm/demos.cat
