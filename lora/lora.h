@@ -12,6 +12,7 @@ static inline void blt_wait(void) { while (BLT_STATUS & 1) ; }
 extern const int16_t sin1k[1024];            /* 16384 is one */
 static inline int32_t mul(int16_t a, int16_t b) { int32_t r = a; __asm__("muls.w %1,%0" : "+d"(r) : "dmi"(b) : "cc"); return r; }
 static inline int wave(int a, int amp) { return (int)((mul(sin1k[a & 1023], (int16_t)amp) + 8192) >> 14); }   /* amp < 32768 */
+int32_t sin16(uint16_t a);                   /* 65536 is the circle; 16384 is one */
 /* main.c */
 uint32_t whole(uint32_t n);                  /* video memory, not over the edge of the CPU's 4 MB window */
 void win(int n, int x, int y, int w, int h, uint32_t base, int stride, uint16_t ctrl);
@@ -25,6 +26,7 @@ uint16_t argb4(uint32_t rgb, int a);
 void show(void);                             /* the blitter ends, the next frame begins: write the windows after it; late frames are counted */
 void fresh(void);                            /* something long was done: the next frame is not a late one */
 extern uint32_t lost, tick60;                /* frames that came late; frames since the part began */
+uint32_t frame_us(void);                     /* when this frame began */
 void blt(int cmd, uint32_t src, int ss, uint32_t dst, int ds, int w, int h);
 void fill(uint32_t dst, int ds, int w, int h, uint32_t rgb);     /* rgb 0 is ARGB4444's clear too */
 void pal256(const uint32_t *p);

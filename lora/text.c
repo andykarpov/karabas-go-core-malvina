@@ -1,5 +1,6 @@
 /* Letters and lines of text. A font of lora.dat (tools/art.py): how many, their height, {width, advance, shift} of each, then 4 bits a pixel. */
 #include "lora.h"
+int32_t sin16(uint16_t a) { int i = a >> 6; int32_t p = sin1k[i], q = sin1k[(i + 1) & 1023]; return p + (((q - p) * (a & 63)) >> 6); }
 void ramp(uint32_t *to, int n, const uint32_t *stop, int stops)
 {
 	for (int i = 0; i < n; i++) { int p = n > 1 ? i * (stops - 1) * 256 / (n - 1) : 0, k = p >> 8; to[i] = k >= stops - 1 ? stop[stops - 1] : mix(stop[k], stop[k + 1], p & 255); }

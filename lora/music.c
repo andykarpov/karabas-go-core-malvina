@@ -24,7 +24,7 @@ static void tick(void)
 {
 	static uint8_t n;
 	while (poll()) ;
-	if (++n & 1) for (int i = 0; i < 16; i++) { uint8_t v = song_level[i]; song_level[i] = (uint8_t)(v - ((v + 15) >> 4)); }
+	if (++n & 1) for (int i = 0; i < 16; i++) { uint8_t v = song_level[i]; song_level[i] = (uint8_t)(v - ((v + 7) >> 3)); }
 }
 static void silence(void)
 {

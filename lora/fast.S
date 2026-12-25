@@ -101,3 +101,56 @@ earth1:	movem.l	%d2-%d3/%a2-%a4,-(%sp)
 	dbra	%d3,1b
 	movem.l	(%sp)+,%d2-%d3/%a2-%a4
 	rts
+
+| void turn3(const uint16_t *master, int32_t ac, int32_t al, int32_t dac, int32_t dal, volatile uint16_t *a, volatile uint16_t *b, int n)
+|   ac: 16.16, a column of 256; al: a line in bits 9.. ; what is above or under the master is clear
+	.globl	turn3
+turn3:	movem.l	%d2-%d7/%a2,-(%sp)
+	movea.l	32(%sp),%a0
+	movem.l	36(%sp),%d0-%d1/%d3-%d4
+	movea.l	52(%sp),%a1
+	movea.l	56(%sp),%a2
+	move.l	60(%sp),%d7
+	move.l	#0xFFFFFE00,%d5
+	subq.w	#1,%d7
+	bmi.s	9f
+1:	cmp.l	#480*512,%d1
+	bcc.s	3f
+	move.l	%d1,%d2
+	and.l	%d5,%d2
+	move.l	%d0,%d6
+	swap	%d6
+	cmp.w	#255,%d6
+	bhi.s	3f
+	add.w	%d6,%d6
+	add.w	%d6,%d2
+	move.w	(%a0,%d2.l),%d6
+	move.w	%d6,(%a1)+
+	move.w	%d6,(%a2)+
+2:	add.l	%d3,%d0
+	add.l	%d4,%d1
+	dbra	%d7,1b
+9:	movem.l	(%sp)+,%d2-%d7/%a2
+	rts
+3:	addq.l	#2,%a1
+	addq.l	#2,%a2
+	bra.s	2b
+
+| void two3(const uint8_t *p, const uint32_t *t, volatile uint32_t *a, volatile uint32_t *b, int n): a line of a letter, for the air and for the water (64 KB further)
+	.globl	two3
+two3:	movem.l	%d2/%a2-%a4,-(%sp)
+	movem.l	20(%sp),%a0-%a3
+	move.l	36(%sp),%d2
+	lea	32766(%a1),%a4
+	lea	32766(%a4),%a4
+	addq.l	#4,%a4
+	subq.w	#1,%d2
+1:	moveq	#0,%d0
+	move.b	(%a0)+,%d0
+	add.w	%d0,%d0
+	add.w	%d0,%d0
+	move.l	(%a1,%d0.w),(%a2)+
+	move.l	(%a4,%d0.w),(%a3)+
+	dbra	%d2,1b
+	movem.l	(%sp)+,%d2/%a2-%a4
+	rts

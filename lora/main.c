@@ -50,6 +50,7 @@ uint32_t mix(uint32_t a, uint32_t b, int f)
 	return r;
 }
 uint16_t argb4(uint32_t c, int a) { return (uint16_t)(a << 12 | (((c >> 16 & 255) * 15 + 120) >> 8) << 8 | (((c >> 8 & 255) * 15 + 120) >> 8) << 4 | ((c & 255) * 15 + 120) >> 8); }
+uint32_t frame_us(void) { return began; }
 void show(void)
 {
 	blt_wait();

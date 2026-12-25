@@ -84,7 +84,7 @@ def cfont(out, name, cs, pics, h):        # letters in their own colours: {lette
     v, body = [], b''
     for ch in cs:
         if pics.get(ch) is None or pics[ch][0] is None: v += [0, pics[ch][1] if ch in pics else 0, 0]; continue
-        a, adv, dx = pics[ch]; assert a.shape[0] == h and a.shape[1] % 2 == 0; v += [a.shape[1], adv, dx]; body += argb(a).tobytes()
+        a, adv, dx = pics[ch]; assert a.shape[0] == h and a.shape[1] % 2 == 0; v += [a.shape[1], adv, dx]; body += (a.astype('>u2') if a.ndim == 2 else argb(a)).tobytes()
     save(out, name, body); return 'static const int16_t %s_h[] = {%d,%d,%s};\n' % (name, len(cs), h, ','.join(map(str, v)))
 def trim(a):                              # the columns that are not clear: (picture of an even width, first column)
     x = np.nonzero(a[..., 3].max(0) > 8)[0]; x0, x1 = x[0], x[-1] + 1; x1 += (x1 - x0) & 1; q = np.zeros((a.shape[0], x1 - x0, 4)); r = a[:, x0:x1]; q[:, :r.shape[1]] = r; return q, int(x0)
