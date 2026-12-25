@@ -1,6 +1,6 @@
-/* Malvina OS: the starters of the demos, /disk/Programs/Demos (О57.10): Shick.mvx, TechDemo.mvx. A demo itself is a program
+/* Malvina OS: the starters of the demos, /disk/Programs/Demos (О57.10): Shick.mvx, Lora.mvx (О58), TechDemo.mvx. A demo itself is a program
  * for the bare machine (MVX1, dos mv_boot, OS-API 91): it takes the whole machine, so this window asks first. One source, a program for
- * each demo (-DDEMO_SHICK / -DDEMO_TECH); the texts are in one catalog. Enter or "Start", Esc or "Cancel". */
+ * each demo (-DDEMO_SHICK / -DDEMO_LORA / -DDEMO_TECH); the texts are in one catalog. Enter or "Start", Esc or "Cancel". */
 #include <stdio.h>
 #include <string.h>
 #include "exec.h"
@@ -25,6 +25,8 @@ static mv_catalog_t *l10n_cat;
 #define DATA "/disk/System/Games/shick.dat"
 #define L1 T(20, "Shock Megademo for the ZX Spectrum (E.S.I., 1992),")
 #define L2 T(21, "drawn and played anew: eight parts, MIDI music.")
+#elif defined DEMO_LORA
+#include "lora.h"                         /* its texts, for a catalog of its own: demos.cat is the package shick's */
 #else
 #define NAME "Malvina Tech Demo"
 #define CAT  "techdemo"                 /* the same file under a name of its own: demos.cat is the package shick's, this comes with the system */

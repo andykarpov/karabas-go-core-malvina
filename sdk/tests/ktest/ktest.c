@@ -642,7 +642,7 @@ int32_t k_init_task(void *arg)
 	check("signal_free: the bit comes back", mv_signal_alloc() == b17, 1);
 	struct mv_os_info oi = { sizeof oi };
 	mv_os_info(&oi);
-	check("os_info", oi.name[0] == 'M' && oi.name[8] == 'O' && oi.version == 0x001A, 1);   /* 0.26 */
+	check("os_info", oi.name[0] == 'M' && oi.name[8] == 'O' && oi.version == 0x001B, 1);   /* 0.27 */
 
 	/* long work of one task does not hold a higher one (MV_MEM_CLEAR is done in user mode) */
 	lat_max = 0; lat_stop = 0;

@@ -1,0 +1,115 @@
+A0  . . hG#2e . hB2e . hA#2e . hG#5e - - - s hG#5e . .
+A1  . . . . . . . . . . . . . . . .
+A2  . . hG#2e . hB2e . hA#2e . hG#2 h hG#2 hG#2 s h hG#2 h
+A3  k h hB2 h s h hD#2 hD#2 hE2 h hE2 hE2 s h hE2 h
+A4  k h hF#2 h s h hD#2 hF#2 hG#2 h hG#2 hG#2 s h hG#2 h
+A5  . . hG#2 hG#3 hB2 hB3 hA#2 hA#3 hC#2 h hC#2 hC#2 s h hC#2 h
+A6  k h hC#2 h s h hD#2 hD#2 hD#2 h hD#2 hD#2 s h hD#2 h
+A7  k h hD#2 h s h hD#2 hF#2 hC#2 h hC#2 hC#2 s h hC#2 h
+A8  k h hG#2 h s h hG#2 hA#2 hB2 h hB2 hB2 s h hF#2 h
+A9  k h hF#2 h s h hD#2 hF#2 hE2 h hE2 hE2 s h hF#2 h
+A10 k h hF#2 h s h hE2 hF#2 hG#2 h hG#2 hG#2 s h hG#2 h
+A11 . . hG#2e . hB2e . hA#2e . s s s s s tG#3 - -
+A12 . s s s s s s tE3 s s s s s tG#3 - -
+A13 . s s s hF#3e - - - hG#5e - - s s tG#3 - -
+A14 . s B2e - - - hF#3e - hG#5e hA#2e hG#2e hG#2e s h hG#2 h
+A15 k h hF#2 h s h hE2 hF#2 s - . . . . . .
+A16 . . tE3 - tB2 - tA#2 - s s s s s tG#3 - -
+A17 . s hG#2e - tB2 - tA#2 - hG#2 h hG#2 hG#2 s h hG#2 h
+A18 . . hG#2e - tB2 - tA#2 - hG#3/D#4 - - hG#3/D#4 - - hG#3/D#4 -
+A19 - hG#3/D#4 - - hG#3/D#4 hG#3/D#4 hG#3/D#4 - hB3/F#4 - - hB3/F#4 - - hF#3/C#4 -
+A20 - hF#3/C#4 - - hF#3/C#4 hF#3/C#4 hF#3/C#4 - hE3/B3 - - hE3/B3 - - hF#3/C#4 -
+A21 - hF#3/C#4 - - hF#3/C#4 hF#3/C#4 hF#3/C#4 - hG#3/D#4 - - hG#3/D#4 - - hG#3/D#4 -
+A22 - . hG#2e - tB2 - tA#2 - hG#3/D#4 - - hG#3/D#4 - - hG#3/D#4 -
+A23 - . hG#2e . hB2e . hA#2e . hG#2 h hG#2 hG#2 s h hG#2 h
+B0  . . hG#5e - hB5e - hA#5e - hG#2 h hG#2 hG#2 s h hG#2 h
+B1  k h hB2 h s h hD#2 hD#2 hE2 h hE2 hE2 s h hE2 h
+B2  k h hF#2 h s h hD#2 hF#2 hG#2 h hG#2 hG#2 s h hG#2 h
+B3  . . hG#5e - hB5e - hA#5e - hG#5e - - - - - . .
+B4  . . . . . . . . . . . . . . . .
+B5  . . hG#5e - hB5e - hA#5e - hG#5e - - G#5 F#5 - G#5 -
+B6  B5 A#5 G#5 F#5 B5 A#5 G#5 F#5 G#5 - G#5 G#5 F#5 - G#5 -
+B7  - - hG#5e - hB5e - hA#5e - hG#5e - - G#5 F#5 - G#5 -
+B8  - - hG#5e - hB5e - hA#5e - hG#5e - - - G#3/G#4 F#3/F#4 - G#3/G#4
+B9  - - - - G#3/G#4 F#3/F#4 - G#3/G#4 - - - - G#3/G#4 - G#3/G#4 -
+B10 D#4/D#5 - C#4/C#5 - B3/B4 - G#3/G#4 - - - - - F#3/F#4 - G#3/G#4 -
+B11 D#4/D#5 - - - F#3/F#4 - G#3/G#4 - - - - - - - - -
+B12 - - - - - - - - - - - - C#4/C#5 - - -
+B13 - - - - D#4/D#5 B3/B4 C#4/C#5 - - - - - - - - -
+B14 - - - - - - - - - - - - G#3/G#4 - B3/B4 -
+B15 C#4/C#5 - D#4/D#5 - - - F#4/F#5 - D#4/D#5 - - - - - - -
+B16 - - hG#5e - hB5e - hA#5e - hG#5e - - - B3/B4 - G#3/G#4 -
+B17 - - G#3/G#4 - G#3/G#4 - B3/B4 - D#4/D#5 - - - D#4/D#5 - C#4/C#5 -
+B18 - - F#3/F#4 - F#3/F#4 - B3/B4 - E4/E5 - - - E4/E5 - C#4/C#5 -
+B19 - - F#3/F#4 - F#3/F#4 - B3/B4 - F#4/F#5 - - - E4/E5 - D#4/D#5 -
+B20 - - hG#5e - hB5e - hA#5e - hG#5 hG#5 hB5 hG#5 hF#5 hF#5 hG#5 hB5
+B21 hC#6 hB5 hA#5 hB5 hG#5 hG#5 hB5 hB5 hG#5 hG#5 hB5 hG#5 hF#5 hF#5 hG#5 hB5
+B22 hC#6 hB5 hA#5 hB5 hG#5 hG#5 hB5 hB5 hG#5 hG#5 hB5 hG#5 hF#5 hF#5 hG#5 hG#5
+B23 hC#5 hB4 hA#4 hB4 F#6e - - - hG#5 hG#5 hB5 hG#5 hF#5 hF#5 hG#5 hB5
+B24 hC#6 hB5 hA#5 hB5 hG#5 hG#5 hB5 hB5 hG#5 hG#5 hB5 hG#5 hF#5 hF#5 hG#5 hB4
+B25 hC#5 hB4 tB3 - - . tF#3 - hG#5 - . . G#3/G#4 F#3/F#4 - G#3/G#4
+B26 - - hG#5e - hB5e - hA#5e - hG#5e - - - G#4e F#4e - G#4e
+B27 - - - - - F#4e - G#4e - - - - - - - -
+B28 D#5e - F#4e - - - G#4e - - - - - F#4e - G#4e -
+B29 D#5e - - - F#4e - G#4e - - - - - - - - -
+B30 hC#5 hB4 hG#5e - hB5e - hA#5e - hG#5 hG#5 hB5 hG#5 hF#5 hF#5 hG#5 hB5
+B31 - . hG#5e - hB5e - hA#5e - hG#5e - - - B3/B4 - G#3/G#4 -
+B32 - - hG#5e - hB5e - hA#5e - tC#3 - - tC#3 - - tC#3 -
+B33 - tC#3 - - . tC#3 tC#3 - tC#3 - - tC#3 - - tC#3 -
+B34 - . hG#5e - hB5e - hA#5e - tC#3 h h tC#3 h h tC#3 h
+B35 h tC#3 h h h tC#3 tC#3 h tC#3 h h tC#3 h h tC#3 h
+B36 . . hG#5e - hB5e - hA#5e - tC#3 h h tC#3 s h tC#3 h
+B37 h tC#3 h h s tC#3 tC#3 h tC#3 h h tC#3 s h tC#3 h
+B38 . . hG#5e - hB5e - hA#5e - hG#5e - - - B3/B4 - G#3/G#4 -
+C0  . . G#3/G#4 - B3/B4 - A#3/A#4 - G#3/G#4 - . . . . . .
+C1  . . . . . . . . . . . . . . . .
+C2  . . G#3/G#4 - B3/B4 - A#3/A#4 - G#3/D#4/G#4 G#4/D#5 G#3/D#4/G#4 D#4/G#4/D#5 - - - -
+C3  - - F#3/C#4/F#4 F#4/C#5 F#3/C#4/F#4 C#4/F#4/C#5 G#3/D#4/G#4 G#4/D#5 G#3/D#4/G#4 D#4/G#4/D#5 - - - - - -
+C4  - - G#3/G#4 - B3/B4 - A#3/A#4 - G#3/D#4/G#4 G#4/D#5 G#3/D#4/G#4 D#4/G#4/D#5 - - - -
+C5  - - hG#3 hG#4 hB3 hB4 hA#3 hA#4 C#4/G#4/C#5 C#5/G#5 C#4/G#4/C#5 G#4/C#5/G#5 - - - -
+C6  - - - - - - - - D#4/A#4/D#5 D#5/A#5 D#4/A#4/D#5 A#4/D#5/A#5 - - - -
+C7  - - - - - - - - C#4/G#4/C#5 C#5/G#5 C#4/G#4/C#5 G#4/C#5/G#5 - - - -
+C8  - - G#3/G#4 - B3/B4 - A#3/A#4 - G#3/D#4/G#4 G#4/D#5 G#3/D#4/G#4 D#4/G#4/D#5 - - G#3/D#4/G#4 G#4/D#5
+C9  G#3/D#4/G#4 D#4/G#4/D#5 - - - - - - B3/F#4/B4 B4/F#5 B3/F#4/B4 F#4/B4/F#5 - - F#3/C#4/F#4 F#4/C#5
+C10 F#3/C#4/F#4 C#4/F#4/C#5 - - - - - - E3/B3/E4 E4/B4 E3/B3/E4 B3/E4/B4 - - F#3/C#4/F#4 F#4/C#5
+C11 F#3/C#4/F#4 C#4/F#4/C#5 - - - - - - G#3/D#4/G#4 G#4/D#5 G#3/D#4/G#4 D#4/G#4/D#5 - - G#3/D#4/G#4 G#4/D#5
+C12 G#3/D#4/G#4 D#4/G#4/D#5 G#3/G#4 - B3/B4 - A#3/A#4 - G#3/D#4/G#4 G#4/D#5 G#3/D#4/G#4 D#4/G#4/D#5 - - G#3/D#4/G#4 G#4/D#5
+C13 G#3/D#4/G#4 D#4/G#4/D#5 G#3/G#4 - B3/B4 - A#3/A#4 - G#3/G#4 - - tE3 - - . .
+C14 . tG#3 - tE3 - tG#3 - - tE3 - - tE3 - - . .
+C15 . tG#3 - - F#3/F#4 - - - G#3/G#4 - - tE3 - - . .
+C16 . tG#3 B3/B4 - - - F#3/F#4 - G#3/D#4/G#4 G#4/D#5 G#3/D#4/G#4 D#4/G#4/D#5 - - - -
+C17 G#3/D#4/G#4 D#4/G#4/D#5 G#3/G#4 - B3/B4 - A#3/A#4 - G#3/D#4/G#4 G#4/D#5 G#3/D#4/G#4 D#4/G#4/D#5 - - - -
+C18 F#3/C#4/F#4 C#4/F#4/C#5 - - - - - - s - . . . . . .
+C19 . . G#3/G#4 - B3/B4 - A#3/A#4 - G#3/G#4 - - tE3 - - . .
+C20 . tG#3 G#3/G#4 - B3/B4 - A#3/A#4 - G#3/G#4 - - tE3 - tG#3 - -
+C21 G#3 tG#3 - tE3 - tG#3 - tG#3 tE3 - - tE3 - tG#3 - -
+C22 G#3 tG#3 - tE3 - tG#3 - tG#3 tE3 - - tE3 - tG#3 - tE3
+C23 - tG#3 G#3/G#4 - B3/B4 - A#3/A#4 - G#3/G#4 - - tE3 - tG#3 - -
+C24 G#3/D#4/G#4 D#4/G#4/D#5 G#3/G#4 - B3/B4 - A#3/A#4 - G#2e - - - - - - -
+C25 - - - - - - - - B2e - - - - - F#2e -
+C26 - - - - - - - - E2e - - - - - F#2e -
+C27 - - - - - - - - G#2e - - - - - - -
+C28 - - G#3/G#4 - B3/B4 - A#3/A#4 - G#2e - - - - - - -
+order
+A0/B0/C0  A1/B1/C1  A1/B2/C1  A1/B1/C1  A0/B0/C0  A1/B1/C1  A1/B2/C1  A1/B1/C1
+A2/B3/C2  A3/B4/C3  A4/B4/C3  A3/B4/C3  A2/B3/C4  A3/B4/C3  A4/B4/C3  A3/B4/C3
+A2/B5/C4  A3/B6/C3  A4/B6/C3  A3/B6/C3  A2/B7/C4  A3/B6/C3  A4/B6/C3  A3/B6/C3
+A2/B8/C4  A3/B9/C3  A4/B10/C3  A3/B11/C3  A2/B8/C4  A3/B9/C3  A4/B10/C3  A3/B11/C3
+A5/B12/C5  A6/B13/C6  A7/B14/C7  A6/B15/C6  A2/B16/C8  A8/B17/C9  A9/B18/C10  A10/B19/C11
+A2/B16/C12  A8/B17/C9  A9/B18/C10  A10/B19/C11  A11/B20/C13  A12/B21/C14  A12/B21/C14  A12/B22/C14
+A13/B23/C15  A12/B21/C14  A12/B21/C14  A12/B24/C14  A14/B25/C16  A3/B9/C3  A4/B10/C3  A3/B11/C3
+A2/B8/C4  A3/B9/C3  A4/B10/C3  A3/B11/C3  A5/B12/C5  A6/B13/C6  A7/B14/C7  A6/B15/C6
+A2/B16/C8  A8/B17/C9  A9/B18/C10  A10/B19/C11  A2/B16/C12  A8/B17/C9  A9/B18/C10  A10/B19/C11
+A2/B16/C12  A8/B17/C9  A9/B18/C10  A10/B19/C11  A2/B16/C12  A8/B17/C9  A9/B18/C10  A10/B19/C11
+A2/B26/C17  A3/B27/C3  A4/B28/C3  A3/B29/C3  A2/B26/C4  A3/B27/C3  A4/B28/C3  A3/B29/C3
+A5/B12/C5  A6/B13/C6  A7/B14/C7  A6/B15/C6  A2/B16/C8  A8/B17/C9  A9/B18/C10  A10/B19/C11
+A2/B16/C12  A8/B17/C9  A9/B18/C10  A10/B19/C11  A2/B16/C12  A8/B17/C9  A9/B18/C10  A10/B19/C11
+A2/B16/C12  A8/B17/C9  A9/B18/C10  A15/B19/C18  A16/B20/C19  A12/B21/C14  A12/B21/C14  A12/B22/C14
+A13/B23/C15  A12/B21/C14  A12/B21/C14  A12/B24/C14  A17/B30/C20  A8/B21/C21  A9/B21/C21  A10/B22/C22
+A17/B30/C23  A8/B21/C21  A9/B21/C21  A10/B22/C22  A2/B31/C8  A8/B17/C9  A9/B18/C10  A10/B19/C11
+A2/B16/C12  A8/B17/C9  A9/B18/C10  A10/B19/C11  A2/B16/C12  A8/B17/C9  A9/B18/C10  A10/B19/C11
+A2/B16/C12  A8/B17/C9  A9/B18/C10  A10/B19/C11  A18/B32/C24  A19/B33/C25  A20/B33/C26  A21/B33/C27
+A22/B34/C28  A19/B35/C25  A20/B35/C26  A21/B35/C27  A22/B36/C28  A19/B37/C25  A20/B37/C26  A21/B37/C27
+A22/B36/C28  A19/B37/C25  A20/B37/C26  A21/B37/C27  A23/B38/C8  A8/B17/C9  A9/B18/C10  A10/B19/C11
+A2/B16/C12  A8/B17/C9  A9/B18/C10  A10/B19/C11  A2/B26/C17  A3/B27/C3  A4/B28/C3  A3/B29/C3
+A2/B26/C4  A3/B27/C3  A4/B28/C3  A3/B29/C3

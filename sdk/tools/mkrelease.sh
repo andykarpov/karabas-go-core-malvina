@@ -43,14 +43,18 @@ mcopy -o -i "$D/malvina/disk.img" "$SDK/llm/code.mvl" ::System/Bin/code.mvl   # 
 # the demos (О57.10; the user, 2026-12-25: in Programs/Demos, so in the menu): programs for the bare machine in System/Games, their starters in Programs/Demos
 make -s -C "$ROOT/demo" >/dev/null
 make -s -C "$ROOT/megademo" >/dev/null
-make -s -C "$SDK" "$ROOT/build/sdk/o4/demo_shick.mvx" "$ROOT/build/sdk/o4/demo_tech.mvx"
+make -s -C "$ROOT/lora" >/dev/null
+make -s -C "$SDK" "$ROOT/build/sdk/o4/demo_shick.mvx" "$ROOT/build/sdk/o4/demo_lora.mvx" "$ROOT/build/sdk/o4/demo_tech.mvx"
 mmd -i "$D/malvina/disk.img" ::Programs/Demos
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/demo_tech.mvx" ::Programs/Demos/TechDemo.mvx
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/demo_shick.mvx" ::Programs/Demos/Shick.mvx
+mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/demo_lora.mvx" ::Programs/Demos/Lora.mvx
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/demo/build/malvdemo.mvx" ::System/Games/malvdemo.mvx
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/megademo/build/megademo.mvx" ::System/Games/shick.mvx
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/megademo/build/shick.dat" ::System/Games/shick.dat
-for l in ru uk ol zm; do mcopy -o -i "$D/malvina/disk.img" "$SDK/apps/demos/$l.cat" "::System/Locale/$l/demos.cat"; mcopy -o -i "$D/malvina/disk.img" "$SDK/apps/demos/$l.cat" "::System/Locale/$l/techdemo.cat"; done   # the second: the tech demo's, it comes with the system update
+mcopy -o -i "$D/malvina/disk.img" "$ROOT/lora/build/lora.mvx" ::System/Games/lora.mvx
+mcopy -o -i "$D/malvina/disk.img" "$ROOT/lora/build/lora.dat" ::System/Games/lora.dat
+for l in ru uk ol zm; do mcopy -o -i "$D/malvina/disk.img" "$SDK/apps/demos/$l.cat" "::System/Locale/$l/demos.cat"; mcopy -o -i "$D/malvina/disk.img" "$SDK/apps/demos/$l.cat" "::System/Locale/$l/techdemo.cat"; mcopy -o -i "$D/malvina/disk.img" "$SDK/apps/demos/loracat/$l.cat" "::System/Locale/$l/lora.cat"; done   # the second: the tech demo's, it comes with the system update
 mcopy -o -i "$D/malvina/disk.img" "$GAME/build/Workshop.mvx" ::Programs/Games/Workshop.mvx
 mcopy -o -i "$D/malvina/disk.img" "$GAME/build/Workshop.dat" ::System/Games/Workshop.dat       # its pictures and sounds, of the same build
 mcopy -o -i "$D/malvina/disk.img" "$GAME/ru.cat" ::System/Locale/ru/workshop.cat               # its Russian name in the menus

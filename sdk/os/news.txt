@@ -1,6 +1,6 @@
-Aliens vs Humans 1.1 is in the disk image: ships, weapons, difficulty; the system itself is as in 0.25
-In this system update the game from the Catalogue of programs
-ru «Инопланетяне и земляне» 1.1 — в образе диска; сама система — как 0.25
-ru В этой системе обновите игру из «Каталога программ»
-uk «Прибульці й земляни» 1.1 — в образі диска; сама система — як 0.25
-uk У цій системі оновіть гру з «Каталогу програм»
+The Lora, a remake of The Lyra II Megademo, is in the disk image; the system itself is as in 0.26
+In this system install The Lora from the Catalogue of programs
+ru The Lora, ремейк The Lyra II Megademo, — в образе диска; сама система — как 0.26
+ru В этой системе поставьте The Lora из «Каталога программ»
+uk The Lora, ремейк The Lyra II Megademo, — в образі диска; сама система — як 0.26
+uk У цій системі встановіть The Lora з «Каталогу програм»

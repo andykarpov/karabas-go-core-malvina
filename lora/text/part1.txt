@@ -1,0 +1,310 @@
+# The Lyra II, part 1: the line, then the rows of 8 letters that rise (| closes each)
+HELLO !!! THIS IS THE INTRUDUCIN' TO THE FIRST PART OF 'THE LYRA II' MEGADEMO. IN THIS PART U CAN USE KEYZ Q'N'A TO CHANGE SCROLLERSPEED AND SPACE TO LOAD NEXT PART. TO FIND OUR ADDRESSES U HAVE TO READ ALL TEXTS IN ALL PARTS OF THIS DEMO ......
+        |
+        |
+WELCOME |
+   TO   |
+        |
+THE     |
+    LYRA|
+   II   |
+MEGADEMO|
+   BY   |
+ETHANOL |
+  SOFT  |
+  INC.  |
+        |
+THIS IS |
+THE 1-ST|
+  PART  |
+OF THIS |
+PROGRAM.|
+IN HERE |
+WE WANNA|
+PRESENT |
+U WHAT  |
+WE NEED |
+TO MAKE |
+  THIS  |
+  DEMO  |
+        |
+IT WAS  |
+        |
+ 2x48K+ |
+SPECTRUM|
+        |
+128K+2A |
+SPECTRUM|
+        |
+ 128K+  |
+SPECTRUM|
+        |
+ 4xFDD  |
+  3000  |
+        |
+COMMO-  |
+ DORE 64|
+(OLD    |
+VERSION)|
+        |
+VC-1541 |
+        |
+  STAR  |
+ NG-10  |
+        |
+ MK-450 |
+DATA-   |
+RECORDER|
+        |
+VC-1531 |
+DATA-   |
+RECORDER|
+        |
+2xSOUND |
+INTER-  |
+    FACE|
+        |
+PROGRA- |
+   MABLE|
+JOYSTICK|
+INTER-  |
+    FACE|
+        |
+ TIMEX  |
+ RS 232 |
+INTER-  |
+    FACE|
+        |
+ ATARI  |
+STAN-   |
+  DARD 1|
+JOYSTICK|
+        |
+MICRO-  |
+   STICK|
+JOYSTICK|
+        |
+QUICK-  |
+   JOY 2|
+  WITH  |
+AUTOFIRE|
+(TURRI- |
+ CAN II)|
+        |
+FINAL   |
+     III|
+CARTRI- |
+     DGE|
+        |
+ABOUT   |
+450 5"25|
+ FLOPPY |
+ DISKS  |
+        |
+ABOUT   |
+ 40 3"  |
+ FLOPPY |
+ DISKS  |
+        |
+  OTV   |
+UNIVER- |
+     SUM|
+ SK 3206|
+        |
+  OTV   |
+ JUNOST |
+  401D  |
+        |
+  OTV   |
+VELA 401|
+        |
+ 2xOTV  |
+ NEPTUN |
+     150|
+        |
+ STEREO |
+HIGH-END|
+CASETTE |
+RECORDER|
+RMS-801 |
+KLAUDIA |
+       2|
+        |
+ MK 250 |
+CASETTE |
+RECORDER|
+LICENCE |
+  BY    |
+GRUNDIG |
+        |
+MASTER- |
+  FACE I|
+        |
+BURNT   |
+     OUT|
+MASTER- |
+ FACE II|
+        |
+ABOUT 40|
+  METERS|
+OF CABLE|
+(DIFFE- |
+  RENCE)|
+        |
+6x0.5 L |
+ NORMAL |
+ SPACE  |
+  FUEL  |
+(40 VOL)|
+        |
+ 2x1 L  |
+HYPER-  |
+   DRIVE|
+  ONLY  |
+  FUEL  |
+(96 VOL)|
+ AFTER  |
+DECRUN- |
+   CHING|
+ 5x0.5  |
+ NORMAL |
+ SPACE  |
+  FUEL  |
+        |
+ABOUT 1 |
+ BOX OF |
+"LECHU" |
+  BEER  |
+        |
+1 CAN OF|
+"KONSER-|
+WA TURY-|
+STYCZNA"|
+(WHAT-  |
+    EVER|
+  IT IS)|
+        |
+3+1xCAN |
+OF "PA- |
+SZTET Z |
+JELENIA"|
+(SCRUM- |
+    BLED|
+  ŁOSIU)|
+        |
+2xJAR OF|
+"BIGOS" |
+        |
+2xJAR OF|
+"FASOLKA|
+W SOSIE |
+POMIDO- |
+ROWYM"  |
+(NOT    |
+CONDEN- |
+    SED)|
+        |
+3x1L OF |
+KIWI JU-|
+     ICE|
+(CONDEN-|
+    SED)|
+        |
+1x1L OF |
+PEPSI   |
+    COLA|
+        |
+3x0.33L |
+OF CON- |
+  DENSED|
+ ORANGE |
+ JUICE  |
+        |
+ 7xLOAF |
+OF BREAD|
+        |
+ 2x0.5  |
+CUBES OF|
+ BUTTER |
+        |
+8-2xGLA-|
+    SSES|
+        |
+4xPLA-  |
+STIC CUP|
+        |
+20xSPOON|
+        |
+20xFORK |
+        |
+7-1xPLA-|
+      TE|
+        |
+1 ULTRA-|
+LONGWAVE|
+ STOVE  |
+        |
+20 YARDS|
+OF TABLE|
+        |
+SOFA-BED|
+        |
+4xFIXED |
+ WINDOW |
+        |
+1 SMALL |
+  W.C.  |
+(KIBEL) |
+        |
+1 BLOWED|
+BED SI- |
+MULATOR |
+(DMUCHA-|
+   WIEC)|
+        |
+1 SLEEP-|
+ING BAG |
+        |
+  MORE  |
+THAN 100|
+DRUNKEN |
+  ANTS  |
+        |
+  .  .  |
+        |
+.      -|
+        |
+ AND OF |
+ COURSE |
+  -     |
+ANDRZEJ |
+"ZIUTEK"|
+ SIUDA  |
+    .   |
+BARTŁO- |
+    MIEJ|
+"RACKNE"|
+MEŁNICKI|
+ .     -|
+KAZI-   |
+   MIERZ|
+ "KAZ"  |
+BIELACKI|
+  -     |
+ MACIEJ |
+ "MAT"  |
+WOŁOSZYK|
+    .   |
+ -     -|
+        |
+    -.  |
+        |
+UFFFF...|
+NOT EASY|
+   TO   |
+REMEMBER|
+        |
+ .-  -  |
+.  -.  -|
+  -   . |
+........|

@@ -1,0 +1,65 @@
+A0  hB1 - hB2 - s hB1 hB2 - hB1 - hB2 - s hB1 hB2 -
+A1  k G1 hG2 - s hG1 hG2 - k G1 hG2 - s hG1 hG2 -
+A2  kA1 A1 hA2 - s hA1 hA2 - kA1 A1 hA2 - s hA1 hA2 -
+A3  k F#1 hF#2 - s hF#1 hF#2 - k F#1 hF#2 - s hF#1 hF#2 -
+A4  hB1 hB1 hB2 hB2 s hB1 hB2 hB2 hB1 hB1 hB2 hB2 s hB1 hB2 hB2
+A5  k hG1 hG2 hG2 s hG1 hG2 hG2 k hG1 hG2 hG2 s hG1 hG2 hG2
+A6  kA1 hA1 hA2 hA2 s hA1 hA2 hA2 kA1 hA1 hA2 hA2 s hA1 hA2 hA2
+A7  k hF#1 hF#2 hF#2 s hF#1 hF#2 hF#2 k hF#1 hF#2 hF#2 s hF#1 hF#2 hF#2
+A8  k F#1 hF#2 - s hF#1 hF#2 - k F#1 s hF#2 k F#1 s s
+A9  hD2 hD2 hD3 hD3 s hD2 hD3 hD3 hD2 hD2 hD3 hD3 s hD2 hD3 hD3
+A10 k hF#1 hF#2 hF#2 s hF#1 hF#2 hF#2 k hF#1 hF#2 hF#2 s s s s
+B0  . . . . . . . . . . . . . . . .
+B1  . hF#4e hB4e hF#4e hC#5e - hF#4e hD5e - hF#4e - . . . . .
+B2  . hF#4e hA4e hF#4e hB4e - hF#4e hC#5e - hF#4e - . . . . .
+B3  hF#4e - - hA4e - - hB4e - hC#5e - hF#6e - F#5e - - -
+B4  - hF#4e hB4e hF#4e hC#5e - hF#4e hD5e - hF#4e - . . . . .
+B5  - - B5 F#5 C#6 - F#5 D6 - E6 D6 - C#6 - B5 -
+B6  - F#5 B5 F#5 C#6 - F#5 D6 - E6 D6 - C#6 - B5 -
+B7  - F#5 A5 F#5 B5 - F#5 C#6 - D6 C#6 - B5 - A5 -
+B8  F#5 - - A5 - - B5 - C#6 - F#7 - F#6 - - -
+B9  B4/D5/F#5 - - - - - - - - - - - - - - -
+B10 G4/B4/D5 - - - - - - - - - - - - - - -
+B11 A4/C#5/E5 - - - - - - - - - - - - - - -
+B12 - F#4/A4/C#5 - - - - - - - - - - - - - -
+B13 D5 - A4 D5 - A4 A5 - A5 - A4 D5 - A4 A5 -
+B14 A5 - A4 D5 - A4 A5 - A5 - A4 D5 - A4 E5 -
+B15 E5 - A4 E5 - A4 A5 - A5 - A4 E5 - A4 A5 -
+B16 A5 - A4 E5 - A4 A5 - A5 - A4 E5 - A4 D5 -
+B17 A5 - A4 D5 - A4 A5 - A5 - A4 D5 - A4 D5 -
+B18 E5 - - - - - - - - - A5 - D6 - E6 -
+B19 - - - - - - - - A6 - - - - - - -
+C0  hB4/F#5 - hB4/F#5 - hB4/F#5 hB4/F#5 - hB4/F#5 hB4/F#5 - hB4/F#5 hB4/F#5 hB4/F#5 - hB4/F#5 -
+C1  hB4/F#5 - hB4/F#5 hB4/F#5 - hB4/F#5 hB4/F#5 - hB4/F#5 hB4/F#5 hB4/F#5 - hB4/F#5 - hB4/F#5 -
+C2  hB4/F#5 hB4/F#5 - hB4/F#5 hB4/F#5 - hB4/F#5 hB4/F#5 hB4/F#5 - hB4/F#5 - hB4/F#5 - hB4/F#5 hB4/F#5
+C3  - hB4/F#5 hB4/F#5 - hB4/F#5 hB4/F#5 - hB4/F#5 hB4/F#5 hB4/F#5 - hB4/F#5 - hB4/F#5 - hB4/F#5
+C4  hG4/D5 - hG4/D5 hG4/D5 - hG4/D5 hG4/D5 - hG4/D5 hG4/D5 hG4/D5 - hG4/D5 - hG4/D5 -
+C5  hA4/E5 hA4/E5 - hA4/E5 hA4/E5 - hA4/E5 hA4/E5 hA4/E5 - hA4/E5 - hA4/E5 - hA4/E5 hA4/E5
+C6  - hF#4/C#5 hF#4/C#5 - hF#4/C#5 hF#4/C#5 - hF#4/C#5 hF#4/C#5 hF#4/C#5 - hF#4/C#5 - hF#4/C#5 - hF#4/C#5
+C7  B4/F#5 - B4/F#5 - B4/F#5 B4/F#5 - B4/F#5 B4/F#5 - B4/F#5 B4/F#5 B4/F#5 - B4/F#5 -
+C8  B4/F#5 - B4/F#5 B4/F#5 - B4/F#5 B4/F#5 - B4/F#5 B4/F#5 B4/F#5 - B4/F#5 - B4/F#5 -
+C9  B4/F#5 B4/F#5 - B4/F#5 B4/F#5 - B4/F#5 B4/F#5 B4/F#5 - B4/F#5 - B4/F#5 - B4/F#5 B4/F#5
+C10 - B4/F#5 B4/F#5 - B4/F#5 B4/F#5 - B4/F#5 B4/F#5 B4/F#5 - B4/F#5 - B4/F#5 - B4/F#5
+C11 hD5/A5 - hD5/A5 - hD5/A5 hD5/A5 - hD5/A5 hD5/A5 - hD5/A5 hD5/A5 hD5/A5 - hD5/A5 -
+C12 hD5/A5 - hD5/A5 hD5/A5 - hD5/A5 hD5/A5 - hD5/A5 hD5/A5 hD5/A5 - hD5/A5 - hD5/A5 -
+C13 - hA4/E5 hA4/E5 - hA4/E5 hA4/E5 - hA4/E5 hA4/E5 hA4/E5 - hA4/E5 - hA4/E5 - hA4/E5
+C14 hG4/D5 - hG4/D5 - hG4/D5 hG4/D5 - hG4/D5 hG4/D5 - hG4/D5 hG4/D5 hG4/D5 - hG4/D5 -
+C15 - hE5/B5 hE5/B5 - hE5/B5 hE5/B5 - hE5/B5 hE5/B5 hE5/B5 - hE5/B5 - hE5/B5 - hE5/B5
+order
+A0/B0/C0  A1/B0/C1  A2/B0/C2  A3/B0/C3  A0/B0/C0  A1/B0/C1  A2/B0/C2  A3/B0/C3
+A0/B1/C0  A1/B1/C4  A2/B2/C5  A3/B3/C6  A0/B4/C0  A1/B1/C4  A2/B2/C5  A3/B3/C6
+A4/B5/C0  A5/B6/C4  A6/B7/C5  A7/B8/C6  A4/B6/C0  A5/B6/C4  A6/B7/C5  A7/B8/C6
+A0/B9/C7  A1/B10/C8  A2/B11/C9  A8/B12/C10  A0/B9/C7  A1/B10/C8  A2/B11/C9  A8/B12/C10
+A9/B13/C11  A9/B14/C12  A6/B15/C5  A6/B16/C13  A5/B13/C14  A5/B17/C4  A6/B18/C5  A10/B19/C15
+A9/B13/C11  A9/B14/C12  A6/B15/C5  A6/B16/C13  A5/B13/C14  A5/B17/C4  A6/B18/C5  A10/B19/C15
+A0/B4/C0  A1/B1/C4  A2/B2/C5  A3/B3/C6  A0/B4/C0  A1/B1/C4  A2/B2/C5  A3/B3/C6
+A4/B5/C0  A5/B6/C4  A6/B7/C5  A7/B8/C6  A4/B6/C0  A5/B6/C4  A6/B7/C5  A7/B8/C6
+A0/B9/C7  A1/B10/C8  A2/B11/C9  A8/B12/C10  A0/B9/C7  A1/B10/C8  A2/B11/C9  A8/B12/C10
+A9/B13/C11  A9/B14/C12  A6/B15/C5  A6/B16/C13  A5/B13/C14  A5/B17/C4  A6/B18/C5  A10/B19/C15
+A9/B13/C11  A9/B14/C12  A6/B15/C5  A6/B16/C13  A5/B13/C14  A5/B17/C4  A6/B18/C5  A10/B19/C15
+A0/B0/C0  A1/B0/C1  A2/B0/C2  A3/B0/C3  A0/B0/C0  A1/B0/C1  A2/B0/C2  A3/B0/C3
+A0/B1/C0  A1/B1/C4  A2/B2/C5  A3/B3/C6  A0/B4/C0  A1/B1/C4  A2/B2/C5  A3/B3/C6
+A4/B5/C0  A5/B6/C4  A6/B7/C5  A7/B8/C6  A4/B6/C0  A5/B6/C4  A6/B7/C5  A7/B8/C6
+A0/B9/C7  A1/B10/C8  A2/B11/C9  A8/B12/C10  A0/B9/C7  A1/B10/C8  A2/B11/C9  A8/B12/C10
+A9/B13/C11  A9/B14/C12  A6/B15/C5  A6/B16/C13  A5/B13/C14  A5/B17/C4  A6/B18/C5  A10/B19/C15
+A9/B13/C11  A9/B14/C12  A6/B15/C5  A6/B16/C13  A5/B13/C14  A5/B17/C4  A6/B18/C5  A10/B19/C15

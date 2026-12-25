@@ -1,0 +1,17 @@
+# The Lora (О58): the remake of The Lyra II Megademo (E.S.I., 1991), lora/; its starter apps/demos
+ver 1
+show 1.0
+os 0.12
+kind app
+name The Lora
+about The Lyra II Megademo for the ZX Spectrum (E.S.I., 1991), drawn and played anew: nine parts
+about.ru The Lyra II Megademo для ZX Spectrum (E.S.I., 1991), нарисованное и сыгранное заново
+about.uk The Lyra II Megademo для ZX Spectrum (E.S.I., 1991), намальоване і зігране заново
+icon sdk/apps/demos/lora.png
+file build/sdk/o4/demo_lora.mvx Programs/Demos/Lora.mvx
+file lora/build/lora.mvx System/Games/lora.mvx
+file lora/build/lora.dat System/Games/lora.dat
+file sdk/apps/demos/loracat/ru.cat System/Locale/ru/lora.cat
+file sdk/apps/demos/loracat/uk.cat System/Locale/uk/lora.cat
+file sdk/apps/demos/loracat/ol.cat System/Locale/ol/lora.cat
+file sdk/apps/demos/loracat/zm.cat System/Locale/zm/lora.cat
