@@ -143,12 +143,12 @@
 95 сторінки нема
 # try again later
 96 попробуйте пізніше
-# That is not an address: gopher://…, gemini://… or a server's name.
-97 Це не адрес: gopher://…, gemini://… або ім’я сервера.
-# %s is a page of the web: it will open in a future HTTP browser. The address is in the field above: Ctrl+C copies it.
-98 %s — сторінка веба: вона откриється в будущому браузері HTTP. Адрес — у строчці зверху, Ctrl+C його копіює.
-# A link to the web
-99 Ссилка у веб
+# That is not an address: http://…, gopher://…, gemini://… or a server's name.
+97 Це не адрес: http://…, gopher://…, gemini://… або імʼя сервера.
+# Burrow does not open such addresses: %s. The address is in the field above: Ctrl+C copies it.
+98 Такі адреса «Норка» не откриває: %s. Адрес — у строчці зверху, Ctrl+C його копіює.
+# Another kind of link
+99 Ссилка другого виду
 # A telnet link
 100 Ссилка telnet
 # Burrow does not open telnet sessions.
@@ -169,12 +169,12 @@
 108 Не сохранено: %s
 # Alt+← / Alt+→ or Backspace: back, forward. F5: again. Esc: stop. Ctrl+L: the address. Ctrl+D: a bookmark. Tab / Shift+Tab: the next link, Enter opens it. ↑ ↓ PgUp PgDn Home End: the page.
 109 Alt+← / Alt+→ або Backspace: назад, вперьод. F5: знову. Esc: остановить. Ctrl+L: адрес. Ctrl+D: закладка. Tab / Shift+Tab: слєдующа ссилка, Enter откриває. ↑ ↓ PgUp PgDn Home End: сторінка.
-# Gopher and Gemini: menus, texts, pages, pictures
-110 Gopher і Gemini: меню, тексти, сторінки, картинки
+# The web, Gopher and Gemini: pages, menus, texts, pictures
+110 Веб, Gopher і Gemini: сторінки, меню, тексти, картинки
 # Version %s
 111 Версія %s
-# gopher://… or gemini://…
-112 gopher://… або gemini://…
+# http://…, gopher://… or gemini://…
+112 http://…, gopher://… або gemini://…
 # The ZiFi32 cannot ask this
 113 ZiFi32 так не спросить
 # Its firmware sends a Gopher selector without spaces and without a search's words. A search and such pages need the ESP8266 module.
@@ -227,3 +227,23 @@
 137 %s · загрузка накрилася
 # Files did not start: %ld
 138 «Файли» не завелись: %ld
+# The server's answer is not HTTP.
+139 Отвєт сервера — не HTTP.
+# scripts build this page: Burrow shows only what is there without them
+140 сторінку собирають скрипти: видно тільки те, шо є без них
+# The ZiFi32 did not get the page and does not tell why: a redirect, no such page or no such server.
+141 ZiFi32 не получив сторінку і не каже чого: перенаправлення, нема такої сторінки або нема такого сервера.
+# This form is sent by POST: Burrow sends only GET for now
+142 Ця форма отправляється методом POST: «Норка» поки вміє тільки GET
+# The form is too long for an address
+143 Форма не влазить в адрес: дуже довга
+# FrogFind — a search of the web for old computers
+144 FrogFind — пошук у вебі для старих компів
+# Wiby — a search among simple sites
+145 Wiby — пошук по простим сайтам
+# Burrow cannot show this site by itself
+146 Цей сайт «Норка» сама не покаже
+# Scripts build this page, and Burrow runs none. Without them it is almost empty.
+147 Сторінка собирається скриптами, а «Норка» їх не виконує. Без них вона почті пуста.
+# Show as it is
+148 Показати як є

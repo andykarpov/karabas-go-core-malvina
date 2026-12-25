@@ -1,8 +1,8 @@
 """О37 o37burrow: a Gopher and a Gemini server for «Норка» in the emulator, on 127.0.0.1 (until killed). Prints
-"ports G M C": Gopher, Gemini (TLS 1.2, tests/n1tlsc/certs/srv-rsa.pem; "cert ec" switches to srv-ec.pem: another
+"ports G M C H" (H: the web, plain HTTP, О59): Gopher, Gemini (TLS 1.2, tests/n1tlsc/certs/srv-rsa.pem; "cert ec" switches to srv-ec.pem: another
 certificate, as a server that changed it), the control port.
 
-Every request is kept ("g> SELECTOR[<TAB>QUERY]", "m> URL"; a TLS handshake done: "tls> rsa" / "tls> ec", "... resumed") and written
+Every request is kept ("h> PATH", "g> SELECTOR[<TAB>QUERY]", "m> URL"; a TLS handshake done: "tls> rsa" / "tls> ec", "... resumed") and written
 to argv[1].
 The control port (the test in the emulator): a line each, the answer a line:
   wait REGEX        "ok" when a kept line matches (from the start; 60 s at most: "timeout")
@@ -51,6 +51,21 @@ def picture():
 
 
 PNG = picture()
+
+
+def logo():                                     # a GIF with a clear ground: the system reads none, «Норка» does
+    im = Image.new('P', (90, 60), 0)
+    im.putpalette([255, 0, 255, 200, 40, 40, 40, 90, 200, 250, 220, 60])
+    d = ImageDraw.Draw(im)
+    d.ellipse((2, 2, 57, 57), fill=1)
+    d.rectangle((30, 20, 87, 40), fill=2)
+    d.line((10, 50, 80, 8), fill=3, width=4)
+    b = io.BytesIO()
+    im.save(b, 'GIF', transparency=0)
+    return b.getvalue()
+
+
+GIF = logo()
 
 
 def menu(g):
@@ -217,6 +232,71 @@ def gemini(c):
         pass
 
 
+WEB = '''<!DOCTYPE html>
+<html><head><title>Клуб старых машин</title><style>body { color: red }</style><script>document.write("<p>не видно")</script></head><body>
+<h1>Клуб старых машин</h1>
+<p>Здесь собираются те, кто <b>чинит и собирает</b> компьютеры прошлого века. Начните с <a href="/rules">правил клуба</a>, потом загляните в
+<a href="old?x=1&amp;y=2">архив схем</a> или в <a href="/gone">список встреч</a>. Адреса страниц &mdash; <code>http://</code>.</p>
+<h2>Что нового</h2>
+<ul><li><b>Блок питания:</b> <a href="/koi">как проверить</a> перед первым включением
+<li>Дисководы: <a href="/demo.zip">чистка головок</a>
+<li>Встреча в субботу<ol><li>адрес<li>время</ol></ul>
+<table><tr><th>Плата<th>Год<tr><td>Karabas Mini G<td>2026</table>
+<img src="/board.png" width=180 height=60 alt="Плата в сборе"> <img src="logo.gif" alt="Клуб"> <img src="/photo.png" width=400 height=200 alt="Большое фото">
+<hr><form action="/find">Поиск по сайту: <input name=q size=24 value="лента"> <select name=s><option>везде<option selected>в архиве</select> <input type=submit value="Найти"></form>
+<blockquote>Цитата: старое железо живёт дольше.</blockquote>
+<pre>10 PRINT "HELLO"
+20 GOTO 10</pre>
+</body></html>'''
+
+
+def web(c):
+    try:
+        f = c.makefile('rb')
+        path = f.readline().decode(errors='replace').split(' ')[1]
+        head = {}
+        while True:
+            ln = f.readline().decode(errors='replace').rstrip('\r\n')
+            if not ln:
+                break
+            k, _, v = ln.partition(':')
+            head[k.lower()] = v.strip()
+        keep('h> ' + path + ('' if head.get('host') == 'localhost:%d' % ports['h'] else ' (host %s)' % head.get('host')))
+        code, typ, more, b = '200 OK', 'text/html; charset=utf-8', '', b''
+        if path == '/':
+            b = WEB.encode()
+        elif path == '/rules':                  # CP1251, told only by <meta>; in chunks
+            typ, more = 'text/html', 'Transfer-Encoding: chunked\r\n'
+            t = '<meta http-equiv="Content-Type" content="text/html; charset=windows-1251"><title>Правила</title><h1>Правила</h1><p>Паяльник &#8212; <a href="/">на место</a>.'.encode('cp1251')
+            b = b''.join(b'%x\r\n%s\r\n' % (len(t[i:i + 50]), t[i:i + 50]) for i in range(0, len(t), 50)) + b'0\r\n\r\n'
+        elif path == '/old?x=1&y=2':
+            code, more = '302 Found', 'Location: /new/\r\n'
+        elif path == '/new/':                   # the connection kept open: Content-Length ends it
+            b = '<title>Архив</title><h1>Архив схем</h1><p><a href="..">Наверх</a>'.encode()
+            c.sendall(b'HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %d\r\n\r\n' % len(b) + b)
+            time.sleep(30)
+            return
+        elif path == '/koi':                    # nothing tells its charset
+            typ, b = 'text/html', ('<title>Блок питания</title><h1>Блок питания</h1><p>' + 'Сначала проверьте напряжение без нагрузки. ' * 3).encode('koi8-r')
+        elif path == '/board.png':
+            typ, b = 'image/png', PNG
+        elif path == '/logo.gif':
+            typ, b = 'image/gif', GIF
+        elif path.startswith('/find?'):
+            b = ('<title>Найдено</title><h1>Найдено</h1><p>' + path[6:].replace('&', '<br>') + '<p><a href="/app">Лента новостей</a>').encode()
+        elif path == '/app':                    # nothing but scripts
+            b = '<title>Лента новостей</title><div id=root></div><script src="/app.js"></script><p>Загрузка…'.encode()
+        elif path == '/demo.zip':
+            typ, b, more = 'application/zip', body(3000), 'Content-Length: 3000\r\n'
+        else:
+            code = '404 Not Found'
+        c.sendall(('HTTP/1.1 %s\r\nContent-Type: %s\r\n%s\r\n' % (code, typ, more)).encode() + b)
+    except (OSError, IndexError):
+        pass
+    finally:
+        c.close()
+
+
 def accept(s, fn):
     while True:
         c, _ = s.accept()
@@ -266,12 +346,14 @@ def listen():
 
 
 def main():
-    g, m, k = listen(), listen(), listen()
+    g, m, k, h = listen(), listen(), listen(), listen()
+    ports['h'] = h.getsockname()[1]
+    threading.Thread(target=accept, args=(h, web), daemon=True).start()
     ports['g'], ports['m'] = g.getsockname()[1], m.getsockname()[1]
     threading.Thread(target=accept, args=(g, gopher), daemon=True).start()
     threading.Thread(target=accept, args=(m, gemini), daemon=True).start()
     threading.Thread(target=accept, args=(k, control), daemon=True).start()
-    print('ports %d %d %d' % (ports['g'], ports['m'], k.getsockname()[1]), flush=True)
+    print('ports %d %d %d %d' % (ports['g'], ports['m'], k.getsockname()[1], ports['h']), flush=True)
     while True:
         time.sleep(3600)
 

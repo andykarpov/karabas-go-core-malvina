@@ -91,7 +91,7 @@ void bu_format(const struct bu_url *u, char *out, size_t n)
 	if (u->port && u->port != def) snprintf(port, sizeof port, ":%d", u->port);
 	if (u->scheme == BU_START) { put(out, n, "", 0); return; }
 	if (u->scheme == BU_GOPHER) {
-		char sel[BU_URL * 3 / 2], qu[400];
+		char sel[BU_URL * 3 / 2], qu[BU_URL * 3 / 2];
 		encode(sel, sizeof sel, u->path);
 		encode(qu, sizeof qu, u->query);
 		if (u->type == '1' && !u->path[0] && !u->query[0]) snprintf(out, n, "gopher://%s%s/", u->host, port);
@@ -163,7 +163,7 @@ int bu_request(const struct bu_url *u, char *out, size_t n)
 		return 0;
 	}
 	if (u->scheme != BU_GEMINI) return -1;
-	char t[BU_URL + 300];
+	char t[2 * BU_URL + 200];
 	bu_format(u, t, sizeof t);
 	if (strlen(t) > 1024) return -1;                 /* the protocol's limit */
 	snprintf(out, n, "%s\r\n", t);

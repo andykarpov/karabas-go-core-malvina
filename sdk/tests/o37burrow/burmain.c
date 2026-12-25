@@ -5,6 +5,8 @@
  * remembered; a question of the server (10), a redirect (31), a missing page (51: b8); the server's certificate
  * changed: the page asks (b9), nothing sent; «Доверять»: the page, the new one kept; Ctrl+D: a bookmark; Ctrl+Q.
  * mode "zifi" (the ZiFi32 alone): Gopher by mv_net_fetch, a text (z1); a search refused (z2); Gemini refused (z3).
+ * mode "web" (О59, the ESP8266): a page of plain HTTP: links inside a paragraph by the keys and the mouse, a redirect, CP1251 by <meta> in
+ * chunks, KOI8-R by its bytes, a missing page, a picture, a file. mode "zweb": the same page by the ZiFi32's stream.
  * Frames against ref/ (o37check.py). */
 #include <stdarg.h>
 #include <stdio.h>
@@ -86,11 +88,11 @@ static int dlg_up(void)                         /* the question's window is ther
 }
 static mv_tid_t app;
 void settled(void);
-void settled(void)               /* the program idle: its time not growing for 300 ms */
+void settled(void)               /* the program idle: its time not growing for 600 ms */
 {
 	uint64_t us = ~0ull;
 	int still = 0;
-	for (int k = 0; k < 600 && still < 3; k++) {
+	for (int k = 0; k < 600 && still < 6; k++) {
 		quiet(100);
 		struct mv_task_info ti = { .size = sizeof ti };
 		if (mv_task_info(app, &ti)) return;
@@ -191,6 +193,12 @@ static int upto(const char *rx, long n)         /* the n-th such request came, t
 	settled();
 	return count(rx) >= n;
 }
+static int began(const char *rx, long n)        /* the same with a download running: its bar moves, settled() may wait its 60 s out, and so the download's own limit of silence */
+{
+	for (int k = 0; k < 600 && count(rx) < n; k++) quiet(100);
+	quiet(1000);
+	return count(rx) >= n;
+}
 static void put_file(const char *path, const char *s)
 {
 	int32_t fd = mv_open(path, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
@@ -246,7 +254,7 @@ static void files_test(void)
 {
 	FMENU();
 	down(1);
-	check("О48: running: the first part came", upto("^half held.bin$", 1), 1);
+	check("О48: running: the first part came", began("^half held.bin$", 1), 1);
 	quiet(500);
 	check("О48: running: into .part", size_of(SAVE "/held.bin.part") >= 0 && size_of(SAVE "/held.bin") == -1, 1);
 	shot_run("d1");
@@ -259,7 +267,7 @@ static void files_test(void)
 	settled();
 	key(40, 0);
 	over(0);
-	check("О48: asked again", upto("^half held.bin$", 2), 1);
+	check("О48: asked again", began("^half held.bin$", 2), 1);
 	key(0x2A, 0);                           /* Backspace: the question */
 	check("О48: leaving asks", over(1), 1);
 	key(0x29, 0);                           /* Esc: «Остаться» */
@@ -294,7 +302,7 @@ static void files_test(void)
 	settled();
 	key(40, 0);
 	over(0);
-	check("О48: half of it", upto("^half sized.tar$", half + 1), 1);
+	check("О48: half of it", began("^half sized.tar$", half + 1), 1);
 	quiet(12000);                           /* its three TLS records, by the machine's clock */
 	shot_run("d5");
 	key(0x4A, 226);                         /* Alt+Home: asked; Tab, Enter: «Прервать» */
@@ -333,6 +341,98 @@ static void files_test(void)
 	check("О48: the dialog closed", over(0), 0);
 	check("О48: a big picture: nothing kept", size_of(SAVE "/big.png") == -1 && size_of(SAVE "/big.png.part") == -1, 1);
 }
+static void web_test(int esp)
+{
+	if (!esp) {
+		quiet(9000);                            /* the pictures too */
+		shot("y1");
+		tabs(4);                                /* KOI8-R, no head at all */
+		key(40, 0);
+		quiet(4000);
+		shot("y2");
+		key(0x2A, 0);
+		quiet(9000);
+		tabs(3);                                /* 404: the module tells no code; http, then once https (run.sh counts) */
+		key(40, 0);
+		quiet(6000);
+		shot("y3");
+		return;
+	}
+	check("web: the page asked", upto("^h> /$", 1), 1);
+	check("web: its small pictures after it", upto("^h> /board.png$", 1) && upto("^h> /logo.gif$", 1), 1);
+	quiet(1500);
+	shot("w1");
+	tabs(1);
+	shot("w2");
+	key(40, 0);
+	check("web: the first link: opened", upto("^h> /rules$", 1), 1);
+	shot("w3");
+	key(0x2A, 0);
+	check("web: Backspace: the page again", upto("^h> /$", 2), 1);
+	tabs(2);
+	key(40, 0);
+	check("web: &amp; in an address, the redirect followed", upto("^h> /new/$", 1) && count("^h> /old.x=1&y=2$") == 1, 1);
+	shot("w4");
+	key(0x50, 226);
+	check("web: Alt+←: past the redirect", upto("^h> /$", 3), 1);
+	tabs(3);
+	key(40, 0);
+	check("web: a missing page asked", upto("^h> /gone$", 1), 1);
+	shot("w5");
+	key(0x2A, 0);
+	upto("^h> /$", 4);
+	tabs(4);
+	key(40, 0);
+	check("web: KOI8-R asked", upto("^h> /koi$", 1), 1);
+	shot("w6");
+	key(0x2A, 0);
+	upto("^h> /$", 5);
+	tabs(5);
+	key(40, 0);
+	check("web: a file: its head", upto("^h> /demo.zip$", 1), 1);
+	settled();
+	check("web: a file: a card, nothing written", size_of(SAVE "/demo.zip"), -1);
+	key(40, 0);
+	over(1);
+	settled();
+	key(40, 0);
+	check("web: the file whole", came_to(SAVE "/demo.zip", 3000), 3000);
+	check("web: its bytes, no head", same(SAVE "/demo.zip", 3000, 7), 1);
+	over(0);
+	settled();
+	key(0x2A, 0);
+	upto("^h> /$", 6);
+	upto("^h> /logo.gif$", 6);
+	quiet(1500);
+	key(0x4D, 0);                           /* End */
+	shot("w7");
+	check("web: a big picture is not fetched by itself", count("^h> /photo.png$"), 0);
+	tabs(6);                                /* the form: its field */
+	key(0x4A, 0);                           /* Home, Delete, letters; End, Backspace */
+	key(0x4C, 0);
+	type("zx");
+	key(0x4D, 0);
+	key(0x2A, 0);
+	shot("w8");
+	tabs(1);                                /* the list: the first row instead of the second */
+	key(40, 0);
+	quiet(300);
+	key(0x51, 0);
+	key(40, 0);
+	quiet(300);
+	shot("w9");
+	tabs(1);
+	key(40, 0);                             /* its button */
+	check("web: the form sent", upto("^h> /find.q=zx%D0%B5%D0%BD%D1%82&s=%D0%B2%D0%B5%D0%B7%D0%B4%D0%B5$", 1), 1);
+	shot("w10");
+	tabs(1);
+	key(40, 0);
+	check("web: a page of scripts asked", upto("^h> /app$", 1), 1);
+	shot("w11");                            /* the question; Enter: «Показать как есть» */
+	key(40, 0);
+	shot("w12");
+	check("web: the host told", count("host"), 0);
+}
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
@@ -340,10 +440,10 @@ int32_t k_init_task(void *arg)
 	check("the fs task starts", __mv_fs_start(), 0);
 	int32_t fd = mv_open("/disk/mode.txt", MV_O_RDONLY, 0);
 	if (fd >= 0) { int32_t n = mv_read(fd, mode, sizeof mode - 1); mv_close(fd); mode[n > 0 ? n : 0] = 0; char *nl = strchr(mode, '\n'); if (nl) *nl = 0; }
-	int esp = !strcmp(mode, "esp");
-	unsigned long pg = 0, pm = 0, pc = 0;
+	int webm = strstr(mode, "web") != 0, esp = !strcmp(mode, "esp") || !strcmp(mode, "web") || !strcmp(mode, "start"), start = !strcmp(mode, "start");
+	unsigned long pg = 0, pm = 0, pc = 0, ph = 0;
 	fd = mv_open("/disk/ports.txt", MV_O_RDONLY, 0);
-	if (fd >= 0) { int32_t n = mv_read(fd, b, sizeof b - 1); mv_close(fd); b[n > 0 ? n : 0] = 0; sscanf(b, "%lu %lu %lu", &pg, &pm, &pc); }
+	if (fd >= 0) { int32_t n = mv_read(fd, b, sizeof b - 1); mv_close(fd); b[n > 0 ? n : 0] = 0; sscanf(b, "%lu %lu %lu %lu", &pg, &pm, &pc, &ph); }
 	check("ports.txt", pg && pm && pc, 1);
 	check("the net task starts", __mv_net_start(), 0);
 	__mv_wm_no_cursor = 1;
@@ -365,9 +465,11 @@ int32_t k_init_task(void *arg)
 	mv_mkdir("/disk/System/Settings", 0755);
 	mv_mkdir(SAVE, 0755);
 	mv_mkdir("/disk/Documents", 0755);
-	put_file("/disk/System/Settings/burrow.cfg", b);
+	if (!start) put_file("/disk/System/Settings/burrow.cfg", b);
 	mv_unlink("/disk/System/Settings/burrow.known");
-	const char *av[] = { "Burrow.mvx", 0 };
+	char wurl[64];
+	snprintf(wurl, sizeof wurl, "http://localhost:%lu/", ph);
+	const char *av[] = { "Burrow.mvx", webm ? wurl : 0, 0 };
 	const char *env[] = { "BURROW_NOW=1798243200", 0 };   /* 2026-12-26: the frames' «знаком с» fixed */
 	struct mv_exec x = { sizeof x, "/disk/Programs/Burrow.mvx", av, env, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 	app = mv_exec(&x);
@@ -375,6 +477,8 @@ int32_t k_init_task(void *arg)
 	long n0 = 0;
 	for (int k = 0; k < 1500 && !(came = win_at(APP_W, APP_H)); k++) quiet(10);
 	check("Burrow.mvx: the window", came, 1);
+	if (webm) { web_test(esp); goto quit; }
+	if (start) { shot("s1"); goto quit; }     /* the bookmarks of the first start */
 	if (!esp) {                             /* the ZiFi32: Gopher by the module's stream (run.sh reads the server's log), the rest refused */
 		click(140, BM(0));
 		quiet(3000);

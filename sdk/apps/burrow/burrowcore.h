@@ -13,7 +13,7 @@ struct bu_url {
 	int port;                       /* 70, 1965, 80, 443 unless given */
 	char type;                      /* Gopher: the item's type ('1' when none) */
 	char path[BU_URL];              /* Gopher: the selector (decoded); Gemini: the path ("/" when none), without ?query */
-	char query[256];                /* Gopher: after %09 (a search's words); Gemini: after ? (as written) */
+	char query[BU_URL];              /* Gopher: after %09 (a search's words); Gemini: after ? (as written) */
 };
 int bu_parse(const char *s, struct bu_url *u);                  /* 0, -1: not an address. "host/..." alone: Gopher */
 void bu_format(const struct bu_url *u, char *out, size_t n);    /* back to text (ports by default left out) */
