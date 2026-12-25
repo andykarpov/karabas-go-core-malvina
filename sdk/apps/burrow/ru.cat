@@ -167,8 +167,8 @@
 107 Сохранено: %s
 # Not saved: %s
 108 Не сохранено: %s
-# Alt+← / Alt+→ or Backspace: back, forward. F5: again. Esc: stop. Ctrl+L: the address. Ctrl+D: a bookmark. Tab / Shift+Tab: the next link, Enter opens it. ↑ ↓ PgUp PgDn Home End: the page.
-109 Alt+← / Alt+→ или Backspace: назад, вперёд. F5: заново. Esc: остановить. Ctrl+L: адрес. Ctrl+D: закладка. Tab / Shift+Tab: следующая ссылка, Enter открывает. ↑ ↓ PgUp PgDn Home End: страница.
+# Alt+← / Alt+→ or Backspace: back, forward. F5: again. Esc: stop. Ctrl+L: the address. Ctrl+D: a bookmark. Tab / Shift+Tab: the next link, Enter opens it. ↑ ↓ PgUp PgDn Home End: the page. Ctrl + − 0: the size of a page as a picture.
+109 Alt+← / Alt+→ или Backspace: назад, вперёд. F5: заново. Esc: остановить. Ctrl+L: адрес. Ctrl+D: закладка. Tab / Shift+Tab: следующая ссылка, Enter открывает. ↑ ↓ PgUp PgDn Home End: страница. Ctrl + − 0 — размер страницы картинкой.
 # The web, Gopher and Gemini: pages, menus, texts, pictures
 110 Веб, Gopher и Gemini: страницы, меню, тексты, картинки
 # Version %s
@@ -257,17 +257,89 @@
 152 ru
 # Through the gateway
 153 Через шлюз
-# The gateway %s does not answer. Is its program (gate.py) running on that computer? F6 opens the page without it.
-154 Шлюз %s не отвечает. Запущена ли на том компьютере его программа (gate.py)? F6 — открыть без шлюза.
+# The gateway %s does not answer. Is its program (gate.py) running on that computer? «View → Through the gateway» opens the page without it.
+154 Шлюз %s не отвечает. Запущена ли на том компьютере его программа (gate.py)? «Вид → Через шлюз» откроет страницу без него.
 # %s did not give the page to the gateway in time.
 155 %s не отдал страницу шлюзу вовремя.
-# The gateway does not open addresses of the home network. F6 opens the page without it.
-156 Адреса домашней сети шлюз не открывает. F6 — открыть без шлюза.
+# The gateway does not open addresses of the home network. «View → Through the gateway» opens the page without it.
+156 Адреса домашней сети шлюз не открывает. «Вид → Через шлюз» откроет страницу без него.
 # The page is too big for the gateway.
 157 Страница слишком велика для шлюза.
 # The gateway found no text on this page.
 158 Шлюз не нашёл на этой странице текста.
-# Gateway, as text · %s · F6: without it
-159 Шлюз, текстом · %s · F6 — без шлюза
-# Scripts build this page. The gateway can open it: it loads the site itself and sends the text.\nThe gateway sees the addresses and all that you type on such pages. Type no passwords through it.
-160 Страница собирается скриптами. Её может открыть шлюз: он загрузит сайт у себя и пришлёт текст.\nШлюз видит адреса и всё, что вы вводите на таких страницах. Пароли через него не вводите.
+# Gateway, as text · %s · F6: as a picture
+159 Шлюз, текстом · %s · F6 — картинкой
+# Scripts build this page. The gateway can open it: it loads the site itself and sends the text or a picture.\nThe gateway sees the addresses and all that you type on such pages, passwords too.
+160 Страница собирается скриптами. Её может открыть шлюз: он загрузит сайт у себя и пришлёт текст или готовую картинку.\nШлюз видит адреса и всё, что вы вводите на таких страницах, пароли тоже.
+# gateway
+161 шлюз
+# As a picture
+162 Картинкой
+# There is no Chrome on the gateway's computer: it gives pages as text only. F6: as text.
+163 На компьютере шлюза нет Chrome: он отдаёт страницы только текстом. F6 — текстом.
+# The gateway could not draw this page. F6: as text.
+164 Шлюз не смог нарисовать эту страницу. F6 — текстом.
+# Gateway, as a picture · F6: as text
+165 Шлюз, картинкой · F6 — текстом
+# A password is typed only through a gateway of the home network
+166 Пароль вводится только через шлюз домашней сети
+# The text for this field:
+167 Текст для этого поля:
+# A field of the page
+168 Поле страницы
+# As text / as a picture
+169 Текстом / картинкой
+# The gateway's program is too old for pictures: update it (tools/gate). F6: as text.
+170 Программа шлюза слишком стара для картинок: обновите её (tools/gate). F6 — текстом.
+# Set a gateway…
+171 Указать шлюз…
+# Such sites are opened by a gateway: a program on your computer.
+172 Такие сайты открывает шлюз — программа на вашем компьютере.
+# The password for this field:
+173 Пароль для этого поля:
+# The gateway is the program gate.py on your computer: it opens
+174 Шлюз — программа gate.py на вашем компьютере: она открывает
+# modern sites and sends them as text or as a picture.
+175 современные сайты и присылает их текстом или картинкой.
+# Asking the gateway…
+176 Спрашиваю шлюз…
+# The gateway answers
+177 Шлюз отвечает
+# Pages as text and as a picture: Chrome is there.
+178 Страницы — текстом и картинкой: Chrome есть.
+# Pages as text only: there is no Chrome.
+179 Страницы — только текстом: Chrome нет.
+# Pages as text only: its program is old, update it.
+180 Страницы — только текстом: программа старая, обновите её.
+# This is not the gateway
+181 Это не шлюз
+# Another program answers at this address.
+182 По этому адресу отвечает другая программа.
+# The gateway does not answer
+183 Шлюз не отвечает
+# Is gate.py running? Is the address right?
+184 Запущена ли gate.py? Верен ли адрес?
+# This is not an address
+185 Это не адрес
+# It looks like this: 192.168.1.5:8059
+186 Он выглядит так: 192.168.1.5:8059
+# A page or a file is being loaded
+187 Загружается страница или файл
+# Check when it is here.
+188 Проверьте, когда загрузка кончится.
+# Gateway
+189 Шлюз
+# The gateway's address in the home network:
+190 Адрес шлюза в домашней сети:
+# An empty field: no gateway.
+191 Пустое поле — без шлюза.
+# Check
+192 Проверить
+# Gateway…
+193 Шлюз…
+# Bigger
+194 Крупнее
+# Smaller
+195 Мельче
+# Actual size
+196 Обычный размер

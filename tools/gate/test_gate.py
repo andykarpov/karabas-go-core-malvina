@@ -81,5 +81,88 @@ for what, s, want in (('a password form', 'name="u"', 0), ('a search form', '<fo
 check('parts', len(out) > 2 and all(len(x.encode()) < gate.PART + 3000 for x in out), True)
 check('each paragraph once', sum(x.count('<p>%d. ' % i) for i in range(300) for x in out), 300)
 check('the next part', 'Дальше: часть 2 из %d' % len(out) in a and 'p=2">' in a and 'Дальше' not in out[-1], True)
+# О59.3: the pictures: what goes out twice, what is taken back
+import os
+import struct
+import time
+import zlib
+
+import tiles
+
+space = {}
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'sdk', 'tests', 'o37burrow', 'pages.py')) as src:
+    exec(src.read(), space)
+space['Page'].say = lambda self, what: None
+box = tiles.Tiles(space['Pages'])
+
+
+def ask(**q):
+    """(flags, the rows' slots, the slots sent, the whole head)"""
+    b = box.answer({k: str(v) for k, v in {'w': 726, 'h': 454, **q}.items()}, 'ru')
+    if b is None:
+        return None
+    i, r = 4, []
+    while struct.unpack('>I', b[i:i + 4])[0]:
+        z, raw = struct.unpack('>IH', b[i:i + 6])
+        r.append(zlib.decompress(b[i + 6:i + 6 + z]))
+        check('the length told', len(r[-1]), raw)
+        i += 6 + z
+    h = struct.unpack('>IHHIHIHHHH', r[0][:26])
+    return h[2], struct.unpack('>%dH' % (h[7] * h[8]), r[0][26:26 + 2 * h[7] * h[8]]), [struct.unpack('>H', x[:2])[0] for x in r[1:]], h
+
+
+check('no session', ask(k=1, s=5), None)
+one = ask(k=1, u='http://a.example/app')
+s = one[3][0]
+check('a page: forget all, another page', one[0], 3)
+check('each tile once', sorted(set(one[1])), sorted(x + 1 for x in one[2]))
+check('fewer tiles than places', len(one[2]) < len(one[1]), True)
+two = ask(k=2, s=s, a=1)
+check('the same screen: nothing sent', (two[0], two[1], two[2]), (0, one[1], []))
+low = ask(k=3, s=s, a=2, y=454)
+again = ask(k=4, s=s, a=2, y=454)               # the answer 3 did not come
+check('an answer lost: its tiles again', (len(again[2]), again[2] != []), (len(low[2]), True))
+check('a tile that came is not sent again', set(again[2]) & set(one[2]), set())
+check('a question given up comes late', ask(k=3, s=s, a=1), None)
+check('and spoils nothing', ask(k=5, s=s, a=4, y=454)[2], [])
+let_go = ask(k=6, s=s, a=5, r=1)
+check('the machine has let them go', (let_go[0], len(let_go[2])), (1, len(one[2])))
+more = ask(k=7, s=s, a=5, y=454)                # "forget" itself was lost: said again
+check('"forget all" lost: again', (more[0], len(more[2]) >= len(low[2])), (1, True))
+check('confirmed: no more', ask(k=8, s=s, a=7, y=454)[0], 0)
+ask(k=9, s=s, a=8)
+p = ask(k=10, s=s, a=9, c='300,30')
+check('a press: only what changed', (p[0], 0 < len(p[2]) < 6), (0, True))
+at = ask(k=11, s=s, a=10, c='150,30')
+check('a link to a place on the page', (at[0], at[3][3]), (4, 1000))
+go = ask(k=12, s=s, a=11, c='30,30')
+check('another page', (go[0], go[3][5]), (2, 600))
+held = ask(k=13, s=s, a=12)
+held = held[1][0] - 1
+x = ask(k=14, s=s, a=13, x='%s%s' % ('0123456789abcdefghijklmnopqrstuvwxyz'[held // 36], '0123456789abcdefghijklmnopqrstuvwxyz'[held % 36]))
+check('a tile the machine let go: it alone again', (x[0], len(x[2])), (0, 1))
+check('junk for the slots: nothing', ask(k=15, s=s, a=14, x='0-zzz')[:1], (0,))
+space['Page'].info = lambda self, old=space['Page'].info: {**old(self), 'nav': 7}
+check('the page went on by itself: another page', ask(k=16, s=s, a=15)[0], 2)
+check('once', ask(k=17, s=s, a=16)[0], 0)
+tiles.SLOTS = 26                                # a small store: full, all forgotten
+f1 = ask(k=1, u='http://a.example/app')
+f2 = ask(k=2, s=f1[3][0], a=1, y=454)
+f3 = ask(k=3, s=f1[3][0], a=2, y=1000)
+check('no room: forget all', (f1[0], f3[0] & 1 or f2[0] & 1), (3, 1))
+check('no slot past the store', max(f1[2] + f2[2] + f3[2]) < 26, True)
+for k in range(5):
+    ask(k=1, u='http://a.example/two')
+check('four sessions at most', (len(box.all), ask(k=99, s=s)), (4, None))
+last = max(box.all)
+tiles.IDLE = 0
+time.sleep(0.01)
+check('a session left alone: gone', ask(k=100, s=last), None)
+check('the last one: the browser too', (len(box.all), box.browser), (0, None))
+from PIL import Image
+im = Image.new('RGB', (128, 128))
+im.putdata([(x, y, (x * y) % 256) for y in range(128) for x in range(128)])
+check('a photograph: 256 colours', struct.unpack('>HHH', tiles.tile(im)[:6]), (128, 128, 256))
+check('a drawing: its own colours', struct.unpack('>HHH', tiles.tile(Image.new('RGB', (86, 20), (1, 2, 3)))[:6]), (86, 20, 1))
 print('test_gate: %d checks, %d WRONG' % (n, bad))
 sys.exit(bad != 0)

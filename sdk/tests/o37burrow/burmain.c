@@ -68,6 +68,11 @@ static void type(const char *t)
 		char c = *t;
 		if (c >= 'a' && c <= 'z') key(c - 'a' + 4, 0);
 		else if (c == '\n') key(40, 0);
+		else if (c >= '1' && c <= '9') key(c - '1' + 30, 0);
+		else if (c == '0') key(39, 0);
+		else if (c == '.') key(55, 0);
+		else if (c == '/') key(56, 0);
+		else if (c == ':') key(51, 0xE1);
 	}
 }
 static void tabs(int n) { for (int k = 0; k < n; k++) key(0x2B, 0); }
@@ -75,6 +80,8 @@ static void tabs(int n) { for (int k = 0; k < n; k++) key(0x2B, 0); }
 #define APP_H 536
 #define DLG_W 422                       /* the question: 420 x 150 */
 #define DLG_H 176
+#define GATE_W 462                      /* the gateway's window: 460 x 210 */
+#define GATE_H 236
 static int win_at(int w, int h)
 {
 	for (int k = 0; k < 7; k++)
@@ -151,9 +158,9 @@ static void shot(const char *name)            /* cx, cy stay the main window's *
 	int ax = cx, ay = cy;
 	point(790, 590, 0);
 	settled();
-	int d = win_at(DLG_W, DLG_H);
-	if (!d) { cx = ax; cy = ay; }
-	say("O37SHOT %s %d %d %d %d\n", name, cx - 1, cy - 25, d ? DLG_W : APP_W, d ? DLG_H : APP_H);
+	int d = win_at(DLG_W, DLG_H), g = !d && win_at(GATE_W, GATE_H);
+	if (!d && !g) { cx = ax; cy = ay; }
+	say("O37SHOT %s %d %d %d %d\n", name, cx - 1, cy - 25, g ? GATE_W : d ? DLG_W : APP_W, g ? GATE_H : d ? DLG_H : APP_H);
 	say("EMU SHOTS 1 %s\n", name);
 	quiet(400);
 	cx = ax;
@@ -429,6 +436,7 @@ static void web_test(int esp)
 	key(40, 0);
 	check("web: a page of scripts asked", upto("^h> /app$", 1), 1);
 	shot("w11");                            /* the question; Enter: «Показать как есть» */
+	tabs(1);                                /* «Показать как есть»: after «Указать шлюз…» */
 	key(40, 0);
 	shot("w12");
 	check("web: the host told", count("host"), 0);
@@ -456,9 +464,9 @@ static void gate_test(const char *mode)
 		quiet(3000);
 		shot("n1");
 		check("gate: silent: the site not asked", count("^h> /app$"), 0);
-		key(0x3F, 0);
-		check("gate: F6: without it", upto("^h> /app$", 1), 1);
-		check("gate: F6: not remembered any more", cfg_has("\nthrough "), 0);
+		key(0x3F, 0xE1);
+		check("gate: Shift+F6: without it", upto("^h> /app$", 1), 1);
+		check("gate: Shift+F6: not remembered any more", cfg_has("\nthrough "), 0);
 		check("gate: its address kept", cfg_has("gateway http://localhost:1\n"), 1);
 		return;
 	}
@@ -501,8 +509,8 @@ static void gate_test(const char *mode)
 	quiet(3000);
 	shot("g7");                             /* the part 2, not fetched again */
 	check("gate: the part 2 from the gateway's memory", count("^h> /app$"), 6);
-	key(0x3F, 0);                           /* F6: by itself: the question again */
-	check("gate: F6: without it", upto("^h> /app$", 7), 1);
+	key(0x3F, 0xE1);                        /* Shift+F6: by itself: the question again */
+	check("gate: Shift+F6: without it", upto("^h> /app$", 7), 1);
 	key(0x2C, 0);                           /* Space: «Запомнить для этого сайта» */
 	shot("g8");
 	check("gate: not remembered before", cfg_has("\nthrough "), 0);
@@ -511,6 +519,198 @@ static void gate_test(const char *mode)
 	check("gate: remembered", cfg_has("\nthrough localhost\n"), 1);
 	check("gate: no page of the login asked", count("login"), 0);
 }
+/* О59.3: the page as a picture: gate.py --pages pages.py, which tells the tests' server each deed ("/pic/...") */
+static void gset_test(unsigned long port)       /* О59.3: no gateway yet: its window */
+{
+	char t[60];
+	check("gset: the page asked", upto("^h> /app$", 1), 1);
+	shot("q1");                             /* the question with «Указать шлюз…» */
+	key(40, 0);
+	check("gset: the window", over(1), 1);
+	shot("q2");
+	tabs(1);
+	key(0x2C, 0);                           /* «Проверить» with nothing typed */
+	shot("q3");
+	key(0x2B, 0xE1);
+	type("localhost:1");
+	tabs(1);
+	key(0x2C, 0);
+	quiet(3000);
+	shot("q4");                             /* nobody there */
+	key(0x2B, 0xE1);
+	key(4, 0xE0);
+	snprintf(t, sizeof t, "127.0.0.1:%lu", port);
+	type(t);
+	tabs(1);
+	key(0x2C, 0);
+	quiet(20000);
+	shot("q5");                             /* it answers */
+	check("gset: not kept before OK", cfg_has("\ngateway "), 0);
+	key(0x2B, 0xE1);
+	key(40, 0);
+	check("gset: OK: closed", over(0), 0);
+	snprintf(t, sizeof t, "\ngateway http://127.0.0.1:%lu\n", port);
+	check("gset: kept", cfg_has(t), 1);
+	shot("q6");                             /* the same question, by the gateway now */
+	check("gset: the page not asked again", count("^h> /app$"), 1);
+	key(40, 0);
+	check("gset: as text: by the gateway", upto("^h> /board.png$", 1), 1);
+}
+static void pic_test(int esp, unsigned long port)
+{
+	int px = cx, py = cy + 36;              /* the page's corner */
+	if (!esp) {                             /* the ZiFi32, the site remembered as pictures; no server to ask */
+		quiet(30000);
+		settled();
+		quiet(20000);
+		shot("p9");
+		return;
+	}
+	check("pic: the page asked", upto("^h> /app$", 1), 1);
+	tabs(1);
+	shot("p0");                             /* the question, «Картинкой» chosen */
+	key(40, 0);
+	check("pic: opened by the gateway", upto("^h> /pic/go/app$", 1), 1);
+	check("pic: the next screen by itself", upto("^h> /pic/shot/384-1024$", 1), 1);
+	check("pic: once more a little after", upto("^h> /pic/shot/0-512$", 2), 1);
+	shot("p1");
+	quiet(4000);
+	long n0 = count("^h> /pic/shot");
+	quiet(4000);
+	check("pic: then no more", count("^h> /pic/shot"), n0);
+	key(0x4E, 0);                           /* PgDn: here already, the next one asked */
+	check("pic: PgDn", upto("^h> /pic/shot/768-1408$", 1), 1);
+	shot("p2");
+	key(0x4A, 0);
+	quiet(1000);
+	settled();
+	check("pic: back at the top: nothing asked", count("^h> /pic/shot/0-512$"), 2);
+	click(px - cx + 300, py - cy + 30);
+	check("pic: a press", upto("^h> /pic/click/300-30$", 1), 1);
+	check("pic: after it once more", upto("^h> /pic/shot/0-512$", 4), 1);
+	shot("p3");
+	click(px - cx + 60, py - cy + 140);     /* the password */
+	quiet(600);
+	check("pic: a password: asked for", dlg_up(), 1);
+	type("tayna");
+	shot("p4");                             /* points, not letters */
+	key(40, 0);
+	check("pic: a password: typed", upto("^h> /pic/text/tayna$", 1), 1);
+	quiet(20000);
+	settled();
+	check("pic: a password: its field pressed before", count("^h> /pic/click/60-140$"), 1);
+	click(px - cx + 60, py - cy + 90);      /* the field */
+	quiet(600);
+	check("pic: a field: asked for its text", dlg_up(), 1);
+	type("lenta");
+	shot("p5");
+	key(40, 0);
+	check("pic: typed", upto("^h> /pic/text/lenta$", 1), 1);
+	quiet(20000);
+	settled();
+	check("pic: the field pressed before", count("^h> /pic/click/60-90$"), 1);
+	click(px - cx + 550, py - cy + 30);     /* what comes a little late */
+	upto("^h> /pic/click/550-30$", 1);
+	quiet(30000);
+	settled();
+	shot("p6");
+	click(px - cx + 200, py - cy + 30);     /* to a place on the page */
+	upto("^h> /pic/click/200-30$", 1);
+	quiet(20000);
+	shot("p7");
+	key(0x4A, 0);
+	quiet(20000);
+	settled();
+	tabs(1);                                /* the first link */
+	key(40, 0);
+	check("pic: Tab, Enter: the link", upto("^h> /pic/click/70-35$", 1), 1);
+	quiet(20000);
+	shot("p8");
+	key(0x2A, 0);
+	check("pic: Backspace: opened again", upto("^h> /pic/go/app$", 2), 1);
+	quiet(20000);
+	settled();
+	click(px - cx + 430, py - cy + 30);     /* a file */
+	check("pic: a file: Burrow asks for it itself", upto("^h> /demo.zip$", 1), 1);
+	key(0x2A, 0);
+	check("pic: and back", upto("^h> /pic/go/app$", 3), 1);
+	quiet(20000);
+	settled();
+	key(0x3F, 0);                           /* F6 */
+	check("pic: F6: as text", upto("^h> /board.png$", 1), 1);
+	check("pic: F6: text: pictures for all no more", cfg_has("\nview "), 0);
+	key(0x3F, 0);
+	check("pic: F6: as a picture", upto("^h> /pic/go/app$", 4), 1);
+	check("pic: not remembered", cfg_has("\npictures "), 0);
+	quiet(20000);
+	settled();
+	key(0x2D, 0xE0);                        /* Ctrl+-, twice */
+	check("pic: smaller", upto("^h> /pic/size/726-90$", 1), 1);
+	key(0x2D, 0xE0);
+	check("pic: smaller again", upto("^h> /pic/size/726-75$", 1), 1);
+	quiet(20000);
+	shot("pa");
+	check("pic: the zoom kept", cfg_has("\nzoom 75\n"), 1);
+	key(0x27, 0xE0);
+	check("pic: Ctrl+0", upto("^h> /pic/size/726-100$", 1), 1);
+	check("pic: the zoom as at first: no line", cfg_has("\nzoom "), 0);
+	check("pic: pictures for all sites", cfg_has("\nview pictures\n"), 1);
+	quiet(20000);
+	settled();
+	char t[60];
+	snprintf(t, sizeof t, "http://localhost:%lu/two\n", port);
+	key(0x4A, 0xE2);                        /* the start page, then an address typed: as a picture at once */
+	settled();
+	key(0x0F, 0xE0);
+	type(t);
+	check("pic: another page: a picture at once", upto("^h> /pic/go/two$", 1), 1);
+	check("pic: not asked of the site itself", count("^h> /two$"), 0);
+	quiet(20000);
+	settled();
+	snprintf(t, sizeof t, "http://localhost:%lu/tall\n", port);
+	key(0x0F, 0xE0);
+	type(t);
+	upto("^h> /pic/go/tall$", 1);
+	quiet(20000);
+	settled();
+	n0 = count("^h> /pic/shot");
+	for (int k = 0; k < 24; k++) { key(0x4E, 0); quiet(4000); settled(); }  /* more tiles than there is video memory for */
+	n0 = count("^h> /pic/shot") - n0;
+	say("a long page: %ld questions\n", n0);
+	check("pic: a long page: the screen seen not asked again", n0, 24);
+	shot("pb");
+	key(0x4A, 0);
+	quiet(20000);
+	settled();
+	shot("pc");                             /* its start again: fetched anew */
+	key(0x3F, 0xE1);                        /* Shift+F6: without the gateway */
+	check("pic: Shift+F6: by itself", upto("^h> /tall$", 1), 1);
+	check("pic: Shift+F6: nor the next ones", cfg_has("\nview "), 0);
+}
+/* О59.3: real sites by hand (tests/o37burrow/real.sh): /disk/script.txt: the address, then a command a line: w <ms>, a (until idle), s <frame>, k <key>,
+ * c <x> <y> (in the window), t <letters> */
+static char script[2000];
+static void script_run(char *p)
+{
+	for (char *nl; p && *p; p = nl) {
+		int a = 0, z = 0;
+		nl = strchr(p, '\n');
+		if (nl) *nl++ = 0;
+		if (p[0] != 's' && p[0] != 't') sscanf(p + 1, "%d %d", &a, &z);
+		if (p[0] == 'w') quiet((uint32_t)a);
+		else if (p[0] == 'a') for (int k = 0; k < 400; k++) {     /* until it is idle: the machine's clock runs much faster than the gateway's */
+			struct mv_task_info ti = { .size = sizeof ti }, tj = { .size = sizeof tj };
+			mv_task_info(app, &ti);
+			quiet(1500);
+			if (mv_task_info(app, &tj) || tj.cpu_us - ti.cpu_us < 3000) break;
+		}
+		else if (p[0] == 'k') key(a, z);
+		else if (p[0] == 'f') for (int k = 0; k < a; k++) { say("EMU SHOTS 1 f%03d\n", k); quiet((uint32_t)z); }     /* a film */
+		else if (p[0] == 'c') click(a, z);
+		else if (p[0] == 't') type(p + 2);
+		else if (p[0] == 's') { shot(p + 2); say("script: %s at %lu ms\n", p + 2, (unsigned long)(mv_time_us() / 1000)); }
+	}
+}
 int32_t k_init_task(void *arg)
 {
 	(void)arg;
@@ -518,7 +718,14 @@ int32_t k_init_task(void *arg)
 	check("the fs task starts", __mv_fs_start(), 0);
 	int32_t fd = mv_open("/disk/mode.txt", MV_O_RDONLY, 0);
 	if (fd >= 0) { int32_t n = mv_read(fd, mode, sizeof mode - 1); mv_close(fd); mode[n > 0 ? n : 0] = 0; char *nl = strchr(mode, '\n'); if (nl) *nl = 0; }
-	int gatem = strstr(mode, "gate") != 0, webm = strstr(mode, "web") != 0 || gatem, esp = !strcmp(mode, "gate") || !strcmp(mode, "nogate") || !strcmp(mode, "esp") || !strcmp(mode, "web") || !strcmp(mode, "start"), start = !strcmp(mode, "start");
+	char *more = 0;
+	if (!strcmp(mode, "script") && (fd = mv_open("/disk/script.txt", MV_O_RDONLY, 0)) >= 0) {
+		int32_t n = mv_read(fd, script, sizeof script - 1);
+		mv_close(fd);
+		script[n > 0 ? n : 0] = 0;
+		if ((more = strchr(script, '\n'))) *more++ = 0;
+	}
+	int gset = !strcmp(mode, "gset"), gatem = strstr(mode, "gate") != 0 || script[0] || gset, webm = strstr(mode, "web") != 0 || gatem, esp = script[0] || gset || !strcmp(mode, "gate") || !strcmp(mode, "pgate") || !strcmp(mode, "nogate") || !strcmp(mode, "esp") || !strcmp(mode, "web") || !strcmp(mode, "start"), start = !strcmp(mode, "start");
 	unsigned long pg = 0, pm = 0, pc = 0, ph = 0, pw = 0;
 	fd = mv_open("/disk/ports.txt", MV_O_RDONLY, 0);
 	if (fd >= 0) { int32_t n = mv_read(fd, b, sizeof b - 1); mv_close(fd); b[n > 0 ? n : 0] = 0; sscanf(b, "%lu %lu %lu %lu %lu", &pg, &pm, &pc, &ph, &pw); }
@@ -533,14 +740,14 @@ int32_t k_init_task(void *arg)
 	check(esp ? "ESP8266 joined (simnet)" : "ZiFi32 joined", wait_for(esp ? e_up : z_up, 20000), 1);
 	if (!esp) check("zifi: no ESP8266", e_up(), 0);
 	uint32_t ip = 0;
-	if (esp) {
+	if (esp && !script[0]) {
 		check("localhost", mv_net_resolve("localhost", &ip), 0);
 		ctl = mv_net_socket(MV_NET_TCP);
 		check("the control port", ctl >= 0 && mv_net_connect(ctl, ip, (uint32_t)pc) == 0, 1);
 	}
 	snprintf(b, sizeof b, "# test\n%sbookmark gopher://localhost:%lu/\tНаш Gopher\nbookmark gemini://localhost:%lu/\tProject Gemini (тест)\n"
 	         "bookmark gopher://gopher.floodgap.com/7/v2/vs\tПошук Veronica-2\n", esp ? "folder " SAVE "\n" : "", pg, pm);
-	if (gatem) snprintf(b + strlen(b), sizeof b - strlen(b), "gateway %s:%lu\n%s", !strcmp(mode, "gate") ? "127.0.0.1" : "http://localhost", !strcmp(mode, "nogate") ? 1 : pw, strcmp(mode, "gate") ? "through localhost\n" : "");
+	if (gatem && !gset) snprintf(b + strlen(b), sizeof b - strlen(b), "gateway %s:%lu\n%s", script[0] || !strcmp(mode, "gate") || !strcmp(mode, "pgate") ? "127.0.0.1" : "http://localhost", !strcmp(mode, "nogate") ? 1 : pw, script[0] || !strcmp(mode, "gate") || !strcmp(mode, "pgate") ? "" : !strcmp(mode, "zpgate") ? "pictures localhost\n" : "through localhost\n");
 	mv_mkdir("/disk/System/Settings", 0755);
 	mv_mkdir(SAVE, 0755);
 	mv_mkdir("/disk/Documents", 0755);
@@ -548,7 +755,7 @@ int32_t k_init_task(void *arg)
 	mv_unlink("/disk/System/Settings/burrow.known");
 	char wurl[64];
 	snprintf(wurl, sizeof wurl, "http://localhost:%lu/%s", ph, gatem ? "app" : "");
-	const char *av[] = { "Burrow.mvx", webm ? wurl : 0, 0 };
+	const char *av[] = { "Burrow.mvx", script[0] ? script : webm ? wurl : 0, 0 };
 	const char *env[] = { "BURROW_NOW=1798243200", 0 };   /* 2026-12-26: the frames' «знаком с» fixed */
 	struct mv_exec x = { sizeof x, "/disk/Programs/Burrow.mvx", av, env, "/disk", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 	app = mv_exec(&x);
@@ -556,6 +763,9 @@ int32_t k_init_task(void *arg)
 	long n0 = 0;
 	for (int k = 0; k < 1500 && !(came = win_at(APP_W, APP_H)); k++) quiet(10);
 	check("Burrow.mvx: the window", came, 1);
+	if (script[0]) { script_run(more); goto quit; }
+	if (strstr(mode, "pgate")) { pic_test(esp, ph); goto quit; }
+	if (gset) { gset_test(pw); goto quit; }
 	if (gatem) { gate_test(mode); goto quit; }
 	if (webm) { web_test(esp); goto quit; }
 	if (start) { shot("s1"); goto quit; }     /* the bookmarks of the first start */

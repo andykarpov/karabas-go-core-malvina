@@ -167,8 +167,8 @@
 107 Схаранено: %s
 # Not saved: %s
 108 Ни схаранено: %s
-# Alt+← / Alt+→ or Backspace: back, forward. F5: again. Esc: stop. Ctrl+L: the address. Ctrl+D: a bookmark. Tab / Shift+Tab: the next link, Enter opens it. ↑ ↓ PgUp PgDn Home End: the page.
-109 Alt+← / Alt+→ или Backspace: назад, фпирёт. F5: занова. Esc: астанавить. Ctrl+L: адрес. Ctrl+D: закладачка. Tab / Shift+Tab: следущая ссылко, Enter аткрываит. ↑ ↓ PgUp PgDn Home End: страничко.
+# Alt+← / Alt+→ or Backspace: back, forward. F5: again. Esc: stop. Ctrl+L: the address. Ctrl+D: a bookmark. Tab / Shift+Tab: the next link, Enter opens it. ↑ ↓ PgUp PgDn Home End: the page. Ctrl + − 0: the size of a page as a picture.
+109 Alt+← / Alt+→ или Backspace: назад, фпирёт. F5: занова. Esc: астанавить. Ctrl+L: адрес. Ctrl+D: закладачка. Tab / Shift+Tab: следущая ссылко, Enter аткрываит. ↑ ↓ PgUp PgDn Home End: страничко. Ctrl + − 0 — размер странички картинкай.
 # The web, Gopher and Gemini: pages, menus, texts, pictures
 110 Веб, Gopher и Gemini: странички, менюшки, текстики, картинки
 # Version %s
@@ -257,17 +257,89 @@
 152 ru
 # Through the gateway
 153 Через шлюс
-# The gateway %s does not answer. Is its program (gate.py) running on that computer? F6 opens the page without it.
-154 Шлюс %s ни атвичает. Запущина ли на том кампе ево праграмма (gate.py)? F6 — аткрыть биз шлюса.
+# The gateway %s does not answer. Is its program (gate.py) running on that computer? «View → Through the gateway» opens the page without it.
+154 Шлюс %s ни атвичает. Запущина ли на том кампе ево праграмма (gate.py)? «Вид → Через шлюс» аткроит страничку биз ниво.
 # %s did not give the page to the gateway in time.
 155 %s ни аддал страничку шлюсу вовримя.
-# The gateway does not open addresses of the home network. F6 opens the page without it.
-156 Адриса дамашней сети шлюс ни аткрываит. F6 — аткрыть биз шлюса.
+# The gateway does not open addresses of the home network. «View → Through the gateway» opens the page without it.
+156 Адриса дамашней сети шлюс ни аткрываит. «Вид → Через шлюс» аткроит страничку биз ниво.
 # The page is too big for the gateway.
 157 Страничка слишкам бальшая для шлюса.
 # The gateway found no text on this page.
 158 Шлюс ни нашол на этай страничке тегста.
-# Gateway, as text · %s · F6: without it
-159 Шлюс, тегстом · %s · F6 — биз шлюса
-# Scripts build this page. The gateway can open it: it loads the site itself and sends the text.\nThe gateway sees the addresses and all that you type on such pages. Type no passwords through it.
-160 Страничку сабирают скрипты. Иё можит аткрыть шлюс: он загрузит сайт у сибя и пришлёт тегст.\nШлюс видит адриса и всё, што вы вводите на таких страничках. Пароли чириз ниво ни вводите.
+# Gateway, as text · %s · F6: as a picture
+159 Шлюс, тегстом · %s · F6 — картинкай
+# Scripts build this page. The gateway can open it: it loads the site itself and sends the text or a picture.\nThe gateway sees the addresses and all that you type on such pages, passwords too.
+160 Страничку сабирают скрипты. Иё можит аткрыть шлюс: он загрузит сайт у сибя и пришлёт тегст или гатовую картинку.\nШлюс видит адриса и всё, што вы вводите на таких страничках, пароли тожы.
+# gateway
+161 шлюс
+# As a picture
+162 Картинкай
+# There is no Chrome on the gateway's computer: it gives pages as text only. F6: as text.
+163 На кампе шлюса нету Chrome: он аддаёт странички тока тегстом. F6 — тегстом.
+# The gateway could not draw this page. F6: as text.
+164 Шлюс ни смок нарисавать эту страничку. F6 — тегстом.
+# Gateway, as a picture · F6: as text
+165 Шлюс, картинкай · F6 — тегстом
+# A password is typed only through a gateway of the home network
+166 Пароль вводицца тока чириз дамашний шлюс
+# The text for this field:
+167 Тегст для этава поля:
+# A field of the page
+168 Поле странички
+# As text / as a picture
+169 Тегстом / картинкай
+# The gateway's program is too old for pictures: update it (tools/gate). F6: as text.
+170 Праграмма шлюса слишкам старая для картинак: абнавите иё (tools/gate). F6 — тегстом.
+# Set a gateway…
+171 Указать шлюс…
+# Such sites are opened by a gateway: a program on your computer.
+172 Такие сайты аткрываит шлюс — праграмма на вашем кампутере.
+# The password for this field:
+173 Пароль для этава поля:
+# The gateway is the program gate.py on your computer: it opens
+174 Шлюс — праграмма gate.py на вашем кампутере: ана аткрываит
+# modern sites and sends them as text or as a picture.
+175 савременные сайты и присылаит их тегстом или картинкай.
+# Asking the gateway…
+176 Спрашываю шлюс…
+# The gateway answers
+177 Шлюс атвичаит
+# Pages as text and as a picture: Chrome is there.
+178 Странички — тегстом и картинкай: Chrome есть.
+# Pages as text only: there is no Chrome.
+179 Странички — тока тегстом: Chrome нету.
+# Pages as text only: its program is old, update it.
+180 Странички — тока тегстом: праграмма старая, абнавите иё.
+# This is not the gateway
+181 Эта ни шлюс
+# Another program answers at this address.
+182 Па этаму адрису атвичаит другая праграмма.
+# The gateway does not answer
+183 Шлюс ни атвичаит
+# Is gate.py running? Is the address right?
+184 Запущина ли gate.py? Верный ли адрис?
+# This is not an address
+185 Эта ни адрис
+# It looks like this: 192.168.1.5:8059
+186 Он выглидит так: 192.168.1.5:8059
+# A page or a file is being loaded
+187 Загружаицца страничка или файл
+# Check when it is here.
+188 Праверьте, кагда загруска кончицца.
+# Gateway
+189 Шлюс
+# The gateway's address in the home network:
+190 Адрис шлюса в дамашней сети:
+# An empty field: no gateway.
+191 Пустое поле — биз шлюса.
+# Check
+192 Праверить
+# Gateway…
+193 Шлюс…
+# Bigger
+194 Крупнее
+# Smaller
+195 Мельчи
+# Actual size
+196 Абычный размер
