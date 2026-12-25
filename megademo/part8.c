@@ -161,9 +161,31 @@ static void line8(uint32_t pg, int t)
 #define DEEP8 (632 * 64)
 #define RAYS8 180
 static struct { int16_t n, at[9]; uint8_t a[10]; } spot8[5][16]; static struct { uint16_t x, y; uint8_t deep; } star8[STARS8];
-static struct { uint16_t x, y; int16_t age; } sun8[BIG8]; static int16_t ray_at[RAYS8]; static uint8_t ray_a[8][RAYS8]; static int rays8;
+static struct { uint16_t x, y; int16_t age; } sun8[BIG8]; static int32_t ray_at[RAYS8]; static uint8_t ray_a[8][RAYS8]; static int rays8;
 static struct { uint32_t at; const int16_t *of; int16_t n; uint8_t was[10]; } *wp8, was8[2][STARS8]; static int wasn8[2];        /* what a spot has covered */
 static struct { uint32_t at; uint8_t was[RAYS8]; } wassun8[2][BIG8];
+/* the star a letter comes out of: long thin rays, the brightest points first, so a weak one takes few */
+static int beam_n[16]; static struct { int16_t x, y, big, small; } flare8[5];
+static struct { uint32_t at; int n; const int32_t *of; uint8_t was[FLARE8]; } wasflare8[2][5];
+static void beams8(void)
+{
+	for (int l = 0; l < 16; l++) { int k = 0; while (k < FLARE8 && p8_beam[k] * l >= 30) k++; beam_n[l] = k; }
+}
+static void flares8(int b, uint32_t base)
+{
+	for (int k = 0; k < 5; k++) {
+		int l = flare8[k].big, s = flare8[k].small, n = l ? beam_n[l] : s ? rays8 : 0; wasflare8[b][k].n = 0; if (!n) continue;
+		volatile uint8_t *q = (volatile uint8_t *)(base + (uint32_t)M(flare8[k].y, SKY8W) + (uint32_t)flare8[k].x); const int32_t *o = l ? p8_beam_at : ray_at; uint8_t *w = wasflare8[b][k].was;
+		wasflare8[b][k].at = (uint32_t)q; wasflare8[b][k].n = n; wasflare8[b][k].of = o;
+		if (l) { uint8_t c[16]; for (int i = 0; i < 16; i++) c[i] = (uint8_t)(0xF0 | i * l / 15); const uint8_t *a = p8_beam; for (; n--; o++) { *w++ = q[*o]; q[*o] = c[*a++]; } }
+		else { const uint8_t *a = ray_a[s]; for (; n--; o++) { uint8_t z = *a++; *w++ = q[*o]; if (z) q[*o] = z; } }
+		feed8();
+	}
+}
+static void unflares8(int b)
+{
+	for (int k = 4; k >= 0; k--) { volatile uint8_t *q = (volatile uint8_t *)wasflare8[b][k].at; const uint8_t *w = wasflare8[b][k].was; const int32_t *o = wasflare8[b][k].of; for (int n = wasflare8[b][k].n; n--; ) q[*o++] = *w++; }
+}
 static void stars8(void)
 {
 	static const int16_t light[5] = { 340, 230, 165, 120, 90 }, fall[5] = { 15, 22, 32, 38, 44 };
@@ -177,7 +199,7 @@ static void stars8(void)
 	for (int y = -12; y <= 12; y++) for (int x = -12; x <= 12; x++) {
 		int u = 2 * (x < 0 ? -x : x), v = 2 * (y < 0 ? -y : y), a = 460 / (14 + u * v * 3 / 2 + 2 * (u + v)) - 5; if (a > 15) a = 15;
 		if (a < 2 || rays8 == RAYS8) continue;
-		ray_at[rays8] = (int16_t)(y * SKY8W + x); for (int k = 0; k < 8; k++) { int q = a * k / 7; ray_a[k][rays8] = q > 1 ? (uint8_t)(0xF0 | q) : 0; } rays8++;
+		ray_at[rays8] = y * SKY8W + x; for (int k = 0; k < 8; k++) { int q = a * k / 7; ray_a[k][rays8] = q > 1 ? (uint8_t)(0xF0 | q) : 0; } rays8++;
 	}
 }
 static void sky(int b, int t, int wx0, int wy0)     /* the way of the original: a sine across, a cosine down, each depth goes half as far */
@@ -199,14 +221,15 @@ static void sky(int b, int t, int wx0, int wy0)     /* the way of the original: 
 		if (g > 240) { sun8[k].age = (int16_t)(-(int)rnd8(60) - 5); sun8[k].x = (uint16_t)rnd8(65535); sun8[k].y = (uint16_t)rnd8(65535); }
 		if (!l) continue;
 		int x = (int)((uint32_t)sun8[k].x * 800u >> 16) + (int)(ox[2] >> 6), y = (int)((uint32_t)sun8[k].y * 600u >> 16) + (int)(oy[2] >> 6); if (x < 13 || x > 786 || y < 13 || y > 586) continue;
-		volatile uint8_t *q = (volatile uint8_t *)(base + (uint32_t)M((int16_t)y, SKY8W) + (uint32_t)x); wassun8[b][k].at = (uint32_t)q; uint8_t *w = wassun8[b][k].was; const uint8_t *s = ray_a[l]; const int16_t *o = ray_at;
+		volatile uint8_t *q = (volatile uint8_t *)(base + (uint32_t)M((int16_t)y, SKY8W) + (uint32_t)x); wassun8[b][k].at = (uint32_t)q; uint8_t *w = wassun8[b][k].was; const uint8_t *s = ray_a[l]; const int32_t *o = ray_at;
 		for (int n = rays8; n--; o++) { uint8_t z = q[*o], a = *s++; *w++ = z; if (a) q[*o] = a; }
 	}
+	flares8(b, base);
 }
 static void unsky(int b)                     /* back, the last one first */
 {
-	vram_at(sky8[b]);
-	for (int k = BIG8 - 1; k >= 0; k--) if (wassun8[b][k].at) { volatile uint8_t *q = (volatile uint8_t *)wassun8[b][k].at; const uint8_t *w = wassun8[b][k].was; const int16_t *o = ray_at; for (int n = rays8; n--; ) q[*o++] = *w++; }
+	vram_at(sky8[b]); unflares8(b);
+	for (int k = BIG8 - 1; k >= 0; k--) if (wassun8[b][k].at) { volatile uint8_t *q = (volatile uint8_t *)wassun8[b][k].at; const uint8_t *w = wassun8[b][k].was; const int32_t *o = ray_at; for (int n = rays8; n--; ) q[*o++] = *w++; }
 	for (int k = wasn8[b]; k--; ) { volatile uint8_t *q = (volatile uint8_t *)was8[b][k].at; const uint8_t *w = was8[b][k].was; const int16_t *o = was8[b][k].of; for (int n = was8[b][k].n; n--; ) q[*o++] = *w++; feed8(); }
 }
 
@@ -251,25 +274,27 @@ static void place8(int k, int32_t u, int *y, int *j)
 	if (d >= on) { int32_t c = S((uint32_t)(d * 2048 / PER8) - (uint32_t)(k * 2048 / 10) + 256); *j = (int)((M((int16_t)c, 32) + 8192) >> 14) + 32; if (*j < 0) *j = 0; if (*j > ANG8 - 1) *j = ANG8 - 1; }
 	*y = MID8 + (int)h;
 }
-static uint8_t rank8[LW8 / 8]; static const uint8_t cut8[5] = CUT8;     /* clear at both its sides */
-static uint32_t part8p[2][5]; static struct { int16_t x, y; uint16_t w, h; uint32_t at; } next8[5];
-static void show8(void) { for (int k = 0; k < 5; k++) if (next8[k].h) win(k, next8[k].x, next8[k].y, next8[k].w, next8[k].h, next8[k].at, LW8 * 2, (uint16_t)(WIN_EN | WIN_ARGB4444 | WIN_ALPHA(255))); }
-#define LOOSE8 60                            /* a letter comes apart into strips, one letter after another */
+static const uint8_t cut8[5] = CUT8;         /* clear at both its sides */
+static struct { int16_t x, y; uint16_t w, h, alpha; uint32_t at; } next8[5];
+static void show8(void) { for (int k = 0; k < 5; k++) if (next8[k].h) win(k, next8[k].x, next8[k].y, next8[k].w, next8[k].h, next8[k].at, LW8 * 2, (uint16_t)(WIN_EN | WIN_ARGB4444 | WIN_ALPHA(next8[k].alpha))); }
+/* now and then the letters melt into the nebula, one after another, and each comes back out of a star: the windows' own alpha, no work for the blitter */
 #define EACH8 1600
-static void letters8(int b, int32_t u, int loose)
+#define NEXT8 40
+#define OUT8 50
+#define IN8 70
+#define BACK8 130
+#define TURNS8 (EACH8 + 4 * NEXT8 + BACK8 + 50)
+static int ease8(int s, int n) { s = s <= 0 ? 0 : s >= n ? 256 : s * 256 / n; return (int)((uint32_t)(s * s) * (uint32_t)(768 - 2 * s) >> 16); }
+static void letters8(int32_t u, int loose)
 {
 	for (int k = 0; k < 5; k++) {
-		int y, j; place8(k, u, &y, &j); next8[k].h = 0; if (j < 0) continue;
-		int h = tall8[k][j], cut = cut8[k], w = LW8 - 2 * cut, up = y + top8[k][j] - LCY8, x = FIRST8 + k * GAP8 - LW8 / 2 + cut; uint32_t src = pic8[k][j] + (uint32_t)cut * 2;
-		int g = loose - k * 72;              /* two letters at a time at most */
-		g = g < 0 ? 0 : g < LOOSE8 ? g * (LW8 / 8) / LOOSE8 : g < LOOSE8 + 20 ? LW8 / 8 : g < 2 * LOOSE8 + 20 ? (2 * LOOSE8 + 20 - g) * (LW8 / 8) / LOOSE8 : 0;
-		if (g) {                             /* its picture without some of the strips */
-			uint32_t to = part8p[b][k]; int most = g * 16 > LW8;                   /* the larger half in one go */
-			job8(most ? BLT_FILL : BLT_COPY, src, LW8 * 2, to, LW8 * 2, w, h);
-			for (int s = 0; s < w / 8; s++) if ((rank8[s] >= g) == most) job8(most ? BLT_COPY : BLT_FILL, src + (uint32_t)s * 16, LW8 * 2, to + (uint32_t)s * 16, LW8 * 2, 8, h);
-			src = to;
-		}
-		next8[k].x = (int16_t)x; next8[k].y = (int16_t)up; next8[k].w = (uint16_t)w; next8[k].h = (uint16_t)h; next8[k].at = src;
+		int y, j; place8(k, u, &y, &j); next8[k].h = 0; flare8[k].big = flare8[k].small = 0; if (j < 0) continue;
+		int h = tall8[k][j], cut = cut8[k], w = LW8 - 2 * cut, up = y + top8[k][j] - LCY8, x = FIRST8 + k * GAP8 - LW8 / 2 + cut, s = loose - k * NEXT8, a = 255;
+		if (s >= 0 && s < BACK8) a = (s < IN8 ? 256 - ease8(s, OUT8) : ease8(s - IN8, BACK8 - IN8)) * 255 >> 8;
+		if (s > IN8 - 14 && s < IN8 + 46) { flare8[k].big = (int16_t)(15 * (s < IN8 + 8 ? ease8(s - IN8 + 14, 22) : 256 - ease8(s - IN8 - 8, 38)) >> 8); flare8[k].x = (int16_t)(x + w / 2); flare8[k].y = (int16_t)y; }
+		else if (s > BACK8 - 14 && s < BACK8 + 40) { flare8[k].small = (int16_t)(7 * (s < BACK8 + 4 ? ease8(s - BACK8 + 14, 18) : 256 - ease8(s - BACK8 - 4, 36)) >> 8); flare8[k].x = (int16_t)(x + w - 4); flare8[k].y = (int16_t)(up + 5); }
+		if (!a) continue;
+		next8[k].x = (int16_t)x; next8[k].y = (int16_t)up; next8[k].w = (uint16_t)w; next8[k].h = (uint16_t)h; next8[k].alpha = (uint16_t)a; next8[k].at = pic8[k][j] + (uint32_t)cut * 2;
 	}
 }
 
@@ -277,13 +302,11 @@ void part8(void)
 {
 	uint32_t from = SYS_US, t1, t2;
 	loader(8);
-	seed8 = 1992; for (int k = 0; k < 2; k++) { page8[k] = whole(STR8 * STRIPH); fill8(page8[k], STR8, 1024, STRIPH); wasn8[k] = 0; wavet8[k] = 0; for (int i = 0; i < 5; i++) part8p[k][i] = whole(LW8 * LH8 * 2); for (int i = 0; i < BIG8; i++) wassun8[k][i].at = 0; }
-	for (int k = 0; k < LW8 / 8; k++) rank8[k] = (uint8_t)k;
-	for (int k = LW8 / 8 - 1; k > 0; k--) { int q = (int)rnd8((uint32_t)k + 1); uint8_t z = rank8[k]; rank8[k] = rank8[q]; rank8[q] = z; }
+	seed8 = 1992; for (int k = 0; k < 2; k++) { page8[k] = whole(STR8 * STRIPH); fill8(page8[k], STR8, 1024, STRIPH); wasn8[k] = 0; wavet8[k] = 0; for (int i = 0; i < 5; i++) wasflare8[k][i].n = 0; for (int i = 0; i < BIG8; i++) wassun8[k][i].at = 0; }
 	int ok = nebula(); t1 = SYS_US; ok = ok && words8(); t2 = SYS_US;
 	ok = ok && res_open("turn8") == (int32_t)TURN8_LEN; for (uint32_t n = 0; ok && n < TURN8_LEN; n += 65536) ok = res_read(turn8 + n, TURN8_LEN - n < 65536 ? TURN8_LEN - n : 65536);
 	if (!ok) { for (uint32_t t = SYS_US; SYS_US - t < 3000000; ) if (keys()) break; return; }
-	uint32_t t3 = SYS_US; inks8(); places8(); stars8(); un_n = un_y = 0; for (int k = 0; k < 5; k++) next8[k].h = 0; first8 = 0; x8 = 800 + CW8;
+	uint32_t t3 = SYS_US; inks8(); places8(); stars8(); beams8(); un_n = un_y = 0; for (int k = 0; k < 5; k++) next8[k].h = 0, flare8[k].big = flare8[k].small = 0; first8 = 0; x8 = 800 + CW8;
 	for (int k = 0; k < 15; k++) light8(k);
 	if (DIAG) printf("made: the nebula %lu, the words %lu, the letters %lu, the rest %lu\n", (unsigned long)(t1 - from), (unsigned long)(t2 - t1), (unsigned long)(t3 - t2), (unsigned long)(SYS_US - t3));
 	while (SYS_US - from < 2500000) if (keys()) break;
@@ -310,8 +333,8 @@ void part8(void)
 		if (t >= 60) line8(pg, t);
 		if (un_n >= 33 * 5 && t > 200) {      /* they open when their first half is made; the whole is made long before they turn over */
 			if (u < T8(340) || un_n == 5 * ANG8) u++;
-			if (u > 0 && ++loose == EACH8 + 440) loose = 0;
-			letters8(b, u, loose - EACH8);
+			if (u > 0 && ++loose == TURNS8) loose = 0;
+			letters8(u, loose - EACH8);
 		}
 		wx[b] = 48 + (int)(M(S(t / 3), 46) >> 14); wy[b] = 36 + (int)(M(S(t / 4 + 256), 34) >> 14);
 		unsky(b); sky(b, t, wx[b], wy[b]); light8(t);

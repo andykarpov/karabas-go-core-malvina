@@ -75,9 +75,15 @@ lum = np.clip(tot * fil, 0, 1.25) / 1.25 * 15; b2 = np.array([[0, 2], [3, 1]]); 
 sky = (np.floor(hue + np.roll(th[:, ::-1], 3, 0)).clip(0, 14).astype(int) << 4 | np.floor(lum + th).clip(0, 15).astype(int)).astype(np.uint8); open(sys.argv[5], 'wb').write(sky.tobytes())
 code = {c: i + 1 for i, c in enumerate(used)}; code[' '] = 0
 def out(name, a): return 'const uint8_t %s[%d] = {\n%s};\n' % (name, len(a), ''.join(','.join(map(str, a[i:i + 60])) + ',\n' for i in range(0, len(a), 60)))
-with open(sys.argv[2], 'w') as o: o.write('/* made by tools/mkart8.py: do not edit */\n#include "part8.h"\n' + out('p8_text', [code[c] for c in text]) + out('p8_adv', [9] + adv) + 'const uint8_t p8_box[GLYPHS8 * TILT8][4] = {\n' + ''.join('{ %d, %d, %d, %d },%s' % (*q, '\n' if i % 9 == 8 else ' ') for i, q in enumerate(boxes)) + '};\n')
+beam = []                                                # the star a letter comes out of: long thin rays, the brightest points first
+for y in range(-62, 63):
+    for x in range(-62, 63):
+        p, q = max(abs(x), abs(y)), min(abs(x), abs(y)); a = min(15, 1800 // (112 + (x * x + y * y) * 5) + (62 - p) * 60 // (62 * (4 + q * q * 7)))
+        if q <= 9 and a > 1 and (a > 3 or not (x ^ y) & 1): beam.append((-a, y * NW + x))
+beam.sort()
+with open(sys.argv[2], 'w') as o: o.write('/* made by tools/mkart8.py: do not edit */\n#include "part8.h"\n' + out('p8_text', [code[c] for c in text]) + out('p8_adv', [9] + adv) + 'const uint8_t p8_box[GLYPHS8 * TILT8][4] = {\n' + ''.join('{ %d, %d, %d, %d },%s' % (*q, '\n' if i % 9 == 8 else ' ') for i, q in enumerate(boxes)) + '};\n' + out('p8_beam', [-a for a, _ in beam]) + out('p8_beam_at', [q for _, q in beam]).replace('uint8_t', 'int32_t'))
 with open(sys.argv[2].replace('.c', '_at.h'), 'w') as o:
-    o.write('/* made by tools/mkart8.py: do not edit */\n' + ''.join('#define %s %s\n' % q for q in (('CUT8', '{ %d, %d, %d, %d, %d }' % tuple(cut)), ('ANG8', ANG), ('LW8', LW), ('LH8', LH), ('LCY8', CY), ('CW8', CW), ('CH8', CH), ('BASE8', BASE), ('TILT8', TILT), ('GLYPHS8', len(used)), ('LETTERS8', len(text)), ('TURN8_LEN', len(turn)), ('GLYPH8_LEN', len(b''.join(cells))), ('SKY8W', NW), ('SKY8H', NH))))
+    o.write('/* made by tools/mkart8.py: do not edit */\n' + ''.join('#define %s %s\n' % q for q in (('CUT8', '{ %d, %d, %d, %d, %d }' % tuple(cut)), ('FLARE8', len(beam)), ('ANG8', ANG), ('LW8', LW), ('LH8', LH), ('LCY8', CY), ('CW8', CW), ('CH8', CH), ('BASE8', BASE), ('TILT8', TILT), ('GLYPHS8', len(used)), ('LETTERS8', len(text)), ('TURN8_LEN', len(turn)), ('GLYPH8_LEN', len(b''.join(cells))), ('SKY8W', NW), ('SKY8H', NH))))
 print('%d letters of %d kinds, turned %d, words %d, sky %d bytes' % (len(text), len(used), len(turn), len(b''.join(cells)), len(sky.tobytes())))
 if len(sys.argv) > 6:
     im = np.zeros((5 * LH, 16 * LW), np.uint8)

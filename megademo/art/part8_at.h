@@ -1,5 +1,6 @@
 /* made by tools/mkart8.py: do not edit */
 #define CUT8 { 16, 8, 44, 8, 4 }
+#define FLARE8 693
 #define ANG8 64
 #define LW8 136
 #define LH8 156
