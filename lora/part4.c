@@ -10,18 +10,26 @@
 void one4(const uint8_t *p, const uint32_t *t, volatile uint32_t *a, int rows);
 typedef struct { int16_t x, y, h; uint32_t at; } seg_t;              /* x odd: all of it is the body */
 static seg_t seg[SEGS4]; static uint16_t first[GIRLS + 1]; static int nseg, done;       /* done: whole pictures */
-static uint32_t (*tab)[256];                 /* two pixels at once, for each strip */
+#define BANDS 12                             /* the body goes from ice to rose in so many steps; every fourth line is darker, as on the screen it was filmed from */
+static uint32_t (*tab)[256], skin;           /* two pixels at once: for each band and line, for each half of a strip; skin: a strip of the body alone */
+static inline int cloth(int y) { return (int)((unsigned)y * BANDS / GIRL_H) * 2 + ((y & 3) == 3); }
 static struct { int piece, k, n, row; const uint8_t *p; const int16_t *q; } job; static uint32_t pool, room;
+static uint32_t shade(int k)                 /* the body in a band */
+{
+	static const uint32_t to[4] = { 0xD8FAFF, 0xFFFFFF, 0xFFE6F6, 0xFFB0DE }; int p = (k >> 1) * 3 * 256 / (BANDS - 1), i = p >> 8; uint32_t c = i > 2 ? to[3] : mix(to[i], to[i + 1], p & 255);
+	return k & 1 ? mix(c, 0x281850, 96) : c;
+}
 static void tables(void)
 {
-	static const uint8_t a[6] = { 0, 2, 4, 6, 9, 12 };
-	for (int s = 0; s < GIRL_W / 16; s++) {
+	static const uint8_t a[5] = { 5, 1, 3, 7, 12 };
+	for (int k = 0; k < BANDS * 2; k++) for (int s = 0; s < GIRL_W / 16; s++) {
 		uint16_t v[16]; int f = (s * 16 - 108) * 256 / 170; if (f < 0) f = 0; if (f > 256) f = 256;
-		uint32_t rim = mix(0x38E4FF, 0xFF46BE, f), hot = mix(rim, 0xFFFFFF, 190), body = 0x120830;
-		v[0] = 0; for (int i = 1; i < 6; i++) v[i] = argb4(i < 3 ? mix(rim, 0x5030D0, 90) : rim, a[i]);
-		v[6] = 0xF103; v[7] = 0xF103; for (int i = 8; i < 16; i++) v[i] = argb4(i < 13 ? mix(body, rim, (i - 7) * 48) : mix(rim, hot, (i - 12) * 85), 15);
-		for (int i = 0; i < 256; i++) tab[s][i] = (uint32_t)v[i >> 4] << 16 | v[i & 15];
+		uint32_t rim = mix(0x20DCFF, 0xFF38B4, f), body = shade(k); uint32_t (*t)[256] = &tab[k * (GIRL_W / 16) + s];
+		v[0] = 0; v[1] = argb4(mix(rim, 0x5828E0, 150), a[0]); for (int i = 2; i < 6; i++) v[i] = argb4(rim, i == 5 ? 13 : a[i - 1]);
+		for (int i = 6; i < 16; i++) v[i] = argb4(mix(rim, body, (i - 5) * 256 / 10), 15);
+		for (int i = 0; i < 256; i++) (*t)[i] = (uint32_t)v[i >> 4] << 16 | v[i & 15];
 	}
+	skin = whole(64 * GIRL_H); vram_at(skin); for (int y = 0; y < GIRL_H; y++) { uint32_t c = argb4(shade(cloth(y)), 15); for (int x = 0; x < 16; x++) ((volatile uint32_t *)VRAM(skin))[y * 16 + x] = c << 16 | c; }
 }
 static void unpack(uint32_t until)           /* as many strips as there is time for */
 {
@@ -29,6 +37,7 @@ static void unpack(uint32_t until)           /* as many strips as there is time 
 	while (done < GIRLS && (int32_t)(until - SYS_US) > 0) {
 		if (!job.p) {
 			if (!(job.piece & 7)) first[job.piece >> 3] = (uint16_t)nseg;
+			if ((int32_t)(until - SYS_US) < 3500) return;
 			unlz(raw + dir[1 + job.piece * 2], dir[2 + job.piece * 2], big); job.n = *(int16_t *)big; job.q = (const int16_t *)big + 1; job.p = big + 2 + job.n * 6; job.k = 0; continue;
 		}
 		if (job.k == job.n) { job.p = 0; if (!(++job.piece & 7)) { done++; first[done] = (uint16_t)nseg; } continue; }
@@ -38,8 +47,8 @@ static void unpack(uint32_t until)           /* as many strips as there is time 
 			if (!(s->x & 1)) { uint32_t z = (uint32_t)s->h * 64; if (room < z) { room = 1 << 18; pool = whole(room); } s->at = pool; pool += z; room -= z; }
 		}
 		if (!(s->x & 1)) {
-			int h = s->h - job.row; if (h > 48) h = 48;
-			vram_at(s->at); one4(job.p, tab[s->x >> 4], (volatile uint32_t *)VRAM(s->at + (uint32_t)job.row * 64), h); job.p += h * 16; job.row += h; if (job.row < s->h) continue;
+			int h = s->h - job.row; if (h > 32) h = 32;
+			vram_at(s->at); for (int i = 0; i < h; i++, job.p += 16) one4(job.p, tab[cloth(s->y + job.row + i) * (GIRL_W / 16) + (s->x >> 4)], (volatile uint32_t *)VRAM(s->at + (uint32_t)(job.row + i) * 64), 1); job.row += h; if (job.row < s->h) continue;
 		}
 		job.row = 0; job.q += 3; job.k++; nseg++;
 	}
@@ -62,7 +71,7 @@ static void girl(int b, int n)
 	on[b] = n;
 	for (const seg_t *s = seg + first[n], *e = seg + first[n + 1]; s < e; s++) {
 		uint32_t to = page[b] + (uint32_t)s->y * (GIRL_W * 2) + (uint32_t)(s->x & ~1) * 2;
-		if (s->x & 1) fill(to, GIRL_W * 2, 32, s->h, WORD4(0xF103)); else blt(BLT_COPY, s->at, 64, to, GIRL_W * 2, 32, s->h);
+		if (s->x & 1) blt(BLT_COPY, skin + (uint32_t)s->y * 64, 64, to, GIRL_W * 2, 32, s->h); else blt(BLT_COPY, s->at, 64, to, GIRL_W * 2, 32, s->h);
 	}
 }
 /* what she dances: a picture for each frame. A round of 58 frames is two beats of the tune */

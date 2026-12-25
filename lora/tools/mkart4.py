@@ -45,9 +45,20 @@ for m in P:                               # a hand that has come off is put back
     for c in parts_(m, 0, 0)[:-1]:
         if len(c) < 13:
             for y, x in c: m[y, x] = 1
+def limbs(m):                             # the arms: thinner than a body, long enough, above the knees
+    b = far(m) > 4.4; op = np.zeros_like(m, bool)
+    for dy in range(-5, 6):
+        for dx in range(-5, 6):
+            if dy * dy + dx * dx <= 27: op |= np.roll(b, (dy, dx), (0, 1))
+    r = np.zeros_like(m)
+    for c in parts_(((m > .5) & ~op) * 1., 1, 1):
+        if len(c) >= 14 and min(y for y, x in c) < 92:
+            for y, x in c: r[y, x] = 1
+    return r
+def thick(m): a = limbs(m); d = far(ft(m, .8)); return np.maximum(d, far(a) + 1.1) if a.any() else d      # on the Spectrum's grid an arm is one or two dots: a little more flesh
 S = []; CACHE = out + '/../morph4.npy'
-for p in [] if os.path.exists(CACHE) and os.path.getmtime(CACHE) > os.path.getmtime(HERE + '/poses4.npz') else P:
-    m = np.repeat(p, 3, 0); y = np.arange(HH); m = ft(m, .9); S.append(far(m))
+for p in [] if os.path.exists(CACHE) and os.path.getmtime(CACHE) > max(os.path.getmtime(HERE + '/poses4.npz'), os.path.getmtime(__file__) if '-again' in sys.argv else 0) else P:
+    S.append(thick(np.repeat(p, 3, 0)))
 seqs, at = [], 0
 for n, L, cyc in zip(CN, LEN, CYC) if S else []:
     s = S[at:at + n]; at += n; e = n if cyc else n - 1; fl = [flow((s[i] > 0) * 1.0, (s[(i + 1) % n] > 0) * 1.0) for i in range(e)]; bk = [flow((s[(i + 1) % n] > 0) * 1.0, (s[i] > 0) * 1.0) for i in range(e)]
@@ -57,31 +68,34 @@ for n, L, cyc in zip(CN, LEN, CYC) if S else []:
         q = [s[i], s[i]]
         if cyc or i + 1 < n: q.append(warp(s[(i + 1) % n], *fl[i]))
         if cyc or i: q.append(warp(s[i - 1], *bk[i - 1]))
-        c.append(sum(q) / len(q))
+        c.append(np.maximum(sum(q) / len(q), s[i] - .7))      # but an arm that the neighbours have not stays
     r = []
     for j in range(L):
-        t = j * e / (L if cyc else L - 1); i = min(int(t), e - 1); f = t - i; A, B = c[i], c[(i + 1) % n]; r.append((1 - f) * warp(A, -f * fl[i][0], -f * fl[i][1]) + f * warp(B, -(1 - f) * bk[i][0], -(1 - f) * bk[i][1]))
+        t = j * e / (L if cyc else L - 1); i = min(int(t), e - 1); f = t - i; A, B = c[i], c[(i + 1) % n]; A = warp(A, -f * fl[i][0], -f * fl[i][1]); B = warp(B, -(1 - f) * bk[i][0], -(1 - f) * bk[i][1]); r.append(np.maximum((1 - f) * A + f * B, np.maximum(A - 2.4 * f, B - 2.4 * (1 - f))))      # what one of the two has goes thin and away, it does not vanish
     seqs.append(r)
 if S: np.save(CACHE, np.concatenate(seqs).astype(np.float32))
 q = np.load(CACHE); seqs = [q[sum(LEN[:i]):sum(LEN[:i + 1])] for i in range(4)]
 Z = 3; GW, GH = 384, 446; OX = 12
-def big_(d):                              # three times as large, a smooth edge
+def big_(d):                              # three times as large, a smooth edge; what is left of an arm that has gone is taken away
+    d = d.copy()
+    for c in parts_((d > -.5) * 1, 1, 1)[:-1]:
+        if len(c) < 40:
+            for y, x in c: d[max(0, y - 1):y + 2, max(0, x - 1):x + 2] = -3
     a = np.asarray(Image.fromarray(d.astype(np.float32), 'F').resize((WW * Z, HH * Z), Image.BICUBIC)).astype(float); f = np.zeros((GH, GW)) - 42; f[8:GH, OX:OX + WW * Z] = (a * Z)[:GH - 8]
-    k = np.fft.rfft2(f); yy, xx = np.meshgrid(np.fft.fftfreq(GH), np.fft.rfftfreq(GW), indexing='ij'); f = np.fft.irfft2(k * np.exp(-2 * (math.pi ** 2) * (2.8 ** 2 * xx * xx + 4.2 ** 2 * yy * yy)), (GH, GW)) + 1.3; dy, dx = np.gradient(f); return f / np.clip(np.hypot(dx, dy), .55, 1.2)
-def draw(d, g1):                      # 0 clear, 1..5 the light around by its alpha, 6 the body, 8..15 its bright edge
-    ix = np.zeros((GH, GW), int); glow_ = np.where(d > -1, 5, np.where(d > -2.6, 4, np.where(d > -4.4, 3, np.where(d > -6.2, 2, np.where(d > -8, 1, 0)))))
-    ix = np.where(np.abs(g1 - 1) < 1.5, 2, ix)
-    ix = np.maximum(ix, glow_); e = np.where(d < 3.2, 1, np.exp(-(d - 3.2) / 1.7)); b = np.clip(np.round(8 + e * 7), 8, 15); return np.where(d > 0, np.where(e < .07, 6, b), ix).astype(np.uint8)
+    k = np.fft.rfft2(f); yy, xx = np.meshgrid(np.fft.fftfreq(GH), np.fft.rfftfreq(GW), indexing='ij'); f = np.fft.irfft2(k * np.exp(-2 * (math.pi ** 2) * (1.9 ** 2 * xx * xx + 4.6 ** 2 * yy * yy)), (GH, GW)) + .2; dy, dx = np.gradient(f); return f / np.clip(np.hypot(dx, dy), .55, 1.2)
+def draw(d, g1):                          # 0 clear, 1 where she was a moment ago, 2..4 the light around, 5 the edge, 6..14 from the light of the edge to the body, 15 the body
+    ix = np.where(g1 > 0, 1, 0); ix = np.where(d > -7.5, np.maximum(ix, 0) * (d < -5) + 2 * (d >= -5), ix); ix = np.where(d > -2.6, 3, ix); ix = np.where(d > -1.1, 4, ix); ix = np.where(d > -.35, 5, ix)
+    return np.where(d > .35, np.clip(6 + np.floor((d - .35) * 2.6), 6, 15), ix).astype(np.uint8)
 pieces = []; sheet = []; segs = 0
 for r, cyc in zip(seqs, CYC):
     f = [big_(d) for d in r]
     for j in range(len(f)):
         k = lambda n: f[(j - n) % len(f)] if cyc else f[max(0, j - n)]
-        ix = draw(f[j], k(8)); body = b''; head = []
+        ix = draw(f[j], k(7)); body = b''; head = []
         for x in range(0, GW, 32):
             c = ix[:, x:x + 32]; y = np.nonzero(c.any(1))[0]
             for w in np.split(y, np.nonzero(np.diff(y) > 8)[0] + 1) if len(y) else []:
-                y0, y1 = int(w[0]), int(w[-1]) + 1; f6 = (c[y0:y1] == 6).all(1); cut = []; i = 0          # where it is all body, the blitter fills
+                y0, y1 = int(w[0]), int(w[-1]) + 1; f6 = (c[y0:y1] == 15).all(1); cut = []; i = 0          # where it is all body, the blitter copies its cloth
                 while i < y1 - y0:
                     j = i
                     while j < y1 - y0 and f6[j] == f6[i]: j += 1
