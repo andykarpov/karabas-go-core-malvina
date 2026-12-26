@@ -29,8 +29,12 @@ static void blank(struct bb *b, uint32_t *c, int n)
 }
 static void pen(struct bb *b) { b->fg = 7; b->bg = b->bold = b->blink = b->inv = b->hide = 0; }
 static void clear(struct bb *b) { for (int r = 0; r < BB_H; r++) blank(b, line(b, r), BB_W); b->x = b->y = 0; }
+#include "retro.h"
 static void reset(struct bb *b)
 {
+	if (BB_RETRO(b->cp)) { rt_reset(b); return; }
+	b->w = BB_W;
+	b->h = BB_H;
 	pen(b);
 	b->ice = 0;
 	b->cursor = b->wrap = 1;
@@ -44,6 +48,7 @@ void bb_init(struct bb *b, uint32_t *ring, int cp)
 	memset(b, 0, sizeof *b);
 	b->ring = ring;
 	b->cp = cp;
+	b->raw = BB_RETRO(cp) ? 2 : 0;
 	reset(b);
 }
 
@@ -269,6 +274,7 @@ static void ctl(struct bb *b, uint8_t c)
 static int is_ctl(uint8_t c) { return c == 0 || (c >= 7 && c <= 10) || c == 12 || c == 13 || c == 27; }
 static void byte(struct bb *b, uint8_t c)
 {
+	if (BB_RETRO(b->cp)) { rt_byte(b, c); return; }
 	switch (b->state) {
 	case S_ESC:
 		b->state = S_GROUND;
@@ -360,10 +366,11 @@ static void option(struct bb *b, int verb, int o)       /* answered when it chan
 		b->us[k] ^= bit;
 		if (!mine) opt(b, verb == DO ? WILL : WONT, o);
 	}
-	if (o == 31 && verb == DO && b->send) b->send(b->ctx, (const uint8_t[]){ IAC, SB, 31, 0, BB_W, 0, BB_H, IAC, SE }, 9);
+	if (o == 31 && verb == DO && b->send) b->send(b->ctx, (const uint8_t[]){ IAC, SB, 31, 0, (uint8_t)b->w, 0, (uint8_t)b->h, IAC, SE }, 9);
 }
 void bb_binary(struct bb *b)
 {
+	if (b->raw) return;
 	b->asked = 0;
 	if (!b->him[0]) { b->asked |= 1; opt(b, DO, 0); }
 	if (!(b->us[0] & 1)) { b->asked |= 2; opt(b, WILL, 0); }
@@ -372,6 +379,7 @@ void bb_send(const struct bb *b, const uint8_t *s, uint32_t n)
 {
 	uint8_t t[256];
 	uint32_t k = 0;
+	if (b->raw) { b->send(b->ctx, s, n); return; }
 	while (n--) {
 		t[k++] = *s;
 		if (*s == IAC) t[k++] = IAC;
@@ -389,6 +397,7 @@ static void text(struct bb *b, uint8_t c)               /* the screen's, but for
 		if (b->take(b->ctx, &c, 1)) return;
 		b->take = 0;
 	}
+	if (BB_RETRO(b->cp)) { byte(b, c); return; }
 	if (b->found) {
 		if (b->zn == 3 && (c == '0' || c == '1')) {
 			b->zn = 0;
@@ -406,8 +415,29 @@ static void text(struct bb *b, uint8_t c)               /* the screen's, but for
 	}
 	out(b, c);
 }
+static uint32_t raw(struct bb *b, const uint8_t *s, uint32_t n)         /* no telnet; the bytes taken */
+{
+	uint32_t k = 0;
+	if (b->raw == 2) {                      /* a service with telnet begins with it, and 255 251 .. as its first picture is unlikely */
+		b->raw = *s == IAC ? 3 : 1;
+		return b->raw == 3;
+	}
+	if (b->raw == 3) {
+		if (*s >= SB && *s <= DONT) { b->raw = 0; b->iac = 1; return 0; }
+		b->raw = 1;
+		byte(b, IAC);
+	}
+	if (b->take) {
+		k = b->take(b->ctx, s, n);
+		if (k < n) b->take = 0;
+		return k;
+	}
+	while (k < n) byte(b, s[k++]);
+	return k;
+}
 void bb_feed(struct bb *b, const uint8_t *s, uint32_t n)
 {
+	while (n && b->raw) { uint32_t k = raw(b, s, n); s += k; n -= k; }
 	while (n) {
 		if (b->take && !b->iac) {               /* many at once */
 			uint32_t k = 0;
@@ -448,6 +478,14 @@ void bb_feed(struct bb *b, const uint8_t *s, uint32_t n)
 /* ---------------------------------------------------------------- the code pages */
 void bb_cp(struct bb *b, int cp)
 {
+	if (cp != b->cp && (BB_RETRO(cp) || BB_RETRO(b->cp))) {        /* another machine: from the beginning */
+		b->cp = cp;
+		if (!BB_RETRO(cp)) b->raw = 0;
+		else if (!b->raw) b->raw = !(b->him[0] | b->him[1] | b->him[2] | b->us[0] | b->us[2] | b->us[3]);     /* telnet spoken: still */
+		b->top = b->hist = b->state = 0;
+		reset(b);
+		return;
+	}
 	b->cp = cp;
 	b->need = 0;
 	if (cp == BB_UTF8) return;
@@ -468,7 +506,7 @@ int bb_utf8(int cp, const char *s, char *out, int n)
 	int k = 0;
 	for (; *s && k < n - 4; s++) {
 		uint8_t c = (uint8_t)*s;
-		if (c < 0x20) continue;
+		if (c < 0x20 || (BB_RETRO(cp) && c > 0x7E)) continue;
 		if (cp == BB_UTF8 || c < 0x7F) out[k++] = (char)c; else k += utf(out + k, BB_CODE[BB_CP[cp][c]]);
 	}
 	out[k] = 0;
@@ -476,12 +514,13 @@ int bb_utf8(int cp, const char *s, char *out, int n)
 }
 int bb_text(const struct bb *b, int back, char *out, int n)
 {
+	const int old = BB_RETRO(b->cp);
 	int k = 0;
-	for (int r = 0; r < BB_H; r++) {
+	for (int r = 0; r < b->h; r++) {
 		const uint32_t *l = bb_line(b, r, back);
-		int w = BB_W;
-		while (w && !BB_GLYPH(l[w - 1])) w--;
-		for (int x = 0; x < w && k < n - 5; x++) k += utf(out + k, BB_CODE[BB_GLYPH(l[x])]);
+		int w = b->w;
+		while (w && (old ? rt_uni(l[w - 1]) == ' ' : !BB_GLYPH(l[w - 1]))) w--;
+		for (int x = 0; x < w && k < n - 5; x++) k += utf(out + k, old ? rt_uni(l[x]) : BB_CODE[BB_GLYPH(l[x])]);
 		if (k < n - 1) out[k++] = '\n';
 	}
 	while (k > 1 && out[k - 1] == '\n' && out[k - 2] == '\n') k--;
@@ -490,6 +529,7 @@ int bb_text(const struct bb *b, int back, char *out, int n)
 }
 int bb_key(const struct bb *b, uint32_t c, uint8_t out[8])
 {
+	if (BB_RETRO(b->cp)) return rt_key(b, c, out);
 	if (c < 0x20 || c == 0x7F) return 0;
 	if (c < 0x7F) { out[0] = (uint8_t)c; return 1; }
 	if (b->cp == BB_UTF8) return c > 0xFFFF ? 0 : utf((char *)out, c);

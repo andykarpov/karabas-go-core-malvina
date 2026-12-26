@@ -27,10 +27,19 @@ host "$SDK/apps/bbs/bbscore.c" || { cat "$T/cc.log" "$T/host.txt"; echo "o49bbs:
 echo "o49bbs: core: $(grep -c ' ok$' "$T/host.txt") checks ok"
 zhost "$SDK/apps/bbs/zmodem.c" || { cat "$T/cc.log"; grep -v ' ok$' "$T/zhost.txt"; echo "o49bbs: FAILED (zmhost)"; exit 1; }
 echo "o49bbs: ZMODEM: $(grep -c ' ok$' "$T/zhost.txt") checks ok"
+xhost() {  # $1 = xfer.c: xfhost passes
+	gcc -std=c99 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$SDK/apps/bbs" -DXFC="\"$1\"" -o "$T/xfhost" "$HERE/xfhost.c" 2> "$T/cc.log" \
+		&& timeout 30 "$T/xfhost" > "$T/xhost.txt" 2>&1
+}
+xhost "$SDK/apps/bbs/xfer.c" || { cat "$T/cc.log"; grep -v ' ok$' "$T/xhost.txt"; echo "o49bbs: FAILED (xfhost)"; exit 1; }
+echo "o49bbs: XMODEM, Punter: $(grep -c ' ok$' "$T/xhost.txt") checks ok"
 if command -v sz > /dev/null && command -v rz > /dev/null; then       # other people's ZMODEM: lrzsz of this PC
 	gcc -std=gnu99 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$SDK/apps/bbs" -o "$T/zmreal" "$HERE/zmreal.c" "$SDK/apps/bbs/zmodem.c"
 	python3 "$HERE/zmreal.py" "$T/zmreal" "$T" > "$T/real.txt" 2>&1 || { grep -v ' ok$' "$T/real.txt"; echo "o49bbs: FAILED (sz, rz)"; exit 1; }
 	echo "o49bbs: sz and rz: $(grep -c ' ok$' "$T/real.txt") checks ok"
+	gcc -std=gnu99 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$SDK/apps/bbs" -o "$T/xfreal" "$HERE/xfreal.c" "$SDK/apps/bbs/xfer.c"
+	python3 "$HERE/xfreal.py" "$T/xfreal" "$T" > "$T/xreal.txt" 2>&1 || { grep -v ' ok$' "$T/xreal.txt"; echo "o49bbs: FAILED (sx, rx)"; exit 1; }
+	echo "o49bbs: sx and rx: $(grep -c ' ok$' "$T/xreal.txt") checks ok"
 else echo "o49bbs: no lrzsz here: sz and rz NOT checked"; fi
 
 cp "$FONTS" "$T/base.img"
@@ -47,7 +56,9 @@ zfiles() {   # the files on the card: whole, under the right names, nothing else
 	n=$(grep -c . "$T/z_dir")
 	mcopy -n -i "$f" ::Downloads/picture.ans "$T/z_40" && mcopy -n -i "$f" ::Downloads/readme.txt "$T/z_50" \
 		&& mcopy -n -i "$f" "::Downloads/picture (2).ans" "$T/z_51" \
-		&& cmp "$T/z_40" "$T/zd/40" && cmp "$T/z_50" "$T/zd/50" && cmp "$T/z_51" "$T/zd/51" && cmp "$T/up" "$T/zd/got" && [ "$n" = 3 ] \
+		&& cmp "$T/z_40" "$T/zd/40" && cmp "$T/z_50" "$T/zd/50" && cmp "$T/z_51" "$T/zd/51" && cmp "$T/up" "$T/zd/got" && [ "$n" = 5 ] \
+		&& mcopy -n -i "$f" ::Downloads/disk.xex "$T/z_x" && mcopy -n -i "$f" ::Downloads/game.prg "$T/z_p" && cmp "$T/z_x" "$T/zd/xsent" && cmp "$T/z_p" "$T/zd/psent" \
+		&& cmp "$T/up" "$T/zd/pgot" && cmp -n 5000 "$T/up" "$T/zd/xgot" \
 		|| { echo "o49bbs: the files on SD2 are wrong: $(tr '\n' ' ' < "$T/z_dir")"; return 1; }
 }
 
@@ -140,6 +151,39 @@ mutant() {   # $1 = what, $2 = sed script on apps/bbs/bbs.c
 	if MALVINA_EMU_STOP_WRONG=1 O49_TIMEOUT=200 passes "$T/m.mvx"; then echo "o49bbs: mutation '$1' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
+tmutant() {   # О63: $1 = what, $2 = sed script on apps/bbs/retro.h: bbhost must fail
+	mut_gate "$SDK/apps/bbs/retro.h" || return 0
+	cp "$SDK/apps/bbs/bbscore.c" "$T/bbscore.c"
+	sed "$2" "$SDK/apps/bbs/retro.h" > "$T/retro.h"
+	cmp -s "$SDK/apps/bbs/retro.h" "$T/retro.h" && { echo "o49bbs: mutation '$1' changed nothing"; exit 1; }
+	if host "$T/bbscore.c"; then echo "o49bbs: mutation '$1' NOT caught"; exit 1; fi
+	[ -s "$T/cc.log" ] && { cat "$T/cc.log"; echo "o49bbs: mutation '$1' does not build"; exit 1; }
+	rm -- "$T/retro.h"
+	n=$((n + 1))
+}
+xmutant() {   # О63: $1 = what, $2 = sed script on apps/bbs/xfer.c: xfhost must fail
+	mut_gate "$SDK/apps/bbs/xfer.c" || return 0
+	sed "$2" "$SDK/apps/bbs/xfer.c" > "$T/xfer.c"
+	cmp -s "$SDK/apps/bbs/xfer.c" "$T/xfer.c" && { echo "o49bbs: mutation '$1' changed nothing"; exit 1; }
+	if xhost "$T/xfer.c"; then echo "o49bbs: mutation '$1' NOT caught"; exit 1; fi
+	[ -s "$T/cc.log" ] && { cat "$T/cc.log"; echo "o49bbs: mutation '$1' does not build"; exit 1; }
+	n=$((n + 1))
+}
+tmutant "the other set: what is there stays"       's/l\[x\] ^= RT_LOW;/(void)l[x];/'
+tmutant "Return leaves it reversed"                's/case 13: b->inv = 0; rt_nl(b);/case 13: rt_nl(b);/'
+tmutant "ESC shows the line's end too"             's/^\tif (c == 155) { rt_nl(b); return; }$/\tif (c == 155 \&\& !esc) { rt_nl(b); return; }/'
+tmutant "the Atari's moves scroll"                 's/b->y = b->y < b->h - 1 ? b->y + 1 : 0; return;/rt_down(b); return;/'
+cmutant "a 255 first: always telnet"               's/if (\*s >= SB \&\& \*s <= DONT) { b->raw = 0;/if (1) { b->raw = 0;/'
+xmutant "Punter: a block's sums not looked at"     's/^\tif (memcmp(s, x->buf, 4)) {/\tif (0) {/'
+xmutant "XMODEM: a block's check not looked at"    's/^\tint good = x->buf\[0\] == .*$/\tint good = 1;/'
+xmutant "XMODEM: the same block once more: an end" 's/^\tif (x->buf\[0\] == (uint8_t)(x->blk - 1) .*$/\tif (0) {}/'
+xmutant "Punter: the BBS's text after it eaten"    "s/ && s\[k\] != 'S' && s\[k\] != 'Y' && s\[k\] != 'N') {/ \&\& 0) {/"
+xmutant "Punter: gone after the last word: broken" 's/const int all = x->proto/const int all = 0 \&\& x->proto/'
+xmutant "Punter: silence: for ever"                's/^\telse if (all > ((x->seq == R_BEGIN .*$//'
+mutant "24 rows: no strips"                        's/^\t\tfor (int i = 0; i < 2; i++) mv_fill(s, \&r\[i\], 0xFF0A3286u);$//'
+mutant "an Atari's keys as a Commodore's"          's/B.cp >= BB_ATA40 ? KR\[i\].ata : KR\[i\].pet/KR[i].pet/'
+zmutant "a file's kind: always PRG"                's/^\tmv_ui_set(x_u, x_ty, e .*$//'
+zmutant "received without a name"                  's/^\t\tif (!n\[strspn(n, .*$//'
 cmutant "the 80th character waits"                 's/^\tif (b->wrap) { b->x = 0; lf(b); }$/\tif (b->wrap) { b->x = BB_W - 1; }/'
 cmutant "bold is not bright"                       's/if (b->bold \&\& f < 8) f += 8;//'
 cmutant "ESC[2J stays where it is"                 's/^\t\tif (k == 2) clear(b);$/\t\tif (k == 2) { int x = b->x, y = b->y; clear(b); b->x = x; b->y = y; }/'
@@ -156,12 +200,12 @@ omutant "the settings: 4 KB of them"                's/^#define ONL_CFG .*$/#def
 omutant "built in now: his own beside it"          's/^\t\t\tif (i < onl_ns) { if (g) .*$//'
 omutant "built in now: his characters lost"        's/^\t\t\tif (i < onl_ns) { if (g) .*$/\t\t\tif (i < onl_ns) continue;/'
 omutant "one more into a full list"                's/!onl_busy() \&\& onl_ns < ONL_MAX/!onl_busy()/; s/ || (onl_d_edit < 0 \&\& onl_ns == ONL_MAX)//'
-mutant "scrolled: the picture stays"               's/^\t\tmv_copy(s, px0, py0, s, &r);$//'
+mutant "scrolled: the picture stays"               's/^\t\tmv_copy(s, px0, top, s, &r);$//'
 mutant "in the history: a key does not come back"  's/^\tif (back) look_back(-back);$//'
-mutant "the characters not kept"                   's/^\t\tonl_s\[onl_sel\].cp = B.cp;$//'
+mutant "the characters not kept"                   's/^\t\t\tonl_s\[onl_sel\].cp = B.cp;$//'
 mutant "no blinking: nothing instead"              's/if (!blinks) g |= 8;/if (!blinks) g |= 0;/'
 mutant "lost: not said"                            's/if (term) lost(); else onl_fail();/if (!term) onl_fail();/'
-mutant "Enter pasted as LF"                        's/^\t\tif (c == .*) say("\\r", 1);$/\t\tif (c == 10) say("\\n", 1);/'
+mutant "Enter pasted as LF"                        's/^\t\tif (c == .*) say(B.cp .*, 1);$/\t\tif (c == 10) say("\\n", 1);/'
 cmutant "ZMODEM's start on the screen"             's/^\t\t\tfor (; b->stars \&\& b->x; .*$//'
 cmutant "a NUL after CR is the file's"             's/^\t\t\tif (cr \&\& !\*s) .*$//'
 cmutant "255 of a file sent once"                  's/^\t\tif (\*s == IAC) t\[k++\] = IAC;$/\t\tif (0) {}/'

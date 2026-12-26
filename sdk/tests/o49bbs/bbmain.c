@@ -64,6 +64,7 @@ static void type(const char *t)
 		else if (c >= '1' && c <= '9') key(c - '1' + 30, 0);
 		else if (c == '0') key(39, 0);
 		else if (c == '\n') key(40, 0);
+		else if (c == '.') key(55, 0);
 	}
 }
 
@@ -114,6 +115,8 @@ static void shot_win(const char *name, int w, int h) { shot(name, cx - 1, cy - 2
 #define ZWIN_H 180
 #define FILE_W 622
 #define FILE_H 420
+#define XWIN_W 420      /* О63: by which protocol */
+#define XWIN_H 218
 static void raw_shot(const char *name)
 {
 	point(790, 590, 0);
@@ -197,7 +200,7 @@ int32_t k_init_task(void *arg)
 	check("the control port", ctl >= 0 && mv_net_connect(ctl, ip, (uint32_t)pc) == 0, 1);
 	snprintf(b, sizeof b, "last Наша BBS\nservice Наша BBS\tlocalhost\t%lu\t0\npage 3\tvert.synchro.net\t23\npage 9\tblackflag.acid.org\t23\n"
 		 "service Elevenses\televenses.bbs.io\t23\t2\n", pp);       /* the user's own until it was built in */
-	for (int k = 0; k < 51; k++)            /* 12 built in, his, these: 64, the file longer than 4 KB */
+	for (int k = 0; k < 49; k++)            /* 14 built in, his, these: 64, the file longer than 4 KB */
 		snprintf(b + strlen(b), sizeof b - strlen(b), "service One more of my own %02d\ta-long-name-of-a-board-of-somebody.far-away-%02d.example\t23\t0\n", k, k);
 	mv_mkdir("/disk/System/Settings", 0755);
 	put_file(CFG, b);
@@ -217,7 +220,7 @@ int32_t k_init_task(void *arg)
 	snprintf(b + 8192, 200, "service Наша BBS2\tlocalhost\t%lu\t0\n", pp);
 	check("in the settings: the name; the built-in ones' characters", get_file(CFG, b, 8192) > 0 && strstr(b, b + 8192) != 0
 	      && strstr(b, "page 3\tvert.synchro.net\t23\n") != 0 && strstr(b, "page 0\tblackflag.acid.org\t23\n") != 0, 1);
-	check("64 of them: the last one is kept", strstr(b, "service One more of my own 50\t") != 0 && b[strlen(b) - 1] == '\n', 1);
+	check("64 of them: the last one is kept", strstr(b, "service One more of my own 48\t") != 0 && b[strlen(b) - 1] == '\n', 1);
 	check("his own that is built in now: once, his characters", strstr(b, "page 2\televenses.bbs.io\t23\n") != 0 && !strstr(b, "service Elevenses"), 1);
 	comes(LIST_W, LIST_H);
 	click(70, 387);
@@ -290,13 +293,53 @@ int32_t k_init_task(void *arg)
 	settled();
 	menu(2, 4);
 	settled();
-	menu(2, 8);
+	menu(2, 12);
 	settled();
 	shot_win("b10", TERM_W, TERM_H);
 	check("no blinking in the settings", get_file(CFG, b, 4096) > 0 && strstr(b, "blink 0\n") != 0, 1);
-	menu(2, 8);
+	menu(2, 12);
 	settled();
 	shot_win("b11", TERM_W, TERM_H);
+
+	/* О63: PETSCII, ATASCII: another machine's screen, its keys; then back (RIP and NAPLPS are grey there: passed over) */
+	menu(2, 8);
+	settled();
+	type("p");
+	check("PETSCII: a small letter is its 50", waits("^key 50$") && waits("^page P$"), 1);
+	settled();
+	shot_win("p1", TERM_W, TERM_H);
+	key(0x52, 0);
+	key(0x2A, 0);
+	key(0x3A, 0);
+	check("... its arrow up, DEL, F1", waits("^key 91$") && waits("^key 14$") && waits("^key 85$"), 1);
+	snprintf(b + 8192, 200, "service Наша BBS2\tlocalhost\t%lu\t4\n", pp);
+	check("... in the settings", get_file(CFG, b, 8192) > 0 && strstr(b, b + 8192) != 0, 1);
+	menu(2, 7);
+	settled();
+	type("p");
+	counted("^page P$", 2);
+	settled();
+	shot_win("p2", TERM_W, TERM_H);
+	menu(2, 8);
+	settled();
+	type("q");
+	check("ATASCII", waits("^key 71$") && waits("^page q$"), 1);
+	settled();
+	shot_win("p3", TERM_W, TERM_H);
+	key(40, 0);
+	key(0x2A, 0);
+	check("... its Return, Backspace", waits("^key 9b$") && waits("^key 7e$"), 1);
+	menu(2, 9);
+	settled();
+	type("q");
+	counted("^page q$", 2);
+	settled();
+	shot_win("p4", TERM_W, TERM_H);
+	menu(2, 2);
+	settled();
+	type("0");
+	counted("^page 0$", 3);
+	settled();
 	key(0x44, 0);
 	settled();
 	shot("b8", 0, 0, 800, 600);
@@ -371,6 +414,74 @@ int32_t k_init_task(void *arg)
 	type("b");
 	check("the keys go to the BBS again", counted("^key 62$", k2 + 1), 1);
 	check("no error seen by the BBS", count("^zbad"), 0);
+
+	/* О63: files by XMODEM, by Punter: told by the user */
+	type("f");
+	check("XMODEM: the BBS has begun", waits("^ready$"), 1);
+	menu(3, 1);
+	check("«Принять файл…»: the window", comes(XWIN_W, XWIN_H), 1);
+	key(40, 0);
+	quiet(300);
+	check("... without a name: it stays", at(XWIN_W, XWIN_H, 1), 1);
+	type("disk.xex");
+	raw_shot("x1");
+	key(40, 0);
+	check("received, a broken block once more", waits("^xsent 1$") && comes(ZWIN_W, ZWIN_H), 1);
+	quiet(1000);
+	raw_shot("x2");
+	key(40, 0);
+	quiet(300);
+	click_term();
+	type("g");
+	counted("^ready$", 2);
+	menu(3, 2);
+	check("«Отправить файл…»: which one", comes(FILE_W, FILE_H), 1);
+	quiet(1500);
+	key(0x4A, 0);
+	key(40, 0);
+	check("... by which protocol", comes(XWIN_W, XWIN_H), 1);
+	raw_shot("x3");
+	key(40, 0);
+	check("sent, in whole blocks", waits("^xgot 5120$") && comes(ZWIN_W, ZWIN_H), 1);
+	quiet(1000);
+	key(40, 0);
+	quiet(300);
+	click_term();
+	menu(2, 8);
+	settled();
+	type("f");
+	counted("^ready$", 3);
+	menu(3, 1);
+	comes(XWIN_W, XWIN_H);
+	type("game.prg");
+	raw_shot("x4");
+	key(40, 0);
+	check("Punter: received, a broken block once more", waits("^psent 1$") && comes(ZWIN_W, ZWIN_H), 1);
+	quiet(1000);
+	key(40, 0);
+	quiet(300);
+	click_term();
+	type("g");
+	counted("^ready$", 4);
+	menu(3, 2);
+	comes(FILE_W, FILE_H);
+	quiet(1500);
+	key(0x4A, 0);
+	key(40, 0);
+	check("... sending: the file's kind is asked", comes(XWIN_W, XWIN_H), 1);
+	raw_shot("x5");
+	key(40, 0);
+	check("Punter: sent, to the byte; .txt: SEQ", waits("^pgot 5000 1$") && comes(ZWIN_W, ZWIN_H), 1);
+	quiet(4000);
+	raw_shot("x6");
+	key(40, 0);
+	quiet(300);
+	click_term();
+	menu(2, 2);
+	settled();
+	type("0");
+	counted("^page 0$", 4);
+	settled();
 
 	/* О53: a picture: its window, the buttons, a list, a question */
 	settled();
