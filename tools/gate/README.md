@@ -10,7 +10,7 @@ There are two ways: a ready program (the easiest), or three Python files (for Li
 
 ## What you need
 
-- Burrow 1.6 (from the Catalogue of programs);
+- Burrow 1.6.1 or later (from the Catalogue of programs);
 - a computer with Windows, macOS or Linux in the same network as Malvina, switched on while you browse;
 - Google Chrome or Chromium; on Windows Edge will do, and it is there already. Without a browser the gateway gives text only, and
   sites built by scripts may come out empty.
@@ -19,9 +19,7 @@ The gateway has been checked with Malvina on Linux. On Windows and macOS it pass
 
 ## The ready program
 
-> The first release is being prepared. Until it is on the releases page, use the three Python files on Linux (below).
-
-Download the file for your system from the [releases](https://github.com/andykarpov/karabas-go-core-malvina/releases), the release "The gateway of Burrow":
+Download the file for your system from the release ["The gateway of Burrow" 1.0](https://github.com/andykarpov/karabas-go-core-malvina/releases/tag/gate-v1.0):
 
 | System | File |
 |---|---|
