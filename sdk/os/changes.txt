@@ -1,5 +1,15 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.28 2026-12-26
+The tech demo speaks English too: Russian and Ukrainian systems show it in Russian, the others in English.
+ru Технодемо теперь и на английском: язык берётся из настроек системы.
+uk Технодемо тепер і англійською: мова береться з налаштувань системи.
+A program that takes too much video memory no longer leaves the menus and the Dock without it.
+ru Программа, занявшая много видеопамяти, больше не оставляет без неё меню и Dock.
+uk Програма, що зайняла багато відеопам’яті, більше не лишає без неї меню й Dock.
+Burrow 1.6.1 is in the image: web pages; modern sites through a gateway on your computer.
+ru В образе «Норка» 1.6.1: веб-страницы; современные сайты — через шлюз на вашем компьютере.
+uk В образі «Нірка» 1.6.1: вебсторінки; сучасні сайти — через шлюз на комп’ютері.
 = 0.27 2026-12-25
 The Lora, a remake of The Lyra II Megademo for the ZX Spectrum, is in the image: nine parts. The system itself is as in 0.26.
 ru В образе The Lora, ремейк The Lyra II Megademo с ZX Spectrum: девять частей. Сама система — как 0.26.

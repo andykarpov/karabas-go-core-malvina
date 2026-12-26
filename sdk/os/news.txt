@@ -1,6 +1,6 @@
-The Lora, a remake of The Lyra II Megademo, is in the disk image; the system itself is as in 0.26
-In this system install The Lora from the Catalogue of programs
-ru The Lora, ремейк The Lyra II Megademo, — в образе диска; сама система — как 0.26
-ru В этой системе поставьте The Lora из «Каталога программ»
-uk The Lora, ремейк The Lyra II Megademo, — в образі диска; сама система — як 0.26
-uk У цій системі встановіть The Lora з «Каталогу програм»
+The tech demo in English too; the menus and the Dock keep their share of video memory
+Burrow 1.6.1 is in the disk image; in this system update it from the Catalogue of programs
+ru Технодемо и на английском; у меню и Dock свой запас видеопамяти
+ru «Норка» 1.6.1 — в образе диска; в этой системе обновите её из «Каталога программ»
+uk Технодемо й англійською; меню та Dock мають свій запас відеопам’яті
+uk «Нірка» 1.6.1 — в образі диска; у цій системі оновіть її з «Каталогу програм»
