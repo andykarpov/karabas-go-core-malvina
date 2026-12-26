@@ -26,6 +26,7 @@ import re
 import select
 import signal
 import socket
+import socketserver
 import ssl
 import subprocess
 import sys
@@ -709,6 +710,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = os.name != 'nt'       # there it would let two gateways have one port
+
+    def server_bind(self):                      # not http.server's: it looks for this computer's name, half a minute on a Mac
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def handle_error(self, request, client_address):
         pass

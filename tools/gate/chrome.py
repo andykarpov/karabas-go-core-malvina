@@ -70,6 +70,8 @@ def launch(args, **more):
         more['creationflags'] = subprocess.CREATE_NO_WINDOW
     else:
         more['start_new_session'] = True
+    if sys.platform == 'darwin':                # else it asks the system's store of passwords, and waits
+        args = [args[0], '--use-mock-keychain'] + args[1:]
     return subprocess.Popen(args, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **more)
 
 
