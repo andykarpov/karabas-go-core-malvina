@@ -137,9 +137,12 @@ class Tiles:
             flags |= 2
         elif q.get('c'):
             x, cy = (int(v) for v in q['c'].split(','))
-            if s.page.click(x, cy):
+            under = y >= T and s.page.covered(x, cy)    # not pressed: the machine is shown the window that lies there, at the top
+            if under:
+                s.page.at = 0
+            elif s.page.click(x, cy):
                 flags |= 2
-            if 't' in q and not flags & 2 and s.page.text(q['t']):
+            if 't' in q and not under and not flags & 2 and s.page.text(q['t']):
                 flags |= 2
         i = s.page.info()
         if i.get('nav') != s.nav:               # also by itself, between two questions
@@ -148,7 +151,7 @@ class Tiles:
         at = 0
         if q.get('c') or (q.get('u') and not y):
             at = min(s.page.at, max(0, i['h'] - h))
-            if at:
+            if at or (q.get('c') and under):
                 flags |= 4
             y = at if flags & 6 else y
         y = min(y, max(0, i['h'] - h))

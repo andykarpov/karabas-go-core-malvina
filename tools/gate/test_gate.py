@@ -147,6 +147,10 @@ check('junk for the slots: nothing', ask(k=15, s=s, a=14, x='0-zzz')[:1], (0,))
 space['Page'].info = lambda self, old=space['Page'].info: {**old(self), 'nav': 7}
 check('the page went on by itself: another page', ask(k=16, s=s, a=15)[0], 2)
 check('once', ask(k=17, s=s, a=16)[0], 0)
+space['Page'].covered = lambda self, x, y: True
+under = ask(k=18, s=s, a=17, y=200, c='30,30')
+check('a window over the page, not in the picture: shown, not pressed', (under[0], under[3][3], under[3][5]), (4, 0, go[3][5]))
+space['Page'].covered = lambda self, x, y: False
 tiles.SLOTS = 26                                # a small store: full, all forgotten
 f1 = ask(k=1, u='http://a.example/app')
 f2 = ask(k=2, s=f1[3][0], a=1, y=454)

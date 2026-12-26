@@ -259,7 +259,7 @@ class Page:
         if r.get('errorText'):
             raise Refused(r['errorText'])
         self.come()
-        self.at = self.now()                    # an address with a place on the page
+        self.at = self.now() if '#' in url else 0       # an address with a place on the page; not a site that goes to its field by itself: a window over the page is at the top
         self.scroll(0)
 
     def info(self):
@@ -298,6 +298,14 @@ class Page:
         self.js(UNHIDE)
         self.scroll(0)
         return im
+
+    def covered(self, x, y):
+        """a window that stays in its place (cookies ..) lies there: below the first screen it is not in the picture, and takes the press"""
+        top = self.scroll(y - self.h // 2) if y >= self.h else self.scroll(0)
+        c = self.js('''((x,y)=>{for(let e=document.elementFromPoint(x,y);e&&e!=document.body&&e!=document.documentElement;e=e.parentElement||(e.getRootNode()||{}).host)
+if(getComputedStyle(e).position=='fixed')return true;return false})(%f,%f)''' % (x / self.k, (y - top) / self.k))
+        self.scroll(0)
+        return bool(c)
 
     def click(self, x, y):
         """True: a new page came; at: where the page scrolled itself (a link to a place on it)"""

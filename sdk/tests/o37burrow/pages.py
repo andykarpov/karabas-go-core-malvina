@@ -76,6 +76,9 @@ class Page:
                         im.putpixel((50 + i, 200 + j - y0), (i, 2 * j, (i * j) // 80))
         return im
 
+    def covered(self, x, y):
+        return False
+
     def click(self, x, y):
         self.say('click/%d-%d' % (x, y))
         self.at = 0

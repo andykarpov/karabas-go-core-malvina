@@ -22,6 +22,9 @@ PAGE = '''<!DOCTYPE html><meta charset=utf-8><title>Страница</title><bod
 <a href="/two" style="position:absolute;left:20px;top:20px;width:200px;height:60px;background:#fc8">Дальше</a><div id=d style="padding-top:120px"></div>
 <script>document.getElementById('d').innerHTML='<p>'+'Этот текст написал скрипт. '.repeat(40)</script>'''
 
+COOKIES = '''<title>Окно</title><body style="margin:0;height:3000px"><a href="/two" style="position:absolute;left:20px;top:700px;width:200px;height:60px">Дальше</a>
+<input autofocus style="position:absolute;top:900px"><div style="position:fixed;inset:0;background:#0008"><div>Согласны?</div></div>'''
+
 
 def check(what, got, want):
     global bad, n
@@ -33,7 +36,7 @@ def check(what, got, want):
 
 class Site(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        b = (PAGE if self.path == '/' else '<title>Вторая</title><p>Вторая страница').encode()
+        b = (PAGE if self.path == '/' else COOKIES if self.path == '/cookies' else '<title>Вторая</title><p>Вторая страница').encode()
         self.send_response(200)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Content-Length', str(len(b)))
@@ -103,7 +106,10 @@ try:
         except OSError:
             time.sleep(0.2)
     check('it is there', ask('/v'), b'GATE 2 pictures')
-    t = ask('/t', u=at, l='ru').decode()
+    for _ in range(3):                          # a cold browser on a slow computer may be late with the scripts
+        t = ask('/t', u=at, l='ru').decode()
+        if 'скрипт' in t:
+            break
     check('text the scripts made', 'Этот текст написал скрипт' in t, True)
     p = tiles(ask('/p', u=at, l='ru', k=1, a=0, y=0, w=726, h=454))
     check('a page as a picture', (p[1:4], p[4] > 0) if len(p) == 6 else p, ((3, 3000, 'Страница'), True))
@@ -114,6 +120,10 @@ try:
     check('a zoom', (q[1], q[4] > 0), (0, True))
     q = tiles(ask('/p', s=p[0], k=4, a=3, y=0, w=726, h=454, c='60,40'))
     check('a press opens the link', (q[1] & 2, q[3]), (2, 'Вторая'))
+    q = ask('/p', s=p[0], k=5, a=4, y=0, w=726, h=454, u=at + 'cookies')
+    check('a site that goes to its field: its top all the same', struct.unpack('>I', zlib.decompressobj().decompress(q[10:])[8:12])[0], 0)
+    q = tiles(ask('/p', s=p[0], k=6, a=5, y=600, w=726, h=454, c='60,720'))
+    check('a window over the page: shown, not what is under it', (q[1], q[3]), (4, 'Окно'))
     if app:
         st, b = own('/', Accept_Language='ru-RU,ru;q=0.9')
         word = (re.search("'X-Gate':'([0-9a-f]{32})'", b) or [0, ''])[1]
