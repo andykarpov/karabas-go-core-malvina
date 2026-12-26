@@ -12,12 +12,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-22.04, name: linux-x86_64 }
-          - { os: windows-latest, name: windows-x86_64 }
-          - { os: macos-latest, name: macos-arm64 }
-          - { os: macos-15-intel, name: macos-x86_64 }
+          - { os: ubuntu-22.04, name: linux-x86_64, run: dist/malvina-gate }
+          - { os: windows-latest, name: windows-x86_64, run: dist/malvina-gate.exe }
+          - { os: macos-latest, name: macos-arm64, run: dist/Malvina Gate.app/Contents/MacOS/malvina-gate }
+          - { os: macos-15-intel, name: macos-x86_64, run: dist/Malvina Gate.app/Contents/MacOS/malvina-gate }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       PYTHONUTF8: 1
     steps:
@@ -27,10 +27,25 @@ jobs:
       - run: python -m pip install -r tools/gate/requirements.txt
       - run: python -B tools/gate/test_gate.py
       - run: python -B tools/gate/test_chrome.py
-      - run: python -m PyInstaller --onefile --name malvina-gate --distpath dist --workpath build/pyi --specpath build tools/gate/gate.py
-      - run: python -B tools/gate/test_chrome.py dist/malvina-gate${{ runner.os == 'Windows' && '.exe' || '' }}
+      - name: by Edge
+        if: runner.os == 'Windows'
+        env: { GATE_BROWSER: 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' }
+        run: python -B tools/gate/test_chrome.py
+      - run: python -B tools/gate/test_chrome.py tools/gate/app.py
+      - run: python -m PyInstaller --distpath dist --workpath build/pyi tools/gate/app.spec
+      - run: python -B tools/gate/test_chrome.py "${{ matrix.run }}"
+      - name: pack
+        shell: bash
+        run: |
+          mkdir out
+          case "${{ runner.os }}" in
+            Linux) tar -C dist -czf out/malvina-gate-${{ matrix.name }}.tar.gz malvina-gate ;;
+            macOS) ditto -c -k --keepParent "dist/Malvina Gate.app" out/malvina-gate-${{ matrix.name }}.zip ;;
+            Windows) cp dist/malvina-gate.exe out/malvina-gate-${{ matrix.name }}.exe ;;
+          esac
+          ls -la out
       - uses: actions/upload-artifact@v7
         with:
           name: malvina-gate-${{ matrix.name }}
-          path: dist/*
+          path: out/*
           if-no-files-found: error

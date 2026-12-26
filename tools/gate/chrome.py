@@ -65,21 +65,12 @@ def find():
 
 
 def launch(args, **more):
-    """a browser with its helpers as one group (end() stops them all), its environment as ours was before PyInstaller"""
-    env = dict(os.environ)
-    for v in ('LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH'):
-        if getattr(sys, 'frozen', False):
-            env.pop(v, None)
-            if v + '_ORIG' in env:
-                env[v] = env.pop(v + '_ORIG')
+    """a browser with its helpers as one group: end() stops them all"""
     if WIN:
         more['creationflags'] = subprocess.CREATE_NO_WINDOW
-        if getattr(sys, 'frozen', False):       # the same there: our folder of libraries is not for it
-            import ctypes
-            ctypes.windll.kernel32.SetDllDirectoryW(None)
     else:
         more['start_new_session'] = True
-    return subprocess.Popen(args, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, **more)
+    return subprocess.Popen(args, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **more)
 
 
 def end(p):

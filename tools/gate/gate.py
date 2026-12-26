@@ -729,11 +729,15 @@ def main():
         with open(v.pages, encoding='utf-8') as src:
             exec(compile(src.read(), v.pages, 'exec'), space)
         ARGS.pages = space['Pages']
+    ARGS.chrome = None if v.no_chrome else v.chrome or chrome.find()
+    run(Server((v.bind, v.port), Handler))
+
+
+def run(s):
+    """till it is stopped: Ctrl+C, a signal, s.shutdown() (app.py)"""
     f = Filter()
     f.start()
     ARGS.proxy = f.port
-    ARGS.chrome = None if v.no_chrome else v.chrome or chrome.find()
-    s = Server((v.bind, v.port), Handler)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))                    # Chrome goes with it
     print('gate: port %d, %s' % (s.server_address[1], 'Chrome for the pages of scripts' if ARGS.chrome else 'no Chrome'), flush=True)
     try:

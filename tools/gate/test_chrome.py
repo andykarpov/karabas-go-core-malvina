@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""О60: the gateway with a living browser, no Internet: test_chrome.py [the gateway's program] (exit 1: wrong). ~10 s
-On each system: by gate.py, and by the ready program PyInstaller makes of it."""
+"""О60: the gateway with a living browser, no Internet: test_chrome.py [app.py, or the ready program] (exit 1: wrong). ~10 s
+Alone: gate.py. With a program: its page too: who may see it, "start with the computer", a second start, "stop"."""
 import http.server
 import os
+import re
+import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
@@ -43,9 +47,19 @@ class Site(http.server.BaseHTTPRequestHandler):
 site = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Site)
 threading.Thread(target=site.serve_forever, daemon=True).start()
 at = 'http://127.0.0.1:%d/' % site.server_address[1]
-run = [os.path.abspath(sys.argv[1])] if len(sys.argv) > 1 else [sys.executable, '-u', os.path.join(HERE, 'gate.py')]
-g = subprocess.Popen(run + ['--port', '0', '--bind', '127.0.0.1', '--allow-private'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={**os.environ, 'PYTHONUNBUFFERED': '1'})
-said = []
+app = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else None
+run = [app or os.path.join(HERE, 'gate.py')]
+if run[0].endswith('.py'):
+    run = [sys.executable, '-u', '-B'] + run
+with socket.socket() as s:
+    s.bind(('127.0.0.1', 0))
+    port = s.getsockname()[1]
+home = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)      # what "start with the computer" writes goes there (Windows: the registry)
+env = {**os.environ, 'PYTHONUNBUFFERED': '1', 'HOME': home.name}
+env.pop('XDG_CONFIG_HOME', None)
+run += ['--port', str(port), '--bind', '127.0.0.1', '--allow-private'] + (['--background'] if app else ['--chrome', os.environ['GATE_BROWSER']] if os.environ.get('GATE_BROWSER') else [])
+out = open(os.path.join(home.name, 'said.txt'), 'wb')
+g = subprocess.Popen(run, stdout=out, stderr=subprocess.STDOUT, env=env)
 
 
 def ask(path, **q):
@@ -71,11 +85,23 @@ def tiles(b):
     return h[0], h[2], h[5], r[0][j + 2:j + 2 + k].decode(), len(r) - 1, struct.unpack('>%dH' % c, r[1][8:8 + 2 * c]) if c else ()
 
 
+def own(path, method='GET', **h):
+    """the program's page: (status, the text)"""
+    r = urllib.request.Request('http://127.0.0.1:%d%s' % (port, path), method=method, headers={k.replace('_', '-'): v for k, v in h.items()})
+    try:
+        with urllib.request.urlopen(r, timeout=20) as a:
+            return a.status, a.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, ''
+
+
 try:
-    first = g.stdout.readline().decode(errors='replace').strip()
-    print(first, flush=True)
-    port = int(first.split('port ')[1].split(',')[0])
-    threading.Thread(target=lambda: [said.append(x) for x in g.stdout], daemon=True).start()
+    for i in range(300):                        # the first start of a ready program unpacks it
+        try:
+            ask('/v')
+            break
+        except OSError:
+            time.sleep(0.2)
     check('it is there', ask('/v'), b'GATE 2 pictures')
     t = ask('/t', u=at, l='ru').decode()
     check('text the scripts made', 'Этот текст написал скрипт' in t, True)
@@ -88,16 +114,35 @@ try:
     check('a zoom', (q[1], q[4] > 0), (0, True))
     q = tiles(ask('/p', s=p[0], k=4, a=3, y=0, w=726, h=454, c='60,40'))
     check('a press opens the link', (q[1] & 2, q[3]), (2, 'Вторая'))
+    if app:
+        st, b = own('/', Accept_Language='ru-RU,ru;q=0.9')
+        word = (re.search("'X-Gate':'([0-9a-f]{32})'", b) or [0, ''])[1]
+        check('its page', (st, 'Шлюз «Норки»' in b, 'Ещё не обращалась' in b, 'id="auto"' in b), (200, True, True, True))
+        check('in English', 'The gateway of Burrow' in own('/', Accept_Language='de')[1], True)
+        check('by a name of another', own('/', Host='evil.example:%d' % port)[0], 403)
+        check('to press without the word', (own('/stop', 'POST')[0], own('/auto?on', 'POST', X_Gate='0' * 32)[0]), (403, 403))
+        check('start with the computer', [' checked' in own(p, 'POST', X_Gate=word)[1] for p in ('/auto?on', '/auto?off')], [True, False])
+        check('nothing left of it', [f for _, _, fs in os.walk(home.name) for f in fs if 'gate' in f and f.endswith(('.desktop', '.plist'))], [])
+        check('a second start goes away', subprocess.run(run, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, timeout=60).returncode, 0)
+        check('stop', own('/stop', 'POST', X_Gate=word)[0], 200)
+        try:
+            check('it ended', g.wait(20), 0)
+        except subprocess.TimeoutExpired:
+            check('it ended', 'no', 0)
 except Exception as e:
     check('all went', repr(e), 'ok')
 finally:
-    g.terminate()
-    try:
-        g.wait(15)
-    except subprocess.TimeoutExpired:
-        g.kill()
+    if g.poll() is None:
+        if os.name == 'nt':
+            subprocess.run(['taskkill', '/F', '/T', '/PID', str(g.pid)], stdout=subprocess.DEVNULL)
+        g.terminate()
+        try:
+            g.wait(15)
+        except subprocess.TimeoutExpired:
+            g.kill()
+    out.close()
 if bad:
-    time.sleep(0.3)
-    print(b''.join(said).decode(errors='replace'))
+    with open(out.name, encoding='utf-8', errors='replace') as f:
+        print(f.read()[-3000:])
 print('test_chrome: %d checks, %d WRONG' % (n, bad))
 sys.exit(bad != 0)
