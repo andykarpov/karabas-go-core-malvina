@@ -7,7 +7,8 @@ Telnet's options are asked at the start. A key: 0 the start, 1 a page in CP866, 
 (zmpy.py): 4 one, in its middle "zhalf" and the line "go" waited for; 5 two, a byte damaged; 6 one, stopped in the middle for ever;
 7 one is taken; 8 one, the connection closed in its middle. 9 a RIPscrip screen (О53). x: pictures for the BBS's folder (|9: an icon, in its
 middle "zhalf" and "go", a program, a .RIP), drawn, asked for ("files ..."); w: a file by XMODEM offered ("nox" + what comes back). u: a page in NAPLPS (О54; nappage.py), h: the next one, l: a pause of 6 s, then a letter
-in it, o: the text again, ESC % A cut in two before it. Kept for the control port: "conn", "key XX" (each byte), "tel XX XX" (an
+in it, o: the text again, ESC % A cut in two before it. P, q: a page in PETSCII, in ATASCII (О63).
+f, g: a file sent, taken by XMODEM; F, G: by Punter ("xsent N", "psent N", "xgot SIZE", "pgot SIZE KIND"). Kept for the control port: "conn", "key XX" (each byte), "tel XX XX" (an
 option answered), "sub HEX" (a subnegotiation), "page N" (sent), "zsent N" (N: how often back), "zgot NAME TOLD GOT", "zcan".
 O49_LRZSZ=1: the two files of 5 and the first of 7 go by sz and rz of this PC (not in make check: its frames are the same)."""
 import re
@@ -22,6 +23,7 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../o46plasma'))
 import platosrv as P  # noqa: E402
 import nappage  # noqa: E402
+import xfpy  # noqa: E402
 import zmpy  # noqa: E402
 
 ASK = bytes([255, 253, 24, 255, 251, 1, 255, 251, 3, 255, 253, 31, 255, 253, 0, 255, 251, 0])
@@ -111,7 +113,23 @@ SHOWN = [('show.rip', ('!|*|1K|S0101|B%s|Y01000400|c0E|@%sshown at once|1M00ZZZZ
 HOT = '%s%s' % (b36(5762 // 1296), b36(5762 % 1296))   # 1024 + 128 + 2 + 512 + 4096: a mouse button, an icon, turned round, a bevel, hot
 
 
-PAGES = {0x30: start, 0x31: cyr, 0x32: lines, 0x33: few, 0x39: rip}
+def petscii():                                  # О63: our own: colours, both kinds of line, reversed, the small letters' set
+    s = b'\x93\x8e\x05' + b'\xb0' + b'\x60' * 36 + b'\xae\r' + b'\x7d' + b' MALVINA TEST BOARD'.ljust(36) + b'\x7d\r' + b'\xad' + b'\x60' * 36 + b'\xbd\r\r'
+    for k, c in enumerate((144, 5, 28, 159, 156, 30, 31, 158, 129, 149, 150, 151, 152, 153, 154, 155)):
+        s += bytes([c, 18]) + b'  ' + bytes([146]) + (b'\r' if k == 15 else b'')
+    s += b'\r\x9e' + b' '.join(bytes([c]) for c in range(0xA1, 0xB1)) + b'\r' + b' '.join(bytes([c]) for c in range(0xB1, 0xC0)) + b'\r'
+    s += b'\x9a' + b' '.join(bytes([c]) for c in range(0xC0, 0xD0)) + b'\r' + b' '.join(bytes([c]) for c in range(0xD0, 0xE0)) + b'\r\r'
+    return s + b'\x99' + b'\xcd\xce' * 10 + b'\r' + b'\xce\xcd' * 10 + b'\r\r\x9f' + b'\x12 1 \x92 NEWS   \x12 2 \x92 GAMES\r\r\x9bYOUR CHOICE: '
+
+
+def atascii():
+    s = b'\x7d\x11' + b'\x12' * 34 + b'\x05\x9b' + b'\x7c' + b' Malvina test board'.ljust(34) + b'\x7c\x9b' + b'\x1a' + b'\x12' * 34 + b'\x03\x9b\x9b'
+    s += b' '.join(bytes([c]) for c in range(0, 16)) + b'\x9b' + b' '.join(bytes([c]) for c in range(16, 27)) + b' \x1b\x1b \x1b\x1c \x1b\x1d \x1b\x1e \x1b\x1f\x9b'
+    s += b'\x60 \x7b \x1b\x7d \x1b\x7e \x1b\x7f\x9b\x9b' + b'\x06\x07' * 10 + b'\x9b' + b'\x07\x06' * 10 + b'\x9b\x9b'
+    return s + bytes(c | 128 for c in b' 1 ') + b' News   ' + bytes(c | 128 for c in b' 2 ') + b' Games\x9b\x9bYour choice: '
+
+
+PAGES = {0x30: start, 0x31: cyr, 0x32: lines, 0x33: few, 0x39: rip, 0x50: petscii, 0x71: atascii}
 
 
 DIR = sys.argv[2] if len(sys.argv) > 2 else None
@@ -233,6 +251,29 @@ def files(c, f, k):
     c.sendall(b'\r\nYour choice: ')
 
 
+def xfer(c, f, k):                              # О63: the terminal is told by its user
+    ln = zmpy.Line(c, f, lambda v: P.keep('tel %02x %02x' % (v, f.read(1)[0])))
+    c.sendall(b'\r\nREADY\r\n')
+    P.keep('ready')
+    if k == 0x66:
+        b = stuff(3300)
+        put('xsent', b + b'\x1a' * (-len(b) % 128))
+        P.keep('xsent %d' % xfpy.x_send(ln, b))
+    elif k == 0x67:
+        b = xfpy.x_recv(ln)
+        put('xgot', b)
+        P.keep('xgot %d' % len(b))
+    elif k == 0x46:
+        b = stuff(3000)
+        put('psent', b)
+        P.keep('psent %d' % xfpy.p_send(ln, b, 0))
+    else:
+        b, kind, _ = xfpy.p_recv(ln)
+        put('pgot', b)
+        P.keep('pgot %d %d' % (len(b), kind))
+    c.sendall(b'\r\nDONE\r\n')
+
+
 def serve(c):
     with P.lock:
         P.conns.append(c)
@@ -262,6 +303,8 @@ def serve(c):
                 continue
             if 0x34 <= k[0] <= 0x38 or k in (b'v', b'w', b'x'):
                 files(c, f, k[0])
+            if k in (b'f', b'g', b'F', b'G'):
+                xfer(c, f, k[0])
             if k[0] in PAGES:
                 c.sendall(PAGES[k[0]]())
                 P.keep('page %c' % k[0])

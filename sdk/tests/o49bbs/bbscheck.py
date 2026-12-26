@@ -9,7 +9,9 @@ import sys
 from PIL import Image
 
 MASK = {'b1': [(400, 25 + 42 + 240, 160, 20)], 'b2': [(100, 25 + 84, 90, 24)], 'b9': [(600, 0, 200, 24)]}
-MASK.update((k, [(600, 0, 200, 24)]) for k in ('b13', 'b14', 'b15', 'b16', 'b17', 'b18', 'c3', 'c4', 'c8', 'd2'))
+MASK.update((k, [(600, 0, 200, 24)]) for k in ('b13', 'b14', 'b15', 'b16', 'b17', 'b18', 'c3', 'c4', 'c8', 'd2', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6'))
+MASK['x3'] = MASK['x3'] + [(61, 276, 129, 17)]                         # C, GOO: said again each second of the PC
+MASK.update((k, MASK[k] + [(61, 164, 129, 18)]) for k in ('x5', 'x6'))
 SAME = [('b5', 'b7'), ('b3', 'b11'), ('d8', 'd10')]                    # after the history; blinking there and back
 
 
