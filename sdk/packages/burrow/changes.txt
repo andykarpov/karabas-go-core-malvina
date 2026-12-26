@@ -1,3 +1,7 @@
+= 1.6.1 2026-12-26
+After a long page as a picture the menus, the Dock and the windows for typing did not open: fixed.
+ru После длинной страницы картинкой не открывались меню, Dock и окна для ввода: исправлено.
+uk Після довгої сторінки картинкою меню, Dock і вікна введення не відкривалися: виправлено.
 = 1.6 2026-12-25
 A modern site opens through the gateway as a picture too; links and fields work.
 ru Современный сайт через шлюз открывается и картинкой; ссылки и поля работают.

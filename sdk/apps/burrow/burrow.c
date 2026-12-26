@@ -550,6 +550,10 @@ static int load_pic;                    /* О59.3: as a picture */
 static int load_auto;                   /* and so only because all sites are */
 /* О59.3: a page as a picture: the gateway's session. The tiles live as long as such pages are shown, one page to the next */
 enum { V_NONE, V_OPEN, V_PRESS, V_MORE };
+#define SHEETS 20                       /* 320 tiles at most: tiles.py has 400 slots, a question takes up to 64 */
+#define CELLS 4                         /* a sheet: 4 x 4 tiles, 512 KB */
+#define CELL_X(k) ((k) % CELLS * TC_T)
+#define CELL_Y(k) ((k) % 16 / CELLS * TC_T)
 #define PIC_BUF 300000u                 /* the gateway sends no more than ~230 KB at once (tiles.py, MOST) */
 #define NPLACE 1500
 static struct {
@@ -571,7 +575,9 @@ static struct {
 	int want;                       /* tiles are missing on the screen, or below it */
 	int32_t seen;                   /* scroll at seen_t */
 	uint64_t seen_t;
-	mv_surface_t *s[TC_SLOTS];
+	mv_surface_t *sheet[SHEETS];    /* the tiles lie on a few big surfaces: the kernel has 256 blocks of video memory for the whole system, */
+	uint16_t used[SHEETS];          /* and a tile a block left none for the menus and the Dock (1.6). Which places of a sheet are taken */
+	uint16_t cell[TC_SLOTS];        /* a slot's place: sheet * 16 + place + 1, 0 none */
 	uint8_t ok[TC_SLOTS];           /* its picture is the one meant */
 	uint16_t fresh[TC_SLOTS];       /* those of the answer on its way */
 	int nfresh;
@@ -1042,7 +1048,12 @@ static mv_rect_t cell_draw(int r, int c, int32_t top)
 {
 	int32_t cw = V.w - c * TC_T, ch = V.h - r * TC_T;
 	mv_rect_t at = { pic_x() + c * TC_T, top - scroll + r * TC_T, cw < TC_T ? cw : TC_T, ch < TC_T ? ch : TC_T }, from = { 0, 0, at.w, at.h };
-	if (cell_ok(r, c)) mv_copy(os, at.x, at.y, V.s[V.map[r][c] - 1], &from);
+	if (cell_ok(r, c)) {
+		int k = V.cell[V.map[r][c] - 1] - 1;
+		from.x = CELL_X(k);
+		from.y = CELL_Y(k);
+		mv_copy(os, at.x, at.y, V.sheet[k / 16], &from);
+	}
 	else fill(at.x, at.y, at.w, at.h, C_BAR);
 	return at;
 }
@@ -2101,7 +2112,9 @@ static void pic_blank(void)                     /* no tile of the page is known 
 }
 static void pic_forget(void)                    /* the tiles let go: their video memory */
 {
-	for (int i = 0; i < TC_SLOTS; i++) if (V.s[i]) { mv_surface_free(V.s[i]); V.s[i] = 0; }
+	for (int i = 0; i < SHEETS; i++) if (V.sheet[i]) { mv_surface_free(V.sheet[i]); V.sheet[i] = 0; }
+	memset(V.used, 0, sizeof V.used);
+	memset(V.cell, 0, sizeof V.cell);
 	memset(V.ok, 0, sizeof V.ok);
 	V.held = V.ngone = V.sent = 0;
 	memset(V.map, 0, sizeof V.map);
@@ -2203,20 +2216,36 @@ static int pic_info(uint32_t n)                 /* the first record: the page */
 	redraw();
 	return 0;
 }
-#define KEEP 330                        /* tiles at most: tiles.py has 400 slots, a question takes up to 64 */
-static int pic_room(int s)                      /* a surface for the slot s: a new one, else the farthest tile's; -1 none */
+#define LEAVE (4u << 20)                /* video memory left to the others, once there are tiles for this screen and the next */
+static int pic_cell(int s)                      /* a free place for the slot s; -1 none */
+{
+	for (int i = 0; i < SHEETS; i++) {
+		if (!V.sheet[i]) {
+			struct mv_mem_info m = { .size = sizeof m };
+			mv_mem_info(&m);
+			if (i >= 4 && m.vram_free < LEAVE + CELLS * CELLS * TC_T * TC_T * 2) return -1;
+			if (!(V.sheet[i] = mv_surface_new(CELLS * TC_T, CELLS * TC_T, MV_FMT_RGB565, 0))) return -1;
+		}
+		for (int k = 0; k < CELLS * CELLS; k++) if (!(V.used[i] >> k & 1)) {
+			V.used[i] |= (uint16_t)(1 << k);
+			V.cell[s] = (uint16_t)(i * 16 + k + 1);
+			return 0;
+		}
+	}
+	return -1;
+}
+static int pic_room(int s)                      /* a place for the slot s: a free one, else the farthest tile's; -1 none */
 {
 	static uint16_t far[TC_SLOTS];          /* a slot's rows to the screen; 255: on no page */
 	int top = scroll / TC_T, e = -1;
-	if (V.s[s]) return 0;
-	if (V.held < KEEP && (V.s[s] = mv_surface_new(TC_T, TC_T, MV_FMT_RGB565, 0))) return 0;
+	if (V.cell[s] || !pic_cell(s)) return 0;
 	for (int i = 0; i < TC_SLOTS; i++) far[i] = 255;
 	for (int r = 0; r * TC_T < V.h && r < TC_ROWS; r++) for (int c = 0; c < TC_COLS; c++) {
 		int d = r < top ? top - r : r - top, m = V.map[r][c], x = V.hold ? next[r][c] : 0;
 		if (m && far[m - 1] > d) far[m - 1] = (uint16_t)d;
 		if (x) far[x - 1] = 0;
 	}
-	for (int i = 0; i < TC_SLOTS; i++) if (V.s[i] && (!V.ok[i] || (far[i] > 12 && V.ngone < 64)) && (e < 0 || !V.ok[i] || (V.ok[e] && far[i] > far[e]))) e = i;
+	for (int i = 0; i < TC_SLOTS; i++) if (V.cell[i] && (!V.ok[i] || (far[i] > 12 && V.ngone < 64)) && (e < 0 || !V.ok[i] || (V.ok[e] && far[i] > far[e]))) e = i;
 	if (e < 0) return -1;
 	if (V.ok[e]) {
 		V.ok[e] = 0;
@@ -2224,8 +2253,8 @@ static int pic_room(int s)                      /* a surface for the slot s: a n
 		V.gone[V.ngone++] = (uint16_t)e;
 		for (int r = 0; r < TC_ROWS; r++) for (int c = 0; c < TC_COLS; c++) if (V.map[r][c] == e + 1) V.map[r][c] = 0;
 	}
-	V.s[s] = V.s[e];
-	V.s[e] = 0;
+	V.cell[s] = V.cell[e];
+	V.cell[e] = 0;
 	return 0;
 }
 static int pic_tile(uint32_t n)                 /* the next record: a tile, seen at once */
@@ -2233,7 +2262,8 @@ static int pic_tile(uint32_t n)                 /* the next record: a tile, seen
 	int s, tw, th;
 	if (tc_tile(V.raw, n, &s, &tw, &th, V.px)) return -1;
 	if (pic_room(s)) return -2;
-	mv_put(V.s[s], 0, 0, V.px, (uint32_t)tw, (uint32_t)th, (uint32_t)tw * 2, MV_FMT_RGB565);
+	int k = V.cell[s] - 1;
+	mv_put(V.sheet[k / 16], CELL_X(k), CELL_Y(k), V.px, (uint32_t)tw, (uint32_t)th, (uint32_t)tw * 2, MV_FMT_RGB565);
 	if (!V.ok[s]) V.held++;
 	V.ok[s] = 1;
 	if (V.nfresh < TC_SLOTS) V.fresh[V.nfresh++] = (uint16_t)s;

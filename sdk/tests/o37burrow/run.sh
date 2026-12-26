@@ -155,7 +155,8 @@ mutant "О59.3: a file of a press not fetched"       's/if (!strncmp(w, "direct 
 mutant "О59.3: a press: no new page in the history" 's/if (V.run == V_PRESS) { hist_push(kept);/if (V.run == V_PRESS) {/' pgate
 mutant "О59.3: the next screen not asked before"    's/^\tif (!m \&\& (V.lost/\tif (!m) return;\n\tif (!m \&\& (V.lost/' pgate
 mutant "О59.3: F6 always as text"                   's/int pic = P.via \&\& !P.pic, i/int pic = 0, i/' pgate
-mutant "О59.3: no room: all the tiles let go"        's/if (pic_room(s)) return -2;/if (!V.s[s] \&\& !(V.s[s] = mv_surface_new(TC_T, TC_T, MV_FMT_RGB565, 0))) return -2; if (0) pic_room(s);/' pgate
+mutant "О59.3: no room: all the tiles let go"        's/if (pic_room(s)) return -2;/if (!V.cell[s] \&\& pic_cell(s)) return -2; if (0) pic_room(s);/' pgate
+mutant "О60: a tile a block of video memory"         's/^#define SHEETS 20 /#define SHEETS 320 /; s/^#define CELLS 4 /#define CELLS 1 /' pgate
 mutant "О59.3: the tiles let go not told"           's/^\t\tV.gone\[V.ngone++\] = (uint16_t)e;/\t\t(void)0;/' pgate
 mutant "О59.3: what is seen goes at a late answer"  's/V.ngone -= V.sent; /V.ngone = 0; if (V.hold) break_hold(); /; s/^static int pic_room(int s) /static void break_hold(void) { V.hold = 0; }\n&/' pgate
 mutant "О59.3: a new site not as a picture"          's/!own \&\& view_pic) via/0) via/' pgate

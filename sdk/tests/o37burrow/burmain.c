@@ -556,6 +556,13 @@ static void gset_test(unsigned long port)       /* О59.3: no gateway yet: its w
 	key(40, 0);
 	check("gset: as text: by the gateway", upto("^h> /board.png$", 1), 1);
 }
+static struct mv_mem_info mem_say(const char *what)     /* what is left for the system: menus, the Dock, other programs */
+{
+	struct mv_mem_info m = { .size = sizeof m };
+	mv_mem_info(&m);
+	say("%s: video %lu KB free, the largest %lu; SRAM %lu, %lu\n", what, (unsigned long)(m.vram_free >> 10), (unsigned long)(m.vram_largest >> 10), (unsigned long)(m.sram_free >> 10), (unsigned long)(m.sram_largest >> 10));
+	return m;
+}
 static void pic_test(int esp, unsigned long port)
 {
 	int px = cx, py = cy + 36;              /* the page's corner */
@@ -678,6 +685,13 @@ static void pic_test(int esp, unsigned long port)
 	n0 = count("^h> /pic/shot") - n0;
 	say("a long page: %ld questions\n", n0);
 	check("pic: a long page: the screen seen not asked again", n0, 24);
+	struct mv_mem_info mi = mem_say("a long page");
+	uint32_t blk[128];
+	int nb = 0;
+	while (nb < 128 && (blk[nb] = mv_vram_alloc(32, MV_VRAM_SURFACE)) != 0xFFFFFFFFu) nb++;
+	for (int k = 0; k < nb; k++) mv_vram_free(blk[k]);
+	check("pic: a long page: blocks of video memory for the others", nb, 128);      /* the kernel has 256 for all: menus did not open */
+	check("pic: a long page: video memory for the others", mi.vram_free >= 4u << 20, 1);
 	shot("pb");
 	key(0x4A, 0);
 	quiet(20000);
@@ -688,7 +702,7 @@ static void pic_test(int esp, unsigned long port)
 	check("pic: Shift+F6: nor the next ones", cfg_has("\nview "), 0);
 }
 /* О59.3: real sites by hand (tests/o37burrow/real.sh): /disk/script.txt: the address, then a command a line: w <ms>, a (until idle), s <frame>, k <key>,
- * c <x> <y> (in the window), t <letters> */
+ * c <x> <y> (in the window), t <letters>, m (the memory left) */
 static char script[2000];
 static void script_run(char *p)
 {
@@ -707,6 +721,7 @@ static void script_run(char *p)
 		else if (p[0] == 'k') key(a, z);
 		else if (p[0] == 'f') for (int k = 0; k < a; k++) { say("EMU SHOTS 1 f%03d\n", k); quiet((uint32_t)z); }     /* a film */
 		else if (p[0] == 'c') click(a, z);
+		else if (p[0] == 'm') mem_say("script");
 		else if (p[0] == 't') type(p + 2);
 		else if (p[0] == 's') { shot(p + 2); say("script: %s at %lu ms\n", p + 2, (unsigned long)(mv_time_us() / 1000)); }
 	}
