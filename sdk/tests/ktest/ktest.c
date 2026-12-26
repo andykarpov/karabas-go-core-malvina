@@ -205,6 +205,24 @@ static int32_t leaves_timers(void *arg)
 	return mv_vram_alloc(65536, 0) == 0xFFFFFFFFu ? -1 : 0;
 }
 
+/* О61: a program that takes video memory blocks until refused, and keeps them until told */
+static volatile int hog_n, hog_go;
+static volatile uint32_t hog_us;        /* the longest call */
+static int32_t vram_hog(void *arg)
+{
+	(void)arg;
+	int n = 0;
+	for (int on = 1; on && n < 2000; n += on) {
+		uint32_t t = SYS_US;
+		on = mv_vram_alloc(32, 0) != 0xFFFFFFFFu;
+		t = SYS_US - t;
+		if (t > hog_us) hog_us = t;
+	}
+	hog_n = n;
+	while (!hog_go) mv_sleep_us(1000);
+	return 0;
+}
+
 /* ---- a "driver": the kernel calls k_test_irq (os/kernel/drv.c) in every interrupt; this one signals a task from
  * supervisor mode (mv_signal through TRAP #0 in supervisor) after a number of ticks */
 static volatile mv_tid_t drv_target;
@@ -547,6 +565,23 @@ int32_t k_init_task(void *arg)
 	check("  free once the blitter is idle", vm1.vram_free, vm0.vram_free);
 	check("  then given again", (vg = mv_vram_alloc(960000, MV_VRAM_SURFACE)) == vf, 1);
 	mv_vram_free(vg);
+
+	/* О61: the last 64 blocks of the kernel's table are the system's */
+	static uint32_t vsp[80];
+	mv_tid_t hog = spawn(vram_hog, 0, 0, "vhog", 1, 0);
+	for (int i = 0; i < 3000 && !hog_n; i++) mv_sleep_us(1000);
+	int nsp = 0;
+	while (nsp < 80 && (vsp[nsp] = mv_vram_alloc(32, 0)) != 0xFFFFFFFFu) nsp++;
+	check("vram: a program takes hundreds of blocks, then is refused", hog_n > 400 && hog_n < 2000, 1);
+	check("  the system still has its 64", nsp, 64);
+	for (int i = 0; i < nsp; i++) mv_vram_free(vsp[i]);
+	say("vram: %d blocks taken by a program, the longest call %d us\n", hog_n, (int)hog_us);
+	uint32_t ht = SYS_US;
+	hog_go = 1;
+	join(hog);
+	say("vram: the program ended in %d us\n", (int)(SYS_US - ht));
+	mv_mem_info(&vm1);
+	check("  all free again", vm1.vram_free, vm0.vram_free);
 
 	/* О4: the CPU's window into video memory (VRAM_BANK) is per task */
 	VID_VRAM_BANK = 5;

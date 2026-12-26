@@ -86,6 +86,16 @@ static int until_text(const char *want, int ms)    /* the mark's text is want (m
 	for (int k = 0; k < ms / 20; k++) { if (!strcmp(__mv_wm_wx_text(), want)) return 1; quiet(20); }
 	return 0;
 }
+static int weathers(void)                          /* weather.mvx processes still at work */
+{
+	uint32_t ids[64];
+	int32_t n = mv_task_list(ids, 64), c = 0;
+	for (int32_t k = 0; k < n && k < 64; k++) {
+		struct mv_task_info ti = { .size = sizeof ti };
+		if (mv_task_info((mv_tid_t)ids[k], &ti) == 0 && !strcmp(ti.name, "weather") && ti.state != MV_TASK_DONE) c++;
+	}
+	return c;
+}
 static char cfgbase[256];
 static void cfg(const char *more)
 {
@@ -219,7 +229,11 @@ int32_t k_init_task(void *arg)
 	check("the forecast old: the mark goes", until_text("", 3000), 1);
 	__mv_wm_wx_fresh_s = 21600;
 	check("  fresh again: back", until_text(MINUS "3" DEG, 3000), 1);
-	__mv_wm_quit(0);
+	__mv_wm_quit(0);                        /* no new weather.mvx after it */
+	int left = weathers(), k61 = 0;
+	for (; k61 < 1500 && weathers(); k61++) quiet(20);
+	say("WX weather.mvx at the end: %d, waited %d ms\n", left, k61 * 20);
+	check("weather.mvx ended before the network", weathers(), 0);   /* or its exit code 1 is the kernel's last: KERNEL HALT 1 */
 	check("net ends", __mv_net_quit(), 0);
 	say("O41WEATHER END %d WRONG\n", bad);
 	__mv_fs_quit();
