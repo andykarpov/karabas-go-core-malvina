@@ -75,7 +75,11 @@ def letters(text, size, h, base, pad, first):
 
 TEXT = ("ПРИВЕТ!   ЭТО МАЛЬВИНА: 68000, 25 МГЦ, 800×600 — И НИ ОДНОГО ЛИШНЕГО ТАКТА.   ПОЛОСЫ РИСУЕТ НЕ ПРОЦЕССОР И НЕ БЛИТТЕР, "
         "А ПАЛИТРА: 8 НОВЫХ ЦВЕТОВ НА КАЖДОЙ СТРОКЕ, А В СТРОКЕ ВСЕГО 660 ТАКТОВ.   ЛОГОТИП ТЕМ ВРЕМЕНЕМ КАЧАЕТ БЛИТТЕР: "
-        "112 КОПИЙ ЗА КАДР.   А ЭТА НАДПИСЬ НЕ СТОИТ НИЧЕГО — ОДИН РЕГИСТР В КАДР...   ESC — ОБРАТНО В МАЛЬВИНУ.")
+        "112 КОПИЙ ЗА КАДР.   А ЭТА НАДПИСЬ НЕ СТОИТ НИЧЕГО — ОДИН РЕГИСТР В КАДР...   ESC — ОБРАТНО В МАЛЬВИНУ.",
+        "HELLO!   THIS IS MALVINA: 68000, 25 MHZ, 800×600 — AND NO CLOCK TO SPARE.   THE BARS ARE DRAWN NOT BY THE CPU, NOT BY THE BLITTER, "
+        "BUT BY THE PALETTE: 8 NEW COLOURS ON EVERY LINE, A LINE IS ONLY 660 CLOCKS.   MEANWHILE THE BLITTER ROCKS THE LOGO: "
+        "112 COPIES A FRAME.   AND THIS TEXT COSTS NOTHING — ONE REGISTER A FRAME...   ESC — BACK TO MALVINA.")
+SCROLL = 3135 * 4 + 32                          # part 2 (art/song.h BARS_FRAMES), 4 pixels a frame
 SH = 64
 def main():
     scr = zx_screen()
@@ -85,7 +89,7 @@ def main():
     f8 = [[int('{:08b}'.format(int(v, 16))[::-1], 2) for v in re.findall(r'0x([0-9A-Fa-f]{2})', r)] for r in rows]
     logo = letters('MALVINA', 132, 112, 103, 10, 2)
     if logo.shape[1] & 1: logo = np.pad(logo, ((0, 0), (0, 1)), constant_values=1)
-    chars = sorted(set(TEXT))
+    chars = sorted(set(''.join(TEXT)))
     gl = [letters(c, 56, SH, 50, 4, 6) for c in chars]
     c = ['/* made by tools/mkart.py: do not edit */', '#include <stdint.h>', '#include "art.h"']
     def arr(name, data, t='uint8_t'):
@@ -103,7 +107,13 @@ def main():
     arr('art_glyph', data)
     arr('art_gofs', off, 'uint32_t')
     arr('art_gw', [g.shape[1] + (g.shape[1] & 1) for g in gl])
-    arr('art_text', [chars.index(ch) for ch in TEXT])
+    arr('art_text', [chars.index(ch) for t in TEXT for ch in t])        # Russian, then English
+    arr('art_text_n', [len(t) for t in TEXT], 'uint16_t')
+    wide = {ch: g.shape[1] + (g.shape[1] & 1) - 2 * 4 + 2 for ch, g in zip(chars, gl)}
+    for t in TEXT:
+        n = sum(wide[ch] for ch in t) + 800
+        print('scroller: %d pixels of text, the part shows %d' % (n, SCROLL))
+        assert SCROLL - 700 < n <= SCROLL       # it goes off just before the last bar; a little early: an empty line till then
     open(out + '/art.c', 'w').write('\n'.join(c) + '\n')
     open(out + '/art.h', 'w').write('''/* made by tools/mkart.py: do not edit */
 #include <stdint.h>
@@ -111,15 +121,15 @@ def main():
 #define LOGO_H %d
 #define GLYPH_H %d          /* 4 bits a pixel, art_gw wide; a glyph's box overlaps the next by GLYPH_PAD * 2 - 2 */
 #define GLYPH_PAD 4
-#define TEXT_N %d
 extern const uint8_t art_zx[6912], art_font8[1024], art_logo[], art_glyph[], art_gw[], art_text[];
 extern const uint32_t art_gofs[];
-''' % (logo.shape[1], logo.shape[0], SH, len(TEXT)))
+extern const uint16_t art_text_n[2];     /* letters: Russian, then English */
+''' % (logo.shape[1], logo.shape[0], SH))
     pal = np.array([[0,0,0],[20,30,60],[0,0,0],[90,150,255],[220,235,255],[40,70,160],[0,0,0],[255,170,60],[255,240,190]], np.uint8)
-    strip = np.concatenate([gl[chars.index(ch)] for ch in TEXT[:22]], axis=1)[:, :800]
+    strip = np.concatenate([gl[chars.index(ch)] for ch in TEXT[0][:22]], axis=1)[:, :800]
     sheet = np.full((200, 800), 1, np.uint8)
     sheet[4:116, 20:20+logo.shape[1]] = logo
     sheet[130:194, :strip.shape[1]] = strip
     Image.fromarray(pal[sheet]).save(out + '/letters.png')
-    print('logo', logo.shape, 'glyphs', len(chars), 'text', len(TEXT), 'bytes', logo.size + len(data) + 7000)
+    print('logo', logo.shape, 'glyphs', len(chars), 'text', [len(t) for t in TEXT], 'bytes', logo.size + len(data) + 7000)
 main()

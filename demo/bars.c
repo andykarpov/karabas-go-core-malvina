@@ -13,6 +13,7 @@ static uint32_t ink[(GY + 256) * 7];
 static uint32_t night[GY], bar[9][32];
 static uint32_t src[2], dst[2], text, line1;
 static int tw, tick, cur, done;
+static const uint8_t *say; static int say_n;    /* the scroller's letters in the language */
 
 #define smooth(v) ((int)sm[(v) & 255])
 static uint32_t rgb(int r, int g, int b) { return (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b; }
@@ -56,8 +57,9 @@ static void prepare(void)
 	line1 = mv_vram_alloc(800);
 	src[0] = mv_vram_alloc(SW * LOGO_H); src[1] = mv_vram_alloc(SW * LOGO_H);
 	dst[0] = mv_vram_alloc(LW * LOGO_H); dst[1] = mv_vram_alloc(LW * LOGO_H);
+	say = art_text + (en ? art_text_n[0] : 0); say_n = art_text_n[en];
 	tw = 1600;
-	for (int i = 0; i < TEXT_N; i++) tw += art_gw[art_text[i]] - 2 * GLYPH_PAD + 2;
+	for (int i = 0; i < say_n; i++) tw += art_gw[say[i]] - 2 * GLYPH_PAD + 2;
 	tw = (tw + 15) & ~15;                    /* x 64 rows = whole KB */
 	text = mv_vram_alloc((uint32_t)tw * GLYPH_H);
 	uint32_t cache = mv_vram_alloc(64 * GLYPH_H);
@@ -79,8 +81,8 @@ static void prepare(void)
 		*d1 = (uint16_t)(o << 8 | 1);
 	}
 	int x = 800;
-	for (int i = 0; i < TEXT_N; i++) {
-		int g = art_text[i], w = art_gw[g];
+	for (int i = 0; i < say_n; i++) {
+		int g = say[i], w = art_gw[g];
 		const uint8_t *p = art_glyph + art_gofs[g];
 		volatile uint16_t *d = (volatile uint16_t *)VRAM(cache);
 		BLT_SRC = cache; BLT_SSTRIDE = 64; BLT_DST = text + (uint32_t)x; BLT_DSTRIDE = (uint16_t)tw;

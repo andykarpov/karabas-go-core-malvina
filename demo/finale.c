@@ -17,6 +17,7 @@
 #define BAR_BG 0x9013
 #define GAUGE_X 420                      /* the gauge: 320 pixels */
 #define GAUGE_W 320
+#define G (&greets[en])                  /* the texts in the language */
 #ifdef TEST
 #define HOLD 4
 #define END_T 8
@@ -27,8 +28,8 @@
 #define END_T 80
 #define IN 60
 #define HOLD (FINALE_FRAMES - IN - SCROLL - END_T)
-#define LETTERS greet_n
-#define SCROLL greet_stop
+#define LETTERS (G->n)
+#define SCROLL (G->stop)
 #endif
 
 extern const uint8_t bob_ball[1024];
@@ -52,24 +53,24 @@ static void inks(void)
 }
 int greet_step(void)
 {
-	if (row < greet_h) {                     /* first a clean sheet, 32 lines at a time */
-		if (!row) { if (!text_at) greet_mem(mv_vram_alloc((uint32_t)greet_h * ROW + ROW)); inks(); }
-		int n = greet_h - row < 32 ? greet_h - row : 32;
+	if (row < G->h) {                     /* first a clean sheet, 32 lines at a time */
+		if (!row) { if (!text_at) greet_mem(mv_vram_alloc((uint32_t)G->h * ROW + ROW)); inks(); }
+		int n = G->h - row < 32 ? G->h - row : 32;
 		blt_wait();
 		BLT_COLOR = 0xFF000000; BLT_DST = text_at + (uint32_t)row * ROW; BLT_DSTRIDE = ROW; BLT_W = ROW / 2; BLT_H = (uint16_t)n;
 		BLT_CMD = BLT_FILL;
 		row += n;
 #ifdef TEST
-		if (row >= 640) row = greet_h;
+		if (row >= 640) row = G->h;
 #endif
 		return 1;
 	}
 	if (letter >= LETTERS) return 0;
 	blt_wait();
-	const greet_t *g = &greet[letter++];
-	const uint8_t *s = greet_font + greet_ofs[g->g];
+	const greet_t *g = &G->at[letter++];
+	const uint8_t *s = G->font + G->ofs[g->g];
 	const uint16_t *c = ink[g->style];
-	int w = greet_w[g->g];
+	int w = G->w[g->g];
 	uint32_t at = text_at + (uint32_t)g->y * ROW + (uint32_t)(g->x * 2);
 	for (int y = 0; y < g->h; y++, at += ROW) {
 		vram_at(at);                             /* (a line never goes over the edge of the 4 MB) */
@@ -109,7 +110,7 @@ static void gauges(void)
 		box(bar_at[i], GAUGE_X - 2, 6, GAUGE_W + 4, 20, 0xF89B);
 		blt_wait();
 		vram_at(bar_at[i]);
-		cells(bar_at[i] + 4 * BAR_W * 2 + 14 * 2, free_text, free_w);
+		cells(bar_at[i] + 4 * BAR_W * 2 + 14 * 2, G->free_text, G->free_w);
 	}
 }
 static void gauge(int i, int promille, int mean)
