@@ -76,6 +76,19 @@ w.addEventListener('click',e=>{if(e.target.id=='stop')say('/stop')});setInterval
 
 
 # ---------------------------------------------------------------- this computer
+NAMED = []                                      # its addresses by its own name
+
+
+def named():
+    """asked aside: a Mac may think of its name for half a minute"""
+    while True:
+        try:
+            NAMED[:] = socket.gethostbyname_ex(socket.gethostname())[2]
+        except OSError:
+            pass
+        time.sleep(60)
+
+
 def addresses():
     """its private IPv4 addresses, first the one it goes out by (nothing is sent: UDP is only pointed there)"""
     out = []
@@ -87,11 +100,7 @@ def addresses():
         pass
     finally:
         s.close()
-    try:
-        out += socket.gethostbyname_ex(socket.gethostname())[2]
-    except OSError:
-        pass
-    good = [a for a in dict.fromkeys(out) if not a.startswith(('127.', '169.254.', '0.'))]
+    good = [a for a in dict.fromkeys(out + NAMED) if not a.startswith(('127.', '169.254.', '0.'))]
     MINE.update(good)
     return [a for a in good if ipaddress.ip_address(a).is_private]
 
@@ -284,6 +293,7 @@ def main():
                 return
     if not s:
         sys.exit('gate: no free port')
+    threading.Thread(target=named, daemon=True).start()
     addresses()
     if not v.background:
         threading.Timer(0.5, webbrowser.open, ('http://127.0.0.1:%d/' % s.server_address[1],)).start()
