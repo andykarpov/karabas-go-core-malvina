@@ -1,0 +1,36 @@
+# О60: the gateway of «Норка» as ready programs for Linux, Windows and macOS, each built and tried with a living browser on its own system
+name: gate
+on:
+  push:
+    paths: ['tools/gate/**', '.github/workflows/gate.yml', 'sdk/tests/o37burrow/pages.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, name: linux-x86_64 }
+          - { os: windows-latest, name: windows-x86_64 }
+          - { os: macos-latest, name: macos-arm64 }
+          - { os: macos-15-intel, name: macos-x86_64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.13' }
+      - run: python -m pip install -r tools/gate/requirements.txt
+      - run: python -B tools/gate/test_gate.py
+      - run: python -B tools/gate/test_chrome.py
+      - run: python -m PyInstaller --onefile --name malvina-gate --distpath dist --workpath build/pyi --specpath build tools/gate/gate.py
+      - run: python -B tools/gate/test_chrome.py dist/malvina-gate${{ runner.os == 'Windows' && '.exe' || '' }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: malvina-gate-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error

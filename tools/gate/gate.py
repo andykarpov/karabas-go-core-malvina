@@ -24,7 +24,6 @@ import ipaddress
 import os
 import re
 import select
-import shutil
 import signal
 import socket
 import ssl
@@ -39,6 +38,8 @@ import zlib
 
 from lxml import etree, html
 from PIL import Image
+
+import chrome
 
 UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'
 MAXIN, MAXPIC = 8 << 20, 16 << 20
@@ -211,28 +212,24 @@ def dom(url, lang, end):
     if not ONE.acquire(timeout=max(0, end - time.time() - 5)):
         return None
     try:
-        return chrome(url, lang, end)
+        return dumped(url, lang, end)
     finally:
         ONE.release()
 
 
-def chrome(url, lang, end):
+def dumped(url, lang, end):
     with tempfile.TemporaryDirectory(prefix='gate-', ignore_cleanup_errors=True) as d:
-        p = subprocess.Popen([ARGS.chrome, '--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', '--disable-sync', '--mute-audio', '--disable-quic',
-                              '--disable-background-networking', '--disable-component-update', '--user-data-dir=' + d, '--proxy-server=http://127.0.0.1:%d' % ARGS.proxy,
-                              '--proxy-bypass-list=<-loopback>', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--blink-settings=imagesEnabled=false',
-                              '--user-agent=' + UA, '--accept-lang=' + lang, '--window-size=1000,2000', '--timeout=15000', '--virtual-time-budget=8000', '--dump-dom', url],
-                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True)
+        p = chrome.launch([ARGS.chrome, '--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', '--disable-sync', '--mute-audio', '--disable-quic',
+                           '--disable-background-networking', '--disable-component-update', '--user-data-dir=' + d, '--proxy-server=http://127.0.0.1:%d' % ARGS.proxy,
+                           '--proxy-bypass-list=<-loopback>', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--blink-settings=imagesEnabled=false',
+                           '--user-agent=' + UA, '--accept-lang=' + lang, '--window-size=1000,2000', '--timeout=15000', '--virtual-time-budget=8000', '--dump-dom', url],
+                          stdout=subprocess.PIPE)
         try:
             out = p.communicate(timeout=max(3, end - time.time()))[0]
         except subprocess.TimeoutExpired:
             out = b''
         finally:
-            try:
-                os.killpg(p.pid, signal.SIGKILL)        # its helpers too
-            except OSError:
-                pass
-            p.wait()
+            chrome.end(p)                       # its helpers too
         return out if 0 < len(out) <= MAXIN else None
 
 
@@ -593,7 +590,6 @@ PICS = None                                     # tiles.Tiles; made at the first
 
 
 def browser():
-    import chrome
     if not ARGS.chrome:
         raise Gone('nochrome')
     return chrome.Chrome(ARGS.chrome, ARGS.proxy, UA)
@@ -611,7 +607,6 @@ def swept(tiles):
 
 def tiled(q, lang):
     global PICS
-    import chrome
     import tiles
     if q.get('u'):                              # said before Chrome starts
         _, host, port, _ = split(q['u'])
@@ -713,6 +708,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
+    allow_reuse_address = os.name != 'nt'       # there it would let two gateways have one port
 
     def handle_error(self, request, client_address):
         pass
@@ -730,13 +726,13 @@ def main():
     ARGS.allow_private = v.allow_private
     if v.pages:
         space = {}
-        with open(v.pages) as src:
+        with open(v.pages, encoding='utf-8') as src:
             exec(compile(src.read(), v.pages, 'exec'), space)
         ARGS.pages = space['Pages']
     f = Filter()
     f.start()
     ARGS.proxy = f.port
-    ARGS.chrome = None if v.no_chrome else v.chrome or next((p for p in map(shutil.which, ('google-chrome', 'chromium', 'chromium-browser')) if p), None)
+    ARGS.chrome = None if v.no_chrome else v.chrome or chrome.find()
     s = Server((v.bind, v.port), Handler)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))                    # Chrome goes with it
     print('gate: port %d, %s' % (s.server_address[1], 'Chrome for the pages of scripts' if ARGS.chrome else 'no Chrome'), flush=True)

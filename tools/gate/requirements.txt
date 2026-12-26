@@ -1,0 +1,5 @@
+# what the ready programs are built with (.github/workflows/gate.yml); gate.py itself takes the system's
+lxml==6.2.1
+pillow==13.0.0
+numpy==2.5.5
+pyinstaller==6.22.3

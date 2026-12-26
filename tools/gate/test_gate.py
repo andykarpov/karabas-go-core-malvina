@@ -90,7 +90,7 @@ import zlib
 import tiles
 
 space = {}
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'sdk', 'tests', 'o37burrow', 'pages.py')) as src:
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'sdk', 'tests', 'o37burrow', 'pages.py'), encoding='utf-8') as src:
     exec(src.read(), space)
 space['Page'].say = lambda self, what: None
 box = tiles.Tiles(space['Pages'])

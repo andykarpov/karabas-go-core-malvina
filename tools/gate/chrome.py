@@ -4,10 +4,13 @@ import base64
 import io
 import json
 import os
-import select
+import queue
+import shutil
 import signal
 import subprocess
+import sys
 import tempfile
+import threading
 import time
 
 from PIL import Image
@@ -41,6 +44,56 @@ for(const [k,v] of p=='fixed'?[['transition','none'],['opacity','0']]:[['positio
 UNHIDE = """(()=>{for(const [e,s] of window.__gate||[])if(s===null)e.removeAttribute('style');else e.setAttribute('style',s);delete window.__gate})()"""
 
 
+WIN = sys.platform == 'win32'
+
+
+def find():
+    """the program of Chrome, of Chromium, or of Edge (the same inside, and each Windows has it); None"""
+    if WIN:
+        for app in (r'Google\Chrome\Application\chrome.exe', r'Chromium\Application\chrome.exe', r'Microsoft\Edge\Application\msedge.exe'):
+            for v in ('PROGRAMFILES', 'PROGRAMFILES(X86)', 'LOCALAPPDATA'):
+                p = os.path.join(os.environ.get(v) or 'C:\\', app)
+                if os.path.isfile(p):
+                    return p
+    elif sys.platform == 'darwin':
+        for app in ('Google Chrome', 'Chromium', 'Microsoft Edge'):
+            for d in ('/Applications', os.path.expanduser('~/Applications')):
+                p = '%s/%s.app/Contents/MacOS/%s' % (d, app, app)
+                if os.path.isfile(p):
+                    return p
+    return next((p for p in map(shutil.which, ('google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge')) if p), None)
+
+
+def launch(args, **more):
+    """a browser with its helpers as one group (end() stops them all), its environment as ours was before PyInstaller"""
+    env = dict(os.environ)
+    for v in ('LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH'):
+        if getattr(sys, 'frozen', False):
+            env.pop(v, None)
+            if v + '_ORIG' in env:
+                env[v] = env.pop(v + '_ORIG')
+    if WIN:
+        more['creationflags'] = subprocess.CREATE_NO_WINDOW
+        if getattr(sys, 'frozen', False):       # the same there: our folder of libraries is not for it
+            import ctypes
+            ctypes.windll.kernel32.SetDllDirectoryW(None)
+    else:
+        more['start_new_session'] = True
+    return subprocess.Popen(args, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, **more)
+
+
+def end(p):
+    if WIN:
+        if p.poll() is None:
+            subprocess.run(['taskkill', '/F', '/T', '/PID', str(p.pid)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+    else:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    p.wait()
+
+
 class Dead(Exception):
     """the browser went, or does not answer: it is started again"""
 
@@ -66,14 +119,34 @@ class Chrome:
             os.dup2(b, 4)
             os.close(a)
             os.close(b)
-        self.p = subprocess.Popen([path, '--headless=new', '--remote-debugging-pipe', '--disable-gpu', '--no-first-run', '--disable-extensions', '--disable-sync', '--mute-audio', '--disable-quic',
+        if WIN:                                 # no numbers there: the handles, by name
+            import msvcrt
+            hs = [msvcrt.get_osfhandle(r1), msvcrt.get_osfhandle(w2)]
+            for h in hs:
+                os.set_handle_inheritable(h, True)
+            more, tell = {}, ['--remote-debugging-io-pipes=%d,%d' % tuple(hs)]          # close_fds=False: they are inherited
+        else:
+            more, tell = {'preexec_fn': pipes}, []
+        self.p = launch([path, '--headless=new', '--remote-debugging-pipe', '--disable-gpu', '--no-first-run', '--disable-extensions', '--disable-sync', '--mute-audio', '--disable-quic',
                                    '--disable-background-networking', '--disable-component-update', '--hide-scrollbars', '--disable-lcd-text', '--user-data-dir=' + self.dir.name,
-                                   '--proxy-server=http://127.0.0.1:%d' % proxy, '--proxy-bypass-list=<-loopback>', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', 'about:blank'],
-                                  preexec_fn=pipes, close_fds=False, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                         '--proxy-server=http://127.0.0.1:%d' % proxy, '--proxy-bypass-list=<-loopback>', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] + tell + ['about:blank'],
+                        close_fds=False, stdout=subprocess.DEVNULL, **more)
         os.close(r1)
         os.close(w2)
         self.w, self.r, self.buf, self.n, self.events = w1, r2, b'', 0, []
+        self.came = queue.Queue()               # a pipe cannot be waited for with a time limit on Windows: a thread reads it
+        threading.Thread(target=self.listen, daemon=True).start()
         self.navs = {}                          # how many pages each tab has opened
+
+    def listen(self):
+        k = b'-'
+        while k:
+            try:
+                k = os.read(self.r, 1 << 20)
+            except OSError:
+                k = b''
+            self.came.put(k)                    # b'': the browser went
+        os.close(self.r)
 
     def send(self, method, sid, p):
         self.n += 1
@@ -89,10 +162,12 @@ class Chrome:
     def get(self, end):
         """one message; None: the time is up"""
         while b'\0' not in self.buf:
-            if not select.select([self.r], [], [], max(0, end - time.time()))[0]:
+            try:
+                k = self.came.get(timeout=max(0, end - time.time()))
+            except queue.Empty:
                 return None
-            k = os.read(self.r, 1 << 20)
             if not k:
+                self.came.put(k)                # so it stays
                 raise Dead
             self.buf += k
         m, self.buf = self.buf.split(b'\0', 1)
@@ -130,16 +205,11 @@ class Chrome:
         return Page(self, w, h, lang)
 
     def close(self):
+        end(self.p)
         try:
-            os.killpg(self.p.pid, signal.SIGKILL)
+            os.close(self.w)
         except OSError:
             pass
-        self.p.wait()
-        for f in (self.w, self.r):
-            try:
-                os.close(f)
-            except OSError:
-                pass
         self.dir.cleanup()
 
 
