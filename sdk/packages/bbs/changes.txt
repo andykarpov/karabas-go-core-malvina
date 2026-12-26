@@ -1,4 +1,4 @@
-= 1.4 2026-12-26
+= 1.4 2026-12-27
 Boards for the Commodore 64 and the Atari: PETSCII and ATASCII, in 40 and 80 columns.
 ru Станции для Commodore 64 и Atari: PETSCII и ATASCII, 40 и 80 колонок.
 uk Станції для Commodore 64 і Atari: PETSCII та ATASCII, 40 і 80 колонок.
