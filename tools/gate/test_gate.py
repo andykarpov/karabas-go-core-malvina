@@ -26,8 +26,10 @@ def says(f, *a):
         return str(e)
 
 
-for h in ('127.0.0.1', '10.0.0.1', '192.168.1.1', '172.16.5.5', '169.254.169.254', '0.0.0.0', '[::1]', '[fe80::1]', '[fd00::1]', '[::ffff:127.0.0.1]', '100.64.0.1', '224.0.0.1', 'localhost', '2130706433', '127.1'):
+for h in ('127.0.0.1', '10.0.0.1', '192.168.1.1', '172.16.5.5', '169.254.169.254', '0.0.0.0', '[::1]', '[fe80::1]', '[fd00::1]', '[::ffff:127.0.0.1]', '100.64.0.1', '224.0.0.1', 'localhost'):
     check('private ' + h, says(gate.public, h, 80), 'private')
+for h in ('2130706433', '127.1'):               # 127.0.0.1 in odd clothes; Windows knows no such names
+    check('private ' + h, says(gate.public, h, 80) in ('private', 'host'), True)
 for h in ('1.1.1.1', '[2606:4700:4700::1111]'):
     check('public ' + h, says(gate.public, h, 80), 'ok')
 for u in ('file:///etc/passwd', 'ftp://example.org/', 'http://', 'javascript:1'):
