@@ -219,18 +219,21 @@ class Page:
         """by windows, scrolled: captureBeyondViewport makes the site's window 1 x 1 for a moment, and the site lays itself out
         anew at each picture (resize, media queries). What is fixed is seen in the first window only"""
         im, y = Image.new('RGB', (self.w, y1 - y0), (255, 255, 255)), y0
+        edge = 0 if self.k == 1 else 3          # a window's first and last rows can be half white: its size, its place are no whole pixels
         while y < y1:
-            top = self.scroll(y)
+            want = max(0, y - edge)
+            top = self.scroll(want)
             if y == y0 and y:                   # pictures that load when they are scrolled to
                 self.c.pump(self.sid, 0.4)
                 top = self.now()
             if top:                             # each time: a window may come meanwhile
                 self.js(HIDE)
             b = Image.open(io.BytesIO(base64.b64decode(self.do('Page.captureScreenshot', format='png')['data']))).convert('RGB')
-            if not 0 <= y - top < b.height:     # it does not scroll so far
+            end = b.height if top < want - 1 else b.height - edge       # it went less far: the page's end, no window after this one
+            if not 0 <= y - top < end:
                 break
-            im.paste(b.crop((0, y - top, self.w, b.height)), (0, y - y0))
-            y = top + b.height
+            im.paste(b.crop((0, y - top, self.w, end)), (0, y - y0))
+            y = top + end
         self.js(UNHIDE)
         self.scroll(0)
         return im
