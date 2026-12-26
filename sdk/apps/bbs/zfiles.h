@@ -4,6 +4,9 @@
  * Meanwhile the line is ZMODEM's: the keys are not sent. The window: the approved sketch docs/sketches/o49-bbs.png E. */
 #define ZW 418
 #define ZH 154
+#include "xfer.h"
+static struct xf XF;                    /* О63: the file goes by XMODEM or Punter: Z then only says how it is, to the window */
+static int zx;
 static struct zm Z;
 static int zon;                         /* the line is ZMODEM's */
 static mv_win_t *zw;
@@ -22,6 +25,9 @@ static uint32_t z_bn;
 static int z_pic;                       /* its type + 1; 0: a file for the user */
 static uint64_t z_soon;                 /* they begin before that */
 static int z_soon_type;
+static mv_win_t *x_w;                   /* О63: the question by which protocol */
+static mv_ui_t *x_u;
+static void x_shut(void);
 static int r_rx_open(const char *sent, uint32_t size);  /* z_name, z_path, z_part: 0, 1 not wanted, -1 */
 static int r_rx_more(uint32_t n);                       /* 0, -1: more than it may be */
 static void r_rx_done(int whole);
@@ -238,7 +244,29 @@ static int z_open(void *ctx, const char *sent, uint32_t size)
 }
 
 /* ---------------------------------------------------------------- begun, going on, ended */
-static uint32_t z_take(void *ctx, const uint8_t *b, uint32_t n) { (void)ctx; return zm_feed(&Z, b, n); }
+static void zx_same(void)
+{
+	Z.pos = XF.pos;
+	Z.on = XF.on;
+	Z.why = XF.why;
+	Z.files = XF.why == ZM_OK;
+}
+static uint32_t z_take(void *ctx, const uint8_t *b, uint32_t n)
+{
+	(void)ctx;
+	if (!zx) return zm_feed(&Z, b, n);
+	n = xf_feed(&XF, b, n);
+	zx_same();
+	return n;
+}
+static void z_tick(void)
+{
+	if (!zon) return;
+	if (!zx) { zm_tick(&Z, z_ms()); return; }
+	xf_tick(&XF, z_ms());
+	zx_same();
+}
+static const char *z_how(void) { return !zx ? "ZMODEM" : XF.proto == XF_PUNTER ? "Punter C1" : "XMODEM"; }
 static void z_begin(void)
 {
 	zon = 1;
@@ -255,6 +283,7 @@ static void z_ask(void)                 /* which file */
 {
 	struct mv_ui_file f = { sizeof f, 0, T(97, "A file for the BBS"), 0, 0 };
 	if (z_file) return;
+	x_shut();
 	z_file = mv_ui_file(u, &f);
 	if (z_file < 0) z_file = 0;
 }
@@ -263,6 +292,7 @@ static void z_off(void)                 /* the line is the terminal's again */
 	int was = z_busy();
 	zon = 0;
 	B.take = 0;
+	zx = 0;
 	if (!was) return;
 	mv_fcntl(onl_out, MV_F_SETFL, 0);
 	if (z_qa < z_qn) onl_send(z_q + z_qa, z_qn - z_qa);
@@ -290,6 +320,7 @@ static void z_over(void)
 static void z_found(void *ctx, int waits)       /* bbscore.c saw a start */
 {
 	(void)ctx;
+	x_shut();
 	if (zon) z_over();                      /* one just ended, among the same bytes */
 	z_pic = !waits && mv_time_us() < z_soon ? z_soon_type + 1 : 0;
 	z_soon = 0;                             /* for this once */
@@ -299,8 +330,9 @@ static void z_found(void *ctx, int waits)       /* bbscore.c saw a start */
 }
 static void z_drop(void)                /* the connection goes */
 {
+	x_shut();
 	if (!zon) return;
-	zm_gone(&Z);
+	if (zx) { xf_gone(&XF); zx_same(); } else zm_gone(&Z);
 	z_qa = z_qn = 0;
 	z_off();
 	z_shut();
@@ -308,8 +340,8 @@ static void z_drop(void)                /* the connection goes */
 static void z_go(void)                  /* the program's loop: what goes out, what waits too long, the window */
 {
 	if (!zon) return;
-	zm_tick(&Z, z_ms());
-	for (int k = 0; k < 8 && z_out() && zm_pump(&Z); k++) {}
+	z_tick();
+	for (int k = 0; k < 8 && z_out() && !zx && zm_pump(&Z); k++) {}
 	if (!Z.on) { z_over(); return; }
 	if (Z.why == ZM_CANCEL) z_shut();
 	else if (zw && !*z_said && mv_time_us() - z_shown > 300000) z_text();
@@ -354,11 +386,145 @@ static void z_start_send(const char *path)
 	z_wait = 0;
 	z_window();
 }
+
+/* ---------------------------------------------------------------- О63: XMODEM, Punter: neither says that it begins, nor the file's name: the user does.
+ * The windows: the approved sketch docs/sketches/o63-files.png B, C */
+#define XW 418
+#define XH 192
+static char x_path[300];                /* the file to send; "": one is received */
+static uint32_t x_size;
+static int x_list[2];                   /* the protocols as they are in the window */
+static int32_t x_nm, x_pr, x_ty, x_tl, x_ok, x_no;
+static void x_shut(void)
+{
+	if (x_u) mv_ui_free(x_u);
+	if (x_w) mv_win_close(x_w);
+	x_u = 0;
+	x_w = 0;
+}
+static void x_text(void)
+{
+	mv_surface_t *s = x_w ? mv_win_surface(x_w) : 0;
+	const int tx = *x_path != 0, y = tx ? 138 : 104;
+	const char *t[2] = { tx ? T(141, "The BBS must be waiting for the file already.") : T(139, "First begin the transfer on the BBS and choose the same"),
+	                     tx ? "" : T(140, "protocol there. It does not tell the file's name.") };
+	if (!s) return;
+	mv_rect_t r = { 16, y - 12, XW - 32, tx ? 16 : 32 };
+	mv_fill(s, &r, C_PAGE);
+	for (int i = 0; i < 2; i++) mv_text(s, r11, 16, y + 16 * i, t[i], mv_text_fit(r11, t[i], -1, XW - 32), C_DIM);
+	if (tx) {
+		char b[40];
+		const char *n = strrchr(x_path, '/') + 1;
+		int fit = mv_text_fit(b13, n, -1, XW - 110 - 90), wd = mv_text_width(b13, n, fit);
+		mv_rect_t f = { 110, 14, XW - 126, 24 };
+		mv_fill(s, &f, C_PAGE);
+		mv_text(s, b13, 110, 30, n, fit, ONL_C_TXT);
+		snprintf(b, sizeof b, T(86, "%lu KB"), (unsigned long)((x_size + 1023) / 1024));
+		mv_text(s, r13, 110 + wd + 10, 30, b, -1, C_DIM);
+	}
+	mv_win_update(x_w, 0);
+}
+static void x_kind(void)                /* the file's kind: only Punter tells it */
+{
+	const int on = *x_path && x_list[mv_ui_get(x_u, x_pr) == 1] == XF_PUNTER;
+	mv_ui_show(x_u, x_tl, on);
+	mv_ui_show(x_u, x_ty, on);
+}
+static void x_open(const char *path)    /* path 0: to receive */
+{
+	static const char *const nm[2] = { [XF_XMODEM] = "XMODEM", [XF_PUNTER] = "Punter C1 (Commodore)" };
+	const int tx = path != 0, pet = B.cp == BB_PET40 || B.cp == BB_PET80;
+	const char *e = path ? strrchr(path, '.') : 0;
+	struct mv_stat st = { .size = sizeof st };
+	if (zon || !up_at || x_w) return;
+	if (z_ended) z_shut();
+	if (zw) return;
+	snprintf(x_path, sizeof x_path, "%s", path ? path : "");
+	x_size = tx && mv_stat(path, &st) >= 0 ? (uint32_t)st.bytes : 0;
+	x_list[0] = pet ? XF_PUNTER : XF_XMODEM;
+	x_list[1] = pet ? XF_XMODEM : XF_PUNTER;
+	struct mv_win_new n = { sizeof n, tx ? T(133, "Send a file") : T(132, "Receive a file"), MV_WIN_CENTER, MV_WIN_CENTER, XW, XH, MV_WIN_DECOR | MV_WIN_DIALOG, MV_FMT_RGB565, 255, 0, 0 };
+	if (!(x_w = mv_win_open(&n))) return;
+	if (!(x_u = mv_ui_new(x_w))) { x_shut(); return; }
+	struct mv_ui_item it = { .size = sizeof it };
+	it.kind = MV_UI_LABEL; it.x = 16; it.y = 18; it.w = 90; it.text = tx ? T(134, "File:") : T(145, "Name:");
+	mv_ui_add(x_u, &it);
+	it.y = 54; it.text = T(135, "Protocol:");
+	mv_ui_add(x_u, &it);
+	it.y = 90; it.text = T(136, "Kind of file:"); it.flags = MV_UI_HIDDEN;
+	x_tl = mv_ui_add(x_u, &it);
+	it.flags = 0;
+	x_nm = 0;
+	if (!tx) {
+		it.kind = MV_UI_FIELD; it.x = 110; it.y = 12; it.w = XW - 126; it.text = ""; it.max = 60;
+		x_nm = mv_ui_add(x_u, &it);
+	}
+	it.kind = MV_UI_DROP; it.x = 110; it.y = 48; it.w = XW - 126; it.text = ""; it.max = 0;
+	x_pr = mv_ui_add(x_u, &it);
+	const char *p[2] = { nm[x_list[0]], nm[x_list[1]] }, *k[2] = { T(137, "PRG — a program"), T(138, "SEQ — data, text") };
+	mv_ui_items(x_u, x_pr, p, 2);
+	it.y = 84; it.flags = MV_UI_HIDDEN;
+	x_ty = mv_ui_add(x_u, &it);
+	mv_ui_items(x_u, x_ty, k, 2);
+	mv_ui_set(x_u, x_ty, e && (!strcasecmp(e, ".seq") || !strcasecmp(e, ".txt")));
+	it.kind = MV_UI_BUTTON; it.y = XH - 40; it.x = XW - 15 - 120; it.w = 120; it.flags = MV_UI_DEFAULT; it.text = tx ? T(143, "Send") : T(142, "Receive");
+	x_ok = mv_ui_add(x_u, &it);
+	it.x -= 110; it.w = 100; it.flags = MV_UI_CANCEL; it.text = T(205, "Cancel");
+	x_no = mv_ui_add(x_u, &it);
+	x_kind();
+	mv_ui_focus(x_u, tx ? x_ok : x_nm);
+	mv_ui_draw(x_u);
+	x_text();
+}
+static void x_go(void)
+{
+	char n[200], p[300];
+	const int proto = x_list[mv_ui_get(x_u, x_pr) == 1], type = mv_ui_get(x_u, x_ty) == 1, tx = *x_path != 0;
+	struct mv_stat st = { .size = sizeof st };
+	*n = 0;
+	if (!tx) {
+		mv_ui_text_get(x_u, x_nm, n, sizeof n);
+		if (!n[strspn(n, " .")]) { mv_ui_focus(x_u, x_nm); return; }
+	}
+	snprintf(p, sizeof p, "%s", x_path);
+	x_shut();
+	if (zon || !up_at) return;
+	memset(&Z, 0, sizeof Z);
+	Z.kind = tx ? ZM_SEND : ZM_RECV;
+	Z.on = 1;
+	zx = 1;
+	z_pic = 0;
+	XF.proto = proto;
+	z_begin();
+	if (!tx) { xf_recv(&XF, &z_io, proto, n, z_ms()); zx_same(); return; }
+	const char *s = strrchr(p, '/');
+	snprintf(z_name, sizeof z_name, "%s", s + 1);
+	snprintf(n, sizeof n, "%.*s", (int)(s - p), p);
+	snprintf(z_dir, sizeof z_dir, T(84, "from %s"), n);
+	z_bn = 0;
+	z_t1 = mv_time_us();
+	z_fd = mv_open(p, MV_O_RDONLY, 0);
+	int no = z_fd < 0 || mv_fstat(z_fd, &st) < 0 || st.bytes > 0xFFFFFFFFu;
+	Z.size = no ? 0 : (uint32_t)st.bytes;
+	xf_send(&XF, &z_io, proto, Z.size, type, z_ms());
+	if (no) { XF.on = 0; XF.why = ZM_DISK; }
+	zx_same();
+	z_window();
+}
+static void x_event(const struct mv_event *ev)
+{
+	struct mv_ui_act a = { .size = sizeof a };
+	if (ev && ev->type == MV_EV_CLOSE) { x_shut(); return; }
+	if (mv_ui_event(x_u, ev, &a) != 1) return;
+	if (a.what == MV_UI_CHANGE && a.id == x_pr) { x_kind(); x_text(); }
+	else if ((a.what == MV_UI_PRESS && a.id == x_ok) || a.what == MV_UI_ENTER) x_go();
+	else if (a.what == MV_UI_PRESS && a.id == x_no) x_shut();
+}
 static void z_answer(int32_t v)         /* the question's */
 {
 	char p[300];
 	z_file = 0;
-	if (v == 0 && mv_ui_file_path(u, p, sizeof p) > 0) { z_start_send(p); return; }
+	if (v == 0 && mv_ui_file_path(u, p, sizeof p) > 0) { if (z_wait) z_start_send(p); else x_open(p); return; }
 	if (z_wait && mv_time_us() - z_wait < 60000000 && !zon) say("\30\30\30\30\30\30\30\30\b\b\b\b\b\b\b\b\b\b", 18);      /* no: the BBS need not wait */
 	z_wait = 0;
 }
@@ -368,6 +534,6 @@ static void z_event(const struct mv_event *ev)  /* its window's (0: a tick) */
 	if (ev && ev->type == MV_EV_CLOSE) { a.what = MV_UI_PRESS; a.id = z_ended ? z_ok : z_no; }
 	else if (mv_ui_event(zu, ev, &a) != 1) return;
 	if (a.what != MV_UI_PRESS) return;
-	if (a.id == z_no) zm_cancel(&Z);
+	if (a.id == z_no) { if (zx) { xf_cancel(&XF); zx_same(); } else zm_cancel(&Z); }
 	z_shut();
 }

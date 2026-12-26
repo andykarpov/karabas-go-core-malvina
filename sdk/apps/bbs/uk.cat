@@ -135,8 +135,6 @@
 97 Файл для BBS
 # Send a file…
 98 Надіслати файл…
-# First ask the BBS to take a file (Upload), by ZMODEM. When it waits for it, the question which file comes by itself.
-99 Спершу попросіть BBS прийняти файл (Upload) за протоколом ZMODEM. Коли вона його чекатиме, запитання, який файл надіслати, з’явиться саме.
 # The file was not received whole, it is not kept.
 100 Файл прийнято не повністю, його не збережено.
 # RIP graphics
@@ -181,6 +179,38 @@
 126 F5 — спочатку
 # NAPLPS: Terminus Font © 2010 Dimitar Zhekov, SIL OFL 1.1
 127 NAPLPS: Terminus Font © 2010 Dimitar Zhekov, SIL OFL 1.1
+# For a Commodore 64: news, Wikipedia, games; no name asked
+130 Для Commodore 64: новини, Вікіпедія, ігри; ім’я не потрібне
+# The door to several boards on Ataris; no name asked
+131 Двері до кількох станцій на Atari; ім’я не потрібне
+# Receive a file
+132 Прийняти файл
+# Send a file
+133 Надіслати файл
+# File:
+134 Файл:
+# Protocol:
+135 Протокол:
+# Kind of file:
+136 Вид файлу:
+# PRG — a program
+137 PRG — програма
+# SEQ — data, text
+138 SEQ — дані, текст
+# First begin the transfer on the BBS and choose the same
+139 Спочатку почніть передачу на станції й виберіть там той самий
+# protocol there. It does not tell the file's name.
+140 протокол. Імені файлу станція не повідомляє.
+# The BBS must be waiting for the file already.
+141 Станція має вже чекати на файл.
+# Receive
+142 Прийняти
+# Send
+143 Надіслати
+# Receive a file…
+144 Прийняти файл…
+# Name:
+145 Ім’я:
 # %s: not found
 200 %s: не знайдено
 # %s:%s: no connection

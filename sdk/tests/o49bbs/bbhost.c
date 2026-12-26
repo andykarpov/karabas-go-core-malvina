@@ -5,6 +5,7 @@
 #include <string.h>
 #include "bbscore.h"
 
+#define RT_A 256        /* rt_font: an Atari's */
 static uint32_t ring[BB_LINES * BB_W];
 static struct bb B;
 static char sent[400];
@@ -186,12 +187,101 @@ int main(void)
 	IN("\xFF\xFC\x00\xFF\xFE\x00");
 	ok("taken back: answered", sent + 10, "fffe00" "fffc00");
 
+	/* О63: PETSCII, ATASCII (retro.h) */
+	fresh(BB_PET40);
+	IN("hELLO \xC1\xD3\r\x0E");
+	text("PETSCII: small and capital letters, the set for all of the screen", "Hello AS\n");
+	IN("\x8E");
+	text("... the first set: pictures where capitals were", "\xE2\x94\x82" "ELLO " "\xE2\x99\xA0\xE2\x99\xA5\n");
+	at("... Return", 0, 1);
+	IN("\x93\x1C" "A\x12" "B\x9A" "C\rD\x12\x8D" "E");
+	look("PETSCII: red", 0, 0, "2 on 0");
+	look("... reversed", 1, 0, "0 on 2");
+	look("... light blue, reversed", 2, 0, "0 on 14");
+	look("... Return ends it", 0, 1, "14 on 0");
+	look("... Shift+Return does not", 0, 2, "0 on 14");
+	IN("\x93" "ABCDEF\x9D\x9D\x14\x94-\x13\x1D\x11.");
+	text("DEL, INST, the moves, home", "ABC-EF\n .\n");
+	memset(s, 'A', 40);
+	IN("\x93");
+	in(s, 40);
+	at("the 40th: the next line", 0, 1);
+	IN("\x14");
+	at("DEL at the left edge: the line above", 39, 0);
+	IN("\x13\x9D\x91\x14");
+	at("the corner holds", 0, 0);
+	for (int i = 0; i < 25; i++) IN("\r");
+	num("at the bottom: into the history", (int)B.total, 1);
+	IN("\x93\xFF\x7E\x5C\xA0\x12 \x92\xDD");
+	text("pi (twice), the pound, a hard space, a full place, a line", "\xCF\x80\xCF\x80\xC2\xA3 \xE2\x96\x88\xE2\x94\x82\n");
+	key("typed: a small letter", 'a', "41");
+	key("typed: a capital", 'A', "c1");
+	key("typed: a digit", '7', "37");
+	key("typed: no such one", '{', "");
+	sent[0] = 0;
+	bb_binary(&B);
+	bb_send(&B, (const uint8_t *)"\r\xFF", 2);
+	ok("no telnet: a file's bytes as they are", sent, "0dff");
+	fresh(BB_PET80);
+	for (int i = 0; i < 80; i++) IN("A");
+	at("80 columns", 0, 1);
+	fresh(BB_PET40);
+	IN("\xFF\xFD\x1F" "A\xFF\xFF");
+	text("telnet from the first byte: spoken", "A\xCF\x80\n");
+	ok("... the size: 40 x 25", sent, "fffb1f" "fffa1f00280019fff0");
+	fresh(BB_PET40);
+	IN("\xFF" "A\xFF\xFD");
+	num("a 255 first, no command: a picture", B.x, 4);
+	ok("... nothing answered", sent, "");
+	zm(BB_PET40);
+	IN("**\030B00");
+	num("no ZMODEM here", waits, -1);
+
+	fresh(BB_ATA40);
+	IN("Hi\xC8\xE9\x9B\x1B\x7D\x1B\x1C\x1B\x9Bx");
+	text("ATASCII: ESC shows what follows, but not the line's end", "HiHi\n\xE2\x86\xB0\xE2\x86\x91\nx\n");
+	look("... the high bit: reversed", 2, 0, "0 on 15");
+	IN("}\x1C" "a\x1E\x1E\x1E" "b\x1D" "c\x1F\x1F");
+	at("... the moves go round, no scrolling; the 40th: the next line", 2, 1);
+	num("... up from the top is row 24", BB_GLYPH(bb_line(&B, 23, 0)[0]) == RT_A + 'a', 1);
+	num("... left from the edge is column 40", BB_GLYPH(bb_line(&B, 23, 0)[38]) == RT_A + 'b', 1);
+	IN("}1\x9B" "2\x9B" "3\x1C\x9C");
+	text("a line taken out", "1\n3\n");
+	at("... the cursor at its beginning", 0, 1);
+	IN("\x9D" "ab\x7E" "cd\x1E\x1E\xFE\xFF-\xFD");
+	text("a line put in; back, a place out, a place in", "1\na-d\n3\n");
+	IN("}\x7F.\x1F\x9F\x9B\x7F:\x7F|");
+	text("the tabs, one of its own", "        .\n        : |\n");
+	for (int i = 0; i < 24; i++) IN("\x9B");
+	num("24 rows", (int)B.total, 2);
+	key("typed: a", 'a', "61");
+	key("typed: { would clear the screen or so", '}', "");
+	fresh(BB_ATA80);
+	num("80 x 25", B.w * 100 + B.h, 8025);
+	fresh(BB_CP437);
+	IN("one\r\n");
+	bb_cp(&B, BB_PET40);
+	IN("A\r");
+	text("another machine chosen: from the beginning", "A\n");
+	bb_cp(&B, BB_PET80);
+	bb_cp(&B, BB_CP437);
+	IN("\033[1;80Hx");
+	text("... and back", "                                                                               x\n");
+
 	srand(1);
+	for (int i = 0; i < 400000; i++) {
+		uint8_t c = (uint8_t)rand();
+		if (i % 5000 == 0) { bb_init(&B, ring, BB_PET40 + rand() % 4); B.send = 0; }
+		bb_feed(&B, &c, 1);
+		if (B.x < 0 || B.x >= B.w || B.y < 0 || B.y >= B.h) { bad++; printf("  WRONG at %d\n", i); break; }
+		for (int x = 0; i % 100 == 0 && x < B.w; x++) if (BB_GLYPH(bb_line(&B, B.y, 0)[x]) >= 384) { bad++; printf("  WRONG glyph at %d\n", i); i = 400000; }
+	}
+	num("PETSCII, ATASCII: random bytes: on the screen", bad, bad);
 	fresh(BB_CP437);
 	for (int i = 0; i < 400000; i++) {
 		static const char C[] = "\033\033\033[[[[;;?!0123456789ABCDHJKLMPSTX@rsumnt|\r\n\b\t\014\xFF\xFA\xF0x";
 		uint8_t c = rand() % 8 ? (uint8_t)C[(unsigned)rand() % (sizeof C - 1)] : (uint8_t)rand();
-		if (i % 5000 == 0) { B.cp = rand() % BB_CPS; sent[0] = 0; B.send = 0; }
+		if (i % 5000 == 0) { B.cp = rand() % BB_PET40; sent[0] = 0; B.send = 0; }
 		bb_feed(&B, &c, 1);
 		if (B.x < 0 || B.x >= BB_W || B.y < 0 || B.y >= BB_H || B.st >= B.sb) { bad++; printf("  WRONG at %d\n", i); break; }
 	}

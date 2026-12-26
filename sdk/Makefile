@@ -1524,7 +1524,7 @@ $(O4)/o49bbs.mvx: $(O49BS)/bbmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHD
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/bbblobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o49bbs.elf $(KOBJ) $(O4)/bbmain.o $(O4)/bbblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o49bbs.elf $@ --cross $(CROSS) >/dev/null
-o49bbs: $(O4)/o49bbs.mvx $(O4)/bbs.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) apps/bbs/ru.cat $(O49BS)/run.sh $(O49BS)/bbssrv.py $(O49BS)/nappage.py tests/o46plasma/platosrv.py $(O49BS)/bbhost.c $(O49BS)/zmhost.c $(O49BS)/zmreal.c $(O49BS)/zmreal.py $(O49BS)/zmpy.py $(O49BS)/bbscheck.py $(wildcard $(O49BS)/ref/*)
+o49bbs: $(O4)/o49bbs.mvx $(O4)/bbs.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) apps/bbs/ru.cat $(O49BS)/run.sh $(O49BS)/bbssrv.py $(O49BS)/nappage.py tests/o46plasma/platosrv.py $(O49BS)/bbhost.c $(O49BS)/zmhost.c $(O49BS)/zmreal.c $(O49BS)/zmreal.py $(O49BS)/zmpy.py $(O49BS)/xfpy.py $(O49BS)/xfhost.c $(O49BS)/xfreal.c $(O49BS)/xfreal.py $(O49BS)/bbscheck.py $(wildcard $(O49BS)/ref/*)
 	@$(O49BS)/run.sh $(O4) $(EMU) $(O4)/o49bbs.mvx $(O4)/bbs.mvx "$(MAKE) -s -C $(CURDIR) bbs-mut" $(O4)/font.img $(O3)/sd2a.img
 .PHONY: o49bbs
 # Н1.4 board: fetchcheck.mvx (tests/n1board) for /System/Bin of the board image (tests/n1board/mk_n1_img.sh)
@@ -1803,8 +1803,8 @@ BBS_SRC ?= $(BBSAPP)/bbs.c
 BBSCORE_SRC ?= $(BBSAPP)/bbscore.c
 BBSZM_SRC ?= $(BBSAPP)/zmodem.c
 BBS_OUT ?= $(O4)/bbs
-BBSRIP := rip ripcmd riptext ripfile nap
-$(O4)/bbs.mvx: $(BBSAPP)/bbs.c $(BBSAPP)/ripscr.h $(BBSAPP)/napscr.h $(BBSRIP:%=$(BBSAPP)/%.c) $(BBSRIP:%=$(BBSAPP)/%.h) $(BBSAPP)/ripfont.h $(BBSAPP)/ripcell.h $(BBSAPP)/napfont.h $(KB)/snd.h $(BBSAPP)/zfiles.h $(BBSAPP)/zmodem.c $(BBSAPP)/zmodem.h $(BBSAPP)/bbscore.c $(BBSAPP)/bbscore.h $(BBSAPP)/bbfont.h apps/online/online.h $(BBSAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/bbs/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+BBSRIP := rip ripcmd riptext ripfile nap xfer
+$(O4)/bbs.mvx: $(BBSAPP)/bbs.c $(BBSAPP)/ripscr.h $(BBSAPP)/napscr.h $(BBSRIP:%=$(BBSAPP)/%.c) $(BBSRIP:%=$(BBSAPP)/%.h) $(BBSAPP)/ripfont.h $(BBSAPP)/ripcell.h $(BBSAPP)/napfont.h $(KB)/snd.h $(BBSAPP)/zfiles.h $(BBSAPP)/zmodem.c $(BBSAPP)/zmodem.h $(BBSAPP)/bbscore.c $(BBSAPP)/bbscore.h $(BBSAPP)/bbfont.h $(BBSAPP)/retro.h $(BBSAPP)/retrofont.h apps/online/online.h $(BBSAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/bbs/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s bbs-mut BBS_SRC=$(BBSAPP)/bbs.c BBSCORE_SRC=$(BBSAPP)/bbscore.c BBS_OUT=$(O4)/bbs
 bbs-mut:
 	@mkdir -p $(BBS_OUT).d

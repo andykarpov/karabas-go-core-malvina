@@ -1,3 +1,13 @@
+= 1.4 2026-12-27
+Boards for the Commodore 64 and the Atari: PETSCII and ATASCII, in 40 and 80 columns.
+ru Станции для Commodore 64 и Atari: PETSCII и ATASCII, 40 и 80 колонок.
+uk Станції для Commodore 64 і Atari: PETSCII та ATASCII, 40 і 80 колонок.
+Two of them in the list, without an account: RetroCampus and Atari BBS Gateway.
+ru Две такие в списке, без регистрации: RetroCampus и Atari BBS Gateway.
+uk Дві такі у списку, без реєстрації: RetroCampus і Atari BBS Gateway.
+Files by XMODEM and Punter C1: the menu Connection, Receive a file and Send a file.
+ru Файлы по XMODEM и Punter C1: меню «Связь», «Принять файл» и «Отправить файл».
+uk Файли за XMODEM і Punter C1: меню «Зв’язок», «Прийняти файл» і «Надіслати файл».
 = 1.3.1 2026-12-24
 Four more places in the list, all without an account: Elevenses, Eternal BBS, Star Wars ASCII, Telehack.
 ru В списке ещё четыре, все без регистрации: Elevenses, Eternal BBS, Star Wars ASCII, Telehack.
