@@ -1,7 +1,10 @@
 = 1.6 2026-12-25
-A site through the gateway opens as a picture too: it looks as in a modern browser, links and fields work. The gateway's program is newer as well.
-ru Сайт через шлюз открывается и картинкой: вид как в современном браузере, ссылки и поля работают. Программу шлюза нужно обновить тоже.
-uk Сайт через шлюз відкривається і картинкою: вигляд як у сучасному браузері, посилання й поля працюють. Програму шлюзу треба оновити теж.
+A modern site opens through the gateway as a picture too; links and fields work.
+ru Современный сайт через шлюз открывается и картинкой; ссылки и поля работают.
+uk Сучасний сайт через шлюз відкривається і картинкою; посилання й поля працюють.
+The gateway's program is newer as well: update it too.
+ru Программа шлюза тоже новая: обновите и её.
+uk Програма шлюзу теж нова: оновіть і її.
 F6: as text or as a picture. Shift+F6: through the gateway or without it.
 ru F6 — текстом или картинкой. Shift+F6 — через шлюз или без него.
 uk F6 — текстом або картинкою. Shift+F6 — через шлюз або без нього.
@@ -11,9 +14,9 @@ uk Сторінка картинкою: Ctrl + − 0 змінюють розмі
 A page as a picture is not drawn twice any more, and a long one not anew in its middle.
 ru Страница картинкой больше не рисуется дважды, а длинная — заново посередине.
 uk Сторінка картинкою більше не малюється двічі, а довга — заново посередині.
-The gateway's address is set in a window: «View → Gateway…», with a check that it answers.
-ru Адрес шлюза задаётся в окне «Вид → Шлюз…»; там же видно, отвечает ли он.
-uk Адреса шлюзу задається у вікні «Вигляд → Шлюз…»; там же видно, чи він відповідає.
+The gateway's address is set in a window: «View → Gateway…», with a check that it answers. How to set it up: tools/gate in the system's repository on GitHub.
+ru Адрес шлюза задаётся в окне «Вид → Шлюз…»; там же видно, отвечает ли он. Как поставить шлюз: папка tools/gate в репозитории системы на GitHub.
+uk Адреса шлюзу задається у вікні «Вигляд → Шлюз…»; там же видно, чи він відповідає. Як поставити шлюз: тека tools/gate у репозиторії системи на GitHub.
 = 1.5 2026-12-25
 Sites built by scripts open as text through a gateway: the program tools/gate/gate.py on a computer of the home network, its address in burrow.cfg.
 ru Сайты на скриптах открываются текстом через шлюз — программу tools/gate/gate.py на домашнем компьютере; её адрес — в burrow.cfg.

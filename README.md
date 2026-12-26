@@ -25,6 +25,11 @@ Status: built for the **Karabas Mini G**, **Mini** (before rev.G) and **Go**; ch
 2. Put the disk image at `/malvina/disk.img` on the card (`sdk/tests/o6demo/mk_o6_img.sh` makes it, see below).
 3. Choose Malvina in the core menu.
 
+## Modern sites in Burrow
+
+Burrow, the browser, opens sites built by scripts through a gateway: a program on a computer of the home network. How to set it
+up: [tools/gate/README.md](tools/gate/README.md).
+
 ## The book
 
 All of it is in the book, in Russian and English: the user guide, BASIC and Lua, the machine and its registers, the
