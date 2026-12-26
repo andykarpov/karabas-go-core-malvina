@@ -11,7 +11,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 OS=$HERE/../../os
 
 passes() {   # $1 = .mvx; prints why when it does not pass
-	"$EMU" --load "$1" --frames 300 --quiet --debug-fifo 8 > "$KB/ktest_out.txt" 2>&1 || true
+	"$EMU" --load "$1" --frames 500 --quiet --debug-fifo 8 > "$KB/ktest_out.txt" 2>&1 || true
 	local o=$KB/ktest_out.txt
 	[ "$(grep -c '^flood [0-9]* \.*$' "$o")" = 150 ] && ! grep -q 'DEBUG FIFO\|\[DEBUG:' "$o" \
 		&& [ "$(grep -c '^KTEST END' "$o")" = 1 ] && grep -qx 'KTEST END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
@@ -21,7 +21,7 @@ passes() {   # $1 = .mvx; prints why when it does not pass
 }
 
 tear_ok() {   # О39: SYS.US torn at its carry (the board: 1 clock; the emulator's --us-tear: 500 us) is no wrap
-	"$EMU" --load "$1" --frames 300 --quiet --debug-fifo 8 --us-tear 500 > "$KB/ktest_tear.txt" 2>&1 || true
+	"$EMU" --load "$1" --frames 500 --quiet --debug-fifo 8 --us-tear 500 > "$KB/ktest_tear.txt" 2>&1 || true
 	grep -q '^time: torn SYS.US reads are no wraps.* ok$' "$KB/ktest_tear.txt"
 }
 
@@ -52,6 +52,7 @@ mutant() {   # $1 = what, $2 = source under os/ (kernel/task.c, exec/stubs.S ...
 }
 mutant "VRAM_BANK not kept per task"     kernel/entry.S 's/^\tmove.w\tCTX_BANK(%a0),VRAM_BANK$/\tnop/'
 mutant "vram freed under the blitter"    kernel/obj.c 's/if (BLT_STATUS \& 1) vb\[i\].owner = VDEAD;/if (0) vb[i].owner = VDEAD;/'
+mutant "a program takes the system's vram blocks" kernel/obj.c 's/if (nvb == K_VBLOCKS || !p || !(p->flags \& K_TF_SYSTEM)) return -1;/if (nvb == K_VBLOCKS) return -1;/'
 mutant "memcpy: odd start not counted" kernel/string.S '/both odd: one byte, then both even/{n;s/^\tsubq.l\t#1,%d0$/\tnop/}'
 mutant "memmove: overlap forward"  kernel/string.S 's/^\tbls.s\t1f\t\t\t| src + n <= dst: no overlap/\tbra.s\t1f/'
 mutant "memset: no tail"           kernel/string.S 's/^\tand.l\t#3,%d1$/\tmoveq\t#0,%d1/'

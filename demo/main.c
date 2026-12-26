@@ -70,6 +70,7 @@ void shot(int frame)
 
 int main(void)
 {
+	lang_read();
 	mv_video_mode(MV_MODE_800x600);
 	mv_irq_disable();
 	VID_BACKCOL = 0;

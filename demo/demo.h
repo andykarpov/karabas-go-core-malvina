@@ -12,6 +12,8 @@ uint32_t beam(const uint32_t *ground, const uint32_t *ink, void (*step)(void));
 uint32_t beam16(const uint32_t *const *lines, void (*step)(void));       /* 600 pointers to 16 colours each */
 void pal256(const uint32_t *p);         /* the whole palette: ~7 lines */
 extern uint32_t lost;                   /* lines lost so far: 0, or a step is too long */
+extern int en;                          /* lang.c: the texts are English (1) or Russian (0) */
+void lang_read(void);
 void leave(void) __attribute__((noreturn));   /* a soft reset: the ROM starts AUTORUN.MVX (Malvina) again */
 int keys(void);                         /* Esc: leaves; 1: Space or Enter pressed */
 void win(int n, int x, int y, int w, int h, uint32_t base, int stride, int on);   /* CLUT8, opaque */

@@ -331,7 +331,8 @@ static int32_t c_timer_stop(uint32_t *a, struct k_task *c)
 /* ---------------------------------------------------------------- video memory */
 #define VRAM_SIZE  0x2000000u
 #define VRAM_BANK  0x400000u
-#define K_VBLOCKS  256
+#define K_VBLOCKS  512
+#define K_VSPARE   64                   /* О61: the last blocks of the table are the system's (init, fs, wm, snd): a program with hundreds of surfaces leaves the menus and the Dock */
 struct vblk { uint32_t addr, size; mv_tid_t owner; };
 static struct vblk vb[K_VBLOCKS];       /* by address */
 static int nvb;
@@ -358,9 +359,13 @@ static void vdrop(int i)
 static int32_t c_valloc(uint32_t *a, struct k_task *c)       /* (size, flags) */
 {
 	uint32_t size = (a[0] + 31) & ~31u;
-	if (!size || size > VRAM_SIZE || nvb == K_VBLOCKS) return -1;
+	if (!size || size > VRAM_SIZE) return -1;
 	if ((a[1] & MV_VRAM_SURFACE) && size > VRAM_BANK) return -1;
 	vpurge();
+	if (nvb >= K_VBLOCKS - K_VSPARE) {      /* a thread of wm counts as wm: its process's first task tells */
+		struct k_task *p = k_find(c->process);
+		if (nvb == K_VBLOCKS || !p || !(p->flags & K_TF_SYSTEM)) return -1;
+	}
 	if (a[1] & MV_VRAM_SHARED) {    /* the system's, never freed: from the top, out of the windows' way */
 		for (int i = nvb; i >= 0; i--) {
 			uint32_t lo = i ? vb[i - 1].addr + vb[i - 1].size : 0, hi = i < nvb ? vb[i].addr : VRAM_SIZE;

@@ -35,6 +35,7 @@ extern const uint8_t bob_ball[1024], bob_text[], bob_digit[];
 extern const int16_t bob_sin[1024];
 extern const uint16_t bob_lw[];
 static uint32_t page[2][PAGES], ground, ball, bar[2], label[3], digit;
+static const uint16_t *lw;               /* the labels' widths in the language */
 static uint32_t blits;                   /* balls the blitter has finished */
 
 static void blt_wait(void) { while (BLT_STATUS & 1) ; }
@@ -89,15 +90,16 @@ int bobs_step(void)                      /* what the part needs, a piece a frame
 	static const uint8_t *t;
 	if (BLT_STATUS & 1) return 1;
 	if (st == 0) {
+		lw = bob_lw + en * 3;
 		for (int s = 0; s < 2; s++) for (int p = 0; p < PAGES; p++) page[s][p] = need(STRIDE * 600);
 		ground = need(STRIDE * 600);
 		ball = need(8 * B * B * 2);
 		for (int k = 0; k < 2; k++) bar[k] = need(STRIDE * BAR_H);
-		for (int k = 0; k < 3; k++) label[k] = whole((uint32_t)bob_lw[k] * BAR_H * 2);
+		for (int k = 0; k < 3; k++) label[k] = whole((uint32_t)lw[k] * BAR_H * 2);
 		digit = whole(10 * DIG_W * BAR_H * 2);
-		t = bob_text; st = 1;
+		t = bob_text + (en ? (uint32_t)(bob_lw[0] + bob_lw[1] + bob_lw[2]) * BAR_H / 2 : 0); st = 1;
 	} else if (st <= 4) {                    /* the three labels, the digits */
-		int all = st < 4 ? bob_lw[st - 1] * BAR_H : 10 * DIG_W * BAR_H, n = all - i < CELLS ? all - i : CELLS;
+		int all = st < 4 ? lw[st - 1] * BAR_H : 10 * DIG_W * BAR_H, n = all - i < CELLS ? all - i : CELLS;
 		cells((st < 4 ? label[st - 1] : digit) + (uint32_t)i * 2, (st < 4 ? t : bob_digit) + i / 2, n);
 		if ((i += n) == all) { if (st < 4) t += all / 2; i = 0; st++; }
 	} else if (st == 5) {
@@ -158,8 +160,8 @@ void part_bobs(void)
 	logo_first();
 	for (int i = 0; i < 2; i++) {
 		bar_clean(bar[i]);
-		put(label[0], bob_lw[0] * 2, bob_lw[0], bar[i] + 24 * 2);
-		put(label[1], bob_lw[1] * 2, bob_lw[1], bar[i] + 436 * 2);
+		put(label[0], lw[0] * 2, lw[0], bar[i] + 24 * 2);
+		put(label[1], lw[1] * 2, lw[1], bar[i] + 436 * 2);
 	}
 	while (LINE_NOW != 602) ;
 	win(7, 0, 0, 800, 600, 0, STRIDE, 0); win(0, 0, BAR_Y, 800, BAR_H, 0, STRIDE, 0);
@@ -217,7 +219,7 @@ void part_bobs(void)
 	}
 	/* the secret: the same eight screens, slower and slower; not a ball more */
 	bar_clean(bar[t & 1]);
-	put(label[2], bob_lw[2] * 2, bob_lw[2], bar[t & 1] + (800 - bob_lw[2]) / 2 * 2);
+	put(label[2], lw[2] * 2, lw[2], bar[t & 1] + (800 - lw[2]) / 2 * 2);
 	blt_wait();
 	for (int i = 0, n = 2; i < TURNS; i++) {
 		show(page[(FIGS - 1) & 1][(FIG_T + i) & (PAGES - 1)], bar[t & 1], 255);

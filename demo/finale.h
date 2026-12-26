@@ -3,10 +3,9 @@
 #define FINALE_H
 #include <stdint.h>
 typedef struct { int16_t x, y; uint8_t g, h, style; } greet_t;   /* a letter: where, which, its height */
-extern const int greet_n, greet_h, greet_stop, free_w;
-extern const uint8_t greet_font[], greet_w[], free_text[], free_digit[];
-extern const uint32_t greet_ofs[];
-extern const greet_t greet[];
+typedef struct { int n, h, stop, free_w; const uint8_t *font, *w, *free_text; const uint32_t *ofs; const greet_t *at; } greet_set_t;
+extern const greet_set_t greets[2];      /* Russian, English */
+extern const uint8_t free_digit[];
 
 typedef struct { uint32_t at; int16_t x, y, w, h; } shot_t;
 extern volatile int now_t;               /* frames */

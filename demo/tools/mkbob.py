@@ -19,7 +19,8 @@ for y in range(N):
         if r > 0.9: s *= 1 - (r - 0.9) * 7               # a dark edge: the balls part from each other
         ball.append(int(min(31, max(1, round(s)))))
 BAR = 44
-LABELS = ['БОБОВ В ДВИЖЕНИИ', 'РИСУЕТСЯ ЗА КАДР', 'СЕКРЕТ: ВОСЕМЬ ЭКРАНОВ ПО КРУГУ, БОБЫ СТОЯТ']
+LABELS = ['БОБОВ В ДВИЖЕНИИ', 'РИСУЕТСЯ ЗА КАДР', 'СЕКРЕТ: ВОСЕМЬ ЭКРАНОВ ПО КРУГУ, БОБЫ СТОЯТ',
+          'BOBS IN MOTION', 'DRAWN PER FRAME', 'THE SECRET: EIGHT SCREENS IN A CIRCLE, THE BOBS STAND STILL']   # Russian, English
 def strip(t, size, w=None):
     f = ImageFont.truetype(BOLD, size)
     w = w or (int(f.getlength(t)) + 5) // 4 * 4
@@ -36,6 +37,8 @@ with open(sys.argv[1], 'w') as f:
     arr('int16_t', 'bob_sin', [round(16384 * math.sin(i * math.pi / 512)) for i in range(1024)])
     pack = lambda s: list((s[:, 0::2] << 4 | s[:, 1::2]).flatten())
     st = [strip(t, 22) for t in LABELS]
+    print('labels', [s.shape[1] for s in st])
+    for k, s in enumerate(st): assert s.shape[1] <= (272, 260, 780)[k % 3], (LABELS[k], s.shape)     # bobs.c: the numbers stand at 300 and 700
     arr('uint16_t', 'bob_lw', [s.shape[1] for s in st])
     arr('uint8_t', 'bob_text', sum((pack(s) for s in st), []))
     arr('uint8_t', 'bob_digit', sum((pack(strip(c, 32, 20)) for c in '0123456789'), []))

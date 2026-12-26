@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 DEMO=$PWD; SDK=$(cd ../sdk && pwd); SOC=$(cd ../src/sim/soc && pwd)/build/obj/tb_soc
 [ -x $SOC ] || ../src/sim/soc/run_soc.sh build >/dev/null
 P=$1; shift
-D="-DTEST -DPART=$P"; X=
+D="-DTEST -DPART=$P -DLANG=${LANG_EN:-0}"; X=        # LANG_EN=1: the English texts
 [ $P = 1 ] && D="$D -DSKIP=${SKIP:-4700}"
 [ $P = 3 ] || [ $P = 4 ] && { [ build/img.bin -nt gen.c ] || tests/genhost.sh; X=tests/img.S; }
 W=$DEMO/build/w$P

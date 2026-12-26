@@ -1,0 +1,53 @@
+# The finale's text in English (greets.txt is the Russian one). "B " a big line, "N " a line under it, "T " running text (wrapped), "-" a gap.
+T Greetings to everyone who cares and who inspires others to create:
+-
+B Konstantin Kalantaj
+N kalantaj
+B Dimon
+N xdemox
+B Alexander Sharikhin
+N nihirash
+B Oleg Starichenko
+N solegstar
+B Oleg Chastukhin
+N Caasper911
+B Doctor Max
+N dr_max
+B Pavel Tsibulin
+B Serega Tank
+N tank_uk
+B Andrew Lazarev
+N andrewlazarev
+B Lina
+N tslabs
+B Activator RFG
+B Alexander Korochinsky
+B MVV
+B Alexander Evdokimov
+B Mikhail Andreev
+N Protoded AKA Mikka_A
+B Inacio Santos
+B Dima Litovka
+B Kolyamba
+B Deniska
+B Yarik Motalov
+B Alex Spawn
+B Andrey Prikhodko
+B Sergey Lemeshev
+B Andrey Baranov
+B MICRODRV
+B Andrey Old Fun Gamer
+-
+T and to the whole post-Soviet retro scene: ZX-Spectrum, ZX-Evolution, TS-Conf, the Pentagon builders, the Leo fans and everyone else who is curious!
+-
+-
+T Let me also take this chance to wish you all
+B a Happy New Year
+B 2027!
+-
+T I wish you creative success, inspiration, patience, projects brought to completion, peace, love, happiness and so on :)
+-
+T Now that AI has invaded our lives, I expect mega results from each and every one of you in the new year!
+-
+B See you around
+B on the Internet!
