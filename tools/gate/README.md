@@ -19,6 +19,8 @@ The gateway has been checked with Malvina on Linux. On Windows and macOS it pass
 
 ## The ready program
 
+> The first release is being prepared. Until it is on the releases page, use the three Python files on Linux (below).
+
 Download the file for your system from the [releases](https://github.com/andykarpov/karabas-go-core-malvina/releases), the release "The gateway of Burrow":
 
 | System | File |
