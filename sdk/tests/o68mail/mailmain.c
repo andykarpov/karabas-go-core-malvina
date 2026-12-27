@@ -82,6 +82,12 @@ static void settled(void)                       /* the program idle: its time no
 		us = ti.cpu_us;
 	}
 }
+/* the frames show the minute of the last look at the server: its next one is not near a minute's end */
+static void till(uint32_t s)
+{
+	say("EMU at %lu s, till %lu\n", (unsigned long)(mv_time_us() / 1000000), (unsigned long)s);
+	while (mv_time_us() < (uint64_t)s * 1000000) quiet(100);
+}
 static uint32_t stack, mem;                     /* the most seen: the net task's, the program's */
 static void net_idle(void)                      /* no job of the program for 400 ms */
 {
@@ -391,6 +397,7 @@ int32_t k_init_task(void *arg)
 	settled();
 	say("EMU the long letter laid out: %lu ms\n", (unsigned long)((mv_time_us() - t0) / 1000));
 	net_idle();
+	till(125);
 	key(0x3E, 0);                           /* F5: a new letter, the first one gone */
 	quiet(1000);
 	pic("m12");
@@ -416,6 +423,7 @@ int32_t k_init_task(void *arg)
 	key(ENTER, 0);
 	quiet(500);
 	comes(WIN_W, WIN_H);
+	till(185);
 	click(60, 62 + 12);                     /* the inbox */
 	quiet(1000);
 	net_idle();
