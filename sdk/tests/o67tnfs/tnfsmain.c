@@ -143,7 +143,7 @@ int32_t k_init_task(void *arg)
 		pic("r2");
 		key(DOWN, 0);
 		key(0x16, CTRL);
-		quiet(15000);
+		for (int k = 0; k < 12; k++) quiet(10000);     /* the machine runs faster than the clock of the PC */
 		pic("r3");
 		goto close;
 	}
