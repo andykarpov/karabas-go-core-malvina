@@ -31,8 +31,8 @@ import time
 KINDS = ('game', 'app', 'net', 'system')
 ROOTS = ('Programs/', 'System/Games/', 'System/Locale/', 'System/Bin/')
 LIMIT = {'show': 11} | {k + l: n for k, n in (('name', 47), ('about', 119), ('news', 159)) for l in ('', '.ru', '.uk')}   # bytes of UTF-8
-MAX_PKGS, MAX_FILES, MAX_TEXT = 64, 16, 48 * 1024
-MAX_CHG = 32 * 1024                     # О34: a history (ccore.h CHG_TEXT; CHG_VERS, CHG_ITEMS)
+MAX_PKGS, MAX_FILES, MAX_TEXT = 128, 16, 96 * 1024       # О69: ccore.h CAT_MAX, CAT_FILES, CAT_TEXT; the Catalogue before 1.7: 64, 16, 48 KB
+MAX_CHG = 64 * 1024                     # О34: a history (ccore.h CHG_TEXT; CHG_VERS, CHG_ITEMS)
 # the slots of each library by the OS version, as the released images have them (os/lib/*.lock may come later: gfx had 28 in
 # 0.7 already): a program that asks for more does not start on an older OS (MV_ELIBBAD). 0.0: what 0.7, the first OS with the
 # catalogue, has. A new slot: a pair here, with the release that brings it.
@@ -104,7 +104,7 @@ def history(path):
             out[-1][2][-1][k] = ln[3:]
         else:
             out[-1][2].append([ln, None, None])
-    if not out or not out[-1][2] or len(out) > 80 or sum(len(v[2]) for v in out) > 600:
+    if not out or not out[-1][2] or len(out) > 160 or sum(len(v[2]) for v in out) > 1200:
         die(f'{path}: no versions, an empty one, or too many')
     return data, out
 
@@ -332,7 +332,11 @@ def main():
         if pid not in only:
             if pid not in prev or ver != prev[pid][0]:
                 die(f'{pid}: not in --only, but its version {ver} is not the published one')
-            ls, bl = prev[pid][2], {}                     # its files are on the server
+            news = [ln for ln in ls if ln.startswith(('news ', 'news.'))]
+            ls, bl = prev[pid][2][:], {}                  # its files are on the server
+            if news and not any(ln.startswith('news ') for ln in ls):      # О69: left out for want of room once: back
+                at = next(i for i, ln in enumerate(ls) if ln.startswith(('file ', 'end')))
+                ls[at:at] = news
         elif pid in prev and (ver < prev[pid][0] or (ver == prev[pid][0] and files != prev[pid][1])):
             die(f'{pid}: not as published, its version must be over {prev[pid][0]}')
         ls = [ln for ln in ls if not ln.startswith(('old ', 'ofile '))]   # О34: made again from what was published
