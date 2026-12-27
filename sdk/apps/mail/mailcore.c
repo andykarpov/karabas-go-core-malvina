@@ -1029,6 +1029,7 @@ int im_part(struct mc_imap *m, uint32_t uid, const struct mc_part *p, uint32_t m
 	m->put = dec_put;
 	m->pc = &d;
 	for (uint32_t at = 0; at < max;) {
+		if (m->halt) { r = MC_ESTOP; break; }
 		m->found = 0;
 		m->got = 0;
 		if ((r = run(m, cmd(m, "UID FETCH %lu (BODY.PEEK[%s]<%lu.%lu>)", (unsigned long)uid, p->id, (unsigned long)at, (unsigned long)CHUNK)))) break;

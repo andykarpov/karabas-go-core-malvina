@@ -128,8 +128,9 @@ def imap(s):
                 box, known = t[1], len(F[t[1]])
                 c.out('* FLAGS (\\Seen \\Deleted)\r\n* %d EXISTS\r\n* 0 RECENT\r\n* OK [UIDVALIDITY 77] ok\r\n%s OK [READ-WRITE] done\r\n' % (known, tag))
             elif cmd == 'NOOP':
-                if box and os.path.exists(os.path.join(DIR, 'new')):
-                    os.unlink(os.path.join(DIR, 'new'))
+                late = [x for x in ('new', 'new2') if os.path.exists(os.path.join(DIR, x)) and (x == 'new' or os.path.exists(os.path.join(DIR, 'sent.eml')))]     # new2: not before a letter was sent
+                if box and late:
+                    os.unlink(os.path.join(DIR, late[0]))
                     F['INBOX'].append(Letter(b'Date: Sun, 27 Dec 2026 18:30:00 +0300\r\nFrom: late@example.org\r\nSubject: Just now\r\n\r\nNew.\r\n', False))
                     if box == 'INBOX' and MODE != 'drop': gone(F[box][0])
                 if box and len(F[box]) != known: known = len(F[box]); c.out('* %d EXISTS\r\n' % known)

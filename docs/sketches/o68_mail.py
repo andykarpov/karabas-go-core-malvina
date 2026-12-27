@@ -169,7 +169,28 @@ def cell_f():
     return b
 
 
+def icon(n=48):
+    """an envelope, its flap open a little, a red seal (drawn at 8x, reduced)"""
+    from PIL import Image, ImageDraw
+    s = 8
+    im = Image.new('RGBA', (48 * s, 48 * s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    q = lambda *a: tuple(v * s for v in a)
+    d.rounded_rectangle(q(3, 10, 45, 40), 3 * s, fill=(250, 246, 234), outline=(96, 104, 120), width=s + s // 2)
+    d.line(q(4.5, 38.5, 19, 25), fill=(170, 172, 176), width=s)
+    d.line(q(43.5, 38.5, 29, 25), fill=(170, 172, 176), width=s)
+    d.polygon(q(4, 11.5, 44, 11.5, 24, 29), fill=(226, 234, 246), outline=(96, 104, 120), width=s + s // 2)
+    d.ellipse(q(18.5, 21, 29.5, 32), fill=(204, 58, 50), outline=(150, 34, 30), width=s)
+    d.line(q(21.5, 26.5, 23.5, 28.7), fill=(255, 255, 255), width=s + s // 2)
+    d.line(q(23.5, 28.7, 26.8, 24.4), fill=(255, 255, 255), width=s + s // 2)
+    return im.resize((n, n), Image.LANCZOS)
+
+
 if __name__ == '__main__':
+    import sys
+    if '--icon' in sys.argv:
+        icon().save(sys.argv[sys.argv.index('--icon') + 1])
+        sys.exit()
     O.sheet('О68, эскиз: «Почта» — свой ящик по IMAP (800×600, 1:1)',
             [('A: папки, письма, выбранное письмо под ними; новые — жирным', cell_a()),
              ('B: письмо с файлами: они качаются только по нажатию', cell_b()),

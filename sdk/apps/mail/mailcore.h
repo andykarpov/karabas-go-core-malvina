@@ -88,6 +88,7 @@ struct mc_imap {
 	void *c;
 	uint32_t caps, exists, first, have;     /* the letters first..have were asked for */
 	uint32_t valid;                 /* UIDVALIDITY */
+	volatile int halt;              /* set by another task: im_part ends between two pieces (MC_ESTOP), the connection stays good */
 	char said[160];                 /* the server's words, UTF-8 */
 	/* its own */
 	char in[1024]; int ip, in_n;
