@@ -170,6 +170,11 @@ void pal_write(int i, uint32_t v);      /* gpu.c: palette[i] = v, now */
 /* machine.c */
 void machine_reset(void);
 double machine_now_us(void);
+/* usbnet.c: --usb-net */
+int usbnet_set(const char *host_port);
+int usbnet_on(void);
+int usbnet_read(double now_us, uint8_t *b, int room);
+void usbnet_put(uint8_t c);
 void machine_update_irq(void);
 void machine_poll_events(void);
 void input_key(int hid, int up);

@@ -1,0 +1,145 @@
+# Malvina OS: mesh texts in "ol" (tools/catcheck.py --update; over each line its English)
+# Mesh Chat
+0 Меш-чятик
+# Nodes
+1 Узлы
+# nodes
+2 узлы
+# no node
+3 узла нету
+# A message to the channel
+5 Песани в канал
+# A private message
+6 Песани в личку
+# Ask now
+7 Праверь щас
+# Write
+8 Песануть
+# no region set
+10 регион ниасилен
+# nodes: %d, on the air: %d
+11 узлов: %d, на связи: %d
+# The node answers, its settings come…
+12 Узел атветил, грузит настройки…
+# The USB port is taken by another program
+13 Порт USB заняла другая прога
+# No USB port: an old version of the core
+14 Нету порта USB: ядро бородатое
+# The node does not answer
+15 Узел молчит как партизан
+# asked every 5 s
+16 пинаем каждые 5 с
+# Connect a Meshtastic node to the board's USB
+20 Ваткни узел Meshtastic в USB платы
+# 1.  Put the antenna on: without it the node's transmitter may burn out.
+21 1.  Надень антенну: без неё передатчик узла сгорит нафиг.
+# 2.  Plug the node into the port of the keyboard and the mouse, or a USB hub.
+22 2.  Ваткни узел в дырку для клавы и мыши или в USB-хаб.
+# 3.  The region (EU_868 and others) is set once, from a phone or a PC.
+23 3.  Регион (EU_868 и другие) задай один раз с мобилы или ПК.
+# No other USB-UART adapter may be plugged in meanwhile.
+24 Другой USB-UART адаптер на это время выдерни.
+# A double click on a node: a private talk
+25 Даблклик по узлу — базар в личке
+# USB power
+26 от USB
+# %s (you)\t%s\t%s\t%s\t%s\t%s
+27 %s (это ты)\t%s\t%s\t%s\t%s\t%s
+# File
+30 Файл
+# Ask the node now
+31 Праверь узел щас
+# Close
+32 Закрыть
+# Edit
+33 Правка
+# Cut
+34 Вырезать
+# Copy
+35 Скопипастить
+# Paste
+36 Копипаста
+# Talk
+37 Базар
+# Write to the node
+38 Песануть узлу
+# Send again
+39 Аццылай исчо раз
+# Close the talk
+40 Закрыть базар
+# Help
+41 Памагите
+# How to connect
+42 Как ваткнуть
+# About
+43 Пра праграму
+# Version %s
+44 Версия %s
+# Messages by radio through a Meshtastic node on the board's USB
+45 Песьма по радио через узел Meshtastic на USB платы
+# Meshtastic is a trademark of Meshtastic LLC; this program is not theirs
+46 Meshtastic — таварный знак Meshtastic LLC; эта прога не от них
+# Name
+50 Имечко
+# Short
+51 Коротко
+# Heard
+52 Слышали
+# Hops
+53 Хопы
+# SNR
+54 SNR
+# Battery
+55 Батарейко
+# now
+60 щас
+# %u min ago
+61 %u мин назад
+# %u h ago
+62 %u ч назад
+# yesterday
+63 вчира
+# %u d ago
+64 %u дн назад
+# not delivered: no answer
+70 ниасилил: никто не атветил
+# not delivered: no key yet
+71 ниасилил: ключа исчо нету
+# not delivered: no common channel
+72 ниасилил: нету общего канала
+# not sent: too long
+73 ниасилил: многабукаф
+# not sent: the air time is used up
+74 ниасилил: время в эфире кончилось
+# not sent: no node
+75 ниасилил: нету узла
+# not delivered: error %d
+76 ниасилил: ошипка %d
+# sending…
+77 аццылаю…
+# on the air
+78 улетело в эфир
+# delivered
+79 дашло
+# directly
+80 напрямую
+# %d hop
+81 %d хоп
+# %d hops
+82 %d хопа
+# %d hops
+83 %d хопов
+# (a message your node could not open: it does not know the sender's key yet)
+84 (песьмо, которое твой узел ниасилил открыть: он исчо не знает ключ аффтара)
+# New lines below (PgDn)
+90 Ниже исчо букафы (PgDn)
+# The two nodes have not exchanged their keys yet. They do it by themselves when they hear each other: try again later (Ctrl+R).
+91 Узлы исчо не абменялись ключами. Они сами это делают, когда слышат друг друга: пробуй позже (Ctrl+R).
+# The node is connected: its settings are here, nodes: %d
+92 Узел на связи: настройки приняты, узлов: %d
+# No region is set in the node: it sends nothing. Set it from a phone or a PC.
+93 В узле не выбран регион: он молчит. Задай регион с мобилы или ПК.
+# The node is lost
+94 Узел атвалился
+# No node: not sent
+95 Нету узла: не ушло

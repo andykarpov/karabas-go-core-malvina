@@ -8,6 +8,7 @@
  * --esp-log file   the AT lines sent to the ESP8266 (net.c, esp8266.c); --esp-net SSID  the network in its flash
  *            ("" = none; default simnet): joined after a reset; its links are sockets of this PC
  * --esp-faults N   1: every 5th AT command after CIPMUX=1 answers "busy p..."; 2: no module, silent (the net server's tests); 4: SNTP never syncs
+ * --usb-net HOST:PORT   /dev/usb is a TCP server of this PC (usbnet.c), while a program has the port open; the console stays here
  * --zifi           the ZiFi32 (ESP32) on the SPI of NET (zifi32.c, Н1.4); --zifi-net SSID its network (simnet);
  * --zifi-faults N  1: it restarts at the 5th STREAM_READ of a stream, 2: an older firmware (no asynchronous HTTP); --zifi-log file: its commands and URLs
  * --zifi-state N   1: joined at the start; 2: keeps the network (AP_CONNECT without a name joins it)
@@ -45,6 +46,7 @@
  *            frames to prefix_000.png ... (О4.4); "EMU GLIDE n dx dy buttons": the mouse moves
  *            dx, dy with the buttons once a frame, just after each of the next n latches; each latch (n + 3)
  *            prints "GLIDE k S0 en x y base .. S3 .. W0 en x y .. W7 .." as latched (О4.5)
+ *            "EMU REST ms": the machine stands so long of the PC's time (a server on the PC answers meanwhile)
  * --disk-alt / --sd2-alt file   another medium (up to 3 each): the debug console line "EMU MEDIA disk|sd2
  *            swap|eject|insert" puts in the next one / takes the medium out / puts it back (its counter + 1,
  *            its writes refused until the service sector is read, docs/HW.md)
@@ -221,6 +223,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--wav") && v) { wav = v; i++; }
 		else if (!strcmp(a, "--midi") && v) { midi = v; i++; }
 		else if (!strcmp(a, "--midi-pc") && v) { M->midi_pc = fopen(v, "w"); i++; }
+		else if (!strcmp(a, "--usb-net") && v) { if (usbnet_set(v)) { fprintf(stderr, "--usb-net HOST:PORT\n"); return 1; } i++; }
 		else if (!strcmp(a, "--matrix") && v) { M->matrix_log = fopen(v, "w"); i++; }
 		else if (!strcmp(a, "--board") && v) { M->board = (uint16_t)atoi(v); i++; }
 		else if (!strcmp(a, "--old-core")) M->old_core = 1;

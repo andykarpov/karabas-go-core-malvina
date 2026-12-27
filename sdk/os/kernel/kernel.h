@@ -135,6 +135,7 @@ struct k_pub {                          /* at 0x000400, fixed layout: exec and d
 	volatile uint32_t blk_lba, blk_us, blk_took, blk_busy;  /* the request now: its sector, SYS.US at its start; the last one's time (dos/fs.c); */
 	volatile uint32_t input_us;     /* SYS.US of the last INPUT interrupt */
 };
+_Static_assert(offsetof(struct k_pub, usb_open) == MV_KPUB_USB, "kabi.h");
 #define K_SIG_STREAM (1u << 8)          /* internal: exec's stream.c (MV_SIG_STREAM) */
 #define K_SIG_BLIT (1u << 10)           /* internal: the blitter ended (OS bits: 5 dos, 6 wm, 8 streams, 9 snd, 10 gfx, 11 net) */
 #define K_SIG_NET (1u << 11)            /* internal: Н1.2: to the net task (IRQ NET, a socket changed, a request); from it

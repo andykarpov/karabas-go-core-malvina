@@ -1,0 +1,145 @@
+# Malvina OS: mesh texts in "uk" (tools/catcheck.py --update; over each line its English)
+# Mesh Chat
+0 Меш-чат
+# Nodes
+1 Вузли
+# nodes
+2 вузли
+# no node
+3 немає вузла
+# A message to the channel
+5 Повідомлення в канал
+# A private message
+6 Особисте повідомлення
+# Ask now
+7 Перевірити зараз
+# Write
+8 Написати
+# no region set
+10 регіон не вибрано
+# nodes: %d, on the air: %d
+11 вузлів: %d, на зв’язку: %d
+# The node answers, its settings come…
+12 Вузол відповідає, надходять його налаштування…
+# The USB port is taken by another program
+13 Порт USB зайнятий іншою програмою
+# No USB port: an old version of the core
+14 Немає порту USB: стара версія ядра
+# The node does not answer
+15 Вузол не відповідає
+# asked every 5 s
+16 перевірка кожні 5 с
+# Connect a Meshtastic node to the board's USB
+20 Підключіть вузол Meshtastic до USB плати
+# 1.  Put the antenna on: without it the node's transmitter may burn out.
+21 1.  Надягніть антену: без неї передавач вузла може згоріти.
+# 2.  Plug the node into the port of the keyboard and the mouse, or a USB hub.
+22 2.  Вставте вузол у роз’єм для клавіатури й миші або в USB-хаб.
+# 3.  The region (EU_868 and others) is set once, from a phone or a PC.
+23 3.  Регіон (EU_868 та інші) один раз задають з телефона чи ПК.
+# No other USB-UART adapter may be plugged in meanwhile.
+24 Інший USB-UART адаптер у цей час має бути відключений.
+# A double click on a node: a private talk
+25 Подвійне клацання по вузлу — особиста розмова
+# USB power
+26 від USB
+# %s (you)\t%s\t%s\t%s\t%s\t%s
+27 %s (це ви)\t%s\t%s\t%s\t%s\t%s
+# File
+30 Файл
+# Ask the node now
+31 Перевірити вузол зараз
+# Close
+32 Закрити
+# Edit
+33 Правка
+# Cut
+34 Вирізати
+# Copy
+35 Копіювати
+# Paste
+36 Вставити
+# Talk
+37 Розмова
+# Write to the node
+38 Написати вузлу
+# Send again
+39 Надіслати ще раз
+# Close the talk
+40 Закрити розмову
+# Help
+41 Довідка
+# How to connect
+42 Як підключити
+# About
+43 Про програму
+# Version %s
+44 Версія %s
+# Messages by radio through a Meshtastic node on the board's USB
+45 Повідомлення по радіо через вузол Meshtastic на USB плати
+# Meshtastic is a trademark of Meshtastic LLC; this program is not theirs
+46 Meshtastic — торговельна марка Meshtastic LLC; ця програма не від них
+# Name
+50 Ім’я
+# Short
+51 Коротко
+# Heard
+52 Чули
+# Hops
+53 Хопи
+# SNR
+54 SNR
+# Battery
+55 Батарея
+# now
+60 зараз
+# %u min ago
+61 %u хв тому
+# %u h ago
+62 %u год тому
+# yesterday
+63 учора
+# %u d ago
+64 %u дн тому
+# not delivered: no answer
+70 не доставлено: немає відповіді
+# not delivered: no key yet
+71 не доставлено: ще немає ключа
+# not delivered: no common channel
+72 не доставлено: немає спільного каналу
+# not sent: too long
+73 не надіслано: надто довге
+# not sent: the air time is used up
+74 не надіслано: час в ефірі вичерпано
+# not sent: no node
+75 не надіслано: немає вузла
+# not delivered: error %d
+76 не доставлено: помилка %d
+# sending…
+77 надсилання…
+# on the air
+78 передано в ефір
+# delivered
+79 доставлено
+# directly
+80 напряму
+# %d hop
+81 %d хоп
+# %d hops
+82 %d хопи
+# %d hops
+83 %d хопів
+# (a message your node could not open: it does not know the sender's key yet)
+84 (повідомлення, яке ваш вузол не зміг відкрити: він ще не знає ключа відправника)
+# New lines below (PgDn)
+90 Нижче нові рядки (PgDn)
+# The two nodes have not exchanged their keys yet. They do it by themselves when they hear each other: try again later (Ctrl+R).
+91 Вузли ще не обмінялися ключами. Вони роблять це самі, коли чують один одного: повторіть пізніше (Ctrl+R).
+# The node is connected: its settings are here, nodes: %d
+92 Вузол на зв’язку: налаштування прийнято, вузлів: %d
+# No region is set in the node: it sends nothing. Set it from a phone or a PC.
+93 У вузлі не вибрано регіон: він нічого не передає. Виберіть регіон з телефона чи ПК.
+# The node is lost
+94 Зв’язок із вузлом втрачено
+# No node: not sent
+95 Немає вузла: не надіслано
