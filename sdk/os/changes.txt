@@ -1,5 +1,9 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.30 2026-12-27
+Mesh Chat 1.0 is in the image: messages by radio, through a Meshtastic node on the board's USB.
+ru В образе «Меш-чат» 1.0: сообщения по радио через узел Meshtastic на USB платы.
+uk В образі «Меш-чат» 1.0: повідомлення по радіо через вузол Meshtastic на USB плати.
 = 0.29 2026-12-27
 News 1.0 is in the image: world news in nine topics from the FujiNet project's server, in English.
 ru В образе «Новости» 1.0: мировые новости в девяти темах с сервера проекта FujiNet, на английском.

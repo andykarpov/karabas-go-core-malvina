@@ -1,6 +1,6 @@
-New in the disk image: News 1.0 (world news in English) and BBS 1.4 (PETSCII, ATASCII)
-The system itself is as in 0.28; in this system get both from the Catalogue of programs
-ru В образе диска: «Новости» 1.0 (на английском) и «BBS» 1.4 (PETSCII, ATASCII)
-ru Сама система — как 0.28; в этой системе возьмите обе в «Каталоге программ»
-uk В образі диска: «Новини» 1.0 (англійською) і «BBS» 1.4 (PETSCII, ATASCII)
-uk Сама система — як 0.28; у цій системі візьміть обидві в «Каталозі програм»
+New in the disk image: Mesh Chat 1.0, messages by radio through a Meshtastic node (LoRa)
+The system itself is as in 0.29; in this system get it from the Catalogue of programs
+ru В образе диска: «Меш-чат» 1.0, сообщения по радио через узел Meshtastic
+ru Сама система — как 0.29; в этой системе возьмите его в «Каталоге программ»
+uk В образі диска: «Меш-чат» 1.0, повідомлення по радіо через вузол Meshtastic
+uk Сама система — як 0.29; у цій системі візьміть його в «Каталозі програм»

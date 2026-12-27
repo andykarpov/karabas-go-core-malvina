@@ -1,4 +1,7 @@
 = 1.0 2026-12-27
-The first version: the channels, private talks, what became of each message, the nodes heard; the talks are kept on SD card 2.
-ru Первая версия: каналы, личные разговоры, судьба каждого сообщения, список узлов; разговоры хранятся на SD-карте 2.
-uk Перша версія: канали, особисті розмови, доля кожного повідомлення, список вузлів; розмови зберігаються на SD-картці 2.
+The first version: the channels, private talks, what became of each message, the nodes heard.
+ru Первая версия: каналы, личные разговоры, судьба каждого сообщения, список узлов.
+uk Перша версія: канали, особисті розмови, доля кожного повідомлення, вузли.
+The talks are kept on SD card 2.
+ru Разговоры хранятся на SD-карте 2.
+uk Розмови зберігаються на SD-картці 2.
