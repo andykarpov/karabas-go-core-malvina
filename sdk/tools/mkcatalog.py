@@ -354,7 +354,29 @@ def main():
         ch = hashlib.sha256(cdata).hexdigest()
         blobs[ch] = cdata
         top = [f'changes {ch} {len(cdata)}']
-    body = '\n'.join(['malvina-catalog 1', f'serial {serial}', f'icons {h} {len(icons)}'] + top + lines + ['done', '']).encode()
+    def body_of():
+        return '\n'.join(['malvina-catalog 1', f'serial {serial}', f'icons {h} {len(icons)}'] + top + lines + ['done', '']).encode()
+
+    # О67: over the reader's limit: the "news" of the packages changed longest ago go (the reader shows "about" then; the same
+    # text stays in their "changes"), one package after another, till it fits
+    dated = []
+    for pid in ids:
+        chg = os.path.join(a.packages, pid, 'changes.txt')
+        if os.path.exists(chg):
+            dated.append((history(chg)[1][0][1], pid))
+    short = []
+    for _, pid in sorted(dated):
+        if len(body_of()) + 349 <= MAX_TEXT:                # the line "sig": 4 + 344 + 1
+            break
+        at = lines.index(f'id {pid}')
+        end = lines.index('end', at)
+        had = [ln for ln in lines[at:end] if ln.startswith('changes ')]
+        if had:
+            lines[at:end] = [ln for ln in lines[at:end] if not ln.startswith(('news ', 'news.'))]
+            short.append(pid)
+    if short:
+        print('mkcatalog: over the limit: no "news" of ' + ', '.join(short))
+    body = body_of()
     text = b'sig ' + base64.b64encode(sign(a.key, body)) + b'\n' + body
     if len(text) > MAX_TEXT:
         die(f'{len(text)} bytes, {MAX_TEXT} at most')
