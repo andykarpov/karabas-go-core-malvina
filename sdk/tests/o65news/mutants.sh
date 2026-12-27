@@ -8,7 +8,7 @@ cmutant "a letter cut in two"             's/for (z = q + 1; .*; z++) {}/z = q +
 cmutant "a long paragraph cut"            's/s = r\[63\].s;/break;/'
 cmutant "the marks: the newest go"        's/memmove(m->id, m->id + 1, (size_t)--m->n \* sizeof \*m->id)/m->n--/'
 lmutant "no redirections"                 's/if (code \/ 100 != 3 || !to\[0\])/if (1)/'
-lmutant "an endless redirection"          's/hop <= HOPS/hop <= 9999/'
+lmutant "an endless redirection"          's/hop <= HOPS/hop <= 99/'
 lmutant "a short answer: a good end"      's/if (c->told || c->chunked) c->err = .*$//'
 lmutant "past Content-Length"             's/(c->told || c->chunked) \&\& (uint32_t)k > c->left/c->chunked \&\& (uint32_t)k > c->left/'
 lmutant "a chunk's name in its size"      's/c->chunked = c->size_line = 1;/c->chunked = 0;/'

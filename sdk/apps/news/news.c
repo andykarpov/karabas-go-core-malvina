@@ -418,7 +418,7 @@ static void draw_main(void)             /* without the buttons' places */
 		middle(b15, 160, t, C_TXT);
 		draw_bar();
 		if (by_esp8266()) {
-			middle(r12, 216, T(55, "The first connection by the ESP8266 takes up to 20 seconds,"), C_DIM);
+			middle(r12, 216, T(55, "The first connection by the ESP8266 takes about half a minute,"), C_DIM);
 			middle(r12, 233, T(56, "the next ones are quicker."), C_DIM);
 		}
 	}
@@ -435,6 +435,12 @@ static void draw_top(void)              /* over the headlines, over the article 
 		fill(SIDE, HEAD - 1, ww - SIDE, 1, C_ROW);
 	}
 }
+static void bar_ends(void)              /* ui wipes a little round the scroll bar: the lines over and under it again */
+{
+	if (view == V_WAIT) return;
+	show(ww - SB - 4, wh - FOOT, SB + 4, 4);
+	if (top()) show(ww - SB - 4, top() - 4, SB + 4, 4);
+}
 static void draw_all(void)
 {
 	if (!os) return;
@@ -446,10 +452,8 @@ static void draw_all(void)
 	mv_surface_t *s = mv_win_surface(w);
 	if (s) mv_copy(s, 0, 0, os, 0);
 	mv_ui_draw(u);
-	if (s) {                                /* ui wipes a little round its elements */
-		mv_rect_t r[2] = { { 0, wh - FOOT, ww, FOOT }, { SIDE, top(), mw(), mh() } };
-		for (int i = 0; i < (view == V_WAIT ? 1 : 2); i++) mv_copy(s, r[i].x, r[i].y, os, &r[i]);
-	}
+	bar_ends();
+	if (view != V_WAIT) show(SIDE, top(), mw(), mh());
 	mv_win_update(w, 0);
 }
 
@@ -528,6 +532,7 @@ static void scrolled(void)              /* the list or the article at another pl
 {
 	clamp();
 	mv_ui_set(u, e_scroll, *scroll());
+	bar_ends();
 	draw_main();
 	show(SIDE, top(), mw(), mh());
 }
@@ -811,16 +816,17 @@ int main(void)
 	struct mv_ui_act a = { .size = sizeof a };
 	while (!quit) {
 		uint32_t t = mv_ui_timeout(u);
-		if (N.tid > 0 && t > 100000) t = 100000;
+		if (N.tid > 0 && t > 200000) t = 200000;
 		int got = mv_event(&ev, t) == 1;
 		if (th_new()) { fonts(); if (view == V_ART) lay(); draw_all(); }
 		if (N.tid > 0) {
 			if (N.done) loaded();
 			else if (view == V_WAIT && !fixed_now) {
+				static uint32_t said;           /* the handshake needs the CPU: the line only when it is another one */
+				uint32_t k = (uint32_t)((mv_time_us() - N.t0) / 1000000) << 3 | (uint32_t)fn_malvina_stage;
 				draw_bar();
 				show(SIDE + (ww - SIDE) / 2 - 130, 180, 260, 10);
-				draw_foot();
-				show(0, wh - FOOT, ww, FOOT);
+				if (k != said) { said = k; draw_foot(); show(0, wh - FOOT, ww, FOOT); }
 			}
 		}
 		if (!got) { if (mv_ui_event(u, 0, &a) == 1) action(&a); }

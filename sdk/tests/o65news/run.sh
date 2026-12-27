@@ -31,7 +31,8 @@ layer() {  # $1 = network.c
 	gcc -std=gnu99 $SAN -DFN_WAIT_S=1 -DFN_KEYS="\"$T\"" -I"$SDK/ext/fujinet" -o "$T/fujihost" "$HERE/fujihost.c" "$1" "$SDK/ext/fujinet/appkey.c" -pthread 2> "$T/cc.log" || return 1
 	rm -f -- "$T"/*.key
 	serve "$O4/o65_srv_layer.log"
-	timeout 40 "$T/fujihost" "$(cut -d' ' -f2 "$T/ports")" > "$T/host.txt" 2>&1
+	timeout 40 "$T/fujihost" "$(cut -d' ' -f2 "$T/ports")" > "$T/host.txt" 2>&1 \
+		&& [ "$(grep -c '^get /loop$' "$O4/o65_srv_layer.log")" = 4 ]           # an endless redirection: given up
 }
 core "$CORE" || { cat "$T/cc.log" "$T/host.txt"; echo "o65news: FAILED (corehost)"; exit 1; }
 echo "o65news: core: $(grep -c ' ok$' "$T/host.txt") checks ok"

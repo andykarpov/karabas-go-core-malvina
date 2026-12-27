@@ -87,8 +87,8 @@
 53 Загружаю «%s»…
 # Loading the article…
 54 Загружаю статью…
-# The first connection by the ESP8266 takes up to 20 seconds,
-55 Первое соединение через ESP8266 занимает до 20 секунд,
+# The first connection by the ESP8266 takes about half a minute,
+55 Первое соединение через ESP8266 занимает около полуминуты,
 # the next ones are quicker.
 56 следующие — быстрее.
 # To the list

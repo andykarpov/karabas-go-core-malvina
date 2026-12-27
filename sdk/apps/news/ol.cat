@@ -87,8 +87,8 @@
 53 Гружу «%s»…
 # Loading the article…
 54 Гружу статейку…
-# The first connection by the ESP8266 takes up to 20 seconds,
-55 Первый каннект через ESP8266 идёт да 20 сикунд,
+# The first connection by the ESP8266 takes about half a minute,
+55 Первый каннект через ESP8266 идёт окала палминуты,
 # the next ones are quicker.
 56 дальше быстрее.
 # To the list
