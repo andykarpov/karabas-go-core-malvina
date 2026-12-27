@@ -2,6 +2,8 @@
 /* О64: meshcore.h. A frame: 94 C3, the length (2 bytes, the high one first, up to 512), a protobuf message: ToRadio out, FromRadio in;
  * between the frames the node may print text. There is no checksum: a frame which is not a whole FromRadio is thrown away from its
  * first two bytes on, and the search goes on inside it (bytes were lost: the next frame's start may be there). */
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "meshcore.h"
 
@@ -217,6 +219,82 @@ struct mc_msg *mc_note(struct mc *m, uint32_t key, const char *s, uint32_t now)
 	g->hops = 255;
 	g->len = (uint8_t)text(g->text, sizeof g->text, (const uint8_t *)s, (uint32_t)strlen(s));
 	return g;
+}
+
+void mc_forget(struct mc *m)
+{
+	int k = 0;
+	for (int i = 0; i < m->ntalks; i++) if (m->talk[i].key < MC_CHANS) { m->talk[k] = m->talk[i]; m->talk[k++].unread = 0; }
+	m->ntalks = k;
+	m->first = m->nmsgs = 0;
+	if (m->open != MC_ALL && m->open >= MC_CHANS) m->open = MC_ALL;
+}
+int mc_line(const struct mc_msg *g, char b[MC_LINE])
+{
+	char snr[12] = "-";
+	if (g->has_snr) snprintf(snr, sizeof snr, "%d", g->snr);
+	return snprintf(b, MC_LINE, "m %lu %lx %lx %lx %x %x %x %s %s", (unsigned long)g->time, (unsigned long)g->key, (unsigned long)g->from, (unsigned long)g->id,
+	                (unsigned)g->state, (unsigned)g->err, (unsigned)g->hops, snr, g->text);
+}
+int mc_line_state(const struct mc_msg *g, char b[MC_LINE])
+{
+	return snprintf(b, MC_LINE, "s %lx %lx %x %x", (unsigned long)g->from, (unsigned long)g->id, (unsigned)g->state, (unsigned)g->err);
+}
+int mc_line_in(struct mc *m, const char *s)
+{
+	char c = *s, *e;
+	unsigned long v[7];
+	int want = c == 'm' ? 7 : c == 's' ? 4 : c == 'c' ? 1 : 0;
+	if (!want || *++s != ' ') return 0;
+	for (int i = 0; i < want; i++) {
+		if (*s != ' ') return 0;
+		s++;
+		if (!((*s >= '0' && *s <= '9') || (*s >= 'a' && *s <= 'f'))) return 0;
+		v[i] = strtoul(s, &e, c == 'm' && !i ? 10 : 16);
+		s = e;
+	}
+	if (c == 'c') {
+		if (*s || v[0] < MC_CHANS) return 0;
+		mc_close(m, (uint32_t)v[0]);
+		return 1;
+	}
+	if (c == 's') {
+		if (*s || v[2] > MC_FAILED || v[3] > 255) return 0;
+		for (int i = m->nmsgs - 1; i >= 0; i--) {
+			struct mc_msg *g = mc_msg_at(m, i);
+			if (g->from != v[0] || g->id != v[1] || g->state > MC_FAILED) continue;
+			g->state = (uint8_t)v[2];
+			g->err = (uint8_t)v[3];
+			g->kept = (uint8_t)(g->state + 1);
+			break;
+		}
+		return 1;
+	}
+	int has = 0;
+	long snr = 0;
+	if (*s++ != ' ' || v[4] >= MC_NOTE || v[5] > 255 || v[6] > 255) return 0;
+	if (*s == '-' && s[1] == ' ') s++;
+	else {
+		snr = strtol(s, &e, 10);
+		if (e == s || snr < -2000 || snr > 2000) return 0;
+		has = 1;
+		s = e;
+	}
+	if (*s++ != ' ' || !talk_new(m, (uint32_t)v[1])) return 0;
+	struct mc_msg *g = msg_new(m);
+	g->time = (uint32_t)v[0];
+	g->key = (uint32_t)v[1];
+	g->from = (uint32_t)v[2];
+	g->id = (uint32_t)v[3];
+	g->state = (uint8_t)v[4];
+	g->err = (uint8_t)v[5];
+	g->hops = (uint8_t)v[6];
+	g->snr = (int16_t)snr;
+	g->has_snr = (uint8_t)has;
+	g->told = 1;
+	g->kept = (uint8_t)(g->state + 1);
+	g->len = (uint8_t)text(g->text, sizeof g->text, (const uint8_t *)s, (uint32_t)strlen(s));
+	return 1;
 }
 
 int mc_send(struct mc *m, uint32_t key, const char *s, uint32_t now, uint32_t ms)

@@ -3,7 +3,8 @@
  * (MESH_NOW). No node (w1); plugged in: its settings, the channel's talk, others' unread (w2); a line typed, on its way (w3), on the
  * air; the private talk (w4); the nodes (w5); one whose key is not known: refused, said why, sent again (w6); one never delivered
  * (w7); a message the node could not open (w8); the node lost and back (w9); scrolled in a small window (w10); dark (w11); Ctrl+Q, the
- * port free; the second start at the talk shown last. */
+ * port free; the second start at the talk shown last, its history
+ * from SD2 (w12); a talk closed. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -93,6 +94,7 @@ static void side(int k) { click(80, 8 + 24 * k + 11); }
 
 int32_t k_init_task(void *arg)
 {
+	static char hb[1024];
 	(void)arg;
 	check("the fs task starts", __mv_fs_start(), 0);
 	__mv_wm_no_cursor = 1;
@@ -112,6 +114,9 @@ int32_t k_init_task(void *arg)
 	quiet(1500);                            /* the settings: 115200 baud */
 	node("say Доброе утро! Кто на крыше, как слышно?");
 	node("say Проверил антенну после ветра: стоит ровно, дальние узлы вернулись. Дачу слышно через два хопа, маяк пока молчит");
+	int32_t hf = mv_open("/sd2/malvina/Mesh/4d4c564e.txt", MV_O_RDONLY, 0);
+	check("what came: on the card at once", hf >= 0 && mv_read(hf, hb, sizeof hb) > 200, 1);
+	mv_close(hf);
 	node("dm Помидоры полить не забудь");
 	node("dm И ключ под ковриком");
 	type("slyshno horosho");
@@ -183,6 +188,7 @@ int32_t k_init_task(void *arg)
 	int32_t fd = mv_open("/dev/usb", MV_O_RDWR, 0);
 	check("the port is free", fd >= 0, 1);
 	mv_close(fd);
+	env[0] = "MESH_NOW=1798448820";         /* a day later: the dates of the old ones; the node's clock is behind */
 	app = mv_exec(&x);
 	check("the second start", comes(760, 500), 1);
 	quiet(1000);
@@ -190,6 +196,10 @@ int32_t k_init_task(void *arg)
 	quiet(6000);
 	type("snova tut\n");
 	answer();
+	pic("w12");
+	side(4);                                /* Рюкзак: closed, kept in the history */
+	key(0x1A, 224);
+	quiet(300);
 	key(0x14, 224);
 	for (int k = 0; k < 500 && __mv_alive(app); k++) quiet(10);
 	__mv_wm_quit(0);

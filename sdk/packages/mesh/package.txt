@@ -1,0 +1,16 @@
+ver 1
+show 1.0
+os 0.12
+kind net
+name Mesh Chat
+name.ru Меш-чат
+name.uk Меш-чат
+about Messages by radio, without the Internet: a Meshtastic node (LoRa) on the board's USB
+about.ru Сообщения по радио, без интернета: узел Meshtastic на USB
+about.uk Повідомлення по радіо, без інтернету: вузол Meshtastic на USB
+icon sdk/apps/mesh/icon.png
+file build/sdk/o4/mesh.mvx Programs/Mesh.mvx
+file sdk/apps/mesh/ru.cat System/Locale/ru/mesh.cat
+file sdk/apps/mesh/uk.cat System/Locale/uk/mesh.cat
+file sdk/apps/mesh/ol.cat System/Locale/ol/mesh.cat
+file sdk/apps/mesh/zm.cat System/Locale/zm/mesh.cat

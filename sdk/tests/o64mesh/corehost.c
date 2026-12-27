@@ -249,6 +249,36 @@ int main(int argc, char **argv)
 	refuse = 0;
 	check("the port takes nothing: failed", mc_msg_at(&M, 1)->state * 1000 + mc_msg_at(&M, 1)->err, MC_FAILED * 1000 + MC_E_LINK);
 
+	/* ---- the history's lines */
+	{
+		static struct mc H;
+		char b[MC_LINE], c[MC_LINE];
+		struct mc_msg g = { .id = 0xFFFFFFFE, .from = 0xDA0A, .key = 0xDA0A, .time = 4000000000u, .snr = -42, .has_snr = 1, .hops = 2, .state = MC_IN };
+		mc_init(&H, 0, 0, 1);
+		strcpy(g.text, " да, утром  ");
+		mc_line(&g, b);
+		check("a line", strcmp(b, "m 4000000000 da0a da0a fffffffe 4 0 2 -42  да, утром  "), 0);
+		check("  in again, the same", mc_line_in(&H, b) && mc_line(mc_msg_at(&H, 0), c) && !strcmp(b, c) && H.ntalks == 1 && !H.talk[0].unread, 1);
+		check("ours, on its way; then its state", mc_line_in(&H, "m 5 1 a01 77 0 0 ff - x") && mc_line_in(&H, "s a01 77 3 5"), 1);
+		check("  a state of one that is not here", mc_line_in(&H, "s a01 78 2 0") && mc_msg_at(&H, 1)->state == MC_FAILED, 1);
+		check("  failed, no answer", mc_msg_at(&H, 1)->state * 10 + mc_msg_at(&H, 1)->err, MC_FAILED * 10 + MC_E_NOACK);
+		mc_line_state(mc_msg_at(&H, 1), b);
+		check("  its line", strcmp(b, "s a01 77 3 5"), 0);
+		static const char *const no[] = { "", "m", "m 5", "m 5 1 a01 77 0 0 ff", "m 5 1 a01 77 6 0 ff - x", "m 5 1 a01 77 0 0 100 - x", "m 5 1 a01 77 0 0 ff z x", "m  1 a01 77 0 0 ff - x",
+		                                  "s a01 77 4 0", "s a01 77 3", "s a01 77 3 5 x", "c 1", "c", "x 1 2 3", "m 5 1 a01 77 0 0 ff 99999 x" };
+		int took = 0;
+		for (unsigned i = 0; i < sizeof no / sizeof no[0]; i++) took += mc_line_in(&H, no[i]);
+		check("broken lines: none taken", took * 1000 + H.nmsgs, 2);
+		memset(c, 'w', sizeof c);
+		memcpy(c, "m 5 1 a01 77 0 0 ff - ", 22);
+		c[sizeof c - 1] = 0;
+		check("a line too long: cut", mc_line_in(&H, c) && mc_msg_at(&H, 2)->len == MC_TEXT - 1, 1);
+		check("a talk closed", mc_line_in(&H, "c da0a") && H.ntalks == 1 && H.talk[0].key == 1, 1);
+		mc_line_in(&H, "m 6 da0a da0a 9 4 0 2 - y");
+		mc_forget(&H);
+		check("another node: the channels alone", H.nmsgs == 0 && H.ntalks == 1 && H.talk[0].key == 1, 1);
+	}
+
 	/* ---- full tables */
 	for (uint32_t i = 0; i < 260; i++) {
 		char h[80];

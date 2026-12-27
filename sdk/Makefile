@@ -841,7 +841,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := apps/power/ru.cat apps/devices/ru.cat os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/catalog/ru.cat apps/basic/ru.cat apps/mcode/ru.cat apps/burrow/ru.cat apps/plasma/ru.cat apps/videotex/ru.cat apps/bbs/ru.cat apps/weather/ru.cat apps/news/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
+RUCATS := apps/power/ru.cat apps/devices/ru.cat os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/catalog/ru.cat apps/basic/ru.cat apps/mcode/ru.cat apps/burrow/ru.cat apps/plasma/ru.cat apps/videotex/ru.cat apps/bbs/ru.cat apps/weather/ru.cat apps/news/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images) apps/mesh/ru.cat
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/MalvinaSans-13.mvf $(O4)/badfonts
@@ -1541,8 +1541,8 @@ $(O4)/o64win.mvx: $(O64M)/winmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHD
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/o64blobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o64win.elf $(KOBJ) $(O4)/o64winmain.o $(O4)/o64blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o64win.elf $@ --cross $(CROSS) >/dev/null
-o64mesh: $(O4)/o64usb.mvx $(O4)/o64win.mvx $(O4)/mesh.mvx $(O4)/font.img $(EMU) apps/mesh/meshcore.c apps/mesh/meshcore.h apps/mesh/ru.cat $(wildcard $(O64M)/* $(O64M)/ref/*)
-	@$(O64M)/run.sh $(CROSS) $(EMU) $(O4) "$(MAKE) -s -C $(CURDIR) mesh-mut" $(O4)/font.img
+o64mesh: $(O4)/o64usb.mvx $(O4)/o64win.mvx $(O4)/mesh.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) apps/mesh/meshcore.c apps/mesh/meshcore.h apps/mesh/ru.cat $(wildcard $(O64M)/* $(O64M)/ref/*)
+	@$(O64M)/run.sh $(CROSS) $(EMU) $(O4) "$(MAKE) -s -C $(CURDIR) mesh-mut" $(O4)/font.img $(O3)/sd2a.img
 .PHONY: o64mesh
 # О49 o49bbs: «BBS» (BBS.mvx) against bbssrv.py on the PC; bbscore.c on the PC (bbhost.c)
 O49BS := tests/o49bbs
@@ -1832,12 +1832,12 @@ $(O4)/libfujinet.a: $(FUJI)/network.c $(FUJI)/appkey.c $(wildcard $(FUJI)/*.h) $
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/fuji.d/appkey.o $(FUJI)/appkey.c
 	@rm -f -- $@
 	$(CROSS)ar rcs $@ $(O4)/fuji.d/network.o $(O4)/fuji.d/appkey.o
-# О64 Mesh.mvx: «Меш-чат» (apps/mesh; meshcore.c: the protocol, on the PC too: o64mesh); mesh-mut: from MESH_SRC / MESHCORE_SRC into MESH_OUT.mvx
+# О64 Mesh.mvx: «Меш-чат» (apps/mesh; meshcore.c: the protocol, on the PC too: o64mesh; icon.png: docs/sketches/o64_mesh.py --icon); mesh-mut: from MESH_SRC / MESHCORE_SRC into MESH_OUT.mvx
 MESHAPP := apps/mesh
 MESH_SRC ?= $(MESHAPP)/mesh.c
 MESHCORE_SRC ?= $(MESHAPP)/meshcore.c
 MESH_OUT ?= $(O4)/mesh
-$(O4)/mesh.mvx: $(MESHAPP)/mesh.c $(MESHAPP)/meshcore.c $(MESHAPP)/meshcore.h os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/mesh.mvx: $(MESHAPP)/mesh.c $(MESHAPP)/meshcore.c $(MESHAPP)/meshcore.h $(MESHAPP)/icon.png packages/mesh/package.txt os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s mesh-mut MESH_SRC=$(MESHAPP)/mesh.c MESHCORE_SRC=$(MESHAPP)/meshcore.c MESH_OUT=$(O4)/mesh
 mesh-mut:
 	@mkdir -p $(MESH_OUT).d
@@ -1845,7 +1845,7 @@ mesh-mut:
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MESHAPP) -c -o $(MESH_OUT).d/meshcore.o $(MESHCORE_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(MESH_OUT).d/mvx2info.o os/exec/mvx2info.c
 	$(O2LD) -o $(MESH_OUT).elf $(OP)/crt0.o $(MESH_OUT).d/mesh.o $(MESH_OUT).d/meshcore.o $(MESH_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(MESH_OUT).elf $(MESH_OUT).mvx --name Mesh --group internet --gui --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+	python3 tools/mkmvx2.py $(MESH_OUT).elf $(MESH_OUT).mvx --name Mesh --version "$(call PKGVER,mesh)" --group internet --gui --icon $(MESHAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: mesh-mut
 # О65 News.mvx: «Новости» (apps/news; newscore.c: the server's answers, the rows, on the PC too: o65news; icon.png:
 # docs/sketches/o65_news.py --icon); news-mut: from NEWS_SRC / NEWSCORE_SRC into NEWS_OUT.mvx
@@ -2483,7 +2483,7 @@ o27look: $(O4)/o27look.mvx $(O4)/settings.mvx $(O4)/icon_paint.mvx $(O4)/font.im
 
 # О31 o31about: the window "About" (os/include/about.h) of every program of packages/ built here (tests/o31about)
 O31A    := tests/o31about
-O31APPS := $(foreach p,audius calc catalog charmap clock devices files irc monitor notepad paint play screenshot settings view cards checkers chess corners durak fifteen gomoku mines nardy ships tictac,$(O4)/$(p).mvx) $(O4)/bbs.mvx $(O4)/plasma.mvx $(O4)/videotex.mvx $(O4)/news.mvx
+O31APPS := $(foreach p,audius calc catalog charmap clock devices files irc monitor notepad paint play screenshot settings view cards checkers chess corners durak fifteen gomoku mines nardy ships tictac,$(O4)/$(p).mvx) $(O4)/bbs.mvx $(O4)/plasma.mvx $(O4)/videotex.mvx $(O4)/news.mvx $(O4)/mesh.mvx
 $(O4)/o31about.mvx: $(O31A)/aboutmain.c tests/o3fs/blobs.S $(ROOT)/build/o6board/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/locale.h os/wm/wmsrv.h ld/mvx.ld
 	@mkdir -p $(O4)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/o31main.o $(O31A)/aboutmain.c
@@ -3039,7 +3039,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h os/include/theme.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/demos/ru.cat:apps/demos/demos.c apps/demos/loracat/ru.cat:apps/demos/demos.c:apps/demos/lora.h apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c:os/wm/wxbar.h:os/wm/dockmove.h os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c apps/burrow/ru.cat:apps/burrow/burrow.c apps/plasma/ru.cat:apps/plasma/plasma.c:apps/online/online.h apps/videotex/ru.cat:apps/videotex/videotex.c:apps/online/online.h apps/bbs/ru.cat:apps/bbs/bbs.c:apps/bbs/zfiles.h:apps/online/online.h:apps/bbs/ripscr.h:apps/bbs/napscr.h apps/weather/ru.cat:apps/weather/weather.c apps/news/ru.cat:apps/news/news.c
+CATS := apps/demos/ru.cat:apps/demos/demos.c apps/demos/loracat/ru.cat:apps/demos/demos.c:apps/demos/lora.h apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c:os/wm/wxbar.h:os/wm/dockmove.h os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c apps/burrow/ru.cat:apps/burrow/burrow.c apps/plasma/ru.cat:apps/plasma/plasma.c:apps/online/online.h apps/videotex/ru.cat:apps/videotex/videotex.c:apps/online/online.h apps/bbs/ru.cat:apps/bbs/bbs.c:apps/bbs/zfiles.h:apps/online/online.h:apps/bbs/ripscr.h:apps/bbs/napscr.h apps/weather/ru.cat:apps/weather/weather.c apps/news/ru.cat:apps/news/news.c apps/mesh/ru.cat:apps/mesh/mesh.c
 catcheck:
 	@for l in ru uk ol zm; do for c in $(CATS); do set -- $$(echo $$c | tr ':' ' '); f=$${1%/ru.cat}/$$l.cat; shift; python3 tools/catcheck.py $$l $$f "$$@" || exit 1; done; done
 .PHONY: catcheck

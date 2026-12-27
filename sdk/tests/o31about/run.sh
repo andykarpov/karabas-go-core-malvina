@@ -38,7 +38,7 @@ passes() {
 	rm -f -- "$T"/*_000.png "$T"/now_*.png
 	local o=$O4/o31about_out.txt
 	(cd "$T" && timeout "${O4_TIMEOUT:-200}" "$EMU" --load "$TEST" --disk "$T/disk.img" --rtc "2026-12-21 18:01:00" \
-		--frames 12000 --quiet --debug-fifo 8 > "$o" 2>&1) || true
+		--frames 12000 --quiet --debug-fifo 8 --usb-net 127.0.0.1:1 > "$o" 2>&1) || true
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|CRASH\|mv_free:\|  WRONG$' "$o" && grep -qx 'O31ABOUT END 0 WRONG' "$o" && grep -qx 'KERNEL HALT 0' "$o" \
 		&& python3 "$HERE/aboutcheck.py" "$o" "$T" "$HERE/ref" "$N" $UPDATE > "$o.chk" 2>&1
 }

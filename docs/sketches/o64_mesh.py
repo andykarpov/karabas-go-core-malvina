@@ -130,7 +130,30 @@ def cell_d():
     return b
 
 
+def icon(n=48):
+    """a bubble of talk with the three joined dots of the nodes (drawn at 8x, reduced)"""
+    from PIL import Image, ImageDraw
+    s = 8
+    im = Image.new('RGBA', (48 * s, 48 * s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    q = lambda *a: tuple(v * s for v in a)
+    edge, blue = (38, 60, 104), (62, 98, 158)
+    d.polygon(q(10, 32, 9, 45, 24, 34), fill=edge)
+    d.rounded_rectangle(q(3, 5, 45, 37), 8 * s, fill=edge)
+    d.polygon(q(12, 33, 11.5, 41.5, 21, 34), fill=blue)
+    d.rounded_rectangle(q(4.5, 6.5, 43.5, 35.5), 6.5 * s, fill=blue)
+    p = ((13.5, 27), (24, 13.5), (34.5, 27))
+    for a, b in ((0, 1), (1, 2), (0, 2)):
+        d.line(q(*p[a], *p[b]), fill=(188, 206, 236), width=2 * s)
+    for (x, y), c in zip(p, ((255, 255, 255), (240, 150, 50), (255, 255, 255))):
+        d.ellipse(q(x - 4.5, y - 4.5, x + 4.5, y + 4.5), fill=c)
+    return im.resize((n, n), Image.LANCZOS)
+
+
 if __name__ == '__main__':
+    if '--icon' in sys.argv:
+        icon().save(sys.argv[sys.argv.index('--icon') + 1])
+        sys.exit()
     O.sheet('О64, эскиз: «Меш-чат» — клиент Meshtastic, узел LoRa в USB платы (800×600, 1:1)',
             [('A: узла нет или он молчит', cell_a()),
              ('B: канал; справа хопы и SNR, у своих сообщений — состояние', cell_b()),

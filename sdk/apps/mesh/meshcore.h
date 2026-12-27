@@ -30,7 +30,7 @@ enum { MC_E_TIMEOUT = 3, MC_E_NOACK = 5, MC_E_NOCHAN = 6, MC_E_LONG = 7, MC_E_DU
 struct mc_msg {
 	uint32_t id, from, key, time;   /* key: its talk */
 	int16_t snr;
-	uint8_t has_snr, hops, state, err, len, told;     /* told: the program's own */
+	uint8_t has_snr, hops, state, err, len, told, kept;       /* told, kept: the program's own; kept: the state in the history + 1 */
 	char text[MC_TEXT];
 };
 struct mc_talk { uint32_t key; uint16_t unread; };      /* key: < MC_CHANS a channel, else a node's number */
@@ -66,6 +66,13 @@ int mc_tick(struct mc *m, uint32_t now, uint32_t ms);                           
 int mc_send(struct mc *m, uint32_t key, const char *text, uint32_t now, uint32_t ms);   /* 1; 0: empty, too long or no node */
 void mc_close(struct mc *m, uint32_t key);                      /* a private talk out of the list; its messages stay, a new one brings it back */
 struct mc_msg *mc_note(struct mc *m, uint32_t key, const char *text, uint32_t now);     /* a line of the program's in a talk; 0: no room */
+/* the history, a line each (no line end): a message; its new state; a talk closed. Numbers in hex but the time. mc_line: into b; mc_line_in: one
+ * of a file, 1: understood. What was on its way then: failed, no word of it */
+#define MC_LINE 320
+int mc_line(const struct mc_msg *g, char b[MC_LINE]);
+int mc_line_state(const struct mc_msg *g, char b[MC_LINE]);
+int mc_line_in(struct mc *m, const char *s);
+void mc_forget(struct mc *m);                                   /* another node: no messages, no private talks */
 int mc_open(struct mc *m, uint32_t key);                        /* the talk is on the screen (made when new): its index, -1: no room */
 struct mc_msg *mc_msg_at(struct mc *m, int i);                  /* 0 .. nmsgs - 1, the oldest first */
 struct mc_node *mc_node_of(struct mc *m, uint32_t num);         /* 0: not known */

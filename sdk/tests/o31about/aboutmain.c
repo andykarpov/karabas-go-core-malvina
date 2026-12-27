@@ -29,7 +29,7 @@ static void say(const char *f, ...)
 	va_start(ap, f);
 	vsnprintf(b, sizeof b, f, ap);
 	va_end(ap);
-	__mv_kdebug(b);
+	for (const char *s = b; *s; s++) *(volatile uint16_t *)0xE00018 = (uint16_t)(0x4500 | (uint8_t)*s);    /* the emulator's console, while a program (О64) has /dev/usb too */
 }
 static void check(const char *what, long got, long want)
 {

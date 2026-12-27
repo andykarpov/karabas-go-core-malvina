@@ -2,10 +2,10 @@
 # О64 o64mesh: meshcore.c (corehost.c) on the PC, then the same as a big-endian program under qemu-m68k; then broken sources of it.
 # The same core on the 68000 (usbmain.c), over /dev/usb, against meshnode.py at --usb-net.
 # Then the program itself (winmain.c drives it, frames against ref/ by wincheck.py; O64_UPDATE=1 make o64mesh: written, after a look).
-#   run.sh <cross prefix> <emulator> <build dir> "<mesh rebuild>" <fonts image>
+#   run.sh <cross prefix> <emulator> <build dir> "<mesh rebuild>" <fonts image> <SD2 image>
 set -e
 . "$(dirname "$0")/../mutgate.sh"
-CROSS=$1 EMU=$2 O4=$3 REBUILD=$4 FONTS=$5
+CROSS=$1 EMU=$2 O4=$3 REBUILD=$4 FONTS=$5 SD2=$6
 UPDATE=${O64_UPDATE:+--update}
 export MTOOLS_SKIP_CHECK=1 TZ=UTC
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -41,7 +41,7 @@ cp "$FONTS" "$T/base.img"
 mmd -i "$T/base.img" ::Programs ::System/Settings 2>/dev/null || true
 passes() {   # $1 = Mesh.mvx
 	local o=$O4/o64win_out.txt log=$O4/o64win_node.txt
-	rm -f -- "$T"/*_000.png "$T/pipe" "$O4/o64win_check.txt"
+	rm -f -- "$T"/*_000.png "$T/pipe" "$T/mesh.cfg" "$O4/o64win_hist.txt" "$O4/o64win_check.txt"
 	mkfifo "$T/pipe"
 	python3 -u "$HERE/meshnode.py" --listen 0 --quick --cmds --time 1798362420 < "$T/pipe" > "$log" 2>&1 &
 	SRV=$!
@@ -49,8 +49,10 @@ passes() {   # $1 = Mesh.mvx
 	for i in $(seq 100); do [ -s "$log" ] && break; sleep 0.05; done
 	cp "$T/base.img" "$T/disk.img"
 	mcopy -o -i "$T/disk.img" "$1" ::Programs/Mesh.mvx
+	cp "$SD2" "$T/sd2.img"
+	mmd -i "$T/sd2.img@@1M" ::malvina 2>/dev/null || true
 	mcopy -o -i "$T/disk.img" "$SDK/apps/mesh/ru.cat" ::System/Locale/ru/mesh.cat
-	(cd "$T" && timeout "${O64_TIMEOUT:-300}" "$EMU" --load "$O4/o64win.mvx" --disk "$T/disk.img" --frames 60000 --quiet \
+	(cd "$T" && timeout "${O64_TIMEOUT:-300}" "$EMU" --load "$O4/o64win.mvx" --disk "$T/disk.img" --sd2 "$T/sd2.img" --frames 60000 --quiet \
 		--usb-net "127.0.0.1:$(head -1 "$log" | cut -d' ' -f2)" 2>&1 | tee "$o" >&7) || true
 	exec 7>&-
 	kill "$SRV" 2>/dev/null && wait "$SRV" 2>/dev/null || true
@@ -59,6 +61,9 @@ passes() {   # $1 = Mesh.mvx
 		&& grep -q '^got text to ffffffff chan 0 .*: vizhu vseh$' "$log" && grep -q '^got text to 0000da0a .*: polyu utrom$' "$log" \
 		&& grep -q '^got text to 0000da0a .*: snova tut$' "$log" \
 		&& [ "$(grep -c '^got text to 00005257 .*: kak doroga$' "$log")" = 2 ] \
+		&& mcopy -n -i "$T/sd2.img@@1M" ::malvina/Mesh/4d4c564e.txt "$O4/o64win_hist.txt" && [ "$(grep -c '^m ' "$O4/o64win_hist.txt")" = 23 ] \
+		&& grep -q '^m 1798448820 da0a 4d4c564e [0-9a-f]* 0 0 ff - snova tut$' "$O4/o64win_hist.txt" && [ "$(tail -1 "$O4/o64win_hist.txt")" = "c 5257" ] \
+		&& mcopy -n -i "$T/sd2.img@@1M" ::malvina/Settings/mesh.cfg "$T/mesh.cfg" \
 		&& python3 "$HERE/wincheck.py" "$o" "$T" "$HERE/ref" $UPDATE > "$O4/o64win_check.txt" 2>&1
 }
 s=$SECONDS

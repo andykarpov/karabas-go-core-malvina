@@ -77,6 +77,8 @@
 44 Версия %s
 # Messages by radio through a Meshtastic node on the board's USB
 45 Сообщения по радио через узел Meshtastic на USB платы
+# Meshtastic is a trademark of Meshtastic LLC; this program is not theirs
+46 Meshtastic — товарный знак Meshtastic LLC; эта программа не от них
 # Name
 50 Имя
 # Short

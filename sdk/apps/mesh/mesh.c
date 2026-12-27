@@ -69,13 +69,18 @@ static int64_t fixed_now;               /* MESH_NOW: seconds since 1970 (the tes
 static uint32_t now(void) { return (uint32_t)(fixed_now ? fixed_now : mv_clock()); }
 static uint32_t ms(void) { return (uint32_t)(mv_time_us() / 1000); }
 
-/* ---------------------------------------------------------------- mesh.cfg: the talk shown last */
-#define CFG "/disk/System/Settings/mesh.cfg"
+/* ---------------------------------------------------------------- the card: mesh.cfg, the talk shown last; the history */
+static char dir[40], cfg[60];           /* the settings' folder, mesh.cfg in it */
+static int card;                        /* /malvina on SD2: the history is kept */
 static uint32_t last = NODES;           /* shown again when the node has come; NODES: the first channel */
 static void cfg_read(void)
 {
+	struct mv_stat st = { .size = sizeof st };
+	card = mv_stat("/sd2/malvina", &st) == 0;
+	snprintf(dir, sizeof dir, "%s", card ? "/sd2/malvina/Settings" : "/disk/System/Settings");
+	snprintf(cfg, sizeof cfg, "%s/mesh.cfg", dir);
 	char b[200];
-	int32_t fd = mv_open(CFG, MV_O_RDONLY, 0), n = fd < 0 ? fd : mv_read(fd, b, sizeof b - 1);
+	int32_t fd = mv_open(cfg, MV_O_RDONLY, 0), n = fd < 0 ? fd : mv_read(fd, b, sizeof b - 1);
 	if (fd >= 0) mv_close(fd);
 	if (n <= 0) return;
 	b[n] = 0;
@@ -87,9 +92,73 @@ static void cfg_write(void)
 	char b[200];
 	if (!met || cur == last || cur == NODES) return;
 	int n = snprintf(b, sizeof b, "# «Меш-чат»: the talk shown last (below 8: a channel, else a node)\ntalk = %lu\n", (unsigned long)cur);
-	mv_mkdir("/disk/System/Settings", 0755);
-	int32_t fd = mv_open(CFG, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
+	mv_mkdir(dir, 0755);
+	int32_t fd = mv_open(cfg, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
 	if (fd >= 0) { mv_write(fd, b, (uint32_t)n); mv_close(fd); }
+}
+
+
+/* The history: a file for each node of ours, /sd2/malvina/Mesh/<its number>.txt, lines of meshcore's mc_line. Written at once, at the
+ * file's end; read when the node has come. It grows: over HIST_MAX it is written anew from what is in the memory (the last 400). */
+#define HIST "/sd2/malvina/Mesh"
+#define HIST_MAX 200000
+static uint32_t hist_of;                /* whose is read: a node's number */
+static char hist[48];
+static void hist_put(uint32_t closed, int anew)         /* what is not in the file yet (anew: all); closed: this talk is */
+{
+	char b[MC_LINE], to[60];
+	int32_t fd = -1;
+	if (!card || !hist_of) return;
+	snprintf(to, sizeof to, "%s%s", hist, anew ? ".new" : "");
+	for (int i = 0; i <= M->nmsgs; i++) {
+		struct mc_msg *g = i < M->nmsgs ? mc_msg_at(M, i) : 0;
+		int n;
+		if (g ? g->state == MC_NOTE || (!anew && g->kept == g->state + 1) : !closed) continue;
+		if (fd < 0) {
+			mv_mkdir(HIST, 0755);
+			if ((fd = mv_open(to, MV_O_WRONLY | MV_O_CREAT | (anew ? MV_O_TRUNC : MV_O_APPEND), 0644)) < 0) return;
+		}
+		if (!g) n = snprintf(b, sizeof b, "c %lx", (unsigned long)closed);
+		else n = g->kept && !anew ? mc_line_state(g, b) : mc_line(g, b);
+		b[n++] = '\n';
+		if (mv_write(fd, b, (uint32_t)n) != n) { mv_close(fd); return; }
+		if (g) g->kept = (uint8_t)(g->state + 1);
+	}
+	if (fd < 0) return;
+	if (mv_close(fd) == 0 && anew) mv_rename(to, hist);
+}
+static void hist_get(void)
+{
+	static char b[4096], ln[2 * MC_LINE];
+	uint32_t n = 0, all = 0;
+	int32_t k;
+	char to[60];
+	if (hist_of) mc_forget(M);
+	hist_of = M->my;
+	snprintf(hist, sizeof hist, HIST "/%08lx.txt", (unsigned long)hist_of);
+	if (!card) return;
+	int32_t fd = mv_open(hist, MV_O_RDONLY, 0);
+	if (fd < 0) {                           /* the power went between the two steps of a rename */
+		snprintf(to, sizeof to, "%s.new", hist);
+		if (mv_rename(to, hist) == 0) fd = mv_open(hist, MV_O_RDONLY, 0);
+	}
+	if (fd < 0) return;
+	while ((k = mv_read(fd, b, sizeof b)) > 0) {
+		all += (uint32_t)k;
+		for (int32_t i = 0; i < k; i++) {
+			if (b[i] != '\n') { if (n < sizeof ln - 1) ln[n++] = b[i]; continue; }
+			ln[n] = 0;
+			n = 0;
+			mc_line_in(M, ln);
+		}
+	}
+	mv_close(fd);
+	if (n && (fd = mv_open(hist, MV_O_WRONLY | MV_O_APPEND, 0)) >= 0) { mv_write(fd, "\n", 1); mv_close(fd); }     /* a line cut by the power: the next begins anew */
+	for (int i = 0; i < M->nmsgs; i++) {
+		struct mc_msg *g = mc_msg_at(M, i);
+		if (g->kept && g->state == MC_SENDING) { g->state = MC_FAILED; g->err = MC_E_TIMEOUT; }         /* nobody waits for it any more */
+	}
+	if (all > HIST_MAX) hist_put(0, 1);
 }
 
 /* ---------------------------------------------------------------- the port */
@@ -144,9 +213,19 @@ static void port_open(void)
 /* ---------------------------------------------------------------- the texts */
 static void hhmm(uint32_t t, char b[8])
 {
-	int64_t s = (int64_t)t;
+	int64_t s = (int64_t)t, d = (int64_t)now();
 	s += mv_tz_offset(s);
+	d += mv_tz_offset(d);
 	uint32_t m = (uint32_t)(s / 60 % 1440);
+	if (s / 86400 != d / 86400) {           /* another day: its date (the days from 1 March 1600, the leap year's end) */
+		uint32_t z = (uint32_t)(s / 86400) + 135080, y, n;
+		z %= 146097;
+		y = (z - z / 1460 + z / 36524 - z / 146096) / 365;
+		z -= 365 * y + y / 4 - y / 100;
+		n = (5 * z + 2) / 153;
+		snprintf(b, 8, "%02u.%02u", (unsigned)(z - (153 * n + 2) / 5 + 1), (unsigned)(n < 10 ? n + 3 : n - 9));
+		return;
+	}
 	snprintf(b, 8, "%02u:%02u", (unsigned)(m / 60), (unsigned)(m % 60));
 }
 static void snr_text(int v, char *b, size_t n) { int a = v < 0 ? -v : v; snprintf(b, n, "%s%d.%d", v < 0 ? "-" : "", a / 10, a % 10); }
@@ -598,6 +677,12 @@ static void poll(void)
 	static uint32_t minute;
 	if (now() / 60 != minute) { minute = now() / 60; ev |= MC_EV_NODES; }      /* "4 min ago" */
 	if (!ev) return;
+	if (ready() && M->my != hist_of) {
+		hist_get();
+		if (was_link == MC_READY) was_link = MC_NONE;           /* another node in place of the first */
+		ev |= MC_EV_LINK;
+	}
+	if (ev & (MC_EV_MSG | MC_EV_STATE)) hist_put(0, 0);
 	if (ev & MC_EV_LINK || M->link != before_link) {
 		uint32_t c0 = cur;
 		linked();
@@ -618,6 +703,7 @@ static void sent(uint32_t key, const char *s)
 		draft[0] = 0;
 		if (e_field) mv_ui_text(u, e_field, "");
 	} else if (!ready()) note(cur, T(95, "No node: not sent"));
+	hist_put(0, 0);
 	scroll = 0;
 	draw_talk();
 	draw_count();
@@ -635,6 +721,7 @@ static void write_to(void)
 	int32_t r = e_table ? mv_ui_get(u, e_table) : -1;
 	if (r >= 0 && r < nrows && rows[r] != M->my) go(rows[r]);
 }
+static uint32_t about_tick(int got) { (void)got; poll(); return 50000; }
 static void act(uint32_t id)
 {
 	switch (id) {
@@ -655,7 +742,7 @@ static void act(uint32_t id)
 		break;
 	}
 	case A_CLOSE:
-		if (cur != NODES && cur >= MC_CHANS) { mc_close(M, cur); go(NODES); }
+		if (cur != NODES && cur >= MC_CHANS) { hist_put(cur, 0); mc_close(M, cur); go(NODES); }
 		break;
 	case A_HELP: {
 		char b[600];
@@ -668,7 +755,8 @@ static void act(uint32_t id)
 	}
 	case A_ABOUT: {
 		const char *const what[] = { T(45, "Messages by radio through a Meshtastic node on the board's USB"), 0 };
-		mv_about_show(&(struct mv_about){ .title = T(43, "About"), .name = T(0, "Mesh Chat"), .version = T(44, "Version %s"), .what = what });
+		const char *const more[] = { T(46, "Meshtastic is a trademark of Meshtastic LLC; this program is not theirs"), 0 };
+		mv_about_show(&(struct mv_about){ .title = T(43, "About"), .name = T(0, "Mesh Chat"), .version = T(44, "Version %s"), .what = what, .more = more, .tick = about_tick });
 		break;
 	}
 	}
