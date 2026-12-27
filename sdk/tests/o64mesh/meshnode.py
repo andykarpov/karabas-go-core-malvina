@@ -201,6 +201,8 @@ class Node:
         elif c in ('silent', 'talk'):
             self.silent = c == 'silent'
         elif c == 'pace':
+            now, k = time.time(), float(t) / self.pace
+            self.later = [(now + (at - now) * k, m) for at, m in self.later]
             self.pace = float(t)
         elif c == 'lose':
             self.lose = int(t)
@@ -238,11 +240,24 @@ def main():
                 time.sleep(0.005)
             except OSError:
                 return
-    node, sock, stdin = Node(put, clock), None, True
+    node, sock, stdin, typed = Node(put, clock), None, True, b''
     if o.quick:
         node.pace = 0.02
     while True:
         r = select.select([x for x in (con, srv, 0 if stdin else None) if x is not None], [], [], 0.05)[0]
+        if 0 in r:                              # the commands first; every whole line of what came
+            b = os.read(0, 65536)
+            stdin = bool(b)
+            *lines, typed = (typed + b).split(b'\n')
+            for s in lines:
+                s = s.decode(errors='replace').strip()
+                if o.cmds:
+                    s = s[5:] if s.startswith('NODE ') else ''
+                if s == 'unplug' and sock:
+                    sock.close()
+                    sock = con = None
+                elif s:
+                    node.command(s)
         if srv in r:
             if sock:
                 sock.close()
@@ -263,16 +278,6 @@ def main():
                 print('gone', flush=True)
             else:
                 sys.exit('the port is gone')
-        if 0 in r:
-            s = sys.stdin.readline()
-            stdin = bool(s)
-            if o.cmds:
-                s = s[5:] if s.startswith('NODE ') else ''
-            if s.strip() == 'unplug' and sock:
-                sock.close()
-                sock = con = None
-            elif s.strip():
-                node.command(s)
         node.tick()
 
 

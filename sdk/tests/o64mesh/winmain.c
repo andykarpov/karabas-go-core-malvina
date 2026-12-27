@@ -174,8 +174,12 @@ int32_t k_init_task(void *arg)
 	pic("w11");
 	key(0x14, 224);
 	int alive = 1;
+	uint64_t t0 = mv_time_us();
 	for (int k = 0; k < 500 && (alive = __mv_alive(app)); k++) quiet(10);
+	int32_t took = (int32_t)((mv_time_us() - t0) / 1000);
+	say("the end took %d ms\n", (int)took);
 	check("Ctrl+Q: the program ended", alive, 0);
+	check("  at once: its task's reading broken off", took < 1000, 1);
 	int32_t fd = mv_open("/dev/usb", MV_O_RDWR, 0);
 	check("the port is free", fd >= 0, 1);
 	mv_close(fd);
