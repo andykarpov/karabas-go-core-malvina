@@ -66,6 +66,8 @@ make -s -C "$SDK" "$ROOT/build/sdk/o4/videotex.mvx"
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/videotex.mvx" ::Programs/Videotex.mvx     # О46 «Видеотекс»: the same
 make -s -C "$SDK" "$ROOT/build/sdk/o4/bbs.mvx"
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/bbs.mvx" ::Programs/BBS.mvx               # О49 «BBS»: the same
+make -s -C "$SDK" "$ROOT/build/sdk/o4/news.mvx"
+mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/news.mvx" ::Programs/News.mvx             # О65 «Новости»: the same
 # the packages of other repositories ("outside": Malvina DAW, ZX Valley, Theseus, Kis-Kis Concert, Aliens vs Humans; the user, 2026-12-23): their files as published
 for p in "$SDK"/packages/*/package.txt; do
 	grep -qx outside "$p" || continue

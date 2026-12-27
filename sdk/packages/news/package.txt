@@ -1,0 +1,16 @@
+ver 1
+show 1.0
+os 0.12
+kind net
+name News
+name.ru Новости
+name.uk Новини
+about World news in nine topics from the FujiNet project's server, in English. ESP8266 or ZiFi32.
+about.ru Мировые новости: девять тем с сервера FujiNet, на английском
+about.uk Світові новини: дев’ять тем із сервера FujiNet, англійською
+icon sdk/apps/news/icon.png
+file build/sdk/o4/news.mvx Programs/News.mvx
+file sdk/apps/news/ru.cat System/Locale/ru/news.cat
+file sdk/apps/news/uk.cat System/Locale/uk/news.cat
+file sdk/apps/news/ol.cat System/Locale/ol/news.cat
+file sdk/apps/news/zm.cat System/Locale/zm/news.cat
