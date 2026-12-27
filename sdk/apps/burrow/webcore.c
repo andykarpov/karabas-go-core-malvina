@@ -147,8 +147,8 @@ char *bh_utf8(const char *b, uint32_t n, int cs, uint32_t *on)
 	const char *e = b + n;
 	if (n >= 3 && !memcmp(b, "\xEF\xBB\xBF", 3)) b += 3;
 	uint32_t len = 0;
+	char *o = 0;
 	for (int pass = 0;; pass++) {   /* the length, then the bytes */
-		static char *o;
 		char t[4];
 		uint32_t k = 0, c;
 		if (pass) { o = malloc(len + 1); if (!o) return 0; }

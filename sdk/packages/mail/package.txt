@@ -1,0 +1,16 @@
+ver 1
+show 1.0
+os 0.12
+kind net
+name Mail
+name.ru Почта
+name.uk Пошта
+about One's own mailbox: letters, files, answers. IMAP and SMTP, encrypted. ESP8266 only.
+about.ru Свой почтовый ящик: читать и писать. Нужен ESP8266
+about.uk Своя поштова скринька: читати й писати. Потрібен ESP8266
+icon sdk/apps/mail/icon.png
+file build/sdk/o4/mail.mvx Programs/Mail.mvx
+file sdk/apps/mail/ru.cat System/Locale/ru/mail.cat
+file sdk/apps/mail/uk.cat System/Locale/uk/mail.cat
+file sdk/apps/mail/ol.cat System/Locale/ol/mail.cat
+file sdk/apps/mail/zm.cat System/Locale/zm/mail.cat

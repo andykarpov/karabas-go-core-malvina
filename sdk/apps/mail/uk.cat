@@ -1,0 +1,283 @@
+# Malvina OS: mail texts in "uk" (tools/catcheck.py --update; over each line its English)
+# Mail
+0 Пошта
+# New letter
+1 Новий лист
+# Write
+2 Написати
+# yesterday
+30 вчора
+# January
+31 січня
+# February
+32 лютого
+# March
+33 березня
+# April
+34 квітня
+# May
+35 травня
+# June
+36 червня
+# July
+37 липня
+# August
+38 серпня
+# September
+39 вересня
+# October
+40 жовтня
+# November
+41 листопада
+# December
+42 грудня
+# %lu B
+43 %lu Б
+# %lu KB
+44 %lu КБ
+# %lu.%lu MB
+45 %lu,%lu МБ
+# There is no network: Settings, Network.
+50 Немає мережі: «Налаштування», «Мережа».
+# Mail works only through the ESP8266, not the ZiFi32.
+51 Пошта працює лише через ESP8266, не через ZiFi32.
+# The server %s was not found.
+52 Сервер %s не знайдено.
+# The server %s does not answer.
+53 Сервер %s не відповідає.
+# The connection to %s was lost.
+54 Зв’язок із %s перервався.
+# Not enough memory.
+55 Бракує пам’яті.
+# The server %s takes no password from programs.
+56 Сервер %s не приймає пароль від програм.
+# The letter is no longer on the server.
+57 Листа вже немає на сервері.
+# The connection to %s was lost at the very end: the letter may have been sent.
+58 Зв’язок із %s перервався в самому кінці: лист, можливо, надіслано.
+# %s: its certificate is not trusted. The password was not sent.
+60 %s: сертифікату не можна довіряти. Пароль не надіслано.
+# %s: its certificate is for another name. The password was not sent.
+61 %s: сертифікат на інше ім’я. Пароль не надіслано.
+# %s: its certificate has expired, or the clock is wrong. The password was not sent.
+62 %s: сертифікат прострочено або годинник хибний. Пароль не надіслано.
+# The clock is not set: the certificate cannot be checked.
+63 Годинник не встановлено: сертифікат не перевірити.
+# %s: no encrypted connection.
+64 %s: немає шифрованого з’єднання.
+# An attached file cannot be read.
+65 Вкладений файл не читається.
+# No room for the file.
+66 Для файлу немає місця.
+# The card is write-protected.
+67 Картку захищено від запису.
+# There is no card in SD2.
+68 У SD2 немає картки.
+# The file cannot be written.
+69 Файл не записується.
+# %s: the address or the password is refused
+70 %s: адресу або пароль не прийнято
+# %s: this address is refused, nothing was sent
+71 %s: цю адресу не прийнято, нічого не надіслано
+# %s refused
+72 Відмова %s
+# The server %s answered with something strange.
+73 Сервер %s відповів щось незрозуміле.
+# (nobody)
+80 (ніхто)
+# (no subject)
+81 (без теми)
+# file
+82 файл
+# No letters here
+83 Листів тут немає
+# file
+84 файл
+# To: %s
+85 Кому: %s
+# %s: an encrypted connection is made, up to half a minute…
+90 %s: встановлюється шифроване з’єднання, це до пів хвилини…
+# %s is asked…
+91 Запит до %s…
+# The file is stopped…
+92 Файл зупиняється…
+# File “%s”: %s of %s
+93 Файл «%s»: %s з %s
+# \s· %lu KB/s
+94 \s· %lu КБ/с
+# The letter is sent: %s of %s
+95 Лист надсилається: %s з %s
+# The letter comes: %s of %s
+96 Лист завантажується: %s з %s
+# The letter comes…
+97 Лист завантажується…
+# The server works…
+98 Сервер працює…
+# No mailbox yet: File, Mailbox
+99 Скриньку ще не задано: «Файл», «Поштова скринька»
+# %s: %lu letter
+100 %s: %lu лист
+# %s: %lu letters
+101 %s: %lu листи
+# %s: %lu letters
+102 %s: %lu листів
+# , new %lu
+103 , нових %lu
+# \s· checked at %lu:%02lu
+104 \s· перевірено о %lu:%02lu
+# Stop
+105 Зупинити
+# To SD2
+106 На SD2
+# Open
+107 Відкрити
+# Files: %d. The next ones
+108 Файлів: %d. Наступні
+# File
+110 Файл
+# Mailbox…
+111 Поштова скринька…
+# Close
+112 Закрити
+# Edit
+113 Правка
+# Copy the letter's text
+114 Копіювати текст листа
+# Letter
+115 Лист
+# Check the mail
+116 Перевірити пошту
+# Answer
+117 Відповісти
+# Forward
+118 Переслати
+# Mark as not read
+119 Позначити непрочитаним
+# Save the text to SD2…
+120 Зберегти текст на SD2…
+# Save all files to SD2
+121 Зберегти всі файли на SD2
+# To the trash
+122 До кошика
+# View
+123 Вигляд
+# With its formatting (HTML)
+124 З оформленням (HTML)
+# Help
+125 Довідка
+# The password for mail
+126 Пароль для пошти
+# About
+127 Про програму
+# Inbox
+130 Вхідні
+# Sent
+131 Надіслані
+# Drafts
+132 Чернетки
+# Spam
+133 Спам
+# Trash
+134 Кошик
+# Archive
+135 Архів
+# Stopped, the file was not written
+140 Зупинено, файл не записано
+# Saved: %s
+141 Збережено: %s
+# The program for it does not start.
+142 Програма для нього не запускається.
+# Delete
+143 Видалити
+# Cancel
+144 Скасувати
+# Delete the letter
+145 Видалити лист
+# The mailbox has no trash: the letter will be deleted for ever.
+146 У скриньці немає кошика: лист буде видалено назавжди.
+# The letter will be deleted for ever.
+147 Лист буде видалено назавжди.
+# Text\ttxt
+148 Текст\ttxt
+# From
+149 Від
+# To:
+150 Кому:
+# Subject:
+151 Тема:
+# Attach a file…
+152 Вкласти файл…
+# Send
+153 Надіслати
+# Undo
+154 Скасувати
+# Cut
+155 Вирізати
+# Copy
+156 Копіювати
+# Paste
+157 Вставити
+# Select all
+158 Виділити все
+# ---- A forwarded letter ----
+160 ---- Переслане повідомлення ----
+# This is not an address: %s
+161 Це не адреса: %s
+# Write whom the letter is to.
+162 Напишіть, кому лист.
+# The letter is sent, but its copy was not put into the folder of sent ones
+163 Лист надіслано, але копія до «Надісланих» не потрапила
+# The letter is sent
+164 Лист надіслано
+# The letter is not sent
+165 Лист не надіслано
+# Do not send
+166 Не надсилати
+# The letter is not sent. Close it?
+167 Лист не надіслано. Закрити його?
+# Attach a file
+168 Вкласти файл
+# Only encrypted (TLS). A remembered password lies on the card as it is.
+170 Лише із шифруванням (TLS). Збережений пароль лежить на картці відкритим текстом.
+# Not the usual password is needed but an “app password”: it is made at the mail's site. A remembered one lies on the card as it is.
+171 Потрібен не звичайний пароль, а «пароль застосунку»: його створюють на сайті пошти. Збережений лежить на картці відкритим текстом.
+# Mailbox
+172 Поштова скринька
+# Service:
+173 Служба:
+# Another
+174 Інша
+# Address:
+175 Адреса:
+# IMAP server:
+176 Сервер IMAP:
+# SMTP server:
+177 Сервер SMTP:
+# Login name:
+178 Ім’я для входу:
+# Password:
+179 Пароль:
+# App password:
+180 Пароль застосунку:
+# Remember the password
+181 Запам’ятати пароль
+# Log in
+182 Увійти
+# The settings cannot be written to the card.
+183 Налаштування не записуються на картку.
+# The letter is still being sent.
+184 Лист ще надсилається.
+# The files of the letter are not forwarded: save them to SD2 and attach them.
+185 Файли листа не пересилаються: збережіть їх на SD2 і вкладіть.
+# Most services take from a program not the usual password but an “app password”. It is made at the service's site, in the account's security settings; often two-step login must be on, and IMAP allowed in the mail's settings.
+186 Майже всі служби приймають від програм не звичайний пароль, а «пароль застосунку». Його створюють на сайті служби, у налаштуваннях безпеки; часто спершу треба ввімкнути двоетапний вхід і дозволити IMAP у налаштуваннях пошти.
+# The letters stay on the server. Pictures inside letters are not fetched from the network: by them the sender would know that the letter was read.
+187 Листи залишаються на сервері. Картинки всередині листів із мережі не завантажуються: за ними відправник дізнався б, що лист прочитано.
+# The password lies on the card as it is: whoever has the card has the mail. Without the tick it is asked at each start.
+188 Пароль лежить на картці відкритим текстом: у кого картка, у того й пошта. Без позначки його запитують при кожному запуску.
+# One's own mailbox by IMAP and SMTP
+189 Своя поштова скринька через IMAP і SMTP
+# Version %s
+190 Версія %s
+# Only the beginning of the letter is shown: its text is %s
+191 Показано лише початок листа: у ньому %s тексту
