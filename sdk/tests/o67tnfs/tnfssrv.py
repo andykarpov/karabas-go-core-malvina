@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """О67: a TNFS server of the tests (made-up files), UDP on 127.0.0.1. Prints "port N" and serves until killed.
-   tnfssrv.py <mode> [<log>]
+   tnfssrv.py <mode> [<log> [<port>]]
 modes: ok; lossy (each 3rd answer by chance is lost, a lost one is sent again for the same number, as tnfsd does); deaf (each 3rd REQUEST by
 chance is lost); norepeat (as lossy, but what is asked again is done again: a poor server); twice (each answer twice, and one of a foreign
 number before it); forget (the session dies after each 25 requests); plain (no OPENDIRX: silence); nosys (no OPENDIRX: ENOSYS);
@@ -54,7 +54,7 @@ class Session:
 
 S = {}
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-s.bind(('127.0.0.1', 0))
+s.bind(('127.0.0.1', int(sys.argv[3]) if len(sys.argv) > 3 else 0))
 print('port', s.getsockname()[1], flush=True)
 seen = 0
 LUCK = random.Random(67)

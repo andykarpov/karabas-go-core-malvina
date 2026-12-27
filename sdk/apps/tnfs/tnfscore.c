@@ -232,17 +232,23 @@ static int utf8(const uint8_t *s)       /* the bytes of a right character, 0: it
 	if (n == 3 && ((s[0] == 0xE0 && s[1] < 0xA0) || (s[0] == 0xED && s[1] >= 0xA0))) return 0;
 	return n;
 }
-void tn_local(char *out, int size, const char *name)
+static int clean(char *out, int size, const char *name, const char *no)
 {
 	const uint8_t *s = (const uint8_t *)name;
 	int o = 0;
 	while (*s) {
 		int n = utf8(s);
 		if (o + (n ? n : 1) >= size) break;
-		if (!n || *s < 32 || *s == 127 || strchr("\"*/:<>?\\|", *s)) { out[o++] = '_'; s++; continue; }
+		if (!n || *s < 32 || *s == 127 || strchr(no, *s)) { out[o++] = '_'; s++; continue; }
 		while (n--) out[o++] = (char)*s++;
 	}
 	out[o] = 0;
+	return o;
+}
+void tn_shown(char *out, int size, const char *name) { clean(out, size, name, ""); }
+void tn_local(char *out, int size, const char *name)
+{
+	int o = clean(out, size, name, "\"*/:<>?\\|");
 	for (int k = o - 1; k >= 0 && (out[k] == '.' || out[k] == ' '); k--) out[k] = '_';      /* FAT drops them at the end */
 	if (!o && size > 1) strcpy(out, "_");
 }

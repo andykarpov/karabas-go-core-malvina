@@ -6,6 +6,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import o6_desk as O   # noqa: E402
+from PIL import Image, ImageDraw   # noqa: E402
 
 TK, FR, R, B = O.TK, O.FR, O.R, O.B
 TXT, WHITE, OFF, ACC, LINE = O.TXT, O.WHITE, O.OFF, O.ACC, O.LINE
@@ -104,7 +105,28 @@ def cell_d():
     return b
 
 
+def icon(n=48):
+    """a tape cassette, an arrow down over it: a file taken from the network (drawn at 8x, reduced)"""
+    s = 8
+    im = Image.new('RGBA', (48 * s, 48 * s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    q = lambda *a: tuple(v * s for v in a)
+    d.rounded_rectangle(q(3, 13, 45, 43), 3 * s, fill=(62, 70, 84), outline=(30, 34, 42), width=s + s // 2)
+    d.rounded_rectangle(q(8, 17, 40, 34), 2 * s, fill=(240, 240, 234))
+    for k, c in enumerate(((206, 52, 44), (232, 190, 40), (58, 150, 84), (52, 120, 200))):
+        d.rectangle(q(8, 29 + 1.25 * k, 40, 30.25 + 1.25 * k), fill=c)
+    for x in (16, 32):
+        d.ellipse(q(x - 4, 20, x + 4, 28), fill=(62, 70, 84))
+        d.ellipse(q(x - 1.6, 22.4, x + 1.6, 25.6), fill=(240, 240, 234))
+    d.polygon(q(14, 43, 17, 37, 31, 37, 34, 43), fill=(98, 108, 126))
+    d.polygon(q(20, 2, 28, 2, 28, 10, 34, 10, 24, 20, 14, 10, 20, 10), fill=(57, 100, 176), outline=(255, 255, 255), width=s)
+    return im.resize((n, n), Image.LANCZOS)
+
+
 if __name__ == '__main__':
+    if '--icon' in sys.argv:
+        icon().save(sys.argv[sys.argv.index('--icon') + 1])
+        sys.exit()
     O.sheet('О67, эскиз: «TNFS» — сетевые архивы для ретромашин (800×600, 1:1)',
             [('A: сервер слева, его папка справа; «Открыть» показывает текст и экран .scr', cell_a()),
              ('B: поиск в папке делает сам сервер', cell_b()),

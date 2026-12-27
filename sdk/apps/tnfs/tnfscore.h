@@ -35,6 +35,7 @@ int tn_get(struct tnfs *t, const char *path, uint32_t size, int (*put)(void *ctx
 	/* size: what the list said, 0xFFFFFFFF: unknown */
 int tn_join(char *out, int size, const char *dir, const char *name);    /* dir/name: 0, TN_ELONG */
 void tn_up(char *path);
+void tn_shown(char *out, int size, const char *name);   /* a name as it can be drawn: not UTF-8 and controls are _ */
 void tn_local(char *out, int size, const char *name);   /* a name (no '/') a FAT card takes */
 int tn_match(const char *name, const char *what);       /* what: a part of the name, or a pattern with * and ?; the case of ASCII does not matter */
 #endif

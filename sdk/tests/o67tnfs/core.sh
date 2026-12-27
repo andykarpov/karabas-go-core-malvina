@@ -5,7 +5,7 @@ APP=$HERE/../../apps/tnfs
 T=$(mktemp -d)
 SRV=
 trap '[ -n "$SRV" ] && kill "$SRV" 2>/dev/null; rm -r -- "${T:?}"' EXIT
-gcc -std=gnu99 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$APP" -o "$T/h" "$HERE/corehost.c" "$1" || exit 1
+gcc -std=gnu99 -O1 ${CORE_W:--Wall -Wextra -Werror} -fsanitize=address,undefined -I"$APP" -o "$T/h" "$HERE/corehost.c" "$1" || exit 1
 want=$(python3 -c "import random
 h=5381
 for c in random.Random(1).randbytes(43000): h=(h*33+c)&0xffffffff
