@@ -1,5 +1,9 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.33 2026-12-27
+Mail 1.0 is in the image: one's own mailbox, letters and their files, answers and new letters.
+ru В образе «Почта» 1.0: свой почтовый ящик, письма и файлы из них, ответы и новые письма.
+uk В образі «Пошта» 1.0: своя поштова скринька, листи й файли з них, відповіді та нові листи.
 = 0.32 2026-12-27
 TNFS 1.0 is in the image: network archives of retro computers, look through them and copy files to SD2.
 ru В образе «TNFS» 1.0: сетевые архивы для ретромашин, просмотр и копирование файлов на SD2.

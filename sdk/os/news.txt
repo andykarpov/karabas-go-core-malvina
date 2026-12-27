@@ -1,6 +1,6 @@
-New in the disk image: TNFS 1.0 (network archives), Viewer 1.3 (pictures of the ZX Spectrum)
-The system itself is as in 0.31; in this system get both from the Catalogue of programs
-ru В образе диска: «TNFS» 1.0 (сетевые архивы), «Просмотр» 1.3 (картинки ZX Spectrum)
-ru Сама система — как 0.31; в этой системе возьмите обе в «Каталоге программ»
-uk В образі диска: «TNFS» 1.0 (мережеві архіви), «Перегляд» 1.3 (картинки ZX Spectrum)
-uk Сама система — як 0.31; у цій системі візьміть обидві в «Каталозі програм»
+New in the disk image: Mail 1.0 (one's own mailbox: letters, files, answers)
+The system itself is as in 0.32; in this system get it from the Catalogue of programs
+ru В образе диска: «Почта» 1.0 (свой почтовый ящик: письма, файлы, ответы)
+ru Сама система — как 0.32; в этой системе возьмите её в «Каталоге программ»
+uk В образі диска: «Пошта» 1.0 (своя поштова скринька: листи, файли, відповіді)
+uk Сама система — як 0.32; у цій системі візьміть її в «Каталозі програм»
