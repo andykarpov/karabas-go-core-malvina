@@ -19,9 +19,9 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define CAT_MAX 64
+#define CAT_MAX 128                     /* О69: 64 before 1.7, CAT_TEXT 48 KB, CHG_TEXT 32 KB (tools/mkcatalog.py has the same numbers) */
 #define CAT_FILES 16
-#define CAT_TEXT (48 * 1024)
+#define CAT_TEXT (96 * 1024)
 #define CAT_ICON (2 * (32 * 32 + 48 * 48))
 
 struct cat_file { uint8_t sum[32]; uint32_t bytes; const char *place; };
@@ -46,9 +46,9 @@ struct cat {
 /* О34: a history (packages/<id>/changes.txt, os/changes.txt as published; not signed, its sum is in the catalogue):
  *   = <show> <YYYY-MM-DD>     a version, the newest first
  *   <English>                 a change; then "ru <text>", "uk <text>" of it (none: the English); "#" and blank lines passed */
-#define CHG_TEXT (32 * 1024)
-#define CHG_VERS 80
-#define CHG_ITEMS 600
+#define CHG_TEXT (64 * 1024)
+#define CHG_VERS 160
+#define CHG_ITEMS 1200
 struct chg_ver { const char *show, *date; int32_t item0, n; };
 struct chg { int32_t nv, ni; struct chg_ver v[CHG_VERS]; const char *item[CHG_ITEMS][3]; };
 int chg_open(char *text, uint32_t n, struct chg *h);   /* CE_OK, CE_TEXT; text cut into strings, h points into it */

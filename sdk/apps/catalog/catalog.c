@@ -838,7 +838,7 @@ static char h_id[PKG_ID + 1], h_cur[PKG_SHOW + 1];      /* whose; the version he
 static int h_sys, h_want, h_busy, h_err, h_top, h_full; /* h_err: CSE_*, 1: damaged; 0 shown */
 static char *h_text;
 static struct chg H;
-static struct { const char *t; int16_t n, y; int16_t v; uint8_t kind; } hl[HN];       /* kind 0: a version, 1: a change, 2: its next line */
+static struct { const char *t; int32_t y; int16_t n, v; uint8_t kind; } hl[HN];       /* kind 0: a version, 1: a change, 2: its next line */
 static int hn;
 static void hist_lay(void)                      /* the lines, wrapped */
 {
@@ -848,7 +848,7 @@ static void hist_lay(void)                      /* the lines, wrapped */
 		hl[hn].t = H.v[v].show;
 		hl[hn].v = (int16_t)v;
 		hl[hn].kind = 0;
-		hl[hn++].y = (int16_t)y;
+		hl[hn++].y = y;
 		y += 20;
 		for (int i = H.v[v].item0; i < H.v[v].item0 + H.v[v].n; i++) {
 			const char *t = H.item[i][ru];
@@ -859,7 +859,7 @@ static void hist_lay(void)                      /* the lines, wrapped */
 				hl[hn].t = t;
 				hl[hn].n = (int16_t)n;
 				hl[hn].kind = first ? 1 : 2;
-				hl[hn++].y = (int16_t)y;
+				hl[hn++].y = y;
 				y += 17;
 				for (t += n; *t == ' '; t++) ;
 			}
