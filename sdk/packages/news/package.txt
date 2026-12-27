@@ -5,7 +5,7 @@ kind net
 name News
 name.ru Новости
 name.uk Новини
-about World news in nine topics from the FujiNet project's server, in English. ESP8266 or ZiFi32.
+about World news: nine topics from the FujiNet project's server, in English
 about.ru Мировые новости: девять тем с сервера FujiNet, на английском
 about.uk Світові новини: дев’ять тем із сервера FujiNet, англійською
 icon sdk/apps/news/icon.png
