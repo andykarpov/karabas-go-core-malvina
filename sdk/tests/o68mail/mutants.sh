@@ -20,3 +20,7 @@ mutant "the service not by the address"          's/da.sv = k; mv_ui_set(du, d_s
 mutant "the attached file forgotten"             's/O.nf = ncf;/O.nf = 0;/' login
 mutant "the ZiFi32 told as no network"           's/ ? E_ZIFI : E_DOWN;/ ? E_DOWN : E_DOWN;/' zifi
 mutant "a link's address not shown"              's/hover = k;$/hover = -1;/' ok
+mutant "a password not remembered: remembered"   's/if (ac.addr\[0\] && !ac.pass\[0\]) ac.keep = 0;//' ask
+mutant "a password to a service nobody chose"    "s/if (!d_picked && da.sv != OTHER/if (0 \\&\\& da.sv != OTHER/" login
+mutant "STARTTLS as TLS at once"                 's/N.ac.sport, !start)/N.ac.sport, 1)/' drop
+mutant "the files opened stay in /ram"           's/while (nopened) mv_unlink(opened\[--nopened\]);//' ok

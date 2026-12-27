@@ -20,6 +20,7 @@ python3 "$SDK/tools/mkta.py" "$T/roots.ta" --time 1780272000 "$SDK/tests/n1tlsc/
 mcopy -o -i "$T/base.img" "$T/roots.ta" ::System/Certs/roots.ta
 mcopy -o -i "$T/base.img" "$SDK/apps/mail/ru.cat" ::System/Locale/ru/mail.cat
 mcopy -o -i "$T/base.img" "$O4/view.mvx" ::Programs/View.mvx
+mcopy -o -i "$T/base.img" "$O4/burrow.mvx" ::Programs/Burrow.mvx
 passes() {   # $1 = Mail.mvx, $2 = mode
 	local m=$2 o=$O4/o68_out_$2.txt net="--esp-net simnet" s=ok host=localhost
 	rm -f -- "$T"/*_000.png "$O4/o68_check_$m.txt" "$T/ports" "$T/got" "$T/cfg"
@@ -37,6 +38,8 @@ passes() {   # $1 = Mail.mvx, $2 = mode
 	mcopy -o -i "$T/disk.img" "$T/mode.txt" ::
 	mcopy -o -i "$T/disk.img" "$1" ::Programs/Mail.mvx
 	printf 'service other\naddress malina@example.org\nuser malina\nimap %s\nimapport %d\nsmtp %s\nsmtpport %d\npassword secret "1\\\n' $host $3 $host $4 > "$T/cfg0"
+	[ $m != drop ] || { sed -i "s/^smtpport .*/smtpport $5/" "$T/cfg0"; echo "starttls 1" >> "$T/cfg0"; }
+	[ $m != ask ] || sed -i /^password/d "$T/cfg0"
 	[ $m = login ] || mcopy -o -i "$T/disk.img" "$T/cfg0" ::System/Settings/mail.cfg
 	[ $m != zifi ] || net="--zifi --zifi-state 1 --esp-faults 2"          # no ESP8266
 	(cd "$T" && timeout "${O68_TIMEOUT:-400}" "$EMU" --load "$O4/o68mail.mvx" --disk "$T/disk.img" --sd2 "$T/sd2.img" --frames 90000 --quiet --debug-fifo 8 \
@@ -56,10 +59,12 @@ import email, email.policy, sys
 m = email.message_from_bytes(open('$T/srv/smtp.eml', 'rb').read(), policy=email.policy.default)
 a = list(m.iter_attachments())
 sys.exit([x.get_filename() for x in a] != ['mode.txt'] or a[0].get_payload(decode=True) != open('$T/mode.txt', 'rb').read() or 'Here' not in m.get_body().get_content())" || return 1; fi
+	if [ $m = ask ]; then mcopy -n -i "$T/disk.img" ::System/Settings/mail.cfg "$T/cfg" && cmp "$T/cfg0" "$T/cfg" || return 1; fi
+	[ $m != drop ] || grep -q "By STARTTLS" "$T/srv/smtp.eml" || return 1
 	grep -v '^O68SHOT x' "$o" | sed 's/^O68SHOT/O65SHOT/' > "$T/shots.txt"
 	python3 "$HERE/../o65news/newscheck.py" "$T/shots.txt" "$T" "$HERE/ref" $UPDATE > "$O4/o68_check_$m.txt" 2>&1
 }
-for m in ${O68_MODES:-ok login drop lost name zifi}; do
+for m in ${O68_MODES:-ok login ask drop lost name zifi}; do
 	s=$SECONDS
 	passes "$O4/mail.mvx" $m && r=0 || r=1
 	rm -rf -- "${O4:?}/o68_shots_$m"; mkdir -p "$O4/o68_shots_$m"; cp "$T"/*_000.png "$O4/o68_shots_$m/" 2>/dev/null || true

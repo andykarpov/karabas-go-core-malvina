@@ -82,6 +82,7 @@ static void settled(void)                       /* the program idle: its time no
 		us = ti.cpu_us;
 	}
 }
+static uint32_t stack, mem;                     /* the most seen: the net task's, the program's */
 static void net_idle(void)                      /* no job of the program for 400 ms */
 {
 	int still = 0;
@@ -91,7 +92,11 @@ static void net_idle(void)                      /* no job of the program for 400
 		quiet(100);
 		for (int t = 0; t < n && t < 64; t++) {
 			struct mv_task_info ti = { .size = sizeof ti };
-			if (!mv_task_info((mv_tid_t)id[t], &ti) && !strcmp(ti.name, "mail net")) on = 1;
+			if (mv_task_info((mv_tid_t)id[t], &ti)) continue;
+			if ((mv_tid_t)id[t] == app && ti.mem_bytes > mem) mem = ti.mem_bytes;
+			if (strcmp(ti.name, "mail net")) continue;
+			on = 1;
+			if (ti.stack_used > stack) stack = ti.stack_used;
 		}
 		still = on ? 0 : still + 1;
 	}
@@ -173,9 +178,42 @@ int32_t k_init_task(void *arg)
 	quiet(1000);
 	if (zifi) { pic("z1"); goto close; }
 	if (!strcmp(mode, "name")) { pic("n1"); goto close; }
+	if (!strcmp(mode, "ask")) {             /* the password was not remembered: asked, and not remembered now */
+		check("the dialog", comes(460, 398), 1);
+		say("O68SHOT x1 0 0 800 600\nEMU SHOTS 1 x1\n");
+		quiet(400);
+		type("secret \"1\\");
+		key(ENTER, 0);
+		quiet(1000);
+		comes(WIN_W, WIN_H);
+		pic("a1");
+		goto close;
+	}
 	if (!strcmp(mode, "login")) {
 		check("the dialog", comes(460, 290), 1);
 		shot("c1", cx - 1, cy - 25, 460, 290);
+		type("malina@example.org");
+		key(TAB, 0);
+		type("abc");
+		key(ENTER, 0);                  /* nobody chose Gmail: the servers are asked for */
+		check("another service", comes(460, 398), 1);
+		quiet(300);
+		shot("c3", cx - 1, cy - 25, 460, 398);
+		key(ESC, 0);
+		quiet(500);
+		comes(WIN_W, WIN_H);
+		key(0x11, CTRL);                /* no mailbox: no letter */
+		quiet(300);
+		check("no letter without a mailbox", at(600, 420, 0), 0);
+		point(112, 12, 1);              /* File, Mailbox */
+		point(112, 12, 0);
+		quiet(300);
+		key(DOWN, 0);
+		say("O68SHOT x7 0 0 800 600\nEMU SHOTS 1 x7\n");
+		quiet(400);
+		key(ENTER, 0);
+		check("the dialog again", comes(460, 290), 1);
+		quiet(300);
 		type("malina@ya.ru");
 		key(TAB, 0);
 		type("abc");
@@ -241,6 +279,12 @@ int32_t k_init_task(void *arg)
 		net_idle();
 		row(3);
 		pic("d1");
+		check("a letter's window", sent("maria@example.org", "Hi", "By STARTTLS"), 1);
+		key(ENTER, CTRL);
+		quiet(1000);
+		net_idle();
+		check("sent: the window closed", at(600, 420, 0), 0);
+		comes(WIN_W, WIN_H);
 		goto close;
 	}
 	if (!strcmp(mode, "lost")) {
@@ -285,6 +329,15 @@ int32_t k_init_task(void *arg)
 	key(0x1A, CTRL);                        /* View closed */
 	quiet(1500);
 	comes(WIN_W, WIN_H);
+	click(150 + 608 - 28 - 160, 474 - 24 - 102 + 4 + 13);                /* and again: over the first one */
+	quiet(500);
+	net_idle();
+	quiet(3000);
+	say("O68SHOT x6 0 0 800 600\nEMU SHOTS 1 x6\n");
+	quiet(400);
+	key(0x1A, CTRL);
+	quiet(1500);
+	comes(WIN_W, WIN_H);
 	click(150 + 608 - 28 - 50, 474 - 24 - 102 + 34 + 13);                /* the second one: to SD2 */
 	quiet(500);
 	net_idle();
@@ -295,6 +348,25 @@ int32_t k_init_task(void *arg)
 	quiet(400);
 	say("O68SHOT m8 %d %d %d %d\nEMU SHOTS 1 m8\n", cx - 1, cy - 25, WIN_W, WIN_H);
 	quiet(400);
+	click(150 + 14 + 60, 173 + 51 + 38);    /* and Burrow opened by it */
+	mv_tid_t bur = 0;
+	for (int k = 0; k < 100 && !bur; k++) {
+		uint32_t id[64];
+		int c = mv_task_list(id, 64);
+		quiet(50);
+		for (int t = 0; t < c && t < 64; t++) {
+			struct mv_task_info ti = { .size = sizeof ti };
+			if (!mv_task_info((mv_tid_t)id[t], &ti) && ti.process == ti.id && strstr(ti.name, "Burrow")) bur = (mv_tid_t)ti.id;
+		}
+	}
+	check("a link: Burrow started", bur != 0, 1);
+	quiet(3000);
+	say("O68SHOT x8 0 0 800 600\nEMU SHOTS 1 x8\n");
+	quiet(400);
+	if (bur) mv_task_kill(bur);
+	quiet(1000);
+	comes(WIN_W, WIN_H);
+	click(300, 23 * 2 + 11);
 	row(4);
 	key(0x0B, CTRL);                        /* both kinds: HTML */
 	quiet(500);
@@ -360,10 +432,12 @@ int32_t k_init_task(void *arg)
 	quiet(1000);
 	shot("m17", mx - 1, my - 25, WIN_W, WIN_H);
 close:
+	say("EMU the net task's stack %lu, the program's memory %lu\n", (unsigned long)stack, (unsigned long)mem);
 	key(0x14, CTRL);
 	int alive = 1;
 	for (int k = 0; k < 1000 && (alive = __mv_alive(app)); k++) quiet(10);
 	check("Ctrl+Q: the program ended", alive, 0);
+	check("  nothing left in /ram", bytes("/ram/mail/Проезд.png"), -1);
 	__mv_wm_quit(0);
 	check("net ends", __mv_net_quit(), 0);
 	say("O68MAIL %s END %d WRONG\n", mode, bad);

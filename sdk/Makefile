@@ -1546,7 +1546,7 @@ $(O4)/o68mail.mvx: $(O68T)/mailmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(K
 	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/o68blobs.o $(O3S)/blobs.S
 	$(LD) $(LDFLAGS) -o $(O4)/o68mail.elf $(KOBJ) $(O4)/o68main.o $(O4)/o68blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o68mail.elf $@ --cross $(CROSS) >/dev/null
-o68mail: $(O4)/o68mail.mvx $(O4)/mail.mvx $(O4)/view.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) apps/mail/ru.cat tests/o65news/newscheck.py $(wildcard $(O68T)/* $(O68T)/ref/*)
+o68mail: $(O4)/o68mail.mvx $(O4)/mail.mvx $(O4)/view.mvx $(O4)/burrow.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) apps/mail/ru.cat tests/o65news/newscheck.py $(wildcard $(O68T)/* $(O68T)/ref/*)
 	@$(O68T)/run.sh $(O4) $(EMU) "$(MAKE) -s -C $(CURDIR) mail-mut" $(O4)/font.img $(O3)/sd2a.img
 .PHONY: o68mail
 # О67 o67zx: the ZX Spectrum's pictures in View.mvx; zxpic.c on the PC (zxhost.c, zxcheck.py)

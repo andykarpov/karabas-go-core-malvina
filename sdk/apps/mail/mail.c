@@ -88,7 +88,7 @@ static const struct service { const char *name, *domains, *imap, *smtp; uint16_t
 };
 #define NSV ((int)(sizeof SV / sizeof SV[0]))
 #define OTHER NSV
-struct account { int sv, iport, sport, keep; char addr[100], user[100], pass[100], imap[72], smtp[72]; };
+struct account { int sv, iport, sport, start, keep; char addr[100], user[100], pass[100], imap[72], smtp[72]; };
 static struct account ac = { .sv = 0, .iport = 993, .sport = 465, .keep = 1 };
 static char cfg[60];
 static void cfg_read(void)
@@ -114,15 +114,18 @@ static void cfg_read(void)
 		STR("smtp", smtp);
 		if (!strcmp(s, "imapport")) ac.iport = atoi(v);
 		if (!strcmp(s, "smtpport")) ac.sport = atoi(v);
+		if (!strcmp(s, "starttls")) ac.start = atoi(v);         /* by hand: STARTTLS at a port other than 587 */
 		if (!strcmp(s, "service")) { ac.sv = OTHER; for (int k = 0; k < NSV; k++) if (!strcmp(SV[k].name, v)) ac.sv = k; }
 		#undef STR
 	}
 	memset(b, 0, sizeof b);
+	if (ac.addr[0] && !ac.pass[0]) ac.keep = 0;     /* not remembered: stays so */
 }
 static int cfg_write(void)
 {
 	char b[1200];
 	int n = snprintf(b, sizeof b, "service %s\naddress %s\nuser %s\nimap %s\nimapport %d\nsmtp %s\nsmtpport %d\n", ac.sv < NSV ? SV[ac.sv].name : "other", ac.addr, ac.user, ac.imap, ac.iport, ac.smtp, ac.sport);
+	if (ac.start) n += snprintf(b + n, sizeof b - (size_t)n, "starttls 1\n");
 	if (ac.keep) n += snprintf(b + n, sizeof b - (size_t)n, "password %s\n", ac.pass);
 	mv_mkdir("/disk/System/Settings", 0755);
 	int32_t fd = mv_open(cfg, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644), r = fd < 0 ? fd : mv_write(fd, b, (uint32_t)n);
@@ -489,7 +492,7 @@ static int send_letter(void)
 	int r = mc_compose(&q, count_put, &size);       /* its size; a file that cannot be read is known before the server is */
 	if (r) return r;
 	N.all = size;
-	int start = N.ac.sport == 587;
+	int start = N.ac.sport == 587 || (N.ac.sv == OTHER && N.ac.start);
 	if ((r = l_open(&Z, N.ac.smtp, N.ac.sport, !start))) return r;
 	struct mc_io io = { &Z, send_send, l_recv, l_tls };
 	r = sm_send(&io, start, login_of(&N.ac, 1), N.ac.pass, &q, N.said, sizeof N.said);
@@ -856,7 +859,7 @@ static void draw_text(void)
 }
 static int file_kind(const char *name)  /* 0 nothing opens it, 1 View, 2 Notepad, 3 Player */
 {
-	static const char *const k[3] = { "png jpg jpeg bmp scr", "txt md log csv eml ini cfg", "mp3 mod wav xm s3m it ogg flac" };
+	static const char *const k[3] = { "png jpg jpeg bmp scr", "txt md log csv eml ini cfg", "mp3 mod wav xm s3m it ogg flac aac m4a mid midi" };
 	const char *e = strrchr(name, '.');
 	for (int i = 0; e && i < 3; i++) if (in_list(k[i], e + 1)) return i + 1;
 	return 0;
@@ -1348,10 +1351,15 @@ static void run_prog(const char *prog, const char *arg)
 	struct mv_exec x = { sizeof x, prog, av, 0, "/ram", { -1, -1, -1 }, MV_EXEC_DETACH, MV_PRI_NORMAL, { 0 } };
 	if (mv_exec(&x) < 0) say_box(T(107, "Open"), T(142, "The program for it does not start."));
 }
+static char *opened[32];                /* in /ram: taken away at the end */
+static int nopened;
 static void open_got(const char *path)
 {
+	int o = 0;
+	while (o < nopened && strcmp(opened[o], path)) o++;
+	if (o == nopened && o < 32 && (opened[o] = malloc(strlen(path) + 1))) strcpy(opened[nopened++], path);
 	int k = file_kind(path);
-	run_prog(k == 1 ? "/disk/Programs/View.mvx" : k == 2 ? "/disk/Programs/Notepad.mvx" : "/disk/Programs/Player.mvx", path);
+	run_prog(k == 1 ? "/disk/Programs/View.mvx" : k == 2 ? "/disk/Programs/Notepad.mvx" : "/disk/Programs/Play.mvx", path);
 }
 static int card(const char *t)          /* SD2 can be written */
 {
@@ -1885,6 +1893,7 @@ static mv_win_t *dw;
 static mv_ui_t *du;
 static struct account da;               /* as typed so far */
 static int d_bad;                       /* opened because the server refused */
+static int d_picked;                    /* the service was chosen by hand, or is the one in use */
 static int32_t dh, d_sv, d_addr, d_imap, d_iport, d_smtp, d_sport, d_user, d_pass, d_keep, d_ok, d_cancel;
 static void dlg_close(void)
 {
@@ -2004,13 +2013,20 @@ static void account_open(void)
 	if (dw || c_busy) return;
 	da = ac;
 	d_bad = fail.code == MC_EAUTH;
+	d_picked = ac.addr[0] != 0;
 	d_build();
 }
 static void drain(void) { while (r_out != r_in) { free(ring[r_out % RING]); r_out++; } }
 static void d_enter(void)
 {
 	d_take();
-	if (!d_good()) return;
+	if (!d_good() || c_busy) return;        /* a letter being sent is not cut off */
+	if (!d_picked && da.sv != OTHER && !in_list(SV[da.sv].domains, strchr(da.addr, '@') + 1)) {    /* a password does not go to a service nobody chose */
+		d_picked = 1;
+		da.sv = OTHER;
+		d_build();
+		return;
+	}
 	if (da.sv == 0) {                       /* Google shows it with spaces */
 		char *o = da.pass;
 		for (const char *s = o; *s; s++) if (*s != ' ') *o++ = *s;
@@ -2035,6 +2051,7 @@ static void d_act(const struct mv_ui_act *a)
 		int o = da.sv == OTHER;
 		d_take();
 		da.sv = a->value;
+		d_picked = 1;
 		if (o != (da.sv == OTHER)) d_build();
 	} else if (a->what == MV_UI_EDIT) {
 		d_take();
@@ -2314,5 +2331,6 @@ int main(void)
 	if (cwin) c_close();
 	mv_win_close(w);                        /* the farewell to the server is not waited for by the eye */
 	net_stop();
+	while (nopened) mv_unlink(opened[--nopened]);
 	return 0;
 }
