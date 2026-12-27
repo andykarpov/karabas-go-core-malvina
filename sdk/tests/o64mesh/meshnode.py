@@ -212,6 +212,19 @@ class Node:
             print('? ' + c, flush=True)
 
 
+def tty_open(name):
+    try:
+        f = os.open(name, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        tty.setraw(f, termios.TCSANOW)
+    except (OSError, termios.error):
+        os.close(f)
+        return None
+    return f
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument('--listen', type=int)
@@ -224,8 +237,9 @@ def main():
     def clock(): return int(time.time()) if o.time is None else o.time
     srv = con = None
     if o.tty:
-        con = os.open(o.tty, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
-        tty.setraw(con, termios.TCSANOW)
+        con = tty_open(o.tty)
+        if con is None:
+            sys.exit('no ' + o.tty)
     elif o.listen is not None:
         srv = socket.create_server(('127.0.0.1', o.listen))
         print('port %d' % srv.getsockname()[1], flush=True)
@@ -258,6 +272,13 @@ def main():
                     sock = con = None
                 elif s:
                     node.command(s)
+        if o.tty and con is None:
+            con = tty_open(o.tty)
+            if con is None:
+                time.sleep(0.5)
+            else:
+                print('the port is back', flush=True)
+                node.buf = b''
         if srv in r:
             if sock:
                 sock.close()
@@ -268,6 +289,8 @@ def main():
         elif con is not None and con in r:
             try:
                 b = os.read(con, 4096)
+            except BlockingIOError:
+                continue
             except OSError:
                 b = b''
             if b:
@@ -277,7 +300,9 @@ def main():
                 sock = con = None
                 print('gone', flush=True)
             else:
-                sys.exit('the port is gone')
+                os.close(con)                   # USB was reset, the board restarted: the port comes back
+                con = None
+                print('gone', flush=True)
         node.tick()
 
 
