@@ -3,6 +3,7 @@
 #include <string.h>
 #include "malvina.h"
 #include "net.h"
+#include "../../sdk/os/include/os/kabi.h"
 #include "musashi/m68k.h"
 
 extern int m68ki_remaining_cycles;   /* musashi/m68kcpu.c: VRAM wait cycles are taken from the slice */
@@ -126,6 +127,11 @@ void machine_poll_events(void)
 		raise(IRQ_BLK);
 	}
 	if (net_update(now)) raise(IRQ_NET);
+	if (usbnet_on()) {
+		uint8_t b[64];
+		int room = 1024 - (int)lq_count(1), n = usbnet_read(now, b, room < (int)sizeof b ? room : (int)sizeof b);
+		for (int i = 0; i < n; i++) link_put(1, b[i]);
+	}
 	link_irq();
 	if (M->blit_busy && now >= (double)M->blit_done_us) {
 		M->blit_busy = 0;
@@ -390,6 +396,12 @@ static void dbg_line_byte(int c)
 	if (sscanf(M->dbg_line, "EMU MOUSE %d %d %d %d", &mdx, &mdy, &mbt, &mwh) == 4) input_mouse(mdx, mdy, mbt, mwh);
 }
 
+static int usb_open(void)               /* a program has /dev/usb: k_pub's usb_open */
+{
+	const uint8_t *k = M->sram + MV_KPUB;
+	return !memcmp(k, "MVKP", 4) && (k[MV_KPUB_USB] | k[MV_KPUB_USB + 1] | k[MV_KPUB_USB + 2] | k[MV_KPUB_USB + 3]);
+}
+
 static void io_write(uint32_t a, uint16_t v)
 {
 	uint32_t blk = a & 0xFFF000, off = a & 0xFFF;
@@ -404,21 +416,26 @@ static void io_write(uint32_t a, uint16_t v)
 			M->timer_us = (uint32_t)M->timer_hi << 16 | v;
 			M->timer_next = (uint64_t)machine_now_us() + M->timer_us;
 			break;
-		case 0x18: case 0x19:
-			if ((v & 0xFF) == 0x04) {        /* EOT: the emulator stops (no effect on the board) */
+		case 0x18: case 0x19: {
+			/* --usb-net: the bytes of a program with /dev/usb open are the port's, not the console's; a test's kernel
+			 * program still speaks to the console with 45 in the high byte (the board takes the low one alone) */
+			int own = usbnet_on() && v >> 8 == 0x45, port = usbnet_on() && !own && usb_open();
+			if ((v & 0xFF) == 0x04 && !port) {        /* EOT: the emulator stops (no effect on the board) */
 				if (!M->no_eot) malvina_stop();
 				break;
 			}
-			if (M->dbg_period_us > 0) {      /* the board: kg_mcu2 port 0, 256 bytes, no FULL for the CPU */
+			if (M->dbg_period_us > 0 && !own) {      /* the board: kg_mcu2 port 0, 256 bytes, no FULL for the CPU */
 				double now = machine_now_us();
 				if (now >= M->dbg_next_us) { M->dbg_level = 0; M->dbg_next_us = now + M->dbg_period_us; }
 				if (M->dbg_level >= 256) { M->dbg_lost++; break; }
 				M->dbg_level++;
 			}
+			if (port) { usbnet_put((uint8_t)v); break; }
 			fputc(v & 0xFF, stdout);
 			fflush(stdout);
 			dbg_line_byte(v & 0xFF);
 			break;
+		}
 		}
 		break;
 	case 0xE03000:

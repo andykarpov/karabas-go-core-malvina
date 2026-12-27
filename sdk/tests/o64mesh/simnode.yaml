@@ -1,0 +1,3 @@
+# О64: a node of meshtasticd without a radio, with the encryption of private messages (--sim would leave it out)
+Lora:
+  Module: sim

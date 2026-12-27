@@ -8,6 +8,7 @@
  * --esp-log file   the AT lines sent to the ESP8266 (net.c, esp8266.c); --esp-net SSID  the network in its flash
  *            ("" = none; default simnet): joined after a reset; its links are sockets of this PC
  * --esp-faults N   1: every 5th AT command after CIPMUX=1 answers "busy p..."; 2: no module, silent (the net server's tests); 4: SNTP never syncs
+ * --usb-net HOST:PORT   /dev/usb is a TCP server of this PC (usbnet.c), while a program has the port open; the console stays here
  * --zifi           the ZiFi32 (ESP32) on the SPI of NET (zifi32.c, Н1.4); --zifi-net SSID its network (simnet);
  * --zifi-faults N  1: it restarts at the 5th STREAM_READ of a stream, 2: an older firmware (no asynchronous HTTP); --zifi-log file: its commands and URLs
  * --zifi-state N   1: joined at the start; 2: keeps the network (AP_CONNECT without a name joins it)
@@ -221,6 +222,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--wav") && v) { wav = v; i++; }
 		else if (!strcmp(a, "--midi") && v) { midi = v; i++; }
 		else if (!strcmp(a, "--midi-pc") && v) { M->midi_pc = fopen(v, "w"); i++; }
+		else if (!strcmp(a, "--usb-net") && v) { if (usbnet_set(v)) { fprintf(stderr, "--usb-net HOST:PORT\n"); return 1; } i++; }
 		else if (!strcmp(a, "--matrix") && v) { M->matrix_log = fopen(v, "w"); i++; }
 		else if (!strcmp(a, "--board") && v) { M->board = (uint16_t)atoi(v); i++; }
 		else if (!strcmp(a, "--old-core")) M->old_core = 1;

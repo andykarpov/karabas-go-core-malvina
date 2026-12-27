@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o59tiles o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather o42dock o46plasma o46videotex o49bbs o65news o53rip o54nap apptemplatetest
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather o42dock o46plasma o46videotex o49bbs o65news o64mesh o53rip o54nap apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -1527,6 +1527,17 @@ $(O4)/o65news.mvx: $(O65NS)/newsmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(
 o65news: $(O4)/o65news.mvx $(O4)/news.mvx $(O4)/font.img $(EMU) apps/news/ru.cat $(O65NS)/run.sh $(O65NS)/newssrv.py $(O65NS)/newscheck.py $(O65NS)/corehost.c $(O65NS)/fujihost.c ext/fujinet/appkey.c tests/o46plasma/platosrv.py $(wildcard $(O65NS)/ref/*)
 	@$(O65NS)/run.sh $(O4) $(EMU) $(O4)/o65news.mvx $(O4)/news.mvx "$(MAKE) -s -C $(CURDIR) news-mut" $(O4)/font.img
 .PHONY: o65news
+# О64 o64mesh: «Меш-чат»: meshcore.c on the PC against a real node's bytes (real.bin; real.sh, by hand, makes such nodes)
+O64M := tests/o64mesh
+$(O4)/o64usb.mvx: $(O64M)/usbmain.c apps/mesh/meshcore.c apps/mesh/meshcore.h $(KOBJ) $(KHDR) $(KB)/dos.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Iapps/mesh -c -o $(O4)/o64usbmain.o $(O64M)/usbmain.c
+	$(CC) $(KCFLAGS) -Iapps/mesh -c -o $(O4)/o64core.o apps/mesh/meshcore.c
+	$(LD) $(LDFLAGS) -o $(O4)/o64usb.elf $(KOBJ) $(O4)/o64usbmain.o $(O4)/o64core.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o64usb.elf $@ --cross $(CROSS) >/dev/null
+o64mesh: $(O4)/o64usb.mvx $(EMU) apps/mesh/meshcore.c apps/mesh/meshcore.h $(wildcard $(O64M)/*)
+	@$(O64M)/run.sh $(CROSS) $(EMU) $(O4)
+.PHONY: o64mesh
 # О49 o49bbs: «BBS» (BBS.mvx) against bbssrv.py on the PC; bbscore.c on the PC (bbhost.c)
 O49BS := tests/o49bbs
 $(O4)/o49bbs.mvx: $(O49BS)/bbmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
