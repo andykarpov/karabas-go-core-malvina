@@ -1,5 +1,12 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.32 2026-12-27
+TNFS 1.0 is in the image: network archives of retro computers, look through them and copy files to SD2.
+ru В образе «TNFS» 1.0: сетевые архивы для ретромашин, просмотр и копирование файлов на SD2.
+uk В образі «TNFS» 1.0: мережеві архіви для ретромашин, перегляд і копіювання файлів на SD2.
+Viewer 1.3 is in the image: pictures of the ZX Spectrum, .scr and the kinds of zxart.ee.
+ru В образе «Просмотр» 1.3: картинки ZX Spectrum, .scr и форматы с zxart.ee.
+uk В образі «Перегляд» 1.3: картинки ZX Spectrum, .scr і формати з zxart.ee.
 = 0.31 2026-12-27
 Mesh Chat 1.1 is in the image: the node's name is changed in the program, without a phone.
 ru В образе «Меш-чат» 1.1: имя узла меняется прямо в программе, без телефона.

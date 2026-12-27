@@ -1,0 +1,16 @@
+ver 1
+show 1.0
+os 0.12
+kind net
+name TNFS
+name.ru TNFS
+name.uk TNFS
+about Network archives of ZX Spectrum, FujiNet and PLATO: folders, search, copying to SD2. ESP8266 only.
+about.ru Сетевые архивы для ретромашин. Нужен ESP8266
+about.uk Мережеві архіви для ретромашин. Потрібен ESP8266
+icon sdk/apps/tnfs/icon.png
+file build/sdk/o4/tnfs.mvx Programs/TNFS.mvx
+file sdk/apps/tnfs/ru.cat System/Locale/ru/tnfs.cat
+file sdk/apps/tnfs/uk.cat System/Locale/uk/tnfs.cat
+file sdk/apps/tnfs/ol.cat System/Locale/ol/tnfs.cat
+file sdk/apps/tnfs/zm.cat System/Locale/zm/tnfs.cat

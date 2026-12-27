@@ -1,0 +1,4 @@
+= 1.0 2026-12-27
+The first version: servers, folders, search, copying to SD2, texts and pictures opened.
+ru Первая версия: серверы, папки, поиск, копирование на SD2, показ текстов и картинок.
+uk Перша версія: сервери, папки, пошук, копіювання на SD2, показ текстів і картинок.

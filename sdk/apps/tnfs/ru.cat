@@ -1,0 +1,159 @@
+# Malvina OS: tnfs texts in "ru" (tools/catcheck.py --update; over each line its English)
+# TNFS
+0 TNFS
+# Open
+1 Открыть
+# Copy to SD2
+2 Скопировать на SD2
+# Up
+3 Вверх
+# Add…
+4 Добавить…
+# SERVERS
+5 СЕРВЕРЫ
+# Name
+10 Имя
+# Size
+11 Размер
+# Changed
+12 Изменён
+# The folder above (Alt+Up)
+13 Папка выше (Alt+↑)
+# Find in this folder
+14 Найти в этой папке
+# Nothing here
+15 Здесь пусто
+#  B
+20  Б
+#  KB
+21  КБ
+#  MB
+22  МБ
+# .
+23 ,
+# %s is asked…
+30 Спрашиваю %s…
+# %s: the list comes, %lu
+31 %s: приходит список, %lu
+# Copied from %s
+32 Копируется с %s
+# No servers: add one
+33 Серверов нет: добавьте
+# Found: %lu in %s
+34 Найдено: %lu в %s
+# \s(%lu in the folder)
+35 \s(в самой папке %lu)
+# %lu object
+36 %lu объект
+# %lu objects
+37 %lu объекта
+# %lu objects
+38 %lu объектов
+# , the first ones only
+39 , только первые
+# There is no network: Settings, Network.
+40 Нет сети: «Настройки», «Сеть».
+# Only through the ESP8266: the ZiFi32 has no UDP.
+41 Работает только через ESP8266: у ZiFi32 нет UDP.
+# The server %s was not found.
+42 Сервер %s не найден.
+# The server %s does not answer.
+43 Сервер %s не отвечает.
+# The connection to %s was lost.
+44 Связь с %s прервалась.
+# Not enough memory.
+45 Не хватает памяти.
+# The server %s did not give all of it.
+46 Сервер %s отдал не всё.
+# The path is too long.
+47 Слишком длинный путь.
+# The server %s has no such file or folder.
+48 На сервере %s нет такого файла или папки.
+# The server %s does not allow it.
+49 Сервер %s этого не разрешает.
+# No room for the file.
+50 Для файла нет места.
+# The card is write-protected.
+51 Карта защищена от записи.
+# There is no card in SD2.
+52 В SD2 нет карты.
+# The file cannot be written.
+53 Файл не записывается.
+# The server %s answered with an error.
+54 Сервер %s ответил ошибкой.
+# , 1 selected (%s)
+55 , выделен 1 (%s)
+# File
+60 Файл
+# Close
+61 Закрыть
+# Edit
+62 Правка
+# Cut
+63 Вырезать
+# Copy
+64 Копировать
+# Paste
+65 Вставить
+# Find in the folder
+66 Найти в папке
+# Server
+67 Сервер
+# Read again
+68 Прочитать заново
+# Remove from the list
+69 Убрать из списка
+# Help
+70 Справка
+# What TNFS is
+71 Что такое TNFS
+# About
+72 О программе
+# Network archives for retro computers
+73 Сетевые архивы для ретромашин
+# Version %s
+74 Версия %s
+# %s of %s
+80 %s из %s
+# \s· %lu%s%lu KB/s
+81 \s· %lu%s%lu КБ/с
+# \s· about %lu s left
+82 \s· осталось около %lu с
+# to %s
+83 в %s
+# Opening
+84 Открытие
+# Copying
+85 Копирование
+# Stop
+86 Остановить
+# Replace
+87 Заменить
+# Cancel
+88 Отмена
+# %s is on the card already.
+89 %s уже есть на карте.
+# Malvina has no program for such a file. It can be copied to SD2.
+90 Для такого файла в Malvina нет программы. Его можно скопировать на SD2.
+# The program for it does not start.
+91 Программа для него не запускается.
+# Copied: %s
+92 Скопировано: %s
+# Stopped, nothing was written
+93 Остановлено, ничего не записано
+# Your own will do: the program tnfsd on a PC shares a folder.
+94 Подойдёт и свой: программа tnfsd на ПК раздаёт папку.
+# The connection is not encrypted: not for private files.
+95 Связь не шифруется: не для личных файлов.
+# A new server
+96 Новый сервер
+# Address:
+97 Адрес:
+# Name:
+98 Название:
+# Add
+99 Добавить
+# TNFS is a simple network file system of retro computers: archives of programs and pictures, open to all.
+100 TNFS — простая сетевая файловая система ретромашин: открытые для всех архивы программ и картинок.
+# Files are only read here. A copied one is on SD2, in malvina/TNFS, in the same folders as on the server.
+101 Файлы здесь только читаются. Скопированный лежит на SD2, в malvina/TNFS, в тех же папках, что на сервере.
