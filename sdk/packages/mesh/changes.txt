@@ -1,3 +1,7 @@
+= 1.1 2026-12-27
+File, "The node's name…": the node's long and short name are changed here, without a phone.
+ru «Файл», «Имя узла…»: длинное и короткое имя узла меняются здесь, без телефона.
+uk «Файл», «Ім’я вузла…»: довге й коротке ім’я вузла змінюються тут, без телефона.
 = 1.0 2026-12-27
 The first version: the channels, private talks, what became of each message, the nodes heard.
 ru Первая версия: каналы, личные разговоры, судьба каждого сообщения, список узлов.

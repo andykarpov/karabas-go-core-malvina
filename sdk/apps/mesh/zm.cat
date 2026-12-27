@@ -29,6 +29,8 @@
 15 Узел мовчить
 # asked every 5 s
 16 провірка кажді 5 с
+# The node restarts…
+17 Узел перезапускається…
 # Connect a Meshtastic node to the board's USB
 20 Підключіть узел Meshtastic до USB плати
 # 1.  Put the antenna on: without it the node's transmitter may burn out.
@@ -79,6 +81,10 @@
 45 Балачки по радіо через узел Meshtastic на USB плати
 # Meshtastic is a trademark of Meshtastic LLC; this program is not theirs
 46 Meshtastic — товарний знак Meshtastic LLC; ця програма не од них
+# The node's name…
+47 Імня узла…
+# The node's name
+48 Імня узла
 # Name
 50 Імня
 # Short
@@ -101,6 +107,16 @@
 63 вчора
 # %u d ago
 64 %u дн тому
+# Name:
+65 Імня:
+# Short:
+66 Коротко:
+# Counted in bytes: a Latin letter is 1, a Cyrillic one 2.
+67 Щитаєм у байтах: наша буква — 2, латинська — 1.
+# The node keeps the name; everyone in the network sees it.
+68 Імня держить узел, його бачуть усі в мережі.
+# After the change the node restarts and comes back by itself.
+69 Після цього узел перезапуститься, связь вернеться сама.
 # not delivered: no answer
 70 не дойшло: нема отвєта
 # not delivered: no key yet
@@ -131,6 +147,10 @@
 83 %d хопів
 # (a message your node could not open: it does not know the sender's key yet)
 84 (балачка, яку ваш узел не зміг одкрить: він ще не знає ключа)
+# Change
+85 Помінять
+# Cancel
+86 Не нада
 # New lines below (PgDn)
 90 Нижче ще є (PgDn)
 # The two nodes have not exchanged their keys yet. They do it by themselves when they hear each other: try again later (Ctrl+R).
@@ -143,3 +163,7 @@
 94 Связь з узлом пропала
 # No node: not sent
 95 Нема узла: не послано
+# The node's name: %s (%s). The node restarts
+96 Імня узла: %s (%s). Узел перезапускається
+# The node kept its old name
+97 Узел оставив старе імня

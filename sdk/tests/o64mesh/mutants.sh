@@ -35,3 +35,14 @@ mutant "the date of another day not shown" 's|if (s / 86400 != d / 86400) {|if (
 cmutant "the history: a state for a wrong message"  's/if (g->from != v\[0\] || g->id != v\[1\]/if (0/'
 cmutant "the history: SNR's sign lost"              's/g->snr = (int16_t)snr;/g->snr = (int16_t)(snr < 0 ? -snr : snr);/'
 cmutant "another node: the old messages stay"       's/^\tm->first = m->nmsgs = 0;$//'
+# О66: the node's name
+cmutant "a new name: the flags lost"                "s/if (m->mine \& 2) {/if (0) {/"
+cmutant "a new name: the licence lost"              "s/if (m->mine \& 1) {/if (0) {/"
+cmutant "a new name: the flags of anybody"          "s/if (d \&\& n == m->my) m->mine/if (d) m->mine/"
+cmutant "a new name: the node asked while it restarts" "s/^\tif (m->restart) {\$/\tif (0) {/"
+cmutant "a short name of 5 bytes"                   "s/|| k > MC_SNAME) return 0/) return 0/"
+mutant "a name too long taken" 's/^\tmv_ui_enable(du, d_ok, ok);$/\t(void)0;/; s/if (!l || l > (k ? MC_SNAME : MC_NAME)) {/if (!l) {/'
+mutant "a restart told as a lost node" 's/^\t\twas_link = MC_NONE;  .*$//'
+mutant "a name not kept: not said" 's/^\t\trenamed();$//'
+mutant "the same name sent" 's/if (new\[0\] || new\[1\]) {/new[0] = 1; if (1) {/'
+mutant "the spaces around a name sent" "s/^\twhile (\*b == ' ') b++;\$//"

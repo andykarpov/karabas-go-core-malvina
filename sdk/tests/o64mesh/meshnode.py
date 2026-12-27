@@ -4,6 +4,7 @@
    meshnode.py --tty /dev/ttyACM1     for the board: its second USB serial port ("Karabas core serial", ...-if02)
 Who answers how: Дача (0xDA0A) delivers and answers; Крыша (0x4B05) in the channel; Рюкзак: no key at first, delivered the second time;
 Маяк: never. Commands on stdin (a line each): "say TEXT" (Крыша, the channel), "dm TEXT" (Дача), "sealed", "reboot", "silent", "talk",
+"managed" (a new name is not taken from here on),
 "pace N" (the answers N times slower), "unplug" (the connection closed), "lose N" (every Nth byte to the program is lost, 0: none), "log TEXT" (the node's debug text).
 What the program sends is printed: "got ..."."""
 import argparse
@@ -74,6 +75,7 @@ class Node:
         self.put, self.clock = put, clock
         self.buf, self.later, self.ids, self.keys = b'', [], 0x7000, set()
         self.silent, self.lose, self.count, self.pace = False, 0, 0, 1
+        self.mine, self.managed = ['Малина', 'MLVN', V(9, 1)], False       # its own name and flags: "unmessagable"
 
     def raw(self, b):
         if self.silent:
@@ -91,10 +93,10 @@ class Node:
 
     def at(self, sec, m): self.later.append((time.time() + sec * self.pace, m))
 
-    def node(self, num, name, short, ago=None, hops=None, snr=None, battery=None):
+    def node(self, num, name, short, ago=None, hops=None, snr=None, battery=None, flags=b''):
         m = V(1, num)
         if name:
-            m += B(2, B8(1, '!%08x' % num) + B8(2, name) + B8(3, short))
+            m += B(2, B8(1, '!%08x' % num) + B8(2, name) + B8(3, short) + flags)
         if snr is not None:
             m += F(4, snr)
         if ago is not None:
@@ -113,7 +115,7 @@ class Node:
         for i in range(2, 8):
             self.send(B(10, V(1, i)))
         self.send(B(5, B(6, V(1, 1) + V(7, 3) + V(8, 3))))
-        self.node(ME, 'Малина', 'MLVN', battery=101)
+        self.node(ME, *self.mine[:2], battery=101, flags=self.mine[2])
         self.node(ROOF, 'Крыша', 'KRSH', 60, 0, 11.0, 98)
         self.node(DACHA, 'Дача', 'DACH', 240, 2, 6.0, 84)
         self.node(BAG, 'Рюкзак', 'RKZK', 720, 3, -4.2, 71)
@@ -145,6 +147,14 @@ class Node:
             p = fields(f[1])
             d = fields(p[4])
             to, id, chan = p[2], p[6], p.get(3, 0)
+            if d[1] == 6:                       # AdminMessage.set_owner: a name left out stays, the flags do not; then it starts anew
+                o = fields(fields(d[2])[32])
+                name, short = o.get(2, b'').decode(), o.get(3, b'').decode()
+                print('got name to %08x "%s" "%s" licensed %d unmessagable %s' % (to, name, short, o.get(6, 0), o.get(9)), flush=True)
+                if not self.managed and to == ME:
+                    self.mine = [name or self.mine[0], short or self.mine[1], (V(6, 1) if o.get(6) else b'') + (V(9, o[9]) if 9 in o else b'')]
+                    self.at(7, V(8, 1))
+                return
             print('got text to %08x chan %d ack %d hops %d: %s' % (to, chan, p.get(10, 0), p.get(9, 0), d[2].decode()), flush=True)
             self.send(B(11, V(2, 15) + V(3, 16) + V(4, id)))
             if to == ALL:
@@ -204,6 +214,8 @@ class Node:
             now, k = time.time(), float(t) / self.pace
             self.later = [(now + (at - now) * k, m) for at, m in self.later]
             self.pace = float(t)
+        elif c == 'managed':
+            self.managed = True
         elif c == 'lose':
             self.lose = int(t)
         elif c == 'log':

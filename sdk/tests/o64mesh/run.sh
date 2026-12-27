@@ -60,6 +60,7 @@ passes() {   # $1 = Mesh.mvx
 	! grep -q 'PANIC\|mv_free:\|CRASH\|  WRONG$' "$o" && grep -qx 'O64WIN END 0 WRONG' "$o" && ! grep -q 'rubbish\|^?\|Traceback' "$log" \
 		&& grep -q '^got text to ffffffff chan 0 .*: vizhu vseh$' "$log" && grep -q '^got text to 0000da0a .*: polyu utrom$' "$log" \
 		&& grep -q '^got text to 0000da0a .*: snova tut$' "$log" \
+		&& [ "$(grep '^got name' "$log" | md5sum | cut -c1-32)" = "$(printf 'got name to 4d4c564e "Малина na dache" "mlda" licensed 0 unmessagable 1\ngot name to 4d4c564e "x" "" licensed 0 unmessagable 1\n' | md5sum | cut -c1-32)" ] \
 		&& [ "$(grep -c '^got text to 00005257 .*: kak doroga$' "$log")" = 2 ] \
 		&& mcopy -n -i "$T/sd2.img@@1M" ::malvina/Mesh/4d4c564e.txt "$O4/o64win_hist.txt" && [ "$(grep -c '^m ' "$O4/o64win_hist.txt")" = 23 ] \
 		&& grep -q '^m 1798448820 da0a 4d4c564e [0-9a-f]* 0 0 ff - snova tut$' "$O4/o64win_hist.txt" && [ "$(tail -1 "$O4/o64win_hist.txt")" = "c 5257" ] \

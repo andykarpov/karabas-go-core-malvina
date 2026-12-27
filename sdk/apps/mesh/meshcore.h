@@ -54,6 +54,8 @@ struct mc {
 	uint32_t t_in, t_out, t_ask;    /* ms */
 	int32_t skew;                   /* the caller's clock less the node's (UTC), from the packets' times */
 	uint8_t has_skew, waits;        /* waits: an answer is due */
+	uint8_t mine;                   /* our User's flags, given back with a new name: 1 licensed, 2 "unmessagable" told, 4 it is */
+	uint8_t restart;                /* it took a new name and starts anew: not asked meanwhile */
 	int have;
 	uint8_t buf[2 * (MC_FRAME + 4)];
 };
@@ -64,6 +66,11 @@ int mc_feed(struct mc *m, const uint8_t *b, int n, uint32_t now, uint32_t ms);  
 int mc_tick(struct mc *m, uint32_t now, uint32_t ms);                                   /* now and then, at least once a second: MC_EV_* */
 
 int mc_send(struct mc *m, uint32_t key, const char *text, uint32_t now, uint32_t ms);   /* 1; 0: empty, too long or no node */
+/* the node's own name (0: that one stays): kept in the node, told to the others; it starts anew then: link is NONE, restart is set until it is back or
+ * asked (mc_ask). 1; 0: no node, nothing to change, too long, or the port takes nothing */
+#define MC_NAME 39                      /* bytes, the node's limits */
+#define MC_SNAME 4
+int mc_rename(struct mc *m, const char *name, const char *sname, uint32_t ms);
 void mc_close(struct mc *m, uint32_t key);                      /* a private talk out of the list; its messages stay, a new one brings it back */
 struct mc_msg *mc_note(struct mc *m, uint32_t key, const char *text, uint32_t now);     /* a line of the program's in a talk; 0: no room */
 /* the history, a line each (no line end): a message; its new state; a talk closed. Numbers in hex but the time. mc_line: into b; mc_line_in: one

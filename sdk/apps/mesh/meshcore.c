@@ -10,6 +10,7 @@
 #define ASK_MS     5000                 /* no answer: ask again */
 #define BEAT_MS   60000                 /* a sign of life asked for; the node answers with its queue's state */
 #define ANSWER_MS 10000                 /* nothing came for so long after it: the node is gone */
+#define RESTART_MS 15000                /* a new name: it saves it, waits for 7 s and starts anew, telling so; no word: asked */
 #define PART_MS    1000                 /* a frame without its end */
 #define WAIT_S      300                 /* the state of a sent message: not waited for longer */
 
@@ -123,7 +124,7 @@ void mc_ask(struct mc *m, uint32_t ms)
 	*p++ = 0x18;
 	frame(m, f, put_v(p, m->nonce), ms);
 	m->t_ask = ms;
-	m->waits = 0;
+	m->waits = m->restart = 0;
 	if (m->link == MC_READY) m->link = MC_ASKED;
 }
 
@@ -297,10 +298,49 @@ int mc_line_in(struct mc *m, const char *s)
 	return 1;
 }
 
+/* ToRadio.packet, decoded: Data of this port */
+static int data_out(struct mc *m, uint32_t to, uint32_t chan, uint32_t id, uint8_t port, const void *s, uint32_t n, uint32_t ms)
+{
+	uint8_t f[4 + 300], in[MC_SEND + 8], *p = in, *q;
+	*p++ = 0x08; *p++ = port;                                       /* Data: portnum, payload */
+	*p++ = 0x12; p = put_v(p, n);
+	memcpy(p, s, n); p += n;
+	uint32_t dn = (uint32_t)(p - in);
+	q = put_4(f + 7, 0x15, to);                                     /* MeshPacket: to, channel, decoded, id, hop_limit, want_ack */
+	if (chan) { *q++ = 0x18; q = put_v(q, chan); }
+	*q++ = 0x22; q = put_v(q, dn);
+	memcpy(q, in, dn); q += dn;
+	q = put_4(q, 0x35, id);
+	*q++ = 0x48; q = put_v(q, m->hop_limit);
+	*q++ = 0x50; *q++ = 1;
+	uint32_t pn = (uint32_t)(q - f) - 7;                            /* ToRadio.packet; its length takes one byte or two */
+	uint8_t *b = pn > 127 ? f : f + 1;
+	b[4] = 0x0A;
+	put_v(b + 5, pn);
+	return frame(m, b, q, ms);
+}
+static uint8_t *put_s(uint8_t *p, uint8_t tag, const char *s, uint32_t n) { *p++ = tag; *p++ = (uint8_t)n; memcpy(p, s, n); return p + n; }
+int mc_rename(struct mc *m, const char *name, const char *sname, uint32_t ms)
+{
+	uint8_t b[64], *p = b + 3;
+	size_t n = name ? strlen(name) : 0, k = sname ? strlen(sname) : 0;
+	uint32_t id;
+	if (m->link != MC_READY || !(n + k) || n > MC_NAME || k > MC_SNAME) return 0;
+	if (n) p = put_s(p, 0x12, name, (uint32_t)n);                   /* User: long_name, short_name; one left out stays, the flags do not */
+	if (k) p = put_s(p, 0x1A, sname, (uint32_t)k);
+	if (m->mine & 1) { *p++ = 0x30; *p++ = 1; }
+	if (m->mine & 2) { *p++ = 0x48; *p++ = m->mine >> 2 & 1; }
+	b[0] = 0x82; b[1] = 0x02;                                       /* AdminMessage.set_owner */
+	b[2] = (uint8_t)(p - b - 3);
+	do id = rnd(m); while (!id);
+	if (!data_out(m, m->my, 0, id, 6, b, 3u + b[2], ms)) return 0;
+	m->link = MC_NONE;
+	m->restart = 1;
+	return 1;
+}
 int mc_send(struct mc *m, uint32_t key, const char *s, uint32_t now, uint32_t ms)
 {
 	size_t n = strlen(s);
-	uint8_t f[4 + 300], in[MC_SEND + 8], *p = in, *q;
 	if (!n || n > MC_SEND || m->link != MC_READY) return 0;
 	struct mc_node *d = key < MC_CHANS ? 0 : mc_node_of(m, key);
 	struct mc_msg *g;
@@ -313,28 +353,22 @@ int mc_send(struct mc *m, uint32_t key, const char *s, uint32_t now, uint32_t ms
 	g->hops = 255;
 	g->len = (uint8_t)n;
 	memcpy(g->text, s, n + 1);
-	*p++ = 0x08; *p++ = 1;                                          /* Data: portnum TEXT_MESSAGE_APP, payload */
-	*p++ = 0x12; p = put_v(p, (uint32_t)n);
-	memcpy(p, s, n); p += n;
-	uint32_t dn = (uint32_t)(p - in), chan = key < MC_CHANS ? key : d ? d->chan : 0;
-	q = put_4(f + 7, 0x15, key < MC_CHANS ? MC_ALL : key);          /* MeshPacket: to, channel, decoded, id, hop_limit, want_ack */
-	if (chan) { *q++ = 0x18; q = put_v(q, chan); }
-	*q++ = 0x22; q = put_v(q, dn);
-	memcpy(q, in, dn); q += dn;
-	q = put_4(q, 0x35, g->id);
-	*q++ = 0x48; q = put_v(q, m->hop_limit);
-	*q++ = 0x50; *q++ = 1;
-	uint32_t pn = (uint32_t)(q - f) - 7;                            /* ToRadio.packet; its length takes one byte or two */
-	uint8_t *b = pn > 127 ? f : f + 1;
-	b[4] = 0x0A;
-	put_v(b + 5, pn);
-	if (!frame(m, b, q, ms)) { g->state = MC_FAILED; g->err = MC_E_LINK; }
+	if (!data_out(m, key < MC_CHANS ? MC_ALL : key, key < MC_CHANS ? key : d ? d->chan : 0, g->id, 1, s, (uint32_t)n, ms)) { g->state = MC_FAILED; g->err = MC_E_LINK; }
 	return 1;
 }
 
 /* ---- in: 1 and *ev, or 0: not a whole message (nothing of it is taken when "take" is 0) */
 struct pkt { uint32_t from, to, id, time, req, port; uint8_t chan, hop_limit, hop_start, has_snr, sealed; int16_t snr; const uint8_t *s; uint32_t n; };
 
+static uint8_t flags(struct pb b)       /* of User: mc.mine */
+{
+	uint8_t f = 0;
+	while (pb_next(&b)) {
+		if (num(&b, 6) && b.v) f |= 1;
+		else if (num(&b, 9)) f |= b.v ? 6 : 2;
+	}
+	return f;
+}
 static int user(struct pb b, struct mc_node *d)
 {
 	while (pb_next(&b)) {
@@ -358,7 +392,7 @@ static int node_info(struct mc *m, struct pb b, int take)
 	if (c.bad) return 0;
 	if (take && n) d = node_new(m, n);
 	while (pb_next(&b)) {
-		if (sub(&b, 2)) { if (!user(pb_in(&b), d)) return 0; }
+		if (sub(&b, 2)) { if (!user(pb_in(&b), d)) return 0; if (d && n == m->my) m->mine = flags(pb_in(&b)); }
 		else if (sub(&b, 6)) { if (!metrics(pb_in(&b), d)) return 0; }
 		else if (!d) continue;
 		else if (fix(&b, 4)) { d->snr = (int16_t)mc_f10(b.v); d->has_snr = b.v != 0; }
@@ -584,7 +618,9 @@ int mc_tick(struct mc *m, uint32_t now, uint32_t ms)
 {
 	int ev = 0;
 	if (m->have && ms - m->t_in >= PART_MS) ev = frames(m, 1, now, ms);
-	if (m->link != MC_READY) {
+	if (m->restart) {
+		if (ms - m->t_out >= RESTART_MS) { mc_ask(m, ms); ev |= MC_EV_LINK; }
+	} else if (m->link != MC_READY) {
 		uint32_t t = m->link == MC_ASKED && m->t_in - m->t_ask < 0x80000000u ? m->t_in : m->t_ask;     /* a long list comes: not disturbed */
 		if (ms - t >= ASK_MS) {
 			if (m->link != MC_NONE) { m->link = MC_NONE; ev |= MC_EV_LINK; }

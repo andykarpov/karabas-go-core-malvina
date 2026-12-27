@@ -249,6 +249,60 @@ int main(int argc, char **argv)
 	refuse = 0;
 	check("the port takes nothing: failed", mc_msg_at(&M, 1)->state * 1000 + mc_msg_at(&M, 1)->err, MC_FAILED * 1000 + MC_E_LINK);
 
+	/* ---- a new name of the node */
+	M.nonce = 0x4D560001;
+	mc_ask(&M, 160000);
+	M.nonce = 0x4D560001;
+	mc_feed(&M, real, cfg, 160, 160000);
+	uint8_t mine = M.mine;
+	M.mine = 3;
+	{
+		static const char *const want[2] = { "94c3003f0a3d15010a0000222d08061229820226121ad09cd0b0d0bbd0b8d0bdd0b020d0bdd0b020d0b4d0b0d187d0b51a044d4c444130014800350500111148035001",
+		                                     "94c3001f0a1d15010a0000220d080612098202061a04d094d090350500111148035001" };
+		uint8_t want_b[100];
+		for (int k = 0; k < 2; k++) {
+			int n = hex(want_b, want[k]), at = n - 9;
+			nsent = 0;
+			check(k ? "the short name alone" : "a new name, the flags given back", mc_rename(&M, k ? 0 : "Малина на даче", k ? "ДА" : "MLDA", 161000), 1);
+			if (nsent == n) for (int i = 0; i < 4; i++) sent[at + 1 + i] = (uint8_t)(0x11110005 >> (8 * i));
+			check("  as the library makes it", nsent == n && !memcmp(sent, want_b, (size_t)n), 1);
+			check("  the node restarts: no link", M.link == MC_NONE && M.restart, 1);
+			M.link = MC_READY;
+			M.mine = 0;
+		}
+	}
+	M.link = MC_NONE;
+	nsent = 0;
+	mc_tick(&M, 175, 175999);
+	check("  not asked for 15 s", nsent, 0);
+	mc_tick(&M, 176, 176000);
+	check("  then asked", nsent > 0 && !M.restart, 1);
+	M.nonce = 0x4D560001;
+	mc_feed(&M, real, cfg, 177, 177000);
+	check("  the flags as the node tells them", M.link == MC_READY && M.mine == mine, 1);
+	mc_rename(&M, "x", 0, 178000);
+	nsent = 0;
+	told("4001", 180, 180000);
+	check("  it says it began anew: asked at once", nsent > 0 && !M.restart, 1);
+	M.nonce = 0x4D560001;
+	mc_feed(&M, real, cfg, 181, 181000);
+	nsent = 0;
+	check("a name of 40 bytes, a short one of 5, none: refused", mc_rename(&M, "1234567890123456789012345678901234567890", 0, 1) + mc_rename(&M, 0, "12345", 1)
+		+ mc_rename(&M, "", 0, 1) + nsent, 0);
+	check("  39 and 4 are taken", mc_rename(&M, "123456789012345678901234567890123456789", "1234", 182000), 1);
+	check("  not while it restarts", mc_rename(&M, "y", 0, 182000), 0);
+	{
+		told("220c0881141207120161" "30014801", 183, 183000);
+		check("  licensed, not messagable: known", M.mine, 7);
+		told("220a0881141205120161" "4800", 183, 183000);
+		check("  only told that it is messagable", M.mine, 2);
+		told("220a0882161205120161" "3001", 183, 183000);
+		check("  another's flags: not ours", M.mine, 2);
+	}
+	mc_ask(&M, 184000);
+	M.nonce = 0x4D560001;
+	mc_feed(&M, real, cfg, 184, 184000);
+
 	/* ---- the history's lines */
 	{
 		static struct mc H;
