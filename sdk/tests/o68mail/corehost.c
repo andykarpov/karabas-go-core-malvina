@@ -66,8 +66,27 @@ static int fopn(void *c, const char *p) { (void)c; if (ff) fclose(ff); ff = fope
 static int frd(void *c, char *b, int max) { (void)c; return (int)fread(b, 1, (size_t)(max > 100 ? 100 : max), ff); }
 static uint32_t count; static int cnt(void *c, const char *b, int n) { (void)c; (void)b; count += (uint32_t)n; return 0; }
 
+static void attached(void)               /* a text file beside HTML is a file, not the letter's text */
+{
+	static struct mc_imap m;
+	struct mc_struct st;
+	char hd[100];
+	m.io = (struct mc_io){ 0, snd, rcv, tls };
+	m.ev = ev;
+	mem = "* 1 FETCH (UID 1 BODYSTRUCTURE ((\"TEXT\" \"HTML\" NIL NIL NIL \"7BIT\" 5 1)(\"TEXT\" \"PLAIN\" (\"NAME\" \"a.txt\") NIL NIL \"7BIT\" 5 1 NIL"
+	      " (\"ATTACHMENT\" (\"FILENAME\" \"a.txt\")) NIL) \"MIXED\"))\r\nA1 OK\r\n";
+	mem_n = strlen(mem);
+	mem_at = 0;
+	check("HTML and a text file", im_open(&m, 1, &st, hd, sizeof hd), 0);
+	check("  the HTML", st.html, 0);
+	check("  no plain text", st.plain, -1);
+	checks("  the file", st.p[1].name, "a.txt");
+	im_free(&m);
+	mem = 0;
+}
 static void units(void)
 {
+	attached();
 	char o[200], n[80], a[80];
 	const char *s;
 	#define W(in, want) mc_words(in, o, sizeof o); checks("words: " in, o, want)
@@ -212,6 +231,8 @@ static void imap_all(struct mc_imap *m, const char *mode)
 	if (system("touch \"$DIR/new\"")) exit(4);
 	check("what is new", im_check(m), 0);
 	check("  one here", B.n, n + 1);
+	check("  the first one's number, as here", m->first, B.first);
+	check("  not all came", B.first > 1, 1);
 	check("  one gone, one new", B.exists, x);
 	checks("  it", B.l[B.n - 1].subj, "Just now");
 	check("the trash", im_select(m, TRASH, MR_TRASH), 0);

@@ -67,3 +67,26 @@ for m in ${O68_MODES:-ok login drop lost name zifi}; do
 		echo "o68mail: FAILED ($m; frames: $O4/o68_shots_$m)"; exit 1; }
 	echo "o68mail: $m: $(grep -c ' ok$' "$O4/o68_out_$m.txt") checks ok ($((SECONDS - s)) s); $(sed 's/^newscheck: //' "$O4/o68_check_$m.txt")"
 done
+
+n=0
+broken() {   # $1 = what, $2 = sed script, $3 = the source: into $T/m.c
+	sed "$2" "$3" > "$T/m.c"
+	cmp -s "$3" "$T/m.c" && { echo "o68mail: mutation '$1' changed nothing"; exit 1; }
+	n=$((n + 1))
+}
+cmutant() {
+	mut_gate "$CORE" || return 0
+	broken "$1" "$2" "$CORE"
+	CORE_W=-w "$HERE/core.sh" "$T/m.c" > "$T/m.txt" 2>&1 && { echo "o68mail: mutation '$1' NOT caught"; exit 1; }
+	grep -q 'FAILED' "$T/m.txt" || { cat "$T/m.txt"; echo "o68mail: mutation '$1' does not build"; exit 1; }
+	return 0
+}
+mutant() {   # of mail.c, in the emulator: $3 = the mode that must fail
+	mut_gate "$PROG" || return 0
+	broken "$1" "$2" "$PROG"
+	$REBUILD MAIL_SRC="$T/m.c" MAIL_OUT="$T/m" > "$T/m.txt" 2>&1 || { cat "$T/m.txt"; echo "o68mail: mutation '$1' does not build"; exit 1; }
+	UPDATE= MALVINA_EMU_STOP_WRONG=1 O68_TIMEOUT=90 passes "$T/m.mvx" "$3" && { echo "o68mail: mutation '$1' NOT caught"; exit 1; }
+	return 0
+}
+. "$HERE/mutants.sh"
+[ $n = 0 ] || echo "o68mail: $n mutations caught"
