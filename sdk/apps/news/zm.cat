@@ -1,0 +1,141 @@
+# Malvina OS: news texts in "zm" (tools/catcheck.py --update; over each line its English)
+# News
+0 Новини
+# Top stories
+1 Саме главне
+# World
+2 У світі
+# Business
+3 Бізнєс
+# Science
+4 Наука
+# Technology
+5 Техніка
+# Health
+6 Здоров’я
+# Culture
+7 Культура
+# Politics
+8 Політіка
+# Sports
+9 Спорт
+# File
+20 Файл
+# Save the article…
+21 Зберегти статтю…
+# Close
+22 Закрить
+# Edit
+23 Правка
+# Copy the article
+24 Скопіювать статтю
+# View
+25 Вид
+# Update the list
+26 Обновить список
+# To the list
+27 До списка
+# Large type
+28 Здоровенні букви
+# Help
+29 Поміч
+# There is no network: Settings, Network.
+30 Нема сєті: Настройки, «Мережа».
+# Not enough memory.
+31 Не хвата пам’яті.
+# The server %s was not found.
+32 Сервер %s не найшовся.
+# The server %s did not answer.
+33 Сервер %s мовчить.
+# The connection to %s was lost.
+34 Зв’язок із %s пропав.
+# The server %s answered with an error.
+35 Сервер %s одвітив ошибкою.
+# The clock is not set: the server's certificate cannot be checked.
+36 Часи не поставлені: сертифіката не перевірить.
+# The certificate of %s is not trusted.
+37 Сертифікату %s віри нема.
+# No secure connection to %s.
+38 Нема захищеного зв’язку з %s.
+# Looking for %s…
+40 Шукаю %s…
+# A secure connection to %s…
+41 Захищений зв’язок з %s…
+# %s answers…
+42 %s одвічає…
+# Connecting to %s…
+43 З’єднуємось з %s…
+# %d s
+44 %d с
+# %d of %d    Esc — the list    ← → — the next ones
+45 %d із %d    Esc — до списка    ← → — сусідські
+# The list of %s is shown
+46 Показаний список: %s
+# Updated: %s
+47 Обновлено: %s
+# F5 — again
+48 F5 — іще раз
+# ↑ ↓ — a topic    Tab — the headlines
+49 ↑ ↓ — тема    Tab — заголовки
+# Enter — read    F5 — update    Tab — topics
+50 Enter — читать    F5 — обновить    Tab — теми
+# No headlines here yet
+51 Заголовків тут іще нема
+# The server gives no text for this one.
+52 Тексту цеї статті сервер не дає.
+# Loading “%s”…
+53 Загружаю «%s»…
+# Loading the article…
+54 Загружаю статтю…
+# The first connection by the ESP8266 takes about half a minute,
+55 Перве з’єднання через ESP8266 йде з півхвилини,
+# the next ones are quicker.
+56 дальше скоріше.
+# To the list
+57 До списка
+# Cancel
+58 Одміна
+# Again
+59 Іще раз
+# Keys
+60 Кнопки
+# About
+61 Про програму
+# Text\ttxt
+62 Текст\ttxt
+# The article was not saved
+63 Стаття не збереглась
+# ↑ ↓ PgUp PgDn Home End: the headlines, the text. Enter: read. Esc: back to the list; stops the loading. ← →: the article before, after. Tab: to the topics and back. F5: the list again. Ctrl+S: save the article, Ctrl+C: copy it.
+64 ↑ ↓ PgUp PgDn Home End: заголовки, текст. Enter: читать. Esc: назад до списка; спинить загрузку. ← →: сусідські статті. Tab: до тем і назад. F5: список заново. Ctrl+S: зберегти статтю, Ctrl+C: скопіювать.
+# The news from the FujiNews server
+65 Новини з сервера FujiNews
+# of the FujiNet project, in English
+66 проєкта FujiNet, по-англійськи
+# The texts belong to their publishers
+67 Тексти належать їхнім виданням
+# Version %s
+68 Версія %s
+# Jan
+70 січ
+# Feb
+71 лют
+# Mar
+72 бер
+# Apr
+73 кві
+# May
+74 тра
+# Jun
+75 чер
+# Jul
+76 лип
+# Aug
+77 сер
+# Sep
+78 вер
+# Oct
+79 жов
+# Nov
+80 лис
+# Dec
+81 гру

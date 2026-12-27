@@ -16,6 +16,7 @@
 | `apps/bbs/bbfont.h` | The characters of a PC, 8 x 16 (`apps/bbs/mkbbfont.py` from `u_vga16.bdf`; the licence is in the file) | The Unicode VGA font by Dmitry Bolkhovityanov, from the Debian package console-setup, taken 2026-12-23 | MIT |
 | `apps/bbs/napfont.h` | The letters of NAPLPS, 8 x 16 to 16 x 32 (`apps/bbs/mknapfont.py`) | Terminus Font Bold by Dimitar Zhekov, from the Debian package console-setup, taken 2026-12-24 | SIL OFL 1.1, `apps/bbs/OFL-Terminus.txt` |
 | `apps/plasma/platocore.c` | The PLATO protocol, written again after PAD (`protocol.c`): the same behaviour, our code | PAD by Steve Peltz, 1990, in PLATOTermAmiga (github.com/tschak909/platotermamiga); its header: "can be considered public domain" | ours |
+| `ext/fujinet/` | The network and application key calls of fujinet-lib on Malvina's own network: the names, the arguments and the numbers of its API, the code written anew | fujinet-lib (github.com/FujiNetWIFI/fujinet-lib, 044e705, looked at 2026-12-27), GPL 3 | ours |
 | `tests/o6demo/media/` | The demo image's music: two MODs, one MP3, a radio playlist (`README.md` there: authors, sources) | OpenGameArt (Victor M. Leao, "Bitcrushing"), Wikimedia Commons (Musopen) | CC BY 4.0 (the MODs), CC0 (the MP3) |
 
 The c library of Malvina OS (О2) is the same picolibc release, exported by `picolibc/build_os.sh` into

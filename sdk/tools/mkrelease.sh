@@ -66,6 +66,8 @@ make -s -C "$SDK" "$ROOT/build/sdk/o4/videotex.mvx"
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/videotex.mvx" ::Programs/Videotex.mvx     # О46 «Видеотекс»: the same
 make -s -C "$SDK" "$ROOT/build/sdk/o4/bbs.mvx"
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/bbs.mvx" ::Programs/BBS.mvx               # О49 «BBS»: the same
+make -s -C "$SDK" "$ROOT/build/sdk/o4/news.mvx"
+mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/news.mvx" ::Programs/News.mvx             # О65 «Новости»: the same
 # the packages of other repositories ("outside": Malvina DAW, ZX Valley, Theseus, Kis-Kis Concert, Aliens vs Humans; the user, 2026-12-23): their files as published
 for p in "$SDK"/packages/*/package.txt; do
 	grep -qx outside "$p" || continue
@@ -125,7 +127,8 @@ machine: save your work first; Space goes to the next part, Esc or F12 brings Ma
 Gamepads, a USB MIDI keyboard (it plays at once: Settings, Sound), the LED matrix: Programs, "Device check".
 Network (Wi-Fi of the ESP32 / ZiFi32): Settings, Network. Programs, Internet: Burrow (Gopher and Gemini), IRC chat, Plasma (a
 terminal of PLATO, the learning network of the 1970s: choose IRATA.ONLINE; its line in the list has the guest's name), Videotex (viewdata pages of the 1980s: NXtel, Telstar, TeeFax),
-BBS (a telnet terminal for bulletin boards with ANSI pictures, RIPscrip and NAPLPS graphics, files by ZMODEM).
+BBS (a telnet terminal for bulletin boards with ANSI pictures, RIPscrip and NAPLPS graphics, files by ZMODEM),
+News (world news in nine topics from the FujiNews server of the FujiNet project, in English).
 The games with an opponent (Chess, Checkers, Corners, Gomoku, Battleship, Durak, Nardy, Noughts and crosses): against
 the computer, two players at one machine, or over the network by an invitation code. A network game goes through
 karabas.uk over plain HTTP: the server keeps the name you type there and the moves, for days.
