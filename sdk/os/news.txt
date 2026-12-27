@@ -1,6 +1,6 @@
-New in the disk image: Mesh Chat 1.0, messages by radio through a Meshtastic node (LoRa)
-The system itself is as in 0.29; in this system get it from the Catalogue of programs
-ru В образе диска: «Меш-чат» 1.0, сообщения по радио через узел Meshtastic
-ru Сама система — как 0.29; в этой системе возьмите его в «Каталоге программ»
-uk В образі диска: «Меш-чат» 1.0, повідомлення по радіо через вузол Meshtastic
-uk Сама система — як 0.29; у цій системі візьміть його в «Каталозі програм»
+New in the disk image: Mesh Chat 1.1 (the node's name), IRC chat 1.3.2; the image is 64 MB
+The system itself is as in 0.30; in this system get both from the Catalogue of programs
+ru В образе диска: «Меш-чат» 1.1 (имя узла), «Чат IRC» 1.3.2; сам образ — 64 МБ
+ru Сама система — как 0.30; в этой системе возьмите обе в «Каталоге программ»
+uk В образі диска: «Меш-чат» 1.1 (ім’я вузла), «Чат IRC» 1.3.2; сам образ — 64 МБ
+uk Сама система — як 0.30; у цій системі візьміть обидві в «Каталозі програм»
