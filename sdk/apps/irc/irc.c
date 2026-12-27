@@ -515,7 +515,7 @@ static void draw_talk(void)
 		}
 		mv_clip(os, 0);
 		if (scroll) {                   /* scrolled up: a mark at the bottom */
-			const char *m = T(90, "▼ new lines below (PgDn)");
+			const char *m = T(90, "new lines below (PgDn)");
 			int32_t mw = mv_text_width(r11, m, -1) + 12;
 			fill(x + bw - mw - 6, y + bh - 22, mw, 17, C_ACC);
 			mv_text(os, r11, x + bw - mw, y + bh - 9, m, -1, 0xFFFFFFFFu);
