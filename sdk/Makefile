@@ -85,7 +85,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
 	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o59tiles o5pipe \
-	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather o42dock o46plasma o46videotex o49bbs o65news o64mesh o67tnfs o53rip o54nap apptemplatetest
+	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather o42dock o46plasma o46videotex o49bbs o65news o64mesh o67tnfs o67zx o53rip o54nap apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
 	tools/check_examples.sh
@@ -1538,6 +1538,17 @@ $(O4)/o67tnfs.mvx: $(O67T)/tnfsmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(K
 o67tnfs: $(O4)/o67tnfs.mvx $(O4)/tnfs.mvx $(O4)/notepad.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) apps/tnfs/ru.cat tests/o65news/newscheck.py $(wildcard $(O67T)/* $(O67T)/ref/*)
 	@$(O67T)/run.sh $(O4) $(EMU) "$(MAKE) -s -C $(CURDIR) tnfs-mut" $(O4)/font.img $(O3)/sd2a.img
 .PHONY: o67tnfs
+# О67 o67zx: the ZX Spectrum's pictures in View.mvx; zxpic.c on the PC (zxhost.c, zxcheck.py)
+O67Z := tests/o67zx
+$(O4)/o67zx.mvx: $(O67Z)/zxmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/o67zmain.o $(O67Z)/zxmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(O5L)/pack.pak"' -c -o $(O4)/o67zblobs.o tests/o3fs/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o67zx.elf $(KOBJ) $(O4)/o67zmain.o $(O4)/o67zblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o67zx.elf $@ --cross $(CROSS) >/dev/null
+o67zx: $(O4)/o67zx.mvx $(O4)/view.mvx $(O4)/font.img $(EMU) apps/view/ru.cat apps/view/zxpic.c apps/view/zxpic.h tests/o65news/newscheck.py $(wildcard $(O67Z)/* $(O67Z)/ref/*)
+	@$(O67Z)/run.sh $(O4) $(EMU) "$(MAKE) -s -C $(CURDIR) view-mut" $(O4)/font.img
+.PHONY: o67zx
 # О64 o64mesh: «Меш-чат»: meshcore.c on the PC against a real node's bytes (real.bin; real.sh, by hand, makes such nodes)
 O64M := tests/o64mesh
 $(O4)/o64usb.mvx: $(O64M)/usbmain.c apps/mesh/meshcore.c apps/mesh/meshcore.h $(KOBJ) $(KHDR) $(KB)/dos.h ld/mvx.ld
@@ -2286,14 +2297,15 @@ note-mut:
 VIEWAPP := apps/view
 VIEW_SRC ?= $(VIEWAPP)/view.c
 VIEW_OUT ?= $(O4)/view
-$(O4)/view.mvx: $(VIEWAPP)/view.c $(VIEWAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/view/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/view.mvx: $(VIEWAPP)/view.c $(VIEWAPP)/zxpic.c $(VIEWAPP)/zxpic.h $(VIEWAPP)/icon.png os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h packages/view/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s view-mut VIEW_SRC=$(VIEWAPP)/view.c VIEW_OUT=$(O4)/view
 view-mut:
 	@mkdir -p $(VIEW_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(VIEWAPP) -c -o $(VIEW_OUT).d/view.o $(VIEW_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(VIEW_OUT).d/zxpic.o $(VIEWAPP)/zxpic.c
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(VIEW_OUT).d/mvx2info.o os/exec/mvx2info.c
-	$(O2LD) -o $(VIEW_OUT).elf $(OP)/crt0.o $(VIEW_OUT).d/view.o $(VIEW_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(VIEW_OUT).elf $(VIEW_OUT).mvx --name View --version "$(call PKGVER,view)" --opens "png bmp jpg jpeg:open" --group media --gui --icon $(VIEWAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+	$(O2LD) -o $(VIEW_OUT).elf $(OP)/crt0.o $(VIEW_OUT).d/view.o $(VIEW_OUT).d/zxpic.o $(VIEW_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(VIEW_OUT).elf $(VIEW_OUT).mvx --name View --version "$(call PKGVER,view)" --opens 'png bmp jpg jpeg scr atr img lce mlt mc ifl mc4 bmc4 bsc stl hlr 3 mg1 mg2 mg4 mg8 sca sxg nxi sl2 ss3 sam3 ss4 ssx grf ch$$ hrg:open' --group media --gui --icon $(VIEWAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
 .PHONY: view-mut
 # Н3.3 Audius.mvx: «Audius» (apps/audius; aucore.c, aujson.c: the core, built on the PC too: n32audius; the approved
 # sketch docs/sketches/n3-audius.png; aicons.h, icon.png: docs/sketches/n3_audius.py --icons, committed); audius-mut:

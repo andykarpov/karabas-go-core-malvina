@@ -133,6 +133,7 @@ int zx_open(struct zx_pic *p, const char *name, const uint8_t *d, uint32_t n, ui
 	case T_BSC:
 		p->border = d + size - 4224;
 		p->w = 384; p->h = 304; p->ox = 64; p->oy = 64;
+		p->twice = 0;                           /* 768 x 608: over the screen */
 		return 1;
 	case T_STL: p->flags = STELLAR; p->ah = 4; p->s[0].at = d; p->s[1].at = d + 2; p->s[1].px = d; return 1;
 	case T_HLR: p->flags = TEXTURE; p->s[0].px = p->s[1].px = d + 84; p->s[0].at = d + 92; p->s[1].at = d + 860; return 1;
@@ -287,7 +288,7 @@ void zx_row(struct zx_pic *p, uint32_t y, uint16_t *out)
 			for (int k = 0; k < 8; k++) *out++ = pal[a[k] << 4 | b[k]];
 		}
 	} else if (p->bpp == 1) {               /* the Profi: ink's bright bit 6, paper's bit 7 */
-		const uint8_t *c = p->s[0].px + y * p->sh / p->h * (p->sw / 4u);
+		const uint8_t *c = p->s[0].px + ((y + 1) * p->sh - 1) / p->h * (p->sw / 4u);   /* as gd stretches */
 		for (uint32_t x = 0; x < p->sw; x += 8, c += 2) {
 			put8(a, c[0], (c[1] >> 3 & 8) | (c[1] & 7), (c[1] >> 4 & 8) | (c[1] >> 3 & 7));
 			for (int k = 0; k < 8; k++) *out++ = pal[a[k]];

@@ -6,6 +6,7 @@
  * shown; ← → and closing stop it. The surface is the process's (correction 66): the loader ends, the window frees it.
  * Over 2047 the picture is loaded reduced (the line: its own size). The zoom: by the CPU from the loaded surface (the
  * centre rule and the rounded averages of the loader, OS-API 65), ~40000 pixels at a time between the events.
+ * О67: the ZX Spectrum's pictures (zxpic.c, by the extension and the size): small ones doubled, 200 %; the window grows to them.
  * argv[1] / MV_EV_OPEN / a dropped path: the picture. The texts: English, the catalog "view" (ru: apps/view/ru.cat). */
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +22,7 @@
 #include "locale.h"
 #include "l10n.h"
 #include "about.h"
+#include "zxpic.h"
 
 static mv_catalog_t *l10n_cat;
 
@@ -82,8 +84,9 @@ static char *names[NAMES_MAX];
 static uint32_t sizes[NAMES_MAX];
 static int32_t nn, cur = -1;
 
-static int is_pic(const char *n)
+static int is_pic(const char *n, uint32_t size)
 {
+	if (zx_known(n, size)) return 1;
 	const char *e = strrchr(n, '.');
 	return e && (!strcasecmp(e, ".png") || !strcasecmp(e, ".bmp") || !strcasecmp(e, ".jpg") || !strcasecmp(e, ".jpeg"));
 }
@@ -106,7 +109,7 @@ static void list_read(const char *path)
 	struct mv_dirent de = { .size = sizeof de };
 	int found = 0;
 	while (d >= 0 && nn < NAMES_MAX && mv_readdir(d, &de) == 0) {
-		if ((de.mode & MV_S_IFMT) == MV_S_IFDIR || !is_pic(de.name)) continue;
+		if ((de.mode & MV_S_IFMT) == MV_S_IFDIR || !is_pic(de.name, (uint32_t)de.bytes)) continue;
 		int self = !strcmp(de.name, base);
 		if (de.name[0] == '.' && !self) continue;
 		if (!(names[nn] = strdup(de.name))) break;
@@ -136,6 +139,8 @@ static void path_of(int32_t k, char *b, uint32_t n) { snprintf(b, n, "%s/%s", di
 /* ---------------------------------------------------------------- the loading task */
 static struct {
 	char path[300];
+	uint32_t bytes;                 /* the file's size */
+	volatile int mul;               /* a Spectrum's picture: 1, 2 = doubled (set before its first band); 0: another */
 	volatile int cancel, done;
 	mv_surface_t *volatile s;       /* the surface being filled (the band callback's), rows < y1 done */
 	volatile uint32_t top, rows;    /* rows done from row 0 on (a BMP comes bottom up: 0 till its end); rows done */
@@ -154,9 +159,46 @@ static int32_t on_band(void *arg, mv_surface_t *s, uint32_t y0, uint32_t y1)
 	L.rows += y1 - y0;
 	return L.cancel;
 }
+static mv_surface_t *zx_load(void)      /* a Spectrum's picture: its surface; else 0 and L.err */
+{
+	uint32_t n = L.bytes < ZX_FILE_MAX ? L.bytes : ZX_FILE_MAX, got = 0;
+	uint8_t *d = mv_alloc(n, 0);
+	struct zx_pic *p = mv_alloc(sizeof *p, 0);
+	uint16_t *b = 0;
+	mv_surface_t *s = 0;
+	int32_t fd = -1, r = 0;
+	L.err = MV_ENOMEM;
+	if (!d || !p) goto out;
+	if ((fd = mv_open(L.path, MV_O_RDONLY, 0)) < 0) { L.err = fd; goto out; }
+	while (got < n && !L.cancel && (r = mv_read(fd, d + got, n - got > 16384 ? 16384 : n - got)) > 0) got += (uint32_t)r;
+	if (r < 0) { L.err = r; goto out; }
+	if (!zx_open(p, L.path, d, got, L.bytes)) { L.err = MV_EINVAL; goto out; }
+	uint32_t m = p->twice ? 2 : 1, w1 = p->w * m;
+	if (!(b = mv_alloc(w1 * 4, 0)) || !(s = mv_surface_new(w1, p->h * m, MV_FMT_RGB565, 0))) goto out;
+	L.mul = (int)m;
+	L.err = 0;
+	for (uint32_t y = 0, y0 = 0; y < p->h; y++) {
+		uint16_t *q = b + w1;           /* doubled: from the second row's place into the first */
+		if (m == 1) zx_row(p, y, b);
+		else {
+			zx_row(p, y, q);
+			for (uint32_t x = 0; x < p->w; x++) b[x * 2] = b[x * 2 + 1] = q[x];
+			memcpy(q, b, w1 * 2);
+		}
+		mv_put(s, 0, (int32_t)(y * m), b, w1, m, w1 * 2, MV_FMT_RGB565);
+		if ((y & 15) != 15 && y + 1 < p->h) continue;
+		if (on_band(0, s, y0, (y + 1) * m)) { L.s = 0; mv_surface_free(s); s = 0; L.err = MV_EINTR; break; }
+		y0 = (y + 1) * m;
+	}
+out:
+	if (fd >= 0) mv_close(fd);
+	mv_free(b); mv_free(p); mv_free(d);
+	return s;
+}
 static int32_t loader(void *arg)        /* its surface is the process's (correction 66): it outlives the loader */
 {
 	(void)arg;
+	if (zx_known(L.path, L.bytes)) { L.result = zx_load(); L.done = 1; return 0; }
 	struct mv_image_load how = { sizeof how, L.path, MV_FMT_RGB565, 0, 0, on_band, 0 };
 	*__mv_errno() = 0;
 	mv_surface_t *r = mv_image_load_ex(&how);
@@ -181,8 +223,9 @@ static struct mv_image_info info;       /* the file's own size, kind */
 static int32_t err;                     /* the load's error (MV_E*), 0 */
 static int loading;
 static int fit = 1;                     /* by the window */
-static uint32_t pct = 100;              /* not fit: 25 33 50 67 100 */
-static const uint32_t steps[] = { 25, 33, 50, 67, 100 };
+static uint32_t pct = 100;              /* not fit: 25 33 50 67 100, a doubled one 200 */
+static uint32_t mul = 1;                /* 2: the picture loaded is doubled, its 200 % */
+static const uint32_t steps[] = { 25, 33, 50, 67, 100, 200 };
 
 static mv_surface_t *disp;              /* the zoomed picture (NULL: the picture itself, 100 %) */
 static uint32_t dw, dh;                 /* shown size */
@@ -213,13 +256,13 @@ static void zoom_size(void)             /* dw, dh from the zoom and the area */
 		else if ((uint64_t)iw * (uint32_t)mh >= (uint64_t)ih * (uint32_t)mw) { dw = (uint32_t)mw; dh = (uint32_t)(((uint64_t)ih * (uint32_t)mw + iw / 2) / iw); }
 		else { dh = (uint32_t)mh; dw = (uint32_t)(((uint64_t)iw * (uint32_t)mh + ih / 2) / ih); }
 	} else {
-		dw = (iw * pct + 50) / 100;
-		dh = (ih * pct + 50) / 100;
+		dw = (iw * pct + 50 * mul) / (100 * mul);
+		dh = (ih * pct + 50 * mul) / (100 * mul);
 	}
 	if (!dw) dw = 1;
 	if (!dh) dh = 1;
 }
-static uint32_t shown_pct(void) { return iw ? (dw * 100 + iw / 2) / iw : 100; }
+static uint32_t shown_pct(void) { return iw ? (dw * 100 * mul + iw / 2) / iw : 100; }
 static uint8_t lg2(uint32_t c)          /* c a power of 2: its log2; else 255 */
 {
 	if (!c || (c & (c - 1))) return 255;
@@ -469,7 +512,7 @@ static void drop_picture(void)
 	if (L.tid) { load_stop(); img = 0; }  /* a load's surface (img is L.s): freed by it (stopped) or by load_stop */
 	red_free();
 	if (img) mv_surface_free(img);
-	img = 0; iw = ih = 0; dw = dh = 0; loading = 0; err = 0;
+	img = 0; iw = ih = 0; dw = dh = 0; loading = 0; err = 0; mul = 1;
 	memset(&info, 0, sizeof info);
 }
 static void show(int32_t k)             /* the folder's picture k: loading starts */
@@ -482,7 +525,9 @@ static void show(int32_t k)             /* the folder's picture k: loading start
 	sx = sy = 0;
 	path_of(k, L.path, sizeof L.path);
 	info.size = sizeof info;
-	mv_image_info(L.path, &info);
+	L.bytes = sizes[k];
+	if (!zx_known(L.path, L.bytes)) mv_image_info(L.path, &info);
+	L.mul = 0;
 	L.cancel = 0; L.done = 0; L.s = 0; L.top = 0; L.rows = 0; L.lo = L.hi = 0; L.result = 0; L.err = 0;
 	struct mv_spawn sp = { sizeof sp, loader, 0, 32768, MV_PRI_NORMAL - 1, { 0 }, "view load" };
 	L.tid = mv_task_spawn(&sp);
@@ -514,6 +559,28 @@ static void red_step(void)              /* a part of the zoom (~40000 pixels of 
 	uint64_t now = mv_time_us();
 	if (red_y >= t || now - red_shown >= 100000) { red_shown = now; redraw_new(); }
 }
+static void img_size(mv_surface_t *s)   /* the picture came: its size; a Spectrum's: the window grown to it, kept on the screen */
+{
+	struct mv_surface_info si = { .size = sizeof si };
+	mv_surface_info(s, &si);
+	img = s; iw = si.w; ih = si.h;
+	if (L.mul) {
+		mul = (uint32_t)L.mul;
+		info.w = iw / mul; info.h = ih / mul;
+		int32_t nw = (int32_t)iw > ww ? (int32_t)iw : ww, nh = (int32_t)ih + LINE_H > wh ? (int32_t)ih + LINE_H : wh;
+		struct mv_screen_info sc = { .size = sizeof sc };
+		mv_rect_t o;
+		mv_screen_info(&sc);
+		if ((nw != ww || nh != wh) && mv_win_rect(w, 0, &o) == 0 && o.w + nw - ww <= sc.work.w && o.h + nh - wh <= sc.work.h && mv_win_resize(w, nw, nh) == 0) {
+			int32_t x = o.x, y = o.y, r = sc.work.x + sc.work.w - (o.w + nw - ww), b = sc.work.y + sc.work.h - (o.h + nh - wh);
+			if (x > r) x = r;
+			if (y > b) y = b;
+			if (x != o.x || y != o.y) mv_win_move(w, x, y);
+			ww = nw; wh = nh;       /* MV_EV_RESIZE draws it */
+		}
+	}
+	red_start();
+}
 static void poll_load(void)             /* the bands that came (zoomed by red_step), shown each 0.1 s; the end */
 {
 	if (!loading) return;
@@ -521,10 +588,7 @@ static void poll_load(void)             /* the bands that came (zoomed by red_st
 	if (!L.done && now - polled < 100000) return;
 	polled = now;
 	if (!img && L.s) {                      /* the first band: the surface's size */
-		struct mv_surface_info si = { .size = sizeof si };
-		mv_surface_info(L.s, &si);
-		img = L.s; iw = si.w; ih = si.h;
-		red_start();
+		img_size(L.s);
 	}
 	if (L.done) {
 		mv_task_wait(L.tid, 0, MV_FOREVER);
@@ -538,10 +602,7 @@ static void poll_load(void)             /* the bands that came (zoomed by red_st
 			return;
 		}
 		if (!img) {                     /* no band seen */
-			struct mv_surface_info si = { .size = sizeof si };
-			mv_surface_info(L.result, &si);
-			img = L.result; iw = si.w; ih = si.h;
-			red_start();
+			img_size(L.result);
 		}
 		L.result = 0;                   /* img now: the window frees it */
 		redraw_new();
@@ -563,7 +624,7 @@ static void zoom(int f, uint32_t p)
 static void bigger(void)
 {
 	uint32_t now = fit ? shown_pct() : pct;
-	for (unsigned k = 0; k < sizeof steps / sizeof steps[0]; k++) if (steps[k] > now) { zoom(0, steps[k]); return; }
+	for (unsigned k = 0; k < sizeof steps / sizeof steps[0]; k++) if (steps[k] > now && steps[k] <= 100 * mul) { zoom(0, steps[k]); return; }
 }
 static void smaller(void)
 {
@@ -581,7 +642,7 @@ static void scroll(int32_t dx, int32_t dy)
 /* ---------------------------------------------------------------- about */
 static void about(void)
 {
-	const char *const what[] = { T(32, "PNG, BMP, JPEG pictures"), 0 };
+	const char *const what[] = { T(32, "PNG, BMP, JPEG pictures"), T(34, "and those of the ZX Spectrum"), 0 };
 	mv_about_show(&(struct mv_about){ .title = T(31, "About"), .name = T(0, "View"), .version = T(33, "Version %s"), .what = what });
 	redraw();
 }

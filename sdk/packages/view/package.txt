@@ -1,13 +1,13 @@
-ver 4
-show 1.2.1
+ver 5
+show 1.3
 os 0.10
 kind app
 name Viewer
 name.ru Просмотр
 name.uk Перегляд
-about Pictures PNG, JPEG and BMP
-about.ru Картинки PNG, JPEG и BMP
-about.uk Картинки PNG, JPEG і BMP
+about Pictures PNG, JPEG, BMP and of the ZX Spectrum
+about.ru Картинки PNG, JPEG, BMP и ZX Spectrum
+about.uk Картинки PNG, JPEG, BMP і ZX Spectrum
 icon sdk/apps/view/icon.png
 file build/sdk/o4/view.mvx Programs/View.mvx
 file sdk/apps/view/ru.cat System/Locale/ru/view.cat

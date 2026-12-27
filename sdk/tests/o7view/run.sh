@@ -66,7 +66,7 @@ mutant "new rows: the drawing's place not checked" 's/memcmp(now, drawn, sizeof 
 mutant "no dark right of the picture"        's/		if (x + cw < aw) mv_fill(/		if (0) mv_fill(/'
 mutant "no dark under the picture"           's/		if (y + ch < ah) mv_fill(/		if (0) mv_fill(/'
 mutant "the list not by name"                's/qsort(tn, (size_t)nn, sizeof tn\[0\], by_name);/(void)by_name;/'
-mutant "a text file in the list"             's/|| !is_pic(de.name)) continue;/) continue;/'
+mutant "a text file in the list"             's/|| !is_pic(de.name, (uint32_t)de.bytes)) continue;/) continue;/'
 mutant "End: not the last"                   's/case 0x4D: if (!sh) show(nn - 1); break;/case 0x4D: if (!sh) show(nn - 2); break;/'
 mutant "the line: the size of another file"  's/size_text(sz, sizeof sz, sizes\[cur\]);/size_text(sz, sizeof sz, sizes[0]);/'
 mutant "no line under the picture"           's/	mv_fill(s, \&(mv_rect_t){ 0, (int16_t)y, (int16_t)ww, 1 }, C_SEP);/	(void)0;/'
