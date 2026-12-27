@@ -291,6 +291,10 @@ int32_t k_init_task(void *arg)
 	quiet(500);
 	click(80, 8 + 24 + 11);                 /* #karabas */
 	shot("i5");
+	for (int k = 1; k <= 30; k++) ask("send :zxbit!a@b PRIVMSG #karabas :строка %d", k);
+	quiet(300);
+	key(0x4B, 0);                           /* PgUp: the mark «ниже новые строки» */
+	shot("i6");
 quit:
 	key(0x14, 224);                         /* Ctrl+Q */
 	check("Ctrl+Q: QUIT sent", waits(tls ? "^c1> QUIT :Malvina IRC$" : "^c2> QUIT :Malvina IRC$"), 1);

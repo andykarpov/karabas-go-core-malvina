@@ -4,7 +4,8 @@
  * air; the private talk (w4); the nodes (w5); one whose key is not known: refused, said why, sent again (w6); one never delivered
  * (w7); a message the node could not open (w8); the node lost and back (w9); scrolled in a small window (w10); dark (w11); Ctrl+Q, the
  * port free; the second start at the talk shown last, its history
- * from SD2 (w12); a talk closed. */
+ * from SD2 (w12); the node's name (О66): the menu (w13), the window (w14), a short one too long (w15), the node restarts (w16), back with
+ * the new one (w17), a node that keeps its old one (w18); a talk closed. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -89,6 +90,14 @@ static void node(const char *cmd)               /* the made-up node does it; wha
 	quiet(400);
 }
 static void answer(void) { quiet(100); say("EMU REST 200\n"); quiet(600); }      /* it answers what was sent */
+static void name_open(void)                     /* «Файл», «Имя узла…» */
+{
+	point(118, 12, 1); point(118, 12, 0); quiet(300);
+	point(150, 24 + 4 + 24 + 12, 1); point(150, 24 + 4 + 24 + 12, 0);
+	check("«Имя узла»: its window", comes(402, 232), 1);
+	quiet(300);
+}
+static void rub(int n) { while (n--) key(42, 0); }
 static void side(int k) { click(80, 8 + 24 * k + 11); }
 #define NOW "1798362420"                        /* 2026-12-27 09:07 */
 
@@ -197,6 +206,52 @@ int32_t k_init_task(void *arg)
 	type("snova tut\n");
 	answer();
 	pic("w12");
+	point(118, 12, 1); point(118, 12, 0); quiet(400);
+	say("O64SHOT w13 0 0 420 200\nEMU SHOTS 1 w13\n");
+	quiet(300);
+	key(41, 0);
+	quiet(300);
+	name_open();
+	pic("w14");
+	click(120, 13 + 36 + 13);               /* the short name */
+	key(77, 0);
+	type("mlda");                           /* 8 bytes */
+	key(40, 0);
+	pic("w15");
+	check("  too long: not taken", at(402, 232), 1);
+	rub(8);
+	type("  mlda ");
+	click(300, 13 + 13);
+	key(77, 0);
+	type(" na dache");
+	node("pace 100");
+	at(402, 232);
+	click(402 - 2 - 14 - 55, 206 - 38 + 13);        /* «Сменить» */
+	answer();
+	check("  taken: the window closed", at(402, 232), 0);
+	at(760, 500);
+	side(1);
+	pic("w16");
+	node("pace 0.02");
+	quiet(3000);
+	say("EMU REST 300\n");
+	quiet(3000);
+	pic("w17");
+	node("managed");
+	name_open();
+	type("x");
+	key(40, 0);
+	answer();
+	at(760, 500);
+	quiet(14000);
+	say("EMU REST 300\n");
+	quiet(4000);
+	pic("w18");
+	name_open();
+	key(40, 0);                             /* nothing changed: nothing sent */
+	quiet(300);
+	check("  the same name: closed", at(402, 232), 0);
+	at(760, 500);
 	side(4);                                /* Рюкзак: closed, kept in the history */
 	key(0x1A, 224);
 	quiet(300);

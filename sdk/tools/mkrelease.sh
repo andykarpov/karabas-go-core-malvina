@@ -1,7 +1,7 @@
 #!/bin/bash
 # A Malvina build for the testers: build/release/malvina-<build>.zip with
 #   malvina.kg          the core (src/malvina.kg, as built and checked on the board)
-#   malvina/disk.img    the OS, 32 MB: the board's demo image (tests/o6demo/mk_o6_img.sh), the UI in English by default
+#   malvina/disk.img    the OS, 64 MB: the board's demo image (tests/o6demo/mk_o6_img.sh), the UI in English by default
 #                       (no locale.cfg: the built-in language; the ru catalogs stay, Settings switch to Russian)
 #                       + the game Malvina's Workshop, a repository of its own (submodule sdk/ext/malvina-workshop), here
 #                       only, not in the demo image: the tests' reference frames stay; so are «Норка» (Burrow, О37)
@@ -28,13 +28,13 @@ IMG=$ROOT/build/o6board/malvina_o6demo.img
 [ -d "$OUT" ] && [ -d "$D" ] && rm -r -- "${D:?}"
 mkdir -p "$D/malvina"
 cp "$ROOT/src/malvina.kg" "$D/malvina.kg"
-# the user, 2026-12-23: 32 MB (the demo image and the tests' stay 16: their frames show the disk's size); its tree moved into an empty one
+# the user, 2026-12-23: 32 MB, 2026-12-27: 64 (the demo image and the tests' stay 16: their frames show the disk's size); its tree moved into an empty one
 TREE=$(mktemp -d)
 trap 'rm -r -- "${TREE:?}"' EXIT
 mcopy -s -m -n -i "$IMG" "::*" "$TREE/"
-mkfs.fat -C -F 16 -s 4 -n MALVINA "$D/malvina/disk.img" 32768 >/dev/null
+mkfs.fat -C -F 16 -s 4 -n MALVINA "$D/malvina/disk.img" 65536 >/dev/null
 mcopy -s -m -i "$D/malvina/disk.img" "$TREE"/* ::
-[ "$(mdir -/ -b -i "$IMG" :: | sort)" = "$(mdir -/ -b -i "$D/malvina/disk.img" :: | sort)" ] || { echo "mkrelease: the 32 MB image has not the files of $IMG"; exit 1; }
+[ "$(mdir -/ -b -i "$IMG" :: | sort)" = "$(mdir -/ -b -i "$D/malvina/disk.img" :: | sort)" ] || { echo "mkrelease: the 64 MB image has not the files of $IMG"; exit 1; }
 "$SDK/tools/mkbook.sh" >/dev/null
 cp "$ROOT/build/book/malvina-en.pdf" "$D/malvina-en.pdf"
 mdel -i "$D/malvina/disk.img" ::System/Settings/locale.cfg 2>/dev/null || true   # English: the built-in language

@@ -1,5 +1,15 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.31 2026-12-27
+Mesh Chat 1.1 is in the image: the node's name is changed in the program, without a phone.
+ru В образе «Меш-чат» 1.1: имя узла меняется прямо в программе, без телефона.
+uk В образі «Меш-чат» 1.1: ім’я вузла змінюється просто в програмі, без телефона.
+IRC chat 1.3.2 is in the image: a wrong sign in the mark "new lines below" is gone.
+ru В образе «Чат IRC» 1.3.2: убран лишний знак в подписи «ниже новые строки».
+uk В образі «Чат IRC» 1.3.2: прибрано зайвий знак у підписі «нижче нові рядки».
+The disk image is 64 MB, half of it free: for those who copy the new disk.img.
+ru Образ диска — 64 МБ, половина свободна: у тех, кто скопирует новый disk.img.
+uk Образ диска — 64 МБ, половина вільна: у тих, хто скопіює новий disk.img.
 = 0.30 2026-12-27
 Mesh Chat 1.0 is in the image: messages by radio, through a Meshtastic node on the board's USB.
 ru В образе «Меш-чат» 1.0: сообщения по радио через узел Meshtastic на USB платы.

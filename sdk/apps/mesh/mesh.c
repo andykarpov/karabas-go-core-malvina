@@ -1,7 +1,7 @@
 /* Malvina SDK: GPL-3.0 with the program exception (a program built with it: any licence), sdk/LICENSE-EXCEPTION.txt */
 /* Malvina OS: /disk/Programs/Mesh.mvx, «Меш-чат» (О64, the approved sketch docs/sketches/o64-mesh.png): the screen and the keyboard of
  * a Meshtastic node (LoRa) on the board's USB. At the left the nodes, the channels #, the private talks @; the talk with the fate of
- * each message at its right; the table of the nodes. The protocol, the talks: meshcore.c (built on the PC too: tests/o64mesh).
+ * each message at its right; the table of the nodes. The node's own name is changed in a window (О66, o66-mesh-name.png). The protocol, the talks: meshcore.c (built on the PC too: tests/o64mesh).
  * /dev/usb is read by a task of its own into a ring: the port keeps 1024 bytes, 90 ms of the line, and a drawing may take longer.
  * The port is held only while the program runs; busy (another program's) or gone: tried again every 5 s, as the node is.
  * The texts: English, the catalog "mesh". */
@@ -339,17 +339,22 @@ static void draw_foot(void)
 	uint32_t dot = C_BAD;
 	fill(0, y, ww, FOOT, C_PAGE);
 	fill(0, y, ww, 1, C_SEP);
-	if (ready()) {
-		struct mc_node *me = mc_node_of(M, M->my);
+	if (ready() || M->restart) {
 		int live = 0;
 		for (int i = 0; i < M->nnodes; i++) {
 			uint32_t t = mc_heard(M, &M->node[i]);
 			live += M->node[i].num != M->my && t && now() - t + 60 < LIVE + 60;
 		}
+		snprintf(r, sizeof r, T(11, "nodes: %d, on the air: %d"), M->nnodes, live);
+	}
+	if (M->restart) {
+		dot = C_WARN;
+		snprintf(b, sizeof b, "%s", T(17, "The node restarts…"));
+	} else if (ready()) {
+		struct mc_node *me = mc_node_of(M, M->my);
 		dot = *mc_region(M) ? C_GOOD : C_WARN;
 		snprintf(b, sizeof b, "%s%s%s%s%s%s, %s, %s", mc_name(M, M->my, nb), me && me->sname[0] ? " (" : "", me ? me->sname : "", me && me->sname[0] ? ")" : "",
 		         M->hw_env[0] ? ", " : "", M->hw_env, *mc_region(M) ? mc_region(M) : T(10, "no region set"), mc_preset(M));
-		snprintf(r, sizeof r, T(11, "nodes: %d, on the air: %d"), M->nnodes, live);
 	} else if (M->link == MC_ASKED) {
 		dot = C_WARN;
 		snprintf(b, sizeof b, "%s", T(12, "The node answers, its settings come…"));
@@ -510,7 +515,7 @@ static void table_fill(void)
 }
 
 /* ---------------------------------------------------------------- the menu */
-enum { A_ASK = 1, A_QUIT, A_CUT, A_COPY, A_PASTE, A_WRITE, A_AGAIN, A_CLOSE, A_HELP, A_ABOUT };
+enum { A_ASK = 1, A_QUIT, A_CUT, A_COPY, A_PASTE, A_WRITE, A_AGAIN, A_CLOSE, A_HELP, A_ABOUT, A_NAME };
 static struct mc_msg *failed(void)      /* the last of ours in this talk that did not go */
 {
 	for (int i = M->nmsgs - 1; i >= 0; i--) {
@@ -519,7 +524,7 @@ static struct mc_msg *failed(void)      /* the last of ours in this talk that di
 	}
 	return 0;
 }
-static unsigned menu_state(void) { return (unsigned)(cur == NODES) | (unsigned)(cur != NODES && cur >= MC_CHANS) << 1 | (unsigned)(cur != NODES && failed() != 0) << 2 | (unsigned)met << 3; }
+static unsigned menu_state(void) { return (unsigned)(cur == NODES) | (unsigned)(cur != NODES && cur >= MC_CHANS) << 1 | (unsigned)(cur != NODES && failed() != 0) << 2 | (unsigned)met << 3 | (unsigned)ready() << 4; }
 static unsigned menu_sig;
 static void menu_set(void)
 {
@@ -529,6 +534,7 @@ static void menu_set(void)
 	#define ITEM(t_, id_, fl_, lv_, key_, mods_) m[n++] = (struct mv_menu_item){ t_, id_, (uint16_t)(fl_), lv_, 0, key_, mods_, 0, 0 }
 	ITEM(T(30, "File"), 90, 0, 0, 0, 0);
 	ITEM(T(31, "Ask the node now"), A_ASK, 0, 1, 0x11, MV_MOD_CTRL);
+	ITEM(T(47, "The node's name…"), A_NAME, ready() ? 0 : MV_MENU_OFF, 1, 0, 0);
 	ITEM("", 91, MV_MENU_SEP, 1, 0, 0);
 	ITEM(T(32, "Close"), A_QUIT, 0, 1, 0x14, MV_MOD_CTRL);
 	ITEM(T(33, "Edit"), 92, 0, 0, 0, 0);
@@ -636,6 +642,15 @@ static void keys_told(void)             /* a message refused for the want of a k
 		if (!said) { note(key, T(91, "The two nodes have not exchanged their keys yet. They do it by themselves when they hear each other: try again later (Ctrl+R).")); i = -1; }
 	}
 }
+static int renaming;                     /* the node took a new name: it is back, was it kept? */
+static char old_name[2][40];
+static void renamed(void)
+{
+	struct mc_node *d = mc_node_of(M, M->my);
+	if (!renaming || !d) return;
+	renaming = 0;
+	if (!strcmp(d->name, old_name[0]) && !strcmp(d->sname, old_name[1]) && M->ntalks) note(M->talk[0].key, T(97, "The node kept its old name"));
+}
 static void linked(void)
 {
 	if (M->link == was_link) return;
@@ -647,6 +662,7 @@ static void linked(void)
 		met = 1;
 		snprintf(b, sizeof b, T(92, "The node is connected: its settings are here, nodes: %d"), M->nnodes);
 		if (M->ntalks) note(M->talk[0].key, b);
+		renamed();
 		if (M->ntalks && !*mc_region(M)) note(M->talk[0].key, T(93, "No region is set in the node: it sends nothing. Set it from a phone or a PC."));
 		if (cur != NODES) {                     /* the talk shown may be gone with the old node */
 			int there = 0;
@@ -721,6 +737,108 @@ static void write_to(void)
 	int32_t r = e_table ? mv_ui_get(u, e_table) : -1;
 	if (r >= 0 && r < nrows && rows[r] != M->my) go(rows[r]);
 }
+/* ---------------------------------------------------------------- the window «Имя узла…» */
+#define DW 400
+#define DH 206
+static mv_win_t *dw;
+static mv_ui_t *du;
+static int32_t d_name, d_short, d_ok, d_cancel;
+static void dlg_close(void)
+{
+	if (du) mv_ui_free(du);
+	if (dw) mv_win_close(dw);
+	du = 0;
+	dw = 0;
+}
+static char *dlg_get(int32_t id, char *b, size_t n)     /* without the spaces around */
+{
+	mv_ui_text_get(du, id, b, (uint32_t)n);
+	while (*b == ' ') b++;
+	for (size_t k = strlen(b); k && b[k - 1] == ' '; k--) b[k - 1] = 0;
+	return b;
+}
+static void dlg_state(void)             /* the counters, the button; the program's own drawing */
+{
+	char b[80], n[24];
+	int ok = ready();
+	mv_surface_t *s = mv_win_surface(dw);
+	for (int k = 0; k < 2; k++) {
+		int32_t x = 96 + (k ? 80 : 226) + 10, y = 13 + 36 * k;
+		int len = (int)strlen(dlg_get(k ? d_short : d_name, b, sizeof b)), max = k ? MC_SNAME : MC_NAME;
+		ok &= len > 0 && len <= max;
+		snprintf(n, sizeof n, "%d / %d", len, max);
+		if (s) { mv_fill(s, &(mv_rect_t){ x, y, 58, 26 }, C_PAGE); mv_text(s, r11, x, y + 16, n, -1, len > max ? C_BAD : C_DIM); }
+	}
+	mv_ui_enable(du, d_ok, ok);
+	mv_win_update(dw, 0);
+}
+static void dlg_draw(void)
+{
+	mv_ui_draw(du);
+	mv_surface_t *s = mv_win_surface(dw);
+	const char *t[3] = { T(67, "Counted in bytes: a Latin letter is 1, a Cyrillic one 2."), T(68, "The node keeps the name; everyone in the network sees it."),
+	                     T(69, "After the change the node restarts and comes back by itself.") };
+	if (s) mv_fill(s, &(mv_rect_t){ 15, 86, DW - 30, 62 }, C_PAGE);
+	for (int k = 0; s && k < 3; k++) mv_text(s, r12, 16, 100 + 20 * k, t[k], mv_text_fit(r12, t[k], -1, DW - 30), C_DIM);
+	dlg_state();
+}
+static void dlg_open(void)
+{
+	struct mc_node *me = mc_node_of(M, M->my);
+	if (dw || !ready()) return;
+	struct mv_win_new n = { sizeof n, T(48, "The node's name"), MV_WIN_CENTER, MV_WIN_CENTER, DW, DH, MV_WIN_DECOR | MV_WIN_DIALOG | MV_WIN_SHADOW, MV_FMT_RGB565, 255, 0, 0 };
+	if (!(dw = mv_win_open(&n))) return;
+	if (!(du = mv_ui_new(dw))) { dlg_close(); return; }
+	struct mv_ui_item it = { .size = sizeof it };
+	it.kind = MV_UI_OWN; it.x = 15; it.y = 86; it.w = DW - 30; it.h = 62;
+	mv_ui_add(du, &it);
+	for (int k = 0; k < 2; k++) {
+		it.kind = MV_UI_LABEL; it.x = 16; it.y = (int16_t)(19 + 36 * k); it.w = 78; it.h = 0; it.max = 0; it.text = k ? T(66, "Short:") : T(65, "Name:");
+		mv_ui_add(du, &it);
+		it.kind = MV_UI_FIELD; it.x = 96; it.y = (int16_t)(13 + 36 * k); it.w = k ? 80 : 226; it.max = k ? 12 : 60;     /* more than it may be: the counter says so */
+		it.text = !me ? "" : k ? me->sname : me->name;
+		*(k ? &d_short : &d_name) = mv_ui_add(du, &it);
+		it.kind = MV_UI_OWN; it.x = (int16_t)(it.x + it.w + 10); it.w = 58; it.h = 26; it.max = 0; it.text = 0;
+		mv_ui_add(du, &it);
+	}
+	it.kind = MV_UI_BUTTON; it.h = 0; it.y = DH - 38; it.x = DW - 14 - 110; it.w = 110; it.flags = MV_UI_DEFAULT; it.text = T(85, "Change");
+	d_ok = mv_ui_add(du, &it);
+	it.x = DW - 14 - 110 - 10 - 100; it.w = 100; it.flags = MV_UI_CANCEL; it.text = T(86, "Cancel");
+	d_cancel = mv_ui_add(du, &it);
+	mv_ui_focus(du, d_name);
+	dlg_draw();
+}
+static void dlg_ok(void)
+{
+	char b[2][80], t[160], *v[2];
+	struct mc_node *me = mc_node_of(M, M->my);
+	int new[2];
+	if (!me || !ready()) return;
+	for (int k = 0; k < 2; k++) {
+		v[k] = dlg_get(k ? d_short : d_name, b[k], sizeof b[k]);
+		size_t l = strlen(v[k]);
+		if (!l || l > (k ? MC_SNAME : MC_NAME)) { mv_ui_focus(du, k ? d_short : d_name); return; }
+		new[k] = strcmp(v[k], k ? me->sname : me->name) != 0;
+	}
+	if (new[0] || new[1]) {                 /* the same: the node is left alone */
+		snprintf(old_name[0], sizeof old_name[0], "%s", me->name);
+		snprintf(old_name[1], sizeof old_name[1], "%s", me->sname);
+		if (!mc_rename(M, new[0] ? v[0] : 0, new[1] ? v[1] : 0, ms())) return;
+		renaming = 1;
+		was_link = MC_NONE;                     /* not lost: it restarts */
+		snprintf(t, sizeof t, T(96, "The node's name: %s (%s). The node restarts"), v[0], v[1]);
+		if (M->ntalks) note(M->talk[0].key, t);
+	}
+	dlg_close();
+	draw_all();
+	menu_set();
+}
+static void dlg_act(const struct mv_ui_act *a)
+{
+	if (a->what == MV_UI_EDIT) dlg_state();
+	else if (a->what == MV_UI_ENTER || (a->what == MV_UI_PRESS && a->id == d_ok)) dlg_ok();
+	else if (a->what == MV_UI_PRESS && a->id == d_cancel) dlg_close();
+}
 static uint32_t about_tick(int got) { (void)got; poll(); return 50000; }
 static void act(uint32_t id)
 {
@@ -730,6 +848,7 @@ static void act(uint32_t id)
 		else mc_ask(M, ms());
 		draw_foot();
 		break;
+	case A_NAME: dlg_open(); break;
 	case A_QUIT: quit = 1; break;
 	case A_CUT: mv_ui_edit(u, MV_UI_CUT); break;
 	case A_COPY: mv_ui_edit(u, MV_UI_COPY); break;
@@ -824,12 +943,20 @@ int main(void)
 	struct mv_event ev = { .size = sizeof ev };
 	struct mv_ui_act a = { .size = sizeof a };
 	while (!quit) {
-		uint32_t t = mv_ui_timeout(u);
+		uint32_t t = mv_ui_timeout(u), t1 = du ? mv_ui_timeout(du) : t;
+		if (t1 < t) t = t1;
 		int got = mv_event(&ev, t < 50000 ? t : 50000) == 1;
-		if (th_new()) { fonts(); build(); }
+		if (th_new()) { fonts(); build(); if (du) dlg_draw(); }
+		int up = ready();
 		poll();
+		if (du && up != ready()) dlg_state();
 		if (quit) break;
-		if (!got) { if (mv_ui_event(u, 0, &a) == 1) ui_act(&a); continue; }
+		if (!got) { if (mv_ui_event(u, 0, &a) == 1) ui_act(&a); if (du && mv_ui_event(du, 0, &a) == 1) dlg_act(&a); continue; }
+		if (dw && ev.win == dw) {
+			if (ev.type == MV_EV_CLOSE) dlg_close();
+			else if (mv_ui_event(du, &ev, &a) == 1) dlg_act(&a);
+			continue;
+		}
 		if (ev.win != w) { mv_ui_event(u, &ev, &a); continue; }         /* its alert */
 		switch (ev.type) {
 		case MV_EV_CLOSE: quit = 1; break;
@@ -850,6 +977,7 @@ int main(void)
 	}
 	cfg_write();
 	port_close();
+	dlg_close();
 	mv_ui_free(u);
 	mv_win_close(w);
 	free(M);
