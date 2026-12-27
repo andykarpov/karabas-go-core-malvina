@@ -1535,8 +1535,14 @@ $(O4)/o64usb.mvx: $(O64M)/usbmain.c apps/mesh/meshcore.c apps/mesh/meshcore.h $(
 	$(CC) $(KCFLAGS) -Iapps/mesh -c -o $(O4)/o64core.o apps/mesh/meshcore.c
 	$(LD) $(LDFLAGS) -o $(O4)/o64usb.elf $(KOBJ) $(O4)/o64usbmain.o $(O4)/o64core.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
 	python3 tools/mkmvx.py $(O4)/o64usb.elf $@ --cross $(CROSS) >/dev/null
-o64mesh: $(O4)/o64usb.mvx $(EMU) apps/mesh/meshcore.c apps/mesh/meshcore.h $(wildcard $(O64M)/*)
-	@$(O64M)/run.sh $(CROSS) $(EMU) $(O4)
+$(O4)/o64win.mvx: $(O64M)/winmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/o64winmain.o $(O64M)/winmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/o64blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o64win.elf $(KOBJ) $(O4)/o64winmain.o $(O4)/o64blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o64win.elf $@ --cross $(CROSS) >/dev/null
+o64mesh: $(O4)/o64usb.mvx $(O4)/o64win.mvx $(O4)/mesh.mvx $(O4)/font.img $(EMU) apps/mesh/meshcore.c apps/mesh/meshcore.h apps/mesh/ru.cat $(wildcard $(O64M)/* $(O64M)/ref/*)
+	@$(O64M)/run.sh $(CROSS) $(EMU) $(O4) "$(MAKE) -s -C $(CURDIR) mesh-mut" $(O4)/font.img
 .PHONY: o64mesh
 # О49 o49bbs: «BBS» (BBS.mvx) against bbssrv.py on the PC; bbscore.c on the PC (bbhost.c)
 O49BS := tests/o49bbs
@@ -1826,6 +1832,21 @@ $(O4)/libfujinet.a: $(FUJI)/network.c $(FUJI)/appkey.c $(wildcard $(FUJI)/*.h) $
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O4)/fuji.d/appkey.o $(FUJI)/appkey.c
 	@rm -f -- $@
 	$(CROSS)ar rcs $@ $(O4)/fuji.d/network.o $(O4)/fuji.d/appkey.o
+# О64 Mesh.mvx: «Меш-чат» (apps/mesh; meshcore.c: the protocol, on the PC too: o64mesh); mesh-mut: from MESH_SRC / MESHCORE_SRC into MESH_OUT.mvx
+MESHAPP := apps/mesh
+MESH_SRC ?= $(MESHAPP)/mesh.c
+MESHCORE_SRC ?= $(MESHAPP)/meshcore.c
+MESH_OUT ?= $(O4)/mesh
+$(O4)/mesh.mvx: $(MESHAPP)/mesh.c $(MESHAPP)/meshcore.c $(MESHAPP)/meshcore.h os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h os/include/about.h tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s mesh-mut MESH_SRC=$(MESHAPP)/mesh.c MESHCORE_SRC=$(MESHAPP)/meshcore.c MESH_OUT=$(O4)/mesh
+mesh-mut:
+	@mkdir -p $(MESH_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MESHAPP) -c -o $(MESH_OUT).d/mesh.o $(MESH_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MESHAPP) -c -o $(MESH_OUT).d/meshcore.o $(MESHCORE_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(MESH_OUT).d/mvx2info.o os/exec/mvx2info.c
+	$(O2LD) -o $(MESH_OUT).elf $(OP)/crt0.o $(MESH_OUT).d/mesh.o $(MESH_OUT).d/meshcore.o $(MESH_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld
+	python3 tools/mkmvx2.py $(MESH_OUT).elf $(MESH_OUT).mvx --name Mesh --group internet --gui --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp >/dev/null
+.PHONY: mesh-mut
 # О65 News.mvx: «Новости» (apps/news; newscore.c: the server's answers, the rows, on the PC too: o65news; icon.png:
 # docs/sketches/o65_news.py --icon); news-mut: from NEWS_SRC / NEWSCORE_SRC into NEWS_OUT.mvx
 NEWSAPP := apps/news

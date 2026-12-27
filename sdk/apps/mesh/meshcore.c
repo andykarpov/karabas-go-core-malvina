@@ -200,6 +200,25 @@ static struct mc_msg *msg_new(struct mc *m)
 	return g;
 }
 
+void mc_close(struct mc *m, uint32_t key)
+{
+	int k = 0;
+	for (int i = 0; i < m->ntalks; i++) if (m->talk[i].key != key) m->talk[k++] = m->talk[i];
+	m->ntalks = k;
+	if (m->open == key) m->open = MC_ALL;
+}
+struct mc_msg *mc_note(struct mc *m, uint32_t key, const char *s, uint32_t now)
+{
+	if (!talk_new(m, key)) return 0;
+	struct mc_msg *g = msg_new(m);
+	g->key = key;
+	g->time = now;
+	g->state = MC_NOTE;
+	g->hops = 255;
+	g->len = (uint8_t)text(g->text, sizeof g->text, (const uint8_t *)s, (uint32_t)strlen(s));
+	return g;
+}
+
 int mc_send(struct mc *m, uint32_t key, const char *s, uint32_t now, uint32_t ms)
 {
 	size_t n = strlen(s);
@@ -317,7 +336,7 @@ static void routed(struct mc *m, const struct pkt *k, int *ev)  /* the fate of a
 	if (b.bad) return;
 	for (int i = m->nmsgs - 1; i >= 0; i--) {
 		struct mc_msg *g = mc_msg_at(m, i);
-		if (g->id != k->req || g->state == MC_IN) continue;
+		if (g->id != k->req || g->state > MC_FAILED) continue;
 		int priv = g->key >= MC_CHANS, st;
 		if (g->state == MC_DONE) return;
 		if (!err) st = priv && k->from == g->key ? MC_DONE : MC_AIR;
@@ -335,7 +354,7 @@ static void message(struct mc *m, const struct pkt *k, uint32_t now, int *ev)
 	if ((k->to != MC_ALL && k->to != m->my) || k->from == m->my || (k->to == MC_ALL && key >= MC_CHANS)) return;
 	for (int i = m->nmsgs - 1; i >= 0; i--) {                       /* told twice */
 		struct mc_msg *g = mc_msg_at(m, i);
-		if (g->id == k->id && g->from == k->from) return;
+		if (g->id == k->id && g->from == k->from && (k->sealed || g->state != MC_SEALED)) return;
 	}
 	struct mc_talk *t = talk_new(m, key);
 	if (!t) return;
@@ -344,7 +363,7 @@ static void message(struct mc *m, const struct pkt *k, uint32_t now, int *ev)
 	g->from = k->from;
 	g->key = key;
 	g->time = k->time && m->has_skew ? k->time + (uint32_t)m->skew : now;
-	g->state = MC_IN;
+	g->state = k->sealed ? MC_SEALED : MC_IN;
 	g->snr = k->snr;
 	g->has_snr = k->has_snr;
 	g->hops = k->hop_start && k->hop_start >= k->hop_limit ? k->hop_start - k->hop_limit : 255;
@@ -389,8 +408,8 @@ static int packet(struct mc *m, struct pb b, int take, uint32_t now, int *ev)
 		if (k.hop_start && k.hop_start >= k.hop_limit) d->hops = k.hop_start - k.hop_limit;
 		*ev |= MC_EV_NODES;
 	}
-	if (k.sealed) { if (k.to == m->my) { m->sealed++; *ev |= MC_EV_STATE; } return 1; }
-	if (!k.s) return 1;
+	if (k.sealed) { if (k.to == m->my && k.from != m->my) { m->sealed++; message(m, &k, now, ev); } return 1; }
+	if (!k.s) return 1;                                             /* nothing in it */
 	if (k.port == 1 || k.port == 11) message(m, &k, now, ev);       /* a text, an alert */
 	else if (k.port == 5) { if (k.req) routed(m, &k, ev); }
 	else if (k.port == 4 && user(pb_of(k.s, k.n), 0)) { user(pb_of(k.s, k.n), node_new(m, k.from)); *ev |= MC_EV_NODES; }
@@ -408,7 +427,10 @@ static int from_radio(struct mc *m, const uint8_t *s, uint32_t n, int take, uint
 		if (sub(&b, 2)) { if (!packet(m, c, take, now, ev)) return 0; }
 		else if (sub(&b, 3)) {                                  /* my_info: the settings begin */
 			uint32_t my = 0;
-			while (pb_next(&c)) if (num(&c, 1)) my = c.v;
+			while (pb_next(&c)) {
+				if (num(&c, 1)) my = c.v;
+				else if (take && sub(&c, 13)) text(m->hw_env, sizeof m->hw_env, c.s, c.n);
+			}
 			if (c.bad) return 0;
 			if (!take) continue;
 			if (my != m->my) {                              /* another node was plugged in */
@@ -436,7 +458,11 @@ static int from_radio(struct mc *m, const uint8_t *s, uint32_t n, int take, uint
 				if (g->id == id && g->state == MC_SENDING) { g->state = MC_FAILED; g->err = (uint8_t)res; *ev |= MC_EV_STATE; break; }
 			}
 		}
-		else if (num(&b, 7)) { if (take && b.v == m->nonce && m->my && m->link != MC_READY) { m->link = MC_READY; *ev |= MC_EV_LINK; } }
+		else if (num(&b, 7)) { if (take && b.v == m->nonce && m->my && m->link != MC_READY) {
+			m->link = MC_READY;
+			for (uint32_t i = 0; i < MC_CHANS; i++) if (!m->chan[i].role) mc_close(m, i);   /* channels it has no more */
+			*ev |= MC_EV_LINK | MC_EV_TALKS;
+		} }
 		else if (num(&b, 8)) { if (take && b.v) { mc_ask(m, ms); *ev |= MC_EV_LINK; } }          /* it began anew: ask anew */
 	}
 	return !b.bad;

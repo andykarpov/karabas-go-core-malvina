@@ -46,6 +46,7 @@
  *            frames to prefix_000.png ... (О4.4); "EMU GLIDE n dx dy buttons": the mouse moves
  *            dx, dy with the buttons once a frame, just after each of the next n latches; each latch (n + 3)
  *            prints "GLIDE k S0 en x y base .. S3 .. W0 en x y .. W7 .." as latched (О4.5)
+ *            "EMU REST ms": the machine stands so long of the PC's time (a server on the PC answers meanwhile)
  * --disk-alt / --sd2-alt file   another medium (up to 3 each): the debug console line "EMU MEDIA disk|sd2
  *            swap|eject|insert" puts in the next one / takes the medium out / puts it back (its counter + 1,
  *            its writes refused until the service sector is read, docs/HW.md)

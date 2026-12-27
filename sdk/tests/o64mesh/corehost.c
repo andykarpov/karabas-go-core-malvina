@@ -96,6 +96,7 @@ int main(int argc, char **argv)
 	check("  the region", strcmp(mc_region(&M), "EU_868"), 0);
 	check("  the channel by its preset", strcmp(mc_chan_name(&M, 0), "LongFast"), 0);
 	check("  one talk: the channel", M.ntalks == 1 && M.talk[0].key == 0, 1);
+	check("  the board", strcmp(M.hw_env, "native"), 0);
 	check("  the firmware", strcmp(M.fw, "2.7.26.54e0d8d"), 0);
 	as_sent("to the channel", 0, "привет из Malvina OS", 0x11110001,
 		"94c300320a3015ffffffff22200801121cd0bfd180d0b8d0b2d0b5d18220d0b8d0b7204d616c76696e61204f53350100111148035001");
@@ -184,7 +185,18 @@ int main(int argc, char **argv)
 	packet("0d5500000015020b0000220508011201613508000000", 5001, 3);
 	check("to another: not ours", M.nmsgs, 2);
 	packet("0d5500000015010a00002a026162" "3509000000", 5001, 3);
-	check("a sealed one: counted", (long)M.sealed, 1);
+	check("a sealed one: counted, a line without a text", M.sealed == 1 && M.nmsgs == 3 && mc_msg_at(&M, 2)->state == MC_SEALED && !mc_msg_at(&M, 2)->len, 1);
+	packet("0d5500000015010a00002206080112026869" "3509000000", 5001, 3);
+	check("  told again, now open", M.nmsgs == 4 && mc_msg_at(&M, 3)->state == MC_IN, 1);
+	mc_close(&M, 0x55);
+	check("a talk closed: out of the list, its lines stay", M.ntalks == 1 && M.nmsgs == 4, 1);
+	packet("0d5500000015010a00002206080112026869" "350a000000", 5001, 3);
+	check("  a new message brings it back", M.ntalks == 2 && M.talk[1].key == 0x55 && M.talk[1].unread == 1, 1);
+	mc_open(&M, 5);
+	M.link = MC_ASKED;
+	mc_feed(&M, real, cfg, 5001, 3);
+	check("a channel the node has no more: out", M.link == MC_READY && M.ntalks == 2 && M.talk[0].key == 0, 1);
+	check("the program's own line", mc_note(&M, 0, "ok", 5001) && mc_msg_at(&M, M.nmsgs - 1)->state == MC_NOTE, 1);
 	check("a stranger with the text of a debug console", told("", 0, 3) | mc_feed(&M, (const uint8_t *)"INFO | \x94 boot\r\n\x94", 16, 0, 3), 0);
 	ev = told("0a00" "4001", 5002, 4);
 	check("it began anew: asked anew", M.link == MC_ASKED && (ev & MC_EV_LINK), 1);

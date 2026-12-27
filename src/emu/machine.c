@@ -1,6 +1,7 @@
 /* Malvina emulator: memory map, SYS / INPUT / BLK / VIDEO registers, interrupts. See docs/HW.md. */
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "malvina.h"
 #include "net.h"
 #include "../../sdk/os/include/os/kabi.h"
@@ -391,6 +392,11 @@ static void dbg_line_byte(int c)
 	int gn, gdx, gdy, gb;
 	if (sscanf(M->dbg_line, "EMU GLIDE %d %d %d %d", &gn, &gdx, &gdy, &gb) == 4) {
 		M->glide_n = gn; M->glide_dx = gdx; M->glide_dy = gdy; M->glide_b = gb; M->glide_k = 0; M->glide_trace = gn + 3;
+	}
+	int rest;                               /* О64: the PC's time goes on, the machine's stands: a server's answer is here */
+	if (sscanf(M->dbg_line, "EMU REST %d", &rest) == 1 && rest > 0 && rest <= 1000) {
+		struct timespec ts = { rest / 1000, rest % 1000 * 1000000L };
+		nanosleep(&ts, 0);
 	}
 	int mdx, mdy, mbt, mwh;
 	if (sscanf(M->dbg_line, "EMU MOUSE %d %d %d %d", &mdx, &mdy, &mbt, &mwh) == 4) input_mouse(mdx, mdy, mbt, mwh);

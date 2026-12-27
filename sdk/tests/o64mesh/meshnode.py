@@ -4,7 +4,7 @@
    meshnode.py --tty /dev/ttyACM1     for the board: its second USB serial port ("Karabas core serial", ...-if02)
 Who answers how: Дача (0xDA0A) delivers and answers; Крыша (0x4B05) in the channel; Рюкзак: no key at first, delivered the second time;
 Маяк: never. Commands on stdin (a line each): "say TEXT" (Крыша, the channel), "dm TEXT" (Дача), "sealed", "reboot", "silent", "talk",
-"unplug" (the connection closed), "lose N" (every Nth byte to the program is lost, 0: none), "log TEXT" (the node's debug text).
+"pace N" (the answers N times slower), "unplug" (the connection closed), "lose N" (every Nth byte to the program is lost, 0: none), "log TEXT" (the node's debug text).
 What the program sends is printed: "got ..."."""
 import argparse
 import os
@@ -106,7 +106,7 @@ class Node:
         self.send(B(4, m))
 
     def config(self, nonce):
-        self.send(B(3, V(1, ME)))
+        self.send(B(3, V(1, ME) + B8(13, 'heltec-v3')))
         self.send(B(13, B8(1, '2.7.26.test')))
         self.send(B(10, B(2, B(2, b'\x01')) + V(3, 1)))
         self.send(B(10, V(1, 1) + B(2, B(2, b'0' * 16) + B8(3, 'karabas')) + V(3, 2)))
@@ -200,6 +200,8 @@ class Node:
             self.send(V(8, 1))
         elif c in ('silent', 'talk'):
             self.silent = c == 'silent'
+        elif c == 'pace':
+            self.pace = float(t)
         elif c == 'lose':
             self.lose = int(t)
         elif c == 'log':
@@ -213,11 +215,11 @@ def main():
     a.add_argument('--listen', type=int)
     a.add_argument('--tty')
     a.add_argument('--quick', action='store_true', help='answers at once (the emulator without a window runs faster than the clock)')
-    a.add_argument('--time', type=int, help='the node\'s clock at the start (seconds of UTC), not the PC\'s')
+    a.add_argument('--time', type=int, help='the node\'s clock stands at this (seconds of UTC)')
+    a.add_argument('--cmds', action='store_true', help='stdin is the emulator\'s output: its lines "NODE command"')
     o = a.parse_args()
-    t0 = time.time()
 
-    def clock(): return int(time.time() if o.time is None else o.time + time.time() - t0)
+    def clock(): return int(time.time()) if o.time is None else o.time
     srv = con = None
     if o.tty:
         con = os.open(o.tty, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
@@ -264,6 +266,8 @@ def main():
         if 0 in r:
             s = sys.stdin.readline()
             stdin = bool(s)
+            if o.cmds:
+                s = s[5:] if s.startswith('NODE ') else ''
             if s.strip() == 'unplug' and sock:
                 sock.close()
                 sock = con = None
