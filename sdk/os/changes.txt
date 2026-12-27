@@ -1,5 +1,12 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.29 2026-12-27
+News 1.0 is in the image: world news in nine topics from the FujiNet project's server, in English.
+ru В образе «Новости» 1.0: мировые новости в девяти темах с сервера проекта FujiNet, на английском.
+uk В образі «Новини» 1.0: світові новини у дев’яти темах із сервера проєкту FujiNet, англійською.
+BBS 1.4 is in the image: PETSCII and ATASCII boards; files by XMODEM and Punter too.
+ru В образе «BBS» 1.4: доски PETSCII и ATASCII; файлы ещё и по XMODEM и Punter.
+uk В образі «BBS» 1.4: дошки PETSCII та ATASCII; файли ще й через XMODEM і Punter.
 = 0.28 2026-12-26
 The tech demo speaks English too: Russian and Ukrainian systems show it in Russian, the others in English.
 ru Технодемо теперь и на английском: язык берётся из настроек системы.
