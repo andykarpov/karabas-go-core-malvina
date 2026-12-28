@@ -20,9 +20,10 @@ passes() {   # $1 = mc.mvx, $2 = the output
 	mcopy -o -i "$T/disk.img" "${EDMVX:-$O9/edit.mvx}" ::System/Bin/edit.mvx
 	mcopy -o -i "$T/disk.img" "$O9/../o5term/commander.mvx" ::Commander.mvx   # О9.7: the terminal running mc
 	# /disk's free space is in the frames: always the same, whatever the programs and catalogs weigh (Б3, О18, О21.7: each
-	# put it over a rounding edge). The games' and О46's catalogs, not needed here, go; the rest is filled up to FREE
+	# put it over a rounding edge). The catalogs of the games, О46, О70 not needed here go; the rest is filled up to FREE
 	local c have
-	for c in ships durak chess checkers corners gomoku nardy tictac plasma videotex bbs news mesh tnfs mail; do mdel -i "$T/disk.img" "::System/Locale/ru/$c.cat" 2> /dev/null || true; done
+	for c in ships durak chess checkers corners gomoku nardy tictac plasma videotex bbs news mesh tnfs mail burrow mcode catalog share; do mdel -i "$T/disk.img" "::System/Locale/ru/$c.cat" 2> /dev/null || true; done
+	for c in ssh traceroute; do mdel -i "$T/disk.img" "::System/Bin/$c.mvx" 2> /dev/null || true; done
 	have=$(mdir -i "$T/disk.img" ::System | grep 'bytes free' | tr -cd 0-9)
 	[ "$have" -gt "$FREE" ] || { echo "o9mc: the image is too full: $have bytes free, $FREE needed" >&2; return 1; }
 	head -c $((have - FREE)) /dev/zero > "$T/pad.bin"; mcopy -o -i "$T/disk.img" "$T/pad.bin" ::System/pad.bin
@@ -64,7 +65,7 @@ mutant "by size: as by name"              's/	else if (SP->sort == 3 \&\& !a->di
 mutant "F10: the panels' screen stays"    '/^static void screen_off/,/^}/s/\\033\[?1049l//'
 mutant "a new size not seen"              's/if (s \& MV_SIG_WINCH) { tty_size(\&c, \&r); sc_resize(\&S, c, r); if (vv.on) vw_size(\&V, c, r - 2); dirty = 1; }/(void)s;/'
 mutant "cd: to the shell"                 's/if (!strncmp(s, "cd", 2) \&\& (s\[2\] == . . || !s\[2\])) {/if (0) {/'
-mutant "the command not in the panel's folder" 's/	run_argv(argv, pan\[act\].path, s);/	run_argv(argv, 0, s);/'
+mutant "the command not in the panel's folder" 's/	run_argv(argv, here(act), s);/	run_argv(argv, 0, s);/'
 mutant "End on an empty panel: -1"        's/	case K_END: move(p, p->n); break;/	case K_END: p->cur = p->n - 1; break;/; s/	if (p->cur < 0 || p->cur >= p->n) return;/	if (p->cur >= p->n) return;/; s/if (p->cur >= 0 \&\& p->cur < p->n \&\& strcmp/if (p->cur < p->n \&\& strcmp/'
 mutant "Ctrl+H: the hidden stay"          's/	case .h.: hidden = !hidden; load/	case 0x7FFF: hidden = !hidden; load/'
 mutant "*: nothing"                       's/if (!m \&\& !cmdl.n \&\& (b == .+. || b == .-. || b == .\*.)) {/if (!m \&\& !cmdl.n \&\& (b == 0x7FFF)) {/'

@@ -47,7 +47,11 @@ int um_default(char *out, size_t n, const char *const *t);   /* its length; -1 t
 
 /* mc.cfg: "key = value" a line; unknown keys and bad values are skipped (the defaults stay) */
 #define CFG_PATH 512
-struct mcfg { char path[2][CFG_PATH]; int sort[2], hidden, remember; };
+#define CFG_FTP 2                       /* О70.3: the last servers: "ftp.1 = name:password@host:port/folder", what is not a letter, a digit or
+                                         * one of .-_~ as %XX; no password kept: "name@..." */
+struct mcftp { char host[128], port[8], user[64], pass[64], dir[256]; };
+struct mcfg { char path[2][CFG_PATH]; int sort[2], hidden, remember; struct mcftp ftp[CFG_FTP]; };
+void cfg_ftp_first(struct mcfg *c, const struct mcftp *f);      /* used now: the first of them, once */
 void cfg_defaults(struct mcfg *c);
 void cfg_parse(struct mcfg *c, const char *text);
 int cfg_format(const struct mcfg *c, char *out, size_t n);   /* its length; -1 too long */

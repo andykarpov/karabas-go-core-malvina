@@ -1,0 +1,21 @@
+start echo
+echo 0 bad
+stop
+end
+start end
+end
+start stop
+unanswered: 1 0
+stop
+more: 1 0
+more: 1 0
+more: 1 0
+end
+start fast
+stop
+end
+start orph
+stop
+end
+start end
+end

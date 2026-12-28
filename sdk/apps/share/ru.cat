@@ -1,0 +1,131 @@
+# Malvina OS: share texts in "ru" (tools/catcheck.py --update; over each line its English)
+# File Sharing
+0 Общий доступ
+# On
+1 Включён
+# Starting: a few seconds…
+2 Включается: несколько секунд…
+# Stopping…
+3 Останавливается…
+# The ZiFi32 module is needed
+4 Нужен модуль ZiFi32
+# Off
+6 Выключен
+# Turn on
+7 Включить
+# Stop
+8 Остановить
+# Read only: nothing can be changed from the network
+9 Только чтение: по сети ничего не изменить
+# SD2, %s free of %s
+10 SD2, свободно %s из %s
+# Disk:
+11 Диск:
+# Windows:
+12 Windows:
+# Linux, macOS:
+13 Linux, macOS:
+# Last:
+14 Последнее:
+# Being written:
+15 Пишется:
+# Being read:
+16 Читается:
+# %s of %s
+17 %s из %s
+# Module:
+18 Модуль:
+# %lu B
+20 %lu Б
+# %lu KB
+21 %lu КБ
+# %lu.%lu MB
+22 %lu,%lu МБ
+# %lu.%lu GB
+23 %lu,%lu ГБ
+# no ZiFi32; the ESP8266 cannot do it
+24 ZiFi32 не найден; ESP8266 сетевую папку не умеет
+# no ZiFi32
+25 ZiFi32 не найден
+# ZiFi32, joining the network
+26 ZiFi32, подключается к сети
+# ZiFi32, not in a network
+27 ZiFi32, не в сети
+# No password: the disk is open to all in your network while the server is on.
+28 Пароля нет: диск открыт всем в вашей сети, пока сервер включён.
+# Close the window to stop the server.
+29 Закрыть окно — выключить сервер.
+# read: %s, %s
+30 прочитан %s, %s
+# written: %s, %s
+31 записан %s, %s
+# deleted: %s
+32 удалено: %s
+# a folder made: %s
+33 создана папка %s
+# renamed to %s
+34 переименовано в %s
+# nobody has come yet
+35 пока никто не заходил
+# The ZiFi32 does not answer.
+40 ZiFi32 не отвечает.
+# The ZiFi32 is not in a network: Settings, Network.
+41 ZiFi32 не в сети: «Настройки», «Сеть».
+# The ZiFi32 is busy: a radio or a tune plays through it.
+42 ZiFi32 занят: через него играет радио или мелодия.
+# The ZiFi32 did not take the server: a newer firmware is needed.
+43 ZiFi32 не принял сервер: нужна прошивка новее.
+# There is no card in SD2.
+44 В SD2 нет карты.
+# Not enough memory.
+45 Не хватает памяти.
+# The server stopped by itself: the ZiFi32 started again.
+46 Сервер остановился сам: ZiFi32 перезапустился.
+# The server does not start.
+47 Сервер не запускается.
+# No room on the card.
+48 На карте нет места.
+# The card is write-protected.
+49 Карта защищена от записи.
+# The card gave an error.
+50 Ошибка карты.
+# File
+60 Файл
+# Close
+61 Закрыть
+# Edit
+62 Правка
+# Copy the address for Windows
+63 Копировать адрес для Windows
+# Copy the address for Linux, macOS
+64 Копировать адрес для Linux и macOS
+# Help
+65 Справка
+# How to connect
+66 Как подключиться
+# About
+67 О программе
+# The card SD2 as a folder of the home network
+68 Карта SD2 как папка домашней сети
+# Version %s
+69 Версия %s
+# On a PC of the same network type the address from this window:
+70 На ПК в той же сети введите адрес из этого окна:
+# Windows: in the address bar of the Explorer;
+71 Windows: в строке адреса Проводника;
+# Linux, macOS: in the file manager, as a server's address.
+72 Linux, macOS: в файловом менеджере, как адрес сервера.
+# A name and a password are not needed.
+73 Имя и пароль не нужны.
+# The server: SAMBA-Server by Alex Korochinskiy, MIT
+74 Сервер: SAMBA-Server, Alex Korochinskiy, MIT
+# with libsmb2 by Ronnie Sahlberg, LGPL 2.1
+75 и libsmb2, Ronnie Sahlberg, LGPL 2.1
+# Windows 11 Pro does not let guests in. As the administrator in PowerShell:
+76 Windows 11 Pro гостей не пускает. От имени администратора в PowerShell:
+# Copy from one PC at a time.
+77 Копируйте с одного ПК за раз.
+# Names with letters that DOS had not are shown with ~ and four signs.
+78 Имена с буквами, которых не было в DOS, видны со знаком ~ и четырьмя символами.
+# All of the card is seen, the settings of the programs in malvina too.
+79 Видна вся карта, и настройки программ в папке malvina тоже.

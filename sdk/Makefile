@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o59tiles o5pipe \
+	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi o70mod o70share o70ftp o70ssh o70trace n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o59tiles o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather o42dock o46plasma o46videotex o49bbs o65news o64mesh o67tnfs o67zx o68mail o53rip o54nap apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
@@ -479,9 +479,9 @@ $(KB)/snd_table.o: $(KB)/snd.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/snd_table.S
 $(KB)/snd.o: os/snd/snd.c $(KHDR) $(KB)/exec.h $(KB)/snd.h $(KB)/dos.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
-# net (Н1.2): a built-in library and the net task (os/net: the AT engine of the ESP8266, sockets as streams); not
-# published yet (no os/lib/net.lock until the user accepts Н1)
-$(KB)/net.h: os/lib/net.def tools/mklib.py
+# net (Н1.2; published: os/lib/net.lock): a built-in library and the net task (os/net: the AT engine of the ESP8266, the
+# ZiFi32, sockets as streams)
+$(KB)/net.h: os/lib/net.def os/lib/net.lock tools/mklib.py
 	@mkdir -p $(KB)
 	@python3 tools/mklib.py $< $(KB) >/dev/null
 $(KB)/net_table.o: $(KB)/net.h
@@ -841,7 +841,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := apps/power/ru.cat apps/devices/ru.cat os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/catalog/ru.cat apps/basic/ru.cat apps/mcode/ru.cat apps/burrow/ru.cat apps/plasma/ru.cat apps/videotex/ru.cat apps/bbs/ru.cat apps/weather/ru.cat apps/news/ru.cat apps/tnfs/ru.cat apps/mail/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images) apps/mesh/ru.cat
+RUCATS := apps/power/ru.cat apps/devices/ru.cat os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/catalog/ru.cat apps/basic/ru.cat apps/mcode/ru.cat apps/burrow/ru.cat apps/plasma/ru.cat apps/videotex/ru.cat apps/bbs/ru.cat apps/weather/ru.cat apps/news/ru.cat apps/tnfs/ru.cat apps/share/ru.cat apps/mail/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images) apps/mesh/ru.cat
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/MalvinaSans-13.mvf $(O4)/badfonts
@@ -992,9 +992,10 @@ O5S := $(ROOT)/build/o5sh
 O5C := $(ROOT)/build/o5cmd
 O5CS := tests/o5cmd
 CMDAPP := apps/cmd
+FTPCORE := apps/common/ftpcore.c                       # О70.3 the FTP client's core: the command ftp, mc
 CMDS := echo cat head wc ls mkdir rm cp mv grep find ps kill df date tail more less touch rmdir pwd basename dirname sleep true false sort uniq cut tr tee seq env which xargs du cmp diff hexdump \
-        ping host nslookup ifconfig wget curl nc telnet ftp
-CMDNET := ping host nslookup ifconfig wget curl nc telnet ftp date   # Н1.6: with the net library (libc's sockets call it too)
+        ping host nslookup ifconfig wget curl nc telnet ftp ssh traceroute
+CMDNET := ping host nslookup ifconfig wget curl nc telnet ftp ssh traceroute date   # Н1.6: with the net library (libc's sockets call it too)
 # Н1.3 lib tls (also defined below): here for the commands' rule (wget, curl)
 N1T := $(ROOT)/build/n1tlsc
 CMDTLS := wget curl                                    # Н1.6: with lib tls (https:// without the ZiFi32)
@@ -1279,11 +1280,36 @@ o11lang:
 $(O5C)/cmd.o $(O5C)/tree.o: $(O5C)/%.o: $(CMDAPP)/%.c $(CMDAPP)/cmd.h $(CMDAPP)/tree.h $(KB)/dos.h $(KB)/exec.h
 	@mkdir -p $(O5C)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(CMDAPP) -c -o $@ $<
+$(O5C)/ftpcore.o: $(FTPCORE) apps/common/ftpcore.h
+	@mkdir -p $(O5C)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote apps/common -c -o $@ $<
+$(O5C)/ftp.mvx: $(O5C)/ftpcore.o apps/common/ftpcore.h
+# also defined below, for lib tls
+BSSL := third_party/bearssl-7bea48e
+BSSLB := $(ROOT)/build/bearssl
+# О70.4 the SSH client's core
+SSHCORE := apps/common/sshcore.c
+$(O5C)/sshcore.o: $(SSHCORE) apps/common/sshcore.h
+	@mkdir -p $(O5C)
+	$(CC) $(OSCFLAGS) -iquote apps/common -I$(BSSL)/inc -c -o $@ $<
+# О70.2 traceroute's module for the ZiFi32: trace.elf is kept (build.sh)
+TRACEMOD := apps/tracemod
+$(O5C)/traceelf.o: $(TRACEMOD)/traceelf.S $(TRACEMOD)/trace.elf
+	@mkdir -p $(O5C)
+	$(CC) $(ARCH) -DTRACE_ELF='"$(TRACEMOD)/trace.elf"' -c -o $@ $<
+$(O5C)/traceroute.mvx: $(O5C)/traceelf.o
+$(O5C)/ssh.mvx: $(O5C)/sshcore.o apps/common/sshcore.h $(BSSLB)/libbearssl.a $(KB)/exec.h
+ifneq ($(SSH_OUT),)                                     # tests/o70ssh/mutants.sh: a mutant's ssh.c, its own directory
+$(SSH_OUT).mvx: $(SSH_SRC)
+	$(CC) $(OSCFLAGS) -w -Ios/include -I$(KB) -I$(CMDAPP) -iquote apps/common -I$(BSSL)/inc -c -o $(SSH_OUT).o $<
+	$(O2LD) -o $(SSH_OUT).elf $(OP)/crt0.o $(SSH_OUT).o $(O5C)/cmd.o $(O5C)/sshcore.o $(BSSLB)/libbearssl.a $(OPIMP) $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(SSH_OUT).elf $@ --name ssh --stack 16384 --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/net.imp >/dev/null
+endif
 $(CMDMVX): $(O5C)/%.mvx: $(CMDAPP)/%.c $(O5C)/cmd.o $(O5C)/tree.o $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld $(KB)/locale.h os/include/l10n.h os/include/theme.h $(KB)/net.h $(N1T)/tab/tls.imp
-	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(N1T)/tab -I$(CMDAPP) -c -o $(O5C)/$*.o $<
-	$(O2LD) -o $(O5C)/$*.elf $(OP)/crt0.o $(O5C)/$*.o $(O5C)/cmd.o $(if $(filter $*,$(CMDTREE)),$(O5C)/tree.o) $(OPIMP) $(if $(filter $*,$(CMDLOC)),$(KB)/locale_imports.ld) \
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(N1T)/tab -I$(CMDAPP) -iquote apps/common $(if $(filter $*,ssh),-I$(BSSL)/inc) -c -o $(O5C)/$*.o $<
+	$(O2LD) -o $(O5C)/$*.elf $(OP)/crt0.o $(O5C)/$*.o $(O5C)/cmd.o $(if $(filter $*,$(CMDTREE)),$(O5C)/tree.o) $(if $(filter $*,ftp),$(O5C)/ftpcore.o) $(if $(filter $*,ssh),$(O5C)/sshcore.o $(BSSLB)/libbearssl.a) $(if $(filter $*,traceroute),$(O5C)/traceelf.o) $(OPIMP) $(if $(filter $*,$(CMDLOC)),$(KB)/locale_imports.ld) \
 		$(if $(filter $*,$(CMDNET)),$(KB)/net_imports.ld) $(if $(filter $*,$(CMDTLS)),$(N1T)/tab/tls_imports.ld)
-	python3 tools/mkmvx2.py $(O5C)/$*.elf $@ --name $* --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp $(if $(filter $*,$(CMDLOC)),--imp $(KB)/locale.imp) \
+	python3 tools/mkmvx2.py $(O5C)/$*.elf $@ --name $* $(if $(filter $*,ssh),--stack 16384) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp $(if $(filter $*,$(CMDLOC)),--imp $(KB)/locale.imp) \
 		$(if $(filter $*,$(CMDNET)),--imp $(KB)/net.imp) $(if $(filter $*,$(CMDTLS)),--imp $(N1T)/tab/tls.imp) >/dev/null
 # О18 Malvina Code (apps/mcode): code.mvx (in the image also as mcode.mvx), the shell's line editor and cmd.c with it;
 # o18mcode: the test on the host (tests/o18mcode: a pty, the terminal's VT model, mutants of code.c / mtext.c)
@@ -1429,6 +1455,25 @@ n1zifi: $(N1Z)/n1zifi.mvx $(N1Z)/disk.img $(EMU) $(N1ZS)/run.sh $(N1ZS)/servers.
 	@$(N1ZS)/run.sh $(N1Z) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(N1Z)/zifimain.o $(N1Z)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: n1zifi
+# О70 o70mod: a program's module in the ZiFi32 (mv_net_module, OS-API 104) against the emulator's and modsrv.py on the PC
+O70M := tests/o70mod
+$(N1Z)/o70mod.mvx: $(O70M)/modmain.c $(N1Z)/n1zifi.mvx $(KOBJ) $(KHDR) $(DOSHDR) $(KB)/net.h os/exec/sock.h ld/mvx.ld
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(N1Z)/modmain.o $(O70M)/modmain.c
+	$(LD) $(LDFLAGS) -o $(N1Z)/o70mod.elf $(KOBJ) $(N1Z)/modmain.o $(N1Z)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(N1Z)/o70mod.elf $@ --cross $(CROSS) >/dev/null
+o70mod: $(N1Z)/o70mod.mvx $(N1Z)/disk.img $(EMU) $(wildcard $(O70M)/*)
+	@$(O70M)/run.sh $(N1Z) $(N1Z)/disk.img $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(N1Z)/modmain.o $(N1Z)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o70mod
+# О70.2 o70trace: traceroute, its module built for the PC (a made up net); trace.elf looked at
+O70T := tests/o70trace
+$(N1Z)/o70trace.mvx: $(O70T)/tracemain.c $(N1Z)/n1zifi.mvx $(KOBJ) $(KHDR) $(DOSHDR) $(KB)/net.h ld/mvx.ld
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(N1Z)/tracemain.o $(O70T)/tracemain.c
+	$(LD) $(LDFLAGS) -o $(N1Z)/o70trace.elf $(KOBJ) $(N1Z)/tracemain.o $(N1Z)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(N1Z)/o70trace.elf $@ --cross $(CROSS) >/dev/null
+o70trace: $(N1Z)/o70trace.mvx $(N1Z)/disk.img $(EMU) $(O5C)/traceroute.mvx $(wildcard $(O70T)/* $(TRACEMOD)/*)
+	@$(O70T)/run.sh $(N1Z) $(N1Z)/disk.img $(EMU) $(O5C)/traceroute.mvx
+.PHONY: o70trace
 
 # Н2.2 n2play: the ZiFi32's sound of the net task (mv_net_play ...) against the emulator's ZiFi32 (its player, tracker,
 # radio) and the HTTP server of n1zifi
@@ -1538,6 +1583,20 @@ $(O4)/o67tnfs.mvx: $(O67T)/tnfsmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(K
 o67tnfs: $(O4)/o67tnfs.mvx $(O4)/tnfs.mvx $(O4)/notepad.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) apps/tnfs/ru.cat tests/o65news/newscheck.py $(wildcard $(O67T)/* $(O67T)/ref/*)
 	@$(O67T)/run.sh $(O4) $(EMU) "$(MAKE) -s -C $(CURDIR) tnfs-mut" $(O4)/font.img $(O3)/sd2a.img
 .PHONY: o67tnfs
+# О70 o70share: «Общий доступ» (Share.mvx) with the real server (its source built for the PC: host.cpp) and smbclient; sharecore.c on the PC
+O70S := tests/o70share
+$(O4)/o70smbhost: $(O70S)/mkhost.sh $(O70S)/host.cpp $(wildcard $(O70S)/host/*.h) $(SMB_ELF)
+	@mkdir -p $(O4)
+	nice -n 19 $(O70S)/mkhost.sh $@
+$(O4)/o70share.mvx: $(O70S)/sharemain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/o70main.o $(O70S)/sharemain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/o70blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o70share.elf $(KOBJ) $(O4)/o70main.o $(O4)/o70blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o70share.elf $@ --cross $(CROSS) >/dev/null
+o70share: $(O4)/o70share.mvx $(O4)/share.mvx $(O4)/o70smbhost $(O4)/font.img $(O3)/sd2a.img $(EMU) apps/share/ru.cat tests/o65news/newscheck.py $(wildcard $(O70S)/*.* $(O70S)/ref/*)
+	@$(O70S)/run.sh $(O4) $(EMU) "$(MAKE) -s -C $(CURDIR) share-mut" $(O4)/font.img $(O3)/sd2a.img
+.PHONY: o70share
 # О68 o68mail: «Почта» (Mail.mvx) against mailsrv.py on the PC, over TLS; mailcore.c on the PC (corehost.c, core.sh); by hand: dove.sh
 O68T := tests/o68mail
 $(O4)/o68mail.mvx: $(O68T)/mailmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
@@ -1896,6 +1955,24 @@ tnfs-mut:
 	$(O2LD) -o $(TNFS_OUT).elf $(OP)/crt0.o $(TNFS_OUT).d/tnfs.o $(TNFS_OUT).d/tnfscore.o $(TNFS_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(TNFS_OUT).elf $(TNFS_OUT).mvx --name TNFS --version "$(call PKGVER,tnfs)" --group internet --gui --icon $(TNFSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: tnfs-mut
+# О70 Share.mvx: «Общий доступ» (apps/share; sharecore.c: the answers to the SMB server, on the PC too: o70share; smbelf.S: the server for the
+# ZiFi32; icon.png: docs/sketches/o70_share.py --icon); share-mut: from SHARE_SRC / SHARECORE_SRC into SHARE_OUT.mvx
+SHAREAPP := apps/share
+SMB_ELF := third_party/samba-server-0f9e9f3/SMB.ELF
+SHARE_SRC ?= $(SHAREAPP)/share.c
+SHARECORE_SRC ?= $(SHAREAPP)/sharecore.c
+SHARE_OUT ?= $(O4)/share
+$(O4)/share.mvx: $(SHAREAPP)/share.c $(SHAREAPP)/sharecore.c $(SHAREAPP)/sharecore.h $(SHAREAPP)/smbelf.S $(SMB_ELF) $(SHAREAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/share/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s share-mut SHARE_SRC=$(SHAREAPP)/share.c SHARECORE_SRC=$(SHAREAPP)/sharecore.c SHARE_OUT=$(O4)/share
+share-mut:
+	@mkdir -p $(SHARE_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SHAREAPP) -c -o $(SHARE_OUT).d/share.o $(SHARE_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SHAREAPP) -c -o $(SHARE_OUT).d/sharecore.o $(SHARECORE_SRC)
+	$(CC) $(ARCH) -DSMB_ELF='"$(SMB_ELF)"' -c -o $(SHARE_OUT).d/smbelf.o $(SHAREAPP)/smbelf.S
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(SHARE_OUT).d/mvx2info.o os/exec/mvx2info.c
+	$(O2LD) -o $(SHARE_OUT).elf $(OP)/crt0.o $(SHARE_OUT).d/share.o $(SHARE_OUT).d/sharecore.o $(SHARE_OUT).d/smbelf.o $(SHARE_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(SHARE_OUT).elf $(SHARE_OUT).mvx --name Share --version "$(call PKGVER,share)" --group internet --gui --icon $(SHAREAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+.PHONY: share-mut
 # О68 Mail.mvx: «Почта» (apps/mail; mailcore.c: IMAP, SMTP, the letters' parts, on the PC too: o68mail; the text laid out by burrow/webcore.c,
 # written in Notepad's editor; icon.png: docs/sketches/o68_mail.py --icon); mail-mut: from MAIL_SRC / MAILCORE_SRC into MAIL_OUT.mvx
 MAILAPP := apps/mail
@@ -2553,7 +2630,7 @@ o27look: $(O4)/o27look.mvx $(O4)/settings.mvx $(O4)/icon_paint.mvx $(O4)/font.im
 
 # О31 o31about: the window "About" (os/include/about.h) of every program of packages/ built here (tests/o31about)
 O31A    := tests/o31about
-O31APPS := $(foreach p,audius calc catalog charmap clock devices files irc monitor notepad paint play screenshot settings view cards checkers chess corners durak fifteen gomoku mines nardy ships tictac,$(O4)/$(p).mvx) $(O4)/bbs.mvx $(O4)/plasma.mvx $(O4)/videotex.mvx $(O4)/news.mvx $(O4)/mesh.mvx $(O4)/tnfs.mvx $(O4)/mail.mvx
+O31APPS := $(foreach p,audius calc catalog charmap clock devices files irc monitor notepad paint play screenshot settings view cards checkers chess corners durak fifteen gomoku mines nardy ships tictac,$(O4)/$(p).mvx) $(O4)/bbs.mvx $(O4)/plasma.mvx $(O4)/videotex.mvx $(O4)/news.mvx $(O4)/mesh.mvx $(O4)/tnfs.mvx $(O4)/share.mvx $(O4)/mail.mvx
 $(O4)/o31about.mvx: $(O31A)/aboutmain.c tests/o3fs/blobs.S $(ROOT)/build/o6board/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/locale.h os/wm/wmsrv.h ld/mvx.ld
 	@mkdir -p $(O4)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/o31main.o $(O31A)/aboutmain.c
@@ -3109,7 +3186,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h os/include/theme.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/demos/ru.cat:apps/demos/demos.c apps/demos/loracat/ru.cat:apps/demos/demos.c:apps/demos/lora.h apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c:os/wm/wxbar.h:os/wm/dockmove.h os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c apps/burrow/ru.cat:apps/burrow/burrow.c apps/plasma/ru.cat:apps/plasma/plasma.c:apps/online/online.h apps/videotex/ru.cat:apps/videotex/videotex.c:apps/online/online.h apps/bbs/ru.cat:apps/bbs/bbs.c:apps/bbs/zfiles.h:apps/online/online.h:apps/bbs/ripscr.h:apps/bbs/napscr.h apps/weather/ru.cat:apps/weather/weather.c apps/news/ru.cat:apps/news/news.c apps/tnfs/ru.cat:apps/tnfs/tnfs.c apps/mail/ru.cat:apps/mail/mail.c apps/mesh/ru.cat:apps/mesh/mesh.c
+CATS := apps/demos/ru.cat:apps/demos/demos.c apps/demos/loracat/ru.cat:apps/demos/demos.c:apps/demos/lora.h apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c:os/wm/wxbar.h:os/wm/dockmove.h os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c apps/burrow/ru.cat:apps/burrow/burrow.c apps/plasma/ru.cat:apps/plasma/plasma.c:apps/online/online.h apps/videotex/ru.cat:apps/videotex/videotex.c:apps/online/online.h apps/bbs/ru.cat:apps/bbs/bbs.c:apps/bbs/zfiles.h:apps/online/online.h:apps/bbs/ripscr.h:apps/bbs/napscr.h apps/weather/ru.cat:apps/weather/weather.c apps/news/ru.cat:apps/news/news.c apps/tnfs/ru.cat:apps/tnfs/tnfs.c apps/share/ru.cat:apps/share/share.c apps/mail/ru.cat:apps/mail/mail.c apps/mesh/ru.cat:apps/mesh/mesh.c
 catcheck:
 	@for l in ru uk ol zm; do for c in $(CATS); do set -- $$(echo $$c | tr ':' ' '); f=$${1%/ru.cat}/$$l.cat; shift; python3 tools/catcheck.py $$l $$f "$$@" || exit 1; done; done
 .PHONY: catcheck
@@ -3273,13 +3350,13 @@ o47diag: $(O47)/diag.mvx $(O4)/font.img $(B)/loader.rom $(EMU) os/pics/Boot.mvp 
 # О9.4 mc.mvx: Malvina Commander (apps/mc; a terminal program: no window of its own)
 MCAPP := apps/mc
 O9 := $(ROOT)/build/o9mc
-MCSRC := $(MCAPP)/mc.c $(MCAPP)/scr.c $(MCAPP)/keys.c $(MCAPP)/dlg.c $(MCAPP)/vw.c $(MCAPP)/menu.c $(COMMONAPP)/ops.c $(COMMONAPP)/copy.c $(COMMONAPP)/opens.c
-$(O9)/mc.mvx: $(MCSRC) $(MCAPP)/scr.h $(MCAPP)/keys.h $(MCAPP)/dlg.h $(MCAPP)/vw.h $(MCAPP)/menu.h $(COMMONAPP)/fileops.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+MCSRC := $(MCAPP)/mc.c $(MCAPP)/scr.c $(MCAPP)/keys.c $(MCAPP)/dlg.c $(MCAPP)/vw.c $(MCAPP)/menu.c $(MCAPP)/fjob.c $(COMMONAPP)/ftpcore.c $(COMMONAPP)/ops.c $(COMMONAPP)/copy.c $(COMMONAPP)/opens.c
+$(O9)/mc.mvx: $(MCSRC) $(MCAPP)/scr.h $(MCAPP)/keys.h $(MCAPP)/dlg.h $(MCAPP)/vw.h $(MCAPP)/menu.h $(MCAPP)/fjob.h $(COMMONAPP)/ftpcore.h $(COMMONAPP)/fileops.h $(KB)/net.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O9)/mc
 	for f in $(MCSRC); do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MCAPP) -iquote $(COMMONAPP) -c -o $(O9)/mc/$$(basename $$f .c).o $$f || exit 1; done
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O9)/mc/mvx2info.o os/exec/mvx2info.c
-	$(O2LD) -o $(O9)/mc.elf $(OP)/crt0.o $(addprefix $(O9)/mc/,$(notdir $(MCSRC:.c=.o))) $(O9)/mc/mvx2info.o $(OPIMP) $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(O9)/mc.elf $@ --name mc --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp >/dev/null
+	$(O2LD) -o $(O9)/mc.elf $(OP)/crt0.o $(addprefix $(O9)/mc/,$(notdir $(MCSRC:.c=.o))) $(O9)/mc/mvx2info.o $(OPIMP) $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(O9)/mc.elf $@ --name mc --stack 24576 --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 mcmvx: $(O9)/mc.mvx
 # О9.6 edit.mvx: the console text editor (apps/edit; the editors' core apps/common/edcore.c, Commander's screen)
 EDAPP := apps/edit
@@ -3302,8 +3379,8 @@ edit-mut: $(O9)/edit.mvx
 # mc-mut: mc.mvx from MC_SRC (a broken mc.c) into MC_OUT.mvx, the other objects as built (tests/o9mc/run.sh)
 mc-mut: $(O9)/mc.mvx
 	$(CC) $(OSCFLAGS) -Wno-error -w -Ios/include -I$(KB) -iquote $(MCAPP) -iquote $(COMMONAPP) -c -o $(MC_OUT).o $(MC_SRC)
-	$(O2LD) -o $(MC_OUT).elf $(OP)/crt0.o $(MC_OUT).o $(addprefix $(O9)/mc/,$(filter-out mc.o,$(notdir $(MCSRC:.c=.o)))) $(O9)/mc/mvx2info.o $(OPIMP) $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(MC_OUT).elf $(MC_OUT).mvx --name mc --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp >/dev/null
+	$(O2LD) -o $(MC_OUT).elf $(OP)/crt0.o $(MC_OUT).o $(addprefix $(O9)/mc/,$(filter-out mc.o,$(notdir $(MCSRC:.c=.o)))) $(O9)/mc/mvx2info.o $(OPIMP) $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(MC_OUT).elf $(MC_OUT).mvx --name mc --stack 24576 --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: mc-mut
 # О9.4 o9mc: Malvina Commander in the terminal in the emulator (tests/o9mc), the o5term image + mc.mvx
 O9MS := tests/o9mc
@@ -3316,6 +3393,39 @@ $(O9)/o9mc.mvx: $(O9MS)/mcmain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) 
 o9mc: $(O9)/o9mc.mvx $(O9)/mc.mvx $(O9)/edit.mvx $(O5M)/commander.mvx $(O5M)/disk.img $(O3)/sd2a.img $(EMU) $(O9MS)/mccheck.py $(O9MS)/run.sh
 	@$(O9MS)/run.sh $(O9) $(EMU) $(O5M)/disk.img $(O9)/mc.mvx "$(MAKE) -s -C $(CURDIR) mc-mut" $(O3)/sd2a.img
 .PHONY: o9mc
+
+# О70.4 o70ssh: the SSH client's core on the PC (tests/o70ssh/core.sh), BearSSL built for the PC
+O70H := tests/o70ssh
+O70HB := $(ROOT)/build/o70ssh
+BSSLHOBJ := $(patsubst $(BSSL)/src/%.c,$(O70HB)/o/%.o,$(BSSLSRC))
+$(O70HB)/o/%.o: $(BSSL)/src/%.c
+	@mkdir -p $(dir $@)
+	@gcc -O1 -w -I$(BSSL)/inc -I$(BSSL)/src -c -o $@ $<
+$(O70HB)/libbearssl.a: $(BSSLHOBJ)
+	@rm -f $@
+	@ar rcs $@ $^
+
+$(O70HB)/o70ssh.mvx: $(O70H)/sshmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/net.h ld/mvx.ld
+	@mkdir -p $(O70HB)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O70HB)/sshmain.o $(O70H)/sshmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O70HB)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O70HB)/o70ssh.elf $(KOBJ) $(O70HB)/sshmain.o $(O70HB)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O70HB)/o70ssh.elf $@ --cross $(CROSS) >/dev/null
+o70ssh: $(O70HB)/o70ssh.mvx $(O5C)/ssh.mvx $(O70HB)/libbearssl.a $(O5M)/disk.img $(EMU) tests/o65news/newscheck.py $(wildcard $(O70H)/*.* $(O70H)/ref/*)
+	@$(O70H)/run.sh $(O70HB) $(EMU) $(O5M)/disk.img $(O5C)/ssh.mvx $(O70HB)/libbearssl.a "$(MAKE)"
+.PHONY: o70ssh
+
+# О70.3 o70ftp: an FTP server in a panel of Malvina Commander (tests/o70ftp); common/ftpcore.c and mc/fjob.c on the PC
+O70F := tests/o70ftp
+$(O9)/o70ftp.mvx: $(O70F)/ftpmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/net.h ld/mvx.ld
+	@mkdir -p $(O9)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O9)/ftpmain.o $(O70F)/ftpmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O9)/ftpblobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O9)/o70ftp.elf $(KOBJ) $(O9)/ftpmain.o $(O9)/ftpblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O9)/o70ftp.elf $@ --cross $(CROSS) >/dev/null
+o70ftp: $(O9)/o70ftp.mvx $(O9)/mc.mvx $(O5M)/disk.img $(EMU) tests/o65news/newscheck.py $(wildcard $(O70F)/*.* $(O70F)/ref/*)
+	@$(O70F)/run.sh $(O9) $(EMU) $(O5M)/disk.img $(O9)/mc.mvx "$(MAKE) -s -C $(CURDIR) mc-mut"
+.PHONY: o70ftp
 
 # О9.3 o9sc: Malvina Commander's screen layer and keys on the host against the terminal's model (tests/o9mc)
 o9sc:

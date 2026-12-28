@@ -72,6 +72,8 @@ make -s -C "$SDK" "$ROOT/build/sdk/o4/mesh.mvx"
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/mesh.mvx" ::Programs/Mesh.mvx             # О64 «Меш-чат»: the same
 make -s -C "$SDK" "$ROOT/build/sdk/o4/tnfs.mvx"
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/tnfs.mvx" ::Programs/TNFS.mvx             # О67 «TNFS»: the same
+make -s -C "$SDK" "$ROOT/build/sdk/o4/share.mvx"
+mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/share.mvx" ::Programs/Share.mvx           # О70 «Общий доступ»: the same
 make -s -C "$SDK" "$ROOT/build/sdk/o4/mail.mvx"
 mcopy -o -i "$D/malvina/disk.img" "$ROOT/build/sdk/o4/mail.mvx" ::Programs/Mail.mvx             # О68 «Почта»: the same
 # the packages of other repositories ("outside": Malvina DAW, ZX Valley, Theseus, Kis-Kis Concert, Aliens vs Humans; the user, 2026-12-23): their files as published

@@ -1,0 +1,21 @@
+start near.test 30
+stop
+end
+start 2.2.2.2 3
+stop
+end
+start 3.3.3.3 30
+stop
+end
+start 4.4.4.4 30
+stop
+end
+start no.test 30
+stop
+end
+start 2.2.2.2 30
+stop
+end
+start 1.1.1.1 1
+stop
+end

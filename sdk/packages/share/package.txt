@@ -1,0 +1,16 @@
+ver 1
+show 1.0
+os 0.34
+kind net
+name File Sharing
+name.ru Общий доступ
+name.uk Спільний доступ
+about The card SD2 as a folder of your home network (SMB). Needs the ZiFi32 module.
+about.ru Карта SD2 как сетевая папка (SMB). Нужен ZiFi32
+about.uk Картка SD2 як мережева тека (SMB). Потрібен ZiFi32
+icon sdk/apps/share/icon.png
+file build/sdk/o4/share.mvx Programs/Share.mvx
+file sdk/apps/share/ru.cat System/Locale/ru/share.cat
+file sdk/apps/share/uk.cat System/Locale/uk/share.cat
+file sdk/apps/share/ol.cat System/Locale/ol/share.cat
+file sdk/apps/share/zm.cat System/Locale/zm/share.cat

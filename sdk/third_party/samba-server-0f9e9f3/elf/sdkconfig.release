@@ -1,0 +1,8 @@
+# Production overlay. Keep genuine errors and interactive console responses;
+# compile out INFO/WARN diagnostic traces even if a runtime tag raises its level.
+CONFIG_LOG_DEFAULT_LEVEL_ERROR=y
+CONFIG_LOG_MAXIMUM_EQUALS_DEFAULT=y
+CONFIG_BOOTLOADER_LOG_LEVEL_ERROR=y
+CONFIG_LOG_COLORS=n
+CONFIG_BOOTLOADER_LOG_COLORS=n
+CONFIG_APP_COMPILE_TIME_DATE=n

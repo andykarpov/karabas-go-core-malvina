@@ -1119,13 +1119,15 @@ int main(int argc, char **argv)
 :   Адрес по имени (DNS модуля) или по записи `"a.b.c.d"`; `MV_EHOSTUNREACH`.
 
 `mv_err_t mv_net_status(struct mv_net_status *s)`
-:   Что задача `net` знает сейчас: какие модули отвечают и подключены к сети, их адреса, открытые соединения, скорость UART; не ждёт.
+:   Что задача `net` знает сейчас: какие модули отвечают и подключены к сети, их адреса, открытые соединения,
+    скорость UART; не ждёт.
 
 `int32_t mv_net_scan(uint32_t module, struct mv_net_ap *ap, uint32_t n)`
 :   Ищет сети Wi-Fi модулем `module`; ответ — сколько найдено (записано до `n`). `MV_ENODEV`.
 
 `mv_err_t mv_net_join(uint32_t module, const char *ssid, const char *pwd)`
-:   Подключает модуль к сети (ESP8266 помнит её сам); `ssid` NULL — отключиться. `MV_EACCES` — неверный пароль, `MV_ENOENT` — нет такой сети.
+:   Подключает модуль к сети (ESP8266 помнит её сам); `ssid` NULL — отключиться. `MV_EACCES` — неверный
+    пароль, `MV_ENOENT` — нет такой сети.
 
 `int32_t mv_net_ping(uint32_t ip)`
 :   Время ответа адреса в миллисекундах; `MV_ETIMEDOUT`.
@@ -1137,7 +1139,8 @@ int main(int argc, char **argv)
 :   Время по SNTP модуля (ждёт первой сверки до 6 с); `MV_ENETDOWN`, `MV_ETIMEDOUT`.
 
 `int32_t mv_net_fetch(const char *url, struct mv_net_fetch *f)`
-:   Загрузка `https://`, `http://`, `gopher://` через ZiFi32 (TLS и запрос делает модуль, только GET): дескриптор для чтения. `MV_ENODEV` — нет ZiFi32, `MV_EBUSY` — одна уже идёт, `MV_ENOENT` — ответ не 2xx.
+:   Загрузка `https://`, `http://`, `gopher://` через ZiFi32 (TLS и запрос делает модуль, только GET):
+    дескриптор для чтения. `MV_ENODEV` — нет ZiFi32, `MV_EBUSY` — одна уже идёт, `MV_ENOENT` — ответ не 2xx.
 
 `int32_t mv_net_play(uint32_t how, const char *url, uint32_t size)`
 :   Проигрыватель ZiFi32, один на систему: поток (программа пишет файл), модуль трекера, радио или URL; ответ — дескриптор.
@@ -1153,6 +1156,19 @@ int main(int argc, char **argv)
 
 `mv_err_t mv_net_play_vis(int32_t fd, uint8_t *lv)`
 :   20 байт для индикатора: 16 полос, пики левого и правого каналов, флаги, счётчик.
+
+`int32_t mv_net_module(const void *elf, uint32_t size, const char *arg)`
+:   Программа для самого ESP32 (ELF по ABI модулей ZiFi32) загружена и запущена со словом `arg` (1–32 байта):
+    дескриптор, один на систему, `mv_close` останавливает и выгружает её. Занимает секунды: Wi-Fi подключается
+    заново. `MV_ENODEV` — нет ZiFi32, `MV_EBUSY` — открыт другой модуль, загрузка или звук, `MV_ENOEXEC` —
+    прошивка модуль не приняла.
+
+`int32_t mv_net_module_next(int32_t fd, void *buf, uint32_t cap, uint32_t ms)`
+:   Следующий запрос модуля, его длина (до 15 872 байт, первый байт — номер запроса); 0 — модуль закончил,
+    `MV_ETIMEDOUT` — за `ms` запроса не было.
+
+`mv_err_t mv_net_module_reply(int32_t fd, uint32_t status, const void *buf, uint32_t n)`
+:   Ответ на взятый запрос: состояние 0–255 и до 16 384 байт; не ждёт.
 
 Пример — команда `host`: адрес по имени (`mv_net_resolve`).
 

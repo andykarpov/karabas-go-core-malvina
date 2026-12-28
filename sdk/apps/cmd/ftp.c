@@ -5,8 +5,7 @@
  *   get REMOTE [LOCAL]   download                    put LOCAL [REMOTE]   upload
  *   del NAME, mkdir NAME, rmdir NAME                 quote LINE (sent as it is)
  * A name with spaces: the rest of the line (cd, del, mkdir, rmdir, ls, dir), or in "quotes" (get, put: two names).
- * The data connection goes to the control connection's host (the port from PASV's answer, its address not used: a
- * server behind NAT names its own private one).
+ * The protocol: apps/common/ftpcore.c.
  *   help, quit (or stdin's end)
  * The server's answers are shown as they come ("230 Logged in."). Exit 0: quit, 1: the connection lost. */
 #include <errno.h>
@@ -20,155 +19,54 @@
 #include <unistd.h>
 #include "cmd.h"
 #include "exec.h"
+#include "ftpcore.h"
 
 #define USAGE "ftp HOST [PORT]"
 
-static int cfd = -1;                    /* the control connection */
-static const char *host;
-static char rb[512];                    /* the control connection's bytes not used yet */
-static size_t rn;
-static char last[512];                  /* the last reply's last line */
+static struct ftp F;
 static int lost;                        /* the control connection gone: the end */
 static int quiet;                       /* replies not shown (get's SIZE) */
 
-static int dial(const char *h, const char *port)
+static void say(void *c, const char *l)
 {
-	struct addrinfo hi = { 0 }, *ai = 0;
-	hi.ai_family = AF_INET;
-	hi.ai_socktype = SOCK_STREAM;
-	int e = getaddrinfo(h, port, &hi, &ai);
-	if (cmd_break()) cmd_stop();
-	if (e) { errs(h, e == EAI_NONAME ? "not found" : gai_strerror(e)); return -1; }
-	int fd = socket(AF_INET, SOCK_STREAM, 0);
-	if (fd < 0) { freeaddrinfo(ai); err("a socket", errno); return -1; }
-	if (connect(fd, ai->ai_addr, ai->ai_addrlen) < 0) {
-		int k = errno;
-		freeaddrinfo(ai);
-		close(fd);
-		if (k == EINTR) cmd_stop();
-		err(h, k);
-		return -1;
-	}
-	freeaddrinfo(ai);
-	return fd;
+	static int greeted;
+	(void)c;
+	if (!greeted) outf("Connected to %s.\n", F.host);
+	greeted = 1;
+	if (!quiet) { outf("%s\n", l); out_flush(); }
 }
+static int broke(void *c) { (void)c; return cmd_break(); }
+/* what the core gave: below 0 said (a refusal: the server's own line is on the screen), the connection lost noted */
+static int told(const char *verb, int r)
+{
+	if (r >= 0) return r;
+	if (r == FTP_STOP) cmd_stop();
+	if (r == FTP_BAD) { errs(verb, "too long"); return -1; }
+	if (r == FTP_NOHOST) errs(F.host, F.err == EAI_NONAME ? "not found" : gai_strerror(F.err));
+	else if (r == FTP_NOLINK) err(F.host, F.err);
+	else if (r == FTP_LOST) { if (F.err) err(F.host, F.err); else errs(F.host, "the connection closed"); }
+	else if (r == FTP_NO && !strcmp(verb, "PASV")) errs(verb, "refused");
+	if (F.fd < 0) lost = 1;
+	return -1;
+}
+static int send_cmd(const char *verb, const char *arg) { return told(verb, ftp_cmd(&F, verb, arg)); }
 
-/* a line of the control connection (CR LF cut); 0: closed */
-static int ctl_line(char *b, size_t n)
+static int show(void *c, const char *b, size_t n) { (void)c; out(b, n); return 0; }
+static int keep(void *c, const char *b, size_t n)
 {
-	for (;;) {
-		char *e = memchr(rb, '\n', rn);
-		if (e) {
-			size_t k = (size_t)(e - rb);
-			size_t c = k < n - 1 ? k : n - 1;
-			memcpy(b, rb, c);
-			b[c] = 0;
-			if (c && b[c - 1] == '\r') b[c - 1] = 0;
-			memmove(rb, e + 1, rn - k - 1);
-			rn -= k + 1;
-			return 1;
-		}
-		if (rn == sizeof rb) rn = 0;    /* a line too long: dropped */
-		ssize_t r = cmd_read(cfd, rb + rn, sizeof rb - rn);
-		if (r <= 0) return 0;
-		rn += (size_t)r;
+	while (n) {
+		ssize_t m = write(*(int *)c, b, n);
+		if (m <= 0) { err("write", errno); return 1; }
+		b += m;
+		n -= (size_t)m;
 	}
+	return 0;
 }
-/* a reply (all its lines shown): its code, -1 the connection lost */
-static int reply(void)
+static long load(void *c, char *b, size_t n)
 {
-	char l[512];
-	if (!ctl_line(l, sizeof l)) { errs(host, "the connection closed"); lost = 1; return -1; }
-	if (!quiet) outf("%s\n", l);
-	int code = atoi(l);
-	if (strlen(l) > 3 && l[3] == '-') {     /* "123-" ... "123 " */
-		char end[5];
-		memcpy(end, l, 3);
-		end[3] = ' ';
-		end[4] = 0;
-		do {
-			if (!ctl_line(l, sizeof l)) { errs(host, "the connection closed"); lost = 1; return -1; }
-			if (!quiet) outf("%s\n", l);
-		} while (strncmp(l, end, 4));
-	}
-	snprintf(last, sizeof last, "%s", l);
-	out_flush();
-	return code;
-}
-static int send_cmd(const char *verb, const char *arg)
-{
-	char b[600];
-	int n = snprintf(b, sizeof b, arg ? "%s %s\r\n" : "%s\r\n", verb, arg);
-	if (n >= (int)sizeof b) { errs(verb, "too long"); return -2; }
-	for (int w = 0; w < n;) {
-		ssize_t k = send(cfd, b + w, (size_t)(n - w), 0);
-		if (k <= 0) { err(host, errno); lost = 1; return -1; }
-		w += (int)k;
-	}
-	return reply();
-}
-
-/* PASV: the data connection; -1 failed (said) */
-static int pasv(void)
-{
-	int c = send_cmd("PASV", 0);
-	if (c != 227) { if (c > 0) errs("PASV", "refused"); return -1; }
-	const char *p = strchr(last, '(');
-	unsigned a[6];
-	if (!p || sscanf(p + 1, "%u,%u,%u,%u,%u,%u", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) != 6) { errs("PASV", "no address in the answer"); return -1; }
-	char port[8];
-	snprintf(port, sizeof port, "%u", a[4] * 256 + a[5]);
-	return dial(host, port);
-}
-
-/* a transfer: verb arg over a data connection; to fd out (download) or from fd in (upload); bytes, -1 failed.
- * want: the size SIZE gave (-1 none): a download ended by 426 with all of it came is taken (the ESP8266 in its
- * passive receive closes a link with bytes still kept in it by a reset, not a FIN: a server may call it a failure) */
-static long long xfer(const char *verb, const char *arg, int out_fd, int in_fd, long long want)
-{
-	int d = pasv();
-	if (d < 0) return -1;
-	int c = send_cmd(verb, arg);
-	if (c != 150 && c != 125) { close(d); return -1; }
-	static char b[1460];
-	long long n = 0;
-	int bad = 0;
-	if (in_fd >= 0) {
-		for (;;) {
-			ssize_t k = cmd_read(in_fd, b, sizeof b);
-			if (k < 0) { err("read", errno); bad = 1; break; }
-			if (!k) break;
-			for (ssize_t w = 0; w < k;) {
-				ssize_t m = send(d, b + w, (size_t)(k - w), 0);
-				if (m <= 0) { err(host, errno); bad = 1; break; }
-				w += m;
-			}
-			if (bad) break;
-			n += k;
-		}
-	} else {
-		for (;;) {
-			ssize_t k = cmd_read(d, b, sizeof b);
-			if (k < 0) { err(host, errno); bad = 1; break; }
-			if (!k) break;
-			if (out_fd == 1) { out(b, (size_t)k); continue; }
-			for (ssize_t w = 0; w < k;) {
-				ssize_t m = write(out_fd, b + w, (size_t)(k - w));
-				if (m <= 0) { err("write", errno); bad = 1; break; }
-				w += m;
-			}
-			if (bad) break;
-			n += k;
-		}
-		out_flush();
-	}
-	close(d);
-	c = reply();
-	if (!bad && c == 426 && want >= 0 && n == want) {
-		outf("(all %lld bytes came: taken)\n", n);
-		return n;
-	}
-	return bad || c < 200 || c >= 300 ? -1 : n;
+	ssize_t k = cmd_read(*(int *)c, b, n);
+	if (k < 0) err("read", errno);
+	return (long)k;
 }
 
 static void stats(long long n, uint64_t t0)
@@ -246,11 +144,13 @@ int main(int argc, char **argv)
 	char *val[128] = { 0 };
 	int i = cmd_opts(argc, argv, "", USAGE, on, val);
 	if (argc - i < 1 || argc - i > 2) cmd_usage(USAGE);
-	host = argv[i];
-	cfd = dial(host, argc - i == 2 ? argv[i + 1] : "21");
-	if (cfd < 0) return 1;
-	outf("Connected to %s.\n", host);
-	if (reply() != 220) return 1;
+	ftp_init(&F);
+	if (snprintf(F.host, sizeof F.host, "%s", argv[i]) >= (int)sizeof F.host) return errs(argv[i], "too long");
+	snprintf(F.port, sizeof F.port, "%s", argc - i == 2 ? argv[i + 1] : "21");
+	F.tick = broke;
+	F.say = say;
+	int c0 = ftp_open(&F);
+	if (c0) { if (c0 != FTP_NO) told("connect", c0); return 1; }
 	if (login("anonymous") < 0 && lost) return 1;
 	char l[300];
 	while (ask("ftp> ", l, sizeof l, 0)) {
@@ -266,7 +166,7 @@ int main(int argc, char **argv)
 			outs("user NAME, ls [PATH], dir [PATH], cd PATH, cdup, pwd, get REMOTE [LOCAL], put LOCAL [REMOTE],\n"
 			     "del NAME, mkdir NAME, rmdir NAME, quote LINE, quit\n");
 		else if (!strcmp(v, "user") && a[1]) r = login(a[1]);
-		else if (!strcmp(v, "ls") || !strcmp(v, "dir")) r = xfer(v[0] == 'l' ? "NLST" : "LIST", a[1], 1, -1, -1);
+		else if (!strcmp(v, "ls") || !strcmp(v, "dir")) { r = told("PASV", (int)ftp_get(&F, v[0] == 'l' ? "NLST" : "LIST", a[1], show, 0, -1)); out_flush(); }
 		else if (!strcmp(v, "cd") && a[1]) r = send_cmd("CWD", a[1]);
 		else if (!strcmp(v, "cdup")) r = send_cmd("CDUP", 0);
 		else if (!strcmp(v, "pwd")) r = send_cmd("PWD", 0);
@@ -279,10 +179,12 @@ int main(int argc, char **argv)
 			if (f < 0) { err(to, errno); continue; }
 			long long want = -1;
 			quiet = 1;
-			if (send_cmd("SIZE", a[1]) == 213 && strlen(last) > 4) want = atoll(last + 4);
+			if ((want = ftp_size(&F, a[1])) < -1) { told("SIZE", (int)(want + 100)); want = -1; }
 			quiet = 0;
 			if (lost) { close(f); unlink(to); break; }
-			long long k = xfer("RETR", a[1], f, -1, want);
+			long long k = ftp_get(&F, "RETR", a[1], keep, &f, want);
+			if (k < 0) told("RETR", (int)k);
+			else if (F.took) outf("(all %lld bytes came: taken)\n", k);
 			if (close(f) < 0 && k >= 0) { err(to, errno); k = -1; }
 			if (k < 0) unlink(to);          /* not there / cut: no file (or a part) left */
 			if (k >= 0) stats(k, t0);
@@ -290,17 +192,18 @@ int main(int argc, char **argv)
 		} else if (!strcmp(v, "put") && a[1]) {
 			int f = open(a[1], O_RDONLY);
 			if (f < 0) { err(a[1], errno); continue; }
-			long long k = xfer("STOR", a[2] ? a[2] : base(a[1]), -1, f, -1);
+			long long k = ftp_put(&F, a[2] ? a[2] : base(a[1]), load, &f);
+			if (k < 0) told("STOR", (int)k);
 			close(f);
 			if (k >= 0) stats(k, t0);
 			r = k;
 		} else { errs(v, "not a command (help: the list)"); continue; }
 		(void)r;
 		out_flush();
-		if (lost) { close(cfd); return 1; }
+		if (lost) return 1;
 	}
 	if (!lost) send_cmd("QUIT", 0);
-	close(cfd);
+	ftp_close(&F, 0);
 	out_flush();
 	return lost;
 }

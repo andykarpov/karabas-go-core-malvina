@@ -102,7 +102,7 @@ mutant "a restart not seen by the sound"         net/net.c 's/^\tp_lost(MV_ECONN
 mutant "a radio without a network started"      net/net.c 's/if (mode >= MV_PLAY_RADIO \&\& !Z.joined) return MV_ENETDOWN;/(void)0;/; s/if (!Z.joined) { p_down(MV_ENETDOWN); return 0; }/(void)0;/' unjoined
 mutant "a write after END taken"                 exec/stream.c 's/if (s->fin \&\& s->state != K_SK_DOWN)/if (0)/'
 mutant "a module written past its size"          exec/stream.c 's/if (!done \&\& n > s->total - s->got)/if (0)/'
-mutant "a play read"                             exec/stream.c 's/if (!s || s->type == MV_NET_PLAY) { mv_permit(); return MV_EBADF; }/if (!s) { mv_permit(); return MV_EBADF; }/'
+mutant "a play read"                             exec/stream.c 's/if (!s || s->type == MV_NET_PLAY || /if (!s || /'
 # Н3.1: the asynchronous HTTP
 mutant "a fetch by the stream while the sound plays" net/net.c 's/if (Z.async \&\& !Z.aforce \&\& P.sock >= 0 \&\& Z.url\[0\] == .h.)/if (0)/'
 mutant "a fetch asynchronous without the sound"  net/net.c 's/if (Z.async \&\& !Z.aforce \&\& P.sock >= 0 \&\& /if (Z.async \&\& !Z.aforce \&\& /'

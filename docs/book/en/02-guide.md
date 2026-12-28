@@ -105,8 +105,16 @@ The commands live in `/disk/System/Bin`:
 | files and folders | `ls`, `cp`, `mv`, `rm`, `mkdir`, `rmdir`, `touch`, `find`, `du`, `df`, `pwd`, `basename`, `dirname` |
 | text | `cat`, `more`, `less`, `head`, `tail`, `grep`, `sort`, `uniq`, `cut`, `tr`, `wc`, `tee`, `diff`, `cmp`, `hexdump`, `echo`, `seq` |
 | processes | `ps`, `kill`, `sleep`, `env`, `which`, `xargs`, `date`, `true`, `false` |
-| network | `ping`, `host`, `nslookup`, `ifconfig`, `wget`, `curl`, `nc`, `telnet`, `ftp` |
+| network | `ping`, `host`, `nslookup`, `ifconfig`, `wget`, `curl`, `nc`, `telnet`, `ftp`, `ssh`, `traceroute` |
 | programs | `mc`, `edit`, `lua`, `basic`, `code` (`mcode`) |
+
+`ssh user@server` opens the shell of another machine (or runs one command: `ssh user@server uptime`). It logs in with a
+password; the server's key is shown the first time and kept in `System/Settings/ssh_hosts.cfg`, with another key `ssh`
+does not go in. Connecting takes 10 to 15 seconds: the 68000 does the ciphers itself. The server needs an RSA or an ECDSA
+key (Ed25519 alone will not do). Enter, then `~.` closes the connection.
+
+`traceroute server` shows the routers on the way to a server. It works only with the ZiFi32 (Karabas Mini G), whose
+Wi-Fi it takes away for some seconds.
 
 `code` (or `mcode`) is Malvina Code, a joke AI assistant in the spirit of Claude Code: ask it anything, it will
 "think" and answer with one of the phrases made up in advance; `/help` lists its commands, Ctrl+C quits. `/online`
@@ -121,6 +129,9 @@ Malvina Commander (`mc`, "Commander" in the menu) is a two-panel file manager fo
 Norton Commander and Far. Tab goes between the panels, Enter opens, the F keys at the bottom of the screen: F3 —
 view, F4 — edit, F5 — copy, F6 — move or rename, F7 — a new folder, F8 — delete, F9 — the menu, F10 — quit; F2 —
 the user menu. Ctrl+O hides the panels and shows the shell.
+
+Alt+F1 and Alt+F2 change the volume of the left and the right panel. "Another FTP server…" is there too: the server opens in
+the panel as a folder does, files and folders are copied both ways. FTP encrypts neither the files nor the password.
 
 ![Malvina Commander](../img/en/commander.png)
 
@@ -209,6 +220,17 @@ the updates of the system too. A copy of your own needs `catalog.txt`, `system.t
 `http://karabas.uk/store/malvina/`, unchanged: the signature is checked here as well.
 
 You can also put a program on the card yourself, in `/sd2/malvina/Programs`: it appears in the menu with the others.
+
+## File Sharing
+
+"File Sharing" ("Programs", "Internet") shows the card SD2 to your home network as a folder. It needs the ZiFi32 (Karabas
+Mini G). Press "Turn on" and open the address from the window on a computer: `\\192.168.1.120\SD2` in Windows,
+`smb://192.168.1.120/SD2` in Linux and macOS. Closing the window stops the server.
+
+- There is no password: while the server is on, the card is open to all in your network, the programs' settings in
+  `malvina/Settings` too. The tick "Read only" forbids changes from the network.
+- Windows 11 Pro does not let guests in until it is set up; the program's "Help" says how.
+- Copy from one computer at a time.
 
 ## Settings
 

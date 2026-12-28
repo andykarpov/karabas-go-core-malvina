@@ -1,0 +1,4 @@
+= 1.0 2026-12-28
+The first version: the card SD2 as a folder of the home network, to read and to write.
+ru Первая версия: карта SD2 как папка домашней сети, чтение и запись.
+uk Перша версія: картка SD2 як тека домашньої мережі, читання і запис.

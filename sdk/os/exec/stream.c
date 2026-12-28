@@ -577,7 +577,7 @@ void __mv_sock_wake(struct k_sock *s) { wake((int)(s - __mv_socks) + SOCK0); }
 int32_t __mv_sock_new(uint32_t type)
 {
 	mv_tid_t proc = proc_self();
-	uint8_t *buf = mv_alloc(K_SOCK_RING + (type == MV_NET_PLAY ? K_PLAY_RING : K_SOCK_RING), MV_MEM_SHARED);
+	uint8_t *buf = mv_alloc(type == MV_NET_MODULE ? K_MOD_BUF : K_SOCK_RING + (type == MV_NET_PLAY ? K_PLAY_RING : K_SOCK_RING), MV_MEM_SHARED);
 	if (!buf) return MV_ENOMEM;
 	int32_t a = number(proc);
 	mv_forbid();
@@ -626,7 +626,7 @@ static int sock_ready(struct k_sock *s, uint16_t ev)
 	int r = 0, down = s->state == K_SK_DOWN;
 	uint32_t room = k_oring(s) - s->out_len;
 	if ((ev & MV_POLL_IN) && (s->in_len || down)) r |= MV_POLL_IN;
-	int out = s->type != MV_NET_FETCH && (s->type != MV_NET_PLAY || s->mode <= MV_PLAY_MODULE);
+	int out = s->type != MV_NET_FETCH && s->type != MV_NET_MODULE && (s->type != MV_NET_PLAY || s->mode <= MV_PLAY_MODULE);
 	if ((ev & MV_POLL_OUT) && out && (down || (s->state == K_SK_OPEN && room >= (s->type == MV_NET_UDP ? MV_NET_DGRAM + 2u : 1u))))
 		r |= MV_POLL_OUT;
 	if (down) r |= MV_POLL_HUP;
@@ -642,7 +642,7 @@ static int32_t sock_read(int32_t fd, void *buf, uint32_t n)
 		mv_forbid();
 		int nb;
 		struct k_sock *s = __mv_sock_of(fd, &nb);
-		if (!s || s->type == MV_NET_PLAY) { mv_permit(); return MV_EBADF; }   /* Н2.2: write only */
+		if (!s || s->type == MV_NET_PLAY || s->type == MV_NET_MODULE) { mv_permit(); return MV_EBADF; }   /* Н2.2: write only; О70: mv_net_module_next */
 		if (!n) { mv_permit(); return 0; }
 		if (s->in_len) {
 			uint32_t k, skip = 0, h = s->in_head;
@@ -676,7 +676,7 @@ static int32_t sock_write(int32_t fd, const void *buf, uint32_t n)
 		int nb;
 		struct k_sock *s = __mv_sock_of(fd, &nb);
 		if (!s) { mv_permit(); return done ? (int32_t)done : MV_EBADF; }
-		if (s->type == MV_NET_FETCH) { mv_permit(); return MV_EBADF; }   /* Н1.4: read only */
+		if (s->type == MV_NET_FETCH || s->type == MV_NET_MODULE) { mv_permit(); return MV_EBADF; }   /* Н1.4: read only */
 		if (s->type == MV_NET_PLAY) {    /* Н2.2: the file / the module; the radio and a URL take none */
 			if (s->mode > MV_PLAY_MODULE) { mv_permit(); return MV_EBADF; }
 			if (s->fin && s->state != K_SK_DOWN) { mv_permit(); return done ? (int32_t)done : MV_EPIPE; }

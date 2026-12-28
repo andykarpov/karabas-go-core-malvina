@@ -47,13 +47,15 @@ grep -h 'https\|curl https' "$B/n16_out_esp.txt" | sed 's/^/n16cmd: /'
 n=0
 mutant() {   # $1 = what, $2 = the command's source (apps/cmd), $3 = sed script, $4 = the mode that must fail
 	local what=$1 f=$2 sc=$3 m=$4
-	mut_gate "$SDK/apps/cmd/$f" || return 0
+	local dir=apps/cmd
+	[ "$f" != ftpcore.c ] || dir=apps/common
+	mut_gate "$SDK/$dir/$f" || return 0
 	rm -rf -- "${T:?}/m" "${T:?}/a"
 	mkdir -p "$T/m" "$T/a"
 	cp "$SDK"/apps/cmd/*.c "$SDK"/apps/cmd/*.h "$T/a/"
-	sed "$sc" "$SDK/apps/cmd/$f" > "$T/a/$f"
-	cmp -s "$SDK/apps/cmd/$f" "$T/a/$f" && { echo "n16cmd: mutation '$what' changed nothing"; exit 1; }
-	$MK -s -C "$SDK" O5C="$T/m" CMDAPP="$T/a" N16="$T/m" "$T/m/n16cmd.mvx" "$T/m/disk.img" > "$T/mk.log" 2>&1 || { cat "$T/mk.log"; echo "n16cmd: mutation '$what' does not build"; exit 1; }
+	sed "$sc" "$SDK/$dir/$f" > "$T/a/$f"
+	cmp -s "$SDK/$dir/$f" "$T/a/$f" && { echo "n16cmd: mutation '$what' changed nothing"; exit 1; }
+	$MK -s -C "$SDK" O5C="$T/m" CMDAPP="$T/a" FTPCORE="$( [ $dir = apps/cmd ] && echo apps/common/ftpcore.c || echo "$T/a/ftpcore.c")" N16="$T/m" "$T/m/n16cmd.mvx" "$T/m/disk.img" > "$T/mk.log" 2>&1 || { cat "$T/mk.log"; echo "n16cmd: mutation '$what' does not build"; exit 1; }
 	if MALVINA_EMU_STOP_WRONG=1 N16_TIMEOUT=120 passes "$T/m" "$m"; then echo "n16cmd: mutation '$what' NOT caught"; exit 1; fi
 	n=$((n + 1))
 }
@@ -80,15 +82,15 @@ mutant "telnet: 0xFF typed not doubled"         telnet.c   's/if (c == IAC) { o\
 mutant "telnet: no NAWS"                        telnet.c   's/opt(WILL, c); } naws(); }/opt(WILL, c); } }/' esp
 mutant "telnet: Ctrl+] q ignored"               telnet.c   "s/if (c == 'q' || c == 'Q')/if (0)/" esp
 mutant "telnet: the server's echo refused"      telnet.c   's/if (!remote_echo) { remote_echo = 1; opt(DO, c); }/opt(DONT, c);/' esp
-mutant "ftp: the PASV port bytes swapped"       ftp.c      's/a\[4\] \* 256 + a\[5\]/a[5] * 256 + a[4]/' esp
-mutant "ftp: a multi-line reply not read whole"  ftp.c      "s/l\[3\] == '-'/l[3] == '#'/" esp
+mutant "ftp: the PASV port bytes swapped"       ftpcore.c  's/a\[4\] \* 256 + a\[5\]/a[5] * 256 + a[4]/' esp
+mutant "ftp: a multi-line reply not read whole"  ftpcore.c  "s/l\[3\] == '-'/l[3] == '#'/" esp
 mutant "ftp: no TYPE I"                          ftp.c      's/if (c == 230 \&\& send_cmd("TYPE", "I") < 0) return -1;//' esp
-mutant "ftp: put sends nothing"                  ftp.c      's/ssize_t k = cmd_read(in_fd, b, sizeof b);/ssize_t k = 0;/' esp
-mutant "ftp: the data to PASV's address"         ftp.c      's/return dial(host, port);/char ip[20]; snprintf(ip, sizeof ip, "%u.%u.%u.%u", a[0], a[1], a[2], a[3]); return dial(ip, port);/' esp
+mutant "ftp: put sends nothing"                  ftpcore.c 's/long k = get(c, b, sizeof b);/long k = 0;/' esp
+mutant "ftp: the data to PASV's address"         ftpcore.c 's/return dial(f, port);/snprintf(f->host, sizeof f->host, "%u.%u.%u.%u", a[0], a[1], a[2], a[3]); return dial(f, port);/' esp
 mutant "ftp: a name cut at its space"           ftp.c      's/else a\[1\] = rest(s); /else a[1] = word(\&s); /' esp
 mutant "ftp: quotes kept in a name"             ftp.c      's/^\tif (\*p == ...) {$/\tif (0) {/' esp
-mutant "ftp: 426 never taken"                    ftp.c      's/if (!bad \&\& c == 426 \&\& want >= 0 \&\& n == want)/if (0)/' esp
-mutant "ftp: 426 taken whatever came"           ftp.c      's/c == 426 \&\& want >= 0 \&\& n == want/c == 426/' esp
+mutant "ftp: 426 never taken"                    ftpcore.c 's/if (code == 426 \&\& want >= 0 \&\& n == want)/if (0)/' esp
+mutant "ftp: 426 taken whatever came"           ftpcore.c 's/code == 426 \&\& want >= 0 \&\& n == want/code == 426/' esp
 mutant "ftp: SIZE shown"                        ftp.c      's/^\t\t\tquiet = 1;$//' esp
 mutant "ftp: a failed get leaves its file"       ftp.c      's/if (k < 0) unlink(to);//' esp
 echo "n16cmd: $n mutations caught"

@@ -39,7 +39,16 @@
  * AUDIO_URL_FILE 9A: a file of 600000 bytes read at 16000 a second, seekable. The tracker: MAKE_OBJECT E0 /
  * WRITE_OBJECT E1 (M2S) / DELETE_OBJECT E3; TRACK_INIT A0 (XM "Extended Module: ", S3M "SCRM" at 44, MOD of 1084
  * bytes at least: else 90 / 97 / 95), TRACK_SET_PARAMS A6 (max loops 3A), TRACK_PLAY A1, TRACK_STOP A2 (a pause),
- * TRACK_GET_INFO A8: a module plays 2 s of silence a pass. Н3.1: the asynchronous HTTP 30..33 and READ_OBJECT E2 (below). */
+ * TRACK_GET_INFO A8: a module plays 2 s of silence a pass. Н3.1: the asynchronous HTTP 30..33 and READ_OBJECT E2 (below).
+ *
+ * О70 a loadable module (smb_module_host.cpp, vfs_request.cpp, helper.cpp): LOAD_ELF D0 of an ELF object (type 3; with
+ * "SMBABI02" in it, else 82): 300 ms, the Wi-Fi dropped (AP_CONNECT again), the module attached; one at a time (82).
+ * VFS_SERVER_START 28 (len 02, name 03): the module runs = this PC's program at the Unix socket --zifi-module PATH
+ * (connected here; none: 82); VFS_SERVER_STATE 2E: DATA_SIZE bits 1 attached, 2 running; 38 = 31; VFS_POLL 2A: PENDING 02,
+ * DATA_SIZE 03, OP 36; VFS_GET_REQUEST_DATA 2B: S2M (none: READY); VFS_SUBMIT_RESULT 2C (status 02, DATA_SIZE 03): M2S (the
+ * DMA must move a byte at least: logged when not); nobody waits: dropped; VFS_SERVER_STOP 29: the program is told. DELETE_OBJECT of a running one: 9B.
+ * The wire of the socket, little-endian: to here [u32 n][op ... n bytes], one at a time; from here [u32 1 + n][status][n
+ * bytes]; first [u32 n][name], at the stop [u32 0]. */
 #include <arpa/inet.h>
 #include <math.h>
 #include <errno.h>
@@ -50,6 +59,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/time.h>
+#include <sys/un.h>
 #include <unistd.h>
 #include "net.h"
 double machine_now_us(void);
@@ -98,6 +108,42 @@ void zifi_set(int on) { Z.on = on; snd_esp_src = on ? esp_frame : 0; }
 void snd_update(void);
 static FILE *pcm_out;
 void zifi_set_pcm(FILE *f) { pcm_out = f; }
+/* О70: the module */
+static struct {
+	const char *path;               /* --zifi-module */
+	int h;                          /* attached: its object's handle, 0 none */
+	int sock;                       /* its program, -1: not running */
+	uint8_t q[4 + 16384];           /* its request as it comes */
+	uint32_t n;
+	int pending;
+} MD = { .sock = -1 };
+void zifi_set_module(const char *path) { MD.path = path; }
+
+static uint32_t md_len(void) { return (uint32_t)MD.q[0] | (uint32_t)MD.q[1] << 8 | (uint32_t)MD.q[2] << 16 | (uint32_t)MD.q[3] << 24; }
+static void md_close(void) { if (MD.sock >= 0) close(MD.sock); MD.sock = -1; MD.n = 0; MD.pending = 0; }
+static void md_send(const void *b, uint32_t n)
+{
+	uint8_t l[4] = { (uint8_t)n, (uint8_t)(n >> 8), (uint8_t)(n >> 16), (uint8_t)(n >> 24) };
+	if (MD.sock < 0) return;
+	if (send(MD.sock, l, 4, MSG_NOSIGNAL) != 4) { md_close(); return; }
+	for (uint32_t i = 0; i < n;) {
+		ssize_t k = send(MD.sock, (const uint8_t *)b + i, n - i, MSG_NOSIGNAL);
+		if (k <= 0) { md_close(); return; }
+		i += (uint32_t)k;
+	}
+}
+static void md_poll(void)                /* what its program asks */
+{
+	while (MD.sock >= 0 && !MD.pending) {
+		uint32_t want = MD.n < 4 ? 4 : 4 + md_len();
+		if (want > sizeof MD.q) { if (Z.log) fprintf(Z.log, "zifi: a module's request of %u bytes\n", want - 4); md_close(); return; }
+		if (MD.n >= 4 && MD.n == want) { MD.pending = 1; return; }
+		ssize_t k = recv(MD.sock, MD.q + MD.n, want - MD.n, MSG_DONTWAIT);
+		if (k < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return;
+		if (k <= 0) { md_close(); return; }
+		MD.n += (uint32_t)k;
+	}
+}
 
 static void w32(int a, uint32_t v) { for (int i = 0; i < 4; i++) Z.r[a + i] = (uint8_t)(v >> 8 * i); }
 static uint32_t r32(int a) { return (uint32_t)Z.r[a] | (uint32_t)Z.r[a + 1] << 8 | (uint32_t)Z.r[a + 2] << 16 | (uint32_t)Z.r[a + 3] << 24; }
@@ -130,6 +176,8 @@ static void ah_reset(void);
 static void restart(void)                /* RESET / REBOOT / the fault: gone for 1 s, then 7E */
 {
 	stream_close();
+	md_close();
+	MD.h = 0;
 	ah_reset();
 	Z.joined = 0;
 	Z.ssid[0] = Z.pwd[0] = 0;
@@ -673,6 +721,29 @@ static void command(int c)
 		A.vis_on = 1; A.peak_l = A.peak_r = 0;
 		status(ST_READY);
 		break;
+	case 0xD0: later(c, 300000); break;                  /* О70 */
+	case 0x28: case 0x29: later(c, 2000); break;
+	case 0x2E: md_poll(); Z.r[0x38] = 31; w32(3, (MD.h ? 1u : 0u) | (MD.sock >= 0 ? 2u : 0u)); status(ST_READY); break;
+	case 0x2A:
+		md_poll();
+		Z.r[2] = (uint8_t)MD.pending;
+		if (MD.pending) { Z.r[0x36] = MD.q[4]; w32(3, md_len()); }
+		status(ST_READY);
+		break;
+	case 0x2B:
+		if (!MD.pending) { w32(3, 0); status(ST_READY); break; }
+		Z.dlen = (int)md_len(); Z.dpos = 0; Z.data_cmd = 0x2B;
+		memcpy(Z.data, MD.q + 4, (size_t)Z.dlen);
+		w32(3, (uint32_t)Z.dlen);
+		status(ST_S2M);
+		break;
+	case 0x2C: {
+		uint32_t n = r32(3);
+		if (n > 16384) { status(0x84); break; }
+		Z.dsize = (int)n; Z.dlen = n ? (int)((n + 3) & ~3u) : 4; Z.dpos = 0; Z.data_cmd = 0x2C;
+		status(ST_M2S);
+		break;
+	}
 	case 0xE0: later(c, 1000); break;
 	case 0xE1: {
 		int h = Z.r[0x0B];
@@ -778,7 +849,7 @@ static void answer(void)                  /* the command's time has come */
 		uint32_t n = r32(3);
 		while (h < 16 && O[h].type) h++;
 		if (h == 16) { status(0x9A); break; }
-		if (!n || n > 16u << 20 || (type != 5 && type != 10 && type != 12 && type != 1)) { status(n > 16u << 20 ? 0x99 : 0x81); break; }
+		if (!n || n > 16u << 20 || (type != 5 && type != 10 && type != 12 && type != 1 && type != 3)) { status(n > 16u << 20 ? 0x99 : 0x81); break; }
 		O[h].data = calloc(1, n);
 		O[h].type = type; O[h].size = n;
 		Z.r[0x0B] = (uint8_t)h;
@@ -786,6 +857,39 @@ static void answer(void)                  /* the command's time has come */
 		status(ST_READY);
 		break;
 	}
+	case 0xD0: {
+		int h = Z.r[0x0B];
+		if (!obj_ok(h) || O[h].type != 3) { status(0x8A); break; }
+		if (MD.h || O[h].size < 64 || memcmp(O[h].data, "\177ELF", 4) || !memmem(O[h].data, O[h].size, "SMBABI02", 8)) { status(0x82); break; }
+		O[h].type = 4;                               /* a library: its bytes are gone */
+		MD.h = h;
+		Z.joined = 0;
+		status(ST_READY);
+		break;
+	}
+	case 0x28: {
+		int k = Z.r[2];
+		if (!k || k > 32) { status(0x83); break; }
+		struct sockaddr_un a = { .sun_family = AF_UNIX };
+		snprintf(a.sun_path, sizeof a.sun_path, "%s", MD.path ? MD.path : "");
+		md_close();
+		MD.sock = MD.h ? socket(AF_UNIX, SOCK_STREAM, 0) : -1;
+		if (MD.sock >= 0 && connect(MD.sock, (struct sockaddr *)&a, sizeof a)) md_close();
+		md_send(Z.r + 3, (uint32_t)k);
+		status(MD.sock >= 0 ? ST_READY : 0x82);
+		break;
+	}
+	case 0x29: md_send("", 0); status(ST_READY); break;
+	case 0x12C:                                          /* the answer in: its program goes on */
+		if (MD.pending) {
+			uint8_t b[1 + 16384];
+			b[0] = Z.r[2];
+			memcpy(b + 1, Z.data, (size_t)Z.dsize);
+			MD.n = 0; MD.pending = 0;
+			md_send(b, 1 + (uint32_t)Z.dsize);
+		}
+		status(ST_READY);
+		break;
 	case 0xE3: {
 		int h = Z.r[0x0B];
 		if (!obj_ok(h)) { status(0x87); break; }
@@ -794,6 +898,15 @@ static void answer(void)                  /* the command's time has come */
 			status(0x9B); break;
 		}
 		if (T.h == h) memset(&T, 0, sizeof T);
+		if (MD.h == h) {
+			md_poll();
+			if (MD.sock >= 0) {
+				if (Z.log) fprintf(Z.log, "zifi: DELETE_OBJECT of a running module\n"), fflush(Z.log);
+				status(0x9B);
+				break;
+			}
+			MD.h = 0;
+		}
 		free(O[h].data); O[h].data = 0; O[h].type = 0;
 		status(ST_READY);
 		break;
@@ -853,7 +966,7 @@ void zifi_cs(int low)
 	if (Z.code == 0x01 && Z.wrote_cmd && Z.r[0]) command(Z.r[0]);
 	else if (Z.code == 0x08 && Z.n >= 1 && Z.r[1] == ST_S2M && !Z.cmd) {
 		/* S2M stays until the sender task sees the DMA done (spi_slave.cpp sender_task): READY 3 ms later */
-		if (Z.data_cmd == 0x12 || Z.data_cmd == 0x26 || Z.data_cmd == 0xE2) later(0x100, 3000), status(ST_S2M);
+		if (Z.data_cmd == 0x12 || Z.data_cmd == 0x26 || Z.data_cmd == 0xE2 || Z.data_cmd == 0x2B) later(0x100, 3000), status(ST_S2M);
 	} else if (Z.code == 0x07 && Z.n >= 1 && Z.r[1] == ST_M2S && Z.data_cmd == 0x18 && Z.dpos == Z.dlen) {   /* all of it, padded to 4 (the DMA) */
 		int k = Z.dsize < 1023 ? Z.dsize : 1023;
 		memcpy(Z.url, Z.data, k);
@@ -867,6 +980,9 @@ void zifi_cs(int low)
 		A.head += k;
 		A.in_count += Z.dsize;
 		later(0x191, 1000);
+	} else if (Z.code == 0x07 && Z.n >= 1 && Z.r[1] == ST_M2S && Z.data_cmd == 0x2C) {   /* О70: SUBMIT_RESULT */
+		if (Z.dpos == Z.dlen) later(0x12C, 1000);
+		else if (Z.log) fprintf(Z.log, "zifi: SUBMIT_RESULT of %d bytes, %d came\n", Z.dlen, Z.dpos), fflush(Z.log);
 	} else if (Z.code == 0x07 && Z.n >= 1 && Z.r[1] == ST_M2S && Z.data_cmd == 0xE1 && Z.dpos == Z.dlen) {   /* WRITE_OBJECT */
 		int h = Z.r[0x0B];
 		if (obj_ok(h)) memcpy(O[h].data + r32(7), Z.data, Z.dsize);

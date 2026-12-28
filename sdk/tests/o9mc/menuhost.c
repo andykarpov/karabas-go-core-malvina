@@ -252,6 +252,34 @@ static void cfg(void)
 	cfg_parse(&r, lp);
 	eqs("too long a path: skipped", r.path[0], "");
 	eq("format: too small", cfg_format(&c, b, 20), -1);
+
+	/* О70.3 the last FTP servers */
+	struct mcftp a = { "ftp.gnu.org", "", "", "", "" }, u = { "192.168.1.10", "2121", "us:er", "p@ss/%: w", "/pub/a b/Документы" }, w = { "third", "", "", "", "/" };
+	char q[4096];
+	cfg_defaults(&c);
+	cfg_ftp_first(&c, &a);
+	cfg_ftp_first(&c, &u);
+	eqs("ftp: the last first", c.ftp[0].host, "192.168.1.10");
+	eqs("  the one before it", c.ftp[1].host, "ftp.gnu.org");
+	eq("  format", cfg_format(&c, q, sizeof q) > 0, 1);
+	eq("  its line", strstr(q, "\nftp.1 = us%3Aer:p%40ss%2F%25%3A%20w@192.168.1.10:2121/pub/a%20b/Документы\nftp.2 = ftp.gnu.org\n") != 0, 1);
+	cfg_defaults(&r);
+	cfg_parse(&r, q);
+	eq("  read back", !memcmp(r.ftp, c.ftp, sizeof r.ftp), 1);
+	cfg_ftp_first(&c, &a);
+	eq("  used again: first, once", !strcmp(c.ftp[0].host, "ftp.gnu.org") && !strcmp(c.ftp[1].host, "192.168.1.10"), 1);
+	cfg_ftp_first(&c, &w);
+	eq("  a third: the oldest goes", !strcmp(c.ftp[0].host, "third") && !strcmp(c.ftp[1].host, "ftp.gnu.org"), 1);
+	cfg_defaults(&r);
+	cfg_parse(&r, "ftp.1 = user@h:21\nftp.2 = a%4\nftp.3 = x\nftp.0 = x\nftp.1x = y");
+	eq("  a name, no password", !strcmp(r.ftp[0].user, "user") && !r.ftp[0].pass[0] && !strcmp(r.ftp[0].host, "h") && !strcmp(r.ftp[0].port, "21") && !r.ftp[0].dir[0], 1);
+	eq("  a broken one skipped", r.ftp[1].host[0], 0);
+	cfg_parse(&r, "ftp.1 = @\nftp.2 = user:pass@/x");
+	eq("  no host: skipped", !strcmp(r.ftp[0].host, "h") && !r.ftp[1].host[0], 1);
+	char big2[700] = "ftp.2 = h/";
+	memset(big2 + 10, 'd', 600);
+	cfg_parse(&r, big2);
+	eq("  too long: skipped", r.ftp[1].host[0], 0);
 }
 
 int main(void)
