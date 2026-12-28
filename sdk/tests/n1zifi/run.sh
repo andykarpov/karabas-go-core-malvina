@@ -78,5 +78,5 @@ mutant "a second fetch let through"              net/net.c 's/if (open) return M
 mutant "the firmware's errors all MV_EIO"        net/net.c 's/case 0xB3: return MV_ENOENT;/(void)0;/'
 mutant "the length not given"                    net/net.c 's/if (k) { k->total = z_r32(3);/if (k) { k->total = MV_NET_FETCH_UNKNOWN;/'
 mutant "no module: probed for ever"              net/net.c 's/^\tZ.probing = 0;$/\t(void)0;/' none
-mutant "a fetch writable"                        exec/stream.c 's/if (s->type == MV_NET_FETCH) { mv_permit(); return MV_EBADF; }/(void)0;/'
+mutant "a fetch writable"                        exec/stream.c 's/if (s->type == MV_NET_FETCH || s->type == MV_NET_MODULE) { mv_permit(); return MV_EBADF; }/(void)0;/'
 echo "n1zifi: $n mutations of the ZiFi32 driver caught"

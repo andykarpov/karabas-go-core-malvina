@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o59tiles o5pipe \
+	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi o70mod n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o59tiles o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather o42dock o46plasma o46videotex o49bbs o65news o64mesh o67tnfs o67zx o68mail o53rip o54nap apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
@@ -479,9 +479,9 @@ $(KB)/snd_table.o: $(KB)/snd.h
 	$(CC) $(ARCH) -c -o $@ $(KB)/snd_table.S
 $(KB)/snd.o: os/snd/snd.c $(KHDR) $(KB)/exec.h $(KB)/snd.h $(KB)/dos.h
 	$(CC) $(KCFLAGS) -c -o $@ $<
-# net (Н1.2): a built-in library and the net task (os/net: the AT engine of the ESP8266, sockets as streams); not
-# published yet (no os/lib/net.lock until the user accepts Н1)
-$(KB)/net.h: os/lib/net.def tools/mklib.py
+# net (Н1.2; published: os/lib/net.lock): a built-in library and the net task (os/net: the AT engine of the ESP8266, the
+# ZiFi32, sockets as streams)
+$(KB)/net.h: os/lib/net.def os/lib/net.lock tools/mklib.py
 	@mkdir -p $(KB)
 	@python3 tools/mklib.py $< $(KB) >/dev/null
 $(KB)/net_table.o: $(KB)/net.h
@@ -1429,6 +1429,16 @@ n1zifi: $(N1Z)/n1zifi.mvx $(N1Z)/disk.img $(EMU) $(N1ZS)/run.sh $(N1ZS)/servers.
 	@$(N1ZS)/run.sh $(N1Z) $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(N1Z)/zifimain.o $(N1Z)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: n1zifi
+# О70 o70mod: a program's module in the ZiFi32 (mv_net_module, OS-API 104) against the emulator's and modsrv.py on the PC
+O70M := tests/o70mod
+$(N1Z)/o70mod.mvx: $(O70M)/modmain.c $(N1Z)/n1zifi.mvx $(KOBJ) $(KHDR) $(DOSHDR) $(KB)/net.h os/exec/sock.h ld/mvx.ld
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(N1Z)/modmain.o $(O70M)/modmain.c
+	$(LD) $(LDFLAGS) -o $(N1Z)/o70mod.elf $(KOBJ) $(N1Z)/modmain.o $(N1Z)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(N1Z)/o70mod.elf $@ --cross $(CROSS) >/dev/null
+o70mod: $(N1Z)/o70mod.mvx $(N1Z)/disk.img $(EMU) $(wildcard $(O70M)/*)
+	@$(O70M)/run.sh $(N1Z) $(N1Z)/disk.img $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
+		"$(KOBJ) $(N1Z)/modmain.o $(N1Z)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
+.PHONY: o70mod
 
 # Н2.2 n2play: the ZiFi32's sound of the net task (mv_net_play ...) against the emulator's ZiFi32 (its player, tracker,
 # radio) and the HTTP server of n1zifi

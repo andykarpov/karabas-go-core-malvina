@@ -13,6 +13,10 @@
 #define MV_NET_FETCH    3               /* Н1.4: a stream of mv_net_fetch (read only; mv_net_socket refuses it) */
 #define MV_NET_PLAY     4               /* Н2.2: the sound of mv_net_play (write only; mv_net_socket refuses it) */
 
+#define MV_NET_MODULE   5               /* О70: a program's module in the ZiFi32, mv_net_module (mv_net_socket refuses it) */
+#define MV_NET_MODULE_REQ   15872       /* the most of a request (mv_net_module_next) and of an answer (.._reply) */
+#define MV_NET_MODULE_REPLY 16384
+
 #define MV_NET_ESP8266  0               /* the modules: mv_net_scan, mv_net_join; bits 1 << m in mv_net_status */
 #define MV_NET_ESP32    1
 

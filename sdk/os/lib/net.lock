@@ -14,3 +14,6 @@
 14 func mv_err_t mv_net_play_state(int32_t fd, struct mv_net_play *s)
 15 func int32_t mv_net_play_meta(int32_t fd, uint32_t which, char *buf, uint32_t n)
 16 func mv_err_t mv_net_play_vis(int32_t fd, uint8_t *lv)
+17 func int32_t mv_net_module(const void *elf, uint32_t size, const char *arg)
+18 func int32_t mv_net_module_next(int32_t fd, void *buf, uint32_t cap, uint32_t ms)
+19 func mv_err_t mv_net_module_reply(int32_t fd, uint32_t status, const void *buf, uint32_t n)

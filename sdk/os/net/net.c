@@ -46,6 +46,7 @@
 #include "net.h"
 #include "../kernel/kernel.h"
 #include "../exec/sock.h"
+#include <string.h>
 #include "mv/hw.h"
 
 #define NLINK 5
@@ -119,7 +120,10 @@ enum { Z_NONE, Z_CHECK, Z_VER, Z_NAME, Z_PWD, Z_CONN, Z_IP, Z_DISC, Z_SCAN, Z_UR
        Z_PSTART, Z_PURL, Z_PRADIO, Z_PPUSH, Z_PEND, Z_PMAKE, Z_PWOBJ, Z_PINIT, Z_PPARAMS, Z_PPLAY,
        Z_PSTATE, Z_PINFO, Z_PVIS, Z_PMETA, Z_PCTL, Z_PQUIET1, Z_PQUIET2, Z_PCLOSE,
        /* Н3.1: a fetch by the asynchronous HTTP */
-       Z_AINFO, Z_ASTART, Z_APOLL, Z_ACANCEL, Z_AREAD, Z_ADEL };
+       Z_AINFO, Z_ASTART, Z_APOLL, Z_ACANCEL, Z_AREAD, Z_ADEL,
+       /* О70: a program's module */
+       Z_MSWEEP, Z_MMAKE, Z_MWRITE, Z_MLOAD, Z_MSTATE, Z_MCONN, Z_MIP, Z_MSTART, Z_MALIVE, Z_MSTOP, Z_MDRAIN, Z_MDEL,
+       Z_MPOLL, Z_MGET, Z_MPUT };
 static struct {
 	volatile uint8_t probing;       /* looked for (the start): the calls wait */
 	uint8_t present, joined, have, tried_file, tried_saved, adopt, left;
@@ -173,6 +177,27 @@ static struct {
 	char meta[2][57];
 	char url[1024];                 /* the radio's / the file's (mv_net_play writes it) */
 } P;
+
+/* О70: a module of a program in the ESP32 (OS-API 104): its ELF an object there, loaded (LOAD_ELF drops the Wi-Fi: joined
+ * again), started with a word, asked every few ms for its requests (VFS_POLL / GET_REQUEST_DATA), which the program
+ * answers (SUBMIT_RESULT). At the end SERVER_STOP, its last requests refused until it is idle, DELETE_OBJECT. The
+ * socket's one buffer holds a request, then its answer (k_sock.mode: K_MQ_*) */
+enum { M_OFF, M_WRITE, M_LOAD, M_STATE, M_CONN, M_IP, M_START, M_RUN, M_STOP, M_DRAIN, M_DEL };
+#define M_HANDLES 32                    /* objects of the firmware at most: an orphan's handle is not known */
+static struct {
+	int8_t sock;                    /* the socket of mv_net_module, -1 none */
+	uint8_t phase;                  /* M_* */
+	uint8_t swept;                  /* no module of a run before is there (looked at when the ZiFi32 is found) */
+	uint8_t orphan;                 /* the one being stopped is of a run before: every handle deleted */
+	uint8_t have, handle;           /* its object */
+	uint8_t tries;                  /* AP_CONNECT */
+	uint8_t reask;                  /* M_DRAIN: a request may wait: refused */
+	int32_t err;                    /* why it did not start */
+	const uint8_t *elf;             /* the caller's, until it runs */
+	uint32_t size, sent, n;
+	uint64_t next, until, last, alive;
+	char arg[33];
+} M;
 
 static void settle(void) { while (N.probing || Z.probing) mv_sleep_us(10000); }   /* the calls: the modules looked for */
 
@@ -624,7 +649,7 @@ static void schedule(void)
 	for (int j = 0; j < K_NSOCK; j++) {
 		int k = (first + j) % K_NSOCK;
 		struct k_sock *s = &__mv_socks[k];
-		if (s->state == K_SK_FREE || s->type == MV_NET_FETCH || s->type == MV_NET_PLAY) continue;   /* the ZiFi32's */
+		if (s->state == K_SK_FREE || s->type >= MV_NET_FETCH) continue;   /* the ZiFi32's */
 		int id = link_of[k];
 		struct link *l = id >= 0 ? &L[id] : 0;
 		mv_forbid();
@@ -809,6 +834,29 @@ static void z_wdata(const uint8_t *b, uint32_t n)                 /* WRITE_DATA 
 	zcs(1); zx(0x03); zx(0xFF); zx(0xFF);
 	for (uint32_t i = 0; i < n; i++) zx(b[i]);
 	for (uint32_t i = n; i & 3; i++) zx(0);
+	zcs(0);
+	z_end(0x07);
+	Z.moved = 1;
+}
+/* О70: the same by words from / to an even address (the high byte first on the wire): 16 KB in half the time */
+static void z_rwords(uint8_t *b, uint32_t n)
+{
+	uint16_t *w = (uint16_t *)b;
+	zcs(1); zx(0x04); zx(0xFF); zx(0xFF);
+	for (uint32_t i = n >> 1; i; i--) { NET_SPI_DATA16 = 0xFFFF; *w++ = NET_SPI_DATA16; }
+	if (n & 1) *(uint8_t *)w = zx(0xFF);
+	zcs(0);
+	z_end(0x08);
+	Z.moved = 1;
+}
+static void z_wwords(const uint8_t *b, uint32_t n)
+{
+	const uint16_t *w = (const uint16_t *)b;
+	zcs(1); zx(0x03); zx(0xFF); zx(0xFF);
+	for (uint32_t i = n >> 1; i; i--) NET_SPI_DATA16 = *w++;
+	if (n & 1) zx(*(const uint8_t *)w);
+	for (uint32_t i = n; i & 3; i++) zx(0);
+	(void)NET_SPI_DATA;
 	zcs(0);
 	z_end(0x07);
 	Z.moved = 1;
@@ -1116,6 +1164,222 @@ static void p_ctl_answer(uint8_t s)
 	p_ctl_done(r);
 }
 
+static void z_unjoined(void);
+
+/* ---------------------------------------------------------------- О70: a program's module */
+static struct k_sock *m_sock(void) { return M.sock >= 0 ? &__mv_socks[M.sock] : 0; }
+
+static void m_end(int32_t err)          /* nothing of it at the ESP32: its socket ends (closed: freed) */
+{
+	struct k_sock *k = m_sock();
+	mv_forbid();
+	if (k && k->state != K_SK_FREE) {
+		if (k->state != K_SK_DOWN) sock_set(k, K_SK_DOWN, (int16_t)err);
+		if (k->gone) __mv_sock_free(k);
+	}
+	M.sock = -1;
+	M.phase = M_OFF;
+	M.have = M.orphan = 0;
+	mv_permit();
+}
+
+static void m_fail(int32_t err)         /* it does not start: its object deleted first */
+{
+	M.err = err;
+	if (M.have) { M.phase = M_DEL; M.sent = 0; }
+	else m_end(err);
+}
+
+static void m_lost(int32_t err)         /* the ESP32 restarted / is gone, its objects with it */
+{
+	M.swept = 0;
+	if (M.phase != M_OFF) m_end(err);
+}
+
+static void m_answer(uint8_t status, uint32_t n)
+{
+	uint8_t a[5] = { status };
+	put32(a + 1, n);
+	M.n = n;
+	z_cmd(Z_MPUT, 0x2C, a, sizeof a, 5000000);
+}
+
+static void m_handle_cmd(uint8_t op, uint8_t cmd, uint32_t limit)   /* OBJ_HANDLE at 0B */
+{
+	uint8_t a[10] = { 0 };
+	a[9] = M.handle;
+	z_cmd(op, cmd, a, sizeof a, limit);
+}
+
+/* its next step (1: a command sent, or nothing else may be sent now) */
+static int m_schedule(uint64_t now)
+{
+	struct k_sock *k = m_sock();
+	int gone = k && k->gone;
+	if (M.phase == M_OFF) {
+		uint32_t i;
+		mv_forbid();
+		for (i = 0; i < K_NSOCK; i++) {
+			struct k_sock *o = &__mv_socks[i];
+			if (o->type != MV_NET_MODULE || o->state == K_SK_FREE) continue;
+			if (o->gone) __mv_sock_free(o);
+			else if (o->state == K_SK_CONNECTING) break;
+		}
+		mv_permit();
+		if (i == K_NSOCK) return 0;
+		M.sock = (int8_t)i;
+		M.have = M.sent = M.tries = 0;
+		uint8_t a[5] = { 3 };                           /* OBJ_TYPE_ELF */
+		put32(a + 1, M.size);
+		M.phase = M_WRITE;
+		z_cmd(Z_MMAKE, 0xE0, a, sizeof a, 5000000);
+		return 1;
+	}
+	if (gone && M.phase < M_RUN) m_fail(0);                 /* closed while it was being loaded */
+	switch (M.phase) {
+	case M_OFF: return 0;                                   /* m_fail: there was no object */
+	case M_WRITE: {
+		uint8_t a[10] = { 0 };
+		M.n = M.size - M.sent < P_PIECE ? M.size - M.sent : P_PIECE;
+		put32(a + 1, M.n);
+		put32(a + 5, M.sent);
+		a[9] = M.handle;
+		z_cmd(Z_MWRITE, 0xE1, a, sizeof a, 5000000);
+		return 1;
+	}
+	case M_LOAD: m_handle_cmd(Z_MLOAD, 0xD0, 60000000); return 1;   /* D0: the Wi-Fi stays (D1's EXCLUSIVE parks it) */
+	case M_STATE: z_cmd(Z_MSTATE, 0x2E, 0, 0, 2000000); return 1;
+	case M_CONN:
+		if (now >= M.next) z_cmd(Z_MCONN, 0x16, 0, 0, 35000000);
+		return 1;
+	case M_IP:
+		if (now >= M.next) z_cmd(Z_MIP, 0x19, 0, 0, 2000000);
+		return 1;
+	case M_START: z_str(Z_MSTART, 0x28, M.arg); return 1;
+	case M_RUN:
+		if (gone) {
+			if (k->mode != K_MQ_NONE) { k->mode = K_MQ_NONE; k->in_len = 0; m_answer(1, 0); return 1; }
+			M.phase = M_STOP;
+			return m_schedule(now);
+		}
+		if (k->mode == K_MQ_REPLY) { M.last = now; m_answer((uint8_t)k->port, k->out_len); return 1; }
+		if (k->mode != K_MQ_NONE || now < M.next) return 0;
+		if (now - M.alive > 1000000) { M.alive = now; z_cmd(Z_MALIVE, 0x2E, 0, 0, 2000000); return 1; }
+		M.next = now + (now - M.last < 300000 ? 1000 : 10000);
+		z_cmd(Z_MPOLL, 0x2A, 0, 0, 2000000);
+		return 1;
+	case M_STOP: M.until = now + 30000000; z_cmd(Z_MSTOP, 0x29, 0, 0, 5000000); return 1;
+	case M_DRAIN:                                           /* until it is idle: what it still asks is refused */
+		if (M.reask) { M.reask = 0; z_cmd(Z_MPOLL, 0x2A, 0, 0, 2000000); return 1; }
+		if (now < M.next) return 1;
+		M.next = now + 10000;
+		z_cmd(Z_MDRAIN, 0x2E, 0, 0, 2000000);
+		return 1;
+	case M_DEL:
+		if (M.orphan) M.handle = (uint8_t)M.sent++;
+		m_handle_cmd(Z_MDEL, 0xE3, 5000000);
+		return 1;
+	}
+	return 0;
+}
+
+static void m_done(uint8_t op, uint8_t s)      /* the answer to one of its commands */
+{
+	int ok = s == 0x01;
+	struct k_sock *k = m_sock();
+	uint64_t now = mv_time_us();
+	switch (op) {
+	case Z_MSWEEP:                                          /* an older firmware (80): none */
+		M.swept = 1;
+		if (ok && (z_r32(3) & 1)) { M.orphan = M.have = 1; M.sent = 0; M.err = 0; M.phase = M_STOP; }
+		break;
+	case Z_MMAKE:
+		if (!ok) { m_end(z_err(s)); break; }
+		z_regs(0x0B, &M.handle, 1);
+		M.have = 1;
+		break;
+	case Z_MWRITE:
+		if (!ok) { m_fail(z_err(s)); break; }
+		M.sent += M.n;
+		if (M.sent >= M.size) M.phase = M_LOAD;
+		break;
+	case Z_MLOAD:
+		if (!ok) { m_fail(s == 0x99 ? MV_ENOMEM : MV_ENOEXEC); break; }
+		M.phase = M_STATE;
+		break;
+	case Z_MSTATE:                                          /* bit 0: the firmware took it as its module */
+		if (!ok || !(z_r32(3) & 1)) { m_fail(MV_ENOEXEC); break; }
+		M.phase = M_CONN;
+		M.next = 0;
+		break;
+	case Z_MCONN:
+		if (ok) { M.phase = M_IP; M.next = 0; M.until = now + 20000000; }
+		else if (++M.tries >= 5) { z_unjoined(); m_fail(MV_ENETDOWN); }
+		else M.next = now + 1000000;
+		break;
+	case Z_MIP: {
+		uint8_t a[4];
+		z_regs(0x30, a, 4);
+		uint32_t ip = (uint32_t)a[0] << 24 | (uint32_t)a[1] << 16 | (uint32_t)a[2] << 8 | a[3];
+		if (ok && ip) { Z.ip = ip; Z.joined = 1; M.phase = M_START; }
+		else if (now > M.until) { z_unjoined(); m_fail(MV_ENETDOWN); }
+		else M.next = now + 200000;
+		break;
+	}
+	case Z_MSTART:
+		if (!ok) { m_fail(MV_ENOEXEC); break; }
+		M.phase = M_RUN;
+		M.next = 0;
+		M.last = M.alive = now;
+		M.elf = 0;
+		mv_forbid();
+		if (k && k->state == K_SK_CONNECTING) sock_set(k, K_SK_OPEN, 0);
+		mv_permit();
+		break;
+	case Z_MALIVE:                                          /* bit 1: it runs */
+		if (ok && !(z_r32(3) & 2)) { M.err = 0; M.phase = M_DEL; }
+		break;
+	case Z_MPOLL: {
+		uint8_t v[5];
+		z_regs(0x02, v, 5);
+		if (!ok || !v[0]) break;
+		uint32_t n = le32(v + 1);
+		M.last = now;
+		if (M.phase != M_RUN || !n || n > MV_NET_MODULE_REQ || !k || k->gone) { M.reask = 1; m_answer(1, 0); break; }
+		M.n = 0;
+		z_cmd(Z_MGET, 0x2B, 0, 0, 5000000);
+		break;
+	}
+	case Z_MGET:                                            /* no data: it has given up meanwhile */
+		if (!ok || !M.n || !k) break;
+		{
+			uint8_t v;
+			z_regs(0x36, &v, 1);                    /* VFS_OP: the request's number */
+			mv_forbid();
+			k->buf[0] = v;
+			k->in_len = (uint16_t)M.n;
+			k->mode = K_MQ_HERE;
+			__mv_sock_wake(k);
+			mv_permit();
+		}
+		break;
+	case Z_MPUT:
+		M.next = 0;                                     /* the next request comes at once, most likely */
+		if (M.phase == M_RUN && k && k->mode == K_MQ_REPLY) k->mode = K_MQ_NONE;
+		break;
+	case Z_MSTOP: M.phase = M_DRAIN; M.next = 0; M.reask = 1; break;
+	case Z_MDRAIN:
+		if (!ok || !(z_r32(3) & 2) || now > M.until) M.phase = M_DEL;
+		else M.reask = 1;
+		break;
+	case Z_MDEL:
+		if (M.orphan && M.sent < M_HANDLES) break;
+		if (!ok && !M.orphan) M.swept = 0;              /* it stays (still at work): looked at again */
+		m_end(M.err);
+		break;
+	}
+}
+
 /* ---------------------------------------------------------------- the ZiFi32: what is going on */
 static struct k_sock *z_fetch_sock(void) { return Z.fetch >= 0 ? &__mv_socks[Z.fetch] : 0; }
 
@@ -1139,6 +1403,7 @@ static void z_restarted(void)           /* STATUS 7E: the Wi-Fi and the stream a
 	Z.op = Z_NONE;
 	z_lost(MV_ECONNRESET);
 	p_lost(MV_ECONNRESET);
+	m_lost(MV_ECONNRESET);
 	if (Z.req) { req_end(Z.req, MV_EIO); Z.req = 0; }
 }
 
@@ -1149,6 +1414,7 @@ static void z_gone(void)                /* no answer: no module */
 	Z.op = Z_NONE;
 	z_lost(MV_ECONNRESET);
 	p_lost(MV_ENODEV);
+	m_lost(MV_ENODEV);
 	SND_ESP = 0;                            /* its inputs: not mixed */
 	if (Z.req) { req_end(Z.req, MV_ENODEV); Z.req = 0; }
 	Z.last_probe = mv_time_us();
@@ -1193,6 +1459,11 @@ static void z_timeout(void)
 	if (op == Z_NAME || op == Z_PWD || op == Z_CONN || op == Z_IP) z_join_failed(MV_ETIMEDOUT);
 	if (op == Z_PCTL) p_ctl_done(MV_ETIMEDOUT);
 	else if (op >= Z_PSTART && op <= Z_PPLAY) p_down(MV_ETIMEDOUT);
+	if (op == Z_MSWEEP) M.swept = 1;
+	else if (op >= Z_MMAKE && op <= Z_MSTART) m_fail(MV_ETIMEDOUT);
+	else if (op == Z_MSTOP || op == Z_MDRAIN) M.phase = M_DEL;
+	else if (op == Z_MDEL) { M.swept = 0; m_end(MV_ETIMEDOUT); }
+	else if (op == Z_MPUT || op == Z_MGET) { struct k_sock *mk = m_sock(); if (mk && M.phase == M_RUN) mk->mode = K_MQ_NONE; }
 	if (Z.req) { req_end(Z.req, MV_ETIMEDOUT); Z.req = 0; }
 	/* the module may still be at it: nothing over it until it is idle (or it is gone) */
 	Z.op = Z_IDLE; Z.moved = 0; Z.t0 = mv_time_us(); Z.limit = 70000000;
@@ -1226,6 +1497,12 @@ static void z_progress(void)
 		if (op == Z_URL) z_wdata((const uint8_t *)Z.url, slen(Z.url));
 		else if (op == Z_PURL) z_wdata((const uint8_t *)P.url, slen(P.url));
 		else if ((op == Z_PPUSH || op == Z_PWOBJ) && pk) z_wring(pk, P.n);
+		else if (op == Z_MWRITE && M.elf) z_wwords(M.elf + M.sent, M.n);
+		else if (op == Z_MPUT) {                             /* no bytes: a word all the same (the firmware waits for its DMA) */
+			struct k_sock *mk = m_sock();
+			if (M.n && mk && mk->buf) z_wwords(mk->buf, M.n);
+			else z_wdata((const uint8_t *)"\0\0\0", 4);
+		}
 		else z_wdata(Z.buf, 0);
 		return;
 	}
@@ -1264,6 +1541,11 @@ static void z_progress(void)
 					p += 4 + len;
 				}
 			}
+		} else if (op == Z_MGET) {
+			struct k_sock *mk = m_sock();
+			M.n = mk && mk->buf && n <= K_MOD_BUF ? n : 0;
+			if (M.n) z_rwords(mk->buf, n);
+			else z_rdata(Z.buf, n, 0);
 		} else z_rdata(Z.buf, n, 0);
 		Z.t0 = mv_time_us();                                 /* now READY */
 		return;
@@ -1479,6 +1761,7 @@ static void z_progress(void)
 		P.next_state = 0;                            /* PLAY, its length: TRACK_GET_INFO at once */
 		break;
 	case Z_PCTL: p_ctl_answer(s); break;
+	default: if (op >= Z_MSWEEP) m_done(op, s); break;
 	case Z_PQUIET1: z_cmd(Z_PQUIET2, 0xA2, 0, 0, 2000000); break;   /* TRACK_STOP */
 	case Z_PQUIET2: P.quiet = 1; break;
 	case Z_PCLOSE: break;
@@ -1573,6 +1856,8 @@ static void z_schedule(void)
 	/* Н2.2: the sound of a run before (the module keeps playing over an OS restart) stopped first: AUDIO_STOP, then
 	 * TRACK_STOP; then it is mixed (z_step) */
 	if (!P.quiet) { z_cmd(Z_PQUIET1, 0x96, 0, 0, 2000000); return; }
+	if (!M.swept && M.phase == M_OFF) { z_cmd(Z_MSWEEP, 0x2E, 0, 0, 2000000); return; }   /* О70: a module of a run before? */
+	if (M.phase != M_RUN && (M.phase != M_OFF || (Z.joined && !Z.adopt)) && m_schedule(now)) return;
 	/* fetch sockets: a gone one is freed once nothing of it is at the module; a new connecting one taken */
 	mv_forbid();
 	for (int i = 0; i < K_NSOCK; i++) {
@@ -1602,6 +1887,7 @@ static void z_schedule(void)
 	if (Z.arun && (gone || !k) && !Z.acancel) { Z.acancel = 1; z_cmd(Z_ACANCEL, 0x32, 0, 0, 2000000); return; }
 	/* a look now and then: joined (by another core, kept over a core load)? still? */
 	if (Z.adopt || now - Z.last_check > 1000000) { Z.last_check = now; z_cmd(Z_CHECK, 0x11, 0, 0, 2000000); return; }
+	if (M.phase == M_RUN && m_schedule(now)) return;         /* О70: its requests first */
 	if (!Z.ainfo) { Z.ainfo = 1; z_cmd(Z_AINFO, 0x33, 0, 0, 2000000); return; }   /* Н3.1: the asynchronous HTTP? */
 	if (!Z.tried_file) z_read_file();
 	struct req *r = 0;
@@ -1661,15 +1947,19 @@ static void z_step(void)
 {
 	if (Z.op != Z_NONE) z_progress();
 	if (Z.op == Z_NONE) z_schedule();
+	for (uint64_t t = mv_time_us(); M.phase == M_RUN && Z.op >= Z_MPOLL && mv_time_us() - t < 3000;) {   /* О70: answered at once: no sleep between */
+		z_progress();
+		if (Z.op == Z_NONE) { z_schedule(); t = mv_time_us(); }
+	}
 	if (Z.op == Z_NONE && !Z.present) {      /* none: its requests and fetches fail */
 		Z.probing = 0;
 		mv_forbid();
 		for (int i = 0; i < NREQ; i++) if (reqs[i].state == Q_QUEUED && reqs[i].mod == MV_NET_ESP32) req_end(&reqs[i], MV_ENODEV);
 		for (int i = 0; i < K_NSOCK; i++) {
 			struct k_sock *s = &__mv_socks[i];
-			if ((s->type != MV_NET_FETCH && s->type != MV_NET_PLAY) || s->state == K_SK_FREE) continue;
+			if (s->type < MV_NET_FETCH || s->state == K_SK_FREE) continue;
 			if (s->state == K_SK_CONNECTING) sock_set(s, K_SK_DOWN, MV_ENODEV);
-			if (s->gone) { __mv_sock_free(s); if (Z.fetch == i) Z.fetch = -1; if (P.sock == i) P.sock = -1; }
+			if (s->gone) { __mv_sock_free(s); if (Z.fetch == i) Z.fetch = -1; if (P.sock == i) P.sock = -1; if (M.sock == i) M.sock = -1; }
 		}
 		mv_permit();
 		if (P.ctl_state == Q_QUEUED) p_ctl_done(MV_ENODEV);
@@ -1691,6 +1981,8 @@ static int32_t task_main(void *arg)
 	Z.probing = 1;
 	for (uint32_t i = 0; i < sizeof P; i++) ((volatile uint8_t *)&P)[i] = 0;
 	P.sock = -1;
+	for (uint32_t i = 0; i < sizeof M; i++) ((volatile uint8_t *)&M)[i] = 0;
+	M.sock = -1;
 	K_PUB->net_mask = K_SIG_NET;
 	K_PUB->net_task = mv_task_self();
 	N.task = K_PUB->net_task;
@@ -1711,7 +2003,7 @@ static int32_t task_main(void *arg)
 			for (int i = 0; i < NREQ; i++) if (reqs[i].state == Q_QUEUED && reqs[i].mod == MV_NET_ESP8266) req_end(&reqs[i], reqs[i].op == R_SCAN || reqs[i].op == R_JOIN || reqs[i].op == R_LEAVE ? MV_ENODEV : MV_ENETDOWN);
 			for (int k = 0; k < K_NSOCK; k++) {
 				struct k_sock *s = &__mv_socks[k];
-				if (s->type == MV_NET_FETCH || s->type == MV_NET_PLAY) continue;
+				if (s->type >= MV_NET_FETCH) continue;
 				if (s->state == K_SK_CONNECTING) sock_set(s, K_SK_DOWN, MV_ENETDOWN);
 				if (s->state != K_SK_FREE && s->gone) __mv_sock_free(s);
 			}
@@ -1723,6 +2015,8 @@ static int32_t task_main(void *arg)
 		if (Z.op != Z_NONE) us = 2000;
 		else if (Z.present && us > 200000) us = 200000;
 		if (P.sock >= 0 && us > 10000) us = 10000;    /* Н2.2: its state and spectrum read now and then */
+		if (M.phase != M_OFF && us > 10000) us = 10000;
+		if (M.phase == M_RUN && us > 1000 && mv_time_us() - M.last < 300000) us = 1000;   /* О70: at work */
 		if (arm()) continue;
 		mv_wait(K_SIG_NET, us);
 	}
@@ -2037,7 +2331,7 @@ int32_t mv_net_fetch(const char *url, struct mv_net_fetch *f)
 		mv_forbid();
 		for (int i = 0; i < K_NSOCK; i++) {
 			const struct k_sock *o = &__mv_socks[i];
-			if (o->type != MV_NET_FETCH || o->state == K_SK_FREE) continue;
+			if ((o->type != MV_NET_FETCH && o->type != MV_NET_MODULE) || o->state == K_SK_FREE) continue;   /* О70: a module has the ZiFi32 alone */
 			if (o->gone) closing = 1; else open = 1;
 		}
 		mv_permit();
@@ -2050,7 +2344,7 @@ int32_t mv_net_fetch(const char *url, struct mv_net_fetch *f)
 	mv_forbid();
 	int busy = 0;
 	struct k_sock *s = __mv_sock_of(fd, 0);
-	for (int i = 0; i < K_NSOCK; i++) busy += &__mv_socks[i] != s && __mv_socks[i].type == MV_NET_FETCH && __mv_socks[i].state != K_SK_FREE;
+	for (int i = 0; i < K_NSOCK; i++) busy += &__mv_socks[i] != s && (__mv_socks[i].type == MV_NET_FETCH || __mv_socks[i].type == MV_NET_MODULE) && __mv_socks[i].state != K_SK_FREE;
 	if (busy) { mv_permit(); mv_close(fd); return MV_EBUSY; }
 	for (uint32_t i = 0; i <= n; i++) Z.url[i] = url[i];
 	s->total = MV_NET_FETCH_UNKNOWN;
@@ -2084,7 +2378,7 @@ static int play_others(const struct k_sock *self)   /* forbidden: 1 one open, 2 
 	int r = 0;
 	for (int i = 0; i < K_NSOCK; i++) {
 		const struct k_sock *o = &__mv_socks[i];
-		if (o == self || o->type != MV_NET_PLAY || o->state == K_SK_FREE) continue;
+		if (o == self || (o->type != MV_NET_PLAY && o->type != MV_NET_MODULE) || o->state == K_SK_FREE) continue;   /* О70: a module has the ZiFi32 alone */
 		if (!o->gone) return 1;
 		r = 2;
 	}
@@ -2242,4 +2536,111 @@ mv_err_t mv_net_play_vis(int32_t fd, uint8_t *lv)
 	mv_permit();
 	if (idle) __mv_net_kick();
 	return 0;
+}
+
+/* ---------------------------------------------------------------- О70: a module of the program in the ZiFi32 */
+static struct k_sock *module_of(int32_t fd)     /* forbidden: the caller's module socket, NULL: not one */
+{
+	struct k_sock *s = __mv_sock_of(fd, 0);
+	return s && s->type == MV_NET_MODULE ? s : 0;
+}
+
+static int zifi_users(const struct k_sock *self)    /* forbidden: 1 a fetch, a sound or a module open, 2 one being closed */
+{
+	int r = 0;
+	for (int i = 0; i < K_NSOCK; i++) {
+		const struct k_sock *o = &__mv_socks[i];
+		if (o == self || o->type < MV_NET_FETCH || o->state == K_SK_FREE) continue;
+		if (!o->gone) return 1;
+		r = 2;
+	}
+	return r;
+}
+
+int32_t mv_net_module(const void *elf, uint32_t size, const char *arg)
+{
+	if (!elf || !arg) return MV_EFAULT;
+	const uint8_t *e = elf;
+	uint32_t n = slen(arg);
+	if (!n || n > 32 || (uint32_t)e & 1) return MV_EINVAL;
+	if (size < 52 || size > 1u << 20 || e[0] != 0x7F || e[1] != 'E' || e[2] != 'L' || e[3] != 'F') return MV_ENOEXEC;
+	if (!K_PUB->net_task) return MV_ENOSYS;
+	settle();
+	if (!Z.present) return MV_ENODEV;
+	if (!Z.joined) return MV_ENETDOWN;
+	for (int t = 0;; t++) {                 /* one closed just now: being stopped (a module: up to 30 s) */
+		mv_forbid();
+		int b = zifi_users(0);
+		mv_permit();
+		if (b == 1) return MV_EBUSY;
+		if (!b || t >= 3500) break;
+		mv_sleep_us(10000);
+	}
+	int32_t fd = __mv_sock_new(MV_NET_MODULE);
+	if (fd < 0) return fd;
+	mv_forbid();
+	struct k_sock *s = __mv_sock_of(fd, 0);
+	if (zifi_users(s)) { mv_permit(); mv_close(fd); return MV_EBUSY; }
+	M.elf = e;
+	M.size = size;
+	for (uint32_t i = 0; i <= n; i++) M.arg[i] = arg[i];
+	s->state = K_SK_CONNECTING;
+	__mv_net_kick();
+	for (;;) {                              /* a break: closed; the task sees it before its next piece */
+		if (s->state != K_SK_CONNECTING) {
+			int32_t r = s->state == K_SK_OPEN ? 0 : s->err ? s->err : MV_EIO;
+			mv_permit();
+			if (r) { mv_close(fd); return r; }
+			return fd;
+		}
+		if (__mv_sock_wait(s, 20000)) { mv_close(fd); return MV_EINTR; }
+		mv_forbid();
+		s = module_of(fd);
+		if (!s) { mv_permit(); return MV_EBADF; }
+	}
+}
+
+int32_t mv_net_module_next(int32_t fd, void *buf, uint32_t cap, uint32_t ms)
+{
+	if (!buf) return MV_EFAULT;
+	uint64_t end = mv_time_us() + (uint64_t)ms * 1000;
+	for (;;) {
+		mv_forbid();
+		struct k_sock *s = module_of(fd);
+		int32_t r = MV_EAGAIN;                                  /* nothing yet */
+		if (!s) r = MV_EBADF;
+		else if (s->state == K_SK_DOWN) r = s->err;             /* 0: it has ended */
+		else if (s->mode == K_MQ_TAKEN) r = MV_EINVAL;
+		else if (s->mode == K_MQ_HERE) {
+			r = (int32_t)s->in_len;
+			if ((uint32_t)r > cap) r = MV_EMSGSIZE;
+			else {
+				s->mode = K_MQ_TAKEN;
+				s->in_len = 0;
+				memcpy(buf, s->buf, (uint32_t)r);
+			}
+		}
+		if (r != MV_EAGAIN) { mv_permit(); return r; }
+		uint64_t now = mv_time_us();
+		if (now >= end) { mv_permit(); return MV_ETIMEDOUT; }
+		if (__mv_sock_wait(s, end - now < 20000 ? (uint32_t)(end - now) : 20000)) return MV_EINTR;
+	}
+}
+
+mv_err_t mv_net_module_reply(int32_t fd, uint32_t status, const void *buf, uint32_t n)
+{
+	if (n && !buf) return MV_EFAULT;
+	if (status > 255 || n > MV_NET_MODULE_REPLY) return MV_EINVAL;
+	mv_forbid();
+	struct k_sock *s = module_of(fd);
+	mv_err_t r = !s ? MV_EBADF : s->state == K_SK_DOWN ? (s->err ? s->err : MV_EPIPE) : s->mode != K_MQ_TAKEN ? MV_EINVAL : 0;
+	if (!r) {
+		memcpy(s->buf, buf, n);
+		s->out_len = (uint16_t)n;
+		s->port = (uint16_t)status;
+		s->mode = K_MQ_REPLY;
+		__mv_net_kick();
+	}
+	mv_permit();
+	return r;
 }
