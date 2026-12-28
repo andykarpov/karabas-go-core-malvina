@@ -130,6 +130,9 @@ Norton Commander and Far. Tab goes between the panels, Enter opens, the F keys a
 view, F4 — edit, F5 — copy, F6 — move or rename, F7 — a new folder, F8 — delete, F9 — the menu, F10 — quit; F2 —
 the user menu. Ctrl+O hides the panels and shows the shell.
 
+Alt+F1 and Alt+F2 change the volume of the left and the right panel. "Another FTP server…" is there too: the server opens in
+the panel as a folder does, files and folders are copied both ways. FTP encrypts neither the files nor the password.
+
 ![Malvina Commander](../img/en/commander.png)
 
 `edit FILE` is a text editor in the terminal (F4 in `mc` opens it too). The top line shows the file name, the line
@@ -217,6 +220,17 @@ the updates of the system too. A copy of your own needs `catalog.txt`, `system.t
 `http://karabas.uk/store/malvina/`, unchanged: the signature is checked here as well.
 
 You can also put a program on the card yourself, in `/sd2/malvina/Programs`: it appears in the menu with the others.
+
+## File Sharing
+
+"File Sharing" ("Programs", "Internet") shows the card SD2 to your home network as a folder. It needs the ZiFi32 (Karabas
+Mini G). Press "Turn on" and open the address from the window on a computer: `\\192.168.1.120\SD2` in Windows,
+`smb://192.168.1.120/SD2` in Linux and macOS. Closing the window stops the server.
+
+- There is no password: while the server is on, the card is open to all in your network, the programs' settings in
+  `malvina/Settings` too. The tick "Read only" forbids changes from the network.
+- Windows 11 Pro does not let guests in until it is set up; the program's "Help" says how.
+- Copy from one computer at a time.
 
 ## Settings
 
