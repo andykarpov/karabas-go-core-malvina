@@ -101,8 +101,13 @@ Ctrl+C прерывает программу, Ctrl+D закрывает обол
 | файлы и папки | `ls`, `cp`, `mv`, `rm`, `mkdir`, `rmdir`, `touch`, `find`, `du`, `df`, `pwd`, `basename`, `dirname` |
 | текст | `cat`, `more`, `less`, `head`, `tail`, `grep`, `sort`, `uniq`, `cut`, `tr`, `wc`, `tee`, `diff`, `cmp`, `hexdump`, `echo`, `seq` |
 | процессы | `ps`, `kill`, `sleep`, `env`, `which`, `xargs`, `date`, `true`, `false` |
-| сеть | `ping`, `host`, `nslookup`, `ifconfig`, `wget`, `curl`, `nc`, `telnet`, `ftp` |
+| сеть | `ping`, `host`, `nslookup`, `ifconfig`, `wget`, `curl`, `nc`, `telnet`, `ftp`, `ssh` |
 | программы | `mc`, `edit`, `lua`, `basic`, `code` (`mcode`) |
+
+`ssh имя@сервер` открывает оболочку другой машины (или выполняет одну команду: `ssh имя@сервер uptime`). Вход — по паролю;
+ключ сервера показывается при первом входе и запоминается в `System/Settings/ssh_hosts.cfg`, с другим ключом `ssh` не войдёт.
+Соединение готовится 5–10 секунд: шифрует сам 68000. Нужен сервер с ключом RSA или ECDSA (только Ed25519 — не подойдёт).
+Enter, затем `~.` — разорвать связь.
 
 `code` (или `mcode`) — Malvina Code, шуточный ИИ-помощник в духе Claude Code: спросите что угодно, он «подумает» и
 ответит одной из заготовленных заранее фраз; `/help` — его команды, Ctrl+C — выход. `/online` (или `code --online`)

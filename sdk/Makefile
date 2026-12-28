@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi o70mod o70share o70ftp n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o59tiles o5pipe \
+	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi o70mod o70share o70ftp o70ssh n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o59tiles o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather o42dock o46plasma o46videotex o49bbs o65news o64mesh o67tnfs o67zx o68mail o53rip o54nap apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
@@ -994,8 +994,8 @@ O5CS := tests/o5cmd
 CMDAPP := apps/cmd
 FTPCORE := apps/common/ftpcore.c                       # О70.3 the FTP client's core: the command ftp, mc
 CMDS := echo cat head wc ls mkdir rm cp mv grep find ps kill df date tail more less touch rmdir pwd basename dirname sleep true false sort uniq cut tr tee seq env which xargs du cmp diff hexdump \
-        ping host nslookup ifconfig wget curl nc telnet ftp
-CMDNET := ping host nslookup ifconfig wget curl nc telnet ftp date   # Н1.6: with the net library (libc's sockets call it too)
+        ping host nslookup ifconfig wget curl nc telnet ftp ssh
+CMDNET := ping host nslookup ifconfig wget curl nc telnet ftp ssh date   # Н1.6: with the net library (libc's sockets call it too)
 # Н1.3 lib tls (also defined below): here for the commands' rule (wget, curl)
 N1T := $(ROOT)/build/n1tlsc
 CMDTLS := wget curl                                    # Н1.6: with lib tls (https:// without the ZiFi32)
@@ -1284,11 +1284,24 @@ $(O5C)/ftpcore.o: $(FTPCORE) apps/common/ftpcore.h
 	@mkdir -p $(O5C)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote apps/common -c -o $@ $<
 $(O5C)/ftp.mvx: $(O5C)/ftpcore.o apps/common/ftpcore.h
+BSSL := third_party/bearssl-7bea48e                    # also defined below, for lib tls
+BSSLB := $(ROOT)/build/bearssl
+SSHCORE := apps/common/sshcore.c                       # О70.4 the SSH client's core
+$(O5C)/sshcore.o: $(SSHCORE) apps/common/sshcore.h
+	@mkdir -p $(O5C)
+	$(CC) $(OSCFLAGS) -iquote apps/common -I$(BSSL)/inc -c -o $@ $<
+$(O5C)/ssh.mvx: $(O5C)/sshcore.o apps/common/sshcore.h $(BSSLB)/libbearssl.a $(KB)/exec.h
+ifneq ($(SSH_OUT),)                                     # tests/o70ssh/mutants.sh: a mutant's ssh.c, its own directory
+$(SSH_OUT).mvx: $(SSH_SRC)
+	$(CC) $(OSCFLAGS) -w -Ios/include -I$(KB) -I$(CMDAPP) -iquote apps/common -I$(BSSL)/inc -c -o $(SSH_OUT).o $<
+	$(O2LD) -o $(SSH_OUT).elf $(OP)/crt0.o $(SSH_OUT).o $(O5C)/cmd.o $(O5C)/sshcore.o $(BSSLB)/libbearssl.a $(OPIMP) $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(SSH_OUT).elf $@ --name ssh --stack 16384 --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/net.imp >/dev/null
+endif
 $(CMDMVX): $(O5C)/%.mvx: $(CMDAPP)/%.c $(O5C)/cmd.o $(O5C)/tree.o $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld $(KB)/locale.h os/include/l10n.h os/include/theme.h $(KB)/net.h $(N1T)/tab/tls.imp
-	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(N1T)/tab -I$(CMDAPP) -iquote apps/common -c -o $(O5C)/$*.o $<
-	$(O2LD) -o $(O5C)/$*.elf $(OP)/crt0.o $(O5C)/$*.o $(O5C)/cmd.o $(if $(filter $*,$(CMDTREE)),$(O5C)/tree.o) $(if $(filter $*,ftp),$(O5C)/ftpcore.o) $(OPIMP) $(if $(filter $*,$(CMDLOC)),$(KB)/locale_imports.ld) \
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(N1T)/tab -I$(CMDAPP) -iquote apps/common $(if $(filter $*,ssh),-I$(BSSL)/inc) -c -o $(O5C)/$*.o $<
+	$(O2LD) -o $(O5C)/$*.elf $(OP)/crt0.o $(O5C)/$*.o $(O5C)/cmd.o $(if $(filter $*,$(CMDTREE)),$(O5C)/tree.o) $(if $(filter $*,ftp),$(O5C)/ftpcore.o) $(if $(filter $*,ssh),$(O5C)/sshcore.o $(BSSLB)/libbearssl.a) $(OPIMP) $(if $(filter $*,$(CMDLOC)),$(KB)/locale_imports.ld) \
 		$(if $(filter $*,$(CMDNET)),$(KB)/net_imports.ld) $(if $(filter $*,$(CMDTLS)),$(N1T)/tab/tls_imports.ld)
-	python3 tools/mkmvx2.py $(O5C)/$*.elf $@ --name $* --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp $(if $(filter $*,$(CMDLOC)),--imp $(KB)/locale.imp) \
+	python3 tools/mkmvx2.py $(O5C)/$*.elf $@ --name $* $(if $(filter $*,ssh),--stack 16384) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp $(if $(filter $*,$(CMDLOC)),--imp $(KB)/locale.imp) \
 		$(if $(filter $*,$(CMDNET)),--imp $(KB)/net.imp) $(if $(filter $*,$(CMDTLS)),--imp $(N1T)/tab/tls.imp) >/dev/null
 # О18 Malvina Code (apps/mcode): code.mvx (in the image also as mcode.mvx), the shell's line editor and cmd.c with it;
 # o18mcode: the test on the host (tests/o18mcode: a pty, the terminal's VT model, mutants of code.c / mtext.c)
@@ -3363,6 +3376,27 @@ $(O9)/o9mc.mvx: $(O9MS)/mcmain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) 
 o9mc: $(O9)/o9mc.mvx $(O9)/mc.mvx $(O9)/edit.mvx $(O5M)/commander.mvx $(O5M)/disk.img $(O3)/sd2a.img $(EMU) $(O9MS)/mccheck.py $(O9MS)/run.sh
 	@$(O9MS)/run.sh $(O9) $(EMU) $(O5M)/disk.img $(O9)/mc.mvx "$(MAKE) -s -C $(CURDIR) mc-mut" $(O3)/sd2a.img
 .PHONY: o9mc
+
+# О70.4 o70ssh: the SSH client's core on the PC (tests/o70ssh/core.sh), BearSSL built for the PC
+O70H := tests/o70ssh
+O70HB := $(ROOT)/build/o70ssh
+BSSLHOBJ := $(patsubst $(BSSL)/src/%.c,$(O70HB)/o/%.o,$(BSSLSRC))
+$(O70HB)/o/%.o: $(BSSL)/src/%.c
+	@mkdir -p $(dir $@)
+	@gcc -O1 -w -I$(BSSL)/inc -I$(BSSL)/src -c -o $@ $<
+$(O70HB)/libbearssl.a: $(BSSLHOBJ)
+	@rm -f $@
+	@ar rcs $@ $^
+
+$(O70HB)/o70ssh.mvx: $(O70H)/sshmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/net.h ld/mvx.ld
+	@mkdir -p $(O70HB)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O70HB)/sshmain.o $(O70H)/sshmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O70HB)/blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O70HB)/o70ssh.elf $(KOBJ) $(O70HB)/sshmain.o $(O70HB)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O70HB)/o70ssh.elf $@ --cross $(CROSS) >/dev/null
+o70ssh: $(O70HB)/o70ssh.mvx $(O5C)/ssh.mvx $(O70HB)/libbearssl.a $(O5M)/disk.img $(EMU) tests/o65news/newscheck.py $(wildcard $(O70H)/*.* $(O70H)/ref/*)
+	@$(O70H)/run.sh $(O70HB) $(EMU) $(O5M)/disk.img $(O5C)/ssh.mvx $(O70HB)/libbearssl.a "$(MAKE)"
+.PHONY: o70ssh
 
 # О70.3 o70ftp: an FTP server in a panel of Malvina Commander (tests/o70ftp); common/ftpcore.c and mc/fjob.c on the PC
 O70F := tests/o70ftp
