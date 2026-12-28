@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi o70mod n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o59tiles o5pipe \
+	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi o70mod o70share n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o59tiles o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather o42dock o46plasma o46videotex o49bbs o65news o64mesh o67tnfs o67zx o68mail o53rip o54nap apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
@@ -841,7 +841,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := apps/power/ru.cat apps/devices/ru.cat os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/catalog/ru.cat apps/basic/ru.cat apps/mcode/ru.cat apps/burrow/ru.cat apps/plasma/ru.cat apps/videotex/ru.cat apps/bbs/ru.cat apps/weather/ru.cat apps/news/ru.cat apps/tnfs/ru.cat apps/mail/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images) apps/mesh/ru.cat
+RUCATS := apps/power/ru.cat apps/devices/ru.cat os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/catalog/ru.cat apps/basic/ru.cat apps/mcode/ru.cat apps/burrow/ru.cat apps/plasma/ru.cat apps/videotex/ru.cat apps/bbs/ru.cat apps/weather/ru.cat apps/news/ru.cat apps/tnfs/ru.cat apps/share/ru.cat apps/mail/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images) apps/mesh/ru.cat
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/MalvinaSans-13.mvf $(O4)/badfonts
@@ -1548,6 +1548,20 @@ $(O4)/o67tnfs.mvx: $(O67T)/tnfsmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(K
 o67tnfs: $(O4)/o67tnfs.mvx $(O4)/tnfs.mvx $(O4)/notepad.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) apps/tnfs/ru.cat tests/o65news/newscheck.py $(wildcard $(O67T)/* $(O67T)/ref/*)
 	@$(O67T)/run.sh $(O4) $(EMU) "$(MAKE) -s -C $(CURDIR) tnfs-mut" $(O4)/font.img $(O3)/sd2a.img
 .PHONY: o67tnfs
+# О70 o70share: «Общий доступ» (Share.mvx) with the real server (its source built for the PC: host.cpp) and smbclient; sharecore.c on the PC
+O70S := tests/o70share
+$(O4)/o70smbhost: $(O70S)/mkhost.sh $(O70S)/host.cpp $(wildcard $(O70S)/host/*.h) $(SMB_ELF)
+	@mkdir -p $(O4)
+	nice -n 19 $(O70S)/mkhost.sh $@
+$(O4)/o70share.mvx: $(O70S)/sharemain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/o70main.o $(O70S)/sharemain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/o70blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o70share.elf $(KOBJ) $(O4)/o70main.o $(O4)/o70blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o70share.elf $@ --cross $(CROSS) >/dev/null
+o70share: $(O4)/o70share.mvx $(O4)/share.mvx $(O4)/o70smbhost $(O4)/font.img $(O3)/sd2a.img $(EMU) apps/share/ru.cat tests/o65news/newscheck.py $(wildcard $(O70S)/*.* $(O70S)/ref/*)
+	@$(O70S)/run.sh $(O4) $(EMU) "$(MAKE) -s -C $(CURDIR) share-mut" $(O4)/font.img $(O3)/sd2a.img
+.PHONY: o70share
 # О68 o68mail: «Почта» (Mail.mvx) against mailsrv.py on the PC, over TLS; mailcore.c on the PC (corehost.c, core.sh); by hand: dove.sh
 O68T := tests/o68mail
 $(O4)/o68mail.mvx: $(O68T)/mailmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
@@ -1906,6 +1920,24 @@ tnfs-mut:
 	$(O2LD) -o $(TNFS_OUT).elf $(OP)/crt0.o $(TNFS_OUT).d/tnfs.o $(TNFS_OUT).d/tnfscore.o $(TNFS_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
 	python3 tools/mkmvx2.py $(TNFS_OUT).elf $(TNFS_OUT).mvx --name TNFS --version "$(call PKGVER,tnfs)" --group internet --gui --icon $(TNFSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: tnfs-mut
+# О70 Share.mvx: «Общий доступ» (apps/share; sharecore.c: the answers to the SMB server, on the PC too: o70share; smbelf.S: the server for the
+# ZiFi32; icon.png: docs/sketches/o70_share.py --icon); share-mut: from SHARE_SRC / SHARECORE_SRC into SHARE_OUT.mvx
+SHAREAPP := apps/share
+SMB_ELF := third_party/samba-server-0f9e9f3/SMB.ELF
+SHARE_SRC ?= $(SHAREAPP)/share.c
+SHARECORE_SRC ?= $(SHAREAPP)/sharecore.c
+SHARE_OUT ?= $(O4)/share
+$(O4)/share.mvx: $(SHAREAPP)/share.c $(SHAREAPP)/sharecore.c $(SHAREAPP)/sharecore.h $(SHAREAPP)/smbelf.S $(SMB_ELF) $(SHAREAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/share/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s share-mut SHARE_SRC=$(SHAREAPP)/share.c SHARECORE_SRC=$(SHAREAPP)/sharecore.c SHARE_OUT=$(O4)/share
+share-mut:
+	@mkdir -p $(SHARE_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SHAREAPP) -c -o $(SHARE_OUT).d/share.o $(SHARE_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(SHAREAPP) -c -o $(SHARE_OUT).d/sharecore.o $(SHARECORE_SRC)
+	$(CC) $(ARCH) -DSMB_ELF='"$(SMB_ELF)"' -c -o $(SHARE_OUT).d/smbelf.o $(SHAREAPP)/smbelf.S
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(SHARE_OUT).d/mvx2info.o os/exec/mvx2info.c
+	$(O2LD) -o $(SHARE_OUT).elf $(OP)/crt0.o $(SHARE_OUT).d/share.o $(SHARE_OUT).d/sharecore.o $(SHARE_OUT).d/smbelf.o $(SHARE_OUT).d/mvx2info.o $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(SHARE_OUT).elf $(SHARE_OUT).mvx --name Share --version "$(call PKGVER,share)" --group internet --gui --icon $(SHAREAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
+.PHONY: share-mut
 # О68 Mail.mvx: «Почта» (apps/mail; mailcore.c: IMAP, SMTP, the letters' parts, on the PC too: o68mail; the text laid out by burrow/webcore.c,
 # written in Notepad's editor; icon.png: docs/sketches/o68_mail.py --icon); mail-mut: from MAIL_SRC / MAILCORE_SRC into MAIL_OUT.mvx
 MAILAPP := apps/mail
@@ -2563,7 +2595,7 @@ o27look: $(O4)/o27look.mvx $(O4)/settings.mvx $(O4)/icon_paint.mvx $(O4)/font.im
 
 # О31 o31about: the window "About" (os/include/about.h) of every program of packages/ built here (tests/o31about)
 O31A    := tests/o31about
-O31APPS := $(foreach p,audius calc catalog charmap clock devices files irc monitor notepad paint play screenshot settings view cards checkers chess corners durak fifteen gomoku mines nardy ships tictac,$(O4)/$(p).mvx) $(O4)/bbs.mvx $(O4)/plasma.mvx $(O4)/videotex.mvx $(O4)/news.mvx $(O4)/mesh.mvx $(O4)/tnfs.mvx $(O4)/mail.mvx
+O31APPS := $(foreach p,audius calc catalog charmap clock devices files irc monitor notepad paint play screenshot settings view cards checkers chess corners durak fifteen gomoku mines nardy ships tictac,$(O4)/$(p).mvx) $(O4)/bbs.mvx $(O4)/plasma.mvx $(O4)/videotex.mvx $(O4)/news.mvx $(O4)/mesh.mvx $(O4)/tnfs.mvx $(O4)/share.mvx $(O4)/mail.mvx
 $(O4)/o31about.mvx: $(O31A)/aboutmain.c tests/o3fs/blobs.S $(ROOT)/build/o6board/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/locale.h os/wm/wmsrv.h ld/mvx.ld
 	@mkdir -p $(O4)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/o31main.o $(O31A)/aboutmain.c
@@ -3119,7 +3151,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h os/include/theme.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/demos/ru.cat:apps/demos/demos.c apps/demos/loracat/ru.cat:apps/demos/demos.c:apps/demos/lora.h apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c:os/wm/wxbar.h:os/wm/dockmove.h os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c apps/burrow/ru.cat:apps/burrow/burrow.c apps/plasma/ru.cat:apps/plasma/plasma.c:apps/online/online.h apps/videotex/ru.cat:apps/videotex/videotex.c:apps/online/online.h apps/bbs/ru.cat:apps/bbs/bbs.c:apps/bbs/zfiles.h:apps/online/online.h:apps/bbs/ripscr.h:apps/bbs/napscr.h apps/weather/ru.cat:apps/weather/weather.c apps/news/ru.cat:apps/news/news.c apps/tnfs/ru.cat:apps/tnfs/tnfs.c apps/mail/ru.cat:apps/mail/mail.c apps/mesh/ru.cat:apps/mesh/mesh.c
+CATS := apps/demos/ru.cat:apps/demos/demos.c apps/demos/loracat/ru.cat:apps/demos/demos.c:apps/demos/lora.h apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c:os/wm/wxbar.h:os/wm/dockmove.h os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c apps/burrow/ru.cat:apps/burrow/burrow.c apps/plasma/ru.cat:apps/plasma/plasma.c:apps/online/online.h apps/videotex/ru.cat:apps/videotex/videotex.c:apps/online/online.h apps/bbs/ru.cat:apps/bbs/bbs.c:apps/bbs/zfiles.h:apps/online/online.h:apps/bbs/ripscr.h:apps/bbs/napscr.h apps/weather/ru.cat:apps/weather/weather.c apps/news/ru.cat:apps/news/news.c apps/tnfs/ru.cat:apps/tnfs/tnfs.c apps/share/ru.cat:apps/share/share.c apps/mail/ru.cat:apps/mail/mail.c apps/mesh/ru.cat:apps/mesh/mesh.c
 catcheck:
 	@for l in ru uk ol zm; do for c in $(CATS); do set -- $$(echo $$c | tr ':' ' '); f=$${1%/ru.cat}/$$l.cat; shift; python3 tools/catcheck.py $$l $$f "$$@" || exit 1; done; done
 .PHONY: catcheck

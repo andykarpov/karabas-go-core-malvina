@@ -1,0 +1,8 @@
+## IDF Component Manager Manifest File
+dependencies:
+  idf:
+    version: '>=4.1.0'
+  # gethostname() is not provided by ESP-IDF's libc; libsmb2's server accept
+  # path (smb2_serve_port) calls it directly. sock_utils supplies a minimal
+  # implementation.
+  espressif/sock_utils: "0.2.2"

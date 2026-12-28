@@ -51,7 +51,27 @@ def cell(state, dot, on, lines, bar=None, ro=False, ok=True):
 
 ADDR = [('Диск:', 'SD2, свободно 1,7 ГБ из 7,4', False), ('Windows:', '\\\\192.168.1.119\\SD2', True), ('Linux, macOS:', 'smb://192.168.1.119/SD2', True)]
 
+def icon(n=48):
+    """a folder, two arrows on it: to the network and back (drawn at 8x, reduced)"""
+    from PIL import Image, ImageDraw
+    s = 8
+    im = Image.new('RGBA', (48 * s, 48 * s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+
+    def q(*a):
+        return tuple(v * s for v in a)
+    d.rounded_rectangle(q(3, 8, 22, 20), 3 * s, fill=(196, 146, 44))
+    d.rounded_rectangle(q(3, 12, 45, 41), 3 * s, fill=(196, 146, 44))
+    d.rounded_rectangle(q(3, 16, 45, 42), 3 * s, fill=(240, 194, 84), outline=(176, 128, 36), width=s)
+    d.polygon(q(10, 24, 28, 24, 28, 20, 38, 26.5, 28, 28, 10, 28), fill=(57, 100, 176))
+    d.polygon(q(38, 35, 20, 35, 20, 39, 10, 32.5, 20, 31, 38, 31), fill=(40, 130, 80))
+    return im.resize((n, n), Image.LANCZOS)
+
+
 if __name__ == '__main__':
+    if '--icon' in sys.argv:
+        icon().save(sys.argv[sys.argv.index('--icon') + 1])
+        sys.exit()
     O.sheet('О70.1, эскиз: «Общий доступ» — SD2 как сетевая папка (800×600, 1:1)',
             [('A: сервер выключен; сам при старте системы не включается', cell('Выключен', GREY, False, ADDR[:1] + [('Модуль:', 'ZiFi32, 192.168.1.119', False)])),
              ('B: включён, ждёт; адреса можно скопировать (Правка)', cell('Включён', GREEN, True, ADDR + [('Последнее:', 'прочитан Music/theme.mod, 214 КБ', False)])),

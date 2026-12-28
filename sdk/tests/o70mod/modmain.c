@@ -57,9 +57,9 @@ static void run_main(void)
 	check("no word", start(""), MV_EINVAL);
 	memcpy(elf + 39000, "SMBABI99", 8);
 	check("an ELF the firmware refuses", start("echo"), MV_ENOEXEC);
-	check("nothing left of it", in_use(), before);
 	memcpy(elf + 39000, "SMBABI02", 8);
-	joined();
+	joined();                               /* D0 left the network: joined again */
+	check("nothing left of it", in_use(), before);
 
 	int32_t fd = start("echo");
 	check("a module", fd >= 0, 1);

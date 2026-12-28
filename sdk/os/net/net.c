@@ -1186,6 +1186,7 @@ static void m_end(int32_t err)          /* nothing of it at the ESP32: its socke
 static void m_fail(int32_t err)         /* it does not start: its object deleted first */
 {
 	M.err = err;
+	if (M.phase >= M_LOAD && M.phase <= M_START) z_unjoined();   /* D0 left the network: joined again */
 	if (M.have) { M.phase = M_DEL; M.sent = 0; }
 	else m_end(err);
 }
@@ -1223,7 +1224,7 @@ static int m_schedule(uint64_t now)
 			struct k_sock *o = &__mv_socks[i];
 			if (o->type != MV_NET_MODULE || o->state == K_SK_FREE) continue;
 			if (o->gone) __mv_sock_free(o);
-			else if (o->state == K_SK_CONNECTING) break;
+			else if (o->state == K_SK_CONNECTING && Z.joined && !Z.adopt) break;   /* not joined yet: later */
 		}
 		mv_permit();
 		if (i == K_NSOCK) return 0;
@@ -1629,6 +1630,7 @@ static void z_progress(void)
 		if (ok && ip) {
 			Z.ip = ip;
 			Z.joined = 1;
+			Z.tried_saved = 0;                           /* it works: dropped, tried again */
 			Z.ip_until = 0;
 			if (Z.req) { req_end(Z.req, 0); Z.req = 0; }
 		} else if (mv_time_us() < Z.ip_until) Z.ip_next = mv_time_us() + 200000;   /* asked again (z_schedule) */
@@ -1857,7 +1859,7 @@ static void z_schedule(void)
 	 * TRACK_STOP; then it is mixed (z_step) */
 	if (!P.quiet) { z_cmd(Z_PQUIET1, 0x96, 0, 0, 2000000); return; }
 	if (!M.swept && M.phase == M_OFF) { z_cmd(Z_MSWEEP, 0x2E, 0, 0, 2000000); return; }   /* О70: a module of a run before? */
-	if (M.phase != M_RUN && (M.phase != M_OFF || (Z.joined && !Z.adopt)) && m_schedule(now)) return;
+	if (M.phase != M_RUN && m_schedule(now)) return;
 	/* fetch sockets: a gone one is freed once nothing of it is at the module; a new connecting one taken */
 	mv_forbid();
 	for (int i = 0; i < K_NSOCK; i++) {
