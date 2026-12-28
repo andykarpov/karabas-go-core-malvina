@@ -329,3 +329,53 @@
 208 не праграма или битая
 # Cannot start
 209 Ниасилила запустицца
+# FTP server
+210 Сервак FTP
+# Another FTP server…
+211 Другой сервак FTP…
+# Address:
+212 Адрес:
+# Port:
+213 Порт:
+# Name:
+214 Имя:
+# Password:
+215 Пароль:
+# Folder:
+216 Папко:
+# remember the password (as plain text)
+217 запомнить пароль (аткрытым текстом)
+# Connect
+218 Падключить
+# %s · the connection is not encrypted
+219 %s · связь нишифруецца
+# Connecting to %s
+220 Падключаюсь к %s
+# Reading %s
+221 Четаю %s
+# Files: %ld
+222 Файлов: %ld
+# no such server
+223 нету такова сервака
+# the server does not answer
+224 сервак малчит
+# the connection is lost
+225 связь аборвалась
+# the name or the password is wrong
+226 имя или пароль ниподходят
+# no network
+227 нету сети
+# stopped
+228 астановлено
+# copy it to a disk first
+229 сначала скапируй на диск
+# Not connected to
+230 Нипадключено к
+# Not between two servers: to a disk first
+231 Между двумя серваками низзя: сначала на диск
+# between a disk and a server: F5, then F8
+232 между диском и серваком: F5, патом F8
+# Not renamed
+233 Ниасилил переименовать
+# a server has no Trash
+234 на серваке топки нету

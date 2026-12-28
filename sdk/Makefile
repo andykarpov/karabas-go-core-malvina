@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi o70mod o70share n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o59tiles o5pipe \
+	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi o70mod o70share o70ftp n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o59tiles o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather o42dock o46plasma o46videotex o49bbs o65news o64mesh o67tnfs o67zx o68mail o53rip o54nap apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
@@ -992,6 +992,7 @@ O5S := $(ROOT)/build/o5sh
 O5C := $(ROOT)/build/o5cmd
 O5CS := tests/o5cmd
 CMDAPP := apps/cmd
+FTPCORE := apps/common/ftpcore.c                       # О70.3 the FTP client's core: the command ftp, mc
 CMDS := echo cat head wc ls mkdir rm cp mv grep find ps kill df date tail more less touch rmdir pwd basename dirname sleep true false sort uniq cut tr tee seq env which xargs du cmp diff hexdump \
         ping host nslookup ifconfig wget curl nc telnet ftp
 CMDNET := ping host nslookup ifconfig wget curl nc telnet ftp date   # Н1.6: with the net library (libc's sockets call it too)
@@ -1279,9 +1280,13 @@ o11lang:
 $(O5C)/cmd.o $(O5C)/tree.o: $(O5C)/%.o: $(CMDAPP)/%.c $(CMDAPP)/cmd.h $(CMDAPP)/tree.h $(KB)/dos.h $(KB)/exec.h
 	@mkdir -p $(O5C)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(CMDAPP) -c -o $@ $<
+$(O5C)/ftpcore.o: $(FTPCORE) apps/common/ftpcore.h
+	@mkdir -p $(O5C)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote apps/common -c -o $@ $<
+$(O5C)/ftp.mvx: $(O5C)/ftpcore.o apps/common/ftpcore.h
 $(CMDMVX): $(O5C)/%.mvx: $(CMDAPP)/%.c $(O5C)/cmd.o $(O5C)/tree.o $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld $(KB)/locale.h os/include/l10n.h os/include/theme.h $(KB)/net.h $(N1T)/tab/tls.imp
-	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(N1T)/tab -I$(CMDAPP) -c -o $(O5C)/$*.o $<
-	$(O2LD) -o $(O5C)/$*.elf $(OP)/crt0.o $(O5C)/$*.o $(O5C)/cmd.o $(if $(filter $*,$(CMDTREE)),$(O5C)/tree.o) $(OPIMP) $(if $(filter $*,$(CMDLOC)),$(KB)/locale_imports.ld) \
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(N1T)/tab -I$(CMDAPP) -iquote apps/common -c -o $(O5C)/$*.o $<
+	$(O2LD) -o $(O5C)/$*.elf $(OP)/crt0.o $(O5C)/$*.o $(O5C)/cmd.o $(if $(filter $*,$(CMDTREE)),$(O5C)/tree.o) $(if $(filter $*,ftp),$(O5C)/ftpcore.o) $(OPIMP) $(if $(filter $*,$(CMDLOC)),$(KB)/locale_imports.ld) \
 		$(if $(filter $*,$(CMDNET)),$(KB)/net_imports.ld) $(if $(filter $*,$(CMDTLS)),$(N1T)/tab/tls_imports.ld)
 	python3 tools/mkmvx2.py $(O5C)/$*.elf $@ --name $* --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp $(if $(filter $*,$(CMDLOC)),--imp $(KB)/locale.imp) \
 		$(if $(filter $*,$(CMDNET)),--imp $(KB)/net.imp) $(if $(filter $*,$(CMDTLS)),--imp $(N1T)/tab/tls.imp) >/dev/null
@@ -3315,13 +3320,13 @@ o47diag: $(O47)/diag.mvx $(O4)/font.img $(B)/loader.rom $(EMU) os/pics/Boot.mvp 
 # О9.4 mc.mvx: Malvina Commander (apps/mc; a terminal program: no window of its own)
 MCAPP := apps/mc
 O9 := $(ROOT)/build/o9mc
-MCSRC := $(MCAPP)/mc.c $(MCAPP)/scr.c $(MCAPP)/keys.c $(MCAPP)/dlg.c $(MCAPP)/vw.c $(MCAPP)/menu.c $(COMMONAPP)/ops.c $(COMMONAPP)/copy.c $(COMMONAPP)/opens.c
-$(O9)/mc.mvx: $(MCSRC) $(MCAPP)/scr.h $(MCAPP)/keys.h $(MCAPP)/dlg.h $(MCAPP)/vw.h $(MCAPP)/menu.h $(COMMONAPP)/fileops.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
+MCSRC := $(MCAPP)/mc.c $(MCAPP)/scr.c $(MCAPP)/keys.c $(MCAPP)/dlg.c $(MCAPP)/vw.c $(MCAPP)/menu.c $(MCAPP)/fjob.c $(COMMONAPP)/ftpcore.c $(COMMONAPP)/ops.c $(COMMONAPP)/copy.c $(COMMONAPP)/opens.c
+$(O9)/mc.mvx: $(MCSRC) $(MCAPP)/scr.h $(MCAPP)/keys.h $(MCAPP)/dlg.h $(MCAPP)/vw.h $(MCAPP)/menu.h $(MCAPP)/fjob.h $(COMMONAPP)/ftpcore.h $(COMMONAPP)/fileops.h $(KB)/net.h os/exec/mvx2info.c os/include/os/mvx2info.h $(OP)/crt0.o $(O2)/c.imp $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h os/include/l10n.h os/include/theme.h tools/mkmvx2.py ld/os_mvx2.ld
 	@mkdir -p $(O9)/mc
 	for f in $(MCSRC); do $(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(MCAPP) -iquote $(COMMONAPP) -c -o $(O9)/mc/$$(basename $$f .c).o $$f || exit 1; done
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(O9)/mc/mvx2info.o os/exec/mvx2info.c
-	$(O2LD) -o $(O9)/mc.elf $(OP)/crt0.o $(addprefix $(O9)/mc/,$(notdir $(MCSRC:.c=.o))) $(O9)/mc/mvx2info.o $(OPIMP) $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(O9)/mc.elf $@ --name mc --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp >/dev/null
+	$(O2LD) -o $(O9)/mc.elf $(OP)/crt0.o $(addprefix $(O9)/mc/,$(notdir $(MCSRC:.c=.o))) $(O9)/mc/mvx2info.o $(OPIMP) $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(O9)/mc.elf $@ --name mc --stack 24576 --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 mcmvx: $(O9)/mc.mvx
 # О9.6 edit.mvx: the console text editor (apps/edit; the editors' core apps/common/edcore.c, Commander's screen)
 EDAPP := apps/edit
@@ -3344,8 +3349,8 @@ edit-mut: $(O9)/edit.mvx
 # mc-mut: mc.mvx from MC_SRC (a broken mc.c) into MC_OUT.mvx, the other objects as built (tests/o9mc/run.sh)
 mc-mut: $(O9)/mc.mvx
 	$(CC) $(OSCFLAGS) -Wno-error -w -Ios/include -I$(KB) -iquote $(MCAPP) -iquote $(COMMONAPP) -c -o $(MC_OUT).o $(MC_SRC)
-	$(O2LD) -o $(MC_OUT).elf $(OP)/crt0.o $(MC_OUT).o $(addprefix $(O9)/mc/,$(filter-out mc.o,$(notdir $(MCSRC:.c=.o)))) $(O9)/mc/mvx2info.o $(OPIMP) $(KB)/locale_imports.ld
-	python3 tools/mkmvx2.py $(MC_OUT).elf $(MC_OUT).mvx --name mc --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp >/dev/null
+	$(O2LD) -o $(MC_OUT).elf $(OP)/crt0.o $(MC_OUT).o $(addprefix $(O9)/mc/,$(filter-out mc.o,$(notdir $(MCSRC:.c=.o)))) $(O9)/mc/mvx2info.o $(OPIMP) $(KB)/locale_imports.ld $(KB)/net_imports.ld
+	python3 tools/mkmvx2.py $(MC_OUT).elf $(MC_OUT).mvx --name mc --stack 24576 --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp >/dev/null
 .PHONY: mc-mut
 # О9.4 o9mc: Malvina Commander in the terminal in the emulator (tests/o9mc), the o5term image + mc.mvx
 O9MS := tests/o9mc
@@ -3358,6 +3363,18 @@ $(O9)/o9mc.mvx: $(O9MS)/mcmain.c $(O3S)/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) 
 o9mc: $(O9)/o9mc.mvx $(O9)/mc.mvx $(O9)/edit.mvx $(O5M)/commander.mvx $(O5M)/disk.img $(O3)/sd2a.img $(EMU) $(O9MS)/mccheck.py $(O9MS)/run.sh
 	@$(O9MS)/run.sh $(O9) $(EMU) $(O5M)/disk.img $(O9)/mc.mvx "$(MAKE) -s -C $(CURDIR) mc-mut" $(O3)/sd2a.img
 .PHONY: o9mc
+
+# О70.3 o70ftp: an FTP server in a panel of Malvina Commander (tests/o70ftp); common/ftpcore.c and mc/fjob.c on the PC
+O70F := tests/o70ftp
+$(O9)/o70ftp.mvx: $(O70F)/ftpmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/net.h ld/mvx.ld
+	@mkdir -p $(O9)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O9)/ftpmain.o $(O70F)/ftpmain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O9)/ftpblobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O9)/o70ftp.elf $(KOBJ) $(O9)/ftpmain.o $(O9)/ftpblobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O9)/o70ftp.elf $@ --cross $(CROSS) >/dev/null
+o70ftp: $(O9)/o70ftp.mvx $(O9)/mc.mvx $(O5M)/disk.img $(EMU) tests/o65news/newscheck.py $(wildcard $(O70F)/*.* $(O70F)/ref/*)
+	@$(O70F)/run.sh $(O9) $(EMU) $(O5M)/disk.img $(O9)/mc.mvx "$(MAKE) -s -C $(CURDIR) mc-mut"
+.PHONY: o70ftp
 
 # О9.3 o9sc: Malvina Commander's screen layer and keys on the host against the terminal's model (tests/o9mc)
 o9sc:

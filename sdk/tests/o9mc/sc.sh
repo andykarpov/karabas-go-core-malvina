@@ -52,6 +52,8 @@ mutant "le: scrolled, the caret out"      dlg.c 's/	int from = cc > w - 1 ? cc -
 mutant "dlg: Enter in the input: nothing" dlg.c 's/	if (b == K_ENTER \&\& !m) return on >= 0 ? on : d->def;/	if (b == K_ENTER \&\& !m \&\& on >= 0) return on;/'
 mutant "dlg: Shift+Tab as Tab"            dlg.c 's/(m \& K_SHIFT ? n - 1 : 1)/(1)/'
 mutant "dlg: the check box not ticked"    dlg.c 's/{ d->check = !d->check; return DLG_GOING; }/{ return DLG_GOING; }/'
+mutant "dlg: Down stays in the input"      dlg.c 's/ \&\& !(d->ni > 1 \&\& !m \&\& (b == K_UP || b == K_DOWN))//'
+mutant "dlg: the password seen"            dlg.c 's/if (r->hide) { h = dots(\&u); u = h; }/(void)h;/'
 mutant "dlg: no shadow"                   dlg.c 's/	s->cell\[y\]\[x\].fg = 8; s->cell\[y\]\[x\].bg = 0;/	(void)0;/'
 mutant "dlg: Right past the last"         dlg.c 's/if (b == K_RIGHT \&\& on < d->nb - 1) d->focus++;/if (b == K_RIGHT) d->focus++;/'
 edbuild() {  # $1 = edcore.c, $2 = the program
@@ -134,6 +136,8 @@ mmutant "um: an item without commands kept" 's/			if (e \&\& (over || !e->cmd\[0
 mmutant "um: keys by case"                's/if (lower(u->e\[i\].key) == lower(b))/if (u->e[i].key == b)/'
 mmutant "um: commands not joined"         "s/					if (have) e->cmd\[have++\] = '\\\\n';/					(void)0;/"
 mmutant "um: not scrolled"                's/	if (u->cur >= u->top + vis) u->top = u->cur - vis + 1;/	(void)0;/'
+mmutant "cfg: ftp: no %XX"                 's/		if (c == .%.) {/		if (0) {/'
+mmutant "cfg: ftp: the last not first"    's/	for (; k > 0; k--) c->ftp\[k\] = c->ftp\[k - 1\];/	(void)k;/'
 mmutant "cfg: a relative path taken"      "s/ \&\& vn < CFG_PATH \&\& \*v == '\/')/ \&\& vn < CFG_PATH)/"
 mmutant "cfg: the paths without remember" 's/	if (c->remember \&\& c->path\[0\]\[0\]/	if (c->path[0][0]/'
 echo "o9sc: $n mutants caught"

@@ -199,6 +199,31 @@ int main(void)
 		dlg_draw(&S, &G);
 		eq("  the focused button: blue, no cursor", S.cell[y + 5][x + 14].bg == 4 && S.cell[y + 5][x + 14].fg == 15 && !S.cur_on, 1);
 
+		/* О70.3 several inputs, each after its label, a password */
+		dlg_init(&G, "FTP", 52);
+		dlg_field(&G, "Адрес:", 9, "host", 0);
+		dlg_field(&G, "Пароль:", 9, "", 1);
+		dlg_field(&G, "Папка:", 9, "/", 0);
+		dlg_check(&G, "запомнить", 0);
+		dlg_buttons(&G, "Подключить", "Отмена", 0, 0);
+		eq("dlg: the first of three inputs", G.focus == 0 && dlg_key(&G, 'a') == DLG_GOING && !strcmp(G.in.s, "a"), 1);
+		dlg_key(&G, K_UP);
+		eq("  Up at the first: round, on a button", dlg_on_button(&G) >= 0, 1);
+		G.focus = 0;
+		eq("  Down: the second", dlg_key(&G, K_DOWN) == DLG_GOING && G.focus == 1, 1);
+		dlg_key(&G, 'p'); dlg_key(&G, 0x416); dlg_key(&G, 'w'); dlg_key(&G, K_LEFT);
+		eq("  typed into", !strcmp(dlg_in(&G, 1)->s, "pЖw") && !strcmp(G.in.s, "a"), 1);
+		sc_clear(&S, 7, SC_DEF);
+		dlg_draw(&S, &G);
+		x = (80 - 52) / 2; y = (25 - 9) / 2 - 1;
+		eq("  drawn: the label, the input after it", S.cell[y + 2][x + 3].ch == 0x410 && S.cell[y + 2][x + 3 + 8].bg == 7 && S.cell[y + 2][x + 3 + 9].bg == 6 && S.cell[y + 2][x + 12].ch == 'a', 1);
+		eq("  the password as dots", S.cell[y + 3][x + 12].ch == 0x2022 && S.cell[y + 3][x + 13].ch == 0x2022 && S.cell[y + 3][x + 14].ch == 0x2022 && S.cell[y + 3][x + 15].ch == ' ', 1);
+		eq("  the caret in it", S.cur_on && S.cy == y + 3 && S.cx == x + 3 + 9 + 2, 1);
+		eq("  Down Down: the box, Space", dlg_key(&G, K_DOWN) == DLG_GOING && dlg_key(&G, K_DOWN) == DLG_GOING && dlg_key(&G, ' ') == DLG_GOING && G.check == 1, 1);
+		x = (80 - 56) / 2;
+		G.focus = 2;
+		eq("  Enter in the last: the default", dlg_key(&G, K_ENTER), 0);
+
 		dlg_init(&G, "Копирование", 56);
 		dlg_text(&G, "В /disk уже есть", 0, 0);
 		dlg_check(&G, "так же для остальных", 0);

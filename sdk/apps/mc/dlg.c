@@ -72,11 +72,25 @@ static struct dlg_row *add(struct dlg *d, int kind, const char *t, int fg, int a
 	return r;
 }
 void dlg_text(struct dlg *d, const char *t, int fg, int attr) { add(d, DR_TEXT, t, fg, attr); }
-void dlg_input(struct dlg *d, const char *t, int all) { if (add(d, DR_INPUT, "", 0, 0)) le_set(&d->in, t, all); }
+struct le *dlg_in(struct dlg *d, int k) { return k ? &d->more[k - 1] : &d->in; }
+static struct dlg_row *input(struct dlg *d, const char *label, const char *t, int all)
+{
+	struct dlg_row *r = d->ni < DLG_IN ? add(d, DR_INPUT, label, 0, 0) : 0;
+	if (!r) return 0;
+	r->k = (uint8_t)d->ni++;
+	le_set(dlg_in(d, r->k), t, all);
+	return r;
+}
+void dlg_input(struct dlg *d, const char *t, int all) { input(d, "", t, all); }
+void dlg_field(struct dlg *d, const char *label, int lw, const char *t, int hide)
+{
+	struct dlg_row *r = input(d, label, t, 1);
+	if (r) { r->lw = (uint8_t)lw; r->hide = (uint8_t)hide; }
+}
 void dlg_check(struct dlg *d, const char *t, int on) { if (add(d, DR_CHECK, t, 0, 0)) d->check = on; }
 void dlg_bar(struct dlg *d) { add(d, DR_BAR, "", 4, 0); }
 static int has(const struct dlg *d, int kind) { for (int i = 0; i < d->nrows; i++) if (d->row[i].kind == kind) return 1; return 0; }
-static int stops0(const struct dlg *d) { return has(d, DR_INPUT) + has(d, DR_CHECK); }
+static int stops0(const struct dlg *d) { return d->ni + has(d, DR_CHECK); }
 void dlg_buttons(struct dlg *d, const char *a, const char *b, const char *c, int def)
 {
 	d->btn[0] = a; d->btn[1] = b; d->btn[2] = c;
@@ -89,11 +103,11 @@ int dlg_key(struct dlg *d, uint32_t k)
 {
 	uint32_t m = k & K_MODS, b = k & ~K_MODS;
 	int s0 = stops0(d), n = s0 + d->nb, on = dlg_on_button(d);
-	int in_input = has(d, DR_INPUT) && d->focus == 0, in_check = !in_input && has(d, DR_CHECK) && d->focus == s0 - 1;
+	int in_input = d->focus < d->ni, in_check = !in_input && has(d, DR_CHECK) && d->focus == s0 - 1;
 	if (b == K_ESC || (b == K_F10 && !m)) return DLG_CANCEL;
 	if (b == K_TAB) { d->focus = (d->focus + (m & K_SHIFT ? n - 1 : 1)) % n; return DLG_GOING; }
 	if (b == K_ENTER && !m) return on >= 0 ? on : d->def;
-	if (in_input) { le_key(&d->in, k); return DLG_GOING; }
+	if (in_input && !(d->ni > 1 && !m && (b == K_UP || b == K_DOWN))) { le_key(dlg_in(d, d->focus), k); return DLG_GOING; }
 	if (in_check && !m && b == ' ') { d->check = !d->check; return DLG_GOING; }
 	if (on >= 0 && !m) {
 		if (b == ' ') return on;
@@ -102,6 +116,20 @@ int dlg_key(struct dlg *d, uint32_t k)
 	}
 	if (!m && (b == K_UP || b == K_DOWN)) d->focus = (d->focus + (b == K_UP ? n - 1 : 1)) % n;
 	return DLG_GOING;
+}
+static struct le dots(const struct le *l)       /* a password: a dot a character */
+{
+	static const char dot[] = "\xE2\x80\xA2";
+	struct le o;
+	memset(&o, 0, sizeof o);
+	for (int i = 0; i < l->n && o.n + 4 < LE_MAX; i++) {
+		if (((uint8_t)l->s[i] & 0xC0) == 0x80) continue;
+		memcpy(o.s + o.n, dot, 4);
+		if (i < l->c) o.c += 3;
+		o.n += 3;
+	}
+	o.all = l->all;
+	return o;
 }
 static void shade(struct scr *s, int x, int y)  /* the shadow: the cell kept, dimmed */
 {
@@ -133,9 +161,16 @@ void dlg_draw(struct scr *s, const struct dlg *d)
 		switch (r->kind) {
 		case DR_TEXT: sc_put(s, x + 3, ry, r->t, rw, r->fg, 7, r->attr); break;
 		case DR_INPUT:
-			cx = le_draw(s, x + 3, ry, rw, &d->in, 0, 6); cy = ry;
-			cur = d->focus == 0;
+		{
+			const struct le *l = r->k ? &d->more[r->k - 1] : &d->in;
+			struct le h, u = *l;
+			if (d->focus != r->k) u.all = 0;        /* "all of it" is seen where the caret is */
+			if (r->hide) { h = dots(&u); u = h; }
+			if (r->lw) sc_put(s, x + 3, ry, r->t, r->lw, 0, 7, 0);
+			int c = le_draw(s, x + 3 + r->lw, ry, rw - r->lw, &u, 0, 6);
+			if (d->focus == r->k) { cx = c; cy = ry; cur = 1; }
 			break;
+		}
 		case DR_CHECK: {
 			int f = d->focus == s0 - 1;
 			sc_put(s, x + 3, ry, d->check ? "[x]" : "[ ]", -1, f ? 15 : 0, f ? 4 : 7, 0);

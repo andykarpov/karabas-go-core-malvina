@@ -306,6 +306,67 @@ void cfg_defaults(struct mcfg *c)
 	c->remember = 1;
 }
 static int is(const char *a, size_t n, const char *b) { return strlen(b) == n && !memcmp(a, b, n); }
+static int hex(char c) { return c >= '0' && c <= '9' ? c - '0' : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 'a' + 10 : -1; }
+static int part(char *o, size_t n, const char *a, const char *b)        /* a..b with its %XX taken: 0 too long, broken */
+{
+	size_t k = 0;
+	while (a < b) {
+		int c = (uint8_t)*a++;
+		if (c == '%') {
+			if (b - a < 2 || hex(a[0]) < 0 || hex(a[1]) < 0) return 0;
+			c = hex(a[0]) << 4 | hex(a[1]);
+			a += 2;
+		}
+		if (c < 32 || k + 1 >= n) return 0;
+		o[k++] = (char)c;
+	}
+	o[k] = 0;
+	return 1;
+}
+static void ftp_parse(struct mcftp *f, const char *v, const char *end)
+{
+	struct mcftp t;
+	const char *at = memchr(v, '@', (size_t)(end - v)), *h = at ? at + 1 : v, *sl = memchr(h, '/', (size_t)(end - h));
+	const char *he = sl ? sl : end, *co = memchr(h, ':', (size_t)(he - h)), *pc = at ? memchr(v, ':', (size_t)(at - v)) : 0;
+	memset(&t, 0, sizeof t);
+	if (at && !part(t.user, sizeof t.user, v, pc ? pc : at)) return;
+	if (pc && !part(t.pass, sizeof t.pass, pc + 1, at)) return;
+	if (!part(t.host, sizeof t.host, h, co ? co : he) || !t.host[0]) return;
+	if (co && !part(t.port, sizeof t.port, co + 1, he)) return;
+	if (sl) {                                       /* a folder's "/" are its own */
+		size_t k = 0;
+		for (const char *p = sl; p < end; ) {
+			const char *q = memchr(p + 1, '/', (size_t)(end - p - 1));
+			if (!q) q = end;
+			if (k + 2 >= sizeof t.dir) return;
+			t.dir[k++] = '/';
+			if (!part(t.dir + k, sizeof t.dir - k, p + 1, q)) return;
+			k += strlen(t.dir + k);
+			p = q;
+		}
+	}
+	*f = t;
+}
+static int put_part(char *o, size_t n, const char *s, int slash)
+{
+	size_t k = 0;
+	for (; *s; s++) {
+		uint8_t c = (uint8_t)*s;
+		int plain = (c >= '0' && c <= '9') || ((c | 32) >= 'a' && (c | 32) <= 'z') || strchr(".-_~", c) || c >= 0x80 || (slash && c == '/');
+		if (k + 4 > n) return -1;
+		if (plain) o[k++] = (char)c; else k += (size_t)snprintf(o + k, n - k, "%%%02X", c);
+	}
+	o[k] = 0;
+	return (int)k;
+}
+void cfg_ftp_first(struct mcfg *c, const struct mcftp *f)
+{
+	struct mcftp t = *f;
+	int k = 0;
+	while (k < CFG_FTP - 1 && (strcmp(c->ftp[k].host, t.host) || strcmp(c->ftp[k].port, t.port) || strcmp(c->ftp[k].user, t.user))) k++;
+	for (; k > 0; k--) c->ftp[k] = c->ftp[k - 1];
+	c->ftp[0] = t;
+}
 void cfg_parse(struct mcfg *c, const char *text)
 {
 	for (const char *l = text; l && *l; ) {
@@ -326,7 +387,7 @@ void cfg_parse(struct mcfg *c, const char *text)
 				for (int i = 0; i < 4; i++) if (is(v, vn, SORTS[i])) c->sort[side] = i;
 			} else if ((is(l, kn, "hidden") || is(l, kn, "remember")) && vn == 1 && (*v == '0' || *v == '1')) {
 				*(is(l, kn, "hidden") ? &c->hidden : &c->remember) = *v - '0';
-			}
+			} else if (kn == 5 && !memcmp(l, "ftp.", 4) && l[4] >= '1' && l[4] < '1' + CFG_FTP) ftp_parse(&c->ftp[l[4] - '1'], v, end);
 		}
 		l = nl ? nl + 1 : 0;
 	}
@@ -339,5 +400,11 @@ int cfg_format(const struct mcfg *c, char *out, size_t n)
 	if (k >= 0 && (size_t)k < n)
 		k += snprintf(out + k, n - (size_t)k, "sort.left = %s\nsort.right = %s\nhidden = %d\nremember = %d\n",
 			SORTS[c->sort[0] & 3], SORTS[c->sort[1] & 3], c->hidden ? 1 : 0, c->remember ? 1 : 0);
+	for (int i = 0; i < CFG_FTP && k >= 0 && (size_t)k < n; i++) {
+		const struct mcftp *f = &c->ftp[i];
+		char u[200], p[200], d[800];
+		if (!f->host[0] || put_part(u, sizeof u, f->user, 0) < 0 || put_part(p, sizeof p, f->pass, 0) < 0 || put_part(d, sizeof d, f->dir, 1) < 0) continue;
+		k += snprintf(out + k, n - (size_t)k, "ftp.%d = %s%s%s%s%s%s%s%s\n", i + 1, u, p[0] ? ":" : "", p, u[0] ? "@" : "", f->host, f->port[0] ? ":" : "", f->port, d);
+	}
 	return k < 0 || (size_t)k >= n ? -1 : k;
 }

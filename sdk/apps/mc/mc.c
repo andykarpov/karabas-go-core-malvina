@@ -8,12 +8,15 @@
  * away: the terminal as it is), a new size (MV_SIG_WINCH), F10 (out: the terminal's screen back as it was).
  * О9.5: F5-F8 (dlg.c); О9.6: F3 the viewer (vw.c), F4 runs the console editor edit.mvx (apps/edit); F9 the menus,
  * F2 the user menu (mc.menu), the settings (mc.cfg), Ctrl+U the panels swapped (menu.c, sketch o96-menu.png).
+ * О70.3 (sketch o70-mcftp.png): an FTP server in a panel (Alt+F1 / Alt+F2, below the volumes): common/ftpcore.c, fjob.c. What goes over the
+ * network is done at once, here: tick() keeps the keys, the progress and "Stop" alive meanwhile.
  * The texts: English, the catalog "commander" (ru: apps/mc/ru.cat). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <unistd.h>
+#include <netdb.h>
 #include "exec.h"
 #include "dos.h"
 #include "locale.h"
@@ -24,6 +27,7 @@
 #include "dlg.h"
 #include "vw.h"
 #include "menu.h"
+#include "fjob.h"
 
 mv_catalog_t *l10n_cat;
 #define SH "/disk/System/Bin/sh.mvx"
@@ -36,7 +40,7 @@ enum { C_FR = 6, C_DIR = 15, C_EXE = 10, C_CBG = 4, C_CFG = 0, C_SEL = 11, C_HEA
        C_PROMPT = 12, C_KNUM = 7, C_KBG = 6, C_KFG = 0 };
 #define BG SC_DEF
 
-struct ent { uint32_t name; uint8_t dir, sel, exe, pad; uint64_t bytes; int64_t mtime; char sz[12], dt[9]; };   /* sz, dt: the columns, made at load */
+struct ent { uint32_t name; uint8_t dir, sel, exe, link; uint64_t bytes; int64_t mtime; char sz[12], dt[9]; };   /* sz, dt: the columns, made at load */
 struct panel {
 	char path[FPATH];
 	struct ent *e;
@@ -46,6 +50,8 @@ struct panel {
 	int sort;                       /* 0 name, 1 extension, 2 time, 3 size */
 	char err[64];                   /* the folder not read: why */
 	char free[64];                  /* "N MB free of M MB", made at load */
+	struct ftp *ftp;                /* О70.3: path is "ftp://host/folder" of this server, 0: a folder here */
+	char back[FPATH];               /* the folder before the server: where ".." of its root goes */
 };
 static struct panel pan[2];
 static int act;                         /* the active panel */
@@ -55,19 +61,22 @@ static struct le cmdl;                  /* the command line */
 static uint32_t tty_mode0;              /* the terminal's mode at the start (the commands run in it) */
 static int quit;
 static int hidden = 1;                  /* names with "." and FAT hidden / system shown (Ctrl+H); the sketch shows .Trash */
-static struct { int on, side, cur, n; uint32_t id[4]; } vol;   /* Alt+F1 / Alt+F2 (Ctrl+1 / 2): the volumes of a panel */
+static struct { int on, side, cur, n, nf; uint32_t id[4]; } vol;   /* Alt+F1 / Alt+F2 (Ctrl+1 / 2): the volumes of a panel, nf last servers, "another" */
 static mv_port_t *watch;                /* a medium changed: the panels read again */
-enum { D_NONE, D_COPY, D_MOVE, D_MKDIR, D_TRASH, D_DELETE, D_ERR, D_PROG, D_TAKEN, D_VFIND };
+enum { D_NONE, D_COPY, D_MOVE, D_MKDIR, D_TRASH, D_DELETE, D_ERR, D_PROG, D_TAKEN, D_VFIND, D_FTP, D_WAIT, D_ASK };
 static int dk;                          /* the dialog open (О9.5) */
 static struct dlg G;
 #define WATCH_TYPE 0x6D01
 static const char *cost_file;          /* MC_COST (the test): the last draw's time and bytes written there */
-static struct { int on; int32_t fd; char path[FPATH]; char what[LE_MAX]; int exact; } vv;   /* F3: the viewer (О9.6) */
+static struct { int on; int32_t fd; char path[FPATH]; char what[LE_MAX]; int exact; char far[FPATH]; } vv;   /* F3: the viewer (О9.6); far: a server's file, path is its copy */
 static struct vw V;
 static struct menu M;                   /* F9 (О9.6, o96-menu.png D1-D5); M.open -1: none */
 static struct um U;                     /* F2 (D6) */
 static int um_on;
 static struct mcfg CF, CF0;             /* mc.cfg: now, as read */
+static struct ftp FS[2];                /* О70.3: the servers of the panels (host: taken) */
+static struct fj J;                     /* what goes over the network */
+static struct { int stop, side; uint64_t t0, drawn, polled; const char *title; char what[FPATH + 64], where[FPATH]; } W;   /* its window: after 0.4 s */
 #define SETTINGS "/disk/System/Settings"
 #define MC_MENU SETTINGS "/mc.menu"
 #define MC_CFG SETTINGS "/mc.cfg"
@@ -182,6 +191,19 @@ static int is_root(const char *path) { const char *s = strchr(path + 1, '/'); re
 static const char *ext_of(const char *n) { const char *e = strrchr(n, '.'); return e && e != n ? e + 1 : ""; }
 static int exe_of(const char *n) { const char *e = ext_of(n); return !strcasecmp(e, "mvx") || !strcasecmp(e, "lua") || !strcasecmp(e, "bas") || !strcasecmp(e, "sh"); }
 
+/* О70.3: a panel's path on its server: "ftp://host/pub" - "/pub"; the text of a path: the server's root with its "/" */
+static const char *far(const char *path) { const char *s = strchr(path + 6, '/'); return s ? s : "/"; }
+static int is_far(const char *path) { return !strncmp(path, "ftp://", 6); }
+static const char *shown(const struct panel *p)
+{
+	static char b[FPATH + 2];
+	snprintf(b, sizeof b, "%s%s", p->path, p->ftp && !strchr(p->path + 6, '/') ? "/" : "");
+	return b;
+}
+static const char *here(int k)          /* a folder on the disks for the commands: the panel's, else the other's */
+{
+	return !pan[k].ftp ? pan[k].path : !pan[!k].ftp ? pan[!k].path : "/disk";
+}
 static struct panel *SP;                /* the panel being sorted */
 static int ent_cmp(const void *pa, const void *pb)
 {
@@ -206,6 +228,41 @@ static int find(const struct panel *p, const char *name)
 	for (int32_t i = 0; i < p->n; i++) if (!strcmp(nm(p, &p->e[i]), name)) return (int)i;
 	return -1;
 }
+static int add_ent(struct panel *p, const char *name, int dir, int link, uint64_t bytes, int64_t mtime)  /* 0: no memory */
+{
+	if (p->n >= p->cap) {
+		int32_t c = p->cap ? p->cap * 2 : 256;
+		struct ent *q = realloc(p->e, (size_t)c * sizeof p->e[0]);
+		if (!q) return 0;
+		p->e = q; p->cap = c;
+	}
+	uint32_t at = pool_add(p, name);
+	if (at == 0xFFFFFFFFu) return 0;
+	struct ent *e = &p->e[p->n];
+	*e = (struct ent){ at, (uint8_t)dir, 0, (uint8_t)(!dir && !p->ftp && exe_of(name)), (uint8_t)link, dir ? 0 : bytes, mtime, "", "" };
+	if (dir) snprintf(e->sz, sizeof e->sz, "%s", T(5, "FOLDER")); else size_cell(e->sz, e->bytes);
+	date_cell(e->dt, e->mtime);
+	p->n++;
+	return 1;
+}
+static int far_ent(void *c, const struct ftp_ent *e) { return (!hidden && e->name[0] == '.') ? 0 : !add_ent(c, e->name, e->dir, e->link, e->bytes, e->mtime); }
+static int session(struct panel *p);
+static const char *ftp_why(const struct ftp *f, int r);
+static void wait_on(const char *title, const char *what);
+static void wait_off(void);
+static int32_t far_load(struct panel *p)        /* 0, FTP_* */
+{
+	char b[FPATH + 32];
+	snprintf(b, sizeof b, T(221, "Reading %s"), shown(p));
+	int in = dk == D_WAIT;
+	if (!in) wait_on(T(210, "FTP server"), b);
+	int r = session(p);
+	if (!r) r = ftp_list(p->ftp, far(p->path), fj_now(), far_ent, p);
+	if (!in) wait_off();
+	if (r) snprintf(p->err, sizeof p->err, "%s", r == FTP_STOP ? T(228, "stopped") : r == FTP_DISK ? T(206, "not enough memory") : ftp_why(p->ftp, r));
+	snprintf(p->free, sizeof p->free, T(219, "%s \xC2\xB7 the connection is not encrypted"), p->ftp->user);
+	return r;
+}
 /* the folder read again; the cursor kept on its name (or on `on`), the selected kept by names */
 static void load(struct panel *p, const char *on)
 {
@@ -220,35 +277,23 @@ static void load(struct panel *p, const char *on)
 		*o = 0;
 	}
 	p->n = 0; p->pn = 0; p->err[0] = 0;
-	int32_t d = mv_opendir(p->path);
-	if (d < 0) {
+	int32_t d = p->ftp ? 0 : mv_opendir(p->path);
+	if (p->ftp || !is_root(p->path)) {      /* ".." of a server's root: off the server */
+		if (d >= 0 && add_ent(p, "..", 1, 0, 0, 0)) snprintf(p->e[0].sz, sizeof p->e[0].sz, "%s", T(4, "UP"));
+	}
+	if (p->ftp) far_load(p);
+	else if (d < 0) {
 		snprintf(p->err, sizeof p->err, "%s", d == MV_ENOMEDIUM ? T(20, "No medium") : d == MV_ENOENT ? T(21, "No such folder") : T(22, "Cannot read the folder"));
 	} else {
 		struct mv_dirent de = { .size = sizeof de };
-		if (!is_root(p->path)) {
-			if (!p->cap && (p->e = malloc(256 * sizeof p->e[0]))) p->cap = 256;
-			if (p->cap) { p->e[p->n++] = (struct ent){ pool_add(p, ".."), 1, 0, 0, 0, 0, 0, "", "" }; snprintf(p->e[0].sz, sizeof p->e[0].sz, "%s", T(4, "UP")); }
-		}
 		while (mv_readdir(d, &de) == 0) {
 			if (!strcmp(de.name, ".") || !strcmp(de.name, "..")) continue;
 			if (!hidden && (de.name[0] == '.' || (de.attr & 6))) continue;
-			if (p->n >= p->cap) {
-				int32_t c = p->cap ? p->cap * 2 : 256;
-				struct ent *q = realloc(p->e, (size_t)c * sizeof p->e[0]);
-				if (!q) break;
-				p->e = q; p->cap = c;
-			}
-			uint32_t at = pool_add(p, de.name);
-			if (at == 0xFFFFFFFFu) break;
-			int dir = (de.mode & MV_S_IFDIR) != 0;
-			struct ent *e = &p->e[p->n++];
-			*e = (struct ent){ at, (uint8_t)dir, 0, (uint8_t)(!dir && exe_of(de.name)), 0, dir ? 0 : de.bytes, de.mtime, "", "" };
-			if (dir) snprintf(e->sz, sizeof e->sz, "%s", T(5, "FOLDER")); else size_cell(e->sz, e->bytes);
-			date_cell(e->dt, e->mtime);
+			if (!add_ent(p, de.name, (de.mode & MV_S_IFDIR) != 0, 0, de.bytes, de.mtime)) break;
 		}
 		mv_close(d);
 	}
-	free_text(p->free, sizeof p->free, p->path);
+	if (!p->ftp) free_text(p->free, sizeof p->free, p->path);
 	sort_panel(p);
 	if (old) {
 		for (char *o = old; *o; o += strlen(o) + 1) { int k = find(p, o); if (k >= 0) p->e[k].sel = 1; }
@@ -258,8 +303,36 @@ static void load(struct panel *p, const char *on)
 	p->cur = k >= 0 ? k : p->cur < p->n ? p->cur : p->n - 1;
 	if (p->cur < 0) p->cur = 0;
 }
+static void far_off(struct panel *p, int bye)    /* the panel leaves its server */
+{
+	if (!p->ftp) return;
+	p->ftp->tick = 0;
+	ftp_close(p->ftp, bye);
+	memset(p->ftp->pass, 0, sizeof p->ftp->pass);
+	p->ftp->host[0] = 0;
+	p->ftp = 0;
+}
+static void load_here(int k) { if (!pan[k].ftp) load(&pan[k], 0); }      /* the disks changed: a server's panel did not */
 static void go_dir(struct panel *p, const char *path, const char *on)
 {
+	if (p->ftp && !is_far(path)) far_off(p, 1);
+	if (p->ftp) {                                   /* a folder it does not give: the panel stays where it was */
+		char was[FPATH], why[64], last[256];
+		const char *s;
+		snprintf(was, sizeof was, "%s", p->path);
+		snprintf(last, sizeof last, "%s", (s = strrchr(path, '/')) ? s + 1 : path);
+		snprintf(p->path, sizeof p->path, "%s", path);
+		for (int32_t i = 0; i < p->n; i++) p->e[i].sel = 0;
+		p->cur = p->top = 0;
+		load(p, on);
+		if (p->err[0] && strcmp(was, path) && p->ftp->fd >= 0) {
+			snprintf(why, sizeof why, "%s", p->err);
+			snprintf(p->path, sizeof p->path, "%s", was);
+			load(p, last);
+			if (!p->err[0]) snprintf(p->err, sizeof p->err, "%s", why);
+		}
+		return;
+	}
 	snprintf(p->path, sizeof p->path, "%s", path);
 	p->cur = 0; p->top = 0;
 	for (int32_t i = 0; i < p->n; i++) p->e[i].sel = 0;
@@ -277,6 +350,7 @@ static void enter_dir(struct panel *p, const char *name)
 {
 	char to[FPATH], came[256] = "";
 	if (!strcmp(name, "..")) {
+		if (p->ftp && !strcmp(far(p->path), "/")) { snprintf(to, sizeof to, "%s", p->back); go_dir(p, to, 0); return; }
 		char *s = strrchr(p->path, '/');
 		if (!s || s == p->path) return;
 		snprintf(came, sizeof came, "%s", s + 1);
@@ -323,7 +397,7 @@ static void draw_panel(int k, int x, int w)
 	int c1 = x + 1 + nw, c2 = c1 + 10;
 	box(x, 0, w, h, C_FR, BG);
 	char t[FPATH + 2];
-	snprintf(t, sizeof t, " %s ", p->path);
+	snprintf(t, sizeof t, " %.*s ", FPATH - 1, shown(p));
 	int tw = sc_width(t);
 	if (tw > w - 4) {                       /* the end of the path: its first characters skipped */
 		const char *q = t;
@@ -339,7 +413,7 @@ static void draw_panel(int k, int x, int w)
 	for (int i = 0; i <= rows; i++) { sc_fill(&S, c1, 1 + i, 1, 1, 0x2502, C_FR, BG); sc_fill(&S, c2, 1 + i, 1, 1, 0x2502, C_FR, BG); }
 	sc_fill(&S, x, h - 4, 1, 1, 0x255F, C_FR, BG); sc_fill(&S, x + 1, h - 4, w - 2, 1, 0x2500, C_FR, BG); sc_fill(&S, x + w - 1, h - 4, 1, 1, 0x2562, C_FR, BG);
 	sc_fill(&S, c1, h - 4, 1, 1, 0x2534, C_FR, BG); sc_fill(&S, c2, h - 4, 1, 1, 0x2534, C_FR, BG);
-	if (p->err[0]) put_c(x + 1, 3, w - 2, p->err, 1, BG, SC_BOLD);
+	if (p->err[0]) put_c(x + 1, p->n > 1 ? h - 4 : 3, w - 2, p->err, 1, BG, SC_BOLD);
 	for (int i = 0; i < rows && p->top + i < p->n; i++) {
 		const struct ent *e = &p->e[p->top + i];
 		const char *n = nm(p, e);
@@ -399,7 +473,7 @@ static void keybar(const struct mv_tstr *K)
 }
 static void draw_vol(void)              /* A7: "1  /disk  Disk  12,3 MB of 16" */
 {
-	int lw = S.cols / 2, pw = vol.side ? S.cols - lw : lw, w = S.cols - 2 < 40 ? S.cols - 2 : 40, y = 5, h = vol.n + 4;
+	int lw = S.cols / 2, pw = vol.side ? S.cols - lw : lw, w = S.cols - 2 < 40 ? S.cols - 2 : 40, y = 5, h = vol.n + 1 + vol.nf + 1 + 4;
 	int x = (vol.side ? lw : 0) + (pw - w) / 2;      /* over its panel, on the screen */
 	if (x + w > S.cols) x = S.cols - w;
 	if (x < 0) x = 0;
@@ -426,6 +500,18 @@ static void draw_vol(void)              /* A7: "1  /disk  Disk  12,3 MB of 16" *
 		sc_put(&S, x + 12, r, name, 8, fg, bg, a);
 		sc_put(&S, x + 21, r, b, w - 22, fg, bg, a);
 	}
+	int r = y + 1 + vol.n;                  /* О70.3: the last servers, another one */
+	sc_fill(&S, x, r, 1, 1, 0x255F, 0, 7); sc_fill(&S, x + 1, r, w - 2, 1, 0x2500, 0, 7); sc_fill(&S, x + w - 1, r, 1, 1, 0x2562, 0, 7);
+	for (int i = 0; i <= vol.nf; i++) {
+		char b[FPATH], d[4] = { (char)('1' + vol.n + i), 0 };
+		int sel = vol.n + i == vol.cur, fg = sel ? 15 : 0, bg = sel ? C_CBG : 7, a = sel ? SC_BOLD : 0;
+		const struct mcftp *f = &CF.ftp[i < vol.nf ? i : 0];
+		if (i == vol.nf) snprintf(b, sizeof b, "%s", T(211, "Another FTP server\xE2\x80\xA6"));
+		else snprintf(b, sizeof b, f->user[0] ? "%s%s%s  (%s)" : "%s%s%s", f->host, f->port[0] ? ":" : "", f->port, f->user);
+		sc_fill(&S, x + 1, ++r, w - 2, 1, ' ', fg, bg);
+		sc_put(&S, x + 2, r, d, -1, fg, bg, a);
+		sc_put(&S, x + 5, r, b, w - 6, fg, bg, a);
+	}
 	put_c(x + 1, y + h - 2, w - 2, vol.side ? T(56, "Alt+F2, without Alt: Ctrl+2") : T(55, "Alt+F1, without Alt: Ctrl+1"), 8, 7, 0);
 }
 static void draw_view(void)             /* A8: the file, its encoding, the line / lines, the percent; the text; the keys */
@@ -444,7 +530,7 @@ static void draw_view(void)             /* A8: the file, its encoding, the line 
 	}
 	int rw = sc_width(r);
 	sc_fill(&S, 0, 0, S.cols, 1, ' ', C_KFG, C_KBG);
-	const char *q = vv.path;
+	const char *q = vv.far[0] ? vv.far : vv.path;
 	int pw = sc_width(q), room = S.cols - rw - 3, x = 1;
 	if (pw > room && room > 4) {
 		sc_put(&S, x++, 0, "\xE2\x80\xA6", 1, C_KFG, C_KBG, SC_BOLD);
@@ -466,7 +552,7 @@ static void draw(void)
 	draw_panel(0, 0, lw);
 	draw_panel(1, lw, S.cols - lw);
 	char pr[FPATH + 4];
-	snprintf(pr, sizeof pr, "%s> ", pan[act].path);
+	snprintf(pr, sizeof pr, "%s> ", here(act));
 	const char *q = pr;
 	int pw = sc_width(pr);
 	while (pw > S.cols / 2 && *q) { q++; while (((uint8_t)*q & 0xC0) == 0x80) q++; pw--; }
@@ -519,8 +605,8 @@ static void run_argv(const char *const *argv, const char *dir, const char *echo)
 	tty_size(&c, &r);
 	sc_resize(&S, c, r);
 	screen_on();
-	load(&pan[0], 0);
-	load(&pan[1], 0);
+	load_here(0);
+	load_here(1);
 }
 static void run_line(void)
 {
@@ -536,6 +622,7 @@ static void run_line(void)
 		size_t l = strlen(a);
 		while (l && a[l - 1] == ' ') a[--l] = 0;
 		if (!*a) snprintf(to, sizeof to, "/disk");
+		else if (*a == '/' && pan[act].ftp) snprintf(to, sizeof to, "%.*s%s", (int)strcspn(pan[act].path + 6, "/") + 6, pan[act].path, a[1] ? a : "");
 		else if (*a == '/') snprintf(to, sizeof to, "%s", a);
 		else if (!strcmp(a, "..")) { enter_dir(&pan[act], ".."); return; }
 		else if (!join(to, pan[act].path, a)) return;
@@ -544,9 +631,23 @@ static void run_line(void)
 	}
 	const char *argv[] = { "sh", "-c", s, 0 };
 	argv[0] = SH;
-	run_argv(argv, pan[act].path, s);
+	run_argv(argv, here(act), s);
 }
 static void err_show(const char *what, const char *name, int32_t r, const char *more);
+static void view_ent(void);
+static int far_no(const char *what)     /* not with a server's file: said */
+{
+	struct panel *p = &pan[act];
+	if (!p->ftp) return 0;
+	char b[FPATH + 64];
+	dlg_init(&G, T(94, "Error"), 46);
+	snprintf(b, sizeof b, "%s \xC2\xAB%s\xC2\xBB:", what, p->cur >= 0 && p->cur < p->n ? nm(p, &p->e[p->cur]) : "");
+	dlg_text(&G, b, 0, 0);
+	dlg_text(&G, T(229, "copy it to a disk first"), 1, SC_BOLD);
+	dlg_buttons(&G, "OK", 0, 0, 0);
+	dk = D_ERR;
+	return 1;
+}
 static void open_ent(void)
 {
 	struct panel *p = &pan[act];
@@ -554,6 +655,17 @@ static void open_ent(void)
 	const struct ent *e = &p->e[p->cur];
 	const char *n = nm(p, e);
 	if (e->dir) { enter_dir(p, n); return; }
+	if (p->ftp) {                           /* a file: looked at; a link may be a folder */
+		if (e->link) {
+			char was[FPATH];
+			snprintf(was, sizeof was, "%s", p->path);
+			enter_dir(p, n);
+			if (strcmp(was, p->path)) return;
+			p->err[0] = 0;
+		}
+		view_ent();
+		return;
+	}
 	char path[FPATH];
 	if (!join(path, p->path, n)) return;
 	const char *x = ext_of(n);
@@ -572,6 +684,7 @@ static void edit_ent(void)              /* F4: the console editor (О9.6) on the
 {
 	struct panel *p = &pan[act];
 	if (p->cur < 0 || p->cur >= p->n || p->e[p->cur].dir) return;
+	if (far_no(T(154, "Not opened"))) return;
 	char path[FPATH];
 	if (!join(path, p->path, nm(p, &p->e[p->cur]))) return;
 	const char *a[] = { EDIT, path, 0 };
@@ -667,6 +780,281 @@ static void err_show(const char *what, const char *name, int32_t r, const char *
 	dlg_buttons(&G, "OK", 0, 0, 0);
 	dk = D_ERR;
 }
+/* ---------------------------------------------------------------- О70.3: a server's words, the wait, the connection */
+static const char *ftp_why(const struct ftp *f, int r)
+{
+	switch (r) {
+	case FTP_NOHOST: return f->err == EAI_AGAIN ? T(227, "no network") : T(223, "no such server");
+	case FTP_NOLINK: return T(224, "the server does not answer");
+	case FTP_LOST: return T(225, "the connection is lost");
+	case FTP_LOGIN: return T(226, "the name or the password is wrong");
+	case FTP_BAD: return T(107, "not a name");
+	}
+	return strlen(f->last) > 4 ? f->last + 4 : T(108, "an error");  /* its own words */
+}
+static void far_err(const char *what, const char *name, const struct ftp *f, int r)
+{
+	if (r == FTP_STOP) return;
+	if (r == FTP_DISK) { err_show(what, name, f->err, 0); return; }
+	char b[FPATH + 64], w[160];
+	snprintf(w, sizeof w, "%s", ftp_why(f, r));
+	dlg_init(&G, T(94, "Error"), 46);
+	snprintf(b, sizeof b, "%s «%s»:", what, name);
+	dlg_text(&G, b, 0, 0);
+	dlg_text(&G, w, 1, SC_BOLD);
+	dlg_buttons(&G, "OK", 0, 0, 0);
+	dk = D_ERR;
+}
+static void wait_dlg(void)              /* A5's look: the file, where to, the bar; before it: what is waited for */
+{
+	char b[FPATH + 64], d[40], t[40];
+	if (!J.name || J.looking) {
+		dlg_init(&G, W.title, 46);
+		dlg_text(&G, W.what, 0, 0);
+		if (J.looking) { snprintf(b, sizeof b, T(222, "Files: %ld"), (long)J.files); dlg_text(&G, b, 8, 0); }
+	} else {
+		dlg_init(&G, W.title, 56);
+		dlg_text(&G, J.name, 0, 0);
+		if (W.where[0]) { snprintf(b, sizeof b, "→ %s", W.where); dlg_text(&G, b, 0, 0); }
+		dlg_bar(&G);
+		uint64_t done = J.done < J.bytes ? J.done : J.bytes;
+		G.bar = J.bytes ? (int)(done * 1000 / J.bytes) : J.files ? (int)((J.at > 0 ? J.at - 1 : 0) * 1000 / J.files) : 0;
+		if (J.bytes) {
+			group(d, done); bytes_text(t, sizeof t, J.bytes);
+			snprintf(b, sizeof b, T(77, "File %ld of %ld · %s of %s · %d %%"), (long)(J.at ? J.at : 1), (long)J.files, d, t, G.bar / 10);
+		} else snprintf(b, sizeof b, "%ld / %ld", (long)J.at, (long)J.files);
+		dlg_text(&G, b, 0, 0);
+	}
+	dlg_buttons(&G, T(78, "Stop"), 0, 0, 0);
+	dk = D_WAIT;
+}
+static uint32_t kq[64];                 /* the keys not looked at yet: read before the one that began the work, or typed before its window is there */
+static int nkq;
+static void key_in(void *c, uint32_t k) { (void)c; if (nkq < 64) kq[nkq++] = k; }
+static int asked;                       /* the question of a dialog in the middle of the work: its answer */
+static void wait_key(void *c, uint32_t k)
+{
+	(void)c;
+	if (dk == D_ASK) { if (asked == DLG_GOING) asked = dlg_key(&G, k); }
+	else if (dk == D_WAIT) { if (dlg_key(&G, k) != DLG_GOING) W.stop = 1; }
+	else if ((k & ~K_MODS) == K_ESC) { W.stop = 1; nkq = 0; }       /* the window not there yet */
+	else key_in(0, k);
+}
+static void wait_keys(int32_t us)       /* the terminal's input, its size: while the main loop does not turn */
+{
+	static uint64_t esc_at;
+	struct mv_pollfd q = { 0, MV_POLL_IN, 0 };
+	int32_t n = mv_poll(&q, 1, us);
+	if (mv_wait(MV_SIG_WINCH | MV_SIG_BREAK, 0) & MV_SIG_WINCH) { int c, r; tty_size(&c, &r); sc_resize(&S, c, r); W.drawn = 0; }
+	if (n == 1) {
+		uint8_t b[64];
+		int32_t k = mv_read(0, b, sizeof b);
+		if (k <= 0) { W.stop = quit = 1; return; }
+		for (int32_t i = 0; i < k; i++) kd_feed(&D, b[i], wait_key, 0);
+		esc_at = kd_pending(&D) ? (esc_at ? esc_at : mv_time_us()) : 0;
+	} else if (kd_pending(&D) && mv_time_us() - esc_at >= 50000) { kd_timeout(&D, wait_key, 0); esc_at = 0; }
+}
+static int tick(void *c)
+{
+	(void)c;
+	uint64_t now = mv_time_us();
+	if (now - W.polled < 50000) return W.stop;
+	W.polled = now;
+	wait_keys(0);
+	if (now - W.t0 > 400000 && now - W.drawn > 250000) { wait_dlg(); draw(); W.drawn = now; }
+	return W.stop;
+}
+static void wait_on(const char *title, const char *what)
+{
+	W.stop = 0;
+	W.t0 = mv_time_us();
+	W.drawn = W.polled = 0;
+	W.title = title;
+	W.where[0] = 0;
+	snprintf(W.what, sizeof W.what, "%s", what);
+	J.name = 0;
+	J.looking = 0;
+	J.files = J.at = 0;
+	J.bytes = J.done = 0;
+	dk = D_WAIT;
+	dlg_init(&G, title, 46);
+	dlg_buttons(&G, T(78, "Stop"), 0, 0, 0);
+	dk = D_NONE;
+}
+static void wait_off(void) { if (dk == D_WAIT) dk = D_NONE; W.where[0] = 0; }
+static int log_on(struct ftp *f)        /* connected, in; 0 or FTP_* */
+{
+	f->tick = tick;
+	int r = ftp_open(f);
+	if (!r) r = ftp_login(f, f->user, f->pass);
+	if (r == 1) r = FTP_LOGIN;
+	if (!r) r = ftp_ask(f);
+	if (r && f->fd >= 0) { f->tick = 0; ftp_close(f, 0); }
+	return r;
+}
+static int session(struct panel *p)     /* the server may have closed an idle connection: connected again, once */
+{
+	struct ftp *f = p->ftp;
+	if (f->fd >= 0) {
+		int c = ftp_cmd(f, "NOOP", 0);
+		if (c == FTP_STOP) return c;
+		if (c >= 200 && c < 300) return 0;
+		if (c > 0 && c != 421) return 0;
+		f->tick = 0;
+		ftp_close(f, 0);
+	}
+	return log_on(f);
+}
+static void ftp_dlg(int side, const struct mcftp *f, int remember)     /* o70-mcftp.png B */
+{
+	vol.side = side;
+	dlg_init(&G, T(210, "FTP server"), 52);
+	int lw = 0;
+	const char *l[5] = { T(212, "Address:"), T(213, "Port:"), T(214, "Name:"), T(215, "Password:"), T(216, "Folder:") };
+	for (int i = 0; i < 5; i++) if (sc_width(l[i]) + 2 > lw) lw = sc_width(l[i]) + 2;
+	dlg_field(&G, l[0], lw, f ? f->host : "", 0);
+	dlg_field(&G, l[1], lw, f && f->port[0] ? f->port : "21", 0);
+	dlg_field(&G, l[2], lw, f ? f->user : "", 0);
+	dlg_field(&G, l[3], lw, f ? f->pass : "", 1);
+	dlg_field(&G, l[4], lw, f && f->dir[0] ? f->dir : "/", 0);
+	dlg_text(&G, "", 0, 0);
+	dlg_check(&G, T(217, "remember the password (as plain text)"), remember);
+	dlg_buttons(&G, T(218, "Connect"), T(76, "Cancel"), 0, 0);
+	if (f && f->host[0]) G.focus = 3;               /* a known server, its password not kept */
+	dk = D_FTP;
+}
+static void ftp_go(const struct mcftp *g, int keep)     /* the panel vol.side onto the server g */
+{
+	struct panel *p = &pan[vol.side];
+	struct mcftp t = *g;
+	char b[FPATH];
+	if (!strcmp(t.port, "21")) t.port[0] = 0;
+	struct ftp *f = &FS[pan[!vol.side].ftp == &FS[0]];       /* not the other panel's */
+	static struct ftp n;                            /* the one before stays until this one is in */
+	ftp_init(&n);
+	snprintf(n.host, sizeof n.host, "%s", t.host);
+	snprintf(n.port, sizeof n.port, "%s", t.port);
+	snprintf(n.user, sizeof n.user, "%s", t.user[0] ? t.user : "anonymous");
+	snprintf(n.pass, sizeof n.pass, "%s", t.user[0] ? t.pass : "malvina@");
+	snprintf(b, sizeof b, T(220, "Connecting to %s"), t.host);
+	wait_on(T(210, "FTP server"), b);
+	int r = log_on(&n);
+	wait_off();
+	if (r) { far_err(T(230, "Not connected to"), t.host, &n, r); memset(&n, 0, sizeof n); return; }
+	if (p->ftp) far_off(p, 1);
+	else snprintf(p->back, sizeof p->back, "%s", p->path);
+	*f = n;
+	memset(&n, 0, sizeof n);
+	p->ftp = f;
+	act = vol.side;
+	if (!keep) t.pass[0] = 0;
+	cfg_ftp_first(&CF, &t);
+	size_t l = strlen(t.dir);
+	while (l && t.dir[l - 1] == '/') t.dir[--l] = 0;
+	snprintf(p->path, sizeof p->path, "ftp://%s%s%s", t.host, t.port[0] ? ":" : "", t.port);
+	for (int32_t i = 0; i < p->n; i++) p->e[i].sel = 0;
+	p->n = p->cur = p->top = 0;
+	if (t.dir[0]) {
+		snprintf(b, sizeof b, "%s%s%s", p->path, t.dir[0] == '/' ? "" : "/", t.dir);
+		go_dir(p, b, 0);
+	} else load(p, 0);
+}
+static void ftp_typed(void)             /* the dialog's Connect */
+{
+	struct mcftp t;
+	memset(&t, 0, sizeof t);
+	const char *h = G.in.s;
+	if (is_far(h)) h += 6;
+	size_t n = strcspn(h, "/ ");
+	int keep = G.check, ok = n > 0 && n < sizeof t.host;
+	if (ok) memcpy(t.host, h, n);
+	ok = ok && (size_t)snprintf(t.port, sizeof t.port, "%s", dlg_in(&G, 1)->s) < sizeof t.port && (size_t)snprintf(t.user, sizeof t.user, "%s", dlg_in(&G, 2)->s) < sizeof t.user
+	     && (size_t)snprintf(t.pass, sizeof t.pass, "%s", dlg_in(&G, 3)->s) < sizeof t.pass && (size_t)snprintf(t.dir, sizeof t.dir, "%s", dlg_in(&G, 4)->s) < sizeof t.dir;
+	memset(dlg_in(&G, 3)->s, 0, LE_MAX);
+	dk = D_NONE;
+	if (!ok) { if (h[0]) err_show(T(230, "Not connected to"), h, MV_EINVAL, 0); return; }
+	ftp_go(&t, keep);
+}
+static struct fj_item *far_items(struct panel *p, int32_t *n)   /* O's names with what the panel knows of them */
+{
+	struct fj_item *v = malloc(sizeof *v * (size_t)O.n);
+	*n = 0;
+	for (int32_t i = 0; v && i < O.n; i++) {
+		int k = find(p, O.v[i]);
+		if (k >= 0) v[(*n)++] = (struct fj_item){ O.v[i], p->e[k].dir, p->e[k].link, p->e[k].bytes, p->e[k].mtime };
+	}
+	return v;
+}
+static void stat_line(char *b, size_t n, const char *label, uint64_t bytes, int dir, int64_t mtime);
+static int far_taken(struct fj *j, const char *dir, const char *name, uint64_t there, int64_t tt, uint64_t bytes, int64_t mtime)  /* C2's question */
+{
+	char b[FPATH + 64];
+	uint64_t t0 = mv_time_us();
+	dlg_init(&G, T(71, "Copying"), 56);
+	snprintf(b, sizeof b, T(79, "%s has already"), dir);
+	dlg_text(&G, b, 0, 0);
+	dlg_text(&G, name, 0, SC_BOLD);
+	stat_line(b, sizeof b, T(80, "there:"), there, 0, tt);
+	dlg_text(&G, b, 8, 0);
+	stat_line(b, sizeof b, T(81, "new:"), bytes, 0, mtime);
+	dlg_text(&G, b, 8, 0);
+	if (j->at < j->files) dlg_check(&G, T(82, "the same for the others"), 0);
+	dlg_buttons(&G, T(83, "Replace"), T(84, "Skip"), T(78, "Stop"), 0);
+	dk = D_ASK;
+	asked = DLG_GOING;
+	W.stop = 0;
+	while (asked == DLG_GOING && !quit) { draw(); wait_keys(100000); }
+	int a = quit || asked == DLG_CANCEL || asked == 2 ? CP_STOP : (asked == 0 ? CP_REPLACE : CP_SKIP) + (G.check ? 16 : 0);
+	dk = D_NONE;
+	W.t0 += mv_time_us() - t0;
+	W.drawn = 0;
+	return a;
+}
+/* F5 between the panels, one of them a server's: O's items; to: a folder here, or a path there */
+static void far_copy(const char *to, int up)
+{
+	struct panel *src = &pan[O.side], *q = up ? &pan[!O.side] : src;
+	char title[64], what[FPATH + 64];
+	snprintf(title, sizeof title, "%s", T(71, "Copying"));
+	snprintf(what, sizeof what, "%s", O.n == 1 ? O.v[0] : shown(src));
+	int32_t n;
+	struct fj_item *v = far_items(src, &n);
+	J.f = q->ftp;
+	J.taken = far_taken;
+	wait_on(title, what);
+	snprintf(W.where, sizeof W.where, "%s", to);
+	int r = v ? session(q) : FTP_DISK;
+	if (!v) q->ftp->err = MV_ENOMEM;
+	if (!r) r = up ? fj_up(&J, O.dir, v, n, far(to)) : fj_down(&J, far(O.dir), v, n, to);
+	free(v);
+	wait_off();
+	if (!r) for (int32_t k = 0; k < src->n; k++) src->e[k].sel = 0;
+	for (int i = 0; i < 2; i++) if (up ? &pan[i] == q : !pan[i].ftp) load(&pan[i], r ? 0 : O.v[0]);
+	if (r) far_err(T(95, "Not copied"), J.failed[0] ? J.failed : O.v[0], q->ftp, r);
+	op_free();
+}
+static int far_do(struct panel *p, const char *a, const char *aarg, const char *b, const char *barg)    /* one or two commands: 0, FTP_* */
+{
+	int r = session(p);
+	if (!r) { int c = ftp_cmd(p->ftp, a, aarg); r = c < 0 ? c : c >= 400 ? FTP_NO : 0; }
+	if (!r && b) { int c = ftp_cmd(p->ftp, b, barg); r = c < 0 ? c : c >= 400 ? FTP_NO : 0; }
+	return r;
+}
+static void far_rename(const char *t)   /* F6 of one on a server: a new name there */
+{
+	struct panel *p = &pan[O.side];
+	char from[FPATH], to[FPATH], name[256];
+	snprintf(name, sizeof name, "%s", t);
+	dk = D_NONE;
+	if (strchr(name, '/') || !strcmp(name, "..") || !join(from, p->path, O.v[0]) || !join(to, p->path, name)) { err_show(T(233, "Not renamed"), O.v[0], MV_EINVAL, 0); op_free(); return; }
+	wait_on(T(72, "Moving"), O.v[0]);
+	int r = far_do(p, "RNFR", far(from), "RNTO", far(to));
+	wait_off();
+	load(p, r ? 0 : name);
+	if (r) far_err(T(233, "Not renamed"), O.v[0], p->ftp, r);
+	op_free();
+}
+
 static void op_copy(int move)           /* F5 / F6: the dialog (A4, C1, C3) */
 {
 	if (!op_take()) return;
@@ -676,9 +1064,12 @@ static void op_copy(int move)           /* F5 / F6: the dialog (A4, C1, C3) */
 	else { items_text(it, sizeof it); snprintf(b, sizeof b, move ? T(70, "Move %s to:") : T(69, "Copy %s to:"), it); }
 	dlg_init(&G, move ? T(72, "Moving") : T(71, "Copying"), 56);
 	dlg_text(&G, b, 0, 0);
-	snprintf(to, sizeof to, "%s/", pan[!act].path);
-	dlg_input(&G, to, 0);
-	if (move && O.n == 1) dlg_text(&G, T(73, "a name without «/»: renamed here"), 8, 0);
+	int name = move && O.n == 1 && (pan[act].ftp || pan[!act].ftp);         /* О70.3: with a server F6 is a new name */
+	if (name) snprintf(to, sizeof to, "%s", O.v[0]);
+	else snprintf(to, sizeof to, "%s/", pan[!act].path);
+	dlg_input(&G, to, name);
+	if (name) dlg_text(&G, T(232, "between a disk and a server: F5, then F8"), 8, 0);
+	else if (move && O.n == 1) dlg_text(&G, T(73, "a name without «/»: renamed here"), 8, 0);
 	dlg_buttons(&G, move ? T(75, "Move") : T(74, "Copy"), T(76, "Cancel"), 0, 0);
 	dk = move ? D_MOVE : D_COPY;
 }
@@ -697,6 +1088,7 @@ static void job_end(int32_t r)          /* the copy done / stopped / failed: the
 		}
 	for (int i = 0; i < 2; i++) {
 		struct panel *p = &pan[i];
+		if (p->ftp) continue;
 		if (r >= 0 && i == O.side && !strcmp(p->path, O.dir)) for (int32_t k = 0; k < p->n; k++) p->e[k].sel = 0;
 		load(p, !strcmp(p->path, where) && r >= 0 ? top : 0);
 		if (p->err[0]) { char was[FPATH]; snprintf(was, sizeof was, "%s", p->path); go_dir(p, was, 0); }
@@ -714,6 +1106,39 @@ static void copy_to(const char *typed)  /* the dialog's path: a folder (copy.c),
 	if (!l) { dk = D_NONE; op_free(); return; }
 	char t[FPATH];
 	snprintf(t, sizeof t, "%.*s", (int)l, in);
+	if (pan[O.side].ftp || is_far(t)) {     /* О70.3 */
+		struct panel *q = &pan[!O.side];
+		size_t h = q->ftp ? strcspn(q->path + 6, "/") + 6 : 0;
+		if (O.move) {
+			if (pan[O.side].ftp && O.n == 1 && t[0] != '/' && !is_far(t)) { far_rename(t); return; }
+			dk = D_NONE;
+			dlg_init(&G, T(94, "Error"), 46);
+			dlg_text(&G, T(232, "between a disk and a server: F5, then F8"), 1, SC_BOLD);
+			dlg_buttons(&G, "OK", 0, 0, 0);
+			dk = D_ERR;
+			op_free();
+			return;
+		}
+		if (pan[O.side].ftp && is_far(t)) {
+			dlg_init(&G, T(94, "Error"), 46);
+			dlg_text(&G, T(231, "Not between two servers: to a disk first"), 1, SC_BOLD);
+			dlg_buttons(&G, "OK", 0, 0, 0);
+			dk = D_ERR;
+			op_free();
+			return;
+		}
+		if (is_far(t)) {                        /* the other panel's server: its connection */
+			if (!h || strncmp(t, q->path, h) || (t[h] && t[h] != '/')) { err_show(T(95, "Not copied"), t, MV_ENOENT, 0); op_free(); return; }
+			dk = D_NONE;
+			far_copy(t, 1);
+			return;
+		}
+		struct mv_stat s = { .size = sizeof s };
+		if (t[0] != '/' || mv_stat(t, &s) || (s.mode & MV_S_IFMT) != MV_S_IFDIR) { err_show(T(95, "Not copied"), t, MV_ENOENT, 0); op_free(); return; }
+		dk = D_NONE;
+		far_copy(t, 0);
+		return;
+	}
 	if (t[0] == '/') snprintf(to, sizeof to, "%s", t);
 	else if (!join(to, O.dir, t)) { err_show(T(96, "Not moved"), O.v[0], MV_EINVAL, 0); return; }
 	struct mv_stat st = { .size = sizeof st };
@@ -725,7 +1150,7 @@ static void copy_to(const char *typed)  /* the dialog's path: a folder (copy.c),
 		dk = D_NONE;
 		if (r < 0) { err_show(T(96, "Not moved"), O.v[0], r, 0); return; }
 		const char *sl = strrchr(to, '/');
-		for (int i = 0; i < 2; i++) load(&pan[i], i == O.side && sl && !strncmp(to, O.dir, (size_t)(sl - to)) && O.dir[sl - to] == 0 ? sl + 1 : 0);
+		for (int i = 0; i < 2; i++) if (!pan[i].ftp) load(&pan[i], i == O.side && sl && !strncmp(to, O.dir, (size_t)(sl - to)) && O.dir[sl - to] == 0 ? sl + 1 : 0);
 		op_free();
 		return;
 	}
@@ -751,17 +1176,22 @@ static void prog_dlg(void)              /* A5: the item, where to, the bar, the 
 	dlg_buttons(&G, T(78, "Stop"), 0, 0, 0);
 	dk = D_PROG;
 }
-static void stat_text(char *b, size_t n, const char *label, const char *path)   /* "там:   3 108 байт, 06.12.26 18:42" */
+static void stat_line(char *b, size_t n, const char *label, uint64_t bytes, int dir, int64_t mtime)   /* "там:   3 108 байт, 06.12.26 18:42"; dir < 0: nothing known */
 {
-	struct mv_stat st = { .size = sizeof st };
 	char by[40] = "", dt[20] = "";
-	if (path && mv_stat(path, &st) == 0) {
-		if ((st.mode & MV_S_IFMT) == MV_S_IFDIR) snprintf(by, sizeof by, "%s", T(10, "folder")); else bytes_text(by, sizeof by, st.bytes);
-		if (st.mtime > 0 && st.mtime <= 0xFFFFFFFFll) { int d, m, y, hh, mm; civil(st.mtime, &d, &m, &y, &hh, &mm); snprintf(dt, sizeof dt, ", %02d.%02d.%02d %02d:%02d", d, m, y % 100, hh, mm); }
+	if (dir >= 0) {
+		if (dir) snprintf(by, sizeof by, "%s", T(10, "folder")); else bytes_text(by, sizeof by, bytes);
+		if (mtime > 0 && mtime <= 0xFFFFFFFFll) { int d, m, y, hh, mm; civil(mtime, &d, &m, &y, &hh, &mm); snprintf(dt, sizeof dt, ", %02d.%02d.%02d %02d:%02d", d, m, y % 100, hh, mm); }
 	}
 	int pad = 1 + sc_width(T(80, "there:")) - sc_width(label);   /* the two labels as wide */
 	if (sc_width(T(81, "new:")) > sc_width(T(80, "there:"))) pad = 1 + sc_width(T(81, "new:")) - sc_width(label);
 	snprintf(b, n, "%s%*s%s%s", label, pad, "", by, dt);
+}
+static void stat_text(char *b, size_t n, const char *label, const char *path)
+{
+	struct mv_stat st = { .size = sizeof st };
+	int ok = path && mv_stat(path, &st) == 0;
+	stat_line(b, n, label, st.bytes, ok ? (st.mode & MV_S_IFMT) == MV_S_IFDIR : -1, st.mtime);
 }
 static void taken_dlg(void)             /* C2: the name taken there */
 {
@@ -794,7 +1224,7 @@ static void op_mkdir(void)              /* F7 (C4) */
 {
 	char b[FPATH + 32];
 	dlg_init(&G, T(85, "New folder"), 46);
-	snprintf(b, sizeof b, T(86, "Folder name in %s:"), pan[act].path);
+	snprintf(b, sizeof b, T(86, "Folder name in %s:"), shown(&pan[act]));
 	dlg_text(&G, b, 0, 0);
 	dlg_input(&G, T(85, "New folder"), 1);
 	dlg_buttons(&G, T(87, "Create"), T(76, "Cancel"), 0, 0);
@@ -805,6 +1235,15 @@ static void mkdir_done(const char *typed)
 	char p[FPATH], name[LE_MAX];
 	snprintf(name, sizeof name, "%s", typed);     /* the dialog's line: err_show takes the dialog */
 	dk = D_NONE;
+	if (pan[act].ftp) {
+		if (!name[0] || strchr(name, '/') || !strcmp(name, "..") || !join(p, pan[act].path, name)) { err_show(T(99, "Not made"), name, MV_EINVAL, 0); return; }
+		wait_on(T(85, "New folder"), name);
+		int k = far_do(&pan[act], "MKD", far(p), 0, 0);
+		wait_off();
+		if (k) far_err(T(99, "Not made"), name, pan[act].ftp, k);
+		else load(&pan[act], name);
+		return;
+	}
 	int32_t r = !name_ok(name) ? MV_EINVAL : !join(p, pan[act].path, name) ? MV_EINVAL : exists(p) ? MV_EEXIST : mv_mkdir(p, 0755);
 	if (r < 0) { err_show(T(99, "Not made"), name, r, 0); return; }
 	load(&pan[act], name);
@@ -815,7 +1254,8 @@ static void op_delete(int good)         /* F8 (A6), Shift+F8 / no trash there (C
 {
 	if (!op_take()) return;
 	char b[FPATH + 96], it[160];
-	int ram = ram_of(O.dir);
+	int ram = ram_of(O.dir), away = pan[O.side].ftp != 0;
+	if (away) good = 1;
 	if (!good && (ram || in_a_trash(O.dir))) good = 1;   /* no trash there / already in it: for good */
 	dlg_init(&G, T(88, "Deleting"), 46);
 	if (O.n == 1) {
@@ -831,6 +1271,7 @@ static void op_delete(int good)         /* F8 (A6), Shift+F8 / no trash there (C
 		dlg_text(&G, b, 0, SC_BOLD);
 	}
 	if (good && ram) dlg_text(&G, T(61, "the RAM disk has no Trash"), 8, 0);
+	if (away) dlg_text(&G, T(234, "a server has no Trash"), 8, 0);
 	if (good) dlg_text(&G, T(62, "it cannot be undone"), 1, 0);
 	else dlg_text(&G, T(64, "(Shift+F8: delete for good)"), 8, 0);
 	dlg_buttons(&G, good ? T(65, "Delete for good") : T(59, "To the Trash"), T(76, "Cancel"), 0, good);   /* for good: Cancel focused */
@@ -843,13 +1284,29 @@ static void delete_run(int good)
 	char t[FPATH];
 	int top = trash_of(t, O.dir) && !strcasecmp(O.dir, t);
 	dk = D_NONE;
+	if (pan[O.side].ftp) {
+		struct panel *q = &pan[O.side];
+		int32_t n;
+		struct fj_item *v = far_items(q, &n);
+		J.f = q->ftp;
+		wait_on(T(88, "Deleting"), O.n == 1 ? O.v[0] : shown(q));
+		int r = v ? session(q) : FTP_DISK;
+		if (!v) q->ftp->err = MV_ENOMEM;
+		if (!r) r = fj_delete(&J, far(O.dir), v, n);
+		free(v);
+		wait_off();
+		load(q, 0);
+		if (r) far_err(T(98, "Not deleted"), J.failed[0] ? J.failed : O.v[0], q->ftp, r);
+		op_free();
+		return;
+	}
 	for (int32_t k = 0; k < O.n; k++) {
 		int32_t r = join(p, O.dir, O.v[k]) ? 0 : MV_EINVAL;
 		if (r >= 0) r = good ? rm_tree(p) : trash_put(p, got);
 		if (r >= 0 && good && top) trash_forget(O.dir, O.v[k]);
 		if (r < 0 && !bad++) { snprintf(first, sizeof first, "%s", O.v[k]); r0 = r; }
 	}
-	for (int i = 0; i < 2; i++) load(&pan[i], 0);
+	for (int i = 0; i < 2; i++) load_here(i);
 	if (bad) {
 		char more[64];
 		snprintf(more, sizeof more, T(97, "and %ld more"), (long)(bad - 1));
@@ -864,6 +1321,7 @@ static void dlg_keyed(uint32_t k)       /* a key to the dialog open */
 	if (a == DLG_GOING) return;
 	switch (dk) {
 	case D_COPY: case D_MOVE: if (a == 0) copy_to(G.in.s); else { dk = D_NONE; op_free(); } break;
+	case D_FTP: if (a == 0) ftp_typed(); else { memset(dlg_in(&G, 3)->s, 0, LE_MAX); dk = D_NONE; } break;
 	case D_MKDIR: if (a == 0) mkdir_done(G.in.s); else dk = D_NONE; break;
 	case D_TRASH: case D_DELETE: if (a == 0) delete_run(dk == D_DELETE); else { dk = D_NONE; op_free(); } break;
 	case D_PROG: cp_cancel(); job_end(0); break;            /* Стоп, Esc */
@@ -901,7 +1359,13 @@ static int view_open(const char *path, int64_t line, int keep)     /* keep: the 
 	if (line > 1) vw_goto_line(&V, line);
 	return 0;
 }
-static void view_close(void) { if (vv.on) mv_close(vv.fd); vv.on = 0; }
+static void view_close(void)
+{
+	if (vv.on) mv_close(vv.fd);
+	vv.on = 0;
+	if (vv.far[0]) mv_unlink(vv.path);      /* a server's file: its copy goes */
+	vv.far[0] = 0;
+}
 static void view_find(void)
 {
 	if (vw_find(&V, vv.what, !vv.exact)) return;
@@ -925,14 +1389,14 @@ static void view_key(uint32_t k)
 		dk = D_VFIND;
 		return;
 	case K_F7 | K_SHIFT: if (vv.what[0]) view_find(); return;
-	case K_F6: case K_F4 | K_SHIFT: {           /* the editor on the top's line, then the view again */
+	case K_F6: case K_F4 | K_SHIFT: if (vv.far[0]) { far_no(T(154, "Not opened")); return; } {           /* the editor on the top's line, then the view again */
 		char path[FPATH], at[24];
 		int64_t l = V.line > 0 ? V.line : 1;
 		snprintf(path, sizeof path, "%s", vv.path);
 		snprintf(at, sizeof at, "+%lld", (long long)l);
 		view_close();
 		const char *a[] = { EDIT, path, at, 0 };
-		run_argv(a, pan[act].path, 0);
+		run_argv(a, here(act), 0);
 		view_open(path, l, 1);
 		return;
 	}
@@ -957,6 +1421,20 @@ static void view_ent(void)               /* F3 on the cursor's file */
 	if (e->dir) { enter_dir(p, nm(p, e)); return; }
 	char path[FPATH];
 	if (!join(path, p->path, nm(p, e))) return;
+	if (p->ftp) {                           /* О70.3: its copy in the RAM disk */
+		char tmp[40];
+		snprintf(tmp, sizeof tmp, "/ram/mc-view.%ld", (long)getpid());
+		J.f = p->ftp;
+		wait_on(T(42, "View"), nm(p, e));
+		int r = session(p);
+		if (!r) r = fj_file(&J, far(path), e->link ? 0 : e->bytes, tmp);
+		wait_off();
+		if (r) { far_err(T(154, "Not opened"), nm(p, e), p->ftp, r); return; }
+		V.wrap = 1; V.hex = 0; V.enc = 0;
+		if (view_open(tmp, 1, 0) < 0) { mv_unlink(tmp); err_show(T(154, "Not opened"), nm(p, e), MV_ENOENT, 0); return; }
+		snprintf(vv.far, sizeof vv.far, "%s", path);
+		return;
+	}
 	V.wrap = 1; V.hex = 0; V.enc = 0;
 	if (view_open(path, 1, 0) < 0) err_show(T(154, "Not opened"), nm(p, e), MV_ENOENT, 0);
 }
@@ -973,6 +1451,7 @@ static void vol_open(int side)
 	vol.n = (int)mv_volumes(vol.id, 4);
 	if (vol.n > 4) vol.n = 4;
 	if (vol.n <= 0) { vol.on = 0; return; }
+	for (vol.nf = 0; vol.nf < CFG_FTP && CF.ftp[vol.nf].host[0]; ) vol.nf++;
 	vol.on = 1; vol.side = side; vol.cur = 0;
 	for (int i = 0; i < vol.n; i++) {                 /* the cursor on the panel's own volume */
 		struct mv_volume v = { .size = sizeof v };
@@ -980,6 +1459,7 @@ static void vol_open(int side)
 		if (mv_volume_info(vol.id[i], &v) == 0 && (l = strlen(v.mount)) && !strncmp(pan[side].path, v.mount, l)
 		    && (!pan[side].path[l] || pan[side].path[l] == '/')) vol.cur = i;
 	}
+	if (pan[side].ftp && vol.nf) vol.cur = vol.n;
 }
 static void vol_key(uint32_t m, uint32_t b)
 {
@@ -991,16 +1471,22 @@ static void vol_key(uint32_t m, uint32_t b)
 	int to = -1;
 	switch (b) {
 	case K_UP: if (vol.cur > 0) vol.cur--; break;
-	case K_DOWN: if (vol.cur < vol.n - 1) vol.cur++; break;
+	case K_DOWN: if (vol.cur < vol.n + vol.nf) vol.cur++; break;
 	case K_HOME: vol.cur = 0; break;
-	case K_END: vol.cur = vol.n - 1; break;
+	case K_END: vol.cur = vol.n + vol.nf; break;
 	case K_ESC: case K_F10: vol.on = 0; break;
 	case K_ENTER: to = vol.cur; break;
-	default: if (b >= '1' && b < '1' + (uint32_t)vol.n) to = (int)(b - '1');
+	default: if (b >= '1' && b <= '1' + (uint32_t)(vol.n + vol.nf)) to = (int)(b - '1');
 	}
 	if (to < 0) return;
 	struct mv_volume v = { .size = sizeof v };
 	vol.on = 0;
+	if (to == vol.n + vol.nf) { ftp_dlg(vol.side, 0, 0); return; }
+	if (to >= vol.n) {
+		struct mcftp f = CF.ftp[to - vol.n];
+		if (f.user[0] && !f.pass[0]) ftp_dlg(vol.side, &f, 0); else ftp_go(&f, 1);
+		return;
+	}
 	if (mv_volume_info(vol.id[to], &v) < 0) return;
 	act = vol.side;
 	go_dir(&pan[vol.side], v.mount, 0);
@@ -1090,10 +1576,11 @@ static void menu_file_edit(void)        /* mc.menu in edit; no file yet: the def
 		if (fd >= 0) { mv_write(fd, b, (uint32_t)n); mv_close(fd); }
 	}
 	const char *a[] = { EDIT, MC_MENU, 0 };
-	run_argv(a, pan[act].path, 0);
+	run_argv(a, here(act), 0);
 }
 static void um_run(int i)               /* the item's commands: %-s put in, sh -c in the panel's folder */
 {
+	if (far_no(U.e[i].title)) return;
 	struct panel *p = &pan[act];
 	const char *f = p->cur >= 0 && p->cur < p->n ? nm(p, &p->e[p->cur]) : 0;
 	int ns = 0;
@@ -1102,7 +1589,7 @@ static void um_run(int i)               /* the item's commands: %-s put in, sh -
 	if (ns && !sel) ns = 0;
 	ns = 0;
 	for (int32_t k = 0; sel && k < p->n; k++) if (p->e[k].sel) sel[ns++] = nm(p, &p->e[k]);
-	struct um_ctx c = { f, p->path, pan[!act].path, sel, ns };
+	struct um_ctx c = { f, p->path, here(!act), sel, ns };
 	static char line[2048];
 	int r = um_expand(U.e[i].cmd, &c, line, sizeof line);
 	free(sel);
@@ -1151,7 +1638,7 @@ static void act_do(int a)
 }
 static void cfg_load(void)              /* before the panels are read: the sorts, the hidden, the folders */
 {
-	char b[2048];
+	static char b[4096];
 	cfg_defaults(&CF);
 	int32_t fd = mv_open(MC_CFG, MV_O_RDONLY, 0), n = fd < 0 ? fd : mv_read(fd, b, sizeof b - 1);
 	if (fd >= 0) mv_close(fd);
@@ -1163,9 +1650,9 @@ static void cfg_load(void)              /* before the panels are read: the sorts
 }
 static void cfg_save(void)              /* when mc ends: written only if changed; a failure keeps nothing back */
 {
-	for (int i = 0; i < 2; i++) { snprintf(CF.path[i], sizeof CF.path[i], "%s", pan[i].path); CF.sort[i] = pan[i].sort; }
+	for (int i = 0; i < 2; i++) { snprintf(CF.path[i], sizeof CF.path[i], "%s", pan[i].ftp ? pan[i].back : pan[i].path); CF.sort[i] = pan[i].sort; }
 	CF.hidden = hidden;
-	static char a[2048], b[2048];
+	static char a[4096], b[4096];
 	int na = cfg_format(&CF0, a, sizeof a), nb = cfg_format(&CF, b, sizeof b);
 	if (nb < 0 || (na == nb && !memcmp(a, b, (size_t)nb))) return;
 	mv_mkdir(SETTINGS, 0755);
@@ -1264,6 +1751,7 @@ int main(int argc, char **argv)
 		while (watch && (wm_ = mv_msg_get(watch))) { changed = 1; mv_free(wm_); }
 		if (changed) progs_forget();
 		for (int i = 0; changed && i < 2; i++) {        /* a medium in or out: read again; the folder gone: to /disk */
+			if (pan[i].ftp) continue;
 			load(&pan[i], 0);
 			if (pan[i].err[0]) { char was[FPATH]; snprintf(was, sizeof was, "%s", pan[i].path); go_dir(&pan[i], was, 0); }
 			dirty = 1;
@@ -1273,9 +1761,14 @@ int main(int argc, char **argv)
 			uint8_t b[64];
 			int32_t k = mv_read(0, b, sizeof b);
 			if (k <= 0) break;              /* the terminal gone */
-			for (int32_t i = 0; i < k && !quit; i++) kd_feed(&D, b[i], key, 0);
+			for (int32_t i = 0; i < k; i++) kd_feed(&D, b[i], key_in, 0);
 			esc_at = kd_pending(&D) ? (esc_at ? esc_at : mv_time_us()) : 0;
-		} else if (kd_pending(&D) && mv_time_us() - esc_at >= 50000) { kd_timeout(&D, key, 0); esc_at = 0; dirty = 1; }
+		} else if (kd_pending(&D) && mv_time_us() - esc_at >= 50000) { kd_timeout(&D, key_in, 0); esc_at = 0; dirty = 1; }
+		while (nkq && !quit) {
+			uint32_t k = kq[0];
+			memmove(kq, kq + 1, (size_t)--nkq * sizeof kq[0]);
+			key(0, k);
+		}
 		if (cp_running() && dk != D_TAKEN) {
 			int was = dk;
 			uint64_t d0 = O.drawn;
@@ -1286,6 +1779,7 @@ int main(int argc, char **argv)
 	if (cp_running()) cp_cancel();
 	view_close();
 	cfg_save();
+	for (int i = 0; i < 2; i++) far_off(&pan[i], 1);
 	if (watch) { mv_volume_watch(0, 0); mv_port_delete(watch); }
 	screen_off();
 	return 0;
