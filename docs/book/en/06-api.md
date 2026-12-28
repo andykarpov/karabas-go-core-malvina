@@ -1121,13 +1121,15 @@ gives it `socket`, `connect`, `send`, `recv`. The modules are `MV_NET_ESP8266` a
 :   The address of a name (the module's DNS) or of `"a.b.c.d"`; `MV_EHOSTUNREACH`.
 
 `mv_err_t mv_net_status(struct mv_net_status *s)`
-:   What the `net` task knows now: which modules answer and have joined a network, their addresses, open links, the UART speed; never waits.
+:   What the `net` task knows now: which modules answer and have joined a network, their addresses, open
+    links, the UART speed; never waits.
 
 `int32_t mv_net_scan(uint32_t module, struct mv_net_ap *ap, uint32_t n)`
 :   Looks for Wi-Fi networks with module `module`; the answer is how many were found (up to `n` written). `MV_ENODEV`.
 
 `mv_err_t mv_net_join(uint32_t module, const char *ssid, const char *pwd)`
-:   Joins a module to a network (the ESP8266 remembers it itself); `ssid` NULL: leave. `MV_EACCES` wrong password, `MV_ENOENT` no such network.
+:   Joins a module to a network (the ESP8266 remembers it itself); `ssid` NULL: leave. `MV_EACCES` wrong
+    password, `MV_ENOENT` no such network.
 
 `int32_t mv_net_ping(uint32_t ip)`
 :   An address's answer time in milliseconds; `MV_ETIMEDOUT`.
@@ -1139,10 +1141,13 @@ gives it `socket`, `connect`, `send`, `recv`. The modules are `MV_NET_ESP8266` a
 :   The time by the module's SNTP (waits for its first sync up to 6 s); `MV_ENETDOWN`, `MV_ETIMEDOUT`.
 
 `int32_t mv_net_fetch(const char *url, struct mv_net_fetch *f)`
-:   Fetching `https://`, `http://`, `gopher://` through the ZiFi32 (the module does TLS and the request, GET only): a descriptor to read. `MV_ENODEV` no ZiFi32, `MV_EBUSY` one is going on, `MV_ENOENT` the answer is not 2xx.
+:   Fetching `https://`, `http://`, `gopher://` through the ZiFi32 (the module does TLS and the request, GET
+    only): a descriptor to read. `MV_ENODEV` no ZiFi32, `MV_EBUSY` one is going on, `MV_ENOENT` the answer is
+    not 2xx.
 
 `int32_t mv_net_play(uint32_t how, const char *url, uint32_t size)`
-:   The ZiFi32's player, one for the system: a stream (the program writes the file), a tracker module, radio or a URL; the answer is a descriptor.
+:   The ZiFi32's player, one for the system: a stream (the program writes the file), a tracker module, radio
+    or a URL; the answer is a descriptor.
 
 `mv_err_t mv_net_play_ctl(int32_t fd, uint32_t op, int32_t arg)`
 :   A command to the player: end, pause, volume, seek (`MV_ESPIPE`: not possible).
@@ -1155,6 +1160,19 @@ gives it `socket`, `connect`, `send`, `recv`. The modules are `MV_NET_ESP8266` a
 
 `mv_err_t mv_net_play_vis(int32_t fd, uint8_t *lv)`
 :   20 bytes for a level meter: 16 bands, left and right peaks, flags, a counter.
+
+`int32_t mv_net_module(const void *elf, uint32_t size, const char *arg)`
+:   A program for the ESP32 itself (an ELF of the ZiFi32's module ABI) is loaded and started with the word
+    `arg` (1 to 32 bytes): a descriptor, one in the system; `mv_close` stops and unloads it. It takes seconds:
+    the Wi-Fi is joined again. `MV_ENODEV`: no ZiFi32, `MV_EBUSY`: another module, a fetch or a sound is open,
+    `MV_ENOEXEC`: the firmware refused the module.
+
+`int32_t mv_net_module_next(int32_t fd, void *buf, uint32_t cap, uint32_t ms)`
+:   The module's next request, its length (up to 15,872 bytes, the first byte is the request's number); 0: the
+    module has ended, `MV_ETIMEDOUT`: no request in `ms`.
+
+`mv_err_t mv_net_module_reply(int32_t fd, uint32_t status, const void *buf, uint32_t n)`
+:   The answer to the request taken: a status of 0 to 255 and up to 16,384 bytes; it does not wait.
 
 The example is the `host` command: an address by name (`mv_net_resolve`).
 
