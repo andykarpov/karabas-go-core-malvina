@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi o70mod o70share o70ftp o70ssh n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o59tiles o5pipe \
+	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi o70mod o70share o70ftp o70ssh o70trace n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o59tiles o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather o42dock o46plasma o46videotex o49bbs o65news o64mesh o67tnfs o67zx o68mail o53rip o54nap apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
@@ -994,8 +994,8 @@ O5CS := tests/o5cmd
 CMDAPP := apps/cmd
 FTPCORE := apps/common/ftpcore.c                       # О70.3 the FTP client's core: the command ftp, mc
 CMDS := echo cat head wc ls mkdir rm cp mv grep find ps kill df date tail more less touch rmdir pwd basename dirname sleep true false sort uniq cut tr tee seq env which xargs du cmp diff hexdump \
-        ping host nslookup ifconfig wget curl nc telnet ftp ssh
-CMDNET := ping host nslookup ifconfig wget curl nc telnet ftp ssh date   # Н1.6: with the net library (libc's sockets call it too)
+        ping host nslookup ifconfig wget curl nc telnet ftp ssh traceroute
+CMDNET := ping host nslookup ifconfig wget curl nc telnet ftp ssh traceroute date   # Н1.6: with the net library (libc's sockets call it too)
 # Н1.3 lib tls (also defined below): here for the commands' rule (wget, curl)
 N1T := $(ROOT)/build/n1tlsc
 CMDTLS := wget curl                                    # Н1.6: with lib tls (https:// without the ZiFi32)
@@ -1284,12 +1284,20 @@ $(O5C)/ftpcore.o: $(FTPCORE) apps/common/ftpcore.h
 	@mkdir -p $(O5C)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote apps/common -c -o $@ $<
 $(O5C)/ftp.mvx: $(O5C)/ftpcore.o apps/common/ftpcore.h
-BSSL := third_party/bearssl-7bea48e                    # also defined below, for lib tls
+# also defined below, for lib tls
+BSSL := third_party/bearssl-7bea48e
 BSSLB := $(ROOT)/build/bearssl
-SSHCORE := apps/common/sshcore.c                       # О70.4 the SSH client's core
+# О70.4 the SSH client's core
+SSHCORE := apps/common/sshcore.c
 $(O5C)/sshcore.o: $(SSHCORE) apps/common/sshcore.h
 	@mkdir -p $(O5C)
 	$(CC) $(OSCFLAGS) -iquote apps/common -I$(BSSL)/inc -c -o $@ $<
+# О70.2 traceroute's module for the ZiFi32: trace.elf is kept (build.sh)
+TRACEMOD := apps/tracemod
+$(O5C)/traceelf.o: $(TRACEMOD)/traceelf.S $(TRACEMOD)/trace.elf
+	@mkdir -p $(O5C)
+	$(CC) $(ARCH) -DTRACE_ELF='"$(TRACEMOD)/trace.elf"' -c -o $@ $<
+$(O5C)/traceroute.mvx: $(O5C)/traceelf.o
 $(O5C)/ssh.mvx: $(O5C)/sshcore.o apps/common/sshcore.h $(BSSLB)/libbearssl.a $(KB)/exec.h
 ifneq ($(SSH_OUT),)                                     # tests/o70ssh/mutants.sh: a mutant's ssh.c, its own directory
 $(SSH_OUT).mvx: $(SSH_SRC)
@@ -1299,7 +1307,7 @@ $(SSH_OUT).mvx: $(SSH_SRC)
 endif
 $(CMDMVX): $(O5C)/%.mvx: $(CMDAPP)/%.c $(O5C)/cmd.o $(O5C)/tree.o $(OP)/crt0.o $(O2)/c.imp tools/mkmvx2.py ld/os_mvx2.ld $(KB)/locale.h os/include/l10n.h os/include/theme.h $(KB)/net.h $(N1T)/tab/tls.imp
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(N1T)/tab -I$(CMDAPP) -iquote apps/common $(if $(filter $*,ssh),-I$(BSSL)/inc) -c -o $(O5C)/$*.o $<
-	$(O2LD) -o $(O5C)/$*.elf $(OP)/crt0.o $(O5C)/$*.o $(O5C)/cmd.o $(if $(filter $*,$(CMDTREE)),$(O5C)/tree.o) $(if $(filter $*,ftp),$(O5C)/ftpcore.o) $(if $(filter $*,ssh),$(O5C)/sshcore.o $(BSSLB)/libbearssl.a) $(OPIMP) $(if $(filter $*,$(CMDLOC)),$(KB)/locale_imports.ld) \
+	$(O2LD) -o $(O5C)/$*.elf $(OP)/crt0.o $(O5C)/$*.o $(O5C)/cmd.o $(if $(filter $*,$(CMDTREE)),$(O5C)/tree.o) $(if $(filter $*,ftp),$(O5C)/ftpcore.o) $(if $(filter $*,ssh),$(O5C)/sshcore.o $(BSSLB)/libbearssl.a) $(if $(filter $*,traceroute),$(O5C)/traceelf.o) $(OPIMP) $(if $(filter $*,$(CMDLOC)),$(KB)/locale_imports.ld) \
 		$(if $(filter $*,$(CMDNET)),$(KB)/net_imports.ld) $(if $(filter $*,$(CMDTLS)),$(N1T)/tab/tls_imports.ld)
 	python3 tools/mkmvx2.py $(O5C)/$*.elf $@ --name $* $(if $(filter $*,ssh),--stack 16384) --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp $(if $(filter $*,$(CMDLOC)),--imp $(KB)/locale.imp) \
 		$(if $(filter $*,$(CMDNET)),--imp $(KB)/net.imp) $(if $(filter $*,$(CMDTLS)),--imp $(N1T)/tab/tls.imp) >/dev/null
@@ -1457,6 +1465,15 @@ o70mod: $(N1Z)/o70mod.mvx $(N1Z)/disk.img $(EMU) $(wildcard $(O70M)/*)
 	@$(O70M)/run.sh $(N1Z) $(N1Z)/disk.img $(EMU) $(CROSS) "$(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -I$(O2)" "$(LD) $(LDFLAGS)" \
 		"$(KOBJ) $(N1Z)/modmain.o $(N1Z)/blobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o70mod
+# О70.2 o70trace: traceroute, its module built for the PC (a made up net); trace.elf looked at
+O70T := tests/o70trace
+$(N1Z)/o70trace.mvx: $(O70T)/tracemain.c $(N1Z)/n1zifi.mvx $(KOBJ) $(KHDR) $(DOSHDR) $(KB)/net.h ld/mvx.ld
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/dos -I$(FATFS) -c -o $(N1Z)/tracemain.o $(O70T)/tracemain.c
+	$(LD) $(LDFLAGS) -o $(N1Z)/o70trace.elf $(KOBJ) $(N1Z)/tracemain.o $(N1Z)/blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(N1Z)/o70trace.elf $@ --cross $(CROSS) >/dev/null
+o70trace: $(N1Z)/o70trace.mvx $(N1Z)/disk.img $(EMU) $(O5C)/traceroute.mvx $(wildcard $(O70T)/* $(TRACEMOD)/*)
+	@$(O70T)/run.sh $(N1Z) $(N1Z)/disk.img $(EMU) $(O5C)/traceroute.mvx
+.PHONY: o70trace
 
 # Н2.2 n2play: the ZiFi32's sound of the net task (mv_net_play ...) against the emulator's ZiFi32 (its player, tracker,
 # radio) and the HTTP server of n1zifi

@@ -105,7 +105,7 @@ The commands live in `/disk/System/Bin`:
 | files and folders | `ls`, `cp`, `mv`, `rm`, `mkdir`, `rmdir`, `touch`, `find`, `du`, `df`, `pwd`, `basename`, `dirname` |
 | text | `cat`, `more`, `less`, `head`, `tail`, `grep`, `sort`, `uniq`, `cut`, `tr`, `wc`, `tee`, `diff`, `cmp`, `hexdump`, `echo`, `seq` |
 | processes | `ps`, `kill`, `sleep`, `env`, `which`, `xargs`, `date`, `true`, `false` |
-| network | `ping`, `host`, `nslookup`, `ifconfig`, `wget`, `curl`, `nc`, `telnet`, `ftp`, `ssh` |
+| network | `ping`, `host`, `nslookup`, `ifconfig`, `wget`, `curl`, `nc`, `telnet`, `ftp`, `ssh`, `traceroute` |
 | programs | `mc`, `edit`, `lua`, `basic`, `code` (`mcode`) |
 
 `ssh user@server` opens the shell of another machine (or runs one command: `ssh user@server uptime`). It logs in with a

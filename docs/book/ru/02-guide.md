@@ -101,7 +101,7 @@ Ctrl+C прерывает программу, Ctrl+D закрывает обол
 | файлы и папки | `ls`, `cp`, `mv`, `rm`, `mkdir`, `rmdir`, `touch`, `find`, `du`, `df`, `pwd`, `basename`, `dirname` |
 | текст | `cat`, `more`, `less`, `head`, `tail`, `grep`, `sort`, `uniq`, `cut`, `tr`, `wc`, `tee`, `diff`, `cmp`, `hexdump`, `echo`, `seq` |
 | процессы | `ps`, `kill`, `sleep`, `env`, `which`, `xargs`, `date`, `true`, `false` |
-| сеть | `ping`, `host`, `nslookup`, `ifconfig`, `wget`, `curl`, `nc`, `telnet`, `ftp`, `ssh` |
+| сеть | `ping`, `host`, `nslookup`, `ifconfig`, `wget`, `curl`, `nc`, `telnet`, `ftp`, `ssh`, `traceroute` |
 | программы | `mc`, `edit`, `lua`, `basic`, `code` (`mcode`) |
 
 `ssh имя@сервер` открывает оболочку другой машины (или выполняет одну команду: `ssh имя@сервер uptime`). Вход — по паролю;
