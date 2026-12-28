@@ -1,6 +1,6 @@
 /* О70.2 the module of traceroute for the ZiFi32's ESP32-S3 (its own code; loaded by mv_net_module, OS-API 104). The word of the start:
  * "HOST MAX". ICMP echo requests with a growing TTL, three a hop, 50 ms apart; what comes back is read from a raw socket: lwIP gives it every
- * ICMP packet, "time exceeded" too. Each hop is told to the machine (smb_host_vfs_command: a request, its answer awaited):
+ * ICMP packet, "time exceeded" too. Each hop is told to the machine (smb_host_vfs_command: a request, its number first, its answer awaited):
  *   70h START: u32 the address     71h HOP: u8 ttl, u8 what the last word is (W_*), 3 x { u32 address, u32 us }: 0 0 no answer
  *   72h END: u8 why (E_*), u32 errno
  * Addresses: in the net's order, numbers little-endian. The firmware's calls: elf/main/smb_host_slots.def of samba-server (ABI 1), no libraries.
@@ -45,10 +45,13 @@ static void stop(void) { quit = 1; }
 static void put(uint8_t *b, uint32_t v) { for (int i = 0; i < 4; i++) b[i] = (uint8_t)(v >> 8 * i); }
 static int tell(uint8_t op, const uint8_t *b, uint32_t n)       /* 0: go on */
 {
+	static uint8_t m[32];                                   /* the request's own first byte is its number */
 	uint8_t st = 1;
 	const uint8_t *d;
 	uint32_t l;
-	return !smb_host_vfs_command(op, b, n, 20000, &st, &d, &l) || st || quit;
+	m[0] = op;
+	for (uint32_t i = 0; i < n; i++) m[1 + i] = b[i];
+	return !smb_host_vfs_command(op, m, n + 1, 20000, &st, &d, &l) || st || quit;
 }
 static uint32_t addr_of(const uint8_t *b) { uint32_t a; uint8_t *o = (uint8_t *)&a; for (int i = 0; i < 4; i++) o[i] = b[i]; return a; }
 static int echo(int fd, uint16_t id, uint16_t seq)

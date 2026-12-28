@@ -118,10 +118,11 @@ _Bool smb_host_vfs_command(uint8_t op, const uint8_t *rq, uint32_t n, uint32_t m
 {
 	static uint8_t b[20000];
 	(void)ms;
-	uint32_t k = n + 1;
-	b[0] = (uint8_t)k; b[1] = (uint8_t)(k >> 8); b[2] = b[3] = 0; b[4] = op;
-	memcpy(b + 5, rq, n);
-	if (send(c, b, 5 + n, MSG_NOSIGNAL) != (ssize_t)(5 + n)) return 0;
+	uint32_t k = n;
+	if (!n || rq[0] != op) { fprintf(lg, "a request without its number\n"); return 0; }     /* the firmware adds none (the board, 2026-12-28) */
+	b[0] = (uint8_t)k; b[1] = (uint8_t)(k >> 8); b[2] = b[3] = 0;
+	memcpy(b + 4, rq, n);
+	if (send(c, b, 4 + n, MSG_NOSIGNAL) != (ssize_t)(4 + n)) return 0;
 	for (;;) {
 		if (!all(b, 4)) return 0;
 		k = b[0] | (uint32_t)b[1] << 8;

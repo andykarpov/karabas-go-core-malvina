@@ -50,7 +50,9 @@ int main(int argc, char **argv)
 		r = mv_net_module_next(fd, b, sizeof b, 500);
 		if (cmd_break()) { mv_close(fd); cmd_stop(); }
 		if (r == MV_ETIMEDOUT || r == MV_EINTR) continue;
-		if (r <= 0) { errs("the ZiFi32", "the module ended"); break; }
+		if (r == MV_ECONNRESET) { errs("the ZiFi32", "it started anew"); break; }
+		if (r < 0) { err("the ZiFi32", (int)-r); break; }
+		if (!r) { errs("the ZiFi32", "the module ended"); break; }
 		if (b[0] == 0x70 && r == 5) {
 			outf("traceroute to %s (", host);
 			addr(b + 1);

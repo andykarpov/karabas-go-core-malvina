@@ -66,5 +66,6 @@ mutant "the TTL stays"                  's/IP_TTL_OPT, \&ttl,/IP_TTL_OPT, \&n1,/
 mutant "it goes on after the answer"    's/if (last >= W_THERE) {/if (0) {/'
 mutant "a refusal like an answer"       's/last == W_THERE ? E_THERE : E_REFUSED/E_THERE/'
 mutant "the stop not heard"             's/{ quit = 1; }/{ quit = 0; }/'
+mutant "a request without its number"   's/op, m, n + 1, 20000/op, b, n, 20000/'
 mutant "a socket left"                  's/	if (in >= 0) close(in);/	(void)0;/'
 [ $n = 0 ] || echo "o70trace: $n mutations caught"

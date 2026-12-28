@@ -25,6 +25,8 @@ extern const uint8_t smb_elf[], smb_elf_end[];
 #define CH 314
 #define VX 130                          /* the values' column */
 #define VW (CW - VX - 18)
+#define BAR_Y 156                       /* the progress bar */
+#define BAR_H 14
 #define ROOT "/sd2"
 #define NAME "SD2"                      /* the folder's name in the network */
 #define C_PAGE TH(0xFFF7F7F7u, TD_PAGE)
@@ -188,10 +190,13 @@ static void line(int k, const char *lab, const char *v, int bold)
 	mv_text(os, f, VX, y, v, mv_text_fit(f, v, -1, VW), C_TXT);
 }
 static int bar_on;
-static void draw(void)
+/* whole: the first time, a new look. Else only what is around the elements is copied: a copy over them wiped them until mv_ui_draw, and the
+ * button and the tick blinked with every answer (the board, 2026-12-28) */
+static void draw(int whole)
 {
 	char b[400], a[40], c[40];
 	int st = state, bar = 0, k = 1;
+	int32_t part = 0;
 	uint32_t dot;
 	const char *s;
 	fill(0, 0, CW, CH, C_PAGE);
@@ -226,7 +231,7 @@ static void draw(void)
 			if (i.size) {
 				uint32_t got = i.got < i.size ? i.got : i.size;
 				bar = 1;
-				mv_ui_set(u, e_bar, (int32_t)(got / (i.size / 1000 + 1)));
+				part = (int32_t)(got / (i.size / 1000 + 1));
 				snprintf(b, sizeof b, T(17, "%s of %s"), num(a, sizeof a, got), num(c, sizeof c, i.size));
 			} else num(b, sizeof b, i.got);
 			mv_text(os, r12, VX, 72 + 24 * k + (bar ? 40 : 20), b, -1, C_DIM);
@@ -250,10 +255,15 @@ static void draw(void)
 	fill(0, CH - 62, CW, 1, C_SEP);
 	mv_text(os, r12, 16, CH - 40, T(28, "No password: the disk is open to all in your network while the server is on."), -1, C_DIM);
 	mv_text(os, r12, 16, CH - 20, T(29, "Close the window to stop the server."), -1, C_DIM);
-	if (bar != bar_on) { mv_ui_show(u, e_bar, bar); bar_on = bar; }
 	mv_surface_t *t = mv_win_surface(w);
-	if (t) mv_copy(t, 0, 0, os, 0);
-	mv_ui_draw(u);
+	if (t && whole) mv_copy(t, 0, 0, os, 0);
+	else if (t) {
+		const mv_rect_t r[] = { { 0, 0, CW - 140, 50 }, { 0, 50, CW, BAR_Y - 50 }, { 0, BAR_Y, CW, BAR_H }, { 0, BAR_Y + BAR_H, CW, CH - 98 - BAR_Y - BAR_H } };
+		for (int n = 0; n < 4; n++) if (n != 2 || !bar) mv_copy(t, r[n].x, r[n].y, os, &r[n]);
+	}
+	if (bar) mv_ui_set(u, e_bar, part);
+	if (bar != bar_on) { mv_ui_show(u, e_bar, bar); bar_on = bar; }
+	if (whole) mv_ui_draw(u);
 	mv_win_update(w, 0);
 }
 
@@ -296,7 +306,7 @@ static void build(void)
 		{ sizeof it[0], MV_UI_OWN, 0, 0, 0, CW, CH, 0, 0, 0, "", 0, 0, 0, 0, 0 },
 		{ sizeof it[0], MV_UI_BUTTON, MV_UI_DEFAULT, CW - 136, 11, 120, 0, 0, 0, 0, T(7, "Turn on"), 0, 0, 0, 0, 0 },
 		{ sizeof it[0], MV_UI_BUTTON, MV_UI_HIDDEN, CW - 136, 11, 120, 0, 0, 0, 0, T(8, "Stop"), 0, 0, 0, 0, 0 },
-		{ sizeof it[0], MV_UI_PROGRESS, MV_UI_HIDDEN, VX, 156, VW, 0, 0, 0, 0, "", 0, 0, 1000, 0, 0 },
+		{ sizeof it[0], MV_UI_PROGRESS, MV_UI_HIDDEN, VX, BAR_Y, VW, BAR_H, 0, 0, 0, "", 0, 0, 1000, 0, 0 },
 		{ sizeof it[0], MV_UI_CHECK, 0, 16, CH - 94, CW - 32, 0, 0, 0, 0, T(9, "Read only: nothing can be changed from the network"), 0, sh_readonly, 0, 0, 0 },
 	};
 	int32_t own, *ids[] = { &own, &e_go, &e_stop, &e_bar, &e_ro };
@@ -353,7 +363,7 @@ int main(void)
 	cfg_read();
 	net_look();
 	build();
-	if (!quit) draw();
+	if (!quit) draw(1);
 	struct mv_spawn sp = { sizeof sp, vol_task, 0, 4096, MV_PRI_NORMAL, { 0 }, "share disk" };
 	mv_tid_t vt = mv_task_spawn(&sp);
 	struct mv_event ev = { .size = sizeof ev };
@@ -364,22 +374,22 @@ int main(void)
 		uint32_t t = mv_ui_timeout(u);
 		int got = mv_event(&ev, t < 200000 ? t : 200000) == 1, redraw = 0;
 		uint32_t now = (uint32_t)(mv_time_us() / 1000);
-		if (th_new()) { fonts(); build(); redraw = 1; }
+		if (th_new()) { fonts(); build(); redraw = 2; }
 		if (now - looked > 1000) {              /* the module may come later, its address may change */
 			uint32_t ip = net.ip[MV_NET_ESP32], j = net.joined;
 			looked = now;
 			net_look();
-			redraw |= ip != net.ip[MV_NET_ESP32] || j != net.joined;
+			if (!redraw) redraw = ip != net.ip[MV_NET_ESP32] || j != net.joined;
 		}
 		if (state != was || has() != was_has) {
 			was = state;
 			was_has = has();
 			states();
-			redraw = 1;
+			if (!redraw) redraw = 1;
 		}
-		if (sh_count != shown || vol_known != was_vol) { shown = sh_count; was_vol = vol_known; redraw = 1; }
+		if (sh_count != shown || vol_known != was_vol) { shown = sh_count; was_vol = vol_known; if (!redraw) redraw = 1; }
 		if (quit) break;
-		if (redraw) draw();
+		if (redraw) draw(redraw == 2);
 		if (got && ev.win == w) {
 			if (ev.type == MV_EV_CLOSE) { quit = 1; continue; }
 			if (ev.type == MV_EV_MENU) { act(ev.key); continue; }

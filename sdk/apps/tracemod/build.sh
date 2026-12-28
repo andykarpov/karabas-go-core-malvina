@@ -4,6 +4,7 @@
 #   build.sh <out.elf>       exit 3: no such compiler here
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
+OUT=$(realpath -m "$1")
 S=$HERE/../../third_party/samba-server-0f9e9f3
 GCC=$(command -v xtensa-esp32s3-elf-gcc || ls "$HOME"/.espressif/tools/xtensa-esp-elf/*/xtensa-esp-elf/bin/xtensa-esp32s3-elf-gcc 2>/dev/null | tail -1)
 [ -n "$GCC" ] && [ "$("$GCC" -dumpfullversion)" = 15.2.0 ] || { echo "tracemod: no xtensa-esp32s3-elf-gcc 15.2.0"; exit 3; }
@@ -26,4 +27,4 @@ for s in .interp .hash .dynsym .dynstr .got.loc .eh_frame .dynamic .got .comment
 python3 -c "import struct,sys; sys.stdout.buffer.write(b'SMBABI02' + struct.pack('<HHII', 1, int($max + 1 > 58), $max + 1, 0))" > "$T/meta"
 "${P}objcopy" --add-section .smbmeta="$T/meta" "$T/m.elf"
 python3 "$HERE/check.py" "$T/m.elf" $((max + 1))
-cp "$T/m.elf" "$1"
+cp "$T/m.elf" "$OUT"
