@@ -110,8 +110,11 @@ The commands live in `/disk/System/Bin`:
 
 `ssh user@server` opens the shell of another machine (or runs one command: `ssh user@server uptime`). It logs in with a
 password; the server's key is shown the first time and kept in `System/Settings/ssh_hosts.cfg`, with another key `ssh`
-does not go in. Connecting takes 5 to 10 seconds: the 68000 does the ciphers itself. The server needs an RSA or an ECDSA
+does not go in. Connecting takes 10 to 15 seconds: the 68000 does the ciphers itself. The server needs an RSA or an ECDSA
 key (Ed25519 alone will not do). Enter, then `~.` closes the connection.
+
+`traceroute server` shows the routers on the way to a server. It works only with the ZiFi32 (Karabas Mini G), whose
+Wi-Fi it takes away for some seconds.
 
 `code` (or `mcode`) is Malvina Code, a joke AI assistant in the spirit of Claude Code: ask it anything, it will
 "think" and answer with one of the phrases made up in advance; `/help` lists its commands, Ctrl+C quits. `/online`

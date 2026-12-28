@@ -19,7 +19,7 @@ passes() {   # $1 = ssh.mvx, $2 = the output
 	local p
 	rm -f -- "$T"/s*_000.png
 	SRV=
-	for p in 47031:all 47032:ed; do
+	for p in 47031:all 47032:ed 47033:rsa; do
 		: > "$T/port"
 		python3 "$HERE/sshsrv.py" "$T/keys" "${p#*:}" "${p%%:*}" > "$T/port" 2> "$T/log_${p#*:}" &
 		SRV="$SRV $!"

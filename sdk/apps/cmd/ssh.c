@@ -159,6 +159,12 @@ static int c_hostkey(void *c, const char *alg, const uint8_t fp[32])
 		note(w);
 		return 1;
 	}
+	if ((k = known(0, &n)) != 0) {                   /* the kind kept was asked for first: this server has none */
+		snprintf(w, sizeof w, "THE KEY OF %s IS OF ANOTHER KIND: somebody may be between you and it, or it was installed anew.\n  it was  %.*s\n  it is   %s\n"
+			"If you know why, delete its line in " HOSTS ".\n", at, (int)(n + 1 + strcspn(k + n + 1, " \r\n")), k, f);
+		note(w);
+		return 1;
+	}
 	snprintf(w, sizeof w, "%s is not known yet. Its %s key is\n  %s\nIs that its key? (yes / no) ", at, kind, f);
 	note(w);
 	if (line(a, sizeof a, 1) < 0 || (strcmp(a, "yes") && strcmp(a, "y"))) return 1;

@@ -42,6 +42,7 @@ cmutant "what came together: left lying"  's/	return whole(s);   .*$/	return 0;/
 cmutant "the exit code lost"              's/s->code = (int)(r32(\&r) \& 255);/s->code = 0;/' all
 cmutant "a new password: asked again"     's/if (t != AUTH_FAILURE) return fail/if (t != AUTH_FAILURE \&\& t != AUTH_60) return fail/' newpw
 mutant "a new key taken"                  's/^		return 1;$/		return 0;/'
+mutant "a key of another kind: asked about" 's/if ((k = known(0, \&n)) != 0) {/if (0) {/'
 mutant "\"no\" is yes"                      's/	if (line(a, sizeof a, 1) < 0 || .*$/	line(a, sizeof a, 1);/'
 mutant "the key not kept"                 's/	int o = open(HOSTS, O_WRONLY | O_CREAT | O_APPEND, 0644);/	int o = open("\/ram\/in", O_WRONLY | O_APPEND);/'
 mutant "the kind it had not asked for"    's/S.known = k .*$/S.known = "rsa-sha2-256";/'

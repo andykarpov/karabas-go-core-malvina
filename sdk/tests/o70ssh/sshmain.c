@@ -161,6 +161,9 @@ int32_t k_init_task(void *arg)
 	put(HOSTS, "127.0.0.1:" P " ecdsa-sha2-nistp256 SHA256:x\n");
 	run("-p " P " user@127.0.0.1 x", "", "HAS CHANGED|it was  SHA256:x", 255);     /* the kind it had is asked for */
 	run("-p 47032 user@127.0.0.1 x", "", "is of no kind known here", 255);
+	put(HOSTS, "127.0.0.1:47033 ecdsa-sha2-nistp256 SHA256:x\n");
+	run("-p 47033 user@127.0.0.1 x", "yes\nsecret\n", "IS OF ANOTHER KIND|it was  ecdsa-sha2-nistp256 SHA256:x|it is   SHA256:|the server's key is not accepted", 255);
+	check("  no question", strstr(out, "yes / no") == 0 && strstr(out, "password") == 0, 1);
 	mv_unlink(HOSTS);
 
 	/* 2. in the terminal */
