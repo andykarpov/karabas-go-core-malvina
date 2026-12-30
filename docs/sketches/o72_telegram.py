@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """О72 (proposed): a Telegram client through the gateway on a PC (tools/gate): no gateway yet, a private chat, a group with a picture, a reply
-and a file, the gateway's own page where one signs in. Writes o72-telegram.png. The name is a working one."""
+and a file, the gateway's own page where one signs in. Writes o72-telegram.png."""
 import os
 import sys
 
@@ -12,7 +12,7 @@ TXT, ACC, WHITE, OFF = O.TXT, O.ACC, O.WHITE, O.OFF
 DIM, LINE = (96, 104, 116), (214, 218, 224)
 GREEN, RED = (40, 130, 80), (180, 52, 44)
 PAPER, MINE, TICK = (233, 237, 243), (214, 230, 250), (52, 110, 190)
-NAME, MENUS = 'Депеша', ('Файл', 'Правка', 'Чат', 'Справка')
+NAME, MENUS = 'Телега', ('Файл', 'Правка', 'Чат', 'Справка')
 W, ST = 214, 24                                             # the list of chats, the status line
 TINT = [(196, 92, 70), (64, 130, 96), (70, 108, 176), (160, 104, 40), (128, 84, 160), (50, 130, 140)]
 CHATS = [('Избранное', 'список покупок', '09:12', 0, 2), ('Алиса', 'Спасибо, вечером посмотрю', '14:31', 0, 0), ('Клуб ретромашин', 'Борис: фото платы', '14:28', 12, 1),
@@ -236,7 +236,7 @@ def cell_d():                                               # not Malvina: the g
 
 
 if __name__ == '__main__':
-    O.sheet('О72, эскиз: клиент Telegram через шлюз на ПК (800×600, 1:1); имя «Депеша» рабочее',
+    O.sheet('О72, эскиз: клиент Telegram через шлюз на ПК (800×600, 1:1); «Телега»',
             [('A: шлюз ещё не подключён', cell_a()),
              ('B: личный чат: одна галочка — отправлено, две — прочитано', cell_b()),
              ('C: группа: ответ, фото, файл', cell_c()),
