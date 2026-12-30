@@ -235,7 +235,31 @@ def cell_d():                                               # not Malvina: the g
     return b
 
 
+def icon(n=48, s=8):                                       # a cart with a letter: «Телега», nothing of Telegram's own sign
+    from PIL import Image, ImageDraw
+    im = Image.new('RGBA', (48 * s, 48 * s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    q = lambda *a: tuple(v * s for v in a)
+    wood, dark, iron = (176, 118, 62), (104, 66, 32), (70, 74, 84)
+    d.rounded_rectangle(q(11, 5, 39, 24), 2 * s, fill=(60, 84, 130))
+    d.rounded_rectangle(q(12.5, 6.5, 37.5, 22.5), 1 * s, fill=(244, 246, 250))
+    d.line(q(13, 7.5, 25, 16.5, 37, 7.5), fill=(60, 84, 130), width=int(1.6 * s))
+    d.polygon(q(4, 21, 45, 21, 41, 34, 8, 34), fill=dark)
+    d.polygon(q(6, 22.5, 43, 22.5, 39.8, 32.5, 9.2, 32.5), fill=wood)
+    d.line(q(7.5, 27.5, 41.5, 27.5), fill=dark, width=int(1.2 * s))
+    for x in (15, 34):
+        d.ellipse(q(x - 8, 28, x + 8, 44), fill=iron)
+        d.ellipse(q(x - 5.8, 30.2, x + 5.8, 41.8), fill=(226, 206, 176))
+        for a, b in ((0, 6), (6, 0), (4.2, 4.2), (4.2, -4.2)):
+            d.line(q(x - a, 36 - b, x + a, 36 + b), fill=dark, width=int(1.3 * s))
+        d.ellipse(q(x - 2, 34, x + 2, 38), fill=iron)
+    return im.resize((n, n), Image.LANCZOS)
+
+
 if __name__ == '__main__':
+    if '--icon' in sys.argv:
+        icon().save(sys.argv[sys.argv.index('--icon') + 1])
+        sys.exit()
     O.sheet('О72, эскиз: клиент Telegram через шлюз на ПК (800×600, 1:1); «Телега»',
             [('A: шлюз ещё не подключён', cell_a()),
              ('B: личный чат: одна галочка — отправлено, две — прочитано', cell_b()),

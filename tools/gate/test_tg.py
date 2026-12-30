@@ -52,7 +52,9 @@ def ask(path, body=None, **q):
 def head(a):
     """(epoch, seq, unread, more), the lines after it"""
     ln = a.split(NL)
-    m = re.fullmatch('TG ok ([0-9a-f]{8}) ([0-9]+) ([0-9]+) ([01])', ln[0])
+    m = re.fullmatch('TG ok ([0-9a-f]{8}) ([0-9]+) ([0-9]+) ([01]) ([0-9]+)', ln[0])
+    if m and abs(int(m[5]) - time.time() - time.localtime().tm_gmtoff) > 5:
+        return 'the wall clock: ' + ln[0], []
     return ((m[1], int(m[2]), int(m[3]), int(m[4])) if m else ln[0]), ln[1:-1]
 
 

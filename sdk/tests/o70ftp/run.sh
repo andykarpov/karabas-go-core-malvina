@@ -28,7 +28,7 @@ passes() {   # $1 = mc.mvx, $2 = the output
 	for p in a b c; do for i in $(seq 100); do [ -s "$T/port_$p" ] && break; sleep 0.05; done; done
 	cp "$IMG" "$T/disk.img"
 	mcopy -o -i "$T/disk.img" "$1" ::System/Bin/mc.mvx
-	for c in ships durak chess checkers corners gomoku nardy tictac plasma videotex bbs news mesh tnfs mail burrow mcode catalog share; do mdel -i "$T/disk.img" "::System/Locale/ru/$c.cat" 2> /dev/null || true; done
+	for c in ships durak chess checkers corners gomoku nardy tictac plasma videotex bbs news mesh telega tnfs mail burrow mcode catalog share; do mdel -i "$T/disk.img" "::System/Locale/ru/$c.cat" 2> /dev/null || true; done
 	have=$(mdir -i "$T/disk.img" ::System | grep 'bytes free' | tr -cd 0-9)
 	head -c $((have - FREE)) /dev/zero > "$T/pad.bin"; mcopy -o -i "$T/disk.img" "$T/pad.bin" ::System/pad.bin
 	(cd "$T" && timeout "${O70_TIMEOUT:-300}" "$EMU" --load "$B/o70ftp.mvx" --disk "$T/disk.img" --sd2 none --frames 40000 --quiet --debug-fifo 8 \

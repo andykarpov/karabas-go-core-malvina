@@ -14,7 +14,7 @@ Telegram is tgnet.py (Telethon), in the tests fake.py: "the wire" below. Nothing
   GET /g/p?c=CHAT&m=MESSAGE[&b=1]            the picture: PNG as /i makes it
   GET /g/f?c=CHAT&m=MESSAGE                  the file
 
-An answer begins with "TG ok EPOCH SEQ UNREAD MORE" (MORE 1: ask again at once), else one line says why: "TG token" (not paired), "TG code"
+An answer begins with "TG ok EPOCH SEQ UNREAD MORE NOW" (MORE 1: ask again at once; NOW: this computer's wall clock), else one line says why: "TG token" (not paired), "TG code"
 (wrong, or over), "TG again" (the gateway started anew: begin from SEQ 0; nothing was sent), "TG login", "TG off" (no Telethon there), "TG net", "TG wait SECONDS", "TG no"
 (not allowed), "TG gone", "TG big", "TG part" (the parts are not whole), "TG busy" (still being done: ask the same again), "TG bad".
   c ID KIND FLAGS UNREAD TIME TAB title TAB who TAB what TAB info TAB text     a chat: KIND u g c s (saved), - (no more); FLAGS 1 pinned, 2 muted,
@@ -140,6 +140,10 @@ def field(s):
     return clean(str(s or '')).replace('\\', '\\\\').replace('\n', '\\n').replace('\t', '\\t')
 
 
+def now():
+    return wall(time.time())
+
+
 def wall(t):
     """seconds by this computer's wall clock: Malvina's may know no zone"""
     try:
@@ -221,7 +225,7 @@ class Store:
                             t[i] = {'id': i, 'gone': True, 'ver': self.touch()}
 
     def head(self, seq=None, more=0):
-        return 'TG ok %s %d %d %d' % (self.epoch, self.seq if seq is None else seq, sum(1 for c in self.chats.values() if c.get('unread') and not c.get('muted')), more)
+        return 'TG ok %s %d %d %d %d' % (self.epoch, self.seq if seq is None else seq, sum(1 for c in self.chats.values() if c.get('unread') and not c.get('muted')), more, now())
 
     def since(self, epoch, seq, chat):
         with self.lock:
