@@ -64,7 +64,8 @@ static struct tl M;
 static char gate[90], key[40], last[TL_ID];     /* telega.cfg */
 static int pairing;                     /* the page «Подключите шлюз» */
 static char pair_note[200];
-static int pair_run;                    /* the code is being asked */
+static int pair_run;                    /* the code: 1 to be asked, 2 being asked */
+static char pair_url[200];
 static char typed_gate[90], typed_code[20];
 static char draft[TL_TEXT + 1], find[80];
 static uint32_t reply;                  /* the message answered */
@@ -157,6 +158,7 @@ static int32_t net_task(void *arg)
 		if (!N.go) { mv_wait(N.mask, bit >= 0 ? 500000 : 20000); continue; }
 		int16_t k = 0;
 		N.go = N.code = 0;
+		mv_signal_check(MV_SIG_BREAK);          /* of the one before */
 		N.n = 0;
 		if (network_init() != FN_ERR_OK || network_open(N.url, OPEN_MODE_READ, OPEN_TRANS_NONE) != FN_ERR_OK) N.code = fn_network_error ? fn_network_error : NETWORK_ERROR_GENERAL;
 		else {
@@ -192,6 +194,12 @@ static void ask(int kind)               /* N.url is ready */
 	N.done = 0;
 	N.go = 1;
 	mv_signal(N.tid, N.mask);
+}
+static void net_cut(void)               /* what is being asked: given up */
+{
+	if (N.kind == Q_NONE || N.done) return;
+	fn_malvina_break(1);
+	mv_signal(N.tid, MV_SIG_BREAK);
 }
 #define URL (N.url + 2)
 #define URL_N (sizeof N.url - 2)
@@ -868,9 +876,14 @@ static void again_all(void)                     /* the gateway began anew */
 	new_from = read_id = 0;
 	soon = 1;
 }
+static void outs_stop(void)             /* another gateway may be another account: nothing goes there by itself */
+{
+	for (int i = nouts - 1; i >= 0; i--) if (outs[i].id) out_drop(i); else outs[i].bad = TL_E_TOKEN;
+}
 static void unpaired(const char *why)
 {
 	key[0] = 0;
+	outs_stop();
 	pairing = 1;
 	snprintf(typed_gate, sizeof typed_gate, "%s", gate[0] ? gate + 7 : "");
 	typed_code[0] = 0;
@@ -885,8 +898,8 @@ static void pair_ask(void)
 	mv_ui_text_get(u, e_code, typed_code, sizeof typed_code);
 	pair_note[0] = 0;
 	if (tl_gate(typed_gate, g, sizeof g)) { snprintf(pair_note, sizeof pair_note, "%s", T(120, "The address looks like this: 192.168.1.5")); mv_ui_focus(u, e_gate); }
-	else if (tl_url_pair(URL, URL_N, g, typed_code)) { snprintf(pair_note, sizeof pair_note, "%s", T(121, "The code has eight digits: it is on the gateway's page.")); mv_ui_focus(u, e_code); }
-	else { pair_run = 1; ask(Q_PAIR); }
+	else if (tl_url_pair(pair_url, sizeof pair_url, g, typed_code)) { snprintf(pair_note, sizeof pair_note, "%s", T(121, "The code has eight digits: it is on the gateway's page.")); mv_ui_focus(u, e_code); }
+	else { pair_run = 1; net_cut(); }          /* poll() asks: the old gateway may be silent for a minute */
 	draw_pair();
 }
 static void pair_came(int r)
@@ -896,6 +909,7 @@ static void pair_came(int r)
 		tl_gate(typed_gate, gate, sizeof gate);
 		snprintf(key, sizeof key, "%s", M.token);
 		pairing = 0;
+		outs_stop();
 		tl_open(&M, "");
 		tl_forget(&M);
 		link = L_NEW;
@@ -906,7 +920,7 @@ static void pair_came(int r)
 		return;
 	}
 	snprintf(pair_note, sizeof pair_note, "%s", r < 0 ? T(122, "The gateway does not answer: is it running, is the address right?") : r == TL_E_CODE ? T(123, "The code is wrong or too old: take a new one on the page.")
-	         : T(124, "This is not the gateway, or an old one: 1.1 is needed."));
+	         : r == TL_E_OFF ? T(127, "The gateway has no part for Telegram: see its page.") : T(124, "This is not the gateway, or an old one: 1.1 is needed."));
 	if (r == TL_E_CODE) { typed_code[0] = 0; mv_ui_text(u, e_code, ""); mv_ui_focus(u, e_code); }
 	draw_pair();
 }
@@ -1045,7 +1059,8 @@ static void ask_next(void)
 static void poll(void)
 {
 	static uint32_t minute;
-	if (N.kind != Q_NONE && N.done) came();
+	if (N.kind != Q_NONE && N.done) { fn_malvina_break(0); came(); }
+	if (N.kind == Q_NONE && pair_run == 1) { pair_run = 2; snprintf(URL, URL_N, "%s", pair_url); ask(Q_PAIR); }
 	if (N.kind == Q_NONE) ask_next();
 	if (now() / 60 != minute) { minute = now() / 60; if (!pairing && M.nchats) { draw_list(); if (M.cur[0]) draw_head(); } }
 }
@@ -1129,9 +1144,9 @@ static void ui_act(const struct mv_ui_act *a)
 	} else if (a->id == e_send && e_send) { if (a->what == MV_UI_PRESS) { send_line(); if (e_field) mv_ui_focus(u, e_field); } }
 	else if (a->id == e_find && e_find) {
 		if (a->what == MV_UI_EDIT) { in_find = 1; typed(); }
-	} else if (pairing && !pair_run && ((a->id == e_pair && a->what == MV_UI_PRESS) || (a->id == e_code && a->what == MV_UI_ENTER))) { if (N.kind == Q_NONE) pair_ask(); }
+	} else if (pairing && !pair_run && ((a->id == e_pair && a->what == MV_UI_PRESS) || (a->id == e_code && a->what == MV_UI_ENTER))) pair_ask();
 	else if (a->id == e_gate && e_gate && a->what == MV_UI_ENTER) mv_ui_focus(u, e_code);
-	else if (a->id == e_back && e_back && a->what == MV_UI_PRESS && !pair_run) { pairing = 0; soon = 1; build(1); }
+	else if (a->id == e_back && e_back && a->what == MV_UI_PRESS && pair_run != 2) { pairing = pair_run = 0; soon = 1; build(1); }
 }
 static void fonts(void)
 {

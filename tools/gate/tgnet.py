@@ -150,7 +150,7 @@ def message(m, me, names, read=0, known=None):
     sender = utils.get_peer_id(m.from_id) if m.from_id else None
     f = getattr(m, 'fwd_from', None)
     mine = bool(m.out) or chat == me and not f
-    r = {'id': m.id, 'who': '' if mine else names.get(sender or chat) or '', 'text': getattr(m, 'message', None) or '', 'time': int(m.date.timestamp()) if m.date else 0,
+    r = {'id': m.id, 'who': '' if mine else names.get(sender or chat) or '…', 'text': getattr(m, 'message', None) or '', 'time': int(m.date.timestamp()) if m.date else 0,
          'mine': mine, 'read': mine and (m.id <= read or chat == me), 'edited': bool(getattr(m, 'edit_date', None) and not m.edit_hide)}
     a = getattr(m, 'action', None)
     if a is not None:
@@ -166,13 +166,13 @@ def message(m, me, names, read=0, known=None):
     if f:
         src = names.get(utils.get_peer_id(f.from_id)) if f.from_id else f.from_name
         if chat == me:
-            r['who'] = src or ''
+            r['who'] = src or '…'
         elif src:                               # else another's words would look like the sender's own
             r['text'] = ('→ %s\n%s' % (src, r['text'])).rstrip()
     i, h = reply_id(m), m.reply_to
     if i or isinstance(h, ANSWERS) and h.quote_text:
         o = known and i and known(i) or {}
-        r['reply'] = {'id': i, 'who': o.get('who') or '', 'what': o.get('what') or '', 'text': h.quote_text or o.get('text') or ''}
+        r['reply'] = {'id': i, 'who': o.get('who') or '' if o else '…', 'what': o.get('what') or '', 'text': h.quote_text or o.get('text') or ''}
     return r
 
 

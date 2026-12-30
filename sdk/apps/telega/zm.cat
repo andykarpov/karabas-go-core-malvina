@@ -225,6 +225,8 @@
 125 Шлюз тебе забув: введи новий код.
 # The messages did not come: %s
 126 Сообщенія не прийшли: %s
+# The gateway has no part for Telegram: see its page.
+127 У шлюзі нема Telegram: глянь його страницю.
 # Close
 130 Закрить
 # Wait

@@ -6,7 +6,7 @@ at 13:40, for Telega.mvx in the emulator; a control port. Never the real Telegra
 
 The control port, a line a question: wait RX, count RX (of what is kept: "get PATH WORDS" for each question, the key left out); say CHAT WHO
 TEXT; read CHAT (mine are read by the other); mode ok / drop (the connection closed without an answer) / lost (the answer is lost, what was
-asked is done) / anything else (the state of the sign-in); code; forget (the machines); anew (another epoch); last CHAT (the last message:
+asked is done) / off (no Telethon there) / hang (no answer to what is new) / anything else (the state of the sign-in); code; forget (the machines); anew (another epoch); last CHAT (the last message:
 its length in characters, whom it answers, the text's beginning); same CHAT (how many are as the last one)."""
 import os
 import re
@@ -59,6 +59,13 @@ def answer(self, path, q, body=None, old=tg.Telega.answer):
     if mode[0] == 'drop':
         keep('drop ' + path)
         raise ConnectionAbortedError
+    if mode[0] == 'off':
+        raise ImportError
+    if mode[0] == 'hang' and path == '/g/s':
+        keep('hang')
+        while mode[0] == 'hang':
+            time.sleep(0.1)
+        raise ConnectionAbortedError
     r = old(self, path, q, body)
     keep('get %s %s -> %s' % (path, ' '.join('%s=%s' % (k, v[:24]) for k, v in sorted(q.items()) if k not in 'kde'), r[0][:14].decode().split('\n')[0] if isinstance(r[0], bytes) else 'file'))
     if mode[0] == 'lost':
@@ -68,7 +75,7 @@ def answer(self, path, q, body=None, old=tg.Telega.answer):
 
 def chats(self, path, q, body=None, old=gate.Handler.chats):
     try:
-        if mode[0] in ('drop', 'lost'):
+        if mode[0] in ('drop', 'lost') or mode[0] == 'hang' and path == '/g/s':
             gate.telega().answer(path, q, body)
     except ConnectionAbortedError:
         self.close_connection = True
@@ -95,7 +102,7 @@ def control(ln):
     if verb == 'read':
         t.store.read(NAMES[arg], 1 << 40)
     elif verb == 'mode':
-        mode[0] = arg if arg in ('drop', 'lost') else 'ok'
+        mode[0] = arg if arg in ('drop', 'lost', 'off', 'hang') else 'ok'
         t.wire.st = arg if arg in ('code', 'wait') else 'ready'
     elif verb == 'code':
         return t.machines.code()

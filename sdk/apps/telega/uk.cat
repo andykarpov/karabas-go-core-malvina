@@ -225,6 +225,8 @@
 125 Шлюз більше не знає цю машину: введіть новий код.
 # The messages did not come: %s
 126 Повідомлення не надійшли: %s
+# The gateway has no part for Telegram: see its page.
+127 У шлюзі немає частини для Telegram: подивіться його сторінку.
 # Close
 130 Закрити
 # Wait

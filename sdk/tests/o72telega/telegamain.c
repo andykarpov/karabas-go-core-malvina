@@ -361,7 +361,7 @@ int32_t k_init_task(void *arg)
 	point(x - 100, y - 80, 1);
 	point(x - 100, y - 80, 0);
 	quiet(500);
-	shot("c14", 0, 20, 800, 580);
+	shot("c14", 0, 26, 800, 574);
 	ends();
 
 	/* the second start */
@@ -374,7 +374,34 @@ int32_t k_init_task(void *arg)
 	check("the machine forgotten", waits("^get /g/s .*TG token"), 1);
 	settled();
 	pic("c15");
+	ask("mode off");
+	digits("12345678");
+	key(40, 0);
+	quiet(1000);
+	settled();
+	pic("p3");
+	ask("mode ok");
 	check("  its key too", get_file(SET "telega.cfg", b, sizeof b) > 0 && strstr(b, "\nkey \n") != 0, 1);
+	strcpy(code, ask("code"));
+	key(0x04, 224);
+	digits(code);
+	key(40, 0);
+	counted("^get /g/pair .*TG token", 2);
+	after();
+
+	/* «Другой шлюз…» while the one here is silent */
+	strcpy(code, ask("code"));
+	ask("mode hang");
+	check("a question without an answer", waits("^hang"), 1);
+	menu(0, 0);
+	quiet(300);
+	uint64_t t0 = mv_time_us();
+	digits(code);
+	key(40, 0);
+	check("another gateway: asked at once", counted("^get /g/pair .*TG token", 3), 1);
+	check("  in seconds", mv_time_us() - t0 < 15000000, 1);
+	ask("mode ok");
+	after();
 	ends();
 end:
 	if (ctl >= 0) mv_close(ctl);

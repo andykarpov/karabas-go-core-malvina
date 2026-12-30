@@ -225,6 +225,8 @@
 125 Шлюз тибя забыл: вбей новый код.
 # The messages did not come: %s
 126 Песанина ни пришла: %s
+# The gateway has no part for Telegram: see its page.
+127 Шлюз про Telegram ниасилил: сматри ево страницу.
 # Close
 130 Закрыть
 # Wait

@@ -56,7 +56,7 @@ passes() {   # $1 = Telega.mvx, $2 = mode
 	mcopy -o -i "$T/disk.img" "$T/ports.txt" "$T/mode.txt" ::
 	mcopy -o -i "$T/disk.img" "$1" ::Programs/Telega.mvx
 	[ $m != zifi ] || net="--zifi --zifi-state 1 --esp-faults 2 --zifi-log $O4/o72_zifi.log"
-	(cd "$T" && timeout "${O72_TIMEOUT:-300}" "$EMU" --load "$O4/o72telega.mvx" --disk "$T/disk.img" --frames 60000 --quiet --debug-fifo 8 $net > "$o" 2>&1) || true
+	(cd "$T" && timeout "${O72_TIMEOUT:-300}" "$EMU" --load "$O4/o72telega.mvx" --disk "$T/disk.img" --frames 60000 --quiet --debug-fifo 8 --rtc "2026-12-30 13:40:00" $net > "$o" 2>&1) || true
 	! grep -q 'DEBUG FIFO\|\[DEBUG:\|PANIC\|mv_free:\|CRASH\|  WRONG$' "$o" && grep -qx "O72TELEGA $m END 0 WRONG" "$o" && grep -qx 'KERNEL HALT 0' "$o" \
 		&& { [ $m != zifi ] || grep -q '^get /g/m .*TG sent' "$O4/o72_srv_zifi.log"; } \
 		&& python3 "$HERE/../o65news/newscheck.py" "$o" "$T" "$HERE/ref" $UPDATE > "$O4/o72_check_$m.txt" 2>&1
@@ -159,6 +159,7 @@ wmutant "no older ones"                's/!M.whole \&\& !M.full) need_old = 1;/0
 wmutant "the answer to nobody"         's/^	o->reply = reply;$/	o->reply = 0;/'
 wmutant "the talk not asked anew"      's/need_last = M.cur\[0\] != 0;/need_last = 0;/'
 wmutant "the old key kept"             's/^	key\[0\] = 0;$//'
+wmutant "a silent gateway waited for"  's/^	else { pair_run = 1; net_cut(); }/	else { pair_run = 1; }/'
 wmutant "a paste not seen"             's/mv_ui_edit(u, MV_UI_PASTE); typed();/mv_ui_edit(u, MV_UI_PASTE);/'
 wmutant "the chat not remembered"      's/^	if (key\[0\]) cfg_write();$//'
 [ $n = 0 ] || echo "o72telega: $n mutations caught"

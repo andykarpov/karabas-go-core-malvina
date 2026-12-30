@@ -295,7 +295,8 @@ check('a channel\'s post', told(msg(9, PC(NEWS), 'x', post=True))['who'], 'News'
 check('in a group', told(msg(9, PC(CLUB), 'x', sender=BOB))['who'], 'Bob')
 H = T.MessageReplyHeader
 check('an answer', told(msg(9, P(ANN), 'x', reply_to=H(reply_to_msg_id=4)), 0, lambda i: {'who': 'W%d' % i, 'text': 't'})['reply'], {'id': 4, 'who': 'W4', 'what': '', 'text': 't'})
-check('an answer by a quote', told(msg(9, P(ANN), 'x', reply_to=H(reply_to_msg_id=4, quote=True, quote_text='q')))['reply'], {'id': 4, 'who': '', 'what': '', 'text': 'q'})
+check('an answer by a quote', told(msg(9, P(ANN), 'x', reply_to=H(reply_to_msg_id=4, quote=True, quote_text='q')))['reply'], {'id': 4, 'who': '…', 'what': '', 'text': 'q'})
+check('a stranger without a name is not me', told(msg(9, PC(CLUB), 'x', sender=987654321))['who'], '…')
 check('a topic\'s head', told(msg(9, PC(CLUB), 'x', reply_to=H(reply_to_msg_id=4, forum_topic=True))).get('reply'), None)
 check('an answer in a topic', told(msg(9, PC(CLUB), 'x', reply_to=H(reply_to_msg_id=4, forum_topic=True, reply_to_top_id=2)))['reply']['id'], 4)
 check('an answer to another chat', told(msg(9, P(ANN), 'x', reply_to=H(reply_to_msg_id=4, reply_to_peer_id=PC(NEWS)))).get('reply'), None)

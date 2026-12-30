@@ -40,7 +40,7 @@ class Wire:
         m = {'id': self.next, 'who': who, 'text': text, 'time': T0 + at, **k}
         if r:
             o = next((x for x in self.talk[chat] if x['id'] == r), None)
-            m['reply'] = {'id': r, 'who': o['who'], 'what': o.get('what'), 'text': o['text']} if o else {'id': r}
+            m['reply'] = {'id': r, 'who': o['who'], 'what': o.get('what'), 'text': o['text']} if o else {'id': r, 'who': '…'}
         self.next += 1
         self.talk[chat].append(m)
         return m

@@ -21,7 +21,7 @@ An answer begins with "TG ok EPOCH SEQ UNREAD MORE NOW" (MORE 1: ask again at on
                                                                 4 one may not write there; then its last message
   m ID FLAGS TIME REPLY TAB who TAB what TAB info TAB rwho TAB rwhat TAB rtext TAB text    FLAGS 1 mine, 2 read, 4 edited, 8 a word of the system
   d ID                                                        a message deleted
-WHAT: "" text, photo W H, file SIZE NAME, sticker SIGN, voice S, audio S, video S, round S, gif, poll, place, contact NAME, call S, other; of the system: pin, joined,
+WHO: "" is the account's own, "…" a name not known. WHAT: "" text, photo W H, file SIZE NAME, sticker SIGN, voice S, audio S, video S, round S, gif, poll, place, contact NAME, call S, other; of the system: pin, joined,
 left, added NAMES, removed NAME, title NEW, created TITLE, newphoto, call S, other; none of these: its words are in the text.
 IDs are to be kept as text (chats: up to 16 digits and a sign). TIME: seconds since 1970 by this computer's wall clock. A line's end, a tab and
 a backslash in a field are escaped by a backslash."""
