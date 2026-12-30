@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi o70mod o70share o70ftp o70ssh o70trace n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o59tiles o5pipe \
+	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi o70mod o70share o70ftp o70ssh o70trace o72telega n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o59tiles o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather o42dock o46plasma o46videotex o49bbs o65news o64mesh o67tnfs o67zx o68mail o53rip o54nap apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
@@ -841,7 +841,7 @@ O4FS    := tests/o4font
 os-fonts:
 	python3 tools/mkmvf.py --set fonts
 .PHONY: os-fonts
-RUCATS := apps/power/ru.cat apps/devices/ru.cat os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/catalog/ru.cat apps/basic/ru.cat apps/mcode/ru.cat apps/burrow/ru.cat apps/plasma/ru.cat apps/videotex/ru.cat apps/bbs/ru.cat apps/weather/ru.cat apps/news/ru.cat apps/tnfs/ru.cat apps/share/ru.cat apps/mail/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images) apps/mesh/ru.cat
+RUCATS := apps/power/ru.cat apps/devices/ru.cat os/wm/ru.cat os/ui/ru.cat apps/settings/ru.cat apps/term/ru.cat apps/files/ru.cat apps/view/ru.cat apps/play/ru.cat apps/mc/ru.cat apps/edit/ru.cat apps/cmd/ru.cat apps/calc/ru.cat apps/notepad/ru.cat apps/clock/ru.cat apps/paint/ru.cat apps/monitor/ru.cat apps/charmap/ru.cat apps/screenshot/ru.cat apps/mines/ru.cat apps/ships/ru.cat apps/durak/ru.cat apps/chess/ru.cat apps/checkers/ru.cat apps/corners/ru.cat apps/gomoku/ru.cat apps/nardy/ru.cat apps/tictac/ru.cat apps/cards/ru.cat apps/fifteen/ru.cat apps/irc/ru.cat apps/audius/ru.cat apps/catalog/ru.cat apps/basic/ru.cat apps/mcode/ru.cat apps/burrow/ru.cat apps/plasma/ru.cat apps/videotex/ru.cat apps/bbs/ru.cat apps/weather/ru.cat apps/news/ru.cat apps/tnfs/ru.cat apps/share/ru.cat apps/mail/ru.cat apps/mesh/ru.cat apps/telega/ru.cat   # О6.3: the ru catalogs (tests/l10n/add_ru.sh puts them in the test images)
 $(O4)/font.img: $(wildcard fonts/*.mvf) $(O4FS)/badfonts.py $(RUCATS) tests/l10n/add_ru.sh
 	@mkdir -p $(O4)/badfonts
 	@python3 $(O4FS)/badfonts.py fonts/MalvinaSans-13.mvf $(O4)/badfonts
@@ -1474,6 +1474,10 @@ $(N1Z)/o70trace.mvx: $(O70T)/tracemain.c $(N1Z)/n1zifi.mvx $(KOBJ) $(KHDR) $(DOS
 o70trace: $(N1Z)/o70trace.mvx $(N1Z)/disk.img $(EMU) $(O5C)/traceroute.mvx $(wildcard $(O70T)/* $(TRACEMOD)/*)
 	@$(O70T)/run.sh $(N1Z) $(N1Z)/disk.img $(EMU) $(O5C)/traceroute.mvx
 .PHONY: o70trace
+# О72 o72telega: the gateway's part of «Телега» on the PC (tools/gate/tg.py, a made-up Telegram)
+o72telega: $(O4)/o72telega.mvx $(O4)/telega.mvx $(O4)/view.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) apps/telega/ru.cat tests/o65news/newscheck.py $(wildcard tests/o72telega/* tests/o72telega/ref/* ../tools/gate/*.py)
+	@tests/o72telega/run.sh $(O4) $(EMU) "$(MAKE) -s -C $(CURDIR) telega-mut" $(O4)/font.img $(O3)/sd2a.img
+.PHONY: o72telega
 
 # Н2.2 n2play: the ZiFi32's sound of the net task (mv_net_play ...) against the emulator's ZiFi32 (its player, tracker,
 # radio) and the HTTP server of n1zifi
@@ -1608,6 +1612,15 @@ $(O4)/o68mail.mvx: $(O68T)/mailmain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(K
 o68mail: $(O4)/o68mail.mvx $(O4)/mail.mvx $(O4)/view.mvx $(O4)/burrow.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) apps/mail/ru.cat tests/o65news/newscheck.py $(wildcard $(O68T)/* $(O68T)/ref/*)
 	@$(O68T)/run.sh $(O4) $(EMU) "$(MAKE) -s -C $(CURDIR) mail-mut" $(O4)/font.img $(O3)/sd2a.img
 .PHONY: o68mail
+# О72 o72telega: «Телега» (Telega.mvx) against the gateway itself with a made-up Telegram (telsrv.py); telegacore.c on the PC (corehost.c); the
+# gateway's part (test_tg.py, test_tgnet.py): the rule above
+O72T := tests/o72telega
+$(O4)/o72telega.mvx: $(O72T)/telegamain.c $(O3S)/blobs.S $(N1T)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/net.h os/wm/wmsrv.h ld/mvx.ld
+	@mkdir -p $(O4)
+	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/o72main.o $(O72T)/telegamain.c
+	$(CC) $(ARCH) -DO2_PACK='"$(N1T)/pack.pak"' -c -o $(O4)/o72blobs.o $(O3S)/blobs.S
+	$(LD) $(LDFLAGS) -o $(O4)/o72telega.elf $(KOBJ) $(O4)/o72main.o $(O4)/o72blobs.o -L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group
+	python3 tools/mkmvx.py $(O4)/o72telega.elf $@ --cross $(CROSS) >/dev/null
 # О67 o67zx: the ZX Spectrum's pictures in View.mvx; zxpic.c on the PC (zxhost.c, zxcheck.py)
 O67Z := tests/o67zx
 $(O4)/o67zx.mvx: $(O67Z)/zxmain.c tests/o3fs/blobs.S $(O5L)/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h os/wm/wmsrv.h ld/mvx.ld
@@ -2009,6 +2022,23 @@ news-mut:
 	$(O2LD) -o $(NEWS_OUT).elf $(OP)/crt0.o $(NEWS_OUT).d/news.o $(NEWS_OUT).d/newscore.o $(NEWS_OUT).d/mvx2info.o $(O4)/libfujinet.a $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld $(N1T)/tab/tls_imports.ld
 	python3 tools/mkmvx2.py $(NEWS_OUT).elf $(NEWS_OUT).mvx --name News --version "$(call PKGVER,news)" --group internet --gui --icon $(NEWSAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp --imp $(N1T)/tab/tls.imp >/dev/null
 .PHONY: news-mut
+# О72 Telega.mvx: «Телега» (apps/telega; telegacore.c: what the gateway says, on the PC too: o72telega; icon.png:
+# docs/sketches/o72_telegram.py --icon); telega-mut: from TELEGA_SRC / TELEGACORE_SRC into TELEGA_OUT.mvx
+TELEGAAPP := apps/telega
+TELEGA_SRC ?= $(TELEGAAPP)/telega.c
+TELEGACORE_SRC ?= $(TELEGAAPP)/telegacore.c
+TELEGA_OUT ?= $(O4)/telega
+$(O4)/telega.mvx: $(TELEGAAPP)/telega.c $(TELEGAAPP)/telegacore.c $(TELEGAAPP)/telegacore.h $(TELEGAAPP)/emoji.S $(TELEGAAPP)/emoji.bin $(O4)/libfujinet.a $(TELEGAAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/telega/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+	@$(MAKE) -s telega-mut TELEGA_SRC=$(TELEGAAPP)/telega.c TELEGACORE_SRC=$(TELEGAAPP)/telegacore.c TELEGA_OUT=$(O4)/telega
+telega-mut:
+	@mkdir -p $(TELEGA_OUT).d
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(FUJI) -iquote $(TELEGAAPP) -c -o $(TELEGA_OUT).d/telega.o $(TELEGA_SRC)
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(TELEGAAPP) -c -o $(TELEGA_OUT).d/telegacore.o $(TELEGACORE_SRC)
+	$(CC) $(ARCH) -DEMOJI_BIN='"$(TELEGAAPP)/emoji.bin"' -c -o $(TELEGA_OUT).d/emoji.o $(TELEGAAPP)/emoji.S
+	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(TELEGA_OUT).d/mvx2info.o os/exec/mvx2info.c
+	$(O2LD) -o $(TELEGA_OUT).elf $(OP)/crt0.o $(TELEGA_OUT).d/telega.o $(TELEGA_OUT).d/telegacore.o $(TELEGA_OUT).d/emoji.o $(TELEGA_OUT).d/mvx2info.o $(O4)/libfujinet.a $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld $(N1T)/tab/tls_imports.ld
+	python3 tools/mkmvx2.py $(TELEGA_OUT).elf $(TELEGA_OUT).mvx --name Telega --version "$(call PKGVER,telega)" --group internet --gui --icon $(TELEGAAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp --imp $(N1T)/tab/tls.imp >/dev/null
+.PHONY: telega-mut
 
 # О49 BBS.mvx: «BBS», a telnet terminal (apps/bbs; bbscore.c: telnet, the code pages, the screen, on the PC too: o49bbs; bbfont.h:
 # apps/bbs/mkbbfont.py from u_vga16.bdf; icon.png: docs/sketches/o49_icon.py); bbs-mut: from BBS_SRC / BBSCORE_SRC into BBS_OUT.mvx
@@ -2630,7 +2660,7 @@ o27look: $(O4)/o27look.mvx $(O4)/settings.mvx $(O4)/icon_paint.mvx $(O4)/font.im
 
 # О31 o31about: the window "About" (os/include/about.h) of every program of packages/ built here (tests/o31about)
 O31A    := tests/o31about
-O31APPS := $(foreach p,audius calc catalog charmap clock devices files irc monitor notepad paint play screenshot settings view cards checkers chess corners durak fifteen gomoku mines nardy ships tictac,$(O4)/$(p).mvx) $(O4)/bbs.mvx $(O4)/plasma.mvx $(O4)/videotex.mvx $(O4)/news.mvx $(O4)/mesh.mvx $(O4)/tnfs.mvx $(O4)/share.mvx $(O4)/mail.mvx
+O31APPS := $(foreach p,audius calc catalog charmap clock devices files irc monitor notepad paint play screenshot settings view cards checkers chess corners durak fifteen gomoku mines nardy ships tictac,$(O4)/$(p).mvx) $(O4)/bbs.mvx $(O4)/plasma.mvx $(O4)/videotex.mvx $(O4)/news.mvx $(O4)/mesh.mvx $(O4)/telega.mvx $(O4)/tnfs.mvx $(O4)/share.mvx $(O4)/mail.mvx
 $(O4)/o31about.mvx: $(O31A)/aboutmain.c tests/o3fs/blobs.S $(ROOT)/build/o6board/pack.pak $(KOBJ) $(KHDR) $(KB)/gfx.h $(KB)/wm.h $(KB)/dos.h $(KB)/locale.h os/wm/wmsrv.h ld/mvx.ld
 	@mkdir -p $(O4)
 	$(CC) $(KCFLAGS) -Ios/exec -Ios/wm -c -o $(O4)/o31main.o $(O31A)/aboutmain.c
@@ -3186,7 +3216,7 @@ o6settings: $(O4)/o6settings.mvx $(O4)/settings.mvx $(O4)/font.img $(EMU) $(SETA
 		$(CROSS) "$(KCFLAGS) -Ios/exec -Ios/wm" "$(LD) $(LDFLAGS)" "$(KOBJ) $(O4)/setmain.o $(O4)/setblobs.o" "-L$(B)/lib -L$(PICO)/lib --start-group -lc -lgcc --end-group"
 .PHONY: o6settings settings-mut
 # О6.3 the catalogs against the code (tools/catcheck.py, os/include/l10n.h os/include/theme.h): "<catalog>:<sources>" for each program, ru
-CATS := apps/demos/ru.cat:apps/demos/demos.c apps/demos/loracat/ru.cat:apps/demos/demos.c:apps/demos/lora.h apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c:os/wm/wxbar.h:os/wm/dockmove.h os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c apps/burrow/ru.cat:apps/burrow/burrow.c apps/plasma/ru.cat:apps/plasma/plasma.c:apps/online/online.h apps/videotex/ru.cat:apps/videotex/videotex.c:apps/online/online.h apps/bbs/ru.cat:apps/bbs/bbs.c:apps/bbs/zfiles.h:apps/online/online.h:apps/bbs/ripscr.h:apps/bbs/napscr.h apps/weather/ru.cat:apps/weather/weather.c apps/news/ru.cat:apps/news/news.c apps/tnfs/ru.cat:apps/tnfs/tnfs.c apps/share/ru.cat:apps/share/share.c apps/mail/ru.cat:apps/mail/mail.c apps/mesh/ru.cat:apps/mesh/mesh.c
+CATS := apps/demos/ru.cat:apps/demos/demos.c apps/demos/loracat/ru.cat:apps/demos/demos.c:apps/demos/lora.h apps/power/ru.cat:apps/power/power.c apps/devices/ru.cat:apps/devices/devices.c apps/settings/ru.cat:apps/settings/settings.c os/wm/ru.cat:os/wm/wm.c:os/wm/wxbar.h:os/wm/dockmove.h os/ui/ru.cat:os/ui/ui.c apps/term/ru.cat:apps/term/term.c apps/files/ru.cat:apps/files/files.c apps/view/ru.cat:apps/view/view.c apps/play/ru.cat:apps/play/play.c apps/mc/ru.cat:apps/mc/mc.c apps/edit/ru.cat:apps/edit/edit.c apps/cmd/ru.cat:apps/cmd/more.c:apps/cmd/less.c apps/calc/ru.cat:apps/calc/calc.c apps/notepad/ru.cat:apps/notepad/note.c apps/clock/ru.cat:apps/clock/clock.c apps/paint/ru.cat:apps/paint/paint.c apps/monitor/ru.cat:apps/monitor/monitor.c apps/charmap/ru.cat:apps/charmap/charmap.c apps/screenshot/ru.cat:apps/screenshot/shot.c apps/mines/ru.cat:apps/mines/mines.c apps/ships/ru.cat:apps/ships/ships.c:apps/games/gameui.c apps/durak/ru.cat:apps/durak/durak.c:apps/games/gameui.c apps/chess/ru.cat:apps/chess/chess.c:apps/games/gameui.c apps/checkers/ru.cat:apps/checkers/checkers.c:apps/games/gameui.c apps/corners/ru.cat:apps/corners/corners.c:apps/games/gameui.c apps/gomoku/ru.cat:apps/gomoku/gomoku.c:apps/games/gameui.c apps/nardy/ru.cat:apps/nardy/nardy.c:apps/games/gameui.c apps/tictac/ru.cat:apps/tictac/tictac.c:apps/games/gameui.c apps/cards/ru.cat:apps/cards/cards.c apps/fifteen/ru.cat:apps/fifteen/fifteen.c apps/irc/ru.cat:apps/irc/irc.c apps/audius/ru.cat:apps/audius/audius.c apps/basic/ru.cat:apps/basic/tr.c:apps/basic/rt.c:apps/basic/repl.c:apps/basic/main.c:apps/basic/basui.c apps/mcode/ru.cat:apps/mcode/code.c:apps/mcode/mtext.c:apps/mcode/net.c:apps/mcode/local.c apps/catalog/ru.cat:apps/catalog/catalog.c apps/burrow/ru.cat:apps/burrow/burrow.c apps/plasma/ru.cat:apps/plasma/plasma.c:apps/online/online.h apps/videotex/ru.cat:apps/videotex/videotex.c:apps/online/online.h apps/bbs/ru.cat:apps/bbs/bbs.c:apps/bbs/zfiles.h:apps/online/online.h:apps/bbs/ripscr.h:apps/bbs/napscr.h apps/weather/ru.cat:apps/weather/weather.c apps/news/ru.cat:apps/news/news.c apps/tnfs/ru.cat:apps/tnfs/tnfs.c apps/share/ru.cat:apps/share/share.c apps/mail/ru.cat:apps/mail/mail.c apps/mesh/ru.cat:apps/mesh/mesh.c apps/telega/ru.cat:apps/telega/telega.c
 catcheck:
 	@for l in ru uk ol zm; do for c in $(CATS); do set -- $$(echo $$c | tr ':' ' '); f=$${1%/ru.cat}/$$l.cat; shift; python3 tools/catcheck.py $$l $$f "$$@" || exit 1; done; done
 .PHONY: catcheck

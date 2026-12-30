@@ -110,6 +110,12 @@ static int stand_in(const char *cp, int n)      /* does it look like "name~1A2B.
 	}
 	return 0;
 }
+/* a secret of this machine's: the pass to the gateway's chats (apps/telega). For those outside there is no such file, in any folder */
+static int hidden(const char *s, size_t n)
+{
+	while (n && (s[n - 1] == '.' || s[n - 1] == ' ')) n--;  /* dos opens it by "telega.cfg." too */
+	return n == 10 && !strncasecmp(s, "telega.cfg", 10);
+}
 static struct mv_stat st;
 static int32_t look(const char *p) { st.size = sizeof st; return mv_stat(p, &st); }
 /* the last stand-in found: a file is asked about many times in a row */
@@ -150,6 +156,7 @@ static int path_in(const char *cp, uint32_t n, char *out)       /* the path on t
 				out[o] = 0;
 				if (r) real_name(out, cp + i, k, name, PATH - o - 1);
 			}
+			if (hidden(name, strlen(name))) return 0;
 			out[o] = '/';
 			o += 1 + (int)strlen(name);
 		}
@@ -159,8 +166,10 @@ static int path_in(const char *cp, uint32_t n, char *out)       /* the path on t
 }
 
 /* ---------------------------------------------------------------- the time: FAT's fields in UTC (the server reads them so) */
+volatile int32_t sh_zone;
 static void fat_of(int64_t t, uint8_t *time, uint8_t *date)
 {
+	t -= sh_zone;
 	if (t < 315532800) t = 315532800;                       /* 1980 */
 	if (t > 4354819198) t = 4354819198;                     /* 2107 */
 	uint32_t s = (uint32_t)(t % 86400), z = (uint32_t)(t / 86400) + 719468;         /* days from 1 March 0 */
@@ -177,7 +186,7 @@ static int64_t of_fat(uint32_t time, uint32_t date)
 	y -= m <= 2;
 	int32_t e = y / 400, yo = y - e * 400, doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
 	int64_t days = (int64_t)e * 146097 + yo * 365 + yo / 4 - yo / 100 + doy - 719468;
-	return days * 86400 + (time >> 11) * 3600 + (time >> 5 & 63) * 60 + (time & 31) * 2;
+	return days * 86400 + (time >> 11) * 3600 + (time >> 5 & 63) * 60 + (time & 31) * 2 + sh_zone;
 }
 
 /* ---------------------------------------------------------------- what is open */
@@ -278,7 +287,7 @@ static int do_list(const char *path, uint32_t skip, uint8_t *a, uint32_t *n)
 		}
 		dd_have = 0;
 		int k = sh_name_out(dd_e.name, b, sizeof b);
-		if (!k) continue;
+		if (!k || hidden(dd_e.name, strlen(dd_e.name))) continue;
 		if (dd_at < skip) { dd_at++; continue; }
 		if (o + 14 + (uint32_t)k > SH_ANS || (count && (uint32_t)(mv_time_us() / 1000) - t0 > 1000)) { dd_have = 1; break; }
 		uint8_t *p = a + o;

@@ -1,0 +1,301 @@
+# Malvina OS: telega texts in "ol" (tools/catcheck.py --update; over each line its English)
+# Telega
+0 Тилега
+# Saved messages
+1 Маё любимае
+# No name
+2 Ноунейм
+# today
+3 севодня
+# yesterday
+4 вчира
+# %u B
+5 %u Б
+# %u KB
+6 %u КБ
+# %u.%u MB
+7 %u,%u МБ
+# Photo
+10 Фотка
+# Sticker
+11 Стикир
+# Voice message
+12 Галасавуха
+# Sound
+13 Звук
+# Video
+14 Видосик
+# Video message
+15 Кругляш
+# GIF
+16 Гифка
+# Poll
+17 Апрос
+# A place on the map
+18 Места на карте
+# Contact
+19 Кантакт
+# Call
+20 Званок
+# a message is pinned
+21 прибил песанину гваздями
+# is in the group now
+22 типерь с нами
+# is not in the group any more
+23 аффтар выпил йаду и ушол
+# added to the group
+24 притащил новинькех
+# taken out of the group
+25 выпилен из группы
+# a new name
+26 новае названье
+# the group is made
+27 замутил группу
+# a new picture of the chat
+28 новая фотка чята
+# File
+29 Файло
+# A message of a kind not shown here
+30 Непанятная хрень
+# Telegram asks to wait %u s
+31 Telegram просит пакурить %u с
+# not allowed here
+32 низзя
+# no such chat any more
+33 чята больше нету
+# too long
+34 многа букаф
+# the gateway is not signed in
+35 шлюз не залогинелся
+# no connection, it may have gone: look at the chat first
+36 связь здохла, магло и уйти: сматри чят
+# no gateway
+37 нету шлюза
+# the gateway does not answer
+38 шлюз молчит
+# only you see it
+40 видиш толька ты
+# group
+41 группа
+# channel
+42 канал
+# group, members: %u
+43 группа, рыл: %u
+# channel, readers: %u
+44 канал, четателей: %u
+# online
+45 в сити
+# was here recently
+46 был(а) нидавно
+# was here just now
+47 был(а) тока што
+# was here %u min ago
+48 был(а) %u мин назат
+# was here %s at %s
+49 был(а) %s в %s
+# The chats will be here
+50 Сдесь будут чяты
+# No such chat
+51 Нету такова чята
+# You
+52 Ты
+# No gateway
+60 Шлюза нету
+# Gateway %s: connected
+61 Шлюз %s: рулит
+# Gateway %s: connecting…
+62 Шлюз %s: каннектимся…
+# Gateway %s: sign in to Telegram on its page
+63 Шлюз %s: залогинься в Telegram на ево странице
+# Gateway %s: it has no part for Telegram
+64 Шлюз %s: про Telegram ниасилил
+# Gateway %s: no connection to Telegram
+65 Шлюз %s: Telegram нидаступен
+# Gateway %s: Telegram asks to wait
+66 Шлюз %s: Telegram просит пакурить
+# %s: not the gateway, or an old one
+67 %s: это ни шлюз или он бородатый
+# Gateway %s: no answer. Is it running?
+68 Шлюз %s: молчит. Ты ево запустил?
+# not read: %d
+69 ниасилено: %d
+# edited
+70 испр.
+# sending…
+71 палетело…
+# not sent: %s
+72 ниушло: %s
+# earlier ones do not fit here
+73 дальше ни лезет
+# loading the earlier ones…
+74 грузим старьё…
+# new messages
+75 свежачок
+# Choose a chat at the left
+76 Тыкни чят слева
+# Loading the chats…
+77 Чяты грузяцца…
+# Loading the messages…
+78 Песанина грузицца…
+# To the last ones (Ctrl+End)
+79 В канец (Ctrl+End)
+# Connect the gateway
+80 Падключи шлюз
+# 1.  Start the gateway of Burrow on your computer and open its page.
+81 1.  Запусти шлюз «Норки» на кампе и аткрой ево страницу.
+# 2.  Sign in to Telegram there: the number, the code, the password.
+82 2.  Залогинься там в Telegram: номер, код, пароль.
+# 3.  The gateway shows a code for Malvina. Type it here, once.
+83 3.  Шлюз пакажет код для Malvina. Вбей ево сюда, адин раз.
+# The phone number and the password are never typed on Malvina and do not come here.
+84 Номер и пароль на Malvina ни вбивай, им тут делать нечево.
+# The messages come from the gateway unencrypted: only in your home network.
+85 Песанина идёт аткрытым текстом: тока в сваей сетке.
+# An unofficial client: it uses the Telegram API.
+86 Ниафицыальный клиент: юзает API Telegram.
+# Asking the gateway…
+87 Пинаю шлюз…
+# Only reading: you may not write here
+88 Тока четать: песать низзя
+# Address:
+90 Адрес шлюза:
+# Code:
+91 Код:
+# Connect
+92 Падключить
+# Cancel
+93 Нинада
+# Find a chat
+94 Найти чят
+# A message
+95 Песани чонить
+# Send
+96 Песануть
+# Too much is not sent yet. Wait for the connection.
+97 Слишком многа ниушло. Жди связи.
+# File
+100 Файло
+# Another gateway…
+101 Другой шлюз…
+# Ask what is new
+102 Чо новава
+# Close
+103 Закрыть нах
+# Edit
+104 Правко
+# Cut
+105 Вырезать
+# Copy
+106 Скопипастить
+# Paste
+107 Фставить
+# Find a chat
+108 Найти чят
+# Chat
+109 Чят
+# Answer a message
+110 Атветить аффтару
+# Send again
+111 Песануть исчо
+# Take back what is not sent
+112 Забрать взад
+# The chat above
+113 Чят выше
+# The chat below
+114 Чят ниже
+# Help
+115 Памагите
+# How to connect
+116 Как падключить
+# About
+117 Аб аффтаре
+# Select all
+118 Выделить фсё
+# The address looks like this: 192.168.1.5
+120 Адрес такой: 192.168.1.5
+# The code has eight digits: it is on the gateway's page.
+121 В коде восимь цыфр: он на странице шлюза.
+# The gateway does not answer: is it running, is the address right?
+122 Шлюз молчит: ты ево запустил, адрес тот?
+# The code is wrong or too old: take a new one on the page.
+123 Код ни тот или пратух: вазьми новый.
+# This is not the gateway, or an old one: 1.1 is needed.
+124 Это ни шлюз или он бородатый: нада 1.1.
+# The gateway does not know this machine any more: type a new code.
+125 Шлюз тибя забыл: вбей новый код.
+# The messages did not come: %s
+126 Песанина ни пришла: %s
+# The gateway has no part for Telegram: see its page.
+127 Шлюз про Telegram ниасилил: сматри ево страницу.
+# Close
+130 Закрыть
+# Wait
+131 Пакурить
+# Not all messages are sent. Close anyway?
+132 Ни фсё ушло. Всё равно закрыть?
+# The chats of Telegram through the gateway on your computer
+133 Чяты Telegram через шлюз на тваём кампе
+# Version %s
+134 Версея %s
+# Answer
+135 Атветить
+# Copy the text
+136 Скопипастить
+# the file cannot be read
+140 фаил ни читаиццо
+# files go only through the ESP8266
+141 фаилы идут тока чирис ESP8266
+# Opening the photo…
+142 Аткрываю фотку…
+# %s, take to SD2
+143 %s, скачать на SD2
+# %s, on SD2
+144 %s, ужэ на SD2
+# not taken: %s
+145 ни скачался: %s
+# no room on the card
+146 на карте нету места
+# the card cannot be written
+147 карта ни пишыццо
+# it is not there any more
+148 иво больше нету
+# no connection
+149 нету связи
+# %u%%, a click stops it
+150 %u%%, щилчок астановит
+# waiting, a click stops it
+151 в очириди, щилчок атменит
+# sending %u%%
+152 шлёццо, %u%%
+# Photo: did not come
+153 Фотка ни пришла
+# Photo…
+154 Фотка…
+# Send a file
+155 Паслать фаил
+# A file can be sent only through the ESP8266, and it is not in a network now.
+156 Фаил уходит тока чирис ESP8266, а он щас ни в сети.
+# The file cannot be read.
+157 Фаил ни читаиццо.
+# The file is empty: Telegram takes no such ones.
+158 Фаил пустой: такие Telegram ни бирёт.
+# The file is over 50 MB: the gateway takes no more.
+159 Фаил больше 50 МБ: шлюз такие ни бирёт.
+# Saved: %s
+160 Сахранино: %s
+# There is no card in SD2.
+161 В SD2 нету карты.
+# The card is write-protected.
+162 Карта защищина ат записи.
+# The Viewer does not start.
+163 «Прасмотр» ни запускаиццо.
+# The photo did not come. Try again.
+164 Фотка ни пришла. Папробуй ищо рас.
+# A file is still being taken. Close anyway?
+165 Фаил ищо качаиццо. Всё равно закрыть?
+# Do not take the file
+166 Ни качать фаил
+# Take to SD2
+167 Скачать на SD2
+# Do not send the file
+168 Ни слать фаил

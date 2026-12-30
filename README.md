@@ -52,7 +52,7 @@ The tools to install are in the book, chapters "SDK" and "Building".
 Malvina's own code (the RTL, the OS, the SDK, the programs, the tools, the book) is under the GNU GPL 3.0
 ([LICENSE](LICENSE)). Third-party code keeps its own licences; the list is in the book's appendix and in
 [sdk/THIRD_PARTY.md](sdk/THIRD_PARTY.md): among others TG68K (LGPL 3), the HDMI transmitter zhdmi (GPL 3, in the
-`modules` submodule), picolibc, FatFs, BearSSL, Lua, micromod, TJpgDec, Musashi, the Liberation and DejaVu fonts.
+`modules` submodule), picolibc, FatFs, BearSSL, Lua, micromod, TJpgDec, Musashi, the Liberation and DejaVu fonts, Noto Color Emoji.
 
 **Your own programs and games for Malvina may have any licence**, open or closed: the SDK and the calls of the system do
 not limit it ([the exception to the GPL](sdk/LICENSE-EXCEPTION.txt)).

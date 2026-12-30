@@ -101,6 +101,10 @@ else:
     check('nothing out of the folder', (got('d6'), got('d7')), (None, None))
     out = smb('allinfo big.bin')
     check('allinfo', 'write_time:     Mon Jan  2 03:04:06 AM 2023' in out or 'write_time:     Mon Jan  2 03:04:06 2023' in out)
+    smb('utimes "Привет мир.txt" -1 -1 24:06:07-08:10:12 -1')
+    check('a time set from the PC', names(smb('ls'))['Привет мир.txt'][1], 'Fri Jun  7 08:10:12 2024')
+    if card:
+        check('  on the card in its zone', int(os.stat(os.path.join(card, 'Привет мир.txt')).st_mtime), 1717747812 + int(os.environ.get('SH_ZONE', 0)))
     out = smb('reput u1 u1r; get u1r d8')
     check('put again, going on', got('d8') == big)
     out = smb('setmode readme.txt +r; allinfo readme.txt; setmode readme.txt -r')

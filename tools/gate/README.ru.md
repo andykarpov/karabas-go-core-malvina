@@ -1,4 +1,4 @@
-# Шлюз для «Норки»
+# Шлюз Malvina: для «Норки» и «Телеги»
 
 [English](README.md)
 
@@ -6,7 +6,9 @@
 домашней сети: она сама открывает сайт и отдаёт «Норке» текст или готовую картинку, на которой работают ссылки и поля.
 Простые сайты, Gopher и Gemini «Норка» открывает без шлюза.
 
-Есть два способа: готовая программа (проще всего) или три файла на Python (для Linux, в том числе без экрана).
+С версии 1.1 через него же работают чаты Telegram в программе «Телега»: [как настроить](#телега-чаты-telegram).
+
+Есть два способа: готовая программа (проще всего) или файлы на Python (для Linux, в том числе без экрана).
 
 ## Что нужно
 
@@ -19,7 +21,7 @@
 
 ## Готовая программа
 
-Скачайте файл для своей системы из выпуска [«Шлюз „Норки“» 1.0](https://github.com/andykarpov/karabas-go-core-malvina/releases/tag/gate-v1.0):
+Скачайте файл для своей системы из выпуска [«Шлюз Malvina» 1.1](https://github.com/andykarpov/karabas-go-core-malvina/releases/tag/gate-v1.1):
 
 | Система | Файл |
 |---|---|
@@ -55,7 +57,7 @@ tar xzf malvina-gate-linux-x86_64.tar.gz
 
 Нужна система не старше Ubuntu 22.04. Сетевой экран `ufw` — как описано ниже.
 
-## Тремя файлами на Python (Linux)
+## Файлами на Python (Linux)
 
 Нужны Python 3 с модулями lxml, Pillow и NumPy и браузер. Проверено на Linux Mint 22 с Google Chrome и на Debian 12 с Chromium.
 
@@ -68,13 +70,15 @@ sudo apt install python3-lxml python3-pil python3-numpy chromium curl
 Ubuntu и Mint: то же без `chromium`, а браузером лучше взять Google Chrome с https://www.google.com/chrome/ (Chromium в Ubuntu
 ставится как snap, с ним шлюз не проверяли).
 
-Сам шлюз — три файла в одной папке:
+Сам шлюз — пять файлов в одной папке (`tg.py` и `tgnet.py` нужны только «Телеге»):
 
 ```
 mkdir -p ~/malvina-gate && cd ~/malvina-gate
 curl -fO https://raw.githubusercontent.com/andykarpov/karabas-go-core-malvina/master/tools/gate/gate.py
 curl -fO https://raw.githubusercontent.com/andykarpov/karabas-go-core-malvina/master/tools/gate/tiles.py
 curl -fO https://raw.githubusercontent.com/andykarpov/karabas-go-core-malvina/master/tools/gate/chrome.py
+curl -fO https://raw.githubusercontent.com/andykarpov/karabas-go-core-malvina/master/tools/gate/tg.py
+curl -fO https://raw.githubusercontent.com/andykarpov/karabas-go-core-malvina/master/tools/gate/tgnet.py
 ```
 
 ### Запуск
@@ -109,6 +113,32 @@ sudo ufw allow from 192.168.1.0/24 to any port 8059 proto tcp
 
 Если окно о cookie не помещается и кнопок не видно, уменьшите масштаб.
 
+## «Телега»: чаты Telegram
+
+«Телега» — неофициальный клиент, он пользуется API Telegram. Входите вы на компьютере со шлюзом, на Malvina ни номер, ни пароль не вводятся.
+Секретных чатов и звонков нет.
+
+1. На https://my.telegram.org войдите, откройте «API development tools» и создайте приложение: понадобятся `api_id` и `api_hash`.
+   Это ваш собственный ключ, никому его не показывайте.
+2. На странице шлюза, в строке «Telegram», введите ключ, номер телефона и код, который придёт в Telegram. Если включена двухэтапная
+   аутентификация, спросится и её пароль.
+3. Нажмите «Код для Malvina» и введите в «Телеге» адрес компьютера и этот код. Он действует 5 минут, на одну машину.
+
+У файлов на Python страницы нет. Им нужна библиотека Telethon, в отдельном окружении:
+
+```
+sudo apt install python3-venv
+python3 -m venv --system-site-packages ~/malvina-gate/venv
+~/malvina-gate/venv/bin/pip install telethon==1.46.0
+~/malvina-gate/venv/bin/python ~/malvina-gate/gate.py --telegram-login
+```
+
+Входить надо при остановленном шлюзе. Запускайте его потом тем же `~/malvina-gate/venv/bin/python`, в службе тоже (`%h/malvina-gate/venv/bin/python`).
+Код для Malvina: `~/malvina-gate/venv/bin/python ~/malvina-gate/gate.py --telegram-code`.
+
+Отключить: «Отключить Malvina» забывает машины, «Выйти из Telegram» завершает и сам вход. То же можно сделать с телефона: «Настройки» →
+«Устройства» → `Malvina Gate`.
+
 ## Запуск вместе с компьютером: файлы на Python
 
 У готовой программы для этого есть галочка на её странице. Для файлов на Python — служба.
@@ -140,14 +170,18 @@ systemctl --user enable --now malvina-gate
 ## Обновление
 
 - Готовая программа: остановите шлюз, замените файл новым, запустите.
-- Файлы на Python: скачайте три файла заново теми же командами и перезапустите шлюз (`systemctl --user restart malvina-gate`).
+- Файлы на Python: скачайте файлы заново теми же командами и перезапустите шлюз (`systemctl --user restart malvina-gate`).
 
 «Норку» и шлюз лучше обновлять вместе.
 
 ## Безопасность
 
-- **Не открывайте порт шлюза в интернет.** Пароля у него нет, он рассчитан на домашнюю сеть: отвечает только частным адресам.
+- **Не открывайте порт шлюза в интернет.** Он рассчитан на домашнюю сеть: отвечает только частным адресам, а для сайтов не спрашивает и пароля.
 - От Malvina до шлюза всё идёт открытым HTTP, пароли от сайтов тоже. В чужой или общей сети их не вводите.
+- Вход в Telegram хранится на компьютере со шлюзом, в папке настроек вашего пользователя (в Linux — `~/.config/malvina-gate`). Файл `telegram.json`
+  из неё открывает весь ваш аккаунт: не копируйте его и не отдавайте.
+- Чаты отдаются только машине, которая ввела код. Но сообщения идут до неё открытым HTTP: в чужой или общей сети «Телегой» не пользуйтесь.
+- Сообщения шлюз держит в памяти, на диск и в журнал их не пишет.
 - Адреса домашней сети шлюз не открывает; их «Норка» берёт сама.
 - Страница шлюза открывается только на том компьютере, где он запущен.
 - Адреса страниц в журнал не пишутся. Cookie живут в памяти и во временной папке, пока открыт сеанс: полчаса без дела — и их нет.

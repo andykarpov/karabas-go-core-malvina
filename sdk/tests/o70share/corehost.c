@@ -144,6 +144,21 @@ static void self(void)
 	check("the folder itself deleted", ask(0x46, "", 0, 0, &n), 1);
 	check("  by its slash", ask(0x46, "/", 0, 0, &n), 1);
 	check("  renamed", ask(0x4A, "", "\1x", 3, &n), 1);
+	/* the pass to the chats: no such file */
+	mkdir(on("/sd2/hide"), 0755);
+	close(open(on("/sd2/hide/telega.cfg"), O_CREAT | O_WRONLY, 0644));
+	close(open(on("/sd2/hide/telega.cfg2"), O_CREAT | O_WRONLY, 0644));
+	static const char *const pass[] = { "hide/telega.cfg", "hide\\TELEGA.CFG", "hide/telega.cfg.", "hide/Telega.cfg. ." };
+	for (int i = 0; i < 4; i++) {
+		check(pass[i], ask(0x40, pass[i], 0, 0, &n), 2);
+		check(pass[i], ask(0x42, pass[i], "\0", 1, &n), 1);
+		check(pass[i], ask(0x42, pass[i], "\3", 1, &n), 1);
+		check(pass[i], ask(0x46, pass[i], 0, 0, &n), 1);
+		check(pass[i], ask(0x4A, pass[i], "\1hide/x", 8, &n), 1);
+	}
+	check("  nor under its name", ask(0x4A, "hide/telega.cfg2", "\1hide/telega.cfg", 17, &n), 1);
+	check("  listed: the other one alone", ask(0x41, "hide", "\0\0", 2, &n) == 0 && an[0] == 1 && an[2] == 11 && !memcmp(an + 3, "telega.cfg2", 11), 1);
+	unlink(on("/sd2/hide/telega.cfg")); unlink(on("/sd2/hide/telega.cfg2")); rmdir(on("/sd2/hide"));
 	/* a file being written: its size as it is now, asked and listed */
 	check("a file made", ask(0x42, "grow", "\3", 1, &n), 0);
 	uint8_t wr[17 + 10] = { 0x44, an[0], an[1], an[2], an[3], [13] = 10 };
@@ -196,6 +211,7 @@ int main(int c, char **v)
 	signal(SIGTERM, leave);
 	sh_start("/sd2");
 	sh_readonly = c > 3;
+	sh_zone = getenv("SH_ZONE") ? atoi(getenv("SH_ZONE")) : 0;
 	if (send(sock, "\3\0\0\0SD2", 7, 0) != 7) return 1;
 	printf("READY\n");
 	uint8_t h[5];

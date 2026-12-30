@@ -47,6 +47,9 @@ uint8_t network_unit(const char *devicespec);
 enum { FN_IDLE, FN_NAME, FN_CONNECT, FN_TLS, FN_ANSWER };
 extern volatile int fn_malvina_stage;   /* what network_open waits for now */
 extern int fn_malvina_tls;              /* the TLS failed: MV_TLS_* (os/tls_types.h); 0 */
+/* a POST of size bytes: more() gives the next ones (up to n; 0, negative: there are none, the connection is cut), then the answer is read as
+ * after network_open. http only, by the ESP8266 only (else NETWORK_ERROR_NOT_IMPLEMENTED) */
+FN_ERR fn_malvina_post(const char *devicespec, uint32_t size, int32_t (*more)(char *b, uint32_t n));
 void fn_malvina_break(int on);          /* 1: the waiting ends with NETWORK_ERROR_CONNECTION_ABORTED (another task calls it, then
                                          * mv_signal(that task, MV_SIG_BREAK)); 0: before the next open */
 #endif

@@ -1,4 +1,4 @@
-# The gateway for Burrow
+# The Malvina gateway: for Burrow and Telega
 
 [Русская версия](README.ru.md)
 
@@ -6,7 +6,9 @@ Modern sites are built by scripts, and Burrow (the browser of Malvina OS) runs n
 home network: it opens the site itself and gives Burrow the text, or a picture on which links and fields work.
 Simple sites, Gopher and Gemini need no gateway.
 
-There are two ways: a ready program (the easiest), or three Python files (for Linux, one without a screen too).
+Since version 1.1 the chats of Telegram in the program Telega go through it too: [how to set up](#telega-the-chats-of-telegram).
+
+There are two ways: a ready program (the easiest), or Python files (for Linux, one without a screen too).
 
 ## What you need
 
@@ -19,7 +21,7 @@ The gateway has been checked with Malvina on Linux. On Windows and macOS it pass
 
 ## The ready program
 
-Download the file for your system from the release ["The gateway of Burrow" 1.0](https://github.com/andykarpov/karabas-go-core-malvina/releases/tag/gate-v1.0):
+Download the file for your system from the release ["The Malvina gateway" 1.1](https://github.com/andykarpov/karabas-go-core-malvina/releases/tag/gate-v1.1):
 
 | System | File |
 |---|---|
@@ -55,7 +57,7 @@ tar xzf malvina-gate-linux-x86_64.tar.gz
 
 It needs a system no older than Ubuntu 22.04. For the `ufw` firewall see below.
 
-## By three Python files (Linux)
+## By Python files (Linux)
 
 You need Python 3 with lxml, Pillow and NumPy, and a browser. Checked on Linux Mint 22 with Google Chrome and on Debian 12 with Chromium.
 
@@ -68,13 +70,15 @@ sudo apt install python3-lxml python3-pil python3-numpy chromium curl
 Ubuntu and Mint: the same without `chromium`; take Google Chrome from https://www.google.com/chrome/ instead (Ubuntu's Chromium
 is a snap, the gateway has not been tried with it).
 
-The gateway itself is three files in one folder:
+The gateway itself is five files in one folder (`tg.py` and `tgnet.py` are for Telega only):
 
 ```
 mkdir -p ~/malvina-gate && cd ~/malvina-gate
 curl -fO https://raw.githubusercontent.com/andykarpov/karabas-go-core-malvina/master/tools/gate/gate.py
 curl -fO https://raw.githubusercontent.com/andykarpov/karabas-go-core-malvina/master/tools/gate/tiles.py
 curl -fO https://raw.githubusercontent.com/andykarpov/karabas-go-core-malvina/master/tools/gate/chrome.py
+curl -fO https://raw.githubusercontent.com/andykarpov/karabas-go-core-malvina/master/tools/gate/tg.py
+curl -fO https://raw.githubusercontent.com/andykarpov/karabas-go-core-malvina/master/tools/gate/tgnet.py
 ```
 
 ### Running
@@ -109,6 +113,32 @@ sudo ufw allow from 192.168.1.0/24 to any port 8059 proto tcp
 
 If a cookie window does not fit and its buttons are not seen, zoom out.
 
+## Telega: the chats of Telegram
+
+Telega is an unofficial client: it uses the Telegram API. You sign in on the computer with the gateway; neither the number nor the password
+is typed on Malvina. There are no secret chats and no calls.
+
+1. Sign in at https://my.telegram.org, open "API development tools" and make an application: you need its `api_id` and `api_hash`.
+   This key is your own, show it to nobody.
+2. On the gateway's page, in the row "Telegram", type the key, the phone number and the code that comes in Telegram. With two-step
+   verification on, its password is asked too.
+3. Press "A code for Malvina", and type the computer's address and this code in Telega. It is good for 5 minutes, for one machine.
+
+The Python files have no page. They need the library Telethon, in an environment of its own:
+
+```
+sudo apt install python3-venv
+python3 -m venv --system-site-packages ~/malvina-gate/venv
+~/malvina-gate/venv/bin/pip install telethon==1.46.0
+~/malvina-gate/venv/bin/python ~/malvina-gate/gate.py --telegram-login
+```
+
+Sign in while the gateway is stopped. Start it afterwards by the same `~/malvina-gate/venv/bin/python`, in the service too (`%h/malvina-gate/venv/bin/python`).
+The code for Malvina: `~/malvina-gate/venv/bin/python ~/malvina-gate/gate.py --telegram-code`.
+
+To disconnect: "Disconnect Malvina" forgets the machines, "Sign out of Telegram" ends the sign-in itself. The phone can do that too: Settings →
+Devices → `Malvina Gate`.
+
 ## Starting with the computer: the Python files
 
 The ready program has a tick for it on its page. For the Python files there is a service.
@@ -140,14 +170,18 @@ What it says: `journalctl --user -u malvina-gate -f`.
 ## Updating
 
 - The ready program: stop the gateway, put the new file in place of the old one, start it.
-- The Python files: download the three files again with the same commands and restart the gateway (`systemctl --user restart malvina-gate`).
+- The Python files: download the files again with the same commands and restart the gateway (`systemctl --user restart malvina-gate`).
 
 Burrow and the gateway are best updated together.
 
 ## Safety
 
-- **Do not open the gateway's port to the internet.** It has no password and is meant for a home network: it answers private addresses only.
+- **Do not open the gateway's port to the internet.** It is meant for a home network: it answers private addresses only, and for sites it asks no password.
 - From Malvina to the gateway all goes by plain HTTP, the sites' passwords too. Do not type them in a public or shared network.
+- The Telegram sign-in is kept on the computer with the gateway, in your user's settings folder (on Linux `~/.config/malvina-gate`). The file `telegram.json`
+  there opens your whole account: do not copy it and give it to nobody.
+- The chats go only to a machine that typed the code. But the messages go to it by plain HTTP: do not use Telega in a public or shared network.
+- Messages are held in memory; they are not written to the disk or the log.
 - The gateway does not open addresses of the home network; Burrow takes those itself.
 - The gateway's page opens only on the computer it runs on.
 - Page addresses are not written to the log. Cookies live in memory and a temporary folder while the session does: half an hour idle, and they are gone.

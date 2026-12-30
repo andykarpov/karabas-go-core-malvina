@@ -1,0 +1,16 @@
+ver 1
+show 1.0
+os 0.12
+kind net
+name Telega
+name.ru Телега
+name.uk Телега
+about Unofficial Telegram client: chats through the gateway on your computer
+about.ru Неофициальный клиент Telegram через шлюз на компьютере
+about.uk Неофіційний клієнт Telegram через шлюз на комп’ютері
+icon sdk/apps/telega/icon.png
+file build/sdk/o4/telega.mvx Programs/Telega.mvx
+file sdk/apps/telega/ru.cat System/Locale/ru/telega.cat
+file sdk/apps/telega/uk.cat System/Locale/uk/telega.cat
+file sdk/apps/telega/ol.cat System/Locale/ol/telega.cat
+file sdk/apps/telega/zm.cat System/Locale/zm/telega.cat

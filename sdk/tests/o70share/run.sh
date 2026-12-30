@@ -19,7 +19,9 @@ cp "$FONTS" "$T/base.img"
 mmd -i "$T/base.img" ::Programs ::System/Settings 2>/dev/null || true
 mcopy -o -i "$T/base.img" "$SDK/apps/share/ru.cat" ::System/Locale/ru/share.cat
 mkdir "$T/card"
-python3 "$HERE/mkcard.py" "$T/card"
+python3 "$HERE/mkcard.py" "$T/card" 19800       # the board's clock in local time, UTC+5:30
+printf 'lang = ru\nrtc = local\ntz = +05:30\n' > "$T/locale.cfg"
+mcopy -o -i "$T/base.img" "$T/locale.cfg" ::System/Settings/locale.cfg
 cp "$SD2" "$T/sd2base.img"
 mdel -i "$T/sd2base.img@@1M" '::*' 2>/dev/null || true
 mdeltree -i "$T/sd2base.img@@1M" '::*' 2>/dev/null || true

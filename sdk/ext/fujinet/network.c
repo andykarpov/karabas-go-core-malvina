@@ -332,6 +332,44 @@ static int get(struct chan *c, const char *s)           /* the answer to s ready
 	return NETWORK_ERROR_CLIENT_GENERAL;
 }
 
+static int all(struct chan *c, const char *b, int n)
+{
+	for (int at = 0; at < n;) {
+		int k = stop ? -1 : put(c, b + at, (size_t)(n - at));
+		if (k <= 0) return stop ? NETWORK_ERROR_CONNECTION_ABORTED : NETWORK_ERROR_CONNECTION_RESET;
+		at += k;
+	}
+	return 0;
+}
+static int post(struct chan *c, const char *s, uint32_t size, int32_t (*more)(char *, uint32_t))
+{
+	static struct url u;
+	static char q[BUF], to[64];
+	int r = split(s, &u);
+	if (r) return r == -2 ? NETWORK_ERROR_NOT_IMPLEMENTED : NETWORK_ERROR_INVALID_DEVICESPEC;
+#ifdef __MALVINA_OS
+	uint32_t j = joined();
+	if (!j) return NETWORK_ERROR_NETWORK_DOWN;
+	if (!(j >> MV_NET_ESP8266 & 1)) return NETWORK_ERROR_NOT_IMPLEMENTED;   /* the ZiFi32's fetch only reads */
+#endif
+	if (u.tls) return NETWORK_ERROR_NOT_IMPLEMENTED;
+	if ((r = dial(c, &u))) return r;
+	int n = snprintf(q, sizeof q, "POST %s HTTP/1.0\r\nHost: %s:%s\r\nUser-Agent: Malvina-FujiNet/1\r\nContent-Type: application/octet-stream\r\nContent-Length: %lu\r\nConnection: close\r\n\r\n",
+	                 u.path, u.host, u.port, (unsigned long)size);
+	if ((r = all(c, q, n))) return r;
+	while (size) {
+		int32_t k = more(q, size < sizeof q ? size : sizeof q);
+		if (k <= 0) return NETWORK_ERROR_CLIENT_GENERAL;
+		if ((r = all(c, q, (int)k))) return r;
+		size -= (uint32_t)k;
+	}
+	fn_malvina_stage = FN_ANSWER;
+	int code = head(c, to, sizeof to);
+	if (!code) return c->err;
+	if (c->chunked) c->told = 0;
+	return code / 100 == 2 ? 0 : code / 100 == 5 ? NETWORK_ERROR_SERVER_GENERAL : NETWORK_ERROR_CLIENT_GENERAL;
+}
+
 /* ---- the calls */
 static FN_ERR said(const struct chan *c)        /* nw_status from the channel */
 {
@@ -378,6 +416,21 @@ FN_ERR network_open(const char *s, uint8_t mode, uint8_t trans)
 	fn_malvina_stage = r ? FN_IDLE : FN_ANSWER;
 	if (r) { drop(c); free(c); return fails((uint8_t)r, r == NETWORK_ERROR_NETWORK_DOWN ? FN_ERR_OFFLINE : FN_ERR_IO_ERROR); }
 	c->trans = trans;
+	unit[network_unit(s) - 1] = c;
+	return said(c);
+}
+FN_ERR fn_malvina_post(const char *s, uint32_t size, int32_t (*more)(char *b, uint32_t n))
+{
+	const char *url = spec_url(s);
+	if (!url) return fails(NETWORK_ERROR_INVALID_DEVICESPEC, FN_ERR_BAD_CMD);
+	network_close(s);
+	struct chan *c = calloc(1, sizeof *c);
+	if (!c) return fails(NETWORK_ERROR_COULD_NOT_ALLOCATE_BUFFERS, FN_ERR_IO_ERROR);
+	c->fd = -1;
+	int r = stop ? NETWORK_ERROR_CONNECTION_ABORTED : post(c, url, size, more);
+	fn_malvina_stage = r ? FN_IDLE : FN_ANSWER;
+	if (r) { drop(c); free(c); return fails((uint8_t)r, FN_ERR_IO_ERROR); }
+	c->trans = OPEN_TRANS_NONE;
 	unit[network_unit(s) - 1] = c;
 	return said(c);
 }

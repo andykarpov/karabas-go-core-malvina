@@ -228,9 +228,22 @@ Mini G). Press "Turn on" and open the address from the window on a computer: `\\
 `smb://192.168.1.120/SD2` in Linux and macOS. Closing the window stops the server.
 
 - There is no password: while the server is on, the card is open to all in your network, the programs' settings in
-  `malvina/Settings` too. The tick "Read only" forbids changes from the network.
+  `malvina/Settings` too. Telega's pass to your chats (`telega.cfg`) is not given out: the folder does not show it. The tick "Read only" forbids changes from the network.
 - Windows 11 Pro does not let guests in until it is set up; the program's "Help" says how.
 - Copy from one computer at a time.
+- Are the times of files shifted on the computer? Choose your time zone in Settings, "Date & time"; it is needed with the
+  board's clock in local time too.
+
+## Telega
+
+"Telega" ("Programs", "Internet") shows the chats of Telegram. It is an unofficial client: the gateway on your computer talks to Telegram, and
+Telega only to the gateway. How to set it up and to sign in: `tools/gate/README.md`; its page shows the code for Malvina.
+
+- A click on a photo opens it in the Viewer; a click on a file takes it to `/sd2/Downloads`, one more click stops it.
+- "+" sends a file from the card, up to 50 MB. It needs the ESP8266: through the ZiFi32 alone files are only taken.
+- While a file is on its way no new messages come: the system does one transfer at a time.
+- To answer a message: the right button, or Ctrl+↑.
+- The messages come from the gateway unencrypted: only in your home network.
 
 ## Settings
 

@@ -21,6 +21,7 @@ void sh_end(void);                      /* the open file closed */
 /* one request -> the status; the answer in an (SH_ANS, even), its length in *n */
 int sh_answer(const uint8_t *rq, uint32_t rn, uint8_t *an, uint32_t *n);
 extern volatile int sh_readonly;
+extern volatile int32_t sh_zone;        /* the card's times less UTC, seconds: a clock in local time, dos has no zone of it then */
 extern struct sh_info sh_info;          /* written by the task that answers: a look at it may be a moment old */
 extern volatile uint32_t sh_count;      /* + 1 at every change of it */
 /* the names: UTF-8 <-> CP866; one CP866 cannot write gets a stand-in, "name~1A2B.ext" */

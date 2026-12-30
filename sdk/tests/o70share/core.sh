@@ -16,13 +16,14 @@ P1=$!
 for i in $(seq 100); do [ -s "$T/ready" ] && break; sleep 0.05; done
 n=0
 for m in rw ro; do
+	z=0; [ $m = ro ] || z=-12600                    # the card 3:30 behind UTC: the PC sees the same times
 	mkdir "$T/card_$m" "$T/w_$m"
-	python3 "$HERE/mkcard.py" "$T/card_$m"
-	"$T/h" "$T/s" "$T/card_$m" ${m#rw} > "$T/o" 2>&1 &
+	python3 "$HERE/mkcard.py" "$T/card_$m" $z
+	SH_ZONE=$z "$T/h" "$T/s" "$T/card_$m" ${m#rw} > "$T/o" 2>&1 &
 	P2=$!
 	for i in $(seq 100); do grep -q READY "$T/o" && break; sleep 0.05; done
 	sleep 0.3
-	timeout 120 python3 "$HERE/client.py" $port "$T/w_$m" "$T/card_$m" ${m#rw} > "$T/c" 2>&1; r=$?
+	SH_ZONE=$z timeout 120 python3 "$HERE/client.py" $port "$T/w_$m" "$T/card_$m" ${m#rw} > "$T/c" 2>&1; r=$?
 	kill $P2; wait $P2; q=$?
 	P2=
 	if [ $r != 0 ] || [ $q != 0 ] || ! grep -q '^OPEN 0$' "$T/o" || grep -q '^BAD\|^TIMEOUT\|^BUSY' "$T/host.log"; then

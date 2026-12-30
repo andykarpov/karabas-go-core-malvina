@@ -1,6 +1,6 @@
-FTP servers in the panels of mc; new commands of the Terminal: ssh and traceroute
-In the Catalogue: File Sharing 1.0, the card SD2 as a folder of your home network
-ru Серверы FTP в панелях mc; новые команды терминала: ssh и traceroute
-ru В «Каталоге»: «Общий доступ» 1.0, карта SD2 как папка домашней сети
-uk Сервери FTP у панелях mc; нові команди термінала: ssh і traceroute
-uk У «Каталозі»: «Спільний доступ» 1.0, картка SD2 як тека домашньої мережі
+New in the disk image: Telega 1.0 (chats of Telegram through the gateway on your computer)
+The system itself is as in 0.34; in this system get it from the Catalogue of programs
+ru В образе диска: «Телега» 1.0 (чаты Telegram через шлюз на компьютере)
+ru Сама система — как 0.34; в этой системе возьмите её в «Каталоге программ»
+uk В образі диска: «Телега» 1.0 (чати Telegram через шлюз на комп’ютері)
+uk Сама система — як 0.34; у цій системі візьміть її в «Каталозі програм»
