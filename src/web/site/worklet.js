@@ -4,9 +4,9 @@ const N = 24000, LEAST = 2880, MOST = 7200;     // half a second; 60 ms wait in 
 registerProcessor('malvina', class extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.b = new Float32Array(2 * N); this.w = 0; this.r = 0; this.n = 0; this.on = false; this.gaps = 0; this.peak = 0; this.want = LEAST;
+    this.b = new Float32Array(2 * N); this.w = 0; this.r = 0; this.n = 0; this.on = false; this.gaps = 0; this.peak = 0; this.want = LEAST; this.when = [];
     this.port.onmessage = e => {
-      if (e.data === 'stat') { this.port.postMessage({ gaps: this.gaps, peak: this.peak, wait: this.n }); this.peak = 0; return; }
+      if (e.data === 'stat') { this.port.postMessage({ gaps: this.gaps, peak: this.peak, wait: this.n, when: this.when }); this.peak = 0; return; }
       const s = e.data, k = s.length >> 1;
       if (this.n + k > N - 4) { this.r = this.w; this.n = 0; this.on = false; }     // far behind: anew
       const x = Math.floor(this.n - this.want - 4800);                              // over 100 ms too much (after a stall): dropped, else the sound stays late
@@ -21,7 +21,7 @@ registerProcessor('malvina', class extends AudioWorkletProcessor {
     if (!this.on) return true;
     const step = 1 + Math.max(-.005, Math.min(.005, (this.n - this.want) / this.want * .005));
     for (let i = 0; i < L.length; i++) {
-      if (this.n < 3) { this.on = false; this.gaps++; this.want = Math.min(MOST, this.want * 1.25); break; }
+      if (this.n < 3) { this.on = false; this.gaps++; if (this.when.length < 99) this.when.push(+currentTime.toFixed(2)); this.want = Math.min(MOST, this.want * 1.25); break; }
       const a = Math.floor(this.r), f = this.r - a, c = (a + 1) % N;
       const l = this.b[2 * a] + (this.b[2 * c] - this.b[2 * a]) * f, r = this.b[2 * a + 1] + (this.b[2 * c + 1] - this.b[2 * a + 1]) * f;
       L[i] = l; R[i] = r;

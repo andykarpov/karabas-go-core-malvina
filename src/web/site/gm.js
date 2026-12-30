@@ -2,7 +2,7 @@
 // for them, no note is lost
 export class Gm {
   // files: number -> name in files/ (disk.json's gm); get(name): its unpacked bytes; wait(on): told when notes wait
-  constructor(files, get, wait = () => { }) { this.files = files; this.get = get; this.wait = wait; this.S = null; this.early = []; this.coming = new Map(); this.dead = false; }
+  constructor(files, get, wait = () => { }) { this.files = files; this.get = get; this.wait = wait; this.S = null; this.early = []; this.coming = new Map(); this.dead = false; this.gen = 0; }
   load(f) {
     let c = this.coming.get(f);
     if (!c) {
@@ -33,12 +33,13 @@ export class Gm {
     return null;
   }
   async late(f, pcm, n) {
-    const S = this.S;
+    const S = this.S, gen = this.gen;
     this.wait(true);
     try {
       do {
         const b = await this.load(f), at = S._synth_room(b.length + 1);
         S.HEAPU8.set(b, at); S._synth_font(f, at, b.length); this.coming.delete(f);
+        if (gen !== this.gen) return;                                 // the machine was reset meanwhile: its notes are gone
         f = S._synth_frame(pcm.length >> 1, n);
       } while (f >= 0);
       const a = S._synth_pcm() >> 1;
@@ -46,15 +47,17 @@ export class Gm {
     } finally { this.wait(false); }
   }
   async open(pcm) {
+    const gen = this.gen;
     this.wait(true);
     try { this.S = await (await import('./synth.js')).default(); this.S._synth_reset(); }
     catch (e) { console.warn(e); this.dead = true; return; }
     finally { this.wait(false); }
+    if (gen !== this.gen) return;
     const m = Uint32Array.from(this.early); this.early = [];         // what came before, at once: 1024 at a time
     for (let i = 0; i < m.length; i += 1024) {
       const last = i + 1024 >= m.length, p = this.frame(last ? pcm : new Int16Array(0), m.subarray(i, i + 1024));
       if (p) await p;
     }
   }
-  reset() { this.early = []; this.dead = false; if (this.S) this.S._synth_reset(); }
+  reset() { this.gen++; this.early = []; this.dead = false; if (this.S) this.S._synth_reset(); }
 }

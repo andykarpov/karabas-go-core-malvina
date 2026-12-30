@@ -52,7 +52,9 @@ for (const kind of (process.env.BROWSERS || 'chromium,firefox').split(',')) {
   await typed('/disk/Programs/Demos/TechDemo.mvx'); await p.keyboard.press('Enter');
   await p.waitForTimeout(3000); await p.keyboard.press('Enter');        // its window: Start
   ok(await p.waitForFunction(() => malvina.M._web_pointer() === -1, null, { timeout: 20000 }).then(() => true, () => false), kind + ': the tech demo has the machine');
-  await p.waitForTimeout(6000);
+  const clock = () => p.evaluate(async () => (malvina.clock ? malvina.clock() : 0).toFixed(2));
+  let demoAt = await clock();
+  await p.waitForTimeout(6000); demoAt += ' .. ' + await clock();
   await p.screenshot({ path: out + '/' + kind + '-demo.png' });
   await p.click('#mv-reset');
   ok(await p.waitForFunction(() => malvina.M._web_pointer() >= 0, null, { timeout: 30000 }).then(() => true, () => false), kind + ': the reset brings the desktop');
@@ -69,7 +71,7 @@ for (const kind of (process.env.BROWSERS || 'chromium,firefox').split(',')) {
   const a = await p.evaluate(() => malvina.soundStat());
   ok(a && a.state === 'running' && a.peak > .01 && a.peak <= 1 && a.wait > 0, kind + ': the sound: ' + JSON.stringify(a));
   await p.screenshot({ path: out + '/' + kind + '-sound.png' });
-  console.log(kind + ': breaks in the sound since the start: ' + a.gaps);   // a busy PC and the screenshots make some
+  console.log(kind + ': breaks in the sound since the start: ' + a.gaps + ', at (s of the sound clock) ' + a.when + '; the demo ' + demoAt);   // a busy PC and the screenshots make some
   // only changed rows go to the canvas: it must be the whole picture all the same
   const diff = () => p.evaluate(() => { const M = malvina.M, at = M._web_picture(), w = M._web_width(), h = M._web_height(), c = document.getElementById('mv-cv').getContext('2d').getImageData(0, 0, w, h).data, m = M.HEAPU8; let n = 0; for (let i = 0; i < c.length; i++) if (c[i] !== m[at + i]) n++; return n; });
   let dn = 0; for (let i = 0; i < 12; i++) { await p.mouse.move(...at(60 + i * 50, 60 + i * 40)); await p.waitForTimeout(60); dn += await diff(); }

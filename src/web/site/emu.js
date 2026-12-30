@@ -228,6 +228,7 @@ export async function page(el, base, say, files = base + 'files/') {
     get sound() { return gain ? gain.gain.value > 0 : null; },
     set sound(v) { if (gain) gain.gain.value = v ? 1 : 0; ctx?.resume().catch(() => { }); },
     soundStat: () => new Promise(f => { if (!snd) return f(null); snd.port.onmessage = e => f({ ...e.data, state: ctx.state }); snd.port.postMessage('stat'); }),
+    clock: () => ctx ? ctx.currentTime : 0,
     right(v) { right = v; },
     // a file of the PC into SD2:/Downloads: between the system's writes; the system then sees the card anew
     async put(file) {

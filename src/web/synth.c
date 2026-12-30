@@ -45,6 +45,7 @@ static int at, ev_at;                   /* this call: the frame reached, the eve
 static struct ch { uint8_t prog, vol, expr, pan, mod, sus, rev, cho, rpn[2], data[2]; int bend; float range, fine, coarse; } ch[16];
 static struct live { int c, f; tsf *t; } live[LIVE];
 static int wish[32], wishes;
+static float master = 1;                /* the system's MIDI volume and its "mute": Universal SysEx Master Volume (sdk/os/snd/snd.c) */
 static double vib;                      /* the mod wheel's vibrato: its phase */
 
 /* ---------------------------------------------------------------- the room: Schroeder's (as Freeverb), and a chorus */
@@ -219,6 +220,7 @@ EX void synth_reset(void)
 	for (int c = 0; c < 16; c++) fresh(c, 1);
 	memset(comb, 0, sizeof comb); memset(combf, 0, sizeof combf); memset(allp, 0, sizeof allp); memset(cbuf, 0, sizeof cbuf);
 	for (int f = 0; f < FONTS; f++) if (have[f] == 2) have[f] = 0;   /* asked for once more */
+	master = 1;
 	st = 0; nd = 0; wishes = 0; at = ev_at = 0;
 }
 static void quiet(void) { for (int c = 0; c < 16; c++) { each(c, 2, 0); fresh(c, 1); } }
@@ -230,6 +232,7 @@ static int byte(uint8_t b)
 	if (b & 0x80) {
 		if (st == 0xF0 && b == 0xF7) {  /* GM on, GS reset */
 			static const uint8_t gm[] = { 0x7E, 0x7F, 9, 1 }, gs[] = { 0x41, 0x10, 0x42, 0x12, 0x40, 0, 0x7F, 0, 0x41 };
+			if (nsx == 6 && sx[0] == 0x7F && sx[2] == 4 && sx[3] == 1) { float v = (float)(sx[5] << 7 | sx[4]) / 16383.f; master = v * v; }
 			if ((nsx == 4 && sx[0] == 0x7E && !memcmp(sx + 2, gm + 2, 2)) || (nsx == 9 && !memcmp(sx, gs, 9))) quiet();
 		}
 		st = b == 0xF0 || b < 0xF0 ? b : 0;
@@ -287,7 +290,7 @@ static void render(int n)
 		room(rev, cho, mix, k);
 		int16_t *o = pcm + 2 * at;
 		for (int j = 0; j < 2 * k; j++) {
-			float x = mix[j] * GAIN, a = fabsf(x);
+			float x = mix[j] * GAIN * master, a = fabsf(x);
 			if (a > .7f) x = copysignf(.7f + .3f * tanhf((a - .7f) / .3f), x);   /* a loud place bends, it does not crack */
 			x = x * 32767.f + (float)o[j];
 			o[j] = (int16_t)(x > 32767.f ? 32767.f : x < -32768.f ? -32768.f : x);
@@ -318,6 +321,13 @@ EX void synth_font(int f, uint8_t *b, int n)    /* takes b (of synth_room) */
 {
 	if (f >= 0 && f < FONTS && have[f] != 1) {
 		font[f] = n ? tsf_load_memory(b, n) : 0;
+		/* TinySoundFont mixes a point with the next one, also at a sample's end: SF2 has zeros there, unpacked Vorbis nothing */
+		for (int p = 0; font[f] && p < font[f]->presetNum; p++) for (int i = 0; i < font[f]->presets[p].regionNum; i++) {
+			struct tsf_region *r = &font[f]->presets[p].regions[i];
+			if (r->end) r->end--;
+			if (r->loop_end >= r->end) r->loop_end = r->end ? r->end - 1 : 0;
+			if (r->offset > r->end) r->offset = r->end;
+		}
 		if (font[f]) {                      /* one count is the font's own, for the copies */
 			font[f]->refCount = malloc(sizeof(int));
 			*font[f]->refCount = 1;

@@ -23,7 +23,7 @@ if [ "$WEB_ONLY" != page ]; then
 		python3 -I "$W/test/same.py" "$T/$m.ppm" "$T/want.png" "$m"
 	done
 	node "$W/test/fat.mjs" "$B/sd2.img" "$T"
-	gcc -O2 -w -o "$T/synth" "$W/test/synth.c" -lm
+	gcc -O2 -w -fsanitize=address -o "$T/synth" "$W/test/synth.c" -lm
 	"$T/synth" "$B/gm" check
 fi
 node "$W/test/browser.mjs" "$B/site" "$T"

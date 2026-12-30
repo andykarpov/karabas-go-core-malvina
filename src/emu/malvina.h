@@ -208,8 +208,8 @@ void snd_close(void);
 void snd_update(void);
 /* the ESP32's I2S (Н2.1): the next 44.1 kHz frame; 0 = no ESP32 sound on the pins (no frame) */
 extern int (*snd_esp_src)(int16_t *l, int16_t *r);
-extern void (*snd_sink)(uint32_t lr);
-extern void (*midi_sink)(uint8_t b, double us);   /* the window's audio (win.c): every 48 kHz frame, L << 16 | R */
+extern void (*snd_sink)(uint32_t lr);   /* the window's audio (win.c): every 48 kHz frame, L << 16 | R */
+extern void (*midi_sink)(uint8_t b, double us);   /* О73.4: a byte left for the MIDI synth at this time */
 void midi_write(uint8_t b);
 void rtc_init(void);
 uint8_t rtc_read(int n);

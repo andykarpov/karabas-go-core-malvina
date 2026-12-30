@@ -95,6 +95,9 @@ int main(int argc, char **argv)
 	say(4800, "90 45 64 F8 40 64"); ok(synth_voices() >= 2, "a clock byte inside a message");
 	double c = say(4800, "C0 0 90 3C 64"); ok(c > 50 && loads == 2 && synth_voices() >= 3, "a new program, the old one's notes sound on");
 	say(9600, "F0 7E 7F 9 1 F7"); ok(!synth_voices(), "GM reset");
+	say(4800, "C0 4F 90 45 64"); double f0 = say(4800, "F0 7F 7F 4 1 7F 7F F7"), f1 = say(4800, "F0 7F 7F 4 1 0 40 F7"), f2 = (say(480, "F0 7F 7F 4 1 0 0 F7"), say(4800, ""));
+	ok(f0 > 50 && f1 < f0 * .5 && f1 > 5 && f2 < 1, "Master Volume: the system's MIDI volume and mute");
+	say(4800, "F0 7F 7F 4 1 7F 7F F7 80 45 0"); run(48000, 0);
 	int l0 = loads; double e = say(9600, "C9 0 99 24 64"); ok(e > 50 && loads == l0 + 1 && have[128] == 1, "channel 10: the drums");
 	say(100, "C9 1B"); ok(ch[9].prog == 25, "a kit there is not: the nearest");
 	synth_reset(); ok(say(9600, "") < 1 && !synth_voices(), "the machine's reset");
@@ -106,5 +109,15 @@ int main(int argc, char **argv)
 	ok(top > 40 && top <= POLY, "300 loud notes over all instruments: 64 voices at most");
 	say(4800, "B0 5B 7F"); for (int c = 0; c < 16; c++) { char h[32]; snprintf(h, sizeof h, "%x 7B 0", 0xB0 | c); say(480, h); }
 	run(48000 * 12, 0); ok(say(4800, "") < 1, "the room dies away");
+	/* every instrument and kit over all its keys (with -fsanitize=address: no read past a sample) */
+	synth_reset(); double most = 0;
+	for (int f = 0; f < 136; f++) {
+		static const int kit[] = { 0, 8, 16, 24, 25, 32, 40, 48 };
+		int c = f < 128 ? 0 : 9; char h[64];
+		snprintf(h, sizeof h, "%x %x", 0xC0 | c, f < 128 ? f : kit[f - 128]); say(100, h);
+		for (int k = 0; k < 128; k += 5) { snprintf(h, sizeof h, "%x %x 7F %x 7F", 0x90 | c, k, k + 2 & 127); double r = say(2400, h); if (r > most) most = r; }
+		snprintf(h, sizeof h, "%x 7B 0", 0xB0 | c); say(9600, h); say(100, c ? "B9 78 0" : "B0 78 0");
+	}
+	run(48000 * 12, 0); ok(most > 100 && say(4800, "") < 1, "every instrument, every key: and silence after them");
 	return bad;
 }

@@ -98,14 +98,17 @@ def font(p):
     pz = zones(pbag, pgen, h[3], phdr[p + 1][3])
     ins = sorted({v for z in pz for g, v in z if g == INST})
     iz = {k: instrument(k) for k in ins}
-    use = {}                            # sample -> is it heard after its loop
+    use, far = {}, {}                   # sample -> is it heard after its loop; where the farthest loop of a zone ends
     for k in ins:
         glob = dict(iz[k][0]) if SAMPLE not in dict(iz[k][0]) else {}
         for z in iz[k]:
             d = {**glob, **dict(z)}
             if SAMPLE in d:
-                use[d[SAMPLE]] = use.get(d[SAMPLE], False) or d.get(MODES, 0) & 3 != 1
-    size = {s: (shdr[s][2] if tail else min(shdr[s][2], shdr[s][4] + 64)) - shdr[s][1] for s, tail in use.items()}
+                s = d[SAMPLE]
+                use[s] = use.get(s, False) or d.get(MODES, 0) & 3 != 1
+                if d.get(MODES, 0) & 1:  # a zone may move the loop, past the sample's end too
+                    far[s] = max(far.get(s, 0), shdr[s][4] + s16(d.get(3, 0)) + 32768 * s16(d.get(50, 0)))
+    size = {s: max(shdr[s][2] if tail else min(shdr[s][2], shdr[s][4] + 64), far.get(s, 0) + 2) - shdr[s][1] for s, tail in use.items()}
     order = sorted(use, key=lambda s: (size[s] >= RAW, s))
     data, heads, base = bytearray(), [], ck[b"smpl"][0]
     for s in order:
