@@ -166,7 +166,7 @@ wmutant "a stopped file left there"    's/if ((!N.data || N.kind == Q_PIC) \&\& 
 wmutant "a file written over another"  's/k < 1000; k++) snprintf(d->path/k < 0; k++) snprintf(d->path/'
 wmutant "a file sent again unasked"    's/int only = o->tried \&\& !o->absent;/int only = 0; nonce(o->nonce);/'
 wmutant "a click does not stop"        's/if (going(Q_FILE, id)) net_cut();//'
-wmutant "asked again under a new number" 's/if (r < 0) { if (++o->fails >= 8)/if (r < 0) { nonce(o->nonce); if (++o->fails >= 8)/'
+wmutant "asked again under a new number" 's/if (r < 0) { o->absent = 0;/if (r < 0) { o->absent = 0; nonce(o->nonce);/'
 wmutant "given up at once"             's/if (++o->fails >= 8) o->bad/if (++o->fails >= 1) o->bad/'
 wmutant "one part for all"             's/{ o->part++; return; }/{ return; }/'
 wmutant "read though not seen"         's/end != read_id \&\& !scroll/end != read_id/'
