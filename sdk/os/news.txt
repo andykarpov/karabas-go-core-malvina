@@ -1,6 +1,6 @@
-New in the disk image: Mail 1.0 (one's own mailbox: letters, files, answers)
-The system itself is as in 0.32; in this system get it from the Catalogue of programs
-ru В образе диска: «Почта» 1.0 (свой почтовый ящик: письма, файлы, ответы)
-ru Сама система — как 0.32; в этой системе возьмите её в «Каталоге программ»
-uk В образі диска: «Пошта» 1.0 (своя поштова скринька: листи, файли, відповіді)
-uk Сама система — як 0.32; у цій системі візьміть її в «Каталозі програм»
+FTP servers in the panels of mc; new commands of the Terminal: ssh and traceroute
+In the Catalogue: File Sharing 1.0, the card SD2 as a folder of your home network
+ru Серверы FTP в панелях mc; новые команды терминала: ssh и traceroute
+ru В «Каталоге»: «Общий доступ» 1.0, карта SD2 как папка домашней сети
+uk Сервери FTP у панелях mc; нові команди термінала: ssh і traceroute
+uk У «Каталозі»: «Спільний доступ» 1.0, картка SD2 як тека домашньої мережі
