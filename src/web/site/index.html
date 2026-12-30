@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Malvina в браузере</title><link rel=icon href="data:,">
+<style>
+:root{--bg:#08080b;--panel:#121217;--line:#2b2b35;--text:#ececf1;--muted:#a5a5b4;--yellow:#fff31a;--green:#12d283;--cyan:#34dfff;--mono:ui-monospace,"DejaVu Sans Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,"Noto Sans",sans-serif}
+main{width:min(802px,100%);margin:0 auto}h1{font:700 2.3rem/1.2 var(--mono);letter-spacing:-.02em;margin:.6em 0 .25em}.lead{margin:0 0 1.2em;color:var(--muted);font-size:1.08rem}
+.emu{border:1px solid var(--line);border-top:3px solid var(--cyan);background:var(--panel)}.scr{position:relative;aspect-ratio:4/3;background:#000}
+canvas{display:block;width:100%;height:100%;outline:0;touch-action:none}.off{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center}.off[hidden]{display:none}
+.go{font:700 1.25rem var(--mono);color:var(--bg);background:var(--cyan);border:0;padding:14px 34px;cursor:pointer}
+.bar{display:flex;gap:8px;align-items:center;padding:8px 10px;font-size:.88rem;color:var(--muted)}.bar button{font:inherit;color:var(--text);border:1px solid var(--line);padding:4px 12px;background:var(--bg);cursor:pointer}.bar i{flex:1}
+.st{font:.82rem var(--mono)}.dot{color:var(--green)}.note{color:var(--muted);font-size:.9rem}
+</style>
+<main><h1>Malvina в браузере</h1><p class=lead>Компьютер Malvina целиком: процессор 68000, оконный видеоускоритель и своя ОС. Ничего ставить не нужно.</p>
+<div class=emu><div class=scr><canvas id=cv width=800 height=600 tabindex=0></canvas>
+<div class=off id=veil><button class=go id=go>▶ Включить</button><div id=msg>Скачается около 3 МБ, остальное по мере работы</div></div></div>
+<div class=bar><span class=st><span class=dot id=dot hidden>●</span> <span id=state></span></span><i></i><button id=reset hidden>Перезапуск</button><button id=full>Во весь экран</button></div></div>
+<p class=note>Сети в браузере нет: «Каталог программ», «Норка», почта и чаты не подключатся. Для них нужна плата.</p></main>
+<script type=module>
+import { page } from './emu.js';
+const $ = i => document.getElementById(i);
+let m = null;
+const say = (what, x) => {
+  if (what === 'load') $('msg').textContent = 'Загрузка: ' + Math.round(x * 100) + ' %';
+  if (what === 'on') { $('veil').hidden = true; $('dot').hidden = $('reset').hidden = false; }
+  if (what === 'off') { $('veil').hidden = false; $('dot').hidden = true; $('go').hidden = false; $('msg').textContent = 'Malvina выключена'; }
+  if (what === 'lost') $('state').textContent = 'Часть диска не скачалась: проверьте сеть и перезапустите';
+};
+$('go').onclick = async () => {
+  $('go').hidden = true;
+  if (m) { m.reset(); return; }
+  $('msg').textContent = 'Загрузка…';
+  try { m = window.malvina = await page({ canvas: $('cv') }, './', say); $('state').textContent = 'Malvina ' + m.man.show; m.run(); }
+  catch (e) { console.error(e); $('go').hidden = false; $('msg').textContent = 'Не получилось загрузить: ' + e.message; }
+};
+$('reset').onclick = () => m.reset();
+$('full').onclick = async () => { await document.querySelector('.scr').requestFullscreen(); if (navigator.keyboard?.lock) navigator.keyboard.lock().catch(() => {}); $('cv').focus(); };
+</script></html>

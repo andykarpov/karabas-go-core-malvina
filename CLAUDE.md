@@ -21,6 +21,7 @@ The rules of the other karabas-go cores apply: standard video timing with syncs 
 - `src/model/sdram_bw.py` — SDRAM bandwidth model of the compositor + blitter.
 - `docs/HW.md` — hardware contract (memory map, registers); emulator, RTL and OS follow it, change them together.
 - `src/emu` — headless emulator (Musashi 68000 + compositor + blitter), frames to PNG; never opens a window. `make -C src/emu`.
+- `src/web` — the emulator for the browser (О73, Emscripten in `~/.local/share/emsdk`): `make -C src/web` / `serve` / `test`; `render.c` must stay equal to `video_render` of `src/emu/gpu.c`.
 - `src/sw` — 68000 software: crt0, link.ld, libgcc68k.S (Ubuntu's libgcc is 68020-only: never `-lgcc`), lib, gfx, demo boot ROM. `make -C src/sw`.
 - `sdk/ext/malvina-workshop` — git submodule: the game Malvina's Workshop (own repo); only `sdk/tools/mkrelease.sh` puts it in an image.
 - `sdk/packages/valley` — the game ZX Valley, catalogue only (`outside`): its files come from `../zx-valley/build/malvina` (private repo beside this one).

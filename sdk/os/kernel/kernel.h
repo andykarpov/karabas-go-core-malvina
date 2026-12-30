@@ -136,6 +136,7 @@ struct k_pub {                          /* at 0x000400, fixed layout: exec and d
 	volatile uint32_t input_us;     /* SYS.US of the last INPUT interrupt */
 };
 _Static_assert(offsetof(struct k_pub, usb_open) == MV_KPUB_USB, "kabi.h");
+_Static_assert(offsetof(struct k_pub, input) == MV_KPUB_INPUT, "kabi.h");
 #define K_SIG_STREAM (1u << 8)          /* internal: exec's stream.c (MV_SIG_STREAM) */
 #define K_SIG_BLIT (1u << 10)           /* internal: the blitter ended (OS bits: 5 dos, 6 wm, 8 streams, 9 snd, 10 gfx, 11 net) */
 #define K_SIG_NET (1u << 11)            /* internal: Н1.2: to the net task (IRQ NET, a socket changed, a request); from it
@@ -177,6 +178,7 @@ struct k_input {
 	volatile uint16_t vbl_line_max;         /* the latest line a VBL handler ended on (in the blanking) */
 	volatile uint32_t dlim;         /* О4.7: bit 31 on, bits 27-16 / 11-0 the dragged layer's highest / lowest y (the windows' field); written before drag */
 };
+_Static_assert(offsetof(struct k_input, screen) == MV_KINPUT_SCREEN && offsetof(struct k_input, pos) == MV_KINPUT_SCREEN + 4, "kabi.h");
 #define K_PUB ((struct k_pub *)0x400)
 void k_input_init(void);
 

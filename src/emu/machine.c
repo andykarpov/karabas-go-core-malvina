@@ -113,6 +113,7 @@ static void link_write(uint32_t off, uint16_t v)
 	}
 }
 
+static int blk_wait;                    /* blk_ext said "later" */
 /* timers / DMA ends; called between slices and after register writes */
 void machine_poll_events(void)
 {
@@ -123,7 +124,7 @@ void machine_poll_events(void)
 		while ((double)M->timer_next <= now)
 			M->timer_next += M->timer_us;
 	}
-	if ((M->blk_status & 1) && now >= (double)M->blk_done_us) {
+	if ((M->blk_status & 1) && !blk_wait && now >= (double)M->blk_done_us) {
 		M->blk_status &= ~1;
 		raise(IRQ_BLK);
 	}
@@ -196,6 +197,16 @@ static void blk_media(int d, const char *what)
 	m->latch = 1;           /* every change after the load (the firmware: all but a medium's first mount) */
 }
 
+int (*blk_ext)(int d, int cmd, uint32_t lba, uint32_t n, uint8_t *mem);
+double blk_ext_speed = 1;
+void blk_ext_done(int bad)
+{
+	if (!blk_wait) return;
+	blk_wait = 0;
+	if (bad) M->blk_status |= 2;
+	if (M->blk_done_us < (uint64_t)machine_now_us()) M->blk_done_us = (uint64_t)machine_now_us();
+}
+
 static void blk_cmd(int cmd)
 {
 	uint32_t n = M->blk_count, lba = M->blk_lba;
@@ -222,9 +233,12 @@ static void blk_cmd(int cmd)
 		return;
 	}
 	FILE *f = m->f[m->cur];
-	fseeko(f, (off_t)lba * 512, SEEK_SET);
 	size_t r;
-	if (cmd == 1)
+	if (blk_ext) {
+		int e = blk_ext(m == &M->med[1], cmd, lba, n, M->sram + M->blk_addr);
+		blk_wait = e > 0;
+		r = e < 0 ? n + 1 : n;
+	} else if (fseeko(f, (off_t)lba * 512, SEEK_SET), cmd == 1)
 		r = fread(M->sram + M->blk_addr, 512, n, f);
 	else if (M->blk_cut > 0 && M->blk_written + (long)n >= M->blk_cut) {
 		/* a power cut: the sectors up to the N-th reach the disk, then the machine is gone */
@@ -243,6 +257,7 @@ static void blk_cmd(int cmd)
 		M->blk_status |= 2;
 	/* board: SD1 image through the MCU, ~1 MB/s read (core-ft2 measured), 0.5 MB/s write */
 	double us = 200.0 + n * 512.0 / (cmd == 1 ? 1.0 : 0.5);
+	if (blk_ext) us /= blk_ext_speed;
 	M->blk_status |= 1;
 	M->blk_done_us = (uint64_t)(machine_now_us() + us);
 }
