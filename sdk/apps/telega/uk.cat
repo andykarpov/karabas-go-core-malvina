@@ -241,3 +241,61 @@
 135 Відповісти
 # Copy the text
 136 Копіювати текст
+# the file cannot be read
+140 файл не читається
+# files go only through the ESP8266
+141 файли йдуть лише через ESP8266
+# Opening the photo…
+142 Відкриваю фото…
+# %s, take to SD2
+143 %s, завантажити на SD2
+# %s, on SD2
+144 %s, на SD2
+# not taken: %s
+145 не завантажено: %s
+# no room on the card
+146 на картці немає місця
+# the card cannot be written
+147 картка не записується
+# it is not there any more
+148 його більше немає
+# no connection
+149 немає зв’язку
+# %u%%, a click stops it
+150 %u%%, клацання зупинить
+# waiting, a click stops it
+151 у черзі, клацання скасує
+# sending %u%%
+152 надсилається, %u%%
+# Photo: did not come
+153 Фото не надійшло
+# Photo…
+154 Фото…
+# Send a file
+155 Надіслати файл
+# A file can be sent only through the ESP8266, and it is not in a network now.
+156 Файл іде лише через ESP8266, а він зараз не в мережі.
+# The file cannot be read.
+157 Файл не читається.
+# The file is empty: Telegram takes no such ones.
+158 Файл порожній: такі Telegram не бере.
+# The file is over 50 MB: the gateway takes no more.
+159 Файл більший за 50 МБ: шлюз такі не бере.
+# Saved: %s
+160 Збережено: %s
+# There is no card in SD2.
+161 У SD2 немає картки.
+# The card is write-protected.
+162 Картка захищена від запису.
+# The Viewer does not start.
+163 «Перегляд» не запускається.
+# The photo did not come. Try again.
+164 Фото не надійшло. Спробуйте ще раз.
+# A file is still being taken. Close anyway?
+165 Файл ще завантажується. Все одно закрити?
+# Do not take the file
+166 Не завантажувати файл
+# Take to SD2
+167 Завантажити на SD2
+# Do not send the file
+168 Не надсилати файл

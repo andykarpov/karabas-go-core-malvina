@@ -162,6 +162,19 @@ static void put_file(const char *p, const char *s)
 	int32_t fd = mv_open(p, MV_O_WRONLY | MV_O_CREAT | MV_O_TRUNC, 0644);
 	if (fd >= 0) { mv_write(fd, s, (uint32_t)strlen(s)); mv_close(fd); }
 }
+#define SIDE 214
+#define FILE_Y 317                      /* a file over the last message */
+#define LAST_Y 385                      /* a file as the last one */
+static int exists(const char *p) { struct mv_stat st = { .size = sizeof st }; return mv_stat(p, &st) == 0; }
+static long right(const char *p)                /* fake.py's file: its bytes, -1 spoilt */
+{
+	static uint8_t q[1000];
+	int32_t fd = mv_open(p, MV_O_RDONLY, 0), k;
+	long n = 0;
+	while (fd >= 0 && (k = mv_read(fd, q, sizeof q)) > 0) for (int i = 0; i < k; i++, n++) if (q[i] != ((n / 4096 * 4096 + n % 4096) & 255)) { mv_close(fd); return -1; }
+	if (fd >= 0) mv_close(fd);
+	return n;
+}
 #define ROW(n) (40 + 44 * (n) + 20)
 int32_t k_init_task(void *arg)
 {
@@ -270,6 +283,65 @@ int32_t k_init_task(void *arg)
 	check("an answer to it", atol(ask("last club") + 2) > 0 && strstr(ans, " Красиво") != 0, 1);
 	after();
 	pic("c17");
+
+	/* the photo, the file: to SD2, stopped half way, once more; what does not come */
+	check("the photo asked once", count("^get /g/p .*TG data"), 1);
+	click(300, 250);
+	check("a click on it: the big one", waits("^get /g/p b=1 .*TG data"), 1);
+	for (int k = 0; k < 500 && get_file("/ram/telega/172.png", b, 9) != 8; k++) quiet(20);
+	check("  for the Viewer", !memcmp(b, "\x89PNG", 4), 1);
+	for (int k = 0; k < 300 && at(WIN_W, WIN_H, 0) && !__mv_wm_hw[1].w; k++) quiet(20);
+	quiet(9000);
+	shot("f1", 0, 26, 800, 574);
+	key(0x29, 0);
+	quiet(500);
+	at(WIN_W, WIN_H, 1);
+	settled();
+	ask("mode slow");
+	click(300, FILE_Y);
+	check("the file asked", waits("^get /g/f "), 1);
+	quiet(1500);
+	settled();
+	pic("f2");
+	check("  not under its name yet", exists("/sd2/Downloads/gerbers.zip"), 0);
+	click(300, FILE_Y);
+	ask("mode ok");
+	after();
+	check("a click stopped it: nothing left", exists("/sd2/Downloads/telega.part") + exists("/sd2/Downloads/gerbers.zip"), 0);
+	pic("f3");
+	for (int k = 0; k < 2; k++) {
+		ask("file club 5000 ../Settings/te:le.cfg");
+		after();
+		click(300, LAST_Y);
+		counted("^get /g/f ", 2 + k);
+		after();
+	}
+	pic("f4");
+	check("another's path is only a name", exists("/sd2/Downloads/___Settings_te_le.cfg") + exists("/sd2/Downloads/___Settings_te_le (2).cfg") * 10, 11);
+	check("  whole", right("/sd2/Downloads/___Settings_te_le.cfg"), 5000);
+	check("  not out of the folder", exists("/sd2/Settings"), 0);
+
+	/* «+» */
+	click(SIDE + 27, 440);
+	quiet(500);
+	key(0x51, 0);                           /* under Downloads */
+	quiet(300);
+	key(40, 0);
+	check("a file sent", waits("^get /g/u .*TG sent"), 1);
+	after();
+	check("  whole, under its name", !strcmp(ask("up"), "100000 whole Схема платы.bin"), 1);
+	pic("f6");
+	ask("mode lost");
+	click(SIDE + 27, 440);
+	quiet(500);
+	key(0x51, 0);
+	quiet(300);
+	key(40, 0);
+	counted("^get /g/u .*TG sent", 3);
+	ask("mode ok");
+	counted("^get /g/u .*TG sent", 4);
+	after();
+	check("the answer lost: asked if it went, sent once", atol(ask("sent")), 2);
 
 	/* long, refused, a channel */
 	char *p = b;

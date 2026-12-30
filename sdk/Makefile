@@ -1475,8 +1475,8 @@ o70trace: $(N1Z)/o70trace.mvx $(N1Z)/disk.img $(EMU) $(O5C)/traceroute.mvx $(wil
 	@$(O70T)/run.sh $(N1Z) $(N1Z)/disk.img $(EMU) $(O5C)/traceroute.mvx
 .PHONY: o70trace
 # О72 o72telega: the gateway's part of «Телега» on the PC (tools/gate/tg.py, a made-up Telegram)
-o72telega: $(O4)/o72telega.mvx $(O4)/telega.mvx $(O4)/font.img $(EMU) apps/telega/ru.cat tests/o65news/newscheck.py $(wildcard tests/o72telega/* tests/o72telega/ref/* ../tools/gate/*.py)
-	@tests/o72telega/run.sh $(O4) $(EMU) "$(MAKE) -s -C $(CURDIR) telega-mut" $(O4)/font.img
+o72telega: $(O4)/o72telega.mvx $(O4)/telega.mvx $(O4)/view.mvx $(O4)/font.img $(O3)/sd2a.img $(EMU) apps/telega/ru.cat tests/o65news/newscheck.py $(wildcard tests/o72telega/* tests/o72telega/ref/* ../tools/gate/*.py)
+	@tests/o72telega/run.sh $(O4) $(EMU) "$(MAKE) -s -C $(CURDIR) telega-mut" $(O4)/font.img $(O3)/sd2a.img
 .PHONY: o72telega
 
 # Н2.2 n2play: the ZiFi32's sound of the net task (mv_net_play ...) against the emulator's ZiFi32 (its player, tracker,

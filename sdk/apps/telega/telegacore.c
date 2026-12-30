@@ -293,3 +293,61 @@ int tl_url_part(char *o, size_t n, const char *gate, const char *token, const ch
 	o[k] = 0;
 	return k;
 }
+
+/* ---------------------------------------------------------------- files, pictures */
+int tl_data(const char *b, size_t n, uint32_t *size)
+{
+	size_t i = 8;
+	uint32_t v = 0;
+	if (n < 10 || memcmp(b, "TG data ", 8)) return 0;
+	for (; i < n && i < 18 && b[i] >= '0' && b[i] <= '9'; i++) v = v * 10 + (uint32_t)(b[i] - '0');
+	if (i == 8 || i == n || b[i] != '\n') return 0;
+	*size = v;
+	return (int)i + 1;
+}
+void tl_name(char *o, const char *s)
+{
+	const char *dot = strrchr(s, '.');
+	size_t ext = dot && dot > s ? strlen(dot) : 0, n = 0, most;
+	if (ext > 12) ext = 0;                  /* no ending: a dot in a sentence */
+	most = TL_NAME - ext;
+	const char *end = s + strlen(s) - ext;
+	for (int k; *s; s += k) {
+		uint32_t c = cp_at(s, &k);
+		if (s == end) most = TL_NAME;
+		if (n + (size_t)k > most) { if (s >= end) break; s = end; k = 0; continue; }
+		if (c < 32 || c == 127 || strchr("\\/:*?\"<>|", (int)(c < 128 ? c : 'a')) || (c >= 0x80 && c < 0xA0) || (c >= 0x200B && c <= 0x200F) || (c >= 0x202A && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069)
+		    || (c >= 0xE000 && c < 0xF900) || (k == 1 && c > 127)) o[n++] = '_';
+		else { memcpy(o + n, s, (size_t)k); n += (size_t)k; }
+	}
+	o[n] = 0;
+	while (n && (o[n - 1] == '.' || o[n - 1] == ' ')) o[--n] = 0;
+	for (size_t i = 0; i < n && (o[i] == '.' || o[i] == ' '); i++) o[i] = '_';
+	if (!n) strcpy(o, "file");
+}
+int tl_url_up(char *o, size_t n, const char *gate, const char *token, const char *epoch, const char *chat, const char *nonce, uint32_t reply, const char *name)
+{
+	char b[TL_NAME + 1];
+	tl_name(b, name);
+	int k = snprintf(o, n, "%s/g/u?k=%s&e=%s&c=%s&q=%s&r=%lu&w=", gate, token, epoch, chat, nonce, (unsigned long)reply);
+	if (k < 0 || (size_t)k + strlen(b) * 3 + 1 > n) return -1;
+	for (const unsigned char *p = (const unsigned char *)b; *p; p++) {
+		if ((*p >= '0' && *p <= '9') || ((*p | 32) >= 'a' && (*p | 32) <= 'z') || *p == '.' || *p == '-' || *p == '_') o[k++] = (char)*p;
+		else k += sprintf(o + k, "%%%02X", *p);
+	}
+	o[k] = 0;
+	return k;
+}
+int tl_box(const char *info, int w, int h, int *bw, int *bh)
+{
+	uint32_t a, b;
+	const char *s = tl_info(info, &a);
+	tl_info(s, &b);
+	if (!a || !b || a > 65535 || b > 65535) return 0;
+	if (a <= (uint32_t)w && b <= (uint32_t)h) { *bw = (int)a; *bh = (int)b; return 1; }
+	if (a * (uint32_t)h >= b * (uint32_t)w) { *bw = w; *bh = (int)(b * (uint32_t)w / a); }
+	else { *bh = h; *bw = (int)(a * (uint32_t)h / b); }
+	if (!*bw) *bw = 1;
+	if (!*bh) *bh = 1;
+	return 1;
+}

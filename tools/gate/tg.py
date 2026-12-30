@@ -11,8 +11,9 @@ Telegram is tgnet.py (Telethon), in the tests fake.py: "the wire" below. Nothing
   GET /g/m?e=EPOCH&c=CHAT&q=NONCE&i=PART&n=PARTS&d=BASE64URL[&r=MESSAGE]   a text to send, in parts (the ZiFi32's address: 1023 bytes)
   POST /g/u?e=EPOCH&c=CHAT&q=NONCE&w=NAME[&r=MESSAGE]   a file to send
   GET /g/r?c=CHAT&m=MESSAGE                  read up to it
-  GET /g/p?c=CHAT&m=MESSAGE[&b=1]            the picture: PNG as /i makes it
-  GET /g/f?c=CHAT&m=MESSAGE                  the file
+  GET /g/u?e=EPOCH&c=CHAT&q=NONCE            did it go? as the POST answers; "TG part": the file is not here, send it (again)
+  GET /g/p?c=CHAT&m=MESSAGE[&b=1]            the picture: "TG data BYTES", a line's end, a PNG as /i makes it
+  GET /g/f?c=CHAT&m=MESSAGE                  the file, after the same line
 
 An answer begins with "TG ok EPOCH SEQ UNREAD MORE NOW" (MORE 1: ask again at once; NOW: this computer's wall clock), else one line says why: "TG token" (not paired), "TG code"
 (wrong, or over), "TG again" (the gateway started anew: begin from SEQ 0; nothing was sent), "TG login", "TG off" (no Telethon there), "TG net", "TG wait SECONDS", "TG no"
@@ -45,6 +46,20 @@ TEXT, PARTS, FILE = 4096, 64, 50 << 20          # a text: UTF-16 units, as Teleg
 ID = re.compile(r'-?[0-9]{1,19}')
 HEX = re.compile(r'[0-9a-f]{8,32}')
 VARIANT = range(0xFE00, 0xFE10)                 # the signs that only choose the look of the one before
+
+
+class File:
+    """the line before the file, the file's pieces; closed as they are"""
+    def __init__(self, ln, it):
+        self.ln, self.it = ln, it
+
+    def __iter__(self):
+        yield self.ln
+        yield from self.it
+
+    def close(self):
+        if hasattr(self.it, 'close'):
+            self.it.close()
 
 
 class No(Exception):
@@ -312,10 +327,16 @@ class Telega:
         if path == '/g/p':
             import gate
             big = q.get('b') == '1'
-            return gate.shrunk(self.wire.photo(chat, num('m'), big), big), 'image/png'
+            b = self.wire.photo(chat, num('m'), big)
+            try:
+                b = gate.shrunk(b, big)
+            except gate.Gone:                   # not a picture Pillow can read
+                raise No('gone')
+            return b'TG data %d\n' % len(b) + b, 'application/octet-stream'
         if path == '/g/f':
             size, it = self.wire.file(chat, num('m'))
-            return it, 'application/octet-stream', size
+            ln = b'TG data %d\n' % size         # a file may begin with "TG gone" itself
+            return File(ln, it), 'application/octet-stream', len(ln) + size
         raise No('bad')
 
     def history(self, chat, before, n):
@@ -368,7 +389,9 @@ class Telega:
             raise No('again')
         if path == '/g/u':
             name = ''.join('_' if c in '/:*?"<>|' or c == chr(92) else c for c in clean(q.get('w') or '') if c not in '\n\t')[-100:].strip(' .') or 'file'
-            if body is None:
+            if body is None:                    # only asked
+                raise No('part')
+            if body is False:
                 raise No('big')
             if not body:                        # Telegram takes no empty file
                 raise No('bad')

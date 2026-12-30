@@ -6,13 +6,15 @@ at 13:40, for Telega.mvx in the emulator; a control port. Never the real Telegra
 
 The control port, a line a question: wait RX, count RX (of what is kept: "get PATH WORDS" for each question, the key left out); say CHAT WHO
 TEXT; read CHAT (mine are read by the other); mode ok / drop (the connection closed without an answer) / lost (the answer is lost, what was
-asked is done) / off (no Telethon there) / hang (no answer to what is new) / anything else (the state of the sign-in); code; forget (the machines); anew (another epoch); last CHAT (the last message:
-its length in characters, whom it answers, the text's beginning); same CHAT (how many are as the last one)."""
+asked is done) / off (no Telethon there) / hang (no answer to what is new) / slow (a file stops half way) / nophoto / anything else (the state of the sign-in); code; forget (the machines); anew (another epoch); last CHAT (the last message:
+its length in characters, whom it answers, the text's beginning); same CHAT (how many are as the last one); up (the file that came last: SIZE whole NAME); sent (how many files came); file CHAT SIZE NAME."""
 import os
 import re
+import struct
 import sys
 import threading
 import time
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ.update(XDG_CONFIG_HOME=sys.argv[1], APPDATA=sys.argv[1], HOME=sys.argv[1], TZ='UTC', O72_STATE='ready')
@@ -37,7 +39,50 @@ def keep(s):
     print(s, file=LOG, flush=True)
 
 
+def board(w, h):
+    """a made-up photo of a board as a PNG, the same whatever Pillow is here"""
+    pal = bytes((120, 96, 74, 28, 96, 66, 30, 32, 38, 212, 180, 90))
+
+    def dot(x, y):
+        x, y = x * 320 // w, y * 240 // h
+        if not (40 <= x < 280 and 40 <= y < 200):
+            return 0
+        if any(a <= x < a + c and b <= y < b + d for a, b, c, d in ((60, 60, 70, 70), (150, 60, 50, 26), (150, 104, 50, 26), (222, 60, 34, 70))):
+            return 2
+        return 3 if 176 <= y < 188 and x // 7 % 2 else 1
+    rows = b''.join(b'\0' + bytes(dot(x, y) for x in range(w)) for y in range(h))
+
+    def part(t, b):
+        return struct.pack('>I', len(b)) + t + b + struct.pack('>I', zlib.crc32(t + b))
+    return b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 3, 0, 0, 0)) + part(b'PLTE', pal) + part(b'IDAT', zlib.compress(rows)) + part(b'IEND', b'')
+
+
+SMALL, BIG = board(320, 240), board(690, 518)
+gate.shrunk = lambda b, big: BIG if big else SMALL
+up, ups = [''], [0]
+
+
 class Wire(fake.Wire):
+    def send_file(self, chat, body, name, reply):
+        ups[0] += 1
+        up[0] = '%d %s %s' % (len(body), 'whole' if body == bytes(i * 7 & 255 for i in range(len(body))) else 'spoilt', name)
+        return super().send_file(chat, body, name, reply)
+
+    def photo(self, chat, i, big):
+        if mode[0] == 'nophoto':
+            raise tg.No('gone')
+        return super().photo(chat, i, big)
+
+    def file(self, chat, i):
+        n, it = super().file(chat, i)
+
+        def slow():
+            for k, b in enumerate(it):
+                while k == n // 8192 and mode[0] == 'slow':
+                    time.sleep(0.05)
+                yield b
+        return n, slow()
+
     def __init__(self):
         super().__init__()
         self.rows[fake.BORIS]['unread'] = 1
@@ -67,7 +112,7 @@ def answer(self, path, q, body=None, old=tg.Telega.answer):
             time.sleep(0.1)
         raise ConnectionAbortedError
     r = old(self, path, q, body)
-    keep('get %s %s -> %s' % (path, ' '.join('%s=%s' % (k, v[:24]) for k, v in sorted(q.items()) if k not in 'kde'), r[0][:14].decode().split('\n')[0] if isinstance(r[0], bytes) else 'file'))
+    keep('get %s %s -> %s' % (path, ' '.join('%s=%s' % (k, v[:24]) for k, v in sorted(q.items()) if k not in 'kde'), r[0].split(b'\n')[0][:14].decode() if isinstance(r[0], bytes) else 'file'))
     if mode[0] == 'lost':
         raise ConnectionAbortedError
     return r
@@ -102,8 +147,15 @@ def control(ln):
     if verb == 'read':
         t.store.read(NAMES[arg], 1 << 40)
     elif verb == 'mode':
-        mode[0] = arg if arg in ('drop', 'lost', 'off', 'hang') else 'ok'
+        mode[0] = arg if arg in ('drop', 'lost', 'off', 'hang', 'slow', 'nophoto') else 'ok'
         t.wire.st = arg if arg in ('code', 'wait') else 'ready'
+    elif verb == 'up':
+        return up[0]
+    elif verb == 'sent':
+        return str(ups[0])
+    elif verb == 'file':                         # file CHAT SIZE NAME: comes from another
+        chat, info = arg.split(' ', 1)
+        t.wire.says(NAMES[chat], 'Борис', '', what='file', info=info)
     elif verb == 'code':
         return t.machines.code()
     elif verb == 'forget':

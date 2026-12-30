@@ -145,6 +145,28 @@ int main(int ac, char **av)
 	strcpy(o, "\xE2\x9D\xA4\xEF\xB8\x8F! \xF0\x9F\x91\xA8\xE2\x80\x8D\xF0\x9F\x91\xA9 1\xEF\xB8\x8F\xE2\x83\xA3 \xE2\x98\x95 «→»");
 	tl_plain(o);
 	same("  what joins them goes", o, "<3! •• 1 • «→»");
+	/* files */
+	uint32_t z = 0;
+	check("data", tl_data("TG data 421888\nPK", 17, &z) * 1000000L + (long)z, 15421888);
+	check("  a word of the gateway is not", tl_data("TG gone\n", 8, &z) + tl_data("TG data \n1", 10, &z) + tl_data("TG data 12", 10, &z) + tl_data("TG data 1x\n", 11, &z), 0);
+	static const char *const nm[][2] = { { "../../Settings/telega.cfg", "___.._Settings_telega.cfg" }, { "a\\b:c*?.txt", "a_b_c__.txt" }, { ".hidden", "_hidden" }, { "name. .", "name" }, { "..", "file" }, { "", "file" },
+		{ "a\nb\xC2\x85" "c", "a_b_c" }, { "exe\xE2\x80\xAEgpj.bat", "exe_gpj.bat" }, { "Схема платы.bin", "Схема платы.bin" }, { "\xFFx", "_x" } };
+	for (size_t i = 0; i < sizeof nm / sizeof *nm; i++) { tl_name(o, nm[i][0]); same(nm[i][0], o, nm[i][1]); }
+	char ln[400] = "";
+	for (int i = 0; i < 90; i++) strcat(ln, "Ж");
+	strcat(ln, ".zip");
+	tl_name(o, ln);
+	check("a long name: its end is kept", (long)strlen(o) <= TL_NAME && strlen(o) > TL_NAME - 3 && !strcmp(o + strlen(o) - 4, ".zip") && !strncmp(o, "ЖЖ", 4) && ((strlen(o) - 4) & 1) == 0, 1);
+	k = tl_url_up(o, TL_URL, "http://192.168.100.100:65535", "0123456789abcdef0123456789abcdef", "abcd1234", "-1001234567890123", "0123456789abcdef", 4294967295u, ln);
+	check("  its address fits", k > 300 && k < TL_URL, 1);
+	tl_url_up(o, TL_URL, "G", "T", "E", "C", "Q", 7, "a b&Я.c");
+	same("  the letters of it", o, "G/g/u?k=T&e=E&c=C&q=Q&r=7&w=a%20b%26%D0%AF.c");
+	int bw = 0, bh = 0;
+	check("a photo's place", tl_box("1280 960", 200, 160, &bw, &bh) * 1000000L + bw * 1000 + bh, 1200150);
+	check("  a tall one", tl_box("600 1200", 200, 160, &bw, &bh) * 1000000L + bw * 1000 + bh, 1080160);
+	check("  a small one", tl_box("90 60", 200, 160, &bw, &bh) * 1000000L + bw * 1000 + bh, 1090060);
+	check("  a thread", tl_box("60000 1", 200, 160, &bw, &bh) * 1000000L + bw * 1000 + bh, 1200001);
+	check("  no size", tl_box("", 200, 160, &bw, &bh) + tl_box("5", 200, 160, &bw, &bh), 0);
 	int y, m, d;
 	tl_date(1798632000u, &y, &m, &d);
 	check("a date", y * 10000L + m * 100 + d, 20261230);

@@ -65,6 +65,12 @@ int tl_url_pair(char *o, size_t n, const char *gate, const char *typed);       /
 int tl_parts(size_t bytes);
 int tl_url_part(char *o, size_t n, const char *gate, const char *token, const char *epoch, const char *chat, const char *nonce, uint32_t reply, const char *text, int part);        /* part: from 1; its length, -1 */
 int tl_like(const char *s, const char *part);           /* 1: part is in s, whatever the case (Latin, Cyrillic) */
+#define TL_NAME 100                     /* bytes of a file's name kept on the card or told to the gateway */
+int tl_data(const char *b, size_t n, uint32_t *size);  /* "TG data SIZE\n" before a file or a picture: its length, 0 it is not there */
+void tl_name(char *o, const char *s);   /* another's name for a file made safe for the card: o has TL_NAME + 1 */
+/* to send a file; its length, -1 */
+int tl_url_up(char *o, size_t n, const char *gate, const char *token, const char *epoch, const char *chat, const char *nonce, uint32_t reply, const char *name);
+int tl_box(const char *info, int w, int h, int *bw, int *bh);  /* "1280 960" -> what fits into w x h, never enlarged; 0 no size there */
 void tl_plain(char *s);                 /* the emoji the fonts do not have: as signs of text, in place */
 void tl_date(uint32_t wall, int *y, int *m, int *d);
 const char *tl_info(const char *info, uint32_t *n);     /* its first number; what follows it */

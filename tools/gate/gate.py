@@ -748,7 +748,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if left:
             self.close_connection = True
             return
-        self.chats(u.path, q, b''.join(body) if int(n) <= tg.FILE else None)
+        self.chats(u.path, q, b''.join(body) if int(n) <= tg.FILE else False)
 
     def do_GET(self):
         if not self.near():

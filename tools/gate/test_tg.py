@@ -204,15 +204,24 @@ check('not a chat', (send('12345', 'x'), send('../x', 'x')), ('TG gone', 'TG bad
 p = next(x['id'] for x in W.talk[CLUB] if x.get('what') == 'photo')
 from PIL import Image   # noqa: E402
 import io               # noqa: E402
-check('a picture', [Image.open(io.BytesIO(raw('/g/p', k=K, c=CLUB, m=p, b=b))).size for b in (0, 1)], [(320, 240), (690, 518)])
+
+
+def data(b):
+    ln, b = b.split(NL.encode(), 1)
+    return b if ln == b'TG data %d' % len(b) else ln
+
+
+check('a picture', [Image.open(io.BytesIO(data(raw('/g/p', k=K, c=CLUB, m=p, b=b)))).size for b in (0, 1)], [(320, 240), (690, 518)])
 check('none there', ask('/g/p', c=CLUB, m=1).strip(), 'TG gone')
-b = raw('/g/f', k=K, c=CLUB, m=p + 1)
+b = data(raw('/g/f', k=K, c=CLUB, m=p + 1))
 check('a file', (len(b), b[4095:4098]), (421888, bytes((255, 0, 1))))
 up = bytes(range(256)) * 1000
 a = ask('/g/u', up, e=E, c=ALICE, q='ab' * 8, w='a/b' + BS + 'c.zip')
 check('a file sent', (a[:8], W.talk[ALICE][-1]['info']), ('TG sent ', '256000 a_b_c.zip'))
 k = len(W.talk[ALICE])
 check('the same again: once', (ask('/g/u', up, e=E, c=ALICE, q='ab' * 8, w='a'), len(W.talk[ALICE])), (a, k))
+check('did it go: asked without it', (ask('/g/u', e=E, c=ALICE, q='ab' * 8, w='a'), len(W.talk[ALICE])), (a, k))
+check('  one that did not', ask('/g/u', e=E, c=ALICE, q='af' * 8, w='a').strip(), 'TG part')
 check('an empty one', ask('/g/u', b'', e=E, c=ALICE, q='ac' * 8, w='a').strip(), 'TG bad')
 tg.FILE, most = 1000, tg.FILE
 check('too big', ask('/g/u', up, e=E, c=ALICE, q='ad' * 8, w='a').strip(), 'TG big')
