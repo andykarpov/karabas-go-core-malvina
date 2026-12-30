@@ -140,7 +140,7 @@ def answer(r):
     if name == 'GetUsersRequest':
         if not inside:
             raise errors.AuthKeyUnregisteredError(None)
-        return [next(u for u in people if u.id == getattr(i, 'user_id', ME)) for i in r.id]
+        return [next((u for u in people if u.id == getattr(i, 'user_id', ME)), T.UserEmpty(id=getattr(i, 'user_id', 0))) for i in r.id]
     if name == 'GetStateRequest':
         return T.updates.State(pts=pts[''], qts=0, date=at(0), seq=0, unread_count=0)
     if name == 'GetDifferenceRequest':

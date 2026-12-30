@@ -15,6 +15,7 @@ os.environ.update(XDG_CONFIG_HOME=HOME.name, APPDATA=HOME.name, HOME=HOME.name)
 if hasattr(time, 'tzset'):
     os.environ['TZ'] = 'UTC-1'                  # an hour east: the wall clock is told
     time.tzset()
+EAST = 3600 if hasattr(time, 'tzset') else time.localtime(1798632000).tm_gmtoff       # Windows: its own zone
 import gate     # noqa: E402
 import tg       # noqa: E402
 
@@ -93,7 +94,7 @@ check('its name', [m['name'] for m in T.machines.all()], ['Malvina'])
 h, rows = head(ask('/g/s', a=0))
 check('the chats', (len(rows), h[2], h[3]), (5, 2, 0))
 club = next(r for r in rows if CLUB in r)
-check('a row', club.split(TAB), ['c %s g 1 12 %d' % (CLUB, 1798632000 + 4470 + 3600), 'Клуб ретромашин', 'Борис', 'file', '421888 gerbers.zip', ''])
+check('a row', club.split(TAB), ['c %s g 1 12 %d' % (CLUB, 1798632000 + 4470 + EAST), 'Клуб ретромашин', 'Борис', 'file', '421888 gerbers.zip', ''])
 check('a channel: closed, muted', next(r for r in rows if NEWS in r).split(' ')[2:4], ['c', '6'])
 asked = W.asked
 E, S = h[0], h[1]
@@ -143,7 +144,7 @@ check('deleted there', head(ask('/g/s', e=E, a=S, c=CLUB))[1], ['d %d' % new])
 check('and gone from the talk', new in [x[0] for x in msgs(head(ask('/g/h', c=CLUB))[1])], False)
 ask('/g/r', c=CLUB, m=new)
 check('read', next(x for x in head(ask('/g/s', e=E, a=S))[1] if CLUB in x).split(' ')[4], '0')
-check('who is there', [ask('/g/i', c=c).split(NL)[1] for c in (ALICE, BORIS, CLUB, ME)], ['i u %d' % (1798632000 + 4400 + 3600), 'i u -1', 'i g 148', 'i s 0'])
+check('who is there', [ask('/g/i', c=c).split(NL)[1] for c in (ALICE, BORIS, CLUB, ME)], ['i u %d' % (1798632000 + 4400 + EAST), 'i u -1', 'i g 148', 'i s 0'])
 
 # ---------------------------------------------------------------- sending
 N = 0
