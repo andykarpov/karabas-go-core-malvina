@@ -371,14 +371,88 @@ static void sub_line(char *b, size_t n)         /* under the name */
 
 /* ---------------------------------------------------------------- drawing */
 static void fill(int32_t x, int32_t y, int32_t cw, int32_t ch, uint32_t c) { mv_rect_t r = { x, y, cw, ch }; if (cw > 0 && ch > 0) mv_fill(os, &r, c); }
+/* a text with the emoji's pictures in it (tl_plain): a place of EM pixels each */
+#define EM 18
+extern const uint8_t emoji_bin[];
+#define CELLS 64
+static mv_surface_t *cells;             /* the last ones drawn, ARGB4444 */
+static int16_t cell_of[CELLS];
+static void emoji(int32_t x, int32_t y, int no)
+{
+	static int next;
+	int k = 0;
+	if (!cells) {
+		memset(cell_of, -1, sizeof cell_of);
+		if (!(cells = mv_surface_new(16, 16 * CELLS, MV_FMT_ARGB4444, MV_SURF_CLEAR))) return;
+	}
+	while (k < CELLS && cell_of[k] != no) k++;
+	if (k == CELLS) {
+		uint16_t px[256];
+		const uint8_t *p = emoji_bin + 2 + 2 * (emoji_bin[0] << 8 | emoji_bin[1]) + 160 * no;
+		for (int i = 0; i < 256; i++) { int c = p[32 + i / 2] >> (i & 1 ? 0 : 4) & 15; px[i] = (uint16_t)(p[2 * c] << 8 | p[2 * c + 1]); }
+		k = next;
+		next = (next + 1) % CELLS;
+		mv_sync();                      /* the one that was here may be being copied yet */
+		mv_put(cells, 0, 16 * k, px, 16, 16, 32, MV_FMT_ARGB4444);
+		cell_of[k] = (int16_t)no;
+	}
+	mv_rect_t r = { 0, 16 * k, 16, 16 };
+	mv_blend(os, x, y, cells, &r);
+}
+static int32_t run(const char *s, int32_t n)    /* bytes before the next picture */
+{
+	int32_t i = 0;
+	while (i < n && !((uint8_t)s[i] >= 0xEE && tl_emoji_no(s + i) >= 0)) i++;
+	return i;
+}
+static int32_t tx_width(mv_font_t *f, const char *s, int32_t n)
+{
+	int32_t x = 0;
+	if (n < 0) n = (int32_t)strlen(s);
+	while (n > 0) {
+		int32_t k = run(s, n);
+		if (k) x += mv_text_width(f, s, k);
+		else { x += EM; k = 3; }
+		s += k;
+		n -= k;
+	}
+	return x;
+}
+static int32_t tx_fit(mv_font_t *f, const char *s, int32_t n, int32_t width)
+{
+	int32_t at = 0;
+	if (n < 0) n = (int32_t)strlen(s);
+	while (at < n) {
+		int32_t k = run(s + at, n - at);
+		if (!k) { if (width < EM) break; width -= EM; at += 3; continue; }
+		int32_t l = mv_text_fit(f, s + at, k, width);
+		at += l;
+		if (l < k) break;
+		width -= mv_text_width(f, s + at - k, k);
+	}
+	return at;
+}
+static int32_t tx(mv_surface_t *to, mv_font_t *f, int32_t x, int32_t y, const char *s, int32_t n, uint32_t c)
+{
+	int32_t x0 = x;
+	if (n < 0) n = (int32_t)strlen(s);
+	while (n > 0) {
+		int32_t k = run(s, n);
+		if (k) x += mv_text(to, f, x, y, s, k, c);
+		else { emoji(x + 1, y - 13, tl_emoji_no(s)); x += EM; k = 3; }
+		s += k;
+		n -= k;
+	}
+	return x - x0;
+}
 static int32_t text(mv_font_t *f, int32_t x, int32_t y, const char *s, int32_t maxw, uint32_t c)        /* cut with "…"; its width */
 {
-	int32_t tw = mv_text_width(f, s, -1);
-	if (tw <= maxw) { mv_text(os, f, x, y, s, -1, c); return tw; }
-	int32_t e = mv_text_width(f, "…", -1), n = maxw > e ? mv_text_fit(f, s, -1, maxw - e) : 0;
+	int32_t tw = tx_width(f, s, -1);
+	if (tw <= maxw) { tx(os, f, x, y, s, -1, c); return tw; }
+	int32_t e = tx_width(f, "…", -1), n = maxw > e ? tx_fit(f, s, -1, maxw - e) : 0;
 	while (n > 0 && s[n - 1] == ' ') n--;
-	tw = mv_text(os, f, x, y, s, n, c);
-	mv_text(os, f, x + tw, y, "…", -1, c);
+	tw = tx(os, f, x, y, s, n, c);
+	tx(os, f, x + tw, y, "…", -1, c);
 	return tw + e;
 }
 static int batch;                       /* draw_all: the window at once at its end */
@@ -419,17 +493,17 @@ static void draw_list(void)
 		fill(10, y + 6, 30, 30, TINT[tint_of(c->id)]);
 		int l = (uint8_t)name[0] < 0xC0 ? 1 : (uint8_t)name[0] < 0xE0 ? 2 : 3;
 		memcpy(n1, name, (size_t)l);
-		mv_text(os, b15, 25 - mv_text_width(b15, n1, -1) / 2, y + 26, n1, -1, WHITE);
+		tx(os, b15, 25 - tx_width(b15, n1, -1) / 2, y + 26, n1, -1, WHITE);
 		if (c->time && now() / 86400 == c->time / 86400) clock_of(c->time, t, sizeof t);
 		else if (c->time) day_of(c->time, t, sizeof t);
-		int32_t tw = mv_text_width(r11, t, -1);
-		mv_text(os, r11, SIDE_W - 12 - tw, y + 16, t, -1, on ? WHITE : C_OFF);
+		int32_t tw = tx_width(r11, t, -1);
+		tx(os, r11, SIDE_W - 12 - tw, y + 16, t, -1, on ? WHITE : C_OFF);
 		text(b13, 48, y + 17, name, SIDE_W - 68 - tw, on ? WHITE : C_TXT);
 		if (c->unread > 0) {
 			snprintf(badge, sizeof badge, c->unread > 999 ? "999+" : "%d", (int)c->unread);
-			bw = mv_text_width(b11, badge, -1) + 10;
+			bw = tx_width(b11, badge, -1) + 10;
 			fill(SIDE_W - 12 - bw, y + 22, bw, 15, c->flags & TL_MUTED ? C_QUIET : C_BADGE);
-			mv_text(os, b11, SIDE_W - 7 - bw, y + 34, badge, -1, WHITE);
+			tx(os, b11, SIDE_W - 7 - bw, y + 34, badge, -1, WHITE);
 		}
 		words(c->what, c->info, what, sizeof what);
 		int you = !c->who[0] && c->kind != 's' && c->kind != 'c' && c->time;
@@ -467,10 +541,10 @@ static void draw_foot(void)
 	else snprintf(b, sizeof b, T(68, "Gateway %s: no answer. Is it running?"), h);
 	for (int i = 0; i < M.nchats; i++) if (!(M.chat[i]->flags & TL_MUTED)) un += M.chat[i]->unread;
 	if (!pairing && un) snprintf(r, sizeof r, T(69, "not read: %d"), (int)un);
-	int32_t rw = mv_text_width(r12, r, -1);
+	int32_t rw = tx_width(r12, r, -1);
 	fill(12, y + 9, 7, 7, dot);
 	text(r12, 26, y + 17, b, ww - 26 - 24 - rw, C_DIM);
-	mv_text(os, r12, ww - 12 - rw, y + 17, r, -1, C_DIM);
+	tx(os, r12, ww - 12 - rw, y + 17, r, -1, C_DIM);
 	show(0, y, ww, FOOT);
 }
 static void say(const char *s) { snprintf(said, sizeof said, "%s", s); said_at = ms(); draw_foot(); }
@@ -513,14 +587,14 @@ static void of_out(const struct out *o, struct view *v)
 static void rows(mv_font_t *f, const char *s, int32_t width, int32_t *tw)
 {
 	while (L.n < LMAX) {
-		int32_t end = (int32_t)strcspn(s, "\n"), n = mv_text_fit(f, s, end, width);
+		int32_t end = (int32_t)strcspn(s, "\n"), n = tx_fit(f, s, end, width);
 		if (n < end) {                          /* at a space if there is one in the row */
 			int32_t sp = n;
 			while (sp > 0 && s[sp] != ' ') sp--;
 			if (sp > 0) n = sp;
 			else if (n <= 0) { n = 1; while (n < end && ((uint8_t)s[n] & 0xC0) == 0x80) n++; }
 		}
-		int32_t x = mv_text_width(f, s, n);
+		int32_t x = tx_width(f, s, n);
 		L.ln[L.n].s = s;
 		L.ln[L.n++].len = n;
 		if (x > *tw) *tw = x;
@@ -576,23 +650,23 @@ static void layout(const struct view *v)
 	else if (!v->o->bad) { L.tc = C_WARN; if (v->o->path && N.kind == Q_UP && N.got && !strcmp(v->o->nonce, asked_nonce)) snprintf(L.time, sizeof L.time, T(152, "sending %u%%"), percent()); else snprintf(L.time, sizeof L.time, "%s", T(71, "sending…")); }
 	else { L.tc = C_BAD; snprintf(L.time, sizeof L.time, T(72, "not sent: %s"), why_not(v->o->bad, v->o->wait)); }
 	int32_t tk = v->flags & TL_MINE && !v->state ? 16 : 0;
-	L.foot = mv_text_width(r11, L.time, -1) + tk + 10;
-	if (L.name) { int32_t x = mv_text_width(b12, v->who, -1); if (x > width) x = width; if (x > tw) tw = x; }
+	L.foot = tx_width(r11, L.time, -1) + tk + 10;
+	if (L.name) { int32_t x = tx_width(b12, v->who, -1); if (x > width) x = width; if (x > tw) tw = x; }
 	if (v->answers) {
 		char q[80];
 		words(v->rwhat, "", q, sizeof q);
 		snprintf(L.reply, sizeof L.reply, "%s", v->rtext[0] ? v->rtext : q[0] ? q : "…");
 		L.reply[strcspn(L.reply, "\n")] = 0;
-		int32_t x = 12 + mv_text_width(r12, L.reply, -1), y = 12 + mv_text_width(b12, v->rwho[0] ? v->rwho : T(52, "You"), -1);
+		int32_t x = 12 + tx_width(r12, L.reply, -1), y = 12 + tx_width(b12, v->rwho[0] ? v->rwho : T(52, "You"), -1);
 		if (y > x) x = y;
 		if (x > width) x = width;
 		if (x > tw) tw = x;
 	}
-	int32_t sw = L.file ? 34 + mv_text_width(r11, L.sub, -1) : 0;
+	int32_t sw = L.file ? 34 + tx_width(r11, L.sub, -1) : 0;
 	if (sw > width) sw = width;
 	if (sw > tw) tw = sw;
 	L.one = L.pw ? 0 : L.file ? L.n == 0 && sw + L.foot <= width : L.n == 1 && L.foot < 150;
-	if (L.one) { int32_t x = (L.file ? sw : mv_text_width(r13, L.ln[0].s, L.ln[0].len)) + L.foot; if (x > tw) tw = x; }
+	if (L.one) { int32_t x = (L.file ? sw : tx_width(r13, L.ln[0].s, L.ln[0].len)) + L.foot; if (x > tw) tw = x; }
 	else if (L.foot - 10 > tw) tw = L.foot - 10;
 	L.bw = tw + 20;
 	L.h = 10 + (L.name ? 16 : 0) + (v->answers ? 32 : 0) + (L.file ? 34 : 0) + (L.ph ? L.ph + 4 : 0) + 17 * L.n + (L.one ? 0 : 13) + 6;
@@ -607,7 +681,7 @@ static void ticks(int32_t x, int32_t y, int two)
 }
 static void middle(int32_t y, const char *s, uint32_t c)        /* a day, «новые сообщения», who came */
 {
-	int32_t cw = ww - SIDE_W, tw = mv_text_width(r11, s, -1), m = cw - 40;
+	int32_t cw = ww - SIDE_W, tw = tx_width(r11, s, -1), m = cw - 40;
 	text(r11, SIDE_W + (cw - (tw < m ? tw : m)) / 2, y + 12, s, m, c);
 }
 static int32_t bub_x(const struct view *v) { return v->flags & TL_MINE ? ww - 12 - L.bw : SIDE_W + 12; }
@@ -639,7 +713,7 @@ static void picture(uint32_t id, int32_t x, int32_t y)  /* the photo in its plac
 		return;
 	}
 	const char *s = p && p->state == P_BAD ? T(153, "Photo: did not come") : T(154, "Photo…");
-	int32_t w1 = mv_text_width(r11, s, -1);
+	int32_t w1 = tx_width(r11, s, -1);
 	text(r11, x + (L.pw - w1 > 8 ? (L.pw - w1) / 2 : 4), y + L.ph / 2 + 4, s, L.pw - 8, C_DIM);
 }
 static void bubble(const struct view *v, int32_t y)
@@ -670,7 +744,7 @@ static void bubble(const struct view *v, int32_t y)
 		if (dot) for (dot++; i < 4 && dot[i] > ' ' && (uint8_t)dot[i] < 0x80; i++) e[i] = (char)(dot[i] >= 'a' && dot[i] <= 'z' ? dot[i] - 32 : dot[i]);
 		if (dot && dot[i]) e[0] = 0;
 		fill(bx + 10, yy + 3, 26, 28, TINT[2]);
-		mv_text(os, i > 3 ? r11 : b11, bx + 23 - mv_text_width(i > 3 ? r11 : b11, e, -1) / 2, yy + 21, e, -1, WHITE);
+		tx(os, i > 3 ? r11 : b11, bx + 23 - tx_width(i > 3 ? r11 : b11, e, -1) / 2, yy + 21, e, -1, WHITE);
 		text(b12, bx + 44, yy + 14, name[0] ? name : T(29, "File"), in - 34, C_TXT);
 		text(r11, bx + 44, yy + 29, L.sub, in - 34, L.sc);
 		yy += 34;
@@ -678,11 +752,11 @@ static void bubble(const struct view *v, int32_t y)
 	if (L.ph) { picture(v->id, bx + 10, yy + 2); yy += L.ph + 4; }
 	for (int i = 0; i < L.n; i++) {
 		int own = L.ln[i].s >= L.what && L.ln[i].s < L.what + sizeof L.what;
-		mv_text(os, r13, bx + 10, yy + 13, L.ln[i].s, L.ln[i].len, own ? C_DIM : C_TXT);
+		tx(os, r13, bx + 10, yy + 13, L.ln[i].s, L.ln[i].len, own ? C_DIM : C_TXT);
 		yy += 17;
 	}
 	int32_t tk = mine && !v->state ? 16 : 0;
-	mv_text(os, r11, bx + L.bw - 10 - tk - mv_text_width(r11, L.time, -1), y + bh - 6, L.time, -1, L.tc);
+	tx(os, r11, bx + L.bw - 10 - tk - tx_width(r11, L.time, -1), y + bh - 6, L.time, -1, L.tc);
 	if (tk) ticks(bx + L.bw - 21, y + bh - 8, v->flags & TL_READ);
 }
 /* the talk from its top: its height; draw: drawn, its first row at y; at: what is there (a message's number, an out's: -1 - its place) */
@@ -751,9 +825,9 @@ static void draw_talk(void)
 		}
 		if (scroll > 40) {
 			const char *s = T(79, "To the last ones (Ctrl+End)");
-			int32_t sw = mv_text_width(r11, s, -1) + 16;
+			int32_t sw = tx_width(r11, s, -1) + 16;
 			fill(x + cw - sw - 12, y + h - 24, sw, 18, C_ACC);
-			mv_text(os, r11, x + cw - sw - 4, y + h - 11, s, -1, WHITE);
+			tx(os, r11, x + cw - sw - 4, y + h - 11, s, -1, WHITE);
 		}
 	}
 	mv_clip(os, 0);
@@ -897,7 +971,9 @@ static void build(int32_t focus)        /* focus: 1 the field, 2 the search */
 	menu_set();
 	if (c && !pairing) snprintf(b, sizeof b, "%s — %s", T(0, "Telega"), chat_name(c));
 	else snprintf(b, sizeof b, "%s", T(0, "Telega"));
-	mv_win_title(w, b);
+	char plain[200];
+	tl_true(plain, sizeof plain, b, 1);
+	mv_win_title(w, plain);
 	draw_all();
 }
 static void resize(int32_t nw, int32_t nh)
@@ -1428,7 +1504,12 @@ static void copy_msg(uint32_t id)
 	if (!m) return;
 	words(m->what, m->info, b, sizeof b);
 	const char *s = m->text[0] ? m->text : b;
-	mv_clip_put("text/plain;charset=utf-8", s, (uint32_t)strlen(s));
+	size_t l = strlen(s) * 4 / 3 + 5;       /* an emoji is a byte longer than its picture's code */
+	char *o = malloc(l);
+	if (!o) return;
+	tl_true(o, l, s, 0);
+	mv_clip_put("text/plain;charset=utf-8", o, (uint32_t)strlen(o));
+	free(o);
 }
 static void leave(void)
 {
@@ -1593,6 +1674,7 @@ static int own_click(const struct mv_event *e)
 int main(void)
 {
 	l10n_cat = mv_cat_open("telega");
+	tl_emoji = emoji_bin;
 	th_take();
 	fonts();
 	struct mv_win_new n = { sizeof n, T(0, "Telega"), MV_WIN_CENTER, MV_WIN_CENTER, CW, CH, MV_WIN_DECOR | MV_WIN_RESIZE | MV_WIN_VISIBILITY, MV_FMT_RGB565, 255, 600, 400 };

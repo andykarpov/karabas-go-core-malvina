@@ -71,7 +71,11 @@ void tl_name(char *o, const char *s);   /* another's name for a file made safe f
 /* to send a file; its length, -1 */
 int tl_url_up(char *o, size_t n, const char *gate, const char *token, const char *epoch, const char *chat, const char *nonce, uint32_t reply, const char *name);
 int tl_box(const char *info, int w, int h, int *bw, int *bh);  /* "1280 960" -> what fits into w x h, never enlarged; 0 no size there */
-void tl_plain(char *s);                 /* the emoji the fonts do not have: as signs of text, in place */
+/* the emoji the fonts do not have: tl_plain makes of one a picture's code, U+E000 + its number in the table */
+extern const uint8_t *tl_emoji;          /* emoji.bin (mkemoji.py); 0: signs of text for all of them */
+int tl_emoji_no(const char *s);         /* the picture's number; -1 none */
+void tl_true(char *o, size_t n, const char *s, int signs);      /* the pictures back as emoji; signs: as signs of text (the window's title) */
+void tl_plain(char *s);                 /* the emoji the fonts do not have: the pictures' codes, or signs of text, in place */
 void tl_date(uint32_t wall, int *y, int *m, int *d);
 const char *tl_info(const char *info, uint32_t *n);     /* its first number; what follows it */
 #endif

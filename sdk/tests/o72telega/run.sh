@@ -158,6 +158,8 @@ cmutant "the bytes not counted"        's/t->bytes += bytes - m->bytes;/t->bytes
 cmutant "no end of base64"             's/if (at + 2 < end) o/o/'
 cmutant "a letter case matters"        's/if (c >= 0x400 \&\& c <= 0x40F) return c + 80;//'
 cmutant "the joiners shown"            's/c == 0xFE0E || c == 0xFE0F/0/'
+cmutant "a stranger's code a picture"  's/ || (c >= 0xE000 \&\& c < 0xF900) || (c >= 0x2300/ || (c >= 0x2300/'
+cmutant "the clipboard gets codes"     's/if (c >= 0xF000) c += 0x10000;//'
 cmutant "a name out of the folder"     's/strchr("[^)]*(int)(c < 128 ? c : .a.))/0/'
 cmutant "the end of a name lost"       's/most = TL_NAME - ext;/most = TL_NAME;/'
 wmutant "a stopped file left there"    's/if ((!N.data || N.kind == Q_PIC) \&\& fd >= 0) mv_unlink(N.sink);//'

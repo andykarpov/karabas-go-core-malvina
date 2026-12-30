@@ -145,6 +145,22 @@ int main(int ac, char **av)
 	strcpy(o, "\xE2\x9D\xA4\xEF\xB8\x8F! \xF0\x9F\x91\xA8\xE2\x80\x8D\xF0\x9F\x91\xA9 1\xEF\xB8\x8F\xE2\x83\xA3 \xE2\x98\x95 «→»");
 	tl_plain(o);
 	same("  what joins them goes", o, "<3! •• 1 • «→»");
+	static const uint8_t em[] = { 0, 3, 0x27, 0x64, 0xF4, 0x4D, 0xF6, 0x02 };       /* a heart, a thumb, laughter */
+	tl_emoji = em;
+	strcpy(o, "\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBB\xE2\x9D\xA4\xEF\xB8\x8F \xF0\x9F\xA6\x80 \xF0\x9F\x98\x82! \xEE\x80\x81 \xEF\x91\x8D");
+	tl_plain(o);
+	same("emoji as pictures; a stranger's code is none", o, "\xEE\x80\x81\xEE\x80\x80 • \xEE\x80\x82! • •");
+	check("  their numbers", tl_emoji_no(o) * 100 + tl_emoji_no(o + 3) * 10 + tl_emoji_no("a") + tl_emoji_no("\xEE\x80\x83"), 98);
+	char tru[60];
+	tl_true(tru, sizeof tru, o, 0);
+	same("  back for the clipboard", tru, "\xF0\x9F\x91\x8D\xE2\x9D\xA4 • \xF0\x9F\x98\x82! • •");
+	tl_true(tru, sizeof tru, o, 1);
+	same("  as signs for the title", tru, "(+)<3 • :'D! • •");
+	tl_true(tru, 7, o, 0);
+	same("  cut between letters", tru, "\xF0\x9F\x91\x8D");
+	tl_name(tru, "\xEE\x80\x81.txt");
+	same("  not in a file's name", tru, "_.txt");
+	tl_emoji = 0;
 	/* files */
 	uint32_t z = 0;
 	check("data", tl_data("TG data 421888\nPK", 17, &z) * 1000000L + (long)z, 15421888);

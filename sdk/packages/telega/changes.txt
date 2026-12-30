@@ -1,4 +1,4 @@
 = 1.0 2026-12-30
-The first version: chats, groups and channels, the history, sending and answering.
-ru Первая версия: чаты, группы и каналы, история, отправка и ответы.
-uk Перша версія: чати, групи й канали, історія, надсилання та відповіді.
+The first version: chats, groups and channels, the history, answers, photos, emoji, files to SD2 and from it.
+ru Первая версия: чаты, группы и каналы, история, ответы, фото, эмодзи, файлы.
+uk Перша версія: чати, групи й канали, історія, відповіді, фото, емодзі, файли.

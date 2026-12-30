@@ -35,28 +35,82 @@ int tl_like(const char *s, const char *part)
 		cp_at(s, &a);
 	}
 }
-void tl_plain(char *s)
+const uint8_t *tl_emoji;
+static uint32_t u16(const uint8_t *p) { return (uint32_t)p[0] << 8 | p[1]; }
+static const char *sign_of(uint32_t c)          /* 0: a letter as any */
 {
 	static const struct { uint32_t c; const char *t; } as[] = {
 		{ 0x1F642, ":)" }, { 0x1F60A, ":)" }, { 0x1F600, ":D" }, { 0x1F603, ":D" }, { 0x1F604, ":D" }, { 0x1F601, ":D" }, { 0x1F602, ":'D" }, { 0x1F923, ":'D" },
 		{ 0x1F609, ";)" }, { 0x1F61C, ":P" }, { 0x1F61B, ":P" }, { 0x1F61E, ":(" }, { 0x1F614, ":(" }, { 0x1F641, ":(" }, { 0x1F622, ":'(" }, { 0x1F62D, ":'(" }, { 0x1F62E, ":O" },
 		{ 0x1F60D, "<3" }, { 0x1F618, ":*" }, { 0x1F914, ":/" }, { 0x1F60E, "8)" }, { 0x2764, "<3" }, { 0x1F44D, "(+)" }, { 0x1F44E, "(-)" }, { 0x2705, "[v]" }, { 0x274C, "[x]" }, { 0x2B50, "*" } };
-	char *o = s;
+	for (size_t i = 0; i < sizeof as / sizeof *as; i++) if (as[i].c == c) return as[i].t;
+	if (c >= 0x10000 || (c >= 0xE000 && c < 0xF900) || (c >= 0x2300 && c < 0x2400) || (c >= 0x2600 && c < 0x27C0) || (c >= 0x2B00 && c < 0x2C00)) return "\xE2\x80\xA2";
+	return 0;
+}
+static int picture_of(uint32_t c)               /* its number in the table, -1 */
+{
+	int lo = 0, hi = tl_emoji ? (int)u16(tl_emoji) : 0;
+	if (c < 0x2100 || (c >= 0xF000 && c < 0x1F000) || c > 0x1FFFF) return -1;
+	while (lo < hi) {
+		int m = (lo + hi) / 2;
+		uint32_t k = u16(tl_emoji + 2 + 2 * m);
+		if (k == (c & 0xFFFF)) return m;
+		if (k < (c & 0xFFFF)) lo = m + 1; else hi = m;
+	}
+	return -1;
+}
+int tl_emoji_no(const char *s)
+{
+	int n;
+	uint32_t c = cp_at(s, &n);
+	return tl_emoji && n == 3 && c >= 0xE000 && c - 0xE000 < u16(tl_emoji) ? (int)(c - 0xE000) : -1;
+}
+void tl_plain(char *s)
+{
+	char *o = s, b[4];
 	for (int n; *s; s += n) {
 		uint32_t c = cp_at(s, &n);
 		const char *t = 0;
+		int k;
 		if (c >= 0x2000) {
-			for (size_t i = 0; !t && i < sizeof as / sizeof *as; i++) if (as[i].c == c) t = as[i].t;
-			if (t) ;
-			else if (c >= 0x1F3FB && c <= 0x1F3FF) t = "";          /* a skin's tone */
+			if ((k = picture_of(c)) >= 0) {
+				b[0] = (char)(0xE0 | (0xE000 + k) >> 12);
+				b[1] = (char)(0x80 | ((0xE000 + k) >> 6 & 63));
+				b[2] = (char)(0x80 | (k & 63));
+				b[3] = 0;
+				t = b;
+			} else if (c >= 0x1F3FB && c <= 0x1F3FF) t = "";                /* a skin's tone */
 			else if (c >= 0x1F1E6 && c <= 0x1F1FF) { *o++ = (char)('A' + (c - 0x1F1E6)); continue; }        /* a flag: its country's letters */
 			else if (c == 0x200D || c == 0x20E3 || c == 0xFE0E || c == 0xFE0F || (c >= 0xE0000 && c < 0xE0080)) t = "";         /* what only joins the others */
-			else if (c >= 0x10000 || (c >= 0x2300 && c < 0x2400) || (c >= 0x2600 && c < 0x27C0) || (c >= 0x2B00 && c < 0x2C00)) t = "\xE2\x80\xA2";
+			else t = sign_of(c);
 		}
-		if (t) { size_t k = strlen(t); memcpy(o, t, k); o += k; }
+		if (t) { size_t l = strlen(t); memcpy(o, t, l); o += l; }
 		else { memmove(o, s, (size_t)n); o += n; }
 	}
 	*o = 0;
+}
+void tl_true(char *o, size_t n, const char *s, int signs)
+{
+	size_t at = 0;
+	for (int k; *s; s += k) {
+		int i = tl_emoji_no(s);
+		char b[5];
+		const char *t = s;
+		cp_at(s, &k);
+		size_t l = (size_t)k;
+		if (i >= 0) {
+			uint32_t c = u16(tl_emoji + 2 + 2 * i);
+			if (c >= 0xF000) c += 0x10000;
+			if (signs) { t = sign_of(c); if (!t) t = "\xE2\x80\xA2"; }
+			else if (c < 0x10000) { snprintf(b, sizeof b, "%c%c%c", (int)(0xE0 | c >> 12), (int)(0x80 | (c >> 6 & 63)), (int)(0x80 | (c & 63))); t = b; }
+			else { snprintf(b, sizeof b, "%c%c%c%c", (int)(0xF0 | c >> 18), (int)(0x80 | (c >> 12 & 63)), (int)(0x80 | (c >> 6 & 63)), (int)(0x80 | (c & 63))); t = b; }
+			l = strlen(t);
+		}
+		if (at + l >= n) break;
+		memcpy(o + at, t, l);
+		at += l;
+	}
+	o[at] = 0;
 }
 const char *tl_info(const char *info, uint32_t *n)
 {

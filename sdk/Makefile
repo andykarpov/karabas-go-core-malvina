@@ -2028,14 +2028,15 @@ TELEGAAPP := apps/telega
 TELEGA_SRC ?= $(TELEGAAPP)/telega.c
 TELEGACORE_SRC ?= $(TELEGAAPP)/telegacore.c
 TELEGA_OUT ?= $(O4)/telega
-$(O4)/telega.mvx: $(TELEGAAPP)/telega.c $(TELEGAAPP)/telegacore.c $(TELEGAAPP)/telegacore.h $(O4)/libfujinet.a $(TELEGAAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/telega/package.txt tools/mkmvx2.py ld/os_mvx2.ld
+$(O4)/telega.mvx: $(TELEGAAPP)/telega.c $(TELEGAAPP)/telegacore.c $(TELEGAAPP)/telegacore.h $(TELEGAAPP)/emoji.S $(TELEGAAPP)/emoji.bin $(O4)/libfujinet.a $(TELEGAAPP)/icon.png os/exec/mvx2info.c $(OP)/crt0.o $(O2)/c.imp $(KB)/gfx.h $(KB)/wm.h $(KB)/ui.h $(KB)/exec.h $(KB)/dos.h $(KB)/locale.h $(KB)/net.h os/include/l10n.h os/include/theme.h os/include/about.h packages/telega/package.txt tools/mkmvx2.py ld/os_mvx2.ld
 	@$(MAKE) -s telega-mut TELEGA_SRC=$(TELEGAAPP)/telega.c TELEGACORE_SRC=$(TELEGAAPP)/telegacore.c TELEGA_OUT=$(O4)/telega
 telega-mut:
 	@mkdir -p $(TELEGA_OUT).d
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -I$(FUJI) -iquote $(TELEGAAPP) -c -o $(TELEGA_OUT).d/telega.o $(TELEGA_SRC)
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -iquote $(TELEGAAPP) -c -o $(TELEGA_OUT).d/telegacore.o $(TELEGACORE_SRC)
+	$(CC) $(ARCH) -DEMOJI_BIN='"$(TELEGAAPP)/emoji.bin"' -c -o $(TELEGA_OUT).d/emoji.o $(TELEGAAPP)/emoji.S
 	$(CC) $(OSCFLAGS) -Ios/include -I$(KB) -c -o $(TELEGA_OUT).d/mvx2info.o os/exec/mvx2info.c
-	$(O2LD) -o $(TELEGA_OUT).elf $(OP)/crt0.o $(TELEGA_OUT).d/telega.o $(TELEGA_OUT).d/telegacore.o $(TELEGA_OUT).d/mvx2info.o $(O4)/libfujinet.a $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld $(N1T)/tab/tls_imports.ld
+	$(O2LD) -o $(TELEGA_OUT).elf $(OP)/crt0.o $(TELEGA_OUT).d/telega.o $(TELEGA_OUT).d/telegacore.o $(TELEGA_OUT).d/emoji.o $(TELEGA_OUT).d/mvx2info.o $(O4)/libfujinet.a $(OPIMP) $(KB)/gfx_imports.ld $(KB)/wm_imports.ld $(KB)/ui_imports.ld $(KB)/locale_imports.ld $(KB)/net_imports.ld $(N1T)/tab/tls_imports.ld
 	python3 tools/mkmvx2.py $(TELEGA_OUT).elf $(TELEGA_OUT).mvx --name Telega --version "$(call PKGVER,telega)" --group internet --gui --icon $(TELEGAAPP)/icon.png --cross $(CROSS) --imp $(O2)/c.imp --imp $(KB)/exec.imp --imp $(KB)/dos.imp --imp $(KB)/gfx.imp --imp $(KB)/wm.imp --imp $(KB)/ui.imp --imp $(KB)/locale.imp --imp $(KB)/net.imp --imp $(N1T)/tab/tls.imp >/dev/null
 .PHONY: telega-mut
 
