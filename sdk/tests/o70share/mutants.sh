@@ -1,5 +1,8 @@
 # О70 o70share: the mutants (sourced by run.sh). cmutant: sharecore.c on the PC with smbclient, ~4 s each; mutant: share.c in the emulator
 cmutant "out of the folder by .."    's/if (cp\[i\] == .\..  *&& (k == 1.*/;/'
+cmutant "the pass opened"             's/^\t\t\tif (hidden(name.*//'
+cmutant "the pass listed"             's/if (!k || hidden(dd_e.name, strlen(dd_e.name)))/if (!k)/'
+cmutant "the pass by a dot"           's/^\twhile (n && (s\[n - 1\].*//'
 cmutant "read only: a write goes"    's/if (sh_readonly || !fd_write) return 1;/if (!fd_write) return 1;/; s/fd_write = !sh_readonly;/fd_write = 1;/; s/^\tif (sh_readonly) return 1;//; s/^\t\tif (sh_readonly) return 1;//'
 cmutant "read only: deleting goes"   's/^\tif (sh_readonly) return 1;//'
 cmutant "the stand-in not found"     's/if (stand_in(cp + i, k)) {/if (0) {/'

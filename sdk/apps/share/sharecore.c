@@ -110,6 +110,12 @@ static int stand_in(const char *cp, int n)      /* does it look like "name~1A2B.
 	}
 	return 0;
 }
+/* a secret of this machine's: the pass to the gateway's chats (apps/telega). For those outside there is no such file, in any folder */
+static int hidden(const char *s, size_t n)
+{
+	while (n && (s[n - 1] == '.' || s[n - 1] == ' ')) n--;  /* dos opens it by "telega.cfg." too */
+	return n == 10 && !strncasecmp(s, "telega.cfg", 10);
+}
 static struct mv_stat st;
 static int32_t look(const char *p) { st.size = sizeof st; return mv_stat(p, &st); }
 /* the last stand-in found: a file is asked about many times in a row */
@@ -150,6 +156,7 @@ static int path_in(const char *cp, uint32_t n, char *out)       /* the path on t
 				out[o] = 0;
 				if (r) real_name(out, cp + i, k, name, PATH - o - 1);
 			}
+			if (hidden(name, strlen(name))) return 0;
 			out[o] = '/';
 			o += 1 + (int)strlen(name);
 		}
@@ -280,7 +287,7 @@ static int do_list(const char *path, uint32_t skip, uint8_t *a, uint32_t *n)
 		}
 		dd_have = 0;
 		int k = sh_name_out(dd_e.name, b, sizeof b);
-		if (!k) continue;
+		if (!k || hidden(dd_e.name, strlen(dd_e.name))) continue;
 		if (dd_at < skip) { dd_at++; continue; }
 		if (o + 14 + (uint32_t)k > SH_ANS || (count && (uint32_t)(mv_time_us() / 1000) - t0 > 1000)) { dd_have = 1; break; }
 		uint8_t *p = a + o;

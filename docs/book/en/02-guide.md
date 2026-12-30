@@ -228,7 +228,7 @@ Mini G). Press "Turn on" and open the address from the window on a computer: `\\
 `smb://192.168.1.120/SD2` in Linux and macOS. Closing the window stops the server.
 
 - There is no password: while the server is on, the card is open to all in your network, the programs' settings in
-  `malvina/Settings` too. The tick "Read only" forbids changes from the network.
+  `malvina/Settings` too. Telega's pass to your chats (`telega.cfg`) is not given out: the folder does not show it. The tick "Read only" forbids changes from the network.
 - Windows 11 Pro does not let guests in until it is set up; the program's "Help" says how.
 - Copy from one computer at a time.
 - Are the times of files shifted on the computer? Choose your time zone in Settings, "Date & time"; it is needed with the
