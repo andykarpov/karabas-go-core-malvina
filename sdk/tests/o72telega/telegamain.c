@@ -210,6 +210,20 @@ int32_t k_init_task(void *arg)
 		quiet(8000);
 		at(WIN_W, WIN_H, 1);
 		pic("z1");
+		click(100, ROW(0));                     /* a photo, a file through it; none can be sent */
+		quiet(4000);
+		key(0x4D, 224);
+		quiet(8000);
+		pic("z2");
+		click(300, LAST_Y);
+		for (int k = 0; k < 1500 && !exists("/sd2/Downloads/gerbers.zip"); k++) quiet(20);
+		check("a file through the ZiFi32", right("/sd2/Downloads/gerbers.zip"), 421888);
+		quiet(9000);
+		click(SIDE + 27, 440);
+		quiet(500);
+		shot("z3", 0, 26, 800, 574);
+		key(40, 0);
+		quiet(300);
 		ends();
 		goto end;
 	}
