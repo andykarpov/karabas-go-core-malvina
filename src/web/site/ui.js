@@ -9,6 +9,7 @@ const say = (what, x) => {
   if (what === 'load') $('msg').textContent = T.load.replace('%', Math.round(x * 100) + ' %');
   if (what === 'on') { show('veil', false); show(['dot', 'sound', 'keysb', 'cardb', 'reset', 'kb', 'right'], true); }
   if (what === 'off') { show(['veil', 'go'], true); show('dot', false); $('msg').textContent = T.off; }
+  if (what === 'music') $('state').textContent = x ? T.music : 'Malvina ' + m.man.show;
   if (what === 'right') $('right').setAttribute('aria-pressed', x);
   if (['lost', 'other', 'nosave'].includes(what)) note(T[what]);
 };

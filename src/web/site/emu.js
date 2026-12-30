@@ -1,6 +1,7 @@
 // Malvina in the browser (О73): the disks, the pace, the picture, the keyboard and the mouse around malvina.wasm
 import Malvina from './malvina.js';
 import { Card, putFile } from './card.js';
+import { Gm } from './gm.js';
 
 // KeyboardEvent.code -> USB HID usage (as the board's keyboard sends it)
 const HID = { Enter: 40, Escape: 41, Backspace: 42, Tab: 43, Space: 44, Minus: 45, Equal: 46, BracketLeft: 47, BracketRight: 48,
@@ -104,7 +105,11 @@ export async function page(el, base, say) {
     await Promise.all(Array.from({ length: 8 }, next)).catch(() => say('lost'));
   }
   const cv = el.canvas, cx = cv.getContext('2d', { alpha: false });
-  let img = [], last = 0, owed = 0, off = false;
+  let img = [], last = 0, owed = 0, off = false, hold = false;   // hold: the machine waits for an instrument of the synth
+  let slow = 0, undrawn = 0;
+  const cost = [0, 0];                                  // ms: a frame of the machine, a picture
+  const gm = new Gm(man.gm || {}, get, on => { hold = on; clearTimeout(slow); if (on) slow = setTimeout(() => say('music', true), 400); else say('music', false); });
+  const post = b => snd.port.postMessage(b, [b.buffer]);
   const st = { frames: 0, shown: 0, cpu: 0, draw: 0 };
   function draw() {
     const at = M._web_picture(), w = M._web_width(), h = M._web_height();
@@ -184,22 +189,34 @@ export async function page(el, base, say) {
   function tick(now) {
     if (off) return;
     requestAnimationFrame(tick);
+    if (hold) { last = now; return; }
     owed = Math.min(owed + (last ? now - last : 0), 100);   // a hidden tab or a slow PC: not caught up
     last = now;
     let ran = 0;
     const t = performance.now();
-    while (owed > 0 && !off) {
+    while (owed > 0 && !off && !hold) {
       input();
       const us = M._web_frame();
-      const n = M._web_sound_take();
-      if (n && snd && ctx.state === 'running') { const a = M._web_sound() >> 1, b = new Int16Array(M.HEAPU8.buffer).slice(a, a + 2 * n); snd.port.postMessage(b, [b.buffer]); }
+      const n = M._web_sound_take(), k = M._web_midi_take();
+      if (snd && (n || k)) {
+        const a = M._web_sound() >> 1, b = new Int16Array(M.HEAPU8.buffer).slice(a, a + 2 * n), q = M._web_midi() >> 2;
+        const p = gm.frame(b, M.HEAPU32.slice(q, q + k));
+        if (p) { hold = true; p.then(() => { hold = false; if (ctx.state === 'running') post(b); }); }
+        else if (ctx.state === 'running') post(b);
+      }
       if (!us) { off = true; break; }
       owed -= us / 1000; ran++;
       if (performance.now() - t > 40) { owed = 0; break; }
     }
     const t1 = performance.now();
-    if (ran) { draw(); st.shown++; }
-    st.frames += ran; st.cpu += t1 - t; st.draw += performance.now() - t1;
+    // a program that takes all the time there is: fewer pictures, the sound goes on
+    const share = Math.min(6, Math.ceil(cost[1] / Math.max(1, 15.5 - cost[0])));
+    if (ran) cost[0] += ((t1 - t) / ran - cost[0]) * .05;
+    if ((undrawn += ran) >= share && undrawn) {
+      draw(); st.shown++; undrawn = 0;
+      const d = performance.now() - t1; cost[1] += (d - cost[1]) * .05; st.draw += d;
+    }
+    st.frames += ran; st.cpu += t1 - t;
     if (off) { say('off'); }
   }
   const run = () => { off = false; last = 0; owed = 0; cv.focus(); say('on'); requestAnimationFrame(tick); };
@@ -207,7 +224,7 @@ export async function page(el, base, say) {
   addEventListener('pagehide', () => card.save());
   // Ctrl+W closes a window of Malvina, in the browser the page: asked, while Ctrl is held
   addEventListener('beforeunload', e => { if (!off && !leaving && (held.has(224) || held.has(228))) { e.preventDefault(); letgo(); } });
-  return { M, man, disks, st, on, run, key, chord, card,
+  return { M, man, disks, st, on, run, key, chord, card, gm,
     get sound() { return gain ? gain.gain.value > 0 : null; },
     set sound(v) { if (gain) gain.gain.value = v ? 1 : 0; ctx?.resume().catch(() => { }); },
     soundStat: () => new Promise(f => { if (!snd) return f(null); snd.port.onmessage = e => f({ ...e.data, state: ctx.state }); snd.port.postMessage('stat'); }),
@@ -224,5 +241,5 @@ export async function page(el, base, say) {
     },
     async image() { await card.all(); return card.blob(); },
     async clear() { leaving = true; off = true; await card.clear(); location.reload(); },
-    reset() { M._web_reset(); if (off) run(); cv.focus(); } };
+    reset() { M._web_reset(); gm.reset(); if (off) run(); cv.focus(); } };
 }

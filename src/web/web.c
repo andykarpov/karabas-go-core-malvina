@@ -13,7 +13,7 @@
 machine_t *M;
 extern int (*pal_cycles)(void);
 
-static void sink(uint32_t lr);
+static void sink(uint32_t lr), msink(uint8_t b, double us);
 static uint32_t pics[2][800 * 600], *pic = pics[0];
 static int pic_w = 800, pic_h = 600, stopped;
 static time_t t0;                       /* the PC's time at the start */
@@ -38,6 +38,7 @@ EX void web_init(unsigned disk, unsigned sd2, double speed, const char *rtc)
 	M->med[0].present = 1; M->med[0].sectors = disk;
 	M->med[1].present = sd2 != 0; M->med[1].sectors = sd2;
 	snd_sink = sink;
+	midi_sink = msink;
 	blk_ext = blk;
 	blk_ext_speed = speed;
 	rtc_init();
@@ -82,6 +83,16 @@ static int snd_n;
 static void sink(uint32_t lr) { if (snd_n < 9600) { snd_buf[2 * snd_n] = (int16_t)(lr >> 16); snd_buf[2 * snd_n++ + 1] = (int16_t)lr; } }
 EX int16_t *web_sound(void) { return snd_buf; }
 EX int web_sound_take(void) { int n = snd_n; snd_n = 0; return n; }
+/* the bytes for the board's MIDI synth of the same time: (the frame in web_sound << 8 | byte), for synth.c */
+static uint32_t midi_buf[1024];
+static int midi_n;
+static void msink(uint8_t b, double us)
+{
+	double f = snd_n - ((double)M->snd_pos - us * .048);
+	if (midi_n < 1024) midi_buf[midi_n++] = (uint32_t)(f < 0 ? 0 : f > snd_n ? snd_n : f) << 8 | b;
+}
+EX uint32_t *web_midi(void) { return midi_buf; }
+EX int web_midi_take(void) { int n = midi_n; midi_n = 0; return n; }
 
 /* the picture and which rows of it are not as in the one before (web_first .. web_last, first > last: none) */
 static int row0, row1;

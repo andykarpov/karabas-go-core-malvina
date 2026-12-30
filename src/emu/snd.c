@@ -196,6 +196,7 @@ static void wav_header(FILE *f, uint32_t frames)
 }
 
 void (*snd_sink)(uint32_t lr);
+void (*midi_sink)(uint8_t b, double us);         /* О73.4: a byte left for the synth at this time */
 int (*snd_esp_src)(int16_t *l, int16_t *r);
 
 void snd_open_wav(const char *path)
@@ -241,6 +242,7 @@ void snd_update(void)
 	}
 	while (M->midi_count && now >= M->midi_done_us) {
 		if (M->midi_out) { fprintf(M->midi_out, "%02X\n", M->midi_fifo[M->midi_head]); fflush(M->midi_out); }
+		if (midi_sink) midi_sink(M->midi_fifo[M->midi_head], M->midi_done_us);
 		M->midi_head = (M->midi_head + 1) % 16;
 		M->midi_count--;
 		M->midi_done_us += 320.0;
