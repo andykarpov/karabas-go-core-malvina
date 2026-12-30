@@ -701,6 +701,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             r = telega().answer(path, q, body)
             what = '%d bytes' % (r[2] if len(r) > 2 else len(r[0]))
+        except ImportError:                     # no Telethon, or not its files
+            r, what = (b'TG 1 off\n' if path == '/g/v' else b'TG off\n', 'text/plain; charset=utf-8'), 'no Telethon'
         except Exception as e:
             r = b'TG net\n', 'text/plain; charset=utf-8'
             what = 'error %s line %s' % (type(e).__name__, traceback.extract_tb(e.__traceback__)[-1].lineno)
@@ -715,6 +717,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(b)
         except Exception:                       # gone away, or a file cut half way: the length tells
             pass
+        finally:
+            if len(r) > 2 and hasattr(r[0], 'close'):
+                r[0].close()
         self.close_connection = True
 
     def do_POST(self):
@@ -728,7 +733,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.close_connection = True
             return
         q = dict(urllib.parse.parse_qsl(u.query, keep_blank_values=True))
-        known = telega().machines.known(q.get('k'))
+        known = tg.Machines().known(q.get('k'))
         body, left = [], int(n)
         try:
             while left:                         # read to the end always: else the machine sees a cut connection, not the answer

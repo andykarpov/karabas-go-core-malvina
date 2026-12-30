@@ -15,13 +15,14 @@ Telegram is tgnet.py (Telethon), in the tests fake.py: "the wire" below. Nothing
   GET /g/f?c=CHAT&m=MESSAGE                  the file
 
 An answer begins with "TG ok EPOCH SEQ UNREAD MORE" (MORE 1: ask again at once), else one line says why: "TG token" (not paired), "TG code"
-(wrong, or over), "TG again" (the gateway started anew: begin from SEQ 0; nothing was sent), "TG login", "TG net", "TG wait SECONDS", "TG no"
+(wrong, or over), "TG again" (the gateway started anew: begin from SEQ 0; nothing was sent), "TG login", "TG off" (no Telethon there), "TG net", "TG wait SECONDS", "TG no"
 (not allowed), "TG gone", "TG big", "TG part" (the parts are not whole), "TG busy" (still being done: ask the same again), "TG bad".
   c ID KIND FLAGS UNREAD TIME TAB title TAB who TAB what TAB info TAB text     a chat: KIND u g c s (saved), - (no more); FLAGS 1 pinned, 2 muted,
                                                                 4 one may not write there; then its last message
   m ID FLAGS TIME REPLY TAB who TAB what TAB info TAB rwho TAB rwhat TAB rtext TAB text    FLAGS 1 mine, 2 read, 4 edited, 8 a word of the system
   d ID                                                        a message deleted
-WHAT: "" text, photo W H, file SIZE NAME, sticker, voice S, audio S, video S, round S, gif, poll, place, contact, call, other.
+WHAT: "" text, photo W H, file SIZE NAME, sticker SIGN, voice S, audio S, video S, round S, gif, poll, place, contact NAME, call S, other; of the system: pin, joined,
+left, added NAMES, removed NAME, title NEW, created TITLE, newphoto, call S, other; none of these: its words are in the text.
 IDs are to be kept as text (chats: up to 16 digits and a sign). TIME: seconds since 1970 by this computer's wall clock. A line's end, a tab and
 a backslash in a field are escaped by a backslash."""
 import base64
@@ -211,10 +212,10 @@ class Store:
                     m['read'], m['ver'] = True, self.touch()
 
     def deleted(self, chat, ids):
-        """chat None: Telegram does not say where; the numbers are common to all but the channels (-100...)"""
+        """chat None: Telegram does not say where; the numbers are common to all but the channels (-10**12 - ID)"""
         with self.lock:
             for c, t in self.talk.items():
-                if c == str(chat) or chat is None and not c.startswith('-100'):
+                if c == str(chat) or chat is None and int(c) > -10 ** 12:
                     for i in ids:
                         if i in t:
                             t[i] = {'id': i, 'gone': True, 'ver': self.touch()}
@@ -286,7 +287,7 @@ class Telega:
         if not self.machines.known(q.get('k')):
             raise No('token')
         if self.state() != 'ready':
-            raise No('login')
+            raise No('net' if self.state() == 'wait' else 'login')
         chat = q.get('c', '')
         if chat and not ID.fullmatch(chat):
             raise No('bad')

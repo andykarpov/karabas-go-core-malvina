@@ -228,6 +228,8 @@ def telegram(t, wrong=''):
             '' if n else ' class="main"', t['tg_new'], '<button data-tg="forget">%s</button>' % t['tg_forget'] if n else '', t['tg_leave'], t['tg_safe'])
     else:
         s += '<p class="dim">%s</p>' % t['tg_wait' if st == 'wait' else 'tg_off']
+        if st == 'wait':                        # no net, or a session that never answers: a way out
+            s += '<div class="bt"><button data-tg="leave">%s</button></div>' % t['tg_leave']
     return '<div class="tg">%s</div>' % s
 
 

@@ -178,6 +178,24 @@ try:
             check('it ended', g.wait(20), 0)
         except subprocess.TimeoutExpired:
             check('it ended', 'no', 0)
+        # as people start it, without the made-up Telegram: a ready program must have Telethon inside. Not signed in: it connects to nothing
+        try:
+            import telethon     # noqa: F401
+            has = True
+        except ImportError:
+            has = not app.endswith('.py')
+        i = run.index('--telegram')
+        env['HOME'] = env['APPDATA'] = os.path.join(home.name, 'new')
+        os.mkdir(env['HOME'])
+        g = subprocess.Popen(run[:i] + run[i + 2:], stdout=out, stderr=subprocess.STDOUT, env=env)
+        for i in range(300):
+            try:
+                ask('/v')
+                break
+            except OSError:
+                time.sleep(0.2)
+        check('Telegram itself: %s' % ('there' if has else 'no Telethon'), ask('/g/v'), b'TG 1 key\n' if has else b'TG 1 off\n')
+        check('the page says so', (at_step(own('/page')[1]), 'Telethon' in own('/page')[1]), (['id', 'hash'], False) if has else ([], True))
 except Exception as e:
     check('all went', repr(e), 'ok')
 finally:
