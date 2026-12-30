@@ -1,13 +1,13 @@
 // Malvina in the browser (О73): the page's buttons. The words are the page's own: <script type=application/json id=mv-text>
 import { page } from './emu.js';
-const $ = i => document.getElementById('mv-' + i), T = JSON.parse($('text').textContent), base = $('text').dataset.base || './';
+const $ = i => document.getElementById('mv-' + i), T = JSON.parse($('text').textContent), { base = './', files } = $('text').dataset;
 const root = $('emu'), cv = $('cv'), typing = $('typing');
 let m = null;
 const show = (i, v) => { for (const e of [].concat(i)) $(e).hidden = !v; };
 const note = s => { $('note').textContent = s || ''; };
 const say = (what, x) => {
   if (what === 'load') $('msg').textContent = T.load.replace('%', Math.round(x * 100) + ' %');
-  if (what === 'on') { show('veil', false); show(['dot', 'sound', 'keysb', 'cardb', 'reset', 'kb', 'right'], true); }
+  if (what === 'on') { show('veil', false); $('veil').style.background = ''; show(['dot', 'sound', 'keysb', 'cardb', 'reset', 'kb', 'right'], true); }
   if (what === 'off') { show(['veil', 'go'], true); show('dot', false); $('msg').textContent = T.off; }
   if (what === 'music') $('state').textContent = x ? T.music : 'Malvina ' + m.man.show;
   if (what === 'right') $('right').setAttribute('aria-pressed', x);
@@ -18,7 +18,7 @@ $('go').onclick = async () => {
   show('go', false);
   if (m) { m.reset(); return; }
   $('msg').textContent = T.load.replace('%', '');
-  try { m = window.malvina = await page({ canvas: cv, typing }, base, say); $('state').textContent = 'Malvina ' + m.man.show; m.run(); if (m.sound === null) show('sound', false); }
+  try { m = window.malvina = await page({ canvas: cv, typing }, base, say, files); $('state').textContent = 'Malvina ' + m.man.show; m.run(); if (m.sound === null) show('sound', false); }
   catch (e) { console.error(e); show('go', true); $('msg').textContent = T.fail + ' ' + e.message; }
 };
 $('sound').onclick = () => { m.sound = !m.sound; $('sound').textContent = m.sound ? T.sound_on : T.sound_off; cv.focus(); };

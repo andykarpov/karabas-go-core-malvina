@@ -79,8 +79,8 @@ export async function machine(m, get, opt = {}) {
   return { M, disks, on };
 }
 
-// el: canvas, typing (a field for a phone's keyboard); base: where files/ and disk.json are. Called in a click: the sound may start
-export async function page(el, base, say) {
+// el: canvas, typing (a field for a phone's keyboard); base: where disk.json is; files: the folder of the pieces. Called in a click: the sound may start
+export async function page(el, base, say, files = base + 'files/') {
   let ctx = null, snd = null, gain = null;
   try { ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' }); ctx.resume().catch(() => { }); } catch (e) { console.warn(e); }
   const sound = ctx?.audioWorklet?.addModule(new URL('./worklet.js', import.meta.url)).then(() => {
@@ -90,7 +90,7 @@ export async function page(el, base, say) {
   const man = await (await fetch(base + 'disk.json')).json();
   const get = async n => {
     for (let t = 0; ; t++) {
-      try { const r = await fetch(base + 'files/' + n); if (!r.ok) throw new Error(r.status); return await gunzip(await r.arrayBuffer()); }
+      try { const r = await fetch(files + n); if (!r.ok) throw new Error(r.status); return await gunzip(await r.arrayBuffer()); }
       catch (e) { if (t === 3) throw e; await new Promise(f => setTimeout(f, 500 << t)); }
     }
   };

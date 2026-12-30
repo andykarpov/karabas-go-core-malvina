@@ -21,3 +21,8 @@
 #mv-emu:fullscreen #mv-scr,#mv-emu.mv-big #mv-scr{width:min(100vw,133.333vh - 66px);align-self:center}
 .mv-touch{display:none}
 @media(pointer:coarse){.mv-touch{display:inline-block}.mv-desk{display:none}#mv-bar button{padding:7px 12px}#mv-bar i{display:none}.mv-st{flex:100%}}
+/* the page of the site around it */
+#mv-veil{background-size:cover}
+.mv-page{width:min(802px,100%);margin:0 auto}
+.mv-page h1{font-size:clamp(1.5rem,6vw,2.3rem);margin:.6em 0 .25em}.mv-page .lead{margin:0 0 1.2em;font-size:1.08rem}
+@media(max-width:840px){.mv-page #mv-emu{margin-inline:-20px;border-inline:0}}
