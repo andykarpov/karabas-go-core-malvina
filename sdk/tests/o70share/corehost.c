@@ -196,6 +196,7 @@ int main(int c, char **v)
 	signal(SIGTERM, leave);
 	sh_start("/sd2");
 	sh_readonly = c > 3;
+	sh_zone = getenv("SH_ZONE") ? atoi(getenv("SH_ZONE")) : 0;
 	if (send(sock, "\3\0\0\0SD2", 7, 0) != 7) return 1;
 	printf("READY\n");
 	uint8_t h[5];

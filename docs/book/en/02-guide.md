@@ -231,6 +231,8 @@ Mini G). Press "Turn on" and open the address from the window on a computer: `\\
   `malvina/Settings` too. The tick "Read only" forbids changes from the network.
 - Windows 11 Pro does not let guests in until it is set up; the program's "Help" says how.
 - Copy from one computer at a time.
+- Are the times of files shifted on the computer? Choose your time zone in Settings, "Date & time"; it is needed with the
+  board's clock in local time too.
 
 ## Settings
 

@@ -1,5 +1,5 @@
-ver 1
-show 1.0
+ver 2
+show 1.0.1
 os 0.34
 kind net
 name File Sharing

@@ -78,6 +78,8 @@ static int32_t serve(void *arg)
 	}
 	int32_t fd = r ? r : stop ? MV_EINTR : mv_net_module(smb_elf, (uint32_t)(smb_elf_end - smb_elf), NAME);
 	if (fd >= 0) {
+		struct mv_locale_cfg lc = { .size = sizeof lc };        /* a clock in local time: the zone is only for those outside */
+		sh_zone = mv_locale_get(&lc) == 0 && lc.rtc == MV_RTC_LOCAL ? lc.tz : 0;
 		sh_start(ROOT);
 		if (!stop) state = S_ON;
 		for (;;) {

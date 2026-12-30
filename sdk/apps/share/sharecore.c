@@ -159,8 +159,10 @@ static int path_in(const char *cp, uint32_t n, char *out)       /* the path on t
 }
 
 /* ---------------------------------------------------------------- the time: FAT's fields in UTC (the server reads them so) */
+volatile int32_t sh_zone;
 static void fat_of(int64_t t, uint8_t *time, uint8_t *date)
 {
+	t -= sh_zone;
 	if (t < 315532800) t = 315532800;                       /* 1980 */
 	if (t > 4354819198) t = 4354819198;                     /* 2107 */
 	uint32_t s = (uint32_t)(t % 86400), z = (uint32_t)(t / 86400) + 719468;         /* days from 1 March 0 */
@@ -177,7 +179,7 @@ static int64_t of_fat(uint32_t time, uint32_t date)
 	y -= m <= 2;
 	int32_t e = y / 400, yo = y - e * 400, doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
 	int64_t days = (int64_t)e * 146097 + yo * 365 + yo / 4 - yo / 100 + doy - 719468;
-	return days * 86400 + (time >> 11) * 3600 + (time >> 5 & 63) * 60 + (time & 31) * 2;
+	return days * 86400 + (time >> 11) * 3600 + (time >> 5 & 63) * 60 + (time & 31) * 2 + sh_zone;
 }
 
 /* ---------------------------------------------------------------- what is open */

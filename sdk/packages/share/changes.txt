@@ -1,3 +1,7 @@
+= 1.0.1 2026-12-30
+The times of files are right on the PC with the board's clock in local time too: the zone of the Settings is taken.
+ru Время файлов на ПК верное и при местных часах платы: берётся пояс из «Настроек».
+uk Час файлів на ПК правильний і з місцевим годинником плати: береться пояс із «Налаштувань».
 = 1.0 2026-12-28
 The first version: the card SD2 as a folder of the home network, to read and to write.
 ru Первая версия: карта SD2 как папка домашней сети, чтение и запись.
