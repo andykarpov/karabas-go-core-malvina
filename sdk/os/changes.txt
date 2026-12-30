@@ -1,5 +1,12 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.35 2026-12-30
+Telega 1.0 is in the image: chats of Telegram through the gateway on your computer (version 1.1 of it).
+ru В образе «Телега» 1.0: чаты Telegram через шлюз на компьютере (нужен шлюз 1.1).
+uk В образі «Телега» 1.0: чати Telegram через шлюз на комп’ютері (потрібен шлюз 1.1).
+File Sharing 1.0.1: the times of files are right with the board's clock in local time too.
+ru «Общий доступ» 1.0.1: время файлов верное и при местных часах платы.
+uk «Спільний доступ» 1.0.1: час файлів правильний і з місцевим годинником плати.
 = 0.34 2026-12-30
 File Sharing 1.0 is in the image: the card SD2 as a folder of the home network. Needs the ZiFi32.
 ru В образе «Общий доступ» 1.0: карта SD2 как папка домашней сети. Нужен ZiFi32.

@@ -21,7 +21,7 @@ The gateway has been checked with Malvina on Linux. On Windows and macOS it pass
 
 ## The ready program
 
-Download the file for your system from the release ["The gateway of Burrow" 1.0](https://github.com/andykarpov/karabas-go-core-malvina/releases/tag/gate-v1.0):
+Download the file for your system from the release ["The Malvina gateway" 1.1](https://github.com/andykarpov/karabas-go-core-malvina/releases/tag/gate-v1.1):
 
 | System | File |
 |---|---|

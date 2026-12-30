@@ -21,7 +21,7 @@
 
 ## Готовая программа
 
-Скачайте файл для своей системы из выпуска [«Шлюз „Норки“» 1.0](https://github.com/andykarpov/karabas-go-core-malvina/releases/tag/gate-v1.0):
+Скачайте файл для своей системы из выпуска [«Шлюз Malvina» 1.1](https://github.com/andykarpov/karabas-go-core-malvina/releases/tag/gate-v1.1):
 
 | Система | Файл |
 |---|---|
