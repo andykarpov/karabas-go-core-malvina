@@ -2,6 +2,7 @@
 """О60: the gateway with a living browser, no Internet: test_chrome.py [app.py, or the ready program] (exit 1: wrong). ~10 s
 Alone: gate.py. With a program: its page too: who may see it, "start with the computer", a second start, "stop"."""
 import http.server
+import json
 import os
 import re
 import socket
@@ -60,7 +61,8 @@ with socket.socket() as s:
 home = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)      # what "start with the computer" writes goes there (Windows: the registry)
 env = {**os.environ, 'PYTHONUNBUFFERED': '1', 'HOME': home.name}
 env.pop('XDG_CONFIG_HOME', None)
-run += ['--port', str(port), '--bind', '127.0.0.1', '--allow-private'] + (['--background'] if app else ['--chrome', os.environ['GATE_BROWSER']] if os.environ.get('GATE_BROWSER') else [])
+env.update(O72_STATE='key', APPDATA=home.name)
+run += ['--port', str(port), '--bind', '127.0.0.1', '--allow-private'] + (['--background', '--telegram', os.path.join(HERE, '..', '..', 'sdk', 'tests', 'o72telega', 'fake.py')] if app else ['--chrome', os.environ['GATE_BROWSER']] if os.environ.get('GATE_BROWSER') else [])
 out = open(os.path.join(home.name, 'said.txt'), 'wb')
 g = subprocess.Popen(run, stdout=out, stderr=subprocess.STDOUT, env=env)
 
@@ -88,9 +90,9 @@ def tiles(b):
     return h[0], h[2], h[5], r[0][j + 2:j + 2 + k].decode(), len(r) - 1, struct.unpack('>%dH' % c, r[1][8:8 + 2 * c]) if c else ()
 
 
-def own(path, method='GET', **h):
+def own(path, method='GET', body=None, **h):
     """the program's page: (status, the text)"""
-    r = urllib.request.Request('http://127.0.0.1:%d%s' % (port, path), method=method, headers={k.replace('_', '-'): v for k, v in h.items()})
+    r = urllib.request.Request('http://127.0.0.1:%d%s' % (port, path), body, method=method, headers={k.replace('_', '-'): v for k, v in h.items()})
     try:
         with urllib.request.urlopen(r, timeout=20) as a:
             return a.status, a.read().decode()
@@ -127,12 +129,49 @@ try:
     if app:
         st, b = own('/', Accept_Language='ru-RU,ru;q=0.9')
         word = (re.search("'X-Gate':'([0-9a-f]{32})'", b) or [0, ''])[1]
-        check('its page', (st, 'Шлюз «Норки»' in b, 'Ещё не обращалась' in b, 'id="auto"' in b), (200, True, True, True))
-        check('in English', 'The gateway of Burrow' in own('/', Accept_Language='de')[1], True)
+        check('its page', (st, 'Шлюз Malvina' in b, 'Ещё не обращалась' in b, 'id="auto"' in b), (200, True, True, True))
+        check('in English', 'The Malvina gateway' in own('/', Accept_Language='de')[1], True)
         check('by a name of another', own('/', Host='evil.example:%d' % port)[0], 403)
         check('to press without the word', (own('/stop', 'POST')[0], own('/auto?on', 'POST', X_Gate='0' * 32)[0]), (403, 403))
         check('start with the computer', [' checked' in own(p, 'POST', X_Gate=word)[1] for p in ('/auto?on', '/auto?off')], [True, False])
         check('nothing left of it', [f for _, _, fs in os.walk(home.name) for f in fs if 'gate' in f and f.endswith(('.desktop', '.plist'))], [])
+        # О72: signing in to Telegram, a step at a time (the made-up one)
+        def tel(what, **v):
+            return own('/telegram?' + what, 'POST', json.dumps(v).encode(), X_Gate=word)[1]
+
+        def at_step(b):
+            return re.findall('<input name="([a-z]+)"', b)
+
+        check('Telegram: without the word', own('/telegram?pair', 'POST', b'{}', X_Gate='0' * 32)[0], 403)
+        check('the key first', at_step(own('/page')[1]), ['id', 'hash'])
+        b = tel('key', id='12', hash='x')
+        check('not a key', ('This key is not right' in b, at_step(b)), (True, ['id', 'hash']))
+        check('a key: the number', at_step(tel('key', id=' 1234567 ', hash='0123456789ABCDEF' * 2)), ['phone'])
+        check('a wrong number', 'does not know this number' in tel('phone', phone='12'), True)
+        check('too many tries', 'asks to wait: 24 h' in tel('phone', phone='+000'), True)
+        check('the code', at_step(tel('phone', phone='+48 (600) 700-800')), ['code'])
+        check('a step not asked for', at_step(tel('password', password='one two')), ['code'])
+        check('a wrong code', 'The code is wrong' in tel('code', code='11111'), True)
+        b = tel('code', code='00000')
+        check('an old code: the number again', ('The code is over' in b, at_step(b)), (True, ['phone']))
+        check('back', at_step(tel('phone', phone='+48600700800') and tel('back')), ['phone'])
+        tel('phone', phone='+48600700800')
+        check('the password', at_step(tel('code', code='123 45')), ['password'])
+        check('a wrong password', 'The password is wrong' in tel('password', password='onetwo'), True)
+        b = tel('password', password='one two')
+        check('signed in', ('Signed in' in b, at_step(b), 'class="code"' in b), (True, [], False))
+        code = (re.search('class="code">([0-9 ]{9})<', tel('pair')) or [0, ''])[1]
+        check('the code stays on the page', code in own('/page')[1] and code != '', True)
+        key = ask('/g/pair', c=code, w='Malvina').decode().split()[-1]
+        check('the machine asks', ask('/g/s', k=key, a=0)[:6], b'TG ok ')
+        b = own('/page')[1]
+        check('a code used is shown no more', ('Connected machines: 1' in b, code in b), (True, False))
+        check('disconnected', ('Connected machines' in tel('forget'), ask('/g/s', k=key, a=0).strip()), (False, b'TG token'))
+        check('signed out', at_step(tel('leave')), ['phone'])
+        out.flush()
+        with open(out.name, encoding='utf-8', errors='replace') as f:
+            said = f.read()
+        check('nothing of it in what it says', [x for x in ('600700800', '12345', 'one two', key, code, '0123456789') if x in said], [])
         check('a second start goes away', subprocess.run(run, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, timeout=60).returncode, 0)
         check('stop', own('/stop', 'POST', X_Gate=word)[0], 200)
         try:

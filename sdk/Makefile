@@ -84,7 +84,7 @@ CHECK_TESTS := ktest gdbtest loadtest heaptest libctable o2mutants o2proc import
 	o3sd2 o3board o4gfx o4wm o4ev o4bake o4drag o4font o4deco o4desk \
 	o4menu o6menu o6sys o6dock o6clock o4tab o4ui o6ui o6vol \
 	o6locale o6files o6settings o6en o6long o7snd o7midi o7img o7ui o7mod \
-	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi o70mod o70share o70ftp o70ssh o70trace n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o59tiles o5pipe \
+	o7view o7play o7set o7vol o8mvp o51pak loadertest o8boot o47diag o9sc o9mc b1calc b1watch b1note b1clock b1paint b1mon b1chars b1shot b1mines b1cards b1fifteen b2load b3less n1net n1sock n1tlsc n1zifi o70mod o70share o70ftp o70ssh o70trace o72telega n2play n23play n30full n32audius n33audius n34own o6icons o24pkg o24core o24cat n15net n16cmd n16irc o37burrow o59web o59tiles o5pipe \
 	o5pty o5vt o5term o5lua o5shlang o5sh o5cmdhost o5cmd o10lang o10basic o10ui o11lua o11lang o11ui o18mcode o19llm o21games o21ships o21durak o21chess o21checkers o21corners o21gomoku o21nardy o21tictac o22boot o23state o25dev o25app o26auto o27look o28power o31about o31start o31sys o31inst o39bar o41weather o42dock o46plasma o46videotex o49bbs o65news o64mesh o67tnfs o67zx o68mail o53rip o54nap apptemplatetest
 CHECK_J ?= 1
 check: all $(EMU)
@@ -1474,6 +1474,10 @@ $(N1Z)/o70trace.mvx: $(O70T)/tracemain.c $(N1Z)/n1zifi.mvx $(KOBJ) $(KHDR) $(DOS
 o70trace: $(N1Z)/o70trace.mvx $(N1Z)/disk.img $(EMU) $(O5C)/traceroute.mvx $(wildcard $(O70T)/* $(TRACEMOD)/*)
 	@$(O70T)/run.sh $(N1Z) $(N1Z)/disk.img $(EMU) $(O5C)/traceroute.mvx
 .PHONY: o70trace
+# О72 o72telega: the gateway's part of «Телега» on the PC (tools/gate/tg.py, a made-up Telegram)
+o72telega: $(wildcard tests/o72telega/* ../tools/gate/*.py)
+	tests/o72telega/run.sh
+.PHONY: o72telega
 
 # Н2.2 n2play: the ZiFi32's sound of the net task (mv_net_play ...) against the emulator's ZiFi32 (its player, tracker,
 # radio) and the HTTP server of n1zifi

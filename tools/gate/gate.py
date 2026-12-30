@@ -9,6 +9,7 @@
   GET /p?...                  the page as a picture in tiles, by a living Chrome: tiles.py
   GET /v                      "GATE 2 pictures" or "GATE 2 text" (no Chrome): the answer to «Check» in Burrow
   GET /i?u=ADDRESS[&b=1]      a picture: PNG, 256 colours, within 320 x 240 (b=1: 690 wide)
+  GET /g/...                  the chats of Telegram for «Телега» (Telega): tg.py; only for a machine paired by a code
 
 Needs python3-lxml, python3-pil; Google Chrome or Chromium for the pages built by scripts (without it: as they are).
 It answers only to private addresses, asks only public ones (also after a redirect, and for all that Chrome asks: by a filter
@@ -47,7 +48,7 @@ MAXIN, MAXPIC = 8 << 20, 16 << 20
 PART, PARTS = 40000, 20                         # bytes of a part of a page (on the board 35-43 KB/s, but the 68000 lays it out), the most parts
 TILL = 40                                       # seconds for an answer: Burrow gives up after 60 of silence
 Image.MAX_IMAGE_PIXELS = 40000000
-ARGS = argparse.Namespace(allow_private=False, chrome=None, proxy=0, pages=None)
+ARGS = argparse.Namespace(allow_private=False, chrome=None, proxy=0, pages=None, telegram=None)
 CTX = ssl.create_default_context()
 
 
@@ -637,6 +638,10 @@ def picture(url, big):
     _, typ, _, b, st = fetch(url, MAXPIC, 'image/png,image/jpeg,image/gif,image/webp;q=0.9,*/*;q=0.1')
     if st != 200:
         raise Gone('status %d' % st)
+    return shrunk(b, big)
+
+
+def shrunk(b, big):
     try:
         im = Image.open(io.BytesIO(b))
         im.draft('RGB', (690, 2000) if big else (320, 240))
@@ -656,18 +661,97 @@ def picture(url, big):
         im = im.resize((im.width * 4 // 5, im.height * 4 // 5))
 
 
+TG = None                                       # tg.Telega; made at the start, or at the first question
+TG_LOCK = threading.Lock()
+
+
+def wire():
+    if ARGS.telegram:
+        space = {'__name__': 'fake'}
+        with open(ARGS.telegram, encoding='utf-8') as src:
+            exec(compile(src.read(), ARGS.telegram, 'exec'), space)
+        return space['Wire']()
+    import tgnet
+    return tgnet.Wire()
+
+
+def telega():
+    global TG
+    with TG_LOCK:
+        if not TG:
+            import tg
+            TG = tg.Telega(wire())
+        return TG
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     server_version, sys_version = 'gate', ''
     timeout = 20
 
-    def do_GET(self):
+    def near(self):
         ip = ipaddress.ip_address(self.client_address[0])
         ip = getattr(ip, 'ipv4_mapped', None) or ip
-        if not (ip.is_private or ip.is_loopback):
+        if ip.is_private or ip.is_loopback:
+            return True
+        self.close_connection = True
+        return False
+
+    def chats(self, path, q, body=None):
+        t = time.time()
+        try:
+            r = telega().answer(path, q, body)
+            what = '%d bytes' % (r[2] if len(r) > 2 else len(r[0]))
+        except Exception as e:
+            r = b'TG net\n', 'text/plain; charset=utf-8'
+            what = 'error %s line %s' % (type(e).__name__, traceback.extract_tb(e.__traceback__)[-1].lineno)
+        print('/g %s %.1f s' % (what, time.time() - t), flush=True)     # not who, not what
+        try:
+            self.send_response(200)
+            self.send_header('Content-Type', r[1])
+            self.send_header('Content-Length', str(r[2] if len(r) > 2 else len(r[0])))
+            self.send_header('Connection', 'close')
+            self.end_headers()
+            for b in r[0] if len(r) > 2 else r[:1]:
+                self.wfile.write(b)
+        except Exception:                       # gone away, or a file cut half way: the length tells
+            pass
+        self.close_connection = True
+
+    def do_POST(self):
+        """a file for a chat; its length is told before"""
+        if not self.near():
+            return
+        import tg
+        u = urllib.parse.urlsplit(self.path)
+        n = self.headers.get('Content-Length') or ''
+        if u.path != '/g/u' or not re.fullmatch('[0-9]{1,9}', n):
             self.close_connection = True
+            return
+        q = dict(urllib.parse.parse_qsl(u.query, keep_blank_values=True))
+        known = telega().machines.known(q.get('k'))
+        body, left = [], int(n)
+        try:
+            while left:                         # read to the end always: else the machine sees a cut connection, not the answer
+                b = self.rfile.read(min(left, 65536))
+                if not b:
+                    break
+                left -= len(b)
+                if known and int(n) <= tg.FILE:
+                    body.append(b)
+        except OSError:
+            pass
+        if left:
+            self.close_connection = True
+            return
+        self.chats(u.path, q, b''.join(body) if int(n) <= tg.FILE else None)
+
+    def do_GET(self):
+        if not self.near():
             return
         u = urllib.parse.urlsplit(self.path)
         q = dict(urllib.parse.parse_qsl(u.query, keep_blank_values=True))
+        if u.path.startswith('/g/'):
+            return self.chats(u.path, q)
         lang = q.get('l') if q.get('l') in WORDS else 'en'
         me = self.headers.get('Host') or ''
         if not re.fullmatch(r'[\w.:\[\]-]{1,100}', me):       # the ZiFi32 may tell none: then the address asked
@@ -727,8 +811,19 @@ def main():
     a.add_argument('--chrome', help='the browser\'s program (else found by itself)')
     a.add_argument('--allow-private', action='store_true', help='also addresses of the home network (the tests)')
     a.add_argument('--pages', help='a Python file whose Pages() draws instead of Chrome (the tests)')
+    a.add_argument('--telegram', help='a Python file whose Wire() stands for Telegram (the tests)')
+    a.add_argument('--telegram-login', action='store_true', help='sign in to Telegram here in the terminal (the gateway stopped), then end')
+    a.add_argument('--telegram-code', action='store_true', help='a new code for Telega on Malvina, good for 5 minutes, then end')
     v = a.parse_args()
-    ARGS.allow_private = v.allow_private
+    ARGS.allow_private, ARGS.telegram = v.allow_private, v.telegram
+    if v.telegram_login:
+        import tg
+        sys.exit(not tg.terminal(wire()))
+    if v.telegram_code:
+        import tg
+        c = tg.Machines().code()
+        print('%s %s' % (c[:4], c[4:]))
+        return
     if v.pages:
         space = {}
         with open(v.pages, encoding='utf-8') as src:
