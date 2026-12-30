@@ -137,6 +137,8 @@ Network (Wi-Fi of the ESP32 / ZiFi32): Settings, Network. Programs, Internet: Bu
 terminal of PLATO, the learning network of the 1970s: choose IRATA.ONLINE; its line in the list has the guest's name), Videotex (viewdata pages of the 1980s: NXtel, Telstar, TeeFax),
 BBS (a telnet terminal for bulletin boards with ANSI pictures, RIPscrip and NAPLPS graphics, files by ZMODEM),
 News (world news in nine topics from the FujiNews server of the FujiNet project, in English),
+File Sharing (SD card 2 as a folder of your home network, by the ZiFi32 only; no password: while it is on, the whole card is
+open to everybody in that network, the settings too),
 Mesh Chat (messages by radio through a Meshtastic node, LoRa, plugged into the USB).
 The games with an opponent (Chess, Checkers, Corners, Gomoku, Battleship, Durak, Nardy, Noughts and crosses): against
 the computer, two players at one machine, or over the network by an invitation code. A network game goes through

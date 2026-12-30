@@ -1,5 +1,15 @@
 # Malvina: the system's releases, the newest first (docs/PLAN.md, the GitHub releases). The Catalogue of programs shows them
 # in the row "Malvina", «История изменений…» (tools/mkcatalog.py --os-changes). A change: the English line, then "ru", "uk".
+= 0.34 2026-12-30
+File Sharing 1.0 is in the image: the card SD2 as a folder of the home network. Needs the ZiFi32.
+ru В образе «Общий доступ» 1.0: карта SD2 как папка домашней сети. Нужен ZiFi32.
+uk В образі «Спільний доступ» 1.0: картка SD2 як тека домашньої мережі. Потрібен ZiFi32.
+FTP servers in the panels of mc: folders and files are copied both ways.
+ru Серверы FTP в панелях mc: папки и файлы копируются в обе стороны.
+uk Сервери FTP у панелях mc: теки й файли копіюються в обидва боки.
+New commands of the Terminal: ssh (by password) and traceroute (needs the ZiFi32).
+ru Новые команды терминала: ssh (вход по паролю) и traceroute (нужен ZiFi32).
+uk Нові команди термінала: ssh (вхід за паролем) і traceroute (потрібен ZiFi32).
 = 0.33 2026-12-27
 Mail 1.0 is in the image: one's own mailbox, letters and their files, answers and new letters.
 ru В образе «Почта» 1.0: свой почтовый ящик, письма и файлы из них, ответы и новые письма.
