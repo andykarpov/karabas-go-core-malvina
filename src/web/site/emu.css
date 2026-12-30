@@ -1,0 +1,23 @@
+/* Malvina in the browser (О73): the screen and its bar, in the colours of karabas.uk */
+#mv-emu{border:1px solid var(--line);border-top:3px solid var(--cyan);background:var(--panel)}
+#mv-emu [hidden]{display:none!important}
+#mv-scr{position:relative;aspect-ratio:4/3;background:#000}
+#mv-cv{display:block;width:100%;height:100%;outline:0;touch-action:none;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+#mv-typing{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;pointer-events:none}
+#mv-veil{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:12px}
+#mv-go{font:700 1.25rem var(--mono);color:var(--bg);background:var(--cyan);border:0;padding:14px 34px;cursor:pointer}
+#mv-bar{position:relative;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;font-size:.88rem;color:var(--muted)}
+#mv-bar i{flex:1}
+#mv-bar button{font:inherit;color:var(--text);border:1px solid var(--line);padding:4px 12px;background:var(--bg);cursor:pointer}
+#mv-bar button:hover{border-color:var(--muted)}#mv-bar button[aria-pressed=true]{color:var(--bg);background:var(--yellow)}
+.mv-st{font:.82rem var(--mono)}#mv-dot{color:var(--green)}
+.mv-menu{position:absolute;right:10px;bottom:100%;z-index:2;width:340px;max-width:calc(100% - 20px);display:flex;flex-wrap:wrap;gap:8px;padding:12px;background:var(--panel);border:1px solid var(--muted)}
+.mv-menu p{flex:100%;margin:0 0 2px;font-size:.85rem;line-height:1.4}
+/* the screen keeps 4:3 whatever the window's shape */
+#mv-scr:fullscreen{display:grid;place-items:center}
+#mv-scr:fullscreen #mv-cv{width:min(100vw,133.333vh);height:auto;aspect-ratio:4/3}
+#mv-emu:fullscreen,#mv-emu.mv-big{display:flex;flex-direction:column;justify-content:center;border:0;background:#000}
+#mv-emu.mv-big{position:fixed;inset:0;z-index:9}
+#mv-emu:fullscreen #mv-scr,#mv-emu.mv-big #mv-scr{width:min(100vw,133.333vh - 66px);align-self:center}
+.mv-touch{display:none}
+@media(pointer:coarse){.mv-touch{display:inline-block}.mv-desk{display:none}#mv-bar button{padding:7px 12px}#mv-bar i{display:none}.mv-st{flex:100%}}

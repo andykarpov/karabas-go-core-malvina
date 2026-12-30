@@ -1,7 +1,7 @@
 #!/bin/bash
 # О73: test/run.sh <disk.img> <loader.rom> (make -C src/web test); no network, ~1 min
 #   1 fast_render = video_render: 150 made-up frames, a real run, the tech demo   2 the frame of the page's machine = malvina-emu's
-#   3 the same machine with every piece of the disk coming late   4 the page in browsers: browser.mjs (WEB_ONLY=page: this alone)
+#   3 the same machine with every piece of the disk coming late   4 a file put on the card: fat.mjs   5 the page in browsers: browser.mjs (WEB_ONLY=page: this alone)
 set -e
 IMG=$1 ROM=$2
 W=$(cd "$(dirname "$0")/.." && pwd); R=$(cd "$W/../.." && pwd); E=$R/src/emu; B=$R/build/web; T=$B/test
@@ -21,5 +21,6 @@ if [ "$WEB_ONLY" != page ]; then
 		node "$W/test/node.mjs" "$B/site" $m $N "$T/$m.ppm" "$RTC"
 		python3 -I "$W/test/same.py" "$T/$m.ppm" "$T/want.png" "$m"
 	done
+	node "$W/test/fat.mjs" "$B/sd2.img" "$T"
 fi
 node "$W/test/browser.mjs" "$B/site" "$T"

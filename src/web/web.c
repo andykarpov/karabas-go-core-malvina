@@ -13,7 +13,8 @@
 machine_t *M;
 extern int (*pal_cycles)(void);
 
-static uint32_t pic[800 * 600];
+static void sink(uint32_t lr);
+static uint32_t pics[2][800 * 600], *pic = pics[0];
 static int pic_w = 800, pic_h = 600, stopped;
 static time_t t0;                       /* the PC's time at the start */
 
@@ -36,6 +37,7 @@ EX void web_init(unsigned disk, unsigned sd2, double speed, const char *rtc)
 	M->two_disks = 1;
 	M->med[0].present = 1; M->med[0].sectors = disk;
 	M->med[1].present = sd2 != 0; M->med[1].sectors = sd2;
+	snd_sink = sink;
 	blk_ext = blk;
 	blk_ext_speed = speed;
 	rtc_init();
@@ -71,7 +73,34 @@ EX double web_frame(void)
 	M->frame++;
 	return stopped ? 0 : lt * lu;
 }
-EX uint32_t *web_picture(void) { fast_render(pic, &pic_w, &pic_h); return pic; }
+/* SD2 changed under the system by the page (a file put on it): as a card taken out and put in again at once */
+EX void web_sd2_changed(void) { M->med[1].changes++; M->med[1].latch = 1; }
+
+/* ---------------------------------------------------------------- sound: 48 kHz stereo of the frames since the last web_sound_take */
+static int16_t snd_buf[2 * 9600];       /* 200 ms */
+static int snd_n;
+static void sink(uint32_t lr) { if (snd_n < 9600) { snd_buf[2 * snd_n] = (int16_t)(lr >> 16); snd_buf[2 * snd_n++ + 1] = (int16_t)lr; } }
+EX int16_t *web_sound(void) { return snd_buf; }
+EX int web_sound_take(void) { int n = snd_n; snd_n = 0; return n; }
+
+/* the picture and which rows of it are not as in the one before (web_first .. web_last, first > last: none) */
+static int row0, row1;
+EX uint32_t *web_picture(void)
+{
+	uint32_t *was = pic;
+	int w = pic_w, h = pic_h;
+	pic = pic == pics[0] ? pics[1] : pics[0];
+	fast_render(pic, &pic_w, &pic_h);
+	row0 = 0; row1 = pic_h - 1;
+	if (w == pic_w && h == pic_h) {
+		size_t n = (size_t)w * 4;
+		while (row0 <= row1 && !memcmp(pic + row0 * w, was + row0 * w, n)) row0++;
+		while (row1 > row0 && !memcmp(pic + row1 * w, was + row1 * w, n)) row1--;
+	}
+	return pic;
+}
+EX int web_first(void) { return row0; }
+EX int web_last(void) { return row1; }
 EX int web_width(void) { return pic_w; }
 EX int web_height(void) { return pic_h; }
 

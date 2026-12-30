@@ -32,7 +32,7 @@ $(B)/sd2.img:
 	mkdir -p $(B)
 	mkfs.fat -C -F 32 -i 4D564C32 -n SD2 $@ 65536 >/dev/null
 # twice: the first has no list of the pieces the start reads, test/node.mjs makes it
-$(B)/site/disk.json: mkdisk.py $(IMG) $(ROM) $(B)/sd2.img $(B)/site/malvina.js $(B)/site/emu.js test/node.mjs
+$(B)/site/disk.json: mkdisk.py $(IMG) $(ROM) $(B)/sd2.img $(B)/site/malvina.js $(B)/site/emu.js $(B)/site/card.js test/node.mjs
 	test -f "$(IMG)"
 	rm -rf $(B)/site/files
 	python3 mkdisk.py $(B)/site $(SHOW) $(ROM) $(IMG) $(B)/sd2.img
