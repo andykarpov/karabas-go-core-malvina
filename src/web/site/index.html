@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Malvina в браузере</title><link rel=icon href="data:,">
+<style>
+:root{--bg:#08080b;--panel:#121217;--line:#2b2b35;--text:#ececf1;--muted:#a5a5b4;--yellow:#fff31a;--green:#12d283;--cyan:#34dfff;--mono:ui-monospace,"DejaVu Sans Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,"Noto Sans",sans-serif}
+main{width:min(802px,100%);margin:0 auto}h1{font:700 clamp(1.5rem,6vw,2.3rem)/1.2 var(--mono);letter-spacing:-.02em;margin:.6em 0 .25em}.lead{margin:0 0 1.2em;color:var(--muted);font-size:1.08rem}.note{color:var(--muted);font-size:.9rem}
+@media(max-width:840px){h1,.lead,.note{padding:0 12px}}
+</style><link rel=stylesheet href=emu.css>
+<main><h1>Malvina в браузере</h1><p class=lead>Компьютер Malvina целиком: процессор 68000, оконный видеоускоритель и своя ОС. Ничего ставить не нужно.</p>
+<div id=mv-emu><div id=mv-scr><canvas id=mv-cv width=800 height=600 tabindex=0></canvas><input id=mv-typing autocapitalize=off autocomplete=off autocorrect=off spellcheck=false tabindex=-1 aria-label="Клавиатура">
+<div id=mv-veil><button id=mv-go>▶ Включить</button><div id=mv-msg>Скачается около 3 МБ, остальное по мере работы</div></div></div>
+<div id=mv-bar><span class=mv-st><span id=mv-dot hidden>●</span> <span id=mv-state></span></span><i></i>
+<button id=mv-kb class=mv-touch hidden>Клавиатура</button><button id=mv-right class=mv-touch aria-pressed=false hidden>Правая кнопка</button>
+<button id=mv-sound hidden>Звук: вкл.</button><button id=mv-keysb class=mv-desk hidden>Клавиши ▾</button><button id=mv-cardb class=mv-desk hidden>Карта ▾</button><button id=mv-reset class=mv-desk hidden>Перезапуск</button><button id=mv-full>Во весь экран</button>
+<div class=mv-menu id=mv-keys hidden><p>Эти клавиши браузер забирает себе. Нажатие здесь уходит в Malvina.</p>
+<button data-k=224,26>Ctrl+W</button><button data-k=224,17>Ctrl+N</button><button data-k=224,225,17>Ctrl+Shift+N</button><button data-k=224,23>Ctrl+T</button><button data-k=226,43>Alt+Tab</button><button data-k=68>F11</button><button data-k=70>PrtSc</button><button data-k=41>Esc</button></div>
+<div class=mv-menu id=mv-card hidden><p>SD2 живёт в этом браузере: настройки и документы остаются после закрытия.</p>
+<button id=mv-put>Положить файл…</button><button id=mv-image>Скачать карту</button><button id=mv-clear>Очистить карту…</button></div></div></div>
+<input type=file id=mv-file hidden>
+<p class=note id=mv-note role=status></p>
+<p class=note>Сети в браузере нет: «Каталог программ», «Норка», почта и чаты не подключатся. Для них нужна плата.</p></main>
+<script type=application/json id=mv-text data-base="./">{"load":"Загрузка… %","off":"Malvina выключена","music":"Загружаю инструменты…","fail":"Не получилось загрузить:","sound_on":"Звук: вкл.","sound_off":"Звук: выкл.",
+"lost":"Часть диска не скачалась: проверьте сеть и нажмите «Перезапуск».","other":"Malvina уже открыта в другой вкладке: здесь изменения на SD2 не сохранятся.","nosave":"Браузер не даёт сохранить SD2: изменения пропадут, когда вы закроете страницу.",
+"putting":"Кладу файл на карту…","put":"Файл на карте: SD2, папка Downloads, «%».","put_full":"На карте не хватает места.","put_busy":"Malvina сейчас пишет на карту. Попробуйте ещё раз.","put_format":"Не получилось положить файл на карту.",
+"clear":"Стереть всё на SD2: настройки, документы, программы? Malvina запустится заново."}</script>
+<script type=module src=ui.js></script></html>

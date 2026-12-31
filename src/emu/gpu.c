@@ -1,6 +1,8 @@
 /* Malvina emulator: window compositor, sprites, blitter, PNG frames. See docs/HW.md (VIDEO, BLIT). */
 #include <string.h>
+#ifndef __EMSCRIPTEN__
 #include <png.h>
+#endif
 #include "malvina.h"
 
 extern int (*pal_cycles)(void);          /* main.c: Musashi's clocks run in this line; 0 in the benches */
@@ -227,6 +229,7 @@ void video_render(uint8_t *rgb, int *pw, int *ph)
 	}
 }
 
+#ifndef __EMSCRIPTEN__                   /* src/web: no files */
 int png_write(const char *path, const uint8_t *rgb, int w, int h)
 {
 	FILE *f = fopen(path, "wb");
@@ -249,6 +252,7 @@ int png_write(const char *path, const uint8_t *rgb, int w, int h)
 	fclose(f);
 	return 0;
 }
+#endif
 
 /* ---------------------------------------------------------------- blitter */
 

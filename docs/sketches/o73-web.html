@@ -1,0 +1,30 @@
+<!doctype html><html lang=ru><meta charset=utf-8><title>О73: эскиз страницы</title>
+<link rel=stylesheet href="SITECSS"><style>
+/* эскиз О73 (docs/PLAN.md): страница эмулятора на karabas.uk; что нового к стилям сайта */
+.emu{width:800px;margin:0 auto;border:1px solid var(--line);border-top:3px solid var(--cyan);background:var(--panel)}
+.scr{position:relative;width:798px;height:600px;background:#000}
+.scr img{width:800px;height:600px;max-width:none}
+.off{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:rgba(8,8,11,.62);text-align:center}
+.go{font:700 1.25rem var(--mono);color:var(--bg);background:var(--cyan);border:0;padding:14px 34px}
+.bar{display:flex;gap:8px;align-items:center;padding:8px 10px;font-size:.88rem;color:var(--muted)}
+.bar b{font-weight:500;color:var(--text);border:1px solid var(--line);padding:4px 12px;background:var(--bg)}
+.bar i{flex:1}.st{font:.82rem var(--mono)}.dot{color:var(--green)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 44px;width:800px;margin:0 auto}
+h1{font-size:2.3rem;margin:.6em 0 .25em}.w{width:800px;margin:0 auto}.lead{margin:0 0 1.2em;font-size:1.08rem}
+.tag{font:700 .9rem var(--mono);color:var(--yellow);margin:26px 0 8px}
+.phone{width:360px;height:640px;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--bg)}
+</style><body><div class=stripes></div>
+<div class=w><div class=tag>1. Страница открыта, ещё ничего не скачано</div><h1>Malvina в браузере</h1>
+<p class=lead>Компьютер Malvina целиком: процессор 68000, оконный видеоускоритель и своя ОС. Ничего ставить не нужно.</p></div>
+<div class=emu><div class=scr><img src="DESK"><div class=off><button class=go>▶ Включить</button><div>Скачается около 3 МБ, остальное по мере работы</div></div></div>
+<div class=bar><span class=st>Malvina 0.35</span><i></i><b>Во весь экран</b></div></div>
+<div class=w><div class=tag>2. Работает: мышь ходит без захвата, под экраном одна строка</div></div>
+<div class=emu><div class=scr><img src="RUN"></div>
+<div class=bar><span class=st><span class=dot>●</span> Malvina 0.35</span><i></i><b>Звук: вкл.</b><b>Клавиши ▾</b><b>Карта ▾</b><b>Перезапуск</b><b>Во весь экран</b></div></div>
+<div class=two><div><h3>Клавиши ▾</h3><p class=note>То, что браузер забирает себе: Ctrl+W, Ctrl+N, Ctrl+T, Alt+Tab, F11, F12. Нажатие здесь уходит в Malvina.</p></div>
+<div><h3>Карта ▾</h3><p class=note>SD2 живёт в этом браузере: настройки и документы остаются после закрытия. «Положить файл…», «Скачать карту», «Очистить карту…».</p></div></div>
+<div class=w><p class=note>Сети в браузере нет: «Каталог программ», «Норка», почта и чаты не подключатся. Для них нужна плата.</p></div>
+<div class=w><div class=tag>3. Телефон: касание двигает указатель и нажимает, клавиатура по кнопке</div>
+<div class=phone><div class=stripes></div><div style="padding:14px 12px 10px;font:700 1.15rem var(--mono)">Malvina в браузере</div>
+<img src="RUN" style="width:360px"><div class=bar style="flex-wrap:wrap"><b>Клавиатура</b><b>Правая кнопка</b><b>Звук</b><b>Во весь экран</b></div>
+<p class=note style="padding:0 12px">Удобнее с компьютера: экран Malvina 800×600.</p></div></div><br></body></html>

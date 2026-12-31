@@ -12,6 +12,8 @@ The rest was written for Malvina or taken from other Karabas Go cores (the share
 | the HDMI transmitter | `modules/rtl/video/hdmi` | zhdmi, Francois Galea; `dvi_encoder` by MVV | GPL 3 or later |
 | the emulator's 68000 core | `src/emu/musashi` | Musashi, Karl Stenerud, 313ebf1; our own `m68kconf.h` | MIT |
 | the emulator's floating point | `src/emu/musashi/softfloat` | SoftFloat 2b, John R. Hauser (part of Musashi, from MAME) | the SoftFloat licence (free use keeping the notice) |
+| the MIDI synth in the browser | `src/web/tsf` | TinySoundFont, Bernhard Schelling, a3621a1 (one fix); stb_vorbis, Sean Barrett | MIT |
+| its instruments | cut by the build (`src/web/mkgm.py`) | Fluid (R3) GM, Frank Wen | MIT |
 | the C library | downloaded by the build | picolibc 1.8.12; for the OS with two patches (`sdk/picolibc/patches`) | BSD |
 | compiler helper functions | `sdk/third_party/gcc-13.3.0` | `lb1sf68.S`, `fpgnulib.c` of GCC 13.3.0 | GPL 3 with the GCC Runtime Library exception |
 | 64-bit arithmetic, soft floating point | `sdk/third_party/compiler-rt-18.1.8` | LLVM 18.1.8 | Apache 2.0 with the LLVM exception |

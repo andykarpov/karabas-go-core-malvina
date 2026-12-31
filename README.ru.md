@@ -52,7 +52,7 @@ make -C src minig                    # ядро ПЛИС (Xilinx ISE 14.7): src/
 Свой код Malvina (RTL, ОС, SDK, программы, инструменты, книга) — под GNU GPL 3.0 ([LICENSE](LICENSE)). Чужой код
 сохраняет свои лицензии; список — в приложении книги и в [sdk/THIRD_PARTY.md](sdk/THIRD_PARTY.md): среди прочего
 TG68K (LGPL 3), передатчик HDMI zhdmi (GPL 3, в подмодуле `modules`), picolibc, FatFs, BearSSL, Lua, micromod,
-TJpgDec, Musashi, шрифты Liberation и DejaVu.
+TJpgDec, Musashi, TinySoundFont, инструменты Fluid (R3), шрифты Liberation и DejaVu.
 
 **Свои программы и игры для Malvina можно выпускать под любой лицензией**, открытой или закрытой: SDK и вызовы системы
 этого не ограничивают ([исключение к GPL](sdk/LICENSE-EXCEPTION.txt)).

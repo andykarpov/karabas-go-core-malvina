@@ -12,6 +12,8 @@
 | передатчик HDMI | `modules/rtl/video/hdmi` | zhdmi, Francois Galea; `dvi_encoder` — MVV | GPL 3 или новее |
 | ядро 68000 эмулятора | `src/emu/musashi` | Musashi, Karl Stenerud, 313ebf1; своя `m68kconf.h` | MIT |
 | плавающая точка эмулятора | `src/emu/musashi/softfloat` | SoftFloat 2b, John R. Hauser (в составе Musashi, из MAME) | лицензия SoftFloat (свободное использование с сохранением уведомления) |
+| синтезатор MIDI в браузере | `src/web/tsf` | TinySoundFont, Bernhard Schelling, a3621a1 (одна поправка); stb_vorbis, Sean Barrett | MIT |
+| инструменты для него | нарезаются при сборке (`src/web/mkgm.py`) | Fluid (R3) GM, Frank Wen | MIT |
 | C-библиотека | скачивается при сборке | picolibc 1.8.12; для ОС — с двумя заплатками (`sdk/picolibc/patches`) | BSD |
 | вспомогательные функции компилятора | `sdk/third_party/gcc-13.3.0` | `lb1sf68.S`, `fpgnulib.c` из GCC 13.3.0 | GPL 3 с исключением GCC Runtime Library |
 | 64-битная арифметика, программная плавающая точка | `sdk/third_party/compiler-rt-18.1.8` | LLVM 18.1.8 | Apache 2.0 с исключением LLVM |

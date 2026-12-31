@@ -175,6 +175,11 @@ int usbnet_set(const char *host_port);
 int usbnet_on(void);
 int usbnet_read(double now_us, uint8_t *b, int room);
 void usbnet_put(uint8_t c);
+/* src/web: the media without files. n sectors at lba of medium d (0 the image, 1 SD2) read into / written from mem:
+ * 0 done, -1 an error, 1 later: blk_ext_done(bad) then; the machine sees BUSY till that */
+extern int (*blk_ext)(int d, int cmd, uint32_t lba, uint32_t n, uint8_t *mem);
+extern double blk_ext_speed;            /* times faster than the board's disk */
+void blk_ext_done(int bad);
 void machine_update_irq(void);
 void machine_poll_events(void);
 void input_key(int hid, int up);
@@ -204,6 +209,7 @@ void snd_update(void);
 /* the ESP32's I2S (Н2.1): the next 44.1 kHz frame; 0 = no ESP32 sound on the pins (no frame) */
 extern int (*snd_esp_src)(int16_t *l, int16_t *r);
 extern void (*snd_sink)(uint32_t lr);   /* the window's audio (win.c): every 48 kHz frame, L << 16 | R */
+extern void (*midi_sink)(uint8_t b, double us);   /* О73.4: a byte left for the MIDI synth at this time */
 void midi_write(uint8_t b);
 void rtc_init(void);
 uint8_t rtc_read(int n);

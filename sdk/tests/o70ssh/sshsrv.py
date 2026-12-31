@@ -371,8 +371,9 @@ class Conn:
                 self.send(b'$ ')
             code = 3
         elif cmd == 'cat':
-            while not self.ieof or self.asked:
-                self.msg()
+            while not self.ieof or self.asked or self.inp:     # send() waits for the window by msg(): the last bytes and the EOF may come there
+                if not self.inp:
+                    self.msg()
                 b, self.inp = self.inp, b''
                 self.send(b)
                 if b:
